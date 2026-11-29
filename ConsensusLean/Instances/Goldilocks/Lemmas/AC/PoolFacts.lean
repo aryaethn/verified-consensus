@@ -143,7 +143,7 @@ theorem Grows.mem {A A' : ACState sp.n} (h : Grows A A') {σ : Nat} {x : Vote sp
     (hx : x ∈ A.pool σ) : x ∈ A'.pool σ :=
   h σ x hx
 
-private theorem grows_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
+theorem grows_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
     Grows A (admitVote sp A t v) := by
   intro σ x hx
   unfold admitVote
