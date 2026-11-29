@@ -3,11 +3,9 @@ public import ConsensusLean.Instances.Goldilocks.Spec.AC.Actions
 public import ConsensusLean.Instances.Goldilocks.Spec.AC.Restart
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Premises
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.RestartStamp
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart
 
 public section
 
@@ -37,16 +35,6 @@ theorem admitVote_keeps_locks (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
   rw [admitVote_state]
   exact ⟨rfl, rfl⟩
 
-theorem updateLatestConfirmed_keeps (A : ACState sp.n) (Φ : Frm sp.n FGP)
-    (C : Blk sp.n FGP) : (updateLatestConfirmed sp A Φ C).votedSlot = A.votedSlot ∧
-      (updateLatestConfirmed sp A Φ C).restartTime = A.restartTime := by
-  rw [updateLatestConfirmed_state]
-  exact ⟨rfl, rfl⟩
-
-theorem updateLatestConfirmed_keeps_locks (A : ACState sp.n) (Φ : Frm sp.n FGP)
-    (C : Blk sp.n FGP) : (updateLatestConfirmed sp A Φ C).locks = A.locks := by
-  rw [updateLatestConfirmed_state]
-
 theorem optimistic_keeps (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).votedSlot = A.votedSlot ∧
       (optimisticConfirmation sp A Φ t).restartTime = A.restartTime := by
@@ -54,12 +42,6 @@ theorem optimistic_keeps (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
   split
   · exact ⟨rfl, rfl⟩
   · exact updateLatestConfirmed_keeps _ _ _
-
-theorem updateConfirmation_keeps (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
-    (s : Nat) : (updateConfirmation sp A Φ t s).votedSlot = A.votedSlot ∧
-      (updateConfirmation sp A Φ t s).restartTime = A.restartTime := by
-  rw [updateConfirmation_state]
-  exact ⟨rfl, rfl⟩
 
 theorem blockReceipt_keeps (A : ACState sp.n) (t : Time) (B : Blk sp.n FGP) :
     (blockReceipt sp A t B).votedSlot = A.votedSlot ∧
@@ -137,7 +119,7 @@ theorem acToFG_mayVote (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
 theorem acRestart_mayVote (self : Fin sp.n)
     (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (acRestart sp self A Φ t).1.mayVote = A.mayVote := by
-  rw [acRestart_state]
+  exact (acRestart_keeps self A Φ t).2.2
 
 /-- Every AC call preserves the permission installed before execution. -/
 theorem step_mayVote (self : Fin sp.n)

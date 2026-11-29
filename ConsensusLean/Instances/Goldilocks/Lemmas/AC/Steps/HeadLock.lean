@@ -1,9 +1,8 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Emission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Honest
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 
 public section
 

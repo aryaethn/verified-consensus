@@ -1,7 +1,7 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
@@ -89,7 +89,7 @@ theorem anchor_mem (Φ : AC.Frm sp.n FGP) (A : AC.ACState sp.n) (t : Time) :
 /-- The anchor of a well-formed frame is in its tree. -/
 theorem anchor_tree {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) (A : AC.ACState sp.n)
     (t : Time) : AC.getAnchor sp A Φ t ∈ Φ.tree := by
-  exact AC.getAnchor_mem (Frame.forkRoot_mem hΦ) A t
+  exact AC.getAnchor_mem hΦ.rooted.1 A t
 
 /-- The duty head of a proposal is the walk of the full viable tree from its start, the anchor
 after the proposal's unlocking. -/

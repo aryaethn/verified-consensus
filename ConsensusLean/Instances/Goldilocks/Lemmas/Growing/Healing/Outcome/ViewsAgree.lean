@@ -1,5 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.FrozenFrame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.ResetSuppliers

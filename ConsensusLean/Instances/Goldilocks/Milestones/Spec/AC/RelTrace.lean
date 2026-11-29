@@ -123,7 +123,7 @@ noncomputable abbrev parentUnlock (A : ACState sp.n) (Φ : Frm sp.n FGP)
   unlock sp (callInput sp A Φ t c).locks Φ t ((sp.slot t : Int) - 1) (callView sp A Φ t c)
 
 variable (sp) in
-/-- `tryVoteWith` at a mode (its optimistic confirmation is the parent's). -/
+/-- `tryVoteWith`, independent of the write mode. -/
 noncomputable abbrev tryVoteWithM (_m : WriteMode) (self : Fin sp.n) (L₁ : Set Lock)
     (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) : ACState sp.n × List (Em sp FGP) :=
   tryVoteWith sp self L₁ A Φ t

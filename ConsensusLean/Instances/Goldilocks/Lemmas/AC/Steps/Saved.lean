@@ -1,9 +1,7 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -24,7 +22,7 @@ variable {FGP : Type} {sp : ACParams} {H : Set (Fin sp.n)}
 
 private theorem sv_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
     (admitVote sp A t v).saved = A.saved := by
-  unfold admitVote; split_ifs <;> rfl
+  rw [admitVote_state]
 
 private theorem sv_optimistic (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).saved = A.saved := by
@@ -48,7 +46,7 @@ the other saved results. -/
 private theorem sv_update (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) (s : Nat) :
     (updateConfirmation sp A Φ t s).saved =
       Function.update A.saved s ((getConfirmation sp A Φ s).map Block.root) := by
-  rw [updateConfirmation_eq]
+  unfold updateConfirmation
   dsimp only
   split
   · rfl

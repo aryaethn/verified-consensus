@@ -1,5 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote

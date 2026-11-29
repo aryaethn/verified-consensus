@@ -1,5 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.UpdateReadAfter
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.ReportCover
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.OperationalUnanimous
@@ -10,6 +10,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.Constant
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 
 public section
 

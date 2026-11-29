@@ -1,6 +1,6 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLeanTest.Goldilocks.AC.Base
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastExpiry

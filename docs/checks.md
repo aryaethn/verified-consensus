@@ -259,7 +259,9 @@ are visible only through their effect in the snapshot. A grep backstop adds hygi
 
 Run `python3 -I scripts/rule-leaks.py` (stdlib only, no build). Use `--json` for structured file lists,
 `--list <rule>` for one rule's paths and ambiguous sites, or `--root <checkout>` to scan another revision
-with the same `scripts/rule-contracts.toml`. Findings never fail a report run. Step 0 with `--selftests`
+with the same `scripts/rule-contracts.toml`. Normal report runs do not gate findings;
+`--max-dependencies N` fails when any rule exceeds N direct library dependencies or has an
+ambiguous library reference. Step 0 with `--selftests`
 or `--full` runs `rule-leaks.py --selftest` against exact file verdicts in `scripts/fixtures/rule-leaks/`;
 only a fixture mismatch fails CI, not leaks in the project.
 
@@ -272,11 +274,17 @@ and string literals do not count. Simple `namespace`/`open` forms distinguish kn
 This is not Lean name resolution: local shadowing, aliases and custom syntax can affect the estimate.
 `show`, `change`, and other implicit reductions are not counted.
 
-`Specific` imports are counted directly and transitively in the source import graph, stopping at
-owners so an internal dependency alone is not charged to their consumers. This catches a dependency
-passed through a non-owner module without treating the entire owner import cone as a leak. Generated
-library roots, `Solution`, and the citation-only `ConsensusLeanTest/Index.lean` are graph links,
-not counted importers. A missing `Specific.lean` gives zero.
+The headline is the union of modules unfolding the rule and modules directly referencing its
+configured contract laws. A module using both counts once. Law references include ordinary terms,
+rewrite lists and dot notation; unique lexical name matches are estimates, with the same shadowing
+and alias limitations. The law list is explicit in `rule-contracts.toml`, so shared contract files
+do not charge all their callers to every rule. Imports, including transitive imports, are not law
+uses. The fixtures distinguish a law-only caller, an unfold-and-law caller and an import-only module,
+and test the union and budget verdicts.
+
+`Frame.construction` detects explicit `Frame.mk` and named `viableHeads` assignments. Anonymous
+`⟨…⟩` constructors cannot reliably be identified as Frames without elaborating their expected type;
+they are not counted. This row is a lower bound, not a complete construction census.
 
 ## Dependency pins and the v4.35 upgrade audit
 

@@ -1,5 +1,6 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Goldilocks
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Projection
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Confirmation

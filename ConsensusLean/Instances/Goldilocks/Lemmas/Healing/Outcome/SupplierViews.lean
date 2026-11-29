@@ -5,7 +5,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.SuffixTransfer
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AgreeSetting
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.StopCore
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -38,12 +38,10 @@ theorem ResetPremisesUpTo.reset_winner_voter_tree {b : Time}
   obtain ⟨hPhi, hPhiU⟩ := AC.frameIn_of_callAt hr hy hc.1
   have hPd := Frame.viableTree_subset hP
   have hPt := hPd.1
-  have hrt := AC.mem_of_anc (Frame.forkRoot_anc_of_viableTree hP) hPt
-  have hfC := ((AC.forkRoot_anc_getAnchor hPhi hrt e.readPoint (tr.time j)).mono hPhiU).trans haC
-  have hFC := ((Frame.finalized_anc_forkRoot hPhi hrt).mono hPhiU).trans hfC
+  have hFC := ((AC.finalized_anc_getAnchor hPhi e.readPoint (tr.time j)).mono hPhiU).trans haC
   have hCt := AC.frame_mem_of_between sp hr.coherent hPhi hPhiU hPt hCP hFC
   have hCP' := AC.anc_tree_of_anc_U hr.coherent hPhi hPhiU hCt hCP hPt
-  have hfC' := AC.anc_tree_of_anc_U hr.coherent hPhi hPhiU hrt hfC hCt
+  have hfC' := AC.anc_tree_of_anc_U hr.coherent hPhi hPhiU hPhi.rooted.1 hFC hCt
   obtain ⟨W, hW, hWv, hPW⟩ := Frame.viableTree_witness hP
   have hCs : C ∈ AC.voterBlockTree sp e.readPoint ell.frame u := by
     rw [← hes] at hPd ⊢

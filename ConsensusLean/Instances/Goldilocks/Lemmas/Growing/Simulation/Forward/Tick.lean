@@ -1,7 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ForwardingInvariant
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Steps
 
 public section
@@ -52,7 +51,7 @@ theorem tick_proposal_acceptance_queued_at (hv : rho.ExecutionValid)
     rw [propose_eq]
     rw [wrappersCover_iff] at hc
     dsimp only
-    split <;> simpa only [wrappersCover_iff, Node.acProposal_eq] using hc
+    split <;> simpa only [wrappersCover_iff, Node.acProposal] using hc
   obtain ⟨p, hp⟩ := dutyStep_propose_acceptance_queued S rho hn v _ s hs
     (selValid_proposer S rho hn hv.selValid s) hself
     (by rw [hnow, ht]; exact slotOf_slotTime _ s) (hnow.trans ht)

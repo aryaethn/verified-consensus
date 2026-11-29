@@ -3,7 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundati
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WalkEnd
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 
 public section
 
@@ -95,15 +95,13 @@ theorem suffix_best_of_proposal_walk {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))
   have hPyt := (Frame.viableTree_subset hPv).1
   have hCP : Anc U C P := (hCQ.mono hΦpU).tail ⟨hΦpU hQt, hΦyU hPyt, hparent⟩
   have hXC : Anc U X C := .single ⟨hΦpU hXt, hΦpU (hT hC.1.1), hC.1.2.1⟩
-  have hrt := AC.mem_of_anc (Frame.forkRoot_anc_of_viableTree hPv) hPyt
-  have hfX := ((AC.forkRoot_anc_getAnchor hΦy hrt R tj).mono hΦyU).trans hanchorX
-  have hFX := ((Frame.finalized_anc_forkRoot hΦy hrt).mono hΦyU).trans hfX
+  have hFX := ((AC.finalized_anc_getAnchor hΦy R tj).mono hΦyU).trans hanchorX
   have hCt := AC.frame_mem_of_between sp hU hΦy hΦyU hPyt hCP (hFX.trans hXC)
   have hCPy := AC.anc_tree_of_anc_U hU hΦy hΦyU hCt hCP hPyt
   obtain ⟨W, hW, hvW, hPW⟩ := Frame.viableTree_witness hPv
   have hCy : C ∈ Φy.viableTree (AC.voterBlockTree sp R Φy (s + 1)) :=
     Frame.mem_viableTree_iff.mpr ⟨⟨hCt, Or.inr ⟨P, hPyt, hPs, hCPy⟩⟩,
-      AC.anc_tree_of_anc_U hU hΦy hΦyU hrt (hfX.trans hXC) hCt,
+      AC.anc_tree_of_anc_U hU hΦy hΦyU hΦy.rooted.1 (hFX.trans hXC) hCt,
       W, hW, hvW, hCPy.trans hPW⟩
   have hXy := AC.frame_mem_of_between sp hU hΦy hΦyU hCt hXC hFX
   have hsc : ∀ B ∈ Φp.tree, B ∈ Φy.tree →
@@ -267,7 +265,7 @@ theorem anchor_on_proposal_path {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))}
       ((Anc.mono hΦpU hroot).trans hSA)
     refine ⟨A, AC.anc_tree_of_anc_U hU hΦp hΦpU hst hSA hApt,
       AC.anc_tree_of_anc_U hU hΦp hΦpU hApt hAQ hQt, .refl, ?_⟩
-    unfold AC.getHead
+    rw [AC.getHead_eq_ghost]
     exact AC.anc_ghost (fun X hX => hX.1.1) _ hAt
 
 end Consensus.Goldilocks.Healing

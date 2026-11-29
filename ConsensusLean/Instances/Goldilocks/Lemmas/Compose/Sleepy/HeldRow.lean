@@ -1,6 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Defs
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.CommitteeRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameFrozen
@@ -49,7 +48,8 @@ private theorem tick_votes (self : Fin sp.n) (A : AC.ACState sp.n)
     (hm : A.mayVote (sp.slot t) = true) :
     ((AC.goldilocksAC sp (List (FG.Att sp.n))).step self A Φ t .tick).2 ≠ [] := by
   change (AC.acOnTick sp self A Φ t).2 ≠ []
-  rw [AC.acOnTick_emissions_eq, ite_eq_left ⟨hj, ht⟩, AC.tryVote_emissions_eq]
+  rw [AC.acOnTick_emissions_eq, ite_eq_left ⟨hj, ht⟩]
+  unfold AC.tryVote
   dsimp only
   simp only [hm, ↓reduceIte]
   split_ifs with h₁ h₂

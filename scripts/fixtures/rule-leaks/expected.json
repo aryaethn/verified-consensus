@@ -2,41 +2,41 @@
   "acProposal": {
     "ConsensusLean": {
       "unfolds": ["ConsensusLean/MultiLine.lean"],
-      "specific_imports": ["ConsensusLean/MultiLine.lean"],
+      "lemma_uses": ["ConsensusLean/LawOnly.lean", "ConsensusLean/MultiLine.lean"],
       "ambiguous": [
         {"file": "ConsensusLean/Ambiguous.lean", "line": 8, "name": "acProposal", "candidates": ["Example.AC.acProposal", "Example.Node.acProposal"]}
       ]
     },
     "ConsensusLeanTest": {
       "unfolds": ["ConsensusLeanTest/Concrete.lean"],
-      "specific_imports": ["ConsensusLeanTest/Concrete.lean"],
+      "lemma_uses": [],
       "ambiguous": []
     }
   },
   "Node.acProposal": {
     "ConsensusLean": {
       "unfolds": ["ConsensusLean/Wrapper.lean"],
-      "specific_imports": [],
+      "lemma_uses": [],
       "ambiguous": [
         {"file": "ConsensusLean/Ambiguous.lean", "line": 8, "name": "acProposal", "candidates": ["Example.AC.acProposal", "Example.Node.acProposal"]}
       ]
     },
     "ConsensusLeanTest": {
       "unfolds": [],
-      "specific_imports": [],
+      "lemma_uses": [],
       "ambiguous": []
     }
   },
   "Frame.construction": {
     "ConsensusLean": {
       "unfolds": [],
-      "specific_imports": [],
+      "lemma_uses": [],
       "ambiguous": [],
       "constructions": ["ConsensusLean/NamedFrame.lean"]
     },
     "ConsensusLeanTest": {
       "unfolds": [],
-      "specific_imports": [],
+      "lemma_uses": [],
       "ambiguous": [],
       "constructions": ["ConsensusLeanTest/ExplicitFrame.lean"]
     }

@@ -5,6 +5,7 @@ name = "Example.AC.acProposal"
 spec = "Actions.lean"
 contract = "Contract/Proposal"
 owners = ["Owner.lean"]
+lemmas = ["Example.AC.proposal_state"]
 
 [rules."Node.acProposal"]
 name = "Example.Node.acProposal"

@@ -1,6 +1,6 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.ServedBase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance

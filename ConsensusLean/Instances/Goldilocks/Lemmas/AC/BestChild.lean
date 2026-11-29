@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 
 public section
 
@@ -80,7 +80,7 @@ theorem isBest_transfer_low {Φp Φy : Frm sp.n FGP} {Tp Ty : Set (Blk sp.n FGP)
 holding `F`, and a live lock block is viable (so above `F`) or at or below it. -/
 theorem fcRoot_anc_getAnchor {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) (A : ACState sp.n) (t : Time) :
     Φ.Anc Φ.F (getAnchor sp A Φ t) :=
-  finalized_anc_getAnchor hΦ (Frame.forkRoot_mem hΦ) A t
+  finalized_anc_getAnchor hΦ A t
 
 /-- A nonempty set of blocks of a well-formed frame's tree has a best block for any score. -/
 theorem exists_isBest {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {S : Set (Blk sp.n FGP)}

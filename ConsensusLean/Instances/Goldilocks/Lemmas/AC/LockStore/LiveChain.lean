@@ -1,10 +1,10 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 
 public section
 
-/-! # Live lock candidates under the single-root rule -/
+/-! # The live lock chain and its viable candidates -/
 
 namespace Consensus.Goldilocks.AC
 

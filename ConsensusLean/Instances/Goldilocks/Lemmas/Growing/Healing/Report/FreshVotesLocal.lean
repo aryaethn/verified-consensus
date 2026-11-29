@@ -1,6 +1,6 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowLocal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 
@@ -54,7 +54,7 @@ theorem vote_head_eq_of_anchor_eq_at
   have heq : AC.getHead sp e.readPoint ell.frame (tr.time i)
       (ell.frame.viableTree (AC.voteDomain sp e.readPoint ell.frame e.msg.slot))
       (AC.mergedVoteView sp e.readPoint ell.frame e.msg.slot) ((e.msg.slot : Int) - 1) = P := by
-    unfold AC.getHead
+    rw [AC.getHead_eq_ghost]
     rw [haP]
     exact AC.ghost_fuel_stable (Nat.zero_le _) hstop
   exact (Compose.Growing.castAt_spec_at rc hnc hy hc).2.2.2.trans (congrArg Block.root heq)
@@ -76,14 +76,13 @@ theorem frozen_viable_of_anchor_path_at
     ⟨(Trace.upTo_callAt _).mpr ⟨le_rfl, hc.1⟩, hc.2⟩
   have hPhi := Compose.Growing.frameIn_at rc hnc hy hc.1
   have hPd := Frame.viableTree_subset hP
-  have hrt := AC.mem_of_anc (Frame.forkRoot_anc_of_viableTree hP) hPd.1
   have hrootX := (Anc.mono hPhi.2
-    (AC.forkRoot_anc_getAnchor hPhi.1 hrt e.readPoint (tr.time i))).trans haX
+    (AC.finalized_anc_getAnchor hPhi.1 e.readPoint (tr.time i))).trans haX
   have hU := Compose.Growing.honest_blocks_coherent rc hnc
-  have hFX := ((Frame.finalized_anc_forkRoot hPhi.1 hrt).mono hPhi.2).trans hrootX
+  have hFX := hrootX
   have hXt := AC.frame_mem_of_between sp hU hPhi.1 hPhi.2 hPd.1 hXP hFX
   have hXPf := AC.anc_tree_of_anc_U hU hPhi.1 hPhi.2 hXt hXP hPd.1
-  have hrootXf := AC.anc_tree_of_anc_U hU hPhi.1 hPhi.2 hrt hrootX hXt
+  have hrootXf := AC.anc_tree_of_anc_U hU hPhi.1 hPhi.2 hPhi.1.rooted.1 hrootX hXt
   obtain ⟨Y, hY, hvY, hPY⟩ := Frame.viableTree_witness hP
   exact Frame.mem_viableTree_iff.mpr
     ⟨AC.voterBlockTree_ancU hr.toU rc.vstart hy hc' P hPd X hXPf, hrootXf,

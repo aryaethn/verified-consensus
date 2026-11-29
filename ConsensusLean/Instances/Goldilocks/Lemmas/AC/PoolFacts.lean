@@ -1,8 +1,6 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -455,7 +453,7 @@ theorem admission_slots : AdmissionSlots sp := by
   | proposal =>
     refine Or.inl ⟨?_, by simp⟩
     change x ∈ (acProposal sp A Φ' t).1.pool σ at hx
-    simpa only [acProposal_pool] using hx
+    simpa only [acProposal_state] using hx
   | toFG =>
     refine Or.inl ⟨?_, by simp⟩
     change x ∈ (acToFG sp A Φ' t).1.pool σ at hx

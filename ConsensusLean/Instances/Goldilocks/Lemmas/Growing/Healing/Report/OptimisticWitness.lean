@@ -1,6 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Arith
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.HeldSafety
@@ -159,7 +158,7 @@ private theorem proposal_root_viable_at
   rw [Compose.Growing.frame_of_projAC_at hrun hy hc, Node.frame_eq]
   have hPhi := Store.frame_realization _ _ _ _ hr
   refine Frame.mem_viableTree_iff.mpr ⟨hPhi.rooted.1, ?_, Q, ?_, ?_, ?_⟩
-  · rw [Store.toFrame_forkRoot, Store.toFrame_F]; exact .refl
+  · exact .refl
   · rw [Store.toFrame_tree]; exact ⟨hQ, hFQ⟩
   · rw [Store.toFrame_viableHeads]
     exact ⟨hQ, hFQ, Store.isViable_of_hmax_le hheight.ge⟩
@@ -351,12 +350,10 @@ theorem _root_.Consensus.Goldilocks.Shadow.PU.Growing.optimistic_next_proposal_o
     rcases optimisticLock_pair_compatible_at hrun hnc hya' hx hf' ho hopt hK with hOD | hDO
     · exact AC.anc_total hU (hLO'.trans hOD) hXD
     · exact AC.anc_total hU hLO' (hXD.trans hDO)
-  have hfrRoot : ell.frame.forkRoot = ell.frame.F := by
-    rw [hfr, Node.frame_forkRoot, Node.frame_eq, Store.toFrame_F]
   exact AC.Growing.optimistic_first_proposal_stored_at hacG K hK.facts.hP
     hK.facts.hsize hx hopt hXD hy (hK.cs2 s hm (by linarith) _ ht0 hib)
     hc (AC.proposal_slot hti) hd
-    ⟨hXt, Or.inl (Frame.mem_viableTree_iff.mpr ⟨hXt, hfrRoot ▸ hrootX, Q, hQt', hvQ', hXQf⟩)⟩
+    ⟨hXt, Or.inl (Frame.mem_viableTree_iff.mpr ⟨hXt, hrootX, Q, hQt', hvQ', hXQf⟩)⟩
     hP hhigh
 
 /-- An optimistic prefix reaches later honest calls through a window witness: the window-free
@@ -477,19 +474,15 @@ theorem supporter_anchor_viable_head_at
   obtain ⟨hPhi, hPhiU⟩ := AC.frameIn_of_callAt hr hx hc'.1
   obtain ⟨hlo, hhi⟩ := hes ▸ Compose.Growing.cast_time_at hrun hnc hx hc
   have hib : tr.time i ≤ b := hhi.trans hsb
-  have hfr : ell.frame.forkRoot = ell.frame.F := by
-    rw [Compose.Growing.frame_of_projAC_at hrun hx hc.1, Node.frame_forkRoot,
-      Node.frame_eq, Store.toFrame_F]
-  have hrt : ell.frame.forkRoot ∈ ell.frame.tree := hfr ▸ hPhi.rooted.1
-  have hroot : ell.frame.Anc ell.frame.forkRoot L := by
-    rw [hanchor]; exact AC.forkRoot_anc_getAnchor hPhi hrt _ _
+  have hroot : ell.frame.Anc ell.frame.F L := by
+    rw [hanchor]; exact AC.finalized_anc_getAnchor hPhi _ _
   have hvL : L ∈ ell.frame.viableTree ell.frame.tree := by
     have hR := proposal_root_viable_at hrun hx
       (sp.toParams.fg.faults_lt_quorum_margin (hf _ ht0 hib)) hc.1
-    have hRv : ell.frame.forkRoot ∈ ell.frame.viableTree ell.frame.tree := hfr ▸ hR
+    have hRv : ell.frame.F ∈ ell.frame.viableTree ell.frame.tree := hR
     rcases hanchor ▸ AC.getAnchor_mem_union (Φ := ell.frame) e.readPoint (tr.time i) with h | h
     · rcases Frame.ancestorCandidate_iff.mp
-        (AC.liveLockBlock_ancestorCandidate_of_forkRoot_mem hPhi hrt h) with hb | hv
+        (AC.liveLockBlock_ancestorCandidate hPhi h) with hb | hv
       · exact Anc.antisymm hPhi.coherent hb hroot ▸ hRv
       · exact hv
     · exact (Set.mem_singleton_iff.mp h) ▸ hRv

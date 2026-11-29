@@ -1,5 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.RootProposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.MemberTiming
@@ -88,9 +88,7 @@ theorem reset_proposal_viable_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
       (hp.reset_proposal_passes_member_before_at hc hpi hR hci hcall hd hti hib
         (hp.member_before_proposal_of_cast_deadline_at hti hjupper hC hs) hs).trans
           (.single ⟨hPhiU hQt, hPsiU hPy, hPQ⟩))
-  have hfrRoot : elly.frame.forkRoot = elly.frame.F := by
-    rw [hfr, Node.frame_forkRoot, Node.frame_eq, Store.toFrame_F]
-  refine Frame.mem_viableTree_iff.mpr ⟨hPt, hfrRoot ▸ hroot', P, hPt, ?_, .refl⟩
+  refine Frame.mem_viableTree_iff.mpr ⟨hPt, hroot', P, hPt, ?_, .refl⟩
   rw [hfr] at hPy ⊢
   exact ⟨hPy.1, hPy.2, hviable⟩
 

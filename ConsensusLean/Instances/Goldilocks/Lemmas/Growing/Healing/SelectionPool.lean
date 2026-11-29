@@ -1,6 +1,6 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ResetFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
@@ -75,9 +75,9 @@ theorem update_selection_of_confirmation_at
     simp only [hj, not_true_eq_false, hn1, hc2, ↓reduceIte, Nat.add_sub_cancel]
   refine ⟨hpost, ?_⟩
   rw [hpost]
-  rw [AC.updateConfirmation_eq]
+  unfold AC.updateConfirmation
   simp only [hconf, hnv, ↓reduceIte]
-  simp only [AC.updateLatestConfirmed_eq]
+  simp only [AC.updateLatestConfirmed]
   split <;> rfl
 
 /-- Early-resolved unanimous votes of the honest slot-`u` committee members and compatible live

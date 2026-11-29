@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report Goldilocks rule-body and Specific import dependencies without running Lean."""
+"""Report direct dependencies on Goldilocks rule bodies and laws without running Lean."""
 
 import argparse
 from collections import defaultdict
@@ -16,7 +16,6 @@ SCRIPTS = Path(__file__).resolve().parent
 LIBRARIES = ("ConsensusLean", "ConsensusLeanTest")
 ATOM = r"(?:[^\W\d][\w'!?]*|«[^»\n]+»)"
 NAME = ATOM + rf"(?:\.{ATOM})*"
-HEADER = re.compile(rf"\s*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?({NAME})")
 NOISE = re.compile(r'/-|--[^\n]*|«[^»\n]*»|"(?:\\.|[^"\\])*"|' r"(?<![\w'])'(?:\\.|[^'\n\\])'")
 COMMENT = re.compile(r"/-|-/")
 EVENT = re.compile(
@@ -56,14 +55,6 @@ def strip_comments(source):
                      re.sub(r"[^\n]", " ", source[start:end]))
         pos = end
     return "".join(parts) + source[pos:]
-
-
-def imports(code):
-    opening = re.match(r"\s*(?:module\b\s*)?(?:prelude\b\s*)?", code)
-    pos = opening.end()
-    while match := HEADER.match(code, pos):
-        yield match[1]
-        pos = match.end()
 
 
 def list_args(code, start):
@@ -117,7 +108,7 @@ def qualify(prefix, name):
     return f"{prefix}.{name}" if prefix else name
 
 
-def name_uses(code, known):
+def name_uses(code, known, direct=False):
     """Resolve the ordinary namespace/open cases; surface unresolved homonyms, not guesses."""
     namespaces = {prefix for name in known for prefix in prefixes(name.rpartition(".")[0])}
     by_tail = defaultdict(set)
@@ -125,7 +116,8 @@ def name_uses(code, known):
         by_tail[name.rsplit(".", 1)[-1]].add(name)
     namespace, opened, stack = "", [], []
     local_opens, local_pending = [], False
-    for event in EVENT.finditer(code):
+    events = re.compile(EVENT.pattern + rf"|(?P<reference>{NAME})", re.M) if direct else EVENT
+    for event in events.finditer(code):
         pos = event.end()
         command = event["command"]
         if command:
@@ -166,8 +158,15 @@ def name_uses(code, known):
                         break
             else:
                 opened.extend(added)
-        elif event["tactic"]:
-            for arg in tactic_args(code, event):
+        elif event["tactic"] or (direct and event["reference"]):
+            if direct and event["reference"]:
+                before = code[code.rfind("\n", 0, event.start()) + 1:event.start()]
+                if re.search(r"\b(?:theorem|def|abbrev|lemma|import|namespace|end)\s*$", before):
+                    continue
+                args = [IDENT.match(code, event.start())]
+            else:
+                args = tactic_args(code, event)
+            for arg in args:
                 name = EQUATION.sub("", arg[1])
                 absolute = name.startswith("_root_.")
                 name = name.removeprefix("_root_.")
@@ -186,6 +185,10 @@ def name_uses(code, known):
                     # Unqualified homonyms without lexical evidence are ambiguous. A unique
                     # qualified suffix is useful even in contexts we do not model (e.g. aliases).
                     resolved = {target for target in candidates if target.endswith("." + name)}
+                if direct and not resolved and not absolute:
+                    # Field notation: the receiver's type is unavailable without elaboration.
+                    # A unique tail is a candidate, not a proof of namespace resolution.
+                    resolved = set(candidates)
                 if resolved:
                     yield name, arg.start(1), resolved
 
@@ -197,8 +200,12 @@ def report(root, config):
     constructors = {label: re.compile(rf"(?<![\w.']){re.escape(rule['name'])}(?![\w'])|"
                                       rf"(?<![\w.']){re.escape(rule['name'].split('.')[-2])}\.mk(?![\w'])")
                     for label, rule in rules.items() if rule.get("construction")}
+    by_lemma = defaultdict(set)
+    for label, rule in rules.items():
+        for name in rule.get("lemmas", []):
+            by_lemma[name].add(label)
     known = set(by_name) | set(config.get("names", {}).get("other", []))
-    parts = {label: {library: {"unfolds": [], "specific_imports": [], "ambiguous": []}
+    parts = {label: {library: {"unfolds": [], "lemma_uses": [], "ambiguous": []}
                      for library in LIBRARIES} for label in rules}
     for label in constructors:
         for part in parts[label].values():
@@ -213,20 +220,16 @@ def report(root, config):
     if (solution := root / "Solution.lean").is_file():
         sources[solution.name] = None, strip_comments(solution.read_text())
 
-    owners, specific = {}, {}
+    owners = {}
     for label, rule in rules.items():
         files = {(base / p).as_posix() for p in [rule["spec"], *rule.get("owners", [])]}
         if contract := rule.get("contract"):
             stem = (base / contract).as_posix()
             files.add(stem + ".lean")
             files.update(path for path in sources if path.startswith(stem + "/"))
-            specific[label] = stem + "/Specific.lean"
         owners[label] = files
 
-    imported_by = defaultdict(set)
     for path, (library, code) in sources.items():
-        for dep in imports(code):
-            imported_by[dep.replace(".", "/") + ".lean"].add(path)
         if library is None or path == library + ".lean":  # generated aggregate, not a consumer
             continue
         hits = set()
@@ -244,37 +247,47 @@ def report(root, config):
                     })
         for label in hits:
             parts[label][library]["unfolds"].append(path)
+        lemma_hits = set()
+        for name, offset, candidates in name_uses(code, set(by_lemma), direct=True):
+            for candidate in candidates:
+                for label in by_lemma[candidate]:
+                    if path in owners[label]:
+                        continue
+                    if len(candidates) == 1:
+                        lemma_hits.add(label)
+                    else:
+                        parts[label][library]["ambiguous"].append({
+                            "file": path, "line": code.count("\n", 0, offset) + 1,
+                            "name": name, "candidates": sorted(candidates),
+                        })
+        for label in lemma_hits:
+            parts[label][library]["lemma_uses"].append(path)
         for label, constructor in constructors.items():
             part = parts[label][library]
             if path not in owners[label] and (constructor.search(code) or FRAME_FIELD.search(code)):
                 part["constructions"].append(path)
 
-    for label, target in specific.items():
-        if target not in sources:
-            continue
-        pending = [target]
-        seen = set(owners[label])
-        while pending:
-            for path in sorted(imported_by[pending.pop()] - seen):
-                seen.add(path)
-                pending.append(path)
-                library, _ = sources[path]
-                # The citation index imports the library root to resolve names, not to prove a test.
-                if library is not None and path not in (library + ".lean", "ConsensusLeanTest/Index.lean"):
-                    parts[label][library]["specific_imports"].append(path)
-        for library in LIBRARIES:
-            parts[label][library]["specific_imports"].sort()
     return parts
 
 
+def dependencies(part):
+    return set(part.get("constructions", part["unfolds"])) | set(part["lemma_uses"])
+
+
+def over_budget(results, maximum):
+    return [label for label, part in results.items()
+            if len(dependencies(part["ConsensusLean"])) > maximum
+            or part["ConsensusLean"]["ambiguous"]]
+
+
 def counts(part):
-    return (len(part.get("constructions", part["unfolds"])), len(part["specific_imports"]),
+    return (len(dependencies(part)), len(part.get("constructions", part["unfolds"])), len(part["lemma_uses"]),
             len({hit["file"] for hit in part["ambiguous"]}))
 
 
 def table(results):
     width = max(map(len, results))
-    print("Modules outside the rule's owners (unfolds / Specific imports / ambiguous files)")
+    print("Direct dependencies on the rule outside its owners (union / unfolds / law uses / ambiguous files)")
     print(f"{'Rule':<{width}}  {'ConsensusLean':>18}  {'ConsensusLeanTest':>18}")
     for label, parts in results.items():
         lib, test = (" / ".join(map(str, counts(parts[library]))) for library in LIBRARIES)
@@ -284,7 +297,7 @@ def table(results):
 def list_files(results, label):
     for library, part in results[label].items():
         print(f"{label} — {library}")
-        for heading in ("constructions" if "constructions" in part else "unfolds", "specific_imports", "ambiguous"):
+        for heading in ("constructions" if "constructions" in part else "unfolds", "lemma_uses", "ambiguous"):
             print(f"  {heading}:")
             for hit in part[heading]:
                 if heading == "ambiguous":
@@ -307,7 +320,13 @@ def selftest():
     if labels != list(expected):
         print(f"rule-leaks self-test: expected one table row per rule, got {labels}", file=sys.stderr)
         return 1
-    print("rule-leaks self-test: PASS (exact file verdicts and unique table labels)")
+    if dependencies(actual["acProposal"]["ConsensusLean"]) != {
+        "ConsensusLean/LawOnly.lean", "ConsensusLean/MultiLine.lean"
+    } or "Frame.construction" not in over_budget(actual, 0) or "Frame.construction" in over_budget(actual, 1) \
+            or "acProposal" not in over_budget(actual, 100):
+        print("rule-leaks self-test: wrong union or budget verdict", file=sys.stderr)
+        return 1
+    print("rule-leaks self-test: PASS (exact file, union, budget and table verdicts)")
     return 0
 
 
@@ -318,6 +337,8 @@ def main():
     mode.add_argument("--json", action="store_true", help="emit structured file verdicts")
     mode.add_argument("--list", metavar="RULE", help="list files for one rule")
     mode.add_argument("--selftest", action="store_true", help="check the fixture verdicts")
+    parser.add_argument("--max-dependencies", type=int, metavar="N",
+                        help="fail if any rule has more than N direct library dependencies")
     args = parser.parse_args()
     if args.selftest:
         return selftest()
@@ -335,6 +356,11 @@ def main():
         table(results)
         if "Frame.construction" in results:
             print("Frame.construction counts Frame.mk and named viableHeads assignments, not anonymous constructors.")
+    if args.max_dependencies is not None:
+        failed = over_budget(results, args.max_dependencies)
+        if failed:
+            print("rule-leaks gate: FAIL (over budget or ambiguous): " + ", ".join(failed), file=sys.stderr)
+            return 1
     return 0
 
 

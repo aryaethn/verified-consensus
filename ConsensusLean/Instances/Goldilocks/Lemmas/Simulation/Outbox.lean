@@ -1,8 +1,7 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.EngineSteps
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Restart
@@ -121,7 +120,7 @@ theorem step_voteStep (self : Fin sp.n)
   | tick =>
     right
     change VoteStep A (AC.acOnTick sp self A Φ t).1 (AC.acOnTick sp self A Φ t).2 t
-    rw [AC.acOnTick_eq_phases]
+    unfold AC.acOnTick
     dsimp only
     have hr : VoteStep A
         (if t = sp.ts (sp.slot t) + sp.Δ then AC.tryVote sp self A Φ t else (A, [])).1
@@ -138,8 +137,8 @@ theorem step_voteStep (self : Fin sp.n)
   | proposal =>
     right
     change VoteStep A (AC.acProposal sp A Φ t).1 [] t
-    obtain ⟨hv, hr⟩ := AC.acProposal_vote_fields sp A Φ t
-    exact ⟨hr, Or.inl hv, Nat.zero_le _, fun _ h => absurd h List.not_mem_nil⟩
+    rw [AC.acProposal_state]
+    exact VoteStep.refl A t
   | toFG =>
     right
     change VoteStep A (AC.acToFG sp A Φ t).1 [] t

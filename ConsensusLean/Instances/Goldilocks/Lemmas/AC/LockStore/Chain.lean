@@ -2,8 +2,8 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Inv
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Highest
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 
 public section
 
@@ -86,8 +86,7 @@ theorem anc_getAnchor {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {A : ACState sp.n} 
       exact Or.inl Relation.ReflTransGen.refl
   obtain ⟨D, hD⟩ := exists_deepest hΦ hS ⟨Φ.F, Or.inr rfl⟩
   have hA : getAnchor sp A Φ t = D := by
-    rw [getAnchor_eq_deepest_union_of_forkRoot_mem hΦ (Frame.forkRoot_mem hΦ),
-      Frame.forkRoot_eq_F, hD]
+    rw [getAnchor_eq_deepest_union hΦ, hD]
     rfl
   rw [hA]
   exact ⟨hS (deepest_mem hD).1, anc_deepest hΦ hS hch' hD⟩

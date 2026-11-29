@@ -1,5 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
@@ -26,7 +26,7 @@ variable {FGP : Type} {sp : ACParams} {H : Set (Fin sp.n)}
 theorem getHead_mem {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {T : Set (Blk sp.n FGP)}
     (hT : T ⊆ Φ.tree) (A : ACState sp.n) (t : Time) (V : View sp.n) (σ : Int) :
     getHead sp A Φ t T V σ ∈ Φ.tree :=
-  getHead_mem_of_forkRoot_mem (Frame.forkRoot_mem hΦ) hT A t V σ
+  getHead_mem_of_finalized_mem hΦ.rooted.1 hT A t V σ
 
 /-- `honest_merged_voteU` at a vote branch, with the unlock given: a vote of an honest validator
 in the read point's merged view was emitted by its node at a cut no later than the branch's

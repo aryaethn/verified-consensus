@@ -1,5 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.RunSimulates
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Forwarding
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PublicationQueue
@@ -191,7 +191,7 @@ private theorem propose_voteGate {sp : AC.ACParams}
   have hmv : (propose st s).1.node.ac.mayVote = st.node.ac.mayVote := by
     have hp : (Node.acProposal st.node st.now).1.ac.mayVote = st.node.ac.mayVote := by
       change (AC.acProposal _ st.node.ac (Node.frame st.node) st.now).1.mayVote = _
-      exact AC.acProposal_mayVote _ _ _ _
+      rw [AC.acProposal_state]
     rw [propose_eq]
     dsimp only
     split <;> exact hp
@@ -805,7 +805,7 @@ theorem proposal_pool_insertion_queued (v : V)
     have hp : (propose st s).1.node.ac.pool = st.node.ac.pool := by
       have hp : (Node.acProposal st.node st.now).1.ac.pool = st.node.ac.pool := by
         change (AC.acProposal _ st.node.ac (Node.frame st.node) st.now).1.pool = _
-        exact AC.acProposal_pool _ _ _ _
+        rw [AC.acProposal_state]
       rw [propose_eq]
       dsimp only
       split <;> exact hp

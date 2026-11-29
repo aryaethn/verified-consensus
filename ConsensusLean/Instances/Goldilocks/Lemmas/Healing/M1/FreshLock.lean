@@ -12,6 +12,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Supplier
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Committee
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HonestPool
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 
 public section
 

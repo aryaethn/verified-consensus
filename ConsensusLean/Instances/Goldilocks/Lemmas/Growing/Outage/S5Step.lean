@@ -9,7 +9,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.VoteFrame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Transfer
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameFrozen
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transfer
@@ -81,12 +81,9 @@ private theorem vote_viable_at
       have hBt := AC.frame_mem_of_between sp hU hΦ hΦU hDt hBD hFB
       have hΦBD := AC.anc_tree_of_anc_U hU hΦ hΦU hBt hBD hDt
       have hΦfB := AC.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 hfB hBt
-      have hfork : ℓ.frame.forkRoot = ℓ.frame.F := by
-        rw [hfr, Node.frame_forkRoot]
-        rfl
       refine Or.inl (Frame.mem_viableTree_iff.mpr ⟨
         AC.voterBlockTree_ancU hr.toU hrun.vstart hy hcT D hD B hΦBD,
-        hfork ▸ hΦfB, D, hD, ?_, hΦBD⟩)
+        hΦfB, D, hD, ?_, hΦBD⟩)
       rw [hfr] at hDt ⊢
       exact ⟨hDt.1, hDt.2, hvD⟩
     · exact Or.inr hBf

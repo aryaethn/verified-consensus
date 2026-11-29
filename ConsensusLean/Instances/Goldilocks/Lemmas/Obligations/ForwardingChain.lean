@@ -1,6 +1,5 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.ForwardingDecodeBase
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PublicationDecode
 
 public section
@@ -116,7 +115,7 @@ private theorem decoded_held_scheduled_proposal_of_own {V : Type} [Fintype V] [D
     rw [← atProposal_eq S rho v (rho.stateBefore i v) t] at h
     rw [propose_eq]
     dsimp only
-    split <;> simpa only [wrappersCover_iff, Node.acProposal_eq] using h
+    split <;> simpa only [wrappersCover_iff, Node.acProposal] using h
   have hr : (propose (shapeOf S hn nd) s).1.node.fg.Reachable
       (goldilocksNode (S.params (pubOf E) hn)).genesisPayload := by
     have hnode := atProposal_node S rho hn v (rho.stateBefore i v) t

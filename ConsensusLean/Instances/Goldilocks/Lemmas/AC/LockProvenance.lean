@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Tree
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 
 public section
 

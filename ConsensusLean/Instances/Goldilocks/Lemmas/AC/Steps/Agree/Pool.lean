@@ -1,9 +1,8 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Emission
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.AC.Family.Service
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVotes
@@ -48,7 +47,7 @@ private theorem Grow.trans {t : Time} {A₁ A₂ A₃ : ACState sp.n} (h₁ : Gr
 
 private theorem grow_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
     Grow t A (admitVote sp A t v) := by
-  rw [admitVote_eq]
+  unfold admitVote
   split_ifs with h₁ h₂
   · exact Grow.of_eq rfl rfl
   · exact Grow.of_eq rfl rfl
@@ -589,7 +588,7 @@ theorem restartTime_of_castAtU
     (hy : y ∈ H) {j : Nat} {ℓ : ACLabel (goldilocksAC sp FGP)} {e : Em sp FGP}
     (hc : CastAt tr y j ℓ e) : (tr.post j).restartTime = e.readPoint.restartTime := by
   have h₁ : ∀ (A : ACState sp.n) t v, (admitVote sp A t v).restartTime = A.restartTime := by
-    intro A t v; unfold admitVote; split_ifs <;> rfl
+    intro A t v; rw [admitVote_state]
   have h₂ : ∀ (A : ACState sp.n) (Φ : Frm sp.n FGP) t,
       (optimisticConfirmation sp A Φ t).restartTime = A.restartTime := by
     intro A Φ t; unfold optimisticConfirmation updateLatestConfirmed; split

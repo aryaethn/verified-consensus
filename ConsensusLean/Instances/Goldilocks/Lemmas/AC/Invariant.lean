@@ -3,10 +3,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Restart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.RelTrace
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 
 public section
 
@@ -65,7 +63,7 @@ private def PoolOK (p : Nat → List (Vote sp.n)) : Prop :=
 
 private theorem admitVote_poolOK {A : ACState sp.n} (h : PoolOK A.pool) (t : Time)
     (v : Vote sp.n) : PoolOK (admitVote sp A t v).pool := by
-  rw [admitVote_eq]
+  unfold admitVote
   split_ifs with h₁ h₂
   · exact h
   · exact h

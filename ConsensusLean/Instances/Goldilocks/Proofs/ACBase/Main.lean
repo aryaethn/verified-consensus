@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Resolution
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.LiveChain
 
 public section
 

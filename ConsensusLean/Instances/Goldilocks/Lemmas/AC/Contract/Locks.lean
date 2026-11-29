@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Stable
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 public import ConsensusLean.Instances.Goldilocks.Spec.AC.ForkChoice
 import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Order
 import Mathlib.Order.Preorder.Finite
@@ -74,16 +74,9 @@ theorem anc_ghost {FGP : Type} {sp : ACParams} {S tree : Set (Blk sp.n FGP)} (hT
       exact Relation.ReflTransGen.head ⟨ha, hT hc.1, hc.2.1⟩ (ih (hT hc.1))
     · exact Relation.ReflTransGen.refl
 
-theorem getAnchor_eq_highest (A : ACState sp.n) (t : Time) :
-    getAnchor sp A Φ t = match highestLiveLock sp A.locks Φ t with
-      | some H => if depth Φ Φ.forkRoot < depth Φ H then H else Φ.forkRoot
-      | none => Φ.forkRoot := by
-  unfold getAnchor Frame.forkRoot
-  cases highestLiveLock sp A.locks Φ t <;> rfl
-
 theorem getAnchor_mem_union (A : ACState sp.n) (t : Time) :
-    getAnchor sp A Φ t ∈ liveLockBlocks sp A.locks Φ t ∪ {Φ.forkRoot} := by
-  rw [getAnchor_eq_highest]
+    getAnchor sp A Φ t ∈ liveLockBlocks sp A.locks Φ t ∪ {Φ.F} := by
+  unfold getAnchor
   cases hh : highestLiveLock sp A.locks Φ t with
   | none => exact Or.inr rfl
   | some H =>
@@ -92,53 +85,32 @@ theorem getAnchor_mem_union (A : ACState sp.n) (t : Time) :
     · exact Or.inl (deepest_mem hh).1
     · exact Or.inr rfl
 
-theorem getAnchor_mem (hr : Φ.forkRoot ∈ Φ.tree) (A : ACState sp.n) (t : Time) :
+theorem getAnchor_mem (hr : Φ.F ∈ Φ.tree) (A : ACState sp.n) (t : Time) :
     getAnchor sp A Φ t ∈ Φ.tree := by
   rcases getAnchor_mem_union (Φ := Φ) A t with h | h
   · exact h.1
   · exact (Set.mem_singleton_iff.mp h) ▸ hr
 
-theorem finalized_anc_getAnchor (hΦ : FrameOK Φ) (hr : Φ.forkRoot ∈ Φ.tree)
+theorem finalized_anc_getAnchor (hΦ : FrameOK Φ)
     (A : ACState sp.n) (t : Time) : Φ.Anc Φ.F (getAnchor sp A Φ t) :=
-  hΦ.rooted.2 _ (getAnchor_mem hr A t)
+  hΦ.rooted.2 _ (getAnchor_mem hΦ.rooted.1 A t)
 
-theorem viableAncestor_candidate_of_forkRoot_mem {B : Blk sp.n FGP} (hΦ : FrameOK Φ)
-    (hr : Φ.forkRoot ∈ Φ.tree) (hB : B ∈ Φ.tree) :
-    Φ.AncestorCandidate (Φ.viableAncestor B) := (Frame.isViableAncestor_iff.mp
-      (Frame.viableAncestor_spec_of_forkRoot_mem hΦ hr hB)).2.1
-
-theorem liveLockBlock_ancestorCandidate_of_forkRoot_mem (hΦ : FrameOK Φ)
-    (hr : Φ.forkRoot ∈ Φ.tree) {L : Set Lock} {t : Time}
+theorem liveLockBlock_ancestorCandidate (hΦ : FrameOK Φ)
+    {L : Set Lock} {t : Time}
     {B : Blk sp.n FGP} (hB : B ∈ liveLockBlocks sp L Φ t) : Φ.AncestorCandidate B := by
   obtain ⟨hBt, _, ⟨_, _, B₀, hB₀, _, _, rfl⟩, hroot⟩ := hB
   have ha := (Frame.isViableAncestor_iff.mp
-    (Frame.viableAncestor_spec_of_forkRoot_mem hΦ hr hB₀)).1
+    (viableAncestor_spec hΦ hB₀)).1
   obtain rfl : B = Φ.viableAncestor B₀ :=
     hΦ.coherent.1 hBt (mem_of_anc ha hB₀) hroot.symm
-  exact viableAncestor_candidate_of_forkRoot_mem hΦ hr hB₀
+  exact (Frame.isViableAncestor_iff.mp (viableAncestor_spec hΦ hB₀)).2.1
 
-theorem forkRoot_anc_getAnchor (hΦ : FrameOK Φ) (hr : Φ.forkRoot ∈ Φ.tree)
-    (A : ACState sp.n) (t : Time) : Φ.Anc Φ.forkRoot (getAnchor sp A Φ t) := by
-  rw [getAnchor_eq_highest]
-  cases hh : highestLiveLock sp A.locks Φ t with
-  | none => exact .refl
-  | some H =>
-    dsimp only
-    split_ifs with hlt
-    · have hH := (deepest_mem hh).1
-      rcases Frame.ancestorCandidate_iff.mp
-        (liveLockBlock_ancestorCandidate_of_forkRoot_mem hΦ hr hH) with h | h
-      · have hne : H ≠ Φ.forkRoot := fun he => (Nat.ne_of_lt hlt) (congrArg (depth Φ) he.symm)
-        exact False.elim ((Nat.not_lt_of_ge (depth_lt_of_anc hΦ h hne hr).le) hlt)
-      · exact Frame.forkRoot_anc_of_viableTree h
-    · exact .refl
-
-/-- The anchor is the deepest live lock block or the fork-choice root. -/
-theorem getAnchor_eq_deepest_union_of_forkRoot_mem (hΦ : FrameOK Φ) (hr : Φ.forkRoot ∈ Φ.tree)
+/-- The anchor is the deepest live lock block or finalised root, on a well-formed frame. -/
+theorem getAnchor_eq_deepest_union (hΦ : FrameOK Φ)
     (A : ACState sp.n) (t : Time) : getAnchor sp A Φ t =
-      (deepest Φ (liveLockBlocks sp A.locks Φ t ∪ {Φ.forkRoot})).getD Φ.forkRoot := by
+      (deepest Φ (liveLockBlocks sp A.locks Φ t ∪ {Φ.F})).getD Φ.F := by
   classical
-  rw [getAnchor_eq_highest]
+  unfold getAnchor
   cases hh : highestLiveLock sp A.locks Φ t with
   | none =>
     have hempty : liveLockBlocks sp A.locks Φ t = ∅ := by
@@ -148,21 +120,21 @@ theorem getAnchor_eq_deepest_union_of_forkRoot_mem (hΦ : FrameOK Φ) (hr : Φ.f
       rw [show deepest Φ (liveLockBlocks sp A.locks Φ t) = none from hh] at hd
       cases hd
     rw [deepest_eq_of_isDeepest (Φ := Φ)
-      (S := liveLockBlocks sp A.locks Φ t ∪ {Φ.forkRoot})
-      (B := Φ.forkRoot) ⟨Or.inr rfl, by simp [hempty]⟩]
+      (S := liveLockBlocks sp A.locks Φ t ∪ {Φ.F})
+      (B := Φ.F) ⟨Or.inr rfl, by simp [hempty]⟩]
     rfl
   | some H =>
     have hH := deepest_mem hh
     dsimp only
     split_ifs with hlt
-    · have hd : IsDeepest Φ (liveLockBlocks sp A.locks Φ t ∪ {Φ.forkRoot}) H := by
+    · have hd : IsDeepest Φ (liveLockBlocks sp A.locks Φ t ∪ {Φ.F}) H := by
         refine ⟨Or.inl hH.1, ?_⟩
         rintro B (hB | hB) hn
         · exact hH.2 B hB hn
         · obtain rfl := Set.mem_singleton_iff.mp hB
           exact Or.inl hlt
       rw [deepest_eq_of_isDeepest hd]; rfl
-    · have hd : IsDeepest Φ (liveLockBlocks sp A.locks Φ t ∪ {Φ.forkRoot}) Φ.forkRoot := by
+    · have hd : IsDeepest Φ (liveLockBlocks sp A.locks Φ t ∪ {Φ.F}) Φ.F := by
         refine ⟨Or.inr rfl, ?_⟩
         rintro B (hB | hB) hn
         · have hdep : depth Φ B ≤ depth Φ H := by
@@ -170,9 +142,9 @@ theorem getAnchor_eq_deepest_union_of_forkRoot_mem (hΦ : FrameOK Φ) (hr : Φ.f
             · exact he ▸ le_rfl
             · rcases hH.2 B hB he with h | ⟨h, -⟩ <;> omega
           rcases Frame.ancestorCandidate_iff.mp
-            (liveLockBlock_ancestorCandidate_of_forkRoot_mem hΦ hr hB) with h | h
-          · exact Or.inl (depth_lt_of_anc hΦ h hn hr)
-          · have := depth_lt_of_anc hΦ (Frame.forkRoot_anc_of_viableTree h) hn.symm hB.1
+            (liveLockBlock_ancestorCandidate hΦ hB) with h | h
+          · exact Or.inl (depth_lt_of_anc hΦ h hn hΦ.rooted.1)
+          · have := depth_lt_of_anc hΦ (Frame.mem_viableTree_iff.mp h).2.1 hn.symm hB.1
             omega
         · exact False.elim (hn (Set.mem_singleton_iff.mp hB))
       rw [deepest_eq_of_isDeepest hd]; rfl
@@ -182,23 +154,31 @@ theorem getHead_eq_ghost (A : ACState sp.n) (t : Time) (T : Set (Blk sp.n FGP))
     getHead sp A Φ t T V s = ghost sp T (headScore sp Φ V s) (headEligible sp Φ t V s)
       Φ.tree.ncard (getAnchor sp A Φ t) := by rfl
 
-theorem getAnchor_anc_getHead (hr : Φ.forkRoot ∈ Φ.tree) {T : Set (Blk sp.n FGP)}
-    (hT : T ⊆ Φ.tree) (A : ACState sp.n) (t : Time) (V : View sp.n) (s : Int) :
-    Φ.Anc (getAnchor sp A Φ t) (getHead sp A Φ t T V s) := by
-  rw [getHead_eq_ghost]
-  exact anc_ghost hT _ (getAnchor_mem hr A t)
-
-theorem getHead_mem_of_forkRoot_mem (hr : Φ.forkRoot ∈ Φ.tree) {T : Set (Blk sp.n FGP)}
+theorem getHead_mem_of_finalized_mem (hr : Φ.F ∈ Φ.tree) {T : Set (Blk sp.n FGP)}
     (hT : T ⊆ Φ.tree) (A : ACState sp.n) (t : Time) (V : View sp.n) (s : Int) :
     getHead sp A Φ t T V s ∈ Φ.tree := by
   by_cases he : getAnchor sp A Φ t = getHead sp A Φ t T V s
   · exact he ▸ getAnchor_mem hr A t
-  · exact (Anc.mem (getAnchor_anc_getHead hr hT A t V s) he).2
+  · have ha : Φ.Anc (getAnchor sp A Φ t) (getHead sp A Φ t T V s) := by
+      rw [getHead_eq_ghost]
+      exact anc_ghost hT _ (getAnchor_mem hr A t)
+    exact (Anc.mem ha he).2
 
-theorem anc_viableAncestor_of_ancestorCandidate_of_forkRoot_mem (hΦ : FrameOK Φ)
-    (hr : Φ.forkRoot ∈ Φ.tree) {B₀ B : Blk sp.n FGP} (hc : Φ.AncestorCandidate B₀)
+theorem anc_viableAncestor_of_ancestorCandidate (hΦ : FrameOK Φ)
+    {B₀ B : Blk sp.n FGP} (hc : Φ.AncestorCandidate B₀)
     (hB : B ∈ Φ.tree) (h : Φ.Anc B₀ B) : Φ.Anc B₀ (Φ.viableAncestor B) :=
-  (Frame.isViableAncestor_iff.mp (Frame.viableAncestor_spec_of_forkRoot_mem hΦ hr hB)).2.2 B₀ h hc
+  (Frame.isViableAncestor_iff.mp (viableAncestor_spec hΦ hB)).2.2 B₀ h hc
+
+theorem getAnchor_mem_liveLockBlocks_union_finalized {sp : ACParams} {FGP : Type}
+    {Φ : Frm sp.n FGP} (A : ACState sp.n) (t : Time) :
+    getAnchor sp A Φ t ∈ liveLockBlocks sp A.locks Φ t ∪ {Φ.F} :=
+  getAnchor_mem_union A t
+
+/-- A live lock block is viable or at or below `F`. -/
+theorem liveLockBlock_candidate {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {L : Set Lock} {t : Time}
+    {B : Blk sp.n FGP} (hB : B ∈ liveLockBlocks sp L Φ t) :
+    B ∈ Φ.viableTree Φ.tree ∨ Φ.Anc B Φ.F :=
+  (Frame.ancestorCandidate_iff.mp (liveLockBlock_ancestorCandidate hΦ hB)).symm
 
 /-- `unlock` returns a live lock, optionally moved to its target for the queried slot. -/
 theorem mem_unlock_iff {L : Set Lock} {t : Time} {s : Int} {V : View sp.n} {l' : Lock} :

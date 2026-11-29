@@ -10,8 +10,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 
 public section
 
@@ -127,7 +127,7 @@ theorem honest_prefix_of_carry {FGP : Type}
   obtain ⟨Y, hY, hvY, hBY⟩ := Frame.viableTree_witness hB
   have hCv : C ∈ ℓ.frame.viableTree (voteDomain sp e.readPoint ℓ.frame (s + 1)) :=
     Frame.mem_viableTree_iff.mpr ⟨hdomA Y hY C (hCB.trans hBY),
-      ((forkRoot_anc_getAnchor hΦ.1 (Frame.forkRoot_mem hΦ.1) _ _).trans haX).tail eC,
+      ((finalized_anc_getAnchor hΦ.1 _ _).trans haX).tail eC,
       Y, hY, hvY, hCB.trans hBY⟩
   exact ⟨C, honest_isBest_of_carry sp hrun K hT hsize hf hy hc hs hBt hall hex hcarry hCv eC.2.2
     hCB, hCB⟩

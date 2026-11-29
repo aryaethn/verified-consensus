@@ -1,5 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Optimistic
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.CarryPrefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
@@ -116,7 +116,6 @@ theorem optimistic_prefix_of_carry_at {ini : Fin sp.n → ACState sp.n}
   have hT : ℓ.frame.viableTree (voteDomain sp e.readPoint ℓ.frame (s + 1)) ⊆ ℓ.frame.tree :=
     fun _ h => voteDomain_subset_tree (Frame.viableTree_subset h)
   have hBt := hT hB
-  have hrt := mem_of_anc (Frame.forkRoot_anc_of_viableTree hB) hBt
   have hdomA := voteDomain_ancU hry.localRun.toU hry.vstart hy hc'
   rw [hs] at hdomA
   rw [getHead_eq_ghost]
@@ -128,7 +127,7 @@ theorem optimistic_prefix_of_carry_at {ini : Fin sp.n → ACState sp.n}
   obtain ⟨Y, hY, hvY, hBY⟩ := Frame.viableTree_witness hB
   have hCv : C ∈ ℓ.frame.viableTree (voteDomain sp e.readPoint ℓ.frame (s + 1)) :=
     Frame.mem_viableTree_iff.mpr ⟨hdomA Y hY C (hCB.trans hBY),
-      ((forkRoot_anc_getAnchor hΦ.1 hrt e.readPoint (tr.time i)).trans haX).tail eC,
+      ((finalized_anc_getAnchor hΦ.1 e.readPoint (tr.time i)).trans haX).tail eC,
       Y, hY, hvY, hCB.trans hBY⟩
   exact ⟨C, optimistic_isBest_of_carry_at hrun K hPK hTK hsize hx hopt hBD hf hy hc hs hcarry
     hBt hCv eC.2.2 hCB, hCB⟩

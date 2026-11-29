@@ -1,6 +1,6 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Schedule
@@ -38,7 +38,7 @@ private theorem optimistic_restartTime (A : ACState sp.n) (Φ : Frm sp.n FGP) (t
   unfold optimisticConfirmation
   split
   · rfl
-  · rw [updateLatestConfirmed_state]
+  · exact (updateLatestConfirmed_keeps _ Φ _).2
 
 /-- `try_vote` with the unlock given keeps the restart time. -/
 theorem tryVote_restartTimeWith
@@ -52,7 +52,7 @@ theorem tryVote_restartTimeWith
 
 theorem updateConfirmation_restartTime (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
     (s : Nat) : (updateConfirmation sp A Φ t s).restartTime = A.restartTime := by
-  rw [updateConfirmation_state]
+  exact (updateConfirmation_keeps A Φ t s).2
 
 /-- A tick leaves the restart time, with the unlock given. -/
 theorem onTick_restartTimeWith

@@ -1,6 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AnchorPrefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesFinality
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesPrefix
@@ -94,14 +93,11 @@ private theorem proposal_lock_prefix_cases_window_at
     obtain ⟨_, _, _, ht, -⟩ := hop
     change sp.slot (tr.time a) = l.slot at ht
     exact (AC.ts_le_iff_le_slot sp (hrun.time_nonneg a) _).2 (by rw [ht])
-  have hfr : ellw.frame.forkRoot = ellw.frame.F := by
-    rw [Compose.Growing.frame_of_projAC_at hrun hza ha, Node.frame_forkRoot,
-      Node.frame_eq, Store.toFrame_F]
   rcases Frame.ancestorCandidate_iff.mp
-    (AC.viableAncestor_candidate_of_forkRoot_mem hW.1 (hfr ▸ hW.1.rooted.1) hD) with
+    (Frame.isViableAncestor_iff.mp (AC.viableAncestor_spec hW.1 hD)).2.1 with
     hbelow | hAv
   · exact Or.inl (KernelProof.unlocked_image_below_write_root_at hrun hnc hz hai.le ha hc
-      hXB hBA (hfr ▸ hbelow))
+      hXB hBA hbelow)
   obtain ⟨Q, hQ, hvQ, hAQ⟩ := Frame.viableTree_witness hAv
   have hat : tr.time a < sp.ts l.slot + 2 * sp.Δ := by
     obtain ⟨ell', A', hp, hsl, hsel, -⟩ := hop

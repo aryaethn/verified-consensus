@@ -1,7 +1,6 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.QueuePool
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ProvenanceGuard
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.VoteMember
@@ -10,9 +9,6 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeInventory
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.AttGuard
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 import ConsensusLean.Lemmas.Problem.Constant
 import ConsensusLean.Lemmas.Model.Credentials
 public import Mathlib.Tactic.IntervalCases
@@ -48,7 +44,7 @@ private theorem pool_admit {P : Vote sp.n → Prop} {A : ACState sp.n}
     (h : PoolIn P A) (t : Time) (v : Vote sp.n) (hv : P v) :
     PoolIn P (AC.admitVote sp A t v) := by
   intro s w hw
-  rw [AC.admitVote_eq] at hw
+  unfold AC.admitVote at hw
   split_ifs at hw
   · exact h s w hw
   · exact h s w hw
@@ -100,7 +96,7 @@ private theorem pool_tick {P : Vote sp.n → Prop} (self : Fin sp.n)
     (A : ACState sp.n) (Φ : AC.Frm sp.n FGP) (t : Time) (h : PoolIn P A)
     (he : ∀ e ∈ (AC.acOnTick sp self A Φ t).2, P e.msg) :
     PoolIn P (AC.acOnTick sp self A Φ t).1 := by
-  rw [AC.acOnTick_eq_phases] at he ⊢
+  unfold AC.acOnTick at he ⊢
   dsimp only at he ⊢
   split_ifs at he ⊢
   all_goals first
@@ -137,7 +133,7 @@ theorem pool_step_inventory (P : Vote sp.n → Prop) (self : Fin sp.n)
   | proposal =>
     change PoolIn P (AC.acProposal sp A Φ t).1
     intro s m hm
-    exact h s m (by simpa only [AC.acProposal_pool] using hm)
+    exact h s m (by simpa only [AC.acProposal_state] using hm)
   | toFG =>
     change PoolIn P (AC.acToFG sp A Φ t).1
     rw [AC.acToFG_state]
@@ -270,9 +266,9 @@ private theorem inventory_proposal {io : VoteAuth sp.n binding} {P : Wire sp.n b
   refine ⟨h.reachable, h.blocks, ?_, h.atts, fun m hm => h.gate m ?_⟩
   · change PoolIn _ (AC.acProposal sp st.ac (frame st) t).1
     intro s m hm
-    exact h.votes s m (by simpa only [AC.acProposal_pool] using hm)
+    exact h.votes s m (by simpa only [AC.acProposal_state] using hm)
   · change (AC.acProposal sp st.ac (frame st) t).1.mayVote m.slot = true at hm
-    simpa only [AC.acProposal_mayVote] using hm
+    simpa only [AC.acProposal_state] using hm
 
 private theorem inventory_toFG {io : VoteAuth sp.n binding} {P : Wire sp.n binding → Prop}
     {st : NodeState (goldilocksNode sp)} (h : Inventory io P st) (t : Time) :
@@ -293,7 +289,7 @@ private theorem proposal_inventory {P : Wire sp.n binding → Prop} (st : State 
   | some data =>
     obtain ⟨d, pay⟩ := data
     simp only [hr] at hp
-    simp only [Node.acProposal_eq] at hp
+    simp only [Node.acProposal] at hp
     cases Option.some.inj hp
     intro o ho
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp ho

@@ -2,8 +2,8 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 
 public section
 
@@ -76,8 +76,8 @@ theorem anc_acHead {A : ACState sp.n} {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {t 
   set s := (latestView sp A Φ t).2
   set a := getAnchor sp A Φ t
   have hvt : Φ.viableTree Φ.tree ⊆ Φ.tree := Frame.viableTree_subset
-  have haT : a ∈ Φ.tree := getAnchor_mem (Frame.forkRoot_mem hΦ) A t
-  have hfa : Φ.Anc Φ.forkRoot a := forkRoot_anc_getAnchor hΦ (Frame.forkRoot_mem hΦ) A t
+  have haT : a ∈ Φ.tree := getAnchor_mem hΦ.rooted.1 A t
+  have hfa : Φ.Anc Φ.F a := finalized_anc_getAnchor hΦ A t
   change Φ.Anc R (getHead sp A Φ t (Φ.viableTree Φ.tree) V s)
   rw [getHead_eq_ghost]
   rcases hsup with hRa | ⟨hRv, hmaj⟩
@@ -140,7 +140,7 @@ theorem acConfirmed_eq {A : ACState sp.n} {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ)
 /-- At a well-formed frame, the head is in the tree. -/
 private theorem acHead_mem {A : ACState sp.n} {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) (t : Time) :
     acHead sp A Φ t ∈ Φ.tree := by
-  exact getHead_mem_of_forkRoot_mem (Frame.forkRoot_mem hΦ) Frame.viableTree_subset A t _ _
+  exact getHead_mem_of_finalized_mem hΦ.rooted.1 Frame.viableTree_subset A t _ _
 
 /-- **The confirmed tip falls back to `Φ.F`** when the tree holds no block named by
 `latest_confirmed`. -/

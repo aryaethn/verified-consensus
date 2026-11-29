@@ -6,3 +6,5 @@
 def fixture := "simp [Example.AC.acProposal]"
 -- Frame.mk 1 or { viableHeads := 1 }
 def anonymous := ⟨1⟩
+-- Example.AC.proposal_state 0
+def ignoredLaw := "Example.AC.proposal_state 0"

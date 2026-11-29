@@ -1,6 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.LockLocal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
@@ -183,13 +182,10 @@ private theorem older_lock_prefix_transfer_primed (holder : l.slot < p) :
     change sp.slot (tr.time a) = l.slot at hs'
     exact (AC.ts_le_iff_le_slot sp (hrun.time_nonneg a) _).2 (by rw [hs'])
   have halo := hts.trans hlow
-  have hfr : ellw.frame.forkRoot = ellw.frame.F := by
-    rw [Compose.Growing.frame_of_projAC_at hrun hya ha₀, Node.frame_forkRoot,
-      Node.frame_eq, Store.toFrame_F]
   rcases Frame.ancestorCandidate_iff.mp
-    (AC.viableAncestor_candidate_of_forkRoot_mem hW.1 (hfr ▸ hW.1.rooted.1) hD) with
+    (Frame.isViableAncestor_iff.mp (AC.viableAncestor_spec hW.1 hD)).2.1 with
     hbelow | hAv
-  · have hAw : Anc (tr.HonestBlocksAt H) A ellw.frame.F := hfr ▸ hbelow.mono hW.2
+  · have hAw : Anc (tr.HonestBlocksAt H) A ellw.frame.F := hbelow.mono hW.2
     rw [Compose.Growing.frame_of_projAC_at hrun hya ha₀] at hAw
     have hrootP := (hPhi.1.rooted.2 P (Frame.viableTree_subset hdomP).1).mono hPhi.2
     rw [Compose.Growing.frame_of_projAC_at hrun hy hc.1] at hrootP

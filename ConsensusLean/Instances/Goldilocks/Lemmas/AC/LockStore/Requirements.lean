@@ -1,8 +1,7 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -54,7 +53,7 @@ private theorem ghost_viableHead {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {dom : S
     intro H hH hnv
     obtain ⟨W, hWd, hWv, hHW⟩ := Frame.viableTree_witness hH
     exact ⟨W, Frame.mem_viableTree_iff.mpr
-      ⟨hWd, (Frame.forkRoot_anc_of_viableTree hH).trans hHW, W, hWd, hWv, .refl⟩,
+      ⟨hWd, (Frame.mem_viableTree_iff.mp hH).2.1.trans hHW, W, hWd, hWv, .refl⟩,
       hHW, fun h => hnv (h ▸ hWv), hWv⟩
   intro fuel
   induction fuel with
@@ -92,7 +91,7 @@ private theorem ghost_viableHead {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {dom : S
         headEligible sp Φ t V σ B}) (fun _ hB => hdom (Frame.viableTree_subset hB.1))
         ⟨c, ?_, hHc.2.2, ?_⟩ _)
       · exact Frame.mem_viableTree_iff.mpr ⟨hdomA W hWd c hcW,
-          (Frame.forkRoot_anc_of_viableTree hH).tail hHc, W, hWd, hWv, hcW⟩
+          (Frame.mem_viableTree_iff.mp hH).2.1.tail hHc, W, hWd, hWv, hcW⟩
       · refine Or.inl fun ⟨W', hW', hp⟩ => hnv ?_
         have : W' = H := hΦ.coherent.1 (hΦ.viableHeads_subset hW') hHc.1
           (Option.some.inj (hp.symm.trans hHc.2.2))
@@ -115,7 +114,7 @@ private theorem ghost_viable_dichotomy {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ)
     have hAv : A ∈ Φ.viableTree dom := by
       obtain ⟨W, hW, hv, ha⟩ := hdesc
       exact Frame.mem_viableTree_iff.mpr
-        ⟨hdomA W hW A ha, Frame.forkRoot_eq_F Φ ▸ hroot, W, hW, hv, ha⟩
+        ⟨hdomA W hW A ha, hroot, W, hW, hv, ha⟩
     have hv := ghost_viableHead hΦ hdom hdomA t V σ fuel A hAv
       ((Set.ncard_le_ncard (fun _ hX => hdom (Frame.viableTree_subset hX.1)) hΦ.finite).trans hf)
     refine ⟨?_, hv⟩

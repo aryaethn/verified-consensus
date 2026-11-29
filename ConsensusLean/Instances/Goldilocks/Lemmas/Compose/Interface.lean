@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Interface
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Tree
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 
 public section
 

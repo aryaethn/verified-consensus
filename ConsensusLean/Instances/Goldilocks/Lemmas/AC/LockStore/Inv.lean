@@ -1,11 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
 
 public section
@@ -192,7 +189,7 @@ theorem LockInv.optimistic {A : ACState sp.n} (h : LockInv U A Φ) (t : Time) :
 open Classical in
 private theorem LockInv.update {A : ACState sp.n} (h : LockInv U A Φ) (t : Time) (s : Nat) :
     LockInv U (updateConfirmation sp A Φ t s) Φ := by
-  rw [updateConfirmation_eq]
+  unfold updateConfirmation
   rcases hC : getConfirmation sp A Φ s with _ | C
   · exact h.of_eq rfl rfl
   · dsimp only
@@ -255,7 +252,7 @@ private theorem LockInv.step {A : ACState sp.n} (h : LockInv U A Φ)
   cases c with
   | tick =>
     change LockInv U (acOnTick sp x A Φ t).1 Φ
-    rw [acOnTick_eq_phases]
+    unfold acOnTick
     dsimp only
     split_ifs
     · exact (h.tryVote hU hΦ hΦU x t).update hU hΦ hΦU _ _
@@ -353,7 +350,7 @@ theorem LockInv.step_emits {A : ACState sp.n} (h : LockInv U A Φ)
   cases c with
   | tick =>
     change EmitOK U Φ t (acOnTick sp x A Φ t).1 (acOnTick sp x A Φ t).2
-    rw [acOnTick_eq_phases]
+    unfold acOnTick
     dsimp only
     split
     · simp only [EmitOK, List.not_mem_nil, IsEmpty.forall_iff, implies_true]
@@ -410,7 +407,7 @@ theorem LockInv.step_readPoint {A : ACState sp.n}
   cases c with
   | tick =>
     change ∀ e ∈ (acOnTick sp x A Φ t).2, LockInv U e.readPoint Φ
-    rw [acOnTick_eq_phases]
+    unfold acOnTick
     dsimp only
     split_ifs
     all_goals first

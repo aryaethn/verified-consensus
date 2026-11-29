@@ -7,7 +7,6 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Handlers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Invariants
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Entry
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 
 public section
 
@@ -421,11 +420,11 @@ theorem proposal_no_attest (st : NodeState A) (t : Time) (x : Nat) (C : A.Blk)
   simp only [Node.tickStep]
   split_ifs
   · split
-    · simp [Node.acProposal_eq]
+    · simp [Node.acProposal]
     · simp only [proposeBlock, Node.onBlock]
       split_ifs
-      · simp [Node.acProposal_eq]
-      · split <;> simp [Node.acProposal_eq, Node.acCall]
+      · simp [Node.acProposal]
+      · split <;> simp [Node.acProposal, Node.acCall]
   · simp
 
 /-- The source of a signing cut of the FG update is what `ac_to_fg` returned, and the update

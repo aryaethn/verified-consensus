@@ -165,8 +165,8 @@ follow the numbered groups in the last column in order:
 
 1. **Definition:** update the reference TeX under `specs/goldilocks/tex/` and the rule definition;
    read back any protected changes against the reference.
-2. **Owners:** reprove the owner lemmas and any contracts. Preserve the `Stable` laws; revise
-   `Specific` laws when the rule no longer satisfies them.
+2. **Owners:** reprove the owner lemmas and contracts. Write footprints describe fields that can
+   change; semantic laws describe the stock recipes and must be revisited when those recipes change.
 3. **Consumers:** update affected rule-specific proofs and concrete-run tests. Check whether any
    milestone statements name the old rule directly; restatements need separate review.
 4. **Review records:** regenerate `scripts/instance-spec-snapshot.txt` for protected changes;
@@ -175,23 +175,26 @@ follow the numbered groups in the last column in order:
 
 | Definition (1) | Contract modules (2) | Existing owner lemmas (2) | Change order (3–4) |
 |---|---|---|---|
-| `Spec/AC/Actions.lean`: `AC.acProposal` | `Lemmas/AC/Contract/Proposal/{Stable,Specific}.lean` (planned) | `Lemmas/AC/HandlerFields.lean` | 3. Proposal construction and AC-to-Node composition. 4. Review records. |
-| `Spec/AC/Actions.lean`: `AC.acOnBlock` | `Lemmas/AC/Contract/OnBlock/{Stable,Specific}.lean` (planned) | `Lemmas/AC/HandlerFields.lean` | 3. AC block receipt, votes and confirmation. 4. Review records. |
-| `Spec/AC/Actions.lean`: `AC.acOnTick` | `Lemmas/AC/Contract/OnTick/{Stable,Specific}.lean` (planned) | `Lemmas/AC/HandlerFields.lean` | 3. AC tick votes and confirmation. 4. Review records. |
-| `Spec/FG/Store/Handlers.lean`: `Store.onAttestation` | `Lemmas/FGStore/Contract/OnAttestation/{Stable,Specific}.lean` (planned) | `Lemmas/FGStore/Handlers.lean` | 3. FG pool and Node delivery proofs. 4. Review records. |
-| `Spec/AC/Actions.lean`: `AC.acToFG` | `Lemmas/AC/Contract/ToFG/{Stable,Specific}.lean` (planned) | `Lemmas/AC/HandlerFields.lean` | 3. Source selection, release and healing proofs. 4. Review records. |
-| `Spec/Node/State.lean`: `Node.acProposal` | `Lemmas/Compose/Contract/Proposal/{Stable,Specific}.lean` (planned) | — | 3. Node proposal cuts and simulation. 4. Review records. |
-| `Spec/Node/Handlers.lean`: `Node.onBlock` | none yet | — | 3. Node block cuts and simulation. 4. Review records. |
-| `Milestones/Spec/Node/Handlers.lean`: `Node.onTick` (not protected) | none yet | — | 3. Tick-step composition and simulation. 4. Review records. |
-| `Spec/FG/Store/View.lean`: `Store.IsViable` | none yet | `Lemmas/FGStore/{Safety,Frame}.lean` | 3. Frame viability and healing windows. 4. Review records. |
-| `Spec/AC/Locks.lean`: `AC.unlock` | none yet | `Lemmas/AC/LockStore/{Unlock,Inv}.lean` | 3. Lock preservation and proposal/vote proofs. 4. Review records. |
-| `Spec/AC/Locks.lean`: `AC.getAnchor` | none yet | `Lemmas/AC/LockStore/Highest.lean` | 3. Proposal/vote head and anchor proofs. 4. Review records. |
-| `Spec/AC/Locks.lean`: `AC.conflictsWithLock` | none yet | `Lemmas/AC/LockStore/{Highest,Inv}.lean` | 3. Confirmation veto and lock-write proofs. 4. Review records. |
+| `Spec/AC/Actions.lean`: `AC.acProposal` | `Lemmas/AC/Contract/Actions.lean`, **wired** through `HandlerFields`, `Compose/Service/PivotBase` and `Compose/ProposalReceipt`. The read-only footprint `acProposal_state` and six field-preservation corollaries are separate from stock view, unlock, getHead, scoring and payload recipes. The field facts also hold for a lock-writing proposal; whole-state identity does not. | `Lemmas/AC/HandlerFields.lean` | 3. Proposal construction and AC-to-Node composition. 4. Review records. |
+| `Spec/AC/Actions.lean`: `AC.acOnBlock` | No separate contract; unused laws deleted. | `Lemmas/AC/HandlerFields.lean` | 3. AC block receipt, votes and confirmation. 4. Review records. |
+| `Spec/AC/Actions.lean`: `AC.acOnTick` | `Lemmas/AC/Contract/Actions.lean`, **wired** through `HandlerFields`, `Compose/Sleepy/HeldRow` and `Compose/Service/Adopt`. The tick phase equation `acOnTick_state_eq_phases` has 7 direct consumer modules, excluding its defining module; this is not an import-closure count. | `Lemmas/AC/HandlerFields.lean` | 3. AC tick votes and confirmation. 4. Review records. |
+| `Spec/AC/Actions.lean`: Vote (`AC.tryVote`, `AC.admitVote`) | `Lemmas/AC/Contract/Actions.lean`, **wired** through `HandlerFields`, `AC/Invariant` and `AC/Steps/Writer`; `tryVote_state` is used by `acOnTick_state` in the contract itself. | `Lemmas/AC/{HandlerFields,PoolFacts}.lean` | 3. Vote attempts, receipts and lock preservation. 4. Review records. |
+| `Spec/AC/Confirmation.lean`: Confirmation (`AC.updateConfirmation`, `AC.updateLatestConfirmed`, `AC.optimisticConfirmation`) | `Lemmas/AC/Contract/Confirmation.lean`, **wired** through `HandlerFields`, `PoolFacts`, `AC/Invariant` and `AC/Steps/Writer`. The first two rules have write footprints; optimistic confirmation is owned through `HandlerFields` and `LockStore/Inv`, not an additional unused law. | `Lemmas/AC/HandlerFields.lean`, `Lemmas/AC/LockStore/Inv.lean` | 3. Confirmation, lock updates and record writes. 4. Review records. |
+| `Spec/FG/Store/Handlers.lean`: `Store.onAttestation` | No separate contract; unused laws deleted. | `Lemmas/FGStore/Handlers.lean` | 3. FG pool and Node delivery proofs. 4. Review records. |
+| `Spec/AC/Actions.lean`: `AC.acToFG` | `Lemmas/AC/Contract/Actions.lean`, **wired** through `HandlerFields`, `Compose/Run/GoldilocksAC` and `Compose/Sleepy/Provenance`. | `Lemmas/AC/HandlerFields.lean` | 3. Source selection, release and healing proofs. 4. Review records. |
+| `Spec/Node/State.lean`: `Node.acProposal` | No separate contract; the literal body mirror was deleted. | `Lemmas/Compose/Service/PivotBase.lean`, `Lemmas/Compose/ProposalReceipt.lean` | 3. Node proposal cuts and simulation. 4. Review records. |
+| `Spec/Node/Handlers.lean`: `Node.onBlock` | No separate contract. | `Lemmas/Compose/Cuts.lean` | 3. Node block cuts and simulation. 4. Review records. |
+| `Milestones/Spec/Node/Handlers.lean`: `Node.onTick` (not protected) | No separate contract. | `Lemmas/Compose/Cuts.lean` | 3. Tick-step composition and simulation. 4. Review records. |
+| `Spec/FG/Store/View.lean`: `Store.IsViable` | No separate contract. | `Lemmas/FGStore/{Safety,Frame}.lean` | 3. Frame viability and healing windows. 4. Review records. |
+| `Spec/Frame.lean`, `Milestones/Spec/Frame.lean`: viability and ancestry | `Lemmas/AC/Contract/Frame.lean`, **wired** through `AC/Basic`, `AC/FrameStatements`, Locks and healing viability proofs. These laws isolate a change of the frame root; they do not abstract over alternative lock algorithms (veto, anchor selection). `Frame.construction` reports explicit constructors and named fields only: anonymous constructors cannot reliably be recognized without elaboration. | `Lemmas/FGStore/Frame.lean` | 3. Frame geometry, viable walks and healing windows. 4. Review records. |
+| `Spec/AC/{Locks,ForkChoice}.lean`: `AC.unlock`, `AC.getAnchor`, `AC.getHead` | `Lemmas/AC/Contract/Locks.lean`, **wired** through `LockStore/{Chain,Unlock,LiveChain}`, `AC/Steps/Core` and `Compose/Service/Head`. These laws isolate a change of the frame root; they do not abstract over alternative lock algorithms (veto, anchor selection). | `Lemmas/AC/LockStore/{Highest,Unlock,Inv}.lean` | 3. Lock preservation and proposal/vote head and anchor proofs. 4. Review records. |
+| `Spec/AC/Locks.lean`: `AC.conflictsWithLock` | No separate contract. | `Lemmas/AC/LockStore/{Highest,Inv}.lean` | 3. Confirmation veto and lock-write proofs. 4. Review records. |
 | `Spec/AC/Locks.lean`: `fastExpiry` (fast-lock +2 survival) | None; gate only. A weakening of the two-slot floor makes the fact false, so these files must change. | `Lemmas/AC/FastExpiry.lean`: `le_fastExpiry` and `slot_le_fastExpiry` | 3. Known semantic dependents: `Lemmas/AC/Steps/ExpiryFloor.lean`, `Lemmas/Compose/Sleepy/RecordWrites.lean`, `Lemmas/Growing/Healing/Report/FastLockRenewal.lean`, `Lemmas/Growing/Obligations/Healthy/ConfirmedSupply.lean`, `Lemmas/Healing/FloorUpdate.lean` and `Lemmas/Healing/OperationalReports.lean`. 4. Review records. |
-| `Spec/AC/Restart.lean`: `AC.acRestart` | none yet | `Lemmas/AC/{Restart,RestartStamp}.lean` | 3. Restart preservation and replay proofs. 4. Review records. |
+| `Spec/AC/Restart.lean`: `AC.acRestart` | `Lemmas/AC/Contract/Restart.lean`, **wired** through `HandlerFields`, `Simulation/Outbox`, `Simulation/Relay` and `Simulation/Queue`. | `Lemmas/AC/{Restart,RestartStamp}.lean` | 3. Restart preservation and replay proofs. 4. Review records. |
 
 For the instrumented rules, [the rule-leak report](checks.md#rule-leak-report) lists body unfolds
-and dependencies on `Specific` outside the configured owners, as starting points for group 3.
+and direct uses of the configured rule laws outside the owners, with their union as dependencies
+on the rule, as starting points for group 3. Import closure is not a direct-use measurement.
 
 Add new AC knobs as defaulted fields of `ACParams` (`Spec/AC/Schedule.lean`), as with
 `optimistic` and `deepDepth`. Give pure `ACInterface` hooks (`Spec/AC/Interface.lean`) default

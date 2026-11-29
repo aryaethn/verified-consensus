@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FrameClaims
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 
 public section
 
@@ -48,7 +48,7 @@ private theorem viable_tree_ancestor_closed : ViableTreeAncestorClosed := by
   intro n FGP ACP Φ S A B hB hA hFA hAB
   obtain ⟨W, hW, hWh, hBW⟩ := Frame.viableTree_witness hB
   exact Frame.mem_viableTree_iff.mpr
-    ⟨hA, Frame.forkRoot_eq_F Φ ▸ hFA, W, hW, hWh, hAB.trans hBW⟩
+    ⟨hA, hFA, W, hW, hWh, hAB.trans hBW⟩
 
 private theorem frame_parent_closed : FrameParentClosed := by
   rw [frameParentClosed_iff]

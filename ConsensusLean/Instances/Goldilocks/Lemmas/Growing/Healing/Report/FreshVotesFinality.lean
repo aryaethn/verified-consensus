@@ -1,6 +1,6 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.WitnessFamily
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
@@ -90,7 +90,7 @@ private theorem finalized_floor_anc_getHead {Φ : Frm sp.n FGP} (hΦ : FrameOK �
   · exact (hne rfl).elim
   have hCv : C ∈ Φ.viableTree dom :=
     Frame.mem_viableTree_iff.mpr ⟨hdomA Y hY C (hCF.trans hFY),
-      ((Frame.forkRoot_eq_F Φ ▸ hfa).trans haX).tail e, Y, hY, hvY, hCF.trans hFY⟩
+      (hfa.trans haX).tail e, Y, hY, hvY, hCF.trans hFY⟩
   exact ⟨C, isBest_of_viable_floor hΦ hdom hfloor hXF hne hCv e.2.2 hCF V t σ, hCF⟩
 
 end Consensus.Goldilocks.AC

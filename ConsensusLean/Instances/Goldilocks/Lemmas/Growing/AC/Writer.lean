@@ -1,6 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVoteTransfer
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
@@ -30,7 +29,7 @@ private theorem cast_time_le {K : Set (Fin sp.n)}
     by_contra ht
     have hguard : ¬ joined sp A t ∨ A.votedSlot = sp.slot t ∨
         sp.ts (sp.slot t) + sp.Δ < t := Or.inr (Or.inr (lt_of_not_ge ht))
-    simp only [AC.tryVote_emissions_eq, hguard, ite_true] at h
+    simp only [AC.tryVote, hguard, ite_true] at h
     exact h rfl
   have hΦ := (frameIn_of_callU hr.toU hy hc.1).1
   obtain ⟨hc, he⟩ := hc

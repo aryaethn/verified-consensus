@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 
 public section
 
@@ -73,7 +73,7 @@ private theorem unlock_fixed {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) (L : Set Loc
   obtain ⟨_, ⟨_, -, B₀, hB₀, -, hlive, rfl⟩, B, hB, hBr, rfl⟩ := mem_unlock_iff.mp hl
   have hvt := (viableAncestor_anc hΦ hB₀).1
   obtain rfl : B = Φ.viableAncestor B₀ := hΦ.coherent.1 hB hvt hBr
-  have hcand := viableAncestor_candidate_of_forkRoot_mem hΦ (Frame.forkRoot_mem hΦ) hB₀
+  have hcand := (Frame.isViableAncestor_iff.mp (viableAncestor_spec hΦ hB₀)).2.1
   dsimp only at hlive ⊢
   split_ifs with hlt
   · obtain ⟨hTt, hTB⟩ := unlockTarget_anc sp hΦ V s hB

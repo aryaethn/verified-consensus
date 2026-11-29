@@ -5,8 +5,10 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.CommitteeRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockProvenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -60,8 +62,7 @@ theorem FromP.of_addLocks {U : Set (Blk sp.n FGP)} (hU : Coherent U) {Φ : Frm s
 /-- Admitting a vote keeps the locks. -/
 theorem admitVote_locks_eq (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
     (admitVote sp A t v).locks = A.locks := by
-  unfold admitVote
-  split_ifs <;> rfl
+  rw [admitVote_state]
 
 /-- The receipt of a block keeps the locks. -/
 theorem blockReceipt_locks (A : ACState sp.n) (t : Time) (B : Blk sp.n FGP) :
@@ -510,8 +511,8 @@ theorem lock_write_witness (hr : ACLocalRun (goldilocksAC sp FGP) H U tr ini)
   refine ⟨j, hj, ℓ, D, ℓ.frame.viableAncestor D, hc, hD, rfl, ho, hA, ?_⟩
   have hΦ := (frameIn_of_callAt hr hx hc).1
   rcases Frame.ancestorCandidate_iff.mp
-    (viableAncestor_candidate_of_forkRoot_mem hΦ (Frame.forkRoot_mem hΦ) hD) with h | h
-  · exact Or.inl (Frame.forkRoot_eq_F ℓ.frame ▸ h)
+    (Frame.isViableAncestor_iff.mp (viableAncestor_spec hΦ hD)).2.1 with h | h
+  · exact Or.inl h
   · exact Or.inr (Frame.viableTree_witness h)
 
 /-- Every lock that an honest node holds before cut `i` sits below the block of a lock of its

@@ -1,8 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Premises
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Order
-public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Stable
-public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Frame.Ancestry
 public import Mathlib.Order.Preorder.Finite
 

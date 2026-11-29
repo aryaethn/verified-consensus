@@ -1,10 +1,8 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Restart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 
 public section
 
@@ -67,7 +65,7 @@ theorem mem_optimisticConfirmation_of_keep {A : ACState sp.n} (hl : l ∈ A.lock
 theorem mem_updateConfirmation_of_keep {A : ACState sp.n} {s : Nat} (hl : l ∈ A.locks)
     (hk : l.LiveAt sp t) (hB : B ∈ Φ.tree) (hBr : B.root = l.block)
     (hva : Φ.viableAncestor B = B) : l ∈ (updateConfirmation sp A Φ t s).locks := by
-  rw [updateConfirmation_eq]
+  unfold updateConfirmation
   dsimp only
   split
   · exact hl

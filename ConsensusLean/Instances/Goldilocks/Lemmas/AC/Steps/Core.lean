@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 
 public section
 
@@ -36,11 +36,11 @@ theorem anc_getHead {U : Set (Blk sp.n FGP)} (hU : Coherent U) {Φ : Frm sp.n FG
   have hCt : C ∈ Φ.tree := hviab.elim (fun h => hT h) fun h => mem_of_anc h hΦ.rooted.1
   rw [getHead_eq_ghost]
   set a := getAnchor sp A Φ t
-  have hr := Frame.forkRoot_mem hΦ
-  have haS : a ∈ liveLockBlocks sp A.locks Φ t ∪ {Φ.forkRoot} := getAnchor_mem_union A t
+  have hr := hΦ.rooted.1
+  have haS : a ∈ liveLockBlocks sp A.locks Φ t ∪ {Φ.F} := getAnchor_mem_union A t
   have hat : a ∈ Φ.tree := getAnchor_mem hr A t
   have hroot : Φ.Anc a Φ.F → a = Φ.F := fun h =>
-    Anc.antisymm hΦ.coherent h (finalized_anc_getAnchor hΦ hr A t)
+    Anc.antisymm hΦ.coherent h (finalized_anc_getAnchor hΦ A t)
   have key : Φ.Anc C a → Φ.Anc C (ghost sp (Φ.viableTree dom) (headScore sp Φ V σ)
       (headEligible sp Φ t V σ) Φ.tree.ncard a) := fun h => h.trans (anc_ghost hT _ hat)
   have hcomp : Compatible Φ.tree a C := by
@@ -48,14 +48,13 @@ theorem anc_getHead {U : Set (Blk sp.n FGP)} (hU : Coherent U) {Φ : Frm sp.n FG
     · exact (hlocks a h).imp (anc_tree_of_anc_U hU hΦ hΦU h.1 · hCt)
         (anc_tree_of_anc_U hU hΦ hΦU hCt · h.1)
     · rw [Set.mem_singleton_iff.1 h]
-      exact hviab.imp Frame.forkRoot_anc_of_viableTree
-        (fun h => h.trans (Frame.finalized_anc_forkRoot hΦ hr))
+      exact hviab.imp (fun h => (Frame.mem_viableTree_iff.mp h).2.1) id
   rcases hcomp with haC | hCa
   swap; · exact key hCa
   rcases hviab with hCv | hCf
   swap; · exact key (hroot (haC.trans hCf) ▸ hCf)
   obtain ⟨hCdom, -, W, hWdom, hW, hCW⟩ := Frame.mem_viableTree_iff.mp hCv
-  have hfa : Φ.Anc Φ.forkRoot a := forkRoot_anc_getAnchor hΦ hr A t
+  have hfa : Φ.Anc Φ.F a := finalized_anc_getAnchor hΦ A t
   refine anc_ghost_of_best hΦ.coherent hT (hΦ.finite.subset hT) hCt _ haC
     (Set.ncard_le_ncard (fun X hX => hT hX.1) hΦ.finite) fun X haX hXC hne => ?_
   obtain rfl | ⟨Cx, e, hCxC⟩ := Relation.ReflTransGen.cases_head_iff.1 hXC

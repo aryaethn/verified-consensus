@@ -1,7 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.High
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Quorum
@@ -91,7 +89,7 @@ theorem step_pool_new (self : Fin sp.n) (A : AC.ACState sp.n) (Φ : AC.Frm sp.n 
       | (exfalso; linarith)
   | proposal =>
     change w ∈ (AC.acProposal sp A Φ t).1.pool s at h
-    exact Or.inl (by simpa only [AC.acProposal_pool] using h)
+    exact Or.inl (by simpa only [AC.acProposal_state] using h)
   | toFG =>
     change w ∈ (AC.acToFG sp A Φ t).1.pool s at h
     rw [AC.acToFG_state] at h

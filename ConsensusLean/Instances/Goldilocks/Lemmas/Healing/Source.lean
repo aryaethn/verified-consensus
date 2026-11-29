@@ -1,6 +1,5 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 
 public section
 
@@ -34,24 +33,24 @@ private theorem toFG_not_mem (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fi
     simp only [tickStep]
     split_ifs
     · split
-      · simp only [Node.acProposal_eq, List.mem_singleton, Cut.ac.injEq]
+      · simp only [Node.acProposal, List.mem_singleton, Cut.ac.injEq]
         rintro rfl
         cases hc
       · simp only [proposeBlock, onBlock]
         split_ifs
         · intro h
-          simp only [Node.acProposal_eq, acCall, List.mem_cons, Cut.ac.injEq, List.not_mem_nil,
+          simp only [Node.acProposal, acCall, List.mem_cons, Cut.ac.injEq, List.not_mem_nil,
             or_false] at h
           subst h
           cases hc
         · split
           · intro h
-            simp only [Node.acProposal_eq, acCall, List.mem_cons, Cut.ac.injEq, reduceCtorEq,
+            simp only [Node.acProposal, acCall, List.mem_cons, Cut.ac.injEq, reduceCtorEq,
               List.not_mem_nil, or_false] at h
             subst h
             cases hc
           · intro h
-            simp only [Node.acProposal_eq, acCall, List.mem_cons, Cut.ac.injEq, reduceCtorEq,
+            simp only [Node.acProposal, acCall, List.mem_cons, Cut.ac.injEq, reduceCtorEq,
               List.not_mem_nil, or_false, false_or] at h
             rcases h with rfl | rfl <;> cases hc
     · simp

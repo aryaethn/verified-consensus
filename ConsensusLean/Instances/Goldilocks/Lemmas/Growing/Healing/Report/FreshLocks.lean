@@ -1,5 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshUpdate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.UnanimousNextCore
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
@@ -495,10 +495,7 @@ private theorem next_viable
   have hPv : P ∈ AC.voterBlockTree sp e.readPoint ell.frame (u + 1) :=
     ⟨hPt, Or.inl (by simpa only [hs] using hstamp)⟩
   have hanc := AC.anc_tree_of_anc_U hr.localRun.coherent hPhi hPhiU hPhi.rooted.1 hroot' hPt
-  have hfr : ell.frame.forkRoot = ell.frame.F := by
-    rw [Compose.Growing.frame_of_projAC_at hrun hy hcast.1, Node.frame_forkRoot,
-      Node.frame_eq, Store.toFrame_F]
-  exact ⟨hFP, Frame.mem_viableTree_iff.mpr ⟨hPv, hfr ▸ hanc, P, hPv, hv, .refl⟩⟩
+  exact ⟨hFP, Frame.mem_viableTree_iff.mpr ⟨hPv, hanc, P, hPv, hv, .refl⟩⟩
 
 private theorem next_votes
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)

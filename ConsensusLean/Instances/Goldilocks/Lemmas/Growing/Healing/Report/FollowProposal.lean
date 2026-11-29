@@ -1,5 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowLocal
@@ -44,11 +44,8 @@ theorem proposal_parent_viable_full_frame_at
   apply Healing.proposal_head_viable hr.localRun hrun.vstart hy hc' hcall hti
     (by rw [RunTrace.upTo_projAC,
       Trace.upTo_state tr.projAC y (fun k hk => hrun.time_mono hk.le)]; exact hp)
-  have hfr : ell.frame.forkRoot = ell.frame.F := by
-    rw [Compose.Growing.frame_of_projAC_at hrun hy hc, Node.frame_forkRoot,
-      Node.frame_eq, Store.toFrame_F]
   exact Frame.mem_viableTree_iff.mpr ⟨(AC.frameIn_of_callAt hr.localRun hy hc').1.rooted.1,
-    hfr ▸ Relation.ReflTransGen.refl, Q, hQ, hv, hroot⟩
+    Relation.ReflTransGen.refl, Q, hQ, hv, hroot⟩
 
 /-- A proposal remains unique through the proposer's honesty deadline, not after compromise. -/
 theorem proposal_frame_unique_at

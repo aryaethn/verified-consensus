@@ -1,6 +1,6 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
@@ -53,9 +53,9 @@ theorem acOnTick_update_record (self : Fin sp.n) {A : AC.ACState sp.n}
   rw [ite_eq_right (not_not.2 hj)]
   simp only [hsl]
   rw [ite_eq_right hne, ite_eq_left ⟨h6, Nat.succ_pos s⟩, Nat.add_sub_cancel]
-  simp only [AC.updateConfirmation_eq, hC]
+  simp only [AC.updateConfirmation, hC]
   rw [ite_eq_right hv]
-  simp only [AC.updateLatestConfirmed_eq]
+  simp only [AC.updateLatestConfirmed]
   split_ifs <;> rfl
 
 end Consensus.Goldilocks.Compose

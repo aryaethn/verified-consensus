@@ -5,7 +5,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Prot
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Sources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Groups
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
@@ -263,7 +263,9 @@ private theorem caches_zero (D : OutageLockPremises tr H proposer dg ini) {y : F
   have hG := (honestAt_genesis_anc hrun D.hP.1).2
   refine ⟨⟨Or.inl (by rw [hgen _ hFt]; exact hG), Or.inl (by rw [hgen _ hJt]; exact hG)⟩,
     fun hPt => Frame.ancestorCandidate_iff.mpr (Or.inl ?_)⟩
-  rw [Node.frame_forkRoot, hgen _ hPt.1, hgen _ hFt]
+  rw [Node.frame_eq]
+  change Frame.Anc (tr.state y 0).fg.toFrame D.P (tr.state y 0).fg.F
+  rw [hgen _ hPt.1, hgen _ hFt]
   exact .refl
 
 /-- **The outage lock invariant at every cut**: from the premise package and the step

@@ -1,9 +1,7 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
@@ -27,6 +25,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 import ConsensusLean.Lemmas.Tactic.Linarith
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Service
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 
 public section
 
@@ -292,7 +291,7 @@ theorem live_keep {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) {t : Time} {L : Set 
   obtain ⟨-, hs, B, hB, hBr, hc⟩ := hk
   refine ⟨l, hl, B, hB, hBr, hs, ?_⟩
   have hcan : Φ.AncestorCandidate B := Frame.ancestorCandidate_iff.mpr
-    (Or.imp (fun h => h.trans (Frame.finalized_anc_forkRoot hΦ (Frame.forkRoot_mem hΦ))) id hc.symm)
+    hc.symm
   rw [Frame.viableAncestor_self_of_candidate hΦ hcan, hBr]
 
 theorem keepAll_addLocks {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) {t : Time}
@@ -341,8 +340,7 @@ theorem RecLock.keep {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) {t : Time} {r₀ 
   · obtain ⟨hva, -⟩ := AC.viableAncestor_anc hΦ hC
     obtain ⟨e, he, hl⟩ := hl
     have hcan := Frame.ancestorCandidate_iff.mp
-      (AC.viableAncestor_candidate_of_forkRoot_mem hΦ (Frame.forkRoot_mem hΦ) hC)
-    rw [Frame.forkRoot_eq_F] at hcan
+      (Frame.isViableAncestor_iff.mp (AC.viableAncestor_spec hΦ hC)).2.1
     exact Or.inr ⟨C, hC, hr.trans hCr, Or.inr ⟨hopt, e, he, hk _ hl ⟨Nat.le_succ _,
       (Nat.le_add_right _ 2).trans he, _, hva, rfl, hcan.symm⟩⟩⟩
 

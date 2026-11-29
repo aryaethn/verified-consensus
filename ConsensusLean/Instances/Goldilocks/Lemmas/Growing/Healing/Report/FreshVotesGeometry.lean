@@ -1,5 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesViews
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Rows
@@ -127,10 +127,7 @@ theorem frozen_competitor_reflect_at {g ΔF b : Time} {s₀ s M : Nat}
           (Option.some.inj (hYP.2.2.symm.trans hparent))
         exact ⟨d.head, hQt, hvQ, Anc.mono hPhi.2 hBY⟩
   have hBp := AC.frame_mem_of_between sp hac.localRun.coherent hPhip.1 hPhip.2 hW't hBW' hFB
-  have hroot : ellp.frame.forkRoot = ellp.frame.F := by
-    rw [Compose.Growing.frame_of_projAC_at hrun hz' hcp, Node.frame_forkRoot,
-      Node.frame_eq, Store.toFrame_F]
-  exact Frame.mem_viableTree_iff.mpr ⟨hBp, hroot ▸ hrootX.tail ⟨hX, hBp, hBX⟩, W', hW't, hW'v,
+  exact Frame.mem_viableTree_iff.mpr ⟨hBp, hrootX.tail ⟨hX, hBp, hBX⟩, W', hW't, hW'v,
     AC.anc_tree_of_anc_U hac.localRun.coherent hPhip.1 hPhip.2 hBp hBW' hW't⟩
 
 end Consensus.Goldilocks.Healing.Growing.Shadow

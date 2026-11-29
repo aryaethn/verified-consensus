@@ -2,7 +2,6 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Outbox
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Steps
 import ConsensusLean.Lemmas.Model.Constant
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 
 public section
 
@@ -257,11 +256,11 @@ theorem dutyStep_propose_full (v : V) (nd : Model.Node (Model.protoOf (compiled
       erw [List.filterMap_nil]
       simp only [ite_self, Model.releaseAll]
       refine ⟨by
-        simp only [blockObjs_cons, blockObjs_nil, Node.acProposal_eq, List.append_nil]
+        simp only [blockObjs_cons, blockObjs_nil, Node.acProposal, List.append_nil]
         rfl, ?_⟩
       change (a.1.1 hn).outbox = _
       rw [hact1]
-      simp only [emitted, Node.acProposal_eq, List.flatMap_cons, List.filterMap_nil,
+      simp only [emitted, Node.acProposal, List.flatMap_cons, List.filterMap_nil,
         List.flatMap_nil,
         List.append_nil]
     · simp only [hr] at hact1 hact2 hrel
@@ -316,7 +315,7 @@ theorem dutyStep_propose_full (v : V) (nd : Model.Node (Model.protoOf (compiled
             (payloadObjs ((acProposal (shapeOf S hn nd).node
                 (shapeOf S hn nd).now).1.fg.proposalAttestations d.head) p)] := by
         simp only [Node.proposeBlock, Node.onBlock, hfut, ite_false]
-        simp only [Node.acProposal_eq] at hobj ⊢
+        simp only [Node.acProposal] at hobj ⊢
         split <;> simp only [blockObjs_cons, blockObjs_nil, List.append_nil,
           Node.acCall, List.nil_append] <;> exact congrArg (fun x => [x]) hobj
       unfold Model.releaseAll
@@ -330,7 +329,7 @@ theorem dutyStep_propose_full (v : V) (nd : Model.Node (Model.protoOf (compiled
           erw [rootOf_digests_item]
           simp only [apply]
           erw [hB]
-          simp only [Node.proposeBlock, hself, emitted, List.flatMap_cons, Node.acProposal_eq]
+          simp only [Node.proposeBlock, hself, emitted, List.flatMap_cons, Node.acProposal]
           rfl
       · rename_i h
         exact False.elim (h (Bool.and_eq_true_iff.2 ⟨hc, dependencies_item _ _ _ _ p⟩))

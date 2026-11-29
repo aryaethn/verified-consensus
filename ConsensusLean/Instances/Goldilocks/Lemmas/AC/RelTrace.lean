@@ -4,7 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Events
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WriteMode
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.RelTrace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 
 public section
 
@@ -107,6 +107,16 @@ theorem tryVote_eq_tryVoteWith (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp
       (unlock sp A.locks Φ t ((sp.slot t : Int) - 1) (mergedVoteView sp A Φ (sp.slot t)))
       A Φ t := by
   rfl
+
+/-- Fixing the unlock input to the parent's unlock gives the same proposal data, independently of
+whether the unlocked locks are written back. -/
+theorem acProposal_output_eq_acProposalWith {FGP : Type} {sp : ACParams}
+    (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
+    (acProposal sp A Φ t).2 = (acProposalWith sp
+      (unlock sp A.locks Φ t ((sp.slot t : Int) - 1)
+        (View.ofLists (voteViewList A Φ ((sp.slot t : Int) - 1) ⊤))) A Φ t).2 := by
+  unfold acProposal acProposalWith
+  split_ifs <;> rfl
 
 theorem acProposal_eq_acProposalWith (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     acProposal sp A Φ t = acProposalWith sp

@@ -1,41 +1,48 @@
-# Paths are relative to ConsensusLean/Instances/Goldilocks/. A contract stem owns
-# both <stem>.lean (if present) and <stem>/**; <stem>/Specific.lean is measured.
+# Paths are relative to ConsensusLean/Instances/Goldilocks/. Each rule lists its
+# contract laws explicitly: importing a module alone is not a direct law use.
 base = "ConsensusLean/Instances/Goldilocks"
 
 [rules.acProposal]
 name = "Consensus.Goldilocks.AC.acProposal"
 spec = "Spec/AC/Actions.lean"
-contract = "Lemmas/AC/Contract/Proposal"
+contract = "Lemmas/AC/Contract/Actions"
 owners = ["Lemmas/AC/HandlerFields.lean"]
+lemmas = ["Consensus.Goldilocks.AC.acProposal_state", "Consensus.Goldilocks.AC.acProposal_none_iff",
+ "Consensus.Goldilocks.AC.acProposal_joined", "Consensus.Goldilocks.AC.acProposal_ancestry",
+ "Consensus.Goldilocks.AC.acProposal_head_mem", "Consensus.Goldilocks.AC.acProposal_data",
+ "Consensus.Goldilocks.AC.acProposal_payload", "Consensus.Goldilocks.AC.acProposal_head_eq_ghost",
+ "Consensus.Goldilocks.AC.acProposal_mayVote", "Consensus.Goldilocks.AC.acProposal_pool",
+ "Consensus.Goldilocks.AC.acProposal_voteStamp", "Consensus.Goldilocks.AC.acProposal_vote_fields",
+ "Consensus.Goldilocks.AC.acProposal_latestConfirmed", "Consensus.Goldilocks.AC.acProposal_joined_post"]
 
 [rules.acOnBlock]
 name = "Consensus.Goldilocks.AC.acOnBlock"
 spec = "Spec/AC/Actions.lean"
-contract = "Lemmas/AC/Contract/OnBlock"
 owners = ["Lemmas/AC/HandlerFields.lean"]
 
 [rules.acOnTick]
 name = "Consensus.Goldilocks.AC.acOnTick"
 spec = "Spec/AC/Actions.lean"
-contract = "Lemmas/AC/Contract/OnTick"
+contract = "Lemmas/AC/Contract/Actions"
 owners = ["Lemmas/AC/HandlerFields.lean"]
+lemmas = ["Consensus.Goldilocks.AC.acOnTick_state", "Consensus.Goldilocks.AC.acOnTick_state_eq_phases",
+ "Consensus.Goldilocks.AC.acOnTick_emissions_eq", "Consensus.Goldilocks.AC.acOnTick_vote_phase"]
 
 [rules.onAttestation]
 name = "Consensus.Goldilocks.Store.onAttestation"
 spec = "Spec/FG/Store/Handlers.lean"
-contract = "Lemmas/FGStore/Contract/OnAttestation"
 owners = ["Lemmas/FGStore/Handlers.lean"]
 
 [rules.acToFG]
 name = "Consensus.Goldilocks.AC.acToFG"
 spec = "Spec/AC/Actions.lean"
-contract = "Lemmas/AC/Contract/ToFG"
+contract = "Lemmas/AC/Contract/Actions"
 owners = ["Lemmas/AC/HandlerFields.lean"]
+lemmas = ["Consensus.Goldilocks.AC.acToFG_state", "Consensus.Goldilocks.AC.acToFG_result"]
 
 [rules."Node.acProposal"]
 name = "Consensus.Goldilocks.Node.acProposal"
 spec = "Spec/Node/State.lean"
-contract = "Lemmas/Compose/Contract/Proposal"
 
 [rules."Node.onBlock"]
 name = "Consensus.Goldilocks.Node.onBlock"
@@ -49,41 +56,95 @@ spec = "Milestones/Spec/Node/Handlers.lean"
 name = "Consensus.Goldilocks.Frame.viableTree"
 spec = "Spec/Frame.lean"
 contract = "Lemmas/AC/Contract/Frame"
-owners = ["Lemmas/Compose/Contract/Frame.lean"]
+owners = ["Lemmas/FGStore/Frame.lean"]
+lemmas = ["Consensus.Goldilocks.Frame.mem_viableTree_iff", "Consensus.Goldilocks.Frame.viableTree_subset",
+ "Consensus.Goldilocks.Frame.viableTree_witness"]
 
 [rules.viableAncestor]
 name = "Consensus.Goldilocks.Frame.viableAncestor"
 spec = "Spec/Frame.lean"
 contract = "Lemmas/AC/Contract/Frame"
-owners = ["Lemmas/Compose/Contract/Frame.lean"]
+owners = ["Lemmas/AC/Basic.lean"]
+lemmas = ["Consensus.Goldilocks.AC.viableAncestor_spec", "Consensus.Goldilocks.AC.viableAncestor_self",
+ "Consensus.Goldilocks.Frame.viableAncestor_self_of_candidate"]
 
 [rules.isViableAncestor]
 name = "Consensus.Goldilocks.Frame.IsViableAncestor"
 spec = "Spec/Frame.lean"
 contract = "Lemmas/AC/Contract/Frame"
-owners = ["Lemmas/Compose/Contract/Frame.lean"]
+lemmas = ["Consensus.Goldilocks.Frame.isViableAncestor_iff"]
 
 [rules.getAnchor]
 name = "Consensus.Goldilocks.AC.getAnchor"
 spec = "Spec/AC/Locks.lean"
 contract = "Lemmas/AC/Contract/Locks"
+owners = ["Lemmas/AC/LockStore/Highest.lean"]
+lemmas = ["Consensus.Goldilocks.AC.getAnchor_mem_union", "Consensus.Goldilocks.AC.getAnchor_mem",
+ "Consensus.Goldilocks.AC.finalized_anc_getAnchor", "Consensus.Goldilocks.AC.getAnchor_eq_deepest_union",
+ "Consensus.Goldilocks.AC.getAnchor_mem_liveLockBlocks_union_finalized"]
 
 [rules.getHead]
 name = "Consensus.Goldilocks.AC.getHead"
 spec = "Spec/AC/ForkChoice.lean"
 contract = "Lemmas/AC/Contract/Locks"
+lemmas = ["Consensus.Goldilocks.AC.getHead_eq_ghost", "Consensus.Goldilocks.AC.getHead_mem_of_finalized_mem"]
 
 [rules.unlock]
 name = "Consensus.Goldilocks.AC.unlock"
 spec = "Spec/AC/Locks.lean"
 contract = "Lemmas/AC/Contract/Locks"
+owners = ["Lemmas/AC/LockStore/Unlock.lean", "Lemmas/AC/LockStore/Inv.lean"]
+lemmas = ["Consensus.Goldilocks.AC.mem_unlock_iff"]
 
 [rules."Frame.construction"]
 name = "Consensus.Goldilocks.Frame.mk"
 spec = "Spec/Frame.lean"
 contract = "Lemmas/AC/Contract/Frame"
-owners = ["Lemmas/Compose/Contract/Frame.lean"]
+owners = ["Lemmas/FGStore/Frame.lean"]
 construction = true
+
+[rules.tryVote]
+name = "Consensus.Goldilocks.AC.tryVote"
+spec = "Spec/AC/Actions.lean"
+contract = "Lemmas/AC/Contract/Actions"
+owners = ["Lemmas/AC/HandlerFields.lean"]
+lemmas = ["Consensus.Goldilocks.AC.tryVote_state"]
+
+[rules.admitVote]
+name = "Consensus.Goldilocks.AC.admitVote"
+spec = "Spec/AC/Actions.lean"
+contract = "Lemmas/AC/Contract/Actions"
+owners = ["Lemmas/AC/PoolFacts.lean"]
+lemmas = ["Consensus.Goldilocks.AC.admitVote_state"]
+
+[rules.updateConfirmation]
+name = "Consensus.Goldilocks.AC.updateConfirmation"
+spec = "Spec/AC/Confirmation.lean"
+contract = "Lemmas/AC/Contract/Confirmation"
+owners = ["Lemmas/AC/HandlerFields.lean"]
+lemmas = ["Consensus.Goldilocks.AC.updateConfirmation_state", "Consensus.Goldilocks.AC.updateConfirmation_keeps"]
+
+[rules.updateLatestConfirmed]
+name = "Consensus.Goldilocks.AC.updateLatestConfirmed"
+spec = "Spec/AC/Confirmation.lean"
+contract = "Lemmas/AC/Contract/Confirmation"
+owners = ["Lemmas/AC/HandlerFields.lean"]
+lemmas = ["Consensus.Goldilocks.AC.updateLatestConfirmed_state",
+ "Consensus.Goldilocks.AC.updateLatestConfirmed_keeps", "Consensus.Goldilocks.AC.updateLatestConfirmed_keeps_locks"]
+
+[rules.acRestart]
+name = "Consensus.Goldilocks.AC.acRestart"
+spec = "Spec/AC/Restart.lean"
+contract = "Lemmas/AC/Contract/Restart"
+owners = ["Lemmas/AC/Restart.lean", "Lemmas/AC/RestartStamp.lean"]
+lemmas = ["Consensus.Goldilocks.AC.acRestart_state", "Consensus.Goldilocks.AC.acRestart_emissions_eq",
+ "Consensus.Goldilocks.AC.acRestart_keeps"]
+
+[rules.optimisticConfirmation]
+name = "Consensus.Goldilocks.AC.optimisticConfirmation"
+spec = "Spec/AC/Confirmation.lean"
+contract = "Lemmas/AC/Contract/Confirmation"
+owners = ["Lemmas/AC/HandlerFields.lean", "Lemmas/AC/LockStore/Inv.lean"]
 
 # Known homonyms, for name resolution only; these get no report rows.
 [names]

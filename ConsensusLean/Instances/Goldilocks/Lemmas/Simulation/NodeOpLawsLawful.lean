@@ -5,7 +5,6 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeDeliveryOrigin
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Handlers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodePool
 import ConsensusLean.Lemmas.Model.DutyFold
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 
 public section
 
@@ -105,7 +104,7 @@ theorem proposal_step (L : e.OpLaws due) (rho : Model.Run (compiled F) E)
         dsimp only
         rw (config := { transparency := .default }) [hr]
       rw [rho.dutyStep_eq, hrole, ite_eq_left hmem, hcand, hp]
-      refine ⟨?_, by simp [Node.acProposal_eq]⟩
+      refine ⟨?_, by simp [Node.acProposal]⟩
       change e.adapter.node (envelope e ⟨((Model.protoOf (compiled F) E).act nd.st d).1,
         nd.seen⟩) = r.1
       rw [hact, hp]
@@ -159,7 +158,7 @@ theorem proposal_step (L : e.OpLaws due) (rho : Model.Run (compiled F) E)
       · intro b acc h
         simp only [List.mem_cons] at h
         rcases h with h | h
-        · simp [Node.acProposal_eq] at h
+        · simp [Node.acProposal] at h
         · simp only [proposeBlock, onBlock] at h
           split at h
           · simp at h
