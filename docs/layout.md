@@ -158,6 +158,40 @@ and non-framing from an idle slashing guard (`honestNeverSlashed`). A node's `Ru
 of its engine `seen` log; the view lemma gives the event-index form.
 Injective-hash lifting is checked in `ConsensusLeanTest/Model/Lift.lean`.
 
+## Rule ownership map
+
+Paths in the table are relative to `ConsensusLean/Instances/Goldilocks/`. For a rule change,
+follow the numbered groups in the last column in order:
+
+1. **Definition:** update the reference TeX under `specs/goldilocks/tex/` and the rule definition;
+   read back any protected changes against the reference.
+2. **Owners:** reprove the owner lemmas and any contracts. Preserve the `Stable` laws; revise
+   `Specific` laws when the rule no longer satisfies them.
+3. **Consumers:** update affected rule-specific proofs and concrete-run tests. Check whether any
+   milestone statements name the old rule directly; restatements need separate review.
+4. **Review records:** regenerate `scripts/instance-spec-snapshot.txt` for protected changes;
+   update `docs/goldilocks-mapping.md` and `ConsensusLeanTest/Index.lean` for affected citations,
+   and regenerate library roots if modules were added or moved.
+
+| Definition (1) | Contract modules (2) | Existing owner lemmas (2) | Change order (3–4) |
+|---|---|---|---|
+| `Spec/AC/Actions.lean`: `AC.acProposal` | `Lemmas/AC/Contract/Proposal/{Stable,Specific}.lean` (planned) | `Lemmas/AC/HandlerFields.lean` | 3. Proposal construction and AC-to-Node composition. 4. Review records. |
+| `Spec/AC/Actions.lean`: `AC.acOnBlock` | `Lemmas/AC/Contract/OnBlock/{Stable,Specific}.lean` (planned) | `Lemmas/AC/HandlerFields.lean` | 3. AC block receipt, votes and confirmation. 4. Review records. |
+| `Spec/AC/Actions.lean`: `AC.acOnTick` | `Lemmas/AC/Contract/OnTick/{Stable,Specific}.lean` (planned) | `Lemmas/AC/HandlerFields.lean` | 3. AC tick votes and confirmation. 4. Review records. |
+| `Spec/FG/Store/Handlers.lean`: `Store.onAttestation` | `Lemmas/FGStore/Contract/OnAttestation/{Stable,Specific}.lean` (planned) | `Lemmas/FGStore/Handlers.lean` | 3. FG pool and Node delivery proofs. 4. Review records. |
+| `Spec/AC/Actions.lean`: `AC.acToFG` | `Lemmas/AC/Contract/ToFG/{Stable,Specific}.lean` (planned) | `Lemmas/AC/HandlerFields.lean` | 3. Source selection, release and healing proofs. 4. Review records. |
+| `Spec/Node/State.lean`: `Node.acProposal` | `Lemmas/Compose/Contract/Proposal/{Stable,Specific}.lean` (planned) | — | 3. Node proposal cuts and simulation. 4. Review records. |
+| `Spec/Node/Handlers.lean`: `Node.onBlock` | none yet | — | 3. Node block cuts and simulation. 4. Review records. |
+| `Milestones/Spec/Node/Handlers.lean`: `Node.onTick` (not protected) | none yet | — | 3. Tick-step composition and simulation. 4. Review records. |
+| `Spec/FG/Store/View.lean`: `Store.IsViable` | none yet | `Lemmas/FGStore/{Safety,Frame}.lean` | 3. Frame viability and healing windows. 4. Review records. |
+| `Spec/AC/Locks.lean`: `AC.unlock` | none yet | `Lemmas/AC/LockStore/{Unlock,Inv}.lean` | 3. Lock preservation and proposal/vote proofs. 4. Review records. |
+| `Spec/AC/Locks.lean`: `AC.getAnchor` | none yet | `Lemmas/AC/LockStore/Highest.lean` | 3. Proposal/vote head and anchor proofs. 4. Review records. |
+| `Spec/AC/Locks.lean`: `AC.conflictsWithLock` | none yet | `Lemmas/AC/LockStore/{Highest,Inv}.lean` | 3. Confirmation veto and lock-write proofs. 4. Review records. |
+| `Spec/AC/Restart.lean`: `AC.acRestart` | none yet | `Lemmas/AC/{Restart,RestartStamp}.lean` | 3. Restart preservation and replay proofs. 4. Review records. |
+
+For the instrumented rules, [the rule-leak report](checks.md#rule-leak-report) lists body unfolds
+and dependencies on `Specific` outside the configured owners, as starting points for group 3.
+
 ## Tests (`ConsensusLeanTest/`)
 
 The [statement-to-scenario coverage map](scenario-coverage.md) records premise witnesses, reachable

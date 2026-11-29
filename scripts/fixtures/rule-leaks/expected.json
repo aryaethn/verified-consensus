@@ -1,0 +1,30 @@
+{
+  "acProposal": {
+    "ConsensusLean": {
+      "unfolds": ["ConsensusLean/MultiLine.lean"],
+      "specific_imports": ["ConsensusLean/MultiLine.lean"],
+      "ambiguous": [
+        {"file": "ConsensusLean/Ambiguous.lean", "line": 8, "name": "acProposal", "candidates": ["Example.AC.acProposal", "Example.Node.acProposal"]}
+      ]
+    },
+    "ConsensusLeanTest": {
+      "unfolds": ["ConsensusLeanTest/Concrete.lean"],
+      "specific_imports": ["ConsensusLeanTest/Concrete.lean"],
+      "ambiguous": []
+    }
+  },
+  "Node.acProposal": {
+    "ConsensusLean": {
+      "unfolds": ["ConsensusLean/Wrapper.lean"],
+      "specific_imports": [],
+      "ambiguous": [
+        {"file": "ConsensusLean/Ambiguous.lean", "line": 8, "name": "acProposal", "candidates": ["Example.AC.acProposal", "Example.Node.acProposal"]}
+      ]
+    },
+    "ConsensusLeanTest": {
+      "unfolds": [],
+      "specific_imports": [],
+      "ambiguous": []
+    }
+  }
+}

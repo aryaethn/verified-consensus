@@ -255,6 +255,28 @@ cover what it trusts.
 checked code. Its extension check is a persisted-extension policy, not a source audit: local/non-persisted commands
 are visible only through their effect in the snapshot. A grep backstop adds hygiene.
 
+### Rule-leak report
+
+Run `python3 -I scripts/rule-leaks.py` (stdlib only, no build). Use `--json` for structured file lists,
+`--list <rule>` for one rule's paths and ambiguous sites, or `--root <checkout>` to scan another revision
+with the same `scripts/rule-contracts.toml`. Findings never fail a report run. Step 0 with `--selftests`
+or `--full` runs `rule-leaks.py --selftest` against exact file verdicts in `scripts/fixtures/rule-leaks/`;
+only a fixture mismatch fails CI, not leaks in the project.
+
+The report counts modules once per column, separating `ConsensusLean` from `ConsensusLeanTest`. It
+excludes the rule's defining file, contract files and configured owner files. Body use is a lexical
+estimate: `unfold`/`delta` arguments and explicit `simp`/`simpa`/`simp_all`/`dsimp`/`rw`/`rwa`/`simp_rw`
+list entries headed by the rule or its equation lemmas (`.eq_def`, `.eq_1`, etc.). Comments, docstrings
+and string literals do not count. Simple `namespace`/`open` forms distinguish known homonyms such as
+`AC.acProposal` and `Node.acProposal`; unresolved homonyms appear separately, not as definite unfolds.
+This is not Lean name resolution: local shadowing, aliases and custom syntax can affect the estimate.
+`show`, `change`, and other implicit reductions are not counted.
+
+`Specific` imports are counted directly and transitively in the source import graph, stopping at
+owners so an internal dependency alone is not charged to their consumers. This catches a dependency
+passed through a non-owner module without treating the entire owner import cone as a leak. Generated
+library roots and `Solution` are graph links, not counted modules. A missing `Specific.lean` gives zero.
+
 ## Dependency pins and the v4.35 upgrade audit
 
 The snapshot header includes lakefile `leanOptions` (printing, implicit binders, linters, synthesis depth),

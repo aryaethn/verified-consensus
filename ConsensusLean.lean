@@ -7,6 +7,12 @@ public import ConsensusLean.Init
 public import ConsensusLean.Instances.Goldilocks.AsChainShape
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnBlock.Specific
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnBlock.Stable
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Stable
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Specific
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVoteTransfer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVotes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ETimeOrder
@@ -163,6 +169,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Transition
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.ChainRows
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Client
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Contract.OnAttestation.Specific
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Contract.OnAttestation.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CutBase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CutSteps
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Entries

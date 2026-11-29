@@ -1628,6 +1628,7 @@ run_selftest "0 landing cancellation self-test (local Git remotes)" python3 -I s
 run_selftest "0 commit email allowlist self-test (throwaway repositories)" python3 -I scripts/test_check_commit_emails.py
 run_selftest "0 report-only build timing self-test" python3 -I scripts/test_build_timing.py
 run_selftest "0 report-only constant diff self-test (compiled mutations and controls)" python3 -I scripts/test_const_diff.py
+run_selftest "0 report-only rule leaks self-test (fixtures/rule-leaks)" python3 -I scripts/rule-leaks.py --selftest
 run_selftest "0 rename tool self-test (check verdicts, idempotence, aliases, branch replay)" python3 -I scripts/rename_sa.py selftest
 if [[ "$mode" == changed ]] && ((${#BUILD_TARGETS[@]} == 0)); then
   skip_step "1 build" "no Lean module changed"

@@ -1,0 +1,11 @@
+base = "ConsensusLean"
+
+[rules.acProposal]
+name = "Example.AC.acProposal"
+spec = "Actions.lean"
+contract = "Contract/Proposal"
+owners = ["Owner.lean"]
+
+[rules."Node.acProposal"]
+name = "Example.Node.acProposal"
+spec = "Node.lean"

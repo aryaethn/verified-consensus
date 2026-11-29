@@ -1,0 +1,51 @@
+# Paths are relative to ConsensusLean/Instances/Goldilocks/. A contract stem owns
+# both <stem>.lean (if present) and <stem>/**; <stem>/Specific.lean is measured.
+base = "ConsensusLean/Instances/Goldilocks"
+
+[rules.acProposal]
+name = "Consensus.Goldilocks.AC.acProposal"
+spec = "Spec/AC/Actions.lean"
+contract = "Lemmas/AC/Contract/Proposal"
+owners = ["Lemmas/AC/HandlerFields.lean"]
+
+[rules.acOnBlock]
+name = "Consensus.Goldilocks.AC.acOnBlock"
+spec = "Spec/AC/Actions.lean"
+contract = "Lemmas/AC/Contract/OnBlock"
+owners = ["Lemmas/AC/HandlerFields.lean"]
+
+[rules.acOnTick]
+name = "Consensus.Goldilocks.AC.acOnTick"
+spec = "Spec/AC/Actions.lean"
+contract = "Lemmas/AC/Contract/OnTick"
+owners = ["Lemmas/AC/HandlerFields.lean"]
+
+[rules.onAttestation]
+name = "Consensus.Goldilocks.Store.onAttestation"
+spec = "Spec/FG/Store/Handlers.lean"
+contract = "Lemmas/FGStore/Contract/OnAttestation"
+owners = ["Lemmas/FGStore/Handlers.lean"]
+
+[rules.acToFG]
+name = "Consensus.Goldilocks.AC.acToFG"
+spec = "Spec/AC/Actions.lean"
+contract = "Lemmas/AC/Contract/ToFG"
+owners = ["Lemmas/AC/HandlerFields.lean"]
+
+[rules."Node.acProposal"]
+name = "Consensus.Goldilocks.Node.acProposal"
+spec = "Spec/Node/State.lean"
+contract = "Lemmas/Compose/Contract/Proposal"
+
+[rules."Node.onBlock"]
+name = "Consensus.Goldilocks.Node.onBlock"
+spec = "Spec/Node/Handlers.lean"
+
+[rules."Node.onTick"]
+name = "Consensus.Goldilocks.Node.onTick"
+spec = "Milestones/Spec/Node/Handlers.lean"
+
+# Known homonyms, for name resolution only; these get no report rows.
+[names]
+other = ["Consensus.Goldilocks.Node.onAttestation", "Consensus.Goldilocks.Node.acToFG",
+         "Consensus.Goldilocks.Store.onBlock"]
