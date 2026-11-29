@@ -146,7 +146,7 @@ theorem joined_of_fastLockAt (hr : ACLocalRun (goldilocksAC sp FGP) H U tr ini) 
   rcases h with ⟨ℓ, C, ⟨hc, htick, -, hj⟩, -⟩ | ⟨ℓ, A, ⟨hc, hA⟩, -, hsel, -⟩
   · exact ⟨hj, ℓ, hc, by rw [htick]; exact fun h => nomatch h⟩
   have hjA : joined sp A (tr.time i) := by
-    exact (optimisticSelect_guard hsel).1
+    exact optimisticSelect_joined hsel
   have hrs : ∀ A' : ACState sp.n, A'.restartTime = (tr.state x i).restartTime →
       joined sp A' (tr.time i) → joined sp (tr.state x i) (tr.time i) := by
     intro A' h hj

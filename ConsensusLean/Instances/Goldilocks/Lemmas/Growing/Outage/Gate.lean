@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Regimes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Service
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.ReadPoint
@@ -337,11 +338,8 @@ theorem read_majority_of_extending_at
       rwa [hstT] at h
     have hvst : A.voteStamp e.msg < ⊤ := ((latestView_mem hL e.msg).1.1 hvotes).2
     have hres : AC.resolutionTime A Φ e.msg < ⊤ := by
-      unfold AC.resolutionTime
-      rw [← hHdr, AC.lookup_of_mem hΦ hHd't]
-      dsimp only
-      simp only [not_lt.2 hHd₂s, ↓reduceIte]
-      exact max_lt hvst hbst
+      exact (AC.resolutionTime_lt_iff hΦ).mpr
+        ⟨⟨Hd', hHd't, hHdr, hHd₂s⟩, hvst, hHdr ▸ hbst⟩
     have hval := (castAt_spec_at hrun hnc hxk ⟨hcv, hev⟩).1
     refine ⟨?_, e.msg, (latestView_mem hL e.msg).2.2 ⟨(latestView_mem hL e.msg).1.1 hvotes, hres⟩,
       hval, by rw [← hL, hes], Hd', hHd't, hHdr,

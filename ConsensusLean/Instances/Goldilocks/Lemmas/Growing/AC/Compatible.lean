@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationScore
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Committee
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Relay
@@ -33,18 +35,14 @@ private theorem update_side
   obtain ⟨ℓ', S, hc, ht, hrs, hmaj, hrel, hS⟩ := result_side hrun hY
     (show ResultAt tr Y c s C _ from ⟨ℓ, hu, hC, rfl⟩)
   -- Unlike the result side, the fast side counts supporters of the selected ancestor `D`.
-  set V : View sp.n := ⟨{v | v ∈ (tr.state Y c).pool s},
-    {v | v ∈ (tr.state Y c).pool s ∧
-      resolutionTime (tr.state Y c) ℓ.frame v < ETime.of (sp.ts s + 2 * sp.Δ)}⟩
-  set T := supporters ℓ.frame V s D
+  set T := {w | ∃ v ∈ fastCounted sp (tr.state Y c) ℓ.frame s D, v.val = w}
   have hCD := (deepest_mem hD).1.1.2.2
   have hfast : sp.committeeSize ≤ 2 * T.ncard := by
-    simpa only [FastTest, confirmationScore] using (deepest_mem hD).1.2.2
+    exact FastTest.half_fastCounted (deepest_mem hD).1.2.2
   have hmaj' : (voters {v | v ∈ (tr.state Y c).pool s}).ncard < 2 * T.ncard := by
     have hmajC := (deepest_mem hC).1.2.2
-    unfold confirmationScore at hmajC
-    exact lt_of_lt_of_le hmajC (Nat.mul_le_mul_left 2 (Set.ncard_le_ncard
-      ((supporters_antitone sp) FGP ℓ.frame V s D C hCD)))
+    exact lt_of_lt_of_le hmajC (Nat.mul_le_mul_left 2
+      ((confirmationScore_antitone hCD).trans confirmationScore_le_fastCounted))
   have hr := hrun.upTo (hrun.localRun.time_nonneg c)
   have hm := hrun.localRun.time_mono
   have hstate : (tr.upTo (tr.time c)).state Y c = tr.state Y c :=
@@ -52,7 +50,7 @@ private theorem update_side
   have hΦU := (frameIn_of_callU hr.localRun.toU hY
     ((upTo_updateAt hm).mpr ⟨le_rfl, hu⟩).1).2
   refine ⟨ℓ', T, hc, ht, hrs, hfast, hmaj', ?_, ?_⟩
-  · rintro u ⟨_, v, ⟨hvp, hres⟩, rfl, _, R, hR, hRr, hDR⟩
+  · rintro u ⟨v, ⟨hvp, _, hres, R, hR, hRr, hDR⟩, rfl⟩
     have hvp' : v ∈ ((tr.upTo (tr.time c)).state Y c).pool s := hstate.symm ▸ hvp
     have hvs := state_pool_slotU sp hr.localRun.toU hrun.vstart hY c s v hvp'
     rw [relayed_iff]
@@ -61,17 +59,12 @@ private theorem update_side
       (fun k _ hst => by
         rw [hstate] at hst
         have hst' : (tr.state Y c).voteStamp v < ETime.of (sp.ts s + 2 * sp.Δ) := by
-          unfold resolutionTime at hres
-          split at hres
-          · exact absurd hres (by simp [ETime.of])
-          · split_ifs at hres
-            · exact absurd hres (by simp [ETime.of])
-            · exact lt_of_le_of_lt (le_max_left _ _) hres
+          exact (resolutionTime_elim hres).2.2.1
         rw [hst] at hst'
         exact WithTop.coe_lt_coe.1 (WithBot.coe_lt_coe.1 hst'))
     obtain ⟨hkc, hsend⟩ := (ACTrace.upTo_sendOrAdmit hm).mp hsend
     exact ⟨k, hrun.localRun.antitone hkc hY, hsend, h1, h2⟩
-  · rintro u ⟨hne, v, ⟨hvp, _⟩, rfl, _, R, hR, hRr, hDR⟩
+  · rintro u ⟨v, ⟨hvp, hne, _, R, hR, hRr, hDR⟩, rfl⟩
     exact ⟨hne, v, hvp, rfl, R, hΦU hR, hRr, Anc.mono hΦU hDR⟩
 
 private theorem against_update

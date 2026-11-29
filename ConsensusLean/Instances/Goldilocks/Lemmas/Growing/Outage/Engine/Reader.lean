@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Engine.Premises
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.Growing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Engine.Transport
@@ -286,12 +287,9 @@ theorem outage_reader_bridge_at (D : OutageLockPremises tr H proposer dg ini)
         G.update.1 hct hgq hres hv (hrun.antitone hGtt hxt) hes hHdU hHdr hF
       have hΦc : FrameOK G.label.frame := (Compose.Growing.frameIn_at hrun hnc hŵG G.update.1).1
       have hbst : (tr.projAC.state ŵ G.cut).blockStamp Hd.root < ⊤ := by
-        unfold AC.resolutionTime at hrt
-        rw [← hHdr, AC.lookup_of_mem hΦc hHdt] at hrt
-        dsimp only at hrt
-        split_ifs at hrt
-        · exact absurd hrt (not_lt.2 le_top)
-        · exact (max_lt_iff.1 hrt).2.trans (WithBot.coe_lt_coe.2 (WithTop.coe_lt_top _))
+        rw [hHdr]
+        exact (AC.resolutionTime_elim hrt).2.2.2.trans
+          (WithBot.coe_lt_coe.2 (WithTop.coe_lt_top _))
       have hpool' : e.msg ∈ st.ac.pool (G.slot + 1) := by
         rw [← hstj, ← hstp j le_rfl]
         exact AC.pool_mono hr' hŵ hGj hnr' _ (by rw [hstp G.cut hGj]; exact hpool)

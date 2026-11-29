@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.ContractDefs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -85,22 +86,13 @@ theorem latestView_label_of_gate {FGP : Type} (st : AC.ACState sp.n) (Φ : AC.Fr
     (AC.latestView sp st Φ t).2 = ((s + 1 : Nat) : Int) := by
   have hΔ : 0 < sp.Δ := sp.toParams.hΔ
   have hs0 : (0 : Time) ≤ 4 * sp.Δ * s := by positivity
+  apply (AC.latestView_snd_eq_iff sp (by
+    simp only [AC.ACParams.ts] at h₁
+    linarith)).mpr
   simp only [AC.ACParams.ts] at h₁ h₂
-  unfold AC.latestView
-  dsimp only
-  by_cases hlt : t < 4 * sp.Δ * s + 8 * sp.Δ
-  · have hsl : sp.slot t = s + 1 :=
-      AC.slot_of_mem sp (s + 1) (by simp only [AC.ACParams.ts]; push_cast; linarith)
-        (by simp only [AC.ACParams.ts]; push_cast; linarith)
-    split_ifs with hc
-    · rw [hsl]
-    · exfalso; apply hc; rw [hsl]; simp only [AC.ACParams.ts]; push_cast; linarith
-  · have hsl : sp.slot t = s + 2 :=
-      AC.slot_of_mem sp (s + 2) (by simp only [AC.ACParams.ts]; push_cast; linarith)
-        (by simp only [AC.ACParams.ts]; push_cast; linarith)
-    split_ifs with hc
-    · exfalso; rw [hsl] at hc; simp only [AC.ACParams.ts] at hc; push_cast at hc; linarith
-    · rw [hsl]; omega
+  simp only [AC.ACParams.ts]
+  push_cast
+  constructor <;> linarith
 
 end Consensus.Goldilocks.Obligations
 

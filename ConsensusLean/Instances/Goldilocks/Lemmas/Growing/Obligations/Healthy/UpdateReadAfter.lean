@@ -141,7 +141,7 @@ theorem operational_update_read_after_at
           simp only [AC.ACParams.ts, Nat.cast_add, Nat.cast_one]
           linarith
         change AC.optimisticSelect sp A' ell'.frame (tr.time q) = some D at hsel
-        exact ((AC.optimisticSelect_guard hsel).2.2.1.not_ge hlate).elim
+        exact ((AC.optimisticSelect_time_lt hsel).not_ge hlate).elim
     · intro q _ hqJ
       exact hframes (q + 1) (by omega)
   have hrecord := Obligations.Growing.effective_record_of_interval_at hrun hnc hT0 hleJ hy

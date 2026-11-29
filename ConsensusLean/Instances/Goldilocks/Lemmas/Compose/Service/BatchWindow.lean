@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Restarts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
@@ -187,11 +188,8 @@ theorem honest_vote_at_update_of_sync {ini} (hrun : AC.ACRun proposer T H U ini)
     rw [hU.1 hHd₂ hPU (hHd₂r.trans hhead)] at hHd₂s
     exact hHd₂s
   refine ⟨hPt, hpool, ?_⟩
-  unfold AC.resolutionTime
-  rw [hhead, AC.lookup_of_mem hΦ hPt]
-  dsimp only
-  simp only [not_lt.2 hPs, ↓reduceIte]
-  exact max_lt hvst hbst
+  exact (AC.resolutionTime_lt_iff hΦ).mpr ⟨⟨P, hPt, hhead.symm, hPs⟩,
+    hvst, hhead.symm ▸ hbst⟩
 
 /-- **Honest votes reach a joined updater under windowed service**: with service for sends and
 acceptances from `a ≤ t_s` with deadlines through `b ≥ t_s + 2Δ`, and the catch-up of older

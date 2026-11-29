@@ -101,7 +101,7 @@ private theorem proposal_lock_prefix_cases_window_at
   obtain ⟨Q, hQ, hvQ, hAQ⟩ := Frame.viableTree_witness hAv
   have hat : tr.time a < sp.ts l.slot + 2 * sp.Δ := by
     obtain ⟨ell', A', hp, hsl, hsel, -⟩ := hop
-    exact hsl ▸ (AC.optimisticSelect_guard hsel).2.2.1
+    exact hsl ▸ AC.optimisticSelect_time_lt hsel
   have hall := (Consensus.Goldilocks.Shadow.PU.Growing.optimistic_later_heads_of_early_witness_at
     hrun hnc hsvc hawake hf hcatch hnr (by linarith only [hm, hts, hΔ]) hmb
     (hframe.mono hts le_rfl) hza hop hAD hza hlw hat ha hQ hvQ (Anc.mono hW.2 hAQ) hK s

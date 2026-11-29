@@ -167,17 +167,51 @@ section Optimistic
 variable {sp : ACParams}
 
 open Classical in
+/-- A successful optimistic selection is made by a joined node. -/
+theorem optimisticSelect_joined {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}
+    {B : Blk sp.n FGP} (h : optimisticSelect sp A Φ t = some B) : joined sp A t := by
+  unfold optimisticSelect at h
+  dsimp only at h
+  split_ifs at h with hc
+  simp_all only [not_or, not_not, not_le, Bool.not_eq_false]
+
+open Classical in
+/-- A successful optimistic selection has a nonzero slot. -/
+theorem optimisticSelect_slot_ne_zero {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}
+    {B : Blk sp.n FGP} (h : optimisticSelect sp A Φ t = some B) : sp.slot t ≠ 0 := by
+  unfold optimisticSelect at h
+  dsimp only at h
+  split_ifs at h with hc
+  simp only [not_or, not_not, not_le, Bool.not_eq_false] at hc
+  exact hc.2.1
+
+open Classical in
+/-- A successful optimistic selection precedes its slot's early cutoff. -/
+theorem optimisticSelect_time_lt {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}
+    {B : Blk sp.n FGP} (h : optimisticSelect sp A Φ t = some B) :
+    t < sp.ts (sp.slot t) + 2 * sp.Δ := by
+  unfold optimisticSelect at h
+  dsimp only at h
+  split_ifs at h with hc
+  simp_all only [not_or, not_not, not_le, Bool.not_eq_false]
+
+open Classical in
+/-- A successful optimistic selection requires optimistic confirmation to be enabled. -/
+theorem optimisticSelect_optimistic {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}
+    {B : Blk sp.n FGP} (h : optimisticSelect sp A Φ t = some B) : sp.optimistic = true := by
+  unfold optimisticSelect at h
+  dsimp only at h
+  split_ifs at h with hc
+  simp_all only [not_or, not_not, not_le, Bool.not_eq_false]
+
 /-- A successful optimistic selection at `t` is made by a joined node, in a slot `slot(t) > 0`,
 before `t_{slot(t)} + 2Δ`, with optimistic confirmation enabled. -/
 theorem optimisticSelect_guard {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}
     {B : Blk sp.n FGP} (h : optimisticSelect sp A Φ t = some B) :
     joined sp A t ∧ sp.slot t ≠ 0 ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ ∧
-      sp.optimistic = true := by
-  unfold optimisticSelect at h
-  dsimp only at h
-  split_ifs at h with hc
-  simp only [not_or, not_not, not_le, Bool.not_eq_false] at hc
-  exact hc
+      sp.optimistic = true :=
+  ⟨optimisticSelect_joined h, optimisticSelect_slot_ne_zero h,
+    optimisticSelect_time_lt h, optimisticSelect_optimistic h⟩
 
 open Classical in
 /-- The block of a successful optimistic selection is in the frame's tree. -/

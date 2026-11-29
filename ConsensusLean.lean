@@ -7,6 +7,7 @@ public import ConsensusLean.Init
 public import ConsensusLean.Instances.Goldilocks.AsChainShape
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationScore
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ConfirmationLocks
@@ -75,6 +76,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.UnlockTargetSelf
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.UnlockViewOpponents
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewAgree
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.VoteBranch
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WalkEnd

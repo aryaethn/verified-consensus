@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.CompatibleSides
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Nodes
@@ -105,12 +106,7 @@ theorem result_side {ini} (hrun : ACRun proposer tr H U ini)
       (fun k _ hst => by
         rw [hs] at hst
         have hst' : (tr.state Y c).voteStamp v < ETime.of (sp.ts s + 2 * sp.Δ) := by
-          unfold resolutionTime at hres
-          split at hres
-          · exact absurd hres (by simp [ETime.of])
-          · split_ifs at hres
-            · exact absurd hres (by simp [ETime.of])
-            · exact lt_of_le_of_lt (le_max_left _ _) hres
+          exact (resolutionTime_elim hres).2.2.1
         rw [hst] at hst'
         exact WithTop.coe_lt_coe.1 (WithBot.coe_lt_coe.1 hst'))
     obtain ⟨hkc, hsend⟩ := (ACTrace.upTo_sendOrAdmit hm).mp hsend

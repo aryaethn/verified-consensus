@@ -341,7 +341,7 @@ theorem optimisticLockAt_spec (hrun : ACRun proposer tr H U ini)
     · rintro ⟨v, ⟨hv, ha⟩, he⟩; exact ⟨v, hv, he, ha⟩
     · rintro ⟨v, hv, he, ha⟩; exact ⟨v, ⟨hv, ha⟩, he⟩
   refine ⟨?_, ?_, ell, A, hp, hD, ?_, ?_, ?_⟩
-  · exact hs ▸ (optimisticSelect_guard hsel).2.2.1
+  · exact hs ▸ optimisticSelect_time_lt hsel
   · rw [hv]; exact hs ▸ hcount
   · intro v hv
     exact ⟨hv.1, (optimisticPoint_pool_slotU hrun.localRun.toU hrun.vstart hy hp hv.1), hv.2⟩

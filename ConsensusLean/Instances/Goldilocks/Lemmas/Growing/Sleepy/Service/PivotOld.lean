@@ -8,6 +8,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.PivotBase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameLabels
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ReadPoint
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Origin
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Count
@@ -448,18 +449,9 @@ theorem proposal_best_toward_from {ini} (hrun : Growing.GoldilocksRun proposer d
       (by
         rw [hti, hts]
         exact add_le_add le_rfl (mul_le_mul_of_nonneg_right (by norm_num : (3 : Time) ≤ 4) hΔ.le))
-    unfold AC.resolutionTime
-    split
-    · rename_i hl
-      exact absurd ⟨Hv, hHv, hHvr⟩ (AC.lookup_eq_none hl)
-    · rename_i Hd' hl
-      obtain ⟨hHd', hr'⟩ := AC.lookup_eq_some hl
-      obtain rfl : Hd' = Hv := hΦ.coherent.1 hHd' hHv (hr'.trans hHvr.symm)
-      split_ifs with hlt
-      · omega
-      · rw [← hHvr]
-        exact max_lt (pool_stamp_lt_top_at hrun hnc hp hv)
-          (lt_trans hbs (WithBot.coe_lt_coe.2 (WithTop.coe_lt_top _)))
+    apply (AC.resolutionTime_lt_iff hΦ).2
+    exact ⟨⟨Hv, hHv, hHvr, hHvs⟩, pool_stamp_lt_top_at hrun hnc hp hv,
+      hHvr ▸ (lt_trans hbs (WithBot.coe_lt_coe.2 (WithTop.coe_lt_top _)))⟩
   have hFO : Anc (tr.HonestBlocksAt H) ℓp.frame.F O := Anc.mono hΦU (hΦ.rooted.2 O hOt)
   rcases hO with hO | ⟨x, k, CV, hx, hOp⟩
   · -- an origin of label below `s − 1`: every honest slot-`(s−1)` vote extends it

@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.NonfinalSuppliers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.WeakBase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Defs
@@ -39,21 +40,11 @@ theorem result_label_lt_latest_of_time
     {sp : AC.ACParams} {FGP : Type} {A : AC.ACState sp.n} {Φ : AC.Frm sp.n FGP}
     {s : Nat} {t : Time} (ht0 : 0 ≤ t) (ht : sp.ts s + 6 * sp.Δ ≤ t) :
     (s : Int) < (AC.latestView sp A Φ t).2 := by
-  have hnext : sp.ts (s + 1 : Nat) + 2 * sp.Δ ≤ t := by
-    simp only [AC.ACParams.ts] at ht ⊢
-    push_cast
-    linarith
-  have hd := sp.toParams.hΔ
-  simp only [AC.latestView]
-  split_ifs with hphase
-  · have hh := (AC.ts_le_iff_le_slot sp ht0 (s + 1 : Nat)).mp
-      (show sp.ts (s + 1 : Nat) ≤ t by linarith)
-    push_cast at hh
-    omega
-  · have hh := (AC.ts_lt_iff sp).mp
-      (show sp.ts (s + 1 : Nat) < sp.ts (sp.slot t) by linarith)
-    push_cast at hh
-    omega
+  have hwin := (AC.latestView_snd_eq_iff sp ht0).mp
+    (rfl : (AC.latestView sp A Φ t).2 = (AC.latestView sp A Φ t).2)
+  by_contra hn
+  have hts := (AC.ts_le_iff sp).mpr (le_of_not_gt hn)
+  linarith
 
 /-- An actual stored time-live lock gives the anchor arm only when its normalized
 block still covers the record and the current live blocks form a chain. -/

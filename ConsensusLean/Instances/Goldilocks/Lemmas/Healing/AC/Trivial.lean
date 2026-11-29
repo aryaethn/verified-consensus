@@ -3,6 +3,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Setting
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ETimeOrder
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationScore
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -202,10 +203,8 @@ theorem fastLock_honest_voteU
   rcases hfl with ⟨ℓ, C, ⟨hc, -⟩, -, hD, -⟩ | ⟨ℓ, A, hpt, hsl, hsel, -⟩
   · obtain ⟨-, hΦU⟩ := frameIn_of_callAtU hr hx hc
     have hfast := (deepest_mem hD).1.2.2
-    unfold FastTest confirmationScore at hfast
-    dsimp only at hfast
-    have hlt := Nat.lt_of_mul_lt_mul_left (lt_of_lt_of_le hf hfast)
-    obtain ⟨u, ⟨-, v, ⟨hvp, -⟩, rfl, -, R, hR, hRr, hBR⟩, hu⟩ :=
+    have hlt := Nat.lt_of_mul_lt_mul_left (lt_of_lt_of_le hf hfast.half_fastCounted)
+    obtain ⟨u, ⟨v, ⟨hvp, -, -, R, hR, hRr, hBR⟩, rfl⟩, hu⟩ :=
       Set.exists_mem_notMem_of_ncard_lt_ncard hlt
     -- the supporter is a pool voter, so a committee member, so honest
     have hvH : v.val ∈ H := by

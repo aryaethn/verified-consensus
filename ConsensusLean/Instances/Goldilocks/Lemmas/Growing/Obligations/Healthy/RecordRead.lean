@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.MatureOrAnchor
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.CurrentChecks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.Opening
@@ -70,12 +71,18 @@ private theorem healthy_read_label_at (D : RepairSchedule tr H proposer dg g b c
   have htlo := (AC.ts_le_iff_le_slot sp ht0 (sp.slot t)).mpr le_rfl
   by_cases hphase : sp.ts (sp.slot t) + 2 * sp.Δ ≤ t
   · refine ⟨sp.slot t, ?_, ?_, by linarith only [hphase, hΔ]⟩
-    · simp only [AC.latestView, ite_eq_left hphase]
+    · apply ((AC.latestView_snd_eq_iff sp ht0).mpr ⟨hphase, ?_⟩).symm
+      have hh : t < sp.ts ((sp.slot t : Int) + 1) := lt_of_not_ge fun h => by
+        have := (AC.ts_le_iff_le_slot sp ht0 _).mp h
+        omega
+      simp only [AC.ACParams.ts] at hh ⊢
+      linarith
     · exact ha.le.trans ((AC.ts_le_iff sp).mpr
         (by exact_mod_cast hslot1.trans (Nat.sub_le _ _)))
   · refine ⟨sp.slot t - 1, ?_, ?_, ?_⟩
-    · simp only [AC.latestView, ite_eq_right hphase]
-      exact Nat.cast_pred hpos
+    · apply ((AC.latestView_snd_eq_iff sp ht0).mpr ⟨?_, ?_⟩).symm <;>
+        simp only [AC.ACParams.ts] at htlo hphase ⊢ <;>
+        rw [Nat.cast_pred hpos] <;> linarith
     · exact ha.le.trans ((AC.ts_le_iff sp).mpr (by exact_mod_cast hslot1))
     · have hs : ((sp.slot t - 1 : Nat) : Int) = (sp.slot t : Int) - 1 :=
         Nat.cast_pred hpos

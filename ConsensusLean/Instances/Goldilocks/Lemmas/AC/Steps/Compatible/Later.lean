@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Origin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Unlock
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationScore
 
 public section
 
@@ -33,10 +34,8 @@ theorem fastLock_compatible_of_votes
     obtain ⟨hΦ, hΦU⟩ : FrameOK ℓ.frame ∧ ℓ.frame.tree ⊆ U := by
       rcases hr.frameLaw x hx j ℓ hc with ⟨-, Φ₀, -, -, h⟩ | ⟨k, ℓ', -, -, -, h⟩ <;> exact h.1
     have hfast := (deepest_mem hD).1.2.2
-    unfold FastTest confirmationScore at hfast
-    dsimp only at hfast
-    have hlt := Nat.lt_of_mul_lt_mul_left (lt_of_lt_of_le hf hfast)
-    obtain ⟨u, ⟨-, v, ⟨hvp, -⟩, rfl, -, R, hR, hRr, hB'R⟩, hu⟩ :=
+    have hlt := Nat.lt_of_mul_lt_mul_left (lt_of_lt_of_le hf hfast.half_fastCounted)
+    obtain ⟨u, ⟨v, ⟨hvp, -, -, R, hR, hRr, hB'R⟩, rfl⟩, hu⟩ :=
       Set.exists_mem_notMem_of_ncard_lt_ncard hlt
     have huH : v.val ∈ H := by
       by_contra h

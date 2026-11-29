@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Opponents
@@ -63,14 +64,7 @@ theorem carried_counted_supporters {ini} (hrun : ACRun proposer tr H U ini)
   have hvp' : v ∈ ((tr.upTo (tr.time i₀)).state X i₀).pool s := hst.symm ▸ hvp
   have hvs := state_pool_slotU sp hrX.toU hrun.vstart hX i₀ s v hvp'
   obtain ⟨Hd, hHd, hHdr, hHds⟩ : ∃ Hd ∈ ℓX.frame.tree, Hd.root = v.head ∧ Hd.slot ≤ v.slot := by
-    unfold resolutionTime at hvres
-    split at hvres
-    · exact absurd hvres (by simp [ETime.of])
-    · rename_i Hd hl
-      obtain ⟨hHd, hHdr⟩ := lookup_eq_some hl
-      split_ifs at hvres with hlt
-      · exact absurd hvres (by simp [ETime.of])
-      · exact ⟨Hd, hHd, hHdr, Nat.le_of_not_lt hlt⟩
+    exact (resolutionTime_elim hvres).1
   have hCHd : Anc U C Hd := by
     obtain ⟨R, hR, hRr, hCR⟩ := hvanc
     obtain rfl : R = Hd := hU.1 (hΦXU hR) (hΦXU hHd) (hRr.trans hHdr.symm)

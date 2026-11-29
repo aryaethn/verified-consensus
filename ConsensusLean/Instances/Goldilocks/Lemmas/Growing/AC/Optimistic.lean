@@ -62,7 +62,7 @@ theorem optimistic_transfer_stored
     rw [hsize s]; exact hf
   have hxi : tr.time i₀ ≤ tr.time i := by
     have hslt : tr.time i₀ < sp.ts s + 2 * sp.Δ := by
-      exact hslx ▸ (optimisticSelect_guard hsel).2.2.1
+      exact hslx ▸ optimisticSelect_time_lt hsel
     have hsv : e.msg.slot = sp.slot (tr.time i) := (castAt_specU hry.localRun.toU hy hc').2.1
     have ht := (ts_le_iff_le_slot sp (hr.time_nonneg i) (s + 1 : Nat)).mpr
       (by rw [← hsv, hs])

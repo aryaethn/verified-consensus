@@ -11,6 +11,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Requirements
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationScore
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -336,11 +337,7 @@ theorem first_transfer_stored_of_poolU
   have hd := hmerged ℓX hupd
   have hsupp := counted_supportersU hrun hx hy hupd.1 hc hs hBD hcarry hviab hd
   -- half of the committee are counted for `B`, and a strict majority of `x`'s participants
-  have hhalf : sp.committeeSize ≤ 2 * SX.ncard := by
-    unfold FastTest confirmationScore at hfast
-    refine hfast.trans (Nat.mul_le_mul_left 2 (Set.ncard_le_ncard ?_))
-    rintro w ⟨hw, v, ⟨hv, hres⟩, hval, -, hanc⟩
-    exact ⟨v, ⟨hv, hval ▸ hw, hres, hanc⟩, hval⟩
+  have hhalf : sp.committeeSize ≤ 2 * SX.ncard := hfast.half_fastCounted
   have hSX : SX ⊆ K.committee s := by
     rintro w ⟨v, ⟨hv, -⟩, rfl⟩
     exact hP.1 x hx i₀ s v hv

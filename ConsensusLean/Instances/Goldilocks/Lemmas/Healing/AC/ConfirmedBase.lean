@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Trivial
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.SlowLock
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
@@ -239,18 +240,7 @@ theorem resolutionTime_lt_of {A : ACState sp.n} {Φ : Frm sp.n FGP} (hΦ : Frame
     {v : Vote sp.n} {Hd : Blk sp.n FGP} (hHd : Hd ∈ Φ.tree) (hr : Hd.root = v.head)
     (hsl : Hd.slot ≤ v.slot) {T : ETime} (h1 : A.voteStamp v < T)
     (h2 : A.blockStamp v.head < T) : resolutionTime A Φ v < T := by
-  have hl : lookup Φ v.head = some Hd := by
-    cases h : lookup Φ v.head with
-    | none => exact absurd ⟨Hd, hHd, hr⟩ (lookup_eq_none h)
-    | some Hd' =>
-      obtain ⟨h1', h2'⟩ := lookup_eq_some h
-      rw [hΦ.coherent.1 h1' hHd (h2'.trans hr.symm)]
-  unfold resolutionTime
-  rw [hl]
-  dsimp only
-  split_ifs
-  · omega
-  · exact max_lt h1 h2
+  exact (resolutionTime_lt_iff hΦ).mpr ⟨⟨Hd, hHd, hr, hsl⟩, h1, h2⟩
 
 /-! ## The slot committees over a finite healthy base -/
 

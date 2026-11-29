@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVoteTransfer
 
@@ -34,6 +35,12 @@ private structure MInv (U : Set (Blk sp.n FGP)) (Φ : Frm sp.n FGP)
   payload : ∀ B ∈ Φ.tree, validPayload B
 
 end Invariant
+
+private theorem resolutionTime_congr {n : Nat} {FGP : Type} {A A' : ACState n}
+    {Φ Φ' : Frm n FGP} {v : Vote n} (hl : lookup Φ v.head = lookup Φ' v.head)
+    (hv : A.voteStamp v = A'.voteStamp v) (hb : A.blockStamp v.head = A'.blockStamp v.head) :
+    resolutionTime A Φ v = resolutionTime A' Φ' v := by
+  simp only [resolutionTime, hl, hv, hb]
 
 private theorem minv_of_reachable {FGP : Type} {self : Fin sp.n}
     {U : Set (Blk sp.n FGP)} {A : (goldilocksAC sp FGP).State}
@@ -92,17 +99,12 @@ theorem resolution_stable : ResolutionStable sp := by
     | some H' =>
       obtain ⟨hH', hH'r⟩ := lookup_eq_some hl
       rw [hU.1 (hΨ hH') hH (hH'r.trans hHr.symm)]
-  obtain ⟨H, hl⟩ : ∃ H, lookup Φ v.head = some H := by
-    cases hl : lookup Φ v.head with
-    | none => simp [resolutionTime, hl] at hv
-    | some H => exact ⟨H, rfl⟩
-  obtain ⟨hH, hHr⟩ := lookup_eq_some hl
+  obtain ⟨⟨H, hH, hHr, -⟩, -⟩ := resolutionTime_elim (lt_top_iff_ne_top.mpr hv)
+  have hbase := minv_of_reachable sp hr
+  have hl := hlk hbase.frame.2 ⟨H, hH, hHr⟩ (hbase.frame.2 hH) hHr
   have hfin : A.voteStamp v ≠ ⊤ ∧ A.blockStamp v.head ≠ ⊤ := by
-    simp only [resolutionTime, hl] at hv
-    split_ifs at hv
-    · exact absurd rfl hv
-    · exact ⟨fun h => hv (top_le_iff.mp (h ▸ le_max_left _ _)),
-        fun h => hv (top_le_iff.mp (h ▸ le_max_right _ _))⟩
+    have hs := (resolutionTime_elim (lt_top_iff_ne_top.mpr hv)).2.2
+    exact ⟨hs.1.ne, hs.2.ne⟩
   -- along the path: reachable, and the two stamps unchanged
   have key : ∀ q : ACState sp.n × Frm sp.n FGP × Time, Relation.ReflTransGen
       (fun p q => ∃ c, c ≠ ACInterface.Call.restart ∧
@@ -128,8 +130,7 @@ theorem resolution_stable : ResolutionStable sp := by
     | step _ _ _ hok => exact hok.1.2
   have hHU := hΦU hr hH
   dsimp only at hvs hbs
-  simp only [resolutionTime, hl, hlk (hΦU hreach) hin' hHU hHr]
-  rw [hvs, hbs]
+  exact resolutionTime_congr ((hlk (hΦU hreach) hin' hHU hHr).trans hl.symm) hvs hbs
 
 /-- **A0.3, the merged view's opponents.** -/
 theorem merged_opponents : MergedOpponents sp := by
@@ -185,17 +186,9 @@ theorem merged_opponents : MergedOpponents sp := by
   obtain hx' | hx' := merged_declared_backing (Φ := Φ) hxσ
     (Or.inr ⟨P, hP, hPs, (h.payload P hP).2.1.subset hxP, hxc⟩)
   · refine hopp (hfs x hx' ?_)
-    have hl : lookup Φ x.head = some H' := by
-      cases hl : lookup Φ x.head with
-      | none => exact absurd ⟨H', hH', hH'r⟩ (lookup_eq_none hl)
-      | some H'' =>
-        obtain ⟨hH'', hH''r⟩ := lookup_eq_some hl
-        rw [h.frame.1.coherent.1 hH'' hH' (hH''r.trans hH'r.symm)]
-    simp only [resolutionTime, hl]
-    split_ifs with hlt
-    · omega
-    · exact max_lt (lt_top_iff_ne_top.mpr (stamped x hx'))
-        (hH'r ▸ (hle H' hH').trans_lt (etime_lt_top _))
+    exact (resolutionTime_lt_iff h.frame.1).mpr
+      ⟨⟨H', hH', hH'r, by omega⟩, lt_top_iff_ne_top.mpr (stamped x hx'),
+        hH'r ▸ (hle H' hH').trans_lt (etime_lt_top _)⟩
   · exact Or.inl (heq (hxi ▸ hx'))
 
 end Consensus.Goldilocks.AC

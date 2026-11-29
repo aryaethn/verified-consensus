@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationScore
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Optimistic
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Writer
@@ -154,10 +155,7 @@ theorem first_transfer_stored
   have hd := writer_merged hrun hx hupd hy hc hs hsync
   have hsupp := carried_counted_supporters hrun hx hy hupd.1 hc hs hBD hcarry hviab hd
   have hhalf : sp.committeeSize ≤ 2 * SX.ncard := by
-    unfold FastTest confirmationScore at hfast
-    refine hfast.trans (Nat.mul_le_mul_left 2 (Set.ncard_le_ncard ?_))
-    rintro w ⟨hw, v, ⟨hv, hres⟩, hval, _, hanc⟩
-    exact ⟨v, ⟨hv, hval ▸ hw, hres, hanc⟩, hval⟩
+    exact hfast.half_fastCounted
   have hSX : SX ⊆ K.committee s := by
     rintro w ⟨v, ⟨hv, -⟩, rfl⟩
     have hst : (tr.upTo (tr.time i₀)).state x i₀ = tr.state x i₀ :=

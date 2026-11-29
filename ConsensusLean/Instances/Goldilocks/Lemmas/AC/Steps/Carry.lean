@@ -4,6 +4,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.SideCount
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 
 public section
 
@@ -312,10 +313,9 @@ theorem carried_supporter_branchU
   rw [hHvr, ← readPoint_blockStamp_branchU hr hy hb hne] at hbs
   have hfz : freeze sp (s + 1) = sp.ts s + 3 * sp.Δ := by simp [freeze]
   have hres : resolutionTime R ℓ.frame v < ETime.of (freeze sp (s + 1)) := by
-    unfold resolutionTime
-    rw [← hHvr, lookup_of_mem hΦ hHvt]
-    simp only [not_lt.2 (hHvs.trans_eq hvs.symm), ite_false, hfz]
-    exact max_lt hheld.2 (hHvr ▸ hbs)
+    apply (resolutionTime_lt_iff hΦ).2
+    exact ⟨⟨Hv, hHvt, hHvr, hHvs.trans_eq hvs.symm⟩,
+      hfz ▸ hheld.2, hfz ▸ (hHvr ▸ hbs)⟩
   refine ⟨hneq, v, Or.inl ?_, rfl, by simp [hvs], Hv, hHvt, hHvr,
     anc_tree_of_anc_U hU hΦ hΦU hC hCHv hHvt⟩
   refine List.mem_filter.2 ⟨List.mem_filter.2 ⟨?_, ?_⟩, by simpa using hres⟩
@@ -420,15 +420,7 @@ theorem counted_supportersU
   rintro w ⟨v, ⟨hvp, hvw, hvres, hvanc⟩, rfl⟩
   have hvs : v.slot = s := state_pool_slotU sp hr hrun.vstart hX i₀ s v hvp
   -- the head is the block of `X`'s tree that the vote resolves on, of slot at most `s`
-  obtain ⟨Hd, hHd, hHdr, hHds⟩ : ∃ Hd ∈ ℓX.frame.tree, Hd.root = v.head ∧ Hd.slot ≤ v.slot := by
-    unfold resolutionTime at hvres
-    split at hvres
-    · exact absurd hvres (by simp [ETime.of])
-    · rename_i Hd hl
-      obtain ⟨hHd, hHdr⟩ := lookup_eq_some hl
-      split_ifs at hvres with hlt
-      · exact absurd hvres (by simp [ETime.of])
-      · exact ⟨Hd, hHd, hHdr, Nat.le_of_not_lt hlt⟩
+  obtain ⟨Hd, hHd, hHdr, hHds⟩ := (resolutionTime_elim hvres).1
   have hCHd : Anc U C Hd := by
     obtain ⟨R, hR, hRr, hCR⟩ := hvanc
     have : R = Hd := hΦXU hR |> fun h => hU.1 h (hΦXU hHd) (hRr.trans hHdr.symm)

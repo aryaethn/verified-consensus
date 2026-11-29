@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVotes
 import Mathlib.Tactic.Ring
@@ -42,14 +43,7 @@ private theorem compatible_of_slot_le {S S' : Set (Blk sp.n FGP)} (hS : Coherent
 /-- A resolved vote has its head in the tree, of slot at most the vote's. -/
 private theorem resolved_head {A : ACState sp.n} {Φ : Frm sp.n FGP} {v : Vote sp.n}
     (h : resolutionTime A Φ v ≠ ⊤) : ∃ Hd ∈ Φ.tree, Hd.root = v.head ∧ Hd.slot ≤ v.slot := by
-  unfold resolutionTime at h
-  split at h
-  · exact absurd rfl h
-  · rename_i Hd hl
-    obtain ⟨hHd, hr⟩ := lookup_eq_some hl
-    split_ifs at h with hlt
-    · exact absurd rfl h
-    · exact ⟨Hd, hHd, hr, by omega⟩
+  exact (resolutionTime_elim (lt_top_iff_ne_top.mpr h)).1
 
 private theorem mem_fst {A : ACState sp.n} {Φ : Frm sp.n FGP} {s : Nat} {c : ETime}
     {v : Vote sp.n} : v ∈ (voteViewList A Φ (s : Int) c).1 ↔ v ∈ A.pool s ∧ A.voteStamp v < c := by

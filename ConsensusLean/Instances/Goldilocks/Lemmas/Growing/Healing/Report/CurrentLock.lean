@@ -196,7 +196,7 @@ private theorem older_lock_prefix_transfer_primed (holder : l.slot < p) :
   obtain ⟨Q, hQ, hvQ, hAQ⟩ := Frame.viableTree_witness hAv
   have hearly : tr.time a < sp.ts l.slot + 2 * sp.Δ := by
     obtain ⟨ell', A', hp, hsl, hsel, -⟩ := hop
-    exact hsl ▸ (AC.optimisticSelect_guard hsel).2.2.1
+    exact hsl ▸ AC.optimisticSelect_time_lt hsel
   have hAP := (Shadow.PU.Growing.optimistic_later_heads_of_early_witness_at hrun hnc hsvc
     hawake hf hcatch hnr (hm₀.trans hts) hpb (hframe.mono hts le_rfl) hya hop hAD
     hya hlow hearly ha₀ hQ hvQ (hAQ.mono hW.2) hK p (by omega) le_rfl).2

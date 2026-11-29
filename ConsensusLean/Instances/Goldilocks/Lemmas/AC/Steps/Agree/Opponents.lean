@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ETimeOrder
@@ -110,17 +111,8 @@ theorem resolutionTime_ne_top {A : ACState sp.n} {Φ : Frm sp.n FGP} (hΦ : Fram
     {v : Vote sp.n} {Hd : Blk sp.n FGP} (hHd : Hd ∈ Φ.tree) (hr : Hd.root = v.head)
     (hs : Hd.slot ≤ v.slot) (hv : A.voteStamp v ≠ ⊤) (hb : A.blockStamp v.head ≠ ⊤) :
     resolutionTime A Φ v ≠ ⊤ := by
-  unfold resolutionTime
-  split
-  · rename_i hl
-    exact absurd ⟨Hd, hHd, hr⟩ (lookup_eq_none hl)
-  · rename_i Hd' hl
-    obtain ⟨hHd', hr'⟩ := lookup_eq_some hl
-    have : Hd' = Hd := hΦ.coherent.1 hHd' hHd (hr'.trans hr.symm)
-    subst this
-    split_ifs with hlt
-    · omega
-    · exact (max_lt (lt_top_iff_ne_top.2 hv) (lt_top_iff_ne_top.2 hb)).ne
+  exact ((resolutionTime_lt_iff hΦ).mpr
+    ⟨⟨Hd, hHd, hr, hs⟩, lt_top_iff_ne_top.mpr hv, lt_top_iff_ne_top.mpr hb⟩).ne
 
 theorem mem_voteViewList_fst {A : ACState sp.n} {Φ : Frm sp.n FGP} {s : Nat}
     {c : ETime} {v : Vote sp.n} :

@@ -372,7 +372,7 @@ private theorem old_lock_witness {s₀ M : Nat} {hi : Time}
     · have hlo := (AC.ts_le_iff_le_slot sp (hr.time_nonneg a) (s₀ : Int)).mpr
         (by rw [hs]; exact_mod_cast hlabel)
       have hlt : tr.time a < sp.ts l.slot + 2 * sp.Δ := by
-        exact hs ▸ (AC.optimisticSelect_guard hsel).2.2.1
+        exact hs ▸ AC.optimisticSelect_time_lt hsel
       have hts := (AC.ts_le_iff sp).mpr (show (l.slot : Int) ≤ (e.msg.slot : Int) - 1 by omega)
       refine ⟨hlo, ?_⟩
       unfold AC.freeze

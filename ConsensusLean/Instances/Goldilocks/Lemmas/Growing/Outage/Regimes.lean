@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Regimes.OutageReader
@@ -256,11 +257,8 @@ theorem vote_resolved_before_early_at
   obtain ⟨hΦ, -⟩ := frameIn_at hrun hnc hy hc
   have hHs : Hd.slot ≤ e.msg.slot := by rw [hes]; exact hHds
   refine ⟨hpool, hHdt, ?_⟩
-  unfold AC.resolutionTime
-  rw [← hHdr, lookup_of_mem hΦ hHdt]
-  dsimp only
-  simp only [not_lt.2 hHs, ↓reduceIte]
-  exact max_lt hvst hbst
+  exact (AC.resolutionTime_lt_iff hΦ).mpr
+    ⟨⟨Hd, hHdt, hHdr, hHs⟩, hvst, hHdr ▸ hbst⟩
 
 end Consensus.Goldilocks.Compose.Growing
 

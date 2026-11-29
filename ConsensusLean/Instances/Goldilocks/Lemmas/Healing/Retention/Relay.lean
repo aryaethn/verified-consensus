@@ -4,6 +4,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Defs
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationScore
 
 public section
 
@@ -140,13 +142,8 @@ theorem fastLock_writer {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U T in
     rintro v ⟨hvp, -, hvres, R, hR, hRr, hCR⟩
     have hvs : v.slot = s := AC.state_pool_slotU sp hr.toU hini hx i₀ s v hvp
     obtain ⟨hvst, hbst⟩ : (T.state x i₀).voteStamp v < AC.ETime.of (sp.ts s + 2 * sp.Δ) ∧
-        (T.state x i₀).blockStamp v.head < AC.ETime.of (sp.ts s + 2 * sp.Δ) := by
-      unfold AC.resolutionTime at hvres
-      split at hvres
-      · exact absurd hvres (by simp [AC.ETime.of])
-      · split_ifs at hvres
-        · exact absurd hvres (by simp [AC.ETime.of])
-        · exact max_lt_iff.1 hvres
+        (T.state x i₀).blockStamp v.head < AC.ETime.of (sp.ts s + 2 * sp.Δ) :=
+      (AC.resolutionTime_elim hvres).2.2
     refine ⟨hvs, ?_, R, hΦXU hR, hRr, Anc.mono hΦXU hCR, ?_⟩
     · rcases AC.pool_origin hr hini hx i₀ v (by rw [hvs]; exact hvp) with
         ⟨k, -, hsend, hst, hsl⟩ | ⟨k, -, ℓk, hck, -, hst, B, hB, hvB⟩
@@ -178,7 +175,7 @@ theorem fastLock_writer {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U T in
         linarith only [hge, h]
   · have hc := hp.1
     have hti : T.time i₀ < sp.ts (sp.slot (T.time i₀)) + 2 * sp.Δ := by
-      exact (AC.optimisticSelect_guard hsel).2.2.1
+      exact AC.optimisticSelect_time_lt hsel
     rw [hsl] at hti
     have hΦU : ℓx.frame.tree ⊆ U := (AC.frameIn_of_callAt hr hx hc).2
     rintro v ⟨hvA, R, hR, hRr, hCR⟩
@@ -206,13 +203,11 @@ theorem fastLock_counted_nonempty (hcommittee : 0 < sp.committeeSize)
     {CV : Set (Vote sp.n)} (hfl : AC.FastLockAt T x i₀ s D CV) : CV.Nonempty := by
   rcases hfl with ⟨ℓX, C, -, -, hsel, rfl⟩ | ⟨ℓx, A, -, hsl, hsel, rfl⟩
   · obtain ⟨⟨-, -, hfast⟩, -⟩ := AC.deepest_mem hsel
-    unfold AC.FastTest AC.confirmationScore at hfast
-    dsimp only at hfast
-    generalize hS : AC.supporters _ _ _ _ = S at hfast
-    obtain ⟨i, hi⟩ := Set.nonempty_of_ncard_ne_zero (s := S) (by omega)
-    rw [← hS] at hi
-    obtain ⟨hi, v, ⟨hvp, hvres⟩, rfl, -, hv⟩ := hi
-    exact ⟨v, hvp, hi, hvres, hv⟩
+    have hhalf := hfast.half_fastCounted
+    obtain ⟨i, v, hv, -⟩ := Set.nonempty_of_ncard_ne_zero
+      (s := {w | ∃ v ∈ AC.fastCounted sp (T.state x i₀) ℓX.frame s D, v.val = w})
+      (by omega)
+    exact ⟨v, hv⟩
   · have hq := AC.optimisticSelect_pass hsel
     generalize hS : AC.optimisticVoters _ _ _ _ _ = S at hq
     obtain ⟨i, hi⟩ := Set.nonempty_of_ncard_ne_zero (s := S) (by omega)

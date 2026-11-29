@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 
@@ -31,17 +32,10 @@ private theorem confirmationScore_eq_zero {A : AC.ACState sp.n}
   ext i
   simp only [Set.mem_empty_iff_false, iff_false]
   rintro ⟨-, x, ⟨-, hx⟩, -, hxs, R, hR, hRr, hBR⟩
-  have hin : AC.InTree Φ x.head := ⟨R, hR, hRr⟩
-  obtain ⟨R', hl⟩ : ∃ R', AC.lookup Φ x.head = some R' := by
-    unfold AC.lookup; rw [dite_eq_left_of_eq_true (eq_true hin)]; exact ⟨_, rfl⟩
-  obtain ⟨hR', hR'r⟩ := AC.lookup_eq_some hl
-  obtain rfl : R' = R := hΦ.coherent.1 hR' hR (hR'r.trans hRr.symm)
   have hsR := (Anc.slot_le hΦ.coherent hBR).1
   have hxs' : x.slot = s := by exact_mod_cast hxs
   have : AC.resolutionTime A Φ x = ⊤ := by
-    unfold AC.resolutionTime
-    rw [hl]
-    exact ite_eq_left (by omega)
+    exact AC.resolutionTime_eq_top_of_slot_lt hΦ hR hRr (by omega)
   rw [this] at hx
   exact not_top_lt hx
 

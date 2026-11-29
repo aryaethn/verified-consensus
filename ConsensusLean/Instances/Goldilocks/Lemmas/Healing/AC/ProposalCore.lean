@@ -6,6 +6,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Opponents
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Committee
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HonestPool
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 
 public section
 
@@ -220,10 +221,8 @@ theorem proposal_supporterU
   obtain ⟨hΦ, -⟩ := frameIn_of_callAtU hr hx hc
   have hvst := pool_stamp_lt_topU hr hini hx (hvs ▸ hv)
   have hres : resolutionTime (tr.state x i) ℓ.frame v < ⊤ := by
-    unfold resolutionTime
-    rw [← hRr, AC.lookup_of_mem hΦ hR]
-    simp only [show ¬ v.slot < R.slot by omega, ite_false]
-    exact max_lt hvst hbs
+    apply (resolutionTime_lt_iff hΦ).2
+    exact ⟨⟨R, hR, hRr, by omega⟩, hvst, hRr ▸ hbs⟩
   have hpool : v ∈ (tr.state x i).poolAt (σ : Int) := by simpa [ACState.poolAt] using hv
   refine ⟨hneq, v, ?_, rfl, by simp [hvs], R, hR, hRr, hCR⟩
   exact List.mem_filter.2 ⟨List.mem_filter.2 ⟨hpool, by simpa using hvst⟩, by simpa using hres⟩

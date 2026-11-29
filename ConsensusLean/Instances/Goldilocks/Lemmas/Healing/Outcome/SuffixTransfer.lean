@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundation
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
 
@@ -54,7 +55,7 @@ theorem suffix_best_of_views {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))} (hU : 
   apply AC.isBest_transfer hXv (by omega) hv.2.1 ?_ (fun B hB => hB.1) hTy
     (hwin ((hCQ.mono hΦpU).trans hQP) hXC) ?_ hC
   · intro B hBp hBy
-    simp only [AC.headScore, hv.1, hv.2.2 B hBp hBy]
+    exact (AC.headScore_congr sp hv.1 (hv.2.2 B hBp hBy)).symm
   · intro B hB hBX
     refine hrefl B hB ?_ hBX
     rintro rfl

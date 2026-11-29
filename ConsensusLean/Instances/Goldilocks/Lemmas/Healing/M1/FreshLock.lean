@@ -13,6 +13,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Committee
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HonestPool
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationScore
 
 public section
 
@@ -170,14 +171,12 @@ theorem confirmation_of_unanimous_early_pool
     Set.ncard_inter_add_ncard_sdiff_eq_ncard _ H (Set.toFinite _)
   have hHle := Set.ncard_le_ncard hHvot
   have hscore : (K.committee u ∩ H).ncard ≤ confirmationScore sp A Phi u P := by
-    unfold confirmationScore
-    apply Set.ncard_le_ncard (ht := Set.toFinite _)
+    apply le_confirmationScore
     intro x hx
     obtain ⟨v, hv, hvx, hvh, hres, huniq⟩ := hpool x hx.2 hx.1
-    refine ⟨?_, v, ⟨hv, hres⟩, hvx, ?_, P, hPt, hvh.symm, .refl⟩
+    refine ⟨?_, v, hv, hvx, hslots v hv, hres, P, hPt, hvh.symm, .refl⟩
     · rintro ⟨v', hv', w, hw, hne, hv'x, hwx⟩
       exact hne ((huniq v' hv' hv'x).trans (huniq w hw hwx).symm)
-    · exact_mod_cast hslots v hv
   have hconf : getConfirmation sp A Phi u = some P := by
     unfold getConfirmation
     have hPS : P ∈ {B | B ∈ Phi.tree ∧ Phi.Anc Phi.F B ∧
@@ -188,20 +187,19 @@ theorem confirmation_of_unanimous_early_pool
         Phi.Anc B P := by
       rintro B ⟨hBt, -, hmaj⟩
       by_contra hBP
-      unfold confirmationScore at hmaj
-      dsimp only at hmaj
-      set SB := supporters Phi ⟨{v | v ∈ A.pool u}, {v | v ∈ A.pool u ∧
-        resolutionTime A Phi v < ETime.of (sp.ts u + 2 * sp.Δ)}⟩ u B
+      set SB := {w | ∃ v ∈ fastCounted sp A Phi u B, v.val = w}
+      have hcount : confirmationScore sp A Phi u B ≤ SB.ncard :=
+        confirmationScore_le_fastCounted
       -- every supporter of `B` is a faulty committee voter, disjoint from the honest ones
       have hSB : SB ⊆ K.committee u ∩ Hᶜ := by
-        rintro x ⟨-, v, ⟨hv, -⟩, rfl, -, R, hR, hRr, hBR⟩
+        rintro x ⟨v, ⟨hv, -, -, R, hR, hRr, hBR⟩, rfl⟩
         refine ⟨hP v hv, fun hx => ?_⟩
         obtain ⟨w, -, -, hwh, -, huniq⟩ := hpool _ hx (hP v hv)
         obtain rfl := huniq v hv rfl
         obtain rfl : R = P := hPhi.coherent.1 hR hPt (hRr.trans hwh)
         exact hBP hBR
       have hSBv : SB ⊆ voters {v | v ∈ A.pool u} := by
-        rintro x ⟨-, v, ⟨hv, -⟩, rfl, -⟩
+        rintro x ⟨v, ⟨hv, -⟩, rfl⟩
         exact ⟨v, hv, rfl⟩
       have hunion := Set.ncard_le_ncard (Set.union_subset hHvot hSBv) (Set.toFinite _)
       rw [Set.ncard_union_eq (Set.disjoint_left.2 fun x hx hx' => (hSB hx').2 hx.2)

@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WalkEnd
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
@@ -108,7 +109,7 @@ theorem suffix_best_of_proposal_walk {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))
       AC.headScore sp Φy (AC.mergedVoteView sp R Φy (s + 1)) s B =
         AC.headScore sp Φp (AC.View.ofLists pay) s B := by
     intro B hBp hBy
-    simp only [AC.headScore, hv.1, hv.2.2 B hBp hBy]
+    exact (AC.headScore_congr sp hv.1 (hv.2.2 B hBp hBy)).symm
   have hreflX : ∀ B ∈ Φy.viableTree (AC.voterBlockTree sp R Φy (s + 1)),
       B.parent = some X.root → B ∈ Φp.viableTree Φp.tree := by
     intro B hB hBX

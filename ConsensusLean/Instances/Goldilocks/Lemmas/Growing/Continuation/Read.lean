@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.HealedMembers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Continuation.Invariant
@@ -211,10 +212,11 @@ private theorem latest_label_at {A : AC.ACState sp.n} {Φ : AC.Frm sp.n (List (F
     omega
   simp only [ACParams.ts] at htlo hthi
   by_cases hphase : sp.ts (sp.slot t : Int) + 2 * sp.Δ ≤ t
-  · refine ⟨sp.slot t, by simp only [AC.latestView, hphase, ↓reduceIte], by omega, ?_, ?_⟩ <;>
+  · refine ⟨sp.slot t, ((AC.latestView_snd_eq_iff sp ht0).mpr ⟨hphase, ?_⟩).symm,
+      by omega, ?_, ?_⟩ <;>
       simp only [ACParams.ts] at hphase ⊢ <;> linarith
   · have hs : ((sp.slot t - 1 : Nat) : Int) = (sp.slot t : Int) - 1 := by omega
-    refine ⟨sp.slot t - 1, by simp only [AC.latestView, hphase, ↓reduceIte]; exact hs,
+    refine ⟨sp.slot t - 1, ((AC.latestView_snd_eq_iff sp ht0).mpr ⟨?_, ?_⟩).symm,
       by omega, ?_, ?_⟩ <;> simp only [ACParams.ts] at hphase ⊢ <;> rw [hs] <;> linarith
 
 /-- **A record above `F` is viable**: at a read point `(j, t)` with `t ∈ [t₁, b]`,

@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundation
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
@@ -91,7 +92,7 @@ theorem old_child_ineligible_of_views {Φp Φy : AC.Frm sp.n (List (FG.Att sp.n)
   · omega
   · have hmaj : (AC.voters (AC.View.ofLists pay).votes).ncard <
         2 * AC.headScore sp Φp (AC.View.ofLists pay) s B := by
-      simpa only [AC.headScore, hvot, heq, hsup B hBv.1 hBy] using h
+      simpa only [hvot, AC.headScore_congr sp heq (hsup B hBv.1 hBy)] using h
     exact hstop (AC.exists_isBest hΦ
       (S := {X | X ∈ T ∧ X.parent = some d.head.root ∧
         AC.headEligible sp Φp ti (AC.View.ofLists pay) s X})

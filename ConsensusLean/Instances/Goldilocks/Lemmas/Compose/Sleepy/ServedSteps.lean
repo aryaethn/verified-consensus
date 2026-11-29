@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.ServedBase
@@ -247,13 +248,13 @@ theorem latest_slot_tick_at_read {ini} (hrun : GoldilocksRun proposer dg H tr in
   have ht0 := hrd.nonneg
   have hσ := (AC.ts_le_iff_le_slot sp ht0 (sp.slot t)).2 le_rfl
   have hLσ : (sp.slot t : Int) ≤ L + 1 ∧ sp.ts L + 2 * sp.Δ ≤ t := by
-    simp only [AC.latestView] at hL
-    split_ifs at hL with h
-    · exact ⟨by omega, by rw [hL]; exact h⟩
-    · refine ⟨by omega, ?_⟩
-      have hts : sp.ts (L : Int) = sp.ts (sp.slot t : Int) - 4 * sp.Δ := by
-        simp only [ACParams.ts]; rw [hL]; ring
-      linarith
+    have hw := (AC.latestView_snd_eq_iff sp ht0).mp hL.symm
+    refine ⟨?_, hw.1⟩
+    by_contra hn
+    have hm := mul_le_mul_of_nonneg_left (show (L : Int) + 2 ≤ sp.slot t by omega)
+      (AC.four_delta_pos sp).le
+    simp only [ACParams.ts] at hσ hw
+    nlinarith
   have hres : ∀ r, tr.RestartAt y r → tr.time r ≤ t → tr.time r ≤ sp.ts L := by
     intro r hr htr
     obtain ⟨-, h⟩ := hrd.joined r hr htr
@@ -512,18 +513,7 @@ theorem latest_vote_delivered {ini} (hrun : GoldilocksRun proposer dg H tr ini)
 theorem latestView_lt_six {A : AC.ACState sp.n} {Φ : AC.Frm sp.n (List (FG.Att sp.n))}
     {t : Time} (ht0 : 0 ≤ t) {L : Nat} (hL : (L : Int) = (AC.latestView sp A Φ t).2) :
     t < sp.ts L + 6 * sp.Δ := by
-  have hΔ := sp.toParams.hΔ
-  have hlt : t < sp.ts ((sp.slot t : Int) + 1) := lt_of_not_ge fun h => by
-    have := (AC.ts_le_iff_le_slot sp ht0 _).1 h
-    omega
-  have hts : sp.ts ((sp.slot t : Int) + 1) = sp.ts (sp.slot t : Int) + 4 * sp.Δ := by
-    simp only [ACParams.ts]; ring
-  simp only [AC.latestView] at hL
-  split_ifs at hL with h
-  · rw [hL]; linarith
-  · have : sp.ts (L : Int) = sp.ts (sp.slot t : Int) - 4 * sp.Δ := by
-      simp only [ACParams.ts]; rw [hL]; ring
-    linarith
+  exact ((AC.latestView_snd_eq_iff sp ht0).mp hL.symm).2
 
 /-- **How the record was written** (honest node, before cut `m`): it is genesis (the initial
 record), or the root of a block `C` of the frame of an earlier call `k` that wrote it, as the
@@ -649,16 +639,13 @@ theorem record_label_or_lock {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     have h1 : sp.ts ((s + 1 : Nat) : Int) + 2 * sp.Δ ≤ t := by
       have htk' : tr.time k = sp.ts s + 6 * sp.Δ := htk
       rw [hts1]; linarith
-    simp only [AC.latestView]
-    split_ifs with h
-    · have := (AC.ts_le_iff_le_slot sp ht0 _).1 (by linarith : sp.ts ((s + 1 : Nat) : Int) ≤ _)
-      push_cast at this ⊢
-      omega
-    · have : sp.ts ((s + 1 : Nat) : Int) < sp.ts (sp.slot t : Int) := by
-        rw [not_le] at h; linarith
-      rw [AC.ts_lt_iff] at this
-      push_cast at this ⊢
-      omega
+    have hw := (AC.latestView_snd_eq_iff sp ht0).mp
+      (rfl : (AC.latestView sp (tr.state y i).ac (Node.frame (tr.state y i)) t).2 = _)
+    by_contra hn
+    have hm := (AC.ts_le_iff sp).mpr (show
+      (AC.latestView sp (tr.state y i).ac (Node.frame (tr.state y i)) t).2 ≤ s by omega)
+    rw [hts1] at h1
+    linarith
   · -- an optimistic selection: an older label, or its fast lock is still stored on `R`
     obtain ⟨CV, hOk⟩ := hopt
     by_cases hsl : ((sp.slot (tr.time k) : Nat) : Int) <
@@ -667,7 +654,14 @@ theorem record_label_or_lock {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     left
     have hlσ : (sp.slot t : Int) - 1 ≤
         (AC.latestView sp (tr.state y i).ac (Node.frame (tr.state y i)) t).2 := by
-      simp only [AC.latestView]; split_ifs <;> omega
+      have hw := (AC.latestView_snd_eq_iff sp ht0).mp
+        (rfl : (AC.latestView sp (tr.state y i).ac (Node.frame (tr.state y i)) t).2 = _)
+      by_contra hn
+      have hm := mul_le_mul_of_nonneg_left (show
+        (AC.latestView sp (tr.state y i).ac (Node.frame (tr.state y i)) t).2 + 2 ≤
+          sp.slot t by omega) (AC.four_delta_pos sp).le
+      simp only [ACParams.ts] at hσ hw
+      nlinarith
     have hs : sp.slot t ≤ sp.slot (tr.time k) + 1 := by omega
     have hRk : R ∈ (tr.state y k).fg.tree := by
       rw [frame_of_projAC hrun hy hck] at hCk; exact hCk.1

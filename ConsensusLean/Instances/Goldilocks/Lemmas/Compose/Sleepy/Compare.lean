@@ -1,5 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run
 import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.CommitteeRun
@@ -89,13 +90,8 @@ private theorem result_side (hrun : ACRun proposer tr H U) {Y : Fin sp.n} (hY : 
     refine ⟨v, rfl, hvs, ⟨R, hΦU hR, hRr, Anc.mono hΦU hDR⟩,
       admitted_of_heldU hr.toU (fun _ => voteStart_initial _) hY hvs hvp le_rfl
       fun k _ hst => ?_⟩
-    have hst' : (tr.state Y c).voteStamp v < ETime.of (sp.ts s + 2 * sp.Δ) := by
-      unfold resolutionTime at hres
-      split at hres
-      · exact absurd hres (by simp [ETime.of])
-      · split_ifs at hres
-        · exact absurd hres (by simp [ETime.of])
-        · exact lt_of_le_of_lt (le_max_left _ _) hres
+    have hst' : (tr.state Y c).voteStamp v < ETime.of (sp.ts s + 2 * sp.Δ) :=
+      (resolutionTime_elim hres).2.2.1
     rw [hst] at hst'
     exact WithTop.coe_lt_coe.1 (WithBot.coe_lt_coe.1 hst')
   · rintro u ⟨v, ⟨hvp, hne, -, R, hR, hRr, hDR⟩, rfl⟩
@@ -122,7 +118,7 @@ private theorem optimistic_seats
   rintro u ⟨v, hv, rfl, R, hR, hRr, hDR⟩
   have hvs := optimisticPoint_pool_slotU hr.toU (fun _ => voteStart_initial _) hX hpt hv
   have htk : tr.time k < sp.ts s + 2 * sp.Δ :=
-    hsl ▸ (optimisticSelect_guard hsel).2.2.1
+    hsl ▸ optimisticSelect_time_lt hsel
   refine ⟨v, rfl, hvs, ⟨R, hΦU hR, hRr, Anc.mono hΦU hDR⟩, ?_⟩
   exact admitted_of_heldU hr.toU (fun _ => voteStart_initial _) hX hvs
     (optimisticPoint_pool_postU hr.toU hX hpt s hv) le_rfl

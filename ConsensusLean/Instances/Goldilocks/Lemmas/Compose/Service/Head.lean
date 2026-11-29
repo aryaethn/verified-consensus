@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
@@ -95,7 +96,7 @@ theorem anc_acHead {A : ACState sp.n} {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {t 
   have hsub : (supporters Φ V s R).ncard ≤ (supporters Φ V s Y).ncard :=
     Set.ncard_le_ncard (supporters_antitone sp FGP Φ V s Y R hYR) (Set.toFinite _)
   refine ⟨Y, ⟨⟨hYv, hXY.2.2, Or.inr (Or.inr ?_)⟩, fun D' hD' hne' => Or.inl ?_⟩, hYR⟩
-  · simp only [headScore]
+  · have := supporters_ncard_le_headScore sp (Φ := Φ) (V := V) (s := s) (B := Y)
     omega
   -- a sibling `D'` of `Y` has fewer supporters
   have hc : ¬ Compatible Φ.tree D' Y := by
@@ -109,7 +110,7 @@ theorem anc_acHead {A : ACState sp.n} {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {t 
   have hle : (supporters Φ V s D' ∪ supporters Φ V s Y).ncard ≤ (voters V.votes).ncard :=
     Set.ncard_le_ncard (Set.union_subset (supporters_subset_voters (A := A) (t := t) D')
       (supporters_subset_voters (A := A) (t := t) Y)) (Set.toFinite _)
-  simp only [headScore]
+  apply (headScore_lt_headScore_iff sp).mpr
   omega
 
 /-- **The confirmed tip is the record** when the head extends the block `R` of the tree named by

@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Opponents
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.MergedOpponents
@@ -55,15 +56,8 @@ is at most the resolution time. -/
 private theorem resolved_head {A : ACState sp.n} {Φ : Frm sp.n FGP} {v : Vote sp.n}
     (h : resolutionTime A Φ v ≠ ⊤) : ∃ Hd ∈ Φ.tree, Hd.root = v.head ∧ Hd.slot ≤ v.slot ∧
       A.blockStamp v.head ≤ resolutionTime A Φ v := by
-  unfold resolutionTime at h ⊢
-  rcases hl : lookup Φ v.head with _ | Hd
-  · rw [hl] at h; exact absurd rfl h
-  · obtain ⟨hHd, hr⟩ := lookup_eq_some hl
-    rw [hl] at h
-    dsimp only at h ⊢
-    split_ifs at h ⊢ with hlt
-    · exact absurd rfl h
-    · exact ⟨Hd, hHd, hr, by omega, le_max_right _ _⟩
+  obtain ⟨⟨Hd, hHd, hr, hs⟩, he, -⟩ := resolutionTime_elim (lt_top_iff_ne_top.mpr h)
+  exact ⟨Hd, hHd, hr, hs, he ▸ le_max_right _ _⟩
 
 /-- A block of a frame's tree extending a block `X` of another frame's tree extends, in `U`,
 that other frame's `F`. -/

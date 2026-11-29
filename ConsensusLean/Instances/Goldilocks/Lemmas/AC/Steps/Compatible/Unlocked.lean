@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Unlock
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Opponents
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationScore
 
 public section
 
@@ -34,24 +36,14 @@ theorem fastLock_counted (hrun : ACRun proposer tr H U ini)
   rcases hfl with ⟨ℓ, C, ⟨hc, -, -, -⟩, -, hD, rfl⟩ | ⟨ℓ, A, hpt, hsl, hsel, rfl⟩
   · obtain ⟨hΦ, hΦU⟩ := frameIn_of_callU hr.toU hw hc
     refine ⟨?_, ?_⟩
-    · have hfast := (deepest_mem hD).1.2.2
-      unfold FastTest confirmationScore at hfast
-      refine hfast.trans (Nat.mul_le_mul_left 2 (Set.ncard_le_ncard ?_))
-      rintro u ⟨hu, x, ⟨hx, hres⟩, hval, -, hanc⟩
-      exact ⟨x, ⟨hx, hval ▸ hu, hres, hanc⟩, hval⟩
+    · exact (deepest_mem hD).1.2.2.half_fastCounted
     · rintro v ⟨hvp, -, hres, R, hR, hRr, hBR⟩
       refine ⟨state_pool_slotU sp hr.toU hrun.vstart hw i₀ s v hvp, R, hΦU hR, hRr, ?_,
         Anc.mono hΦU hBR⟩
       have hvs := state_pool_slotU sp hr.toU hrun.vstart hw i₀ s v hvp
-      unfold resolutionTime at hres
-      split at hres
-      · exact absurd hres (by simp [ETime.of])
-      · rename_i Hd hl
-        obtain ⟨hHd, hHdr⟩ := lookup_eq_some hl
-        obtain rfl : Hd = R := hΦ.coherent.1 hHd hR (hHdr.trans hRr.symm)
-        split_ifs at hres with hlt
-        · exact absurd hres (by simp [ETime.of])
-        · omega
+      obtain ⟨⟨Hd, hHd, hHdr, hHds⟩, -⟩ := resolutionTime_elim hres
+      obtain rfl : Hd = R := hΦ.coherent.1 hHd hR (hHdr.trans hRr.symm)
+      omega
   · obtain ⟨hΦ, hΦU⟩ := frameIn_of_callU hr.toU hw hpt.1
     have h34 := optimisticSelect_pass hsel
     refine ⟨?_, ?_⟩

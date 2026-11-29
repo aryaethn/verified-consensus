@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
@@ -730,8 +731,7 @@ theorem old_child_ineligible_of {a₀ κ b : Time}
   · exact h ⟨d.head, hQvy, hBQ⟩
   · omega
   · apply hnp
-    simp only [AC.headScore] at h ⊢
-    rw [hvot, heq, hsup B hBt hB.1.1]
+    rw [hvot, AC.headScore_congr sp heq (hsup B hBt hB.1.1)]
     exact h
 end Leaves
 
@@ -782,7 +782,7 @@ theorem suffix_agree_of {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
           ((s : Int) - 1) B =
         AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1) B := by
     intro B hBp hBy
-    simp only [AC.headScore, heq, hsup B hBp hBy]
+    exact (AC.headScore_congr sp heq (hsup B hBp hBy)).symm
   have hCs : C.slot < s := by
     have hle := (Anc.slot_le (AC.frameIn_of_callAt
       (goldilocks_ac_projection_from hrun hnc).localRun hp hc).1.coherent hCQ).1

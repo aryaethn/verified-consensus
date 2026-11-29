@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Timing
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.CarryServed
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -193,13 +194,8 @@ theorem result_writer {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U T ini)
   have hvs : v.slot = s := AC.state_pool_slotU sp hr.toU hini hX i₀ s v hvp
   -- the stamps of the vote and of its head are before `t_s + 2Δ`
   obtain ⟨hvst, hbst⟩ : (T.state X i₀).voteStamp v < AC.ETime.of (sp.ts s + 2 * sp.Δ) ∧
-      (T.state X i₀).blockStamp v.head < AC.ETime.of (sp.ts s + 2 * sp.Δ) := by
-    unfold AC.resolutionTime at hvres
-    split at hvres
-    · exact absurd hvres (by simp [AC.ETime.of])
-    · split_ifs at hvres
-      · exact absurd hvres (by simp [AC.ETime.of])
-      · exact max_lt_iff.1 hvres
+      (T.state X i₀).blockStamp v.head < AC.ETime.of (sp.ts s + 2 * sp.Δ) :=
+    (AC.resolutionTime_elim hvres).2.2
   refine ⟨hvs, ?_, R, hΦXU hR, hRr, Anc.mono hΦXU hCR, ?_⟩
   · obtain ⟨k, -, hsend, hst, hsl⟩ := AC.pool_origin_sentU hr.toU hini hX i₀ v (hvs ▸ hvp)
     rw [hst, AC.etime_of_lt_of] at hvst
@@ -237,7 +233,7 @@ theorem optimistic_writer_votes {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) 
   obtain ⟨ℓx, A, hp, hsl, hsel, rfl⟩ := hO
   have hc := hp.1
   have hti : T.time i₀ < sp.ts (sp.slot (T.time i₀)) + 2 * sp.Δ := by
-    exact (AC.optimisticSelect_guard hsel).2.2.1
+    exact AC.optimisticSelect_time_lt hsel
   rw [hsl] at hti
   have hΦU := (AC.frameIn_of_callAt hr hx hc).2
   rintro v ⟨hvA, R, hR, hRr, hCR⟩

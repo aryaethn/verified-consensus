@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Committee
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.CompatibleSides
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Opponents
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationScore
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -52,8 +54,7 @@ private theorem update_sideU
   have hΔ := sp.toParams.hΔ
   obtain ⟨ℓ, C, ⟨hc, hcall, ht, hj⟩, hC, hD, -⟩ := hfl
   obtain ⟨hΦ, hΦU⟩ := frameIn_of_callU hr hY hc
-  refine ⟨ℓ, supporters ℓ.frame ⟨{v | v ∈ (tr.state Y c).pool s}, {v | v ∈ (tr.state Y c).pool s ∧
-    resolutionTime (tr.state Y c) ℓ.frame v < ETime.of (sp.ts s + 2 * sp.Δ)}⟩ s D, hc, ht,
+  refine ⟨ℓ, {w | ∃ v ∈ fastCounted sp (tr.state Y c) ℓ.frame s D, v.val = w}, hc, ht,
     ?_, ?_, ?_, ?_, ?_⟩
   · -- joined at the update: the restarts were at or before `t_s`
     have he := hr.exec c ℓ hc.2 (hc.1 ▸ hY)
@@ -71,29 +72,22 @@ private theorem update_sideU
     intro k hk hrk
     have := ((joined_awakeU sp) FGP H U tr hr Y hY c ℓ hc hpost).2 k hk hrk
     rwa [hsl, show ((s + 1 : Nat) : Int) - 1 = s by push_cast; ring] at this
-  · have hfast := (deepest_mem hD).1.2.2
-    unfold FastTest confirmationScore at hfast
-    exact hfast
+  · exact (deepest_mem hD).1.2.2.half_fastCounted
   · have hmaj := (deepest_mem hC).1.2.2
-    unfold confirmationScore at hmaj
-    exact lt_of_lt_of_le hmaj (Nat.mul_le_mul_left 2 (Set.ncard_le_ncard
-      ((supporters_antitone sp) FGP ℓ.frame _ s D C (deepest_mem hD).1.1.2.2)))
-  · rintro u ⟨-, v, ⟨hvp, hres⟩, rfl, -, R, hR, hRr, hDR⟩
+    exact lt_of_lt_of_le hmaj (Nat.mul_le_mul_left 2
+      ((confirmationScore_antitone (deepest_mem hD).1.1.2.2).trans
+        confirmationScore_le_fastCounted))
+  · rintro u ⟨v, ⟨hvp, -, hres, R, hR, hRr, hDR⟩, rfl⟩
     have hvs := state_pool_slotU sp hr hrun.vstart hY c s v hvp
     rw [fwd_iff]
     refine ⟨v, rfl, hvs, ⟨R, hΦU hR, hRr, Anc.mono hΦU hDR⟩,
       admitted_of_heldU hr hrun.vstart hY hvs hvp le_rfl
         fun k _ hst => ?_⟩
-    have hst' : (tr.state Y c).voteStamp v < ETime.of (sp.ts s + 2 * sp.Δ) := by
-      unfold resolutionTime at hres
-      split at hres
-      · exact absurd hres (by simp [ETime.of])
-      · split_ifs at hres
-        · exact absurd hres (by simp [ETime.of])
-        · exact lt_of_le_of_lt (le_max_left _ _) hres
+    have hst' : (tr.state Y c).voteStamp v < ETime.of (sp.ts s + 2 * sp.Δ) :=
+      (resolutionTime_elim hres).2.2.1
     rw [hst] at hst'
     exact WithTop.coe_lt_coe.1 (WithBot.coe_lt_coe.1 hst')
-  · rintro u ⟨hneq, v, ⟨hvp, -⟩, rfl, -, R, hR, hRr, hDR⟩
+  · rintro u ⟨v, ⟨hvp, hneq, -, R, hR, hRr, hDR⟩, rfl⟩
     exact ⟨hneq, v, hvp, rfl, R, hΦU hR, hRr, Anc.mono hΦU hDR⟩
 
 /-- `fastLock_same_slot` with the unlock given. -/
