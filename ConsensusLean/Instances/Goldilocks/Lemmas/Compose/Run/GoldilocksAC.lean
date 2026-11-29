@@ -60,7 +60,7 @@ private theorem adds_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
   split_ifs at hx
   · exact Or.inl hx
   · exact Or.inl hx
-  · simp only [Function.update_apply] at hx
+  · simp only [AC.pool_append, Function.update_apply] at hx
     split_ifs at hx with hσ
     · rcases List.mem_append.1 hx with h | h
       · exact Or.inl (hσ ▸ h)
@@ -102,8 +102,8 @@ theorem tryVote_emission_mem_pool (x : Fin sp.n) (A : ACState sp.n)
   split_ifs with h₁ h₂ h₃ <;> intro he <;>
     simp only [List.not_mem_nil, List.mem_singleton] at he
   subst e
-  simp only [A₃, h₃, ↓reduceIte, AC.optimistic_pool_eq, A₂, A₁, vote, s]
-  split
+  have hp : A₂.pool = A.pool := by simp only [A₂, A₁]; split <;> rfl
+  simp only [A₃, h₃, ↓reduceIte, AC.optimistic_pool_eq]
   all_goals
     have hfilter : (A.pool (sp.slot t)).filter (fun m => m.val = x) = [] := by
       apply List.filter_eq_nil_iff.mpr
@@ -113,7 +113,7 @@ theorem tryVote_emission_mem_pool (x : Fin sp.n) (A : ACState sp.n)
       intro h hm
       exact hf _ hm rfl
     have hslot : ¬ ((sp.slot t : Int) < (sp.slot t : Int) - 1) := by omega
-    simp [AC.admitVote, hn, hfilter, hslot]
+    simp [AC.admitVote, AC.pool_append, vote, s, hp, hn, hfilter, hslot]
 
 /-- A call other than a restart adds to the pools only its message and its emissions (a block
 call admits none of its declared head votes). -/

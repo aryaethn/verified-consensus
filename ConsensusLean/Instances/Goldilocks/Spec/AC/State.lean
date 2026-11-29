@@ -62,10 +62,8 @@ def ETime.of (t : Time) : ETime := ((t : WithTop Time) : WithBot (WithTop Time))
 
 /-- The Goldilocks AC state. -/
 structure ACState (n : Nat) where
-  /-- `head_votes[s]`: the accepted slot-`s` votes, in the order of acceptance. -/
-  pool : Nat → List (Vote n)
-  /-- `timestamp[x]` of a vote: when the AC accepted it (`+∞`: never). -/
-  voteStamp : Vote n → ETime
+  /-- The slot's votes and their first acceptance times, in admission order. -/
+  entries : Nat → List (Vote n × Time)
   /-- `timestamp[x]` of a block, by root (`−∞` for genesis, `+∞`: never). -/
   blockStamp : Nat → ETime
   /-- `saved_confirmation[s]`: the result of the slot-`s` update (a root), or `⊥`. -/
@@ -88,11 +86,21 @@ namespace ACState
 
 variable {n : Nat}
 
+/-- Vote identities in admission order. -/
+def pool (A : ACState n) (s : Nat) := (A.entries s).map Prod.fst
+
+/-- First acceptance time, or `+∞` for an absent vote. -/
+def voteStamp (A : ACState n) (v : Vote n) : ETime :=
+  ((A.entries v.slot).lookup v).elim ⊤ ETime.of
+
+/-- Append a newly admitted vote to its slot. -/
+def append (A : ACState n) (v : Vote n) (t : Time) :=
+  { A with entries := Function.update A.entries v.slot (A.entries v.slot ++ [(v, t)]) }
+
 /-- `initial_ac()`: empty pools and locks, `⊥` saved everywhere, `timestamp = {genesis ↦ −∞}`,
 genesis as the confirmed block, `voted_slot = −1`, `restart_time = −∞`. -/
 def initial (g : Nat) : ACState n where
-  pool := fun _ => []
-  voteStamp := fun _ => ⊤
+  entries := fun _ => []
   blockStamp := fun r => if r = g then ⊥ else ⊤
   saved := fun _ => none
   locks := ∅

@@ -297,10 +297,11 @@ theorem updateLatestConfirmed_keep {A : ACState sp1.n} (h : A.latestConfirmed = 
 
 theorem admitVote_fresh (A : ACState sp1.n) (t : Time) (v : Vote sp1.n) (hs : sp1.slot t = v.slot)
     (hp : A.pool v.slot = []) : admitVote sp1 A t v = { A with
-      pool := Function.update A.pool v.slot [v]
-      voteStamp := Function.update A.voteStamp v (ETime.of t) } := by
+      entries := Function.update A.entries v.slot [(v, t)] } := by
   unfold admitVote
-  rw [ite_eq_right (by rw [hs, hp]; simp), ite_eq_right (by rw [hp]; simp), hp]
+  rw [ite_eq_right (by rw [hs, hp]; simp), ite_eq_right (by rw [hp]; simp)]
+  unfold ACState.append
+  rw [show A.entries v.slot = [] by simpa [ACState.pool] using hp]
   rfl
 
 /-! ## The run -/
@@ -399,8 +400,7 @@ def R0 : ACState sp1.n := { Rb with votedSlot := 1 }
 /-- The state after cut 0. -/
 def S1 : ACState sp1.n :=
   { R0 with
-    pool := Function.update R0.pool 1 [vote1]
-    voteStamp := Function.update R0.voteStamp vote1 (ETime.of 4)
+    entries := Function.update R0.entries 1 [(vote1, 4)]
     locks := insert lock1 ∅
     latestConfirmed := 1 }
 
@@ -438,10 +438,9 @@ theorem r0_eq : ∃ d, r0 = (S1, [⟨vote1, R0, some d⟩]) := by
   change (optimisticConfirmation sp1 (admitVote sp1 R0 4 vote1) Φ₁ 4,
     ([⟨vote1, R0, some d⟩] : List (Em sp1 Unit))) = _
   have hsel : optimisticSelect sp1 { R0 with
-      pool := Function.update R0.pool vote1.slot [vote1]
-      voteStamp := Function.update R0.voteStamp vote1 (ETime.of 4) } Φ₁ 4 = some B1 :=
+      entries := Function.update R0.entries vote1.slot [(vote1, 4)] } Φ₁ 4 = some B1 :=
     optimisticSelect_B1 rfl (by rw [slot_4]; decide) (by rw [slot_4]; decide)
-      ⟨vote1, by rw [slot_4]; simp [vote1], rfl⟩
+      ⟨vote1, by rw [slot_4]; simp [ACState.pool, vote1], rfl⟩
   rw [admitVote_fresh R0 4 vote1 slot_4 rfl, optimisticConfirmation_some hsel, fastExpiry_eq,
     addLocks_eq (fun l hl => hl.elim) (by rw [slot_4]; decide), updateLatestConfirmed_new rfl,
     slot_4]
@@ -483,8 +482,7 @@ def R1 : ACState sp1.n := { S1 with votedSlot := 2 }
 /-- The state after cut 1. -/
 def S2 : ACState sp1.n :=
   { R1 with
-    pool := Function.update R1.pool 2 [vote2]
-    voteStamp := Function.update R1.voteStamp vote2 (ETime.of 9)
+    entries := Function.update R1.entries 2 [(vote2, 9)]
     locks := insert lock2 S1.locks }
 
 /-- The state after cut 2. -/
@@ -525,10 +523,9 @@ theorem r1_eq : ∃ d, r1 = (S2, [⟨vote2, R1, some d⟩]) := by
   change (optimisticConfirmation sp1 (admitVote sp1 R1 9 vote2) Φ₁ 9,
     ([⟨vote2, R1, some d⟩] : List (Em sp1 Unit))) = _
   have hsel : optimisticSelect sp1 { R1 with
-      pool := Function.update R1.pool vote2.slot [vote2]
-      voteStamp := Function.update R1.voteStamp vote2 (ETime.of 9) } Φ₁ 9 = some B1 :=
+      entries := Function.update R1.entries vote2.slot [(vote2, 9)] } Φ₁ 9 = some B1 :=
     optimisticSelect_B1 rfl (by rw [slot_9]; decide) (by rw [slot_9]; decide)
-      ⟨vote2, by rw [slot_9]; simp [vote2], rfl⟩
+      ⟨vote2, by rw [slot_9]; simp [ACState.pool, vote2], rfl⟩
   rw [admitVote_fresh R1 9 vote2 slot_9 rfl, optimisticConfirmation_some hsel, fastExpiry_eq,
     addLocks_eq (fun l hl => by rw [mem_S1_locks hl, slot_9]; exact ⟨rfl, by decide⟩)
       (by rw [slot_9]; decide), updateLatestConfirmed_keep rfl, slot_9]
@@ -708,16 +705,16 @@ theorem voteAt_cases {x : Fin sp1.n} {j : Nat} {e : Em sp1 Unit} (h : VoteAt trW
     cases he
 
 theorem mem_S1_pool {σ : Nat} {v : Vote sp1.n} (h : v ∈ S1.pool σ) : v = vote1 := by
-  simp only [S1, R0, Rb, ACState.initial, Function.update_apply] at h
+  simp only [ACState.pool, S1, R0, Rb, ACState.initial, Function.update_apply] at h
   split_ifs at h <;> simp_all
 
 theorem mem_S2_pool {σ : Nat} {v : Vote sp1.n} (h : v ∈ S2.pool σ) : v = vote1 ∨ v = vote2 := by
-  simp only [S2, R1, S1, R0, Rb, ACState.initial, Function.update_apply] at h
+  simp only [ACState.pool, S2, R1, S1, R0, Rb, ACState.initial, Function.update_apply] at h
   split_ifs at h <;> simp_all
 
-theorem vote1_mem_S1 : vote1 ∈ S1.pool vote1.slot := by simp [S1, vote1]
+theorem vote1_mem_S1 : vote1 ∈ S1.pool vote1.slot := by decide
 
-theorem vote2_mem_S2 : vote2 ∈ S2.pool 2 := by simp [S2, vote2]
+theorem vote2_mem_S2 : vote2 ∈ S2.pool 2 := by decide
 
 theorem validPayload_B1 : validPayload B1 :=
   ⟨fun _ hv => (by cases hv), List.Sublist.slnil, List.nodup_nil, fun _ => Nat.zero_le _⟩
@@ -791,14 +788,13 @@ noncomputable def A0 : ACState sp1.n := admitVote sp1 R0 4 vote1
 noncomputable def CV1 : Set (Vote sp1.n) := {v | v ∈ A0.pool 1 ∧ AncR Φ₁ B1 v.head}
 
 theorem A0_eq : A0 = { R0 with
-    pool := Function.update R0.pool vote1.slot [vote1]
-    voteStamp := Function.update R0.voteStamp vote1 (ETime.of 4) } :=
+    entries := Function.update R0.entries vote1.slot [(vote1, 4)] } :=
   admitVote_fresh R0 4 vote1 slot_4 rfl
 
 theorem optimisticSelect_A0 : optimisticSelect sp1 A0 Φ₁ 4 = some B1 := by
   rw [A0_eq]
   exact optimisticSelect_B1 rfl (by rw [slot_4]; decide) (by rw [slot_4]; decide)
-    ⟨vote1, by rw [slot_4]; simp [vote1], rfl⟩
+    ⟨vote1, by rw [slot_4]; simp [ACState.pool, vote1], rfl⟩
 
 /-- The optimistic confirmation of slot `1` at cut 0 locks `B1`. -/
 theorem optimisticLock_W : OptimisticLockAt trW v0 0 1 B1 CV1 :=
@@ -807,7 +803,7 @@ theorem optimisticLock_W : OptimisticLockAt trW v0 0 1 B1 CV1 :=
 theorem mem_CV1 {v : Vote sp1.n} (hv : v ∈ CV1) : v = vote1 := by
   have h := hv.1
   rw [A0_eq] at h
-  simpa [R0, Rb, ACState.initial, vote1, Function.update_apply] using h
+  simpa [ACState.pool, vote1] using h
 
 theorem castAt_W : CastAt trW v0 1 ℓ1 e1 := ⟨trW_callAt rfl, e1_mem⟩
 
@@ -832,8 +828,7 @@ theorem carry_W : CarryAt trW U₁ v0 1 e1 1 CV1 where
   holds := fun v hv => by
     obtain rfl := mem_CV1 hv
     refine Or.inl ⟨vote1_mem_S1, ?_⟩
-    change Function.update R0.voteStamp vote1 (ETime.of 4) vote1 < _
-    rw [Function.update_self]
+    change ETime.of 4 < _
     decide
 
 theorem viable_W : ViableAtVote ℓ1 e1 2 B1 :=
@@ -885,7 +880,7 @@ theorem sync_W {a b : Time} (hb : b < 12) : SyncAC GA1 Set.univ U₁ a b trW := 
 theorem update_W : UpdateAt trW v0 3 2 ℓ3 :=
   ⟨trW_callAt rfl, rfl, by decide, by rw [trW_state_3]; exact joined_bot rfl _⟩
 
-theorem S3_pool_2 : S3.pool 2 = [vote2] := by simp [S3, S2, vote2]
+theorem S3_pool_2 : S3.pool 2 = [vote2] := by simp [ACState.pool, S3, S2, vote2]
 
 theorem participation_W : sp1.n ≤ 2 * {v | v ∈ (Set.univ : Set (Fin sp1.n)) ∧
     ∃ x' ∈ (trW.state v0 3).pool (1 + 1), x'.val = v}.ncard := by

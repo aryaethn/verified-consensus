@@ -22,7 +22,7 @@ theorem third_vote_rejected (sp : ACParams) (x : Fin sp.n) :
     forged₁ ∈ A.pool 0 ∧ forged₂ ∈ A.pool 0 ∧
       genuine ∉ (admitVote sp A 0 genuine).pool 0 := by
   have hs : sp.slot 0 = 0 := by simp [ACParams.slot, Params.slotOf]
-  simp [admitVote, hs, ACState.initial]
+  simp [admitVote, hs, ACState.initial, ACState.pool, ACState.append]
 
 end Consensus.Goldilocks.AC.Test
 

@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
@@ -39,10 +40,11 @@ private theorem readPoint_slot {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H
     exact ⟨rfl, rfl⟩
   rw [(hopt _).1, (hopt _).2]
   unfold AC.admitVote
-  split_ifs
+  split_ifs with hh
   · exact ⟨rfl, fun _ _ => rfl⟩
   · exact ⟨rfl, fun _ _ => rfl⟩
-  · exact ⟨Function.update_of_ne (Ne.symm hσ) _ _,
+  · rw [AC.pool_append, AC.stamp_append _ _ _ (fun hv => hh (Or.inr (Or.inr hv)))]
+    exact ⟨Function.update_of_ne (Ne.symm hσ) _ _,
       fun u hu => Function.update_of_ne (by rintro rfl; exact hσ hu) _ _⟩
 
 /-- **`Carry_y` from what is served.** For an honest `y` casting its slot-`(s+1)` vote whose

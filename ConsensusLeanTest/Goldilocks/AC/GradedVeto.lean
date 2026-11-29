@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
@@ -232,8 +233,7 @@ def slowB1 : Lock := ⟨1, 8, false, 14⟩
 every block received at `0`, the saved results `Bc` of the earlier slots (so the update of slot
 `8` is slow-qualified on `Bc`), no locks, record genesis, voted in slot `8`, never restarted. -/
 def S0 : ACState sp.n where
-  pool := fun s => if s = 8 then P8 else []
-  voteStamp := fun x => if x ∈ P8 then ETime.of 32 else ⊤
+  entries := fun s => if s = 8 then P8.map (·, 32) else []
   blockStamp := fun r => if r = 0 then ⊥ else ETime.of 0
   saved := fun _ => some 2
   locks := ∅
@@ -250,7 +250,9 @@ structure Fixed (A : ACState sp.n) : Prop where
   rt : A.restartTime = ⊥
 
 theorem fixed_S0 : Fixed S0 :=
-  ⟨rfl, fun x hx => by simp [S0, hx], rfl, rfl, rfl⟩
+  ⟨rfl, fun x hx => by
+    simp only [P8, List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl | rfl | rfl <;> decide, rfl, rfl, rfl⟩
 
 theorem fixed_with {A : ACState sp.n} (h : Fixed A) (L : Set Lock) (r : Nat) (vs : Int) :
     Fixed { A with locks := L, latestConfirmed := r, votedSlot := vs } :=
@@ -265,8 +267,7 @@ theorem slot_of_mem_P8 {x : Vote sp.n} (hx : x ∈ P8) : x.slot = 8 := by
 /-- Admission writes only the pool and the stamps. -/
 theorem admitVote_eq (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
     admitVote sp A t v = A ∨ admitVote sp A t v = { A with
-      pool := Function.update A.pool v.slot (A.pool v.slot ++ [v])
-      voteStamp := Function.update A.voteStamp v (ETime.of t) } := by
+      entries := Function.update A.entries v.slot (A.entries v.slot ++ [(v, t)]) } := by
   unfold admitVote
   split_ifs
   · exact Or.inl rfl
@@ -288,13 +289,10 @@ theorem fixed_admitVote {A : ACState sp.n} (h : Fixed A) (t : Time) {v : Vote sp
   · rw [he]; exact h
   · rw [he]
     refine ⟨?_, fun x hx => ?_, h.3, h.4, h.5⟩
-    · change Function.update A.pool v.slot _ 8 = P8
-      rw [Function.update_of_ne (by rw [hv]; decide)]
-      exact h.1
-    · change Function.update A.voteStamp v _ x = _
-      rw [Function.update_of_ne (fun e => by
-        have := slot_of_mem_P8 hx; rw [e, hv] at this; exact absurd this (by decide))]
-      exact h.2 x hx
+    · change (A.append v t).pool 8 = P8
+      rw [pool_append, Function.update_of_ne (by rw [hv]; decide), h.1]
+    · simpa only [ACState.voteStamp, Function.update_of_ne
+          (show x.slot ≠ v.slot by rw [slot_of_mem_P8 hx, hv]; decide)] using h.2 x hx
 
 /-- A fresh vote of slot `slot(t)` under the cap enters the pool. -/
 theorem admitVote_pool {A : ACState sp.n} {t : Time} {v : Vote sp.n} (hs : v.slot = sp.slot t)
@@ -303,7 +301,7 @@ theorem admitVote_pool {A : ACState sp.n} {t : Time} {v : Vote sp.n} (hs : v.slo
     (admitVote sp A t v).pool v.slot = A.pool v.slot ++ [v] := by
   unfold admitVote
   rw [ite_eq_right (by rintro (h | h | h) <;> [omega; omega; exact hn h]), ite_eq_right (by omega)]
-  exact Function.update_self _ _ _
+  rw [pool_append, Function.update_self]
 
 /-- The optimistic confirmation writes only the locks and the record. -/
 theorem optimisticConfirmation_eq (A : ACState sp.n) (Ψ : Frm sp.n Unit) (t : Time) :
@@ -433,7 +431,7 @@ def S3' : ACState sp.n := admitVote sp S2 36 (vv v3)
 /-- After the third message: the optimistic check has run. -/
 noncomputable def S3 : ACState sp.n := optimisticConfirmation sp S3' Φ 36
 
-theorem S0_pool9 : S0.pool 9 = [] := by simp [S0]
+theorem S0_pool9 : S0.pool 9 = [] := rfl
 
 theorem S1_pool : S1.pool 9 = [vv v1] := by
   have := admitVote_pool (A := S0) (t := 36) (v := vv v1) slot_36.symm

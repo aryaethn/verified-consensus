@@ -46,7 +46,7 @@ private theorem admits_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
   split_ifs at hx with h₁ h₂
   · exact Or.inl hx
   · exact Or.inl hx
-  · simp only [Function.update_apply] at hx
+  · simp only [AC.pool_append, Function.update_apply] at hx
     split_ifs at hx with hσ
     · rcases List.mem_append.mp hx with hx | hx
       · exact Or.inl (hσ ▸ hx)
@@ -57,14 +57,17 @@ private theorem admits_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
 private theorem updateLatestConfirmed_pool_eq (A : ACState sp.n) (Φ : Frm sp.n FGP)
     (C : Blk sp.n FGP) : (updateLatestConfirmed sp A Φ C).pool = A.pool := by
   rw [updateLatestConfirmed_state]
+  rfl
 
 theorem optimistic_pool_eq (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).pool = A.pool := by
   rw [optimisticConfirmation_state]
+  rfl
 
 theorem updateConfirmation_pool_eq (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
     (s : Nat) : (updateConfirmation sp A Φ t s).pool = A.pool := by
   rw [updateConfirmation_state]
+  rfl
 
 private theorem admits_tryVote (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     Admits A (tryVote sp self A Φ t).1 t := by
@@ -147,7 +150,7 @@ theorem grows_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
   split_ifs
   · exact hx
   · exact hx
-  · simp only [Function.update_apply]
+  · simp only [AC.pool_append, Function.update_apply]
     split_ifs with hσ
     · subst hσ; exact List.mem_append_left _ hx
     · exact hx
@@ -192,7 +195,7 @@ theorem admitVote_held (A : ACState sp.n) (t : Time) (v : Vote sp.n)
       obtain ⟨hb', hbv⟩ := hmem b (List.mem_cons_of_mem _ List.mem_cons_self)
       exact ⟨a, ha, b, hb', hab, hav, hbv⟩
   · left
-    simp only [Function.update_apply, ite_true]
+    simp only [AC.pool_append, Function.update_apply, ite_true]
     exact List.mem_append_right _ (List.mem_singleton_self _)
 
 /-- Equivocators of a larger vote set include those of a smaller one. -/
@@ -201,209 +204,49 @@ theorem equivocators_mono {S T : Set (Vote sp.n)} (h : S ⊆ T) : equivocators S
 
 end Grows
 
-/-! ### Stamps between restarts
-
-`VOK A`: a vote with a stamp is in its pool. `Keep A A'`: the pools grow and the stamps of held
-votes stay. Every call other than a restart keeps `VOK` and satisfies `Keep`; a restart keeps
-`VOK`. -/
+/-! ### Stamps between restarts -/
 
 section Stamps
 
 variable {sp} {FGP : Type}
 
-/-- A vote with a stamp (not `+∞`) is held in the pool of its slot. -/
-private def VOK (A : ACState sp.n) : Prop := ∀ x, A.voteStamp x ≠ ⊤ → x ∈ A.pool x.slot
-
-/-- The pools grow and the stamps of the votes held in `A` stay. -/
-private def Keep (A A' : ACState sp.n) : Prop :=
-  Grows A A' ∧ ∀ x ∈ A.pool x.slot, A'.voteStamp x = A.voteStamp x
-
-private theorem Keep.trans {A B C : ACState sp.n} (h₁ : Keep A B) (h₂ : Keep B C) : Keep A C :=
-  ⟨h₁.1.trans h₂.1, fun x hx => (h₂.2 x (h₁.1 _ x hx)).trans (h₁.2 x hx)⟩
-
-private theorem Keep.refl (A : ACState sp.n) : Keep A A := ⟨fun _ _ h => h, fun _ _ => rfl⟩
-
-private theorem Keep.of_eq {A A' : ACState sp.n} (hp : A'.pool = A.pool)
-    (hv : A'.voteStamp = A.voteStamp) : Keep A A' :=
-  ⟨Grows.of_pool_eq hp, fun x _ => by rw [hv]⟩
-
-private theorem VOK.of_eq {A A' : ACState sp.n} (h : VOK A) (hp : A'.pool = A.pool)
-    (hv : A'.voteStamp = A.voteStamp) : VOK A' := fun x hx => by
-  rw [hp]; exact h x (by rwa [hv] at hx)
-
-private theorem admitVote_vok_keep {A : ACState sp.n} (h : VOK A) (t : Time) (v : Vote sp.n) :
-    VOK (admitVote sp A t v) ∧ Keep A (admitVote sp A t v) := by
-  refine ⟨fun x hx => ?_, grows_admitVote A t v, fun x hx => ?_⟩
-  · by_cases hxv : x = v
-    · subst hxv
-      unfold admitVote at hx ⊢
-      split_ifs at hx ⊢ with h₁
-      · exact h x hx
-      · exact h x hx
-      · simp only [Function.update_apply, ite_true]
-        exact List.mem_append_right _ (List.mem_singleton_self _)
-    · have hx' : A.voteStamp x ≠ ⊤ := by
-        unfold admitVote at hx
-        split_ifs at hx
-        · exact hx
-        · exact hx
-        · simpa only [Function.update_apply, hxv, ite_false] using hx
-      exact grows_admitVote A t v _ x (h x hx')
-  · unfold admitVote
-    split_ifs with h₁
-    · rfl
-    · rfl
-    · simp only [Function.update_apply]
-      split_ifs with hxv
-      · subst hxv; exact absurd hx (by tauto)
-      · rfl
-
-private theorem updateLatestConfirmed_vs (A : ACState sp.n) (Φ : Frm sp.n FGP)
-    (C : Blk sp.n FGP) : (updateLatestConfirmed sp A Φ C).voteStamp = A.voteStamp := by
-  rw [updateLatestConfirmed_state]
-
-private theorem optimistic_vs (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
-    (optimisticConfirmation sp A Φ t).voteStamp = A.voteStamp := by
-  rw [optimisticConfirmation_state]
-
-private theorem updateConfirmation_vs (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
-    (s : Nat) : (updateConfirmation sp A Φ t s).voteStamp = A.voteStamp := by
-  rw [updateConfirmation_state]
-
-private theorem optimistic_vok_keep {A : ACState sp.n} (h : VOK A) (Φ : Frm sp.n FGP) (t : Time) :
-    VOK (optimisticConfirmation sp A Φ t) ∧ Keep A (optimisticConfirmation sp A Φ t) :=
-  ⟨h.of_eq (optimistic_pool_eq _ _ _) (optimistic_vs _ _ _),
-    Keep.of_eq (optimistic_pool_eq _ _ _) (optimistic_vs _ _ _)⟩
-
-private theorem tryVote_vok_keep (self : Fin sp.n) {A : ACState sp.n} (h : VOK A) (Φ : Frm sp.n FGP)
-    (t : Time) : VOK (tryVote sp self A Φ t).1 ∧ Keep A (tryVote sp self A Φ t).1 := by
-  unfold tryVote
-  have key : ∀ {A₂ : ACState sp.n} (v : Vote sp.n), A₂.pool = A.pool →
-      A₂.voteStamp = A.voteStamp → VOK (optimisticConfirmation sp (admitVote sp A₂ t v) Φ t) ∧
-        Keep A (optimisticConfirmation sp (admitVote sp A₂ t v) Φ t) := fun v hp hv =>
-    ⟨(optimistic_vok_keep (admitVote_vok_keep (h.of_eq hp hv) t v).1 Φ t).1,
-      (Keep.of_eq hp hv).trans ((admitVote_vok_keep (h.of_eq hp hv) t v).2.trans
-        (optimistic_vok_keep (admitVote_vok_keep (h.of_eq hp hv) t v).1 Φ t).2)⟩
-  have keyNoVote : ∀ (A₂ : ACState sp.n), A₂.pool = A.pool → A₂.voteStamp = A.voteStamp →
-      VOK A₂ ∧ Keep A A₂ := by
-    intro A₂ hp hv
-    exact ⟨h.of_eq hp hv, Keep.of_eq hp hv⟩
-  lift_lets
-  extract_lets s V A₁ dom H A₂ vote A₃
-  have hp : A₂.pool = A.pool := by simp only [A₂, A₁]; split <;> rfl
-  have hv : A₂.voteStamp = A.voteStamp := by simp only [A₂, A₁]; split <;> rfl
-  split_ifs with h₁ h₂ h₃
-  · exact ⟨h, Keep.refl _⟩
-  · exact ⟨h, Keep.refl _⟩
-  · simp only [A₃, h₃, ↓reduceIte]
-    exact key _ hp hv
-  · simp only [A₃, h₃, Bool.false_eq_true, ↓reduceIte]
-    exact keyNoVote _ hp hv
-
-private theorem acOnBlock_vok_keep (self : Fin sp.n) {A : ACState sp.n} (h : VOK A)
-    (Φ : Frm sp.n FGP) (t : Time) (B : Blk sp.n FGP) :
-    VOK (acOnBlock sp self A Φ t B).1 ∧ Keep A (acOnBlock sp self A Φ t B).1 := by
-  unfold acOnBlock blockReceipt
-  obtain ⟨h₂, k₂⟩ := optimistic_vok_keep
-    (A := { A with blockStamp := Function.update A.blockStamp B.root (ETime.of t) })
-    (h.of_eq rfl rfl) Φ t
-  obtain ⟨h₃, k₃⟩ := tryVote_vok_keep self h₂ Φ t
-  exact ⟨h₃, (Keep.of_eq rfl rfl).trans (k₂.trans k₃)⟩
-
-private theorem acOnMessage_vok_keep (self : Fin sp.n) {A : ACState sp.n} (h : VOK A)
-    (Φ : Frm sp.n FGP) (t : Time) (v : Vote sp.n) :
-    VOK (acOnMessage sp self A Φ t v).1 ∧ Keep A (acOnMessage sp self A Φ t v).1 := by
-  unfold acOnMessage
-  obtain ⟨h₁, k₁⟩ := admitVote_vok_keep h t v
-  obtain ⟨h₂, k₂⟩ := optimistic_vok_keep h₁ Φ t
-  obtain ⟨h₃, k₃⟩ := tryVote_vok_keep self h₂ Φ t
-  exact ⟨h₃, k₁.trans (k₂.trans k₃)⟩
-
-private theorem acOnTick_vok_keep (self : Fin sp.n) {A : ACState sp.n} (h : VOK A)
-    (Φ : Frm sp.n FGP) (t : Time) :
-    VOK (acOnTick sp self A Φ t).1 ∧ Keep A (acOnTick sp self A Φ t).1 := by
-  rw [acOnTick_state_eq_phases]
-  dsimp only
-  have hu : ∀ {B : ACState sp.n} (s : Nat), VOK B →
-      VOK (updateConfirmation sp B Φ t s) ∧ Keep B (updateConfirmation sp B Φ t s) :=
-    fun s hB => ⟨hB.of_eq (updateConfirmation_pool_eq _ _ _ _) (updateConfirmation_vs _ _ _ _),
-      Keep.of_eq (updateConfirmation_pool_eq _ _ _ _) (updateConfirmation_vs _ _ _ _)⟩
-  have hv := tryVote_vok_keep self h Φ t
-  split_ifs
-  all_goals first
-    | with_reducible exact ⟨h, Keep.refl _⟩
-    | with_reducible exact hv
-    | with_reducible exact hu _ h
-    | with_reducible exact ⟨(hu _ hv.1).1, hv.2.trans (hu _ hv.1).2⟩
-
-private theorem acRestart_vok (self : Fin sp.n) (A : ACState sp.n)
-    (Φ : Frm sp.n FGP) (t : Time) : VOK (acRestart sp self A Φ t).1 := by
-  exact fun _ hx => absurd rfl hx
-
-/-- The stamp invariant at a reachable state with frame `Φ`, inside `U`: held stamps, and every
+/-- The stamp invariant at a reachable state with frame `Φ`, inside `U`: every
 stamped root names a block of `U` that is in the tree or does not extend `Φ.F`. -/
 private structure SInv (U : Set (Blk sp.n FGP)) (A : ACState sp.n) (Φ : Frm sp.n FGP) : Prop where
-  vok : VOK A
   block : ∀ r, A.blockStamp r ≠ ⊤ → ∃ X ∈ U, X.root = r ∧ (X ∈ Φ.tree ∨ ¬ Anc U Φ.F X)
   frame : FrameOK Φ ∧ Φ.tree ⊆ U
   genesis : ∃ G ∈ U, G.root = sp.genesisRoot ∧ G.parent = none
-
-private theorem acToFG_pv (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
-    (acToFG sp A Φ t).1.pool = A.pool ∧ (acToFG sp A Φ t).1.voteStamp = A.voteStamp := by
-  rw [acToFG_state]
-  exact ⟨rfl, rfl⟩
-
-/-- Every call other than the restart keeps the held stamps and grows the pools. -/
-private theorem step_vok_keep (self : Fin sp.n) {A : ACState sp.n}
-    (h : VOK A) (Φ : Frm sp.n FGP) (t : Time) {c : (goldilocksAC sp FGP).Call}
-    (hc : c ≠ .restart) :
-    VOK ((goldilocksAC sp FGP).step self A Φ t c).1 ∧
-      Keep A ((goldilocksAC sp FGP).step self A Φ t c).1 := by
-  cases c with
-  | tick => exact acOnTick_vok_keep self h Φ t
-  | message m => exact acOnMessage_vok_keep self h Φ t m
-  | block B => exact acOnBlock_vok_keep self h Φ t B
-  | restart => exact absurd rfl hc
-  | proposal =>
-    change VOK (acProposal sp A Φ t).1 ∧ Keep A (acProposal sp A Φ t).1
-    have hp := acProposal_pool sp A Φ t
-    have hv := acProposal_voteStamp sp A Φ t
-    exact ⟨h.of_eq hp hv, Keep.of_eq hp hv⟩
-  | toFG =>
-    exact ⟨h.of_eq (acToFG_pv A Φ t).1 (acToFG_pv A Φ t).2,
-      Keep.of_eq (acToFG_pv A Φ t).1 (acToFG_pv A Φ t).2⟩
 
 /-- `P` is closed under admission and under every change that keeps the pools and the vote
 stamps: then every call other than the restart keeps it (`VoteClosed.step`). -/
 structure VoteClosed (P : ACState sp.n → Prop) : Prop where
   admit : ∀ A t v, P A → P (admitVote sp A t v)
-  congr : ∀ A A' : ACState sp.n, A'.pool = A.pool → A'.voteStamp = A.voteStamp → P A → P A'
+  congr : ∀ A A' : ACState sp.n, A'.entries = A.entries → P A → P A'
+
+private theorem optimistic_entries (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
+    (optimisticConfirmation sp A Φ t).entries = A.entries := by
+  unfold optimisticConfirmation; split <;> first | rfl | rw [updateLatestConfirmed_state]
 
 theorem VoteClosed.tryVote {P : ACState sp.n → Prop} (hP : VoteClosed P) (self : Fin sp.n)
     {A : ACState sp.n} (Φ : Frm sp.n FGP) (t : Time) (h : P A) : P (tryVote sp self A Φ t).1 := by
-  have key : ∀ {A₂ : ACState sp.n} (v : Vote sp.n), A₂.pool = A.pool →
-      A₂.voteStamp = A.voteStamp → P (optimisticConfirmation sp (admitVote sp A₂ t v) Φ t) :=
-    fun v hp hv => hP.congr _ _ (optimistic_pool_eq _ _ _) (optimistic_vs _ _ _)
-      (hP.admit _ _ _ (hP.congr _ _ hp hv h))
   unfold AC.tryVote
   lift_lets
   extract_lets s V A₁ dom H A₂ vote A₃
-  have hp : A₂.pool = A.pool := by simp only [A₂, A₁]; split <;> rfl
-  have hv : A₂.voteStamp = A.voteStamp := by simp only [A₂, A₁]; split <;> rfl
+  have hp : A₂.entries = A.entries := by simp only [A₂, A₁]; split <;> rfl
   split_ifs with h₁ h₂ h₃
   · exact h
   · exact h
   · simp only [A₃, h₃, ↓reduceIte]
-    exact key _ hp hv
+    exact hP.congr _ _ (optimistic_entries ..) (hP.admit _ _ _ (hP.congr _ _ hp h))
   · simp only [A₃, h₃, Bool.false_eq_true, ↓reduceIte]
-    exact hP.congr A _ hp hv h
+    exact hP.congr A _ hp h
 
 theorem VoteClosed.acOnBlock {P : ACState sp.n → Prop} (hP : VoteClosed P) (self : Fin sp.n)
     {A : ACState sp.n} (Φ : Frm sp.n FGP) (t : Time) (B : Blk sp.n FGP) (h : P A) :
     P (AC.acOnBlock sp self A Φ t B).1 := by
   unfold AC.acOnBlock blockReceipt
-  exact hP.tryVote self Φ t (hP.congr _ _ (optimistic_pool_eq _ _ _) (optimistic_vs _ _ _)
-    (hP.congr A _ rfl rfl h))
+  exact hP.tryVote self Φ t (hP.congr _ _ (optimistic_entries ..)
+    (hP.congr A _ rfl h))
 
 theorem VoteClosed.step {P : ACState sp.n → Prop} (hP : VoteClosed P)
     (self : Fin sp.n) {A : ACState sp.n} (Φ : Frm sp.n FGP) (t : Time)
@@ -412,15 +255,15 @@ theorem VoteClosed.step {P : ACState sp.n → Prop} (hP : VoteClosed P)
   cases c with
   | block B => exact hP.acOnBlock self Φ t B h
   | message m =>
-    exact hP.tryVote self Φ t (hP.congr _ _ (optimistic_pool_eq _ _ _) (optimistic_vs _ _ _)
+    exact hP.tryVote self Φ t (hP.congr _ _ (optimistic_entries ..)
       (hP.admit _ _ _ h))
   | restart => exact absurd rfl hc
-  | proposal => exact hP.congr _ _ (acProposal_pool sp A Φ t) (acProposal_voteStamp sp A Φ t) h
-  | toFG => exact hP.congr _ _ (acToFG_pv A Φ t).1 (acToFG_pv A Φ t).2 h
+  | proposal => simpa only [goldilocksAC, ACInterface.step, acProposal_state] using h
+  | toFG => simpa only [goldilocksAC, ACInterface.step, acToFG_state] using h
   | tick =>
     have hu : ∀ {B : ACState sp.n} (s : Nat), P B → P (updateConfirmation sp B Φ t s) :=
       fun s hB =>
-        hP.congr _ _ (updateConfirmation_pool_eq _ _ _ _) (updateConfirmation_vs _ _ _ _) hB
+        hP.congr _ _ (by rw [updateConfirmation_state]) hB
     have hv := hP.tryVote self Φ t h
     change P (acOnTick sp self A Φ t).1
     rw [acOnTick_state_eq_phases]
@@ -472,7 +315,7 @@ private theorem tryVote_adds_only_own {FGP : Type} (self : Fin sp.n) (A : ACStat
     split_ifs at hx
     · exact Or.inl hx
     · exact Or.inl hx
-    · simp only [Function.update_apply] at hx
+    · simp only [AC.pool_append, Function.update_apply] at hx
       split_ifs at hx with hσ
       · rcases List.mem_append.mp hx with hx | hx
         · exact Or.inl (hσ ▸ hx)
@@ -502,7 +345,7 @@ private theorem admitVote_nodup {A : ACState sp.n} (h : ∀ σ, (A.pool σ).Nodu
   split_ifs with h₁
   · exact h σ
   · exact h σ
-  · simp only [Function.update_apply]
+  · simp only [AC.pool_append, Function.update_apply]
     split_ifs with hσ
     · subst hσ
       rw [List.nodup_append_comm]
@@ -518,7 +361,8 @@ private theorem pool_nodup_from {FGP : Type}
     (hr : (goldilocksAC sp FGP).ReachableAtFrom s₀ self U A Φ t₀) :
     0 ≤ t₀ ∧ ∀ σ, ((A : ACState sp.n).pool σ).Nodup := by
   have hP : VoteClosed (fun A : ACState sp.n => ∀ σ, (A.pool σ).Nodup) :=
-    ⟨fun A t v h => admitVote_nodup sp h t v, fun A A' hp _ h σ => hp ▸ h σ⟩
+    ⟨fun A t v h => admitVote_nodup sp h t v,
+      fun A A' hp h σ => by simpa only [ACState.pool, hp] using h σ⟩
   induction hr with
   | init => exact ⟨le_rfl, fun σ => by simp [h₀]⟩
   | @step A Φ Φ' t t' c hr ht hok ih =>
@@ -601,7 +445,7 @@ private theorem pool_slot_le {FGP : Type} {self : Fin sp.n}
   | init Φ _ _ =>
     refine ⟨le_rfl, fun σ x hx => ?_⟩
     change x ∈ (ACState.initial sp.genesisRoot : ACState sp.n).pool σ at hx
-    simp [ACState.initial] at hx
+    simp [ACState.initial, ACState.pool] at hx
   | @step A Φ Φ' t t' c hr ht hok ih =>
     obtain ⟨h0, hle⟩ := ih
     refine ⟨le_trans h0 ht, fun σ x hx => ?_⟩
@@ -620,7 +464,7 @@ private theorem sinv_of_reachable {FGP : Type} {self : Fin sp.n}
   | init Φ hi hf =>
     obtain ⟨htree, hroot, -, hpar, -⟩ := hi
     have hFt : Φ.F ∈ Φ.tree := htree ▸ rfl
-    refine ⟨fun x hx => absurd rfl hx, fun r hr => ?_, hf, ⟨Φ.F, hf.2 hFt, hroot, hpar⟩⟩
+    refine ⟨fun r hr => ?_, hf, ⟨Φ.F, hf.2 hFt, hroot, hpar⟩⟩
     have hg : r = sp.genesisRoot := by
       by_contra hne
       refine hr ?_
@@ -640,7 +484,7 @@ private theorem sinv_of_reachable {FGP : Type} {self : Fin sp.n}
     have hstep := step_blockStamp_eq self A hΦ'.1 h0 c
     by_cases hc : c = .restart
     · subst hc
-      refine ⟨acRestart_vok self A Φ' t', fun r hr' => ?_, hΦ', ih.genesis⟩
+      refine ⟨fun r hr' => ?_, hΦ', ih.genesis⟩
       rcases (restart_state sp FGP self A Φ' t' hΦ'.1 h0).2.2.2.2.2.2.2.2.2 r with
         hq | ⟨-, -, X, hX, hXr⟩
       · obtain ⟨G, hG, hGr, hGp⟩ := ih.genesis
@@ -659,7 +503,7 @@ private theorem sinv_of_reachable {FGP : Type} {self : Fin sp.n}
             cases hpar
         · exact Or.inr hA
       · exact ⟨X, hΦ'.2 hX, hXr, Or.inl hX⟩
-    refine ⟨(step_vok_keep self ih.vok Φ' t' hc).1, fun r hr' => ?_, hΦ', ih.genesis⟩
+    refine ⟨fun r hr' => ?_, hΦ', ih.genesis⟩
     by_cases hb : ∃ B, c = .block B
     · obtain ⟨B, rfl⟩ := hb
       rw [hstep.1 B rfl] at hr'
@@ -682,7 +526,21 @@ theorem stamp_stable : StampStable sp := by
   dsimp only
   have h := sinv_of_reachable sp hU hr
   have h0 : 0 ≤ t := (pool_slot_le sp hr).1.trans ht
-  refine ⟨fun x hx => (step_vok_keep self h.vok Φ' t hc).2.2 x (h.vok x hx), fun r hr' => ?_⟩
+  refine ⟨fun x hx => ?_, fun r hr' => ?_⟩
+  · have hm : x ∈ A.pool x.slot := by
+      by_contra hn
+      have he : (A.entries x.slot).lookup x = none := List.lookup_eq_none_iff.mpr (by
+        intro p hp; simp only [bne_iff_ne]; exact fun eq => hn (List.mem_map.mpr ⟨p, hp, eq.symm⟩))
+      exact hx (by simp [ACState.voteStamp, he])
+    let P := fun B : ACState sp.n => x ∈ B.pool x.slot ∧ B.voteStamp x = A.voteStamp x
+    have hP : VoteClosed P := by
+      refine ⟨fun B u v ⟨hm, he⟩ => ⟨grows_admitVote B u v _ _ hm, ?_⟩,
+        fun B C hp hB => by simpa only [P, ACState.pool, ACState.voteStamp, hp] using hB⟩
+      unfold admitVote; split_ifs with h₁ h₂ <;> try exact he
+      rw [stamp_append _ _ _ (fun h => h₁ (Or.inr (Or.inr h))), Function.update_of_ne _]
+      · exact he
+      · rintro rfl; exact h₁ (Or.inr (Or.inr hm))
+    exact (hP.step self Φ' t hc (⟨hm, rfl⟩ : P A)).2
   have hstep := step_blockStamp_eq self A hok.1.1 h0 c
   by_cases hb : ∃ B, c = .block B
   · obtain ⟨B, rfl⟩ := hb
@@ -715,7 +573,7 @@ theorem joined_keeps_votes : JoinedKeepsVotes sp := by
   rcases tr.noCall_or_lastCall y j with hn | ⟨j', hj', ℓ', hc', hnb⟩
   · rw [tr.state_of_noCall hn, h.init y hy] at hx
     change x ∈ (ACState.initial sp.genesisRoot : ACState sp.n).pool σ at hx
-    simp [ACState.initial] at hx
+    simp [ACState.initial, ACState.pool] at hx
   · rw [tr.state_of_lastCall hc' hj' hnb] at hx
     have hreach := localRun_reachable h y hy j' ℓ' hc'
     have hxs := (pool_slot_le sp hreach).2 σ x hx

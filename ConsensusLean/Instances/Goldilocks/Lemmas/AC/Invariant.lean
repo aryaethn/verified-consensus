@@ -66,7 +66,7 @@ private theorem admitVote_poolOK {A : ACState sp.n} (h : PoolOK A.pool) (t : Tim
   · exact h
   · exact h
   · intro σ
-    simp only [Function.update_apply]
+    simp only [AC.pool_append, Function.update_apply]
     split_ifs with hσ
     · subst hσ
       refine ⟨fun x hx => ?_, fun i => ?_⟩
@@ -165,7 +165,7 @@ theorem receipt_pool_slot (A : ACState sp.n) (t : Time)
 private theorem acRestart_poolOK (self : Fin sp.n) (A : ACState sp.n)
     (Φ : Frm sp.n FGP) (t : Time) : PoolOK (acRestart sp self A Φ t).1.pool := by
   exact fun σ => ⟨fun _ hx => False.elim (List.not_mem_nil hx),
-    fun _ => by simp [acRestart, ACState.initial]⟩
+    fun _ => by simp [acRestart, ACState.initial, ACState.pool]⟩
 
 /-- `step_pool_cap` with the locks after the unlock given. -/
 theorem stepWith_pool_cap (self : Fin sp.n) (L : Set Lock)
@@ -358,7 +358,8 @@ private theorem inv_of_reachableU {FGP : Type} {self : Fin sp.n}
     obtain ⟨htree, hroot, -, hpar, -⟩ := hi
     have hF : ∀ X ∈ Φ.tree, X = Φ.F := fun X hX => by rw [htree] at hX; exact hX
     refine ⟨hf, ⟨Φ.F, hf.2 (htree ▸ rfl), hroot, hpar⟩, le_rfl,
-      fun σ => ⟨fun x hx => by simp [ACState.initial] at hx, fun i => by simp [ACState.initial]⟩,
+      fun σ => ⟨fun x hx => by simp [ACState.initial, ACState.pool] at hx,
+        fun i => by simp [ACState.initial, ACState.pool]⟩,
       fun X hX => ?_, fun C hC Pa hPa _ => by rw [hF C hC, hF Pa hPa]⟩
     simp only [ACState.initial, hF X hX, hroot, ite_true]
     exact bot_le

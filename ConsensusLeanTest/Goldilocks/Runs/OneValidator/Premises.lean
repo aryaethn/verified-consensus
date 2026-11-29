@@ -160,7 +160,7 @@ theorem tickRun_votes :
   | _ i ih =>
     intro σ v hv
     rcases i with _ | i
-    · simp [Trace.state, tickRun, Node.init, ACState.initial] at hv
+    · simp [Trace.state, tickRun, Node.init, ACState.initial, ACState.pool] at hv
     simp only [Trace.state] at hv
     split_ifs at hv with hl
     · obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.1 hl.2
@@ -304,7 +304,8 @@ theorem tickRun_deadline (y : Fin sp1.n) (k : Nat) (τ Δ' : Time) :
 /-- In the tick run, pool `σ` holds votes of slot `σ`. -/
 theorem tickRun_slotOK (i : Nat) : ACPool.SlotOK sp1 ((tickRun N1 dg1).state v0 i).ac := by
   induction i with
-  | zero => intro σ w hw; simp [Trace.state, tickRun, Node.init, ACState.initial] at hw
+  | zero =>
+    intro σ w hw; simp [Trace.state, tickRun, Node.init, ACState.initial, ACState.pool] at hw
   | succ i ih =>
     simp only [Trace.state]
     split_ifs with hl

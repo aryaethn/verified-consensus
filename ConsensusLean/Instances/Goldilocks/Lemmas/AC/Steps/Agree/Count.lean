@@ -40,7 +40,7 @@ private theorem admitVote_pool_sub (A : ACState sp.n) (t : Time) (v : Vote sp.n)
   split_ifs
   · exact hx
   · exact hx
-  · simp only [Function.update_apply]
+  · simp only [AC.pool_append, Function.update_apply]
     split_ifs with h
     · subst h; exact List.mem_append_left _ hx
     · exact hx

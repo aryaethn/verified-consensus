@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Defs
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -88,10 +89,11 @@ theorem readPoint_pool_of_ne {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U
     exact ⟨rfl, rfl⟩
   rw [(hopt _).1, (hopt _).2]
   unfold AC.admitVote
-  split_ifs
+  split_ifs with hh
   · exact ⟨rfl, fun _ _ => rfl⟩
   · exact ⟨rfl, fun _ _ => rfl⟩
-  · exact ⟨Function.update_of_ne (Ne.symm hσ) _ _,
+  · rw [AC.pool_append, AC.stamp_append _ _ _ (fun hv => hh (Or.inr (Or.inr hv)))]
+    exact ⟨Function.update_of_ne (Ne.symm hσ) _ _,
       fun u hu => Function.update_of_ne (by rintro rfl; exact hσ hu) _ _⟩
 
 /-- **`Carry_y` from a writer, after the GST** (under `Sync[a₀, b]` instead of `Sync[0, b]`). For an

@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Trace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Cuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
@@ -531,7 +532,7 @@ theorem optimisticConfirmation_pool (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : 
   unfold optimisticConfirmation
   split
   · rfl
-  · rw [updateLatestConfirmed_pool]
+  · rw [updateLatestConfirmed_pool]; rfl
 
 theorem updateConfirmation_pool (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) (s : Nat) :
     (updateConfirmation sp A Φ t s).pool = A.pool := by
@@ -543,7 +544,7 @@ theorem updateConfirmation_pool (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time
     · rfl
     all_goals
       change (updateLatestConfirmed sp _ Φ _).pool = A.pool
-      rw [updateLatestConfirmed_pool]
+      rw [updateLatestConfirmed_pool]; rfl
 
 theorem admitVote_pool (A : ACState sp.n) (t : Time) (v : Vote sp.n) (σ : Nat) (w : Vote sp.n)
     (h : w ∈ (admitVote sp A t v).pool σ) : w ∈ A.pool σ ∨ w = v := by
@@ -551,7 +552,7 @@ theorem admitVote_pool (A : ACState sp.n) (t : Time) (v : Vote sp.n) (σ : Nat) 
   split_ifs at h
   · exact Or.inl h
   · exact Or.inl h
-  · simp only [Function.update_apply] at h
+  · simp only [pool_append, Function.update_apply] at h
     split_ifs at h with hσ
     · rcases List.mem_append.1 h with h | h
       · exact Or.inl (hσ ▸ h)
@@ -618,7 +619,7 @@ theorem admitVote_pool_mono (A : ACState sp.n) (t : Time) (v : Vote sp.n) (σ : 
   split_ifs
   · exact hw
   · exact hw
-  · simp only [Function.update_apply]
+  · simp only [pool_append, Function.update_apply]
     split_ifs with hσ
     · subst hσ; exact List.mem_append_left _ hw
     · exact hw
@@ -668,7 +669,7 @@ theorem admitVote_slot (A : ACState sp.n) (t : Time) (v : Vote sp.n) (h : SlotOK
   split_ifs at hw
   · exact h σ w hw
   · exact h σ w hw
-  · simp only [Function.update_apply] at hw
+  · simp only [pool_append, Function.update_apply] at hw
     split_ifs at hw with hσ
     · rcases List.mem_append.1 hw with hw | hw
       · exact h σ w (hσ ▸ hw)

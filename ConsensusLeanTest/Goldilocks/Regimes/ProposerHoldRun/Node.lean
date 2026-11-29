@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLeanTest.Goldilocks.Regimes.ProposerHoldRun.Static
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Core
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.BlockView
@@ -215,7 +216,7 @@ theorem admitVote_pool_sub {A : AC.ACState sp.n} {t : Time} {v x : AC.Vote sp.n}
   split_ifs at h
   · exact Or.inl h
   · exact Or.inl h
-  · simp only [Function.update_apply] at h
+  · simp only [AC.pool_append, Function.update_apply] at h
     split_ifs at h with hσ
     · rcases List.mem_append.mp h with h | h
       · exact Or.inl (hσ ▸ h)

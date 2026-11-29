@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLeanTest.Goldilocks.Runs.TwoValidator.AC
 public import ConsensusLeanTest.Goldilocks.Runs.TwoValidator.Facts
 @[expose] public section
@@ -77,7 +78,7 @@ theorem good_init (y : Fin sp.n) : Good (Node.init N) y 0 := by
   refine ⟨fgGood_init, by
     rw [show cnt y 0 = 0 by unfold cnt nrw nrv; split_ifs <;> omega]; rfl, recGood_empty,
     ⟨rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, fun _ => rfl⟩⟩
-  · funext σ; simp [poolT, Node.init, ACState.initial]
+  · funext σ; simp [poolT, Node.init, ACState.initial, ACState.pool]
   · intro σ x hx; simp [poolT] at hx
   · intro m h1 h2; simp [tip] at h2; omega
   · rfl
@@ -390,11 +391,13 @@ theorem tick_vote0 {st : St} {y : Fin sp.n} (h : Good st y 1) :
     refine ⟨hac.permission, hac.restart, rfl, ?_, ?_, hac.bstamp, hac.bstamp0,
       hac.saved, hac.locks, hac.tipLock,
       hac.latest, hac.zeroLocks⟩
-    · change Function.update st.ac.pool 0 (st.ac.pool 0 ++ [vote y 0]) = _
+    · rw [pool_append]
+      change Function.update st.ac.pool 0 (st.ac.pool 0 ++ [vote y 0]) = _
       rw [hpool, hac.pool]; rfl
     · have := vstamp_update (A := st.ac) (pl := poolT y 1) hac.vstamp (σ := 0) (v := vote y 0) rfl
         (fun σ' => by rw [hp0]; simp)
       rw [hp0] at this ⊢
+      rw [stamp_append _ _ _ (by change _ ∉ st.ac.pool 0; rw [hpool]; simp)]
       exact this
   refine ⟨A', ⟨vote y 0, { st.ac with votedSlot := 0 }, some d⟩, ?_, rfl, hfg, hatts, hrec, hac'⟩
   rw [onTick_eq', tickStep_acTick, hstep]
@@ -413,8 +416,7 @@ theorem acOnMessage_other {y : Fin sp.n} {A : ACState sp.n} {Φ : N.Frm} {t : Ti
     (hcap : ∀ l ∈ A.locks, l.expiry ≤ l.slot + sp.k) :
     acOnMessage sp y A Φ t (vote (other y) σ) =
       (optimisticConfirmation sp
-        { A with pool := Function.update A.pool σ [vote y σ, vote (other y) σ],
-                 voteStamp := Function.update A.voteStamp (vote (other y) σ) (ETime.of t) } Φ t,
+        (A.append (vote (other y) σ) t) Φ t,
         []) := by
   unfold acOnMessage
   have hne := other_ne y
@@ -423,14 +425,9 @@ theorem acOnMessage_other {y : Fin sp.n} {A : ACState sp.n} {Φ : N.Frm} {t : Ti
         intro he; exact hne (vote_inj he).1)
     (by change ∀ x ∈ A.pool σ, _; rw [hpool]; simp only [List.mem_singleton, forall_eq]
         intro he; exact hne (he.symm.trans rfl))]
-  change tryVote sp y (optimisticConfirmation sp
-    { A with pool := Function.update A.pool σ (A.pool σ ++ [vote (other y) σ]),
-             voteStamp := Function.update A.voteStamp (vote (other y) σ) (ETime.of t) } Φ t) Φ t = _
-  rw [hpool]
   exact tryVote_voted (by
     obtain ⟨hs, -⟩ := optimisticConfirmation_cases
-      { A with pool := Function.update A.pool σ ([vote y σ] ++ [vote (other y) σ]),
-               voteStamp := Function.update A.voteStamp (vote (other y) σ) (ETime.of t) } Φ t hcap
+      (A.append (vote (other y) σ) t) Φ t hcap
     rw [hs.votedSlot, hst]; exact hvs)
 
 theorem onMessage_eq (y : Fin sp.n) (st : St) (t : Time) (m : Vote sp.n) :
@@ -458,15 +455,17 @@ theorem deliver_vote0 {st : St} {y : Fin sp.n}
   refine ⟨hfg, hatts, hrec, ⟨hac.permission, hac.restart, hac.voted,
     ?_, ?_, hac.bstamp, hac.bstamp0, hac.saved,
     hac.locks, hac.tipLock, hac.latest, hac.zeroLocks⟩⟩
-  · change Function.update st.ac.pool 0 _ = _
-    rw [hp2, hac.pool, Function.update_idem]
+  · change (st.ac.append (vote (other y) 0) 1).pool = _
+    rw [pool_append, vote_slot, hpool, hp2, hac.pool, Function.update_idem]; rfl
   · intro σ x hx
     rw [hp2, Function.update_apply] at hx
     split_ifs at hx with h0
     · subst h0
       have hne := other_ne y
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-      change Function.update st.ac.voteStamp (vote (other y) 0) (ETime.of ((1 : Nat) : Int)) x = _
+      change (st.ac.append (vote (other y) 0) 1).voteStamp x = _
+      rw [stamp_append _ _ _ (by
+        rw [vote_slot, hpool]; exact fun hm => hne (vote_inj (List.mem_singleton.mp hm)).1)]
       rcases hx with rfl | rfl
       · rw [Function.update_of_ne (fun he => hne (vote_inj he).1.symm)]
         exact hac.vstamp 0 _ (by rw [Function.update_self]; exact List.mem_singleton_self _)
@@ -622,9 +621,7 @@ theorem acOnBlock_blk {y : Fin sp.n} {A : ACState sp.n} {Φ : N.Frm} {f k : Nat}
     (h0 : vote w0 k ∈ A.pool k) (h1 : vote w1 k ∈ A.pool k) (hL : LocksLe A.locks k)
     (htip : 1 ≤ k → (⟨(blk k).root, k, true, k + 2⟩ : Lock) ∈ A.locks) :
     ∃ L₁ e, acOnBlock sp y A Φ ((4 * (k + 1) : Nat) : Int) (blk (k + 1)) =
-      ({ A with pool := Function.update A.pool (k + 1) [vote y (k + 1)],
-                voteStamp := Function.update A.voteStamp (vote y (k + 1))
-                  (ETime.of ((4 * (k + 1) : Nat) : Int)),
+      ({ A.append (vote y (k + 1)) ((4 * (k + 1) : Nat) : Int) with
                 blockStamp := Function.update A.blockStamp (blk (k + 1)).root
                   (ETime.of ((4 * (k + 1) : Nat) : Int)),
                 locks := L₁, votedSlot := ((k + 1 : Nat) : Int) }, [e]) ∧
@@ -644,9 +641,7 @@ theorem acOnBlock_blk {y : Fin sp.n} {A : ACState sp.n} {Φ : N.Frm} {f k : Nat}
   refine ⟨L₁,
     ⟨vote y (k + 1), { A with blockStamp := bs, locks := L₁, votedSlot := ((k + 1 : Nat) : Int) },
       some d⟩, ?_, rfl, hL₁, htip₁, hzero⟩
-  congr 2
-  change Function.update A.pool (k + 1) (A.pool (k + 1) ++ [vote y (k + 1)]) = _
-  rw [hpool]; rfl
+  rfl
 
 theorem onBlock_eq_accept {y : Fin sp.n} {st : St} {t : Time} {B : N.Blk}
     (hslot : ¬ sp.toParams.slotOf t < B.slot) {fg' : Store sp.toParams N.Payload}
@@ -736,10 +731,11 @@ theorem onBlock_blk {st : St} {y : Fin sp.n} {s : Nat} (hs : 1 ≤ s)
         have he0 := hac.zeroLocks (by simpa using hk)
         change L₁ = ∅
         exact hzero he0⟩⟩
-    · change Function.update st.ac.pool (k + 1) [vote y (k + 1)] = _
-      rw [hac.pool]
+    · change (st.ac.append (vote y (k + 1)) _).pool = _
+      rw [pool_append, vote_slot, hp1, hac.pool]; rfl
     · intro σ x hx
-      change Function.update st.ac.voteStamp (vote y (k + 1)) _ x = _
+      change (st.ac.append (vote y (k + 1)) _).voteStamp x = _
+      rw [stamp_append _ _ _ (by rw [vote_slot, hp1]; simp)]
       rw [Function.update_apply] at hx
       split_ifs at hx with hσ
       · subst hσ
@@ -940,10 +936,8 @@ theorem deliver_vote {st : St} {y : Fin sp.n} {s : Nat} (hs : 1 ≤ s) (h : Vote
   have hsel := optimisticSelect_two hf hs hst
     (by rw [ts_nat, delta1]; change ((4 * s : Nat) : Int) < 4 * (s : Int) + 2 * 1; omega)
     (joined_of_bot hac.restart _) (y := y)
-    (A := { st.ac with
-      pool := Function.update st.ac.pool s [vote y s, vote (other y) s],
-      voteStamp := Function.update st.ac.voteStamp (vote (other y) s)
-        (ETime.of ((4 * s : Nat) : Int)) }) (Function.update_self _ _ _)
+    (A := st.ac.append (vote (other y) s) ((4 * s : Nat) : Int)) (by
+      rw [pool_append, vote_slot, Function.update_self, hpool]; rfl)
   rw [optimisticConfirmation_of_some hsel (fun l hl => (hac.locks l hl).2), hst]
   refine ⟨_, rfl, ?_⟩
   obtain ⟨hLk, htipk⟩ := addLocks_tip hf hac.locks hst
@@ -953,7 +947,7 @@ theorem deliver_vote {st : St} {y : Fin sp.n} {s : Nat} (hs : 1 ≤ s) (h : Vote
     obtain ⟨rfl, -, -⟩ := hf.eq_of_root hR hr
     have := hf.le_of_anc ha; omega
   unfold updateLatestConfirmed
-  rw [ite_eq_right hnot]
+  simp only [ACState.append, hnot, ite_false]
   have hp1 : poolT y (4 * s + 1) = Function.update (poolT y (4 * s)) s
       [vote y s, vote (other y) s] := by
     funext σ; unfold poolT; rw [Function.update_apply, tip_four1, tip_four]
@@ -963,10 +957,12 @@ theorem deliver_vote {st : St} {y : Fin sp.n} {s : Nat} (hs : 1 ≤ s) (h : Vote
     hLk, fun _ => htipk, rfl, fun hz => by omega⟩⟩
   · rw [nrw_succ_of (by omega)]; exact hrec
   · dsimp only; rw [hac.voted]; unfold vsT; rw [tip_four1, ite_eq_right (by omega)]
-  · change Function.update st.ac.pool s _ = _
-    rw [hp1, hac.pool, Function.update_idem]
+  · change (st.ac.append (vote (other y) s) _).pool = _
+    rw [pool_append, vote_slot, hpool, hp1, hac.pool, Function.update_idem]; rfl
   · intro σ x hx
-    change Function.update st.ac.voteStamp (vote (other y) s) _ x = _
+    change (st.ac.append (vote (other y) s) _).voteStamp x = _
+    rw [stamp_append _ _ _ (by
+      rw [vote_slot, hpool]; exact fun hm => hne (vote_inj (List.mem_singleton.mp hm)).1)]
     rw [hp1, Function.update_apply] at hx
     split_ifs at hx with hσ
     · subst hσ

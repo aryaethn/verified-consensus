@@ -89,8 +89,7 @@ def frm (ps : List (Blk sp3.n Unit)) : Frm sp3.n Unit :=
 /-- A reader holding the slot-`1` votes `f` stamped `5` and `l` stamped `8`. -/
 def st (f l : List (Vote sp3.n)) : ACState sp3.n :=
   { ACState.initial (n := sp3.n) 0 with
-    pool := fun s => if s = 1 then f ++ l else []
-    voteStamp := fun v => if v ∈ f then ETime.of 5 else if v ∈ l then ETime.of 8 else ⊤ }
+    entries := fun s => if s = 1 then f.map (·, 5) ++ l.map (·, 8) else [] }
 
 /-! ## The fixture's arithmetic -/
 
@@ -153,30 +152,30 @@ its validator. -/
 theorem shouldCount_st {f l : List (Vote sp3.n)} {v : Vote sp3.n} (hv : v.slot = 1) :
     ShouldCountDeclaredVote sp3 (st f l) v ↔
       v ∈ f ++ l ∨ v.val ∈ equivocators {y | y ∈ f ++ l} := by
-  simp [ShouldCountDeclaredVote, ACState.poolAt, st, hv]
+  simp [ShouldCountDeclaredVote, ACState.poolAt, ACState.pool, st, hv, Function.comp_def]
+
+private theorem lookup_time (vs : List (Vote sp3.n)) (t : Time) (v : Vote sp3.n) :
+    (vs.map (·, t)).lookup v = if v ∈ vs then some t else none := by
+  induction vs with
+  | nil => simp
+  | cons x xs ih => by_cases h : v = x <;> simp [h, ih, List.lookup_cons, beq_eq_false_iff_ne.mpr]
 
 /-- The frozen base of a slot-`2` voter of `st f l` is `f`. -/
-theorem base_st (f l : List (Vote sp3.n)) (Φ : Frm sp3.n Unit) (v : Vote sp3.n) :
+theorem base_st (f l : List (Vote sp3.n)) (Φ : Frm sp3.n Unit) (v : Vote sp3.n)
+    (hs : v ∈ f → v.slot = 1) :
     v ∈ (voteView (st f l) Φ (((2 : Nat) : Int) - 1) (ETime.of (freeze sp3 2))).votes ↔ v ∈ f := by
   simp only [voteView, View.ofLists, voteViewList, Set.mem_ofPred_eq, List.mem_filter, freeze_2]
-  simp only [ACState.poolAt, st]
-  constructor
-  · rintro ⟨-, h⟩
-    by_contra hf
-    simp only [hf, ↓reduceIte] at h
-    split_ifs at h <;> simp only [ETime.of] at h <;> exact absurd h (by decide)
-  · intro hf
-    refine ⟨by simp [hf], ?_⟩
-    simp only [hf, ↓reduceIte]
-    simp only [ETime.of]; decide
+  by_cases hf : v ∈ f <;> by_cases hl : v ∈ l <;> by_cases hv : v.slot = 1 <;>
+    simp_all [ACState.poolAt, ACState.pool, ACState.voteStamp, st, List.lookup_append,
+      lookup_time, Function.comp_def, ETime.of] <;> decide
 
 /-- The votes of the merged view of a slot-`2` voter of `st f l` in `frm ps`. -/
 theorem merged_votes {f l : List (Vote sp3.n)} {ps : List (Blk sp3.n Unit)} {v : Vote sp3.n}
-    (hps : ∀ B ∈ ps, B.slot = 2) :
+    (hps : ∀ B ∈ ps, B.slot = 2) (hs : v ∈ f → v.slot = 1 := by first | exact fun _ => rfl | simp) :
     v ∈ (mergedVoteView sp3 (st f l) (frm ps) 2).votes ↔
       v ∈ f ∨ ∃ B ∈ ps, v ∈ declaredHeadVotes B ∧ ShouldCountDeclaredVote sp3 (st f l) v := by
   simp only [mergedVoteView, Set.mem_union, Set.mem_ofPred_eq]
-  rw [base_st]
+  rw [base_st _ _ _ _ hs]
   constructor
   · rintro (h | ⟨B, hB, hs, hv, hc⟩)
     · exact Or.inl h
@@ -273,7 +272,7 @@ theorem blockReceipt_admits_nothing :
 
 /-- A vote received as a message is still admitted. -/
 theorem message_admits : (admitVote sp3 (ACState.initial 0) 8 a).pool 1 = [a] := by
-  simp [admitVote, slot_8, ACState.initial, a]
+  simp [admitVote, slot_8, ACState.initial, ACState.pool, ACState.append, a]
 
 /-- A restart admits no declaration, whatever the frame and the retained replay order:
 the pools are empty and nothing is emitted. -/
@@ -371,7 +370,7 @@ theorem pair_counts_unsigned :
   refine ⟨(merged_votes (by simp [Pz, prop])).2 (Or.inr ⟨Pz, by simp,
     by simp [Pz, prop, declaredHeadVotes],
     (shouldCount_st rfl).2 (Or.inr ⟨b, by simp, b', by simp, by decide, rfl, rfl⟩)⟩), ?_⟩
-  simp [st, z, b, b']
+  simp [st, ACState.pool, z, b, b']
 
 /-- And the pair makes the proposal ready. -/
 theorem pair_ready : voteReady sp3 (st [] [b, b']) (frm [Pz]) 2 := by
@@ -394,7 +393,7 @@ theorem merged_support {l : List (Vote sp3.n)} {ps : List (Blk sp3.n Unit)} {v :
   simp only [mergedVoteView, Set.mem_union, Set.mem_ofPred_eq]
   constructor
   · rintro (h | ⟨B, hB, hs, hv, h⟩)
-    · exact absurd ((base_st [] l (frm ps) v).1 (List.mem_of_mem_filter h)) (by simp)
+    · exact absurd ((base_st [] l (frm ps) v (by simp)).1 (List.mem_of_mem_filter h)) (by simp)
     · exact ⟨B, hB, hs, hv, h⟩
   · rintro ⟨B, hB, hs, hv, h⟩
     exact Or.inr ⟨B, hB, hs, hv, h⟩
