@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Specific
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable

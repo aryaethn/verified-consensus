@@ -5,6 +5,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Specific
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Specific
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
 
 public section

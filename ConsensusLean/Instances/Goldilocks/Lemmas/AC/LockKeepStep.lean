@@ -1,6 +1,7 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Specific
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Restart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable

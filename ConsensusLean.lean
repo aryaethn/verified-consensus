@@ -17,6 +17,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnBlock.Spec
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnBlock.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Stable
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart.Stable

@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Events
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WriteMode
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.RelTrace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Specific
 
 public section
 

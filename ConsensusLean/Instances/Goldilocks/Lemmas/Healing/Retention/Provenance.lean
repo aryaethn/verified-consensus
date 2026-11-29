@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Defs
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Specific
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WalkFacts
 import ConsensusLean.Lemmas.Tactic.Linarith
 

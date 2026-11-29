@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Spec.AC.Instance
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Node.Handlers
-public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Specific
 
 public section
 

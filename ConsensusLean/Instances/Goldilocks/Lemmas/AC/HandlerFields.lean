@@ -128,13 +128,6 @@ private theorem acOnTick_mayVote (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm 
   dsimp only
   split_ifs <;> simp only [tryVote_mayVote, updateConfirmation_mayVote]
 
-/-- A proposal reads the state without changing it, even when no proposal is returned. -/
-theorem acProposal_state (sp : ACParams) {FGP : Type}
-    (a : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
-    (AC.acProposal sp a Φ t).1 = a := by
-  unfold acProposal
-  split_ifs <;> rfl
-
 /-- The finality-gadget handler `ac_to_fg` keeps the permission `mayVote`. -/
 theorem acToFG_mayVote (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (acToFG sp A Φ t).1.mayVote = A.mayVote := by

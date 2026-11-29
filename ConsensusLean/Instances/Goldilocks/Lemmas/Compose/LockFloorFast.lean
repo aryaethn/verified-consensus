@@ -1,5 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.LockFloorGlobal
 
 public section
