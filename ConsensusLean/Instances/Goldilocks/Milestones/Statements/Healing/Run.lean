@@ -29,14 +29,8 @@ proofs read.
   honest node before the vote deadline `t_s + Δ`: the ready-proposer premise), `NoRestartAfter`
   is "no honest restart after `t`"; `HSShared` bundles the HS shared premises (with the
   parameter bound `δ_t ≥ ⌈(6Δ + Δ_F)/(4Δ)⌉`); `D_HS`, `C_HS`, `A_HS` are the HS constants.
-* **The effective phase** (HS shared premises, HR.2) is read over an FG trace at a cut: the
-  frontier `m` is the greatest honest `Σ.h_max` (`FrontierAt`); the case (`PhaseCase`) is a gap
-  (no justification at `m − 1` on an honest accepted chain), a top `J` (a justification of `J` at
-  `m − 1` and no contest) or a contest (`J` justified at `m − 1` and an honest accepted block of
-  state height `m` that does not extend `J`). It reads the honest accepted blocks of all nodes, not
-  one node's `Σ.F`, so an advance of an honest `Σ.F` changes no phase by definition (HR.2's last
-  sentence). Over a run it is read on the FG projection (`projFG`), cut by cut.
-  `SettledAt` is the HS settled predicate, `PhaseChanged` a change of the frontier or the case.
+* `SettledAt` retains the timing, joinedness and acceptance catch-up conditions of the HS settled
+  predicate. The effective phase and its evidence are no longer modelled here.
 
 "The state at `t`" is the state before the first cut at a time `≥ t` (`FirstCutFrom`); "after
 all events at `t`" is the state before the first cut at a time `> t` (`FirstCutAfter`).
@@ -104,87 +98,19 @@ def A_HS (ΔF G : Time) : Time := 2 * C_HS sp ΔF G + sp.Δ
 
 end Constants
 
-section Phase
-
-variable {P : Params} {ACP : Type} (tr : FGTrace P ACP) (H : Set (Fin P.n))
-
-/-- The frontier at cut `i` is `m`: the greatest `Σ.h_max` of the honest nodes. -/
-def FrontierAt (i m : Nat) : Prop :=
-  (∃ y ∈ H, (tr.store y i).hmax = m) ∧ ∀ y ∈ H, (tr.store y i).hmax ≤ m
-
-/-- At cut `i`, `J` is justified at height `h` on an honest accepted chain: an honest node holds
-`J` and a block whose state has the justification `(h, J)`. -/
-def JustifiedAt (i h : Nat) (J : NodeBlock P ACP) : Prop :=
-  ∃ y ∈ H, J ∈ (tr.store y i).tree ∧ ∃ B ∈ (tr.store y i).tree,
-    ((tr.store y i).σ B.root).hj = h ∧ ((tr.store y i).σ B.root).J = J.root
-
-/-- At cut `i`, a contest against `J` at `m`: an honest node holds a block of state height `m`
-that does not extend `J`. -/
-def ContestAt (i m : Nat) (J : NodeBlock P ACP) : Prop :=
-  ∃ y ∈ H, ∃ B ∈ (tr.store y i).tree, ((tr.store y i).σ B.root).h = m ∧ ¬ (tr.store y i).Anc J B
-
-/-- The case of an effective phase (claims HR.2 (b), HS shared premises). -/
-inductive PhaseCase (β : Type) where
-  /-- No justification at `m − 1`. -/
-  | gap
-  /-- A unique top justification `J` at `m − 1` and no contest. -/
-  | top (J : β)
-  /-- A contest: a block of height `m` that does not extend the top justification `J`. -/
-  | contest (J : β)
-
-/-- The order of the cases: gap, then top `J`, then contest. -/
-def PhaseCase.rank {β : Type} : PhaseCase β → Nat
-  | .gap => 0
-  | .top _ => 1
-  | .contest _ => 2
-
-/-- The top justification of a case, if any. -/
-def PhaseCase.topJ {β : Type} : PhaseCase β → Option β
-  | .gap => none
-  | .top J => some J
-  | .contest J => some J
-
-/-- **The effective phase at cut `i`** is `(m, c)`: the frontier is `m` and the case is `c`, read
-on the honest accepted blocks (not on one node's `Σ.F` or local allowedness). -/
-def PhaseAt (i m : Nat) : PhaseCase (NodeBlock P ACP) → Prop
-  | .gap => FrontierAt tr H i m ∧ ∀ J, ¬ JustifiedAt tr H i (m - 1) J
-  | .top J => FrontierAt tr H i m ∧ JustifiedAt tr H i (m - 1) J ∧ ¬ ContestAt tr H i m J
-  | .contest J => FrontierAt tr H i m ∧ JustifiedAt tr H i (m - 1) J ∧ ContestAt tr H i m J
-
-/-- The effective phase changes from cut `i` to cut `j`: the frontier has risen or the case has
-changed (no phase at `i` is the phase at `j`). -/
-def PhaseChanged (i j : Nat) : Prop :=
-  ∀ m c, PhaseAt tr H i m c → ¬ PhaseAt tr H j m c
-
-/-- The FG state `st` holds the defining evidence of the effective phase `(m, c)`: a block of
-state height `m`; for a top `J` or a contest, `J` and a block whose state justifies `J` at
-`m − 1`; for a contest, also a block of state height `m` that does not extend `J`. -/
-def HoldsEvidence (st : Store P ACP) (m : Nat) : PhaseCase (NodeBlock P ACP) → Prop
-  | .gap => ∃ B ∈ st.tree, (st.σ B.root).h = m
-  | .top J => (∃ B ∈ st.tree, (st.σ B.root).h = m) ∧ J ∈ st.tree ∧
-      ∃ B ∈ st.tree, (st.σ B.root).hj = m - 1 ∧ (st.σ B.root).J = J.root
-  | .contest J => (∃ B ∈ st.tree, (st.σ B.root).h = m) ∧ J ∈ st.tree ∧
-      (∃ B ∈ st.tree, (st.σ B.root).hj = m - 1 ∧ (st.σ B.root).J = J.root) ∧
-      ∃ B ∈ st.tree, (st.σ B.root).h = m ∧ ¬ st.Anc J B
-
-end Phase
-
 section Run
 
 variable {P : Params} {A : NodeAC P} (tr : RunTrace A) (H : Set (Fin P.n))
 
-/-- **Settled at `w`** (HS shared premises): `w ≥ max(ḡ + κ, ḡ + 8Δ)`; at `w` every honest
-validator is joined and holds the defining frontier, top-`J` and contest evidence of the current
-effective phase; and the pre-GST acceptance catch-up is complete (every block an honest node
-accepted before `ḡ` is held by every honest node whose `Σ.F` at `w` it extends). -/
+/-- **Settled at `w`** (without the retired phase-evidence condition): `w ≥ max(ḡ + κ, ḡ + 8Δ)`;
+at `w` every honest validator is joined and the pre-GST acceptance catch-up is complete (every
+block an honest node accepted before `ḡ` is held by every honest node whose `Σ.F` at `w` it
+extends). -/
 structure SettledAt (g κ w : Time) : Prop where
   /-- `w ≥ max(ḡ + κ, ḡ + 8Δ)`. -/
   late : max (gbar g + κ) (gbar g + 8 * P.Δ) ≤ w
   /-- Every honest validator is joined at `w`. -/
   joined : ∀ y ∈ H, tr.JoinedAt y w
-  /-- At `w`, every honest node holds the evidence of the effective phase. -/
-  evidence : ∀ j, tr.FirstCutFrom j w → ∀ m c, PhaseAt tr.projFG H j m c →
-    ∀ y ∈ H, HoldsEvidence (tr.projFG.store y j) m c
   /-- The pre-GST acceptance catch-up is complete at `w`. -/
   catchUp : ∀ x ∈ H, ∀ i B, tr.AcceptAt x i B → tr.time i < gbar g →
     ∀ y ∈ H, ∀ j, tr.FirstCutFrom j w → Anc (tr.HonestBlocks H) (tr.state y j).fg.F B →

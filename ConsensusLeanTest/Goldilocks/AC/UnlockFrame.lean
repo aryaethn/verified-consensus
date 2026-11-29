@@ -273,8 +273,8 @@ block of the voter's read point extends the proposer's lock `L`. The proposer's 
 not transfer to the voter by the view comparison alone.
 
 **What it does not show.** This is a configuration of the lock code, not a trace. It does not
-show that the configuration is reachable under `AgreeSetting` (a Goldilocks run with the HS
-shared premises, settled, with a ready proposal), nor that `voter_unlock_keeps_lock` or HS.3 (a)
+show that the configuration is reachable in a Goldilocks run satisfying the retired HS.3 (a)
+premises, nor that `voter_unlock_keeps_lock` or HS.3 (a)
 is false. In particular it does not construct the run's FG histories with
 the voter's `Σ.F` below the proposer's, the honest locks that HS.3 (a)'s start premise requires,
 or a vote that differs from the proposal. -/

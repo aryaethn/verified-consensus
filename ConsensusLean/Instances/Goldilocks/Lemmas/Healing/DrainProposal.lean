@@ -1,43 +1,32 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.DrainCommon
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Confirmed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.ProposalCore
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.H2Carry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Trivial
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Geo
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundation
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Inclusion
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Boot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.ResultAnc
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.SlowLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.SlowLock
-import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Confirmed
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
-/-! # Goldilocks Healing, HS.2: the proposal boundary
-
-Under the settled context `Γ` of `DrainCommon`:
-
-* The proposal's cut precedes the vote's cut (`proposal_cut_lt`): a late vote is after `t_s`,
-  and an early one holds a slot-`s` block of the honest proposer, which it accepted after the
-  proposer's own block call (`block_unforgeable`). So the proposer reads in the phase, and every
-  honest vote it reads is before the vote.
-
-The proposal boundary itself (the honest proposal follows a clean origin) is removed with HS.4 and
-HR.3 (retired, owner decision). -/
+/-! # Goldilocks Healing: proposals precede the votes of their slot -/
 
 namespace Consensus.Goldilocks.Healing
 
-open AC (ACParams Payload gbar)
+open AC (ACParams Payload)
 
 variable {sp : ACParams}
   {proposer : Nat → Fin sp.n}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Set (Fin sp.n)}
-  {tr : GoldilocksTrace sp} {K : AC.CommitteeDict sp.n} {g ΔF w : Time}
-  {i₀ m : Nat}
+  {tr : GoldilocksTrace sp}
   {ini : Fin sp.n → (goldilocksNode sp).State}
-  {c : PhaseCase (AC.Blk sp.n (List (FG.Att sp.n)))}
-
-/-! ### The proposal precedes the votes of its slot -/
 
 /-- **The proposal's cut precedes every honest holder of a slot-`s` block of its proposer**: the
 holder accepted the block after its proposer's own block call (unforgeable blocks), which is the
