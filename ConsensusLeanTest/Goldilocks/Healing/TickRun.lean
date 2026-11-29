@@ -172,6 +172,34 @@ theorem cutAndReset_iff_fallbackSourceAt_form :
   unfold cutAndReset_explicitDeepSources CutAndReset AC.FallbackSourceAt
   simp only [← and_assoc, exists_and_right]
 
+/-- The unguarded source branch used by source age and live-lock reports is unchanged. -/
+theorem sourceBranch_eq_fallbackSourceAt
+    {sp : AC.ACParams} {FGP : Type} (A : AC.ACState sp.n)
+    (Φ : AC.Frm sp.n FGP) (t : Time) (C : AC.Blk sp.n FGP) :
+    (∃ D a, sp.deepDepth = some D ∧
+      AC.deepest Φ (AC.toFGCandidates sp A Φ t) = none ∧
+      AC.deepAnchor sp A Φ t = some a ∧ C ∈ AC.toFGDeepCandidates sp D a A Φ t) =
+      AC.FallbackSourceAt sp A Φ t C := by
+  rfl
+
+/-- Moving the independent age guard outside the source witnesses preserves the conclusion
+of `toFG_fastLock`, for either truth value of its fast-lock branch and age guard. -/
+theorem toFG_fastLock_iff_fallbackSourceAt_form
+    {sp : AC.ACParams} (tr : GoldilocksTrace sp) (H : Set (Fin sp.n)) (g : Time)
+    (x : Fin sp.n) (i : Nat) (ℓ : ACLabel (goldilocksNode sp))
+    (C : AC.Blk sp.n (List (FG.Att sp.n))) (fast : Prop) :
+    (fast ∨ ∃ D a, sp.deepDepth = some D ∧
+      AC.deepest ℓ.frame (AC.toFGCandidates sp (tr.state x i).ac ℓ.frame (tr.time i)) = none ∧
+      AC.deepAnchor sp (tr.state x i).ac ℓ.frame (tr.time i) = some a ∧
+      C ∈ AC.toFGDeepCandidates sp D a (tr.state x i).ac ℓ.frame (tr.time i) ∧
+      (HZ tr H g + 1 ≤ ((tr.state x i).fg.σ C.root).h →
+        AC.ETime.of (cutZ sp.toParams g) < (tr.state x i).ac.blockStamp C.root)) ↔
+    (fast ∨ AC.FallbackSourceAt sp (tr.state x i).ac ℓ.frame (tr.time i) C ∧
+      (HZ tr H g + 1 ≤ ((tr.state x i).fg.σ C.root).h →
+        AC.ETime.of (cutZ sp.toParams g) < (tr.state x i).ac.blockStamp C.root)) := by
+  unfold AC.FallbackSourceAt
+  simp only [← and_assoc, exists_and_right]
+
 end Consensus.Goldilocks.Healing.Test
 
 end

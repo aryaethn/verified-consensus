@@ -282,10 +282,7 @@ theorem toFG_fastLock (hrun : GoldilocksRun proposer dg H tr ini) (hh : tr.Healt
       l.fast = true ∧ l.block = C.root ∧
       ∃ i' < i, ∃ B CV, AC.FastLockAt tr.projAC x i' l.slot B CV ∧ gbar g < tr.time i' ∧
         Anc (tr.HonestBlocks H) C B) ∨
-    (∃ D a, sp.deepDepth = some D ∧
-      AC.deepest ℓ.frame (AC.toFGCandidates sp (tr.state x i).ac ℓ.frame (tr.time i)) = none ∧
-      AC.deepAnchor sp (tr.state x i).ac ℓ.frame (tr.time i) = some a ∧
-      C ∈ AC.toFGDeepCandidates sp D a (tr.state x i).ac ℓ.frame (tr.time i) ∧
+    (AC.FallbackSourceAt sp (tr.state x i).ac ℓ.frame (tr.time i) C ∧
       (HZ tr H g + 1 ≤ ((tr.state x i).fg.σ C.root).h →
         AC.ETime.of (cutZ sp.toParams g) < (tr.state x i).ac.blockStamp C.root)) := by
   have hacr := Compose.goldilocks_ac_projection_from hrun hnc
@@ -294,7 +291,7 @@ theorem toFG_fastLock (hrun : GoldilocksRun proposer dg H tr ini) (hh : tr.Healt
   rw [hst] at hC
   obtain ⟨hCv, hfast | ⟨D, a, hD, ha, hnf, hdeep⟩⟩ := AC.toFG_source hC
   rotate_left
-  · refine Or.inr ⟨D, a, hD, hnf, ha, hdeep, cutZ_lt_blockStamp_of_high hrun hh hnc hx hc hcall
+  · refine Or.inr ⟨⟨D, a, hD, hnf, ha, hdeep⟩, cutZ_lt_blockStamp_of_high hrun hh hnc hx hc hcall
       ?_ hdeep.2.2.1⟩
     have hj := Compose.projAC_callAt.1 hc
     have hfr := (hrun.cutLaw x hx i _ hj).1
@@ -470,9 +467,7 @@ theorem cut_and_reset : CutAndReset := by
   refine ⟨cutZ_le sp g, fun y hy k att hs hk => signed_le_HZ hrun hh hy hs hk,
     fun x hx i ℓ C hto hi => ?_,
     fun y hy i X hX hXh => honest_row_of_height hrun hh hy i hX hXh, fun a hR => ?_⟩
-  · rcases toFG_fastLock hrun hh hnc hx hto hi with hfast | ⟨D, a, hD, hnone, ha, hC, hage⟩
-    · exact Or.inl hfast
-    · exact Or.inr ⟨⟨D, a, hD, hnone, ha, hC⟩, hage⟩
+  · exact toFG_fastLock hrun hh hnc hx hto hi
   · refine ⟨cutZ_lt_reset hrun hh hR,
       fun y hy k att hs hatt => reset_le_of_high hrun hh hR hy hs hatt,
       fun y hy k src signed hc hk => hmax_le_at_reset hrun hh hR hy hc hk,

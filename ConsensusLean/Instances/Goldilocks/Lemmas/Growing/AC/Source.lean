@@ -25,10 +25,7 @@ private theorem source_age_const (sp : ACParams)
     (hslot : sp.slot τ + 3 ≤ sp.slot (tr.time i)) :
     (∃ j ≤ i, ∃ s' B' CV', FastLockAt tr x j s' B' CV' ∧ τ < tr.time j ∧
       sp.slot (tr.time i) ≤ s' + 2 ∧ Anc U C B') ∨
-    (∃ D a, sp.deepDepth = some D ∧
-      deepest ℓ.frame (toFGCandidates sp (tr.state x i) ℓ.frame (tr.time i)) = none ∧
-      deepAnchor sp (tr.state x i) ℓ.frame (tr.time i) = some a ∧
-      C ∈ toFGDeepCandidates sp D a (tr.state x i) ℓ.frame (tr.time i)) := by
+    FallbackSourceAt sp (tr.state x i) ℓ.frame (tr.time i) C := by
   obtain ⟨hc, -, hC⟩ := hto
   obtain ⟨-, hfast | ⟨D, a, hD, ha, hnf, hdeep⟩⟩ := toFG_source hC
   rotate_left

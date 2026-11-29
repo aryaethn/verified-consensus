@@ -40,11 +40,7 @@ theorem toFG_live_fast_lock {z : Fin sp.n} {r : Nat} {ell : ACLabel (goldilocksN
     C ∈ ell.frame.tree ∧
       ((∃ l ∈ AC.liveLocks sp (tr.projAC.state z r).locks ell.frame (tr.time r),
         l.block = C.root ∧ l.fast = true ∧ sp.slot (tr.time r) ≤ l.slot + 2) ∨
-      ∃ D a, sp.deepDepth = some D ∧
-        AC.deepest ell.frame (AC.toFGCandidates sp (tr.projAC.state z r) ell.frame
-          (tr.projAC.time r)) = none ∧
-        AC.deepAnchor sp (tr.projAC.state z r) ell.frame (tr.projAC.time r) = some a ∧
-        C ∈ AC.toFGDeepCandidates sp D a (tr.projAC.state z r) ell.frame (tr.projAC.time r)) := by
+      AC.FallbackSourceAt sp (tr.projAC.state z r) ell.frame (tr.projAC.time r) C) := by
   obtain ⟨-, -, h⟩ := hto
   obtain ⟨hCv, hs⟩ := AC.toFG_source h
   refine ⟨hCv.1, ?_⟩
