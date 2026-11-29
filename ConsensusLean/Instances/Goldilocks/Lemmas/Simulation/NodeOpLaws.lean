@@ -737,48 +737,63 @@ theorem cut_envelope [DecidableEq V] (rho : Model.Run (compiled F) E) (v : V) (i
     stateAt e rho v i = envelope e (rho.stateBefore i v) :=
   (stateAt_eq e rho v i).trans (envelope_eq e _).symm
 
+/-- Replay a cut invariant, separating the node's own steps from cuts that leave it unchanged. -/
+private theorem cut_induction [DecidableEq V] (rho : Model.Run (compiled F) E) (v : V)
+    (P : Nat → e.State hn → Prop)
+    (init : P 0 ((e.ops hn).init (rho.ownKey v)
+      (fun r => decide (rho.ownKey v ∈ rho.sel (engineRole e r))) (voteIOAt e rho v)))
+    (other : ∀ i st, (∀ ev, rho.events[i]? = some ev → ev.node ≠ v) → P i st → P (i + 1) st)
+    (tick : ∀ i t, rho.events[i]? = some (.tick v t) →
+      P i (envelope e (rho.stateBefore i v)) →
+      P (i + 1) (envelope e (rho.tick (rho.stateBefore i v) v t).1))
+    (deliver : ∀ i o t, rho.events[i]? = some (.deliver v o t) →
+      P i (envelope e (rho.stateBefore i v)) →
+      P (i + 1) (envelope e (rho.deliver (rho.stateBefore i v) v o t).1))
+    (restart : ∀ i t, rho.events[i]? = some (.restart v t) →
+      P i (envelope e (rho.stateBefore i v)) →
+      P (i + 1) ((e.ops hn).restore (rho.ownKey v) (envelope e (rho.stateBefore i v)) t))
+    (i : Nat) : P i (stateAt e rho v i) := by
+  rw [cut_envelope]
+  induction i with
+  | zero =>
+    rw [show rho.stateBefore 0 v = rho.initWorld v from rfl, envelope_init]
+    exact init
+  | succ i ih =>
+    cases he : rho.events[i]? with
+    | none =>
+      have hl := List.getElem?_eq_none_iff.1 he
+      have ht : rho.events.take (i + 1) = rho.events.take i := by
+        rw [List.take_of_length_le hl, List.take_of_length_le (by omega)]
+      simpa only [Model.Run.stateBefore, ht] using other i _ (by simp [he]) ih
+    | some ev =>
+      rw [rho.stateBefore_succ he]
+      by_cases h : ev.node = v
+      · cases ev <;> simp only [Model.Event.node] at h <;> subst v <;>
+          simp only [Model.Run.step, Function.update_self, envelope_restore]
+        · exact tick i _ he ih
+        · exact deliver i _ _ he ih
+        · exact restart i _ he ih
+      · have h' := other i _ (by simpa only [he, Option.some.injEq, forall_eq'] using h) ih
+        cases ev <;> simp only [Model.Event.node] at h <;>
+          simpa only [Model.Run.step, Function.update_of_ne (Ne.symm h)] using h'
+
 /-- Key and due-flag alignment at cuts, independent of proposal readiness. -/
 theorem cut_obs [DecidableEq V] (L : e.OpLaws due) (rho : Model.Run (compiled F) E)
     (v : V) (i : Nat) :
     e.adapter.self (stateAt e rho v i) = rho.ownKey v ∧ due (stateAt e rho v i) = false := by
-  rw [cut_envelope]
-  induction i with
-  | zero =>
-    change e.adapter.self (envelope e (rho.initWorld v)) = rho.ownKey v ∧ _
-    rw [show rho.stateBefore 0 v = rho.initWorld v from rfl, envelope_init]
-    exact L.init_obs _ _ _
-  | succ i ih =>
-    cases he : rho.events[i]? with
-    | none =>
-      have ht : rho.events.take (i + 1) = rho.events.take i := by
-        have hl := List.getElem?_eq_none_iff.1 he
-        rw [List.take_of_length_le hl, List.take_of_length_le (by omega)]
-      simpa only [Model.Run.stateBefore, ht] using ih
-    | some ev =>
-      rw [rho.stateBefore_succ he]
-      cases ev with
-      | tick u t =>
-        by_cases h : u = v
-        · subst u
-          simp only [Model.Run.step, Function.update_self]
-          have ⟨hk, _, hd⟩ := tick_pres L rho v (rho.stateBefore i v) t
-          exact ⟨hk.trans ih.1, hd ih.2⟩
-        · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm h)] using ih
-      | deliver u o t =>
-        by_cases h : u = v
-        · subst u
-          simp only [Model.Run.step, Function.update_self]
-          obtain ⟨hk, _, hd, -⟩ := deliver_obs L rho v (rho.stateBefore i v) o t
-          have ⟨hpk, _, hpd⟩ := process_pres L (envelope e (rho.stateBefore i v))
-            (wireOf e o) (Model.digests rho.hash o)
-          exact ⟨hk.trans (hpk.trans ih.1), hd (hpd.trans ih.2)⟩
-        · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm h)] using ih
-      | restart u t =>
-        by_cases h : u = v
-        · subst u
-          simp only [Model.Run.step, Function.update_self, envelope_restore]
-          exact ⟨(restore_obs L _ _ _).2.1, (restore_obs L _ _ _).2.2.2⟩
-        · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm h)] using ih
+  refine cut_induction rho v (fun _ st => e.adapter.self st = rho.ownKey v ∧ due st = false)
+    (L.init_obs _ _ _) (fun _ _ _ h => h) ?_ ?_ ?_ i
+  · intro i t _ ih
+    obtain ⟨hk, _, hd⟩ := tick_pres L rho v (rho.stateBefore i v) t
+    exact ⟨hk.trans ih.1, hd ih.2⟩
+  · intro i o t _ ih
+    obtain ⟨hk, _, hd, -⟩ := deliver_obs L rho v (rho.stateBefore i v) o t
+    obtain ⟨hpk, _, hpd⟩ := process_pres L (envelope e (rho.stateBefore i v))
+      (wireOf e o) (Model.digests rho.hash o)
+    exact ⟨hk.trans (hpk.trans ih.1), hd (hpd.trans ih.2)⟩
+  · intro i t _ _
+    obtain ⟨_, hk, _, hd⟩ := restore_obs L (rho.ownKey v) (envelope e (rho.stateBefore i v)) t
+    exact ⟨hk, hd⟩
 
 private theorem tick_quiet (L : e.OpLaws due) (rho : Model.Run (compiled F) E)
     (v : V) (nd : Model.Node (Model.protoOf (compiled F) E)) (t : Time)
@@ -831,47 +846,16 @@ private theorem deliver_quiet (L : e.OpLaws due) (rho : Model.Run (compiled F) E
 /-- At every cut of a valid run a node's state is quiet unless its last event was a restart. -/
 private theorem cut_quiet [DecidableEq V] (L : e.OpLaws due) (rho : Model.Run (compiled F) E)
     (hv : rho.ExecutionValid) (v : V) :
-    ∀ i, LastRestart rho v i ∨ L.quietOf (stateAt e rho v i)
-  | 0 => by
-    rw [cut_envelope, show rho.stateBefore 0 v = rho.initWorld v from rfl, envelope_init]
-    exact Or.inr ((quietOf_spec L).1 _ _ _)
-  | i + 1 => by
-    have ih := cut_quiet L rho hv v i
-    rw [cut_envelope] at ih ⊢
-    have hext : LastRestart rho v i → (∀ ev, rho.events[i]? = some ev → ev.node ≠ v) →
-        LastRestart rho v (i + 1) := fun h hi => lastRestart_other rho hi h
-    cases he : rho.events[i]? with
-    | none =>
-      have ht : rho.events.take (i + 1) = rho.events.take i := by
-        have hl := List.getElem?_eq_none_iff.1 he
-        rw [List.take_of_length_le hl, List.take_of_length_le (by omega)]
-      simp only [Model.Run.stateBefore, ht] at ih ⊢
-      exact ih.imp_left fun h => hext h fun ev he' => by rw [he] at he'; cases he'
-    | some ev =>
-      by_cases hne : ev.node = v
-      · rw [rho.stateBefore_succ he]
-        cases ev with
-        | tick u t =>
-          simp only [Model.Event.node] at hne
-          subst hne
-          simp only [Model.Run.step, Function.update_self]
-          exact Or.inr (tick_quiet L rho u _ t (poll_selected L rho hv u))
-        | deliver u o t =>
-          simp only [Model.Event.node] at hne
-          subst hne
-          simp only [Model.Run.step, Function.update_self]
-          refine Or.inr (deliver_quiet L rho u _ o t ((quietOf_spec L).2.2.2.2.1 _ _ _ ?_))
-          exact ih.resolve_left (not_lastRestart_deliver rho hv he)
-        | restart u t =>
-          simp only [Model.Event.node] at hne
-          subst hne
-          exact Or.inl ((lastRestart_iff rho u (i + 1)).2
-            ⟨i, by omega, t, he, fun l h1 h2 => absurd h2 (by omega)⟩)
-      · have h' := ih.imp_left fun h => hext h fun ev' he' => by
-          rw [he] at he'; cases he'; exact hne
-        rw [rho.stateBefore_succ he]
-        cases ev <;> simp only [Model.Event.node] at hne <;>
-          simpa only [Model.Run.step, Function.update_of_ne (Ne.symm hne)] using h'
+    ∀ i, LastRestart rho v i ∨ L.quietOf (stateAt e rho v i) := by
+  refine cut_induction rho v (fun i st => LastRestart rho v i ∨ L.quietOf st)
+    (Or.inr ((quietOf_spec L).1 _ _ _)) (fun _ _ h ih => ih.imp_left (lastRestart_other rho h))
+    (fun _ t _ _ => Or.inr (tick_quiet L rho v _ t (poll_selected L rho hv v))) ?_ ?_
+  · intro i o t he ih
+    exact Or.inr (deliver_quiet L rho v _ o t ((quietOf_spec L).2.2.2.2.1 _ _ _
+      (ih.resolve_left (not_lastRestart_deliver rho hv he))))
+  · intro i t he _
+    exact Or.inl ((lastRestart_iff rho v (i + 1)).2
+      ⟨i, by omega, t, he, fun l h1 h2 => absurd h2 (by omega)⟩)
 
 section VoteIO
 
@@ -965,41 +949,12 @@ private theorem deliver_io (L : e.OpLaws due) (hio : e.IOLaws io)
 theorem cut_io [DecidableEq V] (L : e.OpLaws due) (hio : e.IOLaws io)
     (rho : Model.Run (compiled F) E) (v : V) (i : Nat) :
     io (stateAt e rho v i) = voteIOAt e rho v := by
-  rw [cut_envelope]
-  induction i with
-  | zero =>
-    rw [show rho.stateBefore 0 v = rho.initWorld v from rfl, envelope_init]
-    exact hio.init_io _ _ _
-  | succ i ih =>
-    cases he : rho.events[i]? with
-    | none =>
-      have ht : rho.events.take (i + 1) = rho.events.take i := by
-        have hl := List.getElem?_eq_none_iff.1 he
-        rw [List.take_of_length_le hl, List.take_of_length_le (by omega)]
-      simpa only [Model.Run.stateBefore, ht] using ih
-    | some ev =>
-      rw [rho.stateBefore_succ he]
-      cases ev with
-      | tick u t =>
-        by_cases h : u = v
-        · subst u
-          simp only [Model.Run.step, Function.update_self]
-          exact (tick_io L hio rho _ _ t).trans ih
-        · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm h)] using ih
-      | deliver u o t =>
-        by_cases h : u = v
-        · subst u
-          simp only [Model.Run.step, Function.update_self]
-          exact (deliver_io L hio rho _ _ o t).trans ih
-        · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm h)] using ih
-      | restart u t =>
-        by_cases h : u = v
-        · subst u
-          simp only [Model.Run.step, Function.update_self, envelope_restore]
-          rw [L.restore_eq]
-          simp only [NodeAsChainShape.restore, hio.setDue_io, hio.applyCuts_io, hio.wake_io]
-          exact ih
-        · simpa only [Model.Run.step, Function.update_of_ne (Ne.symm h)] using ih
+  refine cut_induction rho v (fun _ st => io st = voteIOAt e rho v) (hio.init_io _ _ _)
+    (fun _ _ _ h => h) (fun _ t _ h => (tick_io L hio rho v _ t).trans h)
+    (fun _ o t _ h => (deliver_io L hio rho v _ o t).trans h) ?_ i
+  intro i t _ ih
+  rw [L.restore_eq]
+  simpa only [NodeAsChainShape.restore, hio.setDue_io, hio.applyCuts_io, hio.wake_io] using ih
 
 end VoteIO
 

@@ -433,13 +433,10 @@ private theorem highEntry_h {E : AC.Blk sp.n (List (FG.Att sp.n))}
   obtain ⟨y, hy, i, hE, B, hB, hBh, hBT⟩ := hE
   obtain ⟨⟨E', hE', hE'r, -, hE'h, -⟩, -⟩ := Store.entry_state_of_source _ _ _ _
     (Compose.fg_reachable hrun.toLocalRun hy i) B hB
-  have hE'E : E' = E := by
-    have h1 : (tr.state y i).fg.blocks E.root = some E := hE
-    have h2 : (tr.state y i).fg.blocks E'.root = some E' := hE'
-    rw [hE'r, hBT] at h2
-    exact Option.some.inj (h2.symm.trans h1)
-  subst hE'E
-  exact ⟨y, hy, i, hE', hE'h ▸ hBh⟩
+  change (tr.state y i).fg.blocks E'.root = some E' at hE'
+  rw [hE'r, hBT] at hE'
+  obtain rfl := Option.some.inj (hE'.symm.trans hE)
+  exact ⟨y, hy, i, hE, hE'h ▸ hBh⟩
 
 /-- **HR.1 (c), the first clause of (K1_𝓔) of G1.10 with `T₀ = a_z − Δ`.** The namers of a high
 entry by `a_z − Δ` are the faulty validators: an honest one would have signed an attestation of

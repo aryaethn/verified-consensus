@@ -592,7 +592,7 @@ theorem record_writer {ini} (hrun : GoldilocksRun proposer dg H tr ini) (hnc : N
 
 /-- **The record's label or its fast lock**: read at a time `t` at or after
 every cut before `i` (so `t ≥ 0` unless the record is genesis), a record block `R` of the frame
-that is not at or below `fc_root` is an origin of a label below the latest view's slot at `t` (a
+that is not at or below `F` is an origin of a label below the latest view's slot at `t` (a
 result, or an optimistic selection of an older slot), or a live lock block at `t` (an optimistic
 selection of the current slot, or of the previous one before `t_σ + 2Δ`, whose fast lock is still
 stored on `R`). -/
@@ -720,7 +720,7 @@ theorem head_support_at {ini} (hrun : GoldilocksRun proposer dg H tr ini) (hnc :
     Store.frame_realization _ _ _ _ (fg_reachable hrun.toLocalRun hy i)
   have hΦU : (Node.frame (tr.state y i)).tree ⊆ tr.HonestBlocks H :=
     fun X hX => ⟨y, hy, i, hX.1⟩
-  -- the record's block, the live lock blocks and `fc_root` are on the origin chain
+  -- the record's block, the live lock blocks and `F` are on the origin chain
   have hRc : Ch R := by
     obtain ⟨C₀, hC₀, hC₀r, hgo⟩ := hI.record
     obtain rfl : R = C₀ := hU.1 (hΦU hR.1) ⟨y, hy, i, hC₀⟩ (hR.2.trans hC₀r.symm)

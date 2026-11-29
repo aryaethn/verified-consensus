@@ -814,7 +814,7 @@ private theorem state_after_group {y : Fin (Fintype.card V)} {j id : Nat} {t : T
   rw [length_group e rho, state_in_group e rho _ _ hcut hstate _ le_rfl,
     List.take_length, foldl_cutPost_exec]
 
-private theorem indexed_delivery_group {y : Fin (Fintype.card V)} {t : Time} {i : Nat}
+private theorem delivery_group {y : Fin (Fintype.card V)} {t : Time} {i : Nat}
     (C : WireCodec A e.skel.Kind I e.Body)
     (hs : List (Header I × Nat))
     (os : List (ShapeObj (Fintype.card V) e.skel.Kind I e.Body)) :
@@ -824,38 +824,29 @@ private theorem indexed_delivery_group {y : Fin (Fintype.card V)} {t : Time} {i 
       (allCuts e rho)[j + k]? = (deliverRecs C (runProposer rho hn) (digestOf e rho)
         hs y t i os st sub)[k]?) →
     (simTrace e rho).state y j = st →
+    (∀ l s, (simTrace e rho).event l = Nat.pair i s → sub ≤ s → j ≤ l ∧
+      l < j + (deliverRecs C (runProposer rho hn) (digestOf e rho) hs y t i os st sub).length) →
     ∀ k < (deliverRecs C (runProposer rho hn) (digestOf e rho)
         hs y t i os st sub).length,
-      ∃ pre w post ev j' s, os = pre ++ w :: post ∧ canonEvent C hs w = some ev ∧
-        let st' := pre.foldl (fun a o => ((canonEvent C hs o).map
-          (fun ev => (exec (runProposer rho hn) (digestOf e rho) y a t ev).1)).getD a) st
-        let grp := groupRecs (runProposer rho hn) (digestOf e rho) y st' t (Nat.pair i s) ev
+      ∃ j' st' id ev,
+        let grp := groupRecs (runProposer rho hn) (digestOf e rho) y st' t id ev
         (∀ m < grp.length, (allCuts e rho)[j' + m]? = grp[m]?) ∧
         (simTrace e rho).state y j' = st' ∧ j' ≤ j + k ∧ j + k < j' + grp.length ∧
-        ((∀ l s', (simTrace e rho).event l = Nat.pair i s' → sub ≤ s' → j ≤ l ∧
-          l < j + (deliverRecs C (runProposer rho hn) (digestOf e rho)
-            hs y t i os st sub).length) →
-          ∀ l, (simTrace e rho).event l = Nat.pair i s → j' ≤ l ∧ l < j' + grp.length) := by
+        ∀ l, (simTrace e rho).event l = id → j' ≤ l ∧ l < j' + grp.length := by
   induction os with
   | nil =>
-    intro j sub st _ _ k hk
+    intro j sub st _ _ _ k hk
     rw [deliverRecs_nil, List.length_nil] at hk
     omega
   | cons o os ih =>
-    intro j sub st hcut hstate k hk
-    rw [deliverRecs_cons] at hcut hk
+    intro j sub st hcut hstate huniq k hk
+    rw [deliverRecs_cons] at hcut huniq hk
     cases he : canonEvent C hs o with
     | none =>
-      simp only [he] at hcut hk
-      obtain ⟨pre, w, post, ev, j', s, hsplit, hc, hrec, hst, hlo, hhi, hu⟩ :=
-        ih j (sub + 1) st hcut hstate k hk
-      refine ⟨o :: pre, w, post, ev, j', s, by rw [hsplit]; rfl, hc, ?_⟩
-      simp only [List.foldl_cons, he, Option.map_none, Option.getD_none]
-      refine ⟨hrec, hst, hlo, hhi, fun huniq => hu fun l s' hl hs' => ?_⟩
-      have h := huniq l s' hl (by omega)
-      rwa [deliverRecs_cons, he] at h
+      simp only [he] at hcut huniq hk
+      exact ih j (sub + 1) st hcut hstate (fun l s hl hs' => huniq l s hl (by omega)) k hk
     | some ev =>
-      simp only [he, List.length_append] at hcut hk
+      simp only [he, List.length_append] at hcut huniq hk
       set grp := groupRecs (runProposer rho hn) (digestOf e rho) y st t (Nat.pair i sub) ev
       set next := (exec (runProposer rho hn) (digestOf e rho) y st t ev).1
       set rest :=
@@ -869,11 +860,10 @@ private theorem indexed_delivery_group {y : Fin (Fintype.card V)} {t : Time} {i 
         rw [Nat.add_assoc, hcut _ (Nat.add_lt_add_left hm grp.length),
           List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
       by_cases hkg : k < grp.length
-      · refine ⟨[], o, os, ev, j, sub, rfl, he, hg, hstate, Nat.le_add_right j k,
+      · refine ⟨j, st, Nat.pair i sub, ev, hg, hstate, Nat.le_add_right j k,
           Nat.add_lt_add_left hkg j, ?_⟩
-        intro huniq l hl
+        intro l hl
         obtain ⟨hlo, hhi⟩ := huniq l sub hl le_rfl
-        rw [deliverRecs_cons, he, List.length_append] at hhi
         change l < j + (grp.length + rest.length) at hhi
         change j ≤ l ∧ l < j + grp.length
         refine ⟨hlo, ?_⟩
@@ -888,18 +878,9 @@ private theorem indexed_delivery_group {y : Fin (Fintype.card V)} {t : Time} {i 
       · have hnext : (simTrace e rho).state y (j + grp.length) = next := by
           exact state_after_group e rho hg hstate
         have hk' : k - grp.length < rest.length := by omega
-        obtain ⟨pre, w, post, ev', j', s, hsplit, hc, hrec, hst, h1, h2, hu⟩ :=
-          ih (j + grp.length) (sub + 1) next htail hnext (k - grp.length) hk'
-        refine ⟨o :: pre, w, post, ev', j', s, by rw [hsplit]; rfl, hc, ?_⟩
-        simp only [List.foldl_cons, he, Option.map_some, Option.getD_some]
-        have hindex : j + grp.length + (k - grp.length) = j + k := by omega
-        rw [hindex] at h1 h2
-        refine ⟨hrec, hst, h1, h2, fun huniq => hu ?_⟩
-        intro l s' hl hs'
         have huniq' (l s : Nat) (hl : (simTrace e rho).event l = Nat.pair i s)
             (hs : sub + 1 ≤ s) : j + grp.length ≤ l ∧ l < j + grp.length + rest.length := by
           obtain ⟨hlo, hhi⟩ := huniq l s hl (by omega)
-          rw [deliverRecs_cons, he, List.length_append] at hhi
           change l < j + (grp.length + rest.length) at hhi
           refine ⟨?_, by omega⟩
           by_contra! hlt
@@ -912,35 +893,9 @@ private theorem indexed_delivery_group {y : Fin (Fintype.card V)} {t : Time} {i 
             rw [List.getElem_of_eq (groupRecs_eq ..), List.getElem_mapIdx]
           rw [hid, Nat.pair_eq_pair] at hl
           omega
-        exact huniq' l s' hl hs'
-
-private theorem delivery_group {y : Fin (Fintype.card V)} {t : Time} {i : Nat}
-    (C : WireCodec A e.skel.Kind I e.Body)
-    (hs : List (Header I × Nat))
-    (os : List (ShapeObj (Fintype.card V) e.skel.Kind I e.Body)) :
-    ∀ (j sub : Nat) (st : NodeState A),
-    (∀ k < (deliverRecs C (runProposer rho hn) (digestOf e rho)
-        hs y t i os st sub).length,
-      (allCuts e rho)[j + k]? = (deliverRecs C (runProposer rho hn) (digestOf e rho)
-        hs y t i os st sub)[k]?) →
-    (simTrace e rho).state y j = st →
-    (∀ k s, (simTrace e rho).event k = Nat.pair i s → sub ≤ s → j ≤ k ∧
-      k < j + (deliverRecs C (runProposer rho hn) (digestOf e rho)
-        hs y t i os st sub).length) →
-    ∀ k < (deliverRecs C (runProposer rho hn) (digestOf e rho)
-        hs y t i os st sub).length,
-      ∃ j' st' id ev, (∀ m < (groupRecs (runProposer rho hn) (digestOf e rho)
-          y st' t id ev).length,
-        (allCuts e rho)[j' + m]? = (groupRecs (runProposer rho hn) (digestOf e rho)
-          y st' t id ev)[m]?) ∧
-        (simTrace e rho).state y j' = st' ∧ j' ≤ j + k ∧
-        j + k < j' + (groupRecs (runProposer rho hn) (digestOf e rho) y st' t id ev).length ∧
-        (∀ l, (simTrace e rho).event l = id → j' ≤ l ∧
-          l < j' + (groupRecs (runProposer rho hn) (digestOf e rho) y st' t id ev).length) := by
-  intro j sub st hcut hstate huniq k hk
-  obtain ⟨_, _, _, ev, j', s, _, _, hrec, hst, hlo, hhi, hu⟩ :=
-    indexed_delivery_group e rho C hs os j sub st hcut hstate k hk
-  exact ⟨j', _, Nat.pair i s, ev, hrec, hst, hlo, hhi, hu huniq⟩
+        have hindex : j + grp.length + (k - grp.length) = j + k := by omega
+        simpa only [hindex] using
+          ih (j + grp.length) (sub + 1) next htail hnext huniq' (k - grp.length) hk'
 
 /-- **The indexed own-admission replay.** Own-admission records laid out in the trace from `base`,
 with the trace state `st` there: one record per admitted attestation, the `m`-th being the single

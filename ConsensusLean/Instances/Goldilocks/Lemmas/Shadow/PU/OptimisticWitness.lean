@@ -234,7 +234,7 @@ theorem optimistic_next_votes_of_windowWitness_at {K : AC.CommitteeDict sp.n}
     hcast hs
     (CV := CV) fun v hv => by
       obtain ⟨hvs, ⟨k, hk, hsend, hlo, hhi'⟩, Hv, -, hroot, hanc, hacc⟩ :=
-        Compose.Growing.optimistic_writer_votes_at hrun hnc hx hopt v hv
+        Compose.Growing.writer_votes_at hrun hnc hx (Or.inr hopt) v hv
       refine ⟨hvs, ⟨x, k, hk, hsend, hlo, hhi'⟩, Hv, hroot,
         (hFX'.trans hXD).trans hanc, ?_⟩
       exact hacc.imp_right fun ⟨k', hk', hacc', htime⟩ => ⟨x, k', hk', hacc', htime⟩
@@ -360,7 +360,7 @@ theorem optimistic_next_proposal_of_windowWitness_at {K : AC.CommitteeDict sp.n}
   have hP : ∀ v ∈ CV, AC.HeldAtProposal (tr.projAC.state y i) ell.frame s v := by
     intro v hv
     obtain ⟨hvs, ⟨k, hk, hsend, hklo, hkhi⟩, Hv, hHvU, hHvr, hDHv, hacc⟩ :=
-      Compose.Growing.optimistic_writer_votes_at hrun hnc hx hopt v hv
+      Compose.Growing.writer_votes_at hrun hnc hx (Or.inr hopt) v hv
     have hvheld := AC.Growing.sync_window_before_forward hacG.localRun hsw hk hsend
       ((AC.le_gbar g).trans (hm.trans hklo))
       (by change tr.time k + sp.Δ ≤ tr.time i; linarith) hy hc

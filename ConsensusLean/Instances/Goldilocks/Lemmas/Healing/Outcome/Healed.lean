@@ -18,8 +18,6 @@ namespace Consensus.Goldilocks.Healing
 open AC (ACParams Payload)
 
 variable {sp : ACParams}
-  {proposer : Nat → Fin sp.n} {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
-  {H : Set (Fin sp.n)} {tr : GoldilocksTrace sp} {g ΔF a : Time}
 
 /-- **The record half of the Healed bundle** from the height `h₀` on, for the entries `E h` of
 the chain: RH, C2*⁺ (i) attestations, C2*⁺ (ii) locks, and R0 at `h₀`. -/

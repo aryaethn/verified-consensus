@@ -9,7 +9,7 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.SideCount
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.WriterCompatible
 
 public section
 
@@ -69,55 +69,6 @@ private theorem optimistic_side_at
   obtain ⟨hjd, hve⟩ := AC.upTo_voteAt.mp hve
   exact ⟨hvs, j, hj, e, hVoteAt_iff.2 ⟨hrun.antitone hjd hvH, hve⟩, rfl⟩
 
-/-- **A released vote reaches an update** of slot `s` (at `t_s + 6Δ ≤ b`) of a writer honest then,
-with its restarts at or before `t_s`: the writer holds it, or two other votes of its validator.
-The release is served with the sender honest at the release and the writer at its call. -/
-private theorem released_held_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr) {a κ b : Time} (hsync : SleepyServiceFrom tr H ΔF a κ b)
-    {X Y : Fin sp.n} {c s : Nat} (ha : a ≤ sp.ts s) {ℓ : ACLabel (goldilocksNode sp)}
-    (hY : Y ∈ H (tr.time c))
-    (hc : tr.projAC.CallAt Y c ℓ) (ht : tr.time c = sp.ts s + 6 * sp.Δ) (hcb : tr.time c ≤ b)
-    (hrs : ∀ k ≤ c, tr.projAC.RestartAt Y k → tr.time k ≤ sp.ts s)
-    {D : AC.Blk sp.n (List (FG.Att sp.n))} {u : Fin sp.n}
-    (hu : u ∈ AC.Growing.Relayed tr.projAC H (tr.HonestBlocksAt H) X s D) :
-    ∃ v : Vote sp.n, v.val = u ∧
-      (∃ R ∈ tr.HonestBlocksAt H, R.root = v.head ∧ Anc (tr.HonestBlocksAt H) D R) ∧
-      (v ∈ (tr.projAC.state Y c).pool s ∨
-        u ∈ AC.equivocators {w | w ∈ (tr.projAC.state Y c).pool s}) := by
-  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
-  obtain ⟨v, rfl, hvs, hR, k, hX, hsend, h1, h2⟩ := AC.Growing.relayed_iff.mp hu
-  refine ⟨v, rfl, hR, ?_⟩
-  have hac := goldilocks_ac_projection_from hrun hnc
-  have hsvc : AC.Growing.ServiceWindowBefore H (tr.HonestBlocksAt H) a b tr.projAC :=
-    ⟨hsync.message, hsync.acRelay⟩
-  change tr.time k < sp.ts s + 2 * sp.Δ at h2
-  have hdl : tr.time k + sp.Δ ≤ tr.time c := by linarith
-  have h := AC.Growing.sync_window_before_forward hac.localRun hsvc hX hsend (ha.trans h1)
-    (hdl.trans hcb) hY hc (fun j hj hjr => (hrs j hj hjr).trans h1) hdl fun t ht₁ ht₂ => by
-      change t < tr.time k + sp.Δ at ht₂
-      rw [AC.CompatibleSides.slot_of_lt (s := s) (h1.trans ht₁) (by linarith), hvs]
-      omega
-  rwa [hvs] at h
-
-/-- **Against an update**: at the update of slot `s` of a writer honest then, whose counted
-validators `S` support `DY` without equivocating, the validators `T` with votes for a block `D`
-incompatible with `DY`, released while honest by another node, are voters there, none in `S`. -/
-private theorem against_update_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr) {a κ b : Time} (hsync : SleepyServiceFrom tr H ΔF a κ b)
-    {X Y : Fin sp.n} {c s : Nat} (ha : a ≤ sp.ts s) {ℓ : ACLabel (goldilocksNode sp)}
-    (hY : Y ∈ H (tr.time c))
-    (hc : tr.projAC.CallAt Y c ℓ) (ht : tr.time c = sp.ts s + 6 * sp.Δ) (hcb : tr.time c ≤ b)
-    (hrs : ∀ k ≤ c, tr.projAC.RestartAt Y k → tr.time k ≤ sp.ts s)
-    {D DY : AC.Blk sp.n (List (FG.Att sp.n))} {S T : Set (Fin sp.n)}
-    (hS : ∀ u ∈ S, u ∉ AC.equivocators {v | v ∈ (tr.projAC.state Y c).pool s} ∧
-      ∃ v ∈ (tr.projAC.state Y c).pool s, v.val = u ∧
-        ∃ R ∈ tr.HonestBlocksAt H, R.root = v.head ∧ Anc (tr.HonestBlocksAt H) DY R)
-    (hT : T ⊆ AC.Growing.Relayed tr.projAC H (tr.HonestBlocksAt H) X s D)
-    (hncp : ¬ Compatible (tr.HonestBlocksAt H) D DY) :
-    T.ncard + S.ncard ≤ (AC.voters {v | v ∈ (tr.projAC.state Y c).pool s}).ncard := by
-  exact AC.side_count (honestBlocksAt_coherent hrun hnc) hS
-    (fun u hu => released_held_at hrun hnc hsync ha hY hc ht hcb hrs (hT hu)) hncp
-
 /-- **A result and an optimistic selection of one label are compatible** (relay only), the writer
 honest at its update within `b`, the checker honest at its check. -/
 theorem result_optimistic_compatible_at
@@ -134,7 +85,10 @@ theorem result_optimistic_compatible_at
   have hac := goldilocks_ac_projection_from hrun hnc
   obtain ⟨ℓ, S, hc, ht, hrs, hmaj, -, hS⟩ := AC.Growing.result_side hac hX hR
   obtain ⟨ℓo, Ao, -, -, h34, hT⟩ := AC.Growing.optimistic_seats hac hx hO
-  have := against_update_at hrun hnc hsync ha hX hc ht hib hrs hS hT fun h => hncp (Or.symm h)
+  have hsvc : AC.Growing.ServiceWindowBefore H (tr.HonestBlocksAt H) a b tr.projAC :=
+    ⟨hsync.message, hsync.acRelay⟩
+  have := AC.Growing.relayed_against_window hac.localRun hsvc ha hX hc ht hib hrs hS hT
+    fun h => hncp (Or.symm h)
   have := Set.ncard_le_ncard (s := AC.voters {v | v ∈ (tr.projAC.state X i).pool s})
     (t := K.committee s) fun _ ⟨v, hv, hvu⟩ => hvu ▸
       hKB.hP.1 _ X hX i (fun k hk => hrun.time_mono hk.le) s v hv
@@ -159,9 +113,12 @@ theorem same_label_compatible_at
     have hac := goldilocks_ac_projection_from hrun hnc
     obtain ⟨ℓ, S, hc, ht, hrs, hmaj, hSF, hS⟩ := AC.Growing.result_side hac hX hR
     obtain ⟨ℓ', S', hc', ht', hrs', hmaj', hSF', hS'⟩ := AC.Growing.result_side hac hX' hR'
-    have h1 := against_update_at hrun hnc hsync ha hX hc ht hi hrs hS hSF'
+    have hsvc : AC.Growing.ServiceWindowBefore H (tr.HonestBlocksAt H) a b tr.projAC :=
+      ⟨hsync.message, hsync.acRelay⟩
+    have h1 := AC.Growing.relayed_against_window hac.localRun hsvc ha hX hc ht hi hrs hS hSF'
       fun h => hncp (Or.symm h)
-    have h2 := against_update_at hrun hnc hsync ha hX' hc' ht' hi' hrs' hS' hSF hncp
+    have h2 := AC.Growing.relayed_against_window hac.localRun hsvc ha hX' hc' ht' hi' hrs'
+      hS' hSF hncp
     omega
   · exact result_optimistic_compatible_at hrun hnc hKB hsync ha hX hi hX' hR hO'
   · exact Or.symm (result_optimistic_compatible_at hrun hnc hKB hsync ha hX' hi' hX hR' hO)

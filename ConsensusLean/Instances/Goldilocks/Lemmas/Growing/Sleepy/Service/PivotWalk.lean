@@ -198,7 +198,7 @@ theorem proposal_live_lock_below_at {ini} (hrun : Growing.GoldilocksRun proposer
 
 /-- **The proposal walk passes a supported held block**, under the service from `a ≤ t_{s−1}`
 with its catch-up before `a + κ ≤ max (t_{s−1} + 3Δ) 0` and the counts from `σ₀ ≤ s − 1`: a block
-`O` held by the proposer or below its `Σ.F`, at or below `fc_root` or in the full viable tree when
+`O` held by the proposer or below its `Σ.F`, at or below `F` or in the full viable tree when
 held, supported at slot `s − 1` (`proposal_best_toward_from`) and compatible with every lock write
 of the slot of a stored lock live at the proposal, is below the proposal's head: the live locks of
 the walk sit below such writes (`proposal_live_lock_below_at`), and the children towards `O` win
@@ -246,7 +246,7 @@ theorem proposal_walk_passes_from {ini} (hrun : Growing.GoldilocksRun proposer d
   · exact AC.anc_total hU hLD h
 
 /-- **The proposal walk passes every old origin**: the origin is held by the proposer (or below
-its `Σ.F`, below the walk's start), so viable or at or below `fc_root` (`held_origin_viable_at`,
+its `Σ.F`, below the walk's start), so viable or at or below `F` (`held_origin_viable_at`,
 `2 f_d < n` at `d = t_s`); the proposer's live locks sit below origins, compatible with it (S1);
 and the children towards it win (`proposal_best_toward_from`, `AC.anc_getHead`). -/
 theorem proposal_walk_passes_old_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)

@@ -13,7 +13,7 @@ public section
 S3 of the Sleepy invariant. With the source origins relevant at a cut compatible with an origin `C`
 and with each other, every target or progress quorum has an honest attestation (`q > f`), whose
 named entry is on the origin chain; comparable sources of one height name one entry, so there is no
-contest from genesis, the floor is `max(1, h_max − 1)`, and `fc_root` (`Σ.J` or `Σ.F`) is compatible
+contest from genesis, the floor is `max(1, h_max − 1)`, and the finalized root `F` is compatible
 with `C`.
 
 Both are stated for a block `B` with the hypotheses the argument uses, not only for origins, so
@@ -28,11 +28,11 @@ honest source of a crossing quorum and of `Σ.J` under `RowsAbove` (`frame_cross
 `FrameFrozen` proves the frozen witness and `FrameLabels` assembles the following consequences:
 
 * **Full reads** (`held_origin_viable_before`): a held block compatible with every origin, above
-  `fc_root`, is in the full viable tree: it is viable itself, or a maximal-height carrier extends
+  `F`, is in the full viable tree: it is viable itself, or a maximal-height carrier extends
   the named entry of an honest crossing source above it.
 * **Votes** (`vote_frame`): at an honest slot-`(s+1)` vote, a block compatible with the origins of
   labels `≤ s` and extended by an honest slot-`s` vote is in the viable tree of the voter block
-  tree, or at or below `fc_root` (inside the honest blocks). The
+  tree, or at or below `F` (inside the honest blocks). The
   sources the voter's FG has seen have labels at most `s` (a label-`(s+1)` source is reported at
   the earliest in the tick at `t_{s+1} + Δ`, after the votes there), so `P_{s+1}` compares them;
   the frozen witness is an honest head (of a crossing source when the floor is above `B`, the

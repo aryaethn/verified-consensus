@@ -21,8 +21,8 @@ step:
   attestation of slot `s` is signed on `blk s`; `proposalAttestations_blk`: the own block carries
   the previous slot's attestation alone.
 * **The frames** (`ChainFrame`): the frame of an FG store with the chain up to `τ` is the chain from
-  `Σ.F` to `τ`, with `fc_root` the block of slot `jexp τ` (the parent of the tip, from slot `3` on)
-  and the viable heads from there to the tip (`fgGood_frame`). -/
+  the finalized root `F = Σ.F` to the tip, with viable heads from slot `jexp τ` to `τ`
+  (`fgGood_frame`). -/
 
 namespace Consensus.Goldilocks.Witness.One
 
@@ -718,9 +718,8 @@ theorem payload_mem_attList (τ : Nat) : ∀ a ∈ (blk (τ + 1)).fgPayload, a �
 
 /-! ## The frames -/
 
-/-- A frame over the chain: the tree is the blocks of slots `f … τ`, `Φ.F` the block of slot
-`f`, which is also the fork-choice root, and the viable heads the blocks of slots
-`j … τ`. -/
+/-- A frame over the chain: the tree is the blocks of slots `f … τ`, the finalized root `Φ.F`
+is the block of slot `f`, and the viable heads are the blocks of slots `j … τ`. -/
 structure ChainFrame (Φ : N1.Frm) (f j τ : Nat) : Prop where
   tree : ∀ B, B ∈ Φ.tree ↔ ∃ m, f ≤ m ∧ m ≤ τ ∧ B = blk m
   F : Φ.F = blk f
@@ -755,8 +754,7 @@ theorem head_mem (h : ChainFrame Φ f j τ) {m : Nat} (h1 : j ≤ m) (h2 : m ≤
     blk m ∈ Φ.viableHeads :=
   (h.heads _).2 ⟨m, h1, h2, rfl⟩
 
-/-- The viable tree of a domain holding the tip and inside the tree: the blocks from the
-fork-choice root to the tip. -/
+/-- The domain's blocks from slot `j` to the tip are in its viable tree if it holds the tip. -/
 theorem mem_viableTree (h : ChainFrame Φ f j τ) {S : Set N1.Blk} (hS : blk τ ∈ S)
     {m : Nat} (h1 : j ≤ m) (h2 : m ≤ τ) (hm : blk m ∈ S) : blk m ∈ Φ.viableTree S :=
   ⟨hm, by rw [h.F]; exact h.anc le_rfl (h.fj.trans h1) h2, blk τ, hS,
@@ -764,7 +762,7 @@ theorem mem_viableTree (h : ChainFrame Φ f j τ) {S : Set N1.Blk} (hS : blk τ 
     h.anc (by have := h.fj; omega) h2 le_rfl⟩
 
 /-- The viable tree of a domain holding the tip and inside the tree contains every block of the
-tree in the domain: the fork-choice root is `Σ.F`. -/
+tree in the domain, down to the finalized root `F`. -/
 theorem mem_viableTree' (h : ChainFrame Φ f j τ) {S : Set N1.Blk} (hS : blk τ ∈ S)
     {m : Nat} (h1 : f ≤ m) (h2 : m ≤ τ) (hm : blk m ∈ S) : blk m ∈ Φ.viableTree S :=
   ⟨hm, by rw [h.F]; exact h.anc le_rfl h1 h2, blk τ, hS, h.head_mem h.jτ le_rfl,

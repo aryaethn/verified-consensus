@@ -11,7 +11,7 @@ At every honest vote the read point has the lock invariant
 to the call's frame by `LockInv.callOK`), and the receipt's optimistic check and `try_vote`'s
 unlocking keep it (`LockInv.step_readPoint`). So the live lock blocks of the read point lie on
 one chain (`castAt_liveLockBlocks_chain`), and every live lock block of the read point or
-`fc_root` is compatible with every live lock block (`castAt_compatible_of_live`). No regime is
+`F` is compatible with every live lock block (`castAt_compatible_of_live`). No regime is
 assumed: the invariant holds at every reachable state. -/
 
 namespace Consensus.Goldilocks.AC
@@ -61,7 +61,7 @@ theorem castAt_liveLockBlocks_chain (hr : ACLocalRun (goldilocksAC sp FGP) H U t
   exact (castAt_readPoint_lockInv hr hini hy hc).liveBlocks_chain hr.coherent hΦ hΦU
 
 /-- **A read live lock is compatible with every live lock.** At an honest vote, a live lock
-block of the read point, or `fc_root`, is compatible with every live lock block of the read
+block of the read point, or `F`, is compatible with every live lock block of the read
 point; from starts up to the vote permission. -/
 theorem castAt_compatible_of_live (hr : ACLocalRun (goldilocksAC sp FGP) H U tr ini)
     (hini : ∀ y, VoteStart sp.genesisRoot (ini y))

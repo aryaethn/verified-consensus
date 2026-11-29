@@ -15,7 +15,7 @@ public section
 
 `ResetPremisesUpTo.reset_proposal_viable_at`, the growing form of the static
 `reset_proposal_viable` (`Healing/Outcome/SupplierViews`): the proposer honest through
-`t_u + hold`, the voter at its cast. The cast's `fc_root` is below the proposal
+`t_u + hold`, the voter at its cast. The cast's `F` is below the proposal
 (`reset_vote_root_below_proposal_at`), the proposal is in the voter's block tree as a current-slot
 block, and it is viable at the voter (`reset_vote_viable_above_old_or_covered_at`): every
 earlier high origin is below the proposal's parent (`reset_proposal_passes_at`). -/

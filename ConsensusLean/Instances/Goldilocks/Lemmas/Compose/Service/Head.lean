@@ -8,11 +8,11 @@ public section
 /-! # Goldilocks AC: the head reaches the record, and the confirmed tip is the record
 
 The fork-choice half of A1.6, at one AC state and a well-formed frame. `ac_head` walks the viable
-tree from the anchor (the deepest of the live lock blocks and `fc_root`) with the latest view. It
+tree from the anchor (the deepest of the live lock blocks and `F`) with the latest view. It
 ends at a descendant of a block `R` of the tree when the anchor is compatible with `R` and either
 `R` is at or below the anchor, or `R` is in the viable tree and a strict majority of the latest
 view's voters support it (`anc_acHead`): on the path from the anchor to `R`, the child towards `R`
-extends `fc_root` (the anchor is at least as deep as `fc_root`), is eligible by majority, and is
+extends `F` (the anchor is at least as deep as `F`), is eligible by majority, and is
 the best child, since a validator that supports a sibling cannot support it (the view's support is
 among its votes, and a non-equivocator has one vote). When the head extends the record's block,
 `ac_confirmed` is that block (`acConfirmed_eq`); when the tree holds no block named by the record,
@@ -95,7 +95,7 @@ theorem anc_acHead {A : ACState sp.n} {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {t 
     (Set.ncard_le_ncard (fun X hX => hX.1.1) hΦ.finite) fun X haX hXR hne => ?_
   obtain rfl | ⟨Y, hXY, hYR⟩ := Relation.ReflTransGen.cases_head_iff.1 hXR
   · exact absurd rfl hne
-  -- `Y`, the child of `X` towards `R`, extends `fc_root`
+  -- `Y`, the child of `X` towards `R`, extends `F`
   have hfY : Φ.Anc Φ.F Y := by
     rcases anc_total hΦ.coherent hRv.2.1 hYR with h | h
     · exact h

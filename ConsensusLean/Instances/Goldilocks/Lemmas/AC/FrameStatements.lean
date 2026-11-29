@@ -10,7 +10,7 @@ public section
 
 * G0.4 (frame): the viable ancestor exists and is unique (`viableAncestor_spec` and antisymmetry),
   a candidate is its own (`viableAncestor_self`), the viable tree is closed under ancestors down
-  to `fc_root` (from its definition), and the tree is parent-closed down to `Φ.F` (rootedness and
+  to `F` (from its definition), and the tree is parent-closed down to `Φ.F` (rootedness and
   coherence).
 * G0.3 (frame): a step adds exactly its block (`FrameStep.tree_eq`). Along a frame sequence in a
   coherent `U`, every frame is rooted (a step keeps the blocks that extend the new tip, and their

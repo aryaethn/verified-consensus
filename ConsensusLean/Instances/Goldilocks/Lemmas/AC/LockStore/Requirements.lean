@@ -6,7 +6,7 @@ public section
 
 /-! # Goldilocks AC: the interface requirements 1–3 (A0.6)
 
-The heads of the duties extend `fc_root` (the anchor does, and the walk only descends) and end in
+The heads of the duties extend `F` (the anchor does, and the walk only descends) and end in
 `viable_heads` when they start in the viable tree of their domain (a walk inside a viable tree
 whose domain is closed under ancestors stops only at a viable head: below any other block of it,
 the child towards a viable head is eligible, so there is a best child); the block for the FG is a

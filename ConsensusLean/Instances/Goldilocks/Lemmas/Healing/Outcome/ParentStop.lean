@@ -11,7 +11,7 @@ the frames, the proposal call and the agreement of the two vote views only, not 
 fault model:
 
 * `parent_mem_frame_of_children`: in a coherent universe holding a well-formed frame, a block with
-  two distinct children in the frame tree, both above `fc_root`, is in the tree above `fc_root`;
+  two distinct children in the frame tree, both above `F`, is in the tree above `F`;
 * `old_child_ineligible_of_views`: when the proposer's view and the voter's merged view agree
   (equivocators, voters, and supporters of the common blocks), a child of the duty head older
   than the proposal slot and viable in the proposer's frame is not eligible at the voter, since
@@ -24,8 +24,8 @@ open AC (ACParams Payload)
 variable {sp : ACParams}
 
 /-- **The parent of two viable children.** In a coherent `U` holding the well-formed frame `Φ`,
-a block `Q ∈ U` with two distinct children `P ≠ B` in `Φ.tree`, both above `fc_root`, is in
-`Φ.tree` above `fc_root`: a common ancestor of `B` and `P` in `U` is an ancestor of `Q`. -/
+a block `Q ∈ U` with two distinct children `P ≠ B` in `Φ.tree`, both above `F`, is in
+`Φ.tree` above `F`: a common ancestor of `B` and `P` in `U` is an ancestor of `Q`. -/
 theorem parent_mem_frame_of_children {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))}
     (hU : Coherent U) {Φ : AC.Frm sp.n (List (FG.Att sp.n))} (hΦ : FrameOK Φ)
     (hΦU : Φ.tree ⊆ U) {Q P B : AC.Blk sp.n (List (FG.Att sp.n))} (hQU : Q ∈ U)

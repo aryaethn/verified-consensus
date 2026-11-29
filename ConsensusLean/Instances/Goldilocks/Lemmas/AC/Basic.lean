@@ -118,8 +118,8 @@ theorem mem_of_anc {Φ : Frame n FGP ACP} {A B : Block n FGP ACP} (h : Φ.Anc A 
   · exact (Anc.mem h hAB).1
 
 /-- **G0.4 (frame), the viable ancestor exists.** In a well-formed frame, a block of the tree has
-a viable ancestor: the deepest (by slot) ancestor that is at or below `fc_root` or viable; `Φ.F`
-is one, and the ancestors of a block form a chain. -/
+a viable ancestor: the deepest (by slot) ancestor that is at or below the finalized root `Φ.F`
+or viable. The root is one candidate, and the ancestors of a block form a chain. -/
 private theorem exists_isViableAncestor {Φ : Frame n FGP ACP} (hΦ : FrameOK Φ) {B : Block n FGP ACP}
     (hB : B ∈ Φ.tree) : ∃ A, Φ.IsViableAncestor B A := by
   have hfin : {A | Φ.Anc A B ∧ Φ.AncestorCandidate A}.Finite :=
@@ -144,7 +144,7 @@ theorem viableAncestor_spec {Φ : Frame n FGP ACP} (hΦ : FrameOK Φ) {B : Block
   simp only [h, ↓reduceDIte]
   exact h.choose_spec
 
-/-- **G0.4 (frame), self.** A block of the tree that is viable or at or below `fc_root` is its own
+/-- **G0.4 (frame), self.** A block of the tree that is viable or at or below `F` is its own
 viable ancestor. -/
 theorem viableAncestor_self {Φ : Frame n FGP ACP} (hΦ : FrameOK Φ) {B : Block n FGP ACP}
     (hB : B ∈ Φ.tree)

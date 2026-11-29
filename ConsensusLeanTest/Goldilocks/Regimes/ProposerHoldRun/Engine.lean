@@ -8,6 +8,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.NoCol
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Emission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Schedule
+import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Unforgeable
 import all ConsensusLean.Lemmas.Model.Canonical.Events
 import all ConsensusLean.Lemmas.Model.Canonical.Inject
 import all ConsensusLean.Lemmas.Model.Truncate
@@ -281,8 +282,9 @@ theorem key1_vote_slot {i : Nat} {e : Ev S} (he : (rho S).events[i]? = some e) (
   have hconst : (rho12 S).point.ConstantFaults := Model.Run.retain_constant
   have hv' : (1 : Fin 5) ∉ (rho12 S).faultyAt 0 := by rw [rho12_faultyAt]; decide
   obtain ⟨k, -, ℓ, hc, em, hem, rfl⟩ :=
-    Simulation.released_vote_cut { S with vote := stock } (rho12 S) one_le_card hconst
-      rho12_valid hs hv' hv
+    Simulation.released_vote_cut_of { S with vote := stock } (rho12 S) one_le_card
+      rho12_valid hs (fun _ => hv')
+      (Simulation.preNode_releasable _ (rho12 S) one_le_card hconst rho12_valid hv') hv
   have hrun := Simulation.Test.goldilocksRun_of_at S (rho12 S) one_le_card hconst rho12_valid
   have hnc : Compose.NoCollRun (Simulation.digestOf { S with vote := stock } (rho12 S))
       (Simulation.simTrace { S with vote := stock } (rho12 S) one_le_card) := by

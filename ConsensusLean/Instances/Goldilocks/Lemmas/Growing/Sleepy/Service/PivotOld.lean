@@ -507,7 +507,7 @@ theorem proposal_best_toward_from {ini} (hrun : Growing.GoldilocksRun proposer d
       omega
   · -- an optimistic origin of label `s − 1`: its counted votes
     rw [Nat.add_sub_cancel] at hOp
-    have hW := optimistic_writer_votes_at hrun hnc hx hOp
+    have hW := writer_votes_at hrun hnc hx (Or.inr hOp)
     obtain ⟨ℓx, Ax, hpt, hslx, hsel, rfl⟩ := hOp
     have hsel' := hsel
     unfold AC.optimisticSelect at hsel'

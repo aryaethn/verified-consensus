@@ -24,11 +24,11 @@ suffix lemmas under the service from `ḡ` (`suffix_agree_from` and its siblings
   `s`) is sourced below a member of a label below `s`: a result written by the read has label at
   most `s − 2`, and an optimistic origin of label `s` is excluded (`proposal_no_optimistic_of`,
   `no_optimistic_before_held_row_of`);
-* `seeded_start_old`: the walk's start is below a member of the old family: `fc_root`
+* `seeded_start_old`: the walk's start is below a member of the old family: `F`
   (`seeded_reader_old`), or a live lock block, below the proposer's lock write of a label in
   `[r, s)`;
 * `seeded_vote_anchor`: a voter's anchor is below a block above the old family, or on `P`'s chain
-  above it: `fc_root` and the lock blocks of other slots are below members of the old family; a
+  above it: `F` and the lock blocks of other slots are below members of the old family; a
   lock of slot `s` is below an optimistic selection with an honest earlier supporter, so below
   `P`. -/
 
@@ -166,7 +166,7 @@ private theorem lockWithin_label_le (hrun : Growing.GoldilocksRun proposer dg H 
     exact h
 
 /-- **The start of the proposal walk of slot `s ≥ σ + 1` is below a member of the old family**,
-at a proposal at `t_s ∈ [t₁, b]`: `fc_root` by `seeded_reader_old`; a live lock block is below the
+at a proposal at `t_s ∈ [t₁, b]`: `F` by `seeded_reader_old`; a live lock block is below the
 proposer's lock write of the lock's slot, of a label in `[r, s)` (`SeededRun.live_label`,
 `proposal_locks_slot_of`), so below a member of the old family (`old_cover`). -/
 theorem seeded_start_old
@@ -213,7 +213,7 @@ theorem seeded_start_old
 
 /-- **A voter's anchor is below a block above the old family, or on `P`'s chain above it**, at a
 vote of slot `s ≥ σ + 1` at a time in `[t₁, b]` whose earlier slot-`s` votes by nodes honest at
-them are `P`: `fc_root` is below a member of the old family (`seeded_reader_old`); a lock block of
+them are `P`: `F` is below a member of the old family (`seeded_reader_old`); a lock block of
 another slot is below the voter's lock write of a label in `[r, s)`, below a member of the old
 family; a lock of slot `s` is below an optimistic selection, supported by an honest earlier voter
 of slot `s`, whose vote is `P`. -/

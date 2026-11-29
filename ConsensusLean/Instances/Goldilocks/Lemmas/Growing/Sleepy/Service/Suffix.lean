@@ -35,7 +35,7 @@ variable {sp : ACParams}
 /-- The premises of the suffix lemmas, read in the prefix through the time `d` of a slot-`s` vote
 (the proposer honest at `t_s + Δ`, the voter at its vote), under the service from `a` with its
 catch-up before `a + κ ≤ t_{s−1}`: the proposer and the voter are honest at `d`, the proposal and
-the vote are calls of the prefix, the service runs through `min b d`, and the voter's `fc_root`
+the vote are calls of the prefix, the service runs through `min b d`, and the voter's `F`
 and head height floor are bounded by `Q` inside the prefix's honest blocks. -/
 private theorem suffix_lift_from {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {a κ b : Time} (hsync : SleepyServiceFrom tr H ΔF a κ b)
@@ -100,7 +100,7 @@ private theorem suffix_lift_from {ini} (hrun : Growing.GoldilocksRun proposer dg
   · rw [hst] at hB ⊢
     exact hflQ B hB (hQB.mono hsub)
 
-/-- The voter's `fc_root` is below `Q`, every held descendant of `Q` is viable, and `0 < s`,
+/-- The voter's `F` is below `Q`, every held descendant of `Q` is viable, and `0 < s`,
 from the old origins (the genesis case): every old origin of the prefix through the vote is
 below `Q` (`proposal_walk_passes_old_at`), giving the root bound (`vote_fcRoot_old_of`) and
 descendant viability (`vote_viable_of`). -/
@@ -281,7 +281,7 @@ theorem suffix_agree_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini
     hy hcy hes hib hjb (genesis_start hs0) hfcQ hflQ
 
 /-- **No old child of `Q` is eligible at the voter** under growing faults, under the service from
-`a` with its catch-up before `a + κ ≤ t_{s−1}`, given that the voter's `fc_root` is below `Q` and
+`a` with its catch-up before `a + κ ≤ t_{s−1}`, given that the voter's `F` is below `Q` and
 its head height floor is at most the height of every block of its tree above `Q` (the proposer
 honest at `t_s + Δ`, the voter at its vote). -/
 theorem old_child_ineligible_from {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
@@ -344,7 +344,7 @@ theorem old_child_ineligible_at {ini} (hrun : Growing.GoldilocksRun proposer dg 
     hviab hy hcy hes hib hjb (genesis_start hs0) hfcQ hflQ hBv hBQ hBs
 
 /-- **`P` is in the voter's viable voter block tree** under growing faults, under the service from
-`a` with its catch-up before `a + κ ≤ t_{s−1}`, given that the voter's `fc_root` is below `Q` and
+`a` with its catch-up before `a + κ ≤ t_{s−1}`, given that the voter's `F` is below `Q` and
 its head height floor is at most the height of every block of its tree above `Q` (the proposer
 honest at `t_s + Δ`, the voter at its vote). -/
 theorem proposal_at_voter_from {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)

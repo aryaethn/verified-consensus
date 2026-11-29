@@ -188,11 +188,7 @@ theorem result_writer {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U T ini)
       ∃ Hv ∈ U, Hv.root = v.head ∧ Anc U C Hv ∧
         (Hv.root = sp.genesisRoot ∨ ∃ k, T.AcceptAt X k Hv ∧ T.time k < sp.ts s + 2 * sp.Δ) := by
   obtain ⟨ℓX, ⟨hcX, htick, -, -⟩, -, rfl⟩ := hR
-  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
-  have hts : sp.ts (s + 1 : Nat) = sp.ts s + 4 * sp.Δ := by
-    simp only [ACParams.ts]; push_cast; ring
-  have hΦXU : ℓX.frame.tree ⊆ U := by
-    rcases hr.frameLaw X hX i₀ ℓX hcX with ⟨-, Φ₀, -, -, h⟩ | ⟨j, ℓ', -, -, -, h⟩ <;> exact h.1.2
+  have hΦXU := (AC.frameIn_of_callAt hr hX hcX).2
   rintro v ⟨hvp, -, hvres, R, hR, hRr, hCR⟩
   have hvs : v.slot = s := AC.state_pool_slotU sp hr.toU hini hX i₀ s v hvp
   -- the stamps of the vote and of its head are before `t_s + 2Δ`
@@ -205,20 +201,10 @@ theorem result_writer {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U T ini)
       · exact absurd hvres (by simp [AC.ETime.of])
       · exact max_lt_iff.1 hvres
   refine ⟨hvs, ?_, R, hΦXU hR, hRr, Anc.mono hΦXU hCR, ?_⟩
-  · rcases AC.pool_origin hr hini hX i₀ v (by rw [hvs]; exact hvp) with
-      ⟨k, -, hsend, hst, hsl⟩ | ⟨k, -, ℓk, hck, -, hst, B, hB, hvB⟩
-    · rw [hst, AC.etime_of_lt_of] at hvst
-      exact ⟨k, hsend, (AC.ts_le_iff_le_slot sp (hr.time_nonneg k) s).2
-        (by rw [← hvs]; exact_mod_cast hsl), hvst⟩
-    · -- a restart's vote is of a block of slot at most `slot(t_k) ≤ s`, so of slot below `s`
-      exfalso
-      rw [hst, AC.etime_of_lt_of] at hvst
-      have hBv := (AC.frame_validPayloadU sp hr.toU hX hck B hB).1 v hvB
-      have hBs := AC.frame_slot_leU sp hr.toU hX hck B hB
-      have : ¬ ((s + 1 : Nat) : Int) ≤ sp.slot (T.time k) := fun h => by
-        have := (AC.ts_le_iff_le_slot sp (hr.time_nonneg k) _).2 h
-        rw [hts] at this; linarith only [this, hvst, hΔ]
-      omega
+  · obtain ⟨k, -, hsend, hst, hsl⟩ := AC.pool_origin_sentU hr.toU hini hX i₀ v (hvs ▸ hvp)
+    rw [hst, AC.etime_of_lt_of] at hvst
+    exact ⟨k, hsend, (AC.ts_le_iff_le_slot sp (hr.time_nonneg k) s).2
+      (by rw [← hvs]; exact_mod_cast hsl), hvst⟩
   · rcases frame_anc_acceptedU hr.toU hX i₀ ℓX hcX R hR R Relation.ReflTransGen.refl with
       hg | ⟨k, hk, hacc⟩
     · exact Or.inl hg
@@ -258,22 +244,15 @@ theorem optimistic_writer_votes {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) 
       | cases hsel
       | exact not_le.1 fun h' => h (Or.inr (Or.inr (Or.inl h')))
   rw [hsl] at hti
-  have hΦU : ℓx.frame.tree ⊆ U := by
-    rcases hr.frameLaw x hx i₀ ℓx hc with ⟨-, Φ₀, -, -, h⟩ | ⟨j, ℓ', -, -, -, h⟩ <;> exact h.1.2
+  have hΦU := (AC.frameIn_of_callAt hr hx hc).2
   rintro v ⟨hvA, R, hR, hRr, hCR⟩
   have hv1 := AC.optimisticPoint_pool_postU hr.toU hx hp s hvA
   have hvs : v.slot = s := AC.state_pool_slotU sp hr.toU hini hx (i₀ + 1) s v hv1
   refine ⟨hvs, ?_, R, hΦU hR, hRr, Anc.mono hΦU hCR, ?_⟩
-  · rcases AC.pool_origin hr hini hx (i₀ + 1) v (by rw [hvs]; exact hv1) with
-      ⟨k, hk, hsend, -, hsl'⟩ | ⟨k, hk, ℓk, hck, -, -, B, hB, hvB⟩
-    · exact ⟨k, hsend, (AC.ts_le_iff_le_slot sp (hr.time_nonneg k) s).2
-        (by rw [← hvs]; exact_mod_cast hsl'), lt_of_le_of_lt (hr.time_mono (by omega)) hti⟩
-    · -- a restart's vote is of a block of slot at most `slot(t_k) ≤ s`, so of slot below `s`
-      exfalso
-      have hBv := (AC.frame_validPayloadU sp hr.toU hx hck B hB).1 v hvB
-      have hBs := AC.frame_slot_leU sp hr.toU hx hck B hB
-      have := AC.slot_mono sp (hr.time_nonneg k) (hr.time_mono (show k ≤ i₀ by omega))
-      omega
+  · obtain ⟨k, hk, hsend, -, hsl'⟩ :=
+      AC.pool_origin_sentU hr.toU hini hx (i₀ + 1) v (hvs ▸ hv1)
+    exact ⟨k, hsend, (AC.ts_le_iff_le_slot sp (hr.time_nonneg k) s).2
+      (by rw [← hvs]; exact_mod_cast hsl'), (hr.time_mono (Nat.le_of_lt_succ hk)).trans_lt hti⟩
   · rcases frame_anc_acceptedU hr.toU hx i₀ ℓx hc R hR R Relation.ReflTransGen.refl with
       hg | ⟨k, hk, hacc⟩
     · exact Or.inl hg

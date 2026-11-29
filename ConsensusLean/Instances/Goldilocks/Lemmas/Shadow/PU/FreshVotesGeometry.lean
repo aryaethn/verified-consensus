@@ -31,50 +31,6 @@ variable {sp : ACParams}
   {ini : Fin sp.n → (goldilocksNode sp).State}
 variable {hold : Time}
 
-/-- A viable head transfers between warm frames whenever the receiving tree holds it.
-(`FrameWindow.viableHead_transfer_at` over the shadow run and `Generic.FrameWindow`). -/
-theorem viableHead_transfer_at {lo hi : Time} {M : Nat}
-    {isTop : Prop} {J : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hframe : Generic.FrameWindow tr H lo hi M isTop J)
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : Compose.NoCollRun dg tr) {y z : Fin sp.n} {i c : Nat}
-    (hy : y ∈ H (tr.time i)) (hz : z ∈ H (tr.time c))
-    (hf : (H (tr.time i))ᶜ.ncard < 2 * sp.toParams.fg.q - sp.n)
-    (hilo : lo ≤ tr.time i) (hihi : tr.time i ≤ hi)
-    (hclo : lo ≤ tr.time c) (hchi : tr.time c ≤ hi)
-    {Q : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hv : Q ∈ (Node.frame (tr.state z c)).viableHeads)
-    (hQ : Q ∈ (Node.frame (tr.state y i)).tree) :
-    Q ∈ (Node.frame (tr.state y i)).viableHeads := by
-  have hct := hrun.time_nonneg c
-  have hbc : ∀ q < c, tr.time q ≤ tr.time c := fun q hq => hrun.time_mono hq.le
-  rw [Node.frame_eq, Store.toFrame_viableHeads] at hv
-  obtain ⟨hQz, -, hvz⟩ := hv
-  have hwz := (tr.state z c).fg.viable_witness (hframe.M_eq z c hz hclo hchi)
-    (hframe.top_iff z c hz hclo hchi) (hframe.root_eq z c hz hclo hchi) hvz
-  have hW := Healing.windowWitness_of_frameWindow hrun hnc hframe hz hQz
-    ⟨hwz.1, fun ht he => (hwz.2 ht he).mono (Compose.Growing.tree_held_at hct hz hbc)⟩
-  rw [Node.frame_eq, Store.toFrame_tree] at hQ
-  rw [Node.frame_eq, Store.toFrame_viableHeads]
-  exact ⟨hQ.1, hQ.2, (hW.held y i hy hilo hihi hf hQ.1).2⟩
-
-/-- `viableHead_transfer_at` between the frames of two calls inside the window. -/
-theorem viableHead_transfer_call_at {lo hi : Time} {M : Nat}
-    {isTop : Prop} {J : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hframe : Generic.FrameWindow tr H lo hi M isTop J)
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : Compose.NoCollRun dg tr) {x w : Fin sp.n} {j q : Nat}
-    {ellx ellw : ACLabel (goldilocksNode sp)} {W : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hx : x ∈ H (tr.time j)) (hw : w ∈ H (tr.time q))
-    (hm : (H (tr.time j))ᶜ.ncard < 2 * sp.toParams.fg.q - sp.n)
-    (hjl : lo ≤ tr.time j) (hjh : tr.time j ≤ hi) (hql : lo ≤ tr.time q) (hqh : tr.time q ≤ hi)
-    (hcx : tr.projAC.CallAt x j ellx) (hcw : tr.projAC.CallAt w q ellw)
-    (hv : W ∈ ellw.frame.viableHeads) (hW : W ∈ ellx.frame.tree) :
-    W ∈ ellx.frame.viableHeads := by
-  rw [Compose.Growing.frame_of_projAC_at hrun hx hcx] at hW ⊢
-  rw [Compose.Growing.frame_of_projAC_at hrun hw hcw] at hv
-  exact viableHead_transfer_at hframe hrun hnc hx hw hm hjl hjh hql hqh hv hW
-
 /-- A frozen competing child reflects into the actual proposer's full viable tree.
 (`FrameWindow.frozen_competitor_reflect_at` over the shadow run and `Generic.FrameWindow`). -/
 theorem frozen_competitor_reflect_at {g ΔF b : Time} {s₀ s M : Nat}

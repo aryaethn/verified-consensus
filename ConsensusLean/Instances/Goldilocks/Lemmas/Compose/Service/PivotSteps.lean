@@ -23,7 +23,7 @@ public section
 /-! # Goldilocks under `Sleepy`: the steps of the pivot of an honest proposal
 
 The steps of the growing-fault pivot (`Growing/Sleepy/Service/PivotWalk`): the proposal's rows,
-`fc_root` and locks below the old origins (`proposal_rows_old_of`, `proposal_fcRoot_old_of`,
+`F` and locks below the old origins (`proposal_rows_old_of`, `proposal_fcRoot_old_of`,
 `proposal_lock_below`), its anchor (`proposal_anchor_old_of`), a voter's anchor cases
 (`vote_anchor_cases_of_old`, with `honest_eq_proposal_of_root`), and the viability of the suffix
 (`proposal_suffix_viable_of`). -/
@@ -114,9 +114,8 @@ theorem proposal_rows_old_of {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     obtain rfl : l = s := by omega
     exact absurd hOp
       (proposal_no_optimistic_of hrun hnc hP hfK hp hc hcall hti z hz c (by omega) C CV)
-/-- **The proposer's `fc_root` is below an old origin, or genesis**
-(`F ≤ fc_root ≤ D_s` at the proposal read), from the sources of its honest attestations
-(`proposal_rows_old_of`). -/
+/-- **The proposer's finalized root `F` is genesis or below an old origin**, from the sources of
+its honest attestations (`proposal_rows_old_of`). -/
 theorem proposal_fcRoot_old_of {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) (hf : 2 * Hᶜ.ncard < sp.n)
     {p : Fin sp.n} (hp : p ∈ H) {s i : Nat}
@@ -158,7 +157,7 @@ theorem proposal_lock_below {ini} (hrun : GoldilocksRun proposer dg H tr ini)
 /-- **The proposal's anchor is below an old origin, or genesis** ("both
 unlocked anchors are `≤ D_s`"): a live lock block sits below an origin before `t_s` of a slot
 below `s` (`proposal_locks_slot_of`), which is old (a regular origin of label `s − 1` is written at
-`t_s + 2Δ`); `fc_root` by `proposal_fcRoot_old_of`. -/
+`t_s + 2Δ`); `F` by `proposal_fcRoot_old_of`. -/
 theorem proposal_anchor_old_of {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) (hfault : 2 * Hᶜ.ncard < sp.n)
     {p : Fin sp.n} (hp : p ∈ H) {s i : Nat}
@@ -221,7 +220,7 @@ theorem vote_anchor_cases_of_old {ini} (hrun : GoldilocksRun proposer dg H tr in
   generalize AC.getAnchor sp e.readPoint ℓy.frame (tr.time j) = a at hat haS ⊢
   rcases haS with ⟨-, l', ⟨l, hl, B, hB, hBr, -, rfl⟩, hl'r⟩ | haf
   swap
-  · -- `fc_root` is below an old origin, or genesis
+  · -- `F` is below an old origin, or genesis
     left
     rw [Set.mem_singleton_iff.1 haf]
     rcases vote_fcRoot_old_of hrun hnc hf hs0 hy hcy hes K hPK hsize hfK hyK with hg | ⟨O, hO, hfO⟩
@@ -301,7 +300,7 @@ theorem proposal_suffix_viable_of {ini} (hrun : GoldilocksRun proposer dg H tr i
   obtain ⟨hΦ, hΦU⟩ := AC.frameIn_of_callAt hr hp hc
   have hXt : X ∈ ℓp.frame.tree := mem_of_anc_left hDX hDt
   have hDXU : Anc (tr.HonestBlocks H) D X := Anc.mono hΦU hDX
-  -- `fc_root` is genesis or below an old origin, below `D`
+  -- `F` is genesis or below an old origin, below `D`
   have hfX : ℓp.frame.Anc ℓp.frame.F X := by
     refine AC.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 ?_ hXt
     rcases proposal_fcRoot_old_of hrun hnc hf hp hc hcall hd hti hP hfK with hg | ⟨O, hO, hfO⟩

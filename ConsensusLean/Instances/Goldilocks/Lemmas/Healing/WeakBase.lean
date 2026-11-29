@@ -2,11 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.Sleepy
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Defs
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Frame
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
-import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Reset
-import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Handlers
 
 public section
 
@@ -15,11 +11,6 @@ public section
 A store's finality update never lowers its cached `h_j` (`updateFinality_hj_le`). -/
 
 namespace Consensus.Goldilocks.Healing
-
-open AC (ACParams Payload)
-
-variable {sp : ACParams}
-  {tr : GoldilocksTrace sp} {H : Set (Fin sp.n)}
 
 theorem updateFinality_hj_le {P : Params} {ACP : Type}
     (st : Store P ACP) (σ : FG.ChainState P.n) : st.hj ≤ (st.updateFinality σ).hj := by

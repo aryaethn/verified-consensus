@@ -10,14 +10,9 @@ public section
 
 /-! # The key lag between two reachable stores
 
-A source store `x` and a receiver store `z` whose trees lie in a coherent `U`. If every block of
-`x` at or above `h_max(z)` reaches `z` (relay), then the milestone key of `x` is at most that of
-`z` (`key_le_of_relay`): the `h_max` carrier reaches `z`, so `h_max(z) = h_max(x)` when
-`h_max(z) ≤ h_max(x)`; at a top frame of `x` the block caching `h_j(x)` and its `J` reach `z`, and
-a lower `h_j(z)` would put `Σ.F(z)` below `J(x)` (store-level G1.2), against `JMax`.
-
-Run facts enter only as premises (held-attestation safety, the relay, and the parent closure of
-the receiver's tree inside `U`), so readers honest at different cuts instantiate the same proof. -/
+The maximum-height carrier forces a tie unless the receiver is already ahead. On a tie,
+the source's top-frame carrier relays along with its justification, so `JMax` rules out a lower
+receiver justification height. -/
 
 namespace Consensus.Goldilocks.Healing
 
@@ -43,13 +38,10 @@ theorem key_le_of_relay {acp₀ : A.Payload} {stx stz : Store P A.Payload}
   obtain ⟨-, -, -, -, hgez, -, -⟩ := Store.cache_invariants _ _ _ _ hRz
   by_cases hlt : stx.hmax < stz.hmax
   · split_ifs <;> omega
-  have hle : stz.hmax ≤ stx.hmax := not_lt.mp hlt
-  have hheld' : ∀ {B : NodeBlock P A.Payload}, B ∈ stx.tree → stx.hmax ≤ (stx.σ B.root).h →
-      B ∈ stz.tree := fun hB hh => hheld _ hB (hle.trans hh)
   have hσ : ∀ {B : NodeBlock P A.Payload}, B ∈ stz.tree → B ∈ stx.tree →
       stz.σ B.root = stx.σ B.root :=
     fun hBz hBx => Healing.Store.σ_eq_of_mem hRz hRx hU.1 hsubz hsubx hBz hBx
-  have hBhz := hheld' hBh hBhh.ge
+  have hBhz := hheld Bh hBh (by omega)
   have heq : stz.hmax = stx.hmax := by
     have := hgez Bh hBhz
     rw [hσ hBhz hBh] at this
@@ -58,15 +50,15 @@ theorem key_le_of_relay {acp₀ : A.Payload} {stx stz : Store P A.Payload}
   have htop : stx.hmax = stx.hj + 1 → stz.hmax = stz.hj + 1 := by
     intro htx
     have hBjh := Healing.Store.hj_lt_h hRx hBj
-    have hBjz := hheld' hBj (by omega)
-    obtain ⟨E, hE, hEr, hEB, -⟩ := Goldilocks.Store.J_entry_hj P A.Payload hRx hBj
+    have hBjz := hheld Bj hBj (by omega)
+    obtain ⟨E, hE, hEr, hEB, hentry⟩ := Goldilocks.Store.J_entry_hj P A.Payload hRx hBj
     obtain rfl : E = stx.J := hU.1 (hsubx hE) (hsubx hJx) (hEr.trans hBjJ)
     have hJz : stx.J ∈ stz.tree := mem_of_anc (hancz _ _ (hEB.mono hsubx) hBjz) hBjz
-    have hJh := Healing.Store.J_height_le hRx hBj hJx hBjJ.symm
     by_contra hn
-    have hzlt : stz.hj < stx.hj := by omega
+    have hJh : stz.hj < (stx.σ stx.J.root).h := by
+      rcases hentry with ⟨-, hzero⟩ | ⟨hh, -⟩ <;> omega
     have hFJ := hancz _ _ ((Healing.Store.F_anc_of_hj_lt_of_safe hRz hRx hU hsubz hsubx
-      hV hsafe hJx (by rw [hBjhj] at hJh; omega)).mono hsubx) hJz
+      hV hsafe hJx hJh).mono hsubx) hJz
     have hσj := hσ hBjz hBj
     have := (jMax_iff _).mp (jMax_of_reachable hRz) Bj hBjz _ hJz (by rw [hσj, hBjJ]) hFJ
     rw [hσj] at this

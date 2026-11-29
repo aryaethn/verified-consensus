@@ -64,16 +64,6 @@ theorem mem_growth (l : List (FG.Att P.n)) (n : NodeState N) {a : FG.Att P.n}
   simp only [List.drop_left] at ha
   exact hdl a ha
 
-/-- Processing at most one attestation grows the pool by it exactly when it is new. -/
-theorem growth_toList (o : Option (FG.Att P.n)) (n : NodeState N) :
-    (o.toList.foldl (fun n a => (Node.onAttestation n a).1) n).fg.atts.drop n.fg.atts.length =
-      o.toList.filter (fun a => a ∉ n.fg.atts) := by
-  cases o with
-  | none => simp
-  | some a =>
-    by_cases ha : a ∈ n.fg.atts <;>
-      simp [Node.onAttestation, Store.onAttestation, ha]
-
 /-- Processing fresh distinct attestations appends them. -/
 theorem foldl_onAttestation_fresh (d : List (FG.Att P.n)) (n : NodeState N)
     (hd : ∀ a ∈ d, a ∉ n.fg.atts) (hnd : d.Nodup) :

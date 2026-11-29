@@ -22,7 +22,7 @@ variable {P : Params} {A : NodeAC P} {proposer : Nat → Fin P.n}
 
 /-- **S3 over sources `G`, with frozen witnesses in `T`**: a block `B` of the honest blocks,
 compatible with every source of the node's honest rows at heights `≥ h_j` (sources pairwise
-compatible), is in the viable tree of `T` or at or below `fc_root`, when `T` is a part of the
+compatible), is in the viable tree of `T` or at or below `F`, when `T` is a part of the
 node's frame tree closed under ancestors and `B` and every source above `Σ.F` have witnesses in
 `T` above them. -/
 theorem viable_of_frozen_witnesses (hr : Node.LocalRun proposer dg H sg tr ini)
@@ -51,7 +51,7 @@ theorem viable_of_frozen_witnesses (hr : Node.LocalRun proposer dg H sg tr ini)
     omega
   have hJ := J_compatible hr hfg hf hy hsrc hGB hB
   set st := (tr.state y i).fg with hst
-  -- `Σ.J` and `Σ.F` (the fork-choice root) are compatible with `B`
+  -- `Σ.J` and the finalized root `Σ.F` are compatible with `B`
   have hF : Compatible (tr.HonestBlocks H) st.F B := by
     rcases hJ with h | h
     · exact Or.inl ((hFJ.mono hsU).trans h)

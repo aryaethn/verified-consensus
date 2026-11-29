@@ -46,7 +46,7 @@ private theorem relayed_held_window {ini}
 
 /-- Votes for an incompatible block released by a writer while honest occupy seats of an update
 disjoint from its result's supporters, under windowed service. -/
-private theorem relayed_against_window {ini}
+theorem relayed_against_window {ini}
     (hr : Goldilocks.Growing.ACLocalRun (goldilocksAC sp FGP) H U tr ini)
     {a b : Time} {s : Nat} (hsvc : ServiceWindowBefore H U a b tr) (ha : a ≤ sp.ts s)
     {X Y : Fin sp.n} {c : Nat} {ℓ : ACLabel (goldilocksAC sp FGP)}

@@ -857,6 +857,15 @@ theorem createAtt_val {n : Nat} {Λ Λ' : FG.Record} {v : Fin n} {σ : FG.ChainS
     {a : FG.Att n} (h : Λ.createAtt v σ = some (a, Λ')) : a.val = v := by
   exact (FG.Record.createAtt_some h).1
 
+private theorem signingWitness {sp : AC.ACParams} {st : State sp binding} {a : FG.Att sp.n}
+    (h : fgSigned st = some a) : ∃ C Λ', (Node.acToFG st.node st.now).2.2 = some C ∧
+      (Node.acToFG st.node st.now).1.fg.attest (Node.acToFG st.node st.now).1.record
+        st.self C = some (a, Λ') := by
+  rw [fgSigned_eq] at h
+  simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+  obtain ⟨C, hC, ⟨a', Λ'⟩, ha, rfl⟩ := h
+  exact ⟨C, Λ', hC, ha⟩
+
 /-- Every attestation body queued in `outbox`, and every attestation in `held`, is the node's
 own and satisfies `signed`. -/
 private def Queued {sp : AC.ACParams}
@@ -864,45 +873,45 @@ private def Queued {sp : AC.ACParams}
   (∀ w, Body.att w ∈ st.outbox → ∃ a, w = encodeAtt a ∧ a.val = st.self ∧ signed a) ∧
     ∀ a ∈ st.held, a.val = st.self ∧ signed a
 
+private theorem queued_mono {sp : AC.ACParams}
+    {st : State sp binding}
+    {p q : FG.Att sp.n → Prop} (h : Queued st p) (hp : ∀ a, p a → q a) : Queued st q :=
+  ⟨fun w hw => (h.1 w hw).imp fun a ⟨he, hv, ha⟩ => ⟨he, hv, hp a ha⟩,
+    fun a ha => ⟨(h.2 a ha).1, hp a (h.2 a ha).2⟩⟩
+
 private theorem poll_queued {sp : AC.ACParams}
     (st : State sp binding) (t : Time)
     (release : Fin sp.n → Time → Bool) {signed : FG.Att sp.n → Prop} (h : Queued st signed) :
-    let p := fun a => signed a ∨ st.fgDue = true ∧ ∃ C Λ',
-      (Node.acToFG st.node st.now).2.2 = some C ∧
-      (Node.acToFG st.node st.now).1.fg.attest
-        (Node.acToFG st.node st.now).1.record st.self C = some (a, Λ')
+    let p := fun a => signed a ∨ st.fgDue = true ∧ fgSigned st = some a
     Queued (poll st t release).1 p ∧ ∀ w cs, (poll st t release).2 = some (.att w, cs) →
       ∃ a, w = encodeAtt a ∧ cs = [] ∧ a.val = st.self ∧ p a := by
-  dsimp only
-  let p := fun a => signed a ∨ st.fgDue = true ∧ ∃ C Λ',
-    (Node.acToFG st.node st.now).2.2 = some C ∧
-    (Node.acToFG st.node st.now).1.fg.attest
-      (Node.acToFG st.node st.now).1.record st.self C = some (a, Λ')
-  have hold : Queued st p :=
-    ⟨fun w hw => (h.1 w hw).imp fun _ ⟨hw, hv, hs⟩ => ⟨hw, hv, Or.inl hs⟩,
-      fun a ha => ⟨(h.2 a ha).1, Or.inl (h.2 a ha).2⟩⟩
+  let p := fun a => signed a ∨ st.fgDue = true ∧ fgSigned st = some a
+  have hold : Queued st p := queued_mono h (fun _ => Or.inl)
   have hpre : Queued (if st.fgDue then fgUpdate st release else st) p := by
     split
     · rename_i hd
-      simp only [fgUpdate_eq st release]
-      split
-      · exact hold
-      · rename_i C hC
-        split
-        · exact hold
-        · rename_i a Λ' ha
-          have hfresh : p a := Or.inr ⟨hd, C, Λ', hC, ha⟩
-          split
-          · refine ⟨fun w hw => ?_, hold.2⟩
-            rcases List.mem_append.mp hw with hw | hw
-            · exact hold.1 w hw
-            · have hw' : w = encodeAtt a := Body.att.inj (List.mem_singleton.mp hw)
-              exact ⟨a, hw', createAtt_val ha, hfresh⟩
-          · refine ⟨hold.1, fun b hb => ?_⟩
-            rcases List.mem_append.mp hb with hb | hb
-            · exact hold.2 b hb
-            · obtain rfl := List.mem_singleton.mp hb
-              exact ⟨createAtt_val ha, hfresh⟩
+      have hfresh (a) (ha : a ∈ (fgSigned st).toList) : a.val = st.self ∧ p a := by
+        have hs := Option.mem_toList.mp ha
+        obtain ⟨_, _, _, hatt⟩ := signingWitness hs
+        exact ⟨createAtt_val hatt, Or.inr ⟨hd, hs⟩⟩
+      constructor
+      · intro w hw
+        rw [fgUpdate_outbox] at hw
+        rw [fgUpdate_self]
+        rcases List.mem_append.mp hw with hw | hw
+        · exact hold.1 w hw
+        split at hw
+        · obtain ⟨a, ha, he⟩ := List.mem_map.mp hw
+          exact ⟨a, (Body.att.inj he).symm, hfresh a ha⟩
+        · exact absurd hw List.not_mem_nil
+      · intro a ha
+        rw [fgUpdate_held] at ha
+        rw [fgUpdate_self]
+        rcases List.mem_append.mp ha with ha | ha
+        · exact hold.2 a ha
+        split at ha
+        · exact absurd ha List.not_mem_nil
+        · exact hfresh a ha
     · exact hold
   have hself : (if st.fgDue then fgUpdate st release else st).self = st.self := by
     split
@@ -919,12 +928,6 @@ private theorem poll_queued {sp : AC.ACParams}
       obtain ⟨a, hw, hv, hs⟩ := hpre.1 w (by rw [he]; exact List.mem_cons_self)
       exact ⟨a, hw, rfl, hv.trans hself, hs⟩
 
-private theorem queued_mono {sp : AC.ACParams}
-    {st : State sp binding}
-    {p q : FG.Att sp.n → Prop} (h : Queued st p) (hp : ∀ a, p a → q a) : Queued st q :=
-  ⟨fun w hw => (h.1 w hw).imp fun a ⟨he, hv, ha⟩ => ⟨he, hv, hp a ha⟩,
-    fun a ha => ⟨(h.2 a ha).1, hp a (h.2 a ha).2⟩⟩
-
 /-- **The batch poll's attestation candidates.** Every attestation body a batch poll emits, its
 ordinary emission or a flushed held attestation, is the node's own and either satisfied `signed`
 before the poll or was generated by this poll's FG update; the queues it leaves keep the same
@@ -932,25 +935,10 @@ property. Forwarding and vote envelopes are not attestation bodies. -/
 private theorem pollBatch_queued {sp : AC.ACParams}
     (st : State sp binding) (t : Time)
     (release : Fin sp.n → Time → Bool) {signed : FG.Att sp.n → Prop} (h : Queued st signed) :
-    let p := fun a => signed a ∨ st.fgDue = true ∧ ∃ C Λ',
-      (Node.acToFG st.node st.now).2.2 = some C ∧
-      (Node.acToFG st.node st.now).1.fg.attest
-        (Node.acToFG st.node st.now).1.record st.self C = some (a, Λ')
+    let p := fun a => signed a ∨ st.fgDue = true ∧ fgSigned st = some a
     Queued (pollBatch st t release).1 p ∧ ∀ w cs, (Body.att w, cs) ∈ (pollBatch st t release).2 →
       ∃ a, w = encodeAtt a ∧ cs = [] ∧ a.val = st.self ∧ p a := by
   dsimp only
-  have hsig : ∀ (u : State sp binding) a, (∃ C Λ', (Node.acToFG u.node u.now).2.2 = some C ∧
-      (Node.acToFG u.node u.now).1.fg.attest (Node.acToFG u.node u.now).1.record u.self C =
-        some (a, Λ')) ↔ fgSigned u = some a := by
-    intro u a
-    rw [fgSigned_eq]
-    constructor
-    · rintro ⟨C, Λ', hC, ha⟩
-      simp [hC, ha]
-    · intro h
-      simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-      obtain ⟨C, hC, ⟨a', Λ'⟩, ha, rfl⟩ := h
-      exact ⟨C, Λ', hC, ha⟩
   set st₀ := if (release st.self st.now && st.ticked) = true then heldDrain st else st with hst₀
   have hflush : Queued st₀ signed := by
     rw [hst₀]
@@ -966,17 +954,10 @@ private theorem pollBatch_queued {sp : AC.ACParams}
     · exact ⟨rfl, rfl, rfl⟩
   obtain ⟨hself, hdue, hfg⟩ := hfields
   have hpoll := poll_queued st₀ t release hflush
-  have himp : ∀ a, (signed a ∨ st₀.fgDue = true ∧ ∃ C Λ',
-      (Node.acToFG st₀.node st₀.now).2.2 = some C ∧
-      (Node.acToFG st₀.node st₀.now).1.fg.attest
-        (Node.acToFG st₀.node st₀.now).1.record st₀.self C = some (a, Λ')) →
-      signed a ∨ st.fgDue = true ∧ ∃ C Λ',
-      (Node.acToFG st.node st.now).2.2 = some C ∧
-      (Node.acToFG st.node st.now).1.fg.attest
-        (Node.acToFG st.node st.now).1.record st.self C = some (a, Λ') := by
-    rintro a (hs | ⟨hd, hx⟩)
-    · exact Or.inl hs
-    · exact Or.inr ⟨hdue ▸ hd, (hsig st a).2 (hfg ▸ (hsig st₀ a).1 hx)⟩
+  have himp (a) : (signed a ∨ st₀.fgDue = true ∧ fgSigned st₀ = some a) →
+      signed a ∨ st.fgDue = true ∧ fgSigned st = some a := by
+    rw [hdue, hfg]
+    exact id
   refine ⟨?_, fun w cs hm => ?_⟩
   · rw [pollBatch_fst]
     exact queued_mono hpoll.1 himp
@@ -1047,9 +1028,9 @@ private theorem queued_duty {v : V} {signed : FG.Att (Fintype.card V) → Prop}
       rw [goldilocks_pollBatch_eq S _ nd.st.1 t, dite_eq_left hn]
       apply queued_mono (pollBatch_queued (nd.st.1 hn) t (S.release (pubOf E)) h).1
       intro a ha
-      rcases ha with ha | ⟨hd, C, Λ', hC, ha⟩
+      rcases ha with ha | ⟨hd, ha⟩
       · exact Or.inl ha
-      · exact Or.inr ⟨t, rfl, hsel, hd, C, Λ', hC, ha⟩
+      · exact Or.inr ⟨t, rfl, hsel, hd, signingWitness ha⟩
   · exact queued_mono h (fun _ ha => Or.inl ha)
 
 omit [DecidableEq V] in
@@ -1247,9 +1228,9 @@ theorem engine_poll_att_signed {v : V} {i p : Nat} {nd} {k : Nat}
   have hq : Queued (nd.st.1 hn) (fun a => ∃ j q, EngineSignsAt S rho hn v j q a) :=
     queued_mono (queued_cut S rho hn hc) fun _ ⟨j, q, _, ha⟩ => ⟨j, q, ha⟩
   obtain ⟨a, he, -, hv, ha⟩ := (poll_queued (nd.st.1 hn) k (S.release (pubOf E)) hq).2 w cs hm
-  rcases ha with ⟨j, q, ha⟩ | ⟨hdue, C, Λ', hC, ha⟩
+  rcases ha with ⟨j, q, ha⟩ | ⟨hdue, ha⟩
   · exact ⟨a, j, q, he, hv, ha⟩
-  · exact ⟨a, i, p, he, hv, nd, hc, k, hd, hsel, hdue, C, Λ', hC, ha⟩
+  · exact ⟨a, i, p, he, hv, nd, hc, k, hd, hsel, hdue, signingWitness ha⟩
 
 /-- **Generation before release, per candidate.** Every attestation body a scheduled poll's batch
 emits, whether its ordinary emission from the outbox or a held attestation it flushes, carries
@@ -1269,9 +1250,9 @@ theorem engine_batch_att_signed {v : V} {i p : Nat} {nd} {k : Nat}
     queued_mono (queued_cut S rho hn hc) fun _ ⟨j, q, _, ha⟩ => ⟨j, q, ha⟩
   obtain ⟨a, he, hcs, hv, ha⟩ :=
     (pollBatch_queued (nd.st.1 hn) k (S.release (pubOf E)) hq).2 w cs hm
-  rcases ha with ⟨j, q, ha⟩ | ⟨hdue, C, Λ', hC, ha⟩
+  rcases ha with ⟨j, q, ha⟩ | ⟨hdue, ha⟩
   · exact ⟨a, j, q, he, hcs, hv, ha⟩
-  · exact ⟨a, i, p, he, hcs, hv, nd, hc, k, hd, hsel, hdue, C, Λ', hC, ha⟩
+  · exact ⟨a, i, p, he, hcs, hv, nd, hc, k, hd, hsel, hdue, signingWitness ha⟩
 
 end Consensus.Goldilocks.Simulation
 end

@@ -21,7 +21,7 @@ the states read at times `t ∈ [t₁, b]`:
 * `origins_compatible`, `vote_extends`: the healed frontier at every label (`healed_frontier_at`);
 * `record`: the record at a read point is `Σ.F` or below an origin of label `≥ rO` written before
   the read (`HealedRecordCoverAt`);
-* `caches`: `Σ.F` is on the healed chain (ancestor form), and `fc_root` is compatible with every
+* `caches`: the finalized root `F` is on the healed chain (ancestor form) and compatible with every
   member held in the frame;
 * `locks`: every live lock block is on the healed chain, below its holder's own lock write, whose
   label is `≥ rL` after the drain (`lock_write_at`, `drain_live_locks`);
@@ -68,9 +68,9 @@ structure SeededInvariant (tr : GoldilocksTrace sp) (H : Time → Set (Fin sp.n)
     HealedRecordCoverAt tr H rO y i t
       ((AC.lookup (Node.frame (tr.state y i)) (tr.state y i).ac.latestConfirmed).getD
         (tr.state y i).fg.F)
-  /-- `Σ.F` is on the healed chain, and `fc_root` is compatible with every member held in the
-  frame (state read at `t ∈ [t₁, b]`, of a node that has called from `t_{rL−k−3}` on before the
-  read). -/
+  /-- The finalized root `F` is on the healed chain and compatible with every member held in
+  the frame (state read at `t ∈ [t₁, b]`, of a node that has called from `t_{rL−k−3}` on
+  before the read). -/
   caches : ∀ y i t, t₁ ≤ t → (∀ k < i, tr.time k ≤ t) → t ≤ b → y ∈ H t →
     (∃ c < i, ∃ ell : ACLabel (goldilocksNode sp), tr.projAC.CallAt y c ell ∧
       sp.ts (rL - sp.k - 3 : Nat) ≤ tr.time c) →
@@ -87,7 +87,7 @@ structure SeededInvariant (tr : GoldilocksTrace sp) (H : Time → Set (Fin sp.n)
     AC.ToFGAt tr.projAC y i ℓ C → OnHealedChain tr H g rL rO C b
   /-- S3 (full reads): a block on the healed chain held in the frame (state read at
   `t ∈ [t₁, b]`, of a node that has called from `t_{rL−k−3}` on before the read) is at or below
-  `fc_root` or in the full viable tree. -/
+  `F` or in the full viable tree. -/
   viable : ∀ y i t, t₁ ≤ t → (∀ k < i, tr.time k ≤ t) → t ≤ b → y ∈ H t →
     (∃ c < i, ∃ ell : ACLabel (goldilocksNode sp), tr.projAC.CallAt y c ell ∧
       sp.ts (rL - sp.k - 3 : Nat) ≤ tr.time c) →
@@ -102,7 +102,7 @@ structure SeededInvariant (tr : GoldilocksTrace sp) (H : Time → Set (Fin sp.n)
       Anc (tr.HonestBlocksAt H) ell.frame.F B → B ∈ ell.frame.tree
 
 /-- **A block on the healed chain held in the frame is a viable-ancestor candidate**: at or below
-`fc_root`, or in the full viable tree (`SeededInvariant.viable`), for a reader honest at
+`F`, or in the full viable tree (`SeededInvariant.viable`), for a reader honest at
 `t ∈ [t₁, b]` that has called from `t_{rL−k−3}` on before the read. -/
 theorem seeded_chain_candidate_at {tr : GoldilocksTrace sp} {H : Time → Set (Fin sp.n)}
     {g : Time} {rL rO : Nat} {t₁ b : Time}
@@ -240,9 +240,8 @@ private theorem seeded_members_compatible (hrun : Growing.GoldilocksRun proposer
       (max s s' + 1)).1 C s C' s' (by omega) (by omega) h h'
 
 /-- **The seeded cache facts.** For a reader honest at `t ∈ [t₁, b]` that has called from
-`t_{r−k−3}` on before its read, `Σ.F` is on the healed chain, and `fc_root` is compatible with
-every family member held in the frame (`seeded_caches_of`: a low reader holds the reset seed, with
-`Σ.F` and `fc_root` below it; a high `Σ.J` is the entry of an honest source below a member). -/
+`t_{r−k−3}` on before its read, the finalized root `F` is on the healed chain and compatible with
+every family member held in the frame (`seeded_caches_of`). -/
 theorem seeded_caches_at (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc : NoCollRun dg tr)
     {T : Time} {r σ : Nat} {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     (hseed : HandoverSeed tr H proposer dg g ΔF T r σ (cm := cm) (βK := βK)) {t₁ b : Time}
@@ -265,7 +264,7 @@ theorem seeded_caches_at (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hn
 
 /-- **S3 at full reads for the healed chain.** A block on the healed chain held in the frame of a
 reader honest at `t ∈ [t₁, b]` that has called from `t_{r−k−3}` on before its read is at or below
-`fc_root` or in the full viable tree (`seeded_viable_of`: above `fc_root`, the block is viable, or
+`F` or in the full viable tree (`seeded_viable_of`: above `F`, the block is viable, or
 below the crossing of the floor, a high row, or below the low reader's held seed). -/
 theorem seeded_viable_at (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc : NoCollRun dg tr)
     {T : Time} {r σ : Nat} {cm : Time → Finset (Fin sp.n)} {βK : ℚ}

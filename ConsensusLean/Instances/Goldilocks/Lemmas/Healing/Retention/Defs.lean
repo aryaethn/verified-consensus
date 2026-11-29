@@ -138,7 +138,7 @@ theorem ResetPremises.toUpTo {proposer : Nat → Fin sp.n}
 
 /-- (R3) at the honest votes cast at cut `k`, for every high origin `(B, j)` of the run: a vote
 of a slot `> j` extends `B`, and at that vote `B` is in the viable voter block tree or
-`B ⪯ fc_root` (in the honest blocks). -/
+`B ⪯ Φ.F` (in the honest blocks). -/
 def VoteInv (g : Time) (k : Nat) : Prop :=
   ∀ x i j B, HighOrigin tr H g x i j B → ∀ y ∈ H, ∀ ℓ e, AC.CastAt tr.projAC y k ℓ e →
     j < e.msg.slot →

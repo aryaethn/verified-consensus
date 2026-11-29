@@ -216,8 +216,8 @@ private theorem latest_label_at {A : AC.ACState sp.n} {Φ : AC.Frm sp.n (List (F
     refine ⟨sp.slot t - 1, by simp only [AC.latestView, hphase, ↓reduceIte]; exact hs,
       by omega, ?_, ?_⟩ <;> simp only [ACParams.ts] at hphase ⊢ <;> rw [hs] <;> linarith
 
-/-- **A record above `fc_root` is viable**: at a read point `(j, t)` with `t ∈ [t₁, b]`,
-`t ≥ t_{r+k}`, of a reader honest at `t`, a record block `R` not at or below `fc_root` is in the
+/-- **A record above `F` is viable**: at a read point `(j, t)` with `t ∈ [t₁, b]`,
+`t ≥ t_{r+k}`, of a reader honest at `t`, a record block `R` not at or below `F` is in the
 full viable tree of the frame: it is on the healed chain (`effective_record_on_healed_chain_at`)
 and held, so an ancestor candidate (`seeded_chain_candidate_at`), the reader having called from
 `t_{r−k−3}` on before the read (`seeded_reader_called_at`). It is used for a record the reader
@@ -241,7 +241,7 @@ theorem seeded_stale_record_viable_at (hrun : Growing.GoldilocksRun proposer dg 
 
 /-- **A stale record is extended by the latest view's honest votes**: at a read point `(j, t)`
 with `t ∈ [t₁ + 8Δ, b]`, `t₁ ≥ t_{r+k}`, of a reader honest at `t`, let `R` be a record block
-above `fc_root` that the reader wrote itself at cut `q < j`, as a result or optimistic selection
+above `F` that the reader wrote itself at cut `q < j`, as a result or optimistic selection
 of a label `s < rO` (`rO = r + k − 1`), and kept since. Every vote of a node honest at it, at a
 time `≤ t`, of the latest view's slot `L` at `t`, extends `R`.
 
@@ -350,7 +350,7 @@ windows from `ḡ` and the slot fault bound of the slot committee (`hKB`) give t
 (`read_eq_record_of_current_votes_at`). The live lock blocks and the record's block are on the
 healed chain (`SeededInvariant.locks`, `effective_record_on_healed_chain_at`), so the live locks
 form a chain and every live candidate is compatible with the record. The record's block `R`, not
-at or below `fc_root` and not genesis (which is below `Σ.F`), has a last writer, the reader itself
+at or below `F` and not genesis (which is below `Σ.F`), has a last writer, the reader itself
 (`last_record_writer_at`):
 * a result, or an optimistic selection of a slot below `L`, of label `≥ rO`: a member of the
   family, viable (`SeededInvariant.viable`) and extended by the later honest votes

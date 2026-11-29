@@ -77,13 +77,13 @@ theorem first_transfer_step_at {ini} (hrun : Growing.GoldilocksRun proposer dg H
   have hF : Anc (tr.HonestBlocksAt H) ℓ.frame.F C := Anc.mono hΦU (hΦ.rooted.2 C hv.1.1)
   obtain ⟨x, i₀, CV, hx, hi₀, hR | hO⟩ := originWithin_iff.1 hC
   · exact AC.Growing.result_transfer hrun' hx hR hy hc hs
-      (result_carry_at hrun hnc hsync hsa hx hR hy hc hs hib hF) (Or.inl hv) hlocks
+      (writer_carry_at hrun hnc hsync hsa hx (Or.inl hR) hy hc hs hib hF) (Or.inl hv) hlocks
       (result_writer_pool_at hrun hnc hsync ha hx hR hi₀ hy hc hs)
   · exact AC.Growing.optimistic_transfer_stored hrun' K
       (AC.CommitteePAt.upTo hrun.time_mono hrun.antitone hKB.hP)
       (AC.CommitteeTAt.upTo hrun.antitone (hKB.committeeTAt hrun hnc)) hKB.hsize hx hO
       .refl hf hf1 hy hc hs
-      (optimistic_carry_at hrun hnc hsync hsa hx hO hy hc hs hib hF) (Or.inl hv) hE
+      (writer_carry_at hrun hnc hsync hsa hx (Or.inr hO) hy hc hs hib hF) (Or.inl hv) hE
 
 end Consensus.Goldilocks.Compose.Growing
 

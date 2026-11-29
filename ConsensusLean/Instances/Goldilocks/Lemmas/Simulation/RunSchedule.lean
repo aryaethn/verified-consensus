@@ -3,7 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeRunSchedu
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Steps
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Shape
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ReleaseTick
-import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Unforgeable
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Cuts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeOpLawsInstance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.GoldilocksStateAgreement
 import ConsensusLean.Lemmas.Model.Constant
@@ -66,14 +66,6 @@ omit [DecidableEq V] in
 theorem key_of_ownKey {v : V} {y : Fin (Fintype.card V)} (h : rho.ownKey v = y) :
     v = rho.key y := by
   rw [← h]; exact (rho.key.apply_symm_apply v).symm
-
-/-- Protocol actions, unlike observation filler, stay within the engine horizon. -/
-theorem simTrace_labelled_time_le (hv : rho.ExecutionValid) {k : Nat}
-    (hl : (simTrace S rho hn).label k ≠ none) :
-    (simTrace S rho hn).time k ≤ rho.horizon := by
-  obtain ⟨_, _, ev, _, he, _, _, _, _, ht, _⟩ := simTrace_cut_origin S rho hn hl
-  rw [ht]
-  exact (hv.in_horizon ev (List.mem_of_getElem? he)).2
 
 theorem awake_iff' (y : Fin (Fintype.card V)) (t : Time) :
     (simTrace S rho hn).awake y t ↔ E.awake (rho.key y) t = true ∧ 0 ≤ t ∧
@@ -199,14 +191,6 @@ theorem simTrace_proposerCredential (hv : rho.ExecutionValid) :
   rw [hpr]
   exact NodeAsChainShape.CanonicalTrace.proposerCredential (traceEncoding S hn) rho hv
     (fun s => by simpa only [hpr] using selValid_proposer S rho hn hv.selValid s) hg
-
-/-- A released canonical own vote comes from an emission before the event's end cut. -/
-theorem released_vote_cut (hf : rho.point.ConstantFaults) (hv : rho.ExecutionValid)
-    {i : Nat} {v : V} {t : Time}
-    (hs : rho.SendsAt v i t) (hv' : v ∉ rho.faultyAt 0) {m : Vote (Fintype.card V)} {z : Nat}
-    (hb : voteObj m z ∈ rho.releasesAt i) :
-    ∃ k < cutMap S rho hn (i + 1), (simTrace S rho hn).EmitAt (rho.ownKey v) k m :=
-  released_vote_cut_of S rho hn hv hs (fun _ => hv') (preNode_releasable S rho hn hf hv hv') hb
 
 end Consensus.Goldilocks.Simulation
 

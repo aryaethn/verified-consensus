@@ -29,7 +29,7 @@ variable {sp : ACParams}
 
 /-- **S3 at full reads, over sources `G`**: with `f < n/2`, the honest attestations at heights
 `≥ h_j` sourced by `G`, the sources pairwise compatible and compatible with `B`, a held block `B` is
-at or below `fc_root` or in the full viable tree. -/
+at or below `F` or in the full viable tree. -/
 private theorem held_viable_of {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) (hf : 2 * Hᶜ.ncard < sp.n) {y : Fin sp.n} (hy : y ∈ H) (i : Nat)
     {G : AC.Blk sp.n (List (FG.Att sp.n)) → Prop}

@@ -9,9 +9,9 @@ public section
 /-! # Goldilocks Persist, part 2: the vote step of C1.1
 
 At an honest vote of a slot `σ ∈ (s, m]` (a cut of the run's AC projection), with the caches of
-the voter compatible with `B`: (i) `B` is in the viable voter block tree or at or below `fc_root`
-(`FrameGeometry.viable_of_frozen_witnesses`: the voter's `fc_root` is its `Σ.J` or `Σ.F`, then
-(K2)), and (ii) the vote extends `B` (below `fc_root` by requirement 1, otherwise by A1.2 for
+the voter compatible with `B`: (i) `B` is in the viable voter block tree or at or below the
+voter's finalized root `F` (`FrameGeometry.viable_of_frozen_witnesses` and (K2)),
+and (ii) the vote extends `B` (below `F` by requirement 1, otherwise by A1.2 for
 `σ = s + 1` and A1.3 after). -/
 
 namespace Consensus.Goldilocks.Compose
@@ -81,7 +81,7 @@ theorem pre_reachable {ini} (hr : ACLocalRun (goldilocksAC sp FGP) H U tr ini) {
     rw [tr.state_of_lastCall hc' hj hnb]
     exact localRun_reachable hr y hy j ℓ' hc'
 
-/-- **An honest vote's head extends `fc_root`** (requirement 1, A0.6), and the vote is cast no
+/-- **An honest vote's head extends `F`** (requirement 1, A0.6), and the vote is cast no
 later than `Δ` after the start of its slot. -/
 theorem cast_head_fcRoot {ini} (hr : ACLocalRun (goldilocksAC sp FGP) H U tr ini)
     (hini : ∀ y, AC.VoteStart sp.genesisRoot (ini y)) {y : Fin sp.n}

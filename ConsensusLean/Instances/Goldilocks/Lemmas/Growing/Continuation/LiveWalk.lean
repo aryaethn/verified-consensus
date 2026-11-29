@@ -23,7 +23,7 @@ The setting of the seeded service lemmas and the family of blocks the proposal w
   slot-`(s−1)` vote (S2), whose head reaches the proposer; an optimistic origin of label `s − 1`
   by `proposal_holds_old_from`;
 * `seeded_walk_passes`: the proposal walk passes every member of `SeededOld`
-  (`proposal_walk_passes_from`): held, viable or below `fc_root` (`SeededInvariant.viable`),
+  (`proposal_walk_passes_from`): held, viable or below `F` (`SeededInvariant.viable`),
   supported at slot `s − 1`, and compatible with the proposer's lock writes of its live locks,
   which are members after the drain. -/
 
@@ -239,7 +239,7 @@ theorem seeded_proposer_holds
 
 /-- **The proposal walk of slot `s ≥ σ + 1` passes every member of the old family**, at a proposal
 at `t_s ∈ [t₁, b]` (`proposal_walk_passes_from`): the member is held or below `Σ.F`
-(`seeded_proposer_holds`), viable or below `fc_root` when held (`SeededInvariant.viable`, the
+(`seeded_proposer_holds`), viable or below `F` when held (`SeededInvariant.viable`, the
 proposer having called from `t_{r−k−3}`), supported at slot `s − 1` (S2, or the optimistic
 origin), and compatible with every lock write of the slot of a live stored lock (a member after
 the drain, `SeededRun.live_label`). -/

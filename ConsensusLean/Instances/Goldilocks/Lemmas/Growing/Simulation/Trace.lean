@@ -23,9 +23,7 @@ theorem simTraceAt_labelled_time_le (hv : rho.ExecutionValid) {k : Nat}
     (hk : (simTraceAt S rho hn).label k ≠ none) :
     (simTraceAt S rho hn).time k ≤ rho.horizon := by
   rw [simTraceAt_eq] at hk ⊢
-  obtain ⟨_, _, ev, _, he, _, _, _, _, ht, _⟩ := simTrace_cut_origin S rho hn hk
-  rw [ht]
-  exact (hv.in_horizon ev (List.mem_of_getElem? he)).2
+  exact simTrace_labelled_time_le S rho hn hv hk
 
 /-- Every labelled cut's node is honest at that cut's time. -/
 private theorem simTraceAt_labelled_honest (hv : rho.ExecutionValid) {k : Nat}

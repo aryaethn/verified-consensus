@@ -15,7 +15,7 @@ compared: a competitor eligible in `Φy` but not in `Φp` has no majority, so it
 `C`'s. When `X` is a viable head of neither frame, every child of `X` is eligible in both, and
 the same holds with the same scores (`isBest_transfer_low`). Used by the Sleepy suffix
 (`Growing/Sleepy/Service/Suffix`). The anchor of a
-well-formed frame extends `fc_root` (`fcRoot_anc_getAnchor`), and a nonempty set of tree blocks
+well-formed frame extends `F` (`fcRoot_anc_getAnchor`), and a nonempty set of tree blocks
 has a best block (`exists_isBest`). -/
 
 namespace Consensus.Goldilocks.AC
@@ -74,8 +74,8 @@ theorem isBest_transfer_low {Φp Φy : Frm sp.n FGP} {Tp Ty : Set (Blk sp.n FGP)
   rw [hsc B (hTp hBp) (hTy hB.1), hsc C (hTp hCp) (hTy hCy)]
   exact hbest B ⟨hBp, hB.2.1, low hXp hB.2.1⟩ hBC
 
-/-- The anchor of a well-formed frame extends `fc_root`: it is `fc_root` or the deepest of a set
-holding `fc_root`, and a live lock block is viable (so above `fc_root`) or at or below it. -/
+/-- The anchor of a well-formed frame extends `F`: it is `F` or the deepest of a set
+holding `F`, and a live lock block is viable (so above `F`) or at or below it. -/
 theorem fcRoot_anc_getAnchor {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) (A : ACState sp.n) (t : Time) :
     Φ.Anc Φ.F (getAnchor sp A Φ t) := by
   have hS : liveLockBlocks sp A.locks Φ t ∪ {Φ.F} ⊆ Φ.tree := by

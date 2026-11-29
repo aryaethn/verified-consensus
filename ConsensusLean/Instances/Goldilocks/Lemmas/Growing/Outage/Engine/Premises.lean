@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Engine.Arming
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Defs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Engine.ArmingSteps
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.SignGap
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -16,7 +17,7 @@ label and `r` the first restored label. Its inputs are node facts: the run inter
 freedom and the committee facts, the call bound `hor`, the pre-start sleepy service and post-stop
 service, both count shapes through `hor`, the window numbers, and the holder and opponent facts
 on `[a, z]`. Every count reached by an honest call is within `hor`; `hA₀join` comes from the run
-law (`restart_le_of_awake_at`), pool delivery from post-stop service (`outage_pool_delivery_at`),
+law (`restart_le_of_awakeOn_at`), pool delivery from post-stop service (`outage_pool_delivery_at`),
 and the Sleepy invariant up to the start from the service and the counts
 (`sleepy_invariant_at`).
 
@@ -31,25 +32,6 @@ open AC (ACParams Payload)
 variable {sp : ACParams}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Time → Set (Fin sp.n)}
   {tr : GoldilocksTrace sp} {proposer : Nat → Fin sp.n}
-
-/-- **A restart of a node awake on `[a, z]`** and honest at `z`, at a time `≤ z`, is by `a + Δ`:
-the node ticks at the first public time from `a`, so the restart (its first call after a sleep)
-cannot be later. -/
-private theorem restart_le_of_awake_at
-    {ini} (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini) {x : Fin sp.n}
-    {a z : Time}
-    (hx : x ∈ H z) (ha0 : 0 ≤ a) (haw : ∀ u, a ≤ u → u ≤ z → tr.awake x u) {k : Nat}
-    (hk : tr.RestartAt x k) (hkz : tr.time k ≤ z) : tr.time k ≤ a + sp.Δ := by
-  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
-  set p := a + (-a) % sp.Δ with hp
-  have hm0 : 0 ≤ (-a) % sp.Δ := Int.emod_nonneg _ hΔ.ne'
-  have hm1 : (-a) % sp.Δ < sp.Δ := Int.emod_lt_of_pos _ hΔ
-  have hpub : sp.toParams.IsPublic p :=
-    ⟨-((-a) / sp.Δ), by rw [hp, Int.emod_def]; ring⟩
-  by_cases hpz : p ≤ z
-  · exact (restart_le_of_awakeOn_at hrun hx haw (by linarith) hpz
-      (by linarith) hpub hk hkz).trans (by linarith)
-  · linarith
 
 open Classical in
 /-- **The lock module's premise package from an armed source** on a node trace, with `P` its
@@ -133,8 +115,14 @@ noncomputable def outageLockPremises_of_arming {ini}
     hopponentsK := fun m h₁ h₂ ⟨_, _, _, hc, hle⟩ => hopp m h₁ h₂ (hle.trans (hcall _ _ hc))
     hawake := hclass
     hA₀awake := hawake
-    hA₀join := fun x hx k hk hkz =>
-      restart_le_of_awake_at hrun (hA₀ hx) ha0 (fun u hau huz => hawake x hx u hau huz) hk hkz
+    hA₀join := fun x hx k hk hkz => by
+      -- The all-public calendar supplies a tick less than one delay after `a`.
+      obtain ⟨p, hap, hpa, hpub, -⟩ := signGapAt_true sp.toParams a x a le_rfl
+      have hp : p ≤ a + sp.Δ := by simpa using hpa.le
+      by_cases hpz : p ≤ z
+      · exact (restart_le_of_awakeOn_at hrun (hA₀ hx) (hawake x hx) hap hpz
+          (ha0.trans hap) hpub hk hkz).trans hp
+      · exact hkz.trans ((lt_of_not_ge hpz).le.trans hp)
     ha := by
       have h := haj
       have hj : (sp.k : Int) < coverLabel sp b₀ := by exact_mod_cast hkj

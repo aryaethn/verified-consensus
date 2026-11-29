@@ -30,7 +30,7 @@ theorem anc_viableAncestor_of_floor {n : Nat} {FGP : Type} {Φ : Frm n FGP} (hΦ
   rw [hva0] at hc
   exact (viableAncestor_spec hΦ hB).2.2 B₀ h hc
 
-/-- `anc_viableAncestor_of_floor` for a candidate `B₀`: viable or at or below `fc_root`. -/
+/-- `anc_viableAncestor_of_floor` for a candidate `B₀`: viable or at or below `F`. -/
 theorem anc_viableAncestor_of_candidate {n : Nat} {FGP : Type} {Φ : Frm n FGP}
     (hΦ : FrameOK Φ) {B₀ B : Blk n FGP}
     (hc : B₀ ∈ Φ.viableTree Φ.tree ∨ Φ.Anc B₀ Φ.F) (hB : B ∈ Φ.tree)

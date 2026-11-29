@@ -12,7 +12,7 @@ Kind (r) (CONTRIBUTING "Statements") for `Compose.ACProjection`
 `ac_on_block` call must satisfy `CallOK`, whose `validPayload` the FG does not check.
 
 `payloadAC` is `rootAC` of `ConsensusLeanTest/Goldilocks/Compose/Statements` (one validator,
-`Δ = 1`, slot `s` starts at `s`; it proposes `fc_root` with a unit payload) with no valid payload.
+`Δ = 1`, slot `s` starts at `s`; it proposes `F` with a unit payload) with no valid payload.
 On its tick run (`Witness.tickRun`: the validator ticks at every time `t ≥ 0`) with a collision-free
 digest `dgP`:
 

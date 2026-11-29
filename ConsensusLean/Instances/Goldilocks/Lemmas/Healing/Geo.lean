@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Settle
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Quorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Ready
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameSourceGeometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.WeakBase
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -43,58 +44,22 @@ theorem jMax_iff (st : Store P ACP) : JMax st ↔ ∀ B ∈ st.tree, ∀ X ∈ s
     X.root = (st.σ B.root).J → st.Anc st.F X → (st.σ B.root).hj ≤ st.hj := Iff.rfl
 
 open Classical in
-/-- `update_finality` does not lower `Σ.h_j`, and raises it to the justified height of a state
-whose justification is a held block extending `Σ.F`. -/
+/-- `update_finality` reaches the justified height of a state whose justification is held and
+extends `Σ.F`. If that height already fits under the cache, monotonicity suffices. -/
 private theorem hj_updateFinality (st : Store P ACP) (σ : FG.ChainState P.n) :
-    st.hj ≤ (st.updateFinality σ).hj ∧ ∀ X ∈ st.tree, X.root = σ.J → st.Anc st.F X →
-      σ.hj ≤ (st.updateFinality σ).hj := by
-  have key : ∀ hj' : Nat, st.hj ≤ hj' → (∀ X ∈ st.tree, X.root = σ.J → st.Anc st.F X →
-      σ.hj ≤ hj') → st.hj ≤ hj' ∧ ∀ X ∈ st.tree, X.root = σ.J → st.Anc st.F X →
-        σ.hj ≤ hj' := fun _ h1 h2 => ⟨h1, h2⟩
+    ∀ X ∈ st.tree, X.root = σ.J → st.Anc st.F X → σ.hj ≤ (st.updateFinality σ).hj := by
+  intro X hX hXr hFX
+  by_cases hle : σ.hj ≤ st.hj
+  · exact hle.trans (updateFinality_hj_le st σ)
+  change st.blocks X.root = some X at hX
+  rw [hXr] at hX
+  have htake : ({ st with hmax := max st.hmax σ.h } : Store P ACP).Anc st.F X ∧
+      Store.LexLt (st.hj, st.J.root) (σ.hj, σ.J) := ⟨hFX, Or.inl (Nat.lt_of_not_ge hle)⟩
   unfold Store.updateFinality
   dsimp only
-  rcases hJ : st.blocks σ.J with _ | X
-  · have hno : ∀ X ∈ st.tree, X.root = σ.J → False := fun X hX hXr => by
-      change st.blocks X.root = some X at hX
-      rw [hXr, hJ] at hX
-      cases hX
-    dsimp only
-    rcases st.blocks σ.F with _ | Y
-    · exact key _ le_rfl fun X hX hXr _ => (hno X hX hXr).elim
-    · dsimp only
-      split_ifs
-      · exact key _ le_rfl fun X hX hXr _ => (hno X hX hXr).elim
-      · exact key _ le_rfl fun X hX hXr _ => (hno X hX hXr).elim
-  · have hXe : ∀ X' ∈ st.tree, X'.root = σ.J → X' = X := fun X' hX' hXr => by
-      change st.blocks X'.root = some X' at hX'
-      rw [hXr, hJ] at hX'
-      exact (Option.some.inj hX').symm
-    dsimp only
-    by_cases hJc : ({ st with hmax := max st.hmax σ.h } : Store P ACP).Anc st.F X ∧
-        Store.LexLt (st.hj, st.J.root) (σ.hj, σ.J)
-    · have hle : st.hj ≤ σ.hj := by
-        rcases hJc.2 with h | h
-        · exact h.le
-        · exact h.1.le
-      simp only [eq_true hJc, ite_true]
-      rcases st.blocks σ.F with _ | Y
-      · exact key _ hle fun _ _ _ _ => le_rfl
-      · dsimp only
-        split_ifs
-        · exact key _ hle fun _ _ _ _ => le_rfl
-        · exact key _ hle fun _ _ _ _ => le_rfl
-    · have hle : ∀ X' ∈ st.tree, X'.root = σ.J → st.Anc st.F X' → σ.hj ≤ st.hj := by
-        intro X' hX' hXr ha
-        obtain rfl := hXe X' hX' hXr
-        by_contra hlt
-        exact hJc ⟨ha, Or.inl (not_le.1 hlt)⟩
-      simp only [eq_false hJc, ite_false]
-      rcases st.blocks σ.F with _ | Y
-      · exact key _ le_rfl hle
-      · dsimp only
-        split_ifs
-        · exact key _ le_rfl hle
-        · exact key _ le_rfl hle
+  simp only [hX]
+  simp only [eq_true htake, ite_true]
+  split <;> (first | exact le_rfl | split_ifs <;> exact le_rfl)
 
 /-- Ancestry in a tree with a new block, ending in an old block, is ancestry in the old tree
 (the old tree is closed under parents). -/
@@ -134,7 +99,6 @@ private theorem jMax_updateFinality {st : Store P ACP} (hr : st.Reachable acp₀
     (hσ₁ : st₁.σ = Function.update st.σ B.root σ') (hFe : st₁.F = st.F) (hj₁ : st₁.hj = st.hj) :
     JMax (st₁.updateFinality σ') := by
   obtain ⟨hb, hσ, -, -, -, hF⟩ := Store.updateFinality_spec st₁ σ'
-  obtain ⟨hhj, hhjσ⟩ := hj_updateFinality st₁ σ'
   have hmem : ∀ Y, Y ∈ st₁.tree ↔ Y = B ∨ Y ∈ st.tree := by
     intro Y
     change st₁.blocks Y.root = some Y ↔ Y = B ∨ st.blocks Y.root = some Y
@@ -164,7 +128,7 @@ private theorem jMax_updateFinality {st : Store P ACP} (hr : st.Reachable acp₀
   rcases (hmem B₀).1 hB₀ with rfl | hB₀s
   · have : st₁.σ B₀.root = σ' := by rw [hσ₁]; exact Function.update_self _ _ _
     rw [this] at hXr ⊢
-    exact hhjσ X hX hXr (hFe ▸ hF₁)
+    exact hj_updateFinality st₁ σ' X hX hXr (hFe ▸ hF₁)
   · have hne : B₀.root ≠ B.root := fun e => by
       change st.blocks B₀.root = some B₀ at hB₀s
       rw [e, hn] at hB₀s
@@ -180,7 +144,7 @@ private theorem jMax_updateFinality {st : Store P ACP} (hr : st.Reachable acp₀
         cases hX'
       · exact h
     have hF₀ : st.Anc st.F X := anc_of_anc_insert hr hn (htree ▸ hF₁) hXs
-    exact (hJ B₀ hB₀s X hXs hXr hF₀).trans (hj₁ ▸ hhj)
+    exact (hJ B₀ hB₀s X hXs hXr hF₀).trans (hj₁ ▸ updateFinality_hj_le st₁ σ')
 
 private theorem jMax_step {st st' : Store P ACP} (hr : st.Reachable acp₀) (hJ : JMax st)
     (hs : Store.Step st st') : JMax st' := by
@@ -342,48 +306,12 @@ theorem proposal_call_tick {ini} (h : Node.LocalRun proposer dg H sg tr ini)
     {ℓ : ACLabel A} (hc : tr.CallAt y i (.ac ℓ)) (hp : ℓ.call = .proposal) :
     ∃ j, i = j + 1 ∧ tr.TickAt proposer dg y j (tr.time i) := by
   obtain ⟨j, e, q, hg, rfl, hq⟩ := Compose.call_in_group h hy hc
-  have hm := List.mem_of_getElem? hq
-  cases e with
-  | tick x fgDue =>
-    have hq1 : q = 1 := (onTick_ac_index y (tr.state y j)
-      (tr.time (j + q)) x fgDue hq).1 hp
-    exact ⟨j, by omega, x, fgDue, hg⟩
-  | block B =>
-    exfalso
-    simp only [Node.exec, Node.onBlock] at hm
-    split_ifs at hm
-    · simp at hm
-    · split at hm
-      · simp at hm
-      · simp only [Node.acCall, List.mem_cons, reduceCtorEq, false_or, Cut.ac.injEq,
-          List.not_mem_nil, or_false] at hm
-        subst hm
-        cases hp
-  | message m =>
-    exfalso
-    simp only [Node.exec, Node.onMessage, Node.acCall, List.mem_singleton, Cut.ac.injEq] at hm
-    subst hm
-    cases hp
-  | attestation a => simp [Node.exec, Node.onAttestation] at hm
-  | restart =>
-    exfalso
-    simp only [Node.exec, Node.restart, Node.acCall, List.mem_singleton, Cut.ac.injEq] at hm
-    subst hm
-    cases hp
+  obtain ⟨x, fgDue, rfl⟩ := exec_ac_proposal y (tr.state y j) (tr.time (j + q)) e
+    (List.mem_of_getElem? hq) hp
+  have hq1 := (onTick_ac_index y (tr.state y j) (tr.time (j + q)) x fgDue hq).1 hp
+  exact ⟨j, by omega, x, fgDue, hg⟩
 
 end RunCuts
-
-/-! ## `Geo` in a settled phase -/
-
-section Main
-
-variable {sp : ACParams}
-  {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Set (Fin sp.n)}
-  {tr : GoldilocksTrace sp} {K : AC.CommitteeDict sp.n}
-  {ini : Fin sp.n → (goldilocksNode sp).State} {g ΔF : Time}
-  {proposer : Nat → Fin sp.n}
-
-end Main
 
 end Consensus.Goldilocks.Healing
 

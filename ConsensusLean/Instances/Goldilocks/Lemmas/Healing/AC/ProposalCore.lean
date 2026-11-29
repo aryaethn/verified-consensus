@@ -194,15 +194,6 @@ theorem ofLists_support_subset (A : ACState sp.n) (Φ : Frm sp.n FGP) (σ : Int)
     (View.ofLists (voteViewList A Φ σ c)).support ⊆ (View.ofLists (voteViewList A Φ σ c)).votes :=
   fun _ hv => (List.mem_filter.1 hv).1
 
-/-- An equivocator of the proposal's view equivocates in the pool, for any unlock. -/
-theorem proposalView_equivocatorU
-    {u : Nat → Set Lock} (hr : ACLocalRunU wm u H U tr ini)
-    (hini : ∀ y, VoteStart sp.genesisRoot (ini y))
-    {x : Fin sp.n} (hx : x ∈ H) (i σ : Nat) (Φ : Frm sp.n FGP) {w : Fin sp.n}
-    (h : w ∈ equivocators (View.ofLists (voteViewList (tr.state x i) Φ σ ⊤)).votes) :
-    w ∈ equivocators {v | v ∈ (tr.state x i).pool σ} :=
-  equivocators_mono (fun v hv => (mem_proposalView_votesU hr hini hx i σ Φ v).1 hv) h
-
 /-- An honest validator does not equivocate in the view of an honest proposal. With the unlock
 given. -/
 theorem honest_not_equivocator_proposalU
@@ -210,7 +201,8 @@ theorem honest_not_equivocator_proposalU
     (i σ : Nat) (Φ : Frm sp.n FGP) {w : Fin sp.n} (hw : w ∈ H) :
     w ∉ equivocators (View.ofLists (voteViewList (tr.state x i) Φ σ ⊤)).votes := fun h =>
   honest_pool_not_equivocator hrun.localRun hrun.vstart hrun.honest hx i σ hw
-    (proposalView_equivocatorU hrun.localRun hrun.vstart hx i σ Φ h)
+    (equivocators_mono (fun v hv =>
+      (mem_proposalView_votesU hrun.localRun hrun.vstart hx i σ Φ v).1 hv) h)
 
 /-- **A held vote supports at the proposal.** A slot-`σ` vote that the proposer holds, with a head
 (of slot at most `σ`) in its tree with a finite stamp, is counted as support for every ancestor `C`
@@ -465,10 +457,6 @@ theorem batch_proposal (hrun : ACRun proposer tr H U ini) {K : CommitteeDict sp.
           (d := d) (pay := pay)
           (hprop := by rwa [acProposal_eq_acProposalWith_slot hslot] at hprop) (hV := hV)
               (hP := hP) (hhigh := hhigh)
-
-/-! ## The writer's update at the proposal -/
-
-/-! ## The first proposal after an origin -/
 
 end Consensus.Goldilocks.AC
 

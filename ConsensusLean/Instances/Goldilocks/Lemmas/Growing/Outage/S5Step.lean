@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.S5Carry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameKey
+import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Trivial
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.VoteFrame
@@ -46,51 +47,6 @@ variable {sp : ACParams}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Time → Set (Fin sp.n)}
   {tr : GoldilocksTrace sp} {proposer : Nat → Fin sp.n}
   {ini : Fin sp.n → (goldilocksNode sp).State}
-
-/-- **A block accepted before the freeze is in the voter block tree** (`accepted_voter_tree` on
-the prefix through the vote's time). -/
-private theorem accepted_voter_tree_at
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini) (hnc : NoCollRun dg tr)
-    {s : Nat} {y : Fin sp.n} {i : Nat} {ℓ : ACLabel (goldilocksNode sp)}
-    {e : AC.Em sp (List (FG.Att sp.n))} (hy : y ∈ H (tr.time i))
-    (hc : AC.CastAt tr.projAC y i ℓ e) (hs : e.msg.slot = s + 1)
-    {X : AC.Blk sp.n (List (FG.Att sp.n))} (hXU : X ∈ tr.HonestBlocksAt H)
-    (hacc : AC.AcceptedBefore tr.projAC y X (sp.ts s + 3 * sp.Δ))
-    (hFX : Anc (tr.HonestBlocksAt H) ℓ.frame.F X) :
-    X ∈ AC.voterBlockTree sp e.readPoint ℓ.frame (s + 1) := by
-  have hd := hrun.time_nonneg i
-  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
-  have hU := honestBlocksAt_coherent hrun hnc
-  obtain ⟨hΦ, -⟩ := frameIn_at hrun hnc hy hc.1
-  obtain ⟨-, hti⟩ := honest_vote_restarts_at hrun hnc hy hc hs
-  have hcT : AC.CastAt (tr.projAC.upTo (tr.time i)) y i ℓ e := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
-  have hXt : X ∈ ℓ.frame.tree := by
-    rcases hacc with hg | ⟨k, hk, hkt⟩
-    · obtain ⟨G, hGU, hGr, hGp⟩ :=
-        AC.genesis_mem_of_callU sp (acRun_upTo hrun hnc hd).localRun.toU hy i ℓ hcT.1
-      obtain rfl : X = G := hU.1 hXU (upTo_subset hrun hd hGU) (hg.trans hGr.symm)
-      obtain h | ⟨c, -, hcp⟩ := (Relation.ReflTransGen.cases_tail_iff _ _ _).1 hFX
-      · exact h ▸ hΦ.rooted.1
-      · exact absurd (hcp.2.2.symm.trans hGp) (Option.some_ne_none _)
-    · have hki : k ≤ i := by
-        by_contra h
-        have := hrun.time_mono (le_of_not_ge h)
-        change tr.time k < _ at hkt
-        linarith only [this, hkt, hti, hΔ]
-      exact mem_tree_of_acceptAt_at hrun hnc hy hk hki hc.1 hFX
-  have hXU' := frame_upTo_at hrun hnc hy hc.1 hXt
-  have hFX' := RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hXU' hFX
-  have hc' : AC.CastAt (tr.upTo (tr.time i)).projAC y i ℓ e := by
-    rw [RunTrace.upTo_projAC]; exact hcT
-  have hacc' : AC.AcceptedBefore (tr.upTo (tr.time i)).projAC y X (sp.ts s + 3 * sp.Δ) := by
-    rw [RunTrace.upTo_projAC]
-    rcases hacc with hg | ⟨k, hk, hkt⟩
-    · exact Or.inl hg
-    · refine Or.inr ⟨k, (ACTrace.upTo_acceptAt (tr := _)).mpr ⟨?_, hk⟩, hkt⟩
-      change tr.time k < _ at hkt
-      change tr.time k ≤ tr.time i
-      linarith only [hkt, hti, hΔ]
-  exact accepted_voter_tree (hrun.upTo hd) (hnc.upTo _) hy hc' hs hXU' hacc' hFX'
 
 /-- **C1.1 (i) at a vote** (as `FrameGeometry.viable_of_frozen_witnesses`, the vote's node honest
 at its cut): a block compatible with both caches and below a frozen viable block (or `fc_root`)
@@ -318,11 +274,9 @@ theorem outage_s5_inner_at
   have hFℓ : ℓ.frame.F = (tr.state y k).fg.F := by rw [hfr]; rfl
   have hL := readPoint_liveLockBlocks_compatible_at D hinvk hy hcast
     (show 0 < sp.slot (tr.time k) by rw [← hsl]; omega) .refl
-  obtain ⟨htk, htk'⟩ := hv.ts_le_cast hrun D.hnc
-  rw [hs] at htk htk'
-  have hts : sp.ts (q + 1 : Nat) = sp.ts q + 4 * sp.Δ := by
-    simp only [ACParams.ts]; push_cast; ring
-  have htk1 : sp.ts ((q + 1 : Nat) : Int) ≤ tr.time k := htk
+  obtain ⟨htk1, htk'⟩ := cast_time_at hrun D.hnc hy hcast
+  rw [hs] at htk1 htk'
+  have hts := AC.ts_succ (sp := sp) q
   have hg : D.b₁ ≤ sp.ts q + sp.Δ := by
     have := ts_le_ts (sp := sp) hrq
     linarith only [this, D.hr.1]
@@ -356,12 +310,8 @@ theorem outage_s5_inner_at
     have hBK := D.hBK (tr.time k) ⟨y, k, hy, hcallk, le_rfl⟩
     have hcount := faults_lt_voters hrun D.hnc D.facts hBK (s := q) (d := tr.time k)
       (Nat.zero_le _) (by linarith only [htk1, hts, hΔ]) le_rfl
-      (by linarith only [htk', hs, hts, hΔ])
-    obtain ⟨x, hx⟩ : (VotersAt tr H q (tr.time k)).Nonempty := by
-      rw [Set.nonempty_iff_ne_empty]
-      rintro h
-      rw [h, Set.ncard_empty] at hcount
-      omega
+      (by linarith only [htk', hts, hΔ])
+    obtain ⟨x, hx⟩ := Set.nonempty_of_ncard_ne_zero (Nat.zero_lt_of_lt hcount).ne'
     obtain ⟨-, j, e', hve, hvs⟩ := votersAt_iff.1 hx
     have hjk := (vote_cut_lt hrun D.hnc hve hvs htk1).2
     exact vote_extends_of_batch_at hrun D.hnc D.facts hBK (Nat.zero_le _) hy hcast hs le_rfl
@@ -377,7 +327,7 @@ theorem outage_s5_inner_at
     have hrk := D.hrk
     have hrK := ts_le_ts (sp := sp) hrk.2
     have hkz : tr.time k ≤ D.z := D.hzc _
-      (by have := htk'; linarith only [this, hs, hts, hrK, hΔ]) ⟨y, k, hy, hcallk, le_rfl⟩
+      (by linarith only [htk', hts, hrK, hΔ]) ⟨y, k, hy, hcallk, le_rfl⟩
     have hA₀k : D.K.committee D.r ∩ D.A₀ ⊆ H (tr.time k) := fun x hx =>
       hrun.antitone hkz (D.hA₀ hx.2)
     have hall : ∀ x ∈ D.K.committee D.r ∩ D.A₀, ∀ j e', HVoteAt tr H x j e' →
@@ -411,8 +361,7 @@ theorem outage_s5_inner_at
       obtain ⟨hts', -⟩ := hve.ts_le_cast hrun D.hnc
       rw [hvs] at hts'
       have hjr := ts_le_ts (sp := sp) (show D.j₀ + 1 ≤ D.r by omega)
-      have hj₁ : sp.ts (D.j₀ + 1 : Nat) = sp.ts D.j₀ + 4 * sp.Δ := by
-        simp only [ACParams.ts]; push_cast; ring
+      have hj₁ := AC.ts_succ (sp := sp) D.j₀
       have hjk := (vote_cut_lt hrun D.hnc hve hvs htk1).2
       rcases D.holder_or_opponent hve (by linarith only [D.ha, hts', hjr, hj₁, hΔ])
           ((hrun.time_mono hjk.le).trans hkz) with h | h | h
@@ -428,11 +377,7 @@ theorem outage_s5_inner_at
       have := Set.ncard_union_le (D.K.committee D.r ∩ D.A₀)
         (D.K.committee D.r ∩ ((H D.z)ᶜ ∪ D.W))
       omega
-    obtain ⟨x, hx⟩ : (D.K.committee D.r ∩ D.A₀).Nonempty := by
-      rw [Set.nonempty_iff_ne_empty]
-      rintro h
-      rw [h, Set.ncard_empty] at hco
-      omega
+    obtain ⟨x, hx⟩ := Set.nonempty_of_ncard_ne_zero (Nat.zero_lt_of_lt hco).ne'
     obtain ⟨j, e', hve, hvs⟩ := hSXv x hx
     exact vote_extends_of_counted_batch_at hrun D.hnc (D.facts.committeeTAt hrun D.hnc) hy hcast
       hs (hviab ⟨x, j, e', hve, hvs, hall x hx j e' hve hvs⟩) hA₀k hSXv hall hW hWc hcount

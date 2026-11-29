@@ -35,10 +35,10 @@ variable {P : Params} {A : NodeAC P} {dg : Digest (List (FG.Att P.n)) A.Payload}
 private theorem group_get? {y : Fin P.n} {j : Nat} {t : Time} {e : Event A}
     (hg : tr.GroupAt proposer dg y j t e) {k : Nat} {c : Cut A}
     (hk : (exec proposer dg y (tr.state y j) t e).2[k]? = some c) :
-    tr.CallAt y (j + k) c ∧ tr.time (j + k) = t ∧ tr.pos (j + k) = k := by
+    tr.CallAt y (j + k) c ∧ tr.time (j + k) = t := by
   obtain ⟨hk', hc⟩ := List.getElem?_eq_some_iff.1 hk
-  obtain ⟨hn, ht, -, hp, hl⟩ := hg.2.1 k hk'
-  exact ⟨⟨hn, hl.trans (congrArg some hc)⟩, ht, hp⟩
+  obtain ⟨hn, ht, -, -, hl⟩ := hg.2.1 k hk'
+  exact ⟨⟨hn, hl.trans (congrArg some hc)⟩, ht⟩
 
 /-- `Σ.F` of an honest node moves only to descendants, inside the honest blocks. -/
 theorem run_F_mono (h : Node.LocalRun proposer dg H sg tr ini)
@@ -289,8 +289,7 @@ theorem tick_first_cut {y : Fin P.n} {j : Nat} {t : Time} {x : Nat} {fgDue : Boo
       some (acCall y (tr.state y j) t .tick).2 := by
     change (onTick proposer dg y (tr.state y j) t x fgDue).2[0]? = _
     rw [onTick_eq]; simp [Node.tickStep]
-  obtain ⟨hc, ht, -⟩ := group_get? hg this
-  exact ⟨hc, ht⟩
+  exact group_get? hg this
 
 /-- The proposal step's cuts, when `ac_proposal` returns a proposal: its cut, then the own
 block's `on_block`. -/
@@ -320,7 +319,7 @@ theorem tick_proposal_call (h : Node.LocalRun proposer dg H sg tr ini)
     rw [onTick_eq]
     simp only [Node.tickStep, hP, ↓reduceIte]
     split <;> simp [Node.acProposal]
-  obtain ⟨hc, ht, -⟩ := group_get? hg h1
+  obtain ⟨hc, ht⟩ := group_get? hg h1
   obtain ⟨hc0, ht0⟩ := tick_first_cut hg
   refine ⟨hc, ht, ?_⟩
   rw [tr.state_succ_of_call hc0]
@@ -387,7 +386,7 @@ theorem own_block_accepted (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin 
     (Node.acProposal (tickStep proposer dg y (tr.state y j) t x .acTick).1 t).1.fg
       t x d.head pay) true))
     (by simp [Node.onBlock, hs, hb])
-  obtain ⟨hc, ht, -⟩ := group_get? hg h2
+  obtain ⟨hc, ht⟩ := group_get? hg h2
   exact ⟨hc, ht⟩
 
 end Consensus.Goldilocks.Healing

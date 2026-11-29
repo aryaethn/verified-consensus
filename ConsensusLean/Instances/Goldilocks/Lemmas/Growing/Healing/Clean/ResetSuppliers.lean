@@ -51,8 +51,8 @@ cut.
   comparisons, the fault bound at the voter's cut and the earlier votes (the static argument on
   the prefix through the vote).
 
-The node-layer and seed-layer facts are the proved `carryAt_of_delivered` and `result_writer_at`
-(`Growing/Sleepy/Node/Transport`). The AC state projection uses the prefix through the cut;
+The node-layer and seed-layer facts are the proved `carryAt_of_delivered` and `writer_votes_at`.
+The AC state projection uses the prefix through the cut;
 acceptance relay and catch-up use the growing run's shared lifts. -/
 
 namespace Consensus.Goldilocks.Healing.Growing.KernelProof
@@ -146,7 +146,7 @@ private theorem projAC_deadline_upTo
   rw [Compose.projAC_deadline, Compose.projAC_deadline, RunTrace.upTo_deadline hrun.time_mono hk]
 
 /-- A cast of a node honest at its cut, read on the prefix through its time: its frame is held
-while honest, its head is in the frame above `fc_root` by the slot's `Δ`, and its slot is the
+while honest, its head is in the frame above `F` by the slot's `Δ`, and its slot is the
 cut's. -/
 theorem castAt_facts_at {ini}
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
@@ -295,7 +295,7 @@ theorem result_carry_reset_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     AC.CarryAt tr.projAC (tr.HonestBlocksAt H) y i e s CV :=
   carry_of_senders hp hts hy hcast hs fun v hv => by
     obtain ⟨h₁, ⟨k, hk⟩, Hv, -, hHvr, hCHv, h₃⟩ :=
-      Compose.Growing.result_writer_at hp.run hp.noColl hx hres v hv
+      Compose.Growing.writer_votes_at hp.run hp.noColl hx (Or.inl hres) v hv
     exact ⟨h₁, ⟨x, k, hk⟩, Hv, hHvr, hFC.trans hCHv, h₃.imp_right fun ⟨k, hk⟩ => ⟨x, k, hk⟩⟩
 
 /-- **The label-`m` votes of nodes honest at them, all extending `B`, reach a label-`(m+1)` vote

@@ -130,8 +130,8 @@ theorem boot_caches (hp : ResetPremises tr H K proposer dg g ΔF a)
         Compatible (tr.HonestBlocks H) (tr.state y k).fg.F B :=
   (hp.toUpTo tr H (le_refl a)).boot_caches hy hk
 
-/-- **`Carry` at a first-transfer vote.** At an honest vote of slot `j + 1` at which `B` is not
-below `fc_root` (so `Σ.F ⪯ B`), the voter holds the counted votes of the origin and has accepted
+/-- **`Carry` at a first-transfer vote.** At an honest vote of slot `j + 1` at which `F ⪯ B`,
+the voter holds the counted votes of the origin and has accepted
 their heads before `t_j + 3Δ`: the heads, of height `≥ H_z + 1`, were first accepted after `c_z`
 and before `t_j + 2Δ`, and extend `Σ.F`, so acceptance relay delivers them. -/
 theorem ResetPremisesUpTo.first_carry_of_finalized_anc {b : Time}
@@ -183,8 +183,8 @@ theorem first_carry_of_finalized_anc (hp : ResetPremises tr H K proposer dg g Δ
     AC.CarryAt tr.projAC (tr.HonestBlocks H) y k e j CV :=
   (hp.toUpTo tr H (le_refl a)).first_carry_of_finalized_anc k ho hfl hy hc hs hF
 
-/-- **`Carry` at a later vote.** At an honest vote of slot `m' + 1`, `m' > j`, at which `B` is not
-below `fc_root`, the voter holds the honest slot-`m'` votes and has accepted their heads (which
+/-- **`Carry` at a later vote.** At an honest vote of slot `m' + 1`, `m' > j`, at which `F ⪯ B`,
+the voter holds the honest slot-`m'` votes and has accepted their heads (which
 extend `B`, by the earlier votes, hence `Σ.F`) before `t_{m'} + 3Δ`, by relay. -/
 theorem ResetPremisesUpTo.later_carry_of_finalized_anc {b : Time}
     (hp : ResetPremisesUpTo tr H K proposer dg g ΔF a b) (k : Nat)

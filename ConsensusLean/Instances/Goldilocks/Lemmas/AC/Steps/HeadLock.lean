@@ -8,7 +8,7 @@ public section
 /-! # Goldilocks AC: an honest vote extends a lock it reads
 
 The intra-node part of lock keeping. The head walk starts at the
-anchor, the deepest of the live lock blocks and `fc_root`. When a block `C` of that set is
+anchor, the deepest of the live lock blocks and `F`. When a block `C` of that set is
 compatible with every live lock block, the anchor extends `C` (it is at least as deep), so the
 walk extends every ancestor of `C` (`anc_getHead_of_compat`). The live lock blocks
 need not lie on one chain. At an honest vote
@@ -19,7 +19,7 @@ namespace Consensus.Goldilocks.AC
 variable {FGP : Type} {sp : ACParams} {H : Set (Fin sp.n)}
   {U : Set (Blk sp.n FGP)} {tr : GTrace sp FGP} {ini : Fin sp.n → ACState sp.n}
 
-/-- **The walk extends a compatible anchor candidate.** If `C` is a live lock block or `fc_root`
+/-- **The walk extends a compatible anchor candidate.** If `C` is a live lock block or `F`
 and every live lock block is compatible with `C`, every head extends every ancestor of `C`. -/
 theorem anc_getHead_of_compat {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {A : ACState sp.n}
     {t : Time} {C : Blk sp.n FGP} (hC : C ∈ liveLockBlocks sp A.locks Φ t ∪ {Φ.F})
@@ -55,7 +55,7 @@ theorem anc_getHead_of_compat {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {A : ACStat
   exact (hBC.trans hCD).trans (anc_ghost htree _ (hS hDS))
 
 /-- **An honest vote extends a lock it reads.** At an honest vote, if `C` is a live lock block
-of the read point or `fc_root`, compatible with every live lock block of the read point, the
+of the read point or `F`, compatible with every live lock block of the read point, the
 vote's head is a block of the frame that extends every ancestor `B` of `C`. -/
 theorem castAt_head_anc (hr : ACLocalRun (goldilocksAC sp FGP) H U tr ini) {y : Fin sp.n}
     (hy : y ∈ H) {i : Nat} {ℓ : ACLabel (goldilocksAC sp FGP)} {e : Em sp FGP}

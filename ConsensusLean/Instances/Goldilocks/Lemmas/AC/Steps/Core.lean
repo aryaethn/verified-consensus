@@ -7,11 +7,11 @@ public section
 /-! # Goldilocks AC: the vote-transfer core
 
 The head walk of a vote (or a proposal) from the anchor `get_anchor` over the viable tree of a
-domain extends a block `C` when `C` is in that viable tree or at or below `fc_root`, every live
+domain extends a block `C` when `C` is in that viable tree or at or below `F`, every live
 lock block is compatible with `C`, and at every block on the way the child towards `C` is the
 best eligible child (lock compatibility is read inside a coherent `U ⊇ Φ.tree`: the
 `U`-ancestry between two blocks of a well-formed frame's tree is the tree's). The anchor (the
-deepest of the live lock blocks and `fc_root`) is then compatible with `C`: if it extends `C`
+deepest of the live lock blocks and `F`) is then compatible with `C`: if it extends `C`
 the walk, which only descends, does too; otherwise the walk passes `C` (`anc_ghost_of_best`). -/
 
 namespace Consensus.Goldilocks.AC
@@ -35,7 +35,7 @@ theorem anc_getHead {U : Set (Blk sp.n FGP)} (hU : Coherent U) {Φ : Frm sp.n FG
   have hCt : C ∈ Φ.tree := hviab.elim (fun h => hT h) fun h => mem_of_anc h hΦ.rooted.1
   unfold getHead
   set a := getAnchor sp A Φ t
-  -- the anchor is a live lock block or `fc_root`, and at least as deep as `fc_root`
+  -- the anchor is a live lock block or `F`, and at least as deep as `F`
   obtain ⟨haS, hdep⟩ : a ∈ liveLockBlocks sp A.locks Φ t ∪ {Φ.F} ∧
       depth Φ Φ.F ≤ depth Φ a := by
     dsimp only [a]

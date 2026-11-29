@@ -6,9 +6,9 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Mod
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.WitnessFamily
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.SignGap
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.SignTick
-import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.FreshVotes
-import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.FastLockRenewal
-import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.PrimedFresh
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotes
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FastLockRenewal
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshUpdate
 import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.ProposalViable
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.HighReports

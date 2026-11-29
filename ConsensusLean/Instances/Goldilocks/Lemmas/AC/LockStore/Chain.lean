@@ -8,9 +8,9 @@ public section
 /-! # Goldilocks AC: the live locks, the anchor and the record (A0.4 (a), (b), (f), A0.5)
 
 Under the lock invariant (`LockInv`) every live lock block is the viable ancestor of a stored
-lock block, so it is a candidate of `viable_ancestor` (viable or at or below `fc_root`) and an
+lock block, so it is a candidate of `viable_ancestor` (viable or at or below `F`) and an
 ancestor of the record's block, which is then in the tree: the live lock blocks lie on one
-chain with `fc_root`, the anchor (the deepest of them) extends each, and the effective record
+chain with `F`, the anchor (the deepest of them) extends each, and the effective record
 extends each. -/
 
 namespace Consensus.Goldilocks.AC
@@ -26,7 +26,7 @@ theorem mem_liveLockBlocks {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {L : Set Lock}
   exact ⟨l, hl, B₀, hB₀, hB₀r, hlive,
     hΦ.coherent.1 hBt (viableAncestor_anc hΦ hB₀).1 hr.symm⟩
 
-/-- A live lock block is viable or at or below `fc_root`. -/
+/-- A live lock block is viable or at or below `F`. -/
 theorem liveLockBlock_candidate {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {L : Set Lock} {t : Time}
     {B : Blk sp.n FGP} (hB : B ∈ liveLockBlocks sp L Φ t) :
     B ∈ Φ.viableTree Φ.tree ∨ Φ.Anc B Φ.F := by
@@ -69,7 +69,7 @@ theorem anc_deepest {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {S : Set (Blk sp.n FG
       have := depth_lt_of_anc hΦ hDX hne (hS hX) <;> omega
 
 /-- **The anchor.** When the live lock blocks lie on one chain, the anchor is in the tree and
-extends every live lock block and `fc_root`. -/
+extends every live lock block and `F`. -/
 theorem anc_getAnchor {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {A : ACState sp.n} {t : Time}
     (hch : ∀ B ∈ liveLockBlocks sp A.locks Φ t, ∀ C ∈ liveLockBlocks sp A.locks Φ t,
       Compatible Φ.tree B C) :

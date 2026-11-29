@@ -158,15 +158,6 @@ theorem OwnAdmitCut.label {i : Nat}
     {r : CutRec (S.params (pubOf E) hn)} (h : OwnAdmitCut S rho hn i ev r) :
     ∃ a, r.label = .fg (.attestation a) := h.2.1
 
-omit [DecidableEq V] in
-/-- `OwnAdmitCut` unfolded. -/
-theorem ownAdmitCut_iff {i : Nat}
-    {ev : Model.Event V (Model.protoOf (compiled (goldilocks S)) E).Object}
-    {r : CutRec (S.params (pubOf E) hn)} : OwnAdmitCut S rho hn i ev r ↔
-      (∃ v, ev = .tick v ev.time) ∧ (∃ a, r.label = .fg (.attestation a)) ∧
-        ∃ j ≤ i, ∃ w : V, rho.events[j]? = some (.tick w ev.time) ∧ r.node = rho.ownKey w ∧
-          ∃ s, 1 ≤ s ∧ r.event = Nat.pair j s := Iff.rfl
-
 /-- A cut of engine event `i` is at the event's time and node (its own key), under an event id
 `Nat.pair i s` (a tick's own admissions included). -/
 theorem mem_eventCuts {i : Nat}
@@ -257,6 +248,14 @@ theorem simTrace_cut_origin {k : Nat} (hk : (simTrace S rho hn).label k ≠ none
   · rw [simTrace_time, hr]; exact ht
   · rw [simTrace_pos, hr]; rfl
   · rw [simTrace_label, hr]; rfl
+
+/-- Protocol actions, unlike observation filler, stay within the engine horizon. -/
+theorem simTrace_labelled_time_le (hv : rho.ExecutionValid) {k : Nat}
+    (hl : (simTrace S rho hn).label k ≠ none) :
+    (simTrace S rho hn).time k ≤ rho.horizon := by
+  obtain ⟨_, _, ev, _, he, _, _, _, _, ht, _⟩ := simTrace_cut_origin S rho hn hl
+  rw [ht]
+  exact (hv.in_horizon ev (List.mem_of_getElem? he)).2
 
 /-- Past the last node cut the trace is unlabelled, strictly after the observation horizon. -/
 theorem simTrace_of_getElem?_none {k : Nat} (hk : (allCuts S rho hn)[k]? = none) :

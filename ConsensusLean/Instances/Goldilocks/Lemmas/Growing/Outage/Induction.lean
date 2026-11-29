@@ -9,6 +9,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Groups
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
+import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Trivial
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -36,19 +37,14 @@ variable {sp : ACParams}
   {ini : Fin sp.n → (goldilocksNode sp).State}
   {D : OutageLockPremises tr H proposer dg ini}
 
-private theorem ts_add (a b : Nat) :
-    sp.ts ((a + b : Nat) : Int) = sp.ts (a : Int) + 4 * sp.Δ * b := by
-  simp only [ACParams.ts]; push_cast; ring
-
 /-- The time of the label-`(j₀ − 1)` update is `t_{j₀} + 2Δ ≤ b₀`. -/
 private theorem prev_update_time (D : OutageLockPremises tr H proposer dg ini) {x : Fin sp.n}
     {c : Nat}
     {ℓ : ACLabel (AC.goldilocksAC sp (List (FG.Att sp.n)))}
     (hu : AC.UpdateAt tr.projAC x c (D.j₀ - 1) ℓ) : tr.time c = sp.ts D.j₀ + 2 * sp.Δ := by
   have ht : tr.time c = sp.ts ((D.j₀ - 1 : Nat) : Int) + 6 * sp.Δ := hu.2.2.1
-  have h := ts_add (sp := sp) (D.j₀ - 1) 1
+  have h := AC.ts_succ (sp := sp) (D.j₀ - 1)
   rw [Nat.sub_add_cancel (by have := D.hσ; omega)] at h
-  push_cast at h
   linarith
 
 /-- The cuts before `c + 1` are at times `≤ t_c`. -/
@@ -279,34 +275,19 @@ theorem outage_lock_inv_at (D : OutageLockPremises tr H proposer dg ini) (hS5 : 
   have hrun := D.hrun
   have hK := sp.two_le_k
   have hσ := D.hσ
-  have hcand : ∀ n (t : Time), (∀ x k, k < n → x ∈ H (tr.time k) → ∀ ℓ C,
-      AC.ToFGAt tr.projAC x k ℓ C → Compatible (tr.HonestBlocksAt H) C D.P) →
-      ∀ y, 0 ≤ t → (∀ k < n, tr.time k ≤ t) → y ∈ H t → 2 * (H t)ᶜ.ncard < sp.n →
-      (Compatible (tr.HonestBlocksAt H) (tr.state y n).fg.F D.P ∧
-        Compatible (tr.HonestBlocksAt H) (tr.state y n).fg.J D.P) ∧
-      (D.P ∈ (Node.frame (tr.state y n)).tree →
-        (Node.frame (tr.state y n)).AncestorCandidate D.P) :=
-    fun n t hsrc y ht0 ht hy hf =>
-      ⟨caches_compatible_by hrun D.hnc ht0 ht hy hf D.hP.1
-        (rows_sourced_by hrun D.hnc hsrc ht0 ht hy),
-        fun hPt => held_candidate_of_rows_by hrun D.hnc ht0 ht hy hf
-          (rows_sourced_by hrun D.hnc hsrc ht0 ht hy) (fun _ h => h) hPt⟩
   intro i
   induction i with
   | zero =>
     have hv0 : OutageVoteInv D 0 := ⟨fun _ k hk => absurd hk (Nat.not_lt_zero k),
       fun _ k hk => absurd hk (Nat.not_lt_zero k)⟩
     refine ⟨hv0, fun _ k hk => absurd hk (Nat.not_lt_zero k), fun y k t hk ht0 ht hy l hl => ?_,
-      fun _ k hk => absurd hk (Nat.not_lt_zero k), fun y k t hk ht0 ht hy => ?_,
-      fun y k t hk ht0 ht hy => ?_,
+      fun _ k hk => absurd hk (Nat.not_lt_zero k), ?_, ?_,
       fun _ _ _ _ _ _ k hck hk => absurd (hck.trans_le hk) (Nat.not_lt_zero _),
       fun _ _ _ _ _ _ k hck hk => absurd (hck.trans_le hk) (Nat.not_lt_zero _)⟩
     · obtain rfl : k = 0 := Nat.le_zero.1 hk
       exact hv0.locks_compatible_at (fun _ k hk => absurd hk (Nat.not_lt_zero k)) ht0 ht hy hl
-    · obtain rfl : k = 0 := Nat.le_zero.1 hk
-      exact (caches_zero D ht0 hy).1
-    · obtain rfl : k = 0 := Nat.le_zero.1 hk
-      exact (caches_zero D ht0 hy).2
+    · exact fun _ _ _ hk ht0 _ hy => Nat.le_zero.1 hk ▸ (caches_zero D ht0 hy).1
+    · exact fun _ _ _ hk ht0 _ hy => Nat.le_zero.1 hk ▸ (caches_zero D ht0 hy).2
   | succ i hinv =>
     -- 1. (H) and 1′. S5V at cut `i`
     have hvotes : ∀ x e, HVoteAt tr H x i e → D.σ < e.msg.slot →
@@ -356,8 +337,12 @@ theorem outage_lock_inv_at (D : OutageLockPremises tr H proposer dg ini) (hS5 : 
       · exact ⟨hinv.caches y k t hk ht0 ht hy, hinv.viable y k t hk ht0 ht hy⟩
       have hy' : y ∈ H (tr.time i) := hrun.antitone (ht i (Nat.lt_succ_self i)) hy
       by_cases hc : ∃ c, tr.CallAt y i c
-      · exact hcand (i + 1) (tr.time i) hsrc y (hrun.time_nonneg i) (before_succ hrun i) hy'
-          (D.two_faults_lt_at hy' hc)
+      · have hi0 := hrun.time_nonneg i
+        have hi := before_succ hrun i
+        have hf := D.two_faults_lt_at hy' hc
+        have hrows := rows_sourced_by hrun D.hnc hsrc hi0 hi hy'
+        exact ⟨caches_compatible_by hrun D.hnc hi0 hi hy' hf D.hP.1 hrows,
+          held_candidate_of_rows_by hrun D.hnc hi0 hi hy' hf hrows (fun _ h => h)⟩
       · rw [tr.state_succ_of_not fun c hc' => hc ⟨c, hc'⟩]
         have ht' : ∀ k < i, tr.time k ≤ t := fun k hk => ht k (by omega)
         exact ⟨hinv.caches y i t le_rfl ht0 ht' hy, hinv.viable y i t le_rfl ht0 ht' hy⟩
@@ -365,34 +350,36 @@ theorem outage_lock_inv_at (D : OutageLockPremises tr H proposer dg ini) (hS5 : 
         Compatible (tr.HonestBlocksAt H) (tr.state y k).fg.F D.P :=
       fun y k hk hy => (hstate y k (tr.time k) hk (hrun.time_nonneg k)
         (fun _ hk' => hrun.time_mono hk'.le) hy).1.1
-    have hslot_mono : sp.slot (tr.time (i - 1)) ≤ sp.slot (tr.time i) :=
-      AC.slot_mono sp (hrun.time_nonneg _) (hrun.time_mono (Nat.sub_le i 1))
+    have honest_prev {x} (hx : x ∈ H (tr.time (i + 1))) : x ∈ H (tr.time i) :=
+      hrun.antitone (hrun.time_mono (Nat.le_succ i)) hx
+    have advance {x j m} (hx : x ∈ H (tr.time (i + 1))) (hj : D.j₀ ≤ j + 1)
+        (hm : sp.slot (tr.time i) ≤ m) (hmK : m ≤ D.j₀ + sp.k)
+        (old : sp.slot (tr.time (i - 1)) ≤ m → Prot D x i j m) : Prot D x (i + 1) j m :=
+      hinv.toOutageVoteInv.prot_step_at (honest_prev hx) hj hm hmK
+        (hinv.viable_at_cut le_rfl (honest_prev hx)) (hcachesC x (i + 1) le_rfl hx)
+        (old ((AC.slot_mono sp (hrun.time_nonneg _) (hrun.time_mono (Nat.sub_le i 1))).trans hm))
     -- 6. the protections at `i + 1`
     refine ⟨hvi, hres, hlocks, hsrc, fun y k t hk ht0 ht hy => (hstate y k t hk ht0 ht hy).1,
       fun y k t hk ht0 ht hy => (hstate y k t hk ht0 ht hy).2, ?_, ?_⟩
     · intro x hx c ℓ hu hbase k hck hk hxk hkK
       rcases Nat.le_succ_iff.1 hk with hk | rfl
       · exact hinv.protPrev x hx c ℓ hu hbase k hck hk hxk hkK
-      have hxi : x ∈ H (tr.time i) := hrun.antitone (hrun.time_mono (Nat.le_succ i)) hxk
-      replace hkK : sp.slot (tr.time i) ≤ D.j₀ - 1 + sp.k := hkK
       rcases Nat.lt_succ_iff_lt_or_eq.1 hck with hci | rfl
-      · exact hinv.toOutageVoteInv.prot_step_at hxi (by omega) hkK (by omega)
-          (hinv.viable_at_cut le_rfl hxi) (hcachesC x (i + 1) le_rfl hxk)
-          (hinv.protPrev x hx c ℓ hu hbase i hci le_rfl hxi (hslot_mono.trans hkK))
+      · exact advance hxk (by omega) hkK (by omega)
+          (hinv.protPrev x hx c ℓ hu hbase i hci le_rfl (honest_prev hxk))
       · rcases prevBaseAt_iff.1 hbase with hroot | hlock
         · exact prot_iff.2 (Or.inr (hroot.trans
-            (F_mono_at hrun (hrun.time_nonneg c) hxi (before_succ hrun c) (Nat.le_succ c))))
-        · exact prot_of_prevBase D hxi hu (hcachesC x (c + 1) le_rfl hxk) hlock
+            (F_mono_at hrun (hrun.time_nonneg c) (honest_prev hxk) (before_succ hrun c)
+              (Nat.le_succ c))))
+        · exact prot_of_prevBase D (honest_prev hxk) hu (hcachesC x (c + 1) le_rfl hxk) hlock
     · intro x hx c ℓ hu hbase k hck hk hxk hkK
       rcases Nat.le_succ_iff.1 hk with hk | rfl
       · exact hinv.protCover x hx c ℓ hu hbase k hck hk hxk hkK
-      have hxi : x ∈ H (tr.time i) := hrun.antitone (hrun.time_mono (Nat.le_succ i)) hxk
-      replace hkK : sp.slot (tr.time i) ≤ D.j₀ + sp.k := hkK
       rcases Nat.lt_succ_iff_lt_or_eq.1 hck with hci | rfl
-      · exact hinv.toOutageVoteInv.prot_step_at hxi (by omega) hkK le_rfl
-          (hinv.viable_at_cut le_rfl hxi) (hcachesC x (i + 1) le_rfl hxk)
-          (hinv.protCover x hx c ℓ hu hbase i hci le_rfl hxi (hslot_mono.trans hkK))
-      · exact prot_of_coverBase D hx hxi hu (hinv.caches_at_cut le_rfl hxi).1
+      · exact advance hxk (by omega) hkK le_rfl
+          (hinv.protCover x hx c ℓ hu hbase i hci le_rfl (honest_prev hxk))
+      · exact prot_of_coverBase D hx (honest_prev hxk) hu
+          (hinv.caches_at_cut le_rfl (honest_prev hxk)).1
           (hcachesC x (c + 1) le_rfl hxk) hbase
 
 end Consensus.Goldilocks.Compose.Growing

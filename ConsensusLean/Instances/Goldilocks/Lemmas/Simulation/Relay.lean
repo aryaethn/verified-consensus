@@ -481,24 +481,24 @@ theorem process_relay (proposer : Nat → Fin sp.n)
     · rcases List.mem_append.mp hx with hx | hx
       · rw [hL₁o x hx]; exact List.mem_cons_self
       · exact List.mem_cons_of_mem _ (hLos x hx)
-    rw [hself₁, hnode₁] at hrec
+    have htail := fun hr =>
+      let ⟨h1, h2, h3⟩ := hrec r hr
+      And.intro h1 (And.intro
+        (fun ℓ m h hc hp => (h2 ℓ m h hc hp).imp fun _ => List.mem_cons_of_mem o) h3)
+    rw [hself₁, hnode₁, ht] at htail
     cases he : canonEvent sp io hs o with
     | none =>
       rw [deliverRecs_cons_none _ _ _ _ _ _ _ _ _ _ _ he] at hr
-      rw [he] at hrec
-      obtain ⟨h1, h2, h3⟩ := hrec r hr
-      exact ⟨h1, fun ℓ m h hc hp => (h2 ℓ m h hc hp).imp fun _ => List.mem_cons_of_mem _, h3⟩
+      exact htail (by simpa only [he, Option.elim_none] using hr)
     | some e =>
       rw [deliverRecs_cons_some _ _ _ _ _ _ _ _ _ _ _ e he] at hr
-      rw [he, Option.elim_some, ht] at hrec
       rcases List.mem_append.mp hr with hr | hr
       · obtain ⟨h1, h2, h3⟩ := group_relay proposer dg ht he hr
         refine ⟨fun B h => ?_, fun ℓ m h hc hp => ?_, fun a h => ?_⟩
         · obtain ⟨rfl, ho⟩ := h1 B h; exact hkeep _ ho
         · obtain ⟨z, hz⟩ := h2 ℓ m h hc hp; exact ⟨z, hz ▸ List.mem_cons_self⟩
         · obtain ⟨rfl, ho⟩ := h3 a h; exact hkeep _ ho
-      · obtain ⟨h1, h2, h3⟩ := hrec r hr
-        exact ⟨h1, fun ℓ m h hc hp => (h2 ℓ m h hc hp).imp fun _ => List.mem_cons_of_mem _, h3⟩
+      · exact htail (by simpa only [he, Option.elim_some] using hr)
 
 
 end

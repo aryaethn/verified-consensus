@@ -5,7 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.N
 /-! # Witnesses for the Goldilocks Compose/AnyAC statements
 
 On `Spec/Node` with the AC `rootAC` (one validator, `Δ = 1`, slot `s` starts at `s`; the AC
-keeps no state, proposes `fc_root` with a unit payload, vouches for nothing and sends nothing),
+keeps no state, proposes `F` with a unit payload, vouches for nothing and sends nothing),
 labelled by kind (CONTRIBUTING "Statements"):
 
 * (a) `rootAC_requirements`: `rootAC` meets requirements 1–3 and 5, so the hypothesis

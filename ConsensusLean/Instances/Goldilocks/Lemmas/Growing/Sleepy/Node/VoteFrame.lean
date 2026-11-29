@@ -121,6 +121,43 @@ private theorem honest_head_accepted_at {ini} (hrun : Growing.GoldilocksRun prop
     change tr.time (k' + 1) < _; rw [hty']
     exact hk't'.trans_le (this.trans (add_mul_delta_le (by norm_num)))⟩
 
+/-- A block above `Σ.F` accepted before the freeze is in the slot-`(s+1)` voter block tree. -/
+theorem accepted_voter_tree_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
+    (hnc : NoCollRun dg tr) {s : Nat}
+    {y : Fin sp.n} {i : Nat} {ℓ : ACLabel (goldilocksNode sp)}
+    {e : AC.Em sp (List (FG.Att sp.n))} (hy : y ∈ H (tr.time i))
+    (hc : AC.CastAt tr.projAC y i ℓ e) (hs : e.msg.slot = s + 1)
+    {B : AC.Blk sp.n (List (FG.Att sp.n))} (hBU : B ∈ tr.HonestBlocksAt H)
+    (hacc : AC.AcceptedBefore tr.projAC y B (sp.ts s + 3 * sp.Δ))
+    (hFB : Anc (tr.HonestBlocksAt H) ℓ.frame.F B) :
+    B ∈ AC.voterBlockTree sp e.readPoint ℓ.frame (s + 1) := by
+  have hm := hrun.time_mono
+  have hd := hrun.time_nonneg i
+  have hU := honestBlocksAt_coherent hrun hnc
+  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
+  have hT : sp.ts s + 3 * sp.Δ ≤ tr.time i := by
+    linarith [(honest_vote_restarts_at hrun hnc hy hc hs).2]
+  have hΦ := (frameIn_at hrun hnc hy hc.1).1
+  have hBp : B ∈ (tr.upTo (tr.time i)).HonestBlocks (H (tr.time i)) := by
+    rcases hacc with hg | ⟨k', hk', hk't⟩
+    · have hFp := frame_upTo_at hrun hnc hy hc.1 hΦ.rooted.1
+      have hG := (honest_genesis_anc (hrun.upTo hd) hFp).1
+      rwa [honestAt_eq_genesis hrun hU hBU hg]
+    · have hk'd : tr.time k' ≤ tr.time i := hk't.le.trans hT
+      have hk'' : ACTrace.AcceptAt (tr.projAC.upTo (tr.time i)) y k' B :=
+        (ACTrace.upTo_acceptAt (tr := _)).mpr ⟨hk'd, hk'⟩
+      obtain ⟨ℓk, hck, -⟩ := hk'
+      exact mem_upTo_of_frame hrun hy hk'd hck
+        ((AC.accept_new sp (acRun_upTo hrun hnc hd).localRun hy hk'').1 ℓk
+          ((Trace.upTo_callAt_of_le tr.projAC hk'd).mpr hck))
+  exact accepted_voter_tree (hrun.upTo hd) (hnc.upTo _) hy
+    (by rw [RunTrace.upTo_projAC]; exact AC.upTo_castAt.mpr ⟨le_rfl, hc⟩) hs hBp
+    (by
+      rw [RunTrace.upTo_projAC]
+      exact hacc.imp_right fun ⟨k', hk', hk't⟩ =>
+        ⟨k', (ACTrace.upTo_acceptAt (tr := _)).mpr ⟨hk't.le.trans hT, hk'⟩, hk't⟩)
+    (RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hBp hFB)
+
 /-- **A head of a slot at most `s`, of a vote of a node honest at it, is in the voter block tree**
 of a slot-`(s+1)` vote of a node honest at its cut `i ≤ b`, when it extends the voter's `Σ.F`
 (each node honest at its own events: the head's voter at its acceptance, the voter at `i`). -/
@@ -134,37 +171,10 @@ theorem honest_head_frozen_at {ini} (hrun : Growing.GoldilocksRun proposer dg H 
     (hZ : AC.VoteExtends (tr.HonestBlocksAt H) e'.msg Z)
     (hFZ : Anc (tr.HonestBlocksAt H) ℓ.frame.F Z) :
     ∃ W ∈ AC.voterBlockTree sp e.readPoint ℓ.frame (s + 1), Anc (tr.HonestBlocksAt H) Z W := by
-  have hm := hrun.time_mono
-  have hd := hrun.time_nonneg i
-  have hU := honestBlocksAt_coherent hrun hnc
-  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
   obtain ⟨Hd, hHd, hHdr, hZHd⟩ := hZ
   have hFHd := hFZ.trans hZHd
   have hacc := honest_head_accepted_at hrun hnc hsync hy hc hs hib hv hs' hHd hHdr hFHd
-  have hT : sp.ts s + 3 * sp.Δ ≤ tr.time i := by
-    linarith [(honest_vote_restarts_at hrun hnc hy hc hs).2]
-  have hΦ := (frameIn_at hrun hnc hy hc.1).1
-  -- the head is in the prefix's honest blocks through `tr.time i`
-  have hHdp : Hd ∈ (tr.upTo (tr.time i)).HonestBlocks (H (tr.time i)) := by
-    rcases hacc with hg | ⟨k', hk', hk't⟩
-    · have hFp := frame_upTo_at hrun hnc hy hc.1 hΦ.rooted.1
-      have hG := (honest_genesis_anc (hrun.upTo hd) hFp).1
-      rwa [honestAt_eq_genesis hrun hU hHd hg]
-    · have hk'd : tr.time k' ≤ tr.time i := hk't.le.trans hT
-      have hk'' : ACTrace.AcceptAt (tr.projAC.upTo (tr.time i)) y k' Hd :=
-        (ACTrace.upTo_acceptAt (tr := _)).mpr ⟨hk'd, hk'⟩
-      obtain ⟨ℓk, hck, -⟩ := hk'
-      exact mem_upTo_of_frame hrun hy hk'd hck
-        ((AC.accept_new sp (acRun_upTo hrun hnc hd).localRun hy hk'').1 ℓk
-          ((Trace.upTo_callAt_of_le tr.projAC hk'd).mpr hck))
-  have h := accepted_voter_tree (hrun.upTo hd) (hnc.upTo _) hy
-    (by rw [RunTrace.upTo_projAC]; exact AC.upTo_castAt.mpr ⟨le_rfl, hc⟩) hs hHdp
-    (by
-      rw [RunTrace.upTo_projAC]
-      exact hacc.imp_right fun ⟨k', hk', hk't⟩ =>
-        ⟨k', (ACTrace.upTo_acceptAt (tr := _)).mpr ⟨hk't.le.trans hT, hk'⟩, hk't⟩)
-    (RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hHdp hFHd)
-  exact ⟨Hd, h, hZHd⟩
+  exact ⟨Hd, accepted_voter_tree_at hrun hnc hy hc hs hHd hacc hFHd, hZHd⟩
 
 /-- **S3 at votes under growing faults (the frozen witness)**. -/
 theorem vote_frame_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)

@@ -9,8 +9,8 @@ Transcribed from `specs/goldilocks/tex/goldilocks-claims.tex`, the
 frame-level consequences of nodes G0.3 (frame) and G0.4 (frame), against `Spec/Frame`:
 
 * G0.4 (frame): in a well-formed frame `viable_ancestor(Φ, B)` exists and is unique for
-  `B ∈ Φ.tree`, and it is `B` itself when `B` is viable or `B ⪯ fc_root`; the viable tree of a
-  set is closed under ancestors down to `fc_root` within that set; the tree is parent-closed
+  `B ∈ Φ.tree`, and it is `B` itself when `B` is viable or `B ⪯ Φ.F`; the viable tree of a
+  set is closed under ancestors down to `F` within that set; the tree is parent-closed
   down to `Φ.F`.
 * G0.3 (frame): a step adds exactly the new block; along a sequence of frames that evolves by
   steps, a block of an earlier tree that extends a later finalized tip is in the later tree,
@@ -69,7 +69,7 @@ theorem viableAncestorExists_iff : ViableAncestorExists ↔
         ∀ A, Φ.IsViableAncestor B A → A = Φ.viableAncestor B := by rfl
 
 /-- **G0.4 (frame), `viable_ancestor` of a candidate.** In a well-formed frame, a block that is
-viable or at or below `fc_root` is its own viable ancestor. -/
+viable or at or below `F` is its own viable ancestor. -/
 def ViableAncestorSelf : Prop :=
   ∀ (n : Nat) (FGP ACP : Type) (Φ : Frame n FGP ACP) (B : Block n FGP ACP),
     FrameOK Φ → (B ∈ Φ.viableTree Φ.tree ∨ Φ.Anc B Φ.F) → Φ.viableAncestor B = B
@@ -78,8 +78,8 @@ theorem viableAncestorSelf_iff : ViableAncestorSelf ↔
     ∀ (n : Nat) (FGP ACP : Type) (Φ : Frame n FGP ACP) (B : Block n FGP ACP),
       FrameOK Φ → (B ∈ Φ.viableTree Φ.tree ∨ Φ.Anc B Φ.F) → Φ.viableAncestor B = B := by rfl
 
-/-- **G0.4 (frame), the viable tree is closed under ancestors down to `fc_root`.** An ancestor,
-in `S`, of a block of the viable tree of `S` that extends `fc_root` is in that viable tree. -/
+/-- **G0.4 (frame), the viable tree is closed under ancestors down to `F`.** An ancestor,
+in `S`, of a block of the viable tree of `S` that extends `F` is in that viable tree. -/
 def ViableTreeAncestorClosed : Prop :=
   ∀ (n : Nat) (FGP ACP : Type) (Φ : Frame n FGP ACP) (S : Set (Block n FGP ACP))
     (A B : Block n FGP ACP),

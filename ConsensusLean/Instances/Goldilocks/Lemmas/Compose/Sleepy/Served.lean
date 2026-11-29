@@ -30,7 +30,7 @@ public section
 /-! # Goldilocks under `Sleepy`: the anchor at the served head (S4)
 
 `anchor_compatible_of_live_candidates`: after GST, the anchor of the actual record's head (the
-deepest of the live lock blocks and `fc_root`) is compatible with the record, from the current
+deepest of the live lock blocks and `F`) is compatible with the record, from the current
 view's votes and participation only; the record's recency and the anchor's compatibility with the
 older history are supplied separately, and the live-lock arm needs no majority or service before
 GST.

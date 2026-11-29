@@ -464,13 +464,13 @@ theorem vote_of_awake_joined_at {ini} (hrun : Growing.GoldilocksRun proposer dg 
   obtain ⟨hkd, hv⟩ := AC.upTo_voteAt.mp hv
   exact ⟨k, e, hVoteAt_iff.2 ⟨hrun.antitone hkd hy, hv⟩, hs, hk⟩
 
-/-- The counted votes of an optimistic selection by a node honest at its check: each is of the
-slot, sent or admitted by the checker in `[t_s, t_s + 2Δ)`, with a head held while honest above the
-selection, genesis or accepted by the checker before `t_s + 2Δ`. -/
-theorem optimistic_writer_votes_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
+/-- For either kind of origin, its writer released each counted slot-`s` vote while honest in
+`[t_s, t_s + 2Δ)`. Its head is held while honest above the origin and is genesis or was accepted
+by the writer while honest before `t_s + 2Δ`. -/
+theorem writer_votes_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {x : Fin sp.n} {i₀ s : Nat} (hx : x ∈ H (tr.time i₀))
     {C : AC.Blk sp.n (List (FG.Att sp.n))} {CV : Set (Vote sp.n)}
-    (hO : AC.OptimisticLockAt tr.projAC x i₀ s C CV) :
+    (hw : AC.ResultAt tr.projAC x i₀ s C CV ∨ AC.OptimisticLockAt tr.projAC x i₀ s C CV) :
     ∀ v ∈ CV, v.slot = s ∧
       (∃ k, x ∈ H (tr.time k) ∧ tr.projAC.SendOrAdmit x k v ∧ sp.ts s ≤ tr.time k ∧
         tr.time k < sp.ts s + 2 * sp.Δ) ∧
@@ -479,10 +479,14 @@ theorem optimistic_writer_votes_at {ini} (hrun : Growing.GoldilocksRun proposer 
           tr.time k < sp.ts s + 2 * sp.Δ) := by
   have hd := hrun.time_nonneg i₀
   have hsub := upTo_subset hrun hd
+  have hra := acRun_upTo hrun hnc hd
   intro v hv
   obtain ⟨hvs, ⟨k, hk, hk1, hk2⟩, Hv, hHv, hHvr, hCHv, hacc⟩ :=
-    optimistic_writer_votes (acRun_upTo hrun hnc hd).localRun (acRun_upTo hrun hnc hd).vstart hx
-      ((AC.upTo_optimisticLockAt hrun.time_mono).mpr ⟨le_rfl, hO⟩) v hv
+    hw.elim
+      (fun hR => result_writer hra.localRun hra.vstart hx
+        ((AC.upTo_resultAt hrun.time_mono).2 ⟨le_rfl, hR⟩) v hv)
+      (fun hO => optimistic_writer_votes hra.localRun hra.vstart hx
+        ((AC.upTo_optimisticLockAt hrun.time_mono).2 ⟨le_rfl, hO⟩) v hv)
   obtain ⟨hkd, hk⟩ := (ACTrace.upTo_sendOrAdmit hrun.time_mono).mp hk
   refine ⟨hvs, ⟨k, hrun.antitone hkd hx, hk, hk1, hk2⟩, Hv, hsub hHv, hHvr, hCHv.mono hsub,
     hacc.imp_right fun ⟨k', hk', hk't⟩ => ?_⟩
@@ -525,12 +529,12 @@ theorem pool_stamp_lt_top_at {ini} (hrun : Growing.GoldilocksRun proposer dg H t
     {v : Vote sp.n} (hv : v ∈ (tr.projAC.state y i).pool σ) :
     (tr.projAC.state y i).voteStamp v < ⊤ := by
   have hvs := state_pool_slot_at hrun hnc hy σ v hv
-  have h := AC.pool_origin (acRun_upTo hrun hnc (hrun.time_nonneg i)).localRun
-    hrun.vstart hy i v
+  obtain ⟨k, -, -, hst, -⟩ := AC.pool_origin_sentU
+    (acRun_upTo hrun hnc (hrun.time_nonneg i)).localRun.toU hrun.vstart hy i v
     (by rw [projAC_upTo_state hrun le_rfl, hvs]; exact hv)
-  rw [projAC_upTo_state hrun le_rfl] at h
-  rcases h with ⟨k, -, -, hst, -⟩ | ⟨k, -, -, -, -, hst, -⟩ <;>
-  · rw [hst]; exact WithBot.coe_lt_coe.2 (WithTop.coe_lt_top _)
+  rw [projAC_upTo_state hrun le_rfl] at hst
+  rw [hst]
+  exact WithBot.coe_lt_coe.2 (WithTop.coe_lt_top _)
 
 /-- A block of the frame that a node honest at cut `i` accepted before `T ≤ tr.time i`, with its
 restarts up to `i` before `T`, has a stamp before `T`. -/
