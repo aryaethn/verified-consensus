@@ -185,16 +185,17 @@ theorem toFG_later_proposal_head_after_at
     (AC.ts_le_iff sp).2 (by exact_mod_cast hpq)
   have hk := sp.two_le_k
   have hU := Compose.Growing.honestBlocksAt_coherent hrun hnc
-  obtain ⟨a, hai, j, ellw, D, CV, hya, ha, hD, hfast, hRA⟩ | ⟨Dd, A, -, -, hanc, hRdeep, hslow⟩
+  obtain ⟨a, hai, j, ellw, D, CV, hya, ha, hD, hfast, hRA⟩ | ⟨hfb, hslow⟩
     := Healing.Growing.toFG_fast_candidate_origin_at hrun hnc hy hto
   swap
   · -- A deep source under a deep anchor whose live locks are slow (stock argument).
+    obtain ⟨Dd, A, -, -, hanc, hRdeep⟩ := hfb
     have hi0 := hrun.time_nonneg i
     have hr := Compose.Growing.acRun_upTo hrun hnc hi0
     obtain ⟨hΦ, hΦU⟩ := Compose.Growing.frameIn_at hrun hnc hy hto.1
     obtain ⟨hRv, hRA, -, -⟩ := hRdeep
     obtain ⟨hAt, l, hl, hlA⟩ := (AC.deepest_mem hanc).1
-    have hlf := hslow l hl hlA
+    have hlf := hslow A hanc l hl hlA
     have hstate := Compose.Growing.projAC_upTo_state hrun (y := y) (le_refl (tr.time i))
     have hwf : AC.LocksWF sp (tr.projAC.state y i).locks := by
       have h := AC.locksWF_state hr.localRun hr.vstart hy i

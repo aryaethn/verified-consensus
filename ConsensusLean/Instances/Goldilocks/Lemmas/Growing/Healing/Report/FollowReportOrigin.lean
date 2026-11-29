@@ -32,13 +32,10 @@ theorem toFG_fast_candidate_origin_at
       tr.projAC.CallAt y a ellw ∧ D ∈ ellw.frame.tree ∧
       AC.FastLockAt tr.projAC y a j D CV ∧
       Anc (tr.HonestBlocksAt H) R (ellw.frame.viableAncestor D)) ∨
-    ∃ D a, sp.deepDepth = some D ∧
-      AC.deepest ell.frame (AC.toFGCandidates sp (tr.projAC.state y i) ell.frame (tr.time i)) =
-        none ∧
-      AC.deepAnchor sp (tr.projAC.state y i) ell.frame (tr.time i) = some a ∧
-      R ∈ AC.toFGDeepCandidates sp D a (tr.projAC.state y i) ell.frame (tr.time i) ∧
-      ∀ l ∈ AC.liveLocks sp (tr.projAC.state y i).locks ell.frame (tr.time i),
-        l.block = a.root → l.fast = false := by
+    (AC.FallbackSourceAt sp (tr.projAC.state y i) ell.frame (tr.time i) R ∧
+      ∀ a, AC.deepAnchor sp (tr.projAC.state y i) ell.frame (tr.time i) = some a →
+        ∀ l ∈ AC.liveLocks sp (tr.projAC.state y i).locks ell.frame (tr.time i),
+          l.block = a.root → l.fast = false) := by
   have hac := Compose.Growing.goldilocks_ac_projection_from hrun hnc
   have hr := (hac.upTo (hrun.time_nonneg i)).localRun
   have hc := (Trace.upTo_callAt tr.projAC).mpr ⟨le_rfl, hto.1⟩
@@ -79,7 +76,9 @@ theorem toFG_fast_candidate_origin_at
     exact Or.inl (fast l hl hlf R hv.1 hlr.symm Relation.ReflTransGen.refl)
   · by_cases hslow : ∀ l ∈ AC.liveLocks sp (tr.projAC.state y i).locks ell.frame (tr.time i),
         l.block = a.root → l.fast = false
-    · exact Or.inr ⟨D, a, hD, hn, ha, hR, hslow⟩
+    · refine Or.inr ⟨⟨D, a, hD, hn, ha, hR⟩, fun a' ha' => ?_⟩
+      obtain rfl := Option.some.inj (ha'.symm.trans ha)
+      exact hslow
     · push Not at hslow
       obtain ⟨l, hl, hla, hlf⟩ := hslow
       have hat : a ∈ ell.frame.tree := (AC.deepest_mem ha).1.1

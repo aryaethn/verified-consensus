@@ -200,6 +200,48 @@ theorem toFG_fastLock_iff_fallbackSourceAt_form
   unfold AC.FallbackSourceAt
   simp only [← and_assoc, exists_and_right]
 
+/-- The report-origin conclusion with explicit deep witnesses and their anchor's slow locks. -/
+def toFG_fast_candidate_origin_at_explicitDeepSources
+    {sp : ACParams} (tr : GoldilocksTrace sp) (H : Time → Set (Fin sp.n))
+    (y : Fin sp.n) (i : Nat) (ell : ACLabel (goldilocksNode sp))
+    (R : AC.Blk sp.n (List (FG.Att sp.n))) : Prop :=
+  (∃ a < i, ∃ j ellw D CV, y ∈ H (tr.time a) ∧
+    tr.projAC.CallAt y a ellw ∧ D ∈ ellw.frame.tree ∧
+    AC.FastLockAt tr.projAC y a j D CV ∧
+    Anc (tr.HonestBlocksAt H) R (ellw.frame.viableAncestor D)) ∨
+  ∃ D a, sp.deepDepth = some D ∧
+    AC.deepest ell.frame (AC.toFGCandidates sp (tr.projAC.state y i) ell.frame (tr.time i)) =
+      none ∧
+    AC.deepAnchor sp (tr.projAC.state y i) ell.frame (tr.time i) = some a ∧
+    R ∈ AC.toFGDeepCandidates sp D a (tr.projAC.state y i) ell.frame (tr.time i) ∧
+    ∀ l ∈ AC.liveLocks sp (tr.projAC.state y i).locks ell.frame (tr.time i),
+      l.block = a.root → l.fast = false
+
+/-- The unique deep anchor makes the existential slow-lock guard equivalent to guarding every
+anchor returned by `deepAnchor`; the fallback witness prevents vacuity. -/
+theorem toFG_fast_candidate_origin_at_iff_fallbackSourceAt_form
+    {sp : ACParams} (tr : GoldilocksTrace sp) (H : Time → Set (Fin sp.n))
+    (y : Fin sp.n) (i : Nat) (ell : ACLabel (goldilocksNode sp))
+    (R : AC.Blk sp.n (List (FG.Att sp.n))) :
+    toFG_fast_candidate_origin_at_explicitDeepSources tr H y i ell R ↔
+    ((∃ a < i, ∃ j ellw D CV, y ∈ H (tr.time a) ∧
+      tr.projAC.CallAt y a ellw ∧ D ∈ ellw.frame.tree ∧
+      AC.FastLockAt tr.projAC y a j D CV ∧
+      Anc (tr.HonestBlocksAt H) R (ellw.frame.viableAncestor D)) ∨
+    (AC.FallbackSourceAt sp (tr.projAC.state y i) ell.frame (tr.time i) R ∧
+      ∀ a, AC.deepAnchor sp (tr.projAC.state y i) ell.frame (tr.time i) = some a →
+        ∀ l ∈ AC.liveLocks sp (tr.projAC.state y i).locks ell.frame (tr.time i),
+          l.block = a.root → l.fast = false)) := by
+  unfold toFG_fast_candidate_origin_at_explicitDeepSources
+  apply or_congr Iff.rfl
+  constructor
+  · rintro ⟨D, a, hD, hn, ha, hR, hslow⟩
+    refine ⟨⟨D, a, hD, hn, ha, hR⟩, fun a' ha' => ?_⟩
+    obtain rfl := Option.some.inj (ha'.symm.trans ha)
+    exact hslow
+  · rintro ⟨⟨D, a, hD, hn, ha, hR⟩, hslow⟩
+    exact ⟨D, a, hD, hn, ha, hR, hslow a ha⟩
+
 end Consensus.Goldilocks.Healing.Test
 
 end
