@@ -202,7 +202,7 @@ private theorem vs_tryVoteWith
         (tryVoteWithM sp wm x L A Φ t).2 = []) ∨
       ((tryVoteWithM sp wm x L A Φ t).1.votedSlot = sp.slot t ∧
         ∃ e ∈ (tryVoteWithM sp wm x L A Φ t).2, e.msg.slot = sp.slot t) := by
-  unfold tryVoteWithM
+  unfold tryVoteWithM tryVoteWith
   simp only [hp, ↓reduceIte]
   split_ifs
   · exact Or.inl ⟨rfl, rfl⟩

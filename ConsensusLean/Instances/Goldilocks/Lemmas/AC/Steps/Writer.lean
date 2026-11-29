@@ -44,7 +44,7 @@ private theorem optimistic_restartTime (A : ACState sp.n) (Φ : Frm sp.n FGP) (t
 theorem tryVote_restartTimeWith
     {L : Set Lock} (x : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP)
     (t : Time) : (tryVoteWithM sp wm x L A Φ t).1.restartTime = A.restartTime := by
-  unfold tryVoteWithM
+  unfold tryVoteWithM tryVoteWith
   dsimp only
   split_ifs <;>
     simp only [optimistic_restartTime,
@@ -89,7 +89,7 @@ private theorem cast_time_leU
     by_contra ht
     have hguard : ¬ joined sp A t ∨ A.votedSlot = sp.slot t ∨
         sp.ts (sp.slot t) + sp.Δ < t := Or.inr (Or.inr (lt_of_not_ge ht))
-    simp only [tryVoteWithM, hguard, ite_true] at h
+    simp only [tryVoteWithM, tryVoteWith, hguard, ite_true] at h
     exact h rfl
   have hΦ : FrameOK ℓ.frame := by
     rcases hr.frameLaw y hy i ℓ hc.1 with ⟨-, Φ₀, -, -, h⟩ | ⟨j, ℓ', -, -, -, h⟩ <;>

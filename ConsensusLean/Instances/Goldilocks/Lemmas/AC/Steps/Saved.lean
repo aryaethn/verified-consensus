@@ -35,7 +35,8 @@ private theorem sv_optimistic (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) 
 private theorem sv_tryVote
     {L : Set Lock} (x : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (tryVoteWithM sp wm x L A Φ t).1.saved = A.saved := by
-  unfold tryVoteWithM; dsimp only
+  unfold tryVoteWithM tryVoteWith
+  dsimp only
   split_ifs <;> simp only [sv_optimistic, sv_admitVote]
 
 private theorem sv_blockReceipt (A : ACState sp.n) (t : Time) (B : Blk sp.n FGP) :

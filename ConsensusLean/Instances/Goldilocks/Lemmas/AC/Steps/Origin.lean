@@ -51,7 +51,7 @@ private theorem tryVote_em
     e.msg.slot = sp.slot t ∧ t ≤ sp.ts (sp.slot t) + sp.Δ ∧
       e.readPoint.locks = (if 0 < sp.slot t then L else A.locks) ∧
       mergedVoteView sp e.readPoint Φ (sp.slot t) = mergedVoteView sp A Φ (sp.slot t) := by
-  unfold tryVoteWithM at he
+  unfold tryVoteWithM tryVoteWith at he
   dsimp only at he
   split_ifs at he with h1 h2 h3
   · simp at he

@@ -99,7 +99,7 @@ theorem tryVoteWithM_branch {L : Set Lock} (self : Fin sp.n) {A : ACState sp.n}
   have hg : ¬ (¬ joined sp A t ∨ A.votedSlot = sp.slot t ∨ sp.ts (sp.slot t) + sp.Δ < t) := by
     simp only [not_or, not_not, not_lt]
     exact ⟨hj, hv, hlate⟩
-  unfold tryVoteWithM
+  unfold tryVoteWithM tryVoteWith
   dsimp only
   rw [ite_eq_right hg, ite_eq_right hready]
   refine ⟨fun hm => ?_, fun hm => ?_⟩
@@ -115,12 +115,12 @@ private theorem tryVoteWithM_cases {L : Set Lock} (self : Fin sp.n) (A : ACState
         ¬ (t < sp.ts (sp.slot t) + sp.Δ ∧ (sp.slot t = 0 ∨ ¬ voteReady sp A Φ (sp.slot t)))) := by
   by_cases h₁ : ¬ joined sp A t ∨ A.votedSlot = sp.slot t ∨ sp.ts (sp.slot t) + sp.Δ < t
   · left
-    unfold tryVoteWithM
+    unfold tryVoteWithM tryVoteWith
     dsimp only
     rw [ite_eq_left h₁]
   by_cases h₂ : t < sp.ts (sp.slot t) + sp.Δ ∧ (sp.slot t = 0 ∨ ¬ voteReady sp A Φ (sp.slot t))
   · left
-    unfold tryVoteWithM
+    unfold tryVoteWithM tryVoteWith
     dsimp only
     rw [ite_eq_right h₁, ite_eq_left h₂]
   simp only [not_or, not_not, not_lt] at h₁

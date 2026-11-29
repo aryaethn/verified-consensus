@@ -94,7 +94,7 @@ private theorem grow_updateConfirmation (A : ACState sp.n) (Φ : Frm sp.n FGP) (
 private theorem grow_tryVote
     {L : Set Lock} (x : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     Grow t A (tryVoteWithM sp wm x L A Φ t).1 := by
-  unfold tryVoteWithM
+  unfold tryVoteWithM tryVoteWith
   dsimp only
   split_ifs
   · exact Grow.of_eq rfl rfl

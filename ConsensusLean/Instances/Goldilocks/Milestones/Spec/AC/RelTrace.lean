@@ -123,24 +123,10 @@ noncomputable abbrev parentUnlock (A : ACState sp.n) (Φ : Frm sp.n FGP)
   unlock sp (callInput sp A Φ t c).locks Φ t ((sp.slot t : Int) - 1) (callView sp A Φ t c)
 
 variable (sp) in
-open Classical in
 /-- `tryVoteWith` at a mode (its optimistic confirmation is the parent's). -/
 noncomputable abbrev tryVoteWithM (_m : WriteMode) (self : Fin sp.n) (L₁ : Set Lock)
     (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) : ACState sp.n × List (Em sp FGP) :=
-  let s := sp.slot t
-  if ¬ joined sp A t ∨ A.votedSlot = s ∨ sp.ts s + sp.Δ < t then (A, [])
-  else if t < sp.ts s + sp.Δ ∧ (s = 0 ∨ ¬ voteReady sp A Φ s) then (A, [])
-  else
-    let V := mergedVoteView sp A Φ s
-    let A₁ := if 0 < s then { A with locks := L₁ } else A
-    let dom := voteDomain sp A₁ Φ s
-    let H := getHead sp A₁ Φ t (Φ.viableTree dom) V ((s : Int) - 1)
-    let A₂ := { A₁ with votedSlot := s }
-    let vote : Vote sp.n := { val := self, slot := s, head := H.root }
-    let A₃ := if A.mayVote s then optimisticConfirmation sp (admitVote sp A₂ t vote) Φ t else A₂
-    (A₃, if A.mayVote s then
-      [{ msg := vote, readPoint := A₂,
-         head := some { head := H, start := getAnchor sp A₁ Φ t, dom := dom } }] else [])
+  tryVoteWith sp self L₁ A Φ t
 
 variable (sp) in
 open Classical in
@@ -156,18 +142,18 @@ noncomputable abbrev acOnTickWithM (m : WriteMode) (self : Fin sp.n) (L₁ : Set
     (A₂, r.2)
 
 variable (sp) in
-/-- `acOnMessageWith` with the writes of mode `m`. -/
-noncomputable abbrev acOnMessageWithM (m : WriteMode) (self : Fin sp.n) (L₁ : Set Lock)
+/-- `acOnMessageWith`, independent of the write mode. -/
+noncomputable abbrev acOnMessageWithM (_m : WriteMode) (self : Fin sp.n) (L₁ : Set Lock)
     (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) (v : Vote sp.n) :
     ACState sp.n × List (Em sp FGP) :=
-  tryVoteWithM sp m self L₁ (optimisticConfirmation sp (admitVote sp A t v) Φ t) Φ t
+  acOnMessageWith sp self L₁ A Φ t v
 
 variable (sp) in
-/-- `acOnBlockWith` with the writes of mode `m`. -/
-noncomputable abbrev acOnBlockWithM (m : WriteMode) (self : Fin sp.n) (L₁ : Set Lock)
+/-- `acOnBlockWith`, independent of the write mode. -/
+noncomputable abbrev acOnBlockWithM (_m : WriteMode) (self : Fin sp.n) (L₁ : Set Lock)
     (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) (B : Blk sp.n FGP) :
     ACState sp.n × List (Em sp FGP) :=
-  tryVoteWithM sp m self L₁ (optimisticConfirmation sp (blockReceipt sp A t B) Φ t) Φ t
+  acOnBlockWith sp self L₁ A Φ t B
 
 variable (sp) in
 /-- A call of the AC at `self` with `L₁` as the locks after its unlock and the writes of mode `m`
@@ -185,18 +171,14 @@ noncomputable abbrev stepWithM (m : WriteMode) (self : Fin sp.n)
 variable (sp) in
 /-- The state whose locks the unlock of the call `c` reads at a mode (`callInput`). -/
 noncomputable abbrev callInputM (_m : WriteMode) (A : ACState sp.n)
-    (Φ : Frm sp.n FGP) (t : Time) : (goldilocksAC sp FGP).Call → ACState sp.n
-  | .message v => optimisticConfirmation sp (admitVote sp A t v) Φ t
-  | .block C => optimisticConfirmation sp (blockReceipt sp A t C) Φ t
-  | _ => A
+    (Φ : Frm sp.n FGP) (t : Time) : (goldilocksAC sp FGP).Call → ACState sp.n :=
+  callInput sp A Φ t
 
 variable (sp) in
-/-- The view the unlock of the call `c` reads at mode `m` (`callView`). -/
-noncomputable abbrev callViewM (m : WriteMode) (A : ACState sp.n)
+/-- The view the unlock of the call `c` reads, independent of the write mode (`callView`). -/
+noncomputable abbrev callViewM (_m : WriteMode) (A : ACState sp.n)
     (Φ : Frm sp.n FGP) (t : Time) (c : (goldilocksAC sp FGP).Call) : View sp.n :=
-  match c with
-  | .proposal => View.ofLists (voteViewList A Φ ((sp.slot t : Int) - 1) ⊤)
-  | _ => mergedVoteView sp (callInputM sp m A Φ t c) Φ (sp.slot t)
+  callView sp A Φ t c
 
 variable (sp) in
 /-- **The unlock relation**: every lock of `L'` is a live lock of `L` on a block `B` of the tree,

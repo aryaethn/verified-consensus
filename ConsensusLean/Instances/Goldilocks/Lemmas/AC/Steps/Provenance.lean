@@ -111,7 +111,7 @@ theorem FromP.of_tryVote
       (fun s f B => ∃ D ∈ Φ.tree, B = Φ.viableAncestor D ∧
         ∃ e ∈ (tryVoteWithM sp wm x L A Φ t).2, f = true ∧ s = sp.slot t ∧
           optimisticSelect sp (admitVote sp e.readPoint t e.msg) Φ t = some D) := by
-  unfold tryVoteWithM
+  unfold tryVoteWithM tryVoteWith
   by_cases hp : A.mayVote (sp.slot t) = true
   swap
   · lift_lets

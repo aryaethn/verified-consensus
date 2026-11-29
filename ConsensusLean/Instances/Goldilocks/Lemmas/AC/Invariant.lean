@@ -97,7 +97,7 @@ private theorem tryVote_fields (self : Fin sp.n) (L : Set Lock) (A : ACState sp.
     (Φ : Frm sp.n FGP) (t : Time) :
     (PoolOK A.pool → PoolOK (tryVoteWithM sp wm self L A Φ t).1.pool) ∧
       (tryVoteWithM sp wm self L A Φ t).1.blockStamp = A.blockStamp := by
-  unfold tryVoteWithM
+  unfold tryVoteWithM tryVoteWith
   dsimp only
   split_ifs
   · exact ⟨id, rfl⟩
@@ -118,9 +118,11 @@ private theorem acOnBlockWith_fields (self : Fin sp.n) (L : Set Lock) (A : ACSta
     (PoolOK A.pool → PoolOK (acOnBlockWithM sp wm self L A Φ t B).1.pool) ∧
       (acOnBlockWithM sp wm self L A Φ t B).1.blockStamp =
         Function.update A.blockStamp B.root (ETime.of t) := by
-  unfold acOnBlockWithM
-  rw [(tryVote_fields _ _ _ _ _).2, (optimistic_fields _ _ _).2, (blockReceipt_fields _ _ _).2]
-  refine ⟨fun h => (tryVote_fields _ _ _ _ _).1 ?_, rfl⟩
+  unfold acOnBlockWithM acOnBlockWith
+  have hv := tryVote_fields (wm := wm) self L
+    (optimisticConfirmation sp (blockReceipt sp A t B) Φ t) Φ t
+  rw [hv.2, (optimistic_fields _ _ _).2, (blockReceipt_fields _ _ _).2]
+  refine ⟨fun h => hv.1 ?_, rfl⟩
   rw [(optimistic_fields _ _ _).1]
   exact (blockReceipt_fields _ _ _).1 h
 
@@ -146,9 +148,11 @@ private theorem acOnMessage_fields (self : Fin sp.n) (L : Set Lock) (A : ACState
     (Φ : Frm sp.n FGP) (t : Time) (v : Vote sp.n) :
     (PoolOK A.pool → PoolOK (acOnMessageWithM sp wm self L A Φ t v).1.pool) ∧
       (acOnMessageWithM sp wm self L A Φ t v).1.blockStamp = A.blockStamp := by
-  unfold acOnMessageWithM
-  rw [(tryVote_fields _ _ _ _ _).2, (optimistic_fields _ _ _).2, admitVote_blockStamp]
-  refine ⟨fun h => (tryVote_fields _ _ _ _ _).1 ?_, rfl⟩
+  unfold acOnMessageWithM acOnMessageWith
+  have hv := tryVote_fields (wm := wm) self L
+    (optimisticConfirmation sp (admitVote sp A t v) Φ t) Φ t
+  rw [hv.2, (optimistic_fields _ _ _).2, admitVote_blockStamp]
+  refine ⟨fun h => hv.1 ?_, rfl⟩
   rw [(optimistic_fields _ _ _).1]
   exact admitVote_poolOK h _ _
 
@@ -179,8 +183,8 @@ theorem stepWith_pool_cap (self : Fin sp.n) (L : Set Lock)
   | tick => exact (acOnTick_fields self L A Φ t).1 h
   | proposal => exact h
   | toFG => exact (acToFG_fields A Φ t).1 h
-  | message m => exact (acOnMessage_fields self L A Φ t m).1 h
-  | block B => exact (acOnBlockWith_fields self L A Φ t B).1 h
+  | message m => exact (acOnMessage_fields (wm := wm) self L A Φ t m).1 h
+  | block B => exact (acOnBlockWith_fields (wm := wm) self L A Φ t B).1 h
   | restart => exact acRestart_poolOK self A Φ t
 
 /-- Pool form and capacity are preserved locally, independently of frame coherence.
@@ -219,7 +223,7 @@ theorem stepWith_blockStamp_eq (self : Fin sp.n) (L : Set Lock)
   | block B =>
     refine ⟨fun B' hB => ?_, fun h => absurd h (by simp), fun h => absurd rfl (h B)⟩
     cases hB
-    exact (acOnBlockWith_fields _ _ _ _ _ _).2
+    exact (acOnBlockWith_fields (wm := wm) _ _ _ _ _ _).2
   | restart =>
     exact ⟨fun B h => absurd h (by simp), fun _ _ hX => acRestart_blockStamp_of_mem self A hΦ ht hX,
       fun _ h => absurd rfl h⟩
@@ -230,7 +234,7 @@ theorem stepWith_blockStamp_eq (self : Fin sp.n) (L : Set Lock)
   | toFG => exact ⟨fun B h => absurd h (by simp), fun h => absurd h (by simp),
       fun _ _ => (acToFG_fields _ _ _).2⟩
   | message m => exact ⟨fun B h => absurd h (by simp), fun h => absurd h (by simp),
-      fun _ _ => (acOnMessage_fields _ _ _ _ _ _).2⟩
+      fun _ _ => (acOnMessage_fields (wm := wm) _ _ _ _ _ _).2⟩
 
 /-- **How one lawful call writes the block stamps.** `ac_on_block(B)` at `t` stamps `B.root`
 with `t`; a restart at `t ≥ 0` with a well-formed frame stamps every block of the tree with `t`,
@@ -279,7 +283,7 @@ private theorem Inv.block {FGP : Type} {U : Set (Blk sp.n FGP)}
     (hc : (goldilocksAC sp FGP).CallOK U Φ t (.block B) Φ') (L : Set Lock) :
     Inv sp U (acOnBlockWithM sp wm self L A Φ' t B).1 Φ' t := by
   obtain ⟨⟨hΦ', hΦ'U⟩, hst, -, -⟩ := hc
-  obtain ⟨hp, hs⟩ := acOnBlockWith_fields self L A Φ' t B
+  obtain ⟨hp, hs⟩ := acOnBlockWith_fields (wm := wm) self L A Φ' t B
   have hB : B ∈ Φ'.tree := by
     rw [hst.tree_eq]
     exact ⟨Set.mem_insert _ _, hst.F'_anc_B⟩
@@ -376,9 +380,9 @@ private theorem inv_of_reachableU {FGP : Type} {self : Fin sp.n}
       exact ih.of_stamps sp ht ((acToFG_fields _ _ _).1 ih.pool) (acToFG_fields _ _ _).2
     | message m =>
       obtain ⟨-, rfl, -⟩ := hc
-      exact ih.of_stamps sp ht ((acOnMessage_fields _ L _ _ _ _).1 ih.pool)
-        (acOnMessage_fields _ L _ _ _ _).2
-    | block B => exact ih.block sp hU ht hc L
+      exact ih.of_stamps sp ht ((acOnMessage_fields (wm := wm) _ L _ _ _ _).1 ih.pool)
+        (acOnMessage_fields (wm := wm) _ L _ _ _ _).2
+    | block B => exact ih.block (wm := wm) sp hU ht hc L
     | restart => exact ih.restart sp hU ht hc
 
 /-- **A0.1, pool capacity.** -/

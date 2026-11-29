@@ -45,7 +45,7 @@ theorem optimistic_blockStamp (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) 
 private theorem tryVote_emits
     {L : Set Lock} (x : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     ∀ e ∈ (tryVoteWithM sp wm x L A Φ t).2, VoteSpec x Φ t e := by
-  unfold tryVoteWithM
+  unfold tryVoteWithM tryVoteWith
   dsimp only
   split_ifs
   all_goals first

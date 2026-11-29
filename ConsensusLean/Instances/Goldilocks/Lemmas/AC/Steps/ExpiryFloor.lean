@@ -134,7 +134,7 @@ theorem LocksWF.tryVoteWith
     · exact h.unlockRel hL
     · exact h
   refine ⟨?_, fun e he => by rw [tryVote_readPoint_locks_eqWith he]; exact hu⟩
-  unfold AC.tryVoteWithM
+  unfold AC.tryVoteWithM AC.tryVoteWith
   dsimp only
   split_ifs <;> first
     | exact h

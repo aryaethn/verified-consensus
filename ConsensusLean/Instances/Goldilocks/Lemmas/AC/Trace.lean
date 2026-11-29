@@ -710,7 +710,7 @@ private theorem tryVote_voteStep {L : Set Lock} (self : Fin sp.n) (A : ACState s
     (Φ : Frm sp.n FGP)
     (t : Time) :
     VoteStep A (tryVoteWithM sp wm self L A Φ t).1 (tryVoteWithM sp wm self L A Φ t).2 t := by
-  unfold tryVoteWithM
+  unfold tryVoteWithM tryVoteWith
   dsimp only
   split_ifs with h₁ h₂
   · exact VoteStep.refl A t
@@ -734,7 +734,7 @@ private theorem acOnMessage_voteStep {L : Set Lock} (self : Fin sp.n) (A : ACSta
     (t : Time) (v : Vote sp.n) :
     VoteStep A (acOnMessageWithM sp wm self L A Φ t v).1
       (acOnMessageWithM sp wm self L A Φ t v).2 t :=
-  (tryVote_voteStep _ _ _ _).pre
+  (tryVote_voteStep (wm := wm) _ _ _ _).pre
     ((optimistic_keeps _ _ _).1.trans (admitVote_keeps _ _ _).1)
     ((optimistic_keeps _ _ _).2.trans (admitVote_keeps _ _ _).2)
 
@@ -742,7 +742,7 @@ private theorem acOnBlock_voteStep {L : Set Lock} (self : Fin sp.n) (A : ACState
     sp.n FGP)
     (t : Time) (B : Blk sp.n FGP) :
     VoteStep A (acOnBlockWithM sp wm self L A Φ t B).1 (acOnBlockWithM sp wm self L A Φ t B).2 t :=
-  (tryVote_voteStep _ _ _ _).pre
+  (tryVote_voteStep (wm := wm) _ _ _ _).pre
     ((optimistic_keeps _ _ _).1.trans (blockReceipt_keeps _ _ _).1)
     ((optimistic_keeps _ _ _).2.trans (blockReceipt_keeps _ _ _).2)
 
@@ -783,8 +783,8 @@ private theorem step_voteStep {L : Set Lock} (self : Fin sp.n) {A A' :
   | proposal =>
     exact Or.inr (VoteStep.refl A t)
   | toFG => exact Or.inr ((VoteStep.refl A t).post (acToFG_keeps _ _ _).1 (acToFG_keeps _ _ _).2)
-  | message m => exact Or.inr (acOnMessage_voteStep _ _ _ _ _)
-  | block B => exact Or.inr (acOnBlock_voteStep _ _ _ _ _)
+  | message m => exact Or.inr (acOnMessage_voteStep (wm := wm) _ _ _ _ _)
+  | block B => exact Or.inr (acOnBlock_voteStep (wm := wm) _ _ _ _ _)
   | restart =>
     obtain ⟨he, -, -, -, -, hr, -⟩ := restart_state sp FGP self A Φ t hΦ ht
     exact Or.inl ⟨he, hr⟩
@@ -909,8 +909,8 @@ theorem stepWith_restartTime (self : Fin sp.n) (L : Set Lock)
   | tick => exact (acOnTick_voteStep (L := L) self A Φ t).1
   | proposal => rfl
   | toFG => exact (acToFG_keeps A Φ t).2
-  | message m => exact (acOnMessage_voteStep (L := L) self A Φ t m).1
-  | block B => exact (acOnBlock_voteStep (L := L) self A Φ t B).1
+  | message m => exact (acOnMessage_voteStep (wm := wm) (L := L) self A Φ t m).1
+  | block B => exact (acOnBlock_voteStep (wm := wm) (L := L) self A Φ t B).1
   | restart => exact absurd rfl hc
 
 /-- A call that is not a restart keeps `restart_time`. -/

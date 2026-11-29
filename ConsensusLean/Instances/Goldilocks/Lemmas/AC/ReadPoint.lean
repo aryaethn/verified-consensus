@@ -26,7 +26,7 @@ theorem tryVote_readPoint_locks_eqWith
     {L : Set Lock} {x : Fin sp.n} {A : ACState sp.n}
     {Φ : Frm sp.n FGP} {t : Time} {e : Em sp FGP} (he : e ∈ (tryVoteWithM sp wm x L A Φ t).2) :
     e.readPoint.locks = if 0 < sp.slot t then L else A.locks := by
-  unfold tryVoteWithM at he
+  unfold tryVoteWithM tryVoteWith at he
   dsimp only at he
   split_ifs at he with h1 h2 h3
   · simp at he

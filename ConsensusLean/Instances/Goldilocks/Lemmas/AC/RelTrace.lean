@@ -34,7 +34,7 @@ private theorem updateM_mayVote (m : WriteMode) (A : ACState sp.n) (Φ : Frm sp.
 private theorem tryVoteWithM_mayVote (m : WriteMode) (self : Fin sp.n) (L : Set Lock)
     (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (tryVoteWithM sp m self L A Φ t).1.mayVote = A.mayVote := by
-  unfold tryVoteWithM
+  unfold tryVoteWithM tryVoteWith
   dsimp only
   split_ifs <;> simp only [optimisticConfirmation_mayVote, admitVote_mayVote]
 
@@ -53,11 +53,11 @@ theorem stepWithM_mayVote (m : WriteMode) (self : Fin sp.n)
   | proposal => rfl
   | toFG => exact acToFG_mayVote A Φ t
   | message v =>
-    simp only [stepWithM, acOnMessageWithM, tryVoteWithM_mayVote, optimisticConfirmation_mayVote,
-      admitVote_mayVote]
+    exact (tryVoteWithM_mayVote m self L _ Φ t).trans
+      ((optimisticConfirmation_mayVote _ _ _).trans (admitVote_mayVote _ _ _))
   | block B =>
-    simp only [stepWithM, acOnBlockWithM, tryVoteWithM_mayVote, optimisticConfirmation_mayVote,
-      blockReceipt_mayVote]
+    exact (tryVoteWithM_mayVote m self L _ Φ t).trans
+      ((optimisticConfirmation_mayVote _ _ _).trans (blockReceipt_mayVote _ _ _))
   | restart => exact acRestart_mayVote self A Φ t
 
 /-- On a trace with the unlock given per call, which starts every honest node at the initial
