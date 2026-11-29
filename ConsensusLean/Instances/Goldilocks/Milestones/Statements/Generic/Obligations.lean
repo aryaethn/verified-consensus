@@ -170,9 +170,8 @@ structure ACHealing (A : NodeAC P) (sg : A.Msg → Fin P.n) (runs : ACRun A sg)
   follow : Nat
   reportDelay : Nat
   drain : Nat
-  /-- Deep budget in slots after `c_z`: bounds admissible resets (`ResetInBudget`); `none` bounds
-  nothing. -/
-  deepBudget : Option Nat := none
+  /-- Supplier-specific admissibility side condition on a reset `(g, a)`. Vacuous by default. -/
+  ResetAdmissible : Time → Time → Prop := fun _ _ => True
   follow_le : ∀ {cm proposer dg H tr} {βK : ℚ} {g ΔF b : Time},
     runs.Run cm proposer dg H tr → Premises tr H cm βK proposer dg sg g ΔF b hold → follow ≤ P.δt
   report_in_frame : ∀ {cm proposer dg H tr} {y : Fin P.n} {i : Nat} {R : A.Blk},
@@ -211,7 +210,7 @@ structure ACHealing (A : NodeAC P) (sg : A.Msg → Fin P.n) (runs : ACRun A sg)
   heal_after_reset : ∀ {cm proposer dg H tr} {βK : ℚ} {g ΔF a b : Time},
     βK ≤ 1 / 2 →
     runs.Run cm proposer dg H tr → Premises tr H cm βK proposer dg sg g ΔF b hold →
-    IsReset tr H g a → a ≤ b → ResetInBudget P deepBudget drain g a →
+    IsReset tr H g a → a ≤ b → ResetAdmissible g a →
     HealedFrom tr H proposer (P.slotOf a + drain) b
 
 end Consensus.Goldilocks.Generic

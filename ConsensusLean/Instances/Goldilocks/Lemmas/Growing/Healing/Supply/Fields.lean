@@ -258,7 +258,7 @@ theorem goldilocks_ac_healing {Rg : Nat} (hδ : 3 + (G + 3) / 4 ≤ sp.toParams.
       follow := 3 + (G + 3) / 4
       reportDelay := G
       drain := 2 * sp.k + 5
-      deepBudget := sp.deepDepth
+      ResetAdmissible := ResetInBudget sp.toParams sp.deepDepth (2 * sp.k + 5)
       follow_le := fun _ _ => hδ
       report_in_frame := goldilocks_report_in_frame
       proposal_height := goldilocks_proposal_height

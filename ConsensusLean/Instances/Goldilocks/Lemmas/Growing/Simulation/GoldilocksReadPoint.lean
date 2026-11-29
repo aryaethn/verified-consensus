@@ -185,7 +185,8 @@ private theorem localData_eqs
     {Rg : Nat} (hdata : GoldilocksLocalData sp C sign G Rg) :
     (∀ cm proposer dg H (tr : GoldilocksTrace sp), C.run.Run cm proposer dg H tr →
       (goldilocksRunInterface sp sign G).Run cm proposer dg H tr) ∧
-    C.healing.drain = 2 * sp.k + 5 ∧ C.healing.deepBudget = sp.deepDepth ∧
+    C.healing.drain = 2 * sp.k + 5 ∧
+    C.healing.ResetAdmissible = ResetInBudget sp.toParams sp.deepDepth C.healing.drain ∧
     C.catchUp = 18 * sp.Δ ∧ C.hold = sp.Δ ∧ C.margin = 6 * sp.Δ ∧ C.latency = 6 * sp.Δ := by
   obtain ⟨⟨⟨hrunEq, -⟩, -, -, -, hdrain, hbudget⟩, -, hcatch, -, -, hhold, hmargin, hlat, -⟩ :=
     hdata
@@ -203,7 +204,7 @@ private theorem goldilocks_healed_compatible
     (hβ : βK ≤ 1 / 2) (hrun : C.run.Run cm proposer dg H tr)
     (hp : Premises tr H cm βK proposer dg (fun v => v.val) g ΔF b fgHold)
     (hr : Healing.Growing.IsReset tr H g a) (hab : a ≤ b)
-    (hbud : ResetInBudget sp.toParams C.healing.deepBudget C.healing.drain g a)
+    (hbud : C.healing.ResetAdmissible g a)
     (hs₁ : sp.toParams.slotOf a + C.healing.drain ≤ s₁)
     (hX : ∃ z k X, HonestProposal tr H proposer s₁ z k X)
     (hTb : sp.toParams.slotTime s₁ + 6 * sp.Δ ≤ b)
@@ -213,8 +214,8 @@ private theorem goldilocks_healed_compatible
     (hy : ReadyReadPoint tr H b C.catchUp y i t) (hz : ReadyReadPoint tr H b C.catchUp z j u) :
     Compatible (tr.HonestBlocksAt H) (confirmedRead tr y i t) (confirmedRead tr z j u) := by
   obtain ⟨hrunI, hdrain, hbudget, hcatch, -, hmargin, -⟩ := localData_eqs hdata
-  rw [hdrain] at hs₁ hbud
-  rw [hbudget] at hbud
+  rw [hbudget, hdrain] at hbud
+  rw [hdrain] at hs₁
   rw [hmargin] at ht hu
   rw [hcatch] at hy hz
   have hq := resetPremisesUpTo_of_premises_budget hβ (hrunI _ _ _ _ _ hrun) hp hr hab hbud
@@ -245,7 +246,7 @@ private theorem goldilocks_healed_proposal
     (hβ : βK ≤ 1 / 2) (hrun : C.run.Run cm proposer dg H tr)
     (hp : Premises tr H cm βK proposer dg (fun v => v.val) g ΔF b fgHold)
     (hr : Healing.Growing.IsReset tr H g a) (hab : a ≤ b)
-    (hbud : ResetInBudget sp.toParams C.healing.deepBudget C.healing.drain g a)
+    (hbud : C.healing.ResetAdmissible g a)
     (hs₁ : sp.toParams.slotOf a + C.healing.drain ≤ s₁)
     {z : Fin sp.n} {k : Nat} {X : AC.Blk sp.n (List (FG.Att sp.n))}
     (hX : HonestProposal tr H proposer s₁ z k X)
@@ -253,8 +254,8 @@ private theorem goldilocks_healed_proposal
     (hy : ReadyReadPoint tr H b C.catchUp y j t) (hjt : t < tr.time j) :
     Anc (tr.HonestBlocksAt H) X (confirmedRead tr y j t) := by
   obtain ⟨hrunI, hdrain, hbudget, hcatch, -, hmargin, -⟩ := localData_eqs hdata
-  rw [hdrain] at hs₁ hbud
-  rw [hbudget] at hbud
+  rw [hbudget, hdrain] at hbud
+  rw [hdrain] at hs₁
   rw [hmargin] at ht
   rw [hcatch] at hy
   have hq := resetPremisesUpTo_of_premises_budget hβ (hrunI _ _ _ _ _ hrun) hp hr hab hbud
@@ -283,7 +284,7 @@ private theorem goldilocks_proposal_read
     (hβ : βK ≤ 1 / 2) (hrun : C.run.Run cm proposer dg H tr)
     (hp : Premises tr H cm βK proposer dg (fun v => v.val) g ΔF b fgHold)
     (hr : Healing.Growing.IsReset tr H g a) (hab : a ≤ b)
-    (hbud : ResetInBudget sp.toParams C.healing.deepBudget C.healing.drain g a)
+    (hbud : C.healing.ResetAdmissible g a)
     {B : AC.Blk sp.n (List (FG.Att sp.n))} {k : Nat} {y : Fin sp.n} {j : Nat} {t : Time}
     (hB : ReadyProposal tr H C.catchUp C.hold B k)
     (hBs : sp.toParams.slotOf a + C.healing.drain ≤ B.slot)
@@ -292,8 +293,8 @@ private theorem goldilocks_proposal_read
     (hy : ReadyReadPoint tr H b C.catchUp y j t) (hjt : t < tr.time j) :
     Anc (tr.HonestBlocksAt H) B (confirmedRead tr y j t) := by
   obtain ⟨hrunI, hdrain, hbudget, hcatch, hhold, -, hlat⟩ := localData_eqs hdata
-  rw [hdrain] at hBs hbud
-  rw [hbudget] at hbud
+  rw [hbudget, hdrain] at hbud
+  rw [hdrain] at hBs
   rw [hlat] at ht
   rw [hcatch] at hy
   rw [hhold] at hB

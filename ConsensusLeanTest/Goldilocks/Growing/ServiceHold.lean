@@ -144,7 +144,7 @@ structure ACHealingNoHold (A : NodeAC P) (sg : A.Msg → Fin P.n) (runs : ACRun 
   follow : Nat
   reportDelay : Nat
   drain : Nat
-  deepBudget : Option Nat := none
+  ResetAdmissible : Time → Time → Prop := fun _ _ => True
   follow_le : ∀ {cm proposer dg H tr} {βK : ℚ} {g ΔF b : Time},
     runs.Run cm proposer dg H tr → PremisesNoHold tr H cm βK proposer dg sg g ΔF b → follow ≤ P.δt
   report_in_frame : ∀ {cm proposer dg H tr} {y : Fin P.n} {i : Nat} {R : A.Blk},
@@ -183,17 +183,17 @@ structure ACHealingNoHold (A : NodeAC P) (sg : A.Msg → Fin P.n) (runs : ACRun 
   heal_after_reset : ∀ {cm proposer dg H tr} {βK : ℚ} {g ΔF a b : Time},
     βK ≤ 1 / 2 →
     runs.Run cm proposer dg H tr → PremisesNoHold tr H cm βK proposer dg sg g ΔF b →
-    IsReset tr H g a → a ≤ b → ResetInBudget P deepBudget drain g a →
+    IsReset tr H g a → a ≤ b → ResetAdmissible g a →
     HealedFrom tr H proposer (P.slotOf a + drain) b
 
 /-- **At hold `0`, `ACHealing` is the healing record before the hold.** -/
 def acHealingZeroEquiv (A : NodeAC P) (sg : A.Msg → Fin P.n) (runs : ACRun A sg) :
     ACHealing A sg runs ≃ ACHealingNoHold A sg runs where
-  toFun O := ⟨O.warmup, O.follow, O.reportDelay, O.drain, O.deepBudget,
+  toFun O := ⟨O.warmup, O.follow, O.reportDelay, O.drain, O.ResetAdmissible,
     fun hr hp => O.follow_le hr (premises_zero_iff.mpr hp), O.report_in_frame, O.proposal_height,
     fun hβ hr hp => O.report_follow hβ hr (premises_zero_iff.mpr hp),
     fun hβ hr hp => O.heal_after_reset hβ hr (premises_zero_iff.mpr hp)⟩
-  invFun O := ⟨O.warmup, O.follow, O.reportDelay, O.drain, O.deepBudget,
+  invFun O := ⟨O.warmup, O.follow, O.reportDelay, O.drain, O.ResetAdmissible,
     fun hr hp => O.follow_le hr (premises_zero_iff.mp hp), O.report_in_frame, O.proposal_height,
     fun hβ hr hp => O.report_follow hβ hr (premises_zero_iff.mp hp),
     fun hβ hr hp => O.heal_after_reset hβ hr (premises_zero_iff.mp hp)⟩
@@ -360,7 +360,7 @@ structure HealthyReadPointNoHold {sg : A.Msg → Fin P.n} (C : ACCorrectLocal A 
   healed : ∀ cm βK proposer dg H (tr : RunTrace A) ΔF g a b s₁,
     βK ≤ 1 / 2 →
     C.run.Run cm proposer dg H tr → PremisesNoHold tr H cm βK proposer dg sg g ΔF b →
-    IsReset tr H g a → a ≤ b → ResetInBudget P C.healing.deepBudget C.healing.drain g a →
+    IsReset tr H g a → a ≤ b → C.healing.ResetAdmissible g a →
     P.slotOf a + C.healing.drain ≤ s₁ →
     HealedFrom tr H proposer s₁ b →
     max g 0 ≤ P.slotTime s₁ →
@@ -379,7 +379,7 @@ structure HealthyReadPointNoHold {sg : A.Msg → Fin P.n} (C : ACCorrectLocal A 
   proposal : ∀ cm βK proposer dg H (tr : RunTrace A) ΔF g a b healed,
     βK ≤ 1 / 2 →
     C.run.Run cm proposer dg H tr → PremisesNoHold tr H cm βK proposer dg sg g ΔF b →
-    IsReset tr H g a → a ≤ b → ResetInBudget P C.healing.deepBudget C.healing.drain g a →
+    IsReset tr H g a → a ≤ b → C.healing.ResetAdmissible g a →
     max g 0 + C.margin ≤ healed →
     ∀ B k y j t, ReadyProposal tr H C.catchUp C.hold B k →
     P.slotOf a + C.healing.drain ≤ B.slot → gbar g + 4 * P.Δ ≤ P.slotTime B.slot →

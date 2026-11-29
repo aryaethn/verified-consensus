@@ -47,7 +47,7 @@ theorem goldilocks_resetHealBudgetSupply (S : Setup) (A : ContractAssumptions S)
   classical
   obtain ⟨hmargin, hdrainC, hdeepC⟩ := Generic.ACCorrectLocal.cast_signer hsg C
     (fun _ C' => C'.margin = C.margin ∧ C'.healing.drain = C.healing.drain ∧
-      C'.healing.deepBudget = C.healing.deepBudget) ⟨rfl, rfl, rfl⟩
+      C'.healing.ResetAdmissible = C.healing.ResetAdmissible) ⟨rfl, rfl, rfl⟩
   obtain ⟨-, -, -, -, hdrain, hdeep⟩ := hC.healing
   have hm := hC.margin
   intro hv' hnc cap idx gst hcap hH hp hhb
@@ -110,10 +110,9 @@ theorem goldilocks_resetHealBudgetSupply (S : Setup) (A : ContractAssumptions S)
     rw [Healing.drainTime_eq] at hsd
     exact_mod_cast (AC.ts_le_iff sp).mp hsd
   -- the reset is within the deep budget: its drain slot fits in the deep quarantine
-  have hbudget : Generic.ResetInBudget sp.toParams (hsg ▸ C).healing.deepBudget
-      (hsg ▸ C).healing.drain gst D.resetTime := by
+  have hbudget : (hsg ▸ C).healing.ResetAdmissible gst D.resetTime := by
+    rw [hdeepC, hdeep]
     intro m hm
-    rw [hdeepC, hdeep] at hm
     have hadm : 11 + healMargin S A idx.1 ≤ 4 * m := idx.2 m hm
     have h2 : Healing.drainTime sp D.resetTime + 6 * sp.Δ + 1 ≤ Q.heal := by
       linarith [mul_nonneg (zero_le_one.trans hX) hΔ.le]
@@ -130,7 +129,7 @@ theorem goldilocks_resetHealBudgetSupply (S : Setup) (A : ContractAssumptions S)
       exact AC.slot_of_mem sp _ le_rfl
         (by simp only [AC.ACParams.ts]; push_cast; linarith [sp.toParams.hΔ])
     have hmΔ' : (11 + (healMargin S A idx.1 : Time)) ≤ 4 * (m : Time) := by exact_mod_cast hadm
-    rw [hcz', hslot, hdrainC, hdrain]
+    rw [hcz', hslot, hdrain]
     have hcut : Healing.drainTime sp D.resetTime + 4 * sp.Δ ≤
         sp.ts (sp.slot (AC.gbar gst) + 3 + m : Nat) := by
       have hlt := Healing.lt_cutZ (sp := sp) gst

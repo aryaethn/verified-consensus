@@ -23,7 +23,7 @@ def GoldilocksHealingDataOld (sp : ACParams)
     (sign : Fin sp.n → Time → Bool := fun _ _ => true) (G : Nat := 0) : Prop :=
   GoldilocksRunData sp R sign G ∧
     O.warmup = 2 * sp.k ∧ O.follow = 3 + (G + 3) / 4 ∧ O.reportDelay = G ∧ O.drain = 2 * sp.k + 5 ∧
-    O.deepBudget = sp.deepDepth
+    O.ResetAdmissible = ResetInBudget sp.toParams sp.deepDepth O.drain
 
 /-- `goldilocksACHealing` as stated on main. -/
 def goldilocksACHealingOld (sp : ACParams)
