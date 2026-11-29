@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesRelay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal
@@ -130,10 +131,7 @@ theorem proposal_views_agree_before_at
         obtain ⟨d, hd⟩ := hp.2.2
         have hpayeq : pay = AC.voteViewList (tr.projAC.state z ip) ellp.frame
             ((sp.slot (tr.time ip) : Int) - 1) ⊤ := by
-          unfold AC.acProposal at hd
-          split_ifs at hd
-          simp only [Option.some.injEq, Prod.mk.injEq] at hd
-          exact hd.2.symm
+          exact AC.acProposal_payload hd
         have hsi : sp.slot (tr.time ip) = s + 1 := AC.proposal_slot (tr := tr.projAC) hti
         rw [hpayeq, hsi] at hv
         simp only [show ((s + 1 : Nat) : Int) - 1 = (s : Int) by omega,

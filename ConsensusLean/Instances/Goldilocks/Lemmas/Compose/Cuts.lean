@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Node
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 
 public section
 
@@ -82,11 +83,11 @@ theorem signed_only_in_ticks : SignedOnlyInTicks proposer dg self := by
       · simp only [tickStep] at h
         split_ifs at h
         · split at h
-          · simp [Node.acProposal] at h
+          · simp [Node.acProposal_eq] at h
           · simp only [proposeBlock, onBlock] at h
             split_ifs at h
-            · simp [Node.acProposal] at h
-            · split at h <;> simp [acCall, Node.acProposal] at h
+            · simp [Node.acProposal_eq] at h
+            · split at h <;> simp [acCall, Node.acProposal_eq] at h
         · simp at h
     · exact ⟨x, rfl⟩
   | block B =>
@@ -205,11 +206,11 @@ theorem tick_block_cut_fields (st : NodeState A) (t : Time) (x : Nat) (fgDue : B
     simp only [tickStep] at hm
     split_ifs at hm
     · split at hm
-      · simp [acProposal] at hm
+      · simp [Node.acProposal_eq] at hm
       · simp only [proposeBlock, onBlock] at hm
         split_ifs at hm
-        · simp [acProposal] at hm
-        · split at hm <;> simp [acCall, acProposal] at hm <;>
+        · simp [Node.acProposal_eq] at hm
+        · split at hm <;> simp [acCall, Node.acProposal_eq] at hm <;>
             obtain ⟨rfl, _⟩ := hm <;> exact ⟨rfl, rfl, by simp [mkBlock], hzero⟩
     · simp at hm
   cases fgDue

@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Finality
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Settle
@@ -283,11 +284,7 @@ theorem proposal_head_viable {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U
     (by rw [← hk, ← hΦp]; exact hp)
   rw [← hΦp] at hOK
   refine hOK.2 ?_
-  unfold AC.acProposal at hp
-  dsimp only at hp
-  split_ifs at hp
-  simp only [Option.some.injEq, Prod.mk.injEq] at hp
-  obtain ⟨rfl, -⟩ := hp
+  obtain ⟨rfl, -⟩ := AC.acProposal_data hp
   exact getAnchor_viable hΦ _ _ hfc
 
 end ACFacts

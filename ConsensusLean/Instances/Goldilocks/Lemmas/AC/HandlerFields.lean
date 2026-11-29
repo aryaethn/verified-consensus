@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Spec.AC.Actions
 public import ConsensusLean.Instances.Goldilocks.Spec.AC.Restart
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Premises
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.RestartStamp
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 
 public section
 
@@ -168,7 +169,7 @@ theorem step_mayVote (self : Fin sp.n)
     ((goldilocksAC sp FGP).step self A Φ t c).1.mayVote = A.mayVote := by
   cases c with
   | tick => exact acOnTick_mayVote self A Φ t
-  | proposal => exact congrArg ACState.mayVote (acProposal_state sp A Φ t)
+  | proposal => exact acProposal_mayVote sp A Φ t
   | toFG => exact acToFG_mayVote A Φ t
   | message v => exact acOnMessage_mayVote self A Φ t v
   | block B => exact acOnBlock_mayVote self A Φ t B

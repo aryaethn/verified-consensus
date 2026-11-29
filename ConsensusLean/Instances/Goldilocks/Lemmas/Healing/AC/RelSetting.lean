@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.AC
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.RelTrace
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.ACU
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 
 public section
 
@@ -23,11 +24,11 @@ theorem honestProposalU_parent_iff (tr : GTrace sp FGP) (p : Fin sp.n) (s : Nat)
     (P : Blk sp.n FGP) : HonestProposalU (parentOracle sp tr) tr p s P ↔ HonestProposal tr p s
         P := by
   have key : ∀ k (ℓ : ACLabel (goldilocksAC sp FGP)), tr.CallAt p k ℓ → ℓ.call = .proposal →
-      acProposalWith sp (parentOracle sp tr k) (tr.state p k) ℓ.frame (tr.time k) =
-        acProposal sp (tr.state p k) ℓ.frame (tr.time k) := by
+      (acProposalWith sp (parentOracle sp tr k) (tr.state p k) ℓ.frame (tr.time k)).2 =
+        (acProposal sp (tr.state p k) ℓ.frame (tr.time k)).2 := by
     intro k ℓ hc hcall
     simp only [parentOracle, hc.2, hc.1, hcall]
-    rfl
+    exact (acProposal_output_eq_acProposalWith _ _ _).symm
   constructor
   · rintro ⟨k, ℓ, d, pay, hc, hcall, hp, rest⟩
     exact ⟨k, ℓ, d, pay, hc, hcall, by rw [← key k ℓ hc hcall]; exact hp, rest⟩

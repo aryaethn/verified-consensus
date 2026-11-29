@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.EngineSteps
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Restart
@@ -134,8 +135,8 @@ theorem step_voteStep (self : Fin sp.n)
   | proposal =>
     right
     change VoteStep A (AC.acProposal sp A Φ t).1 [] t
-    rw [AC.acProposal_state]
-    exact VoteStep.refl A t
+    obtain ⟨hv, hr⟩ := AC.acProposal_vote_fields sp A Φ t
+    exact ⟨hr, Or.inl hv, Nat.zero_le _, fun _ h => absurd h List.not_mem_nil⟩
   | toFG =>
     right
     change VoteStep A (AC.acToFG sp A Φ t).1 [] t

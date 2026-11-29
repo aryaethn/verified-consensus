@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowLocal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 
@@ -118,10 +119,7 @@ theorem proposal_walk_end_at
     exact AC.walkEnd_ghost hPhi.coherent (fun X hX => hX.1)
       (hPhi.finite.subset fun X hX => hX.1)
       (Set.ncard_le_ncard (fun X hX => hX.1) hPhi.finite) _
-  unfold AC.acProposal at hp
-  split_ifs at hp
-  simp only [Option.some.injEq, Prod.mk.injEq] at hp
-  obtain ⟨rfl, rfl⟩ := hp
+  obtain ⟨rfl, rfl⟩ := AC.acProposal_data hp
   exact key _ _ _
 
 end Consensus.Goldilocks.Healing.Growing

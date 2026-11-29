@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 
@@ -30,11 +31,7 @@ private theorem acProposal_head {A : AC.ACState sp.n} {Φ : AC.Frm sp.n FGP}
       (AC.headScore sp Φ (AC.View.ofLists pay) ((sp.slot t : Int) - 1))
       (AC.headEligible sp Φ t (AC.View.ofLists pay) ((sp.slot t : Int) - 1))
       Φ.tree.ncard d.start := by
-  unfold AC.acProposal at h
-  split_ifs at h
-  simp only [Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
-  rfl
+  exact AC.acProposal_head_eq_ghost h
 
 /-- **A voter's walk that passes the proposal path ends at the proposal.** Let the proposal call
 in the well-formed frame `Φp` at `t` (slot `s`) return `(d, pay)`, and let `D` be on the proposal

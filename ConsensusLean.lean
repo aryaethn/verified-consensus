@@ -11,6 +11,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnBlock.Spec
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnBlock.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Stable
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVoteTransfer
@@ -84,6 +85,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Claims
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Order
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.StatementsBundle
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Tree
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Cuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Interface
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.LockFloorFast

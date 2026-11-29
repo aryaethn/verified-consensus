@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Projection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Reach
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 
 public section
 
@@ -109,9 +110,11 @@ theorem exec_ac_call (y : Fin P.n) (st : NodeState A) (t : Time) (e : Event A) {
     · simp only [Node.tickStep] at hm
       split_ifs at hm
       · split at hm
-        · simp only [Node.acProposal, List.mem_singleton, Cut.ac.injEq] at hm; subst hm; cases hc
+        · simp only [Node.acProposal_eq, List.mem_singleton, Cut.ac.injEq] at hm
+          subst hm
+          cases hc
         · rcases List.mem_cons.1 hm with hm | hm
-          · simp only [Node.acProposal, Cut.ac.injEq] at hm; subst hm; cases hc
+          · simp only [Node.acProposal_eq, Cut.ac.injEq] at hm; subst hm; cases hc
           · simp only [Node.proposeBlock, Node.onBlock] at hm
             split_ifs at hm
             · simp at hm
@@ -318,7 +321,7 @@ theorem tick_proposal_call (h : Node.LocalRun proposer dg H sg tr ini)
     change (onTick proposer dg y (tr.state y j) t x fgDue).2[1]? = _
     rw [onTick_eq]
     simp only [Node.tickStep, hP, ↓reduceIte]
-    split <;> simp [Node.acProposal]
+    split <;> simp [Node.acProposal_eq]
   obtain ⟨hc, ht⟩ := group_get? hg h1
   obtain ⟨hc0, ht0⟩ := tick_first_cut hg
   refine ⟨hc, ht, ?_⟩

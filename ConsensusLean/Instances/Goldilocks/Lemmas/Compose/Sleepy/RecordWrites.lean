@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
@@ -178,7 +179,7 @@ theorem writes_onTick (x : Fin sp.n) (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP
 
 theorem proposal_latestConfirmed (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP)
     (t : Time) : (AC.acProposal sp A Φ t).1.latestConfirmed = A.latestConfirmed := by
-  rw [AC.acProposal_state]
+  exact AC.acProposal_latestConfirmed sp A Φ t
 
 theorem toFG_latestConfirmed (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP) (t : Time) :
     (AC.acToFG sp A Φ t).1.latestConfirmed = A.latestConfirmed := by

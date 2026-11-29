@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Goldilocks
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Projection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Components
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 
 public section
 
@@ -56,7 +57,7 @@ theorem proposal_data_of_tick {p : Fin sp.n} {j x s : Nat} {fgDue : Bool}
       some (Node.acProposal st1 t).2.1 := by
     rw [hcuts]
     simp only [Node.tickStep, hPr, ↓reduceIte]
-    split <;> simp [Node.acProposal, Node.acCall]
+    split <;> simp [Node.acProposal_eq, Node.acCall]
   obtain ⟨hk0, hc0⟩ := List.getElem?_eq_some_iff.1 h0
   obtain ⟨hk1, hc1⟩ := List.getElem?_eq_some_iff.1 h1
   obtain ⟨hn0, ht0, -, -, hl0⟩ := hg.2.1 0 hk0

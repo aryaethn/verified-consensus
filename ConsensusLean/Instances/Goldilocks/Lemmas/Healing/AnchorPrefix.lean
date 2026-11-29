@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.RegularBase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.DrainProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.ExpiryFloor
@@ -83,10 +84,7 @@ private theorem actual_proposal_start_cases {A : AC.ACState sp.n}
       d.start ∈ AC.liveLockBlocks sp
         (AC.unlock sp A.locks Phi t ((sp.slot t : Int) - 1)
           (AC.View.ofLists (AC.voteViewList A Phi ((sp.slot t : Int) - 1) ⊤))) Phi t := by
-  unfold AC.acProposal at hd
-  split_ifs at hd
-  simp only [Option.some.injEq, Prod.mk.injEq] at hd
-  obtain ⟨rfl, -⟩ := hd
+  obtain ⟨rfl, -⟩ := AC.acProposal_data hd
   change AC.getAnchor sp _ Phi t = _ ∨ AC.getAnchor sp _ Phi t ∈ _
   rw [AC.getAnchor_eq_deepest_union hPhi]
   rcases hD : AC.deepest Phi (AC.liveLockBlocks sp _ Phi t ∪ {Phi.F}) with _ | D

@@ -10,6 +10,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.Forwa
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.Forward.Accepted
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.Forward.Tick
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.Forward.AtAcceptance
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.ForwardingChain
 
@@ -69,7 +70,7 @@ theorem accepted_child_decodes_at {V : Type} [Fintype V] [DecidableEq V] {E : En
   · obtain ⟨cfg, hr, hst, hs⟩ := Compose.group_step run.toLocalRun hy hg
     have hd := own_proposal_decodes S rho hn (runProposer S rho hn) y cfg _ _ x
       run.genesis_root_ok hr (simIni_voteStart S rho hn y) hs hp d p (by rw [hst]; exact hdp)
-    simpa only [hst, Node.acProposal, Node.tickStep, Node.acCall, hB] using hd
+    simpa only [hst, Node.acProposal_eq, Node.tickStep, Node.acCall, hB] using hd
 
 /-- A scheduled honest proposal's actual pre-record state supplies canonical child validity. -/
 private theorem scheduled_proposal_child_decodes_at {V : Type} [Fintype V] [DecidableEq V]

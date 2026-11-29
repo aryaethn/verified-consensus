@@ -12,6 +12,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 
 public section
 
@@ -96,10 +97,7 @@ theorem payload_eq {A : AC.ACState sp.n} {Φ : AC.Frm sp.n (List (FG.Att sp.n))}
     {t : Time} {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)} {pay : Payload sp.n}
     (h : (AC.acProposal sp A Φ t).2 = some (d, pay)) :
     pay = AC.voteViewList A Φ ((sp.slot t : Int) - 1) ⊤ := by
-  unfold AC.acProposal at h
-  split_ifs at h
-  simp only [Option.some.injEq, Prod.mk.injEq] at h
-  exact h.2.symm
+  exact AC.acProposal_payload h
 end Proposal
 
 end Consensus.Goldilocks.Compose

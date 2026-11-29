@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ETimeOrder
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Count
@@ -156,7 +157,7 @@ theorem proposal_payload {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}
     (h : (acProposal sp A Φ t).2 = some (d, pay)) :
     joined sp A t ∧ pay = voteViewList A Φ ((sp.slot t : Int) - 1) ⊤ ∧
       (acProposal sp A Φ t).1.restartTime = A.restartTime :=
-  proposal_payloadWith (A := A) (Φ := Φ) (t := t) (d := d) (pay := pay) (h := h)
+  ⟨acProposal_joined h, acProposal_payload h, (acProposal_vote_fields sp A Φ t).2⟩
 
 end Consensus.Goldilocks.AC
 

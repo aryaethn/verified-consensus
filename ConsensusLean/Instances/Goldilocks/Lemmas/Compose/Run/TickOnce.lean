@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 
 public section
 
@@ -53,12 +54,12 @@ private theorem not_tick_step (dg : Digest (List (FG.Att P.n)) A.Payload) (y : F
     split_ifs at hc
     · rcases hp : (acProposal st t).2.2 with _ | ⟨d, p⟩ <;> simp only [hp] at hc
       · rintro ⟨ℓ, rfl, hℓ⟩
-        simp only [acProposal, List.mem_singleton, Cut.ac.injEq] at hc
+        simp only [Node.acProposal_eq, List.mem_singleton, Cut.ac.injEq] at hc
         subst hc
         simp at hℓ
       · rcases List.mem_cons.1 hc with rfl | hc
         · rintro ⟨ℓ, he, hℓ⟩
-          simp only [acProposal, Cut.ac.injEq] at he
+          simp only [Node.acProposal_eq, Cut.ac.injEq] at he
           subst he
           simp at hℓ
         · exact not_tick_onBlock y _ t _ c hc

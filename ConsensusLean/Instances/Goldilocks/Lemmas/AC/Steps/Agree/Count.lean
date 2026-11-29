@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVotes
@@ -75,10 +76,7 @@ private theorem mem_pay_of_pool {ini} {u : Nat → Set Lock} (hr : ACLocalRunU w
     (hv : v ∈ (tr.state p i).pool s) : v ∈ pay.1 := by
   obtain ⟨-, -, d, hd⟩ := hprop
   have hpay : pay = voteViewList (tr.state p i) ℓp.frame ((sp.slot (tr.time i) : Int) - 1) ⊤ := by
-    unfold acProposal at hd
-    split_ifs at hd
-    simp only [Option.some.injEq, Prod.mk.injEq] at hd
-    exact hd.2.symm
+    exact acProposal_payload hd
   have hcast : ((s + 1 : Nat) : Int) - 1 = (s : Int) := by push_cast; ring
   rw [hpay, hsi, hcast]
   have hstamp : (tr.state p i).voteStamp v < ⊤ := by

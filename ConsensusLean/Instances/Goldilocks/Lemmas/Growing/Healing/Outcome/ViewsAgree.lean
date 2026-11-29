@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.FrozenFrame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.ResetSuppliers
@@ -87,10 +88,7 @@ theorem reset_views_agree_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
         rw [hti]
         exact AC.slot_of_mem sp _ le_rfl ((AC.ts_lt_iff sp).mpr (by omega))
       have hpay' : pay = AC.voteViewList (tr.projAC.state p i) ellp.frame (s : Int) ⊤ := by
-        unfold AC.acProposal at hd
-        split_ifs at hd
-        simp only [Option.some.injEq, Prod.mk.injEq] at hd
-        rw [← hd.2, hslot]
+        rw [AC.acProposal_payload hd, hslot]
         congr 1
         push_cast
         ring

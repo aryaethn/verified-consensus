@@ -118,7 +118,7 @@ private theorem view_agree_of_forwardU
   have hcast : ((s + 1 : Nat) : Int) - 1 = (s : Int) := by push_cast; ring
   have hsi : sp.slot (tr.time i) = s + 1 := by
     rw [hti]; exact slot_of_mem sp (s + 1) le_rfl ((ts_lt_iff sp).2 (by push_cast; omega))
-  obtain ⟨hjp, hpay', -⟩ := proposal_payloadWith hpay
+  obtain ⟨hjp, hpay', -⟩ := proposal_payload hpay
   rw [hsi, hcast] at hpay'
   subst hpay'
   -- the restarts of the proposer are at or before `t_s`

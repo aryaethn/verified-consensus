@@ -245,7 +245,8 @@ def report(root, config):
                 seen.add(path)
                 pending.append(path)
                 library, _ = sources[path]
-                if library is not None and path != library + ".lean":
+                # The citation index imports the library root to resolve names, not to prove a test.
+                if library is not None and path not in (library + ".lean", "ConsensusLeanTest/Index.lean"):
                     parts[label][library]["specific_imports"].append(path)
         for library in LIBRARIES:
             parts[label][library]["specific_imports"].sort()

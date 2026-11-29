@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.SuffixBase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
@@ -203,11 +204,7 @@ section Proposal
 private theorem head_mem {A : AC.ACState sp.n} {Φ : AC.Frm sp.n (List (FG.Att sp.n))} {t : Time}
     (hΦ : FrameOK Φ) {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)} {pay : Payload sp.n}
     (h : (AC.acProposal sp A Φ t).2 = some (d, pay)) : d.head ∈ Φ.tree := by
-  unfold AC.acProposal at h
-  split_ifs at h
-  simp only [Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
-  exact AC.getHead_mem hΦ (fun _ h => h.1) _ _ _ _
+  exact AC.acProposal_head_mem hΦ h
 
 variable {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Set (Fin sp.n)}
   {tr : GoldilocksTrace sp} {ΔF : Time}
@@ -451,10 +448,7 @@ private theorem winner_on_path {X C : AC.Blk sp.n (List (FG.Att sp.n))}
       (AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1))
       (AC.headEligible sp ℓp.frame (tr.time i) (AC.View.ofLists pay) ((s : Int) - 1))
       ℓp.frame.tree.ncard d.start := by
-    unfold AC.acProposal at hd
-    split_ifs at hd
-    simp only [Option.some.injEq, Prod.mk.injEq] at hd
-    obtain ⟨rfl, rfl⟩ := hd
+    obtain ⟨rfl, rfl⟩ := AC.acProposal_data hd
     simp only [hslot]
     rfl
   have hw := AC.walkEnd_ghost (sc := AC.headScore sp ℓp.frame (AC.View.ofLists pay)
@@ -705,12 +699,7 @@ theorem old_child_ineligible_of {a₀ κ b : Time}
       (AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1))
       (AC.headEligible sp ℓp.frame (tr.time i) (AC.View.ofLists pay) ((s : Int) - 1))
       ℓp.frame.tree.ncard d.start := by
-    unfold AC.acProposal at hd
-    split_ifs at hd
-    simp only [Option.some.injEq, Prod.mk.injEq] at hd
-    obtain ⟨rfl, rfl⟩ := hd
-    simp only [hslot]
-    rfl
+    simpa only [hslot] using AC.acProposal_head_eq_ghost hd
   have hstop := AC.ghost_stopped hΦp.coherent hT (hΦp.finite.subset hT)
     (sc := AC.headScore sp ℓp.frame (AC.View.ofLists pay) ((s : Int) - 1))
     (el := AC.headEligible sp ℓp.frame (tr.time i) (AC.View.ofLists pay) ((s : Int) - 1))

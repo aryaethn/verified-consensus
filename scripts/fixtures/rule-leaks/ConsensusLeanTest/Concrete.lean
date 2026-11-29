@@ -1,4 +1,4 @@
-import ConsensusLean.MultiLine
+import ConsensusLeanTest.Index
 
 namespace Example
 open AC (acProposal)

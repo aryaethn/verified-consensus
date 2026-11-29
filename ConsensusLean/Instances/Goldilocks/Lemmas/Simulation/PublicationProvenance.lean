@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PublicationQueue
 import ConsensusLean.Lemmas.Model.Constant
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 
 public section
 
@@ -169,11 +170,11 @@ private theorem tick_accepted_root {sp : AC.ACParams}
     · simp only [tickStep] at hm
       split_ifs at hm
       · split at hm
-        · simp [acProposal] at hm
+        · simp [Node.acProposal_eq] at hm
         · simp only [proposeBlock, onBlock] at hm
           split_ifs at hm
-          · simp [acProposal] at hm
-          · split at hm <;> simp [acCall, acProposal] at hm
+          · simp [Node.acProposal_eq] at hm
+          · split at hm <;> simp [acCall, Node.acProposal_eq] at hm
             obtain ⟨rfl, _⟩ := hm
             exact ⟨rfl, by simp [mkBlock]⟩
       · simp at hm

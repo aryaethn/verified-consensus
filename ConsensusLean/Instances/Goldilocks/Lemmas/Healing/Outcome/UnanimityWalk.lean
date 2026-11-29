@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundation
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WalkEnd
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -105,12 +106,7 @@ theorem voter_head_eq_proposal {Φ Ψ : AC.Frm sp.n (List (FG.Att sp.n))} (hΦ :
   have hTp : Φ.viableTree Φ.tree ⊆ Φ.tree := fun _ h => h.1
   have hQ : d.head = W₁ Φ.tree.ncard d.start := by
     rw [hW₁]
-    unfold AC.acProposal at hd
-    split_ifs at hd
-    simp only [Option.some.injEq, Prod.mk.injEq] at hd
-    obtain ⟨rfl, rfl⟩ := hd
-    simp only [hslot, hcast]
-    rfl
+    simpa only [hslot, hcast] using AC.acProposal_head_eq_ghost hd
   have hstop₀ := AC.ghost_stopped hΦ.coherent hTp (hΦ.finite.subset hTp)
     (sc := AC.headScore sp Φ (AC.View.ofLists pay) s)
     (el := AC.headEligible sp Φ ti (AC.View.ofLists pay) s)

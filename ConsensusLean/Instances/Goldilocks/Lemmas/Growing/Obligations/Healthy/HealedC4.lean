@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.HonestProposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundation
@@ -120,10 +121,7 @@ private theorem acProposal_start_anchor {A : AC.ACState sp.n}
     {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)} {pay : Payload sp.n}
     (h : (AC.acProposal sp A Φ t).2 = some (d, pay)) :
     ∃ A₁ : AC.ACState sp.n, d.start = AC.getAnchor sp A₁ Φ t := by
-  unfold AC.acProposal at h
-  split_ifs at h
-  simp only [Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
+  obtain ⟨rfl, -⟩ := AC.acProposal_data h
   exact ⟨_, rfl⟩
 
 /-- **No reorg one slot on, finite horizon**, under growing faults. A post-drain operational

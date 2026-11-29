@@ -7,6 +7,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeInventory
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.AttGuard
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 import ConsensusLean.Lemmas.Problem.Constant
 import ConsensusLean.Lemmas.Model.Credentials
 public import Mathlib.Tactic.IntervalCases
@@ -129,8 +131,8 @@ theorem pool_step_inventory (P : Vote sp.n → Prop) (self : Fin sp.n)
   | restart => exact restart_pool_inventory P self A Φ t he
   | proposal =>
     change PoolIn P (AC.acProposal sp A Φ t).1
-    rw [AC.acProposal_state]
-    exact h
+    intro s m hm
+    exact h s m (by simpa only [AC.acProposal_pool] using hm)
   | toFG =>
     change PoolIn P (AC.acToFG sp A Φ t).1
     unfold AC.acToFG
@@ -262,9 +264,10 @@ private theorem inventory_proposal {io : VoteAuth sp.n binding} {P : Wire sp.n b
     Inventory io P (Node.acProposal st t).1 := by
   refine ⟨h.reachable, h.blocks, ?_, h.atts, fun m hm => h.gate m ?_⟩
   · change PoolIn _ (AC.acProposal sp st.ac (frame st) t).1
-    simpa only [AC.acProposal_state] using h.votes
+    intro s m hm
+    exact h.votes s m (by simpa only [AC.acProposal_pool] using hm)
   · change (AC.acProposal sp st.ac (frame st) t).1.mayVote m.slot = true at hm
-    simpa only [AC.acProposal_state] using hm
+    simpa only [AC.acProposal_mayVote] using hm
 
 private theorem inventory_toFG {io : VoteAuth sp.n binding} {P : Wire sp.n binding → Prop}
     {st : NodeState (goldilocksNode sp)} (h : Inventory io P st) (t : Time) :
@@ -281,13 +284,14 @@ private theorem proposal_inventory {P : Wire sp.n binding → Prop} (st : State 
     (h : Inventory st.voteIO P st.node) (s : Slot) {par : ParentRef} {info : Info}
     {cs : List (Wire sp.n binding)} (hp : (propose st s).2 = some (par, info, cs)) :
     ∀ o ∈ cs, P o ∧ ∃ a, o = attObj a := by
-  simp only [propose_eq, Node.acProposal] at hp
-  dsimp only [goldilocksNode, AC.goldilocksAC] at hp
-  unfold AC.acProposal at hp
-  dsimp only at hp
-  split_ifs at hp
-  · have hcs := (Option.some.inj hp)
-    cases hcs
+  rw [propose_eq] at hp
+  cases hr : (Node.acProposal st.node st.now).2.2 with
+  | none => simp only [hr, reduceCtorEq] at hp
+  | some data =>
+    obtain ⟨d, pay⟩ := data
+    simp only [hr] at hp
+    simp only [Node.acProposal_eq] at hp
+    cases Option.some.inj hp
     intro o ho
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp ho
     exact ⟨h.atts a (List.mem_filter.mp ha).1, a, rfl⟩

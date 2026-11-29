@@ -6,6 +6,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ReleaseTick
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Steps
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PublicationDecode
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PublicationProvenance
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 
 public section
 
@@ -962,9 +963,9 @@ private theorem proposal_acceptance_recording_handler {V : Type} [Fintype V] {E 
   · rcases hr : (Node.acProposal (shapeOf S hn nd).node (shapeOf S hn nd).now).2.2
         with _ | ⟨d, p⟩
     · erw [hr] at ha
-      simp only [Node.acProposal, List.mem_singleton, reduceCtorEq] at ha
+      simp only [Node.acProposal_eq, List.mem_singleton, reduceCtorEq] at ha
     · erw [hr] at ha
-      simp only [List.mem_cons, Node.acProposal, reduceCtorEq, false_or,
+      simp only [List.mem_cons, Node.acProposal_eq, reduceCtorEq, false_or,
         Node.proposeBlock] at ha
       have heq : Node.mkBlock (A := goldilocksNode (S.params (pubOf E) hn))
           (digestOf S rho) (rho.ownKey v)
@@ -973,10 +974,10 @@ private theorem proposal_acceptance_recording_handler {V : Type} [Fintype V] {E 
         unfold Node.onBlock at ha
         split at ha
         · simp at ha
-        · split at ha <;> simp_all [Node.acCall, Node.acProposal]
-      simp only [Node.acProposal] at heq
-      simp only [Node.acProposal] at hr
-      simpa only [propose_eq, hr, hself, Node.acProposal, heq] using ha
+        · split at ha <;> simp_all [Node.acCall, Node.acProposal_eq]
+      simp only [Node.acProposal_eq] at heq
+      simp only [Node.acProposal_eq] at hr
+      simpa only [propose_eq, hr, hself, Node.acProposal_eq, heq] using ha
   · exact False.elim (List.not_mem_nil ha)
 
 /-- Own recording reconstructs a non-genesis canonical block with the engine digest.
@@ -1047,11 +1048,11 @@ private theorem proposal_acceptance_block_fields {sp : AC.ACParams}
   simp only [Node.tickStep] at ha
   split at ha
   · split at ha
-    · simp [Node.acProposal] at ha
+    · simp [Node.acProposal_eq] at ha
     · simp only [Node.proposeBlock, Node.onBlock] at ha
       split at ha
-      · simp [Node.acProposal] at ha
-      · split at ha <;> simp [Node.acCall, Node.acProposal] at ha
+      · simp [Node.acProposal_eq] at ha
+      · split at ha <;> simp [Node.acCall, Node.acProposal_eq] at ha
         obtain ⟨rfl, _⟩ := ha
         exact ⟨rfl, by simp [Node.mkBlock]⟩
   · exact False.elim (List.not_mem_nil ha)

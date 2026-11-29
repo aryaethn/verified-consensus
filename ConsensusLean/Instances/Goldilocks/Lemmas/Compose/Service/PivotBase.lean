@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
@@ -107,20 +108,14 @@ theorem acProposal_walk {A : AC.ACState sp.n} {Φ : AC.Frm sp.n FGP} {t : Time}
       d.start = AC.getAnchor sp A₁ Φ t ∧
       d.head = AC.getHead sp A₁ Φ t (Φ.viableTree Φ.tree) (AC.View.ofLists pay)
         ((sp.slot t : Int) - 1) := by
-  unfold AC.acProposal at h
-  split_ifs at h
-  simp only [Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
+  obtain ⟨rfl, rfl⟩ := AC.acProposal_data h
   exact ⟨_, rfl, rfl, rfl⟩
 
 /-- The proposal walk goes from its start, in the tree, to the duty head. -/
 theorem acProposal_start_anc_head {A : AC.ACState sp.n} {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ)
     {t : Time} {d : DutyHead sp.n FGP (Payload sp.n)} {pay : Payload sp.n}
     (h : (AC.acProposal sp A Φ t).2 = some (d, pay)) : d.start ∈ Φ.tree ∧ Φ.Anc d.start d.head := by
-  obtain ⟨A₁, -, hst, hhd⟩ := acProposal_walk h
-  have hs := anchor_tree hΦ A₁ t
-  rw [hhd, hst]
-  exact ⟨hs, AC.anc_ghost (fun _ h => h.1) _ hs⟩
+  exact AC.acProposal_ancestry hΦ h
 
 /-- Two vote times: a regular origin of label `m` (written at `t_m + 6Δ`) before a slot-`s` vote
 (at most `t_s + Δ`) has `m + 2 ≤ s`. -/
@@ -178,9 +173,7 @@ theorem proposal_call_restarts {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     (congrArg Prod.fst hx).symm
   have hj : AC.joined sp (tr.projAC.post i) (tr.projAC.time i) := by
     rw [hpost]
-    unfold AC.acProposal at hd ⊢
-    split_ifs at hd ⊢ with hj
-    exact hj
+    exact (AC.acProposal_joined_post sp _ _ _).2 (AC.acProposal_joined hd)
   exact ((AC.joined_awakeU sp) _ H _ tr.projAC hr.toU p hp i ℓp hc hj).2
 
 /-- An AC call with the proposal label is a cut of a tick. -/

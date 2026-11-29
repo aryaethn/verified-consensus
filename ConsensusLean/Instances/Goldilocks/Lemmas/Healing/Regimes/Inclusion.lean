@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.Sleepy
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
@@ -80,8 +81,7 @@ theorem ready_proposer_proposes {ini} (hrun : GoldilocksRun proposer dg H tr ini
     | none =>
       exfalso
       change (AC.acProposal sp _ _ (sp.ts s)).2 = none at hpr
-      unfold AC.acProposal at hpr
-      simp [hj'] at hpr
+      exact (AC.acProposal_none_iff.mp hpr) hj'
     | some dp => exact ⟨dp.1, dp.2, rfl⟩
   obtain ⟨hacc, ht₂⟩ := Healing.own_block_accepted hrun.toLocalRun
     (requirements_from sp (hrun.vstart p)) hrun.genesis_root_ok hnc hp hg hP hr

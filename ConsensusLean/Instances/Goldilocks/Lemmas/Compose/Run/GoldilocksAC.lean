@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ACProjection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
@@ -135,8 +136,7 @@ private theorem adds_step (self : Fin sp.n) (A : ACState sp.n)
     · exact Adds.of_eq rfl
   | proposal =>
     change Adds A (acProposal sp A Φ t).1 _
-    rw [AC.acProposal_state]
-    exact Adds.of_eq rfl
+    exact Adds.of_eq (AC.acProposal_pool sp A Φ t)
   | toFG =>
     change Adds A (acToFG sp A Φ t).1 _
     unfold acToFG

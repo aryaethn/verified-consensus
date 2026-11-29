@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -286,11 +287,7 @@ theorem interface_requirements_from (FGP : Type) {s₀ : ACState sp.n}
     obtain ⟨⟨hΦ, hΦU⟩, ht₀, h⟩ := lockInv_of_reachable hU h₀ hr
     refine ⟨fun σ _ d p hp => ?_, fun t c Φ' ht hok e he d hd => ?_⟩
     · change (acProposal sp A Φ _).2 = _ at hp
-      unfold acProposal at hp
-      dsimp only at hp
-      split_ifs at hp
-      simp only [Option.some.injEq, Prod.mk.injEq] at hp
-      obtain ⟨rfl, -⟩ := hp
+      obtain ⟨rfl, -⟩ := acProposal_data hp
       exact headOK_of hU hΦ hΦU (h.unlock hU hΦ hΦU _ _ _) (fun _ h => h) (hall Φ) _ _
     · rw [ACInterface.step_ofStart] at he
       replace hok := ACInterface.callOK_ofStart.1 hok

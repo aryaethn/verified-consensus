@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundation
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
 
@@ -79,12 +80,7 @@ theorem old_child_ineligible_of_views {Φp Φy : AC.Frm sp.n (List (FG.Att sp.n)
       (AC.headScore sp Φp (AC.View.ofLists pay) s)
       (AC.headEligible sp Φp ti (AC.View.ofLists pay) s)
       Φp.tree.ncard d.start := by
-    unfold AC.acProposal at hd
-    split_ifs at hd
-    simp only [Option.some.injEq, Prod.mk.injEq] at hd
-    obtain ⟨rfl, rfl⟩ := hd
-    simp only [hslot, hcast]
-    rfl
+    simpa only [hslot, hcast] using AC.acProposal_head_eq_ghost hd
   have hstop := AC.ghost_stopped hΦ.coherent hT (hΦ.finite.subset hT)
     (sc := AC.headScore sp Φp (AC.View.ofLists pay) s)
     (el := AC.headEligible sp Φp ti (AC.View.ofLists pay) s)

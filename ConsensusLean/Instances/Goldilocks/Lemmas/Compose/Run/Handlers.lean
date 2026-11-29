@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Components
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 
 public section
 
@@ -144,11 +145,11 @@ theorem tick_no_attestation (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fin
     · simp only [tickStep] at hm
       split_ifs at hm
       · split at hm
-        · simp [acProposal] at hm
+        · simp [Node.acProposal_eq] at hm
         · simp only [proposeBlock, onBlock] at hm
           split_ifs at hm
-          · simp [acProposal] at hm
-          · split at hm <;> simp [acProposal, acCall] at hm
+          · simp [Node.acProposal_eq] at hm
+          · split at hm <;> simp [Node.acProposal_eq, acCall] at hm
       · simp at hm
   · simp only [tickStep, acToFG] at hm'
     split at hm'
@@ -278,11 +279,11 @@ private theorem proposal_block (dg : Digest (List (FG.Att P.n)) A.Payload) (y : 
   split_ifs at hm with hp
   · split at hm
     · rcases m with _ | m <;>
-        simp only [acProposal, List.getElem?_cons_zero, List.getElem?_cons_succ,
+        simp only [Node.acProposal_eq, List.getElem?_cons_zero, List.getElem?_cons_succ,
           List.getElem?_nil, Option.some.injEq, reduceCtorEq] at hm
     rename_i d p hdp
     rcases m with _ | m
-    · simp only [acProposal, List.getElem?_cons_zero, Option.some.injEq, reduceCtorEq] at hm
+    · simp only [Node.acProposal_eq, List.getElem?_cons_zero, Option.some.injEq, reduceCtorEq] at hm
     simp only [List.getElem?_cons_succ] at hm
     obtain ⟨rfl, rfl⟩ := onBlock_block (B' := mkBlock dg y _ t x d.head p) hm
     refine ⟨rfl, hp, d, p, hdp, rfl, ?_⟩
@@ -290,10 +291,10 @@ private theorem proposal_block (dg : Digest (List (FG.Att P.n)) A.Payload) (y : 
     split_ifs at hm
     · simp at hm
     split at hm <;> simp at hm <;> rename_i h <;> subst hm
-    · simp [acProposal] at h ⊢
+    · simp [Node.acProposal_eq] at h ⊢
       rw [h]
       simp
-    · simp only [acProposal] at h ⊢
+    · simp only [Node.acProposal_eq] at h ⊢
       simp [h]
   · simp at hm
 
@@ -339,7 +340,7 @@ theorem exec_block (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fin P.n)
     refine ⟨rfl, hp, d, p, hdp, rfl, hacc, ⟨_, rfl⟩, ?_⟩
     rw [List.getElem?_append_left, List.getElem?_append_right (by rw [hl₁]), hl₁]
     · simp only [tickStep, hp, ↓reduceIte, Nat.sub_self]
-      split <;> simp [acProposal]
+      split <;> simp [Node.acProposal_eq]
     · have := (List.getElem?_eq_some_iff.1 hk).1
       simp only [List.length_append]
       omega
@@ -378,11 +379,11 @@ private theorem exec_message (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fi
     · simp only [tickStep] at h
       split_ifs at h
       · split at h
-        · simp only [acProposal, List.mem_singleton, Cut.ac.injEq] at h
+        · simp only [Node.acProposal_eq, List.mem_singleton, Cut.ac.injEq] at h
           subst h
           cases hm
         · rcases List.mem_cons.1 h with h | h
-          · simp only [acProposal, Cut.ac.injEq] at h
+          · simp only [Node.acProposal_eq, Cut.ac.injEq] at h
             subst h
             cases hm
           · simp only [proposeBlock, onBlock] at h
@@ -433,11 +434,11 @@ private theorem exec_restart (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fi
     · simp only [tickStep] at h
       split_ifs at h
       · split at h
-        · simp only [acProposal, List.mem_singleton, Cut.ac.injEq] at h
+        · simp only [Node.acProposal_eq, List.mem_singleton, Cut.ac.injEq] at h
           subst h
           cases hm
         · rcases List.mem_cons.1 h with h | h
-          · simp only [acProposal, Cut.ac.injEq] at h
+          · simp only [Node.acProposal_eq, Cut.ac.injEq] at h
             subst h
             cases hm
           · simp only [proposeBlock, onBlock] at h
@@ -523,11 +524,12 @@ private theorem tick_before_attest (dg : Digest (List (FG.Att P.n)) A.Payload) (
     split_ifs at hm with hp
     · split at hm
       · rcases m with _ | m <;>
-          simp only [acProposal, List.getElem?_cons_zero, List.getElem?_cons_succ,
+          simp only [Node.acProposal_eq, List.getElem?_cons_zero, List.getElem?_cons_succ,
             List.getElem?_nil, Option.some.injEq, reduceCtorEq] at hm
       rename_i d p _
       rcases m with _ | m
-      · simp only [acProposal, List.getElem?_cons_zero, Option.some.injEq, reduceCtorEq] at hm
+      · simp only [Node.acProposal_eq, List.getElem?_cons_zero, Option.some.injEq, reduceCtorEq]
+          at hm
       simp only [List.getElem?_cons_succ, proposeBlock, onBlock] at hm
       split_ifs at hm
       · simp at hm

@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.R
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Store
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 
 public section
 
@@ -174,8 +175,8 @@ private theorem tick_block_payload {st : NodeState A} {t : Time} {x : Nat} {fgDu
     · simp only [tickStep] at h
       split_ifs at h
       · split at h
-        · simp [acProposal] at h
-        · simp only [acProposal, List.mem_cons, reduceCtorEq, false_or, proposeBlock] at h
+        · simp [Node.acProposal_eq] at h
+        · simp only [Node.acProposal_eq, List.mem_cons, reduceCtorEq, false_or, proposeBlock] at h
           rw [onBlock_cuts h]
           intro a ha
           exact (List.mem_filter.1 ha).1
@@ -187,8 +188,8 @@ private theorem tick_block_payload {st : NodeState A} {t : Time} {x : Nat} {fgDu
   · simp only [tickStep] at h
     split_ifs at h
     · split at h
-      · simp [acProposal] at h
-      · simp only [acProposal, List.mem_cons, reduceCtorEq, false_or, proposeBlock] at h
+      · simp [Node.acProposal_eq] at h
+      · simp only [Node.acProposal_eq, List.mem_cons, reduceCtorEq, false_or, proposeBlock] at h
         rw [onBlock_cuts h]
         intro a ha
         exact (List.mem_filter.1 ha).1

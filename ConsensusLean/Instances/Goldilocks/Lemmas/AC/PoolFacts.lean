@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -380,8 +381,9 @@ private theorem step_vok_keep (self : Fin sp.n) {A : ACState sp.n}
   | restart => exact absurd rfl hc
   | proposal =>
     change VOK (acProposal sp A Φ t).1 ∧ Keep A (acProposal sp A Φ t).1
-    rw [acProposal_state]
-    exact ⟨h, Keep.of_eq rfl rfl⟩
+    have hp := acProposal_pool sp A Φ t
+    have hv := acProposal_voteStamp sp A Φ t
+    exact ⟨h.of_eq hp hv, Keep.of_eq hp hv⟩
   | toFG =>
     exact ⟨h.of_eq (acToFG_pv A Φ t).1 (acToFG_pv A Φ t).2,
       Keep.of_eq (acToFG_pv A Φ t).1 (acToFG_pv A Φ t).2⟩
@@ -428,7 +430,7 @@ theorem VoteClosed.step {P : ACState sp.n → Prop} (hP : VoteClosed P)
     exact hP.tryVote self Φ t (hP.congr _ _ (optimistic_pool_eq _ _ _) (optimistic_vs _ _ _)
       (hP.admit _ _ _ h))
   | restart => exact absurd rfl hc
-  | proposal => exact (acProposal_state sp A Φ t).symm ▸ h
+  | proposal => exact hP.congr _ _ (acProposal_pool sp A Φ t) (acProposal_voteStamp sp A Φ t) h
   | toFG => exact hP.congr _ _ (acToFG_pv A Φ t).1 (acToFG_pv A Φ t).2 h
   | tick =>
     have hu : ∀ {B : ACState sp.n} (s : Nat), P B → P (updateConfirmation sp B Φ t s) :=
@@ -460,7 +462,7 @@ theorem admission_slots : AdmissionSlots sp := by
   | proposal =>
     refine Or.inl ⟨?_, by simp⟩
     change x ∈ (acProposal sp A Φ' t).1.pool σ at hx
-    simpa only [acProposal_state] using hx
+    simpa only [acProposal_pool] using hx
   | toFG =>
     refine Or.inl ⟨?_, by simp⟩
     change x ∈ (acToFG sp A Φ' t).1.pool σ at hx
@@ -570,10 +572,8 @@ theorem proposal_payload_valid_from {FGP : Type}
     exact slot_of_mem sp σ (by simp [ACParams.ts]) (by
       simp only [ACParams.ts]; push_cast; have := sp.toParams.hΔ; linarith)
   change (acProposal sp A Φ (sp.toParams.slotTime σ)).2 = some (d, p) at hp
-  unfold acProposal at hp
-  split_ifs at hp
-  obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj hp)
-  rw [hσ] at *
+  replace hBp := hBp.trans (acProposal_payload hp)
+  rw [hσ] at hBp
   have hnd := (pool_nodup_from sp h₀ hr).2
   have hvotes : declaredHeadVotes B = ((A : ACState sp.n).poolAt ((σ : Int) - 1)).filter
       (fun v => (A : ACState sp.n).voteStamp v < ⊤) := by

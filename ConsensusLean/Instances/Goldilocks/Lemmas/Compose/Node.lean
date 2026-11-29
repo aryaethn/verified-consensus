@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Node
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Interface
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Reach
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 
 public section
 
@@ -48,7 +49,7 @@ private theorem proposal_ac {st : NodeState A} {t : Time} {x : Nat} {B : A.Blk} 
     (tickStep proposer dg self st t x .proposal).2 =
         [(Node.acProposal st t).2.1, .fg (.block B true), .ac ℓ] ∧
       B.slot ≤ P.slotOf t ∧ ∃ fg', (Node.acProposal st t).1.fg.onBlock B = some fg' := by
-  simp only [Node.tickStep, Node.acProposal] at h ⊢
+  simp only [Node.tickStep, Node.acProposal_eq] at h ⊢
   by_cases hp : Proposes proposer self t
   · simp only [hp, ↓reduceIte] at h ⊢
     cases hr : (A.proposal st.ac (frame st) t).2 with

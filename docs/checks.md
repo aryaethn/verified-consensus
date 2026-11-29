@@ -275,7 +275,8 @@ This is not Lean name resolution: local shadowing, aliases and custom syntax can
 `Specific` imports are counted directly and transitively in the source import graph, stopping at
 owners so an internal dependency alone is not charged to their consumers. This catches a dependency
 passed through a non-owner module without treating the entire owner import cone as a leak. Generated
-library roots and `Solution` are graph links, not counted modules. A missing `Specific.lean` gives zero.
+library roots, `Solution`, and the citation-only `ConsensusLeanTest/Index.lean` are graph links,
+not counted importers. A missing `Specific.lean` gives zero.
 
 ## Dependency pins and the v4.35 upgrade audit
 
