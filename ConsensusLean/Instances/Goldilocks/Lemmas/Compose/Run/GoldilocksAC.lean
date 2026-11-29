@@ -135,9 +135,8 @@ private theorem adds_step (self : Fin sp.n) (A : ACState sp.n)
     · exact Adds.of_eq rfl
   | proposal =>
     change Adds A (acProposal sp A Φ t).1 _
-    unfold acProposal
-    dsimp only
-    split_ifs <;> exact Adds.of_eq rfl
+    rw [AC.acProposal_state]
+    exact Adds.of_eq rfl
   | toFG =>
     change Adds A (acToFG sp A Φ t).1 _
     unfold acToFG

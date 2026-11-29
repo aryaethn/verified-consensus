@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Spec.AC.Instance
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Node.Handlers
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
 
 public section
 
@@ -8,12 +9,6 @@ public section
 
 namespace Consensus.Goldilocks
 open AC
-
-theorem AC.acProposal_state (sp : ACParams) {FGP : Type}
-    (a : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
-    (AC.acProposal sp a Φ t).1 = a := by
-  unfold AC.acProposal
-  split_ifs <;> rfl
 
 namespace Node
 variable {sp : ACParams}

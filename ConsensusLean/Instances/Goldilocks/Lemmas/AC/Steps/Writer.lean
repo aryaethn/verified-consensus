@@ -57,7 +57,7 @@ theorem updateConfirmation_restartTime (A : ACState sp.n) (Φ : Frm sp.n FGP) (t
   · rfl
   · split_ifs <;> rfl
 
-/-- `onTick_restartTime` with the unlock given. -/
+/-- A tick leaves the restart time, with the unlock given. -/
 theorem onTick_restartTimeWith
     {L : Set Lock} (x : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP)
     (t : Time) : (acOnTickWithM sp wm x L A Φ t).1.restartTime = A.restartTime := by
@@ -70,11 +70,6 @@ theorem onTick_restartTimeWith
         updateConfirmation_restartTime]
       split <;> first | exact tryVote_restartTimeWith (wm := wm) _ _ _ _ | rfl
     · split <;> first | exact tryVote_restartTimeWith (wm := wm) _ _ _ _ | rfl
-
-/-- A tick leaves the restart time. -/
-theorem onTick_restartTime (x : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP)
-    (t : Time) : (acOnTick sp x A Φ t).1.restartTime = A.restartTime :=
-  onTick_restartTimeWith (wm := WriteMode.parent sp) (x := x) (A := A) (Φ := Φ) (t := t)
 
 theorem optimistic_pool (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).pool = A.pool := by

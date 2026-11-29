@@ -154,8 +154,7 @@ theorem mem_acOnTick_of_keep_view (self : Fin sp.n) {A : ACState sp.n} (hl : l �
 /-- `ac_proposal` keeps every stored lock. -/
 theorem mem_acProposal_of_keep_view {A : ACState sp.n} (hl : l ∈ A.locks) :
     l ∈ (acProposal sp A Φ t).1.locks := by
-  unfold acProposal
-  split_ifs <;> exact hl
+  simpa only [acProposal_state] using hl
 
 /-- The view that an AC call `c` passes to `unlock` at time `t` from state `A` with frame `Φ`
 (the merged vote view of the state `try_vote` receives; the pool view in `ac_proposal`; for

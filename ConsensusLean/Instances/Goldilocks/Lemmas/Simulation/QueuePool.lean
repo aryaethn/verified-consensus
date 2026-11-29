@@ -86,8 +86,7 @@ private theorem propose_queuedInPool (st : State sp binding) s (h : QueuedInPool
     QueuedInPool (propose st s).1 := by
   have hp : (Node.acProposal st.node st.now).1.ac.pool = st.node.ac.pool := by
     change (AC.acProposal sp st.node.ac (frame st.node) st.now).1.pool = _
-    unfold AC.acProposal
-    split_ifs <;> rfl
+    rw [AC.acProposal_state]
   rw [propose_eq]
   dsimp only
   split <;> intro tv htv <;> rw [hp] <;> exact h tv htv
@@ -131,8 +130,7 @@ private theorem propose_pool_eq (st : State sp binding) s :
     (propose st s).1.node.ac.pool = st.node.ac.pool := by
   have hp : (Node.acProposal st.node st.now).1.ac.pool = st.node.ac.pool := by
     change (AC.acProposal sp st.node.ac (frame st.node) st.now).1.pool = _
-    unfold AC.acProposal
-    split_ifs <;> rfl
+    rw [AC.acProposal_state]
   rw [propose_eq]
   dsimp only
   split <;> exact hp

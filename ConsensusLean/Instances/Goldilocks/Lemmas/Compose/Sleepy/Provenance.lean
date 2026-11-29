@@ -178,8 +178,7 @@ private theorem good_onTick (hΦ : FrameOK Φ) (hD : Down Φ G) (x : Fin sp.n) {
 
 private theorem good_proposal {A : AC.ACState sp.n}
     (h : Good R G A) (t : Time) : Good R G (AC.acProposal sp A Φ t).1 := by
-  unfold AC.acProposal
-  split_ifs <;> exact h
+  simpa only [AC.acProposal_state] using h
 
 private theorem good_toFG {A : AC.ACState sp.n} (h : Good R G A) (t : Time) :
     Good R G (AC.acToFG sp A Φ t).1 := by

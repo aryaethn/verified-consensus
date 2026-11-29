@@ -129,8 +129,8 @@ theorem pool_step_inventory (P : Vote sp.n → Prop) (self : Fin sp.n)
   | restart => exact restart_pool_inventory P self A Φ t he
   | proposal =>
     change PoolIn P (AC.acProposal sp A Φ t).1
-    unfold AC.acProposal
-    split_ifs <;> exact h
+    rw [AC.acProposal_state]
+    exact h
   | toFG =>
     change PoolIn P (AC.acToFG sp A Φ t).1
     unfold AC.acToFG
@@ -262,11 +262,9 @@ private theorem inventory_proposal {io : VoteAuth sp.n binding} {P : Wire sp.n b
     Inventory io P (Node.acProposal st t).1 := by
   refine ⟨h.reachable, h.blocks, ?_, h.atts, fun m hm => h.gate m ?_⟩
   · change PoolIn _ (AC.acProposal sp st.ac (frame st) t).1
-    unfold AC.acProposal
-    split_ifs <;> exact h.votes
+    simpa only [AC.acProposal_state] using h.votes
   · change (AC.acProposal sp st.ac (frame st) t).1.mayVote m.slot = true at hm
-    unfold AC.acProposal at hm
-    split_ifs at hm <;> exact hm
+    simpa only [AC.acProposal_state] using hm
 
 private theorem inventory_toFG {io : VoteAuth sp.n binding} {P : Wire sp.n binding → Prop}
     {st : NodeState (goldilocksNode sp)} (h : Inventory io P st) (t : Time) :

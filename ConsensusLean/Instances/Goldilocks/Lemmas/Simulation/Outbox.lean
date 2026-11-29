@@ -134,8 +134,8 @@ theorem step_voteStep (self : Fin sp.n)
   | proposal =>
     right
     change VoteStep A (AC.acProposal sp A Φ t).1 [] t
-    refine ⟨?_, Or.inl ?_, Nat.zero_le _, fun _ h => absurd h List.not_mem_nil⟩ <;>
-      (unfold AC.acProposal; split_ifs <;> rfl)
+    rw [AC.acProposal_state]
+    exact VoteStep.refl A t
   | toFG =>
     right
     change VoteStep A (AC.acToFG sp A Φ t).1 [] t

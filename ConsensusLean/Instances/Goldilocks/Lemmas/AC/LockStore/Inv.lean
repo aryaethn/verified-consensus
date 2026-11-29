@@ -260,8 +260,7 @@ private theorem LockInv.step {A : ACState sp.n} (h : LockInv U A Φ)
     · exact h
   | proposal =>
     change LockInv U (acProposal sp A Φ t).1 Φ
-    unfold acProposal
-    split_ifs <;> exact h
+    simpa only [acProposal_state] using h
   | toFG =>
     change LockInv U (acToFG sp A Φ t).1 Φ
     unfold acToFG

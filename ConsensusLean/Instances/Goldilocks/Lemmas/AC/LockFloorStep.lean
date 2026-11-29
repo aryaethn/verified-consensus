@@ -220,8 +220,7 @@ theorem floor_acProposal {A : ACState sp.n}
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
     ∃ l ∈ (acProposal sp A Φ t).1.locks, l.slot = j ∧ m ≤ l.expiry ∧
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  unfold acProposal
-  split_ifs <;> exact h
+  simpa only [acProposal_state] using h
 
 /-- **The floor lemma of an AC call.** A call of the AC at time `t ≥ 0` with a well-formed frame
 `Φ` keeps the floor: if `A.locks` holds a lock of slot `j` and expiry `≥ m` on a block `⪰ B₀`

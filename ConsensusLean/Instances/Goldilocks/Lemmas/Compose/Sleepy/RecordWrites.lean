@@ -178,9 +178,7 @@ theorem writes_onTick (x : Fin sp.n) (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP
 
 theorem proposal_latestConfirmed (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP)
     (t : Time) : (AC.acProposal sp A Φ t).1.latestConfirmed = A.latestConfirmed := by
-  unfold AC.acProposal
-  dsimp only
-  split_ifs <;> rfl
+  rw [AC.acProposal_state]
 
 theorem toFG_latestConfirmed (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP) (t : Time) :
     (AC.acToFG sp A Φ t).1.latestConfirmed = A.latestConfirmed := by
@@ -498,8 +496,7 @@ theorem reclock_onTick {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) {t : Time} {r�
 
 theorem proposal_keeps {Φ : AC.Frm sp.n FGP} (A : AC.ACState sp.n)
     (t : Time) : KeepAll Φ t A (AC.acProposal sp A Φ t).1 := by
-  unfold AC.acProposal
-  split_ifs <;> exact KeepAll.of_eq rfl
+  exact KeepAll.of_eq (congrArg AC.ACState.locks (AC.acProposal_state sp A Φ t))
 
 theorem toFG_locks (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP) (t : Time) :
     (AC.acToFG sp A Φ t).1.locks = A.locks := by

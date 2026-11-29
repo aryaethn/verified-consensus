@@ -196,21 +196,14 @@ theorem step_pool_cap (self : Fin sp.n) (A : ACState sp.n)
   rw [step_eq_stepWith, ← stepWithM_parent]
   exact stepWith_pool_cap self _ A Φ t c h
 
-/-- After a restart at `t`, a block of the tree other than genesis has the stamp `t`. -/
-private theorem acRestart_blockStamp (self : Fin sp.n)
+/-- At restart, only genesis receives the bottom stamp among the blocks of the tree. -/
+private theorem acRestart_blockStamp_of_mem (self : Fin sp.n)
     (A : ACState sp.n) {Φ : Frm sp.n FGP} {t : Time} (hΦ : FrameOK Φ) (ht : 0 ≤ t)
-    {X : Blk sp.n FGP} (hX : X ∈ Φ.tree) (hg : X.root ≠ sp.genesisRoot) :
-    (acRestart sp self A Φ t).1.blockStamp X.root = ETime.of t := by
-  rw [acRestart_eq_stamp sp self A Φ t hΦ ht]
-  simp only [restartStamp_eq, hg, ite_false, show InTree Φ X.root from ⟨X, hX, rfl⟩,
-    ite_true]
-
-/-- After a restart, genesis has the stamp `−∞`. -/
-private theorem acRestart_blockStamp_genesis (self : Fin sp.n)
-    (A : ACState sp.n) {Φ : Frm sp.n FGP} {t : Time} (hΦ : FrameOK Φ) (ht : 0 ≤ t) :
-    (acRestart sp self A Φ t).1.blockStamp sp.genesisRoot = ⊥ := by
-  rw [acRestart_eq_stamp sp self A Φ t hΦ ht]
-  simp only [restartStamp_eq, ite_true]
+    {X : Blk sp.n FGP} (hX : X ∈ Φ.tree) :
+    (acRestart sp self A Φ t).1.blockStamp X.root =
+      if X.root = sp.genesisRoot then ⊥ else ETime.of t := by
+  simp only [acRestart_eq_stamp sp self A Φ t hΦ ht, restartStamp_eq,
+    show InTree Φ X.root from ⟨X, hX, rfl⟩, ite_true]
 
 /-- `step_blockStamp_eq` with the locks after the unlock given. -/
 theorem stepWith_blockStamp_eq (self : Fin sp.n) (L : Set Lock)
@@ -229,10 +222,8 @@ theorem stepWith_blockStamp_eq (self : Fin sp.n) (L : Set Lock)
     cases hB
     exact (acOnBlockWith_fields _ _ _ _ _ _).2
   | restart =>
-    refine ⟨fun B h => absurd h (by simp), fun _ X hX => ?_, fun _ h => absurd rfl h⟩
-    split_ifs with hg
-    · rw [hg]; exact acRestart_blockStamp_genesis self A hΦ ht
-    · exact acRestart_blockStamp self A hΦ ht hX hg
+    exact ⟨fun B h => absurd h (by simp), fun _ _ hX => acRestart_blockStamp_of_mem self A hΦ ht hX,
+      fun _ h => absurd rfl h⟩
   | tick => exact ⟨fun B h => absurd h (by simp), fun h => absurd h (by simp),
       fun _ _ => (acOnTick_fields _ _ _ _ _).2⟩
   | proposal => exact ⟨fun B h => absurd h (by simp), fun h => absurd h (by simp),
@@ -343,10 +334,8 @@ private theorem Inv.restart {FGP : Type} {U : Set (Blk sp.n FGP)}
   have ht' := h.time.trans ht
   have hle : ∀ X ∈ Φ'.tree, (acRestart sp self A Φ' t).1.blockStamp X.root ≤ ETime.of t := by
     intro X hX
-    by_cases hg : X.root = sp.genesisRoot
-    · rw [hg, acRestart_blockStamp_genesis self A hΦ' ht']
-      exact bot_le
-    · rw [acRestart_blockStamp self A hΦ' ht' hX hg]
+    rw [acRestart_blockStamp_of_mem self A hΦ' ht' hX]
+    split <;> first | exact bot_le | exact le_rfl
   refine ⟨⟨hΦ', hΦ'U⟩, h.genesis, ht', acRestart_poolOK self A Φ' t, hle,
     fun C hC Pa hPa hCPa => ?_⟩
   obtain ⟨G, hG, hGr, hGp⟩ := h.genesis
@@ -355,8 +344,7 @@ private theorem Inv.restart {FGP : Type} {U : Set (Blk sp.n FGP)}
     have : C = G := hU.1 (hΦ'U hC) hG (hCg.trans hGr.symm)
     rw [this, hGp] at hCPa
     cases hCPa
-  rw [acRestart_blockStamp self A hΦ' ht' hC hg]
-  exact hle Pa hPa
+  simpa only [acRestart_blockStamp_of_mem self A hΦ' ht' hC, hg, ite_false] using hle Pa hPa
 
 /-- Every state reachable with the unlock given from a start up to the vote permission satisfies
 the invariant. -/

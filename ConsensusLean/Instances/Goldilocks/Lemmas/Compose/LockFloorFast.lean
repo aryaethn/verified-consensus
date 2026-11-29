@@ -127,15 +127,6 @@ private theorem fastFloor_acOnTick (self : Fin sp.n) {A : ACState sp.n} (hΦ : F
     | exact fastFloor_updateConfirmation hΦ hB0 hva0 hk h
     | exact fastFloor_updateConfirmation hΦ hB0 hva0 hk hv
 
-/-- `ac_proposal` keeps the fast floor. -/
-private theorem fastFloor_acProposal {A : ACState sp.n}
-    (h : ∃ l ∈ A.locks, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
-    ∃ l ∈ (acProposal sp A Φ t).1.locks, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  unfold acProposal
-  split_ifs <;> exact h
-
 /-- **The fast floor lemma of an AC call**: `exists_step_locks_floor` with the fast bit kept. -/
 theorem exists_step_locks_fastFloor (self : Fin sp.n)
     {A : ACState sp.n} (c : (goldilocksAC sp FGP).Call) (hΦ : FrameOK Φ) (ht : 0 ≤ t)
@@ -151,7 +142,9 @@ theorem exists_step_locks_fastFloor (self : Fin sp.n)
     rw [unlockView_tick] at hu
     exact fastFloor_acOnTick self hΦ hB0 hva0 hk hu h
   | proposal =>
-    exact fastFloor_acProposal h
+    change ∃ l ∈ (acProposal sp A Φ t).1.locks, l.slot = j ∧ l.fast = true ∧
+      m ≤ l.expiry ∧ ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B
+    simpa only [acProposal_state] using h
   | toFG =>
     have he : ((goldilocksAC sp FGP).step self A Φ t .toFG).1.locks = A.locks :=
       acToFG_locks_eq A

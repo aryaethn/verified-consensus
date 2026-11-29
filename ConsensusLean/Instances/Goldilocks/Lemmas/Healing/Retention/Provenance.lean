@@ -26,12 +26,6 @@ variable {FGP : Type} {sp : ACParams}
 
 variable {U : Set (Blk sp.n FGP)} {Φ : Frm sp.n FGP}
 
-private theorem FromP.of_proposal (A : ACState sp.n)
-    (t : Time) {New : Nat → Bool → Blk sp.n FGP → Prop} :
-    FromP U A.locks (acProposal sp A Φ t).1.locks New := by
-  unfold acProposal
-  split_ifs <;> exact FromP.of_eq rfl
-
 /-! ## Over an AC trace -/
 
 variable {H : Set (Fin sp.n)} {tr : GTrace sp FGP}
@@ -75,7 +69,7 @@ private theorem call_storedFrom (hr : ACLocalRun (goldilocksAC sp FGP) H U tr in
       intro hf
       obtain ⟨C₀, hC₀, hD₀⟩ := hC hf
       exact ⟨_, ℓ, D, hc, Or.inl ⟨ℓ, C₀, hu, hA ▸ hC₀, hA ▸ hD₀, rfl⟩, rfl⟩
-  | proposal => exact FromP.of_proposal A _
+  | proposal => exact FromP.of_eq (congrArg ACState.locks (acProposal_state sp A _ _))
   | toFG => exact FromP.of_eq (AC.toFG_locks A _)
   | message m =>
     rw [hcall] at hemits

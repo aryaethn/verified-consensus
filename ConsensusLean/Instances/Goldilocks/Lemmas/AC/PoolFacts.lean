@@ -362,11 +362,6 @@ private structure SInv (U : Set (Blk sp.n FGP)) (A : ACState sp.n) (Φ : Frm sp.
   frame : FrameOK Φ ∧ Φ.tree ⊆ U
   genesis : ∃ G ∈ U, G.root = sp.genesisRoot ∧ G.parent = none
 
-private theorem acProposal_pv (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
-    (acProposal sp A Φ t).1.pool = A.pool ∧ (acProposal sp A Φ t).1.voteStamp = A.voteStamp := by
-  unfold acProposal
-  split_ifs <;> exact ⟨rfl, rfl⟩
-
 private theorem acToFG_pv (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (acToFG sp A Φ t).1.pool = A.pool ∧ (acToFG sp A Φ t).1.voteStamp = A.voteStamp := by
   unfold acToFG
@@ -384,8 +379,9 @@ private theorem step_vok_keep (self : Fin sp.n) {A : ACState sp.n}
   | block B => exact acOnBlock_vok_keep self h Φ t B
   | restart => exact absurd rfl hc
   | proposal =>
-    exact ⟨h.of_eq (acProposal_pv A Φ t).1 (acProposal_pv A Φ t).2,
-      Keep.of_eq (acProposal_pv A Φ t).1 (acProposal_pv A Φ t).2⟩
+    change VOK (acProposal sp A Φ t).1 ∧ Keep A (acProposal sp A Φ t).1
+    rw [acProposal_state]
+    exact ⟨h, Keep.of_eq rfl rfl⟩
   | toFG =>
     exact ⟨h.of_eq (acToFG_pv A Φ t).1 (acToFG_pv A Φ t).2,
       Keep.of_eq (acToFG_pv A Φ t).1 (acToFG_pv A Φ t).2⟩
@@ -432,7 +428,7 @@ theorem VoteClosed.step {P : ACState sp.n → Prop} (hP : VoteClosed P)
     exact hP.tryVote self Φ t (hP.congr _ _ (optimistic_pool_eq _ _ _) (optimistic_vs _ _ _)
       (hP.admit _ _ _ h))
   | restart => exact absurd rfl hc
-  | proposal => exact hP.congr _ _ (acProposal_pv A Φ t).1 (acProposal_pv A Φ t).2 h
+  | proposal => exact (acProposal_state sp A Φ t).symm ▸ h
   | toFG => exact hP.congr _ _ (acToFG_pv A Φ t).1 (acToFG_pv A Φ t).2 h
   | tick =>
     have hu : ∀ {B : ACState sp.n} (s : Nat), P B → P (updateConfirmation sp B Φ t s) :=
@@ -464,8 +460,7 @@ theorem admission_slots : AdmissionSlots sp := by
   | proposal =>
     refine Or.inl ⟨?_, by simp⟩
     change x ∈ (acProposal sp A Φ' t).1.pool σ at hx
-    unfold acProposal at hx
-    split_ifs at hx <;> exact hx
+    simpa only [acProposal_state] using hx
   | toFG =>
     refine Or.inl ⟨?_, by simp⟩
     change x ∈ (acToFG sp A Φ' t).1.pool σ at hx

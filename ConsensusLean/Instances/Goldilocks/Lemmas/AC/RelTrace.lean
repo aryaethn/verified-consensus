@@ -98,8 +98,7 @@ theorem step_eq_stepWith (self : Fin sp.n) (A : ACState sp.n)
   all_goals first
     | rfl
     | change ((acProposal sp A Φ t).1, []) = (A, [])
-      unfold acProposal
-      split_ifs <;> rfl
+      rw [acProposal_state]
 
 theorem tryVote_eq_tryVoteWith (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP)
     (t : Time) :
