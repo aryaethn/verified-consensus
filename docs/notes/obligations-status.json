@@ -1,6 +1,6 @@
 {
   "schema_version": 3,
-  "audit_source_tree": "03666af4ad3be8ece7aabc1c5256c93225bd7267",
+  "audit_source_tree": "ff5679dbc1a0d1525ca173d2bf0652a8a7a65a5e",
   "baseline_commit": "eed6d0b55614dde64a82b1ef17099e3533e0515f",
   "notes": [
     "blocked-by contains transitive compiled sorry owners, not speculative paper joins.",
@@ -12,9 +12,11 @@
     "audit_source_tree is the Git tree hash of ConsensusLean/ that the audit read: git rev-parse <commit>:ConsensusLean gives it for every commit with that source."
   ],
   "historical_removed": [
+    "Consensus.Goldilocks.Compose.Growing.J_eq_of_hj_eq_conv",
     "Consensus.Goldilocks.Compose.Growing.acRun_upTo_of_growing",
     "Consensus.Goldilocks.Compose.Growing.caches_on_chain_at_stub",
     "Consensus.Goldilocks.Compose.Growing.carryAt_of_writer_at_stub",
+    "Consensus.Goldilocks.Compose.Growing.finalized_compatible_of_convictedBelow",
     "Consensus.Goldilocks.Compose.Growing.goldilocks_ac_projection_stub",
     "Consensus.Goldilocks.Compose.Growing.optimistic_carry_at_stub",
     "Consensus.Goldilocks.Compose.Growing.origins_below_succ_at_stub",
@@ -24,7 +26,9 @@
     "Consensus.Goldilocks.Compose.Growing.source_on_chain_at_stub",
     "Consensus.Goldilocks.Compose.fastLock_compatible_at",
     "Consensus.Goldilocks.Compose.prot_of_prevBase",
+    "Consensus.Goldilocks.Growing.GoldilocksRun.finalized_anc_of_lt_conv",
     "Consensus.Goldilocks.Healing.FrameWindow.current_lock_passage_of_regular_base",
+    "Consensus.Goldilocks.Healing.FrameWindow.live_old_lock_witness",
     "Consensus.Goldilocks.Healing.FrameWindow.proposal_report_follow",
     "Consensus.Goldilocks.Healing.FrameWindow.proposal_start_prefix",
     "Consensus.Goldilocks.Healing.FrameWindow.regular_fast_next_votes",
@@ -39,7 +43,11 @@
     "Consensus.Goldilocks.Healing.ResetPremisesUpTo.protected_source_compatible_high_origin",
     "Consensus.Goldilocks.Healing.ResetPremisesUpTo.reset_vote_anchor",
     "Consensus.Goldilocks.Healing.ResetPremisesUpTo.result_prefix_vote_domain_before",
+    "Consensus.Goldilocks.Healing.ResetPremisesUpTo.same_slot_source_below_unanimous",
     "Consensus.Goldilocks.Healing.ResetPremisesUpTo.slow_source_votes_before",
+    "Consensus.Goldilocks.Healing.StoredFrom.of_addLocks",
+    "Consensus.Goldilocks.Healing.StoredFrom.of_optimistic",
+    "Consensus.Goldilocks.Healing.StoredFrom.of_updateConfirmation",
     "Consensus.Goldilocks.Healing.clean_result_next_votes",
     "Consensus.Goldilocks.Healing.clean_slow_carry",
     "Consensus.Goldilocks.Healing.clean_slow_first_extends",
@@ -75,6 +83,7 @@
     "Consensus.Goldilocks.Healing.slow_live_locks_anc",
     "Consensus.Goldilocks.Healing.slow_target_vote_domain_before",
     "Consensus.Goldilocks.Healing.unanimous_target_fast_update",
+    "Consensus.Goldilocks.Healing.update_fgr",
     "Consensus.Goldilocks.Healing.update_locks",
     "Consensus.Goldilocks.Healing.update_locks_compatible",
     "Consensus.Goldilocks.Healing.update_window_kept",
@@ -231,8 +240,28 @@
   },
   "rows": [
     {
+      "name": "Consensus.Goldilocks.AC.FromP.of_addLocks",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/Provenance.lean:33",
+      "status": "lean-proved",
+      "blocked-by": [],
+      "in_obligations_closure": true,
+      "direct_sorry": false,
+      "lean-status": "proved",
+      "evidence": "Proved; no direct owner in compiled audit at e8b043a9."
+    },
+    {
+      "name": "Consensus.Goldilocks.AC.FromP.of_optimistic",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/Provenance.lean:73",
+      "status": "lean-proved",
+      "blocked-by": [],
+      "in_obligations_closure": true,
+      "direct_sorry": false,
+      "lean-status": "proved",
+      "evidence": "Proved; no direct owner in compiled audit at e8b043a9."
+    },
+    {
       "name": "Consensus.Goldilocks.AC.FromP.of_updateConfirmation",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/Provenance.lean:141",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/Provenance.lean:146",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -242,7 +271,17 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.LockInv.addLocks",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/LockStore/Inv.lean:47",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/LockStore/Inv.lean:69",
+      "status": "lean-proved",
+      "blocked-by": [],
+      "in_obligations_closure": true,
+      "direct_sorry": false,
+      "lean-status": "proved",
+      "evidence": "Proved; no direct owner in compiled audit at 065683b3."
+    },
+    {
+      "name": "Consensus.Goldilocks.AC.LockInv.optimistic",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/LockStore/Inv.lean:171",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -252,7 +291,7 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.LocksWF.addLocks",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/ExpiryFloor.lean:80",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/ExpiryFloor.lean:87",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -262,7 +301,7 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.LocksWF.liveLocks",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/ExpiryFloor.lean:43",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/ExpiryFloor.lean:50",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -272,7 +311,7 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.LocksWF.optimisticConfirmation",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/ExpiryFloor.lean:89",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/ExpiryFloor.lean:96",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -282,7 +321,7 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.LocksWF.slot_le_of_live",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/ExpiryFloor.lean:49",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/ExpiryFloor.lean:56",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -292,7 +331,7 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.LocksWF.unlock",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/ExpiryFloor.lean:64",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/ExpiryFloor.lean:71",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -302,7 +341,7 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.castAt_readPoint_locksWF",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/ExpiryFloor.lean:238",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/ExpiryFloor.lean:240",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -332,7 +371,7 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.fastLock_honest_vote",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/AC/Trivial.lean:298",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/AC/Trivial.lean:240",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -372,7 +411,7 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.live_locks_of_stored_before",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/AC/SlowLocks.lean:165",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/AC/SlowLocks.lean:101",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -382,7 +421,7 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.lock_below_origin",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/AC/SlowLocks.lean:98",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/AC/SlowLocks.lean:91",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -402,7 +441,7 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.locksWF_state",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/ExpiryFloor.lean:217",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/ExpiryFloor.lean:219",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -412,7 +451,7 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.mem_liveLockBlocks",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/LockStore/Chain.lean:20",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/LockStore/Chain.lean:21",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -442,7 +481,7 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.slow_window_results",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/AC/SlowLocks.lean:64",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/AC/SlowLocks.lean:57",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -472,7 +511,7 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.updateConfirmation_keeps",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/HandlerFields.lean:53",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/HandlerFields.lean:54",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -482,7 +521,7 @@
     },
     {
       "name": "Consensus.Goldilocks.AC.updateConfirmation_pool_eq",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/PoolFacts.lean:76",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/PoolFacts.lean:67",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -512,7 +551,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Compose.Growing.seed_held_past_at",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Continuation/Invariant.lean:292",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Continuation/Invariant.lean:291",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": false,
@@ -522,7 +561,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Compose.Growing.seeded_caches_at",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Continuation/Invariant.lean:246",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Continuation/Invariant.lean:245",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": false,
@@ -542,7 +581,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Compose.Growing.seeded_viable_at",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Continuation/Invariant.lean:270",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Continuation/Invariant.lean:269",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": false,
@@ -562,7 +601,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Compose.Growing.vote_frame_at",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Sleepy/Node/VoteFrame.lean:170",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Sleepy/Node/VoteFrame.lean:180",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -592,7 +631,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Compose.RecLock.keep",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/RecordWrites.lean:333",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/RecordWrites.lean:328",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -602,7 +641,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Compose.live_keep",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/RecordWrites.lean:291",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/RecordWrites.lean:286",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -612,7 +651,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Compose.reclock_optimistic",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/RecordWrites.lean:364",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/RecordWrites.lean:359",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -622,7 +661,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Compose.reclock_update",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/RecordWrites.lean:442",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/RecordWrites.lean:444",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -632,7 +671,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Compose.record_label_or_lock",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/ServedSteps.lean:693",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/ServedSteps.lean:599",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -642,7 +681,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Compose.record_step_origin",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/Provenance.lean:345",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/Provenance.lean:335",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -652,7 +691,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Compose.record_writer",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/ServedSteps.lean:625",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/ServedSteps.lean:531",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -662,7 +701,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Compose.writes_optimistic",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/RecordWrites.lean:92",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/RecordWrites.lean:93",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -672,7 +711,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Compose.writes_updateConfirmation",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/RecordWrites.lean:132",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/RecordWrites.lean:133",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -681,28 +720,8 @@
       "evidence": "Proved; no direct owner in compiled audit at d71076a1."
     },
     {
-      "name": "Consensus.Goldilocks.Healing.FrameWindow.live_old_lock_witness",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/PreAdvance.lean:261",
-      "status": "lean-proved",
-      "blocked-by": [],
-      "in_obligations_closure": true,
-      "direct_sorry": false,
-      "lean-status": "proved",
-      "evidence": "Proved; no direct owner in compiled audit at 065683b3."
-    },
-    {
-      "name": "Consensus.Goldilocks.Healing.ResetPremisesUpTo.same_slot_source_below_unanimous",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/Outcome/SupplierFrames.lean:28",
-      "status": "lean-proved",
-      "blocked-by": [],
-      "in_obligations_closure": false,
-      "direct_sorry": false,
-      "lean-status": "proved",
-      "evidence": "Proved; no direct owner in compiled audit at 065683b3."
-    },
-    {
       "name": "Consensus.Goldilocks.Healing.drain_live_locks",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/Outcome/Foundation.lean:89",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/Outcome/Foundation.lean:86",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -712,7 +731,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Healing.fastLockAt_frame_mem",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/Retention/ClientSteps.lean:78",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/Retention/ClientSteps.lean:52",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -722,7 +741,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Healing.fastLock_counted_nonempty",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/Retention/Relay.lean:377",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/Retention/Relay.lean:208",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -742,7 +761,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Healing.fresh_lock_toFG_candidate",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/AnchorPrefix.lean:290",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/AnchorPrefix.lean:232",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -752,7 +771,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Healing.live_lock_selection_origin",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/AnchorPrefix.lean:217",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/AnchorPrefix.lean:159",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -782,7 +801,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Obligations.UpTo.candidate_after_fast_update",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/OperationalReports.lean:262",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/OperationalReports.lean:85",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -832,7 +851,7 @@
     },
     {
       "name": "Consensus.Goldilocks.Obligations.record_below_anchor_of_stored_live_lock",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Obligations/HealedSafetyConditional.lean:61",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Obligations/HealedSafetyConditional.lean:60",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -931,18 +950,8 @@
       "evidence": "Proved; no direct owner in compiled audit at 065683b3."
     },
     {
-      "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Inv.0.Consensus.Goldilocks.AC.LockInv.optimistic",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/LockStore/Inv.lean:136",
-      "status": "lean-proved",
-      "blocked-by": [],
-      "in_obligations_closure": true,
-      "direct_sorry": false,
-      "lean-status": "proved",
-      "evidence": "Proved; no direct owner in compiled audit at 065683b3."
-    },
-    {
       "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Inv.0.Consensus.Goldilocks.AC.LockInv.update",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/LockStore/Inv.lean:153",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/LockStore/Inv.lean:188",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -962,7 +971,7 @@
     },
     {
       "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts.0.Consensus.Goldilocks.AC.updateConfirmation_vs",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/PoolFacts.lean:306",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/PoolFacts.lean:279",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -981,28 +990,8 @@
       "evidence": "Proved; no direct owner in compiled audit at 065683b3."
     },
     {
-      "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance.0.Consensus.Goldilocks.AC.FromP.of_addLocks",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/Provenance.lean:32",
-      "status": "lean-proved",
-      "blocked-by": [],
-      "in_obligations_closure": true,
-      "direct_sorry": false,
-      "lean-status": "proved",
-      "evidence": "Proved; no direct owner in compiled audit at 065683b3."
-    },
-    {
-      "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance.0.Consensus.Goldilocks.AC.FromP.of_optimistic",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/Provenance.lean:70",
-      "status": "lean-proved",
-      "blocked-by": [],
-      "in_obligations_closure": true,
-      "direct_sorry": false,
-      "lean-status": "proved",
-      "evidence": "Proved; no direct owner in compiled audit at 065683b3."
-    },
-    {
       "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance.0.Consensus.Goldilocks.AC.call_candidate_fromP",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/Provenance.lean:372",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/AC/Steps/Provenance.lean:379",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -1012,7 +1001,7 @@
     },
     {
       "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance.0.Consensus.Goldilocks.Compose.good_acCall",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/Provenance.lean:239",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/Provenance.lean:229",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -1022,7 +1011,7 @@
     },
     {
       "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance.0.Consensus.Goldilocks.Compose.good_optimistic",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/Provenance.lean:92",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/Provenance.lean:93",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -1032,67 +1021,7 @@
     },
     {
       "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance.0.Consensus.Goldilocks.Compose.good_updateConfirmation",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/Provenance.lean:132",
-      "status": "lean-proved",
-      "blocked-by": [],
-      "in_obligations_closure": true,
-      "direct_sorry": false,
-      "lean-status": "proved",
-      "evidence": "Proved; no direct owner in compiled audit at 065683b3."
-    },
-    {
-      "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AcquireSources.0.Consensus.Goldilocks.Healing.update_fgr",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/AcquireSources.lean:47",
-      "status": "lean-proved",
-      "blocked-by": [],
-      "in_obligations_closure": true,
-      "direct_sorry": false,
-      "lean-status": "proved",
-      "evidence": "Proved; no direct owner in compiled audit at 065683b3."
-    },
-    {
-      "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.DrainProvenance.0.Consensus.Goldilocks.AC.FromP.of_addLocks",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/DrainProvenance.lean:33",
-      "status": "lean-proved",
-      "blocked-by": [],
-      "in_obligations_closure": true,
-      "direct_sorry": false,
-      "lean-status": "proved",
-      "evidence": "Proved; no direct owner in compiled audit at 65b7054b."
-    },
-    {
-      "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.DrainProvenance.0.Consensus.Goldilocks.AC.FromP.of_optimistic",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/DrainProvenance.lean:53",
-      "status": "lean-proved",
-      "blocked-by": [],
-      "in_obligations_closure": true,
-      "direct_sorry": false,
-      "lean-status": "proved",
-      "evidence": "Proved; no direct owner in compiled audit at 65b7054b."
-    },
-    {
-      "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Provenance.0.Consensus.Goldilocks.Healing.StoredFrom.of_addLocks",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/Retention/Provenance.lean:71",
-      "status": "lean-proved",
-      "blocked-by": [],
-      "in_obligations_closure": true,
-      "direct_sorry": false,
-      "lean-status": "proved",
-      "evidence": "Proved; no direct owner in compiled audit at 065683b3."
-    },
-    {
-      "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Provenance.0.Consensus.Goldilocks.Healing.StoredFrom.of_optimistic",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/Retention/Provenance.lean:91",
-      "status": "lean-proved",
-      "blocked-by": [],
-      "in_obligations_closure": true,
-      "direct_sorry": false,
-      "lean-status": "proved",
-      "evidence": "Proved; no direct owner in compiled audit at 065683b3."
-    },
-    {
-      "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Provenance.0.Consensus.Goldilocks.Healing.StoredFrom.of_updateConfirmation",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/Retention/Provenance.lean:148",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Compose/Sleepy/Provenance.lean:133",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
@@ -1102,7 +1031,7 @@
     },
     {
       "name": "_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Provenance.0.Consensus.Goldilocks.Healing.call_storedFrom",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/Retention/Provenance.lean:215",
+      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Healing/Retention/Provenance.lean:36",
       "status": "lean-proved",
       "blocked-by": [],
       "in_obligations_closure": true,
