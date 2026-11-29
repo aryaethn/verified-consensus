@@ -18,18 +18,29 @@ remains conditional on compatibility of the supplied confirmation events.
 
 namespace Consensus.Goldilocks.Generic.SleepyLayer1
 
+private theorem held_row_signed {P : Params} {A : NodeAC P} {proposer : Nat → Fin P.n}
+    {dg : Digest (List (FG.Att P.n)) A.Payload} {H : Time → Set (Fin P.n)}
+    {sg : A.Msg → Fin P.n} {tr : RunTrace A} {ini : Fin P.n → A.State}
+    (hr : Growing.LocalRun proposer dg H sg tr ini) {y i t} (ht : 0 ≤ t)
+    (hi : ∀ m < i, tr.time m ≤ t) (hy : y ∈ H t) {Z : A.Blk}
+    (hZ : Z ∈ ((tr.upTo t).state y i).fg.tree) {a : FG.Att P.n} (ha : a ∈ Z.fgPayload)
+    (hav : a.val ∈ H t) : ∃ k, tr.time k ≤ t ∧ tr.SignAt a.val k a := by
+  rcases Compose.tree_cases (hr.upTo ht) hy hZ with rfl | ⟨m, hmi, hacc⟩
+  · cases ha
+  · have hmt := hi m hmi
+    have hcall := ((Trace.upTo_callAt tr).1 hacc).2
+    obtain ⟨k, hkm, hsign⟩ := hr.att_unforgeable y m a (hr.antitone hmt hy)
+      (Or.inr ⟨Z, ⟨true, hcall⟩, ha⟩) (hr.antitone hmt hav)
+    exact ⟨k, hi k (hkm.trans hmi), hsign⟩
+
 theorem cache_provenance {P : Params} {A : NodeAC P} {sg : A.Msg → Fin P.n}
     {fgHold : Time} (C : ACCorrectLocal A sg fgHold) (D : Data A) : CacheProvenance C D := by
   intro cm proposer dg H tr b hrun hnc y i t hread hf hrows
   obtain ⟨hy, ⟨hi, -⟩, ht0, htb⟩ := hread
   have hr := C.run.run_local hrun
   have hs := Trace.upTo_state tr y hi
-  have hlocal := hr.upTo ht0
-  have hfg := Compose.fg_projection_from
-    (fun z _ => C.run.run_requirements hrun z) (C.run.run_root hrun) hlocal (hnc.upTo _)
   have hcoh := Compose.Growing.honest_blocks_coherent_local hr hnc
-  have hR := Compose.fg_reachable hlocal hy i
-  rw [hs] at hR
+  have hR := hs ▸ Compose.fg_reachable (hr.upTo ht0) hy i
   have hcache : ∀ X ∈ ({(tr.state y i).fg.J, (tr.state y i).fg.F} : Set A.Blk),
       X ∈ (tr.state y i).fg.tree → Anchored D tr H b t X := by
     intro X hX hXt
@@ -45,20 +56,8 @@ theorem cache_provenance {P : Params} {A : NodeAC P} {sg : A.Msg → Fin P.n}
       omega
     obtain ⟨v, hvQ, hvH⟩ := honest
     obtain ⟨Z, hZ, a, ha, hav, haT⟩ := hv v hvQ
-    have hZ' : Z ∈ ((tr.upTo t).projFG.store y i).tree := by
-      rw [Compose.FrameGeometry.store_eq hlocal hy i, hs]
-      exact hZ
-    rcases Store.tree_accepted hfg hy hZ' with hg | ⟨m, hmi, hm⟩
-    · subst Z
-      simp [Params.genesisBlock] at ha
-    have hcall := Compose.projFG_callAt.1 hm
-    obtain ⟨hmt, hcall⟩ := (Trace.upTo_callAt _).1 hcall
-    have hy' := hr.antitone hmt hy
     have hva : a.val ∈ H t := hav ▸ hvH
-    have hva' := hr.antitone hmt hva
-    obtain ⟨k, hkm, hsign⟩ := hr.att_unforgeable y m a hy'
-      (Or.inr ⟨Z, ⟨true, hcall⟩, ha⟩) hva'
-    have hkt : tr.time k ≤ t := (hr.time_mono hkm.le).trans hmt
+    obtain ⟨k, hkt, hsign⟩ := held_row_signed hr ht0 hi hy (hs.symm ▸ hZ) ha hva
     obtain ⟨E, hE, hEr, hanchor⟩ := hrows a.val k a (hr.antitone hkt hva) hsign hkt
       (hkt.trans htb)
     have hXH : X ∈ tr.HonestBlocksAt H := ⟨y, i, t, ht0, hi, hy, hXt⟩
@@ -99,8 +98,6 @@ theorem row_provenance {P : Params} {A : NodeAC P} {sg : A.Msg → Fin P.n}
   have hTE : a.T = E.root := by rw [hT, ← hEr, hET, hEr]
   have hsub : (tr.state x k).fg.tree ⊆ tr.HonestBlocksAt H :=
     fun X hX => ⟨x, k, tr.time k, hd, fun m hm => hr.time_mono hm.le, hx, hX⟩
-  have hEU := hsub hE
-  have hsrcU := hsub hst
   have hECU := hEC.mono hsub
   refine ⟨j, src, E, hjk, ht, hreport, hc, hE, hTE.symm, hEr, hECU, ?_⟩
   rcases hsource cm proposer dg H tr b hrun hnc x j src hxj (ht ▸ hkb) hreport with
@@ -109,7 +106,7 @@ theorem row_provenance {P : Params} {A : NodeAC P} {sg : A.Msg → Fin P.n}
     have hgen : P.genesisBlock A.genesisPayload ∈ tr.HonestBlocksAt H := by
       have hG := (Store.accepted_tree _ _ _ _ hR).2.2.1
       exact hsub hG
-    obtain rfl : src = P.genesisBlock A.genesisPayload := hcoh.1 hsrcU hgen hg
+    obtain rfl : src = P.genesisBlock A.genesisPayload := hcoh.1 (hsub hst) hgen hg
     have hEs : E = P.genesisBlock A.genesisPayload := by
       cases hECU with
       | refl => rfl
@@ -135,16 +132,7 @@ theorem conditional_viability {P : Params} {A : NodeAC P} {sg : A.Msg → Fin P.
       ((tr.upTo t).state y i).fg.hj := by
     apply Compose.FrameGeometry.rowsAbove_iff.2
     intro X hX a ha hav hE hh
-    have hX' : X ∈ ((tr.upTo t).projFG.store y i).tree := by
-      rwa [Compose.FrameGeometry.store_eq hlocal hy i]
-    rcases Store.tree_accepted hfg hy hX' with hg | ⟨m, hmi, hm⟩
-    · subst X
-      simp [Params.genesisBlock] at ha
-    have hac := Compose.projFG_callAt.1 hm
-    obtain ⟨hmt, hac⟩ := (Trace.upTo_callAt _).1 hac
-    obtain ⟨k, hkm, hsign⟩ := hr.att_unforgeable y m a (hr.antitone hmt hy)
-      (Or.inr ⟨X, ⟨true, hac⟩, ha⟩) (hr.antitone hmt hav)
-    have hkt := (hr.time_mono hkm.le).trans hmt
+    obtain ⟨k, hkt, hsign⟩ := held_row_signed hr ht0 hi hy hX ha hav
     obtain ⟨E, hEU, hEr, hanchor⟩ := hrows a.val k a (hr.antitone hkt hav) hsign hkt
       (hkt.trans htb)
     obtain ⟨src, hc⟩ := hsign
@@ -163,7 +151,7 @@ theorem conditional_viability {P : Params} {A : NodeAC P} {sg : A.Msg → Fin P.
       rw [hfgstate]
       exact (C.healing.report_in_frame hrun (hr.antitone hjt hav)
         ⟨ℓ, ((Trace.upTo_callAt _).1 hj).2, hto, hsrc⟩).1
-    obtain ⟨⟨E', hE', hE'r, hE's, hE'h, hE'T⟩, -⟩ :=
+    obtain ⟨⟨E', hE', hE'r, -, -, hE'T⟩, -⟩ :=
       Store.entry_state_of_source _ _ _ _ hR src hheld
     have hE'U : E' ∈ tr.HonestBlocksAt H :=
       ⟨a.val, k, t, ht0, fun j hj => (hr.time_mono hj.le).trans hkt, hav, hE'⟩

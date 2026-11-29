@@ -165,8 +165,7 @@ events, rejection/control pairs, arithmetic checks and branch limitations, espec
 and persistence. Use it before interpreting a missing-witness comment as a work queue.
 
 `lake test` builds this library, including the review pins and citation index. The review files are at the top;
-the generic tests are grouped by layer and the Goldilocks tests by component (`docs/notes/test-module-map.tsv` maps the
-earlier flat names to these).
+the generic tests are grouped by layer and the Goldilocks tests by component.
 
 - `ReviewAxioms`, `ReviewGuard`: statement alpha-equality, completeness and axiom pins. `MilestoneAxioms`: the axiom
   pins of the other Goldilocks milestones.

@@ -105,15 +105,6 @@ theorem honestAt_eq_genesis {ini} (hrun : Growing.GoldilocksRun proposer dg H tr
     B = sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload :=
   hU.1 hB (honestAt_genesis_anc hrun hB).1 hr
 
-/-- Genesis has no parent, so its only ancestor is itself. -/
-private theorem anc_genesis {S : Set (AC.Blk sp.n (List (FG.Att sp.n)))}
-    {A : AC.Blk sp.n (List (FG.Att sp.n))}
-    (h : Anc S A (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload)) :
-    A = sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload := by
-  rcases Relation.ReflTransGen.cases_tail h with heq | ⟨Y, -, hY⟩
-  · exact heq.symm
-  · exact absurd hY.2.2 (by simp [Params.genesisBlock])
-
 /-- Compatibility of two blocks of the prefix's honest blocks comes down into the prefix
 (`RunTrace.anc_upTo_of_right`). -/
 theorem compatible_upTo {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
@@ -140,7 +131,7 @@ theorem voteExtends_upTo {ini} (hrun : Growing.GoldilocksRun proposer dg H tr in
     (hHdr.trans hHd₂r.symm)
   exact ⟨Hd, hHd₂, hHdr, RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hHd₂ hCHd⟩
 
-/-! ### The origin chain (σ-copies of `Compose/Sleepy/Chain`) -/
+/-! ### The origin chain -/
 
 /-- Blocks below tips that are pairwise compatible (`Q`) or genesis are compatible. -/
 private theorem chain_compatible {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
@@ -177,15 +168,10 @@ theorem OnOriginChainWithin.compatible {ini} (hrun : Growing.GoldilocksRun propo
 theorem OnOriginChainWithin.of_anc {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {b : Time} {A B : AC.Blk sp.n (List (FG.Att sp.n))}
     (hA : A ∈ tr.HonestBlocksAt H) (hAB : Anc (tr.HonestBlocksAt H) A B)
-    (h : OnOriginChainWithin tr H B b) : OnOriginChainWithin tr H A b := by
-  rcases onOriginChainWithin_iff.1 h with hg | ⟨C, s, hC, hBC⟩
-  · have hBU : B ∈ tr.HonestBlocksAt H := by
-      by_cases hne : A = B
-      · exact hne ▸ hA
-      · exact (hAB.mem hne).2
-    rw [honestAt_eq_genesis hrun (honestBlocksAt_coherent hrun hnc) hBU hg] at hAB
-    exact onOriginChainWithin_iff.2 (Or.inl (by rw [anc_genesis hAB]; rfl))
-  · exact onOriginChainWithin_iff.2 (Or.inr ⟨C, s, hC, hAB.trans hBC⟩)
+    (h : OnOriginChainWithin tr H B b) : OnOriginChainWithin tr H A b :=
+  onOriginChainWithin_iff.2
+    (chain_of_anc (honestBlocksAt_coherent hrun hnc) (honestAt_genesis_anc hrun hA).1 hA hAB
+      (onOriginChainWithin_iff.1 h))
 
 /-! ### Transport of the premises -/
 

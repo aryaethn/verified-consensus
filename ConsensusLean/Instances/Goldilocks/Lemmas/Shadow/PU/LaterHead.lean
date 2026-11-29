@@ -1,6 +1,9 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.Deep
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowLocal
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 
 public section
 
@@ -29,7 +32,7 @@ theorem report_root_at {ini}
   change (AC.acToFG sp _ _ _).2 = some R at hret
   have hroot : R ∈ ell.frame.tree ∧ ell.frame.Anc ell.frame.F R :=
     ⟨(AC.toFG_source hret).1.1, (AC.toFG_source hret).1.2.1⟩
-  rw [frame_of_projAC_at hrun hy hR.1, Node.frame_eq,
+  rw [Compose.Growing.frame_of_projAC_at hrun hy hR.1, Node.frame_eq,
     Store.toFrame_tree, Store.toFrame_F] at hroot
   exact ⟨hroot.1.1, hroot.2.mono fun _ h => by
     rw [Store.toFrame_tree] at h

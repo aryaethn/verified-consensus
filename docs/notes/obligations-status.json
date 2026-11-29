@@ -491,26 +491,6 @@
       "evidence": "Proved; no direct owner in compiled audit at d71076a1."
     },
     {
-      "name": "Consensus.Goldilocks.Compose.Growing.J_eq_of_hj_eq_conv",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Healing/Frontier/Accountable.lean:127",
-      "status": "lean-proved",
-      "blocked-by": [],
-      "in_obligations_closure": false,
-      "direct_sorry": false,
-      "lean-status": "proved",
-      "evidence": "Proved; no direct owner in compiled audit at 0ef742e3."
-    },
-    {
-      "name": "Consensus.Goldilocks.Compose.Growing.finalized_compatible_of_convictedBelow",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Healing/Frontier/Accountable.lean:109",
-      "status": "lean-proved",
-      "blocked-by": [],
-      "in_obligations_closure": false,
-      "direct_sorry": false,
-      "lean-status": "proved",
-      "evidence": "Proved; no direct owner in compiled audit at 0ef742e3."
-    },
-    {
       "name": "Consensus.Goldilocks.Compose.Growing.first_transfer_step_at",
       "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Sleepy/Node/TransferFirst.lean:39",
       "status": "lean-proved",
@@ -699,16 +679,6 @@
       "direct_sorry": false,
       "lean-status": "proved",
       "evidence": "Proved; no direct owner in compiled audit at d71076a1."
-    },
-    {
-      "name": "Consensus.Goldilocks.Growing.GoldilocksRun.finalized_anc_of_lt_conv",
-      "file:line": "ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Healing/Frontier/Accountable.lean:191",
-      "status": "lean-proved",
-      "blocked-by": [],
-      "in_obligations_closure": false,
-      "direct_sorry": false,
-      "lean-status": "proved",
-      "evidence": "Proved; no direct owner in compiled audit at 0ef742e3."
     },
     {
       "name": "Consensus.Goldilocks.Healing.FrameWindow.live_old_lock_witness",

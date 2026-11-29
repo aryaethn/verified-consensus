@@ -108,7 +108,7 @@ theorem frame_relay_before_at
   have hac := Compose.goldilocks_ac_projection_from hp (hnc.upTo _)
   have hPh := AC.frameIn_of_callAt hac.localRun hy hc'
   have hFstate : elly.frame.F = (tr.state y j).fg.F := by
-    rw [frame_of_projAC_at hrun hy hcy, Node.frame_eq, Store.toFrame_F]
+    rw [Compose.Growing.frame_of_projAC_at hrun hy hcy, Node.frame_eq, Store.toFrame_F]
   rcases Healing.Growing.frame_block_acceptance_at hrun hx hcx hB with hgB | ⟨k, hk, hxk, ha⟩
   · obtain ⟨G, hG, hGr, hGp⟩ := AC.genesis_mem_of_callU sp hac.localRun.toU hy j elly hc'
     have hBU : B ∈ tr.HonestBlocksAt H := by
@@ -181,7 +181,7 @@ theorem frame_witness_readPoint_stamp_at
     · exact Or.inl (congrArg Block.root hg)
     have hkt := (hrun.time_mono hka.le).trans_lt ha
     have hfr : ell.frame.F = (tr.state y i).fg.F := by
-      rw [frame_of_projAC_at hrun hy hc.1, Node.frame_eq, Store.toFrame_F]
+      rw [Compose.Growing.frame_of_projAC_at hrun hy hc.1, Node.frame_eq, Store.toFrame_F]
     have hp := hrun.upTo (hrun.time_nonneg i)
     have accepted : ∃ q < i, tr.AcceptAt y q Q ∧ tr.time q < AC.freeze sp (s + 1) := by
       by_cases hnew : gbar g ≤ tr.time k
@@ -215,7 +215,7 @@ theorem frame_witness_readPoint_stamp_at
     exact Or.inr ⟨q + 1, by rwa [RunTrace.upTo_projAC] at hqa,
       by change tr.time (q + 1) < _; rw [show tr.time (q + 1) = tr.time q from htq]; exact hqt⟩
   refine ⟨?_, ?_⟩
-  · rw [frame_of_projAC_at hrun hy hc.1, Node.frame_eq, Store.toFrame_tree] at hQt
+  · rw [Compose.Growing.frame_of_projAC_at hrun hy hc.1, Node.frame_eq, Store.toFrame_tree] at hQt
     exact hQt.1
   · have h := AC.readPoint_blockStamp_lt_of_acceptedBefore hr hrun.vstart hy hc' hQt
       (by simpa only [hes] using hacc)
@@ -773,9 +773,9 @@ theorem later_heads_of_windowWitness_at {K : AC.CommitteeDict sp.n}
   have hFst {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
       {ell : ACLabel (goldilocksNode sp)} (hc : tr.projAC.CallAt y i ell) :
       ell.frame.F = (tr.state y i).fg.F := by
-    rw [frame_of_projAC_at hrun hy hc, Node.frame_eq, Store.toFrame_F]
+    rw [Compose.Growing.frame_of_projAC_at hrun hy hc, Node.frame_eq, Store.toFrame_F]
   have hQ : Q ∈ (tr.state w a).fg.tree := by
-    rw [frame_of_projAC_at hrun hw hcw, Node.frame_eq, Store.toFrame_tree] at hQw
+    rw [Compose.Growing.frame_of_projAC_at hrun hw hcw, Node.frame_eq, Store.toFrame_tree] at hQw
     exact hQw.1
   have hvt {y : Fin sp.n} {i : Nat} {e : AC.Em sp (List (FG.Att sp.n))}
       (hy : y ∈ H (tr.time i)) (hv : AC.VoteAt tr.projAC y i e) :
@@ -812,7 +812,7 @@ theorem later_heads_of_windowWitness_at {K : AC.CommitteeDict sp.n}
           (by rw [hti]; linarith only [hwarm, hmstep, hΔ])
           (by rw [hti]; linarith only [hat, hms, hsstep, hmstep, hΔ])
           ((hFst hy hc) ▸ hfinal hy hlo hhi)
-        rw [frame_of_projAC_at hrun hy hc, Node.frame_eq, Store.toFrame_tree] at hQt
+        rw [Compose.Growing.frame_of_projAC_at hrun hy hc, Node.frame_eq, Store.toFrame_tree] at hQt
         exact unanimous_next_proposal_of_windowWitness_at hrun hnc hsvc hawake hf hcatch hnr
           hwarm (by linarith only [ht, hmb]) hwin hXQ hprior' hy hc hcall hti hd hQt.1 hK
       · intro y i e hy hv hes
@@ -876,7 +876,7 @@ theorem later_heads_of_frameWindow_at {K : AC.CommitteeDict sp.n}
   have hahi : tr.time a ≤ sp.ts N + sp.Δ := by linarith only [hat, hsstep, hsN, hΔ]
   have hQ : Q ∈ (tr.state w a).fg.tree := by
     have h := hQw
-    rw [frame_of_projAC_at hrun hw hcw, Node.frame_eq, Store.toFrame_tree] at h
+    rw [Compose.Growing.frame_of_projAC_at hrun hw hcw, Node.frame_eq, Store.toFrame_tree] at h
     exact h.1
   have hwit := early_witness_viable hrun hframe hw halo hahi hcw hvQ
   exact later_heads_of_windowWitness_at hrun hnc hsvc hawake hf hcatch hnr hm hmb hw hat hcw
@@ -1043,7 +1043,7 @@ theorem next_votes_of_windowWitness_at
     (m := s) (P := X) (b := hi) hrun hnc
     (hviable := fun y i ell e hy hcast hs _ _ => by
       obtain ⟨hlo, hhi⟩ := htime hy hcast hs
-      have hfr := frame_of_projAC_at hrun hy hcast.1
+      have hfr := Compose.Growing.frame_of_projAC_at hrun hy hcast.1
       have hmargin : (H (tr.time i))ᶜ.ncard < 2 * sp.toParams.fg.q - sp.n :=
         sp.toParams.fg.faults_lt_quorum_margin (hf _ (hrun.time_nonneg i) (hhi.trans hmb))
       have hFQ := hfin y i hy hlo hhi
@@ -1069,7 +1069,7 @@ theorem next_votes_of_windowWitness_at
       exact Or.inr ⟨hFe ▸ hFX, Or.inl ⟨hdomA Q hdom X hXQf, hroot, Q, hdom, hvQ, hXQf⟩⟩)
     (htransfer := fun y i ell e hy hcast hs hib hFX hV hearlier =>
       htransfer y i ell e hy hcast hs hib
-        (by rw [← frame_of_projAC_at hrun hy hcast.1]; exact hFX) hV
+        (by rw [← Compose.Growing.frame_of_projAC_at hrun hy hcast.1]; exact hFX) hV
         (fun z k ev hki hz hv hes => hearlier z k hki hz ev hv hes))
   intro y i e hy hv hs
   obtain ⟨ell, hc⟩ := hv

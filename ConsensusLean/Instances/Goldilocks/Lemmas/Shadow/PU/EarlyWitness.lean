@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.Deep
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 public import ConsensusLean.Instances.Goldilocks.Spec.Run.Goldilocks
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Node.Handlers
@@ -15,6 +15,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Geo
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowLocal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameWindowCore
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.PrefixBase
 
@@ -82,7 +83,8 @@ theorem early_witness_viable
     (hQ : Q ∈ ellw.frame.viableHeads) :
     M - 1 ≤ ((tr.state w a).fg.σ Q.root).h ∧
       (isTop → ((tr.state w a).fg.σ Q.root).h = M - 1 → Anc (tr.HonestBlocksAt H) J Q) := by
-  rw [frame_of_projAC_at hrun hw hcw, Node.frame_eq, Store.toFrame_viableHeads] at hQ
+  rw [Compose.Growing.frame_of_projAC_at hrun hw hcw, Node.frame_eq,
+    Store.toFrame_viableHeads] at hQ
   obtain ⟨hQt, -, hv⟩ := hQ
   obtain ⟨h1, h2⟩ := (tr.state w a).fg.viable_witness (hwin.M_eq w a hw hlo hhi)
     (hwin.top_iff w a hw hlo hhi) (hwin.root_eq w a hw hlo hhi) hv

@@ -372,11 +372,8 @@ caches and frame: the viability test, descendant guard, and `fg_to_ac` frame.
   `none`), a budget in slots after `c_z`. It bounds the admissible resets: `ResetInBudget` says the slot after the
   reset's drain is at most `deepBudget` slots after `c_z`, and `heal_after_reset`, `HealthyReadPoint.healed`,
   `HealthyReadPoint.proposal` and `ResetHealBudgetSupply` take or provide it. The Goldilocks supplier
-  fixes `deepBudget = sp.deepDepth` (`GoldilocksHealingData`). With `deepBudget = none` every new premise is
-  vacuous, so the stock contract is unchanged. (Wave 7 Q1 retired the abstract origin interface — `Origin`,
-  `report_origin`, `origins_comparable`, `OriginInCap`/`originCapTime`, the generic leaves 12–14 and the
-  `HighCanonical` premise of `heal_after_reset`, with `HighCanonicalSupply`: the concrete supplier never read
-  that premise. The concrete fast-only origin, its compatibility and the reset budget/cover proofs stay.)
+  fixes `deepBudget = sp.deepDepth` (`GoldilocksHealingData`). With `deepBudget = none` the bound is vacuous.
+  Origin and compatibility arguments stay in the concrete Goldilocks proof, not in the generic reset contract.
 
 ## Regimes
 
@@ -606,30 +603,12 @@ caches and frame: the viability test, descendant guard, and `fg_to_ac` frame.
   has no such conjunct. No consumer of either fact existed, so they were dropped rather than restated on `ac_head`.
   The node and the family behave as before (only an unread return value went), and the LaTeX (SPEC requirements 1
   and 2, claims A0.6) agrees.
-- **Before retirement, only the after-`r` part of HS.3 was proved.** `frozen_tree_agreement_clean`
-  (`Lemmas/Healing/AgreeVotes`) proved the second part of claims HS.3: with `Prop⁺(G_p)` and `t_s ≥ r`, every
-  honest slot-`s` vote is `P` with its ancestry retained, and later honest votes and proposal parents extend `P`.
-  It omitted the first part (every honest slot-`s` vote is `P` under the explicit voter lock premise and the
-  proposer-anchor premise, without `Prop⁺` or `t_s ≥ r`). This deviated from claims HS.3, which states both
-  parts. Reasons:
-  - The first part had no proof. Its route compiled except for one leaf, `voter_unlock_keeps_lock`: a voter keeps,
-    through its own `unlock`, a live lock above the proposer's lock `L`. The proposer's survival of `L` does not give
-    that: `opponents` counts only support votes whose head is in the frame's tree, so a voter whose `Σ.F` is below
-    the proposer's can count more opponents against the same votes. `unlockTarget_frame_dependent`
-    (`ConsensusLeanTest/Goldilocks/AC/UnlockFrame`) is a compiled instance of this at the lock-code level; it does
-    not show that the configuration is reachable under `AgreeSetting`. No counterexample to the leaf or to the first
-    part under their premises is known. A proof would need a new argument: the honest voters' locks required by the
-    proposer-anchor premise would have to bound the slot-`(s − 1)` votes.
-  - Nothing consumed the first part. HS.4, HS.5, HR.3 and H.4 used only the second (`frozen_tree_agreement_clean`,
-    from HS.2): `ready_protected`, `consume_continue_of`, `acquired_or_changed`.
-  - Restating the proposer-anchor premise over the voter's read-point locks was rejected: that premise is the
-    voter's state after its own `unlock`, nearly the step being claimed. The HS.3 milestone statement and the
-    phase-service bundle (HS.1–HS.4) were retired; HS.1, HS.2 and HS.4 stayed as the types of the lemmas the
-    recovery proofs read.
-  - Later (owner decision, retiring HR.3 and HS.4): `frozen_tree_agreement_clean` and its consumers are removed
-    with the static chain under HR.3 and HS.4 (`Lemmas/Healing/{Reset, Service, Acquire, AgreeFrozen,
-    AgreeLater, AgreeSuffix, AgreeViews, AgreeVotes, ConsumeContinue, ConsumeUpper, ConsumeMature, Drain, Retain}`),
-    and so are HS.0, HS.1 and HS.2 with their proofs (the HS.1 and HS.2 statements are retired too).
+- **Unlocking is frame-dependent.** A proposer's lock surviving its own `unlock` does not imply that it
+  survives a voter's `unlock`: `opponents` counts only support votes whose heads are in the frame's tree.
+  A voter whose `Σ.F` is below the proposer's can count more opponents against the same votes.
+  `unlockTarget_frame_dependent` (`ConsensusLeanTest/Goldilocks/AC/UnlockFrame`) demonstrates this at the
+  lock-code level, not in a reachable run satisfying the premises of claims HS.3. The retired phase-service
+  proof covered only the after-`r` part of HS.3; the first part was not proved.
 
 - **Only the highest live lock counts.** The veto (`conflictsWithLock`), the anchor (`getAnchor`) and the deep
   anchor (`deepAnchor`) all read one block, `highestLiveLock`: the highest block of the live locks, fast or slow

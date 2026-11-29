@@ -46,7 +46,7 @@ private theorem proposal_parent_viable_at
     (Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩
   have hs := Trace.upTo_state tr.projAC z (d := tr.time c) (i := c)
     (fun k hk => hrun.time_mono hk.le)
-  have hfr : ell.frame = Node.frame (tr.state z c) := frame_of_projAC_at hrun hz hc
+  have hfr : ell.frame = Node.frame (tr.state z c) := Compose.Growing.frame_of_projAC_at hrun hz hc
   obtain ⟨Q, hQ, hv, hroot⟩ := Healing.Growing.Shadow.full_frame_viable_witness_at hrun hnc hz hf
   rw [← hfr] at hQ hv hroot
   have hac := (Compose.goldilocks_ac_projection_from hr (hnc.upTo _)).localRun
@@ -79,7 +79,8 @@ private theorem F_anc_proposal_head_at {lo hi : Time} {M : Nat} {isTop : Prop}
   have hv := proposal_parent_viable_at hrun hnc hz hfc hc hcall hti hd
   have hwit := early_witness_viable hrun hframe hz hclo hchi hc hv
   have hX : d.head ∈ (tr.state z c).fg.tree := by
-    rw [frame_of_projAC_at hrun hz hc, Node.frame_eq, Store.toFrame_viableHeads] at hv
+    rw [Compose.Growing.frame_of_projAC_at hrun hz hc, Node.frame_eq,
+      Store.toFrame_viableHeads] at hv
     exact hv.1
   exact hframe.finalized_below_descendant_at hrun hnc hy hz hz hf hilo hihi hX hwit hX .refl
 
@@ -127,7 +128,7 @@ theorem optimistic_write_later_proposal_head_at
   have hW := Compose.Growing.frameIn_at hrun hnc hy hcw
   rcases hsource with hroot | ⟨Q, hvQ, hAQ⟩
   · have hFe : ellw.frame.F = (tr.state y a).fg.F := by
-      rw [frame_of_projAC_at hrun hy hcw, Node.frame_eq, Store.toFrame_F]
+      rw [Compose.Growing.frame_of_projAC_at hrun hy hcw, Node.frame_eq, Store.toFrame_F]
     have hrootU := hroot.mono hW.2
     rw [hFe] at hrootU
     exact hRA.trans (hrootU.trans (F_anc_proposal_head_at hframe hrun hnc hy hz
@@ -141,8 +142,9 @@ theorem optimistic_write_later_proposal_head_at
       (AC.ts_le_iff_le_slot sp (hrun.time_nonneg a) _).2 (by rw [hslot])
     have hQw : Q ∈ ellw.frame.tree := by
       have hv := hvQ
-      rw [frame_of_projAC_at hrun hy hcw, Node.frame_eq, Store.toFrame_viableHeads] at hv
-      rw [frame_of_projAC_at hrun hy hcw, Node.frame_eq, Store.toFrame_tree]
+      rw [Compose.Growing.frame_of_projAC_at hrun hy hcw, Node.frame_eq,
+        Store.toFrame_viableHeads] at hv
+      rw [Compose.Growing.frame_of_projAC_at hrun hy hcw, Node.frame_eq, Store.toFrame_tree]
       exact ⟨hv.1, hv.2.1⟩
     exact hRA.trans ((optimistic_later_heads_of_early_witness_at hrun hnc hsvc hawake hf
       hcatch hnr (hm.trans (hts hj)) hmb (hframe.mono (hts hj) le_rfl) hy hopt hAD hy hjlo

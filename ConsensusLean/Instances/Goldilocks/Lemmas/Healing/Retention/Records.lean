@@ -14,13 +14,9 @@ public section
 An honest client record changes only when the node signs
 (`record_attestation`, the only writer; the record is durable over restarts): its target and
 timeout entries at `h` name the height pair of an attestation it signed at `h`, its lock entry at
-`h` the finality pair `(h, ·)` of one (`client_record_origin_of_run`). A signed height pair of
-height
-`≥ H_z + 1` is signed at or after `a` (HR.1 (c)), so by (R1)'s attestations it names the entry at
-its height of a high origin's chain; a finality pair names the entry at its height of an ancestor of
-the source's entry (`signed_fin_pair_entry_of_run`, `chain_pairs_entry`), which is then on a high
-origin's chain too. Two entries at one height of comparable chains are one
-block (entry constancy, `entry_root_eq`). -/
+`h` the finality pair `(h, ·)` of one (`client_record_origin_of_run`). The finality pair names an
+entry on the chain of the source's entry (`signed_fin_pair_entry_of_run`, `chain_pairs_entry`).
+Two entries at one height below a single block are equal (`entry_root_eq`). -/
 
 namespace Consensus.Goldilocks.Healing
 
@@ -37,13 +33,6 @@ theorem self_entries_eq {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P A
   rcases Anc.total hcoh hXY hJY with h | h
   · exact hXT.symm.trans ((Th_eq_of_anc hr h hh.symm).symm.trans hJT)
   · exact hXT.symm.trans ((Th_eq_of_anc hr h hh).trans hJT)
-
-/-- `create_attestation`'s finality pair is the record's `finality_pair` of the entry state. -/
-private theorem createAtt_fin {n : Nat} {Λ Λ' : FG.Record} {v : Fin n}
-    {σe : FG.ChainState n} {a : FG.Att n} (h : Λ.createAtt v σe = some (a, Λ')) :
-    a.fin = Λ.finalityPair σe := by
-  obtain ⟨-, -, -, -, hf, -⟩ := FG.Record.createAtt_some h
-  exact hf
 
 /-- One accepted block: its justification is the parent's, or the parent's entry at the parent's
 height; its pending pairs are the parent's or the parent's `(h, T_h)`. -/
@@ -120,15 +109,6 @@ theorem client_record_origin_of_run {ini : Fin sp.n → (goldilocksNode sp).Stat
       ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.fin = some (h, r)) :=
   client_record_origin_from hrun.toLocalRun hy h r
 
-/-- Whole-run reset specialization of actual record provenance. -/
-private theorem client_record_origin (hp : ResetPremises tr H K proposer dg g ΔF a)
-    {y : Fin sp.n} (hy : y ∈ H) (h r i : Nat) :
-    ((tr.state y i).record.target h = some r ∨ r ∈ (tr.state y i).record.timeout h →
-      ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.h = h ∧ att.T = r) ∧
-    ((tr.state y i).record.lock h = some r →
-      ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.fin = some (h, r)) :=
-  client_record_origin_of_run hp.run hy h r i
-
 /-- An honest record changes only when the node signs, by recording the signed attestation. -/
 theorem record_step_of_run {ini : Fin sp.n → (goldilocksNode sp).State}
     (hrun : GoldilocksRun proposer dg H tr ini)
@@ -154,8 +134,7 @@ theorem signed_fin_pair_entry_of_run {ini} (hrun : GoldilocksRun proposer dg H t
   have hr := Compose.fg_reachable hrun.toLocalRun hy k
   change (tr.state y k).record.createAtt y ((tr.state y k).fg.σ
     ((tr.state y k).fg.σ src.root).Th) = some (att, _) at hcl
-  have hT := (Store.createAtt_eq hcl).2
-  have hfp := createAtt_fin hcl
+  obtain ⟨-, -, -, hT, hfp, -⟩ := FG.Record.createAtt_some hcl
   rw [hfin] at hfp
   rcases hs' : (tr.state y k).fg.blocks src.root with _ | X
   · have hg : ((tr.state y k).fg.σ src.root).Th = sp.genesisRoot := by

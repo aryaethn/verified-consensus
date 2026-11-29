@@ -230,7 +230,6 @@ OWN = ("scripts/rename_sa.py",)
 
 def skipped(f):
     return f in SKIP or f.startswith(OWN)
-TSV_OLD_COLUMN = {"docs/notes/test-module-map.tsv"}  # column 1 holds historical module names: kept
 
 # known non-leftover SA tokens, allowed by `check`
 ALLOWED = [r"FG-SA", r"plain-SA", r"\bfgsa", r"\bSAME\b", r"\bhSA\b", r"ml-dsa", r"Runs\.SAHealing"]
@@ -342,11 +341,7 @@ def apply(root):
             t = rewrite_boundaries(t, before, after)
         if f.endswith(HELPER_FILE) and re.search(r"meta def goldilocksAC\b", t):
             t = re.sub(*HELPER_RULE, t)
-        if f in TSV_OLD_COLUMN:
-            t = "\n".join("\t".join(c if i == 0 else map_text(c) for i, c in enumerate(l.split("\t")))
-                          for l in t.split("\n"))
-        else:
-            t = map_text(t)
+        t = map_text(t)
         if f.endswith(".lean"):
             t = rewrap(f, t, t != s)
         if f in ROOTS:
@@ -374,8 +369,6 @@ def check(root):
         if f in ROOTS and sort_imports("\n".join(lines)) != "\n".join(lines):
             print(f"UNSORTED {f}: imports not in mk_all order"); n_dbl += 1
         for i, l in enumerate(lines, 1):
-            if f in TSV_OLD_COLUMN:
-                l = "\t".join(l.split("\t")[1:])
             k = allowed.sub("", l)
             if map_text(k) != k:
                 print(f"LEFT {f}:{i}: {l.strip()[:160]}"); n_left += 1

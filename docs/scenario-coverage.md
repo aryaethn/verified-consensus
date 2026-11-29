@@ -53,20 +53,16 @@ provide the following applications. Do not read the old list as evidence that th
 | Statement | Premise / application evidence | Nonempty observation, arithmetic or rejection | Remaining limitation |
 |---|---|---|---|
 | HR.1 `CutAndReset` | `Goldilocks/Healing/TickRun.lean`: `healing_premises`, `tickRun_cutAndReset` | Reset `a_z = 16`, initial height `H_z = 3` | One honest validator, no faults, GST `0`, no restart. |
-| The premises of HS.4 (retired) | `Goldilocks/Healing/Settled.lean`: `settledIn_tickRun`, `acquisition_premises` | `acquisition_phase_changes`: the phase changes by the deadline `w + D_HS = 92` | The run directly witnesses phase change, not acquisition or client progress; it does not apply a phase-service theorem. |
 
 ## Candidate next scenarios
 
 These are candidates for prioritisation, not promised tests or a selected implementation:
 
 1. A C1.2 entry with `bound = false`, an actual entry/vote and every joint premise discharged.
-2. A long-lived settled phase exercising HS.4's acquisition/client branch and non-vacuous node-run `Geo`,
-   rather than only the phase-change alternative (paper-claim scenario, not an application of a retained Lean
-   theorem).
-3. A healthy outcome run with a genuine wake/rejoin or pre-GST acceptance, so delivery/catch-up deadlines
+2. A healthy outcome run with a genuine wake/rejoin or pre-GST acceptance, so delivery/catch-up deadlines
    constrain an observed event. Existing sleepy and persistence wake cases should be reused where appropriate,
    not counted as this joint healthy scenario already.
-4. A C1.2 window whose target quorum needs off-chain rows, or a positive-width window, with an independently
+3. A C1.2 window whose target quorum needs off-chain rows, or a positive-width window, with an independently
    observed carrier/early outcome. These are separate axes; combining all of them is not required.
 
 Choose the mathematical branch first, then confirm that no existing fixture already discharges its full

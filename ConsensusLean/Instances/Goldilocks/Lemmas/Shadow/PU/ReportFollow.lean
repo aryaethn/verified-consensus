@@ -12,6 +12,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.PrimedFresh
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshUpdate
 import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.ProposalViable
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.HighReports
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.CandidateReport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.FollowWrite
 import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.RegularLater
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
@@ -469,8 +470,9 @@ private theorem proposal_report_follow_of_sign_at
     (Compose.goldilocks_ac_projection_from (hrun.upTo (hrun.time_nonneg kP))
       (hnc.upTo _)).localRun.toU hzk hacc
   have hBg := root_ne_genesis_of_anc hrun hnc hyi hc hPg hPB hB.1.1
-  obtain ⟨r, ellr, R, hR, hrt, hBR⟩ := report_of_compatible_candidate_of_run_at hrun hnc hyi hc
-    hcall hjoin hBg hB (Healing.Growing.toFG_candidates_compatible_at_call_at hrun hnc hyi hc hB)
+  obtain ⟨r, ellr, R, hR, hrt, hBR⟩ :=
+    Healing.Growing.report_of_compatible_candidate_of_run_at hrun hnc hyi hc hcall hjoin hBg hB
+      (Healing.Growing.toFG_candidates_compatible_at_call_at hrun hnc hyi hc hB)
   have hPR := hPB.trans hBR
   have hrlo :=
     Healing.Growing.toFG_time_ge_of_ancestor_slot_at hrun hnc (hrun.antitone hrt hyi) hR hPs hPR

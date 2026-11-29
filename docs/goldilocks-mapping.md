@@ -318,9 +318,8 @@ Modelling choices:
 - **The A1.5 conclusion** "is the block of a fast lock written after `τ`" reads: at or below the block of a fast
   lock of a slot `s'` with `slot(t) ≤ s' + 2` that the node wrote at a cut after `τ` (a lock moves only back).
 - **A1.9** follows the claims. The calling node `x` either (i) cast its
-  slot-`(s+1)` vote before the call, with `Φ.F` compatible with `B` at that vote's call (its unlocking;
-  `fc_root` denotes the same `Φ.F`), or (ii) restarted after `t_s`. It is not a vacuous "at each unlocking": that earlier form
-  is false. C1.1 discharges the disjunction by C0.4.
+  slot-`(s+1)` vote before the call, with `Φ.F` compatible with `B` at that vote's call (its unlocking),
+  or (ii) restarted after `t_s`. C1.1 discharges the disjunction by C0.4.
 - **A1.2** follows the claims' text without a writer-pool hypothesis. That condition (A1.8 (d)) follows from
   `Sync`: a declared head vote counts at the voter only when its pool holds the vote or two distinct votes of
   its validator, and every vote a node admits is forwarded.
@@ -396,7 +395,7 @@ Modelling choices:
   selected-duty repair (`docs/decisions.md` §"Goldilocks model choices"). A restart passes
   no block (the replay is inside `ac_restart`), so the restart clause is vacuous at the node.
 
-Witnesses in `ConsensusLeanTest/Goldilocks/Compose/Statements.lean`, on `rootAC` (an AC with no state that proposes `fc_root`):
+Witnesses in `ConsensusLeanTest/Goldilocks/Compose/Statements.lean`, on `rootAC` (a stateless AC that proposes `Φ.F`):
 kind (a) `rootAC_requirements`, `init_reachable`, `tick_at_zero`, `proposer_tick`; kind (b)
 `reachable_after_tick`.
 
@@ -574,15 +573,15 @@ Modelling choices:
   phase (for HS.2–HS.4 the first cut at `w`); "label `j ≥ a`" is `t_j ≥ w + 4Δ`. Stored blocks (after the move back)
   for the fast and slow locks of HS.2, as in C1.1 and HR.4. "Follows every effective live earlier-label lock" (HS.2
   (3), the lock premise of the claims' HS.3 first part) is read at each honest slot-`s` vote: every live lock
-  (`liveLocks`, moved back) of a label `< s` of the voter is below the proposal or at or below the voter's `fc_root`; so
+  (`liveLocks`, moved back) of a label `< s` of the voter is below the proposal or at or below the voter's `Φ.F`; so
   HS.2 (3) gives that premise. `Carry`
-  in HS.2 (1), (2) is for the retained counted heads, i.e. when `B` is not at or below the voter's `fc_root`. HS.3
+  in HS.2 (1), (2) is for the retained counted heads, i.e. when `B` is not at or below the voter's `Φ.F`. HS.3
   assumes the run settled at `w` in the phase (`SettledIn`, as the claims' "HS.2–HS.5 assume that the run is settled
   at w"). HS.3's
   "stable effective phase geometry on the compared events" is the phase constant from a cut at or before the previous
   freeze `t_{s−1} + 3Δ` (the voters' pre-freeze trees are compared) through every slot-`s` vote. HS.3 is the claims' after-`r` part only:
   the first part, with the lock premise and the proposer-anchor premise (every live lock of a label `< s` of the
-  proposer after its `ac_proposal` at `t_s` is at or below a live lock block of the voter or its `fc_root`), is not
+  proposer after its `ac_proposal` at `t_s` is at or below a live lock block of the voter or the voter's `Φ.F`), is not
   stated (`docs/decisions.md` §"Goldilocks model choices", HS.3). The after-`r` part needs no such premise: HS.2 puts every voter above every
   clean origin from `r`. HS.4's source "with
   entry `E`" has state height `h` (`fg_attest` signs at the source's own height), so a higher suppressing source does

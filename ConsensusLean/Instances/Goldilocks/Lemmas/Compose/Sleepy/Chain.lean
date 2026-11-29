@@ -55,19 +55,20 @@ private theorem anc_genesis {S : Set (AC.Blk sp.n (List (FG.Att sp.n)))}
   · exact heq.symm
   · exact absurd hY.2.2 (by simp [Params.genesisBlock])
 
-/-- An ancestor of a block that is genesis or below a tip `Q` is genesis or below it. -/
-private theorem chain_of_anc {ini} (hrun : GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr) {Q : AC.Blk sp.n (List (FG.Att sp.n)) → Nat → Prop}
-    {A B : AC.Blk sp.n (List (FG.Att sp.n))} (hA : A ∈ tr.HonestBlocks H)
-    (hAB : Anc (tr.HonestBlocks H) A B)
-    (h : B.root = sp.genesisRoot ∨ ∃ C s, Q C s ∧ Anc (tr.HonestBlocks H) B C) :
-    A.root = sp.genesisRoot ∨ ∃ C s, Q C s ∧ Anc (tr.HonestBlocks H) A C := by
+/-- An ancestor of a block that is genesis or below a tip `Q` is genesis or below a tip `Q`.
+The same argument applies to the static honest tree and to blocks held while honest. -/
+theorem chain_of_anc {S : Set (AC.Blk sp.n (List (FG.Att sp.n)))} (hU : Coherent S)
+    (hgen : sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload ∈ S)
+    {Q : AC.Blk sp.n (List (FG.Att sp.n)) → Nat → Prop}
+    {A B : AC.Blk sp.n (List (FG.Att sp.n))} (hA : A ∈ S) (hAB : Anc S A B)
+    (h : B.root = sp.genesisRoot ∨ ∃ C s, Q C s ∧ Anc S B C) :
+    A.root = sp.genesisRoot ∨ ∃ C s, Q C s ∧ Anc S A C := by
   rcases h with hg | ⟨C, s, hC, hBC⟩
-  · have hBU : B ∈ tr.HonestBlocks H := by
+  · have hBU : B ∈ S := by
       by_cases hne : A = B
       · exact hne ▸ hA
       · exact (hAB.mem hne).2
-    rw [honest_eq_genesis hrun (honest_coherent hrun hnc) hBU hg] at hAB
+    rw [hU.1 hBU hgen hg] at hAB
     exact Or.inl (by rw [anc_genesis hAB]; rfl)
   · exact Or.inr ⟨C, s, hC, hAB.trans hBC⟩
 
@@ -78,7 +79,7 @@ theorem OnOriginChainWithin.of_anc {ini} (hrun : GoldilocksRun proposer dg H tr 
     (hAB : Anc (tr.HonestBlocks H) A B) (h : OnOriginChainWithin tr H B b) :
     OnOriginChainWithin tr H A b :=
   onOriginChainWithin_iff.2
-    (chain_of_anc hrun hnc (Q := fun C s => OriginWithin tr H C s b) hA hAB
+    (chain_of_anc (honest_coherent hrun hnc) (honest_genesis_anc hrun hA).1 hA hAB
       (onOriginChainWithin_iff.1 h))
 
 end Consensus.Goldilocks.Compose

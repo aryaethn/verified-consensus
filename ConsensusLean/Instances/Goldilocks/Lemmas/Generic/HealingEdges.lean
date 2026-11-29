@@ -26,8 +26,8 @@ at `T`.
 `rise_reset_rounds_within_of` proves the rise under vote latency `D` over any `ACHealing`, by
 induction on the remaining rounds: a warm high proposal gives the reset (leaf 10 under latency);
 a lower one is crossed by the next honest proposal `δt` to `δt + G - 1` slots later (leaf 11),
-which is one round closer. `rise_reset_rounds_at_of`, the rise contract `rise_reset_rounds_at`,
-is its latency-`0` case. It runs in the real-time reset `exists_reset_within`.
+which is one round closer. The real-time reset `exists_reset_within` uses this induction;
+`rise_reset_rounds_at_of` supplies its latency-`0` case for the milestone contract.
 
 `premises_truncH` assembles the bundled premises on the honest sets truncated after `b` from the
 premises for `H` with restarts bounded only up to `b` (`NoRestartUpTo`). With
@@ -187,9 +187,7 @@ theorem timeout_grid_equation {P : Params} (ΔF : Time)
 /-- On the four-delay grid every slot is `4Δ` long. -/
 theorem slotLen_of_grid {P : Params} (hgrid : ∀ s : Nat, P.slotTime s = (s : Time) * (4 * P.Δ)) :
     ∀ s, P.slotTime s + 4 * P.Δ ≤ P.slotTime (s + 1) := fun s => by
-  have h := grid_span hgrid s 1
-  push_cast at h
-  linarith
+  simp only [grid_span hgrid s 1, Nat.cast_one, mul_one, le_refl]
 
 section Edges
 
@@ -268,22 +266,17 @@ theorem rise_reset_rounds_within_of {hold : Time} (O : ACHealing A sg runs hold)
     intro u z kB B hs₀u hwarm hN hT hTD hz hdes hB hBs hrise
     have hmul : (r + 1) * (P.δt + Gp - 1) = r * (P.δt + Gp - 1) + (P.δt + Gp - 1) :=
       Nat.succ_mul r _
-    have hu1 : shiftDelay P O.reportDelay (P.slotTime (u + 1) + 2 * P.Δ) ≤
-        shiftDelay P O.reportDelay
-          (P.slotTime (u + (r + 1) * (P.δt + Gp - 1) + 1) + 2 * P.Δ) := by
-      apply shiftDelay_le
-      linarith [hmono (show u + 1 ≤ u + (r + 1) * (P.δt + Gp - 1) + 1 by omega)]
+    have htime := P.slotTime_strictMono (show u + 1 < u + (r + 1) * (P.δt + Gp - 1) + 1 by omega)
+    have hstrict : shiftDelay P O.reportDelay (P.slotTime (u + 1) + 2 * P.Δ) < T := by
+      rw [shiftDelay_eq_add] at hT ⊢
+      linarith
     by_cases hh : HZ tr H g + 1 ≤ ((tr.state z (kB + 1)).fg.σ B.root).h
     · obtain ⟨a, ha, hat⟩ := reset_of_high_proposal_within_of_healing O hβ hframe hrun hP hlat
-        hD hm hwarm (by omega) hmb (by linarith) hz hdes hB hBs hh
-      exact ⟨a, ha, by linarith⟩
+        hD hm hwarm (by omega) hmb (by rw [shiftDelay_eq_add] at hTD ⊢; linarith) hz hdes hB hBs hh
+      exact ⟨a, ha, by rw [shiftDelay_eq_add] at hat ⊢; linarith⟩
     obtain ⟨x, hxl, hxr, hpx, kX, X, hX, hXs⟩ := hgp (u + P.δt) (by omega) (by omega)
     have htX : tr.time kX = P.slotTime x := by rw [hX.2.2, hXs]
     have hpx0 : proposer x ∈ H (tr.time kX) := hrl.antitone (by rw [htX]; linarith) hpx
-    have hstrict : shiftDelay P O.reportDelay (P.slotTime (u + 1) + 2 * P.Δ) < T := by
-      have := P.slotTime_strictMono (show u + 1 < u + (r + 1) * (P.δt + Gp - 1) + 1 by omega)
-      rw [shiftDelay_eq_add] at hT ⊢
-      linarith
     obtain ⟨hBp, -, hcross⟩ := round_of_warm_at_of_healing O hβ hP.committee hframe hrun hnc
       hP.sync hP.awake hP.faults hP.catchUp hP.noRestart hP.slotLen hsp hP.snapshot hm hs₀u
       hwarm hfol hP.timeoutDelay hxl (by omega) hmb hP.nonempty hTb hna
@@ -380,16 +373,6 @@ theorem frameWindow_of_frameKey_eq_obs_from {proposer : Nat → Fin P.n}
 
 /-! ## Truncation after the horizon -/
 
-private theorem committeeFaultsUpTo_truncH {βK : ℚ} {cm : Time → Finset (Fin P.n)}
-    {H : Time → Set (Fin P.n)} {g b : Time} (hcom : CommitteeFaultsUpTo βK cm H g b) :
-    CommitteeFaultsUpTo βK cm (truncH H b) g b :=
-  fun t d ht htb hd hdb hne => by rw [truncH_eq_of_le hdb]; exact hcom t d ht htb hd hdb hne
-
-private theorem faults_truncH {H : Time → Set (Fin P.n)} {b : Time}
-    (hf : ∀ t, 0 ≤ t → t ≤ b → 3 * (H t)ᶜ.ncard ≤ P.n - 1) :
-    ∀ t, 0 ≤ t → t ≤ b → 3 * (truncH H b t)ᶜ.ncard ≤ P.n - 1 :=
-  fun t ht htb => by rw [truncH_eq_of_le htb]; exact hf t ht htb
-
 /-- Service is read only at honest cuts, which the truncation projects; relay ancestry over the
 truncated honest blocks is ancestry over `H`'s. -/
 private theorem service_truncH {tr : RunTrace A} {H : Time → Set (Fin P.n)} {g ΔF b' hold : Time}
@@ -418,11 +401,12 @@ theorem premises_truncH {cm : Time → Finset (Fin P.n)} {βK : ℚ} {proposer :
     (hsl : ∀ s, P.slotTime s + 4 * P.Δ ≤ P.slotTime (s + 1))
     (hsnap : ∃ k, FirstCutAfter tr k (cutZ P g) ∧ tr.time k ≤ b) (hH : (H b).Nonempty) :
     Premises tr (truncH H b) cm βK proposer dg sg g ΔF b hold where
-  committee := committeeFaultsUpTo_truncH hcom
+  committee t d ht htb hd hdb hne := by
+    simpa only [truncH_eq_of_le hdb] using hcom t d ht htb hd hdb hne
   noColl := hnc
   sync := service_truncH hsvc b
   awake y t hy := hawake y t hy.1
-  faults := faults_truncH hf
+  faults t ht htb := by simpa only [truncH_eq_of_le htb] using hf t ht htb
   catchUp := catchRun_truncH hcatch b
   noRestart y k hy hk := hnr y k hy.1 hk hy.2
   timeoutDelay := htd
@@ -490,16 +474,13 @@ theorem exists_reset_within {hold : Time} (O : ACHealing A sg runs hold)
   have hΔ : (1 : Time) ≤ P.Δ := P.hΔ
   have hGΔ : (0 : Time) ≤ (O.reportDelay : Time) * P.Δ := by positivity
   set ρ : Nat := P.δt + Gp - 1 with hρ
-  have hρ0 : (0 : Time) ≤ (ρ : Time) := Nat.cast_nonneg _
-  have hL0 : (0 : Time) ≤ (L : Time) := Nat.cast_nonneg _
   let lo := r + 4 * P.Δ
   have hczlo : cutZ P g ≤ lo := by linarith
-  have hB4 : lo + 48 * P.Δ ≤ B := by
+  have hczb : cutZ P g ≤ b := by
     have h1 : (0 : Time) ≤ (L : Time) * P.Δ := by positivity
     have h2 : (0 : Time) ≤ (ρ : Time) * P.Δ := by positivity
-    rw [hBdef]
+    rw [hBdef] at hb
     nlinarith
-  have hczb : cutZ P g ≤ b := by linarith
   have hf2 : ∀ t, 0 ≤ t → t ≤ b → (H' t)ᶜ.ncard < 2 * P.fg.q - P.n := fun t h0 htb =>
     P.fg.faults_lt_quorum_margin (hP.faults t h0 htb)
   -- without an advance before `B` there is no high signing
@@ -582,13 +563,7 @@ theorem exists_reset_within {hold : Time} (O : ACHealing A sg runs hold)
   have hsp : ∀ s, shiftDelay P O.reportDelay (P.slotTime (s + 1) + 2 * P.Δ) + ΔF ≤
       P.slotTime (s + P.δt) := by
     intro s
-    rw [shiftDelay_eq_add, hgrid, hgrid]
-    have e1 : ((s + 1 : Nat) : Time) * (4 * P.Δ) = (s : Time) * (4 * P.Δ) + 4 * P.Δ := by
-      push_cast; ring
-    have e2 : ((s + P.δt : Nat) : Time) * (4 * P.Δ) =
-        (s : Time) * (4 * P.Δ) + 4 * P.Δ * (P.δt : Time) := by
-      push_cast; ring
-    rw [e1, e2]
+    simp only [shiftDelay_eq_add, grid_span hgrid s, Nat.cast_one, mul_one]
     linarith
   have hend' : shiftDelay P O.reportDelay
       (P.slotTime (u + rr * (P.δt + Gp - 1) + 1) + 2 * P.Δ) ≤

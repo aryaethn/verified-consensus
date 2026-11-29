@@ -4,8 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.Commi
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Defs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.Run
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Engine.Transport
-import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 
 public section
 
@@ -14,9 +13,7 @@ public section
 The gate `voteK_gate`, and, on a run record of the canonical growing trace, P
 (`voteK_committeeP`: the pools and the optimistic-check states) hold for the run's dictionary
 `voteK` (`GS/CommitteeVotes`, with `voteK_bindsSel`). With the committee size `voteK_ncard` they
-are the committee facts `voteK_facts`. `voteK_bounds` gives the committee count shapes from
-committee sleepy participation of the run's selection, at the threshold of a contract with
-`θ ≥ 1/2`. -/
+are the committee facts `voteK_facts`. -/
 
 namespace Consensus.Goldilocks.Obligations.Growing
 
@@ -76,27 +73,6 @@ theorem voteK_facts (hv : rho.ExecutionValid)
   hsize := voteK_ncard S rho hn hv
   hP := voteK_committeeP S rho hn hv hnc hrun
   hGate := fun _ ht x hx i _ s => voteK_gate S rho hn hv x (hrun.antitone ht hx) i s
-
-/-- **The committee count shapes of the run's committees** through `b ≤ horizon`, from committee
-sleepy participation of the run's selection on `[0, b]` at the threshold of a contract `K` with
-`θ ≥ 1/2`, a catch-up `c` that covers joining (`8Δ ≤ c + 1`) and a look-ahead `W ≥ 5Δ`
-(`committee_bounds_at` at the slot committees, `mem_voteK_iff_selected`). -/
-theorem voteK_bounds (hv : rho.ExecutionValid) {ini}
-    (hrun : Growing.GoldilocksRun (runProposer S rho hn) (digestOf S rho) (honestKeysAt S rho)
-      (simTraceAt S rho hn) ini)
-    {Prog : Type} (K : Contract Prog) (hθ : 1 / 2 ≤ K.params.θ) {η c W b : Time}
-    (hc : 8 * (S.params (pubOf E) hn).Δ ≤ c + 1) (hW : 5 * (S.params (pubOf E) hn).Δ ≤ W)
-    (hb : b ≤ rho.horizon)
-    (hsl : rho.point.CommitteeSleepyOn
-      ((shapeProgress (goldilocks S) V).toExternal.selected rho.point.env
-        ((shapeProgress (goldilocks S) V).toExternal.ext ⟨E, rho⟩))
-      K.params.θ η c W 0 b) :
-    Compose.Growing.CommitteeBoundsFrom (simTraceAt S rho hn) (honestKeysAt S rho) (voteK S rho)
-      0 b :=
-  committee_bounds_at S rho hn hv hrun (fun _ ht _ => mem_voteK_iff_selected S rho hn hv ht)
-    (voteK_nonempty S rho hn hv) hθ hc hW hb hsl
-    (add_nonneg (Compose.Growing.ts_natCast_nonneg 0) (S.params (pubOf E) hn).toParams.hΔ.le)
-    (le_max_right _ _)
 
 end Run
 
