@@ -48,7 +48,7 @@ private theorem pool_admit {P : Vote sp.n → Prop} {A : ACState sp.n}
   split_ifs at hw
   · exact h s w hw
   · exact h s w hw
-  · simp only [Function.update_apply] at hw
+  · simp only [AC.pool_append, Function.update_apply] at hw
     split_ifs at hw with hs
     · rcases List.mem_append.mp hw with hw | hw
       · exact h _ w hw

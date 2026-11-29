@@ -173,7 +173,7 @@ theorem acRun_one_tick : ACRun (fun _ => 0) oneTick Set.univ ({g} : Set (Blk sp1
   vstart := fun _ => voteStart_initial _
   honest :=
     { pool_vote := fun y _ i σ v hv _ => by
-        rw [oneTick_state] at hv; simp [ACState.initial] at hv
+        rw [oneTick_state] at hv; simp [ACState.initial, ACState.pool] at hv
       message_vote := fun y _ i ℓ v h hc _ => by
         obtain ⟨rfl, rfl⟩ := oneTick_label h.2
         cases hc

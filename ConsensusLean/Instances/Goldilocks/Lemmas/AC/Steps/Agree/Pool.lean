@@ -51,7 +51,9 @@ private theorem grow_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
   split_ifs with h₁ h₂
   · exact Grow.of_eq rfl rfl
   · exact Grow.of_eq rfl rfl
-  · refine ⟨fun σ x hx => ?_, fun x => ⟨fun hx => ?_, fun hx hx' => ?_⟩⟩
+  · unfold Grow
+    rw [pool_append, stamp_append _ _ _ (fun hv => h₁ (Or.inr (Or.inr hv)))]
+    refine ⟨fun σ x hx => ?_, fun x => ⟨fun hx => ?_, fun hx hx' => ?_⟩⟩
     · simp only [Function.update_apply]
       split_ifs with hσ
       · exact List.mem_append_left _ (hσ ▸ hx)

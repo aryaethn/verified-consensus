@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLeanTest.Goldilocks.AC.Base
 @[expose] public section
 
@@ -137,8 +138,8 @@ theorem c0_pool (σ : Nat) : c0.1.pool σ = if σ = 1 then [m1] else [] := by
   rw [h]
   change (admitVote sp1 (ACState.initial 0) 4 m1).pool σ = _
   unfold admitVote
-  rw [ite_eq_right (by rw [slot_4]; simp [m1, ACState.initial]),
-    ite_eq_right (by simp [ACState.initial])]
+  rw [ite_eq_right (by rw [slot_4]; simp [m1, ACState.initial, ACState.pool]),
+    ite_eq_right (by simp [ACState.initial, ACState.pool]), pool_append]
   change Function.update (fun _ => []) 1 ([] ++ [m1]) σ = _
   by_cases hσ : σ = 1
   · rw [hσ, Function.update_self]; rfl

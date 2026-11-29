@@ -41,7 +41,7 @@ theorem faultBoundK_W (s : Nat) (t : Time) :
 theorem vote1_mem_CV1 : vote1 ∈ CV1 := by
   refine ⟨?_, B1, B1_mem, rfl, Relation.ReflTransGen.refl⟩
   rw [A0_eq]
-  simp [vote1]
+  simp [ACState.pool, vote1]
 
 /-- The honest slot-`1` votes of the run are the counted votes `CV1` of the optimistic lock: both
 are `{vote1}`. -/

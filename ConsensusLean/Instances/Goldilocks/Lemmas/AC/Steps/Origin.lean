@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.CommitteeRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 
 public section
 
@@ -35,7 +36,7 @@ private theorem admit_pool_mem {A : ACState sp.n} {t : Time} {m v : Vote sp.n} {
   split_ifs at h
   · exact Or.inl h
   · exact Or.inl h
-  · simp only [Function.update_apply] at h
+  · simp only [AC.pool_append, Function.update_apply] at h
     split_ifs at h with hs
     · subst hs
       rcases List.mem_append.1 h with h | h

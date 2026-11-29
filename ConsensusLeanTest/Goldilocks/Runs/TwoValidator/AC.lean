@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLeanTest.Goldilocks.Runs.TwoValidator.ChainAC
 import ConsensusLean.Lemmas.Tactic.Linarith
 @[expose] public section
@@ -61,8 +62,7 @@ theorem admitVote_fresh {A : ACState sp.n} {t : Time} {v : Vote sp.n}
     (hst : sp.slot t = v.slot) (hn : v ∉ A.pool v.slot)
     (hv : ∀ x ∈ A.pool v.slot, x.val ≠ v.val) :
     admitVote sp A t v =
-      { A with pool := Function.update A.pool v.slot (A.pool v.slot ++ [v]),
-               voteStamp := Function.update A.voteStamp v (ETime.of t) } := by
+      A.append v t := by
   unfold admitVote
   rw [ite_eq_right (by rw [hst]; push Not; exact ⟨by omega, le_rfl, hn⟩)]
   have hf : (A.pool v.slot).filter (fun x => x.val = v.val) = [] := by
@@ -249,6 +249,7 @@ theorem tryVote_blk {y : Fin sp.n} {A : ACState sp.n} {Φ : N.Frm} {f k : Nat}
         (sp.slot ((4 * (k + 1) : Nat) : Int)) = [vote y (k + 1)] := by
     rw [hs, admitVote_fresh (by rw [hs]; rfl) (by change _ ∉ A.pool (k + 1); rw [hpool]; simp)
       (by change ∀ x ∈ A.pool (k + 1), _; rw [hpool]; simp)]
+    rw [pool_append]
     change Function.update A.pool (k + 1) (A.pool (k + 1) ++ [vote y (k + 1)]) (k + 1) = _
     rw [Function.update_self, hpool]; rfl
   exact ⟨L₁, ⟨blk (k + 1), getAnchor sp { A with locks := L₁ } Φ ((4 * (k + 1) : Nat) : Int),

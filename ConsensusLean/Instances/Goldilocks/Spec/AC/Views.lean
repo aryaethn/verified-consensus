@@ -95,9 +95,7 @@ holds fewer than two distinct votes of its validator for that slot; otherwise no
 def admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) : ACState sp.n :=
   if (v.slot : Int) < (sp.slot t : Int) - 1 ∨ sp.slot t < v.slot ∨ v ∈ A.pool v.slot then A
   else if 2 ≤ ((A.pool v.slot).filter (fun x => x.val = v.val)).dedup.length then A
-  else { A with
-    pool := Function.update A.pool v.slot (A.pool v.slot ++ [v])
-    voteStamp := Function.update A.voteStamp v (ETime.of t) }
+  else A.append v t
 
 open Classical in
 /-- `resolution_time(𝒜, Φ, vote)`: `+∞` when the head is not in the tree or is of a later slot

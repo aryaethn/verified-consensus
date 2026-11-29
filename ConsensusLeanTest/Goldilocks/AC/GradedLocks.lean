@@ -392,8 +392,7 @@ theorem unlock_keeps : unlock sp {⟨3, 2, true, 5⟩} Φ 16 3 Vw = {⟨1, 2, tr
 /-- The state before the update of slot `3`: the slot-`3` vote `w` (stamped at `0`, as is every
 block), saved results `B1` for the earlier slots, record genesis, and the locks `L`. -/
 def base (L : Set Lock) : ACState sp.n where
-  pool := fun s => if s = 3 then [w] else []
-  voteStamp := fun _ => ETime.of 0
+  entries := fun s => if s = 3 then [(w, 0)] else []
   blockStamp := fun _ => ETime.of 0
   saved := fun _ => some 1
   locks := L
@@ -415,7 +414,7 @@ theorem resolutionTime_w (L : Set Lock) :
     resolutionTime (base L) Φ w < ETime.of (sp.ts (3 : Nat) + 2 * sp.Δ) := by
   unfold resolutionTime
   rw [show w.head = 2 from rfl, lookup_2]
-  simp [w, B2, base, ETime.of, ACParams.ts, ACParams.Δ]
+  simp [w, B2, base, ACState.voteStamp, ETime.of, ACParams.ts, ACParams.Δ]
 
 /-- The early support of the update of slot `3`. -/
 theorem early_eq (L : Set Lock) :

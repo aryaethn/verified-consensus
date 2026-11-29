@@ -327,13 +327,13 @@ Table~\ref{tab:ac-state} lists the fields.
 \hline
 Field & Holds & Written by & Read by & Restart\\
 \hline
-$\headVotes[s]$ & the accepted slot-$s$ votes, at most two distinct votes
-  per validator, in the order of acceptance &
-  \fname{on\_head\_vote} & vote views, unlocking, confirmation & reset\\
-$\timestamp[x]$ & the time at which the AC accepted the vote or block~$x$;
+$\headVotes[s]$ & votes with their first acceptance times, in order;
+  at most two distinct votes per validator &
+  \fname{on\_head\_vote} & resolution, vote views, unlocking, confirmation & reset\\
+$\timestamp[x]$ & the acceptance time of block~$x$;
   $\timestamp[\genesis]=-\infty$ &
-  \fname{on\_head\_vote}, \fname{ac\_on\_block} &
-  resolution, voter block tree, \fname{ac\_to\_fg} (deep candidates) & reset\\
+  \fname{ac\_on\_block} &
+  head-block timing, voter block tree, \fname{ac\_to\_fg} (deep candidates) & reset\\
 $\savedConfirmation[s]$ & the result of the slot-$s$ update, a block
   or~$\bot$, also when a lock vetoes it & \textsc{update\_\allowbreak confirmation} &
   the slow test & reset\\
@@ -439,8 +439,8 @@ that passes it is from a member of $\committee_{\mathit{vote}.\slot}$.
 passed the wire check.  It accepts a vote at time~$t$ when three conditions
 hold: its slot is $\slot(t)-1$ or $\slot(t)$, the pool does not hold it, and
 the pool holds fewer than two distinct votes of its validator for that
-slot.  An accepted vote enters the pool with the stamp~$t$.  A vote that
-fails a test has no effect.
+slot. Iteration, membership and counting use vote identities. A vote's stamp is its
+stored time, or $+\infty$ if absent. Rejection changes nothing.
 
 \emph{Resolution.}  A vote with head~$H$ is \emph{resolved} when
 $H\in\Fr.\tree$ and $H.\slot$ is at most the slot of the vote;
@@ -541,8 +541,7 @@ $\Fr.\tree$ instead; otherwise the vote domain is the voter block tree.
   \If{$\AC.\headVotes[\mathit{vote}.\slot]$ holds two distinct votes by
     $\mathit{vote}.\valindex$}
     \State \Return \EndIf
-  \State add $\mathit{vote}$ to $\AC.\headVotes[\mathit{vote}.\slot]$;
-    $\AC.\timestamp[\mathit{vote}]\gets t$
+  \State append $(\mathit{vote},t)$ to $\AC.\headVotes[\mathit{vote}.\slot]$
 \EndFunction
 \vspace{1pt}
 \Function{resolution\_time}{$\AC,\Fr,\mathit{vote}$}
@@ -550,13 +549,13 @@ $\Fr.\tree$ instead; otherwise the vote domain is the voter block tree.
   \If{$H\notin\Fr.\tree$ or $H.\slot>s$}
     \State \Return $+\infty$
   \EndIf
-  \State \Return $\max\{\AC.\timestamp[\mathit{vote}],\AC.\timestamp[H]\}$
+  \State \Return $\max\{\mathit{vote}\text{'s stamp},\AC.\timestamp[H]\}$
 \EndFunction
 \vspace{1pt}
 \Function{vote\_view}{$\AC,\Fr,s,\mathit{cutoff}$}
   \Comment{the slot-$s$ votes held before the time $\mathit{cutoff}$, and those resolved before it}
   \State $\mathit{votes}\gets\{\mathit{vote}\in\AC.\headVotes[s]:
-    \AC.\timestamp[\mathit{vote}]<\mathit{cutoff}\}$, in the order of the pool
+    \mathit{vote}\text{'s stamp}<\mathit{cutoff}\}$, in the order of the pool
   \State $\mathit{support\_votes}\gets\{\mathit{vote}\in\mathit{votes}:
     \Call{resolution\_time}{\AC,\Fr,\mathit{vote}}<\mathit{cutoff}\}$
   \State \Return $(\mathit{votes},\mathit{support\_votes})$

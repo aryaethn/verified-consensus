@@ -11,6 +11,22 @@ public section
 
 namespace Consensus.Goldilocks.AC
 
+theorem pool_append {n} (A : ACState n) (v : Vote n) (t : Time) :
+    (A.append v t).pool = Function.update A.pool v.slot (A.pool v.slot ++ [v]) := by
+  funext s
+  by_cases h : s = v.slot <;> simp [ACState.append, ACState.pool, Function.update_apply, h]
+
+theorem stamp_append {n} (A : ACState n) (v : Vote n) (t : Time) (h : v ∉ A.pool v.slot) :
+    (A.append v t).voteStamp = Function.update A.voteStamp v (ETime.of t) := by
+  have hn : (A.entries v.slot).lookup v = none := List.lookup_eq_none_iff.mpr (by
+    intro p hp; simp only [bne_iff_ne]; exact fun he => h (List.mem_map.mpr ⟨p, hp, he.symm⟩))
+  funext x
+  by_cases hv : x = v
+  · subst x; simp [ACState.append, ACState.voteStamp, List.lookup_append, hn]
+  · have he : [(v,t)].lookup x = none := List.lookup_eq_none_iff.mpr (by simpa using hv)
+    by_cases hs : x.slot = v.slot <;> simp [ACState.append, ACState.voteStamp, hv, hs,
+      List.lookup_append, he]
+
 /-! ## Proposal write footprint
 
 The state footprint is independent of the proposal's output recipes. -/
@@ -34,11 +50,6 @@ theorem acProposal_mayVote (sp : ACParams) (A : ACState sp.n) (Φ : Frm sp.n FGP
 /-- Proposal construction preserves the pool of stored votes. -/
 theorem acProposal_pool (sp : ACParams) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (acProposal sp A Φ t).1.pool = A.pool := by
-  simp only [acProposal_state]
-
-/-- Proposal construction preserves the receipt stamps of stored votes. -/
-theorem acProposal_voteStamp (sp : ACParams) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
-    (acProposal sp A Φ t).1.voteStamp = A.voteStamp := by
   simp only [acProposal_state]
 
 /-- Proposal construction neither votes nor restarts. -/
@@ -135,7 +146,7 @@ variable {sp : ACParams} {FGP : Type}
 /-- Admission can write only the vote pool and receipt stamps. -/
 theorem admitVote_state (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
     admitVote sp A t v = { A with
-      pool := (admitVote sp A t v).pool, voteStamp := (admitVote sp A t v).voteStamp } := by
+      entries := (admitVote sp A t v).entries } := by
   unfold admitVote
   split_ifs <;> rfl
 
@@ -144,7 +155,7 @@ theorem tryVote_state (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (
     let B := (tryVote sp self A Φ t).1
     B = { A with
       votedSlot := B.votedSlot, locks := B.locks,
-      latestConfirmed := B.latestConfirmed, pool := B.pool, voteStamp := B.voteStamp } := by
+      latestConfirmed := B.latestConfirmed, entries := B.entries } := by
   unfold tryVote
   dsimp only
   split_ifs <;> try rfl
@@ -158,7 +169,7 @@ theorem acOnTick_state (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) 
     let B := (acOnTick sp self A Φ t).1
     B = { A with
       votedSlot := B.votedSlot, locks := B.locks, latestConfirmed := B.latestConfirmed,
-      pool := B.pool, voteStamp := B.voteStamp, saved := B.saved } := by
+      entries := B.entries, saved := B.saved } := by
   unfold acOnTick
   dsimp only
   split_ifs <;> (try rw [updateConfirmation_state]) <;> (try rw [tryVote_state]) <;> rfl

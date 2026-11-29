@@ -78,15 +78,15 @@ private theorem admitVote_pool_ne {A : ACState sp.n} {t : Time} {v : Vote sp.n} 
   split_ifs
   · rfl
   · rfl
-  · exact Function.update_of_ne (Ne.symm h) _ _
+  · rw [pool_append, Function.update_of_ne (Ne.symm h)]
 
 private theorem admitVote_stamp_ne {A : ACState sp.n} {t : Time} {v w : Vote sp.n}
     (h : w ≠ v) : (admitVote sp A t v).voteStamp w = A.voteStamp w := by
   unfold admitVote
-  split_ifs
+  split_ifs with hh
   · rfl
   · rfl
-  · exact Function.update_of_ne h _ _
+  · rw [stamp_append _ _ _ (fun hv => hh (Or.inr (Or.inr hv))), Function.update_of_ne h]
 
 private theorem optimistic_pool_stamp (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).pool = A.pool ∧

@@ -18,7 +18,7 @@ The separate untouched-field guarantee does not prescribe those values. -/
 The reset values are explicit because the reset field list is fixed by the restart rule. -/
 theorem acRestart_state (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP)
     (t : Time) : (acRestart sp self A Φ t).1 = { A with
-      pool := fun _ => [], voteStamp := fun _ => ⊤, saved := fun _ => none,
+      entries := fun _ => [], saved := fun _ => none,
       votedSlot := -1, restartTime := (t : WithBot Time),
       blockStamp := (acRestart sp self A Φ t).1.blockStamp } := by
   rfl

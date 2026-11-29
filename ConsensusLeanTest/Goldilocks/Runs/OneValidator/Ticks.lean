@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLeanTest.Goldilocks.Runs.OneValidator.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastExpiry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Highest
@@ -358,13 +359,11 @@ theorem mem_unlock {Φ : N1.Frm} {f j τ : Nat} (h : ChainFrame Φ f j τ) {L : 
 theorem admitVote_cv {A : ACState sp1.n} {t : Time} {s : Nat} (hst : sp1.slot t = s)
     (h : A.pool s = []) :
     admitVote sp1 A t (cv s) =
-      { A with pool := Function.update A.pool s [cv s],
-               voteStamp := Function.update A.voteStamp (cv s) (ETime.of t) } := by
+      A.append (cv s) t := by
   unfold admitVote
   change (if ((s : Nat) : Int) < (sp1.slot t : Int) - 1 ∨ sp1.slot t < s ∨ cv s ∈ A.pool s then A
     else if 2 ≤ ((A.pool s).filter (fun x => x.val = (cv s).val)).dedup.length then A
-    else { A with pool := Function.update A.pool s (A.pool s ++ [cv s]),
-                  voteStamp := Function.update A.voteStamp (cv s) (ETime.of t) }) = _
+    else { A with entries := Function.update A.entries s (A.entries s ++ [(cv s, t)]) }) = _
   rw [h, hst, ite_neg (by simp), ite_neg (by simp)]
   rfl
 
@@ -632,14 +631,14 @@ theorem vote_admitted {A' : ACState sp1.n} {Φ : N1.Frm} {f k : Nat}
   have hs : sp1.slot (((4 * (k + 1) : Nat) : Int)) = k + 1 := by rw [slot_nat]; omega
   rw [admitVote_cv hs hpool]
   have hsel := optimisticSelect_vote
-    (A := { A' with pool := Function.update A'.pool (k + 1) [cv (k + 1)],
-                    voteStamp := Function.update A'.voteStamp (cv (k + 1))
-                      (ETime.of ((4 * (k + 1) : Nat) : Int)) }) h (by omega) hs
+    (A := A'.append (cv (k + 1)) ((4 * (k + 1) : Nat) : Int)) h (by omega) hs
     (by rw [ts_nat, delta1]; push_cast; linarith) (joined_of_bot hj _)
-    (Function.update_self _ _ _)
+    (by rw [pool_append, show (cv (k + 1)).slot = k + 1 from rfl, Function.update_self, hpool]; rfl)
   obtain ⟨hsame, hlocks⟩ := optimisticConfirmation_of_some hsel (fun l hl => (hL l hl).2)
-  refine ⟨hsame.restartTime.trans hj, hsame.votedSlot, hsame.pool, hsame.voteStamp,
+  refine ⟨hsame.restartTime.trans hj, hsame.votedSlot, ?_, ?_,
     hsame.blockStamp, ?_, ?_⟩
+  · rw [hsame.pool, pool_append, show (cv (k + 1)).slot = k + 1 from rfl, hpool]; rfl
+  · rw [hsame.voteStamp, stamp_append _ _ _ (by change _ ∉ A'.pool (k + 1); rw [hpool]; simp)]
   · rw [hlocks]
     refine addLocks_le h
       (fun l hl => ⟨(hL l hl).1.imp fun m hm => ⟨by omega, hm.2⟩, (hL l hl).2⟩) le_rfl _ _ ?_
@@ -741,7 +740,8 @@ structure Good (st : NodeState N1) (t : Nat) : Prop where
 
 theorem good_init : Good (Node.init N1) 0 :=
   ⟨fgGood_init, rfl, recGood_empty,
-    ⟨rfl, rfl, rfl, fun _ => by simp [Node.init, ACState.initial], fun _ h => by omega,
+    ⟨rfl, rfl, rfl, fun _ => by simp [Node.init, ACState.initial, ACState.pool],
+      fun _ h => by omega,
       fun m hm => by
         obtain rfl : m = 0 := by simp [tip] at hm; omega
         change (if (0 : Nat) = 0 then (⊥ : ETime) else ⊤) < ⊤
@@ -916,10 +916,7 @@ theorem tick_B0 {st : NodeState N1} (hg : Good st 1) :
       (A', [⟨cv 0, { st.ac with votedSlot := 0 }, some d⟩]) := by
     rw [acOnTick_eq _ _ _ hg.ac.restart, ite_neg (by omega), ite_pos rfl]; exact hv
   have hA' : A' =
-      { st.ac with votedSlot := 0,
-                   pool := Function.update st.ac.pool 0 [cv 0],
-                   voteStamp :=
-                     Function.update st.ac.voteStamp (cv 0) (ETime.of ((1 : Nat) : Int)) } :=
+      ({ st.ac with votedSlot := 0 } : ACState sp1.n).append (cv 0) 1 :=
     admitVote_cv (slot_nat 1) hpool
   rw [onTick_eq', tickStep_acTick, hstep]
   dsimp only
@@ -953,15 +950,16 @@ theorem tick_B0 {st : NodeState N1} (hg : Good st 1) :
   refine ⟨hac.permission, hac.restart, by rw [htip2]; rfl,
     fun σ => ?_, fun σ _ hσ => ?_, fun m hm => ?_,
     hac.locks, hac.tipLock, hac.zeroLocks⟩
-  · rw [htip2]
+  · change ((st.ac.append (cv 0) 1).pool σ) = _
+    rw [pool_append, show (cv 0).slot = 0 from rfl, htip2]
     by_cases h0 : σ = 0
-    · subst h0; simp
+    · subst h0; simp [hpool]
     · dsimp only
       rw [Function.update_of_ne h0, hac.pool, htip]; simp [h0]
   · rw [htip2] at hσ
     obtain rfl : σ = 0 := by omega
-    dsimp only
-    rw [Function.update_self]
+    change (st.ac.append (cv 0) 1).voteStamp (cv 0) < ⊤
+    rw [stamp_append _ _ _ (by change _ ∉ st.ac.pool 0; rw [hpool]; simp), Function.update_self]
     exact etime_of_lt_top _
   · exact hac.bstamp m hm
 
@@ -1011,7 +1009,7 @@ theorem tick_A {st : NodeState N1} {k : Nat} (hg : Good st (4 * (k + 1))) :
     acOnBlock_tick (A := { st.ac with locks := L₁ }) (by simp only [hac.permission])
       hf' hac.restart
       (by rw [hac.voted, ite_neg (by omega), tip_A]) hpool1
-      (by rw [hpoolk]; exact List.mem_singleton_self _)
+      (by change _ ∈ st.ac.pool k; rw [hpoolk]; exact List.mem_singleton_self _)
       hL₁ htip₁
   -- `ac_to_fg`
   obtain ⟨hto1, hto2⟩ := acToFG_tick hf' h3r h3tip

@@ -168,11 +168,14 @@ abbrev sp3 : ACParams := spn 3 (by norm_num)
 
 /-- The slot-`0` pool: `0` votes `B`, `1` votes `B` and `C`, `2` votes `C`. -/
 def A3 : ACState sp3.n :=
-  { ACState.initial 0 with pool := fun _ => [⟨0, 0, 1⟩, ⟨1, 0, 1⟩, ⟨1, 0, 2⟩, ⟨2, 0, 2⟩] }
+  { ACState.initial (n := sp3.n) 0 with entries := fun _ =>
+      [(⟨0, 0, 1⟩, 0), (⟨1, 0, 1⟩, 0), (⟨1, 0, 2⟩, 0), (⟨2, 0, 2⟩, 0)] }
 
 theorem equivocators_A3 : equivocators {x | x ∈ A3.pool 0} ⊆ {1} := by
   rintro i ⟨x, hx, y, hy, hne, rfl, hyi⟩
-  simp only [A3, Set.mem_ofPred_eq, List.mem_cons, List.not_mem_nil, or_false] at hx hy
+  change x ∈ [_, _, _, _] at hx
+  change y ∈ [_, _, _, _] at hy
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hx hy
   rcases hx with rfl | rfl | rfl | rfl <;> rcases hy with rfl | rfl | rfl | rfl <;> simp_all
 
 theorem two_le_optimisticVoters {X : Blk sp3.n Unit} (hX : X ∈ (Φ (0 : Fin 3)).tree)
@@ -202,9 +205,9 @@ theorem optimisticChain_needs_three_quarters :
     rw [Set.ncard_singleton] at this
     change _ < 3
     omega
-  · have := two_le_optimisticVoters hB 0 1 (by decide) (by simp [A3, bB]) (by simp [A3, bB])
+  · have := two_le_optimisticVoters hB 0 1 (by decide) (by decide) (by decide)
     change 9 ≤ _; omega
-  · have := two_le_optimisticVoters hC 1 2 (by decide) (by simp [A3, bC]) (by simp [A3, bC])
+  · have := two_le_optimisticVoters hC 1 2 (by decide) (by decide) (by decide)
     change 9 ≤ _; omega
 
 /-! ## HonestBlockAccepted -/

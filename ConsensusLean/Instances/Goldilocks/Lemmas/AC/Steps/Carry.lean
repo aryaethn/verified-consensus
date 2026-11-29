@@ -35,7 +35,7 @@ theorem mem_admitVote_pool {A : ACState sp.n} {t : Time} {v x : Vote sp.n} {σ :
   split_ifs
   · exact h
   · exact h
-  · simp only [Function.update_apply]
+  · simp only [AC.pool_append, Function.update_apply]
     split_ifs with he
     · subst he; exact List.mem_append_left _ h
     · exact h

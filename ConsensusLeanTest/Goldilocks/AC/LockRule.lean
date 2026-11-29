@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLeanTest.Goldilocks.AC.GradedLocks
@@ -320,8 +321,7 @@ theorem S1_votedSlot : S1.votedSlot = -1 := by rw [S1_eq]; rfl
 noncomputable def A2 : ACState sp.n := admitVote sp S1 8 w2
 
 theorem A2_eq : A2 = { S1 with
-    pool := Function.update S1.pool 2 (S1.pool 2 ++ [w2])
-    voteStamp := Function.update S1.voteStamp w2 (ETime.of 8) } := by
+    entries := Function.update S1.entries 2 (S1.entries 2 ++ [(w2, 8)]) } := by
   unfold A2 admitVote
   rw [ite_eq_right (by rw [slot_8, S1_pool]; simp [w2]),
     ite_eq_right (by rw [S1_pool]; simp)]
@@ -329,8 +329,8 @@ theorem A2_eq : A2 = { S1 with
 
 theorem A2_pool : A2.pool 2 = [w2] := by
   rw [A2_eq]
-  change Function.update S1.pool 2 _ 2 = _
-  rw [Function.update_self, S1_pool]
+  change (S1.append w2 8).pool w2.slot = _
+  rw [pool_append, Function.update_self, S1_pool]
   rfl
 
 /-- `fastExpiry` with no lock: the floor `2 + 2`. -/

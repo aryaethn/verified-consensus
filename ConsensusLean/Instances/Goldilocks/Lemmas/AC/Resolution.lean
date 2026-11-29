@@ -7,7 +7,7 @@ public section
 /-! # Goldilocks AC: stable resolution and the merged view's opponents (A0.2, A0.3)
 
 Stable resolution follows from stable stamps (A0.1) and root injectivity in `U`. The merged
-view's opponents rest on a reachable-state invariant (every pool vote has a finite stamp, the
+view's opponents use the finite time stored with each vote and a reachable-state invariant (the
 tree blocks have valid payloads and are not of a later slot than the last call) and on the merged
 view counting a declared head vote only when it is held in its pool or its validator equivocates
 there. -/
@@ -24,35 +24,12 @@ section Invariant
 
 variable {sp} {FGP : Type}
 
-/-- Every pool vote has a finite stamp. -/
-private def PoolStamped (A : ACState sp.n) : Prop := ∀ σ, ∀ x ∈ A.pool σ, A.voteStamp x ≠ ⊤
-
-private theorem voteClosed_poolStamped : VoteClosed (PoolStamped (sp := sp)) := by
-  refine ⟨fun A t v h σ x hx => ?_, fun A A' hp hv h σ x hx => ?_⟩
-  · unfold admitVote at hx ⊢
-    split_ifs at hx ⊢
-    · exact h σ x hx
-    · exact h σ x hx
-    · dsimp only at hx ⊢
-      rw [Function.update_apply]
-      split_ifs with hxv
-      · exact (etime_lt_top t).ne
-      · rw [Function.update_apply] at hx
-        split_ifs at hx with hσ
-        · rcases List.mem_append.mp hx with hx | hx
-          · exact h _ x hx
-          · exact absurd (List.mem_singleton.mp hx) hxv
-        · exact h σ x hx
-  · rw [hv]
-    exact h σ x (hp ▸ hx)
-
 /-- The invariant of a reachable state `A` with frame `Φ` and last time `t₀` inside `U`. -/
-private structure MInv (U : Set (Blk sp.n FGP)) (A : ACState sp.n) (Φ : Frm sp.n FGP)
+private structure MInv (U : Set (Blk sp.n FGP)) (Φ : Frm sp.n FGP)
     (t₀ : Time) : Prop where
   frame : FrameOK Φ ∧ Φ.tree ⊆ U
   genesis : ∃ G ∈ U, G.root = sp.genesisRoot ∧ declaredHeadVotes G = []
   time : 0 ≤ t₀
-  stamped : PoolStamped A
   slot_le : ∀ B ∈ Φ.tree, B.slot ≤ sp.slot t₀
   payload : ∀ B ∈ Φ.tree, validPayload B
 
@@ -61,19 +38,17 @@ end Invariant
 private theorem minv_of_reachable {FGP : Type} {self : Fin sp.n}
     {U : Set (Blk sp.n FGP)} {A : (goldilocksAC sp FGP).State}
     {Φ : (goldilocksAC sp FGP).Frm} {t₀ : Time}
-    (h : (goldilocksAC sp FGP).ReachableAt self U A Φ t₀) : MInv U A Φ t₀ := by
+    (h : (goldilocksAC sp FGP).ReachableAt self U A Φ t₀) : MInv U Φ t₀ := by
   induction h with
   | init Φ hi hf =>
     obtain ⟨htree, hroot, hs0, -, hpay⟩ := hi
     have hF : ∀ B ∈ Φ.tree, B = Φ.F := fun B hB => by rw [htree] at hB; exact hB
     have hnil : declaredHeadVotes Φ.F = [] ∧ declaredSupportVotes Φ.F = [] := by
       simp [declaredHeadVotes, declaredSupportVotes, hpay]
-    refine ⟨hf, ⟨Φ.F, hf.2 (htree ▸ rfl), hroot, hnil.1⟩, le_rfl, fun σ x hx => ?_,
+    refine ⟨hf, ⟨Φ.F, hf.2 (htree ▸ rfl), hroot, hnil.1⟩, le_rfl,
       fun B hB => by rw [hF B hB, hs0]; exact Nat.zero_le _, fun B hB => ?_⟩
-    · change x ∈ (ACState.initial sp.genesisRoot : ACState sp.n).pool σ at hx
-      simp [ACState.initial] at hx
-    · rw [hF B hB]
-      simp [validPayload, hnil.1, hnil.2]
+    rw [hF B hB]
+    simp [validPayload, hnil.1, hnil.2]
   | @step A Φ Φ' t t' c hr ht hok ih =>
     have h0 : 0 ≤ t' := ih.time.trans ht
     have hsl : sp.slot t ≤ sp.slot t' := slot_mono sp ih.time ht
@@ -81,20 +56,14 @@ private theorem minv_of_reachable {FGP : Type} {self : Fin sp.n}
     · subst hc
       have hΦe : Φ' = Φ := hok.2
       subst hΦe
-      have hrs := restart_state sp FGP self A Φ' t' ih.frame.1 h0
-      refine ⟨ih.frame, ih.genesis, h0, fun σ x hx => ?_, fun B hB => (ih.slot_le B hB).trans hsl,
-        ih.payload⟩
-      change x ∈ (acRestart sp self A Φ' t').1.pool σ at hx
-      rw [hrs.2.2.2.2.2.2.2.1 σ] at hx
-      cases hx
-    have hst := voteClosed_poolStamped.step self Φ' t' hc ih.stamped
+      exact ⟨ih.frame, ih.genesis, h0, fun B hB => (ih.slot_le B hB).trans hsl, ih.payload⟩
     by_cases hb : ∃ B, c = .block B
     · obtain ⟨B, rfl⟩ := hb
       obtain ⟨hΦ', hfs, hpay, hBs⟩ := hok
       have hmem : ∀ P ∈ Φ'.tree, P = B ∨ P ∈ Φ.tree := fun P hP => by
         rw [hfs.tree_eq] at hP
         exact Set.mem_insert_iff.mp hP.1
-      refine ⟨hΦ', ih.genesis, h0, hst, fun P hP => ?_, fun P hP => ?_⟩
+      refine ⟨hΦ', ih.genesis, h0, fun P hP => ?_, fun P hP => ?_⟩
       · rcases hmem P hP with rfl | hP
         · exact hBs
         · exact (ih.slot_le P hP).trans hsl
@@ -110,7 +79,7 @@ private theorem minv_of_reachable {FGP : Type} {self : Fin sp.n}
         | proposal => exact hok.2
         | toFG => exact hok.2
       subst hΦe
-      exact ⟨ih.frame, ih.genesis, h0, hst, fun P hP => (ih.slot_le P hP).trans hsl, ih.payload⟩
+      exact ⟨ih.frame, ih.genesis, h0, fun P hP => (ih.slot_le P hP).trans hsl, ih.payload⟩
 
 /-- **A0.2, resolution is stable.** -/
 theorem resolution_stable : ResolutionStable sp := by
@@ -167,6 +136,14 @@ theorem merged_opponents : MergedOpponents sp := by
   intro FGP self U hU A Φ t₀ hr σ B hσ
   have h := minv_of_reachable sp hr
   have hle := tree_blockStamp_le sp hU hr
+  have stamped (x : Vote sp.n) (hx : x ∈ A.pool σ) : A.voteStamp x ≠ ⊤ := by
+    have hs := (pool_cap sp FGP self U hU A Φ t₀ hr σ).1 x hx
+    obtain ⟨p, hp, he⟩ := List.mem_map.mp hx
+    unfold ACState.voteStamp
+    rw [hs]
+    cases hl : (A.entries σ).lookup x with
+    | none => exact False.elim ((bne_iff_ne.mp (List.lookup_eq_none_iff.mp hl p hp)) he.symm)
+    | some u => exact (etime_lt_top u).ne
   have hpool : ∀ x, x ∈ A.poolAt (σ : Int) ↔ x ∈ A.pool σ := fun x => by
     simp [ACState.poolAt]
   have hpool' : ∀ x, x ∈ A.poolAt (((σ + 1 : Nat) : Int) - 1) ↔ x ∈ A.pool σ := fun x => by
@@ -175,12 +152,12 @@ theorem merged_opponents : MergedOpponents sp := by
   have hfull : ∀ x ∈ A.pool σ, x ∈ (voteView A Φ σ ⊤).votes := fun x hx => by
     simp only [voteView, voteViewList, View.ofLists, Set.mem_ofPred_eq, List.mem_filter,
       decide_eq_true_eq]
-    exact ⟨(hpool x).mpr hx, lt_top_iff_ne_top.mpr (h.stamped σ x hx)⟩
+    exact ⟨(hpool x).mpr hx, lt_top_iff_ne_top.mpr (stamped x hx)⟩
   have hfs : ∀ x ∈ A.pool σ, resolutionTime A Φ x < ⊤ →
       x ∈ (voteView A Φ σ ⊤).support := fun x hx hres => by
     simp only [voteView, voteViewList, View.ofLists, Set.mem_ofPred_eq, List.mem_filter,
       decide_eq_true_eq]
-    exact ⟨⟨(hpool x).mpr hx, lt_top_iff_ne_top.mpr (h.stamped σ x hx)⟩, hres⟩
+    exact ⟨⟨(hpool x).mpr hx, lt_top_iff_ne_top.mpr (stamped x hx)⟩, hres⟩
   have heq : equivocators {x | x ∈ A.pool σ} ⊆ equivocators (voteView A Φ σ ⊤).votes :=
     equivocators_mono fun x hx => hfull x hx
   -- a counted vote of the merged view is held, or its validator equivocates in the pool
@@ -217,7 +194,7 @@ theorem merged_opponents : MergedOpponents sp := by
     simp only [resolutionTime, hl]
     split_ifs with hlt
     · omega
-    · exact max_lt (lt_top_iff_ne_top.mpr (h.stamped σ x hx'))
+    · exact max_lt (lt_top_iff_ne_top.mpr (stamped x hx'))
         (hH'r ▸ (hle H' hH').trans_lt (etime_lt_top _))
   · exact Or.inl (heq (hxi ▸ hx'))
 
