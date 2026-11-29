@@ -1,5 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Setting
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ETimeOrder
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -91,9 +92,8 @@ private theorem admitVote_stamp_ne {A : ACState sp.n} {t : Time} {v w : Vote sp.
 private theorem optimistic_pool_stamp (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).pool = A.pool ∧
       (optimisticConfirmation sp A Φ t).voteStamp = A.voteStamp := by
-  unfold optimisticConfirmation updateLatestConfirmed; split
-  · exact ⟨rfl, rfl⟩
-  · split_ifs <;> exact ⟨rfl, rfl⟩
+  rw [optimisticConfirmation_state]
+  exact ⟨rfl, rfl⟩
 
 /-- **A vote of another slot that the state after a vote branch holds, the branch's read point
 held**, with its stamp, whether or not the node may vote in the slot. With the unlock given. -/

@@ -29,10 +29,7 @@ private theorem add_mul_delta_lt {x a b : Time} (h : a < b) : x + a * sp.Δ < x 
 
 private theorem optimistic_stamp (A : AC.ACState sp.n) (Φ : AC.Frm sp.n (List (FG.Att sp.n)))
     (t : Time) : (AC.optimisticConfirmation sp A Φ t).blockStamp = A.blockStamp := by
-  unfold AC.optimisticConfirmation AC.updateLatestConfirmed
-  split
-  · rfl
-  · split_ifs <;> rfl
+  exact AC.optimistic_blockStamp A Φ t
 
 /-- At an honest slot-`(s+1)` vote, the voter's restarts up to the vote were at or before `t_s`,
 and the vote is cast from `t_{s+1} = t_s + 4Δ` on. -/

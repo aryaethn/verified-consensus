@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ConfirmationLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WriteMode
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Later
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.LockFloorGlobal
@@ -55,19 +57,9 @@ private theorem updateConfirmation_slow_lock_of {FGP : Type} {sp : ACParams} {A 
   obtain ⟨X, hX⟩ := exists_deepest hΦ hSt ⟨C, hCS⟩
   have hXS := (deepest_mem hX).1
   refine ⟨X, hSt hXS, anc_deepest hΦ hSt hch hX C hCS, hXS.1.1.2.2, ?_⟩
-  have hlocks : ∀ A₂ : ACState sp.n, A₂.locks = A.locks →
-      (⟨(Φ.viableAncestor X).root, s, false, s + sp.k⟩ : Lock) ∈ addLocks sp A₂.locks Φ t s
-        {p | (∃ B, deepest Φ {B | B ∈ {B | B ∈ confirmationPath sp Φ D ∧
-            ¬ conflictsWithLock sp A.locks Φ t B} ∧ FastTest sp A Φ s B} = some B ∧
-            p = (B.root, true, fastExpiry sp A₂.locks Φ t s)) ∨
-          (∃ B, deepest Φ S = some B ∧ p = (B.root, false, s + sp.k))} := by
-    intro A₂ hA₂
-    exact ⟨⟨X.root, s, false, s + sp.k⟩, Or.inr ⟨_, Or.inr ⟨X, hX, rfl⟩, rfl⟩, X, hSt hXS, rfl,
-      hlive, rfl⟩
-  simp only [updateConfirmation, hD]
-  split_ifs
-  · exact hlocks _ rfl
-  · exact hlocks _ (updateLatestConfirmed_keeps_locks _ _ _)
+  rw [updateConfirmation_locks_of_some hD]
+  exact ⟨⟨X.root, s, false, s + sp.k⟩,
+    Or.inr ⟨_, mem_newLocksM.2 (Or.inr ⟨X, hX, rfl⟩), rfl⟩, X, hSt hXS, rfl, hlive, rfl⟩
 
 /-- **Effective slow formation**: with `C` a candidate of `viable_ancestor` and unvetoed, the stored
 slow block extends `C` (`anc_viableAncestor_of_candidate`). -/

@@ -95,10 +95,10 @@ theorem readPoint_locks_below_storedU
   obtain ⟨l₁, hl₁, hs₁, -, -, B₁, hB₁, hB₁r, B', hB', hB'r, hA⟩ := hlaw.movesBack hΦ l' hl'
   rcases hP with rfl | ⟨A, rfl, hAl⟩
   · exact ⟨l₁, hl₁, hs₁, B₁, hB₁, hB₁r, B', hB', hB'r, hA⟩
-  unfold optimisticConfirmation at hl₁
-  split at hl₁
-  · exact ⟨l₁, hAl ▸ hl₁, hs₁, B₁, hB₁, hB₁r, B', hB', hB'r, hA⟩
-  rw [updateLatestConfirmed_keeps_locks] at hl₁
+  rcases hsel : optimisticSelect sp A ℓ.frame (tr.time i) with _ | B
+  · rw [optimisticConfirmation_locks_of_none hsel] at hl₁
+    exact ⟨l₁, hAl ▸ hl₁, hs₁, B₁, hB₁, hB₁r, B', hB', hB'r, hA⟩
+  rw [optimisticConfirmation_locks_of_some hsel] at hl₁
   obtain ⟨l₂, hl₂, hs₂, -, -, B₂, hB₂, hB₂r, B₁', hB₁', hB₁'r, hA'⟩ :=
     ((locks_move_back sp) FGP ℓ.frame A.locks (tr.time i) hΦ).2.1 _ _ l₁ hl₁
   rcases hl₂ with hl₂ | ⟨p, hp, rfl⟩
@@ -164,11 +164,10 @@ theorem readPoint_locks_provenance_strict {proposer : Nat → Fin sp.n}
   refine ⟨B', hB', hB'r, ?_⟩
   rcases hP with rfl | ⟨A, rfl, hAl, hpt, hrcpt⟩
   · exact Or.inl ⟨l₁, hl₁, B₁, hB₁, hB₁r, hA⟩
-  unfold optimisticConfirmation at hl₁
-  split at hl₁
-  · exact Or.inl ⟨l₁, hAl ▸ hl₁, B₁, hB₁, hB₁r, hA⟩
-  rename_i B hsel
-  rw [updateLatestConfirmed_keeps_locks] at hl₁
+  rcases hsel : optimisticSelect sp A ℓ.frame (tr.time i) with _ | B
+  · rw [optimisticConfirmation_locks_of_none hsel] at hl₁
+    exact Or.inl ⟨l₁, hAl ▸ hl₁, B₁, hB₁, hB₁r, hA⟩
+  rw [optimisticConfirmation_locks_of_some hsel] at hl₁
   obtain ⟨l₂, hl₂, -, -, -, B₂, hB₂, hB₂r, B₁', hB₁', hB₁'r, hA'⟩ :=
     ((locks_move_back sp) FGP ℓ.frame A.locks (tr.time i) hΦ).2.1 _ _ l₁ hl₁
   obtain rfl : B₁' = B₁ := hΦ.coherent.1 hB₁' hB₁ (hB₁'r.trans hB₁r.symm)

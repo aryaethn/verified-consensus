@@ -267,12 +267,12 @@ theorem older_locks_compatible_after_unlock_branch {ini : Fin sp.n → ACState s
       obtain ⟨Y, hY, hYr⟩ := hrb l hl
       exact ⟨Y, hY, hYr, hA l hl hls Y hY hYr⟩
     rw [hp] at hl
-    unfold optimisticConfirmation at hl
-    split at hl
-    · rw [admitVote_locks_eq] at hl
+    rcases hsel : optimisticSelect sp (admitVote sp R (tr.time j) e.msg) ell.frame
+        (tr.time j) with _ | B
+    · rw [optimisticConfirmation_locks_of_none hsel, admitVote_locks_eq] at hl
       obtain ⟨Y, hY, hYr⟩ := hrb l hl
       exact ⟨Y, hY, hYr, hA l hl hls Y hY hYr⟩
-    · rw [updateLatestConfirmed_keeps_locks] at hl
+    · rw [optimisticConfirmation_locks_of_some hsel] at hl
       obtain ⟨l₀, hl₀, hsl, _, _, X, hX, hXr, Y, hY, hYr, hYX⟩ :=
         ((locks_move_back sp) FGP ell.frame _ (tr.time j) hPhi).2.1 _ _ l hl
       rcases hl₀ with hl₀ | ⟨p, hp, rfl⟩

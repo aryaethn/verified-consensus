@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ConfirmationLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WriteMode
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Prot
@@ -499,18 +501,9 @@ theorem fastLock_mem_updateConfirmation_of_select {FGP : Type} {A : AC.ACState s
     congr 1
     ext X
     simp only [Set.mem_ofPred_eq, and_assoc]
-  unfold AC.updateConfirmation
-  simp only [hconf]
-  have hlocks : (if AC.conflictsWithLock sp A.locks Φ t C then
-      { A with saved := Function.update A.saved (s : Int) (some C.root) }
-      else AC.updateLatestConfirmed sp
-        { A with saved := Function.update A.saved (s : Int) (some C.root) } Φ C).locks =
-      A.locks := by
-    split_ifs <;> simp only [AC.updateLatestConfirmed_keeps_locks]
-  simp only [Option.map_some] at *
-  rw [hlocks]
+  rw [AC.updateConfirmation_locks_of_some hconf]
   exact ⟨_, AC.le_fastExpiry sp _ Φ t s hcap hs, ⟨D.root, s, true, _⟩,
-    Or.inr ⟨_, Or.inl ⟨D, hD', rfl⟩, rfl⟩, D, hDt, rfl,
+    Or.inr ⟨_, AC.mem_newLocksM.2 (Or.inl ⟨rfl, D, hD', rfl⟩), rfl⟩, D, hDt, rfl,
     hlive.trans (AC.le_fastExpiry sp _ Φ t s hcap hs), rfl⟩
 
 /-- The AC post-state of an honest update is the update-confirmation result. -/

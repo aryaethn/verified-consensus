@@ -77,11 +77,8 @@ private theorem grow_blockReceipt (A : ACState sp.n) (t : Time) (B : Blk sp.n FG
 
 private theorem grow_optimistic (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     Grow t A (optimisticConfirmation sp A Φ t) := by
-  unfold optimisticConfirmation
-  split
-  · exact Grow.of_eq rfl rfl
-  · rw [updateLatestConfirmed_state]
-    exact Grow.of_eq rfl rfl
+  rw [optimisticConfirmation_state]
+  exact Grow.of_eq rfl rfl
 
 private theorem grow_updateConfirmation (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
     (s : Nat) : Grow t A (updateConfirmationM sp wm A Φ t s) := by
@@ -591,9 +588,8 @@ theorem restartTime_of_castAtU
     intro A t v; rw [admitVote_state]
   have h₂ : ∀ (A : ACState sp.n) (Φ : Frm sp.n FGP) t,
       (optimisticConfirmation sp A Φ t).restartTime = A.restartTime := by
-    intro A Φ t; unfold optimisticConfirmation updateLatestConfirmed; split
-    · rfl
-    · split_ifs <;> rfl
+    intro A Φ t
+    exact (optimistic_keeps A Φ t).2
   rw [post_of_castAtU hr hy hc, h₂, h₁]
 
 /-- The pools at a state where an honest node runs the optimistic check are kept by the call. With

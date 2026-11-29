@@ -5,6 +5,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.LockFloorGlobal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ConfirmationLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WriteMode
 
 public section
 
@@ -48,11 +50,9 @@ theorem fastLock_mem_updateConfirmation_floor {A : ACState sp.n} {Φ : Frm sp.n 
       have hne' : D' ≠ P := fun h => hne (congrArg some h)
       rcases hmax D' ⟨hD'.1.1, hD'.2⟩ hne' with h₁ | ⟨h₁, h₂⟩ <;>
         rcases hmax' P ⟨⟨hPp, hnv⟩, hPf⟩ (Ne.symm hne') with h₃ | ⟨h₃, h₄⟩ <;> omega
-  unfold updateConfirmation
-  simp only [hconf]
-  rw [ite_eq_right hnv, updateLatestConfirmed_keeps_locks]
+  rw [updateConfirmation_locks_of_some hconf]
   exact ⟨_, le_fastExpiry sp _ Φ t u hcap hu, ⟨P.root, u, true, _⟩,
-    Or.inr ⟨_, Or.inl ⟨P, hD, rfl⟩, rfl⟩, P, hPt, rfl,
+    Or.inr ⟨_, mem_newLocksM.2 (Or.inl ⟨rfl, P, hD, rfl⟩), rfl⟩, P, hPt, rfl,
     hlive.trans (le_fastExpiry sp _ Φ t u hcap hu), by rw [hva]⟩
 
 end Consensus.Goldilocks.AC

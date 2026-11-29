@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.CommitteeRun
 
 public section
@@ -31,15 +32,11 @@ private def VoteSpec (x : Fin sp.n) (Φ : Frm sp.n FGP) (t : Time) (e : Em sp FG
 
 private theorem updateLatestConfirmed_blockStamp (A : ACState sp.n) (Φ : Frm sp.n FGP)
     (C : Blk sp.n FGP) : (updateLatestConfirmed sp A Φ C).blockStamp = A.blockStamp := by
-  unfold updateLatestConfirmed
-  split_ifs <;> rfl
+  rw [updateLatestConfirmed_state]
 
 theorem optimistic_blockStamp (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).blockStamp = A.blockStamp := by
-  unfold optimisticConfirmation
-  split
-  · rfl
-  · exact updateLatestConfirmed_blockStamp _ _ _
+  rw [optimisticConfirmation_state]
 
 /-- Every emission of `try_vote` is a vote of `VoteSpec`. -/
 private theorem tryVote_emits

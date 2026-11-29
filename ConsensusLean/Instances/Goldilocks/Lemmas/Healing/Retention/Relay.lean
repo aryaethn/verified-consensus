@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Defs
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 
 public section
 
@@ -83,10 +84,8 @@ theorem readPoint_pool_of_ne {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U
       (AC.optimisticConfirmation sp A ℓ.frame (T.time i)).pool = A.pool ∧
         (AC.optimisticConfirmation sp A ℓ.frame (T.time i)).voteStamp = A.voteStamp := by
     intro A
-    unfold AC.optimisticConfirmation AC.updateLatestConfirmed
-    split
-    · exact ⟨rfl, rfl⟩
-    · split_ifs <;> exact ⟨rfl, rfl⟩
+    rw [AC.optimisticConfirmation_state]
+    exact ⟨rfl, rfl⟩
   rw [(hopt _).1, (hopt _).2]
   unfold AC.admitVote
   split_ifs

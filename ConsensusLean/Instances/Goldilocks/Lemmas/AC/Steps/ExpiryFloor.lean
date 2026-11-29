@@ -96,10 +96,10 @@ theorem LocksWF.addLocks {L : Set Lock} (h : LocksWF sp L) (Φ : Frm sp.n FGP) (
 /-- The optimistic confirmation keeps `LocksWF` (its lock has expiry `fastExpiry`). -/
 theorem LocksWF.optimisticConfirmation {A : ACState sp.n} (h : LocksWF sp A.locks)
     (Φ : Frm sp.n FGP) (t : Time) : LocksWF sp (AC.optimisticConfirmation sp A Φ t).locks := by
-  unfold AC.optimisticConfirmation
-  split
-  · exact h
-  · rw [updateLatestConfirmed_keeps_locks]
+  cases hsel : optimisticSelect sp A Φ t with
+  | none => rwa [optimisticConfirmation_locks_of_none hsel]
+  | some B =>
+    rw [optimisticConfirmation_locks_of_some hsel]
     refine h.addLocks Φ t _ fun p hp => ?_
     rw [Set.mem_singleton_iff] at hp
     subst hp

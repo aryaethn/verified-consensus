@@ -139,10 +139,7 @@ private theorem admitVote_fields (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
 private theorem optimistic_fields (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).blockStamp = A.blockStamp ∧
       (optimisticConfirmation sp A Φ t).restartTime = A.restartTime := by
-  unfold optimisticConfirmation updateLatestConfirmed
-  split
-  · exact ⟨rfl, rfl⟩
-  · split_ifs <;> exact ⟨rfl, rfl⟩
+  exact ⟨optimistic_blockStamp A Φ t, (optimistic_keeps A Φ t).2⟩
 
 private theorem blockReceipt_blockStamp (A : ACState sp.n) (t : Time) (B : Blk sp.n FGP) :
     (blockReceipt sp A t B).blockStamp = Function.update A.blockStamp B.root (ETime.of t) :=

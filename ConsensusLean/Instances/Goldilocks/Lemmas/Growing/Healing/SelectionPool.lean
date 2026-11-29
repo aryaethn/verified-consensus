@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.R
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.SupplierFrames
+import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FreshLock
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.HalfCommittee
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -74,11 +75,7 @@ theorem update_selection_of_confirmation_at
     rw [hslot]
     simp only [hj, not_true_eq_false, hn1, hc2, ↓reduceIte, Nat.add_sub_cancel]
   refine ⟨hpost, ?_⟩
-  rw [hpost]
-  unfold AC.updateConfirmation
-  simp only [hconf, hnv, ↓reduceIte]
-  simp only [AC.updateLatestConfirmed]
-  split <;> rfl
+  rw [hpost, AC.updateConfirmation_latestConfirmed_of_some hconf hnv]
 
 /-- Early-resolved unanimous votes of the honest slot-`u` committee members and compatible live
 locks determine the honest update. Only the pool's voters at the reading cut are counted: they are
@@ -120,72 +117,19 @@ theorem ready_update_selection_of_pool_core_at
     RunTrace.honestBlocks_upTo_subset hrun.time_mono hd0 (hPhiU₀ hX)
   have hU := Compose.Growing.honest_blocks_coherent hrun hnc
   let A := tr.projAC.state y j
-  let Hv := H (tr.time j)
-  have hKvot : (K.committee u ∩ Hv) ⊆ (AC.voters {v | v ∈ A.pool u}) ∩ Hv := fun v hv => by
-    obtain ⟨vote, hm, he, -⟩ := hpool v hv.2 hv.1
-    exact ⟨⟨vote, hm, he⟩, hv.2⟩
-  have hVK : (AC.voters {v | v ∈ A.pool u}) ⊆ K.committee u := by
-    rintro w ⟨v, hv, rfl⟩
-    exact hP v hv
-  have hFV : Hvᶜ ∩ (AC.voters {v | v ∈ A.pool u}) ⊆ K.committee u ∩ Hvᶜ := fun w hw =>
-    ⟨hVK hw.2, hw.1⟩
-  have hsplitK : (K.committee u ∩ Hv).ncard + (K.committee u ∩ Hvᶜ).ncard = sp.committeeSize := by
-    rw [← hsize, Set.inter_comm (K.committee u) Hvᶜ, ← Set.sdiff_eq_compl_inter]
-    exact Set.ncard_inter_add_ncard_sdiff_eq_ncard _ _ (Set.toFinite _)
-  have hsplitV : ((AC.voters {v | v ∈ A.pool u}) ∩ Hv).ncard +
-      (Hvᶜ ∩ (AC.voters {v | v ∈ A.pool u})).ncard = (AC.voters {v | v ∈ A.pool u}).ncard := by
-    rw [← Set.sdiff_eq_compl_inter]
-    exact Set.ncard_inter_add_ncard_sdiff_eq_ncard _ _ (Set.toFinite _)
-  have hKle := Set.ncard_le_ncard hKvot
-  have hcs2' : 2 * (K.committee u ∩ Hvᶜ).ncard < sp.committeeSize := hcs2
-  have hFle := Set.ncard_le_ncard hFV
-  have hVHle : ((AC.voters {v | v ∈ A.pool u}) ∩ Hv).ncard ≤ (K.committee u ∩ Hv).ncard :=
-    Set.ncard_le_ncard (fun w hw => ⟨hVK hw.1, hw.2⟩)
-  have hscore : (K.committee u ∩ Hv).ncard ≤ AC.confirmationScore sp A ell.frame u P := by
-    unfold AC.confirmationScore
-    apply Set.ncard_le_ncard (ht := Set.toFinite _)
-    intro v hv
-    obtain ⟨vote, hm, he, hh, hres, huniq⟩ := hpool v hv.2 hv.1
-    refine ⟨?_, vote, ⟨hm, hres⟩, he, ?_, P, hPt, hh.symm, .refl⟩
-    · rintro ⟨x, hx, z, hz, hne, hxv, hzv⟩
-      exact hne ((huniq x hx hxv).trans (huniq z hz hzv).symm)
-    · have hm' : vote ∈ ((tr.projAC.upTo (tr.time j)).state y j).pool u := by
-        simpa only [Trace.upTo_state tr.projAC y (fun _ hk => hrun.time_mono hk.le)] using hm
-      exact_mod_cast AC.state_pool_slotU sp hr.toU (fun _ => (hrun.upTo hd0).vstart _) hy j u
-        vote hm'
-  have hconf : AC.getConfirmation sp A ell.frame u = some P := by
-    unfold AC.getConfirmation
-    have hPS : P ∈ {B | B ∈ ell.frame.tree ∧ ell.frame.Anc ell.frame.F B ∧
-        (AC.voters {v | v ∈ A.pool u}).ncard < 2 * AC.confirmationScore sp A ell.frame u B} :=
-      ⟨hPt, hPhi.rooted.2 P hPt, by omega⟩
-    have hall : ∀ B ∈ {B | B ∈ ell.frame.tree ∧ ell.frame.Anc ell.frame.F B ∧
-        (AC.voters {v | v ∈ A.pool u}).ncard < 2 * AC.confirmationScore sp A ell.frame u B},
-        ell.frame.Anc B P := by
-      rintro B ⟨hBt, -, hmaj⟩
-      by_contra hBP
-      unfold AC.confirmationScore at hmaj
-      dsimp only at hmaj
-      refine absurd hmaj (not_lt.2 (le_trans (Nat.mul_le_mul_left 2
-        (Set.ncard_le_ncard (t := Hvᶜ ∩ (AC.voters {v | v ∈ A.pool u})) ?_)) (by omega)))
-      rintro v ⟨-, x, ⟨hx, -⟩, rfl, -, R, hR, hRr, hBR⟩
-      refine ⟨fun hv => ?_, x, hx, rfl⟩
-      obtain ⟨vote, -, -, hh, -, huniq⟩ := hpool _ hv (hP x hx)
-      obtain rfl := huniq x hx rfl
-      obtain rfl : R = P := hPhi.coherent.1 hR hPt (hRr.trans hh)
-      exact hBP hBR
-    obtain ⟨D, hD⟩ := AC.exists_deepest hPhi (fun B hB => hB.1) ⟨P, hPS⟩
-    have hDP := hall D (AC.deepest_mem hD).1
-    have hPD := AC.anc_deepest hPhi (fun B hB => hB.1)
-      (fun B hB C hC => AC.anc_total hPhi.coherent (hall B hB) (hall C hC)) hD P hPS
-    rw [hD, Anc.antisymm hPhi.coherent hDP hPD]
+  have hslots : ∀ vote ∈ A.pool u, vote.slot = u := by
+    intro vote hm
+    have hm' : vote ∈ ((tr.projAC.upTo (tr.time j)).state y j).pool u := by
+      simpa only [Trace.upTo_state tr.projAC y (fun _ hk => hrun.time_mono hk.le)] using hm
+    exact AC.state_pool_slotU sp hr.toU (fun _ => (hrun.upTo hd0).vstart _) hy j u vote hm'
+  obtain ⟨hconf, hfast⟩ := AC.confirmation_of_unanimous_early_pool hPhi hPt hPg K hsize hP
+    hcs2 hslots hpool
   have hnv : ¬ AC.conflictsWithLock sp A.locks ell.frame (tr.time j) P := by
     apply AC.not_conflictsWithLock_of_forall
     intro L hL
     rcases hlocks L hL with h | h
     · exact Or.inr (AC.anc_tree_of_anc_U hU hPhi hPhiU hL.1 h hPt)
     · exact Or.inl (AC.anc_tree_of_anc_U hU hPhi hPhiU hPt h hL.1)
-  have hfast : AC.fastSelect sp A ell.frame u P = some P :=
-    AC.fastSelect_eq_result hPhi hPt hPg (by unfold AC.FastTest; omega)
   exact ⟨hconf, hnv, hfast, update_selection_of_confirmation_at hrun hnc hy hu hconf hnv⟩
 
 /-- The finite-reset wrapper supplies execution, no collisions, and at the slot-`u` committee

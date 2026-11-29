@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.RecordWrites
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Emission
@@ -49,14 +50,8 @@ private theorem optimisticConfirmation_recAbove {A : AC.ACState sp.n} {Φ : AC.F
     {t : Time} {P : AC.Blk sp.n FGP} (hsel : AC.optimisticSelect sp A Φ t = some P) :
     RecAbove Φ P (AC.optimisticConfirmation sp A Φ t).latestConfirmed := by
   have hPt := AC.optimisticSelect_mem_tree hsel
-  unfold AC.optimisticConfirmation
-  rw [hsel]
-  dsimp only
-  unfold AC.updateLatestConfirmed
-  split_ifs with h
-  · obtain ⟨E, hE, hEr, hPE⟩ := h
-    exact ⟨E, hE, hEr, hPE⟩
-  · exact ⟨P, hPt, rfl, Relation.ReflTransGen.refl⟩
+  rw [AC.optimisticConfirmation_latestConfirmed_of_some hsel]
+  exact AC.updateLatestConfirmed_recAbove hPt
 
 end Record
 

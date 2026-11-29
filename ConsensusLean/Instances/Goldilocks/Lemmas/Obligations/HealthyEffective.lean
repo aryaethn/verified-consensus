@@ -11,6 +11,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Record
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Head
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 
 public section
 
@@ -213,10 +214,7 @@ theorem effective_record_after_update
   obtain ⟨ell', hu', hC, -⟩ := hR
   have heq : ell' = ell := Option.some.inj (hu'.1.2.symm.trans hu.1.2)
   subst ell'
-  rw [post_of_update hr hy hu]
-  unfold AC.updateConfirmation
-  simp only [hC]
-  rw [ite_eq_right hnv]
+  rw [post_of_update hr hy hu, AC.updateConfirmation_latestConfirmed_of_some hC hnv]
   exact (effective_record_update_slot_growth (sp := sp) hΦ (AC.deepest_mem hC).1.1).1
 
 /-- A head certificate is checked at the actual read clock. Floor coverage also

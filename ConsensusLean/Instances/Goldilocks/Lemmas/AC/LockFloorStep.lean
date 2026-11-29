@@ -6,6 +6,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ConfirmationLocks
 
 public section
 
@@ -124,10 +125,10 @@ theorem floor_optimisticConfirmation {A : ACState sp.n} (hΦ : FrameOK Φ) (hB0 
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
     ∃ l ∈ (optimisticConfirmation sp A Φ t).locks, l.slot = j ∧ m ≤ l.expiry ∧
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  unfold optimisticConfirmation
-  split
-  · exact h
-  · rw [updateLatestConfirmed_keeps_locks]
+  cases hsel : optimisticSelect sp A Φ t with
+  | none => rwa [optimisticConfirmation_locks_of_none hsel]
+  | some B =>
+    rw [optimisticConfirmation_locks_of_some hsel]
     exact floor_addLocks hΦ hB0 hva0 hk h
 
 /-- The confirmation update keeps the floor. -/
@@ -137,14 +138,10 @@ theorem floor_updateConfirmation {A : ACState sp.n} {s : Nat} (hΦ : FrameOK Φ)
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
     ∃ l ∈ (updateConfirmation sp A Φ t s).locks, l.slot = j ∧ m ≤ l.expiry ∧
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  unfold updateConfirmation
-  dsimp only
-  split
-  · exact h
-  · split_ifs <;>
-      first
-      | exact floor_addLocks hΦ hB0 hva0 hk h
-      | (rw [updateLatestConfirmed_keeps_locks]; exact floor_addLocks hΦ hB0 hva0 hk h)
+  rcases hC : getConfirmation sp A Φ s with _ | C
+  · rwa [updateConfirmation_locks_of_none hC]
+  · rw [updateConfirmation_locks_of_some hC]
+    exact floor_addLocks hΦ hB0 hva0 hk h
 
 /-- `try_vote` keeps the floor when `unlock` at the merged vote view of its input keeps `B₀`. -/
 theorem floor_tryVote (self : Fin sp.n) {A : ACState sp.n} (hΦ : FrameOK Φ)

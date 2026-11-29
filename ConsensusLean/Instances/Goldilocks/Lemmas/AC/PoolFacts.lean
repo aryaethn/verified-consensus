@@ -60,10 +60,7 @@ private theorem updateLatestConfirmed_pool_eq (A : ACState sp.n) (Φ : Frm sp.n 
 
 theorem optimistic_pool_eq (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).pool = A.pool := by
-  unfold optimisticConfirmation
-  split
-  · rfl
-  · exact updateLatestConfirmed_pool_eq _ _ _
+  rw [optimisticConfirmation_state]
 
 theorem updateConfirmation_pool_eq (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
     (s : Nat) : (updateConfirmation sp A Φ t s).pool = A.pool := by
@@ -267,10 +264,7 @@ private theorem updateLatestConfirmed_vs (A : ACState sp.n) (Φ : Frm sp.n FGP)
 
 private theorem optimistic_vs (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).voteStamp = A.voteStamp := by
-  unfold optimisticConfirmation
-  split
-  · rfl
-  · exact updateLatestConfirmed_vs _ _ _
+  rw [optimisticConfirmation_state]
 
 private theorem updateConfirmation_vs (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
     (s : Nat) : (updateConfirmation sp A Φ t s).voteStamp = A.voteStamp := by

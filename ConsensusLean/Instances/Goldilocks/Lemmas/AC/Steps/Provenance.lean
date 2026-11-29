@@ -78,10 +78,10 @@ theorem FromP.of_optimistic (hU : Coherent U) (hΦ : FrameOK Φ) (hΦU : Φ.tree
     FromP U A.locks (optimisticConfirmation sp A Φ t).locks
       (fun s f B => ∃ D ∈ Φ.tree, B = Φ.viableAncestor D ∧
         f = true ∧ s = sp.slot t ∧ optimisticSelect sp A Φ t = some D) := by
-  unfold optimisticConfirmation
   rcases h : optimisticSelect sp A Φ t with _ | B
-  · exact FromP.of_eq rfl
-  · rw [updateLatestConfirmed_keeps_locks]
+  · rw [optimisticConfirmation_locks_of_none h]
+    exact FromP.of_eq rfl
+  · rw [optimisticConfirmation_locks_of_some h]
     refine FromP.of_addLocks hU hΦ hΦU rfl fun r f e hr => ?_
     simp only [Set.mem_singleton_iff, Prod.mk.injEq] at hr
     obtain ⟨rfl, rfl, -⟩ := hr

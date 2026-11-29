@@ -185,9 +185,7 @@ private theorem vs_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
 
 private theorem vs_optimistic (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).votedSlot = A.votedSlot := by
-  unfold optimisticConfirmation updateLatestConfirmed; split
-  · rfl
-  · split_ifs <;> rfl
+  exact (optimistic_keeps A Φ t).1
 
 private theorem vs_blockReceipt (A : ACState sp.n) (t : Time) (B : Blk sp.n FGP) :
     (blockReceipt sp A t B).votedSlot = A.votedSlot :=

@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.HealthyEffec
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Record
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 
 public section
 
@@ -60,11 +61,9 @@ theorem late_reader_record_cover
         | some E' => exact congrArg some (hΦ.coherent.1 (AC.lookup_eq_some he).1 hE
             ((AC.lookup_eq_some he).2.trans hEr.symm))
       rw [post_of_update hr hy hu]
-      unfold AC.updateConfirmation
-      simp only [hCR]
       change AC.conflictsWithLock sp (tr.projAC.state y c).locks ell.frame
         (tr.projAC.time c) C at hnv
-      rw [ite_eq_left hnv]
+      rw [AC.updateConfirmation_latestConfirmed_of_veto hCR hnv]
       change Anc (tr.HonestBlocks H) B
         ((AC.lookup ell.frame (tr.projAC.state y c).latestConfirmed).getD ell.frame.F)
       rw [hlookup]

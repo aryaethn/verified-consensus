@@ -35,10 +35,7 @@ theorem admitVote_restartTime (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
 
 private theorem optimistic_restartTime (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).restartTime = A.restartTime := by
-  unfold optimisticConfirmation
-  split
-  · rfl
-  · exact (updateLatestConfirmed_keeps _ Φ _).2
+  exact (optimistic_keeps A Φ t).2
 
 /-- `try_vote` with the unlock given keeps the restart time. -/
 theorem tryVote_restartTimeWith
@@ -70,10 +67,7 @@ theorem onTick_restartTimeWith
 
 theorem optimistic_pool (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).pool = A.pool := by
-  unfold optimisticConfirmation updateLatestConfirmed
-  split
-  · rfl
-  · split_ifs <;> rfl
+  exact optimistic_pool_eq A Φ t
 
 /-! ## Over an AC trace -/
 

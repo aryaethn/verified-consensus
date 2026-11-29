@@ -1,6 +1,8 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ConfirmationLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WriteMode
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Goldilocks
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Projection
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Confirmation
@@ -45,14 +47,9 @@ theorem effective_record_update_slot_growth
       exact congrArg some (hΦ.coherent.1 hC hD hr)
   have hanc : Φ.Anc P
       ((AC.lookup Φ (AC.updateLatestConfirmed sp A Φ P).latestConfirmed).getD Φ.F) := by
-    unfold AC.updateLatestConfirmed
-    split_ifs with hg
-    · obtain ⟨C, hC, hr, hPC⟩ := hg
-      rw [← hr, lookup_self C hC]
-      exact hPC
-    · change Φ.Anc P ((AC.lookup Φ P.root).getD Φ.F)
-      rw [lookup_self P hP]
-      exact .refl
+    obtain ⟨C, hC, hr, hPC⟩ := AC.updateLatestConfirmed_recAbove (A := A) hP
+    rw [← hr, lookup_self C hC]
+    exact hPC
   refine ⟨hanc, ?_⟩
   by_cases he : (AC.lookup Φ (AC.updateLatestConfirmed sp A Φ P).latestConfirmed).getD Φ.F = P
   · exact Or.inl he
@@ -94,19 +91,15 @@ theorem candidate_after_fast_update {A : AC.ACState sp.n} {Phi : AC.Frm sp.n FGP
     (hcap : ∀ l ∈ A.locks, l.expiry ≤ l.slot + sp.k) :
     P ∈ AC.toFGCandidates sp (AC.updateConfirmation sp A Phi t u) Phi t := by
   have hself : Phi.viableAncestor P = P := AC.viableAncestor_self hPhi hPv.1 (Or.inl hPv)
-  -- Unvetoed, so the filtered fast selection is the raw one; its expiry is still live.
   have hD := deepest_of_subset (S := {B | B ∈ {B | B ∈ AC.confirmationPath sp Phi P ∧
       ¬ AC.conflictsWithLock sp A.locks Phi t B} ∧ AC.FastTest sp A Phi u B}) hfast
     (fun B hB => ⟨hB.1.1, hB.2⟩)
     ⟨⟨(AC.deepest_mem hfast).1.1, hnv⟩, (AC.deepest_mem hfast).1.2⟩
   have hlock : ∃ e, sp.slot t ≤ e ∧ (⟨P.root, u, true, e⟩ : AC.Lock) ∈
       (AC.updateConfirmation sp A Phi t u).locks := by
-    unfold AC.updateConfirmation
-    simp only [hconf]
-    rw [ite_eq_right hnv]
-    rw [AC.updateLatestConfirmed_keeps_locks]
+    rw [AC.updateConfirmation_locks_of_some hconf]
     exact ⟨_, AC.slot_le_fastExpiry sp _ _ _ _ hcap hage, ⟨P.root, u, true, _⟩,
-      Or.inr ⟨_, Or.inl ⟨P, hD, rfl⟩, rfl⟩, P, hPv.1, rfl,
+      Or.inr ⟨_, AC.mem_newLocksM.2 (Or.inl ⟨rfl, P, hD, rfl⟩), rfl⟩, P, hPv.1, rfl,
       AC.slot_le_fastExpiry sp _ _ _ _ hcap hage, by rw [hself]⟩
   obtain ⟨e, he, hlock⟩ := hlock
   exact ⟨hPv, ⟨P.root, u, true, e⟩, ⟨⟨P.root, u, true, e⟩, hlock, P, hPv.1, rfl, he,

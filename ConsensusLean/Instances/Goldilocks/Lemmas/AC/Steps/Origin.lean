@@ -270,10 +270,10 @@ private theorem lock_write_readPoint (hr : ACLocalRun (goldilocksAC sp FGP) H U 
       ∃ L ∈ U, L.root = l.block ∧ Anc U L D := by
     rcases hP with rfl | ⟨A, hA, rfl, hAl⟩
     · exact hstored
-    unfold optimisticConfirmation
     rcases hsel : optimisticSelect sp A ell.frame (tr.time i) with _ | D
-    · exact hAl ▸ hstored
-    rw [updateLatestConfirmed_keeps_locks]
+    · rw [optimisticConfirmation_locks_of_none hsel]
+      exact hAl ▸ hstored
+    rw [optimisticConfirmation_locks_of_some hsel]
     apply transfer (((locks_move_back sp) FGP ell.frame A.locks (tr.time i) hPhi.1).2.1 _ _)
     rintro l (hl | ⟨p, hp, rfl⟩)
     · exact hstored l (hAl ▸ hl)
@@ -397,10 +397,9 @@ private theorem good_optimistic (hU : Coherent U) {Φ : Frm sp.n FGP} (hΦ : Fra
     (hnew : ∀ D, optimisticSelect sp A Φ t = some D →
       ∀ e, Good tr H U y i ⟨D.root, sp.slot t, true, e⟩) :
     ∀ l ∈ (optimisticConfirmation sp A Φ t).locks, s ≤ l.slot → Good tr H U y i l := by
-  unfold optimisticConfirmation
   rcases hD : optimisticSelect sp A Φ t with _ | D
-  · exact h
-  · rw [updateLatestConfirmed_keeps_locks]
+  · rwa [optimisticConfirmation_locks_of_none hD]
+  · rw [optimisticConfirmation_locks_of_some hD]
     refine good_movesBack hU hΦU (((locks_move_back sp) FGP Φ A.locks t hΦ).2.1 _ _) ?_
     rintro l (hl | ⟨p, hp, rfl⟩) hs
     · exact h l hl hs
@@ -508,10 +507,10 @@ theorem readPoint_lock_slot_leU
   have hPl : ∀ l ∈ P.locks, l.slot ≤ sp.slot (tr.time i) := by
     rcases hP with rfl | ⟨A, -, rfl, hAl⟩
     · exact hS
-    · unfold optimisticConfirmation
-      rcases optimisticSelect sp A ℓ.frame (tr.time i) with _ | D
-      · exact hAl ▸ hS
-      · rw [updateLatestConfirmed_keeps_locks]
+    · rcases hsel : optimisticSelect sp A ℓ.frame (tr.time i) with _ | D
+      · rw [optimisticConfirmation_locks_of_none hsel]
+        exact hAl ▸ hS
+      · rw [optimisticConfirmation_locks_of_some hsel]
         refine slot_le_movesBack
           (((locks_move_back sp) FGP ℓ.frame A.locks (tr.time i) hΦ).2.1 _ _) ?_
         rintro l (hl | ⟨p, -, rfl⟩)

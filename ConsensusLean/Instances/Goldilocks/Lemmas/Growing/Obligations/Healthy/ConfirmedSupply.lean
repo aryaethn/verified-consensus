@@ -11,6 +11,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.Constant
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.FloorUpdate
 
 public section
 
@@ -41,29 +42,6 @@ private theorem frameOK_state_at
     {i : Nat} (hy : y ∈ H (tr.time i)) : FrameOK (Node.frame (tr.state y i)) := by
   have h := Compose.frameOK_state (hrun.upTo (hrun.time_nonneg i)).toLocalRun hy i
   rwa [RunTrace.upTo_state_of_le hrun.time_mono le_rfl] at h
-
-/-- A fast update writes its fast lock with an expiry of at least `u + 2` (`s + k` or
-`fastExpiry`), so it is live at every `t` of slot at most `u + 2`. -/
-private theorem fastLock_mem_updateConfirmation_floor {FGP : Type} {A : AC.ACState sp.n}
-    {Φ : AC.Frm sp.n FGP} {t : Time} {u : Nat} {P : AC.Blk sp.n FGP} (hPt : P ∈ Φ.tree)
-    (hva : Φ.viableAncestor P = P) (hconf : AC.getConfirmation sp A Φ u = some P)
-    (hnv : ¬ AC.conflictsWithLock sp A.locks Φ t P) (hfast : AC.fastSelect sp A Φ u P = some P)
-    (hage : sp.slot t ≤ u + 2)
-    (hcap : ∀ l ∈ A.locks, l.expiry ≤ l.slot + sp.k) (hu : u ≤ sp.slot t) :
-    ∃ e, u + 2 ≤ e ∧
-      (⟨P.root, u, true, e⟩ : AC.Lock) ∈ (AC.updateConfirmation sp A Φ t u).locks := by
-  have hD := Obligations.UpTo.deepest_of_subset (S := {B | B ∈ {B | B ∈
-      AC.confirmationPath sp Φ P ∧ ¬ AC.conflictsWithLock sp A.locks Φ t B} ∧
-      AC.FastTest sp A Φ u B}) hfast
-    (fun B hB => ⟨hB.1.1, hB.2⟩)
-    ⟨⟨(AC.deepest_mem hfast).1.1, hnv⟩, (AC.deepest_mem hfast).1.2⟩
-  unfold AC.updateConfirmation
-  simp only [hconf]
-  rw [ite_eq_right hnv]
-  rw [AC.updateLatestConfirmed_keeps_locks]
-  exact ⟨_, AC.le_fastExpiry sp _ _ _ _ hcap hu, ⟨P.root, u, true, _⟩,
-    Or.inr ⟨_, Or.inl ⟨P, hD, rfl⟩, rfl⟩, P, hPt, rfl,
-    hage.trans (AC.le_fastExpiry sp _ _ _ _ hcap hu), by rw [hva]⟩
 
 /-- **The fresh fast lock at an actual update.** Every update of slot `u` after the drain, by a
 node honest at it, writes `(P, u, true, e)` for the actual designated proposal `P` of slot `u`,
@@ -122,7 +100,7 @@ theorem operational_update_fresh_lock_at
   rw [RunTrace.upTo_projAC] at hr
   have hwf := AC.locksWF_state hr hp.run.vstart hy j
   rw [Trace.upTo_state tr.projAC y (fun _ hq => hp.run.time_mono hq.le)] at hwf
-  exact fastLock_mem_updateConfirmation_floor hPt (hframe ▸ hva) hconf hnv hfast
+  exact AC.fastLock_mem_updateConfirmation_floor hPt (hframe ▸ hva) hconf hnv hfast
     (by rw [hslot]; exact Nat.le_succ _)
     (fun l hl => hwf.cap hl) (by omega)
 

@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ConfirmationLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WriteMode
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Client
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Locks
@@ -96,16 +98,17 @@ private theorem good_optimistic (hΦ : FrameOK Φ) (hD : Down Φ G) {A : AC.ACSt
     (hnew : ∀ B, AC.optimisticSelect sp A Φ t = some B → R B.root ∧
       ∀ e, G ⟨B.root, sp.slot t, true, e⟩) :
     Good R G (AC.optimisticConfirmation sp A Φ t) := by
-  unfold AC.optimisticConfirmation
   rcases hsel : AC.optimisticSelect sp A Φ t with _ | B
-  · exact h
-  dsimp only
+  · exact ⟨by rw [AC.optimisticConfirmation_latestConfirmed_of_none hsel]; exact h.1, by
+      rw [AC.optimisticConfirmation_locks_of_none hsel]; exact h.2⟩
   have hl := good_addLocks (t := t) (s := sp.slot t)
     (N := {(B.root, true, AC.fastExpiry sp A.locks Φ t (sp.slot t))}) hΦ hD h.2
     (by rintro p rfl; exact (hnew B hsel).2 _)
-  unfold AC.updateLatestConfirmed
-  split_ifs
-  exacts [⟨h.1, hl⟩, ⟨(hnew B hsel).1, hl⟩]
+  refine ⟨?_, by rwa [AC.optimisticConfirmation_locks_of_some hsel]⟩
+  rw [AC.optimisticConfirmation_latestConfirmed_of_some hsel]
+  rcases AC.updateLatestConfirmed_mem (sp := sp) A Φ B with hr | hr
+  · rw [hr]; exact h.1
+  · rw [hr]; exact (hnew B hsel).1
 
 private theorem good_tryVote (hΦ : FrameOK Φ) (hD : Down Φ G) (x : Fin sp.n)
     {A : AC.ACState sp.n} (h : Good R G A) {t : Time}
@@ -136,26 +139,22 @@ private theorem good_updateConfirmation (hΦ : FrameOK Φ) (hD : Down Φ G) {A :
     (hnew : ∀ C, AC.getConfirmation sp A Φ s = some C →
       R C.root ∧ ∀ D ∈ Φ.tree, Φ.Anc D C → ∀ f e, G ⟨D.root, s, f, e⟩) :
     Good R G (AC.updateConfirmation sp A Φ t s) := by
-  unfold AC.updateConfirmation
-  dsimp only
   rcases hC : AC.getConfirmation sp A Φ s with _ | C
-  · exact h
-  dsimp only
+  · exact ⟨by rw [AC.updateConfirmation_latestConfirmed_of_none hC]; exact h.1, by
+      rw [AC.updateConfirmation_locks_of_none hC]; exact h.2⟩
   obtain ⟨hR, hG⟩ := hnew C hC
-  -- a veto keeps the record; the locks are written either way, on blocks of `C`'s path
-  split_ifs with hconf
-  all_goals
-    refine ⟨?_, good_addLocks hΦ hD (by
-      first | exact h.2 | (rw [AC.updateLatestConfirmed_keeps_locks]; exact h.2)) ?_⟩
-    · first
-        | exact h.1
-        | (change R (AC.updateLatestConfirmed sp _ Φ C).latestConfirmed
-           unfold AC.updateLatestConfirmed
-           split_ifs
-           exacts [h.1, hR])
-    · rintro p (⟨D, hD, rfl⟩ | ⟨D, hD, rfl⟩) <;>
-      · obtain ⟨⟨⟨hDt, -, hDC⟩, -⟩, -⟩ := (AC.deepest_mem hD).1
-        exact hG D hDt hDC _ _
+  refine ⟨?_, ?_⟩
+  · by_cases hv : AC.conflictsWithLock sp A.locks Φ t C
+    · rw [AC.updateConfirmation_latestConfirmed_of_veto hC hv]; exact h.1
+    · rw [AC.updateConfirmation_latestConfirmed_of_some hC hv]
+      rcases AC.updateLatestConfirmed_mem (sp := sp) A Φ C with hr | hr
+      · rw [hr]; exact h.1
+      · rw [hr]; exact hR
+  · rw [AC.updateConfirmation_locks_of_some hC]
+    refine good_addLocks hΦ hD h.2 ?_
+    intro p hp
+    rcases AC.mem_newLocksM.1 hp with ⟨-, D, hd, rfl⟩ | ⟨D, hd, rfl⟩ <;>
+      exact hG D (AC.deepest_mem hd).1.1.1.1 (AC.deepest_mem hd).1.1.1.2.2 _ _
 
 private theorem good_onTick (hΦ : FrameOK Φ) (hD : Down Φ G) (x : Fin sp.n) {A : AC.ACState sp.n}
     (h : Good R G A) {t : Time}

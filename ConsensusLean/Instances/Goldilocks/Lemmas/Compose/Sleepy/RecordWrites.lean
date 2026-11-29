@@ -2,6 +2,8 @@ module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ConfirmationLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
@@ -99,14 +101,12 @@ theorem writes_optimistic (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP) (t : Time
     Writes Φ (fun B => AC.optimisticSelect sp A Φ t = some B) r
       (AC.optimisticConfirmation sp A Φ t).latestConfirmed := by
   subst hr
-  unfold AC.optimisticConfirmation
-  rcases h : AC.optimisticSelect sp A Φ t with _ | B
-  · exact .refl
+  rcases (AC.optimisticSelect sp A Φ t).eq_none_or_eq_some with h | ⟨B, h⟩
+  · rw [AC.optimisticConfirmation_latestConfirmed_of_none h]
+    exact .refl
   · have hB := AC.optimisticSelect_mem_tree h
-    refine writes_update { A with locks := (AC.addLocks sp A.locks Φ t (sp.slot t)
-      {(B.root, true, AC.fastExpiry sp A.locks Φ t (sp.slot t))}) }
-      Φ hB ?_ rfl rfl
-    rfl
+    rw [AC.optimisticConfirmation_latestConfirmed_of_some h]
+    exact writes_update A Φ hB h rfl rfl
 
 theorem writes_tryVote (x : Fin sp.n) (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP)
     (t : Time) :
@@ -136,17 +136,14 @@ theorem writes_updateConfirmation (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP) (
     Writes Φ (fun C => AC.getConfirmation sp A Φ s = some C ∧
       ¬ AC.conflictsWithLock sp A.locks Φ t C) A.latestConfirmed
       (AC.updateConfirmation sp A Φ t s).latestConfirmed := by
-  unfold AC.updateConfirmation
-  dsimp only
-  rcases hC : AC.getConfirmation sp A Φ s with _ | C
-  · exact .refl
-  · dsimp only
-    split_ifs with hveto
-    · exact .refl
-    all_goals
-      refine writes_update { A with saved := Function.update A.saved s ((some C).map Block.root) }
-        Φ (AC.deepest_mem hC).1.1 ?_ rfl rfl
-      exact ⟨rfl, hveto⟩
+  rcases (AC.getConfirmation sp A Φ s).eq_none_or_eq_some with hC | ⟨C, hC⟩
+  · rw [AC.updateConfirmation_latestConfirmed_of_none hC]
+    exact .refl
+  · by_cases hveto : AC.conflictsWithLock sp A.locks Φ t C
+    · rw [AC.updateConfirmation_latestConfirmed_of_veto hC hveto]
+      exact .refl
+    · rw [AC.updateConfirmation_latestConfirmed_of_some hC hveto]
+      exact writes_update A Φ (AC.deepest_mem hC).1.1 ⟨hC, hveto⟩ rfl rfl
 
 theorem writes_onTick (x : Fin sp.n) (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP)
     (t : Time) :
@@ -344,10 +341,7 @@ theorem RecLock.keep {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) {t : Time} {r₀ 
 theorem ulc_rec (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP) (C : AC.Blk sp.n FGP) :
     (AC.updateLatestConfirmed sp A Φ C).latestConfirmed = A.latestConfirmed ∨
       (AC.updateLatestConfirmed sp A Φ C).latestConfirmed = C.root := by
-  unfold AC.updateLatestConfirmed
-  split_ifs
-  · exact Or.inl rfl
-  · exact Or.inr rfl
+  exact AC.updateLatestConfirmed_mem A Φ C
 
 theorem RecLock.write {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) {t : Time} {r₀ : Nat}
     {Res Opt : AC.Blk sp.n FGP → Prop} {A A' : AC.ACState sp.n}
@@ -365,19 +359,25 @@ theorem reclock_optimistic {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) {t : Time} 
     KeepAll Φ t A (AC.optimisticConfirmation sp A Φ t) ∧
       RecLock Φ t r₀ Res (fun B => Opt B ∨ AC.optimisticSelect sp A Φ t = some B)
         (AC.optimisticConfirmation sp A Φ t) := by
-  unfold AC.optimisticConfirmation
-  rcases hs : AC.optimisticSelect sp A Φ t with _ | B
-  · exact ⟨KeepAll.of_eq rfl, h.mono (fun _ h => h) fun _ h => Or.inl h⟩
+  rcases (AC.optimisticSelect sp A Φ t).eq_none_or_eq_some with hs | ⟨B, hs⟩
+  · have heq : AC.optimisticConfirmation sp A Φ t = A := by
+      rw [AC.optimisticConfirmation_state]
+      simp only [AC.optimisticConfirmation_locks_of_none hs,
+        AC.optimisticConfirmation_latestConfirmed_of_none hs]
+    rw [heq]
+    exact ⟨KeepAll.of_eq rfl, h.mono (fun _ h => h) fun _ h => Or.inl h⟩
   · have hBt := AC.optimisticSelect_mem_tree hs
-    have hk : KeepAll Φ t A (AC.updateLatestConfirmed sp
-        { A with locks := (AC.addLocks sp A.locks Φ t (sp.slot t)
-      {(B.root, true, AC.fastExpiry sp A.locks Φ t (sp.slot t))}) } Φ B) :=
-      keepAll_addLocks hΦ (by rw [AC.updateLatestConfirmed_keeps_locks])
-    refine ⟨hk, (h.mono (fun _ h => h) fun _ h => Or.inl h).write hΦ hk hBt (ulc_rec _ _ _)
-      (Or.inr ⟨Or.inr rfl, ?_⟩)⟩
+    have hk : KeepAll Φ t A (AC.optimisticConfirmation sp A Φ t) :=
+      keepAll_addLocks hΦ (AC.optimisticConfirmation_locks_of_some hs)
+    have hr : (AC.optimisticConfirmation sp A Φ t).latestConfirmed = A.latestConfirmed ∨
+        (AC.optimisticConfirmation sp A Φ t).latestConfirmed = B.root := by
+      rw [AC.optimisticConfirmation_latestConfirmed_of_some hs]
+      exact AC.updateLatestConfirmed_mem A Φ B
+    refine ⟨hk, (h.mono (fun _ h => h) fun _ h => Or.inl h).write hΦ hk hBt hr
+      (Or.inr ⟨Or.inr hs, ?_⟩)⟩
     have he := AC.le_fastExpiry (sp := sp) A.locks Φ t (sp.slot t) hcap le_rfl
     refine ⟨_, he, ?_⟩
-    rw [AC.updateLatestConfirmed_keeps_locks]
+    rw [AC.optimisticConfirmation_locks_of_some hs]
     exact ⟨⟨B.root, sp.slot t, true, _⟩, Or.inr ⟨_, Set.mem_singleton _, rfl⟩, B, hBt, rfl,
       (Nat.le_add_right _ 2).trans he, rfl⟩
 
@@ -446,20 +446,22 @@ theorem reclock_update {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) {t : Time} {r�
     KeepAll Φ t A (AC.updateConfirmation sp A Φ t s) ∧
       RecLock Φ t r₀ (fun C => Res C ∨ AC.getConfirmation sp A Φ s = some C) Opt
         (AC.updateConfirmation sp A Φ t s) := by
-  unfold AC.updateConfirmation
-  dsimp only
-  rcases hC : AC.getConfirmation sp A Φ s with _ | C
-  · exact ⟨KeepAll.of_eq rfl, (h.mono (fun _ h => Or.inl h) fun _ h => h).keep hΦ
-      (KeepAll.of_eq rfl) rfl⟩
-  · dsimp only
-    -- a veto keeps the record; the new locks never drop a kept one
-    split_ifs
-    · exact ⟨keepAll_addLocks hΦ rfl, (h.mono (fun _ h => Or.inl h) fun _ h => h).keep hΦ
-        (keepAll_addLocks hΦ rfl) rfl⟩
-    all_goals
-      refine ⟨?_, (h.mono (fun _ h => Or.inl h) fun _ h => h).write hΦ ?_
-        (AC.deepest_mem hC).1.1 (ulc_rec _ _ _) (Or.inl (Or.inr rfl))⟩ <;>
-      exact keepAll_addLocks hΦ (by rw [AC.updateLatestConfirmed_keeps_locks])
+  rcases (AC.getConfirmation sp A Φ s).eq_none_or_eq_some with hC | ⟨C, hC⟩
+  · have hk : KeepAll Φ t A (AC.updateConfirmation sp A Φ t s) :=
+      KeepAll.of_eq (AC.updateConfirmation_locks_of_none hC)
+    exact ⟨hk, (h.mono (fun _ h => Or.inl h) fun _ h => h).keep hΦ hk
+      (AC.updateConfirmation_latestConfirmed_of_none hC)⟩
+  · have hk : KeepAll Φ t A (AC.updateConfirmation sp A Φ t s) :=
+      keepAll_addLocks hΦ (AC.updateConfirmation_locks_of_some hC)
+    refine ⟨hk, ?_⟩
+    by_cases hv : AC.conflictsWithLock sp A.locks Φ t C
+    · exact (h.mono (fun _ h => Or.inl h) fun _ h => h).keep hΦ hk
+        (AC.updateConfirmation_latestConfirmed_of_veto hC hv)
+    · apply (h.mono (Res' := fun C' => Res C' ∨ AC.getConfirmation sp A Φ s = some C')
+        (fun _ h => Or.inl h) fun _ h => h).write hΦ hk
+        (AC.deepest_mem hC).1.1 ?_ (Or.inl (Or.inr hC))
+      rw [AC.updateConfirmation_latestConfirmed_of_some hC hv]
+      exact AC.updateLatestConfirmed_mem A Φ C
 
 theorem reclock_onTick {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) {t : Time} {r₀ : Nat}
     {Res Opt : AC.Blk sp.n FGP → Prop} {A : AC.ACState sp.n} (h : RecLock Φ t r₀ Res Opt A)

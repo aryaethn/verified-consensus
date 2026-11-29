@@ -26,9 +26,7 @@ private theorem sv_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
 
 private theorem sv_optimistic (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).saved = A.saved := by
-  unfold optimisticConfirmation updateLatestConfirmed; split
-  · rfl
-  · split_ifs <;> rfl
+  rw [optimisticConfirmation_state]
 
 private theorem sv_tryVote
     {L : Set Lock} (x : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :

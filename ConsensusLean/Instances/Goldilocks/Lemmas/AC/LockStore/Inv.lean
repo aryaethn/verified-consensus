@@ -296,10 +296,7 @@ theorem lockInv_of_reachable {x : Fin sp.n} (hU : Coherent U)
 
 private theorem optimistic_blockStamp (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).blockStamp = A.blockStamp := by
-  unfold optimisticConfirmation
-  split
-  · rfl
-  · rw [updateLatestConfirmed_state]
+  rw [optimisticConfirmation_state]
 
 private theorem update_blockStamp (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) (s : Nat) :
     (updateConfirmation sp A Φ t s).blockStamp = A.blockStamp := by

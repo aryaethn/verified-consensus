@@ -29,9 +29,7 @@ variable {FGP : Type} {sp : ACParams} {H : Set (Fin sp.n)}
 
 theorem rt_optimistic (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).restartTime = A.restartTime := by
-  unfold optimisticConfirmation updateLatestConfirmed; split
-  · rfl
-  · split_ifs <;> rfl
+  exact (optimistic_keeps A Φ t).2
 
 /-- **The update side**, with the unlock given. At an honest update of slot `s` whose fast test
 selects `D`: the node's restarts were at or before `t_s`; its supporters `S` of `D` are at least

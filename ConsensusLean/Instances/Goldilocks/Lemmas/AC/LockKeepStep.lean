@@ -1,5 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ConfirmationLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Restart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
@@ -55,25 +56,20 @@ theorem mem_unlock_of_keep {L : Set Lock} {s : Int} {V : View sp.n} (hl : l ∈ 
 theorem mem_optimisticConfirmation_of_keep {A : ACState sp.n} (hl : l ∈ A.locks)
     (hk : l.LiveAt sp t) (hB : B ∈ Φ.tree) (hBr : B.root = l.block)
     (hva : Φ.viableAncestor B = B) : l ∈ (optimisticConfirmation sp A Φ t).locks := by
-  unfold optimisticConfirmation
-  split
-  · exact hl
-  · rw [updateLatestConfirmed_keeps_locks]
+  cases hsel : optimisticSelect sp A Φ t with
+  | none => rwa [optimisticConfirmation_locks_of_none hsel]
+  | some C =>
+    rw [optimisticConfirmation_locks_of_some hsel]
     exact mem_addLocks_of_keep hl hk hB hBr hva
 
 /-- The confirmation update keeps such a lock. -/
 theorem mem_updateConfirmation_of_keep {A : ACState sp.n} {s : Nat} (hl : l ∈ A.locks)
     (hk : l.LiveAt sp t) (hB : B ∈ Φ.tree) (hBr : B.root = l.block)
     (hva : Φ.viableAncestor B = B) : l ∈ (updateConfirmation sp A Φ t s).locks := by
-  unfold updateConfirmation
-  dsimp only
-  split
-  · exact hl
-  · split_ifs
-    all_goals
-      first
-      | exact mem_addLocks_of_keep hl hk hB hBr hva
-      | (rw [updateLatestConfirmed_keeps_locks]; exact mem_addLocks_of_keep hl hk hB hBr hva)
+  rcases hC : getConfirmation sp A Φ s with _ | C
+  · rwa [updateConfirmation_locks_of_none hC]
+  · rw [updateConfirmation_locks_of_some hC]
+    exact mem_addLocks_of_keep hl hk hB hBr hva
 
 /-- `ac_to_fg` keeps the locks. -/
 theorem acToFG_locks_eq (A : ACState sp.n) : (acToFG sp A Φ t).1.locks = A.locks := by
