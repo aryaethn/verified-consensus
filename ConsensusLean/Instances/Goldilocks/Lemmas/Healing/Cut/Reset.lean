@@ -468,13 +468,16 @@ theorem namers_lt_q (hrun : GoldilocksRun proposer dg H tr ini) (hh : tr.Healthy
 theorem cut_and_reset : CutAndReset := by
   intro sp proposer dg H tr g ΔF hrun hh hnc
   refine ⟨cutZ_le sp g, fun y hy k att hs hk => signed_le_HZ hrun hh hy hs hk,
-    fun x hx i ℓ C hto hi => toFG_fastLock hrun hh hnc hx hto hi,
+    fun x hx i ℓ C hto hi => ?_,
     fun y hy i X hX hXh => honest_row_of_height hrun hh hy i hX hXh, fun a hR => ?_⟩
-  refine ⟨cutZ_lt_reset hrun hh hR,
-    fun y hy k att hs hatt => reset_le_of_high hrun hh hR hy hs hatt,
-    fun y hy k src signed hc hk => hmax_le_at_reset hrun hh hR hy hc hk,
-    fun y hy k att hs hk => signed_le_at_reset hrun hh hR hy hs hk,
-    fun E hE => namers_lt_q hrun hh hnc hR hE⟩
+  · rcases toFG_fastLock hrun hh hnc hx hto hi with hfast | ⟨D, a, hD, hnone, ha, hC, hage⟩
+    · exact Or.inl hfast
+    · exact Or.inr ⟨⟨D, a, hD, hnone, ha, hC⟩, hage⟩
+  · refine ⟨cutZ_lt_reset hrun hh hR,
+      fun y hy k att hs hatt => reset_le_of_high hrun hh hR hy hs hatt,
+      fun y hy k src signed hc hk => hmax_le_at_reset hrun hh hR hy hc hk,
+      fun y hy k att hs hk => signed_le_at_reset hrun hh hR hy hs hk,
+      fun E hE => namers_lt_q hrun hh hnc hR hE⟩
 
 end Consensus.Goldilocks.Healing
 

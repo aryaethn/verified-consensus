@@ -221,10 +221,7 @@ def CutAndReset : Prop :=
         l.fast = true ∧ l.block = C.root ∧
         ∃ i' < i, ∃ B CV, AC.FastLockAt tr.projAC x i' l.slot B CV ∧ gbar g < tr.time i' ∧
           Anc (tr.HonestBlocks H) C B) ∨
-      (∃ D a, sp.deepDepth = some D ∧
-        AC.deepest ℓ.frame (AC.toFGCandidates sp (tr.state x i).ac ℓ.frame (tr.time i)) = none ∧
-        AC.deepAnchor sp (tr.state x i).ac ℓ.frame (tr.time i) = some a ∧
-        C ∈ AC.toFGDeepCandidates sp D a (tr.state x i).ac ℓ.frame (tr.time i) ∧
+      (AC.FallbackSourceAt sp (tr.state x i).ac ℓ.frame (tr.time i) C ∧
         (HZ tr H g + 1 ≤ ((tr.state x i).fg.σ C.root).h →
           AC.ETime.of (cutZ sp.toParams g) < (tr.state x i).ac.blockStamp C.root))) ∧
     (∀ y ∈ H, ∀ i, ∀ X ∈ (tr.state y i).fg.tree, HZ tr H g + 2 ≤ ((tr.state y i).fg.σ X.root).h →

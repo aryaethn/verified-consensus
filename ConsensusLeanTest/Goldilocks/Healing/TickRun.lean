@@ -124,7 +124,7 @@ theorem tickRun_cutAndReset :
   rw [cutZ_zero, hz_zero, gbar_zero] at h
   obtain ⟨h1, h2, h3, h4, h5⟩ := h
   exact ⟨h1, h2, fun x hx i ℓ C hto hi =>
-    (h3 x hx i ℓ C hto hi).resolve_right fun ⟨_, _, hD, _⟩ => (nomatch hD), h4,
+    (h3 x hx i ℓ C hto hi).resolve_right fun ⟨⟨_, _, hD, _⟩, _⟩ => (nomatch hD), h4,
     h5 16 (by rw [← aZ_zero]; exact tickRun_isReset 0)⟩
 
 end Consensus.Goldilocks.Witness.One
