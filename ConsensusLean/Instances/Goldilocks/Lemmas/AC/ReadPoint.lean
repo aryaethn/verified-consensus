@@ -177,11 +177,7 @@ theorem readPoint_locks_provenance_strict {proposer : Nat → Fin sp.n}
   · rw [Set.mem_singleton_iff] at hp
     subst hp
     have hBt : B ∈ ℓ.frame.tree := by
-      have h := hsel
-      unfold optimisticSelect at h
-      dsimp only at h
-      split_ifs at h
-      exact (deepest_mem h).1.1
+      exact optimisticSelect_mem_tree hsel
     obtain rfl : B₂ = B := hΦ.coherent.1 hB₂ hBt hB₂r
     exact Or.inr ⟨B₂, _, ⟨ℓ, A, hpt, rfl, hsel, rfl⟩,
       fun v hv hvH => receipt_pool_vote hrun hy hc.1 hrcpt hv.1 hvH, hA.trans hA'⟩

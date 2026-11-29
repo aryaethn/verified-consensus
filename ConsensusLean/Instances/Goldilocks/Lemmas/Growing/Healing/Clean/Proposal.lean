@@ -175,10 +175,7 @@ theorem clean_source_proposal_parent_before_at {cm : Time → Finset (Fin sp.n)}
           have := (AC.ts_le_iff sp).mp (hstart.trans htime)
           clear * - hne this; omega
         have hΦU := (AC.frameIn_of_callAt hr hpH hpt.1).2
-        unfold AC.optimisticSelect at hsel
-        dsimp only at hsel
-        split_ifs at hsel
-        have h34 := (AC.deepest_mem hsel).1.2.1
+        have h34 := AC.optimisticSelect_pass hsel
         rw [hsl] at h34
         have hgl := (AC.ts_le_iff sp).mpr (show (σ : Int) ≤ l.slot by clear * - hlσ; omega)
         have hli := (AC.ts_le_iff sp).mpr (show (l.slot : Int) ≤ σ by clear * - hle; omega)

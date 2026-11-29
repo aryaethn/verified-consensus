@@ -250,11 +250,7 @@ private theorem good_acCall {ini} (hrun : GoldilocksRun proposer dg H tr ini)
         ∀ e, LockOK tr H (tr.state y i).fg.tree (i + 1) ⟨B.root, sp.slot (tr.time i), true, e⟩ := by
     intro A₀ hpt B hsel
     have hB : B ∈ ℓ.frame.tree := by
-      have h' := hsel
-      unfold AC.optimisticSelect at h'
-      dsimp only at h'
-      split_ifs at h'
-      exact (AC.deepest_mem h').1.1
+      exact AC.optimisticSelect_mem_tree hsel
     have hO : AC.OptimisticLockAt tr.projAC y i (sp.slot (tr.time i)) B _ :=
       ⟨ℓ, A₀, hpt, rfl, hsel, rfl⟩
     have hOb : OriginBefore tr H B (sp.slot (tr.time i)) (i + 1) :=
@@ -362,10 +358,7 @@ theorem record_step_origin {ini : Fin sp.n → (goldilocksNode sp).State}
           R B.root ∧ ∀ _ : Nat, True := by
         intro A₀ hpt B hsel
         have hB : B ∈ ℓ.frame.tree := by
-          unfold AC.optimisticSelect at hsel
-          dsimp only at hsel
-          split_ifs at hsel
-          exact (AC.deepest_mem hsel).1.1
+          exact AC.optimisticSelect_mem_tree hsel
         exact ⟨Or.inr ⟨B, hΦT hB, rfl, _, _, Or.inr ⟨ℓ, A₀, hpt, rfl, hsel, rfl⟩⟩, fun _ => trivial⟩
       have emit : ∀ e ∈ ℓ.emits, ∀ B, AC.optimisticSelect sp
           (AC.admitVote sp e.readPoint (tr.time i) e.msg) ℓ.frame (tr.time i) = some B →

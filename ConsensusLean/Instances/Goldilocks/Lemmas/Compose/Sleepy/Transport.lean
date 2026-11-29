@@ -237,12 +237,7 @@ theorem optimistic_writer_votes {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) 
   obtain ⟨ℓx, A, hp, hsl, hsel, rfl⟩ := hO
   have hc := hp.1
   have hti : T.time i₀ < sp.ts (sp.slot (T.time i₀)) + 2 * sp.Δ := by
-    unfold AC.optimisticSelect at hsel
-    dsimp only at hsel
-    split_ifs at hsel with h
-    all_goals first
-      | cases hsel
-      | exact not_le.1 fun h' => h (Or.inr (Or.inr (Or.inl h')))
+    exact (AC.optimisticSelect_guard hsel).2.2.1
   rw [hsl] at hti
   have hΦU := (AC.frameIn_of_callAt hr hx hc).2
   rintro v ⟨hvA, R, hR, hRr, hCR⟩

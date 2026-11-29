@@ -53,10 +53,7 @@ theorem clean_source_proposal_domain_before_at {cm : Time → Finset (Fin sp.n)}
     · refine ⟨B, CV, Or.inr hf, .refl, ?_⟩
       rcases hf with ⟨ellX, C, hupd, _, hdeep, _⟩ | ⟨ellX, A, hpt, _, hsel, _⟩
       · exact (frame_tree_subset_at hp.run hp.noColl hx hupd.1).2 (AC.deepest_mem hdeep).1.1.1
-      · unfold AC.optimisticSelect at hsel
-        dsimp only at hsel
-        split_ifs at hsel
-        exact (frame_tree_subset_at hp.run hp.noColl hx hpt.1).2 (AC.deepest_mem hsel).1.1
+      · exact (frame_tree_subset_at hp.run hp.noColl hx hpt.1).2 (AC.optimisticSelect_mem_tree hsel)
     · obtain ⟨ellX, C, hupd, hconf, hdeep⟩ := hsl
       have hB := (AC.deepest_mem hdeep).1.1
       have hsub := (frame_tree_subset_at hp.run hp.noColl hx hupd.1).2

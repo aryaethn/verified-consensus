@@ -139,11 +139,7 @@ theorem honest_supporter_at
       hΦU hR, hRr, Anc.mono hΦU hCR⟩
   · obtain ⟨ℓ, A, hpt, hsl, hsel, -⟩ := id hO
     obtain ⟨-, hΦU⟩ := frameIn_at hrun hnc hX hpt.1
-    have hsel' := hsel
-    unfold AC.optimisticSelect at hsel'
-    dsimp only at hsel'
-    split_ifs at hsel'
-    have h34 := (AC.deepest_mem hsel').1.2.1
+    have h34 := AC.optimisticSelect_pass hsel
     rw [hsl] at h34
     have hOK : AC.optimisticVoters sp A ℓ.frame s C ⊆ K.committee s :=
       fun _ ⟨v, hv, hvu, _⟩ => hvu ▸ hKB.hP.2 X i₀ ℓ A hX hpt s v hv

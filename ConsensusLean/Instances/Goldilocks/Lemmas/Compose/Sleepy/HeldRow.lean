@@ -285,10 +285,7 @@ theorem held_row_early_count
   obtain ⟨xt, rfl⟩ := @signed_only_in_ticks sp.toParams (goldilocksNode sp) proposer dg a.val
     (tr.state a.val gx) (tr.time k) ex src a (List.mem_of_getElem? hkx)
   have hklen := (List.getElem?_eq_some_iff.1 hkx).1
-  unfold AC.optimisticSelect at hsel
-  dsimp only at hsel
-  split_ifs at hsel
-  have h34 := (AC.deepest_mem hsel).1.2.1
+  have h34 := AC.optimisticSelect_pass hsel
   rw [hslc] at h34
   have hprop : ∀ u ∈ AC.optimisticVoters sp AO ℓO.frame (s + 1) C, u ∈ H →
       u = proposer (sp.toParams.slotOf (tr.time k)) ∧

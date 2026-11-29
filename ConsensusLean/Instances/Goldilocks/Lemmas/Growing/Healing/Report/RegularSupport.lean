@@ -372,10 +372,7 @@ private theorem old_lock_witness {s₀ M : Nat} {hi : Time}
     · have hlo := (AC.ts_le_iff_le_slot sp (hr.time_nonneg a) (s₀ : Int)).mpr
         (by rw [hs]; exact_mod_cast hlabel)
       have hlt : tr.time a < sp.ts l.slot + 2 * sp.Δ := by
-        unfold AC.optimisticSelect at hsel
-        dsimp only at hsel
-        split_ifs at hsel with hn
-        exact lt_of_not_ge (fun ht => hn (Or.inr (Or.inr (Or.inl (hs ▸ ht)))))
+        exact hs ▸ (AC.optimisticSelect_guard hsel).2.2.1
       have hts := (AC.ts_le_iff sp).mpr (show (l.slot : Int) ≤ (e.msg.slot : Int) - 1 by omega)
       refine ⟨hlo, ?_⟩
       unfold AC.freeze
@@ -660,10 +657,7 @@ theorem vote_head_classification_of_service_at {s₀ M : Nat} {hi : Time}
   have hPhi := AC.frameIn_of_callAt hAC.localRun hy hc'.1
   have hD : D ∈ ell.frame.tree := by
     obtain ⟨ellw, Aw, hp, hslots, hsel, -⟩ := ho
-    unfold AC.optimisticSelect at hsel
-    dsimp only at hsel
-    split_ifs at hsel
-    have hDw := (AC.deepest_mem hsel).1.1
+    have hDw := AC.optimisticSelect_mem_tree hsel
     rw [Compose.frame_of_projAC hr hy hp.1,
       Node.frame_eq, Store.toFrame_tree] at hDw
     have hDi := Compose.tree_mono hr.toLocalRun hy hci hDw.1

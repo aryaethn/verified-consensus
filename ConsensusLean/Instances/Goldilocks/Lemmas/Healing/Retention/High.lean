@@ -148,10 +148,7 @@ theorem fastLock_mem {x : Fin sp.n} {i s : Nat} {D : AC.Blk sp.n (List (FG.Att s
     ∃ ℓ, tr.projAC.CallAt x i ℓ ∧ D ∈ ℓ.frame.tree := by
   rcases hfl with ⟨ℓ, C, ⟨hc, -⟩, -, hsel, -⟩ | ⟨ℓ, A, hpt, -, hsel, -⟩
   · exact ⟨ℓ, hc, (AC.deepest_mem hsel).1.1.1⟩
-  · unfold AC.optimisticSelect at hsel
-    dsimp only at hsel
-    split_ifs at hsel
-    exact ⟨ℓ, hpt.1, (AC.deepest_mem hsel).1.1⟩
+  · exact ⟨ℓ, hpt.1, AC.optimisticSelect_mem_tree hsel⟩
 
 namespace ResetPremisesUpTo
 

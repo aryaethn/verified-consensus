@@ -287,10 +287,7 @@ theorem UpTo.operational_proposal_below_next_parent_at
           have := (AC.ts_le_iff sp).mp (hstart.trans htime)
           omega
         have hΦU := (AC.frameIn_of_callAt hr hy hpt.1).2
-        unfold AC.optimisticSelect at hsel
-        dsimp only at hsel
-        split_ifs at hsel
-        have h34 := (AC.deepest_mem hsel).1.2.1
+        have h34 := AC.optimisticSelect_pass hsel
         rw [hsl] at h34
         have hgl := (AC.ts_le_iff sp).mpr (show (u : Int) ≤ l.slot by omega)
         have hli := (AC.ts_le_iff sp).mpr (show (l.slot : Int) ≤ u by omega)

@@ -53,10 +53,7 @@ theorem fastLock_counted (hrun : ACRun proposer tr H U ini)
         · exact absurd hres (by simp [ETime.of])
         · omega
   · obtain ⟨hΦ, hΦU⟩ := frameIn_of_callU hr.toU hw hpt.1
-    unfold optimisticSelect at hsel
-    dsimp only at hsel
-    split_ifs at hsel
-    have h34 := (deepest_mem hsel).1.2.1
+    have h34 := optimisticSelect_pass hsel
     refine ⟨?_, ?_⟩
     · have hsub : optimisticVoters sp A ℓ.frame (sp.slot (tr.time i₀)) B ⊆
           {u | ∃ v ∈ {v | v ∈ A.pool s ∧ AncR ℓ.frame B v.head}, v.val = u} := by

@@ -29,10 +29,7 @@ private theorem fastLock_frame_mem {x : Fin sp.n} {i s : Nat}
   · obtain rfl : ell' = ell := Option.some.inj (hc'.2.symm.trans hc.2)
     exact (AC.deepest_mem hD).1.1.1
   · obtain rfl : ell' = ell := Option.some.inj (hc'.2.symm.trans hc.2)
-    unfold AC.optimisticSelect at hsel
-    dsimp only at hsel
-    split_ifs at hsel
-    exact (AC.deepest_mem hsel).1.1
+    exact AC.optimisticSelect_mem_tree hsel
 
 /-- The signed entry comes from a prior stored fast lock of the signer, when the source call is a
 fast-lock candidate (`hfast`, needed only at sources at least as high as the row): a deep source

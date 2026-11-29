@@ -115,17 +115,14 @@ private theorem optimistic_seats
   have hr := hrun.localRun
   obtain ⟨ℓ, A, hpt, hsl, hsel, -⟩ := hfl
   obtain ⟨-, hΦU⟩ := frameIn_of_callAt hr hX hpt.1
-  unfold optimisticSelect at hsel
-  dsimp only at hsel
-  split_ifs at hsel with hcond
-  have h34 := (deepest_mem hsel).1.2.1
-  rw [hsl] at h34 hcond
+  have h34 := optimisticSelect_pass hsel
+  rw [hsl] at h34
   rw [hstock] at h34
   refine ⟨ℓ, A, hpt, hΦU, h34, ?_⟩
   rintro u ⟨v, hv, rfl, R, hR, hRr, hDR⟩
   have hvs := optimisticPoint_pool_slotU hr.toU (fun _ => voteStart_initial _) hX hpt hv
   have htk : tr.time k < sp.ts s + 2 * sp.Δ :=
-    not_le.1 (not_or.1 (not_or.1 (not_or.1 hcond).2).2).1
+    hsl ▸ (optimisticSelect_guard hsel).2.2.1
   refine ⟨v, rfl, hvs, ⟨R, hΦU hR, hRr, Anc.mono hΦU hDR⟩, ?_⟩
   exact admitted_of_heldU hr.toU (fun _ => voteStart_initial _) hX hvs
     (optimisticPoint_pool_postU hr.toU hX hpt s hv) le_rfl

@@ -50,10 +50,7 @@ private theorem stored_lock_lt_at_proposal (hrun : GoldilocksRun proposer dg H t
   rcases horigin with ⟨CV, ello, A, hpt, hsl, hsel, -⟩ | ⟨ellX, hu⟩
   swap
   · exact hreg hri hu
-  unfold AC.optimisticSelect at hsel
-  dsimp only at hsel
-  split_ifs at hsel
-  have h34 := (AC.deepest_mem hsel).1.2.1
+  have h34 := AC.optimisticSelect_pass hsel
   change sp.slot (tr.time r) = _ at hsl
   have hrs : sp.slot (tr.time r) ≤ s := by
     have ht := AC.slot_mono sp (hr.time_nonneg r) ((hrun.time_mono hri.le).trans hti.le)

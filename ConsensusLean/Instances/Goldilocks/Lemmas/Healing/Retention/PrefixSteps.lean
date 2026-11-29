@@ -318,11 +318,7 @@ theorem slot_start_optimistic {ini}
       · exact hQ (r + 1) hrd w (AC.readPoint_poolU hr.toU hv ⟨hcv, he₀⟩ hw).1
       · exact (AC.castAt_specU hr.toU hv ⟨hcv, he₀⟩).1
   have h34 : 3 * sp.committeeSize ≤ 4 * (AC.optimisticVoters sp A ellv.frame m D).ncard := by
-    have h := hsel
-    unfold AC.optimisticSelect at h
-    dsimp only at h
-    split_ifs at h
-    have := (AC.deepest_mem h).1.2.1
+    have := AC.optimisticSelect_pass hsel
     rwa [hsl] at this
   have hsub : AC.optimisticVoters sp A ellv.frame m D ⊆ {v} := by
     rintro i ⟨w, hw, rfl, -⟩

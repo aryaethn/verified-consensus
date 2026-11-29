@@ -270,10 +270,7 @@ theorem proposal_no_optimistic_of {ini} (hrun : GoldilocksRun proposer dg H tr i
   -- the selection is at `t_s`
   obtain ⟨ℓO, AO, hpt, hslc, hsel, -⟩ := hO
   have hct : tr.time c ≤ sp.ts s := hti ▸ hrun.time_mono hci.le
-  unfold AC.optimisticSelect at hsel
-  dsimp only at hsel
-  split_ifs at hsel
-  have h34 := (AC.deepest_mem hsel).1.2.1
+  have h34 := AC.optimisticSelect_pass hsel
   rw [hslc] at h34
   -- no honest validator is among its voters
   have hnoH : AC.optimisticVoters sp AO ℓO.frame s C ⊆ Hᶜ := by

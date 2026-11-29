@@ -60,11 +60,7 @@ theorem optimistic_first_proposal_stored_at {ini : Fin sp.n → ACState sp.n}
   obtain ⟨ℓX, A, hpt, hslX, hsel, rfl⟩ := id hopt
   have hpt' := (upTo_optimisticPoint htime).mpr ⟨le_rfl, hpt⟩
   obtain ⟨-, hΦXU⟩ := frameIn_of_callAt hrx.localRun hX hpt'.1
-  have hsel' := hsel
-  unfold optimisticSelect at hsel'
-  dsimp only at hsel'
-  split_ifs at hsel' with hcond
-  obtain ⟨-, h34, -⟩ := (deepest_mem hsel').1
+  have h34 := optimisticSelect_pass hsel
   rw [hslX] at h34
   set V := View.ofLists (voteViewList ((tr.upTo (tr.time i)).state x i) ℓ.frame σ ⊤) with hV'
   set SX := optimisticVoters sp A ℓX.frame σ D

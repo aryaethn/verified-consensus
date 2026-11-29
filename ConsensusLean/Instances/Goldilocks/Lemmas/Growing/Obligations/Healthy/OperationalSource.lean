@@ -102,10 +102,7 @@ theorem operational_update_recent_source_at {b : Time}
     rw [hsl] at hRs
     omega
   · have hm : R ∈ e.frame.tree := by
-      unfold AC.optimisticSelect at hsel
-      dsimp only at hsel
-      split_ifs at hsel
-      exact (AC.deepest_mem hsel).1.1
+      exact AC.optimisticSelect_mem_tree hsel
     have hRs := Compose.Growing.frame_slot_le_at hrun hp.noColl hx ho.1 R hm
     change sp.slot (tr.time q) = s at hslot
     omega

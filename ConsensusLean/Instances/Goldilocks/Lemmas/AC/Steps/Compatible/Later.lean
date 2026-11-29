@@ -49,10 +49,7 @@ theorem fastLock_compatible_of_votes
   · -- an optimistic confirmation: three quarters of the committee, one of them honest
     obtain ⟨hΦ, hΦU⟩ : FrameOK ℓ.frame ∧ ℓ.frame.tree ⊆ U := by
       rcases hr.frameLaw x hx j ℓ hpt.1 with ⟨-, Φ₀, -, -, h⟩ | ⟨k, ℓ', -, -, -, h⟩ <;> exact h.1
-    unfold optimisticSelect at hsel
-    dsimp only at hsel
-    split_ifs at hsel
-    have h34 := (deepest_mem hsel).1.2.1
+    have h34 := optimisticSelect_pass hsel
     rw [hsl] at h34
     refine origin_compatible hU hΦU K h34
       (fun u ⟨v, hv, hvu, _⟩ => hvu ▸ hP.2 x hx j ℓ A hpt s' v hv) hf fun v hv hvH => ?_

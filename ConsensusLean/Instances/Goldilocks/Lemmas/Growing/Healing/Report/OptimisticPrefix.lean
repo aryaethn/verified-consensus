@@ -49,10 +49,7 @@ theorem optimistic_isBest_of_carry_at {ini : Fin sp.n → ACState sp.n}
   have hΦxU := (frameIn_of_callAt hrx.localRun hx hpt'.1).2
   let SX := optimisticVoters sp A ℓx.frame s D
   have h34 : 3 * sp.committeeSize ≤ 4 * SX.ncard := by
-    unfold optimisticSelect at hsel
-    dsimp only at hsel
-    split_ifs at hsel
-    have h := (deepest_mem hsel).1.2.1
+    have h := optimisticSelect_pass hsel
     rwa [hslx] at h
   have hSXK : SX ⊆ K.committee s := by
     rintro w ⟨v, hv, rfl, -⟩

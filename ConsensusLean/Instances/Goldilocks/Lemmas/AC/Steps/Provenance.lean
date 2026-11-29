@@ -85,11 +85,8 @@ theorem FromP.of_optimistic (hU : Coherent U) (hΦ : FrameOK Φ) (hΦU : Φ.tree
     refine FromP.of_addLocks hU hΦ hΦU rfl fun r f e hr => ?_
     simp only [Set.mem_singleton_iff, Prod.mk.injEq] at hr
     obtain ⟨rfl, rfl, -⟩ := hr
-    have hB := h
-    unfold optimisticSelect at hB
-    dsimp only at hB
-    split_ifs at hB
-    exact ⟨B, (deepest_mem hB).1.1, rfl, B, (deepest_mem hB).1.1, rfl, rfl, rfl, rfl⟩
+    have hB := optimisticSelect_mem_tree h
+    exact ⟨B, hB, rfl, B, hB, rfl, rfl, rfl, rfl⟩
 
 /-- `FromP.of_optimistic` after admitting a vote, which keeps the locks. -/
 theorem FromP.of_optimistic_admit (hU : Coherent U) (hΦ : FrameOK Φ)

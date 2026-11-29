@@ -222,10 +222,7 @@ theorem fastLock_compatible_at {n : Nat} (hvi : OutageVoteInv D n) {y : Fin sp.n
         omega
       obtain ⟨-, hΦU⟩ := frameIn_at D.hrun D.hnc hyc hpt.1
       have hBt : B ∈ ℓ.frame.tree := by
-        unfold AC.optimisticSelect at hsel
-        dsimp only at hsel
-        split_ifs at hsel
-        exact (AC.deepest_mem hsel).1.1
+        exact AC.optimisticSelect_mem_tree hsel
       exact D.compatible_of_within (OriginWithin.of_optimistic hyc (by linarith) hO) (hΦU hBt)
   refine by_contra fun hB => ?_
   -- a counted validator honest at `c` whose vote is compatible with `P` makes `B` compatible

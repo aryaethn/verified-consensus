@@ -281,10 +281,7 @@ private theorem lock_write_readPoint (hr : ACLocalRun (goldilocksAC sp FGP) H U 
     subst hp
     refine ⟨i, le_rfl, D, Or.inl ⟨_, ell, A, ⟨hc.1, hA.imp_right Or.inl⟩,
       rfl, hsel, rfl⟩, D, ?_, rfl, .refl⟩
-    unfold optimisticSelect at hsel
-    dsimp only at hsel
-    split_ifs at hsel
-    exact hPhi.2 (deepest_mem hsel).1.1
+    exact hPhi.2 (optimisticSelect_mem_tree hsel)
   rw [(tryVote_em (wm := WriteMode.parent sp) he).2.2.1, ite_eq_left (hs ▸ hpos)] at hl
   exact transfer (((locks_move_back sp) FGP ell.frame P.locks (tr.time i) hPhi.1).2.2 _ _)
     hinput l hl
@@ -334,10 +331,8 @@ theorem optimisticLockAt_spec (hrun : ACRun proposer tr H U ini)
         (∀ v ∈ CV, v.val ∈ H → ∃ a ≤ i, ∃ e, VoteAt tr v.val a e ∧ e.msg = v) ∧
         voters CV ⊆ K.committee s := by
   obtain ⟨ell, A, hp, hs, hsel, rfl⟩ := ho
-  unfold optimisticSelect at hsel
-  dsimp only at hsel
-  split_ifs at hsel with hn
-  obtain ⟨⟨hD, hcount, -⟩, -⟩ := deepest_mem hsel
+  have hD := optimisticSelect_mem_tree hsel
+  have hcount := optimisticSelect_pass hsel
   have hv : voters {v | v ∈ A.pool s ∧ AncR ell.frame D v.head} =
       optimisticVoters sp A ell.frame s D := by
     ext x
@@ -345,7 +340,7 @@ theorem optimisticLockAt_spec (hrun : ACRun proposer tr H U ini)
     · rintro ⟨v, ⟨hv, ha⟩, he⟩; exact ⟨v, hv, he, ha⟩
     · rintro ⟨v, hv, he, ha⟩; exact ⟨v, ⟨hv, ha⟩, he⟩
   refine ⟨?_, ?_, ell, A, hp, hD, ?_, ?_, ?_⟩
-  · exact lt_of_not_ge (fun ht => hn (Or.inr (Or.inr (Or.inl (hs ▸ ht)))))
+  · exact hs ▸ (optimisticSelect_guard hsel).2.2.1
   · rw [hv]; exact hs ▸ hcount
   · intro v hv
     exact ⟨hv.1, (optimisticPoint_pool_slotU hrun.localRun.toU hrun.vstart hy hp hv.1), hv.2⟩
@@ -390,10 +385,8 @@ private theorem good_of_select {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) (hΦU : Φ
     (hpost : ∃ k ≤ i, ∀ σ, A.pool σ ⊆ (tr.state y (k + 1)).pool σ) :
     D ∈ Φ.tree ∧ ∀ l : Lock, l.slot = sp.slot t → (∃ L ∈ U, L.root = l.block ∧ Anc U L D) →
       Good tr H U y i l := by
-  unfold optimisticSelect at hsel
-  dsimp only at hsel
-  split_ifs at hsel
-  obtain ⟨⟨hD, hn, -⟩, -⟩ := deepest_mem hsel
+  have hD := optimisticSelect_mem_tree hsel
+  have hn := optimisticSelect_pass hsel
   obtain ⟨k, hk, hsub⟩ := hpost
   exact ⟨hD, fun l hl hb => ⟨Φ, A, D, hΦ, hΦU, hD, hl ▸ hn, fun v hv hvH => hpool _ v hv hvH,
     ⟨k, hk, hsub _⟩, hb⟩⟩

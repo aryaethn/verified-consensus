@@ -33,10 +33,7 @@ theorem high_origin_mem_at
     · obtain rfl : ell' = ell := Option.some.inj (hc'.2.symm.trans hc.2)
       exact (AC.deepest_mem hD).1.1.1
     · obtain rfl : ell' = ell := Option.some.inj (hc'.2.symm.trans hc.2)
-      unfold AC.optimisticSelect at hs
-      dsimp only at hs
-      split_ifs at hs
-      exact (AC.deepest_mem hs).1.1
+      exact AC.optimisticSelect_mem_tree hs
   have hB := (AC.viableAncestor_anc hPhi hD).1
   rw [← he, frame_of_call hrun hx hc] at hB
   exact hB.1

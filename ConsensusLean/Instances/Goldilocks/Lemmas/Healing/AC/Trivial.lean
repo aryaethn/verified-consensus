@@ -215,10 +215,7 @@ theorem fastLock_honest_voteU
     exact ⟨_, hvH, j, e, hve, state_pool_slotU sp hr hrun.vstart hx i₀ s _ hvp, R, hΦU hR, hRr,
       Anc.mono hΦU hBR⟩
   · obtain ⟨-, hΦU⟩ := frameIn_of_callAtU hr hx hpt.1
-    unfold optimisticSelect at hsel
-    dsimp only at hsel
-    split_ifs at hsel
-    have h34 := (deepest_mem hsel).1.2.1
+    have h34 := optimisticSelect_pass hsel
     rw [hsl] at h34
     have hOK : optimisticVoters sp A ℓ.frame s B ⊆ K.committee s :=
       fun _ ⟨v, hv, hvu, _⟩ => hvu ▸ hP.2 x hx i₀ ℓ A hpt s v hv

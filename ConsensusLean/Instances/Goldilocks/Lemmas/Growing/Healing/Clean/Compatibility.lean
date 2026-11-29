@@ -71,12 +71,8 @@ theorem optimistic_sources_compatible_at {cm : Time → Finset (Fin sp.n)} {βK 
   have hU' := (AC.frameIn_of_callAt hrunQ.localRun hy hpt'.1).2
   have hsubR := RunTrace.honestBlocks_upTo_subset hm (H := H) hr0
   have hsubQ := RunTrace.honestBlocks_upTo_subset hm (H := H) hq0
-  unfold AC.optimisticSelect at hsel hsel'
-  dsimp only at hsel hsel'
-  split_ifs at hsel
-  split_ifs at hsel'
-  have h34 := (AC.deepest_mem hsel).1.2.1
-  have h34' := (AC.deepest_mem hsel').1.2.1
+  have h34 := AC.optimisticSelect_pass hsel
+  have h34' := AC.optimisticSelect_pass hsel'
   rw [hsl] at h34
   rw [hsl'] at h34'
   -- both quorums are of slot-`s` committee members, half of whom are honest at the later write
@@ -129,11 +125,8 @@ theorem optimistic_supporter_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
   obtain ⟨ell, A, hpt, hsl, hsel, _⟩ := hop'
   have hU := (AC.frameIn_of_callAt hrun.localRun hx hpt.1).2
   have hpt₀ : tr.projAC.CallAt x r ell := ((Trace.upTo_callAt _).mp hpt.1).2
-  unfold AC.optimisticSelect at hsel
-  dsimp only at hsel
-  split_ifs at hsel
-  refine ⟨(frame_tree_subset_at hp.run hp.noColl hx hpt₀).2 (AC.deepest_mem hsel).1.1, ?_⟩
-  have h34 := (AC.deepest_mem hsel).1.2.1
+  refine ⟨(frame_tree_subset_at hp.run hp.noColl hx hpt₀).2 (AC.optimisticSelect_mem_tree hsel), ?_⟩
+  have h34 := AC.optimisticSelect_pass hsel
   rw [hsl] at h34
   -- the quorum is of slot-`s` committee members, fewer than half of whom are faulty at the write
   have hOK : AC.optimisticVoters sp A ell.frame s B ⊆ (Generic.dictOfTime sp cm).committee s :=

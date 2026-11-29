@@ -299,10 +299,7 @@ theorem optimisticLock_compatibleU
   have hr := hrun.localRun
   obtain ⟨ℓ, A, hpt, hsl, hsel, -⟩ := hopt
   obtain ⟨-, hΦU⟩ := frameIn_of_callAtU hr hz hpt.1
-  unfold optimisticSelect at hsel
-  dsimp only at hsel
-  split_ifs at hsel
-  have h34 := (deepest_mem hsel).1.2.1
+  have h34 := optimisticSelect_pass hsel
   rw [hsl] at h34
   refine origin_compatible hr.coherent hΦU K h34
     (fun _ ⟨v, hv, hvx, _⟩ => hvx ▸ hPK.2 z hz k ℓ A hpt s v hv) hf fun v hv hvH => ?_

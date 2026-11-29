@@ -175,11 +175,8 @@ theorem LockInv.optimistic {A : ACState sp.n} (h : LockInv U A Φ) (t : Time) :
   unfold optimisticConfirmation
   rcases hsel : optimisticSelect sp A Φ t with _ | B
   · exact h
-  · have hB := hsel
-    unfold optimisticSelect at hB
-    dsimp only at hB
-    split_ifs at hB
-    obtain ⟨⟨hBt, -, hconf⟩, -⟩ := deepest_mem hB
+  · have hBt := optimisticSelect_mem_tree hsel
+    have hconf := optimisticSelect_not_conflicts hsel
     refine h.addLocks hU hΦ hΦU hBt hconf
       (N := {(B.root, true, fastExpiry sp A.locks Φ t (sp.slot t))}) (s := sp.slot t) ?_
       (fun p hp => ⟨B, hBt, by rw [Set.mem_singleton_iff.1 hp], .refl⟩) ?_

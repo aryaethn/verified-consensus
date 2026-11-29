@@ -194,11 +194,7 @@ theorem optimistic_transfer_storedU
   -- the counted validators, three quarters of the committee, all of them members (P)
   set SX := optimisticVoters sp A ℓx.frame s D
   have h34 : 3 * sp.committeeSize ≤ 4 * SX.ncard := by
-    have h := hsel
-    unfold optimisticSelect at h
-    dsimp only at h
-    split_ifs at h
-    have := (deepest_mem h).1.2.1
+    have := optimisticSelect_pass hsel
     rwa [hslx] at this
   have hSX : SX ⊆ K.committee s := by
     rintro u ⟨v, hv, rfl, -⟩

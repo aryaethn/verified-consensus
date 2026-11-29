@@ -53,11 +53,7 @@ theorem optimistic_transfer_stored
     · exact mem_of_anc h hΦ.rooted.1
   set SX := optimisticVoters sp A ℓx.frame s D
   have h34 : 3 * sp.committeeSize ≤ 4 * SX.ncard := by
-    have h := hsel
-    unfold optimisticSelect at h
-    dsimp only at h
-    split_ifs at h
-    have := (deepest_mem h).1.2.1
+    have := optimisticSelect_pass hsel
     rwa [hslx] at this
   have hSX : SX ⊆ K.committee s := by
     rintro u ⟨v, hv, rfl, -⟩
@@ -66,12 +62,7 @@ theorem optimistic_transfer_stored
     rw [hsize s]; exact hf
   have hxi : tr.time i₀ ≤ tr.time i := by
     have hslt : tr.time i₀ < sp.ts s + 2 * sp.Δ := by
-      have h := hsel
-      unfold optimisticSelect at h
-      dsimp only at h
-      split_ifs at h with hh
-      · rw [hslx] at hh
-        exact not_le.mp (not_or.mp (not_or.mp (not_or.mp hh).2).2).1
+      exact hslx ▸ (optimisticSelect_guard hsel).2.2.1
     have hsv : e.msg.slot = sp.slot (tr.time i) := (castAt_specU hry.localRun.toU hy hc').2.1
     have ht := (ts_le_iff_le_slot sp (hr.time_nonneg i) (s + 1 : Nat)).mpr
       (by rw [← hsv, hs])

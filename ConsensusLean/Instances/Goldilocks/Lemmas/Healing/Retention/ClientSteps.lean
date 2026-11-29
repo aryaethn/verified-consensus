@@ -57,10 +57,7 @@ theorem fastLockAt_frame_mem {x : Fin sp.n} {i s : Nat}
   · obtain rfl : ℓ' = ℓ := Option.some.inj (hc'.2.symm.trans hc.2)
     exact (AC.deepest_mem hD).1.1.1
   · obtain rfl : ℓ' = ℓ := Option.some.inj (hc'.2.symm.trans hc.2)
-    unfold AC.optimisticSelect at hsel
-    dsimp only at hsel
-    split_ifs at hsel
-    exact (AC.deepest_mem hsel).1.1
+    exact AC.optimisticSelect_mem_tree hsel
 
 end Consensus.Goldilocks.Healing
 

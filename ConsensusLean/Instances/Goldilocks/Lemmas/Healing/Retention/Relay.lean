@@ -177,12 +177,7 @@ theorem fastLock_writer {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U T in
         linarith only [hge, h]
   · have hc := hp.1
     have hti : T.time i₀ < sp.ts (sp.slot (T.time i₀)) + 2 * sp.Δ := by
-      unfold AC.optimisticSelect at hsel
-      dsimp only at hsel
-      split_ifs at hsel with h
-      all_goals first
-        | cases hsel
-        | exact not_le.1 fun h' => h (Or.inr (Or.inr (Or.inl h')))
+      exact (AC.optimisticSelect_guard hsel).2.2.1
     rw [hsl] at hti
     have hΦU : ℓx.frame.tree ⊆ U := (AC.frameIn_of_callAt hr hx hc).2
     rintro v ⟨hvA, R, hR, hRr, hCR⟩
@@ -217,10 +212,7 @@ theorem fastLock_counted_nonempty (hcommittee : 0 < sp.committeeSize)
     rw [← hS] at hi
     obtain ⟨hi, v, ⟨hvp, hvres⟩, rfl, -, hv⟩ := hi
     exact ⟨v, hvp, hi, hvres, hv⟩
-  · unfold AC.optimisticSelect at hsel
-    dsimp only at hsel
-    split_ifs at hsel
-    obtain ⟨⟨-, hq, -⟩, -⟩ := AC.deepest_mem hsel
+  · have hq := AC.optimisticSelect_pass hsel
     generalize hS : AC.optimisticVoters _ _ _ _ _ = S at hq
     obtain ⟨i, hi⟩ := Set.nonempty_of_ncard_ne_zero (s := S) (by omega)
     rw [← hS] at hi

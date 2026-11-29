@@ -509,11 +509,7 @@ theorem proposal_best_toward_from {ini} (hrun : Growing.GoldilocksRun proposer d
     rw [Nat.add_sub_cancel] at hOp
     have hW := writer_votes_at hrun hnc hx (Or.inr hOp)
     obtain ⟨ℓx, Ax, hpt, hslx, hsel, rfl⟩ := hOp
-    have hsel' := hsel
-    unfold AC.optimisticSelect at hsel'
-    dsimp only at hsel'
-    split_ifs at hsel'
-    have h34 := (AC.deepest_mem hsel').1.2.1
+    have h34 := AC.optimisticSelect_pass hsel
     rw [hslx] at h34
     have hΦxU := (frameIn_at hrun hnc hx hpt.1).2
     refine AC.isBest_of_cover hΦ hsub (fun B hB => hB.1) (SX := AC.optimisticVoters sp Ax ℓx.frame

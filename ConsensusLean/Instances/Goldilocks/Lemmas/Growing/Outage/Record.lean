@@ -85,10 +85,7 @@ private theorem record_interval_upTo (hinv : ∀ i, OutageLockInv D i) {y : Fin 
       have hCt : ∃ ℓ, tr.projAC.CallAt y q ℓ ∧ C ∈ ℓ.frame.tree := by
         obtain ⟨ℓ, A, hpt, -, hsel, -⟩ := id hO
         refine ⟨ℓ, hpt.1, ?_⟩
-        unfold AC.optimisticSelect at hsel
-        dsimp only at hsel
-        split_ifs at hsel
-        exact (AC.deepest_mem hsel).1.1
+        exact AC.optimisticSelect_mem_tree hsel
       obtain ⟨ℓ, hcq, hCt⟩ := hCt
       refine down C (mem_upTo_of_frame D.hrun hy hqt hcq hCt)
         (fastLock_compatible_at (hinv (q + 1)).toOutageVoteInv hyq hfl (fun v hv hvH => ?_)

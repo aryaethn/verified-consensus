@@ -102,13 +102,10 @@ theorem writes_optimistic (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP) (t : Time
   unfold AC.optimisticConfirmation
   rcases h : AC.optimisticSelect sp A Φ t with _ | B
   · exact .refl
-  · have hB := h
-    unfold AC.optimisticSelect at hB
-    dsimp only at hB
-    split_ifs at hB
+  · have hB := AC.optimisticSelect_mem_tree h
     refine writes_update { A with locks := (AC.addLocks sp A.locks Φ t (sp.slot t)
       {(B.root, true, AC.fastExpiry sp A.locks Φ t (sp.slot t))}) }
-      Φ (AC.deepest_mem hB).1.1 ?_ rfl rfl
+      Φ hB ?_ rfl rfl
     rfl
 
 theorem writes_tryVote (x : Fin sp.n) (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP)
@@ -371,11 +368,7 @@ theorem reclock_optimistic {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) {t : Time} 
   unfold AC.optimisticConfirmation
   rcases hs : AC.optimisticSelect sp A Φ t with _ | B
   · exact ⟨KeepAll.of_eq rfl, h.mono (fun _ h => h) fun _ h => Or.inl h⟩
-  · have hB := hs
-    unfold AC.optimisticSelect at hB
-    dsimp only at hB
-    split_ifs at hB
-    have hBt := (AC.deepest_mem hB).1.1
+  · have hBt := AC.optimisticSelect_mem_tree hs
     have hk : KeepAll Φ t A (AC.updateLatestConfirmed sp
         { A with locks := (AC.addLocks sp A.locks Φ t (sp.slot t)
       {(B.root, true, AC.fastExpiry sp A.locks Φ t (sp.slot t))}) } Φ B) :=

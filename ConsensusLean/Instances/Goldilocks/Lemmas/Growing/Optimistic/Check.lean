@@ -37,15 +37,6 @@ variable {sp : ACParams}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Time → Set (Fin sp.n)}
   {tr : GoldilocksTrace sp} {ΔF : Time} {proposer : Nat → Fin sp.n}
 
-/-- A block an optimistic check selects passes the three-quarter test of the check's slot. -/
-private theorem optimisticSelect_pass {FGP : Type} {A : AC.ACState sp.n} {Φ : AC.Frm sp.n FGP}
-    {t : Time} {B : AC.Blk sp.n FGP} (h : AC.optimisticSelect sp A Φ t = some B) :
-    3 * sp.committeeSize ≤ 4 * (AC.optimisticVoters sp A Φ (sp.slot t) B).ncard := by
-  unfold AC.optimisticSelect at h
-  dsimp only at h
-  split_ifs at h
-  exact (AC.deepest_mem h).1.2.1
-
 /-- An optimistic point of the prefix through its call is one of the run. -/
 private theorem optimisticPoint_upTo_iff {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     {y : Fin sp.n} {i : Nat} {ℓ : ACLabel (goldilocksNode sp)} {A : AC.ACState sp.n} :
@@ -249,7 +240,7 @@ theorem optimistic_record_extends_at {ini} (hrun : Growing.GoldilocksRun propose
   have hbelow : ∀ A' B, AC.OptimisticPoint tr.projAC y js ℓ A' →
       AC.optimisticSelect sp A' ℓ.frame (tr.time js) = some B → ℓ.frame.Anc B P := by
     intro A' B hA' hB
-    have h3 := optimisticSelect_pass hB
+    have h3 := AC.optimisticSelect_pass hB
     rw [hsl] at h3
     exact optimistic_pass_anc hrun hnc hKB hcs hU hQK hQH hQ hyj hjs2.le hA' hPt h3
   obtain ⟨-, hΦU⟩ := frameIn_at hrun hnc hyj hc
