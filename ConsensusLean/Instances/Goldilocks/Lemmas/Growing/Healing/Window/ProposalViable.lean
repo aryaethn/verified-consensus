@@ -5,13 +5,13 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AgreeSetting
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ConsumeBase
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameBase
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.WitnessFamily
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.WitnessFamily
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowProposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesRelay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Rows
 import ConsensusLean.Lemmas.Tactic.Linarith
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.FullFrameWitness
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FullFrameWitness
 public import ConsensusLean.Instances.Goldilocks.Spec.Run.Goldilocks
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Node.Handlers
@@ -35,6 +35,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.StoreCache
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Quorum
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.HeldChains
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Window
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.StepBits
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Live
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Accountable
 
@@ -61,58 +62,11 @@ namespace Consensus.Goldilocks.Shadow.PU.Witness
 
 open FG
 
-/-! ## Chain facts -/
-
-/-- One accepted block: its attestations are below or on the parent's entry; it enters the next
-height or keeps the entry, with its pending pairs among the parent's and the counting's bits. -/
-private theorem step_rows {gp : FGParams} {σ σ' : ChainState gp.n} {B : FGBlock gp.n}
-    (h : gp.stateTransition σ B = some σ') :
-    (∀ a ∈ B.atts, a.WellFormed ∧ (a.h < σ.h ∨ (a.h = σ.h ∧ a.T = σ.Th))) ∧
-    (σ'.h = σ.h + 1 ∨
-      (σ'.h = σ.h ∧ σ'.Th = σ.Th ∧ (∀ p ∈ σ'.pending, p ∈ σ.pending) ∧
-        σ'.target = (B.atts.foldl ChainState.processAtt { σ with s := B.slot }).target ∧
-        σ'.fin = (B.atts.foldl ChainState.processAtt { σ with s := B.slot }).fin)) := by
-  obtain ⟨⟨-, hv⟩, he⟩ := gp.stateTransition_eq_some.1 h
-  refine ⟨fun a ha => ⟨(hv a ha).1, ?_⟩, ?_⟩
-  · rcases (hv a ha).2 with ⟨h1, h2⟩ | ⟨p, -, -, -, h3⟩
-    · exact Or.inr ⟨h1, h2⟩
-    · exact Or.inl h3
-  · obtain ⟨f, p, t, hf⟩ := ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
-    rw [hf] at he ⊢
-    obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := gp.heightEvents_cases
-      { σ with s := B.slot, fin := f, prog := p, target := t, L := B.root }
-    rcases hcase with ⟨-, he'⟩ | ⟨-, -, he'⟩ | ⟨-, -, he'⟩ <;> rw [he'] at he <;> subst he
-    · exact Or.inl rfl
-    · exact Or.inl rfl
-    · exact Or.inr ⟨rfl, rfl, fun q hq => List.mem_of_mem_filter hq, rfl, rfl⟩
-
-/-! ## Store facts over shadow-reachable stores -/
-
 section Store
 
 open Store
 
 variable {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
-
-private theorem mem_onAttestation {a b : FG.Att P.n} (h : a ∈ st.atts ∨ a = b) :
-    a ∈ (st.onAttestation b).atts := by
-  unfold Store.onAttestation
-  split_ifs with hb
-  · rcases h with h | rfl
-    exacts [h, hb]
-  · simpa using h
-
-private theorem mem_addAtts {a : FG.Att P.n} {l : List (FG.Att P.n)}
-    (h : a ∈ st.atts ∨ a ∈ l) : a ∈ (st.addAtts l).atts := by
-  induction l generalizing st with
-  | nil => exact h.resolve_right (by simp)
-  | cons b l ih =>
-    change a ∈ ((st.onAttestation b).addAtts l).atts
-    rcases h with h | h
-    · exact ih (Or.inl (mem_onAttestation (Or.inl h)))
-    · rcases List.mem_cons.1 h with rfl | h
-      · exact ih (Or.inl (mem_onAttestation (Or.inr rfl)))
-      · exact ih (Or.inr h)
 
 /-- Every attestation carried by a held block is in the pool. -/
 theorem payload_mem_atts (hr : st.Reachable acp₀) :
@@ -147,73 +101,12 @@ theorem payload_mem_atts (hr : st.Reachable acp₀) :
         rw [hat]
         exact ih B hB2 a ha
     · intro B hB a ha
-      have hB' : s.blocks B.root = some B := by
-        have : (s.onAttestation b).blocks B.root = some B := hB
-        unfold Store.onAttestation at this
-        split_ifs at this <;> exact this
-      exact mem_onAttestation (Or.inl (ih B hB' a ha))
+      change (s.onAttestation b).blocks B.root = some B at hB
+      rw [(onAttestation_fields s b).1] at hB
+      exact mem_onAttestation (Or.inl (ih B hB a ha))
 
 variable (hr : st.Reachable acp₀)
 include hr
-
-/-- The attestations on the chain of a held block are well formed and not above its height, and
-those on its entry have set their target bits (targets) and finality bits (pending pairs). -/
-theorem rows_at {W : NodeBlock P ACP} (hW : W ∈ st.tree) :
-    ∀ X, st.Anc X W → ∀ r ∈ X.fgPayload, r.WellFormed ∧ (r.h < (st.σ W.root).h ∨
-      (r.h = (st.σ W.root).h ∧ r.T = (st.σ W.root).Th ∧
-        (r.timeout = false → r.val ∈ (st.σ W.root).target) ∧
-        ∀ pr, r.fin = some pr → pr ∈ (st.σ W.root).pending →
-          r.val ∈ (st.σ W.root).fin pr.1)) := by
-  have hg := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.2.2 W hW
-  clear hW
-  induction hg with
-  | refl =>
-    intro X hX r hrX
-    rcases Relation.ReflTransGen.cases_tail hX with rfl | ⟨Z, -, -, -, hZ⟩
-    · cases hrX
-    · cases hZ
-  | @tail W' W _ hpar ih =>
-    obtain ⟨h1, h2, hp⟩ := hpar
-    obtain ⟨-, -, -, hst⟩ := Healing.Store.step_σ hr h2 hp
-    obtain ⟨hval, hshape⟩ := step_rows hst
-    obtain ⟨bf, bt, brow⟩ :=
-      Store.foldl_bits { st.σ W'.root with s := W.slot } W.fgView.atts
-    intro X hX r hrX
-    rcases anc_parent h1 hp hX with rfl | hX'
-    · obtain ⟨hwf, hcase⟩ := hval r hrX
-      refine ⟨hwf, ?_⟩
-      rcases hshape with hh | ⟨hh, hT, hpend, htg, hfin⟩
-      · rcases hcase with hlt | ⟨he, -⟩ <;> exact Or.inl (by omega)
-      · rcases hcase with hlt | ⟨he, heT⟩
-        · exact Or.inl (by omega)
-        · obtain ⟨a1, a2⟩ := brow r hrX he heT
-          refine Or.inr ⟨by omega, by rw [hT]; exact heT, fun ht => ?_, fun pr hpr hm => ?_⟩
-          · rw [htg]; exact a1 ht
-          · rw [hfin]; exact a2 pr hpr (hpend pr hm)
-    · obtain ⟨hwf, hcase⟩ := ih X hX' r hrX
-      refine ⟨hwf, ?_⟩
-      rcases hshape with hh | ⟨hh, hT, hpend, htg, hfin⟩
-      · rcases hcase with hlt | ⟨he, -⟩ <;> exact Or.inl (by omega)
-      · rcases hcase with hlt | ⟨he, heT, ht, hf⟩
-        · exact Or.inl (by omega)
-        · refine Or.inr ⟨by omega, by rw [hT]; exact heT, fun h' => ?_, fun pr hpr hm => ?_⟩
-          · rw [htg]; exact bt (ht h')
-          · rw [hfin]; exact bf _ (hf pr hpr (hpend pr hm))
-
-omit hr in
-/-- One block keeps the justification or justifies its parent's entry. -/
-private theorem step_hj {gp : FGParams} {σ σ' : ChainState gp.n} {B : FGBlock gp.n}
-    (h : gp.stateTransition σ B = some σ') :
-    (σ'.hj = σ.hj ∧ σ'.J = σ.J) ∨ (σ'.hj = σ.h ∧ σ'.J = σ.Th) := by
-  obtain ⟨-, rfl⟩ := gp.stateTransition_eq_some.1 h
-  obtain ⟨f, p, t, he⟩ := ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
-  rw [he]
-  obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := gp.heightEvents_cases
-    { σ with s := B.slot, L := B.root, fin := f, prog := p, target := t }
-  rcases hcase with ⟨-, he'⟩ | ⟨-, -, he'⟩ | ⟨-, -, he'⟩ <;> rw [he']
-  · exact Or.inr ⟨rfl, rfl⟩
-  · exact Or.inl ⟨rfl, rfl⟩
-  · exact Or.inl ⟨rfl, rfl⟩
 
 /-- Along ancestry the justification is kept, or it is at least the ancestor's height. -/
 private theorem hj_anc {A W : NodeBlock P ACP} (h : st.Anc A W) :
@@ -226,7 +119,7 @@ private theorem hj_anc {A W : NodeBlock P ACP} (h : st.Anc A W) :
     obtain ⟨-, -, -, hst⟩ := Healing.Store.step_σ hr h2 hpar
     have hle := Healing.h_le_of_store_anc hr hAW'
     have hjh := Healing.Store.hj_lt_h hr h1
-    rcases step_hj hst with ⟨e1, e2⟩ | ⟨e1, -⟩
+    rcases (Store.step_fields hst).2 with ⟨e2, e1⟩ | ⟨-, e1⟩
     · rcases ih with ⟨f1, f2⟩ | f
       · exact Or.inl ⟨e1.trans f1, e2.trans f2⟩
       · exact Or.inr (by omega)
@@ -270,7 +163,7 @@ theorem proposal_crosses {W : NodeBlock P ACP} (hW : W ∈ st.tree)
   have hWT : (st.σ W.root).Th = st.J.root :=
     (Healing.Th_eq_of_anc hr hJW (by omega)).trans hJ.2
   have hpool := payload_mem_atts hr
-  have hrowsW := rows_at hr hW
+  have hrowsW := hr.rows_at hW
   obtain ⟨cW, hcW, -, -⟩ := Goldilocks.Store.held_chain hr hW
   obtain ⟨bf, bt, brow⟩ := Store.foldl_bits { st.σ W.root with s := B.slot } B.atts
   -- every pool attestation on `W`'s entry is counted by `B`
@@ -341,8 +234,7 @@ theorem proposal_crosses {W : NodeBlock P ACP} (hW : W ∈ st.tree)
         omega
       · exact h'
     have hYph : (st.σ Yp.root).h = st.hj := by
-      rcases (step_rows hstY).2 with h' | ⟨h1, h2, -⟩
-      · omega
+      rcases (Store.step_fields hstY).1 with ⟨h1, h2⟩ | ⟨h', -⟩
       · exfalso
         obtain ⟨⟨E', hE', hE'r, hE'Yp, -⟩, -⟩ :=
           Goldilocks.Store.entry_state_of_source _ _ _ _ hr Yp hYp
@@ -350,6 +242,7 @@ theorem proposal_crosses {W : NodeBlock P ACP} (hW : W ∈ st.tree)
         have := (hE'Yp.slot_le hcoh).1
         have := hcoh.2 Yp hYp E' hY hpr
         omega
+      · omega
     have hYpT : (st.σ Yp.root).Th = st.J.root :=
       (Healing.Th_eq_of_anc hr hJYp (by omega)).trans hJ.2
     obtain ⟨hYpj, hYpJ⟩ := hj_eq_of_anc hr hYp hJYp (by omega)
@@ -370,8 +263,11 @@ theorem proposal_crosses {W : NodeBlock P ACP} (hW : W ∈ st.tree)
     have hrow : a.WellFormed ∧ (a.h < (st.σ Yp.root).h ∨
         (a.h = (st.σ Yp.root).h ∧ a.T = (st.σ Yp.root).Th)) := by
       rcases anc_parent hYp hpr hZY with rfl | h'
-      · exact (step_rows hstY).1 a haZ
-      · obtain ⟨hwf, hc⟩ := rows_at hr hYp Z h' a haZ
+      · have hv := (P.fg.stateTransition_eq_some.1 hstY).1.2 a haZ
+        rcases hv.2 with hentry | ⟨_, -, -, -, hlt⟩
+        · exact ⟨hv.1, Or.inr hentry⟩
+        · exact ⟨hv.1, Or.inl hlt⟩
+      · obtain ⟨hwf, hc⟩ := hr.rows_at hYp Z h' a haZ
         exact ⟨hwf, hc.imp_right fun h => ⟨h.1, h.2.1⟩⟩
     obtain ⟨⟨-, hwf⟩, hc⟩ := hrow
     have hlt : (st.σ W.root).hj < a.h := hwf ((st.σ W.root).hj, (st.σ W.root).J) (by simp [hfa])
@@ -390,15 +286,9 @@ omit hr in
 /-- An accepted block's state is the transition of its parent's state. -/
 theorem onBlock_σ {st' : Store P ACP} {B : NodeBlock P ACP} (h : st.onBlock B = some st') :
     ∃ pr, B.parent = some pr ∧ P.fg.stateTransition (st.σ pr) B.fgView = some (st'.σ B.root) := by
-  obtain ⟨pr, σ', hp, -, -, -, ht, rfl⟩ := Goldilocks.Store.onBlock_eq_some h
+  obtain ⟨pr, σ', -, -, hp, ht, -, hσ, -⟩ := Goldilocks.Store.onBlock_fields h
   refine ⟨pr, hp, ?_⟩
-  set st₁ : Store P ACP :=
-    { st with blocks := Function.update st.blocks B.root (some B),
-              σ := Function.update st.σ B.root σ' } with hst₁
-  obtain ⟨-, hσu, -⟩ := Goldilocks.Store.updateFinality_spec st₁ σ'
-  obtain ⟨-, hσa, -⟩ := Goldilocks.Store.addAtts_fields (Store.updateFinality st₁ σ') B.fgPayload
-  rw [hσa, hσu]
-  simpa [st₁] using ht
+  simpa only [hσ, Function.update_self] using ht
 
 omit hr in
 /-- **The proposal floor at one store.** A block on a held P-U viable `D` lies at height at least
@@ -407,7 +297,7 @@ theorem hmax_pred_le_of_isViable {D : NodeBlock P ACP} (hv : st.IsViable D)
     {B : FGBlock P.n} {σ' : ChainState P.n}
     (hσ : P.fg.stateTransition (st.σ D.root) B = some σ') : st.hmax - 1 ≤ σ'.h := by
   have hmono : (st.σ D.root).h ≤ σ'.h := by
-    rcases (step_rows hσ).2 with h | ⟨h, -⟩ <;> omega
+    rcases (Store.step_fields hσ).1 with ⟨h, -⟩ | ⟨h, -⟩ <;> omega
   rcases (Store.isViable_iff st D).1 hv with h | ⟨h, -⟩ <;> omega
 
 /-- A proposal on a viable parent crosses the store's justified height. -/
@@ -416,7 +306,7 @@ theorem hj_lt_of_isViable {D : NodeBlock P ACP} (hD : D ∈ st.tree) (hv : st.Is
     (hσ : P.fg.stateTransition (st.σ D.root) B = some σ') : st.hj < σ'.h := by
   have hj := Healing.Store.hj_lt_hmax_of_reachable hr
   have hmono : (st.σ D.root).h ≤ σ'.h := by
-    rcases (step_rows hσ).2 with h | ⟨h, -⟩ <;> omega
+    rcases (Store.step_fields hσ).1 with ⟨h, -⟩ | ⟨h, -⟩ <;> omega
   rcases (Store.isViable_iff st D).1 hv with h | ⟨h, hgap | hJD⟩
   · omega
   · omega
@@ -474,7 +364,7 @@ theorem proposal_window_witness
   have hfr' : ell.frame = Node.frame (tr.state z ip) := by
     rw [Trace.upTo_state tr z hleip] at hfr
     exact hfr
-  obtain ⟨Q, hQ, hv, hroot⟩ := Shadow.full_frame_viable_witness_at hrun hnc hzi (hip ▸ hf)
+  obtain ⟨Q, hQ, hv, hroot⟩ := Healing.Growing.full_frame_viable_witness_at hrun hnc hzi (hip ▸ hf)
   rw [← hfr'] at hQ hv hroot
   have hac := (Compose.goldilocks_ac_projection_from hr (hnc.upTo _)).localRun
   have hvd := Healing.proposal_head_viable hac hr.vstart hzk hc hcall

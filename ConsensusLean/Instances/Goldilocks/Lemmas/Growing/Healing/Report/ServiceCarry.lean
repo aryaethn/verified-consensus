@@ -6,6 +6,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.Optimist
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.PrefixBase
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -107,6 +109,25 @@ theorem carry_of_service_senders
   exact (hacc X hX).imp_right
     fun ⟨k, hk, hkt⟩ => ⟨k, ((ACTrace.upTo_acceptAt (tr := _)).mp hk).2, hkt⟩
 
+/-- Either kind of writer's counted votes reach the next cast after historical release. -/
+theorem writer_carry_service_at
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
+    (hnc : Compose.NoCollRun dg tr) {g ΔF b : Time} (hsvc : ResetService tr H g ΔF b hold)
+    (hcatch : CatchRun tr H g (2 * sp.Δ)) {s : Nat} (hts : gbar g ≤ sp.ts s)
+    {x y : Fin sp.n} {c i : Nat} (hx : x ∈ H (tr.time c)) (hy : y ∈ H (tr.time i))
+    {C : AC.Blk sp.n (List (FG.Att sp.n))} {CV : Set (Vote sp.n)}
+    (hw : AC.ResultAt tr.projAC x c s C CV ∨ AC.OptimisticLockAt tr.projAC x c s C CV)
+    {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
+    (hc : AC.CastAt tr.projAC y i ell e) (hes : e.msg.slot = s + 1)
+    (hFC : Anc (tr.HonestBlocksAt H) ell.frame.F C) :
+    AC.CarryAt tr.projAC (tr.HonestBlocksAt H) y i e s CV := by
+  apply carry_of_service_senders hrun hnc hsvc hcatch hts hy hc hes
+  intro v hv
+  obtain ⟨hvs, ⟨k, hk, hs, hlo, hhi⟩, Hv, -, hroot, hanc, hacc⟩ :=
+    writer_votes_at hrun hnc hx hw v hv
+  exact ⟨hvs, ⟨x, k, hk, hs, hlo, hhi⟩, Hv, hroot, hFC.trans hanc,
+    hacc.imp_right fun ⟨k', hk', ha, ht⟩ => ⟨x, k', hk', ha, ht⟩⟩
+
 /-- A regular result's counted votes reach the next-slot cast even after its writer's compromise. -/
 theorem result_carry_service_at
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
@@ -118,20 +139,8 @@ theorem result_carry_service_at
     {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
     (hc : AC.CastAt tr.projAC y i ell e) (hes : e.msg.slot = s + 1)
     (hFC : Anc (tr.HonestBlocksAt H) ell.frame.F C) :
-    AC.CarryAt tr.projAC (tr.HonestBlocksAt H) y i e s CV := by
-  have hac := Compose.Growing.goldilocks_ac_projection_from hrun hnc
-  have hr := (hac.upTo (hrun.time_nonneg c)).localRun
-  apply carry_of_service_senders hrun hnc hsvc hcatch hts hy hc hes
-  intro v hv
-  obtain ⟨hvs, ⟨k, hk, hlo, hhi⟩, Hv, -, hroot, hanc, hacc⟩ :=
-    Compose.result_writer hr hac.vstart hx
-      ((AC.upTo_resultAt hrun.time_mono).mpr ⟨le_rfl, hres⟩) v hv
-  obtain ⟨hkt, hk⟩ := (ACTrace.upTo_sendOrAdmit hrun.time_mono).mp hk
-  refine ⟨hvs, ⟨x, k, hrun.antitone hkt hx, hk, hlo, hhi⟩, Hv, hroot,
-    hFC.trans hanc, ?_⟩
-  exact hacc.imp_right fun ⟨k', hk', htime⟩ => by
-    obtain ⟨hkt', hk'⟩ := ACTrace.upTo_acceptAt.mp hk'
-    exact ⟨x, k', hrun.antitone hkt' hx, hk', htime⟩
+    AC.CarryAt tr.projAC (tr.HonestBlocksAt H) y i e s CV :=
+  writer_carry_service_at hrun hnc hsvc hcatch hts hx hy (Or.inl hres) hc hes hFC
 
 /-- A viable prefix of an optimistic write is reached at the next-slot cast. -/
 theorem optimistic_prefix_before_at {K : AC.CommitteeDict sp.n}
@@ -154,27 +163,10 @@ theorem optimistic_prefix_before_at {K : AC.CommitteeDict sp.n}
       (ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame (s + 1)))
       (AC.mergedVoteView sp e.readPoint ell.frame (s + 1)) s) := by
   have hac := Compose.Growing.goldilocks_ac_projection_from hrun hnc
-  have hrx := (hac.upTo (hrun.time_nonneg c)).localRun
-  have hry := (hac.upTo (hrun.time_nonneg i)).localRun
-  have hc' := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
-  have hcarry := carry_of_service_senders hrun hnc hsvc hcatch hm hy hc hes
-    (CV := CV) fun v hv => by
-      obtain ⟨hvs, ⟨k, hk, hlo, hhi⟩, Hv, -, hroot, hanc, hacc⟩ :=
-        Compose.optimistic_writer_votes hrx hac.vstart hx
-          ((AC.upTo_optimisticLockAt hrun.time_mono).mpr ⟨le_rfl, hopt⟩) v hv
-      obtain ⟨hkt, hk⟩ := (ACTrace.upTo_sendOrAdmit hrun.time_mono).mp hk
-      refine ⟨hvs, ⟨x, k, hrun.antitone hkt hx, hk, hlo, hhi⟩, Hv, hroot,
-        hFD.trans hanc, ?_⟩
-      exact hacc.imp_right fun ⟨k', hk', htime⟩ => by
-        obtain ⟨hkt', hk'⟩ := ACTrace.upTo_acceptAt.mp hk'
-        exact ⟨x, k', hrun.antitone hkt' hx, hk', htime⟩
-  have hsb : sp.ts s ≤ b := by
-    have hslot := (AC.castAt_specU hry.toU hy hc').2.1
-    change e.msg.slot = sp.slot (tr.time i) at hslot
-    have hti : sp.ts ((s + 1 : Nat) : Int) ≤ tr.time i :=
-      (AC.ts_le_iff_le_slot sp (hrun.time_nonneg i) _).2 (by rw [← hslot, hes])
-    have := (AC.ts_le_iff sp).2 (show (s : Int) ≤ ((s + 1 : Nat) : Int) by omega)
-    linarith
+  have hcarry := writer_carry_service_at hrun hnc hsvc hcatch hm hx hy (Or.inr hopt) hc hes hFD
+  have hti := (Compose.Growing.cast_time_at hrun hnc hy hc).1
+  rw [hes] at hti
+  have hsb : sp.ts s ≤ b := by linarith only [hti, hib, AC.ts_succ (sp := sp) s, sp.toParams.hΔ]
   rw [← AC.viableTree_voteDomain_eq_of_viable ⟨B, hB⟩]
   exact AC.Growing.optimistic_prefix_of_carry_at
     hac K hK.facts.hP

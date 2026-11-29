@@ -1,7 +1,7 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AgreeSetting
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesAnchor
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.FreshVotesPath
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesPath
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section

@@ -61,7 +61,7 @@ theorem viable_witness {M : Nat} {isTop : Prop} {J : NodeBlock P ACP} (hM : st.h
 
 end Consensus.Goldilocks.Store
 
-namespace Consensus.Goldilocks.Shadow.PU.Growing
+namespace Consensus.Goldilocks.Healing.Growing
 
 open AC (ACParams Payload)
 
@@ -91,6 +91,6 @@ theorem early_witness_viable
   refine ⟨h1, fun ht he => (h2 ht he).mono fun X hX => ?_⟩
   exact ⟨w, a, tr.time a, hrun.time_nonneg a, fun k hk => hrun.time_mono hk.le, hw, hX⟩
 
-end Consensus.Goldilocks.Shadow.PU.Growing
+end Consensus.Goldilocks.Healing.Growing
 
 end

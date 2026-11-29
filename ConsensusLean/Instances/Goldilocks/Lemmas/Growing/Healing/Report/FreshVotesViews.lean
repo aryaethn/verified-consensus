@@ -9,9 +9,9 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.D
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.WitnessFamily
-import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.FullFrameWitness
-import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.EarlyWitness
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.WitnessFamily
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FullFrameWitness
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.EarlyWitness
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
 
 public section

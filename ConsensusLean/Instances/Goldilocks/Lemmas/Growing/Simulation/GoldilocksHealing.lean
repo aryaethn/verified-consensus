@@ -5,7 +5,9 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Components
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.HonestProposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ResetFacts
-import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.LaterHead
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Requirements
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Network.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.OperationalPersistence
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.BoundariesCover
@@ -20,8 +22,7 @@ Fields of the committee-indexed Goldilocks healing supplier (`goldilocksACHealin
 run interface `goldilocksRunInterface`, whose runs start each node with its committee permission
 and carry the committee facts under collision freedom:
 
-* `report_in_frame`: `goldilocks_report_in_frame`, the report's finalized-root ancestry
-  (`Shadow.PU.Growing.report_root_at` at the committee start);
+* `report_in_frame`: `goldilocks_report_in_frame`, the report's finalized-root ancestry;
 * `heal_after_reset`: `goldilocks_heal_after_reset`, at the drain `2k + 5` of
   `GoldilocksHealingData`, by `honest_proposal_below_next_upTo_at` and
   `honest_proposal_below_later_upTo_at`.
@@ -118,11 +119,11 @@ theorem goldilocks_report_in_frame {cm : Time → Finset (Fin sp.n)}
     (hy : y ∈ H (tr.time i)) (hR : ReportAt tr y i R) :
     R ∈ (tr.state y i).fg.tree ∧ (tr.state y i).fg.Anc (tr.state y i).fg.F R := by
   have hrun := ((goldilocksRunInterface_run_iff cm).mp hrun).1
-  obtain ⟨ell, hc, hto, hret⟩ := hR
-  refine Shadow.PU.Growing.report_root_at hrun hy
-    ⟨Compose.projAC_callAt.mpr hc, hto, ?_⟩
-  rw [Compose.Growing.projAC_state_at hrun hy]
-  exact hret
+  obtain ⟨ell, hc, _, hret⟩ := hR
+  have htree : R ∈ ell.frame.tree := (AC.toFG_source hret).1.1
+  rw [Compose.Growing.frame_of_projAC_at hrun hy (Compose.projAC_callAt.mpr hc),
+    Node.frame_eq, Store.toFrame_tree] at htree
+  exact htree
 
 /-- `heal_after_reset` at the drain `2k + 5`: honest proposals from `2k + 5` slots after the
 reset's slot are chained through the horizon, one slot on with the service reserve and two or

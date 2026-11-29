@@ -1,7 +1,7 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.FreshVotesPrefix
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.ProposalStartPrefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.CurrentLock
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.ProposalViable
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Window.ProposalViable
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Origin
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Committee

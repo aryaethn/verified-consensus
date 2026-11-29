@@ -9,7 +9,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.RegularS
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.CarryServed
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.ProposalViable
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Window.ProposalViable
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 
 public section

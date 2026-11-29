@@ -23,6 +23,28 @@ namespace Consensus.Goldilocks.Store
 variable {P : Params} {ACP : Type} {acp₀ : ACP} {H : Set (Fin P.n)} {U : Set (NodeBlock P ACP)}
   {tr : FGTrace P ACP}
 
+/-- Processing one attestation preserves the pool and adds that attestation. -/
+theorem mem_onAttestation {st : Store P ACP} {a b : FG.Att P.n}
+    (h : a ∈ st.atts ∨ a = b) : a ∈ (st.onAttestation b).atts := by
+  unfold onAttestation
+  split_ifs with hb
+  · rcases h with h | rfl
+    exacts [h, hb]
+  · simpa using h
+
+/-- Processing a batch preserves the pool and adds every attestation in the batch. -/
+theorem mem_addAtts {st : Store P ACP} {a : FG.Att P.n} {l : List (FG.Att P.n)}
+    (h : a ∈ st.atts ∨ a ∈ l) : a ∈ (st.addAtts l).atts := by
+  induction l generalizing st with
+  | nil => exact h.resolve_right (by simp)
+  | cons b l ih =>
+    change a ∈ ((st.onAttestation b).addAtts l).atts
+    rcases h with h | h
+    · exact ih (Or.inl (mem_onAttestation (Or.inl h)))
+    · rcases List.mem_cons.1 h with rfl | h
+      · exact ih (Or.inl (mem_onAttestation (Or.inr rfl)))
+      · exact ih (Or.inr h)
+
 /-! ## One block at chain level -/
 
 /-- Counting an attestation only adds bits; one on the entry sets its target bit (a target) and
@@ -75,16 +97,16 @@ and entry (its pending pairs among the parent's, its bits those of the counting)
 next height as its own entry. -/
 private theorem step_shape {gp : FG.FGParams} {σ σ' : FG.ChainState gp.n} {B : FG.FGBlock gp.n}
     (h : gp.stateTransition σ B = some σ') :
-    (∀ a ∈ B.atts, a.h ≤ σ.h) ∧
+    (∀ a ∈ B.atts, a.WellFormed ∧ (a.h < σ.h ∨ (a.h = σ.h ∧ a.T = σ.Th))) ∧
       ((σ'.h = σ.h ∧ σ'.Th = σ.Th ∧ σ'.ThSlot = σ.ThSlot ∧ (∀ pr ∈ σ'.pending, pr ∈ σ.pending) ∧
         σ'.target = (B.atts.foldl FG.ChainState.processAtt { σ with s := B.slot }).target ∧
         σ'.fin = (B.atts.foldl FG.ChainState.processAtt { σ with s := B.slot }).fin) ∨
       (σ'.h = σ.h + 1 ∧ σ'.Th = B.root ∧ σ'.ThSlot = B.slot)) := by
   obtain ⟨⟨-, hv⟩, he⟩ := gp.stateTransition_eq_some.1 h
-  refine ⟨fun a ha => ?_, ?_⟩
-  · rcases (hv a ha).2 with ⟨h1, -⟩ | ⟨pr, -, -, -, h2⟩
-    · exact h1.le
-    · exact h2.le
+  refine ⟨fun a ha => ⟨(hv a ha).1, ?_⟩, ?_⟩
+  · rcases (hv a ha).2 with hcur | ⟨pr, -, -, -, hlt⟩
+    · exact Or.inr hcur
+    · exact Or.inl hlt
   obtain ⟨f, p, t, hf⟩ := FG.ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
   rw [hf] at he ⊢
   subst he
@@ -223,16 +245,15 @@ theorem anc_parent {st : Store P ACP} {X W W' : NodeBlock P ACP} (hW' : W' ∈ s
     obtain rfl : Z = W' := Option.some.inj (hZ.symm.trans (hr ▸ hW'))
     exact Or.inr hXZ
 
-/-- The attestations on the chain of a held block are not above its height, and those on its entry
-have set their target bits (targets) and their finality bits (for pairs still pending). -/
-theorem rows_counted (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) (m : Nat)
-    {W : NodeBlock P ACP} (hW : W ∈ (tr.store y m).tree) :
-    ∀ X, (tr.store y m).Anc X W → ∀ r ∈ X.fgPayload, r.h ≤ ((tr.store y m).σ W.root).h ∧
-      (r.h = ((tr.store y m).σ W.root).h → r.T = ((tr.store y m).σ W.root).Th →
-        (r.timeout = false → r.val ∈ ((tr.store y m).σ W.root).target) ∧
-        ∀ pr, r.fin = some pr → pr ∈ ((tr.store y m).σ W.root).pending →
-          r.val ∈ ((tr.store y m).σ W.root).fin pr.1) := by
-  have hg := (accepted_tree P ACP acp₀ _ (store_reachable hr hy m)).2.2.2 W hW
+/-- Rows on a held block's chain are well formed and below or on its entry. The current
+rows have set their target bits and their finality bits for pairs still pending. -/
+theorem Reachable.rows_at {st : Store P ACP} (hr : st.Reachable acp₀)
+    {W : NodeBlock P ACP} (hW : W ∈ st.tree) :
+    ∀ X, st.Anc X W → ∀ r ∈ X.fgPayload, r.WellFormed ∧ (r.h < (st.σ W.root).h ∨
+      (r.h = (st.σ W.root).h ∧ r.T = (st.σ W.root).Th ∧
+        (r.timeout = false → r.val ∈ (st.σ W.root).target) ∧
+        ∀ pr, r.fin = some pr → pr ∈ (st.σ W.root).pending → r.val ∈ (st.σ W.root).fin pr.1)) := by
+  have hg := (accepted_tree P ACP acp₀ _ hr).2.2.2 W hW
   clear hW
   induction hg with
   | refl =>
@@ -242,26 +263,45 @@ theorem rows_counted (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H
     · cases hZ
   | @tail W' W _ hpar ih =>
     obtain ⟨h1, h2, hp⟩ := hpar
-    obtain ⟨hle, hcase⟩ := step_shape (step_σ hr hy h2 hp)
+    obtain ⟨-, -, -, ht⟩ := hr.step_σ h2 hp
+    obtain ⟨hval, hcase⟩ := step_shape ht
     intro X hX r hrX
-    have hX' := anc_parent h1 hp hX
-    have hrh : r.h ≤ ((tr.store y m).σ W'.root).h := by
-      rcases hX' with rfl | hX'
-      · exact hle r hrX
-      · exact (ih X hX' r hrX).1
-    rcases hcase with ⟨hh, hT, -, hpend, htg, hfin⟩ | ⟨hh, -, -⟩
-    · refine ⟨hh ▸ hrh, fun hrh' hrT => ?_⟩
-      rw [hh] at hrh'
-      rw [hT] at hrT
-      obtain ⟨bf, bt, brow⟩ :=
-        foldl_bits { (tr.store y m).σ W'.root with s := W.slot } W.fgView.atts
-      rw [htg, hfin]
-      rcases hX' with rfl | hX'
-      · obtain ⟨a1, a2⟩ := brow r hrX hrh' hrT
-        exact ⟨a1, fun pr hpr hm => a2 pr hpr (hpend pr hm)⟩
-      · obtain ⟨a1, a2⟩ := (ih X hX' r hrX).2 hrh' hrT
-        exact ⟨fun ht => bt (a1 ht), fun pr hpr hm => bf _ (a2 pr hpr (hpend pr hm))⟩
-    · exact ⟨by omega, fun h' => by omega⟩
+    obtain ⟨bf, bt, brow⟩ := foldl_bits { st.σ W'.root with s := W.slot } W.fgView.atts
+    have hrow : r.WellFormed ∧ (r.h < (st.σ W'.root).h ∨
+        (r.h = (st.σ W'.root).h ∧ r.T = (st.σ W'.root).Th ∧
+          (r.timeout = false →
+            r.val ∈ (W.fgView.atts.foldl FG.ChainState.processAtt
+              { st.σ W'.root with s := W.slot }).target) ∧
+          ∀ pr, r.fin = some pr → pr ∈ (st.σ W'.root).pending →
+            r.val ∈ (W.fgView.atts.foldl FG.ChainState.processAtt
+              { st.σ W'.root with s := W.slot }).fin pr.1)) := by
+      rcases anc_parent h1 hp hX with rfl | hX'
+      · obtain ⟨hwf, hlt | ⟨hh, hT⟩⟩ := hval r hrX
+        · exact ⟨hwf, Or.inl hlt⟩
+        · exact ⟨hwf, Or.inr ⟨hh, hT, brow r hrX hh hT⟩⟩
+      · obtain ⟨hwf, hlt | ⟨hh, hT, ht, hf⟩⟩ := ih X hX' r hrX
+        · exact ⟨hwf, Or.inl hlt⟩
+        · exact ⟨hwf, Or.inr ⟨hh, hT, fun h => bt (ht h), fun pr h hm => bf _ (hf pr h hm)⟩⟩
+    obtain ⟨hwf, hlt | ⟨hh, hT, ht, hf⟩⟩ := hrow
+    · exact ⟨hwf, Or.inl (by rcases hcase with ⟨h, -⟩ | ⟨h, -⟩ <;> omega)⟩
+    · rcases hcase with ⟨h, hT', -, hpend, htg, hfin⟩ | ⟨h, -, -⟩
+      · rw [h, hT', htg, hfin]
+        exact ⟨hwf, Or.inr ⟨hh, hT, ht, fun pr hpr hm => hf pr hpr (hpend pr hm)⟩⟩
+      · exact ⟨hwf, Or.inl (by omega)⟩
+
+/-- The attestations on the chain of a held block are not above its height, and those on its entry
+have set their target bits (targets) and their finality bits (for pairs still pending). -/
+theorem rows_counted (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) (m : Nat)
+    {W : NodeBlock P ACP} (hW : W ∈ (tr.store y m).tree) :
+    ∀ X, (tr.store y m).Anc X W → ∀ r ∈ X.fgPayload, r.h ≤ ((tr.store y m).σ W.root).h ∧
+      (r.h = ((tr.store y m).σ W.root).h → r.T = ((tr.store y m).σ W.root).Th →
+        (r.timeout = false → r.val ∈ ((tr.store y m).σ W.root).target) ∧
+        ∀ pr, r.fin = some pr → pr ∈ ((tr.store y m).σ W.root).pending →
+          r.val ∈ ((tr.store y m).σ W.root).fin pr.1) := by
+  intro X hX r hrX
+  rcases ((store_reachable hr hy m).rows_at hW X hX r hrX).2 with hlt | ⟨hh, -, hbits⟩
+  · exact ⟨hlt.le, fun h => (hlt.ne h).elim⟩
+  · exact ⟨hh.le, fun _ _ => hbits⟩
 
 /-- The state of an entry block entered its height at the block's slot; at a height whose previous
 height is justified, its predecessor is pending there. -/

@@ -1,6 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.WitnessFamily
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.WitnessFamily
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
@@ -134,7 +134,7 @@ theorem finalized_anc_head_at_cast_at {lo hi : Time} {M : Nat}
   have hfloor : ∀ Q ∈ ell.frame.viableHeads,
       ell.frame.Anc (tr.state z c).fg.F Q := by
     intro Q hQ
-    have hwit := Consensus.Goldilocks.Shadow.PU.Growing.early_witness_viable
+    have hwit := Consensus.Goldilocks.Healing.Growing.early_witness_viable
       hrun hframe hy hilo hihi hc.1 hQ
     have hQt : Q ∈ (tr.state y i).fg.tree := by
       have hv := hQ

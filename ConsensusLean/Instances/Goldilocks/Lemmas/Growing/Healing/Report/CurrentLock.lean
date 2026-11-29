@@ -4,9 +4,9 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Origin
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AgreeSetting
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.ProposalViable
-import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.RegularLater
-import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.OptimisticWitness
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Window.ProposalViable
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.RegularTransfer
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.OptimisticWitness
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
 import ConsensusLean.Lemmas.Tactic.Linarith
 

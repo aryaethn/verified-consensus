@@ -33,34 +33,12 @@ variable {P : Params} {A : NodeAC P} {dg : Digest (List (FG.Att P.n)) A.Payload}
   {H : Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A} {proposer : Nat → Fin P.n}
   {ini : Fin P.n → A.State}
 
-/-- `fg_on_attestation` keeps the pool and adds its attestation. -/
-private theorem mem_onAttestation {ACP : Type} {st : Store P ACP} {a b : FG.Att P.n}
-    (h : a ∈ st.atts ∨ a = b) : a ∈ (st.onAttestation b).atts := by
-  unfold _root_.Consensus.Goldilocks.Store.onAttestation
-  split_ifs with hb
-  · rcases h with h | rfl
-    exacts [h, hb]
-  · simpa using h
-
-/-- `addAtts` keeps the pool and adds its attestations. -/
-private theorem mem_addAtts {ACP : Type} {st : Store P ACP} {a : FG.Att P.n}
-    {l : List (FG.Att P.n)} (h : a ∈ st.atts ∨ a ∈ l) : a ∈ (st.addAtts l).atts := by
-  induction l generalizing st with
-  | nil => exact h.resolve_right (by simp)
-  | cons b l ih =>
-    change a ∈ ((st.onAttestation b).addAtts l).atts
-    rcases h with h | h
-    · exact ih (Or.inl (mem_onAttestation (Or.inl h)))
-    · rcases List.mem_cons.1 h with rfl | h
-      · exact ih (Or.inl (mem_onAttestation (Or.inr rfl)))
-      · exact ih (Or.inr h)
-
 /-- An accepted block keeps the pool and adds its payload. -/
 private theorem mem_onBlock {ACP : Type} {st st' : Store P ACP} {B : NodeBlock P ACP}
     (hB : st.onBlock B = some st') {a : FG.Att P.n}
     (h : a ∈ st.atts ∨ a ∈ B.fgPayload) : a ∈ st'.atts := by
   obtain ⟨pr, σ', -, -, -, -, -, rfl⟩ := Goldilocks.Store.onBlock_eq_some hB
-  refine mem_addAtts (h.imp_left fun h => ?_)
+  refine Goldilocks.Store.mem_addAtts (h.imp_left fun h => ?_)
   rw [(Goldilocks.Store.updateFinality_spec _ σ').2.2.1]
   exact h
 
@@ -77,7 +55,7 @@ private theorem atts_mono (h : Node.LocalRun proposer dg H sg tr ini)
     · rwa [he]
     · exact mem_onBlock hB (Or.inl ha)
     · rw [he]
-      exact mem_onAttestation (Or.inl ha)
+      exact Goldilocks.Store.mem_onAttestation (Or.inl ha)
 
 /-- A processed attestation is in the pool after the cut. -/
 private theorem mem_atts_of_process (h : Node.LocalRun proposer dg H sg tr ini)
@@ -86,7 +64,7 @@ private theorem mem_atts_of_process (h : Node.LocalRun proposer dg H sg tr ini)
     a ∈ (tr.state y (k + 1)).fg.atts := by
   rcases hp with hc | ⟨B, hc, ha⟩
   · rw [tr.state_succ_of_call hc, (h.cutLaw y hy k _ hc).1]
-    exact mem_onAttestation (Or.inr rfl)
+    exact Goldilocks.Store.mem_onAttestation (Or.inr rfl)
   · rw [tr.state_succ_of_call hc]
     exact mem_onBlock (h.cutLaw y hy k _ hc).2.1 (Or.inr ha)
 

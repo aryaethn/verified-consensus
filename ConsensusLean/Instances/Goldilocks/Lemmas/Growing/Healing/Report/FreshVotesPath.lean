@@ -3,8 +3,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.ParentStop
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ProposalPath
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.FreshVotesGeometry
-import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.FullFrameWitness
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesGeometry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FullFrameWitness
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
 import ConsensusLean.Lemmas.Tactic.Linarith
 

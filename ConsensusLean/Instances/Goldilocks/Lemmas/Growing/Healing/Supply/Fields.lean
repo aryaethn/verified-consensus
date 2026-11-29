@@ -6,8 +6,9 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CommitteeFaults
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.PrefixBase
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowReportOrigin
-import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.ReportFollow
-import ConsensusLean.Instances.Goldilocks.Lemmas.Shadow.PU.ProposalViable
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FullFrameWitness
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.ReportFollow
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Window.ProposalViable
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ConsumeBase
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
@@ -99,7 +100,7 @@ private theorem warm_proposal_store_bounds_at {ini}
   rw [Trace.upTo_state tr z hle1] at hfr
   have hac := (Compose.goldilocks_ac_projection_from hr (hnc.upTo _)).localRun
   obtain ⟨Q, hQ, hv, hroot⟩ :=
-    Healing.Growing.Shadow.full_frame_viable_witness_at hrun hnc hzi (by
+    Healing.Growing.full_frame_viable_witness_at hrun hnc hzi (by
       have : tr.time (j + 1) = sp.ts u := hj1
       rw [this]
       exact hf)

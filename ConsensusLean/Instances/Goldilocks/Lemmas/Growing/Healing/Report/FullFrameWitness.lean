@@ -36,7 +36,7 @@ private theorem full_frame_viable_witness_of_max {acp₀ : ACP}
 
 end Consensus.Goldilocks.Healing
 
-namespace Consensus.Goldilocks.Healing.Growing.Shadow
+namespace Consensus.Goldilocks.Healing.Growing
 
 open AC (ACParams Payload)
 
@@ -63,6 +63,6 @@ theorem full_frame_viable_witness_at {proposer : Nat → Fin sp.n}
     (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.1 subset_rfl subset_rfl hf
     (Healing.Growing.held_atts_safe_at hrun ht hle hy ht hle hy le_rfl le_rfl) hQ hheight.ge
 
-end Consensus.Goldilocks.Healing.Growing.Shadow
+end Consensus.Goldilocks.Healing.Growing
 
 end
