@@ -7,6 +7,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.ViableEntry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.LeftEntry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -119,9 +120,7 @@ theorem row_entry_member_before_cast_at
   have hle : ∀ q < k, tr.time q ≤ tr.time k := fun _ hq => hp.run.time_mono hq.le
   have hvd := hp.run.antitone ((hp.run.time_mono hdk.le).trans (le_max_right _ _)) hvz
   have hU := Compose.Growing.honest_blocks_coherent hp.run hp.noColl
-  obtain ⟨E', hE', hEr, hEh⟩ := Healing.signAt_entry (hp.run.upTo (hp.run.time_nonneg d)) hvd
-    ((RunTrace.upTo_signAt tr).mpr ⟨le_rfl, hs⟩)
-  rw [RunTrace.upTo_state_of_le hp.run.time_mono le_rfl] at hE' hEh
+  obtain ⟨E', hE', hEr, hEh⟩ := hp.run.toLocalRun.signAt_entry hvd hs
   have hsub : (tr.state y k).fg.tree ⊆ tr.HonestBlocksAt H := fun _ h =>
     ⟨y, k, tr.time k, ht, hle, hy, h⟩
   have hsub' : (tr.state v d).fg.tree ⊆ tr.HonestBlocksAt H := fun _ h =>

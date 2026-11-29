@@ -25,7 +25,7 @@ comparability: it holds of every Goldilocks run, by the handlers alone.
   origin, a block of the node's tree (`record_origin`).
 * Every stored lock sits below an origin of its own slot from an earlier cut (`lock_origin`): the
   update of slot `s` locks blocks on its result's path, an optimistic check locks its selection,
-  and the lock functions only move locks back (`AC.locks_move_back`). `AC.lock_provenance` does
+  and the lock functions only move locks back (`AC.locks_move_back`). `AC.lock_provenanceU` does
   not tie an update's locks to its result, so both facts come from one induction over the cuts
   of the node (`good_state`), which follows each AC handler (`Good`, `Down`).
 * Every FG source at a cut within `b` is at or below a live lock block, so on the chain of the

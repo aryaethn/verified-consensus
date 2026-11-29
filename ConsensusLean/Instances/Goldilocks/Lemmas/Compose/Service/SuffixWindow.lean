@@ -115,48 +115,6 @@ theorem SuffixService.le_time {a κ b : Time} {s j : Nat}
     (h : SuffixService H tr a κ b s) (hj : sp.ts s ≤ tr.time j) : a + κ ≤ tr.time j :=
   h.start.trans (((AC.ts_le_iff sp).2 (by omega)).trans hj)
 
-/-- **The honest attestations at a vote have old sources** (as `Pivot`'s `vote_fcRoot_old_of`):
-every honest attestation an honest slot-`s` voter holds was signed before the vote, with a source
-below an origin before the signing (`attestation_source`); a regular one of label `l` is written at
-`t_l + 6Δ ≤ t_s + Δ`, so `l ≤ s − 2`; an optimistic one has label at most `s`, and not `s`
-(`no_optimistic_before_held_row_of`, under the slot committee half bound). -/
-theorem vote_rows_old {ini} (hrun : GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr)
-    {s : Nat} (hs0 : 0 < s) {y : Fin sp.n} (hy : y ∈ H) {j : Nat}
-    {ℓ : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
-    (hc : AC.CastAt tr.projAC y j ℓ e) (hes : e.msg.slot = s)
-    (K : AC.CommitteeDict sp.n) (hP : AC.CommitteeP K tr.projAC H)
-    (hsize : ∀ σ, (K.committee σ).ncard = sp.committeeSize)
-    (hfK : 2 * (K.committee s ∩ Hᶜ).ncard < sp.committeeSize) (hyK : y ∈ K.committee s) :
-    HonestRowsSourced tr H
-      (fun D => ∃ O, OldOrigin tr H s O ∧ Anc (tr.HonestBlocks H) D O) y j := by
-  obtain ⟨s', rfl⟩ : ∃ s', s = s' + 1 := ⟨s - 1, by omega⟩
-  have hr := (goldilocks_ac_projection_from hrun hnc).localRun
-  have hΔ := sp.toParams.hΔ
-  have htj : tr.time j ≤ sp.ts ((s' + 1 : Nat) : Int) + sp.Δ :=
-    hes ▸ (cast_head_fcRoot hr hrun.vstart hy hc).2
-  refine honestRowsSourced_iff.2 fun X hX a ha hav => ?_
-  obtain ⟨m, hmj, hm, k, hkm, hsg⟩ := honest_row_signed_before hrun hnc hy hX ha hav
-  obtain ⟨D, -, hDs, C, l, hC, hDC⟩ := attestation_source hrun hnc hav hsg
-  refine ⟨D, ⟨C, ?_, hDC⟩, hDs⟩
-  have hjj : tr.projAC.time j = tr.time j := rfl
-  obtain ⟨z, hz, c, hck, CV, hR | hOp⟩ := originBefore_iff.1 hC
-  · refine oldOrigin_iff.2 ⟨z, hz, c, l, CV, Or.inl ⟨hR, ts_add_two_le (sp := sp) ?_⟩⟩
-    obtain ⟨-, ⟨-, -, htc, -⟩, -⟩ := hR
-    have := hr.time_mono (show c ≤ j by omega)
-    linarith only [htc, this, hjj, htj]
-  · refine oldOrigin_iff.2 ⟨z, hz, c, l, CV, Or.inr ⟨hOp, ?_⟩⟩
-    obtain ⟨-, -, -, hsc, -⟩ := id hOp
-    have hle := AC.slot_mono sp (hr.time_nonneg c) (hr.time_mono (show c ≤ j by omega))
-    have hsj : sp.slot (tr.projAC.time j) = s' + 1 :=
-      (AC.castAt_specU hr.toU hy hc).2.1.symm.trans hes
-    rcases Nat.lt_or_ge l (s' + 1) with h | h
-    · omega
-    obtain rfl : l = s' + 1 := by omega
-    exact (no_optimistic_before_held_row_of hrun hnc K hP
-      hsize hfK hy hyK hc hes
-      hm hmj hav hkm hsg hz hck hOp).elim
-
 /-- A held block above every old origin is viable: it extends the justification and reaches
 the predecessor height of the maximal carrier. -/
 theorem vote_viable_of {ini} (hrun : GoldilocksRun proposer dg H tr ini) (hnc : NoCollRun dg tr)
@@ -250,50 +208,6 @@ private theorem head_mem {A : AC.ACState sp.n} {Φ : AC.Frm sp.n (List (FG.Att s
   simp only [Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
   exact AC.getHead_mem hΦ (fun _ h => h.1) _ _ _ _
-/-- In a tick, the `ac_proposal` cut is at position `1` (C0.4). -/
-private theorem tick_proposal_pos {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
-    {y : Fin sp.n} {st : NodeState (goldilocksNode sp)}
-    {t : Time} {x c : Nat} {fgDue : Bool} {ℓ : ACLabel (goldilocksNode sp)}
-    (h : (Node.exec proposer dg y st t (.tick x fgDue)).2[c]? = some (Cut.ac ℓ))
-    (hm : ℓ.call = .proposal) :
-    c = 1 := by
-  obtain ⟨ℓt, pc, uc, hlt, hcs, hpc, hupdate⟩ :=
-    @tick_order sp.toParams (goldilocksNode sp) proposer dg y st t x fgDue
-  have huc' : ∀ ℓ', Cut.ac ℓ' ∈ uc → ℓ'.call = .toFG := by
-    cases fgDue
-    · simp only [Bool.false_eq_true, ↓reduceIte] at hupdate
-      simp [hupdate]
-    simp only [↓reduceIte] at hupdate
-    obtain ⟨ℓu, hlu, huc⟩ := hupdate
-    intro ℓ' hm
-    rcases huc with rfl | ⟨C, rfl⟩ | ⟨C, a, rfl⟩ <;> simp at hm <;> (rw [hm]; exact hlu)
-  change (Node.onTick proposer dg y st t x fgDue).2[c]? = _ at h
-  rw [hcs] at h
-  rcases c with _ | c
-  · simp only [List.getElem?_cons_zero, Option.some.injEq, Cut.ac.injEq] at h
-    rw [← h, hlt] at hm
-    cases hm
-  rw [List.getElem?_cons_succ] at h
-  rcases hpc with ⟨-, rfl⟩ | ⟨-, ℓ₀, -, hpc⟩
-  · rw [huc' ℓ (by simpa using List.mem_of_getElem? h)] at hm
-    cases hm
-  obtain ⟨rest, rfl, hrest⟩ : ∃ rest, pc = Cut.ac ℓ₀ :: rest ∧
-      ∀ ℓ', Cut.ac ℓ' ∈ rest → ℓ'.call ≠ .proposal := by
-    rcases hpc with rfl | ⟨B, -, -, rfl | ⟨ℓ', hℓ', rfl⟩⟩
-    · exact ⟨[], rfl, by simp⟩
-    · exact ⟨_, rfl, by simp⟩
-    · refine ⟨_, rfl, fun ℓ'' hm => ?_⟩
-      simp only [List.mem_cons, List.not_mem_nil, Cut.ac.injEq, reduceCtorEq, false_or,
-        or_false] at hm
-      rw [hm, hℓ']
-      simp
-  rcases c with _ | c
-  · rfl
-  rw [List.cons_append, List.getElem?_cons_succ] at h
-  rcases List.mem_append.1 (List.mem_of_getElem? h) with hm' | hm'
-  · exact absurd hm (hrest ℓ hm')
-  · rw [huc' ℓ hm'] at hm
-    cases hm
 
 variable {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Set (Fin sp.n)}
   {tr : GoldilocksTrace sp} {ΔF : Time}
@@ -311,8 +225,16 @@ private theorem proposal_cut_unique {ini} (hrun : GoldilocksRun proposer dg H tr
   obtain ⟨x', fgDue', rfl⟩ := acProposal_in_tick (List.mem_of_getElem? hk') hm'
   rw [ht] at hg
   obtain rfl := hl.tick_unique p hp g g' _ ⟨x, fgDue, hg⟩ ⟨x', fgDue', hg'⟩
-  rw [ht] at hk
-  rw [tick_proposal_pos hk hm, tick_proposal_pos hk' hm']
+  have index : ∀ {t : Time} {n z : Nat} {due : Bool} {e : ACLabel (goldilocksNode sp)},
+      (Node.exec proposer dg p (tr.state p g) t (.tick z due)).2[n]? = some (Cut.ac e) →
+      e.call = .proposal → n = 1 := by
+    intro t n z due e h hp'
+    rcases tick_ac_positions h with ⟨he, -⟩ | he | ⟨-, ⟨-, hn⟩ | ⟨hne, -⟩⟩
+    · rw [hp'] at he; cases he
+    · rw [hp'] at he; cases he
+    · exact hn
+    · exact absurd hp' hne
+  rw [index hk hm, index hk' hm']
 
 /-- **The run's proposal of `P` is `ac_proposal`'s** at `t_s` (as `Service/Agree`'s
 `proposal_data`). -/

@@ -161,6 +161,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Live
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Quorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Transition
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.ChainRows
+public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Client
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CutBase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CutSteps
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Entries

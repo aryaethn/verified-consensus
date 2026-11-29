@@ -7,7 +7,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.DeepQuarantine
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCover
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Network.Lift
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Source
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.ClientSteps
@@ -27,8 +27,8 @@ through the node's cut; the only cross-node fact is the comparability of bounded
 
 * `ResetPremisesUpTo.high_row_source_at`: a high attestation names the entry of a high origin's
   chain written by its signer before the signing;
-* `ResetPremisesUpTo.high_entry_eq_at`, `ResetPremisesUpTo.record_entry_eq_at`: high entries and
-  high record entries agree at equal height;
+* `ResetPremisesUpTo.record_entry_eq_at`: high record entries agree with chain entries at equal
+  height;
 * `ResetPremisesUpTo.row_target_of_sign_at`, `ResetPremisesUpTo.row_of_sign_at`: a high
   signature's target, timeout and finality fields;
 * `ResetPremisesUpTo.sign_of_report_at`, `ResetPremisesUpTo.row_of_report_at`: a same-height
@@ -46,26 +46,6 @@ variable {sp : ACParams}
 
 /-! ## Prefix transports of the node-local record facts -/
 
-/-- The record origin of a node honest at `t`, after every earlier cut
-(`client_record_origin_of_run` on the prefix through `t`). -/
-private theorem client_record_origin_at
-    {ini : Fin sp.n → (goldilocksNode sp).State}
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
-    {y : Fin sp.n} {i : Nat} {t : Time} (ht0 : 0 ≤ t) (hle : ∀ q < i, tr.time q ≤ t)
-    (hy : y ∈ H t) (h r : Nat) :
-    ((tr.state y i).record.target h = some r ∨ r ∈ (tr.state y i).record.timeout h →
-      ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.h = h ∧ att.T = r) ∧
-    ((tr.state y i).record.lock h = some r →
-      ∃ k < i, ∃ att, tr.SignAt y k att ∧ att.fin = some (h, r)) := by
-  have hst := Trace.upTo_state tr y hle
-  obtain ⟨h1, h2⟩ := Healing.client_record_origin_of_run (hrun.upTo ht0) hy h r i
-  rw [hst] at h1 h2
-  refine ⟨fun hx => ?_, fun hx => ?_⟩
-  · obtain ⟨k, hk, att, hs, hh⟩ := h1 hx
-    exact ⟨k, hk, att, ((RunTrace.upTo_signAt _).mp hs).2, hh⟩
-  · obtain ⟨k, hk, att, hs, hh⟩ := h2 hx
-    exact ⟨k, hk, att, ((RunTrace.upTo_signAt _).mp hs).2, hh⟩
-
 /-- One record step of a node honest at the step. -/
 private theorem record_step_at {ini : Fin sp.n → (goldilocksNode sp).State}
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
@@ -80,16 +60,6 @@ private theorem record_step_at {ini : Fin sp.n → (goldilocksNode sp).State}
   rcases h with h | ⟨att, hs, h⟩
   · exact Or.inl h
   · exact Or.inr ⟨att, ((RunTrace.upTo_signAt _).mp hs).2, h⟩
-
-/-- The entry of a signature of a node honest at its signing. -/
-private theorem signAt_entry_at {ini : Fin sp.n → (goldilocksNode sp).State}
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
-    {y : Fin sp.n} {k : Nat} (hy : y ∈ H (tr.time k)) {att : FG.Att sp.n}
-    (hs : tr.SignAt y k att) :
-    ∃ E ∈ (tr.state y k).fg.tree, E.root = att.T ∧ ((tr.state y k).fg.σ E.root).h = att.h := by
-  have h := Healing.signAt_entry (hrun.upTo (hrun.time_nonneg k)) hy
-    ((RunTrace.upTo_signAt _).mpr ⟨le_rfl, hs⟩)
-  rwa [RunTrace.upTo_state_of_le hrun.time_mono le_rfl] at h
 
 /-- The finality pair of a signature of a node honest at its signing names a held entry below the
 signed entry. -/
@@ -142,27 +112,6 @@ private theorem entry_root_eq_of_anc_at {cm : Time → Finset (Fin sp.n)} {βK :
   have he' := Healing.Th_eq_of_anc (fg_reachable_at hp.run ht₂ hle₂ hy₂)
     (store_anc_of_honest_anc_at hp.run hp.noColl ht₂ hle₂ hy₂ h hZ₂) (by rw [← he, hh])
   rw [← hT₁, he, ← hT₂, he']
-
-/-- **Historical self-entries under bounded high origins agree at equal height**, each read at a
-holder honest at an observation time after its cuts. -/
-theorem high_entry_eq_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
-    (hp : ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK hold) {x x' : Fin sp.n}
-    {i j i' j' : Nat} {B B' Z₁ Z₂ : AC.Blk sp.n (List (FG.Att sp.n))}
-    (ho : HighOrigin tr H g x i j B) (hib : tr.time i ≤ b)
-    (ho' : HighOrigin tr H g x' i' j' B') (hi'b : tr.time i' ≤ b)
-    (h₁ : Anc (tr.HonestBlocksAt H) Z₁ B) (h₂ : Anc (tr.HonestBlocksAt H) Z₂ B')
-    {y₁ y₂ : Fin sp.n} {m₁ m₂ : Nat} {t₁ t₂ : Time}
-    (ht₁ : 0 ≤ t₁) (hle₁ : ∀ q < m₁, tr.time q ≤ t₁) (hy₁ : y₁ ∈ H t₁)
-    (ht₂ : 0 ≤ t₂) (hle₂ : ∀ q < m₂, tr.time q ≤ t₂) (hy₂ : y₂ ∈ H t₂)
-    (hZ₁ : Z₁ ∈ (tr.state y₁ m₁).fg.tree) (hZ₂ : Z₂ ∈ (tr.state y₂ m₂).fg.tree)
-    (hh : ((tr.state y₁ m₁).fg.σ Z₁.root).h = ((tr.state y₂ m₂).fg.σ Z₂.root).h)
-    (hT₁ : ((tr.state y₁ m₁).fg.σ Z₁.root).Th = Z₁.root)
-    (hT₂ : ((tr.state y₂ m₂).fg.σ Z₂.root).Th = Z₂.root) : Z₁.root = Z₂.root := by
-  have hU := Compose.Growing.honestBlocksAt_coherent hp.run hp.noColl
-  have h := Compose.Growing.compatible_of_anc_left hU h₁ (hp.origins_compatible_at ho hib ho' hi'b)
-  rcases Compose.Growing.compatible_of_anc_left hU h₂ h.symm with h | h
-  · exact (entry_root_eq_of_anc_at hp h ht₂ hle₂ hy₂ ht₁ hle₁ hy₁ hZ₂ hZ₁ hh.symm hT₂ hT₁).symm
-  · exact entry_root_eq_of_anc_at hp h ht₁ hle₁ hy₁ ht₂ hle₂ hy₂ hZ₁ hZ₂ hh hT₁ hT₂
 
 private theorem sourceChain_down {B C : AC.Blk sp.n (List (FG.Att sp.n))}
     (hBC : Anc (tr.HonestBlocksAt H) B C) (hC : HighOrCovered tr H g a b C) :
@@ -266,7 +215,7 @@ theorem record_entry_eq_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     exact har.symm.trans (hXr.symm.trans (source_entry_eq_at hp hchainX ho
       .refl hEB (hrun.time_nonneg k) (leC k) hyk hu hlez hz hX hE
       (hXh.trans (hah.trans hEh.symm)) hXT hET))
-  have horig := client_record_origin_at hrun ht0 hle hy h r
+  have horig := hrun.toLocalRun.client_record_origin ht0 hle hy h r
   rcases or_assoc.symm.mp hr with htarget | hl
   · obtain ⟨k, hki, att, hs, hah, har⟩ := horig.1 htarget
     exact target k hki att hs hah har
@@ -275,11 +224,9 @@ theorem record_entry_eq_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     have hyk : y ∈ H (tr.time k) := hrun.antitone hkt hy
     have hk0 := hrun.time_nonneg k
     obtain ⟨J, hJ, X, hX, hXr, hJX, hJr, hJh, hJT⟩ := signed_fin_pair_entry_at hrun hyk hs hfin
-    obtain ⟨X', hX', hX'r, hX'h⟩ := signAt_entry_at hrun hyk hs
-    have hXX' : X' = X := hU.1 ⟨y, k, _, hk0, leC k, hyk, hX'⟩ ⟨y, k, _, hk0, leC k, hyk, hX⟩
-      (hX'r.trans hXr.symm)
+    obtain ⟨X', _, hX'r, hX'h⟩ := hrun.toLocalRun.signAt_entry hyk hs
     have hle' := Healing.h_le_of_store_anc (fg_reachable_at hrun hk0 (leC k) hyk) hJX
-    rw [← hXX', hX'h] at hle'
+    rw [hXr, ← hX'r, hX'h] at hle'
     obtain ⟨X'', hX'', hchainX, hX''r, _, _⟩ := signed_sourceChain_at hp
       (hrun.antitone (max_le_max le_rfl hkt) hyz) hs (hkt.trans htb) (by omega)
     obtain rfl : X'' = X := hU.1 ⟨y, k, _, hk0, leC k, hyk, hX''⟩
@@ -489,7 +436,7 @@ theorem sign_of_report_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
       have := hp.record_entry_eq_at h0 leR1 hzz hrb hhT (Or.inr (Or.inr hr'))
         ho hB hTB ht hle hy hT rfl hTe
       exact absurd (by rw [hr', this, hTe]) hl'
-    · obtain ⟨k, hk, att, hsk, hah, -⟩ := (client_record_origin_at hrun h0 leR1 hz _ _).1 hb
+    · obtain ⟨k, hk, att, hsk, hah, -⟩ := (hrun.toLocalRun.client_record_origin h0 leR1 hz _ _).1 hb
       exact ⟨k, att, hsk, (hrun.time_mono hk.le).trans hts'.le, hah⟩
 
 /-- A bounded same-height report of a node honest at the report and at `c_z` supplies the exact

@@ -19,7 +19,7 @@ seeded form (`seeded_vote_frame_of`, `Healing/Frontier/Rows`) splits on the vote
 `h_j` against the reset height `H_z`: the rows naming entries of height `≥ H_z + 1` have sources
 below members of labels at most `s` (the reset cluster's high rows before `T`, the signer's lock
 write after `T`); a high `Σ.J` is such an entry; a low reader's `fc_root` is below the held reset
-seed (`GoldilocksRun.finalized_anc_of_lt_conv` for `Σ.F`, no contest at the seed's height for
+seed (`GoldilocksRun.finalized_anc_of_lt_conv_upTo` for `Σ.F`, no contest at the seed's height for
 `Σ.J`). -/
 
 namespace Consensus.Goldilocks.Compose.Growing

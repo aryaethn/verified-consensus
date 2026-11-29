@@ -76,30 +76,6 @@ theorem high_pred_signed_source_or_covered_before_at
     hrow W hW att ha v d₁ hvd hsd hd₁ r l O hrd hoO, hE, hEO, hBO,
     by omega, d₁, att, hrd, hd₁, hvd, hsd, haT⟩
 
-theorem high_pred_signed_source_or_covered_at
-    {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
-    (hp : ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK hold)
-    {x y : Fin sp.n} {i j k : Nat} {B : AC.Blk sp.n (List (FG.Att sp.n))}
-    (ho : HighOrigin tr H g x i j B) {t : Time} (ht : 0 ≤ t) (hle : ∀ q < k, tr.time q ≤ t)
-    (hy : y ∈ H t) (htb : t ≤ b) {u : Nat}
-    (hrow : ∀ W ∈ (tr.state y k).fg.tree, ∀ att ∈ W.fgPayload,
-      ∀ v d, v ∈ H (tr.time d) → tr.SignAt v d att → d < k → ∀ r l O,
-        r < d → HighOrigin tr H g v r l O → l < u)
-    (hcomp : ∀ v r l O, r < k → HighOrigin tr H g v r l O →
-      Compatible (tr.HonestBlocksAt H) B O)
-    (hfloor : ((tr.state x i).fg.σ B.root).h < (tr.state y k).fg.hmax - 1) :
-    (∃ v r l O E, r < k ∧ HighOrigin tr H g v r l O ∧ l < u ∧
-      E ∈ (tr.state y k).fg.tree ∧ Anc (tr.HonestBlocksAt H) E O ∧
-      Anc (tr.HonestBlocksAt H) B O ∧
-      (tr.state y k).fg.hmax - 1 ≤ ((tr.state y k).fg.σ E.root).h ∧
-      ∃ d att, r < d ∧ d < k ∧ v ∈ H (tr.time d) ∧ tr.SignAt v d att ∧ att.T = E.root) ∨
-    (∃ E ∈ (tr.state y k).fg.tree, CoveredUpTo tr H g a b (sp.slot t) E ∧
-      (tr.state y k).fg.hmax - 1 ≤ ((tr.state y k).fg.σ E.root).h ∧
-      ∃ v d att, d < k ∧ v ∈ H (max (cutZ sp.toParams g) t) ∧ tr.SignAt v d att ∧
-        att.T = E.root) :=
-  (hp.high_pred_signed_source_or_covered_before_at ho ht hle hy htb hrow hcomp hfloor).imp
-    id fun ⟨E, hE, hcov, h⟩ => ⟨E, hE, hcov.coveredUpTo, h⟩
-
 end Consensus.Goldilocks.Healing.Growing.ResetPremisesUpTo
 
 end

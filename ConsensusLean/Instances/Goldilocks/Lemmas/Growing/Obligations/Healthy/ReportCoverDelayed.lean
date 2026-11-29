@@ -13,8 +13,7 @@ public section
 
 /-! # Reports above a unanimous post-drain proposal under a signing calendar
 
-`report_cover_of_unanimous_at` (`Healthy/ReportCover`) reads a report at the update deadline
-`t_u + 6Δ` from global signing. Under a signing calendar with gap `G`
+The stock update deadline is `t_u + 6Δ`. Under a signing calendar with gap `G`
 (`SignCalendarAt`, `SignGapAt`), a node honest at `t_u + 6Δ + G·Δ` signs at a public time
 `t' ∈ [t_u + 6Δ, t_u + 6Δ + G·Δ]` (`SignGapAt.of_public`), and reports there:
 
@@ -119,7 +118,7 @@ theorem report_cover_delayed_of_unanimous_at {cm : Time → Finset (Fin sp.n)} {
     exact ⟨r, e, R, hto', hrt.trans (by rw [hti]; linarith), hPB.trans hBR⟩
 
 /-- **The responsive case `G = 0`**: under a calendar that signs at every public time, the delayed
-cover is the stock statement `report_cover_of_unanimous_at`, at `t_u + 6Δ`. -/
+cover gives a report by the stock update deadline `t_u + 6Δ`. -/
 theorem report_cover_of_unanimous_responsive_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     (hp : ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK hold)
     (hcal : tr.SignCalendarAt proposer dg H (fun _ _ => true))

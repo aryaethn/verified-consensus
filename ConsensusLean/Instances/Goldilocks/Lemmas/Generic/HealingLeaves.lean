@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Mod
 public import ConsensusLean.Instances.Goldilocks.Spec.FG.Client
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.ChainRows
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Client
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Quorum
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FGProjection
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Client
@@ -768,140 +770,6 @@ theorem proposal_mem_at_from
   have hm := (Healing.accept_of_proposesAt_from hr hroot (hnc.upTo _) hp (hq p) hB').2.1
   rwa [Trace.upTo_state tr p (fun q hq => hrun.time_mono (by omega))] at hm
 
-private theorem ThSlot_eq_of_anc {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
-    (hr : st.Reachable acp₀)
-    {B W : NodeBlock P ACP} (h : st.Anc B W)
-    (hh : (st.σ W.root).h = (st.σ B.root).h) :
-    (st.σ W.root).ThSlot = (st.σ B.root).ThSlot := by
-  induction h with
-  | refl => rfl
-  | @tail Y Y' hBY hYY' ih =>
-    obtain ⟨-, hY', hp⟩ := hYY'
-    obtain ⟨-, -, -, ht⟩ := Goldilocks.Store.Reachable.step_σ hr hY' hp
-    have h₁ := Healing.h_le_of_store_anc hr hBY
-    rcases P.fg.stateTransition_ThSlot ht with ⟨e, e', -⟩ | ⟨e, -, -⟩
-    · rw [e']; exact ih (by rw [← e]; exact hh)
-    · omega
-
-private theorem ThSlot_le_slot {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
-    (hr : st.Reachable acp₀)
-    {Z : NodeBlock P ACP} (hZ : Z ∈ st.tree) : (st.σ Z.root).ThSlot ≤ Z.slot := by
-  obtain ⟨hcoh, -, hg⟩ := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2
-  induction hg Z hZ with
-  | refl =>
-    rw [show (P.genesisBlock acp₀).root = P.genesisRoot from rfl,
-      Goldilocks.Store.Reachable.σ_genesis hr]
-    exact Nat.zero_le _
-  | @tail Y Y' hGY hYY' ih =>
-    obtain ⟨hY, hY', hp⟩ := hYY'
-    obtain ⟨-, -, -, ht⟩ := Goldilocks.Store.Reachable.step_σ hr hY' hp
-    have hsl : Y.slot < Y'.slot := hcoh.2 Y hY Y' hY' hp
-    have := ih hY
-    rcases P.fg.stateTransition_ThSlot ht with ⟨-, e, -⟩ | ⟨-, e, -⟩
-    · rw [e]; omega
-    · rw [e]; rfl
-
-private theorem processAtt_prog {n : Nat} (σ : FG.ChainState n) (a : FG.Att n) :
-    σ.prog ⊆ (σ.processAtt a).prog ∧
-      (a.h = σ.h → a.T = σ.Th → a.val ∈ (σ.processAtt a).prog) := by
-  unfold FG.ChainState.processAtt
-  rcases a.fin with _ | pr
-  · dsimp only
-    split_ifs <;> simp_all
-  · dsimp only
-    split_ifs <;> simp_all
-
-private theorem foldl_prog {n : Nat} (σ : FG.ChainState n) (atts : List (FG.Att n)) :
-    σ.prog ⊆ (atts.foldl FG.ChainState.processAtt σ).prog ∧
-      ∀ a ∈ atts, a.h = σ.h → a.T = σ.Th →
-        a.val ∈ (atts.foldl FG.ChainState.processAtt σ).prog := by
-  induction atts generalizing σ with
-  | nil => exact ⟨subset_rfl, by simp⟩
-  | cons b l ih =>
-    obtain ⟨p1, r1⟩ := processAtt_prog σ b
-    obtain ⟨f, p, t, he⟩ := FG.ChainState.foldl_processAtt_eq σ [b]
-    have hh : (σ.processAtt b).h = σ.h := by simpa using congrArg FG.ChainState.h he
-    have hT : (σ.processAtt b).Th = σ.Th := by simpa using congrArg FG.ChainState.Th he
-    obtain ⟨p2, r2⟩ := ih (σ.processAtt b)
-    refine ⟨p1.trans p2, fun a ha hah haT => ?_⟩
-    rcases List.mem_cons.1 ha with rfl | ha
-    · exact p2 (r1 hah haT)
-    · exact r2 a ha (hah.trans hh.symm) (haT.trans hT.symm)
-
-private theorem step_prog {gp : FG.FGParams} {σ σ' : FG.ChainState gp.n}
-    {B : FG.FGBlock gp.n} (h : gp.stateTransition σ B = some σ') :
-    (∀ a ∈ B.atts, a.h ≤ σ.h) ∧
-      ((σ'.h = σ.h ∧ σ'.Th = σ.Th ∧
-        σ'.prog = (B.atts.foldl FG.ChainState.processAtt { σ with s := B.slot }).prog) ∨
-      σ'.h = σ.h + 1) := by
-  obtain ⟨⟨-, hv⟩, he⟩ := gp.stateTransition_eq_some.1 h
-  refine ⟨fun a ha => ?_, ?_⟩
-  · rcases (hv a ha).2 with ⟨h1, -⟩ | ⟨pr, -, -, -, h2⟩
-    · exact h1.le
-    · exact h2.le
-  obtain ⟨f, p, t, hf⟩ := FG.ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
-  rw [hf] at he ⊢
-  subst he
-  obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := gp.heightEvents_cases _
-  rcases hcase with ⟨-, he⟩ | ⟨-, -, he⟩ | ⟨-, -, he⟩ <;> rw [he]
-  · exact Or.inr rfl
-  · exact Or.inr rfl
-  · exact Or.inl ⟨rfl, rfl, rfl⟩
-
-private theorem rows_prog {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
-    (hr : st.Reachable acp₀)
-    {W : NodeBlock P ACP} (hW : W ∈ st.tree) :
-    ∀ X, st.Anc X W → ∀ r ∈ X.fgPayload, r.h ≤ (st.σ W.root).h ∧
-      (r.h = (st.σ W.root).h → r.T = (st.σ W.root).Th →
-        r.val ∈ (st.σ W.root).prog) := by
-  have hg := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.2.2 W hW
-  clear hW
-  induction hg with
-  | refl =>
-    intro X hX r hrX
-    rcases Relation.ReflTransGen.cases_tail hX with rfl | ⟨Z, -, -, -, hZ⟩
-    · cases hrX
-    · cases hZ
-  | @tail W' W _ hpar ih =>
-    obtain ⟨h1, h2, hp⟩ := hpar
-    obtain ⟨-, -, -, ht⟩ := Goldilocks.Store.Reachable.step_σ hr h2 hp
-    obtain ⟨hle, hcase⟩ := step_prog ht
-    intro X hX r hrX
-    have hX' := Store.anc_parent h1 hp hX
-    have hrh : r.h ≤ (st.σ W'.root).h := by
-      rcases hX' with rfl | hX'
-      · exact hle r hrX
-      · exact (ih X hX' r hrX).1
-    rcases hcase with ⟨hh, hT, hpg⟩ | hh
-    · refine ⟨hh ▸ hrh, fun hrh' hrT => ?_⟩
-      rw [hh] at hrh'
-      rw [hT] at hrT
-      obtain ⟨bp, brow⟩ := foldl_prog { st.σ W'.root with s := W.slot } W.fgView.atts
-      rw [hpg]
-      rcases hX' with rfl | hX'
-      · exact brow r hrX hrh' hrT
-      · exact bp ((ih X hX' r hrX).2 hrh' hrT)
-    · exact ⟨by omega, fun h' => by omega⟩
-
-private theorem cross_height {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
-    (hr : st.Reachable acp₀)
-    {X Pr : NodeBlock P ACP} (hX : X ∈ st.tree) (hPr : Pr ∈ st.tree)
-    (hpar : X.parent = some Pr.root) (S : Finset (Fin P.n)) (hS : P.fg.q ≤ S.card)
-    (hrow : ∀ v ∈ S, ∃ a : FG.Att P.n, a.val = v ∧ a.h = (st.σ Pr.root).h ∧
-      a.T = (st.σ Pr.root).Th ∧ (a ∈ X.fgPayload ∨ st.OnChain Pr a))
-    (hage : (st.σ Pr.root).ThSlot + P.fg.δt ≤ X.slot) :
-    (st.σ X.root).h = (st.σ Pr.root).h + 1 := by
-  classical
-  obtain ⟨-, -, -, ht⟩ := Goldilocks.Store.Reachable.step_σ hr hX hpar
-  obtain ⟨bp, brow⟩ := foldl_prog { st.σ Pr.root with s := X.slot } X.fgPayload
-  have hq : P.fg.q ≤
-      (X.fgView.atts.foldl FG.ChainState.processAtt { st.σ Pr.root with s := X.slot }).prog.card :=
-    hS.trans (Finset.card_le_card fun v hv => by
-      obtain ⟨a, rfl, hah, haT, hin | ⟨Z, -, hZ, haZ⟩⟩ := hrow v hv
-      · exact brow a hin hah haT
-      · exact bp ((rows_prog hr hPr Z hZ a haZ).2 hah haT))
-  exact P.fg.cross_of_progress ht hq hage
-
 /-- Delivered historical rows cross one height. -/
 theorem round_cross_at_from
     {sg : A.Msg → Fin P.n} (hrun : Consensus.Goldilocks.Growing.LocalRun proposer dg H sg tr ini)
@@ -969,9 +837,7 @@ theorem round_cross_at_from
   · omega
   have hDh : ((tr.state p kX).fg.σ D.root).h = ((tr.state p kX).fg.σ B.root).h := by omega
   have hDTh := Healing.Th_eq_of_anc hR hBDs hDh
-  have hThS : ((tr.state p kX).fg.σ D.root).ThSlot ≤ B.slot := by
-    rw [ThSlot_eq_of_anc hR hBDs hDh]
-    exact ThSlot_le_slot hR hBst
+  have hThS := Store.entry_slot_le_of_same_height hR hBst hPr hBDs hDh
   let S := Finset.univ.filter (· ∈ H (tr.time kX))
   have hScard : P.fg.q ≤ S.card := by
     have hcard : S.card = (H (tr.time kX)).ncard := by
@@ -986,7 +852,7 @@ theorem round_cross_at_from
     omega
   obtain ⟨hXt, hDt, -, hσD', hplace⟩ :=
     hrun.proposal_rows_placed hnc hroot hq hp hX hpar hPr
-  have hcross := cross_height hR1 hXt hDt hpar S hScard ?_ ?_
+  have hcross := Store.cross_of_rows hR1 hXt hDt hpar S hScard ?_ ?_
   · have h1 := hcross
     rw [← hσD'] at h1
     omega
@@ -1046,56 +912,6 @@ theorem mem_of_honest_anc_at_from
   · exact he ▸ hC
   · exact (Anc.mem (hrun.held_anc_at hnc ht hle hy h hC) he).1
 
-private theorem step_pending_just {gp : FG.FGParams} {σ σ' : FG.ChainState gp.n}
-    {B : FG.FGBlock gp.n} (h : gp.stateTransition σ B = some σ') :
-    ∀ p ∈ σ'.pending, p ∈ σ.pending ∨ p = (σ'.hj, σ'.J) := by
-  obtain ⟨-, rfl⟩ := gp.stateTransition_eq_some.1 h
-  obtain ⟨f, pr, t, he⟩ := FG.ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
-  rw [he]
-  obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := gp.heightEvents_cases
-    { σ with s := B.slot, L := B.root, fin := f, prog := pr, target := t }
-  rcases hcase with ⟨-, he'⟩ | ⟨-, -, he'⟩ | ⟨-, -, he'⟩ <;> rw [he'] <;> intro q hq
-  · simp only [FG.ChainState.advance] at hq ⊢
-    rcases List.mem_append.1 (List.mem_of_mem_drop hq) with hq | hq
-    · exact Or.inl (List.mem_filter.1 hq).1
-    · exact Or.inr (List.mem_singleton.1 hq)
-  · simp only [FG.ChainState.advance] at hq
-    exact Or.inl (List.mem_filter.1 hq).1
-  · exact Or.inl (List.mem_filter.1 hq).1
-
-private theorem pending_justified {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
-    (hr : st.Reachable acp₀)
-    {W : NodeBlock P ACP} (hW : W ∈ st.tree) :
-    ∀ p ∈ (st.σ W.root).pending, ∃ B ∈ st.tree, (st.σ B.root).hj = p.1 ∧
-      (st.σ B.root).J = p.2 := by
-  have hA := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.2.2 W hW
-  clear hW
-  induction hA with
-  | refl =>
-    rw [show (P.genesisBlock acp₀).root = P.genesisRoot from rfl,
-      Goldilocks.Store.Reachable.σ_genesis hr]
-    intro p hp
-    simp [FG.ChainState.init] at hp
-  | @tail Y W' _ hYW ih =>
-    obtain ⟨-, -, -, ht⟩ := Goldilocks.Store.Reachable.step_σ hr hYW.2.1 hYW.2.2
-    intro p hp
-    rcases step_pending_just ht p hp with hp | rfl
-    · exact ih p hp
-    · exact ⟨W', hYW.2.1, rfl, rfl⟩
-
-private theorem finalityPair_justified {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
-    (hr : st.Reachable acp₀)
-    {W : NodeBlock P ACP} (hW : W ∈ st.tree) {Λ : FG.Record} {p : Nat × Nat}
-    (hp : Λ.finalityPair (st.σ W.root) = some p) :
-    ∃ B ∈ st.tree, (st.σ B.root).hj = p.1 ∧ (st.σ B.root).J = p.2 := by
-  unfold FG.Record.finalityPair at hp
-  split_ifs at hp
-  · cases hp
-    exact ⟨W, hW, rfl, rfl⟩
-  · rcases FG.Record.foldl_newest_mem_or_initial hp with h' | h'
-    · cases h'
-    · exact pending_justified hr hW p (List.mem_filter.1 h').1
-
 private theorem signed_fin_justified_at
     {sg : A.Msg → Fin P.n} (hrun : Consensus.Goldilocks.Growing.LocalRun proposer dg H sg tr ini)
     {y : Fin P.n} {k : Nat} (hy : y ∈ H (tr.time k)) {att : FG.Att P.n}
@@ -1125,7 +941,7 @@ private theorem signed_fin_justified_at
       exact ⟨E, hE, by rw [hEr, hBr]⟩
   obtain ⟨W, hW, hWσ⟩ := hentry
   rw [hWσ, hfin] at hfp
-  exact finalityPair_justified hr hW hfp.symm
+  exact Healing.Store.finalityPair_justified hr hW hfp.symm
 
 /-- Finalized-cache ancestry under held-attestation safety. -/
 private theorem F_anc_of_hj_lt_at

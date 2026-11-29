@@ -8,7 +8,6 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.NoColl
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SignGap
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.ContractDefs
-import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
@@ -29,24 +28,6 @@ namespace Consensus.Goldilocks.Obligations.Growing
 open AsChainShape Simulation Blocks Shape
 
 variable {S : Setup} {A : ContractAssumptions S} {V : Type} [Fintype V] [DecidableEq V]
-
-/-- **Conviction below a third of a query healthy through the horizon**: the honest keys at `t`
-are those at `min t horizon` (`mem_honestKeysAt_iff`), where the healthy fault bound holds
-(`healthy_preparation_faults_at`), so `chainConvictedBelow_of_faults` applies. -/
-theorem healthy_query_convictedBelow_at (Q : HealthyPreparationQueryAt S A V)
-    (hbh : Q.run.2.horizon ≤ Q.bound) :
-    Compose.Growing.ChainConvictedBelow Q.trace Q.keys := by
-  have hrun := simTraceAt_goldilocksRun S Q.run.2 Q.hn Q.valid
-  have hf : ∀ t, 0 ≤ t → t ≤ Q.bound → 3 * (Q.keys t)ᶜ.ncard ≤ Q.params.n - 1 :=
-    healthy_preparation_faults_at Q.run Q.hn
-      (by rw [goldilocksContract_params_eq]; norm_num [Params.standard]) Q.bound_le Q.healthy.2.1
-  refine Healing.Growing.chainConvictedBelow_of_faults hrun fun t ht => ?_
-  have hkeys : Q.keys t = Q.keys (min t Q.run.2.horizon) := by
-    ext y
-    rw [mem_honestKeysAt_iff S Q.run.2, mem_honestKeysAt_iff S Q.run.2, min_assoc, min_self]
-  rw [hkeys]
-  exact hf _ (le_min ht (show Q.run.2.ExecutionValid from Q.valid).horizon_nonneg)
-    ((min_le_right _ _).trans hbh)
 
 /-- **The high-source cover supplier of a healthy query**: for every reset record up to
 `T ≤ Q.bound` inside the deep quarantine, with the drain of its reset `4Δ` before `T`, the

@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.LocalSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.RowSource
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.ClientSteps
 
 public section
@@ -28,20 +29,10 @@ theorem local_observations
   have haH := hrun.antitone (le_max_right _ _) haHc
   have hk0 := hrun.time_nonneg k
   have hlek : ∀ q < k, tr.time q ≤ tr.time k := fun q hq => hrun.time_mono hq.le
-  have he := Trace.upTo_state tr y hlek
-  have hW' : W ∈ ((tr.upTo (tr.time k)).state y k).fg.tree := by rwa [he]
-  rcases Compose.tree_cases (hrun.upTo hk0).toLocalRun hy hW' with rfl | ⟨i', hi', hA⟩
-  · cases ha
-  have hA' := ((RunTrace.upTo_acceptAt tr).mp hA).2
-  obtain ⟨d, hdi, hs⟩ := hrun.toLocalRun.att_unforgeable y i' att
-    (hrun.antitone (hlek i' hi') hy) (Or.inr ⟨W, ⟨true, hA'⟩, ha⟩)
-    (hrun.antitone (hlek i' hi') haH)
-  have hdk : d < k := hdi.trans hi'
+  obtain ⟨_, hi, -, d, hd, hs⟩ := hrun.toLocalRun.held_att_signed hk0 hlek hy hW ha haH
+  have hdk := hd.trans hi
   have hv := hrun.antitone (hlek d hdk) haH
-  obtain ⟨Es, hEs, hEsr, hEsh⟩ := Healing.signAt_entry
-    (hrun.upTo (hrun.time_nonneg d)) hv ((RunTrace.upTo_signAt tr).mpr ⟨le_rfl, hs⟩)
-  have he' := Trace.upTo_state tr att.val (fun q (hq : q < d) => hrun.time_mono hq.le)
-  rw [he'] at hEs hEsh
+  obtain ⟨Es, hEs, hEsr, hEsh⟩ := hrun.toLocalRun.signAt_entry hv hs
   have hU := Compose.Growing.honest_blocks_coherent hrun hnc
   have hsub : (tr.state y k).fg.tree ⊆ tr.HonestBlocksAt H :=
     fun _ h => ⟨y, k, tr.time k, hk0, hlek, hy, h⟩

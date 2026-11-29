@@ -99,24 +99,43 @@ theorem anc_h (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) {i : 
       exact ⟨hT.trans h1, fun v hv => hp v (Or.inl (h2 hv))⟩
     · exact ⟨by omega, fun _ => by omega⟩
 
+/-- The entry slot of a held state is the slot of its entry ancestor. -/
+private theorem entry_slot_anc {st : Store P ACP} (hr : st.Reachable acp₀) {W : NodeBlock P ACP}
+    (hW : W ∈ st.tree) : ∃ E ∈ st.tree, st.Anc E W ∧ E.root = (st.σ W.root).Th ∧
+      E.slot = (st.σ W.root).ThSlot := by
+  obtain ⟨-, hg, hanc⟩ := (accepted_tree _ _ _ _ hr).2
+  have hA := hanc W hW
+  clear hW
+  induction hA with
+  | refl =>
+    rw [show (P.genesisBlock acp₀).root = P.genesisRoot from rfl, hr.σ_genesis]
+    exact ⟨_, hg, .refl, rfl, rfl⟩
+  | tail _ hYW ih =>
+    obtain ⟨-, -, -, ht⟩ := hr.step_σ hYW.2.1 hYW.2.2
+    rcases step_entry ht with ⟨-, hT, hs, -⟩ | ⟨-, hT, hs⟩
+    · obtain ⟨E, hE, hEY, h1, h2⟩ := ih
+      exact ⟨E, hE, hEY.tail hYW, h1.trans hT.symm, h2.trans hs.symm⟩
+    · exact ⟨_, hYW.2.1, .refl, hT.symm, hs.symm⟩
+
+/-- A held block at the same height as a descendant is at or after that height's entry slot. -/
+theorem entry_slot_le_of_same_height {st : Store P ACP} (hr : st.Reachable acp₀)
+    {B W : NodeBlock P ACP} (hB : B ∈ st.tree) (hW : W ∈ st.tree) (hBW : st.Anc B W)
+    (hh : (st.σ W.root).h = (st.σ B.root).h) : (st.σ W.root).ThSlot ≤ B.slot := by
+  obtain ⟨E, hE, hEB, hEr, -⟩ := entry_slot_anc hr hB
+  obtain ⟨E', hE', -, hE'r, hE's⟩ := entry_slot_anc hr hW
+  have hcoh := (accepted_tree _ _ _ _ hr).2.1
+  have he : E' = E := hcoh.1 hE' hE
+    (hE'r.trans ((Healing.Th_eq_of_anc hr hBW hh).trans hEr.symm))
+  rw [← hE's, he]
+  exact (Anc.slot_le hcoh hEB).1
+
 /-- The entry of a held block's state is a held block at the entry slot. -/
 theorem entry_slot (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) {i : Nat}
     {W : NodeBlock P ACP} (hW : W ∈ (tr.store y i).tree) :
     ∃ E ∈ (tr.store y i).tree, E.root = ((tr.store y i).σ W.root).Th ∧
       E.slot = ((tr.store y i).σ W.root).ThSlot := by
-  have hreach := store_reachable hr hy i
-  have hg := (accepted_tree P ACP acp₀ _ hreach).2.2.1
-  have hA := (accepted_tree P ACP acp₀ _ hreach).2.2.2 W hW
-  clear hW
-  induction hA with
-  | refl =>
-    rw [show (P.genesisBlock acp₀).root = P.genesisRoot from rfl, σ_genesis hr hy]
-    exact ⟨_, hg, rfl, rfl⟩
-  | tail _ hYW ih =>
-    rcases step_entry (step_σ hr hy hYW.2.1 hYW.2.2) with ⟨-, hT, hs, -⟩ | ⟨-, hT, hs⟩
-    · obtain ⟨E, hE, h1, h2⟩ := ih
-      exact ⟨E, hE, h1.trans hT.symm, h2.trans hs.symm⟩
-    · exact ⟨_, hYW.2.1, hT.symm, hs.symm⟩
+  obtain ⟨E, hE, -, hEr, hEs⟩ := entry_slot_anc (store_reachable hr hy i) hW
+  exact ⟨E, hE, hEr, hEs⟩
 
 /-- An entry block is one height above its parent. -/
 theorem entry_parent (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H)

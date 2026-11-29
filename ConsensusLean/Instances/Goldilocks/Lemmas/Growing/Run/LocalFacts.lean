@@ -108,19 +108,19 @@ theorem signAt_wellFormed {y k} {att : FG.Att P.n} (hy : y ∈ H (tr.time k))
   Healing.signAt_wellFormed_from (hrun.upTo (hrun.time_nonneg k)) hy
     ((RunTrace.upTo_signAt tr).mpr ⟨le_rfl, hs⟩)
 
-private theorem held_att_signed {y i t} (ht : 0 ≤ t)
-    (hle : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) {a : FG.Att P.n}
-    (ha : ∃ Y ∈ (tr.state y i).fg.tree, a ∈ Y.fgPayload) (hav : a.val ∈ H t) :
-    ∃ k < i, tr.SignAt a.val k a := by
-  obtain ⟨X, hX, haX⟩ := ha
+/-- A held row from a signer honest at the reader's horizon was signed before acceptance. -/
+theorem held_att_signed {y i t} (ht : 0 ≤ t)
+    (hle : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) {X : A.Blk}
+    (hX : X ∈ (tr.state y i).fg.tree) {a : FG.Att P.n}
+    (haX : a ∈ X.fgPayload) (hav : a.val ∈ H t) :
+    ∃ m < i, tr.AcceptAt y m X ∧ ∃ k < m, tr.SignAt a.val k a := by
   have hXt : X ∈ ((tr.upTo t).state y i).fg.tree := by rw [Trace.upTo_state tr y hle]; exact hX
   rcases Compose.tree_cases (hrun.upTo ht) hy hXt with rfl | ⟨k, hk, hacc⟩
   · cases haX
-  · have hacc' := ((Trace.upTo_callAt tr).mp hacc).2
-    obtain ⟨k', hk', hs'⟩ := hrun.att_unforgeable y k a
+  · have hacc' := ((RunTrace.upTo_acceptAt tr).mp hacc).2
+    exact ⟨k, hk, hacc', hrun.att_unforgeable y k a
       (hrun.antitone (hle k hk) hy) (Or.inr ⟨X, ⟨true, hacc'⟩, haX⟩)
-      (hrun.antitone (hle k hk) hav)
-    exact ⟨k', hk'.trans hk, hs'⟩
+      (hrun.antitone (hle k hk) hav)⟩
 
 theorem held_atts_safe_at {y x : Fin P.n} {m i : Nat} {u t d : Time}
     (hu : 0 ≤ u) (hytime : ∀ k < m, tr.time k ≤ u) (hy : y ∈ H u)
@@ -130,14 +130,16 @@ theorem held_atts_safe_at {y x : Fin P.n} {m i : Nat} {u t d : Time}
     (hb : ∃ Y ∈ (tr.state x i).fg.tree, b ∈ Y.fgPayload) (hav : a.val ∈ H d) :
     ¬ FG.slashable a b := by
   intro hab
-  obtain ⟨k, hk, hka⟩ := held_att_signed hrun hu hytime hy ha (hrun.antitone hud hav)
-  obtain ⟨l, hl, hlb⟩ := held_att_signed hrun ht hxtime hx hb
+  obtain ⟨X, hX, haX⟩ := ha
+  obtain ⟨Y, hY, hbY⟩ := hb
+  obtain ⟨_, hm, -, k, hk, hka⟩ := hrun.held_att_signed hu hytime hy hX haX (hrun.antitone hud hav)
+  obtain ⟨_, hj, -, l, hl, hlb⟩ := hrun.held_att_signed ht hxtime hx hY hbY
     (hab.1 ▸ hrun.antitone htd hav)
   rw [← hab.1] at hlb
   have hka' : (tr.upTo d).SignAt a.val k a :=
-    (RunTrace.upTo_signAt tr).mpr ⟨(hytime k hk).trans hud, hka⟩
+    (RunTrace.upTo_signAt tr).mpr ⟨(hytime k (hk.trans hm)).trans hud, hka⟩
   have hlb' : (tr.upTo d).SignAt a.val l b :=
-    (RunTrace.upTo_signAt tr).mpr ⟨(hxtime l hl).trans htd, hlb⟩
+    (RunTrace.upTo_signAt tr).mpr ⟨(hxtime l (hl.trans hj)).trans htd, hlb⟩
   obtain ⟨inputs, hin, hs⟩ :=
     Store.signed_run_of_exec (Compose.fg_exec (hrun.upTo (hu.trans hud))) hav (max k l + 1)
   exact FG.client_safety P.fg a.val inputs hin

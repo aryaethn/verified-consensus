@@ -9,6 +9,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.LocalSo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.LeftEntry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Rows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Boot
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -72,13 +73,9 @@ theorem cutZ_le_of_high_hj_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     by_cases he : Y = X
     · exact he ▸ hX
     · exact (Anc.mem hYX he).1
-  have hY' : Y ∈ ((tr.upTo t).state y k).fg.tree := by rwa [Trace.upTo_state tr y hle]
-  rcases Compose.tree_cases (hp.run.upTo ht).toLocalRun hy hY' with rfl | ⟨i', hi', hA⟩
-  · cases hatt
-  obtain ⟨d, hdi, hs⟩ := hp.run.toLocalRun.att_unforgeable y i' att
-    (hp.run.antitone (hle i' hi') hy) (Or.inr ⟨Y, ⟨true, ((RunTrace.upTo_acceptAt tr).mp hA).2⟩,
-      hatt⟩) (hp.run.antitone ((hle i' hi').trans htZ) hattH)
-  have hdt : tr.time d ≤ t := (hp.run.time_mono hdi.le).trans (hle i' hi')
+  obtain ⟨_, hi, -, d, hd, hs⟩ := hp.run.toLocalRun.held_att_signed ht hle hy hY hatt
+    (hp.run.antitone htZ hattH)
+  have hdt := hle d (hd.trans hi)
   have hdZ : max (cutZ sp.toParams g) (tr.time d) = cutZ sp.toParams g :=
     max_eq_left (hdt.trans htZ)
   have ha := hp.reset.2 att.val d att (by rw [hdZ]; exact hattH) hs hatth
@@ -128,20 +125,10 @@ theorem high_J_root_J_compatible_quarantine_at {cm : Time → Finset (Fin sp.n)}
       ∀ W ∈ (tr.state y k).fg.tree, ∀ att ∈ W.fgPayload, att.T = E.root →
         att.val ∉ H t := by
     intro E hE hEh _ hncE W hW att ha haT haH
-    have he := Trace.upTo_state tr y hle
-    have hW' : W ∈ ((tr.upTo t).state y k).fg.tree := by rwa [he]
-    rcases Compose.tree_cases (hrun.upTo ht).toLocalRun hy hW' with rfl | ⟨i', hi', hA⟩
-    · cases ha
-    have hA' := ((RunTrace.upTo_acceptAt tr).mp hA).2
-    obtain ⟨d, hdi, hs⟩ := hrun.toLocalRun.att_unforgeable y i' att
-      (hrun.antitone (hle i' hi') hy) (Or.inr ⟨W, ⟨true, hA'⟩, ha⟩)
-      (hrun.antitone (hle i' hi') haH)
-    have hdk : d < k := hdi.trans hi'
+    obtain ⟨_, hi, -, d, hd, hs⟩ := hrun.toLocalRun.held_att_signed ht hle hy hW ha haH
+    have hdk := hd.trans hi
     have hv := hrun.antitone (hle d hdk) haH
-    obtain ⟨E', hE', hE'r, hE'h⟩ := Healing.signAt_entry
-      (hrun.upTo (hrun.time_nonneg d)) hv ((RunTrace.upTo_signAt tr).mpr ⟨le_rfl, hs⟩)
-    have he' := Trace.upTo_state tr att.val (fun q (hq : q < d) => hrun.time_mono hq.le)
-    rw [he'] at hE' hE'h
+    obtain ⟨E', hE', hE'r, hE'h⟩ := hrun.toLocalRun.signAt_entry hv hs
     have hsub' : (tr.state att.val d).fg.tree ⊆ tr.HonestBlocksAt H :=
       fun _ h => ⟨att.val, d, tr.time d, hrun.time_nonneg d,
         fun q hq => hrun.time_mono hq.le, hv, h⟩
@@ -193,20 +180,10 @@ theorem high_J_root_J_compatible_cover_at {cm : Time → Finset (Fin sp.n)} {βK
       ∀ W ∈ (tr.state y k).fg.tree, ∀ att ∈ W.fgPayload, att.T = E.root →
         att.val ∉ H t := by
     intro E hE hEh _ hncE W hW att ha haT haH
-    have he := Trace.upTo_state tr y hle
-    have hW' : W ∈ ((tr.upTo t).state y k).fg.tree := by rwa [he]
-    rcases Compose.tree_cases (hrun.upTo ht).toLocalRun hy hW' with rfl | ⟨i', hi', hA⟩
-    · cases ha
-    have hA' := ((RunTrace.upTo_acceptAt tr).mp hA).2
-    obtain ⟨d, hdi, hs⟩ := hrun.toLocalRun.att_unforgeable y i' att
-      (hrun.antitone (hle i' hi') hy) (Or.inr ⟨W, ⟨true, hA'⟩, ha⟩)
-      (hrun.antitone (hle i' hi') haH)
-    have hdk : d < k := hdi.trans hi'
+    obtain ⟨_, hi, -, d, hd, hs⟩ := hrun.toLocalRun.held_att_signed ht hle hy hW ha haH
+    have hdk := hd.trans hi
     have hv := hrun.antitone (hle d hdk) haH
-    obtain ⟨E', hE', hE'r, hE'h⟩ := Healing.signAt_entry
-      (hrun.upTo (hrun.time_nonneg d)) hv ((RunTrace.upTo_signAt tr).mpr ⟨le_rfl, hs⟩)
-    have he' := Trace.upTo_state tr att.val (fun q (hq : q < d) => hrun.time_mono hq.le)
-    rw [he'] at hE' hE'h
+    obtain ⟨E', hE', hE'r, hE'h⟩ := hrun.toLocalRun.signAt_entry hv hs
     have hsub' : (tr.state att.val d).fg.tree ⊆ tr.HonestBlocksAt H :=
       fun _ h => ⟨att.val, d, tr.time d, hrun.time_nonneg d,
         fun q hq => hrun.time_mono hq.le, hv, h⟩
@@ -276,20 +253,10 @@ theorem high_J_root_of_held_cover_at {cm : Time → Finset (Fin sp.n)} {βK : �
       ∀ W ∈ (tr.state y k).fg.tree, ∀ att ∈ W.fgPayload, att.T = E.root →
         att.val ∉ H t := by
     intro E hE hEh _ hncE W hW att ha haT haH
-    have he := Trace.upTo_state tr y hle
-    have hW' : W ∈ ((tr.upTo t).state y k).fg.tree := by rwa [he]
-    rcases Compose.tree_cases (hrun.upTo ht).toLocalRun hy hW' with rfl | ⟨i', hi', hA⟩
-    · cases ha
-    have hA' := ((RunTrace.upTo_acceptAt tr).mp hA).2
-    obtain ⟨d, hdi, hs⟩ := hrun.toLocalRun.att_unforgeable y i' att
-      (hrun.antitone (hle i' hi') hy) (Or.inr ⟨W, ⟨true, hA'⟩, ha⟩)
-      (hrun.antitone (hle i' hi') haH)
-    have hdk : d < k := hdi.trans hi'
+    obtain ⟨_, hi, -, d, hd, hs⟩ := hrun.toLocalRun.held_att_signed ht hle hy hW ha haH
+    have hdk := hd.trans hi
     have hv := hrun.antitone (hle d hdk) haH
-    obtain ⟨E', hE', hE'r, hE'h⟩ := Healing.signAt_entry
-      (hrun.upTo (hrun.time_nonneg d)) hv ((RunTrace.upTo_signAt tr).mpr ⟨le_rfl, hs⟩)
-    have he' := Trace.upTo_state tr att.val (fun q (hq : q < d) => hrun.time_mono hq.le)
-    rw [he'] at hE' hE'h
+    obtain ⟨E', hE', hE'r, hE'h⟩ := hrun.toLocalRun.signAt_entry hv hs
     have hsub' : (tr.state att.val d).fg.tree ⊆ tr.HonestBlocksAt H :=
       fun _ h => ⟨att.val, d, tr.time d, hrun.time_nonneg d,
         fun q hq => hrun.time_mono hq.le, hv, h⟩
@@ -381,21 +348,6 @@ theorem high_J_root_of_held_before_covered_at {cm : Time → Finset (Fin sp.n)} 
       (fun _ hq => hp.run.time_mono hq.le) hy hkb (hp.run.time_nonneg i)
       (fun _ hq => hp.run.time_mono hq.le) hx hBx hhigh hc
       ((compatibleWithOrigins_iff.1 hcompare).2 hc)
-
-/-- `high_J_root_of_held_before_quarantine_at` at an AC call, whose frame is the store's. -/
-theorem high_J_root_of_held_at_call_before_quarantine_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
-    (hp : ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK hold)
-    {x y : Fin sp.n} {i k : Nat} {B : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hx : x ∈ H (tr.time i)) (hBx : B ∈ (tr.state x i).fg.tree) (hy : y ∈ H (tr.time k))
-    (hkb : tr.time k ≤ b) {ell : ACLabel (goldilocksNode sp)}
-    (hc : tr.projAC.CallAt y k ell)
-    (hhigh : HZ tr H g + 1 ≤ (tr.state y k).fg.hj)
-    (hpre : ∀ D, sp.deepDepth = some D → tr.time k ≤ cutZ sp.toParams g + 4 * D * sp.Δ)
-    (hcompare : ∀ v r l O, r < k → HighOrigin tr H g v r l O →
-      Compatible (tr.HonestBlocksAt H) B O) :
-    Compatible (tr.HonestBlocksAt H) ell.frame.F B := by
-  rw [Outcome.frame_of_call hp.run hy hc]
-  exact hp.high_J_root_of_held_before_quarantine_at hx hBx hy hkb hhigh hpre hcompare
 
 /-- `high_J_root_of_held_before_covered_at` at an AC call. -/
 theorem high_J_root_of_held_at_call_before_covered_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}

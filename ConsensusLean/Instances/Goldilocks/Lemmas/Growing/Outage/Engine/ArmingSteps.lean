@@ -18,6 +18,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Groups
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Saved
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Confirmation
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -80,9 +82,6 @@ theorem update_result_extends_origin_at
   have hΔ : 0 < sp.Δ := sp.toParams.hΔ
   have hd := hrun.time_nonneg c
   have hm := hrun.time_mono
-  have hsub := upTo_subset hrun hd
-  have hst : (tr.upTo (tr.time c)).state y c = tr.state y c :=
-    RunTrace.upTo_state_of_le hm le_rfl
   have ht : tr.time c = sp.ts s + 6 * sp.Δ := hu.2.2.1
   set d := tr.time c with hdef
   set Hv := {x | x ∈ H d ∧ ∃ j e, HVoteAt tr H x j e ∧ e.msg.slot = s}
@@ -127,45 +126,19 @@ theorem update_result_extends_origin_at
     obtain ⟨x, hx, j, e, hv, hes⟩ := Set.nonempty_of_ncard_ne_zero
       (Nat.zero_lt_of_lt hcount).ne'
     obtain ⟨Hd, hHdt, -, hCHd, -⟩ := hbatch x hx j e hv hes
-    rw [hfr] at hHdt ⊢
-    have hHdU' : Hd ∈ (tr.upTo d).HonestBlocks (H d) := ⟨y, hy, c, by rw [hst]; exact hHdt.1⟩
-    have hCHd' := honest_held_anc (hrun.upTo hd) (hnc.upTo _) hy
-      (RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hHdU' hCHd)
-      (by rw [hst]; exact hHdt.1)
-    rw [hst] at hCHd'
-    have hCfg : C ∈ (tr.state y c).fg.tree := by
-      by_cases hne : C = Hd
-      · exact hne ▸ hHdt.1
-      · exact (Goldilocks.Anc.mem hCHd' hne).1
-    have hCU' : C ∈ (tr.upTo d).HonestBlocks (H d) := ⟨y, hy, c, by rw [hst]; exact hCfg⟩
-    have hFC' := honest_held_anc (hrun.upTo hd) (hnc.upTo _) hy
-      (RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hCU' hFC) (by rw [hst]; exact hCfg)
-    rw [hst] at hFC'
-    exact ⟨hCfg, hFC'⟩
-  have hFCΦ : ℓ.frame.Anc ℓ.frame.F C := hΦ.rooted.2 C hCt
+    exact AC.frame_mem_of_between sp hU hΦ hHB hHdt hCHd (hFeq ▸ hFC)
   rw [← projAC_state_at hrun hy]
   set A := tr.projAC.state y c
-  have hone : ∀ x ∈ H d, ∀ j e, HVoteAt tr H x j e → e.msg.slot = s →
-      ∀ v ∈ A.pool s, v.val = x → v = e.msg := by
-    intro x hx j e hv hs v hvp hvx
-    obtain ⟨j', -, e', hv', rfl⟩ := pool_vote_at hrun hnc hy hvp (hvx ▸ hx)
-    have hs' := state_pool_slot_at hrun hnc hy s _ hvp
-    rw [hvx] at hv'
-    exact congrArg (fun e : AC.Em sp (List (FG.Att sp.n)) => e.msg)
-      (one_vote_per_slot_at hrun hnc hv' hv (hs'.trans hs.symm)).2
   set V : AC.View sp.n := ⟨{v | v ∈ A.pool s}, {v | v ∈ A.pool s ∧
     AC.resolutionTime A ℓ.frame v < AC.ETime.of (sp.ts s + 2 * sp.Δ)}⟩
-  have hcs : ∀ B, AC.confirmationScore sp A ℓ.frame s B = (AC.supporters ℓ.frame V s B).ncard :=
-    fun _ => rfl
   have hsupp : Hv ⊆ AC.supporters ℓ.frame V s C := by
     rintro x ⟨hx, j, e, hv, hs⟩
     obtain ⟨Hd, hHdt, hHdr, hCHd, hvp, hres⟩ := hbatch x hx j e hv hs
     obtain ⟨hxj, ℓx, hcx, hex⟩ := hVoteAt_iff.1 hv
     have hval := (castAt_spec_at hrun hnc hxj ⟨hcx, hex⟩).1
-    refine ⟨?_, e.msg, ⟨hvp, hres⟩, hval, by exact_mod_cast hs, Hd, hHdt, hHdr,
+    exact ⟨honest_pool_not_equivocator_at hrun hnc hd hy (fun _ hk => hm hk.le) s hx,
+      e.msg, ⟨hvp, hres⟩, hval, by exact_mod_cast hs, Hd, hHdt, hHdr,
       AC.anc_tree_of_anc_U hU hΦ hHB hCt hCHd hHdt⟩
-    rintro ⟨v, hv', v', hv'', hne, hvx, hv'x⟩
-    exact hne ((hone x hx j e hv hs v hv' hvx).trans (hone x hx j e hv hs v' hv'' hv'x).symm)
   have hPK : ∀ v ∈ A.pool s, v.val ∈ K.committee s :=
     hKB.hP.1 d y hy c (fun k hk => hm hk.le) s
   have hvot : AC.voters {v | v ∈ A.pool s} ⊆ Hv ∪ (K.committee s ∩ (H d)ᶜ) := by
@@ -180,24 +153,10 @@ theorem update_result_extends_origin_at
     obtain ⟨hxj, ℓx, hcx, hex⟩ := hVoteAt_iff.1 hv
     exact ⟨e.msg, hvp, (castAt_spec_at hrun hnc hxj ⟨hcx, hex⟩).1⟩
   have hmaj : (AC.voters {v | v ∈ A.pool s}).ncard <
-      2 * AC.confirmationScore sp A ℓ.frame s C := by
-    have h1 := Set.ncard_le_ncard hvot (Set.toFinite _)
-    have h2 := Set.ncard_union_le Hv (K.committee s ∩ (H d)ᶜ)
-    have h3 := Set.ncard_le_ncard hsupp (Set.toFinite _)
-    rw [hcs]
-    omega
-  -- the result is the deepest majority block above `Σ.F`, which extends `C`
-  set S := {B | B ∈ ℓ.frame.tree ∧ ℓ.frame.Anc ℓ.frame.F B ∧
-    (AC.voters {v | v ∈ A.pool s}).ncard < 2 * AC.confirmationScore sp A ℓ.frame s B}
-  have hS : S ⊆ ℓ.frame.tree := fun X hX => hX.1
-  have hsubV : V.support ⊆ V.votes := fun _ hv => hv.1
-  have hch : ∀ B ∈ S, ∀ B' ∈ S, Compatible ℓ.frame.tree B B' := fun B hB B' hB' =>
-    AC.majority_chain sp _ ℓ.frame V s B B' hΦ hsubV hB.1 hB'.1 (hcs B ▸ hB.2.2)
-      (hcs B' ▸ hB'.2.2)
-  obtain ⟨D, hD⟩ := AC.exists_deepest hΦ hS ⟨C, hCt, hFCΦ, hmaj⟩
-  have hCD := AC.anc_deepest hΦ hS hch hD C ⟨hCt, hFCΦ, hmaj⟩
-  have hDmaj := (AC.deepest_mem hD).1.2.2
-  rw [hcs] at hDmaj
+      2 * AC.confirmationScore sp A ℓ.frame s C := majority_of_voter_cover hvot hsupp hcount
+  obtain ⟨D, hD, hCD, hDmaj⟩ := getConfirmation_extends_of_majority hΦ hCt
+    (hΦ.rooted.2 C hCt) hmaj
+  change _ < 2 * (AC.supporters ℓ.frame V s D).ncard at hDmaj
   refine ⟨hCt, D, hD, hCD, ?_⟩
   -- a supporter of `D` honest at `t_c`
   by_contra hno

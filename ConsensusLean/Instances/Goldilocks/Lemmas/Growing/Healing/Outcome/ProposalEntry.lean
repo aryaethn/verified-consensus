@@ -4,6 +4,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.Proposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.LeftEntry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.Timing
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -11,9 +12,9 @@ public section
 /-! # The high left entries of a proposer under growing faults
 
 A high left entry of the store of a proposer honest at its own cut has a crossing attestation
-whose high origin was written before the proposal slot, or is covered
-(`proposal_entry_below_old_or_covered_at`, `proposal_entry_below_old_or_healed_at`): the
-crossing supplier of the proposer's fork-choice root and height floor
+whose high origin was written before the proposal slot, or is covered by a healed member
+with an earlier label (`proposal_entry_below_old_or_healed_at`): the crossing supplier of
+the proposer's fork-choice root and height floor
 (`Healing/Outcome/RootFloor`). -/
 
 namespace Consensus.Goldilocks.Healing.Growing.ResetPremisesUpTo
@@ -24,36 +25,6 @@ variable {sp : ACParams}
   {proposer : Nat → Fin sp.n} {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
   {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp} {g ΔF a b : Time}
 variable {hold : Time}
-
-/-- A high proposer entry is below a pre-slot high origin, or covered up to the proposal slot.
-The bounded cover retains the member's healed floors and its label for later S2 votes. -/
-theorem proposal_entry_below_old_or_covered_at
-    {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
-    (hp : ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK hold)
-    {p : Fin sp.n} {i u : Nat} (hpH : p ∈ H (tr.time i)) {ell : ACLabel (goldilocksNode sp)}
-    (hci : tr.projAC.CallAt p i ell) (hcall : ell.call = .proposal) (hti : tr.time i = sp.ts u)
-    (hib : tr.time i ≤ b) {E C : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hE : E ∈ (tr.state p i).fg.tree) (hET : ((tr.state p i).fg.σ E.root).Th = E.root)
-    (hEh : HZ tr H g + 1 ≤ ((tr.state p i).fg.σ E.root).h) (hEC : (tr.state p i).fg.Anc E C)
-    (hlt : ((tr.state p i).fg.σ E.root).h < ((tr.state p i).fg.σ C.root).h) :
-    (∃ O, (∃ v r l, HighOrigin tr H g v r l O ∧ tr.time r < sp.ts u ∧ tr.time r ≤ b) ∧
-      Anc (tr.HonestBlocksAt H) E O) ∨ CoveredUpTo tr H g a b u E := by
-  obtain ⟨W, hW, att, ha, v, d, hv, hdi, hs, hT, hsource⟩ :=
-    hp.left_entry_origin_or_covered_at (hp.run.time_nonneg i)
-      (fun _ hq => hp.run.time_mono hq.le) hpH hib hE hET hEh hEC hlt
-  rcases hsource with ⟨r, hrd, l, O, ho, hEO⟩ | ⟨_, hcov⟩
-  · have hlu := ProposalSources.origin_label_lt_at_proposal_at hp hpH hci hcall hti hib
-      (by omega : r < i) ho
-    obtain ⟨_, _, _, _, hfl, _⟩ := ho.2.2.1
-    have hrti : tr.time r ≤ tr.time i := hp.run.time_mono (by omega)
-    have hrt := Outcome.fastLock_time_lt_at hp.run hfl hlu (by
-      rw [hti] at hrti
-      linarith [sp.toParams.hΔ])
-    exact Or.inl ⟨O, ⟨v, r, l, ho, hrt, hrti.trans hib⟩, hEO⟩
-  · have hslot : sp.slot (tr.time i) = u := by
-      rw [hti]
-      exact AC.slot_of_mem sp u le_rfl ((AC.ts_lt_iff sp).2 (by push_cast; omega))
-    exact Or.inr (hslot ▸ hcov)
 
 /-- A member of the healed family at the reset's floors has its label after `c_z`: a lock or
 origin member is past the drain, a high origin member is high. -/
@@ -149,9 +120,7 @@ theorem proposal_entry_below_old_or_healed_at
   have hdt := hp.run.time_mono hdi.le
   have hvd := hp.run.antitone (hdt.trans (le_max_right _ _)) hvz
   have hU := Compose.Growing.honest_blocks_coherent hp.run hp.noColl
-  obtain ⟨E', hE', hEr, hE'h⟩ := Healing.signAt_entry (hp.run.upTo (hp.run.time_nonneg d)) hvd
-    ((RunTrace.upTo_signAt tr).mpr ⟨le_rfl, hs⟩)
-  rw [RunTrace.upTo_state_of_le hp.run.time_mono le_rfl] at hE' hE'h
+  obtain ⟨E', hE', hEr, hE'h⟩ := hp.run.toLocalRun.signAt_entry hvd hs
   have hsub : (tr.state p i).fg.tree ⊆ tr.HonestBlocksAt H := fun _ h =>
     ⟨p, i, tr.time i, ht, hle, hpH, h⟩
   have hsub' : (tr.state v d).fg.tree ⊆ tr.HonestBlocksAt H := fun _ h =>

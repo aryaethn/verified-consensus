@@ -37,16 +37,15 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.HalfCommittee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesRelay
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.UnanimousNext
 
 public section
 
 /-! # Reports above a unanimous slot, under growing faults
 
-`report_cover_of_unanimous_at`, the growing form of `Obligations.UpTo.report_cover_of_unanimous`:
-after the drain, every node honest at the update deadline `t_u + 6Δ` of a unanimous slot `u` reports
-a descendant of its proposal `P` by then, unless a node honest at its report and at `c_z` already
-reports a strictly higher descendant. Each node is honest at its own cut, and a held state is read
-at a time after the state's cuts.
+After the drain, a signing tick at the update deadline `t_u + 6Δ` of a unanimous slot `u`
+reports a descendant of the proposal `P`, unless a node honest at its report and at `c_z`
+already reports a strictly higher descendant. Each node is honest at its own cut.
 
 The update of the node honest at `t_u + 6Δ` holds `P` (`unanimous_head_held_at_call_at`), with
 finality below `P` (`finality_alternative_before_update_at`), in its full viable tree
@@ -80,7 +79,7 @@ private theorem slot_update_deadline {u : Nat} : sp.slot (sp.ts u + 6 * sp.Δ) =
 /-! ### The held target at the update -/
 
 /-- **The unanimous head is held at a later call** of a node honest at it, when the call's finality
-is below the head: the node's own slot-`u` vote names `P`, held from then on. -/
+is below the head: any honest slot-`u` voter's acceptance relays `P` to the caller. -/
 theorem unanimous_head_held_at_call_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     (hp : ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK hold)
     {u : Nat} {P : AC.Blk sp.n (List (FG.Att sp.n))}
@@ -96,18 +95,8 @@ theorem unanimous_head_held_at_call_at {cm : Time → Finset (Fin sp.n)} {βK : 
   have hΔ := sp.toParams.hΔ
   have hU := Compose.Growing.honest_blocks_coherent hp.run hp.noColl
   have hub : sp.ts u + sp.Δ ≤ b := by linarith
-  -- an honest member of the slot-`u` committee votes for `P` by `t_u + Δ`
-  obtain ⟨w, hwK, hw⟩ := hp.committee_honest_nonempty_at (s := u) (by linarith)
-    (by linarith) (by linarith [AC.gbar_nonneg g]) hub
-  obtain ⟨q, e, ⟨ellv, hv⟩, hs, hq⟩ := honest_votes_in_slot_at hp hgu hR hub w hw hwK
-  have hwq : w ∈ H (tr.time q) := hrun.antitone hq hw
-  have hd := hrun.time_nonneg q
-  have hr := (Compose.goldilocks_ac_projection_from (hrun.upTo hd) (hp.noColl.upTo _)).localRun
-  have hv' : AC.CastAt (tr.upTo (tr.time q)).projAC w q ellv e := by
-    rw [RunTrace.upTo_projAC]
-    exact ⟨(Trace.upTo_callAt_of_le _ le_rfl).mpr hv.1, hv.2⟩
-  obtain ⟨⟨Hd, hHd, he, _⟩, _⟩ :=
-    Compose.cast_head_fcRoot hr (hrun.upTo hd).vstart hwq hv'
+  obtain ⟨w, q, e, hwq, ⟨ellv, hv⟩, hs, hq⟩ := exists_honest_slot_vote_at hp hgu hR hub
+  obtain ⟨⟨Hd, hHd, he, _⟩, _⟩ := Compose.Growing.cast_head_fcRoot_at hrun hp.noColl hwq hv
   obtain rfl : Hd = P := hU.1 ((Compose.Growing.frameIn_at hrun hp.noColl hwq hv.1).2 hHd) hP
     (he.trans (hun w q e hwq ⟨ellv, hv⟩ (hq.trans hub) hs))
   -- the voter's frame relays `P` to the caller
@@ -425,43 +414,6 @@ theorem report_of_signTick_unanimous_at {cm : Time → Finset (Fin sp.n)} {βK :
       hp.joined_at_of_ready hy hjoin le_rfl hTb hi
   exact report_at_update_of_unanimous_at hp hP hslot hu hPg hun hgu hR hTb hy hup hto htoeq
     hnexttime hframe hjoined
-
-/-- **Reports above a unanimous post-drain proposal `P` of slot `u` by `t_u + 6Δ`** under growing
-faults: every node honest at `t_u + 6Δ` reports a descendant of `P` by then, or a node honest at
-its report and at `c_z` reports a strict height increase above `P`. This is the all-signing
-calendar's case of `report_of_signTick_unanimous_at`: under `GrowingAllTicksSign` the tick of every
-honest awake node at `t_u + 6Δ` signs. -/
-theorem report_cover_of_unanimous_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
-    (hp : ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK hold)
-    (hsign : tr.GrowingAllTicksSign proposer dg H)
-    {u : Nat} {P : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hP : P ∈ tr.HonestBlocksAt H) (hslot : P.slot = u) (hu : 0 < u)
-    (hPg : P.root ≠ sp.genesisRoot)
-    (hun : ∀ y j e, y ∈ H (tr.time j) → AC.VoteAt tr.projAC y j e → tr.time j ≤ b →
-      e.msg.slot = u → e.msg.head = P.root)
-    (hgu : AC.gbar g + 4 * sp.Δ ≤ sp.ts u) (hR : drainTime sp a ≤ sp.ts (u + 1 : Nat))
-    (hTb : sp.ts u + 6 * sp.Δ ≤ b) :
-    (∀ y, y ∈ H (sp.ts u + 6 * sp.Δ) → ∃ r e R, AC.ToFGAt tr.projAC y r e R ∧
-      tr.time r ≤ sp.ts u + 6 * sp.Δ ∧ Anc (tr.HonestBlocksAt H) P R) ∨
-    (∃ x r e C, x ∈ H (max (cutZ sp.toParams g) (tr.time r)) ∧ AC.ToFGAt tr.projAC x r e C ∧
-      tr.time r ≤ sp.ts u + 6 * sp.Δ ∧ Anc (tr.HonestBlocksAt H) P C ∧
-      ((tr.state x r).fg.σ P.root).h < ((tr.state x r).fg.σ C.root).h) := by
-  classical
-  by_cases hescape : ∃ x r e C, x ∈ H (max (cutZ sp.toParams g) (tr.time r)) ∧
-      AC.ToFGAt tr.projAC x r e C ∧ tr.time r ≤ sp.ts u + 6 * sp.Δ ∧
-      Anc (tr.HonestBlocksAt H) P C ∧
-      ((tr.state x r).fg.σ P.root).h < ((tr.state x r).fg.σ C.root).h
-  · exact Or.inr hescape
-  left
-  intro y hy
-  -- the all-signing calendar: the tick at the deadline signs
-  have hΔ := sp.toParams.hΔ
-  have hd0 : 0 ≤ sp.ts u + 6 * sp.Δ := by simp only [AC.ACParams.ts]; positivity
-  obtain ⟨j, x, f, hg⟩ := hp.run.tick_of_awake y _ hy hd0
-    ⟨4 * (u : Int) + 6, by simp only [AC.ACParams.ts]; ring⟩
-    (hp.awake y _ hy (by linarith) hTb)
-  exact (report_of_signTick_unanimous_at hp hP hslot hu hPg hun hgu hR hTb hy
-    (RunTrace.growingAllTicksSign_iff.mp hsign y j _ hy ⟨x, f, hg⟩)).resolve_right hescape
 
 end Consensus.Goldilocks.Healing.Growing
 

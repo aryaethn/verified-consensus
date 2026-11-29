@@ -445,6 +445,41 @@ theorem fast_update_of_compatible_locks_at
     (hDf.trans (Nat.mul_le_mul_left 2 (Set.ncard_le_ncard
       (AC.supporters_antitone sp _ ell.frame _ _ P D hPDf) (Set.toFinite _))))
 
+/-- When finality stays below `P` and both vote batches extend it, the update writes a fast
+lock extending `P`. The first batch supplies the fast selection; both rule out lock vetoes. -/
+theorem fast_update_of_finalized_at {K : AC.CommitteeDict sp.n} {lo hi : Time}
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr
+      (AC.committeeStart sp.genesisRoot K))
+    (hnc : Compose.NoCollRun dg tr) {g ΔF b : Time} (hsvc : ResetService tr H g ΔF b hold)
+    (hawake : ∀ y t, y ∈ H t → gbar g ≤ t → t ≤ b → tr.awake y t)
+    (hf : ∀ t, 0 ≤ t → t ≤ b → 3 * (H t)ᶜ.ncard ≤ sp.n - 1)
+    (hcatch : CatchRun tr H g (2 * sp.Δ)) (hnr : NoRestartUpTo tr H (gbar g) b)
+    {s : Nat} (hm : gbar g + 4 * sp.Δ ≤ sp.ts (s + 1 : Nat)) (hlo : lo ≤ sp.ts (s + 1 : Nat))
+    (hjoin : ∀ x, x ∈ H (sp.ts (s + 1 : Nat) + sp.Δ) →
+      AC.JoinedAt tr.projAC x (sp.ts (s + 1 : Nat) + sp.Δ))
+    {P : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hfin : ∀ x q, x ∈ H (tr.time q) → lo ≤ tr.time q → tr.time q ≤ hi → tr.time q ≤ b →
+      Anc (tr.HonestBlocksAt H) (tr.state x q).fg.F P) (hPg : P.root ≠ sp.genesisRoot)
+    (hext : ∀ x i e, x ∈ H (tr.time i) → AC.VoteAt tr.projAC x i e → e.msg.slot = s + 1 →
+      AC.VoteExtends (tr.HonestBlocksAt H) e.msg P)
+    (hext₁ : ∀ x i e, x ∈ H (tr.time i) → AC.VoteAt tr.projAC x i e → e.msg.slot = s + 2 →
+      AC.VoteExtends (tr.HonestBlocksAt H) e.msg P)
+    {y : Fin sp.n} {k : Nat} (hy : y ∈ H (tr.time k))
+    {ell : ACLabel (goldilocksNode sp)} (hu : AC.UpdateAt tr.projAC y k (s + 1) ell)
+    (hkhi : tr.time k ≤ hi) (hkb : tr.time k ≤ b) (hK : CommitteeHalfUpTo tr H K g b) :
+    ∃ D CV, AC.FastUpdateAt tr.projAC y k (s + 1) D CV ∧ Anc (tr.HonestBlocksAt H) P D := by
+  have hklo : lo ≤ tr.time k := by
+    have ht : tr.time k = sp.ts (s + 1 : Nat) + 6 * sp.Δ := hu.2.2.1
+    linarith [sp.toParams.hΔ]
+  obtain ⟨C, hconf, hPC, D, hfast, hPD⟩ := update_result_extends_of_finalized_at
+    hrun hnc hsvc hawake hf hcatch hnr hm hjoin hfin hPg hext hy hu hklo hkhi hkb hK
+  have hlocks := update_locks_compatible_of_finalized_at hrun hnc hsvc hawake hf hcatch hnr
+    hm hlo hjoin hfin hPg hext hext₁ hy hu hkhi hkb hK
+  have hFP : Anc (tr.HonestBlocksAt H) ell.frame.F P := by
+    rw [Compose.Growing.frame_of_projAC_at hrun hy hu.1, Node.frame_eq, Store.toFrame_F]
+    exact hfin y k hy hklo hkhi hkb
+  exact fast_update_of_compatible_locks_at hrun hnc hy hu hconf hfast hFP hPg hPC hPD hlocks
+
 /-- The raw fast selection writes a live fast lock through the second following slot. -/
 theorem fastLock_mem_updateConfirmation_of_select {FGP : Type} {A : AC.ACState sp.n}
     {Φ : AC.Frm sp.n FGP} {t : Time} {s : Nat} {C D : AC.Blk sp.n FGP}
@@ -800,19 +835,10 @@ theorem toFG_candidate_pre_within_primed_at' {K : AC.CommitteeDict sp.n}
       hrun hnr hm (by omega : s₀ + 1 ≤ s + 1) (y := w) hw
     have hnr' : NoRestartUpTo tr H (gbar g) b :=
       noRestartUpTo_iff.mpr (fun w k hw hr _ => hnr w k hw hr)
-    obtain ⟨C, hconf, hPC, D, hfast, hPD⟩ := update_result_extends_of_finalized_at
-      hrun hnc hsvc hawake hf hcatch hnr' (by linarith) hjoinr hfin hPg
-      (hext (s + 1) (by omega) (by omega)) hyj hu
-      (by rw [hjt]; linarith) (by rw [hjt]; linarith) (by rw [hjt]; linarith) hK
-    have hlocks := update_locks_compatible_of_finalized_at hrun hnc hsvc hawake hf
-      hcatch hnr' (by linarith) hsr hjoinr hfin hPg (hext (s + 1) (by omega) (by omega))
+    exact ⟨j, fast_update_of_finalized_at hrun hnc hsvc hawake hf hcatch hnr'
+      (by linarith) hsr hjoinr hfin hPg (hext (s + 1) (by omega) (by omega))
       (hext (s + 2) (by omega) (by omega)) hyj hu (by rw [hjt]; linarith)
-      (by rw [hjt]; linarith) hK
-    have hFP : Anc (tr.HonestBlocksAt H) ellj.frame.F P := by
-      rw [Compose.Growing.frame_of_projAC_at hrun hyj hu.1, Node.frame_eq, Store.toFrame_F]
-      exact hfin y j hyj (by rw [hjt]; linarith) (by rw [hjt]; linarith)
-        (by rw [hjt]; linarith)
-    exact ⟨j, fast_update_of_compatible_locks_at hrun hnc hyj hu hconf hfast hFP hPg hPC hPD hlocks⟩
+      (by rw [hjt]; linarith) hK⟩
   have hjt : tr.time j = sp.ts r + 6 * sp.Δ := by obtain ⟨ellj, C, hu, _⟩ := hfu; exact hu.2.2.1
   have hji : j < i := by
     by_contra hn

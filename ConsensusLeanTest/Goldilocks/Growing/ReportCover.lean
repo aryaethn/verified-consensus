@@ -8,8 +8,7 @@ public section
 `report_cover_stock_calendar` reads the growing report cover from the stock calendar, which signs
 at every public time (`SignCalendarAt … (fun _ _ => true)`), through its stock entry point
 `report_cover_of_unanimous_responsive_at`: the delayed cover at signing gap `0`
-(`signGapAt_true`). The arbitrary-trace form `report_cover_of_unanimous_at` takes
-`GrowingAllTicksSign` instead. -/
+(`signGapAt_true`). -/
 
 namespace Consensus.Goldilocks.Healing.Growing.Test
 

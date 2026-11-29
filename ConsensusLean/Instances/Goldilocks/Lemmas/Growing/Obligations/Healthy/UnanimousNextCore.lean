@@ -39,8 +39,6 @@ The cores of the growing unanimous next-slot helpers of `Healing/OperationalRepo
 the run, `ResetService`, `Catch(2Δ)` and `ḡ ≤ t_u`, with its remaining inputs explicit; none
 reads a reset:
 
-* `unanimous_carry_votes_core_at`: the slot-`u` votes of nodes honest at their casts are carried
-  to a slot-`(u+1)` cast;
 * `unanimous_next_vote_viable_core_at`: the unanimous proposal `P` is in the frozen viable tree of
   a slot-`(u+1)` cast, given the caster's own slot-`u` vote by `t_u + Δ`, its finalized tip
   below `P`, and viability of `P`;
@@ -82,28 +80,6 @@ theorem accepted_voter_tree_of_accept_at {ini : Fin sp.n → (goldilocksNode sp)
     (by rw [RunTrace.upTo_projAC]; exact AC.upTo_castAt.mpr ⟨le_rfl, hc⟩)
     hs hP (Or.inr ⟨k, ha', ht⟩)
     (RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hP hFP)
-
-/-! ### The carried slot-`u` votes -/
-
-/-- **The slot-`u` votes of nodes honest at their casts are carried to a slot-`(u+1)` cast** of a
-node honest at it, when every such vote names the honest block `P`, `P` is above the cast's `Σ.F`,
-and `ḡ ≤ t_u`: each vote is served (`ResetService`), and `P` is relayed (accepted from `g` on)
-or caught up (`Catch(2Δ)`, accepted before `ḡ`). -/
-theorem unanimous_carry_votes_core_at
-    {ini : Fin sp.n → (goldilocksNode sp).State}
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : Compose.NoCollRun dg tr) (hsvc : ResetService tr H g ΔF b hold)
-    (hc : CatchRun tr H g (2 * sp.Δ)) {u : Nat} {P : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hP : P ∈ tr.HonestBlocksAt H)
-    (hun : ∀ y j e, y ∈ H (tr.time j) → AC.VoteAt tr.projAC y j e → tr.time j ≤ b →
-      e.msg.slot = u → e.msg.head = P.root)
-    (hg : AC.gbar g ≤ sp.ts u)
-    {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i)) {ell : ACLabel (goldilocksNode sp)}
-    {e : AC.Em sp (List (FG.Att sp.n))} (hcast : AC.CastAt tr.projAC y i ell e)
-    (hs : e.msg.slot = u + 1) (hib : tr.time i ≤ b)
-    (hFP : Anc (tr.HonestBlocksAt H) ell.frame.F P) :
-    AC.CarryAt tr.projAC (tr.HonestBlocksAt H) y i e u (Compose.Growing.honestVotes tr H u) := by
-  exact UnanimousStep.carry_votes_of_unanimous hrun hnc hsvc hc hP hun hg hy hcast hs hib hFP
 
 /-! ### The frozen viable tree of the next slot -/
 

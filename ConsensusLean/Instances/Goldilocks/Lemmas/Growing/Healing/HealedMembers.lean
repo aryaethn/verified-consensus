@@ -2,7 +2,6 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Family
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.LocksWF
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundation
-import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
@@ -73,25 +72,6 @@ theorem deep_source_on_healed_chain_at (hrun : Growing.GoldilocksRun proposer dg
     exact onHealedChain_iff.2 ⟨D, s, hD, hCD⟩
   · obtain ⟨D, s, hD, hAD⟩ := hlock anchor (AC.deepest_mem hanc).1
     exact onHealedChain_iff.2 ⟨D, s, hD, (hdeep.2.1.mono hΦU).trans hAD⟩
-
-/-- **A lock write within `t` has a label at most `slot t`**: a fast update or a slow lock of
-label `s` is written at `t_s + 6Δ`, an optimistic selection in slot `s`. -/
-theorem LockWithin.label_le_slot (hrun : Growing.GoldilocksRun proposer dg H tr ini)
-    {C : AC.Blk sp.n (List (FG.Att sp.n))} {s : Nat} {t : Time} (h : LockWithin tr H C s t) :
-    s ≤ sp.slot t := by
-  obtain ⟨x, i, -, hit, hl⟩ := lockWithin_iff.1 h
-  have hi0 := hrun.time_nonneg i
-  have hm := AC.slot_mono sp hi0 hit
-  have hupd : ∀ ℓ, AC.UpdateAt tr.projAC x i s ℓ → s ≤ sp.slot (tr.time i) := fun ℓ hu => by
-    have htime : tr.time i = sp.ts s + 6 * sp.Δ := hu.2.2.1
-    have hts : sp.ts s ≤ tr.time i := by linarith [sp.toParams.hΔ]
-    have := (AC.ts_le_iff_le_slot sp hi0 (s : Int)).1 hts
-    omega
-  rcases hl with ⟨-, ⟨ℓ, -, hu, -⟩ | ⟨-, -, -, hsl, -⟩⟩ | ⟨ℓ, -, hu, -⟩
-  · exact (hupd ℓ hu).trans hm
-  · have hs : sp.slot (tr.time i) = s := hsl
-    omega
-  · exact (hupd ℓ hu).trans hm
 
 /-- **S1 for a source and a high origin.** On the healed chain with S1 (members of the healed
 family within `b` are pairwise compatible), a source is compatible with every high origin written

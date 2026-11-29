@@ -147,13 +147,6 @@ theorem CoveredUpTo.of_anc {m : Nat} {B E : AC.Blk sp.n (List (FG.Att sp.n))}
   let ⟨hc, C, s, hC, hs, hEC⟩ := h
   ⟨hc, C, s, hC, hs, hBE.trans hEC⟩
 
-/-- A covered block is on the healed chain: the right arm of `HighOrCovered`. -/
-theorem CoveredUpTo.onHealedChain {m : Nat} {E : AC.Blk sp.n (List (FG.Att sp.n))}
-    (h : CoveredUpTo tr H g a b m E) :
-    Compose.Growing.OnHealedChain tr H g (healedLockFloor sp a) (healedOriginFloor sp a) E b :=
-  let ⟨_, C, s, hC, _, hEC⟩ := h
-  Compose.Growing.onHealedChain_iff.2 ⟨C, s, hC, hEC⟩
-
 /-- **A covered block is compatible with every high origin written by `b`** (S1, the high
 origin being a member of the healed family). -/
 theorem CoveredUpTo.compatible_highOrigin {ini : Fin sp.n → (goldilocksNode sp).State}

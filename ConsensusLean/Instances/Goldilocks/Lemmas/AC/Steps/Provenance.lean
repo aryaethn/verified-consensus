@@ -17,7 +17,7 @@ same slot that the node itself wrote at an earlier cut, by the fast test of an u
 only move locks back (A0.4 (c)), a restart keeps the locks (A0.7), and the only writers of fast
 locks are those two events. A1.5 and A1.9 read this. Likewise every lock, fast or slow, sits below
 a lock of its slot written by an optimistic confirmation or by the update of that slot
-(`lock_provenance`, read by `Steps/Origin`). -/
+(`lock_provenanceU`, read by `Steps/Origin`). -/
 
 namespace Consensus.Goldilocks.AC
 
@@ -622,7 +622,8 @@ theorem fast_lock_provenance (hr : ACLocalRun (goldilocksAC sp FGP) H U tr ini)
       ∃ j < i, ∃ B CV, FastLockAt tr x j l.slot B CV ∧ ∃ L ∈ U, L.root = l.block ∧ Anc U L B :=
   fast_lock_provenanceU (hr := hr.toU) hini (x := x) (hx := hx) (i := i)
 
-/-- `lock_provenance` with the unlock given, from starts up to the vote permission. -/
+/-- Every held lock lies below a block of a lock of its slot written by the same node at an
+earlier cut, with the unlock given and from starts up to the vote permission. -/
 theorem lock_provenanceU
     {u : Nat → Set Lock} (hr : ACLocalRunU wm u H U tr ini)
     (hini : ∀ y, VoteStart sp.genesisRoot (ini y)) {x : Fin sp.n}
@@ -633,16 +634,6 @@ theorem lock_provenanceU
   intro l hl
   obtain ⟨j, hj, B, ⟨-, h, -⟩, hB⟩ := provenanceU hr hini hx i l hl
   exact ⟨j, hj, B, h, hB⟩
-
-/-- **Lock provenance.** Every lock, fast or slow, that an honest node holds before cut `i` sits
-below the block of a lock of its slot that the node wrote at an earlier cut: by an optimistic
-confirmation, or by the update of that slot. -/
-theorem lock_provenance (hr : ACLocalRun (goldilocksAC sp FGP) H U tr) {x : Fin sp.n}
-    (hx : x ∈ H) (i : Nat) :
-    ∀ l ∈ (tr.state x i).locks, ∃ j < i, ∃ B,
-      ((∃ CV, OptimisticLockAt tr x j l.slot B CV) ∨ ∃ ℓ, UpdateAt tr x j l.slot ℓ) ∧
-      ∃ L ∈ U, L.root = l.block ∧ Anc U L B :=
-  lock_provenanceU (hr := hr.toU) (fun _ => voteStart_initial _) (x := x) (hx := hx) (i := i)
 
 /-- A slow lock lies below the block selected by an update, which lies below that update's
 result and every saved result in its preceding slow window; from starts up to the vote

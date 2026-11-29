@@ -10,6 +10,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Batch
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Record
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.OutageGateSlot
 
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Projection
@@ -147,25 +149,6 @@ theorem outage_reader_gate_at
   exact ⟨⟨s, hrestored, hgate, hnext, c₁, ℓ₁, hupd, hc₁j, hrestarts,
     ⟨hR.1.2.1, hstrict⟩, hview⟩⟩
 
-/-- A block between `Σ.F` and a block of a well-formed frame is in the frame. -/
-private theorem mem_tree_between {n : Nat} {FGP : Type} {U : Set (AC.Blk n FGP)}
-    (hU : Coherent U) {Φ : AC.Frm n FGP} (hΦ : FrameOK Φ) (hΦU : Φ.tree ⊆ U)
-    {B C : AC.Blk n FGP} (hFB : Anc U Φ.F B) (h : Anc U B C) : C ∈ Φ.tree → B ∈ Φ.tree := by
-  induction h with
-  | refl => exact id
-  | @tail c d hBc e ih =>
-    intro hd
-    by_cases hdF : d = Φ.F
-    · subst hdF
-      obtain rfl := Anc.antisymm hU hFB (hBc.tail e)
-      exact hΦ.rooted.1
-    obtain rfl | ⟨p, -, hp⟩ :=
-      (Relation.ReflTransGen.cases_tail_iff _ _ _).1 (hΦ.rooted.2 d hd)
-    · exact absurd rfl hdF
-    have hpc : p = c := hU.1 (hΦU hp.1) e.1 (Option.some_injective _ (hp.2.2.symm.trans e.2.2))
-    subst hpc
-    exact ih hp.1
-
 /-- **L1** under growing faults: a slot-`q` vote of a node honest at its cast and at the receiver
 call, whose head extends the receiver's `Σ.F`, is held, its head framed, and resolved strictly
 before `t_q + 2Δ` at every receiver call from `t_q + 2Δ` with no restart after `t_q`. -/
@@ -246,16 +229,8 @@ theorem gate_result_extends_at
       lt_of_le_of_lt (Nat.zero_le _) (extendingMajorityAt_iff.1 hmaj)
     obtain ⟨x, hxE⟩ := Set.nonempty_of_ncard_ne_zero hpos.ne'
     obtain ⟨hx, k, e, hv, hes, Hd, hHd, hHdr, hBHd⟩ := extendingCastersAt_iff.1 hxE
-    exact mem_tree_between hU hΦ hΦU hFB hBHd (hdel x k e hv hx hes Hd hHd hHdr hBHd).2.1
-  -- a validator honest at the update has its one slot-`s` vote in the update's pool
-  have hone : ∀ x ∈ H (tr.time c), ∀ j e, HVoteAt tr H x j e → e.msg.slot = s →
-      ∀ v ∈ A.pool s, v.val = x → v = e.msg := by
-    intro x hx j e hv hs v hvp hvx
-    obtain ⟨j', -, e', hv', rfl⟩ := pool_vote_at hrun hnc hy hvp (hvx ▸ hx)
-    have hs' := state_pool_slot_at hrun hnc hy s _ hvp
-    rw [hvx] at hv'
-    exact congrArg (fun e : AC.Em sp (List (FG.Att sp.n)) => e.msg)
-      (one_vote_per_slot_at hrun hnc hv' hv (hs'.trans hs.symm)).2
+    exact AC.frame_mem_of_between sp hU hΦ hΦU
+      (hdel x k e hv hx hes Hd hHd hHdr hBHd).2.1 hBHd hFB
   set V : AC.View sp.n := ⟨{v | v ∈ A.pool s}, {v | v ∈ A.pool s ∧
     AC.resolutionTime A ℓ.frame v < AC.ETime.of (sp.ts s + 2 * sp.Δ)}⟩
   have hsupp : ExtendingCastersAt tr H B s (tr.time c) ⊆ AC.supporters ℓ.frame V s B := by
@@ -263,10 +238,10 @@ theorem gate_result_extends_at
     obtain ⟨hx, k, e, hv, hes, Hd, hHd, hHdr, hBHd⟩ := extendingCastersAt_iff.1 hxE
     obtain ⟨hvp, hHdt, hrs⟩ := hdel x k e hv hx hes Hd hHd hHdr hBHd
     obtain ⟨hxk, ℓv, hcv, hev⟩ := hVoteAt_iff.1 hv
-    refine ⟨?_, e.msg, ⟨hvp, hrs⟩, (castAt_spec_at hrun hnc hxk ⟨hcv, hev⟩).1,
+    exact ⟨honest_pool_not_equivocator_at hrun hnc (hrun.time_nonneg c) hy
+        (fun _ hk => hm hk.le) s hx,
+      e.msg, ⟨hvp, hrs⟩, (castAt_spec_at hrun hnc hxk ⟨hcv, hev⟩).1,
       by exact_mod_cast hes, Hd, hHdt, hHdr, AC.anc_tree_of_anc_U hU hΦ hΦU hBt hBHd hHdt⟩
-    rintro ⟨v, hv1, v', hv2, hne, hvx, hv'x⟩
-    exact hne ((hone x hx k e hv hes v hv1 hvx).trans (hone x hx k e hv hes v' hv2 hv'x).symm)
   have hvot : AC.voters {v | v ∈ A.pool s} ⊆ ExtendingCastersAt tr H B s (tr.time c) ∪
       (K.committee s ∩ OpponentsAt tr H B s (tr.time c)) := by
     rintro w ⟨v, hv, rfl⟩
@@ -279,31 +254,13 @@ theorem gate_result_extends_at
       · exact Or.inr ⟨hvK, opponentsAt_iff.2 (Or.inr ⟨hw, j, e, he, hs, hext⟩)⟩
     · exact Or.inr ⟨hvK, opponentsAt_iff.2 (Or.inl hw)⟩
   have hmaj' : (AC.voters {v | v ∈ A.pool s}).ncard <
-      2 * AC.confirmationScore sp A ℓ.frame s B := by
-    have h1 := Set.ncard_le_ncard hvot (Set.toFinite _)
-    have h2 := Set.ncard_union_le (ExtendingCastersAt tr H B s (tr.time c))
-      (K.committee s ∩ OpponentsAt tr H B s (tr.time c))
-    have h3 := Set.ncard_le_ncard hsupp (Set.toFinite _)
-    have h4 := extendingMajorityAt_iff.1 hmaj
-    change _ < 2 * (AC.supporters ℓ.frame V s B).ncard
-    omega
-  -- the confirmation is the deepest majority block, which `B` is below
-  set S := {X | X ∈ ℓ.frame.tree ∧ ℓ.frame.Anc ℓ.frame.F X ∧
-    (AC.voters {v | v ∈ A.pool s}).ncard < 2 * AC.confirmationScore sp A ℓ.frame s X}
-  have hS' : S ⊆ ℓ.frame.tree := fun X hX => hX.1
-  have hcs : ∀ X, AC.confirmationScore sp A ℓ.frame s X = (AC.supporters ℓ.frame V s X).ncard :=
-    fun _ => rfl
-  have hsub : V.support ⊆ V.votes := fun _ hv => hv.1
-  have hch : ∀ X ∈ S, ∀ Y ∈ S, Compatible ℓ.frame.tree X Y := fun X hX Y hY =>
-    AC.majority_chain sp _ ℓ.frame V s X Y hΦ hsub hX.1 hY.1 (hcs X ▸ hX.2.2) (hcs Y ▸ hY.2.2)
-  have hBS : B ∈ S := ⟨hBt, hΦ.rooted.2 B hBt, hmaj'⟩
-  obtain ⟨D, hD⟩ := AC.exists_deepest hΦ hS' ⟨B, hBS⟩
-  have hBD := AC.anc_deepest hΦ hS' hch hD B hBS
-  have hD' : AC.getConfirmation sp A ℓ.frame s = some D := hD
-  refine ⟨⟨D, _, ℓ, hu, hD', rfl⟩, ?_⟩
+      2 * AC.confirmationScore sp A ℓ.frame s B :=
+    majority_of_voter_cover hvot hsupp (extendingMajorityAt_iff.1 hmaj)
+  obtain ⟨D, hD, hBD, -⟩ := getConfirmation_extends_of_majority hΦ hBt (hΦ.rooted.2 B hBt) hmaj'
+  refine ⟨⟨D, _, ℓ, hu, hD, rfl⟩, ?_⟩
   rintro C CV ⟨ℓ', hu', hC, -⟩
   obtain rfl : ℓ' = ℓ := Option.some.inj (hu'.1.2.symm.trans hu.1.2)
-  have hCD : C = D := Option.some.inj (hC.symm.trans hD')
+  have hCD : C = D := Option.some.inj (hC.symm.trans hD)
   subst hCD
   exact hBD.mono hΦU
 
@@ -390,16 +347,8 @@ theorem read_majority_of_extending_at
       hval, by rw [← hL, hes], Hd', hHd't, hHdr,
       AC.anc_tree_of_anc_U hU hΦ hΦU hBt hBHd hHd't⟩
     rintro ⟨a, ha, b, hb, hab, hav, hbv⟩
-    obtain ⟨-, ja, -, ea, hea, hea'⟩ :=
-      pool_vote_read hrun hnc hd hw hi (hpool a ha) (by rw [hav]; exact hx)
-    obtain ⟨-, jb, -, eb, heb, heb'⟩ :=
-      pool_vote_read hrun hnc hd hw hi (hpool b hb) (by rw [hbv]; exact hx)
-    rw [hav] at hea
-    rw [hbv] at heb
-    obtain ⟨-, rfl⟩ := one_vote_per_slot_at hrun hnc hea heb
-      (by rw [hea', heb', (pool_vote_read hrun hnc hd hw hi (hpool a ha) (by rw [hav]; exact hx)).1,
-        (pool_vote_read hrun hnc hd hw hi (hpool b hb) (by rw [hbv]; exact hx)).1])
-    exact hab (hea'.symm.trans heb')
+    exact honest_pool_not_equivocator_at hrun hnc hd hw hi s hx
+      ⟨a, hpool a ha, b, hpool b hb, hab, hav, hbv⟩
   have hvot : AC.voters LV.1.votes ⊆
       ExtendingCastersAt tr H B s d ∪ (K.committee s ∩ OpponentsAt tr H B s d) := by
     rintro u ⟨v, hv, rfl⟩
@@ -410,12 +359,7 @@ theorem read_majority_of_extending_at
       · exact Or.inl (extendingCastersAt_iff.2 ⟨hu, j, e, he, hes, hext⟩)
       · exact Or.inr ⟨hvK, opponentsAt_iff.2 (Or.inr ⟨hu, j, e, he, hes, hext⟩)⟩
     · exact Or.inr ⟨hvK, opponentsAt_iff.2 (Or.inl hu)⟩
-  have h1 := Set.ncard_le_ncard hvot (Set.toFinite _)
-  have h2 := Set.ncard_union_le (ExtendingCastersAt tr H B s d)
-    (K.committee s ∩ OpponentsAt tr H B s d)
-  have h3 := Set.ncard_le_ncard hsupp (Set.toFinite _)
-  have h4 := extendingMajorityAt_iff.1 hmaj
-  omega
+  exact majority_of_voter_cover hvot hsupp (extendingMajorityAt_iff.1 hmaj)
 
 end Consensus.Goldilocks.Compose.Growing
 
