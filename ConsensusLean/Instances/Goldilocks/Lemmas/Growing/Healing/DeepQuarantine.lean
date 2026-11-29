@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Reset
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.Growing.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Timing
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ETimeOrder
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
@@ -77,7 +78,7 @@ theorem high_toFG_fast_at {ini}
     {ell : ACLabel (goldilocksNode sp)} {C : AC.Blk sp.n (List (FG.Att sp.n))}
     (hrep : AC.ToFGAt tr.projAC z r ell C)
     (hhC : HZ tr H g + 1 ≤ ((tr.state z r).fg.σ C.root).h)
-    (hq : ∀ D, sp.deepDepth = some D → tr.time r ≤ cutZ sp.toParams g + 4 * D * sp.Δ) :
+    (hq : ResetPremisesUpTo.InQuarantine sp g (tr.time r)) :
     C ∈ AC.toFGCandidates sp (tr.state z r).ac ell.frame (tr.time r) := by
   have hΔ := sp.toParams.hΔ
   have hm := hrun.time_mono

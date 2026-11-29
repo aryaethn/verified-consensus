@@ -202,7 +202,7 @@ theorem healthy_current_vote_domain_of_quarantine_at (D : RepairSchedule tr H pr
     (hx : x ∈ H (tr.time r)) (hr : AC.ResultAt tr.projAC x r s B CV)
     (hRB : Anc (tr.HonestBlocksAt H) R B) (hrb : tr.time r ≤ b)
     (hs : D.cleanLabel + sp.k + 2 ≤ s)
-    (hpre : ∀ Dd, sp.deepDepth = some Dd → b ≤ Healing.cutZ sp.toParams g + 4 * Dd * sp.Δ) :
+    (hpre : Healing.Growing.ResetPremisesUpTo.InQuarantine sp g b) :
     ∀ z q ell e, z ∈ H (tr.time q) → AC.CastAt tr.projAC z q ell e →
       tr.time q ≤ b → s < e.msg.slot →
       (∀ w p e', p < q → Compose.Growing.HVoteAt tr H w p e' → s < e'.msg.slot →

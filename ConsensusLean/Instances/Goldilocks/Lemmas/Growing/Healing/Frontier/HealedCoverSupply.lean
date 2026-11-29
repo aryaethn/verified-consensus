@@ -302,7 +302,7 @@ reset premises up to `T` inside the deep quarantine, with the drain of `a` at le
 theorem healthy_high_source_cover_at {T : Time} {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     {hold : Time}
     (hpT : ResetPremisesUpTo tr H proposer dg g ΔF a T cm βK hold)
-    (hT : ∀ D, sp.deepDepth = some D → T ≤ cutZ sp.toParams g + 4 * D * sp.Δ)
+    (hT : ResetPremisesUpTo.InQuarantine sp g T)
     (hdrain : Healing.drainTime sp a + 4 * sp.Δ ≤ T) (hTb : T ≤ b)
     (hsvc : ACResetService tr H g ΔF)
     (hawake : ∀ y t, y ∈ H t → gbar g ≤ t → t ≤ b → tr.awake y t)

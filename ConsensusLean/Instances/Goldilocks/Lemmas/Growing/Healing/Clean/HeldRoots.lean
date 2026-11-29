@@ -107,7 +107,7 @@ theorem high_J_root_J_compatible_quarantine_at {cm : Time → Finset (Fin sp.n)}
     (hy : y ∈ H t) (htb : t ≤ b) {B : AC.Blk sp.n (List (FG.Att sp.n))}
     (hBy : B ∈ (tr.state y k).fg.tree)
     (hhigh : HZ tr H g + 1 ≤ (tr.state y k).fg.hj)
-    (hpre : ∀ D, sp.deepDepth = some D → t ≤ cutZ sp.toParams g + 4 * D * sp.Δ)
+    (hpre : InQuarantine sp g t)
     (hcompare : ∀ v r l O, r < k → HighOrigin tr H g v r l O →
       Compatible (tr.HonestBlocksAt H) B O) :
     Compatible (tr.HonestBlocksAt H) (tr.state y k).fg.J B := by
@@ -296,7 +296,7 @@ theorem high_J_root_of_held_before_quarantine_at {cm : Time → Finset (Fin sp.n
     (hx : x ∈ H (tr.time i)) (hBx : B ∈ (tr.state x i).fg.tree) (hy : y ∈ H (tr.time k))
     (hkb : tr.time k ≤ b)
     (hhigh : HZ tr H g + 1 ≤ (tr.state y k).fg.hj)
-    (hpre : ∀ D, sp.deepDepth = some D → tr.time k ≤ cutZ sp.toParams g + 4 * D * sp.Δ)
+    (hpre : InQuarantine sp g (tr.time k))
     (hcompare : ∀ v r l O, r < k → HighOrigin tr H g v r l O →
       Compatible (tr.HonestBlocksAt H) B O) :
     Compatible (tr.HonestBlocksAt H) (Node.frame (tr.state y k)).F B := by

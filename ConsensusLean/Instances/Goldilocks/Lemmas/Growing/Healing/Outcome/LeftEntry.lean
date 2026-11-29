@@ -43,7 +43,7 @@ theorem left_entry_origin_at
     (hEC : (tr.state y k).fg.Anc E C)
     (hlt : ((tr.state y k).fg.σ E.root).h < ((tr.state y k).fg.σ C.root).h)
     (hsnap : ∃ k, FirstCutAfter tr k (cutZ sp.toParams g))
-    (hqt : ∀ D, sp.deepDepth = some D → t ≤ cutZ sp.toParams g + 4 * D * sp.Δ) :
+    (hqt : ResetPremisesUpTo.InQuarantine sp g t) :
     ∃ W ∈ (tr.state y k).fg.tree, ∃ att ∈ W.fgPayload, ∃ v ∈ H t,
       ∃ d < k, tr.SignAt v d att ∧ att.T = E.root ∧
         ∃ r < d, ∃ l O, HighOrigin tr H g v r l O ∧
@@ -83,8 +83,9 @@ theorem _root_.Consensus.Goldilocks.Healing.Growing.ResetPremisesUpTo.quarantine
     {cm : Time → Finset (Fin sp.n)} {βK : ℚ} {ΔF a b hold : Time}
     (hp : ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK hold)
     {t : Time} (htb : t ≤ b) :
-    (∀ D, sp.deepDepth = some D → t ≤ cutZ sp.toParams g + 4 * D * sp.Δ) ∨
+    ResetPremisesUpTo.InQuarantine sp g t ∨
       HighSourceCover tr H g a b := by
+  delta ResetPremisesUpTo.InQuarantine
   cases hdd : sp.deepDepth with
   | none => exact Or.inl fun D hD => by cases hD
   | some D =>

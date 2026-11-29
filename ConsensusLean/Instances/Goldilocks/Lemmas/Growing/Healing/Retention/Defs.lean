@@ -108,6 +108,10 @@ structure HSSharedUpTo
     tr.time k ≤ b → tr.time k ≤ gbar g
   timeoutDelay : 6 * sp.Δ + ΔF ≤ 4 * sp.Δ * (sp.toParams.δt : Time)
 
+/-- Deep sources are disabled, or `t` is still within their quarantine after `c_z`. -/
+abbrev ResetPremisesUpTo.InQuarantine (sp : ACParams) (g t : Time) : Prop :=
+  ∀ D, sp.deepDepth = some D → t ≤ cutZ sp.toParams g + 4 * D * sp.Δ
+
 /-- A finite reset and service, with node honesty read separately at each cut; the service at
 release hold `hold` (default `0`). -/
 structure ResetPremisesUpTo (proposer : Nat → Fin sp.n)

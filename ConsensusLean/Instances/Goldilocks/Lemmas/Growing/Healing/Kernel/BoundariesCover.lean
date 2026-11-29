@@ -54,10 +54,9 @@ theorem resetPremisesUpTo_of_reset_cover_at
     (hfacts : Compose.Growing.CommitteeFacts tr H (Generic.dictOfTime sp cm))
     (hβ : βK ≤ 1 / 2) (hpos : 0 < sp.committeeSize)
     (hcf : Generic.CommitteeFaultsUpTo βK cm H g b)
-    (hdrain : ∀ D, sp.deepDepth = some D →
-      drainTime sp a + 4 * sp.Δ ≤ cutZ sp.toParams g + 4 * D * sp.Δ)
+    (hdrain : ResetPremisesUpTo.InQuarantine sp g (drainTime sp a + 4 * sp.Δ))
     (hcover : ∀ T, ResetPremisesUpTo tr H proposer dg g ΔF a T cm βK hold →
-      (∀ D, sp.deepDepth = some D → T ≤ cutZ sp.toParams g + 4 * D * sp.Δ) →
+      ResetPremisesUpTo.InQuarantine sp g T →
       drainTime sp a + 4 * sp.Δ ≤ T → T ≤ b → HighSourceCover tr H g a b) :
     ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK hold := by
   refine resetPremisesUpTo_of_reset_at hrun hnc hsvc hawake hf hreset hab hsnapshot hcatch hnr hΔF

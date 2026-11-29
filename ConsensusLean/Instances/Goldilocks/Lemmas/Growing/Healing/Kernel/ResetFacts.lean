@@ -128,7 +128,7 @@ theorem ResetPremisesUpTo.held_target_vote_domain_before_of_quarantine_at
     (hpair : ∀ z d n O, d < i → HighOrigin tr H g z d n O →
       ∀ z' d' n' O', d' < i → HighOrigin tr H g z' d' n' O' →
       Compatible (tr.HonestBlocksAt H) O O')
-    (hpre : ∀ D, sp.deepDepth = some D → b ≤ cutZ sp.toParams g + 4 * D * sp.Δ) :
+    (hpre : ResetPremisesUpTo.InQuarantine sp g b) :
     Anc (tr.HonestBlocksAt H) B ell.frame.F ∨
       B ∈ ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot) := by
   exact KernelProof.held_target_vote_domain_before_of_quarantine_at hp hx hy hBx hrb hcast hib

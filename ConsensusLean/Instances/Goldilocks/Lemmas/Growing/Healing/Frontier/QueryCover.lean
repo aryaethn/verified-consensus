@@ -36,8 +36,7 @@ theorem healthy_query_cover_at (Q : HealthyPreparationQueryAt S A V)
     {ΔF a T hold : Time}
     (hpT : Healing.Growing.ResetPremisesUpTo Q.trace Q.keys (runProposer S Q.run.2 Q.hn)
       (digestOf S Q.run.2) Q.gst ΔF a T (runCommittee S Q.run.2 Q.hn) (K S A).params.βK hold)
-    (hT : ∀ D, Q.params.deepDepth = some D →
-      T ≤ Healing.cutZ Q.params.toParams Q.gst + 4 * D * Q.params.Δ)
+    (hT : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst T)
     (hdrain : Healing.drainTime Q.params a + 4 * Q.params.Δ ≤ T) (hTb : T ≤ Q.bound) :
     Healing.Growing.HighSourceCover Q.trace Q.keys Q.gst a Q.bound := by
   have hnc := noCollRun_simTraceAt S Q.run.2 Q.hn Q.valid Q.noCollision
@@ -61,8 +60,7 @@ theorem final_query_cover_at (Q : FinalQueryAt S A V) {ΔF hold : Time}
     {a T : Time}
     (hpT : Healing.Growing.ResetPremisesUpTo Q.trace Q.keys (runProposer S Q.run.2 Q.hn)
       (digestOf S Q.run.2) Q.gst ΔF a T (runCommittee S Q.run.2 Q.hn) (K S A).params.βK hold)
-    (hT : ∀ D, Q.params.deepDepth = some D →
-      T ≤ Healing.cutZ Q.params.toParams Q.gst + 4 * D * Q.params.Δ)
+    (hT : Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst T)
     (hdrain : Healing.drainTime Q.params a + 4 * Q.params.Δ ≤ T) (hTb : T ≤ Q.run.2.horizon) :
     Healing.Growing.HighSourceCover Q.trace Q.keys Q.gst a Q.run.2.horizon := by
   exact Healing.Growing.healthy_high_source_cover_at hpT hT hdrain hTb hs.sync.toAC hs.awake

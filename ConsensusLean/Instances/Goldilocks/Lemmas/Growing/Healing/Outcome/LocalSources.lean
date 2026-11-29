@@ -53,7 +53,7 @@ theorem local_sources
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : Compose.NoCollRun dg tr) (g b : Time)
     (hsnap : ∃ k, FirstCutAfter tr k (cutZ sp.toParams g))
-    (hdeep : ∀ D, sp.deepDepth = some D → b ≤ cutZ sp.toParams g + 4 * D * sp.Δ) :
+    (hdeep : ResetPremisesUpTo.InQuarantine sp g b) :
     LocalSources.Sources (fun v i => (tr.state v i).fg) tr.time
       (fun t => H (max (cutZ sp.toParams g) t)) tr.SignAt
       (HighOrigin tr H g) tr.JoinedAt (tr.HonestBlocksAt H) (HZ tr H g) b := by

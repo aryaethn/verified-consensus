@@ -136,7 +136,7 @@ theorem high_row_source_at
     {v : Fin sp.n} {d : Nat} {att : FG.Att sp.n}
     (hvz : v ∈ H (max (cutZ sp.toParams g) (tr.time d))) (hs : tr.SignAt v d att)
     (hh : HZ tr H g + 1 ≤ att.h) (hsnap : ∃ k, FirstCutAfter tr k (cutZ sp.toParams g))
-    (hq : ∀ D, sp.deepDepth = some D → tr.time d ≤ cutZ sp.toParams g + 4 * D * sp.Δ) :
+    (hq : ResetPremisesUpTo.InQuarantine sp g (tr.time d)) :
     ∃ r < d, ∃ l O, HighOrigin tr H g v r l O ∧
       ∃ E ∈ (tr.state v r).fg.tree, (tr.state v r).fg.Anc E O ∧
         E.root = att.T ∧ ((tr.state v r).fg.σ E.root).h = att.h ∧

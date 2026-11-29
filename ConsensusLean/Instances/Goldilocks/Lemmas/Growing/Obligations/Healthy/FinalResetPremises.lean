@@ -87,8 +87,7 @@ theorem final_reset_premises_of_shared_within_at
     (hcover : ∀ a T, Healing.Growing.ResetPremisesUpTo Q.trace Q.keys
         (runProposer S Q.run.2 Q.hn) (digestOf S Q.run.2) Q.gst ΔF a T
         (runCommittee S Q.run.2 Q.hn) (K S A).params.βK ((A.releaseGap : Time) * Q.params.Δ) →
-      (∀ D, Q.params.deepDepth = some D →
-        T ≤ Healing.cutZ Q.params.toParams Q.gst + 4 * D * Q.params.Δ) →
+      Healing.Growing.ResetPremisesUpTo.InQuarantine Q.params Q.gst T →
       Healing.drainTime Q.params a + 4 * Q.params.Δ ≤ T → T ≤ Q.run.2.horizon →
       Healing.Growing.HighSourceCover Q.trace Q.keys Q.gst a Q.run.2.horizon) :
     ∃ ΔR a : Time,

@@ -144,7 +144,7 @@ theorem result_prefix_vote_domain_before_of_quarantine_at
     (hcast : AC.CastAt tr.projAC y i ell e) (hsi : s < e.msg.slot) (hib : tr.time i ≤ b)
     (hprior : ∀ z q, z ∈ H (tr.time q) → q < i → ∀ e', AC.VoteAt tr.projAC z q e' →
       s < e'.msg.slot → AC.VoteExtends (tr.HonestBlocksAt H) e'.msg B)
-    (hpre : ∀ D, sp.deepDepth = some D → b ≤ cutZ sp.toParams g + 4 * D * sp.Δ) :
+    (hpre : ResetPremisesUpTo.InQuarantine sp g b) :
     Anc (tr.HonestBlocksAt H) B ell.frame.F ∨
       B ∈ ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame e.msg.slot) := by
   exact result_prefix_vote_domain_before_of_domain_at hp
