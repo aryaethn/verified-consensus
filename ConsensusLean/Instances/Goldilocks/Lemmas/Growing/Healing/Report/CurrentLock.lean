@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.LockLocal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.UpTo
@@ -181,17 +183,21 @@ private theorem older_lock_prefix_transfer_primed (holder : l.slot < p) :
     change sp.slot (tr.time a) = l.slot at hs'
     exact (AC.ts_le_iff_le_slot sp (hrun.time_nonneg a) _).2 (by rw [hs'])
   have halo := hts.trans hlow
-  rcases (AC.viableAncestor_spec hW.1 hD).2.1 with hbelow | hAv
-  · have hAw := hbelow.mono hW.2
-    change Anc (tr.HonestBlocksAt H) A ellw.frame.F at hAw
+  have hfr : ellw.frame.forkRoot = ellw.frame.F := by
+    rw [Compose.Growing.frame_of_projAC_at hrun hya ha₀, Node.frame_forkRoot,
+      Node.frame_eq, Store.toFrame_F]
+  rcases Frame.ancestorCandidate_iff.mp
+    (AC.viableAncestor_candidate_of_forkRoot_mem hW.1 (hfr ▸ hW.1.rooted.1) hD) with
+    hbelow | hAv
+  · have hAw : Anc (tr.HonestBlocksAt H) A ellw.frame.F := hfr ▸ hbelow.mono hW.2
     rw [Compose.Growing.frame_of_projAC_at hrun hya ha₀] at hAw
-    have hrootP := hdomP.2.1.mono hPhi.2
+    have hrootP := (hPhi.1.rooted.2 P (Frame.viableTree_subset hdomP).1).mono hPhi.2
     rw [Compose.Growing.frame_of_projAC_at hrun hy hc.1] at hrootP
     have hroot := hrun.toLocalRun.finalized_mono_on_prefix (hrun.time_nonneg i) hy hai.le
       (fun k hk => hrun.time_mono hk.le)
     rw [Node.frame_eq, Store.toFrame_F] at hAw hrootP
     exact hBA.trans (hAw.trans (hroot.trans hrootP))
-  obtain ⟨Q, hQ, hvQ, hAQ⟩ := hAv.2.2
+  obtain ⟨Q, hQ, hvQ, hAQ⟩ := Frame.viableTree_witness hAv
   have hearly : tr.time a < sp.ts l.slot + 2 * sp.Δ := by
     obtain ⟨ell', A', hp, hsl, hsel, -⟩ := hop
     unfold AC.optimisticSelect at hsel

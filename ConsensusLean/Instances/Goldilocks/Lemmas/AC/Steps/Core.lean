@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Highest
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 
 public section
 
@@ -31,30 +32,15 @@ theorem anc_getHead {U : Set (Blk sp.n FGP)} (hU : Coherent U) {Φ : Frm sp.n FG
         {B | B ∈ Φ.viableTree dom ∧ B.parent = some X.root ∧ headEligible sp Φ t V σ B}
         Cx) :
     Φ.Anc C (getHead sp A Φ t (Φ.viableTree dom) V σ) := by
-  have hT : Φ.viableTree dom ⊆ Φ.tree := fun X hX => hdom hX.1
+  have hT : Φ.viableTree dom ⊆ Φ.tree := Frame.viableTree_subset.trans hdom
   have hCt : C ∈ Φ.tree := hviab.elim (fun h => hT h) fun h => mem_of_anc h hΦ.rooted.1
-  unfold getHead
+  rw [getHead_eq_ghost]
   set a := getAnchor sp A Φ t
-  -- the anchor is a live lock block or `F`, and at least as deep as `F`
-  obtain ⟨haS, hdep⟩ : a ∈ liveLockBlocks sp A.locks Φ t ∪ {Φ.F} ∧
-      depth Φ Φ.F ≤ depth Φ a := by
-    dsimp only [a]
-    rw [getAnchor_eq_deepest_union hΦ]
-    cases hd : deepest Φ (liveLockBlocks sp A.locks Φ t ∪ {Φ.F}) with
-    | none => exact ⟨Or.inr rfl, le_rfl⟩
-    | some D =>
-      obtain ⟨hD, hmax⟩ := deepest_mem hd
-      rw [Option.getD_some]
-      refine ⟨hD, ?_⟩
-      by_cases he : Φ.F = D
-      · exact he ▸ le_rfl
-      · rcases hmax _ (Or.inr rfl) he with h | h <;> omega
-  have hat : a ∈ Φ.tree :=
-    haS.elim (fun h => h.1) fun h => (Set.mem_singleton_iff.1 h) ▸ hΦ.rooted.1
-  have hroot : Φ.Anc a Φ.F → a = Φ.F := fun h => by
-    by_contra hne
-    have := depth_lt_of_anc hΦ h hne hΦ.rooted.1
-    omega
+  have hr := Frame.forkRoot_mem hΦ
+  have haS : a ∈ liveLockBlocks sp A.locks Φ t ∪ {Φ.forkRoot} := getAnchor_mem_union A t
+  have hat : a ∈ Φ.tree := getAnchor_mem hr A t
+  have hroot : Φ.Anc a Φ.F → a = Φ.F := fun h =>
+    Anc.antisymm hΦ.coherent h (finalized_anc_getAnchor hΦ hr A t)
   have key : Φ.Anc C a → Φ.Anc C (ghost sp (Φ.viableTree dom) (headScore sp Φ V σ)
       (headEligible sp Φ t V σ) Φ.tree.ncard a) := fun h => h.trans (anc_ghost hT _ hat)
   have hcomp : Compatible Φ.tree a C := by
@@ -62,20 +48,21 @@ theorem anc_getHead {U : Set (Blk sp.n FGP)} (hU : Coherent U) {Φ : Frm sp.n FG
     · exact (hlocks a h).imp (anc_tree_of_anc_U hU hΦ hΦU h.1 · hCt)
         (anc_tree_of_anc_U hU hΦ hΦU hCt · h.1)
     · rw [Set.mem_singleton_iff.1 h]
-      exact hviab.imp (fun h => h.2.1) id
+      exact hviab.imp Frame.forkRoot_anc_of_viableTree
+        (fun h => h.trans (Frame.finalized_anc_forkRoot hΦ hr))
   rcases hcomp with haC | hCa
   swap; · exact key hCa
   rcases hviab with hCv | hCf
   swap; · exact key (hroot (haC.trans hCf) ▸ hCf)
-  obtain ⟨hCdom, hfC, W, hWdom, hW, hCW⟩ := hCv
-  have hfa : Φ.Anc Φ.F a :=
-    (anc_total hΦ.coherent hfC haC).elim id fun h => hroot h ▸ Relation.ReflTransGen.refl
+  obtain ⟨hCdom, -, W, hWdom, hW, hCW⟩ := Frame.mem_viableTree_iff.mp hCv
+  have hfa : Φ.Anc Φ.forkRoot a := forkRoot_anc_getAnchor hΦ hr A t
   refine anc_ghost_of_best hΦ.coherent hT (hΦ.finite.subset hT) hCt _ haC
     (Set.ncard_le_ncard (fun X hX => hT hX.1) hΦ.finite) fun X haX hXC hne => ?_
   obtain rfl | ⟨Cx, e, hCxC⟩ := Relation.ReflTransGen.cases_head_iff.1 hXC
   · exact absurd rfl hne
   have hCx : Cx ∈ Φ.viableTree dom :=
-    ⟨hdomA C hCdom Cx hCxC, (hfa.trans haX).tail e, W, hWdom, hW, hCxC.trans hCW⟩
+    Frame.mem_viableTree_iff.mpr
+      ⟨hdomA C hCdom Cx hCxC, (hfa.trans haX).tail e, W, hWdom, hW, hCxC.trans hCW⟩
   exact ⟨Cx, hbest X Cx hCx e.2.2 hCxC, hCxC⟩
 
 end Consensus.Goldilocks.AC

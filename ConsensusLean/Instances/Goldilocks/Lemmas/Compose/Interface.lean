@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Interface
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Tree
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Stable
 
 public section
 
@@ -51,8 +52,10 @@ theorem proposal_parent_held : ProposalParentHeld A := by
 /-- **The source is held.** -/
 theorem source_held : SourceHeld A := by
   intro hreq self U hU s Φ t₀ hr t ht C hC
-  obtain ⟨hCt, hfC, -⟩ := hreq self U hU s Φ t₀ hr t ht C hC
-  exact ⟨hCt, hfC⟩
+  have hΦ := (frameIn_of_reachableAt hr).1
+  have hv := hreq self U hU s Φ t₀ hr t ht C hC
+  have hCt := Frame.viableTree_subset hv
+  exact ⟨hCt, hΦ.rooted.2 C hCt⟩
 
 /-- **Duty heads are held.** -/
 theorem duty_heads_held : DutyHeadsHeld A := by

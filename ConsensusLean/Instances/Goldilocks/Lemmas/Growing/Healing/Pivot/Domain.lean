@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.RootSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.HighFloor
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.HeldRoots
@@ -214,7 +216,9 @@ theorem held_target_proposal_domain_before_of_sources_covered_at
   obtain ⟨C, hCt, hBC, hCv⟩ := hdesc
   have hrootB' := AC.anc_tree_of_anc_U hac.localRun.coherent hPhi hPhiU hPhi.rooted.1 hrootB hBt
   have hBC' := AC.anc_tree_of_anc_U hac.localRun.coherent hPhi hPhiU hBt hBC hCt
-  refine Or.inr ⟨hBt, hrootB', C, hCt, ?_, hBC'⟩
+  have hfrRoot : ell.frame.forkRoot = ell.frame.F := by
+    rw [hfr, Node.frame_forkRoot, Node.frame_eq, Store.toFrame_F]
+  refine Or.inr (Frame.mem_viableTree_iff.mpr ⟨hBt, hfrRoot ▸ hrootB', C, hCt, ?_, hBC'⟩)
   have hCf : C ∈ (Node.frame (tr.state p i)).tree := hfr ▸ hCt
   rw [hfr]
   exact ⟨hCf.1, hCf.2, hCv⟩

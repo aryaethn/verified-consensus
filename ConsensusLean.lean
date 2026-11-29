@@ -7,6 +7,10 @@ public import ConsensusLean.Init
 public import ConsensusLean.Instances.Goldilocks.AsChainShape
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Stable
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Specific
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnBlock.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnBlock.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
@@ -29,10 +33,10 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockKeepStep
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockProvenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
-public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Deepest
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Highest
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Inv
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Requirements
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Unlock
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.OpponentsHonest
@@ -85,6 +89,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Claims
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Order
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.StatementsBundle
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Tree
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Cuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Interface

@@ -45,6 +45,46 @@ spec = "Spec/Node/Handlers.lean"
 name = "Consensus.Goldilocks.Node.onTick"
 spec = "Milestones/Spec/Node/Handlers.lean"
 
+[rules.viableTree]
+name = "Consensus.Goldilocks.Frame.viableTree"
+spec = "Spec/Frame.lean"
+contract = "Lemmas/AC/Contract/Frame"
+owners = ["Lemmas/Compose/Contract/Frame.lean"]
+
+[rules.viableAncestor]
+name = "Consensus.Goldilocks.Frame.viableAncestor"
+spec = "Spec/Frame.lean"
+contract = "Lemmas/AC/Contract/Frame"
+owners = ["Lemmas/Compose/Contract/Frame.lean"]
+
+[rules.isViableAncestor]
+name = "Consensus.Goldilocks.Frame.IsViableAncestor"
+spec = "Spec/Frame.lean"
+contract = "Lemmas/AC/Contract/Frame"
+owners = ["Lemmas/Compose/Contract/Frame.lean"]
+
+[rules.getAnchor]
+name = "Consensus.Goldilocks.AC.getAnchor"
+spec = "Spec/AC/Locks.lean"
+contract = "Lemmas/AC/Contract/Locks"
+
+[rules.getHead]
+name = "Consensus.Goldilocks.AC.getHead"
+spec = "Spec/AC/ForkChoice.lean"
+contract = "Lemmas/AC/Contract/Locks"
+
+[rules.unlock]
+name = "Consensus.Goldilocks.AC.unlock"
+spec = "Spec/AC/Locks.lean"
+contract = "Lemmas/AC/Contract/Locks"
+
+[rules."Frame.construction"]
+name = "Consensus.Goldilocks.Frame.mk"
+spec = "Spec/Frame.lean"
+contract = "Lemmas/AC/Contract/Frame"
+owners = ["Lemmas/Compose/Contract/Frame.lean"]
+construction = true
+
 # Known homonyms, for name resolution only; these get no report rows.
 [names]
 other = ["Consensus.Goldilocks.Node.onAttestation", "Consensus.Goldilocks.Node.acToFG",

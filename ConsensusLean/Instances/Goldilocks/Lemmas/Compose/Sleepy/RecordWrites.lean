@@ -1,5 +1,7 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
@@ -288,7 +290,9 @@ theorem live_keep {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) {t : Time} {L : Set 
     {l : AC.Lock} (hl : l ∈ L) (hk : KeepOK Φ t l) : l ∈ AC.liveLocks sp L Φ t := by
   obtain ⟨-, hs, B, hB, hBr, hc⟩ := hk
   refine ⟨l, hl, B, hB, hBr, hs, ?_⟩
-  rw [AC.viableAncestor_self hΦ hB hc, hBr]
+  have hcan : Φ.AncestorCandidate B := Frame.ancestorCandidate_iff.mpr
+    (Or.imp (fun h => h.trans (Frame.finalized_anc_forkRoot hΦ (Frame.forkRoot_mem hΦ))) id hc.symm)
+  rw [Frame.viableAncestor_self_of_candidate hΦ hcan, hBr]
 
 theorem keepAll_addLocks {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) {t : Time}
     {A A' : AC.ACState sp.n} {s : Nat} {N : Set (Nat × Bool × Nat)}
@@ -335,9 +339,11 @@ theorem RecLock.keep {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) {t : Time} {r₀ 
   · exact Or.inr ⟨C, hC, hr.trans hCr, Or.inl hres⟩
   · obtain ⟨hva, -⟩ := AC.viableAncestor_anc hΦ hC
     obtain ⟨e, he, hl⟩ := hl
+    have hcan := Frame.ancestorCandidate_iff.mp
+      (AC.viableAncestor_candidate_of_forkRoot_mem hΦ (Frame.forkRoot_mem hΦ) hC)
+    rw [Frame.forkRoot_eq_F] at hcan
     exact Or.inr ⟨C, hC, hr.trans hCr, Or.inr ⟨hopt, e, he, hk _ hl ⟨Nat.le_succ _,
-      (Nat.le_add_right _ 2).trans he, _, hva, rfl,
-      (AC.viableAncestor_spec hΦ hC).2.1.symm⟩⟩⟩
+      (Nat.le_add_right _ 2).trans he, _, hva, rfl, hcan.symm⟩⟩⟩
 
 theorem ulc_rec (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP) (C : AC.Blk sp.n FGP) :
     (AC.updateLatestConfirmed sp A Φ C).latestConfirmed = A.latestConfirmed ∨

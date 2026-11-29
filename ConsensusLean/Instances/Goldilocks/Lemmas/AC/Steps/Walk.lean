@@ -24,20 +24,6 @@ theorem IsBest.unique {score : Blk sp.n FGP → Nat} {S : Set (Blk sp.n FGP)} {C
   rcases hC.2 D hD.1 (Ne.symm hne) with h | ⟨h, h'⟩ <;>
     rcases hD.2 C hC.1 hne with h₂ | ⟨h₂, h₂'⟩ <;> omega
 
-/-- The walk only descends: it ends at a descendant (inside `S ⊇ tree`) of its start. -/
-theorem anc_ghost {S tree : Set (Blk sp.n FGP)} (hT : tree ⊆ S) {score : Blk sp.n FGP → Nat}
-    {eligible : Blk sp.n FGP → Prop} (fuel : Nat) {a : Blk sp.n FGP} (ha : a ∈ S) :
-    Anc S a (ghost sp tree score eligible fuel a) := by
-  induction fuel generalizing a with
-  | zero => exact Relation.ReflTransGen.refl
-  | succ f ih =>
-    rw [ghost]
-    split
-    · rename_i h
-      have hc := h.choose_spec.1
-      exact Relation.ReflTransGen.head ⟨ha, hT hc.1, hc.2.1⟩ (ih (hT hc.1))
-    · exact Relation.ReflTransGen.refl
-
 /-- **The walk passes `C`.** In a coherent `S ⊇ tree` with `tree` finite, a walk from `a ⪯ C`
 with at least as many steps as there are blocks of `tree` strictly above `a` and at or below
 `C`, at each block `X` with `a ⪯ X ≺ C` of which the best eligible child of the walked tree is

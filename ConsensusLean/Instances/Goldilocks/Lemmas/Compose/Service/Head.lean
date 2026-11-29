@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 
 public section
 
@@ -73,19 +75,11 @@ theorem anc_acHead {A : ACState sp.n} {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {t 
   set V := (latestView sp A Φ t).1
   set s := (latestView sp A Φ t).2
   set a := getAnchor sp A Φ t
-  have hvt : Φ.viableTree Φ.tree ⊆ Φ.tree := fun X hX => hX.1
-  have hS : liveLockBlocks sp A.locks Φ t ∪ {Φ.F} ⊆ Φ.tree := by
-    rintro X (hX | hX)
-    · exact hX.1
-    · exact (Set.mem_singleton_iff.1 hX) ▸ hΦ.rooted.1
-  obtain ⟨D, hD⟩ := exists_deepest hΦ hS ⟨Φ.F, Or.inr rfl⟩
-  have ha : a = D := by
-    simp only [a, getAnchor_eq_deepest_union hΦ, hD, Option.getD_some]
-  have hdeep := deepest_mem hD
-  rw [← ha] at hdeep
-  have haT : a ∈ Φ.tree := hS hdeep.1
-  change Φ.Anc R (ghost sp (Φ.viableTree Φ.tree) (headScore sp Φ V s)
-    (headEligible sp Φ t V s) Φ.tree.ncard a)
+  have hvt : Φ.viableTree Φ.tree ⊆ Φ.tree := Frame.viableTree_subset
+  have haT : a ∈ Φ.tree := getAnchor_mem (Frame.forkRoot_mem hΦ) A t
+  have hfa : Φ.Anc Φ.forkRoot a := forkRoot_anc_getAnchor hΦ (Frame.forkRoot_mem hΦ) A t
+  change Φ.Anc R (getHead sp A Φ t (Φ.viableTree Φ.tree) V s)
+  rw [getHead_eq_ghost]
   rcases hsup with hRa | ⟨hRv, hmaj⟩
   · exact hRa.trans (anc_ghost hvt _ haT)
   rcases hcomp with haR | hRa
@@ -95,18 +89,9 @@ theorem anc_acHead {A : ACState sp.n} {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {t 
     (Set.ncard_le_ncard (fun X hX => hX.1.1) hΦ.finite) fun X haX hXR hne => ?_
   obtain rfl | ⟨Y, hXY, hYR⟩ := Relation.ReflTransGen.cases_head_iff.1 hXR
   · exact absurd rfl hne
-  -- `Y`, the child of `X` towards `R`, extends `F`
-  have hfY : Φ.Anc Φ.F Y := by
-    rcases anc_total hΦ.coherent hRv.2.1 hYR with h | h
-    · exact h
-    by_cases hY : Y = Φ.F
-    · exact hY ▸ Relation.ReflTransGen.refl
-    by_cases haf : a = Φ.F
-    · exact haf ▸ haX.tail hXY
-    have hlt := depth_lt_of_anc hΦ ((haX.tail hXY).trans h) haf hΦ.rooted.1
-    rcases hdeep.2 Φ.F (Or.inr rfl) (Ne.symm haf) with h' | ⟨h', -⟩ <;> omega
-  obtain ⟨W, hW, hWv, hRW⟩ := hRv.2.2
-  have hYv : Y ∈ Φ.viableTree Φ.tree := ⟨hXY.2.1, hfY, W, hW, hWv, hYR.trans hRW⟩
+  obtain ⟨W, hW, hWv, hRW⟩ := Frame.viableTree_witness hRv
+  have hYv : Y ∈ Φ.viableTree Φ.tree := Frame.mem_viableTree_iff.mpr
+    ⟨hXY.2.1, (hfa.trans haX).tail hXY, W, hW, hWv, hYR.trans hRW⟩
   have hsub : (supporters Φ V s R).ncard ≤ (supporters Φ V s Y).ncard :=
     Set.ncard_le_ncard (supporters_antitone sp FGP Φ V s Y R hYR) (Set.toFinite _)
   refine ⟨Y, ⟨⟨hYv, hXY.2.2, Or.inr (Or.inr ?_)⟩, fun D' hD' hne' => Or.inl ?_⟩, hYR⟩
@@ -155,21 +140,7 @@ theorem acConfirmed_eq {A : ACState sp.n} {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ)
 /-- At a well-formed frame, the head is in the tree. -/
 private theorem acHead_mem {A : ACState sp.n} {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) (t : Time) :
     acHead sp A Φ t ∈ Φ.tree := by
-  have hS : liveLockBlocks sp A.locks Φ t ∪ {Φ.F} ⊆ Φ.tree := by
-    rintro X (hX | hX)
-    · exact hX.1
-    · exact (Set.mem_singleton_iff.1 hX) ▸ hΦ.rooted.1
-  obtain ⟨D, hD⟩ := exists_deepest hΦ hS ⟨Φ.F, Or.inr rfl⟩
-  have haT : getAnchor sp A Φ t ∈ Φ.tree := by
-    simp only [getAnchor_eq_deepest_union hΦ, hD, Option.getD_some]
-    exact hS (deepest_mem hD).1
-  have h := anc_ghost (fun X (hX : X ∈ Φ.viableTree Φ.tree) => hX.1)
-    (score := headScore sp Φ (latestView sp A Φ t).1 (latestView sp A Φ t).2)
-    (eligible := headEligible sp Φ t (latestView sp A Φ t).1 (latestView sp A Φ t).2)
-    Φ.tree.ncard haT
-  by_cases he : getAnchor sp A Φ t = acHead sp A Φ t
-  · exact he ▸ haT
-  · exact (Anc.mem h he).2
+  exact getHead_mem_of_forkRoot_mem (Frame.forkRoot_mem hΦ) Frame.viableTree_subset A t _ _
 
 /-- **The confirmed tip falls back to `Φ.F`** when the tree holds no block named by
 `latest_confirmed`. -/

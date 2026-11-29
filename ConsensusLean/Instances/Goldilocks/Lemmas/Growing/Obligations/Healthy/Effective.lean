@@ -10,7 +10,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Record
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
 
 public section
 
@@ -83,13 +83,8 @@ private theorem effective_record_frame_of_run_at
     have h := Compose.tree_mono (hrun.upTo ht0).toLocalRun hy hij
     rw [Trace.upTo_state tr y hit, Trace.upTo_state tr y hjt] at h
     exact h hC.1
-  obtain ⟨hfin, htc, hgm, hgen⟩ := Store.accepted_tree _ _ _ _ hreach
-  have hfull : FrameOK (⟨(tr.state y j).fg.tree, _, ∅⟩ :
-      Frame sp.n (List (FG.Att sp.n)) (AC.Payload sp.n)) :=
-    { finite := hfin, coherent := htc, rooted := ⟨hgm, hgen⟩
-      viableHeads_subset := Set.empty_subset _ }
-  exact ⟨hCj, AC.anc_tree_of_anc_U hU hfull
-    (fun X hX => Compose.Growing.tree_subset_at ht0 hjt hy hX) hΨ.rooted.1.1 hFC hCj⟩
+  exact ⟨hCj, Store.anc_of_anc_universe hreach hU
+    (fun _ hX => Compose.Growing.tree_subset_at ht0 hjt hy hX) hFC hCj⟩
 
 /-- **The node's own candidates supply the interval**, for a node honest at `t`, every cut
 before `j` at a time `≤ t`: when its results and optimistic selections at the cuts of `[i, j)`

@@ -3,6 +3,8 @@
 
 import argparse
 from collections import defaultdict
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import re
@@ -31,6 +33,8 @@ LIST_START = re.compile(r"\s*\[")
 DELIMITER = re.compile(r"«[^»\n]*»|[()\[\]{}⟨⟩,]")
 CLOSE = {"(": ")", "[": "]", "{": "}", "⟨": "⟩"}
 ENTRY = re.compile(rf"\s*(?:[↓↑←@(]\s*|<-\s*)*({NAME})")
+# Frame's distinctive named field in `{ ... }`, `{ ... with ... }`, or a `where` body.
+FRAME_FIELD = re.compile(r"(?:^|[{,]|\bwith\b)\s*viableHeads\s*:=", re.M)
 
 
 def strip_comments(source):
@@ -189,10 +193,16 @@ def name_uses(code, known):
 def report(root, config):
     base = Path(config["base"])
     rules = config["rules"]
-    by_name = {rule["name"]: label for label, rule in rules.items()}
+    by_name = {rule["name"]: label for label, rule in rules.items() if not rule.get("construction")}
+    constructors = {label: re.compile(rf"(?<![\w.']){re.escape(rule['name'])}(?![\w'])|"
+                                      rf"(?<![\w.']){re.escape(rule['name'].split('.')[-2])}\.mk(?![\w'])")
+                    for label, rule in rules.items() if rule.get("construction")}
     known = set(by_name) | set(config.get("names", {}).get("other", []))
     parts = {label: {library: {"unfolds": [], "specific_imports": [], "ambiguous": []}
                      for library in LIBRARIES} for label in rules}
+    for label in constructors:
+        for part in parts[label].values():
+            part["constructions"] = []
     sources = {}
     for library in LIBRARIES:
         for file in sorted([root / f"{library}.lean", *(root / library).rglob("*.lean")]):
@@ -234,6 +244,10 @@ def report(root, config):
                     })
         for label in hits:
             parts[label][library]["unfolds"].append(path)
+        for label, constructor in constructors.items():
+            part = parts[label][library]
+            if path not in owners[label] and (constructor.search(code) or FRAME_FIELD.search(code)):
+                part["constructions"].append(path)
 
     for label, target in specific.items():
         if target not in sources:
@@ -254,7 +268,7 @@ def report(root, config):
 
 
 def counts(part):
-    return (len(part["unfolds"]), len(part["specific_imports"]),
+    return (len(part.get("constructions", part["unfolds"])), len(part["specific_imports"]),
             len({hit["file"] for hit in part["ambiguous"]}))
 
 
@@ -270,7 +284,7 @@ def table(results):
 def list_files(results, label):
     for library, part in results[label].items():
         print(f"{label} — {library}")
-        for heading in ("unfolds", "specific_imports", "ambiguous"):
+        for heading in ("constructions" if "constructions" in part else "unfolds", "specific_imports", "ambiguous"):
             print(f"  {heading}:")
             for hit in part[heading]:
                 if heading == "ambiguous":
@@ -282,13 +296,18 @@ def selftest():
     fixture = SCRIPTS / "fixtures/rule-leaks"
     config = tomllib.loads((fixture / "rules.toml").read_text())
     actual = report(fixture, config)
-    table(actual)
     expected = json.loads((fixture / "expected.json").read_text())
     if actual != expected:
         print("rule-leaks self-test: unexpected file verdicts", file=sys.stderr)
         print(json.dumps(actual, indent=2), file=sys.stderr)
         return 1
-    print("rule-leaks self-test: PASS (exact file verdicts)")
+    with redirect_stdout(StringIO()) as output:
+        table(actual)
+    labels = [line.split()[0] for line in output.getvalue().splitlines()[2:]]
+    if labels != list(expected):
+        print(f"rule-leaks self-test: expected one table row per rule, got {labels}", file=sys.stderr)
+        return 1
+    print("rule-leaks self-test: PASS (exact file verdicts and unique table labels)")
     return 0
 
 
@@ -314,6 +333,8 @@ def main():
         list_files(results, args.list)
     else:
         table(results)
+        if "Frame.construction" in results:
+            print("Frame.construction counts Frame.mk and named viableHeads assignments, not anonymous constructors.")
     return 0
 
 

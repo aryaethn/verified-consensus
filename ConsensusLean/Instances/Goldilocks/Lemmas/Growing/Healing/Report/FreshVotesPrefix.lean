@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesViews
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Rows
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.Defs
@@ -146,7 +147,7 @@ theorem honest_prefix_of_finality_before_at
     (fun x hx j ev hv hs R hR hRr => by
       obtain ⟨R', hR', hR'r, hBR⟩ := hheads' x hx j ev hv hs
       have he : R' = R := hS.run.localRun.coherent.1 hR' hR (hR'r.trans hRr.symm)
-      exact (Anc.mono hPhi.2 hB.2.1).trans (he ▸ hBR))
+      exact (Anc.mono hPhi.2 (hPhi.1.rooted.2 B (Frame.viableTree_subset hB).1)).trans (he ▸ hBR))
   have hex := AC.honest_votes_in_slot_before hS hm
     (by rw [hstep] at hstart; linarith [sp.toParams.hΔ])
     (fun x hx r ht hrs => by

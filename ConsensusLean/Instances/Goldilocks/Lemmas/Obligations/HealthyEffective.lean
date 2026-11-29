@@ -9,6 +9,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Supplier
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.Sleepy
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Record
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Head
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -148,13 +149,7 @@ private theorem effective_record_frame_of_run
     (Healing.run_F_mono hrun.toLocalRun hy hij) hFO ?_ hO
   intro C hC hFC
   have hCj := Compose.tree_mono hrun.toLocalRun hy hij hC.1
-  obtain ⟨hfin, htc, hgm, hgen⟩ := Store.accepted_tree _ _ _ _ hreach
-  have hfull : FrameOK (⟨(tr.state y j).fg.tree, _, ∅⟩ :
-      Frame sp.n (List (FG.Att sp.n)) (AC.Payload sp.n)) :=
-    { finite := hfin, coherent := htc, rooted := ⟨hgm, hgen⟩
-      viableHeads_subset := Set.empty_subset _ }
-  exact ⟨hCj, AC.anc_tree_of_anc_U hU hfull (fun X hX => ⟨y, hy, j, hX⟩)
-    hΨ.rooted.1.1 hFC hCj⟩
+  exact ⟨hCj, Store.anc_of_anc_universe hreach hU (fun _ hX => ⟨y, hy, j, hX⟩) hFC hCj⟩
 
 /-- Every guarded write in a call preserves a prefix compatible with its candidates. -/
 theorem effective_record_writes_of_compatible (hU : Coherent U)

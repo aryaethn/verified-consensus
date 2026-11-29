@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
@@ -24,18 +25,8 @@ variable {FGP : Type} {sp : ACParams} {H : Set (Fin sp.n)}
 /-- The walk of a subtree of a well-formed frame ends in the frame's tree. -/
 theorem getHead_mem {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {T : Set (Blk sp.n FGP)}
     (hT : T ⊆ Φ.tree) (A : ACState sp.n) (t : Time) (V : View sp.n) (σ : Int) :
-    getHead sp A Φ t T V σ ∈ Φ.tree := by
-  have ha : getAnchor sp A Φ t ∈ Φ.tree := by
-    rw [getAnchor_eq_deepest_union hΦ]
-    cases hd : deepest Φ (liveLockBlocks sp A.locks Φ t ∪ {Φ.F}) with
-    | none => exact hΦ.rooted.1
-    | some D =>
-      rcases (deepest_mem hd).1 with h | h
-      · exact h.1
-      · exact (Set.mem_singleton_iff.1 h) ▸ hΦ.rooted.1
-  obtain h | h := eq_or_ne (getAnchor sp A Φ t) (getHead sp A Φ t T V σ)
-  · exact h ▸ ha
-  · exact (Anc.mem (C := getHead sp A Φ t T V σ) (anc_ghost hT _ ha) h).2
+    getHead sp A Φ t T V σ ∈ Φ.tree :=
+  getHead_mem_of_forkRoot_mem (Frame.forkRoot_mem hΦ) hT A t V σ
 
 /-- `honest_merged_voteU` at a vote branch, with the unlock given: a vote of an honest validator
 in the read point's merged view was emitted by its node at a cut no later than the branch's

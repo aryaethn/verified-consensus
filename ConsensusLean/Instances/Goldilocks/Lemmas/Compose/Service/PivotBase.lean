@@ -1,5 +1,7 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
@@ -82,21 +84,12 @@ theorem anc_parent {U : Set (AC.Blk sp.n FGP)} (hU : Coherent U)
 /-- The anchor is a live lock block or `fc_root`. -/
 theorem anchor_mem (Φ : AC.Frm sp.n FGP) (A : AC.ACState sp.n) (t : Time) :
     AC.getAnchor sp A Φ t ∈ AC.liveLockBlocks sp A.locks Φ t ∪ {Φ.F} := by
-  unfold AC.getAnchor
-  cases hd : AC.highestLiveLock sp A.locks Φ t with
-  | none => exact Or.inr rfl
-  | some D =>
-    dsimp only
-    split_ifs
-    · exact Or.inl (AC.deepest_mem hd).1
-    · exact Or.inr rfl
+  exact AC.getAnchor_mem_liveLockBlocks_union_finalized A t
 
 /-- The anchor of a well-formed frame is in its tree. -/
 theorem anchor_tree {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) (A : AC.ACState sp.n)
     (t : Time) : AC.getAnchor sp A Φ t ∈ Φ.tree := by
-  rcases anchor_mem Φ A t with h | h
-  · exact h.1
-  · exact (Set.mem_singleton_iff.1 h) ▸ hΦ.rooted.1
+  exact AC.getAnchor_mem (Frame.forkRoot_mem hΦ) A t
 
 /-- The duty head of a proposal is the walk of the full viable tree from its start, the anchor
 after the proposal's unlocking. -/

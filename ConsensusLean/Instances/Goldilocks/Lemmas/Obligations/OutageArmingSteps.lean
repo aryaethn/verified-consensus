@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.LockFloorGlobal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.SlowLocks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Specific
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Origin
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Saved
@@ -82,7 +83,7 @@ theorem updateConfirmation_slow_lock_effective_of {FGP : Type} {sp : ACParams}
   obtain ⟨X, hX, hCX, -, hl⟩ :=
     updateConfirmation_slow_lock_of hΦ hD hnvC hCt hCg hCD hrows hlive
   exact ⟨Φ.viableAncestor X, (viableAncestor_anc hΦ hX).1,
-    anc_viableAncestor_of_candidate hΦ hcand.symm hX hCX, hl⟩
+    anc_viableAncestor_of_ancestorCandidate hΦ hcand hX hCX, hl⟩
 
 /-- **Effective slow formation**: with `C` a candidate of `viable_ancestor`, the stored block
 extends `C` (`anc_viableAncestor_of_candidate`). -/

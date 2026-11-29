@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Service.L
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Regimes.Inclusion
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.ServedRead
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Read
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -168,12 +169,7 @@ theorem read_extends_of_record_at
       (hinv.caches y j t ht0 hj.1 htb hy).1 with h | h
     · exact hPE.trans h
     -- `Σ.F ⪯ C` inside the blocks held while honest would put `C` in the frame
-    obtain ⟨hfin, htc, hgm, hgen⟩ := Store.accepted_tree sp.toParams (Payload sp.n) _ _ hreach
-    have hΦg : FrameOK (⟨(tr.state y j).fg.tree, _, ∅⟩ :
-        Frame sp.n (List (FG.Att sp.n)) (Payload sp.n)) :=
-      { finite := hfin, coherent := htc, rooted := ⟨hgm, hgen⟩
-        viableHeads_subset := Set.empty_subset _ }
-    exact (hin ⟨C, ⟨hC, AC.anc_tree_of_anc_U hcoh hΦg (fun X hX => hmem hX) hF h hC⟩,
+    exact (hin ⟨C, ⟨hC, Store.anc_of_anc_universe hreach hcoh (fun _ hX => hmem hX) h hC⟩,
       hCr⟩).elim
 
 /-- **Finite inclusion under growing faults.** Through `b ≥ 0`, a proposal released at `τ` by a

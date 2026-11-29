@@ -5,6 +5,8 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.CommitteeRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockProvenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -506,9 +508,11 @@ theorem lock_write_witness (hr : ACLocalRun (goldilocksAC sp FGP) H U tr ini)
         ∃ Q ∈ ℓ.frame.tree, Q ∈ ℓ.frame.viableHeads ∧ ℓ.frame.Anc A Q) := by
   obtain ⟨j, hj, ℓ, D, hc, hD, ho, hA⟩ := lock_candidate_provenance hr hini hx i l hl
   refine ⟨j, hj, ℓ, D, ℓ.frame.viableAncestor D, hc, hD, rfl, ho, hA, ?_⟩
-  rcases (viableAncestor_spec (frameIn_of_callAt hr hx hc).1 hD).2.1 with h | h
-  · exact Or.inl h
-  · exact Or.inr h.2.2
+  have hΦ := (frameIn_of_callAt hr hx hc).1
+  rcases Frame.ancestorCandidate_iff.mp
+    (viableAncestor_candidate_of_forkRoot_mem hΦ (Frame.forkRoot_mem hΦ) hD) with h | h
+  · exact Or.inl (Frame.forkRoot_eq_F ℓ.frame ▸ h)
+  · exact Or.inr (Frame.viableTree_witness h)
 
 /-- Every lock that an honest node holds before cut `i` sits below the block of a lock of its
 slot and fast bit that the node wrote at an earlier cut (from starts up to the vote permission,

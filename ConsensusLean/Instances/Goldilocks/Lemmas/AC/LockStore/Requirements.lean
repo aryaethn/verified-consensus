@@ -1,5 +1,7 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -44,12 +46,15 @@ private theorem ghost_viableHead {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {dom : S
       ghost sp (Φ.viableTree dom) (headScore sp Φ V σ) (headEligible sp Φ t V σ) fuel H ∈
         Φ.viableHeads := by
   have hfin : ∀ H : Blk sp.n FGP, {X | X ∈ Φ.viableTree dom ∧ Φ.Anc H X ∧ X ≠ H}.Finite :=
-    fun H => hΦ.finite.subset fun X hX => hdom hX.1.1
+    fun H => hΦ.finite.subset fun _ hX => hdom (Frame.viableTree_subset hX.1)
   -- below a block of the viable tree that is not a viable head, there is a viable head
   have below : ∀ H, H ∈ Φ.viableTree dom → H ∉ Φ.viableHeads →
       ∃ W ∈ Φ.viableTree dom, Φ.Anc H W ∧ W ≠ H ∧ W ∈ Φ.viableHeads := by
-    rintro H ⟨hHd, hfH, W, hWd, hWv, hHW⟩ hnv
-    exact ⟨W, ⟨hWd, hfH.trans hHW, W, hWd, hWv, .refl⟩, hHW, fun h => hnv (h ▸ hWv), hWv⟩
+    intro H hH hnv
+    obtain ⟨W, hWd, hWv, hHW⟩ := Frame.viableTree_witness hH
+    exact ⟨W, Frame.mem_viableTree_iff.mpr
+      ⟨hWd, (Frame.forkRoot_anc_of_viableTree hH).trans hHW, W, hWd, hWv, .refl⟩,
+      hHW, fun h => hnv (h ▸ hWv), hWv⟩
   intro fuel
   induction fuel with
   | zero =>
@@ -64,11 +69,12 @@ private theorem ghost_viableHead {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {dom : S
     rw [ghost]
     split_ifs with hb
     · obtain ⟨⟨hCv, hCp, -⟩, -⟩ := hb.choose_spec
-      have hHt : H ∈ Φ.tree := hdom hH.1
-      have hHC : Φ.Anc H hb.choose := Relation.ReflTransGen.single ⟨hHt, hdom hCv.1, hCp⟩
+      have hHt : H ∈ Φ.tree := hdom (Frame.viableTree_subset hH)
+      have hCt : hb.choose ∈ Φ.tree := hdom (Frame.viableTree_subset hCv)
+      have hHC : Φ.Anc H hb.choose := Relation.ReflTransGen.single ⟨hHt, hCt, hCp⟩
       have hCH : hb.choose ≠ H := by
         intro h
-        have := hΦ.coherent.2 H hHt hb.choose (hdom hCv.1) hCp
+        have := hΦ.coherent.2 H hHt hb.choose hCt hCp
         rw [h] at this
         exact lt_irrefl _ this
       refine ih _ hCv (Nat.le_of_lt_succ (lt_of_lt_of_le ?_ hD))
@@ -77,13 +83,15 @@ private theorem ghost_viableHead {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {dom : S
       subst hXH
       exact hCH (Anc.antisymm hΦ.coherent hHC hCX).symm
     · by_contra hnv
-      obtain ⟨W, ⟨hWd, -, -⟩, hHW, hWH, hWv⟩ := below H hH hnv
+      obtain ⟨W, hW, hHW, hWH, hWv⟩ := below H hH hnv
+      have hWd := Frame.viableTree_subset hW
       rcases Relation.ReflTransGen.cases_head hHW with h | ⟨c, hHc, hcW⟩
       · exact hWH h.symm
       refine hb (exists_isBest hΦ (S := {B | B ∈ Φ.viableTree dom ∧ B.parent = some H.root ∧
-        headEligible sp Φ t V σ B}) (fun B hB => hdom hB.1.1) ⟨c, ?_, hHc.2.2, ?_⟩ _)
-      · exact ⟨hdomA W hWd c hcW, hH.2.1.trans (Relation.ReflTransGen.single hHc), W, hWd,
-          hWv, hcW⟩
+        headEligible sp Φ t V σ B}) (fun _ hB => hdom (Frame.viableTree_subset hB.1))
+        ⟨c, ?_, hHc.2.2, ?_⟩ _)
+      · exact Frame.mem_viableTree_iff.mpr ⟨hdomA W hWd c hcW,
+          (Frame.forkRoot_anc_of_viableTree hH).tail hHc, W, hWd, hWv, hcW⟩
       · refine Or.inl fun ⟨W', hW', hp⟩ => hnv ?_
         have : W' = H := hΦ.coherent.1 (hΦ.viableHeads_subset hW') hHc.1
           (Option.some.inj (hp.symm.trans hHc.2.2))
@@ -105,13 +113,14 @@ private theorem ghost_viable_dichotomy {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ)
   · intro hdesc
     have hAv : A ∈ Φ.viableTree dom := by
       obtain ⟨W, hW, hv, ha⟩ := hdesc
-      exact ⟨hdomA W hW A ha, hroot, W, hW, hv, ha⟩
+      exact Frame.mem_viableTree_iff.mpr
+        ⟨hdomA W hW A ha, Frame.forkRoot_eq_F Φ ▸ hroot, W, hW, hv, ha⟩
     have hv := ghost_viableHead hΦ hdom hdomA t V σ fuel A hAv
-      ((Set.ncard_le_ncard (fun X hX => hdom hX.1.1) hΦ.finite).trans hf)
+      ((Set.ncard_le_ncard (fun _ hX => hdom (Frame.viableTree_subset hX.1)) hΦ.finite).trans hf)
     refine ⟨?_, hv⟩
     suffices hm : ∀ f B, B ∈ dom → ghost sp (Φ.viableTree dom)
         (headScore sp Φ V σ) (headEligible sp Φ t V σ) f B ∈ dom from
-      hm fuel A hAv.1
+      hm fuel A (Frame.viableTree_subset hAv)
     intro f
     induction f with
     | zero => exact fun B hB => hB
@@ -119,13 +128,14 @@ private theorem ghost_viable_dichotomy {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ)
       intro B hB
       rw [ghost]
       split_ifs with hb
-      · exact ih _ hb.choose_spec.1.1.1
+      · exact ih _ (Frame.viableTree_subset hb.choose_spec.1.1)
       · exact hB
   · intro hnone
     have hn : ¬ ∃ C, IsBest sp (headScore sp Φ V σ)
         {B | B ∈ Φ.viableTree dom ∧ B.parent = some A.root ∧
           headEligible sp Φ t V σ B} C := by
-      rintro ⟨C, ⟨⟨hCd, -, W, hW, hv, hCW⟩, hp, -⟩, -⟩
+      rintro ⟨C, ⟨hCv, hp, -⟩, -⟩
+      obtain ⟨hCd, -, W, hW, hv, hCW⟩ := Frame.mem_viableTree_iff.mp hCv
       exact hnone ⟨W, hW, hv,
         (Relation.ReflTransGen.single ⟨hA, hdom hCd, hp⟩).trans hCW⟩
     cases fuel with
@@ -142,7 +152,9 @@ theorem getHead_viable_dichotomy {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ)
     (hasDesc → getHead sp A Φ t (Φ.viableTree dom) V σ ∈ dom ∧
       getHead sp A Φ t (Φ.viableTree dom) V σ ∈ Φ.viableHeads) ∧
     (¬hasDesc → getHead sp A Φ t (Φ.viableTree dom) V σ = getAnchor sp A Φ t) :=
-  ghost_viable_dichotomy hΦ hdom hdomA ha hroot t V σ le_rfl
+  by
+    simpa only [getHead_eq_ghost] using
+      ghost_viable_dichotomy hΦ hdom hdomA ha hroot t V σ le_rfl
 
 /-- The walk only descends. -/
 private theorem anc_ghost' {Φ : Frm sp.n FGP} {tree : Set (Blk sp.n FGP)} (hT : tree ⊆ Φ.tree)
@@ -168,12 +180,12 @@ private theorem getHead_spec {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {A : ACState
       Φ.Anc (getAnchor sp A Φ t) (getHead sp A Φ t (Φ.viableTree dom) V σ) ∧
       (getAnchor sp A Φ t ∈ Φ.viableTree dom →
         getHead sp A Φ t (Φ.viableTree dom) V σ ∈ Φ.viableHeads) := by
-  have hT : Φ.viableTree dom ⊆ Φ.tree := fun B hB => hdom hB.1
-  unfold getHead
+  have hT : Φ.viableTree dom ⊆ Φ.tree := Frame.viableTree_subset.trans hdom
+  rw [getHead_eq_ghost]
   have hanc := anc_ghost' (score := headScore sp Φ V σ)
     (eligible := headEligible sp Φ t V σ) hT Φ.tree.ncard ha
   refine ⟨?_, hanc, fun hav => ghost_viableHead hΦ hdom hdomA t V σ _ _ hav
-    (Set.ncard_le_ncard (fun X hX => hT hX.1) hΦ.finite)⟩
+    (Set.ncard_le_ncard (fun _ hX => hT hX.1) hΦ.finite)⟩
   by_cases he : getAnchor sp A Φ t = ghost sp (Φ.viableTree dom) (headScore sp Φ V σ)
     (headEligible sp Φ t V σ) Φ.tree.ncard (getAnchor sp A Φ t)
   · exact he ▸ ha

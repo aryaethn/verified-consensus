@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.OldSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.LeftEntry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.High
@@ -113,8 +115,10 @@ theorem held_high_origin_viable_at
   have hWv : W ∈ ell.frame.viableHeads := by
     rw [hfr]
     exact ⟨hW, hWf.2, hvW⟩
-  exact Or.inl ⟨hBt, hfB', W, hWt, hWv,
-    AC.anc_tree_of_anc_U hU hPhi hPhiU hBt (hBW.mono hsub) hWt⟩
+  have hroot : ell.frame.forkRoot = ell.frame.F := by
+    rw [hfr, Node.frame_forkRoot, Node.frame_eq, Store.toFrame_F]
+  exact Or.inl (Frame.mem_viableTree_iff.mpr ⟨hBt, hroot ▸ hfB', W, hWt, hWv,
+    AC.anc_tree_of_anc_U hU hPhi hPhiU hBt (hBW.mono hsub) hWt⟩)
 
 end Consensus.Goldilocks.Healing.Growing.ProposalImpl
 

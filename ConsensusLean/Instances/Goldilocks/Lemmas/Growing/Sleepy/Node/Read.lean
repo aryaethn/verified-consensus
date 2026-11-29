@@ -2,7 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.ServedRead
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.Growing
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
 
 import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.Sleepy
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
@@ -131,12 +131,7 @@ private theorem effective_record_spec_at {b : Time} (hinv : SleepyInvariantUpTo 
     refine (OnOriginChainWithin.compatible hrun hnc hinv.origins_compatible hCU (hts hFt)
       hCc (hinv.caches y m t ht0 hm htb hy).1).resolve_right fun h =>
         AC.lookup_eq_none hl ⟨C, ⟨hC, ?_⟩, hCr⟩
-    obtain ⟨hfin, htc, hgm, hgen⟩ := Store.accepted_tree sp.toParams (Payload sp.n) _ _ hR
-    have hΦg : FrameOK (⟨(tr.state y m).fg.tree, _, ∅⟩ :
-        Frame sp.n (List (FG.Att sp.n)) (Payload sp.n)) :=
-      { finite := hfin, coherent := htc, rooted := ⟨hgm, hgen⟩
-        viableHeads_subset := Set.empty_subset _ }
-    exact AC.anc_tree_of_anc_U hU hΦg hts hFt h hC
+    exact Store.anc_of_anc_universe hR hU hts h hC
   · obtain ⟨hX, hXr⟩ := AC.lookup_eq_some hl
     obtain rfl : X = C := hU.1 (hΦU hX) hCU (hXr.trans hCr.symm)
     exact Or.inl ⟨rfl, (hΦ.rooted.2 X hX).mono hΦU⟩

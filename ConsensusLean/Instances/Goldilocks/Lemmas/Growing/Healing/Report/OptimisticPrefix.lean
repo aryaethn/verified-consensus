@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Optimistic
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.CarryPrefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
@@ -113,20 +114,21 @@ theorem optimistic_prefix_of_carry_at {ini : Fin sp.n → ACState sp.n}
   have hc' := upTo_castAt.mpr ⟨le_rfl, hc⟩
   have hΦ := frameIn_of_callAt hry.localRun hy hc'.1
   have hT : ℓ.frame.viableTree (voteDomain sp e.readPoint ℓ.frame (s + 1)) ⊆ ℓ.frame.tree :=
-    fun _ h => voteDomain_subset_tree h.1
+    fun _ h => voteDomain_subset_tree (Frame.viableTree_subset h)
   have hBt := hT hB
+  have hrt := mem_of_anc (Frame.forkRoot_anc_of_viableTree hB) hBt
   have hdomA := voteDomain_ancU hry.localRun.toU hry.vstart hy hc'
   rw [hs] at hdomA
-  unfold getHead
+  rw [getHead_eq_ghost]
   refine anc_ghost_of_best hΦ.1.coherent hT (hΦ.1.finite.subset hT) hBt _ haB
     (Set.ncard_le_ncard (fun _ h => hT h.1) hΦ.1.finite) ?_
   intro X haX hXB hne
   obtain rfl | ⟨C, eC, hCB⟩ := Relation.ReflTransGen.cases_head_iff.1 hXB
   · exact (hne rfl).elim
-  obtain ⟨_, _, Y, hY, hvY, hBY⟩ := hB
+  obtain ⟨Y, hY, hvY, hBY⟩ := Frame.viableTree_witness hB
   have hCv : C ∈ ℓ.frame.viableTree (voteDomain sp e.readPoint ℓ.frame (s + 1)) :=
-    ⟨hdomA Y hY C (hCB.trans hBY),
-      ((fcRoot_anc_getAnchor hΦ.1 e.readPoint (tr.time i)).trans haX).tail eC,
+    Frame.mem_viableTree_iff.mpr ⟨hdomA Y hY C (hCB.trans hBY),
+      ((forkRoot_anc_getAnchor hΦ.1 hrt e.readPoint (tr.time i)).trans haX).tail eC,
       Y, hY, hvY, hCB.trans hBY⟩
   exact ⟨C, optimistic_isBest_of_carry_at hrun K hPK hTK hsize hx hopt hBD hf hy hc hs hcarry
     hBt hCv eC.2.2 hCB, hCB⟩

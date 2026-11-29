@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.HealedMembers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Continuation.Invariant
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.Rows

@@ -1,7 +1,9 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Emission
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Honest
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 
 public section
 
@@ -40,17 +42,14 @@ theorem anc_getHead_of_compat {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {A : ACStat
     rcases hDS with hDl | hDf
     · exact hcomp D hDl
     · rw [Set.mem_singleton_iff.1 hDf]
-      rcases hC with hCl | hCf
-      · exact (liveLockBlock_candidate hΦ hCl).elim (fun h => Or.inl h.2.1) Or.inr
-      · rw [Set.mem_singleton_iff.1 hCf]
-        exact Or.inl Relation.ReflTransGen.refl
+      exact (compatible_F hΦ hCt).symm
   have hCD : Φ.Anc C D := by
     refine hDC.elim (fun hDC' => ?_) id
     by_cases hne : D = C
     · exact hne ▸ Relation.ReflTransGen.refl
     · rcases hmax C hC (Ne.symm hne) with h | ⟨h, -⟩ <;>
         have := depth_lt_of_anc hΦ hDC' hne hCt <;> omega
-  unfold getHead
+  rw [getHead_eq_ghost]
   rw [hA]
   exact (hBC.trans hCD).trans (anc_ghost htree _ (hS hDS))
 
@@ -68,7 +67,7 @@ theorem castAt_head_anc (hr : ACLocalRun (goldilocksAC sp FGP) H U tr ini) {y : 
   have hΦ : FrameOK ℓ.frame := by
     rcases hr.frameLaw y hy i ℓ hc.1 with ⟨-, Φ₀, -, -, h⟩ | ⟨j, ℓ', -, -, -, h⟩ <;> exact h.1.1
   have hT : ℓ.frame.viableTree (voteDomain sp e.readPoint ℓ.frame e.msg.slot) ⊆
-      ℓ.frame.tree := fun X hX => voteDomain_subset_tree hX.1
+      ℓ.frame.tree := Frame.viableTree_subset.trans voteDomain_subset_tree
   exact ⟨_, getHead_mem hΦ hT _ _ _ _, (castAt_specU hr.toU hy hc).2.2.2.symm,
     anc_getHead_of_compat hΦ hC hcomp hT _ _ hBC⟩
 

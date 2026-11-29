@@ -1,5 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
 
 public section
 
@@ -17,12 +19,8 @@ variable {sp : ACParams} {FGP : Type}
 
 /-- A block below a candidate of `viable_ancestor` is a candidate. -/
 private theorem candidate_of_anc {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {X B : Blk sp.n FGP}
-    (hXB : Φ.Anc X B) (hB : Φ.AncestorCandidate B) : Φ.AncestorCandidate X := by
-  rcases hB with hB | ⟨hBt, hfB, W, hW, hWv, hBW⟩
-  · exact Or.inl (hXB.trans hB)
-  · rcases anc_total hΦ.coherent hXB hfB with h | h
-    · exact Or.inl h
-    · exact Or.inr ⟨mem_of_anc hXB hBt, h, W, hW, hWv, hXB.trans hBW⟩
+    (hXB : Φ.Anc X B) (hB : Φ.AncestorCandidate B) : Φ.AncestorCandidate X :=
+  Frame.ancestorCandidate_of_anc hΦ hXB hB
 
 /-- The set of blocks that `unlock` reads below `X`. -/
 private abbrev Few (Φ : Frm sp.n FGP) (V : View sp.n) (s : Int) (X : Blk sp.n FGP) :
@@ -71,16 +69,18 @@ private theorem unlock_fixed {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) (L : Set Loc
     (s : Int) (V : View sp.n) :
     ∀ l ∈ unlock sp L Φ t s V, ∃ B ∈ Φ.tree, B.root = l.block ∧ l.LiveAt sp t ∧
       Φ.viableAncestor B = B ∧ ((l.slot : Int) < s → unlockTarget sp Φ V s B = B) := by
-  rintro _ ⟨_, ⟨l₀, -, B₀, hB₀, -, hlive, rfl⟩, B, hB, hBr, rfl⟩
-  obtain ⟨hvt, hva⟩ := viableAncestor_anc hΦ hB₀
+  intro l hl
+  obtain ⟨_, ⟨_, -, B₀, hB₀, -, hlive, rfl⟩, B, hB, hBr, rfl⟩ := mem_unlock_iff.mp hl
+  have hvt := (viableAncestor_anc hΦ hB₀).1
   obtain rfl : B = Φ.viableAncestor B₀ := hΦ.coherent.1 hB hvt hBr
-  have hcand := (viableAncestor_spec hΦ hB₀).2.1
+  have hcand := viableAncestor_candidate_of_forkRoot_mem hΦ (Frame.forkRoot_mem hΦ) hB₀
   dsimp only at hlive ⊢
   split_ifs with hlt
   · obtain ⟨hTt, hTB⟩ := unlockTarget_anc sp hΦ V s hB
-    refine ⟨_, hTt, rfl, hlive, viableAncestor_self hΦ hTt ?_, fun _ => unlockTarget_idem hΦ V s hB⟩
-    exact (candidate_of_anc hΦ hTB hcand).symm
-  · exact ⟨_, hB, rfl, hlive, viableAncestor_self hΦ hB hcand.symm, fun h => absurd h hlt⟩
+    exact ⟨_, hTt, rfl, hlive, Frame.viableAncestor_self_of_candidate hΦ
+      (candidate_of_anc hΦ hTB hcand), fun _ => unlockTarget_idem hΦ V s hB⟩
+  · exact ⟨_, hB, rfl, hlive, Frame.viableAncestor_self_of_candidate hΦ hcand,
+      fun h => absurd h hlt⟩
 
 variable (sp)
 

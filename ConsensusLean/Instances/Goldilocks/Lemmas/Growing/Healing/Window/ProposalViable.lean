@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Store
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AgreeSetting
@@ -367,9 +368,12 @@ theorem proposal_window_witness
   obtain ⟨Q, hQ, hv, hroot⟩ := Healing.Growing.full_frame_viable_witness_at hrun hnc hzi (hip ▸ hf)
   rw [← hfr'] at hQ hv hroot
   have hac := (Compose.goldilocks_ac_projection_from hr (hnc.upTo _)).localRun
+  have hfrRoot : ell.frame.forkRoot = ell.frame.F := by
+    rw [hfr', Node.frame_forkRoot, Node.frame_eq, Store.toFrame_F]
   have hvd := Healing.proposal_head_viable hac hr.vstart hzk hc hcall
     (by rw [sp.slotTime_eq]; exact hti) hd
-    ⟨(AC.frameIn_of_callAt hac hzk hc).1.rooted.1, .refl, Q, hQ, hv, hroot⟩
+    (Frame.mem_viableTree_iff.mpr
+      ⟨(AC.frameIn_of_callAt hac hzk hc).1.rooted.1, hfrRoot ▸ .refl, Q, hQ, hv, hroot⟩)
   rw [hfr, Node.frame_eq, Store.toFrame_viableHeads] at hvd
   obtain ⟨hDm, _, hDv⟩ := hvd
   have hBm : B ∈ ((tr.upTo (tr.time kB)).state z (kB + 1)).fg.tree :=
@@ -577,7 +581,10 @@ theorem proposal_viable_at_cast_primed_at'
         hhigh hQ hQs ▸ hQ)
   have hdom : P ∈ AC.voterBlockTree sp e.readPoint ell.frame p :=
     ⟨hPy, Or.inr ⟨P, hPy, hPs, .refl⟩⟩
-  exact ⟨hv, hdom, hroot, P, hdom, hv, .refl⟩
+  have hfrRoot : ell.frame.forkRoot = ell.frame.F := by
+    rw [Compose.Growing.frame_of_projAC_at hrun hy hc.1, Node.frame_forkRoot,
+      Node.frame_eq, Store.toFrame_F]
+  exact ⟨hv, Frame.mem_viableTree_iff.mpr ⟨hdom, hfrRoot ▸ hroot, P, hdom, hv, .refl⟩⟩
 
 end Consensus.Goldilocks.Healing.Growing.KernelProof
 

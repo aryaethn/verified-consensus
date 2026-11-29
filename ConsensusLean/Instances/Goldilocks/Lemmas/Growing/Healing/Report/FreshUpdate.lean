@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Ancestry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FreshLock
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
@@ -490,10 +492,15 @@ theorem proposal_viable_after_votes_at
     P ∈ ell.frame.viableTree ell.frame.tree ∧ ell.frame.viableAncestor P = P ∧
       P ∈ ell.frame.viableHeads := by
   have hr := (Compose.Growing.acRun_upTo hrun hnc (hrun.time_nonneg k)).localRun
-  have hvi : P ∈ ell.frame.viableTree ell.frame.tree := ⟨hPt, hroot, P, hPt, hv, .refl⟩
+  have hfr : ell.frame.forkRoot = ell.frame.F := by
+    rw [Compose.Growing.frame_of_projAC_at hrun hy hc, Node.frame_forkRoot,
+      Node.frame_eq, Store.toFrame_F]
+  have hvi : P ∈ ell.frame.viableTree ell.frame.tree :=
+    Frame.mem_viableTree_iff.mpr ⟨hPt, hfr ▸ hroot, P, hPt, hv, .refl⟩
   have hc' : (tr.projAC.upTo (tr.time k)).CallAt y k ell :=
     (Trace.upTo_callAt _).mpr ⟨le_rfl, hc⟩
-  exact ⟨hvi, AC.viableAncestor_self (AC.frameIn_of_callAt hr hy hc').1 hPt (Or.inl hvi), hv⟩
+  exact ⟨hvi, Frame.viableAncestor_self_of_candidate (AC.frameIn_of_callAt hr hy hc').1
+    (Frame.ancestorCandidate_iff.mpr (Or.inr hvi)), hv⟩
 
 /-- At an actual update the warm unanimous pool forces confirmation and fast
 selection, at the slot committees `K` of a run from `K`'s committee start. No

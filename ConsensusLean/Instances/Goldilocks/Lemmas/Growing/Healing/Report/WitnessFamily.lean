@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.UnanimousStep
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Arith
@@ -486,7 +487,11 @@ theorem unanimous_next_votes_of_windowWitness_at {K : AC.CommitteeDict sp.n}
       have hdom := AC.voterBlockTree_ancU hr.localRun.toU hr.vstart hy
         (AC.upTo_castAt.mpr ⟨le_rfl, hc⟩)
       rw [hs] at hdom
-      exact Or.inr ⟨hFX, Or.inl ⟨hdom Q hQdom X hXQf, hrootX, Q, hQdom, hvQ, hXQf⟩⟩)
+      have hfr : ell.frame.forkRoot = ell.frame.F := by
+        rw [Compose.Growing.frame_of_projAC_at hrun hy hc.1, Node.frame_forkRoot,
+          Node.frame_eq, Store.toFrame_F]
+      exact Or.inr ⟨hFX, Or.inl (Frame.mem_viableTree_iff.mpr
+        ⟨hdom Q hQdom X hXQf, hfr ▸ hrootX, Q, hQdom, hvQ, hXQf⟩)⟩)
     (htransfer := fun y i ell e hy hc hs hib hFX hV ih => by
       have h0 := hrun.time_nonneg i
       have hlo := (htime hy hc hs).1
@@ -602,9 +607,13 @@ theorem _root_.Consensus.Goldilocks.Shadow.PU.Growing.unanimous_next_proposal_of
       (by rintro x ⟨hx, j, e', hv', hs', _⟩; exact ⟨hx, j, e', hv', hs'⟩)
     omega
   have hpre := hrun.upTo ht0
+  have hfr : ell.frame.forkRoot = ell.frame.F := by
+    rw [Compose.Growing.frame_of_projAC_at hrun hy hc, Node.frame_forkRoot,
+      Node.frame_eq, Store.toFrame_F]
   refine (AC.batch_proposal hS.run (K := K) (hS.cs2 m hgm (by linarith)) hhalf' hG' hy hcp
     (fun v hv => hS.hP.1 y hy i m v hv) (AC.proposal_slot hti) hdp
-    ⟨hXt, Or.inl ⟨hXt, hrootX, Q, hQt, hvQ, hXQf⟩⟩ ?_ ?_).mono subU
+    ⟨hXt, Or.inl (Frame.mem_viableTree_iff.mpr ⟨hXt, hfr ▸ hrootX, Q, hQt, hvQ, hXQf⟩)⟩
+    ?_ ?_).mono subU
   · intro x hx k e hv hs
     obtain ⟨W, hW, hWr, -, hp, -, hb⟩ := AC.late_vote_held_of_frame_before hS hy hcp hm
       (show sp.ts m + 2 * sp.Δ ≤ tr.time i by linarith) le_rfl hdl hrs hx hv hs
@@ -846,7 +855,10 @@ theorem next_votes_of_windowWitness_at
       have hdomA := AC.voterBlockTree_ancU hr.toU hrun.vstart hy
         (AC.upTo_castAt.mpr ⟨le_rfl, hcast⟩)
       rw [hs] at hdomA
-      exact Or.inr ⟨hFe ▸ hFX, Or.inl ⟨hdomA Q hdom X hXQf, hroot, Q, hdom, hvQ, hXQf⟩⟩)
+      have hfrRoot : ell.frame.forkRoot = ell.frame.F := by
+        rw [hfr, Node.frame_forkRoot, Node.frame_eq, Store.toFrame_F]
+      exact Or.inr ⟨hFe ▸ hFX, Or.inl (Frame.mem_viableTree_iff.mpr
+        ⟨hdomA Q hdom X hXQf, hfrRoot ▸ hroot, Q, hdom, hvQ, hXQf⟩)⟩)
     (htransfer := fun y i ell e hy hcast hs hib hFX hV hearlier =>
       htransfer y i ell e hy hcast hs hib
         (by rw [← Compose.Growing.frame_of_projAC_at hrun hy hcast.1]; exact hFX) hV

@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Premises
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Order
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Stable
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.Frame.Ancestry
 public import Mathlib.Order.Preorder.Finite
 
@@ -109,52 +111,9 @@ theorem anc_total {S : Set (Blk n FGP)} {A A' C : Blk n FGP} (hS : Coherent S)
     (h : Anc S A C) (h' : Anc S A' C) : Anc S A A' ∨ Anc S A' A :=
   h.total hS h'
 
-/-- An ancestor inside the tree of a block of the tree is in the tree. -/
-theorem mem_of_anc {Φ : Frame n FGP ACP} {A B : Block n FGP ACP} (h : Φ.Anc A B)
-    (hB : B ∈ Φ.tree) :
-    A ∈ Φ.tree := by
-  by_cases hAB : A = B
-  · exact hAB ▸ hB
-  · exact (Anc.mem h hAB).1
-
-/-- **G0.4 (frame), the viable ancestor exists.** In a well-formed frame, a block of the tree has
-a viable ancestor: the deepest (by slot) ancestor that is at or below the finalized root `Φ.F`
-or viable. The root is one candidate, and the ancestors of a block form a chain. -/
-private theorem exists_isViableAncestor {Φ : Frame n FGP ACP} (hΦ : FrameOK Φ) {B : Block n FGP ACP}
-    (hB : B ∈ Φ.tree) : ∃ A, Φ.IsViableAncestor B A := by
-  have hfin : {A | Φ.Anc A B ∧ Φ.AncestorCandidate A}.Finite :=
-    hΦ.finite.subset fun A hA => mem_of_anc hA.1 hB
-  obtain ⟨A, ⟨hAB, hAc⟩, hmax⟩ := hfin.exists_maximalFor (fun A : Block n FGP ACP => A.slot) _
-    ⟨Φ.F, hΦ.rooted.2 B hB, Or.inl Relation.ReflTransGen.refl⟩
-  refine ⟨A, hAB, hAc, fun A' hA'B hA'c => ?_⟩
-  rcases hA'B.total hΦ.coherent hAB with h | h
-  · exact h
-  · by_cases hne : A = A'
-    · exact hne ▸ Relation.ReflTransGen.refl
-    · have hlt := (h.slot_le hΦ.coherent).2 hne
-      exact absurd (hmax ⟨hA'B, hA'c⟩ (Nat.le_of_lt hlt)) (Nat.not_le.mpr hlt)
-
-open Classical in
-/-- `viableAncestor` returns the viable ancestor of a block of a well-formed frame. -/
-theorem viableAncestor_spec {Φ : Frame n FGP ACP} (hΦ : FrameOK Φ) {B : Block n FGP ACP}
-    (hB : B ∈ Φ.tree) :
-    Φ.IsViableAncestor B (Φ.viableAncestor B) := by
-  have h := exists_isViableAncestor hΦ hB
-  unfold Frame.viableAncestor
-  simp only [h, ↓reduceDIte]
-  exact h.choose_spec
-
-/-- **G0.4 (frame), self.** A block of the tree that is viable or at or below `F` is its own
-viable ancestor. -/
-theorem viableAncestor_self {Φ : Frame n FGP ACP} (hΦ : FrameOK Φ) {B : Block n FGP ACP}
-    (hB : B ∈ Φ.tree)
-    (hc : B ∈ Φ.viableTree Φ.tree ∨ Φ.Anc B Φ.F) : Φ.viableAncestor B = B := by
-  obtain ⟨hAB, -, hmax⟩ := viableAncestor_spec hΦ hB
-  exact Anc.antisymm hΦ.coherent hAB (hmax B Relation.ReflTransGen.refl hc.symm)
-
-open Classical in
 /-- `viableAncestor B` is an ancestor of `B` in the tree, in any frame. -/
 theorem anc_viableAncestor (Φ : Frm n FGP) (B : Blk n FGP) : Φ.Anc (Φ.viableAncestor B) B := by
+  classical
   unfold Frame.viableAncestor
   split_ifs with h
   · exact h.choose_spec.1
@@ -162,16 +121,10 @@ theorem anc_viableAncestor (Φ : Frm n FGP) (B : Blk n FGP) : Φ.Anc (Φ.viableA
 
 /-- The viable ancestor of a block of a well-formed frame is in the tree, below the block. -/
 theorem viableAncestor_anc {Φ : Frm n FGP} (hΦ : FrameOK Φ) {B : Blk n FGP} (hB : B ∈ Φ.tree) :
-    Φ.viableAncestor B ∈ Φ.tree ∧ Φ.Anc (Φ.viableAncestor B) B :=
-  ⟨mem_of_anc (viableAncestor_spec hΦ hB).1 hB, (viableAncestor_spec hΦ hB).1⟩
-
-open Classical in
-theorem deepest_mem {Φ : Frm n FGP} {S : Set (Blk n FGP)} {D : Blk n FGP}
-    (h : deepest Φ S = some D) : IsDeepest Φ S D := by
-  unfold deepest at h
-  split_ifs at h with hS
-  cases h
-  exact hS.choose_spec
+    Φ.viableAncestor B ∈ Φ.tree ∧ Φ.Anc (Φ.viableAncestor B) B := by
+  have _ := hΦ
+  have ha := anc_viableAncestor Φ B
+  exact ⟨mem_of_anc ha hB, ha⟩
 
 open Classical in
 theorem lookup_eq_some {Φ : Frm n FGP} {r : Nat} {H : Blk n FGP} (h : lookup Φ r = some H) :
@@ -208,13 +161,6 @@ theorem anc_tree_of_anc_U {U : Set (Blk n FGP)} (hU : Coherent U) {Φ : Frm n FG
     (hΦ : FrameOK Φ) (hΦU : Φ.tree ⊆ U) {B C : Blk n FGP} (hB : B ∈ Φ.tree)
     (h : Anc U B C) : C ∈ Φ.tree → Φ.Anc B C := by
   exact Frame.anc_tree_of_anc_U hU hΦ hΦU hB h
-
-/-- In a well-formed frame, depth strictly increases along strict ancestry. -/
-theorem depth_lt_of_anc {Φ : Frm n FGP} (hΦ : FrameOK Φ) {A B : Blk n FGP}
-    (h : Φ.Anc A B) (hne : A ≠ B) (hB : B ∈ Φ.tree) : depth Φ A < depth Φ B := by
-  refine Set.ncard_lt_ncard ⟨fun X hX => hX.trans h, fun hsub => hne ?_⟩
-    (hΦ.finite.subset fun X hX => mem_of_anc hX hB)
-  exact Anc.antisymm hΦ.coherent h (hsub (Relation.ReflTransGen.refl : Φ.Anc B B))
 
 section Optimistic
 

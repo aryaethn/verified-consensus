@@ -1,5 +1,8 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.SuffixBase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
@@ -332,20 +335,22 @@ private theorem winner_voter_tree_before {a₀ κ b : Time}
     omega
   have hXC : Anc (tr.HonestBlocks H) X C := .single ⟨hΦpU (anc_mem hXQ hQt), hΦpU hCp, hCX⟩
   have hCP : Anc (tr.HonestBlocks H) C P := (hCQ.mono hΦpU).trans hQP
+  have hroot : ℓy.frame.forkRoot = ℓy.frame.F := by
+    rw [frame_of_projAC hrun hy hcy.1, Node.frame_forkRoot, Node.frame_eq, Store.toFrame_F]
+  have hrt : ℓy.frame.forkRoot ∈ ℓy.frame.tree := hroot ▸ hΦy.rooted.1
+  have hfa := AC.forkRoot_anc_getAnchor hΦy hrt e.readPoint (tr.time j)
   have hfC : Anc (tr.HonestBlocks H) ℓy.frame.F C :=
-    ((AC.fcRoot_anc_getAnchor hΦy e.readPoint (tr.time j)).mono hΦyU).trans (hanc.trans hXC)
-  have hFC : Anc (tr.HonestBlocks H) ℓy.frame.F C := hfC
+    hroot ▸ (hfa.mono hΦyU).trans (hanc.trans hXC)
   have hPt := voter_holds_proposal_before hrun hnc hsync hp hP hPs hs0 hy hcy hes hjb
-    (hFC.trans hCP)
-  have hCt : C ∈ ℓy.frame.tree := AC.frame_mem_of_between sp hU hΦy hΦyU hPt hCP hFC
+    (hfC.trans hCP)
+  have hCt : C ∈ ℓy.frame.tree := AC.frame_mem_of_between sp hU hΦy hΦyU hPt hCP hfC
   have hCPy : ℓy.frame.Anc C P := AC.anc_tree_of_anc_U hU hΦy hΦyU hCt hCP hPt
-  have hfP : ℓy.frame.Anc ℓy.frame.F P :=
-    AC.anc_tree_of_anc_U hU hΦy hΦyU hΦy.rooted.1 (hfC.trans hCP) hPt
-  refine ⟨⟨hCt, Or.inr ⟨P, hPt, hPs, hCPy⟩⟩,
-    AC.anc_tree_of_anc_U hU hΦy hΦyU hΦy.rooted.1 hfC hCt,
-    P, ⟨hPt, Or.inr ⟨P, hPt, hPs, .refl⟩⟩, ?_, hCPy⟩
+  have hfCy := AC.anc_tree_of_anc_U hU hΦy hΦyU hrt
+    ((hfa.mono hΦyU).trans (hanc.trans hXC)) hCt
+  refine Frame.mem_viableTree_iff.mpr ⟨⟨hCt, Or.inr ⟨P, hPt, hPs, hCPy⟩⟩,
+    hfCy, P, ⟨hPt, Or.inr ⟨P, hPt, hPs, .refl⟩⟩, ?_, hCPy⟩
   -- `P` is a viable head of the voter
-  rw [frame_of_projAC hrun hy hcy.1] at hPt hfP ⊢
+  rw [frame_of_projAC hrun hy hcy.1] at hPt ⊢
   exact ⟨hPt.1, hPt.2, hflQ P hPt.1 hQP⟩
 
 omit hsl hpj hsD hDQ in
@@ -415,7 +420,9 @@ private theorem competitor_reflect_before {a₀ κ b : Time}
   have hXv := hviab X hDX hXQ
   have hfB : ℓp.frame.Anc ℓp.frame.F B := AC.anc_tree_of_anc_U hU hΦp hΦpU hΦp.rooted.1
     (((hΦp.rooted.2 X (hΦp.viableHeads_subset hXv)).mono hΦpU).trans hXB) hBt
-  refine ⟨hBt, hfB, B, hBt, ?_, .refl⟩
+  have hroot : ℓp.frame.forkRoot = ℓp.frame.F := by
+    rw [frame_of_projAC hrun hp hc, Node.frame_forkRoot, Node.frame_eq, Store.toFrame_F]
+  refine Frame.mem_viableTree_iff.mpr ⟨hBt, hroot ▸ hfB, B, hBt, ?_, .refl⟩
   rw [frame_of_projAC hrun hp hc] at hXv hBt ⊢
   have hXBs := honest_held_anc hrun hnc hp hXB hBt.1
   refine ⟨hBt.1, hBt.2, ?_⟩
@@ -675,7 +682,9 @@ theorem old_child_ineligible_of {a₀ κ b : Time}
   have hfB : ℓp.frame.Anc ℓp.frame.F B := AC.anc_tree_of_anc_U hU hΦp hΦpU hΦp.rooted.1
     (((hΦp.rooted.2 _ (hΦp.viableHeads_subset hQv)).mono hΦpU).trans hQB) hBt
   have hBv : B ∈ ℓp.frame.viableTree ℓp.frame.tree := by
-    refine ⟨hBt, hfB, B, hBt, ?_, .refl⟩
+    have hroot : ℓp.frame.forkRoot = ℓp.frame.F := by
+      rw [frame_of_projAC hrun hp hc, Node.frame_forkRoot, Node.frame_eq, Store.toFrame_F]
+    refine Frame.mem_viableTree_iff.mpr ⟨hBt, hroot ▸ hfB, B, hBt, ?_, .refl⟩
     have hQv' := hQv
     have hBt' := hBt
     rw [frame_of_projAC hrun hp hc] at hQv' hBt' ⊢
@@ -717,8 +726,7 @@ theorem old_child_ineligible_of {a₀ κ b : Time}
   have hFQ : Anc (tr.HonestBlocks H) ℓy.frame.F d.head :=
     below _ ((hΦy.rooted.2 B hB.1.1).mono hΦyU) ((hΦy.rooted.2 P hPt).mono hΦyU)
   have hQty : d.head ∈ ℓy.frame.tree := AC.frame_mem_of_between sp hU hΦy hΦyU hPt hQP hFQ
-  have hfQy : ℓy.frame.Anc ℓy.frame.F d.head := AC.anc_tree_of_anc_U hU hΦy hΦyU
-    hΦy.rooted.1 (below _ (hB.2.1.mono hΦyU) hfP) hQty
+  have hfQy : ℓy.frame.Anc ℓy.frame.F d.head := hΦy.rooted.2 _ hQty
   have hQvy : d.head ∈ ℓy.frame.viableHeads := by
     rw [frame_of_projAC hrun hy hcy.1] at hQty hfQy ⊢
     exact ⟨hQty.1, hQty.2, hflQ _ hQty.1 .refl⟩
@@ -834,9 +842,12 @@ theorem proposal_at_voter_of {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
     (hfP)
   have hfPy : ℓy.frame.Anc ℓy.frame.F P :=
     AC.anc_tree_of_anc_U hU hΦy hΦyU hΦy.rooted.1 hfP hPt
-  refine ⟨⟨hPt, Or.inr ⟨P, hPt, hPs, .refl⟩⟩, hfPy, P, ⟨hPt, Or.inr ⟨P, hPt, hPs, .refl⟩⟩, ?_,
-    .refl⟩
-  rw [frame_of_projAC hrun hy hcy.1] at hPt hfPy ⊢
+  have hroot : ℓy.frame.forkRoot = ℓy.frame.F := by
+    rw [frame_of_projAC hrun hy hcy.1, Node.frame_forkRoot, Node.frame_eq, Store.toFrame_F]
+  have hdom : P ∈ AC.voterBlockTree sp e.readPoint ℓy.frame s :=
+    ⟨hPt, Or.inr ⟨P, hPt, hPs, .refl⟩⟩
+  refine Frame.mem_viableTree_iff.mpr ⟨hdom, hroot ▸ hfPy, P, hdom, ?_, .refl⟩
+  rw [frame_of_projAC hrun hy hcy.1] at hPt ⊢
   exact ⟨hPt.1, hPt.2, hflQ P hPt.1 hQP⟩
 end Consensus.Goldilocks.Compose
 

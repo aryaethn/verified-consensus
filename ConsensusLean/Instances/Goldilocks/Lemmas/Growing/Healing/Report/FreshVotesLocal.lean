@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowLocal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
@@ -74,17 +75,19 @@ theorem frozen_viable_of_anchor_path_at
   have hc' : AC.CastAt (tr.projAC.upTo (tr.time i)) y i ell e :=
     ⟨(Trace.upTo_callAt _).mpr ⟨le_rfl, hc.1⟩, hc.2⟩
   have hPhi := Compose.Growing.frameIn_at rc hnc hy hc.1
+  have hPd := Frame.viableTree_subset hP
+  have hrt := AC.mem_of_anc (Frame.forkRoot_anc_of_viableTree hP) hPd.1
   have hrootX := (Anc.mono hPhi.2
-    (AC.fcRoot_anc_getAnchor hPhi.1 e.readPoint (tr.time i))).trans haX
+    (AC.forkRoot_anc_getAnchor hPhi.1 hrt e.readPoint (tr.time i))).trans haX
   have hU := Compose.Growing.honest_blocks_coherent rc hnc
-  have hXt := AC.frame_mem_of_between sp hU hPhi.1 hPhi.2 hP.1.1 hXP
-    (hrootX)
-  have hXPf := AC.anc_tree_of_anc_U hU hPhi.1 hPhi.2 hXt hXP hP.1.1
-  have hrootXf := AC.anc_tree_of_anc_U hU hPhi.1 hPhi.2
-    hPhi.1.rooted.1 hrootX hXt
-  obtain ⟨Y, hY, hvY, hPY⟩ := hP.2.2
-  exact ⟨AC.voterBlockTree_ancU hr.toU rc.vstart hy hc' P hP.1 X hXPf, hrootXf,
-    Y, hY, hvY, hXPf.trans hPY⟩
+  have hFX := ((Frame.finalized_anc_forkRoot hPhi.1 hrt).mono hPhi.2).trans hrootX
+  have hXt := AC.frame_mem_of_between sp hU hPhi.1 hPhi.2 hPd.1 hXP hFX
+  have hXPf := AC.anc_tree_of_anc_U hU hPhi.1 hPhi.2 hXt hXP hPd.1
+  have hrootXf := AC.anc_tree_of_anc_U hU hPhi.1 hPhi.2 hrt hrootX hXt
+  obtain ⟨Y, hY, hvY, hPY⟩ := Frame.viableTree_witness hP
+  exact Frame.mem_viableTree_iff.mpr
+    ⟨AC.voterBlockTree_ancU hr.toU rc.vstart hy hc' P hPd X hXPf, hrootXf,
+      Y, hY, hvY, hXPf.trans hPY⟩
 
 /-- The proposal's duty head is the end of its finite walk in the call frame. -/
 theorem proposal_walk_end_at

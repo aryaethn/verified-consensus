@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Inv
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Highest
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 
 public section
 
@@ -25,13 +27,6 @@ theorem mem_liveLockBlocks {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {L : Set Lock}
   obtain ⟨hBt, l', ⟨l, hl, B₀, hB₀, hB₀r, hlive, rfl⟩, hr⟩ := hB
   exact ⟨l, hl, B₀, hB₀, hB₀r, hlive,
     hΦ.coherent.1 hBt (viableAncestor_anc hΦ hB₀).1 hr.symm⟩
-
-/-- A live lock block is viable or at or below `F`. -/
-theorem liveLockBlock_candidate {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {L : Set Lock} {t : Time}
-    {B : Blk sp.n FGP} (hB : B ∈ liveLockBlocks sp L Φ t) :
-    B ∈ Φ.viableTree Φ.tree ∨ Φ.Anc B Φ.F := by
-  obtain ⟨-, -, B₀, hB₀, -, -, rfl⟩ := mem_liveLockBlocks hΦ hB
-  exact (viableAncestor_spec hΦ hB₀).2.1.symm
 
 /-- Under the lock invariant, the effective record extends every live lock block. -/
 theorem LockInv.liveBlock_anc (hU : Coherent U) {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ)
@@ -80,7 +75,7 @@ theorem anc_getAnchor {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {A : ACState sp.n} 
     · exact hX.1
     · exact (Set.mem_singleton_iff.1 hX) ▸ hΦ.rooted.1
   have hfc : ∀ B ∈ liveLockBlocks sp A.locks Φ t, Compatible Φ.tree B Φ.F := fun B hB =>
-    (liveLockBlock_candidate hΦ hB).elim (fun h => Or.inr h.2.1) Or.inl
+    compatible_F hΦ hB.1
   have hch' : ∀ B ∈ liveLockBlocks sp A.locks Φ t ∪ {Φ.F},
       ∀ C ∈ liveLockBlocks sp A.locks Φ t ∪ {Φ.F}, Compatible Φ.tree B C := by
     rintro B (hB | hB) C (hC | hC)
@@ -91,17 +86,13 @@ theorem anc_getAnchor {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {A : ACState sp.n} 
       exact Or.inl Relation.ReflTransGen.refl
   obtain ⟨D, hD⟩ := exists_deepest hΦ hS ⟨Φ.F, Or.inr rfl⟩
   have hA : getAnchor sp A Φ t = D := by
-    rw [getAnchor_eq_deepest_union hΦ, hD]; rfl
+    rw [getAnchor_eq_deepest_union_of_forkRoot_mem hΦ (Frame.forkRoot_mem hΦ),
+      Frame.forkRoot_eq_F, hD]
+    rfl
   rw [hA]
   exact ⟨hS (deepest_mem hD).1, anc_deepest hΦ hS hch' hD⟩
 
 variable (sp)
-
-/-- **A0.4 (a), (b).** -/
-theorem live_locks_chain : LiveLocksChain sp := by
-  intro FGP x U hU A Φ t₀ hr t
-  obtain ⟨⟨hΦ, hΦU⟩, -, h⟩ := lockInv_of_reachable hU (voteStart_initial _) hr
-  exact ⟨h.liveBlocks_chain hU hΦ hΦU, fun B hB => liveLockBlock_candidate hΦ hB⟩
 
 /-- **A0.4 (f).** -/
 theorem candidates_chain : CandidatesChain sp := by

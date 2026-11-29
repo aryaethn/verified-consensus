@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ReadPoint
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockKeepStep
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Locks
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
 
 public section
 
@@ -35,7 +36,9 @@ theorem anc_viableAncestor_of_candidate {n : Nat} {FGP : Type} {Φ : Frm n FGP}
     (hΦ : FrameOK Φ) {B₀ B : Blk n FGP}
     (hc : B₀ ∈ Φ.viableTree Φ.tree ∨ Φ.Anc B₀ Φ.F) (hB : B ∈ Φ.tree)
     (h : Φ.Anc B₀ B) : Φ.Anc B₀ (Φ.viableAncestor B) :=
-  (viableAncestor_spec hΦ hB).2.2 B₀ h hc.symm
+  (Frame.isViableAncestor_iff.mp (viableAncestor_spec hΦ hB)).2.2 B₀ h
+    (hc.elim (fun hv => Frame.ancestorCandidate_iff.mpr (Or.inr hv))
+      (Frame.ancestorCandidate_of_anc_finalized hΦ (Frame.forkRoot_mem hΦ)))
 
 variable {FGP : Type} {sp : ACParams} {Φ : Frm sp.n FGP} {t : Time} {j m : Nat}
   {B₀ : Blk sp.n FGP} {ini : Fin sp.n → ACState sp.n}

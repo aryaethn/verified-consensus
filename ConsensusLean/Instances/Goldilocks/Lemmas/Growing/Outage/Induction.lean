@@ -5,6 +5,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Prot
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Sources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Groups
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
@@ -261,12 +262,9 @@ private theorem caches_zero (D : OutageLockPremises tr H proposer dg ini) {y : F
   obtain ⟨hFt, hJt, -⟩ := Store.cache_invariants _ _ _ _ (reachable_at hrun hd hy h0)
   have hG := (honestAt_genesis_anc hrun D.hP.1).2
   refine ⟨⟨Or.inl (by rw [hgen _ hFt]; exact hG), Or.inl (by rw [hgen _ hJt]; exact hG)⟩,
-    fun hPt => Or.inl ?_⟩
-  have hfc : (Node.frame (tr.state y 0)).F = D.P := by
-    rw [hgen _ hPt.1]
-    exact hgen _ hFt
-  rw [hfc]
-  exact Relation.ReflTransGen.refl
+    fun hPt => Frame.ancestorCandidate_iff.mpr (Or.inl ?_)⟩
+  rw [Node.frame_forkRoot, hgen _ hPt.1, hgen _ hFt]
+  exact .refl
 
 /-- **The outage lock invariant at every cut**: from the premise package and the step
 `OutageS5StepAt` at each cut. -/

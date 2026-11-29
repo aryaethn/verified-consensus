@@ -7,6 +7,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.PrefixBase
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Ancestry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameFrozen
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.CarryServed
@@ -185,7 +186,10 @@ theorem unanimous_next_vote_viable_core_at
   have hPt := accepted_voter_tree_of_accept_at hrun hnc hy hcast hs hk'j ha' hk't hanc
   have hroot' := AC.anc_tree_of_anc_U (Compose.Growing.honest_blocks_coherent hrun hnc)
     hPhi hPhiU hPhi.rooted.1 hanc hPt.1
-  refine ⟨hanc, hPt, hroot', P, hPt, ?_, .refl⟩
+  have hfork : ell.frame.forkRoot = ell.frame.F := by
+    rw [hfr, Node.frame_forkRoot]
+    rfl
+  refine ⟨hanc, Frame.mem_viableTree_iff.mpr ⟨hPt, hfork ▸ hroot', P, hPt, ?_, .refl⟩⟩
   have hmem := hPt.1
   rw [hfr] at hmem ⊢
   exact ⟨hmem.1, hmem.2, hviable hmem.1⟩

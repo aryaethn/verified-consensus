@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.Floor
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.Frames
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.SuffixBest
@@ -44,8 +45,10 @@ theorem reset_parent_viable_of_children_at
   have hU := Compose.Growing.honest_blocks_coherent hp.run hp.noColl
   have hPhi := Outcome.frame_realized hp.run hy hc.1
   have hPhiU := Outcome.frame_tree_subset hp.run hy hc.1
+  have hPt := (Frame.viableTree_subset hPv).1
+  have hBt := (Frame.viableTree_subset hBv).1
   obtain ⟨hQt, hfQ'⟩ := parent_mem_frame_of_children hU hPhi hPhiU hQU hPQ hBQ hBP
-    hPv.1.1 hPv.2.1 hBv.1.1 hBv.2.1
+    hPt (hPhi.rooted.2 P hPt) hBt (hPhi.rooted.2 B hBt)
   rw [Outcome.frame_of_call hp.run hy hc.1] at hQt hfQ' ⊢
   exact ⟨hQt.1, hQt.2,
     hp.reset_vote_viable_above_old_or_covered_at hy hR hc hes hjb hQt.1 hQold hQcovered⟩

@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
-public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Deepest
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
 
 public section

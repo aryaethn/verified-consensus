@@ -26,5 +26,19 @@
       "specific_imports": [],
       "ambiguous": []
     }
+  },
+  "Frame.construction": {
+    "ConsensusLean": {
+      "unfolds": [],
+      "specific_imports": [],
+      "ambiguous": [],
+      "constructions": ["ConsensusLean/NamedFrame.lean"]
+    },
+    "ConsensusLeanTest": {
+      "unfolds": [],
+      "specific_imports": [],
+      "ambiguous": [],
+      "constructions": ["ConsensusLeanTest/ExplicitFrame.lean"]
+    }
   }
 }

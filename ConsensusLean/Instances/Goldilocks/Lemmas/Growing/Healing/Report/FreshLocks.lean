@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshUpdate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.UnanimousNextCore
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
@@ -494,7 +495,10 @@ private theorem next_viable
   have hPv : P ∈ AC.voterBlockTree sp e.readPoint ell.frame (u + 1) :=
     ⟨hPt, Or.inl (by simpa only [hs] using hstamp)⟩
   have hanc := AC.anc_tree_of_anc_U hr.localRun.coherent hPhi hPhiU hPhi.rooted.1 hroot' hPt
-  exact ⟨hFP, hPv, hanc, P, hPv, hv, .refl⟩
+  have hfr : ell.frame.forkRoot = ell.frame.F := by
+    rw [Compose.Growing.frame_of_projAC_at hrun hy hcast.1, Node.frame_forkRoot,
+      Node.frame_eq, Store.toFrame_F]
+  exact ⟨hFP, Frame.mem_viableTree_iff.mpr ⟨hPv, hfr ▸ hanc, P, hPv, hv, .refl⟩⟩
 
 private theorem next_votes
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
@@ -854,7 +858,8 @@ theorem unanimous_next_votes_primed_at' :
   obtain ⟨hvi, _, hv⟩ := proposal_viable_after_votes_primed_at' hframe hrun hnc hsvc hf hnr
     hmargin hTb hz hdes hP hPs hy hc.1
     (by rw [AC.ts_succ u] at hlo; linarith) (by linarith)
-  exact ⟨hvi.2.1.mono (Compose.Growing.frameIn_at hrun hnc hy hc.1).2, hv⟩
+  have hPhi := Compose.Growing.frameIn_at hrun hnc hy hc.1
+  exact ⟨(hPhi.1.rooted.2 P (Frame.viableTree_subset hvi)).mono hPhi.2, hv⟩
 
 include hframe hrun hnc hsvc hawake hf hcatch hnr hmargin hjoin hTb hz hdes hP hPs hun hK in
 /-- Primed selection and geometry discharge the shared lock-veto proof. -/

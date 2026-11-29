@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowLocal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AgreeSetting
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SignedTick
@@ -291,9 +293,14 @@ theorem toFG_later_proposal_head_after_at
     apply optimistic_write_later_proposal_head_at hframe hrun hnc hsvc hawake hf hcatch hnr
       (by linarith only [hm, sp.toParams.hΔ]) hmb (by omega) hya ha halo hat hopt hRA hAD
       ?_ (by omega) hrN hz hcp hcall hti hd hK
-    rcases (AC.viableAncestor_spec hW.1 hD).2.1 with hbelow | hAv
-    · exact Or.inl hbelow
-    · obtain ⟨Q, hQ, hvQ, hAQ⟩ := hAv.2.2
+    have hfr : ellw.frame.forkRoot = ellw.frame.F := by
+      rw [Compose.Growing.frame_of_projAC_at hrun hya ha, Node.frame_forkRoot,
+        Node.frame_eq, Store.toFrame_F]
+    rcases Frame.ancestorCandidate_iff.mp
+      (AC.viableAncestor_candidate_of_forkRoot_mem hW.1 (hfr ▸ hW.1.rooted.1) hD) with
+      hbelow | hAv
+    · exact Or.inl (hfr ▸ hbelow)
+    · obtain ⟨Q, hQ, hvQ, hAQ⟩ := Frame.viableTree_witness hAv
       exact Or.inr ⟨Q, hvQ, hAQ⟩
 
 /-- Reports up to `e` slots after `t_{u+1} + 2Δ` precede proposals from slot `u + 3 + e`

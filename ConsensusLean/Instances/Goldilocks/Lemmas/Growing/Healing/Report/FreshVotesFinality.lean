@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.WitnessFamily
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
@@ -79,16 +81,16 @@ private theorem finalized_floor_anc_getHead {Φ : Frm sp.n FGP} (hΦ : FrameOK �
     (haF : Φ.Anc (getAnchor sp A Φ t) F) :
     Φ.Anc F (getHead sp A Φ t (Φ.viableTree dom) V σ) := by
   have hFt := mem_of_anc hFY (hdom hY)
-  have hT : Φ.viableTree dom ⊆ Φ.tree := fun _ h => hdom h.1
-  unfold getHead
+  have hT : Φ.viableTree dom ⊆ Φ.tree := Frame.viableTree_subset.trans hdom
+  rw [getHead_eq_ghost]
   refine anc_ghost_of_best hΦ.coherent hT (hΦ.finite.subset hT) hFt _ haF
     (Set.ncard_le_ncard (fun _ h => hT h.1) hΦ.finite) ?_
   intro X haX hXF hne
   obtain rfl | ⟨C, e, hCF⟩ := Relation.ReflTransGen.cases_head_iff.1 hXF
   · exact (hne rfl).elim
   have hCv : C ∈ Φ.viableTree dom :=
-    ⟨hdomA Y hY C (hCF.trans hFY),
-      (hfa.trans haX).tail e, Y, hY, hvY, hCF.trans hFY⟩
+    Frame.mem_viableTree_iff.mpr ⟨hdomA Y hY C (hCF.trans hFY),
+      ((Frame.forkRoot_eq_F Φ ▸ hfa).trans haX).tail e, Y, hY, hvY, hCF.trans hFY⟩
   exact ⟨C, isBest_of_viable_floor hΦ hdom hfloor hXF hne hCv e.2.2 hCF V t σ, hCF⟩
 
 end Consensus.Goldilocks.AC

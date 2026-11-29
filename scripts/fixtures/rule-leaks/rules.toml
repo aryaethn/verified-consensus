@@ -9,3 +9,8 @@ owners = ["Owner.lean"]
 [rules."Node.acProposal"]
 name = "Example.Node.acProposal"
 spec = "Node.lean"
+
+[rules."Frame.construction"]
+name = "Example.Frame.mk"
+spec = "Frame.lean"
+construction = true

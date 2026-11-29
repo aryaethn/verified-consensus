@@ -1,4 +1,7 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.FrozenFrame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.Frames
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Rows
@@ -53,20 +56,22 @@ theorem reset_winner_voter_tree_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
   have hU := Compose.Growing.honest_blocks_coherent hrun hnc
   have hPhi := Outcome.frame_realized hrun hy hc.1
   have hPhiU := Outcome.frame_tree_subset hrun hy hc.1
-  have hfC := ((AC.fcRoot_anc_getAnchor hPhi e.readPoint (tr.time j)).mono hPhiU).trans haC
-  have hFC := hfC
-  have hCt := AC.frame_mem_of_between sp hU hPhi hPhiU hP.1.1 hCP hFC
-  have hCP' := AC.anc_tree_of_anc_U hU hPhi hPhiU hCt hCP hP.1.1
-  have hfC' := AC.anc_tree_of_anc_U hU hPhi hPhiU hPhi.rooted.1 hfC hCt
-  obtain ⟨W, hW, hWv, hPW⟩ := hP.2.2
+  have hPd := Frame.viableTree_subset hP
+  have hrt := AC.mem_of_anc (Frame.forkRoot_anc_of_viableTree hP) hPd.1
+  have hfC := ((AC.forkRoot_anc_getAnchor hPhi hrt e.readPoint (tr.time j)).mono hPhiU).trans haC
+  have hFC := ((Frame.finalized_anc_forkRoot hPhi hrt).mono hPhiU).trans hfC
+  have hCt := AC.frame_mem_of_between sp hU hPhi hPhiU hPd.1 hCP hFC
+  have hCP' := AC.anc_tree_of_anc_U hU hPhi hPhiU hCt hCP hPd.1
+  have hfC' := AC.anc_tree_of_anc_U hU hPhi hPhiU hrt hfC hCt
+  obtain ⟨W, hW, hWv, hPW⟩ := Frame.viableTree_witness hP
   have hCs : C ∈ AC.voterBlockTree sp e.readPoint ell.frame u := by
-    rw [← hes] at hP ⊢
+    rw [← hes] at hPd ⊢
     have hd := hrun.time_nonneg j
     have hr := (Compose.goldilocks_ac_projection_from (hrun.upTo hd) (hnc.upTo _)).localRun
     rw [RunTrace.upTo_projAC] at hr
     have hc' : AC.CastAt (tr.projAC.upTo (tr.time j)) y j ell e := AC.upTo_castAt.mpr ⟨le_rfl, hc⟩
-    exact AC.voterBlockTree_ancU hr.toU hrun.vstart hy hc' P hP.1 C hCP'
-  exact ⟨hCs, hfC', W, hW, hWv, hCP'.trans hPW⟩
+    exact AC.voterBlockTree_ancU hr.toU hrun.vstart hy hc' P hPd C hCP'
+  exact Frame.mem_viableTree_iff.mpr ⟨hCs, hfC', W, hW, hWv, hCP'.trans hPW⟩
 
 /-- A viable competitor of the proposal at a slot-`(s+1)` voter honest at its cast, a child of a
 viable head below the proposal's parent, is in the viable tree of the proposer, honest through
@@ -127,7 +132,9 @@ theorem reset_competitor_reflect_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ
       exact AC.frame_mem_of_between sp hU hPhi hPhiU hQt hBQ hFB
   have hfB := AC.anc_tree_of_anc_U hU hPhi hPhiU hPhi.rooted.1
     (((hPhi.rooted.2 X (hPhi.viableHeads_subset hXv)).mono hPhiU).trans hXB) hBt
-  refine ⟨hBt, hfB, B, hBt, ?_, .refl⟩
+  have hroot : ellp.frame.forkRoot = ellp.frame.F := by
+    rw [Outcome.frame_of_call hrun hpi hci, Node.frame_forkRoot, Node.frame_eq, Store.toFrame_F]
+  refine Frame.mem_viableTree_iff.mpr ⟨hBt, hroot ▸ hfB, B, hBt, ?_, .refl⟩
   have hi0 := hrun.time_nonneg i
   have hle : ∀ q < i, tr.time q ≤ tr.time i := fun q hq => hrun.time_mono hq.le
   rw [Outcome.frame_of_call hrun hpi hci] at hXv hBt ⊢

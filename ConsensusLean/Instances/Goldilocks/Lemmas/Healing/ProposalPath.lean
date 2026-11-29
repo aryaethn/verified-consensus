@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundati
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WalkEnd
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 
 public section
 
@@ -77,7 +78,7 @@ theorem suffix_best_of_proposal_walk {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))
         AC.headEligible sp Φy tj (AC.mergedVoteView sp R Φy (s + 1)) s B} C := by
   obtain ⟨hst, hroot, hw⟩ := hwalk
   simp only [hslot, show ((s + 1 : Nat) : Int) - 1 = (s : Int) by omega] at hw
-  have hT : Φp.viableTree Φp.tree ⊆ Φp.tree := fun _ h => h.1
+  have hT : Φp.viableTree Φp.tree ⊆ Φp.tree := Frame.viableTree_subset
   have hQt : d.head ∈ Φp.tree := by
     rcases eq_or_ne d.start d.head with he | he
     · exact he ▸ hst
@@ -91,20 +92,20 @@ theorem suffix_best_of_proposal_walk {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))
       rw [show f + 1 = 1 + f from Nat.add_comm f 1, AC.ghost_add,
         AC.ghost_succ_of_best 0 X hC] at hgh
       exact hgh ▸ AC.anc_ghost hT f (hT hC.1.1)
-  have hCP : Anc U C P := (hCQ.mono hΦpU).tail ⟨hΦpU hQt, hΦyU hPv.1.1, hparent⟩
-  have hXC : Anc U X C := .single ⟨hΦpU hXt, hΦpU hC.1.1.1, hC.1.2.1⟩
-  have hfX := ((AC.fcRoot_anc_getAnchor hΦy R tj).mono hΦyU).trans hanchorX
-  have hfC := hfX.trans hXC
-  have hCt := AC.frame_mem_of_between sp hU hΦy hΦyU hPv.1.1 hCP
-    (hfC)
-  have hCPy := AC.anc_tree_of_anc_U hU hΦy hΦyU hCt hCP hPv.1.1
+  have hPyt := (Frame.viableTree_subset hPv).1
+  have hCP : Anc U C P := (hCQ.mono hΦpU).tail ⟨hΦpU hQt, hΦyU hPyt, hparent⟩
+  have hXC : Anc U X C := .single ⟨hΦpU hXt, hΦpU (hT hC.1.1), hC.1.2.1⟩
+  have hrt := AC.mem_of_anc (Frame.forkRoot_anc_of_viableTree hPv) hPyt
+  have hfX := ((AC.forkRoot_anc_getAnchor hΦy hrt R tj).mono hΦyU).trans hanchorX
+  have hFX := ((Frame.finalized_anc_forkRoot hΦy hrt).mono hΦyU).trans hfX
+  have hCt := AC.frame_mem_of_between sp hU hΦy hΦyU hPyt hCP (hFX.trans hXC)
+  have hCPy := AC.anc_tree_of_anc_U hU hΦy hΦyU hCt hCP hPyt
+  obtain ⟨W, hW, hvW, hPW⟩ := Frame.viableTree_witness hPv
   have hCy : C ∈ Φy.viableTree (AC.voterBlockTree sp R Φy (s + 1)) :=
-    ⟨⟨hCt, Or.inr ⟨P, hPv.1.1, hPs, hCPy⟩⟩,
-      AC.anc_tree_of_anc_U hU hΦy hΦyU hΦy.rooted.1 hfC hCt,
-      hPv.2.2.choose, hPv.2.2.choose_spec.1, hPv.2.2.choose_spec.2.1,
-      hCPy.trans hPv.2.2.choose_spec.2.2⟩
-  have hXy := AC.frame_mem_of_between sp hU hΦy hΦyU hCt hXC
-    (hfX)
+    Frame.mem_viableTree_iff.mpr ⟨⟨hCt, Or.inr ⟨P, hPyt, hPs, hCPy⟩⟩,
+      AC.anc_tree_of_anc_U hU hΦy hΦyU hrt (hfX.trans hXC) hCt,
+      W, hW, hvW, hCPy.trans hPW⟩
+  have hXy := AC.frame_mem_of_between sp hU hΦy hΦyU hCt hXC hFX
   have hsc : ∀ B ∈ Φp.tree, B ∈ Φy.tree →
       AC.headScore sp Φy (AC.mergedVoteView sp R Φy (s + 1)) s B =
         AC.headScore sp Φp (AC.View.ofLists pay) s B := by
@@ -119,7 +120,7 @@ theorem suffix_best_of_proposal_walk {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))
   by_cases hXv : X ∈ Φp.viableHeads
   · have hCs : C.slot ≠ sp.slot ti := by
       have hle := (Anc.slot_le hΦp.coherent hCQ).1
-      have hlt := hU.2 d.head (hΦpU hQt) P (hΦyU hPv.1.1) hparent
+      have hlt := hU.2 d.head (hΦpU hQt) P (hΦyU hPyt) hparent
       clear * - hle hlt hslot hPs; omega
     exact AC.isBest_transfer hXv hCs hv.2.1 hsc hT (fun _ h => h.1.1) hCy hreflX hC
   · refine AC.isBest_transfer_low (fun W hW hr => hXv ?_)

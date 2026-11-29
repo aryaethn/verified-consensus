@@ -6,11 +6,13 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Sources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameKey
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Client
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Core
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Emission
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Honest
@@ -115,10 +117,13 @@ private theorem anc_getHead_of_hi {i : Nat} (hinv : OutageLockInv D i) {w : Fin 
   replace hBmh : (st.σ Bm.root).h = st.hmax := hBmh
   have above := fun {X} (hX : X ∈ st.tree) (hh : st.hj + 1 ≤ (st.σ X.root).h) =>
     above_of_hi_height_at D hinv le_rfl hd ht hw hf hHi hX hh
+  have hfc : Φ.forkRoot = st.F := Node.frame_forkRoot _
+  have hFΦ : st.F ∈ Φ.tree := hΦ.rooted.1
+  have hfork : Φ.forkRoot ∈ Φ.tree := hfc ▸ hFΦ
   -- below `Σ.F`: the head is a block of the tree, which extends `Σ.F`
   by_cases hPF : Anc (tr.HonestBlocksAt H) D.P st.F
-  · have hmem := AC.getHead_mem hΦ (fun X hX => hdom hX.1) A t V σ
-      (T := Φ.viableTree dom)
+  · have hmem := AC.getHead_mem_of_forkRoot_mem (T := Φ.viableTree dom) hfork
+      (Frame.viableTree_subset.trans hdom) A t V σ
     exact hPF.trans (Anc.mono hΦU (hΦ.rooted.2 _ hmem))
   have hFP : Anc (tr.HonestBlocksAt H) st.F D.P :=
     ((hinv.caches_at_cut le_rfl hw).1).resolve_right hPF
@@ -132,15 +137,14 @@ private theorem anc_getHead_of_hi {i : Nat} (hinv : OutageLockInv D i) {w : Fin 
       · exact (Anc.mem h he).1
     exact ⟨hPt, held_anc_at D.hrun D.hnc hd hw ht hFP hPt⟩
   -- `fc_root = Σ.F ≺ P`, and every viable head is strictly above `P`
-  have hfc : Φ.F = st.F := rfl
   have hvh : ∀ W ∈ Φ.viableHeads, Anc (tr.HonestBlocksAt H) D.P W ∧ W.root ≠ D.P.root :=
     fun W hW => hi_viable_head_above hU (fun Z hZ => tree_held_at hd hw ht hZ) hjm hPJ hJP above
       hW.1 hW.2.2
-  have hFΦ : st.F ∈ Φ.tree := hfc ▸ hΦ.rooted.1
   -- a viable head in the domain, strictly above `P`
   obtain ⟨W, hWd, hWv⟩ : ∃ W ∈ dom, W ∈ Φ.viableHeads := by
-    rcases hne with ⟨X, -, -, W, hWd, hWv, -⟩ | hsub
-    · exact ⟨W, hWd, hWv⟩
+    rcases hne with ⟨X, hX⟩ | hsub
+    · obtain ⟨W, hWd, hWv, -⟩ := Frame.viableTree_witness hX
+      exact ⟨W, hWd, hWv⟩
     · have hFBm := held_anc_at D.hrun D.hnc hd hw ht (hFP.trans (above hBmt
         (show st.hj + 1 ≤ (st.σ Bm.root).h by omega)).1) hBmt
       exact ⟨Bm, hsub ⟨hBmt, hFBm⟩, hBmt, hFBm, Or.inl hBmh.ge⟩
@@ -148,12 +152,12 @@ private theorem anc_getHead_of_hi {i : Nat} (hinv : OutageLockInv D i) {w : Fin 
   have hWΦ : W ∈ Φ.tree := hdom hWd
   have hPt := hPΦ W hWΦ.1 hPW
   have hPWΦ := AC.anc_tree_of_anc_U hU hΦ hΦU hPt hPW hWΦ
-  have hPv : D.P ∈ Φ.viableTree dom :=
+  have hPv : D.P ∈ Φ.viableTree dom := Frame.mem_viableTree_iff.mpr
     ⟨hdomA W hWd _ hPWΦ, hfc ▸ AC.anc_tree_of_anc_U hU hΦ hΦU hFΦ hFP hPt, W, hWd, hWv, hPWΦ⟩
   refine Anc.mono hΦU (AC.anc_getHead hU hΦ hΦU A t V σ hdom hdomA (Or.inl hPv) hlocks ?_)
   intro X Cx hCx hpar hCxP
   have hCxPU : Anc (tr.HonestBlocksAt H) Cx D.P := Anc.mono hΦU hCxP
-  have hCxΦ : Cx ∈ Φ.tree := hdom hCx.1
+  have hCxΦ : Cx ∈ Φ.tree := hdom (Frame.viableTree_subset hCx)
   refine ⟨⟨hCx, hpar, Or.inl ?_⟩, fun D' hD' hne => absurd ?_ hne⟩
   · -- the parent of `Cx`, below `P`, is not a viable head
     rintro ⟨W', hW', hW'p⟩
@@ -162,8 +166,9 @@ private theorem anc_getHead_of_hi {i : Nat} (hinv : OutageLockInv D i) {w : Fin 
     obtain ⟨hPW', hW'P⟩ := hvh W' hW'
     exact hW'P (congrArg (·.root) (Anc.antisymm hU (hW'Cx.trans hCxPU) hPW'))
   · -- a viable sibling `D'` of `Cx` is comparable with `P`, hence equal to `Cx`
-    obtain ⟨⟨hD'd, -, W', -, hW'v, hD'W'⟩, hD'p, -⟩ := hD'
-    have hD'Φ : D' ∈ Φ.tree := hdom hD'd
+    obtain ⟨hD'v, hD'p, -⟩ := hD'
+    obtain ⟨W', -, hW'v, hD'W'⟩ := Frame.viableTree_witness hD'v
+    have hD'Φ : D' ∈ Φ.tree := hdom (Frame.viableTree_subset hD'v)
     have hpar' : D'.parent = Cx.parent := hD'p.trans hpar.symm
     rcases Anc.total hU (Anc.mono hΦU hD'W') (hvh W' hW'v).1 with hD'P | hPD'
     · rcases Anc.total hU hD'P hCxPU with h | h
@@ -198,8 +203,11 @@ theorem vote_extends_of_hi_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp.n
   have hanc := anc_getHead_of_hi D hinv hy hf hHi e.readPoint (tr.time i)
     (AC.mergedVoteView sp e.readPoint (Node.frame (tr.state y i)) e.msg.slot)
     ((e.msg.slot : Int) - 1) (fun B hB => AC.voteDomain_subset_tree hB) hdomA hne hL
-  refine ⟨_, hΦU (AC.getHead_mem (hfr ▸ hΦ) (fun X hX => AC.voteDomain_subset_tree hX.1) _ _ _ _),
-    hhead.symm, hanc⟩
+  have hfork : (Node.frame (tr.state y i)).forkRoot ∈ (Node.frame (tr.state y i)).tree := by
+    rw [Node.frame_forkRoot]
+    exact (hfr ▸ hΦ).rooted.1
+  exact ⟨_, hΦU (AC.getHead_mem_of_forkRoot_mem hfork
+    (Frame.viableTree_subset.trans AC.voteDomain_subset_tree) _ _ _ _), hhead.symm, hanc⟩
 
 /-- **Lo is `Σ.J ⪯ P`**: `Σ.J`, read at a time at which its node is honest after every earlier
 cut, is compatible with `P` (OB-F) and not strictly above it. -/

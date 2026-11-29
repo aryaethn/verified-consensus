@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AnchorPrefix
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesFinality
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesPrefix
@@ -92,10 +94,15 @@ private theorem proposal_lock_prefix_cases_window_at
     obtain ⟨_, _, _, ht, -⟩ := hop
     change sp.slot (tr.time a) = l.slot at ht
     exact (AC.ts_le_iff_le_slot sp (hrun.time_nonneg a) _).2 (by rw [ht])
-  rcases (AC.viableAncestor_spec hW.1 hD).2.1 with hbelow | hAv
-  · exact Or.inl
-      (KernelProof.unlocked_image_below_write_root_at hrun hnc hz hai.le ha hc hXB hBA hbelow)
-  obtain ⟨Q, hQ, hvQ, hAQ⟩ := hAv.2.2
+  have hfr : ellw.frame.forkRoot = ellw.frame.F := by
+    rw [Compose.Growing.frame_of_projAC_at hrun hza ha, Node.frame_forkRoot,
+      Node.frame_eq, Store.toFrame_F]
+  rcases Frame.ancestorCandidate_iff.mp
+    (AC.viableAncestor_candidate_of_forkRoot_mem hW.1 (hfr ▸ hW.1.rooted.1) hD) with
+    hbelow | hAv
+  · exact Or.inl (KernelProof.unlocked_image_below_write_root_at hrun hnc hz hai.le ha hc
+      hXB hBA (hfr ▸ hbelow))
+  obtain ⟨Q, hQ, hvQ, hAQ⟩ := Frame.viableTree_witness hAv
   have hat : tr.time a < sp.ts l.slot + 2 * sp.Δ := by
     obtain ⟨ell', A', hp, hsl, hsel, -⟩ := hop
     unfold AC.optimisticSelect at hsel
@@ -217,7 +224,7 @@ theorem proposal_start_prefix_at {s₀ s M : Nat}
         have ht : sp.ts s₀ ≤ sp.ts s := (AC.ts_le_iff sp).2 (by omega)
         linarith) hmb hheads hy hc hes hSv haS hK
   · have hFD : Anc (tr.HonestBlocksAt H) ell.frame.F D :=
-      (Anc.mono hPhi.2 hSv.2.1).trans hSD
+      (Anc.mono hPhi.2 (hPhi.1.rooted.2 d.start (Frame.viableTree_subset hSv).1)).trans hSD
     exact KernelProof.optimistic_prefix_before_at hrun hnc hsvc hawake hcatch
       (by
         have ht : sp.ts s₀ ≤ sp.ts s := (AC.ts_le_iff sp).2 (by omega)

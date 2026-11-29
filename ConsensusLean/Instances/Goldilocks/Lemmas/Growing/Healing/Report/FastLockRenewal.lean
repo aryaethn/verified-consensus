@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Prot
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.PrefixBase
@@ -606,7 +608,10 @@ theorem toFG_candidate_of_viable_head_at {K : AC.CommitteeDict sp.n}
   have hvak (k : Nat) (hjk : j ≤ k) (hki : k ≤ i) :
       (Node.frame (tr.state y k)).viableAncestor P = P := by
     obtain ⟨hPt, hroot, hv⟩ := hPk k hjk hki
-    exact AC.viableAncestor_self (hΦk k hki) hPt (Or.inl ⟨hPt, hroot, P, hPt, hv, .refl⟩)
+    have hfr : (Node.frame (tr.state y k)).forkRoot = (Node.frame (tr.state y k)).F := by
+      rw [Node.frame_forkRoot, Node.frame_eq, Store.toFrame_F]
+    exact Frame.viableAncestor_self_of_candidate (hΦk k hki) (Frame.ancestorCandidate_iff.mpr
+      (Or.inr (Frame.mem_viableTree_iff.mpr ⟨hPt, hfr ▸ hroot, P, hPt, hv, .refl⟩)))
   have hjslot : sp.slot (tr.time j) = r + 1 := by
     have hjt : tr.time j = sp.ts r + 6 * sp.Δ := hu.2.2.1
     rw [hjt]
@@ -678,12 +683,18 @@ theorem toFG_candidate_of_viable_head_at {K : AC.CommitteeDict sp.n}
   rw [← hfri] at hPti hrooti hvi
   have hB' : B ∈ ell.frame.tree := by rw [hfri]; exact hB
   have hPB' : ell.frame.Anc P B := by rw [hfri]; exact hPB
-  have hPv : P ∈ ell.frame.viableTree ell.frame.tree := ⟨hPti, hrooti, P, hPti, hvi, .refl⟩
-  have hvaP := AC.viableAncestor_self hΦi hPti (Or.inl hPv)
-  have hPV := AC.anc_viableAncestor_of_floor hΦi hPti hvaP hB' hPB'
+  have hfr : ell.frame.forkRoot = ell.frame.F := by
+    rw [hfri, Node.frame_forkRoot, Node.frame_eq, Store.toFrame_F]
+  have hPfloor : ell.frame.Anc ell.frame.forkRoot P := hfr ▸ hrooti
+  have hPv : P ∈ ell.frame.viableTree ell.frame.tree :=
+    Frame.mem_viableTree_iff.mpr ⟨hPti, hPfloor, P, hPti, hvi, .refl⟩
+  have hrt := AC.mem_of_anc hPfloor hPti
+  have hPV := AC.anc_viableAncestor_of_ancestorCandidate_of_forkRoot_mem hΦi hrt
+    (Frame.ancestorCandidate_iff.mpr (Or.inr hPv)) hB' hPB'
   have hVv : ell.frame.viableAncestor B ∈ ell.frame.viableTree ell.frame.tree := by
-    rcases (AC.viableAncestor_spec hΦi hB').2.1 with hroot | hvt
-    · rw [Anc.antisymm hΦi.coherent (hroot.trans hrooti) hPV]
+    rcases Frame.ancestorCandidate_iff.mp
+      (AC.viableAncestor_candidate_of_forkRoot_mem hΦi hrt hB') with hroot | hvt
+    · rw [Anc.antisymm hΦi.coherent (hroot.trans hPfloor) hPV]
       exact hPv
     · exact hvt
   have hl' : l ∈ (tr.projAC.state y i).locks := by
