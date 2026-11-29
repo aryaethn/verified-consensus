@@ -86,8 +86,8 @@ structure ContractAssumptions (S : Setup) where
   `11 + healMargin S A (3·finalSlots + 2) ≤ 4D`, expanded. Vacuous for the stock setup
   (`deepDepth = none`). -/
   deep_final : ∀ D, S.deepDepth = some D →
-      48 * S.k + 28 * S.δt + 67 + 5 * signGap +
-        48 * (3 * ((6 + (4 * fgSlots - 6) + releaseGap + signGap + 3) / 4) + 2) ≤ 4 * D := by
+      40 * S.k + 28 * S.δt + 67 + 5 * signGap +
+        44 * (3 * ((6 + (4 * fgSlots - 6) + releaseGap + signGap + 3) / 4) + 2) ≤ 4 * D := by
     intro _ h; cases h
 
 /-- The contract's FG delay bound `4·fgSlots − 6` (positive, `fgSlots ≥ 2`): the healthy regime's
@@ -103,9 +103,9 @@ def ContractAssumptions.finalSlots {S : Setup} (A : ContractAssumptions S) : Nat
 def finalWindow {S : Setup} (A : ContractAssumptions S) : Pattern :=
   ⟨[0, A.finalSlots, 2 * A.finalSlots, 3 * A.finalSlots], by simp⟩
 
-/-- The heal margin `20 L_drain + 8k + 28δ_t + 28X + 56 + 5G` allows for five signing waits. -/
+/-- The heal margin `16 L_drain + 8k + 28δ_t + 28X + 56 + 5G` allows for five signing waits. -/
 def healMargin (S : Setup) (A : ContractAssumptions S) (X : ℕ+) : Nat :=
-  20 * healthyDrainLen S X + 8 * S.k + 28 * S.δt + 28 * X + 56 + 5 * A.signGap
+  16 * healthyDrainLen S X + 8 * S.k + 28 * S.δt + 28 * X + 56 + 5 * A.signGap
 
 /-- The outer gaps a deep-source depth admits: with `S.deepDepth = some D`, the heal time of gap
 `X` fits in the deep-source age, `11 + healMargin S A X ≤ 4D`. Every gap is admitted for the stock
@@ -118,9 +118,9 @@ theorem DeepAdmits.mono {S : Setup} {A : ContractAssumptions S} {X Y : ℕ+} (h 
     (hYX : (Y : Nat) ≤ X) : DeepAdmits S A Y := by
   intro D hD
   have := h D hD
-  change 11 + (20 * (2 * S.k + (X : Nat)) + 8 * S.k + 28 * S.δt + 28 * (X : Nat) + 56 +
+  change 11 + (16 * (2 * S.k + (X : Nat)) + 8 * S.k + 28 * S.δt + 28 * (X : Nat) + 56 +
     5 * A.signGap) ≤ 4 * D at this
-  change 11 + (20 * (2 * S.k + (Y : Nat)) + 8 * S.k + 28 * S.δt + 28 * (Y : Nat) + 56 +
+  change 11 + (16 * (2 * S.k + (Y : Nat)) + 8 * S.k + 28 * S.δt + 28 * (Y : Nat) + 56 +
     5 * A.signGap) ≤ 4 * D
   omega
 
@@ -129,7 +129,7 @@ theorem ContractAssumptions.deepAdmits_final {S : Setup} (A : ContractAssumption
     DeepAdmits S A ⟨3 * A.finalSlots + 2, by omega⟩ := by
   intro D h
   have := A.deep_final D h
-  change 11 + (20 * (2 * S.k + (3 * ((6 + (4 * A.fgSlots - 6) + A.releaseGap + A.signGap + 3) / 4)
+  change 11 + (16 * (2 * S.k + (3 * ((6 + (4 * A.fgSlots - 6) + A.releaseGap + A.signGap + 3) / 4)
     + 2)) + 8 * S.k + 28 * S.δt + 28 * (3 * ((6 + (4 * A.fgSlots - 6) + A.releaseGap +
     A.signGap + 3) / 4) + 2) + 56 + 5 * A.signGap) ≤ 4 * D
   omega
@@ -152,7 +152,7 @@ def contract_catchUp (S : Setup) (_A : ContractAssumptions S) : ℕ+ :=
   ⟨19, by decide⟩
 
 /-- The finite healing witness `catchUp + healMargin S A X` at every capability; expanded,
-`48k + 28δ_t + 48X + 75 + 5G`. -/
+`40k + 28δ_t + 44X + 75 + 5G`. -/
 def contract_heal (S : Setup) (A : ContractAssumptions S) : Capability → ℕ+ → Nat :=
   fun _ X => (contract_catchUp S A : Nat) + healMargin S A X
 

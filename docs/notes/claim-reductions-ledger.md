@@ -310,8 +310,9 @@ the common `J` whenever top. Its four-key measure is
 `frameKey = 2 * hmax + [hmax = hj + 1]`, not the former floor/clean-kind key.
 The restatement excludes mixed contest/gap windows and varying-`J` top contests,
 admits same-M common-J clean/contest toggles, and weakens leaf 8's two contest
-round bounds (1 → 2 and 0 → 1). `resetSlots` retains its five-key range and
-`healMargin` is unchanged. Replacement window and AC field suppliers are
+round bounds (1 → 2 and 0 → 1). `resetSlots` retains its five-key range;
+the heal margin follows the four-attempt real-time reset bound (see
+`docs/decisions.md` §"Contract numbers"). Replacement window and AC field suppliers are
 separate proof obligations; this restatement lands only with P-U adoption.
 
 The proposal-height field requires pre-state `hmax - 1 ≤` post-proposal height

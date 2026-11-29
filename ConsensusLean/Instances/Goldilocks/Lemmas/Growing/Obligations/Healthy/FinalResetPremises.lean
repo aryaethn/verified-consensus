@@ -200,7 +200,7 @@ theorem final_reset_premises_of_shared_within_at
     intro D hD
     have hadm := Q.index.2 D hD
     rw [healMargin_val, healthyDrainLen_val] at hadm
-    have hadm' : ((11 + (20 * (2 * S.k + (Q.index.1 : Nat)) + 8 * S.k + 28 * S.δt +
+    have hadm' : ((11 + (16 * (2 * S.k + (Q.index.1 : Nat)) + 8 * S.k + 28 * S.δt +
         28 * (Q.index.1 : Nat) + 56 + 5 * A.signGap) : Nat) : Time) ≤ ((4 * D : Nat) : Time) := by
       exact_mod_cast hadm
     push_cast at hadm'

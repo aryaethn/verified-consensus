@@ -232,7 +232,7 @@ theorem healthy_preparation_reset_at
     intro D hD
     have hadm := Q.index.2 D hD
     rw [healMargin_val, healthyDrainLen_val] at hadm
-    have hadm' : ((11 + (20 * (2 * S.k + (Q.index.1 : Nat)) + 8 * S.k + 28 * S.δt +
+    have hadm' : ((11 + (16 * (2 * S.k + (Q.index.1 : Nat)) + 8 * S.k + 28 * S.δt +
         28 * (Q.index.1 : Nat) + 56 + 5 * A.signGap) : Nat) : Time) ≤ ((4 * D : Nat) : Time) := by
       exact_mod_cast hadm
     push_cast at hadm'
@@ -261,9 +261,9 @@ theorem healthy_preparation_reset_at
     have hGs' := hGs
     rw [contract_heal_val, contract_catchUp_val, healthyResetCoeff_val, healMargin_val,
       healthyDrainLen_val] at hGs'
-    have hGs'' : ((19 + (20 * (2 * S.k + (Q.index.1 : Nat)) + 24 * (S.δt + (Q.index.1 : Nat)) +
+    have hGs'' : ((19 + (16 * (2 * S.k + (Q.index.1 : Nat)) + 24 * (S.δt + (Q.index.1 : Nat)) +
         40 + 8 * S.k + 4 * (Q.index.1 : Nat) + 34) + 3 + 5 * Gs : Nat) : Time) ≤
-        ((19 + (20 * (2 * S.k + (Q.index.1 : Nat)) + 8 * S.k + 28 * S.δt +
+        ((19 + (16 * (2 * S.k + (Q.index.1 : Nat)) + 8 * S.k + 28 * S.δt +
           28 * (Q.index.1 : Nat) + 56 + 5 * A.signGap) : Nat) : Time) := by
       exact_mod_cast hGs'
     push_cast at hGs''

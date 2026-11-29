@@ -2252,8 +2252,8 @@ Available and stable progress & one honest ready proposer in every window of
   the outer gap~$X$\\
 Catch-up & $19$\\
 Drain length & $L=2k+X$\\
-Heal margin $M_f$ & $20L+8k+28\delta_{\mathrm t}+28X+56+5G$\\
-Heal, every capability & $19+M_f=48k+28\delta_{\mathrm t}+48X+75+5G$\\
+Heal margin $M_f$ & $16L+8k+28\delta_{\mathrm t}+28X+56+5G$\\
+Heal, every capability & $19+M_f=40k+28\delta_{\mathrm t}+44X+75+5G$\\
 Release gap & $R\geq0$; no heal term: a held attestation delays delivery,
   which $3c'\leq\delta_{\mathrm t}$ pays\\
 Latency, available and stable & $4X+6$\\
@@ -2300,11 +2300,11 @@ A1.2, A1.4 and A1.9 have nothing to apply to.  With deep sources on
 ($D\neq\bot$) the contract admits only the outer gaps with
 $11+\mathrm{healMargin}(X)\leq4D$, so that $c_z+4D\Delta\geq\mathrm{heal}(g)$: no
 deep source at a height above $H_z$ is old enough before the heal; one gap $X$
-indexes every row (at $k=2$, $\delta_{\mathrm t}=6$, $G=0$: $X\leq\lfloor(4D-331)/48\rfloor$).
+indexes every row (at $k=2$, $\delta_{\mathrm t}=6$, $G=0$: $X\leq\lfloor(4D-315)/44\rfloor$).
 The depth must admit the gap $3c'+2$ that the final pattern needs to tolerate a
 bad proposer slot, $11+\mathrm{healMargin}(3c'+2)\leq4D$ (with
 $c'=\mathit{finalSlots}$; at $k=2$, $\delta_{\mathrm t}=6$, $\mathit{fgSlots}=2$,
-$R=G=0$: $D\geq179$).
+$R=G=0$: $D\geq167$).
 This subsection states its rows in the terms of
 this file.  Each row is for every admitted outer gap $X\geq1$ (the contract's index)
 and every valid run (an execution with unforgeable signatures,
