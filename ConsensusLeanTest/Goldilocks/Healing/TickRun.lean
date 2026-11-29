@@ -129,4 +129,49 @@ theorem tickRun_cutAndReset :
 
 end Consensus.Goldilocks.Witness.One
 
+namespace Consensus.Goldilocks.Healing.Test
+
+open AC (ACParams Payload gbar)
+
+/-- The cut/reset contract with explicit deep witnesses and the age guard in their scope. -/
+def cutAndReset_explicitDeepSources : Prop :=
+  ∀ (sp : ACParams)
+    (proposer : Nat → Fin sp.n)
+    (dg : Digest (List (FG.Att sp.n)) (Payload sp.n)) (H : Set (Fin sp.n))
+    (tr : GoldilocksTrace sp) (g ΔF : Time),
+    GoldilocksRun proposer dg H tr → tr.HealthyRun H ΔF g → Compose.NoCollRun dg tr →
+    cutZ sp.toParams g ≤ gbar g + 12 * sp.Δ ∧
+    (∀ y ∈ H, ∀ k att, tr.SignAt y k att → tr.time k ≤ cutZ sp.toParams g →
+      att.h ≤ HZ tr H g) ∧
+    (∀ x ∈ H, ∀ i ℓ C, AC.ToFGAt tr.projAC x i ℓ C → cutZ sp.toParams g ≤ tr.time i →
+      (∃ l ∈ AC.liveLocks sp (tr.state x i).ac.locks ℓ.frame (tr.time i),
+        l.fast = true ∧ l.block = C.root ∧
+        ∃ i' < i, ∃ B CV, AC.FastLockAt tr.projAC x i' l.slot B CV ∧ gbar g < tr.time i' ∧
+          Anc (tr.HonestBlocks H) C B) ∨
+      (∃ D a, sp.deepDepth = some D ∧
+        AC.deepest ℓ.frame (AC.toFGCandidates sp (tr.state x i).ac ℓ.frame (tr.time i)) = none ∧
+        AC.deepAnchor sp (tr.state x i).ac ℓ.frame (tr.time i) = some a ∧
+        C ∈ AC.toFGDeepCandidates sp D a (tr.state x i).ac ℓ.frame (tr.time i) ∧
+        (HZ tr H g + 1 ≤ ((tr.state x i).fg.σ C.root).h →
+          AC.ETime.of (cutZ sp.toParams g) < (tr.state x i).ac.blockStamp C.root))) ∧
+    (∀ y ∈ H, ∀ i, ∀ X ∈ (tr.state y i).fg.tree, HZ tr H g + 2 ≤ ((tr.state y i).fg.σ X.root).h →
+      ∃ Y, (tr.state y i).fg.Anc Y X ∧ ∃ att ∈ Y.fgPayload, att.val ∈ H ∧ att.h = HZ tr H g + 1) ∧
+    ∀ a, IsReset tr H g a →
+      cutZ sp.toParams g < a ∧
+      (∀ y ∈ H, ∀ k att, tr.SignAt y k att → HZ tr H g + 1 ≤ att.h → a ≤ tr.time k) ∧
+      (∀ y ∈ H, ∀ k src signed, tr.CallAt y k (.fg (.attest src signed)) → tr.time k = a →
+        (tr.state y k).fg.hmax ≤ HZ tr H g + 1) ∧
+      (∀ y ∈ H, ∀ k att, tr.SignAt y k att → tr.time k = a → att.h ≤ HZ tr H g + 1) ∧
+      ∀ E ∈ HighEntries tr H (HZ tr H g),
+        (Store.namers sp.toParams (Payload sp.n) H tr.projFG (a - sp.Δ) E).ncard <
+          sp.toParams.fg.q
+
+/-- Naming fallback sources preserves cut/reset, including the independent source-age guard. -/
+theorem cutAndReset_iff_fallbackSourceAt_form :
+    cutAndReset_explicitDeepSources ↔ CutAndReset := by
+  unfold cutAndReset_explicitDeepSources CutAndReset AC.FallbackSourceAt
+  simp only [← and_assoc, exists_and_right]
+
+end Consensus.Goldilocks.Healing.Test
+
 end

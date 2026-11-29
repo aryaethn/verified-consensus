@@ -370,11 +370,12 @@ caches and frame: the viability test, descendant guard, and `fg_to_ac` frame.
   only for assumption sets `A` that satisfy `deep_final` (a field of `ContractAssumptions`) and at admitted gaps.
 - **Deep FG sources: a reset budget in the generic healing contract.** A deep
   candidate of state height above `H_z` is excluded only until the end `c_z + 4DΔ` of the deep quarantine, after
-  which a high source need not be a fast lock. `ACHealing` therefore gains `deepBudget : Option Nat` (default
-  `none`), a budget in slots after `c_z`. It bounds the admissible resets: `ResetInBudget` says the slot after the
-  reset's drain is at most `deepBudget` slots after `c_z`, and `heal_after_reset`, `HealthyReadPoint.healed`,
-  `HealthyReadPoint.proposal` and `ResetHealBudgetSupply` take or provide it. The Goldilocks supplier
-  fixes `deepBudget = sp.deepDepth` (`GoldilocksHealingData`). With `deepBudget = none` the bound is vacuous.
+  which a high source need not be a fast lock. `ACHealing` carries an abstract `ResetAdmissible : Time → Time → Prop`
+  (default `fun _ _ => True`); `heal_after_reset`, `HealthyReadPoint.healed`, `HealthyReadPoint.proposal` and
+  `ResetHealBudgetSupply` take or provide this predicate at the same reset. `GoldilocksHealingData` pins the
+  Goldilocks supplier by `O.ResetAdmissible = ResetInBudget sp.toParams sp.deepDepth O.drain`. `ResetInBudget`
+  stays in Generic: the slot after the reset's drain is at most the given depth in slots after `c_z`;
+  with `sp.deepDepth = none` the bound is vacuous.
   Origin and compatibility arguments stay in the concrete Goldilocks proof, not in the generic reset contract.
 
 ## Regimes
