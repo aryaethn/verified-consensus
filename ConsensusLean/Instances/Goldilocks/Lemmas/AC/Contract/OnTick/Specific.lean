@@ -24,6 +24,20 @@ theorem acOnTick_eq_phases (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n F
   rfl
 
 open Classical in
+/-- The state effects are those of the enabled vote and confirmation phases. -/
+theorem acOnTick_state_eq_phases (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP)
+    (t : Time) : (acOnTick sp self A Φ t).1 =
+      if ¬ joined sp A t then A
+      else
+        let s := sp.slot t
+        let B := if t = sp.ts s + sp.Δ then (tryVote sp self A Φ t).1 else A
+        if t = sp.ts s + 2 * sp.Δ ∧ 0 < s then
+          updateConfirmation sp B Φ t (s - 1) else B := by
+  rw [acOnTick_eq_phases]
+  dsimp only
+  split_ifs <;> rfl
+
+open Classical in
 /-- The confirmation phase does not contribute emissions. -/
 theorem acOnTick_emissions_eq (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP)
     (t : Time) : (acOnTick sp self A Φ t).2 =

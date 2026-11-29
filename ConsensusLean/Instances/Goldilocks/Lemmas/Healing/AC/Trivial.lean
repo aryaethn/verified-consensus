@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Setting
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ETimeOrder
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -166,10 +167,7 @@ theorem honest_votes_in_slot_before {K : AC.CommitteeDict sp.n} {b : Time}
       congrArg Prod.snd he
     have h3 : (acOnTick sp x (tr.state x c) ell.frame (tr.time c)).2 =
         (tryVote sp x (tr.state x c) ell.frame (tr.time c)).2 := by
-      unfold acOnTick
-      dsimp only
-      split_ifs
-      all_goals first | rfl | exact absurd hj ‹_›
+      rw [AC.acOnTick_emissions_eq, ite_eq_left ⟨hj, hT⟩]
     exact ⟨c, e, ⟨ell, hc, h2 ▸ h3 ▸ hem⟩, by rw [hes, htc, hslot], htc.le⟩
 
 /-- The bounded actual honest vote batch occupies at least half the committee size: it holds the

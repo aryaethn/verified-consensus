@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
@@ -47,13 +49,13 @@ theorem acOnTick_update_record (self : Fin sp.n) {A : AC.ACState sp.n}
     rw [h6]
     simpa using this
   have hne : ¬ t = sp.ts ((s + 1 : Nat) : Int) + sp.Δ := by rw [h6]; intro h; linarith
-  unfold AC.acOnTick
+  rw [AC.acOnTick_state_eq_phases]
   rw [ite_eq_right (not_not.2 hj)]
   simp only [hsl]
   rw [ite_eq_right hne, ite_eq_left ⟨h6, Nat.succ_pos s⟩, Nat.add_sub_cancel]
-  simp only [AC.updateConfirmation, hC]
+  simp only [AC.updateConfirmation_eq, hC]
   rw [ite_eq_right hv]
-  simp only [AC.updateLatestConfirmed]
+  simp only [AC.updateLatestConfirmed_eq]
   split_ifs <;> rfl
 
 end Consensus.Goldilocks.Compose

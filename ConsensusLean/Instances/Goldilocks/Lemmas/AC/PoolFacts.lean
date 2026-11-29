@@ -1,5 +1,8 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -55,8 +58,7 @@ private theorem admits_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
 
 private theorem updateLatestConfirmed_pool_eq (A : ACState sp.n) (Φ : Frm sp.n FGP)
     (C : Blk sp.n FGP) : (updateLatestConfirmed sp A Φ C).pool = A.pool := by
-  unfold updateLatestConfirmed
-  split_ifs <;> rfl
+  rw [updateLatestConfirmed_state]
 
 theorem optimistic_pool_eq (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).pool = A.pool := by
@@ -67,11 +69,7 @@ theorem optimistic_pool_eq (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
 
 theorem updateConfirmation_pool_eq (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
     (s : Nat) : (updateConfirmation sp A Φ t s).pool = A.pool := by
-  unfold updateConfirmation
-  dsimp only
-  split
-  · rfl
-  · split_ifs <;> first | rfl | exact updateLatestConfirmed_pool_eq _ _ _
+  rw [updateConfirmation_state]
 
 private theorem admits_tryVote (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     Admits A (tryVote sp self A Φ t).1 t := by
@@ -107,7 +105,7 @@ private theorem admits_acOnMessage (self : Fin sp.n) (A : ACState sp.n) (Φ : Fr
 
 private theorem admits_acOnTick (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     Admits A (acOnTick sp self A Φ t).1 t := by
-  unfold acOnTick
+  rw [acOnTick_state_eq_phases]
   dsimp only
   split_ifs
   all_goals first
@@ -267,8 +265,7 @@ private theorem admitVote_vok_keep {A : ACState sp.n} (h : VOK A) (t : Time) (v 
 
 private theorem updateLatestConfirmed_vs (A : ACState sp.n) (Φ : Frm sp.n FGP)
     (C : Blk sp.n FGP) : (updateLatestConfirmed sp A Φ C).voteStamp = A.voteStamp := by
-  unfold updateLatestConfirmed
-  split_ifs <;> rfl
+  rw [updateLatestConfirmed_state]
 
 private theorem optimistic_vs (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).voteStamp = A.voteStamp := by
@@ -279,11 +276,7 @@ private theorem optimistic_vs (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) 
 
 private theorem updateConfirmation_vs (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
     (s : Nat) : (updateConfirmation sp A Φ t s).voteStamp = A.voteStamp := by
-  unfold updateConfirmation
-  dsimp only
-  split
-  · rfl
-  · split_ifs <;> first | rfl | exact updateLatestConfirmed_vs _ _ _
+  rw [updateConfirmation_state]
 
 private theorem optimistic_vok_keep {A : ACState sp.n} (h : VOK A) (Φ : Frm sp.n FGP) (t : Time) :
     VOK (optimisticConfirmation sp A Φ t) ∧ Keep A (optimisticConfirmation sp A Φ t) :=
@@ -337,7 +330,7 @@ private theorem acOnMessage_vok_keep (self : Fin sp.n) {A : ACState sp.n} (h : V
 private theorem acOnTick_vok_keep (self : Fin sp.n) {A : ACState sp.n} (h : VOK A)
     (Φ : Frm sp.n FGP) (t : Time) :
     VOK (acOnTick sp self A Φ t).1 ∧ Keep A (acOnTick sp self A Φ t).1 := by
-  unfold acOnTick
+  rw [acOnTick_state_eq_phases]
   dsimp only
   have hu : ∀ {B : ACState sp.n} (s : Nat), VOK B →
       VOK (updateConfirmation sp B Φ t s) ∧ Keep B (updateConfirmation sp B Φ t s) :=
@@ -365,8 +358,8 @@ private structure SInv (U : Set (Blk sp.n FGP)) (A : ACState sp.n) (Φ : Frm sp.
 
 private theorem acToFG_pv (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (acToFG sp A Φ t).1.pool = A.pool ∧ (acToFG sp A Φ t).1.voteStamp = A.voteStamp := by
-  unfold acToFG
-  split_ifs <;> exact ⟨rfl, rfl⟩
+  rw [acToFG_state]
+  exact ⟨rfl, rfl⟩
 
 /-- Every call other than the restart keeps the held stamps and grows the pools. -/
 private theorem step_vok_keep (self : Fin sp.n) {A : ACState sp.n}
@@ -438,7 +431,7 @@ theorem VoteClosed.step {P : ACState sp.n → Prop} (hP : VoteClosed P)
         hP.congr _ _ (updateConfirmation_pool_eq _ _ _ _) (updateConfirmation_vs _ _ _ _) hB
     have hv := hP.tryVote self Φ t h
     change P (acOnTick sp self A Φ t).1
-    unfold acOnTick
+    rw [acOnTick_state_eq_phases]
     dsimp only
     split_ifs
     all_goals first
@@ -466,8 +459,7 @@ theorem admission_slots : AdmissionSlots sp := by
   | toFG =>
     refine Or.inl ⟨?_, by simp⟩
     change x ∈ (acToFG sp A Φ' t).1.pool σ at hx
-    unfold acToFG at hx
-    split_ifs at hx <;> exact hx
+    simpa only [acToFG_state] using hx
 
 /-- `try_vote` adds to the pools only the node's own vote of the slot of `t`. -/
 private theorem tryVote_adds_only_own {FGP : Type} (self : Fin sp.n) (A : ACState sp.n)

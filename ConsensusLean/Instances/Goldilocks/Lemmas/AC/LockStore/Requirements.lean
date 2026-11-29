@@ -2,6 +2,7 @@ module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -229,7 +230,7 @@ theorem fgSource_spec {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : Blk
 /-- The block `ac_to_fg` returns is the block `ac_to_fg` considers. -/
 private theorem fgSource_of_toFG {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}
     {C : Blk sp.n FGP} (h : (acToFG sp A Φ t).2 = some C) : fgSource sp A Φ t = some C := by
-  unfold acToFG at h
+  rw [acToFG_result] at h
   by_cases hj : joined sp A t
   · simpa only [hj, not_true_eq_false, ↓reduceIte] using h
   · simp only [hj, not_false_eq_true, ↓reduceIte] at h

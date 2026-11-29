@@ -1,5 +1,8 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Specific
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ACProjection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
@@ -113,7 +116,7 @@ theorem tryVote_emission_mem_pool (x : Fin sp.n) (A : ACState sp.n)
       intro h hm
       exact hf _ hm rfl
     have hslot : ¬ ((sp.slot t : Int) < (sp.slot t : Int) - 1) := by omega
-    simp [admitVote, hn, hfilter, hslot]
+    simp [AC.admitVote_eq, hn, hfilter, hslot]
 
 /-- A call other than a restart adds to the pools only its message and its emissions (a block
 call admits none of its declared head votes). -/
@@ -125,7 +128,7 @@ private theorem adds_step (self : Fin sp.n) (A : ACState sp.n)
   | tick =>
     change Adds A (acOnTick sp self A Φ t).1
       (fun v => _ ∨ ∃ e ∈ (acOnTick sp self A Φ t).2, e.msg = v)
-    unfold acOnTick
+    rw [AC.acOnTick_eq_phases]
     dsimp only
     split_ifs
     · exact ((adds_tryVote _ _ _ _).trans_eq (AC.updateConfirmation_pool_eq _ _ _ _)).mono
@@ -139,8 +142,8 @@ private theorem adds_step (self : Fin sp.n) (A : ACState sp.n)
     exact Adds.of_eq (AC.acProposal_pool sp A Φ t)
   | toFG =>
     change Adds A (acToFG sp A Φ t).1 _
-    unfold acToFG
-    split_ifs <;> exact Adds.of_eq rfl
+    rw [AC.acToFG_state]
+    exact Adds.of_eq rfl
   | message m =>
     exact ((adds_admitVote A t m).trans_eq (AC.optimistic_pool_eq _ _ _)).trans
       (adds_tryVote _ _ _ _) (fun _ h => Or.inl (h ▸ rfl)) (fun _ h => Or.inr h)
@@ -375,7 +378,7 @@ theorem emitted_vote_mem_post (hrun : GoldilocksRun proposer dg H tr ini)
       rw [hcall] at hem
       change e ∈ (acOnTick sp y _ ℓ.frame _).2 at hem
       change e.msg ∈ (acOnTick sp y _ ℓ.frame _).1.pool e.msg.slot
-      unfold acOnTick at hem ⊢
+      rw [AC.acOnTick_eq_phases] at hem ⊢
       dsimp only at hem ⊢
       split_ifs at hem ⊢ <;> try simp at hem
       all_goals

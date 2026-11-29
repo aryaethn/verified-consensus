@@ -187,10 +187,23 @@ follow the numbered groups in the last column in order:
 | `Spec/AC/Locks.lean`: `AC.unlock` | none yet | `Lemmas/AC/LockStore/{Unlock,Inv}.lean` | 3. Lock preservation and proposal/vote proofs. 4. Review records. |
 | `Spec/AC/Locks.lean`: `AC.getAnchor` | none yet | `Lemmas/AC/LockStore/Highest.lean` | 3. Proposal/vote head and anchor proofs. 4. Review records. |
 | `Spec/AC/Locks.lean`: `AC.conflictsWithLock` | none yet | `Lemmas/AC/LockStore/{Highest,Inv}.lean` | 3. Confirmation veto and lock-write proofs. 4. Review records. |
+| `Spec/AC/Locks.lean`: `fastExpiry` (fast-lock +2 survival) | None; gate only. A weakening of the two-slot floor makes the fact false, so these files must change. | `Lemmas/AC/FastExpiry.lean`: `le_fastExpiry` and `slot_le_fastExpiry` | 3. Known semantic dependents: `Lemmas/AC/Steps/ExpiryFloor.lean`, `Lemmas/Compose/Sleepy/RecordWrites.lean`, `Lemmas/Growing/Healing/Report/FastLockRenewal.lean`, `Lemmas/Growing/Obligations/Healthy/ConfirmedSupply.lean`, `Lemmas/Healing/FloorUpdate.lean` and `Lemmas/Healing/OperationalReports.lean`. 4. Review records. |
 | `Spec/AC/Restart.lean`: `AC.acRestart` | none yet | `Lemmas/AC/{Restart,RestartStamp}.lean` | 3. Restart preservation and replay proofs. 4. Review records. |
 
 For the instrumented rules, [the rule-leak report](checks.md#rule-leak-report) lists body unfolds
 and dependencies on `Specific` outside the configured owners, as starting points for group 3.
+
+Add new AC knobs as defaulted fields of `ACParams` (`Spec/AC/Schedule.lean`), as with
+`optimistic` and `deepDepth`. Give pure `ACInterface` hooks (`Spec/AC/Interface.lean`) default
+implementations, following the DP2 `seal` pattern, and note in the read-back that test ACs
+inherit the identity default. If an AC knob must depend on `FGP` (so it cannot live in `ACParams`), put a node-called operation on `ACInterface` with a default, and for a Goldilocks-internal knob introduce one defaulted `FGP`-indexed config record (`:= {}`) on `goldilocksAC` and `goldilocksNode` at the first such knob, never a bare positional argument.
+Do not add new positional knobs to `goldilocksAC` (`Spec/AC/Instance.lean`) or
+`goldilocksNode` (`Spec/Run/Goldilocks.lean`).
+
+Put spec freedoms, such as an order with laws over the frame, in a bundle the statements
+already quantify over (`∀ sp` for `ACParams`, or `Setup`), never in positional arguments.
+For internal spec choices, use `ACChoices sp FGP` as the defaulted record described above;
+introduce it only when the first frame- or `FGP`-dependent freedom needs it.
 
 ## Tests (`ConsensusLeanTest/`)
 

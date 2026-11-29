@@ -4,6 +4,10 @@ public import ConsensusLean.Instances.Goldilocks.Spec.AC.Restart
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Premises
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.RestartStamp
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Stable
 
 public section
 
@@ -24,25 +28,24 @@ variable {FGP : Type} {sp : ACParams}
 theorem admitVote_keeps (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
     (admitVote sp A t v).votedSlot = A.votedSlot ∧
       (admitVote sp A t v).restartTime = A.restartTime := by
-  unfold admitVote
-  split_ifs <;> exact ⟨rfl, rfl⟩
+  rw [admitVote_state]
+  exact ⟨rfl, rfl⟩
 
 theorem admitVote_keeps_locks (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
     (admitVote sp A t v).locks = A.locks ∧
       (admitVote sp A t v).latestConfirmed = A.latestConfirmed := by
-  unfold admitVote
-  split_ifs <;> exact ⟨rfl, rfl⟩
+  rw [admitVote_state]
+  exact ⟨rfl, rfl⟩
 
 theorem updateLatestConfirmed_keeps (A : ACState sp.n) (Φ : Frm sp.n FGP)
     (C : Blk sp.n FGP) : (updateLatestConfirmed sp A Φ C).votedSlot = A.votedSlot ∧
       (updateLatestConfirmed sp A Φ C).restartTime = A.restartTime := by
-  unfold updateLatestConfirmed
-  split_ifs <;> exact ⟨rfl, rfl⟩
+  rw [updateLatestConfirmed_state]
+  exact ⟨rfl, rfl⟩
 
 theorem updateLatestConfirmed_keeps_locks (A : ACState sp.n) (Φ : Frm sp.n FGP)
     (C : Blk sp.n FGP) : (updateLatestConfirmed sp A Φ C).locks = A.locks := by
-  unfold updateLatestConfirmed
-  split_ifs <;> rfl
+  rw [updateLatestConfirmed_state]
 
 theorem optimistic_keeps (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).votedSlot = A.votedSlot ∧
@@ -55,11 +58,8 @@ theorem optimistic_keeps (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
 theorem updateConfirmation_keeps (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
     (s : Nat) : (updateConfirmation sp A Φ t s).votedSlot = A.votedSlot ∧
       (updateConfirmation sp A Φ t s).restartTime = A.restartTime := by
-  unfold updateConfirmation
-  dsimp only
-  split
-  · exact ⟨rfl, rfl⟩
-  · split_ifs <;> first | exact ⟨rfl, rfl⟩ | exact updateLatestConfirmed_keeps _ _ _
+  rw [updateConfirmation_state]
+  exact ⟨rfl, rfl⟩
 
 theorem blockReceipt_keeps (A : ACState sp.n) (t : Time) (B : Blk sp.n FGP) :
     (blockReceipt sp A t B).votedSlot = A.votedSlot ∧
@@ -74,20 +74,18 @@ theorem blockReceipt_keeps_locks (A : ACState sp.n) (t : Time) (B : Blk sp.n FGP
 theorem acToFG_keeps (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (acToFG sp A Φ t).1.votedSlot = A.votedSlot ∧
       (acToFG sp A Φ t).1.restartTime = A.restartTime := by
-  unfold acToFG
-  split_ifs <;> exact ⟨rfl, rfl⟩
+  rw [acToFG_state]
+  exact ⟨rfl, rfl⟩
 
 /-- Receipt admission never changes the execution-installed permission. -/
 theorem admitVote_mayVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
     (admitVote sp A t v).mayVote = A.mayVote := by
-  unfold admitVote
-  split_ifs <;> rfl
+  rw [admitVote_state]
 
 /-- `updateLatestConfirmed` keeps the permission `mayVote`. -/
 private theorem updateLatestConfirmed_mayVote (A : ACState sp.n) (Φ : Frm sp.n FGP)
     (C : Blk sp.n FGP) : (updateLatestConfirmed sp A Φ C).mayVote = A.mayVote := by
-  unfold updateLatestConfirmed
-  split_ifs <;> rfl
+  rw [updateLatestConfirmed_state]
 
 /-- `optimistic_confirmation` keeps the permission `mayVote`. -/
 theorem optimisticConfirmation_mayVote (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
@@ -100,25 +98,12 @@ theorem optimisticConfirmation_mayVote (A : ACState sp.n) (Φ : Frm sp.n FGP) (t
 /-- `update_confirmation` keeps the permission `mayVote`. -/
 theorem updateConfirmation_mayVote (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
     (s : Nat) : (updateConfirmation sp A Φ t s).mayVote = A.mayVote := by
-  unfold updateConfirmation
-  dsimp only
-  split
-  · rfl
-  · split_ifs <;> first | rfl | exact updateLatestConfirmed_mayVote _ _ _
+  rw [updateConfirmation_state]
 
 /-- Permission gates own creation, but is itself immutable under voting. -/
 theorem tryVote_mayVote (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (tryVote sp self A Φ t).1.mayVote = A.mayVote := by
-  unfold tryVote
-  lift_lets
-  extract_lets s V A₁ dom H A₂ vote A₃
-  have hA₂ : A₂.mayVote = A.mayVote := by simp only [A₂, A₁]; split <;> rfl
-  split_ifs with h₁ h₂ h₃
-  · rfl
-  · rfl
-  · simp only [A₃, h₃, ↓reduceIte, optimisticConfirmation_mayVote, admitVote_mayVote]
-    exact hA₂
-  · simpa only [A₃, h₃, Bool.false_eq_true, ↓reduceIte] using hA₂
+  rw [tryVote_state]
 
 /-- Block receipt, which only stamps the block, keeps the permission `mayVote`. -/
 theorem blockReceipt_mayVote (A : ACState sp.n) (t : Time) (B : Blk sp.n FGP) :
@@ -153,14 +138,13 @@ theorem acProposal_state (sp : ACParams) {FGP : Type}
 /-- The finality-gadget handler `ac_to_fg` keeps the permission `mayVote`. -/
 theorem acToFG_mayVote (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (acToFG sp A Φ t).1.mayVote = A.mayVote := by
-  unfold acToFG
-  split_ifs <;> rfl
+  rw [acToFG_state]
 
 /-- Restart keeps the installed permission. -/
 theorem acRestart_mayVote (self : Fin sp.n)
     (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (acRestart sp self A Φ t).1.mayVote = A.mayVote := by
-  rfl
+  rw [acRestart_state]
 
 /-- Every AC call preserves the permission installed before execution. -/
 theorem step_mayVote (self : Fin sp.n)
@@ -268,6 +252,7 @@ theorem emits_mayVote (self : Fin sp.n) (A : ACState sp.n)
   | block B => exact acOnBlock_emits_mayVote self A Φ t B e he
   | restart =>
     change e ∈ (acRestart sp self A Φ t).2 at he
+    rw [acRestart_emissions_eq] at he
     exact absurd he List.not_mem_nil
 
 end Consensus.Goldilocks.AC

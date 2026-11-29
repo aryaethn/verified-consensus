@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.LockFloorGlobal
 
 public section
@@ -118,7 +119,7 @@ private theorem fastFloor_acOnTick (self : Fin sp.n) {A : ACState sp.n} (hΦ : F
     ∃ l ∈ (acOnTick sp self A Φ t).1.locks, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
   have hv := fastFloor_tryVote self hΦ hB0 hva0 hk hu h
-  unfold acOnTick
+  rw [acOnTick_state_eq_phases]
   dsimp only
   split_ifs <;>
     first

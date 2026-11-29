@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ResetFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
@@ -60,7 +62,7 @@ theorem update_selection_of_confirmation_at
   have hpost : tr.projAC.post j =
       AC.updateConfirmation sp (tr.projAC.state y j) ell.frame (tr.time j) u := by
     rw [h1]
-    unfold AC.acOnTick
+    rw [AC.acOnTick_state_eq_phases]
     dsimp only
     have hn1 : ¬ tr.time j = sp.ts (u + 1 : Nat) + sp.Δ := by
       rw [ht]; simp only [ACParams.ts]; push_cast; linarith only [sp.toParams.hΔ]
@@ -73,9 +75,9 @@ theorem update_selection_of_confirmation_at
     simp only [hj, not_true_eq_false, hn1, hc2, ↓reduceIte, Nat.add_sub_cancel]
   refine ⟨hpost, ?_⟩
   rw [hpost]
-  unfold AC.updateConfirmation
+  rw [AC.updateConfirmation_eq]
   simp only [hconf, hnv, ↓reduceIte]
-  unfold AC.updateLatestConfirmed
+  simp only [AC.updateLatestConfirmed_eq]
   split <;> rfl
 
 /-- Early-resolved unanimous votes of the honest slot-`u` committee members and compatible live

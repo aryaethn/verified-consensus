@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
@@ -60,9 +61,7 @@ theorem honest_vote_restarts {ini} (hrun : GoldilocksRun proposer dg H tr ini)
 private theorem acOnTick_emits {self : Fin sp.n} {A : AC.ACState sp.n}
     {Φ : AC.Frm sp.n (List (FG.Att sp.n))} {t : Time} {e : AC.Em sp (List (FG.Att sp.n))}
     (he : e ∈ (AC.acOnTick sp self A Φ t).2) : t = sp.ts (sp.slot t) + sp.Δ := by
-  unfold AC.acOnTick at he
-  dsimp only at he
-  split_ifs at he <;> first | assumption | simp at he
+  exact (AC.acOnTick_vote_phase (List.ne_nil_of_mem he)).2
 
 /-- **The calls that cast an honest vote**: a tick at `t_σ + Δ`, a block or a message; never a
 restart, `ac_proposal` or `ac_to_fg`. -/

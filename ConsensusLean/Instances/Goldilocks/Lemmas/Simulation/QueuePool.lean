@@ -1,5 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Outbox
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
@@ -154,8 +155,7 @@ theorem poll_pool_eq {release : Fin sp.n → Time → Bool} (st : State sp bindi
   generalize x = st
   have hp : (Node.acToFG st.node st.now).1.ac.pool = st.node.ac.pool := by
     change (AC.acToFG sp st.node.ac (frame st.node) st.now).1.pool = _
-    unfold AC.acToFG
-    split_ifs <;> rfl
+    rw [AC.acToFG_state]
   have hg : (fgUpdate st release).node.ac.pool = st.node.ac.pool := by
     rw [fgUpdate_eq st release]
     dsimp only

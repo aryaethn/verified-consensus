@@ -2,6 +2,7 @@ module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
@@ -185,8 +186,7 @@ theorem proposal_latestConfirmed (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP)
 
 theorem toFG_latestConfirmed (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP) (t : Time) :
     (AC.acToFG sp A Φ t).1.latestConfirmed = A.latestConfirmed := by
-  unfold AC.acToFG
-  split_ifs <;> rfl
+  rw [AC.acToFG_state]
 
 variable {H : Set (Fin sp.n)} {U : Set (AC.Blk sp.n FGP)}
   {tr : AC.GTrace sp FGP}
@@ -507,8 +507,7 @@ theorem proposal_keeps {Φ : AC.Frm sp.n FGP} (A : AC.ACState sp.n)
 
 theorem toFG_locks (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP) (t : Time) :
     (AC.acToFG sp A Φ t).1.locks = A.locks := by
-  unfold AC.acToFG
-  split_ifs <;> rfl
+  rw [AC.acToFG_state]
 
 /-- **The record and its fast lock across a call**: the call keeps the keepable locks, and leaves
 the record unchanged or names a block of the frame that it wrote, as a result of its update, or

@@ -1,4 +1,7 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Cuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Visit
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.EngineSteps
@@ -1072,7 +1075,7 @@ variable {sp : ACParams}
 
 private theorem tryVote_val {FGP : Type} (self : Fin sp.n) (A : AC.ACState sp.n) (Φ)
     (t : Time) : ∀ e ∈ (AC.tryVote (FGP := FGP) sp self A Φ t).2, e.msg.val = self := by
-  unfold AC.tryVote
+  rw [AC.tryVote_emissions_eq]
   dsimp only
   split_ifs <;> simp
 
@@ -1083,16 +1086,15 @@ theorem emits_val (self : Fin sp.n) (s : (goldilocksNode sp).State)
   cases c with
   | tick =>
     change ∀ e ∈ (AC.acOnTick sp self s Φ t).2, _
-    unfold AC.acOnTick
-    dsimp only
-    split_ifs <;> first | exact tryVote_val _ _ _ _ | simp
+    rw [AC.acOnTick_emissions_eq]
+    split <;> first | exact tryVote_val _ _ _ _ | simp
   | proposal => simp [ACInterface.step]
   | toFG => simp [ACInterface.step]
   | message m => exact tryVote_val _ _ _ _
   | block B => exact tryVote_val _ _ _ _
   | restart =>
     change ∀ e ∈ (AC.acRestart sp self s Φ t).2, _
-    exact fun _ he => False.elim (List.not_mem_nil he)
+    simp only [AC.acRestart_emissions_eq, List.not_mem_nil, false_implies, implies_true]
 
 /-- Every emission of an AC cut of a handler of `self` is a vote of `self`. -/
 theorem emits_val_of_mem_exec (proposer : Nat → Fin sp.n)

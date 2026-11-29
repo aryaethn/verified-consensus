@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVoteTransfer
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
@@ -28,7 +30,7 @@ private theorem cast_time_le {K : Set (Fin sp.n)}
     by_contra ht
     have hguard : ¬ joined sp A t ∨ A.votedSlot = sp.slot t ∨
         sp.ts (sp.slot t) + sp.Δ < t := Or.inr (Or.inr (lt_of_not_ge ht))
-    simp only [tryVote, hguard, ite_true] at h
+    simp only [AC.tryVote_emissions_eq, hguard, ite_true] at h
     exact h rfl
   have hΦ := (frameIn_of_callU hr.toU hy hc.1).1
   obtain ⟨hc, he⟩ := hc
@@ -41,15 +43,7 @@ private theorem cast_time_le {K : Set (Fin sp.n)}
   cases c with
   | tick =>
     change (acOnTick sp y A ℓ.frame (tr.time i)).2 ≠ [] at hne
-    unfold acOnTick at hne
-    dsimp only at hne
-    split at hne
-    · exact absurd rfl hne
-    · change (if tr.time i = sp.ts (sp.slot (tr.time i)) + sp.Δ then
-        tryVote sp y A ℓ.frame (tr.time i) else (A, [])).2 ≠ [] at hne
-      split at hne
-      · exact hv _ _ hne
-      · exact absurd rfl hne
+    exact (AC.acOnTick_vote_phase hne).2.le
   | proposal => exact absurd rfl hne
   | toFG => exact absurd rfl hne
   | message m => exact hv _ _ hne

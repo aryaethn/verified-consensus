@@ -1,5 +1,8 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.EngineSteps
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Restart
@@ -103,8 +106,8 @@ private theorem acOnBlock_voteStep (self : Fin sp.n) (A : ACState sp.n) (Φ : AC
 
 private theorem acRestart_emits_nil (self : Fin sp.n)
     (A : ACState sp.n) (Φ : AC.Frm sp.n FGP) (t : Time) (_ht : 0 ≤ t) :
-    (AC.acRestart sp self A Φ t).2 = [] := by
-  rfl
+    (AC.acRestart sp self A Φ t).2 = [] :=
+  AC.acRestart_emissions_eq self A Φ t
 
 /-- **One vote per call.** A call of the node's AC at `t ≥ 0` other than a restart is a
 `VoteStep`; a restart emits nothing. -/
@@ -118,7 +121,7 @@ theorem step_voteStep (self : Fin sp.n)
   | tick =>
     right
     change VoteStep A (AC.acOnTick sp self A Φ t).1 (AC.acOnTick sp self A Φ t).2 t
-    unfold AC.acOnTick
+    rw [AC.acOnTick_eq_phases]
     dsimp only
     have hr : VoteStep A
         (if t = sp.ts (sp.slot t) + sp.Δ then AC.tryVote sp self A Φ t else (A, [])).1
@@ -140,11 +143,8 @@ theorem step_voteStep (self : Fin sp.n)
   | toFG =>
     right
     change VoteStep A (AC.acToFG sp A Φ t).1 [] t
-    have h : (AC.acToFG sp A Φ t).1.votedSlot = A.votedSlot ∧
-        (AC.acToFG sp A Φ t).1.restartTime = A.restartTime := by
-      unfold AC.acToFG
-      split_ifs <;> exact ⟨rfl, rfl⟩
-    exact ⟨h.2, Or.inl h.1, Nat.zero_le _, fun _ h => absurd h List.not_mem_nil⟩
+    rw [AC.acToFG_state]
+    exact VoteStep.refl A t
   | message m =>
     right
     exact (tryVote_voteStep _ _ _ _).pre
@@ -165,9 +165,7 @@ theorem acOnTick_emits (self : Fin sp.n)
     (h : ((goldilocksNode sp).step self A Φ t .tick).2 ≠ []) :
     t = sp.ts (sp.slot t) + sp.Δ := by
   change (AC.acOnTick sp self A Φ t).2 ≠ [] at h
-  unfold AC.acOnTick at h
-  dsimp only at h
-  split_ifs at h with h₁ h₂ <;> first | exact absurd rfl h | assumption
+  exact (AC.acOnTick_vote_phase h).2
 
 end OneVote
 

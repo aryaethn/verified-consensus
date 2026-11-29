@@ -2,7 +2,6 @@ module
 public import ConsensusLean.Instances.Goldilocks.Spec.AC.Actions
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.RelTrace
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Frame
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 
@@ -37,7 +36,7 @@ theorem acProposal_ancestry (hΦ : FrameOK Φ) {d : DutyHead sp.n FGP (Payload s
     {pay : Payload sp.n} (h : (acProposal sp A Φ t).2 = some (d, pay)) :
     d.start ∈ Φ.tree ∧ Φ.Anc d.start d.head := by
   have anchor_mem (a : ACState sp.n) : getAnchor sp a Φ t ∈ Φ.tree := by
-    exact getAnchor_mem (Frame.forkRoot_mem hΦ) a t
+    exact getAnchor_mem hΦ.rooted.1 a t
   unfold acProposal at h
   split_ifs at h
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)

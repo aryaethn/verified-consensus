@@ -1,4 +1,7 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.QueuePool
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ProvenanceGuard
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.VoteMember
@@ -8,6 +11,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeInventory
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.AttGuard
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Contract.Proposal
 import ConsensusLean.Lemmas.Problem.Constant
 import ConsensusLean.Lemmas.Model.Credentials
@@ -44,7 +48,7 @@ private theorem pool_admit {P : Vote sp.n → Prop} {A : ACState sp.n}
     (h : PoolIn P A) (t : Time) (v : Vote sp.n) (hv : P v) :
     PoolIn P (AC.admitVote sp A t v) := by
   intro s w hw
-  unfold AC.admitVote at hw
+  rw [AC.admitVote_eq] at hw
   split_ifs at hw
   · exact h s w hw
   · exact h s w hw
@@ -96,7 +100,7 @@ private theorem pool_tick {P : Vote sp.n → Prop} (self : Fin sp.n)
     (A : ACState sp.n) (Φ : AC.Frm sp.n FGP) (t : Time) (h : PoolIn P A)
     (he : ∀ e ∈ (AC.acOnTick sp self A Φ t).2, P e.msg) :
     PoolIn P (AC.acOnTick sp self A Φ t).1 := by
-  unfold AC.acOnTick at he ⊢
+  rw [AC.acOnTick_eq_phases] at he ⊢
   dsimp only at he ⊢
   split_ifs at he ⊢
   all_goals first
@@ -112,6 +116,7 @@ theorem restart_pool_inventory (P : Vote sp.n → Prop)
     (self : Fin sp.n) (A : ACState sp.n) (Φ : AC.Frm sp.n FGP) (t : Time)
     (he : ∀ e ∈ (AC.acRestart sp self A Φ t).2, P e.msg) :
     ∀ s, ∀ v ∈ (AC.acRestart sp self A Φ t).1.pool s, P v := by
+  rw [AC.acRestart_state]
   exact fun _ _ hv => False.elim (List.not_mem_nil hv)
 
 /-- **One AC call keeps a vote predicate on the pool**, given it of its message input
@@ -135,8 +140,8 @@ theorem pool_step_inventory (P : Vote sp.n → Prop) (self : Fin sp.n)
     exact h s m (by simpa only [AC.acProposal_pool] using hm)
   | toFG =>
     change PoolIn P (AC.acToFG sp A Φ t).1
-    unfold AC.acToFG
-    split_ifs <;> exact h
+    rw [AC.acToFG_state]
+    exact h
 
 end Pools
 
@@ -274,11 +279,9 @@ private theorem inventory_toFG {io : VoteAuth sp.n binding} {P : Wire sp.n bindi
     Inventory io P (Node.acToFG st t).1 := by
   refine ⟨h.reachable, h.blocks, ?_, h.atts, fun m hm => h.gate m ?_⟩
   · change PoolIn _ (AC.acToFG sp st.ac (frame st) t).1
-    unfold AC.acToFG
-    split_ifs <;> exact h.votes
+    simpa only [AC.acToFG_state] using h.votes
   · change (AC.acToFG sp st.ac (frame st) t).1.mayVote m.slot = true at hm
-    unfold AC.acToFG at hm
-    split_ifs at hm <;> exact hm
+    simpa only [AC.acToFG_state] using hm
 
 private theorem proposal_inventory {P : Wire sp.n binding → Prop} (st : State sp binding)
     (h : Inventory st.voteIO P st.node) (s : Slot) {par : ParentRef} {info : Info}

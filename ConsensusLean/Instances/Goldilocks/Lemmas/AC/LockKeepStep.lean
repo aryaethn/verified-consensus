@@ -1,6 +1,9 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Restart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 
 public section
 
@@ -63,7 +66,7 @@ theorem mem_optimisticConfirmation_of_keep {A : ACState sp.n} (hl : l ∈ A.lock
 theorem mem_updateConfirmation_of_keep {A : ACState sp.n} {s : Nat} (hl : l ∈ A.locks)
     (hk : l.LiveAt sp t) (hB : B ∈ Φ.tree) (hBr : B.root = l.block)
     (hva : Φ.viableAncestor B = B) : l ∈ (updateConfirmation sp A Φ t s).locks := by
-  unfold updateConfirmation
+  rw [updateConfirmation_eq]
   dsimp only
   split
   · exact hl
@@ -75,8 +78,7 @@ theorem mem_updateConfirmation_of_keep {A : ACState sp.n} {s : Nat} (hl : l ∈ 
 
 /-- `ac_to_fg` keeps the locks. -/
 theorem acToFG_locks_eq (A : ACState sp.n) : (acToFG sp A Φ t).1.locks = A.locks := by
-  unfold acToFG
-  split_ifs <;> rfl
+  rw [acToFG_state]
 
 /-! ## The keep lemma with the view that `unlock` reads
 
@@ -142,7 +144,7 @@ theorem mem_acOnTick_of_keep_view (self : Fin sp.n) {A : ACState sp.n} (hl : l �
       unlockTarget sp Φ (mergedVoteView sp A Φ (sp.slot t)) ((sp.slot t : Int) - 1) B = B) :
     l ∈ (acOnTick sp self A Φ t).1.locks := by
   have hv := mem_tryVote_of_keep_view self hl hk hB hBr hva hu
-  unfold acOnTick
+  rw [acOnTick_state_eq_phases]
   dsimp only
   split_ifs <;>
     first

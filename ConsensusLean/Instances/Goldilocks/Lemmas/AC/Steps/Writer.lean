@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Schedule
@@ -29,15 +31,14 @@ variable {FGP : Type} {sp : ACParams} {H : Set (Fin sp.n)}
 
 theorem admitVote_restartTime (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
     (admitVote sp A t v).restartTime = A.restartTime := by
-  unfold admitVote
-  split_ifs <;> rfl
+  rw [admitVote_state]
 
 private theorem optimistic_restartTime (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).restartTime = A.restartTime := by
-  unfold optimisticConfirmation updateLatestConfirmed
+  unfold optimisticConfirmation
   split
   · rfl
-  · split_ifs <;> rfl
+  · rw [updateLatestConfirmed_state]
 
 /-- `try_vote` with the unlock given keeps the restart time. -/
 theorem tryVote_restartTimeWith
@@ -51,11 +52,7 @@ theorem tryVote_restartTimeWith
 
 theorem updateConfirmation_restartTime (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
     (s : Nat) : (updateConfirmation sp A Φ t s).restartTime = A.restartTime := by
-  unfold updateConfirmation updateLatestConfirmed
-  dsimp only
-  split
-  · rfl
-  · split_ifs <;> rfl
+  rw [updateConfirmation_state]
 
 /-- A tick leaves the restart time, with the unlock given. -/
 theorem onTick_restartTimeWith

@@ -1,6 +1,10 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
 
 public section
@@ -187,7 +191,7 @@ theorem LockInv.optimistic {A : ACState sp.n} (h : LockInv U A Φ) (t : Time) :
 open Classical in
 private theorem LockInv.update {A : ACState sp.n} (h : LockInv U A Φ) (t : Time) (s : Nat) :
     LockInv U (updateConfirmation sp A Φ t s) Φ := by
-  unfold updateConfirmation
+  rw [updateConfirmation_eq]
   rcases hC : getConfirmation sp A Φ s with _ | C
   · exact h.of_eq rfl rfl
   · dsimp only
@@ -250,7 +254,7 @@ private theorem LockInv.step {A : ACState sp.n} (h : LockInv U A Φ)
   cases c with
   | tick =>
     change LockInv U (acOnTick sp x A Φ t).1 Φ
-    unfold acOnTick
+    rw [acOnTick_eq_phases]
     dsimp only
     split_ifs
     · exact (h.tryVote hU hΦ hΦU x t).update hU hΦ hΦU _ _
@@ -263,8 +267,7 @@ private theorem LockInv.step {A : ACState sp.n} (h : LockInv U A Φ)
     simpa only [acProposal_state] using h
   | toFG =>
     change LockInv U (acToFG sp A Φ t).1 Φ
-    unfold acToFG
-    split_ifs <;> exact h
+    simpa only [acToFG_state] using h
   | message m =>
     exact LockInv.tryVote hU hΦ hΦU (LockInv.optimistic hU hΦ hΦU
       (h.of_eq (admitVote_keeps_locks _ _ _).1 (admitVote_keeps_locks _ _ _).2) _) _ _
@@ -298,18 +301,14 @@ theorem lockInv_of_reachable {x : Fin sp.n} (hU : Coherent U)
 
 private theorem optimistic_blockStamp (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).blockStamp = A.blockStamp := by
-  unfold optimisticConfirmation updateLatestConfirmed
+  unfold optimisticConfirmation
   split
   · rfl
-  · split_ifs <;> rfl
+  · rw [updateLatestConfirmed_state]
 
 private theorem update_blockStamp (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) (s : Nat) :
     (updateConfirmation sp A Φ t s).blockStamp = A.blockStamp := by
-  unfold updateConfirmation updateLatestConfirmed
-  dsimp only
-  split
-  · rfl
-  · split_ifs <;> rfl
+  rw [updateConfirmation_state]
 
 /-- The duty head of a vote that `try_vote` emits: the walk over the viable vote domain from
 the anchor of a state with the lock invariant, whose block stamps are those of the state
@@ -353,7 +352,7 @@ theorem LockInv.step_emits {A : ACState sp.n} (h : LockInv U A Φ)
   cases c with
   | tick =>
     change EmitOK U Φ t (acOnTick sp x A Φ t).1 (acOnTick sp x A Φ t).2
-    unfold acOnTick
+    rw [acOnTick_eq_phases]
     dsimp only
     split
     · simp only [EmitOK, List.not_mem_nil, IsEmpty.forall_iff, implies_true]
@@ -410,7 +409,7 @@ theorem LockInv.step_readPoint {A : ACState sp.n}
   cases c with
   | tick =>
     change ∀ e ∈ (acOnTick sp x A Φ t).2, LockInv U e.readPoint Φ
-    unfold acOnTick
+    rw [acOnTick_eq_phases]
     dsimp only
     split_ifs
     all_goals first

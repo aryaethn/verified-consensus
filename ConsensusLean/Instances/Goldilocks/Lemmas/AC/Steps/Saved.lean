@@ -1,5 +1,9 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -43,10 +47,11 @@ the other saved results. -/
 private theorem sv_update (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) (s : Nat) :
     (updateConfirmation sp A Φ t s).saved =
       Function.update A.saved s ((getConfirmation sp A Φ s).map Block.root) := by
-  unfold updateConfirmation updateLatestConfirmed; dsimp only
+  rw [updateConfirmation_eq]
+  dsimp only
   split
   · rfl
-  · split_ifs <;> rfl
+  · split_ifs <;> first | rfl | rw [updateLatestConfirmed_state]
 
 /-- One call keeps the saved results, or is a joined tick at `t_{σ} + 6Δ` that writes
 `saved[σ]` with its update's result, or is a restart, which clears them. -/
@@ -94,8 +99,7 @@ private theorem sv_step
   | toFG =>
     left
     change (acToFG sp A Φ t).1.saved = _
-    unfold acToFG
-    split_ifs <;> rfl
+    rw [acToFG_state]
   | message m =>
     left
     change (tryVoteWithM sp wm self L _ Φ t).1.saved = _
@@ -181,7 +185,7 @@ theorem state_after_update (hr : ACLocalRun (goldilocksAC sp FGP) H U tr ini) {x
   have hne : ¬ tr.time i = sp.ts ((j + 1 : Nat) : Int) + sp.Δ := by rw [h6]; intro h; linarith
   rw [post_step hr hx hc, hcall]
   change (acOnTick sp x (tr.state x i) ℓ.frame (tr.time i)).1 = _
-  unfold acOnTick
+  rw [acOnTick_state_eq_phases]
   rw [ite_eq_right (not_not.2 hj)]
   simp only [hsl]
   rw [ite_eq_right hne, ite_eq_left ⟨h6, Nat.succ_pos j⟩, Nat.add_sub_cancel]

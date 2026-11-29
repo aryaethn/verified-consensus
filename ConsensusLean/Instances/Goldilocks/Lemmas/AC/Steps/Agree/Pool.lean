@@ -1,6 +1,9 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Emission
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.AC.Family.Service
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVotes
@@ -45,7 +48,7 @@ private theorem Grow.trans {t : Time} {A₁ A₂ A₃ : ACState sp.n} (h₁ : Gr
 
 private theorem grow_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
     Grow t A (admitVote sp A t v) := by
-  unfold admitVote
+  rw [admitVote_eq]
   split_ifs with h₁ h₂
   · exact Grow.of_eq rfl rfl
   · exact Grow.of_eq rfl rfl
@@ -75,20 +78,18 @@ private theorem grow_blockReceipt (A : ACState sp.n) (t : Time) (B : Blk sp.n FG
 
 private theorem grow_optimistic (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     Grow t A (optimisticConfirmation sp A Φ t) := by
-  unfold optimisticConfirmation updateLatestConfirmed
+  unfold optimisticConfirmation
   split
   · exact Grow.of_eq rfl rfl
-  · split_ifs <;> exact Grow.of_eq rfl rfl
+  · rw [updateLatestConfirmed_state]
+    exact Grow.of_eq rfl rfl
 
 private theorem grow_updateConfirmation (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
     (s : Nat) : Grow t A (updateConfirmationM sp wm A Φ t s) := by
   rw [updateConfirmationM_eq]
   change Grow t A (updateConfirmation sp A Φ t s)
-  unfold updateConfirmation updateLatestConfirmed
-  dsimp only
-  split
-  · exact Grow.of_eq rfl rfl
-  · split_ifs <;> exact Grow.of_eq rfl rfl
+  rw [updateConfirmation_state]
+  exact Grow.of_eq rfl rfl
 
 private theorem grow_tryVote
     {L : Set Lock} (x : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
@@ -123,8 +124,8 @@ private theorem grow_step
   | proposal => exact Grow.of_eq rfl rfl
   | toFG =>
     change Grow t A (acToFG sp A Φ t).1
-    unfold acToFG
-    split_ifs <;> exact Grow.of_eq rfl rfl
+    rw [acToFG_state]
+    exact Grow.of_eq rfl rfl
   | message m =>
     exact ((grow_admitVote _ _ _).trans (grow_optimistic _ _ _)).trans
       (grow_tryVote (wm := wm) _ _ _ _)

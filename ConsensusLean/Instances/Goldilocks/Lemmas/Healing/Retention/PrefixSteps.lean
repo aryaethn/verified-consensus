@@ -1,5 +1,7 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.High
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Quorum
@@ -82,7 +84,7 @@ theorem step_pool_new (self : Fin sp.n) (A : AC.ACState sp.n) (Φ : AC.Frm sp.n 
   cases c with
   | tick =>
     change w ∈ (AC.acOnTick sp self A Φ t).1.pool s at h
-    unfold AC.acOnTick at h
+    rw [AC.acOnTick_state_eq_phases] at h
     dsimp only at h
     split_ifs at h <;> first
       | exact Or.inl h
@@ -92,8 +94,8 @@ theorem step_pool_new (self : Fin sp.n) (A : AC.ACState sp.n) (Φ : AC.Frm sp.n 
     exact Or.inl (by simpa only [AC.acProposal_pool] using h)
   | toFG =>
     change w ∈ (AC.acToFG sp A Φ t).1.pool s at h
-    unfold AC.acToFG at h
-    split_ifs at h <;> exact Or.inl h
+    rw [AC.acToFG_state] at h
+    exact Or.inl h
   | message m => exact absurd rfl (hm m)
   | block B =>
     change w ∈ (AC.tryVote sp self (AC.optimisticConfirmation sp (AC.blockReceipt sp A t B) Φ t)

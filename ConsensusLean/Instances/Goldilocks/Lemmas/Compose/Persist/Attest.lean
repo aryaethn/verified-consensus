@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Client
@@ -46,11 +48,7 @@ theorem acOnTick_votes {FGP : Type} (self : Fin sp.n)
     (ht : t = sp.ts (sp.slot t) + sp.Δ) :
     ((goldilocksAC sp FGP).step self A Φ t .tick).2 ≠ [] := by
   change (AC.acOnTick sp self A Φ t).2 ≠ []
-  unfold AC.acOnTick
-  dsimp only
-  have hc : (t = sp.ts (sp.slot t) + sp.Δ) = True := eq_true ht
-  simp only [hj, not_true_eq_false, hc, ↓reduceIte]
-  unfold AC.tryVote
+  rw [AC.acOnTick_emissions_eq, ite_eq_left ⟨hj, ht⟩, AC.tryVote_emissions_eq]
   dsimp only
   simp only [hm, ↓reduceIte]
   have hΔ : (0 : Int) < sp.Δ := sp.toParams.hΔ

@@ -7,6 +7,8 @@ public import ConsensusLean.Init
 public import ConsensusLean.Instances.Goldilocks.AsChainShape
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Specific
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks.Specific
@@ -16,8 +18,12 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnBlock.Stab
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Proposal.Stable
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart.Specific
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Specific
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Specific
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Stable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVoteTransfer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVotes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ETimeOrder

@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Specific
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Persist
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Nodes
@@ -31,12 +33,13 @@ private def EmitsHeads (t : Time) (r : AC.ACState sp.n × List (AC.Em sp FGP)) :
 
 private theorem tryVote_emitsHeads (x : Fin sp.n) (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FGP)
     (t : Time) : EmitsHeads t (AC.tryVote sp x A Φ t) := by
-  unfold AC.tryVote
+  unfold EmitsHeads
+  rw [AC.tryVote_emissions_eq]
   dsimp only
   split_ifs with h1
-  · simp [EmitsHeads]
-  · simp [EmitsHeads]
-  all_goals try simp only [EmitsHeads, List.not_mem_nil, false_imp_iff, implies_true]
+  · simp
+  · simp
+  all_goals try simp only [List.not_mem_nil, false_imp_iff, implies_true]
   all_goals
     simp only [List.mem_singleton, forall_eq]
     exact ⟨⟨_, rfl, rfl⟩, not_lt.1 (not_or.1 (not_or.1 h1).2).2⟩
@@ -48,7 +51,7 @@ private theorem step_emitsHeads (self : Fin sp.n) (A : AC.ACState sp.n)
   cases c with
   | tick =>
     change EmitsHeads t (AC.acOnTick sp self A Φ t)
-    unfold AC.acOnTick
+    rw [AC.acOnTick_eq_phases]
     dsimp only
     split_ifs
     all_goals first

@@ -1,6 +1,10 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.OnTick.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Stable
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Client
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Locks
@@ -81,8 +85,7 @@ private theorem good_admitVote {A : AC.ACState sp.n} (h : Good R G A) (t : Time)
     Good R G (AC.admitVote sp A t v) := by
   refine ⟨?_, by rw [AC.admitVote_locks_eq]; exact h.2⟩
   have : (AC.admitVote sp A t v).latestConfirmed = A.latestConfirmed := by
-    unfold AC.admitVote
-    split_ifs <;> rfl
+    rw [AC.admitVote_state]
   rw [this]
   exact h.1
 
@@ -102,7 +105,7 @@ private theorem good_optimistic (hΦ : FrameOK Φ) (hD : Down Φ G) {A : AC.ACSt
   have hl := good_addLocks (t := t) (s := sp.slot t)
     (N := {(B.root, true, AC.fastExpiry sp A.locks Φ t (sp.slot t))}) hΦ hD h.2
     (by rintro p rfl; exact (hnew B hsel).2 _)
-  unfold AC.updateLatestConfirmed
+  rw [AC.updateLatestConfirmed_eq]
   split_ifs
   exacts [⟨h.1, hl⟩, ⟨(hnew B hsel).1, hl⟩]
 
@@ -135,7 +138,7 @@ private theorem good_updateConfirmation (hΦ : FrameOK Φ) (hD : Down Φ G) {A :
     (hnew : ∀ C, AC.getConfirmation sp A Φ s = some C →
       R C.root ∧ ∀ D ∈ Φ.tree, Φ.Anc D C → ∀ f e, G ⟨D.root, s, f, e⟩) :
     Good R G (AC.updateConfirmation sp A Φ t s) := by
-  unfold AC.updateConfirmation
+  rw [AC.updateConfirmation_eq]
   dsimp only
   rcases hC : AC.getConfirmation sp A Φ s with _ | C
   · exact h
@@ -149,7 +152,7 @@ private theorem good_updateConfirmation (hΦ : FrameOK Φ) (hD : Down Φ G) {A :
     · first
         | exact h.1
         | (change R (AC.updateLatestConfirmed sp _ Φ C).latestConfirmed
-           unfold AC.updateLatestConfirmed
+           rw [AC.updateLatestConfirmed_eq]
            split_ifs
            exacts [h.1, hR])
     · rintro p (⟨D, hD, rfl⟩ | ⟨D, hD, rfl⟩) <;>
@@ -165,7 +168,7 @@ private theorem good_onTick (hΦ : FrameOK Φ) (hD : Down Φ G) (x : Fin sp.n) {
       AC.getConfirmation sp A Φ (sp.slot t - 1) = some C →
         R C.root ∧ ∀ D ∈ Φ.tree, Φ.Anc D C → ∀ f e, G ⟨D.root, sp.slot t - 1, f, e⟩) :
     Good R G (AC.acOnTick sp x A Φ t).1 := by
-  unfold AC.acOnTick at hopt ⊢
+  rw [AC.acOnTick_eq_phases] at hopt ⊢
   dsimp only at hopt ⊢
   split_ifs at hopt ⊢ with hj ht hu hu
   · exfalso
@@ -182,8 +185,7 @@ private theorem good_proposal {A : AC.ACState sp.n}
 
 private theorem good_toFG {A : AC.ACState sp.n} (h : Good R G A) (t : Time) :
     Good R G (AC.acToFG sp A Φ t).1 := by
-  unfold AC.acToFG
-  split_ifs <;> exact h
+  simpa only [AC.acToFG_state] using h
 
 end Handlers
 

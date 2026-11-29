@@ -3,6 +3,10 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Restart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.RelTrace
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation.Stable
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Specific
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Vote.Stable
 
 public section
 
@@ -31,8 +35,8 @@ variable {sp} {FGP : Type}
 private theorem updateLatestConfirmed_fields (A : ACState sp.n) (Φ : Frm sp.n FGP)
     (C : Blk sp.n FGP) : (updateLatestConfirmed sp A Φ C).pool = A.pool ∧
       (updateLatestConfirmed sp A Φ C).blockStamp = A.blockStamp := by
-  unfold updateLatestConfirmed
-  split_ifs <;> exact ⟨rfl, rfl⟩
+  rw [updateLatestConfirmed_state]
+  exact ⟨rfl, rfl⟩
 
 private theorem optimistic_fields (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).pool = A.pool ∧
@@ -46,17 +50,12 @@ private theorem updateConfirmation_fields (A : ACState sp.n) (Φ : Frm sp.n FGP)
     (s : Nat) : (updateConfirmationM sp wm A Φ t s).pool = A.pool ∧
       (updateConfirmationM sp wm A Φ t s).blockStamp = A.blockStamp := by
   rw [updateConfirmationM_field ACState.pool (fun _ _ => rfl),
-    updateConfirmationM_field ACState.blockStamp (fun _ _ => rfl)]
-  unfold updateConfirmation
-  dsimp only
-  split
-  · exact ⟨rfl, rfl⟩
-  · split_ifs <;> first | exact ⟨rfl, rfl⟩ | exact updateLatestConfirmed_fields _ _ _
+    updateConfirmationM_field ACState.blockStamp (fun _ _ => rfl), updateConfirmation_state]
+  exact ⟨rfl, rfl⟩
 
 theorem admitVote_blockStamp (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
     (admitVote sp A t v).blockStamp = A.blockStamp := by
-  unfold admitVote
-  split_ifs <;> rfl
+  rw [admitVote_state]
 
 /-- The pool invariant of A0.1: the slot-`σ` pool holds slot-`σ` votes, at most two distinct
 ones per validator. -/
@@ -66,7 +65,7 @@ private def PoolOK (p : Nat → List (Vote sp.n)) : Prop :=
 
 private theorem admitVote_poolOK {A : ACState sp.n} (h : PoolOK A.pool) (t : Time)
     (v : Vote sp.n) : PoolOK (admitVote sp A t v).pool := by
-  unfold admitVote
+  rw [admitVote_eq]
   split_ifs with h₁ h₂
   · exact h
   · exact h
@@ -140,8 +139,8 @@ private theorem acOnTick_fields (self : Fin sp.n) (L : Set Lock) (A : ACState sp
 private theorem acToFG_fields (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (PoolOK A.pool → PoolOK (acToFG sp A Φ t).1.pool) ∧
       (acToFG sp A Φ t).1.blockStamp = A.blockStamp := by
-  unfold acToFG
-  split_ifs <;> exact ⟨id, rfl⟩
+  rw [acToFG_state]
+  exact ⟨id, rfl⟩
 
 private theorem acOnMessage_fields (self : Fin sp.n) (L : Set Lock) (A : ACState sp.n)
     (Φ : Frm sp.n FGP) (t : Time) (v : Vote sp.n) :

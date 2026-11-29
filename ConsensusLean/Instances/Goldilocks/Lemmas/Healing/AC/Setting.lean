@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ToFG.Stable
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.AC
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.RelSetting
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.RelSetting
@@ -110,8 +111,7 @@ private theorem rt_step
   | proposal => rfl
   | toFG =>
     change (acToFG sp A Φ t).1.restartTime = _
-    unfold acToFG
-    split_ifs <;> rfl
+    rw [acToFG_state]
   | message m =>
     change (tryVoteWithM sp wm self L _ Φ t).1.restartTime = _
     rw [AC.tryVote_restartTimeWith, rt_optimistic,
