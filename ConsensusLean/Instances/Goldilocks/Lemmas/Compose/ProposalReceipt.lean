@@ -52,27 +52,6 @@ theorem proposal_step_strip_eq_onBlock
   rw [proposal_step_eq_onBlock proposer dg self st t x d p hduty hbuild]
   rfl
 
-/-- An unavailable proposal stutters, emitting only the read-only proposal cut. -/
-theorem proposal_step_none
-    (proposer : Nat → Fin sp.n)
-    (dg : Digest (List (FG.Att sp.n)) (Payload sp.n))
-    (self : Fin sp.n) (st : NodeState (goldilocksAC sp (List (FG.Att sp.n))))
-    (t : Time) (x : Nat)
-    (hduty : Proposes proposer self t)
-    (hbuild : (acProposal st t).2.2 = none) :
-    tickStep proposer dg self st t x .proposal = (st, [(acProposal st t).2.1]) := by
-  simp only [tickStep, ite_eq_left hduty, hbuild, acProposal_state]
-
-/-- Without a proposal duty the step emits no cut and changes no state. -/
-theorem proposal_step_no_duty
-    (proposer : Nat → Fin sp.n)
-    (dg : Digest (List (FG.Att sp.n)) (Payload sp.n))
-    (self : Fin sp.n) (st : NodeState (goldilocksAC sp (List (FG.Att sp.n))))
-    (t : Time) (x : Nat)
-    (hduty : ¬ Proposes proposer self t) :
-    tickStep proposer dg self st t x .proposal = (st, []) := by
-  simp only [tickStep, ite_eq_right hduty]
-
 end Node
 end Consensus.Goldilocks
 
