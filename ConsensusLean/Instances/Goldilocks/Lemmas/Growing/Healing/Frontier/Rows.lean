@@ -1,5 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.Seed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameBase
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ProposalService
@@ -273,7 +274,7 @@ private theorem low_finalized_below (hrun : Growing.GoldilocksRun proposer dg H 
         hx)).2.2.2 S hSt).mono
         (fun X hX => ⟨x, q, tr.time q, hrun.time_nonneg q, fun _ h => hrun.time_mono h.le, hx,
           hX⟩)
-  obtain ⟨hFm, hJm, hFJ, ⟨Bj, hBj, hBjJ, hBjhj⟩, -, -, ⟨Bf, hBf, hBfF⟩⟩ :=
+  obtain ⟨hFm, -, hFJ, -, -, -, ⟨Bf, hBf, hBfF⟩⟩ :=
     Goldilocks.Store.cache_invariants _ _ _ _ hreach
   have hgF : (tr.state y i).fg.Anc (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload)
       (tr.state y i).fg.F := (Goldilocks.Store.accepted_tree _ _ _ _ hreach).2.2.2 _ hFm
@@ -284,9 +285,7 @@ private theorem low_finalized_below (hrun : Growing.GoldilocksRun proposer dg H 
   rcases Healing.Store.fin_pair_self_entry hreach hBf with ⟨he, -⟩ | ⟨W, hW, hWr, hWh, -⟩
   · exact hgen (hBfF.symm.trans he)
   obtain rfl : W = (tr.state y i).fg.F := hcoh.1 hW hFm (hWr.trans hBfF)
-  obtain ⟨E, hE, hEr, -, hcase⟩ := Healing.Store.J_entry_of_reachable hreach hBj
-  obtain rfl : E = (tr.state y i).fg.J := hcoh.1 hE hJm (hEr.trans hBjJ)
-  rcases hcase with hEg | ⟨hEh, -⟩
+  rcases Goldilocks.Store.J_self_entry hreach with ⟨hEg, -⟩ | ⟨hEh, -⟩
   · rw [hEg] at hFJ
     exact hgen (congrArg Block.root (Anc.antisymm hcoh hFJ hgF))
   have h₁ := Healing.h_le_of_store_anc hreach hFJ

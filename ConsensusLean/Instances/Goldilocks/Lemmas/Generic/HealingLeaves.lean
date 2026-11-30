@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Mod
 public import ConsensusLean.Instances.Goldilocks.Spec.FG.Client
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.ChainRows
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Client
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Quorum
@@ -982,18 +983,15 @@ private theorem hj_ge_of_lock_at
   rcases Anc.total hcoh hFB hEB with hFE | hEF
   · have := hjm hFE
     omega
-  · obtain ⟨hFm, hJm, hFJ, ⟨Bj, hBj', hBjJ, hBjhj⟩, -⟩ :=
+  · obtain ⟨hFm, -, hFJ, -⟩ :=
       Goldilocks.Store.cache_invariants _ _ _ _ hR
-    obtain ⟨E', hE', hEr', -, hEg⟩ := Healing.Store.J_entry_of_reachable hR hBj'
-    have hEJ : E'.root = (tr.state y k).fg.J.root := hEr'.trans hBjJ
     have hFh := Healing.h_le_of_store_anc hR hFJ
-    rcases hEg with rfl | ⟨hEh', -⟩
-    · have he := hcoh.1 hE' hJm hEJ
-      rw [← he] at hFJ
+    rcases Goldilocks.Store.J_self_entry hR with ⟨he, -⟩ | ⟨hEh', -⟩
+    · rw [he] at hFJ
       have hFg := Anc.antisymm hcoh hFJ (hgen _ hFm)
       have := hjm (hFg ▸ hgen E hE)
       omega
-    · rw [← hEJ, hEh', hBjhj] at hFh
+    · rw [hEh'] at hFh
       have := Healing.h_le_of_store_anc hR hEF
       omega
 

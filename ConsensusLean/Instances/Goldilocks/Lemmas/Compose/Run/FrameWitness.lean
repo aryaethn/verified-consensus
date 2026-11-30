@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 import ConsensusLean.Instances.Goldilocks.Lemmas.Frame.Ancestry
 
 public section
@@ -44,11 +45,8 @@ theorem viable_of_frozen_witnesses (hr : Node.LocalRun proposer dg H sg tr ini)
   have hΦ : FrameOK (Node.frame (tr.state y i)) := Store.frame_realization _ _ _ _ hR
   have hΦU : (Node.frame (tr.state y i)).tree ⊆ tr.HonestBlocks H := fun X hX => ⟨y, hy, i, hX.1⟩
   have hsU := fg_tree_subset_honest (tr := tr) hy i
-  obtain ⟨-, hJt, hFJ, ⟨Z, hZ, -, hZj⟩, hmax, -⟩ := Store.cache_invariants _ _ _ _ hR
-  have hjm : (tr.state y i).fg.hj < (tr.state y i).fg.hmax := by
-    have := (honest_held_chain hr hy hZ).2.1
-    have := hmax Z hZ
-    omega
+  obtain ⟨-, hJt, hFJ, -⟩ := Store.cache_invariants _ _ _ _ hR
+  have hjm := Healing.Store.hj_lt_hmax_of_reachable hR
   have hJ := J_compatible hr hfg hf hy hsrc hGB hB
   set st := (tr.state y i).fg with hst
   -- `Σ.J` and the finalized root `Σ.F` are compatible with `B`

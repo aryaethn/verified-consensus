@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Invariants
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Order
 
 public section
@@ -56,13 +56,9 @@ theorem guarded_seed_ancestor_candidate (hreach : st.Reachable acp₀)
   have hmono : ∀ {A B : NodeBlock p ACP}, st.Anc A B → (st.σ A.root).h ≤ (st.σ B.root).h :=
     fun h => Healing.h_le_of_store_anc hreach h
   obtain ⟨hfin, hcoh, -, -⟩ := accepted_tree _ _ _ _ hreach
-  obtain ⟨-, hJm, hFJ, ⟨BJ, hBJ, hBJJ, hBJhj⟩, hbound, -⟩ :=
+  obtain ⟨-, hJm, -, -, hbound, -⟩ :=
     cache_invariants _ _ _ _ hreach
-  have hjm : st.hj < st.hmax := by
-    obtain ⟨c, -, -, -, hc⟩ := chain_state_of_chain _ _ _ _ hreach BJ hBJ
-    have := (FG.chain_invariants p.fg _ _ hc).2.2.1
-    have := hbound BJ hBJ
-    omega
+  have hjm := Healing.Store.hj_lt_hmax_of_reachable hreach
   obtain ⟨hPy, hFP⟩ : P ∈ st.tree ∧ st.Anc st.F P := hPt
   have finish : ∀ W ∈ st.tree, st.Anc P W → st.IsViable W → st.toFrame.AncestorCandidate P := by
     intro W hW hPW hv
@@ -109,11 +105,9 @@ theorem guarded_seed_ancestor_candidate (hreach : st.Reachable acp₀)
     · exact finish S hSy hPS (Or.inl hSm.ge)
     · exact finish P hPy .refl (Or.inl (hSm.symm.trans_le (hmono hSP)))
   have hJh : (st.σ st.J.root).h = st.hj := by
-    obtain ⟨E, hE, hEr, -, hcase⟩ := J_entry_hj _ _ hreach hBJ
-    obtain rfl : E = st.J := hcoh.1 hE hJm (hEr.trans hBJJ)
-    rcases hcase with ⟨-, h0⟩ | ⟨h, -⟩
+    rcases J_self_entry hreach with ⟨-, h0⟩ | ⟨h, -⟩
     · omega
-    · exact h.trans hBJhj
+    · exact h
   rcases hhighroot (by omega) hlow with hJP | hPJ
   · apply finish P hPy .refl
     have hm := hmono hJP

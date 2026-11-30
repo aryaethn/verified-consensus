@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameSourceGeometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Window
 import ConsensusLean.Instances.Goldilocks.Lemmas.Frame.Ancestry
 
@@ -120,11 +121,8 @@ theorem held_viable_of_rows (hsrc : RowsAbove tr H G y i (tr.state y i).fg.hj)
   have hΦs : (Node.frame (tr.state y i)).tree ⊆ (tr.state y i).fg.tree := fun X hX => hX.1
   have hsU := fg_tree_subset_honest (tr := tr) hy i
   have hR := fg_reachable hr hy i
-  obtain ⟨-, hJm, -, ⟨Z, hZ, -, hZj⟩, hmax, -⟩ := Store.cache_invariants _ _ _ _ hR
-  have hjm : (tr.state y i).fg.hj < (tr.state y i).fg.hmax := by
-    have := (honest_held_chain hr hy hZ).2.1
-    have := hmax Z hZ
-    omega
+  obtain ⟨-, hJm, -, -, hmax, -⟩ := Store.cache_invariants _ _ _ _ hR
+  have hjm := Healing.Store.hj_lt_hmax_of_reachable hR
   -- a viable held descendant of `B`
   have hW : ∃ W ∈ (tr.state y i).fg.tree, (tr.state y i).fg.Anc B W ∧
       (tr.state y i).fg.IsViable W := by

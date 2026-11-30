@@ -1,6 +1,7 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.OldSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.LeftEntry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.High
@@ -58,10 +59,7 @@ theorem held_high_origin_viable_at
     hp.high_of_anc_at ho ht hle hpH hBs .refl
   obtain ⟨-, hJm, hFJ, ⟨Bj, hBj, hBjJ, hBjhj⟩, hmax, ⟨C, hC, hCh⟩, -⟩ :=
     Store.cache_invariants _ _ _ _ hreach
-  have hjm : (tr.state p c).fg.hj < (tr.state p c).fg.hmax := by
-    have := Store.hj_lt_h hreach hBj
-    have := hmax Bj hBj
-    omega
+  have hjm := Store.hj_lt_hmax_of_reachable hreach
   -- the left entry of a held entry `E` above `B`'s height is compatible with `B`
   have hcmp : ∀ {E W : AC.Blk sp.n (List (FG.Att sp.n))}, E ∈ (tr.state p c).fg.tree →
       ((tr.state p c).fg.σ E.root).Th = E.root → HZ tr H g + 1 ≤ ((tr.state p c).fg.σ E.root).h →

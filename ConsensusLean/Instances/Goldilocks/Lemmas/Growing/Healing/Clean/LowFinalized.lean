@@ -8,6 +8,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Rows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.High
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Finality
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Accountable
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 
 public section
 
@@ -172,7 +173,7 @@ theorem low_finalized_below_origin_at {cm : Time → Finset (Fin sp.n)} {βK : �
     ((Goldilocks.Store.accepted_tree _ _ _ _
       (fg_reachable_at hrun hi0 hlei hx)).2.2.2 B hBt).mono
         (fun X hX => (⟨x, i, tr.time i, hi0, hlei, hx, hX⟩ : X ∈ tr.HonestBlocksAt H))
-  obtain ⟨hFm, hJm, hFJ, ⟨Bj, hBj, hBjJ, hBjhj⟩, -, -, ⟨Bf, hBf, hBfF⟩⟩ :=
+  obtain ⟨hFm, -, hFJ, -, -, -, ⟨Bf, hBf, hBfF⟩⟩ :=
     Goldilocks.Store.cache_invariants _ _ _ _ hreach
   have hgF : (tr.state y m).fg.Anc (sp.toParams.genesisBlock (goldilocksNode sp).genesisPayload)
       (tr.state y m).fg.F := (Goldilocks.Store.accepted_tree _ _ _ _ hreach).2.2.2 _ hFm
@@ -184,9 +185,7 @@ theorem low_finalized_below_origin_at {cm : Time → Finset (Fin sp.n)} {βK : �
   rcases Store.fin_pair_self_entry hreach hBf with ⟨he, -⟩ | ⟨W, hW, hWr, hWh, -⟩
   · exact hgen (hBfF.symm.trans he)
   obtain rfl : W = (tr.state y m).fg.F := hcoh.1 hW hFm (hWr.trans hBfF)
-  obtain ⟨E, hE, hEr, -, hcase⟩ := Store.J_entry_of_reachable hreach hBj
-  obtain rfl : E = (tr.state y m).fg.J := hcoh.1 hE hJm (hEr.trans hBjJ)
-  rcases hcase with hEg | ⟨hEh, -⟩
+  rcases Goldilocks.Store.J_self_entry hreach with ⟨hEg, -⟩ | ⟨hEh, -⟩
   · -- `Σ.J` is genesis, so is `Σ.F ⪯ Σ.J`
     rw [hEg] at hFJ
     exact hgen (congrArg Block.root (Anc.antisymm hcoh hFJ hgF))

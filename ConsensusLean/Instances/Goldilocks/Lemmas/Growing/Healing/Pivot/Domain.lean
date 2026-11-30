@@ -1,6 +1,7 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.RootSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.HighFloor
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.HeldRoots
@@ -198,12 +199,9 @@ theorem held_target_proposal_domain_before_of_sources_covered_at
     · rcases hJB hQ.2 with hJB' | hBJ
       · exact main fun _ _ => hJB'
       -- `B ⪯ Σ.J`: the justified block is a viable descendant, unless it is genesis, below `B`
-      obtain ⟨-, hJm, hFJ, ⟨Bj, hBj, hBjJ, hBjhj⟩, -⟩ :=
+      obtain ⟨-, hJm, hFJ, -⟩ :=
         Store.cache_invariants _ _ _ _ hreach
-      obtain ⟨E, hE, hEr, -, hcase⟩ := Store.J_entry_of_reachable hreach hBj
-      obtain rfl : E = (tr.state p i).fg.J :=
-        (Store.accepted_tree _ _ _ _ hreach).2.1.1 hE hJm (hEr.trans hBjJ)
-      rcases hcase with hg | ⟨hJh, -⟩
+      rcases Goldilocks.Store.J_self_entry hreach with ⟨hg, -⟩ | ⟨hJh, -⟩
       · have hgB : (tr.state p i).fg.Anc (tr.state p i).fg.J B := by
           rw [hg]
           exact (Store.accepted_tree _ _ _ _ hreach).2.2.2 B hBy

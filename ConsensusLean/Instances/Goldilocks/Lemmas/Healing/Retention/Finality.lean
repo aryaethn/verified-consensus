@@ -7,6 +7,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Window
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Service
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FGProjection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.HeldSafety
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 
 public section
 
@@ -304,7 +305,7 @@ theorem viable_head_of_height (hrun : GoldilocksRun proposer dg H tr ini)
     have hsub : (tr.state y i).fg.tree ⊆ tr.HonestBlocks H := fun B hB => ⟨y, hy, i, hB⟩
     have hcoh := (Compose.honest_blocks_coherent hrun.toLocalRun hnc).mono hsub
     have hg := Store.genesis_mem hr
-    obtain ⟨hFm, -, hFJ, ⟨B, hB, hBJ, hBhj⟩, -, -, ⟨Bf, hBf, hBfF⟩⟩ :=
+    obtain ⟨hFm, -, hFJ, -, -, -, ⟨Bf, hBf, hBfF⟩⟩ :=
       Goldilocks.Store.cache_invariants _ _ _ _ hr
     have hgF := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.2.2 _ hFm
     have hgen : (tr.state y i).fg.F.root = sp.toParams.genesisRoot →
@@ -314,10 +315,7 @@ theorem viable_head_of_height (hrun : GoldilocksRun proposer dg H tr ini)
     rcases Store.fin_pair_self_entry hr hBf with ⟨he, -⟩ | ⟨W, hW, hWr, hWh, -⟩
     · exact hgen (hBfF.symm.trans he)
     obtain rfl : W = (tr.state y i).fg.F := hcoh.1 hW hFm (hWr.trans hBfF)
-    obtain ⟨E, hE, hEr, -, hcase⟩ := Store.J_entry_of_reachable hr hB
-    obtain rfl : E = (tr.state y i).fg.J :=
-      hcoh.1 hE (Goldilocks.Store.cache_invariants _ _ _ _ hr).2.1 (hEr.trans hBJ)
-    rcases hcase with hEg | ⟨hEh, -⟩
+    rcases Goldilocks.Store.J_self_entry hr with ⟨hEg, -⟩ | ⟨hEh, -⟩
     · rw [hEg] at hFJ
       exact hgen (congrArg Block.root (Anc.antisymm hcoh hFJ hgF))
     have h₁ := Healing.h_le_of_store_anc hr hFJ

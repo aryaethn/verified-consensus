@@ -1,6 +1,7 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Store
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AgreeSetting
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ConsumeBase
@@ -150,15 +151,8 @@ theorem proposal_crosses {W : NodeBlock P ACP} (hW : W ∈ st.tree)
       X = Y := fun hX hY he => hcoh.1 hX hY he
   have hjh := Healing.Store.hj_lt_h hr hW
   obtain ⟨-, hJm, -, ⟨X, hX, hXJ, hXj⟩, -⟩ := cache_invariants _ _ _ _ hr
-  have hJcase : (st.J = P.genesisBlock acp₀ ∧ st.hj = 0) ∨
-      ((st.σ st.J.root).h = st.hj ∧ (st.σ st.J.root).Th = st.J.root) := by
-    obtain ⟨E, hE, hEr, -, hcase⟩ := Goldilocks.Store.J_entry_hj _ _ hr hX
-    obtain rfl : E = st.J := hroot hE hJm (hEr.trans hXJ)
-    rcases hcase with ⟨he, h0⟩ | ⟨h1, h2⟩
-    · exact Or.inl ⟨he, hXj ▸ h0⟩
-    · exact Or.inr ⟨h1.trans hXj, h2⟩
   have hJ : (st.σ st.J.root).h = st.hj ∧ (st.σ st.J.root).Th = st.J.root := by
-    rcases hJcase with ⟨-, h0⟩ | h
+    rcases Goldilocks.Store.J_self_entry hr with ⟨-, h0⟩ | h
     · omega
     · exact h
   have hWT : (st.σ W.root).Th = st.J.root :=
