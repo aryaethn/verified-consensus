@@ -8,7 +8,6 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Prov
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Chains
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Origin
-import all ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
 import ConsensusLean.Lemmas.Tactic.Linarith
 @[expose] public section
 
@@ -101,7 +100,9 @@ theorem origin_label
     rw [ht] at hi
     change 4 * 3 * (s : Int) + 6 * 3 ≤ 41 at hi
     omega
-  · obtain ⟨ℓ', A, hpt, -, h34, -⟩ := AC.optimistic_seats hrun' hx hO rfl
+  · obtain ⟨ℓ', A, hpt, hslot, hsel, -⟩ := hO
+    have h34 := AC.optimisticSelect_pass hsel
+    rw [hslot] at h34
     have hsub : AC.optimisticVoters _ A ℓ'.frame s C ⊆ H S := by
       rintro u ⟨v, hv, rfl, -⟩
       by_contra hvH

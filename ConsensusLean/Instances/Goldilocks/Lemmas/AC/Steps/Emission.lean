@@ -30,10 +30,6 @@ private def VoteSpec (x : Fin sp.n) (Φ : Frm sp.n FGP) (t : Time) (e : Em sp FG
       (Φ.viableTree (voteDomain sp e.readPoint Φ e.msg.slot))
       (mergedVoteView sp e.readPoint Φ e.msg.slot) ((e.msg.slot : Int) - 1)).root
 
-private theorem updateLatestConfirmed_blockStamp (A : ACState sp.n) (Φ : Frm sp.n FGP)
-    (C : Blk sp.n FGP) : (updateLatestConfirmed sp A Φ C).blockStamp = A.blockStamp := by
-  rw [updateLatestConfirmed_state]
-
 theorem optimistic_blockStamp (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).blockStamp = A.blockStamp := by
   rw [optimisticConfirmation_state]

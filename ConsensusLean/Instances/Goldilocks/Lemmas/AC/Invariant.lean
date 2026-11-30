@@ -31,12 +31,6 @@ section Fields
 
 variable {sp} {FGP : Type}
 
-private theorem updateLatestConfirmed_fields (A : ACState sp.n) (Φ : Frm sp.n FGP)
-    (C : Blk sp.n FGP) : (updateLatestConfirmed sp A Φ C).pool = A.pool ∧
-      (updateLatestConfirmed sp A Φ C).blockStamp = A.blockStamp := by
-  rw [updateLatestConfirmed_state]
-  exact ⟨rfl, rfl⟩
-
 private theorem optimistic_fields (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).pool = A.pool ∧
       (optimisticConfirmation sp A Φ t).blockStamp = A.blockStamp := by

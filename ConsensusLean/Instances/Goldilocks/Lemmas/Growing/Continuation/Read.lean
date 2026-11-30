@@ -198,8 +198,6 @@ theorem seeded_effective_record_mono_at (hrun : Growing.GoldilocksRun proposer d
       (hinv.caches y (q + 1) t' (ht₁.trans (ht₀.trans htt)) hq1 ht'b hy'
         (let ⟨c, hc, h⟩ := hcall; ⟨c, by omega, h⟩)).1 hO
 
-private theorem catchUp_eq : Regimes.catchUp sp = 18 * sp.Δ := rfl
-
 /-- The latest view at a time `t ≥ 0` of slot at least one is a natural label `L`, the slot of
 `t` or the one before, with `t_L + Δ ≤ t < t_L + 6Δ`. -/
 private theorem latest_label_at {A : AC.ACState sp.n} {Φ : AC.Frm sp.n (List (FG.Att sp.n))}
