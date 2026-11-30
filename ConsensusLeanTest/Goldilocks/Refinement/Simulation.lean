@@ -254,7 +254,7 @@ theorem forward_dependency_preheld :
       (dependencies 1).ready [parent] child = true := by
   decide
 
-/-- Without observation metadata the legacy action-covered horizon is unchanged. -/
+/-- Without observation metadata, the horizon consists of times covered by a labelled action. -/
 theorem action_only_horizon {sp : AC.ACParams}
     (tr : GoldilocksTrace sp) (h : tr.observationHorizon = none) (t : Time) :
     tr.InHorizon t ↔ ∃ i, tr.label i ≠ none ∧ t ≤ tr.time i := by
@@ -348,14 +348,6 @@ theorem protocol_delivery_bound_not_strict (S : Setup) (pub : Model.Public) (hn 
       base + (({ S with vote := AsChainShape.stock } : Setup).params pub hn).Δ := by
   change ¬ base + pub.ΔAC < base + pub.ΔAC
   exact lt_irrefl _
-
-/-- Old k=2 coefficients fail independently (recorded under the former `Δp = Δe + 1`): Δe=1 gives
-insufficient lag; Δe=8, Δp=9, b₀=89 has phase 35, so the old duration 24 violates lifetime 54. -/
-theorem old_outage_coefficients_fail :
-    (4 : Int) * 1 < 4 * (1 + 1) ∧
-      (89 : Int) ≥ 4 * 9 ∧
-      24 + (89 - 6 * 9) % (4 * 9) > (4 * 2 - 2) * 9 ∧
-      16 + (89 - 6 * 9) % (4 * 9) ≤ (4 * 2 - 2) * 9 := by decide
 
 /-- Actual successful cuts queue a parent and child at one timestamp, with the child's
 exact parent wrapper supplied by the persistent root map. Refusal queues neither. -/

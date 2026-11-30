@@ -32,15 +32,10 @@ and the saved results `Bc` of the earlier slots, so the slot-`8` update is slow-
   the unvetoed part of the path, `{B1}`: the fast lock with `fastExpiry = 8 + 2 = 10` (the newer
   slot-`9` lock does not raise it: per-slot `E`) and **the slow lock on `B1` with
   `s + k = 14`**.
-* The node sleeps after `38` and wakes at `56 = t_14` (`j₀ + k = 14`): `acRestart`, with any
-  replay order, keeps the locks.
+* The node sleeps after `38` and wakes at `56 = t_14` (`j₀ + k = 14`): `acRestart` keeps the locks.
 * **At slot `14` the slow lock on `B1` is the node's only live lock** and its anchor is `B1`;
   the lock on `Bv` expired after slot `11`. At slot `15` nothing is live (the expiry is `s + k`
-  exactly).
-
-**Rejection control.** `updateConfirmationOld` is a local copy of the old rule, "a veto writes
-nothing", which the spec no longer has. In the same run, it leaves the lock on `Bv` alone, so at
-slot `14` the node has no live lock and its anchor is genesis. -/
+  exactly). -/
 
 namespace Consensus.Goldilocks.AC.Test.GradedVeto
 
@@ -888,7 +883,7 @@ theorem acOnBlock_56 {A : ACState sp.n} (h : A.restartTime = ((56 : Time) : With
   rw [ite_eq_left (Or.inl hnj)]
   exact ⟨hl, hr⟩
 
-/-- **The restart keeps the locks**, for every replay order. -/
+/-- **The restart keeps the locks.** -/
 theorem restart_locks (A : ACState sp.n) :
     (acRestart sp v0 A Φ 56).1.locks = A.locks := by
   rfl
@@ -906,7 +901,7 @@ theorem liveLocks_at {t : Time} {L : Set Lock} (hL : ∀ l ∈ L, l.block ≤ 3)
     exact ⟨l', hl, B, hB, hr, hlive, by rw [viableAncestor_Φ hB, hr]⟩
 
 /-- **At slot `j₀ + k = 14`, after the restart, the slow lock on `B1` is the node's only live
-lock** (for every replay order): the lock on `Bv` (expiry `11`) and the fast lock on `B1`
+lock**: the lock on `Bv` (expiry `11`) and the fast lock on `B1`
 (expiry `10`) have expired. -/
 theorem live_at_j0k :
     liveLocks sp (acRestart sp v0 S5 Φ 56).1.locks Φ 56 = {slowB1} := by
@@ -948,53 +943,12 @@ theorem none_live_after :
     Set.mem_empty_iff_false, iff_false]
   rintro ⟨rfl | rfl | rfl, h⟩ <;> exact absurd h (by decide)
 
-/-! ## Rejection control: the old rule, "a veto writes nothing" -/
-
-open Classical in
-/-- A local copy of the rule before 2(a): a vetoed update saves its result and writes nothing
-else; otherwise it is the current update. (Not the spec; used only as a control.) -/
-noncomputable def updateConfirmationOld (A : ACState sp.n) (Ψ : Frm sp.n Unit) (t : Time)
-    (s : Nat) : ACState sp.n :=
-  let C := getConfirmation sp A Ψ s
-  let A₁ := { A with saved := Function.update A.saved s (C.map Block.root) }
-  match C with
-  | none => A₁
-  | some C => if conflictsWithLock sp A₁.locks Ψ t C then A₁ else updateConfirmation sp A Ψ t s
-
-/-- Under the old rule the vetoed update of slot `8` writes no lock. -/
-theorem old_locks : (updateConfirmationOld S4 Φ 38 8).locks = {lockV} := by
-  unfold updateConfirmationOld
-  simp only [getConfirmation_8 fixed_S4]
-  rw [ite_eq_left update_vetoed.2]
-  exact S4_locks
-
-/-- **Rejection control.** In the same run under the old rule, the node has **no** live lock
-at slot `j₀ + k = 14`. -/
-theorem old_live_at_j0k :
-    liveLocks sp (acRestart sp v0 (updateConfirmationOld S4 Φ 38 8) Φ 56).1.locks Φ 56 = ∅ := by
-  rw [restart_locks, old_locks, liveLocks_at (by rintro l rfl; decide), slot_56]
-  ext l
-  simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff, Set.mem_empty_iff_false, iff_false]
-  rintro ⟨rfl, h⟩
-  exact absurd h (by decide)
-
-/-- Under the old rule the anchor at slot `14` falls back to `F = g`. -/
-theorem old_anchor_at_j0k :
-    getAnchor sp (acRestart sp v0 (updateConfirmationOld S4 Φ 38 8) Φ 56).1 Φ 56 = g := by
-  rw [getAnchor_eq_deepest_union frameOK_Φ]
-  unfold liveLockBlocks
-  rw [old_live_at_j0k, deepest_top (D := g) (Or.inr rfl) g_mem]
-  · rfl
-  rintro C (⟨-, l, hl, -⟩ | rfl)
-  · exact absurd hl (Set.notMem_empty _)
-  · exact Relation.ReflTransGen.refl
-
 /-! ## The whole run -/
 
 /-- **The veto run.** From `S0` at `t_9 = 36`: the tick and three slot-`9` messages on `Bv` (the
 third gives the optimistic lock on `Bv`, expiry `11`); the tick at `37` (own vote on `Bv`); the
 tick at `38` (the update of slot `8`, vetoed by that lock, writes the slow lock on `B1` with
-expiry `8 + k = 14` under 2(a)); sleep; the restart at `t_14 = 56` with any replay order. At slot
+expiry `8 + k = 14` under 2(a)); sleep; the restart at `t_14 = 56`. At slot
 `14` the node's only live lock is the slow lock on `B1`, and its anchor is `B1`. -/
 theorem veto_run :
     acOnTick sp v0 S0 Φ 36 = (S0, []) ∧

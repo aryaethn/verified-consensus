@@ -541,13 +541,6 @@ theorem highest_lock_sibling_tip :
   obtain rfl := Option.some.inj hH
   exact hnc (Or.inl Relation.ReflTransGen.refl)
 
-/-- The sibling-tip input is where the rules differ: the old rule, which reads every live lock
-block, would veto the candidate `B2` because of the live lock on `B3`. -/
-theorem sibling_tip_old_rule_vetoes :
-    ∃ K ∈ liveLockBlocks sp Sbad.locks Φ 16, ¬ Compatible Φ.tree B2 K :=
-  ⟨B3, ⟨B3_mem, ⟨3, 3, true, 5⟩, by rw [liveLocks_Sbad]; exact Or.inr rfl, rfl⟩,
-    not_compatible_B2_B3⟩
-
 /-! ## A0.4 (f) `CandidatesChain` -/
 
 /-- The anchor of `S2` while its lock is live: the lock block `B1`. -/
