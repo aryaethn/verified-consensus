@@ -30,13 +30,6 @@ private def Tracks (Λ : Record) (atts : List (Att n)) : Prop :=
 private theorem tracks_empty : Tracks empty ([] : List (Att n)) := by
   simp [Tracks]
 
-/-- The fold of `finalityPair` returns its start or an element of the list. -/
-private theorem foldl_newest_mem {l : List (Nat × Nat)} {o : Option (Nat × Nat)} {p : Nat × Nat}
-    (h : l.foldl (fun acc p => match acc with
-      | none => some p
-      | some r => if r.1 < p.1 then some p else some r) o = some p) : o = some p ∨ p ∈ l := by
-  exact Consensus.Goldilocks.FG.Record.foldl_newest_mem_or_initial h
-
 /-- The finality pair of an entry state is permitted and below its height. -/
 private theorem finalityPair_spec {Λ : Record} {σe : ChainState n}
     (hσ : σe.hj < σe.h ∧ ∀ p ∈ σe.pending, p.1 < σe.h) {p : Nat × Nat}
@@ -45,7 +38,7 @@ private theorem finalityPair_spec {Λ : Record} {σe : ChainState n}
   split_ifs at hp with hb hper
   · cases hp
     exact ⟨hper, hσ.1⟩
-  · rcases foldl_newest_mem hp with h | h
+  · rcases foldl_newest_mem_or_initial hp with h | h
     · cases h
     · rw [List.mem_filter, decide_eq_true_iff] at h
       exact ⟨h.2, hσ.2 p h.1⟩

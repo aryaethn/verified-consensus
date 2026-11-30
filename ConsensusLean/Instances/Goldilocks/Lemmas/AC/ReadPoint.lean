@@ -46,17 +46,8 @@ theorem tryVote_readPoint_locks_eq {x : Fin sp.n} {A : ACState sp.n}
     e.readPoint.locks = if 0 < sp.slot t then
       unlock sp A.locks Φ t ((sp.slot t : Int) - 1) (mergedVoteView sp A Φ (sp.slot t))
       else A.locks := by
-  unfold tryVote at he
-  dsimp only at he
-  split_ifs at he with h1 h2 h3
-  · simp at he
-  · simp at he
-  all_goals try simp only [List.not_mem_nil] at he
-  all_goals
-    rw [List.mem_singleton] at he
-    subst he
-    split_ifs
-    rfl
+  apply tryVote_readPoint_locks_eqWith (wm := WriteMode.parent sp)
+  rwa [tryVoteWithM_parent, ← tryVote_eq_tryVoteWith]
 
 /-- The input of the `try_vote` that emits an honest vote, with the unlock given, the receipt's
 optimistic check at the writes of `wm`: the cast's vote branch (`voteBranchAt_inputU`). -/
