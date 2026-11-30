@@ -23,7 +23,7 @@ Reference snapshots that no target builds or checks (an earlier Goldilocks Lean 
 | `Lemmas/{Problem,Model,Blocks,Shape}/` | Derived definitions, lemmas, canonical runs and witnesses. |
 | `Proofs/<M>/Main.lean` | Milestones: `Behaviour`, `RegimesRealizable`, `Faithful`. |
 | `Main.lean` | `ShapeObligations.correct` and `ShapeObligations.activeService`. |
-| `Instances/<P>/{Spec,Statements}/` | Goldilocks (`Spec/`: what the endpoint statement reaches; `Statements/Obligations`: the endpoint). |
+| `Instances/<P>/{Spec,Statements}/` | Goldilocks (`Spec/`: what the endpoint statement reaches; `Statements/Obligations`: the endpoint) and EpbsGoldilocks (`Spec/`: the ePBS available chain on the reused Goldilocks node; `Statements/`: G4 and G5). |
 | `Instances/<P>/Milestones/` | Goldilocks milestone vocabulary and statements, not on the trusted surface. |
 | `Instances/<P>/Lemmas/{X,Growing/X}/` | `Lemmas/X`: a fixed honest set `H : Set`, or the engine level; `Lemmas/Growing/X`: a time-indexed honest set `H : Time → Set`, lifted from the fixed-set lemmas by `upTo`/`retain`. `Lemmas/Growing/Continuation` (the side property `GoldilocksContinues`) is a layer of its own that only the continuation milestone and the tests import. |
 | `Examples/Shape/` | Shape examples, not on the trusted surface: Bft, Streamlet, Tendermint as contract values. |
@@ -47,6 +47,7 @@ overlap); `allow` lists the layers it may import, written out in full:
 | `Examples` (Shape examples, untrusted) | Init, ToMathlib, Core, Spec |
 | `Instances.Goldilocks.*` (one layer per component and level: `Spec.{Common,FG,Frame,Trace,FGStore,AC,GoldilocksAC,Node,Run}`; `Spec.AC` (the generic AC interface) and `Spec.GoldilocksAC` (the Goldilocks AC) are separate layers that share the directory `Spec/AC`, with explicit module prefixes, `AsChainShape`, `Statements.*`, `Lemmas.*`, `Proofs.<M>`, `Main`) | its row in `scripts/boundaries.toml`: no FG layer imports an AC layer and no AC layer an FG layer; `Statements.FG` reaches only the chain-level FG |
 | `Instances.Goldilocks.Lemmas.{Simulation,Obligations}` | its row above, including `Lemmas.Healing` for finite regime consumers and healing/final adapters; Healing cannot import either, and Simulation cannot import Obligations |
+| `Instances.EpbsGoldilocks.*` (`Spec`, `Statements` (both protected), `Milestones.Statements`, `Lemmas`, `Proofs.<M>`) | its row in `scripts/boundaries.toml`: each the one below plus the Goldilocks `Spec.{Common,FG,Frame,FGStore,AC,GoldilocksAC,Node}` layers; no Goldilocks Lemmas, Proofs, Milestones, `Spec.Run` or `AsChainShape`, and no Goldilocks layer imports an EpbsGoldilocks one |
 | `Solution` | every generic layer and the closure of each finished instance milestone (today `Instances.Goldilocks.Proofs.FGSafety`, `Instances.Goldilocks.Proofs.ACBase`, `Instances.Goldilocks.Proofs.ACSteps`, `Instances.Goldilocks.Proofs.FGStore`, `Instances.Goldilocks.Proofs.ComposeAnyAC` and `Instances.Goldilocks.Proofs.Growing.Obligations`, with `Instances.Goldilocks.Lemmas.Healing`) |
 | `Test` (`ConsensusLeanTest`) | everything above; library roots, import-only aggregates, `import all` |
 

@@ -1394,3 +1394,92 @@ edit."Fx/Lemmas/M.lean" = [['public import Fx.Lemmas.L', "public import Fx.Lemma
 edit."boundaries.toml" = [['''prefixes = ["Fx.Lemmas"]
 sorry = true''', '''prefixes = ["Fx.Lemmas.L", "Fx.Lemmas.M", "Fx.Lemmas.N"]
 sorry = false''']]
+
+# Two protocol instances (Goldilocks and EpbsGoldilocks in scripts/boundaries.toml): the second instance's protected
+# Spec reuses the first one's Spec but never its Lemmas, and no layer of the first instance imports the second.
+[InstanceSpecRejectsOtherLemmas]
+expect = "FAIL[import] Fx.InstG.Lemmas.L (layer InstG.Lemmas) imported by Fx.InstE.Spec.A (layer InstE.Spec)"
+files."Fx/InstG/Spec/A.lean" = "module\npublic import Fx.Spec.A\npublic def g : Nat := 0\n"
+files."Fx/InstG/Lemmas/L.lean" = "module\npublic import Fx.InstG.Spec.A\npublic theorem gl : g = 0 := rfl\n"
+files."Fx/InstE/Spec/A.lean" = "module\npublic import Fx.InstG.Spec.A\npublic import Fx.InstG.Lemmas.L\npublic def e : Nat := g\n"
+edit."Fx.lean" = [['public import Fx.Init', "public import Fx.Init\npublic import Fx.InstG.Spec.A\npublic import Fx.InstG.Lemmas.L\npublic import Fx.InstE.Spec.A"]]
+edit."boundaries.toml" = [['''[[layer]]
+name = "Main"''', '''[[layer]]
+name = "InstG.Spec"
+prefixes = ["Fx.InstG.Spec"]
+allow = ["Init", "ToMathlib", "Spec"]
+protected = true
+expose = true
+[[layer]]
+name = "InstG.Lemmas"
+prefixes = ["Fx.InstG.Lemmas"]
+allow = ["Init", "ToMathlib", "Spec", "Statements", "Lemmas", "InstG.Spec"]
+sorry = true
+[[layer]]
+name = "InstE.Spec"
+prefixes = ["Fx.InstE.Spec"]
+allow = ["Init", "ToMathlib", "Spec", "InstG.Spec"]
+protected = true
+expose = true
+[[layer]]
+name = "Main"'''], ['trusted_paths = ["Fx/Init.lean", "Fx/ToMathlib", "Fx/Spec", "Fx/Statements"]',
+  'trusted_paths = ["Fx/Init.lean", "Fx/ToMathlib", "Fx/Spec", "Fx/Statements", "Fx/InstG/Spec", "Fx/InstE/Spec"]'],
+  ['"Main", "Sol"]', '"Main", "Sol", "InstG.Spec", "InstG.Lemmas", "InstE.Spec"]']]
+
+[InstanceRejectsLaterInstance]
+expect = "FAIL[import] Fx.InstE.Spec.A (layer InstE.Spec) imported by Fx.InstG.Lemmas.L (layer InstG.Lemmas)"
+files."Fx/InstG/Spec/A.lean" = "module\npublic import Fx.Spec.A\npublic def g : Nat := 0\n"
+files."Fx/InstE/Spec/A.lean" = "module\npublic import Fx.InstG.Spec.A\npublic def e : Nat := g\n"
+files."Fx/InstG/Lemmas/L.lean" = "module\npublic import Fx.InstE.Spec.A\npublic theorem gl : e = 0 := rfl\n"
+edit."Fx.lean" = [['public import Fx.Init', "public import Fx.Init\npublic import Fx.InstG.Spec.A\npublic import Fx.InstG.Lemmas.L\npublic import Fx.InstE.Spec.A"]]
+edit."boundaries.toml" = [['''[[layer]]
+name = "Main"''', '''[[layer]]
+name = "InstG.Spec"
+prefixes = ["Fx.InstG.Spec"]
+allow = ["Init", "ToMathlib", "Spec"]
+protected = true
+expose = true
+[[layer]]
+name = "InstG.Lemmas"
+prefixes = ["Fx.InstG.Lemmas"]
+allow = ["Init", "ToMathlib", "Spec", "Statements", "Lemmas", "InstG.Spec"]
+sorry = true
+[[layer]]
+name = "InstE.Spec"
+prefixes = ["Fx.InstE.Spec"]
+allow = ["Init", "ToMathlib", "Spec", "InstG.Spec"]
+protected = true
+expose = true
+[[layer]]
+name = "Main"'''], ['trusted_paths = ["Fx/Init.lean", "Fx/ToMathlib", "Fx/Spec", "Fx/Statements"]',
+  'trusted_paths = ["Fx/Init.lean", "Fx/ToMathlib", "Fx/Spec", "Fx/Statements", "Fx/InstG/Spec", "Fx/InstE/Spec"]'],
+  ['"Main", "Sol"]', '"Main", "Sol", "InstG.Spec", "InstG.Lemmas", "InstE.Spec"]']]
+
+# Control for both: the second instance's Spec reuses the first one's Spec.
+[InstanceSpecReusesOtherSpec]
+files."Fx/InstG/Spec/A.lean" = "module\npublic import Fx.Spec.A\npublic def g : Nat := 0\n"
+files."Fx/InstG/Lemmas/L.lean" = "module\npublic import Fx.InstG.Spec.A\npublic theorem gl : g = 0 := rfl\n"
+files."Fx/InstE/Spec/A.lean" = "module\npublic import Fx.InstG.Spec.A\npublic def e : Nat := g\n"
+edit."Fx.lean" = [['public import Fx.Init', "public import Fx.Init\npublic import Fx.InstG.Spec.A\npublic import Fx.InstG.Lemmas.L\npublic import Fx.InstE.Spec.A"]]
+edit."boundaries.toml" = [['''[[layer]]
+name = "Main"''', '''[[layer]]
+name = "InstG.Spec"
+prefixes = ["Fx.InstG.Spec"]
+allow = ["Init", "ToMathlib", "Spec"]
+protected = true
+expose = true
+[[layer]]
+name = "InstG.Lemmas"
+prefixes = ["Fx.InstG.Lemmas"]
+allow = ["Init", "ToMathlib", "Spec", "Statements", "Lemmas", "InstG.Spec"]
+sorry = true
+[[layer]]
+name = "InstE.Spec"
+prefixes = ["Fx.InstE.Spec"]
+allow = ["Init", "ToMathlib", "Spec", "InstG.Spec"]
+protected = true
+expose = true
+[[layer]]
+name = "Main"'''], ['trusted_paths = ["Fx/Init.lean", "Fx/ToMathlib", "Fx/Spec", "Fx/Statements"]',
+  'trusted_paths = ["Fx/Init.lean", "Fx/ToMathlib", "Fx/Spec", "Fx/Statements", "Fx/InstG/Spec", "Fx/InstE/Spec"]'],
+  ['"Main", "Sol"]', '"Main", "Sol", "InstG.Spec", "InstG.Lemmas", "InstE.Spec"]']]

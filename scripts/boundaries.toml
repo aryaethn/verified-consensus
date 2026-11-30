@@ -30,7 +30,8 @@ init_exempt = ["ConsensusLean.ToMathlib", "ConsensusLeanTest.ReviewGuard"]
 # <parent>.<M>.Main (Main may import every Proofs.<M>.Main; Proofs.<N>.Main only by an exception). A parent
 # inside another parent's directory (the growing-fault milestones, Proofs.Growing.<M>) owns its own <M>.
 milestone_parents = ["ConsensusLean.Proofs", "ConsensusLean.Instances.Goldilocks.Proofs",
-                     "ConsensusLean.Instances.Goldilocks.Proofs.Growing"]
+                     "ConsensusLean.Instances.Goldilocks.Proofs.Growing",
+                     "ConsensusLean.Instances.EpbsGoldilocks.Proofs"]
 # No umbrella imports: import the modules you need. `Mathlib.Tactic` imports every tactic and the theory they
 # need (2.1 s and 3.3 GB to load against 0.9 s and 1.5 GB for `Mathlib.Tactic.Common`, which `Init` provides);
 # import the tactic modules a file uses, such as `Mathlib.Tactic.Linarith` or `Mathlib.Tactic.FinCases`.
@@ -1105,6 +1106,75 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
          "Instances.Goldilocks.Milestones.Spec.WriteModes"]
 about = "composition of the Goldilocks milestones"
 
+# ePBS Goldilocks: the Goldilocks node reused with the ePBS available chain as one more NodeAC. Its Spec reaches
+# the Goldilocks Spec layers up to Node (clock, views, frame, FG store, node handlers) and nothing of Goldilocks
+# Spec.Run, AsChainShape, Statements, Milestones, Lemmas or Proofs; no Goldilocks layer allows an EpbsGoldilocks one.
+# Spec and Statements (G4, G5) are protected; the economics statements (G1-G3) are the untrusted Milestones layer.
+[[layer]]
+name = "Instances.EpbsGoldilocks.Spec"
+prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Spec"]
+expose = true
+protected = true
+allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node"]
+about = "ePBS objects, refined status walk, confirmation, settlement, the epbsAC NodeAC, the L1 family and its readers"
+
+[[layer]]
+name = "Instances.EpbsGoldilocks.Statements"
+prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Statements"]
+expose = true
+protected = true
+allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "Statements", "Instances.EpbsGoldilocks.Spec"]
+about = "ePBS Goldilocks protocol statements: G4 correctness and inclusion, G5 payload availability"
+
+[[layer]]
+name = "Instances.EpbsGoldilocks.Milestones.Statements"
+prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements"]
+expose = true
+sorry = false
+allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "Statements", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements"]
+about = "untrusted milestone layer: ePBS builder and proposer economics (G1-G3)"
+
+[[layer]]
+name = "Instances.EpbsGoldilocks.Lemmas"
+prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas"]
+sorry = true
+allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "Statements", "Lemmas", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
+         "Instances.EpbsGoldilocks.Milestones.Statements"]
+about = "ePBS proof support: counts, merged split, status selection, available prefix, settlement"
+
+[[layer]]
+name = "Instances.EpbsGoldilocks.Proofs.PaymentNonInterference"
+prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Proofs.PaymentNonInterference"]
+sorry = true
+allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "Statements", "Lemmas", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
+         "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas"]
+about = "ePBS Goldilocks milestone"
+
+[[layer]]
+name = "Instances.EpbsGoldilocks.Proofs.WaitingNoReleaseNoCharge"
+prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Proofs.WaitingNoReleaseNoCharge"]
+sorry = true
+allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "Statements", "Lemmas", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
+         "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas"]
+about = "ePBS Goldilocks milestone"
+
 [[layer]]
 name = "Examples"
 prefixes = ["ConsensusLean.Examples"]
@@ -1184,7 +1254,11 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
          "Examples", "Solution",
          "Instances.Goldilocks.Milestones.Spec.WriteModes",
          "Instances.Goldilocks.Milestones.Statements.Generic",
-         "Instances.Goldilocks.Lemmas.Generic"]
+         "Instances.Goldilocks.Lemmas.Generic",
+         "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
+         "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas",
+         "Instances.EpbsGoldilocks.Proofs.PaymentNonInterference",
+         "Instances.EpbsGoldilocks.Proofs.WaitingNoReleaseNoCharge"]
 may_import_roots = true
 may_import_all = true
 about = "tests, review pins (ReviewAxioms, ReviewGuard) and the cited-name index"
@@ -1206,8 +1280,9 @@ about = "tests, review pins (ReviewAxioms, ReviewGuard) and the cited-name index
 # Module prefixes where a `Proofs` component is allowed (check-decls exempts definitions in modules with a
 # `Proofs` component from reaches-opaque: sound only where no trusted module can reach them, which
 # check-boundaries.py checks). The plan's milestone proofs, `ConsensusLean/Proofs/<M>/` and
-# `ConsensusLean/Instances/Goldilocks/Proofs/<M>/`.
-proofs_component_prefixes = ["ConsensusLean.Proofs", "ConsensusLean.Instances.Goldilocks.Proofs"]
+# `ConsensusLean/Instances/Goldilocks/Proofs/<M>/` and `ConsensusLean/Instances/EpbsGoldilocks/Proofs/<M>/`.
+proofs_component_prefixes = ["ConsensusLean.Proofs", "ConsensusLean.Instances.Goldilocks.Proofs",
+                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs"]
 # Modules with descendants that may own constants. leanchecker expands a module name as a prefix, so such a
 # module would not be replayed by leanchecker (step 5), only by `lake check` (step 10, where bwrap exists).
 # None: every parent owns nothing.
@@ -1270,7 +1345,7 @@ trusted_paths = ["ConsensusLean/Init.lean", "ConsensusLean/Init", "ConsensusLean
                  "Challenge.lean", "comparator.json", "lean-toolchain", "lake-manifest.json",
                  "ConsensusLeanTest/ReviewAxioms.lean", "ConsensusLeanTest/ReviewGuard.lean",
                  # Instance semantics and statements: for every protocol instance P
-                 # (today Goldilocks), Instances/P/{Spec,Statements} as file and directory and
+                 # (today Goldilocks and EpbsGoldilocks), Instances/P/{Spec,Statements} as file and directory and
                  # Instances/P/AsChainShape.lean and its protected modules. The layers marked `protected` must be covered
                  # (check-boundaries.py). The Shape examples (ConsensusLean/Examples) are not instances and are not
                  # listed (docs/decisions.md §"Trusted surface and Challenge scope").
@@ -1278,4 +1353,7 @@ trusted_paths = ["ConsensusLean/Init.lean", "ConsensusLean/Init", "ConsensusLean
                  "ConsensusLean/Instances/Goldilocks/Spec", "ConsensusLean/Instances/Goldilocks/Statements.lean",
                  "ConsensusLean/Instances/Goldilocks/Statements",
                  "ConsensusLean/Instances/Goldilocks/AsChainShape.lean",
-                 "ConsensusLean/Instances/Goldilocks/NodeAsChainShape.lean"]
+                 "ConsensusLean/Instances/Goldilocks/NodeAsChainShape.lean",
+                 "ConsensusLean/Instances/EpbsGoldilocks/Spec.lean", "ConsensusLean/Instances/EpbsGoldilocks/Spec",
+                 "ConsensusLean/Instances/EpbsGoldilocks/Statements.lean",
+                 "ConsensusLean/Instances/EpbsGoldilocks/Statements"]
