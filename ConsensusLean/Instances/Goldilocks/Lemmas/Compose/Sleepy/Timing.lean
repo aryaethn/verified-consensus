@@ -1,5 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Deadline
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Groups
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Invariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ETimeOrder
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Node.Handlers
@@ -48,19 +49,6 @@ section Node
 variable {FGP : Type} {sp : ACParams} {H : Set (Fin sp.n)}
   {U : Set (AC.Blk sp.n FGP)} {T : AC.GTrace sp FGP}
 
-private theorem state_succ_call {y : Fin sp.n} {k : Nat}
-    {ℓ : ACLabel (AC.goldilocksAC sp FGP)} (hc : T.CallAt y k ℓ) :
-    T.state y (k + 1) = T.post k := by
-  simp [Trace.state, hc.1, hc.2]
-
-private theorem state_succ_not {y : Fin sp.n} {k : Nat} (hn : ∀ ℓ, ¬ T.CallAt y k ℓ) :
-    T.state y (k + 1) = T.state y k := by
-  rw [Trace.state]
-  split_ifs with h
-  · obtain ⟨ℓ, hℓ⟩ := Option.ne_none_iff_exists'.1 h.2
-    exact absurd ⟨h.1, hℓ⟩ (hn ℓ)
-  · rfl
-
 /-- **A stamp is not earlier than the acceptance**: after an honest node accepts a block other
 than genesis at cut `k`, its stamp is at least the time of `k` (a later receipt or a restart
 writes a later time, or a restart resets it to `+∞`). -/
@@ -108,14 +96,14 @@ theorem blockStamp_ge_of_accept {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) 
   induction c, hc using Nat.le_induction with
   | base =>
     obtain ⟨ℓ, hcl, hcall⟩ := hk
-    rw [state_succ_call hcl]
+    rw [Trace.state_succ_of_call T hcl]
     exact hpost k ℓ hcl le_rfl (Or.inl hcall)
   | succ c hkc ih =>
     by_cases hn : ∃ ℓ, T.CallAt y c ℓ
     · obtain ⟨ℓ, hcl⟩ := hn
-      rw [state_succ_call hcl]
+      rw [Trace.state_succ_of_call T hcl]
       exact hpost c ℓ hcl (by omega) (Or.inr ih)
-    · rw [state_succ_not fun ℓ hcl => hn ⟨ℓ, hcl⟩]
+    · rw [Trace.state_succ_of_not T fun ℓ hcl => hn ⟨ℓ, hcl⟩]
       exact ih
 
 /-- **Between restarts, a finite block stamp stays finite** (a receipt writes a finite time). -/
@@ -129,7 +117,7 @@ theorem blockStamp_finite {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U T 
     have ih := ih fun k h₁ h₂ => hnr k h₁ (h₂.trans (Nat.lt_succ_self b))
     by_cases hc : ∃ ℓ, T.CallAt y b ℓ
     · obtain ⟨ℓ, hc⟩ := hc
-      rw [state_succ_call hc]
+      rw [Trace.state_succ_of_call T hc]
       have hΦ : FrameOK ℓ.frame := by
         rcases hr.frameLaw y hy b ℓ hc with ⟨-, Φ₀, -, -, h⟩ | ⟨j, ℓ', -, -, -, h⟩ <;>
           exact h.1.1
@@ -153,7 +141,7 @@ theorem blockStamp_finite {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U T 
       | message m => rw [hoth (fun _ => by simp) (by simp)]; exact ih
       | proposal => rw [hoth (fun _ => by simp) (by simp)]; exact ih
       | toFG => rw [hoth (fun _ => by simp) (by simp)]; exact ih
-    · rw [state_succ_not fun ℓ h => hc ⟨ℓ, h⟩]
+    · rw [Trace.state_succ_of_not T fun ℓ h => hc ⟨ℓ, h⟩]
       exact ih
 
 end Node

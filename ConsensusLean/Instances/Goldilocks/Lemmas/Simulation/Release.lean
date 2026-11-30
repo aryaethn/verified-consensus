@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Outbox
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Steps
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 import ConsensusLean.Lemmas.Model.Constant
 
 public section
@@ -141,7 +142,7 @@ theorem onTick_cuts (proposer : Nat → Fin sp.n)
           (if fgDue then (Node.tickStep proposer dg self (Node.tickStep proposer dg self
             (Node.tickStep proposer dg self st t x .acTick).1
             t x .proposal).1 t x .fgUpdate).2 else []) := by
-  cases fgDue <;> simp [Node.onTick, Node.runSteps, Node.tickSteps]
+  exact Compose.onTick_cuts proposer dg self st t x fgDue
 
 /-- The FG update queues the attestation of the node's FG-update step's signing cut when the
 release schedule allows release at the node's time (and holds it otherwise), and that step emits

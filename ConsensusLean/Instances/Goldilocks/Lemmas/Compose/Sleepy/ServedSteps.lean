@@ -138,7 +138,7 @@ theorem exec_tick_cuts (y : Fin sp.n) (st : NodeState (goldilocksNode sp)) (t : 
       (if fgDue then (Node.tickStep proposer dg y
         (Node.tickStep proposer dg y (Node.tickStep proposer dg y st t x .acTick).1 t x .proposal).1
         t x .fgUpdate).2 else []) := by
-  cases fgDue <;> simp [Node.exec, Node.onTick, Node.runSteps, Node.tickSteps]
+  exact onTick_cuts proposer dg y st t x fgDue
 
 /-- The first cut of a tick is the AC's tick call. -/
 theorem tickAt_acCall {y : Fin sp.n} {j : Nat} {T : Time} (hT : tr.TickAt proposer dg y j T) :

@@ -16,6 +16,17 @@ open Node
 variable {P : Params} {A : NodeAC P} (proposer : Nat → Fin P.n)
   (dg : Digest (List (FG.Att P.n)) A.Payload) (self : Fin P.n)
 
+/-- The tick's cuts are the AC tick, the proposal, then the FG update when due. -/
+theorem onTick_cuts (st : NodeState A) (t : Time) (x : Nat) (fgDue : Bool) :
+    (onTick proposer dg self st t x fgDue).2 =
+      (tickStep proposer dg self st t x .acTick).2 ++
+        (tickStep proposer dg self
+          (tickStep proposer dg self st t x .acTick).1 t x .proposal).2 ++
+          (if fgDue then (tickStep proposer dg self (tickStep proposer dg self
+            (tickStep proposer dg self st t x .acTick).1
+            t x .proposal).1 t x .fgUpdate).2 else []) := by
+  cases fgDue <;> simp [onTick, runSteps, tickSteps]
+
 private theorem onTick_eq (st : NodeState A) (t : Time) (x : Nat) (fgDue : Bool) :
     (onTick proposer dg self st t x fgDue).2 =
       (acCall self st t .tick).2 ::
@@ -23,7 +34,8 @@ private theorem onTick_eq (st : NodeState A) (t : Time) (x : Nat) (fgDue : Bool)
           if fgDue then (tickStep proposer dg self
             (tickStep proposer dg self (acCall self st t .tick).1 t x .proposal).1
               t x .fgUpdate).2 else []) := by
-  cases fgDue <;> simp [onTick, runSteps, tickSteps, tickStep]
+  rw [onTick_cuts]
+  rfl
 
 /-- The first cut is the actual AC tick label, including its frame and emissions. -/
 theorem onTick_getElem_zero (st : NodeState A) (t : Time) (x : Nat) (fgDue : Bool) :

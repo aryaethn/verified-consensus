@@ -364,23 +364,14 @@ private theorem exec_restart (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fi
 private theorem exec_attest (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fin P.n)
     (st : NodeState A) (t : Time) (e : Event A) {C : A.Blk} {s : Option (FG.Att P.n)}
     (h : Cut.fg (.attest C s) ∈ (exec proposer dg y st t e).2) : ∃ x, e = .tick x true := by
-  cases e with
-  | tick x fgDue =>
-    cases fgDue
-    · exfalso
-      rw [tick_cuts_false] at h
-      rcases List.mem_append.1 h with h | h
-      · simp [tickStep, acCall] at h
-      · exact proposal_no_attest proposer dg y _ t x C s h
-    · exact ⟨x, rfl⟩
-  | block B =>
-    simp only [exec, onBlock, acCall] at h
-    split_ifs at h
-    · simp at h
-    · split at h <;> simp at h
-  | message m => simp [exec, onMessage, acCall] at h
-  | attestation a' => simp [exec, onAttestation] at h
-  | restart => simp [exec, restart, acCall] at h
+  obtain ⟨x, due, rfl⟩ := event_of_mem_exec proposer dg y st t e h
+  cases due
+  · exfalso
+    rw [tick_cuts_false] at h
+    rcases List.mem_append.1 h with h | h
+    · simp [tickStep, acCall] at h
+    · exact proposal_no_attest proposer dg y _ t x C s h
+  · exact ⟨x, rfl⟩
 
 /-- The FG update's `fg_attest` cut is its second. -/
 private theorem update_attest_pos (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fin P.n)

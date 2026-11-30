@@ -183,10 +183,8 @@ theorem projection_driven_of_run {ini : Fin sp.n → (goldilocksNode sp).State}
       rcases lt_trichotomy jj ji with h1 | rfl | h1
       · exact h1
       · exfalso
-        have h1 := (hgj.2.1 0 (List.length_pos_iff.2 hgj.1)).2.2.2.2
-        have h2 := (hgi.2.1 0 (List.length_pos_iff.2 hgi.1)).2.2.2.2
-        rw [h1] at h2
-        simp [Node.exec, Node.onMessage, Node.acCall, onTick_eq, Node.tickStep] at h2
+        have := Compose.group_phase hgi hgj
+        simp [Node.Event.phase] at this
       · exact absurd (h.phase_order y hy y hy ji jj _ _ _ hgi hgj h1 (.inl rfl))
           (by simp [Node.Event.phase])
     by_contra hle

@@ -82,7 +82,7 @@ theorem onTick_eq (y : Fin P.n) (st : NodeState A) (t : Time) (x : Nat) (fgDue :
       (if fgDue then (tickStep proposer dg y
         (tickStep proposer dg y (tickStep proposer dg y st t x .acTick).1 t x .proposal).1 t x
         .fgUpdate).2 else []) := by
-  cases fgDue <;> simp [onTick, runSteps, tickSteps]
+  exact Compose.onTick_cuts proposer dg y st t x fgDue
 
 /-- In the cuts of an event, an `ac_on_tick` cut is a tick's and an `ac_on_message(m)` cut is the
 delivery of `m`'s. -/
