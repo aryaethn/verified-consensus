@@ -17,7 +17,7 @@ variable {P : Params} {ACP : Type} {acp₀ : ACP} {H : Time → Set (Fin P.n)}
 
 /-- An honest store supplies a finalized chain and genuine signatures for signers still
 honest at its observation. Its reader need not remain honest after that observation. -/
-private theorem FGLocalRun.finalized_chain_upTo (hr : FGLocalRun acp₀ H U tr)
+theorem FGLocalRun.finalized_chain_upTo (hr : FGLocalRun acp₀ H U tr)
     {y : Fin P.n} {i : Nat} {t : Time} (ht : 0 ≤ t)
     (hle : ∀ k < i, tr.time k ≤ t) (hy : y ∈ H t) :
     ∃ c σ, P.fg.chainState c = some σ ∧ σ.F = (tr.store y i).F.root ∧
@@ -76,17 +76,20 @@ theorem FGLocalRun.finalized_safety (hr : FGLocalRun acp₀ H U tr)
   obtain ⟨l, hl, hlb⟩ := signs b hb hab.1.symm
   exact hr.non_framing hka hlb (hr.antitone (max_le hk hl) hv) hab
 
-/-- The finalized target obtained by replaying an honest reader's held carrier agrees with
-another honest reader's cache, charging certificate intersection at the later observation. -/
-private theorem FGLocalRun.replay_finalized_safety_upTo (hr : FGLocalRun acp₀ H U tr)
-    {x y : Fin P.n} {i j : Nat} {t : Time} (hx : x ∈ H (tr.time i))
-    (ht : 0 ≤ t) (hle : ∀ k < j, tr.time k ≤ t) (hy : y ∈ H t)
-    (hf : (H (max (tr.time i) t))ᶜ.ncard < 2 * P.fg.q - P.n)
+/-- The finalized target obtained by replaying a carrier held by a node honest at an observation
+time `s` agrees with the cache of a reader honest at a read time `t`, charging certificate
+intersection at `max s t`. -/
+theorem FGLocalRun.replay_finalized_safety_upTo_at (hr : FGLocalRun acp₀ H U tr)
+    {x y : Fin P.n} {i j : Nat} {s t : Time} (hs : 0 ≤ s) (hlx : ∀ k < i, tr.time k ≤ s)
+    (hx : x ∈ H s) (ht : 0 ≤ t) (hle : ∀ k < j, tr.time k ≤ t) (hy : y ∈ H t)
+    (hf : (H (max s t))ᶜ.ncard < 2 * P.fg.q - P.n)
     {B X : NodeBlock P ACP} (hB : B ∈ (tr.store x i).tree) (hX : X ∈ (tr.store x i).tree)
     (hXr : X.root = ((tr.store x i).σ B.root).F) : Compatible U X (tr.store y j).F := by
-  have hR := hr.store_reachable hx
-  have hsub := hr.tree_subset x i (tr.time i) (hr.time_nonneg i)
-    (fun k hk => hr.time_mono hk.le) hx
+  have hsx := Trace.upTo_state tr x (i := i) hlx
+  have hR : (tr.store x i).Reachable acp₀ := by
+    simpa only [FGTrace.store, hsx] using
+      Store.store_reachable_of_exec (hr.exec_upTo hs) hx i
+  have hsub := hr.tree_subset x i s hs hlx hx
   obtain ⟨c, hc, hl, hlast, hσ⟩ := Store.chain_state_of_chain P ACP acp₀ _ hR B hB
   obtain ⟨_, hcoh, hg, _⟩ := Store.accepted_tree P ACP acp₀ _ hR
   obtain ⟨_, ⟨X', hX', hX'r, hXB⟩, _⟩ := Store.entry_state_of_source P ACP acp₀ _ hR B hB
@@ -105,38 +108,40 @@ private theorem FGLocalRun.replay_finalized_safety_upTo (hr : FGLocalRun acp₀ 
       exacts [hg, hc _ h]
     rw [← hr.coherent.1 (hsub hWt) hZU hWZ]
     exact (Goldilocks.Anc.total hcoh (hanc W hW) hXB).imp (Anc.mono hsub) (Anc.mono hsub)
-  have hsig : ∀ a ∈ P.fg.chainAtts (c.map Block.fgView), a.val ∈ H (tr.time i) →
+  have hsig : ∀ a ∈ P.fg.chainAtts (c.map Block.fgView), a.val ∈ H s →
       ∃ k < i, tr.SignAt a.val k a := by
     intro a ha hav
     obtain ⟨_, hW, haW⟩ := List.mem_flatMap.mp ha
     obtain ⟨W, hWc, rfl⟩ := List.mem_map.mp hW
-    rcases hr.tree_accepted hx (hc W hWc) with rfl | ⟨k, hk, hacc⟩
+    have hWt : W ∈ (tr.store x i).tree := hc W hWc
+    rw [FGTrace.store, ← hsx] at hWt
+    rcases Store.tree_accepted (hr.upTo hs) hx hWt with rfl | ⟨k, hk, hacc⟩
     · cases haW
-    · have hki := hr.time_mono hk.le
+    · have hki := hlx k hk
       obtain ⟨l, hl, hs⟩ := hr.unforgeable x k a (hr.antitone hki hx)
-        ⟨_, hacc, haW⟩ (hr.antitone hki hav)
+        ⟨_, ((Trace.upTo_callAt tr).mp hacc).2, haW⟩ (hr.antitone hki hav)
       exact ⟨l, hl.trans hk, hs⟩
   by_contra hne
   obtain ⟨c₂, σ₂, h₂, hF₂, hU₂, hc₂, ha₂, _⟩ := hr.finalized_chain_upTo ht hle hy
   obtain ⟨S, hS, hSv⟩ := FG.accountable_safety P.fg _ _ _ _ hσ h₂
     (fun h => hne (hc₂ _ (hsub hX) (hXr ▸ h)))
     (fun h => hne (hcompat _ hU₂ (hF₂ ▸ h)).symm)
-  obtain ⟨v, hvS, hv⟩ : ∃ v ∈ S, v ∈ H (max (tr.time i) t) := by
+  obtain ⟨v, hvS, hv⟩ : ∃ v ∈ S, v ∈ H (max s t) := by
     by_contra! hS'
     have hcard := Set.ncard_le_ncard
-      (s := (S : Set (Fin P.fg.n))) (t := (H (max (tr.time i) t))ᶜ) hS'
+      (s := (S : Set (Fin P.fg.n))) (t := (H (max s t))ᶜ) hS'
     rw [Set.ncard_coe_finset] at hcard
-    have : ((H (max (tr.time i) t))ᶜ : Set (Fin P.fg.n)).ncard =
-        ((H (max (tr.time i) t))ᶜ : Set (Fin P.n)).ncard := rfl
+    have : ((H (max s t))ᶜ : Set (Fin P.fg.n)).ncard = ((H (max s t))ᶜ : Set (Fin P.n)).ncard :=
+      rfl
     have : P.fg.n = P.n := rfl
     omega
   obtain ⟨a, ha, b, hb, rfl, hab⟩ := hSv v hvS
   have signs : ∀ z ∈ P.fg.chainAtts (c.map Block.fgView) ++ P.fg.chainAtts c₂, z.val = a.val →
-      ∃ k, tr.time k ≤ max (tr.time i) t ∧ tr.SignAt a.val k z := by
+      ∃ k, tr.time k ≤ max s t ∧ tr.SignAt a.val k z := by
     intro z hz hzv
     rcases List.mem_append.mp hz with hz | hz
     · obtain ⟨k, hk, hs⟩ := hsig z hz (hzv ▸ hr.antitone (le_max_left _ _) hv)
-      exact ⟨k, (hr.time_mono hk.le).trans (le_max_left _ _), hzv ▸ hs⟩
+      exact ⟨k, (hlx k hk).trans (le_max_left _ _), hzv ▸ hs⟩
     · obtain ⟨k, hk, hs⟩ := ha₂ z hz (hzv ▸ hr.antitone (le_max_right _ _) hv)
       exact ⟨k, (hle k hk).trans (le_max_right _ _), hzv ▸ hs⟩
   obtain ⟨k, hk, hka⟩ := signs a ha rfl
@@ -149,7 +154,8 @@ theorem FGLocalRun.replay_finalized_safety (hr : FGLocalRun acp₀ H U tr)
     (hf : (H (max (tr.time i) (tr.time j)))ᶜ.ncard < 2 * P.fg.q - P.n)
     {B X : NodeBlock P ACP} (hB : B ∈ (tr.store x i).tree) (hX : X ∈ (tr.store x i).tree)
     (hXr : X.root = ((tr.store x i).σ B.root).F) : Compatible U X (tr.store y j).F :=
-  hr.replay_finalized_safety_upTo hx (hr.time_nonneg j)
+  hr.replay_finalized_safety_upTo_at (hr.time_nonneg i) (fun _ hk => hr.time_mono hk.le)
+    hx (hr.time_nonneg j)
     (fun _ hk => hr.time_mono hk.le) hy hf hB hX hXr
 
 end Consensus.Goldilocks.Growing

@@ -9,6 +9,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.High
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Finality
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Accountable
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
 
 public section
 
@@ -29,23 +30,6 @@ namespace Consensus.Goldilocks.Growing
 
 variable {P : Params} {ACP : Type} {acp₀ : ACP} {H : Time → Set (Fin P.n)}
   {U : Set (NodeBlock P ACP)} {tr : FGTrace P ACP}
-
-/-- A linked chain from `A` lies below its last block. -/
-private theorem anc_of_linked {S : Set (NodeBlock P ACP)} :
-    ∀ (c : List (NodeBlock P ACP)) (A : NodeBlock P ACP), A ∈ S → (∀ X ∈ c, X ∈ S) →
-      c.map Block.parent = ((A.root :: c.map Block.root).take c.length).map some →
-      ∀ B, (A :: c).getLast? = some B → ∀ X ∈ A :: c, Goldilocks.Anc S X B
-  | [], A, _, _, _, B, hB, X, hX => by
-    simp only [List.getLast?_singleton, Option.some.injEq, List.mem_singleton] at hB hX
-    exact hX ▸ hB ▸ .refl
-  | C :: c, A, hA, hc, hl, B, hB, X, hX => by
-    simp only [List.map_cons, List.length_cons, List.take_succ_cons, List.cons.injEq] at hl
-    rw [List.getLast?_cons_cons] at hB
-    have ih := anc_of_linked c C (hc C List.mem_cons_self)
-      (fun X hX => hc X (List.mem_cons_of_mem _ hX)) hl.2 B hB
-    rcases List.mem_cons.1 hX with rfl | hX
-    · exact .head ⟨hA, hc C List.mem_cons_self, hl.1⟩ (ih C List.mem_cons_self)
-    · exact ih X hX
 
 /-- The attestations of signers honest at `t` on a chain of blocks held by a reader honest at
 `t` were signed before the reader's cut. -/
@@ -90,7 +74,7 @@ theorem FGLocalRun.finalized_anc_of_lt_at (hr : FGLocalRun acp₀ H U tr) {y z :
   obtain ⟨c₂, hc₂, hl₂, hlast₂, hσ₂⟩ :=
     Goldilocks.Store.chain_state_of_chain P ACP acp₀ _ hR₂ W hW
   obtain ⟨-, -, hg₂, -⟩ := Goldilocks.Store.accepted_tree P ACP acp₀ _ hR₂
-  have hanc := anc_of_linked c₂ _ hg₂ hc₂ hl₂ W (by
+  have hanc := Store.anc_of_linked c₂ _ hg₂ hc₂ hl₂ W (by
     rcases hlast₂ with ⟨rfl, rfl⟩ | h
     · rfl
     · simp [List.getLast?_cons, h])
