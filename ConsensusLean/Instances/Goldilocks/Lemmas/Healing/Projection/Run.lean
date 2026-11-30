@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Projection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Reach
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 
 public section
 
@@ -96,89 +98,15 @@ theorem exec_ac_call (y : Fin P.n) (st : NodeState A) (t : Time) (e : Event A) {
     (hm : Cut.ac ℓ ∈ (exec proposer dg y st t e).2) :
     (ℓ.call = .tick → ∃ x fgDue, e = .tick x fgDue) ∧
       ∀ m, ℓ.call = .message m → e = .message m := by
-  cases e with
-  | tick x fgDue =>
-    refine ⟨fun _ => ⟨x, fgDue, rfl⟩, fun m hc => ?_⟩
-    exfalso
-    change Cut.ac ℓ ∈ (onTick proposer dg y st t x fgDue).2 at hm
-    rw [onTick_eq] at hm
-    simp only [List.mem_append] at hm
-    rcases hm with (hm | hm) | hm
-    · simp only [Node.tickStep, Node.acCall, List.mem_singleton, Cut.ac.injEq] at hm
-      subst hm; cases hc
-    · simp only [Node.tickStep] at hm
-      split_ifs at hm
-      · split at hm
-        · simp only [Node.acProposal, List.mem_singleton, Cut.ac.injEq] at hm
-          subst hm
-          cases hc
-        · rcases List.mem_cons.1 hm with hm | hm
-          · simp only [Node.acProposal, Cut.ac.injEq] at hm; subst hm; cases hc
-          · simp only [Node.proposeBlock, Node.onBlock] at hm
-            split_ifs at hm
-            · simp at hm
-            · split at hm
-              · simp at hm
-              · simp only [Node.acCall, List.mem_cons, reduceCtorEq, false_or, Cut.ac.injEq,
-                  List.not_mem_nil, or_false] at hm
-                subst hm; cases hc
-      · simp at hm
-    · split at hm
-      next h =>
-        simp only [Node.tickStep] at hm
-        split at hm
-        · simp only [Node.acToFG, List.mem_singleton, Cut.ac.injEq] at hm; subst hm; cases hc
-        · rcases List.mem_cons.1 hm with hm | hm
-          · simp only [Node.acToFG, Cut.ac.injEq] at hm; subst hm; cases hc
-          · simp only [Node.attest] at hm
-            split at hm <;> simp at hm
-      next h => simp at hm
-  | block B =>
-    have : ℓ.call = .block B := by
-      simp only [exec, Node.onBlock] at hm
-      split_ifs at hm
-      · simp at hm
-      · split at hm
-        · simp at hm
-        · simp only [Node.acCall, List.mem_cons, reduceCtorEq, false_or, Cut.ac.injEq,
-            List.not_mem_nil, or_false] at hm
-          subst hm; rfl
-    rw [this]; exact ⟨fun h => (by cases h), fun m h => (by cases h)⟩
-  | message m' =>
-    simp only [exec, Node.onMessage, Node.acCall, List.mem_singleton, Cut.ac.injEq] at hm
-    subst hm
-    exact ⟨fun h => (by cases h), fun m h => (by cases h; rfl)⟩
-  | attestation a => simp [exec, Node.onAttestation] at hm
-  | restart =>
-    simp only [exec, Node.restart, Node.acCall, List.mem_singleton, Cut.ac.injEq] at hm
-    subst hm
-    exact ⟨fun h => (by cases h), fun m h => (by cases h)⟩
+  have he := Compose.event_of_mem_exec proposer dg y st t e hm
+  exact ⟨fun hc => by simpa only [hc] using he,
+    fun m hc => by simpa only [hc] using he⟩
 
 /-- In the cuts of an event, an `ac_proposal` cut is a tick's. -/
 theorem exec_ac_proposal (y : Fin P.n) (st : NodeState A) (t : Time) (e : Event A)
     {ℓ : ACLabel A} (hm : Cut.ac ℓ ∈ (exec proposer dg y st t e).2) (hc : ℓ.call = .proposal) :
     ∃ x fgDue, e = .tick x fgDue := by
-  cases e with
-  | tick x fgDue => exact ⟨x, fgDue, rfl⟩
-  | block B =>
-    exfalso
-    simp only [exec, Node.onBlock] at hm
-    split_ifs at hm
-    · simp at hm
-    · split at hm
-      · simp at hm
-      · simp only [Node.acCall, List.mem_cons, reduceCtorEq, false_or, Cut.ac.injEq,
-          List.not_mem_nil, or_false] at hm
-        subst hm; cases hc
-  | message m =>
-    exfalso
-    simp only [exec, Node.onMessage, Node.acCall, List.mem_singleton, Cut.ac.injEq] at hm
-    subst hm; cases hc
-  | attestation a => simp [exec, Node.onAttestation] at hm
-  | restart =>
-    exfalso
-    simp only [exec, Node.restart, Node.acCall, List.mem_singleton, Cut.ac.injEq] at hm
-    subst hm; cases hc
+  simpa only [hc] using Compose.event_of_mem_exec proposer dg y st t e hm
 
 /-- The AC cuts of a tick by position: its `ac_proposal` cut is its second cut, and its first
 two cuts are not `ac_on_block` cuts. -/
@@ -197,14 +125,14 @@ theorem onTick_ac_index (y : Fin P.n) (st : NodeState A) (t : Time) (x : Nat)
     · split
       · exact Or.inr ⟨_, [], rfl, rfl, by simp⟩
       · refine Or.inr ⟨_, _, rfl, rfl, fun ℓ' hm => ?_⟩
-        simp only [Node.proposeBlock, Node.onBlock] at hm
-        split_ifs at hm
-        · simp at hm
-        · split at hm
-          · simp at hm
-          · simp only [Node.acCall, List.mem_cons, reduceCtorEq, false_or, Cut.ac.injEq,
-              List.not_mem_nil, or_false] at hm
-            subst hm; exact ⟨_, rfl⟩
+        change Cut.ac ℓ' ∈ (Node.onBlock y _ t _).2 at hm
+        rcases Node.onBlock_cuts y _ t _ with ⟨_, he⟩ | ⟨_, ⟨_, he⟩ | ⟨_, lb, _, hlb, he⟩⟩
+        · rw [he] at hm
+          cases hm
+        · simp [he] at hm
+        · simp only [he, List.mem_cons, reduceCtorEq, false_or, Cut.ac.injEq,
+            List.not_mem_nil, or_false] at hm
+          exact ⟨_, hm ▸ hlb⟩
     · exact Or.inl rfl
   -- the FG update: the `ac_to_fg` cut, then FG cuts only
   have h3 : ∀ st' : NodeState A, ∃ ℓt La, ℓt.call = .toFG ∧
@@ -289,8 +217,7 @@ theorem tick_first_cut {y : Fin P.n} {j : Nat} {t : Time} {x : Nat} {fgDue : Boo
     tr.CallAt y j (acCall y (tr.state y j) t .tick).2 ∧ tr.time j = t := by
   have : (exec proposer dg y (tr.state y j) t (.tick x fgDue)).2[0]? =
       some (acCall y (tr.state y j) t .tick).2 := by
-    change (onTick proposer dg y (tr.state y j) t x fgDue).2[0]? = _
-    rw [onTick_eq]; simp [Node.tickStep]
+    exact Compose.onTick_getElem_zero proposer dg y (tr.state y j) t x fgDue
   exact group_get? hg this
 
 /-- The proposal step's cuts, when `ac_proposal` returns a proposal: its cut, then the own
@@ -317,10 +244,7 @@ theorem tick_proposal_call (h : Node.LocalRun proposer dg H sg tr ini)
       (tr.state y (j + 1)).ac = (tickStep proposer dg y (tr.state y j) t x .acTick).1.ac := by
   have h1 : (exec proposer dg y (tr.state y j) t (.tick x fgDue)).2[1]? =
       some (Node.acProposal (tickStep proposer dg y (tr.state y j) t x .acTick).1 t).2.1 := by
-    change (onTick proposer dg y (tr.state y j) t x fgDue).2[1]? = _
-    rw [onTick_eq]
-    simp only [Node.tickStep, hP, ↓reduceIte]
-    split <;> simp [Node.acProposal]
+    exact Compose.onTick_getElem_one_of_proposes proposer dg y (tr.state y j) t x fgDue hP
   obtain ⟨hc, ht⟩ := group_get? hg h1
   obtain ⟨hc0, ht0⟩ := tick_first_cut hg
   refine ⟨hc, ht, ?_⟩

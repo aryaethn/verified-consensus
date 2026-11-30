@@ -6,6 +6,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ReleaseTick
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Steps
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PublicationDecode
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PublicationProvenance
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 
 public section
 
@@ -741,18 +743,14 @@ theorem deliverRecs_acceptance_pending {sp : AC.ACParams}
         · have ee := Option.some.inj (he.symm.trans hc)
           subst e
           have hBC : B = C := by
-            have h := ha
-            simp only [Node.exec, Node.onBlock] at h
-            split at h
-            · simp at h
-            · split at h
-              · simp at h
-              · simpa [Node.acCall] using h
+            exact Node.mem_onBlock_block st.self st.node st.now C ha
           subst C
           exact processOne_acceptance_pending io st hs o B os hcover hc ha
         · have ee := Option.some.inj (he.symm.trans hm)
           subst e
-          simp [Node.exec, Node.onMessage, Node.acCall] at ha
+          have hx := Compose.event_of_mem_exec (A := goldilocksNode sp) proposer dg
+            st.self st.node st.now (.message m) ha
+          rcases hx with hx | ⟨_, _, hx⟩ <;> cases hx
         · have ee := Option.some.inj (he.symm.trans ha')
           subst e
           simp [Node.exec, Node.onAttestation] at ha
@@ -1089,19 +1087,8 @@ theorem tick_acceptance_proposal {sp : AC.ACParams}
     (ha : .fg (.block B true) ∈ (Node.exec proposer dg self st t (.tick x fgDue)).2) :
     .fg (.block B true) ∈
       (Node.tickStep proposer dg self (Node.acCall self st t .tick).1 t x .proposal).2 := by
-  change _ ∈ (Node.onTick _ _ _ _ _ _ fgDue).2 at ha
-  rw [onTick_cuts] at ha
-  rcases List.mem_append.mp ha with ha | ha
-  · rcases List.mem_append.mp ha with ha | ha
-    · simp [Node.tickStep, Node.acCall] at ha
-    · simpa only [tickStep_acTick] using ha
-  · cases fgDue
-    · simp at ha
-    · simp only [ite_true, Node.tickStep] at ha
-      split at ha
-      · simp [Node.acToFG] at ha
-      · simp only [Node.attest, List.mem_cons, Node.acToFG, reduceCtorEq, false_or] at ha
-        split at ha <;> simp at ha
+  exact (Compose.onTick_block_mem (A := goldilocksNode sp) proposer dg self st t x fgDue B true).mp
+    ha
 
 /-- A valid non-genesis block with the engine's root decodes from its own canonical object.
 This separates the payload checks from the digest bookkeeping needed by forwarding. -/

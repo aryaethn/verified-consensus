@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Results.Spec.NodeCanonicalTrace
 public import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Cuts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -72,7 +73,10 @@ theorem deliverRecs_message_call (pr : Nat → Fin P.n) (dg : Digest (List (FG.A
     (hm : ∃ o ∈ os, canonEvent C hs o = some (.message m)) :
     ∃ r ∈ deliverRecs C pr dg hs y t i os st sub, ∃ l, r.label = .ac l ∧ l.call = .message m :=
   deliverRecs_label C hs pr dg y t i (.message m) (fun c => ∃ l, c = .ac l ∧ l.call = .message m)
-    os st sub hm (by intro s; simp [exec, onMessage, acCall])
+    os st sub hm (by
+      intro s
+      obtain ⟨l, hl, he⟩ := Node.onMessage_cuts y s t m
+      exact ⟨.ac l, [], he, l, rfl, hl⟩)
 
 /-- Any object visited by a receipt is in the received object's recursive closure. -/
 theorem contains_of_mem_delivered {st : S} {o w : ShapeObj P.n K I B}
@@ -604,21 +608,30 @@ private theorem cutPhase_exec {Q : Params} {N : NodeAC Q}
     obtain ⟨rfl, -⟩ := List.cons.inj hc
     simp [cutPhase, hl, Node.Event.phase]
   | block b =>
-    simp only [exec, onBlock, acCall] at hc
-    split_ifs at hc
-    all_goals first | cases hc | (split at hc <;> (obtain ⟨rfl, -⟩ := List.cons.inj hc; rfl))
+    rcases Node.onBlock_cuts y st t b with ⟨_, he⟩ | ⟨_, ⟨_, he⟩ | ⟨_, l, _, _, he⟩⟩
+    · rw [show (exec pr dg y st t (.block b)).2 = [] from congrArg Prod.snd he] at hc
+      cases hc
+    all_goals
+      change (onBlock y st t b).2 = c :: cs at hc
+      rw [he] at hc
+      obtain ⟨rfl, -⟩ := List.cons.inj hc
+      rfl
   | message m =>
-    simp only [exec, onMessage, acCall] at hc
+    obtain ⟨l, hl, he⟩ := Node.onMessage_cuts y st t m
+    change (onMessage y st t m).2 = c :: cs at hc
+    rw [he] at hc
     obtain ⟨rfl, -⟩ := List.cons.inj hc
-    rfl
+    simp [cutPhase, hl, Node.Event.phase]
   | attestation a =>
     simp only [exec, onAttestation] at hc
     obtain ⟨rfl, -⟩ := List.cons.inj hc
     rfl
   | restart =>
-    simp only [exec, Node.restart, acCall] at hc
+    obtain ⟨l, hl, he⟩ := Node.restart_cuts y st t
+    change (Node.restart y st t).2 = c :: cs at hc
+    rw [he] at hc
     obtain ⟨rfl, -⟩ := List.cons.inj hc
-    rfl
+    simp [cutPhase, hl, Node.Event.phase]
 
 private theorem first_group_phase {Q : Params} {N : NodeAC Q}
     (pr : Nat → Fin Q.n) (dg : Digest (List (FG.Att Q.n)) N.Payload)
@@ -681,48 +694,7 @@ private theorem restart_of_mem_exec {Q : Params} {N : NodeAC Q}
     (pr : Nat → Fin Q.n) (dg : Digest (List (FG.Att Q.n)) N.Payload)
     (y : Fin Q.n) (st : NodeState N) (t : Time) (ev : Node.Event N) {l : ACLabel N}
     (hc : Cut.ac l ∈ (exec pr dg y st t ev).2) (hl : l.call = .restart) : ev = .restart := by
-  cases ev with
-  | tick x fgDue =>
-    obtain ⟨l₀, pc, uc, hl₀, hcs, hp, hu⟩ := Compose.tick_order pr dg y st t x fgDue
-    change _ ∈ (onTick pr dg y st t x fgDue).2 at hc
-    rw [hcs] at hc
-    exfalso
-    rcases List.mem_cons.mp hc with h | h
-    · cases h; simp [hl] at hl₀
-    rcases List.mem_append.mp h with h | h
-    · rcases hp with ⟨-, rfl⟩ | ⟨-, l₂, hl₂, hp⟩
-      · simp at h
-      rcases hp with rfl | ⟨B, -, -, rfl | ⟨l₃, hl₃, rfl⟩⟩
-      · simp only [List.mem_singleton, Cut.ac.injEq] at h; subst h; simp [hl] at hl₂
-      · simp only [List.mem_cons, Cut.ac.injEq, reduceCtorEq, List.not_mem_nil, or_false] at h
-        subst h; simp [hl] at hl₂
-      · simp only [List.mem_cons, Cut.ac.injEq, reduceCtorEq, List.not_mem_nil, or_false,
-          false_or] at h
-        rcases h with rfl | rfl
-        · simp [hl] at hl₂
-        · simp [hl] at hl₃
-    · cases fgDue
-      · change uc = [] at hu
-        simp [hu] at h
-      · obtain ⟨l₁, hl₁, hu⟩ := (show Compose.UpdateCuts uc from hu)
-        rcases hu with rfl | ⟨C, rfl⟩ | ⟨C, a, rfl⟩ <;>
-        simp only [List.mem_cons, Cut.ac.injEq, reduceCtorEq, List.not_mem_nil, or_false] at h <;>
-        (subst h; simp [hl] at hl₁)
-  | block B =>
-    simp only [exec, onBlock, acCall] at hc
-    exfalso
-    split_ifs at hc
-    · simp at hc
-    · split at hc
-      · simp at hc
-      · simp only [List.mem_cons, reduceCtorEq, Cut.ac.injEq, List.not_mem_nil, or_false,
-          false_or] at hc
-        subst hc; simp at hl
-  | message m =>
-    simp only [exec, onMessage, acCall, List.mem_singleton, Cut.ac.injEq] at hc
-    subst hc; simp at hl
-  | attestation a => simp [exec, onAttestation] at hc
-  | restart => rfl
+  simpa only [hl] using Compose.event_of_mem_exec pr dg y st t ev hc
 
 /-- Only the replay of an engine restart contains a restart cut. -/
 theorem restart_of_mem_eventCuts {i : Nat}

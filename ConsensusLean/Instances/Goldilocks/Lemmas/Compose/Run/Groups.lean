@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.G
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Node
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Interface
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Reach
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -92,13 +93,18 @@ private theorem exec_head (proposer : Nat → Fin P.n)
     ∀ c ∈ (exec proposer dg y st t e).2.head?, Cut.phase c = e.phase := by
   cases e with
   | block B =>
-    simp only [exec, onBlock]
-    split_ifs
-    · simp
-    · cases st.fg.onBlock B <;> simp [Cut.phase, Event.phase]
-  | tick x fgDue => cases fgDue <;> simp [exec, onTick, runSteps, tickSteps, tickStep, acCall,
-      Cut.phase, Event.phase]
-  | _ => simp [exec, onMessage, onAttestation, restart, acCall, Cut.phase, Event.phase]
+    rcases Node.onBlock_cuts y st t B with ⟨_, he⟩ | ⟨_, ⟨_, he⟩ | ⟨_, l, _, _, he⟩⟩ <;>
+      simp [exec, he, Cut.phase, Event.phase]
+  | tick x fgDue =>
+    obtain ⟨l, pc, uc, hl, he, -, -⟩ := tick_order proposer dg y st t x fgDue
+    simp [exec, he, Cut.phase, hl, Event.phase]
+  | message m =>
+    obtain ⟨l, hl, he⟩ := Node.onMessage_cuts y st t m
+    simp [exec, he, Cut.phase, hl, Event.phase]
+  | restart =>
+    obtain ⟨l, hl, he⟩ := Node.restart_cuts y st t
+    simp [exec, he, Cut.phase, hl, Event.phase]
+  | attestation a => simp [exec, onAttestation, Cut.phase, Event.phase]
 
 variable {dg : Digest (List (FG.Att P.n)) A.Payload} {H : Set (Fin P.n)}
   {sg : A.Msg → Fin P.n} {tr : RunTrace A} {proposer : Nat → Fin P.n} {ini : Fin P.n → A.State}

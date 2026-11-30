@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -66,32 +67,10 @@ private theorem toFG_next (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fin P
       CutChain y t st ((exec proposer dg y st t e).2.take k) st₁ ∧ ℓ.frame = frame st₁ ∧
       ∀ C, (A.toFG st₁.ac (frame st₁) t).2 = some C →
         ∃ s, (exec proposer dg y st t e).2[k + 1]? = some (.fg (.attest C s)) := by
+  have he := Compose.event_of_mem_exec proposer dg y st t e (List.mem_of_getElem? hk)
+  simp only [hc] at he
+  obtain ⟨x, fgDue, heq⟩ := he
   cases e with
-  | block B =>
-    have h := List.mem_of_getElem? hk
-    simp only [exec, onBlock, acCall] at h
-    split_ifs at h
-    · simp at h
-    · split at h
-      · simp at h
-      · simp only [List.mem_cons, reduceCtorEq, Cut.ac.injEq, false_or] at h
-        rcases h with h | h
-        · rw [h] at hc
-          cases hc
-        · simp at h
-  | message m =>
-    have h := List.mem_of_getElem? hk
-    simp only [exec, onMessage, acCall, List.mem_singleton, Cut.ac.injEq] at h
-    rw [h] at hc
-    cases hc
-  | attestation a =>
-    have h := List.mem_of_getElem? hk
-    simp [exec, onAttestation] at h
-  | restart =>
-    have h := List.mem_of_getElem? hk
-    simp only [exec, restart, acCall, List.mem_singleton, Cut.ac.injEq] at h
-    rw [h] at hc
-    cases hc
   | tick x fgDue =>
     have hsign : fgDue = true := by
       cases fgDue with
@@ -144,6 +123,10 @@ private theorem toFG_next (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fin P
     · rw [hC]
       simp only [attest]
       split <;> simp
+  | block B => cases heq
+  | message m => cases heq
+  | attestation a => cases heq
+  | restart => cases heq
 
 variable {proposer} {dg : Digest (List (FG.Att P.n)) A.Payload} {H : Set (Fin P.n)}
   {sg : A.Msg → Fin P.n} {tr : RunTrace A} {ini : Fin P.n → A.State}

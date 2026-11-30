@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
@@ -142,18 +143,10 @@ theorem exec_tick_cuts (y : Fin sp.n) (st : NodeState (goldilocksNode sp)) (t : 
 /-- The first cut of a tick is the AC's tick call. -/
 theorem tickAt_acCall {y : Fin sp.n} {j : Nat} {T : Time} (hT : tr.TickAt proposer dg y j T) :
     ∃ ℓ, tr.projAC.CallAt y j ℓ ∧ ℓ.call = .tick ∧ tr.time j = T := by
-  obtain ⟨x, fgDue, -, hk, -⟩ := hT
-  have hlen : 0 < (Node.exec proposer dg y (tr.state y j) T (.tick x fgDue)).2.length := by
-    rw [exec_tick_cuts]; simp [Node.tickStep]
-  obtain ⟨hn0, ht0, -, -, hl0⟩ := hk 0 hlen
-  have hget : (Node.exec proposer dg y (tr.state y j) T (.tick x fgDue)).2[0]'hlen =
-      (Node.acCall y (tr.state y j) T .tick).2 := by
-    simp only [exec_tick_cuts]; rfl
-  rw [hget] at hl0
-  simp only [Nat.add_zero] at hn0 ht0 hl0
-  obtain ⟨ℓ, hl, hcall⟩ : ∃ ℓ : ACLabel (goldilocksNode sp),
-      tr.label j = some (.ac ℓ) ∧ ℓ.call = .tick := ⟨_, hl0, rfl⟩
-  exact ⟨ℓ, projAC_callAt.2 ⟨hn0, hl⟩, hcall, ht0⟩
+  obtain ⟨x, fgDue, hg⟩ := hT
+  obtain ⟨ℓ, hc, hl, ht⟩ :=
+    tick_first_cut (A := goldilocksNode sp) (tr := tr) proposer dg y hg
+  exact ⟨ℓ, projAC_callAt.2 hl, hc, ht⟩
 
 /-- A call of an honest node at a time `T` where it is joined is not before its tick at `T`: at
 one time restarts come first, then the tick, and a restart at `T` is not joined at `T`. -/

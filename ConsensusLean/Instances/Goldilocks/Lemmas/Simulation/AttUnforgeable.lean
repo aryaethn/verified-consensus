@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ReleaseTick
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeDeliveryOrigin
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -103,16 +104,7 @@ theorem attCall_sign_of_released (hv : rho.ExecutionValid) {y : Fin (Fintype.car
     obtain ⟨w, ev, st, hw, hcanon, hcut⟩ := delivery_origin e rho he (List.mem_of_getElem? hr)
     rw [hlabel] at hcut
     have heq : ev = .attestation a := by
-      cases ev with
-      | tick => unfold canonEvent at hcanon; split at hcanon <;> cases hcanon
-      | restart => simp [exec, Node.restart, acCall] at hcut
-      | message => simp [exec, onMessage, acCall] at hcut
-      | block =>
-        simp only [exec, onBlock] at hcut
-        split at hcut
-        · cases hcut
-        · split at hcut <;> simp [acCall] at hcut
-      | attestation a' => simpa [exec, onAttestation, eq_comm] using hcut
+      exact Compose.event_of_mem_exec _ _ _ _ _ ev hcut
     subst ev
     have ha : e.codec.attestation w = some a := by
       unfold canonEvent at hcanon

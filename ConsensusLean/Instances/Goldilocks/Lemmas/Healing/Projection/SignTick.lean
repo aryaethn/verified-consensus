@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Cuts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -69,8 +70,7 @@ theorem toFG_second_cut_of_signing_tick {y : Fin P.n} {j : Nat} {t : Time} {x : 
     hcall', htj1, ?_⟩
   have hl0 := hlaw j _ hcjAC htj
   rw [(hlaw (j + 1) _ hcj1 htj1).1, hl0.1, tr.state_succ_of_call hcjAC]
-  unfold frame
-  rw [hl0.2.2.1]
+  exact Node.frame_congr hl0.2.2.1
 
 /-- No node proposes at an update deadline `t_u + 6Δ`, which lies strictly inside slot `u + 1`. -/
 theorem not_proposes_update_time {sp : AC.ACParams} {proposer : Nat → Fin sp.n} (y : Fin sp.n)

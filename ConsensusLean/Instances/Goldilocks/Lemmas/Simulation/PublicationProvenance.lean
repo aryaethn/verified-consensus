@@ -161,29 +161,10 @@ private theorem tick_accepted_root {sp : AC.ACParams}
     {B : Blk sp}
     (hm : .fg (.block B true) ∈ (exec proposer dg self st t (.tick x fgDue)).2) :
     B.RootOk dg ∧ B.parent ≠ none := by
-  change _ ∈ (onTick (A := goldilocksNode sp) proposer dg self st t x fgDue).2 at hm
-  rw [onTick_cuts (sp := sp)] at hm
-  rcases List.mem_append.mp hm with hm | hm
-  · rcases List.mem_append.mp hm with hm | hm
-    · simp [tickStep, acCall] at hm
-    · simp only [tickStep] at hm
-      split_ifs at hm
-      · split at hm
-        · simp [Node.acProposal] at hm
-        · simp only [proposeBlock, onBlock] at hm
-          split_ifs at hm
-          · simp [Node.acProposal] at hm
-          · split at hm <;> simp [acCall, Node.acProposal] at hm
-            obtain ⟨rfl, _⟩ := hm
-            exact ⟨rfl, by simp [mkBlock]⟩
-      · simp at hm
-  · cases fgDue
-    · simp at hm
-    · simp only [ite_true, tickStep] at hm
-      split at hm
-      · simp [acToFG] at hm
-      · simp only [attest, List.mem_cons, acToFG, reduceCtorEq, false_or] at hm
-        split at hm <;> simp at hm
+  obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hm
+  have hf := Compose.tick_block_cut_fields (A := goldilocksNode sp) proposer dg self
+    st t x fgDue hk
+  exact ⟨hf.2.1, hf.2.2.1⟩
 
 omit [DecidableEq V] in
 private theorem decoded_block_root {o : Wire (Fintype.card V) S.vote}

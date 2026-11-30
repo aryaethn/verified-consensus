@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Steps
 
 public section
@@ -34,8 +35,8 @@ theorem attest_mem_exec_tick {P : Params} {A : NodeAC P} (proposer : Nat → Fin
   refine List.mem_append_right _ ?_
   generalize (tickStep proposer dg self (tickStep proposer dg self st t x .acTick).1
     t x .proposal).1 = st₂ at hC ha ⊢
-  simp only [tickStep, hC, Node.attest, ha]
-  exact List.mem_cons_of_mem _ List.mem_cons_self
+  exact (Compose.fgUpdate_attest_mem_iff proposer dg self st₂ t x C (some a)).mpr
+    ⟨hC, by rw [ha]; rfl⟩
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V} (S : Setup)
   (rho : Model.Run (compiled (goldilocks S)) E) (hn : 1 ≤ Fintype.card V)

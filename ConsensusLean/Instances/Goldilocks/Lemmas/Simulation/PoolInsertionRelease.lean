@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.VoteForwardQu
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Queue
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.HeldRefusal
 import ConsensusLean.Lemmas.Model.Credentials
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -389,22 +390,20 @@ def OwnChecks (st : State sp S.vote) : Prop :=
 omit [DecidableEq V] in
 private theorem acCall_val (self : Fin sp.n) (st : NodeState (goldilocksNode sp)) (t : Time)
     (c) {ℓ} (h : Cut.ac ℓ = (Node.acCall self st t c).2) : ∀ e ∈ ℓ.emits, e.msg.val = self := by
-  simp only [Node.acCall] at h
-  cases h
-  exact emits_val self st.ac _ t c
+  have hc := Node.acCall_chain self st t c
+  rw [← h] at hc
+  cases hc with
+  | cons hs hc =>
+    intro e he
+    have hm := emits_val self st.ac ℓ.frame t ℓ.call
+    rw [hs.2.1] at hm
+    exact hm e he
 
 omit [DecidableEq V] in
 private theorem onBlock_val (self : Fin sp.n) (st : NodeState (goldilocksNode sp)) (t : Time)
     B {ℓ} (h : Cut.ac ℓ ∈ (Node.onBlock self st t B).2) : ∀ e ∈ ℓ.emits, e.msg.val = self := by
-  unfold Node.onBlock at h
-  split at h
-  · cases h
-  · split at h
-    · simp at h
-    · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-      rcases h with h | h
-      · cases h
-      · exact acCall_val self _ t _ h
+  exact emits_val_of_mem_exec (fun _ => self) (fun _ _ _ _ _ => 0)
+    self st t (.block B) h
 
 omit [DecidableEq V] in
 private theorem ownChecks_of_eq {st st' : State sp S.vote} (h : OwnChecks S st)
@@ -454,9 +453,10 @@ private theorem queuedChecked_processOne (hs : List (Header Info × Nat)) (st : 
       exact acCall_val _ _ _ _ hℓ
     · rintro w v hw ⟨ℓ, hℓ, hc⟩
       cases Option.some.inj hw
-      simp only [Node.onMessage, Node.acCall, List.mem_singleton] at hℓ
+      obtain ⟨lm, hlm, hcuts⟩ := Node.onMessage_cuts st.self st.node st.now m
+      rw [hcuts, List.mem_singleton] at hℓ
       cases Cut.ac.inj hℓ
-      cases hc
+      cases hlm.symm.trans hc
       rcases canonEvent_eq_some he with ⟨B, hB, -⟩ | ⟨v', z, hv, ho, hck⟩ | ⟨a, ha, -⟩
       · cases hB
       · cases hv

@@ -8,6 +8,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Continuation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Engine.Binding
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Engine.Members
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectionProof
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ProposalPasses
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ResetFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Family
@@ -71,8 +72,7 @@ private theorem eff_record_of_update (hrun : Growing.GoldilocksRun proposer dg H
     rw [Trace.state, ite_eq_left ⟨hu.1.1, by rw [hc]; exact Option.some_ne_none _⟩]
   have hframe : Node.frame (tr.state y (k₀ + 1)) = ℓ.frame := by
     rw [frame_of_projAC_at hrun hy hu.1, hpost]
-    unfold Node.frame
-    rw [hfg]
+    exact Node.frame_congr hfg
   have hFeq : (tr.state y (k₀ + 1)).fg.F = ℓ.frame.F := by
     rw [hframe.symm]
     rfl

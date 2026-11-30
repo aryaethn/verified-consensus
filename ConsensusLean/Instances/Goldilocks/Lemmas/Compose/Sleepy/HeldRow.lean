@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Defs
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.CommitteeRun
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameFrozen
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -330,8 +331,10 @@ theorem held_row_early_count
       · exact absurd h hnt
       · exact hp.2.2.symm
     | restart =>
-      simp only [Node.exec, Node.restart, Node.acCall, List.mem_singleton, Cut.ac.injEq] at hmem
-      exact absurd (by rw [hmem]) hnr
+      obtain ⟨lr, hlr, hcuts⟩ := Node.restart_cuts (e'.msg).val
+        (tr.state (e'.msg).val g) (tr.time k)
+      simp only [Node.exec, hcuts, List.mem_singleton, Cut.ac.injEq] at hmem
+      exact absurd (hmem ▸ hlr) hnr
     | _ => simp [Node.Event.phase] at hph
   -- counting: the voters are members (P), so `3·committeeSize ≤ 4(f + 1)` with
   -- `2f < committeeSize` leaves a one-member committee

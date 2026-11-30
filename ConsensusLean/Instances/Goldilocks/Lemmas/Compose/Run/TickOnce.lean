@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -25,15 +26,10 @@ private def IsTickCut (c : Cut A) : Prop := ∃ ℓ : ACLabel A, c = .ac ℓ ∧
 private theorem not_tick_onBlock (y : Fin P.n) (st : NodeState A) (t : Time) (B : A.Blk) :
     ∀ c ∈ (onBlock y st t B).2, ¬ IsTickCut c := by
   rintro c hc ⟨ℓ, rfl, hℓ⟩
-  unfold onBlock at hc
-  split_ifs at hc
-  · simp at hc
-  · split at hc
-    · simp at hc
-    · simp only [acCall, List.mem_cons, reduceCtorEq, Cut.ac.injEq,
-        false_or, List.not_mem_nil, or_false] at hc
-      subst hc
-      simp at hℓ
+  have he := event_of_mem_exec (fun _ => y) (fun _ _ _ _ _ => 0) y st t (.block B) hc
+  simp only [hℓ] at he
+  obtain ⟨x, due, h⟩ := he
+  cases h
 
 private theorem not_tick_attest (y : Fin P.n) (st : NodeState A) (C : A.Blk) :
     ∀ c ∈ (attest y st C).2, ¬ IsTickCut c := by
@@ -109,14 +105,16 @@ private theorem exec_tick (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fin P
   | block B =>
     exact absurd ⟨ℓ, rfl, hℓ⟩ (not_tick_onBlock y st t B _ (by simpa [exec] using hmem))
   | message m =>
-    simp only [exec, onMessage, acCall, List.mem_singleton, Cut.ac.injEq] at hmem
-    subst hmem
-    simp at hℓ
+    have he := event_of_mem_exec proposer dg y st t (.message m) hmem
+    simp only [hℓ] at he
+    obtain ⟨_, _, h⟩ := he
+    cases h
   | attestation a => simp [exec, onAttestation] at hmem
   | restart =>
-    simp only [exec, restart, acCall, List.mem_singleton, Cut.ac.injEq] at hmem
-    subst hmem
-    simp at hℓ
+    have he := event_of_mem_exec proposer dg y st t .restart hmem
+    simp only [hℓ] at he
+    obtain ⟨_, _, h⟩ := he
+    cases h
 
 variable {proposer} {dg : Digest (List (FG.Att P.n)) A.Payload} {H : Set (Fin P.n)}
   {sg : A.Msg → Fin P.n} {tr : RunTrace A}

@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.S
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Trace
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Core
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeBlockView
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -115,7 +116,9 @@ theorem accepted_in_view_of_releases (hv : rho.ExecutionValid) {v : V}
     obtain ⟨_, _, _, _, hlabk⟩ := getElem_groupRecs _ _ _ _ _ _ _ kk hk
     have hcut := List.getElem_mem (lt_of_lt_of_eq hk (length_groupRecs _ _ _ _ _ _ _))
     rw [← hlabk, hrl] at hcut
-    simp [exec, Node.restart, acCall] at hcut
+    have hevent := Compose.event_of_mem_exec (runProposer S rho hn) (digestOf S rho)
+      (rho.ownKey w) (stateAt S rho hn w j).node t .restart hcut
+    rcases hevent with h | ⟨_, _, h⟩ <;> cases h
 
 /-- **Collision freedom of the canonical trace from observed headers.** If every occurring block
 has a parent and an observed header (`hocc`), the absence of observed engine hash collisions

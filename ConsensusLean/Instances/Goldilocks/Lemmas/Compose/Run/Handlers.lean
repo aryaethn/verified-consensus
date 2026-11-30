@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Components
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -248,14 +249,12 @@ private theorem attest_prev (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fin
 private theorem onBlock_block {y : Fin P.n} {st : NodeState A} {t : Time} {B' B : A.Blk}
     {acc : Bool} {k : Nat} (hk : (onBlock y st t B').2[k]? = some (.fg (.block B acc))) :
     k = 0 ∧ B' = B := by
-  unfold onBlock at hk
-  split_ifs at hk
-  · simp at hk
-  split at hk <;> rcases k with _ | _ | k <;>
-    simp only [acCall, List.getElem?_cons_zero, List.getElem?_cons_succ,
-      List.getElem?_nil, Option.some.injEq, Cut.fg.injEq, FGLabel.block.injEq,
-      reduceCtorEq] at hk
-  all_goals exact ⟨rfl, hk.1⟩
+  rcases Node.onBlock_cuts y st t B' with ⟨_, he⟩ | ⟨_, ⟨_, he⟩ | ⟨_, ℓ, _, _, he⟩⟩
+  · simp [he] at hk
+  · rw [he] at hk
+    rcases k with _ | k <;> simp_all
+  · rw [he] at hk
+    rcases k with _ | _ | k <;> simp_all
 
 /-- The FG update makes no block cut. -/
 private theorem update_no_block (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fin P.n)
@@ -311,9 +310,13 @@ theorem exec_block (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fin P.n)
   | block B' =>
     obtain ⟨rfl, rfl⟩ := onBlock_block hk
     exact Or.inl ⟨rfl, rfl⟩
-  | message m => rcases k with _ | k <;> simp [exec, onMessage, acCall] at hk
+  | message m =>
+    have he := event_of_mem_exec proposer dg y st t (.message m) (List.mem_of_getElem? hk)
+    rcases he with he | ⟨_, _, he⟩ <;> cases he
   | attestation a => rcases k with _ | k <;> simp [exec, onAttestation] at hk
-  | restart => rcases k with _ | k <;> simp [exec, restart, acCall] at hk
+  | restart =>
+    have he := event_of_mem_exec proposer dg y st t .restart (List.mem_of_getElem? hk)
+    rcases he with he | ⟨_, _, he⟩ <;> cases he
   | tick x fgDue =>
     refine Or.inr ⟨x, fgDue, rfl, ?_⟩
     obtain ⟨rest, hcut, hrest⟩ : ∃ rest, (exec proposer dg y st t (.tick x fgDue)).2 =
@@ -349,115 +352,13 @@ private theorem exec_message (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fi
     (st : NodeState A) (t : Time) (e : Event A) {ℓ : ACLabel A} {m : A.Msg}
     (h : Cut.ac ℓ ∈ (exec proposer dg y st t e).2) (hm : ℓ.call = .message m) :
     e = .message m := by
-  cases e with
-  | message m' =>
-    simp only [exec, onMessage, acCall, List.mem_singleton, Cut.ac.injEq] at h
-    subst h
-    cases hm
-    rfl
-  | attestation a => simp [exec, onAttestation] at h
-  | restart =>
-    simp only [exec, restart, acCall, List.mem_singleton, Cut.ac.injEq] at h
-    subst h
-    cases hm
-  | block B =>
-    simp only [exec, onBlock] at h
-    split_ifs at h
-    · simp at h
-    · split at h <;> simp [acCall] at h
-      subst h
-      cases hm
-  | tick x fgDue =>
-    replace h := tick_mem_true proposer dg y st t x fgDue h
-    rw [tick_cuts] at h
-    simp only [List.mem_append] at h
-    rcases h with (h | h) | h
-    · simp only [tickStep, acCall, List.mem_singleton, Cut.ac.injEq] at h
-      subst h
-      cases hm
-    · simp only [tickStep] at h
-      split_ifs at h
-      · split at h
-        · simp only [Node.acProposal, List.mem_singleton, Cut.ac.injEq] at h
-          subst h
-          cases hm
-        · rcases List.mem_cons.1 h with h | h
-          · simp only [Node.acProposal, Cut.ac.injEq] at h
-            subst h
-            cases hm
-          · simp only [proposeBlock, onBlock] at h
-            split_ifs at h
-            · simp at h
-            · split at h <;> simp [acCall] at h
-              subst h
-              cases hm
-      · simp at h
-    · simp only [tickStep] at h
-      split at h
-      · simp only [acToFG, List.mem_singleton, Cut.ac.injEq] at h
-        subst h
-        cases hm
-      · rcases List.mem_cons.1 h with h | h
-        · simp only [acToFG, Cut.ac.injEq] at h
-          subst h
-          cases hm
-        · simp only [attest] at h
-          split at h <;> simp at h
+  simpa only [hm] using event_of_mem_exec proposer dg y st t e h
 
 /-- An AC restart call is a restart event. -/
 private theorem exec_restart (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fin P.n)
     (st : NodeState A) (t : Time) (e : Event A) {ℓ : ACLabel A}
     (h : Cut.ac ℓ ∈ (exec proposer dg y st t e).2) (hm : ℓ.call = .restart) : e = .restart := by
-  cases e with
-  | message m' =>
-    simp only [exec, onMessage, acCall, List.mem_singleton, Cut.ac.injEq] at h
-    subst h
-    cases hm
-  | attestation a => simp [exec, onAttestation] at h
-  | restart => rfl
-  | block B =>
-    simp only [exec, onBlock] at h
-    split_ifs at h
-    · simp at h
-    · split at h <;> simp [acCall] at h
-      subst h
-      cases hm
-  | tick x fgDue =>
-    replace h := tick_mem_true proposer dg y st t x fgDue h
-    rw [tick_cuts] at h
-    simp only [List.mem_append] at h
-    rcases h with (h | h) | h
-    · simp only [tickStep, acCall, List.mem_singleton, Cut.ac.injEq] at h
-      subst h
-      cases hm
-    · simp only [tickStep] at h
-      split_ifs at h
-      · split at h
-        · simp only [Node.acProposal, List.mem_singleton, Cut.ac.injEq] at h
-          subst h
-          cases hm
-        · rcases List.mem_cons.1 h with h | h
-          · simp only [Node.acProposal, Cut.ac.injEq] at h
-            subst h
-            cases hm
-          · simp only [proposeBlock, onBlock] at h
-            split_ifs at h
-            · simp at h
-            · split at h <;> simp [acCall] at h
-              subst h
-              cases hm
-      · simp at h
-    · simp only [tickStep] at h
-      split at h
-      · simp only [acToFG, List.mem_singleton, Cut.ac.injEq] at h
-        subst h
-        cases hm
-      · rcases List.mem_cons.1 h with h | h
-        · simp only [acToFG, Cut.ac.injEq] at h
-          subst h
-          cases hm
-        · simp only [attest] at h
-          split at h <;> simp at h
+  simpa only [hm] using event_of_mem_exec proposer dg y st t e h
 
 /-- An `fg_attest` cut is in a tick. -/
 private theorem exec_attest (dg : Digest (List (FG.Att P.n)) A.Payload) (y : Fin P.n)

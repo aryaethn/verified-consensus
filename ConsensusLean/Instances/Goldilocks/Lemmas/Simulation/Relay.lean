@@ -1,6 +1,7 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Cuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Visit
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.EngineSteps
@@ -288,11 +289,14 @@ theorem exec_block_head (proposer : Nat → Fin P.n)
     (st : NodeState A) (t : Time) (B : A.Blk) {c : Cut A} {cs : List (Cut A)}
     (h : (exec proposer dg self st t (.block B)).2 = c :: cs) :
     ∃ acc, c = .fg (.block B acc) := by
-  simp only [Node.exec, onBlock] at h
-  split_ifs at h
-  cases hfg : st.fg.onBlock B <;> simp only [hfg, List.cons.injEq] at h
-  · exact ⟨false, h.1.symm⟩
-  · exact ⟨true, h.1.symm⟩
+  change (onBlock self st t B).2 = c :: cs at h
+  rcases Node.onBlock_cuts self st t B with ⟨_, he⟩ | ⟨_, ⟨_, he⟩ | ⟨_, ℓ, _, _, he⟩⟩
+  · rw [he] at h
+    cases h
+  · rw [he] at h
+    exact ⟨false, (List.cons.inj h).1.symm⟩
+  · rw [he] at h
+    exact ⟨true, (List.cons.inj h).1.symm⟩
 
 end
 

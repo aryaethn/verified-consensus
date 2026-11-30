@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ForwardingInvariant
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PublicationDecode
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -141,10 +142,7 @@ theorem accepted_slotTime_le {sp : AC.ACParams}
     (ha : .fg (.block B true) ∈ (Node.onBlock st.self st.node st.now B).2) :
     sp.toParams.slotTime B.slot ≤ st.now := by
   have hs : B.slot ≤ sp.toParams.slotOf st.now := by
-    unfold Node.onBlock at ha
-    split at ha
-    · simp at ha
-    · exact Nat.le_of_not_lt ‹¬ _›
+    exact (Node.mem_onBlock_accepted st.self st.node st.now B ha).1
   exact (sp.toParams.slotTime_strictMono.monotone hs).trans
     (Nat.findGreatest_spec (P := fun s => sp.toParams.slotTime s ≤ st.now)
       (Nat.zero_le _) (by rw [sp.toParams.slotTime_zero]; exact ht))
@@ -168,12 +166,8 @@ private theorem decoded_acceptance_enqueue {V : Type} [Fintype V] {E : Env V}
       (queueAccepted st B) := by
   obtain ⟨root, p, hr, hp, _, _⟩ := onBlock_queues_acceptance_parent st B hcover ha
   have hfg : ∃ fg', st.node.fg.onBlock B = some fg' := by
-    unfold Node.onBlock at ha
-    split at ha
-    · simp at ha
-    · split at ha
-      · simp at ha
-      · exact ⟨_, ‹st.node.fg.onBlock B = some _›⟩
+    obtain ⟨_, fg', hf, _⟩ := Node.mem_onBlock_accepted st.self st.node st.now B ha
+    exact ⟨fg', hf⟩
   obtain ⟨fg', hfg⟩ := hfg
   exact hdec.engine_enqueue S rho hn st B root p hr hp hb ht
     (accepted_slotTime_le st B ht ha)

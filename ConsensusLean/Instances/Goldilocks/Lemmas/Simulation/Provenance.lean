@@ -10,6 +10,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Shape
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.DutyRelease
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Reach
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -39,21 +40,27 @@ variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V} (S : Setup)
 private theorem onBlock_record {P : Params} {A : NodeAC P} (self : Fin P.n)
     (st : NodeState A) (t : Time) (B : A.Blk) :
     (Node.onBlock self st t B).1.record = st.record := by
-  unfold Node.onBlock
-  split
-  · rfl
-  · split <;> rfl
+  rcases Node.onBlock_cuts self st t B with ⟨_, he⟩ | ⟨_, ⟨_, he⟩ | ⟨_, ℓ, _, _, he⟩⟩
+  · rw [he]
+  · rw [he]
+  · have hc := Node.onBlock_chain self st t B
+    rw [he] at hc
+    cases hc with
+    | cons hs hc =>
+      cases hc with
+      | cons hs' hc =>
+        cases hc
+        exact hs'.2.2.2.trans hs.2.2.2
 
 private theorem onBlock_reachable {P : Params} {A : NodeAC P} (self : Fin P.n)
     (st : NodeState A) (t : Time) (B : A.Blk) {acp₀ : A.Payload}
     (h : st.fg.Reachable acp₀) : (Node.onBlock self st t B).1.fg.Reachable acp₀ := by
-  unfold Node.onBlock
-  split
-  · exact h
-  · split
-    · exact h
-    · rename_i fg' he
-      exact h.tail (Or.inl ⟨B, he⟩)
+  by_cases ha : Cut.fg (.block B true) ∈ (Node.onBlock self st t B).2
+  · obtain ⟨_, fg', hf, he⟩ := Node.mem_onBlock_accepted self st t B ha
+    rw [he]
+    exact h.tail (Or.inl ⟨B, hf⟩)
+  · rw [Node.onBlock_eq_of_not_accepted self st t B ha]
+    exact h
 
 private theorem processOne_record {sp : AC.ACParams}
     (io : VoteAuth sp.n binding) (hs : List (Header Info × Nat))

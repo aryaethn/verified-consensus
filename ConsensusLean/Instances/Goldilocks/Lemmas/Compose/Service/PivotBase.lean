@@ -2,6 +2,7 @@ module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
@@ -174,24 +175,10 @@ theorem acProposal_in_tick {y : Fin sp.n} {st : NodeState (goldilocksNode sp)}
     {t : Time} {e : Node.Event (goldilocksNode sp)} {ℓ : ACLabel (goldilocksNode sp)}
     (h : Cut.ac ℓ ∈ (Node.exec proposer dg y st t e).2) (hm : ℓ.call = .proposal) :
     ∃ x fgDue, e = .tick x fgDue := by
-  cases e with
-  | tick x fgDue => exact ⟨x, fgDue, rfl⟩
-  | message m =>
-    simp only [Node.exec, Node.onMessage, Node.acCall, List.mem_singleton, Cut.ac.injEq] at h
-    subst h
-    cases hm
-  | attestation a => simp [Node.exec, Node.onAttestation] at h
-  | restart =>
-    simp only [Node.exec, Node.restart, Node.acCall, List.mem_singleton, Cut.ac.injEq] at h
-    subst h
-    cases hm
-  | block B =>
-    simp only [Node.exec, Node.onBlock] at h
-    split_ifs at h
-    · simp at h
-    · split at h <;> simp [Node.acCall] at h
-      subst h
-      cases hm
+  have he := event_of_mem_exec (A := goldilocksNode sp) proposer dg y st t e (c := .ac ℓ) h
+  dsimp only at he
+  rw [hm] at he
+  exact he
 
 /-- **The AC cuts of a tick by position** (C0.4): `ac_on_tick` first, then for the slot's
 proposer `ac_proposal` second and its own block's `ac_on_block` later, and `ac_to_fg`. -/

@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Shape
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.EngineState
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeDeliveryOrigin
@@ -431,10 +432,7 @@ theorem tickStep_fgUpdate_fg (proposer : Nat → Fin sp.n)
     (dg : Digest (List (FG.Att sp.n)) (Payload sp.n)) (self : Fin sp.n)
     (n : NodeState (goldilocksNode sp)) (t : Time) (x : Nat) :
     (Node.tickStep proposer dg self n t x .fgUpdate).1.fg = n.fg := by
-  simp only [Node.tickStep]
-  split
-  · rfl
-  · simp only [Node.attest]; split <;> rfl
+  exact Compose.fgUpdate_fg proposer dg self n t x
 
 /-- **The own `on_attestation`s commute with the FG update**: it neither reads nor writes the
 pool except through `on_attestation`. -/
@@ -734,8 +732,7 @@ theorem tickStep_proposal_not (proposer : Nat → Fin sp.n)
     (st : NodeState (goldilocksNode sp)) (t : Time) (x : Nat)
     (h : ¬ Proposes (P := sp.toParams) proposer self t) :
     (Node.tickStep proposer dg self st t x .proposal).1 = st := by
-  unfold Node.tickStep
-  simp only [h, ite_false]
+  exact congrArg Prod.fst (Compose.tickStep_proposal_of_not_proposes proposer dg self st t x h)
 
 omit [DecidableEq V] in
 /-- A property of the shape's state preserved by `recordOwn` and `propose` is preserved by the

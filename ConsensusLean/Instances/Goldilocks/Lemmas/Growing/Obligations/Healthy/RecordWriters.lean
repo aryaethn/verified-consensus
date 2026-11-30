@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.SeedCall
@@ -461,7 +462,11 @@ theorem update_before_stored_clock_at (hvalid : rho.ExecutionValid) {g ΔF a b :
       (Node.acCall (rho.ownKey v) ((simTraceAt S rho hn).state (rho.ownKey v)
         (cutMap S rho hn p)) T .tick).2 := by
     refine ⟨hnode, ?_⟩
-    simpa [Node.exec, Healing.onTick_eq, Node.tickStep] using hlabel
+    have hz := Compose.onTick_getElem_zero (runProposer S rho hn) (digestOf S rho)
+      (rho.ownKey v) ((simTraceAt S rho hn).state (rho.ownKey v) (cutMap S rho hn p)) T
+      (Blocks.encodeTxs (Model.mempool rho.inbox v T)) (S.sign (Model.pubOf E) (rho.ownKey v) T)
+    have heq := (List.getElem?_eq_some_iff.mp hz).2
+    simpa only [Nat.add_zero] using hlabel.trans (congrArg some heq)
   have htime : (simTraceAt S rho hn).time (cutMap S rho hn p) = T := by
     simpa only [Nat.add_zero] using htime
   obtain ⟨ell, hcallA, hcalltick⟩ : ∃ ell,

@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PayloadSource
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.AttUnforgeable
 import ConsensusLean.Lemmas.Model.Constant
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -56,7 +57,10 @@ variable {sp : ACParams}
 /-- A restart makes a cut (`ac_restart`). -/
 theorem exec_restart_ne_nil (st : NodeState (goldilocksNode sp)) (t : Time) :
     (exec proposer dg self st t .restart).2 ≠ [] := by
-  simp [Node.exec, Node.restart]
+  obtain ⟨ℓ, _, he⟩ := Node.restart_cuts self st t
+  change (Node.restart self st t).2 ≠ []
+  rw [he]
+  exact List.cons_ne_nil _ _
 
 end
 

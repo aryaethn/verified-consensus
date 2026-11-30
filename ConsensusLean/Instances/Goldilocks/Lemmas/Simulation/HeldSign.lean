@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ReleaseTick
 import ConsensusLean.Lemmas.Model.Constant
 
@@ -34,22 +35,9 @@ theorem fgSigned_of_attest (proposer : Nat → Fin sp.n)
       (Node.tickStep proposer dg st.self st.node st.now x .fgUpdate).2) :
     fgSigned st = some a := by
   rw [fgSigned_eq]
-  have h0 : Cut.fg (.attest C (some a)) ≠ (Node.acToFG st.node st.now).2.1 := by
-    simp [Node.acToFG]
-  simp only [Node.tickStep] at hc
-  rcases h : (Node.acToFG st.node st.now).2.2 with _ | C'
-  · simp [h] at hc
-    exact absurd hc h0
-  · unfold Node.attest at hc
-    rcases h' : (Node.acToFG st.node st.now).1.fg.attest (Node.acToFG st.node st.now).1.record
-      st.self C' with _ | ⟨a', Λ'⟩
-    · simp [h, h'] at hc
-      exact absurd hc h0
-    · simp only [Option.bind_some, h', Option.map_some]
-      simp [h, h'] at hc
-      rcases hc with hc | ⟨-, rfl⟩
-      · exact absurd hc h0
-      · rfl
+  obtain ⟨hC, ha⟩ := (Compose.fgUpdate_attest_mem_iff proposer dg st.self
+    st.node st.now x C (some a)).mp hc
+  rw [hC, Option.bind_some, ← ha]
 
 /-- A batch poll with the FG update due at a time the schedule refuses release holds the
 attestation of the FG update step's signing cut. -/

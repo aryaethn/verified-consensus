@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.R
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Store
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 
 public section
 
@@ -140,24 +142,12 @@ theorem signAt_of_projFG {v : Fin P.n} {j : Nat} {a : FG.Att P.n} (hs : tr.projF
 private theorem eq_tick_of_attest_mem {st : NodeState A} {t : Time} {e : Event A} {C : A.Blk}
     {s : Option (FG.Att P.n)} (h : Cut.fg (.attest C s) ∈ (exec proposer dg y st t e).2) :
     ∃ x fgDue, e = .tick x fgDue := by
-  cases e with
-  | tick x fgDue => exact ⟨x, fgDue, rfl⟩
-  | block B =>
-    simp only [exec, Node.onBlock] at h
-    split_ifs at h
-    · simp at h
-    · split at h <;> simp [acCall] at h
-  | message m => simp [exec, onMessage, acCall] at h
-  | attestation a => simp [exec, Node.onAttestation] at h
-  | restart => simp [exec, restart, acCall] at h
+  exact Compose.event_of_mem_exec proposer dg y st t e h
 
 /-- The only block that `on_block(B')` processes is `B'`. -/
 private theorem onBlock_cuts {st : NodeState A} {t : Time} {B B' : A.Blk} {acc : Bool}
     (h : Cut.fg (.block B acc) ∈ (Node.onBlock y st t B').2) : B = B' := by
-  unfold Node.onBlock at h
-  by_cases hs : P.slotOf t < B'.slot
-  · simp [hs] at h
-  · rcases ho : st.fg.onBlock B' with _ | fg' <;> simp [hs, ho, acCall] at h <;> exact h.1
+  exact Node.mem_onBlock_block y st t B' h
 
 /-- The only block a tick processes is the own proposal, whose attestations come from the pool
 at the start of the tick. -/
@@ -165,39 +155,7 @@ private theorem tick_block_payload {st : NodeState A} {t : Time} {x : Nat} {fgDu
     {B : A.Blk} {acc : Bool}
     (h : Cut.fg (.block B acc) ∈ (onTick proposer dg y st t x fgDue).2) :
     ∀ a ∈ B.fgPayload, a ∈ st.fg.atts := by
-  cases fgDue
-  case false =>
-    simp only [onTick, runSteps, tickSteps, Bool.false_eq_true, ↓reduceIte,
-      List.foldl_cons, List.foldl_nil, List.nil_append, List.mem_append] at h
-    rcases h with h | h
-    · simp [tickStep, acCall] at h
-    · simp only [tickStep] at h
-      split_ifs at h
-      · split at h
-        · simp [Node.acProposal] at h
-        · simp only [Node.acProposal, List.mem_cons, reduceCtorEq, false_or, proposeBlock] at h
-          rw [onBlock_cuts h]
-          intro a ha
-          exact (List.mem_filter.1 ha).1
-      · simp at h
-  simp only [onTick, runSteps, tickSteps, ↓reduceIte, List.foldl_cons, List.foldl_nil,
-    List.nil_append, List.mem_append] at h
-  rcases h with (h | h) | h
-  · simp [tickStep, acCall] at h
-  · simp only [tickStep] at h
-    split_ifs at h
-    · split at h
-      · simp [Node.acProposal] at h
-      · simp only [Node.acProposal, List.mem_cons, reduceCtorEq, false_or, proposeBlock] at h
-        rw [onBlock_cuts h]
-        intro a ha
-        exact (List.mem_filter.1 ha).1
-    · simp at h
-  · simp only [tickStep] at h
-    split at h
-    · simp [acToFG] at h
-    · simp only [acToFG, List.mem_cons, reduceCtorEq, false_or, attest] at h
-      split at h <;> simp at h
+  exact Compose.onTick_block_payload proposer dg y st t x fgDue h
 
 /-- An `fg_attest` cut lies in a tick, after the earlier cuts of that tick. -/
 private theorem tick_of_attest (h : LocalRun proposer dg H sg tr ini) (hy : y ∈ H) {k : Nat}

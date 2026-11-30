@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PublicationDecode
 import ConsensusLean.Lemmas.Model.Constant
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -34,9 +35,11 @@ private theorem deliverRecs_block_call (io : VoteAuth sp.n binding) (proposer : 
     · rw [deliverRecs_cons_some _ _ _ _ _ _ _ _ _ _ _ _ he]
       have hcuts : ∃ accepted cs,
           (exec proposer dg self st t (.block B)).2 = .fg (.block B accepted) :: cs := by
-        simp only [exec, onBlock, show ¬ sp.toParams.slotOf t < B.slot from not_lt.mpr hslot,
-          ↓reduceIte]
-        split <;> exact ⟨_, _, rfl⟩
+        rcases Node.onBlock_cuts self st t B with
+          ⟨hf, _⟩ | ⟨_, ⟨_, he⟩ | ⟨_, ℓ, _, _, he⟩⟩
+        · exact False.elim (not_lt.mpr hslot hf)
+        · exact ⟨false, [], congrArg Prod.snd he⟩
+        · exact ⟨true, [.ac ℓ], he⟩
       obtain ⟨accepted, cs, hcuts⟩ := hcuts
       have hlen : 0 < (groupRecs proposer dg self st t (Nat.pair i sub) (.block B)).length := by
         rw [length_groupRecs, hcuts]

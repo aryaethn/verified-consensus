@@ -12,6 +12,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Window
 public import ConsensusLean.Lemmas.Model.Protection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ReceiptTraversal
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -178,18 +179,14 @@ private theorem accepted_canonEvent_block (proposer : Nat → Fin sp.n)
     cases he
   · have heq := Option.some.inj (he.symm.trans h)
     subst e
-    simp only [exec, onBlock] at hb
-    split at hb
-    · exact False.elim (List.not_mem_nil hb)
-    · split at hb
-      · simp at hb
-      · simp only [List.mem_cons, List.not_mem_nil, Cut.fg.injEq,
-          FGLabel.block.injEq, and_true, acCall, reduceCtorEq, or_false] at hb
-        subst C
-        exact decodeBlock_of_canonEvent h
+    have hBC := Node.mem_onBlock_block st.self st.node st.now C hb
+    subst B
+    exact decodeBlock_of_canonEvent h
   · have heq := Option.some.inj (he.symm.trans h)
     subst e
-    simp [exec, onMessage, acCall] at hb
+    have hh := Compose.event_of_mem_exec (A := goldilocksNode sp) proposer dg
+      st.self st.node st.now (.message v) hb
+    rcases hh with hh | ⟨_, _, hh⟩ <;> cases hh
   · have heq := Option.some.inj (he.symm.trans h)
     subst e
     simp [exec, onAttestation] at hb

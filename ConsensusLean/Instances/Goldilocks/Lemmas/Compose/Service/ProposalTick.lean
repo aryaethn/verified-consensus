@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Goldilocks
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Projection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Components
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 
 public section
 
@@ -43,20 +44,12 @@ theorem proposal_data_of_tick {p : Fin sp.n} {j x s : Nat} {fgDue : Bool}
   set t := tr.time (j + 2)
   set st := tr.state p j
   set st1 := (Node.tickStep proposer dg p st t x .acTick).1
-  have hcuts : (Node.exec proposer dg p st t (.tick x fgDue)).2 =
-      (Node.tickStep proposer dg p st t x .acTick).2 ++
-      (Node.tickStep proposer dg p st1 t x .proposal).2 ++
-      (if fgDue then (Node.tickStep proposer dg p
-        (Node.tickStep proposer dg p st1 t x .proposal).1 t x .fgUpdate).2 else []) := by
-    cases fgDue <;> simp [Node.exec, Node.onTick, Node.runSteps, Node.tickSteps, st1]
   have h0 : (Node.exec proposer dg p st t (.tick x fgDue)).2[0]? =
       some (Node.acCall p st t .tick).2 := by
-    rw [hcuts]; simp [Node.tickStep]
+    exact onTick_getElem_zero (A := goldilocksNode sp) proposer dg p st t x fgDue
   have h1 : (Node.exec proposer dg p st t (.tick x fgDue)).2[1]? =
       some (Node.acProposal st1 t).2.1 := by
-    rw [hcuts]
-    simp only [Node.tickStep, hPr, ↓reduceIte]
-    split <;> simp [Node.acProposal, Node.acCall]
+    exact onTick_getElem_one_of_proposes (A := goldilocksNode sp) proposer dg p st t x fgDue hPr
   obtain ⟨hk0, hc0⟩ := List.getElem?_eq_some_iff.1 h0
   obtain ⟨hk1, hc1⟩ := List.getElem?_eq_some_iff.1 h1
   obtain ⟨hn0, ht0, -, -, hl0⟩ := hg.2.1 0 hk0

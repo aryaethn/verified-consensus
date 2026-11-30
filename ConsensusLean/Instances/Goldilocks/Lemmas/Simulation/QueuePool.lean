@@ -1,5 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Outbox
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
@@ -44,12 +45,22 @@ private theorem apply_queuedInPool (st : State sp binding) origin r (h : QueuedI
 private theorem block_queuedInPool (st : State sp binding) (B : Blk sp) (h : QueuedInPool st) :
     QueuedInPool (apply st none (Node.onBlock st.self st.node st.now B)) := by
   apply apply_queuedInPool st _ _ h
-  unfold Node.onBlock
-  split_ifs
-  · exact fun _ => List.Subset.refl _
-  · split
-    · exact fun _ => List.Subset.refl _
-    · exact AC.step_pool_subset st.self st.node.ac _ st.now (.block B) (by simp)
+  rcases Node.onBlock_cuts st.self st.node st.now B with
+    ⟨_, he⟩ | ⟨_, ⟨_, he⟩ | ⟨_, ℓ, _, hl, he⟩⟩
+  · rw [he]
+    exact fun _ => List.Subset.refl _
+  · rw [he]
+    exact fun _ => List.Subset.refl _
+  · have hc := Node.onBlock_chain st.self st.node st.now B
+    rw [he] at hc
+    cases hc with
+    | cons hs hc =>
+      cases hc with
+      | cons hs' hc =>
+        cases hc
+        have hp := AC.step_pool_subset st.self st.node.ac ℓ.frame st.now (.block B) (by simp)
+        rw [← hs.2.2.1, ← hl, hs'.2.1] at hp
+        simpa only [hs.2.2.1] using hp
 
 private theorem processOne_queuedInPool io hs (st : State sp binding) o
     (h : QueuedInPool st) : QueuedInPool (processOne io hs st o) := by

@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Results.Spec.CanonicalTrace
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Model
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Cuts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -34,27 +35,8 @@ private theorem tick_of_tickOrUpdate (pr : Nat → Fin Q.n)
     (ev : Node.Event N) {c : Cut N}
     (hc : c ∈ (exec pr dg y st t ev).2) (h : TickOrUpdate c) : ∃ x b, ev = .tick x b := by
   obtain ⟨ℓ, rfl, hcall⟩ := h
-  cases ev with
-  | tick x b => exact ⟨x, b, rfl⟩
-  | block B =>
-    simp only [exec, onBlock] at hc
-    split_ifs at hc
-    · cases hc
-    · split at hc
-      · simp at hc
-      · simp only [acCall, List.mem_cons, reduceCtorEq, false_or, List.not_mem_nil, or_false,
-          Cut.ac.injEq] at hc
-        subst hc
-        rcases hcall with h | h <;> cases h
-  | message m =>
-    simp only [exec, onMessage, acCall, List.mem_singleton, Cut.ac.injEq] at hc
-    subst hc
-    rcases hcall with h | h <;> cases h
-  | attestation a => simp [exec, onAttestation] at hc
-  | restart =>
-    simp only [exec, Node.restart, acCall, List.mem_singleton, Cut.ac.injEq] at hc
-    subst hc
-    rcases hcall with h | h <;> cases h
+  have he := Compose.event_of_mem_exec pr dg y st t ev hc
+  rcases hcall with h | h <;> simpa only [h] using he
 
 /-- The cuts of a tick start with `ac_on_tick` and contain `ac_to_fg` exactly when it signs. -/
 private theorem tick_cuts (pr : Nat → Fin Q.n) (dg : Digest (List (FG.Att Q.n)) N.Payload)

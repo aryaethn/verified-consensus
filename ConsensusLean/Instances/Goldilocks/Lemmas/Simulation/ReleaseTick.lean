@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Release
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.VoteMember
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Steps
@@ -430,7 +431,7 @@ theorem tickStep_proposal_not' {sp : ACParams}
     (st : NodeState (goldilocksNode sp)) (t : Time) (x : Nat)
     (h : ¬ Proposes (P := sp.toParams) proposer self t) :
     Node.tickStep proposer dg self st t x .proposal = (st, []) := by
-  simp [Node.tickStep, h]
+  exact Compose.tickStep_proposal_of_not_proposes proposer dg self st t x h
 
 /-- The node of `v` after the first three duties of its tick at `t` from `nd`. -/
 noncomputable def preNode (v : V) (nd : Model.Node (Model.protoOf (compiled (goldilocks S)) E))

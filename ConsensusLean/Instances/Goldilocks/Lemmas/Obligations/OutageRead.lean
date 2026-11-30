@@ -4,6 +4,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Record
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section
 
@@ -79,6 +80,6 @@ theorem late_reader_record_cover
   change Anc (tr.HonestBlocks H) B
     ((AC.lookup (Node.frame (tr.state y (c + 1)))
       (tr.state y (c + 1)).ac.latestConfirmed).getD (Node.frame (tr.state y (c + 1))).F)
-  simpa only [Node.frame, hfg] using hwritten
+  simpa only [Node.frame_congr hfg] using hwritten
 
 end Consensus.Goldilocks.Obligations
