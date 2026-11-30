@@ -14,7 +14,7 @@ public section
 
 G1.2 at strict height (for a low finalized height `d ≤ H`): the cut
 step's conclusion for `Σ.F` when `Σ.J` is low. The finalized pair of a state names the entry of
-its height (`fin_pair_entry`: a pending pair is a past justification, whose block is the entry of
+its height (`fin_pair_self_entry`: a pending pair is a past justification, at the entry of
 the justified height), so `Σ.F ⪯ Σ.J` is finalized at a height `≤ Σ.h_j`.
 By `finalized_anc_of_height_lt_of_run`, it is below every honest block of greater state height. -/
 
@@ -55,36 +55,14 @@ private theorem step_pairs {gp : FG.FGParams} {σ σ' : FG.ChainState gp.n} {B :
   · exact ⟨hpend, hF₁⟩
   · exact ⟨hpend, hF₁⟩
 
-/-- **The finalized pair of a held block's state names the entry of its height** (or genesis):
-the finalized pair is the old one or a pending pair, and every pending pair was appended at a
-justification of the entry of the parent's height (G0.2 (d), (g) at the store). -/
-theorem fin_pair_entry (hr : st.Reachable acp₀) {X : NodeBlock P ACP} (hX : X ∈ st.tree) :
-    (st.σ X.root).F = P.genesisRoot ∨
-      ∃ W ∈ st.tree, W.root = (st.σ X.root).F ∧ (st.σ W.root).h = (st.σ X.root).hF := by
-  let Q : Nat × Nat → Prop := fun p =>
-    p.2 = P.genesisRoot ∨ ∃ W ∈ st.tree, W.root = p.2 ∧ (st.σ W.root).h = p.1
-  suffices key : (∀ p ∈ (st.σ X.root).pending, Q p) ∧ Q ((st.σ X.root).hF, (st.σ X.root).F) from
-    key.2
-  have hA := (Goldilocks.Store.accepted_tree P ACP acp₀ _ hr).2.2.2 X hX
-  clear hX
-  induction hA with
-  | refl =>
-    rw [show (P.genesisBlock acp₀).root = P.genesisRoot from rfl, σ_genesis hr]
-    exact ⟨fun p hp => by simp [FG.ChainState.init] at hp, Or.inl rfl⟩
-  | tail _ hYW ih =>
-    obtain ⟨-, -, -, ht⟩ := step_σ hr hYW.2.1 hYW.2.2
-    obtain ⟨⟨E, hE, hEr, -, hEh, -⟩, -⟩ :=
-      Goldilocks.Store.entry_state_of_source P ACP acp₀ _ hr _ hYW.1
-    exact step_pairs ht Q ih.1 ih.2 (Or.inr ⟨E, hE, hEr, hEh⟩)
-
-/-- A non-genesis finalized target retains its self-entry witness, not only its height. -/
+/-- The finalized pair is the initial pair or has a held self-entry witness. -/
 theorem fin_pair_self_entry (hr : st.Reachable acp₀) {X : NodeBlock P ACP}
     (hX : X ∈ st.tree) :
-    (st.σ X.root).F = P.genesisRoot ∨ ∃ W ∈ st.tree,
+    ((st.σ X.root).F = P.genesisRoot ∧ (st.σ X.root).hF = 0) ∨ ∃ W ∈ st.tree,
       W.root = (st.σ X.root).F ∧ (st.σ W.root).h = (st.σ X.root).hF ∧
       (st.σ W.root).Th = W.root := by
   let Q : Nat × Nat → Prop := fun p =>
-    p.2 = P.genesisRoot ∨ ∃ W ∈ st.tree,
+    (p.2 = P.genesisRoot ∧ p.1 = 0) ∨ ∃ W ∈ st.tree,
       W.root = p.2 ∧ (st.σ W.root).h = p.1 ∧ (st.σ W.root).Th = W.root
   suffices key : (∀ p ∈ (st.σ X.root).pending, Q p) ∧ Q ((st.σ X.root).hF, (st.σ X.root).F) from
     key.2
@@ -93,7 +71,7 @@ theorem fin_pair_self_entry (hr : st.Reachable acp₀) {X : NodeBlock P ACP}
   induction hA with
   | refl =>
     rw [show (P.genesisBlock acp₀).root = P.genesisRoot from rfl, σ_genesis hr]
-    exact ⟨fun p hp => by simp [FG.ChainState.init] at hp, Or.inl rfl⟩
+    exact ⟨fun p hp => by simp [FG.ChainState.init] at hp, Or.inl ⟨rfl, rfl⟩⟩
   | tail _ hYW ih =>
     obtain ⟨_, _, _, ht⟩ := step_σ hr hYW.2.1 hYW.2.2
     obtain ⟨⟨E, hE, hEr, _, hEh, hET⟩, _⟩ :=
@@ -118,7 +96,7 @@ theorem replay_finalized_below_justification {P : Params} {ACP : Type} {acp₀ :
   have hry := Goldilocks.Store.store_reachable hr hy j
   have subx := hr.tree_subset x hx i
   have suby := hr.tree_subset y hy j
-  rcases Store.fin_pair_self_entry hrx hB with hg | ⟨X', hX', hX'r, hXh, hXT⟩
+  rcases Store.fin_pair_self_entry hrx hB with ⟨hg, -⟩ | ⟨X', hX', hX'r, hXh, hXT⟩
   · have he : X = P.genesisBlock acp₀ := hr.coherent.1 (subx hX)
       (subx (Store.genesis_mem hrx)) (hXr.trans hg)
     rw [he]
@@ -334,7 +312,7 @@ theorem viable_head_of_height (hrun : GoldilocksRun proposer dg H tr ini)
         (tr.state y i).fg.Anc (tr.state y i).fg.F X := fun he => by
       rw [hcoh.1 hFm hg he]
       exact (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.2.2 X hX
-    rcases Store.fin_pair_entry hr hBf with he | ⟨W, hW, hWr, hWh⟩
+    rcases Store.fin_pair_self_entry hr hBf with ⟨he, -⟩ | ⟨W, hW, hWr, hWh, -⟩
     · exact hgen (hBfF.symm.trans he)
     obtain rfl : W = (tr.state y i).fg.F := hcoh.1 hW hFm (hWr.trans hBfF)
     obtain ⟨E, hE, hEr, -, hcase⟩ := Store.J_entry_of_reachable hr hB

@@ -281,7 +281,7 @@ private theorem low_finalized_below (hrun : Growing.GoldilocksRun proposer dg H 
       Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F S := fun he => by
     rw [hcoh.1 hFm hg he]
     exact hgS
-  rcases Healing.Store.fin_pair_entry hreach hBf with he | ⟨W, hW, hWr, hWh⟩
+  rcases Healing.Store.fin_pair_self_entry hreach hBf with ⟨he, -⟩ | ⟨W, hW, hWr, hWh, -⟩
   · exact hgen (hBfF.symm.trans he)
   obtain rfl : W = (tr.state y i).fg.F := hcoh.1 hW hFm (hWr.trans hBfF)
   obtain ⟨E, hE, hEr, -, hcase⟩ := Healing.Store.J_entry_of_reachable hreach hBj
