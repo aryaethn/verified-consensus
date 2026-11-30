@@ -35,22 +35,15 @@ theorem unlock_compatible {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {V : View sp.n}
     (hn : sp.committeeSize ≤ 2 * S.ncard) (L : Set Lock) (t : Time) :
     ∀ l ∈ unlock sp L Φ t s V, (l.slot : Int) < s → ∀ X ∈ Φ.tree, X.root = l.block →
       Compatible Φ.tree X B := by
-  rintro l' ⟨l, -, B₀, -, -, rfl⟩ hlt X hX hXr
+  rintro l' ⟨l, -, B₀, hB₀, -, rfl⟩ hlt X hX hXr
   split_ifs at hlt hXr with h
   · simp only at hXr
-    -- the unlock target is in the tree, so it is `X`
-    unfold unlockTarget at hXr
-    rcases hd : deepest Φ {B' | B' ∈ Φ.tree ∧ Φ.Anc B' B₀ ∧ 2 * (opponents sp Φ V s B').ncard <
-        sp.committeeSize} with _ | T
-    · rw [hd] at hXr
-      have : X = Φ.F := hΦ.coherent.1 hX hΦ.rooted.1 hXr
-      subst this
-      exact (compatible_F hΦ hB).symm
-    · rw [hd] at hXr
-      obtain ⟨⟨hT, -, hopp⟩, -⟩ := deepest_mem hd
-      have : X = T := hΦ.coherent.1 hX hT hXr
-      subst this
-      by_contra hnc
+    have he := hΦ.coherent.1 hX (unlockTarget_anc sp hΦ V s hB₀).1 hXr
+    have key := unlockTarget_eq_F_or_few sp Φ V s B₀
+    rw [← he] at key
+    rcases key with rfl | hopp
+    · exact (compatible_F hΦ hB).symm
+    · by_contra hnc
       -- every member of `S` opposes `X`
       have hSo : S ⊆ opponents sp Φ V s X := by
         intro w hw

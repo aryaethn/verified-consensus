@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
@@ -19,22 +20,6 @@ is computed on a virtually unlocked working copy, not the unchanged stored state
 namespace Consensus.Goldilocks.AC
 
 variable {sp : ACParams} {FGP : Type}
-
-/-- A nonempty set of blocks of the tree has a best block for any score. -/
-private theorem exists_isBest {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {S : Set (Blk sp.n FGP)}
-    (hS : S ⊆ Φ.tree) (hne : S.Nonempty) (score : Blk sp.n FGP → Nat) :
-    ∃ C, IsBest sp score S C := by
-  have hfin : S.Finite := hΦ.finite.subset hS
-  obtain ⟨D, hD, hmax⟩ := hfin.exists_maximalFor score S hne
-  obtain ⟨D', ⟨hD'S, hD'd⟩, hmin⟩ :=
-    (hfin.subset (Set.sep_subset S fun C => score C = score D)).exists_minimalFor
-      Block.root _ ⟨D, hD, rfl⟩
-  refine ⟨D', hD'S, fun C hC hne => ?_⟩
-  rcases lt_or_ge (score C) (score D') with h | h
-  · exact Or.inl h
-  have hCd : score C = score D' := le_antisymm (hD'd ▸ hmax hC (hD'd ▸ h)) h
-  refine Or.inr ⟨hCd, lt_of_le_of_ne ?_ fun hr => hne (hΦ.coherent.1 (hS hC) (hS hD'S) hr.symm)⟩
-  exact le_of_not_gt fun hlt => (hmin ⟨hC, hCd.trans hD'd⟩ hlt.le).not_gt hlt
 
 /-- **A walk inside a viable tree stops at a viable head**, when its domain is closed under
 ancestors and the fuel covers the blocks below its start. -/
@@ -156,20 +141,6 @@ theorem getHead_viable_dichotomy {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ)
     simpa only [getHead_eq_ghost] using
       ghost_viable_dichotomy hΦ hdom hdomA ha hroot t V σ le_rfl
 
-/-- The walk only descends. -/
-private theorem anc_ghost' {Φ : Frm sp.n FGP} {tree : Set (Blk sp.n FGP)} (hT : tree ⊆ Φ.tree)
-    {score : Blk sp.n FGP → Nat} {eligible : Blk sp.n FGP → Prop} (fuel : Nat) {a : Blk sp.n FGP}
-    (ha : a ∈ Φ.tree) : Φ.Anc a (ghost sp tree score eligible fuel a) := by
-  induction fuel generalizing a with
-  | zero => exact Relation.ReflTransGen.refl
-  | succ f ih =>
-    rw [ghost]
-    split
-    · rename_i h
-      have hc := h.choose_spec.1
-      exact Relation.ReflTransGen.head ⟨ha, hT hc.1, hc.2.1⟩ (ih (hT hc.1))
-    · exact Relation.ReflTransGen.refl
-
 /-- The head of a walk from the anchor over the viable tree of a domain closed under ancestors:
 in the tree, above the anchor, and a viable head when the anchor is in that viable tree. -/
 private theorem getHead_spec {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {A : ACState sp.n} {t : Time}
@@ -182,7 +153,7 @@ private theorem getHead_spec {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {A : ACState
         getHead sp A Φ t (Φ.viableTree dom) V σ ∈ Φ.viableHeads) := by
   have hT : Φ.viableTree dom ⊆ Φ.tree := Frame.viableTree_subset.trans hdom
   rw [getHead_eq_ghost]
-  have hanc := anc_ghost' (score := headScore sp Φ V σ)
+  have hanc := anc_ghost (score := headScore sp Φ V σ)
     (eligible := headEligible sp Φ t V σ) hT Φ.tree.ncard ha
   refine ⟨?_, hanc, fun hav => ghost_viableHead hΦ hdom hdomA t V σ _ _ hav
     (Set.ncard_le_ncard (fun _ hX => hT hX.1) hΦ.finite)⟩
@@ -225,6 +196,12 @@ theorem fgSource_spec {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : Blk
       | some a =>
         rw [ha] at h
         exact Or.inr ⟨D, a, hD, rfl, rfl, (deepest_mem h).1⟩
+
+/-- With a fast-lock candidate, `ac_to_fg` considers the deepest one, deep sources on or off. -/
+theorem fgSource_of_fast {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : Blk sp.n FGP}
+    (h : deepest Φ (toFGCandidates sp A Φ t) = some C) : fgSource sp A Φ t = some C := by
+  unfold fgSource
+  split <;> simp [h]
 
 /-- The block `ac_to_fg` returns is the block `ac_to_fg` considers. -/
 private theorem fgSource_of_toFG {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}
@@ -281,6 +258,22 @@ private theorem voterBlockTree_closed {A : ACState sp.n} {Φ : Frm sp.n FGP}
   exact ⟨mem_of_anc hX hB.1, hB.2.imp hle.trans_lt
     fun ⟨P, hP, hPs, hBP⟩ => ⟨P, hP, hPs, hX.trans hBP⟩⟩
 
+/-- The confirmed tip is in the tree and is an ancestor of both the effective record and head. -/
+theorem acConfirmed_lower {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) (A : ACState sp.n) (t : Time) :
+    acConfirmed sp A Φ t ∈ Φ.tree ∧
+      Φ.Anc (acConfirmed sp A Φ t) ((lookup Φ A.latestConfirmed).getD Φ.F) ∧
+      Φ.Anc (acConfirmed sp A Φ t) (acHead sp A Φ t) := by
+  unfold acConfirmed
+  dsimp only
+  cases hd : deepest Φ _ with
+  | some D => exact (deepest_mem hd).1
+  | none =>
+    refine ⟨hΦ.rooted.1, hΦ.rooted.2 _ ?_, hΦ.rooted.2 _ ?_⟩
+    · cases hr : lookup Φ A.latestConfirmed with
+      | none => exact hΦ.rooted.1
+      | some R => exact (lookup_eq_some hr).1
+    · exact getHead_mem_of_finalized_mem hΦ.rooted.1 (fun _ h => h.1) _ _ _ _
+
 variable (sp)
 
 /-- **A0.6** from a start up to the vote permission: the requirements 1–3 of the AC started at
@@ -317,23 +310,13 @@ theorem interface_requirements_from (FGP : Type) {s₀ : ACState sp.n}
     exact (toFG_source hC).1
   · -- requirement 3: the head and the confirmed tip
     intro x U hU A Φ t₀ hr t _
-    obtain ⟨⟨hΦ, hΦU⟩, -, h⟩ :=
+    obtain ⟨⟨hΦ, -⟩, -, -⟩ :=
       lockInv_of_reachable hU h₀ (ACInterface.reachableAtFrom_iff.2 hr)
     change Φ.Anc Φ.F (acHead sp A Φ t) ∧ Φ.Anc Φ.F (acConfirmed sp A Φ t) ∧
       Φ.Anc (acConfirmed sp A Φ t) (acHead sp A Φ t)
-    obtain ⟨ha, -⟩ := anc_getAnchor hΦ (h.liveBlocks_chain hU hΦ hΦU (t := t))
-    have hHt := (getHead_spec hΦ (fun _ h => h) (hall Φ) (latestView sp A Φ t).1
-      (latestView sp A Φ t).2 ha).1
-    have hOK := (headOK_of hU hΦ hΦU h (t := t) (fun _ h => h) (hall Φ)
-      (latestView sp A Φ t).1 (latestView sp A Φ t).2).1
-    refine ⟨hOK, ?_⟩
-    unfold acConfirmed
-    dsimp only
-    rcases hd : deepest Φ {X | X ∈ Φ.tree ∧ Φ.Anc X ((lookup Φ A.latestConfirmed).getD Φ.F) ∧
-        Φ.Anc X (acHead sp A Φ t)} with _ | D
-    · exact ⟨.refl, hΦ.rooted.2 _ hHt⟩
-    · obtain ⟨⟨hDt, -, hDH⟩, -⟩ := deepest_mem hd
-      exact ⟨hΦ.rooted.2 D hDt, hDH⟩
+    obtain ⟨hC, -, hCH⟩ := acConfirmed_lower hΦ A t
+    have hFC := hΦ.rooted.2 _ hC
+    exact ⟨hFC.trans hCH, hFC, hCH⟩
 
 /-- **A0.6**: `interface_requirements_from` at the initial state. -/
 theorem interface_requirements : InterfaceRequirements sp := fun FGP =>

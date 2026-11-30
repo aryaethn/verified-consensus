@@ -127,6 +127,11 @@ variable {wm : WriteMode}
 variable (sp : ACParams) {FGP : Type}
 variable {ini : Fin sp.n → ACState sp.n}
 
+/-- An empty pair of declared vote lists satisfies the payload checks. -/
+theorem validPayload_of_nil {n : Nat} {FGP : Type} {B : Blk n FGP} (h : B.acPayload = ([], [])) :
+    validPayload B := by
+  simp [validPayload, declaredHeadVotes, declaredSupportVotes, h]
+
 /-- Every block of an honest node's frame passes `ac_valid_payload`: the initial frame holds
 genesis, whose payload is empty, and a frame step adds only the block of an `on_block` call, which
 passed the check (the input contract). With the unlock given. -/
@@ -160,7 +165,7 @@ theorem frame_validPayloadU
     · refine step Φ₀ _ _ _ hok fun B hB => ?_
       rw [htree, Set.mem_singleton_iff] at hB
       subst hB
-      simp [validPayload, declaredHeadVotes, declaredSupportVotes, hpay]
+      exact validPayload_of_nil hpay
     · exact step _ _ _ _ hok (ih j hj hc')
 
 /-- A block between `Φ.F` and a block of a well-formed frame tree (ancestry inside a coherent `U`

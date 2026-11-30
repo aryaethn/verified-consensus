@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Requirements
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.Sleepy
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.SupplierViews
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.UnanimityWalk
@@ -50,14 +51,6 @@ theorem update_call_of_awake {ini}
   obtain ⟨hc, ht⟩ := tick_first_cut hg
   exact ⟨j, _, Compose.projAC_callAt.2 hc, rfl, ht, hjoin j ht⟩
 
-/-- With a fast-lock candidate, `ac_to_fg` considers the deepest one, deep sources on or off. -/
-private theorem fgSource_of_fast {FGP : Type} {A : AC.ACState sp.n} {Φ : AC.Frm sp.n FGP}
-    {t : Time} {C : AC.Blk sp.n FGP}
-    (h : AC.deepest Φ (AC.toFGCandidates sp A Φ t) = some C) :
-    AC.fgSource sp A Φ t = some C := by
-  unfold AC.fgSource
-  split <;> simp [h]
-
 /-- A deepest candidate extending a non-genesis block gives an actual report at this call. -/
 theorem report_of_deepest_candidate_of_run
     {ini : Fin sp.n → (goldilocksNode sp).State}
@@ -75,7 +68,7 @@ theorem report_of_deepest_candidate_of_run
   have hPhiU := (AC.frameIn_of_callAt hr hy hc).2
   refine ⟨j, ell, C, ⟨hc, hcall, ?_⟩, le_rfl, hPC.mono hPhiU⟩
   change (AC.acToFG sp (tr.projAC.state y j) ell.frame (tr.time j)).2 = some C
-  simp only [AC.acToFG, hjoin, not_true_eq_false, ↓reduceIte, fgSource_of_fast hC]
+  simp only [AC.acToFG, hjoin, not_true_eq_false, ↓reduceIte, AC.fgSource_of_fast hC]
 
 /-- A live report candidate compatible with every other candidate supplies an actual report
 extending it. -/

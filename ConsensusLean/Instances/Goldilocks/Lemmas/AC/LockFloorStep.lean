@@ -52,28 +52,11 @@ variable {FGP : Type} {sp : ACParams} {Φ : Frm sp.n FGP} {t : Time} {j m : Nat}
 theorem anc_unlockTarget_of_floor (hΦ : FrameOK Φ) (V : View sp.n) (s : Int)
     {B : Blk sp.n FGP} (hB0 : B₀ ∈ Φ.tree) (hB : B ∈ Φ.tree) (h : Φ.Anc B₀ B)
     (hu : unlockTarget sp Φ V s B₀ = B₀) : Φ.Anc B₀ (unlockTarget sp Φ V s B) := by
-  classical
-  have key : B₀ = Φ.F ∨ 2 * (opponents sp Φ V s B₀).ncard < sp.committeeSize := by
-    unfold unlockTarget at hu
-    cases hd : deepest Φ
-        {B' | B' ∈ Φ.tree ∧ Φ.Anc B' B₀ ∧ 2 * (opponents sp Φ V s B').ncard < sp.committeeSize} with
-    | none =>
-      rw [hd] at hu
-      exact Or.inl hu.symm
-    | some D =>
-      rw [hd] at hu
-      change D = B₀ at hu
-      rw [← hu]
-      exact Or.inr (deepest_mem hd).1.2.2
+  have key := unlockTarget_eq_F_or_few sp Φ V s B₀
+  rw [hu] at key
   rcases key with rfl | hopp
   · exact hΦ.rooted.2 _ (unlockTarget_anc sp hΦ V s hB).1
-  · obtain ⟨D, hD⟩ := exists_deepest hΦ
-      (S := {X | X ∈ Φ.tree ∧ Φ.Anc X B ∧ 2 * (opponents sp Φ V s X).ncard < sp.committeeSize})
-      (fun X h => h.1) ⟨B₀, hB0, h, hopp⟩
-    unfold unlockTarget
-    rw [hD]
-    exact anc_deepest hΦ (fun X h => h.1)
-      (fun X hX Y hY => anc_total hΦ.coherent hX.2.1 hY.2.1) hD B₀ ⟨hB0, h, hopp⟩
+  · exact anc_unlockTarget_of_few hΦ hB0 h hopp
 
 /-- The floor grows with the lock set. -/
 theorem floor_mono {L L' : Set Lock} (hL : L ⊆ L')

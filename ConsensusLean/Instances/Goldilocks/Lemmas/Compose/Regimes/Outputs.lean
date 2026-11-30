@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.A
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Honest
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Requirements
 
 public section
 
@@ -30,15 +31,8 @@ confirmed tip is an ancestor of the head. -/
 theorem ac_tips {sp : ACParams} {FGP : Type} {A : AC.ACState sp.n} {Φ : AC.Frm sp.n FGP}
     (hΦ : FrameOK Φ) (t : Time) :
     AC.acConfirmed sp A Φ t ∈ Φ.tree ∧ Φ.Anc (AC.acConfirmed sp A Φ t) (AC.acHead sp A Φ t) := by
-  have hH : AC.acHead sp A Φ t ∈ Φ.tree := AC.getHead_mem hΦ (fun _ h => h.1) _ _ _ _
-  unfold AC.acConfirmed
-  dsimp only
-  cases hd : AC.deepest Φ {X | X ∈ Φ.tree ∧ Φ.Anc X ((AC.lookup Φ A.latestConfirmed).getD Φ.F) ∧
-      Φ.Anc X (AC.acHead sp A Φ t)} with
-  | none => exact ⟨hΦ.rooted.1, hΦ.rooted.2 _ hH⟩
-  | some D =>
-    obtain ⟨hD, -⟩ := AC.deepest_mem hd
-    exact ⟨hD.1, hD.2.2⟩
+  obtain ⟨hC, -, hCH⟩ := AC.acConfirmed_lower hΦ A t
+  exact ⟨hC, hCH⟩
 
 variable {sp : ACParams}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Set (Fin sp.n)}

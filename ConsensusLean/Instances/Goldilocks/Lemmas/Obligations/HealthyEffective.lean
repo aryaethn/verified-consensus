@@ -12,6 +12,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Head
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Requirements
 
 public section
 
@@ -45,24 +46,8 @@ theorem exposed_prefix_preserved_of_record_head (hU : Coherent U)
       Anc U O (AC.acHead sp A Φ t) := by
   constructor
   · intro h
-    have hC : (AC.lookup Φ A.latestConfirmed).getD Φ.F ∈ Φ.tree := by
-      cases he : AC.lookup Φ A.latestConfirmed with
-      | none => exact hΦ.rooted.1
-      | some C => exact (AC.lookup_eq_some he).1
-    have hH : AC.acHead sp A Φ t ∈ Φ.tree :=
-      AC.getHead_mem hΦ (T := Φ.viableTree Φ.tree) (fun _ h => h.1) _ _ _ _
-    unfold AC.acConfirmed at h
-    cases hd : AC.deepest Φ {X | X ∈ Φ.tree ∧
-        Φ.Anc X ((AC.lookup Φ A.latestConfirmed).getD Φ.F) ∧
-        Φ.Anc X (AC.acHead sp A Φ t)} with
-    | none =>
-      simp only [hd, Option.getD_none] at h
-      exact ⟨h.trans ((hΦ.rooted.2 _ hC).mono hΦU),
-        h.trans ((hΦ.rooted.2 _ hH).mono hΦU)⟩
-    | some D =>
-      simp only [hd, Option.getD_some] at h
-      exact ⟨h.trans ((AC.deepest_mem hd).1.2.1.mono hΦU),
-        h.trans ((AC.deepest_mem hd).1.2.2.mono hΦU)⟩
+    obtain ⟨-, hCR, hCH⟩ := AC.acConfirmed_lower hΦ A t
+    exact ⟨h.trans (hCR.mono hΦU), h.trans (hCH.mono hΦU)⟩
   · exact fun h => AC.anc_acConfirmed_of_frame hU hΦ hΦU h.1 h.2
 
 /-- Compatibility with a write candidate preserves a prefix, even when the old record

@@ -24,18 +24,9 @@ variable {FGP : Type} {sp : ACParams} {Φ : Frm sp.n FGP}
 the committee oppose `B` in `V` against the slot-`s` votes, then `unlockTarget` of `B` is `B`. -/
 private theorem unlockTarget_eq_self (hΦ : FrameOK Φ) (V : View sp.n) (s : Int) {B : Blk sp.n FGP}
     (hB : B ∈ Φ.tree) (hopp : 2 * (opponents sp Φ V s B).ncard < sp.committeeSize) :
-    unlockTarget sp Φ V s B = B := by
-  have hS : {B' | B' ∈ Φ.tree ∧ Φ.Anc B' B ∧ 2 * (opponents sp Φ V s B').ncard < sp.committeeSize} ⊆
-      Φ.tree := fun X hX => hX.1
-  have hBS : B ∈
-      {B' | B' ∈ Φ.tree ∧ Φ.Anc B' B ∧ 2 * (opponents sp Φ V s B').ncard < sp.committeeSize} :=
-    ⟨hB, .refl, hopp⟩
-  obtain ⟨D, hD⟩ := exists_deepest hΦ hS ⟨B, hBS⟩
-  have hBD := anc_deepest hΦ hS (fun X hX C hC => anc_total hΦ.coherent hX.2.1 hC.2.1) hD B
-    hBS
-  unfold unlockTarget
-  rw [hD, Option.getD_some]
-  exact Anc.antisymm hΦ.coherent (deepest_mem hD).1.2.1 hBD
+    unlockTarget sp Φ V s B = B :=
+  Anc.antisymm hΦ.coherent (unlockTarget_anc sp hΦ V s hB).2
+    (anc_unlockTarget_of_few hΦ hB .refl hopp)
 
 /-- `unlockTarget_eq_self` when the opponents of `B` in `V` lie in a set `O` with
 `2 · |O| < committeeSize`. -/

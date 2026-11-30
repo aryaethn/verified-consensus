@@ -22,46 +22,16 @@ private theorem candidate_of_anc {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {X B : B
     (hXB : Φ.Anc X B) (hB : Φ.AncestorCandidate B) : Φ.AncestorCandidate X :=
   Frame.ancestorCandidate_of_anc hΦ hXB hB
 
-/-- The set of blocks that `unlock` reads below `X`. -/
-private abbrev Few (Φ : Frm sp.n FGP) (V : View sp.n) (s : Int) (X : Blk sp.n FGP) :
-    Set (Blk sp.n FGP) :=
-  {B' | B' ∈ Φ.tree ∧ Φ.Anc B' X ∧ 2 * (opponents sp Φ V s B').ncard < sp.committeeSize}
-
 /-- The unlock target of an unlock target is itself. -/
 private theorem unlockTarget_idem {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) (V : View sp.n) (s : Int)
     {B : Blk sp.n FGP} (hB : B ∈ Φ.tree) :
     unlockTarget sp Φ V s (unlockTarget sp Φ V s B) = unlockTarget sp Φ V s B := by
-  have hsub : ∀ {X}, Φ.Anc X B → Few Φ V s X ⊆ Few Φ V s B :=
-    fun hXB B' hB' => ⟨hB'.1, hB'.2.1.trans hXB, hB'.2.2⟩
-  unfold unlockTarget
-  rcases hd : deepest Φ (Few Φ V s B) with _ | D
-  · -- no block below `B` has few opponents: the target is `Φ.F`, and so is its target
-    have hempty : Few Φ V s B = ∅ := by
-      by_contra hne
-      obtain ⟨D, hD⟩ := exists_deepest hΦ (fun X hX => hX.1) (Set.nonempty_iff_ne_empty.2 hne)
-      rw [hd] at hD
-      cases hD
-    have hF : deepest Φ (Few Φ V s Φ.F) = none := by
-      rcases hd' : deepest Φ (Few Φ V s Φ.F) with _ | D
-      · rfl
-      · have := hsub (hΦ.rooted.2 B hB) (deepest_mem hd').1
-        rw [hempty] at this
-        exact absurd this (Set.notMem_empty _)
-    simp only [Option.getD_none]
-    rw [hF]
-    rfl
-  · obtain ⟨⟨hDt, hDB, hDf⟩, -⟩ := deepest_mem hd
-    simp only [Option.getD_some]
-    rcases hd' : deepest Φ (Few Φ V s D) with _ | D'
-    · obtain ⟨D'', hD''⟩ := exists_deepest hΦ (S := Few Φ V s D) (fun X hX => hX.1)
-        ⟨D, hDt, .refl, hDf⟩
-      rw [hd'] at hD''
-      cases hD''
-    · obtain ⟨⟨hD't, hD'D, -⟩, hmax⟩ := deepest_mem hd'
-      simp only [Option.getD_some]
-      by_contra hne
-      rcases hmax D ⟨hDt, .refl, hDf⟩ (Ne.symm hne) with h | ⟨h, -⟩ <;>
-        have := depth_lt_of_anc hΦ hD'D hne hDt <;> omega
+  have hT := (unlockTarget_anc sp hΦ V s hB).1
+  obtain ⟨hU, hUT⟩ := unlockTarget_anc sp hΦ V s hT
+  apply Anc.antisymm hΦ.coherent hUT
+  rcases unlockTarget_eq_F_or_few sp Φ V s B with hF | hf
+  · simpa only [hF] using hΦ.rooted.2 _ hU
+  · exact anc_unlockTarget_of_few hΦ hT .refl hf
 
 /-- Every lock that `unlock` returns is live, on a block that is its own viable ancestor and,
 for a slot below `s`, its own unlock target. -/

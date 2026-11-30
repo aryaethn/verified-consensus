@@ -63,6 +63,19 @@ theorem anc_deepest {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {S : Set (Blk sp.n FG
   · rcases hD'.2 X hX (Ne.symm hne) with h | ⟨h, -⟩ <;>
       have := depth_lt_of_anc hΦ hDX hne (hS hX) <;> omega
 
+/-- The unlock target extends every ancestor in the tree with few opponents. -/
+theorem anc_unlockTarget_of_few {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {V : View sp.n} {s : Int}
+    {X B : Blk sp.n FGP} (hX : X ∈ Φ.tree) (h : Φ.Anc X B)
+    (hf : 2 * (opponents sp Φ V s X).ncard < sp.committeeSize) :
+    Φ.Anc X (unlockTarget sp Φ V s B) := by
+  obtain ⟨D, hD⟩ := exists_deepest hΦ
+    (S := {Y | Y ∈ Φ.tree ∧ Φ.Anc Y B ∧ 2 * (opponents sp Φ V s Y).ncard < sp.committeeSize})
+    (fun _ hY => hY.1) ⟨X, hX, h, hf⟩
+  unfold unlockTarget
+  rw [hD]
+  exact anc_deepest hΦ (fun _ hY => hY.1)
+    (fun _ ha _ hb => anc_total hΦ.coherent ha.2.1 hb.2.1) hD X ⟨hX, h, hf⟩
+
 /-- **The anchor.** When the live lock blocks lie on one chain, the anchor is in the tree and
 extends every live lock block and `F`. -/
 theorem anc_getAnchor {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {A : ACState sp.n} {t : Time}

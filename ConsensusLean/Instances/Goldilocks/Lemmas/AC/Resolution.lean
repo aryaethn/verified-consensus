@@ -50,12 +50,10 @@ private theorem minv_of_reachable {FGP : Type} {self : Fin sp.n}
   | init Φ hi hf =>
     obtain ⟨htree, hroot, hs0, -, hpay⟩ := hi
     have hF : ∀ B ∈ Φ.tree, B = Φ.F := fun B hB => by rw [htree] at hB; exact hB
-    have hnil : declaredHeadVotes Φ.F = [] ∧ declaredSupportVotes Φ.F = [] := by
-      simp [declaredHeadVotes, declaredSupportVotes, hpay]
-    refine ⟨hf, ⟨Φ.F, hf.2 (htree ▸ rfl), hroot, hnil.1⟩, le_rfl,
+    refine ⟨hf, ⟨Φ.F, hf.2 (htree ▸ rfl), hroot, congrArg Prod.fst hpay⟩, le_rfl,
       fun B hB => by rw [hF B hB, hs0]; exact Nat.zero_le _, fun B hB => ?_⟩
     rw [hF B hB]
-    simp [validPayload, hnil.1, hnil.2]
+    exact validPayload_of_nil hpay
   | @step A Φ Φ' t t' c hr ht hok ih =>
     have h0 : 0 ≤ t' := ih.time.trans ht
     have hsl : sp.slot t ≤ sp.slot t' := slot_mono sp ih.time ht

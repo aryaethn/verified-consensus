@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Restart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.RelTrace
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart
 
 public section
 
@@ -164,8 +165,9 @@ theorem receipt_pool_slot (A : ACState sp.n) (t : Time)
 /-- A restart establishes the pool invariant with empty pools. -/
 private theorem acRestart_poolOK (self : Fin sp.n) (A : ACState sp.n)
     (Φ : Frm sp.n FGP) (t : Time) : PoolOK (acRestart sp self A Φ t).1.pool := by
+  rw [acRestart_state]
   exact fun σ => ⟨fun _ hx => False.elim (List.not_mem_nil hx),
-    fun _ => by simp [acRestart, ACState.initial, ACState.pool]⟩
+    fun _ => by simp [ACState.pool]⟩
 
 /-- `step_pool_cap` with the locks after the unlock given. -/
 theorem stepWith_pool_cap (self : Fin sp.n) (L : Set Lock)

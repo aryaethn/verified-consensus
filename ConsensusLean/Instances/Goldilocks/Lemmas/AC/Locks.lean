@@ -29,6 +29,15 @@ theorem unlockTarget_anc {FGP : Type} {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) (V 
   | none => exact ⟨hΦ.rooted.1, hΦ.rooted.2 B hB⟩
   | some D => exact ⟨(deepest_mem h).1.1, (deepest_mem h).1.2.1⟩
 
+/-- Unlock falls back to the finalized block or selects a block with few opponents. -/
+theorem unlockTarget_eq_F_or_few {FGP : Type} (Φ : Frm sp.n FGP) (V : View sp.n)
+    (s : Int) (B : Blk sp.n FGP) : unlockTarget sp Φ V s B = Φ.F ∨
+      2 * (opponents sp Φ V s (unlockTarget sp Φ V s B)).ncard < sp.committeeSize := by
+  unfold unlockTarget
+  cases h : deepest Φ _ with
+  | none => exact Or.inl rfl
+  | some D => exact Or.inr (deepest_mem h).1.2.2
+
 /-- **A0.4 (c).** -/
 theorem locks_move_back : LocksMoveBack sp := by
   intro FGP Φ L t hΦ

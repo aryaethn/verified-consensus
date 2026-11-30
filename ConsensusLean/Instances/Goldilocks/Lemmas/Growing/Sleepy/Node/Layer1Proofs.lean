@@ -51,7 +51,8 @@ theorem goldilocks_output_provenance :
   have hsub : (Node.frame (tr.state y i)).tree ⊆ tr.HonestBlocksAt H :=
     fun X hX => ⟨y, i, t, ht0, hi, hy, hX.1⟩
   have hcoh := Compose.Growing.honest_blocks_coherent_local hrun.toLocalRun hnc
-  have htip := (Regimes.ac_tips (A := (tr.state y i).ac) hΦ t).1
+  obtain ⟨htip, hXe, -⟩ := AC.acConfirmed_lower (Φ := Node.frame (tr.state y i)) hΦ
+    (tr.state y i).ac t
   refine ⟨htip.1, ?_⟩
   obtain ⟨R, hR, hRr, hRc⟩ := record_origin_at hrun hnc ht0 hi le_rfl hy
   have hRa : Anchored (goldilocksEvents sp) tr H b t R :=
@@ -61,38 +62,25 @@ theorem goldilocks_output_provenance :
     (Node.frame (tr.state y i)) t) ∨ Anc (tr.HonestBlocksAt H)
       (AC.acConfirmed sp (tr.state y i).ac (Node.frame (tr.state y i)) t)
       (tr.state y i).fg.F
-  unfold AC.acConfirmed
-  dsimp only
-  cases hX : AC.deepest (Node.frame (tr.state y i))
-      {X | X ∈ (Node.frame (tr.state y i)).tree ∧
-        (Node.frame (tr.state y i)).Anc X
-          ((AC.lookup (Node.frame (tr.state y i)) (tr.state y i).ac.latestConfirmed).getD
-            (Node.frame (tr.state y i)).F) ∧
-        (Node.frame (tr.state y i)).Anc X
-          (AC.acHead sp (tr.state y i).ac (Node.frame (tr.state y i)) t)} with
-  | none => exact Or.inr .refl
-  | some X =>
-    obtain ⟨hXt, hXe, -⟩ := (AC.deepest_mem hX).1
-    cases hl : AC.lookup (Node.frame (tr.state y i)) (tr.state y i).ac.latestConfirmed with
-    | none =>
-      rw [hl, Option.getD_none] at hXe
-      exact Or.inr (hXe.mono hsub)
-    | some W =>
-      rw [hl, Option.getD_some] at hXe
-      obtain ⟨hW, hWr⟩ := AC.lookup_eq_some hl
-      have hRU : R ∈ tr.HonestBlocksAt H := ⟨y, i, t, ht0, hi, hy, hR⟩
-      have hWR : W = R := hcoh.1 (hsub hW) hRU (hWr.trans hRr.symm)
-      rw [hWR] at hXe
-      rcases hRa with hg | ⟨E, he, hRE⟩
-      · have hgmem := (Compose.FrameGeometry.honest_genesis_anc hr.toLocalRun
-          (show R ∈ (tr.upTo t).HonestBlocks (H t) from ⟨y, hy, i, hs.symm ▸ hR⟩)).1
-        have hgU := RunTrace.honestBlocks_upTo_subset hrun.time_mono ht0 hgmem
-        obtain rfl : R = sp.toParams.genesisBlock ([], []) :=
-          hcoh.1 hRU hgU hg
-        rcases Relation.ReflTransGen.cases_tail hXe with rfl | ⟨Z, _, hz⟩
-        · exact Or.inl (Or.inl rfl)
-        · cases hz.2.2
-      · exact Or.inl (Or.inr ⟨E, he, (hXe.mono hsub).trans hRE⟩)
+  cases hl : AC.lookup (Node.frame (tr.state y i)) (tr.state y i).ac.latestConfirmed with
+  | none =>
+    rw [hl, Option.getD_none] at hXe
+    exact Or.inr (hXe.mono hsub)
+  | some W =>
+    rw [hl, Option.getD_some] at hXe
+    obtain ⟨hW, hWr⟩ := AC.lookup_eq_some hl
+    have hRU : R ∈ tr.HonestBlocksAt H := ⟨y, i, t, ht0, hi, hy, hR⟩
+    have hWR : W = R := hcoh.1 (hsub hW) hRU (hWr.trans hRr.symm)
+    rw [hWR] at hXe
+    rcases hRa with hg | ⟨E, he, hRE⟩
+    · have hgmem := (Compose.FrameGeometry.honest_genesis_anc hr.toLocalRun
+        (show R ∈ (tr.upTo t).HonestBlocks (H t) from ⟨y, hy, i, hs.symm ▸ hR⟩)).1
+      have hgU := RunTrace.honestBlocks_upTo_subset hrun.time_mono ht0 hgmem
+      obtain rfl : R = sp.toParams.genesisBlock ([], []) := hcoh.1 hRU hgU hg
+      rcases Relation.ReflTransGen.cases_tail hXe with h | ⟨Z, _, hz⟩
+      · exact Or.inl (Or.inl (congrArg Block.root h.symm))
+      · cases hz.2.2
+    · exact Or.inl (Or.inr ⟨E, he, (hXe.mono hsub).trans hRE⟩)
 
 theorem goldilocks_source_provenance :
     GoldilocksSourceProvenance (sp := sp) sign G := by
