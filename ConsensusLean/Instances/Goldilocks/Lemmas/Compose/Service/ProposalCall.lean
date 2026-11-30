@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolAt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Schedule
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Opponents
@@ -40,8 +41,8 @@ theorem acProposal_pay_view {A : AC.ACState sp.n} {Φ : AC.Frm sp.n FGP} {t : Ti
   rw [hsl, show (((s + 1 : Nat) : Int) - 1) = (s : Int) by push_cast; ring] at hpay
   subst hpay
   refine ⟨fun v => ?_, fun v => ?_⟩
-  · simp [AC.View.ofLists, AC.voteViewList, AC.ACState.poolAt]
-  · simp [AC.View.ofLists, AC.voteViewList, AC.ACState.poolAt]
+  · simp [AC.View.ofLists, AC.voteViewList]
+  · simp [AC.View.ofLists, AC.voteViewList]
     tauto
 
 /-- **The relay window before a proposal call**: let `p`'s call at cut `i` be at `t_s`, with

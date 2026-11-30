@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolAt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameLabels
@@ -78,9 +79,7 @@ theorem vote_extends_of_counted_batch {ini} (hrun : AC.ACRun proposer tr H U ini
             u ∈ (AC.mergedVoteView sp e.readPoint ℓ.frame (s + 1)).votes := by
           intro u hus hu
           refine Or.inl (List.mem_filter.2 ⟨?_, ?_⟩)
-          · simp only [AC.ACState.poolAt, show ¬ (((s + 1 : Nat) : Int) - 1 < 0) by omega,
-              ite_false]
-            simpa [hus] using hu.1
+          · simpa [hus] using hu.1
           · simpa [AC.freeze] using hu.2
         obtain ⟨j₁, -, e₁, hv₁', he₁⟩ :=
           AC.honest_merged_voteU hrun.toU hy hc (hm v₁ hs₁ hh₁) (hv₁.trans hvw ▸ hw)

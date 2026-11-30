@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockKeepStep
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.UnlockTargetSelf
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolAt
 
 public section
 
@@ -65,8 +66,7 @@ private theorem mergedVoteView_subset {A : ACState sp.n} {s : Nat} {S : Set (Vot
   have hc : ∀ v : Vote sp.n, ShouldCountDeclaredVote sp A v →
       v ∈ S ∨ v.val ∈ equivocators {w | w ∈ A.pool v.slot} := by
     intro v hv
-    have hpa : ∀ k : Nat, A.poolAt k = A.pool k := fun k => by simp [ACState.poolAt]
-    simp only [ShouldCountDeclaredVote, hpa] at hv
+    simp only [ShouldCountDeclaredVote, ACState.poolAt_natCast] at hv
     exact hv.imp (hpool _ v) id
   refine ⟨fun v hv => ?_, fun v hv => ?_⟩
   · rcases hv with hv | ⟨C, hC, hCs, hv, hcount⟩

@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolAt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Compare
@@ -56,7 +57,7 @@ theorem mem_latest_votes {ini} (hrun : GoldilocksRun proposer dg H tr ini)
   rw [projAC_state hrun.toLocalRun hy] at hu hst
   simp only [AC.latestView] at hL ⊢
   rw [← hL]
-  simp [AC.voteView, AC.voteViewList, AC.View.ofLists, AC.ACState.poolAt, hu, hst]
+  simp [AC.voteView, AC.voteViewList, AC.View.ofLists, hu, hst]
 
 /-- The FG state of an honest node only grows: its tree, and its finalized tip, to a descendant. -/
 theorem fg_grows {ini} (hrun : GoldilocksRun proposer dg H tr ini)
@@ -84,9 +85,8 @@ theorem latestView_mem {A : AC.ACState sp.n} {Φ : AC.Frm sp.n (List (FG.Att sp.
         (v ∈ A.pool L ∧ A.voteStamp v < ⊤) ∧ AC.resolutionTime A Φ v < ⊤) := by
   simp only [AC.latestView] at hL ⊢
   rw [← hL]
-  simp only [AC.voteView, AC.voteViewList, AC.View.ofLists, AC.ACState.poolAt, Set.mem_ofPred_eq,
-    List.mem_filter, decide_eq_true_eq, Int.natCast_nonneg, not_lt.2, ↓reduceIte, Int.toNat_natCast,
-    and_assoc, true_and]
+  simp only [AC.voteView, AC.voteViewList, AC.View.ofLists, AC.ACState.poolAt_natCast,
+    Set.mem_ofPred_eq, List.mem_filter, decide_eq_true_eq, and_assoc, true_and]
 
 end Consensus.Goldilocks.Compose
 

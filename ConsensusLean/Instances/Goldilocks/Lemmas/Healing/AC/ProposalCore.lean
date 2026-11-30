@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolAt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.SlowLocks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.ExpiryFloor
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
@@ -185,7 +186,7 @@ theorem mem_proposalView_votesU
     v ∈ (View.ofLists (voteViewList (tr.state x i) Φ σ ⊤)).votes ↔
       v ∈ (tr.state x i).pool σ := by
   change v ∈ ((tr.state x i).poolAt σ).filter _ ↔ _
-  simp only [ACState.poolAt, show ¬ ((σ : Int) < 0) by omega, ite_false, Int.toNat_natCast,
+  simp only [ACState.poolAt_natCast,
     List.mem_filter, decide_eq_true_eq, and_iff_left_iff_imp]
   intro hv
   exact pool_stamp_lt_topU hr hini hx (state_pool_slotU sp hr hini hx i σ v hv ▸ hv)
@@ -223,7 +224,8 @@ theorem proposal_supporterU
   have hres : resolutionTime (tr.state x i) ℓ.frame v < ⊤ := by
     apply (resolutionTime_lt_iff hΦ).2
     exact ⟨⟨R, hR, hRr, by omega⟩, hvst, hRr ▸ hbs⟩
-  have hpool : v ∈ (tr.state x i).poolAt (σ : Int) := by simpa [ACState.poolAt] using hv
+  have hpool : v ∈ (tr.state x i).poolAt (σ : Int) := by
+    simpa only [ACState.poolAt_natCast] using hv
   refine ⟨hneq, v, ?_, rfl, by simp [hvs], R, hR, hRr, hCR⟩
   exact List.mem_filter.2 ⟨List.mem_filter.2 ⟨hpool, by simpa using hvst⟩, by simpa using hres⟩
 

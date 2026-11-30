@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolAt
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.CommitteeRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Committee
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
@@ -78,8 +79,7 @@ theorem next_transfer_of_carryU
             u ∈ (mergedVoteView sp e.readPoint ℓ.frame (m + 1)).votes := by
           intro u hus hu
           refine Or.inl (List.mem_filter.2 ⟨?_, ?_⟩)
-          · simp only [ACState.poolAt, show ¬ (((m + 1 : Nat) : Int) - 1 < 0) by omega, ite_false]
-            simpa [hus] using hu.1
+          · simpa [hus] using hu.1
           · simpa [freeze] using hu.2
         obtain ⟨j₁, -, e₁, hv₁', he₁⟩ :=
           honest_merged_voteU hrun hy hc (hm v₁ hs₁ hh₁) (hv₁.trans hvw ▸ hw)

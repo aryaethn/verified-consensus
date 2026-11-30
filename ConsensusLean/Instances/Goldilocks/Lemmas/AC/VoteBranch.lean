@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolAt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Invariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.RelTrace
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
@@ -34,7 +35,7 @@ variable {wm : WriteMode} {FGP : Type} {sp : ACParams}
 private theorem voteReady_congr_pool {A A' : ACState sp.n} (h : A'.pool = A.pool) (Φ : Frm sp.n FGP)
     (s : Nat) : voteReady sp A' Φ s ↔ voteReady sp A Φ s := by
   have hc : ∀ x, ShouldCountDeclaredVote sp A' x ↔ ShouldCountDeclaredVote sp A x := fun x => by
-    simp only [ShouldCountDeclaredVote, ACState.poolAt, h]
+    simp only [ShouldCountDeclaredVote, ACState.poolAt_natCast, h]
   simp only [voteReady, AllDeclaredVotesCounted, hc]
 
 /-- The read point of a vote branch has the pools of the branch's input. -/

@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Spec.AC.Views
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVotes
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolAt
 
 public section
 
@@ -14,8 +15,8 @@ theorem merged_declared_backing {v : Vote sp.n} (hs : v.slot = s)
     v ∈ A.pool s ∨ v.val ∈ equivocators {w | w ∈ A.pool s} := by
   rcases hv with base | ⟨_, _, _, _, backed⟩
   · left
-    simpa [ACState.poolAt] using (List.mem_filter.mp base).1
-  · simpa [ShouldCountDeclaredVote, ACState.poolAt, hs] using backed
+    simpa using (List.mem_filter.mp base).1
+  · simpa [ShouldCountDeclaredVote, hs] using backed
 
 /-- Without fixing the entry slot, the frozen case uses the pool's slot invariant. -/
 theorem merged_declared_backing_at_vote_slot {v : Vote sp.n}
@@ -29,7 +30,7 @@ theorem merged_declared_backing_at_vote_slot {v : Vote sp.n}
     split_ifs at h with neg
     · simp at h
     · simpa only [hpool _ v h] using h
-  · simpa [ShouldCountDeclaredVote, ACState.poolAt] using backed
+  · simpa [ShouldCountDeclaredVote] using backed
 
 /-- Transfer the two authentic witnesses, not the declared-only head. -/
 theorem merged_declared_at_writer {P : Set (Vote sp.n)}
