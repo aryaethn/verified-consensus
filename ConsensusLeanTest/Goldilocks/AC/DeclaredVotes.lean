@@ -296,12 +296,12 @@ def P : Blk sp3.n Unit := prop 3 ([a, b], [a, b])
 
 /-- `a` and `b` held (after the freeze): ready. -/
 theorem ready_all_counted : voteReady sp3 (st [] [a, b]) (frm [P]) 2 := by
-  refine ⟨⟨P, mem_frm (by simp), rfl, fun x hx _ => ?_⟩, fun B hB hs x hx => ?_⟩
+  refine ⟨⟨P, mem_frm (by simp), rfl, fun x hx => ?_⟩, fun B hB hs x hx => ?_⟩
   · simp [P, prop, declaredSupportVotes] at hx
     rcases hx with rfl | rfl <;> exact ⟨X, X_mem _, rfl, le_rfl⟩
   · have hB' := slot_two hB hs
     simp only [List.mem_singleton] at hB'; subst hB'
-    simp [P, prop, declaredHeadVotes, declaredSupportVotes] at hx
+    simp [P, prop, declaredHeadVotes] at hx
     rw [shouldCount_st (by rcases hx with rfl | rfl <;> rfl)]
     left; simpa using hx
 
@@ -314,7 +314,7 @@ theorem early_vote_all_counted : (tryVote sp3 v2 (st [] [a, b]) (frm [P]) 8).2 �
 /-- Nothing of `v1` held: `b` cannot be counted, so not ready. -/
 theorem not_ready_missing : ¬ voteReady sp3 (st [] [a]) (frm [P]) 2 := by
   rintro ⟨-, h⟩
-  have := h P (mem_frm (by simp)) rfl b (Or.inl (by simp [P, prop, declaredHeadVotes]))
+  have := h P (mem_frm (by simp)) rfl b (by simp [P, prop, declaredHeadVotes])
   rw [shouldCount_st rfl] at this
   rcases this with h | ⟨x, hx, y, hy, hne, -, -⟩
   · simp [a, b] at h
@@ -376,11 +376,11 @@ theorem pair_counts_unsigned :
 /-- And the pair makes the proposal ready. -/
 theorem pair_ready : voteReady sp3 (st [] [b, b']) (frm [Pz]) 2 := by
   refine ⟨⟨Pz, mem_frm (by simp), rfl,
-    fun x hx _ => by simp [Pz, prop, declaredSupportVotes] at hx⟩,
+    fun x hx => by simp [Pz, prop, declaredSupportVotes] at hx⟩,
     fun B hB hs x hx => ?_⟩
   have hB' := slot_two hB hs
   simp only [List.mem_singleton] at hB'; subst hB'
-  simp [Pz, prop, declaredHeadVotes, declaredSupportVotes] at hx; subst hx
+  simp [Pz, prop, declaredHeadVotes] at hx; subst hx
   exact (shouldCount_st rfl).2 (Or.inr ⟨b, by simp, b', by simp, by decide, rfl, rfl⟩)
 
 /-! ## Support bits -/
@@ -389,8 +389,8 @@ theorem pair_ready : voteReady sp3 (st [] [b, b']) (frm [Pz]) 2 := by
 theorem merged_support {l : List (Vote sp3.n)} {ps : List (Blk sp3.n Unit)} {v : Vote sp3.n} :
     v ∈ (mergedVoteView sp3 (st [] l) (frm ps) 2).support ↔
       ∃ B ∈ (frm ps).tree, B.slot = 2 ∧ v ∈ declaredSupportVotes B ∧
-        ShouldCountDeclaredVote sp3 (st [] l) v ∧
-        v.slot + 1 = 2 ∧ ∃ H ∈ (frm ps).tree, H.root = v.head ∧ H.slot + 1 ≤ 2 := by
+        (v ∈ declaredHeadVotes B ∧ ShouldCountDeclaredVote sp3 (st [] l) v) ∧
+        ∃ H ∈ (frm ps).tree, H.root = v.head ∧ H.slot + 1 ≤ 2 := by
   simp only [mergedVoteView, Set.mem_union, Set.mem_ofPred_eq]
   constructor
   · rintro (h | ⟨B, hB, hs, hv, h⟩)
@@ -404,7 +404,8 @@ theorem support_marked :
     a ∈ (mergedVoteView sp3 (st [] [a, b]) (frm [prop 3 ([a, b], [a])]) 2).support :=
   merged_support.2 ⟨prop 3 ([a, b], [a]), mem_frm (by simp), rfl,
     by simp [prop, declaredSupportVotes],
-    (shouldCount_st rfl).2 (Or.inl (by simp)), rfl, X, X_mem _, rfl, le_rfl⟩
+    ⟨by simp [prop, declaredHeadVotes], (shouldCount_st rfl).2 (Or.inl (by simp))⟩,
+    X, X_mem _, rfl, le_rfl⟩
 
 /-- The same declarations without the mark: `a` is a vote, not support. -/
 theorem support_unmarked :
@@ -429,7 +430,7 @@ theorem support_unresolved :
   refine ⟨(merged_votes (by simp [P, prop])).2 (Or.inr ⟨prop 4 ([c5], [c5]), by simp,
     by simp [prop, declaredHeadVotes], (shouldCount_st rfl).2 (Or.inl (by simp))⟩), ?_⟩
   rw [merged_support]
-  rintro ⟨-, -, -, -, -, -, H, hH, hr, -⟩
+  rintro ⟨-, -, -, -, -, H, hH, hr, -⟩
   rcases hH with rfl | rfl | rfl | h
   · simp [g, c5] at hr
   · simp [X, c5] at hr
@@ -439,13 +440,13 @@ theorem support_unresolved :
 /-- Head readiness of one proposal suffices: `P` is resolved, the other proposal's marked head is
 not, and with every declaration held the voter is ready. -/
 theorem ready_one_resolved : voteReady sp3 (st [] [a, b, c5]) (frm [P, prop 4 ([c5], [c5])]) 2 := by
-  refine ⟨⟨P, mem_frm (by simp), rfl, fun x hx _ => ?_⟩, fun B hB hs x hx => ?_⟩
+  refine ⟨⟨P, mem_frm (by simp), rfl, fun x hx => ?_⟩, fun B hB hs x hx => ?_⟩
   · simp [P, prop, declaredSupportVotes] at hx
     rcases hx with rfl | rfl <;> exact ⟨X, X_mem _, rfl, le_rfl⟩
   · have hB' := slot_two hB hs
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hB'
     rcases hB' with rfl | rfl <;>
-    · simp [P, prop, declaredHeadVotes, declaredSupportVotes] at hx
+    · simp [P, prop, declaredHeadVotes] at hx
       rw [shouldCount_st (by rcases hx with rfl | rfl <;> rfl)]
       left; simp only [List.nil_append, List.mem_cons, List.not_mem_nil,
         or_false]; tauto
@@ -489,7 +490,7 @@ def Pb : Blk sp3.n Unit := prop 4 ([b], [b])
 /-- `Pa` is resolved and its declaration held, but the other proposal's `b` is not: not ready. -/
 theorem not_ready_other_proposal : ¬ voteReady sp3 (st [] [a]) (frm [Pa, Pb]) 2 := by
   rintro ⟨-, h⟩
-  have := h Pb (mem_frm (by simp)) rfl b (Or.inl (by simp [Pb, prop, declaredHeadVotes]))
+  have := h Pb (mem_frm (by simp)) rfl b (by simp [Pb, prop, declaredHeadVotes])
   rw [shouldCount_st rfl] at this
   rcases this with h | ⟨x, hx, y, hy, hne, -, -⟩
   · simp [a, b] at h

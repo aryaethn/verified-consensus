@@ -118,7 +118,7 @@ theorem unlockTarget_unlockView_held_of_honest_slot (self : Fin sp.n)
       rcases he with ⟨w₁, hw₁, w₂, hw₂, hw, hw₁v, hw₂v⟩ | he
       · by_cases hvH : v.val ∈ Hn
         · have hvs : (v.slot : Int) = (sp.slot t : Int) - 1 := by
-            have := (hpay C hC).1 v (hv.elim id fun h => (hpay C hC).2.1.subset h)
+            have := (hpay C hC).1 v hv
             omega
           have hs₁ := hpre _ w₁ hw₁
           have hs₂ := hpre _ w₂ hw₂

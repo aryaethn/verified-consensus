@@ -84,23 +84,7 @@ theorem reset_views_agree_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
       rw [hes] at hQs hsup
       obtain rfl := Outcome.proposal_unique_before_hold hp.run hp.noColl hpH hdesignated
         hactual hPs (by omega) hy hcy.1 htj hQ hQs
-      have hslot : sp.slot (tr.time i) = s + 1 := by
-        rw [hti]
-        exact AC.slot_of_mem sp _ le_rfl ((AC.ts_lt_iff sp).mpr (by omega))
-      have hpay' : pay = AC.voteViewList (tr.projAC.state p i) ellp.frame (s : Int) ⊤ := by
-        rw [AC.acProposal_payload hd, hslot]
-        congr 1
-        push_cast
-        ring
-      have hsip : (tr.projAC.upTo (tr.time i)).state p i = tr.projAC.state p i :=
-        Trace.upTo_state _ p (fun q hq => hm hq.le)
-      have hvs : v.slot + 1 = s + 1 := by
-        rw [hpay'] at hv
-        simp only [AC.voteViewList, AC.ACState.poolAt, Int.toNat_natCast, List.filter_filter,
-          List.mem_filter, List.mem_ite_nil_left, not_lt, Nat.cast_nonneg, true_and,
-          Bool.and_eq_true, decide_eq_true_eq] at hv
-        rw [AC.state_pool_slotU sp hrp.toU hp.run.vstart hpi i s v (hsip.symm ▸ hv.1)]
-      obtain ⟨B', hB', hBr', _⟩ := hsup v (by rw [AC.declaredSupportVotes, hpay]; exact hv) hvs
+      obtain ⟨B', hB', hBr', _⟩ := hsup v (by rw [AC.declaredSupportVotes, hpay]; exact hv)
       rwa [hac.localRun.coherent.1 ((AC.frameIn_of_callAt hrp hpi hci').2 hB)
         ((AC.frameIn_of_callAt hr hy hcy'.1).2 hB') (hBr.trans hBr'.symm)]
     · have hframe := Outcome.frame_of_call hp.run hpi hci

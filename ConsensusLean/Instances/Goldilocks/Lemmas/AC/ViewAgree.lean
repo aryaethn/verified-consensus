@@ -198,7 +198,8 @@ private theorem view_agree_of_forwardU
     obtain rfl : R = Hd := hΦp.coherent.1 hR hHd (hRr.trans hHdr.symm)
     have hRy := hpy x hx R hR hRr (anc_F hΦy hΦyU hΦpU hXy hXR)
     exact ⟨heqv ▸ hw, x, Or.inr ⟨P, hP, hPs, hPsup ▸ hx,
-      hcount x (mem_voteViewList_snd.1 hx).1.1, by omega, R, hRy, hRr, by omega⟩, rfl,
+      ⟨hPv ▸ List.mem_of_mem_filter hx, hcount x (mem_voteViewList_snd.1 hx).1.1⟩,
+      R, hRy, hRr, by omega⟩, rfl,
       hxs, R, hRy, hRr, anc_tree_of_anc_U hU hΦy hΦyU hXy (hXR.mono hΦpU) hRy⟩
   · rintro ⟨hw, x, hx, rfl, hxs, hXR⟩
     suffices h : x ∈ (voteViewList (tr.state p i) ℓp.frame (s : Int) ⊤).2 by

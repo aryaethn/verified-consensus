@@ -145,7 +145,7 @@ theorem optimistic_transfer_stored
         · exact Or.inl h)
       (by omega) hf1 hearlier' hm)
     fun X' Cx hCx hp hCxC =>
-      isBest_of_cover hΦ (merged_support_subsetU hry.localRun.toU hy hc' (s + 1))
+      isBest_of_cover hΦ merged_support_subset
         (fun B hB => voteDomain_subset_tree hB.1) hcover (cover_sdiff_lt h3) hCx hp hCxC
   refine ⟨_, hΦU ?_, hhead.symm, Anc.mono hΦU hcore⟩
   by_cases he : B = getHead sp e.readPoint ℓ.frame (tr.time i)

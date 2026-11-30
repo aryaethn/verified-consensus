@@ -49,7 +49,7 @@ theorem result_transfer_ancU
     (mergedVoteView sp e.readPoint ℓ.frame (s + 1)) (s : Int) (fun B hB => voteDomain_subset_tree
         hB) hdomA hviab.voteDomain
     (fun L hL => hlocks L hL) fun X' Cx hCx hp hCxD =>
-      isBest_of_majority hΦ (merged_support_subsetU hrun.localRun hy hc (s + 1))
+      isBest_of_majority hΦ merged_support_subset
         (fun B hB => (voteDomain_subset_tree hB.1)) hsupp
           (merged_voters_subsetU hrun.localRun hrun.vstart hy hc hd)
           hmaj hCx hp hCxD

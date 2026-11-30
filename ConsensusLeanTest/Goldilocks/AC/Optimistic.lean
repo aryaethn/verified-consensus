@@ -408,7 +408,7 @@ theorem voteReady_1 (A : ACState sp1.n) : voteReady sp1 A Φ₁ 1 := by
   refine ⟨⟨B1, B1_mem, rfl, fun x hx => by cases hx⟩, fun B hB hs x hx => ?_⟩
   rcases hB with rfl | rfl
   · simp [g] at hs
-  · rcases hx with hx | hx <;> cases hx
+  · cases hx
 
 theorem B1_mem_voteDomain {A : ACState sp1.n} {s : Nat}
     (h : B1 ∈ voterBlockTree sp1 A Φ₁ s) : B1 ∈ voteDomain sp1 A Φ₁ s :=

@@ -51,7 +51,7 @@ abbrev Em (sp : ACParams) (FGP : Type) :=
 `(v, s−1, H)` all have `H ∈ Φ.tree` and `H.slot ≤ s − 1`, and every declared head vote of every
 slot-`s` proposal of the tree should be counted (`AllDeclaredVotesCounted`). -/
 def voteReady (A : ACState sp.n) (Φ : Frm sp.n FGP) (s : Nat) : Prop :=
-  (∃ P ∈ Φ.tree, P.slot = s ∧ ∀ x ∈ declaredSupportVotes P, x.slot + 1 = s →
+  (∃ P ∈ Φ.tree, P.slot = s ∧ ∀ x ∈ declaredSupportVotes P,
     ∃ H ∈ Φ.tree, H.root = x.head ∧ H.slot + 1 ≤ s) ∧
     AllDeclaredVotesCounted sp A Φ s
 

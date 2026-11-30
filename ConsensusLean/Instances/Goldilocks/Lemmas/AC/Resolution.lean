@@ -112,6 +112,45 @@ private theorem minv_of_reachable {FGP : Type} {self : Fin sp.n}
       subst hΦe
       exact ⟨ih.frame, ih.genesis, h0, hst, fun P hP => (ih.slot_le P hP).trans hsl, ih.payload⟩
 
+/-- On a reachable frame the two consumer rules agree with their pre-simplification forms,
+even when the pools read by the vote differ from the state at the frame boundary. -/
+theorem validated_consumers {FGP : Type} {self : Fin sp.n} {U : Set (Blk sp.n FGP)}
+    {A : ACState sp.n} {Φ : Frm sp.n FGP} {t₀ : Time}
+    (hr : (goldilocksAC sp FGP).ReachableAt self U A Φ t₀) (R : ACState sp.n) (s : Nat) :
+    (voteReady sp R Φ s ↔
+      (∃ P ∈ Φ.tree, P.slot = s ∧ ∀ x ∈ declaredSupportVotes P, x.slot + 1 = s →
+        ∃ H ∈ Φ.tree, H.root = x.head ∧ H.slot + 1 ≤ s) ∧
+      ∀ B ∈ Φ.tree, B.slot = s → ∀ x, x ∈ declaredHeadVotes B ∨ x ∈ declaredSupportVotes B →
+        ShouldCountDeclaredVote sp R x) ∧
+    mergedVoteView sp R Φ s =
+      { votes := (voteView R Φ ((s : Int) - 1) (ETime.of (freeze sp s))).votes ∪
+          {v | ∃ B ∈ Φ.tree, B.slot = s ∧ v ∈ declaredHeadVotes B ∧ ShouldCountDeclaredVote sp R v}
+        support := (voteView R Φ ((s : Int) - 1) (ETime.of (freeze sp s))).support ∪
+          {v | ∃ B ∈ Φ.tree, B.slot = s ∧ v ∈ declaredSupportVotes B ∧
+            ShouldCountDeclaredVote sp R v ∧ v.slot + 1 = s ∧
+            ∃ H ∈ Φ.tree, H.root = v.head ∧ H.slot + 1 ≤ s} } := by
+  have valid := (minv_of_reachable sp hr).payload
+  have slot := fun (B : Blk sp.n FGP) hB (bs : B.slot = s) x (hx : x ∈ declaredSupportVotes B) =>
+    ((valid B hB).1 x ((valid B hB).2.1.subset hx)).trans bs
+  constructor
+  · constructor
+    · rintro ⟨⟨P, hp, ps, resolve⟩, count⟩
+      exact ⟨⟨P, hp, ps, fun x hx _ => resolve x hx⟩, fun B hb bs x hx =>
+        count B hb bs x (hx.elim id fun h => (valid B hb).2.1.subset h)⟩
+    · rintro ⟨⟨P, hp, ps, resolve⟩, count⟩
+      exact ⟨⟨P, hp, ps, fun x hx => resolve x hx (slot P hp ps x hx)⟩,
+        fun B hb bs x hx => count B hb bs x (Or.inl hx)⟩
+  · apply congrArg (View.mk (mergedVoteView sp R Φ s).votes)
+    apply Set.ext
+    intro v
+    constructor
+    · rintro (h | ⟨B, hb, bs, hv, backed, head⟩)
+      · exact Or.inl h
+      · exact Or.inr ⟨B, hb, bs, hv, backed.2, slot B hb bs v hv, head⟩
+    · rintro (h | ⟨B, hb, bs, hv, backed, _, head⟩)
+      · exact Or.inl h
+      · exact Or.inr ⟨B, hb, bs, hv, ⟨(valid B hb).2.1.subset hv, backed⟩, head⟩
+
 /-- **A0.2, resolution is stable.** -/
 theorem resolution_stable : ResolutionStable sp := by
   intro FGP self U hU A Φ t₀ hr A' Φ' t' hpath v hv hin'
@@ -202,11 +241,9 @@ theorem merged_opponents : MergedOpponents sp := by
     Or.inr ⟨x, hs, hxi, hxs, H, hH, hHr, hc⟩
   simp only [mergedVoteView, voteView, voteViewList, View.ofLists, Set.mem_union,
     Set.mem_ofPred_eq, List.mem_filter, decide_eq_true_eq] at hx
-  rcases hx with ⟨⟨hx, -⟩, hres⟩ | ⟨P, hP, hPs, hxP, hxc, hxs', H', hH', hH'r, hH's⟩
+  rcases hx with ⟨⟨hx, -⟩, hres⟩ | ⟨P, hP, hPs, hxP, hxc, H', hH', hH'r, hH's⟩
   · exact hopp (hfs x ((hpool' x).mp hx) (hres.trans (etime_lt_top _)))
-  have hxσ : x.slot = σ := by omega
-  obtain hx' | hx' := merged_declared_backing (Φ := Φ) hxσ
-    (Or.inr ⟨P, hP, hPs, (h.payload P hP).2.1.subset hxP, hxc⟩)
+  obtain hx' | hx' := hheld x (Or.inr ⟨P, hP, hPs, hxc⟩)
   · refine hopp (hfs x hx' ?_)
     have hl : lookup Φ x.head = some H' := by
       cases hl : lookup Φ x.head with

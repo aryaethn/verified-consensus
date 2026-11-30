@@ -140,11 +140,11 @@ validator is a member of its slot's committee: membership is never tested on the
 def ShouldCountDeclaredVote (A : ACState sp.n) (x : Vote sp.n) : Prop :=
   x ∈ A.poolAt x.slot ∨ x.val ∈ equivocators {y | y ∈ A.poolAt x.slot}
 
-/-- Every declared head vote and support entry of every slot-`s` proposal of `Φ.tree` should be
+/-- Every declared head vote of every slot-`s` proposal of `Φ.tree` should be
 counted: the readiness condition of an early vote (`vote_ready`). An entry that is not backed
 (a non-member's included) holds the early vote until the timeout. -/
 def AllDeclaredVotesCounted (A : ACState sp.n) (Φ : Frm sp.n FGP) (s : Nat) : Prop :=
-  ∀ B ∈ Φ.tree, B.slot = s → ∀ x, x ∈ declaredHeadVotes B ∨ x ∈ declaredSupportVotes B →
+  ∀ B ∈ Φ.tree, B.slot = s → ∀ x ∈ declaredHeadVotes B,
     ShouldCountDeclaredVote sp A x
 
 /-- `merged_vote_view(𝒜, Φ, s)`: the slot-`(s−1)` votes held before the vote freeze
@@ -155,10 +155,11 @@ with `H ∈ Φ.tree` and `H.slot ≤ s − 1`. A declaration is never admitted: 
 unchanged. -/
 noncomputable def mergedVoteView (A : ACState sp.n) (Φ : Frm sp.n FGP) (s : Nat) : View sp.n :=
   let base := voteView A Φ ((s : Int) - 1) (ETime.of (freeze sp s))
+  let counted (B : Blk sp.n FGP) := {v | v ∈ declaredHeadVotes B ∧ ShouldCountDeclaredVote sp A v}
   { votes := base.votes ∪
-      {v | ∃ B ∈ Φ.tree, B.slot = s ∧ v ∈ declaredHeadVotes B ∧ ShouldCountDeclaredVote sp A v}
+      {v | ∃ B ∈ Φ.tree, B.slot = s ∧ v ∈ counted B}
     support := base.support ∪ {v | ∃ B ∈ Φ.tree, B.slot = s ∧ v ∈ declaredSupportVotes B ∧
-      ShouldCountDeclaredVote sp A v ∧ v.slot + 1 = s ∧
+      v ∈ counted B ∧
       ∃ H ∈ Φ.tree, H.root = v.head ∧ H.slot + 1 ≤ s} }
 
 /-- The voters of a vote set: the validators with a vote in it. -/

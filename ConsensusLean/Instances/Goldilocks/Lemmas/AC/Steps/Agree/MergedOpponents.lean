@@ -126,13 +126,13 @@ theorem opponents_eq_of_merged {A R : ACState sp.n} {Φp Φy : Frm sp.n FGP} {s 
       subst hh
       have hHds : Hd'.slot ≤ s := by omega
       exact Or.inr ⟨x, Or.inr ⟨P, hP, hPs, hPsup ▸ hx,
-        hcount x (mem_snd.1 hx).1.1, by omega, Hd', (hmem _ hHds).1 hHd,
+        ⟨hPv ▸ List.mem_of_mem_filter hx, hcount x (mem_snd.1 hx).1.1⟩, Hd', (hmem _ hHds).1 hHd,
         hHdr, by omega⟩, rfl, hxs, Hd', (hmem _ hHds).1 hHd, hHdr,
         fun h => hnc ((hcomp _ hHds).2 h)⟩
   · rintro (⟨a, ha, b, hb, hab, rfl, hbv⟩ | ⟨x, hx, rfl, hxs, Hd, hHd, hHdr, hnc⟩)
     · exact Or.inl (equivocators_subset_of_backed (Q := {w | w ∈ A.pool s}) hvotes
         ⟨a, ha, b, hb, hab, rfl, hbv⟩)
-    · rcases hx with hx | ⟨X, hX, hXs, hx, -, -, Hd', hHd', hHd'r, hHd's⟩
+    · rcases hx with hx | ⟨X, hX, hXs, hx, -, Hd', hHd', hHd'r, hHd's⟩
       · -- an early support vote of the voter
         change x ∈ (voteViewList _ _ _ _).2 at hx
         rw [hcast, mem_snd] at hx

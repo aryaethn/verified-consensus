@@ -84,7 +84,7 @@ private theorem honest_isBest_of_carry {FGP : Type}
     rw [← hsize s]
     exact Set.ncard_inter_add_ncard_sdiff_eq_ncard _ H (Set.toFinite _)
   have h3 := Set.ncard_le_ncard hout (Set.toFinite _)
-  exact isBest_of_cover hΦ.1 (merged_support_subsetU hr.toU hy hc (s + 1)) (fun _ h =>
+  exact isBest_of_cover hΦ.1 merged_support_subset (fun _ h =>
       voteDomain_subset_tree h.1)
     hcover (by
       change (voters V.votes \ (K.committee s ∩ H ∪ equivocators V.votes)).ncard <

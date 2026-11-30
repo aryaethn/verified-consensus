@@ -11,8 +11,7 @@ public section
 
 For an update result `C` of an honest `X` in slot `s` with counted votes `CV`, and an honest
 `y`'s slot-`(s+1)` vote with `Carry_y(s, ·, C)` and the writer-pool condition (d):
-* the merged view's support is among its votes (support entries are votes of the block,
-  `validPayload`);
+* the merged view takes declared support from its counted declarations;
 * the validators of `CV` are supporters of `C` in `y`'s merged view: `y` holds each counted vote
   (two other votes of a validator would be in `X`'s pool by (d) and make it an equivocator
   there), received and resolved before the vote freeze (its head accepted before
@@ -86,16 +85,12 @@ theorem merged_vote_slotU
     ∀ v ∈ (mergedVoteView sp e.readPoint ℓ.frame (s + 1)).votes, v.slot = s :=
   merged_vote_slot_branchU hr hini hy (voteBranchAt_of_castAtU hr hy hc)
 
-/-- The support of an honest voter's merged view is among its votes. With the unlock given. -/
-theorem merged_support_subsetU
-    {u : Nat → Set Lock} (hr : ACLocalRunU wm u H U tr ini) {y : Fin sp.n}
-    (hy : y ∈ H) {i : Nat} {ℓ : ACLabel (goldilocksAC sp FGP)} {e : Em sp FGP}
-    (hc : CastAt tr y i ℓ e) (σ : Nat) :
-    (mergedVoteView sp e.readPoint ℓ.frame σ).support ⊆
-      (mergedVoteView sp e.readPoint ℓ.frame σ).votes := by
-  rintro v (hv | ⟨B, hB, hBs, hv, hc', -⟩)
+/-- Support is drawn from counted votes, even before specializing to a run. -/
+theorem merged_support_subset {A : ACState sp.n} {Φ : Frm sp.n FGP} {σ : Nat} :
+    (mergedVoteView sp A Φ σ).support ⊆ (mergedVoteView sp A Φ σ).votes := by
+  rintro v (hv | ⟨B, hB, hBs, -, hc', -⟩)
   · exact Or.inl (List.mem_of_mem_filter hv)
-  · exact Or.inr ⟨B, hB, hBs, (frame_validPayloadU sp hr hy hc.1 B hB).2.1.subset hv, hc'⟩
+  · exact Or.inr ⟨B, hB, hBs, hc'⟩
 
 /-- The validators counted for an update result are a strict majority of the update's
 participants. -/

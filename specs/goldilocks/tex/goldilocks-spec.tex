@@ -581,11 +581,11 @@ $\Fr.\tree$ instead; otherwise the vote domain is the voter block tree.
   \ForAll{$B\in\Fr.\tree$ with $B.\slot=s$}
     \Comment{the slot-$s$ proposals: their held declarations pass the vote freeze}
     \State $(D,D^{+})\gets\Call{get\_countable\_declared\_head\_votes}{B}$
-    \State $\mathit{votes}\gets\mathit{votes}\cup
-      \{x\in D:\Call{should\_count\_declared\_vote}{\AC,x}\}$
+    \State $C\gets\{x\in D:\Call{should\_count\_declared\_vote}{\AC,x}\}$
+    \State $\mathit{votes}\gets\mathit{votes}\cup C$
     \Comment{never admitted: $\AC.\headVotes$ is unchanged}
     \State $\mathit{support\_votes}\gets\mathit{support\_votes}\cup
-      \{(v,s-1,H)\in D^{+}:\Call{should\_count\_declared\_vote}{\AC,(v,s-1,H)},\ H\in\Fr.\tree,\
+      \{(v,\_,H)\in C\cap D^{+}: H\in\Fr.\tree,\
       H.\slot\leq s-1\}$
   \EndFor
   \State \Return $(\mathit{votes},\mathit{support\_votes})$

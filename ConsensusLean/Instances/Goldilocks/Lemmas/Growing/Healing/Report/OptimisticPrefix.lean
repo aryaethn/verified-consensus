@@ -92,7 +92,7 @@ theorem optimistic_isBest_of_carry_at {ini : Fin sp.n → ACState sp.n}
     Set.ncard_le_ncard fun _ h => ⟨hVK h.1, h.2⟩
   have h3 : (equivocators V.votes).ncard + (voters V.votes \ SX).ncard < SX.ncard := by
     omega
-  exact isBest_of_cover hΦ.1 (merged_support_subsetU hry.localRun.toU hy hc' (s + 1))
+  exact isBest_of_cover hΦ.1 merged_support_subset
     (fun _ h => voteDomain_subset_tree h.1) hcover (cover_sdiff_lt h3) hC hp hCB
 
 /-- Explicit anchor order suffices for prefix reachability, without a prior-vote induction. -/
