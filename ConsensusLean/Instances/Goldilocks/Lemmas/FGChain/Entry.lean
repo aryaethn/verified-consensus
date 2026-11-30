@@ -68,12 +68,10 @@ theorem stateTransition_L_s {σ σ' : ChainState gp.n} {B : FGBlock gp.n}
   obtain ⟨h1, h2, -⟩ := gp.heightEvents_fields σ₀
   exact ⟨h1.trans hL, h2.trans hs₀, hs⟩
 
-/-- The entry, the justification and the finalization of a chain's state are roots of the
-chain. -/
+/-- The entry, justification, finalization, latest block and pending roots belong to the chain. -/
 theorem mem_roots_of_chainState {c : List (FGBlock gp.n)} {σ : ChainState gp.n}
-    (h : gp.chainState c = some σ) : σ.Th ∈ gp.roots c ∧ σ.J ∈ gp.roots c ∧ σ.F ∈ gp.roots c := by
-  suffices σ.Th ∈ gp.roots c ∧ σ.J ∈ gp.roots c ∧ σ.F ∈ gp.roots c ∧ σ.L ∈ gp.roots c ∧
-      ∀ p ∈ σ.pending, p.2 ∈ gp.roots c from ⟨this.1, this.2.1, this.2.2.1⟩
+    (h : gp.chainState c = some σ) : σ.Th ∈ gp.roots c ∧ σ.J ∈ gp.roots c ∧
+      σ.F ∈ gp.roots c ∧ σ.L ∈ gp.roots c ∧ ∀ p ∈ σ.pending, p.2 ∈ gp.roots c := by
   refine gp.chainState_induction (P := fun c σ => σ.Th ∈ gp.roots c ∧ σ.J ∈ gp.roots c ∧
     σ.F ∈ gp.roots c ∧ σ.L ∈ gp.roots c ∧ ∀ p ∈ σ.pending, p.2 ∈ gp.roots c)
     (by simp [ChainState.init, roots]) (fun c σ B σ' _ ih hB => ?_) h

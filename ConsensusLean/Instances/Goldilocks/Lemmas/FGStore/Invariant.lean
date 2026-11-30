@@ -421,7 +421,7 @@ theorem entry_state_of_source : EntryStateOfSource P ACP := by
     rcases hr with rfl | ⟨X, hX, rfl⟩
     · exact ⟨_, h.genesis, rfl, h.anc hc hl (Or.inl rfl)⟩
     · exact ⟨X, hc X hX, rfl, h.anc hc hl (Or.inr hX)⟩
-  obtain ⟨-, hJ, hF⟩ := P.fg.mem_roots_of_chainState hf
+  obtain ⟨-, hJ, hF, -⟩ := P.fg.mem_roots_of_chainState hf
   refine ⟨?_, hroot _ hF, hroot _ hJ⟩
   obtain ⟨c', hpre, σ'', h1, h2, h3, h4⟩ := P.fg.exists_entry_prefix hf
   have hc' : c' = (c.take c'.length).map Block.fgView :=

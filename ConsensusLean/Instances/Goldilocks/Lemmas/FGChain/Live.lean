@@ -221,7 +221,7 @@ private theorem pending_eq_of_fst_eq_hj {c : List (FGBlock gp.n)} {σ : ChainSta
 
 /-- One accepted block: its finalization `(F, h_F)` is the parent's or a pending pair of the
 parent; it justified the parent's height, or it kept `(J, h_j)`. -/
-private theorem step_fin {σ σ' : ChainState gp.n} {B : FGBlock gp.n}
+theorem step_fin {σ σ' : ChainState gp.n} {B : FGBlock gp.n}
     (h : gp.stateTransition σ B = some σ') :
     ((σ'.F = σ.F ∧ σ'.hF = σ.hF) ∨ (σ'.hF, σ'.F) ∈ σ.pending) ∧
       (σ'.hj = σ.h ∨ (σ'.hj = σ.hj ∧ σ'.J = σ.J)) := by
