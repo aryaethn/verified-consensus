@@ -38,23 +38,6 @@ variable {sp : ACParams}
   {ini : Fin sp.n → (goldilocksNode sp).State}
 variable {hold : Time}
 
-private theorem vote_extends_upTo
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : Compose.NoCollRun dg tr) {d : Time} (hd : 0 ≤ d) {x : Fin sp.n} (hx : x ∈ H d)
-    {k : Nat} {e : AC.Em sp (List (FG.Att sp.n))} (hv : AC.VoteAt (tr.projAC.upTo d) x k e)
-    {B : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hext : AC.VoteExtends (tr.HonestBlocksAt H) e.msg B) :
-    AC.VoteExtends ((tr.upTo d).HonestBlocks (H d)) e.msg B := by
-  have hr := (Compose.Growing.acRun_upTo hrun hnc hd).localRun
-  have hU := Compose.Growing.honest_blocks_coherent hrun hnc
-  have subU := Compose.Growing.upTo_subset hrun hd
-  obtain ⟨ell, hc⟩ := hv
-  obtain ⟨⟨Hd, hHd, hHdr, -⟩, -⟩ := Compose.cast_head_fcRoot hr hrun.vstart hx hc
-  have hHdU := (AC.frameIn_of_callAt hr hx hc.1).2 hHd
-  obtain ⟨W, hW, hWr, hBW⟩ := hext
-  obtain rfl : W = Hd := hU.1 hW (subU hHdU) (hWr.trans hHdr.symm)
-  exact ⟨W, hHdU, hWr, RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hHdU hBW⟩
-
 /-- The later-slot update selects above a block extended by every honest slot vote,
 when the block lies above the honest finalized tips. -/
 theorem update_result_extends_of_finalized_at {K : AC.CommitteeDict sp.n}
@@ -111,7 +94,9 @@ theorem update_result_extends_of_finalized_at {K : AC.CommitteeDict sp.n}
         AC.VoteExtends ((tr.upTo (tr.time k)).HonestBlocks (H (tr.time k))) e.msg P := by
     intro x hx q e hv hes
     obtain ⟨hqD, hv'⟩ := AC.upTo_voteAt.mp hv
-    exact vote_extends_upTo hrun hnc hk0 hx hv (hext x q e (hrun.antitone hqD hx) hv' hes)
+    exact Compose.Growing.voteExtends_upTo hrun hnc hk0 hx
+      (by simpa only [RunTrace.upTo_projAC] using hv)
+      (hext x q e (hrun.antitone hqD hx) hv' hes)
   have hfr := Compose.Growing.frame_of_projAC_at hrun hy hu.1
   have hFe : ell.frame.F = (tr.state y k).fg.F := by rw [hfr]; rfl
   have hF : ∀ x ∈ H (tr.time k), ∀ q e, AC.VoteAt (tr.projAC.upTo (tr.time k)) x q e →
@@ -287,7 +272,9 @@ theorem update_locks_compatible_of_finalized_at {K : AC.CommitteeDict sp.n}
         AC.upTo_voteAt.mpr ⟨hqj, ellq, hcast⟩
       have hxq := hrun.antitone hqj hx
       obtain ⟨W, hW, hWr, hPW⟩ :=
-        vote_extends_upTo hrun hnc hj0 hx hv (hext x q e hxq ⟨ellq, hcast⟩ hes)
+        Compose.Growing.voteExtends_upTo hrun hnc hj0 hx
+          (by simpa only [RunTrace.upTo_projAC] using hv)
+          (hext x q e hxq ⟨ellq, hcast⟩ hes)
       have hPU : P ∈ (tr.upTo (tr.time j)).HonestBlocks (H (tr.time j)) := by
         by_cases hPW' : P = W
         · exact hPW' ▸ hW
@@ -392,15 +379,6 @@ theorem update_locks_compatible_of_finalized_at {K : AC.CommitteeDict sp.n}
     rw [← hDD'] at hPD
     exact AC.anc_total hU (hBD.mono hsub) hPD
 
-private theorem anc_of_isDeepest {FGP : Type} {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ)
-    {S : Set (AC.Blk sp.n FGP)} {D X : AC.Blk sp.n FGP} (hD : AC.IsDeepest Φ S D) (hX : X ∈ S)
-    (hXt : X ∈ Φ.tree) (h : Compatible Φ.tree X D) : Φ.Anc X D := by
-  refine h.elim id fun hDX => ?_
-  by_cases hne : D = X
-  · exact hne ▸ Relation.ReflTransGen.refl
-  · have := AC.depth_lt_of_anc hΦ hDX hne hXt
-    rcases hD.2 X hX (Ne.symm hne) with h | h <;> omega
-
 /-- The deepest unvetoed fast block extends every compatible unvetoed fast ancestor. -/
 theorem fast_update_of_unvetoed_at
     {y : Fin sp.n} {k s : Nat} {ell : ACLabel (goldilocksNode sp)}
@@ -420,7 +398,7 @@ theorem fast_update_of_unvetoed_at
   have hPS : P ∈ S := ⟨⟨hPt, hPg, hPC⟩, hnv, hfast⟩
   obtain ⟨D, hD⟩ := AC.exists_deepest hPhi.1 (fun X hX => hX.1.1) ⟨P, hPS⟩
   have hDd := AC.deepest_mem hD
-  have hPD : ell.frame.Anc P D := anc_of_isDeepest hPhi.1 hDd hPS hPt
+  have hPD : ell.frame.Anc P D := AC.anc_of_isDeepest hPhi.1 hDd hPS hPt
     (AC.anc_total hPhi.1.coherent hPC hDd.1.1.2.2)
   exact ⟨D, _, ⟨ell, C, hu, hconf, hD, rfl⟩, hPD.mono hPhi.2⟩
 

@@ -77,7 +77,7 @@ theorem frame_acceptedU
       · exact Or.inr ⟨i, le_rfl, ℓ, hc, h⟩
 
 /-- The genesis block of an honest node's initial frame is in `U`, with slot `0`. -/
-private theorem genesis_memU
+theorem genesis_memU
     {u : Nat → Set Lock} (hr : ACLocalRunU wm u H U tr ini) {y : Fin sp.n}
     (hy : y ∈ H) (i : Nat) :
     ∀ {ℓ : ACLabel (goldilocksAC sp FGP)}, tr.CallAt y i ℓ →

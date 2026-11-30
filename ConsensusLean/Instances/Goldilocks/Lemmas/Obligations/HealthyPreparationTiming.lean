@@ -14,7 +14,7 @@ since it reads only the contract `K S A` and the run's `ΔAC`:
 
 * `healthy_heal_margin`: a heal coefficient `H ≥ C + M + 3` over the catch-up `C` gives
   `ready + M·Δ + 2 ≤ heal`;
-* `healthy_preparation_timing`: with the reserve `ready + (R + 8k + 4X + 26)·Δ + 2 ≤ heal`
+* `healthy_preparation_timing_within`: with the reserve `ready + (R + 8k + 4X + 26)·Δ + 2 ≤ heal`
   (`R = healthyResetCoeff`), the base slot `w = slot(ready) + 1` has the base timing, and every
   reset `0 ≤ a ≤ ready + R·Δ + r` with a seed label `l ≤ slot a` has its query lower bound at most
   `ready + (R + 8k + 20)·Δ`. -/
@@ -139,33 +139,6 @@ theorem healthy_preparation_timing_within (run : (Sys (goldilocks S) V).Run)
         (max_le (by linarith only [hr0, hRD, hkD, hD0, he])
           (by linarith only [hseed, ha, hkD, hD0])))))
 
-
-/-- **The base slot and the query bound of a healthy preparation.** With the reserve
-`ready + (R + 8k + 4X + 26)·Δ + 2 ≤ heal` (`R = healthyResetCoeff`, `X` the index): the base slot
-`w = slot(ready) + 1` has `ready ≤ t_w`, `t_w + 6Δ ≤ heal`, `t_{w+2} ≤ heal`, `t_{w+k} ≤ heal`
-and `t_{w+2} + 6Δ ≤ heal`; and every reset `0 ≤ a ≤ ready + R·Δ + r` (`r = healthyResetSlack`)
-with a seed label `l ≤ slot a` has
-`max(ready, drainTime a, t_w, ḡ + 4Δ, 0, t_{l+1}) ≤ ready + (R + 8k + 20)·Δ`. -/
-private theorem healthy_preparation_timing (run : (Sys (goldilocks S) V).Run)
-    (hn : 1 ≤ Fintype.card V)
-    (cap : Capability) (index : (K S A).Idx) (gst : Time)
-    (hB : (Sys (goldilocks S) V).ready (K S A) gst run +
-        ((healthyResetCoeff S index : Time) + 8 * (S.k : Time) + 4 * ((index : Nat) : Time) + 26) *
-          (S.params (Model.pubOf run.1) hn).Δ + 2 ≤
-      (Sys (goldilocks S) V).heal (K S A) cap index gst run) :
-    let sp := S.params (Model.pubOf run.1) hn
-    let ready := (Sys (goldilocks S) V).ready (K S A) gst run
-    let heal := (Sys (goldilocks S) V).heal (K S A) cap index gst run
-    ∃ w : Nat, (ready ≤ sp.ts w ∧ sp.ts w + 6 * sp.Δ ≤ heal ∧ sp.ts (w + 2 : Nat) ≤ heal ∧
-        sp.ts (w + sp.k : Nat) ≤ heal ∧ sp.ts (w + 2 : Nat) + 6 * sp.Δ ≤ heal) ∧
-      ∀ (a : Time) (l : Nat), 0 ≤ a →
-        a ≤ ready + (healthyResetCoeff S index : Time) * sp.Δ + (healthyResetSlack S index : Time) →
-        l ≤ sp.slot a →
-        max ready (max (Healing.drainTime sp a) (max (sp.ts w)
-            (max (AC.gbar gst + 4 * sp.Δ) (max 0 (sp.ts (l + 1 : Nat)))))) ≤
-          ready + ((healthyResetCoeff S index : Time) + 8 * (S.k : Time) + 20) * sp.Δ := by
-  simpa only [add_zero] using healthy_preparation_timing_within S A V run hn cap index gst 0
-    le_rfl (by simpa only [add_zero] using hB)
 
 end Consensus.Goldilocks.Obligations
 

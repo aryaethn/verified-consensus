@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Agree
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
@@ -235,21 +236,6 @@ private theorem proposal_cut_unique {ini} (hrun : GoldilocksRun proposer dg H tr
     · exact hn
     · exact absurd hp' hne
   rw [index hk hm, index hk' hm']
-
-/-- **The run's proposal of `P` is `ac_proposal`'s** at `t_s` (as `Service/Agree`'s
-`proposal_data`). -/
-private theorem proposal_data {ini} (hrun : GoldilocksRun proposer dg H tr ini)
-    {p : Fin sp.n} (hp : p ∈ H) {k : Nat} {P : AC.Blk sp.n (List (FG.Att sp.n))} {s : Nat}
-    (hP : tr.ProposesAt p k P) (hPs : P.slot = s) :
-    ∃ i ℓp d pay, tr.projAC.CallAt p i ℓp ∧ ℓp.call = .proposal ∧
-      (AC.acProposal sp (tr.projAC.state p i) ℓp.frame (tr.time i)).2 = some (d, pay) ∧
-      tr.time i = sp.ts s ∧ P.parent = some d.head.root ∧ P.acPayload = pay := by
-  have h := hrun.toLocalRun
-  obtain ⟨⟨⟨acc, hcB⟩, hpos⟩, -, htk⟩ := hP
-  rcases blockCall_cases h hp hcB with hg | ⟨j, x, fgDue, rfl, hg, hPr, d, pay, hr, hB, -, -, -, -⟩
-  · exact absurd (by simpa using (hg.2.1 0 (List.length_pos_iff.2 hg.1)).2.2.2.1) hpos
-  exact proposal_data_of_tick hg hPr hr hB (by rw [htk, sp.slotTime_eq, hPs]; rfl)
-    (hrun.cutLaw p hp j) (projAC_state h hp (j + 1))
 
 /-- The payload of the honest proposal `P` is the payload of any `ac_proposal` call of its
 proposer at `t_s`. -/

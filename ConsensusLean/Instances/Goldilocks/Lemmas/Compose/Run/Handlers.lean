@@ -463,7 +463,7 @@ theorem call_in_group (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin P.n} 
   rw [List.getElem?_eq_getElem (by omega), Option.some.inj this]
 
 /-- The cut at offset `k` of a group. -/
-private theorem group_cut {y : Fin P.n} {j : Nat} {t : Time} {e : Event A}
+theorem group_cut {y : Fin P.n} {j : Nat} {t : Time} {e : Event A}
     (hg : tr.GroupAt proposer dg y j t e) {k : Nat} {c : Cut A}
     (hk : (exec proposer dg y (tr.state y j) t e).2[k]? = some c) :
     tr.CallAt y (j + k) c ∧ tr.time (j + k) = t := by

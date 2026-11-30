@@ -111,7 +111,7 @@ theorem tree_accepted (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ 
 
 /-- A client run over a list with one entry state appended: the run over the list, then one
 `create_attestation` step. -/
-private theorem run_append {n : Nat} (v : Fin n) (Λ : FG.Record) (l : List (FG.ChainState n))
+theorem run_append {n : Nat} (v : Fin n) (Λ : FG.Record) (l : List (FG.ChainState n))
     (σe : FG.ChainState n) :
     FG.Record.run v Λ (l ++ [σe]) = match (FG.Record.run v Λ l).1.createAtt v σe with
       | none => FG.Record.run v Λ l

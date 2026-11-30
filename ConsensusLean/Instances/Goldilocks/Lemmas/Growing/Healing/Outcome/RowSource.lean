@@ -4,6 +4,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.DeepQuarantine
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.HighReports
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Network.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Attest
+import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.ClientSteps
 
 public section
 
@@ -20,16 +21,6 @@ open AC (ACParams Payload)
 variable {sp : ACParams}
   {proposer : Nat → Fin sp.n} {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
   {tr : GoldilocksTrace sp} {H : Set (Fin sp.n)}
-
-private theorem fastLock_frame_mem {x : Fin sp.n} {i s : Nat}
-    {D : AC.Blk sp.n (List (FG.Att sp.n))} {CV : Set (AC.Vote sp.n)}
-    (h : AC.FastLockAt tr.projAC x i s D CV) {ell : ACLabel (goldilocksNode sp)}
-    (hc : tr.projAC.CallAt x i ell) : D ∈ ell.frame.tree := by
-  rcases h with ⟨ell', C, ⟨hc', -⟩, -, hD, -⟩ | ⟨ell', A, ⟨hc', -⟩, -, hsel, -⟩
-  · obtain rfl : ell' = ell := Option.some.inj (hc'.2.symm.trans hc.2)
-    exact (AC.deepest_mem hD).1.1.1
-  · obtain rfl : ell' = ell := Option.some.inj (hc'.2.symm.trans hc.2)
-    exact AC.optimisticSelect_mem_tree hsel
 
 /-- The signed entry comes from a prior stored fast lock of the signer, when the source call is a
 fast-lock candidate (`hfast`, needed only at sources at least as high as the row): a deep source
@@ -97,7 +88,7 @@ theorem signed_entry_source
     (hva.mono hPhiU).trans hLO
   have hOt : O ∈ (tr.state v r).fg.tree :=
     Healing.mem_tree_of_frame hrun hv hcw
-      (AC.viableAncestor_anc hPhiw (fastLock_frame_mem hfl hcw)).1
+      (AC.viableAncestor_anc hPhiw (fastLockAt_frame_mem hfl hcw)).1
   have hOst : O ∈ st.tree := Compose.tree_mono hrun.toLocalRun hv (by omega) hOt
   have hCOst := Healing.store_anc_of_honest_anc hrun hnc hv hCO hOst
   have hσO := Store.σ_eq_of_mem hreach (Compose.fg_reachable hrun.toLocalRun hv r) hU.1

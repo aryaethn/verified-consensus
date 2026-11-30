@@ -39,15 +39,6 @@ variable {sp : ACParams}
   {tr : GoldilocksTrace sp} {proposer : Nat → Fin sp.n} {g ΔF a b : Time}
 variable {hold : Time}
 
-/-- The static AC run of the prefix through `d` of the nodes honest at `d`. -/
-private theorem acRun_prefix {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
-    (hp : ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK hold) {d : Time}
-    (hd : 0 ≤ d) :
-    AC.ACRun proposer (tr.projAC.upTo d) (H d) ((tr.upTo d).HonestBlocks (H d))
-      (AC.committeeStart sp.genesisRoot (Generic.dictOfTime sp cm)) := by
-  have h := Compose.goldilocks_ac_projection_from (hp.run.upTo hd) (hp.noColl.upTo d)
-  rwa [RunTrace.upTo_projAC] at h
-
 /-- A slow write is a slow write of the prefix through its cut. -/
 private theorem slowLockAt_upTo (hm : Monotone tr.time) {x : Fin sp.n} {r s : Nat}
     {D : AC.Blk sp.n (List (FG.Att sp.n))} (h : AC.SlowLockAt tr.projAC x r s D) :
@@ -124,18 +115,18 @@ theorem slow_stored_locks_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
   have hU := Compose.Growing.honest_blocks_coherent hp.run hp.noColl
   have hr0 := hp.run.time_nonneg r
   have hi0 := hp.run.time_nonneg i
-  have hrr := (acRun_prefix hp hr0).localRun
-  have hri := (acRun_prefix hp hi0).localRun
+  have hrr := (Compose.Growing.acRun_upTo hp.run hp.noColl hr0).localRun
+  have hri := (Compose.Growing.acRun_upTo hp.run hp.noColl hi0).localRun
   have subr := RunTrace.honestBlocks_upTo_subset hm (H := H) hr0
   have subi := RunTrace.honestBlocks_upTo_subset hm (H := H) hi0
   intro l hl hlive hle Y hY hYr
   rw [← Trace.upTo_state tr.projAC y (d := tr.time i) fun _ hq => hm hq.le] at hl
   obtain ⟨L, hL, hLr, O, hLO, k, hki, CV, hO⟩ := AC.lock_below_origin hri
-    (acRun_prefix hp hi0).vstart hy i l hl
+    (Compose.Growing.acRun_upTo hp.run hp.noColl hi0).vstart hy i l hl
   obtain rfl : Y = L := hU.1 hY (subi hL) (hYr.trans hLr.symm)
   have hsl' := slowLockAt_upTo hm hsl
   obtain ⟨q, R, RV, hR, hDR⟩ := AC.slow_window_resultsU (hr := hrr.toU)
-    (acRun_prefix hp hr0).vstart hx hsl' l.slot (by omega) hle
+    (Compose.Growing.acRun_upTo hp.run hp.noColl hr0).vstart hx hsl' l.slot (by omega) hle
   obtain ⟨hqr, hR⟩ := (AC.upTo_resultAt hm).mp hR
   have hO' : AC.ResultAt tr.projAC y k l.slot O CV ∨ AC.OptimisticLockAt tr.projAC y k l.slot O CV
     := hO.imp (fun h => ((AC.upTo_resultAt hm).mp h).2)
@@ -195,7 +186,8 @@ theorem slow_source_votes_before_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ
     have hi0 := hp.run.time_nonneg i
     have hcast' : AC.CastAt (tr.projAC.upTo (tr.time i)) y i ell e :=
       AC.upTo_castAt.mpr ⟨le_rfl, hcast⟩
-    have hsl := (AC.castAt_specU (acRun_prefix hp hi0).localRun.toU hy hcast').2.1
+    have hsl := (AC.castAt_specU
+      (Compose.Growing.acRun_upTo hp.run hp.noColl hi0).localRun.toU hy hcast').2.1
     exact hp.slow_stored_locks_at hx hy hslow hs hrb hib (by
       change e.msg.slot = sp.slot (tr.time i) at hsl
       rw [← hsl, hfirst])

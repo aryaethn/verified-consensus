@@ -111,25 +111,6 @@ private theorem recordOwn_reachable {sp : AC.ACParams}
     · exact h
   · exact h
 
-private theorem client_run_append {n : Nat} (v : Fin n) (Λ : FG.Record)
-    (inputs : List (FG.ChainState n)) (σ : FG.ChainState n) :
-    FG.Record.run v Λ (inputs ++ [σ]) =
-      match (FG.Record.run v Λ inputs).1.createAtt v σ with
-      | none => FG.Record.run v Λ inputs
-      | some (a, Λ') => (Λ', (FG.Record.run v Λ inputs).2 ++ [a]) := by
-  induction inputs generalizing Λ with
-  | nil =>
-    cases h : Λ.createAtt v σ with
-    | none => simp [FG.Record.run, h]
-    | some p => cases p; simp [FG.Record.run, h]
-  | cons x xs ih =>
-    cases h : Λ.createAtt v x with
-    | none => simp only [List.cons_append, FG.Record.run, h, ih]
-    | some p =>
-      rcases p with ⟨a, Λ'⟩
-      simp only [List.cons_append, FG.Record.run, h, ih]
-      split <;> rfl
-
 private theorem fgUpdate_history {sp : AC.ACParams}
     (st : State sp binding)
     (release : Fin sp.n → Time → Bool)
@@ -152,7 +133,7 @@ private theorem fgUpdate_history {sp : AC.ACParams}
       have hsign : st.node.record.createAtt st.self σ = some (a, Λ') := ha
       have hrun : FG.Record.run st.self FG.Record.empty (inputs ++ [σ]) =
           (Λ', (FG.Record.run st.self FG.Record.empty inputs).2 ++ [a]) := by
-        rw [client_run_append, ← hr, hsign]
+        rw [Store.run_append, ← hr, hsign]
       refine ⟨inputs ++ [σ], ?_, ?_, ?_, ?_⟩
       · intro x hx
         rcases List.mem_append.mp hx with hx | hx
@@ -240,7 +221,7 @@ private theorem history_poll_sign {sp : AC.ACParams}
   have hsign : st.node.record.createAtt st.self σ = some (a, Λ') := ha
   have hrun : FG.Record.run key FG.Record.empty (ins ++ [σ]) =
       (Λ', (FG.Record.run key FG.Record.empty ins).2 ++ [a]) := by
-    rw [client_run_append, ← he, ← hk, hsign]
+    rw [Store.run_append, ← he, ← hk, hsign]
   have hup : HasHistory key (fgUpdate st release) (fun b => signed b ∨ b = a) := by
     refine ⟨(fgUpdate_self (release := release) st).trans hk, ?_, ins ++ [σ], ?_, ?_, ?_⟩
     · simp only [fgUpdate_eq, hC, ha]
