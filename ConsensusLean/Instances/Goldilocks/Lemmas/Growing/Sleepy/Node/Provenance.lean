@@ -63,20 +63,12 @@ private theorem caches_on_chain_of_two {ini} (hrun : GoldilocksRun proposer dg H
     obtain ⟨Z, hZ, a, ha, rfl, haT⟩ := hQv v hvQ
     rcases Store.tree_accepted hfg hy (hst ▸ hZ) with rfl | ⟨k, hki, hk⟩
     · simp [Params.genesisBlock] at ha
-    obtain ⟨hkn, hkl⟩ := hk
-    rw [RunTrace.projFG, Option.bind_eq_some_iff] at hkl
-    obtain ⟨c, hc, hcl⟩ := hkl
-    cases c with
-    | ac ℓ => simp [RunTrace.fgLabel] at hcl
-    | fg ℓ =>
-      simp only [RunTrace.fgLabel, Option.some.injEq] at hcl
-      subst hcl
-      obtain ⟨j, hjk, hsign⟩ := hrun.att_unforgeable y hy k a
-        (Or.inr ⟨Z, ⟨true, hkn, hc⟩, ha⟩) hvH
-      obtain ⟨E, hE, hEr, hEc⟩ :=
-        row_on_chain_upTo hrun hnc hvH hsign fun k' hk' => hi k' (by omega)
-      obtain rfl : X = E := (honest_coherent hrun hnc).1 (hsub hXt) hE (haT.symm.trans hEr.symm)
-      exact hEc
+    obtain ⟨j, hjk, hsign⟩ := hrun.att_unforgeable y hy k a
+      (Or.inr ⟨Z, ⟨true, projFG_callAt.1 hk⟩, ha⟩) hvH
+    obtain ⟨E, hE, hEr, hEc⟩ :=
+      row_on_chain_upTo hrun hnc hvH hsign fun k' hk' => hi k' (by omega)
+    obtain rfl : X = E := (honest_coherent hrun hnc).1 (hsub hXt) hE (haT.symm.trans hEr.symm)
+    exact hEc
   obtain ⟨hFt, hJt, -⟩ := Store.cache_invariants _ _ _ _ (fg_reachable hrun.toLocalRun hy i)
   exact ⟨hX _ (Or.inr rfl) hFt, hX _ (Or.inl rfl) hJt⟩
 

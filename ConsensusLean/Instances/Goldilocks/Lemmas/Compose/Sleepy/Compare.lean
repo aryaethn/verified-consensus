@@ -164,9 +164,9 @@ theorem vote_of_awake_joined {ini} (hrun : GoldilocksRun proposer dg H tr ini)
   obtain ⟨j, x, fgDue, hj'⟩ := hrun.tick_of_awake y hy _ (add_nonneg h0 hΔ.le)
     (show sp.toParams.IsPublic _ from Dvd.intro (4 * (s : Int) + 1)
       (by simp only [ACParams.ts]; ring)) hw
-  obtain ⟨ℓ, hcall, ⟨hn0, hl⟩, ht0⟩ :=
+  obtain ⟨ℓ, hcall, hrunCall, ht0⟩ :=
     tick_first_cut (A := goldilocksNode sp) (tr := tr) proposer dg y hj'
-  have hc : tr.projAC.CallAt y j ℓ := ⟨hn0, by simp [RunTrace.projAC, hl, RunTrace.acLabel]⟩
+  have hc : tr.projAC.CallAt y j ℓ := projAC_callAt.2 hrunCall
   have htj : tr.projAC.time j = sp.ts s + sp.Δ := ht0
   have he := hr.exec j ℓ hc.2 (hc.1 ▸ hy)
   rw [hc.1, hcall] at he
@@ -174,14 +174,14 @@ theorem vote_of_awake_joined {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     congrArg Prod.snd he
   have hnr : ¬ tr.RestartAt y j := by
     rintro ⟨ℓ', ⟨-, hl'⟩, hr'⟩
-    have h := hl'.symm.trans hl
+    have h := hl'.symm.trans hrunCall.2
     injection h with h
     injection h with h
     rw [h, hcall] at hr'
     cases hr'
   have hjo : AC.joined sp (tr.projAC.state y j) (tr.projAC.time j) := by
     rw [projAC_state hrun.toLocalRun hy j, htj]
-    exact ((joined_projection_from hrun hy _).2.1 j ⟨_, hn0, hl⟩ hnr ht0).1 hj
+    exact ((joined_projection_from hrun hy _).2.1 j ⟨_, hrunCall⟩ hnr ht0).1 hj
   rcases AC.acOnTick_votes y _ ℓ.frame hjo (by rw [htj, hslot])
       (by rw [htj, hslot, projAC_state hrun.toLocalRun hy j]; exact hmv j) with hv | ⟨e, he', hes⟩
   · rw [htj, hslot] at hv

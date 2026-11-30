@@ -36,19 +36,19 @@ theorem update_of_awake_joined {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
   obtain ⟨j, c, fgDue, hj'⟩ := hrun.tick_of_awake x hx _ (by linarith)
     (show sp.toParams.IsPublic _ from Dvd.intro (4 * (s : Int) + 6)
       (by simp only [ACParams.ts]; ring)) hw
-  obtain ⟨ℓ, hcall, ⟨hn0, hl⟩, ht0⟩ :=
+  obtain ⟨ℓ, hcall, hc, ht0⟩ :=
     tick_first_cut (A := goldilocksNode sp) (tr := tr) proposer dg x hj'
   have hnr : ¬ tr.RestartAt x j := by
     rintro ⟨ℓ', ⟨-, hl'⟩, hr'⟩
-    have h := hl'.symm.trans hl
+    have h := hl'.symm.trans hc.2
     injection h with h
     injection h with h
     rw [h, hcall] at hr'
     cases hr'
   have htj : tr.projAC.time j = sp.ts s + 6 * sp.Δ := ht0
-  refine ⟨j, ℓ, ⟨hn0, by simp [RunTrace.projAC, hl, RunTrace.acLabel]⟩, hcall, htj, ?_⟩
+  refine ⟨j, ℓ, projAC_callAt.2 hc, hcall, htj, ?_⟩
   rw [projAC_state hrun.toLocalRun hx j, htj]
-  exact ((joined_projection_from hrun hx _).2.1 j ⟨_, hn0, hl⟩ hnr ht0).1 hj
+  exact ((joined_projection_from hrun hx _).2.1 j ⟨_, hc⟩ hnr ht0).1 hj
 
 end Consensus.Goldilocks.Compose
 

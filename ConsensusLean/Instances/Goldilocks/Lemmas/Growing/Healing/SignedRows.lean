@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ProposalCrosses
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -44,11 +45,8 @@ private theorem rows_delivered_upTo_at
   have hg : max (tr.time k) g ≤ v := max_le hk ((AC.le_gbar g).trans hv)
   have hyk : y ∈ H (tr.time k) := hrun.antitone (by linarith) hy
   have hdl : ∀ j ≤ kX, tr.deadline p j (max (tr.time k) g) ΔF ≤ v + ΔF := fun j hj => by
-    have h := Compose.ac_deadline_le_of_restarts (T := tr.projAC) (c := j)
-      (fun r hr hrs => hnr r (hr.trans hj) (Compose.projAC_restartAt.1 hrs)) (max (tr.time k) g)
-    simp only [ACTrace.deadline, RunTrace.deadline, Compose.projAC_lastWake] at h ⊢
-    have := max_le hg hv
-    linarith
+    exact (Compose.deadline_le_of_restarts (tr := tr) (c := j)
+      (fun r hr => hnr r (hr.trans hj)) _ ΔF).trans (add_le_add (max_le hg hv) le_rfl)
   obtain ⟨acc, hcall⟩ := hX.1.1
   obtain ⟨k', hk', hproc, hlt⟩ :=
     hsvc.signedRow y k att hyk hsig

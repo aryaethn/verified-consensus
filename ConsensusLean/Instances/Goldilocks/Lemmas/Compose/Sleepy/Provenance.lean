@@ -240,7 +240,7 @@ private theorem good_acCall {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     exact fun X hX => hX.1
   have hTU : (tr.state y i).fg.tree ⊆ tr.HonestBlocks H := fun X hX => ⟨y, hy, i, hX⟩
   have hD := down_lockOK (honest_coherent hrun hnc) hTU hΦT (i + 1)
-  have hpc : tr.projAC.CallAt y i ℓ := ⟨hc.1, by simp [RunTrace.projAC, hc.2, RunTrace.acLabel]⟩
+  have hpc : tr.projAC.CallAt y i ℓ := projAC_callAt.2 hc
   have hps : tr.projAC.state y i = (tr.state y i).ac := projAC_state hrun.toLocalRun hy i
   -- the optimistic selections of the call
   have opt : ∀ A₀, AC.OptimisticPoint tr.projAC y i ℓ A₀ → ∀ B,
@@ -348,7 +348,7 @@ theorem record_step_origin {ini : Fin sp.n → (goldilocksNode sp).State}
         hfr ▸ Store.frame_realization _ _ _ _ (fg_reachable hrun.toLocalRun hy i)
       have hΦT : ℓ.frame.tree ⊆ (tr.state y i).fg.tree := by
         rw [hfr]; exact fun _ h => h.1
-      have hpc : tr.projAC.CallAt y i ℓ := ⟨hc.1, by simp [RunTrace.projAC, hc.2, RunTrace.acLabel]⟩
+      have hpc : tr.projAC.CallAt y i ℓ := projAC_callAt.2 hc
       have hps := projAC_state hrun.toLocalRun hy i
       have h : Good R (fun _ => True) (tr.state y i).ac := ⟨Or.inl rfl, fun _ _ => trivial⟩
       have hD : Down ℓ.frame (fun _ => True) := fun _ _ _ _ _ _ _ _ _ _ _ => trivial
@@ -612,7 +612,7 @@ theorem row_on_chain_upTo {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     ∃ E ∈ tr.HonestBlocks H, E.root = a.T ∧ OnOriginChainWithin tr H E b := by
   obtain ⟨src, hc⟩ := h
   obtain ⟨j, rfl, ℓ, hcj, hcall, -, hsrc, hfg⟩ := attest_source hrun.toLocalRun hx hc
-  have hpc : tr.projAC.CallAt x j ℓ := ⟨hcj.1, by simp [RunTrace.projAC, hcj.2, RunTrace.acLabel]⟩
+  have hpc : tr.projAC.CallAt x j ℓ := projAC_callAt.2 hcj
   have hch := source_on_chain_upTo hrun hnc hx (fun k' hk' => hk k' (by omega))
     ⟨hpc, hcall, by rw [projAC_state hrun.toLocalRun hx j]; exact hsrc⟩
   have hsrcT : src ∈ (tr.state x (j + 1)).fg.tree := by
