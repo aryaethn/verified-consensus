@@ -1317,7 +1317,8 @@ proved_milestone_modules = ["ConsensusLean.Instances.Goldilocks.Proofs.FGSafety.
                             "ConsensusLean.Instances.Goldilocks.Proofs.Growing.Continuation.Main",
                             "ConsensusLean.Instances.Goldilocks.Proofs.Growing.SleepyGrowth.Main",
                             "ConsensusLean.Instances.Goldilocks.Proofs.Growing.OptimisticInclusion.Main",
-                            "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CacheAcceptance"]
+                            "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CacheAcceptance",
+                            "ConsensusLean.Instances.EpbsGoldilocks.Proofs.PaymentNonInterference.Main"]
 # Extra targets built by step 1 next to the default targets.
 extra_build_targets = ["ConsensusLeanTest", "Solution", "CheckFixtures", "CheckDeclsTest", "check-decls", "axiom-audit",
                        "spec-surface", "Challenge"]
@@ -1332,7 +1333,7 @@ canary_statement_edit = ["theorem slotTime_add (s j : Slot) :",
 # Step 12 (cited names, checkdecls-style): every `Consensus.…` token in these docs (prose and code) must
 # be a plain name listed in `name_index_module` (a module of a test library) as `example := ``Name`, a resolved
 # name literal; building it (`lake test`) checks that each is a declaration.
-doc_name_files = ["docs/roadmap.md", "docs/goldilocks-mapping.md"]
+doc_name_files = ["docs/roadmap.md", "docs/goldilocks-mapping.md", "docs/epbs-goldilocks-mapping.md"]
 name_index_module = "ConsensusLeanTest.Index"
 # The trusted surface: scripts/review-boundary.sh (ci.yml, push-main.sh) requires a `Trusted-surface:` line in every
 # commit that touches these paths (it reads this list at HEAD and at the base, and checks their union, as literal

@@ -1,6 +1,25 @@
 module  -- shake: keep-all --deprecated_module: ignore
 
 public import ConsensusLeanTest.Blocks.Basic
+public import ConsensusLeanTest.EpbsGoldilocks.FiniteModel
+public import ConsensusLeanTest.EpbsGoldilocks.InheritanceRejection
+public import ConsensusLeanTest.EpbsGoldilocks.ReleaseRejection
+public import ConsensusLeanTest.EpbsGoldilocks.RunKit.AC
+public import ConsensusLeanTest.EpbsGoldilocks.RunKit.Avail
+public import ConsensusLeanTest.EpbsGoldilocks.SettlementRejection
+public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Cuts
+public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Engine
+public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Event4
+public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Frames
+public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Handlers
+public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Inv
+public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Oracles
+public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Run
+public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Step4
+public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Trace
+public import ConsensusLeanTest.EpbsGoldilocks.StatusSelectionRejection
+public import ConsensusLeanTest.EpbsGoldilocks.ViewRejection
+public import ConsensusLeanTest.EpbsGoldilocks.Witnesses
 public import ConsensusLeanTest.Fixtures.Common
 public import ConsensusLeanTest.Fixtures.Support
 public import ConsensusLeanTest.Gaps

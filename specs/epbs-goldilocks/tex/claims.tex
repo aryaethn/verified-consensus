@@ -1,0 +1,126 @@
+\section{Waiting builders: claims on the refined chain}
+Fix the ePBS family and a valid execution. A bid identifies slot,
+payload digest, builder and value; different roots can name the same bid.
+Honest ready reads are local reads of ready
+honest nodes within the execution horizon. A confirmed FULL edge includes the exact
+payload even at a childless tip; finality binds it only through a descendant header.
+Let $t=4s\Delta$, $T=t+\Delta+\delta_b$, $R=\lceil3N/5\rceil$ and
+$Q=\lceil4N/5\rceil$, where $N$ counts assigned HEAD seats.
+
+\paragraph{Settlement.}
+Under $H$ the Healthy start is healed and aligned: prior freezes have been relayed,
+frames and anchors are compatible, honest duties are performed and synchrony continues.
+This does not assume persistence or payment. A transfer is counted on the current
+confirmed or finalized prefix, not accumulated across reorgs. FULL debits the canonical
+header's bid once only if the reader holds the builder's exact-root signed envelope.
+A binding child alone does not pay. Readers can disagree before delivery. EMPTY pays
+only via a canonical descendant in slots $s+1,s+2$ carrying $Q$ exact signatures.
+Both paths share the spent key; neither uses a reader-local reservation.
+
+\begin{description}
+\item[G1: WaitingRevealCanonicalFull.] Assume an honest waiting builder, $H$,
+and $5f_1<N$. If any root of its bid reaches $R$ resolved exact HEADs by $T$,
+the builder releases one signed envelope for the root of the first qualifying check,
+in processing order after each nested object (not just at the end of the event). Later
+corruptions can give another root $R$; they cannot change the root already signed.
+For that root assume retained viability through $t+10\Delta$, a strict majority
+of participating PTC who voted honestly at the duty, and the fast hop:
+before (not at) $t+2\Delta$ every awake honest PTC
+member can use the block, signatures, dependencies, exact verified payload and sample.
+With aligned Healthy conditions, $\beta_1<1/4$ and prompt HEAD support in $s+1$,
+every honest ready reader sees FULL before $t+6\Delta$. Every honest ready AC read
+from $t+10\Delta$ contains FULL and one debit, even without a successor proposal.
+The optimistic read promises FULL only; the payment deadline is $t+10\Delta$.
+This does not prove retained viability or FG finality.
+\item[G2: WaitingNoReleaseNoCharge.] Assume honest waiting, synchronous awake builder
+ingress through $T$, fewer than $R$ exact signers in every release check for this root
+through $T$ (including checks before a restart), unforgeable envelopes,
+and HEAD keys erased at $t+\Delta$, with $5f_1<N$ counting faults before erasure.
+There is no signed FULL and at most $R-1+f_1<Q$ eventual exact signatures. Every honest
+confirmed and finalized ledger charges zero. No $H$, PTC, carrier or fast hop is needed.
+\item[G3: HonestProposerPaid.] Assume $H$, agreement of unlocked anchors, an honest
+timely unique proposal on the correct parent, a solvent bid bound in its header and $5f_1<N$.
+The honest awake receiver gets timely honest exact HEADs by $T$, including at zero ingress delay.
+Assume an honest carrier canonical by $t+14\Delta$ after dissemination of the timely honest
+signatures (not subsequent private disclosures), with room in
+$s+1$ or $s+2$, and mandatory carriage when eligible. Then there are at least $Q$
+distinct exact HEADs, a compliant receiver observes the release signal by $T$, and
+the carrier extends the proposal. Every honest confirmed ledger from $t+14\Delta$
+credits the agreed value once, independently of builder withholding or PTC honesty.
+\end{description}
+
+For (proposer,builder) honesty (honest,honest), G1--G3 apply under their respective
+premises; (honest,malicious) gets G3; (malicious,honest) gets G1 and G2;
+(malicious,malicious) gets no economic promise. G4 and G5 apply in all four cases.
+G1 and G2 recognize a signed proposal even inside a delivered object; a Byzantine proposer
+need not execute a local duty. G3 tests uniqueness against those same signed proposals.
+
+\paragraph{Service and sampling.}
+Quantify over every availability predicate on payload identifiers and times satisfying
+the following conditions. Honest release implies availability then. Availability persists
+to the execution horizon, even after finalization. If the payload is available at $t$ and
+the reader first accepted its beacon at $s_0$, put $a=\max(t,w)$. The deadline is
+$d=a+\Delta$ if $s_0<a+\Delta$, otherwise $d=s_0+\Delta$. If $d$ is represented and
+the reader remains honest and awake on $[w,d]$, some read at $\max(a,s_0)\le z<d$
+holds the beacon and sample. The sample may already have been held; a later event at
+the same timestamp cannot supply an earlier read. No accepted beacon means no deadline.
+The honest builder records its own sample on release. Tick precedes same-time receipts;
+early HEAD waits for the sample; pending at timeout is failure.
+In each prescribed view, strict majority of all distinct counted participants giving
+actual positive evidence implies reconstructibility at the read. Include conflicts,
+NO and other roots in the denominator. HEAD covers each FULL ancestor of the actual
+extending targets. The same implication holds when at least three quarters of the
+assigned HEAD committee actually sign extending targets, including headers implicitly
+binding a FULL ancestor. Wildcard credit is not a signature.
+
+\paragraph{G4(a): EpbsGoldilocksCorrect.}
+The direct L1 family meets L0 correctness on service- and oracle-admissible executions,
+including adequacy and active realizability on that same class. Use Sleepy $1/2$,
+Healthy $<1/3$, committee $<1/2$, accountability $1/3$, stock bounded outage and
+recovery and growing-fault lookahead five. Keep $k,c\ge2$ ($c$ is FG delay in slots),
+timeout at least $3c$, hold one, and final offsets $[0,c,2c,3c]$. Nonfinal progress
+requires recurring preselected honest ready self-builders at singleton offsets, not
+observed successful proposals. Before execution, each slot's proposer and self-build roles
+are independently selected with one seat each; their intersection is the designation.
+For $n=1$ every proposer is designated; for $n\ge2$ the intersection may be empty or a singleton.
+The designation is not a family parameter. A run with an empty designation
+in every slot cannot meet a complete recurrence window, but realizability chooses its
+own selection: a Sleepy witness can designate its proposer in every slot.
+The progress reader obeys monotonicity, shrinking and
+submission independence. No extra ready hold or consecutive honest pair is assumed.
+
+\paragraph{G4(b): HonestProposalIncludedConfirmed.}
+An honest ready proposal, external or self-built, is included as a beacon block under
+aligned regular confirmation ($\beta_1<1/3$, support before $t+2\Delta$, read at
+$t+6\Delta$), or under the regular Sleepy premise. With optimistic alignment
+($\beta_1<1/4$) it confirms before $t+2\Delta$, including the parent status its header
+binds. No slot-$s$ votes confirm or lock the slot-$s$ status, and PTC never confirms.
+For a designated self-build, prompt optimistic HEAD support in $s+1$ with $\beta_1<1/4$
+confirms FULL before $t+6\Delta$; regular next-slot support with $\beta_1<1/3$
+confirms it by $t+10\Delta$, including with childless HEADs. Beacon inclusion alone
+promises no external payload.
+
+\paragraph{G4(c): OracleBoundedPtcImmunity.}
+For every admitted PTC behaviour (including silence or total corruption) and arbitrary
+payment evidence, the G4 behaviour and inclusion table still hold under their regimes,
+the HEAD oracle, service and the PTC oracle on every counted tally. No PTC participation
+floor, fast hop, economic fault bound or forward-secure HEAD keys are required.
+Erasing payment evidence while keeping beacon roots commutes with the AC actions and
+leaves the FG projection, confirmed block and head unchanged. This is not equality
+of chosen external statuses across different PTC inputs.
+
+\paragraph{G5(a): ConfirmedFullAncestorsAvailable.}
+With the per-ancestor oracle and committee bound, every FULL edge on every honest
+confirmed prefix is reconstructible at the read, not only the tip. This includes
+regular and optimistic confirmation, implicit header edges and carried locks.
+A finalized root does not imply its own payload status.
+
+\paragraph{G5(b): NextProposalFullAvailable; LaterProposalRejectsUnavailableFull.}
+An honest direct choice of FULL at $s+1$ requires the verified exact payload and a
+strict direct majority: merged PTC positives for external, actual direct HEADs for self.
+It is reconstructible under the oracle. Tie or silence is EMPTY. At $s+2$ and later,
+on a reached two-way viable split with an uncrossed justified anchor and complete prior
+HEAD view, if at most half the counted signers are faulty and honest signers do not
+support unavailable FULL, the proposer cannot enter unavailable FULL. In this case FULL
+needs both a strict majority and a strictly better score than EMPTY. This does not cover partial views, already crossed anchors or
+uniquely viable paths.

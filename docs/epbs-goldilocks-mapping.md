@@ -1,0 +1,23 @@
+# ePBS Goldilocks claims and their Lean statements
+
+The references are the G-numbered paragraphs of [claims.tex](../specs/epbs-goldilocks/tex/claims.tex).
+Each row names a proposition, not a proof. The first seven are protocol claims; the last three
+are conditional economic milestones and are not correctness assumptions.
+
+| Reference | Rule or read | Statement |
+| --- | --- | --- |
+| G4(a) | Direct family restricted to runs admitting an availability predicate; recurrence counts designated ready self-builders, not successful proposals | `Consensus.EpbsGoldilocks.EpbsGoldilocksCorrect` |
+| G4(b) | Refined beacon read with its bound parent status: regular at 6Δ, optimistic before 2Δ on every header. Designated self-FULL: regular at 10Δ or optimistic before 6Δ under the respective next-slot premises | `Consensus.EpbsGoldilocks.HonestProposalIncludedConfirmed` |
+| G4(c) | G4(a), G4(b) and payment erasure; no PTC participation floor | `Consensus.EpbsGoldilocks.OracleBoundedPtcImmunity` |
+| G4(c), erasure | Erase payment evidence but retain the root; AC actions commute and FG projection, confirmed block and head are unchanged | `Consensus.EpbsGoldilocks.PaymentNonInterference` |
+| G5(a) | Every FULL on the honest confirmed prefix, including implicit parent bindings and carried locks, is available at the read time | `Consensus.EpbsGoldilocks.ConfirmedFullAncestorsAvailable` |
+| G5(b), next slot | Honest parent binding to FULL at s+1 implies availability there, via PTC for external proposals or direct HEAD votes for self-builds | `Consensus.EpbsGoldilocks.NextProposalFullAvailable` |
+| G5(b), later | An honest proposer does not extend unavailable FULL in a viable two-way split with an uncrossed anchor, complete preceding HEAD evidence, at most half counted faulty, and no honest FULL support | `Consensus.EpbsGoldilocks.LaterProposalRejectsUnavailableFull` |
+| G1 | The waiting builder releases for its first qualifying root. Under fast hop and retained viability, early FULL under next-slot optimism; persistent FULL and one debit from 10Δ | `Consensus.EpbsGoldilocks.WaitingRevealCanonicalFull` |
+| G2 | Synchronous builder ingress below the release threshold and erased HEAD keys: no signed payload or debit on either ledger | `Consensus.EpbsGoldilocks.WaitingNoReleaseNoCharge` |
+| G3 | A solvent header bid, bounded C1 ingress and a timely canonical carrier opportunity in s+1 or s+2 imply carrier extension and one proposer credit from 14Δ | `Consensus.EpbsGoldilocks.HonestProposerPaid` |
+
+G1 does not establish retained viability or FG finality. G4(b) makes no payload promise for
+the external block itself. At slot s the beacon can confirm the status of its **parent**; its own
+status cannot confirm in s. G5 concerns availability under the tally oracles and service
+assumption, not a reconstruction algorithm or an unconditional guarantee about the PTC.

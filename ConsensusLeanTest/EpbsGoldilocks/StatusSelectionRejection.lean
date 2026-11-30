@@ -1,0 +1,146 @@
+module
+public import ConsensusLeanTest.EpbsGoldilocks.InheritanceRejection
+
+@[expose] public section
+
+/-! # Rejections behind the status selection and C3
+
+Kind (r), rejection tests (CONTRIBUTING "Statements"), of rule (b′), the slot-`s+1` direct split
+and the C3 exclusion (`spec.tex` §Fork choice, §Confirmation), on the Spec's pure functions with
+concrete counts, in the one-beacon frame with 100 HEAD voters.
+
+* `ruleB_takes_full_54_against_75_empty` (Q4, also Q9's separating trace): 46 EMPTY-only, 25
+  FULL-only and 29 voters signing both. 75 signers actually sign `(B, EMPTY)`, a stock optimistic
+  EMPTY record (3/4, with 29 ≤ 50 of the counted signers faulty). Rule (b) checks only FULL's
+  majority (54 of 100) and takes FULL against it; `selectsFull` also compares with EMPTY, and
+  75 > 54 gives EMPTY. This is the control showing the comparison is needed.
+* `direct_split_50_against_75_full` (Q3): a self-build with 50 FULL-only, 25 double signers and
+  25 EMPTY-only. 75 signers actually sign `(B, FULL)`, which meets the stock 3/4 optimistic count,
+  but the direct split at slot `s+1` ignores the double signers and sees 50 of 100, so it takes
+  EMPTY. C3 makes the status child no confirmation candidate in slot `s`, so no record or lock
+  can be written on `(B, FULL)` that the split would then orphan.
+* `bPrime_keeps_optimistic_full_50_25_25` (Q9's transfer, positive control): the FULL mirror of
+  Q4's record. 50 honest FULL-only, 25 faulty double signers and 25 honest EMPTY-only: 75 actual
+  FULL signers with 25 ≤ 50 faulty, and (b′) takes FULL, with margin
+  `u_FULL - u_EMPTY = 50 - 25 > 0`. -/
+
+namespace Consensus.EpbsGoldilocks.Test
+
+open Finset
+
+variable {n : Nat}
+
+/-- Rule (b): FULL needs only its own strict majority, without the comparison with EMPTY. -/
+def ruleBSelectsFull (Φ : Frame n) (anchor : Node) (V : Declaration n Node) (B : Beacon n)
+    (viable : Node → Prop) : Prop :=
+  let F : Node := ⟨B.root, .full⟩
+  let E : Node := ⟨B.root, .empty⟩
+  viable F ∧ (¬viable E ∨ Extends Φ F anchor ∨
+    V.participants.card < 2 * V.score (Extends Φ F) true)
+
+/-- In the one-beacon frame, the actual signers of a status node are the keys that cast it. -/
+theorem actual_single_castDecl (B : Beacon n) (root : Nat) (hr : root = B.root) (s : Status)
+    (hs : s ≠ .pending) (slot : Nat) (targets : Fin n → Finset Node) :
+    Confirmation.actual (single B) (castDecl slot targets) ⟨root, s⟩ =
+      univ.filter fun i => (⟨root, s⟩ : Node) ∈ targets i := by
+  subst hr
+  ext i
+  simp only [Confirmation.actual, mem_image, mem_filter, mem_castDecl_held,
+    extends_status_iff B hs, mem_univ, true_and]
+  constructor
+  · rintro ⟨v, ⟨⟨-, hv⟩, he, -⟩, rfl⟩
+    rw [he] at hv
+    exact hv
+  · intro h
+    exact ⟨⟨i, slot, ⟨B.root, s⟩⟩, ⟨⟨rfl, h⟩, rfl, B, rfl, rfl⟩, rfl⟩
+
+/-- Q4. Rule (b) takes FULL at 54 of 100 against 75 EMPTY signers; (b′) takes EMPTY. -/
+theorem ruleB_takes_full_54_against_75_empty (ptc : PtcDeclaration 100)
+    (signed : Envelope 100 → Prop) (digest : Nat → Nat) :
+    let V := castDecl 2 fun i : Fin 100 =>
+      if i.val < 46 then {(⟨1, .empty⟩ : Node)} else if i.val < 71 then {⟨1, .full⟩}
+      else {⟨1, .full⟩, ⟨1, .empty⟩}
+    (Confirmation.actual (single B1) V ⟨1, .empty⟩).card = 75 ∧
+      V.score (Extends (single B1) ⟨1, .full⟩) true = 54 ∧
+      V.score (Extends (single B1) ⟨1, .empty⟩) true = 75 ∧
+      ruleBSelectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) ∧
+      ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) ∧
+      chooseStatus (single B1) ⟨1, .pending⟩ 3 B1 V ptc (fun _ => True) signed digest =
+        .empty := by
+  intro V
+  have h : ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) := by
+    simp only [ForkChoice.selectsFull, extends_full_B1, extends_empty_B1, extends_full_B1_iff, V,
+      castDecl_score_dec, castDecl_participants]
+    decide
+  refine ⟨?_, ?_, ?_, ?_, h, by simp [chooseStatus, h, B1_slot]⟩
+  · simp only [V]
+    rw [actual_single_castDecl B1 1 rfl .empty (by decide)]
+    decide
+  · simp only [extends_full_one, V, castDecl_score_dec]
+    decide
+  · simp only [extends_empty_one, V, castDecl_score_dec]
+    decide
+  · simp only [ruleBSelectsFull, extends_full_B1, extends_full_B1_iff, V, castDecl_score_dec,
+      castDecl_participants]
+    decide
+
+/-- The self-build of Q3: root 1, slot 1, proposer and builder 0. -/
+abbrev Bs : Beacon 100 := beacon 100 1 1 0 0 7 (parent := some 0)
+
+/-- Q3. 75 actual FULL signers meet the optimistic count, the direct split at slot 2 sees 50 of
+100 and takes EMPTY, and C3 excludes `(B, FULL)` from the slot-1 candidates. -/
+theorem direct_split_50_against_75_full (Φ : Frame 100) (anchor : Node)
+    (ptc : PtcDeclaration 100) (viable : Node → Prop) (signed : Envelope 100 → Prop)
+    (digest : Nat → Nat) :
+    let V := castDecl 1 fun i : Fin 100 =>
+      if i.val < 50 then {(⟨1, .full⟩ : Node)} else if i.val < 75 then {⟨1, .full⟩, ⟨1, .empty⟩}
+      else {⟨1, .empty⟩}
+    (Confirmation.actual (single Bs) V ⟨1, .full⟩).card = 75 ∧
+      3 * 100 ≤ 4 * (Confirmation.actual (single Bs) V ⟨1, .full⟩).card ∧
+      ¬ directMajority Bs V ptc ∧
+      chooseStatus Φ anchor 2 Bs V ptc viable signed digest = .empty ∧
+      ¬ Confirmation.Candidate (single Bs) Bs.slot ⟨1, .full⟩ := by
+  intro V
+  have hact : (Confirmation.actual (single Bs) V ⟨1, .full⟩).card = 75 := by
+    simp only [V]
+    rw [actual_single_castDecl Bs 1 rfl .full (by decide)]
+    decide
+  have hself : Bs.acPayload.bid.builder = Bs.proposer := rfl
+  have hmaj : ¬ directMajority Bs V ptc := by
+    simp only [directMajority, hself, ↓reduceIte, V, castDecl_participants, castDecl_score_dec]
+    decide
+  have hsplit : ¬ ForkChoice.directSplit Bs V ptc viable signed digest :=
+    fun ⟨_, _, h⟩ => hmaj h
+  have hslot : Bs.slot = 1 := rfl
+  refine ⟨hact, by rw [hact], hmaj, by simp [chooseStatus, hslot, hsplit], ?_⟩
+  rintro ⟨B, hB, -, -, h⟩
+  simp only [single, Set.mem_singleton_iff] at hB
+  subst hB
+  rcases h with h | h
+  · exact Status.noConfusion h
+  · exact lt_irrefl _ h
+
+/-- Q9's transfer, FULL side. 75 actual FULL signers, 25 of them faulty double signers; (b′)
+takes FULL. -/
+theorem bPrime_keeps_optimistic_full_50_25_25 (ptc : PtcDeclaration 100)
+    (signed : Envelope 100 → Prop) (digest : Nat → Nat) :
+    let V := castDecl 2 fun i : Fin 100 =>
+      if i.val < 50 then {(⟨1, .full⟩ : Node)} else if i.val < 75 then {⟨1, .full⟩, ⟨1, .empty⟩}
+      else {⟨1, .empty⟩}
+    (Confirmation.actual (single B1) V ⟨1, .full⟩).card = 75 ∧
+      ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) ∧
+      chooseStatus (single B1) ⟨1, .pending⟩ 3 B1 V ptc (fun _ => True) signed digest =
+        .full := by
+  intro V
+  have h : ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) := by
+    simp only [ForkChoice.selectsFull, extends_full_B1, extends_empty_B1, extends_full_B1_iff, V,
+      castDecl_score_dec, castDecl_participants]
+    decide
+  refine ⟨?_, h, by simp [chooseStatus, h, B1_slot]⟩
+  simp only [V]
+  rw [actual_single_castDecl B1 1 rfl .full (by decide)]
+  decide
+
+end Consensus.EpbsGoldilocks.Test
+
+end

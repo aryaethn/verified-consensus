@@ -1,0 +1,180 @@
+module
+public import ConsensusLeanTest.EpbsGoldilocks.ViewRejection
+
+@[expose] public section
+
+/-! # Rejections of status inheritance from slot `s+2`
+
+Kind (r), rejection tests (CONTRIBUTING "Statements"), of rule (b′), `ForkChoice.selectsFull`
+(`spec.tex` §Fork choice), on the Spec's pure functions with concrete counts. Each trace is in
+the one-beacon frame `single B`, where the status nodes of `B` extend only themselves; the
+anchor is `B` itself at PENDING, so it is not at or below `(B, FULL)`; both status children are
+viable; the 100 voters cast slot-2 HEAD votes.
+
+* `symmetric_rule_takes_full_26_25_49` and `bPrime_takes_empty_26_25_49` (B8/V1): 26 votes for
+  `(B, FULL)`, 25 for `(B, EMPTY)`, 49 elsewhere. The symmetric rule with the FULL tie-break
+  takes FULL; (b′) needs a strict majority of all voters and takes EMPTY.
+* `bPrime_takes_empty_30_40_30` (V1): 30 honest EMPTY, 40 on the parent, 30 faulty FULL. The
+  statuses tie, so the symmetric rule takes the unavailable FULL; (b′) takes EMPTY.
+* `waiver_admits_full_zero_votes` (F1-1): with no votes at all, stock `headEligible` with its
+  non-viable-parent waiver admits FULL; `selectsFull` has no waiver and rejects it.
+* `stale_origin_40_10_50` (Trace A): a node that reads 40 honest and 10 faulty PTC YES votes and
+  a late joiner that reads none disagree on the direct tally, so a rule that rereads the origin's
+  tally after slot `s+1` splits honest nodes. From slot `s+2` `chooseStatus` reads only the merged
+  HEAD view, so both nodes choose the same status.
+* `root_restart_ambiguous` (B16): `(B, FULL)` and `(B, EMPTY)` share their root but neither
+  extends the other, so a lock or record keyed by root cannot say which status was confirmed.
+  The restart of `epbsAC` keeps the Node-keyed locks and record verbatim. -/
+
+namespace Consensus.EpbsGoldilocks.Test
+
+open Finset
+
+variable {n : Nat}
+
+/-- The symmetric rule with Gloas's FULL tie-break: FULL unless EMPTY scores strictly higher. -/
+def symmetricSelectsFull (Φ : Frame n) (anchor : Node) (V : Declaration n Node) (B : Beacon n)
+    (viable : Node → Prop) : Prop :=
+  let F : Node := ⟨B.root, .full⟩
+  let E : Node := ⟨B.root, .empty⟩
+  viable F ∧ (¬viable E ∨ Extends Φ F anchor ∨
+    V.score (Extends Φ E) true ≤ V.score (Extends Φ F) true)
+
+/-- Stock beacon `headEligible` applied to the FULL child, with its waiver for a non-viable
+parent (the rule F1-1 removed). -/
+def waiverSelectsFull (Φ : Frame n) (anchor : Node) (V : Declaration n Node) (B : Beacon n)
+    (viable : Node → Prop) : Prop :=
+  let F : Node := ⟨B.root, .full⟩
+  let E : Node := ⟨B.root, .empty⟩
+  viable F ∧ (¬viable E ∨ Extends Φ F anchor ∨ B ∉ Φ.viableHeads ∨
+    V.participants.card < 2 * V.score (Extends Φ F) true)
+
+/-- The shared beacon: root 1, slot 1, parent root 0. -/
+abbrev B1 : Beacon 100 := beacon 100 1 1 0 1 7 (parent := some 0)
+
+theorem B1_slot : B1.slot = 1 := rfl
+
+theorem extends_full_B1 : Extends (single B1) ⟨B1.root, .full⟩ = (· = ⟨B1.root, .full⟩) :=
+  funext fun x => propext (extends_status_iff B1 (by decide) x)
+
+theorem extends_empty_B1 : Extends (single B1) ⟨B1.root, .empty⟩ = (· = ⟨B1.root, .empty⟩) :=
+  funext fun x => propext (extends_status_iff B1 (by decide) x)
+
+theorem extends_full_one : Extends (single B1) ⟨1, .full⟩ = (· = ⟨1, .full⟩) := extends_full_B1
+
+theorem extends_empty_one : Extends (single B1) ⟨1, .empty⟩ = (· = ⟨1, .empty⟩) := extends_empty_B1
+
+theorem extends_full_B1_iff (x : Node) :
+    Extends (single B1) ⟨B1.root, .full⟩ x ↔ x = ⟨B1.root, .full⟩ :=
+  extends_status_iff B1 (by decide) x
+
+/-- B8/V1. 26 FULL, 25 EMPTY, 49 on the parent: the symmetric rule takes FULL. -/
+theorem symmetric_rule_takes_full_26_25_49 :
+    let V := castDecl 2 fun i : Fin 100 =>
+      if i.val < 26 then {(⟨1, .full⟩ : Node)} else if i.val < 51 then {⟨1, .empty⟩}
+      else {⟨0, .pending⟩}
+    symmetricSelectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) := by
+  intro V
+  simp only [symmetricSelectsFull, extends_full_B1, extends_empty_B1, extends_full_B1_iff, V,
+    castDecl_score_dec]
+  decide
+
+/-- B8/V1. The same view under (b′): FULL lacks a strict majority of the 100 voters, so slot 3
+takes EMPTY. -/
+theorem bPrime_takes_empty_26_25_49 (ptc : PtcDeclaration 100) (signed : Envelope 100 → Prop)
+    (digest : Nat → Nat) :
+    let V := castDecl 2 fun i : Fin 100 =>
+      if i.val < 26 then {(⟨1, .full⟩ : Node)} else if i.val < 51 then {⟨1, .empty⟩}
+      else {⟨0, .pending⟩}
+    ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) ∧
+      chooseStatus (single B1) ⟨1, .pending⟩ 3 B1 V ptc (fun _ => True) signed digest =
+        .empty := by
+  intro V
+  have h : ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) := by
+    simp only [ForkChoice.selectsFull, extends_full_B1, extends_empty_B1, extends_full_B1_iff, V,
+      castDecl_score_dec,
+      castDecl_participants]
+    decide
+  refine ⟨h, ?_⟩
+  simp [chooseStatus, h, B1_slot]
+
+/-- V1. 30 honest EMPTY, 40 on the parent, 30 faulty FULL: the symmetric rule takes FULL on the
+tie and (b′) takes EMPTY. -/
+theorem bPrime_takes_empty_30_40_30 (ptc : PtcDeclaration 100) (signed : Envelope 100 → Prop)
+    (digest : Nat → Nat) :
+    let V := castDecl 2 fun i : Fin 100 =>
+      if i.val < 30 then {(⟨1, .empty⟩ : Node)} else if i.val < 70 then {⟨0, .pending⟩}
+      else {⟨1, .full⟩}
+    symmetricSelectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) ∧
+      ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) ∧
+      chooseStatus (single B1) ⟨1, .pending⟩ 3 B1 V ptc (fun _ => True) signed digest =
+        .empty := by
+  intro V
+  have h : ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) := by
+    simp only [ForkChoice.selectsFull, extends_full_B1, extends_empty_B1, extends_full_B1_iff, V,
+      castDecl_score_dec,
+      castDecl_participants]
+    decide
+  refine ⟨?_, h, by simp [chooseStatus, h, B1_slot]⟩
+  simp only [symmetricSelectsFull, extends_full_B1, extends_empty_B1, extends_full_B1_iff, V,
+    castDecl_score_dec]
+  decide
+
+/-- F1-1. With no votes, the waiver for the non-viable parent admits FULL, and `selectsFull`
+rejects it. -/
+theorem waiver_admits_full_zero_votes :
+    let V := castDecl 2 fun _ : Fin 100 => (∅ : Finset Node)
+    waiverSelectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) ∧
+      ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) := by
+  intro V
+  refine ⟨⟨trivial, Or.inr (Or.inr (Or.inl fun h => h))⟩, ?_⟩
+  simp only [ForkChoice.selectsFull, extends_full_B1, extends_empty_B1, extends_full_B1_iff, V,
+      castDecl_score_dec,
+    castDecl_participants]
+  decide
+
+/-- Trace A. An external `B` (proposer 0, builder 1). One node holds 40 honest and 10 faulty PTC
+YES votes, a late joiner holds none: the direct tallies disagree. At any slot from `B.slot + 2`
+on, `chooseStatus` reads neither tally. -/
+theorem stale_origin_40_10_50 (Φ : Frame 100) (anchor : Node) (heads : Declaration 100 Node)
+    (viable : Node → Prop) (signed : Envelope 100 → Prop) (digest : Nat → Nat) (slot : Nat)
+    (hslot : 3 ≤ slot) :
+    let ready := castDecl 1 fun i : Fin 100 =>
+      if i.val < 50 then {(⟨1, 7, true⟩ : Sample)} else ∅
+    let late := castDecl 1 fun _ : Fin 100 => (∅ : Finset Sample)
+    directMajority B1 heads ready ∧ ¬ directMajority B1 heads late ∧
+      chooseStatus Φ anchor slot B1 heads ready viable signed digest =
+        chooseStatus Φ anchor slot B1 heads late viable signed digest := by
+  intro ready late
+  have hne : ¬ (B1.acPayload.bid.builder = B1.proposer) := by decide
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [directMajority, hne, ↓reduceIte, ready, castDecl_participants, castDecl_score_dec]
+    decide
+  · simp only [directMajority, hne, ↓reduceIte, late, castDecl_participants, castDecl_score_dec]
+    decide
+  · rw [chooseStatus_of_two_le (by simp only [B1_slot]; omega),
+      chooseStatus_of_two_le (by simp only [B1_slot]; omega)]
+
+/-- B16. The two status nodes of `B` share a root and are incomparable, and the restart of
+`epbsAC` keeps the Node-keyed locks and confirmed record. -/
+theorem root_restart_ambiguous (sp : Goldilocks.AC.ACParams) (B : Beacon sp.n) (i : Fin sp.n)
+    (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
+    let F : Node := ⟨B.root, .full⟩
+    let E : Node := ⟨B.root, .empty⟩
+    F.root = E.root ∧ F ≠ E ∧ Extends (single B) ⟨B.root, .pending⟩ F ∧
+      Extends (single B) ⟨B.root, .pending⟩ E ∧
+      ¬ Extends (single B) F E ∧ ¬ Extends (single B) E F ∧
+      ((epbsAC sp).restart i A Φ t).1.locks = A.locks ∧
+      ((epbsAC sp).restart i A Φ t).1.latestConfirmed = A.latestConfirmed := by
+  intro F E
+  have edge (s : Status) (hs : s ≠ .pending) : Extends (single B) ⟨B.root, .pending⟩ ⟨B.root, s⟩ :=
+    Relation.ReflTransGen.single ⟨B, rfl, rfl, Or.inl ⟨rfl, rfl, hs⟩⟩
+  refine ⟨rfl, by simp [F, E], edge _ (by decide), edge _ (by decide), ?_, ?_, rfl, rfl⟩
+  · rw [extends_status_iff B (by decide)]
+    simp [E]
+  · rw [extends_status_iff B (by decide)]
+    simp [F]
+
+end Consensus.EpbsGoldilocks.Test
+
+end

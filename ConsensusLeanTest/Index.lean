@@ -801,6 +801,18 @@ example := ``Consensus.Goldilocks.AsChainShape.VoteBinding.candidateRole
 example := ``Consensus.Goldilocks.AsChainShape.VoteBinding.installVote
 example := ``Consensus.Goldilocks.AC.CommitteeDict.BindsSel
 
+/-! ## ePBS Goldilocks statements (docs/epbs-goldilocks-mapping.md) -/
+example := ``Consensus.EpbsGoldilocks.EpbsGoldilocksCorrect
+example := ``Consensus.EpbsGoldilocks.HonestProposalIncludedConfirmed
+example := ``Consensus.EpbsGoldilocks.OracleBoundedPtcImmunity
+example := ``Consensus.EpbsGoldilocks.PaymentNonInterference
+example := ``Consensus.EpbsGoldilocks.ConfirmedFullAncestorsAvailable
+example := ``Consensus.EpbsGoldilocks.NextProposalFullAvailable
+example := ``Consensus.EpbsGoldilocks.LaterProposalRejectsUnavailableFull
+example := ``Consensus.EpbsGoldilocks.WaitingRevealCanonicalFull
+example := ``Consensus.EpbsGoldilocks.WaitingNoReleaseNoCharge
+example := ``Consensus.EpbsGoldilocks.HonestProposerPaid
+
 /-! ## Continuation (untrusted side property) -/
 
 example := ``Consensus.Continues

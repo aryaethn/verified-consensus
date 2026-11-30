@@ -1,0 +1,150 @@
+\section{Overview}
+The refined read extends the available chain in the shared composition.
+The finality gadget sees beacon roots, never distinct roots for status children.
+\input{../../goldilocks/tex/shared/composition}
+\input{../../goldilocks/tex/shared/fg}
+
+\section{Objects}
+
+A beacon root $B$ has a PENDING node and two competing children, FULL and
+EMPTY. A subsequent beacon names its parent root and binds either the parent's
+payload digest (FULL) or no payload (EMPTY). Neither status is a new root for
+the finality gadget. Its frame still relates beacon blocks. In the refined
+tree every path to a binding child passes through its particular parent status.
+The engine digest $h$ names root $h$ below the genesis root $g$, and $h+1$
+otherwise. Thus no signed item aliases genesis. A wire parent names either
+genesis or the raw digest recovered from a non-genesis parent root.
+A valid envelope is signed by the named builder for exactly the slot and root
+of $B$; its contents hash to the digest in the bid. Missing dependencies defer
+resolution. Packet receipt alone does not establish verification or sampling.
+
+\section{Schedule}
+Slot $s$ starts at $t_s=4\Delta s$. By $t_s+\Delta$, C1 votes for a refined
+head. At the origin, an external block receives PENDING, even if its envelope
+is already held. A self-build receives FULL on the exact verified envelope
+and a successful sample strictly before the HEAD deadline. An observation at
+the deadline is too late, also for a FULL ancestor; it may still serve PTC.
+An early HEAD waits for the chosen proposal's declared support in both roles
+to resolve. In the frozen voter domain a FULL step needs both the block and
+the envelope before the freeze, unless bound by a current proposal.
+At $t_s+2\Delta$, after updating confirmation for $s-1$, a joined PTC member
+scratch-unlocks older locks against the current HEAD view, reassesses its
+beacon head, and signs the slot, root, digest and a single YES/NO bit. YES
+requires both verification and sampling. This duty never modifies a lock.
+
+The designated self-builder is the intersection of two independent pre-execution
+singleton selections, the proposer and the self-build role. At population one
+the proposer is always designated. The designation is not a family parameter.
+
+\section{Votes and views}
+Each role retains at most two different authenticated ballots per signer per
+slot. Duplicate packets are not votes. Both roles freeze at $t_s+3\Delta$:
+hold items stamped strictly before the freeze; mark only support whose
+dependencies were resolved strictly before it. The next honest proposal at
+$t_s+4\Delta$ declares its entire live view in each role, including NO,
+off-root and conflicting ballots. A voter keeps its frozen view and unions
+it with the signed, committee-checked declarations of admitted proposals;
+unsupported entries add no support, and undeclared late packets are not merged.
+At ingress, ignore wrong-slot or unbacked declaration entries and intersect
+declared support with the surviving held entries; do not reject the beacon.
+Support requires a target in the current frame no later than its vote slot.
+PTC YES also needs the exact signed envelope; NO needs the beacon and digest.
+Count each held signer once regardless of how many roots it named. A direct
+positive needs an unambiguous resolved ballot on the exact target.
+
+\section{Fork choice}
+Start at the justified refined anchor, keep any already crossed edge, and
+split a reached beacon before descending into binding children. At $s+1$,
+choose FULL only if viable, its exact verified envelope is held, and direct
+positives strictly exceed half the counted participants. Use C1 votes on
+$(B,\mathrm{FULL})$ for self-builds and PTC YES on $(s,B,h)$ otherwise.
+Tie, silence, or missing envelope gives EMPTY, which needs no quorum. From
+$s+2$ on, do not read the origin tally. Take the sole viable status child if
+there is one. When both are viable take FULL if the anchor extends FULL, or
+if its subtree's score strictly exceeds both half the participants and the
+EMPTY subtree's score. Both scores include all equivocal signers.
+Otherwise take EMPTY. Neither a nonviable parent nor a
+current-slot waiver opens FULL. This step assumes EMPTY is bindable when the
+walk defaults to it. Beacon descent retains the ordinary eligibility rule,
+maximum score, then minimum root. Either status can be a childless head.
+
+\section{Confirmation}
+Use the slot of the voting batch, not the update clock. A status child is not
+a candidate for its own slot's batch. No other optimistic exclusion applies:
+a header binding a new parent status can confirm with stock three-quarters
+of the assigned HEAD committee actually signing an extension, subject to the
+highest live lock's veto, strictly before $t_s+2\Delta$. PTC never enters
+confirmation. The first status confirmation uses the next slot's HEAD votes:
+optimistically before $t_s+6\Delta$, regularly by $t_s+10\Delta$.
+Saved results, the record and locks refer to refined nodes, not just roots.
+
+\section{Builder and payment}
+For $N>0$ assigned C1 seats, release at $R=\lceil3N/5\rceil$ distinct
+verified, resolved, exact-root HEAD signers by the waiting cutoff. No lock
+or equivocation veto applies. Replay settlement over the canonical refined
+prefix from opening balances. Applying a signed FULL edge transfers the bid
+from reserved builder collateral to the proposer, including at a childless
+tip. For EMPTY, a later canonical carrier must contain a separate evidence
+item for the exact root with $Q=\lceil4N/5\rceil$ distinct assigned valid
+signers; accept it only at $s+1$ or $s+2$. Both routes share one spent key,
+the bid (slot, builder, value, digest). Self-builds transfer nothing. Missing,
+invalid, repeated or expired evidence never changes consensus inputs.
+Neither route reads a local reservation. The canonical signed bid supplies
+the reservation, but FULL alone cannot pay without the exact signed envelope.
+After a reorganization replay the new prefix, not the losing branch's ledger.
+
+Two delays before each non-genesis slot, an honest external builder bids its
+public value backed by opening collateral, committing the injective transaction
+encoding of its pending inputs at that tick. It retains exactly those data for
+release. At proposal, self-builds use the current inputs instead. The eager mode
+releases on the first reserved block; waiting releases at the first qualifying
+count through $t_s+\Delta+\delta_b$, with $0\leq\delta_b\leq\Delta$.
+Only the eager builder reserves its first valid root. A waiting builder does not
+reserve before $R$. After each object, including nested parts, queue the first
+eligible envelope for signing; no later object can supersede it within the slot.
+Each check records the root, slot, time, exact resolved signers and whether it
+queued the release, even for intermediate objects and after a previous release.
+Genesis is not a bid candidate. A restart preserves the history.
+Upon successful release of an envelope that binds the exact accepted block,
+the builder records its own sample locally (also for self-build);
+this never produces a sample observation for any other validator.
+Only the designated builder signs the envelope. Nodes decode only held envelopes;
+injective encoding binds the contents but provides no secrecy. At the wire boundary
+the node receives the header without payment evidence, retaining its original root.
+The settlement reader keeps only evidence backed by signatures in the carrier.
+Every available-chain call makes the same projection on stored and frame
+blocks, including on an input frame supplied independently of the node.
+Projection never recomputes a root or drops a status, transaction, or signature
+from a consensus declaration.
+
+\section{Node actions}
+At a delivery the node takes its clock from the delivery event, checks each
+role-bound signature against its object and applies the reused node handlers.
+Only accepted beacons are passed to the available chain. The proposer and the
+PTC voter use scratch copies for unlocking; the HEAD voter commits its unlock.
+PTC scratch-unlocks slots strictly older than its current HEAD batch. Votes
+and releases forward held signed objects, including the block and dependencies.
+Missing-parent items wait for a later receive duty. Each consumed duty tally
+records its frame, time, batch, and ballots; a HEAD emission also records its
+target in that frame. A walk records its scratch anchor and exact domain,
+including whether each FULL is locally held. These observations never supply consensus inputs.
+Regular confirmation saves its result even when a live lock vetoes the record;
+it writes a fast lock on the deepest unvetoed candidate with at least half the
+assigned committee and a slow lock on the deepest one extended by every saved
+result of the preceding $k-1$ slots. A fast expiry increments the greatest
+live earlier fast expiry by $c$, or starts at $s+2$, capped at $s+k$.
+
+\section{Restart}
+Keep the FG store and anti-slashing record, refined lock targets, saved results,
+and the latest confirmed node. Clear both active vote pools. Replaying a seen
+packet cannot resurrect a ballot. Rejoin after the stock restart delay.
+
+\section{Outputs}
+The available and stable reads use the common refined prefix of the current
+head and confirmed record. The output walks the full tree without unlocking.
+Beacon scores use the previous live HEAD batch before two delays and the
+current live batch thereafter; status choices keep their previous-slot views.
+The final read ends at the finalized beacon,
+with a payload status only for its strict ancestors, one binding block later.
+Concatenate each beacon's input and each FULL envelope's transactions in chain
+order, suppressing duplicates. The FG receives only beacon roots.

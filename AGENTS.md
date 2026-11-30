@@ -89,7 +89,7 @@ status) and `docs/decisions.md` (the design rationale). Checks and CI tiers: `do
   (`scripts/check.sh --update-snapshot`, which then fails on purpose) and the diff is committed for review. So
   does a change of an instance Spec/Statements module or another module of the protected surface (TRUST.md), with
   `scripts/instance-spec-snapshot.txt`.
-- **Cited names:** every `Consensus.`-prefixed token in `docs/roadmap.md` and `docs/goldilocks-mapping.md`
+- **Cited names:** every `Consensus.`-prefixed token in `docs/roadmap.md`, `docs/goldilocks-mapping.md` and `docs/epbs-goldilocks-mapping.md`
   (`doc_name_files` in `scripts/boundaries.toml`) is a fully qualified declaration name listed in
   `ConsensusLeanTest/Index.lean` (``` example := ``Name ```), whose build checks that it exists (check.sh step 12).
   Renaming a cited declaration means updating the docs and the index; no `@[deprecated]` alias (nothing outside

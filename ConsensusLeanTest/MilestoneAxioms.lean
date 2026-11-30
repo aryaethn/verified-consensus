@@ -8,6 +8,7 @@ public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.Continuation.Mai
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.SleepyGrowth.Main
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.OptimisticInclusion.Main
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CacheAcceptance
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.PaymentNonInterference.Main
 
 @[expose] public section
 
@@ -185,5 +186,9 @@ info: 'Consensus.Goldilocks.Healing.Growing.cacheAcceptance' depends on axioms: 
 
 /-- info: 'Consensus.Goldilocks.goldilocks_continues' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Consensus.Goldilocks.goldilocks_continues
+
+-- ePBS Goldilocks G4(c), payment erasure: a protected statement, proved directly.
+/-- info: 'Consensus.EpbsGoldilocks.payment_non_interference' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Consensus.EpbsGoldilocks.payment_non_interference
 
 end
