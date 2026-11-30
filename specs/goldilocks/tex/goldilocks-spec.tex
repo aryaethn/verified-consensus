@@ -653,8 +653,8 @@ depth, the one with the smaller root), or $\bot$ when no lock is live.
 $\Call{highest\_live\_lock}{}$ computes it.
 
 \emph{Effects.}  The highest live lock has two effects.  Every head walk of a
-duty (Section~\ref{sec:ac-fc}) starts at the \emph{anchor}: the higher of the
-highest live lock and $\Fr.\fcroot$, which is $\Fr.\fcroot$ when no lock is live.
+duty (Section~\ref{sec:ac-fc}) starts at the \emph{anchor}: the highest live
+lock, or $\Fr.F$ when no lock is live.
 $\Call{get\_anchor}{}$ computes it.  The highest live lock vetoes a confirmation
 result~$C$ (Section~\ref{sec:ac-confirmation}) when $C$ conflicts with it;
 $\Call{conflicts\_with\_lock}{}$ is this test, and it is false when no lock is
@@ -714,10 +714,9 @@ not live.
 \EndFunction
 \vspace{1pt}
 \Function{get\_anchor}{$\AC,\Fr,t$}
-  \Comment{the higher of the highest live lock and $\Fr.\fcroot$}
+  \Comment{the highest live lock, or $\Fr.F$ if none}
   \State $H\gets\Call{highest\_live\_lock}{\AC.\locks,\Fr,t}$
-  \If{$H\neq\bot$ and $H$ is deeper than $\Fr.\fcroot$} \State \Return $H$ \EndIf
-  \State \Return $\Fr.\fcroot$
+  \State \Return $H$ if $H\neq\bot$, else $\Fr.F$
 \EndFunction
 \vspace{1pt}
 \Function{deep\_anchor}{$\AC,\Fr,t$}

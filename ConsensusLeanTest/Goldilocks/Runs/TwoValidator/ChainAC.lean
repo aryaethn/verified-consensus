@@ -221,21 +221,13 @@ theorem liveLockBlocks_le (h : ChainFrame Φ f j τ) {L : Set Lock} {b : Nat} (h
 
 /-- The anchor is the latest live lock block (or `Φ.F`). -/
 theorem getAnchor_eq (h : ChainFrame Φ f j τ) {A : ACState sp.n} {t : Time} {b : Nat}
-    (hL : LocksLe A.locks b) (hjb : f ≤ b) (hb : blk b ∈ liveLockBlocks sp A.locks Φ t ∨ b = f) :
+    (hL : LocksLe A.locks b) (_hjb : f ≤ b) (hb : blk b ∈ liveLockBlocks sp A.locks Φ t ∨ b = f) :
     getAnchor sp A Φ t = blk b := by
   have hS : liveLockBlocks sp A.locks Φ t ⊆ Φ.tree := fun B hB => hB.1
   unfold getAnchor highestLiveLock
   rcases hb with hb | hbf
-  · have hbt := h.mem_iff.1 (hS hb)
-    rw [h.deepest_eq hS hb (fun B hB => h.liveLockBlocks_le hL hB)]
-    change (if depth Φ Φ.F < depth Φ (blk b) then blk b else Φ.F) = blk b
-    by_cases hfb : f < b
-    · rw [ite_eq_left]
-      rw [h.F, h.depth_eq le_rfl (h.fj.trans h.jτ), h.depth_eq hbt.1 hbt.2]
-      omega
-    · have hbf : b = f := by omega
-      subst b
-      simp [h.F]
+  · rw [h.deepest_eq hS hb (fun B hB => h.liveLockBlocks_le hL hB)]
+    rfl
   · subst b
     cases hH : deepest Φ (liveLockBlocks sp A.locks Φ t) with
     | none => exact h.F
@@ -243,10 +235,7 @@ theorem getAnchor_eq (h : ChainFrame Φ f j τ) {A : ACState sp.n} {t : Time} {b
       have hHS := (deepest_mem hH).1
       obtain ⟨m, hmf, rfl⟩ := h.liveLockBlocks_le hL hHS
       have hmt := h.mem_iff.1 (hS hHS)
-      change (if depth Φ Φ.F < depth Φ (blk m) then blk m else Φ.F) = blk f
-      rw [ite_eq_right, h.F]
-      rw [h.F, h.depth_eq le_rfl (h.fj.trans h.jτ), h.depth_eq hmt.1 hmt.2]
-      omega
+      exact congrArg blk (Nat.le_antisymm hmf hmt.1)
 
 end ChainFrame
 

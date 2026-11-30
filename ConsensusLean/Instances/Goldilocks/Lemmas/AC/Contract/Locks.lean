@@ -79,11 +79,7 @@ theorem getAnchor_mem_union (A : ACState sp.n) (t : Time) :
   unfold getAnchor
   cases hh : highestLiveLock sp A.locks Φ t with
   | none => exact Or.inr rfl
-  | some H =>
-    dsimp only
-    split_ifs
-    · exact Or.inl (deepest_mem hh).1
-    · exact Or.inr rfl
+  | some H => exact Or.inl (deepest_mem hh).1
 
 theorem getAnchor_mem (hr : Φ.F ∈ Φ.tree) (A : ACState sp.n) (t : Time) :
     getAnchor sp A Φ t ∈ Φ.tree := by
@@ -125,29 +121,13 @@ theorem getAnchor_eq_deepest_union (hΦ : FrameOK Φ)
     rfl
   | some H =>
     have hH := deepest_mem hh
-    dsimp only
-    split_ifs with hlt
-    · have hd : IsDeepest Φ (liveLockBlocks sp A.locks Φ t ∪ {Φ.F}) H := by
-        refine ⟨Or.inl hH.1, ?_⟩
-        rintro B (hB | hB) hn
-        · exact hH.2 B hB hn
-        · obtain rfl := Set.mem_singleton_iff.mp hB
-          exact Or.inl hlt
-      rw [deepest_eq_of_isDeepest hd]; rfl
-    · have hd : IsDeepest Φ (liveLockBlocks sp A.locks Φ t ∪ {Φ.F}) Φ.F := by
-        refine ⟨Or.inr rfl, ?_⟩
-        rintro B (hB | hB) hn
-        · have hdep : depth Φ B ≤ depth Φ H := by
-            by_cases he : B = H
-            · exact he ▸ le_rfl
-            · rcases hH.2 B hB he with h | ⟨h, -⟩ <;> omega
-          rcases Frame.ancestorCandidate_iff.mp
-            (liveLockBlock_ancestorCandidate hΦ hB) with h | h
-          · exact Or.inl (depth_lt_of_anc hΦ h hn hΦ.rooted.1)
-          · have := depth_lt_of_anc hΦ (Frame.mem_viableTree_iff.mp h).2.1 hn.symm hB.1
-            omega
-        · exact False.elim (hn (Set.mem_singleton_iff.mp hB))
-      rw [deepest_eq_of_isDeepest hd]; rfl
+    have hd : IsDeepest Φ (liveLockBlocks sp A.locks Φ t ∪ {Φ.F}) H := by
+      refine ⟨Or.inl hH.1, ?_⟩
+      rintro B (hB | hB) hn
+      · exact hH.2 B hB hn
+      · obtain rfl := Set.mem_singleton_iff.mp hB
+        exact Or.inl (depth_lt_of_anc hΦ (hΦ.rooted.2 _ hH.1.1) hn hH.1.1)
+    rw [deepest_eq_of_isDeepest hd]
 
 theorem getHead_eq_ghost (A : ACState sp.n) (t : Time) (T : Set (Blk sp.n FGP))
     (V : View sp.n) (s : Int) :
