@@ -181,7 +181,7 @@ theorem low_finalized_below_origin_at {cm : Time → Finset (Fin sp.n)} {βK : �
       Anc (tr.HonestBlocksAt H) (tr.state y m).fg.F B := fun he => by
     rw [hcoh.1 hFm hg he]
     exact hgB
-  rcases Store.fin_pair_entry hreach hBf with he | ⟨W, hW, hWr, hWh⟩
+  rcases Store.fin_pair_self_entry hreach hBf with ⟨he, -⟩ | ⟨W, hW, hWr, hWh, -⟩
   · exact hgen (hBfF.symm.trans he)
   obtain rfl : W = (tr.state y m).fg.F := hcoh.1 hW hFm (hWr.trans hBfF)
   obtain ⟨E, hE, hEr, -, hcase⟩ := Store.J_entry_of_reachable hreach hBj

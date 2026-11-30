@@ -33,7 +33,7 @@ height has its previous height justified.
   below the entry block of `σ[X]`, the block of root `σ[B₃].F` is held and `B₀ ⪯` it (the
   `CacheCoverage` premise shape); `finalized_covers_of_window'`: per-height timing;
   `theorem_F_of_anc''`, `finalized_covers_of_window''`: each crossing early or justifying.
-  Helpers: `hF_mono`, `fin_pair_self_entry_or_zero`, `self_entry_anc_finalized`.
+  Helpers: `hF_mono`, `self_entry_anc_finalized`.
 * `window_justifies_or_parents_above_after'`: `window_justifies_or_parents_above_after` with
   `X ⪯ C` for every held `X` of root `T` in case (A).
 * `window_justifies_or_parents_above_unanimous_entry`:
@@ -136,58 +136,6 @@ private theorem chain_states_of_anc' (hr : st.Reachable acp₀) {X W : NodeBlock
       obtain ⟨hB, hXB, hBW, hBs, hσ, hY, hZ⟩ := hpre d₁ B d₂' rfl
       exact ⟨hB, hXB, hBW.tail ⟨hW, hW', hp⟩, by omega, hσ, hY, hZ⟩
 
-/-- Along one block, the finalized pair and the pending pairs of the new state are old ones
-(pending, or the old finalized pair) or the old height's entry pair (a copy of the private
-`Healing.Store.step_pairs`). -/
-private theorem fin_step_pairs {gp : FG.FGParams} {σ σ' : FG.ChainState gp.n}
-    {B : FG.FGBlock gp.n} (h : gp.stateTransition σ B = some σ') (Q : Nat × Nat → Prop)
-    (hp : ∀ p ∈ σ.pending, Q p) (hF : Q (σ.hF, σ.F)) (hE : Q (σ.h, σ.Th)) :
-    (∀ p ∈ σ'.pending, Q p) ∧ Q (σ'.hF, σ'.F) := by
-  obtain ⟨-, rfl⟩ := gp.stateTransition_eq_some.1 h
-  obtain ⟨f, p, t, he⟩ := FG.ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
-  rw [he]
-  dsimp only
-  obtain ⟨F, hF', σ₁, rfl, hFc, hcase⟩ := gp.heightEvents_cases
-    { σ with s := B.slot, L := B.root, fin := f, prog := p, target := t }
-  have hpend : ∀ r ∈ σ.pending.filter (fun p => hF' < p.1), Q r :=
-    fun r hr => hp r (List.mem_of_mem_filter hr)
-  have hF₁ : Q (hF', F) := by
-    rcases hFc with ⟨rfl, rfl⟩ | ⟨hm, -⟩
-    · exact hF
-    · exact hp _ hm
-  rcases hcase with ⟨-, he'⟩ | ⟨-, -, he'⟩ | ⟨-, -, he'⟩ <;> rw [he']
-  · refine ⟨fun r hr => ?_, hF₁⟩
-    simp only [FG.ChainState.advance] at hr
-    rcases List.mem_append.1 (List.mem_of_mem_drop hr) with hr | hr
-    · exact hpend r hr
-    · rw [List.mem_singleton] at hr
-      subst hr
-      exact hE
-  · exact ⟨hpend, hF₁⟩
-  · exact ⟨hpend, hF₁⟩
-
-/-- **The finalized pair is the initial one or a self-entry.** In a reachable store, a held `X`
-has `σ[X].hF = 0`, or a held `W` has root `σ[X].F`, `σ[W].h = σ[X].hF` and `σ[W].Th = W.root`.
--/
-private theorem fin_pair_self_entry_or_zero (hr : st.Reachable acp₀) {X : NodeBlock P ACP}
-    (hX : X ∈ st.tree) :
-    (st.σ X.root).hF = 0 ∨ ∃ W ∈ st.tree, W.root = (st.σ X.root).F ∧
-      (st.σ W.root).h = (st.σ X.root).hF ∧ (st.σ W.root).Th = W.root := by
-  let Q : Nat × Nat → Prop := fun p => p.1 = 0 ∨ ∃ W ∈ st.tree,
-    W.root = p.2 ∧ (st.σ W.root).h = p.1 ∧ (st.σ W.root).Th = W.root
-  suffices key : (∀ p ∈ (st.σ X.root).pending, Q p) ∧ Q ((st.σ X.root).hF, (st.σ X.root).F) from
-    key.2
-  have hA := (accepted_tree P ACP acp₀ _ hr).2.2.2 X hX
-  clear hX
-  induction hA with
-  | refl =>
-    rw [show (P.genesisBlock acp₀).root = P.genesisRoot from rfl, Healing.Store.σ_genesis hr]
-    exact ⟨fun p hp => by simp [FG.ChainState.init] at hp, Or.inl rfl⟩
-  | tail _ hYW ih =>
-    obtain ⟨_, _, _, ht⟩ := Healing.Store.step_σ hr hYW.2.1 hYW.2.2
-    obtain ⟨⟨E, hE, hEr, _, hEh, hET⟩, _⟩ := entry_state_of_source P ACP acp₀ _ hr _ hYW.1
-    exact fin_step_pairs ht Q ih.1 ih.2 (Or.inr ⟨E, hE, hEr, hEh, hET.trans hEr.symm⟩)
-
 /-- **The finalized height grows along an ancestry.** In a reachable store, for a held
 `X ⪯ Z`, `σ[X].hF ≤ σ[Z].hF`. -/
 private theorem hF_mono (hr : st.Reachable acp₀) {X Z : NodeBlock P ACP} (hXZ : st.Anc X Z) :
@@ -213,7 +161,7 @@ private theorem self_entry_anc_finalized (hr : st.Reachable acp₀) {T Z : NodeB
   obtain ⟨-, ⟨F, hF, hFr, hFZ⟩, -⟩ := entry_state_of_source P ACP acp₀ st hr Z hZ
   change st.blocks F.root = some F at hF
   refine ⟨F, by rw [← hFr]; exact hF, ?_⟩
-  rcases fin_pair_self_entry_or_zero hr hZ with h0 | ⟨W, hW, hWr, hWh, hWT⟩
+  rcases Healing.Store.fin_pair_self_entry hr hZ with ⟨-, h0⟩ | ⟨W, hW, hWr, hWh, hWT⟩
   · omega
   change st.blocks W.root = some W at hW
   rw [hWr, ← hFr] at hW

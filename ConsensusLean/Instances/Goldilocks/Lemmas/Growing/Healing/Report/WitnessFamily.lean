@@ -227,8 +227,8 @@ theorem finalized_below_of_hj_lt_at
     rw [hcoh.1 hF hg he]
     exact ((Goldilocks.Store.accepted_tree _ _ _ _ hrz).2.2.2 W hW)
       |>.mono (Compose.Growing.tree_held_at htm hz hbm)
-  rcases Healing.Store.fin_pair_entry hr hX with
-    he | ⟨E, hE, hEr, _⟩
+  rcases Healing.Store.fin_pair_self_entry hr hX with
+    ⟨he, -⟩ | ⟨E, hE, hEr, _⟩
   · exact hgen (hXF.symm.trans he)
   obtain rfl : E = (tr.state y i).fg.F := hcoh.1 hE hF (hEr.trans hXF)
   obtain ⟨J, hJt, hJr, -, hcase⟩ :=

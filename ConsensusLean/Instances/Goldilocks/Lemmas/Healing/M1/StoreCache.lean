@@ -67,7 +67,7 @@ theorem F_anc_of_hj_lt_of_safe {st₁ st₂ : Store P ACP} (hR₁ : st₁.Reacha
   have hgen : st₁.F.root = P.genesisRoot → st₂.Anc st₁.F B := fun he => by
     rw [hcoh.1 hFm hg he]
     exact (Goldilocks.Store.accepted_tree _ _ _ _ hR₂).2.2.2 B hB
-  rcases fin_pair_entry hR₁ hBf with he | ⟨W, hW, hWr, hWh⟩
+  rcases fin_pair_self_entry hR₁ hBf with ⟨he, -⟩ | ⟨W, hW, hWr, hWh, -⟩
   · exact hgen (hBfF.symm.trans he)
   obtain rfl : W = st₁.F := hcoh.1 hW hFm (hWr.trans hBfF)
   obtain ⟨E, hE, hEr, -, hcase⟩ := J_entry_of_reachable hR₁ hBj
