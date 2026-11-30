@@ -151,15 +151,6 @@ private theorem deadline_le_two {P : Params} {FGP : Type} {A : ACInterface P FGP
   have hΔ : 0 < P.Δ := P.hΔ
   linarith [max_le (max_le hτ hg) (show t ≤ t + P.Δ by linarith)]
 
-/-- The block of the tree with the root of one of its blocks. -/
-private theorem lookup_of_mem {Φ : AC.Frm sp.n (List (FG.Att sp.n))} (hΦ : FrameOK Φ)
-    {B : AC.Blk sp.n (List (FG.Att sp.n))} (hB : B ∈ Φ.tree) : AC.lookup Φ B.root = some B := by
-  have hin : AC.InTree Φ B.root := ⟨B, hB, rfl⟩
-  unfold AC.lookup
-  rw [dite_eq_left_of_eq_true (eq_true hin)]
-  obtain ⟨h₁, h₂⟩ := hin.choose_spec
-  rw [hΦ.coherent.1 h₁ hB h₂]
-
 /-- **D1** (relay half). A block held while honest that is genesis, or that a node honest at its
 acceptance accepted by `t_q + Δ`, and that is above the receiver's `Σ.F`, is in the receiver's
 frame and stamped before `t_q + 2Δ`, at every call from `t_q + 2Δ` of a receiver honest then with

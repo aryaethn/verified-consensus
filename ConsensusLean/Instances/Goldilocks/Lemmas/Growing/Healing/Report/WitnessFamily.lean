@@ -422,25 +422,6 @@ variable {sp : ACParams}
   {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp}
   {ini : Fin sp.n → (goldilocksNode sp).State} {hold : Time}
 
-/-- A prefix vote by a node honest at `d` extends `B` in the prefix's honest blocks when it does
-in the run's (`narrow_vote`). -/
-private theorem narrow_vote
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
-    (hnc : Compose.NoCollRun dg tr) {d : Time} (hd : 0 ≤ d) {x : Fin sp.n} (hx : x ∈ H d)
-    {k : Nat} {e : AC.Em sp (List (FG.Att sp.n))} (hv : AC.VoteAt (tr.projAC.upTo d) x k e)
-    {B : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hext : AC.VoteExtends (tr.HonestBlocksAt H) e.msg B) :
-    AC.VoteExtends ((tr.upTo d).HonestBlocks (H d)) e.msg B := by
-  have hr := (Compose.Growing.acRun_upTo hrun hnc hd).localRun
-  have hU := Compose.Growing.honestBlocksAt_coherent hrun hnc
-  have subU := RunTrace.honestBlocks_upTo_subset hrun.time_mono (H := H) hd
-  obtain ⟨ell, hc⟩ := hv
-  obtain ⟨⟨Hd, hHd, hHdr, -⟩, -⟩ := Compose.cast_head_fcRoot hr hrun.vstart hx hc
-  have hHdU := (AC.frameIn_of_callAt hr hx hc.1).2 hHd
-  obtain ⟨W, hW, hWr, hBW⟩ := hext
-  obtain rfl : W = Hd := hU.1 hW (subU hHdU) (hWr.trans hHdr.symm)
-  exact ⟨W, hHdU, hWr, RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hHdU hBW⟩
-
 /-- Prior votes extending a prefix propagate through a window witness to the next slot's votes. -/
 theorem unanimous_next_votes_of_windowWitness_at {K : AC.CommitteeDict sp.n}
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr
@@ -566,7 +547,9 @@ theorem _root_.Consensus.Goldilocks.Shadow.PU.Growing.unanimous_next_proposal_of
         e'.msg X := by
     intro x hx j e' hv' hs'
     obtain ⟨hjd, hv''⟩ := AC.upTo_voteAt.mp hv'
-    exact narrow_vote hrun hnc ht0 hx hv' (hG x j e' (hrun.antitone hjd hx) hv'' hs')
+    exact Compose.Growing.voteExtends_upTo hrun hnc ht0 hx
+      (by simpa only [RunTrace.upTo_projAC] using hv')
+      (hG x j e' (hrun.antitone hjd hx) hv'' hs')
   have hrelay : ∀ x ∈ H (tr.time i), ∀ k ev, AC.VoteAt (tr.projAC.upTo (tr.time i)) x k ev →
       ev.msg.slot = m → ∀ B ∈ (tr.upTo (tr.time i)).HonestBlocks (H (tr.time i)),
         B.root = ev.msg.head →

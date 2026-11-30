@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Origin
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.High
@@ -41,17 +42,7 @@ variable {FGP : Type} {sp : AC.ACParams}
 /-- A vote in a pool after an admission was there before, or is the admitted vote. -/
 theorem admit_pool_mem {A : AC.ACState sp.n} {t : Time} {m w : AC.Vote sp.n} {s : Nat}
     (h : w ∈ (AC.admitVote sp A t m).pool s) : w ∈ A.pool s ∨ w = m := by
-  unfold AC.admitVote at h
-  split_ifs at h
-  · exact Or.inl h
-  · exact Or.inl h
-  · simp only [AC.pool_append, Function.update_apply] at h
-    split_ifs at h with hs
-    · subst hs
-      rcases List.mem_append.1 h with h | h
-      · exact Or.inl h
-      · exact Or.inr (List.mem_singleton.1 h)
-    · exact Or.inl h
+  exact (AC.admit_pool_mem h).imp_right And.left
 
 /-- A vote in a pool after a block's receipt was there before (the receipt only stamps the
 block), or is a vote of the block. -/

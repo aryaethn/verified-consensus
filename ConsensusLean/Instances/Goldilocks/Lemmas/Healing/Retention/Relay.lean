@@ -6,6 +6,7 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationScore
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.CarryServed
 
 public section
 
@@ -81,22 +82,8 @@ theorem readPoint_pool_of_ne {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U
     {y : Fin sp.n} (hy : y ∈ H) {i : Nat} {ℓ : ACLabel (AC.goldilocksAC sp FGP)}
     {e : AC.Em sp FGP} (hc : AC.CastAt T y i ℓ e) {σ : Nat} (hσ : e.msg.slot ≠ σ) :
     (T.state y (i + 1)).pool σ = e.readPoint.pool σ ∧
-      ∀ u : Vote sp.n, u.slot = σ → (T.state y (i + 1)).voteStamp u = e.readPoint.voteStamp u := by
-  rw [Trace.state_succ_of_call T hc.1, AC.post_of_castAtU hr.toU hy hc]
-  have hopt : ∀ A : AC.ACState sp.n,
-      (AC.optimisticConfirmation sp A ℓ.frame (T.time i)).pool = A.pool ∧
-        (AC.optimisticConfirmation sp A ℓ.frame (T.time i)).voteStamp = A.voteStamp := by
-    intro A
-    rw [AC.optimisticConfirmation_state]
-    exact ⟨rfl, rfl⟩
-  rw [(hopt _).1, (hopt _).2]
-  unfold AC.admitVote
-  split_ifs with hh
-  · exact ⟨rfl, fun _ _ => rfl⟩
-  · exact ⟨rfl, fun _ _ => rfl⟩
-  · rw [AC.pool_append, AC.stamp_append _ _ _ (fun hv => hh (Or.inr (Or.inr hv)))]
-    exact ⟨Function.update_of_ne (Ne.symm hσ) _ _,
-      fun u hu => Function.update_of_ne (by rintro rfl; exact hσ hu) _ _⟩
+      ∀ u : Vote sp.n, u.slot = σ → (T.state y (i + 1)).voteStamp u = e.readPoint.voteStamp u :=
+  Compose.readPoint_slot hr hy hc hσ
 
 /-- **`Carry_y` from a writer, after the GST** (under `Sync[a₀, b]` instead of `Sync[0, b]`). For an
 honest `y` casting its slot-`(s+1)` vote, with `a₀ ≤ t_s` and `t_s + 2Δ ≤ b`: if each counted vote

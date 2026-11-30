@@ -20,28 +20,9 @@ namespace Consensus.Goldilocks.AC
 
 variable {FGP : Type} {sp : ACParams}
 
-/-- A nonempty set of blocks of a well-formed frame's tree has a deepest block. -/
-private theorem exists_deepest_eq {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {S : Set (Blk sp.n FGP)}
-    (hS : S ⊆ Φ.tree) (hne : S.Nonempty) : ∃ D, deepest Φ S = some D := by
-  have hfin : S.Finite := hΦ.finite.subset hS
-  obtain ⟨D, hD, hmax⟩ := hfin.exists_maximalFor (depth Φ) S hne
-  obtain ⟨D', ⟨hD'S, hD'd⟩, hmin⟩ :=
-    (hfin.subset (Set.sep_subset S fun C => depth Φ C = depth Φ D)).exists_minimalFor
-      Block.root _ ⟨D, hD, rfl⟩
-  have h : ∃ D, IsDeepest Φ S D := by
-    refine ⟨D', hD'S, fun C hC hne => ?_⟩
-    rcases lt_or_ge (depth Φ C) (depth Φ D') with h | h
-    · exact Or.inl h
-    have hCd : depth Φ C = depth Φ D' := le_antisymm (hD'd ▸ hmax hC (hD'd ▸ h)) h
-    refine Or.inr ⟨hCd, lt_of_le_of_ne ?_ fun hr => hne (hΦ.coherent.1 (hS hC) (hS hD'S) hr.symm)⟩
-    exact le_of_not_gt fun hlt => (hmin ⟨hC, hCd.trans hD'd⟩ hlt.le).not_gt hlt
-  unfold deepest
-  split_ifs
-  exact ⟨_, rfl⟩
-
 /-- A block of `S` compatible with the deepest block of `S` (in a well-formed frame) is at or
 below it. -/
-private theorem anc_of_isDeepest {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {S : Set (Blk sp.n FGP)}
+theorem anc_of_isDeepest {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {S : Set (Blk sp.n FGP)}
     {D X : Blk sp.n FGP} (hD : IsDeepest Φ S D) (hX : X ∈ S) (hXt : X ∈ Φ.tree)
     (h : Compatible Φ.tree X D) : Φ.Anc X D := by
   refine h.elim id fun hDX => ?_
@@ -131,7 +112,7 @@ theorem update_extends_of_resolved_votes
   have hBsS : Bs ∈ {C | C ∈ Φ.tree ∧ Φ.Anc Φ.F C ∧
       (voters {v | v ∈ A.pool (s + 1)}).ncard < 2 * confirmationScore sp A Φ (s + 1) C} :=
     ⟨hBsΦ, hFBs, by omega⟩
-  obtain ⟨C, hC⟩ := exists_deepest_eq hΦ (fun _ h => h.1) ⟨Bs, hBsS⟩
+  obtain ⟨C, hC⟩ := exists_deepest hΦ (fun _ h => h.1) ⟨Bs, hBsS⟩
   have hCd := deepest_mem hC
   have hBsC : Φ.Anc Bs C := anc_of_isDeepest hΦ hCd hBsS hBsΦ
     (majority_chain sp _ Φ ⟨{v | v ∈ A.pool (s + 1)}, {v | v ∈ A.pool (s + 1) ∧
@@ -140,7 +121,7 @@ theorem update_extends_of_resolved_votes
   refine ⟨C, hC, hBBs.trans (hBsC.mono hΦU), fun hg => ?_⟩
   have hBsP : Bs ∈ {X | X ∈ confirmationPath sp Φ C ∧ FastTest sp A Φ (s + 1) X} :=
     ⟨⟨hBsΦ, hgen hg, hBsC⟩, by unfold FastTest; omega⟩
-  obtain ⟨D, hD⟩ := exists_deepest_eq hΦ (fun _ h => h.1.1) ⟨Bs, hBsP⟩
+  obtain ⟨D, hD⟩ := exists_deepest hΦ (fun _ h => h.1.1) ⟨Bs, hBsP⟩
   have hDd := deepest_mem hD
   exact ⟨D, hD, hBBs.trans ((anc_of_isDeepest hΦ hDd hBsP hBsΦ
     (anc_total hΦ.coherent hBsC hDd.1.1.2.2)).mono hΦU)⟩

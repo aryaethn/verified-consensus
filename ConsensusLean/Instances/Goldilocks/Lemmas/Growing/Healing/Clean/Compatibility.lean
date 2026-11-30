@@ -8,6 +8,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.Foundation
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.HalfCommittee
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Committee
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 
 public section
 
@@ -35,15 +36,6 @@ variable {sp : ACParams}
   {tr : GoldilocksTrace sp} {proposer : Nat → Fin sp.n} {g ΔF a b : Time}
 variable {hold : Time}
 
-/-- The static AC run of the prefix through `d` of the nodes honest at `d`. -/
-private theorem acRun_prefix {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
-    (hp : ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK hold) {d : Time}
-    (hd : 0 ≤ d) :
-    AC.ACRun proposer (tr.projAC.upTo d) (H d) ((tr.upTo d).HonestBlocks (H d))
-      (AC.committeeStart sp.genesisRoot (Generic.dictOfTime sp cm)) := by
-  have h := Compose.goldilocks_ac_projection_from (hp.run.upTo hd) (hp.noColl.upTo d)
-  rwa [RunTrace.upTo_projAC] at h
-
 /-- **Two optimistic sources of one label are compatible**, for writers honest at their writes
 by `b`. The quorum intersection is charged at the later write. -/
 theorem optimistic_sources_compatible_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
@@ -60,9 +52,9 @@ theorem optimistic_sources_compatible_at {cm : Time → Finset (Fin sp.n)} {βK 
   have hd0 : 0 ≤ max (tr.time r) (tr.time q) := hr0.trans (le_max_left _ _)
   have hdb : max (tr.time r) (tr.time q) ≤ b := max_le hrb hqb
   have hUc := Compose.Growing.honest_blocks_coherent hp.run hp.noColl
-  have hrunR := acRun_prefix hp hr0
-  have hrunQ := acRun_prefix hp hq0
-  have hrunD := acRun_prefix hp hd0
+  have hrunR := Compose.Growing.acRun_upTo hp.run hp.noColl hr0
+  have hrunQ := Compose.Growing.acRun_upTo hp.run hp.noColl hq0
+  have hrunD := Compose.Growing.acRun_upTo hp.run hp.noColl hd0
   have hC' := (AC.upTo_optimisticLockAt hm).mpr ⟨le_rfl, hC⟩
   have hD' := (AC.upTo_optimisticLockAt hm).mpr ⟨le_rfl, hD⟩
   obtain ⟨ell, A, hpt, hsl, hsel, _⟩ := hC'
@@ -119,7 +111,7 @@ theorem optimistic_supporter_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
       AC.VoteExtends (tr.HonestBlocksAt H) e.msg B := by
   have hm := hp.run.time_mono
   have hr0 := hp.run.time_nonneg r
-  have hrun := acRun_prefix hp hr0
+  have hrun := Compose.Growing.acRun_upTo hp.run hp.noColl hr0
   have hsub := RunTrace.honestBlocks_upTo_subset hm (H := H) hr0
   have hop' := (AC.upTo_optimisticLockAt hm).mpr ⟨le_rfl, hop⟩
   obtain ⟨ell, A, hpt, hsl, hsel, _⟩ := hop'

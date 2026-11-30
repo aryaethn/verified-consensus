@@ -26,7 +26,7 @@ variable {FGP : Type} {sp : ACParams} {H : Set (Fin sp.n)}
 
 /-- At an honest vote, the pool of a slot other than the vote's, and the stamps of its votes,
 are those of the state after the vote's call. -/
-private theorem readPoint_slot {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U T ini)
+theorem readPoint_slot {ini} (hr : ACLocalRun (AC.goldilocksAC sp FGP) H U T ini)
     {y : Fin sp.n} (hy : y ∈ H) {i : Nat} {ℓ : ACLabel (AC.goldilocksAC sp FGP)}
     {e : AC.Em sp FGP} (hc : AC.CastAt T y i ℓ e) {σ : Nat} (hσ : e.msg.slot ≠ σ) :
     (T.state y (i + 1)).pool σ = e.readPoint.pool σ ∧

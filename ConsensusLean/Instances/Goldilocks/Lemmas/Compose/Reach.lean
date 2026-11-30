@@ -10,6 +10,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Entry
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.ClientStep
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.FinalityPair
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Entries
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Run
 
 public section
 
@@ -138,31 +139,6 @@ private theorem reachableAt_mono {U U' : Set A.Blk} (hUU : U ⊆ U') {s : A.Stat
   | init Φ hi hin => exact .init Φ hi ⟨hin.1, hin.2.trans hUU⟩
   | step c _ ht hok ih => exact .step c ih ht ⟨⟨hok.1.1, hok.1.2.trans hUU⟩, hok.2⟩
 
-/-- A client run that signs at its last entry state. -/
-private theorem run_append (v : Fin P.n) :
-    ∀ (Λ : FG.Record) (σes : List (FG.ChainState P.n)) (σe : FG.ChainState P.n)
-      (a : FG.Att P.n) (Λ' : FG.Record),
-      (FG.Record.run v Λ σes).1.createAtt v σe = some (a, Λ') →
-      FG.Record.run v Λ (σes ++ [σe]) = (Λ', (FG.Record.run v Λ σes).2 ++ [a]) := by
-  intro Λ σes
-  induction σes generalizing Λ with
-  | nil =>
-    intro σe a Λ' h
-    simp only [FG.Record.run] at h ⊢
-    simp [FG.Record.run, h]
-  | cons x rest ih =>
-    intro σe a Λ' h
-    simp only [List.cons_append, FG.Record.run] at h ⊢
-    cases hx : Λ.createAtt v x with
-    | none =>
-      simp only [hx] at h ⊢
-      exact ih Λ σe a Λ' h
-    | some q =>
-      obtain ⟨b, Λ₁⟩ := q
-      simp only [hx] at h ⊢
-      rw [ih Λ₁ σe a Λ' h]
-      simp
-
 /-- `create_attestation` at an entry state with the chain invariants (`1 ≤ h`, `h_j < h`, the
 pending pairs below `h`) signs a well-formed attestation. -/
 theorem createAtt_wellFormed {Λ Λ' : FG.Record} {v : Fin P.n} {σe : FG.ChainState P.n}
@@ -280,7 +256,7 @@ private theorem NInv.attest {st : NodeState A} {t : Time} (h : NInv dg self s₀
       (st.fg.σ (st.fg.σ C.root).Th) = some (a, Λ') := by
     rw [← hrec]; exact heq
   exact ⟨h.fg, h.ac, ⟨σes ++ [st.fg.σ (st.fg.σ C.root).Th], by
-    rw [run_append self _ _ _ _ _ hc]⟩, h.wf, h.roots⟩
+    rw [Store.run_append, hc]⟩, h.wf, h.roots⟩
 
 private theorem NInv.tickStep {st : NodeState A} {t : Time} (h : NInv dg self s₀ st t)
     (x : Nat) (s : TickStep) : NInv dg self s₀ (tickStep proposer dg self st t x s).1 t := by

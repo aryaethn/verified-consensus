@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Projection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Reach
@@ -32,15 +33,6 @@ open Node
 variable {P : Params} {A : NodeAC P} {dg : Digest (List (FG.Att P.n)) A.Payload}
   {H : Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
   {proposer : Nat → Fin P.n} {ini : Fin P.n → A.State}
-
-/-- The cut at index `k` of a group's handler cuts is the run's cut `j + k`. -/
-private theorem group_get? {y : Fin P.n} {j : Nat} {t : Time} {e : Event A}
-    (hg : tr.GroupAt proposer dg y j t e) {k : Nat} {c : Cut A}
-    (hk : (exec proposer dg y (tr.state y j) t e).2[k]? = some c) :
-    tr.CallAt y (j + k) c ∧ tr.time (j + k) = t := by
-  obtain ⟨hk', hc⟩ := List.getElem?_eq_some_iff.1 hk
-  obtain ⟨hn, ht, -, -, hl⟩ := hg.2.1 k hk'
-  exact ⟨⟨hn, hl.trans (congrArg some hc)⟩, ht⟩
 
 /-- `Σ.F` of an honest node moves only to descendants, inside the honest blocks. -/
 theorem run_F_mono (h : Node.LocalRun proposer dg H sg tr ini)
@@ -218,7 +210,7 @@ theorem tick_first_cut {y : Fin P.n} {j : Nat} {t : Time} {x : Nat} {fgDue : Boo
   have : (exec proposer dg y (tr.state y j) t (.tick x fgDue)).2[0]? =
       some (acCall y (tr.state y j) t .tick).2 := by
     exact Compose.onTick_getElem_zero proposer dg y (tr.state y j) t x fgDue
-  exact group_get? hg this
+  exact Compose.group_cut hg this
 
 /-- The proposal step's cuts, when `ac_proposal` returns a proposal: its cut, then the own
 block's `on_block`. -/
@@ -245,7 +237,7 @@ theorem tick_proposal_call (h : Node.LocalRun proposer dg H sg tr ini)
   have h1 : (exec proposer dg y (tr.state y j) t (.tick x fgDue)).2[1]? =
       some (Node.acProposal (tickStep proposer dg y (tr.state y j) t x .acTick).1 t).2.1 := by
     exact Compose.onTick_getElem_one_of_proposes proposer dg y (tr.state y j) t x fgDue hP
-  obtain ⟨hc, ht⟩ := group_get? hg h1
+  obtain ⟨hc, ht⟩ := Compose.group_cut hg h1
   obtain ⟨hc0, ht0⟩ := tick_first_cut hg
   refine ⟨hc, ht, ?_⟩
   rw [tr.state_succ_of_call hc0]
@@ -295,9 +287,9 @@ theorem own_block_accepted (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin 
           (Node.acProposal (tickStep proposer dg y (tr.state y j) t x .acTick).1 t).1.fg
           t x d.head pay) with
     | none =>
-      exact ⟨y, j + 2, false, (group_get? hg (hcs _ (by simp [Node.onBlock, hs, hb]))).1⟩
+      exact ⟨y, j + 2, false, (Compose.group_cut hg (hcs _ (by simp [Node.onBlock, hs, hb]))).1⟩
     | some fg' =>
-      exact ⟨y, j + 2, true, (group_get? hg (hcs _ (by simp [Node.onBlock, hs, hb]))).1⟩
+      exact ⟨y, j + 2, true, (Compose.group_cut hg (hcs _ (by simp [Node.onBlock, hs, hb]))).1⟩
   obtain ⟨⟨st, τ, ph⟩, hR, hst, hS⟩ := Compose.group_step h hy hg
   simp only at hst
   subst hst
@@ -312,7 +304,7 @@ theorem own_block_accepted (h : Node.LocalRun proposer dg H sg tr ini) {y : Fin 
     (Node.acProposal (tickStep proposer dg y (tr.state y j) t x .acTick).1 t).1.fg
       t x d.head pay) true))
     (by simp [Node.onBlock, hs, hb])
-  obtain ⟨hc, ht⟩ := group_get? hg h2
+  obtain ⟨hc, ht⟩ := Compose.group_cut hg h2
   exact ⟨hc, ht⟩
 
 end Consensus.Goldilocks.Healing

@@ -144,19 +144,6 @@ private theorem eq_tick_of_attest_mem {st : NodeState A} {t : Time} {e : Event A
     ∃ x fgDue, e = .tick x fgDue := by
   exact Compose.event_of_mem_exec proposer dg y st t e h
 
-/-- The only block that `on_block(B')` processes is `B'`. -/
-private theorem onBlock_cuts {st : NodeState A} {t : Time} {B B' : A.Blk} {acc : Bool}
-    (h : Cut.fg (.block B acc) ∈ (Node.onBlock y st t B').2) : B = B' := by
-  exact Node.mem_onBlock_block y st t B' h
-
-/-- The only block a tick processes is the own proposal, whose attestations come from the pool
-at the start of the tick. -/
-private theorem tick_block_payload {st : NodeState A} {t : Time} {x : Nat} {fgDue : Bool}
-    {B : A.Blk} {acc : Bool}
-    (h : Cut.fg (.block B acc) ∈ (onTick proposer dg y st t x fgDue).2) :
-    ∀ a ∈ B.fgPayload, a ∈ st.fg.atts := by
-  exact Compose.onTick_block_payload proposer dg y st t x fgDue h
-
 /-- An `fg_attest` cut lies in a tick, after the earlier cuts of that tick. -/
 private theorem tick_of_attest (h : LocalRun proposer dg H sg tr ini) (hy : y ∈ H) {k : Nat}
     {C : A.Blk}
@@ -201,7 +188,8 @@ theorem signed_before_attest (h : LocalRun proposer dg H sg tr ini) (hy : y ∈ 
   obtain ⟨c, hcm, hci⟩ := hl i hij₀ hik.le
   rw [hA.2] at hci
   cases hci
-  obtain ⟨m, hmj₀, hm⟩ := pool_processed h hy (tick_block_payload hcm a ha)
+  obtain ⟨m, hmj₀, hm⟩ := pool_processed h hy
+    (Compose.onTick_block_payload proposer dg y _ _ _ _ hcm a ha)
   obtain ⟨j', hj'm, hj'⟩ := h.att_unforgeable y hy m a
     (hm.imp_right fun ⟨B, hB, haB⟩ => ⟨B, ⟨true, hB⟩, haB⟩) haH
   -- `a` was in the pool at the start of the tick, so processed and signed before it

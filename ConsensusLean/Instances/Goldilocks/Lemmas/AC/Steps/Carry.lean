@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Emission
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -30,15 +31,8 @@ variable {FGP : Type} {sp : ACParams} {H : Set (Fin sp.n)}
   {ini : Fin sp.n → ACState sp.n}
 
 theorem mem_admitVote_pool {A : ACState sp.n} {t : Time} {v x : Vote sp.n} {σ : Nat}
-    (h : x ∈ A.pool σ) : x ∈ (admitVote sp A t v).pool σ := by
-  unfold admitVote
-  split_ifs
-  · exact h
-  · exact h
-  · simp only [AC.pool_append, Function.update_apply]
-    split_ifs with he
-    · subst he; exact List.mem_append_left _ h
-    · exact h
+    (h : x ∈ A.pool σ) : x ∈ (admitVote sp A t v).pool σ :=
+  (grows_admitVote A t v).mem h
 
 /-- **A vote branch's call keeps its read point's pools**: it leaves the read point, or the read
 point with the own vote admitted and the optimistic check run. -/

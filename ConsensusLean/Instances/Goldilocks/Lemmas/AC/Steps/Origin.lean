@@ -30,7 +30,7 @@ variable {FGP : Type} {sp : ACParams} {H : Set (Fin sp.n)}
 
 /-! ## The AC functions -/
 
-private theorem admit_pool_mem {A : ACState sp.n} {t : Time} {m v : Vote sp.n} {σ : Nat}
+theorem admit_pool_mem {A : ACState sp.n} {t : Time} {m v : Vote sp.n} {σ : Nat}
     (h : v ∈ (admitVote sp A t m).pool σ) : v ∈ A.pool σ ∨ v = m ∧ m.slot = σ := by
   unfold admitVote at h
   split_ifs at h

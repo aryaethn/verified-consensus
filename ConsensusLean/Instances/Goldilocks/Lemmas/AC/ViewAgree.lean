@@ -30,20 +30,6 @@ variable {wm : AC.WriteMode}
 variable {FGP : Type} {sp : ACParams} {H : Set (Fin sp.n)}
   {U : Set (Blk sp.n FGP)} {tr : GTrace sp FGP} {proposer : Nat → Fin sp.n}
 
-/-- `genesis_mem` with the unlock given. -/
-theorem genesis_memU
-    {ini} {u : Nat → Set Lock} (hr : ACLocalRunU wm u H U tr ini) {y : Fin sp.n}
-    (hy : y ∈ H) (i : Nat) :
-    ∀ {ℓ : ACLabel (goldilocksAC sp FGP)}, tr.CallAt y i ℓ →
-      ∃ G ∈ U, G.root = sp.genesisRoot ∧ G.slot = 0 := by
-  induction i using Nat.strong_induction_on with
-  | _ i ih =>
-    intro ℓ hc
-    rcases hr.frameLaw y hy i ℓ hc with
-      ⟨-, Φ₀, ⟨htree, hroot, hslot, -⟩, ⟨-, hsub⟩, -⟩ | ⟨j, ℓ', hj, hc', -⟩
-    · exact ⟨Φ₀.F, hsub (htree ▸ rfl), hroot, hslot⟩
-    · exact ih j hj hc'
-
 /-- The genesis block of an honest node's initial frame is in `U`, with slot `0`. -/
 theorem genesis_mem (hr : ACLocalRun (goldilocksAC sp FGP) H U tr) {y : Fin sp.n}
     (hy : y ∈ H) (i : Nat) :

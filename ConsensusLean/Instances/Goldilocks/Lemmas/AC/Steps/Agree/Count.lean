@@ -33,18 +33,6 @@ variable {wm : AC.WriteMode}
 variable {FGP : Type} {sp : ACParams} {H : Set (Fin sp.n)}
   {U : Set (Blk sp.n FGP)} {tr : GTrace sp FGP}
 
-private theorem admitVote_pool_sub (A : ACState sp.n) (t : Time) (v : Vote sp.n) (σ : Nat) :
-    A.pool σ ⊆ (admitVote sp A t v).pool σ := by
-  intro x hx
-  unfold admitVote
-  split_ifs
-  · exact hx
-  · exact hx
-  · simp only [AC.pool_append, Function.update_apply]
-    split_ifs with h
-    · subst h; exact List.mem_append_left _ hx
-    · exact hx
-
 /-- The state before a cast's call holds no slot-`σ` vote that the read point lacks. -/
 private theorem state_pool_sub_readPointU {ini} {u : Nat → Set Lock}
     (hr : ACLocalRunU wm u H U tr ini) {y : Fin sp.n} (hy : y ∈ H) {j : Nat}
@@ -61,7 +49,7 @@ private theorem state_pool_sub_readPointU {ini} {u : Nat → Set Lock}
   | message m =>
     change x ∈ (optimisticConfirmation sp _ ℓ.frame (tr.time j)).pool σ
     rw [hopt]
-    exact admitVote_pool_sub _ _ _ σ hx
+    exact (grows_admitVote _ _ _).mem hx
   | block B =>
     change x ∈ (optimisticConfirmation sp _ ℓ.frame (tr.time j)).pool σ
     rw [hopt]
