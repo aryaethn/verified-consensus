@@ -68,12 +68,10 @@ theorem stateTransition_L_s {σ σ' : ChainState gp.n} {B : FGBlock gp.n}
   obtain ⟨h1, h2, -⟩ := gp.heightEvents_fields σ₀
   exact ⟨h1.trans hL, h2.trans hs₀, hs⟩
 
-/-- The entry, the justification and the finalization of a chain's state are roots of the
-chain. -/
+/-- The entry, justification, finalization, latest block and pending roots belong to the chain. -/
 theorem mem_roots_of_chainState {c : List (FGBlock gp.n)} {σ : ChainState gp.n}
-    (h : gp.chainState c = some σ) : σ.Th ∈ gp.roots c ∧ σ.J ∈ gp.roots c ∧ σ.F ∈ gp.roots c := by
-  suffices σ.Th ∈ gp.roots c ∧ σ.J ∈ gp.roots c ∧ σ.F ∈ gp.roots c ∧ σ.L ∈ gp.roots c ∧
-      ∀ p ∈ σ.pending, p.2 ∈ gp.roots c from ⟨this.1, this.2.1, this.2.2.1⟩
+    (h : gp.chainState c = some σ) : σ.Th ∈ gp.roots c ∧ σ.J ∈ gp.roots c ∧
+      σ.F ∈ gp.roots c ∧ σ.L ∈ gp.roots c ∧ ∀ p ∈ σ.pending, p.2 ∈ gp.roots c := by
   refine gp.chainState_induction (P := fun c σ => σ.Th ∈ gp.roots c ∧ σ.J ∈ gp.roots c ∧
     σ.F ∈ gp.roots c ∧ σ.L ∈ gp.roots c ∧ ∀ p ∈ σ.pending, p.2 ∈ gp.roots c)
     (by simp [ChainState.init, roots]) (fun c σ B σ' _ ih hB => ?_) h
@@ -88,6 +86,24 @@ theorem mem_roots_of_chainState {c : List (FGBlock gp.n)} {σ : ChainState gp.n}
   obtain ⟨h1, h2, h3, h4⟩ := hR (· ∈ gp.roots (c ++ [B])) (hTh₀ ▸ lift _ hTh) (hJ₀ ▸ lift _ hJ)
     (hF₀ ▸ lift _ hF) (hL₀ ▸ hB') (hp₀ ▸ fun p hq => lift _ (hp p hq))
   exact ⟨h1, h2, h3, hL' ▸ hL₀ ▸ hB', h4⟩
+
+/-- A chain state's justification belongs to the chain. -/
+theorem mem_roots_of_chainState_J {c : List (FGBlock gp.n)} {σ : ChainState gp.n}
+    (h : gp.chainState c = some σ) : σ.J ∈ gp.roots c := by
+  obtain ⟨-, hJ, -⟩ := gp.mem_roots_of_chainState h
+  exact hJ
+
+/-- A chain state's finalization belongs to the chain. -/
+theorem mem_roots_of_chainState_F {c : List (FGBlock gp.n)} {σ : ChainState gp.n}
+    (h : gp.chainState c = some σ) : σ.F ∈ gp.roots c := by
+  obtain ⟨-, -, hF, -⟩ := gp.mem_roots_of_chainState h
+  exact hF
+
+/-- Every pending root of a chain state belongs to the chain. -/
+theorem mem_roots_of_chainState_pending {c : List (FGBlock gp.n)} {σ : ChainState gp.n}
+    (h : gp.chainState c = some σ) : ∀ p ∈ σ.pending, p.2 ∈ gp.roots c := by
+  obtain ⟨-, -, -, -, hp⟩ := gp.mem_roots_of_chainState h
+  exact hp
 
 /-- The entry of a chain's height is the last root of a prefix whose state has the same height
 and entry. -/
