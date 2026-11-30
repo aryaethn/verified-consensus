@@ -1,6 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
+import all ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLeanTest.Goldilocks.AC.Base
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastExpiry
@@ -132,15 +132,8 @@ theorem lookup_B1 : lookup Φ₁ 1 = some B1 := by
     exact congrArg some (coherent_U₁.1 hB B1_mem hr)
 
 theorem deepest_eq_of_isDeepest {S : Set (Blk sp1.n Unit)} {D : Blk sp1.n Unit}
-    (h : IsDeepest Φ₁ S D) : deepest Φ₁ S = some D := by
-  have hex : ∃ B, IsDeepest Φ₁ S B := ⟨D, h⟩
-  unfold deepest
-  rw [dite_eq_left hex]
-  congr 1
-  have hc := hex.choose_spec
-  by_contra hne
-  rcases hc.2 D h.1 (Ne.symm hne) with h₁ | ⟨h₁, h₁'⟩ <;>
-    rcases h.2 _ hc.1 hne with h₂ | ⟨h₂, h₂'⟩ <;> omega
+    (h : IsDeepest Φ₁ S D) : deepest Φ₁ S = some D :=
+  Consensus.Goldilocks.AC.deepest_eq_of_isDeepest (sp := sp1) h
 
 /-- The deepest block of a set of blocks of the tree that holds `B1` is `B1`. -/
 theorem deepest_B1 {S : Set (Blk sp1.n Unit)} (hS : S ⊆ U₁) (hB : B1 ∈ S) :

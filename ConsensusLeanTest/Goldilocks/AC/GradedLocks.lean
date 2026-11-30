@@ -1,5 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import all ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Highest
 public import Mathlib.Data.Set.Card
@@ -180,15 +181,8 @@ theorem exists_root {r : Nat} (hr : r ≤ 3) : ∃ B ∈ U, B.root = r := by
   exacts [⟨g, g_mem, rfl⟩, ⟨B1, B1_mem, rfl⟩, ⟨B2, B2_mem, rfl⟩, ⟨B3, B3_mem, rfl⟩]
 
 theorem deepest_eq_of_isDeepest {S : Set (Blk sp.n Unit)} {D : Blk sp.n Unit}
-    (h : IsDeepest Φ S D) : deepest Φ S = some D := by
-  have hex : ∃ B, IsDeepest Φ S B := ⟨D, h⟩
-  unfold deepest
-  rw [dite_eq_left hex]
-  congr 1
-  have hc := hex.choose_spec
-  by_contra hne
-  rcases hc.2 D h.1 (Ne.symm hne) with h₁ | ⟨h₁, h₁'⟩ <;>
-    rcases h.2 _ hc.1 hne with h₂ | ⟨h₂, h₂'⟩ <;> omega
+    (h : IsDeepest Φ S D) : deepest Φ S = some D :=
+  Consensus.Goldilocks.AC.deepest_eq_of_isDeepest (sp := sp) h
 
 /-- The deepest block of a set whose blocks are all ancestors of its member `D` is `D`. -/
 theorem deepest_top {S : Set (Blk sp.n Unit)} {D : Blk sp.n Unit} (hD : D ∈ S) (hDU : D ∈ U)

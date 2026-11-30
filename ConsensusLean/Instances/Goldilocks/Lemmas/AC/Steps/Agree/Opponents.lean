@@ -115,18 +115,6 @@ theorem resolutionTime_ne_top {A : ACState sp.n} {Φ : Frm sp.n FGP} (hΦ : Fram
   exact ((resolutionTime_lt_iff hΦ).mpr
     ⟨⟨Hd, hHd, hr, hs⟩, lt_top_iff_ne_top.mpr hv, lt_top_iff_ne_top.mpr hb⟩).ne
 
-theorem mem_voteViewList_fst {A : ACState sp.n} {Φ : Frm sp.n FGP} {s : Nat}
-    {c : ETime} {v : Vote sp.n} :
-    v ∈ (voteViewList A Φ (s : Int) c).1 ↔ v ∈ A.pool s ∧ A.voteStamp v < c := by
-  simp [voteViewList]
-
-theorem mem_voteViewList_snd {A : ACState sp.n} {Φ : Frm sp.n FGP} {s : Nat}
-    {c : ETime} {v : Vote sp.n} :
-    v ∈ (voteViewList A Φ (s : Int) c).2 ↔
-      (v ∈ A.pool s ∧ A.voteStamp v < c) ∧ resolutionTime A Φ v < c := by
-  simp [voteViewList]
-  tauto
-
 theorem etime_of_lt_top (t : Time) : ETime.of t < ⊤ :=
   WithBot.coe_lt_coe.2 (WithTop.coe_lt_top t)
 

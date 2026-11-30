@@ -1,4 +1,5 @@
 module
+import all ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.State
 @[expose] public section
@@ -239,21 +240,6 @@ theorem opponents_Φy_F :
   · exact absurd (Or.inr (edge hFt (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) rfl)) hc
   · exact absurd (Or.inr (edge hFt (Or.inr (Or.inr (Or.inr (Or.inr rfl)))) rfl)) hc
 
-/-- A deepest block of a set is the one `deepest` returns. -/
-private theorem deepest_eq_of_isDeepest {Φ : Frm sp7.n Unit} {S : Set Bk} {D : Bk}
-    (h : IsDeepest Φ S D) : deepest Φ S = some D := by
-  have hex : ∃ B, IsDeepest Φ S B := ⟨D, h⟩
-  cases hd : deepest Φ S with
-  | none =>
-    unfold deepest at hd
-    simp only [hex, ↓reduceDIte, reduceCtorEq] at hd
-  | some D' =>
-    have h' := deepest_mem hd
-    by_contra hne
-    have hne' : D' ≠ D := fun h => hne (congrArg some h)
-    rcases h.2 D' h'.1 hne' with h₁ | ⟨h₁, h₂⟩ <;>
-      rcases h'.2 D h.1 (Ne.symm hne') with h₃ | ⟨h₃, h₄⟩ <;> omega
-
 /-- **The target of `unlock` depends on the frame.** Against the same view `V` of seven slot-2
 votes (three on `L`, three on `X`, one on `H`; no equivocators), the lock on `L` is moved by
 `unlockTarget` as follows:
@@ -293,7 +279,7 @@ theorem unlockTarget_frame_dependent :
       have h3 : ({3, 4, 5} : Finset (Fin 7)).card = 3 := rfl
       omega
     unfold unlockTarget
-    rw [deepest_eq_of_isDeepest (D := bL) ?_]
+    rw [Consensus.Goldilocks.AC.deepest_eq_of_isDeepest (sp := sp7) (B := bL) ?_]
     · rfl
     exact ⟨⟨hLp, Relation.ReflTransGen.refl, hlt⟩,
       fun C hC hne => Or.inl (depth_lt_of_anc frameOK_Φp hC.2.1 hne hLp)⟩
@@ -311,7 +297,7 @@ theorem unlockTarget_frame_dependent :
       have h4 : ({3, 4, 5, 6} : Finset (Fin 7)).card = 4 := rfl
       omega
     unfold unlockTarget
-    rw [deepest_eq_of_isDeepest (D := bF) ?_]
+    rw [Consensus.Goldilocks.AC.deepest_eq_of_isDeepest (sp := sp7) (B := bF) ?_]
     · rfl
     refine ⟨⟨hFy, edge hFy hLy rfl, hF⟩, fun C hC hne => ?_⟩
     obtain ⟨hCt, hCL, hCo⟩ := hC
