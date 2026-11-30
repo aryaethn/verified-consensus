@@ -14,6 +14,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart
+public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Deadline
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVoteTransfer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVotes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ETimeOrder

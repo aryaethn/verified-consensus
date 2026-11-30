@@ -52,22 +52,6 @@ variable {P : Params} {A : NodeAC P} {dg : Digest (List (FG.Att P.n)) A.Payload}
   {H : Set (Fin P.n)} {sg : A.Msg → Fin P.n} {tr : RunTrace A}
   {proposer : Nat → Fin P.n}
 
-/-- The latest wake is the time of a restart. -/
-private theorem lastWake_eq {y : Fin P.n} :
-    ∀ {k : Nat} {w : Time}, tr.lastWake y k = (w : WithBot Time) →
-      ∃ k' ≤ k, tr.RestartAt y k' ∧ tr.time k' = w
-  | 0, w, h => by
-    simp only [RunTrace.lastWake] at h
-    split_ifs at h with hr
-    · exact ⟨0, le_rfl, hr, WithBot.coe_injective h⟩
-    · simp at h
-  | k + 1, w, h => by
-    simp only [RunTrace.lastWake] at h
-    split_ifs at h with hr
-    · exact ⟨k + 1, le_rfl, hr, WithBot.coe_injective h⟩
-    · obtain ⟨k', hk', h1, h2⟩ := lastWake_eq h
-      exact ⟨k', by omega, h1, h2⟩
-
 /-- The state of `y` does not change over cuts without a call of `y`. -/
 theorem state_eq_of_noCall {y : Fin P.n} {j j₂ : Nat} (hle : j ≤ j₂)
     (h : ∀ k, j ≤ k → k < j₂ → ¬ tr.IsCall y k) : tr.state y j₂ = tr.state y j := by

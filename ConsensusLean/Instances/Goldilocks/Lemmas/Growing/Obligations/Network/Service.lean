@@ -7,7 +7,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.NonfinalSupp
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Core
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.SentForward
-import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.DeadlineWake
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -171,11 +171,8 @@ theorem messageDeliveredBy
   by_cases heq : y = x
   · subst y
     obtain ⟨k, hp, ht⟩ := own
-    have hlt (l : Nat) : tr.time i < tr.deadline x l σ p.Δ := by
-      unfold RunTrace.deadline
-      cases tr.lastWake x l with
-      | bot => exact hσ.trans_lt (lt_add_of_pos_right _ p.hΔ)
-      | coe w => exact (hσ.trans (le_max_left _ _)).trans_lt (lt_add_of_pos_right _ p.hΔ)
+    have hlt (l : Nat) : tr.time i < tr.deadline x l σ p.Δ :=
+      (hσ.trans_lt (lt_add_of_pos_right _ p.hΔ)).trans_le (tr.self_add_le_deadline x l σ p.Δ)
     have htime : tr.time k < tr.time j := ht.trans_lt ((hlt j).trans_le hd)
     have hkj : k ≤ j := le_of_not_gt fun h => (not_lt_of_ge (hr.time_mono h.le)) htime
     exact ⟨k, hkj, ht.ge, hp, ht ▸ hlt k⟩

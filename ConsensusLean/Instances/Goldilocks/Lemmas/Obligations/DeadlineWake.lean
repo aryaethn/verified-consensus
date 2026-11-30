@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Model
+import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -7,13 +8,9 @@ public section
 /-! # Goldilocks run traces: the wake behind a delivery deadline
 
 The delivery deadline of a recipient `y` at a cut `j` is `max(τ, w) + Δ`, with `w` the time of
-`y`'s latest restart at a cut `≤ j` (`RunTrace.deadline`). Two facts about it read the trace and
-the restart laws of `y` only, so constant and growing faults use them alike:
-
-* `RunTrace.deadline_awake_of_call`: when `y` is called at `j`, it is awake from the deadline's
-  start `max(τ, w)` through the call, given the restart laws of `y` up to the call;
-* `RunTrace.deadline_mono_cut_of_time_mono`: with monotone cut times, a later cut has a later
-  deadline. -/
+`y`'s latest restart at a cut `≤ j` (`RunTrace.deadline`). When `y` is called at `j`, it is awake
+from the deadline's start `max(τ, w)` through the call, given the restart laws of `y` up to the
+call. -/
 
 namespace Consensus.Goldilocks.RunTrace
 
@@ -41,26 +38,8 @@ theorem deadline_awake_of_call (hmono : Monotone tr.time) {y : Fin P.n} {j : Nat
     | bot => exact le_rfl
     | coe w => exact le_max_left _ _
   have hrestart : ∀ k ≤ j, tr.RestartAt y k → tr.time k ≤ a := by
-    have hmax : ∀ c, ∀ k ≤ c, tr.RestartAt y k →
-        (tr.time k : WithBot Time) ≤ tr.lastWake y c := by
-      intro c
-      induction c with
-      | zero =>
-        intro k hk hk'
-        obtain rfl : k = 0 := by omega
-        simp [RunTrace.lastWake, hk']
-      | succ c ih =>
-        intro k hk hk'
-        by_cases hc : tr.RestartAt y (c + 1)
-        · simp only [RunTrace.lastWake, hc, ite_true]
-          exact WithBot.coe_le_coe.mpr (hmono hk)
-        · have hk0 : k ≤ c := by
-            by_contra h
-            obtain rfl : k = c + 1 := by omega
-            exact hc hk'
-          simpa only [RunTrace.lastWake, hc, ite_false] using ih k hk0 hk'
     intro k hk hk'
-    have hm := hmax j k hk hk'
+    have hm := time_le_lastWake hmono hk hk'
     dsimp [a]
     cases hw : tr.lastWake y j with
     | bot => rw [hw] at hm; exact (WithBot.not_coe_le_bot _ hm).elim
@@ -79,44 +58,6 @@ theorem deadline_awake_of_call (hmono : Monotone tr.time) {y : Fin P.n} {j : Nat
     linarith only [this, hvk, hkj]
   have := hrestart k hkidx hk
   linarith only [this, huk, hau]
-
-/-- **Later observation cuts can only increase a recipient's deadline**, when the cut times are
-monotone. -/
-theorem deadline_mono_cut_of_time_mono (hmono : Monotone tr.time) (y : Fin P.n) (τ Δ : Time) :
-    Monotone (fun j => tr.deadline y j τ Δ) := by
-  have hw : ∀ c (w : Time), tr.lastWake y c = (w : WithBot Time) → w ≤ tr.time c := by
-    intro c
-    induction c with
-    | zero =>
-      intro w h
-      unfold RunTrace.lastWake at h
-      split at h
-      · exact (WithBot.coe_injective h).ge
-      · cases h
-    | succ c ih =>
-      intro w h
-      unfold RunTrace.lastWake at h
-      split at h
-      · exact (WithBot.coe_injective h).ge
-      · exact (ih w h).trans (hmono (Nat.le_succ c))
-  apply monotone_nat_of_le_succ
-  intro c
-  change tr.deadline y c τ Δ ≤ tr.deadline y (c + 1) τ Δ
-  unfold RunTrace.deadline
-  rw [RunTrace.lastWake]
-  split
-  · cases heq : tr.lastWake y c with
-    | bot =>
-      change τ + Δ ≤ max τ (tr.time (c + 1)) + Δ
-      have := le_max_left τ (tr.time (c + 1))
-      dsimp [Time] at *
-      omega
-    | coe w =>
-      change max τ w + Δ ≤ max τ (tr.time (c + 1)) + Δ
-      have hle : w ≤ tr.time (c + 1) := (hw c w heq).trans (hmono (Nat.le_succ c))
-      simp only [Time] at hle ⊢
-      omega
-  · exact le_rfl
 
 end Consensus.Goldilocks.RunTrace
 

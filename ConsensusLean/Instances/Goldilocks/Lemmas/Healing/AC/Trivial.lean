@@ -24,23 +24,6 @@ variable {wm : AC.WriteMode}
 variable {FGP : Type} {sp : ACParams} {H : Set (Fin sp.n)}
   {U : Set (Blk sp.n FGP)} {tr : GTrace sp FGP} {g : Time} {proposer : Nat → Fin sp.n}
 
-/-! ## Helpers -/
-
-private theorem lastWake_cases (y : Fin sp.n) : ∀ c, tr.lastWake y c = ⊥ ∨
-    ∃ k ≤ c, tr.RestartAt y k ∧ tr.lastWake y c = (tr.time k : WithBot Time)
-  | 0 => by
-    unfold ACTrace.lastWake
-    split_ifs with h
-    · exact Or.inr ⟨0, le_rfl, h, rfl⟩
-    · exact Or.inl rfl
-  | c + 1 => by
-    unfold ACTrace.lastWake
-    split_ifs with h
-    · exact Or.inr ⟨c + 1, le_rfl, h, rfl⟩
-    · rcases lastWake_cases y c with h' | ⟨k, hk, hrk, h'⟩
-      · exact Or.inl h'
-      · exact Or.inr ⟨k, hk.trans (Nat.le_succ c), hrk, h'⟩
-
 /-! ## Trivial frames: blocks, stamps, relay and held votes -/
 
 theorem ts_succ (s : Nat) : sp.ts (s + 1 : Nat) = sp.ts s + 4 * sp.Δ := by

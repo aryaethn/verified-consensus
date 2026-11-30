@@ -30,18 +30,6 @@ alone proves none of the acceptance-relay fields. The finite services up to a sy
 are proved under growing faults (`Growing/Obligations/Network`); full GST remains separate.
 -/
 
-namespace Consensus.Goldilocks.RunTrace
-
-variable {P : Params} {A : NodeAC P} (tr : RunTrace A)
-
-/-- The delivery deadline is monotone in its delivery parameter. -/
-theorem deadline_mono_delta (y : Fin P.n) (k : Nat) (τ : Time) {Δ₁ Δ₂ : Time}
-    (h : Δ₁ ≤ Δ₂) : tr.deadline y k τ Δ₁ ≤ tr.deadline y k τ Δ₂ := by
-  unfold deadline
-  exact add_le_add le_rfl h
-
-end Consensus.Goldilocks.RunTrace
-
 namespace Consensus.Goldilocks.Obligations
 open AsChainShape Simulation
 

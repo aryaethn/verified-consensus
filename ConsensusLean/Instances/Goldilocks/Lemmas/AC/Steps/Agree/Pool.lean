@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Deadline
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Emission
@@ -420,28 +421,13 @@ theorem held_of_processAtU
   · rw [state_succ_of_call hc, post_of_castAtU hr hy ⟨hc, he⟩]
     exact held_after _ _ h₁ h₂ (grow_optimistic _ _ _)
 
-private theorem lastWake_eq_coe {y : Fin sp.n} {w : Time} :
-    ∀ {c : Nat}, tr.lastWake y c = (w : WithBot Time) →
-      ∃ k ≤ c, tr.RestartAt y k ∧ tr.time k = w
-  | 0, h => by
-    unfold ACTrace.lastWake at h
-    split_ifs at h with hr
-    · exact ⟨0, le_rfl, hr, WithBot.coe_injective h⟩
-    · simp at h
-  | c + 1, h => by
-    unfold ACTrace.lastWake at h
-    split_ifs at h with hr
-    · exact ⟨c + 1, le_rfl, hr, WithBot.coe_injective h⟩
-    · obtain ⟨k, hk, h'⟩ := lastWake_eq_coe h
-      exact ⟨k, hk.trans (Nat.le_succ c), h'⟩
-
 /-- With every restart up to cut `c` at or before `τ`, the deadline of `τ` is `τ + Δ`. -/
 private theorem deadline_eq {y : Fin sp.n} {c : Nat} {τ : Time}
     (h : ∀ k ≤ c, tr.RestartAt y k → tr.time k ≤ τ) : tr.deadline y c τ = τ + sp.Δ := by
   unfold ACTrace.deadline
   rcases hw : tr.lastWake y c with _ | w
   · rfl
-  · obtain ⟨k, hk, hrk, rfl⟩ := lastWake_eq_coe hw
+  · obtain ⟨k, hk, hrk, rfl⟩ := ACTrace.lastWake_eq_coe hw
     simp [Option.elim, max_eq_left (h k hk hrk)]
 
 /-- Processing before the source deadline puts a recent vote in the pool, or exposes an

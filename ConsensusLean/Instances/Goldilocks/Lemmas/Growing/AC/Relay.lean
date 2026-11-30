@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Deadline
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.CompatibleSides
@@ -52,27 +53,12 @@ theorem optimistic_seats {ini} (hrun : ACRun proposer tr H U ini)
   obtain ⟨hjk, hj⟩ := (ACTrace.upTo_sendOrAdmit hm).mp hj
   exact ⟨v, hv, hs, hR, j, hrun.localRun.antitone hjk hX, hj, h1, h2⟩
 
-private theorem lastWake_eq_coe {y : Fin sp.n} {w : Time} :
-    ∀ {c : Nat}, tr.lastWake y c = (w : WithBot Time) →
-      ∃ k ≤ c, tr.RestartAt y k ∧ tr.time k = w
-  | 0, h => by
-    unfold ACTrace.lastWake at h
-    split_ifs at h with hr
-    · exact ⟨0, le_rfl, hr, WithBot.coe_injective h⟩
-    · simp at h
-  | c + 1, h => by
-    unfold ACTrace.lastWake at h
-    split_ifs at h with hr
-    · exact ⟨c + 1, le_rfl, hr, WithBot.coe_injective h⟩
-    · obtain ⟨k, hk, h'⟩ := lastWake_eq_coe h
-      exact ⟨k, hk.trans (Nat.le_succ c), h'⟩
-
 private theorem deadline_eq {y : Fin sp.n} {c : Nat} {τ : Time}
     (h : ∀ k ≤ c, tr.RestartAt y k → tr.time k ≤ τ) : tr.deadline y c τ = τ + sp.Δ := by
   unfold ACTrace.deadline
   rcases hw : tr.lastWake y c with _ | w
   · rfl
-  · obtain ⟨k, hk, hrk, rfl⟩ := lastWake_eq_coe hw
+  · obtain ⟨k, hk, hrk, rfl⟩ := ACTrace.lastWake_eq_coe hw
     simp [Option.elim, max_eq_left (h k hk hrk)]
 
 /-- A result's counted seats have genuine releases by its writer, even after compromise. -/
