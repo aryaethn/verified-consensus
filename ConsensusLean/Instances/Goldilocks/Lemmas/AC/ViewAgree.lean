@@ -60,7 +60,7 @@ private theorem ancR_transfer (hU : Coherent U) {Φ Ψ : Frm sp.n FGP} (hΦU : �
   obtain rfl : R = Hd := hU.1 (hΦU hR) (hΨU hHd) hr.symm
   exact ⟨R, hHd, rfl, anc_tree_of_anc_U hU hΨ hΨU hX (hanc.mono hΦU) hHd⟩
 
-/-- `view_agree_of_forward` with the unlock given. -/
+/-- Proposal and merged views agree given forwarding, declared-vote backing and head delivery. -/
 private theorem view_agree_of_forwardU
     {ini} {u : Nat → Set Lock} (hrun : ACRunU wm u proposer tr H U ini)
     (hini : ∀ y, VoteStart sp.genesisRoot (ini y))
@@ -216,39 +216,6 @@ private theorem view_agree_of_forwardU
       rw [hblk Q hQ hQs] at hx
       exact hPsup ▸ hx
 
-/-- **The proposal's view and the merged view agree** (equivocators, voters, and supporters of
-every block of both trees). -/
-private theorem view_agree_of_forward {ini} (hrun : ACRun proposer tr H U ini)
-    (hini : ∀ y, VoteStart sp.genesisRoot (ini y))
-    {s : Nat} {p y : Fin sp.n} {i j : Nat}
-    {ℓp ℓy : ACLabel (goldilocksAC sp FGP)} {pay : Payload sp.n} {e : Em sp FGP}
-    (hp : p ∈ H) (hy : y ∈ H) (hpp : p = proposer (s + 1))
-    (hprop : ProposalAt tr p i ℓp pay) (hti : tr.time i = sp.ts (s + 1 : Nat))
-    (hc : CastAt tr y j ℓy e)
-    (hP : ∃ P ∈ ℓy.frame.tree, P.slot = s + 1 ∧ P.acPayload = pay)
-    (hforward : ∀ k v, tr.SendOrAdmit y k v → sp.ts s ≤ tr.time k →
-      tr.time k < sp.ts s + 3 * sp.Δ → v.slot = s →
-      (∀ k' ≤ i, tr.RestartAt p k' → tr.time k' ≤ sp.ts s) →
-      v ∈ (tr.state p i).pool s ∨ v.val ∈ equivocators {w | w ∈ (tr.state p i).pool s})
-    (hcount : ∀ v ∈ (tr.state p i).pool s, ShouldCountDeclaredVote sp e.readPoint v)
-    (hyp : ∀ Hd ∈ ℓy.frame.tree, Hd.slot ≤ s →
-      e.readPoint.blockStamp Hd.root < ETime.of (freeze sp (s + 1)) → Anc U ℓp.frame.F Hd →
-        Hd ∈ ℓp.frame.tree)
-    (hpy : ∀ x ∈ pay.2, ∀ Hd ∈ ℓp.frame.tree, Hd.root = x.head → Anc U ℓy.frame.F Hd →
-      Hd ∈ ℓy.frame.tree) :
-    equivocators (View.ofLists pay).votes =
-        equivocators (mergedVoteView sp e.readPoint ℓy.frame (s + 1)).votes ∧
-      voters (View.ofLists pay).votes =
-        voters (mergedVoteView sp e.readPoint ℓy.frame (s + 1)).votes ∧
-      ∀ X ∈ ℓp.frame.tree, X ∈ ℓy.frame.tree →
-        supporters ℓp.frame (View.ofLists pay) s X =
-          supporters ℓy.frame (mergedVoteView sp e.readPoint ℓy.frame (s + 1)) s X :=
-  view_agree_of_forwardU (hrun := hrun.toU) (hini := hini)
-      (s := s) (p := p) (y := y) (i := i) (j := j)
-      (ℓp := ℓp) (ℓy := ℓy) (pay := pay) (e := e) (hp := hp) (hy := hy) (hpp := hpp)
-          (hprop := hprop) (hti := hti) (hc := hc) (hP := hP) (hforward := hforward)
-              (hcount := hcount) (hyp := hyp) (hpy := hpy)
-
 /-- View agreement needs service only from the previous slot through the
 proposal deadline. The two block-delivery premises are exactly the relay/Catch
 obligations; no settled phase or equality of the frame trees is assumed. -/
@@ -274,7 +241,7 @@ theorem view_agree_window_before {ini} (hrun : ACRun proposer tr H U ini)
       ∀ X ∈ ℓp.frame.tree, X ∈ ℓy.frame.tree →
         supporters ℓp.frame (View.ofLists pay) s X =
           supporters ℓy.frame (mergedVoteView sp e.readPoint ℓy.frame (s + 1)) s X := by
-  refine view_agree_of_forward hrun hini hp hy hpp hprop hti hc hP ?_
+  refine view_agree_of_forwardU hrun.toU hini hp hy hpp hprop hti hc hP ?_
     (count_declared_of_window_beforeU hrun.localRun.toU hini hp hy hprop hti hc hes hP hsync ha hjb)
     hyp hpy
   intro k v hsend hsk htk hvs hrs

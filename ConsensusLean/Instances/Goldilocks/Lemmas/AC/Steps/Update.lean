@@ -1,4 +1,6 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HonestPool
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.CommitteeRun
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
@@ -63,18 +65,12 @@ theorem update_extends_of_resolved_votes
       resolutionTime A Φ v < ETime.of (sp.ts (s + 1 : Nat) + 2 * sp.Δ) ∧
       ∃ Hd ∈ Φ.tree, Hd.root = v.head ∧ Anc U B Hd := by
     intro v hv hvH
-    refine ⟨?_, hres v hv hvH, ?_⟩
-    · rintro ⟨x₁, hx₁, x₂, hx₂, hne, h₁, h₂⟩
-      obtain ⟨j₁, -, e₁, hv₁, rfl⟩ := hrun.honest.pool_vote z hz k _ x₁ hx₁ (h₁ ▸ hvH)
-      obtain ⟨j₂, -, e₂, hv₂, rfl⟩ := hrun.honest.pool_vote z hz k _ x₂ hx₂ (h₂ ▸ hvH)
-      rw [h₁] at hv₁
-      rw [h₂] at hv₂
-      exact hne (congrArg Emission.msg (one_vote_per_slotU sp _ _ _ _ hr.toU _ hvH _ _ _ _ hv₁
-        hv₂ ((hps _ hx₁).trans (hps _ hx₂).symm)).2)
-    · obtain ⟨j, -, e, hve, rfl⟩ := hrun.honest.pool_vote z hz k _ v hv hvH
-      obtain ⟨Hd, hHdU, hHdr, hBHd⟩ := hext _ hvH j e hve (hps _ hv)
-      obtain ⟨Hd', hHd', hr'⟩ := inTree_of_resolutionTime_ne_top (ne_top_of_lt (hres _ hv hvH))
-      exact ⟨Hd', hHd', hr', hU.1 (hΦU hHd') hHdU (hr'.trans hHdr.symm) ▸ hBHd⟩
+    refine ⟨honest_pool_not_equivocator hr.toU hrun.vstart hrun.honest hz k _ hvH,
+      hres v hv hvH, ?_⟩
+    obtain ⟨j, -, e, hve, rfl⟩ := hrun.honest.pool_vote z hz k _ v hv hvH
+    obtain ⟨Hd, hHdU, hHdr, hBHd⟩ := hext _ hvH j e hve (hps _ hv)
+    obtain ⟨Hd', hHd', hr'⟩ := inTree_of_resolutionTime_ne_top (ne_top_of_lt (hres _ hv hvH))
+    exact ⟨Hd', hHd', hr', hU.1 (hΦU hHd') hHdU (hr'.trans hHdr.symm) ▸ hBHd⟩
   -- an honest vote of the pool exists
   obtain ⟨_, hvH, v₀, hv₀, rfl⟩ : Hv.Nonempty := Set.nonempty_of_ncard_ne_zero (by omega)
   obtain ⟨-, -, Hd₀, hHd₀, -, hBHd₀⟩ := key v₀ hv₀ hvH
@@ -113,18 +109,17 @@ theorem update_extends_of_resolved_votes
       (voters {v | v ∈ A.pool (s + 1)}).ncard < 2 * confirmationScore sp A Φ (s + 1) C} :=
     ⟨hBsΦ, hFBs, by omega⟩
   obtain ⟨C, hC⟩ := exists_deepest hΦ (fun _ h => h.1) ⟨Bs, hBsS⟩
-  have hCd := deepest_mem hC
-  have hBsC : Φ.Anc Bs C := anc_of_isDeepest hΦ hCd hBsS hBsΦ
-    (majority_chain sp _ Φ ⟨{v | v ∈ A.pool (s + 1)}, {v | v ∈ A.pool (s + 1) ∧
-      resolutionTime A Φ v < ETime.of (sp.ts (s + 1 : Nat) + 2 * sp.Δ)}⟩ _ Bs C hΦ
-      (fun _ h => h.1) hBsΦ hCd.1.1 hBsS.2.2 hCd.1.2.2)
+  have hBsC : Φ.Anc Bs C := anc_deepest hΦ (fun _ h => h.1) (fun X hX Y hY =>
+    majority_chain sp _ Φ ⟨{v | v ∈ A.pool (s + 1)}, {v | v ∈ A.pool (s + 1) ∧
+      resolutionTime A Φ v < ETime.of (sp.ts (s + 1 : Nat) + 2 * sp.Δ)}⟩ _ X Y hΦ
+      (fun _ h => h.1) hX.1 hY.1 hX.2.2 hY.2.2) hC Bs hBsS
   refine ⟨C, hC, hBBs.trans (hBsC.mono hΦU), fun hg => ?_⟩
   have hBsP : Bs ∈ {X | X ∈ confirmationPath sp Φ C ∧ FastTest sp A Φ (s + 1) X} :=
     ⟨⟨hBsΦ, hgen hg, hBsC⟩, by unfold FastTest; omega⟩
   obtain ⟨D, hD⟩ := exists_deepest hΦ (fun _ h => h.1.1) ⟨Bs, hBsP⟩
-  have hDd := deepest_mem hD
-  exact ⟨D, hD, hBBs.trans ((anc_of_isDeepest hΦ hDd hBsP hBsΦ
-    (anc_total hΦ.coherent hBsC hDd.1.1.2.2)).mono hΦU)⟩
+  have hBsD := anc_deepest hΦ (fun _ h => h.1.1)
+    (fun _ hX _ hY => anc_total hΦ.coherent hX.1.2.2 hY.1.2.2) hD Bs hBsP
+  exact ⟨D, hD, hBBs.trans (hBsD.mono hΦU)⟩
 
 end Consensus.Goldilocks.AC
 

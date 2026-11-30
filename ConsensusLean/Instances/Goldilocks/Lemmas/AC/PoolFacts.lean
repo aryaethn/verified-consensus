@@ -54,11 +54,6 @@ private theorem admits_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
         right; omega
     · exact Or.inl hx
 
-private theorem updateLatestConfirmed_pool_eq (A : ACState sp.n) (Φ : Frm sp.n FGP)
-    (C : Blk sp.n FGP) : (updateLatestConfirmed sp A Φ C).pool = A.pool := by
-  rw [updateLatestConfirmed_state]
-  rfl
-
 theorem optimistic_pool_eq (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).pool = A.pool := by
   rw [optimisticConfirmation_state]
@@ -68,56 +63,6 @@ theorem updateConfirmation_pool_eq (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : T
     (s : Nat) : (updateConfirmation sp A Φ t s).pool = A.pool := by
   rw [updateConfirmation_state]
   rfl
-
-private theorem admits_tryVote (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
-    Admits A (tryVote sp self A Φ t).1 t := by
-  unfold tryVote
-  lift_lets
-  extract_lets s V A₁ dom H A₂ vote A₃
-  have hp : A₂.pool = A.pool := by simp only [A₂, A₁]; split <;> rfl
-  split_ifs with h₁ h₂ h₃
-  · exact Admits.refl _ _
-  · exact Admits.refl _ _
-  · simp only [A₃, h₃, ↓reduceIte]
-    exact Admits.trans (Admits.trans (Admits.of_pool_eq hp) (admits_admitVote _ _ _))
-      (Admits.of_pool_eq (optimistic_pool_eq _ _ _))
-  · simp only [A₃, h₃, Bool.false_eq_true, ↓reduceIte]
-    exact Admits.of_pool_eq hp
-
-private theorem admits_blockReceipt (A : ACState sp.n) (t : Time) (B : Blk sp.n FGP) :
-    Admits A (blockReceipt sp A t B) t :=
-  Admits.of_pool_eq rfl
-
-private theorem admits_acOnBlock (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
-    (B : Blk sp.n FGP) : Admits A (acOnBlock sp self A Φ t B).1 t := by
-  unfold acOnBlock
-  exact (admits_blockReceipt A t B).trans
-    ((Admits.of_pool_eq (optimistic_pool_eq _ _ _)).trans (admits_tryVote _ _ _ _))
-
-private theorem admits_acOnMessage (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP)
-    (t : Time)
-    (v : Vote sp.n) : Admits A (acOnMessage sp self A Φ t v).1 t := by
-  unfold acOnMessage
-  exact (admits_admitVote A t v).trans
-    ((Admits.of_pool_eq (optimistic_pool_eq _ _ _)).trans (admits_tryVote _ _ _ _))
-
-private theorem admits_acOnTick (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
-    Admits A (acOnTick sp self A Φ t).1 t := by
-  rw [acOnTick_state_eq_phases]
-  dsimp only
-  split_ifs
-  all_goals first
-    | exact Admits.refl _ _
-    | exact admits_tryVote _ _ _ _
-    | exact Admits.of_pool_eq (updateConfirmation_pool_eq _ _ _ _)
-    | exact (admits_tryVote _ _ _ _).trans (Admits.of_pool_eq (updateConfirmation_pool_eq _ _ _ _))
-
-/-- A restart's pools hold only votes of slot `slot(t) − 1` or `slot(t)`. -/
-private theorem restart_admits (self : Fin sp.n) (A : ACState sp.n)
-    (Φ : Frm sp.n FGP) (t : Time) :
-    ∀ σ, ∀ x ∈ (acRestart sp self A Φ t).1.pool σ,
-      x.slot + 1 = sp.slot t ∨ x.slot = sp.slot t := by
-  exact fun _ _ hx => False.elim (List.not_mem_nil hx)
 
 end Admission
 
@@ -154,21 +99,6 @@ theorem grows_admitVote (A : ACState sp.n) (t : Time) (v : Vote sp.n) :
     split_ifs with hσ
     · subst hσ; exact List.mem_append_left _ hx
     · exact hx
-
-theorem grows_tryVote (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
-    Grows A (tryVote sp self A Φ t).1 := by
-  unfold tryVote
-  lift_lets
-  extract_lets s V A₁ dom H A₂ vote A₃
-  have hp : A₂.pool = A.pool := by simp only [A₂, A₁]; split <;> rfl
-  split_ifs with h₁ h₂ h₃
-  · exact fun _ _ h => h
-  · exact fun _ _ h => h
-  · simp only [A₃, h₃, ↓reduceIte]
-    exact Grows.trans (Grows.trans (Grows.of_pool_eq hp) (grows_admitVote _ _ _))
-      (Grows.of_pool_eq (optimistic_pool_eq _ _ _))
-  · simp only [A₃, h₃, Bool.false_eq_true, ↓reduceIte]
-    exact Grows.of_pool_eq hp
 
 /-- A vote of slot `slot(t) − 1` or `slot(t)` offered to admission at `t` ends up in its pool, or
 its validator then has two distinct votes there. -/
@@ -225,10 +155,13 @@ structure VoteClosed (P : ACState sp.n → Prop) : Prop where
 
 private theorem optimistic_entries (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     (optimisticConfirmation sp A Φ t).entries = A.entries := by
-  unfold optimisticConfirmation; split <;> first | rfl | rw [updateLatestConfirmed_state]
+  rw [optimisticConfirmation_state]
 
-theorem VoteClosed.tryVote {P : ACState sp.n → Prop} (hP : VoteClosed P) (self : Fin sp.n)
-    {A : ACState sp.n} (Φ : Frm sp.n FGP) (t : Time) (h : P A) : P (tryVote sp self A Φ t).1 := by
+private theorem tryVote_preserves {P : ACState sp.n → Prop} (self : Fin sp.n)
+    {A : ACState sp.n} (Φ : Frm sp.n FGP) (t : Time) (h : P A)
+    (admit : ∀ B v, P B → P (admitVote sp B t v))
+    (congr : ∀ B C : ACState sp.n, C.entries = B.entries → P B → P C) :
+    P (tryVote sp self A Φ t).1 := by
   unfold AC.tryVote
   lift_lets
   extract_lets s V A₁ dom H A₂ vote A₃
@@ -237,9 +170,18 @@ theorem VoteClosed.tryVote {P : ACState sp.n → Prop} (hP : VoteClosed P) (self
   · exact h
   · exact h
   · simp only [A₃, h₃, ↓reduceIte]
-    exact hP.congr _ _ (optimistic_entries ..) (hP.admit _ _ _ (hP.congr _ _ hp h))
+    exact congr _ _ (optimistic_entries ..) (admit _ _ (congr _ _ hp h))
   · simp only [A₃, h₃, Bool.false_eq_true, ↓reduceIte]
-    exact hP.congr A _ hp h
+    exact congr A _ hp h
+
+theorem VoteClosed.tryVote {P : ACState sp.n → Prop} (hP : VoteClosed P) (self : Fin sp.n)
+    {A : ACState sp.n} (Φ : Frm sp.n FGP) (t : Time) (h : P A) : P (tryVote sp self A Φ t).1 :=
+  tryVote_preserves self Φ t h (fun B => hP.admit B t) hP.congr
+
+theorem grows_tryVote (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
+    Grows A (tryVote sp self A Φ t).1 :=
+  tryVote_preserves self Φ t (Grows.refl A) (fun B v h => h.trans (grows_admitVote B t v))
+    (fun _ _ he h => h.trans (Grows.of_pool_eq (congrArg (List.map Prod.fst ∘ ·) he)))
 
 theorem VoteClosed.acOnBlock {P : ACState sp.n → Prop} (hP : VoteClosed P) (self : Fin sp.n)
     {A : ACState sp.n} (Φ : Frm sp.n FGP) (t : Time) (B : Blk sp.n FGP) (h : P A) :
@@ -248,23 +190,25 @@ theorem VoteClosed.acOnBlock {P : ACState sp.n → Prop} (hP : VoteClosed P) (se
   exact hP.tryVote self Φ t (hP.congr _ _ (optimistic_entries ..)
     (hP.congr A _ rfl h))
 
-theorem VoteClosed.step {P : ACState sp.n → Prop} (hP : VoteClosed P)
+private theorem step_preserves {P : ACState sp.n → Prop}
     (self : Fin sp.n) {A : ACState sp.n} (Φ : Frm sp.n FGP) (t : Time)
-    {c : (goldilocksAC sp FGP).Call} (hc : c ≠ .restart) (h : P A) :
+    {c : (goldilocksAC sp FGP).Call} (hc : c ≠ .restart) (h : P A)
+    (admit : ∀ B v, P B → P (admitVote sp B t v))
+    (congr : ∀ B C : ACState sp.n, C.entries = B.entries → P B → P C) :
     P ((goldilocksAC sp FGP).step self A Φ t c).1 := by
+  have vote {B} (hB : P B) := tryVote_preserves self Φ t hB admit congr
   cases c with
-  | block B => exact hP.acOnBlock self Φ t B h
+  | block B => exact vote (congr _ _ (optimistic_entries ..) (congr A _ rfl h))
   | message m =>
-    exact hP.tryVote self Φ t (hP.congr _ _ (optimistic_entries ..)
-      (hP.admit _ _ _ h))
+    exact vote (congr _ _ (optimistic_entries ..) (admit _ _ h))
   | restart => exact absurd rfl hc
   | proposal => simpa only [goldilocksAC, ACInterface.step, acProposal_state] using h
   | toFG => simpa only [goldilocksAC, ACInterface.step, acToFG_state] using h
   | tick =>
     have hu : ∀ {B : ACState sp.n} (s : Nat), P B → P (updateConfirmation sp B Φ t s) :=
       fun s hB =>
-        hP.congr _ _ (by rw [updateConfirmation_state]) hB
-    have hv := hP.tryVote self Φ t h
+        congr _ _ (by rw [updateConfirmation_state]) hB
+    have hv := vote h
     change P (acOnTick sp self A Φ t).1
     rw [acOnTick_state_eq_phases]
     dsimp only
@@ -275,6 +219,12 @@ theorem VoteClosed.step {P : ACState sp.n → Prop} (hP : VoteClosed P)
       | with_reducible exact hu _ h
       | with_reducible exact hu _ hv
 
+theorem VoteClosed.step {P : ACState sp.n → Prop} (hP : VoteClosed P)
+    (self : Fin sp.n) {A : ACState sp.n} (Φ : Frm sp.n FGP) (t : Time)
+    {c : (goldilocksAC sp FGP).Call} (hc : c ≠ .restart) (h : P A) :
+    P ((goldilocksAC sp FGP).step self A Φ t c).1 :=
+  step_preserves self Φ t hc h (fun B => hP.admit B t) hP.congr
+
 end Stamps
 
 /-- **A0.1, admission slots.** -/
@@ -282,19 +232,12 @@ theorem admission_slots : AdmissionSlots sp := by
   intro FGP self A Φ' t c
   dsimp only
   intro σ x hx
-  cases c with
-  | restart => exact Or.inr (restart_admits self A Φ' t σ x hx)
-  | tick => exact (admits_acOnTick self A Φ' t σ x hx).imp_left fun h => ⟨h, by simp⟩
-  | message m => exact (admits_acOnMessage self A Φ' t m σ x hx).imp_left fun h => ⟨h, by simp⟩
-  | block B => exact (admits_acOnBlock self A Φ' t B σ x hx).imp_left fun h => ⟨h, by simp⟩
-  | proposal =>
-    refine Or.inl ⟨?_, by simp⟩
-    change x ∈ (acProposal sp A Φ' t).1.pool σ at hx
-    simpa only [acProposal_state] using hx
-  | toFG =>
-    refine Or.inl ⟨?_, by simp⟩
-    change x ∈ (acToFG sp A Φ' t).1.pool σ at hx
-    simpa only [acToFG_state] using hx
+  by_cases hc : c = .restart
+  · subst hc; exact (List.not_mem_nil hx).elim
+  have ha := step_preserves (P := fun B => Admits A B t) self Φ' t hc (Admits.refl A t)
+    (fun B v h => h.trans (admits_admitVote B t v))
+    (fun _ _ he h => h.trans (Admits.of_pool_eq (congrArg (List.map Prod.fst ∘ ·) he)))
+  exact (ha σ x hx).imp_left fun h => ⟨h, hc⟩
 
 /-- `try_vote` adds to the pools only the node's own vote of the slot of `t`. -/
 private theorem tryVote_adds_only_own {FGP : Type} (self : Fin sp.n) (A : ACState sp.n)
