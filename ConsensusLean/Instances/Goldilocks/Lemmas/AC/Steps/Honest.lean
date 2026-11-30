@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolAt
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
@@ -55,12 +56,12 @@ theorem honest_merged_vote_branchU
     exact ⟨j, Nat.lt_succ_iff.1 hj, h⟩
   · -- a declared vote held exactly: a pool vote of the read point
     obtain ⟨j, hj, h⟩ := hrun.honest.pool_vote y hy _ _ v
-      (hpost v _ (by simpa [ACState.poolAt] using hv)) hvH
+      (hpost v _ (by simpa only [ACState.poolAt_natCast] using hv)) hvH
     exact ⟨j, Nat.lt_succ_iff.1 hj, h⟩
   · -- a declared vote counted for a pool pair of its honest validator: impossible
     exfalso
-    have hx₁ := hpost x _ (by simpa [ACState.poolAt] using hx)
-    have hx₂ := hpost x' _ (by simpa [ACState.poolAt] using hx')
+    have hx₁ := hpost x _ (by simpa only [ACState.poolAt_natCast] using hx)
+    have hx₂ := hpost x' _ (by simpa only [ACState.poolAt_natCast] using hx')
     obtain ⟨j, -, e₁, hv₁, rfl⟩ := hrun.honest.pool_vote y hy _ _ _ hx₁ (hxv ▸ hvH)
     obtain ⟨j', -, e₂, hv₂, rfl⟩ := hrun.honest.pool_vote y hy _ _ _ hx₂ (hx'v ▸ hvH)
     rw [hxv] at hv₁

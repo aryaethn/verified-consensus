@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolAt
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Emission
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
@@ -56,10 +57,7 @@ theorem merged_vote_slot_branchU
     (hb : VoteBranchAt tr y i ℓ R) {s : Nat} :
     ∀ v ∈ (mergedVoteView sp R ℓ.frame (s + 1)).votes, v.slot = s := by
   rintro v (hv | ⟨B, hB, hBs, hv, -⟩)
-  · have hv : v ∈ R.poolAt ((s + 1 : Nat) - 1 : Int) := (List.mem_filter.1 hv).1
-    simp only [ACState.poolAt] at hv
-    split_ifs at hv with hneg
-    · simp at hv
+  · have hv : v ∈ R.pool s := by simpa using (List.mem_filter.1 hv).1
     have hpost : v ∈ (tr.post i).pool s :=
       pool_post_of_voteBranchAtU hr hy hb (by simpa using hv)
     refine state_pool_slotU sp hr hini hy (i + 1) s v ?_
@@ -308,9 +306,7 @@ theorem carried_supporter_branchU
   refine ⟨hneq, v, Or.inl ?_, rfl, by simp [hvs], Hv, hHvt, hHvr,
     anc_tree_of_anc_U hU hΦ hΦU hC hCHv hHvt⟩
   refine List.mem_filter.2 ⟨List.mem_filter.2 ⟨?_, ?_⟩, by simpa using hres⟩
-  · simp only [ACState.poolAt, ite_false, show ¬ (((s + 1 : Nat) : Int) - 1 < 0) from
-      not_lt.2 (sub_nonneg.2 (Int.ofNat_le.2 (Nat.le_add_left 1 s)))]
-    simpa [hvs] using hheld.1
+  · simpa [hvs] using hheld.1
   · simpa [hfz] using hheld.2
 
 /-- **A carried vote is a supporter.** A slot-`s` vote that an honest voter of slot `s + 1` holds,
@@ -350,9 +346,7 @@ theorem carried_coverU
       u ∈ (mergedVoteView sp e.readPoint ℓ.frame (s + 1)).votes := by
     intro u hus hu
     refine Or.inl (List.mem_filter.2 ⟨?_, ?_⟩)
-    · simp only [ACState.poolAt, ite_false, show ¬ (((s + 1 : Nat) : Int) - 1 < 0) from
-        not_lt.2 (sub_nonneg.2 (Int.ofNat_le.2 (Nat.le_add_left 1 s)))]
-      simpa [hus] using hu.1
+    · simpa [hus] using hu.1
     · simpa [freeze] using hu.2
   rcases hcarry.holds v hv with hheld | ⟨v₁, v₂, h12, -, -, hv₁, hv₂, hs₁, hs₂, hh₁, hh₂⟩
   · by_cases heq : v.val ∈ equivocators (mergedVoteView sp e.readPoint ℓ.frame (s + 1)).votes
@@ -425,9 +419,7 @@ theorem counted_supportersU
           u ∈ (mergedVoteView sp e.readPoint ℓ.frame (s + 1)).votes := by
         intro u hus hu
         refine Or.inl (List.mem_filter.2 ⟨?_, ?_⟩)
-        · simp only [ACState.poolAt, ite_false, show ¬ (((s + 1 : Nat) : Int) - 1 < 0) from
-            not_lt.2 (sub_nonneg.2 (Int.ofNat_le.2 (Nat.le_add_left 1 s)))]
-          simpa [hus] using hu.1
+        · simpa [hus] using hu.1
         · simpa [freeze] using hu.2
       exact h12 (hone _ hvw v₁ v₂ (hm v₁ hs₁ hh₁) (hm v₂ hs₂ hh₂) hv₁ hv₂)
   obtain ⟨Hv, hHv, hHvr, hacc⟩ := hcarry.heads v ⟨hvp, hvw, hvres, hvanc⟩

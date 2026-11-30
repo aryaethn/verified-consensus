@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolAt
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
@@ -71,7 +72,7 @@ private theorem mem_pay_of_pool {ini} {u : Nat → Set Lock} (hr : ACLocalRunU w
     have hvs := state_pool_slotU sp hr hini hp i s v hv
     obtain ⟨k, -, -, h, -⟩ := pool_origin_sentU hr hini hp i v (hvs ▸ hv)
     exact h ▸ WithBot.coe_lt_coe.2 (WithTop.coe_lt_top _)
-  simp [voteViewList, ACState.poolAt, hv, hstamp]
+  simp [voteViewList, hv, hstamp]
 
 /-- The core: the early case from readiness, the timeout case from the delivery of the
 proposer's forwarded admissions, given by `hdeliver` for the admissions inside `[t_s, t_{s+1}]`. -/
@@ -133,7 +134,7 @@ private theorem count_declared_coreU {ini} {u : Nat → Set Lock}
       rw [hvs] at hheld
       have hsub := state_pool_sub_readPointU hr hy hc s
       have hpa : e.readPoint.poolAt v.slot = e.readPoint.pool s := by
-        simp [ACState.poolAt, hvs]
+        simp [hvs]
       exact backed_mono (P := {w | w ∈ (tr.state y j).pool s})
         (fun w (hw : w ∈ (tr.state y j).pool s) => hpa ▸ hsub hw) hheld
 

@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolAt
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
@@ -78,8 +79,7 @@ theorem carried_counted_supporters {ini} (hrun : ACRun proposer tr H U ini)
           u ∈ (mergedVoteView sp e.readPoint ℓ.frame (s + 1)).votes := by
         intro u hus hu
         refine Or.inl (List.mem_filter.mpr ⟨?_, ?_⟩)
-        · simp only [ACState.poolAt, show ¬ (((s + 1 : Nat) : Int) - 1 < 0) by omega, ite_false]
-          simpa [hus] using hu.1
+        · simpa [hus] using hu.1
         · simpa [freeze] using hu.2
       exact h12 (hone _ hvw v₁ v₂ (hm v₁ hs₁ hh₁) (hm v₂ hs₂ hh₂) hv₁ hv₂)
   obtain ⟨Hv, hHv, hHvr, hacc⟩ := hcarry.heads v ⟨hvp, hvw, hvres, hvanc⟩

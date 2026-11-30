@@ -14,6 +14,7 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HonestPool
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationScore
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationResult
 
 public section
 
@@ -178,39 +179,28 @@ theorem confirmation_of_unanimous_early_pool
     · rintro ⟨v', hv', w, hw, hne, hv'x, hwx⟩
       exact hne ((huniq v' hv' hv'x).trans (huniq w hw hwx).symm)
   have hconf : getConfirmation sp A Phi u = some P := by
-    unfold getConfirmation
-    have hPS : P ∈ {B | B ∈ Phi.tree ∧ Phi.Anc Phi.F B ∧
-        (voters {v | v ∈ A.pool u}).ncard < 2 * confirmationScore sp A Phi u B} :=
-      ⟨hPt, hPhi.rooted.2 P hPt, by omega⟩
-    have hall : ∀ B ∈ {B | B ∈ Phi.tree ∧ Phi.Anc Phi.F B ∧
-        (voters {v | v ∈ A.pool u}).ncard < 2 * confirmationScore sp A Phi u B},
-        Phi.Anc B P := by
-      rintro B ⟨hBt, -, hmaj⟩
-      by_contra hBP
-      set SB := {w | ∃ v ∈ fastCounted sp A Phi u B, v.val = w}
-      have hcount : confirmationScore sp A Phi u B ≤ SB.ncard :=
-        confirmationScore_le_fastCounted
-      -- every supporter of `B` is a faulty committee voter, disjoint from the honest ones
-      have hSB : SB ⊆ K.committee u ∩ Hᶜ := by
-        rintro x ⟨v, ⟨hv, -, -, R, hR, hRr, hBR⟩, rfl⟩
-        refine ⟨hP v hv, fun hx => ?_⟩
-        obtain ⟨w, -, -, hwh, -, huniq⟩ := hpool _ hx (hP v hv)
-        obtain rfl := huniq v hv rfl
-        obtain rfl : R = P := hPhi.coherent.1 hR hPt (hRr.trans hwh)
-        exact hBP hBR
-      have hSBv : SB ⊆ voters {v | v ∈ A.pool u} := by
-        rintro x ⟨v, ⟨hv, -⟩, rfl⟩
-        exact ⟨v, hv, rfl⟩
-      have hunion := Set.ncard_le_ncard (Set.union_subset hHvot hSBv) (Set.toFinite _)
-      rw [Set.ncard_union_eq (Set.disjoint_left.2 fun x hx hx' => (hSB hx').2 hx.2)
-        (Set.toFinite _) (Set.toFinite _)] at hunion
-      have hSBf := Set.ncard_le_ncard hSB (Set.toFinite _)
-      omega
-    obtain ⟨D, hD⟩ := exists_deepest hPhi (fun B hB => hB.1) ⟨P, hPS⟩
-    have hDP := hall D (deepest_mem hD).1
-    have hPD := anc_deepest hPhi (fun B hB => hB.1)
-      (fun B hB C hC => anc_total hPhi.coherent (hall B hB) (hall C hC)) hD P hPS
-    rw [hD, Anc.antisymm hPhi.coherent hDP hPD]
+    apply getConfirmation_eq_of_upper hPhi hPt (hPhi.rooted.2 P hPt) (by omega)
+    intro B hBt _ hmaj
+    by_contra hBP
+    set SB := {w | ∃ v ∈ fastCounted sp A Phi u B, v.val = w}
+    have hcount : confirmationScore sp A Phi u B ≤ SB.ncard :=
+      confirmationScore_le_fastCounted
+    -- every supporter of `B` is a faulty committee voter, disjoint from the honest ones
+    have hSB : SB ⊆ K.committee u ∩ Hᶜ := by
+      rintro x ⟨v, ⟨hv, -, -, R, hR, hRr, hBR⟩, rfl⟩
+      refine ⟨hP v hv, fun hx => ?_⟩
+      obtain ⟨w, -, -, hwh, -, huniq⟩ := hpool _ hx (hP v hv)
+      obtain rfl := huniq v hv rfl
+      obtain rfl : R = P := hPhi.coherent.1 hR hPt (hRr.trans hwh)
+      exact hBP hBR
+    have hSBv : SB ⊆ voters {v | v ∈ A.pool u} := by
+      rintro x ⟨v, ⟨hv, -⟩, rfl⟩
+      exact ⟨v, hv, rfl⟩
+    have hunion := Set.ncard_le_ncard (Set.union_subset hHvot hSBv) (Set.toFinite _)
+    rw [Set.ncard_union_eq (Set.disjoint_left.2 fun x hx hx' => (hSB hx').2 hx.2)
+      (Set.toFinite _) (Set.toFinite _)] at hunion
+    have hSBf := Set.ncard_le_ncard hSB (Set.toFinite _)
+    omega
   exact ⟨hconf, fastSelect_eq_result hPhi hPt hPg (by
       unfold FastTest; (clear * - hf hsplit hsize hscore; omega))⟩
 

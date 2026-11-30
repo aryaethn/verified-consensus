@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolAt
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVotes
@@ -47,12 +48,12 @@ private theorem resolved_head {A : ACState sp.n} {Φ : Frm sp.n FGP} {v : Vote s
 
 private theorem mem_fst {A : ACState sp.n} {Φ : Frm sp.n FGP} {s : Nat} {c : ETime}
     {v : Vote sp.n} : v ∈ (voteViewList A Φ (s : Int) c).1 ↔ v ∈ A.pool s ∧ A.voteStamp v < c := by
-  simp [voteViewList, ACState.poolAt]
+  simp [voteViewList]
 
 private theorem mem_snd {A : ACState sp.n} {Φ : Frm sp.n FGP} {s : Nat} {c : ETime}
     {v : Vote sp.n} : v ∈ (voteViewList A Φ (s : Int) c).2 ↔
       (v ∈ A.pool s ∧ A.voteStamp v < c) ∧ resolutionTime A Φ v < c := by
-  simp [voteViewList, ACState.poolAt]
+  simp [voteViewList]
   tauto
 
 /-- **The votes of the merged view are the pool's, or make their validator an equivocator

@@ -2,6 +2,7 @@ module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.DeclaredVoteTransfer
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolAt
 
 public section
 
@@ -144,9 +145,9 @@ theorem merged_opponents : MergedOpponents sp := by
     | none => exact False.elim ((bne_iff_ne.mp (List.lookup_eq_none_iff.mp hl p hp)) he.symm)
     | some u => exact (etime_lt_top u).ne
   have hpool : ∀ x, x ∈ A.poolAt (σ : Int) ↔ x ∈ A.pool σ := fun x => by
-    simp [ACState.poolAt]
+    simp only [ACState.poolAt_natCast]
   have hpool' : ∀ x, x ∈ A.poolAt (((σ + 1 : Nat) : Int) - 1) ↔ x ∈ A.pool σ := fun x => by
-    simp [ACState.poolAt]
+    simp
   -- the full view holds every pool vote, and its support every resolved one
   have hfull : ∀ x ∈ A.pool σ, x ∈ (voteView A Φ σ ⊤).votes := fun x hx => by
     simp only [voteView, voteViewList, View.ofLists, Set.mem_ofPred_eq, List.mem_filter,
