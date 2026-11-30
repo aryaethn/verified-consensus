@@ -199,7 +199,7 @@ private theorem updateFinality_F (st : Store P ACP) (σ : FG.ChainState P.n)
   unfold updateFinality
   extract_lets st₁ st₂
   have h2 : st₂ = afterJustification P ACP st σ := rfl
-  have ht : st₂.tree = st.tree := by unfold Store.tree; rw [h2, hb]
+  have ht : st₂.tree = st.tree := tree_congr hb
   rw [show st₂.blocks σ.F = some X by rw [h2, hb, hX]]
   dsimp only
   rw [ite_eq_left ⟨by rw [Store.Anc, ht, h2, hF]; exact hFX, by rw [h2, hF]; exact hne,
@@ -357,8 +357,7 @@ viable descendant stays viable. So the four tests pass and `Σ.F` moves to `X`. 
 theorem cache_acceptance : CacheAcceptance P ACP := by
   intro st B X hB hlt hX hXB hFX hne hJ hV
   obtain ⟨hb, hσ, -, hm, hj⟩ := afterJustification_eq st (st.σ B.root)
-  have ht : (afterJustification P ACP st (st.σ B.root)).tree = st.tree := by
-    unfold Store.tree; rw [hb]
+  have ht : (afterJustification P ACP st (st.σ B.root)).tree = st.tree := tree_congr hb
   have hV' : (afterJustification P ACP st (st.σ B.root)).HasViableDescendant X := by
     by_cases hle : st.hmax ≤ (st.σ B.root).h
     · rw [Nat.max_eq_right hle] at hm

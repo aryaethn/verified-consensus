@@ -116,12 +116,8 @@ private theorem tracks_createAtt {Λ Λ' : Record} {atts : List (Att n)} {v : Fi
     {σe : ChainState n} {a : Att n} (hΛ : Tracks Λ atts)
     (hσ : σe.hj < σe.h ∧ ∀ p ∈ σe.pending, p.1 < σe.h)
     (h : Λ.createAtt v σe = some (a, Λ')) : Tracks Λ' (a :: atts) := by
-  unfold createAtt at h
-  split at h
-  · cases h
-  rename_i hc Tc τ hhp
-  cases h
-  obtain ⟨rfl, rfl, hlock, hne, -, htgt⟩ := heightPair_some hhp
+  obtain ⟨v', hc, Tc, τ, fp⟩ := a
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, hlock, hne, -, htgt⟩ := createAtt_some h
   have hfin := fun p (hp : p ∈ (Λ.finalityPair σe).toList) =>
     finalityPair_spec hσ (Option.mem_toList.1 hp)
   generalize Λ.finalityPair σe = fp at *

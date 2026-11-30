@@ -153,7 +153,7 @@ theorem accepted_replay_finalized_cached {P : Params} {ACP : Type} {acp₀ : ACP
     rw [heq]; exact (Goldilocks.Store.updateFinality_spec ins σ).1
   have hs : post.σ = ins.σ := by
     rw [heq]; exact (Goldilocks.Store.updateFinality_spec ins σ).2.1
-  have ht : post.tree = ins.tree := by unfold Goldilocks.Store.tree; rw [hb]
+  have ht : post.tree = ins.tree := Goldilocks.Store.tree_congr hb
   have hB : B ∈ post.tree := by
     change post.blocks B.root = some B
     rw [hb]; simp [ins]
@@ -236,9 +236,8 @@ theorem accepted_replay_finalized_cached {P : Params} {ACP : Type} {acp₀ : ACP
     (by change Anc ins.tree pre.F X; rw [← ht]; exact hFX') he hafter hv
   rw [show ins.σ B.root = σ by simp [ins]] at hc
   have hF : post.F = (ins.updateFinality σ).F := by rw [heq]
-  have htree : (ins.updateFinality σ).tree = post.tree := by
-    unfold Goldilocks.Store.tree
-    rw [(Goldilocks.Store.updateFinality_spec ins σ).1, ← hb]
+  have htree : (ins.updateFinality σ).tree = post.tree :=
+    Goldilocks.Store.tree_congr ((Goldilocks.Store.updateFinality_spec ins σ).1.trans hb.symm)
   change Anc (ins.updateFinality σ).tree X (ins.updateFinality σ).F at hc
   rw [htree, ← hF] at hc
   exact hc.mono sub

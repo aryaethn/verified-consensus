@@ -78,13 +78,6 @@ namespace Store
 
 variable {P : Params}
 
-/-- `height_pair` names the input's height and entry. -/
-theorem heightPair_eq {Λ : FG.Record} {hc Tc h T : Nat} {τ : Bool}
-    (hp : Λ.heightPair hc Tc = some (h, T, τ)) : h = hc ∧ T = Tc := by
-  unfold FG.Record.heightPair at hp
-  split_ifs at hp <;> simp only [Option.some.injEq, Prod.mk.injEq] at hp <;>
-    exact ⟨hp.1.symm, hp.2.1.symm⟩
-
 /-- The attestation that `create_attestation` makes has the height and entry of its input. -/
 theorem createAtt_eq {Λ Λ' : FG.Record} {v : Fin P.n} {σe : ChainState P.n} {a : Att P.n}
     (h : Λ.createAtt v σe = some (a, Λ')) : a.h = σe.h ∧ a.T = σe.Th := by

@@ -13,6 +13,11 @@ namespace Consensus.Goldilocks.Store
 
 variable {P : Params} {ACP : Type}
 
+/-- Stores with the same block table have the same tree. -/
+theorem tree_congr {st st' : Store P ACP} (h : st'.blocks = st.blocks) : st'.tree = st.tree := by
+  unfold tree
+  rw [h]
+
 theorem onAttestation_eq (st : Store P ACP) (a : FG.Att P.n) :
     ∃ atts, st.onAttestation a = { st with atts := atts } := by
   unfold onAttestation

@@ -36,8 +36,8 @@ private theorem onBlock_F {P : Params} {ACP : Type} {st st' : Store P ACP}
               σ := Function.update st.σ B.root σ' }
   obtain ⟨atts, he⟩ := addAtts_eq (updateFinality st₁ σ') B.fgPayload
   obtain ⟨hb, hσ, -, -, -, hF⟩ := updateFinality_spec st₁ σ'
-  have ht : ({ updateFinality st₁ σ' with atts := atts } : Store P ACP).tree = st₁.tree := by
-    simp only [tree, hb]
+  have ht : ({ updateFinality st₁ σ' with atts := atts } : Store P ACP).tree = st₁.tree :=
+    tree_congr hb
   have h₁ : st₁.σ B.root = σ' := Function.update_self ..
   rw [he, Store.Anc, ht]
   simp only [hb, hσ, h₁]

@@ -121,6 +121,11 @@ theorem held_mono (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) {
       rw [he, h1, h2]
       exact ih
 
+/-- An honest node's store tree only grows along its run. -/
+theorem store_tree_mono (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H) {k m : Nat}
+    (hkm : k ≤ m) : (tr.store y k).tree ⊆ (tr.store y m).tree :=
+  fun _ hB => (held_mono hr hy hkm hB).1
+
 /-- An attestation in the pool of an honest node was processed by it at an earlier cut. -/
 theorem pool_processed (hr : FGLocalRun acp₀ H U tr) {y : Fin P.n} (hy : y ∈ H)
     (m : Nat) : ∀ a ∈ (tr.store y m).atts, ∃ k < m, tr.ProcessAt y k a := by

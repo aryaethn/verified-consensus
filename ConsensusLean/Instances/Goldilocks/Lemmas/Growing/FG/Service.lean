@@ -137,8 +137,8 @@ theorem coverage (P : Params) (ACP : Type) : Coverage P ACP := by
   obtain ⟨Z, hZt, hZB, hF, -⟩ := hZ a₁ p₁ i₁ Bs₁ Pr₁ R₁ hw₁
   have hX₁ : X ∈ (tr.store p₁ (i₁ + 1)).tree := by
     have hw' := hw₁.upTo hr
-    simpa only [FGTrace.store, Store.tree, Set.mem_ofPred_eq, hs₁ (i₁ + 1) le_rfl] using
-      (Store.held_mono r₁ hw₁.proposal.1 (Nat.le_succ i₁) hw'.entry.1).1
+    simpa only [FGTrace.store, hs₁ (i₁ + 1) le_rfl] using
+      Store.store_tree_mono r₁ hw₁.proposal.1 (Nat.le_succ i₁) hw'.entry.1
   have transfer := fun {A B} (h : (tr.store p (i + 1)).Anc A B)
       (hB : B ∈ (tr.store p₁ (i₁ + 1)).tree) =>
     anc_transfer hr (hr.time_nonneg i) (hr.time_nonneg i₁) hw.proposal.1 hw₁.proposal.1
@@ -152,8 +152,8 @@ theorem coverage (P : Params) (ACP : Type) : Coverage P ACP := by
     intro B hB
     have hB' : B ∈ (FGTrace.store (tr.upTo (tr.time i)) p i).tree := by
       simpa only [FGTrace.store, hs₀ i (by omega)] using hB
-    simpa only [FGTrace.store, Store.tree, Set.mem_ofPred_eq, hs₀ (i + 1) le_rfl] using
-      (Store.held_mono r₀ hw.proposal.1 (Nat.le_succ i) hB').1
+    simpa only [FGTrace.store, hs₀ (i + 1) le_rfl] using
+      Store.store_tree_mono r₀ hw.proposal.1 (Nat.le_succ i) hB'
   refine ⟨Z, hZt, hZB, ?_, T, hTt, hF.symm, transfer hT₁T' hTt⟩
   have := (Goldilocks.Anc.slot_le coh₁ hZB).1
   have := (Goldilocks.Anc.slot_le coh₀ hXB).1

@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.AsChainShape
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Handlers
 
 public section
 
@@ -214,8 +215,8 @@ private theorem foldl_onAttestation (l : List (FG.Att sp.n))
     obtain ⟨atts, h⟩ := ih (Node.onAttestation n a).1
     refine ⟨atts, ?_⟩
     rw [List.foldl_cons, h]
-    simp only [Node.onAttestation, Store.onAttestation]
-    split <;> rfl
+    obtain ⟨_, he⟩ := Store.onAttestation_eq n.fg a
+    simp only [Node.onAttestation, he]
 
 /-- The flush of a batch poll: every held attestation processed by the own `on_attestation`,
 oldest first, and `held` emptied. -/

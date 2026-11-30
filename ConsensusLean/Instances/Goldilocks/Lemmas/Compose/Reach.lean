@@ -7,6 +7,9 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Handlers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Invariants
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Entry
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.ClientStep
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.FinalityPair
+import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Entries
 
 public section
 
@@ -160,70 +163,21 @@ private theorem run_append (v : Fin P.n) :
       rw [ih Λ₁ σe a Λ' h]
       simp
 
-/-- The result of the `finality_pair` scan is an element of the scanned list (or nothing). -/
-private theorem foldl_pair_mem {Q : Nat × Nat → Prop} :
-    ∀ (l : List (Nat × Nat)) (acc : Option (Nat × Nat)), (∀ r, acc = some r → Q r) →
-      (∀ p ∈ l, Q p) → ∀ r, l.foldl (fun acc p => match acc with
-        | none => some p
-        | some r => if r.1 < p.1 then some p else some r) acc = some r → Q r := by
-  intro l
-  induction l with
-  | nil => exact fun acc h _ r hr => h r hr
-  | cons p l ih =>
-    intro acc hacc hl r hr
-    refine ih _ (fun r' hr' => ?_) (fun q hq => hl q (List.mem_cons_of_mem _ hq)) r hr
-    cases acc with
-    | none => cases hr'; exact hl p List.mem_cons_self
-    | some r₀ =>
-      dsimp only at hr'
-      split_ifs at hr' with hlt
-      · cases hr'; exact hl p List.mem_cons_self
-      · cases hr'; exact hacc _ rfl
-
 /-- `create_attestation` at an entry state with the chain invariants (`1 ≤ h`, `h_j < h`, the
 pending pairs below `h`) signs a well-formed attestation. -/
 theorem createAtt_wellFormed {Λ Λ' : FG.Record} {v : Fin P.n} {σe : FG.ChainState P.n}
     {a : FG.Att P.n} (h1 : 1 ≤ σe.h) (h2 : σe.hj < σe.h) (h3 : ∀ p ∈ σe.pending, p.1 < σe.h)
     (h : Λ.createAtt v σe = some (a, Λ')) : a.WellFormed := by
-  unfold FG.Record.createAtt at h
-  split at h
-  · cases h
-  rename_i hh T τ hhp
-  have hh' : hh = σe.h := by
-    unfold FG.Record.heightPair at hhp
-    split_ifs at hhp <;> cases hhp <;> rfl
-  cases h
-  subst hh'
-  refine ⟨h1, fun p hp => ?_⟩
-  unfold FG.Record.finalityPair at hp
-  split_ifs at hp
-  · simp only [Option.toList_some, List.mem_singleton] at hp
-    subst hp
-    exact h2
-  · simp at hp
-  · rcases hf : (σe.pending.filter (fun p => decide (Λ.permits p.1 p.2))).foldl _ none with _ | r
-    · rw [hf] at hp; simp at hp
-    · rw [hf] at hp
-      simp only [Option.toList_some, List.mem_singleton] at hp
-      subst hp
-      exact foldl_pair_mem (Q := fun p => p.1 < σe.h) _ none (fun _ h => by cases h)
-        (fun q hq => h3 q (List.mem_filter.1 hq).1) _ hf
-
-/-- The attestations of `addAtts` are the old ones or the added ones. -/
-private theorem mem_addAtts {fg : Store P A.Payload} {l : List (FG.Att P.n)} {a : FG.Att P.n}
-    (h : a ∈ (fg.addAtts l).atts) : a ∈ fg.atts ∨ a ∈ l := by
-  induction l generalizing fg with
-  | nil => exact Or.inl h
-  | cons b l ih =>
-    rw [Store.addAtts, List.foldl_cons, ← Store.addAtts] at h
-    rcases ih h with h | h
-    · unfold Store.onAttestation at h
-      split_ifs at h
-      · exact Or.inl h
-      · rcases List.mem_append.1 h with h | h
-        · exact Or.inl h
-        · exact Or.inr (List.mem_singleton.1 h ▸ List.mem_cons_self)
-    · exact Or.inr (List.mem_cons_of_mem _ h)
+  obtain ⟨-, -, hh, -, hf, -⟩ := FG.Record.createAtt_some h
+  refine ⟨hh ▸ h1, fun p hp => ?_⟩
+  rw [hh]
+  have hp' := hf.symm.trans (Option.mem_toList.1 hp)
+  unfold FG.Record.finalityPair at hp'
+  split_ifs at hp'
+  · cases hp'; exact h2
+  · rcases FG.Record.foldl_newest_mem_or_initial hp' with h | h
+    · cases h
+    · exact h3 p (List.mem_filter.1 h).1
 
 private theorem NInv.mono {st : NodeState A} {t t' : Time} (h : NInv dg self s₀ st t)
     (ht : t ≤ t') : NInv dg self s₀ st t' :=
@@ -270,12 +224,9 @@ private theorem NInv.fgAtt {st : NodeState A} {t : Time} (h : NInv dg self s₀ 
     rw [htree, hfr]
     exact hR
   · change b ∈ (st.fg.onAttestation a).atts at hb
-    unfold Store.onAttestation at hb
-    split_ifs at hb
+    rcases (Store.onAttestation_fields st.fg a).2.2 b hb with hb | rfl
     · exact h.wf hq b hb
-    · rcases List.mem_append.1 hb with hb | hb
-      · exact h.wf hq b hb
-      · exact List.mem_singleton.1 hb ▸ hwf hq
+    · exact hwf hq
   · change ∀ X ∈ (st.fg.onAttestation a).tree, X.RootOk dg
     rw [htree]
     exact h.roots hg
@@ -308,7 +259,7 @@ private theorem NInv.onBlock {st : NodeState A} {t : Time} (h : NInv dg self s�
   · change a ∈ fg'.atts at ha
     obtain ⟨pr, σ', h₁, h₂, h₃, h₄, hσ', hfg⟩ := Store.onBlock_eq_some hb
     subst hfg
-    rcases mem_addAtts ha with ha | ha
+    rcases (Store.addAtts_fields _ B.fgPayload).2.2 a ha with ha | ha
     · rw [(Store.updateFinality_spec _ _).2.2.1] at ha
       exact h.wf hq a ha
     · exact ((P.fg.stateTransition_eq_some.1 hσ').1.2 a ha).1
