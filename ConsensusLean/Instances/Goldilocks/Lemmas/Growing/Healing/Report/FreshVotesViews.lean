@@ -127,23 +127,8 @@ theorem proposal_views_agree_before_at
       rw [hes] at hPs' hsup
       obtain rfl := proposal_frame_unique_at hrun hnc hz hdesignated hactual hPs
         (by omega) hy hc.1 hhigh hP' hPs'
-      have hvs : v.slot + 1 = s + 1 := by
-        obtain ⟨d, hd⟩ := hp.2.2
-        have hpayeq : pay = AC.voteViewList (tr.projAC.state z ip) ellp.frame
-            ((sp.slot (tr.time ip) : Int) - 1) ⊤ := by
-          exact AC.acProposal_payload hd
-        have hsi : sp.slot (tr.time ip) = s + 1 := AC.proposal_slot (tr := tr.projAC) hti
-        rw [hpayeq, hsi] at hv
-        simp only [show ((s + 1 : Nat) : Int) - 1 = (s : Int) by omega,
-          AC.voteViewList, AC.ACState.poolAt, Int.toNat_natCast, List.filter_filter,
-          List.mem_filter, List.mem_ite_nil_left, not_lt, Nat.cast_nonneg, true_and,
-          Bool.and_eq_true, decide_eq_true_eq] at hv
-        have hv' : v ∈ ((tr.projAC.upTo (tr.time j)).state z ip).pool s := by
-          simpa only [Trace.upTo_state tr.projAC z
-            (fun q hq => (hrun.time_mono hq.le).trans (hti ▸ hlo))] using hv.1
-        rw [AC.state_pool_slotU sp hSr.toU hS.run.vstart hz' ip s v hv']
       obtain ⟨B', hB', hBr', -⟩ :=
-        hsup v (by rw [AC.declaredSupportVotes, hpay]; exact hv) hvs
+        hsup v (by rw [AC.declaredSupportVotes, hpay]; exact hv)
       rwa [(hrun.toLocalRun.coherent hnc).1 (hPhiP.2 hB) (hPhiY.2 hB') (hBr.trans hBr'.symm)]
     · exact frame_relay_before_at hrun hnc hsvc hcatch hzip hy hnrY hp.1 hc.1 hB
         (by linarith only [hm, hΔ, hts, hlo]) (by rw [hti]; exact not_lt.1 hearly)

@@ -346,8 +346,8 @@ theorem accept_vote {y : Fin (Fintype.card (Fin 5))} (hy : y ∈ H S) {k : Nat}
             (pubOf env) one_le_card).genesisRoot
       · rw [htc.1 hB.1 hgm (hBg.trans rfl)] at hB1
         exact absurd hB1 Nat.zero_ne_one
-      · obtain ⟨-, hBv, hBs, -⟩ := of_twin (tree_twin hy hc13 hB.1 hBg)
-        rw [hBv, hBs, or_self] at hx
+      · obtain ⟨-, hBv, -⟩ := of_twin (tree_twin hy hc13 hB.1 hBg)
+        rw [hBv] at hx
         exact absurd hx List.not_mem_nil
   have hrt : ((tr S).state y (k + 1)).ac.restartTime = ⊥ := by
     rw [← hAC]

@@ -170,7 +170,7 @@ theorem declaredHeadVotes_blk (k : Nat) :
 theorem voteReady_blk {A : ACState sp.n} {Φ : N.Frm} {f k : Nat}
     (h : ChainFrame Φ f (jx (k + 1)) (k + 1)) (hf : f ≤ k)
     (h0 : vote w0 k ∈ A.pool k) (h1 : vote w1 k ∈ A.pool k) : voteReady sp A Φ (k + 1) := by
-  refine ⟨⟨blk (k + 1), h.mem (by omega) le_rfl, blk_slot _, fun x hx _ => ?_⟩, ?_⟩
+  refine ⟨⟨blk (k + 1), h.mem (by omega) le_rfl, blk_slot _, fun x hx => ?_⟩, ?_⟩
   · rw [declaredSupportVotes_blk] at hx
     rcases List.mem_cons.1 hx with rfl | hx
     · exact ⟨blk k, h.mem hf (by omega), rfl, by rw [blk_slot]⟩
@@ -180,7 +180,7 @@ theorem voteReady_blk {A : ACState sp.n} {Φ : N.Frm} {f k : Nat}
     obtain ⟨m, -, -, rfl⟩ := h.eq_of_mem hB
     rw [blk_slot] at hBs
     subst hBs
-    rw [declaredHeadVotes_blk, declaredSupportVotes_blk, or_self] at hx
+    rw [declaredHeadVotes_blk] at hx
     left
     simp only [ACState.poolAt, Int.natCast_nonneg, not_lt.2, ↓reduceIte]
     rcases List.mem_cons.1 hx with rfl | hx

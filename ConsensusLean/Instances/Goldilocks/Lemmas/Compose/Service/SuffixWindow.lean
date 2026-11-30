@@ -570,14 +570,8 @@ private theorem views_agree_before {a₀ κ b : Time}
     by_cases hE : tr.time j < sp.ts ((s' + 1 : Nat) : Int) + sp.Δ
     · obtain ⟨P', hP't, hP's, hsup⟩ := (hready hE).1
       obtain rfl := eq_of_slot hrun hp hP (hΦyU hP't) (hP's.trans hPs.symm)
-      have hxs : x.slot + 1 = s' + 1 := by
-        rw [payload_eq hd, hsi, hcast] at hx
-        simp only [AC.voteViewList, AC.ACState.poolAt, Int.toNat_natCast, List.filter_filter,
-          List.mem_filter, List.mem_ite_nil_left, not_lt, Nat.cast_nonneg, true_and,
-          Bool.and_eq_true, decide_eq_true_eq] at hx
-        rw [AC.state_pool_slotU sp hr.toU hrun.vstart hp i s' x hx.1]
       obtain ⟨H', hH't, hH'r, -⟩ :=
-        hsup x (by rw [AC.declaredSupportVotes, hpay]; exact hx) hxs
+        hsup x (by rw [AC.declaredSupportVotes, hpay]; exact hx)
       rwa [hU.1 (hΦpU hHd) (hΦyU hH't) (hHdr.trans hH'r.symm)]
     · refine relay_mem_window_before hrun hnc hsync.window hsync.caught hp hy (hΦpU hHd) hcy.1 hjb
         (hsync.le_time hj1) hrsy ?_ hFHd

@@ -100,7 +100,7 @@ theorem vote_extends_of_counted_batch {ini} (hrun : AC.ACRun proposer tr H U ini
     (AC.mergedVoteView sp e.readPoint ℓ.frame (s + 1)) (s : Int) (fun B hB =>
         AC.voteDomain_subset_tree hB) hdomA hviab.voteDomain
     hlocks fun X' Cx hCx hp hCxC =>
-      AC.isBest_of_majority hΦ (AC.merged_support_subsetU hr.toU hy hc (s + 1)) (fun B hB =>
+      AC.isBest_of_majority hΦ AC.merged_support_subset (fun B hB =>
           (AC.voteDomain_subset_tree hB.1))
         hsupp hW hcount hCx hp hCxC
   refine ⟨_, hΦU ?_, hhead.symm, Anc.mono hΦU hcore⟩

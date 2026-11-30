@@ -180,11 +180,9 @@ theorem merged_opponents : MergedOpponents sp := by
     Or.inr ⟨x, hs, hxi, hxs, H, hH, hHr, hc⟩
   simp only [mergedVoteView, voteView, voteViewList, View.ofLists, Set.mem_union,
     Set.mem_ofPred_eq, List.mem_filter, decide_eq_true_eq] at hx
-  rcases hx with ⟨⟨hx, -⟩, hres⟩ | ⟨P, hP, hPs, hxP, hxc, hxs', H', hH', hH'r, hH's⟩
+  rcases hx with ⟨⟨hx, -⟩, hres⟩ | ⟨P, hP, hPs, hxP, hxc, H', hH', hH'r, hH's⟩
   · exact hopp (hfs x ((hpool' x).mp hx) (hres.trans (etime_lt_top _)))
-  have hxσ : x.slot = σ := by omega
-  obtain hx' | hx' := merged_declared_backing (Φ := Φ) hxσ
-    (Or.inr ⟨P, hP, hPs, (h.payload P hP).2.1.subset hxP, hxc⟩)
+  obtain hx' | hx' := hheld x (Or.inr ⟨P, hP, hPs, hxc⟩)
   · refine hopp (hfs x hx' ?_)
     exact (resolutionTime_lt_iff h.frame.1).mpr
       ⟨⟨H', hH', hH'r, by omega⟩, lt_top_iff_ne_top.mpr (stamped x hx'),

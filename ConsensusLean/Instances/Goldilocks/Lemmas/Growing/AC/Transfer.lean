@@ -51,7 +51,7 @@ theorem result_transfer {ini} (hrun : ACRun proposer tr H U ini)
     (mergedVoteView sp e.readPoint ℓ.frame (s + 1)) (s : Int)
     (fun B hB => voteDomain_subset_tree hB) hdomA hviab.voteDomain
     (fun L hL => hlocks L hL) fun X' Cx hCx hp hCxC =>
-      isBest_of_majority hΦ (merged_support_subsetU hr.toU hy hc' (s + 1))
+      isBest_of_majority hΦ merged_support_subset
         (fun B hB => voteDomain_subset_tree hB.1)
         (by
           obtain ⟨ℓX, hupd, _, rfl⟩ := hres
@@ -94,7 +94,7 @@ theorem result_transfer_anc {ini} (hrun : ACRun proposer tr H U ini)
     (mergedVoteView sp e.readPoint ℓ.frame (s + 1)) (s : Int)
     (fun B hB => voteDomain_subset_tree hB) hdomA hviab.voteDomain
     (fun L hL => hlocks L hL) fun X' Cx hCx hp hCxD =>
-      isBest_of_majority hΦ (merged_support_subsetU hr.toU hy hc' (s + 1))
+      isBest_of_majority hΦ merged_support_subset
         (fun B hB => voteDomain_subset_tree hB.1)
         (by
           obtain ⟨ℓX, hupd, _, rfl⟩ := hres
@@ -204,7 +204,7 @@ theorem first_transfer_stored
         exact Or.inr ⟨x, hx, hxv, by exact_mod_cast hxs, hxa⟩)
       hhalf hf1 hearlier' hm)
     fun X' Cx hCx hp hCxC =>
-      isBest_of_majority hΦ (merged_support_subsetU hry.localRun.toU hy hc' (s + 1))
+      isBest_of_majority hΦ merged_support_subset
         (fun B hB => voteDomain_subset_tree hB.1) hsupp
         (merged_voters_subsetU hry.localRun.toU hrun.vstart hy hc' hd) hmaj hCx hp
         hCxC

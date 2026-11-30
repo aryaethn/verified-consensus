@@ -125,7 +125,7 @@ theorem next_transfer_of_carryU
           obtain ⟨hvs, j, -, e', hvote, rfl⟩ := hpool v hv hvH
           exact hall _ hvH j e' hvote hvs)
     fun X' Cx hCx hp hCxC =>
-      isBest_of_majority hΦ (merged_support_subsetU hr hy hc (m + 1)) (fun B hB =>
+      isBest_of_majority hΦ merged_support_subset (fun B hB =>
           voteDomain_subset_tree hB.1)
         hsupp hvoters h3 hCx hp hCxC
   refine ⟨_, hΦU ?_, hhead.symm, Anc.mono hΦU hcore⟩
@@ -251,7 +251,7 @@ theorem optimistic_transfer_storedU
         · exact Or.inl h)
       (by omega) hf1 hearlier hm)
     fun X' Cx hCx hp hCxC =>
-      isBest_of_cover hΦ (merged_support_subsetU hr hy hc (s + 1)) (fun B hB =>
+      isBest_of_cover hΦ merged_support_subset (fun B hB =>
           voteDomain_subset_tree hB.1)
         hcover (cover_sdiff_lt h3) hCx hp hCxC
   refine ⟨_, hΦU ?_, hhead.symm, Anc.mono hΦU hcore⟩
@@ -376,7 +376,7 @@ theorem first_transfer_stored_of_poolU
         exact Or.inr ⟨x, hx, hxv, by exact_mod_cast hxs, hxa⟩)
       hhalf hf1 hearlier hm)
     fun X' Cx hCx hp hCxC =>
-      isBest_of_majority hΦ (merged_support_subsetU hr hy hc (s + 1)) (fun B hB =>
+      isBest_of_majority hΦ merged_support_subset (fun B hB =>
           voteDomain_subset_tree hB.1)
         hsupp (merged_voters_subsetU hr hrun.vstart hy hc hd) hmaj hCx hp hCxC
   refine ⟨_, hΦU ?_, hhead.symm, Anc.mono hΦU hcore⟩
