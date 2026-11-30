@@ -132,33 +132,16 @@ theorem fgSource_spec {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : Blk
   split at h
   · exact Or.inl (deepest_mem h).1
   · rename_i D hD
-    cases hf : deepest Φ (toFGCandidates sp A Φ t) with
-    | some C' =>
-      rw [hf] at h
-      cases h
-      exact Or.inl (deepest_mem hf).1
-    | none =>
-      rw [hf] at h
-      cases ha : deepAnchor sp A Φ t with
-      | none => rw [ha] at h; cases h
-      | some a =>
-        rw [ha] at h
-        exact Or.inr ⟨D, a, hD, rfl, rfl, (deepest_mem h).1⟩
+    rcases (Option.orElse_eq_some _ _ _).mp h with hf | ⟨hf, ha⟩
+    · exact Or.inl (deepest_mem hf).1
+    · obtain ⟨a, ha, hc⟩ := Option.bind_eq_some_iff.mp ha
+      exact Or.inr ⟨D, a, hD, ha, hf, (deepest_mem hc).1⟩
 
 /-- With a fast-lock candidate, `ac_to_fg` considers the deepest one, deep sources on or off. -/
 theorem fgSource_of_fast {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : Blk sp.n FGP}
     (h : deepest Φ (toFGCandidates sp A Φ t) = some C) : fgSource sp A Φ t = some C := by
   unfold fgSource
   split <;> simp [h]
-
-/-- The block `ac_to_fg` returns is the block `ac_to_fg` considers. -/
-private theorem fgSource_of_toFG {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}
-    {C : Blk sp.n FGP} (h : (acToFG sp A Φ t).2 = some C) : fgSource sp A Φ t = some C := by
-  rw [acToFG_result] at h
-  by_cases hj : joined sp A t
-  · simpa only [hj, not_true_eq_false, ↓reduceIte] using h
-  · simp only [hj, not_false_eq_true, ↓reduceIte] at h
-    cases h
 
 /-- **The source of a block that `ac_to_fg` returns:** a viable block that is a fast-lock
 candidate, or, with deep sources on (`deepDepth = some D`) and no fast-lock candidate, a deep
@@ -168,11 +151,11 @@ theorem toFG_source {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : Blk s
     C ∈ Φ.viableTree Φ.tree ∧ (C ∈ toFGCandidates sp A Φ t ∨
       ∃ D a, sp.deepDepth = some D ∧ deepAnchor sp A Φ t = some a ∧
         deepest Φ (toFGCandidates sp A Φ t) = none ∧ C ∈ toFGDeepCandidates sp D a A Φ t) := by
-  have hs := fgSource_spec (fgSource_of_toFG h)
-  refine ⟨?_, hs⟩
-  rcases hs with hC | ⟨_, _, _, _, _, hC⟩
-  · exact hC.1
-  · exact hC.1
+  rw [acToFG_result] at h
+  split at h
+  · cases h
+  · have hs := fgSource_spec h
+    exact ⟨hs.elim (fun hC => hC.1) (fun ⟨_, _, _, _, _, hC⟩ => hC.1), hs⟩
 
 /-- A block that `ac_to_fg` returns is viable and at or below the block of a live lock. -/
 theorem toFG_source_below_lock {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}

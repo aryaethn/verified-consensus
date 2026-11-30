@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Service.L
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Regimes.Inclusion
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.ServedRead
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Read
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -46,17 +47,6 @@ theorem ready_proposer_proposes_at
     ⟨hready.1, fun τ h1 h2 => ⟨hready.2 τ h1 h2, h2⟩⟩
   exact ⟨k, P, ⟨((RunTrace.upTo_ownBlockAt tr).1 hP.1).2, hP.2.1, hP.2.2⟩, hk⟩
 
-/-- A node honest at `t ≥ 0` and awake through the catch-up window before `t` is awake and joined
-at `t` (the static `ready_implies_joined` on the prefix through `t`). -/
-private theorem ready_joined_at {ini}
-    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
-    {y : Fin sp.n} {t c : Time} (hy : y ∈ H t) (ht : 0 ≤ t) (hc : 8 * sp.Δ ≤ c + 1)
-    (hawake : ∀ u : Time, max 0 (t - c - 1) ≤ u → u ≤ t → tr.awake y u) :
-    tr.awake y t ∧ tr.JoinedAt y t := by
-  obtain ⟨hw, hj⟩ := Compose.ready_implies_joined_of (hrun.upTo ht) hy ht hc
-    fun u h1 h2 => ⟨hawake u h1 h2, h2⟩
-  exact ⟨hw.1, fun k hk hkt => hj k ((RunTrace.upTo_restartAt tr).2 ⟨hkt, hk⟩) hkt⟩
-
 /-- **A ready reader's record extends a ready proposal** under growing faults: for a proposal `P`
 released at `τ` by a proposer ready at `τ` and honest through its hold, and `y` ready at
 `t ∈ [τ + 6Δ, b]`, the record of `y` after all events at `t`, or its `Σ.F`, extends `P`. -/
@@ -97,7 +87,7 @@ private theorem ready_record_extends_at {ini}
   have hwin : ∀ v, max 0 (u - (14 * sp.Δ - 1) - 1) ≤ v → v ≤ u → tr.awake y v := by
     intro v h₁ h₂
     exact hy.2 v (le_trans (max_le_max le_rfl (by rw [hcu]; linarith)) h₁) (by linarith)
-  have hJ := ready_joined_at hrun hyu hu0 (by linarith) hwin
+  have hJ := Obligations.Growing.ready_implies_joined_at hrun.toLocalRun hyu hu0 (by linarith) hwin
   obtain ⟨k₁, ℓ₁, hupd⟩ := update_of_awake_joined_at hrun hyu hJ.1 hJ.2
   have hk₁ : tr.time k₁ = u := hupd.2.2.1
   have hyk₁ : y ∈ H (tr.time k₁) := hk₁ ▸ hyu

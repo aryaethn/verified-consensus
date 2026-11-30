@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.RunCommittee
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Continuation.Invariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Continuation.LiveAdopt
@@ -186,10 +187,9 @@ theorem continued_include_at (hrun : Growing.GoldilocksRun proposer dg H tr ini)
   have hyu : y ∈ H u := hrun.antitone hut hy.1
   have hcu : Regimes.catchUp sp = 18 * sp.Δ := rfl
   obtain ⟨hJw, hJj⟩ : tr.awake y u ∧ tr.JoinedAt y u := by
-    obtain ⟨hw, hj'⟩ := Compose.ready_implies_joined_of (hrun.upTo hu0) (y := y) hyu (t := u)
-      (c := 14 * sp.Δ - 1) hu0 (by linarith) fun v h₁ h₂ =>
-        ⟨hy.2 v (le_trans (max_le_max le_rfl (by rw [hcu]; linarith)) h₁) (by linarith), h₂⟩
-    exact ⟨hw.1, fun k hk hkt => hj' k ((RunTrace.upTo_restartAt tr).2 ⟨hkt, hk⟩) hkt⟩
+    exact Obligations.Growing.ready_implies_joined_at hrun.toLocalRun hyu hu0
+      (c := 14 * sp.Δ - 1) (by linarith) fun v h₁ _ =>
+        hy.2 v (le_trans (max_le_max le_rfl (by rw [hcu]; linarith)) h₁) (by linarith)
   obtain ⟨k₁, ℓ₁, hupd⟩ := update_of_awake_joined_at hrun hyu hJw hJj
   have hk₁ : tr.time k₁ = u := hupd.2.2.1
   have hyk₁ : y ∈ H (tr.time k₁) := hk₁ ▸ hyu

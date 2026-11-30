@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Regimes
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Service
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.ReadPoint
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Honest
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
@@ -67,29 +68,6 @@ structure OutageReaderGate (tr : GoldilocksTrace sp) (H : Time → Set (Fin sp.n
   view : (AC.latestView sp (tr.state y j).ac (Node.frame (tr.state y j)) t).2 =
     ((slot + 1 : Nat) : Int)
 
-/-- Readiness over a joining window gives joining on the prefix through the read time. -/
-private theorem joined_of_ready
-    {ini} (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
-    {y : Fin sp.n} {t c : Time} (hy : y ∈ H t) (ht : 0 ≤ t)
-    (hc : 8 * sp.Δ ≤ c + 1)
-    (hawake : ∀ u, max 0 (t - c - 1) ≤ u → u ≤ t → tr.awake y u) :
-    tr.JoinedAt y t := by
-  obtain ⟨-, hj⟩ := Compose.ready_implies_joined_of (hrun.upTo ht) hy ht hc
-    fun u h1 h2 => ⟨hawake u h1 h2, h2⟩
-  exact fun k hk hkt => hj k ((RunTrace.upTo_restartAt tr).2 ⟨hkt, hk⟩) hkt
-
-/-- Joining bounds projected restarts on the prefix through the read time. -/
-private theorem restarts_of_joined
-    {ini} (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
-    {y : Fin sp.n} {t : Time} (hy : y ∈ H t) (ht : 0 ≤ t) (hJ : tr.JoinedAt y t) :
-    ∀ k, tr.projAC.RestartAt y k → tr.time k ≤ t →
-      tr.time k ≤ sp.ts ((sp.slot t : Int) - 1) := by
-  have h := ((Compose.joined_projection_from (hrun.upTo ht) hy t).1).mp
-    (joinedAt_upTo hJ)
-  intro k hk hkt
-  rw [RunTrace.upTo_projAC] at h
-  exact h k ((ACTrace.upTo_restartAt (tr := tr.projAC)).2 ⟨hkt, hk⟩) hkt
-
 /-- E0–E4 at an actual strict read, independently of the engine representation. -/
 theorem outage_reader_gate_at
     {ini} (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
@@ -114,10 +92,10 @@ theorem outage_reader_gate_at
     intro v h₁ h₂
     exact hR.2 v (le_trans (max_le_max le_rfl (by rw [hcu] at hc; linarith)) h₁)
       (by linarith)
-  have hyuw := hwin u (max_le hu0 (by linarith)) le_rfl
+  obtain ⟨hyuw, hJu⟩ := Obligations.Growing.ready_implies_joined_at hrun.toLocalRun hyu hu0
+    (by linarith) hwin
   obtain ⟨c₁, x, fgDue, hg⟩ := hrun.tick_of_awake y u hyu hu0 hpub hyuw
   obtain ⟨hc₁, ht₁⟩ := Healing.tick_first_cut hg
-  have hJu := joined_of_ready hrun hyu hu0 (by linarith) hwin
   have hj₁ : AC.joined sp (tr.state y c₁).ac u := by
     have hst : (tr.upTo u).state y c₁ = tr.state y c₁ :=
       RunTrace.upTo_state_of_le hrun.time_mono ht₁.le
@@ -139,9 +117,10 @@ theorem outage_reader_gate_at
     by_contra hh
     have := hrun.time_mono (show j ≤ c₁ by omega)
     linarith
-  have hJt := joined_of_ready hrun hy ht0 (by rw [hcu] at hc; linarith) hR.2
-  have hJt' := restarts_of_joined hrun hy ht0 hJt
-  have hJu' := restarts_of_joined hrun hyu hu0 hJu
+  obtain ⟨-, hJt⟩ := Obligations.Growing.ready_implies_joined_at hrun.toLocalRun hy ht0
+    (by rw [hcu] at hc; linarith) hR.2
+  have hJt' := (Compose.projAC_joinedAt_iff hrun.time_nonneg y t).mp hJt
+  have hJu' := (Compose.projAC_joinedAt_iff hrun.time_nonneg y u).mp hJu
   have hrestarts : ∀ k, tr.projAC.RestartAt y k → tr.time k ≤ t → tr.time k ≤ sp.ts s :=
     fun k hk hkt => (hJu' k hk ((hJt' k hk hkt).trans hle)).trans_eq hslu
   have hview :=

@@ -40,57 +40,18 @@ variable {sp : ACParams}
   {H : Time → Set (Fin sp.n)} {tr : GoldilocksTrace sp} {g ΔF a b : Time}
   {ini : Fin sp.n → (goldilocksNode sp).State}
 
-/-- A restart of a node honest at its cut, by `b`, is no later than `t_{slot ḡ + 1}` when every
-node honest at a time of `[ḡ, b]` is awake then (the argument of `restart_le_before_at`). -/
-private theorem restart_le_of_awake (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg
-      H tr ini)
-    (hawake : ∀ y t, y ∈ H t → gbar g ≤ t → t ≤ b → tr.awake y t)
-    {y : Fin sp.n} {k : Nat} (hy : y ∈ H (tr.time k)) (hk : tr.RestartAt y k)
-    (hkb : tr.time k ≤ b) : tr.time k ≤ sp.ts (sp.slot (gbar g) + 1 : Nat) := by
-  by_contra hlt
-  obtain ⟨u, -, huk, hu, hprev⟩ := hrun.sleep_of_restart y k hy hk
-  have hp₀ : gbar g ≤ sp.ts (sp.slot (gbar g) + 1 : Nat) := by
-    have h := (AC.ts_le_iff_le_slot sp (AC.gbar_nonneg g)
-      ((sp.slot (gbar g) + 1 : Nat) : Int)).not.mpr (by push_cast; omega)
-    exact (not_le.mp h).le
-  by_cases hgu : gbar g ≤ u
-  · exact hu (hawake y u (hrun.antitone huk.le hy) hgu (huk.le.trans hkb))
-  · have htk : sp.ts (sp.slot (gbar g) + 1 : Nat) ≤ tr.time k := (lt_of_not_ge hlt).le
-    have hy' := hrun.antitone htk hy
-    obtain ⟨j, _x, fgDue, hne, hcs, -⟩ := hrun.tick_of_awake y _ hy'
-      ((AC.gbar_nonneg g).trans hp₀)
-      ⟨4 * ((sp.slot (gbar g) + 1 : Nat) : Int), by simp only [ACParams.ts]; ring⟩
-      (hawake y _ hy' hp₀ (htk.trans hkb))
-    obtain ⟨hn, ht, -, -, hl⟩ := hcs 0 (List.length_pos_of_ne_nil hne)
-    simp only [Nat.add_zero] at hn ht hl
-    have hjk : j < k := by
-      by_contra h
-      have := hrun.time_mono (not_lt.mp h)
-      exact hlt (ht ▸ this)
-    have := hprev j hjk ⟨_, hn, hl⟩
-    exact hgu (by linarith)
-
 /-- From `c_z` through `b`, a node honest at `t` is awake and joined at `t`. -/
 private theorem awake_joined_of_awake (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer
       dg H tr ini)
     (hawake : ∀ y t, y ∈ H t → gbar g ≤ t → t ≤ b → tr.awake y t)
     {t : Time} (ht : cutZ sp.toParams g ≤ t) (htb : t ≤ b) {y : Fin sp.n} (hy : y ∈ H t) :
     tr.awake y t ∧ tr.JoinedAt y t := by
-  have hΔ : (0 : Int) < sp.Δ := sp.toParams.hΔ
-  have hgt : gbar g ≤ t := by have := lt_cutZ sp g; linarith
-  have ht0 : 0 ≤ t := (AC.gbar_nonneg g).trans hgt
-  have hst : sp.slot (gbar g) + 3 ≤ sp.slot t := by
-    have h := (AC.ts_le_iff_le_slot sp ht0 ((sp.slot (gbar g) + 3 : Nat) : Int)).mp
-      ((cutZ_eq sp g) ▸ ht)
-    exact_mod_cast h
-  refine ⟨hawake y t hy hgt htb, fun k hk hkt => ?_⟩
-  change 0 < sp.slot t ∧ tr.time k ≤ sp.toParams.slotTime (sp.slot t - 1)
-  have he : sp.toParams.slotTime (sp.slot t - 1) = sp.ts ((sp.slot t - 1 : Nat) : Int) :=
-    sp.slotTime_eq _
-  refine ⟨by omega, (restart_le_of_awake hrun hawake (hrun.antitone hkt hy) hk
-    (hkt.trans htb)).trans ?_⟩
-  rw [he]
-  exact (AC.ts_le_iff sp).mpr (by omega)
+  have hwindow := (lt_cutZ sp g).trans_le ht
+  apply Obligations.Growing.ready_implies_joined_at hrun.toLocalRun hy
+    ((AC.gbar_nonneg g).trans (gbar_le_of_cutZ_le sp ht)) (c := 8 * sp.Δ - 1) (by simp)
+  intro u hu hut
+  exact hawake y u (hrun.antitone hut hy) (by linarith [le_max_right 0 (t - (8 * sp.Δ - 1) - 1)])
+    (hut.trans htb)
 
 /-- **The population count from `c_z` through `b`**: the nodes compromised by `d ∈ [t, b]` are
 fewer than those honest at `d`, awake and joined at `t`. -/

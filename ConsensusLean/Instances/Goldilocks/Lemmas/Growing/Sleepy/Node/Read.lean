@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.ServedRead
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Regimes.Growing
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
@@ -179,10 +180,8 @@ theorem ready_awake_joined_at {ini} (hrun : Growing.GoldilocksRun proposer dg H 
     {y : Fin sp.n}
     {t : Time} (ht0 : 0 ≤ t) (hready : Regimes.Growing.ReadyAt tr H (Regimes.catchUp sp) y t) :
     tr.awake y t ∧ tr.JoinedAt y t := by
-  obtain ⟨hw, hj⟩ := ready_implies_joined_of (hrun.upTo ht0) hready.1 ht0
-    (by simp only [Regimes.catchUp]; linarith [sp.toParams.hΔ])
-    (fun u h1 h2 => ⟨hready.2 u h1 h2, h2⟩)
-  exact ⟨hw.1, fun k hk hkt => hj k ((RunTrace.upTo_restartAt tr).mpr ⟨hkt, hk⟩) hkt⟩
+  exact Obligations.Growing.ready_implies_joined_at hrun.toLocalRun hready.1 ht0
+    (by simp only [Regimes.catchUp]; linarith [sp.toParams.hΔ]) hready.2
 
 /-- **The ready read is the effective record.** At a read point `(j, t)` with `0 ≤ t ≤ b` of a
 node ready at `t` (honest at `t`): when the frame holds the block `R` named by the record,

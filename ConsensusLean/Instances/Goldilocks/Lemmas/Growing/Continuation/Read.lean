@@ -1,4 +1,5 @@
 module
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Read
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.HealedMembers
@@ -395,11 +396,7 @@ theorem seeded_ready_read_record_at (hrun : Growing.GoldilocksRun proposer dg H 
     have h1 := hseed.timing.2.2
     have h2 : sp.ts (r : Nat) ≤ sp.ts L := (AC.ts_le_iff sp).2 (by exact_mod_cast hrL)
     linarith
-  obtain ⟨hw, hj⟩ : tr.awake y t ∧ tr.JoinedAt y t := by
-    obtain ⟨hw, hj⟩ := Compose.ready_implies_joined_of (hrun.upTo ht0) (y := y) hy (t := t)
-      (c := Regimes.catchUp sp) ht0 (by rw [catchUp_eq]; linarith)
-      fun u h1 h2 => ⟨hready.2 u h1 h2, h2⟩
-    exact ⟨hw.1, fun k hk hkt => hj k ((RunTrace.upTo_restartAt tr).2 ⟨hkt, hk⟩) hkt⟩
+  obtain ⟨hw, hj⟩ := ready_awake_joined_at hrun ht0 hready
   have hsync := Healing.Growing.sync_window_at_reset_at hrun hsvc (AC.le_gbar g) ht0
   have hcatch := Healing.Growing.catch_window_at_gbar_at hrun hseed.catchRun ht0
   have hfault := hKB.slotK L t hrL hLt htb hL6.le
