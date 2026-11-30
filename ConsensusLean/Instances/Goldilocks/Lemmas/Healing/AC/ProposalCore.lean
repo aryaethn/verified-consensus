@@ -224,7 +224,8 @@ theorem proposal_supporterU
   have hres : resolutionTime (tr.state x i) ℓ.frame v < ⊤ := by
     apply (resolutionTime_lt_iff hΦ).2
     exact ⟨⟨R, hR, hRr, by omega⟩, hvst, hRr ▸ hbs⟩
-  have hpool : v ∈ (tr.state x i).poolAt (σ : Int) := by simpa only [ACState.poolAt_natCast] using hv
+  have hpool : v ∈ (tr.state x i).poolAt (σ : Int) := by
+    simpa only [ACState.poolAt_natCast] using hv
   refine ⟨hneq, v, ?_, rfl, by simp [hvs], R, hR, hRr, hCR⟩
   exact List.mem_filter.2 ⟨List.mem_filter.2 ⟨hpool, by simpa using hvst⟩, by simpa using hres⟩
 

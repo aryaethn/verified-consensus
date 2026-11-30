@@ -60,8 +60,8 @@ theorem honest_merged_vote_branchU
     exact ⟨j, Nat.lt_succ_iff.1 hj, h⟩
   · -- a declared vote counted for a pool pair of its honest validator: impossible
     exfalso
-    have hx₁ := hpost x _ (by simpa only [ACState.poolAt_natCast] using hx)
-    have hx₂ := hpost x' _ (by simpa only [ACState.poolAt_natCast] using hx')
+    have hx₁ := hpost x _ (by simpa only [Set.mem_ofPred_eq, ACState.poolAt_natCast] using hx)
+    have hx₂ := hpost x' _ (by simpa only [Set.mem_ofPred_eq, ACState.poolAt_natCast] using hx')
     obtain ⟨j, -, e₁, hv₁, rfl⟩ := hrun.honest.pool_vote y hy _ _ _ hx₁ (hxv ▸ hvH)
     obtain ⟨j', -, e₂, hv₂, rfl⟩ := hrun.honest.pool_vote y hy _ _ _ hx₂ (hx'v ▸ hvH)
     rw [hxv] at hv₁

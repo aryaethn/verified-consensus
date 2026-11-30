@@ -85,9 +85,8 @@ theorem latestView_mem {A : AC.ACState sp.n} {Φ : AC.Frm sp.n (List (FG.Att sp.
         (v ∈ A.pool L ∧ A.voteStamp v < ⊤) ∧ AC.resolutionTime A Φ v < ⊤) := by
   simp only [AC.latestView] at hL ⊢
   rw [← hL]
-  simp only [AC.voteView, AC.voteViewList, AC.View.ofLists, AC.ACState.poolAt_natCast, Set.mem_ofPred_eq,
-    List.mem_filter, decide_eq_true_eq,
-    and_assoc, true_and]
+  simp only [AC.voteView, AC.voteViewList, AC.View.ofLists, AC.ACState.poolAt_natCast,
+    Set.mem_ofPred_eq, List.mem_filter, decide_eq_true_eq, and_assoc, true_and]
 
 end Consensus.Goldilocks.Compose
 
