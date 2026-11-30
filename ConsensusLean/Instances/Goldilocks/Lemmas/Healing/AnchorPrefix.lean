@@ -71,26 +71,6 @@ private theorem stored_lock_lt_at_proposal (hrun : GoldilocksRun proposer dg H t
   have hcut := proposal_cut_lt hrun hnc hz hc hcall hti hs1 hxH ⟨hcv, hev⟩ hvs
   clear * - hri hj hcut; omega
 
-/-- The actual proposal start is the current root or a live image of its
-own unlocked locks. No phase or cross-node ancestry is assumed. -/
-private theorem actual_proposal_start_cases {A : AC.ACState sp.n}
-    {Phi : AC.Frm sp.n (List (FG.Att sp.n))} {t : Time}
-    (hPhi : FrameOK Phi)
-    {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)} {pay : Payload sp.n}
-    (hd : (AC.acProposal sp A Phi t).2 = some (d, pay)) :
-    d.start = Phi.F ∨
-      d.start ∈ AC.liveLockBlocks sp
-        (AC.unlock sp A.locks Phi t ((sp.slot t : Int) - 1)
-          (AC.View.ofLists (AC.voteViewList A Phi ((sp.slot t : Int) - 1) ⊤))) Phi t := by
-  obtain ⟨rfl, -⟩ := AC.acProposal_data hd
-  change AC.getAnchor sp _ Phi t = _ ∨ AC.getAnchor sp _ Phi t ∈ _
-  rw [AC.getAnchor_eq_deepest_union hPhi]
-  rcases hD : AC.deepest Phi (AC.liveLockBlocks sp _ Phi t ∪ {Phi.F}) with _ | D
-  · exact Or.inl rfl
-  · rcases (AC.deepest_mem hD).1 with h | h
-    · exact Or.inr h
-    · exact Or.inl (Set.mem_singleton_iff.1 h)
-
 /-- Keep the live preimage before unlock, so its actual writer origin can
 be classified without replacing it by an arbitrary optimistic lock. -/
 private theorem unlocked_live_preimage {Phi : AC.Frm sp.n (List (FG.Att sp.n))}
@@ -136,8 +116,9 @@ theorem actual_proposal_start_live_origin (hrun : GoldilocksRun proposer dg H tr
           B.root = l.block ∧ ell.frame.Anc d.start B := by
   have hr := (Compose.goldilocks_ac_projection_from hrun hnc).localRun
   have hPhi := (AC.frameIn_of_callAt hr hz hc).1
-  rcases actual_proposal_start_cases hPhi hd with hroot | hlock
-  · exact Or.inl hroot
+  obtain ⟨rfl, -⟩ := AC.acProposal_data hd
+  apply Or.imp_right ?_ (AC.getAnchor_mem_union _ _).symm
+  intro hlock
   obtain ⟨l, hl, B, hB, hBr, hlive, hstart⟩ :=
     unlocked_live_preimage hPhi (AC.locksWF_state hr hrun.vstart hz i) hlock
   have hslot : sp.slot (tr.time i) = p := by
@@ -147,7 +128,7 @@ theorem actual_proposal_start_live_origin (hrun : GoldilocksRun proposer dg H tr
   rw [hslot] at hlive
   obtain ⟨l₀, hl₀, hs, -⟩ := (AC.liveLocks_movesBack sp hPhi _ _ ) l hl
   have hold := stored_lock_lt_at_proposal hrun hnc hPK hp hcs2 hz hc hcall hti hl₀
-  exact Or.inr ⟨l, hl, by clear * - hmargin hlive; omega, by clear * - hs hold; omega, B, hB,
+  exact ⟨l, hl, by clear * - hmargin hlive; omega, by clear * - hs hold; omega, B, hB,
     hBr, hstart⟩
 
 /-- Actual pre-unlock live locks have genuine selection origins. Retain

@@ -17,11 +17,6 @@ namespace Consensus.Goldilocks.AC
 
 variable {sp : ACParams} {FGP : Type}
 
-/-- A block below a candidate of `viable_ancestor` is a candidate. -/
-private theorem candidate_of_anc {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) {X B : Blk sp.n FGP}
-    (hXB : Φ.Anc X B) (hB : Φ.AncestorCandidate B) : Φ.AncestorCandidate X :=
-  Frame.ancestorCandidate_of_anc hΦ hXB hB
-
 /-- The unlock target of an unlock target is itself. -/
 private theorem unlockTarget_idem {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) (V : View sp.n) (s : Int)
     {B : Blk sp.n FGP} (hB : B ∈ Φ.tree) :
@@ -48,7 +43,7 @@ private theorem unlock_fixed {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ) (L : Set Loc
   split_ifs with hlt
   · obtain ⟨hTt, hTB⟩ := unlockTarget_anc sp hΦ V s hB
     exact ⟨_, hTt, rfl, hlive, Frame.viableAncestor_self_of_candidate hΦ
-      (candidate_of_anc hΦ hTB hcand), fun _ => unlockTarget_idem hΦ V s hB⟩
+      (Frame.ancestorCandidate_of_anc hΦ hTB hcand), fun _ => unlockTarget_idem hΦ V s hB⟩
   · exact ⟨_, hB, rfl, hlive, Frame.viableAncestor_self_of_candidate hΦ hcand,
       fun h => absurd h hlt⟩
 

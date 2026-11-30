@@ -249,19 +249,11 @@ theorem stamp_origin {ini} (h : ACLocalRun (AC.goldilocksAC sp FGP) H U tr ini)
 `fc_root` or the deepest live lock block, a candidate at least as deep as `fc_root`. -/
 theorem getAnchor_viable {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) (A : AC.ACState sp.n) (t : Time)
     (hfc : Φ.F ∈ Φ.viableTree Φ.tree) : AC.getAnchor sp A Φ t ∈ Φ.viableTree Φ.tree := by
-  rw [AC.getAnchor_eq_deepest_union hΦ]
-  rcases hD : AC.deepest Φ (AC.liveLockBlocks sp A.locks Φ t ∪ {Φ.F}) with _ | D
-  · exact hfc
-  · obtain ⟨hDS, hmax⟩ := AC.deepest_mem hD
-    change D ∈ Φ.viableTree Φ.tree
-    by_cases he : D = Φ.F
-    · exact he ▸ hfc
-    rcases hDS with hDl | hDf
-    · rcases AC.liveLockBlock_candidate hΦ hDl with h | h
-      · exact h
-      · have h1 := AC.depth_lt_of_anc hΦ h he hΦ.rooted.1
-        rcases hmax Φ.F (Or.inr rfl) (Ne.symm he) with h2 | ⟨h2, -⟩ <;> omega
-    · exact absurd (Set.mem_singleton_iff.1 hDf) he
+  rcases AC.getAnchor_mem_union (Φ := Φ) A t with hl | hF
+  · rcases AC.liveLockBlock_candidate hΦ hl with hv | ha
+    · exact hv
+    · exact (Anc.antisymm hΦ.coherent ha (AC.finalized_anc_getAnchor hΦ A t)) ▸ hfc
+  · exact (Set.mem_singleton_iff.mp hF) ▸ hfc
 
 /-- **The parent of an honest proposal is a viable head** of the proposer's frame when `fc_root`
 has a viable head above it (requirement 1: the walk starts at the anchor, in the viable tree), for

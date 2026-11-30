@@ -48,6 +48,7 @@ variable {sp : ACParams}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Set (Fin sp.n)}
   {tr : GoldilocksTrace sp} {ΔF : Time} {proposer : Nat → Fin sp.n}
 
+set_option linter.unusedVariables false in -- Anchor membership does not need the frame premise.
 /-- Post-GST head support for the actual record. Only the current view's votes and
 participation are needed; historical record recency and anchor compatibility are supplied
 separately. The live-lock arm requires no majority or service before GST. -/
@@ -55,16 +56,8 @@ theorem anchor_compatible_of_live_candidates
     {A : AC.ACState sp.n} {Φ : AC.Frm sp.n (List (FG.Att sp.n))} (hΦ : FrameOK Φ)
     {t : Time} {R : AC.Blk sp.n (List (FG.Att sp.n))}
     (hcomp : ∀ X ∈ AC.liveLockBlocks sp A.locks Φ t ∪ {Φ.F}, Compatible Φ.tree X R) :
-    Compatible Φ.tree (AC.getAnchor sp A Φ t) R := by
-  have hsub : AC.liveLockBlocks sp A.locks Φ t ∪ {Φ.F} ⊆ Φ.tree := by
-    rintro X (hX | hX)
-    · exact hX.1
-    · exact (Set.mem_singleton_iff.mp hX) ▸ hΦ.rooted.1
-  obtain ⟨D, hD⟩ := AC.exists_deepest hΦ hsub ⟨Φ.F, Or.inr rfl⟩
-  have ha : AC.getAnchor sp A Φ t = D := by
-    simp only [AC.getAnchor_eq_deepest_union hΦ, hD, Option.getD_some]
-  rw [ha]
-  exact hcomp D (AC.deepest_mem hD).1
+    Compatible Φ.tree (AC.getAnchor sp A Φ t) R :=
+  hcomp _ (AC.getAnchor_mem_union A t)
 
 end Consensus.Goldilocks.Compose
 

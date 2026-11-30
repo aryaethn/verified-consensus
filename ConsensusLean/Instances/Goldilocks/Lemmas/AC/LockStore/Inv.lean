@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ConfirmationLocks
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WriteMode
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
 
 public section
@@ -186,44 +188,30 @@ theorem LockInv.optimistic {A : ACState sp.n} (h : LockInv U A Φ) (t : Time) :
 open Classical in
 private theorem LockInv.update {A : ACState sp.n} (h : LockInv U A Φ) (t : Time) (s : Nat) :
     LockInv U (updateConfirmation sp A Φ t s) Φ := by
-  unfold updateConfirmation
   rcases hC : getConfirmation sp A Φ s with _ | C
-  · exact h.of_eq rfl rfl
-  · dsimp only
-    have hCt := (deepest_mem hC).1.1
-    -- every new lock is on a block of `C`'s path that conflicts with no live lock
-    have hN : ∀ (N : Set (Nat × Bool × Nat)), (∀ p ∈ N, ∃ Y, (Y ∈ confirmationPath sp Φ C ∧
-        ¬ conflictsWithLock sp A.locks Φ t Y) ∧ Y.root = p.1) →
-        ∀ p ∈ N, ∃ Y ∈ Φ.tree, Y.root = p.1 ∧ Φ.Anc Y C ∧ ¬ conflictsWithLock sp A.locks Φ t Y :=
-      fun N hN p hp => by
-        obtain ⟨Y, ⟨⟨hYt, -, hYC⟩, hnc⟩, hYr⟩ := hN p hp
-        exact ⟨Y, hYt, hYr, hYC, hnc⟩
-    split_ifs with hconf
-    · -- vetoed: the record stays; a written path block is below the live lock `C` conflicts with
+  · exact h.of_eq (updateConfirmation_locks_of_none hC)
+      (updateConfirmation_latestConfirmed_of_none hC)
+  · have hw := updateConfirmation_locks_of_some (t := t) hC
+    have path : ∀ p ∈ newLocksM sp (WriteMode.parent sp) A Φ t s C
+        (Function.update A.saved s (some C.root)) A.locks,
+        ∃ Y ∈ Φ.tree, Y.root = p.1 ∧ Φ.Anc Y C ∧ ¬ conflictsWithLock sp A.locks Φ t Y := by
+      intro p hp
+      rcases mem_newLocksM.1 hp with ⟨-, Y, hY, rfl⟩ | ⟨Y, hY, rfl⟩ <;>
+        obtain ⟨⟨⟨ht, -, ha⟩, hv⟩, -⟩ := (deepest_mem hY).1 <;> exact ⟨Y, ht, rfl, ha, hv⟩
+    by_cases hconf : conflictsWithLock sp A.locks Φ t C
+    · refine h.addLocks_below hU hΦ hΦU hw (fun p hp => ?_)
+        (updateConfirmation_latestConfirmed_of_veto hC hconf)
       obtain ⟨L, hL, hCL⟩ := hconf
-      have hLm := (deepest_mem hL).1
-      refine (h.of_eq (A' := { A with saved := Function.update A.saved s (some C.root) }) rfl rfl
-        ).addLocks_below hU hΦ hΦU rfl (fun p hp => ?_) rfl
-      have hp' : ∃ Y, (Y ∈ confirmationPath sp Φ C ∧ ¬ conflictsWithLock sp A.locks Φ t Y) ∧
-          Y.root = p.1 := by
-        rcases hp with ⟨D, hD, rfl⟩ | ⟨D, hD, rfl⟩ <;> exact ⟨D, (deepest_mem hD).1.1, rfl⟩
-      obtain ⟨Y, hYt, hYr, hYC, hnc⟩ :=
-        hN {p} (fun q hq => (Set.mem_singleton_iff.1 hq) ▸ hp') p rfl
-      refine ⟨Y, hYt, hYr, L, hLm, ?_⟩
+      obtain ⟨Y, hYt, hYr, hYC, hnc⟩ := path p hp
+      refine ⟨Y, hYt, hYr, L, (deepest_mem hL).1, ?_⟩
       rcases (show Compatible Φ.tree Y L by by_contra h'; exact hnc ⟨L, hL, h'⟩) with hYL | hLY
       · exact hYL
       · exact absurd (Or.inr (hLY.trans hYC)) hCL
-    · have hconf' : ¬ conflictsWithLock sp A.locks Φ t C := hconf
-      simp only [updateLatestConfirmed_keeps_locks]
-      refine (h.of_eq (A' := { A with saved := Function.update A.saved s (some C.root) }) rfl rfl
-        ).addLocks hU hΦ hΦU hCt hconf' rfl (fun p hp => ?_) ?_
-      · have hp' : ∃ Y, (Y ∈ confirmationPath sp Φ C ∧ ¬ conflictsWithLock sp A.locks Φ t Y) ∧
-            Y.root = p.1 := by
-          rcases hp with ⟨D, hD, rfl⟩ | ⟨D, hD, rfl⟩ <;> exact ⟨D, (deepest_mem hD).1.1, rfl⟩
-        obtain ⟨Y, hYt, hYr, hYC, -⟩ :=
-          hN {p} (fun q hq => (Set.mem_singleton_iff.1 hq) ▸ hp') p rfl
+    · refine h.addLocks hU hΦ hΦU (deepest_mem hC).1.1 hconf hw (fun p hp => ?_) ?_
+      · obtain ⟨Y, hYt, hYr, hYC, -⟩ := path p hp
         exact ⟨Y, hYt, hYr, hYC⟩
-      · unfold updateLatestConfirmed; split_ifs <;> rfl
+      · rw [updateConfirmation_latestConfirmed_of_some hC hconf]
+        unfold updateLatestConfirmed; split_ifs <;> rfl
 
 private theorem LockInv.tryVote {A : ACState sp.n} (h : LockInv U A Φ) (x : Fin sp.n)
     (t : Time) : LockInv U (AC.tryVote sp x A Φ t).1 Φ := by
@@ -307,10 +295,10 @@ the anchor of a state with the lock invariant, whose block stamps are those of t
 `try_vote` leaves. -/
 private def EmitOK (U : Set (Blk sp.n FGP)) (Φ : Frm sp.n FGP) (t : Time) (post : ACState sp.n)
     (es : List (Em sp FGP)) : Prop :=
-  ∀ e ∈ es, ∀ d, e.head = some d → ∃ (A₁ : ACState sp.n) (V : View sp.n) (σ : Int),
-    LockInv U A₁ Φ ∧ A₁.blockStamp = post.blockStamp ∧
-    d = ⟨getHead sp A₁ Φ t (Φ.viableTree (voteDomain sp A₁ Φ (sp.slot t))) V σ,
-      getAnchor sp A₁ Φ t, voteDomain sp A₁ Φ (sp.slot t)⟩
+  ∀ e ∈ es, LockInv U e.readPoint Φ ∧ e.readPoint.blockStamp = post.blockStamp ∧
+    ∀ d, e.head = some d → ∃ (V : View sp.n) (σ : Int),
+      d = ⟨getHead sp e.readPoint Φ t (Φ.viableTree (voteDomain sp e.readPoint Φ (sp.slot t))) V σ,
+        getAnchor sp e.readPoint Φ t, voteDomain sp e.readPoint Φ (sp.slot t)⟩
 
 include hU hΦ hΦU
 
@@ -329,8 +317,42 @@ private theorem LockInv.tryVote_emits {A : ACState sp.n} (h : LockInv U A Φ) (x
   · simp [EmitOK]
   · simp only [EmitOK, A₃, h₃, ↓reduceIte, List.mem_singleton, forall_eq, Option.some.injEq,
       forall_eq']
-    exact ⟨A₁, V, _, hA₁, by rw [optimistic_blockStamp, admitVote_blockStamp], rfl⟩
+    exact ⟨hA₁.of_eq rfl rfl, by rw [optimistic_blockStamp, admitVote_blockStamp], V, _, rfl⟩
   · simp [EmitOK]
+
+private theorem LockInv.emissions {A : ACState sp.n} (h : LockInv U A Φ)
+    (x : Fin sp.n) (t : Time) (ht : 0 ≤ t) (c : (goldilocksAC sp FGP).Call) :
+    EmitOK U Φ t ((goldilocksAC sp FGP).step x A Φ t c).1
+      ((goldilocksAC sp FGP).step x A Φ t c).2 := by
+  cases c with
+  | tick =>
+    change EmitOK U Φ t (acOnTick sp x A Φ t).1 (acOnTick sp x A Φ t).2
+    unfold acOnTick
+    dsimp only
+    split
+    · simp only [EmitOK, List.not_mem_nil, IsEmpty.forall_iff, implies_true]
+    · split
+      · split <;> dsimp only
+        · intro e he
+          obtain ⟨hi, hs, hd⟩ := h.tryVote_emits hU hΦ hΦU x t e he
+          exact ⟨hi, hs.trans (update_blockStamp _ _ _ _).symm, hd⟩
+        · simp only [EmitOK, List.not_mem_nil, IsEmpty.forall_iff, implies_true]
+      · split <;> dsimp only
+        · exact h.tryVote_emits hU hΦ hΦU x t
+        · simp only [EmitOK, List.not_mem_nil, IsEmpty.forall_iff, implies_true]
+  | proposal => simp [EmitOK, ACInterface.step]
+  | toFG => simp [EmitOK, ACInterface.step]
+  | message m =>
+    exact LockInv.tryVote_emits hU hΦ hΦU (LockInv.optimistic hU hΦ hΦU
+      (h.of_eq (admitVote_keeps_locks _ _ _).1 (admitVote_keeps_locks _ _ _).2) _) _ _
+  | block B =>
+    exact LockInv.tryVote_emits hU hΦ hΦU (LockInv.optimistic hU hΦ hΦU
+      (h.of_eq (blockReceipt_keeps_locks _ _ _).1 (blockReceipt_keeps_locks _ _ _).2) _) _ _
+  | restart =>
+    intro e he
+    change e ∈ (acRestart sp x A Φ t).2 at he
+    rw [((restart_state sp) FGP x A Φ t hΦ ht).1] at he
+    simp at he
 
 /-- **The emitted duty heads of a call** from a state with the lock invariant at the call's
 frame. -/
@@ -341,54 +363,10 @@ theorem LockInv.step_emits {A : ACState sp.n} (h : LockInv U A Φ)
         A₁.blockStamp = ((goldilocksAC sp FGP).step x A Φ t c).1.blockStamp ∧
         d = ⟨getHead sp A₁ Φ t (Φ.viableTree (voteDomain sp A₁ Φ (sp.slot t))) V σ,
           getAnchor sp A₁ Φ t, voteDomain sp A₁ Φ (sp.slot t)⟩ := by
-  cases c with
-  | tick =>
-    change EmitOK U Φ t (acOnTick sp x A Φ t).1 (acOnTick sp x A Φ t).2
-    unfold acOnTick
-    dsimp only
-    split
-    · simp only [EmitOK, List.not_mem_nil, IsEmpty.forall_iff, implies_true]
-    · split
-      · split <;> dsimp only
-        · intro e he d hd
-          obtain ⟨A₁, V, σ, h1, h2, h3⟩ := h.tryVote_emits hU hΦ hΦU x t e he d hd
-          exact ⟨A₁, V, σ, h1, h2.trans (update_blockStamp _ _ _ _).symm, h3⟩
-        · simp only [EmitOK, List.not_mem_nil, IsEmpty.forall_iff, implies_true]
-      · split <;> dsimp only
-        · exact h.tryVote_emits hU hΦ hΦU x t
-        · simp only [EmitOK, List.not_mem_nil, IsEmpty.forall_iff, implies_true]
-  | proposal => simp [ACInterface.step]
-  | toFG => simp [ACInterface.step]
-  | message m =>
-    exact LockInv.tryVote_emits hU hΦ hΦU (LockInv.optimistic hU hΦ hΦU
-      (h.of_eq (admitVote_keeps_locks _ _ _).1 (admitVote_keeps_locks _ _ _).2) _) _ _
-  | block B =>
-    exact LockInv.tryVote_emits hU hΦ hΦU (LockInv.optimistic hU hΦ hΦU
-      (h.of_eq (blockReceipt_keeps_locks _ _ _).1 (blockReceipt_keeps_locks _ _ _).2) _) _ _
-  | restart =>
-    intro e he
-    change e ∈ (acRestart sp x A Φ t).2 at he
-    rw [((restart_state sp) FGP x A Φ t hΦ ht).1] at he
-    simp at he
-
-private theorem LockInv.tryVote_readPoint {A : ACState sp.n} (h : LockInv U A Φ) (x : Fin sp.n)
-    (t : Time) : ∀ e ∈ (AC.tryVote sp x A Φ t).2, LockInv U e.readPoint Φ := by
-  unfold AC.tryVote
-  lift_lets
-  extract_lets s V A₁ dom H A₂ vote A₃
-  have hA₂ : LockInv U A₂ Φ := by
-    simp only [A₂, A₁]
-    split
-    · exact LockInv.of_eq (h.unlock hU hΦ hΦU _ _ _) rfl rfl
-    · exact LockInv.of_eq h rfl rfl
-  split_ifs with h₁ h₂ h₃
-  · simp
-  · simp
-  · intro e he
-    rw [List.mem_singleton] at he
-    subst he
-    exact hA₂
-  · simp
+  intro e he d hd
+  obtain ⟨hi, hs, hhead⟩ := h.emissions hU hΦ hΦU x t ht c e he
+  obtain ⟨V, σ, hwalk⟩ := hhead d hd
+  exact ⟨e.readPoint, V, σ, hi, hs, hwalk⟩
 
 /-- **The read point of an emission keeps the lock invariant.** Every vote that a call emits from
 a state with the lock invariant at the call's frame reads a state with the invariant: the
@@ -397,29 +375,8 @@ unlocking, with the same record. -/
 theorem LockInv.step_readPoint {A : ACState sp.n}
     (h : LockInv U A Φ) (x : Fin sp.n) (t : Time) (ht : 0 ≤ t)
     (c : (goldilocksAC sp FGP).Call) :
-    ∀ e ∈ ((goldilocksAC sp FGP).step x A Φ t c).2, LockInv U e.readPoint Φ := by
-  cases c with
-  | tick =>
-    change ∀ e ∈ (acOnTick sp x A Φ t).2, LockInv U e.readPoint Φ
-    unfold acOnTick
-    dsimp only
-    split_ifs
-    all_goals first
-      | exact h.tryVote_readPoint hU hΦ hΦU x t
-      | simp
-  | proposal => simp [ACInterface.step]
-  | toFG => simp [ACInterface.step]
-  | message m =>
-    exact LockInv.tryVote_readPoint hU hΦ hΦU (LockInv.optimistic hU hΦ hΦU
-      (h.of_eq (admitVote_keeps_locks _ _ _).1 (admitVote_keeps_locks _ _ _).2) _) _ _
-  | block B =>
-    exact LockInv.tryVote_readPoint hU hΦ hΦU (LockInv.optimistic hU hΦ hΦU
-      (h.of_eq (blockReceipt_keeps_locks _ _ _).1 (blockReceipt_keeps_locks _ _ _).2) _) _ _
-  | restart =>
-    intro e he
-    change e ∈ (acRestart sp x A Φ t).2 at he
-    rw [((restart_state sp) FGP x A Φ t hΦ ht).1] at he
-    simp at he
+    ∀ e ∈ ((goldilocksAC sp FGP).step x A Φ t c).2, LockInv U e.readPoint Φ :=
+  fun e he => (h.emissions hU hΦ hΦU x t ht c e he).1
 
 omit hU hΦ hΦU
 
