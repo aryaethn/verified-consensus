@@ -1,8 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.GenericRun
-public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Node
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Interface
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Reach
+public import ConsensusLean.ProtocolBlocks.Milestones.Statements.Compose.Node
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Interface
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Reach
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section

@@ -90,8 +90,8 @@ theorem LockInv.addLocks (hU : Coherent U) {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ
     intro B hB D hD
     have hEt' := hEt ((Anc.mono hΦU (hΦ.rooted.2 B hB.1)).trans (below B hB))
     exact anc_total hΦ.coherent
-      (anc_tree_of_anc_U hU hΦ hΦU hB.1 (below B hB) hEt')
-      (anc_tree_of_anc_U hU hΦ hΦU hD.1 (below D hD) hEt')
+      (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hB.1 (below B hB) hEt')
+      (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hD.1 (below D hD) hEt')
   obtain ⟨E, hE, hEr, hEt, hlE⟩ := h
   -- a lock of the new set: the live lock of an old one, or of a new one
   have key : ∀ l' ∈ A'.locks, ∀ X ∈ U, X.root = l'.block →
@@ -127,7 +127,8 @@ theorem LockInv.addLocks (hU : Coherent U) {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ
       · -- `C ⪯ X ⪯ E`: then `E` is in the tree and the record does not move
         exfalso
         have hEt' : E ∈ Φ.tree := hEt ((Anc.mono hΦU (hΦ.rooted.2 X hY)).trans hYE)
-        exact hA ⟨E, hEt', hEr, hCY.trans (anc_tree_of_anc_U hU hΦ hΦU hY hYE hEt')⟩
+        exact hA ⟨E, hEt', hEr,
+          hCY.trans (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hY hYE hEt')⟩
       · exact Anc.mono hΦU hYC
     · exact Anc.mono hΦU hYC
 

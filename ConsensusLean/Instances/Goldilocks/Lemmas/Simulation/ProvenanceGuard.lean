@@ -1,12 +1,12 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Interface
-public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.FGSafety
+public import ConsensusLean.ProtocolBlocks.Milestones.Statements.FGSafety
 import ConsensusLean.Lemmas.Model.Protection
 import ConsensusLean.Lemmas.Model.Constant
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Client
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Shape
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Run
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.AttGuard
 
 public section

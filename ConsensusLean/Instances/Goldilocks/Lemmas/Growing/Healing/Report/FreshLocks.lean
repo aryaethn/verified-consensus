@@ -1,5 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshUpdate
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.UnanimousNextCore
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
@@ -66,8 +66,10 @@ theorem no_veto_of_lock_roots_compatible_at
     (hlocks l hl B (hsub (hPhi.2 hB)) hBr)
   apply hconflict
   rcases hcomp with h | h
-  · exact Or.inr (AC.anc_tree_of_anc_U hU hPhi.1 (fun Q hQ => hsub (hPhi.2 hQ)) hLt h hPt)
-  · exact Or.inl (AC.anc_tree_of_anc_U hU hPhi.1 (fun Q hQ => hsub (hPhi.2 hQ)) hPt h hLt)
+  · exact Or.inr
+      (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi.1 (fun Q hQ => hsub (hPhi.2 hQ)) hLt h hPt)
+  · exact Or.inl
+      (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi.1 (fun Q hQ => hsub (hPhi.2 hQ)) hPt h hLt)
 
 end
 
@@ -494,7 +496,8 @@ private theorem next_viable
       linarith) (by rw [hfreeze]; change _ ≤ tr.time j; linarith)
   have hPv : P ∈ AC.voterBlockTree sp e.readPoint ell.frame (u + 1) :=
     ⟨hPt, Or.inl (by simpa only [hs] using hstamp)⟩
-  have hanc := AC.anc_tree_of_anc_U hr.localRun.coherent hPhi hPhiU hPhi.rooted.1 hroot' hPt
+  have hanc :=
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hr.localRun.coherent hPhi hPhiU hPhi.rooted.1 hroot' hPt
   exact ⟨hFP, Frame.mem_viableTree_iff.mpr ⟨hPv, hanc, P, hPv, hv, .refl⟩⟩
 
 private theorem next_votes

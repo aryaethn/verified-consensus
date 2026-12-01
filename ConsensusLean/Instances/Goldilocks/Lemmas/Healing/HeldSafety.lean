@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.HeldChains
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Client
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
 
 public section
 

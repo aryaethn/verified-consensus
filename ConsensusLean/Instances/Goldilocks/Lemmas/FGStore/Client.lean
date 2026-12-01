@@ -1,7 +1,7 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 public import ConsensusLean.Instances.Goldilocks.Spec.FG.Client
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.FinalityPair
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.FinalityPair
 
 public section
 

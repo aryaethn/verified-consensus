@@ -3,7 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Geo
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Records
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Client
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.ServedBase
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.FinalityPair
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.FinalityPair
 
 public section
 

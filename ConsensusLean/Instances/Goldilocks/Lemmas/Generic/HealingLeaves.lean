@@ -2,15 +2,15 @@ module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Model
 public import ConsensusLean.Instances.Goldilocks.Spec.FG.Client
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.ChainRows
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Client
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Quorum
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FGProjection
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Client
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.FinalityPair
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Run
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.FinalityPair
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Retention
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run

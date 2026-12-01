@@ -3,7 +3,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Provenance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Outbox
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
 import ConsensusLean.Lemmas.Problem.Constant

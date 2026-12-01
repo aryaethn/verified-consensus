@@ -9,12 +9,12 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.VoteFrame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Transfer
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameFrozen
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transfer
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Carry
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Honest
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
@@ -79,8 +79,8 @@ private theorem vote_viable_at
     · have hDt : D ∈ ℓ.frame.tree := hD.1
       have hFB := hfB
       have hBt := AC.frame_mem_of_between sp hU hΦ hΦU hDt hBD hFB
-      have hΦBD := AC.anc_tree_of_anc_U hU hΦ hΦU hBt hBD hDt
-      have hΦfB := AC.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 hfB hBt
+      have hΦBD := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hBt hBD hDt
+      have hΦfB := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 hfB hBt
       refine Or.inl (Frame.mem_viableTree_iff.mpr ⟨
         AC.voterBlockTree_ancU hr.toU hrun.vstart hy hcT D hD B hΦBD,
         hΦfB, D, hD, ?_, hΦBD⟩)
@@ -232,7 +232,7 @@ theorem viable_at_vote_of_lo_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp
   · right
     have hFP' : Anc (tr.HonestBlocksAt H) ℓ.frame.F D.P := hFℓ ▸ hFP
     have hPt := AC.frame_mem_of_between sp hU hΦ hΦU hΦ.rooted.1 h hFP'
-    exact AC.anc_tree_of_anc_U hU hΦ hΦU hPt h hΦ.rooted.1
+    exact ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hPt h hΦ.rooted.1
 
 /-- The invariant at the cuts before `i` holds at the cuts before every `k ≤ i`. -/
 theorem OutageLockInv.mono {i k : Nat} (h : OutageLockInv D i) (hk : k ≤ i) :

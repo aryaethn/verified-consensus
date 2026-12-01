@@ -1,7 +1,7 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.ServedBase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
@@ -21,7 +21,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Writer
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastExpiry
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.RecordWrites
@@ -124,7 +124,7 @@ theorem record_step_of {ini} (hrun : GoldilocksRun proposer dg H tr ini) (hnc : 
       rcases hpos₁ with hT | hF
       · rcases hcomp _ _ hE₁ (hΦU hC) hc₁ hCc with h | h
         · exact h
-        · exact absurd ⟨E₁, hT, hE₁r, AC.anc_tree_of_anc_U hU hΦ hΦU hC h hT⟩ hn
+        · exact absurd ⟨E₁, hT, hE₁r, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hC h hT⟩ hn
       · exact hF.trans ((hΦ.rooted.2 C hC).mono hΦU)
     exact ⟨C, hΦU hC, rfl, hEE₁.trans hE₁C, Or.inl hC, hCc⟩
 
@@ -730,8 +730,8 @@ theorem head_support_at {ini} (hrun : GoldilocksRun proposer dg H tr ini) (hnc :
   have hcomp : ∀ X Y, X ∈ Φ.tree → Y ∈ Φ.tree → Ch X → Ch Y →
       Compatible Φ.tree X Y := fun X Y hX hY hXc hYc =>
     (hI.compat _ _ (hΦU hX) (hΦU hY) hXc hYc).imp
-      (fun h => AC.anc_tree_of_anc_U hU hΦ hΦU hX h hY)
-      fun h => AC.anc_tree_of_anc_U hU hΦ hΦU hY h hX
+      (fun h => ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hX h hY)
+      fun h => ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hY h hX
   have hSsub : S ⊆ Φ.tree := fun X hX => (hSc X hX).1
   obtain ⟨D, hD⟩ := AC.exists_deepest hΦ hSsub ⟨Φ.F, Or.inr rfl⟩
   have ha : AC.getAnchor sp (tr.state y i).ac Φ t = D := by

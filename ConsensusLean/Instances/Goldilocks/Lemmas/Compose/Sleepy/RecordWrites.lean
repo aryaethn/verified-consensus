@@ -1,6 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ConfirmationLocks
@@ -22,7 +22,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastExpiry
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.ExpiryFloor
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 import ConsensusLean.Lemmas.Tactic.Linarith

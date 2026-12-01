@@ -81,8 +81,8 @@ theorem frozen_viable_of_anchor_path_at
   have hU := Compose.Growing.honest_blocks_coherent rc hnc
   have hFX := hrootX
   have hXt := AC.frame_mem_of_between sp hU hPhi.1 hPhi.2 hPd.1 hXP hFX
-  have hXPf := AC.anc_tree_of_anc_U hU hPhi.1 hPhi.2 hXt hXP hPd.1
-  have hrootXf := AC.anc_tree_of_anc_U hU hPhi.1 hPhi.2 hPhi.1.rooted.1 hrootX hXt
+  have hXPf := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi.1 hPhi.2 hXt hXP hPd.1
+  have hrootXf := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi.1 hPhi.2 hPhi.1.rooted.1 hrootX hXt
   obtain ⟨Y, hY, hvY, hPY⟩ := Frame.viableTree_witness hP
   exact Frame.mem_viableTree_iff.mpr
     ⟨AC.voterBlockTree_ancU hr.toU rc.vstart hy hc' P hPd X hXPf, hrootXf,

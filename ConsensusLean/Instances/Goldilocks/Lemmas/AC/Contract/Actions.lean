@@ -3,7 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Spec.AC.Actions
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
-import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Tree
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 
 public section
 

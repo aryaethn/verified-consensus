@@ -5,7 +5,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Regimes.Outputs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Regimes.Accountable
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.FGProjection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.FG.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Safety
 
 public section
 

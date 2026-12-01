@@ -1,8 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Records
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Rows
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Quorum
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Transition
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Quorum
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Transition
 
 public section
 

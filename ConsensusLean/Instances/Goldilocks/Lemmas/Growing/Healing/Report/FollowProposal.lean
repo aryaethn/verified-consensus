@@ -1,6 +1,6 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FollowLocal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts

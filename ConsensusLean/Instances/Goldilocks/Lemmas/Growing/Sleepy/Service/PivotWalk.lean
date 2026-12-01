@@ -7,10 +7,10 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Origin
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Cuts
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Cuts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameLabels
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Committee
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -345,8 +345,9 @@ theorem pivot_of {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc 
     rcases Anc.total hU hOQ (Anc.mono hΦpU hsQ) with h | h
     · exact h.trans (Anc.mono hΦpU hsD)
     have hOt := mem_between hU hΦp hΦpU hstart hQt h hOQ
-    exact Anc.mono hΦpU (hmax O ⟨hOt, AC.anc_tree_of_anc_U hU hΦp hΦpU hstart h hOt,
-      AC.anc_tree_of_anc_U hU hΦp hΦpU hOt hOQ hQt, Or.inr hO⟩)
+    exact Anc.mono hΦpU (hmax O ⟨hOt,
+      ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦp hΦpU hstart h hOt,
+      ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦp hΦpU hOt hOQ hQt, Or.inr hO⟩)
   refine ⟨D, hsD, hDQ, hsuf D hDt hsD hDold, fun y j ℓy e hy hcy hjb hes hE => ?_⟩
   obtain ⟨hΦ, hΦU⟩ := frameIn_at hrun hnc hy hcy.1
   have hhead := (castAt_spec_at hrun hnc hy hcy).2.2.2
@@ -367,14 +368,14 @@ theorem pivot_of {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc 
     rwa [hU.1 hHd (hΦU hht) (hHdr.trans hhead)] at hDHd
   rcases hanc D hDt hDQ hDold y j ℓy e hy hcy hjb hes hE with haD | ⟨hDa, haP, hPU⟩
   · have hDt' := mem_between hU hΦ hΦU hat hht haD hDh
-    exact ⟨D, Or.inr ⟨.refl, hDQ⟩, AC.anc_tree_of_anc_U hU hΦ hΦU hat haD hDt',
-      AC.anc_tree_of_anc_U hU hΦ hΦU hDt' hDh hht⟩
+    exact ⟨D, Or.inr ⟨.refl, hDQ⟩, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hat haD hDt',
+      ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hDt' hDh hht⟩
   by_cases haPe : AC.getAnchor sp e.readPoint ℓy.frame (tr.time j) = P
   · exact ⟨P, Or.inl rfl, haPe ▸ .refl, haPe ▸ hah⟩
   have haQ := anc_parent hU haP haPe hPQ (hΦpU hQt)
   have hat' := mem_between hU hΦp hΦpU hDt hQt hDa haQ
-  exact ⟨_, Or.inr ⟨AC.anc_tree_of_anc_U hU hΦp hΦpU hDt hDa hat',
-    AC.anc_tree_of_anc_U hU hΦp hΦpU hat' haQ hQt⟩, .refl, hah⟩
+  exact ⟨_, Or.inr ⟨ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦp hΦpU hDt hDa hat',
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦp hΦpU hat' haQ hQt⟩, .refl, hah⟩
 
 /-- **The pivot** under growing faults. The proposer of slot `s` is honest at `t_s + Δ` (the
 hold), so at its proposal and at every slot-`s` vote. For a voter honest at its vote, the earlier

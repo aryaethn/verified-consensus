@@ -108,8 +108,8 @@ theorem proposal_pivot_of_supports {tr : GoldilocksTrace sp}
     rcases Anc.total hU hOQ (Anc.mono hΦU hsQ) with h | h
     · exact h.trans (Anc.mono hΦU hsD)
     have hOt := Compose.mem_between hU hΦ hΦU hst hQt h hOQ
-    exact Anc.mono hΦU (hmax O ⟨hOt, AC.anc_tree_of_anc_U hU hΦ hΦU hst h hOt,
-      AC.anc_tree_of_anc_U hU hΦ hΦU hOt hOQ hQt, Or.inr hO⟩)
+    exact Anc.mono hΦU (hmax O ⟨hOt, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hst h hOt,
+      ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hOt hOQ hQt, Or.inr hO⟩)
   refine ⟨D, hsD, hDQ, hviable D hDt hsD hDold, fun y j ell e hel => ?_⟩
   obtain ⟨hΨ, hΨU⟩ := hframe y j ell e hel
   have hat := Compose.anchor_tree hΨ e.readPoint (tr.time j)
@@ -129,14 +129,14 @@ theorem proposal_pivot_of_supports {tr : GoldilocksTrace sp}
   rcases hanchor D (hΦU hDt) (hΦU hQt) (Anc.mono hΦU hDQ) hDold y j ell e hel with
     haD | ⟨hDa, haP⟩
   · have hDt' := Compose.mem_between hU hΨ hΨU hat hht haD hDh
-    exact ⟨D, Or.inr ⟨.refl, hDQ⟩, AC.anc_tree_of_anc_U hU hΨ hΨU hat haD hDt',
-      AC.anc_tree_of_anc_U hU hΨ hΨU hDt' hDh hht⟩
+    exact ⟨D, Or.inr ⟨.refl, hDQ⟩, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΨ hΨU hat haD hDt',
+      ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΨ hΨU hDt' hDh hht⟩
   by_cases haPe : AC.getAnchor sp e.readPoint ell.frame (tr.time j) = P
   · exact ⟨P, Or.inl rfl, haPe ▸ .refl, haPe ▸ hah⟩
   have haQ := Compose.anc_parent hU haP haPe hPQ (hΦU hQt)
   have hat' := Compose.mem_between hU hΦ hΦU hDt hQt hDa haQ
-  exact ⟨_, Or.inr ⟨AC.anc_tree_of_anc_U hU hΦ hΦU hDt hDa hat',
-    AC.anc_tree_of_anc_U hU hΦ hΦU hat' haQ hQt⟩, .refl, hah⟩
+  exact ⟨_, Or.inr ⟨ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hDt hDa hat',
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hat' haQ hQt⟩, .refl, hah⟩
 
 end Consensus.Goldilocks.Healing
 

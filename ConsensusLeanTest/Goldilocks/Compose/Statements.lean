@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Node
+public import ConsensusLean.ProtocolBlocks.Milestones.Statements.Compose.Node
 @[expose] public section
 
 /-! # Witnesses for the Goldilocks Compose/AnyAC statements

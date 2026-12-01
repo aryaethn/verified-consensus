@@ -1,11 +1,11 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Arith
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Accountable
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Window
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Service
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Service
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.HeldSafety
 import ConsensusLean.Lemmas.Tactic.Linarith
 

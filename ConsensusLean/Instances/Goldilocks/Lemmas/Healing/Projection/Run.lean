@@ -2,7 +2,7 @@ module
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Projection
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Reach
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Reach
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 

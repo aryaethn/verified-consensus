@@ -81,7 +81,8 @@ theorem optimistic_first_proposal_stored_at {ini : Fin sp.n → ACState sp.n}
       change R.slot ≤ sp.slot (tr.time i₀) at h
       omega
     exact proposal_supporterU hr.toU hry.vstart hx hc' hvs hheld hR hRr hRs
-      (anc_tree_of_anc_U hU hΦ hΦU hV.1 (hBD.trans (Anc.mono hΦXU hDR')) hR) hbs heq
+      (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hV.1
+        (hBD.trans (Anc.mono hΦXU hDR')) hR) hbs heq
   -- counting at the proposal among the slot-`σ` committee: the equivocators are its faulty
   -- members there, the others are outside `SX`
   have hSXK : SX ⊆ K.committee σ := by

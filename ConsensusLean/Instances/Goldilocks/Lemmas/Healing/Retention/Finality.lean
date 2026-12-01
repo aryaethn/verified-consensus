@@ -3,8 +3,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Quorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Rows
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Crossing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Records
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Window
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Service
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Service
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FGProjection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.HeldSafety
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache

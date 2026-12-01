@@ -1,8 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.SleepyLayer1
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Entries
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Client
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FGProjection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Ancestry

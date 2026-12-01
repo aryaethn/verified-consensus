@@ -1,7 +1,7 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+public import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 public import ConsensusLean.Instances.Goldilocks.Spec.AC.ForkChoice
-import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Order
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import Mathlib.Order.Preorder.Finite
 
 public section

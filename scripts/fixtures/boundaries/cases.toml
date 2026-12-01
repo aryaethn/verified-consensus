@@ -1483,3 +1483,67 @@ expose = true
 name = "Main"'''], ['trusted_paths = ["Fx/Init.lean", "Fx/ToMathlib", "Fx/Spec", "Fx/Statements"]',
   'trusted_paths = ["Fx/Init.lean", "Fx/ToMathlib", "Fx/Spec", "Fx/Statements", "Fx/InstG/Spec", "Fx/InstE/Spec"]'],
   ['"Main", "Sol"]', '"Main", "Sol", "InstG.Spec", "InstG.Lemmas", "InstE.Spec"]']]
+
+# Shared protocol lemmas can support instance proofs without entering protected specs.
+[InstanceLemmasReuseProtocolBlocks]
+files."Fx/ProtocolBlocks/Lemmas/F.lean" = "module\npublic import Fx.Spec.A\npublic theorem reuse : True := True.intro\n"
+files."Fx/InstE/Lemmas/L.lean" = "module\npublic import Fx.ProtocolBlocks.Lemmas.F\npublic theorem use : True := reuse\n"
+edit."Fx.lean" = [['public import Fx.Init', "public import Fx.Init\npublic import Fx.ProtocolBlocks.Lemmas.F\npublic import Fx.InstE.Lemmas.L"]]
+edit."boundaries.toml" = [['''[[layer]]
+name = "Main"''', '''[[layer]]
+name = "ProtocolBlocks.Lemmas"
+prefixes = ["Fx.ProtocolBlocks.Lemmas"]
+allow = ["Init", "ToMathlib", "Spec"]
+sorry = true
+[[layer]]
+name = "InstE.Lemmas"
+prefixes = ["Fx.InstE.Lemmas"]
+allow = ["Init", "ToMathlib", "Spec", "ProtocolBlocks.Lemmas"]
+sorry = true
+[[layer]]
+name = "Main"'''], ['"Main", "Sol"]', '"Main", "Sol", "ProtocolBlocks.Lemmas", "InstE.Lemmas"]']]
+
+[InstanceSpecRejectsProtocolBlocks]
+expect = "FAIL[import] Fx.ProtocolBlocks.Lemmas.F (layer ProtocolBlocks.Lemmas) imported by Fx.InstE.Spec.A (layer InstE.Spec)"
+files."Fx/ProtocolBlocks/Lemmas/F.lean" = "module\npublic import Fx.Spec.A\npublic theorem reuse : True := True.intro\n"
+files."Fx/InstE/Spec/A.lean" = "module\npublic import Fx.Spec.A\npublic import Fx.ProtocolBlocks.Lemmas.F\npublic def e : Nat := 0\n"
+edit."Fx.lean" = [['public import Fx.Init', "public import Fx.Init\npublic import Fx.ProtocolBlocks.Lemmas.F\npublic import Fx.InstE.Spec.A"]]
+edit."boundaries.toml" = [['''[[layer]]
+name = "Main"''', '''[[layer]]
+name = "ProtocolBlocks.Lemmas"
+prefixes = ["Fx.ProtocolBlocks.Lemmas"]
+allow = ["Init", "ToMathlib", "Spec"]
+sorry = true
+[[layer]]
+name = "InstE.Spec"
+prefixes = ["Fx.InstE.Spec"]
+allow = ["Init", "ToMathlib", "Spec"]
+protected = true
+expose = true
+[[layer]]
+name = "Main"'''], ['trusted_paths = ["Fx/Init.lean", "Fx/ToMathlib", "Fx/Spec", "Fx/Statements"]',
+  'trusted_paths = ["Fx/Init.lean", "Fx/ToMathlib", "Fx/Spec", "Fx/Statements", "Fx/InstE/Spec"]'],
+  ['"Main", "Sol"]', '"Main", "Sol", "ProtocolBlocks.Lemmas", "InstE.Spec"]']]
+
+# Allow reusable trace truncation without giving shared FG lemmas access to the stock run.
+[ProtocolBlocksRejectStockRun]
+expect = "FAIL[import] Fx.InstG.Run.Stock (layer InstG.Run) imported by Fx.ProtocolBlocks.Lemmas.Growing (layer ProtocolBlocks.Lemmas.Growing)"
+files."Fx/InstG/Run/UpTo.lean" = "module\npublic import Fx.Spec.A\npublic def upTo : Nat := 0\n"
+files."Fx/InstG/Run/Stock.lean" = "module\npublic import Fx.InstG.Run.UpTo\npublic def stock : Nat := upTo\n"
+files."Fx/ProtocolBlocks/Lemmas/Growing.lean" = "module\npublic import Fx.InstG.Run.UpTo\npublic import Fx.InstG.Run.Stock\npublic theorem growing : upTo = stock := by rfl\n"
+edit."Fx.lean" = [['public import Fx.Init', "public import Fx.Init\npublic import Fx.InstG.Run.UpTo\npublic import Fx.InstG.Run.Stock\npublic import Fx.ProtocolBlocks.Lemmas.Growing"]]
+edit."boundaries.toml" = [['''[[layer]]
+name = "Main"''', '''[[layer]]
+name = "InstG.TraceUpTo"
+prefixes = ["Fx.InstG.Run.UpTo"]
+allow = ["Init", "ToMathlib", "Spec"]
+[[layer]]
+name = "InstG.Run"
+prefixes = ["Fx.InstG.Run.Stock"]
+allow = ["Init", "ToMathlib", "Spec", "InstG.TraceUpTo"]
+[[layer]]
+name = "ProtocolBlocks.Lemmas.Growing"
+prefixes = ["Fx.ProtocolBlocks.Lemmas.Growing"]
+allow = ["Init", "ToMathlib", "Spec", "InstG.TraceUpTo"]
+[[layer]]
+name = "Main"'''], ['"Main", "Sol"]', '"Main", "Sol", "InstG.TraceUpTo", "InstG.Run", "ProtocolBlocks.Lemmas.Growing"]']]

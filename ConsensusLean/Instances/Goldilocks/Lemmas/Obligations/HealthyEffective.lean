@@ -73,7 +73,7 @@ private theorem effective_record_update_of_compatible (hU : Coherent U)
       simp only [he, Option.getD_some] at hO
       obtain ⟨hC, hr⟩ := AC.lookup_eq_some he
       exact False.elim (hguard ⟨C, hC, hr,
-        AC.anc_tree_of_anc_U hU hΦ hΦU hD (h.trans hO) hC⟩)
+        ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hD (h.trans hO) hC⟩)
   change Anc U O ((AC.lookup Φ D.root).getD Φ.F)
   cases he : AC.lookup Φ D.root with
   | none => exact False.elim (AC.lookup_eq_none he ⟨D, hD, rfl⟩)

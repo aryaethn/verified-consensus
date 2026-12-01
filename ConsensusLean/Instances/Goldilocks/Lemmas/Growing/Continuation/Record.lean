@@ -6,7 +6,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Read
-import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Order
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section

@@ -227,8 +227,8 @@ theorem seeded_result_not_vetoed
   have hcomp := OnHealedChain.compatible hrun hnc hS.inv.origins_compatible hVc hC
   apply hconf
   rcases hcomp with h | h
-  · exact Or.inr (AC.anc_tree_of_anc_U hU hΦ hHB hV.1 h hCt)
-  · exact Or.inl (AC.anc_tree_of_anc_U hU hΦ hHB hCt h hV.1)
+  · exact Or.inr (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hHB hV.1 h hCt)
+  · exact Or.inl (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hHB hCt h hV.1)
 
 /-- **Every honest update of a slot `s ≥ σ + 1` returns the proposal `P`, not vetoed**, for the
 proposal of slot `s` at `t_s ≥ t₁` by a proposer honest at `t_s + Δ`, through `b ≥ t_s + 6Δ`: every

@@ -407,7 +407,7 @@ theorem batch_proposalU
     obtain rfl : Hd' = Hd := hU.1 hHd' hHd (hHd'r.trans hHdr.symm)
     rw [← hval]
     exact proposal_supporterU hr hrun.vstart hx hc hes hheld hR hRr (hes ▸ hHds)
-      (anc_tree_of_anc_U hU hΦ hΦU hV.1 hBHd hR) hbs
+      (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hV.1 hBHd hR) hbs
       (honest_not_equivocator_proposalU hrun hx i σ ℓ.frame (hval ▸ hw))
   -- the voters are honest slot-`σ` voters or faulty members of the slot-`σ` committee
   have hvoters : voters V.votes ⊆ SX ∪ (K.committee σ ∩ Hᶜ) := by

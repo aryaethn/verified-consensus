@@ -1,6 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 public import ConsensusLeanTest.Goldilocks.AC.GradedLocks
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.AC.Base

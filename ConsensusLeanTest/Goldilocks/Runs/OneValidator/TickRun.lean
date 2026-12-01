@@ -1,7 +1,7 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Trace
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Cuts
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Cuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
 @[expose] public section
 

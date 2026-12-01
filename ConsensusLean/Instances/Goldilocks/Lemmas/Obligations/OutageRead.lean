@@ -48,8 +48,8 @@ theorem late_reader_record_cover
     · obtain ⟨L, hL, hCL⟩ := AC.exists_of_conflictsWithLock hnv
       have hconflict : ¬ Compatible (tr.HonestBlocks H) C L := by
         rintro (h | h)
-        · exact hCL (Or.inl (AC.anc_tree_of_anc_U hr.coherent hΦ hΦU hCt h hL.1))
-        · exact hCL (Or.inr (AC.anc_tree_of_anc_U hr.coherent hΦ hΦU hL.1 h hCt))
+        · exact hCL (Or.inl (ProtocolBlocks.Frame.anc_tree_of_anc_U hr.coherent hΦ hΦU hCt h hL.1))
+        · exact hCL (Or.inr (ProtocolBlocks.Frame.anc_tree_of_anc_U hr.coherent hΦ hΦU hL.1 h hCt))
       have hBL := cover_of_veto hr.coherent hBC (hlocksB L (by simpa only [hst] using hL))
         hconflict
       obtain ⟨Φp, tp, hreach, -, hok⟩ := Compose.pre_reachable hr hy hu.1

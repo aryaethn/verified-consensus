@@ -420,9 +420,9 @@ theorem fast_update_of_compatible_locks_at
   obtain ⟨hΦ, hΦU⟩ := Compose.Growing.frameIn_at hrun hnc hy hu.1
   obtain ⟨⟨hDt, _, _⟩, hDf⟩ := (AC.deepest_mem hfast).1
   have hPt := AC.frame_mem_of_between sp hU hΦ hΦU hDt hPD hFP
-  have hPDf := AC.anc_tree_of_anc_U hU hΦ hΦU hPt hPD hDt
+  have hPDf := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hPt hPD hDt
   exact fast_update_of_unvetoed_at hy hrun hnc hu hconf hPt hPg
-    (AC.anc_tree_of_anc_U hU hΦ hΦU hPt hPC (AC.deepest_mem hconf).1.1)
+    (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hPt hPC (AC.deepest_mem hconf).1.1)
     (no_veto_of_lock_roots_compatible_at hrun hnc hy hu.1 hPt hlocks)
     (hDf.trans (Nat.mul_le_mul_left 2 (Set.ncard_le_ncard
       (AC.supporters_antitone sp _ ell.frame _ _ P D hPDf) (Set.toFinite _))))
@@ -602,7 +602,7 @@ theorem toFG_candidate_of_viable_head_at {K : AC.CommitteeDict sp.n}
       (tr.state y (j + 1)).ac.locks := by
     rw [← Compose.Growing.projAC_state_at hrun hyj1, Trace.state_succ_of_call tr.projAC hu.1]
     exact hl
-  have hPDj : ellj.frame.Anc P D := AC.anc_tree_of_anc_U hU hΦj hΦjU hPj hPD hDt
+  have hPDj : ellj.frame.Anc P D := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦj hΦjU hPj hPD hDt
   have hvaj : ellj.frame.viableAncestor P = P := by rw [hfrj]; exact hvak j le_rfl hji.le
   have hbase : Compose.FastFloorAt tr y (j + 1) P r (r + 2) := by
     have hB := (AC.viableAncestor_anc hΦj hDt).1
@@ -861,7 +861,7 @@ theorem toFG_candidate_pre_within_primed_at' {K : AC.CommitteeDict sp.n}
       rw [Node.frame_eq, Store.toFrame_tree]
       exact fun B hB => ⟨y, k, tr.time k, hrun.time_nonneg k,
         (fun q hq => hrun.time_mono hq.le), hyk, hB.1⟩
-    apply AC.anc_tree_of_anc_U (Compose.Growing.honestBlocksAt_coherent hrun hnc)
+    apply ProtocolBlocks.Frame.anc_tree_of_anc_U (Compose.Growing.honestBlocksAt_coherent hrun hnc)
       hΦ hsubtree hΦ.rooted.1 _ hPt
     rw [Node.frame_eq, Store.toFrame_F]
     exact hFP

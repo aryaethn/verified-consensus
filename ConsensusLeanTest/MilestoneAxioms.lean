@@ -1,8 +1,8 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Proofs.FGSafety.Main
-public import ConsensusLean.Instances.Goldilocks.Proofs.FGStore.Main
+public import ConsensusLean.ProtocolBlocks.Proofs.FGSafety.Main
+public import ConsensusLean.ProtocolBlocks.Proofs.FGStore.Main
 public import ConsensusLean.Instances.Goldilocks.Proofs.ACBase.Main
-public import ConsensusLean.Instances.Goldilocks.Proofs.ComposeAnyAC.Main
+public import ConsensusLean.ProtocolBlocks.Proofs.ComposeAnyAC.Main
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Induction
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.Continuation.Main
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.SleepyGrowth.Main
@@ -28,11 +28,11 @@ set_option linter.style.longLine false
 
 /-- Goldilocks M₁, FG safety. -/
 theorem Consensus.Goldilocks.FG.fGSafety : Consensus.Goldilocks.FG.FGSafety :=
-  Consensus.Goldilocks.FG.fg_safety
+  Consensus.ProtocolBlocks.FG.fg_safety
 
 /-- Goldilocks FGStore, part 1: one FG store. -/
 theorem Consensus.Goldilocks.Store.fGStoreLocal : Consensus.Goldilocks.Store.FGStoreLocal :=
-  Consensus.Goldilocks.Store.fg_store_local
+  Consensus.ProtocolBlocks.Store.fg_store_local
 
 /-- Goldilocks ACBase, the AC interface and the AC's foundations. -/
 theorem Consensus.Goldilocks.AC.aCBase : Consensus.Goldilocks.AC.ACBase :=
@@ -45,12 +45,12 @@ theorem Consensus.Goldilocks.localRunReachable : Consensus.Goldilocks.LocalRunRe
 /-- Goldilocks Compose/AnyAC: the interface statements (C0.1, C0.3), for any AC. -/
 theorem Consensus.Goldilocks.Compose.composeInterfaceStatements :
     Consensus.Goldilocks.Compose.ComposeInterfaceStatements :=
-  Consensus.Goldilocks.Compose.compose_interface_statements
+  Consensus.ProtocolBlocks.Compose.compose_interface_statements
 
 /-- Goldilocks Compose/AnyAC: the node statements (C0.2, C0.4, C0.5), for any AC. -/
 theorem Consensus.Goldilocks.Compose.composeNodeStatements :
     Consensus.Goldilocks.Compose.ComposeNodeStatements :=
-  Consensus.Goldilocks.Compose.compose_node_statements
+  Consensus.ProtocolBlocks.Compose.compose_node_statements
 
 /-! Goldilocks Persist: part 1, the run statements (Compose/Run), and part 2, C1.1 and its
 corollary (Compose/Persist). -/

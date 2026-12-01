@@ -128,8 +128,8 @@ theorem ready_update_selection_of_pool_core_at
     apply AC.not_conflictsWithLock_of_forall
     intro L hL
     rcases hlocks L hL with h | h
-    · exact Or.inr (AC.anc_tree_of_anc_U hU hPhi hPhiU hL.1 h hPt)
-    · exact Or.inl (AC.anc_tree_of_anc_U hU hPhi hPhiU hPt h hL.1)
+    · exact Or.inr (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hPhiU hL.1 h hPt)
+    · exact Or.inl (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hPhiU hPt h hL.1)
   exact ⟨hconf, hnv, hfast, update_selection_of_confirmation_at hrun hnc hy hu hconf hnv⟩
 
 /-- The finite-reset wrapper supplies execution, no collisions, and at the slot-`u` committee

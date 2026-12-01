@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
-import ConsensusLean.Instances.Goldilocks.Lemmas.Frame.Ancestry
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Ancestry
 
 public section
 
@@ -66,9 +66,9 @@ theorem viable_of_frozen_witnesses (hr : Node.LocalRun proposer dg H sg tr ini)
   have hBt : B ∈ st.tree := anc_mem hBW' hWt.1
   have hBΦ : B ∈ (Node.frame (tr.state y i)).tree := ⟨hBt, honest_held_anc hr hfg hy hFB hBt⟩
   have hΦBW : (Node.frame (tr.state y i)).Anc B W :=
-    Frame.anc_tree_of_anc_U hU hΦ hΦU hBΦ hBW hWt
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hBΦ hBW hWt
   have hΦfB : (Node.frame (tr.state y i)).Anc (Node.frame (tr.state y i)).F B :=
-    Frame.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 hFB hBΦ
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 hFB hBΦ
   refine ⟨hTa W hW B hΦBW, hΦfB, ?_⟩
   have hΦs : (Node.frame (tr.state y i)).tree ⊆ st.tree := fun X hX => hX.1
   -- a viable witness above `B`
@@ -91,9 +91,10 @@ theorem viable_of_frozen_witnesses (hr : Node.LocalRun proposer dg H sg tr ini)
     obtain ⟨W', hW', hDW'⟩ := hGW D hD (hFB.trans (hBJ.trans hJDU))
     have hJΦ : st.J ∈ (Node.frame (tr.state y i)).tree := ⟨hJt, hFJ⟩
     have hJT : st.J ∈ T :=
-      hTa W' hW' st.J (Frame.anc_tree_of_anc_U hU hΦ hΦU hJΦ (hJDU.trans hDW') (hTt hW'))
+      hTa W' hW' st.J
+        (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hJΦ (hJDU.trans hDW') (hTt hW'))
     exact ⟨st.J, hJT, ⟨hJt, hFJ, J_viable_of_top hr hfg hf hy hsrc htop⟩,
-      Frame.anc_tree_of_anc_U hU hΦ hΦU hBΦ hBJ hJΦ⟩
+      ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hBΦ hBJ hJΦ⟩
   -- otherwise every witness above `B` at height `≥ h_max − 1` is viable
   have viab : ∀ W', W' ∈ st.tree → st.Anc B W' → st.hmax - 1 ≤ (st.σ W'.root).h →
       st.IsViable W' := by
@@ -112,7 +113,7 @@ theorem viable_of_frozen_witnesses (hr : Node.LocalRun proposer dg H sg tr ini)
     obtain ⟨W', hW', hDW'⟩ := hGW D hD (hFB.trans ((hBE.mono hsU).trans hEDU))
     have hW't := hTt hW'
     have hEW' := honest_held_anc hr hfg hy (hEDU.trans hDW') hW't.1
-    have hΦBW' := Frame.anc_tree_of_anc_U hU hΦ hΦU hBΦ
+    have hΦBW' := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hBΦ
       ((hBE.mono hsU).trans (hEDU.trans hDW')) hW't
     refine head W' hW' hΦBW' (viab W' hW't.1 (Anc.mono hΦs hΦBW') ?_)
     rw [← hEh]

@@ -138,7 +138,7 @@ theorem update_result_extends_origin_at
     have hval := (castAt_spec_at hrun hnc hxj ⟨hcx, hex⟩).1
     exact ⟨honest_pool_not_equivocator_at hrun hnc hd hy (fun _ hk => hm hk.le) s hx,
       e.msg, ⟨hvp, hres⟩, hval, by exact_mod_cast hs, Hd, hHdt, hHdr,
-      AC.anc_tree_of_anc_U hU hΦ hHB hCt hCHd hHdt⟩
+      ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hHB hCt hCHd hHdt⟩
   have hPK : ∀ v ∈ A.pool s, v.val ∈ K.committee s :=
     hKB.hP.1 d y hy c (fun k hk => hm hk.le) s
   have hvot : AC.voters {v | v ∈ A.pool s} ⊆ Hv ∪ (K.committee s ∩ (H d)ᶜ) := by
@@ -314,8 +314,8 @@ theorem cover_gate_veto_above_at
   have hVB' := hVB.mono hHB
   have hnoU : ¬ Compatible (tr.HonestBlocksAt H) D (ℓ.frame.viableAncestor B₀) := by
     rintro (h | h)
-    · exact hconf (Or.inl (AC.anc_tree_of_anc_U hU hΦ hHB hDt h hVt))
-    · exact hconf (Or.inr (AC.anc_tree_of_anc_U hU hΦ hHB hVt h hDt))
+    · exact hconf (Or.inl (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hHB hDt h hVt))
+    · exact hconf (Or.inr (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hHB hVt h hDt))
   have hO : ∀ O, Anc (tr.HonestBlocksAt H) B₀ O → Compatible (tr.HonestBlocksAt H) O D →
       False := by
     intro O hBO h
@@ -425,7 +425,8 @@ theorem cover_gate_veto_above_at
     rcases AC.anc_total hU (hOR.mono hellU) hCHd with hOC | hCO
     · exact (hO O hLO' (Or.inl (hOC.trans hCD'))).elim
     rcases AC.anc_total hU hCO (hVB'.trans hLO') with hCV' | hVC
-    · exact ⟨⟨l, hl, hls', B₀, hB₀, hB₀r, rfl⟩, AC.anc_tree_of_anc_U hU hΦ hHB hCt hCV' hVt⟩
+    · exact ⟨⟨l, hl, hls', B₀, hB₀, hB₀r, rfl⟩,
+        ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hHB hCt hCV' hVt⟩
     · exact (hnoU (Or.inr (hVC.trans hCD'))).elim
 
 /-! ### The armed updates of a holder -/

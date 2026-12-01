@@ -8,7 +8,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves
 import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyFG
 import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyGlue
 import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyTransport
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.SeedCandidacy
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.Laws

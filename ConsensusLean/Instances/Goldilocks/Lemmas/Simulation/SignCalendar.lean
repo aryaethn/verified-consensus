@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Results.Spec.CanonicalTrace
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Model
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Cuts
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Cuts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 
 public section

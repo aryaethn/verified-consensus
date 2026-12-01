@@ -1,9 +1,10 @@
 module
+public import ConsensusLean.ProtocolBlocks.Lemmas.AC.Start
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Premises
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Order
-public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+public import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
+public import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
-import ConsensusLean.Instances.Goldilocks.Lemmas.Frame.Ancestry
+public import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Ancestry
 public import Mathlib.Order.Preorder.Finite
 
 public section
@@ -32,79 +33,6 @@ theorem VoteStart.pool {g : Nat} {s : ACState n} (h : VoteStart g s) (σ : Nat) 
     s.pool σ = [] := by
   obtain ⟨m, rfl⟩ := h
   rfl
-
-/-- An AC run from the start `s₀` is a run of the AC whose initial state is `s₀`: the states
-reachable from `s₀` are the reachable states of `{A with initial := s₀}`. -/
-theorem _root_.Consensus.Goldilocks.ACInterface.reachableAtFrom_iff {P : Params}
-    {A : ACInterface P FGP} {s₀ : A.State} {self : Fin P.n} {U : Set A.Blk} {s : A.State}
-    {Φ : A.Frm} {t : Time} :
-    A.ReachableAtFrom s₀ self U s Φ t ↔
-      ({ A with initial := s₀ } : ACInterface P FGP).ReachableAt self U s Φ t := by
-  constructor
-  · intro h
-    induction h with
-    | init Φ hi hin => exact .init (A := { A with initial := s₀ }) Φ hi hin
-    | step c _ ht hok ih =>
-      cases c with
-      | tick => exact .step (A := { A with initial := s₀ }) .tick ih ht hok
-      | proposal => exact .step (A := { A with initial := s₀ }) .proposal ih ht hok
-      | toFG => exact .step (A := { A with initial := s₀ }) .toFG ih ht hok
-      | message m => exact .step (A := { A with initial := s₀ }) (.message m) ih ht hok
-      | block B => exact .step (A := { A with initial := s₀ }) (.block B) ih ht hok
-      | restart => exact .step (A := { A with initial := s₀ }) .restart ih ht hok
-  · intro h
-    refine ACInterface.ReachableAtFrom.rec (A := { A with initial := s₀ })
-      (motive := fun s Φ t _ => A.ReachableAtFrom s₀ self U s Φ t)
-      (fun Φ hi hin => .init (A := A) Φ hi hin) (fun c _ ht hok ih => ?_) h
-    cases c with
-    | tick => exact .step (A := A) .tick ih ht hok
-    | proposal => exact .step (A := A) .proposal ih ht hok
-    | toFG => exact .step (A := A) .toFG ih ht hok
-    | message m => exact .step (A := A) (.message m) ih ht hok
-    | block B => exact .step (A := A) (.block B) ih ht hok
-    | restart => exact .step (A := A) .restart ih ht hok
-
-/-- A call of `{A with initial := s₀}` as the same call of `A`. -/
-def _root_.Consensus.Goldilocks.ACInterface.Call.ofStart {P : Params} {A : ACInterface P FGP}
-    {s₀ : A.State} : ({ A with initial := s₀ } : ACInterface P FGP).Call → A.Call
-  | .tick => .tick
-  | .proposal => .proposal
-  | .toFG => .toFG
-  | .message m => .message m
-  | .block B => .block B
-  | .restart => .restart
-
-/-- A call of `A` as the same call of `{A with initial := s₀}`. -/
-def _root_.Consensus.Goldilocks.ACInterface.Call.toStart {P : Params} {A : ACInterface P FGP}
-    {s₀ : A.State} : A.Call → ({ A with initial := s₀ } : ACInterface P FGP).Call
-  | .tick => .tick
-  | .proposal => .proposal
-  | .toFG => .toFG
-  | .message m => .message m
-  | .block B => .block B
-  | .restart => .restart
-
-/-- Converting a call of `A` to the same call of `{A with initial := s₀}` and back returns the
-original call. -/
-theorem _root_.Consensus.Goldilocks.ACInterface.Call.ofStart_toStart {P : Params}
-    {A : ACInterface P FGP} {s₀ : A.State} (c : A.Call) : (c.toStart (s₀ := s₀)).ofStart = c := by
-  cases c <;> rfl
-
-/-- The call law of `{A with initial := s₀}` is the call law of `A`. -/
-theorem _root_.Consensus.Goldilocks.ACInterface.callOK_ofStart {P : Params}
-    {A : ACInterface P FGP} {s₀ : A.State} {U : Set A.Blk} {Φ Φ' : A.Frm} {t : Time}
-    {c : ({ A with initial := s₀ } : ACInterface P FGP).Call} :
-    ({ A with initial := s₀ } : ACInterface P FGP).CallOK U Φ t c Φ' ↔
-      A.CallOK U Φ t c.ofStart Φ' := by
-  cases c <;> rfl
-
-/-- A call of `{A with initial := s₀}` steps as the same call of `A`. -/
-theorem _root_.Consensus.Goldilocks.ACInterface.step_ofStart {P : Params}
-    {A : ACInterface P FGP} {s₀ : A.State} {self : Fin P.n} {s : A.State} {Φ : A.Frm} {t : Time}
-    {c : ({ A with initial := s₀ } : ACInterface P FGP).Call} :
-    ({ A with initial := s₀ } : ACInterface P FGP).step self s Φ t c =
-      A.step self s Φ t c.ofStart := by
-  cases c <;> rfl
 
 /-- F.2 (b) for blocks of the AC (`Anc.total`). -/
 theorem anc_total {S : Set (Blk n FGP)} {A A' C : Blk n FGP} (hS : Coherent S)
@@ -154,13 +82,6 @@ theorem inTree_of_resolutionTime_ne_top {A : ACState n} {Φ : Frm n FGP} {v : Vo
 theorem compatible_F {Φ : Frm n FGP} (hΦ : FrameOK Φ) {H : Blk n FGP} (hH : H ∈ Φ.tree) :
     Compatible Φ.tree H Φ.F :=
   Or.inr (hΦ.rooted.2 H hH)
-
-/-- Ancestry inside a coherent `U` between two blocks of a well-formed frame tree contained in
-`U` is ancestry inside the tree. -/
-theorem anc_tree_of_anc_U {U : Set (Blk n FGP)} (hU : Coherent U) {Φ : Frm n FGP}
-    (hΦ : FrameOK Φ) (hΦU : Φ.tree ⊆ U) {B C : Blk n FGP} (hB : B ∈ Φ.tree)
-    (h : Anc U B C) : C ∈ Φ.tree → Φ.Anc B C := by
-  exact Frame.anc_tree_of_anc_U hU hΦ hΦU hB h
 
 section Optimistic
 

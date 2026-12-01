@@ -53,7 +53,7 @@ theorem parent_mem_frame_of_children {U : Set (AC.Blk sp.n (List (FG.Att sp.n)))
     exact hXY
   have hfQ := below _ (hBr.mono hΦU) (hPr.mono hΦU)
   have hQt := AC.frame_mem_of_between sp hU hΦ hΦU hP hQP (hfQ)
-  exact ⟨hQt, AC.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 hfQ hQt⟩
+  exact ⟨hQt, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 hfQ hQt⟩
 
 /-- **An old child stays ineligible.** Let the proposal call at `t_i` (slot `s + 1`) in the
 well-formed frame `Φp` return the duty head `d.head` with the payload `pay`, and let the voter's

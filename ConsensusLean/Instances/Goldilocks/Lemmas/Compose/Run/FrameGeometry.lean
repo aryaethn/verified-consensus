@@ -1,9 +1,9 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Components
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Projection
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CutBase
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Invariants
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.CutBase
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Invariants
 
 public section
 

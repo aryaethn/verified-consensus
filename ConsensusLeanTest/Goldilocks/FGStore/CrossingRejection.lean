@@ -1,6 +1,6 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.FGStore.Service
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Service
+public import ConsensusLean.ProtocolBlocks.Milestones.Statements.FGStore.Service
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Service
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Node.Handlers
 @[expose] public section
 

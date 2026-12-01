@@ -28,7 +28,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameSources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameFrozen
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Cuts
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Cuts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Finality
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Quorum
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.High
@@ -773,7 +773,7 @@ theorem seeded_viable_of (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hn
   have hΦ : FrameOK (Node.frame (tr.state y i)) := frameOK_at hrun ht0 hy hi
   have hΦU : (Node.frame (tr.state y i)).tree ⊆ tr.HonestBlocksAt H :=
     fun X hX => ⟨y, i, t, ht0, hi, hy, hX.1⟩
-  have anc {X Y} := AC.anc_tree_of_anc_U hU hΦ hΦU (B := X) (C := Y)
+  have anc {X Y} := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU (B := X) (C := Y)
   have hsrc := seeded_rows_above_at hrun hnc hseed ht0 (seed_cutZ_le hseed hi hcall) hi hy
   have hcomp : ∀ D l, HealedOrigin tr H g r (r + sp.k - 1) D l b →
       Compatible (tr.HonestBlocksAt H) D C := fun D l hD =>

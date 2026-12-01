@@ -1,5 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.ReadContextDefs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.RecordWriters
@@ -99,7 +99,7 @@ theorem healthy_current_mature_or_anchor_at (D : RepairSchedule tr H proposer dg
   have hfinal : Anc U R (tr.state y n).fg.F →
       Phi.Anc R (AC.getAnchor sp (tr.state y n).ac Phi t) := by
     intro hRF
-    exact (AC.anc_tree_of_anc_U hU hPhi hsub hRm hRF hPhi.rooted.1).trans
+    exact (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hsub hRm hRF hPhi.rooted.1).trans
       hfc
   by_cases hgen : R.root = sp.genesisRoot
   · left

@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Interface
 public import ConsensusLean.Lemmas.Model.Candidates
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Handlers
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Handlers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.EngineSteps
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Outbox

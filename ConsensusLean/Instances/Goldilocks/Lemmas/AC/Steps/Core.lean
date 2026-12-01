@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Ancestry
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 
 public section
@@ -45,8 +46,8 @@ theorem anc_getHead {U : Set (Blk sp.n FGP)} (hU : Coherent U) {Φ : Frm sp.n FG
       (headEligible sp Φ t V σ) Φ.tree.ncard a) := fun h => h.trans (anc_ghost hT _ hat)
   have hcomp : Compatible Φ.tree a C := by
     rcases haS with h | h
-    · exact (hlocks a h).imp (anc_tree_of_anc_U hU hΦ hΦU h.1 · hCt)
-        (anc_tree_of_anc_U hU hΦ hΦU hCt · h.1)
+    · exact (hlocks a h).imp (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU h.1 · hCt)
+        (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hCt · h.1)
     · rw [Set.mem_singleton_iff.1 h]
       exact hviab.imp (fun h => (Frame.mem_viableTree_iff.mp h).2.1) id
   rcases hcomp with haC | hCa

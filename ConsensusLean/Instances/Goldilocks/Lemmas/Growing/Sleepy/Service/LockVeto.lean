@@ -42,8 +42,8 @@ theorem not_conflicts_of_compatible {ini}
     · exact AC.anc_total hcoh h hVB'
     · exact Or.inr (hVB'.trans h)
   rcases hCV with h | h
-  · exact Or.inl (AC.anc_tree_of_anc_U hcoh hΦ hHB hCt h hVt)
-  · exact Or.inr (AC.anc_tree_of_anc_U hcoh hΦ hHB hVt h hCt)
+  · exact Or.inl (ProtocolBlocks.Frame.anc_tree_of_anc_U hcoh hΦ hHB hCt h hVt)
+  · exact Or.inr (ProtocolBlocks.Frame.anc_tree_of_anc_U hcoh hΦ hHB hVt h hCt)
 
 /-- The block of a call's frame at the root of a lock stored by a node honest at the call, through
 `b`, is compatible with every origin within `b` held while honest (S1). -/

@@ -80,7 +80,7 @@ theorem update_extends_of_resolved_votes
       (B.root ≠ sp.genesisRoot → Bs.root ≠ sp.genesisRoot) := by
     by_cases hB : B ∈ Φ.tree
     · exact ⟨B, hB, hΦ.rooted.2 B hB, Relation.ReflTransGen.refl,
-        fun Hd hHd h => anc_tree_of_anc_U hU hΦ hΦU hB h hHd, id⟩
+        fun Hd hHd h => ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hB h hHd, id⟩
     have hBF : Anc U B Φ.F := (anc_total hU hBHd₀ ((hΦ.rooted.2 Hd₀ hHd₀).mono hΦU)).resolve_right
       fun h => hB (frame_mem_of_between sp hU hΦ hΦU hHd₀ hBHd₀ h)
     refine ⟨Φ.F, hΦ.rooted.1, Relation.ReflTransGen.refl, hBF,

@@ -40,8 +40,8 @@ theorem ResetPremisesUpTo.reset_winner_voter_tree {b : Time}
   have hPt := hPd.1
   have hFC := ((AC.finalized_anc_getAnchor hPhi e.readPoint (tr.time j)).mono hPhiU).trans haC
   have hCt := AC.frame_mem_of_between sp hr.coherent hPhi hPhiU hPt hCP hFC
-  have hCP' := AC.anc_tree_of_anc_U hr.coherent hPhi hPhiU hCt hCP hPt
-  have hfC' := AC.anc_tree_of_anc_U hr.coherent hPhi hPhiU hPhi.rooted.1 hFC hCt
+  have hCP' := ProtocolBlocks.Frame.anc_tree_of_anc_U hr.coherent hPhi hPhiU hCt hCP hPt
+  have hfC' := ProtocolBlocks.Frame.anc_tree_of_anc_U hr.coherent hPhi hPhiU hPhi.rooted.1 hFC hCt
   obtain ⟨W, hW, hWv, hPW⟩ := Frame.viableTree_witness hP
   have hCs : C ∈ AC.voterBlockTree sp e.readPoint ell.frame u := by
     rw [← hes] at hPd ⊢

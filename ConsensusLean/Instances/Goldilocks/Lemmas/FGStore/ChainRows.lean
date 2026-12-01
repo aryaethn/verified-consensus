@@ -1,6 +1,6 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Service
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Live
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Service
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Live
 
 public section
 

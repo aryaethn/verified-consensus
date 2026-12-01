@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Run
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 
 public section
 

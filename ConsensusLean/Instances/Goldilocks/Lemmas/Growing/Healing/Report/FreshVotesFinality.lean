@@ -1,10 +1,10 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Lift
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.WitnessFamily
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Origin
@@ -148,7 +148,7 @@ theorem finalized_anc_head_at_cast_at {lo hi : Time} {M : Nat}
     have hFt := AC.frame_mem_of_between sp hac.localRun.coherent hPhi.1 hPhi.2
       (hPhi.1.viableHeads_subset hQ) hFQ
       ((Anc.mono hPhi.2 (AC.fcRoot_anc_getAnchor hPhi.1 e.readPoint (tr.time i))).trans haF)
-    exact AC.anc_tree_of_anc_U hac.localRun.coherent hPhi.1 hPhi.2 hFt hFQ
+    exact ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent hPhi.1 hPhi.2 hFt hFQ
       (hPhi.1.viableHeads_subset hQ)
   have hFt := AC.mem_of_anc (hfloor Y hvY) (hPhi.1.viableHeads_subset hvY)
   have hat : AC.getAnchor sp e.readPoint ell.frame (tr.time i) ∈ ell.frame.tree := by
@@ -159,7 +159,7 @@ theorem finalized_anc_head_at_cast_at {lo hi : Time} {M : Nat}
   exact Anc.mono hPhi.2 (AC.finalized_floor_anc_getHead hPhi.1 (fun _ h => h.1)
     (AC.voterBlockTree_ancU hri.toU hrun.vstart hy hcast) hfloor hY hvY (hfloor Y hvY)
     e.readPoint (tr.time i) _ _ (AC.fcRoot_anc_getAnchor hPhi.1 e.readPoint (tr.time i))
-    (AC.anc_tree_of_anc_U hac.localRun.coherent hPhi.1 hPhi.2 hat haF hFt))
+    (ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent hPhi.1 hPhi.2 hat haF hFt))
 
 /-- The primed frame root is F, so a separate root observation uses finalized ancestry. -/
 theorem fcRoot_anc_head_at_cast_at {lo hi : Time} {M : Nat}

@@ -1,15 +1,15 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.FG.Run
+import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.FGProjection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Rows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.High
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Finality
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Accountable
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 
 public section
 

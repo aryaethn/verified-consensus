@@ -1,7 +1,7 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Run
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Accountable
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
 
 public section
 

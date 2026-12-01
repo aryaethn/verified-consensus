@@ -6,12 +6,12 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Sources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Frame
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameKey
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Client
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Core
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Emission
@@ -149,9 +149,10 @@ private theorem anc_getHead_of_hi {i : Nat} (hinv : OutageLockInv D i) {w : Fin 
   have hPW := (hvh W hWv).1
   have hWΦ : W ∈ Φ.tree := hdom hWd
   have hPt := hPΦ W hWΦ.1 hPW
-  have hPWΦ := AC.anc_tree_of_anc_U hU hΦ hΦU hPt hPW hWΦ
+  have hPWΦ := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hPt hPW hWΦ
   have hPv : D.P ∈ Φ.viableTree dom := Frame.mem_viableTree_iff.mpr
-    ⟨hdomA W hWd _ hPWΦ, AC.anc_tree_of_anc_U hU hΦ hΦU hFΦ hFP hPt, W, hWd, hWv, hPWΦ⟩
+    ⟨hdomA W hWd _ hPWΦ, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hFΦ hFP hPt,
+      W, hWd, hWv, hPWΦ⟩
   refine Anc.mono hΦU (AC.anc_getHead hU hΦ hΦU A t V σ hdom hdomA (Or.inl hPv) hlocks ?_)
   intro X Cx hCx hpar hCxP
   have hCxPU : Anc (tr.HonestBlocksAt H) Cx D.P := Anc.mono hΦU hCxP

@@ -94,10 +94,11 @@ theorem report_of_compatible_candidate_of_run
   rcases hcompat C hCc with hCP | hPC
   · by_cases he : P = C
     · exact he ▸ .refl
-    have hCPf := AC.anc_tree_of_anc_U hr.coherent hPhi hPhiU (hsub hCc) hCP (hsub hPc)
+    have hCPf :=
+      ProtocolBlocks.Frame.anc_tree_of_anc_U hr.coherent hPhi hPhiU (hsub hCc) hCP (hsub hPc)
     have hlt := AC.depth_lt_of_anc hPhi hCPf (Ne.symm he) (hsub hPc)
     rcases hmax P hPc he with h | ⟨h, _⟩ <;> omega
-  · exact AC.anc_tree_of_anc_U hr.coherent hPhi hPhiU (hsub hPc) hPC (hsub hCc)
+  · exact ProtocolBlocks.Frame.anc_tree_of_anc_U hr.coherent hPhi hPhiU (hsub hPc) hPC (hsub hCc)
 
 /-- Finite report coverage. The unproduced duties are explicit: a deadline cut with
 compatible finality for each reader, and a below-finality actual-report producer.

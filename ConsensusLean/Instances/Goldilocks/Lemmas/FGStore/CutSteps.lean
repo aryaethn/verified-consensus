@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CutBase
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.CutBase
 
 public section
 

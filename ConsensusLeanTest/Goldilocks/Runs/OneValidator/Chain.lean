@@ -1,6 +1,6 @@
 module
 public import ConsensusLeanTest.Goldilocks.Runs.OneValidator.Premises
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.ClientStep
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.ClientStep
 @[expose] public section
 
 /-! # The one-validator tick run: its chain

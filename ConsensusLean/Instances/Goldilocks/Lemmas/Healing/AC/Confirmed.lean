@@ -53,8 +53,8 @@ theorem anc_acConfirmed_of_frame (hU : Coherent U) {Φ : Frm sp.n FGP} (hΦ : Fr
   rw [hD, Option.getD_some]
   by_cases hPt : P ∈ Φ.tree
   · exact (anc_deepest hΦ (fun X h => h.1) hch hD P
-      ⟨hPt, anc_tree_of_anc_U hU hΦ hΦU hPt hPC hCt,
-        anc_tree_of_anc_U hU hΦ hΦU hPt hPH hHt⟩).mono hΦU
+      ⟨hPt, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hPt hPC hCt,
+        ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hPt hPH hHt⟩).mono hΦU
   · rcases anc_total hU hPC ((hΦ.rooted.2 _ hCt).mono hΦU) with h | h
     · exact h.trans ((anc_deepest hΦ (fun X h => h.1) hch hD Φ.F hFS).mono hΦU)
     · exact absurd (frame_mem_of_between sp hU hΦ hΦU hCt hPC h) hPt

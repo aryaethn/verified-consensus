@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.GenericPremises
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Projection
-public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Node
+public import ConsensusLean.ProtocolBlocks.Milestones.Statements.Compose.Node
 
 @[expose] public section
 

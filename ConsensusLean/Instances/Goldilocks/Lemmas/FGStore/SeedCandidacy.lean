@@ -1,7 +1,7 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
-import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Order
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 
 public section
 

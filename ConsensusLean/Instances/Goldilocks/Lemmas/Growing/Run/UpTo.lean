@@ -1,9 +1,9 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Trace.UpTo
+public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Trace.UpTo
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Goldilocks
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Premises
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Run
-import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Tree
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
 
 public section

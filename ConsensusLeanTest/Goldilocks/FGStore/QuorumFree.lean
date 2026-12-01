@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Entries
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 public import ConsensusLeanTest.Goldilocks.FGStore.TimeoutEntry
 @[expose] public section
 

@@ -304,7 +304,7 @@ theorem carried_supporter_branchU
     exact ⟨⟨Hv, hHvt, hHvr, hHvs.trans_eq hvs.symm⟩,
       hfz ▸ hheld.2, hfz ▸ (hHvr ▸ hbs)⟩
   refine ⟨hneq, v, Or.inl ?_, rfl, by simp [hvs], Hv, hHvt, hHvr,
-    anc_tree_of_anc_U hU hΦ hΦU hC hCHv hHvt⟩
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hC hCHv hHvt⟩
   refine List.mem_filter.2 ⟨List.mem_filter.2 ⟨?_, ?_⟩, by simpa using hres⟩
   · simpa [hvs] using hheld.1
   · simpa [hfz] using hheld.2

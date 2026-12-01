@@ -187,7 +187,7 @@ theorem proposal_start_prefix_at {s₀ s M : Nat}
       hplo hphi hlo hhi hcp hc (hes ▸ hPv.1) hvP ((Anc.mono hPhi.2 haS).trans hSr)
     have hSE := hSr.trans hrootE
     rw [hes, show ((s + 1 : Nat) : Int) - 1 = (s : Int) by omega] at hSE
-    exact AC.anc_tree_of_anc_U hac.localRun.coherent hPhi.1 hPhi.2 hSv.1.1 hSE
+    exact ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent hPhi.1 hPhi.2 hSv.1.1 hSE
       (AC.getHead_mem hPhi.1 (fun X hX => hX.1.1) _ _ _ _)
   rcases actual_proposal_start_live_origin_at hrun hnc
     (by

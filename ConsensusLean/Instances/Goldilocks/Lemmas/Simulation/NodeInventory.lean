@@ -1,9 +1,9 @@
 module
 public import ConsensusLean.Instances.Goldilocks.NodeAsChainShape
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Entries
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeStateAgreement
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeInventorySchedule
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Lemmas.Model.DutyFold
 
 public section

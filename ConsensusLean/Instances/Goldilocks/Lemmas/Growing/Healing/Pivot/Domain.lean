@@ -1,6 +1,6 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.RootSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.HighFloor
@@ -212,8 +212,9 @@ theorem held_target_proposal_domain_before_of_sources_covered_at
         exact ⟨(tr.state p i).fg.J, hJt, hBJ, Or.inr ⟨by omega, Or.inr .refl⟩⟩
     · exact main fun hm hh => absurd ⟨hm, hh⟩ hQ
   obtain ⟨C, hCt, hBC, hCv⟩ := hdesc
-  have hrootB' := AC.anc_tree_of_anc_U hac.localRun.coherent hPhi hPhiU hPhi.rooted.1 hrootB hBt
-  have hBC' := AC.anc_tree_of_anc_U hac.localRun.coherent hPhi hPhiU hBt hBC hCt
+  have hrootB' :=
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent hPhi hPhiU hPhi.rooted.1 hrootB hBt
+  have hBC' := ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent hPhi hPhiU hBt hBC hCt
   refine Or.inr (Frame.mem_viableTree_iff.mpr ⟨hBt, hrootB', C, hCt, ?_, hBC'⟩)
   have hCf : C ∈ (Node.frame (tr.state p i)).tree := hfr ▸ hCt
   rw [hfr]

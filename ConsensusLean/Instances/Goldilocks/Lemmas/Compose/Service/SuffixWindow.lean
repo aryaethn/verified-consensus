@@ -3,7 +3,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Agree
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.SuffixBase
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Provenance
@@ -23,14 +23,14 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Honest
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Chain
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Window
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Invariants
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Invariants
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.FrameLabels
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Cuts
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Reach
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Cuts
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Reach
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.ProposalTick
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -327,8 +327,8 @@ private theorem winner_voter_tree_before {a₀ κ b : Time}
   have hPt := voter_holds_proposal_before hrun hnc hsync hp hP hPs hs0 hy hcy hes hjb
     (hfC.trans hCP)
   have hCt : C ∈ ℓy.frame.tree := AC.frame_mem_of_between sp hU hΦy hΦyU hPt hCP hfC
-  have hCPy : ℓy.frame.Anc C P := AC.anc_tree_of_anc_U hU hΦy hΦyU hCt hCP hPt
-  have hfCy := AC.anc_tree_of_anc_U hU hΦy hΦyU hΦy.rooted.1
+  have hCPy : ℓy.frame.Anc C P := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦy hΦyU hCt hCP hPt
+  have hfCy := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦy hΦyU hΦy.rooted.1
     ((hfa.mono hΦyU).trans (hanc.trans hXC)) hCt
   refine Frame.mem_viableTree_iff.mpr ⟨⟨hCt, Or.inr ⟨P, hPt, hPs, hCPy⟩⟩,
     hfCy, P, ⟨hPt, Or.inr ⟨P, hPt, hPs, .refl⟩⟩, ?_, hCPy⟩
@@ -401,7 +401,8 @@ private theorem competitor_reflect_before {a₀ κ b : Time}
         (anc_parent hU (hBP'.mono hΦyU) hBP hPQ (hΦpU hQt)) hFB
   -- `B` is a viable head of the proposer: its height is at least that of `X`
   have hXv := hviab X hDX hXQ
-  have hfB : ℓp.frame.Anc ℓp.frame.F B := AC.anc_tree_of_anc_U hU hΦp hΦpU hΦp.rooted.1
+  have hfB : ℓp.frame.Anc ℓp.frame.F B :=
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦp hΦpU hΦp.rooted.1
     (((hΦp.rooted.2 X (hΦp.viableHeads_subset hXv)).mono hΦpU).trans hXB) hBt
   refine Frame.mem_viableTree_iff.mpr ⟨hBt, hfB, B, hBt, ?_, .refl⟩
   rw [frame_of_projAC hrun hp hc] at hXv hBt ⊢
@@ -654,7 +655,8 @@ theorem old_child_ineligible_of {a₀ κ b : Time}
       exact absurd (hBP'.mono hΦyU) hnBP
   -- `B` is in the proposer's viable tree: its height is at least that of `Q`
   have hQv := hviab d.head hDQ .refl
-  have hfB : ℓp.frame.Anc ℓp.frame.F B := AC.anc_tree_of_anc_U hU hΦp hΦpU hΦp.rooted.1
+  have hfB : ℓp.frame.Anc ℓp.frame.F B :=
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦp hΦpU hΦp.rooted.1
     (((hΦp.rooted.2 _ (hΦp.viableHeads_subset hQv)).mono hΦpU).trans hQB) hBt
   have hBv : B ∈ ℓp.frame.viableTree ℓp.frame.tree := by
     refine Frame.mem_viableTree_iff.mpr ⟨hBt, hfB, B, hBt, ?_, .refl⟩
@@ -813,7 +815,7 @@ theorem proposal_at_voter_of {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
     hp hP hPs hs0 hy hcy hes hjb
     (hfP)
   have hfPy : ℓy.frame.Anc ℓy.frame.F P :=
-    AC.anc_tree_of_anc_U hU hΦy hΦyU hΦy.rooted.1 hfP hPt
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦy hΦyU hΦy.rooted.1 hfP hPt
   have hdom : P ∈ AC.voterBlockTree sp e.readPoint ℓy.frame s :=
     ⟨hPt, Or.inr ⟨P, hPt, hPs, .refl⟩⟩
   refine Frame.mem_viableTree_iff.mpr ⟨hdom, hfPy, P, hdom, ?_, .refl⟩

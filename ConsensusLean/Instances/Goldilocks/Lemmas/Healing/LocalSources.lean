@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.FGStore.LocalSources
-import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Order
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Quorum
 
 public section

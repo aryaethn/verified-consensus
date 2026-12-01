@@ -1,6 +1,6 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.VoteReceipt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.Frames
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.LowFinalized
@@ -59,8 +59,9 @@ theorem vote_viable_of_root_at {ini : Fin sp.n → (goldilocksNode sp).State}
     · have hDt : D ∈ ell.frame.tree := hD.1
       have hFB := hfB
       have hBt := AC.frame_mem_of_between sp hr.coherent hPhi hPhiU hDt hBD hFB
-      have hPhiBD := AC.anc_tree_of_anc_U hr.coherent hPhi hPhiU hBt hBD hDt
-      have hPhifB := AC.anc_tree_of_anc_U hr.coherent hPhi hPhiU hPhi.rooted.1 hfB hBt
+      have hPhiBD := ProtocolBlocks.Frame.anc_tree_of_anc_U hr.coherent hPhi hPhiU hBt hBD hDt
+      have hPhifB :=
+        ProtocolBlocks.Frame.anc_tree_of_anc_U hr.coherent hPhi hPhiU hPhi.rooted.1 hfB hBt
       refine Or.inl (Frame.mem_viableTree_iff.mpr
         ⟨AC.voterBlockTree_ancU hr.toU hrun.vstart hy hc' D hD B hPhiBD,
           hPhifB, D, hD, ?_, hPhiBD⟩)

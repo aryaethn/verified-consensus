@@ -171,7 +171,7 @@ theorem high_origin_held_at_vote_at
     exact ⟨hBt, rc.toLocalRun.held_anc_at hp.noColl
       (rc.time_nonneg k) (fun _ hq => hm hq.le) hy hF' hBt⟩
   exact AC.voterBlockTree_ancU hr.toU rc.vstart hy hc' W hWtree B
-    (AC.anc_tree_of_anc_U hac.localRun.coherent hPhi hPhiU hBf hBW hWt)
+    (ProtocolBlocks.Frame.anc_tree_of_anc_U hac.localRun.coherent hPhi hPhiU hBf hBW hWt)
 
 end Consensus.Goldilocks.Healing.Growing.ResetPremisesUpTo
 

@@ -1,5 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.LockKeepHonest
@@ -139,8 +139,8 @@ theorem unlockKeeps_of_voteCompat {ini} (hrun : GoldilocksRun proposer dg H tr i
     voteCompat_iff.1 (hcompat _ hxH.1 hxH.2 k hkj e ⟨ℓ', hc', he'⟩ hs)
   obtain rfl : Hd = Hd' := hU.1 (hΦU hHd) hHd' (hHdr.trans hHd'r.symm)
   rcases hcomp with h | h
-  · exact Or.inl (AC.anc_tree_of_anc_U hU hΦ hΦU hHd h hB)
-  · exact Or.inr (AC.anc_tree_of_anc_U hU hΦ hΦU hB h hHd)
+  · exact Or.inl (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hHd h hB)
+  · exact Or.inr (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hB h hHd)
 
 end Consensus.Goldilocks.Compose
 

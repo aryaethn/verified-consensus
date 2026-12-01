@@ -138,8 +138,8 @@ private theorem compatible_tree {sp : AC.ACParams} {U : Set (AC.Blk sp.n (List (
     {Φ : AC.Frm sp.n (List (FG.Att sp.n))} (hΦ : FrameOK Φ) (hU : Coherent U) (hΦU : Φ.tree ⊆ U)
     {X Y : AC.Blk sp.n (List (FG.Att sp.n))} (hX : X ∈ Φ.tree) (hY : Y ∈ Φ.tree)
     (h : Compatible U X Y) : Compatible Φ.tree X Y :=
-  h.imp (fun h => AC.anc_tree_of_anc_U hU hΦ hΦU hX h hY)
-    (fun h => AC.anc_tree_of_anc_U hU hΦ hΦU hY h hX)
+  h.imp (fun h => ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hX h hY)
+    (fun h => ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hY h hX)
 
 /-- **The extending majority past the first restored label**: at a label `q > r`, every vote of a
 node honest at its cast extends the origin (`restored_votes_extend_at`), so the committee slot

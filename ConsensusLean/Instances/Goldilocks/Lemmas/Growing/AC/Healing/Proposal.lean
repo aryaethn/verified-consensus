@@ -67,7 +67,7 @@ theorem optimistic_first_proposal_anc_at
       rw [hslX] at this
       omega
     exact proposal_supporterU (hr := hr.toU) hrx.vstart hx hc' hvs (hs.symm ▸ hheld) hR hRr hRs
-      (anc_tree_of_anc_U hU hΦ hΦU hV.1
+      (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hV.1
         (hBD.trans (Anc.mono hΦXU hDR')) hR) (hs.symm ▸ hbs) heq
   -- the pool votes of both the writer's optimistic point and the proposer are of members
   have hWK : voters V.votes ⊆ K.committee σ := by

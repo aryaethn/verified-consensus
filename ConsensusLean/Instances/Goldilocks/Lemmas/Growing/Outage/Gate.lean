@@ -221,7 +221,8 @@ theorem gate_result_extends_at
     exact ⟨honest_pool_not_equivocator_at hrun hnc (hrun.time_nonneg c) hy
         (fun _ hk => hm hk.le) s hx,
       e.msg, ⟨hvp, hrs⟩, (castAt_spec_at hrun hnc hxk ⟨hcv, hev⟩).1,
-      by exact_mod_cast hes, Hd, hHdt, hHdr, AC.anc_tree_of_anc_U hU hΦ hΦU hBt hBHd hHdt⟩
+      by exact_mod_cast hes, Hd, hHdt, hHdr,
+      ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hBt hBHd hHdt⟩
   have hvot : AC.voters {v | v ∈ A.pool s} ⊆ ExtendingCastersAt tr H B s (tr.time c) ∪
       (K.committee s ∩ OpponentsAt tr H B s (tr.time c)) := by
     rintro w ⟨v, hv, rfl⟩
@@ -322,7 +323,7 @@ theorem read_majority_of_extending_at
     have hval := (castAt_spec_at hrun hnc hxk ⟨hcv, hev⟩).1
     refine ⟨?_, e.msg, (latestView_mem hL e.msg).2.2 ⟨(latestView_mem hL e.msg).1.1 hvotes, hres⟩,
       hval, by rw [← hL, hes], Hd', hHd't, hHdr,
-      AC.anc_tree_of_anc_U hU hΦ hΦU hBt hBHd hHd't⟩
+      ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hBt hBHd hHd't⟩
     rintro ⟨a, ha, b, hb, hab, hav, hbv⟩
     exact honest_pool_not_equivocator_at hrun hnc hd hw hi s hx
       ⟨a, hpool a ha, b, hpool b hb, hab, hav, hbv⟩

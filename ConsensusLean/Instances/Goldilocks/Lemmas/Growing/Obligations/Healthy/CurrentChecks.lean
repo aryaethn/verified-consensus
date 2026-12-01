@@ -131,8 +131,8 @@ theorem healthy_current_live_candidates_at (D : RepairSchedule tr H proposer dg 
     have hXE := (AC.viableAncestor_anc hPhi hE).2.mono hsub
     have hXR := tips_comparable_of_origin_witnesses_at hU hXE hRB hBE.symm
     rcases hXR with h | h
-    · exact Or.inl (AC.anc_tree_of_anc_U hU hPhi hsub hX.1 h hRm)
-    · exact Or.inr (AC.anc_tree_of_anc_U hU hPhi hsub hRm h hX.1)
+    · exact Or.inl (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hsub hX.1 h hRm)
+    · exact Or.inr (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hsub hRm h hX.1)
   · obtain rfl := Set.mem_singleton_iff.mp hX
     obtain ⟨z, r, l, S₀, hseed, hrb, -, -, hhold⟩ :=
       D.reset.reset_seed_held_at_read_at C.readPoint C.time_bound C.honest hdrain hgu hbefore hcut
@@ -271,8 +271,8 @@ theorem healthy_current_live_chain_at (D : RepairSchedule tr H proposer dg g b c
   have hYE := (AC.viableAncestor_anc hPhi hE).2.mono hsub
   have hXY := tips_comparable_of_origin_witnesses_at hU hXB hYE hBE
   rcases hXY with h | h
-  · exact Or.inl (AC.anc_tree_of_anc_U hU hPhi hsub hX.1 h hY.1)
-  · exact Or.inr (AC.anc_tree_of_anc_U hU hPhi hsub hY.1 h hX.1)
+  · exact Or.inl (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hsub hX.1 h hY.1)
+  · exact Or.inr (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hsub hY.1 h hX.1)
 
 end Repair
 

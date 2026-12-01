@@ -1,6 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.FrozenFrame
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.Frames
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Rows
@@ -58,8 +58,8 @@ theorem reset_winner_voter_tree_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
   have hPd := Frame.viableTree_subset hP
   have hFC := ((AC.finalized_anc_getAnchor hPhi e.readPoint (tr.time j)).mono hPhiU).trans haC
   have hCt := AC.frame_mem_of_between sp hU hPhi hPhiU hPd.1 hCP hFC
-  have hCP' := AC.anc_tree_of_anc_U hU hPhi hPhiU hCt hCP hPd.1
-  have hfC' := AC.anc_tree_of_anc_U hU hPhi hPhiU hPhi.rooted.1 hFC hCt
+  have hCP' := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hPhiU hCt hCP hPd.1
+  have hfC' := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hPhiU hPhi.rooted.1 hFC hCt
   obtain ⟨W, hW, hWv, hPW⟩ := Frame.viableTree_witness hP
   have hCs : C ∈ AC.voterBlockTree sp e.readPoint ell.frame u := by
     rw [← hes] at hPd ⊢
@@ -127,7 +127,7 @@ theorem reset_competitor_reflect_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ
           (Option.some_injective _ (hY.2.2.symm.trans hPQ))
         exact hBY
       exact AC.frame_mem_of_between sp hU hPhi hPhiU hQt hBQ hFB
-  have hfB := AC.anc_tree_of_anc_U hU hPhi hPhiU hPhi.rooted.1
+  have hfB := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hPhiU hPhi.rooted.1
     (((hPhi.rooted.2 X (hPhi.viableHeads_subset hXv)).mono hPhiU).trans hXB) hBt
   refine Frame.mem_viableTree_iff.mpr ⟨hBt, hfB, B, hBt, ?_, .refl⟩
   have hi0 := hrun.time_nonneg i

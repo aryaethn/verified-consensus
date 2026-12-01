@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Healing.Run
-public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.FGStore.Service
+public import ConsensusLean.ProtocolBlocks.Milestones.Statements.FGStore.Service
 
 @[expose] public section
 

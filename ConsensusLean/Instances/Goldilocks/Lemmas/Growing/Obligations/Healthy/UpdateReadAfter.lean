@@ -1,5 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.PreparationDefs
@@ -248,9 +248,9 @@ theorem operational_update_read_after_at
         · exact AC.anc_total hU hanc h
         · exact Or.inl (hanc.trans h)
       exact hLP.elim
-        (fun h => Or.inl (AC.anc_tree_of_anc_U hU hΦ hΦU hL.1 h
+        (fun h => Or.inl (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hL.1 h
           (hPe J hjJ.le le_rfl)))
-        (fun h => Or.inr (AC.anc_tree_of_anc_U hU hΦ hΦU
+        (fun h => Or.inr (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU
           (hPe J hjJ.le le_rfl) h hL.1))
     · exact hPF.trans ((hΦ.rooted.2 _ (AC.getHead_mem hΦ
         (fun _ h => h.1) _ _ _ _)).mono hΦU)

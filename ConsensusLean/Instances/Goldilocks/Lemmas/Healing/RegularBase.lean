@@ -51,7 +51,7 @@ theorem full_frame_viable_witness (hrun : GoldilocksRun proposer dg H tr ini)
   have hΦ := Store.frame_realization _ _ _ _ hr
   have hsub : (Node.frame (tr.state y i)).tree ⊆ tr.HonestBlocks H :=
     fun B hB => ⟨y, hy, i, hB.1⟩
-  exact ⟨Q, hQt, hv, AC.anc_tree_of_anc_U
+  exact ⟨Q, hQt, hv, ProtocolBlocks.Frame.anc_tree_of_anc_U
     (Compose.honest_blocks_coherent hrun.toLocalRun hnc) hΦ hsub hΦ.rooted.1
     (hFQ.mono (fun B hB => ⟨y, hy, i, hB⟩)) hQt⟩
 

@@ -1,8 +1,8 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Entries
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Transition
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.StepBits
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Live
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Transition
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Live
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CutSteps
 
 public section

@@ -2,7 +2,7 @@ module
 public import ConsensusLeanTest.Goldilocks.Regimes.ProposerHoldRun.Node
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Setting
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
-import all ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
+import all ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import all ConsensusLean.Lemmas.Model.Retain
 import all ConsensusLean.Lemmas.Model.Canonical.Inject
 import all ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Setting

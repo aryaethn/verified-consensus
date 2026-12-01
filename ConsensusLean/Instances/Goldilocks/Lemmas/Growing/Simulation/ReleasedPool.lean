@@ -14,7 +14,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.OwnReleaseProcessin
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Trace.UpTo
+import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Trace.UpTo
 
 public section
 

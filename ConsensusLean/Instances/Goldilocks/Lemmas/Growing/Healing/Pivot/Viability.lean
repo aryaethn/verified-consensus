@@ -1,6 +1,6 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.OldSources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.LeftEntry
@@ -107,14 +107,14 @@ theorem held_high_origin_viable_at
   have hfB : Anc (tr.HonestBlocksAt H) ell.frame.F B := by
     rw [hfr]
     exact hFB.mono hsub
-  have hfB' := AC.anc_tree_of_anc_U hU hPhi hPhiU hPhi.rooted.1 hfB hBt
+  have hfB' := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hPhiU hPhi.rooted.1 hfB hBt
   have hWf : W ∈ (Node.frame (tr.state p c)).tree := ⟨hW, hFB.trans hBW⟩
   have hWt : W ∈ ell.frame.tree := hfr ▸ hWf
   have hWv : W ∈ ell.frame.viableHeads := by
     rw [hfr]
     exact ⟨hW, hWf.2, hvW⟩
   exact Or.inl (Frame.mem_viableTree_iff.mpr ⟨hBt, hfB', W, hWt, hWv,
-    AC.anc_tree_of_anc_U hU hPhi hPhiU hBt (hBW.mono hsub) hWt⟩)
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hPhi hPhiU hBt (hBW.mono hsub) hWt⟩)
 
 end Consensus.Goldilocks.Healing.Growing.ProposalImpl
 

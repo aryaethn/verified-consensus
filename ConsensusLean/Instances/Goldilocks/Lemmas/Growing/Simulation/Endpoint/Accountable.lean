@@ -8,8 +8,8 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.State
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Transport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ReadTransport
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Accountable
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section

@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.FG.Safety
+public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Safety
 
 public section
 

@@ -484,7 +484,7 @@ theorem proposal_best_toward_from {ini} (hrun : Growing.GoldilocksRun proposer d
           obtain ⟨v₁, hv₁, v₂, hv₂, hne, h1, h2⟩ := h
           exact ⟨v₁, (hvotes' v₁).1 hv₁, v₂, (hvotes' v₂).1 hv₂, hne, h1, h2⟩),
         e.msg, hres e.msg hvp Hd hHdt hHdr hHds (by rw [← hσ]; exact hacc), hvw, by rw [hes],
-        Hd, hHdt, hHdr, AC.anc_tree_of_anc_U hU hΦ hΦU hOt hOHd hHdt⟩
+        Hd, hHdt, hHdr, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hOt hOHd hHdt⟩
     · rintro w ⟨v, hv, rfl⟩
       by_cases hw : v.val ∈ H (tr.time i)
       · obtain ⟨j, -, e, hve, rfl⟩ := pool_vote_at hrun hnc hp ((hvotes' v).1 hv) hw
@@ -524,7 +524,7 @@ theorem proposal_best_toward_from {ini} (hrun : Growing.GoldilocksRun proposer d
         rw [hvs, ← hslx]
         exact frame_slot_le_at hrun hnc hx hpt.1 R hR
       exact ⟨heq, v, hres v hvp R hRt hRr hRs (by rw [← hσ]; exact hacc'), rfl,
-        by rw [hvs], R, hRt, hRr, AC.anc_tree_of_anc_U hU hΦ hΦU hOt hOHv hRt⟩
+        by rw [hvs], R, hRt, hRr, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hOt hOHv hRt⟩
     · have hle : (AC.voters (AC.View.ofLists pay).votes \ AC.optimisticVoters sp Ax ℓx.frame s'
           O).ncard + (AC.optimisticVoters sp Ax ℓx.frame s' O).ncard ≤ sp.committeeSize := by
         rw [← Set.ncard_union_eq Set.disjoint_sdiff_left]

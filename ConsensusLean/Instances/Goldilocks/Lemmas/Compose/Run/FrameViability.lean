@@ -1,9 +1,9 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameSourceGeometry
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Cache
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Window
-import ConsensusLean.Instances.Goldilocks.Lemmas.Frame.Ancestry
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Ancestry
 
 public section
 
@@ -146,10 +146,10 @@ theorem held_viable_of_rows (hsrc : RowsAbove tr H G y i (tr.state y i).fg.hj)
     · exact ⟨_, hJm, honest_held_anc hr hfg hy h hJm, hJv⟩
   obtain ⟨W, hWs, hBW, hWv⟩ := hW
   have hΦfB : (Node.frame (tr.state y i)).Anc (Node.frame (tr.state y i)).F B :=
-    Frame.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 (hBt.2.mono hsU) hBt
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 (hBt.2.mono hsU) hBt
   have hWΦ : W ∈ (Node.frame (tr.state y i)).tree := ⟨hWs, hBt.2.trans hBW⟩
   exact Or.inr ⟨hBt, hΦfB, W, hWΦ, ⟨hWs, hWΦ.2, hWv⟩,
-    Frame.anc_tree_of_anc_U hU hΦ hΦU hBt (hBW.mono hsU) hWΦ⟩
+    ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hBt (hBW.mono hsU) hWΦ⟩
 
 /-- `held_viable_of_rows`, with the stock premise that the sources are pairwise compatible. -/
 theorem held_viable_of (hsrc : RowsAbove tr H G y i (tr.state y i).fg.hj)

@@ -4,7 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.GenericPrem
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Goldilocks
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Projection
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Events
-public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Node
+public import ConsensusLean.ProtocolBlocks.Milestones.Statements.Compose.Node
 
 @[expose] public section
 

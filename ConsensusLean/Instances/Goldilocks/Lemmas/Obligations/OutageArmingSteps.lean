@@ -230,7 +230,7 @@ theorem saved_rows_above {ini} (hrun : GoldilocksRun proposer dg H tr ini)
   have hRc := tree_mono hrun.toLocalRun hy hk'.le hRt
   have hRΦ : R ∈ ℓ.frame.tree := by
     rw [hfr]; exact ⟨hRc, honest_held_anc hrun hnc hy (hFC.trans hCR) hRc⟩
-  refine ⟨R, hRΦ, ?_, AC.anc_tree_of_anc_U hU hΦ hHB hCΦ hCR hRΦ⟩
+  refine ⟨R, hRΦ, ?_, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hHB hCΦ hCR hRΦ⟩
   rw [← projAC_state hrun.toLocalRun hy, hrs, hC'r]
 
 /-! ### The veto analysis at the cover gate -/

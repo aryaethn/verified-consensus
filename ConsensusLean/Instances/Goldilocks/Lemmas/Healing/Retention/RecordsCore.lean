@@ -1,9 +1,9 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Run
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.ClientStep
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.ClientStep
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FGProjection
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Accountable
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Entry
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Entry
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.CutSteps
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Store
 

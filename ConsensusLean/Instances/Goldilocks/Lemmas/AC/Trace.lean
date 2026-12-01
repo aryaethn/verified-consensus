@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Invariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.RelTrace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.VoteBranch
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Ancestry
 
 public section
 
@@ -211,7 +212,8 @@ theorem callOK_retains {U : Set (Blk sp.n FGP)} (hU : Coherent U)
       have := frame_mem_of_between sp hU hΦ.1 hΦ.2 hX hFX
         (hF'B ▸ hs.F_anc_F'.mono hins)
       exact absurd this hs.new
-    · exact (anc_tree_of_anc_U hU hΦ.1 hΦ.2 hF' hFX hX).mono (Set.subset_insert _ _)
+    · exact (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ.1 hΦ.2 hF' hFX hX).mono
+        (Set.subset_insert _ _)
   | message m => obtain ⟨rfl, -⟩ := hc; exact ⟨.refl, fun X hX _ => hX⟩
   | tick => subst hc; exact ⟨.refl, fun X hX _ => hX⟩
   | proposal => subst hc; exact ⟨.refl, fun X hX _ => hX⟩

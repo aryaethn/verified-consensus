@@ -1,9 +1,9 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.UnanimousStep
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Arith
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.StoreCache
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Finality
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Store
@@ -14,7 +14,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Rows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.Defs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.HeldSafety
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.HeldSafetyAt
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.EarlyWitness
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.RegularSupport
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -334,11 +334,11 @@ theorem witness_frame_of_held
   have hvQ : Q ∈ (Node.frame (tr.state y i)).viableHeads := by
     rw [Node.frame_eq, Store.toFrame_viableHeads]
     exact ⟨hQy, hFQs, hv⟩
-  have hXQf := AC.anc_tree_of_anc_U hU hΦ hsub hXt hXQ hQt
+  have hXQf := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hsub hXt hXQ hQt
   have hFt : (Node.frame (tr.state y i)).F ∈ (Node.frame (tr.state y i)).tree :=
     hΦ.rooted.1
   refine Or.inr ⟨by rwa [Node.frame_eq, Store.toFrame_F], hXt, ?_, hQt, hvQ, hXQf⟩
-  apply AC.anc_tree_of_anc_U hU hΦ hsub hFt _ hXt
+  apply ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hsub hFt _ hXt
   rw [Node.frame_eq, Store.toFrame_F]
   exact hFX
 

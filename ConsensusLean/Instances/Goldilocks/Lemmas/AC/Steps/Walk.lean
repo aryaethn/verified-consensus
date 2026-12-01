@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Order
+public import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 
 public section
 

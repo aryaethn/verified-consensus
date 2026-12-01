@@ -7,8 +7,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Record
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameKey
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AcquireClient
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ProposalCrosses
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.Client
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Run
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 
 public section
 

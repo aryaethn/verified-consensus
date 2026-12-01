@@ -14,7 +14,8 @@ the endpoint `MeetsObligations`, headline `GoldilocksCorrect`, its additive expl
 The comparator checks that `Solution.lean` proves them, by `Proofs/Growing/Obligations/Main.lean`,
 `ShapeObligations.correct` and the validity-split corollary in `Lemmas/Model/Excuses.lean`.
 The other finished milestones are proved lemmas (`docs/decisions.md` §"Trusted surface and Challenge scope"):
-their statements are in `ConsensusLean/Instances/Goldilocks/Milestones/Statements/` (not on the trusted surface), and
+their statements are under `ConsensusLean/Instances/Goldilocks/Milestones/Statements/` or, for the shared
+FG and Compose/AnyAC blocks, `ConsensusLean/ProtocolBlocks/Milestones/Statements/` (not on the trusted surface), and
 `ConsensusLeanTest/MilestoneAxioms.lean` proves each by its `Proofs/<M>/Main.lean` and pins its axioms. Every other
 statement (including the refinement interface) has its status in `docs/roadmap.md`.
 Common and Frame claims are proof-side definitions in `Lemmas/Common/Claims` and
@@ -23,14 +24,14 @@ are unchanged. The latter also owns the frame-sequence vocabulary, not needed by
 
 | Statement | Module | CLAIMS nodes | Section | Status |
 |---|---|---|---|---|
-| `Consensus.Goldilocks.FG.FGSafety` | `Milestones/Statements/FGSafety` | G0.2 (part), G0.5, G0.7 (c), G0.8–G0.10, G1.1, G1.3 | First slice | proved (lemma) |
-| `Consensus.Goldilocks.Store.FGStoreLocal` | `Milestones/Statements/FGStore/Local` | F.2 (store), G0.1 (store), G0.2 (c), (h), G0.3, G0.3 (frame) at the store, G0.4 (height), C0.2 (`Σ`) | FGStore | proved (lemma) |
-| `Consensus.Goldilocks.Store.Growing.FGStoreTrace` | `Milestones/Statements/FGStore/Growing` | G1.4, G1.10 (core), under growing faults (the static bundle is retired, owner decision) | FGStore | proved (lemma) |
-| `Consensus.Goldilocks.Store.Growing.FGStoreService` | `Milestones/Statements/FGStore/Growing` | G1.6, G1.7, G1.8 under growing faults (the static bundle is retired, owner decision; G1.9 (a)'s lemma stays, G1.9 (b) is `Healing.Growing.CacheAcceptance`) | FGStore | proved (lemma) |
+| `Consensus.Goldilocks.FG.FGSafety` | `ProtocolBlocks/Milestones/Statements/FGSafety` | G0.2 (part), G0.5, G0.7 (c), G0.8–G0.10, G1.1, G1.3 | First slice | proved (lemma) |
+| `Consensus.Goldilocks.Store.FGStoreLocal` | `ProtocolBlocks/Milestones/Statements/FGStore/Local` | F.2 (store), G0.1 (store), G0.2 (c), (h), G0.3, G0.3 (frame) at the store, G0.4 (height), C0.2 (`Σ`) | FGStore | proved (lemma) |
+| `Consensus.Goldilocks.Store.Growing.FGStoreTrace` | `ProtocolBlocks/Milestones/Statements/FGStore/Growing` | G1.4, G1.10 (core), under growing faults (the static bundle is retired, owner decision) | FGStore | proved (lemma) |
+| `Consensus.Goldilocks.Store.Growing.FGStoreService` | `ProtocolBlocks/Milestones/Statements/FGStore/Growing` | G1.6, G1.7, G1.8 under growing faults (the static bundle is retired, owner decision; G1.9 (a)'s lemma stays, G1.9 (b) is `Healing.Growing.CacheAcceptance`) | FGStore | proved (lemma) |
 | `Consensus.Goldilocks.AC.ACBase`, `Consensus.Goldilocks.LocalRunReachable` | `Milestones/Statements/AC/Base` | F.1, A0.1–A0.9 (the trace contract is not a node) | ACBase | proved (lemma) |
 | `Consensus.Goldilocks.AC.Growing.ACSteps` | `Milestones/Statements/AC/Growing` | A1.1–A1.5, A1.8 | ACSteps (growing) | proved (lemma) |
-| `Consensus.Goldilocks.Compose.ComposeInterfaceStatements` | `Milestones/Statements/Compose/Interface` | C0.1 at the AC; A0.6, A0.9 consequences; C0.5 (c) | Compose/AnyAC | proved (lemma) |
-| `Consensus.Goldilocks.Compose.ComposeNodeStatements` | `Milestones/Statements/Compose/Node` | C0.1–C0.5 at the node | Compose/AnyAC | proved (lemma) |
+| `Consensus.Goldilocks.Compose.ComposeInterfaceStatements` | `ProtocolBlocks/Milestones/Statements/Compose/Interface` | C0.1 at the AC; A0.6, A0.9 consequences; C0.5 (c) | Compose/AnyAC | proved (lemma) |
+| `Consensus.Goldilocks.Compose.ComposeNodeStatements` | `ProtocolBlocks/Milestones/Statements/Compose/Node` | C0.1–C0.5 at the node | Compose/AnyAC | proved (lemma) |
 | `Consensus.Goldilocks.Compose.EventOrder`, `Consensus.Goldilocks.Compose.ReadyImpliesJoined` and the six other run statements (the projections) | `Milestones/Statements/Compose/Run` | F.5 (run), F.4, C0.5 | Persist | proved (lemma) |
 | `Consensus.Goldilocks.Regimes.Growing.always_statements` (the six growing rows of `Milestones/Statements/Regimes/Growing`; the static rows of `Regimes/Always` are retired, owner decision) | `Milestones/Statements/Regimes/Growing` | R.7, R.8 | Regimes | proved (lemma) |
 | `Consensus.Goldilocks.Regimes.Growing.GrowSleepy` | `Results/Statements/SleepyGrowth` | R.2, strict growth under growing faults at a committee (R.2's inclusion `Regimes.Growing.IncludeSleepy` is a lemma it reads; R.1 is retired) | Regimes | proved (lemma) |

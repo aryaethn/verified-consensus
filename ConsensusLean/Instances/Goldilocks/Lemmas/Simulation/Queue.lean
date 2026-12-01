@@ -4,7 +4,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.QueuePool
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ProvenanceGuard
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.VoteMember
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Pool
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeInventory
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.AttGuard

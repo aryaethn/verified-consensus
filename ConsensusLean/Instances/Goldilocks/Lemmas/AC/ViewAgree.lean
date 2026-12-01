@@ -58,7 +58,7 @@ private theorem ancR_transfer (hU : Coherent U) {Φ Ψ : Frm sp.n FGP} (hΦU : �
     (hHd : Hd ∈ Ψ.tree) (hr : Hd.root = r) (h : AncR Φ X r) : AncR Ψ X r := by
   obtain ⟨R, hR, rfl, hanc⟩ := h
   obtain rfl : R = Hd := hU.1 (hΦU hR) (hΨU hHd) hr.symm
-  exact ⟨R, hHd, rfl, anc_tree_of_anc_U hU hΨ hΨU hX (hanc.mono hΦU) hHd⟩
+  exact ⟨R, hHd, rfl, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΨ hΨU hX (hanc.mono hΦU) hHd⟩
 
 /-- Proposal and merged views agree given forwarding, declared-vote backing and head delivery. -/
 private theorem view_agree_of_forwardU
@@ -180,7 +180,7 @@ private theorem view_agree_of_forwardU
     exact ⟨heqv ▸ hw, x, Or.inr ⟨P, hP, hPs, hPsup ▸ hx,
       ⟨hPv ▸ List.mem_of_mem_filter hx, hcount x (mem_voteViewList_snd.1 hx).1.1⟩,
       R, hRy, hRr, by omega⟩, rfl,
-      hxs, R, hRy, hRr, anc_tree_of_anc_U hU hΦy hΦyU hXy (hXR.mono hΦpU) hRy⟩
+      hxs, R, hRy, hRr, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦy hΦyU hXy (hXR.mono hΦpU) hRy⟩
   · rintro ⟨hw, x, hx, rfl, hxs, hXR⟩
     suffices h : x ∈ (voteViewList (tr.state p i) ℓp.frame (s : Int) ⊤).2 by
       obtain ⟨-, hres⟩ := mem_voteViewList_snd.1 h

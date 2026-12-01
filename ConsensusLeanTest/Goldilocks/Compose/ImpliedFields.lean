@@ -1,8 +1,8 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.Node
-public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.FGStore.Local
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Frame
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Tree
+public import ConsensusLean.ProtocolBlocks.Milestones.Statements.Compose.Node
+public import ConsensusLean.ProtocolBlocks.Milestones.Statements.FGStore.Local
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
+public import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 @[expose] public section
 
 /-! # Implied statements: dropped bundle fields from the remaining ones

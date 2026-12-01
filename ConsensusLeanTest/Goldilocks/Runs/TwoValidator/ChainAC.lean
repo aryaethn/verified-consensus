@@ -2,7 +2,7 @@ module
 public import ConsensusLeanTest.Goldilocks.Runs.TwoValidator.Chain
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastExpiry
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Highest
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.ClientStep
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.ClientStep
 @[expose] public section
 
 /-! # The healthy two-validator run: the client record and the AC on the chain

@@ -76,7 +76,7 @@ theorem proposal_held_at_update_from {ini} (hrun : Growing.GoldilocksRun propose
   obtain ⟨k', hk', hAz, -⟩ := hsync.acRelay p (k + 1) P hpk1 ⟨ℓ', projAC_callAt.2 hc'', hcall'⟩
     (hk1 ▸ ha) y k₀ ℓ hy hu.1 (hdl.trans hb) hdl hF
   have hPt := mem_tree_of_acceptAt_at hrun hnc hy hAz hk' hu.1 hF
-  exact ⟨hPt, AC.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 hF hPt⟩
+  exact ⟨hPt, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 hF hPt⟩
 
 /-- **`P` is in the updater's frame, above its `Σ.F`**: `Σ.F ⪯ P`
 (`updater_F_anc_proposal_at`), so the acceptance relay brings `P`, accepted at `t_s` by its

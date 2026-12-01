@@ -2,7 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Inv
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Highest
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
 
 public section
@@ -38,7 +38,7 @@ theorem LockInv.liveBlock_anc (hU : Coherent U) {Φ : Frm sp.n FGP} (hΦ : Frame
   obtain ⟨hvt, hva⟩ := viableAncestor_anc hΦ hB₀
   have hBE : Anc U (Φ.viableAncestor B₀) E := (Anc.mono hΦU hva).trans (hlE l hl B₀ (hΦU hB₀) hB₀r)
   have hEt' := hEt ((Anc.mono hΦU (hΦ.rooted.2 _ hvt)).trans hBE)
-  exact ⟨E, hEt', hEr, anc_tree_of_anc_U hU hΦ hΦU hvt hBE hEt'⟩
+  exact ⟨E, hEt', hEr, ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hvt hBE hEt'⟩
 
 /-- Under the lock invariant, the live lock blocks lie on one chain. -/
 theorem LockInv.liveBlocks_chain (hU : Coherent U) {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ)

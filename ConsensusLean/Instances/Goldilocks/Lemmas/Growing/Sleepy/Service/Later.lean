@@ -156,7 +156,7 @@ theorem update_adopts_extended_from {ini} (hrun : Growing.GoldilocksRun proposer
       obtain ⟨hx, ℓx, hcx, hex⟩ := hVoteAt_iff.1 hv
       have hval := (castAt_spec_at hrun hnc hx ⟨hcx, hex⟩).1
       refine ⟨?_, e.msg, ⟨hvp, hres⟩, hval, by exact_mod_cast hs, Hd, hHdt, hHdr,
-        AC.anc_tree_of_anc_U hU hΦ hHB hPt hPHd hHdt⟩
+        ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hHB hPt hPHd hHdt⟩
       rintro ⟨v, hv₁, v', hv', hne, hvx, hv'x⟩
       exact hne ((hone x j e hv hxd hs v hv₁ hvx).trans (hone x j e hv hxd hs v' hv' hv'x).symm)
     have hvot : AC.voters {v | v ∈ A.pool s'} ⊆ Hv ∪ (K.committee s' ∩ (H d)ᶜ) := by

@@ -1,7 +1,7 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Read
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewFacts
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.HealedMembers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Continuation.Invariant
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Frontier.Rows
@@ -331,7 +331,7 @@ theorem seeded_stale_record_votes_at (hrun : Growing.GoldilocksRun proposer dg H
     apply hRf
     have hFF := F_mono_at hrun ht0 hy hrp.1 hnj
     rw [← hRF] at hFF
-    exact (AC.anc_tree_of_anc_U hU hΦ hΦU hRm hFF hΦ.rooted.1)
+    exact (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hRm hFF hΦ.rooted.1)
   -- the member's label is below `L`
   have hs₀L : s₀ < L := by
     have hlo := (origin_time_bounds (hrun.time_nonneg q₀) hC₀).1
@@ -413,8 +413,8 @@ theorem seeded_ready_read_record_at (hrun : Growing.GoldilocksRun proposer dg H 
       OnHealedChain tr H g r (r + sp.k - 1) Y b →
       Compatible (Node.frame (tr.state y j)).tree X Y := fun X Y hX hY hXc hYc =>
     (healed_sources_compatible_at hrun hnc hinv.origins_compatible hXc hYc).imp
-      (fun h => AC.anc_tree_of_anc_U hU hΦ hΦU hX h hY)
-      (fun h => AC.anc_tree_of_anc_U hU hΦ hΦU hY h hX)
+      (fun h => ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hX h hY)
+      (fun h => ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hY h hX)
   have hlocks := hinv.locks y j t ht₁ hrp.1 htb hy
   have hlive : ∀ X ∈ AC.liveLockBlocks sp (tr.state y j).ac.locks (Node.frame (tr.state y j)) t,
       ∀ Y ∈ AC.liveLockBlocks sp (tr.state y j).ac.locks (Node.frame (tr.state y j)) t,
@@ -445,7 +445,7 @@ theorem seeded_ready_read_record_at (hrun : Growing.GoldilocksRun proposer dg H 
       have hRF : Anc (tr.HonestBlocksAt H) R (tr.state y j).fg.F := by
         rw [heq]
         exact (htree.2.2.2 _ hΦ.rooted.1.1).mono fun X hX => ⟨y, j, t, ht0, hrp.1, hy, hX⟩
-      exact (AC.anc_tree_of_anc_U hU hΦ hΦU hRm hRF hΦ.rooted.1)
+      exact (ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hRm hRF hΦ.rooted.1)
     obtain ⟨q, hqj, ell, hcall, hRq, hrest, hwriter⟩ :=
       Obligations.Growing.last_record_writer_at hrun hnc ht0 hrp.1 hy hR hgen
     have hqt : tr.time q ≤ t := hrp.1 q hqj
@@ -535,8 +535,8 @@ theorem seeded_ready_read_record_at (hrun : Growing.GoldilocksRun proposer dg H 
     rcases hsrc with h | ⟨hv, -⟩
     · have hfc := hanc.2 _ (Or.inr rfl)
       exact (Anc.total hU (hfc.mono hΦU) (h.mono hΦU)).imp
-        (fun h' => AC.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 h' hRm)
-        (fun h' => AC.anc_tree_of_anc_U hU hΦ hΦU hRm h' hΦ.rooted.1)
+        (fun h' => ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hΦ.rooted.1 h' hRm)
+        (fun h' => ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU hRm h' hΦ.rooted.1)
     · exact Or.inl hv.2.1
 
 /-- Readiness with a longer catch-up implies readiness with a shorter one. -/

@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.AsChainShape
-import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Handlers
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Handlers
 
 public section
 

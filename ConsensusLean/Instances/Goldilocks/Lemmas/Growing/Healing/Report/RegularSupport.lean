@@ -25,7 +25,7 @@ public import ConsensusLean.Instances.Goldilocks.Spec.FG.Store.View
 public import ConsensusLean.Instances.Goldilocks.Spec.Node.Handlers
 public import ConsensusLean.Instances.Goldilocks.Spec.Node.State
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
-public import ConsensusLean.Instances.Goldilocks.Lemmas.FGStore.Safety
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Geo
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
@@ -451,7 +451,8 @@ private theorem live_old_lock_witness {s₀ M : Nat} {hi : Time}
     old_lock_witness hframe hrun hnc hf hnr hy hc hihi hgf hl₁ hlabel
       (by rw [← hs₁, ← hsl]; exact hold) hC hCr hstrictC
   refine ⟨Q, hQv, hvQ, ?_⟩
-  exact hLB.trans (hBC.trans (AC.anc_tree_of_anc_U hr.coherent hPhi.1 hPhi.2 hC hCQ hQv.1))
+  exact hLB.trans (hBC.trans
+    (ProtocolBlocks.Frame.anc_tree_of_anc_U hr.coherent hPhi.1 hPhi.2 hC hCQ hQv.1))
 
 private theorem vote_head_classification_core
     (hrun : Consensus.Goldilocks.GoldilocksRun proposer dg H tr ini)
@@ -663,7 +664,7 @@ theorem vote_head_classification_of_service_at {s₀ M : Nat} {hi : Time}
     by_cases he : Hd = L
     · exact he ▸ hHd
     · exact (Anc.mem hHL he).2
-  have hanc := hHL.trans (AC.anc_tree_of_anc_U hAC.localRun.coherent
+  have hanc := hHL.trans (ProtocolBlocks.Frame.anc_tree_of_anc_U hAC.localRun.coherent
     hPhi.1 hPhi.2 hLt hLD hD)
   rw [RunTrace.upTo_projAC] at ho
   obtain ⟨hct, ho⟩ := (AC.upTo_optimisticLockAt hrun.time_mono).mp ho
