@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.Confirmation
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.Optimistic
 
 /-! # Transfer through the old status split
 
@@ -11,6 +12,57 @@ public section
 namespace Consensus.EpbsGoldilocks
 
 variable {n : Nat}
+
+private theorem node_eq {a b : Node} (hr : a.root = b.root) (hs : a.status = b.status) :
+    a = b := by
+  cases a; cases b; congr
+
+private theorem refinedEdge_unique_parent {Φ : Frame n}
+    (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) :
+    Relator.RightUnique (Function.swap (RefinedEdge Φ)) := by
+  intro x a b ha hb
+  obtain ⟨A, hA, hAr, ha | ha⟩ := ha
+  · obtain ⟨B, hB, hBr, hb | hb⟩ := hb
+    · exact node_eq (hAr.symm.trans (ha.2.1.symm.trans (hb.2.1.trans hBr)))
+        (ha.1.trans hb.1.symm)
+    · exact (ha.2.2 hb.1).elim
+  · obtain ⟨B, hB, hBr, hb | hb⟩ := hb
+    · exact (hb.2.2 ha.1).elim
+    · obtain ⟨_, X, hX, hXr, hAX⟩ := ha
+      obtain ⟨_, Y, hY, hYr, hBY⟩ := hb
+      have hXY := hRoot hX hY (hXr.trans hYr.symm)
+      subst Y
+      have hAB : A.root = B.root := Option.some.inj (hAX.1.symm.trans hBY.1)
+      obtain rfl := hRoot hA hB hAB
+      refine node_eq (hAr.symm.trans hBr) ?_
+      cases hsa : a.status <;> cases hsb : b.status <;>
+        simp_all [ChildBinds]
+
+/-- Compatibility of two optimistic origins in a common refined frame. `sameTarget`
+is the trace obligation: a non-faulty signer in this batch cannot have two targets. -/
+theorem optimistic_origins_compatible {Φ : Frame n} (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree)
+    {a b : Node} {V W : Declaration n Node} {C F : Set (Fin n)} {N : Nat}
+    (hN : C.ncard = N)
+    (hV : (Confirmation.actual Φ V a : Set (Fin n)) ⊆ C)
+    (hW : (Confirmation.actual Φ W b : Set (Fin n)) ⊆ C)
+    (hqV : 3 * N ≤ 4 * (Confirmation.actual Φ V a).card)
+    (hqW : 3 * N ≤ 4 * (Confirmation.actual Φ W b).card)
+    (hf : 2 * (C ∩ F).ncard < C.ncard)
+    (sameTarget : ∀ v ∈ V.held, ∀ w ∈ W.held, v.signer = w.signer → v.signer ∉ F →
+      v.target = w.target) : Extends Φ a b ∨ Extends Φ b a := by
+  classical
+  refine ProtocolBlocks.AC.optimistic_origins_compatible (below := Extends Φ)
+    (fun ha hb => ?_) hN hV hW (by simpa) (by simpa) hf ?_
+  · have h := (Relation.reflTransGen_swap.mpr ha).total_of_right_unique
+      (refinedEdge_unique_parent hRoot) (Relation.reflTransGen_swap.mpr hb)
+    exact h.elim (fun h => Or.inr (Relation.reflTransGen_swap.mp h))
+      (fun h => Or.inl (Relation.reflTransGen_swap.mp h))
+  · rintro k ⟨hv, hw⟩ hk
+    obtain ⟨v, hv', hvk⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hv)
+    obtain ⟨w, hw', hwk⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hw)
+    obtain ⟨hv, hva, -⟩ := Finset.mem_filter.mp hv'
+    obtain ⟨hw, hwb, -⟩ := Finset.mem_filter.mp hw'
+    exact ⟨v.target, hva, (sameTarget v hv w hw (hvk.trans hwk.symm) (hvk ▸ hk)).symm ▸ hwb⟩
 
 open Classical in
 private theorem score_of_cover (V : Declaration n Node) (p q : Node → Prop)

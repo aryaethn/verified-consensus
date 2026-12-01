@@ -14,6 +14,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Requirements
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ConfirmationScore
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.Optimistic
 
 public section
 
@@ -230,8 +231,9 @@ theorem optimistic_transfer_storedU
     have hO' : optimisticVoters sp A' Φ' s D' ⊆ K.committee s := by
       rintro u ⟨v, hv, rfl, -⟩
       exact hP.1 y hy (k + 1) s v (hsub hv)
-    obtain ⟨w, ⟨⟨v₁, hv₁, rfl, R₁, hR₁, hR₁r, hBR₁⟩, v₂, hv₂, hv₂w, R₂, hR₂, hR₂r, hDR₂⟩, hwH⟩ :=
-      quorums_meet (K.committee s) (hsize s) hSX hO' h34 h34' hf2
+    refine ProtocolBlocks.AC.optimistic_origins_compatible (below := Anc U) (anc_total hU)
+      (hsize s) hSX hO' h34 h34' hf2 ?_
+    rintro w ⟨⟨v₁, hv₁, rfl, R₁, hR₁, hR₁r, hBR₁⟩, v₂, hv₂, hv₂w, R₂, hR₂, hR₂r, hDR₂⟩ hwH
     have hwH : v₁.val ∈ H := not_not.1 hwH
     obtain ⟨-, j₁, -, e₁, hvote₁, rfl⟩ := optimisticPoint_pool_voteU hrun hx hpt hv₁ hwH
     obtain ⟨hs₂, j₂, -, e₂, hvote₂, rfl⟩ := hpool v₂ hv₂ (hv₂w ▸ hwH)
@@ -239,7 +241,7 @@ theorem optimistic_transfer_storedU
       (hv₂w ▸ hvote₂)
       (by rw [optimisticPoint_pool_slotU hr hrun.vstart hx hpt hv₁, hs₂])
     obtain rfl : R₂ = R₁ := hU.1 (hΦ'U hR₂) (hΦxU hR₁) (hR₂r.trans hR₁r.symm)
-    exact anc_total hU (Anc.mono hΦ'U hDR₂) (hBD.trans (Anc.mono hΦxU hBR₁))
+    exact ⟨_, Anc.mono hΦ'U hDR₂, hBD.trans (Anc.mono hΦxU hBR₁)⟩
   have h3 : (equivocators V.votes).ncard + (voters V.votes \ SX).ncard < SX.ncard :=
     cover_count (K.committee s) (hsize s) hSX hW hE h34 hf2
   have hcore := anc_getHead hU hΦ hΦU e.readPoint (tr.time i) V (s : Int)

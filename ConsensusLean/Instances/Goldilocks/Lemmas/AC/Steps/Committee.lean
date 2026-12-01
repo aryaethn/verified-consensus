@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.CommitteeRun
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.Optimistic
 
 public section
 
@@ -59,19 +60,6 @@ private theorem ncard_le_card_of_subset_coe {K : Finset V} {T : Set V}
   have hK := Set.ncard_coe_finset K
   omega
 
-/-- Two three-quarter quorums of committee members share a member outside `F` when fewer than half
-of the committee is in `F`. -/
-private theorem exists_mem_inter_not_mem_of_quorums (K : Finset V) {F O₁ O₂ : Set V}
-    (h₁ : O₁ ⊆ (K : Set V)) (h₂ : O₂ ⊆ (K : Set V)) (h3₁ : 3 * K.card ≤ 4 * O₁.ncard)
-    (h3₂ : 3 * K.card ≤ 4 * O₂.ncard) (h2 : 2 * ((K : Set V) ∩ F).ncard < K.card) :
-    ∃ u, u ∈ O₁ ∩ O₂ ∧ u ∉ F := by
-  have hI := Set.ncard_inter_add_ncard_union O₁ O₂ (K.finite_toSet.subset h₁)
-    (K.finite_toSet.subset h₂)
-  have hU := ncard_le_card_of_subset_coe (Set.union_subset h₁ h₂)
-  obtain ⟨u, hu, hnot⟩ := Set.exists_mem_notMem_of_ncard_lt_ncard
-    (show ((K : Set V) ∩ F).ncard < (O₁ ∩ O₂).ncard by omega) (K.finite_toSet.inter_of_left F)
-  exact ⟨u, hu, fun hF => hnot ⟨h₁ hu.1, hF⟩⟩
-
 /-- With the voters `W` and a three-quarter quorum `SX` inside the committee and `E` a set of
 committee members in `F`, fewer than half of the committee, `E` and the voters outside `SX` are
 fewer than `SX`. -/
@@ -121,10 +109,8 @@ theorem not_update_optimistic [Finite V] (C : Set V) {N : Nat} {F S T W : Set V}
 /-- **Two optimistic quorums** of committee members share a non-faulty member. -/
 theorem quorums_meet [Finite V] (C : Set V) {N : Nat} {F O₁ O₂ : Set V} (hN : C.ncard = N)
     (h₁ : O₁ ⊆ C) (h₂ : O₂ ⊆ C) (h3₁ : 3 * N ≤ 4 * O₁.ncard) (h3₂ : 3 * N ≤ 4 * O₂.ncard)
-    (h2 : 2 * (C ∩ F).ncard < C.ncard) : ∃ u, u ∈ O₁ ∩ O₂ ∧ u ∉ F := by
-  obtain ⟨K, rfl⟩ := (Set.toFinite C).exists_finset_coe
-  have hK := Set.ncard_coe_finset K
-  exact exists_mem_inter_not_mem_of_quorums K h₁ h₂ (by omega) (by omega) (by omega)
+    (h2 : 2 * (C ∩ F).ncard < C.ncard) : ∃ u, u ∈ O₁ ∩ O₂ ∧ u ∉ F :=
+  ProtocolBlocks.AC.quorums_meet C hN h₁ h₂ h3₁ h3₂ h2
 
 /-! ## `Nodes`, `CarryPrefix` -/
 

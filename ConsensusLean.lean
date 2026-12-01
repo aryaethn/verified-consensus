@@ -934,6 +934,7 @@ public import ConsensusLean.Proofs.Faithful.Main
 public import ConsensusLean.Proofs.RegimesRealizable.Basic
 public import ConsensusLean.Proofs.RegimesRealizable.Growth
 public import ConsensusLean.Proofs.RegimesRealizable.Main
+public import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.Optimistic
 public import ConsensusLean.ProtocolBlocks.Lemmas.AC.Start
 public import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 public import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
