@@ -8,6 +8,7 @@ public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.Continuation.Mai
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.SleepyGrowth.Main
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.OptimisticInclusion.Main
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CacheAcceptance
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.PaymentNonInterference.Main
 
 @[expose] public section
@@ -45,12 +46,13 @@ theorem Consensus.Goldilocks.localRunReachable : Consensus.Goldilocks.LocalRunRe
 /-- Goldilocks Compose/AnyAC: the interface statements (C0.1, C0.3), for any AC. -/
 theorem Consensus.Goldilocks.Compose.composeInterfaceStatements :
     Consensus.Goldilocks.Compose.ComposeInterfaceStatements :=
-  Consensus.ProtocolBlocks.Compose.compose_interface_statements
+  fun P FGP A => Consensus.ProtocolBlocks.Compose.compose_interface_statements P FGP A .beacon
 
 /-- Goldilocks Compose/AnyAC: the node statements (C0.2, C0.4, C0.5), for any AC. -/
 theorem Consensus.Goldilocks.Compose.composeNodeStatements :
     Consensus.Goldilocks.Compose.ComposeNodeStatements :=
-  Consensus.ProtocolBlocks.Compose.compose_node_statements
+  fun P A proposer dg self =>
+    Consensus.ProtocolBlocks.Compose.compose_node_statements P A proposer dg self .beacon
 
 /-! Goldilocks Persist: part 1, the run statements (Compose/Run), and part 2, C1.1 and its
 corollary (Compose/Persist). -/
@@ -186,6 +188,9 @@ info: 'Consensus.Goldilocks.Healing.Growing.cacheAcceptance' depends on axioms: 
 
 /-- info: 'Consensus.Goldilocks.goldilocks_continues' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Consensus.Goldilocks.goldilocks_continues
+
+/-- info: 'Consensus.EpbsGoldilocks.reqHeads_epbsAC' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Consensus.EpbsGoldilocks.reqHeads_epbsAC
 
 -- ePBS Goldilocks G4(c), payment erasure: a protected statement, proved directly.
 /-- info: 'Consensus.EpbsGoldilocks.payment_non_interference' depends on axioms: [propext, Classical.choice, Quot.sound] -/

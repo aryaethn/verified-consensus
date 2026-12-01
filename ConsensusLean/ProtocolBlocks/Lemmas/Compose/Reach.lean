@@ -111,7 +111,9 @@ theorem finalized_monotone : FinalizedMonotone proposer dg self := by
 /-- Requirement 5 of the AC started at `s₀` (`{A with initial := s₀}`) is requirement 5 from `s₀`
 (`ACInterface.ReqPayloadFrom s₀`, through `ACInterface.reachableAtFrom_iff`): the local premise of
 `ACStatesReachable` and `ACProjection`. -/
-theorem payloadFrom_initial {s₀ : A.State} (hq : ({ A with initial := s₀ } : NodeAC P).Requirements)
+theorem payloadFrom_initial {s₀ : A.State}
+    {V : HeadViability P.n (List (FG.Att P.n)) A.Payload A.State A.Msg}
+    (hq : ({ A with initial := s₀ } : NodeAC P).Requirements V)
     (v : Fin P.n) : A.ReqPayloadFrom s₀ v :=
   fun U hU s Φ t₀ hr => hq.payload v U hU s Φ t₀ (ACInterface.reachableAtFrom_iff.1 hr)
 
@@ -124,7 +126,7 @@ private structure NInv (v : Fin P.n) (s₀ : A.State) (st : NodeState A) (t : Ti
   fg : st.fg.Reachable A.genesisPayload
   ac : A.ReqPayloadFrom s₀ v → ∃ t₀ ≤ t, A.ReachableAtFrom s₀ v st.fg.tree st.ac (frame st) t₀
   rcd : ∃ σes : List (FG.ChainState P.n), st.record = (FG.Record.run v FG.Record.empty σes).1
-  wf : ({ A with initial := s₀ } : NodeAC P).Requirements → ∀ a ∈ st.fg.atts, a.WellFormed
+  wf : ∀ a ∈ st.fg.atts, a.WellFormed
   roots : (P.genesisBlock A.genesisPayload).RootOk dg → ∀ X ∈ st.fg.tree, X.RootOk dg
 
 variable {s₀ : A.State}
@@ -187,12 +189,12 @@ private theorem NInv.acToFG {st : NodeState A} {t : Time} (h : NInv dg self s₀
 
 /-- Processing a well-formed attestation keeps the invariant. -/
 private theorem NInv.fgAtt {st : NodeState A} {t : Time} (h : NInv dg self s₀ st t)
-    (a : FG.Att P.n) (hwf : ({ A with initial := s₀ } : NodeAC P).Requirements → a.WellFormed) :
+    (a : FG.Att P.n) (hwf : a.WellFormed) :
     NInv dg self s₀ { st with fg := st.fg.onAttestation a } t := by
   have hr := h.fg
   have htree := (Store.tree_grows P _ _ _ hr).2 a
   have hfr := (Store.accept_is_frame_step P _ _ _ hr).2 a
-  refine ⟨hr.tail (Or.inr ⟨a, rfl⟩), fun hq => ?_, h.rcd, fun hq b hb => ?_, fun hg => ?_⟩
+  refine ⟨hr.tail (Or.inr ⟨a, rfl⟩), fun hq => ?_, h.rcd, fun b hb => ?_, fun hg => ?_⟩
   · obtain ⟨t₀, ht₀, hR⟩ := h.ac hq
     refine ⟨t₀, ht₀, ?_⟩
     change A.ReachableAtFrom s₀ self (st.fg.onAttestation a).tree st.ac
@@ -201,14 +203,14 @@ private theorem NInv.fgAtt {st : NodeState A} {t : Time} (h : NInv dg self s₀ 
     exact hR
   · change b ∈ (st.fg.onAttestation a).atts at hb
     rcases (Store.onAttestation_fields st.fg a).2.2 b hb with hb | rfl
-    · exact h.wf hq b hb
-    · exact hwf hq
+    · exact h.wf b hb
+    · exact hwf
   · change ∀ X ∈ (st.fg.onAttestation a).tree, X.RootOk dg
     rw [htree]
     exact h.roots hg
 
 private theorem NInv.onAttestation {st : NodeState A} {t : Time} (h : NInv dg self s₀ st t)
-    (a : FG.Att P.n) (hwf : ({ A with initial := s₀ } : NodeAC P).Requirements → a.WellFormed) :
+    (a : FG.Att P.n) (hwf : a.WellFormed) :
     NInv dg self s₀ (onAttestation st a).1 t :=
   h.fgAtt dg self a hwf
 
@@ -225,7 +227,7 @@ private theorem NInv.onBlock {st : NodeState A} {t : Time} (h : NInv dg self s�
   have hr' : fg'.Reachable A.genesisPayload := hr.tail (Or.inl ⟨B, hb⟩)
   have htree := (Store.tree_grows P _ _ _ hr).1 B fg' hb
   have hstep := (Store.accept_is_frame_step P _ _ _ hr).1 B fg' hb
-  refine ⟨hr', fun hq => ?_, h.rcd, fun hq a ha => ?_, fun hg X hX => ?_⟩
+  refine ⟨hr', fun hq => ?_, h.rcd, fun a ha => ?_, fun hg X hX => ?_⟩
   · obtain ⟨t₀, ht₀, hR⟩ := h.ac hq
     refine ⟨t, le_rfl, .step (.block B) (reachableAt_mono self ?_ hR) ht₀
       ⟨frameIn_store (st := { st with fg := fg' }) hr', hstep, hv hq, Nat.le_of_not_lt hf⟩⟩
@@ -237,7 +239,7 @@ private theorem NInv.onBlock {st : NodeState A} {t : Time} (h : NInv dg self s�
     subst hfg
     rcases (Store.addAtts_fields _ B.fgPayload).2.2 a ha with ha | ha
     · rw [(Store.updateFinality_spec _ _).2.2.1] at ha
-      exact h.wf hq a ha
+      exact h.wf a ha
     · exact ((P.fg.stateTransition_eq_some.1 hσ').1.2 a ha).1
   · change X ∈ fg'.tree at hX
     rw [htree] at hX
@@ -296,7 +298,7 @@ private theorem NInv.exec {st : NodeState A} {t : Time} (h : NInv dg self s₀ s
         proposer dg self x _
   | block B => exact h.onBlock dg self B (fun _ => hw.2.2) hw.1
   | message m => exact h.acCall dg self _ ⟨frameIn_store h.fg, rfl, hw⟩
-  | attestation a => exact h.onAttestation dg self a fun _ => hw
+  | attestation a => exact h.onAttestation dg self a hw
   | restart => exact h.acCall dg self _ ⟨frameIn_store h.fg, rfl⟩
 
 private theorem mem_init_tree {a : A.State} {B : A.Blk} (hB : B ∈ (Node.initWith A a).fg.tree) :
@@ -323,7 +325,7 @@ private theorem nInv_of_reachable {cfg : Config A} (h : Reachable proposer dg se
       { fg := .refl
         ac := fun _ => ⟨0, le_rfl, .init _ init_initialFrame (frameIn_store .refl)⟩
         rcd := ⟨[], rfl⟩
-        wf := fun _ a ha => by cases ha
+        wf := fun a ha => by cases ha
         roots := fun hg X hX => by rw [mem_init_tree hX]; exact hg }
   | tail _ hs ih =>
     obtain ⟨e, t', ht, -, hw, hst, htime, -⟩ := hs
@@ -387,7 +389,8 @@ private theorem fgUpdate_attest {st : NodeState A} {t : Time} {C : A.Blk}
 configuration reachable with the AC start `s₀`, the block `ac_to_fg` returns at the state the FG
 update starts from (after the AC's tick and the proposal step) is in that state's tree and extends
 its `Σ.F`, by requirement 2 of the AC started at `s₀`. -/
-theorem tick_source_held_from (hq : ({ A with initial := s₀ } : NodeAC P).Requirements)
+theorem tick_source_held_from {V : HeadViability P.n (List (FG.Att P.n)) A.Payload A.State A.Msg}
+    (hq : ({ A with initial := s₀ } : NodeAC P).Requirements V)
     {cfg : Config A} (h : Reachable proposer dg self cfg s₀) {t : Time} (ht : cfg.time ≤ t)
     (x : Nat) {C : A.Blk}
     (hC : (A.toFG (tickStep proposer dg self (tickStep proposer dg self cfg.st t x .acTick).1
@@ -406,7 +409,8 @@ theorem tick_source_held_from (hq : ({ A with initial := s₀ } : NodeAC P).Requ
   exact ⟨hCt.1, Anc.mono (fun _ h => h.1) hFC⟩
 
 /-- **C0.5 (c), the sources.** -/
-theorem sources_held : SourcesHeld proposer dg self := by
+theorem sources_held {V : HeadViability P.n (List (FG.Att P.n)) A.Payload A.State A.Msg} :
+    SourcesHeld proposer dg self V := by
   intro hq cfg cfg' t x fgDue h hs C s hC
   cases fgDue
   · exfalso
@@ -562,7 +566,8 @@ private theorem σ_slot {fg : Store P A.Payload} (hr : fg.Reachable A.genesisPay
 /-- **C0.3** at a configuration reachable with the AC start `s₀`, for the AC started at `s₀`
 meeting the requirements. -/
 theorem honest_block_accepted_from {s₀ : A.State}
-    (hq : ({ A with initial := s₀ } : NodeAC P).Requirements)
+    {V : HeadViability P.n (List (FG.Att P.n)) A.Payload A.State A.Msg}
+    (hq : ({ A with initial := s₀ } : NodeAC P).Requirements V)
     (hg : (P.genesisBlock A.genesisPayload).RootOk dg) (cfg cfg' : Config A) (t : Time) (x : Nat)
     (fgDue : Bool) (hR : Reachable proposer dg self cfg s₀)
     (hs : Step proposer dg self cfg (.tick x fgDue) t cfg')
@@ -598,7 +603,7 @@ theorem honest_block_accepted_from {s₀ : A.State}
     intro a ha
     obtain ⟨ha, hv⟩ := List.mem_filter.1 ha
     simp only [decide_eq_true_eq] at hv
-    exact ⟨h₁.wf hq a ha, hv.1⟩
+    exact ⟨h₁.wf a ha, hv.1⟩
   refine ⟨hHt.1, Anc.mono (fun _ h => h.1) hFH, hHs, hatts,
     hq.payload self _ hcoh _ _ t₀ (ACInterface.reachableAtFrom_iff.1 hRA) (P.slotOf t) (hts ▸ ht₀)
       d p hprop _ rfl rfl, rfl,
@@ -639,7 +644,8 @@ theorem honest_block_accepted_from {s₀ : A.State}
     exact Option.some_ne_none _
 
 /-- **C0.3**: `honest_block_accepted_from` at the AC's initial state. -/
-theorem honest_block_accepted : HonestBlockAccepted proposer dg self :=
+theorem honest_block_accepted {V : HeadViability P.n (List (FG.Att P.n)) A.Payload A.State A.Msg} :
+    HonestBlockAccepted proposer dg self V :=
   fun hq hg cfg cfg' t x fgDue hR hs hp => honest_block_accepted_from proposer dg self
     (s₀ := A.initial) hq hg cfg cfg' t x fgDue hR hs hp
 

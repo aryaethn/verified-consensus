@@ -5,21 +5,25 @@ public section
 
 /-! # Goldilocks milestone Compose/AnyAC
 
-`ComposeInterfaceStatements` and `ComposeNodeStatements` from `Lemmas/Compose/`. -/
+The interface and node consequences hold for every protocol-specific viability predicate. -/
 
 namespace Consensus.ProtocolBlocks.Compose
 
 open Goldilocks Goldilocks.Compose
 
 /-- **Compose/AnyAC, the interface.** -/
-theorem compose_interface_statements : ComposeInterfaceStatements := fun _ _ A =>
+theorem compose_interface_statements (P : Params) (FGP : Type) (A : ACInterface P FGP)
+    (V : HeadViability P.n FGP A.Payload A.State A.Msg) : InterfaceStatements A V :=
   { tipsNested := tips_nested A
     proposalParentHeld := proposal_parent_held A
     sourceHeld := source_held A
     dutyHeadsHeld := duty_heads_held A }
 
 /-- **Compose/AnyAC, the node.** -/
-theorem compose_node_statements : ComposeNodeStatements := fun _ _ proposer dg self =>
+theorem compose_node_statements (P : Params) (A : NodeAC P) (proposer : Nat → Fin P.n)
+    (dg : Digest (List (FG.Att P.n)) A.Payload) (self : Fin P.n)
+    (V : HeadViability P.n (List (FG.Att P.n)) A.Payload A.State A.Msg) :
+    NodeStatements proposer dg self V :=
   { finalizedMonotone := finalized_monotone proposer dg self
     restartKeepsFG := restart_keeps_fg self
     honestBlockAccepted := honest_block_accepted proposer dg self

@@ -35,6 +35,7 @@ private theorem held_of_fcRoot_anc {Φ : A.Frm} (hΦ : FrameOK Φ) {X : A.Blk} (
   ⟨mem_of_anc_mem h hΦ.rooted.1, h⟩
 
 variable (A)
+  {V : HeadViability P.n FGP A.Payload A.State A.Msg}
 
 /-- **The tips are nested.** -/
 theorem tips_nested : TipsNested A := by
@@ -44,7 +45,7 @@ theorem tips_nested : TipsNested A := by
   exact ⟨mem_of_anc_mem hFc hΦ.rooted.1, (held_of_fcRoot_anc hΦ hfh).1, hFc, hch⟩
 
 /-- **The parent of a proposal is held.** -/
-theorem proposal_parent_held : ProposalParentHeld A := by
+theorem proposal_parent_held : ProposalParentHeld A V := by
   intro hreq self U hU s Φ t₀ hr σ hσ d p hp
   exact held_of_fcRoot_anc (frameIn_of_reachableAt hr).1
     ((hreq self U hU s Φ t₀ hr).1 σ hσ d p hp).1
@@ -58,7 +59,7 @@ theorem source_held : SourceHeld A := by
   exact ⟨hCt, hΦ.rooted.2 C hCt⟩
 
 /-- **Duty heads are held.** -/
-theorem duty_heads_held : DutyHeadsHeld A := by
+theorem duty_heads_held : DutyHeadsHeld A V := by
   intro hreq self U hU s Φ t₀ hr t c Φ' ht hok e he d hd
   exact held_of_fcRoot_anc hok.1.1
     ((hreq self U hU s Φ t₀ hr).2 t c Φ' ht hok e he d hd).1

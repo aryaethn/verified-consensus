@@ -63,8 +63,9 @@ the Lean `state_transition` folds that check into the FG); `B`'s payload
 passes `ac_valid_payload` (requirement 5); `B`'s root is the digest of its content; and, when
 the digest is collision free on the tree with `B`, no held block has its root and
 `fg_on_block(Σ, B)` accepts `B`. -/
-def HonestBlockAccepted : Prop :=
-  A.Requirements → (P.genesisBlock A.genesisPayload).RootOk dg →
+def HonestBlockAccepted
+    (V : HeadViability P.n (List (FG.Att P.n)) A.Payload A.State A.Msg := .beacon) : Prop :=
+  A.Requirements V → (P.genesisBlock A.genesisPayload).RootOk dg →
     ∀ (cfg cfg' : Config A) (t : Time) (x : Nat) (fgDue : Bool), Reachable proposer dg self cfg →
       Step proposer dg self cfg (.tick x fgDue) t cfg' → Proposes proposer self t →
       let st₁ := (tickStep proposer dg self cfg.st t x .acTick).1
@@ -182,18 +183,20 @@ def RecordIsClientRun : Prop :=
 /-- **C0.5 (c), the sources are held.** In the tick of an honest node at a reachable
 configuration, the source `C` given to `fg_attest` is a block of the tree of the frame after
 the tick that extends `Σ.F` (the FG input contract: `Σ.σ[C]` is the state of a held block). -/
-def SourcesHeld : Prop :=
-  A.Requirements → ∀ (cfg cfg' : Config A) (t : Time) (x : Nat) (fgDue : Bool),
+def SourcesHeld
+    (V : HeadViability P.n (List (FG.Att P.n)) A.Payload A.State A.Msg := .beacon) : Prop :=
+  A.Requirements V → ∀ (cfg cfg' : Config A) (t : Time) (x : Nat) (fgDue : Bool),
     Reachable proposer dg self cfg →
     Step proposer dg self cfg (.tick x fgDue) t cfg' → ∀ (C : A.Blk) (s : Option (FG.Att P.n)),
       Cut.fg (.attest C s) ∈ (exec proposer dg self cfg.st t (.tick x fgDue)).2 →
         C ∈ cfg'.st.fg.tree ∧ cfg'.st.fg.Anc cfg'.st.fg.F C
 
 /-- The Compose/AnyAC node statements, for one node (one AC, digest and validator). -/
-structure NodeStatements : Prop where
+structure NodeStatements
+    (V : HeadViability P.n (List (FG.Att P.n)) A.Payload A.State A.Msg := .beacon) : Prop where
   finalizedMonotone : FinalizedMonotone proposer dg self
   restartKeepsFG : RestartKeepsFG (A := A) self
-  honestBlockAccepted : HonestBlockAccepted proposer dg self
+  honestBlockAccepted : HonestBlockAccepted proposer dg self V
   tickOrder : TickOrder proposer dg self
   signedOnlyInTicks : SignedOnlyInTicks proposer dg self
   acSeesAcceptedBlocks : ACSeesAcceptedBlocks proposer dg self
@@ -201,7 +204,7 @@ structure NodeStatements : Prop where
   acStatesReachable : ACStatesReachable proposer dg self
   fgStatesReachable : FGStatesReachable proposer dg self
   recordIsClientRun : RecordIsClientRun proposer dg self
-  sourcesHeld : SourcesHeld proposer dg self
+  sourcesHeld : SourcesHeld proposer dg self V
 
 /-- The Compose/AnyAC node statements, for every parameter set, AC, digest and validator. -/
 def ComposeNodeStatements : Prop :=

@@ -25,6 +25,18 @@ head walks are functions on finite trees.) -/
 
 namespace Consensus.Goldilocks
 
+/-- Protocol-specific viability at proposal and emission reads. The types, not the initial
+state of the AC, determine the parameter so it also applies at personalized starts. -/
+structure HeadViability (n : Nat) (FGP ACP S M : Type) where
+  proposal : S → Frame n FGP ACP → Time → DutyHead n FGP ACP → ACP → Prop
+  emission : S → Frame n FGP ACP → Time → Emission n FGP ACP S M → DutyHead n FGP ACP → Prop
+
+/-- The beacon contract: a walk from the viable tree must end at a viable head. -/
+def HeadViability.beacon {n : Nat} {FGP ACP S M : Type} : HeadViability n FGP ACP S M :=
+  let viable := fun (Φ : Frame n FGP ACP) (d : DutyHead n FGP ACP) =>
+    d.start ∈ Φ.viableTree d.dom → d.head ∈ Φ.viableHeads
+  ⟨fun _ Φ _ d _ => viable Φ d, fun _ Φ _ _ d => viable Φ d⟩
+
 namespace ACInterface
 
 variable {P : Params} {FGP : Type} (A : ACInterface P FGP)
@@ -72,10 +84,11 @@ def CallStep (self : Fin P.n) (U : Set A.Blk) (p : A.State × A.Frm × Time) (c 
     (q : A.State × A.Frm × Time) : Prop :=
   p.2.2 ≤ q.2.2 ∧ A.CallOK U p.2.1 q.2.2 c q.2.1 ∧ q.1 = (A.step self p.1 q.2.1 q.2.2 c).1
 
-/-- A duty head is good at frame `Φ` (requirement 1): it extends `Φ.F`, and, when its walk
-starts in the viable tree of its domain, it is in `viable_heads`. -/
-def HeadOK (Φ : A.Frm) (d : DutyHead P.n FGP A.Payload) : Prop :=
-  Φ.Anc Φ.F d.head ∧ (d.start ∈ Φ.viableTree d.dom → d.head ∈ Φ.viableHeads)
+/-- A duty head extends `Φ.F` and satisfies the viability condition at its read point.
+The default is the beacon condition. -/
+def HeadOK (Φ : A.Frm) (d : DutyHead P.n FGP A.Payload)
+    (viable : Prop := d.start ∈ Φ.viableTree d.dom → d.head ∈ Φ.viableHeads) : Prop :=
+  Φ.Anc Φ.F d.head ∧ viable
 
 /-- `Q` holds at every reachable state (with the frame and time of its last call) of every
 validator, inside every coherent set. -/
@@ -83,15 +96,18 @@ def AtReachable (Q : Fin P.n → Set A.Blk → A.State → A.Frm → Time → Pr
   ∀ (self : Fin P.n) (U : Set A.Blk), Coherent U →
     ∀ s Φ t₀, A.ReachableAt self U s Φ t₀ → Q self U s Φ t₀
 
-/-- **Requirement 1.** Every head of a duty extends `Φ.F`, and one whose walk starts in the
-viable tree of its domain is in `viable_heads`: the parent of a proposal (at a slot start) and
-the head of every emitted vote of every lawful next call (at that call's frame). -/
-def ReqHeads : Prop :=
+/-- **Requirement 1.** Every duty head extends `Φ.F` and satisfies the protocol's viability
+condition: the parent of a proposal at a slot start and the head of every emitted vote of a
+lawful next call, at that call's frame. Compose uses only ancestry and `FrameOK`; the viability
+parameter places no proof burden on Compose. -/
+def ReqHeads (V : HeadViability P.n FGP A.Payload A.State A.Msg := .beacon) : Prop :=
   A.AtReachable fun self U s Φ t₀ =>
     (∀ σ : Nat, t₀ ≤ P.slotTime σ → ∀ d p,
-      (A.proposal s Φ (P.slotTime σ)).2 = some (d, p) → A.HeadOK Φ d) ∧
+      (A.proposal s Φ (P.slotTime σ)).2 = some (d, p) →
+        A.HeadOK Φ d (V.proposal s Φ (P.slotTime σ) d p)) ∧
     (∀ t (c : A.Call) Φ', t₀ ≤ t → A.CallOK U Φ t c Φ' →
-      ∀ e ∈ (A.step self s Φ' t c).2, ∀ d, e.head = some d → A.HeadOK Φ' d)
+      ∀ e ∈ (A.step self s Φ' t c).2, ∀ d, e.head = some d →
+        A.HeadOK Φ' d (V.emission s Φ' t e d))
 
 /-- **Requirement 2.** A block `fg_confirmed ≠ ⊥` is in `viable_tree(Φ, Φ.tree)`. -/
 def ReqSource : Prop :=
@@ -122,8 +138,8 @@ def ReqPayloadFrom (s₀ : A.State) (self : Fin P.n) : Prop :=
 
 /-- The interface requirements 1–3 and 5 (claims A0.6 with A0.9): what the FG and the node may
 assume of an AC. -/
-structure Requirements : Prop where
-  heads : A.ReqHeads
+structure Requirements (V : HeadViability P.n FGP A.Payload A.State A.Msg := .beacon) : Prop where
+  heads : A.ReqHeads V
   source : A.ReqSource
   outputs : A.ReqOutputs
   payload : A.ReqPayload

@@ -227,7 +227,7 @@ theorem own_proposal_decodes {V : Type} [Fintype V] {E : Env V}
   dsimp only
   intro d p hdp
   have h := Compose.honest_block_accepted_from
-    (A := goldilocksNode (S.params (pubOf E) hn)) proposer (digestOf S rho) self
+    (A := goldilocksNode (S.params (pubOf E) hn)) proposer (digestOf S rho) self (s₀ := s₀)
     (Compose.requirements_from _ h₀) hg cfg cfg' t x fgDue hr hs hp d p hdp
   exact canonical_block_decodes S rho hn _ (by simp only [Node.mkBlock, ne_eq,
       reduceCtorEq, not_false_eq_true]) h.2.2.2.2.2.1

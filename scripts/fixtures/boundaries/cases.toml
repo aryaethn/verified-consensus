@@ -1547,3 +1547,31 @@ prefixes = ["Fx.ProtocolBlocks.Lemmas.Growing"]
 allow = ["Init", "ToMathlib", "Spec", "InstG.TraceUpTo"]
 [[layer]]
 name = "Main"'''], ['"Main", "Sol"]', '"Main", "Sol", "InstG.TraceUpTo", "InstG.Run", "ProtocolBlocks.Lemmas.Growing"]']]
+
+# Head viability is proof vocabulary: a test can import the proof, a Spec cannot.
+[HeadViabilityProofToTest]
+files."Fx/InstE/Proofs/Heads/Main.lean" = "module\npublic import Fx.Spec.A\npublic theorem heads : True := True.intro\n"
+edit."Fx.lean" = [['public import Fx.Init', "public import Fx.Init\npublic import Fx.InstE.Proofs.Heads.Main"]]
+edit."FxTest/T.lean" = [['public import FxSol', "public import FxSol\npublic import Fx.InstE.Proofs.Heads.Main"]]
+edit."boundaries.toml" = [['''[[layer]]
+name = "Main"''', '''[[layer]]
+name = "InstE.Proofs.Heads"
+prefixes = ["Fx.InstE.Proofs.Heads"]
+allow = ["Init", "ToMathlib", "Spec"]
+[[layer]]
+name = "Main"'''], ['"Main", "Sol"]', '"Main", "Sol", "InstE.Proofs.Heads"]'],
+  ['proofs_component_prefixes = ["Fx.Proofs"]', 'proofs_component_prefixes = ["Fx.Proofs", "Fx.InstE.Proofs"]']]
+
+[HeadViabilityProofNotToSpec]
+expect = "FAIL[import] Fx.InstE.Proofs.Heads.Main (layer InstE.Proofs.Heads) imported by Fx.Spec.B (layer Spec)"
+files."Fx/InstE/Proofs/Heads/Main.lean" = "module\npublic import Fx.Spec.A\npublic theorem heads : True := True.intro\n"
+edit."Fx.lean" = [['public import Fx.Init', "public import Fx.Init\npublic import Fx.InstE.Proofs.Heads.Main"]]
+edit."Fx/Spec/B.lean" = [['public import Fx.Spec.A', "public import Fx.Spec.A\npublic import Fx.InstE.Proofs.Heads.Main"]]
+edit."boundaries.toml" = [['''[[layer]]
+name = "Main"''', '''[[layer]]
+name = "InstE.Proofs.Heads"
+prefixes = ["Fx.InstE.Proofs.Heads"]
+allow = ["Init", "ToMathlib", "Spec"]
+[[layer]]
+name = "Main"'''], ['"Main", "Sol"]', '"Main", "Sol", "InstE.Proofs.Heads"]'],
+  ['proofs_component_prefixes = ["Fx.Proofs"]', 'proofs_component_prefixes = ["Fx.Proofs", "Fx.InstE.Proofs"]']]

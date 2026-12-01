@@ -1309,6 +1309,17 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
 about = "ePBS proof support: counts, merged split, status selection, available prefix, settlement"
 
 [[layer]]
+name = "Instances.EpbsGoldilocks.Proofs.HeadViability"
+prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability"]
+allow = ["Core", "Init", "Instances.EpbsGoldilocks.Spec", "Instances.Goldilocks.Milestones.Spec.AC",
+         "Instances.Goldilocks.Milestones.Spec.Common", "Instances.Goldilocks.Milestones.Spec.Frame",
+         "Instances.Goldilocks.Milestones.Spec.Trace", "Instances.Goldilocks.Spec.AC",
+         "Instances.Goldilocks.Spec.Common", "Instances.Goldilocks.Spec.FG",
+         "Instances.Goldilocks.Spec.FGStore", "Instances.Goldilocks.Spec.Frame",
+         "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node", "Spec", "ToMathlib"]
+about = "ePBS status-aware head contract with unconditional finalized beacon ancestry"
+
+[[layer]]
 name = "Instances.EpbsGoldilocks.Proofs.FGReuse"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGReuse"]
 sorry = false
@@ -1424,7 +1435,8 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
          "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Lemmas.Generic",
          "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
          "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas",
-         "Instances.EpbsGoldilocks.Proofs.FGReuse", "Instances.EpbsGoldilocks.Proofs.PaymentNonInterference",
+         "Instances.EpbsGoldilocks.Proofs.FGReuse", "Instances.EpbsGoldilocks.Proofs.HeadViability",
+         "Instances.EpbsGoldilocks.Proofs.PaymentNonInterference",
          "Instances.EpbsGoldilocks.Proofs.WaitingNoReleaseNoCharge", "ProtocolBlocks.Lemmas.AC",
          "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.Compose", "ProtocolBlocks.Lemmas.FGChain",
          "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.Frame", "ProtocolBlocks.Lemmas.Growing",
@@ -1492,6 +1504,7 @@ proved_milestone_modules = ["ConsensusLean.ProtocolBlocks.Proofs.FGSafety.Main",
                             "ConsensusLean.Instances.Goldilocks.Proofs.Growing.OptimisticInclusion.Main",
                             "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CacheAcceptance",
                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGReuse.Main",
+                            "ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability.Main",
                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs.PaymentNonInterference.Main"]
 # Extra targets built by step 1 next to the default targets.
 extra_build_targets = ["ConsensusLeanTest", "Solution", "CheckFixtures", "CheckDeclsTest", "check-decls", "axiom-audit",

@@ -36,8 +36,8 @@ def TipsNested : Prop :=
 that `ac_proposal` returns at a slot start not before its last call is a block of `Φ.tree`
 that extends `Φ.F` (requirement 1, `Φ.Anc Φ.F d.head`, under a well-formed frame;
 requirement 5 says the rest about a proposal, directly). -/
-def ProposalParentHeld : Prop :=
-  A.ReqHeads → A.AtReachable fun _ _ s Φ t₀ => ∀ σ : Nat, t₀ ≤ P.slotTime σ → ∀ d p,
+def ProposalParentHeld (V : HeadViability P.n FGP A.Payload A.State A.Msg := .beacon) : Prop :=
+  A.ReqHeads V → A.AtReachable fun _ _ s Φ t₀ => ∀ σ : Nat, t₀ ≤ P.slotTime σ → ∀ d p,
     (A.proposal s Φ (P.slotTime σ)).2 = some (d, p) →
       d.head ∈ Φ.tree ∧ Φ.Anc Φ.F d.head
 
@@ -51,17 +51,18 @@ def SourceHeld : Prop :=
 /-- **Duty heads are held.** The head of every emission of a lawful call from a reachable AC
 state is a block of the call's frame that extends its root (requirement 1 under a well-formed
 frame). -/
-def DutyHeadsHeld : Prop :=
-  A.ReqHeads → A.AtReachable fun self U s Φ t₀ => ∀ t (c : A.Call) Φ', t₀ ≤ t →
+def DutyHeadsHeld (V : HeadViability P.n FGP A.Payload A.State A.Msg := .beacon) : Prop :=
+  A.ReqHeads V → A.AtReachable fun self U s Φ t₀ => ∀ t (c : A.Call) Φ', t₀ ≤ t →
     A.CallOK U Φ t c Φ' → ∀ e ∈ (A.step self s Φ' t c).2, ∀ d, e.head = some d →
       d.head ∈ Φ'.tree ∧ Φ'.Anc Φ'.F d.head
 
 /-- The Compose/AnyAC interface statements, for one AC. -/
-structure InterfaceStatements : Prop where
+structure InterfaceStatements (V : HeadViability P.n FGP A.Payload A.State A.Msg := .beacon) :
+    Prop where
   tipsNested : TipsNested A
-  proposalParentHeld : ProposalParentHeld A
+  proposalParentHeld : ProposalParentHeld A V
   sourceHeld : SourceHeld A
-  dutyHeadsHeld : DutyHeadsHeld A
+  dutyHeadsHeld : DutyHeadsHeld A V
 
 /-- The Compose/AnyAC interface statements, for every AC of every parameter set and FG
 payload. -/

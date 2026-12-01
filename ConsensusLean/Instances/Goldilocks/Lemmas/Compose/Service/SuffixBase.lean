@@ -43,7 +43,7 @@ theorem proposal_accepted {ini} (hrun : GoldilocksRun proposer dg H tr ini) (hnc
   rcases blockCall_cases h hp hcall with hg | ⟨j, x, fgDue, rfl, hg, hpr, d, pay, hdp, hB, hacc, -⟩
   · exact absurd (by simpa using (hg.2.1 0 (List.length_pos_iff.2 hg.1)).2.2.2.1) hpos
   obtain ⟨cfg, hreach, hst, hstep⟩ := group_step h hp hg
-  have hC03 := honest_block_accepted_from proposer dg p
+  have hC03 := honest_block_accepted_from proposer dg p (s₀ := ini p)
     (requirements_from sp (hrun.vstart p)) hrun.genesis_root_ok cfg _
     (tr.time (j + 2)) x fgDue hreach hstep hpr d pay (by rw [hst]; exact hdp)
   simp only [hst] at hC03
