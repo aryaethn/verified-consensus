@@ -297,6 +297,70 @@ theorem recordOwn_queuedHeads {L : Local ep p} (h : QueuedHeads L)
     L.node.ac.voted ≤ U.node.ac.voted ∧ U.node.ac.voted ≤ (params U).slot U.time ∧ QueuedHeads U :=
   VotedAt.recordOwn ⟨le_rfl, hv, h⟩ o ds
 
+private theorem emitted_from_queue {L : Local ep p} {lo : Int} (h : VotedAt L lo) :
+    VotedAt {L with outbox := []} lo ∧ ∀ c ∈ L.outbox, ∀ a : HeadVote p.n,
+      c.1 = .data (.ac (.head a)) → (a.slot : Int) ≤ L.node.ac.voted :=
+  ⟨⟨h.1, h.2.1, fun _ hc => (List.not_mem_nil hc).elim⟩,
+    fun c hc a ha => (h.2.2 c hc a ha).2⟩
+
+private theorem VotedAt.act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Duty)
+    (ht : ∀ t, d = .receive t → (params L).slot L.time ≤ (params L).slot t)
+    (htick : ∀ t, d = .tick t → t = L.time) :
+    let U := Family.act L d
+    VotedAt U.1 lo ∧ ∀ c ∈ U.2, ∀ a : HeadVote p.n,
+      c.1 = .data (.ac (.head a)) → (a.slot : Int) ≤ U.1.node.ac.voted := by
+  classical
+  cases d with
+  | receive t =>
+    let S : Local ep p := {L with time := t, pending := []}
+    have hs : VotedAt S lo := ⟨h.1, h.2.1.trans (Int.ofNat_le.mpr (ht t rfl)), h.2.2⟩
+    let U := L.pending.foldl (fun u (o, ds) => Family.process u o ds) S
+    have hu : VotedAt U lo := List.foldlRecOn (motive := fun U => VotedAt U lo) _ _ hs
+      (fun _ hw e _ => hw.process e.1 e.2)
+    exact emitted_from_queue hu
+  | tick t =>
+    obtain rfl := htick t rfl
+    let r := Goldilocks.Node.acCall L.key L.node L.time .tick
+    let U := transition L (r.1, [r.2])
+    have hstep := AC.tick_votedStep (params L) (eraseState L.node.ac)
+      (eraseFrame (Goldilocks.Node.frame L.node)) L.time L.key h.2.1
+    have hq : QueuedHeads U := transition_queue (r.1, [r.2]) h.2.2 hstep.1 (by
+      intro l hl e he a hm
+      have hl' := Goldilocks.Cut.ac.inj (List.mem_singleton.mp hl)
+      subst l
+      obtain ⟨hk, _, ha⟩ := hstep.2.2 e he a hm
+      exact ⟨hk, ha.ge⟩)
+    exact emitted_from_queue (L := U) ⟨h.1.trans hstep.1, hstep.2.1, hq⟩
+  | propose s =>
+    have hproposal : (Goldilocks.Node.acProposal L.node L.time).1.ac.voted = L.node.ac.voted := by
+      change (AC.proposal (params L) (eraseState L.node.ac)
+        (eraseFrame (Goldilocks.Node.frame L.node)) L.time).1.voted = _
+      unfold AC.proposal
+      dsimp only
+      split <;> rfl
+    unfold Family.act
+    dsimp only
+    split <;> refine ⟨⟨h.1.trans hproposal.ge, hproposal.le.trans h.2.1, ?_⟩, ?_⟩
+    · intro c hc a ha; exact ⟨(h.2.2 c hc a ha).1, hproposal.symm ▸ (h.2.2 c hc a ha).2⟩
+    · intro c hc; cases hc
+    · intro c hc a ha; exact ⟨(h.2.2 c hc a ha).1, hproposal.symm ▸ (h.2.2 c hc a ha).2⟩
+    · intro c hc a ha; obtain rfl := List.mem_singleton.mp hc; cases ha
+  | offer s =>
+    unfold Family.act
+    dsimp only
+    split
+    · exact ⟨h, by intro c hc a ha; obtain rfl := List.mem_singleton.mp hc; cases ha⟩
+    · exact ⟨h, by intro c hc; cases hc⟩
+  | release => exact emitted_from_queue h.release
+  | attest =>
+    unfold Family.act
+    dsimp only
+    split
+    · exact ⟨h, by intro c hc; cases hc⟩
+    · split
+      · exact ⟨h, by intro c hc; cases hc⟩
+      · exact ⟨h, by intro c hc a ha; obtain rfl := List.mem_singleton.mp hc; cases ha⟩
+
 end Family
 
 end Consensus.EpbsGoldilocks
