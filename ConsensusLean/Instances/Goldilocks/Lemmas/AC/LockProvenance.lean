@@ -58,12 +58,21 @@ theorem FromP.mono {U : Set (Blk sp.n FGP)} {L L' : Set Lock}
     (hN : ∀ s f B, New s f B → New' s f B) : FromP U L L' New' := fun l hl =>
   (h l hl).imp_right fun ⟨B, h1, h2⟩ => ⟨B, hN _ _ _ h1, h2⟩
 
+theorem Below.of_sitsBelow {U : Set (Blk sp.n FGP)} (hU : Coherent U)
+    {l' l : Lock} {B : Blk sp.n FGP} (h : SitsBelow U l' l) (hB : Below U l B) : Below U l' B := by
+  rcases h with rfl | ⟨A₁, hA₁, hA₁r, A₂, hA₂, hA₂r, hA⟩
+  · exact hB
+  obtain ⟨L, hL, hLr, hLB⟩ := hB
+  have : A₂ = L := hU.1 hA₂ hL (hA₂r.trans hLr.symm)
+  subst this
+  exact ⟨A₁, hA₁, hA₁r, hA.trans hLB⟩
+
 theorem FromP.trans {U : Set (Blk sp.n FGP)} (hU : Coherent U) {L₁ L₂ L₃ : Set Lock}
     {New : Nat → Bool → Blk sp.n FGP → Prop} (h₁ : FromP U L₁ L₂ New) (h₂ : FromP U L₂ L₃ New) :
     FromP U L₁ L₃ New := by
   intro l₃ hl₃
   rcases h₂ l₃ hl₃ with ⟨l₂, hl₂, hf₂, hs₂, hb₂⟩ | ⟨B, hN, hB⟩
-  · rcases h₁ l₂ hl₂ with ⟨l₁, hl₁, hf₁, hs₁, hb₁⟩ | ⟨B, hN, L, hL, hLr, hLB⟩
+  · rcases h₁ l₂ hl₂ with ⟨l₁, hl₁, hf₁, hs₁, hb₁⟩ | ⟨B, hN, hBelow⟩
     · refine Or.inl ⟨l₁, hl₁, hf₁.trans hf₂, hs₂.trans hs₁, ?_⟩
       rcases hb₂ with rfl | ⟨A₁, hA₁, hA₁r, A₂, hA₂, hA₂r, hA⟩
       · exact hb₁
@@ -72,12 +81,7 @@ theorem FromP.trans {U : Set (Blk sp.n FGP)} (hU : Coherent U) {L₁ L₂ L₃ :
       have : A₂ = C₁ := hU.1 hA₂ hC₁ (hA₂r.trans hC₁r.symm)
       subst this
       exact Or.inr ⟨A₁, hA₁, hA₁r, C₂, hC₂, hC₂r, hA.trans hC⟩
-    · refine Or.inr ⟨B, hs₂ ▸ hf₂ ▸ hN, ?_⟩
-      rcases hb₂ with rfl | ⟨A₁, hA₁, hA₁r, A₂, hA₂, hA₂r, hA⟩
-      · exact ⟨L, hL, hLr, hLB⟩
-      have : A₂ = L := hU.1 hA₂ hL (hA₂r.trans hLr.symm)
-      subst this
-      exact ⟨A₁, hA₁, hA₁r, hA.trans hLB⟩
+    · exact Or.inr ⟨B, hs₂ ▸ hf₂ ▸ hN, Below.of_sitsBelow hU hb₂ hBelow⟩
   · exact Or.inr ⟨B, hN, hB⟩
 
 /-- Locks that move back in a frame inside `U` sit below the locks they come from. -/
@@ -94,15 +98,6 @@ variable {U : Set (Blk sp.n FGP)} {Φ : Frm sp.n FGP}
 theorem toFG_locks (A : ACState sp.n) (t : Time) :
     (acToFG sp A Φ t).1.locks = A.locks := by
   rw [acToFG_state]
-
-theorem Below.of_sitsBelow (hU : Coherent U) {l' l : Lock} {B : Blk sp.n FGP}
-    (h : SitsBelow U l' l) (hB : Below U l B) : Below U l' B := by
-  rcases h with rfl | ⟨A₁, hA₁, hA₁r, A₂, hA₂, hA₂r, hA⟩
-  · exact hB
-  obtain ⟨L, hL, hLr, hLB⟩ := hB
-  have : A₂ = L := hU.1 hA₂ hL (hA₂r.trans hLr.symm)
-  subst this
-  exact ⟨A₁, hA₁, hA₁r, hA.trans hLB⟩
 
 end Consensus.Goldilocks.AC
 
