@@ -17,6 +17,12 @@ are conditional economic milestones and are not correctness assumptions.
 | G2 | Synchronous builder ingress below the release threshold and erased HEAD keys: no signed payload or debit on either ledger | `Consensus.EpbsGoldilocks.WaitingNoReleaseNoCharge` |
 | G3 | A solvent header bid, bounded C1 ingress and a timely canonical carrier opportunity in s+1 or s+2 imply carrier extension and one proposer credit from 14Δ | `Consensus.EpbsGoldilocks.HonestProposerPaid` |
 
+The optimistic readers in G1 and G4(b) have Goldilocks `OptimisticInclusion`'s scope:
+ready at the cutoff and awake and AC-joined throughout the closed window ending there.
+The window is [ts(s), ts(s)+2Δ] for the G4(b) beacon and [ts(s+1), ts(s+1)+2Δ] for
+FULL in both claims. AC-joined means no restart or a last restart at or before the
+previous slot's start. The earlier confirmed read occurs strictly before the cutoff.
+
 G1 does not establish retained viability or FG finality. G4(b) makes no payload promise for
 the external block itself. At slot s the beacon can confirm the status of its **parent**; its own
 status cannot confirm in s. G5 concerns availability under the tally oracles and service

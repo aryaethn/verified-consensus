@@ -208,6 +208,9 @@ def OptimisticFullRead (r : (epbsSystem ep V).Run) (b : Beacon (Fintype.card V))
   let Δ := r.1.ΔAC
   let t : Time := 4 * Δ * b.slot
   HealthyBatch ep r (b.slot+1) 4 ⟨b.root,.full⟩ full → ∀ v, ReadyRead ep r v (t + 6*Δ) →
+    (∀ d, t + 4*Δ ≤ d → d ≤ t + 6*Δ → r.1.awake v d = true ∧
+      let L := localAt ep r v d
+      AC.joined (Family.params L) L.node.ac d) →
     ∃ u, t + 4*Δ ≤ u ∧ u < t + 6*Δ ∧ HonestRead r v u ∧ OnChain ep r .confirmed v u b .full
 
 /-- G4(b) for one run. Headers binding either parent status get stock beacon optimism.
@@ -222,6 +225,9 @@ def ProposalReads (r : (epbsSystem ep V).Run) : Prop := ∀ i b, Proposed ep r i
     ∀ v, ReadyRead ep r v (t + 6*Δ) →
     (∃ status, OnChain ep r .confirmed v (t + 6*Δ) b status)) ∧
   (HealthyBatch ep r b.slot 4 beacon → ∀ v, ReadyRead ep r v (t + 2*Δ) →
+    (∀ d, t ≤ d → d ≤ t + 2*Δ → r.1.awake v d = true ∧
+      let L := localAt ep r v d
+      AC.joined (Family.params L) L.node.ac d) →
     ∃ u, t ≤ u ∧ u < t + 2*Δ ∧ HonestRead r v u ∧
       (∃ status, OnChain ep r .confirmed v u b status)) ∧
   (PromptRelease ep r b → OptimisticFullRead ep r b (some b)) ∧

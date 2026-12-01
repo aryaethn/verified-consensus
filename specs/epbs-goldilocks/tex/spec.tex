@@ -86,6 +86,11 @@ of the assigned HEAD committee actually signing an extension, subject to the
 highest live lock's veto, strictly before $t_s+2\Delta$. PTC never enters
 confirmation. The first status confirmation uses the next slot's HEAD votes:
 optimistically before $t_s+6\Delta$, regularly by $t_s+10\Delta$.
+As in Goldilocks's \texttt{OptimisticInclusion}, the optimistic read guarantee
+requires readiness at the batch cutoff and participation throughout the closed
+window $[t_s,t_s+2\Delta]$ for the beacon or $[t_{s+1},t_{s+1}+2\Delta]$ for
+FULL: the reader is awake throughout and its last restart, if any, is no later
+than the start of the slot preceding the batch.
 Saved results, the record and locks refer to refined nodes, not just roots.
 
 \section{Builder and payment}

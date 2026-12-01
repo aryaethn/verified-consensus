@@ -7,6 +7,12 @@ payload even at a childless tip; finality binds it only through a descendant hea
 Let $t=4s\Delta$, $T=t+\Delta+\delta_b$, $R=\lceil3N/5\rceil$ and
 $Q=\lceil4N/5\rceil$, where $N$ counts assigned HEAD seats.
 
+For a HEAD batch in slot $j$ starting at $t_j=4j\Delta$, an optimistic reader
+is ready at the read cutoff $t_j+2\Delta$ and awake and AC-joined at every
+time in $[t_j,t_j+2\Delta]$. AC-joined means no restart has occurred, or the
+last restart was at or before the previous slot's start. This matches the
+reader scope of Goldilocks's \texttt{OptimisticInclusion}.
+
 \paragraph{Settlement.}
 Under $H$ the Healthy start is healed and aligned: prior freezes have been relayed,
 frames and anchors are compatible, honest duties are performed and synchrony continues.
@@ -28,7 +34,8 @@ of participating PTC who voted honestly at the duty, and the fast hop:
 before (not at) $t+2\Delta$ every awake honest PTC
 member can use the block, signatures, dependencies, exact verified payload and sample.
 With aligned Healthy conditions, $\beta_1<1/4$ and prompt HEAD support in $s+1$,
-every honest ready reader sees FULL before $t+6\Delta$. Every honest ready AC read
+every optimistic reader of the slot-$(s+1)$ batch sees FULL in
+$[t_{s+1},t_{s+1}+2\Delta)$, hence before $t+6\Delta$. Every honest ready AC read
 from $t+10\Delta$ contains FULL and one debit, even without a successor proposal.
 The optimistic read promises FULL only; the payment deadline is $t+10\Delta$.
 This does not prove retained viability or FG finality.
@@ -89,12 +96,14 @@ submission independence. No extra ready hold or consecutive honest pair is assum
 An honest ready proposal, external or self-built, is included as a beacon block under
 aligned regular confirmation ($\beta_1<1/3$, support before $t+2\Delta$, read at
 $t+6\Delta$), or under the regular Sleepy premise. With optimistic alignment
-($\beta_1<1/4$) it confirms before $t+2\Delta$, including the parent status its header
-binds. No slot-$s$ votes confirm or lock the slot-$s$ status, and PTC never confirms.
+($\beta_1<1/4$), every optimistic reader of the slot-$s$ batch sees the beacon
+in $[t_s,t_s+2\Delta)$, including the parent status its header binds.
+No slot-$s$ votes confirm or lock the slot-$s$ status, and PTC never confirms.
 For any build whose builder releases the exact binding envelope at $u$ with
 $t\le u\le t+\Delta$ and is honest at $u$, suppose each honest next-slot HEAD signer has a usable strict origin
 PTC YES majority on that root and digest in its voting view. Prompt optimistic HEAD support in $s+1$ with $\beta_1<1/4$
-confirms FULL before $t+6\Delta$; regular next-slot support with $\beta_1<1/3$
+gives every optimistic reader of the slot-$(s+1)$ batch a FULL read in
+$[t_{s+1},t_{s+1}+2\Delta)$; regular next-slot support with $\beta_1<1/3$
 confirms it by $t+10\Delta$, including with childless HEADs. Beacon inclusion alone
 promises no external payload.
 
