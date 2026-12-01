@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.Family
 public import ConsensusLean.Lemmas.Model.Candidates
+import ConsensusLean.Lemmas.Model.Protection
 
 public section
 
@@ -197,6 +198,93 @@ private theorem onBlock_queue {L : Local ep p} (B : Beacon p.n)
 private def VotedAt (L : Local ep p) (lower : Int) : Prop :=
   lower ≤ L.node.ac.voted ∧ L.node.ac.voted ≤ (params L).slot L.time ∧ QueuedHeads L
 
+private def anchor (L : Local ep p) := (L.key, L.time)
+
+private theorem ingest_anchor (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    anchor (ingest L o ds) = anchor L := by
+  classical
+  unfold ingest
+  dsimp only
+  split
+  · rfl
+  split
+  · split <;> rfl
+  split
+  · split <;> rfl
+  · split <;> rfl
+  · rfl
+  · rename_i i hi
+    split
+    · rename_i k s dg ha hd
+      split
+      · let screened {α : Type} (msg : Ballot p.n α → Message p.n) (d : Declaration p.n α) :=
+          let held := d.held.filter fun v => v.slot + 1 = s ∧ backed o.parts (msg v)
+          (⟨held, d.support ∩ held⟩ : Declaration p.n α)
+        let B := i.beacon ep.genesisRoot dg k
+        let decl := Function.update L.node.ac.declarations B.root
+          (screened .head i.header.heads, screened .ptc i.header.payloads)
+        let U : Local ep p := {L with
+          seen := o :: L.seen
+          relay := if o.auth = .none then L.relay else o :: L.relay
+          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        change anchor (if W.node.fg.blocks B.root = some B then _ else W) = anchor L
+        split <;> rfl
+      · rfl
+    · rfl
+
+private theorem release_anchor (L : Local ep p) : anchor (release L) = anchor L := by
+  unfold release
+  dsimp only
+  split <;> rfl
+
+private theorem retry_anchor (k : Nat) (L : Local ep p) : anchor (retry k L) = anchor L := by
+  classical
+  induction k generalizing L with
+  | zero => rfl
+  | succ k ih =>
+    rw [retry]
+    split
+    · rfl
+    · rw [ih, release_anchor, ingest_anchor]
+      rfl
+
+private theorem process_anchor (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    anchor (process L o ds) = anchor L := by
+  unfold process
+  apply List.foldlRecOn (motive := fun U => anchor U = anchor L) _ _ rfl
+  intro U hU _ _
+  rw [retry_anchor, release_anchor, ingest_anchor, hU]
+
+/-- Own-object recording, including the sample retry, uses the current key and clock. -/
+theorem recordOwn_key_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    ((recordOwn L o ds).key, (recordOwn L o ds).time) = (L.key, L.time) := by
+  change anchor (recordOwn L o ds) = anchor L
+  unfold recordOwn
+  dsimp only
+  split
+  · split
+    · rw [retry_anchor]
+      exact process_anchor L o ds
+    · exact process_anchor L o ds
+  · exact process_anchor L o ds
+
+private theorem act_anchor (L : Local ep p) (d : Duty) :
+    anchor (act L d).1 = (L.key, match d with | .receive t => t | _ => L.time) := by
+  classical
+  cases d with
+  | receive t =>
+    let S : Local ep p := {L with time := t, pending := []}
+    change anchor (L.pending.foldl (fun u e => process u e.1 e.2) S) = anchor S
+    apply List.foldlRecOn (motive := fun U => anchor U = anchor S) _ _ rfl
+    intro U hU e _
+    exact (process_anchor U e.1 e.2).trans hU
+  | tick => rfl
+  | release => exact release_anchor L
+  | propose | offer => unfold act; dsimp only; split <;> rfl
+  | attest => unfold act; dsimp only; split; · rfl
+              split <;> rfl
+
 private theorem VotedAt.ingest {L : Local ep p} {lo : Int} (h : VotedAt L lo)
     (o : Object p.n) (ds : List (Item p.n × Nat)) : VotedAt (ingest L o ds) lo := by
   classical
@@ -369,13 +457,35 @@ variable {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V).Run)
 private noncomputable abbrev Proto := protoOf (epbsFamily ep) r.1
 
 private def ReleasedHeads (os : List (Object p.n)) (bound : Int) : Prop :=
-  ∀ o ∈ os, ∀ a : HeadVote p.n, o.msg = .data (.ac (.head a)) → (a.slot : Int) ≤ bound
+  ∀ o ∈ os, ∀ a : HeadVote p.n, o.msg = .data (.ac (.head a)) →
+    authentic o (.head a) → (a.slot : Int) ≤ bound
 
 private theorem releaseAll_voted (v : V) (nd : Model.Node (Proto r))
     (cs : List (Object (Fintype.card V))) {lo : Int} (h : VotedAt nd.st lo) :
     VotedAt (releaseAll (Proto r) r.2.hash (r.2.ownKey v) nd cs).1.st lo :=
   releaseAll_invariant (P := Proto r) (VotedAt · lo) _ _ _ _
     (fun s o ds _ hs => VotedAt.recordOwn (L := s) hs o ds) h
+
+private theorem releaseAll_anchor (v : V) (nd : Model.Node (Proto r))
+    (cs : List (Object (Fintype.card V))) :
+    anchor (releaseAll (Proto r) r.2.hash (r.2.ownKey v) nd cs).1.st = anchor nd.st :=
+  releaseAll_invariant (P := Proto r) (fun U => anchor U = anchor nd.st) _ _ _ _
+    (fun s o ds _ hs => (recordOwn_key_time s o ds).trans hs) rfl
+
+private theorem dutyStep_anchor (hv : (epbsSystem ep V).Valid r)
+    (v : V) (nd : Model.Node (Proto r)) (d : Duty) :
+    anchor (r.2.dutyStep v nd d).1.st = (nd.st.key, match d with
+      | .receive t => t | _ => nd.st.time) := by
+  rw (config := {transparency := .default}) [r.2.dutyStep_eq]
+  split
+  · exact (releaseAll_anchor r v _ _).trans (act_anchor nd.st d)
+  · rename_i hn
+    cases d <;> try rfl
+    exfalso
+    apply hn
+    have hs := hv.selValid (.localDuty : Role)
+    change r.2.sel .localDuty = Finset.univ at hs
+    exact hs.symm ▸ Finset.mem_univ _
 
 private theorem dutyStep_voted (v : V) (nd : Model.Node (Proto r)) (d : Duty)
     {lo : Int} (h : VotedAt nd.st lo)
@@ -397,7 +507,7 @@ private theorem dutyStep_voted (v : V) (nd : Model.Node (Proto r)) (d : Duty)
     have hv : VotedAt post.1.st U.1.node.ac.voted :=
       releaseAll_voted r v start cs ⟨le_rfl, hu.2.1, hu.2.2⟩
     refine ⟨⟨hu.1.trans hv.1, hv.2⟩, ?_⟩
-    intro o ho a ha
+    intro o ho a ha _
     obtain ⟨m, parts, hm, _, _, rfl⟩ := (r.2.mem_signedCandidate).mp
       (releaseAll_subset r.2.hash (r.2.ownKey v) start cs o ho)
     exact (hc (m, parts) hm a ha).trans hv.1
@@ -405,6 +515,214 @@ private theorem dutyStep_voted (v : V) (nd : Model.Node (Proto r)) (d : Duty)
       rw (config := {transparency := .default}) [r.2.dutyStep_eq, ite_eq_right hk]
     exact heq.symm ▸ (show VotedAt nd.st lo ∧ ReleasedHeads [] nd.st.node.ac.voted from
       ⟨h, fun _ ho => (List.not_mem_nil ho).elim⟩)
+
+private theorem runDuties_voted (hv : (epbsSystem ep V).Valid r) (v : V)
+    (nd : Model.Node (Proto r)) (ds : List Duty) {lo : Int} {t : Time}
+    (h : VotedAt nd.st lo) (ht : nd.st.time = t)
+    (htick : ∀ u, .tick u ∈ ds → u = t) (hrecv : ∀ u, .receive u ∈ ds → u = t) :
+    let post := r.2.runDuties v nd ds
+    anchor post.1.st = anchor nd.st ∧ VotedAt post.1.st lo ∧
+      ReleasedHeads post.2 post.1.st.node.ac.voted := by
+  dsimp only
+  induction ds generalizing nd lo with
+  | nil => exact ⟨rfl, h, fun _ ho => (List.not_mem_nil ho).elim⟩
+  | cons d ds ih =>
+    rw (config := {transparency := .default}) [r.2.runDuties_cons]
+    obtain ⟨hd, hout⟩ := dutyStep_voted r v nd d h
+      (by rintro u rfl; rw [hrecv u List.mem_cons_self, ht])
+      (by rintro u rfl; exact (htick u List.mem_cons_self).trans ht.symm)
+    have ha : anchor (r.2.dutyStep v nd d).1.st = anchor nd.st := by
+      rw [dutyStep_anchor r hv]
+      cases d <;> try rfl
+      rename_i u
+      exact congrArg (fun x => (nd.st.key, x)) ((hrecv u List.mem_cons_self).trans ht.symm)
+    have ht' := (congrArg Prod.snd ha).trans ht
+    obtain ⟨hda, hvoted, hreleases⟩ := ih _ (lo := (r.2.dutyStep v nd d).1.st.node.ac.voted)
+      ⟨le_rfl, hd.2⟩ ht' (fun u hu => htick u (List.mem_cons_of_mem _ hu))
+      (fun u hu => hrecv u (List.mem_cons_of_mem _ hu))
+    exact ⟨hda.trans ha, ⟨hd.1.trans hvoted.1, hvoted.2⟩, fun o ho a hm ha =>
+      (List.mem_append.mp ho).elim (fun hl => (hout o hl a hm ha).trans hvoted.1)
+        (fun hr => hreleases o hr a hm ha)⟩
+
+private theorem gossip_voted (v : V) (nd : Model.Node (Proto r)) (t : Time)
+    {lo : Int} {os : List (Proto r).Object} (h : VotedAt nd.st lo)
+    (hout : ReleasedHeads os nd.st.node.ac.voted) :
+    let g := releaseAll (Proto r) r.2.hash (r.2.ownKey v) nd (gossipCandidates (Proto r) nd.st t)
+    anchor g.1.st = anchor nd.st ∧ VotedAt g.1.st lo ∧
+      ReleasedHeads (os ++ g.2) g.1.st.node.ac.voted := by
+  dsimp only
+  have hg := releaseAll_voted r v nd (gossipCandidates (Proto r) nd.st t)
+    (lo := nd.st.node.ac.voted) ⟨le_rfl, h.2⟩
+  refine ⟨releaseAll_anchor r v _ _, ⟨h.1.trans hg.1, hg.2⟩, ?_⟩
+  intro o ho a hm ha
+  rcases List.mem_append.mp ho with ho | ho
+  · exact (hout o ho a hm ha).trans hg.1
+  · obtain ⟨_, _, rfl⟩ := mem_gossipCandidates.mp
+      (releaseAll_subset (P := Proto r) r.2.hash (r.2.ownKey v) nd _ o ho)
+    cases ha
+
+private theorem tick_voted (hv : (epbsSystem ep V).Valid r) (v : V)
+    (nd : Model.Node (Proto r)) (t : Time) {lo : Int} (h : VotedAt nd.st lo)
+    (ht : (params nd.st).slot nd.st.time ≤ (params nd.st).slot t) :
+    let post := r.2.tick nd v t
+    anchor post.1.st = (nd.st.key, t) ∧ VotedAt post.1.st lo ∧
+      ReleasedHeads post.2 post.1.st.node.ac.voted := by
+  dsimp only
+  let start : Model.Node (Proto r) := ⟨(Proto r).clock nd.st t (mempool r.2.inbox v t), nd.seen⟩
+  have hs : VotedAt start.st lo := ⟨h.1, h.2.1.trans (Int.ofNat_le.mpr ht), h.2.2⟩
+  cases hw : r.1.awake v t
+  · rw (config := {transparency := .default}) [r.2.tick_of_asleep _ _ _ hw]
+    exact ⟨rfl, hs, fun _ ho => (List.not_mem_nil ho).elim⟩
+  · rw (config := {transparency := .default}) [r.2.tick_of_awake _ _ _ hw]
+    have htimes : ∀ {d : Duty}, d ∈ (Proto r).duties t →
+        (∀ u, d = .tick u → u = t) ∧ (∀ u, d = .receive u → u = t) := by
+      intro d hd
+      change d ∈ [.tick t] ++ (if _ then [.propose _] else []) ++
+        (if _ then [.offer _] else []) ++ [.receive t, .release, .attest] at hd
+      split at hd <;> split at hd <;> simp_all <;> grind
+    obtain ⟨ha, hp, ho⟩ := runDuties_voted r hv v start ((Proto r).duties t) hs rfl
+      (fun u hu => (htimes hu).1 u rfl) (fun u hu => (htimes hu).2 u rfl)
+    obtain ⟨hg, hv', hr⟩ := gossip_voted r v _ t hp ho
+    exact ⟨hg.trans ha, hv', hr⟩
+
+private theorem deliver_voted (hv : (epbsSystem ep V).Valid r) (v : V)
+    (nd : Model.Node (Proto r)) (o : (Proto r).Object) (t : Time)
+    {lo : Int} (h : VotedAt nd.st lo)
+    (ht : (params nd.st).slot nd.st.time ≤ (params nd.st).slot t) :
+    let post := r.2.deliver nd v o t
+    anchor post.1.st = (nd.st.key, t) ∧ VotedAt post.1.st lo ∧
+      ReleasedHeads post.2 post.1.st.node.ac.voted := by
+  dsimp only
+  let start : Model.Node (Proto r) := ⟨(Proto r).process nd.st o (digests r.2.hash o), nd.seen ++ [o]⟩
+  let recv := r.2.dutyStep v start (.receive t)
+  have ha : anchor recv.1.st = (nd.st.key, t) := dutyStep_anchor r hv v start (.receive t)
+  obtain ⟨hp, ho⟩ := dutyStep_voted r v start (.receive t) h
+    (by intro u hu; obtain rfl := Duty.receive.inj hu; exact ht) (by intro u hu; cases hu)
+  obtain ⟨hb, hpost, hout⟩ := runDuties_voted r hv v recv.1 [.release]
+    (lo := recv.1.st.node.ac.voted) ⟨le_rfl, hp.2⟩ (congrArg Prod.snd ha)
+    (by simp) (by simp)
+  have hab : ReleasedHeads (recv.2 ++ (r.2.runDuties v recv.1 [.release]).2)
+      (r.2.runDuties v recv.1 [.release]).1.st.node.ac.voted := by
+    intro x hx a hm hAuth
+    exact (List.mem_append.mp hx).elim (fun h => (ho x h a hm hAuth).trans hpost.1)
+      (fun h => hout x h a hm hAuth)
+  obtain ⟨hg, hv', hrel⟩ := gossip_voted r v _ t ⟨hp.1.trans hpost.1, hpost.2⟩ hab
+  have hr : r.2.runDuties v start ((Proto r).deliverDuties t) =
+      ((r.2.runDuties v recv.1 [.release]).1, recv.2 ++ (r.2.runDuties v recv.1 [.release]).2) :=
+    r.2.runDuties_cons v start (.receive t) [.release]
+  unfold Run.deliver
+  change (let post := r.2.runDuties v start ((Proto r).deliverDuties t); _)
+  rw (config := {transparency := .default}) [hr]
+  exact ⟨hg.trans (hb.trans ha), hv', hrel⟩
+
+private theorem vote_state (hv : (epbsSystem ep V).Valid r) (v : V) {i : Nat}
+    (hi : i ≤ r.2.events.length) :
+    let L := (r.2.stateBefore i v).st
+    L.key = r.2.ownKey v ∧ 0 ≤ L.time ∧ L.time ≤ r.2.cutTime i ∧ VotedAt L (-1) ∧
+      ∀ j < i, ∀ t, r.2.SendsAt v j t → ReleasedHeads (r.2.releasesAt j) L.node.ac.voted := by
+  dsimp only
+  induction i with
+  | zero =>
+    refine ⟨rfl, le_rfl, le_rfl, ⟨le_rfl, ?_, ?_⟩, ?_⟩
+    · exact (by omega : (-1 : Int) ≤ ↑((params (r.2.stateBefore 0 v).st).slot 0))
+    · intro _ h; cases h
+    · intro j hj; omega
+  | succ i ih =>
+    obtain ⟨hk, h0, htime, hguard, hold⟩ := ih (Nat.le_of_succ_le hi)
+    have hlt : i < r.2.events.length := hi
+    let e := r.2.events[i]
+    have he : r.2.events[i]? = some e := List.getElem?_eq_getElem hlt
+    clear_value e
+    have hcut : r.2.cutTime (i + 1) = e.time := by simp only [Run.cutTime, he]
+    have hle : r.2.cutTime i ≤ e.time := hcut ▸
+      ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono i (i + 1) (by omega) hi
+    let nd := r.2.stateBefore i v
+    have hslot : (params nd.st).slot nd.st.time ≤ (params nd.st).slot e.time := by
+      let sp := (params nd.st).toParams
+      have h := htime.trans hle
+      change sp.slotOf nd.st.time ≤ sp.slotOf e.time
+      unfold Goldilocks.Params.slotOf
+      exact Nat.findGreatest_mono (fun _ hs => hs.trans h) (Int.toNat_le_toNat h)
+    have post (U : Local ep (pubOf r.1)) (hkey : U.key = r.2.ownKey v)
+        (h0' : 0 ≤ U.time) (hclock : U.time ≤ e.time) (hg : VotedAt U nd.st.node.ac.voted)
+        (hcurrent : ∀ t, r.2.SendsAt v i t → ReleasedHeads (r.2.releasesAt i) U.node.ac.voted) :
+        U.key = r.2.ownKey v ∧ 0 ≤ U.time ∧ U.time ≤ r.2.cutTime (i+1) ∧ VotedAt U (-1) ∧
+          ∀ j < i+1, ∀ t, r.2.SendsAt v j t → ReleasedHeads (r.2.releasesAt j) U.node.ac.voted := by
+      refine ⟨hkey, h0', hclock.trans hcut.symm.le, ⟨hguard.1.trans hg.1, hg.2⟩, ?_⟩
+      intro j hj t hs
+      rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hj | rfl
+      · exact fun o ho a hm ha => (hold j hj t hs o ho a hm ha).trans hg.1
+      · exact hcurrent t hs
+    have hnone : e.node ≠ v → ∀ t, ¬ r.2.SendsAt v i t := by
+      intro hv' t hs
+      rcases hs with hs | ⟨o, hs⟩
+      · exact hv' (congrArg Event.node (Option.some.inj (he.symm.trans hs)))
+      · exact hv' (congrArg Event.node (Option.some.inj (he.symm.trans hs)))
+    have hpos : 0 ≤ e.time := h0.trans (htime.trans hle)
+    rw [r.2.stateBefore_succ he]
+    generalize hstate : (r.2.step (r.2.stateBefore i) e v).st = U
+    by_cases hw : e.node = v
+    · cases e with
+      | tick w t =>
+        change w = v at hw; subst w
+        rw [← hstate]
+        have hh : r.2.step (r.2.stateBefore i) (.tick v t) v = (r.2.tick nd v t).1 := by
+          unfold Run.step
+          exact Function.update_self ..
+        rw [hh]
+        obtain ⟨ha, hg, hr⟩ := tick_voted r hv v nd t ⟨le_rfl, hguard.2⟩ hslot
+        have ht : (r.2.tick nd v t).1.st.time = t := congrArg Prod.snd ha
+        exact post _ ((congrArg Prod.fst ha).trans hk) (ht.symm ▸ hpos) ht.le hg
+          (fun _ _ => by simpa only [Run.releasesAt, he] using hr)
+      | deliver w o t =>
+        change w = v at hw; subst w
+        rw [← hstate]
+        have hh : r.2.step (r.2.stateBefore i) (.deliver v o t) v = (r.2.deliver nd v o t).1 := by
+          unfold Run.step
+          exact Function.update_self ..
+        rw [hh]
+        obtain ⟨ha, hg, hr⟩ := deliver_voted r hv v nd o t ⟨le_rfl, hguard.2⟩ hslot
+        have ht : (r.2.deliver nd v o t).1.st.time = t := congrArg Prod.snd ha
+        exact post _ ((congrArg Prod.fst ha).trans hk) (ht.symm ▸ hpos) ht.le hg
+          (fun _ _ => by simpa only [Run.releasesAt, he] using hr)
+      | restart w t =>
+        change w = v at hw; subst w
+        let R : Local ep (pubOf r.1) := (Proto r).restore (r.2.ownKey v) ((Proto r).durable nd.st) t
+        rw [← hstate]
+        have hh : r.2.step (r.2.stateBefore i) (.restart v t) v = ⟨R, nd.seen⟩ := by
+          unfold Run.step
+          exact Function.update_self ..
+        rw [hh]
+        refine post R hk hpos le_rfl ⟨le_rfl, hguard.2.1.trans (Int.ofNat_le.mpr hslot), ?_⟩ ?_
+        · intro _ h; cases h
+        · intro _ _ _ ho
+          simp only [Run.releasesAt, he] at ho
+          cases ho
+    · have hp := post nd.st hk h0 (htime.trans hle) ⟨le_rfl, hguard.2⟩
+        (fun t h => (hnone hw t h).elim)
+      have hh : r.2.step (r.2.stateBefore i) e v = nd := by
+        cases e <;> exact Function.update_of_ne (Ne.symm hw) ..
+      rw [← hstate, hh]
+      exact hp
+
+/-- A released HEAD is accounted for by its sender's durable preparation guard at
+every later cut, including after a restart. No converse about signing is needed. -/
+theorem released_head_le_voted (hv : (epbsSystem ep V).Valid r) {v : V} {i j : Nat}
+    (hi : i ≤ r.2.events.length) (hj : j < i) {t : Time} (hsend : r.2.SendsAt v j t)
+    {o : Object (Fintype.card V)} (ho : o ∈ r.2.releasesAt j) (a : HeadVote (Fintype.card V))
+    (hm : o.msg = .data (.ac (.head a))) (ha : authentic o (.head a)) :
+    (a.slot : Int) ≤ (r.2.stateBefore i v).st.node.ac.voted :=
+  (vote_state r hv v hi).2.2.2.2 j hj t hsend o ho a hm ha
+
+/-- The node's local clock never exceeds the cut time, and the preparation guard
+and queued HEADs are consistent with that clock. -/
+theorem key_time_queuedHeads (hv : (epbsSystem ep V).Valid r) (v : V) {i : Nat}
+    (hi : i ≤ r.2.events.length) :
+    let L := (r.2.stateBefore i v).st
+    L.key = r.2.ownKey v ∧ 0 ≤ L.time ∧ L.time ≤ r.2.cutTime i ∧
+      L.node.ac.voted ≤ (params L).slot L.time ∧ QueuedHeads L :=
+  let ⟨hk, h0, ht, hg, _⟩ := vote_state r hv v hi
+  ⟨hk, h0, ht, hg.2⟩
 
 end Engine
 
