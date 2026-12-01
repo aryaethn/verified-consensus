@@ -68,9 +68,10 @@ PTC scratch walk, and the current batch for output from the support cutoff. From
 $s+2$ on, do not read the origin tally. Take the sole viable status child if
 there is one. When both are viable take FULL if the anchor extends FULL, or
 if its subtree's score strictly exceeds both half the participants and the
-EMPTY subtree's score. Both scores include all equivocal signers.
-Otherwise take EMPTY. Neither a nonviable parent nor a
-current-slot waiver opens FULL. This step assumes EMPTY is bindable when the
+EMPTY subtree's score. If the beacon parent of the splitting beacon is not
+in the viable heads, waive the majority threshold and take the higher score,
+breaking equality in favour of FULL. Both scores include all equivocal signers.
+Otherwise take EMPTY. This step assumes EMPTY is bindable when the
 walk defaults to it. Beacon descent retains the ordinary eligibility rule,
 maximum score, then minimum root. Either status can be a childless head.
 

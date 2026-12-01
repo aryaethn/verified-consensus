@@ -219,14 +219,15 @@ theorem selectsFull_of_carried_cover (Φ : Frame n) (B : Beacon n) (V : Declarat
   cases full with
   | true =>
     have h := score_of_cover V _ _ S K hSK hVK hCarry hExclusive hMargin
-    exact ⟨fun _ => rfl, fun _ => ⟨hViable, Or.inr (Or.inr h)⟩⟩
+    exact ⟨fun _ => rfl, fun _ => ⟨hViable, Or.inr (Or.inr (Or.inl h))⟩⟩
   | false =>
     have h := score_of_cover V _ _ S K hSK hVK hCarry (fun x he hf => hExclusive x hf he) hMargin
     constructor
-    · rintro ⟨-, h | h | ⟨-, hl⟩⟩
+    · rintro ⟨-, h | h | ⟨-, hl⟩ | ⟨-, hl⟩⟩
       · exact (h hViable).elim
       · exact (hAnchor h).elim
       · exact (Nat.not_lt_of_ge (Nat.le_of_lt h.2) hl).elim
+      · exact (Nat.not_le_of_lt h.2 hl).elim
     · intro h
       contradiction
 
@@ -321,7 +322,7 @@ theorem half_equivocal_quorum_full_ties_empty :
       (Confirmation.actual Φ V ⟨B.root, .full⟩).card = 3 ∧
       V.score (Extends Φ ⟨B.root, .full⟩) true = 3 ∧
       V.score (Extends Φ ⟨B.root, .empty⟩) true = 3 ∧
-      ¬ ForkChoice.selectsFull Φ ⟨B.root, .pending⟩ V B (fun _ => True) := by
+      ForkChoice.selectsFull Φ ⟨B.root, .pending⟩ V B (fun _ => True) := by
   refine ⟨tieBeacon, tieFrame, tieView, Set.mem_singleton _, ?_⟩
   have hr : ∀ v ∈ tieVotes, ∃ B ∈ tieFrame.tree, B.root = v.target.root := by
     intro v hv
@@ -376,13 +377,9 @@ theorem half_equivocal_quorum_full_ties_empty :
     refine filter_eq_of_mem_iff _ _ ?_
     intro v hv
     simp [hF, hr v hv]
-  · rintro ⟨-, h | h | ⟨-, h⟩⟩
-    · exact h trivial
-    · exact (by decide : (⟨1, .pending⟩ : Node) ≠ ⟨1, .full⟩) ((hF _).mp h)
-    · have h' : tieView.score (Extends tieFrame ⟨1, .empty⟩) true <
-          tieView.score (Extends tieFrame ⟨1, .full⟩) true := h
-      rw [hEmpty, hFull] at h'
-      exact (Nat.lt_irrefl 3) h'
+  · refine ⟨trivial, Or.inr (Or.inr (Or.inr ⟨?_, ?_⟩))⟩
+    · rintro ⟨P, _, hP⟩; cases hP
+    · exact le_of_eq (hEmpty.trans hFull.symm)
 
 end Consensus.EpbsGoldilocks
 

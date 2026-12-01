@@ -54,8 +54,37 @@ abbrev B1 : Beacon 100 := beacon 100 1 1 0 1 7 (parent := some 0)
 
 theorem B1_slot : B1.slot = 1 := rfl
 
+@[simp] theorem single_nonviable_parent : ¬ ForkChoice.parentViable (single B1) B1 := by
+  simp [ForkChoice.parentViable, single]
+
+abbrev parent0 : Beacon 100 := beacon 100 0 0 0 0 0
+
+def parentFrame : Frame 100 := ⟨{parent0, B1}, parent0, {parent0, B1}⟩
+
+theorem parentViable_B1 : ForkChoice.parentViable parentFrame B1 :=
+  ⟨parent0, by simp [parentFrame], rfl⟩
+
+theorem parentFrame_status (s : Status) (hs : s ≠ .pending) :
+    Extends parentFrame ⟨B1.root, s⟩ = (· = ⟨B1.root, s⟩) := by
+  funext x; apply propext; constructor
+  · intro h; induction h with
+    | refl => rfl
+    | tail _ h ih =>
+      rw [ih] at h
+      obtain ⟨B, hb, hr, h | ⟨_, C, hc, _, bind⟩⟩ := h
+      · exact (hs h.1).elim
+      · simp only [parentFrame, Set.mem_insert_iff, Set.mem_singleton_iff] at hb hc
+        rcases hb with rfl | rfl <;> rcases hc with rfl | rfl <;> first
+          | exact False.elim ((by decide : parent0.root ≠ B1.root) hr)
+          | exact False.elim ((by decide : ¬ B1.slot < parent0.slot) bind.2.1)
+          | exact False.elim ((lt_irrefl _) bind.2.1)
+  · rintro rfl; exact .refl
+
 theorem extends_full_B1 : Extends (single B1) ⟨B1.root, .full⟩ = (· = ⟨B1.root, .full⟩) :=
   funext fun x => propext (extends_status_iff B1 (by decide) x)
+
+private theorem not_crossed : ¬ Extends parentFrame ⟨B1.root,.full⟩ ⟨1,.pending⟩ := by
+  rw [parentFrame_status .full (by decide)]; decide
 
 theorem extends_empty_B1 : Extends (single B1) ⟨B1.root, .empty⟩ = (· = ⟨B1.root, .empty⟩) :=
   funext fun x => propext (extends_status_iff B1 (by decide) x)
@@ -86,12 +115,13 @@ theorem bPrime_takes_empty_26_25_49 (ptc : PtcDeclaration 100) (signed : Envelop
     let V := castDecl 2 fun i : Fin 100 =>
       if i.val < 26 then {(⟨1, .full⟩ : Node)} else if i.val < 51 then {⟨1, .empty⟩}
       else {⟨0, .pending⟩}
-    ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) ∧
-      chooseStatus (single B1) ⟨1, .pending⟩ 3 B1 V ptc (fun _ => True) signed digest =
+    ¬ ForkChoice.selectsFull parentFrame ⟨1, .pending⟩ V B1 (fun _ => True) ∧
+      chooseStatus parentFrame ⟨1, .pending⟩ 3 B1 V ptc (fun _ => True) signed digest =
         .empty := by
   intro V
-  have h : ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) := by
-    simp only [ForkChoice.selectsFull, extends_full_B1, extends_empty_B1, extends_full_B1_iff, V,
+  have h : ¬ ForkChoice.selectsFull parentFrame ⟨1, .pending⟩ V B1 (fun _ => True) := by
+    simp only [ForkChoice.selectsFull, not_crossed, parentFrame_status .full (by decide),
+      parentFrame_status .empty (by decide), parentViable_B1, V,
       castDecl_score_dec,
       castDecl_participants]
     decide
@@ -106,12 +136,13 @@ theorem bPrime_takes_empty_30_40_30 (ptc : PtcDeclaration 100) (signed : Envelop
       if i.val < 30 then {(⟨1, .empty⟩ : Node)} else if i.val < 70 then {⟨0, .pending⟩}
       else {⟨1, .full⟩}
     symmetricSelectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) ∧
-      ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) ∧
-      chooseStatus (single B1) ⟨1, .pending⟩ 3 B1 V ptc (fun _ => True) signed digest =
+      ¬ ForkChoice.selectsFull parentFrame ⟨1, .pending⟩ V B1 (fun _ => True) ∧
+      chooseStatus parentFrame ⟨1, .pending⟩ 3 B1 V ptc (fun _ => True) signed digest =
         .empty := by
   intro V
-  have h : ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) := by
-    simp only [ForkChoice.selectsFull, extends_full_B1, extends_empty_B1, extends_full_B1_iff, V,
+  have h : ¬ ForkChoice.selectsFull parentFrame ⟨1, .pending⟩ V B1 (fun _ => True) := by
+    simp only [ForkChoice.selectsFull, not_crossed, parentFrame_status .full (by decide),
+      parentFrame_status .empty (by decide), parentViable_B1, V,
       castDecl_score_dec,
       castDecl_participants]
     decide
@@ -120,18 +151,28 @@ theorem bPrime_takes_empty_30_40_30 (ptc : PtcDeclaration 100) (signed : Envelop
     castDecl_score_dec]
   decide
 
-/-- F1-1. With no votes, the waiver for the non-viable parent admits FULL, and `selectsFull`
-rejects it. -/
+open Classical in
+/-- A viable beacon with a nonviable beacon parent uses the waiver, but still needs the
+exact sampled envelope. The public domain admits EMPTY in either case. -/
 theorem waiver_admits_full_zero_votes :
-    let V := castDecl 2 fun _ : Fin 100 => (∅ : Finset Node)
-    waiverSelectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) ∧
-      ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) := by
-  intro V
-  refine ⟨⟨trivial, Or.inr (Or.inr (Or.inl fun h => h))⟩, ?_⟩
-  simp only [ForkChoice.selectsFull, extends_full_B1, extends_empty_B1, extends_full_B1_iff, V,
-      castDecl_score_dec,
-    castDecl_participants]
-  decide
+    ∀ (sp : Goldilocks.AC.ACParams) (B : Beacon sp.n) (A : State sp.n), B.parent ≠ some B.root →
+    let Φ : Frame sp.n := ⟨{B}, B, {B}⟩
+    chooseStatus Φ ⟨B.root,.pending⟩ (B.slot + 2) B ⟨∅,∅⟩ ⟨∅,∅⟩
+      (AC.domain sp A Φ Φ.tree) A.holds id =
+      (if ReadyPayload B A.holds A.sampled id then .full else .empty) := by
+  classical
+  intro sp B A hp Φ
+  have hv : B ∈ Φ.viableTree Φ.tree := ⟨by simp [Φ], .refl, B, by simp [Φ], by simp [Φ], .refl⟩
+  have hf : AC.domain sp A Φ Φ.tree ⟨B.root,.full⟩ ↔ ReadyPayload B A.holds A.sampled id := by
+    constructor
+    · rintro ⟨C,hC,_,hor⟩; obtain rfl : C = B := Set.mem_singleton_iff.mp hC.1
+      exact (hor.resolve_left (by simp)).1 rfl
+    · intro h; exact ⟨B,hv,rfl,Or.inr ⟨fun _ => h,Or.inl (by simp [Φ])⟩⟩
+  have he : AC.domain sp A Φ Φ.tree ⟨B.root,.empty⟩ :=
+    ⟨B,hv,rfl,Or.inr ⟨by simp,Or.inl (by simp [Φ])⟩⟩
+  have hn : ¬ ForkChoice.parentViable Φ B := by simpa [ForkChoice.parentViable, Φ] using hp
+  simp [chooseStatus, ForkChoice.selectsFull, hf, he, hn, Declaration.score,
+    Declaration.participants]
 
 /-- Trace A. An external `B` (proposer 0, builder 1). One node holds 40 honest and 10 faulty PTC
 YES votes, a late joiner holds none: the direct tallies disagree. At any slot from `B.slot + 2`

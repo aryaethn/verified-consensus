@@ -69,7 +69,8 @@ theorem ruleB_takes_full_54_against_75_empty (ptc : PtcDeclaration 100)
         .empty := by
   intro V
   have h : ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) := by
-    simp only [ForkChoice.selectsFull, extends_full_B1, extends_empty_B1, extends_full_B1_iff, V,
+    simp only [ForkChoice.selectsFull, single_nonviable_parent, extends_full_B1,
+      extends_empty_B1, extends_full_B1_iff, V,
       castDecl_score_dec, castDecl_participants]
     decide
   refine ⟨?_, ?_, ?_, ?_, h, by simp [chooseStatus, h, B1_slot]⟩
@@ -158,7 +159,8 @@ theorem bPrime_keeps_optimistic_full_50_25_25 (ptc : PtcDeclaration 100)
         .full := by
   intro V
   have h : ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) := by
-    simp only [ForkChoice.selectsFull, extends_full_B1, extends_empty_B1, extends_full_B1_iff, V,
+    simp only [ForkChoice.selectsFull, single_nonviable_parent, extends_full_B1,
+      extends_empty_B1, extends_full_B1_iff, V,
       castDecl_score_dec, castDecl_participants]
     decide
   refine ⟨?_, h, by simp [chooseStatus, h, B1_slot]⟩

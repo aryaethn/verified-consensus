@@ -100,12 +100,14 @@ bound rules out FULL without needing any information about EMPTY's score. -/
 theorem not_selectsFull_of_no_majority {Φ : Frame n} {B : Beacon n} {V : Declaration n Node}
     {anchor : Node} {viable : Node → Prop} (hEmpty : viable ⟨B.root, .empty⟩)
     (hAnchor : ¬Extends Φ ⟨B.root, .full⟩ anchor)
+    (hParent : ForkChoice.parentViable Φ B)
     (hMinority : 2 * V.score (Extends Φ ⟨B.root, .full⟩) true ≤ V.participants.card) :
     ¬ForkChoice.selectsFull Φ anchor V B viable := by
-  rintro ⟨-, h | h | ⟨h, -⟩⟩
+  rintro ⟨-, h | h | ⟨h, -⟩ | ⟨h, -⟩⟩
   · exact h hEmpty
   · exact hAnchor h
   · exact (Nat.not_lt.mpr hMinority) h
+  · exact h hParent
 
 end Consensus.EpbsGoldilocks
 

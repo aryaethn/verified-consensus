@@ -42,14 +42,20 @@ def directSplit (B : Beacon n) (ptc : PtcDeclaration n)
     (viable : Node → Prop) (signed : Envelope n → Prop) (digest : Nat → Nat) : Prop :=
   viable ⟨B.root, .full⟩ ∧ FullHeld signed digest B ∧ directMajority B ptc
 
-/-- Rule (b′). Both scores include wildcards; equality never opens FULL. -/
+/-- The waiver looks up the beacon's parent root, not the beacon carrying the payload. -/
+def parentViable (Φ : Frame n) (B : Beacon n) : Prop :=
+  ∃ P ∈ Φ.viableHeads, B.parent = some P.root
+
+/-- An older contested split normally needs both a majority and a strict lead. When the
+beacon parent is not viable, both children compete by score and FULL wins equality. -/
 def selectsFull (Φ : Frame n) (anchor : Node) (V : Declaration n Node) (B : Beacon n)
     (viable : Node → Prop) : Prop :=
   let F : Node := ⟨B.root, .full⟩
   let E : Node := ⟨B.root, .empty⟩
   let f := V.score (Extends Φ F) true
+  let e := V.score (Extends Φ E) true
   viable F ∧ (¬viable E ∨ Extends Φ F anchor ∨
-    (V.participants.card < 2 * f ∧ V.score (Extends Φ E) true < f))
+    (V.participants.card < 2 * f ∧ e < f) ∨ (¬parentViable Φ B ∧ e ≤ f))
 
 end ForkChoice
 
