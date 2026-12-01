@@ -27,9 +27,7 @@ time; compatibility is read inside the blocks held while honest.
   coherent universe;
 * `read_finalized_at`: the finalized engine read is the chain of the trace state's finalized tip;
 * `compatible_reads_at`: compatible tips inside the blocks held while honest give prefix-related
-  finalized reads;
-* `engine_finalAccountable_at`: the fourth `ShapeClaimsAt` field for every `α ≤ 1/3`, with the
-  hash-collision escape. -/
+  finalized reads. -/
 
 namespace Consensus.Goldilocks.Simulation
 
@@ -180,41 +178,6 @@ theorem final_accountable_at {V : Type} [Fintype V] [DecidableEq V] {E : Env V} 
     intro k hk
     obtain ⟨a, ha, b, hb, hak, hab⟩ := hw k hk
     exact ⟨a, b, hmem a ha, hmem b hb, hak, hab⟩
-
-/-- **R.7 final accountability under growing faults**, the fourth `ShapeClaimsAt` field for every
-`α ≤ 1/3`: two finalized reads of nodes each honest at its own engine cut are compatible, or the
-union of their views convicts `nα` validators; the only escape is an observed hash collision. -/
-private theorem engine_finalAccountable_at {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
-    (S : Setup)
-    (rho : Model.Run (compiled (goldilocks S)) E) (hv : rho.ExecutionValid)
-    {α : ℚ} (hα : α ≤ 1 / 3) :
-    (chainTrace rho).AccountablySafe rho.ViewIdx rho.Slashable α .finalized 0 ∨
-      rho.HashCollision := by
-  by_cases hc : rho.HashCollision
-  · exact Or.inr hc
-  left
-  intro u v i j hi hj hu hv'
-  have hn : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨u⟩
-  rcases final_accountable_at S rho hn hv
-      (noCollRun_simTraceAt S rho hn hv hc)
-      hi.1 hj.1 hu hv' with h | h
-  · exact Or.inl h
-  right
-  have hq : Fintype.card V ≤
-      3 * (2 * (S.params (pubOf E) hn).toParams.q -
-        Fintype.card V) := by
-    simp only [Params.q]
-    omega
-  have hq' : (Fintype.card V : ℚ) ≤
-      3 * ((2 * (S.params (pubOf E) hn).toParams.q -
-        Fintype.card V : Nat) : ℚ) := by
-    exact_mod_cast hq
-  have h' : ((2 * (S.params
-      (pubOf E) hn).toParams.q - Fintype.card V : Nat) : ℚ) ≤
-      (convicted rho.Slashable (rho.ViewIdx u i ∪ rho.ViewIdx v j)).card := by
-    exact_mod_cast h
-  have hα' := mul_le_mul_of_nonneg_left hα (show (0 : ℚ) ≤ Fintype.card V by positivity)
-  linarith
 
 end Consensus.Goldilocks.Simulation
 

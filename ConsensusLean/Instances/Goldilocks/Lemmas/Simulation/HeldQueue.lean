@@ -19,7 +19,7 @@ invariants follow from these by induction over the duties of a run.
   runs the FG update when due (`pollBatch_held`).
 * **After the first poll after the tick step, `held ≠ []` implies `release self now = false`.**
   A batch poll after the tick step of the node's time (`ticked`) establishes `HeldRefused release`
-  (`heldRefused_pollBatch`), the FG update keeps it (`heldRefused_fgUpdate`), and so does every
+  (`heldRefused_pollBatch`), and so does every
   step that keeps the key and the clock and does not grow `held` (`heldRefused_of_held`); only the
   clock and a restart set the time.
 * **The flush.** A batch poll after the tick step at a time the schedule allows processes every
@@ -31,7 +31,7 @@ invariants follow from these by induction over the duties of a run.
 * **The stock schedule.** With `release ≡ true` no step makes `held` non-empty (`init_held`,
   `fgUpdate_held_stock`, `pollBatch_held_stock` and the laws that keep `held`), and with
   `held = []` the batch poll is the one of the stock node, releasing nothing more
-  (`pollBatch_of_held_nil`, `pollBatch_stock`), so every stock lemma about `poll` applies
+  (`pollBatch_of_held_nil`), so every stock lemma about `poll` applies
   unchanged.
 
 Every step is proved. -/
@@ -396,17 +396,6 @@ theorem heldRefused_pollBatch_of_refused {st : State sp binding} (h : HeldRefuse
       by_contra hc; exact absurd (h hc) (by simp [hr])
     simp [pollBatch_held, hr, hh] at hne
 
-/-- The FG update keeps `HeldRefused`: it holds its attestation only when the schedule refuses
-release at the node's time. -/
-private theorem heldRefused_fgUpdate {st : State sp binding} (h : HeldRefused release st) :
-    HeldRefused release (fgUpdate st release) := by
-  intro hne
-  rw [fgUpdate_self, fgUpdate_now]
-  cases hr : release st.self st.now
-  · rfl
-  · simp only [fgUpdate_held, hr, ↓reduceIte, List.append_nil] at hne
-    exact hr ▸ h hne
-
 /-- Under `HeldRefused`, a batch poll flushes nothing. -/
 theorem pollFlush_eq_nil {st : State sp binding} (h : HeldRefused release st) :
     pollFlush st release = [] := by
@@ -443,12 +432,6 @@ theorem pollBatch_of_held_nil (st : State sp binding) t (hh : st.held = []) :
   refine Prod.ext ?_ ?_
   · rw [pollBatch_fst, hst, ite_self]
   · rw [pollBatch_snd_flush, pollFlush_eq, hh, ite_self, List.map_nil, List.append_nil]
-
-/-- At the stock schedule a state with nothing held polls as the stock node. -/
-private theorem pollBatch_stock (st : State sp binding) t (hh : st.held = []) : pollBatch st t =
-    ((poll st t).1, (poll st t).2.toList ++ (st.forwards.map fun p => (.forward p.1, p.2)) ++
-      (st.voteForwards.map fun p => (.voteForward p.1 (encodeVote p.2.1), [p.2.2]))) :=
-  pollBatch_of_held_nil st t hh
 
 end Consensus.Goldilocks.Simulation
 

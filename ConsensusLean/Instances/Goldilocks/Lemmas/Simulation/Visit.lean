@@ -12,7 +12,7 @@ received object, then, unless processing it refuses a block (`Refuses`: a block-
 that fails the wire checks, or a canonical block of a future slot or one the FG refuses),
 recursively what it carries. This file relates that list to the received object's closure `parts`.
 
-* `process_eq_visit`: the fold reaches `visit`'s state; `mem_delivered`: a delivered object is in
+* `mem_delivered`: a delivered object is in
   the closure; `mem_delivered_self`, `visit_head`: the received object comes first.
 * When processing refuses: never for an object with a data body (`not_refuses_of_data`); for a
   canonical block exactly when `on_block` does not accept it (`refuses_iff_of_canonEvent`).
@@ -208,11 +208,6 @@ private theorem visitList_closed : ∀ (st : S) (cs : List (ShapeObj P.n K I B))
       rw [List.foldl_append, hfc, hfold]
 end
 
-/-- Folding the visited objects reaches the visit's final state. -/
-private theorem foldl_delivered {st : S} {o : ShapeObj P.n K I B} :
-    (delivered C D hs st o).foldl (processOne C D hs) st = (visit C D hs st o).2 :=
-  (visit_closed C D hs st o).2.1
-
 /-- A non-refused visited object has its direct children in the same delivery. -/
 theorem carried_subset_delivered {st : S} {o x : ShapeObj P.n K I B}
     {pre post : List (ShapeObj P.n K I B)} (he : delivered C D hs st o = pre ++ x :: post)
@@ -236,14 +231,6 @@ namespace Consensus.Goldilocks.Simulation
 open AsChainShape Shape Blocks
 open AC (ACParams)
 variable {binding : VoteBinding} {sp : ACParams}
-
-/-- A delivery processes its delivered objects in order (`process`): their fold reaches
-`visit`'s state. -/
-private theorem process_eq_visit (hs : List (Header Info × Nat))
-    (st : State sp binding) (o : Wire sp.n binding) :
-    process st o hs = (visit st.voteIO hs st o).2 :=
-  NodeAsChainShape.CanonicalTrace.foldl_delivered
-    (wireCodec sp binding st.voteIO) (nodeAdapter sp binding) hs
 
 variable (io : VoteAuth sp.n binding) (hs : List (Header Info × Nat))
 
