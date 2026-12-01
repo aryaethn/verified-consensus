@@ -350,11 +350,12 @@ private theorem slowLock_extending_vote_at {x : Fin sp.n} {i : Nat} (hx : x ∈ 
 /-- **The attestations at a restored vote are supported** (source support): at a slot-`(q+1)`
 vote of `y` honest at its cut `i`, every attestation of `y`'s tree by a validator honest at `t_i`
 has a source compatible with `P` ((SRC) before `i`), held by its signer, and extended by a vote,
-of a node honest at its cast, of a slot `≤ q`. The source is the viable ancestor of a fast stored
-lock of the signer; its fast origin, written at a cut at which the signer was honest, has an
-extending supporter counted there, of the lock's slot, which is at most `q`: a fast update of a
-later slot is written after the vote, and an optimistic lock of slot `q + 1` before a held
-attestation is excluded (`no_optimistic_before_held_row_at`, counted at the lock's cut). -/
+of a node honest at its cast, of a slot `≤ q`. A live fast or slow lock supplies an extending
+supporter at its write; a finalized fallback follows an honest quorum row to a strictly earlier
+report cut. The induction keeps honesty at the original reader cut. The supporting lock's slot
+is at most `q`: a later update is written after the vote, and an optimistic lock of slot `q + 1`
+before the original held attestation is excluded (`no_optimistic_before_held_row_at`, counted at
+the lock's cut). -/
 theorem rows_supported_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp.n}
     (hy : y ∈ H (tr.time i)) {ℓ : ACLabel (goldilocksNode sp)}
     {e : AC.Em sp (List (FG.Att sp.n))} (hc : AC.CastAt tr.projAC y i ℓ e) {q : Nat}
@@ -403,17 +404,84 @@ theorem rows_supported_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp.n}
   rw [← hEr, hET] at hT
   refine ⟨src, ⟨hinv.sources a.val j (by omega) hav' ℓz src hto, ?_⟩, a.val, j + 1, hav, hj1,
     hst', hT.symm⟩
-  -- the source (fast or deep) is at or below the viable ancestor of a stored lock's block `B`
-  obtain ⟨hΦ, hΦU⟩ := frameIn_at hrun D.hnc hav' (projAC_callAt.2 hcj)
-  obtain ⟨-, a, ⟨haT, l, ⟨l₀, hl₀, B, hB, hBr, -, rfl⟩, hla⟩, hsa⟩ :=
-    AC.toFG_source_below_lock hC
+  suffices all : ∀ c ≤ j, ∀ z ellz S, z ∈ H (tr.time i) →
+      AC.ToFGAt tr.projAC z c ellz S →
+      ∃ x k e', HVoteAt tr H x k e' ∧ e'.msg.slot ≤ q ∧
+        AC.VoteExtends (tr.HonestBlocksAt H) e'.msg S by
+    exact all j le_rfl a.val ℓz src hav hto
+  intro c
+  induction c using Nat.strong_induction_on
+  rename_i c ih
+  intro hcjBound z ellz S hz hrep
+  have hci : c < i := by omega
+  have hzc := hrun.antitone (hm hci.le) hz
+  obtain ⟨hΦ, hΦU⟩ := frameIn_at hrun D.hnc hzc hrep.1
+  obtain ⟨_, hlock | ⟨_, dep, _, hdeep⟩⟩ := AC.toFG_source_below_lock_or_finalized hrep.2.2
+  swap
+  · have hSF : Anc (tr.HonestBlocksAt H) S ellz.frame.F := hdeep.2.1.mono hΦU
+    have hFe : ellz.frame.F = (tr.state z c).fg.F := by
+      rw [(hrun.cutLaw z c _ (projAC_callAt.mp hrep.1) hzc).1]; rfl
+    rw [hFe] at hSF
+    have hrc := Healing.Growing.fg_reachable_at (i := c) hrun hd
+      (fun p hp => hm (show p ≤ i by omega)) hz
+    rcases Compose.cache_quorum hrc (tr.state z c).fg.F (Or.inr rfl) with hg | ⟨Q, hQ, hQv⟩
+    · have hng := hdeep.2.2.1
+      have hΦF := hΦ.rooted.2 S hdeep.1.1
+      have he := Anc.antisymm hΦ.coherent hdeep.2.1 hΦF
+      exact (hng (congrArg (·.root) he |>.trans (congrArg (·.root) hFe) |>.trans hg)).elim
+    have hw : ∃ w ∈ Q, w ∈ H (tr.time i) := by
+      by_contra hn
+      simp only [not_exists, not_and] at hn
+      have hcard : Q.card ≤ (H (tr.time i))ᶜ.ncard := by
+        simpa only [Set.ncard_coe_finset] using
+          (Set.ncard_le_ncard (show (↑Q : Set (Fin sp.n)) ⊆ (H (tr.time i))ᶜ from
+            fun w hw => hn w hw) (Set.toFinite _))
+      have hf := D.two_faults_lt_at hy ⟨_, projAC_callAt.mp hc.1⟩
+      change (2 * sp.n + 2) / 3 ≤ Q.card at hQ
+      omega
+    obtain ⟨w, hwQ, hwH⟩ := hw
+    obtain ⟨Z, hZ, row, hrow, rfl, hrowF⟩ := hQv w hwQ
+    obtain ⟨m', hm'c, _, k', hk'm', hsign, _⟩ :=
+      honest_row_signed_before_at hrun D.hnc hzc hZ hrow (hrun.antitone (hm hci.le) hwH)
+    obtain ⟨src', hcall'⟩ := hsign
+    obtain ⟨c', rfl, ell', hcallc', hcl', _, hsrc', hfg'⟩ := attest_source hr.toLocalRun hwH
+      ((Trace.upTo_callAt _).mpr ⟨hm (show k' ≤ i by omega), hcall'⟩)
+    obtain ⟨_, hcallc'⟩ := (Trace.upTo_callAt _).mp hcallc'
+    rw [hst row.val c' (by omega)] at hsrc'
+    rw [hst row.val (c' + 1) (by omega), hst row.val c' (by omega)] at hfg'
+    have hwc' := hrun.antitone (hm (show c' ≤ i by omega)) hwH
+    have hrep' : AC.ToFGAt tr.projAC row.val c' ell' src' :=
+      ⟨projAC_callAt.2 hcallc', hcl', by rw [projAC_state_at hrun hwc']; exact hsrc'⟩
+    obtain ⟨x, kx, ex, hvx, hxs, hExt⟩ := ih c' (by omega) (by omega) row.val ell' src' hwH hrep'
+    have hsrcT : src' ∈ (tr.state row.val (c' + 1)).fg.tree := by
+      have h := (AC.toFG_source hsrc').1.1
+      rw [(hrun.cutLaw row.val c' _ hcallc' hwc').1] at h
+      rw [hfg']; exact h.1
+    have hr' := Healing.Growing.fg_reachable_at (i := c' + 1) hrun hd
+      (fun p hp => hm (show p ≤ i by omega)) hwH
+    obtain ⟨⟨E', _, hEr', _, _, hET'⟩, _⟩ := Store.entry_state_of_source _ _ _ _ hr' src' hsrcT
+    have hTT := createAtt_T (hrun.cutLaw row.val (c' + 1) _ hcall'
+      (hrun.antitone (hm (show c' + 1 ≤ i by omega)) hwH)).1
+    rw [← hEr', hET'] at hTT
+    have hFs := (Store.cache_invariants _ _ _ _ hrc).1
+    have hFsrc := Compose.honest_source_entry hr (D.hnc.upTo _) (D := src')
+      (Compose.isHonestSource_iff.2 ⟨row.val, hwH, c' + 1,
+        by rw [hst row.val (c' + 1) (by omega)]; exact hsrcT,
+        by rw [hst row.val (c' + 1) (by omega)]; exact hTT.symm⟩)
+      ⟨z, hz, c, by rw [hst z c hci.le]; exact hFs⟩ hrowF.symm
+    obtain ⟨x', hx', q', _, _, hFsrc, _, _⟩ := hFsrc
+    have hFsrcU := (hFsrc.mono (Compose.fg_tree_subset_honest hx' q')).mono (upTo_subset hrun hd)
+    obtain ⟨V, hV, hVr, hSV⟩ := hExt
+    exact ⟨x, kx, ex, hvx, hxs, V, hV, hVr, hSF.trans (hFsrcU.trans hSV)⟩
+  obtain ⟨a, ⟨haT, l, ⟨l₀, hl₀, B, hB, hBr, -, rfl⟩, hla⟩, hsa⟩ := hlock
+  rw [projAC_state_at hrun hzc] at hl₀
   obtain ⟨hVt, hva⟩ := AC.viableAncestor_anc hΦ hB
-  obtain rfl : a = ℓz.frame.viableAncestor B := hΦ.coherent.1 haT hVt hla.symm
+  obtain rfl : a = ellz.frame.viableAncestor B := hΦ.coherent.1 haT hVt hla.symm
   have hVB := hsa.trans hva
   cases hlf : l₀.fast
   · -- a slow lock: an extending supporter of an unpolluted label of its window
     obtain ⟨L, hLU, hLr, c, hcj', htc, w, jw, ew, hvw, hws, Hd, hHd, hHdr, hLHd⟩ :=
-      slowLock_extending_vote_at D hav' hl₀ hlf
+      slowLock_extending_vote_at D hzc hl₀ hlf
     obtain rfl : L = B := hU.1 hLU (hΦU hB) (hLr.trans hBr.symm)
     refine ⟨w, jw, ew, hvw, ?_, Hd, hHd, hHdr, (Anc.mono hΦU hVB).trans hLHd⟩
     -- the update of the lock's label is before the vote: `t_s + 6Δ ≤ t_i ≤ t_q + 5Δ`
@@ -424,7 +492,7 @@ theorem rows_supported_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp.n}
     have := ts_le_ts (sp := sp) hlt.le
     linarith only [htc, this, hci, hti, hΔ]
   obtain ⟨j', hj'j, B', CV, hfl, hyj', L, hLU, hLr, hLB'⟩ :=
-    fastLock_provenance_at hrun D.hnc (hrun.time_nonneg j) (fun _ hk => hm hk.le) hav' hl₀ hlf
+    fastLock_provenance_at hrun D.hnc (hrun.time_nonneg c) (fun _ hk => hm hk.le) hzc hl₀ hlf
   obtain rfl : L = B := hU.1 hLU (hΦU hB) (hLr.trans hBr.symm)
   have hfK := D.two_faults_lt_K (fastLockAt_ts_le D.hrun hfl) (fastLockAt_time_le D.hrun hfl)
     ⟨_, j', hyj', fastLockAt_isCall hfl, le_rfl⟩

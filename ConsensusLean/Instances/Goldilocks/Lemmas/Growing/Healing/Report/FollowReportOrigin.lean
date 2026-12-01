@@ -33,7 +33,7 @@ theorem toFG_fast_candidate_origin_at
       AC.FastLockAt tr.projAC y a j D CV ∧
       Anc (tr.HonestBlocksAt H) R (ellw.frame.viableAncestor D)) ∨
     (AC.FallbackSourceAt sp (tr.projAC.state y i) ell.frame (tr.time i) R ∧
-      ∀ a, AC.deepAnchor sp (tr.projAC.state y i) ell.frame (tr.time i) = some a →
+      ∀ a, AC.highestLiveLock sp (tr.projAC.state y i).locks ell.frame (tr.time i) = some a →
         ∀ l ∈ AC.liveLocks sp (tr.projAC.state y i).locks ell.frame (tr.time i),
           l.block = a.root → l.fast = false) := by
   have hac := Compose.Growing.goldilocks_ac_projection_from hrun hnc
@@ -71,18 +71,27 @@ theorem toFG_fast_candidate_origin_at
     exact ⟨a, hai, l₀.slot, ellw, D, CV, hrun.antitone (hrun.time_mono hai.le) hy,
       ((Trace.upTo_callAt tr.projAC).mp ha).2, hD,
       ((AC.upTo_fastLockAt hrun.time_mono).mp ho).2, hRB.trans hLA⟩
-  obtain ⟨-, hRc | ⟨D, a, hD, ha, hn, hR⟩⟩ := AC.toFG_source (A := tr.projAC.state y i) hto.2.2
+  obtain ⟨-, hRc | ⟨D, hD, hn, hR⟩⟩ := AC.toFG_source (A := tr.projAC.state y i) hto.2.2
   · obtain ⟨hv, l, hl, hlr, hlf, _⟩ := hRc
     exact Or.inl (fast l hl hlf R hv.1 hlr.symm Relation.ReflTransGen.refl)
-  · by_cases hslow : ∀ l ∈ AC.liveLocks sp (tr.projAC.state y i).locks ell.frame (tr.time i),
+  · change R ∈ AC.toFGDeepCandidates sp D
+      (AC.getAnchor sp (tr.projAC.state y i) ell.frame (tr.time i))
+      (tr.projAC.state y i) ell.frame (tr.time i) at hR
+    cases ha : AC.highestLiveLock sp (tr.projAC.state y i).locks ell.frame (tr.time i) with
+    | none =>
+      exact Or.inr ⟨⟨D, hD, hn, hR⟩, fun a ha' => by cases ha'⟩
+    | some a =>
+      have hRa : ell.frame.Anc R a := by
+        simpa only [AC.getAnchor, ha, Option.getD_some] using hR.2.1
+      by_cases hslow : ∀ l ∈ AC.liveLocks sp (tr.projAC.state y i).locks ell.frame (tr.time i),
         l.block = a.root → l.fast = false
-    · refine Or.inr ⟨⟨D, a, hD, hn, ha, hR⟩, fun a' ha' => ?_⟩
-      obtain rfl := Option.some.inj (ha'.symm.trans ha)
-      exact hslow
-    · push Not at hslow
-      obtain ⟨l, hl, hla, hlf⟩ := hslow
-      have hat : a ∈ ell.frame.tree := (AC.deepest_mem ha).1.1
-      exact Or.inl (fast l hl (by simpa using hlf) a hat hla.symm hR.2.1)
+      · refine Or.inr ⟨⟨D, hD, hn, hR⟩, fun a' ha' => ?_⟩
+        obtain rfl := Option.some.inj ha'
+        exact hslow
+      · push Not at hslow
+        obtain ⟨l, hl, hla, hlf⟩ := hslow
+        have hat : a ∈ ell.frame.tree := (AC.deepest_mem ha).1.1
+        exact Or.inl (fast l hl (by simpa using hlf) a hat hla.symm hRa)
 
 end Consensus.Goldilocks.Healing.Growing
 

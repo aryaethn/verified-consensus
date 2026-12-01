@@ -81,7 +81,7 @@ before the signing (`attestation_source`); a regular one of label `l` is written
 `t_l + 6Δ ≤ t_s`, so `l ≤ s − 2`; an optimistic one has label at most `s`, and not `s`
 (`proposal_no_optimistic_of`). -/
 theorem proposal_rows_old_of {ini} (hrun : GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr)
+    (hnc : NoCollRun dg tr) (hf : 2 * Hᶜ.ncard < sp.n)
     {p : Fin sp.n} (hp : p ∈ H) {s i : Nat}
     {ℓp : ACLabel (goldilocksNode sp)} {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)}
     {pay : Payload sp.n} (hc : tr.projAC.CallAt p i ℓp) (hcall : ℓp.call = .proposal)
@@ -95,7 +95,7 @@ theorem proposal_rows_old_of {ini} (hrun : GoldilocksRun proposer dg H tr ini)
   have hΔ := sp.toParams.hΔ
   refine honestRowsSourced_iff.2 fun X hX a ha hav => ?_
   obtain ⟨m, hmi, -, k', hkm, hsg⟩ := honest_row_signed_before hrun hnc hp hX ha hav
-  obtain ⟨D, -, hDs, C, l, hC, hDC⟩ := attestation_source hrun hnc hav hsg
+  obtain ⟨D, -, hDs, C, l, hC, hDC⟩ := attestation_source hrun hnc hf hav hsg
   refine ⟨D, ⟨C, ?_, hDC⟩, hDs⟩
   have hii : tr.projAC.time i = tr.time i := rfl
   obtain ⟨z, hz, c, hck, CV, hR | hOp⟩ := originBefore_iff.1 hC
@@ -130,7 +130,7 @@ theorem proposal_fcRoot_old_of {ini} (hrun : GoldilocksRun proposer dg H tr ini)
   rw [frame_of_projAC hrun hp hc]
   exact fcRoot_of_rows_of hrun hnc hf hp
     (fun _ _ hAB ⟨O, hO, hBO⟩ => ⟨O, hO, hAB.trans hBO⟩)
-    (proposal_rows_old_of hrun hnc hp hc hcall hd hti hP hfK)
+    (proposal_rows_old_of hrun hnc hf hp hc hcall hd hti hP hfK)
 /-- A live lock block of the proposal's anchor sits below an origin, of the slot of a stored
 lock, before the proposal (`lock_origin`; unlocking and `live_locks` only move locks back). -/
 theorem proposal_lock_below {ini} (hrun : GoldilocksRun proposer dg H tr ini)
@@ -307,7 +307,7 @@ theorem proposal_suffix_viable_of {ini} (hrun : GoldilocksRun proposer dg H tr i
     · exact honest_genesis_root_anc hrun hU (hΦU hΦ.rooted.1) hg (hΦU hXt)
     · exact (hfO.trans (hDold O hO)).trans hDXU
   -- the sources of the proposer's honest attestations are below old origins, below `D ⪯ X`
-  have hsrc := proposal_rows_old_of hrun hnc hp hc hcall hd hti hP hfK
+  have hsrc := proposal_rows_old_of hrun hnc hf hp hc hcall hd hti hP hfK
   rw [frame_of_projAC hrun hp hc] at hXt hfX ⊢
   obtain ⟨hXs, hFX⟩ := hXt
   refine ⟨hXs, hFX, ?_⟩

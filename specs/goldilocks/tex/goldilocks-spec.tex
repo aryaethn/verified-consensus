@@ -659,11 +659,9 @@ $\Call{get\_anchor}{}$ computes it.  The highest live lock vetoes a confirmation
 result~$C$ (Section~\ref{sec:ac-confirmation}) when $C$ conflicts with it;
 $\Call{conflicts\_with\_lock}{}$ is this test, and it is false when no lock is
 live.
-With $D\neq\bot$, the \emph{deep anchor} $\Call{deep\_anchor}{}$ is the
-highest live lock itself, with no fallback: it is $\bot$
-when no lock is live.  The deep anchor bounds the deep candidates of
-$\Call{ac\_to\_fg}{}$, which must lie at or below it;
-$\Call{get\_anchor}{}$ and the head walks do not change.
+With $D\neq\bot$, the anchor also bounds the deep candidates of
+$\Call{ac\_to\_fg}{}$, which must lie at or below it: the highest live lock,
+or $\Fr.F$ when no lock is live.
 
 \emph{Adding locks.}  The two confirmations (Section~\ref{sec:ac-confirmation})
 add their locks of slot~$s$ through $\Call{add\_locks}{}$.  It returns the
@@ -717,11 +715,6 @@ not live.
   \Comment{the highest live lock, or $\Fr.F$ if none}
   \State $H\gets\Call{highest\_live\_lock}{\AC.\locks,\Fr,t}$
   \State \Return $H$ if $H\neq\bot$, else $\Fr.F$
-\EndFunction
-\vspace{1pt}
-\Function{deep\_anchor}{$\AC,\Fr,t$}
-  \Comment{with $D\neq\bot$: the highest live lock, or $\bot$; no $\Fr.\fcroot$ fallback}
-  \State \Return $\Call{highest\_live\_lock}{\AC.\locks,\Fr,t}$
 \EndFunction
 \vspace{1pt}
 \Function{fast\_expiry}{$\mathit{locks},\Fr,t,s$}
@@ -1158,8 +1151,8 @@ so it can vote at~$t_s$; that vote unlocks with its own frame and merged view.
 a joined node gives the FG the selected block when it has one.  The candidates are the blocks of the live
 fast locks of slot $\slot(t)-2$ or later that are in the full viable
 tree.  When there is none and $D\neq\bot$, the node computes
-$\Call{deep\_anchor}{}$, the highest live lock.  When it is not $\bot$, the deep candidates are the
-blocks $B\neq\genesis$ of the full viable tree with $B\preceq$ the deep anchor
+$\Call{get\_anchor}{}$, the highest live lock or $\Fr.F$ when no lock is live.
+The deep candidates are the blocks $B\neq\genesis$ of the full viable tree with $B\preceq$ the anchor
 and $\AC.\timestamp[B]\leq t_{\slot(t)-D}$: blocks the node accepted at least
 $D$ slots ago, the anchor block included.  Only the node's own receipt counts,
 not the block's slot, because a faulty proposer can publish a block of an old
@@ -1224,13 +1217,11 @@ update does not query $\Call{ac\_to\_fg}{}$ for that duty.
   \If{not \Call{joined}{$\AC,t$}} \State \Return $\bot$ \EndIf
   \State $\mathit{cands}\gets\{B:(B,j,\mathsf{true},e)\in\Call{live\_locks}{\AC.\locks,\Fr,t},\ \slot(t)\leq j+2,\ B\in\filtered(\Fr,\Fr.\tree)\}$
   \If{$\mathit{cands}=\emptyset$ and $D\neq\bot$}
-    \State $A\gets\Call{deep\_anchor}{\AC,\Fr,t}$
+    \State $A\gets\Call{get\_anchor}{\AC,\Fr,t}$
     \Comment{only without a fast candidate}
-    \If{$A\neq\bot$}
-      \State $\mathit{cands}\gets\{B\in\filtered(\Fr,\Fr.\tree):B\neq\genesis,\ B\preceq A,\
-        \AC.\timestamp[B]\leq t_{\slot(t)-D}\}$
-      \Comment{deep candidates, the anchor block included}
-    \EndIf
+    \State $\mathit{cands}\gets\{B\in\filtered(\Fr,\Fr.\tree):B\neq\genesis,\ B\preceq A,\
+      \AC.\timestamp[B]\leq t_{\slot(t)-D}\}$
+    \Comment{deep candidates, the anchor block included}
   \EndIf
   \If{$\mathit{cands}=\emptyset$} \State \Return $\bot$ \EndIf
   \State $C\gets$ the deepest block of $\mathit{cands}$

@@ -233,7 +233,7 @@ theorem vote_frame_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
       rw [← hs]
       exact (hKB.hGate (tr.time i) hd y hy i (fun k hk => hm hk.le) _).1
         (mayVote_of_castAt_at hrun hnc hy hc)
-    obtain ⟨D, -, hDs, C, j, hC, hj, hDC⟩ := vote_row_source hrun' hnc' K
+    obtain ⟨D, -, hDs, C, j, hC, hj, hDC⟩ := vote_row_source hrun' hnc' hf K
       (by rw [RunTrace.upTo_projAC]; exact AC.CommitteePAt.upTo hm hrun.antitone hKB.hP (tr.time i))
       hKB.hsize hfK hy hyK hc' hs hX ha hav
     exact ⟨D, ⟨C, ⟨j, hC.within fun k hk => hm hk.le, hj⟩, hDC⟩, hDs⟩

@@ -188,11 +188,32 @@ theorem toFG_later_proposal_head_after_at
   obtain ⟨a, hai, j, ellw, D, CV, hya, ha, hD, hfast, hRA⟩ | ⟨hfb, hslow⟩
     := Healing.Growing.toFG_fast_candidate_origin_at hrun hnc hy hto
   swap
-  · -- A deep source under a deep anchor whose live locks are slow (stock argument).
-    obtain ⟨Dd, A, -, -, hanc, hRdeep⟩ := hfb
+  · obtain ⟨Dd, _, _, hRdeep⟩ := hfb
     have hi0 := hrun.time_nonneg i
     have hr := Compose.Growing.acRun_upTo hrun hnc hi0
     obtain ⟨hΦ, hΦU⟩ := Compose.Growing.frameIn_at hrun hnc hy hto.1
+    by_cases hanc : AC.highestLiveLock sp (tr.projAC.state y i).locks ell.frame (tr.time i) = none
+    · have hRF : Anc (tr.HonestBlocksAt H) R (tr.state y i).fg.F := by
+        have h := hRdeep.2.1
+        simp only [AC.getAnchor, hanc, Option.getD_none] at h
+        have hFe : ell.frame.F = (tr.state y i).fg.F := by
+          rw [Compose.Growing.frame_of_projAC_at hrun hy hto.1, Node.frame_eq, Store.toFrame_F]
+        rw [← hFe]
+        exact h.mono hΦU
+      have hchi : tr.time c ≤ sp.ts N + sp.Δ := by
+        rw [hti]; linarith only [hts hrN, sp.toParams.hΔ]
+      have hilo : sp.ts s₀ ≤ tr.time i := by
+        have hRs := Compose.Growing.frame_slot_le_at hrun hnc hy hto.1 R hRdeep.1.1
+        have hPRs := (Anc.slot_le hU hPR).1
+        have hsi := (AC.ts_le_iff_le_slot sp hi0 (s₀ : Int)).2 (by omega)
+        exact hsi
+      have hclo : sp.ts s₀ ≤ tr.time c := by rw [hti]; exact hilo.trans ht.le
+      exact hRF.trans (F_anc_proposal_head_at hframe hrun hnc hy hz
+        (sp.toParams.fg.faults_lt_quorum_margin (hf (max (tr.time i) (tr.time c))
+          (hi0.trans (le_max_left _ _)) ((max_le hihi hchi).trans hmb)))
+        hilo hihi hclo hchi hcp hcall hti hd)
+    obtain ⟨A, hanc⟩ := Option.ne_none_iff_exists'.mp hanc
+    simp only [AC.getAnchor, hanc, Option.getD_some] at hRdeep
     obtain ⟨hRv, hRA, -, -⟩ := hRdeep
     obtain ⟨hAt, l, hl, hlA⟩ := (AC.deepest_mem hanc).1
     have hlf := hslow A hanc l hl hlA

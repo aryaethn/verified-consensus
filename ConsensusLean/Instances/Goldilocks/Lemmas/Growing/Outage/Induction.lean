@@ -325,7 +325,8 @@ theorem outage_lock_inv_at (D : OutageLockPremises tr H proposer dg ini) (hS5 : 
       intro y k hk hy ℓ C h
       rcases Nat.lt_succ_iff_lt_or_eq.1 hk with hk | rfl
       · exact hinv.sources y k hk hy ℓ C h
-      · exact source_compatible_at hrun D.hnc hy (hinv.locks_at_cut le_rfl hy) h
+      · exact source_compatible_at hrun D.hnc hy (hinv.locks_at_cut le_rfl hy)
+          (hinv.caches_at_cut le_rfl hy).1 h
     -- 5. OB-F and (VA) at `i + 1`, counted at the node's call at `i`
     have hstate : ∀ y k t, k ≤ i + 1 → 0 ≤ t → (∀ k' < k, tr.time k' ≤ t) → y ∈ H t →
         (Compatible (tr.HonestBlocksAt H) (tr.state y k).fg.F D.P ∧

@@ -7,7 +7,9 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.ViableEntry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.LeftEntry
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.Timing
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Frame
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -71,9 +73,11 @@ theorem row_lock_label_lt_at
     {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
     (hc : AC.CastAt tr.projAC y k ell e) {W : AC.Blk sp.n (List (FG.Att sp.n))}
     (hW : W ∈ (tr.state y k).fg.tree) {att : FG.Att sp.n} (ha : att ∈ W.fgPayload)
-    {v : Fin sp.n} {d : Nat} (hv : v ∈ H (tr.time d)) (hs : tr.SignAt v d att)
+    {v : Fin sp.n} {d : Nat} (hv : v ∈ H (tr.time k)) (hs : tr.SignAt v d att)
     (hdk : d < k) {r l : Nat} (hrd : r < d) {D : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hlock : (∃ CV, AC.FastLockAt tr.projAC v r l D CV) ∨ AC.SlowLockAt tr.projAC v r l D) :
+    {z : Fin sp.n} (hz : z ∈ H (tr.time r)) (hkb : tr.time k ≤ b)
+    (hcz : cutZ sp.toParams g ≤ sp.ts l)
+    (hlock : (∃ CV, AC.FastLockAt tr.projAC z r l D CV) ∨ AC.SlowLockAt tr.projAC z r l D) :
     l < e.msg.slot := by
   have hac := Compose.Growing.goldilocks_ac_projection_from hp.run hp.noColl
   have hr := (hac.upTo (hp.run.time_nonneg k)).localRun
@@ -97,11 +101,43 @@ theorem row_lock_label_lt_at
         exact AC.slot_mono sp (hp.run.time_nonneg r) htr
       rcases hl.lt_or_eq with hl | rfl
       · exact hl
-      · exact absurd hopt (KernelProof.row_origin_not_current_at hp hy hc hW ha hv hs hrd)
+      · obtain ⟨src, hcall⟩ := hs
+        exfalso
+        have hvd := hp.run.antitone (hp.run.time_mono hdk.le) hv
+        have hval : att.val = v := (FG.Record.createAtt_some (hp.run.cutLaw v d _ hcall hvd).1).1
+        have hav : att.val ∈ H (tr.time k) := hval ▸ hv
+        obtain ⟨m, hmk, hA', d₀, hd₀, hs₀⟩ := hp.run.toLocalRun.held_att_signed
+          (hp.run.time_nonneg k) (fun _ hq => hp.run.time_mono hq.le) hy hW ha hav
+        rw [hval] at hs₀
+        have hd₀d : d₀ = d := by
+          rcases le_total d₀ d with h | h
+          · exact KernelProof.sign_unique_at hp.run hvd h hs₀ ⟨src, hcall⟩
+          · exact (KernelProof.sign_unique_at hp.run
+              (hp.run.antitone (hp.run.time_mono (hd₀.trans hmk).le) hv) h ⟨src, hcall⟩ hs₀).symm
+        subst d₀
+        have hvm := hp.run.antitone (hp.run.time_mono hmk.le) hav
+        have hl0 : 0 < e.msg.slot := by
+          by_contra hn
+          have he : e.msg.slot = 0 := by omega
+          rw [he] at hcz
+          simp only [ACParams.ts, Nat.cast_zero, mul_zero] at hcz
+          linarith [lt_cutZ sp g, AC.gbar_nonneg g, sp.toParams.hΔ]
+        have hes : e.msg.slot = (e.msg.slot - 1) + 1 := by omega
+        have hsl : sp.slot (tr.time r) = e.msg.slot := by
+          obtain ⟨_, _, _, hsl, _⟩ := hopt
+          exact hsl
+        have hts : sp.ts e.msg.slot ≤ tr.time r :=
+          (AC.ts_le_iff_le_slot sp (hp.run.time_nonneg r) _).2 (by exact_mod_cast hsl.ge)
+        have hfK := hp.committee_cs2_at (Healing.gbar_le_of_cutZ_le sp hcz)
+          (hts.trans (htr.trans hkb)) (hp.run.time_nonneg r) (htr.trans hkb)
+        exact Compose.Growing.no_optimistic_before_held_row_at hp.run hp.noColl hp.committeeFacts
+          hy hc hes hA' hmk hvm hd₀ (by rw [hval]; exact ⟨src, hcall⟩)
+          hz hrd (by simpa only [← hes] using hopt)
+          (by simpa only [← hes] using hfK)
   · exact hup hu.2.2.1
 
 /-- A high entry named by a held signed row is below a healed member strictly before the cast
-slot. The signer's own lock provenance excludes a same-slot optimistic write. -/
+slot. Its honest writer precedes the signing; the held row excludes a same-slot optimistic write. -/
 theorem row_entry_member_before_cast_at
     {g ΔF a b hold : Time} {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     (hp : ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK hold)
@@ -129,15 +165,27 @@ theorem row_entry_member_before_cast_at
   subst E'
   have hσ := σ_eq_honest_at hp.run hp.noColl (hp.run.time_nonneg d)
     (fun _ hq => hp.run.time_mono hq.le) hvd ht hle hy hE' hE
-  obtain ⟨E₀, hE₀, hE₀r, r, hrd, s, C, D, hC, hEC, _, _, hlock⟩ :=
+  obtain ⟨E₀, hE₀, hE₀r, r, hrd, s, C, D, hC, hEC, _, z, hz, hlock⟩ :=
     signed_row_lock_member_before_at hp.run hp.noColl
       (hp.run.antitone (max_le_max le_rfl (hp.run.time_mono hdk.le)) hvz) hs
       (by rw [← hEh, hσ]; exact hh) (hp.snapshot.imp fun _ h => h.1) hcover
-      ((hp.run.time_mono hdk.le).trans hkb)
+      ((hp.run.time_mono hdk.le).trans hkb) (fun _ ht hb => hp.quorum_at ht hb)
   have he₀ : E₀ = E := hU.1 hE₀ (hsub hE) (hE₀r.trans hT)
   subst E₀
   exact ⟨C, s, hC.mono hdk.le,
-    row_lock_label_lt_at hp hy hc hW ha hvd hs hdk hrd hlock, hEC⟩
+    row_lock_label_lt_at hp hy hc hW ha (hp.run.antitone (le_max_right _ _) hvz)
+      hs hdk hrd hz hkb (by
+      have hcz : cutZ sp.toParams g ≤ sp.ts s := by
+        rcases Compose.Growing.healedOrigin_iff.1 hC.healedOrigin with
+          ⟨hs, _⟩ | ⟨hs, _⟩ | ⟨x, i, _, ho⟩
+        · have hk := sp.two_le_k
+          simp only [healedOriginFloor, healedLockFloor] at hs
+          exact hp.clean_window_timing_at (s := s) (by omega) s (by omega)
+        · have hk := sp.two_le_k
+          simp only [healedLockFloor] at hs
+          exact hp.clean_window_timing_at hs s (by omega)
+        · exact hp.cutZ_le_ts_of_highOrigin_at ho
+      exact hcz) hlock, hEC⟩
 
 end Outcome
 

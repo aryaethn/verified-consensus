@@ -134,19 +134,26 @@ def ProposalCoverage (M : RunMap rho payload) {fgHold : Time} (C : ACCorrectLoca
     ReadBoundary M.trace y j → t < M.trace.time j →
       Anc (M.trace.HonestBlocksAt M.honest) B (confirmedRead M.trace y j t)
 
-/-- Route-1 source provenance without an invariant. The source is an ancestor
-of a same-reporter event, possibly at the same cut, not necessarily that event's block. -/
+/-- Route-1 source provenance without an invariant. The source is genesis, below the
+reporter's finalized block, or below a same-reporter event, possibly at the same cut. -/
 def SourceProvenance {fgHold : Time} (C : ACCorrectLocal A sg fgHold) (D : Data A) : Prop :=
   ∀ cm proposer dg H tr b,
     C.run.Run cm proposer dg H tr → Compose.NoCollRun dg tr → ∀ y i B,
     y ∈ H (tr.time i) → tr.time i ≤ b → ReportAt tr y i B →
-    B.root = P.genesisRoot ∨ ∃ k s B', k ≤ i ∧ y ∈ H (tr.time k) ∧
-      tr.time k ≤ b ∧ D.ConfirmedEvent tr y k s B' ∧ Anc (tr.HonestBlocksAt H) B B'
+    B.root = P.genesisRoot ∨ Anc (tr.HonestBlocksAt H) B (tr.state y i).fg.F ∨
+      ∃ k s B', k ≤ i ∧ y ∈ H (tr.time k) ∧
+        tr.time k ≤ b ∧ D.ConfirmedEvent tr y k s B' ∧ Anc (tr.HonestBlocksAt H) B B'
 
 /-- Honest signed targets are anchored at their signing time, not just at a later read. -/
 def SourcedRows (D : Data A) (tr : RunTrace A) (H : Time → Set (Fin P.n))
     (b t : Time) : Prop :=
   ∀ x k a, x ∈ H (tr.time k) → tr.SignAt x k a → tr.time k ≤ t → tr.time k ≤ b →
+    ∃ E ∈ tr.HonestBlocksAt H, E.root = a.T ∧ Anchored D tr H b (tr.time k) E
+
+/-- Honest signed targets at cuts before `n` are anchored at their signing time. -/
+def SourcedRowsBefore (D : Data A) (tr : RunTrace A) (H : Time → Set (Fin P.n))
+    (b : Time) (n : Nat) : Prop :=
+  ∀ x k a, k < n → x ∈ H (tr.time k) → tr.SignAt x k a → tr.time k ≤ b →
     ∃ E ∈ tr.HonestBlocksAt H, E.root = a.T ∧ Anchored D tr H b (tr.time k) E
 
 /-- F1 target. The population quorum is an explicit premise, independent of the
@@ -155,18 +162,20 @@ def CacheProvenance {fgHold : Time} (C : ACCorrectLocal A sg fgHold) (D : Data A
   ∀ cm proposer dg H tr b,
     C.run.Run cm proposer dg H tr → Compose.NoCollRun dg tr →
     ∀ y i t, HonestReadPoint tr H b y i t →
-      2 * (H t)ᶜ.ncard < P.n → SourcedRows D tr H b t →
+      2 * (H t)ᶜ.ncard < P.n → SourcedRowsBefore D tr H b i →
       Anchored D tr H b t (tr.state y i).fg.F ∧
       Anchored D tr H b t (tr.state y i).fg.J
 
 /-- F2 target. The signed target is the entry ancestor of the actual toFG source,
 not necessarily the source itself. The report precedes signing at the same time.
-Source provenance then anchors that entry at the signing time. -/
+Source provenance and cache provenance from earlier signed rows anchor that entry at the
+signing time, using the population quorum at that time. -/
 def RowProvenance {fgHold : Time} (C : ACCorrectLocal A sg fgHold) (D : Data A) : Prop :=
-  SourceProvenance C D →
+  CacheProvenance C D → SourceProvenance C D →
   ∀ cm proposer dg H tr b,
     C.run.Run cm proposer dg H tr → Compose.NoCollRun dg tr →
     ∀ x k a, x ∈ H (tr.time k) → tr.SignAt x k a → tr.time k ≤ b →
+      2 * (H (tr.time k))ᶜ.ncard < P.n → SourcedRowsBefore D tr H b k →
       ∃ j src E, j < k ∧ tr.time j = tr.time k ∧ ReportAt tr x j src ∧
         tr.CallAt x k (.fg (.attest src (some a))) ∧
         E ∈ (tr.state x k).fg.tree ∧ E.root = a.T ∧

@@ -1,5 +1,6 @@
 module
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.HealedC4
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.OperationalReports
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SelectionProof
@@ -8,6 +9,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.R
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.HighReports
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Rows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCover
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.ProposalMembers
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.Proposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.OptimisticParent
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Store
@@ -56,7 +58,25 @@ private theorem report_below_later_duty_head
   have hΔ := sp.toParams.hΔ
   have hk0 := hrun.time_nonneg r
   have hleR : ∀ q < r, tr.time q ≤ tr.time r := fun _ hq => hrun.time_mono hq.le
-  obtain ⟨-, A, ⟨hAt, l, hl, hlA⟩, hCA⟩ := AC.toFG_source_below_lock hto.2.2
+  obtain ⟨_, hlock | ⟨_, D, _, hdeep⟩⟩ := AC.toFG_source_below_lock_or_finalized hto.2.2
+  swap
+  · have hCF : Anc (tr.HonestBlocksAt H) C ellr.frame.F := hdeep.2.1.mono
+      (Compose.Growing.frameIn_at hrun hnc hz hto.1).2
+    have hFe : ellr.frame.F = (tr.state z r).fg.F := by
+      rw [Compose.Growing.frame_of_projAC_at hrun hz hto.1, Node.frame_eq, Store.toFrame_F]
+    rw [hFe] at hCF
+    have ha0 : 0 ≤ a := by
+      linarith [Healing.lt_cutZ sp g, AC.gbar_nonneg g, hp.cutZ_lt_reset_at]
+    have haR : a ≤ Healing.drainTime sp a := by
+      have ha' : a < sp.ts ((sp.slot a : Int) + 1) := not_le.1 fun h => by
+        have := (AC.ts_le_iff_le_slot sp ha0 _).1 h
+        omega
+      apply ha'.le.trans
+      rw [Healing.drainTime_eq]
+      exact (AC.ts_le_iff sp).2 (by push_cast; omega)
+    exact hCF.trans (hp.finalized_below_later_proposal_head_at hz (haR.trans hR) hy
+      (by linarith) hci hcall hd hti hib (by linarith))
+  obtain ⟨A, ⟨hAt, l, hl, hlA⟩, hCA⟩ := hlock
   obtain ⟨l₀, hl₀, B, hB, hBr, hlive', rfl⟩ := hl
   have hU' := RunTrace.honestBlocks_upTo_subset hrun.time_mono (H := H) hk0
   have hr := (Compose.goldilocks_ac_projection_from (hrun.upTo hk0) (hnc.upTo _)).localRun

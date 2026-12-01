@@ -6,6 +6,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.Pre
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.HighReports
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.Sources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.SeedCall
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Pivot.OldSources
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ResetFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.RowService
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
@@ -243,7 +244,10 @@ past the drain), through its own source: the signed target is the source's entry
 private theorem signed_row_on_healed_chain_at {ini : Fin sp.n → (goldilocksNode sp).State}
     (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc : NoCollRun dg tr) {rO : Nat}
     {b : Time} {y : Fin sp.n} {k : Nat} {att : FG.Att sp.n} (hy : y ∈ H (tr.time k))
-    (hs : tr.SignAt y k att) (hdk : Healing.drainTime sp a ≤ tr.time k) (hkb : tr.time k ≤ b) :
+    (hs : tr.SignAt y k att) (hdk : Healing.drainTime sp a ≤ tr.time k) (hkb : tr.time k ≤ b)
+    (hfinal : ∀ j < k, tr.time j = tr.time k →
+      OnHealedChain tr H g (Healing.cleanLabel sp a + sp.k + 2) rO
+        (tr.state y j).fg.F b) :
     ∃ C s, HealedOrigin tr H g (Healing.cleanLabel sp a + sp.k + 2) rO C s b ∧
       ∃ E ∈ (tr.state y k).fg.tree, E.root = att.T ∧ Anc (tr.HonestBlocksAt H) E C := by
   obtain ⟨src, hcall⟩ := hs
@@ -252,7 +256,7 @@ private theorem signed_row_on_healed_chain_at {ini : Fin sp.n → (goldilocksNod
   have hto : AC.ToFGAt tr.projAC y j ℓ src :=
     ⟨Compose.projAC_callAt.mpr hcj, hcl, by rw [projAC_state_at hrun hyj]; exact hC⟩
   obtain ⟨C, s, hCo, hsC⟩ := onHealedChain_iff.1 (deep_source_on_healed_chain_at (rO := rO)
-    hrun hnc hyj (htj ▸ hdk) (htj ▸ hkb) hto)
+    hrun hnc hyj (htj ▸ hdk) (htj ▸ hkb) (hfinal j (by omega) htj) hto)
   have hsk : src ∈ (tr.state y (j + 1)).fg.tree := by
     rw [hfg]; exact Healing.Growing.toFG_mem_tree_at hrun hyj hto
   have hT := Compose.createAtt_T (hrun.cutLaw y (j + 1) _ hcall hy).1
@@ -312,7 +316,21 @@ theorem HandoverCore.of_reset {T : Time} {r σ : Nat}
       have := hc.drain_le D hD
       rw [hr]
       exact signed_row_on_healed_chain_at hrun hp.noColl
-        (hrun.antitone (le_max_right _ _) hyz) hs (by linarith) hkT
+        (hrun.antitone (le_max_right _ _) hyz) hs (by linarith) hkT (by
+          intro j hj hjt
+          have hyj := hrun.antitone ((hrun.time_mono hj.le).trans (le_max_right _ _)) hyz
+          have haj : a ≤ tr.time j := by
+            have had : a ≤ Healing.drainTime sp a := by
+              apply hsa.le.trans
+              rw [Healing.drainTime_eq]
+              exact (AC.ts_le_iff sp).2 (by push_cast; omega)
+            rw [hjt]
+            linarith
+          rcases Healing.Growing.ProposalImpl.finalized_below_high_origin_or_covered_at
+              hp hyj haj (hjt ▸ hkT) with ⟨x, i, l, O, ho, _, hib, hFO⟩ | hf
+          · exact onHealedChain_iff.2 ⟨O, l, .of_high hib ho, hFO⟩
+          · obtain ⟨_, O, l, hO, _, hFO⟩ := Healing.Growing.coveredUpTo_iff.1 hf
+            exact onHealedChain_iff.2 ⟨O, l, hO, hFO⟩)
     obtain ⟨q, hqk, l, O, ho, E, hE, hEO, hEr, -⟩ := hp.high_row_source_at hyz hs hh hq
     have hqT := (hrun.time_mono hqk.le).trans hkT
     refine ⟨O, l, HealedOrigin.of_high hqT ho, E,

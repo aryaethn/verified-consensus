@@ -33,9 +33,9 @@ goldilocks-spec.tex §"Node actions" (Figures "Goldilocks: the vote and the vote
   (the Lean form of the support bits).
 * `ac_to_fg`: for a joined node the deepest candidate (a block of the full
   viable tree under a live fast lock of slot `slot(t) − 2` or later); when there is none, deep
-  sources are on (`deepDepth = some D`) and there is a deep anchor `a` (`deepAnchor`), the highest
-  live lock, the deepest
-  deep candidate (a block of the full viable tree at or below `a`, not genesis, that the node
+  sources are on (`deepDepth = some D`), the deepest deep candidate under `getAnchor`, the
+  highest live lock or `Φ.F` when no lock is live (a block of the full viable tree at or below
+  that anchor, not genesis, that the node
   accepted by `t_{slot(t) − D}`). The selected block is returned without changing the AC state,
   even if it was returned before. Genesis is allowed as a fast candidate, not a deep one. -/
 
@@ -120,12 +120,6 @@ def toFGCandidates (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) : Set (Blk 
   {B | B ∈ Φ.viableTree Φ.tree ∧
     ∃ l ∈ liveLocks sp A.locks Φ t, l.block = B.root ∧ l.fast = true ∧ sp.slot t ≤ l.slot + 2}
 
-open Classical in
-/-- `deep_anchor(𝒜, Φ, t)`: the highest live lock of the node's locks. -/
-noncomputable def deepAnchor (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
-    Option (Blk sp.n FGP) :=
-  highestLiveLock sp A.locks Φ t
-
 /-- The deep candidates of `ac_to_fg` at depth `D` under the anchor `a`: the blocks of the full
 viable tree at or below `a` (`a` itself included), other than genesis, whose stamp (the time the
 node accepted them, or its last restart) is at most `t_{slot(t) − D}`. So a lock that is not fast
@@ -141,16 +135,17 @@ def toFGDeepCandidates (D : Nat) (a : Blk sp.n FGP) (A : ACState sp.n) (Φ : Frm
 
 open Classical in
 /-- The block `ac_to_fg` considers: the deepest fast-lock candidate; with deep sources on
-(`deepDepth = some D`), no fast-lock candidate and a deep anchor `a`, the deepest deep candidate
-at or below `a`, which can be `a` itself, the block of a lock that is not fast (none for at least
-`D` slots after a restart, see `toFGDeepCandidates`). With `deepDepth = none` it is the deepest
+(`deepDepth = some D`) and no fast-lock candidate, the deepest deep candidate at or below
+`getAnchor`, the highest live lock or `Φ.F` when no lock is live, including the anchor itself
+when eligible (none for at least `D` slots after a restart, see `toFGDeepCandidates`).
+With `deepDepth = none` it is the deepest
 fast-lock candidate. -/
 noncomputable def fgSource (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     Option (Blk sp.n FGP) :=
   match sp.deepDepth with
   | none => deepest Φ (toFGCandidates sp A Φ t)
   | some D => (deepest Φ (toFGCandidates sp A Φ t)).orElse fun _ =>
-      (deepAnchor sp A Φ t).bind fun a => deepest Φ (toFGDeepCandidates sp D a A Φ t)
+      deepest Φ (toFGDeepCandidates sp D (getAnchor sp A Φ t) A Φ t)
 
 open Classical in
 /-- `ac_to_fg(𝒜, Φ, t)`: `fg_confirmed` (or `⊥`). -/

@@ -1015,7 +1015,7 @@ theorem sourceAge_on_witness :
       sp1.slot (trW.time 2) ≤ s' + 2 ∧ Anc U₁ B1 B' :=
   ((Growing.acStepsAt sp1).sourceAge Unit (fun _ => Set.univ) U₁ trW
     constant_run.localRun
-    0 v0 2 ℓ2 B1 trivial toFG_W (by decide)).resolve_right fun ⟨_, _, hD, _⟩ => nomatch hD
+    0 v0 2 ℓ2 B1 trivial toFG_W (by decide)).resolve_right fun ⟨_, hD, _⟩ => nomatch hD
 
 end Consensus.Goldilocks.AC.Test
 

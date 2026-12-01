@@ -88,7 +88,7 @@ private theorem lock_label_lt_at_proposal_at
 
 /-- **A high proposer entry is below a pre-slot high origin, or below a healed member of a label
 strictly below the proposal slot, written before the proposal cut.** The member is a lock write by
-the entry's signer before the signing (`signed_row_lock_member_before_at`); its label is below `u`
+an honest writer before the signing (`signed_row_lock_member_before_at`); its label is below `u`
 by its write time, or, for a same-slot optimistic write, by the proposal itself. -/
 theorem proposal_entry_below_old_or_healed_at
     {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
@@ -128,10 +128,10 @@ theorem proposal_entry_below_old_or_healed_at
   obtain rfl : E' = E := hU.1 (hsub' hE') (hsub hE) (hEr.trans hT)
   have hσ := σ_eq_honest_at hp.run hp.noColl (hp.run.time_nonneg d)
     (fun _ hq => hp.run.time_mono hq.le) hvd ht hle hpH hE' hE
-  obtain ⟨E₀, hE₀, hE₀r, r, hrd, s, M, D, hM, hEM, -, hvr, hlock⟩ :=
+  obtain ⟨E₀, hE₀, hE₀r, r, hrd, s, M, D, hM, hEM, -, z, hvr, hlock⟩ :=
     Outcome.signed_row_lock_member_before_at hp.run hp.noColl
       (hp.run.antitone (max_le_max le_rfl hdt) hvz) hs (by rw [← hE'h, hσ]; exact hEh)
-      (hp.snapshot.imp fun _ h => h.1) hc (hdt.trans hib)
+      (hp.snapshot.imp fun _ h => h.1) hc (hdt.trans hib) (fun _ ht hb => hp.quorum_at ht hb)
   obtain rfl : E₀ = E' := hU.1 hE₀ (hsub hE) (hE₀r.trans hT)
   exact Or.inr ⟨hc, M, s, hM.mono (by omega), lock_label_lt_at_proposal_at hp hpH hci hcall hti hib
     (by omega : r < i) hvr (healedOrigin_cutZ_le_ts hp hM.healedOrigin) hlock, hEM⟩

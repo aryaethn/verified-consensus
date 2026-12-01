@@ -132,7 +132,7 @@ theorem vote_viable_of {ini} (hrun : GoldilocksRun proposer dg H tr ini) (hnc : 
     (hsize : ∀ σ, (K.committee σ).ncard = sp.committeeSize)
     (hfK : 2 * (K.committee s ∩ Hᶜ).ncard < sp.committeeSize) (hyK : y ∈ K.committee s) :
     (tr.state y j).fg.IsViable B := by
-  have hsrc := vote_rows_old hrun hnc hs0 hy hc hes K hP hsize hfK hyK
+  have hsrc := vote_rows_old hrun hnc hf hs0 hy hc hes K hP hsize hfK hyK
   have hU := (projFG_localRun hrun hnc).coherent
   have hGB : ∀ D, (∃ O, OldOrigin tr H s O ∧ Anc (tr.HonestBlocks H) D O) →
       Anc (tr.HonestBlocks H) D B := fun D ⟨O, hO, hDO⟩ => hDO.trans (hold O hO)

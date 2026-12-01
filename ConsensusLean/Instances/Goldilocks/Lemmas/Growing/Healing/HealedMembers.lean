@@ -8,12 +8,13 @@ public section
 /-! # Deep FG sources: membership of the healed family
 
 With deep FG sources on, the source of an honest `ac_to_fg` call need not sit below a *fast* lock:
-without a fast candidate it is a deep candidate at or below the *deepest live lock block* (the
-deep anchor), fast or slow. After the drain of the reset `a`, every live lock has label
+without a fast candidate it is a deep candidate below `getAnchor`, the deepest live lock block,
+fast or slow, or the finalized block when no live lock exists. After the drain of the reset `a`,
+every live lock has label
 `≥ cleanLabel a + k + 2` (`drain_live_locks`), and a live lock block is below its holder's own lock
 write of the lock's slot (`lock_write_at`). So the lock write is a member of the healed family from
-the lock floor `rL = cleanLabel a + k + 2`, and any source, fast or deep, is on the healed chain
-(`deep_source_on_healed_chain_at`).
+the lock floor `rL = cleanLabel a + k + 2`. A source is on the healed chain when the finalized
+block is: cache provenance handles the no-live-lock branch (`deep_source_on_healed_chain_at`).
 
 The two frontier facts then give compatibility and votes for a source: S1 (members are pairwise
 compatible) makes a source compatible with every member, a high origin included
@@ -34,14 +35,16 @@ variable {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Time → Set (Fi
 /-- **After the drain, a source is on the healed chain, fast or deep.** For the reset `a`, an
 honest `ac_to_fg` source `C` at a cut `i` at or after the drain `t_{clean(a)+k+3}` (`drainTime`),
 written at a time `≤ b`, is on the healed chain with the lock floor `cleanLabel a + k + 2` (any
-origin floor `rO`). A fast source is the block of a live lock; a deep source is below the deep
-anchor, the deepest live lock block. Either way it is below its holder's own lock write of a label
-past the drain, a `LockWithin` member of the healed family. -/
+origin floor `rO`). A source below a live lock is below its holder's own lock write of a label
+past the drain, a `LockWithin` member of the healed family. Without a live lock, the supplied
+finalized-cache provenance gives membership instead. -/
 theorem deep_source_on_healed_chain_at (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {a : Time} {rO : Nat} {b : Time}
     {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i)) (hdt : Healing.drainTime sp a ≤ tr.time i)
     (hib : tr.time i ≤ b) {ℓ : ACLabel (goldilocksNode sp)}
-    {C : AC.Blk sp.n (List (FG.Att sp.n))} (h : AC.ToFGAt tr.projAC y i ℓ C) :
+    {C : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hfinal : OnHealedChain tr H g (Healing.cleanLabel sp a + sp.k + 2) rO
+      (tr.state y i).fg.F b) (h : AC.ToFGAt tr.projAC y i ℓ C) :
     OnHealedChain tr H g (Healing.cleanLabel sp a + sp.k + 2) rO C b := by
   have hd := hrun.time_nonneg i
   have hU := honestBlocksAt_coherent hrun hnc
@@ -66,12 +69,14 @@ theorem deep_source_on_healed_chain_at (hrun : Growing.GoldilocksRun proposer dg
     obtain rfl : B₀ = L₀ := hU.1 (hΦU hB₀) (mem_honestBlocksAt hrun hy hL₀) (hB₀r.trans hL₀r.symm)
     exact ⟨D, l₀.slot, .of_lock hlab (hD.mono hib),
       ((AC.anc_viableAncestor _ B₀).mono hΦU).trans hL₀D⟩
-  obtain ⟨hCv, hs⟩ := AC.toFG_source hC
-  rcases hs with ⟨-, l, hlm, hlC, -⟩ | ⟨_, anchor, -, hanc, -, hdeep⟩
-  · obtain ⟨D, s, hD, hCD⟩ := hlock C ⟨hCv.1, l, hlm, hlC⟩
-    exact onHealedChain_iff.2 ⟨D, s, hD, hCD⟩
-  · obtain ⟨D, s, hD, hAD⟩ := hlock anchor (AC.deepest_mem hanc).1
-    exact onHealedChain_iff.2 ⟨D, s, hD, (hdeep.2.1.mono hΦU).trans hAD⟩
+  obtain ⟨-, hs⟩ := AC.toFG_source_below_lock_or_finalized hC
+  rcases hs with ⟨anchor, ha, hCa⟩ | ⟨-, _, _, hdeep⟩
+  · obtain ⟨D, s, hD, hAD⟩ := hlock anchor ha
+    exact onHealedChain_iff.2 ⟨D, s, hD, (hCa.mono hΦU).trans hAD⟩
+  · obtain ⟨D, s, hD, hFD⟩ := onHealedChain_iff.1 hfinal
+    have hCF := hdeep.2.1.mono hΦU
+    rw [(hrun.cutLaw y i _ (projAC_callAt.mp hpc) hy).1] at hCF
+    exact onHealedChain_iff.2 ⟨D, s, hD, hCF.trans hFD⟩
 
 /-- **S1 for a source and a high origin.** On the healed chain with S1 (members of the healed
 family within `b` are pairwise compatible), a source is compatible with every high origin written

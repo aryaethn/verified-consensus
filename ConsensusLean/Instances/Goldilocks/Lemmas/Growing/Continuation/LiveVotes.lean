@@ -79,9 +79,10 @@ theorem proposer_row_labels
     ∀ m < i, ∀ X, tr.AcceptAt p m X → ∀ a ∈ X.fgPayload, a.val ∈ H (tr.time i) →
       ∀ k < m, tr.SignAt a.val k a → ∀ c < k, ∀ C l O OV,
         HealedOrigin tr H g r (r + sp.k - 1) C l (tr.time c) →
-        (AC.ResultAt tr.projAC a.val c l O OV ∨ AC.OptimisticLockAt tr.projAC a.val c l O OV) →
+        ∀ z, z ∈ H (tr.time c) →
+        (AC.ResultAt tr.projAC z c l O OV ∨ AC.OptimisticLockAt tr.projAC z c l O OV) →
         l + 1 ≤ s := by
-  intro m hm X hX a ha hav k hkm hsg c hck C l O OV hC hO
+  intro m hm X hX a ha hav k hkm hsg c hck C l O OV hC z hz hO
   have hΔ := sp.toParams.hΔ
   have hci : tr.time c ≤ tr.time i := hS.run.time_mono (by omega)
   rcases hO with hR | hOp
@@ -103,9 +104,15 @@ theorem proposer_row_labels
   have hPK : AC.CommitteeP K (tr.upTo (tr.time i)).projAC (H (tr.time i)) := by
     rw [RunTrace.upTo_projAC]
     exact AC.CommitteePAt.upTo hS.run.time_mono hS.run.antitone hS.facts.hP _
+  have hct : tr.time c = tr.time i := by
+    obtain ⟨_, _, _, hsl, _⟩ := hOp
+    have hts := (AC.ts_le_iff_le_slot sp (hS.run.time_nonneg c) (l : Int)).2
+      (by exact_mod_cast hsl.ge)
+    rw [hti]
+    exact le_antisymm (hti ▸ hci) hts
   refine Compose.proposal_no_optimistic_of (hS.run.upTo hd) (hS.noColl.upTo _) hPK hfK hp
     (by rw [RunTrace.upTo_projAC]; exact (Trace.upTo_callAt_of_le _ le_rfl).mpr hc) hcall hti
-    a.val hav c (by omega) O OV ?_
+    z (hct ▸ hz) c (by omega) O OV ?_
   rw [RunTrace.upTo_projAC]
   exact (AC.upTo_optimisticLockAt hS.run.time_mono).mpr ⟨hci, hOp⟩
 
@@ -120,9 +127,10 @@ theorem voter_row_labels
     ∀ m < j, ∀ X, tr.AcceptAt y m X → ∀ a ∈ X.fgPayload, a.val ∈ H (tr.time j) →
       ∀ k < m, tr.SignAt a.val k a → ∀ c < k, ∀ C l O OV,
         HealedOrigin tr H g r (r + sp.k - 1) C l (tr.time c) →
-        (AC.ResultAt tr.projAC a.val c l O OV ∨ AC.OptimisticLockAt tr.projAC a.val c l O OV) →
+        ∀ z, z ∈ H (tr.time c) →
+        (AC.ResultAt tr.projAC z c l O OV ∨ AC.OptimisticLockAt tr.projAC z c l O OV) →
         l + 1 ≤ s := by
-  intro m hmj X hX a ha hav k hkm hsg c hck C l O OV hC hO
+  intro m hmj X hX a ha hav k hkm hsg c hck C l O OV hC z hz hO
   have hΔ := sp.toParams.hΔ
   have hcj : tr.time c ≤ tr.time j := hS.run.time_mono (by omega)
   have hjt : tr.time j ≤ sp.ts s + sp.Δ := hes ▸ (cast_head_fcRoot_at hS.run hS.noColl hy hcy).2
@@ -142,7 +150,7 @@ theorem voter_row_labels
   have hc0 := hS.run.time_nonneg c
   have hcs : sp.slot (tr.time c) = s' + 1 := by obtain ⟨-, -, -, h, -⟩ := id hOp; exact h
   refine no_optimistic_before_held_row_at hS.run hS.noColl hS.facts hy hcy hes hX hmj
-    (hS.run.antitone (hm hmj.le) hav) hkm hsg (hS.run.antitone hcj hav) hck hOp ?_
+    (hS.run.antitone (hm hmj.le) hav) hkm hsg hz hck hOp ?_
   rw [← hS.facts.hsize (s' + 1)]
   refine hS.committee.two_in_slot hrs
     ((AC.ts_le_iff_le_slot sp hc0 _).2 (by rw [hcs])) (lt_of_not_ge fun h => ?_)

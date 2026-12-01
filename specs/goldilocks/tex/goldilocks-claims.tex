@@ -2978,7 +2978,8 @@ H.2 & --- & not stated in Lean\\
 H.2 (run) & --- & not stated in Lean\\
 HR.1 & \texttt{Healing.CutAndReset} & proved (\texttt{cut\_and\_reset}) at
   every \texttt{deepDepth}; with $D\neq\bot$, (a) allows a deep candidate
-  under the deep anchor when there is no fast-lock candidate, stamped after
+  under \textsc{get\_anchor} (the highest live lock, or $\Phi.F$ if none)
+  when there is no fast-lock candidate, stamped after
   $c_z$ when its state height is $\geq H_z+1$\\
 HR.2 & \texttt{Healing.PhaseCount} & proved (\texttt{phase\_count})\\
 HR.3 & --- & retired (owner decision)\\

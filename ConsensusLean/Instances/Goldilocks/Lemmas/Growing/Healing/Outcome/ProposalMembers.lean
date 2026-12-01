@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCover
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.MemberTiming
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.Proposal
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.OptimisticParent
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ProposalPasses
@@ -266,6 +267,32 @@ theorem reset_proposal_passes_member_before_at
       have := (AC.ts_le_iff_le_slot sp (hp.run.time_nonneg r) u).mp (not_lt.mp h)
       change sp.slot (tr.time r) = s at hsl
       omega
+
+/-- A finalized cache observed after the reset lies below a strictly later proposal head.
+Its earlier high origin or label-bounded healed member is passed by the proposal. -/
+theorem finalized_below_later_proposal_head_at
+    (hp : ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK hold)
+    {z p : Fin sp.n} {r i u : Nat} (hz : z ∈ H (tr.time r))
+    (ha : a ≤ tr.time r) (hpH : p ∈ H (tr.time i))
+    (hR : drainTime sp a ≤ sp.ts u)
+    {ell : ACLabel (goldilocksNode sp)}
+    {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)} {pay : Payload sp.n}
+    (hci : tr.projAC.CallAt p i ell) (hcall : ell.call = .proposal)
+    (hd : (AC.acProposal sp (tr.projAC.state p i) ell.frame (tr.time i)).2 = some (d, pay))
+    (hti : tr.time i = sp.ts u) (hib : tr.time i ≤ b) (hrt : tr.time r < sp.ts u) :
+    Anc (tr.HonestBlocksAt H) (tr.state z r).fg.F d.head := by
+  have hrb : tr.time r ≤ b := hrt.le.trans (hti ▸ hib)
+  rcases ProposalImpl.finalized_below_high_origin_or_covered_before_at hp hz ha hrb with
+      ⟨x, q, s, O, ho, hqr, _, hFO⟩ | hf
+  · exact hFO.trans (hp.reset_proposal_passes_at hpH hR hci hcall hd hti hib O
+      ⟨x, q, s, ho, hqr.trans_lt hrt⟩)
+  · obtain ⟨hc, C, s, hC, hsr, hFC⟩ := coveredBefore_iff.1 hf
+    have hsu : s < u := by
+      have hu := (AC.ts_le_iff_le_slot sp (hp.run.time_nonneg r) u).not.mp (not_le.2 hrt)
+      omega
+    exact hFC.trans (hp.reset_proposal_passes_member_before_at hc hpH hR hci hcall hd hti hib
+      (hp.member_before_proposal_of_cast_deadline_at hti (by linarith [sp.toParams.hΔ]) hC hsu)
+      hsu)
 
 end Consensus.Goldilocks.Healing.Growing.ResetPremisesUpTo
 

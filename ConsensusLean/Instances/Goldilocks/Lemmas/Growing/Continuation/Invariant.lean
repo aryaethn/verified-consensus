@@ -168,16 +168,17 @@ theorem seeded_locks_at (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hnc
   exact onHealedChain_iff.2 ⟨D, l₀.slot, .of_lock hlab (hD.mono htb),
     ((AC.anc_viableAncestor _ B₀).mono hΦU).trans hL₀D⟩
 
-/-- **FG sources from the drain on are on the healed chain**: a source is at or below the viable
-ancestor of the block of a live lock, fast or slow (`AC.toFG_source_below_lock`), below its
-holder's lock write of a label `≥ r`. -/
+/-- **FG sources from the drain on are on the healed chain**: a source is below a live lock's
+write of a label `≥ r`, or below the finalized cache, whose membership is supplied separately. -/
 theorem seeded_sources_at (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr)
     {T : Time} {r σ : Nat} {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     (hseed : HandoverSeed tr H proposer dg g ΔF T r σ (cm := cm) (βK := βK)) {b : Time}
     {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i)) (hdt : sp.ts (r + sp.k : Nat) ≤ tr.time i)
     (hib : tr.time i ≤ b) {ℓ : ACLabel (goldilocksNode sp)}
-    {C : AC.Blk sp.n (List (FG.Att sp.n))} (h : AC.ToFGAt tr.projAC y i ℓ C) :
+    {C : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hfinal : OnHealedChain tr H g r (r + sp.k - 1) (tr.state y i).fg.F b)
+    (h : AC.ToFGAt tr.projAC y i ℓ C) :
     OnHealedChain tr H g r (r + sp.k - 1) C b := by
   obtain ⟨a, _, -, hr, hdrain⟩ := hseed.drainTime_eq
   have hd := hrun.time_nonneg i
@@ -188,7 +189,13 @@ theorem seeded_sources_at (hrun : Growing.GoldilocksRun proposer dg H tr ini)
   have hwf : AC.LocksWF sp (tr.state y i).ac.locks := by
     have h := Compose.locksWF_state (hrun.upTo hd) (hnc.upTo _) hy i
     rwa [RunTrace.upTo_state_of_le hrun.time_mono le_rfl] at h
-  obtain ⟨-, A, ⟨hAt, l, hlm, hlA⟩, hCA⟩ := AC.toFG_source_below_lock hC
+  obtain ⟨-, hs⟩ := AC.toFG_source_below_lock_or_finalized hC
+  rcases hs with ⟨A, ⟨hAt, l, hlm, hlA⟩, hCA⟩ | ⟨-, _, _, hdeep⟩
+  swap
+  · obtain ⟨D, s, hD, hFD⟩ := onHealedChain_iff.1 hfinal
+    have hCF := hdeep.2.1.mono hΦU
+    rw [(hrun.cutLaw y i _ (projAC_callAt.mp hpc) hy).1] at hCF
+    exact onHealedChain_iff.2 ⟨D, s, hD, hCF.trans hFD⟩
   have hlab : r ≤ l.slot := by
     rw [hr]
     exact Healing.drain_live_locks (a := a) hwf (hdrain ▸ hdt) l hlm
@@ -330,7 +337,10 @@ theorem seeded_invariant_of_cover_at (hrun : Growing.GoldilocksRun proposer dg H
     fun y i t ht₁ hi htb hy hcall =>
       seeded_caches_at hrun hnc hseed hTb hsvc hB hcv hdt ht₁ hi htb hy hcall hK hKB,
     fun y i t ht₁ hi htb hy => seeded_locks_at hrun hnc hseed (hdt.trans ht₁) hi htb hy,
-    fun y i ℓ C hy hi hib h => seeded_sources_at hrun hnc hseed hy (hdt.trans hi) hib h,
+    fun y i ℓ C hy hi hib h => seeded_sources_at hrun hnc hseed hy (hdt.trans hi) hib
+      (seeded_caches_at hrun hnc hseed hTb hsvc hB hcv hdt hi
+        (fun _ hk => hrun.time_mono hk.le) hib hy
+        (seeded_reader_called_at hrun hseed.toHandoverCore hy (hdt.trans hi) le_rfl) hK hKB).1 h,
     fun y i t ht₁ hi htb hy hcall =>
       seeded_viable_at hrun hnc hseed hTb hsvc hB hcv hdt ht₁ hi htb hy hcall hK hKB,
     seed_held_past_at hrun hnc hseed hTb⟩

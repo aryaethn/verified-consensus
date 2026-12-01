@@ -96,9 +96,14 @@ theorem goldilocks_source_provenance :
     rw [projAC_state_at hrun hy]
     exact hB
   obtain ⟨hΦ, hΦU⟩ := frameIn_at hrun hnc hy hcA
-  -- the source (fast or deep) is at or below the viable ancestor of a stored lock's block
-  obtain ⟨-, a, ⟨haT, l, ⟨l₀, hl₀, B₀, hB₀, hB₀r, -, rfl⟩, hla⟩, hBa⟩ :=
-    AC.toFG_source_below_lock htoA.2.2
+  obtain ⟨-, hs⟩ := AC.toFG_source_below_lock_or_finalized htoA.2.2
+  rcases hs with ⟨a, ha, hBa⟩ | ⟨-, D, -, hdeep⟩
+  swap
+  · right; left
+    have hBF := hdeep.2.1.mono hΦU
+    rw [(hrun.cutLaw y i _ hc hy).1] at hBF
+    exact hBF
+  obtain ⟨haT, l, ⟨l₀, hl₀, B₀, hB₀, hB₀r, -, rfl⟩, hla⟩ := ha
   have hae : a = ℓ.frame.viableAncestor B₀ :=
     hΦ.coherent.1 haT (AC.viableAncestor_anc hΦ hB₀).1 hla.symm
   have hstate := projAC_upTo_state hrun (y := y) (le_refl (tr.time i))
@@ -126,7 +131,7 @@ theorem goldilocks_source_provenance :
   have hLU := upTo_subset hrun hd hL
   obtain rfl : B₀ = L := (Compose.Growing.honest_blocks_coherent_local hrun.toLocalRun hnc).1
     (hΦU hB₀) hLU (hB₀r.trans hLr.symm)
-  right
+  right; right
   refine ⟨k, l₀.slot, E, hki.le, hyk, hkt.trans hib,
     goldilocksEvents_confirmedEvent_iff.2 ⟨EV, hevent⟩, ?_⟩
   rw [hae] at hBa

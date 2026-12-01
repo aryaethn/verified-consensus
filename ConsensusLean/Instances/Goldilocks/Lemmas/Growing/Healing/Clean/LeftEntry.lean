@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.LeftEntry
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCover
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCoverDefs
 
 public section
 
@@ -22,7 +22,7 @@ variable {sp : ACParams}
 variable {hold : Time}
 
 /-- The faults at the later of `t ≤ b` and `c_z` are below the replay quorum. -/
-private theorem quorum_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
+theorem ResetPremisesUpTo.quorum_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     (hp : ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK hold) {t : Time} (ht : 0 ≤ t)
     (htb : t ≤ b) : (H (max (cutZ sp.toParams g) t))ᶜ.ncard < sp.toParams.fg.q := by
   obtain ⟨j, hj, hjb⟩ := hp.snapshot
@@ -47,7 +47,7 @@ theorem ResetPremisesUpTo.left_entry_origin_of_quarantine_at
     ∃ W ∈ (tr.state y k).fg.tree, ∃ att ∈ W.fgPayload, ∃ v d, v ∈ H t ∧ d < k ∧
       tr.SignAt v d att ∧ att.T = E.root ∧ ∃ r < d, ∃ l O, HighOrigin tr H g v r l O ∧
         Anc (tr.HonestBlocksAt H) E O := by
-  have hq := quorum_at hp ht htb
+  have hq := hp.quorum_at ht htb
   obtain ⟨W, hW, att, ha, v, hv, d, hd, hs, hT, rest⟩ :=
     Outcome.left_entry_origin_at hp.run hp.noColl ht hle hy hq hE hET hEh hEC hlt
       (hp.snapshot.imp fun _ h => h.1) fun D hD => htb.trans (hpre D hD)
@@ -70,7 +70,7 @@ theorem ResetPremisesUpTo.left_entry_origin_or_covered_before_at
       tr.SignAt v d att ∧ att.T = E.root ∧
         ((∃ r < d, ∃ l O, HighOrigin tr H g v r l O ∧ Anc (tr.HonestBlocksAt H) E O) ∨
           (v ∈ H (max (cutZ sp.toParams g) t) ∧ CoveredBefore tr H g a b (sp.slot t) k E)) := by
-  have hq := quorum_at hp ht htb
+  have hq := hp.quorum_at ht htb
   have hsnap := hp.snapshot.imp fun _ h => h.1
   rcases hp.quarantine_or_cover_at htb with hpre | hc
   · obtain ⟨W, hW, att, ha, v, hv, d, hd, hs, hT, rest⟩ :=
@@ -79,7 +79,7 @@ theorem ResetPremisesUpTo.left_entry_origin_or_covered_before_at
     exact ⟨W, hW, att, ha, v, d, hv, hd, hs, hT, Or.inl rest⟩
   · obtain ⟨W, hW, att, ha, v, hv, d, hd, hs, hT, hcov⟩ :=
       Outcome.left_entry_covered_before_at hp.run hp.noColl ht hle hy hq hE hET hEh hEC hlt
-        hsnap hc htb
+        hsnap hc htb (fun _ ht hb => hp.quorum_at ht hb)
     exact ⟨W, hW, att, ha, v, d, hp.run.antitone (le_max_right _ _) hv, hd, hs, hT,
       Or.inr ⟨hv, hcov⟩⟩
 

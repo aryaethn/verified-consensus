@@ -1,7 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Defs
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCover
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.SourceCoverDefs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.LowFinalized
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Clean.LeftEntry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Kernel.ResetSource
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.Frames
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.High
@@ -193,6 +194,7 @@ theorem high_J_root_J_compatible_cover_at {cm : Time → Finset (Fin sp.n)} {βK
     obtain ⟨E₁, hE₁H, hE₁r, hcov⟩ := Outcome.signed_row_covered_before_at hrun hnc
       (hrun.antitone (max_le hcz (hle d hdk)) haH) hs (by rw [← hE'h, hσ]; exact hEh)
       (hp.snapshot.imp fun _ h => h.1) hc ((hle d hdk).trans htb)
+      (fun _ ht hb => hp.quorum_at ht hb)
     obtain rfl : E₁ = E' := hU.1 hE₁H (hsub' hE') (hE₁r.trans haT)
     obtain ⟨-, C, s, hC, hs', hEC⟩ := coveredBefore_iff.1 hcov
     rcases hcompare C s (hC.mono hdk.le)
@@ -266,6 +268,7 @@ theorem high_J_root_of_held_cover_at {cm : Time → Finset (Fin sp.n)} {βK : �
     obtain ⟨E₁, hE₁H, hE₁r, hcov⟩ := Outcome.signed_row_covered_before_at hrun hnc
       (hrun.antitone (max_le hcz (hle d hdk)) haH) hs (by rw [← hE'h, hσ]; exact hEh)
       (hp.snapshot.imp fun _ h => h.1) hc ((hle d hdk).trans htb)
+      (fun _ ht hb => hp.quorum_at ht hb)
     obtain rfl : E₁ = E' := hU.1 hE₁H (hsub' hE') (hE₁r.trans haT)
     obtain ⟨-, C, s, hC, hs', hEC⟩ := coveredBefore_iff.1 hcov
     rcases hcompare C s (hC.mono hdk.le)

@@ -46,11 +46,12 @@ public section
 After a hand-over the trees of honest readers still hold FG rows signed before the reset, whose
 sources sit on branches that the healed family does not compare. The rows that matter are the
 **high** ones, naming an entry of height `≥ H_z + 1`. Each has an honest source below a member of
-the healed family written by its own signer before the signing: before `T` the reset cluster puts
+the healed family written by an honest writer before the signing: before `T` the reset cluster puts
 the named entry on the chain of a high origin of the signer (`high_row_source_at`); after `T`,
-past the drain, the source is the viable ancestor of a live fast lock, below the signer's own lock
-write of a label `≥ r`. For a **low** reader (`h_j ≤ H_z`), finalized ancestry puts `F` below
-the reset seed `S`, which is held from the seed-time call onward. For a **high** reader, the row
+past the drain, a live lock supplies its write of a label `≥ r`, or a finalized fallback supplies
+an earlier quorum row and the induction supplies its writer. For a **low** reader (`h_j ≤ H_z`),
+finalized ancestry puts `F` below the reset seed `S`, held from the seed-time call onward.
+For a **high** reader, the row
 for `J` puts `F` below a healed member. The full and frozen reads use the same viability proof:
 above `F`, find a descendant at height `≥ h_max`, or one extending `J` when `h_max ≤ h_j + 1`.
 
@@ -365,7 +366,7 @@ theorem low_seed_held (hrun : Growing.GoldilocksRun proposer dg H tr ini)
 /-! ### The high rows -/
 
 /-- After the drain the source names the signed entry and lies below an earlier lock of label
-at least `r`. -/
+at least `r`, or is the finalized cache at the preceding cut. -/
 private theorem signed_source_lock (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {T : Time} {r σ : Nat}
     {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
@@ -374,32 +375,40 @@ private theorem signed_source_lock (hrun : Growing.GoldilocksRun proposer dg H t
     {a : FG.Att sp.n} (hv : v ∈ H (tr.time k)) (hs : tr.SignAt v k a)
     (hk : sp.ts (r + sp.k : Nat) ≤ tr.time k) :
     ∃ D, D ∈ (tr.state v k).fg.tree ∧ ((tr.state v k).fg.σ D.root).Th = a.T ∧
-      ∃ c < k, ∃ l C, r ≤ l ∧
+      ((∃ c < k, ∃ l C, r ≤ l ∧
         ((∃ CV, AC.FastLockAt tr.projAC v c l C CV) ∨ AC.SlowLockAt tr.projAC v c l C) ∧
-        Anc (tr.HonestBlocksAt H) D C := by
+        Anc (tr.HonestBlocksAt H) D C) ∨
+      ∃ j, k = j + 1 ∧ D = (tr.state v j).fg.F ∧ D.root ≠ sp.toParams.genesisRoot) := by
   obtain ⟨a₀, _, -, hr, -, -, -, -, -, hdrain⟩ := hseed.reset_timing
   obtain ⟨src, hcall⟩ := hs
-  obtain ⟨hsrc, c, hck, l, C, hl, hlock, hsrcC⟩ :=
+  obtain ⟨hsrc, hlock | ⟨j, hkj, heq, _, hng⟩⟩ :=
     Healing.Growing.Outcome.signed_source_lock_after_drain_at hrun hnc hv hcall (hdrain ▸ hk)
+  swap
+  · obtain ⟨E, -, hEr, -, hTh, -⟩ := Healing.Store.entry_of_createAtt
+      (hrun.toLocalRun.reachable_at (hrun.time_nonneg k) (fun _ h => hrun.time_mono h.le) hv)
+      hsrc (hrun.cutLaw v k _ hcall hv).1
+    exact ⟨src, hsrc, hTh.trans hEr, Or.inr ⟨j, hkj, heq, hng⟩⟩
+  obtain ⟨c, hck, l, C, hl, hlock, hsrcC⟩ := hlock
   obtain ⟨E, -, hEr, -, hTh, -⟩ := Healing.Store.entry_of_createAtt
     (hrun.toLocalRun.reachable_at (hrun.time_nonneg k) (fun _ h => hrun.time_mono h.le) hv)
     hsrc (hrun.cutLaw v k _ hcall hv).1
-  exact ⟨src, hsrc, hTh.trans hEr, c, hck, l, C, hr ▸ hl, hlock, hsrcC⟩
+  exact ⟨src, hsrc, hTh.trans hEr, Or.inl ⟨c, hck, l, C, hr ▸ hl, hlock, hsrcC⟩⟩
 
 /-- **The source of a high honest row** of a reader `y` honest at `d ≥ c_z`, read before cut `i`:
 the row names a held entry of height `≥ H_z + 1` and its signer is honest at `d`, hence at `c_z`.
 It was signed at a cut `k` before `y` accepted its block at `m < i`, and its honest source `D`
 (held by the signer at a cut `≤ k`) is below a member `C` of the healed family of label `l`,
-written by the signer at a cut `c < k` and below the signer's origin `O` of label `l` at that
+written by an honest writer at a cut `c < k` and below that writer's origin `O` of label `l` at that
 cut. Up to `T` this is the reset cluster's high row (`high_row_source_at`: the entry is on the
-chain of the signer's high origin); after `T` it is the signer's lock write
-(`signed_source_lock`). -/
+chain of the signer's high origin); after `T` a lock supplies its write, or the finalized cache's
+quorum supplies an earlier row for the induction (`signed_source_lock`). -/
 private theorem high_row_member (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {T : Time} {r σ : Nat}
     {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     (hseed : HandoverCore tr H proposer dg g ΔF T r σ (cm := cm) (βK := βK)) {d : Time} (hd : 0 ≤ d)
     (hzd : Healing.cutZ sp.toParams g ≤ d) {y : Fin sp.n}
     {i : Nat} (hi : ∀ k < i, tr.time k ≤ d) (hy : y ∈ H d)
+    (hf : 2 * (H d)ᶜ.ncard < sp.n)
     {X : AC.Blk sp.n (List (FG.Att sp.n))} (hX : X ∈ (tr.state y i).fg.tree) {a : FG.Att sp.n}
     (ha : a ∈ X.fgPayload) (hav : a.val ∈ H d) {E : AC.Blk sp.n (List (FG.Att sp.n))}
     (hE : E ∈ (tr.state y i).fg.tree) (hEr : E.root = a.T)
@@ -408,8 +417,11 @@ private theorem high_row_member (hrun : Growing.GoldilocksRun proposer dg H tr i
       ∃ D, (∃ k' ≤ k, D ∈ (tr.state a.val k').fg.tree ∧
         ((tr.state a.val k').fg.σ D.root).Th = a.T) ∧
       ∃ c < k, ∃ C l O OV, HealedOrigin tr H g r (r + sp.k - 1) C l (tr.time c) ∧
-        (AC.ResultAt tr.projAC a.val c l O OV ∨ AC.OptimisticLockAt tr.projAC a.val c l O OV) ∧
+        (∃ z, z ∈ H d ∧ z ∈ H (tr.time c) ∧
+          (AC.ResultAt tr.projAC z c l O OV ∨ AC.OptimisticLockAt tr.projAC z c l O OV)) ∧
         Anc (tr.HonestBlocksAt H) D C ∧ Anc (tr.HonestBlocksAt H) C O := by
+  induction i using Nat.strong_induction_on generalizing y X a E
+  rename_i i ih
   obtain ⟨a₀, _, hp, -, -, -, -, -, hdT, hdrain⟩ := hseed.reset_timing
   obtain ⟨m, hmi, hA, k, hkm, hS⟩ := hrun.toLocalRun.held_att_signed hd hi hy hX ha hav
   have hkd := hi k (hkm.trans hmi)
@@ -433,7 +445,7 @@ private theorem high_row_member (hrun : Growing.GoldilocksRun proposer dg H tr i
     obtain ⟨O, OV, hO, hD'O⟩ := lock_below_origin_at hrun hnc hx (Or.inl ⟨CV, hfl⟩)
     have hq0 := hrun.time_nonneg q
     refine ⟨m, hmi, hA, k, hkm, hS, E', ⟨q, hqk.le, hE', hE'T.trans hE'r⟩, q, hqk, _, l, O, OV,
-      .of_high le_rfl ho, hO, hE'O'.mono fun _ h => ⟨a.val, q, tr.time q, hq0,
+      .of_high le_rfl ho, ⟨a.val, hav, hx, hO⟩, hE'O'.mono fun _ h => ⟨a.val, q, tr.time q, hq0,
         fun _ h' => hrun.time_mono h'.le, hx, h⟩, ?_⟩
     exact (Anc.mono (frameIn_at hrun hnc hx hcw).2 (AC.anc_viableAncestor _ D')).trans hD'O
   · have hkdr : sp.ts (r + sp.k : Nat) ≤ tr.time k := by
@@ -448,12 +460,61 @@ private theorem high_row_member (hrun : Growing.GoldilocksRun proposer dg H tr i
           rw [← hdrain]
           linarith [sp.toParams.hΔ]
       · exact hdT.trans (not_le.1 hkT).le
-    obtain ⟨D, hD, hDT, c, hck, l, C, hrl, hfl, hDC⟩ :=
+    obtain ⟨D, hD, hDT, hlock | ⟨j, hkj, hDF, hng⟩⟩ :=
       signed_source_lock hrun hnc hseed hv hS hkdr
+    swap
+    · have hji : j < i := by omega
+      have hijd : ∀ q < j, tr.time q ≤ d := fun q hq => hi q (by omega)
+      have hrj := Healing.Growing.fg_reachable_at hrun hd hijd hav
+      rcases Compose.cache_quorum hrj (tr.state a.val j).fg.F (Or.inr rfl) with hg | ⟨Q, hQ, hQv⟩
+      · exact (hng (hDF ▸ hg)).elim
+      have hw : ∃ w ∈ Q, w ∈ H d := by
+        by_contra hn
+        simp only [not_exists, not_and] at hn
+        have hcard : Q.card ≤ (H d)ᶜ.ncard := by
+          simpa only [Set.ncard_coe_finset] using
+            (Set.ncard_le_ncard (show (↑Q : Set (Fin sp.n)) ⊆ (H d)ᶜ from
+              fun w hw => hn w hw) (Set.toFinite _))
+        have hq : sp.toParams.fg.q = (2 * sp.n + 2) / 3 := rfl
+        rw [hq] at hQ
+        omega
+      obtain ⟨w, hwQ, hwH⟩ := hw
+      obtain ⟨Z, hZ, row, hrow, rfl, hrowF⟩ := hQv w hwQ
+      have hFm := (Store.cache_invariants _ _ _ _ hrj).1
+      have hhigh : Healing.Growing.HZ tr H g + 1 ≤
+          ((tr.state a.val j).fg.σ row.T).h := by
+        rw [hrowF, ← hDF]
+        have hσ := Healing.Growing.σ_eq_honest_at hrun hnc hd hijd hav hk0 hkle hv
+          (hDF ▸ hFm) hD
+        rw [hσ]
+        obtain ⟨E₀, hE₀, hE₀r, hE₀h⟩ := hrun.toLocalRun.signAt_entry hv hS
+        obtain ⟨⟨E₁, hE₁, hE₁r, _, hE₁h, _⟩, _⟩ := Store.entry_state_of_source _ _ _ _
+          (hrun.toLocalRun.reachable_at hk0 hkle hv) D hD
+        have he : E₁ = E₀ := (Store.accepted_tree _ _ _ _
+          (hrun.toLocalRun.reachable_at hk0 hkle hv)).2.1.1 hE₁ hE₀
+            (hE₁r.trans (hDT.trans hE₀r.symm))
+        rw [← hE₁h, he, hE₀h]
+        exact hah
+      obtain ⟨m', hm'j, _, k', hk'm', _, D', ⟨q, hqk', hD', hD'T⟩,
+          c, hck', C, l, O, OV, hC, hO, hD'C, hCO⟩ :=
+        ih j hji hijd hav hZ hrow hwH hFm hrowF.symm hhigh
+      have hqle : ∀ p < q, tr.time p ≤ d := fun p hp => hi p (by omega)
+      have hFP : D ∈ (tr.upTo d).HonestBlocks (H d) :=
+        ⟨a.val, hav, j, by rw [Trace.upTo_state tr a.val hijd]; exact hDF ▸ hFm⟩
+      have hFD' := Compose.honest_source_entry (hrun.upTo hd) (hnc.upTo _) (D := D')
+        (Compose.isHonestSource_iff.2 ⟨row.val, hwH, q,
+          by rw [Trace.upTo_state tr row.val hqle]; exact hD',
+          by rw [Trace.upTo_state tr row.val hqle]; exact hD'T⟩)
+        hFP (hDF ▸ hrowF.symm)
+      obtain ⟨x, hx, q', _, _, hFD', _, _⟩ := hFD'
+      have hFD'U := (hFD'.mono (Compose.fg_tree_subset_honest hx q')).mono (upTo_subset hrun hd)
+      exact ⟨m, hmi, hA, k, hkm, hS, D, ⟨k, le_rfl, hD, hDT⟩,
+        c, by omega, C, l, O, OV, hC, hO, hFD'U.trans hD'C, hCO⟩
+    obtain ⟨c, hck, l, C, hrl, hfl, hDC⟩ := hlock
     have hvc := hrun.antitone (hrun.time_mono hck.le) hv
     obtain ⟨O, OV, hO, hCO⟩ := lock_below_origin_at hrun hnc hvc hfl
     exact ⟨m, hmi, hA, k, hkm, hS, D, ⟨k, le_rfl, hD, hDT⟩, c, hck, C, l, O, OV,
-      .of_lock hrl (lockWithin_iff.2 ⟨a.val, c, hvc, le_rfl, hfl⟩), hO, hDC, hCO⟩
+      .of_lock hrl (lockWithin_iff.2 ⟨a.val, c, hvc, le_rfl, hfl⟩), ⟨a.val, hav, hvc, hO⟩, hDC, hCO⟩
 
 /-- **The high rows on the prefix through `d ≥ c_z`**, sourced below members satisfying `Q`: the
 `RowsAbove` premise of the store geometry at height `H_z + 1`, for every property `Q` of the
@@ -465,11 +526,13 @@ theorem rowsAbove_of (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hseed : HandoverCore tr H proposer dg g ΔF T r σ (cm := cm) (βK := βK)) {d : Time} (hd : 0 ≤ d)
     (hzd : Healing.cutZ sp.toParams g ≤ d) {y : Fin sp.n}
     {i : Nat} (hi : ∀ k < i, tr.time k ≤ d) (hy : y ∈ H d)
+    (hf : 2 * (H d)ᶜ.ncard < sp.n)
     {Q : AC.Blk sp.n (List (FG.Att sp.n)) → Nat → Prop}
     (hQ : ∀ m < i, ∀ X, tr.AcceptAt y m X → ∀ a ∈ X.fgPayload, a.val ∈ H d →
       ∀ k < m, tr.SignAt a.val k a → ∀ c < k, ∀ C l O OV,
         HealedOrigin tr H g r (r + sp.k - 1) C l (tr.time c) →
-        (AC.ResultAt tr.projAC a.val c l O OV ∨ AC.OptimisticLockAt tr.projAC a.val c l O OV) →
+        ∀ z, z ∈ H (tr.time c) →
+        (AC.ResultAt tr.projAC z c l O OV ∨ AC.OptimisticLockAt tr.projAC z c l O OV) →
         Q C l) :
     Compose.RowsAbove (tr.upTo d) (H d)
       (fun D => ∃ C l, Q C l ∧ C ∈ (tr.upTo d).HonestBlocks (H d) ∧
@@ -477,17 +540,18 @@ theorem rowsAbove_of (hrun : Growing.GoldilocksRun proposer dg H tr ini)
   have hst := Trace.upTo_state tr y hi
   refine Compose.rowsAbove_iff.2 fun X hX a ha hav ⟨E, hE, hEr⟩ hh => ?_
   rw [hst] at hX hE hh
-  obtain ⟨m, hmi, hA, k, hkm, hS, D, ⟨k', hk'k, hD, hDT⟩, c, hck, C, l, O, OV, hC, hO, hDC, hCO⟩ :=
-    high_row_member hrun hnc hseed hd hzd hi hy hX ha hav hE hEr hh
+  obtain ⟨m, hmi, hA, k, hkm, hS, D, ⟨k', hk'k, hD, hDT⟩, c, hck, C, l, O, OV, hC,
+      ⟨z, hzd', hz, hO⟩, hDC, hCO⟩ :=
+    high_row_member hrun hnc hseed hd hzd hi hy hf hX ha hav hE hEr hh
   have hmd : tr.time m ≤ d := hi m hmi
   have hcd : tr.time c ≤ d := (hrun.time_mono (by omega : c ≤ m)).trans hmd
   have hk'le : ∀ q < k', tr.time q ≤ d := fun q hq => (hrun.time_mono (by omega)).trans hmd
-  have hOP := origin_mem_upTo hrun hav hcd hO
+  have hOP := origin_mem_upTo hrun hzd' hcd hO
   have hCOP := RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hOP hCO
   have hCP := Compose.anc_mem hCOP hOP
   have hDP : D ∈ (tr.upTo d).HonestBlocks (H d) :=
     ⟨a.val, hav, k', by rw [Trace.upTo_state tr a.val hk'le]; exact hD⟩
-  refine ⟨D, ⟨C, l, hQ m hmi X hA a ha hav k hkm hS c hck C l O OV hC hO, hCP,
+  refine ⟨D, ⟨C, l, hQ m hmi X hA a ha hav k hkm hS c hck C l O OV hC z hz hO, hCP,
     RunTrace.anc_upTo_of_right hrun.toLocalRun hnc hd hCP hDC⟩, ?_⟩
   have hk'st := Trace.upTo_state tr a.val hk'le
   exact Compose.isHonestSource_iff.2 ⟨a.val, hav, k', by rw [hk'st]; exact hD,
@@ -553,12 +617,12 @@ theorem seeded_rows_above_at (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hseed : HandoverCore tr H proposer dg g ΔF T r σ (cm := cm) (βK := βK)) {y : Fin sp.n}
       {i : Nat} {t : Time}
     (ht0 : 0 ≤ t) (hzt : Healing.cutZ sp.toParams g ≤ t) (hi : ∀ k < i, tr.time k ≤ t)
-    (hy : y ∈ H t) :
+    (hy : y ∈ H t) (hf : 2 * (H t)ᶜ.ncard < sp.n) :
     Compose.RowsAbove (tr.upTo t) (H t)
       (fun D => ∃ C l, HealedOrigin tr H g r (r + sp.k - 1) C l t ∧
         C ∈ (tr.upTo t).HonestBlocks (H t) ∧ Anc ((tr.upTo t).HonestBlocks (H t)) D C) y i
       (Healing.Growing.HZ tr H g + 1) :=
-  rowsAbove_of hrun hnc hseed ht0 hzt hi hy fun m hmi _ _ _ _ _ _ _ _ c _ _ _ _ _ hC _ =>
+  rowsAbove_of hrun hnc hseed ht0 hzt hi hy hf fun m hmi _ _ _ _ _ _ _ _ c _ _ _ _ _ hC _ _ _ =>
     hC.mono ((hrun.time_mono (by omega : c ≤ m)).trans (hi m hmi))
 
 private theorem high_origin_height_at (hrun : Growing.GoldilocksRun proposer dg H tr ini)
@@ -724,7 +788,7 @@ private theorem seeded_reader_F_on_chain_at (hrun : Growing.GoldilocksRun propos
   · obtain ⟨x, q, l, S, hS, hqT, -, hFS, -⟩ :=
       low_seed_held_upTo hrun hnc hseed hcv hTb ht0 hi hy htb hcall hlow
     exact onHealedChain_iff.2 ⟨S, l, .of_high (hqT.trans hTb) hS, hFS⟩
-  have hsrc := seeded_rows_above_at hrun hnc hseed ht0 (seed_cutZ_le hseed hi hcall) hi hy
+  have hsrc := seeded_rows_above_at hrun hnc hseed ht0 (seed_cutZ_le hseed hi hcall) hi hy hf
   obtain ⟨-, C, l, hC, -, hJC⟩ := high_justification_member hrun hnc ht0 hi hy hf hsrc (by omega)
   obtain ⟨-, -, hFJ, -⟩ := Goldilocks.Store.cache_invariants _ _ _ _
     (Healing.Growing.fg_reachable_at hrun ht0 hi hy)
@@ -774,7 +838,7 @@ theorem seeded_viable_of (hrun : Growing.GoldilocksRun proposer dg H tr ini) (hn
   have hΦU : (Node.frame (tr.state y i)).tree ⊆ tr.HonestBlocksAt H :=
     fun X hX => ⟨y, i, t, ht0, hi, hy, hX.1⟩
   have anc {X Y} := ProtocolBlocks.Frame.anc_tree_of_anc_U hU hΦ hΦU (B := X) (C := Y)
-  have hsrc := seeded_rows_above_at hrun hnc hseed ht0 (seed_cutZ_le hseed hi hcall) hi hy
+  have hsrc := seeded_rows_above_at hrun hnc hseed ht0 (seed_cutZ_le hseed hi hcall) hi hy hf
   have hcomp : ∀ D l, HealedOrigin tr H g r (r + sp.k - 1) D l b →
       Compatible (tr.HonestBlocksAt H) D C := fun D l hD =>
     onHealedChain_compatible hrun hnc hP (onHealedChain_iff.2 ⟨D, l, hD, .refl⟩) hC
@@ -971,7 +1035,8 @@ private theorem member_label_le (hrun : Growing.GoldilocksRun proposer dg H tr i
     {X : AC.Blk sp.n (List (FG.Att sp.n))} (hA : tr.AcceptAt y m X) {a : FG.Att sp.n}
     (hav : a.val ∈ H (tr.time m)) {k : Nat} (hkm : k < m) (hS : tr.SignAt a.val k a) {c : Nat}
     (hck : c < k) {l : Nat} {O : AC.Blk sp.n (List (FG.Att sp.n))} {OV : Set (Vote sp.n)}
-    (hO : AC.ResultAt tr.projAC a.val c l O OV ∨ AC.OptimisticLockAt tr.projAC a.val c l O OV)
+    {z : Fin sp.n} (hz : z ∈ H (tr.time c))
+    (hO : AC.ResultAt tr.projAC z c l O OV ∨ AC.OptimisticLockAt tr.projAC z c l O OV)
     {K : AC.CommitteeDict sp.n} (hK : CommitteeFacts tr H K)
     (hfK : sp.ts (s + 1 : Nat) ≤ tr.time c → tr.time c < sp.ts (s + 2 : Nat) →
       2 * (K.committee (s + 1) ∩ (H (tr.time c))ᶜ).ncard < sp.committeeSize) :
@@ -994,9 +1059,8 @@ private theorem member_label_le (hrun : Growing.GoldilocksRun proposer dg H tr i
     have h1 := (AC.ts_le_iff_le_slot sp (hrun.time_nonneg c) (l : Int)).2 (by omega)
     by_contra hl
     rcases (show l = s + 1 ∨ s + 2 ≤ l by omega) with rfl | hl2
-    · have hcm := hrun.time_mono (show c ≤ m by omega)
-      exact no_optimistic_before_held_row_at hrun hnc hK
-        hy hc hs hA hmi hav hkm hS (hrun.antitone hcm hav) hck hO (hfK h1 (by
+    · exact no_optimistic_before_held_row_at hrun hnc hK
+        hy hc hs hA hmi hav hkm hS hz hck hO (hfK h1 (by
           have h2 := (AC.ts_le_iff_le_slot sp (hrun.time_nonneg c) ((s + 2 : Nat) : Int)).not.2
             (by omega)
           exact lt_of_not_ge h2))
@@ -1055,10 +1119,10 @@ theorem seeded_vote_frame_of (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     HealedOrigin tr H g r (r + sp.k - 1) C l b ∧ l ≤ s ∧ ∃ x k e', HVoteAt tr H x k e' ∧
       e'.msg.slot ≤ s ∧ AC.VoteExtends (tr.HonestBlocksAt H) e'.msg C
   have hcall := seeded_reader_called_at hrun hseed hy hrk le_rfl
-  have hsrc := rowsAbove_of hrun hnc hseed hd (seed_cutZ_le hseed hi hcall) hi hy (Q := Q)
-    fun m hmi X hA a ha hav k hkm hS c hck C l O OV hC hO => by
+  have hsrc := rowsAbove_of hrun hnc hseed hd (seed_cutZ_le hseed hi hcall) hi hy hf (Q := Q)
+    fun m hmi X hA a ha hav k hkm hS c hck C l O OV hC z hz hO => by
       have hl := member_label_le hrun hnc hy hc hes hmi hA
-        (hrun.antitone (hrun.time_mono hmi.le) hav) hkm hS hck hO hK (fun h1 h2 => by
+        (hrun.antitone (hrun.time_mono hmi.le) hav) hkm hS hck hz hO hK (fun h1 h2 => by
           rw [← hK.hsize (s + 1)]
           exact hKB.two_in_slot (by omega) h1 h2
             ((hrun.time_mono (show c ≤ i by omega)).trans hib))

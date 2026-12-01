@@ -24,14 +24,14 @@ private theorem held_row_signed {P : Params} {A : NodeAC P} {proposer : Nat → 
     (hr : Growing.LocalRun proposer dg H sg tr ini) {y i t} (ht : 0 ≤ t)
     (hi : ∀ m < i, tr.time m ≤ t) (hy : y ∈ H t) {Z : A.Blk}
     (hZ : Z ∈ ((tr.upTo t).state y i).fg.tree) {a : FG.Att P.n} (ha : a ∈ Z.fgPayload)
-    (hav : a.val ∈ H t) : ∃ k, tr.time k ≤ t ∧ tr.SignAt a.val k a := by
+    (hav : a.val ∈ H t) : ∃ k, k < i ∧ tr.time k ≤ t ∧ tr.SignAt a.val k a := by
   rcases Compose.tree_cases (hr.upTo ht) hy hZ with rfl | ⟨m, hmi, hacc⟩
   · cases ha
   · have hmt := hi m hmi
     have hcall := ((Trace.upTo_callAt tr).1 hacc).2
     obtain ⟨k, hkm, hsign⟩ := hr.att_unforgeable y m a (hr.antitone hmt hy)
       (Or.inr ⟨Z, ⟨true, hcall⟩, ha⟩) (hr.antitone hmt hav)
-    exact ⟨k, hi k (hkm.trans hmi), hsign⟩
+    exact ⟨k, hkm.trans hmi, hi k (hkm.trans hmi), hsign⟩
 
 theorem cache_provenance {P : Params} {A : NodeAC P} {sg : A.Msg → Fin P.n}
     {fgHold : Time} (C : ACCorrectLocal A sg fgHold) (D : Data A) : CacheProvenance C D := by
@@ -57,8 +57,8 @@ theorem cache_provenance {P : Params} {A : NodeAC P} {sg : A.Msg → Fin P.n}
     obtain ⟨v, hvQ, hvH⟩ := honest
     obtain ⟨Z, hZ, a, ha, hav, haT⟩ := hv v hvQ
     have hva : a.val ∈ H t := hav ▸ hvH
-    obtain ⟨k, hkt, hsign⟩ := held_row_signed hr ht0 hi hy (hs.symm ▸ hZ) ha hva
-    obtain ⟨E, hE, hEr, hanchor⟩ := hrows a.val k a (hr.antitone hkt hva) hsign hkt
+    obtain ⟨k, hki, hkt, hsign⟩ := held_row_signed hr ht0 hi hy (hs.symm ▸ hZ) ha hva
+    obtain ⟨E, hE, hEr, hanchor⟩ := hrows a.val k a hki (hr.antitone hkt hva) hsign
       (hkt.trans htb)
     have hXH : X ∈ tr.HonestBlocksAt H := ⟨y, i, t, ht0, hi, hy, hXt⟩
     obtain rfl : X = E := hcoh.1 hXH hE (haT.symm.trans hEr.symm)
@@ -71,7 +71,7 @@ theorem cache_provenance {P : Params} {A : NodeAC P} {sg : A.Msg → Fin P.n}
 
 theorem row_provenance {P : Params} {A : NodeAC P} {sg : A.Msg → Fin P.n}
     {fgHold : Time} (C : ACCorrectLocal A sg fgHold) (D : Data A) : RowProvenance C D := by
-  intro hsource cm proposer dg H tr b hrun hnc x k a hx hs hkb
+  intro hcache hsource cm proposer dg H tr b hrun hnc x k a hx hs hkb hf hrows
   have hr := C.run.run_local hrun
   have hd := hr.time_nonneg k
   have hret := hr.upTo hd
@@ -101,7 +101,7 @@ theorem row_provenance {P : Params} {A : NodeAC P} {sg : A.Msg → Fin P.n}
   have hECU := hEC.mono hsub
   refine ⟨j, src, E, hjk, ht, hreport, hc, hE, hTE.symm, hEr, hECU, ?_⟩
   rcases hsource cm proposer dg H tr b hrun hnc x j src hxj (ht ▸ hkb) hreport with
-    hg | ⟨m, s, B, hmj, hxm, hmb, hevent, hsrcB⟩
+    hg | hsrcF | ⟨m, s, B, hmj, hxm, hmb, hevent, hsrcB⟩
   · have hcoh := Compose.Growing.honest_blocks_coherent_local hr hnc
     have hgen : P.genesisBlock A.genesisPayload ∈ tr.HonestBlocksAt H := by
       have hG := (Store.accepted_tree _ _ _ _ hR).2.2.1
@@ -112,6 +112,27 @@ theorem row_provenance {P : Params} {A : NodeAC P} {sg : A.Msg → Fin P.n}
       | refl => rfl
       | tail h hp => cases hp.2.2
     exact Or.inl (hEs ▸ rfl)
+  · have hread : HonestReadPoint tr H b x j (tr.time k) :=
+      ⟨hx, ⟨(fun m hm => (hr.time_mono hm.le).trans ht.le), ht.ge⟩, hd, hkb⟩
+    have hF := (hcache cm proposer dg H tr b hrun hnc x j (tr.time k) hread hf
+      (fun z m a hm => hrows z m a (hm.trans hjk))).1
+    have hEF := hECU.trans hsrcF
+    have hcoh := Compose.Growing.honest_blocks_coherent_local hr hnc
+    have hgen : P.genesisBlock A.genesisPayload ∈ tr.HonestBlocksAt H :=
+      hsub (Store.accepted_tree _ _ _ _ hR).2.2.1
+    rcases hF with hg | ⟨B, hevent, hFB⟩
+    · have hFmem : (tr.state x j).fg.F ∈ tr.HonestBlocksAt H := by
+        have hRj := Compose.fg_reachable hret hx j
+        rw [state j hjk.le] at hRj
+        exact ⟨x, j, tr.time k, hd, fun m hm => (hr.time_mono hm.le).trans ht.le,
+          hx, (Store.cache_invariants _ _ _ _ hRj).1⟩
+      have hFG : (tr.state x j).fg.F = P.genesisBlock A.genesisPayload :=
+        hcoh.1 hFmem hgen hg
+      rw [hFG] at hEF
+      cases hEF with
+      | refl => exact Or.inl rfl
+      | tail h hp => cases hp.2.2
+    · exact Or.inr ⟨B, hevent, hEF.trans hFB⟩
   · exact Or.inr ⟨B, ⟨x, m, s, hxm, (hr.time_mono hmj).trans ht.le, hmb, hevent⟩,
       hECU.trans hsrcB⟩
 
@@ -132,7 +153,7 @@ theorem conditional_viability {P : Params} {A : NodeAC P} {sg : A.Msg → Fin P.
       ((tr.upTo t).state y i).fg.hj := by
     apply Compose.FrameGeometry.rowsAbove_iff.2
     intro X hX a ha hav hE hh
-    obtain ⟨k, hkt, hsign⟩ := held_row_signed hr ht0 hi hy hX ha hav
+    obtain ⟨k, _, hkt, hsign⟩ := held_row_signed hr ht0 hi hy hX ha hav
     obtain ⟨E, hEU, hEr, hanchor⟩ := hrows a.val k a (hr.antitone hkt hav) hsign hkt
       (hkt.trans htb)
     obtain ⟨src, hc⟩ := hsign

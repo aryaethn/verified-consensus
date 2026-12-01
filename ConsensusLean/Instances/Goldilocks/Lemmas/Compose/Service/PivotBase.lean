@@ -396,7 +396,7 @@ and not `s` (`no_optimistic_before_held_row_of`, under the slot committee half b
 theorem vote_rows_old {proposer : Nat → Fin sp.n}
     {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Set (Fin sp.n)} {tr : GoldilocksTrace sp}
     {ini} (hrun : GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr)
+    (hnc : NoCollRun dg tr) (hf : 2 * Hᶜ.ncard < sp.n)
     {s : Nat} (hs0 : 0 < s) {y : Fin sp.n} (hy : y ∈ H) {j : Nat}
     {ℓ : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
     (hc : AC.CastAt tr.projAC y j ℓ e) (hes : e.msg.slot = s)
@@ -414,7 +414,7 @@ theorem vote_rows_old {proposer : Nat → Fin sp.n}
       hes
   refine honestRowsSourced_iff.2 fun X hX a ha hav => ?_
   obtain ⟨m, hmj, hm, k, hkm, hsg⟩ := honest_row_signed_before hrun hnc hy hX ha hav
-  obtain ⟨D, -, hDs, C, l, hC, hDC⟩ := attestation_source hrun hnc hav hsg
+  obtain ⟨D, -, hDs, C, l, hC, hDC⟩ := attestation_source hrun hnc hf hav hsg
   refine ⟨D, ⟨C, ?_, hDC⟩, hDs⟩
   have hjj : tr.projAC.time j = tr.time j := rfl
   obtain ⟨z, hz, c, hck, CV, hR | hOp⟩ := originBefore_iff.1 hC
@@ -446,7 +446,7 @@ theorem vote_fcRoot_old_of {ini} (hrun : GoldilocksRun proposer dg H tr ini) (hn
   exact fcRoot_of_rows_of hrun hnc hf hy
     (R := fun B => ∃ O, OldOrigin tr H s O ∧ Anc (tr.HonestBlocks H) B O)
     (fun _ _ hAB ⟨O, hO, hBO⟩ => ⟨O, hO, hAB.trans hBO⟩)
-    (vote_rows_old hrun hnc hs hy hc hes K hP hsize hfK hyK)
+    (vote_rows_old hrun hnc hf hs hy hc hes K hP hsize hfK hyK)
 
 end Consensus.Goldilocks.Compose
 

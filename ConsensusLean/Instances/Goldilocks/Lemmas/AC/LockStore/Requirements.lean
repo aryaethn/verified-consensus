@@ -123,19 +123,19 @@ private theorem headOK_of {U : Set (Blk sp.n FGP)} (hU : Coherent U)
   exact ⟨(hanc Φ.F (Or.inr rfl)).trans hah, hv⟩
 
 /-- The block `ac_to_fg` considers is a fast-lock candidate, or, with deep sources on and no
-fast-lock candidate, a deep candidate under the deep anchor. -/
+fast-lock candidate, a deep candidate under `getAnchor`. -/
 theorem fgSource_spec {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : Blk sp.n FGP}
     (h : fgSource sp A Φ t = some C) :
-    C ∈ toFGCandidates sp A Φ t ∨ ∃ D a, sp.deepDepth = some D ∧ deepAnchor sp A Φ t = some a ∧
-      deepest Φ (toFGCandidates sp A Φ t) = none ∧ C ∈ toFGDeepCandidates sp D a A Φ t := by
+    C ∈ toFGCandidates sp A Φ t ∨ ∃ D, sp.deepDepth = some D ∧
+      deepest Φ (toFGCandidates sp A Φ t) = none ∧
+      C ∈ toFGDeepCandidates sp D (getAnchor sp A Φ t) A Φ t := by
   unfold fgSource at h
   split at h
   · exact Or.inl (deepest_mem h).1
   · rename_i D hD
     rcases (Option.orElse_eq_some _ _ _).mp h with hf | ⟨hf, ha⟩
     · exact Or.inl (deepest_mem hf).1
-    · obtain ⟨a, ha, hc⟩ := Option.bind_eq_some_iff.mp ha
-      exact Or.inr ⟨D, a, hD, ha, hf, (deepest_mem hc).1⟩
+    · exact Or.inr ⟨D, hD, hf, (deepest_mem ha).1⟩
 
 /-- With a fast-lock candidate, `ac_to_fg` considers the deepest one, deep sources on or off. -/
 theorem fgSource_of_fast {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : Blk sp.n FGP}
@@ -145,33 +145,42 @@ theorem fgSource_of_fast {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : 
 
 /-- **The source of a block that `ac_to_fg` returns:** a viable block that is a fast-lock
 candidate, or, with deep sources on (`deepDepth = some D`) and no fast-lock candidate, a deep
-candidate at depth `D` under the deep anchor. -/
+candidate at depth `D` under `getAnchor`. -/
 theorem toFG_source {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : Blk sp.n FGP}
     (h : (acToFG sp A Φ t).2 = some C) :
     C ∈ Φ.viableTree Φ.tree ∧ (C ∈ toFGCandidates sp A Φ t ∨
-      ∃ D a, sp.deepDepth = some D ∧ deepAnchor sp A Φ t = some a ∧
-        deepest Φ (toFGCandidates sp A Φ t) = none ∧ C ∈ toFGDeepCandidates sp D a A Φ t) := by
+      ∃ D, sp.deepDepth = some D ∧ deepest Φ (toFGCandidates sp A Φ t) = none ∧
+        C ∈ toFGDeepCandidates sp D (getAnchor sp A Φ t) A Φ t) := by
   rw [acToFG_result] at h
   split at h
   · cases h
   · have hs := fgSource_spec h
-    exact ⟨hs.elim (fun hC => hC.1) (fun ⟨_, _, _, _, _, hC⟩ => hC.1), hs⟩
+    exact ⟨hs.elim (fun hC => hC.1) (fun ⟨_, _, _, hC⟩ => hC.1), hs⟩
 
-/-- A block that `ac_to_fg` returns is viable and at or below the block of a live lock. -/
-theorem toFG_source_below_lock {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}
+/-- A returned block is viable and below a live lock block, or is a deep candidate from
+the finalized tip when there is no highest live lock. -/
+theorem toFG_source_below_lock_or_finalized {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}
     {C : Blk sp.n FGP} (h : (acToFG sp A Φ t).2 = some C) :
-    C ∈ Φ.viableTree Φ.tree ∧ ∃ a ∈ liveLockBlocks sp A.locks Φ t, Φ.Anc C a := by
+    C ∈ Φ.viableTree Φ.tree ∧
+      ((∃ a ∈ liveLockBlocks sp A.locks Φ t, Φ.Anc C a) ∨
+        highestLiveLock sp A.locks Φ t = none ∧ ∃ D, sp.deepDepth = some D ∧
+          C ∈ toFGDeepCandidates sp D Φ.F A Φ t) := by
   obtain ⟨hCv, hs⟩ := toFG_source h
   refine ⟨hCv, ?_⟩
-  rcases hs with ⟨-, l, hl, hlb, -⟩ | ⟨D, a, -, ha, -, hC⟩
-  · exact ⟨C, ⟨hCv.1, l, hl, hlb⟩, Relation.ReflTransGen.refl⟩
-  · exact ⟨a, (deepest_mem ha).1, hC.2.1⟩
+  rcases hs with ⟨-, l, hl, hlb, -⟩ | ⟨D, hD, -, hC⟩
+  · exact Or.inl ⟨C, ⟨hCv.1, l, hl, hlb⟩, Relation.ReflTransGen.refl⟩
+  · cases ha : highestLiveLock sp A.locks Φ t with
+    | none =>
+      exact Or.inr ⟨rfl, D, hD, by simpa only [getAnchor, ha, Option.getD_none] using hC⟩
+    | some a =>
+      exact Or.inl ⟨a, (deepest_mem ha).1,
+        by simpa only [getAnchor, ha, Option.getD_some] using hC.2.1⟩
 
 /-- With deep sources off, a block that `ac_to_fg` returns is a fast-lock candidate. -/
 theorem toFG_candidate {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}
     {C : Blk sp.n FGP} (hD : sp.deepDepth = none) (h : (acToFG sp A Φ t).2 = some C) :
     C ∈ toFGCandidates sp A Φ t := by
-  rcases (toFG_source h).2 with hC | ⟨_, _, hD', _⟩
+  rcases (toFG_source h).2 with hC | ⟨_, hD', _⟩
   · exact hC
   · rw [hD] at hD'; cases hD'
 

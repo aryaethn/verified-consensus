@@ -32,10 +32,12 @@ comparability: it holds of every Goldilocks run, by the handlers alone.
   and the lock functions only move locks back (`AC.locks_move_back`). `AC.lock_provenanceU` does
   not tie an update's locks to its result, so both facts come from one induction over the cuts
   of the node (`good_state`), which follows each AC handler (`Good`, `Down`).
-* Every FG source at a cut within `b` is at or below a live lock block, so on the chain of the
-  origins within `b` (`source_on_chain_upTo`); every honest attestation signed at a cut within
-  `b` names the entry of its source's state, an ancestor of the source (`row_on_chain_upTo`); every
-  `Σ.F` and `Σ.J` is genesis or an entry with a target quorum (`cache_quorum`). -/
+* Every FG source at a cut within `b` is at or below a live lock block or the reporter's
+  finalized block. A cut-indexed induction traces the finalized case through its cache quorum
+  and strictly earlier signed rows to origins within `b` (`source_on_chain_upTo`); every honest
+  attestation signed at a cut within `b` names the entry of its source's state, an ancestor of
+  the source (`row_on_chain_upTo`). Every `Σ.F` and `Σ.J` is genesis or an entry with a target
+  quorum (`cache_quorum`); this provenance requires an honest member in each quorum. -/
 
 namespace Consensus.Goldilocks.Compose
 
@@ -584,50 +586,163 @@ theorem lock_origin {ini} (hrun : GoldilocksRun proposer dg H tr ini)
       ∃ C, OriginBefore tr H C l.slot i ∧ Anc (tr.HonestBlocks H) L C :=
   (good_state hrun hnc hy i).2
 
-/-- **Every FG source at a cut within `b` is on the chain of the origins within `b`**: it is at or
-below a live lock block (a fast-lock candidate is one; a deep candidate is below the deep anchor,
-the deepest live lock block). -/
+/-- An ancestor of an actual AC origin strictly before the cut, or genesis. -/
+private def Before (i : Nat) (B : AC.Blk sp.n (List (FG.Att sp.n))) : Prop :=
+  B.root = sp.genesisRoot ∨ ∃ C s, OriginBefore tr H C s i ∧ Anc (tr.HonestBlocks H) B C
+
+private theorem before_mono {i j : Nat} {B : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hij : i ≤ j) (h : Before (tr := tr) (H := H) i B) : Before (tr := tr) (H := H) j B := by
+  rcases h with hg | ⟨C, s, hC, hBC⟩
+  · exact Or.inl hg
+  · obtain ⟨x, hx, k, hk, CV, ho⟩ := originBefore_iff.1 hC
+    exact Or.inr ⟨C, s, originBefore_iff.2 ⟨x, hx, k, lt_of_lt_of_le hk hij, CV, ho⟩, hBC⟩
+
+private theorem before_anc {ini} (hrun : GoldilocksRun proposer dg H tr ini)
+    (hnc : NoCollRun dg tr) {i : Nat} {A B : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hA : A ∈ tr.HonestBlocks H) (hAB : Anc (tr.HonestBlocks H) A B)
+    (hB : Before (tr := tr) (H := H) i B) : Before (tr := tr) (H := H) i A :=
+  chain_of_anc (honest_coherent hrun hnc) (honest_genesis_anc hrun hA).1 hA hAB hB
+
+/-- Cache quorums refer to earlier signed rows; sources use the cache at their cut, and rows
+use the source at the preceding cut. This order also covers finalized fallback sources. -/
+private theorem provenance_at {ini} (hrun : GoldilocksRun proposer dg H tr ini)
+    (hnc : NoCollRun dg tr) (hf : 2 * Hᶜ.ncard < sp.n) (i : Nat) :
+    (∀ y ∈ H, Before (tr := tr) (H := H) i (tr.state y i).fg.F ∧
+      Before (tr := tr) (H := H) i (tr.state y i).fg.J) ∧
+    (∀ y ∈ H, ∀ ℓ C, AC.ToFGAt tr.projAC y i ℓ C → Before (tr := tr) (H := H) i C) ∧
+    (∀ x ∈ H, ∀ a, tr.SignAt x i a →
+      ∃ E ∈ tr.HonestBlocks H, E.root = a.T ∧ Before (tr := tr) (H := H) i E) := by
+  induction i using Nat.strong_induction_on with
+  | h i ih =>
+    have hcaches : ∀ y ∈ H, Before (tr := tr) (H := H) i (tr.state y i).fg.F ∧
+        Before (tr := tr) (H := H) i (tr.state y i).fg.J := by
+      intro y hy
+      have hfg := fg_projection_from
+        (fun y _ => requirements_from sp (hrun.vstart y)) hrun.genesis_root_ok hrun.toLocalRun hnc
+      have hst : tr.projFG.store y i = (tr.state y i).fg := by
+        simp only [FGTrace.store, projFG_state hrun.toLocalRun hy i]
+      have hsub : (tr.state y i).fg.tree ⊆ tr.HonestBlocks H := fun X hX => ⟨y, hy, i, hX⟩
+      have hX : ∀ X ∈ ({(tr.state y i).fg.J, (tr.state y i).fg.F} :
+          Set (AC.Blk sp.n (List (FG.Att sp.n)))), X ∈ (tr.state y i).fg.tree →
+          Before (tr := tr) (H := H) i X := by
+        intro X hXJF hXt
+        rcases cache_quorum (fg_reachable hrun.toLocalRun hy i) X hXJF with hg | ⟨Q, hQ, hQv⟩
+        · exact Or.inl hg
+        have hv : ∃ v ∈ Q, v ∈ H := by
+          by_contra hno
+          simp only [not_exists, not_and] at hno
+          have hHc : (Q : Set (Fin sp.n)).ncard ≤ Hᶜ.ncard :=
+            Set.ncard_le_ncard (fun v hv => hno v hv) (Set.toFinite _)
+          rw [Set.ncard_coe_finset] at hHc
+          have hq : sp.toParams.fg.q = (2 * sp.n + 2) / 3 := rfl
+          omega
+        obtain ⟨v, hvQ, hvH⟩ := hv
+        obtain ⟨Z, hZ, a, ha, rfl, haT⟩ := hQv v hvQ
+        rcases Store.tree_accepted hfg hy (hst ▸ hZ) with rfl | ⟨k, hki, hk⟩
+        · simp [Params.genesisBlock] at ha
+        obtain ⟨j, hjk, hsign⟩ := hrun.att_unforgeable y hy k a
+          (Or.inr ⟨Z, ⟨true, projFG_callAt.1 hk⟩, ha⟩) hvH
+        obtain ⟨E, hE, hEr, hEc⟩ := (ih j (by omega)).2.2 a.val hvH a hsign
+        obtain rfl : X = E := (honest_coherent hrun hnc).1 (hsub hXt) hE
+          (haT.symm.trans hEr.symm)
+        exact before_mono (by omega) hEc
+      obtain ⟨hFt, hJt, -⟩ := Store.cache_invariants _ _ _ _ (fg_reachable hrun.toLocalRun hy i)
+      exact ⟨hX _ (Or.inr rfl) hFt, hX _ (Or.inl rfl) hJt⟩
+    refine ⟨hcaches, ?_, ?_⟩
+    · intro y hy ℓ C h
+      obtain ⟨hpc, -, hC⟩ := h
+      obtain ⟨hΦ, hΦU⟩ := AC.frameIn_of_callAt (ac_run hrun hnc) hy hpc
+      rw [projAC_state hrun.toLocalRun hy i] at hC
+      obtain ⟨hCv, hs⟩ := AC.toFG_source_below_lock_or_finalized hC
+      rcases hs with ⟨a, ha, hCa⟩ | ⟨-, D, -, hdeep⟩
+      · obtain ⟨l₀, hl₀, B, hB, hBr, -, rfl⟩ := AC.mem_liveLockBlocks hΦ ha
+        have hva := (AC.viableAncestor_anc hΦ hB).2
+        obtain ⟨L, hL, hLr, C', hC', hLC'⟩ := lock_origin hrun hnc hy i l₀ hl₀
+        obtain rfl : B = L := (honest_coherent hrun hnc).1 (hΦU hB) ⟨y, hy, i, hL⟩
+          (hBr.trans hLr.symm)
+        exact Or.inr ⟨C', _, hC', ((hCa.mono hΦU).trans (hva.mono hΦU)).trans hLC'⟩
+      · obtain rfl : C = ℓ.frame.F := Anc.antisymm hΦ.coherent hdeep.2.1 hCv.2.1
+        rw [(hrun.cutLaw y hy i _ (projAC_callAt.mp hpc)).1]
+        exact (hcaches y hy).1
+    · intro x hx a h
+      obtain ⟨src, hc⟩ := h
+      obtain ⟨j, rfl, ℓ, hcj, hcall, -, hsrc, hfg⟩ := attest_source hrun.toLocalRun hx hc
+      have hpc : tr.projAC.CallAt x j ℓ := projAC_callAt.2 hcj
+      have hch := (ih j (by omega)).2.1 x hx ℓ src
+        ⟨hpc, hcall, by rw [projAC_state hrun.toLocalRun hx j]; exact hsrc⟩
+      have hsrcT : src ∈ (tr.state x (j + 1)).fg.tree := by
+        have h' := (AC.toFG_source hsrc).1.1
+        rw [(hrun.cutLaw x hx j _ hcj).1] at h'
+        rw [hfg]
+        exact h'.1
+      obtain ⟨⟨E, hE, hEr, hEsrc, -, hETh⟩, -, -⟩ :=
+        Store.entry_state_of_source _ _ _ _ (fg_reachable hrun.toLocalRun hx (j + 1)) src hsrcT
+      have haT : a.T = E.root := by
+        rw [createAtt_T (hrun.cutLaw x hx (j + 1) _ hc).1, ← hEr, hETh, hEr]
+      have hsub : (tr.state x (j + 1)).fg.tree ⊆ tr.HonestBlocks H := fun X hX => ⟨x, hx, j + 1, hX⟩
+      exact ⟨E, hsub hE, haT.symm,
+        before_mono (Nat.le_succ j) (before_anc hrun hnc (hsub hE) (hEsrc.mono hsub) hch)⟩
+
+private theorem before_within {i : Nat} {B : AC.Blk sp.n (List (FG.Att sp.n))}
+    (h : Before (tr := tr) (H := H) i B) {b : Time} (hi : ∀ k < i, tr.time k ≤ b) :
+    OnOriginChainWithin tr H B b := by
+  rcases h with hg | ⟨C, s, hC, hBC⟩
+  · exact onOriginChainWithin_iff.2 (Or.inl hg)
+  · exact onOriginChainWithin_iff.2 (Or.inr ⟨C, s, hC.within hi, hBC⟩)
+
+/-- An FG source lies below an AC origin at an earlier cut. Genesis can be returned only
+through a live lock, which supplies its origin directly. -/
+theorem source_origin_before {ini} (hrun : GoldilocksRun proposer dg H tr ini)
+    (hnc : NoCollRun dg tr) (hf : 2 * Hᶜ.ncard < sp.n)
+    {y : Fin sp.n} (hy : y ∈ H) {i : Nat} {ℓ : ACLabel (goldilocksNode sp)}
+    {C : AC.Blk sp.n (List (FG.Att sp.n))} (h : AC.ToFGAt tr.projAC y i ℓ C) :
+    ∃ B s, OriginBefore tr H B s i ∧ Anc (tr.HonestBlocks H) C B := by
+  rcases (provenance_at hrun hnc hf i).2.1 y hy ℓ C h with hg | ho
+  · obtain ⟨hΦ, hΦU⟩ := AC.frameIn_of_callAt (ac_run hrun hnc) hy h.1
+    have hret := h.2.2
+    rw [projAC_state hrun.toLocalRun hy i] at hret
+    rcases (AC.toFG_source hret).2 with ⟨-, l, hl, hlr, -⟩ | ⟨D, -, -, hd⟩
+    · obtain ⟨l₀, hl₀, B, hB, hBr, -, rfl⟩ := hl
+      obtain ⟨L, hL, hLr, E, hE, hLE⟩ := lock_origin hrun hnc hy i l₀ hl₀
+      have hCB : ℓ.frame.Anc C B := by
+        have he : C = ℓ.frame.viableAncestor B := hΦ.coherent.1
+          (AC.toFG_source hret).1.1 (AC.viableAncestor_anc hΦ hB).1 hlr.symm
+        rw [he]
+        exact (AC.viableAncestor_anc hΦ hB).2
+      obtain rfl : B = L := (honest_coherent hrun hnc).1 (hΦU hB) ⟨y, hy, i, hL⟩
+        (hBr.trans hLr.symm)
+      exact ⟨E, _, hE, (hCB.mono hΦU).trans hLE⟩
+    · exact (hd.2.2.1 hg).elim
+  · exact ho
+
+/-- **Every FG source is on the chain of the origins within `b`**, with an honest member
+in every FG quorum. A finalized fallback is traced through an earlier signed row. -/
 theorem source_on_chain_upTo {ini} (hrun : GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr)
+    (hnc : NoCollRun dg tr) (hf : 2 * Hᶜ.ncard < sp.n)
     {y : Fin sp.n} (hy : y ∈ H) {i : Nat} {b : Time} (hi : ∀ k < i, tr.time k ≤ b)
     {ℓ : ACLabel (goldilocksNode sp)} {C : AC.Blk sp.n (List (FG.Att sp.n))}
-    (h : AC.ToFGAt tr.projAC y i ℓ C) : OnOriginChainWithin tr H C b := by
-  obtain ⟨hpc, -, hC⟩ := h
-  obtain ⟨hΦ, hΦU⟩ := AC.frameIn_of_callAt (ac_run hrun hnc) hy hpc
-  rw [projAC_state hrun.toLocalRun hy i] at hC
-  obtain ⟨-, a, ha, hCa⟩ := AC.toFG_source_below_lock hC
-  obtain ⟨l₀, hl₀, B, hB, hBr, -, rfl⟩ := AC.mem_liveLockBlocks hΦ ha
-  have hva := (AC.viableAncestor_anc hΦ hB).2
-  obtain ⟨L, hL, hLr, C', hC', hLC'⟩ := lock_origin hrun hnc hy i l₀ hl₀
-  obtain rfl : B = L := (honest_coherent hrun hnc).1 (hΦU hB) ⟨y, hy, i, hL⟩ (hBr.trans hLr.symm)
-  exact onOriginChainWithin_iff.2
-    (Or.inr ⟨C', _, hC'.within hi, ((hCa.mono hΦU).trans (hva.mono hΦU)).trans hLC'⟩)
+    (h : AC.ToFGAt tr.projAC y i ℓ C) : OnOriginChainWithin tr H C b :=
+  before_within ((provenance_at hrun hnc hf i).2.1 y hy ℓ C h) hi
 
 /-- **Every honest attestation signed at a cut within `b` names a block on the chain of the origins
 within `b`**: an honest attestation's height pair names the entry of its source's state, an
 ancestor of the source. -/
 theorem row_on_chain_upTo {ini} (hrun : GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr)
+    (hnc : NoCollRun dg tr) (hf : 2 * Hᶜ.ncard < sp.n)
     {x : Fin sp.n} (hx : x ∈ H) {k : Nat} {a : FG.Att sp.n} (h : tr.SignAt x k a) {b : Time}
     (hk : ∀ k' < k, tr.time k' ≤ b) :
     ∃ E ∈ tr.HonestBlocks H, E.root = a.T ∧ OnOriginChainWithin tr H E b := by
-  obtain ⟨src, hc⟩ := h
-  obtain ⟨j, rfl, ℓ, hcj, hcall, -, hsrc, hfg⟩ := attest_source hrun.toLocalRun hx hc
-  have hpc : tr.projAC.CallAt x j ℓ := projAC_callAt.2 hcj
-  have hch := source_on_chain_upTo hrun hnc hx (fun k' hk' => hk k' (by omega))
-    ⟨hpc, hcall, by rw [projAC_state hrun.toLocalRun hx j]; exact hsrc⟩
-  have hsrcT : src ∈ (tr.state x (j + 1)).fg.tree := by
-    have h' := (AC.toFG_source_below_lock hsrc).1.1
-    rw [(hrun.cutLaw x hx j _ hcj).1] at h'
-    rw [hfg]
-    exact h'.1
-  obtain ⟨⟨E, hE, hEr, hEsrc, -, hETh⟩, -, -⟩ :=
-    Store.entry_state_of_source _ _ _ _ (fg_reachable hrun.toLocalRun hx (j + 1)) src hsrcT
-  have haT : a.T = E.root := by
-    rw [createAtt_T (hrun.cutLaw x hx (j + 1) _ hc).1, ← hEr, hETh, hEr]
-  have hsub : (tr.state x (j + 1)).fg.tree ⊆ tr.HonestBlocks H := fun X hX => ⟨x, hx, j + 1, hX⟩
-  exact ⟨E, hsub hE, haT.symm,
-    OnOriginChainWithin.of_anc hrun hnc (hsub hE) (hEsrc.mono hsub) hch⟩
+  obtain ⟨E, hE, hEr, hEc⟩ := (provenance_at hrun hnc hf k).2.2 x hx a h
+  exact ⟨E, hE, hEr, before_within hEc hk⟩
+
+/-- **Both FG caches are on the chain of the origins within `b`**, by quorum provenance. -/
+theorem caches_on_chain_of_two {ini} (hrun : GoldilocksRun proposer dg H tr ini)
+    (hnc : NoCollRun dg tr) (hf : 2 * Hᶜ.ncard < sp.n)
+    {y : Fin sp.n} (hy : y ∈ H) {i : Nat} {b : Time} (hi : ∀ k < i, tr.time k ≤ b) :
+    OnOriginChainWithin tr H (tr.state y i).fg.F b ∧
+      OnOriginChainWithin tr H (tr.state y i).fg.J b := by
+  have h := (provenance_at hrun hnc hf i).1 y hy
+  exact ⟨before_within h.1 hi, before_within h.2 hi⟩
 
 end Consensus.Goldilocks.Compose
 

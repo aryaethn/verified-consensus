@@ -60,7 +60,7 @@ private theorem held_origin_viable_of {ini} (hrun : GoldilocksRun proposer dg H 
     rw [honestRowsSourced_iff]
     intro X hX a ha hav
     obtain ⟨m, hm, -, k, hk, hsg⟩ := honest_row_signed_before hrun hnc hy hX ha hav
-    obtain ⟨D, -, hDs, C, l, hC, hDC⟩ := attestation_source hrun hnc hav hsg
+    obtain ⟨D, -, hDs, C, l, hC, hDC⟩ := attestation_source hrun hnc hf hav hsg
     obtain ⟨z, hz, k', hk', CV, h⟩ := originBefore_iff.1 hC
     exact ⟨D, ⟨C, ⟨l, originBefore_iff.2 ⟨z, hz, k', by omega, CV, h⟩⟩, hDC⟩, hDs⟩
   obtain ⟨hGG, hGB⟩ := below_tips_compatible hU (Q := fun C => ∃ l, OriginBefore tr H C l i)

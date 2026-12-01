@@ -44,9 +44,9 @@ theorem toFG_live_fast_lock {z : Fin sp.n} {r : Nat} {ell : ACLabel (goldilocksN
   obtain ⟨-, -, h⟩ := hto
   obtain ⟨hCv, hs⟩ := AC.toFG_source h
   refine ⟨hCv.1, ?_⟩
-  rcases hs with hC | ⟨D, a, hD, ha, hn, hC⟩
+  rcases hs with hC | ⟨D, hD, hn, hC⟩
   · exact Or.inl hC.2
-  · exact Or.inr ⟨D, a, hD, hn, ha, hC⟩
+  · exact Or.inr ⟨D, hD, hn, hC⟩
 
 end Consensus.Goldilocks.Obligations
 

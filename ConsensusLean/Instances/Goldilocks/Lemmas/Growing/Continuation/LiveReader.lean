@@ -68,7 +68,8 @@ theorem seeded_reader_old
     (hlab : ∀ m < i, ∀ X, tr.AcceptAt y m X → ∀ a ∈ X.fgPayload, a.val ∈ H t →
       ∀ k < m, tr.SignAt a.val k a → ∀ c < k, ∀ C l O OV,
         HealedOrigin tr H g r (r + sp.k - 1) C l (tr.time c) →
-        (AC.ResultAt tr.projAC a.val c l O OV ∨ AC.OptimisticLockAt tr.projAC a.val c l O OV) →
+        ∀ z, z ∈ H (tr.time c) →
+        (AC.ResultAt tr.projAC z c l O OV ∨ AC.OptimisticLockAt tr.projAC z c l O OV) →
         l + 1 ≤ s) :
     (∃ O, SeededOld tr H g r b s O ∧
         Anc (tr.HonestBlocksAt H) (tr.state y i).fg.F O) ∧
@@ -91,11 +92,11 @@ theorem seeded_reader_old
   have hzt : Healing.cutZ sp.toParams g ≤ t := by
     have := ts_le_ts (sp := sp) (show r ≤ r + sp.k by omega)
     linarith [Healing.cutZ_le sp g, hS.seed.timing.2.2]
-  have hsrc := rowsAbove_of hrun hnc hS.seed.toHandoverCore ht0 hzt hi hy
+  have hsrc := rowsAbove_of hrun hnc hS.seed.toHandoverCore ht0 hzt hi hy hf
     (Q := fun C _ => ∃ O, SeededOld tr H g r b s O ∧ Anc (tr.HonestBlocksAt H) C O)
-    fun m hm X hX a ha hav k hkm hsg c hck C l O OV hC hO => by
+    fun m hm X hX a ha hav k hkm hsg c hck C l O OV hC z hz hO => by
       have hct' : tr.time c ≤ t := (hrun.time_mono (show c ≤ m by omega)).trans (hi m hm)
-      exact old_cover hrun hnc hC (hlab m hm X hX a ha hav k hkm hsg c hck C l O OV hC hO)
+      exact old_cover hrun hnc hC (hlab m hm X hX a ha hav k hkm hsg c hck C l O OV hC z hz hO)
         (by linarith) (hct'.trans htb)
   set G : AC.Blk sp.n (List (FG.Att sp.n)) → Prop := fun D => ∃ C l,
     (∃ O, SeededOld tr H g r b s O ∧ Anc (tr.HonestBlocksAt H) C O) ∧

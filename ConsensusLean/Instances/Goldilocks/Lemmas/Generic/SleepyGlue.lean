@@ -20,13 +20,23 @@ theorem frames_from_sources {fgHold : Time} (C : ACCorrectLocal A sg fgHold) (D 
     FramesFromSources C D := by
   intro hcache hrow hviable hsource cm proposer dg H tr b hrun hnc hpop y i t hr
   have hlocal := C.run.run_local hrun
+  have hsBefore : ∀ n, SourcedRowsBefore D tr H b n := by
+    intro n
+    induction n using Nat.strong_induction_on with
+    | h n ih =>
+      intro x k a hkn hx ha hkb
+      have hread : HonestReadPoint tr H b x k (tr.time k) :=
+        ⟨hx, ⟨(fun q hq => hlocal.time_mono hq.le), le_rfl⟩,
+          hlocal.time_nonneg k, hkb⟩
+      obtain ⟨j, src, E, _, _, _, _, hE, hroot, _, _, hanchor⟩ :=
+        hrow hcache hsource cm proposer dg H tr b hrun hnc x k a hx ha hkb
+          (hpop x k (tr.time k) hread) (ih k hkn)
+      exact ⟨E, ⟨x, k, tr.time k, hlocal.time_nonneg k,
+        fun q hq => hlocal.time_mono hq.le, hx, hE⟩, hroot, hanchor⟩
   have hs : SourcedRows D tr H b t := by
     intro x k a hx ha _ hkb
-    obtain ⟨j, src, E, _, _, _, _, hE, hroot, _, _, hanchor⟩ :=
-      hrow hsource cm proposer dg H tr b hrun hnc x k a hx ha hkb
-    exact ⟨E, ⟨x, k, tr.time k, hlocal.time_nonneg k,
-      fun q hq => hlocal.time_mono hq.le, hx, hE⟩, hroot, hanchor⟩
-  obtain ⟨hF, hJ⟩ := hcache cm proposer dg H tr b hrun hnc y i t hr (hpop y i t hr) hs
+    exact hsBefore (k + 1) x k a (Nat.lt_succ_self k) hx ha hkb
+  obtain ⟨hF, hJ⟩ := hcache cm proposer dg H tr b hrun hnc y i t hr (hpop y i t hr) (hsBefore i)
   exact ⟨hF, hJ, hviable cm proposer dg H tr b hrun hnc y i t hr (hpop y i t hr) hs⟩
 
 open Shape Blocks

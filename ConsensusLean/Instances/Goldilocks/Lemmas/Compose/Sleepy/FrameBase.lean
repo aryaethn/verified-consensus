@@ -182,25 +182,20 @@ theorem honest_source_entry {ini} (hrun : GoldilocksRun proposer dg H tr ini)
   exact FrameGeometry.isHonestSource_iff.2 (isHonestSource_iff.1 hD)
 
 /-- **An honest attestation names the entry of its source**, a block of the signer's tree below
-an origin whose event precedes the signing (the source is a live fast lock block,
-`lock_origin`). -/
+an origin whose event precedes the signing. A live lock supplies its origin directly; a finalized
+fallback uses cache quorum provenance through strictly earlier signed rows. -/
 theorem attestation_source {ini} (hrun : GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr)
+    (hnc : NoCollRun dg tr) (hf : 2 * Hᶜ.ncard < sp.n)
     {x : Fin sp.n} (hx : x ∈ H) {k : Nat} {a : FG.Att sp.n} (h : tr.SignAt x k a) :
     ∃ D ∈ tr.HonestBlocks H, IsHonestSource tr H D a.T ∧
       ∃ C l, OriginBefore tr H C l k ∧ Anc (tr.HonestBlocks H) D C := by
   obtain ⟨src, hcall⟩ := h
-  obtain ⟨j, rfl, ℓ, hcj, -, -, hC, hfg⟩ := attest_source hrun.toLocalRun hx hcall
-  rw [(hrun.cutLaw x hx j _ hcj).1] at hC
-  have hΦ : FrameOK (Node.frame (tr.state x j)) :=
-    Store.frame_realization _ _ _ _ (fg_reachable hrun.toLocalRun hx j)
-  -- the source is in the viable tree, at or below the viable ancestor of a stored lock block
-  obtain ⟨hsv, a, ha, hsa⟩ := AC.toFG_source_below_lock (sp := sp) hC
-  obtain ⟨l₀, hl₀, B, hB, hBr, -, rfl⟩ := AC.mem_liveLockBlocks hΦ ha
-  obtain ⟨-, hVB⟩ := AC.viableAncestor_anc hΦ hB
-  obtain ⟨L, hL, hLr, C, hCo, hLC⟩ := lock_origin hrun hnc hx j l₀ hl₀
-  obtain rfl : L = B :=
-    (projFG_localRun hrun hnc).coherent.1 ⟨x, hx, j, hL⟩ ⟨x, hx, j, hB.1⟩ (hLr.trans hBr.symm)
+  obtain ⟨j, rfl, ℓ, hcj, hcl, -, hC, hfg⟩ := attest_source hrun.toLocalRun hx hcall
+  have hto : AC.ToFGAt tr.projAC x j ℓ src :=
+    ⟨projAC_callAt.2 hcj, hcl, by rw [projAC_state hrun.toLocalRun hx j]; exact hC⟩
+  obtain ⟨C, s, hCo, hsrcC⟩ := source_origin_before hrun hnc hf hx hto
+  have hsv := (AC.toFG_source hC).1
+  rw [(hrun.cutLaw x hx j _ hcj).1] at hsv
   -- the attestation names the entry of the source's state
   have hatt := (hrun.cutLaw x hx (j + 1) _ hcall).1
   have hT := createAtt_T hatt
@@ -210,10 +205,9 @@ theorem attestation_source {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     Store.entry_state_of_source _ _ _ _ (fg_reachable hrun.toLocalRun hx (j + 1)) _ hst
   rw [← hEr, hET] at hT
   obtain ⟨z, hz, c, hc, CV, ho⟩ := originBefore_iff.1 hCo
-  exact ⟨_, ⟨x, hx, j, hsv.1.1⟩, ⟨x, hx, j + 1, hst, hT.symm⟩, C, l₀.slot,
+  exact ⟨_, ⟨x, hx, j, hsv.1.1⟩, ⟨x, hx, j + 1, hst, hT.symm⟩, C, s,
     originBefore_iff.2 ⟨z, hz, c, by omega, CV, ho⟩,
-    (Anc.mono (T := tr.HonestBlocks H) (fun _ hZ => ⟨x, hx, j, hZ.1⟩) (hsa.trans hVB)).trans
-      hLC⟩
+    hsrcC⟩
 
 end Consensus.Goldilocks.Compose
 

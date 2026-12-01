@@ -14,65 +14,12 @@ static lemma on the prefix through one time:
 
 * `record_origin_at` (state read at `t`, the node honest at `t`): the record names a block of the
   node's tree that is genesis or an origin within `b ≥ t`;
-* `source_on_chain_at` (the node honest at its cut): every FG source is on the chain of the
-  origins within `b`;
+* `source_on_chain_at` (the node honest at its cut, `2 f_b < n`): every FG source is on the chain
+  of the origins within `b`, tracing a finalized fallback through strictly earlier signed rows;
 * `caches_on_chain_at` (state read at `t`, the node honest at `t`, `2 f_t < n`): `Σ.F` and `Σ.J`
   are on the chain of the origins within `b ≥ t`. The quorum count is charged at the reading time
   `t`: a target quorum has a member honest at `t` (`f_t < n/2 < q`), whose attestation, signed
   before `t`, is honest. -/
-
-namespace Consensus.Goldilocks.Compose
-
-open AC (ACParams Vote Payload)
-
-variable {sp : ACParams}
-  {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Set (Fin sp.n)}
-  {tr : GoldilocksTrace sp} {proposer : Nat → Fin sp.n}
-
-/-- With `2 f < n`, a quorum has an honest member (`f < n/2 < q`).
-Kept for a downstream consumer. -/
-theorem honest_of_quorum_two (hf : 2 * Hᶜ.ncard < sp.n) {Q : Finset (Fin sp.n)}
-    (hQ : sp.toParams.fg.q ≤ Q.card) : ∃ v ∈ Q, v ∈ H := by
-  by_contra hno
-  simp only [not_exists, not_and] at hno
-  have hHc : (Q : Set (Fin sp.n)).ncard ≤ Hᶜ.ncard :=
-    Set.ncard_le_ncard (fun v hv => hno v hv) (Set.toFinite _)
-  rw [Set.ncard_coe_finset] at hHc
-  have hq : sp.toParams.fg.q = (2 * sp.n + 2) / 3 := rfl
-  omega
-
-/-- **The honest `Σ.F` and `Σ.J` at a cut within `b` are on the chain of the origins within `b`**,
-with the count `2 f < n` in place of a slot count. -/
-private theorem caches_on_chain_of_two {ini} (hrun : GoldilocksRun proposer dg H tr ini)
-    (hnc : NoCollRun dg tr)
-    (hf : 2 * Hᶜ.ncard < sp.n) {y : Fin sp.n} (hy : y ∈ H) {i : Nat} {b : Time}
-    (hi : ∀ k < i, tr.time k ≤ b) :
-    OnOriginChainWithin tr H (tr.state y i).fg.F b ∧
-      OnOriginChainWithin tr H (tr.state y i).fg.J b := by
-  have hfg := projFG_localRun hrun hnc
-  have hst : tr.projFG.store y i = (tr.state y i).fg := by
-    simp only [FGTrace.store, projFG_state hrun.toLocalRun hy i]
-  have hsub : (tr.state y i).fg.tree ⊆ tr.HonestBlocks H := fun X hX => ⟨y, hy, i, hX⟩
-  have hX : ∀ X ∈ ({(tr.state y i).fg.J, (tr.state y i).fg.F} :
-      Set (AC.Blk sp.n (List (FG.Att sp.n)))), X ∈ (tr.state y i).fg.tree →
-      OnOriginChainWithin tr H X b := by
-    intro X hXJF hXt
-    rcases cache_quorum (fg_reachable hrun.toLocalRun hy i) X hXJF with hg | ⟨Q, hQ, hQv⟩
-    · exact onOriginChainWithin_iff.2 (Or.inl hg)
-    obtain ⟨v, hvQ, hvH⟩ := honest_of_quorum_two hf hQ
-    obtain ⟨Z, hZ, a, ha, rfl, haT⟩ := hQv v hvQ
-    rcases Store.tree_accepted hfg hy (hst ▸ hZ) with rfl | ⟨k, hki, hk⟩
-    · simp [Params.genesisBlock] at ha
-    obtain ⟨j, hjk, hsign⟩ := hrun.att_unforgeable y hy k a
-      (Or.inr ⟨Z, ⟨true, projFG_callAt.1 hk⟩, ha⟩) hvH
-    obtain ⟨E, hE, hEr, hEc⟩ :=
-      row_on_chain_upTo hrun hnc hvH hsign fun k' hk' => hi k' (by omega)
-    obtain rfl : X = E := (honest_coherent hrun hnc).1 (hsub hXt) hE (haT.symm.trans hEr.symm)
-    exact hEc
-  obtain ⟨hFt, hJt, -⟩ := Store.cache_invariants _ _ _ _ (fg_reachable hrun.toLocalRun hy i)
-  exact ⟨hX _ (Or.inr rfl) hFt, hX _ (Or.inl rfl) hJt⟩
-
-end Consensus.Goldilocks.Compose
 
 namespace Consensus.Goldilocks.Compose.Growing
 
@@ -112,17 +59,39 @@ theorem record_origin_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr in
 whose earlier cuts are at times `≤ b`. -/
 theorem source_on_chain_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr)
-    {y : Fin sp.n} {i : Nat} {b : Time} (hy : y ∈ H (tr.time i)) (hi : ∀ k < i, tr.time k ≤ b)
+    {y : Fin sp.n} {i : Nat} {b : Time} (hf : 2 * (H b)ᶜ.ncard < sp.n) (hb : 0 ≤ b)
+    (hy : y ∈ H (tr.time i)) (hi : ∀ k < i, tr.time k ≤ b)
     {ℓ : ACLabel (goldilocksNode sp)} {C : AC.Blk sp.n (List (FG.Att sp.n))}
     (h : AC.ToFGAt tr.projAC y i ℓ C) : OnOriginChainWithin tr H C b := by
-  have hd := hrun.time_nonneg i
+  let d := min (tr.time i) b
+  have hd : 0 ≤ d := le_min (hrun.time_nonneg i) hb
+  have hdi : d ≤ tr.time i := min_le_left _ _
+  have hid : ∀ k < i, tr.time k ≤ d := fun k hk =>
+    le_min (hrun.time_mono hk.le) (hi k hk)
+  have hfd : 2 * (H d)ᶜ.ncard < sp.n := by
+    have hn : (H d)ᶜ.ncard ≤ (H b)ᶜ.ncard := Set.ncard_le_ncard
+      (Set.compl_subset_compl.mpr (hrun.antitone (min_le_right _ _))) (Set.toFinite _)
+    omega
   obtain ⟨hc, hcall, hC⟩ := h
-  have h' : AC.ToFGAt (tr.upTo (tr.time i)).projAC y i ℓ C := by
-    rw [RunTrace.upTo_projAC]
-    exact ⟨(Trace.upTo_callAt_of_le _ le_rfl).2 hc, hcall, by
-      rw [projAC_upTo_state hrun le_rfl]; exact hC⟩
-  exact onOriginChainWithin_of_upTo hrun hd
-    (Compose.source_on_chain_upTo (hrun.upTo hd) (hnc.upTo _) hy hi h')
+  obtain ⟨hΦ, hΦU⟩ := frameIn_at hrun hnc hy hc
+  rw [projAC_state_at hrun hy] at hC
+  obtain ⟨hCv, hs⟩ := AC.toFG_source_below_lock_or_finalized hC
+  rcases hs with ⟨a, ha, hCa⟩ | ⟨-, D, -, hdeep⟩
+  · obtain ⟨l₀, hl₀, B, hB, hBr, -, rfl⟩ := AC.mem_liveLockBlocks hΦ ha
+    have hva := (AC.viableAncestor_anc hΦ hB).2
+    obtain ⟨L, hL, hLr, C', hC', hLC'⟩ := lock_write_at hrun hnc hd hid
+      (hrun.antitone hdi hy) l₀ hl₀
+    obtain rfl : B = L := (honestBlocksAt_coherent hrun hnc).1 (hΦU hB)
+      ⟨y, i, d, hd, hid, hrun.antitone hdi hy, hL⟩ (hBr.trans hLr.symm)
+    obtain ⟨E, hE, hC'E⟩ := hC'.below_origin hrun hnc
+    exact onOriginChainWithin_iff.2 (Or.inr ⟨E, l₀.slot, hE.mono (min_le_right _ _),
+      ((hCa.mono hΦU).trans (hva.mono hΦU)).trans (hLC'.trans hC'E)⟩)
+  · obtain rfl : C = ℓ.frame.F := Anc.antisymm hΦ.coherent hdeep.2.1 hCv.2.1
+    rw [(hrun.cutLaw y i _ (projAC_callAt.mp hc) hy).1]
+    have hcache := Compose.caches_on_chain_of_two (hrun.upTo hd) (hnc.upTo _) hfd
+      (hrun.antitone hdi hy) (b := b) hi
+    rw [Trace.upTo_state tr y hid] at hcache
+    exact onOriginChainWithin_of_upTo hrun hd hcache.1
 
 /-- **`Σ.F` and `Σ.J` are on the chain of the origins within `b`**: the state of `y` before cut
 `i`, read at `t ∈ [0, b]` at or after every earlier cut, with `y` honest at `t` and `2 f_t < n`

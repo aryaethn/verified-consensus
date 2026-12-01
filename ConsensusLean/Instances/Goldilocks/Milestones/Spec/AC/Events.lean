@@ -110,9 +110,9 @@ def ToFGAt (tr : GTrace sp FGP) (x : Fin sp.n) (i : Nat) (ℓ : ACLabel (goldilo
 /-- A fallback source when no fast-lock candidate is available. -/
 def FallbackSourceAt (sp : ACParams) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
     (C : Blk sp.n FGP) : Prop :=
-  ∃ D a, sp.deepDepth = some D ∧
+  ∃ D, sp.deepDepth = some D ∧
     deepest Φ (toFGCandidates sp A Φ t) = none ∧
-    deepAnchor sp A Φ t = some a ∧ C ∈ toFGDeepCandidates sp D a A Φ t
+    C ∈ toFGDeepCandidates sp D (getAnchor sp A Φ t) A Φ t
 
 /-- `ac_proposal` at cut `i` of `x` returns a proposal with payload `p`. -/
 def ProposalAt (tr : GTrace sp FGP) (x : Fin sp.n) (i : Nat)

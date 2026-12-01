@@ -56,7 +56,7 @@ theorem goldilocksOutputProvenance_iff :
             Anc (tr.HonestBlocksAt H) (confirmedRead tr y i t) (tr.state y i).fg.F) := by
   rfl
 
-/-- A report's source is an ancestor of a same-reporter event, possibly at the same cut. -/
+/-- A report's source is genesis, below its finalized tip, or below a same-reporter event. -/
 def GoldilocksSourceProvenance (sign : Fin sp.n → Time → Bool := fun _ _ => true)
     (G : Nat := 0) :
     Prop :=
@@ -64,19 +64,23 @@ def GoldilocksSourceProvenance (sign : Fin sp.n → Time → Bool := fun _ _ => 
     (goldilocksRunInterface sp sign G).Run cm proposer dg H tr →
       Compose.NoCollRun dg tr →
     ∀ y i B, y ∈ H (tr.time i) → tr.time i ≤ b → ReportAt tr y i B →
-    B.root = sp.genesisRoot ∨ ∃ k s B', k ≤ i ∧ y ∈ H (tr.time k) ∧ tr.time k ≤ b ∧
-      (goldilocksEvents sp).ConfirmedEvent tr y k s B' ∧ Anc (tr.HonestBlocksAt H) B B'
+    B.root = sp.genesisRoot ∨
+      Anc (tr.HonestBlocksAt H) B (tr.state y i).fg.F ∨
+      ∃ k s B', k ≤ i ∧ y ∈ H (tr.time k) ∧ tr.time k ≤ b ∧
+        (goldilocksEvents sp).ConfirmedEvent tr y k s B' ∧ Anc (tr.HonestBlocksAt H) B B'
 
-/-- The source-provenance obligation retains the reporter and source ancestry. -/
+/-- Source provenance retains the reporter and ancestry, with the finalized floor. -/
 theorem goldilocksSourceProvenance_iff :
     GoldilocksSourceProvenance (sp := sp) sign G ↔
       ∀ cm proposer dg H tr b,
         (goldilocksRunInterface sp sign G).Run cm proposer dg H tr →
           Compose.NoCollRun dg tr →
         ∀ y i B, y ∈ H (tr.time i) → tr.time i ≤ b → ReportAt tr y i B →
-        B.root = sp.genesisRoot ∨ ∃ k s B', k ≤ i ∧ y ∈ H (tr.time k) ∧ tr.time k ≤ b ∧
-          (goldilocksEvents sp).ConfirmedEvent tr y k s B' ∧
-            Anc (tr.HonestBlocksAt H) B B' := by
+        B.root = sp.genesisRoot ∨
+          Anc (tr.HonestBlocksAt H) B (tr.state y i).fg.F ∨
+          ∃ k s B', k ≤ i ∧ y ∈ H (tr.time k) ∧ tr.time k ≤ b ∧
+            (goldilocksEvents sp).ConfirmedEvent tr y k s B' ∧
+              Anc (tr.HonestBlocksAt H) B B' := by
   rfl
 
 /-- Numerical data and the concrete finite sleepy service; no local correctness supplier is

@@ -11,8 +11,8 @@ public section
 
 /-! # Outage under growing faults: sources and the sourced rows
 
-* `source_compatible_at` (SRC): an FG source of a node honest at its call is the viable ancestor
-  of a stored live lock block, so it is compatible with `B` when the stored locks are.
+* `source_compatible_at` (SRC): an FG source of a node honest at its call is below a stored
+  live lock block or finalized tip, so it is compatible with `B` when those are.
 * `rows_sourced_by`: the attestations of the tree at cut `n` of a node honest at a time `t` after
   every cut before `n`, by validators honest at `t`, are sourced (`HonestRowsSourcedBy`) by blocks
   compatible with `B` when the sources at the earlier cuts of nodes honest then are. The attester
@@ -31,21 +31,27 @@ variable {sp : ACParams}
   {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Time → Set (Fin sp.n)}
   {tr : GoldilocksTrace sp} {proposer : Nat → Fin sp.n}
 
-/-- **(SRC)**: an FG source at a cut `k` of a node honest then is compatible with `B` when every
-lock stored at `k` names a held block compatible with `B`. -/
+/-- **(SRC)**: an FG source at a cut `k` of a node honest then is compatible with `B` when
+the finalized tip and every stored lock block are compatible with `B`. -/
 theorem source_compatible_at {ini}
     (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
     (hnc : NoCollRun dg tr) {y : Fin sp.n} {k : Nat} (hy : y ∈ H (tr.time k))
     {B : AC.Blk sp.n (List (FG.Att sp.n))}
     (hlocks : ∀ l ∈ (tr.state y k).ac.locks, ∃ L ∈ (tr.state y k).fg.tree, L.root = l.block ∧
       Compatible (tr.HonestBlocksAt H) L B)
+    (hfinal : Compatible (tr.HonestBlocksAt H) (tr.state y k).fg.F B)
     {ℓ : ACLabel (goldilocksNode sp)} {C : AC.Blk sp.n (List (FG.Att sp.n))}
     (h : AC.ToFGAt tr.projAC y k ℓ C) : Compatible (tr.HonestBlocksAt H) C B := by
   have hU := honestBlocksAt_coherent hrun hnc
   obtain ⟨hpc, -, hC⟩ := h
   obtain ⟨hΦ, hΦU⟩ := frameIn_at hrun hnc hy hpc
   rw [projAC_state_at hrun hy] at hC
-  obtain ⟨-, a, ha, hCa⟩ := AC.toFG_source_below_lock hC
+  obtain ⟨-, hs⟩ := AC.toFG_source_below_lock_or_finalized hC
+  rcases hs with ⟨a, ha, hCa⟩ | ⟨-, D, -, hdeep⟩
+  swap
+  · have hCF := hdeep.2.1.mono hΦU
+    rw [(hrun.cutLaw y k _ (projAC_callAt.mp hpc) hy).1] at hCF
+    exact compatible_of_anc_left hU hCF hfinal
   obtain ⟨l₀, hl₀, B₀, hB₀, hB₀r, -, rfl⟩ := AC.mem_liveLockBlocks hΦ ha
   obtain ⟨-, hva⟩ := AC.viableAncestor_anc hΦ hB₀
   obtain ⟨L, hL, hLr, hLB⟩ := hlocks l₀ hl₀
@@ -84,7 +90,7 @@ theorem rows_sourced_by {ini}
   have hto : AC.ToFGAt tr.projAC a.val j ℓ src :=
     ⟨projAC_callAt.2 hcj, hcl, by rw [projAC_state_at hrun hav']; exact hC⟩
   have hst' : src ∈ (tr.state a.val (j + 1)).fg.tree := by
-    have h' := (AC.toFG_source_below_lock hC).1.1
+    have h' := (AC.toFG_source hC).1.1
     rw [hfr] at h'
     rw [hfg]
     exact h'.1

@@ -7,6 +7,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Heal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.FinalWindowDefs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Retention.Rows
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.DeepQuarantine
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.ProposalMembers
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Healthy.HighReports
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
@@ -16,6 +17,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Provenance
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.High
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Quorum
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ConsumeBase
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -192,9 +194,36 @@ theorem crossed_parents_above_upTo_at {g ΔF a b : Time}
       (Healing.Growing.store_anc_of_honest_anc_at hrun hnc ht hle hy hCPr hPrk)
     rw [Healing.Growing.σ_eq_honest_at hrun hnc hk0 hleR hz ht hle hy hCz hCk] at hlt
     omega
-  -- the report sits at or below the block of a live lock, fast or slow (a fast-lock candidate,
-  -- or a deep source under the deep anchor)
-  obtain ⟨-, A, ⟨hAt, l, hl, hlA⟩, hCA⟩ := AC.toFG_source_below_lock hto.2.2
+  obtain ⟨_, hlock | ⟨_, D, _, hdeep⟩⟩ := AC.toFG_source_below_lock_or_finalized hto.2.2
+  swap
+  · have hCF : Anc (tr.HonestBlocksAt H) C ell.frame.F := hdeep.2.1.mono
+      (Compose.Growing.frameIn_at hrun hnc hz hto.1).2
+    have hFe : ell.frame.F = (tr.state z r).fg.F := by
+      rw [Compose.Growing.frame_of_projAC_at hrun hz hto.1, Node.frame_eq, Store.toFrame_F]
+    rw [hFe] at hCF
+    obtain ⟨hpH, i, ell₂, dd, pay, hci, hcall, hdd, hti, hpar, _⟩ := hP
+    change tr.time i = sp.ts s at hti
+    have hpi : proposer s ∈ H (tr.time i) := hrun.antitone (by
+      rw [hti]; exact le_add_of_nonneg_right hΔ.le) hpH
+    have ha0 : 0 ≤ a := by
+      linarith [Healing.lt_cutZ sp g, AC.gbar_nonneg g, hp.cutZ_lt_reset_at]
+    have haR : a ≤ Healing.drainTime sp a := by
+      have ha' : a < sp.ts ((sp.slot a : Int) + 1) := not_le.1 fun h => by
+        have := (AC.ts_le_iff_le_slot sp ha0 _).1 h
+        omega
+      apply ha'.le.trans
+      rw [Healing.drainTime_eq]
+      exact (AC.ts_le_iff sp).2 (by push_cast; omega)
+    have hFQ := hp.finalized_below_later_proposal_head_at hz (haR.trans hR) hpi
+      (by linarith) hci hcall hdd hti (hti ▸ hsb) (by linarith)
+    obtain ⟨hPhiP, hPhiPU⟩ := Compose.Growing.frameIn_at hrun hnc hpi hci
+    obtain ⟨hst', hsQ⟩ := Compose.acProposal_start_anc_head hPhiP hdd
+    have hQt : dd.head ∈ ell₂.frame.tree := by
+      rcases eq_or_ne dd.start dd.head with he | he
+      · exact he ▸ hst'
+      · exact (Anc.mem hsQ he).2
+    exact ⟨dd.head, hPhiPU hQt, hpar, hCF.trans hFQ⟩
+  obtain ⟨A, ⟨hAt, l, hl, hlA⟩, hCA⟩ := hlock
   obtain ⟨l₀, hl₀, B, hB, hBr, hlive', rfl⟩ := hl
   have hU' := RunTrace.honestBlocks_upTo_subset hrun.time_mono (H := H) hk0
   have hr := (Compose.goldilocks_ac_projection_from (hrun.upTo hk0) (hnc.upTo _)).localRun

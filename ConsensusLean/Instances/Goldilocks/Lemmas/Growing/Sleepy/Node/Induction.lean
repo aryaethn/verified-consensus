@@ -134,7 +134,7 @@ theorem sleepy_invariant_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr
     fun y i t ht0 hi htb hy => record_origin_at hrun hnc ht0 hi htb hy,
     fun y i t ht0 hi htb hy => caches_on_chain_at hrun hnc ht0 hi htb hy (hB.two t ht0 htb),
     fun y i t ht0 hi htb hy l hl => ?_,
-    fun y i hy hi ℓ C h => source_on_chain_at hrun hnc hy hi h,
+    fun y i hy hi ℓ C h => source_on_chain_at hrun hnc (hB.two b hb le_rfl) hb hy hi h,
     fun y i t ht0 hi htb hy C s hC hCt => held_origin_viable_read hrun hnc ht0 hi hy
       (hB.two t ht0 htb) (fun C₁ s₁ C₂ s₂ h₁ h₂ => hcomp C₁ s₁ C₂ s₂ (h₁.mono htb) (h₂.mono htb))
       (fun C' s' hC' => hcomp C s C' s' hC (hC'.within fun k hk => (hi k hk).trans htb)) hCt⟩

@@ -148,7 +148,8 @@ private theorem rows_compatible_at {ini} (hrun : Growing.GoldilocksRun proposer 
     simpa using (AC.slot_arithmetic sp (s + 1)).1 2 (by omega)
   refine honestRowsSourced_iff.2 fun X hX a ha hav => ?_
   obtain ⟨m, hm, -, ks, hksm, hsg⟩ := Compose.honest_row_signed_before hr hnc' hy hX ha hav
-  obtain ⟨D, -, hDs, C, l, hCo, hDC⟩ := Compose.attestation_source hr hnc' hav hsg
+  obtain ⟨D, -, hDs, C, l, hCo, hDC⟩ :=
+    Compose.attestation_source hr hnc' (hB.two _ hd hb) hav hsg
   refine ⟨D, ?_, hDs⟩
   have hDC' := hDC.mono hsub
   have hks : ∀ k < ks, tr.time k ≤ b := fun k hk =>

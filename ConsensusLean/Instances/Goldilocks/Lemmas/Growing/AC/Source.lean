@@ -27,9 +27,9 @@ private theorem source_age_const (sp : ACParams)
       sp.slot (tr.time i) ≤ s' + 2 ∧ Anc U C B') ∨
     FallbackSourceAt sp (tr.state x i) ℓ.frame (tr.time i) C := by
   obtain ⟨hc, -, hC⟩ := hto
-  obtain ⟨-, hfast | ⟨D, a, hD, ha, hnf, hdeep⟩⟩ := toFG_source hC
+  obtain ⟨-, hfast | ⟨D, hD, hnf, hdeep⟩⟩ := toFG_source hC
   rotate_left
-  · exact Or.inr ⟨D, a, hD, hnf, ha, hdeep⟩
+  · exact Or.inr ⟨D, hD, hnf, hdeep⟩
   left
   obtain ⟨hCv, l, hl, hlb, hlf, hls⟩ := hfast
   obtain ⟨l₀, hl₀, B₀, hB₀, hB₀r, -, rfl⟩ := hl
@@ -70,12 +70,12 @@ theorem source_age (sp : ACParams) : SourceAge sp := by
   rcases source_age_const sp
       (hr.upTo (hr.time_nonneg i)) τ x i ℓ C hx
       ((upTo_toFGAt hr.time_mono).mpr ⟨le_rfl, hto⟩) hslot with
-    ⟨j, hji, s, B, CV, hfl, ht, hs, hanc⟩ | ⟨D, a, hD, hnf, ha, hdeep⟩
+    ⟨j, hji, s, B, CV, hfl, ht, hs, hanc⟩ | ⟨D, hD, hnf, hdeep⟩
   · exact Or.inl ⟨j, hji, s, B, CV, (upTo_fastLockAt hr.time_mono).mp hfl |>.2, ht, hs, hanc⟩
   · have hst : (tr.upTo (tr.time i)).state x i = tr.state x i :=
       Trace.upTo_state tr x fun k hk => hr.time_mono hk.le
-    rw [hst, Trace.upTo_time] at hnf ha hdeep
-    exact Or.inr ⟨D, a, hD, hnf, ha, hdeep⟩
+    rw [hst, Trace.upTo_time] at hnf hdeep
+    exact Or.inr ⟨D, hD, hnf, hdeep⟩
 
 end Consensus.Goldilocks.AC.Growing
 
