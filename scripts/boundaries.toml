@@ -1656,7 +1656,8 @@ proved_milestone_modules = ["ConsensusLean.ProtocolBlocks.Proofs.FGSafety.Main",
                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability.Main",
                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs.PaymentNonInterference.Main",
                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs.NextProposalFullAvailable.Main",
-                            "ConsensusLean.Instances.EpbsGoldilocks.Proofs.LaterProposalRejectsUnavailableFull.Main"]
+                            "ConsensusLean.Instances.EpbsGoldilocks.Proofs.LaterProposalRejectsUnavailableFull.Main",
+                            "ConsensusLean.Instances.EpbsGoldilocks.Proofs.WaitingNoReleaseNoCharge.Main"]
 # Extra targets built by step 1 next to the default targets.
 extra_build_targets = ["ConsensusLeanTest", "Solution", "CheckFixtures", "CheckDeclsTest", "check-decls", "axiom-audit",
                        "spec-surface", "Challenge"]

@@ -13,6 +13,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.LaterProposalRejectsUnavailableFull.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.NextProposalFullAvailable.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.PaymentNonInterference.Main
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.WaitingNoReleaseNoCharge.Main
 
 @[expose] public section
 
@@ -223,5 +224,8 @@ info: 'Consensus.EpbsGoldilocks.laterProposalRejectsUnavailableFull' depends on 
  Quot.sound]
 -/
 #guard_msgs in #print axioms Consensus.EpbsGoldilocks.laterProposalRejectsUnavailableFull
+
+/-- info: 'Consensus.EpbsGoldilocks.waiting_no_release_no_charge' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Consensus.EpbsGoldilocks.waiting_no_release_no_charge
 
 end
