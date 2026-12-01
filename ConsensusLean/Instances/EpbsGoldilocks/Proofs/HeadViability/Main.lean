@@ -34,12 +34,12 @@ inductive RefinedHead (Φ : Frame n) (anchor : Node) (slot : Nat)
     (heads : Declaration n Node) (ptc : PtcDeclaration n) (votes : Declaration n Node)
     (domain : Node → Prop) (held : Envelope n → Prop) : Beacon n → Status → Node → Prop where
   | stop {B initial status} : B ∈ Φ.tree →
-      (initial = .pending → status = chooseStatus Φ anchor slot B heads ptc domain held id) →
+      (initial = .pending → status = chooseStatus Φ anchor slot B heads ptc domain held id votes) →
       (initial ≠ .pending → status = initial) →
       (∀ C, ¬ Followable Φ slot votes domain B status C) →
       RefinedHead Φ anchor slot heads ptc votes domain held B initial ⟨B.root, status⟩
   | descend {B C initial status tip} : B ∈ Φ.tree →
-      (initial = .pending → status = chooseStatus Φ anchor slot B heads ptc domain held id) →
+      (initial = .pending → status = chooseStatus Φ anchor slot B heads ptc domain held id votes) →
       (initial ≠ .pending → status = initial) →
       Followable Φ slot votes domain B status C →
       (∀ D, Followable Φ slot votes domain B status D →
@@ -88,8 +88,8 @@ private theorem headWalk_refined {Φ : Frame n} (hΦ : FrameOK Φ) (a : Node) (s
     have hpos := (Set.ncard_pos hfin).2 ⟨B, hB, le_rfl⟩
     omega
   | succ k ih =>
-    let status := if i = .pending then chooseStatus Φ a s B H P dom held id else i
-    have hp (hi : i = .pending) : status = chooseStatus Φ a s B H P dom held id := ite_eq_left hi
+    let status := if i = .pending then chooseStatus Φ a s B H P dom held id V else i
+    have hp (hi : i = .pending) : status = chooseStatus Φ a s B H P dom held id V := ite_eq_left hi
     have hn (hi : i ≠ .pending) : status = i := ite_eq_right hi
     unfold headWalk
     change (RefinedHead Φ a s H P V dom held B i

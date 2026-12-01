@@ -47,6 +47,9 @@ unsupported entries add no support, and undeclared late packets are not merged.
 At ingress, ignore wrong-slot or unbacked declaration entries and intersect
 declared support with the surviving held entries; do not reject the beacon.
 Support requires a target in the current frame no later than its vote slot.
+A HEAD target in the vote's own slot must be PENDING to supply support,
+whether received directly or declared by a proposer. Other same-slot statuses
+remain held for participation and equivocation counting.
 PTC YES also needs the exact signed envelope; NO needs the beacon and digest.
 Count each held signer once regardless of how many roots it named. A direct
 positive needs an unambiguous resolved ballot on the exact target.
@@ -54,10 +57,14 @@ positive needs an unambiguous resolved ballot on the exact target.
 \section{Fork choice}
 Start at the justified refined anchor, keep any already crossed edge, and
 split a reached beacon before descending into binding children. At $s+1$,
-choose FULL only if viable, its exact verified envelope and matching local sample are held, and direct
-PTC YES votes on the exact slot, root and digest strictly exceed half the
-counted PTC participants. This is the same for self and external builds.
-Tie, silence, or missing envelope gives EMPTY, which needs no quorum. From
+both in-domain status children are eligible without a quorum; FULL requires
+the exact verified envelope and matching local sample. If neither is eligible,
+stop at PENDING. Take a sole eligible child. If both are eligible, take the
+higher HEAD subtree score, counting equivocations on both sides. Only a tie
+uses the strict PTC YES majority, including for self-builds;
+without that majority the tie goes to EMPTY. Use the same HEAD batch as beacon
+descent: the previous batch for proposal and HEAD, the current batch for the
+PTC scratch walk, and the current batch for output from the support cutoff. From
 $s+2$ on, do not read the origin tally. Take the sole viable status child if
 there is one. When both are viable take FULL if the anchor extends FULL, or
 if its subtree's score strictly exceeds both half the participants and the

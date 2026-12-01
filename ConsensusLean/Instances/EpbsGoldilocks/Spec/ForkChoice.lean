@@ -57,10 +57,18 @@ open Classical in
 /-- An origin has no status choice yet. Later splits never reread the origin's votes. -/
 noncomputable def chooseStatus (Φ : Frame n) (anchor : Node) (slot : Nat) (B : Beacon n)
     (heads : Declaration n Node) (ptc : PtcDeclaration n) (viable : Node → Prop)
-    (signed : Envelope n → Prop) (digest : Nat → Nat) : Status :=
+    (signed : Envelope n → Prop) (digest : Nat → Nat)
+    (votes : Declaration n Node := heads) : Status :=
   if slot ≤ B.slot then .pending
-  else if (if slot = B.slot + 1 then ForkChoice.directSplit B ptc viable signed digest
-    else ForkChoice.selectsFull Φ anchor heads B viable) then .full else .empty
+  else if slot = B.slot + 1 then
+    let F : Node := ⟨B.root, .full⟩
+    let E : Node := ⟨B.root, .empty⟩
+    let f := votes.score (Extends Φ F) true
+    let e := votes.score (Extends Φ E) true
+    if viable F ∧ FullHeld signed digest B then
+      if ¬viable E ∨ e < f ∨ (e = f ∧ directMajority B ptc) then .full else .empty
+    else if viable E then .empty else .pending
+  else if ForkChoice.selectsFull Φ anchor heads B viable then .full else .empty
 
 open Classical in
 /-- Start at the justified refined anchor, splitting each previous beacon before considering
@@ -72,7 +80,7 @@ noncomputable def headWalk (Φ : Frame n) (anchor : Node) (slot : Nat) (heads : 
     (digest : Nat → Nat) : Nat → Beacon n → Status → Node
   | fuel, B, initial =>
     let status := if initial = .pending then
-      chooseStatus Φ anchor slot B heads ptc domain signed digest
+      chooseStatus Φ anchor slot B heads ptc domain signed digest beaconVotes
       else initial
     let here : Node := ⟨B.root, status⟩
     match fuel with

@@ -97,7 +97,8 @@ noncomputable def targetStamp (x : Node) : Goldilocks.AC.ETime :=
 
 open Classical in
 noncomputable def headStamp (Φ : Frame n) (v : HeadVote n) : Goldilocks.AC.ETime :=
-  if ∃ B ∈ Φ.tree, B.root = v.target.root ∧ B.slot ≤ v.slot then A.targetStamp v.target else ⊤
+  if ∃ B ∈ Φ.tree, B.root = v.target.root ∧ B.slot ≤ v.slot ∧
+      (B.slot = v.slot → v.target.status = .pending) then A.targetStamp v.target else ⊤
 
 noncomputable def ptcStamp (Φ : Frame n) (v : PtcVote n) :=
   let bound := fun (B : Beacon n) => B ∈ Φ.tree ∧ B.root = v.target.root ∧ B.slot ≤ v.slot ∧

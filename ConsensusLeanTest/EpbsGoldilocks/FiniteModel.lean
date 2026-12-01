@@ -78,7 +78,9 @@ theorem extFull_chooseStatus (anchor : Node) :
     chooseStatus Φ anchor 2 B emptyDecl ptc (fun _ => True) signed id = .full := by
   have h1 : (2 ≤ B.slot) = False := eq_false (by decide)
   have h2 : (2 = B.slot + 1) = True := eq_true rfl
-  simp only [chooseStatus, h1, h2, extFull_directSplit, ↓reduceIte]
+  have zero (p : Node → Prop) : emptyDecl.score p true = 0 := by
+    simp [emptyDecl, Declaration.score]
+  simp [chooseStatus, h1, h2, extFull_directSplit.2.1, extFull_directSplit.2.2, zero]
 
 /-- `C` binds `B` FULL, and `B` binds genesis EMPTY. -/
 theorem C_binds_full : ChildBinds B C .full := ⟨rfl, by decide, rfl⟩

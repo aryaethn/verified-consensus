@@ -116,6 +116,7 @@ takes EMPTY at slot 2, and the slot-2 carrier `C` (root 2) with the 100 signatur
 evidence charges the builder once on the canonical chain `(B, EMPTY), (C, PENDING)`. -/
 theorem empty_without_fast_hop (Φ : Frame 100) (anchor : Node) (heads : Declaration 100 Node)
     (viable : Node → Prop) (signed : Envelope 100 → Prop) (digest : Nat → Nat)
+    (hEmpty : viable ⟨1, .empty⟩)
     (opening : Fin 100 → Int) :
     let B := beacon 100 1 1 0 1 7 (value := 5)
     let C := beacon 100 2 2 0 0 0 (parent := some 1)
@@ -127,7 +128,7 @@ theorem empty_without_fast_hop (Φ : Frame 100) (anchor : Node) (heads : Declara
       [(B, .empty), (C, .pending)]
     releaseSignal B univ (fun _ => True) votes.held ∧
       paymentCount 100 ≤ (exactSigners B univ (fun _ => True) votes.held).card ∧
-      chooseStatus Φ anchor 2 B heads ptc viable signed digest = .empty ∧
+      chooseStatus Φ anchor 2 B heads ptc viable signed digest ⟨∅, ∅⟩ = .empty ∧
       L.spent = {B.acPayload.bid} ∧ L.balance 1 = opening 1 - 5 ∧
       L.balance 0 = opening 0 + 5 := by
   intro B C votes ptc evidence L
@@ -135,12 +136,11 @@ theorem empty_without_fast_hop (Φ : Frame 100) (anchor : Node) (heads : Declara
     simp only [votes]
     rw [exactSigners_castDecl B 1 rfl]
     decide
-  have hnosplit : ¬ ForkChoice.directSplit B ptc viable signed digest := by
-    rintro ⟨-, -, hmaj⟩
-    revert hmaj
+  have hnosplit : ¬ directMajority B ptc := by
     simp only [directMajority, B, beacon, castDecl_participants, castDecl_score_dec, ptc]
     decide
   have hslot : B.slot = 1 := rfl
+  have he : viable ⟨B.root, .empty⟩ := hEmpty
   have hpay : B.slot < C.slot ∧ C.slot ≤ B.slot + 2 ∧ (univ : Finset (Fin 100)).Nonempty ∧
       ∃ e ∈ evidence C.root, e.root = B.root ∧
         paymentCount (univ : Finset (Fin 100)).card ≤
@@ -153,7 +153,7 @@ theorem empty_without_fast_hop (Φ : Frame 100) (anchor : Node) (heads : Declara
     simp only [L, ledgerFold, List.foldl, hpay]
     rfl
   refine ⟨⟨univ_nonempty, by rw [hcount]; decide⟩, by rw [hcount]; decide,
-    by simp [chooseStatus, hslot, hnosplit], ?_⟩
+    by simp [chooseStatus, hslot, hnosplit, he, Declaration.score], ?_⟩
   rw [hL]
   simp [Ledger.pay, B, beacon]
 

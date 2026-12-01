@@ -26,7 +26,7 @@ theorem empty_tie_refined_viable :
   · apply RefinedHead.stop
     · exact Set.mem_insert g _
     · intro _
-      simp [chooseStatus, ForkChoice.directSplit, directMajority, g, noPtc,
+      simp [chooseStatus, directMajority, g, noHeads, noPtc,
         Declaration.participants, Declaration.score]
     · exact fun h => (h rfl).elim
     · intro C hC

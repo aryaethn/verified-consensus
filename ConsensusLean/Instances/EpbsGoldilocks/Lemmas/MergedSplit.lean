@@ -53,22 +53,21 @@ theorem mergedRead_append_late (sp : Goldilocks.AC.ACParams) (s : Nat)
 /-- The split observes the envelope store only through the presence of a signed exact
 binding. For later splits it does not inspect the PTC declaration or the envelope store. -/
 theorem chooseStatus_congr_held (Φ : Frame n) (anchor : Node) (s : Nat) (B : Beacon n)
-    (heads : Declaration n Node) (ptc : PtcDeclaration n) (viable : Node → Prop)
+    (heads votes : Declaration n Node) (ptc : PtcDeclaration n) (viable : Node → Prop)
     {signed signed' : Envelope n → Prop} {digest digest' : Nat → Nat}
     (h : FullHeld signed digest B ↔ FullHeld signed' digest' B) :
-    chooseStatus Φ anchor s B heads ptc viable signed digest =
-      chooseStatus Φ anchor s B heads ptc viable signed' digest' := by
+    chooseStatus Φ anchor s B heads ptc viable signed digest votes =
+      chooseStatus Φ anchor s B heads ptc viable signed' digest' votes := by
   classical
-  have hSplit : ForkChoice.directSplit B ptc viable signed digest ↔
-      ForkChoice.directSplit B ptc viable signed' digest' := by
-    simp only [ForkChoice.directSplit, h]
-  simp only [chooseStatus]
-  split
-  · rfl
-  · refine @ite_cond_congr _ _ _ _ (@instDecidableIte _ _ _ _
-      (Classical.propDecidable _) (Classical.propDecidable _)) _ _ ?_
-    exact congrArg (fun p => if s = B.slot + 1 then p
-        else ForkChoice.selectsFull Φ anchor heads B viable) (propext hSplit)
+  simp only [chooseStatus, h]
+
+/-- A selected FULL child lies in the walk domain, regardless of which batch or tie decided it. -/
+theorem chooseStatus_full_mem_domain {Φ : Frame n} {a s B heads ptc dom signed digest votes}
+    (h : chooseStatus Φ a s B heads ptc dom signed digest votes = .full) : dom ⟨B.root, .full⟩ := by
+  classical
+  by_contra hn
+  simp [chooseStatus, ForkChoice.selectsFull, hn] at h
+  split_ifs at h
 
 open Classical in
 /-- Even with wildcard credit, every FULL scorer is faulty if honest signers neither

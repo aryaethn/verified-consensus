@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.AC
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
 
 @[expose] public section
 
@@ -657,13 +658,11 @@ theorem headWalk_full {Φ : Frame n} {anchor : Node} {slot : Nat} {heads : Decla
         dom ⟨(headWalk Φ anchor slot heads ptc bv dom signed digest fuel B init).root, .full⟩ := by
   classical
   have here : ∀ (B : Beacon n) init, (if init = .pending then
-      chooseStatus Φ anchor slot B heads ptc dom signed digest else init) = .full →
+      chooseStatus Φ anchor slot B heads ptc dom signed digest bv else init) = .full →
       init = .full ∨ dom ⟨B.root, .full⟩ := by
     intro B init h
     split at h
-    · right
-      unfold chooseStatus at h
-      split_ifs at h with h1 h2 h3 h4 <;> first | exact h3.1 | exact h4.1
+    · exact Or.inr (chooseStatus_full_mem_domain h)
     · exact Or.inl h
   intro fuel
   induction fuel with
@@ -674,12 +673,12 @@ theorem headWalk_full {Φ : Frame n} {anchor : Node} {slot : Nat} {heads : Decla
     dsimp only at h ⊢
     by_cases hc : ∃ C, (C ∈ Φ.tree ∧ dom ⟨C.root, .pending⟩ ∧
         ChildBinds B C (if init = .pending then
-          chooseStatus Φ anchor slot B heads ptc dom signed digest else init) ∧
+          chooseStatus Φ anchor slot B heads ptc dom signed digest bv else init) ∧
         (B ∉ Φ.viableHeads ∨ C.slot = slot ∨
           bv.participants.card < 2 * bv.score (Extends Φ ⟨C.root, .pending⟩) true)) ∧
         ∀ D, (D ∈ Φ.tree ∧ dom ⟨D.root, .pending⟩ ∧
           ChildBinds B D (if init = .pending then
-            chooseStatus Φ anchor slot B heads ptc dom signed digest else init) ∧
+            chooseStatus Φ anchor slot B heads ptc dom signed digest bv else init) ∧
           (B ∉ Φ.viableHeads ∨ D.slot = slot ∨
             bv.participants.card < 2 * bv.score (Extends Φ ⟨D.root, .pending⟩) true)) →
           bv.score (Extends Φ ⟨D.root, .pending⟩) true <

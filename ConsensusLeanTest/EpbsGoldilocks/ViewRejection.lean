@@ -137,6 +137,23 @@ def beacon (n root slot : Nat) (proposer builder : Fin n) (digest : Nat)
 /-- The frame holding the beacon `B` alone, with no viable head. -/
 def single (B : Beacon n) : Frame n := ⟨{B}, B, ∅⟩
 
+/-- An origin status ballot remains held but cannot supply support even when its target
+has arrived. A proposer cannot turn it into support by declaring it resolved. -/
+theorem origin_status_not_support (B : Beacon n) (i : Fin n) (s : Status) (hs : s ≠ .pending)
+    (A : State n) (t : Time) :
+    let v : HeadVote n := ⟨i, B.slot, ⟨B.root, s⟩⟩
+    let localView := ({A with heads := [(v,t)]}).headView (single B) B.slot ⊤
+    let merged := Declaration.merge (⟨∅,∅⟩ : Declaration n Node) B.slot [⟨{v},{v}⟩]
+      (fun _ => True) (fun w => A.headStamp (single B) w < ⊤)
+    v ∈ localView.held ∧ v ∉ localView.support ∧ v ∈ merged.held ∧ v ∉ merged.support := by
+  classical
+  intro v localView merged
+  have blocked (S : State n) : S.headStamp (single B) v = ⊤ := by
+    simp [State.headStamp, single, v, hs]
+  simp [localView, merged, State.headView, Pool.read, Declaration.merge, blocked, v,
+    Goldilocks.AC.ETime.of]
+  exact WithBot.coe_lt_coe.mpr (WithTop.coe_lt_top t)
+
 theorem no_edge_from_status (B : Beacon n) {s : Status} (hs : s ≠ .pending) (y : Node) :
     ¬ RefinedEdge (single B) ⟨B.root, s⟩ y := by
   rintro ⟨C, hC, -, (⟨h, -⟩ | ⟨-, D, hD, -, hb⟩)⟩
@@ -165,9 +182,7 @@ theorem chooseStatus_of_two_le {Φ : Frame n} {anchor : Node} {slot : Nat} {B : 
       if ForkChoice.selectsFull Φ anchor heads B viable then .full else .empty := by
   have h1 : ¬ slot ≤ B.slot := by omega
   have h2 : slot ≠ B.slot + 1 := by omega
-  unfold chooseStatus
-  simp only [h1, ↓reduceIte]
-  exact ite_congr (by simp [h2]) (fun _ => rfl) (fun _ => rfl)
+  simp [chooseStatus, h1, h2]
 
 end Single
 
@@ -258,18 +273,16 @@ theorem false_yes_orphans_child (Φ : Frame 3) (anchor : Node) (heads : Declarat
     let B := beacon 3 1 1 0 1 7
     let ptc := castDecl 1 fun i : Fin 3 =>
       if i.val < 2 then {(⟨1, 7, true⟩ : Sample)} else {⟨1, 7, false⟩}
-    chooseStatus Φ anchor 2 B heads ptc (fun _ => True) (fun _ => False) digest = .empty ∧
-      chooseStatus Φ anchor 2 B heads ptc (fun _ => True) (· = P) digest = .full := by
+    chooseStatus Φ anchor 2 B heads ptc (fun _ => True) (fun _ => False) digest ⟨∅, ∅⟩ = .empty ∧
+      chooseStatus Φ anchor 2 B heads ptc (fun _ => True) (· = P) digest ⟨∅, ∅⟩ = .full := by
   intro B ptc
   have hslot : B.slot = 1 := rfl
   have hmaj : directMajority B ptc := by
     simp only [directMajority, B, beacon, castDecl_participants, castDecl_score_dec, ptc]
     decide
-  have hsplit : ForkChoice.directSplit B ptc (fun _ => True) (· = P) digest :=
-    ⟨trivial, ⟨P, rfl, hP⟩, hmaj⟩
-  have hnone : ¬ ForkChoice.directSplit B ptc (fun _ => True) (fun _ => False) digest :=
-    fun ⟨_, ⟨_, h, _⟩, _⟩ => h
-  exact ⟨by simp [chooseStatus, hslot, hnone], by simp [chooseStatus, hslot, hsplit]⟩
+  have held : FullHeld (· = P) digest B := ⟨P, rfl, hP⟩
+  have missing : ¬ FullHeld (fun _ => False) digest B := fun ⟨_, h, _⟩ => h
+  simp [chooseStatus, hslot, held, missing, hmaj, Declaration.score]
 
 /-- A node that holds no envelope has no FULL node in its domain, so a child that binds FULL
 is not a viable descendant for it. -/

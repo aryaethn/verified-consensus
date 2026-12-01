@@ -87,21 +87,42 @@ theorem ruleB_takes_full_54_against_75_empty (ptc : PtcDeclaration 100)
 /-- The self-build of Q3: root 1, slot 1, proposer and builder 0. -/
 abbrev Bs : Beacon 100 := beacon 100 1 1 0 0 7 (parent := some 0)
 
+/-- A PTC YES tiebreak cannot override a current-slot EMPTY score, nor can a negative
+tiebreak override a current-slot FULL score. Only the walk declaration changes. -/
+theorem selected_score_overrides_tiebreak (a : Node) (p : PtcDeclaration 100)
+    (held : Envelope 100 → Prop) (h : FullHeld held id B1) (H : Declaration 100 Node) :
+    let pick := fun s => chooseStatus (single B1) a 2 B1 H p (fun _ => True) held id
+      (castDecl 2 fun _ => {⟨B1.root, s⟩})
+    pick .empty = .empty ∧ pick .full = .full := by
+  dsimp only
+  have score (s q : Status) (hq : q ≠ .pending) :
+      (castDecl 2 fun _ : Fin 100 => {(⟨B1.root, s⟩ : Node)}).score
+        (Extends (single B1) ⟨B1.root, q⟩) true = (if s = q then 100 else 0) := by
+    rw [show Extends (single B1) ⟨B1.root, q⟩ = (· = ⟨B1.root, q⟩) from
+      funext fun x => propext (extends_status_iff B1 hq x), castDecl_score_dec]
+    by_cases hsq : s = q <;> simp [hsq]
+    exact fun h => (hsq h.symm).elim
+  simp [chooseStatus, B1_slot, h, score .full .full (by decide), score .empty .empty (by decide),
+    score .full .empty (by decide), score .empty .full (by decide)]
+
 /-- Q3. 75 actual FULL signers meet the optimistic count, the direct split at slot 2 sees 50 of
 100 PTC YES and takes EMPTY, and C3 excludes `(B, FULL)` from the slot-1 candidates. -/
 theorem direct_split_50_against_75_full (Φ : Frame 100) (anchor : Node)
     (viable : Node → Prop) (signed : Envelope 100 → Prop)
-    (digest : Nat → Nat) :
+    (digest : Nat → Nat) (he : viable ⟨Bs.root, .empty⟩) :
     let ptc := castDecl 1 fun i : Fin 100 => {(⟨1, 7, decide (i.val < 50)⟩ : Sample)}
     let V := castDecl 1 fun i : Fin 100 =>
       if i.val < 50 then {(⟨1, .full⟩ : Node)} else if i.val < 75 then {⟨1, .full⟩, ⟨1, .empty⟩}
       else {⟨1, .empty⟩}
+    let filtered := {V with support := ∅}
     (Confirmation.actual (single Bs) V ⟨1, .full⟩).card = 75 ∧
       3 * 100 ≤ 4 * (Confirmation.actual (single Bs) V ⟨1, .full⟩).card ∧
       ¬ directMajority Bs ptc ∧
-      chooseStatus Φ anchor 2 Bs V ptc viable signed digest = .empty ∧
+      filtered.score (Extends Φ ⟨Bs.root, .full⟩) true = 25 ∧
+      filtered.score (Extends Φ ⟨Bs.root, .empty⟩) true = 25 ∧
+      chooseStatus Φ anchor 2 Bs V ptc viable signed digest filtered = .empty ∧
       ¬ Confirmation.Candidate (single Bs) Bs.slot ⟨1, .full⟩ := by
-  intro ptc V
+  intro ptc V filtered
   have hact : (Confirmation.actual (single Bs) V ⟨1, .full⟩).card = 75 := by
     simp only [V]
     rw [actual_single_castDecl Bs 1 rfl .full (by decide)]
@@ -109,10 +130,14 @@ theorem direct_split_50_against_75_full (Φ : Frame 100) (anchor : Node)
   have hmaj : ¬ directMajority Bs ptc := by
     simp only [directMajority, ptc, castDecl_participants, castDecl_score_dec]
     decide
-  have hsplit : ¬ ForkChoice.directSplit Bs ptc viable signed digest :=
-    fun ⟨_, _, h⟩ => hmaj h
+  have wild (p : Node → Prop) : filtered.score p true = 25 := by
+    classical
+    have eq : filtered.score p true = V.score (fun _ => False) true := by
+      simp [filtered, Declaration.score, Declaration.participants]
+    rw [eq]; simp only [V, castDecl_score_dec]; decide
   have hslot : Bs.slot = 1 := rfl
-  refine ⟨hact, by rw [hact], hmaj, by simp [chooseStatus, hslot, hsplit], ?_⟩
+  refine ⟨hact, by rw [hact], hmaj, wild _, wild _, ?_, ?_⟩
+  · simp [chooseStatus, hslot, he, wild, hmaj]
   rintro ⟨B, hB, -, -, h⟩
   simp only [single, Set.mem_singleton_iff] at hB
   subst hB

@@ -24,15 +24,16 @@ theorem parentRef_eq_stock (g r : Nat) : Wire.parentRef g r =
 
 /-- Even with an envelope and a viable FULL child, zero PTC votes at the direct split
 select EMPTY. A current-slot beacon child needs no stock head score. -/
-theorem zero_ptc_tie (sp : Goldilocks.AC.ACParams) (B : Beacon sp.n)
+theorem zero_head_tie (sp : Goldilocks.AC.ACParams) (B : Beacon sp.n)
     (Φ : Frame sp.n) (a : Node)
-    (heads : Declaration sp.n Node) (signed : Envelope sp.n → Prop) (viable : Node → Prop)
+    (signed : Envelope sp.n → Prop) (viable : Node → Prop)
+    (hEmpty : viable ⟨B.root, .empty⟩)
     (Ψ : Goldilocks.AC.Frm sp.n Unit) (t : Time) (V : Goldilocks.AC.View sp.n)
     (C : Goldilocks.AC.Blk sp.n Unit) (hslot : C.slot = sp.slot t) :
-    chooseStatus Φ a (B.slot + 1) B heads ⟨∅, ∅⟩ viable signed id = .empty ∧
+    chooseStatus Φ a (B.slot + 1) B ⟨∅, ∅⟩ ⟨∅, ∅⟩ viable signed id = .empty ∧
       Goldilocks.AC.headEligible sp Ψ t V B.slot C := by
   classical
-  exact ⟨by simp [chooseStatus, ForkChoice.directSplit, directMajority,
+  exact ⟨by simp [chooseStatus, hEmpty, directMajority,
     Declaration.score, Declaration.participants], Or.inr (Or.inl hslot)⟩
 
 /-- A binding envelope first seen at the cutoff does not give early FULL support even
@@ -169,7 +170,7 @@ theorem headWalk_prepared {sp : Goldilocks.AC.ACParams} {FGP : Type} (Φ : Frame
       Goldilocks.AC.headScore sp Ψ V s (project C))
     (children : ∀ B ∈ Φ.tree, ∀ initial : Status, initial ≠ .empty →
       let st := if initial = .pending then
-        chooseStatus Φ a (sp.slot t) B heads ptc domain signed digest else initial
+        chooseStatus Φ a (sp.slot t) B heads ptc domain signed digest votes else initial
       project '' {C | Child Φ (sp.slot t) votes domain B st C} =
         {D | D ∈ T ∧ D.parent = some (project B).root ∧ Goldilocks.AC.headEligible sp Ψ t V s D})
     (B : Beacon sp.n) (hB : B ∈ Φ.tree) (ha : project B = Goldilocks.AC.getAnchor sp A Ψ t)
@@ -188,7 +189,7 @@ theorem headWalk_prepared {sp : Goldilocks.AC.ACParams} {FGP : Type} (Φ : Frame
     dsimp only
     have hc := children B hB initial hi
     generalize hs : (if initial = .pending then
-      chooseStatus Φ a (sp.slot t) B heads ptc domain signed digest else initial) = st at hc ⊢
+      chooseStatus Φ a (sp.slot t) B heads ptc domain signed digest votes else initial) = st at hc ⊢
     split <;> rename_i hev <;> split <;> rename_i hsv
     · obtain ⟨C, hC, hproj⟩ := hc.symm.subset hsv.choose_spec.1
       have he := hev.choose_spec

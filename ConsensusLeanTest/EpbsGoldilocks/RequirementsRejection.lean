@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
 public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Frames
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Interface
 
@@ -226,23 +227,21 @@ private theorem noSampleWait (A : State sp1.n) (Φ : Frame sp1.n) (i : Fin sp1.n
       List.not_mem_nil, false_and, exists_false, Confirmation.deepest, hf]
     simp only [dite_false, Option.getD_none, hg ⟨G1.root, .pending⟩ rfl]
     generalize Φ.tree.ncard = fuel
-    have hsplit {S : Set Blk} {p : Node → Prop} {V P} :
+    have hsplit {S : Set Blk} {p : Node → Prop} {V P votes} :
         chooseStatus Φ ⟨G1.root,.pending⟩ (sp1.slot 4) G1 V P
-          (fun x => AC.domain sp1 A Φ S x ∧ p x) A.holds id = .empty := by
-      simp only [chooseStatus, show sp1.slot 4 = 1 from rfl, show G1.slot = 0 from rfl,
-        Nat.zero_add, show ¬ (1 : Nat) ≤ 0 by decide, ↓reduceIte]
-      apply ite_eq_right
-      rintro ⟨⟨⟨C, _, _, h⟩, _⟩, _⟩
+          (fun x => AC.domain sp1 A Φ S x ∧ p x) A.holds id votes ≠ .full := by
+      intro hsel
+      obtain ⟨⟨C, _, _, h⟩, _⟩ := chooseStatus_full_mem_domain hsel
       obtain ⟨P, _, _, u, hu⟩ := (h.resolve_left (by decide)).1 rfl
       rw [show A.observations = [] from ho] at hu; cases hu
-    have hn (C : Blk) (hc : C ∈ Φ.tree) : ¬ ChildBinds G1 C .empty := by
+    have hn (C : Blk) (hc : C ∈ Φ.tree) {st : Status} (hs : st ≠ .full) : ¬ ChildBinds G1 C st := by
       rcases hm C hc with rfl | rfl
-      · intro h; cases h.2.2
+      · cases st <;> simp_all [ChildBinds, fullChild]
       · intro h; exact (lt_irrefl _) h.2.1
-    cases fuel <;> simp only [headWalk, ↓reduceIte, hsplit]
-    · rw [hg ⟨G1.root, .empty⟩ rfl]; decide
-    · rw [dite_eq_right (by rintro ⟨C, ⟨hc, _, hb, _⟩, _⟩; exact hn C hc hb),
-        hg ⟨G1.root, .empty⟩ rfl]; decide
+    cases fuel <;> simp only [headWalk, ↓reduceIte]
+    · rw [hg _ rfl]; decide
+    · rw [dite_eq_right (by rintro ⟨C, ⟨hc, _, hb, _⟩, _⟩; exact hn C hc hsplit hb),
+        hg _ rfl]; decide
 
 /-- Even after delivery of the exact parent envelope, a same-time proposal cannot traverse the
 only viable child's FULL binding: the empty direct tally at slot one selects genesis EMPTY. -/
@@ -307,30 +306,37 @@ theorem fullHeld_direct_tie_nonviable :
               · exact h'
     next => rfl
   have hw : (AC.walk sp1 T oneFrame 4 true).2 =
-      (⟨G1.root,.empty⟩,⟨G1,G1,oneFrame.tree⟩) := by
+      (⟨G1.root,.pending⟩,⟨G1,G1,oneFrame.tree⟩) := by
     unfold AC.walk; dsimp only
     simp only [Bool.false_eq_true, ite_false, true_or, ite_true]
     rw [show sp1.slot 4 - 1 = 0 from rfl, ha, hg ⟨G1.root, .pending⟩ rfl]
     generalize oneFrame.tree.ncard = fuel
+    let dom := fun x => AC.domain sp1 T oneFrame oneFrame.tree x ∧ True
+    have nf : ¬ dom ⟨G1.root, .full⟩ := by
+      rintro ⟨⟨C, _, _, hor⟩, _⟩
+      obtain ⟨P, _, _, τ, hm⟩ := (hor.resolve_left (by decide)).1 rfl
+      have ho : T.observations = [] := by
+        change S.observations = []; rw [hS]; exact hs.2.2.2.1.trans hu.2.2.2.1
+      rw [ho] at hm; cases hm
+    have ne : ¬ dom ⟨G1.root, .empty⟩ := by
+      rintro ⟨⟨C, hC, hr, hor⟩, _⟩
+      rcases member_one hC.1 with rfl | rfl
+      · exact (by decide : fullChild.root ≠ G1.root) hr
+      rcases (hor.resolve_left (by decide)).2 with h | ⟨D, hD, bind⟩
+      · exact (by decide : G1.root ≠ fullChild.root)
+          (congrArg Block.root (Set.mem_singleton_iff.mp h))
+      · rcases member_one hD.1 with rfl | rfl
+        · cases bind.2.2
+        · exact (lt_irrefl _) bind.2.1
     have hc : chooseStatus oneFrame ⟨G1.root,.pending⟩ (sp1.slot 4) G1
-        V.1 V.2 (fun x => AC.domain sp1 T oneFrame oneFrame.tree x ∧ True) T.holds id = .empty := by
-      simp only [chooseStatus, show sp1.slot 4 = 1 from rfl, show G1.slot = 0 from rfl,
-        Nat.zero_add, show ¬ (1 : Nat) ≤ 0 by decide, ↓reduceIte]
-      apply ite_eq_right
-      rintro ⟨⟨⟨C, _, _, h⟩, _⟩, _⟩
-      obtain ⟨P, _, _, u, hu'⟩ := (h.resolve_left (by decide)).1 rfl
-      have hobs : T.observations = [] := by
-        change S.observations = []; rw [hS, hs.2.2.2.1, hu.2.2.2.1]
-      change (_, u) ∈ T.observations at hu'; rw [hobs] at hu'; cases hu'
-    have noChild {C : Blk} (h : C ∈ oneFrame.tree) : ¬ ChildBinds G1 C .empty := by
-      rcases member_one h with rfl | rfl
-      · intro h; cases h.2.2
-      · intro h; exact (lt_irrefl _) h.2.1
-    dsimp only [V] at hc
+        V.1 V.2 dom T.holds id = .pending := by
+      simp [chooseStatus, nf, ne, show sp1.slot 4 = 1 from rfl, show G1.slot = 0 from rfl]
+    have noChild {C : Blk} : ¬ ChildBinds G1 C .pending := fun h => h.2.2
+    dsimp only [V, dom, oneFrame] at hc
     cases fuel <;> simp only [headWalk, ↓reduceIte, hc]
-    · rw [hg ⟨G1.root,.empty⟩ rfl]
-    · rw [dite_eq_right (by rintro ⟨C, ⟨h, _, hb, _⟩, _⟩; exact noChild h hb),
-        hg ⟨G1.root,.empty⟩ rfl]
+    · rw [hg ⟨G1.root,.pending⟩ rfl]
+    · rw [dite_eq_right (by rintro ⟨C, ⟨_, _, hb, _⟩, _⟩; exact noChild hb),
+        hg ⟨G1.root,.pending⟩ rfl]
   change ∃ d p, (AC.proposal sp1 T (eraseFrame oneFrame) 4).2 = _ ∧ _
   rw [erase_one]; unfold AC.proposal; rw [ite_eq_right (not_not_intro hj)]
   dsimp only; rw [show (AC.walk sp1 T oneFrame 4 true).2.2 = _ from congrArg Prod.snd hw,

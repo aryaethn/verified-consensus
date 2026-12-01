@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
 import ConsensusLean.Lemmas.Model.DutyFold
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
@@ -62,25 +63,13 @@ private theorem walk_full_tip_in_domain {n : Nat} {Φ : Frame n} (a : Node) (s :
     x.status = .full → dom x := by
   classical
   have localTip (D : Beacon n) (i : Status) (hD : i = .full → dom ⟨D.root,.full⟩) :
-      let u := if i = .pending then chooseStatus Φ a s D heads ptc dom signed id else i
+      let u := if i = .pending then chooseStatus Φ a s D heads ptc dom signed id votes else i
       u = .full → dom ⟨D.root,u⟩ := by
     dsimp only
     split
     · intro he
       rw [he]
-      simp only [chooseStatus] at he
-      by_cases hl : s ≤ D.slot
-      · simp only [hl, ite_true] at he
-        cases he
-      · by_cases hd : s = D.slot + 1
-        · by_contra hn
-          have hsplit : ¬ForkChoice.directSplit D ptc dom signed id := fun h => hn h.1
-          simp only [hd, Nat.not_succ_le_self, hsplit, ite_false, ite_true] at he
-          cases he
-        · by_contra hn
-          have hsplit : ¬ForkChoice.selectsFull Φ a heads D dom := fun h => hn h.1
-          simp only [hl, hd, hsplit, ite_false] at he
-          cases he
+      exact chooseStatus_full_mem_domain he
     · intro he
       rw [he]
       exact hD he
@@ -90,7 +79,7 @@ private theorem walk_full_tip_in_domain {n : Nat} {Φ : Frame n} (a : Node) (s :
     rw [headWalk]
     dsimp only
     generalize hu : (if initial = .pending then
-      chooseStatus Φ a s B heads ptc dom signed id else initial) = u
+      chooseStatus Φ a s B heads ptc dom signed id votes else initial) = u
     split
     · exact ih _ .pending Status.noConfusion
     · exact hu ▸ localTip B initial hstart
