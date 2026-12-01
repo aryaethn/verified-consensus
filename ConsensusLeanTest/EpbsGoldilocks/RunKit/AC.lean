@@ -733,9 +733,7 @@ theorem proposal_bid {A : State sp.n} {Φ : Frame sp.n} {t : Time}
     rw [List.filter_eq_nil_iff]
     intro b hb
     simp [hoff b hb]
-  split
-  · rfl
-  · rw [hnil]; rfl
+  rw [hnil]; rfl
 
 /-- Without locks and with a frame of root-`g` blocks only, a proposal binds its parent EMPTY:
 FULL would need a held envelope on root `g`. -/

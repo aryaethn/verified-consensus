@@ -22,17 +22,17 @@ theorem parentRef_eq_stock (g r : Nat) : Wire.parentRef g r =
   by_cases h : r = g <;> simp [Wire.parentRef, Goldilocks.NodeAsChainShape.parentRef, h,
     Blocks.ParentRef.equiv, rawRoot_eq_stock]
 
-/-- Even with an envelope and a viable FULL child, zero HEAD votes at the direct split
+/-- Even with an envelope and a viable FULL child, zero PTC votes at the direct split
 select EMPTY. A current-slot beacon child needs no stock head score. -/
-theorem zero_head_tie (sp : Goldilocks.AC.ACParams) (B : Beacon sp.n)
-    (hself : B.acPayload.bid.builder = B.proposer) (Φ : Frame sp.n) (a : Node)
-    (ptc : PtcDeclaration sp.n) (signed : Envelope sp.n → Prop) (viable : Node → Prop)
+theorem zero_ptc_tie (sp : Goldilocks.AC.ACParams) (B : Beacon sp.n)
+    (Φ : Frame sp.n) (a : Node)
+    (heads : Declaration sp.n Node) (signed : Envelope sp.n → Prop) (viable : Node → Prop)
     (Ψ : Goldilocks.AC.Frm sp.n Unit) (t : Time) (V : Goldilocks.AC.View sp.n)
     (C : Goldilocks.AC.Blk sp.n Unit) (hslot : C.slot = sp.slot t) :
-    chooseStatus Φ a (B.slot + 1) B ⟨∅, ∅⟩ ptc viable signed id = .empty ∧
+    chooseStatus Φ a (B.slot + 1) B heads ⟨∅, ∅⟩ viable signed id = .empty ∧
       Goldilocks.AC.headEligible sp Ψ t V B.slot C := by
   classical
-  exact ⟨by simp [chooseStatus, ForkChoice.directSplit, directMajority, hself,
+  exact ⟨by simp [chooseStatus, ForkChoice.directSplit, directMajority,
     Declaration.score, Declaration.participants], Or.inr (Or.inl hslot)⟩
 
 /-- A binding envelope first seen at the cutoff does not give early FULL support even

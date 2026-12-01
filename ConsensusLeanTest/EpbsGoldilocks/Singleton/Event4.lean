@@ -157,7 +157,22 @@ theorem release_env {R : Req} {L : Loc} (h : Inv it1 true 4 R L)
     simp only [List.any_nil, Bool.false_eq_true, ↓reduceIte]
     intro hnone
     have := List.find?_eq_none.1 hnone B1 hmem
-    simp [fin1_eq B1.proposer, fin1_eq L.key] at this
+    let candidates := (L.node.ac.blocks.map Prod.fst).filter fun B =>
+      B.acPayload.bid.builder == L.key && B.slot == (Family.params L).slot L.time && B.parent.isSome
+    have hprop : B1.proposer = L.key := (fin1_eq _).trans (fin1_eq _).symm
+    have hex : (candidates.reverse.find? (fun B => B.proposer == L.key)).isSome :=
+      List.find?_isSome.2 ⟨B1, List.mem_reverse.2 hmem, beq_iff_eq.2 hprop⟩
+    obtain ⟨X, hX⟩ := Option.isSome_iff_exists.mp hex
+    have hXm := List.mem_filter.1 (List.mem_reverse.1 (List.mem_of_find?_eq_some hX))
+    obtain ⟨⟨Y, τ⟩, hY, rfl⟩ := List.mem_map.1 hXm.1
+    obtain rfl : Y = B1 := by
+      rcases h.blocks _ hY with h' | ⟨-, h', -⟩
+      · have hp : Y.parent.isSome = true := by
+          have := hXm.2; simp only [Bool.and_eq_true] at this; exact this.2
+        cases h'; cases hp
+      · exact h'
+    simp only [hprop, ↓reduceIte, decide_eq_true_eq] at this
+    exact this hX
   · rename_i X hX
     have hXm : X ∈ (L.node.ac.blocks.map Prod.fst).filter fun B =>
         B.acPayload.bid.builder == L.key && B.slot == (Family.params L).slot L.time &&

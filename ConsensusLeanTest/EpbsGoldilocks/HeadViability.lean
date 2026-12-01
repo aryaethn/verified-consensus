@@ -12,7 +12,7 @@ def noHeads : Declaration 1 Node := ⟨∅, ∅⟩
 def noPtc : PtcDeclaration 1 := ⟨∅, ∅⟩
 def held (E : Envelope 1) : Prop := E = ⟨0, 0, 0, 7⟩
 
-/-- At the next slot, zero HEAD votes select EMPTY even with a matching envelope and a
+/-- At the next slot, zero PTC votes select EMPTY even with a matching envelope and a
 viable FULL-binding child. The refined result is G/EMPTY, not a viable beacon head. -/
 theorem empty_tie_refined_viable :
     FullHeld held id g ∧ ChildBinds g b .full ∧ Φ.viableHeads = {b} ∧ g ∉ Φ.viableHeads ∧
@@ -26,7 +26,7 @@ theorem empty_tie_refined_viable :
   · apply RefinedHead.stop
     · exact Set.mem_insert g _
     · intro _
-      simp [chooseStatus, ForkChoice.directSplit, directMajority, g, noHeads,
+      simp [chooseStatus, ForkChoice.directSplit, directMajority, g, noPtc,
         Declaration.participants, Declaration.score]
     · exact fun h => (h rfl).elim
     · intro C hC

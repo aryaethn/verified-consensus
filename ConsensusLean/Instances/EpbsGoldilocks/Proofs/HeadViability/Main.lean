@@ -191,7 +191,7 @@ theorem beacon_mem {sp : Goldilocks.AC.ACParams} {Φ : Frame sp.n} (hΦ : FrameO
   · exact hΦ.rooted.1
 
 open Classical in
-/-- The walk relation at its protocol read point, before any origin override or timeout retreat. -/
+/-- The walk relation at its protocol read point, before the timeout retreat. -/
 def WalkRead (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n) (t : Time)
     (proposer atPtc : Bool) (start : Beacon sp.n) (S : Set (Beacon sp.n)) (tip : Node) : Prop :=
   let V := AC.views sp A Φ t proposer
@@ -218,23 +218,20 @@ private theorem walk_read (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : F
   exact ⟨rfl, rfl, headWalk_refined hΦ _ _ _ _ _ _ _ _ _ _ (beacon_mem hΦ _)
     (Set.ncard_le_ncard (fun _ h => h.1) hΦ.finite)⟩
 
-/-- A HEAD vote can override PENDING at its origin, then retreat if an ancestor is not
+/-- A HEAD vote keeps the origin PENDING, but can retreat if an ancestor is not
 sampled. A retreat must be sampled and maximal by refined rank, or the finalized fallback
 when no deepest candidate exists. -/
 def HeadVoteTarget (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (tip target : Node) : Prop :=
-  let B := AC.beacon sp Φ tip
   let observed := fun (p : Envelope sp.n) => ∃ u < sp.ts (sp.slot t) + sp.Δ,
     (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations
   let sampled := fun (C : Beacon sp.n) => ReadyPayload C A.holds observed id
   let ready := fun x => ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ x → sampled C
-  let origin := if tip.status = .pending ∧ B.slot = sp.slot t then
-    originHead B A.holds observed id else tip
-  ((ready origin ∧ target = origin) ∨
-    (¬ ready origin ∧ target = (Confirmation.deepest Φ fun x =>
-      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x origin ∧ ready x).getD ⟨Φ.F.root, .pending⟩))
+  ((ready tip ∧ target = tip) ∨
+    (¬ ready tip ∧ target = (Confirmation.deepest Φ fun x =>
+      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x tip ∧ ready x).getD ⟨Φ.F.root, .pending⟩))
 
-/-- Viability for the ePBS proposal and vote reads. HEAD carries the override/retreat target;
+/-- Viability for the ePBS proposal and vote reads. HEAD carries the possibly retreated target;
 PTC reports the beacon of the unmodified refined walk. -/
 noncomputable def epbsHeadViability (sp : Goldilocks.AC.ACParams) :
     HeadViability sp.n (List (FG.Att sp.n)) (Header sp.n) (State sp.n) (Message sp.n) where
@@ -290,12 +287,6 @@ private theorem tryHead_ok (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : 
         congrArg (fun es => fun p : Envelope sp.n => ∃ t, (p, t) ∈ es) henv
       have hobs : U.observations = A.observations :=
         (congrArg (fun r : State sp.n × Node × DutyHead sp.n _ _ => r.1.observations) hw).symm
-      have hh : d₀.head = AC.beacon sp Φ H := by
-        have hh := congrArg (fun r : State sp.n × Node × DutyHead sp.n _ _ => r.2.2.head) hw
-        have hH := congrArg (fun r : State sp.n × Node × DutyHead sp.n _ _ => r.2.1) hw
-        unfold AC.walk at hh hH
-        dsimp only at hh hH
-        exact hh.symm.trans (congrArg (AC.beacon sp Φ) hH)
       unfold AC.walk at hq
       dsimp only at hq
       unfold epbsHeadViability
@@ -309,10 +300,7 @@ private theorem tryHead_ok (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : 
       · change HeadVoteTarget sp U Φ t H _
         unfold HeadVoteTarget
         dsimp only
-        rw [← hh, hholds, hobs]
-        generalize (if H.status = .pending ∧ d₀.head.slot = sp.slot t then
-          originHead d₀.head A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
-            (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id else H) = origin
+        rw [hholds, hobs]
         split
         · exact Or.inl ⟨‹_›, rfl⟩
         · exact Or.inr ⟨‹_›, rfl⟩

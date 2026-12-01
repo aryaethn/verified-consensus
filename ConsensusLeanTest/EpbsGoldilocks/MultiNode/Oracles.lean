@@ -105,10 +105,7 @@ theorem headOracle2 : HeadOracle R2 avail2 := by
     intro hc
     exfalso
     have ha : (Confirmation.actual q.frame q.heads ⟨Gen.root, .full⟩).card = 0 := actual_genesis hok
-    have hs : q.heads.score (· = ⟨Gen.root, .full⟩) = 0 := score_genesis hok
-    rcases hc with hc | ⟨-, -, hc⟩
-    · rw [ha] at hc; omega
-    · rw [hs] at hc; omega
+    rw [ha] at hc; omega
   · obtain ⟨rfl, ht⟩ := hok.frame.2.2 B hB h0
     exact fun _ => avail2_B2 _ ht
 

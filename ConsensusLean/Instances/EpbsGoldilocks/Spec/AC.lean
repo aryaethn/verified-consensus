@@ -66,7 +66,6 @@ structure State (n : Nat) where
   mayPtc : Nat → Bool := fun _ => true
   offers : List (Bid n) := []
   proposerKey : Fin n
-  designated : Nat → Bool := fun _ => false
   input : Nat := 0
 
 inductive Message (n : Nat) where
@@ -244,7 +243,7 @@ noncomputable def receive (m : Message sp.n) : State sp.n :=
 
 open Classical in
 /-- An unresolved FULL ancestor holds up the early vote. At timeout retreat before
-the first unsampled ancestor; an origin self-build instead votes directly EMPTY. -/
+the first unsampled ancestor. Origin votes leave the status pending. -/
 noncomputable def tryHead (self : Fin sp.n) : State sp.n × List (Em sp) :=
   let s := sp.slot t
   let deadline := sp.ts s + sp.Δ
@@ -255,15 +254,13 @@ noncomputable def tryHead (self : Fin sp.n) : State sp.n × List (Em sp) :=
     (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations
   let sampled := fun (C : Beacon sp.n) => ReadyPayload C A.holds observed id
   let ready := fun x => ∀ C ∈ Φ.tree, Extends Φ ⟨C.root,.full⟩ x → sampled C
-  let target := if H.status = .pending ∧ B.slot = s then originHead B A.holds observed id else H
   let resolved := fun (C : Beacon sp.n) =>
     (∀ v ∈ (A.declarations C.root).1.support, A.headStamp Φ v < ⊤) ∧
     (∀ v ∈ (A.declarations C.root).2.support, A.ptcStamp Φ v < ⊤)
-  if t < deadline ∧ (s = 0 ∨ B.slot ≠ s ∨ ¬resolved B ∨ ¬ready H ∨
-      (B.proposer = B.acPayload.bid.builder ∧ ¬sampled B)) then (A,[]) else
-  let x := if ready target then target else
+  if t < deadline ∧ (s = 0 ∨ B.slot ≠ s ∨ ¬resolved B ∨ ¬ready H) then (A,[]) else
+  let x := if ready H then H else
     (Confirmation.deepest Φ fun x => Extends Φ ⟨Φ.F.root,.pending⟩ x ∧
-      Extends Φ x target ∧ ready x).getD ⟨Φ.F.root,.pending⟩
+      Extends Φ x H ∧ ready x).getD ⟨Φ.F.root,.pending⟩
   let ballot : HeadVote sp.n := ⟨self,s,x⟩
   let U := {U with voted := s, tallies := U.tallies.modifyHead fun q =>
     {q with emittedHead := some ballot}}
@@ -303,7 +300,7 @@ noncomputable def proposal :=
   let v := views sp A Φ t true
   let self : Bid sp.n := ⟨s,A.proposerKey,A.input,0⟩
   let offer := (A.offers.filter fun b => b.slot = s ∧ b.builder ≠ A.proposerKey).head?
-  let bid := if A.designated s then self else offer.getD self
+  let bid := offer.getD self
   let h : Header sp.n := ⟨if x.status = .full then some d.head.acPayload.bid.digest else none,
     bid,v.1,v.2,[]⟩
   ({A with tallies := scratch.tallies},some (d,h))

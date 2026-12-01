@@ -140,11 +140,6 @@ an input, not a proof of availability and not an optimistic confirmation. -/
 def ReadyPayload (B : Beacon n) (signed sampled : Envelope n → Prop) (digest : Nat → Nat) :=
   ∃ P, signed P ∧ P.Binds B digest ∧ sampled P
 
-open Classical in
-noncomputable def originHead (B : Beacon n) (signed sampled : Envelope n → Prop)
-    (digest : Nat → Nat) : Node :=
-  ⟨B.root, if B.proposer ≠ B.acPayload.bid.builder then .pending
-    else if ReadyPayload B signed sampled digest then .full else .empty⟩
 
 open Classical in
 noncomputable def payloadBallot (i : Fin n) (slot : Nat) (head : Beacon n)

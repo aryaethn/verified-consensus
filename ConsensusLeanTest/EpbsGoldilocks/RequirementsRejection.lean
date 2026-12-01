@@ -205,17 +205,44 @@ private theorem noVoteFields (A : State sp1.n) (Φ : Frame sp1.n) (hh : A.heads 
   split_ifs <;> simp_all [Confirmation.deepest, Confirmation.actual]
 
 private theorem noSampleWait (A : State sp1.n) (Φ : Frame sp1.n) (i : Fin sp1.n)
-    (ho : A.observations = []) : AC.tryHead sp1 A Φ 4 i = (A, []) := by
+    (ho : A.observations = []) (hl : A.locks = []) (hf : Φ.F = G1)
+    (hm : ∀ C ∈ Φ.tree, C = fullChild ∨ C = G1) : AC.tryHead sp1 A Φ 4 i = (A, []) := by
   classical
   unfold AC.tryHead
   dsimp only
   split
   · rfl
   · apply ite_eq_left
-    have eq (x y : Fin 1) : x = y := Subsingleton.elim _ _
-    refine ⟨by decide, Or.inr (Or.inr (Or.inr (Or.inr ⟨eq _ _, ?_⟩)))⟩
-    rintro ⟨_, _, _, _, _, h⟩
-    rw [ho] at h; cases h
+    refine ⟨by decide, Or.inr (Or.inl ?_)⟩
+    have hg (x : Node) (hx : x.root = G1.root) : AC.beacon sp1 Φ x = G1 := by
+      unfold AC.beacon; split
+      next h => rcases hm _ h.choose_spec.1 with h' | h'
+                · exact False.elim ((by decide : fullChild.root ≠ G1.root)
+                    ((congrArg Block.root h').symm.trans (h.choose_spec.2.trans hx)))
+                · exact h'
+      next => exact hf
+    unfold AC.walk; dsimp only
+    simp only [AC.anchor, AC.live, AC.unlock, hl, List.filterMap_nil, List.map_nil,
+      List.not_mem_nil, false_and, exists_false, Confirmation.deepest, hf]
+    simp only [dite_false, Option.getD_none, hg ⟨G1.root, .pending⟩ rfl]
+    generalize Φ.tree.ncard = fuel
+    have hsplit {S : Set Blk} {p : Node → Prop} {V P} :
+        chooseStatus Φ ⟨G1.root,.pending⟩ (sp1.slot 4) G1 V P
+          (fun x => AC.domain sp1 A Φ S x ∧ p x) A.holds id = .empty := by
+      simp only [chooseStatus, show sp1.slot 4 = 1 from rfl, show G1.slot = 0 from rfl,
+        Nat.zero_add, show ¬ (1 : Nat) ≤ 0 by decide, ↓reduceIte]
+      apply ite_eq_right
+      rintro ⟨⟨⟨C, _, _, h⟩, _⟩, _⟩
+      obtain ⟨P, _, _, u, hu⟩ := (h.resolve_left (by decide)).1 rfl
+      rw [show A.observations = [] from ho] at hu; cases hu
+    have hn (C : Blk) (hc : C ∈ Φ.tree) : ¬ ChildBinds G1 C .empty := by
+      rcases hm C hc with rfl | rfl
+      · intro h; cases h.2.2
+      · intro h; exact (lt_irrefl _) h.2.1
+    cases fuel <;> simp only [headWalk, ↓reduceIte, hsplit]
+    · rw [hg ⟨G1.root, .empty⟩ rfl]; decide
+    · rw [dite_eq_right (by rintro ⟨C, ⟨hc, _, hb, _⟩, _⟩; exact hn C hc hb),
+        hg ⟨G1.root, .empty⟩ rfl]; decide
 
 /-- Even after delivery of the exact parent envelope, a same-time proposal cannot traverse the
 only viable child's FULL binding: the empty direct tally at slot one selects genesis EMPTY. -/
@@ -245,7 +272,8 @@ theorem fullHeld_direct_tie_nonviable :
     simp only [R, AC.receive]; split <;> exact ⟨rfl,rfl,rfl,rfl⟩
   have hm := noVoteFields R (eraseFrame Φ₀) rfields.1
   have hM : M = AC.optimistic sp1 R (eraseFrame Φ₀) 4 := congrArg Prod.fst
-    (noSampleWait _ (eraseFrame Φ₀) i (hm.2.2.2.1.trans rfields.2.1))
+    (noSampleWait _ (eraseFrame Φ₀) i (hm.2.2.2.1.trans rfields.2.1) (hm.1.trans rfields.2.2.1)
+      rfl (fun C h => Or.inr (by simpa [Φ₀, eraseFrame, show eraseBlock G1 = G1 from rfl] using h)))
   let A := eraseState M
   let U := if ∃ C u, (C,u) ∈ A.blocks ∧ C.root = (eraseBlock fullChild).root then A else
     {A with blocks := (eraseBlock fullChild,4) :: A.blocks}
@@ -257,7 +285,8 @@ theorem fullHeld_direct_tie_nonviable :
         hm.2.2.2.1.trans rfields.2.1, hm.2.2.2.2.trans rfields.2.2.2⟩
   have hs := noVoteFields U (eraseFrame oneFrame) hu.2.1
   have hS : S = AC.optimistic sp1 U (eraseFrame oneFrame) 4 := congrArg Prod.fst
-    (noSampleWait _ (eraseFrame oneFrame) i (hs.2.2.2.1.trans hu.2.2.2.1))
+    (noSampleWait _ (eraseFrame oneFrame) i (hs.2.2.2.1.trans hu.2.2.2.1) (hs.1.trans hu.1)
+      rfl (fun C h => member_one (erase_one ▸ h)))
   have he : S.envelopes = [(genesisEnv,4)] := hS ▸ hs.2.2.1.trans hu.2.2.1
   have hh : S.heads = [] := hS ▸ hs.2.1
   refine ⟨⟨genesisEnv, ⟨4, he ▸ List.mem_cons_self⟩, rfl, rfl, rfl, rfl⟩, hh, ?_⟩
@@ -267,9 +296,6 @@ theorem fullHeld_direct_tie_nonviable :
     have ht : T.restartTime = ⊥ := by change S.restartTime = _; rw [hS, hs.2.2.2.2, hu.2.2.2.2]
     unfold AC.joined; rw [ht]; exact bot_le
   let V := AC.views sp1 T oneFrame 4 true
-  have hv : V.1 = ⟨∅,∅⟩ := by
-    have hh' : T.heads = [] := hh
-    simp [V, AC.views, show sp1.slot 4 = 1 from rfl, State.headView, Pool.read, hh']
   have ha : AC.anchor sp1 (AC.unlock sp1 T oneFrame 4 V.1 0) oneFrame 4 =
       ⟨G1.root,.pending⟩ := by
     simp [AC.anchor, AC.live, AC.unlock, hl, Confirmation.deepest, oneFrame]
@@ -284,13 +310,18 @@ theorem fullHeld_direct_tie_nonviable :
       (⟨G1.root,.empty⟩,⟨G1,G1,oneFrame.tree⟩) := by
     unfold AC.walk; dsimp only
     simp only [Bool.false_eq_true, ite_false, true_or, ite_true]
-    rw [show sp1.slot 4 - 1 = 0 from rfl, ha, hg _ rfl]
+    rw [show sp1.slot 4 - 1 = 0 from rfl, ha, hg ⟨G1.root, .pending⟩ rfl]
     generalize oneFrame.tree.ncard = fuel
-    have hc (dom : Node → Prop) : chooseStatus oneFrame ⟨G1.root,.pending⟩ (sp1.slot 4) G1
-        V.1 V.2 dom T.holds id = .empty := by
-      rw [hv]; simp [chooseStatus, ForkChoice.directSplit, directMajority, Declaration.score,
-        Declaration.participants, show sp1.slot 4 = 1 from rfl, show G1.slot = 0 from rfl,
-        show G1.acPayload.bid.builder = G1.proposer from rfl]
+    have hc : chooseStatus oneFrame ⟨G1.root,.pending⟩ (sp1.slot 4) G1
+        V.1 V.2 (fun x => AC.domain sp1 T oneFrame oneFrame.tree x ∧ True) T.holds id = .empty := by
+      simp only [chooseStatus, show sp1.slot 4 = 1 from rfl, show G1.slot = 0 from rfl,
+        Nat.zero_add, show ¬ (1 : Nat) ≤ 0 by decide, ↓reduceIte]
+      apply ite_eq_right
+      rintro ⟨⟨⟨C, _, _, h⟩, _⟩, _⟩
+      obtain ⟨P, _, _, u, hu'⟩ := (h.resolve_left (by decide)).1 rfl
+      have hobs : T.observations = [] := by
+        change S.observations = []; rw [hS, hs.2.2.2.1, hu.2.2.2.1]
+      change (_, u) ∈ T.observations at hu'; rw [hobs] at hu'; cases hu'
     have noChild {C : Blk} (h : C ∈ oneFrame.tree) : ¬ ChildBinds G1 C .empty := by
       rcases member_one h with rfl | rfl
       · intro h; cases h.2.2

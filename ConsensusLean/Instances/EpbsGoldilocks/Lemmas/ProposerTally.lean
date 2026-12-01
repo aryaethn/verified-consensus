@@ -74,7 +74,7 @@ private theorem walk_full_tip_in_domain {n : Nat} {Φ : Frame n} (a : Node) (s :
         cases he
       · by_cases hd : s = D.slot + 1
         · by_contra hn
-          have hsplit : ¬ForkChoice.directSplit D heads ptc dom signed id := fun h => hn h.1
+          have hsplit : ¬ForkChoice.directSplit D ptc dom signed id := fun h => hn h.1
           simp only [hd, Nat.not_succ_le_self, hsplit, ite_false, ite_true] at he
           cases he
         · by_contra hn

@@ -16,7 +16,7 @@ concrete counts, in the one-beacon frame with 100 HEAD voters.
   75 > 54 gives EMPTY. This is the control showing the comparison is needed.
 * `direct_split_50_against_75_full` (Q3): a self-build with 50 FULL-only, 25 double signers and
   25 EMPTY-only. 75 signers actually sign `(B, FULL)`, which meets the stock 3/4 optimistic count,
-  but the direct split at slot `s+1` ignores the double signers and sees 50 of 100, so it takes
+  but the direct split at slot `s+1` reads a separate tied PTC batch (50 YES of 100), so it takes
   EMPTY. C3 makes the status child no confirmation candidate in slot `s`, so no record or lock
   can be written on `(B, FULL)` that the split would then orphan.
 * `bPrime_keeps_optimistic_full_50_25_25` (Q9's transfer, positive control): the FULL mirror of
@@ -88,28 +88,28 @@ theorem ruleB_takes_full_54_against_75_empty (ptc : PtcDeclaration 100)
 abbrev Bs : Beacon 100 := beacon 100 1 1 0 0 7 (parent := some 0)
 
 /-- Q3. 75 actual FULL signers meet the optimistic count, the direct split at slot 2 sees 50 of
-100 and takes EMPTY, and C3 excludes `(B, FULL)` from the slot-1 candidates. -/
+100 PTC YES and takes EMPTY, and C3 excludes `(B, FULL)` from the slot-1 candidates. -/
 theorem direct_split_50_against_75_full (Φ : Frame 100) (anchor : Node)
-    (ptc : PtcDeclaration 100) (viable : Node → Prop) (signed : Envelope 100 → Prop)
+    (viable : Node → Prop) (signed : Envelope 100 → Prop)
     (digest : Nat → Nat) :
+    let ptc := castDecl 1 fun i : Fin 100 => {(⟨1, 7, decide (i.val < 50)⟩ : Sample)}
     let V := castDecl 1 fun i : Fin 100 =>
       if i.val < 50 then {(⟨1, .full⟩ : Node)} else if i.val < 75 then {⟨1, .full⟩, ⟨1, .empty⟩}
       else {⟨1, .empty⟩}
     (Confirmation.actual (single Bs) V ⟨1, .full⟩).card = 75 ∧
       3 * 100 ≤ 4 * (Confirmation.actual (single Bs) V ⟨1, .full⟩).card ∧
-      ¬ directMajority Bs V ptc ∧
+      ¬ directMajority Bs ptc ∧
       chooseStatus Φ anchor 2 Bs V ptc viable signed digest = .empty ∧
       ¬ Confirmation.Candidate (single Bs) Bs.slot ⟨1, .full⟩ := by
-  intro V
+  intro ptc V
   have hact : (Confirmation.actual (single Bs) V ⟨1, .full⟩).card = 75 := by
     simp only [V]
     rw [actual_single_castDecl Bs 1 rfl .full (by decide)]
     decide
-  have hself : Bs.acPayload.bid.builder = Bs.proposer := rfl
-  have hmaj : ¬ directMajority Bs V ptc := by
-    simp only [directMajority, hself, ↓reduceIte, V, castDecl_participants, castDecl_score_dec]
+  have hmaj : ¬ directMajority Bs ptc := by
+    simp only [directMajority, ptc, castDecl_participants, castDecl_score_dec]
     decide
-  have hsplit : ¬ ForkChoice.directSplit Bs V ptc viable signed digest :=
+  have hsplit : ¬ ForkChoice.directSplit Bs ptc viable signed digest :=
     fun ⟨_, _, h⟩ => hmaj h
   have hslot : Bs.slot = 1 := rfl
   refine ⟨hact, by rw [hact], hmaj, by simp [chooseStatus, hslot, hsplit], ?_⟩

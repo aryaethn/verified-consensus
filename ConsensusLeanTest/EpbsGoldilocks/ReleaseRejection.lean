@@ -135,13 +135,11 @@ theorem empty_without_fast_hop (Φ : Frame 100) (anchor : Node) (heads : Declara
     simp only [votes]
     rw [exactSigners_castDecl B 1 rfl]
     decide
-  have hnosplit : ¬ ForkChoice.directSplit B heads ptc viable signed digest := by
+  have hnosplit : ¬ ForkChoice.directSplit B ptc viable signed digest := by
     rintro ⟨-, -, hmaj⟩
     revert hmaj
     simp only [directMajority, B, beacon, castDecl_participants, castDecl_score_dec, ptc]
-    split_ifs with h
-    · exact absurd h (by decide)
-    · decide
+    decide
   have hslot : B.slot = 1 := rfl
   have hpay : B.slot < C.slot ∧ C.slot ≤ B.slot + 2 ∧ (univ : Finset (Fin 100)).Nonempty ∧
       ∃ e ∈ evidence C.root, e.root = B.root ∧

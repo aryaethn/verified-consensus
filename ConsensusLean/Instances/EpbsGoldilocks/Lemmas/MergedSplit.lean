@@ -59,8 +59,8 @@ theorem chooseStatus_congr_held (Φ : Frame n) (anchor : Node) (s : Nat) (B : Be
     chooseStatus Φ anchor s B heads ptc viable signed digest =
       chooseStatus Φ anchor s B heads ptc viable signed' digest' := by
   classical
-  have hSplit : ForkChoice.directSplit B heads ptc viable signed digest ↔
-      ForkChoice.directSplit B heads ptc viable signed' digest' := by
+  have hSplit : ForkChoice.directSplit B ptc viable signed digest ↔
+      ForkChoice.directSplit B ptc viable signed' digest' := by
     simp only [ForkChoice.directSplit, h]
   simp only [chooseStatus]
   split

@@ -63,7 +63,6 @@ theorem Inv.lift {L : Loc} (h : Inv b it k false T R L) (ht : 4 ≤ L.time ∧ L
   released0 := by simp
   res0 := by simp
   pk := h.pk
-  des := h.des
   offers := h.offers
   offered := h.offered
   reqFix := h.reqFix
@@ -153,14 +152,13 @@ theorem Inv.transition {ph : Bool} {L : Loc} (h : Inv b it k ph T R L)
   released0 := h.released0
   res0 := h.res0
   pk := ho.1.trans h.pk
-  des s := (congrFun ho.2.1 s).trans (h.des s)
-  offers x hx := (ho.2.2.2 x hx).elim (h.offers x) id
+  offers x hx := (ho.2.2 x hx).elim (h.offers x) id
   offered := h.offered
   reqFix := h.reqFix
   reqB := hreqB
   reqO e he := hk.2.1 e (h.reqO e he)
   reqE e he := hek e (h.reqE e he)
-  reqOffers x hx := ho.2.2.1 x (h.reqOffers x hx)
+  reqOffers x hx := ho.2.1 x (h.reqOffers x hx)
   reqOffered := h.reqOffered
   reqSeen := h.reqSeen
   syncS := h.syncS
@@ -315,7 +313,6 @@ theorem Inv.of_eq' {ph : Bool} {L L' : Loc} (h : Inv b it k ph T R L) (hk : L'.k
   released0 := hrel ▸ h.released0
   res0 := hres ▸ h.res0
   pk := hac ▸ h.pk
-  des := hac ▸ h.des
   offers := hac ▸ h.offers
   offered := hoff ▸ h.offered
   reqFix := h.reqFix
@@ -429,7 +426,7 @@ theorem Inv.acceptItem {L : Loc} (h : Inv b it k true T R L)
   split
   · exact hL2.transition hL2.clean hL2.fg0 hL2.fg1 hL2.blocks hL2.locks hL2.votes0
       (fun _ hl => absurd hl List.not_mem_nil) (fun _ _ hl => absurd hl List.not_mem_nil)
-      (.refl' rfl rfl) (.refl' rfl rfl rfl) (.refl' rfl) (.refl' rfl) (.refl' rfl) hL2.reqB
+      (.refl' rfl rfl) (.refl' rfl rfl) (.refl' rfl) (.refl' rfl) (.refl' rfl) hL2.reqB
   · rw [has]
     split
     · rename_i heq; cases heq.symm.trans hon
@@ -517,7 +514,7 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {o : Wire.Obj
       · refine hL.transition h.clean (fun hp => by rw [hm] at hp; cases hp) (fun _ => ?_) h.blocks
           (fun hp => by rw [hm] at hp; cases hp) (fun hp => by rw [hm] at hp; cases hp)
           (fun l hl => by simp at hl) (fun hp => by rw [hm] at hp; cases hp)
-          (.refl' rfl rfl) (.refl' rfl rfl rfl) (.refl' rfl) (.refl' rfl) (.refl' rfl) h.reqB
+          (.refl' rfl rfl) (.refl' rfl rfl) (.refl' rfl) (.refl' rfl) (.refl' rfl) h.reqB
         rcases h.fg1 hm with h0 | h1
         · exact Or.inl (store0_onAttestation h0)
         · exact Or.inr (store1_onAttestation h1)
@@ -554,6 +551,7 @@ theorem lookup_all {n : Nat} {β : Type} {inst : BEq (Bid n)} [LawfulBEq (Bid n)
 the proposed block; the envelope binds it, with the offered digest. -/
 theorem Inv.release {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) :
     Inv b it k ph T R (Family.release L) := by
+  classical
   unfold Family.release
   dsimp only
   split
@@ -580,9 +578,9 @@ theorem Inv.release {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) :
     have hne : ¬ (blk it).proposer = L.key := fun h' =>
       hit.ext (hbid.symm ▸ (hbk'.trans h'.symm))
     have hsome : (L.offered.lookup (blk it).acPayload.bid).isSome = true := by
-      rcases hel with h' | ⟨h', -⟩
-      · exact absurd h' hne
-      · exact h'
+      split at hel
+      · exact absurd ‹_› hne
+      · exact hel.1
     rw [hbid] at hsome
     have hlk := lookup_all h.offered hsome
     refine { h with

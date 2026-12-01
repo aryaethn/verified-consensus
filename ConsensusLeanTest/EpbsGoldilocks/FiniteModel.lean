@@ -68,10 +68,9 @@ theorem ptc_score : ptc.score (· = ⟨B.root, B.acPayload.bid.digest, true⟩) 
     simp [yes, no, B, bidB, Finset.filter_insert, Finset.filter_singleton, Fin.ext_iff]
 
 theorem extFull_directSplit :
-    ForkChoice.directSplit B emptyDecl ptc (fun _ => True) signed id := by
+    ForkChoice.directSplit B ptc (fun _ => True) signed id := by
   refine ⟨trivial, ⟨P, rfl, P_binds⟩, ?_⟩
   unfold directMajority
-  simp only [eq_false B_external, ↓reduceIte]
   rw [ptc_participants, ptc_score]
   decide
 

@@ -7,10 +7,10 @@ public import ConsensusLean.Lemmas.Model.Canonical.Events
 /-! # The two-node run: parameters and the base run
 
 Two validators (`V = Fin 2`, keys `k0` and `k1`), `Δ = 1`, both awake and honest throughout,
-horizon `5`. Key `k0` holds every committee seat and proposes every slot; key `k1` is the
-designated builder of every slot, the only one whose collateral covers a bid, and the only eager
-builder. The base run has no events; the run of the witness (`MultiNode/Stages`) adds its
-events with `withEvents`. The hash is an injection, so no collision is observed. -/
+horizon `5`. Key `k0` holds every committee seat and proposes every slot; key `k1` is the only
+one whose collateral covers a bid, and the only eager builder. The base run has no events; the run
+of the witness (`MultiNode/Stages`) adds its events with `withEvents`. The hash is an injection, so
+no collision is observed. -/
 
 namespace Consensus.EpbsGoldilocks.MultiNode
 
@@ -52,10 +52,9 @@ def k1 : Fin pub2.n := ⟨1, by decide⟩
 
 theorem k0_ne_k1 : k0 ≠ k1 := by decide
 
-/-- Key `0` holds every seat and proposes; key `1` is the designated builder. -/
+/-- Key `0` holds every seat and proposes. -/
 noncomputable def sel2 : Role → Finset (Fin pub2.n)
   | .c1 _ | .ptc _ | .proposer _ => {k0}
-  | .designated _ => {k1}
   | _ => Finset.univ
 
 /-- An injective hash. -/

@@ -68,7 +68,7 @@ We assume the negligible-sampling-error idealisation: an honest node's successfu
 implies the payload is available at its receipt time. This applies at every represented cut,
 including the final cut.
 The honest builder records its own sample on release. Tick precedes same-time receipts;
-early HEAD waits for the sample; pending at timeout is failure.
+an inherited FULL requires a sample strictly before timeout. Origin HEAD remains PENDING.
 In each prescribed view, strict majority of all distinct counted participants giving
 actual positive evidence implies reconstructibility at the read. Include conflicts,
 NO and other roots in the denominator. HEAD covers each FULL ancestor of the actual
@@ -80,13 +80,8 @@ including adequacy and active realizability on that same class. Use Sleepy $1/2$
 Healthy $<1/3$, committee $<1/2$, accountability $1/3$, stock bounded outage and
 recovery and growing-fault lookahead five. Keep $k,c\ge2$ ($c$ is FG delay in slots),
 timeout at least $3c$, hold one, and final offsets $[0,c,2c,3c]$. Nonfinal progress
-requires recurring preselected honest ready self-builders at singleton offsets, not
-observed successful proposals. Before execution, each slot's proposer and self-build roles
-are independently selected with one seat each; their intersection is the designation.
-For $n=1$ every proposer is designated; for $n\ge2$ the intersection may be empty or a singleton.
-The designation is not a family parameter. A run with an empty designation
-in every slot cannot meet a complete recurrence window, but realizability chooses its
-own selection: a Sleepy witness can designate its proposer in every slot.
+requires recurring preselected honest ready proposers at singleton offsets, not
+observed successful proposals or PTC majorities.
 The progress reader obeys monotonicity, shrinking and
 submission independence. No extra ready hold or consecutive honest pair is assumed.
 
@@ -96,7 +91,9 @@ aligned regular confirmation ($\beta_1<1/3$, support before $t+2\Delta$, read at
 $t+6\Delta$), or under the regular Sleepy premise. With optimistic alignment
 ($\beta_1<1/4$) it confirms before $t+2\Delta$, including the parent status its header
 binds. No slot-$s$ votes confirm or lock the slot-$s$ status, and PTC never confirms.
-For a designated self-build, prompt optimistic HEAD support in $s+1$ with $\beta_1<1/4$
+For any build whose builder releases the exact binding envelope at $u$ with
+$t\le u\le t+\Delta$ and is honest at $u$, suppose each honest next-slot HEAD signer has a usable strict origin
+PTC YES majority on that root and digest in its voting view. Prompt optimistic HEAD support in $s+1$ with $\beta_1<1/4$
 confirms FULL before $t+6\Delta$; regular next-slot support with $\beta_1<1/3$
 confirms it by $t+10\Delta$, including with childless HEADs. Beacon inclusion alone
 promises no external payload.
@@ -119,7 +116,7 @@ A finalized root does not imply its own payload status.
 
 \paragraph{G5(b): NextProposalFullAvailable; LaterProposalRejectsUnavailableFull.}
 An honest direct choice of FULL at $s+1$ requires the verified exact payload and a
-strict direct majority: merged PTC positives for external, actual direct HEADs for self.
+strict direct majority of exact merged PTC positives for every build.
 It is reconstructible under the oracle. Tie or silence is EMPTY. At $s+2$ and later,
 on a reached two-way viable split with an uncrossed justified anchor and complete prior
 HEAD view, if at most half the counted signers are faulty and honest signers do not

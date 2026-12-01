@@ -233,7 +233,7 @@ theorem waiting_release_check_qualifies {ep : EpbsParams} {p : Model.Public}
       have heq := hunique picked hmem B hB (hcroot.trans hroot)
       have heligible := List.find?_some hchosen
       simp only [decide_eq_true_eq] at heligible
-      simp only [heq, hext, false_or, hwait, Bool.false_eq_true, ite_false] at heligible
+      simp only [heq, hext, hwait, Bool.false_eq_true, ite_false] at heligible
       change C.root = B.root at hroot
       refine ⟨heligible.2.1, heligible.2.2.trans ?_⟩
       apply Finset.card_le_card

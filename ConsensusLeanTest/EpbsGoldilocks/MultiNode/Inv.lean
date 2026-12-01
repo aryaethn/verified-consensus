@@ -104,7 +104,6 @@ structure Inv (k : Fin pub2.n) (ph : Bool) (T : Time) (R : Req) (L : Loc) : Prop
   released0 : ph = false → L.released = []
   res0 : ph = false → L.reservations = []
   pk : L.node.ac.proposerKey = k
-  des : ∀ s, L.node.ac.designated s = decide (k = k1)
   offers : ∀ x ∈ L.node.ac.offers, x = b
   offered : ∀ x ∈ L.offered, x = (b, b.digest)
   reqFix : ∀ e ∈ R.blocks, eraseBlock e.1 = e.1

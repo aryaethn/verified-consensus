@@ -11,7 +11,7 @@ public import Mathlib.Logic.Equiv.List
 namespace Consensus.EpbsGoldilocks
 
 inductive Role where
-  | c1 (s : Nat) | ptc (s : Nat) | proposer (s : Nat) | designated (s : Nat)
+  | c1 (s : Nat) | ptc (s : Nat) | proposer (s : Nat)
   | builder | fg | localDuty
   deriving DecidableEq
 
@@ -27,11 +27,8 @@ def epbsSchema : OutputSchema :=
 def selection (ep : EpbsParams) (n : Nat) : Role → Model.SelSpec n
   | .c1 _ => .sized ep.headSeats
   | .ptc _ => .sized ep.ptcSeats
-  | .proposer _ | .designated _ => .sized 1
+  | .proposer _ => .sized 1
   | _ => .fixed Finset.univ
-
-def designatedBuilders {n : Nat} (sel : Role → Finset (Fin n)) (s : Nat) :=
-  sel (.proposer s) ∩ sel (.designated s)
 
 def clock (ep : EpbsParams) (p : Model.Public) (hn : 0 < p.n) : Goldilocks.AC.ACParams where
   toParams := {
@@ -138,8 +135,7 @@ noncomputable def init (ep : EpbsParams) (p : Model.Public) (key : Fin p.n)
     (own : Role → Bool) : Local ep p :=
   let a := epbsAC (clock ep p (Nat.zero_lt_of_lt key.isLt))
   { key, node := Goldilocks.Node.initWith a {a.initial with
-      proposerKey := key, mayHead := fun s => own (.c1 s), mayPtc := fun s => own (.ptc s)
-      designated := fun s => own (.designated s)} }
+      proposerKey := key, mayHead := fun s => own (.c1 s), mayPtc := fun s => own (.ptc s)} }
 
 open Classical in
 noncomputable def transition (L : Local ep p) (r : Goldilocks.NodeState (epbsAC (params L)) ×
@@ -211,10 +207,14 @@ noncomputable def release (L : Local ep p) : Local ep p :=
   let candidates := (U.blocks.map Prod.fst).filter fun B =>
     B.acPayload.bid.builder == L.key && B.slot == s && B.parent.isSome
   let keys := fun root => (V.support.filter (fun v => v.target.root = root)).image Ballot.signer
-  let eligible (B : Beacon p.n) := B.proposer = L.key ∨ ((L.offered.lookup B.acPayload.bid).isSome ∧
+  -- The admitted block log is newest first. Its first own build for this slot reserves
+  -- the signed root and the proposer's recorded input together, even across a restart.
+  let own := candidates.reverse.find? fun B => B.proposer == L.key
+  let eligible (B : Beacon p.n) := if B.proposer = L.key then own = some B else
+      (L.offered.lookup B.acPayload.bid).isSome ∧
       (if ep.eager L.key.val then L.reservations.lookup B.acPayload.bid = some B.root else
         L.time ≤ (params L).ts s + p.ΔAC + min p.ΔAC (ep.builderDelay : Time) ∧
-        releaseCount (params L).committeeSize ≤ (keys B.root).card))
+        releaseCount (params L).committeeSize ≤ (keys B.root).card)
   let chosen := if L.released.any (·.slot == s) then none else candidates.find? fun B =>
     decide (eligible B)
   let checks := candidates.map fun B => (⟨B.root,s,L.time,keys B.root,

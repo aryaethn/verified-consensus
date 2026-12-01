@@ -418,7 +418,7 @@ theorem release_env {L : Loc} (h : Inv bid1 it2 k1 true 4 R L)
     exfalso
     apply List.find?_eq_none.1 hnone B2 hmem
     simp only [decide_eq_true_eq]
-    right
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (by rw [blk_proposer, h.key]; exact k0_ne_k1))]
     rw [hbB, hl, h.key, hres]
     erw [lookup_head, lookup_head]
     exact ⟨rfl, by simp [ep2, k1]⟩

@@ -27,12 +27,12 @@ def epbsContract (ep : EpbsParams) : Contract ProgressReq where
     ⟨[0, ep.fgSlots, 2 * ep.fgSlots, 3 * ep.fgSlots], by simp⟩ else Pattern.single }
 
 /-- Progress reads only the external roster and slot selection; it cannot inspect proposals,
-payloads, local state, or submissions. Every offset requires a designated ready proposer. -/
+payloads, local state, or submissions. Every offset requires a ready proposer. -/
 noncomputable def epbsProgress (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] :
     Progress (epbsSystem ep V) ProgressReq where
   toExternal := Model.sysExternal epbsSchema (epbsFamily ep) V
   holds := fun π c a z p x => match π with
-    | .recur ρ => PatternRecurrence p x.1 (designatedBuilders x.2)
+    | .recur ρ => PatternRecurrence p x.1 (fun s => x.2 (.proposer s))
         ⟨4 * p.env.ΔAC, Int.mul_pos (by decide) p.env.ΔAC_pos⟩ ρ c a z
     | .notReadyAtMost m => NotReadyOn p m c a z
   mono := by
@@ -85,16 +85,12 @@ def ServiceR (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) :
         max a e₀ ≤ z ∧ z < d ∧ (P, e₀) ∈ (Reads.atCut r v i).node.ac.envelopes ∧
           ∃ receipt ≤ z, (b, receipt) ∈ Reads.samples (Reads.atCut r v i).node.ac
 
-/-- Majority of actual extending signatures or a strict direct self-build majority certifies
-availability of the indicated payload. -/
+/-- Majority of actual extending signatures certifies availability of the indicated payload. -/
 def HeadOracle (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) : Prop :=
   ∀ v i, i < r.2.events.length → ∀ q ∈ Reads.talliesAt r v i, r.2.point.HonestAt v q.time →
     ∀ B ∈ q.frame.tree,
       let a := (Confirmation.actual q.frame q.heads ⟨B.root,.full⟩).card
-      (q.heads.participants.card < 2*a ∨
-        (B.proposer = B.acPayload.bid.builder ∧ B.slot = q.slot ∧
-          q.heads.participants.card < 2*q.heads.score (· = ⟨B.root,.full⟩))) →
-        avail (payloadId B) q.time
+      q.heads.participants.card < 2*a → avail (payloadId B) q.time
 
 /-- The strict PTC majority counts all participants in its denominator. -/
 def PtcOracle (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) : Prop :=
@@ -169,21 +165,33 @@ def AlignedStart (r : (epbsSystem ep V).Run) (s : Nat) : Prop :=
 
 /-- Every honest assigned signer releases a HEAD vote extending the candidate before 2Δ;
 the signing view, not the receiver's wildcard score or a confirmed record, tests extension. -/
-def PromptHeads (r : (epbsSystem ep V).Run) (s : Nat) (x : Node) : Prop :=
+def PromptHeads (r : (epbsSystem ep V).Run) (s : Nat) (x : Node)
+    (full : Option (Beacon (Fintype.card V)) := none) : Prop :=
   let t : Time := 4*r.1.ΔAC*s
   ∀ k ∈ r.2.sel (.c1 s), r.2.point.HonestAt (r.2.key k) (t+2*r.1.ΔAC) →
     ∃ i u o, ∃ a : HeadVote (Fintype.card V), t ≤ u ∧ u ≤ t+r.1.ΔAC ∧
       r.2.SendsAt (r.2.key k) i u ∧ o ∈ r.2.releasesAt i ∧ o.msg = .data (.ac (.head a)) ∧
       Wire.authentic o (.head a) ∧ a.signer = k ∧ a.slot = s ∧
       ∃ q ∈ Reads.talliesAt r (r.2.key k) i, q.kind = .voter ∧ q.emittedHead = some a ∧
-        q.time = u ∧ Extends q.frame x a.target ∧ ∀ w, ReadyRead ep r w (t+2*r.1.ΔAC) →
+        q.time = u ∧ Extends q.frame x a.target ∧
+        (∀ b, full = some b → ∃ p, q.ptc = some p ∧ directMajority b p) ∧
+        ∀ w, ReadyRead ep r w (t+2*r.1.ΔAC) →
           ∃ z, t ≤ z ∧ z < t+2*r.1.ΔAC ∧
             let L := localAt ep r w z
             a ∈ (L.node.ac.headView (Goldilocks.Node.frame L.node) s ⊤).support
 
 /-- Stock Healthy batch premise at one slot for the indicated candidate. -/
-def HealthyBatch (r : (epbsSystem ep V).Run) (s den : Nat) (x : Node) : Prop :=
-  AlignedStart ep r s ∧ HeadFaultBound ep r s den r.2.horizon ∧ PromptHeads ep r s x
+def HealthyBatch (r : (epbsSystem ep V).Run) (s den : Nat) (x : Node)
+    (full : Option (Beacon (Fintype.card V)) := none) : Prop :=
+  AlignedStart ep r s ∧ HeadFaultBound ep r s den r.2.horizon ∧ PromptHeads ep r s x full
+
+/-- The bid's honest builder released the binding signed envelope in the proposal's first delay. -/
+def PromptRelease (r : (epbsSystem ep V).Run) (b : Beacon (Fintype.card V)) : Prop :=
+  let t : Time := 4 * r.1.ΔAC * b.slot
+  let v := r.2.key b.acPayload.bid.builder
+  ∃ P o u, t ≤ u ∧ u ≤ t+r.1.ΔAC ∧ r.2.point.HonestAt v u ∧
+    r.2.releases v o u ∧ o.msg = .data (.ac (.envelope P)) ∧ Wire.authentic o (.envelope P) ∧
+      P.Binds b id
 
 /-- G4(a). Restriction changes validity, not observations. In particular adequacy and active
 regime witnesses themselves must satisfy both sampling clauses and R. -/
@@ -195,10 +203,11 @@ def EpbsGoldilocksCorrect : Prop :=
 
 /-- A slot-(s+1) optimistic HEAD batch confirms the status strictly before its 2Δ cut.
 The read is in that batch's slot, not a prior read of the same bid. -/
-def OptimisticFullRead (r : (epbsSystem ep V).Run) (b : Beacon (Fintype.card V)) : Prop :=
+def OptimisticFullRead (r : (epbsSystem ep V).Run) (b : Beacon (Fintype.card V))
+    (full : Option (Beacon (Fintype.card V)) := none) : Prop :=
   let Δ := r.1.ΔAC
   let t : Time := 4 * Δ * b.slot
-  HealthyBatch ep r (b.slot+1) 4 ⟨b.root,.full⟩ → ∀ v, ReadyRead ep r v (t + 6*Δ) →
+  HealthyBatch ep r (b.slot+1) 4 ⟨b.root,.full⟩ full → ∀ v, ReadyRead ep r v (t + 6*Δ) →
     ∃ u, t + 4*Δ ≤ u ∧ u < t + 6*Δ ∧ HonestRead r v u ∧ OnChain ep r .confirmed v u b .full
 
 /-- G4(b) for one run. Headers binding either parent status get stock beacon optimism.
@@ -215,8 +224,8 @@ def ProposalReads (r : (epbsSystem ep V).Run) : Prop := ∀ i b, Proposed ep r i
   (HealthyBatch ep r b.slot 4 beacon → ∀ v, ReadyRead ep r v (t + 2*Δ) →
     ∃ u, t ≤ u ∧ u < t + 2*Δ ∧ HonestRead r v u ∧
       (∃ status, OnChain ep r .confirmed v u b status)) ∧
-  (b.proposer ∈ designatedBuilders r.2.sel b.slot → OptimisticFullRead ep r b) ∧
-  (b.proposer ∈ designatedBuilders r.2.sel b.slot → HealthyBatch ep r (b.slot+1) 3 ⟨b.root,.full⟩ →
+  (PromptRelease ep r b → OptimisticFullRead ep r b (some b)) ∧
+  (PromptRelease ep r b → HealthyBatch ep r (b.slot+1) 3 ⟨b.root,.full⟩ (some b) →
     ∀ v, ReadyRead ep r v (t + 10*Δ) → OnChain ep r .confirmed v (t + 10*Δ) b .full)
 
 /-- Honest proposals meet the appropriate regular and optimistic read bounds for every
@@ -247,7 +256,7 @@ def ConfirmedFullAncestorsAvailable : Prop := ∀ r avail,
   (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → Admissible ep r avail →
   ∀ v t b, HonestRead r v t → OnChain ep r .confirmed v t b .full → avail (payloadId b) t
 
-/-- G5(b), direct split. Self and external use different actual signed evidence. -/
+/-- G5(b), direct split. All builds use actual signed PTC evidence. -/
 def NextProposalFullAvailable : Prop := ∀ r avail,
   (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → Admissible ep r avail →
   ∀ i (B C : Beacon (Fintype.card V)), Proposed ep r i C → C.slot = B.slot + 1 →

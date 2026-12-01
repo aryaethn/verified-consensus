@@ -142,15 +142,14 @@ theorem stale_origin_40_10_50 (Φ : Frame 100) (anchor : Node) (heads : Declarat
     let ready := castDecl 1 fun i : Fin 100 =>
       if i.val < 50 then {(⟨1, 7, true⟩ : Sample)} else ∅
     let late := castDecl 1 fun _ : Fin 100 => (∅ : Finset Sample)
-    directMajority B1 heads ready ∧ ¬ directMajority B1 heads late ∧
+    directMajority B1 ready ∧ ¬ directMajority B1 late ∧
       chooseStatus Φ anchor slot B1 heads ready viable signed digest =
         chooseStatus Φ anchor slot B1 heads late viable signed digest := by
   intro ready late
-  have hne : ¬ (B1.acPayload.bid.builder = B1.proposer) := by decide
   refine ⟨?_, ?_, ?_⟩
-  · simp only [directMajority, hne, ↓reduceIte, ready, castDecl_participants, castDecl_score_dec]
+  · simp only [directMajority, ready, castDecl_participants, castDecl_score_dec]
     decide
-  · simp only [directMajority, hne, ↓reduceIte, late, castDecl_participants, castDecl_score_dec]
+  · simp only [directMajority, late, castDecl_participants, castDecl_score_dec]
     decide
   · rw [chooseStatus_of_two_le (by simp only [B1_slot]; omega),
       chooseStatus_of_two_le (by simp only [B1_slot]; omega)]

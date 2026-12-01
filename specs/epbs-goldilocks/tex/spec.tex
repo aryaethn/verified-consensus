@@ -20,10 +20,10 @@ resolution. Packet receipt alone does not establish verification or sampling.
 
 \section{Schedule}
 Slot $s$ starts at $t_s=4\Delta s$. By $t_s+\Delta$, C1 votes for a refined
-head. At the origin, an external block receives PENDING, even if its envelope
-is already held. A self-build receives FULL on the exact verified envelope
-and a successful sample strictly before the HEAD deadline. An observation at
-the deadline is too late, also for a FULL ancestor; it may still serve PTC.
+head. At the origin every block receives PENDING, whether built externally or
+by its proposer, even if its payload is already sampled. Only inherited FULL
+requires a sample strictly before the HEAD deadline; at timeout retreat before
+an unresolved FULL ancestor. An observation at the deadline may still serve PTC.
 An early HEAD waits for the chosen proposal's declared support in both roles
 to resolve. In the frozen voter domain a FULL step needs both the block and
 the envelope before the freeze, unless bound by a current proposal.
@@ -32,9 +32,8 @@ scratch-unlocks older locks against the current HEAD view, reassesses its
 beacon head, and signs the slot, root, digest and a single YES/NO bit. YES
 requires both verification and sampling. This duty never modifies a lock.
 
-The designated self-builder is the intersection of two independent pre-execution
-singleton selections, the proposer and the self-build role. At population one
-the proposer is always designated. The designation is not a family parameter.
+The single selected proposer takes the first external bid for the slot, or
+builds from its own current inputs if there is none.
 
 \section{Votes and views}
 Each role retains at most two different authenticated ballots per signer per
@@ -56,8 +55,8 @@ positive needs an unambiguous resolved ballot on the exact target.
 Start at the justified refined anchor, keep any already crossed edge, and
 split a reached beacon before descending into binding children. At $s+1$,
 choose FULL only if viable, its exact verified envelope and matching local sample are held, and direct
-positives strictly exceed half the counted participants. Use C1 votes on
-$(B,\mathrm{FULL})$ for self-builds and PTC YES on $(s,B,h)$ otherwise.
+PTC YES votes on the exact slot, root and digest strictly exceed half the
+counted PTC participants. This is the same for self and external builds.
 Tie, silence, or missing envelope gives EMPTY, which needs no quorum. From
 $s+2$ on, do not read the origin tally. Take the sole viable status child if
 there is one. When both are viable take FULL if the anchor extends FULL, or
@@ -99,7 +98,9 @@ encoding of its pending inputs at that tick. It retains exactly those data for
 release. At proposal, self-builds use the current inputs instead. The eager mode
 releases on the first reserved block; waiting releases at the first qualifying
 count through $t_s+\Delta+\delta_b$, with $0\leq\delta_b\leq\Delta$.
-Only the eager builder reserves its first valid root. A waiting builder does not
+For a self-build, the oldest admitted own block for that slot reserves its root
+and the input recorded in it; release immediately on admission. An eager external
+builder reserves its first valid root for the bid. A waiting builder does not
 reserve before $R$. After each object, including nested parts, queue the first
 eligible envelope for signing; no later object can supersede it within the slot.
 Each check records the root, slot, time, exact resolved signers and whether it
@@ -108,7 +109,7 @@ Genesis is not a bid candidate. A restart preserves the history.
 Upon successful release of an envelope that binds the exact accepted block,
 the builder records its own sample locally (also for self-build);
 this never produces a sample observation for any other validator.
-Only the designated builder signs the envelope. Nodes decode only held envelopes;
+Only the builder named in the bid signs the envelope. Nodes decode only held envelopes;
 injective encoding binds the contents but provides no secrecy. The available-chain
 proposal returns an evidence-free header. A valid consensus beacon has a bid for
 its slot and an empty evidence list. The proposer attaches payment evidence only

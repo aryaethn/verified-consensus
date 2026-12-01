@@ -50,12 +50,11 @@ theorem Inv.setAC {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {A : State sp2
       · exact absurd hlt (not_lt.2 (ht ▸ h.envT))
     envLe := fun e he => (hen e he).elim (h.envLe e) fun hx => le_of_eq hx.2
     pk := ho.1.trans h.pk
-    des := fun s => (congrFun ho.2.1 s).trans (h.des s)
-    offers := fun x hx => (ho.2.2.2 x hx).elim (h.offers x) id
+    offers := fun x hx => (ho.2.2 x hx).elim (h.offers x) id
     reqB := hr
     reqO := fun e he => hk.2.1 e (h.reqO e he)
     reqE := fun e he => hek e (h.reqE e he)
-    reqOffers := fun x hx => ho.2.2.1 x (h.reqOffers x hx) }
+    reqOffers := fun x hx => ho.2.1 x (h.reqOffers x hx) }
 
 /-- The proposal duty's AC result. -/
 noncomputable abbrev propRes (L : Loc) :=
@@ -103,10 +102,7 @@ theorem itemOf_ok {it' : Wire.Item pub2.n} {L : Loc} (h : Inv b it' k0 false T R
     rcases hhead with hm | hm
     · exact htree _ hm
     · rw [hm, Node.frame, hfg]; rfl
-  have hbid := proposal_bid_offer (sp := sp2) heq
-    (by rw [show (eraseState L.node.ac).designated = L.node.ac.designated from rfl, h.des]
-        exact decide_eq_false k0_ne_k1)
-    (b := b) h.offers hbm (by rw [hb1, hs])
+  have hbid := proposal_bid_offer (sp := sp2) heq (b := b) h.offers hbm (by rw [hb1, hs])
     (by rw [show (eraseState L.node.ac).proposerKey = L.node.ac.proposerKey from rfl, h.pk, hbk]
         exact k0_ne_k1.symm)
   refine ⟨?_, rfl, ?_, hpp, hgood.1, hgood.2, hbid, by rw [hbk]; exact k0_ne_k1.symm⟩

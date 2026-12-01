@@ -47,9 +47,6 @@ theorem inv_init (b : Bid pub2.n) (it : Wire.Item pub2.n) (v : V2) :
   released0 _ := rfl
   res0 _ := rfl
   pk := rfl
-  des s := by
-    change decide (base2.ownKey v ∈ ({k1} : Finset (Fin pub2.n))) = decide (base2.ownKey v = k1)
-    simp
   offers _ he := absurd he List.not_mem_nil
   offered _ he := absurd he List.not_mem_nil
   reqFix _ he := absurd he List.not_mem_nil

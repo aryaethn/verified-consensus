@@ -31,18 +31,16 @@ def FullHeld (signed : Envelope n → Prop) (digest : Nat → Nat) (B : Beacon n
   ∃ P, signed P ∧ P.Binds B digest
 
 open Classical in
-noncomputable def directMajority (B : Beacon n) (heads : Declaration n Node)
+noncomputable def directMajority (B : Beacon n)
     (ptc : PtcDeclaration n) : Prop :=
-  if B.acPayload.bid.builder = B.proposer then
-    heads.participants.card < 2 * heads.score (· = ⟨B.root, .full⟩)
-  else ptc.participants.card < 2 * ptc.score (· = ⟨B.root, B.acPayload.bid.digest, true⟩)
+  ptc.participants.card < 2 * ptc.score (· = ⟨B.root, B.acPayload.bid.digest, true⟩)
 
 namespace ForkChoice
 
 /-- At the next slot, neither an origin sample nor a wildcard supplies direct support. -/
-def directSplit (B : Beacon n) (heads : Declaration n Node) (ptc : PtcDeclaration n)
+def directSplit (B : Beacon n) (ptc : PtcDeclaration n)
     (viable : Node → Prop) (signed : Envelope n → Prop) (digest : Nat → Nat) : Prop :=
-  viable ⟨B.root, .full⟩ ∧ FullHeld signed digest B ∧ directMajority B heads ptc
+  viable ⟨B.root, .full⟩ ∧ FullHeld signed digest B ∧ directMajority B ptc
 
 /-- Rule (b′). Both scores include wildcards; equality never opens FULL. -/
 def selectsFull (Φ : Frame n) (anchor : Node) (V : Declaration n Node) (B : Beacon n)
@@ -61,7 +59,7 @@ noncomputable def chooseStatus (Φ : Frame n) (anchor : Node) (slot : Nat) (B : 
     (heads : Declaration n Node) (ptc : PtcDeclaration n) (viable : Node → Prop)
     (signed : Envelope n → Prop) (digest : Nat → Nat) : Status :=
   if slot ≤ B.slot then .pending
-  else if (if slot = B.slot + 1 then ForkChoice.directSplit B heads ptc viable signed digest
+  else if (if slot = B.slot + 1 then ForkChoice.directSplit B ptc viable signed digest
     else ForkChoice.selectsFull Φ anchor heads B viable) then .full else .empty
 
 open Classical in
