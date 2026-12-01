@@ -11,8 +11,8 @@ every slot; validators `1` and `2` are faulty from time `0` and form an FG super
 and builds `C` (slot 2, binding `B` FULL), `D` and `E` (slots 3 and 4), which carry the faulty
 FG attestations that justify and then finalize `C`. One unsigned delivery at `16` carries
 everything. This file holds the parameters, the FG stores after each block, the AC facts before
-the node rejoins, and the run with its validity; `G5Rejection` evaluates the node and states
-the counterexample. -/
+the node rejoins, and the run with its validity; `G5Rejection.Counterexample` evaluates the
+node and states the counterexample. -/
 
 namespace Consensus.EpbsGoldilocks.G5Rejection
 

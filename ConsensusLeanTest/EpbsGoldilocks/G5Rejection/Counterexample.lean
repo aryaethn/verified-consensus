@@ -210,7 +210,7 @@ theorem slotOf16 : sp3.toParams.slotOf 16 = 4 := by decide
 
 /-- Accepting the next block: the FG store advances and the AC records the block. -/
 theorem Inv.accept {k : Nat} {e : Bool} {L : Loc} (h : Inv k e L) {b : Blk}
-    (hst : ∀ as, ∃ st', ({stk k with atts := as} : St).onBlock b = some st' ∧ StoreIs (k + 1) st')
+    (hst : ∀ as, ∃ st', ({ stk k with atts := as } : St).onBlock b = some st' ∧ StoreIs (k + 1) st')
     (hnew : ¬ ∃ C u, (C, u) ∈ acBlocks k ∧ C.root = b.root)
     (hacb : (b, (16 : Time)) :: acBlocks k = acBlocks (k + 1)) (he : eraseBlock b = b)
     (hs : b.slot ≤ 4) (decl : Declaration N Node × PtcDeclaration N) :
@@ -304,7 +304,7 @@ theorem Inv.ingest_block {k : Nat} {e : Bool} {L : Loc} (h : Inv k e L) {i : Wir
     (hatts : ∀ a ∈ i.atts, a.WellFormed ∧ ∃ x ∈ cs, x.auth = .signed a.val .fg ∧
       x.msg = .data (.fg a))
     (hbuilder : i.header.bid.builder = k1)
-    (hst : ∀ as, ∃ st', ({stk k with atts := as} : St).onBlock b = some st' ∧ StoreIs (k + 1) st')
+    (hst : ∀ as, ∃ st', ({ stk k with atts := as } : St).onBlock b = some st' ∧ StoreIs (k + 1) st')
     (hnew : ¬ ∃ C u, (C, u) ∈ acBlocks k ∧ C.root = b.root)
     (hacb : (b, (16 : Time)) :: acBlocks k = acBlocks (k + 1)) (he : eraseBlock b = b)
     (hs : b.slot ≤ 4) :
