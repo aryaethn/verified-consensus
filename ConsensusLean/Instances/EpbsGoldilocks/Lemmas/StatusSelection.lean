@@ -64,6 +64,95 @@ theorem optimistic_origins_compatible {Φ : Frame n} (hRoot : Set.InjOn Goldiloc
     obtain ⟨hw, hwb, -⟩ := Finset.mem_filter.mp hw'
     exact ⟨v.target, hva, (sameTarget v hv w hw (hvk.trans hwk.symm) (hvk ▸ hk)).symm ▸ hwb⟩
 
+private theorem slot_le_of_extends {Φ : Frame n}
+    (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) {a b : Node} (h : Extends Φ a b)
+    {A : Beacon n} (hA : A ∈ Φ.tree) (ha : A.root = a.root) :
+    ∃ B ∈ Φ.tree, B.root = b.root ∧ A.slot ≤ B.slot := by
+  induction h with
+  | refl => exact ⟨A, hA, ha, le_rfl⟩
+  | @tail x y _ he ih =>
+    obtain ⟨B, hB, hBx, hAB⟩ := ih
+    obtain ⟨C, hC, hCx, he | he⟩ := he
+    · obtain rfl := hRoot hC hB (hCx.trans hBx.symm)
+      exact ⟨C, hC, he.2.1.symm, hAB⟩
+    · obtain ⟨_, D, hD, hDy, hCD⟩ := he
+      obtain rfl := hRoot hC hB (hCx.trans hBx.symm)
+      exact ⟨D, hD, hDy, hAB.trans hCD.2.1.le⟩
+
+private theorem rank_lt_of_edge {Φ : Frame n} (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) {a b : Node} (hab : RefinedEdge Φ a b) :
+    Confirmation.rank Φ a < Confirmation.rank Φ b := by
+  let ancestors (x : Node) := {B ∈ Φ.tree | Extends Φ ⟨B.root, .pending⟩ x}
+  have hFin : (ancestors b).Finite := hTree.subset Set.inter_subset_left
+  have hsub : ancestors a ⊆ ancestors b := fun _ h => ⟨h.1, h.2.tail hab⟩
+  change 2 * (ancestors a).ncard + _ < 2 * (ancestors b).ncard + _
+  obtain ⟨A, hA, hAa, he | he⟩ := hab
+  · have h := Set.ncard_le_ncard hsub hFin
+    simp only [he.1, he.2.2, ite_true, ite_false]
+    omega
+  · obtain ⟨hb, B, hB, hBb, hAB⟩ := he
+    have hStrict : ancestors a ⊂ ancestors b := by
+      refine Set.ssubset_iff_exists.mpr ⟨hsub, B, ⟨hB, ?_⟩, ?_⟩
+      · suffices (⟨B.root, .pending⟩ : Node) = b from this ▸ Relation.ReflTransGen.refl
+        exact node_eq hBb hb.symm
+      · intro h
+        obtain ⟨D, hD, hDa, hBD⟩ := slot_le_of_extends hRoot h.2 hB rfl
+        obtain rfl := hRoot hD hA (hDa.trans hAa.symm)
+        exact (not_lt_of_ge hBD) hAB.2.1
+    have hlt := Set.ncard_lt_ncard hStrict hFin
+    simp only [hb, ite_true]
+    split <;> omega
+
+private theorem rank_lt_of_extends {Φ : Frame n} (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) {a b : Node} (h : Extends Φ a b)
+    (hne : a ≠ b) : Confirmation.rank Φ a < Confirmation.rank Φ b := by
+  induction h with
+  | refl => contradiction
+  | @tail x _ _ he ih =>
+    have hstep := rank_lt_of_edge hTree hRoot he
+    by_cases h : a = x
+    · rwa [h]
+    · exact (ih h).trans hstep
+
+/-- G4(b), optimistic selection: if the proposal (or its designated FULL status) qualifies,
+the result of the optimistic check includes it. This is the selection supplier, before
+establishing qualification on the run and transporting the selected prefix to the read.
+`hAssigned` must hold for the entire held batch, not just for the proposal's support. -/
+theorem extends_of_optimisticSelect {sp : Goldilocks.AC.ACParams}
+    {Φ : Frame sp.n} (hTree : Φ.tree.Finite) (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree)
+    {t : Time} {joined : Prop} {veto : Node → Prop} {V : Declaration sp.n Node} {x : Node}
+    {C F : Set (Fin sp.n)} (hN : C.ncard = sp.committeeSize)
+    (hAssigned : ∀ a ∈ V.held, a.signer ∈ C)
+    (hFault : 2 * (C ∩ F).ncard < C.ncard)
+    (hSame : ∀ a ∈ V.held, ∀ b ∈ V.held, a.signer = b.signer → a.signer ∉ F →
+      a.target = b.target)
+    (hCandidate : Confirmation.Candidate Φ (sp.slot t) x) (hVeto : ¬ veto x)
+    (hQuorum : 3 * sp.committeeSize ≤ 4 * (Confirmation.actual Φ V x).card)
+    {y : Node} (hSelected : Confirmation.optimisticSelect sp Φ t joined veto V = some y) :
+    Extends Φ x y := by
+  classical
+  have hAll (z : Node) : (Confirmation.actual Φ V z : Set (Fin sp.n)) ⊆ C := by
+    intro k hk
+    obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hk)
+    exact hAssigned a (Finset.mem_filter.mp ha).1
+  simp only [Confirmation.optimisticSelect] at hSelected
+  split at hSelected <;> try contradiction
+  simp only [Confirmation.deepest] at hSelected
+  split at hSelected <;> try contradiction
+  rename_i h
+  obtain rfl := Option.some.inj hSelected
+  have hY := h.choose_spec.1.2.2
+  have hRank : Confirmation.rank Φ x ≤ Confirmation.rank Φ h.choose := by
+    rcases h.choose_spec.2 x ⟨hCandidate, hVeto, hQuorum⟩ with hl | ⟨he, -⟩
+    · exact hl.le
+    · exact he.le
+  rcases optimistic_origins_compatible hRoot hN (hAll x) (hAll h.choose) hQuorum hY hFault
+    hSame with hxy | hyx
+  · exact hxy
+  · by_cases he : h.choose = x
+    · rw [he]
+    · exact (not_lt_of_ge hRank (rank_lt_of_extends hTree hRoot hyx he)).elim
+
 open Classical in
 private theorem score_of_cover (V : Declaration n Node) (p q : Node → Prop)
     (S K : Finset (Fin n)) (hSK : S ⊆ K) (hVK : V.participants ⊆ K)
