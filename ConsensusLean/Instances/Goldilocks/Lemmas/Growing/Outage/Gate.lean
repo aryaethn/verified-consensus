@@ -17,7 +17,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Trace
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.OutageGateSlot
 
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Projection
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
 import ConsensusLean.Lemmas.Tactic.Linarith
 

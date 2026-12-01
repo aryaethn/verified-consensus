@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.Compose.Main
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Const
+public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Const
 public import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 
 public section

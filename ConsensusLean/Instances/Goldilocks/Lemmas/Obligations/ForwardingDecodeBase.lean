@@ -2,7 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ForwardingInvariant
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PublicationDecode
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.HandlerCuts
 
 public section
 

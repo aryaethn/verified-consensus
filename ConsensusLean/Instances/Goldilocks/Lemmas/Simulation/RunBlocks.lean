@@ -1,10 +1,10 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.RunSchedule
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.PayloadSource
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.AttUnforgeable
 import ConsensusLean.Lemmas.Model.Constant
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.HandlerCuts
 
 public section
 

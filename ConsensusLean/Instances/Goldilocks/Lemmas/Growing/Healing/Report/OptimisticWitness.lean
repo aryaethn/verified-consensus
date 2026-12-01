@@ -17,7 +17,7 @@ import ConsensusLean.Instances.Goldilocks.Spec.FG.Store.Handlers
 import ConsensusLean.Instances.Goldilocks.Spec.FG.Store.View
 import ConsensusLean.Instances.Goldilocks.Spec.Node.Handlers
 import ConsensusLean.Instances.Goldilocks.Spec.Node.State
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Geo

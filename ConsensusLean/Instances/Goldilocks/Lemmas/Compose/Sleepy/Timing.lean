@@ -1,6 +1,6 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Deadline
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Groups
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Invariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ETimeOrder
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Node.Handlers

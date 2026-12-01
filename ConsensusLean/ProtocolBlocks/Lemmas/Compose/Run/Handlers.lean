@@ -1,6 +1,6 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Components
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Components
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.HandlerCuts
 
 public section
 

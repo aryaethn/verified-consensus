@@ -133,9 +133,10 @@ private theorem eraseFrame_eq {Φ : Frame n} (hΦ : FrameOK Φ)
   unfold eraseFrame
   rw [fixed _ Set.Subset.rfl, erase _ hΦ.rooted.1, fixed _ hΦ.viableHeads_subset]
 
-private theorem clean_after_call {sp : Goldilocks.AC.ACParams} {U : Set (Beacon sp.n)}
-    {Φ Φ' : Frame sp.n} {t : Time} {c : (epbsAC sp).Call}
-    (hc : (epbsAC sp).CallOK U Φ t c Φ')
+private theorem clean_after_call {sp : Goldilocks.AC.ACParams} {s₀ : State sp.n}
+    {U : Set (Beacon sp.n)} {Φ Φ' : Frame sp.n} {t : Time}
+    {c : ({ epbsAC sp with initial := s₀ } : NodeAC sp.toParams).Call}
+    (hc : ({ epbsAC sp with initial := s₀ } : NodeAC sp.toParams).CallOK U Φ t c Φ')
     (h : ∀ B ∈ Φ.tree, B.acPayload.paymentEvidence = []) :
     ∀ B ∈ Φ'.tree, B.acPayload.paymentEvidence = [] := by
   cases c <;> try { rw [show Φ' = Φ from hc.2]; exact h }
@@ -148,32 +149,36 @@ private theorem clean_after_call {sp : Goldilocks.AC.ACParams} {U : Set (Beacon 
     · exact h B hB
 
 private theorem clean_of_reachable {sp : Goldilocks.AC.ACParams} {self : Fin sp.n}
-    {U : Set (Beacon sp.n)} {A : State sp.n} {Φ : Frame sp.n} {t : Time}
-    (hr : (epbsAC sp).ReachableAt self U A Φ t) :
+    {U : Set (Beacon sp.n)} {s₀ A : State sp.n} {Φ : Frame sp.n} {t : Time}
+    (hr : ({ epbsAC sp with initial := s₀ } : NodeAC sp.toParams).ReachableAt self U A Φ t) :
     ∀ B ∈ Φ.tree, B.acPayload.paymentEvidence = [] := by
-  refine ACInterface.ReachableAtFrom.rec (A := epbsAC sp) (motive := fun _ Φ _ _ =>
+  refine ACInterface.ReachableAtFrom.rec (A := { epbsAC sp with initial := s₀ })
+    (motive := fun _ Φ _ _ =>
     ∀ B ∈ Φ.tree, B.acPayload.paymentEvidence = []) ?_ ?_ hr
   · intro Φ hi _ B hB
     rw [hi.1] at hB
     rw [Set.mem_singleton_iff.mp hB, hi.2.2.2.2]
     rfl
   · intro _ _ _ _ _ _ _ _ hc ih
-    exact clean_after_call hc ih
+    exact clean_after_call (sp := sp) (s₀ := s₀) hc ih
 
 /-- Every reachable AC frame is well formed. -/
 theorem frameOK_of_reachable {sp : Goldilocks.AC.ACParams} {self : Fin sp.n}
-    {U : Set (Beacon sp.n)} {A : State sp.n} {Φ : Frame sp.n} {t : Time}
-    (hr : (epbsAC sp).ReachableAt self U A Φ t) : FrameOK Φ := by
-  refine ACInterface.ReachableAtFrom.rec (A := epbsAC sp)
+    {U : Set (Beacon sp.n)} {s₀ A : State sp.n} {Φ : Frame sp.n} {t : Time}
+    (hr : ({ epbsAC sp with initial := s₀ } : NodeAC sp.toParams).ReachableAt self U A Φ t) :
+    FrameOK Φ := by
+  refine ACInterface.ReachableAtFrom.rec (A := { epbsAC sp with initial := s₀ })
     (motive := fun _ Φ _ _ => FrameOK Φ) ?_ ?_ hr
   · exact fun _ _ h => h.1
   · exact fun _ _ _ h _ => h.1.1
 
 /-- Admission keeps payment evidence out of all beacons in a reachable consensus frame. -/
 theorem eraseFrame_of_reachable {sp : Goldilocks.AC.ACParams} {self : Fin sp.n}
-    {U : Set (Beacon sp.n)} {A : State sp.n} {Φ : Frame sp.n} {t : Time}
-    (hr : (epbsAC sp).ReachableAt self U A Φ t) : eraseFrame Φ = Φ :=
-  eraseFrame_eq (frameOK_of_reachable hr) (clean_of_reachable hr)
+    {U : Set (Beacon sp.n)} {s₀ A : State sp.n} {Φ : Frame sp.n} {t : Time}
+    (hr : ({ epbsAC sp with initial := s₀ } : NodeAC sp.toParams).ReachableAt self U A Φ t) :
+    eraseFrame Φ = Φ :=
+  eraseFrame_eq (frameOK_of_reachable (sp := sp) (s₀ := s₀) hr)
+    (clean_of_reachable (sp := sp) (s₀ := s₀) hr)
 
 /-- A projected status node, including a fallback, names a held beacon. -/
 theorem beacon_mem {sp : Goldilocks.AC.ACParams} {Φ : Frame sp.n} (hΦ : FrameOK Φ)
@@ -357,15 +362,15 @@ private theorem tick_ok (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Fra
 
 /-- The ePBS head contract uses the refined status rules, but keeps finalized beacon ancestry
 in the original frame. Evidence-free block admission makes erasure the identity on that frame. -/
-theorem reqHeads_epbsAC (sp : Goldilocks.AC.ACParams) :
-    (epbsAC sp).ReqHeads (epbsHeadViability sp) := by
+theorem reqHeads_from_epbs (sp : Goldilocks.AC.ACParams) (s₀ : State sp.n) :
+    ({ epbsAC sp with initial := s₀ } : NodeAC sp.toParams).ReqHeads (epbsHeadViability sp) := by
   classical
   intro self U _ A Φ _ hr
-  have hclean := clean_of_reachable hr
+  have hclean := clean_of_reachable (sp := sp) (s₀ := s₀) hr
   constructor
   · intro σ _ d p hp
-    have hΦ := frameOK_of_reachable hr
-    have hf := eraseFrame_of_reachable hr
+    have hΦ := frameOK_of_reachable (sp := sp) (s₀ := s₀) hr
+    have hf := eraseFrame_of_reachable (sp := sp) (s₀ := s₀) hr
     change (AC.proposal sp (eraseState A) (eraseFrame Φ) (sp.toParams.slotTime σ)).2 = _ at hp
     rw [hf] at hp
     unfold AC.proposal at hp
@@ -379,7 +384,7 @@ theorem reqHeads_epbsAC (sp : Goldilocks.AC.ACParams) :
       exact ⟨_, walk_read sp _ _ _ true false hΦ, rfl, rfl⟩
   · intro t c Φ' _ hc e he d hd
     have hΦ := hc.1.1
-    have hf := eraseFrame_eq hΦ (clean_after_call hc hclean)
+    have hf := eraseFrame_eq hΦ (clean_after_call (sp := sp) (s₀ := s₀) hc hclean)
     suffices h : d.head ∈ Φ'.tree ∧ (epbsHeadViability sp).emission A Φ' t e d from
       ⟨hΦ.rooted.2 _ h.1, h.2⟩
     cases c with
@@ -399,6 +404,11 @@ theorem reqHeads_epbsAC (sp : Goldilocks.AC.ACParams) :
       rw [hf] at he
       exact tryHead_ok sp _ _ t self hΦ e he d hd hf
     | proposal | toFG | restart => exact (List.not_mem_nil he).elim
+
+/-- The ePBS head contract at the default start. -/
+theorem reqHeads_epbsAC (sp : Goldilocks.AC.ACParams) :
+    (epbsAC sp).ReqHeads (epbsHeadViability sp) :=
+  reqHeads_from_epbs sp (epbsAC sp).initial
 
 end Consensus.EpbsGoldilocks
 

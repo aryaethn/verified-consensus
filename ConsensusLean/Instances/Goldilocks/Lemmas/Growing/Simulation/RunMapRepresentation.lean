@@ -7,7 +7,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Simulation.Endpoint.Acc
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Chains
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ReadTransport
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.RunBlocks
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Regimes.Outputs
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees

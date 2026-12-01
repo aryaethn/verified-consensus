@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Components
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Components
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Projection
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.CutBase

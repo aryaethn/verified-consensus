@@ -5,7 +5,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.StoreCache
 import ConsensusLean.Instances.Goldilocks.Lemmas.Common.StatementsBundle
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Retention
+import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.Prefix
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees

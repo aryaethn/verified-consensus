@@ -6,7 +6,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Family.ServiceEquivalence
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Queries.Sleepy
 import ConsensusLean.Instances.Goldilocks.Lemmas.Obligations.CoefficientAdapters
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section

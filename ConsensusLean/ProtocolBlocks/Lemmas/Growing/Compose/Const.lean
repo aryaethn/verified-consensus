@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Goldilocks
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Model
 
 public section
 
@@ -67,16 +67,6 @@ theorem LocalRun.const_iff :
         block_unforgeable := fun y i B hy hB hp => h.block_unforgeable y hy i B hB hp
         att_unforgeable := fun y i a hy ha hv => h.att_unforgeable y hy i a ha hv
         msg_unforgeable := fun y i m hy hm hs => h.msg_unforgeable y hy i m hm hs }
-
-end Growing
-
-namespace Growing
-
-open AC (ACParams Payload)
-
-variable {sp : ACParams} {proposer : Nat → Fin sp.n}
-  {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)} {H : Set (Fin sp.n)}
-  {tr : GoldilocksTrace sp}
 
 end Growing
 

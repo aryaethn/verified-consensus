@@ -11,7 +11,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FGProjection
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.FinalityPair
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
-import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Retention
+import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.UpTo
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run
 public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic.Obligations

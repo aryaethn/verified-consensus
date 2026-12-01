@@ -108,7 +108,6 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WalkFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WriteMode
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.Claims
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Common.StatementsBundle
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.LockFloorFast
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.LockFloorGlobal
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.LockKeepGlobal
@@ -126,7 +125,6 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Regimes.OutageRe
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Regimes.Outputs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ACProjection
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Components
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Deadline
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FGProjection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameCandidate
@@ -135,12 +133,9 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameSourceG
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameWitness
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Groups
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Order
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Projection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.TickOnce
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Adopt
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Agree
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Batch
@@ -223,7 +218,6 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Goldiloc
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Joined
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Outputs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Retention
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Sync
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Trees
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Continuation.ConvictedRun
@@ -503,7 +497,6 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Service
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Sources
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Window
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Components
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Const
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Premises
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.SignGap
@@ -940,9 +933,15 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.AC.Start
 public import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 public import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Cuts
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.HandlerCuts
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Interface
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Node
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Reach
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Components
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.FGProjection
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Client
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.ClientStep
@@ -965,6 +964,11 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window
 public import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Ancestry
 public import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
+public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Const
+public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.FGProjection
+public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention
+public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Trees
+public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Crossing
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Entries
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Retention

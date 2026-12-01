@@ -12,7 +12,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window
 public import ConsensusLean.Lemmas.Model.Protection
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ReceiptTraversal
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.HandlerCuts
 
 public section
 

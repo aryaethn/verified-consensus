@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Trees
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees
 
 public section
 

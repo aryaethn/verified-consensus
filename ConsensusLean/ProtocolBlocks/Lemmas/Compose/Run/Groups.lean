@@ -3,7 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Statements.Compose.G
 public import ConsensusLean.ProtocolBlocks.Milestones.Statements.Compose.Node
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Interface
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Reach
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.HandlerCuts
 
 public section
 

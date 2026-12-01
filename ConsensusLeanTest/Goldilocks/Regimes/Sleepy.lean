@@ -1,7 +1,7 @@
 module
 public import ConsensusLeanTest.Goldilocks.Persist.Premises
 public import ConsensusLeanTest.Goldilocks.Regimes.SleepyCommittee
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.Const
+public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Const
 @[expose] public section
 
 /-! # The one-validator tick run meets the premises of the sleepy row R.2

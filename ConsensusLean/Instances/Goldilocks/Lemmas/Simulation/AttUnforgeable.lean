@@ -1,8 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.ReleaseTick
-public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Handlers
+public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers
 import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.NodeDeliveryOrigin
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.HandlerCuts
 
 public section
 

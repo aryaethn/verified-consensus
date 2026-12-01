@@ -1,7 +1,7 @@
 module
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Restart
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.HandlerCuts
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.HandlerCuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Cuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Visit
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.EngineSteps

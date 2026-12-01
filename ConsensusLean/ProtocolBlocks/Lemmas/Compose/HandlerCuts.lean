@@ -5,7 +5,7 @@ public section
 
 /-! # Delivery cuts and their originating events
 
-Delivery consumers use cut shapes and the cut law, without depending on the labels' frames,
+Run consumers use cut shapes and the cut law, without depending on the labels' frames,
 emissions or the executable handler branches. -/
 
 namespace Consensus.Goldilocks.Node

@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Goldilocks
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Projection
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Components
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Components
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 
 public section

@@ -9,7 +9,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.AC.Confirmation
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastExpiry
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Groups
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups
 
 public section
 

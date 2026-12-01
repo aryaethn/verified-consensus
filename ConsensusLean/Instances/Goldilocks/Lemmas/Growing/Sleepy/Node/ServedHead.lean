@@ -6,7 +6,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Gate
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Local
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Outage.Regimes
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Node.Count
-import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Components
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Components
 
 public section
 

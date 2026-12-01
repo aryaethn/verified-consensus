@@ -198,6 +198,12 @@ info: 'Consensus.Goldilocks.Healing.Growing.cacheAcceptance' depends on axioms: 
 /-- info: 'Consensus.EpbsGoldilocks.requirements_epbsAC' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Consensus.EpbsGoldilocks.requirements_epbsAC
 
+/-- info: 'Consensus.EpbsGoldilocks.requirements_from_epbs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Consensus.EpbsGoldilocks.requirements_from_epbs
+
+/-- info: 'Consensus.EpbsGoldilocks.fg_projection_epbsAC' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Consensus.EpbsGoldilocks.fg_projection_epbsAC
+
 /-- info: 'Consensus.EpbsGoldilocks.compose_interface_epbsAC' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Consensus.EpbsGoldilocks.compose_interface_epbsAC
 

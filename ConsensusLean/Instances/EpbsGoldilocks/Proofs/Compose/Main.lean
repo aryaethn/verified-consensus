@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability.Main
 public import ConsensusLean.ProtocolBlocks.Proofs.ComposeAnyAC.Main
+public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.FGProjection
 
 public section
 
@@ -45,7 +46,8 @@ private theorem deepest_mem {p : Node → Prop} {x : Node} (h : Confirmation.dee
   · contradiction
 
 /-- Eligible FG sources are projected viable-domain candidates of the refined tree. -/
-theorem reqSource_epbsAC (sp : Goldilocks.AC.ACParams) : (epbsAC sp).ReqSource := by
+private theorem reqSource_from_epbs (sp : Goldilocks.AC.ACParams) (s₀ : State sp.n) :
+    ({ epbsAC sp with initial := s₀ } : NodeAC sp.toParams).ReqSource := by
   classical
   intro self U _ A Φ _ hr t _ C hc
   change (if AC.joined sp (eraseState A) t then
@@ -54,25 +56,26 @@ theorem reqSource_epbsAC (sp : Goldilocks.AC.ACParams) : (epbsAC sp).ReqSource :
         ∃ l ∈ AC.live sp (eraseState A) (eraseFrame Φ) t,
           l.fast ∧ sp.slot t ≤ l.slot + 2 ∧ Extends (eraseFrame Φ) x l.target).map
             (AC.beacon sp (eraseFrame Φ)) else none) = some C at hc
-  rw [eraseFrame_of_reachable hr] at hc
+  rw [eraseFrame_of_reachable (sp := sp) (s₀ := s₀) hr] at hc
   split at hc
   · obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hc
     obtain ⟨B, hB, hroot, _⟩ := (deepest_mem hx).1
-    rw [beacon_of_root (frameOK_of_reachable hr) hB.1 hroot]
+    rw [beacon_of_root (frameOK_of_reachable (sp := sp) (s₀ := s₀) hr) hB.1 hroot]
     exact hB
   · contradiction
 
 /-- The projected refined confirmed tip is an ancestor of the projected refined head, in
 the original consensus frame. -/
-theorem reqOutputs_epbsAC (sp : Goldilocks.AC.ACParams) : (epbsAC sp).ReqOutputs := by
+private theorem reqOutputs_from_epbs (sp : Goldilocks.AC.ACParams) (s₀ : State sp.n) :
+    ({ epbsAC sp with initial := s₀ } : NodeAC sp.toParams).ReqOutputs := by
   classical
   intro self U _ A Φ _ hr t _
   change (let Ψ := eraseFrame Φ; let S := eraseState A
     let head := AC.beacon sp Ψ (AC.outputHead sp S Ψ t)
     let confirmed := AC.beacon sp Ψ (AC.refinedTip sp S Ψ t)
     Φ.Anc Φ.F head ∧ Φ.Anc Φ.F confirmed ∧ Φ.Anc confirmed head)
-  have hΦ := frameOK_of_reachable hr
-  rw [eraseFrame_of_reachable hr]
+  have hΦ := frameOK_of_reachable (sp := sp) (s₀ := s₀) hr
+  rw [eraseFrame_of_reachable (sp := sp) (s₀ := s₀) hr]
   refine ⟨hΦ.rooted.2 _ (beacon_mem hΦ _), hΦ.rooted.2 _ (beacon_mem hΦ _), ?_⟩
   let H := AC.outputHead sp (eraseState A) Φ t
   let good := fun x => Extends Φ ⟨Φ.F.root, .pending⟩ x ∧
@@ -105,7 +108,8 @@ private theorem slot_at_start (sp : Goldilocks.AC.ACParams) (s : Nat) :
   exact (Int.le_toNat ((Int.natCast_nonneg s).trans (hs s))).2 (hs s)
 
 /-- A proposal carries a slot-matched bid and no payment evidence in its consensus header. -/
-theorem reqPayload_epbsAC (sp : Goldilocks.AC.ACParams) : (epbsAC sp).ReqPayload := by
+private theorem reqPayload_from_epbs (sp : Goldilocks.AC.ACParams) (s₀ : State sp.n) :
+    ({ epbsAC sp with initial := s₀ } : NodeAC sp.toParams).ReqPayload := by
   classical
   intro _ _ _ A Φ _ _ s _ d p h B hs hp
   change (AC.proposal sp (eraseState A) (eraseFrame Φ) (sp.toParams.slotTime s)).2 = _ at h
@@ -127,10 +131,41 @@ theorem reqPayload_epbsAC (sp : Goldilocks.AC.ACParams) : (epbsAC sp).ReqPayload
     | none => rfl
     | some b => exact ((List.mem_filter.mp (List.mem_of_head? he)).2 |> of_decide_eq_true).1.symm
 
+/-- Eligible FG sources at the default start. -/
+theorem reqSource_epbsAC (sp : Goldilocks.AC.ACParams) : (epbsAC sp).ReqSource :=
+  reqSource_from_epbs sp (epbsAC sp).initial
+
+/-- Nested outputs at the default start. -/
+theorem reqOutputs_epbsAC (sp : Goldilocks.AC.ACParams) : (epbsAC sp).ReqOutputs :=
+  reqOutputs_from_epbs sp (epbsAC sp).initial
+
+/-- Well-formed proposal payloads at the default start. -/
+theorem reqPayload_epbsAC (sp : Goldilocks.AC.ACParams) : (epbsAC sp).ReqPayload :=
+  reqPayload_from_epbs sp (epbsAC sp).initial
+
+/-- The requirements hold from any ePBS AC state, including personalized initial states and
+the AC state after a restart. Frame cleanliness follows from the initial frame and call law,
+not from a restriction on the AC start or its carried locks. -/
+theorem requirements_from_epbs (sp : Goldilocks.AC.ACParams) (s₀ : State sp.n) :
+    ({ epbsAC sp with initial := s₀ } : NodeAC sp.toParams).Requirements (epbsHeadViability sp) :=
+  ⟨reqHeads_from_epbs sp s₀, reqSource_from_epbs sp s₀, reqOutputs_from_epbs sp s₀,
+    reqPayload_from_epbs sp s₀⟩
+
 /-- The ePBS AC satisfies the shared interface requirements with status-aware head viability. -/
 theorem requirements_epbsAC (sp : Goldilocks.AC.ACParams) :
     (epbsAC sp).Requirements (epbsHeadViability sp) :=
-  ⟨reqHeads_epbsAC sp, reqSource_epbsAC sp, reqOutputs_epbsAC sp, reqPayload_epbsAC sp⟩
+  requirements_from_epbs sp (epbsAC sp).initial
+
+/-- The growing FG projection for ePBS runs at the default AC start. -/
+theorem fg_projection_epbsAC (sp : Goldilocks.AC.ACParams)
+    (dg : Digest (List (FG.Att sp.n)) (Header sp.n)) (H : Time → Set (Fin sp.n))
+    (sg : Message sp.n → Fin sp.n) (tr : RunTrace (epbsAC sp)) (proposer : Nat → Fin sp.n)
+    (hg : (sp.toParams.genesisBlock (epbsAC sp).genesisPayload).RootOk dg)
+    (h : Growing.LocalRun proposer dg H sg tr (fun _ => (epbsAC sp).initial))
+    (hnc : Compose.NoCollRun dg tr) :
+    Growing.FGLocalRun (epbsAC sp).genesisPayload H (tr.HonestBlocksAt H) tr.projFG :=
+  Compose.Growing.fg_projection_from_viability _ _ dg H sg tr proposer (V := epbsHeadViability sp)
+    (fun _ => requirements_epbsAC sp) hg h hnc
 
 theorem compose_interface_epbsAC (sp : Goldilocks.AC.ACParams) :
     Compose.InterfaceStatements (epbsAC sp) (epbsHeadViability sp) :=
