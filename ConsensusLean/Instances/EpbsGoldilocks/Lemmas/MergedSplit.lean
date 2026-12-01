@@ -66,7 +66,7 @@ theorem chooseStatus_full_mem_domain {Φ : Frame n} {a s B heads ptc dom signed 
     (h : chooseStatus Φ a s B heads ptc dom signed digest votes = .full) : dom ⟨B.root, .full⟩ := by
   classical
   by_contra hn
-  simp [chooseStatus, ForkChoice.selectsFull, hn] at h
+  simp [chooseStatus, ForkChoice.olderStatus, hn] at h
   split_ifs at h
 
 open Classical in
@@ -98,16 +98,12 @@ theorem full_score_le_half (Φ : Frame n) (B : Beacon n) (V : Declaration n Node
 /-- When both statuses are viable and the anchor has not crossed FULL, the minority
 bound rules out FULL without needing any information about EMPTY's score. -/
 theorem not_selectsFull_of_no_majority {Φ : Frame n} {B : Beacon n} {V : Declaration n Node}
-    {anchor : Node} {viable : Node → Prop} (hEmpty : viable ⟨B.root, .empty⟩)
-    (hAnchor : ¬Extends Φ ⟨B.root, .full⟩ anchor)
+    {viable : Node → Prop}
     (hParent : ForkChoice.parentViable Φ B)
     (hMinority : 2 * V.score (Extends Φ ⟨B.root, .full⟩) true ≤ V.participants.card) :
-    ¬ForkChoice.selectsFull Φ anchor V B viable := by
-  rintro ⟨-, h | h | ⟨h, -⟩ | ⟨h, -⟩⟩
-  · exact h hEmpty
-  · exact hAnchor h
-  · exact (Nat.not_lt.mpr hMinority) h
-  · exact h hParent
+    ForkChoice.olderStatus Φ V B viable ≠ .full := by
+  simp [ForkChoice.olderStatus, hParent, Nat.not_lt.mpr hMinority]
+  split <;> decide
 
 end Consensus.EpbsGoldilocks
 

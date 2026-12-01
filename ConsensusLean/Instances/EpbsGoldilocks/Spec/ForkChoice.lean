@@ -46,22 +46,24 @@ def directSplit (B : Beacon n) (ptc : PtcDeclaration n)
 def parentViable (Φ : Frame n) (B : Beacon n) : Prop :=
   ∃ P ∈ Φ.viableHeads, B.parent = some P.root
 
-/-- An older contested split normally needs both a majority and a strict lead. When the
-beacon parent is not viable, both children compete by score and FULL wins equality. -/
-def selectsFull (Φ : Frame n) (anchor : Node) (V : Declaration n Node) (B : Beacon n)
-    (viable : Node → Prop) : Prop :=
+open Classical in
+/-- A fresh older split tests each child independently, including a sole in-domain child.
+No eligible child leaves the raw head PENDING; it does not take an EMPTY edge. -/
+noncomputable def olderStatus (Φ : Frame n) (V : Declaration n Node) (B : Beacon n)
+    (viable : Node → Prop) : Status :=
   let F : Node := ⟨B.root, .full⟩
   let E : Node := ⟨B.root, .empty⟩
   let f := V.score (Extends Φ F) true
   let e := V.score (Extends Φ E) true
-  viable F ∧ (¬viable E ∨ Extends Φ F anchor ∨
-    (V.participants.card < 2 * f ∧ e < f) ∨ (¬parentViable Φ B ∧ e ≤ f))
+  let eligible := fun x score => viable x ∧ (¬parentViable Φ B ∨ V.participants.card < 2 * score)
+  if eligible F f ∧ (¬eligible E e ∨ e ≤ f) then .full
+  else if eligible E e then .empty else .pending
 
 end ForkChoice
 
 open Classical in
 /-- An origin has no status choice yet. Later splits never reread the origin's votes. -/
-noncomputable def chooseStatus (Φ : Frame n) (anchor : Node) (slot : Nat) (B : Beacon n)
+noncomputable def chooseStatus (Φ : Frame n) (_anchor : Node) (slot : Nat) (B : Beacon n)
     (heads : Declaration n Node) (ptc : PtcDeclaration n) (viable : Node → Prop)
     (signed : Envelope n → Prop) (digest : Nat → Nat)
     (votes : Declaration n Node := heads) : Status :=
@@ -74,7 +76,7 @@ noncomputable def chooseStatus (Φ : Frame n) (anchor : Node) (slot : Nat) (B : 
     if viable F ∧ FullHeld signed digest B then
       if ¬viable E ∨ e < f ∨ (e = f ∧ directMajority B ptc) then .full else .empty
     else if viable E then .empty else .pending
-  else if ForkChoice.selectsFull Φ anchor heads B viable then .full else .empty
+  else ForkChoice.olderStatus Φ votes B viable
 
 open Classical in
 /-- Start at the justified refined anchor, splitting each previous beacon before considering

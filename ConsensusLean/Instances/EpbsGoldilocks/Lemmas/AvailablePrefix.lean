@@ -97,7 +97,8 @@ theorem available_of_regular_tally (hOracle : HeadOracle r avail)
   hOracle v i hi q hq hHonest B hB <|
     Confirmation.actual_majority_of_getConfirmation hConfirmed hResolved hAncestor
 
-/-- A direct split uses the PTC oracle for every build. No PTC honesty bound is needed. -/
+/-- The strict PTC tiebreak suffices for this oracle argument. A FULL selected by score
+or domain alone need not satisfy this premise. -/
 theorem available_of_direct_split (hPtc : PtcOracle r avail)
     (hi : i < r.2.events.length) (hq : q ∈ Reads.talliesAt r v i)
     (hHonest : r.2.point.HonestAt v q.time) {B : Beacon (Fintype.card V)}

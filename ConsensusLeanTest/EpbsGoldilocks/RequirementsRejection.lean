@@ -151,28 +151,22 @@ theorem reqHeads_clean_rejection : ¬ ac1.ReqHeads := by
     apply hlookup
     generalize AC.views sp1 A Φ 8 true = V
     generalize Φ.tree.ncard = fuel
-    have hn (D : Blk) (hm : D ∈ Φ.tree) : ¬ ChildBinds G1 D .empty := by
+    have hn (D : Blk) (hm : D ∈ Φ.tree) {st : Status} (hs : st ≠ .full) : ¬ ChildBinds G1 D st := by
       rcases mem hm with rfl | rfl
-      · intro h
-        have he : some G1.acPayload.bid.digest = none := h.2.2
-        cases he
+      · cases st <;> simp_all [ChildBinds, B, fullChild]
       · exact fun h => (lt_irrefl _) h.2.1
     have hc : chooseStatus Φ ⟨G1.root, .pending⟩ (sp1.slot 8) G1 V.1 V.2
         (fun x => AC.domain sp1 A Φ Φ.tree x ∧ True)
-        A.holds id = .empty := by
-      unfold chooseStatus
-      simp only [ite_eq_right (show ¬ sp1.slot 8 ≤ G1.slot by decide),
-        ite_eq_right (show sp1.slot 8 ≠ G1.slot + 1 by decide)]
-      apply ite_eq_right
+        A.holds id ≠ .full := by
       intro h
-      obtain ⟨C, _, hc⟩ := h.1.1
+      obtain ⟨C, _, hc⟩ := (chooseStatus_full_mem_domain h).1
       obtain ⟨E, ⟨t, ht⟩, _, _⟩ := (hc.2.resolve_left (by decide)).1 rfl
       rw [show A.envelopes = [] from hread.2.1] at ht
       exact List.not_mem_nil ht
-    cases fuel <;> simp only [headWalk, hc]
+    cases fuel <;> simp only [headWalk, ↓reduceIte]
     rw [dite_eq_right]
     rintro ⟨D, ⟨hm, _, hb, _⟩, _⟩
-    exact hn D hm hb
+    exact hn D hm hc hb
   have hj : AC.joined sp1 A 8 := by unfold AC.joined; rw [hread.2.2]; exact bot_le
   have hproposal : ∃ p, (ac1.proposal s Φ (sp1.toParams.slotTime 2)).2 = some (⟨G1, G1, U⟩, p) := by
     change ∃ p, (AC.proposal sp1 A (eraseFrame Φ) 8).2 = _
@@ -244,7 +238,7 @@ private theorem noSampleWait (A : State sp1.n) (Φ : Frame sp1.n) (i : Fin sp1.n
         hg _ rfl]; decide
 
 /-- Even after delivery of the exact parent envelope, a same-time proposal cannot traverse the
-only viable child's FULL binding: the empty direct tally at slot one selects genesis EMPTY. -/
+only viable child's FULL binding: the raw genesis tip stops PENDING and its header binds EMPTY. -/
 theorem fullHeld_direct_tie_nonviable :
     let Φ₀ : Frame sp1.n := ⟨{G1}, G1, {G1}⟩
     let i := G1.proposer

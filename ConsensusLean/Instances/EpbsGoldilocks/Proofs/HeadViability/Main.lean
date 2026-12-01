@@ -27,7 +27,7 @@ theorem followable_iff {Φ : Frame n} {slot votes domain B status C} :
   rfl
 
 /-- A walk ends at the selected status only when it has no followable child. Selection on
-arrival at PENDING uses the direct split at the next slot and rule (b′) later. Each descent
+arrival at PENDING scores eligible siblings in the selected batch. Each descent
 binds that status and picks the best eligible child (score, then lowest root). The relation
 does not mention the implementation's return value or fuel. -/
 inductive RefinedHead (Φ : Frame n) (anchor : Node) (slot : Nat)
@@ -227,9 +227,10 @@ def HeadVoteTarget (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp
     (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations
   let sampled := fun (C : Beacon sp.n) => ReadyPayload C A.holds observed id
   let ready := fun x => ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ x → sampled C
-  ((ready tip ∧ target = tip) ∨
-    (¬ ready tip ∧ target = (Confirmation.deepest Φ fun x =>
-      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x tip ∧ ready x).getD ⟨Φ.F.root, .pending⟩))
+  let present := fun x => AC.present x ((AC.beacon sp Φ x).slot == sp.slot t)
+  ((ready tip ∧ target = present tip) ∨
+    (¬ ready tip ∧ target = present ((Confirmation.deepest Φ fun x =>
+      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x tip ∧ ready x).getD ⟨Φ.F.root, .pending⟩)))
 
 /-- Viability for the ePBS proposal and vote reads. HEAD carries the possibly retreated target;
 PTC reports the beacon of the unmodified refined walk. -/

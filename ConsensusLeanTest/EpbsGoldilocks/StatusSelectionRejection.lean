@@ -64,13 +64,13 @@ theorem ruleB_takes_full_54_against_75_empty (ptc : PtcDeclaration 100)
       V.score (Extends (single B1) ⟨1, .full⟩) true = 54 ∧
       V.score (Extends (single B1) ⟨1, .empty⟩) true = 75 ∧
       ruleBSelectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) ∧
-      ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) ∧
+      ForkChoice.olderStatus (single B1) V B1 (fun _ => True) = .empty ∧
       chooseStatus (single B1) ⟨1, .pending⟩ 3 B1 V ptc (fun _ => True) signed digest =
         .empty := by
   intro V
-  have h : ¬ ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) := by
-    simp only [ForkChoice.selectsFull, single_nonviable_parent, extends_full_B1,
-      extends_empty_B1, extends_full_B1_iff, V,
+  have h : ForkChoice.olderStatus (single B1) V B1 (fun _ => True) = .empty := by
+    simp only [ForkChoice.olderStatus, single_nonviable_parent, extends_full_B1,
+      extends_empty_B1, V,
       castDecl_score_dec, castDecl_participants]
     decide
   refine ⟨?_, ?_, ?_, ?_, h, by simp [chooseStatus, h, B1_slot]⟩
@@ -154,13 +154,13 @@ theorem bPrime_keeps_optimistic_full_50_25_25 (ptc : PtcDeclaration 100)
       if i.val < 50 then {(⟨1, .full⟩ : Node)} else if i.val < 75 then {⟨1, .full⟩, ⟨1, .empty⟩}
       else {⟨1, .empty⟩}
     (Confirmation.actual (single B1) V ⟨1, .full⟩).card = 75 ∧
-      ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) ∧
+      ForkChoice.olderStatus (single B1) V B1 (fun _ => True) = .full ∧
       chooseStatus (single B1) ⟨1, .pending⟩ 3 B1 V ptc (fun _ => True) signed digest =
         .full := by
   intro V
-  have h : ForkChoice.selectsFull (single B1) ⟨1, .pending⟩ V B1 (fun _ => True) := by
-    simp only [ForkChoice.selectsFull, single_nonviable_parent, extends_full_B1,
-      extends_empty_B1, extends_full_B1_iff, V,
+  have h : ForkChoice.olderStatus (single B1) V B1 (fun _ => True) = .full := by
+    simp only [ForkChoice.olderStatus, single_nonviable_parent, extends_full_B1,
+      extends_empty_B1, V,
       castDecl_score_dec, castDecl_participants]
     decide
   refine ⟨?_, h, by simp [chooseStatus, h, B1_slot]⟩

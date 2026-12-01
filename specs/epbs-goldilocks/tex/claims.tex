@@ -115,11 +115,13 @@ soundness and persistence give availability without a committee or FG fault boun
 A finalized root does not imply its own payload status.
 
 \paragraph{G5(b): NextProposalFullAvailable; LaterProposalRejectsUnavailableFull.}
-An honest direct choice of FULL at $s+1$ requires the verified exact payload and a
-strict direct majority of exact merged PTC positives for every build.
-It is reconstructible under the oracle. Tie or silence is EMPTY. At $s+2$ and later,
+At $s+1$, an honest proposal that binds its parent FULL has admitted the exact
+payload to its sampled FULL domain. SampleSound gives availability at the proposal
+time; a sole eligible FULL does not need a PTC tiebreak. At $s+2$ and later,
 on a reached two-way viable split with an uncrossed justified anchor and complete prior
 HEAD view, if at most half the counted signers are faulty and honest signers do not
-support unavailable FULL, the proposer cannot enter unavailable FULL. In this case FULL
-needs both a strict majority and a strictly better score than EMPTY. This does not cover partial views, already crossed anchors or
+support unavailable FULL, the proposer cannot enter unavailable FULL. Admission of
+that FULL ancestor to the proposer's domain already entails a local sample, so
+SampleSound rules out unavailability regardless of the waiver or score tie. This
+claim does not cover partial views, already crossed anchors or
 uniquely viable paths.

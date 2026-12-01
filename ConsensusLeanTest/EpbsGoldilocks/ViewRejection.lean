@@ -179,7 +179,7 @@ theorem chooseStatus_of_two_le {Φ : Frame n} {anchor : Node} {slot : Nat} {B : 
     {heads : Declaration n Node} {ptc : PtcDeclaration n} {viable : Node → Prop}
     {signed : Envelope n → Prop} {digest : Nat → Nat} (h : B.slot + 2 ≤ slot) :
     chooseStatus Φ anchor slot B heads ptc viable signed digest =
-      if ForkChoice.selectsFull Φ anchor heads B viable then .full else .empty := by
+      ForkChoice.olderStatus Φ heads B viable := by
   have h1 : ¬ slot ≤ B.slot := by omega
   have h2 : slot ≠ B.slot + 1 := by omega
   simp [chooseStatus, h1, h2]

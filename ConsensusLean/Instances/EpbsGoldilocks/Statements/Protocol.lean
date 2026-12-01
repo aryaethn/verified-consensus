@@ -256,7 +256,8 @@ def ConfirmedFullAncestorsAvailable : Prop := ∀ r avail,
   (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → Admissible ep r avail →
   ∀ v t b, HonestRead r v t → OnChain ep r .confirmed v t b .full → avail (payloadId b) t
 
-/-- G5(b), direct split. All builds use actual signed PTC evidence. -/
+/-- G5(b), next slot: a proposal binding its parent FULL has sampled the exact payload.
+SampleSound gives availability at proposal time, regardless of the PTC tiebreak. -/
 def NextProposalFullAvailable : Prop := ∀ r avail,
   (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → Admissible ep r avail →
   ∀ i (B C : Beacon (Fintype.card V)), Proposed ep r i C → C.slot = B.slot + 1 →
@@ -266,7 +267,8 @@ def NextProposalFullAvailable : Prop := ∀ r avail,
     C.parent = some B.root → B = AC.beacon (Family.params (Reads.atCut r v i)) q.frame
       ⟨B.root,.pending⟩ → ChildBinds B C .full → avail (payloadId B) t
 
-/-- G5(b), old split: neither a nonviable-parent waiver nor a local sample opens FULL. -/
+/-- G5(b), older split: admission of the FULL ancestor to the proposer's domain entails
+a local sample. SampleSound rules out unavailability independently of the score or waiver. -/
 def LaterProposalRejectsUnavailableFull : Prop := ∀ r avail,
   (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → Admissible ep r avail →
   ∀ i (B C : Beacon (Fintype.card V)), Proposed ep r i C → B.slot + 2 ≤ C.slot →

@@ -201,39 +201,33 @@ private theorem score_of_cover (V : Declaration n Node) (p q : Node → Prop)
   omega
 
 open Classical in
-/-- From `s+2` on, a carried cover transfers a viable status under (b′). The anchor
-must not already extend the opposite status. `hExclusive` is the frame geometry:
+/-- At a fresh older split, a carried cover elects its in-domain status in the selected
+batch. `hExclusive` is the frame geometry:
 one target cannot extend both siblings. An equivocation inside the cover is charged to both
 scores; outside the cover it has already been charged to the opponent. -/
 theorem selectsFull_of_carried_cover (Φ : Frame n) (B : Beacon n) (V : Declaration n Node)
-    (anchor : Node) (viable : Node → Prop) (full : Bool) (S K : Finset (Fin n))
+    (viable : Node → Prop) (full : Bool) (S K : Finset (Fin n))
     (hSK : S ⊆ K) (hVK : V.participants ⊆ K)
     (hCarry : ∀ i ∈ S, ∃ v ∈ V.held, v.signer = i ∧ v ∈ V.support ∧
       Extends Φ ⟨B.root, if full then .full else .empty⟩ v.target)
     (hExclusive : ∀ x, Extends Φ ⟨B.root, .full⟩ x → ¬ Extends Φ ⟨B.root, .empty⟩ x)
     (hViable : viable ⟨B.root, if full then .full else .empty⟩)
-    (hAnchor : ¬ Extends Φ ⟨B.root, if full then .empty else .full⟩ anchor)
     (hMargin : K.card + (S.filter fun i => 1 < (V.held.filter fun v => v.signer = i).card).card <
       2 * S.card) :
-    ForkChoice.selectsFull Φ anchor V B viable ↔ full = true := by
+    ForkChoice.olderStatus Φ V B viable = (if full then .full else .empty) := by
   cases full with
   | true =>
     have h := score_of_cover V _ _ S K hSK hVK hCarry hExclusive hMargin
-    exact ⟨fun _ => rfl, fun _ => ⟨hViable, Or.inr (Or.inr (Or.inl h))⟩⟩
+    simp only [↓reduceIte] at hViable h
+    simp [ForkChoice.olderStatus, hViable, h.1, Nat.le_of_lt h.2]
   | false =>
     have h := score_of_cover V _ _ S K hSK hVK hCarry (fun x he hf => hExclusive x hf he) hMargin
-    constructor
-    · rintro ⟨-, h | h | ⟨-, hl⟩ | ⟨-, hl⟩⟩
-      · exact (h hViable).elim
-      · exact (hAnchor h).elim
-      · exact (Nat.not_lt_of_ge (Nat.le_of_lt h.2) hl).elim
-      · exact (Nat.not_le_of_lt h.2 hl).elim
-    · intro h
-      contradiction
+    simp only [Bool.false_eq_true, ite_false] at hViable h
+    simp [ForkChoice.olderStatus, hViable, h.1, Nat.not_le_of_lt h.2]
 
 /-- The stock optimistic count pays the cover margin when equivocal signers are strictly
 below half the assigned committee. At equality the arithmetic permits a score tie, which
-does not transfer FULL. -/
+does not guarantee transfer of EMPTY. -/
 theorem optimistic_cover_margin (S K E : Finset (Fin n)) (hOpt : 3 * K.card ≤ 4 * S.card)
     (hFault : 2 * E.card < K.card) : K.card + E.card < 2 * S.card := by
   omega
@@ -243,7 +237,7 @@ open Classical in
 Each counted key must supply a resolved extension of the stored status in the receiving frame.
 Only equivocations by members of that quorum need to be strictly below half the committee. -/
 theorem selectsFull_of_optimistic_quorum (source receiver : Frame n) (B : Beacon n)
-    (before after : Declaration n Node) (confirmed anchor : Node) (viable : Node → Prop)
+    (before after : Declaration n Node) (confirmed : Node) (viable : Node → Prop)
     (full : Bool) (K : Finset (Fin n))
     (hAssigned : Confirmation.actual source before confirmed ⊆ K)
     (hParticipants : after.participants ⊆ K)
@@ -255,11 +249,10 @@ theorem selectsFull_of_optimistic_quorum (source receiver : Frame n) (B : Beacon
         Extends receiver ⟨B.root, if full then .full else .empty⟩ v.target)
     (hExclusive : ∀ x, Extends receiver ⟨B.root, .full⟩ x →
       ¬ Extends receiver ⟨B.root, .empty⟩ x)
-    (hViable : viable ⟨B.root, if full then .full else .empty⟩)
-    (hAnchor : ¬ Extends receiver ⟨B.root, if full then .empty else .full⟩ anchor) :
-    ForkChoice.selectsFull receiver anchor after B viable ↔ full = true :=
-  selectsFull_of_carried_cover receiver B after anchor viable full _ K hAssigned hParticipants
-    hCarry hExclusive hViable hAnchor (optimistic_cover_margin _ K _ hQuorum hFault)
+    (hViable : viable ⟨B.root, if full then .full else .empty⟩) :
+    ForkChoice.olderStatus receiver after B viable = (if full then .full else .empty) :=
+  selectsFull_of_carried_cover receiver B after viable full _ K hAssigned hParticipants
+    hCarry hExclusive hViable (optimistic_cover_margin _ K _ hQuorum hFault)
 
 private def oneBeacon : Beacon 1 :=
   ⟨1, none, 1, 0, 0, [], ⟨none, ⟨1, 0, 0, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩⟩
@@ -271,11 +264,12 @@ theorem unanimous_empty_does_not_override_full_anchor :
     ∃ B : Beacon 1, ∃ Φ : Frame 1, ∃ V : Declaration 1 Node,
       B ∈ Φ.tree ∧ V.participants.card = 1 ∧
       V.score (Extends Φ ⟨B.root, .empty⟩) = 1 ∧
-      ForkChoice.selectsFull Φ ⟨B.root, .full⟩ V B (fun _ => True) := by
+      headWalk Φ ⟨B.root,.full⟩ 3 V ⟨∅,∅⟩ V (fun _ => True) (fun _ => True) id 0 B .full =
+        ⟨B.root,.full⟩ := by
   classical
   refine ⟨oneBeacon, ⟨{oneBeacon}, oneBeacon, {oneBeacon}⟩,
     ⟨{oneEmptyVote}, {oneEmptyVote}⟩, Set.mem_singleton _, ?_, ?_,
-    trivial, Or.inr (Or.inl Relation.ReflTransGen.refl)⟩
+    rfl⟩
   · simp [Declaration.participants]
   · simp [Declaration.score, Declaration.participants, oneEmptyVote, oneBeacon,
       Relation.ReflTransGen.refl, Finset.filter_singleton]
@@ -322,7 +316,7 @@ theorem half_equivocal_quorum_full_ties_empty :
       (Confirmation.actual Φ V ⟨B.root, .full⟩).card = 3 ∧
       V.score (Extends Φ ⟨B.root, .full⟩) true = 3 ∧
       V.score (Extends Φ ⟨B.root, .empty⟩) true = 3 ∧
-      ForkChoice.selectsFull Φ ⟨B.root, .pending⟩ V B (fun _ => True) := by
+      ForkChoice.olderStatus Φ V B (fun _ => True) = .full := by
   refine ⟨tieBeacon, tieFrame, tieView, Set.mem_singleton _, ?_⟩
   have hr : ∀ v ∈ tieVotes, ∃ B ∈ tieFrame.tree, B.root = v.target.root := by
     intro v hv
@@ -377,9 +371,7 @@ theorem half_equivocal_quorum_full_ties_empty :
     refine filter_eq_of_mem_iff _ _ ?_
     intro v hv
     simp [hF, hr v hv]
-  · refine ⟨trivial, Or.inr (Or.inr (Or.inr ⟨?_, ?_⟩))⟩
-    · rintro ⟨P, _, hP⟩; cases hP
-    · exact le_of_eq (hEmpty.trans hFull.symm)
+  · simp [ForkChoice.olderStatus, show tieBeacon.root = 1 from rfl, hFull, hEmpty, hPart]
 
 end Consensus.EpbsGoldilocks
 

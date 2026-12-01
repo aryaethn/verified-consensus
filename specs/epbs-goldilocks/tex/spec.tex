@@ -64,15 +64,18 @@ higher HEAD subtree score, counting equivocations on both sides. Only a tie
 uses the strict PTC YES majority, including for self-builds;
 without that majority the tie goes to EMPTY. Use the same HEAD batch as beacon
 descent: the previous batch for proposal and HEAD, the current batch for the
-PTC scratch walk, and the current batch for output from the support cutoff. From
-$s+2$ on, do not read the origin tally. Take the sole viable status child if
-there is one. When both are viable take FULL if the anchor extends FULL, or
-if its subtree's score strictly exceeds both half the participants and the
-EMPTY subtree's score. If the beacon parent of the splitting beacon is not
-in the viable heads, waive the majority threshold and take the higher score,
-breaking equality in favour of FULL. Both scores include all equivocal signers.
-Otherwise take EMPTY. This step assumes EMPTY is bindable when the
-walk defaults to it. Beacon descent retains the ordinary eligibility rule,
+PTC scratch walk, and the current batch for output from the support cutoff.
+The previous batch cannot resolve a vote below either status of its own slot;
+its wildcard votes contribute equally, so the two scores tie.
+From $s+2$ on, test each status independently in the selected HEAD batch. A
+child must be in the domain and score strictly more than half the participants,
+unless the beacon parent of the splitting beacon is absent from the viable heads,
+which waives only the majority test. Take the higher-scoring eligible child,
+FULL on equality. If neither is eligible, stop at raw PENDING without descending.
+The proposal header and external head present PENDING as EMPTY; the emitted HEAD
+ballot does likewise except at its own origin slot. Confirmation uses the raw tip.
+Presentation does not traverse a synthetic EMPTY edge.
+Beacon descent retains the ordinary eligibility rule,
 maximum score, then minimum root. Either status can be a childless head.
 
 \section{Confirmation}
