@@ -347,7 +347,7 @@ private theorem Headers.recordOwn {L : Local ep p} (h : Headers L) (o : Object p
   dsimp only
   split
   · split
-    · exact hu.congr ((onMessage_blocks ..).trans hu.erase)
+    · exact (hu.congr ((onMessage_blocks ..).trans hu.erase)).retry _
     · exact hu
   · exact hu
 
@@ -359,8 +359,12 @@ private theorem recordOwn_retains {L : Local ep p} (h : Headers L) (o : Object p
   dsimp only
   split
   · split
-    · intro e he
-      exact ((onMessage_blocks ..).trans hu.erase).symm ▸ hr he
+    · rename_i e hm ha
+      let U := Family.process L o ds
+      let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
+      let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
+      have he := (onMessage_blocks U m).trans hu.erase
+      exact hr.trans (fun x hx => retry_retains W.pending.length (L := W) (hu.congr he) (he.symm ▸ hx))
     · exact hr
   · exact hr
 
@@ -705,7 +709,13 @@ private theorem recordOwn_checks_suffix (L : Local ep p) (o : Object p.n)
   unfold Family.recordOwn
   dsimp only
   split
-  · split <;> exact process_checks_suffix ..
+  · split
+    · rename_i e hm ha
+      let U := Family.process L o ds
+      let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time
+        (.observation ⟨e.slot, e.root, e.payload⟩))
+      exact (process_checks_suffix L o ds).trans (retry_checks_suffix W.pending.length W)
+    · exact process_checks_suffix ..
   · exact process_checks_suffix ..
 
 private theorem act_checks_suffix (L : Local ep p) (d : Duty) :
@@ -849,10 +859,11 @@ private theorem QueueChecked.recordOwn {L : Local ep p} (h : QueueChecked L)
   dsimp only
   split
   · split
-    · intro P cs hm
-      exact (hq P cs (onMessage_envelope_old _ _ P cs hm)).mono (List.suffix_refl _) (by
-        intro e he
-        exact ((onMessage_blocks U _).trans hU.erase).symm ▸ he)
+    · rename_i e hm ha
+      let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
+      have he := (onMessage_blocks U m).trans hU.erase
+      refine QueueChecked.retry _ (fun P cs hmem => ?_) (hU.congr he)
+      exact (hq P cs (onMessage_envelope_old U m P cs hmem)).mono (List.suffix_refl _) (fun _ hx => he.symm ▸ hx)
     · exact hq
   · exact hq
 
@@ -1128,6 +1139,18 @@ private theorem stamp_ne_top_source {α : Type} (entries : List (α × Time)) (o
   intro u rfl e he
   exact ite_eq_right (fun ho => (hn ⟨e, he, ho⟩).elim)
 
+private theorem mem_headView_support {n : Nat} (A : State n) (Φ : Frame n) (s : Nat)
+    (a : HeadVote n) : a ∈ (A.headView Φ s ⊤).support ↔
+      (∃ t, (a, t) ∈ A.heads ∧ a.slot = s ∧ Goldilocks.AC.ETime.of t < ⊤) ∧
+      A.headStamp Φ a < ⊤ := by
+  unfold State.headView Pool.read
+  simp only [Finset.mem_filter, List.mem_toFinset, List.mem_map, List.mem_filter]
+  constructor
+  · rintro ⟨⟨⟨v,t⟩, ⟨hm, ht⟩, rfl⟩, hs⟩
+    exact ⟨⟨t, hm, of_decide_eq_true ht⟩, hs⟩
+  · rintro ⟨⟨t, hm, ht⟩, hs⟩
+    exact ⟨⟨(a,t), ⟨hm, decide_eq_true ht⟩, rfl⟩, hs⟩
+
 private theorem headView_source {n : Nat} (A : State n) (Φ : Frame n) (s : Nat)
     (a : HeadVote n) (ha : a ∈ (A.headView Φ s ⊤).support) :
     (∃ t, (a, t) ∈ A.heads) ∧ A.headStamp Φ a < ⊤ := by
@@ -1228,6 +1251,42 @@ private theorem release_covers_of_slot_le {L : Local ep p} {B : Beacon p.n} {sea
   obtain ⟨hB, e, he', hslot⟩ := backed_view_retained hroot (he ▸ hn : (heldSigners B seats L).Nonempty)
   have hslot' : B.slot = (params L).slot L.time := (hslot ▸ hheads e he').antisymm hs
   exact release_covers hb hp (fun _ => hB) hslot' hn
+
+private theorem retry_preserves_checked {Q C : Local ep p → Prop} (k : Nat) (L : Local ep p)
+    (hstep : ∀ U o ds pending, Q U → Q (Family.ingest {U with pending := pending} o ds))
+    (hcheck : ∀ U, Q U → Q (Family.release U) ∧ C (Family.release U))
+    (hQ : Q L) (hC : C L) : Q (Family.retry k L) ∧ C (Family.retry k L) := by
+  induction k generalizing L with
+  | zero => exact ⟨hQ, hC⟩
+  | succ k ih =>
+    rw [Family.retry]
+    split
+    · exact ⟨hQ, hC⟩
+    · obtain ⟨hQ', hC'⟩ := hcheck _ (hstep _ _ _ _ hQ)
+      exact ih _ hQ' hC'
+
+private theorem process_checks_after_last_part {Q C : Local ep p → Prop}
+    (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat))
+    (hstep : ∀ U x ds pending, Q U → Q (Family.ingest {U with pending := pending} x ds))
+    (hcheck : ∀ U, Q U → Q (Family.release U) ∧ C (Family.release U))
+    (hQ : Q L) : Q (Family.process L o ds) ∧ C (Family.process L o ds) := by
+  have hpart : o.parts.reverse ≠ [] := by
+    cases o
+    simp [Obj.parts]
+  have onPart (U : Local ep p) (x : Object p.n) (h : Q U) :
+      let W := Family.release (Family.ingest U x ds)
+      Q (Family.retry W.pending.length W) ∧ C (Family.retry W.pending.length W) := by
+    obtain ⟨hQ', hC'⟩ := hcheck _ (hstep U x ds U.pending h)
+    exact retry_preserves_checked _ _ hstep hcheck hQ' hC'
+  unfold Family.process
+  generalize he : o.parts.reverse = xs at hpart ⊢
+  cases xs with
+  | nil => exact (hpart rfl).elim
+  | cons x xs =>
+    rw [List.foldl_cons]
+    apply List.foldlRecOn (motive := fun U => Q U ∧ C U)
+    · exact onPart L x hQ
+    · exact fun U h y _ => onPart U y h.1
 
 private theorem restart_covers (L : Local ep p) (k : Fin p.n) (t : Time)
     (B : Beacon p.n) (seats : Finset (Fin p.n)) :
@@ -1410,6 +1469,129 @@ private theorem tryHead_head_source (sp : Goldilocks.AC.ACParams) (A : State sp.
   · exact Or.inr ⟨rfl, rfl, rfl, hv⟩
   · exact Or.inl (hU ▸ he)
 
+private def HeadBound {n : Nat} (A : State n) (slot : Nat) : Prop :=
+  ∀ e ∈ A.heads, e.1.slot ≤ slot
+
+private theorem HeadBound.receive (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+    (t : Time) (m : Message sp.n) (h : HeadBound A (sp.slot t)) :
+    HeadBound (AC.receive sp A t m) (sp.slot t) := by
+  cases m with
+  | head a =>
+    intro e he
+    simp only [AC.receive, Pool.receive] at he
+    split at he
+    · rename_i htest
+      rcases List.mem_cons.mp he with rfl | he
+      · exact htest.2.1
+      · exact h e he
+    · exact h e he
+  | ptc _ => exact h
+  | envelope _ => dsimp only [AC.receive]; split <;> exact h
+  | observation _ => dsimp only [AC.receive]; split <;> exact h
+  | bid _ => dsimp only [AC.receive]; split <;> exact h
+
+private theorem HeadBound.tryHead (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) (h : HeadBound A (sp.slot t)) :
+    HeadBound (AC.tryHead sp A Φ t i).1 (sp.slot t) := by
+  intro e he
+  rcases tryHead_head_source sp A Φ t i e he with he | ⟨_, hs, _⟩
+  · exact h e he
+  · exact hs.le
+
+private theorem HeadBound.onMessage {L : Local ep p} (m : Message p.n)
+    (h : HeadBound L.node.ac ((params L).slot L.time)) :
+    HeadBound (Goldilocks.Node.onMessage L.key L.node L.time m).1.ac ((params L).slot L.time) := by
+  let A := AC.receive (params L) (eraseState L.node.ac) L.time m
+  let Φ := eraseFrame (show Frame p.n from Goldilocks.Node.frame L.node)
+  apply HeadBound.tryHead (params L) (AC.optimistic (params L) A Φ L.time) Φ L.time L.key
+  intro e he
+  exact HeadBound.receive (params L) (eraseState L.node.ac) L.time m h e
+    ((optimistic_heads (params L) A Φ L.time) ▸ he)
+
+private theorem HeadBound.onBlock {L : Local ep p} (B : Beacon p.n)
+    (h : HeadBound L.node.ac ((params L).slot L.time)) :
+    HeadBound (Goldilocks.Node.onBlock L.key L.node L.time B).1.ac ((params L).slot L.time) := by
+  classical
+  unfold Goldilocks.Node.onBlock
+  split
+  · exact h
+  split
+  · exact h
+  · rename_i fg hf
+    let Φ := eraseFrame (show Frame p.n from Goldilocks.Node.frame {L.node with fg := fg})
+    let A := eraseState L.node.ac
+    let C := eraseBlock B
+    let U := if ∃ D u, (D, u) ∈ A.blocks ∧ D.root = C.root then A else
+      {A with blocks := (C, L.time) :: A.blocks}
+    apply HeadBound.tryHead (params L) (AC.optimistic (params L) U Φ L.time) Φ L.time L.key
+    intro e he
+    have he := (optimistic_heads (params L) U Φ L.time) ▸ he
+    dsimp only [U] at he
+    split at he <;> exact h e he
+
+private theorem HeadBound.tick (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) (h : HeadBound A (sp.slot t)) :
+    HeadBound (AC.tick sp A Φ t i).1 (sp.slot t) := by
+  unfold AC.tick
+  dsimp only
+  split
+  · exact h
+  split
+  · exact h.tryHead sp A Φ t i
+  split
+  · have hU : HeadBound (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1))
+        (sp.slot t) := by
+      split
+      · exact h
+      · unfold AC.regular AC.record
+        dsimp only
+        split <;> (try split_ifs) <;> exact h
+    generalize (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)) = U at hU
+    split <;> exact hU
+  · exact h
+
+private def LocalHeadBound (L : Local ep p) : Prop := HeadBound L.node.ac ((params L).slot L.time)
+
+private theorem LocalHeadBound.ingest {L : Local ep p} (o : Object p.n) (ds : List (Item p.n × Nat))
+    (h : LocalHeadBound L) : LocalHeadBound (Family.ingest L o ds) := by
+  classical
+  unfold Family.ingest
+  dsimp only
+  split
+  · exact h
+  split
+  · split <;> exact h
+  split
+  · rename_i m hm
+    split
+    · let U : Local ep p := {L with
+        seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay}
+      exact HeadBound.onMessage (L := U) m h
+    · exact h
+  · split <;> exact h
+  · exact h
+  · rename_i i hi
+    split
+    · rename_i k s dg ha hd
+      split
+      · rename_i accepted
+        let screened {α : Type} (msg : Ballot p.n α → Message p.n) (d : Declaration p.n α) :=
+          let held := d.held.filter fun v => v.slot + 1 = s ∧ backed o.parts (msg v)
+          (⟨held, d.support ∩ held⟩ : Declaration p.n α)
+        let B := i.beacon ep.genesisRoot dg k
+        let decl := Function.update L.node.ac.declarations B.root
+          (screened .head i.header.heads, screened .ptc i.header.payloads)
+        let U : Local ep p := {L with
+          seen := o :: L.seen
+          relay := if o.auth = .none then L.relay else o :: L.relay
+          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        have hw : LocalHeadBound W := HeadBound.onBlock (L := U) B h
+        change LocalHeadBound (if W.node.fg.blocks B.root = some B then _ else W)
+        split <;> exact hw
+      · exact h
+    · exact h
+
 /-- Recording the local sample can only add the builder's own current-slot HEAD.
 If every backed own vote in this slot is already accounted for by `voted`, the
 sample cannot insert any new HEAD backed by the pre-observation wire view. -/
@@ -1495,6 +1677,51 @@ private theorem onMessage_envelopes (L : Local ep p) (m : Message p.n) :
       (eraseState L.node.ac) L.time m) (eraseFrame Φ) L.time)
     (eraseFrame Φ) L.time L.key).1.envelopes = _
   exact (tryHead_envelopes ..).trans (optimistic_envelopes ..)
+
+private theorem Covered.observation {L : Local ep p} {B : Beacon p.n} {seats : Finset (Fin p.n)}
+    (h : Covered B seats L) (hh : Headers L) (sample : SampleObs)
+    (hown : ∀ a : HeadVote p.n, a.signer = L.key → a.slot = (params L).slot L.time →
+      backed L.seen (.head a) → L.node.ac.voted = a.slot) :
+    Covered B seats (transition L (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample))) := by
+  classical
+  let U := transition L (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample))
+  have hb : U.node.ac.blocks = L.node.ac.blocks := (onMessage_blocks L _).trans hh.erase
+  have he : U.node.ac.envelopes = L.node.ac.envelopes := by
+    change (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample)).1.ac.envelopes = _
+    rw (config := {transparency := .default}) [onMessage_envelopes L (.observation sample)]
+    simp only [AC.receive]
+    split <;> rfl
+  have hf : Goldilocks.Node.frame U.node = Goldilocks.Node.frame L.node := rfl
+  apply h.mono (L := L) (U := U) ?_ (List.suffix_refl _) (le_refl _)
+  intro k hk
+  simp only [heldSigners, exactSigners, Finset.mem_filter] at hk ⊢
+  obtain ⟨hk, a, ha, hva, hr⟩ := hk
+  refine ⟨hk, a, ?_, hva, hr⟩
+  obtain ⟨⟨t, hv, hslot, htime⟩, hs⟩ := (mem_headView_support U.node.ac _ _ a).mp ha
+  refine (mem_headView_support L.node.ac _ _ a).mpr ⟨⟨t,
+    observation_backed_heads sample hown (a,t) hv hva, hslot, htime⟩, ?_⟩
+  simpa only [State.headStamp, State.targetStamp, hf, hb, he] using hs
+
+private theorem recordOwn_preserves_checked {Q : Local ep p → Prop}
+    {B : Beacon p.n} {seats : Finset (Fin p.n)} {L : Local ep p}
+    (o : Object p.n) (ds : List (Item p.n × Nat))
+    (hstep : ∀ U x ds pending, Q U → Q (Family.ingest {U with pending := pending} x ds))
+    (hcheck : ∀ U, Q U → Q (Family.release U) ∧ Covered B seats (Family.release U))
+    (hobs : ∀ U sample, Q U → Q (transition U
+      (Goldilocks.Node.onMessage U.key U.node U.time (.observation sample))))
+    (hheaders : ∀ U, Q U → Headers U)
+    (hown : ∀ U, Q U → ∀ a : HeadVote p.n, a.signer = U.key → a.slot = (params U).slot U.time →
+      backed U.seen (.head a) → U.node.ac.voted = a.slot) (h : Q L) :
+    Q (Family.recordOwn L o ds) ∧ Covered B seats (Family.recordOwn L o ds) := by
+  have hu := process_checks_after_last_part L o ds hstep hcheck h
+  unfold Family.recordOwn
+  dsimp only
+  split
+  · split
+    · exact retry_preserves_checked _ _ hstep hcheck (hobs _ _ hu.1)
+        (hu.2.observation (hheaders _ hu.1) _ (hown _ hu.1))
+    · exact hu
+  · exact hu
 
 private def SeenFrom (hash : Item p.n → Nat) (ok : Object p.n → Prop) (L : Local ep p) : Prop :=
   (∀ o ∈ L.seen, ok o) ∧
@@ -1657,15 +1884,15 @@ private theorem SeenFrom.recordOwn {ok : Object p.n → Prop} {L : Local ep p}
   dsimp only
   split
   · split
-    · refine ⟨hu.1, hu.2.1, fun P hP => hu.2.2.1 P ?_, ?_⟩
-      swap
-      · rename_i e hm ha
-        intro E hE hp
-        exact hu.2.2.2 E (((onMessage_blocks _ (.observation ⟨e.slot, e.root, e.payload⟩)).trans
-          (hh.process o ds).erase) ▸ hE) hp
-      obtain ⟨t, ht⟩ := hP
-      rename_i e hm ha
+    · rename_i e hm ha
       let U := Family.process L o ds
+      have hb := (onMessage_blocks U (.observation ⟨e.slot, e.root, e.payload⟩)).trans
+        (hh.process o ds).erase
+      refine SeenFrom.retry _ ⟨hu.1, hu.2.1, fun P hP => hu.2.2.1 P ?_, ?_⟩ ((hh.process o ds).congr hb)
+      swap
+      · intro E hE hp
+        exact hu.2.2.2 E (hb ▸ hE) hp
+      obtain ⟨t, ht⟩ := hP
       have ht : (P, t) ∈ (AC.receive (params U) (eraseState U.node.ac) U.time
           (.observation ⟨e.slot, e.root, e.payload⟩)).envelopes :=
         onMessage_envelopes U (.observation ⟨e.slot, e.root, e.payload⟩) ▸ ht
