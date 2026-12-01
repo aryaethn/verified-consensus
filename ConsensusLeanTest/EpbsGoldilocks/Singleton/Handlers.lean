@@ -394,8 +394,8 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Object 
     have hm := ho.self; rw [hi] at hm
     obtain ⟨hph, rfl⟩ := hm
     rw [(h.item hph).parent] at hn
-    change (L.node.fg.blocks 0).isNone = true at hn
-    rw [h.genesis_held] at hn; cases hn
+    rw [show Wire.parentRoot ep1.genesisRoot none = 0 from rfl, h.genesis_held] at hn
+    cases (h.item hph).pp.symm.trans hn.1
   · have hL : Inv it ph T R ({ L with
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay } : Loc) :=
@@ -507,16 +507,18 @@ theorem Inv.process {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Object
     Inv it ph T R (Family.process L o ds) := by
   unfold Family.process
   suffices ∀ (l : List (Wire.Object pub1.n)) (u : Loc), (∀ x ∈ l, x ∈ o.parts) → Inv it ph T R u →
-      Inv it ph T R (l.foldl (fun u x => Family.release (Family.ingest u x ds)) u) from
+      Inv it ph T R (l.foldl (fun u x => let v := Family.release (Family.ingest u x ds)
+        Family.retry v.pending.length v) u) from
     this _ L (fun x hx => List.mem_reverse.1 hx) h
   intro l
   induction l with
   | nil => intro u _ hu; exact hu
   | cons x l ih =>
     intro u hl hu
-    exact ih _ (fun y hy => hl y (List.mem_cons_of_mem _ hy))
-      ((hu.ingest (ho.part (hl x List.mem_cons_self)) (hoS x (hl x List.mem_cons_self)) hds
-        hs0).release)
+    have hv := (hu.ingest (ho.part (hl x List.mem_cons_self)) (hoS x (hl x List.mem_cons_self))
+      hds hs0).release
+    apply ih _ (fun y hy => hl y (List.mem_cons_of_mem _ hy))
+    simpa only [hv.pending, List.length_nil, Family.retry] using hv
 
 /-- Recording an own released object: processing it, then the own sample of an own envelope. -/
 theorem Inv.recordOwn {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Object pub1.n}

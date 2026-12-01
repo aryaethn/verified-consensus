@@ -69,9 +69,8 @@ private theorem ingested : post.node.fg.blocks C.root = some C ∧
   classical
   have hn : carrier ∉ pre.seen := by simp [pre, carrier, signature]
   have hp : pre.node.fg.blocks (parentRoot ep.genesisRoot item.parent) = some B := rfl
-  have hf : ¬ ∃ i, carrier.msg = .item i ∧
-      (pre.node.fg.blocks (parentRoot ep.genesisRoot i.parent)).isNone := by
-    rintro ⟨i, hi, h⟩; cases hi; rw [hp] at h; contradiction
+  have hf : ¬ Family.missingDependency pre carrier := by
+    rintro ⟨i, hi, h⟩; cases hi; rw [hp] at h; cases h.1
   have hv : Wire.backed carrier.parts (.head vote) :=
     ⟨signature, by simp [Obj.parts, Obj.parts.partsList], rfl, rfl⟩
   generalize he : post = U

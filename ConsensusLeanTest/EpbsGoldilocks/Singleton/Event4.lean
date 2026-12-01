@@ -81,8 +81,8 @@ theorem ingest_o4 {R : Req} {L : Loc} (h : Inv it1 false 4 R L) (hit : ItemOK it
   rw [ite_eq_right_of_eq_false _ _ (eq_false (by
     rintro ⟨i, hi, hnone⟩
     cases hi
-    rw [hpar, hfg] at hnone
-    cases hnone))]
+    rw [hpar, hfg, st0_blocks, ite_eq_left rfl] at hnone
+    cases hit.pp.symm.trans hnone.1))]
   have hlk := lookup_o4 k0 cs
   dsimp only
   rw [show Obj.msg (o4 k0 cs) = Msg.item it1 from rfl,

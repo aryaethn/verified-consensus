@@ -65,14 +65,16 @@ theorem Inv.foldIR {ph : Bool} (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4)
     {ds : List (Wire.Item pub1.n × Nat)} (hds : ∀ i d, (i, d) ∈ ds → d = hash1 i) :
     ∀ (l : List (Wire.Object pub1.n)) (u : Loc), (∀ x ∈ l, ObjGood it ph x ∧ x ∈ R.objs) →
       Inv it ph T R u →
-      Inv it ph T R (l.foldl (fun u x => Family.release (Family.ingest u x ds)) u) := by
+      Inv it ph T R (l.foldl (fun u x => let v := Family.release (Family.ingest u x ds)
+        Family.retry v.pending.length v) u) := by
   intro l
   induction l with
   | nil => intro u _ hu; exact hu
   | cons x l ih =>
     intro u hl hu
-    exact ih _ (fun y hy => hl y (List.mem_cons_of_mem _ hy))
-      ((hu.ingest (hl x List.mem_cons_self).1 (hl x List.mem_cons_self).2 hds hs0).release)
+    have hv := (hu.ingest (hl x List.mem_cons_self).1 (hl x List.mem_cons_self).2 hds hs0).release
+    apply ih _ (fun y hy => hl y (List.mem_cons_of_mem _ hy))
+    simpa only [hv.pending, List.length_nil, Family.retry] using hv
 
 theorem release_node (L : Loc) : (Family.release L).node = L.node := by
   classical
@@ -117,6 +119,7 @@ theorem recordOwn_o4 {R : Req} {L : Loc} (h : Inv it1 false 4 R L) (hit : ItemOK
   have hI := hL.ingest ho (hoS _ (Obj.Contains.refl _)) (digests_ok (o4 k0 cs))
     (fun h => by cases h)
   have hb := ingest_o4 hU' hit k0 cs hn
+  rw [hI.release.pending]; dsimp only [List.length_nil, Family.retry]
   refine ⟨hI.release, by rw [release_node]; exact hb, release_env hI hb ?_⟩
   exact (released_ingest U _ _).trans (hU'.released0 rfl)
 

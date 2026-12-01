@@ -128,7 +128,13 @@ Only accepted beacons are passed to the available chain. The proposer and the
 PTC voter use scratch copies for unlocking; the HEAD voter commits its unlock.
 PTC scratch-unlocks slots strictly older than its current HEAD batch. Votes
 and releases forward held signed objects, including the block and dependencies.
-Missing-parent items wait for a later receive duty. Each consumed duty tally
+Before marking an item seen or admitting it to the FG store and AC frame, wait
+for its parent. If the item binds that parent FULL, also wait for the parent's
+exact builder-signed envelope (matching slot, root and payload digest). No sample
+is needed for admission. A wrong digest is invalid, not a missing dependency.
+Process carried dependencies before the enclosing item. After each object,
+retry newly unblocked items in queue order, including descendants unblocked by
+those retries, without waiting for redelivery. Each consumed duty tally
 records its frame, time, batch, and ballots; a HEAD emission also records its
 target in that frame. A walk records its scratch anchor and exact domain,
 including whether each FULL is locally held. These observations never supply consensus inputs.
@@ -140,7 +146,8 @@ live earlier fast expiry by $c$, or starts at $s+2$, capped at $s+k$.
 
 \section{Restart}
 Keep the FG store and anti-slashing record, refined lock targets, saved results,
-and the latest confirmed node. Clear both active vote pools. Replaying a seen
+and the latest confirmed node. Keep held envelopes and samples; discard queued
+items still waiting for dependencies. Clear both active vote pools. Replaying a seen
 packet cannot resurrect a ballot. Rejoin after the stock restart delay.
 
 \section{Outputs}

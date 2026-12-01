@@ -150,11 +150,18 @@ noncomputable def transition (L : Local ep p) (r : Goldilocks.NodeState (epbsAC 
 
 abbrev backed {n : Nat} := @Wire.backed n
 
+/-- A mismatched digest is invalid, not a dependency that later delivery can satisfy. -/
+def missingDependency (L : Local ep p) (o : Object p.n) : Prop :=
+  ∃ i, o.msg = .item i ∧ match L.node.fg.blocks (parentRoot ep.genesisRoot i.parent) with
+    | none => True
+    | some P => i.header.parentPayload = some P.acPayload.bid.digest ∧
+        ¬ FullHeld L.node.ac.holds id P
+
 open Classical in
 noncomputable def ingest (L : Local ep p) (o : Object p.n)
     (digests : List (Item p.n × Nat)) : Local ep p :=
   if o ∈ L.seen then L else
-  if ∃ i, o.msg = .item i ∧ (L.node.fg.blocks (parentRoot ep.genesisRoot i.parent)).isNone then
+  if missingDependency L o then
     {L with pending := if (o,digests) ∈ L.pending then L.pending else L.pending ++ [(o,digests)]}
   else
   let L := {L with seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay}
@@ -222,9 +229,20 @@ noncomputable def release (L : Local ep p) : Local ep p :=
       L.seen.filter fun o => o.auth ≠ .none)
     {L with released := b :: L.released, outbox := L.outbox ++ [m]}
 
+open Classical in
+/-- Retry unblocked items in queue order. Each retry removes one deferred item;
+its admission may in turn enable an earlier grandchild. Parts were already processed. -/
+noncomputable def retry : Nat → Local ep p → Local ep p
+  | 0, L => L
+  | k+1, L => match L.pending.find? (fun (o,_) => decide (¬ missingDependency L o)) with
+    | none => L
+    | some e => retry k (release (ingest {L with pending := L.pending.erase e} e.1 e.2))
+
 noncomputable def process (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Local ep p :=
-  o.parts.reverse.foldl (fun u x => release (ingest u x ds)) L
+  o.parts.reverse.foldl (fun u x =>
+    let v := release (ingest u x ds)
+    retry v.pending.length v) L
 
 open Classical in
 /-- Only the sender observes its own data at actual authenticated release. This is a local

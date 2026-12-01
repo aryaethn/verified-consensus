@@ -1,0 +1,145 @@
+module
+public import ConsensusLeanTest.EpbsGoldilocks.RequirementsRejection
+
+@[expose] public section
+
+namespace Consensus.EpbsGoldilocks.Singleton.Dependency
+
+open Goldilocks Wire
+
+noncomputable abbrev start : Family.Local ep1 pub1 :=
+  {Family.init ep1 pub1 G1.proposer (fun _ => false) with time := 7}
+noncomputable abbrev item : Item sp1.n := ⟨none,1,0,[],fullChild.acPayload⟩
+noncomputable abbrev env : Object sp1.n :=
+  .mk (.signed genesisEnv.signer .builder) (.data (.ac (.envelope genesisEnv))) []
+noncomputable abbrev child (cs : List (Object sp1.n)) : Object sp1.n :=
+  .mk (.signed G1.proposer (.proposer 1)) (.item item) cs
+noncomputable abbrev ds := [(item, 0)]
+
+private theorem waiting (cs : List (Object sp1.n)) : Family.missingDependency start (child cs) :=
+  ⟨item, rfl, rfl, by rintro ⟨_, ⟨_, h⟩, _⟩; cases h⟩
+
+/-- No envelope: the clean child is queued, not seen, and changes neither store. -/
+theorem missing_envelope_deferred :
+    Family.ingest start (child []) ds = {start with pending := [(child [],ds)]} := by
+  classical
+  unfold Family.ingest
+  rw [ite_eq_right (by apply List.not_mem_nil), ite_eq_left (waiting [])]
+  rw [show start.pending = [] from rfl, ite_eq_right (by apply List.not_mem_nil)]; rfl
+
+private theorem release_fields (L : Family.Local ep1 pub1) :
+    (Family.release L).node = L.node ∧ (Family.release L).pending = L.pending ∧
+      (Family.release L).seen = L.seen ∧ (Family.release L).time = L.time := by
+  classical
+  unfold Family.release; dsimp only; split <;> exact ⟨rfl,rfl,rfl,rfl⟩
+
+private theorem consumed (L : Family.Local ep1 pub1) (cs : List (Object sp1.n))
+    (hf : L.node.fg = st0) (ht : L.time = 7) (he : FullHeld L.node.ac.holds id G1)
+    (hn : child cs ∉ L.seen) :
+    (Family.ingest L (child cs) ds).node.fg.blocks 1 = some fullChild ∧
+    (Family.ingest L (child cs) ds).pending = L.pending := by
+  classical
+  have hp : L.node.fg.blocks (parentRoot ep1.genesisRoot item.parent) = some G1 := by rw [hf]; rfl
+  have hd : ¬ Family.missingDependency L (child cs) := by
+    rintro ⟨i, hi, h⟩; cases hi; rw [hp] at h; exact h.2 he
+  have hv : (L.node.fg.blocks (item.beacon ep1.genesisRoot 0 G1.proposer).root).isNone = true ∧
+      item.slot = 1 ∧ item.header.bid.slot = 1 ∧
+      (∃ P, L.node.fg.blocks (parentRoot ep1.genesisRoot item.parent) = some P ∧
+        (item.header.parentPayload = none ∨
+          item.header.parentPayload = some P.acPayload.bid.digest)) ∧
+      (∀ a ∈ item.atts, a.WellFormed ∧ ∃ x ∈ (child cs).parts,
+        x.auth = .signed a.val .fg ∧ x.msg = .data (.fg a)) ∧
+      (item.header.bid.builder = G1.proposer ∨
+        Family.backed (child cs).parts (.bid item.header.bid)) :=
+    ⟨by rw [hf]; rfl, rfl, rfl, ⟨G1,hp,Or.inr rfl⟩, by simp, Or.inl rfl⟩
+  obtain ⟨s,hs,h1⟩ := onBlock_init (B := fullChild) (by decide) rfl rfl rfl []
+  have hs' : L.node.fg.onBlock fullChild = some s := by rw [hf]; exact hs
+  generalize hW : Family.ingest L (child cs) ds = W
+  unfold Family.ingest at hW
+  split at hW
+  · contradiction
+  split at hW
+  · contradiction
+  dsimp only [Model.Obj.msg, Model.Obj.auth, child] at hW
+  erw [show ds.lookup item = some 0 by simp [List.lookup]] at hW
+  dsimp only at hW
+  erw [ite_eq_left_of_eq_true _ _ (eq_true hv)] at hW
+  have hsl : ¬ sp1.toParams.slotOf L.time < fullChild.slot := by rw [ht]; decide
+  have hb : s.blocks 1 = some fullChild := by rw [h1.1, blocks1, Function.update_self]
+  have accept (K : Family.Local ep1 pub1) (hf' : K.node.fg = L.node.fg) (ht' : K.time = L.time) :
+      (Family.transition K (Node.onBlock K.key K.node K.time fullChild)).node.fg.blocks 1 =
+        some fullChild := by
+    unfold Family.transition Node.onBlock
+    erw [ht', ite_eq_right_of_eq_false _ _ (eq_false hsl), hf', hs']; exact hb
+  split at hW <;> rw [← hW] <;> exact ⟨accept _ rfl rfl, rfl⟩
+
+private noncomputable abbrev recv (queue := start.pending) :=
+  Family.release (Family.ingest {start with pending := queue} env ds)
+
+private theorem recv_fields (queue := start.pending) : (recv queue).node.fg = st0 ∧
+    FullHeld (recv queue).node.ac.holds id G1 ∧ (recv queue).seen = [env] ∧
+    (recv queue).time = 7 ∧ (recv queue).pending = queue := by
+  classical
+  obtain ⟨hn,hp,hs,ht⟩ := release_fields (Family.ingest {start with pending := queue} env ds)
+  unfold recv; rw [hn,hp,hs,ht]
+  unfold Family.ingest
+  rw [ite_eq_right (by apply List.not_mem_nil), ite_eq_right (by rintro ⟨_, h, _⟩; cases h)]
+  dsimp only [env, Model.Obj.msg, Model.Obj.auth]
+  erw [ite_eq_left_of_eq_true _ _ (eq_true (show authentic env (.envelope genesisEnv) from rfl))]
+  refine ⟨rfl, ⟨genesisEnv, ⟨7, ?_⟩, rfl, rfl, rfl, rfl⟩, rfl,rfl,rfl⟩
+  let R := AC.receive sp1 (eraseState start.node.ac) 7 (.envelope genesisEnv)
+  let Φ := eraseFrame (Node.frame start.node)
+  change (genesisEnv, 7) ∈ (AC.tryHead sp1 (AC.optimistic sp1 R Φ 7) Φ 7 _).1.envelopes
+  unfold AC.tryHead; dsimp only
+  rw [ite_eq_left (Or.inr (Or.inr (Or.inr (by decide))))]
+  unfold AC.optimistic Confirmation.optimisticSelect; dsimp only
+  have late : ¬ (AC.joined sp1 R 7 ∧ 0 < sp1.slot 7 ∧ 7 < sp1.ts (sp1.slot 7) + 2 * sp1.Δ) :=
+    fun h => (by decide : ¬ (7 < sp1.ts (sp1.slot 7) + 2 * sp1.Δ)) h.2.2
+  rw [ite_eq_right late, ite_eq_right late]; dsimp only
+  simp only [R, AC.receive, State.holds, show (eraseState start.node.ac).envelopes = [] from rfl,
+    List.not_mem_nil, exists_false, ite_false, List.mem_cons_self]
+
+/-- A carried signed envelope suffices, without a sample or a second delivery. -/
+theorem bundled_envelope_admitted : (Family.process start (child [env]) ds).node.fg.blocks 1 =
+    some fullChild := by
+  classical
+  obtain ⟨hf,he,hs,ht,hp⟩ := recv_fields
+  have hn : child [env] ∉ recv.seen := by
+    rw [hs]; intro h; cases List.mem_singleton.mp h
+  let V := Family.release (Family.ingest recv (child [env]) ds)
+  have h := consumed recv [env] hf ht he hn
+  have hv := release_fields (Family.ingest recv (child [env]) ds)
+  change (let U := Family.retry recv.pending.length recv
+          let W := Family.release (Family.ingest U (child [env]) ds)
+          Family.retry W.pending.length W).node.fg.blocks 1 = _
+  rw [hp]; dsimp only [List.length_nil, Family.retry]
+  change (Family.retry V.pending.length V).node.fg.blocks 1 = _
+  rw [show V.pending = [] from hv.2.1.trans (h.2.trans hp)]
+  exact hv.1 ▸ h.1
+
+/-- A later, separate delivery drains a waiting child's queue entry at the envelope's receipt. -/
+theorem separate_envelope_admits_deferred :
+    let L := Family.process (Family.ingest start (child []) ds) env ds
+    L.node.fg.blocks 1 = some fullChild ∧ L.pending = [] := by
+  classical
+  rw [missing_envelope_deferred]
+  let e : Object pub1.n × List (Item pub1.n × Nat) := (child [], ds)
+  let U := recv [e]
+  obtain ⟨hf,he,hs,ht,hp⟩ := recv_fields [e]
+  have hd : ¬ Family.missingDependency U (child []) := by
+    rintro ⟨i, hi, h⟩; cases hi; rw [show U.node.fg = st0 from hf] at h; exact h.2 he
+  have hn : child [] ∉ U.seen := by
+    rw [show U.seen = [env] from hs]; intro h; cases List.mem_singleton.mp h
+  change (Family.retry U.pending.length U).node.fg.blocks 1 = _ ∧
+    (Family.retry U.pending.length U).pending = []
+  have hp' : U.pending = [e] := hp
+  rw [hp']; simp only [List.length_cons, List.length_nil, Family.retry]; rw [hp']
+  simp only [e, List.find?_cons, hd, not_false_eq_true, decide_true, List.erase_cons_head]
+  erw [decide_eq_true hd]; dsimp only; rw [List.erase_cons_head]
+  let K := ({U with pending := []} : Family.Local ep1 pub1)
+  have h := consumed K [] hf ht he hn
+  have hv := release_fields (Family.ingest K (child []) ds)
+  change (Family.release (Family.ingest K (child []) ds)).node.fg.blocks 1 = _ ∧ _
+  exact ⟨hv.1 ▸ h.1, hv.2.1.trans h.2⟩
+
+end Consensus.EpbsGoldilocks.Singleton.Dependency
