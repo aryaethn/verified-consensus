@@ -58,6 +58,128 @@ theorem anc_unlockTarget_of_floor (hΦ : FrameOK Φ) (V : View sp.n) (s : Int)
   · exact hΦ.rooted.2 _ (unlockTarget_anc sp hΦ V s hB).1
   · exact anc_unlockTarget_of_few hΦ hB0 h hopp
 
+private abbrev FloorWith (P : Bool → Prop) (Φ : Frm sp.n FGP) (B₀ : Blk sp.n FGP)
+    (j m : Nat) (L : Set Lock) : Prop :=
+  ∃ l ∈ L, l.slot = j ∧ P l.fast ∧ m ≤ l.expiry ∧
+    ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B
+
+section preservation
+variable {P : Bool → Prop} (hΦ : FrameOK Φ) (hB0 : B₀ ∈ Φ.tree)
+  (hva0 : Φ.viableAncestor B₀ = B₀) (hk : sp.slot t ≤ m)
+include hΦ hB0 hva0 hk
+
+private theorem floorWith_liveLocks {L : Set Lock} (h : FloorWith P Φ B₀ j m L) :
+    FloorWith P Φ B₀ j m (liveLocks sp L Φ t) := by
+  obtain ⟨l, hl, hj, hf, he, B, hB, hBr, hB0B⟩ := h
+  exact ⟨_, ⟨l, hl, B, hB, hBr, hk.trans he, rfl⟩, hj, hf, he, _,
+    (viableAncestor_anc hΦ hB).1, rfl, anc_viableAncestor_of_floor hΦ hB0 hva0 hB hB0B⟩
+
+private theorem floorWith_addLocks {L : Set Lock} {s : Nat} {N : Set (Nat × Bool × Nat)}
+    (h : FloorWith P Φ B₀ j m L) : FloorWith P Φ B₀ j m (addLocks sp L Φ t s N) := by
+  obtain ⟨l, hl, h⟩ := h
+  exact floorWith_liveLocks hΦ hB0 hva0 hk ⟨l, Set.subset_union_left hl, h⟩
+
+private theorem floorWith_unlock {L : Set Lock} {s : Int} {V : View sp.n}
+    (hu : s ≤ j ∨ unlockTarget sp Φ V s B₀ = B₀) (h : FloorWith P Φ B₀ j m L) :
+    FloorWith P Φ B₀ j m (unlock sp L Φ t s V) := by
+  obtain ⟨l, hl, hj, hf, he, B, hB, hBr, hB0B⟩ := floorWith_liveLocks hΦ hB0 hva0 hk h
+  subst hj
+  by_cases hs : (l.slot : Int) < s
+  · have hu' := hu.resolve_left (by omega)
+    exact ⟨⟨(unlockTarget sp Φ V s B).root, l.slot, l.fast, l.expiry⟩,
+      ⟨l, hl, B, hB, hBr, by simp only [hs, ↓reduceIte]⟩, rfl, hf, he, _,
+      (unlockTarget_anc sp hΦ V s hB).1, rfl, anc_unlockTarget_of_floor hΦ V s hB0 hB hB0B hu'⟩
+  · exact ⟨l, ⟨l, hl, B, hB, hBr, by simp only [hs, ↓reduceIte]⟩, rfl, hf, he, B, hB, hBr, hB0B⟩
+
+private theorem floorWith_optimisticConfirmation {A : ACState sp.n}
+    (h : FloorWith P Φ B₀ j m A.locks) :
+    FloorWith P Φ B₀ j m (optimisticConfirmation sp A Φ t).locks := by
+  cases hsel : optimisticSelect sp A Φ t with
+  | none => rwa [optimisticConfirmation_locks_of_none hsel]
+  | some B =>
+    rw [optimisticConfirmation_locks_of_some hsel]
+    exact floorWith_addLocks hΦ hB0 hva0 hk h
+
+private theorem floorWith_updateConfirmation {A : ACState sp.n} {s : Nat}
+    (h : FloorWith P Φ B₀ j m A.locks) :
+    FloorWith P Φ B₀ j m (updateConfirmation sp A Φ t s).locks := by
+  rcases hC : getConfirmation sp A Φ s with _ | C
+  · rwa [updateConfirmation_locks_of_none hC]
+  · rw [updateConfirmation_locks_of_some hC]
+    exact floorWith_addLocks hΦ hB0 hva0 hk h
+
+variable (self : Fin sp.n)
+
+private theorem floorWith_tryVote {A : ACState sp.n}
+    (hu : (sp.slot t : Int) - 1 ≤ j ∨
+      unlockTarget sp Φ (mergedVoteView sp A Φ (sp.slot t)) ((sp.slot t : Int) - 1) B₀ = B₀)
+    (h : FloorWith P Φ B₀ j m A.locks) : FloorWith P Φ B₀ j m (tryVote sp self A Φ t).1.locks := by
+  unfold tryVote
+  dsimp only
+  split_ifs <;> first
+    | exact h
+    | exact floorWith_unlock hΦ hB0 hva0 hk hu h
+    | (apply floorWith_optimisticConfirmation hΦ hB0 hva0 hk
+       rw [admitVote_locks_eq]
+       exact floorWith_unlock hΦ hB0 hva0 hk hu h)
+    | exact floorWith_optimisticConfirmation hΦ hB0 hva0 hk (by rwa [admitVote_locks_eq])
+
+private theorem floorWith_receipt {A R : ACState sp.n} (he : R.locks = A.locks)
+    (hu : (sp.slot t : Int) - 1 ≤ j ∨ unlockTarget sp Φ
+      (mergedVoteView sp (optimisticConfirmation sp R Φ t) Φ (sp.slot t))
+      ((sp.slot t : Int) - 1) B₀ = B₀)
+    (h : FloorWith P Φ B₀ j m A.locks) :
+    FloorWith P Φ B₀ j m (tryVote sp self (optimisticConfirmation sp R Φ t) Φ t).1.locks :=
+  floorWith_tryVote hΦ hB0 hva0 hk self hu
+    (floorWith_optimisticConfirmation hΦ hB0 hva0 hk (he.symm ▸ h))
+
+private theorem floorWith_acOnTick {A : ACState sp.n}
+    (hu : (sp.slot t : Int) - 1 ≤ j ∨
+      unlockTarget sp Φ (mergedVoteView sp A Φ (sp.slot t)) ((sp.slot t : Int) - 1) B₀ = B₀)
+    (h : FloorWith P Φ B₀ j m A.locks) : FloorWith P Φ B₀ j m (acOnTick sp self A Φ t).1.locks := by
+  have hv := floorWith_tryVote hΦ hB0 hva0 hk self hu h
+  rw [acOnTick_state_eq_phases]
+  dsimp only
+  split_ifs <;> first
+    | exact h
+    | exact hv
+    | exact floorWith_updateConfirmation hΦ hB0 hva0 hk h
+    | exact floorWith_updateConfirmation hΦ hB0 hva0 hk hv
+
+end preservation
+
+/-- An AC call preserves the floor with any predicate on the carried lock's fast bit. -/
+theorem exists_step_locks_floorWith (P : Bool → Prop) (self : Fin sp.n)
+    {A : ACState sp.n} (c : (goldilocksAC sp FGP).Call) (hΦ : FrameOK Φ) (ht : 0 ≤ t)
+    (hB0 : B₀ ∈ Φ.tree) (hva0 : Φ.viableAncestor B₀ = B₀) (hk : sp.slot t ≤ m)
+    (hu : (sp.slot t : Int) - 1 ≤ j ∨
+      unlockTarget sp Φ (unlockView A Φ t c) ((sp.slot t : Int) - 1) B₀ = B₀)
+    (h : ∃ l ∈ A.locks, l.slot = j ∧ P l.fast ∧ m ≤ l.expiry ∧
+      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
+    ∃ l ∈ ((goldilocksAC sp FGP).step self A Φ t c).1.locks, l.slot = j ∧ P l.fast ∧
+      m ≤ l.expiry ∧ ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
+  cases c with
+  | tick =>
+    rw [unlockView_tick] at hu
+    exact floorWith_acOnTick hΦ hB0 hva0 hk self hu h
+  | proposal =>
+    change FloorWith P Φ B₀ j m (acProposal sp A Φ t).1.locks
+    simpa only [acProposal_state] using h
+  | toFG =>
+    have he : ((goldilocksAC sp FGP).step self A Φ t .toFG).1.locks = A.locks :=
+      acToFG_locks_eq A
+    rwa [he]
+  | message v =>
+    rw [unlockView_message] at hu
+    exact floorWith_receipt hΦ hB0 hva0 hk self (admitVote_locks_eq A t v) hu h
+  | block C =>
+    rw [unlockView_block] at hu
+    exact floorWith_receipt hΦ hB0 hva0 hk self (blockReceipt_locks A t C) hu h
+  | restart =>
+    have he : ((goldilocksAC sp FGP).step self A Φ t .restart).1.locks = A.locks :=
+      ((restart_state sp) FGP self A Φ t hΦ ht).2.1
+    rwa [he]
+
 /-- The floor grows with the lock set. -/
 theorem floor_mono {L L' : Set Lock} (hL : L ⊆ L')
     (h : ∃ l ∈ L, l.slot = j ∧ m ≤ l.expiry ∧ ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
@@ -71,18 +193,17 @@ theorem floor_liveLocks {L : Set Lock} (hΦ : FrameOK Φ) (hB0 : B₀ ∈ Φ.tre
     (h : ∃ l ∈ L, l.slot = j ∧ m ≤ l.expiry ∧ ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
     ∃ l ∈ liveLocks sp L Φ t, l.slot = j ∧ m ≤ l.expiry ∧
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  obtain ⟨l, hl, hj, he, B, hB, hBr, hB0B⟩ := h
-  subst hj
-  exact ⟨_, ⟨l, hl, B, hB, hBr, hk.trans he, rfl⟩, rfl, he, _, (viableAncestor_anc hΦ hB).1, rfl,
-    anc_viableAncestor_of_floor hΦ hB0 hva0 hB hB0B⟩
+  simpa only [FloorWith, true_and] using floorWith_liveLocks (P := fun _ => True) hΦ hB0 hva0 hk
+    (by simpa only [FloorWith, true_and] using h)
 
 /-- `add_locks` keeps the floor. -/
 theorem floor_addLocks {L : Set Lock} {s : Nat} {N : Set (Nat × Bool × Nat)} (hΦ : FrameOK Φ)
     (hB0 : B₀ ∈ Φ.tree) (hva0 : Φ.viableAncestor B₀ = B₀) (hk : sp.slot t ≤ m)
     (h : ∃ l ∈ L, l.slot = j ∧ m ≤ l.expiry ∧ ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
     ∃ l ∈ addLocks sp L Φ t s N, l.slot = j ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B :=
-  floor_liveLocks hΦ hB0 hva0 hk (floor_mono Set.subset_union_left h)
+      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
+  simpa only [FloorWith, true_and] using floorWith_addLocks (P := fun _ => True) (s := s)
+    (N := N) hΦ hB0 hva0 hk (by simpa only [FloorWith, true_and] using h)
 
 /-- `unlock` against the slot-`s` votes of `V` keeps the floor when `s ≤ j` or the unlock
 target of `B₀` is `B₀`. -/
@@ -92,14 +213,8 @@ theorem floor_unlock {L : Set Lock} {s : Int} {V : View sp.n} (hΦ : FrameOK Φ)
     (h : ∃ l ∈ L, l.slot = j ∧ m ≤ l.expiry ∧ ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
     ∃ l ∈ unlock sp L Φ t s V, l.slot = j ∧ m ≤ l.expiry ∧
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  obtain ⟨l, hl, hj, he, B, hB, hBr, hB0B⟩ := floor_liveLocks hΦ hB0 hva0 hk h
-  subst hj
-  by_cases hs : (l.slot : Int) < s
-  · have hu' := hu.resolve_left (by omega)
-    exact ⟨⟨(unlockTarget sp Φ V s B).root, l.slot, l.fast, l.expiry⟩,
-      ⟨l, hl, B, hB, hBr, by simp only [hs, ↓reduceIte]⟩, rfl, he, _,
-      (unlockTarget_anc sp hΦ V s hB).1, rfl, anc_unlockTarget_of_floor hΦ V s hB0 hB hB0B hu'⟩
-  · exact ⟨l, ⟨l, hl, B, hB, hBr, by simp only [hs, ↓reduceIte]⟩, rfl, he, B, hB, hBr, hB0B⟩
+  simpa only [FloorWith, true_and] using floorWith_unlock (P := fun _ => True) hΦ hB0 hva0 hk hu
+    (by simpa only [FloorWith, true_and] using h)
 
 /-- The optimistic confirmation keeps the floor. -/
 theorem floor_optimisticConfirmation {A : ACState sp.n} (hΦ : FrameOK Φ) (hB0 : B₀ ∈ Φ.tree)
@@ -108,11 +223,8 @@ theorem floor_optimisticConfirmation {A : ACState sp.n} (hΦ : FrameOK Φ) (hB0 
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
     ∃ l ∈ (optimisticConfirmation sp A Φ t).locks, l.slot = j ∧ m ≤ l.expiry ∧
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  cases hsel : optimisticSelect sp A Φ t with
-  | none => rwa [optimisticConfirmation_locks_of_none hsel]
-  | some B =>
-    rw [optimisticConfirmation_locks_of_some hsel]
-    exact floor_addLocks hΦ hB0 hva0 hk h
+  simpa only [FloorWith, true_and] using floorWith_optimisticConfirmation (P := fun _ => True)
+    hΦ hB0 hva0 hk (by simpa only [FloorWith, true_and] using h)
 
 /-- The confirmation update keeps the floor. -/
 theorem floor_updateConfirmation {A : ACState sp.n} {s : Nat} (hΦ : FrameOK Φ)
@@ -121,10 +233,8 @@ theorem floor_updateConfirmation {A : ACState sp.n} {s : Nat} (hΦ : FrameOK Φ)
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
     ∃ l ∈ (updateConfirmation sp A Φ t s).locks, l.slot = j ∧ m ≤ l.expiry ∧
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  rcases hC : getConfirmation sp A Φ s with _ | C
-  · rwa [updateConfirmation_locks_of_none hC]
-  · rw [updateConfirmation_locks_of_some hC]
-    exact floor_addLocks hΦ hB0 hva0 hk h
+  simpa only [FloorWith, true_and] using floorWith_updateConfirmation (P := fun _ => True)
+    (s := s) hΦ hB0 hva0 hk (by simpa only [FloorWith, true_and] using h)
 
 /-- `try_vote` keeps the floor when `unlock` at the merged vote view of its input keeps `B₀`. -/
 theorem floor_tryVote (self : Fin sp.n) {A : ACState sp.n} (hΦ : FrameOK Φ)
@@ -135,17 +245,8 @@ theorem floor_tryVote (self : Fin sp.n) {A : ACState sp.n} (hΦ : FrameOK Φ)
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
     ∃ l ∈ (tryVote sp self A Φ t).1.locks, l.slot = j ∧ m ≤ l.expiry ∧
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  unfold tryVote
-  dsimp only
-  split_ifs <;> first
-    | exact h
-    | exact floor_unlock hΦ hB0 hva0 hk hu h
-    | (apply floor_optimisticConfirmation hΦ hB0 hva0 hk
-       rw [admitVote_locks_eq]
-       exact floor_unlock hΦ hB0 hva0 hk hu h)
-    | (apply floor_optimisticConfirmation hΦ hB0 hva0 hk
-       rw [admitVote_locks_eq]
-       exact h)
+  simpa only [FloorWith, true_and] using floorWith_tryVote (P := fun _ => True) hΦ hB0 hva0 hk
+    self hu (by simpa only [FloorWith, true_and] using h)
 
 /-- `ac_on_message` keeps the floor (the view of the state after the admission). -/
 theorem floor_acOnMessage (self : Fin sp.n) {A : ACState sp.n} (v : Vote sp.n)
@@ -158,10 +259,9 @@ theorem floor_acOnMessage (self : Fin sp.n) {A : ACState sp.n} (v : Vote sp.n)
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
     ∃ l ∈ (acOnMessage sp self A Φ t v).1.locks, l.slot = j ∧ m ≤ l.expiry ∧
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  refine floor_tryVote self hΦ hB0 hva0 hk hu ?_
-  refine floor_optimisticConfirmation hΦ hB0 hva0 hk ?_
-  rw [admitVote_locks_eq]
-  exact h
+  simpa only [acOnMessage, FloorWith, true_and] using
+    floorWith_receipt (P := fun _ => True) hΦ hB0 hva0 hk
+    self (admitVote_locks_eq A t v) hu (by simpa only [FloorWith, true_and] using h)
 
 /-- `ac_on_block` keeps the floor (the view of the state after the block receipt). -/
 theorem floor_acOnBlock (self : Fin sp.n) {A : ACState sp.n} (C : Blk sp.n FGP)
@@ -174,10 +274,9 @@ theorem floor_acOnBlock (self : Fin sp.n) {A : ACState sp.n} (C : Blk sp.n FGP)
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
     ∃ l ∈ (acOnBlock sp self A Φ t C).1.locks, l.slot = j ∧ m ≤ l.expiry ∧
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  refine floor_tryVote self hΦ hB0 hva0 hk hu ?_
-  refine floor_optimisticConfirmation hΦ hB0 hva0 hk ?_
-  rw [blockReceipt_locks]
-  exact h
+  simpa only [acOnBlock, FloorWith, true_and] using
+    floorWith_receipt (P := fun _ => True) hΦ hB0 hva0 hk
+    self (blockReceipt_locks A t C) hu (by simpa only [FloorWith, true_and] using h)
 
 /-- `ac_on_tick` keeps the floor (the view of the state before the call). -/
 theorem floor_acOnTick (self : Fin sp.n) {A : ACState sp.n} (hΦ : FrameOK Φ)
@@ -188,15 +287,8 @@ theorem floor_acOnTick (self : Fin sp.n) {A : ACState sp.n} (hΦ : FrameOK Φ)
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
     ∃ l ∈ (acOnTick sp self A Φ t).1.locks, l.slot = j ∧ m ≤ l.expiry ∧
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  have hv := floor_tryVote self hΦ hB0 hva0 hk hu h
-  unfold acOnTick
-  dsimp only
-  split_ifs <;>
-    first
-    | exact h
-    | exact hv
-    | exact floor_updateConfirmation hΦ hB0 hva0 hk h
-    | exact floor_updateConfirmation hΦ hB0 hva0 hk hv
+  simpa only [FloorWith, true_and] using floorWith_acOnTick (P := fun _ => True) hΦ hB0 hva0 hk
+    self hu (by simpa only [FloorWith, true_and] using h)
 
 /-- `ac_proposal` keeps the floor by leaving the stored state unchanged; its unlock is
 confined to the working copy used for the parent and anchor. -/
@@ -222,28 +314,8 @@ theorem exists_step_locks_floor (self : Fin sp.n)
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
     ∃ l ∈ ((goldilocksAC sp FGP).step self A Φ t c).1.locks, l.slot = j ∧ m ≤ l.expiry ∧
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  cases c with
-  | tick =>
-    rw [unlockView_tick] at hu
-    exact floor_acOnTick self hΦ hB0 hva0 hk hu h
-  | proposal =>
-    exact floor_acProposal h
-  | toFG =>
-    have he : ((goldilocksAC sp FGP).step self A Φ t .toFG).1.locks = A.locks :=
-      acToFG_locks_eq A
-    rw [he]
-    exact h
-  | message v =>
-    rw [unlockView_message] at hu
-    exact floor_acOnMessage self v hΦ hB0 hva0 hk hu h
-  | block C =>
-    rw [unlockView_block] at hu
-    exact floor_acOnBlock self C hΦ hB0 hva0 hk hu h
-  | restart =>
-    have he : ((goldilocksAC sp FGP).step self A Φ t .restart).1.locks = A.locks :=
-      ((restart_state sp) FGP self A Φ t hΦ ht).2.1
-    rw [he]
-    exact h
+  simpa only [true_and] using exists_step_locks_floorWith (fun _ => True) self c hΦ ht hB0 hva0 hk
+    hu (by simpa only [true_and] using h)
 
 /-! ## The read point of a cast -/
 

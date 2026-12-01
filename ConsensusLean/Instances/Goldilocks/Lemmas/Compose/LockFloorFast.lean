@@ -1,8 +1,5 @@
 module
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.ConfirmationLocks
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Actions
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.LockFloorGlobal
-import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Confirmation
 
 public section
 
@@ -18,114 +15,6 @@ namespace Consensus.Goldilocks.AC
 variable {FGP : Type} {sp : ACParams} {Φ : Frm sp.n FGP} {t : Time} {j m : Nat}
   {B₀ : Blk sp.n FGP}
 
-/-- `live_locks` keeps the fast floor. -/
-private theorem fastFloor_liveLocks {L : Set Lock} (hΦ : FrameOK Φ) (hB0 : B₀ ∈ Φ.tree)
-    (hva0 : Φ.viableAncestor B₀ = B₀) (hk : sp.slot t ≤ m)
-    (h : ∃ l ∈ L, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
-    ∃ l ∈ liveLocks sp L Φ t, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  obtain ⟨l, hl, hj, hf, he, B, hB, hBr, hB0B⟩ := h
-  subst hj
-  exact ⟨_, ⟨l, hl, B, hB, hBr, hk.trans he, rfl⟩, rfl, hf, he, _,
-    (viableAncestor_anc hΦ hB).1, rfl, anc_viableAncestor_of_floor hΦ hB0 hva0 hB hB0B⟩
-
-/-- `add_locks` keeps the fast floor. -/
-private theorem fastFloor_addLocks {L : Set Lock} {s : Nat} {N : Set (Nat × Bool × Nat)}
-    (hΦ : FrameOK Φ) (hB0 : B₀ ∈ Φ.tree) (hva0 : Φ.viableAncestor B₀ = B₀)
-    (hk : sp.slot t ≤ m)
-    (h : ∃ l ∈ L, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
-    ∃ l ∈ addLocks sp L Φ t s N, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  obtain ⟨l, hl, h⟩ := h
-  exact fastFloor_liveLocks hΦ hB0 hva0 hk ⟨l, Set.subset_union_left hl, h⟩
-
-/-- `unlock` against the slot-`s` votes of `V` keeps the fast floor when `s ≤ j` or the unlock
-target of `B₀` is `B₀`. -/
-private theorem fastFloor_unlock {L : Set Lock} {s : Int} {V : View sp.n} (hΦ : FrameOK Φ)
-    (hB0 : B₀ ∈ Φ.tree) (hva0 : Φ.viableAncestor B₀ = B₀) (hk : sp.slot t ≤ m)
-    (hu : s ≤ j ∨ unlockTarget sp Φ V s B₀ = B₀)
-    (h : ∃ l ∈ L, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
-    ∃ l ∈ unlock sp L Φ t s V, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  obtain ⟨l, hl, hj, hf, he, B, hB, hBr, hB0B⟩ := fastFloor_liveLocks hΦ hB0 hva0 hk h
-  subst hj
-  by_cases hs : (l.slot : Int) < s
-  · have hu' := hu.resolve_left (by omega)
-    exact ⟨⟨(unlockTarget sp Φ V s B).root, l.slot, l.fast, l.expiry⟩,
-      ⟨l, hl, B, hB, hBr, by simp only [hs, ↓reduceIte]⟩, rfl, hf, he, _,
-      (unlockTarget_anc sp hΦ V s hB).1, rfl, anc_unlockTarget_of_floor hΦ V s hB0 hB hB0B hu'⟩
-  · exact ⟨l, ⟨l, hl, B, hB, hBr, by simp only [hs, ↓reduceIte]⟩, rfl, hf, he, B, hB, hBr,
-      hB0B⟩
-
-/-- The optimistic confirmation keeps the fast floor. -/
-private theorem fastFloor_optimisticConfirmation {A : ACState sp.n} (hΦ : FrameOK Φ)
-    (hB0 : B₀ ∈ Φ.tree) (hva0 : Φ.viableAncestor B₀ = B₀) (hk : sp.slot t ≤ m)
-    (h : ∃ l ∈ A.locks, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
-    ∃ l ∈ (optimisticConfirmation sp A Φ t).locks, l.slot = j ∧ l.fast = true ∧
-      m ≤ l.expiry ∧ ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  cases hsel : optimisticSelect sp A Φ t with
-  | none => rwa [optimisticConfirmation_locks_of_none hsel]
-  | some B =>
-    rw [optimisticConfirmation_locks_of_some hsel]
-    exact fastFloor_addLocks hΦ hB0 hva0 hk h
-
-/-- The confirmation update keeps the fast floor. -/
-private theorem fastFloor_updateConfirmation {A : ACState sp.n} {s : Nat} (hΦ : FrameOK Φ)
-    (hB0 : B₀ ∈ Φ.tree) (hva0 : Φ.viableAncestor B₀ = B₀) (hk : sp.slot t ≤ m)
-    (h : ∃ l ∈ A.locks, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
-    ∃ l ∈ (updateConfirmation sp A Φ t s).locks, l.slot = j ∧ l.fast = true ∧
-      m ≤ l.expiry ∧ ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  rcases hC : getConfirmation sp A Φ s with _ | C
-  · rwa [updateConfirmation_locks_of_none hC]
-  · rw [updateConfirmation_locks_of_some hC]
-    exact fastFloor_addLocks hΦ hB0 hva0 hk h
-
-/-- `try_vote` keeps the fast floor when `unlock` at the merged vote view of its input keeps
-`B₀`. -/
-private theorem fastFloor_tryVote (self : Fin sp.n) {A : ACState sp.n} (hΦ : FrameOK Φ)
-    (hB0 : B₀ ∈ Φ.tree) (hva0 : Φ.viableAncestor B₀ = B₀) (hk : sp.slot t ≤ m)
-    (hu : (sp.slot t : Int) - 1 ≤ j ∨
-      unlockTarget sp Φ (mergedVoteView sp A Φ (sp.slot t)) ((sp.slot t : Int) - 1) B₀ = B₀)
-    (h : ∃ l ∈ A.locks, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
-    ∃ l ∈ (tryVote sp self A Φ t).1.locks, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  unfold tryVote
-  dsimp only
-  split_ifs <;> first
-    | exact h
-    | exact fastFloor_unlock hΦ hB0 hva0 hk hu h
-    | (apply fastFloor_optimisticConfirmation hΦ hB0 hva0 hk
-       rw [admitVote_locks_eq]
-       exact fastFloor_unlock hΦ hB0 hva0 hk hu h)
-    | (apply fastFloor_optimisticConfirmation hΦ hB0 hva0 hk
-       rw [admitVote_locks_eq]
-       exact h)
-
-/-- `ac_on_tick` keeps the fast floor. -/
-private theorem fastFloor_acOnTick (self : Fin sp.n) {A : ACState sp.n} (hΦ : FrameOK Φ)
-    (hB0 : B₀ ∈ Φ.tree) (hva0 : Φ.viableAncestor B₀ = B₀) (hk : sp.slot t ≤ m)
-    (hu : (sp.slot t : Int) - 1 ≤ j ∨
-      unlockTarget sp Φ (mergedVoteView sp A Φ (sp.slot t)) ((sp.slot t : Int) - 1) B₀ = B₀)
-    (h : ∃ l ∈ A.locks, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
-    ∃ l ∈ (acOnTick sp self A Φ t).1.locks, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
-      ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  have hv := fastFloor_tryVote self hΦ hB0 hva0 hk hu h
-  rw [acOnTick_state_eq_phases]
-  dsimp only
-  split_ifs <;>
-    first
-    | exact h
-    | exact hv
-    | exact fastFloor_updateConfirmation hΦ hB0 hva0 hk h
-    | exact fastFloor_updateConfirmation hΦ hB0 hva0 hk hv
-
 /-- **The fast floor lemma of an AC call**: `exists_step_locks_floor` with the fast bit kept. -/
 theorem exists_step_locks_fastFloor (self : Fin sp.n)
     {A : ACState sp.n} (c : (goldilocksAC sp FGP).Call) (hΦ : FrameOK Φ) (ht : 0 ≤ t)
@@ -135,37 +24,8 @@ theorem exists_step_locks_fastFloor (self : Fin sp.n)
     (h : ∃ l ∈ A.locks, l.slot = j ∧ l.fast = true ∧ m ≤ l.expiry ∧
       ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B) :
     ∃ l ∈ ((goldilocksAC sp FGP).step self A Φ t c).1.locks, l.slot = j ∧ l.fast = true ∧
-      m ≤ l.expiry ∧ ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B := by
-  cases c with
-  | tick =>
-    rw [unlockView_tick] at hu
-    exact fastFloor_acOnTick self hΦ hB0 hva0 hk hu h
-  | proposal =>
-    change ∃ l ∈ (acProposal sp A Φ t).1.locks, l.slot = j ∧ l.fast = true ∧
-      m ≤ l.expiry ∧ ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B
-    simpa only [acProposal_state] using h
-  | toFG =>
-    have he : ((goldilocksAC sp FGP).step self A Φ t .toFG).1.locks = A.locks :=
-      acToFG_locks_eq A
-    rw [he]
-    exact h
-  | message v =>
-    rw [unlockView_message] at hu
-    refine fastFloor_tryVote self hΦ hB0 hva0 hk hu ?_
-    refine fastFloor_optimisticConfirmation hΦ hB0 hva0 hk ?_
-    rw [admitVote_locks_eq]
-    exact h
-  | block C =>
-    rw [unlockView_block] at hu
-    refine fastFloor_tryVote self hΦ hB0 hva0 hk hu ?_
-    refine fastFloor_optimisticConfirmation hΦ hB0 hva0 hk ?_
-    rw [blockReceipt_locks]
-    exact h
-  | restart =>
-    have he : ((goldilocksAC sp FGP).step self A Φ t .restart).1.locks = A.locks :=
-      ((restart_state sp) FGP self A Φ t hΦ ht).2.1
-    rw [he]
-    exact h
+      m ≤ l.expiry ∧ ∃ B ∈ Φ.tree, B.root = l.block ∧ Φ.Anc B₀ B :=
+  exists_step_locks_floorWith (· = true) self c hΦ ht hB0 hva0 hk hu h
 
 end Consensus.Goldilocks.AC
 
