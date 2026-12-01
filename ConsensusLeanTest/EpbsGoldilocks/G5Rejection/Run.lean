@@ -10,9 +10,10 @@ every slot; validators `1` and `2` are faulty from time `0` and form an FG super
 (`q = 2`). The faulty proposer `1` builds `B` (slot 1, self-built, digest `7`), signs its envelope,
 and builds `C` (slot 2, binding `B` FULL), `D` and `E` (slots 3 and 4), which carry the faulty
 FG attestations that justify and then finalize `C`. One unsigned delivery at `16` carries
-everything. This file holds the parameters, the FG stores after each block, the AC facts before
-the node rejoins, and the run with its validity; `G5Rejection.Counterexample` evaluates the
-node and states the counterexample. -/
+everything, including an unsigned sample of `B`'s payload injected by the adversary. This file
+holds the parameters, the FG stores after each block, the AC facts before the node rejoins, and
+the run with its validity; `G5Rejection.Counterexample` evaluates the node and states the
+counterexample. -/
 
 namespace Consensus.EpbsGoldilocks.G5Rejection
 
@@ -415,19 +416,23 @@ def oC : Obj := .mk (.signed k1 (.proposer 2)) (.item itC) (attsC.map attObj)
 def oD : Obj := .mk (.signed k1 (.proposer 3)) (.item itD) (attsD.map attObj)
 def oE : Obj := .mk (.signed k1 (.proposer 4)) (.item itE) (attsE.map attObj)
 
-/-- One unsigned delivery carrying everything; its parts are processed `B`, `P`, `C`, `D`, `E`. -/
-def wObj : Obj := .mk .none (.data .forwarded) [oE, oD, oC, oP, oB]
+/-- An unsigned sample of `B`'s payload, injected by the adversary. -/
+def oS : Obj := .mk .none (.data (.ac (.observation ⟨1, 2, 7⟩))) []
+
+/-- One unsigned delivery carrying everything; its parts are processed `B`, `P`, the sample, `C`,
+`D`, `E`. -/
+def wObj : Obj := .mk .none (.data .forwarded) [oE, oD, oC, oS, oP, oB]
 
 theorem wObj_parts : wObj.parts = [wObj, oE, attObj (att k1 3 4 (some (2, 3))),
     attObj (att k2 3 4 (some (2, 3))), oD, attObj (att k1 2 3 (some (1, 0))),
     attObj (att k2 2 3 (some (1, 0))), oC, attObj (att k1 1 0 none), attObj (att k2 1 0 none),
-    oP, oB] := rfl
+    oS, oP, oB] := rfl
 
 noncomputable def ds3 : List (Wire.Item N × Nat) := digests (P := P3) hash3 wObj
 
 def sel3 : Role → Finset (Fin N)
   | .c1 _ | .ptc _ => {k0}
-  | .proposer _ | .designated _ => {k1}
+  | .proposer _ => {k1}
   | _ => Finset.univ
 
 /-- The delivery at the protocol's object type. -/
@@ -466,8 +471,8 @@ theorem wObj_signed {o : Obj} (ho : o ∈ wObj.parts) {k : Fin N} {r : Role}
     (hk : o.auth = .signed k r) : (k = k1 ∨ k = k2) ∧ k ∈ sel3 r := by
   rw [wObj_parts] at ho
   simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
-  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp only [wObj, oB, oC, oD, oE, oP, attObj, att, Obj.auth, Model.Auth.signed.injEq,
+  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp only [wObj, oB, oC, oD, oE, oP, oS, attObj, att, Obj.auth, Model.Auth.signed.injEq,
       reduceCtorEq] at hk <;>
     obtain ⟨rfl, rfl⟩ := hk <;> simp [sel3]
 
