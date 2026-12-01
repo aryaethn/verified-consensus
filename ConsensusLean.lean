@@ -10,6 +10,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Economics
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Compose.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGReuse.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.PaymentNonInterference.Main

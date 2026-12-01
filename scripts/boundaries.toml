@@ -1320,6 +1320,24 @@ allow = ["Core", "Init", "Instances.EpbsGoldilocks.Spec", "Instances.Goldilocks.
 about = "ePBS status-aware head contract with unconditional finalized beacon ancestry"
 
 [[layer]]
+name = "Instances.EpbsGoldilocks.Proofs.Compose"
+prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Proofs.Compose"]
+allow = ["Core", "Init", "Instances.EpbsGoldilocks.Spec",
+         "Instances.EpbsGoldilocks.Proofs.HeadViability", "Instances.Goldilocks.Milestones.Spec.AC",
+         "Instances.Goldilocks.Milestones.Spec.Common", "Instances.Goldilocks.Milestones.Spec.FG",
+         "Instances.Goldilocks.Milestones.Spec.FGStore", "Instances.Goldilocks.Milestones.Spec.Frame",
+         "Instances.Goldilocks.Milestones.Spec.Node", "Instances.Goldilocks.Milestones.Spec.Trace",
+         "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.Common", "Instances.Goldilocks.Spec.FG",
+         "Instances.Goldilocks.Spec.FGStore", "Instances.Goldilocks.Spec.Frame",
+         "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "ProtocolBlocks.Lemmas.AC", "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.Compose",
+         "ProtocolBlocks.Lemmas.FGChain", "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.Frame",
+         "ProtocolBlocks.Milestones.Statements.ComposeAnyAC", "ProtocolBlocks.Milestones.Statements.FG",
+         "ProtocolBlocks.Milestones.Statements.FGStore", "ProtocolBlocks.Proofs.ComposeAnyAC", "Spec",
+         "ToMathlib"]
+about = "ePBS AC requirements and specialization of the shared Compose/AnyAC milestone"
+
+[[layer]]
 name = "Instances.EpbsGoldilocks.Proofs.FGReuse"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGReuse"]
 sorry = false
@@ -1435,6 +1453,7 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
          "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Lemmas.Generic",
          "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
          "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas",
+         "Instances.EpbsGoldilocks.Proofs.Compose",
          "Instances.EpbsGoldilocks.Proofs.FGReuse", "Instances.EpbsGoldilocks.Proofs.HeadViability",
          "Instances.EpbsGoldilocks.Proofs.PaymentNonInterference",
          "Instances.EpbsGoldilocks.Proofs.WaitingNoReleaseNoCharge", "ProtocolBlocks.Lemmas.AC",
@@ -1503,6 +1522,7 @@ proved_milestone_modules = ["ConsensusLean.ProtocolBlocks.Proofs.FGSafety.Main",
                             "ConsensusLean.Instances.Goldilocks.Proofs.Growing.SleepyGrowth.Main",
                             "ConsensusLean.Instances.Goldilocks.Proofs.Growing.OptimisticInclusion.Main",
                             "ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CacheAcceptance",
+                            "ConsensusLean.Instances.EpbsGoldilocks.Proofs.Compose.Main",
                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGReuse.Main",
                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability.Main",
                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs.PaymentNonInterference.Main"]

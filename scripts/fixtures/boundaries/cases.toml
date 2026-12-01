@@ -1562,6 +1562,25 @@ allow = ["Init", "ToMathlib", "Spec"]
 name = "Main"'''], ['"Main", "Sol"]', '"Main", "Sol", "InstE.Proofs.Heads"]'],
   ['proofs_component_prefixes = ["Fx.Proofs"]', 'proofs_component_prefixes = ["Fx.Proofs", "Fx.InstE.Proofs"]']]
 
+# The ePBS Compose entry can specialize the protocol-neutral proof without opening Spec.
+[InstanceComposeReusesSharedProof]
+files."Fx/ProtocolBlocks/Proofs/Compose/Main.lean" = "module\npublic import Fx.Spec.A\npublic theorem compose : True := True.intro\n"
+files."Fx/InstE/Proofs/Compose/Main.lean" = "module\npublic import Fx.ProtocolBlocks.Proofs.Compose.Main\npublic theorem instCompose : True := compose\n"
+edit."Fx.lean" = [['public import Fx.Init', "public import Fx.Init\npublic import Fx.ProtocolBlocks.Proofs.Compose.Main\npublic import Fx.InstE.Proofs.Compose.Main"]]
+edit."FxTest/T.lean" = [['public import FxSol', "public import FxSol\npublic import Fx.InstE.Proofs.Compose.Main"]]
+edit."boundaries.toml" = [['''[[layer]]
+name = "Main"''', '''[[layer]]
+name = "ProtocolBlocks.Proofs.Compose"
+prefixes = ["Fx.ProtocolBlocks.Proofs.Compose"]
+allow = ["Init", "ToMathlib", "Spec"]
+[[layer]]
+name = "InstE.Proofs.Compose"
+prefixes = ["Fx.InstE.Proofs.Compose"]
+allow = ["Init", "ToMathlib", "Spec", "ProtocolBlocks.Proofs.Compose"]
+[[layer]]
+name = "Main"'''], ['"Main", "Sol"]', '"Main", "Sol", "ProtocolBlocks.Proofs.Compose", "InstE.Proofs.Compose"]'],
+  ['proofs_component_prefixes = ["Fx.Proofs"]', 'proofs_component_prefixes = ["Fx.Proofs", "Fx.InstE.Proofs", "Fx.ProtocolBlocks.Proofs"]']]
+
 [HeadViabilityProofNotToSpec]
 expect = "FAIL[import] Fx.InstE.Proofs.Heads.Main (layer InstE.Proofs.Heads) imported by Fx.Spec.B (layer Spec)"
 files."Fx/InstE/Proofs/Heads/Main.lean" = "module\npublic import Fx.Spec.A\npublic theorem heads : True := True.intro\n"
