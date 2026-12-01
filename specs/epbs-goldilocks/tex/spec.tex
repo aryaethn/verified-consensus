@@ -109,7 +109,11 @@ Upon successful release of an envelope that binds the exact accepted block,
 the builder records its own sample locally (also for self-build);
 this never produces a sample observation for any other validator.
 Only the designated builder signs the envelope. Nodes decode only held envelopes;
-injective encoding binds the contents but provides no secrecy. At the wire boundary
+injective encoding binds the contents but provides no secrecy. The available-chain
+proposal returns an evidence-free header. A valid consensus beacon has a bid for
+its slot and an empty evidence list. The proposer attaches payment evidence only
+to the wire item, using the same projected pre-proposal state, frame and clock
+as the proposal. The signed item's root commits to that evidence. At the wire boundary
 the node receives the header without payment evidence, retaining its original root.
 The settlement reader keeps only evidence backed by signatures in the carrier.
 Every available-chain call makes the same projection on stored and frame

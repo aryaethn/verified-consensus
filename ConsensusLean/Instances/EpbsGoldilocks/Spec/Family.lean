@@ -254,8 +254,10 @@ noncomputable def act (L : Local ep p) (d : Duty) : Local ep p × List (Candidat
     match r.2.2 with
     | none => ({L with node := r.1},[])
     | some (d,h) =>
+      let evidence := AC.proposalEvidence (params L) (eraseState L.node.ac)
+        (eraseFrame (Goldilocks.Node.frame L.node)) L.time
       let i : Item p.n := ⟨parentRef ep.genesisRoot d.head.root,s,L.node.ac.input,
-        L.node.fg.proposalAttestations d.head,h⟩
+        L.node.fg.proposalAttestations d.head,{h with paymentEvidence := evidence}⟩
       ({L with node := r.1},[(.item i,L.seen.filter fun o => o.auth ≠ .none)])
   | .offer s =>
     let b : Bid p.n := ⟨s,L.key,L.node.ac.input,ep.bidValue L.key.val⟩

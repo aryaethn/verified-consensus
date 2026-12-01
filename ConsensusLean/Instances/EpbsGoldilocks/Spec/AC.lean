@@ -286,6 +286,16 @@ noncomputable def tick (self : Fin sp.n) : State sp.n × List (Em sp) :=
   else (A,[])
 
 open Classical in
+/-- Wire evidence from the same projected pre-call inputs as the AC proposal. -/
+noncomputable def proposalEvidence : List (PaymentEvidence sp.n) :=
+  let s := sp.slot t
+  (A.blocks.map Prod.fst).filterMap fun B =>
+    let votes := (A.headView Φ B.slot ⊤).support.filter fun w => w.target.root = B.root
+    if B.slot < s ∧ s ≤ B.slot + 2 ∧
+      paymentCount sp.committeeSize ≤ (votes.image Ballot.signer).card
+    then some ⟨B.root,votes⟩ else none
+
+open Classical in
 noncomputable def proposal :=
   if ¬joined sp A t then (A, none) else
   let s := sp.slot t
@@ -294,13 +304,8 @@ noncomputable def proposal :=
   let self : Bid sp.n := ⟨s,A.proposerKey,A.input,0⟩
   let offer := (A.offers.filter fun b => b.slot = s ∧ b.builder ≠ A.proposerKey).head?
   let bid := if A.designated s then self else offer.getD self
-  let evidence := (A.blocks.map Prod.fst).filterMap fun B =>
-    let votes := (A.headView Φ B.slot ⊤).support.filter fun w => w.target.root = B.root
-    if B.slot < s ∧ s ≤ B.slot + 2 ∧
-      paymentCount sp.committeeSize ≤ (votes.image Ballot.signer).card
-    then some (⟨B.root,votes⟩ : PaymentEvidence sp.n) else none
   let h : Header sp.n := ⟨if x.status = .full then some d.head.acPayload.bid.digest else none,
-    bid,v.1,v.2,evidence⟩
+    bid,v.1,v.2,[]⟩
   ({A with tallies := scratch.tallies},some (d,h))
 
 /-- Outputs walk the full tree without unlocking. Beacon scores switch to the current
@@ -336,7 +341,7 @@ noncomputable def epbsAC (sp : Goldilocks.AC.ACParams) : Goldilocks.NodeAC sp.to
   let key : Fin sp.n := ⟨0,sp.toParams.hn⟩
   let h : Header sp.n := ⟨none,⟨0,key,0,0⟩,⟨∅,∅⟩,⟨∅,∅⟩,[]⟩
   { State := State sp.n, Msg := Message sp.n, Payload := Header sp.n
-    validPayload := fun B => B.slot = B.acPayload.bid.slot
+    validPayload := fun B => B.slot = B.acPayload.bid.slot ∧ B.acPayload.paymentEvidence = []
     validMsg := fun _ => True
     holdsMsg := fun A m => match m with
       | .head v => ∃ t, (v,t) ∈ A.heads

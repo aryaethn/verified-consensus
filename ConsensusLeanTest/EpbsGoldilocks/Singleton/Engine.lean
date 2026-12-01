@@ -40,8 +40,11 @@ noncomputable abbrev propRes (L : Loc) :=
 /-- The item proposed at slot `s` from `L` (a fixed EMPTY-binding item if there is none). -/
 noncomputable def itemOf (L : Loc) (s : Nat) : Wire.Item pub1.n :=
   match (propRes L).2 with
-  | some (d, hd) => ⟨Wire.parentRef ep1.genesisRoot d.head.root, s, L.node.ac.input,
-      L.node.fg.proposalAttestations d.head, hd⟩
+  | some (d, hd) =>
+    let evidence := AC.proposalEvidence sp1 (eraseState L.node.ac)
+      (eraseFrame (Node.frame L.node)) L.time
+    ⟨Wire.parentRef ep1.genesisRoot d.head.root, s, L.node.ac.input,
+      L.node.fg.proposalAttestations d.head, {hd with paymentEvidence := evidence}⟩
   | none => ⟨none, 1, 0, [], ⟨none, ⟨1, k0, 0, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩⟩
 
 /-- From a phase-0 state, the slot-1 item binds genesis EMPTY. -/
