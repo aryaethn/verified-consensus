@@ -204,7 +204,7 @@ theorem blocks_eq_k (k : Nat) (hk : k ≤ 4) (r : Nat) : (stk k).blocks r =
   rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 by omega) with rfl | rfl | rfl | rfl | rfl <;>
   · simp only [stk, st4, st3, st2, st1, st0_blocks, Function.update]
     by_cases h5 : r = 5 <;> by_cases h4 : r = 4 <;> by_cases h3 : r = 3 <;>
-      by_cases h2 : r = 2 <;> subst_vars <;> simp_all <;> rfl
+      by_cases h2 : r = 2 <;> subst_vars <;> simp_all
 
 theorem mem_tree {k : Nat} {as : List (FG.Att sp3.n)} {X : Blk} :
     X ∈ ({stk k with atts := as} : St).tree ↔ (stk k).blocks X.root = some X := Iff.rfl
@@ -216,7 +216,7 @@ theorem onBlock_some {st : St} {b : Blk} {pr : Nat} {σ' : FG.ChainState sp3.n}
     (hp : b.parent = some pr) (hnew : st.blocks b.root = none) (hpar : st.blocks pr ≠ none)
     (hanc : Goldilocks.Anc (insert b st.tree) st.F b)
     (ht : gp.stateTransition (st.σ pr) b.fgView = some σ') :
-    st.onBlock b = some ((Store.updateFinality {st with
+    st.onBlock b = some ((Store.updateFinality { st with
       blocks := Function.update st.blocks b.root (some b)
       «σ» := Function.update st.σ b.root σ'} σ').addAtts b.fgPayload) := by
   classical
@@ -237,8 +237,8 @@ theorem σ0_get : (stk 0).σ 0 = σ0 := rfl
 theorem blk_ne {X Y : Blk} (h : X.root ≠ Y.root) : X ≠ Y := fun e => h (e ▸ rfl)
 
 theorem onBlock_B (as : List (FG.Att sp3.n)) :
-    ∃ st', ({st0 with atts := as} : St).onBlock bB = some st' ∧ StoreIs 1 st' := by
-  have hG : bG ∈ ({st0 with atts := as} : St).tree := rfl
+    ∃ st', ({ st0 with atts := as } : St).onBlock bB = some st' ∧ StoreIs 1 st' := by
+  have hG : bG ∈ ({ st0 with atts := as } : St).tree := rfl
   rw [onBlock_some (pr := 0) (σ' := σB) rfl rfl (by simp [st0_blocks])
     (anc_tail Relation.ReflTransGen.refl (Set.mem_insert_of_mem _ hG) (Set.mem_insert _ _) rfl) tB]
   refine ⟨_, rfl, storeIs_addAtts ⟨as, ?_⟩ _⟩
@@ -284,10 +284,10 @@ theorem hvd_C {st : St} (h3 : st.blocks 3 = some bC) (h4 : st.blocks 4 = some bD
 @[simp] theorem bG_ne_bC : bG ≠ bC := blk_ne (by simp)
 
 theorem onBlock_C (as : List (FG.Att sp3.n)) :
-    ∃ st', ({st1 with atts := as} : St).onBlock bC = some st' ∧ StoreIs 2 st' := by
+    ∃ st', ({ st1 with atts := as } : St).onBlock bC = some st' ∧ StoreIs 2 st' := by
   classical
-  have h0 : ({st1 with atts := as} : St).blocks 0 = some bG := by simp [st1, st0_blocks]
-  have h2 : ({st1 with atts := as} : St).blocks 2 = some bB := by simp [st1]
+  have h0 : ({ st1 with atts := as } : St).blocks 0 = some bG := by simp [st1, st0_blocks]
+  have h2 : ({ st1 with atts := as } : St).blocks 2 = some bB := by simp [st1]
   rw [onBlock_some (pr := 2) (σ' := σC) rfl (by simp [st1, st0_blocks]) (by rw [h2]; simp)
     (anc_G_C (Set.mem_insert_of_mem _ h0) (Set.mem_insert_of_mem _ h2)
       (Set.mem_insert _ _)) (by simp only [st1]; exact tC)]
@@ -296,11 +296,11 @@ theorem onBlock_C (as : List (FG.Att sp3.n)) :
   simp [Store.LexLt, st0_blocks, Function.update_of_ne, st1, st2, stk]
 
 theorem onBlock_D (as : List (FG.Att sp3.n)) :
-    ∃ st', ({st2 with atts := as} : St).onBlock bD = some st' ∧ StoreIs 3 st' := by
+    ∃ st', ({ st2 with atts := as } : St).onBlock bD = some st' ∧ StoreIs 3 st' := by
   classical
-  have h0 : ({st2 with atts := as} : St).blocks 0 = some bG := by simp [st2, st1, st0_blocks]
-  have h2 : ({st2 with atts := as} : St).blocks 2 = some bB := by simp [st2, st1]
-  have h3 : ({st2 with atts := as} : St).blocks 3 = some bC := by simp [st2]
+  have h0 : ({ st2 with atts := as } : St).blocks 0 = some bG := by simp [st2, st1, st0_blocks]
+  have h2 : ({ st2 with atts := as } : St).blocks 2 = some bB := by simp [st2, st1]
+  have h3 : ({ st2 with atts := as } : St).blocks 3 = some bC := by simp [st2]
   rw [onBlock_some (pr := 3) (σ' := σD) rfl (by simp [st2, st1, st0_blocks]) (by rw [h3]; simp)
     (anc_G_D (Set.mem_insert_of_mem _ h0) (Set.mem_insert_of_mem _ h2)
       (Set.mem_insert_of_mem _ h3) (Set.mem_insert _ _)) (by simp only [st2]; exact tD)]
@@ -309,12 +309,12 @@ theorem onBlock_D (as : List (FG.Att sp3.n)) :
   simp [Store.LexLt, st0_blocks, Function.update_of_ne, st1, st2, st3, stk, sanc_G_C]
 
 theorem onBlock_E (as : List (FG.Att sp3.n)) :
-    ∃ st', ({st3 with atts := as} : St).onBlock bE = some st' ∧ StoreIs 4 st' := by
+    ∃ st', ({ st3 with atts := as } : St).onBlock bE = some st' ∧ StoreIs 4 st' := by
   classical
-  have h0 : ({st3 with atts := as} : St).blocks 0 = some bG := by simp [st3, st2, st1, st0_blocks]
-  have h2 : ({st3 with atts := as} : St).blocks 2 = some bB := by simp [st3, st2, st1]
-  have h3 : ({st3 with atts := as} : St).blocks 3 = some bC := by simp [st3, st2]
-  have h4 : ({st3 with atts := as} : St).blocks 4 = some bD := by simp [st3]
+  have h0 : ({ st3 with atts := as } : St).blocks 0 = some bG := by simp [st3, st2, st1, st0_blocks]
+  have h2 : ({ st3 with atts := as } : St).blocks 2 = some bB := by simp [st3, st2, st1]
+  have h3 : ({ st3 with atts := as } : St).blocks 3 = some bC := by simp [st3, st2]
+  have h4 : ({ st3 with atts := as } : St).blocks 4 = some bD := by simp [st3]
   rw [onBlock_some (pr := 4) (σ' := σE) rfl (by simp [st3, st2, st1, st0_blocks])
     (by rw [h4]; simp)
     (anc_G_E (Set.mem_insert_of_mem _ h0) (Set.mem_insert_of_mem _ h2)
@@ -324,7 +324,7 @@ theorem onBlock_E (as : List (FG.Att sp3.n)) :
   unfold Store.updateFinality
   simp [Store.LexLt, st0_blocks, Function.update_of_ne, st1, st2, st3, st4, stk, sanc_G_D,
     sanc_G_C, sanc_C_D]
-  refine hvd_C ?_ ?_ ?_ ?_ ?_ <;> first | rfl | simp [Function.update_of_ne]
+  refine hvd_C ?_ ?_ ?_ ?_ ?_ <;> rfl
 
 /-! ## The AC before it rejoins -/
 
@@ -519,7 +519,7 @@ theorem run3_valid : run3.ExecutionValid where
         exact absurd hhon (by decide)
   selValid r := by
     change (selection ep3 3 r).Admits (sel3 r)
-    cases r <;> first | rfl | exact Finset.card_singleton _
+    cases r <;> rfl
   credentials := ⟨⟨fun q => q.2.2.elim, fun _ _ d => d.elim⟩, fun i w o t h o' ho' k r hk _ => by
     have he := List.mem_of_getElem? h
     rcases mem_evs.1 he with h | h | h <;> cases h

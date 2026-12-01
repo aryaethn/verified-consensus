@@ -104,7 +104,7 @@ theorem Inv.transition {k k' : Nat} {e e' : Bool} {L : Loc} (h : Inv k e L)
   relay := h.relay
 
 def preL (L : Loc) (o : Obj) : Loc :=
-  {L with seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay}
+  { L with seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay }
 
 theorem Inv.pre {k : Nat} {e : Bool} {L : Loc} (h : Inv k e L) {o : Obj} (ho : o ∈ wObj.parts) :
     Inv k e (preL L o) :=
@@ -214,7 +214,7 @@ theorem Inv.accept {k : Nat} {e : Bool} {L : Loc} (h : Inv k e L) {b : Blk}
     (hnew : ¬ ∃ C u, (C, u) ∈ acBlocks k ∧ C.root = b.root)
     (hacb : (b, (16 : Time)) :: acBlocks k = acBlocks (k + 1)) (he : eraseBlock b = b)
     (hs : b.slot ≤ 4) (decl : Declaration N Node × PtcDeclaration N) :
-    let L2 : Loc := {L with node := {L.node with ac := {L.node.ac with
+    let L2 : Loc := { L with node := { L.node with ac := { L.node.ac with
       declarations := Function.update L.node.ac.declarations b.root decl}}}
     Inv (k + 1) e (Family.transition L2 (Node.onBlock L2.key L2.node L2.time b)) := by
   classical
@@ -235,7 +235,7 @@ theorem Inv.accept {k : Nat} {e : Bool} {L : Loc} (h : Inv k e L) {b : Blk}
   unfold Node.acCall
   dsimp only
   have hstep : (epbsAC (Family.params L2)).step L2.key L2.node.ac
-      (Node.frame {L2.node with fg := st'}) L2.time (.block b) =
+      (Node.frame { L2.node with fg := st' }) L2.time (.block b) =
       (if ∃ C u, (C, u) ∈ (eraseState L2.node.ac).blocks ∧
         C.root = (eraseBlock b).root then eraseState L2.node.ac
         else {eraseState L2.node.ac with blocks := (eraseBlock b, L2.time) ::
@@ -279,7 +279,7 @@ theorem lookup_ne_none {β : Type} [BEq (Wire.Item N)] [LawfulBEq (Wire.Item N)]
 
 theorem Inv.ite_cert {k : Nat} {e : Bool} {U : Loc} (h : Inv k e U) {c : Prop} [Decidable c]
     {X : List (Nat × PaymentEvidence N)} {Y : List (Bid N × Nat)} :
-    Inv k e (if c then {U with certificates := X, reservations := Y} else U) := by
+    Inv k e (if c then { U with certificates := X, reservations := Y } else U) := by
   split
   · exact h.of_eq rfl rfl rfl rfl rfl rfl
   · exact h
@@ -558,7 +558,7 @@ theorem Inv.clock {k : Nat} {e : Bool} {L : Loc} (h : Inv k e L) (tx : List Tx) 
     fun _ hx => by cases hx⟩
 
 theorem Inv.flush {k : Nat} {e : Bool} {L : Loc} (h : Inv k e L) :
-    Inv k e {L with outbox := []} :=
+    Inv k e { L with outbox := [] } :=
   ⟨h.key, h.time, h.fg, h.blocks, h.env, h.tallies, h.lc, h.rt, h.pending, rfl, h.relay⟩
 
 theorem Inv.act_tick {k : Nat} {e : Bool} {L : Loc} (h : Inv k e L) :
@@ -570,7 +570,7 @@ theorem Inv.act_tick {k : Nat} {e : Bool} {L : Loc} (h : Inv k e L) :
   unfold Family.act Node.acCall
   dsimp only
   rw [hs, h.erase]
-  have ht : Inv k e (Family.transition L ({L.node with ac := L.node.ac},
+  have ht : Inv k e (Family.transition L ({ L.node with ac := L.node.ac },
       [Cut.ac ⟨.tick, Node.frame L.node, []⟩])) :=
     h.transition h.fg h.blocks h.env h.tallies h.lc h.rt (fun l hl => by
       simp only [List.mem_singleton, Cut.ac.injEq] at hl; subst hl; rfl)
@@ -581,7 +581,7 @@ theorem Inv.act_receive {k : Nat} {e : Bool} {L : Loc} (h : Inv k e L) :
   unfold Family.act
   dsimp only
   rw [h.pending]
-  have h' : Inv k e {L with time := 16, pending := []} :=
+  have h' : Inv k e { L with time := 16, pending := [] } :=
     ⟨h.key, rfl, h.fg, h.blocks, h.env, h.tallies, h.lc, h.rt, rfl, h.outbox, h.relay⟩
   exact ⟨h'.flush, h.outbox⟩
 
@@ -834,10 +834,10 @@ theorem tick_step : TInv (run3.tick ⟨L1, []⟩ 0 16).1.st ∧ (run3.tick ⟨L1
   exact ⟨hr1, trivial⟩
 
 theorem receive_deliver {L : Loc} (h : TInv L) :
-    Inv 4 true (Family.act {L with relay := [], pending := [(wObj, ds3)]} (.receive 16)).1 ∧
-    (Family.act {L with relay := [], pending := [(wObj, ds3)]} (.receive 16)).2 = [] := by
+    Inv 4 true (Family.act { L with relay := [], pending := [(wObj, ds3)] } (.receive 16)).1 ∧
+    (Family.act { L with relay := [], pending := [(wObj, ds3)] } (.receive 16)).2 = [] := by
   obtain ⟨hi, hs, hr⟩ := h
-  have h0 : Inv 0 false ({L with relay := [], pending := [], time := 16} : Loc) :=
+  have h0 : Inv 0 false ({ L with relay := [], pending := [], time := 16 } : Loc) :=
     ⟨hi.key, rfl, hi.fg, hi.blocks, hi.env, hi.tallies, hi.lc, hi.rt, rfl, hi.outbox,
       fun _ hx => by cases hx⟩
   have hU := process_main h0 hs
@@ -860,9 +860,9 @@ theorem gossip_fwd {st : Loc} (h : ∀ x ∈ st.relay, x ∈ wObj.parts) :
 theorem receive_deliver' {L : Loc} (h : TInv L) :
     Inv 4 true (P3.act (P3.process L wP (digests run3.hash wP)) (.receive 16)).1 ∧
       (P3.act (P3.process L wP (digests run3.hash wP)) (.receive 16)).2 = [] := by
-  change Inv 4 true (Family.act {L with relay := [], pending := L.pending ++ [(wObj, ds3)]}
+  change Inv 4 true (Family.act { L with relay := [], pending := L.pending ++ [(wObj, ds3)] }
       (.receive 16)).1 ∧
-    (Family.act {L with relay := [], pending := L.pending ++ [(wObj, ds3)]} (.receive 16)).2 = []
+    (Family.act { L with relay := [], pending := L.pending ++ [(wObj, ds3)] } (.receive 16)).2 = []
   rw [h.1.pending, List.nil_append]
   exact receive_deliver h
 
@@ -945,7 +945,7 @@ theorem path4 : refinedPath ((acBlocks 4).map Prod.fst) ⟨3, .pending⟩ =
 
 /-- No block of a frame rooted at `C` has the genesis root. -/
 theorem no_genesis_in_frame {as : List (FG.Att sp3.n)} {X : Blk}
-    (hX : X ∈ (({st4 with atts := as} : St).toFrame).tree) : X.root ≠ 0 := by
+    (hX : X ∈ (({ st4 with atts := as } : St).toFrame).tree) : X.root ≠ 0 := by
   intro h0
   obtain ⟨hmem, hanc⟩ := hX
   have hb : X = bG := by
@@ -961,7 +961,7 @@ theorem no_genesis_in_frame {as : List (FG.Att sp3.n)} {X : Blk}
     cases hp
 
 theorem extends_genesis {as : List (FG.Att sp3.n)} {x : Node}
-    (h : Extends (({st4 with atts := as} : St).toFrame) x ⟨0, .pending⟩) : x = ⟨0, .pending⟩ := by
+    (h : Extends (({ st4 with atts := as } : St).toFrame) x ⟨0, .pending⟩) : x = ⟨0, .pending⟩ := by
   rcases Relation.ReflTransGen.cases_tail h with he | ⟨c, -, hc⟩
   · exact he.symm
   · exfalso
@@ -982,7 +982,7 @@ theorem tip_of {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Frame sp.n) 
 theorem Inv.tip {L : Loc} (h : Inv 4 true L) :
     AC.refinedTip (Family.params L) L.node.ac (Node.frame L.node) L.time = ⟨3, .pending⟩ := by
   obtain ⟨as, has⟩ := h.fg
-  have hfr : Node.frame L.node = ({st4 with atts := as} : St).toFrame := by
+  have hfr : Node.frame L.node = ({ st4 with atts := as } : St).toFrame := by
     change L.node.fg.toFrame = _; rw [has]; rfl
   refine (tip_of (sp := Family.params L) L.node.ac (Node.frame L.node) L.time ?_).trans ?_
   · rintro ⟨x, h1, h2⟩
