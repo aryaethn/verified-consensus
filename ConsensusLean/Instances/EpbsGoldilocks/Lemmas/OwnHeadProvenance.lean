@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.Family
+public import ConsensusLean.Lemmas.Model.Candidates
 
 public section
 
@@ -360,6 +361,52 @@ private theorem VotedAt.act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : 
     · split
       · exact ⟨h, by intro c hc; cases hc⟩
       · exact ⟨h, by intro c hc a ha; obtain rfl := List.mem_singleton.mp hc; cases ha⟩
+
+section Engine
+
+variable {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V).Run)
+
+private noncomputable abbrev Proto := protoOf (epbsFamily ep) r.1
+
+private def ReleasedHeads (os : List (Object p.n)) (bound : Int) : Prop :=
+  ∀ o ∈ os, ∀ a : HeadVote p.n, o.msg = .data (.ac (.head a)) → (a.slot : Int) ≤ bound
+
+private theorem releaseAll_voted (v : V) (nd : Model.Node (Proto r))
+    (cs : List (Object (Fintype.card V))) {lo : Int} (h : VotedAt nd.st lo) :
+    VotedAt (releaseAll (Proto r) r.2.hash (r.2.ownKey v) nd cs).1.st lo :=
+  releaseAll_invariant (P := Proto r) (VotedAt · lo) _ _ _ _
+    (fun s o ds _ hs => VotedAt.recordOwn (L := s) hs o ds) h
+
+private theorem dutyStep_voted (v : V) (nd : Model.Node (Proto r)) (d : Duty)
+    {lo : Int} (h : VotedAt nd.st lo)
+    (ht : ∀ t, d = .receive t → (params nd.st).slot nd.st.time ≤ (params nd.st).slot t)
+    (htick : ∀ t, d = .tick t → t = nd.st.time) :
+    let post := r.2.dutyStep v nd d
+    VotedAt post.1.st lo ∧ ReleasedHeads post.2 post.1.st.node.ac.voted := by
+  dsimp only
+  by_cases hk : r.2.ownKey v ∈ r.2.sel ((Proto r).role d)
+  · let U := Family.act nd.st d
+    let start : Model.Node (Proto r) := ⟨U.1, nd.seen⟩
+    let cs := r.2.signedCandidate v d U.2
+    let post := releaseAll (Proto r) r.2.hash (r.2.ownKey v) start cs
+    have heq : r.2.dutyStep v nd d = post := by
+      rw (config := {transparency := .default}) [r.2.dutyStep_eq, ite_eq_left hk]
+      rfl
+    suffices VotedAt post.1.st lo ∧ ReleasedHeads post.2 post.1.st.node.ac.voted from heq.symm ▸ this
+    obtain ⟨hu, hc⟩ := h.act d ht htick
+    have hv : VotedAt post.1.st U.1.node.ac.voted :=
+      releaseAll_voted r v start cs ⟨le_rfl, hu.2.1, hu.2.2⟩
+    refine ⟨⟨hu.1.trans hv.1, hv.2⟩, ?_⟩
+    intro o ho a ha
+    obtain ⟨m, parts, hm, _, _, rfl⟩ := (r.2.mem_signedCandidate).mp
+      (releaseAll_subset r.2.hash (r.2.ownKey v) start cs o ho)
+    exact (hc (m, parts) hm a ha).trans hv.1
+  · have heq : r.2.dutyStep v nd d = (nd, []) := by
+      rw (config := {transparency := .default}) [r.2.dutyStep_eq, ite_eq_right hk]
+    exact heq.symm ▸ (show VotedAt nd.st lo ∧ ReleasedHeads [] nd.st.node.ac.voted from
+      ⟨h, fun _ ho => (List.not_mem_nil ho).elim⟩)
+
+end Engine
 
 end Family
 
