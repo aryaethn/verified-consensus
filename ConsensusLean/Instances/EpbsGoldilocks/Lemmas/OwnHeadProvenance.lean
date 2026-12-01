@@ -131,6 +131,10 @@ def QueuedHeads (L : Local ep p) : Prop :=
   ∀ c ∈ L.outbox, ∀ a : HeadVote p.n, c.1 = .data (.ac (.head a)) →
     a.signer = L.key ∧ (a.slot : Int) ≤ L.node.ac.voted
 
+theorem queuedHeads_iff (L : Local ep p) : QueuedHeads L ↔
+    ∀ c ∈ L.outbox, ∀ a : HeadVote p.n, c.1 = .data (.ac (.head a)) →
+      a.signer = L.key ∧ (a.slot : Int) ≤ L.node.ac.voted := Iff.rfl
+
 private theorem queuedHeads_append {L U : Local ep p} {cs : List (Candidate p.n)}
     (h : QueuedHeads L) (hk : U.key = L.key) (hv : L.node.ac.voted ≤ U.node.ac.voted)
     (hq : U.outbox = L.outbox ++ cs)
@@ -164,7 +168,8 @@ private theorem onMessage_queue {L : Local ep p} (m : Message p.n)
     (L.node.ac.voted ≤ r.1.ac.voted ∧ r.1.ac.voted ≤ (params L).slot L.time) ∧
       QueuedHeads (transition L r) := by
   let r := Goldilocks.Node.onMessage L.key L.node L.time m
-  have hs := AC.message_votedStep (params L) L.node.ac (Goldilocks.Node.frame L.node) L.time L.key m hv
+  have hs := AC.message_votedStep (params L) L.node.ac (Goldilocks.Node.frame L.node)
+    L.time L.key m hv
   refine ⟨⟨hs.1, hs.2.1⟩, transition_queue r h hs.1 ?_⟩
   intro l hl e he a hm
   have hl' := Goldilocks.Cut.ac.inj (List.mem_singleton.mp hl)
@@ -284,8 +289,11 @@ theorem recordOwn_key_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.
     · exact process_anchor L o ds
   · exact process_anchor L o ds
 
-private theorem act_anchor (L : Local ep p) (d : Duty) :
-    anchor (act L d).1 = (L.key, match d with | .receive t => t | _ => L.time) := by
+/-- Only the receive duty updates the clock; no duty changes the key. -/
+theorem act_key_time (L : Local ep p) (d : Duty) :
+    ((act L d).1.key, (act L d).1.time) =
+      (L.key, match d with | .receive t => t | _ => L.time) := by
+  change anchor (act L d).1 = _
   classical
   cases d with
   | receive t =>
@@ -361,7 +369,8 @@ theorem VotedAt.release {L : Local ep p} {lo : Int} (h : VotedAt L lo) :
 
 /-- Observing a local sample cannot roll back preparation. -/
 theorem VotedAt.observation {L : Local ep p} {lo : Int} (h : VotedAt L lo) (sample : SampleObs) :
-    VotedAt (transition L (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample))) lo := by
+    VotedAt (transition L (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample)))
+      lo := by
   obtain ⟨⟨hl, hh⟩, hq⟩ := onMessage_queue (.observation sample) h.2.2 h.2.1
   exact ⟨h.1.trans hl, hh, hq⟩
 
@@ -502,7 +511,7 @@ private theorem dutyStep_anchor (hv : (epbsSystem ep V).Valid r)
       | .receive t => t | _ => nd.st.time) := by
   rw (config := {transparency := .default}) [r.2.dutyStep_eq]
   split
-  · exact (releaseAll_anchor r v _ _).trans (act_anchor nd.st d)
+  · exact (releaseAll_anchor r v _ _).trans (act_key_time nd.st d)
   · rename_i hn
     cases d <;> try rfl
     exfalso
@@ -526,7 +535,8 @@ private theorem dutyStep_voted (v : V) (nd : Model.Node (Proto r)) (d : Duty)
     have heq : r.2.dutyStep v nd d = post := by
       rw (config := {transparency := .default}) [r.2.dutyStep_eq, ite_eq_left hk]
       rfl
-    suffices VotedAt post.1.st lo ∧ ReleasedHeads post.2 post.1.st.node.ac.voted from heq.symm ▸ this
+    suffices VotedAt post.1.st lo ∧ ReleasedHeads post.2 post.1.st.node.ac.voted from
+      heq.symm ▸ this
     obtain ⟨hu, hc⟩ := h.act d ht htick
     have hv : VotedAt post.1.st U.1.node.ac.voted :=
       releaseAll_voted r v start cs ⟨le_rfl, hu.2.1, hu.2.2⟩
@@ -617,7 +627,8 @@ private theorem deliver_voted (hv : (epbsSystem ep V).Valid r) (v : V)
     anchor post.1.st = (nd.st.key, t) ∧ VotedAt post.1.st lo ∧
       ReleasedHeads post.2 post.1.st.node.ac.voted := by
   dsimp only
-  let start : Model.Node (Proto r) := ⟨(Proto r).process nd.st o (digests r.2.hash o), nd.seen ++ [o]⟩
+  let start : Model.Node (Proto r) :=
+    ⟨(Proto r).process nd.st o (digests r.2.hash o), nd.seen ++ [o]⟩
   let recv := r.2.dutyStep v start (.receive t)
   have ha : anchor recv.1.st = (nd.st.key, t) := dutyStep_anchor r hv v start (.receive t)
   obtain ⟨hp, ho⟩ := dutyStep_voted r v start (.receive t) h

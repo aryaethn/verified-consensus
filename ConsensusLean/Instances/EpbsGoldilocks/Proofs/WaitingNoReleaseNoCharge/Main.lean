@@ -309,12 +309,20 @@ theorem waiting_no_release_no_charge_of_cutoff {V : Type} [Fintype V] [Decidable
       let n := (r.2.sel (.c1 B.slot)).card
       0 < n → (∀ i < r.2.events.length, ∀ q ∈ Reads.releaseChecksAt r v i,
         q.time ≤ cutoff → q.slot = B.slot → q.root = B.root → q.signers.card < releaseCount n) →
-      (heldHeads ep r v cutoff B).card < releaseCount n) : WaitingNoReleaseNoCharge ep (V := V) := by
+      (heldHeads ep r v cutoff B).card < releaseCount n) :
+    WaitingNoReleaseNoCharge ep (V := V) := by
   intro r hv hnc B hB Δ deadline cutoff v n f hwaiting herase hf hingress hcheck
   have hbelow := hcutoff r hv hnc B hB hwaiting (by omega) hcheck
   obtain ⟨hevent, hpay⟩ := eventual_keys_below_payment herase hingress hf hbelow
   have henv := no_disclosed_envelope_of_no_release_check hv hnc hB hwaiting hcheck
-  exact ⟨henv, hevent, hpay, fun _ _ _ _ => not_paidOn_of_no_full_envelope (hevent.trans_lt hpay) henv⟩
+  exact ⟨henv, hevent, hpay, fun _ _ _ _ =>
+    not_paidOn_of_no_full_envelope (hevent.trans_lt hpay) henv⟩
+
+/-- Without a qualifying check, a waiting builder cannot settle by either route. -/
+theorem waiting_no_release_no_charge {V : Type} [Fintype V] [DecidableEq V]
+    (ep : EpbsParams) : WaitingNoReleaseNoCharge ep (V := V) :=
+  waiting_no_release_no_charge_of_cutoff fun r hv hnc _ hB hw =>
+    Family.heldHeads_below_release r hv hnc hB hw
 
 end Consensus.EpbsGoldilocks
 
