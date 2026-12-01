@@ -183,6 +183,38 @@ theorem disclosed_source {V : Type} [Fintype V] [DecidableEq V]
     (r.2.viewIdx_closure seen) hh hs
   exact ⟨i, t', hsend, ho⟩
 
+open Model in
+/-- A binding envelope disclosed by a waiting builder would require a qualifying
+release check for the same wire proposal. -/
+theorem no_disclosed_envelope_of_no_release_check {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {B : Beacon (Fintype.card V)}
+    (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    (hB : WireProposal ep r B) (hwaiting : Waiting ep r B)
+    (hcheck : ∀ i < r.2.events.length,
+      ∀ q ∈ Reads.releaseChecksAt r (r.2.key B.acPayload.bid.builder) i,
+        q.time ≤ 4 * r.1.ΔAC * B.slot + r.1.ΔAC + min r.1.ΔAC (ep.builderDelay : Time) →
+        q.slot = B.slot → q.root = B.root →
+        q.signers.card < releaseCount (r.2.sel (.c1 B.slot)).card) :
+    ¬ ∃ P : Envelope (Fintype.card V), P.Binds B id ∧ Disclosed ep r (.envelope P) := by
+  rintro ⟨P, ⟨hkey, _, hroot, _⟩, w, u, outer, hcomm, x, hx, hm, ha⟩
+  have hs : r.2.signerOf x = some (r.2.key B.acPayload.bid.builder) := by
+    change x.auth = .signed P.signer .builder at ha
+    have hs' : x.signer? = some P.signer := by
+      unfold Obj.signer?
+      rw [ha]
+    exact (congrArg (Option.map r.2.key) hs').trans (congrArg (fun k => some (r.2.key k)) hkey)
+  obtain ⟨i, t, hsends, hrel⟩ := disclosed_source hv hwaiting.2.2.2.2 hs ⟨w, u, outer, hcomm, hx⟩
+  have hsx : r.2.releases (r.2.key B.acPayload.bid.builder) x t := ⟨i, hsends, hrel⟩
+  obtain ⟨C, hC, _, _, hr, j, hj, q, hq, hqr, hqs, hqual⟩ :=
+    Family.released_envelope_check r _ x t P hm hsx
+  have he := Family.wire_proposal_unique r hv hnc hC hB (hr.trans hroot)
+  subst C
+  obtain ⟨ht, hn⟩ := hqual (hkey.symm ▸ hwaiting.1.symm) (hkey.symm ▸ hwaiting.2.1)
+  have hcard := hv.selValid (.c1 B.slot)
+  change (r.2.sel (.c1 B.slot)).card = min ep.headSeats (Fintype.card V) at hcard
+  rw [min_comm, ← hcard] at hn
+  exact (hcheck j hj q hq (hqs ▸ ht) hqs hqr).not_ge hn
+
 private theorem eq_of_mem_of_nodup_map {α β : Type} {xs : List α} {f : α → β}
     (h : (xs.map f).Nodup) {x y : α} (hx : x ∈ xs) (hy : y ∈ xs) (he : f x = f y) :
     x = y := by
@@ -267,6 +299,22 @@ theorem not_paidOn_of_no_full_envelope {V : Type} [Fintype V] [DecidableEq V]
     exact henv ⟨P, hbind, Family.held_envelope_disclosed r w _ hP⟩
   · intro votes
     exact (Finset.card_le_card (exactSigners_le_eventualKeys r w _ B votes)).trans_lt hpayment
+
+/-- The remaining cutoff coverage bound suffices for both settlement routes. -/
+theorem waiting_no_release_no_charge_of_cutoff {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} (hcutoff : ∀ (r : (epbsSystem ep V).Run), (epbsSystem ep V).Valid r →
+      ¬ (epbsSystem ep V).Excuse r → ∀ B, WireProposal ep r B → Waiting ep r B →
+      let cutoff := 4 * r.1.ΔAC * B.slot + r.1.ΔAC + min r.1.ΔAC (ep.builderDelay : Time)
+      let v := r.2.key B.acPayload.bid.builder
+      let n := (r.2.sel (.c1 B.slot)).card
+      0 < n → (∀ i < r.2.events.length, ∀ q ∈ Reads.releaseChecksAt r v i,
+        q.time ≤ cutoff → q.slot = B.slot → q.root = B.root → q.signers.card < releaseCount n) →
+      (heldHeads ep r v cutoff B).card < releaseCount n) : WaitingNoReleaseNoCharge ep (V := V) := by
+  intro r hv hnc B hB Δ deadline cutoff v n f hwaiting herase hf hingress hcheck
+  have hbelow := hcutoff r hv hnc B hB hwaiting (by omega) hcheck
+  obtain ⟨hevent, hpay⟩ := eventual_keys_below_payment herase hingress hf hbelow
+  have henv := no_disclosed_envelope_of_no_release_check hv hnc hB hwaiting hcheck
+  exact ⟨henv, hevent, hpay, fun _ _ _ _ => not_paidOn_of_no_full_envelope (hevent.trans_lt hpay) henv⟩
 
 end Consensus.EpbsGoldilocks
 
