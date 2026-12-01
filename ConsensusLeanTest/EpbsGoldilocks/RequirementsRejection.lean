@@ -118,7 +118,7 @@ theorem reqHeads_clean_rejection : ¬ ac1.ReqHeads := by
     dsimp only
     rw [show ∀ A Ψ, AC.tryHead sp1 A Ψ 7 i = (A, []) by
       intro A Ψ; unfold AC.tryHead; dsimp only
-      exact ite_eq_left (Or.inr (Or.inr (Or.inr (by decide))))]
+      exact ite_eq_left (Or.inr (Or.inr (by decide)))]
     rw [show ∀ A Ψ, AC.optimistic sp1 A Ψ 7 = A by
       intro A Ψ; unfold AC.optimistic Confirmation.optimisticSelect; dsimp only
       have h : ¬ (AC.joined sp1 A 7 ∧ 0 < sp1.slot 7 ∧ 7 < sp1.ts (sp1.slot 7) + 2 * sp1.Δ) :=

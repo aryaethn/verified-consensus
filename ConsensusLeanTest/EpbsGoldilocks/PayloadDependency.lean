@@ -93,7 +93,7 @@ private theorem recv_fields (queue := start.pending) : (recv queue).node.fg = st
   change (AC.tryHead sp1 (AC.optimistic sp1 R Φ 7) Φ 7 _).1.holds genesisEnv ∧ _
   change _ ∧ (AC.tryHead sp1 (AC.optimistic sp1 R Φ 7) Φ 7 _).1.observations = []
   unfold AC.tryHead; dsimp only
-  rw [ite_eq_left (Or.inr (Or.inr (Or.inr (by decide))))]
+  rw [ite_eq_left (Or.inr (Or.inr (by decide)))]
   unfold AC.optimistic Confirmation.optimisticSelect; dsimp only
   have late : ¬ (AC.joined sp1 R 7 ∧ 0 < sp1.slot 7 ∧ 7 < sp1.ts (sp1.slot 7) + 2 * sp1.Δ) :=
     fun h => (by decide : ¬ (7 < sp1.ts (sp1.slot 7) + 2 * sp1.Δ)) h.2.2

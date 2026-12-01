@@ -64,6 +64,22 @@ theorem cannot_skip_followable_child :
     · obtain rfl : C = b := Set.mem_singleton_iff.mp h
       exact Nat.one_ne_zero hroot
 
+/-- A joined non-signer at its deadline completes preparation: the previous-slot unlock
+persists and its actual tally is visible, without a HEAD signature or own receipt. -/
+theorem nonseat_prepares (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Ψ : Frame sp.n)
+    (t : Time) (i : Fin sp.n) (hj : AC.joined sp A t) (hn : A.voted ≠ sp.slot t)
+    (hd : t = sp.ts (sp.slot t) + sp.Δ) (hs : A.mayHead (sp.slot t) = false) :
+    let out := AC.tryHead sp A Ψ t i
+    let V := AC.views sp A Ψ t false
+    out.1.locks = (AC.unlock sp A Ψ t V.1).locks ∧ out.1.voted = sp.slot t ∧
+      out.2 = [] ∧ out.1.heads = A.heads ∧ ∃ q, out.1.tallies = q :: A.tallies ∧
+        q.kind = .voter ∧ q.heads = V.1 ∧ q.ptc = some V.2 ∧ q.emittedHead = none := by
+  classical
+  dsimp only
+  simp only [AC.tryHead, hj, hn, not_true_eq_false, false_or, hd.le.not_gt, hd.ge.not_gt,
+    false_and, ite_false, hs, Bool.false_eq_true, not_false_eq_true, ite_true]
+  exact ⟨rfl, trivial, trivial, rfl, _, rfl, rfl, rfl, rfl, rfl⟩
+
 end Consensus.EpbsGoldilocks.Test.HeadViability
 
 end

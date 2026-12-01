@@ -71,6 +71,8 @@ theorem offerKeep_tryHead {e : Bid sp.n → Prop} (A : State sp.n) (Φ : Frame s
   · exact .refl' rfl rfl
   split
   · exact .refl' rfl rfl
+  split
+  · exact .refl' hU.1 hU.2
   refine OfferKeep.trans (.refl' hU.1 hU.2) (OfferKeep.trans ?_
     (offerKeep_optimistic _ _ _))
   exact (offerKeep_receive _ _ _).mono fun b h => by cases h

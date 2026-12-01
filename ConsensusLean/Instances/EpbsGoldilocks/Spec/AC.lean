@@ -253,7 +253,7 @@ the first unsampled ancestor. Origin votes leave the status pending. -/
 noncomputable def tryHead (self : Fin sp.n) : State sp.n × List (Em sp) :=
   let s := sp.slot t
   let deadline := sp.ts s + sp.Δ
-  if ¬joined sp A t ∨ ¬A.mayHead s ∨ A.voted = s ∨ deadline < t then (A,[]) else
+  if ¬joined sp A t ∨ A.voted = s ∨ deadline < t then (A,[]) else
   let (U,H,d) := walk sp A Φ t false
   let B := d.head
   let observed := fun (p : Envelope sp.n) => ∃ u < deadline,
@@ -264,12 +264,14 @@ noncomputable def tryHead (self : Fin sp.n) : State sp.n × List (Em sp) :=
     (∀ v ∈ (A.declarations C.root).1.support, A.headStamp Φ v < ⊤) ∧
     (∀ v ∈ (A.declarations C.root).2.support, A.ptcStamp Φ v < ⊤)
   if t < deadline ∧ (s = 0 ∨ B.slot ≠ s ∨ ¬resolved B ∨ ¬ready H) then (A,[]) else
+  let U := {U with voted := s}
+  if ¬A.mayHead s then (U,[]) else
   let x := if ready H then H else
     (Confirmation.deepest Φ fun x => Extends Φ ⟨Φ.F.root,.pending⟩ x ∧
       Extends Φ x H ∧ ready x).getD ⟨Φ.F.root,.pending⟩
   let x := present x ((beacon sp Φ x).slot == s)
   let ballot : HeadVote sp.n := ⟨self,s,x⟩
-  let U := {U with voted := s, tallies := U.tallies.modifyHead fun q =>
+  let U := {U with tallies := U.tallies.modifyHead fun q =>
     {q with emittedHead := some ballot}}
   let v := Message.head ballot
   (optimistic sp (receive sp U t v) Φ t,[⟨v,U,some {d with head := beacon sp Φ x}⟩])

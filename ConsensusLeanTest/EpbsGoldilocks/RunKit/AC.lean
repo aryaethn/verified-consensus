@@ -302,6 +302,8 @@ theorem Clean.tryHead {A : State sp.n} (h : Clean g FOK A) {Φ : Frame sp.n} {t 
   · exact ⟨h, by simp⟩
   split
   · exact ⟨h, by simp⟩
+  split
+  · exact ⟨hw.congr rfl rfl rfl rfl (fun _ hq => Or.inl hq), by simp⟩
   refine ⟨Clean.optimistic (Clean.receive hw.modifyHead ?_) hΦ, ?_⟩
   · apply present_not_full
     exact choice_good h.env hG (fun _ hx => hx.2.2)
@@ -439,6 +441,8 @@ theorem blocks_tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin
   · rfl
   split
   · rfl
+  split
+  · exact hU
   rw [blocks_optimistic, blocks_receive]; exact hU
 
 theorem blocks_tick (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
@@ -579,6 +583,8 @@ theorem locks_tryHead {A : State sp.n} (h : A.locks = []) {Φ : Frame sp.n} {t :
   · exact h
   split
   · exact h
+  split
+  · exact hU
   exact locks_optimistic (by rw [locks_receive]; exact hU) hs
 
 theorem locks_tick {A : State sp.n} (h : A.locks = []) {Φ : Frame sp.n} {t : Time}
@@ -891,6 +897,8 @@ theorem obsKeep_tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fi
   · exact .refl' rfl rfl
   split
   · exact .refl' rfl rfl
+  split
+  · exact .refl' hU.1 hU.2
   refine ObsKeep.trans ?_ ((obsKeep_receive _ _ _).trans (obsKeep_optimistic _ _ _))
   exact .refl' hU.1 hU.2
 
@@ -986,6 +994,8 @@ theorem heads_tryHead {A : State sp.n} {Φ : Frame sp.n} {t : Time} {self : Fin 
   · simp
   split
   · simp
+  split
+  · simp [hU]
   refine ⟨fun e he => ?_, ?_⟩
   · rw [heads_optimistic] at he
     rcases heads_receive he with he | he
@@ -1133,6 +1143,8 @@ theorem obsFrom_tryHead {e : SampleObs → Prop} (A : State sp.n) (Φ : Frame sp
   · exact .refl' rfl
   split
   · exact .refl' rfl
+  split
+  · exact .refl' hU
   refine ObsFrom.trans (.refl' hU) (ObsFrom.trans ?_ (obsFrom_optimistic _ _ _))
   exact (obsFrom_receive _ _ _).mono fun p h => by cases h
 
@@ -1248,6 +1260,8 @@ theorem envFrom_tryHead {e : Envelope sp.n → Prop} {t' : Time} (A : State sp.n
   · exact .refl' rfl
   split
   · exact .refl' rfl
+  split
+  · exact .refl' hU
   refine EnvFrom.trans (.refl' hU) (EnvFrom.trans ?_ (envFrom_optimistic _ _ _))
   intro x hx
   rcases envFrom_receive _ _ _ x hx with h | ⟨h, -⟩
@@ -1365,6 +1379,8 @@ theorem envKeep_tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fi
   · exact .refl' rfl
   split
   · exact .refl' rfl
+  split
+  · exact .refl' hU
   refine EnvKeep.trans ?_ ((envKeep_receive _ _ _).trans (envKeep_optimistic _ _ _))
   exact .refl' hU
 

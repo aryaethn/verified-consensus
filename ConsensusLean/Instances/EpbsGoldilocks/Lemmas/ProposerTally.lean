@@ -247,6 +247,8 @@ private theorem samples_tryHead (sp : Goldilocks.AC.ACParams) (A : State sp.n)
   · rfl
   split
   · rfl
+  split
+  · rfl
   · rw [samples_optimistic]
     rfl
 
@@ -485,6 +487,8 @@ private theorem tallies_tryHead (sp : Goldilocks.AC.ACParams) (A : State sp.n)
   · exact ⟨[],rfl,by simp⟩
   split
   · exact ⟨[],rfl,by simp⟩
+  split
+  · exact ⟨[_], rfl, by simp⟩
   rename_i h
   obtain ⟨qs, hqs, hkind⟩ := tallies_optimistic sp _ Φ t
   rw [hqs, tallies_receive]

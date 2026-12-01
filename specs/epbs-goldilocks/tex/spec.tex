@@ -137,7 +137,10 @@ from a consensus declaration.
 At a delivery the node takes its clock from the delivery event, checks each
 role-bound signature against its object and applies the reused node handlers.
 Only accepted beacons are passed to the available chain. The proposer and the
-PTC voter use scratch copies for unlocking; the HEAD voter commits its unlock.
+PTC voter use scratch copies for unlocking. Every joined node prepares at most
+once per slot, when ready before the HEAD deadline or at the deadline. It persists
+the unlock against the merged previous-slot view and marks the slot prepared.
+Only an assigned C1 validator signs, self-admits, and emits a HEAD vote.
 PTC scratch-unlocks slots strictly older than its current HEAD batch. Votes
 and releases forward held signed objects, including the block and dependencies.
 Before marking an item seen or admitting it to the FG store and AC frame, wait

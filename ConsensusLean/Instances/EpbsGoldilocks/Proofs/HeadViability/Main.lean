@@ -271,7 +271,8 @@ private theorem tryHead_ok (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : 
     dsimp only at he
     split at he
     · exact (List.not_mem_nil he).elim
-    · rw [List.mem_singleton] at he
+    · split at he <;> try exact (List.not_mem_nil he).elim
+      rw [List.mem_singleton] at he
       subst e
       cases hd
       refine ⟨beacon_mem hΦ _, ?_⟩
