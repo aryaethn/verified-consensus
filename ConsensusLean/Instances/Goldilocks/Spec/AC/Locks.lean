@@ -36,11 +36,11 @@ def liveLocks (L : Set Lock) (Φ : Frm sp.n FGP) (t : Time) : Set Lock :=
 
 open Classical in
 /-- The expiry of a new fast lock of slot `s`: the node's fast deadline `E` (the latest expiry
-of its live fast locks of earlier slots) plus `c`, at most `s + k`; `s + 2` when no such lock is
-live. -/
+of its live fast locks of earlier slots) plus `c`, at most `s + k`; `s + c`, capped at `s + k`,
+when no such lock is live. -/
 noncomputable def fastExpiry (L : Set Lock) (Φ : Frm sp.n FGP) (t : Time) (s : Nat) : Nat :=
   let E := {e | ∃ l ∈ liveLocks sp L Φ t, l.fast = true ∧ l.slot < s ∧ e = l.expiry}
-  min (s + sp.k) (if E.Nonempty then sSup E + sp.c else s + 2)
+  min (s + sp.k) (if E.Nonempty then sSup E + sp.c else s + sp.c)
 
 /-- The blocks of the live locks (the locked blocks are their ancestors). -/
 def liveLockBlocks (L : Set Lock) (Φ : Frm sp.n FGP) (t : Time) : Set (Blk sp.n FGP) :=

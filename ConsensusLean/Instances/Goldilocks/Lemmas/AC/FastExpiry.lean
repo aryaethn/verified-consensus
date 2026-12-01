@@ -13,12 +13,14 @@ namespace Consensus.Goldilocks.AC
 
 variable {FGP : Type} (sp : ACParams)
 
-/-- The default is `s + 2`; a live predecessor's expiry is at least the current slot. -/
+/-- The default is `s + c`, capped at `s + k`; a live predecessor's expiry is at least the
+current slot. Since `c ≥ 2`, the same two-slot floor holds. -/
 private theorem fastExpiry_floor (L : Set Lock) (Φ : Frm sp.n FGP) (t : Time) (s : Nat)
     (hcap : ∀ l ∈ L, l.expiry ≤ l.slot + sp.k) :
     min (s + 2) (sp.slot t + sp.c) ≤ fastExpiry sp L Φ t s := by
   classical
   have hk := sp.two_le_k
+  have hc := sp.two_le_c
   unfold fastExpiry
   dsimp only
   split_ifs with hE
@@ -34,7 +36,7 @@ private theorem fastExpiry_floor (L : Set Lock) (Φ : Frm sp.n FGP) (t : Time) (
     dsimp only at he
     dsimp only [Lock.LiveAt] at hlive
     exact le_min (by omega) (by omega)
-  · exact le_min (by omega) (min_le_left _ _)
+  · exact le_min (by omega) (by omega)
 
 /-- A legal fast-lock write with capped stored expiries lives through `s + 2`. -/
 theorem le_fastExpiry (L : Set Lock) (Φ : Frm sp.n FGP) (t : Time) (s : Nat)

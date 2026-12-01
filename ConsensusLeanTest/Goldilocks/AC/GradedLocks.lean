@@ -20,9 +20,9 @@ The tree `U` has genesis `g` (root `0`), `B1` (root `1`, slot `1`) on `g`, and t
 `B1`: `B2` (root `2`) and `B3` (root `3`), both of slot `2`. In `Φ` both children are viable
 heads; in `Φv` only `B2` is, so a lock on `B3` moves back to `B1` there.
 
-* `fastExpiry`: `s + 2` with no fast lock of an earlier slot; `e + c` between the bounds
-  (grading); the cap `s + k`; the latest of several expiries; and a same-slot fast lock, an
-  expired one or a slow one does not raise it (rejection tests).
+* `fastExpiry`: `s + c` (here `s + 2`) with no fast lock of an earlier slot; `e + c`
+  between the bounds (grading); the cap `s + k`; the latest of several expiries; and a
+  same-slot fast lock, an expired one or a slow one does not raise it (rejection tests).
 * The expiry is kept: by `liveLocks` (also when it moves a lock back), `addLocks` and `unlock`
   (also when it moves a lock to its unlock target).
 * `updateConfirmation` of slot `3` at `t = 18`: unvetoed, the fast lock goes to the deepest
@@ -231,6 +231,13 @@ theorem slot_16 : sp.slot 16 = 4 := by decide
 theorem fastExpiry_none (t : Time) (s : Nat) : fastExpiry sp ∅ Φ t s = s + 2 := by
   rw [fastExpiry_Φ (by simp), ite_eq_right (by simp)]
   omega
+
+/-- The first fast lock uses `c`, not the FG-source window `2`, and still respects the cap
+when `c > k`. -/
+theorem fastExpiry_none_parameterized (t : Time) :
+    fastExpiry { sp with c := 3, two_le_c := by decide } ∅ Φ t 4 = 7 ∧
+    fastExpiry { sp with c := 8, two_le_c := by decide } ∅ Φ t 4 = 10 := by
+  simp [fastExpiry, liveLocks, sp]
 
 /-- **Grading.** A live fast lock of slot `3` with expiry `5` gives a slot-`4` fast lock the
 expiry `5 + c = 7`: neither the floor `6` nor the cap `10`. -/

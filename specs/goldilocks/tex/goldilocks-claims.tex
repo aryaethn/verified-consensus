@@ -1262,7 +1262,8 @@ G1.10 at the scope of C1.1 with $T=t_{s'}+\Delta$, for $\mathcal X_{s'}$; and fo
 every honest vote of slot~$s'$: (i) at that vote $B$ is in the voter's viable
 voter block tree, or at or below its $\fcroot$; (ii) that vote extends~$B$.  Taking the premises up to $m+1$:
 when $\fname{ac\_to\_fg}$ at the lock's writer returns $B$ in slot $m$ from that
-fast lock ($j=s$, $s\leq m\leq s+2$), every honest joined vote of slot $m+1$
+fast lock ($j=s$, $s\leq m\leq s+2$, the fast-lock FG-source window, not its expiry),
+every honest joined vote of slot $m+1$
 extends~$B$ (the lean notes' ``recent source, next vote'').
 
 Why (K0)--(K2) are premises.  Honest attestations made before the cut (an

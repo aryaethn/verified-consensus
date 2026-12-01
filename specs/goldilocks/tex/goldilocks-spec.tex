@@ -635,7 +635,7 @@ later step changes the slot or the expiry of a lock.
 A lock that is not fast gets $s+k$, the slow window.  A fast lock gets
 $\Call{fast\_expiry}{}$: with $E$ the latest expiry of the node's live
 fast locks of earlier slots at the write, the node's \emph{fast
-deadline}, it is $E+c$, capped at $s+k$, and $s+2$ when no
+deadline}, it is $E+c$, capped at $s+k$, and $s+c$, also capped at $s+k$, when no
 live fast lock of an earlier slot remains.  It is at least $s+2$ when the
 stored expiries are bounded (each at most its slot plus $k$) and the write is of a
 slot not after $\slot(t)$: every lock of $E$ is live, so $E\geq\slot(t)\geq s$, and
@@ -721,7 +721,7 @@ not live.
   \Comment{the expiry of a new fast lock of slot $s$}
   \State $E\gets\{e:(B,j,\mathsf{true},e)\in\Call{live\_locks}{\mathit{locks},\Fr,t},\ j<s\}$
   \Comment{the live fast locks of earlier slots}
-  \If{$E=\emptyset$} \State \Return $s+2$ \EndIf
+  \If{$E=\emptyset$} \State \Return $\min(s+k,\ s+c)$ \EndIf
   \State \Return $\min(s+k,\ \max E+c)$
   \Comment{at most $s+k$; at least $s+2$ when the stored expiries are bounded and $s\leq\slot(t)$}
 \EndFunction
