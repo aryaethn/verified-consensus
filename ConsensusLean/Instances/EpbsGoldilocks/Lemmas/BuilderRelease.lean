@@ -1118,6 +1118,48 @@ private theorem releasedEnvelope_check (v : V) (o : Object (Fintype.card V)) (t 
 
 end Released
 
+private theorem stamp_ne_top_source {α : Type} (entries : List (α × Time)) (ok : α → Prop)
+    (h : State.stamp entries ok ≠ ⊤) : ∃ e ∈ entries, ok e.1 := by
+  classical
+  by_contra hn
+  apply h
+  unfold State.stamp
+  refine List.foldlRecOn (motive := fun x => x = ⊤) _ _ rfl ?_
+  intro u rfl e he
+  exact ite_eq_right (fun ho => (hn ⟨e, he, ho⟩).elim)
+
+private theorem headView_source {n : Nat} (A : State n) (Φ : Frame n) (s : Nat)
+    (a : HeadVote n) (ha : a ∈ (A.headView Φ s ⊤).support) :
+    (∃ t, (a, t) ∈ A.heads) ∧ A.headStamp Φ a < ⊤ := by
+  unfold State.headView Pool.read at ha
+  simp only [Finset.mem_filter, List.mem_toFinset, List.mem_map, List.mem_filter] at ha
+  obtain ⟨⟨⟨w, t⟩, ⟨he, _⟩, hwa⟩, hstamp⟩ := ha
+  exact ⟨⟨t, hwa ▸ he⟩, hstamp⟩
+
+private theorem backed_view_retained {L : Local ep p} {B : Beacon p.n}
+    (matchRoot : ∀ C ∈ L.node.ac.blocks.map Prod.fst, C.root = B.root → C = B)
+    {seats : Finset (Fin p.n)}
+    (hne : (exactSigners B seats (fun a => backed L.seen (.head a))
+      (L.node.ac.headView (Goldilocks.Node.frame L.node) B.slot ⊤).support).Nonempty) :
+    B ∈ L.node.ac.blocks.map Prod.fst ∧ ∃ e ∈ L.node.ac.heads, e.1.slot = B.slot := by
+  classical
+  obtain ⟨k, hk⟩ := hne
+  simp only [exactSigners, Finset.mem_filter] at hk
+  obtain ⟨_, a, ha, _, _, hslot, hroot⟩ := hk
+  obtain ⟨⟨t, he⟩, hstamp⟩ := headView_source _ _ _ a ha
+  unfold State.headStamp at hstamp
+  split at hstamp
+  swap
+  · exact (lt_irrefl _ hstamp).elim
+  have hb : State.stamp L.node.ac.blocks (fun C => C.root = a.target.root) < ⊤ := by
+    unfold State.targetStamp at hstamp
+    split at hstamp
+    · exact lt_of_le_of_lt (le_max_left ..) hstamp
+    · exact hstamp
+  obtain ⟨b, hb, hr⟩ := stamp_ne_top_source _ _ hb.ne
+  have hm := List.mem_map_of_mem (f := Prod.fst) hb
+  exact ⟨matchRoot b.1 hm (hr.trans hroot) ▸ hm, (a, t), he, hslot⟩
+
 open Classical in
 /-- A release call checks every retained candidate of its slot, even if the slot has
 already been used or the builder has not offered the bid. -/
@@ -1148,6 +1190,173 @@ theorem release_checks_retained {L : Local ep p} {B : Beacon p.n}
       List.reverse_reverse] <;>
     exact ⟨_, List.mem_map_of_mem (List.mem_filter.mpr ⟨hB, hmatch⟩), rfl, hs.symm, rfl,
       fun seats _ hi => hcount _ seats hi⟩
+
+private noncomputable def heldSigners (B : Beacon p.n) (seats : Finset (Fin p.n))
+    (L : Local ep p) : Finset (Fin p.n) :=
+  exactSigners B seats (fun a => backed L.seen (.head a))
+    (L.node.ac.headView (Goldilocks.Node.frame L.node) B.slot ⊤).support
+
+private def Covered (B : Beacon p.n) (seats : Finset (Fin p.n)) (L : Local ep p) : Prop :=
+  (heldSigners B seats L).Nonempty → ∃ q ∈ L.releaseChecks,
+    q.root = B.root ∧ q.slot = B.slot ∧ q.time ≤ L.time ∧ heldSigners B seats L ⊆ q.signers
+
+private theorem release_covers {L : Local ep p} {B : Beacon p.n} {seats : Finset (Fin p.n)}
+    (hb : B.acPayload.bid.builder = L.key) (hp : B.parent.isSome = true)
+    (hB : (heldSigners B seats L).Nonempty → B ∈ L.node.ac.blocks.map Prod.fst)
+    (hs : B.slot = (params L).slot L.time) : Covered B seats (Family.release L) := by
+  have he : heldSigners B seats (Family.release L) = heldSigners B seats L := by
+    unfold Family.release
+    dsimp only
+    split <;> rfl
+  intro hn
+  obtain ⟨q, hq, hr, hslot, ht, hkeys⟩ := release_checks_retained (hB (he ▸ hn)) hb hs hp
+  exact ⟨q, List.mem_of_mem_take (List.mem_reverse.mp hq), hr, hslot, by
+    unfold Family.release
+    dsimp only
+    split <;> exact ht.le, he.symm ▸ hkeys seats⟩
+
+private theorem release_covers_of_slot_le {L : Local ep p} {B : Beacon p.n} {seats : Finset (Fin p.n)}
+    (hb : B.acPayload.bid.builder = L.key) (hp : B.parent.isSome = true)
+    (hroot : ∀ C ∈ L.node.ac.blocks.map Prod.fst, C.root = B.root → C = B)
+    (hheads : ∀ e ∈ L.node.ac.heads, e.1.slot ≤ (params L).slot L.time)
+    (hs : (params L).slot L.time ≤ B.slot) : Covered B seats (Family.release L) := by
+  have he : heldSigners B seats (Family.release L) = heldSigners B seats L := by
+    unfold Family.release
+    dsimp only
+    split <;> rfl
+  intro hn
+  obtain ⟨hB, e, he', hslot⟩ := backed_view_retained hroot (he ▸ hn : (heldSigners B seats L).Nonempty)
+  have hslot' : B.slot = (params L).slot L.time := (hslot ▸ hheads e he').antisymm hs
+  exact release_covers hb hp (fun _ => hB) hslot' hn
+
+private theorem restart_covers (L : Local ep p) (k : Fin p.n) (t : Time)
+    (B : Beacon p.n) (seats : Finset (Fin p.n)) :
+    let U : Local ep p := { L with
+      time := t, pending := [], outbox := [], node := (Goldilocks.Node.restart k L.node t).1 }
+    Covered B seats U := by
+  let U : Local ep p := { L with
+    time := t, pending := [], outbox := [], node := (Goldilocks.Node.restart k L.node t).1 }
+  change Covered B seats U
+  rintro ⟨i, hi⟩
+  change i ∈ exactSigners B seats (fun a => backed U.seen (.head a))
+    (U.node.ac.headView (Goldilocks.Node.frame U.node) B.slot ⊤).support at hi
+  simp only [exactSigners, Finset.mem_filter] at hi
+  obtain ⟨_, a, ha, _⟩ := hi
+  obtain ⟨⟨u, hu⟩, _⟩ := headView_source _ _ _ a ha
+  exact (List.not_mem_nil hu).elim
+
+private theorem Covered.mono {L U : Local ep p} {B : Beacon p.n} {seats : Finset (Fin p.n)}
+    (h : Covered B seats L) (hs : heldSigners B seats U ⊆ heldSigners B seats L)
+    (hc : L.releaseChecks <:+ U.releaseChecks) (ht : L.time ≤ U.time) : Covered B seats U := by
+  intro hn
+  obtain ⟨q, hq, hr, hslot, htime, hk⟩ := h (hn.mono hs)
+  exact ⟨q, hc.sublist.subset hq, hr, hslot, htime.trans ht, hs.trans hk⟩
+
+private theorem Covered.clock {L : Local ep p} {B : Beacon p.n} {seats : Finset (Fin p.n)}
+    (h : Covered B seats L) (t : Time) (ht : L.time ≤ t) (tx : Nat) :
+    Covered B seats {L with
+      time := t, relay := [], node := {L.node with ac := {L.node.ac with input := tx}}} :=
+  h.mono (Finset.Subset.rfl) (List.suffix_refl _) ht
+
+private theorem Covered.attest {L : Local ep p} {B : Beacon p.n} {seats : Finset (Fin p.n)}
+    (h : Covered B seats L) (hh : Headers L) : Covered B seats (Family.act L .attest).1 := by
+  unfold Family.act
+  dsimp only
+  let U : Local ep p := {L with node := (Goldilocks.Node.acToFG L.node L.time).1}
+  have hview : heldSigners B seats U = heldSigners B seats L := by
+    have he : eraseState L.node.ac = L.node.ac := by
+      cases hA : L.node.ac
+      have hb := hh.erase
+      simp only [hA, eraseState] at hb ⊢
+      rw [hb]
+    unfold heldSigners
+    change (exactSigners B seats _ ((eraseState L.node.ac).headView
+      (Goldilocks.Node.frame L.node) B.slot ⊤).support) = _
+    rw [he]
+  have hm : Covered B seats U := h.mono (fun _ hx => hview ▸ hx) (List.suffix_refl _) (le_refl L.time)
+  split
+  · exact hm
+  · split <;> exact hm
+
+section Boundary
+
+variable {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V).Run)
+
+/-- Separate the duties before the explicit release from the duties after it. The two
+lists do not share an invariant: `Q` is established at release, not at every duty. -/
+private theorem runDuties_release_boundary (v : V) (nd : Model.Node (RunProto r))
+    (before after : List Duty) (Q : Local ep (pubOf r.1) → Prop)
+    (hselected : r.2.ownKey v ∈ r.2.sel .builder)
+    (hreleased : Q (Family.act (r.2.runDuties v nd before).1.st .release).1)
+    (hown : ∀ L o ds, Q L → Q (Family.recordOwn L o ds))
+    (hact : ∀ L d, d ∈ after → Q L → Q (Family.act L d).1) :
+    Q (r.2.runDuties v nd (before ++ .release :: after)).1.st := by
+  have happ (xs ys : List Duty) (start : Model.Node (RunProto r)) :
+      (r.2.runDuties v start (xs ++ ys)).1 =
+        (r.2.runDuties v (r.2.runDuties v start xs).1 ys).1 := by
+    induction xs generalizing start with
+    | nil => rfl
+    | cons d xs ih =>
+      simp only [List.cons_append]
+      rw (config := {transparency := .default}) [r.2.runDuties_cons, r.2.runDuties_cons]
+      exact ih _
+  rw [happ]
+  rw (config := {transparency := .default}) [r.2.runDuties_cons]
+  apply r.2.runDuties_invariant Q v after _ hact (fun s o ds _ h => hown s o ds h)
+  rw (config := {transparency := .default}) [r.2.dutyStep_eq]
+  have hk : r.2.ownKey v ∈ r.2.sel ((RunProto r).role .release) := hselected
+  split
+  swap
+  · contradiction
+  exact releaseAll_invariant (P := RunProto r) Q _ _ _ _ (fun s o ds _ h => hown s o ds h) hreleased
+
+private def beforeTickRelease (Δ t : Time) : List Duty :=
+  let s := (t / (4 * Δ)).toNat
+  [Duty.tick t] ++ (if t > 0 ∧ t % (4 * Δ) = 0 then [.propose s] else []) ++
+    (if t % (4 * Δ) = 2 * Δ then [.offer (s + 1)] else []) ++ [.receive t]
+
+private theorem tick_deliver_release_boundary (v : V) (nd : Model.Node (RunProto r)) (t : Time)
+    (Q : Local ep (pubOf r.1) → Prop) (hv : (epbsSystem ep V).Valid r)
+    (hown : ∀ L o ds, Q L → Q (Family.recordOwn L o ds))
+    (hattest : ∀ L, Q L → Q (Family.act L .attest).1)
+    (htick : let start : Model.Node (RunProto r) :=
+      ⟨(RunProto r).clock nd.st t (mempool r.2.inbox v t), nd.seen⟩
+      Q (Family.act (r.2.runDuties v start (beforeTickRelease r.1.ΔAC t)).1.st .release).1)
+    (hdeliver : ∀ o, let start : Model.Node (RunProto r) :=
+      ⟨(RunProto r).process nd.st o (digests r.2.hash o), nd.seen ++ [o]⟩
+      Q (Family.act (r.2.runDuties v start [.receive t]).1.st .release).1)
+    (hsleep : Q ((RunProto r).clock nd.st t (mempool r.2.inbox v t))) :
+    Q (r.2.tick nd v t).1.st ∧ ∀ o, Q (r.2.deliver nd v o t).1.st := by
+  have hsel := hv.selValid .builder
+  change r.2.sel .builder = Finset.univ at hsel
+  have hk : r.2.ownKey v ∈ r.2.sel .builder := hsel.symm ▸ Finset.mem_univ _
+  have gossip (start : Model.Node (RunProto r)) (h : Q start.st) :
+      Q (releaseAll (RunProto r) r.2.hash (r.2.ownKey v) start
+        (gossipCandidates (RunProto r) start.st t)).1.st :=
+    releaseAll_invariant (P := RunProto r) Q _ _ _ _ (fun s o ds _ hs => hown s o ds hs) h
+  constructor
+  · cases hw : r.1.awake v t
+    · rw (config := {transparency := .default}) [r.2.tick_of_asleep _ _ _ hw]
+      exact hsleep
+    · rw (config := {transparency := .default}) [r.2.tick_of_awake _ _ _ hw]
+      apply gossip
+      let before := beforeTickRelease r.1.ΔAC t
+      have hd : (RunProto r).duties t = before ++ .release :: [.attest] := by
+        change _ ++ [Duty.receive t, Duty.release, Duty.attest] = _
+        exact (List.append_assoc _ [Duty.receive t] [Duty.release, Duty.attest]).symm
+      rw [hd]
+      apply runDuties_release_boundary r v _ before [.attest] Q hk htick hown
+      intro L d hd hL
+      obtain rfl := List.mem_singleton.mp hd
+      exact hattest L hL
+  · intro o
+    change Q (releaseAll (RunProto r) r.2.hash (r.2.ownKey v) _ (gossipCandidates (RunProto r) _ t)).1.st
+    apply gossip
+    apply runDuties_release_boundary r v _ [.receive t] [] Q hk (hdeliver o) hown
+    intro _ _ hd
+    cases hd
+
+end Boundary
 
 private theorem optimistic_envelopes (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) : (AC.optimistic sp A Φ t).envelopes = A.envelopes := by
