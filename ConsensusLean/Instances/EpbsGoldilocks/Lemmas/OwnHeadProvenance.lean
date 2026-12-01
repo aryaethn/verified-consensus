@@ -51,6 +51,8 @@ theorem tryHead_votedStep (sp : Goldilocks.AC.ACParams) (A : State sp.n)
   · exact noEmission_votedStep sp self h rfl
   have hv : (walk sp A Φ t false).1.voted = A.voted := rfl
   rw [hw] at hv
+  split
+  · exact ⟨h, le_rfl, fun _ he => (List.not_mem_nil he).elim⟩
   unfold VotedStep
   dsimp only
   rw [optimistic_voted, receive_voted]

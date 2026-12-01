@@ -74,6 +74,8 @@ private theorem tryHead_blocks (sp : Goldilocks.AC.ACParams) (A : State sp.n)
   · rfl
   split
   · rfl
+  split
+  · exact hU
   rw [optimistic_blocks, receive_blocks, hU]
 
 private theorem tick_blocks (sp : Goldilocks.AC.ACParams) (A : State sp.n)
@@ -536,8 +538,10 @@ theorem queued_envelope_check {L : Local ep p} {P : Envelope p.n} {cs : List (Ob
   refine ⟨_, List.mem_map_of_mem (List.mem_filter.mpr hB), rfl, hslot.symm, rfl, ?_⟩
   intro hext hwait
   have he := List.find?_some hchosen
-  simp only [decide_eq_true_eq, hwait, Bool.false_eq_true, ite_false] at he
-  exact (he.resolve_left hext).2
+  have hchosen' : if B.proposer = L.key then _ else _ := of_decide_eq_true he
+  rw (config := {transparency := .default}) [ite_eq_right hext] at hchosen'
+  rw (config := {transparency := .default}) [hwait] at hchosen'
+  exact hchosen'.2
 
 private theorem tryHead_no_envelope (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) (P : Envelope sp.n) :
@@ -550,7 +554,7 @@ private theorem tryHead_no_envelope (sp : Goldilocks.AC.ACParams) (A : State sp.
   · simp
   split
   · simp
-  · simp
+  split <;> simp
 
 private theorem tick_no_envelope (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) (P : Envelope sp.n) :
@@ -1460,9 +1464,11 @@ private theorem tryHead_head_source (sp : Goldilocks.AC.ACParams) (A : State sp.
   split
   · exact fun _ he => Or.inl he
   rename_i hgate
-  have hv : A.voted ≠ sp.slot t := fun hv => hgate (Or.inr (Or.inr (Or.inl hv)))
+  have hv : A.voted ≠ sp.slot t := fun hv => hgate (Or.inr (Or.inl hv))
   split
   · exact fun _ he => Or.inl he
+  split
+  · exact fun _ he => Or.inl (hU ▸ he)
   intro e he
   rw [optimistic_heads] at he
   rcases receive_head_source sp _ t _ he with rfl | he
@@ -1626,6 +1632,8 @@ private theorem tryHead_envelopes (sp : Goldilocks.AC.ACParams) (A : State sp.n)
   · rfl
   split
   · rfl
+  split
+  · exact hU
   exact (optimistic_envelopes ..).trans hU
 
 private theorem tick_envelopes (sp : Goldilocks.AC.ACParams) (A : State sp.n)
