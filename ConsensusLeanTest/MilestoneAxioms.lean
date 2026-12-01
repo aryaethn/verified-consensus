@@ -10,6 +10,8 @@ public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.OptimisticInclus
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CacheAcceptance
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Compose.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability.Main
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.LaterProposalRejectsUnavailableFull.Main
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.NextProposalFullAvailable.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.PaymentNonInterference.Main
 
 @[expose] public section
@@ -205,5 +207,15 @@ info: 'Consensus.Goldilocks.Healing.Growing.cacheAcceptance' depends on axioms: 
 -- ePBS Goldilocks G4(c), payment erasure: a protected statement, proved directly.
 /-- info: 'Consensus.EpbsGoldilocks.payment_non_interference' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Consensus.EpbsGoldilocks.payment_non_interference
+
+/-- info: 'Consensus.EpbsGoldilocks.nextProposalFullAvailable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Consensus.EpbsGoldilocks.nextProposalFullAvailable
+
+/--
+info: 'Consensus.EpbsGoldilocks.laterProposalRejectsUnavailableFull' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs in #print axioms Consensus.EpbsGoldilocks.laterProposalRejectsUnavailableFull
 
 end

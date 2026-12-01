@@ -6,6 +6,7 @@ public import ConsensusLean.Examples.Shape.Tendermint
 public import ConsensusLean.Init
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
@@ -13,6 +14,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Econo
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Compose.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGReuse.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability.Main
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.LaterProposalRejectsUnavailableFull.Main
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.NextProposalFullAvailable.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.PaymentNonInterference.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.WaitingNoReleaseNoCharge.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.AC
