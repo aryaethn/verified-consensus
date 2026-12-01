@@ -134,6 +134,7 @@ theorem ingest_o4 {R : Req} {L : Loc} (h : Inv it1 false 4 R L) (hit : ItemOK it
 theorem release_env {R : Req} {L : Loc} (h : Inv it1 true 4 R L)
     (hb : (B1, (4 : Time)) ∈ L.node.ac.blocks) (hrel : L.released = []) :
     ∃ (P : Envelope pub1.n) (cs : List (Wire.Object pub1.n)),
+      cs = L.seen.filter (fun o => o.auth ≠ .none) ∧
       (Model.Msg.data (.ac (.envelope P)), cs) ∈ (Family.release L).outbox ∧
       P.slot = 1 ∧ P.root = B1.root ∧ P.payload = B1.input := by
   classical
@@ -171,7 +172,7 @@ theorem release_env {R : Req} {L : Loc} (h : Inv it1 true 4 R L)
       rcases h.blocks _ hY with h' | ⟨-, h', -⟩
       · cases h'; cases hp
       · exact h'
-    refine ⟨_, _, List.mem_append_right _ (List.mem_singleton_self _), hs, rfl, ?_⟩
+    refine ⟨_, _, rfl, List.mem_append_right _ (List.mem_singleton_self _), hs, rfl, ?_⟩
     dsimp only
     split
     · rfl
@@ -204,17 +205,264 @@ noncomputable def oEnv (P : Envelope pub1.n) (cs : List (Wire.Object pub1.n)) :
     Wire.Object pub1.n :=
   .mk (.signed k0 .builder) (.data (.ac (.envelope P))) cs
 
+theorem Inv.addEnv {ph : Bool} {T : Time} {R : Req} {L : Loc} (h : Inv it1 ph T R L)
+    {e : Envelope pub1.n × Time} (he : e ∈ L.node.ac.envelopes) :
+    Inv it1 ph T {R with envReq := e :: R.envReq} L :=
+  { h with
+    reqE := fun e' he' => by
+      rcases List.mem_cons.1 he' with rfl | he'
+      · exact he
+      · exact h.reqE e' he' }
+
+/-! ## Holding an own envelope
+
+An envelope object that is seen only with its envelope held stays so through every processing
+step (`Inv.heldStep`, `Inv.processSH`, `Inv.recordOwnSH`); processing it holds its envelope
+(`Inv.processHeld`). An object never carries itself (`not_mem_carried`). -/
+
+theorem release_node (L : Loc) : (Family.release L).node = L.node := by
+  classical
+  unfold Family.release
+  dsimp only
+  split <;> rfl
+
+theorem release_seen (L : Loc) : (Family.release L).seen = L.seen := by
+  classical
+  unfold Family.release
+  dsimp only
+  split <;> rfl
+
+theorem seen_ite {c : Prop} [Decidable c] (U : Loc) (x : List (Nat × PaymentEvidence pub1.n))
+    (y : List (Bid pub1.n × Nat)) :
+    (if c then {U with certificates := x, reservations := y} else U).seen = U.seen := by
+  split <;> rfl
+
+/-- Admitting an object adds at most that object to the seen log. -/
+theorem seen_ingest (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item pub1.n × Nat)) :
+    (Family.ingest L o ds).seen = L.seen ∨ (Family.ingest L o ds).seen = o :: L.seen := by
+  classical
+  unfold Family.ingest
+  split
+  · exact Or.inl rfl
+  split
+  · exact Or.inl rfl
+  refine Or.inr ?_
+  dsimp only
+  split
+  · split <;> rfl
+  · split <;> rfl
+  · rfl
+  · split
+    · split
+      · exact (seen_ite _ _ _).trans rfl
+      · rfl
+    · rfl
+
+/-- Admitting a data object leaves it seen. -/
+theorem mem_seen_ingest {L : Loc} {o : Wire.Object pub1.n} {d : Wire.Body pub1.n}
+    (hm : o.msg = .data d) (ds : List (Wire.Item pub1.n × Nat)) :
+    o ∈ (Family.ingest L o ds).seen := by
+  classical
+  by_cases hn : o ∈ L.seen
+  · rcases seen_ingest L o ds with h | h <;> rw [h]
+    · exact hn
+    · exact List.mem_cons_self
+  · suffices (Family.ingest L o ds).seen = o :: L.seen by rw [this]; exact List.mem_cons_self
+    unfold Family.ingest
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hn),
+      ite_eq_right_of_eq_false _ _ (eq_false (by rintro ⟨i, hi, -⟩; rw [hm] at hi; cases hi))]
+    dsimp only
+    split
+    · split <;> rfl
+    · split <;> rfl
+    · rfl
+    · split
+      · split
+        · exact (seen_ite _ _ _).trans rfl
+        · rfl
+      · rfl
+
+/-- Admitting an unseen authentic AC message: the node handles it. -/
+theorem ingest_data {L : Loc} {o : Wire.Object pub1.n} {m : Message pub1.n} (hn : o ∉ L.seen)
+    (hm : o.msg = .data (.ac m)) (ha : Wire.authentic o m) (ds : List (Wire.Item pub1.n × Nat)) :
+    (Family.ingest L o ds).node.ac = ((epbsAC (Family.params L)).step L.key L.node.ac
+      (Node.frame L.node) L.time (.message m)).1 := by
+  classical
+  unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hn),
+    ite_eq_right_of_eq_false _ _ (eq_false (by rintro ⟨i, hi, -⟩; rw [hm] at hi; cases hi))]
+  dsimp only
+  rw [hm]
+  dsimp only
+  rw [ite_eq_left_of_eq_true _ _ (eq_true ha)]
+  rfl
+
+theorem not_mem_carried {n : Nat} {Role Item Body : Type} (o : Obj n Role Item Body) :
+    o ∉ o.carried := fun h => by
+  have h1 := List.sizeOf_lt_of_mem h
+  have h2 := Obj.carried_size_lt o
+  omega
+
+section Held
+
+variable {it : Wire.Item pub1.n} {ph : Bool} {T : Time} {R : Req}
+
+/-- One processing step keeps "the envelope object `o` is seen only with `P` held". -/
+theorem Inv.heldStep {u : Loc} (hu : Inv it ph T R u) {x : Wire.Object pub1.n}
+    (hx : ObjGood it ph x) (hxS : x ∈ R.objs) {ds : List (Wire.Item pub1.n × Nat)}
+    (hds : ∀ i d, (i, d) ∈ ds → d = hash1 i) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4)
+    {o : Wire.Object pub1.n} {P : Envelope pub1.n}
+    (hm : o.msg = .data (.ac (.envelope P))) (ha : Wire.authentic o (.envelope P))
+    (hsh : o ∈ u.seen → ∃ τ, (P, τ) ∈ u.node.ac.envelopes) :
+    let v := Family.release (Family.ingest u x ds)
+    o ∈ (Family.retry v.pending.length v).seen →
+      ∃ τ, (P, τ) ∈ (Family.retry v.pending.length v).node.ac.envelopes := by
+  have hv := (hu.ingest hx hxS hds hs0).release
+  dsimp only
+  rw [hv.pending]
+  simp only [List.length_nil, Family.retry, release_seen, release_node]
+  intro hmem
+  by_cases ho : o ∈ u.seen
+  · obtain ⟨τ, hτ⟩ := hsh ho
+    have hE : Inv it ph T {R with envReq := (P, τ) :: R.envReq} u :=
+      { hu with
+        reqE := fun e' he' => by
+          rcases List.mem_cons.1 he' with rfl | he'
+          · exact hτ
+          · exact hu.reqE e' he' }
+    exact ⟨τ, (hE.ingest hx hxS hds hs0).reqE _ List.mem_cons_self⟩
+  · obtain rfl : o = x := by
+      rcases seen_ingest u x ds with h | h <;> rw [h] at hmem
+      · exact absurd hmem ho
+      · exact (List.mem_cons.1 hmem).resolve_right ho
+    obtain ⟨τ, hτ, -⟩ := env_step (sp := sp1) u.key u.node.ac (Node.frame u.node) u.time P
+    refine ⟨τ, ?_⟩
+    erw [ingest_data ho hm ha ds]
+    exact hτ
+
+/-- Processing any object keeps "`o` is seen only with `P` held"; a processed data object is
+seen afterwards. -/
+theorem Inv.processSH {L : Loc} (h : Inv it ph T R L) {x : Wire.Object pub1.n}
+    (hx : ObjGood it ph x) (hxS : ∀ y ∈ x.parts, y ∈ R.objs) {ds : List (Wire.Item pub1.n × Nat)}
+    (hds : ∀ i d, (i, d) ∈ ds → d = hash1 i) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4)
+    {o : Wire.Object pub1.n} {P : Envelope pub1.n} (hm : o.msg = .data (.ac (.envelope P)))
+    (ha : Wire.authentic o (.envelope P)) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
+    (o ∈ (Family.process L x ds).seen → ∃ τ, (P, τ) ∈ (Family.process L x ds).node.ac.envelopes) ∧
+      ∀ d, x.msg = .data d → x ∈ (Family.process L x ds).seen := by
+  let f := fun (u : Loc) (y : Wire.Object pub1.n) =>
+    let v := Family.release (Family.ingest u y ds)
+    Family.retry v.pending.length v
+  have hfold : ∀ (l : List (Wire.Object pub1.n)) (u : Loc), (∀ y ∈ l, y ∈ x.parts) →
+      Inv it ph T R u → (o ∈ u.seen → ∃ τ, (P, τ) ∈ u.node.ac.envelopes) →
+      Inv it ph T R (l.foldl f u) ∧
+        (o ∈ (l.foldl f u).seen → ∃ τ, (P, τ) ∈ (l.foldl f u).node.ac.envelopes) := by
+    intro l
+    induction l with
+    | nil => intro u _ hu hs; exact ⟨hu, hs⟩
+    | cons y l ih =>
+      intro u hl hu hs
+      have hyx := hl y List.mem_cons_self
+      have hv := (hu.ingest (hx.part hyx) (hxS y hyx) hds hs0).release
+      refine ih _ (fun z hz => hl z (List.mem_cons_of_mem _ hz)) ?_
+        (hu.heldStep (hx.part hyx) (hxS y hyx) hds hs0 hm ha hs)
+      simpa only [f, hv.pending, List.length_nil, Family.retry] using hv
+  refine ⟨(hfold x.parts.reverse L (fun y hy => List.mem_reverse.1 hy) h hsh).2, fun d hd => ?_⟩
+  change x ∈ (x.parts.reverse.foldl f L).seen
+  rw [Obj.parts_eq, List.reverse_cons, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  have hJ := (hfold _ L (fun y hy => by
+    rw [Obj.parts_eq]; exact List.mem_cons_of_mem _ (List.mem_reverse.1 hy)) h hsh).1
+  have hv := (hJ.ingest hx (hxS x (Obj.Contains.refl x)) hds hs0).release
+  simp only [f, hv.pending, List.length_nil, Family.retry, release_seen]
+  exact mem_seen_ingest hd ds
+
+/-- Processing an authentic envelope object holds its envelope, given that it is held if the
+object was seen before. -/
+theorem Inv.processHeld {L : Loc} (h : Inv it ph T R L) {o : Wire.Object pub1.n}
+    (ho : ObjGood it ph o) (hoS : ∀ x ∈ o.parts, x ∈ R.objs) {ds : List (Wire.Item pub1.n × Nat)}
+    (hds : ∀ i d, (i, d) ∈ ds → d = hash1 i) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4)
+    {P : Envelope pub1.n} (hm : o.msg = .data (.ac (.envelope P)))
+    (ha : Wire.authentic o (.envelope P)) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
+    ∃ τ, (P, τ) ∈ (Family.process L o ds).node.ac.envelopes :=
+  let H := h.processSH ho hoS hds hs0 hm ha hsh
+  H.1 (H.2 _ hm)
+
+theorem retry_transition (U : Loc) (r) (n : Nat) (hp : U.pending = []) :
+    Family.retry n (Family.transition U r) = Family.transition U r := by
+  cases n with
+  | zero => rfl
+  | succ k =>
+    unfold Family.retry
+    rw [show (Family.transition U r).pending = U.pending from rfl, hp]
+    rfl
+
+/-- Recording an own object: the seen log is that of processing it. -/
+theorem recordOwn_seen (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item pub1.n × Nat))
+    (hp : (Family.process L o ds).pending = []) :
+    (Family.recordOwn L o ds).seen = (Family.process L o ds).seen := by
+  classical
+  unfold Family.recordOwn
+  dsimp only
+  split
+  next e hmo =>
+    split
+    next => rw [retry_transition _ _ _ hp]; rfl
+    next => rfl
+  next => rfl
+
+theorem Inv.recordOwnSH {L : Loc} (h : Inv it ph T R L) {x : Wire.Object pub1.n}
+    (hx : ObjGood it ph x) (hxS : ∀ y ∈ x.parts, y ∈ R.objs) {ds : List (Wire.Item pub1.n × Nat)}
+    (hds : ∀ i d, (i, d) ∈ ds → d = hash1 i) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4)
+    {o : Wire.Object pub1.n} {P : Envelope pub1.n} (hm : o.msg = .data (.ac (.envelope P)))
+    (ha : Wire.authentic o (.envelope P)) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
+    o ∈ (Family.recordOwn L x ds).seen →
+      ∃ τ, (P, τ) ∈ (Family.recordOwn L x ds).node.ac.envelopes := by
+  have hU := h.process hx hxS hds hs0
+  rw [recordOwn_seen L x ds hU.pending]
+  intro hmem
+  obtain ⟨τ, hτ⟩ := (h.processSH hx hxS hds hs0 hm ha hsh).1 hmem
+  have hE : Inv it ph T {R with envReq := (P, τ) :: R.envReq} (Family.process L x ds) :=
+    { hU with
+      reqE := fun e' he' => by
+        rcases List.mem_cons.1 he' with rfl | he'
+        · exact hτ
+        · exact hU.reqE e' he' }
+  exact ⟨τ, (hE.recordOwnOf hx hs0).reqE _ List.mem_cons_self⟩
+
+end Held
+
 /-- Recording its own envelope, the node samples `B1`'s payload by time `4`. -/
 theorem recordOwn_env {R : Req} {L : Loc} (h : Inv it1 true 4 R L)
     (hR : (B1, (4 : Time)) ∈ R.blocks)
     {P : Envelope pub1.n} (hP : P.slot = 1 ∧ P.root = B1.root ∧ P.payload = B1.input)
     {cs : List (Wire.Object pub1.n)} (ho : ObjGood it1 true (oEnv P cs))
-    (hoS : ∀ x ∈ (oEnv P cs).parts, x ∈ R.objs) :
-    ∃ u ≤ (4 : Time), Inv it1 true 4 {R with obs := (obs1, u) :: R.obs}
+    (hoS : ∀ x ∈ (oEnv P cs).parts, x ∈ R.objs)
+    (hsh : oEnv P cs ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
+    ∃ u ≤ (4 : Time), Inv it1 true 4
+      {R with obs := (obs1, u) :: R.obs, envReq := (P4, 4) :: R.envReq}
       (Family.recordOwn L (oEnv P cs) (digests (P := P1) hash1 (oEnv P cs))) := by
   classical
   have hU := h.process ho hoS (digests_ok (oEnv P cs)) (fun h => by cases h)
   have hit := h.item rfl
+  have hauth : Wire.authentic (oEnv P cs) (.envelope P) := by
+    change (oEnv P cs).auth = _
+    rw [fin1_eq P.signer]; rfl
+  obtain ⟨τ, hτ⟩ := h.processHeld ho hoS (digests_ok (oEnv P cs)) (fun h => by cases h)
+    rfl hauth hsh
+  have h1 := (hU.envLe _ hτ).trans (le_of_eq hU.now)
+  have h2 := (hU.env _ hτ).2.2
+  obtain rfl : τ = 4 := le_antisymm h1 h2
+  have hP4 : P = P4 := by
+    obtain ⟨s, sl, r, d⟩ := P
+    obtain ⟨e1, e2, e3⟩ := hP
+    change sl = 1 at e1; change r = B1.root at e2; change d = B1.input at e3
+    subst e1 e2 e3
+    rw [show s = k0 from fin1_eq s]; rfl
+  have hτ' : (P4, (4 : Time)) ∈
+      (Family.process L (oEnv P cs) (digests (P := P1) hash1 (oEnv P cs))).node.ac.envelopes := by
+    generalize (Family.process L (oEnv P cs)
+      (digests (P := P1) hash1 (oEnv P cs))).node.ac.envelopes = E at hτ ⊢
+    rw [hP4] at hτ; exact hτ
+  replace hU := hU.addEnv hτ'
   unfold Family.recordOwn
   dsimp only
   rw [show Obj.msg (oEnv P cs) = .data (.ac (.envelope P)) from rfl]
@@ -222,9 +470,7 @@ theorem recordOwn_env {R : Req} {L : Loc} (h : Inv it1 true 4 R L)
   generalize Family.process L (oEnv P cs) (digests (P := P1) hash1 (oEnv P cs)) = U at hU
   have hcond : P.signer = L.key ∧ Wire.authentic (oEnv P cs) (.envelope P) ∧
       ∃ B u, (B, u) ∈ U.node.ac.blocks ∧ P.Binds B id := by
-    refine ⟨(fin1_eq _).trans (fin1_eq _).symm, ?_, B1, 4, hU.reqB _ hR, ?_⟩
-    · change (oEnv P cs).auth = _
-      rw [fin1_eq P.signer]; rfl
+    refine ⟨(fin1_eq _).trans (fin1_eq _).symm, hauth, B1, 4, hU.reqB _ hR, ?_⟩
     · refine ⟨(fin1_eq _).trans (fin1_eq _).symm, hP.1.trans hit.slot.symm, hP.2.1, ?_⟩
       change P.payload = it1.header.bid.digest
       rw [hit.bid, hP.2.2]; rfl
@@ -232,6 +478,12 @@ theorem recordOwn_env {R : Req} {L : Loc} (h : Inv it1 true 4 R L)
   have hA := hU.acCall (c := .message (.observation ⟨P.slot, P.root, P.payload⟩))
     (fun m hm => by cases hm; trivial) (fun hp => by cases hp) (fun B hB => by cases hB)
     (fun hp => by cases hp) (fun h => by cases h)
+    (fun o ho => by
+      cases ho; refine ⟨?_, le_of_eq hU.now.symm⟩
+      change (⟨P.slot,P.root,P.payload⟩ : PayloadId) = ⟨B1.slot,B1.root,it1.header.bid.digest⟩
+      rw [hP.1, hP.2.1, hP.2.2, hit.bid]
+      exact congrArg (fun s => (⟨s,B1.root,B1.input⟩ : PayloadId)) hit.slot.symm)
+    (fun P hP => by cases hP)
   obtain ⟨u, hu, hu'⟩ := obs_step (sp := Family.params U) U.key U.node.ac (Node.frame U.node) U.time
     ⟨P.slot, P.root, P.payload⟩
   have hob : (⟨P.slot, P.root, P.payload⟩ : SampleObs) = obs1 := by
@@ -241,6 +493,6 @@ theorem recordOwn_env {R : Req} {L : Loc} (h : Inv it1 true 4 R L)
     · exact (hU.obsT _ hu').trans (le_of_eq hU.now)
     · exact le_of_eq hU.now
   · rw [← hob]
-    exact hA.addObs hu
+    exact (hA.addObs hu).retry
 
 end Consensus.EpbsGoldilocks.Singleton

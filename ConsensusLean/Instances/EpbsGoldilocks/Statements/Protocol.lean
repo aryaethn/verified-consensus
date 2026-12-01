@@ -67,32 +67,31 @@ def OnChain (r : (epbsSystem ep V).Run) (o : Output) (v : V) (t : Time)
 
 variable {ep} {r : (epbsSystem ep V).Run}
 
-/-- R starts only once the reader accepts this beacon. An early beacon keeps the original
-strict deadline; a late beacon gets one delay from acceptance. An old sample suffices. -/
+/-- R starts when the reader holds the binding envelope, even without the beacon. An early
+envelope keeps the original strict deadline; a late one gets one delay. An old sample suffices. -/
 def ServiceR (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) : Prop :=
   (∀ v B (P : Envelope (Fintype.card V)) o t, r.2.point.HonestAt v t → r.2.key P.signer = v →
     P.Binds B id → r.2.releases v o t → o.msg = .data (.ac (.envelope P)) →
     Wire.authentic o (.envelope P) → avail (payloadId B) t) ∧
   (∀ b t u, avail b t → t ≤ u → u ≤ r.2.point.horizon → avail b u) ∧
-  ∀ B s₀ t v w, avail (payloadId B) t → 0 ≤ w →
+  ∀ B (P : Envelope (Fintype.card V)) e₀ t v w, P.Binds B id → avail (payloadId B) t → 0 ≤ w →
     let b := payloadId B
-    let blocks := (Reads.atCut r v r.2.events.length).node.ac.blocks
-    (B, s₀) ∈ blocks → (∀ τ, (B, τ) ∈ blocks → s₀ ≤ τ) →
+    let envelopes := (Reads.atCut r v r.2.events.length).node.ac.envelopes
+    (P, e₀) ∈ envelopes → (∀ τ, (P, τ) ∈ envelopes → e₀ ≤ τ) →
     let a := max t w
-    let d := if s₀ < a+r.1.ΔAC then a+r.1.ΔAC else s₀+r.1.ΔAC
+    let d := if e₀ < a+r.1.ΔAC then a+r.1.ΔAC else e₀+r.1.ΔAC
     d ≤ r.2.horizon → r.2.point.HonestAt v d → r.2.point.AwakeOnClosed v w d →
       ∃ i ≤ r.2.events.length, let z := r.2.cutTime i
-        max a s₀ ≤ z ∧ z < d ∧ (B, s₀) ∈ (Reads.atCut r v i).node.ac.blocks ∧
+        max a e₀ ≤ z ∧ z < d ∧ (P, e₀) ∈ (Reads.atCut r v i).node.ac.envelopes ∧
           ∃ receipt ≤ z, (b, receipt) ∈ Reads.samples (Reads.atCut r v i).node.ac
 
-/-- Majority of actual extending signatures, stock three-quarters of the assigned committee,
-or a strict direct self-build majority certifies availability of the indicated payload. -/
+/-- Majority of actual extending signatures or a strict direct self-build majority certifies
+availability of the indicated payload. -/
 def HeadOracle (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) : Prop :=
   ∀ v i, i < r.2.events.length → ∀ q ∈ Reads.talliesAt r v i, r.2.point.HonestAt v q.time →
     ∀ B ∈ q.frame.tree,
-      let n := (r.2.sel (.c1 q.slot)).card
       let a := (Confirmation.actual q.frame q.heads ⟨B.root,.full⟩).card
-      (q.heads.participants.card < 2*a ∨ (0 < n ∧ 3*n ≤ 4*a) ∨
+      (q.heads.participants.card < 2*a ∨
         (B.proposer = B.acPayload.bid.builder ∧ B.slot = q.slot ∧
           q.heads.participants.card < 2*q.heads.score (· = ⟨B.root,.full⟩))) →
         avail (payloadId B) q.time
@@ -104,10 +103,18 @@ def PtcOracle (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) 
       p.participants.card < 2*p.score (· = ⟨B.root, B.acPayload.bid.digest, true⟩) →
       avail (payloadId B) q.time
 
-/-- The availability predicate is external to the family and must satisfy all three clauses. -/
+/-- The negligible-sampling-error idealisation: an honest node's successful local sample implies
+the payload is available at the receipt time, including observations held at the final cut.
+`Wire.authentic` accepts unsigned observations, including adversarial deliveries; the assumption
+excludes injections that make an honest reader hold a sample of an unavailable payload. -/
+def SampleSound (r : (epbsSystem ep V).Run) (avail : PayloadId → Time → Prop) : Prop :=
+  ∀ v i, i ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime i) →
+    ∀ b τ, (b, τ) ∈ Reads.samples (Reads.atCut r v i).node.ac → avail b τ
+
+/-- External availability satisfies both tally oracles, service and sample soundness. -/
 def Admissible (ep : EpbsParams) (r : (epbsSystem ep V).Run)
     (avail : PayloadId → Time → Prop) : Prop :=
-  PtcOracle r avail ∧ HeadOracle r avail ∧ ServiceR r avail
+  PtcOracle r avail ∧ HeadOracle r avail ∧ ServiceR r avail ∧ SampleSound r avail
 
 /-- Honest awake read at a represented time (finite executions need not reach every deadline). -/
 def HonestRead (r : (epbsSystem ep V).Run) (v : V) (t : Time) : Prop :=
@@ -238,8 +245,7 @@ def OracleBoundedPtcImmunity : Prop := EpbsGoldilocksCorrect (V := V) ep ∧
 /-- G5(a). `confirmedFull` is prefix membership, not equality with the tip. -/
 def ConfirmedFullAncestorsAvailable : Prop := ∀ r avail,
   (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → Admissible ep r avail →
-  (∀ s : Nat, 4*r.1.ΔAC*s ≤ r.2.horizon → HeadFaultBound ep r s 2 r.2.horizon) →
-    ∀ v t b, HonestRead r v t → OnChain ep r .confirmed v t b .full → avail (payloadId b) t
+  ∀ v t b, HonestRead r v t → OnChain ep r .confirmed v t b .full → avail (payloadId b) t
 
 /-- G5(b), direct split. Self and external use different actual signed evidence. -/
 def NextProposalFullAvailable : Prop := ∀ r avail,

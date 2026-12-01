@@ -126,10 +126,10 @@ noncomputable def beacon (x : Node) : Beacon sp.n :=
   if h : ∃ B ∈ Φ.tree, B.root = x.root then h.choose else Φ.F
 
 /-- A binding path must end in a viable head. At a viable tip EMPTY is available; FULL
-additionally needs the matching envelope. -/
+additionally needs the matching envelope and local sample. -/
 def domain (S : Set (Beacon sp.n)) (x : Node) : Prop :=
   ∃ B ∈ Φ.viableTree S, B.root = x.root ∧
-    (x.status = .pending ∨ ((x.status = .full → FullHeld A.holds id B) ∧
+    (x.status = .pending ∨ ((x.status = .full → ReadyPayload B A.holds A.sampled id) ∧
       (B ∈ Φ.viableHeads ∨ ∃ C ∈ Φ.viableTree S, ChildBinds B C x.status)))
 
 noncomputable def live : List Lock := by

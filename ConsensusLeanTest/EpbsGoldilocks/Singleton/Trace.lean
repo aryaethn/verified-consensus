@@ -24,6 +24,7 @@ theorem Inv.clock {ph : Bool} {L : Loc} (h : Inv it ph T R L) {t : Time} (hT : T
     time := ht
     relay := fun _ ho => absurd ho List.not_mem_nil
     obsT := fun e he => (h.obsT e he).trans (h.now ▸ hT)
+    envLe := fun e he => (h.envLe e he).trans (h.now ▸ hT)
     syncR := fun _ ho => absurd ho List.not_mem_nil }
 
 theorem Inv.gossip {ph : Bool} {L : Loc} (h : Inv it ph T R L) {t : Time} :
@@ -106,10 +107,14 @@ theorem inv_init : Inv it1 false 0 (Rs R0 (run1.initWorld 0).seen) (run1.initWor
   outbox _ he := absurd he List.not_mem_nil
   rt := rfl
   obsT _ he := absurd he List.not_mem_nil
+  obs _ he := absurd he List.not_mem_nil
+  env _ he := absurd he List.not_mem_nil
+  envLe _ he := absurd he List.not_mem_nil
   released0 _ := rfl
   reqFix _ he := absurd he List.not_mem_nil
   reqB _ he := absurd he List.not_mem_nil
   reqO _ he := absurd he List.not_mem_nil
+  reqE _ he := absurd he List.not_mem_nil
   syncS _ he := absurd he List.not_mem_nil
   syncR _ he := absurd he List.not_mem_nil
   syncO _ he := absurd he List.not_mem_nil

@@ -55,4 +55,31 @@ theorem released_good : ∀ i < 6, ∀ o ∈ run1.releasesAt i, ObjGood it1 (dec
   · exact hg4 o ho
   · exact hg5 o ho
 
+/-- The node holds its own envelope `P4`, first received at time `4`, at the cut after the tick
+of time `4` and at the final cut; every envelope it holds at the final cut is `P4`, stamped from
+time `4`. -/
+theorem run1_envelopeReceipts :
+    (P4, (4 : Time)) ∈ (Reads.atCut R1 0 5).node.ac.envelopes ∧
+    (P4, (4 : Time)) ∈ (Reads.atCut R1 0 R1.2.events.length).node.ac.envelopes ∧
+    ∀ P τ, (P, τ) ∈ (Reads.atCut R1 0 R1.2.events.length).node.ac.envelopes → P = P4 ∧ 4 ≤ τ := by
+  obtain ⟨u, -, P, cs, cs', -, h5, h6, -⟩ := run_facts
+  have hit := h6.item rfl
+  have key : ∀ P τ, (P, τ) ∈ (run1.stateBefore 6 0).st.node.ac.envelopes → P = P4 ∧ 4 ≤ τ := by
+    intro P τ hm
+    obtain ⟨-, hb, h4⟩ := h6.env _ hm
+    refine ⟨?_, h4⟩
+    obtain ⟨s, sl, r, d⟩ := P
+    obtain ⟨-, e1, e2, e3⟩ := hb
+    change sl = it1.slot at e1
+    change r = B1.root at e2
+    change d = it1.header.bid.digest at e3
+    rw [hit.slot] at e1
+    rw [hit.bid] at e3
+    subst e1 e2 e3
+    rw [show s = k0 from fin1_eq s]
+    rfl
+  have e : R1.2.events.length = 6 := evs_length
+  rw [e]
+  exact ⟨h5.reqE _ List.mem_cons_self, h6.reqE _ List.mem_cons_self, key⟩
+
 end Consensus.EpbsGoldilocks.Singleton

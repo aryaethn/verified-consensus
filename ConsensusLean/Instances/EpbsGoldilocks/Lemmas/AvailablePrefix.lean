@@ -97,22 +97,6 @@ theorem available_of_regular_tally (hOracle : HeadOracle r avail)
   hOracle v i hi q hq hHonest B hB <| Or.inl <|
     Confirmation.actual_majority_of_getConfirmation hConfirmed hResolved hAncestor
 
-/-- The optimistic source of G5(a), at the recorded optimistic read and with its actual
-assigned committee size. -/
-theorem available_of_optimistic_tally (hOracle : HeadOracle r avail)
-    (hi : i < r.2.events.length) (hq : q ∈ Reads.talliesAt r v i)
-    (hHonest : r.2.point.HonestAt v q.time) {x : Node}
-    (hn : 0 < (Fintype.card V)) {joined : Prop} {veto : Node → Prop}
-    (hConfirmed : Confirmation.optimisticSelect (clock ep (Model.pubOf r.1) hn)
-      q.frame q.time joined veto q.heads = some x)
-    (hSeats : (clock ep (Model.pubOf r.1) hn).committeeSize = (r.2.sel (.c1 q.slot)).card)
-    (hPos : 0 < (r.2.sel (.c1 q.slot)).card)
-    {B : Beacon (Fintype.card V)} (hB : B ∈ q.frame.tree)
-    (hAncestor : Extends q.frame ⟨B.root, .full⟩ x) : avail (payloadId B) q.time := by
-  refine hOracle v i hi q hq hHonest B hB (Or.inr (Or.inl ⟨hPos, ?_⟩))
-  rw [← hSeats]
-  exact Confirmation.actual_quorum_of_optimisticSelect hConfirmed hAncestor
-
 /-- The direct source of G5(b): in a proposal tally for the origin batch, a self-build
 uses the HEAD oracle and an external build uses the PTC oracle. No PTC honesty bound is needed. -/
 theorem available_of_direct_split (hHead : HeadOracle r avail) (hPtc : PtcOracle r avail)
@@ -125,7 +109,7 @@ theorem available_of_direct_split (hHead : HeadOracle r avail) (hPtc : PtcOracle
   unfold directMajority at h
   split at h
   · rename_i hSelf
-    exact hHead v i hi q hq hHonest B hB (Or.inr (Or.inr ⟨hSelf.symm, hSlot, h⟩))
+    exact hHead v i hi q hq hHonest B hB (Or.inr ⟨hSelf.symm, hSlot, h⟩)
   · exact hPtc v i hi q hq hHonest p hView B hB hSlot h
 
 end Consensus.EpbsGoldilocks

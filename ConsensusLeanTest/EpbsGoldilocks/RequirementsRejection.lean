@@ -165,8 +165,7 @@ theorem reqHeads_clean_rejection : ¬ ac1.ReqHeads := by
       apply ite_eq_right
       intro h
       obtain ⟨C, _, hc⟩ := h.1.1
-      have hh : FullHeld A.holds id C := (hc.2.resolve_left (by decide)).1 rfl
-      obtain ⟨E, ⟨t, ht⟩, _⟩ := hh
+      obtain ⟨E, ⟨t, ht⟩, _, _⟩ := (hc.2.resolve_left (by decide)).1 rfl
       rw [show A.envelopes = [] from hread.2.1] at ht
       exact List.not_mem_nil ht
     cases fuel <;> simp only [headWalk, hc]

@@ -155,7 +155,7 @@ def missingDependency (L : Local ep p) (o : Object p.n) : Prop :=
   ∃ i, o.msg = .item i ∧ match L.node.fg.blocks (parentRoot ep.genesisRoot i.parent) with
     | none => True
     | some P => i.header.parentPayload = some P.acPayload.bid.digest ∧
-        ¬ FullHeld L.node.ac.holds id P
+        ¬ ReadyPayload P L.node.ac.holds L.node.ac.sampled id
 
 open Classical in
 noncomputable def ingest (L : Local ep p) (o : Object p.n)
@@ -253,8 +253,9 @@ noncomputable def recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p
   | .data (.ac (.envelope e)) =>
     if e.signer = L.key ∧ authentic o (.envelope e) ∧
         (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id) then
-      transition U (Goldilocks.Node.onMessage U.key U.node U.time
-        (.observation ⟨e.slot,e.root,e.payload⟩)) else U
+      let V := transition U (Goldilocks.Node.onMessage U.key U.node U.time
+        (.observation ⟨e.slot,e.root,e.payload⟩))
+      retry V.pending.length V else U
   | _ => U
 
 open Classical in

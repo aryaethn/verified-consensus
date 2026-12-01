@@ -59,19 +59,20 @@ need not execute a local duty. G3 tests uniqueness against those same signed pro
 Quantify over every availability predicate on payload identifiers and times satisfying
 the following conditions. Honest release implies availability then. Availability persists
 to the execution horizon, even after finalization. If the payload is available at $t$ and
-the reader first accepted its beacon at $s_0$, put $a=\max(t,w)$. The deadline is
-$d=a+\Delta$ if $s_0<a+\Delta$, otherwise $d=s_0+\Delta$. If $d$ is represented and
-the reader remains honest and awake on $[w,d]$, some read at $\max(a,s_0)\le z<d$
-holds the beacon and sample. The sample may already have been held; a later event at
-the same timestamp cannot supply an earlier read. No accepted beacon means no deadline.
+the reader first held its authentic binding envelope at $e_0$, put $a=\max(t,w)$. The deadline is
+$d=a+\Delta$ if $e_0<a+\Delta$, otherwise $d=e_0+\Delta$. If $d$ is represented and
+the reader remains honest and awake on $[w,d]$, some read at $\max(a,e_0)\le z<d$
+holds that envelope and the matching sample. Beacon admission is not required. The sample may
+already have been held; a later event at the same timestamp cannot supply an earlier read.
+We assume the negligible-sampling-error idealisation: an honest node's successful local sample
+implies the payload is available at its receipt time. This applies at every represented cut,
+including the final cut.
 The honest builder records its own sample on release. Tick precedes same-time receipts;
 early HEAD waits for the sample; pending at timeout is failure.
 In each prescribed view, strict majority of all distinct counted participants giving
 actual positive evidence implies reconstructibility at the read. Include conflicts,
 NO and other roots in the denominator. HEAD covers each FULL ancestor of the actual
-extending targets. The same implication holds when at least three quarters of the
-assigned HEAD committee actually sign extending targets, including headers implicitly
-binding a FULL ancestor. Wildcard credit is not a signature.
+extending targets. Wildcard credit is not a signature.
 
 \paragraph{G4(a): EpbsGoldilocksCorrect.}
 The direct L1 family meets L0 correctness on service- and oracle-admissible executions,
@@ -110,9 +111,10 @@ leaves the FG projection, confirmed block and head unchanged. This is not equali
 of chosen external statuses across different PTC inputs.
 
 \paragraph{G5(a): ConfirmedFullAncestorsAvailable.}
-With the per-ancestor oracle and committee bound, every FULL edge on every honest
-confirmed prefix is reconstructible at the read, not only the tip. This includes
-regular and optimistic confirmation, implicit header edges and carried locks.
+Every FULL edge on an honest confirmed prefix is reconstructible at the read, not only the tip.
+For a strict ancestor, the reader admitted a child binding it FULL; a FULL head or live anchor
+must pass the local FULL domain check. Both require the reader's own matching sample, so sample
+soundness and persistence give availability without a committee or FG fault bound.
 A finalized root does not imply its own payload status.
 
 \paragraph{G5(b): NextProposalFullAvailable; LaterProposalRejectsUnavailableFull.}

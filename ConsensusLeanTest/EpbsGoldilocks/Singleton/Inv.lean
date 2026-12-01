@@ -12,8 +12,8 @@ for the proposed item `it` with beacon `blk it`. Its AC state is `Clean` with th
 `FOK` (frames hold genesis and, from time `4`, `blk it`, which binds genesis EMPTY); its FG store is
 the initial one or holds exactly genesis and `blk it`; its AC blocks are genesis at `0` and
 `blk it` from `4`; no lock exists before the proposal; nothing is pending; and every object it
-has seen, relays or queues is `ObjGood`: clean AC messages, envelopes only for `blk it` after the
-proposal, FG attestations only after it, and no item but `it`. Every handler and duty keeps
+has seen, relays or queues is `ObjGood`: clean AC messages, envelopes only binding `blk it` after
+the proposal, FG attestations only after it, and no item but `it`. Every handler and duty keeps
 `Inv` (`Inv.ingest`, `Inv.release`, `Inv.process`, `Inv.recordOwn`, `Inv.act_*`). -/
 
 namespace Consensus.EpbsGoldilocks.Singleton
@@ -86,6 +86,7 @@ theorem fok_store1 (hpp : it.header.parentPayload = none) {st : Store sp1.toPara
 
 end Block
 
+
 /-! ## Good objects -/
 
 section Good
@@ -95,7 +96,8 @@ variable (it : Wire.Item pub1.n)
 /-- A message the node may see in phase `ph`. -/
 def MsgGood (ph : Bool) : Model.Msg (Wire.Item pub1.n) (Wire.Body pub1.n) → Prop
   | .data (.ac m) => GoodMsg 0 m ∧ (∀ P, m = .envelope P → ph = true ∧ P.root = (blk it).root) ∧
-      (ph = false → ∀ v, m = .head v → v.slot = 0)
+      (∀ o, m ≠ .observation o) ∧ (ph = false → ∀ v, m = .head v → v.slot = 0) ∧
+      ∀ P, m = .envelope P → P.Binds (blk it) id
   | .data (.fg _) => ph = true
   | .data .forwarded => True
   | .item i => ph = true ∧ i = it
@@ -112,11 +114,13 @@ structure ItemOK (it : Wire.Item pub1.n) : Prop where
   ptc : ∀ w ∈ it.header.payloads.held, GoodPtc 0 w
   bid : it.header.bid = ⟨1, k0, it.input, 0⟩
 
-/-- What a node state must still contain (blocks and observations recorded so far), and the
-objects its seen log, relay and queue may reference (at the engine: the closure of its log). -/
+/-- What a node state must still contain (blocks, observations and envelopes recorded so far),
+and the objects its seen log, relay and queue may reference (at the engine: the closure of its
+log). -/
 structure Req where
   blocks : List (Blk × Time) := []
   obs : List (SampleObs × Time) := []
+  envReq : List (Envelope pub1.n × Time) := []
   objs : Set (Wire.Object pub1.n) := Set.univ
 
 /-- The node invariant. -/
@@ -136,10 +140,14 @@ structure Inv (ph : Bool) (T : Time) (R : Req) (L : Loc) : Prop where
   outbox : ∀ c ∈ L.outbox, MsgGood it ph c.1 ∧ ∀ o ∈ c.2, ObjGood it ph o
   rt : L.node.ac.restartTime = ⊥
   obsT : ∀ e ∈ L.node.ac.observations, e.2 ≤ L.time
+  obs : ∀ e ∈ L.node.ac.observations, e.1 = payloadId (blk it) ∧ 4 ≤ e.2
+  env : ∀ e ∈ L.node.ac.envelopes, ph = true ∧ e.1.Binds (blk it) id ∧ 4 ≤ e.2
+  envLe : ∀ e ∈ L.node.ac.envelopes, e.2 ≤ L.time
   released0 : ph = false → L.released = []
   reqFix : ∀ e ∈ R.blocks, eraseBlock e.1 = e.1
   reqB : ∀ e ∈ R.blocks, e ∈ L.node.ac.blocks
   reqO : ∀ e ∈ R.obs, e ∈ L.node.ac.observations
+  reqE : ∀ e ∈ R.envReq, e ∈ L.node.ac.envelopes
   syncS : ∀ o ∈ L.seen, o ∈ R.objs
   syncR : ∀ o ∈ L.relay, o ∈ R.objs
   syncO : ∀ c ∈ L.outbox, ∀ o ∈ c.2, o ∈ R.objs

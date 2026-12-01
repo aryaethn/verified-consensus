@@ -95,10 +95,8 @@ theorem headOracle_of : HeadOracle R1 avail := by
     exfalso
     have ha : (Confirmation.actual q.frame q.heads ⟨G1.root, .full⟩).card = 0 := actual_genesis hok
     have hs : q.heads.score (· = ⟨G1.root, .full⟩) = 0 := score_genesis hok
-    have hn : (run1.sel (.c1 q.slot)).card = 1 := card_c1 _
-    rcases hc with hc | ⟨-, hc⟩ | ⟨-, -, hc⟩
+    rcases hc with hc | ⟨-, -, hc⟩
     · rw [ha] at hc; omega
-    · rw [ha, hn] at hc; omega
     · rw [hs] at hc; omega
   · obtain ⟨rfl, ht⟩ := hok.frame.2.2 B hB h0
     exact fun _ => havail _ ht
@@ -142,37 +140,31 @@ theorem released_envelope {b : PayloadId} {t : Time} (h : releasedAvail R1 b t) 
   simp only [decide_eq_true_eq] at hph
   exact_mod_cast hph
 
-/-- The service clause, given the node's record of its block and sample at the tick of time `4`. -/
+/-- The envelope-triggered service clause. Only the time-4 receipt can have a represented
+deadline, and the cut after that tick already holds both the envelope and the matching sample. -/
 theorem serviceR3_of {avail : PayloadId → Time → Prop}
     (hav : ∀ b t, avail b t → releasedAvail R1 b t)
-    (hblk : (blk it1, (4 : Time)) ∈ (Reads.atCut R1 0 5).node.ac.blocks)
-    (hobs : ∃ u ≤ (4 : Time), (payloadId (blk it1), u) ∈
+    (henv : (P4, (4 : Time)) ∈ (Reads.atCut R1 0 5).node.ac.envelopes)
+    (hall : ∀ P τ, (P, τ) ∈ (Reads.atCut R1 0 R1.2.events.length).node.ac.envelopes →
+      P = P4 ∧ 4 ≤ τ)
+    (hobs : ∃ u ≤ (4 : Time), (obs1, u) ∈
       Reads.samples (Reads.atCut R1 0 5).node.ac) :
-    ∀ B s₀ t v w, avail (payloadId B) t → 0 ≤ w →
+    ∀ B (P : Envelope pub1.n) s₀ t v w, P.Binds B id → avail (payloadId B) t → 0 ≤ w →
       let b := payloadId B
-      let blocks := (Reads.atCut R1 v R1.2.events.length).node.ac.blocks
-      (B, s₀) ∈ blocks → (∀ τ, (B, τ) ∈ blocks → s₀ ≤ τ) →
+      let envs := (Reads.atCut R1 v R1.2.events.length).node.ac.envelopes
+      (P, s₀) ∈ envs → (∀ τ, (P, τ) ∈ envs → s₀ ≤ τ) →
       let a := max t w
       let d := if s₀ < a + R1.1.ΔAC then a + R1.1.ΔAC else s₀ + R1.1.ΔAC
       d ≤ R1.2.horizon → R1.2.point.HonestAt v d → R1.2.point.AwakeOnClosed v w d →
         ∃ i ≤ R1.2.events.length, let z := R1.2.cutTime i
-          max a s₀ ≤ z ∧ z < d ∧ (B, s₀) ∈ (Reads.atCut R1 v i).node.ac.blocks ∧
+          max a s₀ ≤ z ∧ z < d ∧ (P, s₀) ∈ (Reads.atCut R1 v i).node.ac.envelopes ∧
             ∃ receipt ≤ z, (b, receipt) ∈ Reads.samples (Reads.atCut R1 v i).node.ac := by
   dsimp only
-  intro B s₀ t v w hb _ hB _ hd _ _
+  intro B P s₀ t v w hbind hb _ hP _ hd _ _
   obtain rfl := v1_eq v
-  obtain ⟨P, hP, hroot, ht⟩ := released_envelope (hav _ _ hb)
-  have hBr : B.root = (blk it1).root := by
-    have := congrArg PayloadId.root hP; simp only [payloadId] at this; rw [this, hroot]
-  obtain ⟨_, -, _, _, _, -, -, h6, -⟩ := run_facts
-  have hB' : (B, s₀) ∈ (run1.stateBefore 6 0).st.node.ac.blocks := by
-    have e : run1.events.length = 6 := evs_length
-    change (B, s₀) ∈ (run1.stateBefore run1.events.length 0).st.node.ac.blocks at hB
-    rw [e] at hB; exact hB
-  obtain ⟨rfl, hs₀⟩ : B = blk it1 ∧ 4 ≤ s₀ := by
-    rcases h6.blocks _ hB' with h' | ⟨-, h1, h2⟩
-    · cases h'; exact absurd hBr.symm (blk_root_ne it1)
-    · exact ⟨h1, h2⟩
+  obtain ⟨_, _, _, ht⟩ := released_envelope (hav _ _ hb)
+  obtain ⟨rfl, hs₀⟩ := hall P s₀ hP
+  have hId : payloadId B = obs1 := payloadId_of_binds hbind
   change (if s₀ < max t w + 1 then max t w + 1 else s₀ + 1) ≤ 5 at hd
   have hw : 4 ≤ max t w := le_trans ht (le_max_left _ _)
   have ha4 : max t w = 4 ∧ s₀ = 4 := by
@@ -191,8 +183,8 @@ theorem serviceR3_of {avail : PayloadId → Time → Prop}
   change max (max t w) s₀ ≤ R1.2.cutTime 5 ∧
     R1.2.cutTime 5 < (if s₀ < max t w + 1 then max t w + 1 else s₀ + 1) ∧ _
   rw [hz, ha4.1, ha4.2]
-  refine ⟨le_of_eq (max_self _), by decide, hblk, ?_⟩
+  refine ⟨le_of_eq (max_self _), by decide, henv, ?_⟩
   obtain ⟨u, hu, hmem⟩ := hobs
-  exact ⟨u, hu, hmem⟩
+  exact ⟨u, hu, hId ▸ hmem⟩
 
 end Consensus.EpbsGoldilocks.Singleton

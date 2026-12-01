@@ -21,7 +21,9 @@ theorem Inv.setAC {ph : Bool} {L : Loc} (h : Inv it ph T R L) {A : State sp1.n}
     (hc : Clean 0 (FOK (blk it)) A)
     (hb : ∀ e ∈ A.blocks, e = (G1, 0) ∨ (ph = true ∧ e.1 = blk it ∧ 4 ≤ e.2))
     (hl : ph = false → A.locks = []) (hv : ph = false → ∀ e ∈ A.heads, e.1.slot = 0)
-    (hk : ObsKeep L.time L.node.ac A) (hr : ∀ e ∈ R.blocks, e ∈ A.blocks) :
+    (hk : ObsKeep L.time L.node.ac A) (hr : ∀ e ∈ R.blocks, e ∈ A.blocks)
+    (hob : ObsFrom (fun _ => False) L.node.ac A) (hen : EnvFrom (fun _ => False) L.time L.node.ac A)
+    (hek : EnvKeep L.node.ac A) :
     Inv it ph T R {L with node := {L.node with ac := A}} :=
   { h with
     clean := hc
@@ -30,8 +32,12 @@ theorem Inv.setAC {ph : Bool} {L : Loc} (h : Inv it ph T R L) {A : State sp1.n}
     votes0 := hv
     rt := hk.1.trans h.rt
     obsT := fun e he => (hk.2.2 e he).elim (h.obsT e) le_of_eq
+    obs := fun e he => (hob e he).elim (h.obs e) False.elim
+    env := fun e he => (hen e he).elim (h.env e) fun hx => hx.1.elim
+    envLe := fun e he => (hen e he).elim (h.envLe e) fun hx => hx.1.elim
     reqB := hr
-    reqO := fun e he => hk.2.1 e (h.reqO e he) }
+    reqO := fun e he => hk.2.1 e (h.reqO e he)
+    reqE := fun e he => hek e (h.reqE e he) }
 
 /-- The proposal duty's AC result. -/
 noncomputable abbrev propRes (L : Loc) :=
@@ -78,6 +84,9 @@ theorem Inv.act_propose {L : Loc} {s : Nat} (h : Inv (itemOf L s) true T R L) :
   have hN := h.setAC hp.1 (by rw [blocks_proposal]; exact h.erase) (by simp) (by simp)
     (obsKeep_step L.key L.node.ac (Node.frame L.node) L.time .proposal (fun h => by cases h))
     (fun e he => by rw [blocks_proposal]; exact h.reqB_erase e he)
+    ((obsFrom_step L.key L.node.ac (Node.frame L.node) L.time .proposal).mono (by rintro _ ⟨⟩))
+    ((envFrom_step L.key L.node.ac (Node.frame L.node) L.time .proposal).mono (by rintro _ ⟨⟩))
+    (envKeep_step L.key L.node.ac (Node.frame L.node) L.time .proposal)
   simp only [Family.act]
   split
   · exact ⟨hN, by simp [OutGood]⟩

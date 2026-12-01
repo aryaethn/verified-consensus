@@ -55,7 +55,7 @@ positive needs an unambiguous resolved ballot on the exact target.
 \section{Fork choice}
 Start at the justified refined anchor, keep any already crossed edge, and
 split a reached beacon before descending into binding children. At $s+1$,
-choose FULL only if viable, its exact verified envelope is held, and direct
+choose FULL only if viable, its exact verified envelope and matching local sample are held, and direct
 positives strictly exceed half the counted participants. Use C1 votes on
 $(B,\mathrm{FULL})$ for self-builds and PTC YES on $(s,B,h)$ otherwise.
 Tie, silence, or missing envelope gives EMPTY, which needs no quorum. From
@@ -130,11 +130,15 @@ PTC scratch-unlocks slots strictly older than its current HEAD batch. Votes
 and releases forward held signed objects, including the block and dependencies.
 Before marking an item seen or admitting it to the FG store and AC frame, wait
 for its parent. If the item binds that parent FULL, also wait for the parent's
-exact builder-signed envelope (matching slot, root and payload digest). No sample
-is needed for admission. A wrong digest is invalid, not a missing dependency.
+exact builder-signed envelope (matching slot, root and payload digest) and local sample.
+Every FULL domain entry, including a childless head or live anchor, needs both as well.
+A wrong digest is invalid, not a missing dependency.
 Process carried dependencies before the enclosing item. After each object,
 retry newly unblocked items in queue order, including descendants unblocked by
-those retries, without waiting for redelivery. Each consumed duty tally
+those retries, without waiting for redelivery. Retry also after recording the builder's own sample.
+Sampling service starts at local receipt of the binding envelope, not beacon admission.
+We assume the negligible-sampling-error idealisation: an honest node's successful local sample
+implies the payload is available at its receipt time. Each consumed duty tally
 records its frame, time, batch, and ballots; a HEAD emission also records its
 target in that frame. A walk records its scratch anchor and exact domain,
 including whether each FULL is locally held. These observations never supply consensus inputs.
