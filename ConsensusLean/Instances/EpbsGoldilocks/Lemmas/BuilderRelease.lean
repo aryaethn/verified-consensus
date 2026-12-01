@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Economics
 public import ConsensusLean.Lemmas.Model.Candidates
 public import ConsensusLean.Lemmas.Model.Credentials
@@ -1256,8 +1257,10 @@ private theorem release_covers_of_slot_le {L : Local ep p} {B : Beacon p.n} {sea
   have hslot' : B.slot = (params L).slot L.time := (hslot ▸ hheads e he').antisymm hs
   exact release_covers hb hp (fun _ => hB) hslot' hn
 
+open Classical in
 private theorem retry_preserves_checked {Q C : Local ep p → Prop} (k : Nat) (L : Local ep p)
-    (hstep : ∀ U o ds pending, Q U → Q (Family.ingest {U with pending := pending} o ds))
+    (hstep : ∀ U e, e ∈ U.pending → Q U →
+      Q (Family.ingest { U with pending := U.pending.erase e } e.1 e.2))
     (hcheck : ∀ U, Q U → Q (Family.release U) ∧ C (Family.release U))
     (hQ : Q L) (hC : C L) : Q (Family.retry k L) ∧ C (Family.retry k L) := by
   induction k generalizing L with
@@ -1266,22 +1269,26 @@ private theorem retry_preserves_checked {Q C : Local ep p → Prop} (k : Nat) (L
     rw [Family.retry]
     split
     · exact ⟨hQ, hC⟩
-    · obtain ⟨hQ', hC'⟩ := hcheck _ (hstep _ _ _ _ hQ)
+    · rename_i e he
+      obtain ⟨hQ', hC'⟩ := hcheck _ (hstep _ e (List.mem_of_find?_eq_some he) hQ)
       exact ih _ hQ' hC'
 
+open Classical in
 private theorem process_checks_after_last_part {Q C : Local ep p → Prop}
     (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat))
-    (hstep : ∀ U x ds pending, Q U → Q (Family.ingest {U with pending := pending} x ds))
+    (hretry : ∀ U e, e ∈ U.pending → Q U →
+      Q (Family.ingest { U with pending := U.pending.erase e } e.1 e.2))
+    (hingest : ∀ U x, x ∈ o.parts → Q U → Q (Family.ingest U x ds))
     (hcheck : ∀ U, Q U → Q (Family.release U) ∧ C (Family.release U))
     (hQ : Q L) : Q (Family.process L o ds) ∧ C (Family.process L o ds) := by
   have hpart : o.parts.reverse ≠ [] := by
     cases o
     simp [Obj.parts]
-  have onPart (U : Local ep p) (x : Object p.n) (h : Q U) :
+  have onPart (U : Local ep p) (x : Object p.n) (hx : x ∈ o.parts) (h : Q U) :
       let W := Family.release (Family.ingest U x ds)
       Q (Family.retry W.pending.length W) ∧ C (Family.retry W.pending.length W) := by
-    obtain ⟨hQ', hC'⟩ := hcheck _ (hstep U x ds U.pending h)
-    exact retry_preserves_checked _ _ hstep hcheck hQ' hC'
+    obtain ⟨hQ', hC'⟩ := hcheck _ (hingest U x hx h)
+    exact retry_preserves_checked _ _ hretry hcheck hQ' hC'
   unfold Family.process
   generalize he : o.parts.reverse = xs at hpart ⊢
   cases xs with
@@ -1289,8 +1296,8 @@ private theorem process_checks_after_last_part {Q C : Local ep p → Prop}
   | cons x xs =>
     rw [List.foldl_cons]
     apply List.foldlRecOn (motive := fun U => Q U ∧ C U)
-    · exact onPart L x hQ
-    · exact fun U h y _ => onPart U y h.1
+    · exact onPart L x (List.mem_reverse.mp (he ▸ List.mem_cons_self)) hQ
+    · exact fun U h y hy => onPart U y (List.mem_reverse.mp (he ▸ List.mem_cons_of_mem _ hy)) h.1
 
 private theorem restart_covers (L : Local ep p) (k : Fin p.n) (t : Time)
     (B : Beacon p.n) (seats : Finset (Fin p.n)) :
@@ -1710,10 +1717,13 @@ private theorem Covered.observation {L : Local ep p} {B : Beacon p.n} {seats : F
     observation_backed_heads sample hown (a,t) hv hva, hslot, htime⟩, ?_⟩
   simpa only [State.headStamp, State.targetStamp, hf, hb, he] using hs
 
+open Classical in
 private theorem recordOwn_preserves_checked {Q : Local ep p → Prop}
     {B : Beacon p.n} {seats : Finset (Fin p.n)} {L : Local ep p}
     (o : Object p.n) (ds : List (Item p.n × Nat))
-    (hstep : ∀ U x ds pending, Q U → Q (Family.ingest {U with pending := pending} x ds))
+    (hretry : ∀ U e, e ∈ U.pending → Q U →
+      Q (Family.ingest { U with pending := U.pending.erase e } e.1 e.2))
+    (hingest : ∀ U x, x ∈ o.parts → Q U → Q (Family.ingest U x ds))
     (hcheck : ∀ U, Q U → Q (Family.release U) ∧ Covered B seats (Family.release U))
     (hobs : ∀ U sample, Q U → Q (transition U
       (Goldilocks.Node.onMessage U.key U.node U.time (.observation sample))))
@@ -1721,12 +1731,12 @@ private theorem recordOwn_preserves_checked {Q : Local ep p → Prop}
     (hown : ∀ U, Q U → ∀ a : HeadVote p.n, a.signer = U.key → a.slot = (params U).slot U.time →
       backed U.seen (.head a) → U.node.ac.voted = a.slot) (h : Q L) :
     Q (Family.recordOwn L o ds) ∧ Covered B seats (Family.recordOwn L o ds) := by
-  have hu := process_checks_after_last_part L o ds hstep hcheck h
+  have hu := process_checks_after_last_part L o ds hretry hingest hcheck h
   unfold Family.recordOwn
   dsimp only
   split
   · split
-    · exact retry_preserves_checked _ _ hstep hcheck (hobs _ _ hu.1)
+    · exact retry_preserves_checked _ _ hretry hcheck (hobs _ _ hu.1)
         (hu.2.observation (hheaders _ hu.1) _ (hown _ hu.1))
     · exact hu
   · exact hu
@@ -1951,6 +1961,93 @@ private theorem SeenFrom.act {ok : Object p.n → Prop} {L : Local ep p}
     · split <;> exact ⟨h.1, h.2.1, h.2.2.1, fun e he => h.2.2.2 e (hh.erase ▸ he)⟩
 
 end Seen
+
+private def OwnHeadBound (key : Fin p.n) (lo : Int) (x : Object p.n) : Prop :=
+  ∀ a : HeadVote p.n, a.signer = key → x.msg = .data (.ac (.head a)) →
+    authentic x (.head a) → (a.slot : Int) ≤ lo
+
+private theorem OwnHeadBound.mono {key : Fin p.n} {lo hi : Int} {x : Object p.n}
+    (h : OwnHeadBound key lo x) (hle : lo ≤ hi) : OwnHeadBound key hi x :=
+  fun a hk hm ha => (h a hk hm ha).trans hle
+
+private theorem SeenFrom.own_voted {L : Local ep p} {lo : Int}
+    {hash : Item p.n → Nat} {ok : Object p.n → Prop}
+    (h : SeenFrom hash ok L) (hv : VotedAt L lo)
+    (hbound : ∀ x, ok x → OwnHeadBound L.key lo x)
+    (a : HeadVote p.n) (hk : a.signer = L.key) (hs : a.slot = (params L).slot L.time)
+    (ha : backed L.seen (.head a)) : L.node.ac.voted = a.slot := by
+  obtain ⟨x, hx, hm, ha⟩ := ha
+  obtain ⟨hl, hh, _⟩ := (votedAt_iff L lo).mp hv
+  exact (hs ▸ hh).antisymm ((hbound x (h.1 x hx) a hk hm ha).trans hl)
+
+private theorem LocalHeadBound.release {L : Local ep p} (h : LocalHeadBound L) :
+    LocalHeadBound (Family.release L) := by
+  unfold Family.release
+  dsimp only
+  split <;> exact h
+
+private def CheckState (hash : Item p.n → Nat) (ok : Object p.n → Prop)
+    (key : Fin p.n) (lo : Int) (t : Time) (L : Local ep p) : Prop :=
+  (L.key, L.time) = (key, t) ∧ Headers L ∧ LocalHeadBound L ∧ VotedAt L lo ∧ SeenFrom hash ok L
+
+private theorem CheckState.ingest {hash : Item p.n → Nat} {ok : Object p.n → Prop}
+    {key : Fin p.n} {lo : Int} {t : Time} {L : Local ep p}
+    (h : CheckState hash ok key lo t L) (o : Object p.n) (ds : List (Item p.n × Nat))
+    (ho : ∀ x ∈ o.parts, ok x) (hds : ∀ x ∈ ds, x.2 = hash x.1) :
+    CheckState hash ok key lo t (Family.ingest L o ds) :=
+  ⟨(ingest_key_time L o ds).trans h.1, h.2.1.ingest o ds, h.2.2.1.ingest o ds,
+    h.2.2.2.1.ingest o ds, h.2.2.2.2.ingest h.2.1 o ds (ho _ (Obj.Contains.refl _)) ho hds⟩
+
+private theorem CheckState.release {hash : Item p.n → Nat} {ok : Object p.n → Prop}
+    {key : Fin p.n} {lo : Int} {t : Time} {L : Local ep p} (h : CheckState hash ok key lo t L) :
+    CheckState hash ok key lo t (Family.release L) := by
+  refine ⟨?_, h.2.1.release, h.2.2.1.release, h.2.2.2.1.release, h.2.2.2.2.release⟩
+  unfold Family.release
+  dsimp only
+  split <;> exact h.1
+
+open Classical in
+private theorem CheckState.retryStep {hash : Item p.n → Nat} {ok : Object p.n → Prop}
+    {key : Fin p.n} {lo : Int} {t : Time} {L : Local ep p}
+    (h : CheckState hash ok key lo t L) (e : Object p.n × List (Item p.n × Nat)) (he : e ∈ L.pending) :
+    CheckState hash ok key lo t (Family.ingest {L with pending := L.pending.erase e} e.1 e.2) := by
+  obtain ⟨hx, hd⟩ := h.2.2.2.2.2.1 e he
+  have h' : CheckState hash ok key lo t {L with pending := L.pending.erase e} :=
+    ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1.pending _,
+      h.2.2.2.2.1, fun f hf => h.2.2.2.2.2.1 f (List.mem_of_mem_erase hf), h.2.2.2.2.2.2⟩
+  exact h'.ingest e.1 e.2 hx hd
+
+private theorem CheckState.observation {hash : Item p.n → Nat} {ok : Object p.n → Prop}
+    {key : Fin p.n} {lo : Int} {t : Time} {L : Local ep p}
+    (h : CheckState hash ok key lo t L) (sample : SampleObs) :
+    CheckState hash ok key lo t
+      (transition L (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample))) := by
+  let U := transition L (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample))
+  have hb : U.node.ac.blocks = L.node.ac.blocks := (onMessage_blocks L _).trans h.2.1.erase
+  have he : U.node.ac.envelopes = L.node.ac.envelopes := by
+    change (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample)).1.ac.envelopes = _
+    rw (config := {transparency := .default}) [onMessage_envelopes L (.observation sample)]
+    simp only [AC.receive]
+    split <;> rfl
+  have hs := h.2.2.2.2
+  exact ⟨h.1, h.2.1.congr hb, HeadBound.onMessage (.observation sample) h.2.2.1,
+    h.2.2.2.1.observation sample, hs.1, hs.2.1, fun P ⟨u, hu⟩ => hs.2.2.1 P ⟨u, he ▸ hu⟩,
+    fun e he' hp => hs.2.2.2 e (hb ▸ he') hp⟩
+
+private theorem CheckState.recordOwn {hash : Item p.n → Nat} {ok : Object p.n → Prop}
+    {key : Fin p.n} {lo : Int} {t : Time} {L : Local ep p} {B : Beacon p.n} {seats : Finset (Fin p.n)}
+    (h : CheckState hash ok key lo t L) (o : Object p.n) (ds : List (Item p.n × Nat))
+    (ho : ∀ x ∈ o.parts, ok x) (hds : ∀ x ∈ ds, x.2 = hash x.1)
+    (hbound : ∀ x, ok x → OwnHeadBound key lo x)
+    (hcheck : ∀ U : Local ep p, CheckState hash ok key lo t U → Covered B seats (Family.release U)) :
+    CheckState hash ok key lo t (Family.recordOwn L o ds) ∧ Covered B seats (Family.recordOwn L o ds) :=
+  recordOwn_preserves_checked o ds (fun _ e he hU => CheckState.retryStep hU e he)
+    (fun _ x hx hU => CheckState.ingest hU x ds (fun y hy => ho y (Obj.Contains.trans hx hy)) hds)
+    (fun U hU => ⟨CheckState.release hU, hcheck U hU⟩) (fun _ s hU => CheckState.observation hU s)
+    (fun _ hU => hU.2.1) (fun U hU =>
+      hU.2.2.2.2.own_voted hU.2.2.2.1 (fun x hx => by
+        have hk : U.key = key := congrArg Prod.fst hU.1
+        exact hk.symm ▸ hbound x hx)) h
 
 private theorem releaseAll_invariant_digests {V : Type} [Fintype V] [DecidableEq V]
     (r : (epbsSystem ep V).Run) (v : V) (Q : Local ep (pubOf r.1) → Prop)

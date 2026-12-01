@@ -197,13 +197,25 @@ private theorem onBlock_queue {L : Local ep p} (B : Beacon p.n)
     obtain ⟨hk, _, ha⟩ := hs.2.2 e he a hm
     exact ⟨hk, ha.ge⟩
 
-private def VotedAt (L : Local ep p) (lower : Int) : Prop :=
+/-- A preparation guard bounded above by the current slot and below by a slot or
+an earlier guard, together with the authenticated HEAD queue invariant. -/
+def VotedAt (L : Local ep p) (lower : Int) : Prop :=
   lower ≤ L.node.ac.voted ∧ L.node.ac.voted ≤ (params L).slot L.time ∧ QueuedHeads L
+
+/-- The components of the local preparation invariant. -/
+theorem votedAt_iff (L : Local ep p) (lo : Int) : VotedAt L lo ↔
+    lo ≤ L.node.ac.voted ∧ L.node.ac.voted ≤ (params L).slot L.time ∧ QueuedHeads L := Iff.rfl
+
+/-- Pending inputs do not change the durable guard or the output queue. -/
+theorem VotedAt.pending {L : Local ep p} {lo : Int} (h : VotedAt L lo)
+    (pending : List (Object p.n × List (Item p.n × Nat))) : VotedAt {L with pending} lo := h
 
 private def anchor (L : Local ep p) := (L.key, L.time)
 
-private theorem ingest_anchor (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
-    anchor (ingest L o ds) = anchor L := by
+/-- Wire ingestion does not change the local clock or key. -/
+theorem ingest_key_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    ((ingest L o ds).key, (ingest L o ds).time) = (L.key, L.time) := by
+  change anchor (ingest L o ds) = anchor L
   classical
   unfold ingest
   dsimp only
@@ -248,15 +260,16 @@ private theorem retry_anchor (k : Nat) (L : Local ep p) : anchor (retry k L) = a
     rw [retry]
     split
     · rfl
-    · rw [ih, release_anchor, ingest_anchor]
-      rfl
+    · rw [ih, release_anchor]
+      exact ingest_key_time _ _ _
 
 private theorem process_anchor (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
     anchor (process L o ds) = anchor L := by
   unfold process
   apply List.foldlRecOn (motive := fun U => anchor U = anchor L) _ _ rfl
   intro U hU _ _
-  rw [retry_anchor, release_anchor, ingest_anchor, hU]
+  rw [retry_anchor, release_anchor, ← hU]
+  exact ingest_key_time _ _ _
 
 /-- Own-object recording, including the sample retry, uses the current key and clock. -/
 theorem recordOwn_key_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
@@ -287,7 +300,8 @@ private theorem act_anchor (L : Local ep p) (d : Duty) :
   | attest => unfold act; dsimp only; split; · rfl
               split <;> rfl
 
-private theorem VotedAt.ingest {L : Local ep p} {lo : Int} (h : VotedAt L lo)
+/-- Admission may prepare a vote, but cannot undo preparation. -/
+theorem VotedAt.ingest {L : Local ep p} {lo : Int} (h : VotedAt L lo)
     (o : Object p.n) (ds : List (Item p.n × Nat)) : VotedAt (ingest L o ds) lo := by
   classical
   unfold Family.ingest
@@ -333,7 +347,8 @@ private theorem VotedAt.ingest {L : Local ep p} {lo : Int} (h : VotedAt L lo)
       · exact h
     · exact h
 
-private theorem VotedAt.release {L : Local ep p} {lo : Int} (h : VotedAt L lo) :
+/-- Builder release queues no HEAD and preserves the preparation guard. -/
+theorem VotedAt.release {L : Local ep p} {lo : Int} (h : VotedAt L lo) :
     VotedAt (release L) lo := by
   unfold Family.release
   dsimp only
@@ -343,6 +358,12 @@ private theorem VotedAt.release {L : Local ep p} {lo : Int} (h : VotedAt L lo) :
       intro c hc a ha
       obtain rfl := List.mem_singleton.mp hc
       cases ha)⟩
+
+/-- Observing a local sample cannot roll back preparation. -/
+theorem VotedAt.observation {L : Local ep p} {lo : Int} (h : VotedAt L lo) (sample : SampleObs) :
+    VotedAt (transition L (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample))) lo := by
+  obtain ⟨⟨hl, hh⟩, hq⟩ := onMessage_queue (.observation sample) h.2.2 h.2.1
+  exact ⟨h.1.trans hl, hh, hq⟩
 
 private theorem VotedAt.retry (k : Nat) {L : Local ep p} {lo : Int} (h : VotedAt L lo) :
     VotedAt (retry k L) lo := by
@@ -394,7 +415,8 @@ private theorem emitted_from_queue {L : Local ep p} {lo : Int} (h : VotedAt L lo
   ⟨⟨h.1, h.2.1, fun _ hc => (List.not_mem_nil hc).elim⟩,
     fun c hc a ha => (h.2.2 c hc a ha).2⟩
 
-private theorem VotedAt.act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Duty)
+/-- A clock-aligned duty preserves preparation and accounts for its HEAD candidates. -/
+theorem VotedAt.act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Duty)
     (ht : ∀ t, d = .receive t → (params L).slot L.time ≤ (params L).slot t)
     (htick : ∀ t, d = .tick t → t = L.time) :
     let U := Family.act L d
