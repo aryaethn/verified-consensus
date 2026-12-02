@@ -224,7 +224,11 @@ theorem Q.process {L : Loc} (h : Q L) {o : Obj} (ho : ∀ x ∈ o.parts, Ok x)
 theorem Q.recordOwn {L : Loc} (h : Q L) {o : Obj} (ho : ∀ x ∈ o.parts, Ok x)
     (hm : ∀ e, o.msg ≠ .data (.ac (.envelope e))) (ds : List (Wire.Item NW × Nat)) :
     Q (Family.recordOwn L o ds) := by
-  have hU := h.process ho ds
+  have hv := h.ingest_ok (ho o (Obj.Contains.refl o)) ds
+  have hU : Q (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+      (Family.release (Family.ingest L o ds))) := by
+    simp only [hv.release, hv.pending, List.length_nil, Family.retry]
+    exact hv
   unfold Family.recordOwn
   dsimp only
   split

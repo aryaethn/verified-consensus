@@ -119,7 +119,7 @@ count through $t_s+\Delta+\delta_b$, with $0\leq\delta_b\leq\Delta$.
 For a self-build, the oldest admitted own block for that slot reserves its root
 and the input recorded in it; release immediately on admission. An eager external
 builder reserves its first valid root for the bid. A waiting builder does not
-reserve before $R$. After each object, including nested parts, queue the first
+reserve before $R$. After each processed object, including nested parts on receipt, queue the first
 eligible envelope for signing; no later object can supersede it within the slot.
 Each check records the root, slot, time, exact resolved signers and whether it
 queued the release, even for intermediate objects and after a previous release.
@@ -157,7 +157,10 @@ Every FULL domain entry, including a childless head or live anchor, needs both a
 So every FULL binding in an honest FG store, and every FULL ancestor of the bound
 parent in an honest proposal's frame, comes with that node's own sample of the bound payload.
 A wrong digest is invalid, not a missing dependency.
-Process carried dependencies before the enclosing item. After each object,
+For a received object, process carried dependencies before the enclosing item.
+A node records an object it releases itself alone: its carried parts authenticate
+and back it, but are not processed again, so its builder release checks are taken
+only after the object itself and a waiting carried item is not queued again. After each object,
 retry newly unblocked items in queue order, including descendants unblocked by
 those retries, without waiting for redelivery. Retry also after recording the builder's own sample.
 Sampling service starts at local receipt of the binding envelope, not beacon admission.

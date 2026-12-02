@@ -246,9 +246,11 @@ noncomputable def process (L : Local ep p) (o : Object p.n)
 
 open Classical in
 /-- Only the sender observes its own data at actual authenticated release. This is a local
-observation, not a second broadcast or a completion at a remote reader. -/
+observation, not a second broadcast or a completion at a remote reader. The sender records only
+the released object itself: its carried parts authenticate and back it, but are not processed
+again (incoming objects go through `process`). -/
 noncomputable def recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :=
-  let U := process L o ds
+  let U := let v := release (ingest L o ds); retry v.pending.length v
   match o.msg with
   | .data (.ac (.envelope e)) =>
     if e.signer = L.key ∧ authentic o (.envelope e) ∧

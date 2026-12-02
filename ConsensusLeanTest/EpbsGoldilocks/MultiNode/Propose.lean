@@ -114,7 +114,9 @@ theorem signed_item (hs : it2.slot = 1) :
   rfl
 
 theorem recordOwn_item (L : Loc) (ds : List (Wire.Item pub2.n × Nat)) :
-    Family.recordOwn L oItem ds = Family.process L oItem ds := by
+    Family.recordOwn L oItem ds =
+      Family.retry (Family.release (Family.ingest L oItem ds)).pending.length
+        (Family.release (Family.ingest L oItem ds)) := by
   unfold Family.recordOwn; rfl
 
 /-- The proposal duty of `k0` at time `4`: it releases `oItem` and admits `B2` at `4`. -/
@@ -138,16 +140,27 @@ theorem dutyStep_propose {nd : Model.Node P2} (h : Inv bid1 it2 k0 false 4 (Rs R
     exact ⟨List.all_eq_true.2 fun x hx => decide_eq_true (h.syncS x (hcs x hx)), rfl⟩
   have hA : Inv bid1 it2 k0 false 4 (Rs R (nd.seen ++ [oItemE])) (P2.act nd.st (.propose 1)).1 :=
     h.act_propose0.objs_mono (closure_mono fun x hx => List.mem_append_left _ hx)
-  obtain ⟨U, -, heq, hI, hb, -⟩ := process_item hA hit hbk hbo
-    (fun c hc => h.seen c (hcs c hc)) (parts_mem_closure nd.seen oItemE)
+  have hn : oItem ∉ (P2.act nd.st (.propose 1)).1.seen := fun hm => by
+    have := (hA.seen _ hm).self
+    exact absurd this.1 (by decide)
+  have hI := (hA.lift (by rw [hA.now]; decide) hit).ingest
+    (oItem_good fun c hc => h.seen c (hcs c hc))
+    (parts_mem_closure nd.seen oItemE _ (Obj.Contains.refl _)) (digests_ok oItemE)
+    (fun h => by cases h)
+  obtain ⟨hb, -⟩ := ingest_item hA hit hbk hbo hn
   erw [Run.dutyStep_eq, ite_eq_left_of_eq_true _ _ (eq_true hsel), hact2, signed_item hit.slot]
   simp only [Model.releaseAll]
   erw [ite_eq_left_of_eq_true _ _ (eq_true hrel)]
   refine ⟨rfl, ?_⟩
   have e : P2.recordOwn (P2.act nd.st (.propose 1)).1 oItemE (digests base2.hash oItemE) =
-      Family.release (Family.ingest U oItem (digests (P := P2) hash2 oItemE)) :=
-    (recordOwn_item _ _).trans heq
-  have hfin := hI.addBlock (R := Rs R (nd.seen ++ [oItemE])) (by rw [release_node]; exact hb) rfl
+      Family.release (Family.ingest (P2.act nd.st (.propose 1)).1 oItem
+        (digests (P := P2) hash2 oItemE)) := by
+    refine (recordOwn_item _ _).trans ?_
+    have hp := hI.release.pending
+    erw [hp]
+    rfl
+  have hfin := hI.release.addBlock (R := Rs R (nd.seen ++ [oItemE]))
+    (by rw [release_node]; exact hb) rfl
   exact e ▸ hfin
 
 /-- `k0`'s tick of time `4`: it proposes `it2` (`oItem`), which is good, and admits `B2`. -/

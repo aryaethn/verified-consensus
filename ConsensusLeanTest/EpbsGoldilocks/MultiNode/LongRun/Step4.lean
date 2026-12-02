@@ -97,22 +97,13 @@ theorem recordOwn_o4 {R : Req} {L : Loc} (h : Inv it1 false 4 R L) (hit : ItemOK
           (Family.recordOwn L (o4 k0 cs) (digests (P := P1) hash1 (o4 k0 cs))).outbox ∧
         P.slot = 1 ∧ P.root = B1.root ∧ P.payload = B1.input ∧ P.signer = k0 := by
   have e : Family.recordOwn L (o4 k0 cs) (digests (P := P1) hash1 (o4 k0 cs)) =
-      Family.process L (o4 k0 cs) (digests (P := P1) hash1 (o4 k0 cs)) := by
+      Family.retry (Family.release (Family.ingest L (o4 k0 cs)
+        (digests (P := P1) hash1 (o4 k0 cs)))).pending.length
+        (Family.release (Family.ingest L (o4 k0 cs) (digests (P := P1) hash1 (o4 k0 cs)))) := by
     unfold Family.recordOwn; rfl
   rw [e]
-  unfold Family.process
-  rw [show (o4 k0 cs).parts = o4 k0 cs :: cs.flatMap Obj.parts from Obj.parts_eq _,
-    List.reverse_cons, List.foldl_append]
-  simp only [List.foldl_cons, List.foldl_nil]
-  generalize hU : List.foldl _ L (cs.flatMap Obj.parts).reverse = U
-  have hU' : Inv it1 false 4 R U := by
-    rw [← hU]
-    refine Inv.foldIR (fun _ => Or.inr rfl) (digests_ok (o4 k0 cs)) _ _ (fun x hx => ?_) h
-    have hx := List.mem_reverse.1 hx
-    obtain ⟨c, hc, hxc⟩ := List.mem_flatMap.1 hx
-    refine ⟨(hcs c hc).part hxc, hoS x ?_⟩
-    rw [show (o4 k0 cs).parts = o4 k0 cs :: cs.flatMap Obj.parts from Obj.parts_eq _]
-    exact List.mem_cons_of_mem _ hx
+  have hU' := h
+  generalize L = U at hU' ⊢
   have hn : o4 k0 cs ∉ U.seen := fun hm => by
     have := (hU'.seen _ hm).self
     exact absurd this.1 (by decide)

@@ -364,7 +364,9 @@ private theorem samples_process (L : Family.Local ep p) (o : Wire.Object p.n)
 private theorem samples_recordOwn (L : Family.Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) :
     SamplesAtTime L (Family.recordOwn L o ds) := by
-  have hp := samples_process L o ds
+  have hp : SamplesAtTime L (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+      (Family.release (Family.ingest L o ds))) :=
+    ((samples_ingest L o ds).trans (samples_release _)).trans (samples_retry _ _)
   simp only [Family.recordOwn]
   split
   · split
@@ -629,7 +631,9 @@ private theorem NoProposerAppend.process (L : Family.Local ep p) (o : Wire.Objec
 
 private theorem NoProposerAppend.recordOwn (L : Family.Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : NoProposerAppend L (Family.recordOwn L o ds) := by
-  have hp := process L o ds
+  have hp : NoProposerAppend L (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+      (Family.release (Family.ingest L o ds))) :=
+    ((ingest L o ds).trans (release _)).trans (retry _ _)
   simp only [Family.recordOwn]
   split
   · split
@@ -737,7 +741,9 @@ private theorem noItems_process {L : Family.Local ep p} (h : NoItems L) (o : Wir
 
 private theorem noItems_recordOwn {L : Family.Local ep p} (h : NoItems L) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : NoItems (Family.recordOwn L o ds) := by
-  have hp := noItems_process h o ds
+  have hp : NoItems (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+      (Family.release (Family.ingest L o ds))) :=
+    noItems_retry (noItems_release (noItems_ingest h o ds)) _
   simp only [Family.recordOwn]
   split
   · split

@@ -282,12 +282,16 @@ theorem recordOwn_key_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.
   change anchor (recordOwn L o ds) = anchor L
   unfold recordOwn
   dsimp only
+  have hp : anchor (retry (release (ingest L o ds)).pending.length (release (ingest L o ds))) =
+      anchor L := by
+    rw [retry_anchor, release_anchor]
+    exact ingest_key_time _ _ _
   split
   · split
     · rw [retry_anchor]
-      exact process_anchor L o ds
-    · exact process_anchor L o ds
-  · exact process_anchor L o ds
+      exact hp
+    · exact hp
+  · exact hp
 
 /-- Only the receive duty updates the clock; no duty changes the key. -/
 theorem act_key_time (L : Local ep p) (d : Duty) :
@@ -396,13 +400,14 @@ private theorem VotedAt.process {L : Local ep p} {lo : Int} (h : VotedAt L lo)
 
 private theorem VotedAt.recordOwn {L : Local ep p} {lo : Int} (h : VotedAt L lo)
     (o : Object p.n) (ds : List (Item p.n × Nat)) : VotedAt (recordOwn L o ds) lo := by
-  have hu := h.process o ds
+  have hu := ((h.ingest o ds).release).retry (Family.release (Family.ingest L o ds)).pending.length
   unfold Family.recordOwn
   dsimp only
   split
   · split
     · rename_i e hm ha
-      let U := Family.process L o ds
+      let U := Family.retry (Family.release (Family.ingest L o ds)).pending.length
+        (Family.release (Family.ingest L o ds))
       let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
       let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
       have hs := onMessage_queue (L := U) m hu.2.2 hu.2.1

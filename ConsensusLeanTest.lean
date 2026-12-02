@@ -28,6 +28,7 @@ public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Run
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Step4
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Trace
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Oracles
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.OwnRecord
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Prefix
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Propose
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Reads

@@ -578,7 +578,9 @@ theorem Inv.retry {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
 
 /-- Recording an own released object, given the invariant after processing it. -/
 theorem Inv.recordOwnOf {ph : Bool} {L : Loc} {o : Wire.Object pub1.n}
-    {ds : List (Wire.Item pub1.n × Nat)} (hU : Inv it ph T R (Family.process L o ds))
+    {ds : List (Wire.Item pub1.n × Nat)} (hU : Inv it ph T R
+      (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+        (Family.release (Family.ingest L o ds))))
     (ho : ObjGood it ph o) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4) :
     Inv it ph T R (Family.recordOwn L o ds) := by
   classical
@@ -612,7 +614,7 @@ theorem Inv.recordOwn {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Obje
     (ho : ObjGood it ph o) (hoS : ∀ x ∈ o.parts, x ∈ R.objs) {ds : List (Wire.Item pub1.n × Nat)}
     (hds : ∀ i d, (i, d) ∈ ds → d = hash1 i) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4) :
     Inv it ph T R (Family.recordOwn L o ds) :=
-  (h.process ho hoS hds hs0).recordOwnOf ho hs0
+  ((h.ingest ho (hoS o (Obj.Contains.refl o)) hds hs0).release.retry).recordOwnOf ho hs0
 
 /-! ## Duties -/
 

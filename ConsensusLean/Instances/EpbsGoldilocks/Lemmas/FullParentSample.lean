@@ -241,7 +241,7 @@ theorem process {L : Family.Local ep p} (h : FullParentsSampled L) (o : Wire.Obj
 
 theorem recordOwn {L : Family.Local ep p} (h : FullParentsSampled L) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : FullParentsSampled (Family.recordOwn L o ds) := by
-  have hp := process h o ds
+  have hp := retry (release (ingest h o ds)) (Family.release (Family.ingest L o ds)).pending.length
   simp only [Family.recordOwn]
   split
   · split

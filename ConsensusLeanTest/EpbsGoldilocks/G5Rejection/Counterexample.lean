@@ -763,7 +763,10 @@ theorem Inv.recordOwn_fwd {L : Loc} (h : Inv 4 true true L) {c : Obj}
     (hc : ∀ x ∈ c.parts, x ∈ wObj.parts ∨ (x.msg = .data .forwarded ∧ x.auth = .none))
     (hm : c.msg = .data .forwarded) {ds : List (Wire.Item N × Nat)}
     (hds : ∀ j d, (j, d) ∈ ds → d = hash3 j) : Inv 4 true true (Family.recordOwn L c ds) := by
-  have hU := h.process_known hc hds
+  have hv := (h.ingest_known (hc c (Obj.Contains.refl c)) hds).release
+  have hU : Inv 4 true true (Family.retry (Family.release (Family.ingest L c ds)).pending.length
+      (Family.release (Family.ingest L c ds))) := by
+    simpa only [hv.pending, List.length_nil, Family.retry] using hv
   unfold Family.recordOwn
   dsimp only
   rw [hm]

@@ -240,10 +240,13 @@ theorem retry_transition (U : Loc) (r) (n : Nat) (hp : U.pending = []) :
     rw [show (Family.transition U r).pending = U.pending from rfl, hp]
     rfl
 
-/-- Recording an own object: the seen log is that of processing it. -/
+/-- Recording an own object: the seen log is that of its admission step. -/
 theorem recordOwn_seen (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pub2.n × Nat))
-    (hp : (Family.process L o ds).pending = []) :
-    (Family.recordOwn L o ds).seen = (Family.process L o ds).seen := by
+    (hp : (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+      (Family.release (Family.ingest L o ds))).pending = []) :
+    (Family.recordOwn L o ds).seen =
+      (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+        (Family.release (Family.ingest L o ds))).seen := by
   classical
   unfold Family.recordOwn
   dsimp only
@@ -263,10 +266,11 @@ theorem Inv.recordOwnSH {ph : Bool} {T : Time} {b : Bid pub2.n} {it : Wire.Item 
     (ha : Wire.authentic o (.envelope P)) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
     o ∈ (Family.recordOwn L x ds).seen →
       ∃ τ, (P, τ) ∈ (Family.recordOwn L x ds).node.ac.envelopes := by
-  rw [recordOwn_seen L x ds (h.process hx hxS hds hs0).pending]
+  have hU := ((h.ingest hx (hxS x (Obj.Contains.refl x)) hds hs0).release).retry
+  rw [recordOwn_seen L x ds hU.pending]
   intro hmem
-  obtain ⟨τ, hτ⟩ := (h.processSH hx hxS hds hs0 hm ha hsh).1 hmem
-  exact ⟨τ, (((h.process hx hxS hds hs0).addEnv hτ).recordOwnOf hx hs0).reqE _ List.mem_cons_self⟩
+  obtain ⟨τ, hτ⟩ := h.heldStep hx (hxS x (Obj.Contains.refl x)) hds hs0 hm ha hsh hmem
+  exact ⟨τ, ((hU.addEnv hτ).recordOwnOf hx hs0).reqE _ List.mem_cons_self⟩
 
 open Classical in
 theorem lookup_item :
@@ -449,10 +453,16 @@ theorem recordOwn_env {L : Loc} (h : Inv bid1 it2 k1 true 4 R L)
       {R with obs := (payloadId B2, u) :: R.obs, envReq := (P2env, 4) :: R.envReq}
       (Family.recordOwn L (oEnv cs) (digests (P := P2) hash2 (oEnv cs))) := by
   classical
-  have hU := h.process ho hoS (digests_ok (oEnv cs)) (fun h => by cases h)
+  have hU := ((h.ingest ho (hoS _ (Obj.Contains.refl _)) (digests_ok (oEnv cs))
+    (fun h => by cases h)).release).retry
   have hit := h.item rfl
-  obtain ⟨τ, hτ⟩ := h.processHeld ho hoS (digests_ok (oEnv cs)) (fun h => by cases h)
-    (P := P2env) rfl rfl hsh
+  obtain ⟨τ, hτ⟩ := h.heldStep ho (hoS _ (Obj.Contains.refl _)) (digests_ok (oEnv cs))
+    (fun h => by cases h) (o := oEnv cs) (P := P2env) rfl rfl hsh (by
+      have hv := (h.ingest ho (hoS _ (Obj.Contains.refl _)) (digests_ok (oEnv cs))
+        (fun h => by cases h)).release
+      rw [hv.pending]
+      simp only [List.length_nil, Family.retry, release_seen]
+      exact mem_seen_ingest rfl _)
   have h1 := (hU.envLe _ hτ).trans (le_of_eq hU.now)
   have h2 := (hU.env _ hτ).2.2
   obtain rfl : τ = 4 := le_antisymm h1 h2
@@ -461,7 +471,8 @@ theorem recordOwn_env {L : Loc} (h : Inv bid1 it2 k1 true 4 R L)
   dsimp only
   rw [show Obj.msg (oEnv cs) = .data (.ac (.envelope P2env)) from rfl]
   dsimp only
-  generalize Family.process L (oEnv cs) (digests (P := P2) hash2 (oEnv cs)) = U at hU
+  generalize Family.retry _ (Family.release (Family.ingest L (oEnv cs)
+    (digests (P := P2) hash2 (oEnv cs)))) = U at hU
   have hcond : P2env.signer = L.key ∧ Wire.authentic (oEnv cs) (.envelope P2env) ∧
       ∃ B u, (B, u) ∈ U.node.ac.blocks ∧ P2env.Binds B id :=
     ⟨h.key.symm, rfl, B2, 4, hU.reqB _ hR, P2env_binds hit hbk⟩

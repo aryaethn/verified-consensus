@@ -351,7 +351,7 @@ private theorem process_retains {L : Local ep p} (h : Headers L) (o : Object p.n
 
 private theorem Headers.recordOwn {L : Local ep p} (h : Headers L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Headers (Family.recordOwn L o ds) := by
-  have hu := h.process o ds
+  have hu := ((h.ingest o ds).release).retry (Family.release (Family.ingest L o ds)).pending.length
   unfold Family.recordOwn
   dsimp only
   split
@@ -362,14 +362,18 @@ private theorem Headers.recordOwn {L : Local ep p} (h : Headers L) (o : Object p
 
 private theorem recordOwn_retains {L : Local ep p} (h : Headers L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Retains L (Family.recordOwn L o ds) := by
-  have hu := h.process o ds
-  have hr := process_retains h o ds
+  have hw := (h.ingest o ds).release
+  have hu := hw.retry (Family.release (Family.ingest L o ds)).pending.length
+  have hr : Retains L (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+      (Family.release (Family.ingest L o ds))) :=
+    (ingest_retains h o ds).trans ((release_retains _).trans (retry_retains _ hw))
   unfold Family.recordOwn
   dsimp only
   split
   · split
     · rename_i e hm ha
-      let U := Family.process L o ds
+      let U := Family.retry (Family.release (Family.ingest L o ds)).pending.length
+        (Family.release (Family.ingest L o ds))
       let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
       let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
       have he := (onMessage_blocks U m).trans hu.erase
@@ -719,17 +723,24 @@ private theorem process_checks_suffix (L : Local ep p) (o : Object p.n)
 
 private theorem recordOwn_checks_suffix (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : L.releaseChecks <:+ (Family.recordOwn L o ds).releaseChecks := by
+  have hs : L.releaseChecks <:+ (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+      (Family.release (Family.ingest L o ds))).releaseChecks := by
+    have h : (Family.ingest L o ds).releaseChecks = L.releaseChecks := (ingest_checks L o ds).1
+    have hw : L.releaseChecks <:+ (Family.ingest L o ds).releaseChecks :=
+      h.symm ▸ List.suffix_refl _
+    exact hw.trans ((release_checks_suffix _).trans (retry_checks_suffix _ _))
   unfold Family.recordOwn
   dsimp only
   split
   · split
     · rename_i e hm ha
-      let U := Family.process L o ds
+      let U := (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+        (Family.release (Family.ingest L o ds)))
       let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time
         (.observation ⟨e.slot, e.root, e.payload⟩))
-      exact (process_checks_suffix L o ds).trans (retry_checks_suffix W.pending.length W)
-    · exact process_checks_suffix ..
-  · exact process_checks_suffix ..
+      exact hs.trans (retry_checks_suffix W.pending.length W)
+    · exact hs
+  · exact hs
 
 private theorem act_checks_suffix (L : Local ep p) (d : Duty) :
     L.releaseChecks <:+ (Family.act L d).1.releaseChecks := by
@@ -871,9 +882,13 @@ private theorem QueueChecked.process {L : Local ep p} (h : QueueChecked L)
 private theorem QueueChecked.recordOwn {L : Local ep p} (h : QueueChecked L)
     (hh : Headers L) (o : Object p.n) (ds : List (Item p.n × Nat)) :
     QueueChecked (Family.recordOwn L o ds) := by
-  let U := Family.process L o ds
-  have hU := hh.process o ds
-  have hq := h.process hh o ds
+  have hw := (hh.ingest o ds).release
+  have hq : QueueChecked (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+      (Family.release (Family.ingest L o ds))) :=
+    (h.ingest hh o ds).release.retry _ hw
+  have hU := hw.retry (Family.release (Family.ingest L o ds)).pending.length
+  let U := (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+      (Family.release (Family.ingest L o ds)))
   unfold Family.recordOwn
   dsimp only
   split
@@ -1686,7 +1701,12 @@ private theorem recordOwn_preserves_checked {Q : Local ep p → Prop}
     (hown : ∀ U, Q U → ∀ a : HeadVote p.n, a.signer = U.key → a.slot = (params U).slot U.time →
       backed U.seen (.head a) → U.node.ac.voted = a.slot) (h : Q L) :
     Q (Family.recordOwn L o ds) ∧ Covered B seats (Family.recordOwn L o ds) := by
-  have hu := process_checks_after_last_part L o ds hretry hingest hcheck h
+  have hu : Q (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+      (Family.release (Family.ingest L o ds))) ∧
+      Covered B seats (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+      (Family.release (Family.ingest L o ds))) := by
+    obtain ⟨hQ', hC'⟩ := hcheck _ (hingest L o (Obj.Contains.refl o) h)
+    exact retry_preserves_checked _ _ hretry hcheck hQ' hC'
   unfold Family.recordOwn
   dsimp only
   split
@@ -1854,17 +1874,19 @@ private theorem SeenFrom.recordOwn {ok : Object p.n → Prop} {L : Local ep p}
     (h : SeenFrom hash ok L) (hh : Headers L) (o : Object p.n) (ds : List (Item p.n × Nat))
     (ho : ∀ x ∈ o.parts, ok x) (hds : ∀ x ∈ ds, x.2 = hash x.1) :
     SeenFrom hash ok (Family.recordOwn L o ds) := by
-  have hu := h.process hh o ds ho hds
+  have hh' := (hh.ingest o ds).release
+  have hu := ((h.ingest hh o ds (ho o (Obj.Contains.refl o)) (fun y hy => ho y hy)
+    hds).release).retry (Family.release (Family.ingest L o ds)).pending.length hh'
+  have hhu := hh'.retry (Family.release (Family.ingest L o ds)).pending.length
   unfold Family.recordOwn
   dsimp only
   split
   · split
     · rename_i e hm ha
-      let U := Family.process L o ds
-      have hb := (onMessage_blocks U (.observation ⟨e.slot, e.root, e.payload⟩)).trans
-        (hh.process o ds).erase
-      refine SeenFrom.retry _ ⟨hu.1, hu.2.1, fun P hP => hu.2.2.1 P ?_, ?_⟩
-        ((hh.process o ds).congr hb)
+      let U := (Family.retry (Family.release (Family.ingest L o ds)).pending.length
+        (Family.release (Family.ingest L o ds)))
+      have hb := (onMessage_blocks U (.observation ⟨e.slot, e.root, e.payload⟩)).trans hhu.erase
+      refine SeenFrom.retry _ ⟨hu.1, hu.2.1, fun P hP => hu.2.2.1 P ?_, ?_⟩ (hhu.congr hb)
       swap
       · intro E hE hp
         exact hu.2.2.2 E (hb ▸ hE) hp
