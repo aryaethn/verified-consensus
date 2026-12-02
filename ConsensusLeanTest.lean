@@ -16,6 +16,7 @@ public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Events
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Frames
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Handlers
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Inv
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LocalRunRejection
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Cuts
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Engine
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Event4

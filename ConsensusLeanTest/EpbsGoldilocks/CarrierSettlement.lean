@@ -1,6 +1,7 @@
 module
 public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Frames
 public import ConsensusLeanTest.EpbsGoldilocks.ViewRejection
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Block
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 
 @[expose] public section
@@ -122,5 +123,26 @@ theorem signed_carrier_credits_empty (opening : Fin 2 → Int) :
   refine ⟨by simp, hb, rfl, ?_⟩
   simp only [L, ledgerFold, List.foldl, hpay]
   simp [Ledger.pay, Test.beacon]
+
+/-- Even a collision-free wire hash cannot be recovered as a digest of the FG block's
+content. Erasure identifies the digest inputs of two items whose wire roots differ. -/
+theorem wire_evidence_precludes_consensus_digest (hash : Item 2 → Nat)
+    (hh : Function.Injective hash) :
+    let stripped := {item with header := {item.header with paymentEvidence := []}}
+    ¬ ∃ dg : Digest (List (FG.Att 2)) (Header 2),
+      (item.beacon ep.genesisRoot (hash item) 0).RootOk dg ∧
+      (stripped.beacon ep.genesisRoot (hash stripped) 0).RootOk dg := by
+  intro stripped
+  have hne : item ≠ stripped := by
+    intro h
+    have he := congrArg (fun i : Item 2 => i.header.paymentEvidence) h
+    change [evidence] = [] at he
+    cases he
+  rintro ⟨dg, h₁, h₂⟩
+  have hr : Wire.taggedRoot ep.genesisRoot (hash item) =
+      Wire.taggedRoot ep.genesisRoot (hash stripped) := h₁.trans h₂.symm
+  apply hne (hh ?_)
+  unfold Wire.taggedRoot at hr
+  split at hr <;> split at hr <;> omega
 
 end Consensus.EpbsGoldilocks.Test.Carrier
