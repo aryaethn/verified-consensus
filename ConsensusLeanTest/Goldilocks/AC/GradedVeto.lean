@@ -393,14 +393,19 @@ theorem fastExpiry_floor {L : Set Lock} {t : Time} {s : Nat}
 /-- The first and second slot-`9` messages enter the pool and lock nothing; the node does not
 vote before `t_9 + Δ` without a slot-`9` proposal. -/
 theorem tryVote_36 (A : ACState sp.n) : tryVote sp v0 A Φ 36 = (A, []) := by
+  have hr (A' : ACState sp.n) (V : View sp.n) :
+      (getHead sp A' Φ 36 (Φ.viableTree (voteDomain sp A' Φ 9)) V 8).slot ≠ 9 := by
+    have hm := getHead_mem_of_finalized_mem (show Φ.F ∈ Φ.tree from Or.inl rfl)
+      (T := Φ.viableTree (voteDomain sp A' Φ 9))
+      (by rintro B ⟨hB, -⟩; rcases hB with ⟨hB, -⟩ | ⟨hB, -⟩; exacts [hB.1, hB]) A' 36 V 8
+    rcases hm with hm | hm | hm | hm <;> rw [hm] <;> simp [g, B1, Bc, Bv]
   unfold tryVote
   dsimp only
   rw [slot_36]
-  have hr : ¬ voteReady sp A Φ 9 := by
-    rintro ⟨⟨B, hB, hs, -⟩, -⟩
-    rcases hB with rfl | rfl | rfl | rfl <;> simp [g, B1, Bc, Bv] at hs
-  split_ifs with h1 h2
-  all_goals first | rfl | exact absurd ⟨by rw [ts_9]; decide, Or.inr hr⟩ h2
+  simp only [show 0 < (9 : Nat) from by decide, ↓reduceIte]
+  split
+  · rfl
+  · rw [ite_eq_left ⟨by decide, Or.inr (hr _ _)⟩]
 
 /-- The tick at `t_9 = 36` does nothing. -/
 theorem tick_36 (A : ACState sp.n) : acOnTick sp v0 A Φ 36 = (A, []) := by
@@ -597,9 +602,8 @@ theorem tick_37 : (acOnTick sp v0 S3 Φ 37).1 = S4 := by
     · exact h hj
     · rw [S3_votedSlot] at h; exact absurd h (by decide)
     · exact absurd h (by decide)),
-    ite_eq_right (show ¬ ((37 : Time) < sp.ts ((9 : Nat) : Int) + sp.Δ ∧
-      ((9 : Nat) = 0 ∨ ¬ voteReady sp S3 Φ 9)) from fun h => absurd h.1 (by decide)),
     ite_eq_left (show 0 < (9 : Nat) by decide), hA1]
+  rw [ite_eq_right (by rintro ⟨h, -⟩; exact absurd h (by decide))]
   unfold getHead
   rw [getAnchor_lockV S3_locks (by rw [slot_37]; decide),
     ghost_Bv (fun B hB => by rcases hB.1 with ⟨h, -⟩ | ⟨h, -⟩; exacts [h.1, h])]

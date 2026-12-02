@@ -8,8 +8,8 @@ public section
 /-! # Goldilocks AC: what an honest vote's call shows
 
 The read point of an honest vote has the block stamps of the state its call leaves
-(`readPoint_blockStamp_eqU`), and a vote cast before `t_s + Δ` is ready at its read point
-(`cast_readyU`, the `vote_ready` branch of `try_vote`). -/
+(`readPoint_blockStamp_eqU`), and a vote cast before `t_s + Δ` names a proposal of its slot
+(`cast_proposalU`, the computed-head guard of `try_vote`). -/
 
 namespace Consensus.Goldilocks.AC
 
@@ -52,16 +52,20 @@ theorem readPoint_blockStamp_lt_of_earlier_frame {ini}
   · rw [h]
     exact WithBot.coe_lt_coe.mpr (WithTop.coe_lt_coe.mpr (hrs r hri hrst))
 
-/-- **An early vote is ready**: an honest vote cast before `t_s + Δ` is ready at its read point: its
-frame holds a block of its slot, and every declaration of a slot-`s` proposal of its frame is
-counted in the pools of the read point (`vote_ready`). With the unlock given. -/
-theorem cast_readyU
+/-- An honest early vote names a block of its current slot, with the unlock given. -/
+theorem cast_proposalU
     {ini} {u : Nat → Set Lock} (hr : ACLocalRunU wm u H U tr ini) {y : Fin sp.n}
     (hy : y ∈ H) {i : Nat} {ℓ : ACLabel (goldilocksAC sp FGP)} {e : Em sp FGP}
     (hc : CastAt tr y i ℓ e) (ht : tr.time i < sp.ts e.msg.slot + sp.Δ) :
-    voteReady sp e.readPoint ℓ.frame e.msg.slot := by
+    ∃ P ∈ ℓ.frame.tree, P.slot = e.msg.slot ∧ e.msg.head = P.root := by
   have hb := voteBranchAt_iff.1 (voteBranchAt_of_castAtU hr hy hc)
-  rw [(castAt_specU hr hy hc).2.1] at ht ⊢
+  obtain ⟨-, hslot, -, hhead⟩ := castAt_specU hr hy hc
+  have hΦ : FrameOK ℓ.frame := by
+    rcases hr.frameLaw y hy i ℓ hc.1 with ⟨-, _, -, -, h⟩ | ⟨_, _, -, -, -, h⟩ <;>
+      exact h.1.1
+  refine ⟨_, getHead_mem_of_finalized_mem hΦ.rooted.1
+    (fun _ h => voteDomain_subset_tree h.1) _ _ _ _, ?_, hhead⟩
+  rw [hslot] at ht ⊢
   by_contra hn
   exact hb.2.2.2.2.2.1 ⟨ht, Or.inr hn⟩
 

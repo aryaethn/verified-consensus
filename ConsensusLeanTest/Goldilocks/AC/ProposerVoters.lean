@@ -189,6 +189,17 @@ private theorem constant_sync {a b : Time}
   ⟨fun x i m hx hs ha hb y j ℓ hy => h.1 x hx i m hs ha hb y hy j ℓ,
     fun x i B hx hs ha hb y j ℓ hy => h.2 x hx i B hs ha hb y hy j ℓ⟩
 
+/-- On a chain frame, the view of copies of one vote gives no block an opponent: nobody
+equivocates, and every two blocks of the frame are compatible. -/
+theorem opponents_chain_empty {Φ : N1.Frm} {f j τ : Nat} (hΦ : ChainFrame Φ f j τ)
+    (w : Vote sp1.n) (σ : Int) {B : N1.Blk} (hB : B ∈ Φ.tree) :
+    opponents sp1 Φ (View.ofLists ([w], [w])) σ B = ∅ := by
+  ext i
+  simp only [Set.mem_empty_iff_false, iff_false]
+  rintro (⟨x, hx, z, hz, hne, -, -⟩ | ⟨x, -, -, -, H, hH, -, hnc⟩)
+  · exact hne ((List.mem_singleton.1 hx).trans (List.mem_singleton.1 hz).symm)
+  · exact hnc (compatible_chain hΦ hH hB)
+
 /-- (a) A1.1 on the run at `s = 1`: the proposal's view and the voter's merged view give the
 same opponents (against the slot-`1` votes) to every block of slot at most `1` of the
 proposal's frame. -/
@@ -203,24 +214,20 @@ theorem proposerVotersAgree_on_witness :
             ((1 : Nat) : Int) B := by
   obtain ⟨fg', e, hp, ht, hc, hs, hP, hsy, heq⟩ := proposerVotersAgree_premises_slot_one
   refine ⟨fg', e, hc, fun B hB hBs => ?_⟩
-  exact (AC.Growing.acStepsAt sp1).proposerVotersAgree (List (FG.Att sp1.n))
+  have h := (AC.Growing.acStepsAt sp1).proposerVotersAgree (List (FG.Att sp1.n))
     (fun _ => Set.univ) ((tickRun N1 dg1).HonestBlocks Set.univ) (tickRun N1 dg1).projAC
     (fun _ => v0) constant_run 1 v0 v0
     (8 * (4 * (1 + 1)) + 1) (8 * (4 * (1 + 1)) + 3)
     ⟨.proposal, Node.frame (tickState N1 dg1 (4 * (1 + 1))), []⟩
     ⟨.block (blk (1 + 1)), fg'.toFrame, [e]⟩ ([cv 1], [cv 1]) e (Set.mem_univ _) (Set.mem_univ _)
-    rfl hp ht hc hs hP (constant_sync hsy) heq B hB hBs
-
-/-- On a chain frame, the view of copies of one vote gives no block an opponent: nobody
-equivocates, and every two blocks of the frame are compatible. -/
-theorem opponents_chain_empty {Φ : N1.Frm} {f j τ : Nat} (hΦ : ChainFrame Φ f j τ)
-    (w : Vote sp1.n) (σ : Int) {B : N1.Blk} (hB : B ∈ Φ.tree) :
-    opponents sp1 Φ (View.ofLists ([w], [w])) σ B = ∅ := by
-  ext i
-  simp only [Set.mem_empty_iff_false, iff_false]
-  rintro (⟨x, hx, z, hz, hne, -, -⟩ | ⟨x, -, -, -, H, hH, -, hnc⟩)
-  · exact hne ((List.mem_singleton.1 hx).trans (List.mem_singleton.1 hz).symm)
-  · exact hnc (compatible_chain hΦ hH hB)
+    rfl hp ht hc hs hP (constant_sync hsy) heq
+  obtain ⟨f, hf⟩ := good_frame (good_tick (4 * (1 + 1)))
+  have hempty := opponents_chain_empty hf (cv 1) (1 : Int) hB
+  have hsub := h.1 B hB hBs
+  dsimp only at hsub
+  norm_num only [Nat.cast_one] at hsub ⊢
+  rw [hempty] at hsub ⊢
+  exact (Set.eq_empty_of_subset_empty hsub).symm
 
 /-- (a) **The opponents of A1.1's conclusion on the run are empty on both sides**: the
 proposal's view gives none (`opponents_chain_empty`), so neither does the voter's merged view. -/

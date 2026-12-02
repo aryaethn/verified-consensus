@@ -81,7 +81,7 @@ private theorem tryVote_voteStep (self : Fin sp.n) (A : ACState sp.n) (Φ : AC.F
   dsimp only
   split_ifs with h₁ h₂
   · exact VoteStep.refl A t
-  · exact VoteStep.refl A t
+  all_goals try exact VoteStep.refl A t
   all_goals
     try exact ⟨rfl, Or.inr rfl, by simp, fun _ h => absurd h List.not_mem_nil⟩
   all_goals

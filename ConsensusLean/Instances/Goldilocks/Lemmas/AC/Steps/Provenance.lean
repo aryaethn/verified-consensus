@@ -127,7 +127,11 @@ theorem FromP.of_tryVote
   · rw [ite_eq_left h1]
     exact FromP.of_eq rfl
   rw [ite_eq_right h1]
-  by_cases h2 : t < sp.ts (sp.slot t) + sp.Δ ∧ (sp.slot t = 0 ∨ ¬ voteReady sp A Φ (sp.slot t))
+  by_cases h2 : t < sp.ts (sp.slot t) + sp.Δ ∧ (sp.slot t = 0 ∨
+    (getHead sp (if 0 < sp.slot t then { A with locks := L } else A) Φ t
+      (Φ.viableTree (voteDomain sp (if 0 < sp.slot t then { A with locks := L } else A)
+        Φ (sp.slot t)))
+      (mergedVoteView sp A Φ (sp.slot t)) ((sp.slot t : Int) - 1)).slot ≠ sp.slot t)
   · rw [ite_eq_left h2]
     exact FromP.of_eq rfl
   rw [ite_eq_right h2]

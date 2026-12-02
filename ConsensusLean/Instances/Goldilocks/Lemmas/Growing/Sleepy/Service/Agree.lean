@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Sleepy.Service.S
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Agree
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.StopCore
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.VoterWalk
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.Frames
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -117,7 +118,7 @@ theorem honest_votes_eq_proposal_of {ini} (hrun : Growing.GoldilocksRun proposer
             (ℓy.frame.viableTree (AC.voteDomain sp e.readPoint ℓy.frame s))
             (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1)))
     (hsuf : ∀ y j ℓy e, y ∈ H (tr.time j) → AC.CastAt tr.projAC y j ℓy e → e.msg.slot = s →
-      tr.time j ≤ b →
+      tr.time j ≤ b → tr.time j = sp.ts s + sp.Δ →
       ∀ X, ℓp.frame.Anc D X → ℓp.frame.Anc X d.head →
         Anc (tr.HonestBlocksAt H) (AC.getAnchor sp e.readPoint ℓy.frame (tr.time j)) X →
         X ≠ d.head →
@@ -135,7 +136,7 @@ theorem honest_votes_eq_proposal_of {ini} (hrun : Growing.GoldilocksRun proposer
       tr.time j ≤ b →
       P ∈ ℓy.frame.viableTree (AC.voterBlockTree sp e.readPoint ℓy.frame s))
     (hold : ∀ y j ℓy e, y ∈ H (tr.time j) → AC.CastAt tr.projAC y j ℓy e → e.msg.slot = s →
-      tr.time j ≤ b →
+      tr.time j ≤ b → tr.time j = sp.ts s + sp.Δ →
       ∀ B ∈ ℓy.frame.viableTree (AC.voterBlockTree sp e.readPoint ℓy.frame s),
         B.parent = some d.head.root → B.slot < s →
         ¬ AC.headEligible sp ℓy.frame (tr.time j)
@@ -154,13 +155,34 @@ theorem honest_votes_eq_proposal_of {ini} (hrun : Growing.GoldilocksRun proposer
   intro j hIH y e hv hes hjb
   obtain ⟨hy, ℓy, hcy, hey⟩ := hVoteAt_iff.1 hv
   have hcast : AC.CastAt tr.projAC y j ℓy e := ⟨hcy, hey⟩
+  by_cases hearly : tr.time j < sp.ts s + sp.Δ
+  · have hpk : p ∈ H (tr.time k) := by
+      apply hrun.antitone _ hp
+      rw [hP.2.2, sp.slotTime_eq, hPs]
+      exact le_add_of_nonneg_right sp.toParams.hΔ.le
+    have hprop : 0 < s ∧ p = proposer s := by
+      obtain ⟨⟨⟨acc, hcB⟩, hpos⟩, hpp, -⟩ := hP
+      rcases Compose.blockCall_cases (hrun.upTo (hrun.time_nonneg k)).toLocalRun hpk
+          ((Trace.upTo_callAt_of_le _ le_rfl).mpr hcB) with
+        hg | ⟨j, x, fgDue, rfl, -, hPr, d', pay', -, hB, -⟩
+      · have hz := (hg.2.1 0 (List.length_pos_iff.2 hg.1)).2.2.2.1
+        simp only [Nat.add_zero] at hz
+        exact absurd hz hpos
+      rw [hB] at hPs
+      exact ⟨hPs ▸ hPr.1, hPs ▸ hPr.2.2.symm⟩
+    exact Healing.Growing.Outcome.early_cast_head_eq_proposal hrun hnc hp hprop.2 hP hPs
+      hprop.1 hy hcast hes hearly
+  have hdeadline : tr.time j = sp.ts s + sp.Δ := by
+    have ht := (cast_head_fcRoot_at hrun hnc hy hcast).2
+    rw [hes] at ht
+    exact le_antisymm ht (not_lt.mp hearly)
   have hsl_i : sp.slot (tr.time i) = s := by
     rw [hti]
     have := (AC.slot_arithmetic sp s).1 0 (by omega)
     simpa using this
   -- the voter's walk passes a block `X` of the path from `D` through `Q` to `P`
   obtain ⟨hstep₀, hP₀⟩ := stop_at_parent_of hrun hnc hp hP hPs hPQ hy hcast hes
-    (hvt y j ℓy e hy hcast hes hjb) (hold y j ℓy e hy hcast hes hjb)
+    (hvt y j ℓy e hy hcast hes hjb) (hold y j ℓy e hy hcast hes hjb hdeadline)
   obtain ⟨hΦp, hΦpU⟩ := frameIn_at hrun hnc hpi hc
   obtain ⟨hΦy, hΦyU⟩ := frameIn_at hrun hnc hy hcy
   obtain ⟨X, hXc, haX, hXend⟩ := hvot y j ℓy e hy hcast hjb hes hIH
@@ -175,7 +197,7 @@ theorem honest_votes_eq_proposal_of {ini} (hrun : Growing.GoldilocksRun proposer
   congr 1
   -- from `X`, the voter's walk follows the proposal walk to `Q`, steps to `P` and stops
   exact voter_walk_eq_proposal hd hsl_i hΦp hΦpU hΦy hΦyU hsD hDQ (fun B hB => hB.1.1) hXc haX
-    hXend hstep₀ hP₀ (hsuf y j ℓy e hy hcast hes hjb)
+    hXend hstep₀ hP₀ (hsuf y j ℓy e hy hcast hes hjb hdeadline)
 
 /-- **Every slot-`s` vote of a node honest at its vote is the proposal `P` of slot `s`** by a
 proposer still honest at `t_s + Δ`, through `b ≥ t_s`: by induction on the vote's cut (the first
@@ -196,12 +218,13 @@ theorem honest_votes_eq_proposal_at {ini} (hrun : Growing.GoldilocksRun proposer
   obtain ⟨D, hsD, hDQ, hviab, hvot⟩ := pivot_at hrun hnc hsync hB hinv hp hP hPs hc hcall hd hti
     hPQ hib hKB hBK
   exact honest_votes_eq_proposal_of hrun hnc hp hP hPs hc hd hti hPQ hsD hDQ hvot
-    (fun y j ℓy e hy hcy hes hjb => suffix_agree_at hrun hnc hsync hB hinv hp hP hPs hc hcall hd
-      hti hPQ hsD hDQ hviab hy hcy hes hib hjb hKB hBK)
+    (fun y j ℓy e hy hcy hes hjb hdeadline => suffix_agree_at hrun hnc hsync hB hinv hp hP hPs hc
+      hcall hd hti hPQ hsD hDQ hviab hy hcy hes hdeadline hib hjb hKB hBK)
     (fun y j ℓy e hy hcy hes hjb => proposal_at_voter_at hrun hnc hsync hB hinv hp hP hPs hc hcall
       hd hti hPQ hy hcy hes hib hjb hKB hBK)
-    (fun y j ℓy e hy hcy hes hjb B hBv hBQ hBs => old_child_ineligible_at hrun hnc hsync hB hinv
-      hp hP hPs hc hcall hd hti hPQ hDQ hviab hy hcy hes hib hjb hBv hBQ hBs hKB hBK)
+    (fun y j ℓy e hy hcy hes hjb hdeadline B hBv hBQ hBs =>
+      old_child_ineligible_at hrun hnc hsync hB hinv hp hP hPs hc hcall hd hti hPQ hDQ hviab hy
+        hcy hes hdeadline hib hjb hBv hBQ hBs hKB hBK)
 
 end Consensus.Goldilocks.Compose.Growing
 

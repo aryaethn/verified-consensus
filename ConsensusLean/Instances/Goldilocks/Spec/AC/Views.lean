@@ -138,13 +138,6 @@ validator is a member of its slot's committee: membership is never tested on the
 def ShouldCountDeclaredVote (A : ACState sp.n) (x : Vote sp.n) : Prop :=
   x ∈ A.poolAt x.slot ∨ x.val ∈ equivocators {y | y ∈ A.poolAt x.slot}
 
-/-- Every declared head vote of every slot-`s` proposal of `Φ.tree` should be
-counted: the readiness condition of an early vote (`vote_ready`). An entry that is not backed
-(a non-member's included) holds the early vote until the timeout. -/
-def AllDeclaredVotesCounted (A : ACState sp.n) (Φ : Frm sp.n FGP) (s : Nat) : Prop :=
-  ∀ B ∈ Φ.tree, B.slot = s → ∀ x ∈ declaredHeadVotes B,
-    ShouldCountDeclaredVote sp A x
-
 /-- `merged_vote_view(𝒜, Φ, s)`: the slot-`(s−1)` votes held before the vote freeze
 `t_{s−1} + 3Δ`, with those resolved before it as support, plus the declared head votes of the
 slot-`s` proposals of `Φ.tree` that should be counted (backed by verified pool votes, hence by

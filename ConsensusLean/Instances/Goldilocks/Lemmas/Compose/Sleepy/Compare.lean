@@ -46,13 +46,14 @@ private theorem acOnTick_votes (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp
     A.votedSlot = sp.slot t ∨ ∃ e ∈ (acOnTick sp self A Φ t).2, e.msg.slot = sp.slot t := by
   rw [AC.acOnTick_emissions_eq, ite_eq_left ⟨hj, ht⟩]
   unfold AC.tryVote
+  have hlate : ¬ t < sp.ts (sp.slot t) + sp.Δ := not_lt.mpr ht.ge
+  simp only [hlate, false_and, ite_false]
   simp only [hm, ↓reduceIte]
-  split_ifs with h₁ h₂
+  split_ifs with h₁
   · rcases h₁ with h | h | h
     · exact absurd hj h
     · exact Or.inl h
     · exact absurd ht h.ne'
-  · exact absurd ht h₂.1.ne
   all_goals exact Or.inr ⟨_, List.mem_singleton_self _, rfl⟩
 
 private theorem add_mul_delta_le {x a b : Time} (h : a ≤ b) : x + a * sp.Δ ≤ x + b * sp.Δ :=

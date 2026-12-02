@@ -491,31 +491,13 @@ theorem tryVote_zero {A : ACState sp1.n} {Φ : N1.Frm} (h : ChainFrame Φ 0 0 0)
   rw [hhead, optimisticConfirmation_of_none (optimisticSelect_slot_zero hs)]
   exact ⟨_, rfl⟩
 
-theorem voteReady_blk {A : ACState sp1.n} {Φ : N1.Frm} {f k : Nat}
-    (h : ChainFrame Φ f (jexp (k + 1)) (k + 1)) (hcv : cv k ∈ A.pool k) :
-    voteReady sp1 A Φ (k + 1) := by
-  have hf : f ≤ k := by have := h.fj; have := jexp_le k; unfold jexp at *; split_ifs at * <;> omega
-  refine ⟨⟨blk (k + 1), h.mem (by omega) le_rfl, blk_slot _, fun x hx => ?_⟩, ?_⟩
-  · rw [show declaredSupportVotes (blk (k + 1)) = [cv k] from rfl, List.mem_singleton] at hx
-    subst hx
-    exact ⟨blk k, h.mem hf (by omega), rfl, by rw [blk_slot]⟩
-  · intro B hB hBs x hx
-    obtain ⟨m, -, -, rfl⟩ := h.eq_of_mem hB
-    rw [blk_slot] at hBs
-    subst hBs
-    rw [show declaredHeadVotes (blk (k + 1)) = [cv k] from rfl, List.mem_singleton] at hx
-    subst hx
-    left
-    simp only [ACState.poolAt, Int.natCast_nonneg, not_lt.2, ↓reduceIte]
-    exact hcv
-
 theorem jexp_succ_le (k : Nat) : jexp (k + 1) ≤ k := by unfold jexp; split_ifs <;> omega
 
 /-- The vote of slot `k + 1`, inside `ac_on_block` of the own block at `t_{k+1}`. -/
 theorem tryVote_blk {A : ACState sp1.n} {Φ : N1.Frm} {f k : Nat}
     (hperm : A.mayVote (k + 1) = true)
     (h : ChainFrame Φ f (jexp (k + 1)) (k + 1)) (hj : A.restartTime = ⊥)
-    (hvs : A.votedSlot = (k : Int)) (_hpool : A.pool (k + 1) = []) (hcv : cv k ∈ A.pool k)
+    (hvs : A.votedSlot = (k : Int)) (_hpool : A.pool (k + 1) = []) (_hcv : cv k ∈ A.pool k)
     (hL : LocksLe A.locks k)
     (htip : 1 ≤ k → (⟨(blk k).root, k, true, k + 2⟩ : Lock) ∈ A.locks) :
     ∃ L₁ d, tryVote sp1 v0 A Φ ((4 * (k + 1) : Nat) : Int) =
@@ -530,7 +512,6 @@ theorem tryVote_blk {A : ACState sp1.n} {Φ : N1.Frm} {f k : Nat}
   rw [hs, ite_neg (by
       rw [ts_nat, hvs]; push Not
       exact ⟨joined_of_bot hj _, by push_cast; omega, by rw [delta1]; push_cast; linarith⟩),
-    ite_neg (fun hc => hc.2.elim (by omega) (fun hn => hn (voteReady_blk h hcv))),
     ite_pos (by omega : 0 < k + 1)]
   simp only [hperm, ↓reduceIte]
   set V := mergedVoteView sp1 A Φ (k + 1)
@@ -563,6 +544,7 @@ theorem tryVote_blk {A : ACState sp1.n} {Φ : N1.Frm} {f k : Nat}
       (Or.inr (Or.inl (by rw [blk_slot, hs])))]
     exact ghost_tip hT _ _ _
   rw [hhead]
+  rw [ite_eq_right (by simp only [blk_slot, ne_eq, not_true_eq_false, or_false]; omega)]
   exact ⟨L₁, _, rfl, hL₁, htip₁⟩
 
 /-- `ac_proposal` at `t_{k+1}`: the tip `k` as the parent, the slot-`k` vote as the payload. -/

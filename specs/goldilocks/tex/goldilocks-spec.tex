@@ -229,8 +229,8 @@ actions:
  t_s+6\Delta     & \text{confirmation update of slot $s$}.
 \end{array}
 \]
-A node votes in $[t_s,t_s+\Delta]$: as soon as it holds a ready proposal
-of slot~$s$, for $s>0$, and else at
+A node votes in $[t_s,t_s+\Delta]$: as soon as its walk after unlocking
+selects a block of slot~$s$, for $s>0$, and else at
 $t_s+\Delta$ (Section~\ref{sec:ac-actions}).  Each voter unlocks
 immediately before its vote; the proposer also unlocks before its
 proposal.  The last two actions of slot~$s$ occur in
@@ -462,18 +462,18 @@ declares the vote $(v,s-1,H)$.  Only the declarations that the voter holds
 are counted.  A held declaration is backed by verified votes of its
 validator in the pool (the exact vote, or two), so its validator is a member
 of $\committee_{s-1}$: membership is never tested on a declaration, which
-carries no evidence.  An early vote waits on
-every declaration that the voter does not hold, whether or not its validator
-is a member (Section~\ref{sec:ac-actions}); at $t_s+\Delta$ the voter omits
-the declarations it does not hold.
+carries no evidence.  At every vote check, including before $t_s+\Delta$,
+the voter omits declarations it does not hold.  An early vote requires the
+resulting walk to select a block of the current slot, not that every
+declaration or support reference be available (Section~\ref{sec:ac-actions}).
 
 \emph{Held declarations.}  A slot-$s$ voter \emph{holds} a declared vote
 $x=(v,s-1,H)$ when its pool $\AC.\headVotes[s-1]$ holds $x$ itself, or holds
 two distinct votes by~$v$.  If the exact vote is absent, two distinct
 signed votes prove that $v$ equivocated, and the voter takes the
 proposer's declaration for the head of~$v$.  A declaration that the
-voter does not hold is \emph{omitted}: it is neither counted nor waited
-for after the timeout.
+voter does not hold is \emph{omitted}: it is not counted, including before
+the timeout.
 
 \emph{Declarations are not votes.}  A declaration is never given to the
 admission test, never enters $\AC.\headVotes$, never gets a stamp, and is
@@ -1014,20 +1014,16 @@ computes a head from the votes that it holds: $\Call{ac\_head}{}$ has no
 such test.
 
 \emph{When the node votes.}  For $s>0$, a joined node casts its slot-$s$
-vote at the first time $\tau\in[t_s,t_s+\Delta]$ at which it holds a \emph{ready} proposal: a block $P\in\Fr.\tree$
-with $P.\slot=s$ whose declared support heads are resolved, that is, every
-declared support vote $(v,s-1,H)$ of~$P$ has $H\in\Fr.\tree$ and
-$H.\slot\leq s-1$, and at which it \emph{holds every declaration} of
-every slot-$s$ proposal of $\Fr.\tree$, a declaration of a validator outside
-$\committee_{s-1}$ included (the node never holds one, so a proposal that
-carries one delays the vote to $t_s+\Delta$).  An early vote thus counts every
-declaration of every slot-$s$ proposal.  Head readiness is required of one
-proposal only: a marked declaration of another proposal whose head is not
-yet in $\Fr.\tree$ counts as a vote but not as support.  If no such time
-comes before $t_s+\Delta$, the node votes at $t_s+\Delta$ with no test, as
-it does in slot~$0$, and omits the declarations that it does not hold.
+vote at the first vote check before $t_s+\Delta$ at which the walk selects
+a block of slot~$s$, the current-slot proposal.  Each check first computes
+the merged view, the unlocked locks and the walk head exactly as at the
+deadline.  If the head is not of slot~$s$, the check returns without
+changing the locks or voting.  No completeness test on declarations or
+support references gates an early vote.  At $t_s+\Delta$ the node votes
+for the walk head regardless of its slot; slot~$0$ always waits for this
+deadline.  Missing declarations are omitted in both cases.
 The vote check $\Call{try\_vote}{}$ runs after each receipt and
-in the tick at $t_s+\Delta$, and it tests that the node is joined at~$\tau$.
+in the tick at $t_s+\Delta$, and it tests that the node is joined at the check time.
 The vote is one sequence: the unlocking against the slot-$(s-1)$ votes
 (Section~\ref{sec:ac-locks}); then the walk; then $\AC.\votedSlot\gets s$;
 then, when the node is in $\committee_s$, the vote, which enters through
@@ -1066,15 +1062,6 @@ as the tick can.
 \nopagebreak
 {\footnotesize
 \begin{algorithmic}[1]
-\Function{vote\_ready}{$\AC,\Fr,s$}
-  \Comment{a ready proposal of slot $s$, and every declaration held}
-  \State \Return $\exists P\in\Fr.\tree$ with $P.\slot=s$ such that every $(v,H)$, the $i$-th entry of $P.\mathsf{declared\_head\_votes}$,
-  \Statex \hspace{2em}with $P.\mathsf{support\_bits}[i]=1$ has $H\in\Fr.\tree$ and $H.\slot\leq s-1$;
-  \Statex \hspace{1em}and $\Call{should\_count\_declared\_vote}{\AC,(v,s-1,H)}$ for every $(v,H)\in B.\mathsf{declared\_head\_votes}$
-  \Statex \hspace{2em}of every $B\in\Fr.\tree$ with $B.\slot=s$
-    \Comment{every entry, members or not}
-\EndFunction
-\vspace{1pt}
 \Function{try\_vote}{$\AC,\Fr,t$}
   \Comment{after each receipt, and in the tick at $t_s+\Delta$}
   \State $s\gets\slot(t)$
@@ -1082,23 +1069,26 @@ as the tick can.
     \State \Return
     \Comment{one vote per slot}
   \EndIf
-  \If{$t<t_s+\Delta$ and ($s=0$ or not \Call{vote\_ready}{$\AC,\Fr,s$})}
-    \State \Return
-    \Comment{wait for a ready proposal and its declarations, or for $t_s+\Delta$}
-  \EndIf
   \State $(\mathit{votes},\mathit{support\_votes})\gets
     \Call{merged\_vote\_view}{\AC,\Fr,s}$
   \Comment{the view of the vote; empty in slot 0}
+  \State $\AC_1\gets\AC$
+  \Comment{compute the unlock without committing it yet}
   \If{$s>0$}
-    \State $\AC.\locks\gets\Call{unlock}{\AC.\locks,\Fr,t,s-1,\mathit{votes},\mathit{support\_votes}}$
+    \State $\AC_1.\locks\gets\Call{unlock}{\AC.\locks,\Fr,t,s-1,\mathit{votes},\mathit{support\_votes}}$
   \EndIf
-  \State $T\gets\Call{voter\_block\_tree}{\AC,\Fr,s}$
+  \State $T\gets\Call{voter\_block\_tree}{\AC_1,\Fr,s}$
   \If{$\filtered(\Fr,T)=\emptyset$} \State $T\gets\Fr.\tree$
     \Comment{the vote domain: the full-tree fallback}
   \EndIf
   \State $\mathit{tree}\gets\filtered(\Fr,T)$
-  \State $H\gets\Call{get\_head}{\AC,\Fr,t,\mathit{tree},
+  \State $H\gets\Call{get\_head}{\AC_1,\Fr,t,\mathit{tree},
     \mathit{votes},\mathit{support\_votes},s-1}$
+  \If{$t<t_s+\Delta$ and ($s=0$ or $H.\slot\ne s$)}
+    \State \Return
+    \Comment{leave $\AC$, including its locks, unchanged}
+  \EndIf
+  \State $\AC\gets\AC_1$
   \State $\AC.\votedSlot\gets s$
   \Comment{before the own vote, which re-enters this check}
   \If{$\valindex\in\committee_s$}

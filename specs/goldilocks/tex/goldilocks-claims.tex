@@ -1103,12 +1103,12 @@ votes of~$S$ and their ancestors, and holds, for each member of~$S$, the counted
 vote or two other slot-$s$ votes of that validator.  $\mathsf{Carry}(s,S,B)$:
 $\mathsf{Carry}_y(s,S,B)$ for every such~$y$.
 
-\dagnode{A1.1}{Proposer and voters agree on unlocking}{Under
+\dagnode{A1.1}{Opponents inclusion, early proposal and deadline agreement}{Under
 $\mathsf{Sync}[t_s,t_{s+1}]$ and unforgeable signatures, for an honest joined
 proposer of slot $s+1$ and an honest joined voter that holds its proposal, if
 the proposer's frame at $t_{s+1}$ and the voter's frame hold the same blocks of
-slot at most~$s$, then the proposal's view and the voter's merged view give the
-same opponents for every block of slot at most~$s$.}
+slot at most~$s$, the following holds.
+For every block of slot at most $s$ in the proposer's frame, the voter's opponents are a subset of the proposer's. If the voter casts strictly before $t_{s+1}+\Delta$ its head is the root of the slot-$(s+1)$ block of its frame that carries the proposer's payload. If it casts at $t_{s+1}+\Delta$ the opponents sets are equal for every such block.}
 {A0.1, A0.3, A0.8}{AC \S Node actions ``Why the proposer and the voters agree on
 the unlocking''~(29eb7209).}{M.}
 
@@ -1739,8 +1739,8 @@ the FG's $\fname{state\_transition}$ (in the Lean model, by the authenticated
 run law, C0.5 (b)), and parent availability and the
 future-slot drop by composition \S``Node''.  Without (a), a faulty-signed
 block of an honest proposer's slot with an empty valid payload can reach a
-voter before the honest proposal and trigger its early vote, because
-$\fname{vote\_ready}$ does not check the proposer.)
+voter before the honest proposal and trigger its early vote if the walk
+selects it: $\fname{try\_vote}$ checks the selected head's slot, not its proposer.)
 
 \paragraph{Two premises} (rows for the premises table).
 $\mathsf{Catch}(\kappa)$: every block accepted by an honest node at a time

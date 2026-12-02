@@ -32,18 +32,19 @@ noncomputable abbrev tryVoteWith (self : Fin sp.n) (L₁ : Set Lock) (A : ACStat
     (Φ : Frm sp.n FGP) (t : Time) : ACState sp.n × List (Em sp FGP) :=
   let s := sp.slot t
   if ¬ joined sp A t ∨ A.votedSlot = s ∨ sp.ts s + sp.Δ < t then (A, [])
-  else if t < sp.ts s + sp.Δ ∧ (s = 0 ∨ ¬ voteReady sp A Φ s) then (A, [])
   else
     let V := mergedVoteView sp A Φ s
     let A₁ := if 0 < s then { A with locks := L₁ } else A
     let dom := voteDomain sp A₁ Φ s
     let H := getHead sp A₁ Φ t (Φ.viableTree dom) V ((s : Int) - 1)
-    let A₂ := { A₁ with votedSlot := s }
-    let vote : Vote sp.n := { val := self, slot := s, head := H.root }
-    let A₃ := if A.mayVote s then optimisticConfirmation sp (admitVote sp A₂ t vote) Φ t else A₂
-    (A₃, if A.mayVote s then
-      [{ msg := vote, readPoint := A₂,
-         head := some { head := H, start := getAnchor sp A₁ Φ t, dom := dom } }] else [])
+    if t < sp.ts s + sp.Δ ∧ (s = 0 ∨ H.slot ≠ s) then (A, [])
+    else
+      let A₂ := { A₁ with votedSlot := s }
+      let vote : Vote sp.n := { val := self, slot := s, head := H.root }
+      let A₃ := if A.mayVote s then optimisticConfirmation sp (admitVote sp A₂ t vote) Φ t else A₂
+      (A₃, if A.mayVote s then
+        [{ msg := vote, readPoint := A₂,
+           head := some { head := H, start := getAnchor sp A₁ Φ t, dom := dom } }] else [])
 
 variable (sp) in
 open Classical in

@@ -41,6 +41,7 @@ theorem reset_suffix_best_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     (hPQ : P.parent = some d.head.root)
     (hy : y ∈ H (tr.time j)) {e : AC.Em sp (List (FG.Att sp.n))}
     (hcy : AC.CastAt tr.projAC y j elly e) (hes : e.msg.slot = s + 1)
+    (hdeadline : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ)
     (hib : tr.time i ≤ b) (hjb : tr.time j ≤ b)
     (hPv : P ∈ elly.frame.viableTree (AC.voterBlockTree sp e.readPoint elly.frame (s + 1)))
     (hg : AC.gbar g ≤ sp.ts s)
@@ -72,8 +73,8 @@ theorem reset_suffix_best_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
   have hPhiU := Outcome.frame_tree_subset hrun hpi hci
   have hPsiU := Outcome.frame_tree_subset hrun hy hcy.1
   exact suffix_best_of_views hU hPhi hPhiU hPsiU (fun _ hB => hB.1.1) hti
-    (hp.reset_views_agree_at hpH hdesignated hactual hPs hci hcall hd hti hpay hy hcy hes hib
-      hjb hPv.1.1 hg hgi hgj hjoi hjoj)
+    (hp.reset_views_agree_at hpH hdesignated hactual hPs hci hcall hd hti hpay hy hcy hes
+      hdeadline hib hjb hPv.1.1 hg hgi hgj hjoi hjoj)
     hQt hPQ hPs hPv.1.1 hXQ hne hXv hCQ
     (fun hCP hXC => hp.reset_winner_voter_tree_at hy hcy hes hPv hCP (haX.trans hXC))
     (fun B hB hBP hBX => hp.reset_competitor_reflect_at hpH hdesignated hactual hPs hci hti hy

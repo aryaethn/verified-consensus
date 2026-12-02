@@ -116,10 +116,32 @@ theorem proposal_mem_of_early_cast
   have hcast : AC.CastAt (tr.upTo (tr.time j)).projAC y j ell e := ⟨hc', hc.2⟩
   have hr := (Compose.goldilocks_ac_projection_from (hrun.upTo (hrun.time_nonneg j))
     (hnc.upTo _)).localRun
-  obtain ⟨⟨Q, hQ, hQs, -⟩, -⟩ := AC.cast_readyU hr.toU hy hcast (hes ▸ hj)
+  obtain ⟨Q, hQ, hQs, -⟩ := AC.cast_proposalU hr.toU hy hcast (hes ▸ hj)
   have he := proposal_unique_before_hold hrun hnc hp hdesignated hactual hPs hu hy hc.1
     hj.le hQ (hQs.trans hes)
   exact he ▸ hQ
+
+/-- An early cast names the actual honest proposal, without requiring view agreement. -/
+theorem early_cast_head_eq_proposal
+    {ini : Fin sp.n → (goldilocksNode sp).State}
+    (hrun : Consensus.Goldilocks.Growing.GoldilocksRun proposer dg H tr ini)
+    (hnc : Compose.NoCollRun dg tr)
+    {p y : Fin sp.n} {k j u : Nat} {P : AC.Blk sp.n (List (FG.Att sp.n))}
+    (hp : p ∈ H (sp.ts u + Regimes.Growing.hold sp))
+    (hdesignated : p = proposer u) (hactual : tr.ProposesAt p k P) (hPs : P.slot = u)
+    (hu : 0 < u) (hy : y ∈ H (tr.time j))
+    {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
+    (hc : AC.CastAt tr.projAC y j ell e) (hes : e.msg.slot = u)
+    (hj : tr.time j < sp.ts u + sp.Δ) : e.msg.head = P.root := by
+  have hr := (Compose.goldilocks_ac_projection_from (hrun.upTo (hrun.time_nonneg j))
+    (hnc.upTo _)).localRun
+  have hc' : AC.CastAt (tr.upTo (tr.time j)).projAC y j ell e := by
+    rw [RunTrace.upTo_projAC]
+    exact ⟨(Trace.upTo_callAt tr.projAC).mpr ⟨le_rfl, hc.1⟩, hc.2⟩
+  obtain ⟨Q, hQ, hQs, hhead⟩ := AC.cast_proposalU hr.toU hy hc' (hes ▸ hj)
+  have he := proposal_unique_before_hold hrun hnc hp hdesignated hactual hPs hu hy hc.1
+    hj.le hQ (hQs.trans hes)
+  exact he ▸ hhead
 
 end Consensus.Goldilocks.Healing.Growing.Outcome
 

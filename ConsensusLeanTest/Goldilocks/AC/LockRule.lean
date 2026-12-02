@@ -368,14 +368,19 @@ theorem updateLatestConfirmed_locks (A : ACState sp.n) (Ψ : Frm sp.n Unit) (C :
 
 /-- At `8 < t_2 + Δ` there is no slot-`2` proposal, so `try_vote` waits. -/
 theorem tryVote_8 (A : ACState sp.n) : tryVote sp v0 A Φ₁ 8 = (A, []) := by
-  have hr : ¬ voteReady sp A Φ₁ 2 := by
-    rintro ⟨⟨B, hB, hs, -⟩, -⟩
-    rcases hB with rfl | rfl <;> simp [B1, g] at hs
+  have hr (A' : ACState sp.n) (V : View sp.n) :
+      (getHead sp A' Φ₁ 8 (Φ₁.viableTree (voteDomain sp A' Φ₁ 2)) V 1).slot ≠ 2 := by
+    have hm := getHead_mem_of_finalized_mem (show Φ₁.F ∈ Φ₁.tree from by simp [Φ₁])
+      (T := Φ₁.viableTree (voteDomain sp A' Φ₁ 2))
+      (by rintro B ⟨hB, -⟩; rcases hB with ⟨hB, -⟩ | ⟨hB, -⟩; exacts [hB.1, hB]) A' 8 V 1
+    rcases hm with hm | hm <;> rw [hm] <;> simp [B1, g]
   unfold tryVote
   dsimp only
   rw [slot_8]
-  split_ifs with h1 h2
-  all_goals first | rfl | exact absurd ⟨by decide, Or.inr hr⟩ h2
+  simp only [show 0 < (2 : Nat) from by decide, ↓reduceIte]
+  split
+  · rfl
+  · rw [ite_eq_left ⟨by decide, Or.inr (hr _ _)⟩]
 
 theorem S2_eq : S2 = optimisticConfirmation sp A2 Φ₁ 8 := by
   change (acOnMessage sp v0 S1 Φ₁ 8 w2).1 = _

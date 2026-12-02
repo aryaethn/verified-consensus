@@ -50,14 +50,15 @@ theorem acOnTick_votes {FGP : Type} (self : Fin sp.n)
   rw [AC.acOnTick_emissions_eq, ite_eq_left ⟨hj, ht⟩]
   unfold AC.tryVote
   dsimp only
+  have hlate : ¬ t < sp.ts (sp.slot t) + sp.Δ := not_lt.mpr ht.ge
+  simp only [hlate, false_and, ite_false]
   simp only [hm, ↓reduceIte]
   have hΔ : (0 : Int) < sp.Δ := sp.toParams.hΔ
-  split_ifs with h₁ h₂
+  split_ifs with h₁
   · rcases h₁ with h | h | h
     · exact absurd hj h
     · exact absurd h hv
     · linarith
-  · linarith [h₂.1]
   all_goals simp
 
 end Consensus.Goldilocks.Compose

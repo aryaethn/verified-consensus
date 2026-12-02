@@ -10,9 +10,10 @@ goldilocks-spec.tex §"Node actions" (Figures "Goldilocks: the vote and the vote
 "Goldilocks: block, tick, proposal and FG update").
 
 * `try_vote` runs after each receipt and in the tick at `t_s + Δ`: a joined node that has not
-  voted in slot `s` votes at the first time in `[t_s, t_s + Δ]` at which it holds a ready
-  proposal of slot `s > 0` and every declared head vote of the slot-`s` proposals should be
-  counted (`voteReady`), else at `t_s + Δ`. The vote is one sequence: the unlocking against
+  voted in slot `s` computes the unlocked state and the walk head. Before `t_s + Δ` it votes
+  only when `s > 0` and that head is a slot-`s` block; otherwise it returns without changing
+  the locks. At `t_s + Δ` it votes for the computed head, including in slot `0`.
+  The vote is one sequence: the unlocking against
   the slot-`(s−1)` votes of the merged view (for `s > 0`); the walk of the viable tree of the
   vote domain (`voteDomain`: the voter block tree, or the whole tree when the voter block tree
   has no viable block in the current frame) with the merged view; `voted_slot ← s`; the own
@@ -47,32 +48,25 @@ variable {FGP : Type} (sp : ACParams)
 abbrev Em (sp : ACParams) (FGP : Type) :=
   Emission sp.n FGP (Payload sp.n) (ACState sp.n) (Vote sp.n)
 
-/-- `vote_ready(𝒜, Φ, s)`: a slot-`s` proposal of the tree whose slot-`(s−1)` support entries
-`(v, s−1, H)` all have `H ∈ Φ.tree` and `H.slot ≤ s − 1`, and every declared head vote of every
-slot-`s` proposal of the tree should be counted (`AllDeclaredVotesCounted`). -/
-def voteReady (A : ACState sp.n) (Φ : Frm sp.n FGP) (s : Nat) : Prop :=
-  (∃ P ∈ Φ.tree, P.slot = s ∧ ∀ x ∈ declaredSupportVotes P,
-    ∃ H ∈ Φ.tree, H.root = x.head ∧ H.slot + 1 ≤ s) ∧
-    AllDeclaredVotesCounted sp A Φ s
-
 open Classical in
 /-- `try_vote(𝒜, Φ, t)` at validator `self`, with the own vote's receipt unfolded. -/
 noncomputable def tryVote (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     ACState sp.n × List (Em sp FGP) :=
   let s := sp.slot t
   if ¬ joined sp A t ∨ A.votedSlot = s ∨ sp.ts s + sp.Δ < t then (A, [])
-  else if t < sp.ts s + sp.Δ ∧ (s = 0 ∨ ¬ voteReady sp A Φ s) then (A, [])
   else
     let V := mergedVoteView sp A Φ s
     let A₁ := if 0 < s then { A with locks := unlock sp A.locks Φ t ((s : Int) - 1) V } else A
     let dom := voteDomain sp A₁ Φ s
     let H := getHead sp A₁ Φ t (Φ.viableTree dom) V ((s : Int) - 1)
-    let A₂ := { A₁ with votedSlot := s }
-    let vote : Vote sp.n := { val := self, slot := s, head := H.root }
-    let A₃ := if A.mayVote s then optimisticConfirmation sp (admitVote sp A₂ t vote) Φ t else A₂
-    (A₃, if A.mayVote s then
-      [{ msg := vote, readPoint := A₂,
-         head := some { head := H, start := getAnchor sp A₁ Φ t, dom := dom } }] else [])
+    if t < sp.ts s + sp.Δ ∧ (s = 0 ∨ H.slot ≠ s) then (A, [])
+    else
+      let A₂ := { A₁ with votedSlot := s }
+      let vote : Vote sp.n := { val := self, slot := s, head := H.root }
+      let A₃ := if A.mayVote s then optimisticConfirmation sp (admitVote sp A₂ t vote) Φ t else A₂
+      (A₃, if A.mayVote s then
+        [{ msg := vote, readPoint := A₂,
+           head := some { head := H, start := getAnchor sp A₁ Φ t, dom := dom } }] else [])
 
 /-- `ac_on_message(𝒜, Φ, t, vote)` at validator `self`. -/
 noncomputable def acOnMessage (self : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)

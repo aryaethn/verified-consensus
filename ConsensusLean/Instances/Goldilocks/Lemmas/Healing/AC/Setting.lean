@@ -202,11 +202,10 @@ private theorem vs_tryVoteWith
         ∃ e ∈ (tryVoteWithM sp wm x L A Φ t).2, e.msg.slot = sp.slot t) := by
   unfold tryVoteWithM tryVoteWith
   simp only [hp, ↓reduceIte]
-  split_ifs
-  · exact Or.inl ⟨rfl, rfl⟩
-  · exact Or.inl ⟨rfl, rfl⟩
-  all_goals exact Or.inr ⟨by rw [vs_optimistic, vs_admitVote], _,
-      List.mem_singleton_self _, rfl⟩
+  split_ifs <;> first
+    | exact Or.inl ⟨rfl, rfl⟩
+    | exact Or.inr ⟨by rw [vs_optimistic, vs_admitVote], _,
+        List.mem_singleton_self _, rfl⟩
 
 private theorem vs_tryVote (x : Fin sp.n) (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time)
     (hp : A.mayVote (sp.slot t) = true) :

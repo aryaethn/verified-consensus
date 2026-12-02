@@ -3,6 +3,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Outcome.ParentStop
 import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ProposalPath
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.AC.Run
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.GoldilocksAC
+import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Outcome.Frames
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FreshVotesGeometry
 import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.Report.FullFrameWitness
 import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.QuorumMargin
@@ -50,6 +51,7 @@ theorem proposal_suffix_before_at {g ΔF b : Time} {s₀ s M : Nat}
     {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
     {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
     (hc : AC.CastAt tr.projAC y i ell e) (hes : e.msg.slot = s + 1)
+    (hdeadline : tr.time i = sp.ts (s + 1 : Nat) + sp.Δ)
     (hhigh : tr.time i ≤ sp.ts (s + 1 : Nat) + sp.Δ) (hib : tr.time i ≤ b)
     (hPv : P ∈ ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame (s + 1)))
     {X C : AC.Blk sp.n (List (FG.Att sp.n))}
@@ -94,7 +96,7 @@ theorem proposal_suffix_before_at {g ΔF b : Time} {s₀ s M : Nat}
     (Healing.Growing.proposal_walk_end_at hrun hnc hz' hcp hpay) hPs
     hparent hPv
     (Healing.Growing.proposal_views_agree_before_at hrun hnc hsvc hawake hf hcatch hnr hm hz
-      hdesignated hactual hPs ⟨hcp, hcall, d, hpay⟩ hti hpayload hy hc hes hPv.1.1 hib hK)
+      hdesignated hactual hPs ⟨hcp, hcall, d, hpay⟩ hti hpayload hy hc hes hdeadline hPv.1.1 hib hK)
     (fun X B hXt hrootX hBX hne hB => frozen_competitor_reflect_at hframe hrun hnc hsvc hcatch
       hnr hf hm hs₀ hz hdesignated hactual hPs hcp hcall hti hpay hparent hy hc hes hhigh
           hipb
@@ -127,6 +129,7 @@ theorem proposal_stop_before_at {g ΔF b : Time} {s₀ s M : Nat}
     {y : Fin sp.n} {i : Nat} (hy : y ∈ H (tr.time i))
     {ell : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
     (hc : AC.CastAt tr.projAC y i ell e) (hes : e.msg.slot = s + 1)
+    (hdeadline : tr.time i = sp.ts (s + 1 : Nat) + sp.Δ)
     (hhigh : tr.time i ≤ sp.ts (s + 1 : Nat) + sp.Δ) (hib : tr.time i ≤ b)
     (hPv : P ∈ ell.frame.viableTree (AC.voterBlockTree sp e.readPoint ell.frame (s + 1)))
     (hrootQ : Anc (tr.HonestBlocksAt H) ell.frame.F d.head)
@@ -180,7 +183,7 @@ theorem proposal_stop_before_at {g ΔF b : Time} {s₀ s M : Nat}
     have he := hac.localRun.coherent.1 (hPhi.2 hB) hG (hg.trans hGr.symm)
     exact hpar (he ▸ hGp)
   have hv := Healing.Growing.proposal_views_agree_before_at hrun hnc hsvc hawake hf hcatch hnr hm hz
-    hdesignated hactual hPs ⟨hcp, hcall, d, hpay⟩ hti hpayload hy hc hes hPv.1.1 hib hK
+    hdesignated hactual hPs ⟨hcp, hcall, d, hpay⟩ hti hpayload hy hc hes hdeadline hPv.1.1 hib hK
   have hpH : P.proposer ∈ H (tr.time i) := hactual.2.1 ▸ hrun.antitone hhigh hz
   have hcore := AC.stop_core hri hy ⟨hci, hc.2⟩ hes hPs hparent hpH hng hPv
   change _ at hcore
@@ -234,6 +237,10 @@ theorem vote_head_eq_of_path_at {g ΔF b : Time} {s₀ s M : Nat}
   have hri := (hac.upTo (hrun.time_nonneg i)).localRun
   have hci : (tr.projAC.upTo (tr.time i)).CallAt y i ell :=
     (Trace.upTo_callAt _).mpr ⟨le_rfl, hc.1⟩
+  by_cases hearly : tr.time i < sp.ts (s + 1 : Nat) + sp.Δ
+  · exact Outcome.early_cast_head_eq_proposal hrun hnc hz hdesignated hactual hPs
+      (by omega) hy hc hes hearly
+  have hdeadline := le_antisymm hhigh (not_lt.mp hearly)
   have hPhi := AC.frameIn_of_callAt hri hy hci
   have hz' : z ∈ H (tr.time ip) := hrun.antitone (by rw [hti]; linarith [sp.toParams.hΔ]) hz
   have hcp' : (tr.projAC.upTo (tr.time ip)).CallAt z ip ellp :=
@@ -244,13 +251,13 @@ theorem vote_head_eq_of_path_at {g ΔF b : Time} {s₀ s M : Nat}
       (hXQ.mono hPhip.2)
   obtain ⟨hstepP, hstopP⟩ := proposal_stop_before_at hframe hrun hnc hsvc hawake hf hcatch
     hnr hm hs₀ hz hdesignated hactual hPs hcp hcall hti hpay hpayload hparent
-    hy hc hes hhigh hib hPv hrootQ hK
+    hy hc hes hdeadline hhigh hib hPv hrootQ hK
   have heq := getHead_eq_of_proposal_path hPhip.1 hPhip.2 hPhi.1 hPhi.2
     (AC.proposal_slot (tr := tr.projAC) hti)
     (Healing.Growing.proposal_walk_end_at hrun hnc hz' hcp hpay)
     (fun _ _ hSX hXQ' hne haX' hC => proposal_suffix_before_at hframe hrun hnc hsvc hawake hf
       hcatch hnr hm hs₀ hz hdesignated hactual hPs hcp hcall hti hpay hpayload hparent hy hc
-      hes hhigh hib hPv hSX hXQ' hne haX' hC hK)
+      hes hdeadline hhigh hib hPv hSX hXQ' hne haX' hC hK)
     hstepP hstopP hstartX hXQ haX hXE
   have hspec := AC.castAt_head_of_viableU hri.toU hy ⟨hci, hc.2⟩ (hes ▸ ⟨P, hPv⟩)
   change e.msg.head = _ at hspec

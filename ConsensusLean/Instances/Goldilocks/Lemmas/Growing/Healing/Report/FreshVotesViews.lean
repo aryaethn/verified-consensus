@@ -46,13 +46,14 @@ theorem proposal_views_agree_before_at
     {z : Fin sp.n} (hz : z ∈ H (sp.ts (s + 1 : Nat) + sp.Δ))
     (hdesignated : z = proposer (s + 1))
     {k : Nat} {P : AC.Blk sp.n (List (FG.Att sp.n))}
-    (hactual : tr.ProposesAt z k P) (hPs : P.slot = s + 1)
+    (_hactual : tr.ProposesAt z k P) (hPs : P.slot = s + 1)
     {ip : Nat} {ellp : ACLabel (goldilocksNode sp)} {pay : Payload sp.n}
     (hp : AC.ProposalAt tr.projAC z ip ellp pay) (hti : tr.time ip = sp.ts (s + 1 : Nat))
     (hpay : P.acPayload = pay)
     {y : Fin sp.n} {j : Nat} (hy : y ∈ H (tr.time j))
     {elly : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
     (hc : AC.CastAt tr.projAC y j elly e) (hes : e.msg.slot = s + 1)
+    (hdeadline : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ)
     (hP : P ∈ elly.frame.tree) (hjb : tr.time j ≤ b) (hK : CommitteeHalfUpTo tr H K g b) :
     AC.equivocators (AC.View.ofLists pay).votes =
         AC.equivocators (AC.mergedVoteView sp e.readPoint elly.frame (s + 1)).votes ∧
@@ -95,6 +96,7 @@ theorem proposal_views_agree_before_at
   apply AC.view_agree_window_before hS.run hS.run.vstart
     hz' hy hdesignated hp' hti hc' hes
     ⟨P, hP, hPs, hpay⟩ (AC.serviceWindowBefore_of_sync hS.sync)
+    hdeadline
     (by linarith only [hm, hΔ]) (hti ▸ hlo) le_rfl
   · intro B hB _ hstamp hFB
     rw [AC.readPoint_blockStamp_eqU hSr.toU hy hc'] at hstamp
@@ -122,14 +124,7 @@ theorem proposal_views_agree_before_at
       (hFB.mono (Compose.Growing.upTo_subset hrun hd))
   · intro v hv B hB hBr hFB
     by_cases hearly : tr.time j < sp.ts (s + 1 : Nat) + sp.Δ
-    · obtain ⟨⟨P', hP', hPs', hsup⟩, -⟩ :=
-        AC.cast_readyU hSr.toU hy hc' (by rw [hes]; exact hearly)
-      rw [hes] at hPs' hsup
-      obtain rfl := proposal_frame_unique_at hrun hnc hz hdesignated hactual hPs
-        (by omega) hy hc.1 hhigh hP' hPs'
-      obtain ⟨B', hB', hBr', -⟩ :=
-        hsup v (by rw [AC.declaredSupportVotes, hpay]; exact hv)
-      rwa [(hrun.toLocalRun.coherent hnc).1 (hPhiP.2 hB) (hPhiY.2 hB') (hBr.trans hBr'.symm)]
+    · exact (not_lt.mpr hdeadline.ge hearly).elim
     · exact frame_relay_before_at hrun hnc hsvc hcatch hzip hy hnrY hp.1 hc.1 hB
         (by linarith only [hm, hΔ, hts, hlo]) (by rw [hti]; exact not_lt.1 hearly)
         (hFB.mono (Compose.Growing.upTo_subset hrun hd))
