@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Spec.Family
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Trace
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Cuts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 
 public section
 
@@ -372,6 +373,91 @@ theorem recordOwn_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     | _ => simp only [List.append_nil]; exact h12
   · simp only [List.append_nil]; exact h12
   · simp only [List.append_nil]; exact h12
+
+/-- The FG calls of processing the delivered objects `es` of the inbox in turn. -/
+noncomputable def inboxCalls (hn : 0 < p.n) :
+    List (Object p.n × List (Item p.n × Nat)) → Local ep p → List (Label ep p hn)
+  | [], _ => []
+  | e :: es, L => processCalls hn L e.1 e.2 ++ inboxCalls hn es (process L e.1 e.2)
+
+theorem key'_process (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) : key' hn (process L o ds) = key' hn L := by
+  unfold process
+  apply List.foldlRecOn (motive := fun U => key' hn U = key' hn L) _ _ rfl
+  intro U hU x _
+  rw [key'_retry, key'_release, key'_ingest, hU]
+
+theorem inbox_fgChain (hn : 0 < p.n) (es : List (Object p.n × List (Item p.n × Nat)))
+    (L : Local ep p) :
+    FGChain (key' hn L) (fgState hn L) (inboxCalls hn es L)
+      (fgState hn (es.foldl (fun u e => process u e.1 e.2) L)) := by
+  induction es generalizing L with
+  | nil => exact .nil _
+  | cons e es ih =>
+    have h1 := process_fgChain hn L e.1 e.2
+    have h2 := ih (process L e.1 e.2)
+    rw [key'_process] at h2
+    exact h1.append h2
+
+open Classical in
+/-- The FG calls of a duty: the queued objects at `.receive`, and the FG update at `.attest`
+(at a public time, when the AC gives a source). -/
+noncomputable def actCalls (hn : 0 < p.n) (L : Local ep p) : Duty → List (Label ep p hn)
+  | .receive t => inboxCalls hn L.inbox {L with time := t, inbox := []}
+  | .attest =>
+    if ¬ (params L).toParams.IsPublic L.time then [] else
+    let r := Goldilocks.Node.acToFG L.node L.time
+    match r.2.2 with
+    | none => []
+    | some B => [.attest B ((r.1.fg.attest r.1.record L.key B).map Prod.fst)]
+  | _ => []
+
+theorem act_fgChain (hn : 0 < p.n) (L : Local ep p) (d : Duty) :
+    FGChain (key' hn L) (fgState hn L) (actCalls hn L d) (fgState hn (act L d).1) := by
+  classical
+  cases d with
+  | receive t =>
+    exact inbox_fgChain hn L.inbox {L with time := t, inbox := []}
+  | tick t => exact .nil _
+  | propose s =>
+    unfold act
+    dsimp only
+    split <;> exact .nil _
+  | offer s =>
+    unfold act
+    dsimp only
+    split <;> exact .nil _
+  | release =>
+    unfold act
+    exact FGChain.of_eq (fgState_release hn L).symm
+  | attest =>
+    by_cases hp : (params L).toParams.IsPublic L.time
+    · rw [act_attest_of_public L hp]
+      simp only [actCalls, eq_false (not_not.2 hp), ↓reduceIte]
+      rcases hB : (Goldilocks.Node.acToFG L.node L.time).2.2 with _ | B <;> simp only []
+      · exact .nil _
+      · rcases ha : (Goldilocks.Node.acToFG L.node L.time).1.fg.attest
+            (Goldilocks.Node.acToFG L.node L.time).1.record L.key B with _ | ⟨a, rec⟩ <;>
+          simp only []
+        · have ha' : L.node.fg.attest L.node.record L.key B = none := ha
+          refine FGChain.cons ?_ (FGChain.nil _)
+          refine ⟨rfl, ?_⟩
+          simp only [key', Option.map_none]
+          split
+          · rename_i h; exact absurd (h.symm.trans ha') (by simp)
+          · exact ⟨trivial, rfl⟩
+        · have ha' : L.node.fg.attest L.node.record L.key B = some (a, rec) := ha
+          refine FGChain.cons ?_ (FGChain.nil _)
+          refine ⟨rfl, ?_⟩
+          simp only [key']
+          split
+          · rename_i a' r' h
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (h.symm.trans ha'))
+            exact ⟨rfl, rfl⟩
+          · rename_i h; exact absurd (h.symm.trans ha') (by simp)
+    · rw [act_attest_of_not_public L hp]
+      simp only [actCalls, eq_true hp, ↓reduceIte]
+      exact .nil _
 
 end Calls
 
