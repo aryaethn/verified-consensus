@@ -66,6 +66,11 @@ theorem ReleasedPayload.mono {r : (epbsSystem ep V).Run} {b : PayloadId} {t u : 
   obtain ⟨v, o, P, τ, hr, hm, hb, ht⟩ := h
   exact ⟨v, o, P, τ, hr, hm, hb, ht.trans htu⟩
 
+theorem ReleasedPayload.intro_release {r : (epbsSystem ep V).Run} {v o P b t u}
+    (hr : r.2.releases v o t) (hm : o.msg = .data (.ac (.envelope P)))
+    (hb : envelopePayload P = b) (ht : t ≤ u) : ReleasedPayload r b u :=
+  ⟨v, o, P, t, hr, hm, hb, ht⟩
+
 /-- An observed envelope in the covering schedule is paired with an observation at the same
 receipt time. -/
 theorem receives_observation (base : Run (epbsFamily ep) E) (g : Time)
@@ -78,6 +83,32 @@ theorem receives_observation (base : Run (epbsFamily ep) E) (g : Time)
   intro a ha
   obtain ⟨Q, _, rfl⟩ := mem_envelopeObservations ha
   cases hm
+
+/-- Carried envelopes in the covering run come from earlier actual root releases. -/
+theorem injected_released_envelope (base : Run (epbsFamily ep) E) (g : Time) (i : Nat)
+    {o d : Wire.Object (Fintype.card V)} {P : Envelope (Fintype.card V)}
+    (ho : o ∈ (base.injectGST g envelopeObservations).releasesAt i) (hd : Obj.Contains o d)
+    (hm : d.msg = .data (.ac (.envelope P))) :
+    ∃ j ≤ i, d ∈ (base.injectGST g envelopeObservations).releasesAt j := by
+  let r := base.injectGST g envelopeObservations
+  let Q := fun k (x : Wire.Object (Fintype.card V)) =>
+    ∀ B : Envelope (Fintype.card V), x.msg = .data (.ac (.envelope B)) →
+      ∃ j < k, x ∈ r.releasesAt j
+  have hclosed := r.closed_of_sources Q (fun _ => True)
+    (fun h hQ b hb => (hQ b hb).imp fun j ⟨hj, hrel⟩ => ⟨hj.trans_le h, hrel⟩)
+    (fun _ _ _ _ _ => trivial)
+    (fun k _ x hx _ _ => ⟨k, Nat.lt_succ_self k, hx⟩) ?_ i trivial o ho d hd P hm
+  exact hclosed.imp fun j ⟨hj, hrel⟩ => ⟨Nat.le_of_lt_succ hj, hrel⟩
+  intro k v x t _ hdel
+  obtain ⟨_, j, hj, _, y, _, _, _, hy, hxy⟩ := base.injectGST_sourceAt g envelopeObservations hdel
+  rcases hxy with rfl | hxy
+  · exact Or.inr ⟨j, hj, trivial, hy⟩
+  · left
+    obtain ⟨_, _, rfl⟩ := mem_envelopeObservations hxy
+    intro z hz B hb
+    rcases hz.cases with rfl | ⟨x, hx, _⟩
+    · cases hb
+    · exact (List.not_mem_nil hx).elim
 
 /-- A covering schedule for the external data, before the state-level availability proof. -/
 theorem exists_injected_run (p : EnvPoint V) (h0 : 0 ≤ p.horizon)
