@@ -332,7 +332,8 @@ private theorem stock_walk : (Goldilocks.AC.acHead params stockState stockFrame 
 /-- Kind (r): even with no locks and all payloads locally ready, a slot-2 vote on the
 older beacon need not support its FULL edge. At slot 3 the ePBS walk then stops at EMPTY,
 whereas the root-only stock walk takes the current-slot child binding FULL. The stock
-pool is precisely the stamped HEAD pool with target statuses erased. -/
+pool is precisely the stamped HEAD pool with target statuses erased. This is why a walk
+bridge needs a status-vote invariant: this older-target vote is PENDING rather than FULL. -/
 theorem older_full_walk_diverges :
     ∃ (sp : ACParams) (Φ : Frame sp.n) (A : State sp.n) (S : ACState sp.n)
       (project : Beacon sp.n → Goldilocks.AC.Blk sp.n Unit),
@@ -353,6 +354,199 @@ theorem older_full_walk_diverges :
     fun _ => ⟨rfl, rfl, rfl⟩, fun B hB => ⟨?_, ready hB⟩, fun _ _ => full_binds,
     rfl, rfl, fun _ => rfl, epbs_walk, stock_walk⟩
   rcases mem_frame.mp hB with rfl | rfl | rfl <;> rfl
+
+/-- Known vote targets are PENDING at origin and FULL when strictly older than the vote.
+This status-shape condition does not constrain receipt times. -/
+def StatusVotes {n : Nat} (Φ : Frame n) (votes : Set (HeadVote n)) : Prop :=
+  ∀ v ∈ votes, ∃ B ∈ Φ.tree, B.root = v.target.root ∧
+    B.slot ≤ v.slot ∧ v.target.status = (if B.slot = v.slot then .pending else .full)
+
+private abbrev fullVote : HeadVote 1 := ⟨0, 2, ⟨1, .full⟩⟩
+
+private def lateState : State 1 :=
+  { state with
+    heads := [(fullVote, 9)]
+    envelopes := [(⟨0, 0, 0, 10⟩, 0), (⟨0, 1, 1, 11⟩, 11), (⟨0, 3, 2, 12⟩, 12)]
+    observations := [(⟨0, 0, 10⟩, 0), (⟨1, 1, 11⟩, 11), (⟨3, 2, 12⟩, 12)] }
+
+private def lateStock : ACState 1 :=
+  { stockState with
+    entries := fun s => (lateState.heads.filter fun e => e.1.slot = s).map
+      fun (v, t) => (⟨v.signer, v.slot, v.target.root⟩, t) }
+
+private noncomputable def regularView {n : Nat} (A : State n) (Φ : Frame n) (s : Nat)
+    (cut : ETime) : Declaration n Node :=
+  ⟨(A.headView Φ s ⊤).held, (A.headView Φ s cut).support⟩
+
+private theorem late_ready {B : Beacon 1} (hB : B ∈ frame.tree) :
+    ReadyPayload B lateState.holds lateState.sampled id := by
+  rcases mem_frame.mp hB with rfl | rfl | rfl
+  · exact ⟨⟨0, 0, 0, 10⟩, ⟨0, by simp [lateState]⟩, ⟨rfl, rfl, rfl, rfl⟩,
+      ⟨0, by simp [lateState]⟩⟩
+  · exact ⟨⟨0, 1, 1, 11⟩, ⟨11, by simp [lateState]⟩, ⟨rfl, rfl, rfl, rfl⟩,
+      ⟨11, by simp [lateState]⟩⟩
+  · exact ⟨⟨0, 3, 2, 12⟩, ⟨12, by simp [lateState]⟩, ⟨rfl, rfl, rfl, rfl⟩,
+      ⟨12, by simp [lateState]⟩⟩
+
+private theorem late_headStamp : lateState.headStamp frame fullVote = ETime.of 11 := by
+  have valid : ∃ B ∈ frame.tree, B.root = fullVote.target.root ∧ B.slot ≤ fullVote.slot ∧
+      (B.slot = fullVote.slot → fullVote.target.status = .pending) :=
+    ⟨b, by simp [frame], rfl, by decide, by intro h; contradiction⟩
+  rw [State.headStamp, ite_eq_left valid]
+  have binds (P : Envelope 1) :
+      (∃ B t, (B, t) ∈ lateState.blocks ∧ B.root = fullVote.target.root ∧ P.Binds B id) ↔
+        P.Binds b id := by
+    constructor
+    · rintro ⟨B, t, hB, hr, hP⟩
+      simp only [lateState, state, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hB
+      rcases hB with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
+      · contradiction
+      · exact hP
+      · contradiction
+    · exact fun h => ⟨b, 4, by simp [lateState, state], rfl, h⟩
+  have hr : max (ETime.of 4) (ETime.of 11) = ETime.of 11 := max_eq_right (by decide)
+  rw [State.targetStamp, ite_eq_left (show fullVote.target.status = .full from rfl)]
+  rw [show (fun P => ∃ B t, (B, t) ∈ lateState.blocks ∧ B.root = fullVote.target.root ∧
+      P.Binds B id) = (fun P => P.Binds b id) from funext fun P => propext (binds P)]
+  simpa [State.stamp, lateState, state, beacon, Envelope.Binds] using hr
+
+private theorem late_regular :
+    Confirmation.getConfirmation frame 2 (regularView lateState frame 2 (ETime.of 10)) = none := by
+  have held : (lateState.headView frame 2 ⊤).held = {fullVote} := by
+    change (([(fullVote, 9)].filter (fun x => decide (x.1.slot = 2 ∧ ETime.of x.2 < ⊤))).map
+      Prod.fst).toFinset = {fullVote}
+    have h : fullVote.slot = 2 ∧ ETime.of 9 < ⊤ :=
+      ⟨rfl, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_top 9)⟩
+    simp [h]
+  have ontime : (lateState.headView frame 2 (ETime.of 10)).held = {fullVote} := by
+    change (([(fullVote, 9)].filter fun x => decide (x.1.slot = 2 ∧ ETime.of x.2 < ETime.of 10)).map
+      Prod.fst).toFinset = {fullVote}
+    have h : fullVote.slot = 2 ∧ ETime.of 9 < ETime.of 10 := ⟨rfl, by decide⟩
+    simp [h]
+  have early : (lateState.headView frame 2 (ETime.of 10)).support = ∅ := by
+    change (lateState.headView frame 2 (ETime.of 10)).held.filter _ = _
+    have h : ¬ ETime.of 11 < ETime.of 10 := by decide
+    simp [ontime, Finset.filter_singleton, late_headStamp, h]
+  simp [regularView, held, early, Confirmation.getConfirmation, Confirmation.deepest,
+    Declaration.score]
+
+open Goldilocks.AC in
+private theorem late_stock_regular : getConfirmation params lateStock stockFrame 2 =
+    some (stockBlock b) := by
+  classical
+  have hr : resolutionTime lateStock stockFrame stockVote < ETime.of 10 := by
+    rw [resolutionTime, stockLookup]
+    change max (ETime.of 9) (ETime.of 4) < ETime.of 10
+    decide
+  have hp : lateStock.pool 2 = [stockVote] := by decide
+  have hv : {v | v ∈ lateStock.pool 2} = {stockVote} := by simp [hp]
+  have early : {v | v ∈ lateStock.pool 2 ∧
+      resolutionTime lateStock stockFrame v < ETime.of (params.ts (↑(2 : Nat)) + 2 * params.Δ)} =
+      {stockVote} := by
+    ext v
+    change (v ∈ lateStock.pool 2 ∧ resolutionTime lateStock stockFrame v < ETime.of 10) ↔ _
+    simp only [hp, List.mem_singleton, Set.mem_singleton_iff]
+    exact ⟨And.left, fun h => ⟨h, h ▸ hr⟩⟩
+  have denom : (voters {v | v ∈ lateStock.pool 2}).ncard = 1 := by
+    rw [hv, show voters ({stockVote} : Set (Vote 1)) = {0} by ext i; simp [voters],
+      Set.ncard_singleton]
+  have score (B : Blk 1 Unit) : confirmationScore params lateStock stockFrame 2 B =
+      (if AncR stockFrame B stockVote.head then 1 else 0) := by
+    classical
+    unfold confirmationScore
+    dsimp only
+    rw [hv, early]
+    have he : equivocators ({stockVote} : Set (Vote 1)) = ∅ := by
+      ext i; simp [equivocators]
+    have hs : supporters stockFrame ⟨{stockVote}, {stockVote}⟩ (↑(2 : Nat)) B =
+        {i | i = 0 ∧ AncR stockFrame B stockVote.head} := by
+      ext i
+      simp [supporters, he, eq_comm]
+    rw [hs]
+    split <;> simp_all
+  have hB : stockBlock b ∈ stockFrame.tree := stock_mem.mpr (.inr (.inl rfl))
+  have hP : stockBlock p ∈ stockFrame.tree := stock_mem.mpr (.inl rfl)
+  have pb : stockFrame.Anc stockFrame.F (stockBlock b) := .single ⟨hP, hB, rfl⟩
+  have noC : ¬ AncR stockFrame (stockBlock c) stockVote.head := by
+    rintro ⟨D, hD, hroot, hanc⟩
+    rcases stock_mem.mp hD with rfl | rfl | rfl
+    · contradiction
+    · rcases hanc.cases_head with h | ⟨X, he, _⟩
+      · have := congrArg (Block.root : Blk 1 Unit → Nat) h
+        contradiction
+      · obtain ⟨_, hX, hparent⟩ := he
+        rcases stock_mem.mp hX with rfl | rfl | rfl <;> contradiction
+    · contradiction
+  have wf : FrameOK stockFrame := by
+    refine ⟨frame_ok.finite.image _, ⟨?_, ?_⟩,
+      ⟨hP, fun D hD => ((stock_viable D).mpr hD).2.1⟩, fun _ h => h⟩
+    · intro B hB D hD h
+      rcases stock_mem.mp hB with rfl | rfl | rfl <;>
+        rcases stock_mem.mp hD with rfl | rfl | rfl <;> first | rfl | contradiction
+    · intro B hB D hD h
+      rcases stock_mem.mp hB with rfl | rfl | rfl <;>
+        rcases stock_mem.mp hD with rfl | rfl | rfl <;> first | decide | contradiction
+  have hPB := depth_lt_of_anc wf pb (by intro h; have hr := congrArg Block.root h; contradiction) hB
+  let candidates := {B | B ∈ stockFrame.tree ∧ stockFrame.Anc stockFrame.F B ∧
+    (voters {v | v ∈ lateStock.pool 2}).ncard <
+      2 * confirmationScore params lateStock stockFrame 2 B}
+  have best : IsDeepest stockFrame candidates (stockBlock b) := by
+    refine ⟨⟨hB, pb, ?_⟩, ?_⟩
+    · rw [denom, score, ite_eq_left (show AncR stockFrame (stockBlock b) stockVote.head
+        from ⟨_, hB, rfl, .refl⟩)]
+      decide
+    · intro D hD hn
+      rcases stock_mem.mp hD.1 with rfl | rfl | rfl
+      · exact .inl hPB
+      · contradiction
+      · have h := hD.2.2
+        rw [denom, score, ite_eq_right noC] at h
+        omega
+  have hex : ∃ B, IsDeepest stockFrame candidates B := ⟨_, best⟩
+  change deepest stockFrame candidates = _
+  rw [deepest, dite_eq_left hex]
+  by_contra hn
+  have ne : hex.choose ≠ stockBlock b := fun he => hn (congrArg some he)
+  have h₁ := best.2 _ hex.choose_spec.1 ne
+  have h₂ := hex.choose_spec.2 _ best.1 (Ne.symm ne)
+  omega
+
+/-- A correctly shaped, non-equivocating older FULL vote arrives before the regular
+cutoff, but its envelope arrives after it. Both states hold the same stamped ballot
+after status erasure, and all payloads are locally ready at the read. Stock confirms
+root 1; ePBS confirms nothing. This is a raw-state witness, not a run-reachability claim. -/
+theorem late_full_regular_diverges :
+    ∃ (sp : ACParams) (Φ : Frame sp.n) (A : State sp.n) (S : ACState sp.n)
+      (project : Beacon sp.n → Goldilocks.AC.Blk sp.n Unit),
+    let Ψ : Goldilocks.AC.Frm sp.n Unit :=
+      ⟨project '' Φ.tree, project Φ.F, project '' Φ.viableHeads⟩
+    let cut := ETime.of (sp.ts 2 + 2 * sp.Δ)
+    FrameOK Φ ∧ (∀ B, (project B).root = B.root ∧ (project B).parent = B.parent ∧
+      (project B).slot = B.slot) ∧
+    (∀ B ∈ Φ.tree, B.acPayload.bid.builder = B.proposer ∧ ReadyPayload B A.holds A.sampled id) ∧
+    (∀ B C, ParentIn Φ.tree B C → ChildBinds B C .full) ∧
+    StatusVotes Φ {v | ∃ t, (v, t) ∈ A.heads} ∧
+    (∃ v : HeadVote sp.n, A.heads = [(v, 9)] ∧ v.slot = 2 ∧ v.target = ⟨1, .full⟩ ∧
+      ETime.of 9 < cut ∧ cut < A.headStamp Φ v) ∧
+    (∀ s, S.entries s = (A.heads.filter fun e => e.1.slot = s).map
+      fun (v, t) => (⟨v.signer, v.slot, v.target.root⟩, t)) ∧
+    Confirmation.getConfirmation Φ 2 ⟨(A.headView Φ 2 ⊤).held, (A.headView Φ 2 cut).support⟩ =
+      none ∧
+    (Goldilocks.AC.getConfirmation sp S Ψ 2).map Block.root = some 1 := by
+  refine ⟨params, frame, lateState, lateStock, stockBlock, frame_ok, fun _ => ⟨rfl, rfl, rfl⟩,
+    fun B hB => ⟨?_, late_ready hB⟩, fun _ _ => full_binds, ?_, ?_, fun _ => rfl,
+    late_regular, ?_⟩
+  · rcases mem_frame.mp hB with rfl | rfl | rfl <;> rfl
+  · rintro v ⟨t, h⟩
+    have he : v = fullVote := congrArg Prod.fst (List.mem_singleton.mp h)
+    subst v
+    exact ⟨b, by simp [frame], rfl, by decide, rfl⟩
+  · refine ⟨fullVote, rfl, rfl, rfl, by decide, ?_⟩
+    rw [late_headStamp]
+    decide
+  · change (Goldilocks.AC.getConfirmation params lateStock stockFrame 2).map Block.root = _
+    rw [late_stock_regular]
+    rfl
 
 end Consensus.EpbsGoldilocks.Test
 
