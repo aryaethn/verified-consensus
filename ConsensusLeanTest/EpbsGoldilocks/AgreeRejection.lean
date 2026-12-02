@@ -12,14 +12,16 @@ theorem one_way_ready_splits (sp : Goldilocks.AC.ACParams) (B : Beacon sp.n) :
     let Φ : Frame sp.n := ⟨{B}, B, {B}⟩
     let k := B.acPayload.bid.builder
     let e : Envelope sp.n := ⟨k,B.slot,B.root,B.acPayload.bid.digest⟩
-    let P : State sp.n := { latestConfirmed := ⟨B.root,.pending⟩, proposerKey := k, envelopes := [(e,0)] }
+    let P : State sp.n := {
+      latestConfirmed := ⟨B.root,.pending⟩, proposerKey := k, envelopes := [(e,0)] }
     let Y := {P with observations := [(payloadId B,0)]}
     let yes : PtcVote sp.n := ⟨k,B.slot,⟨B.root,B.acPayload.bid.digest,true⟩⟩
     let ptc : PtcDeclaration sp.n := ⟨{yes},{yes}⟩
     let pick := fun (A : State sp.n) => chooseStatus Φ ⟨B.root,.pending⟩ (B.slot+1) B
       ⟨∅,∅⟩ ptc (AC.domain sp A Φ Φ.tree) A.holds id
     FullHeld P.holds id B ∧ ¬ ReadyPayload B P.holds P.sampled id ∧
-      ReadyPayload B Y.holds Y.sampled id ∧ directMajority B ptc ∧ pick P = .empty ∧ pick Y = .full := by
+      ReadyPayload B Y.holds Y.sampled id ∧ directMajority B ptc ∧
+      pick P = .empty ∧ pick Y = .full := by
   classical
   intro Φ k e P Y yes ptc pick
   have binds : e.Binds B id := ⟨rfl,rfl,rfl,rfl⟩
@@ -31,7 +33,8 @@ theorem one_way_ready_splits (sp : Goldilocks.AC.ACParams) (B : Beacon sp.n) :
     simp [directMajority, Declaration.participants, Declaration.score, ptc, yes,
       Finset.filter_singleton]
   have viable : B ∈ Φ.viableTree Φ.tree := ⟨by simp [Φ], .refl, B, by simp [Φ], by simp [Φ], .refl⟩
-  have full (A : State sp.n) : AC.domain sp A Φ Φ.tree ⟨B.root,.full⟩ ↔ ReadyPayload B A.holds A.sampled id := by
+  have full (A : State sp.n) : AC.domain sp A Φ Φ.tree ⟨B.root,.full⟩ ↔
+      ReadyPayload B A.holds A.sampled id := by
     constructor
     · rintro ⟨C,hC,_,hor⟩; obtain rfl : C = B := Set.mem_singleton_iff.mp hC.1
       exact (hor.resolve_left (by simp)).1 rfl
@@ -64,7 +67,8 @@ theorem off_path_empty_splits (sp : Goldilocks.AC.ACParams) (b : Beacon sp.n) :
   have noFull (S : Set (Beacon sp.n)) : ¬ dom S ⟨1,.full⟩ := by
     rintro ⟨D,_,_,h⟩; exact noReady D ((h.resolve_left (by simp)).1 rfl)
   have viable : B ∈ Φ.viableTree Φ.tree := by
-    refine ⟨by simp [Φ], .single ⟨by simp [Φ], by simp [Φ], rfl⟩, B, by simp [Φ], by simp [Φ], .refl⟩
+    exact ⟨by simp [Φ], .single ⟨by simp [Φ], by simp [Φ], rfl⟩,
+      B, by simp [Φ], by simp [Φ], .refl⟩
   have hasEmpty : dom Φ.tree ⟨1,.empty⟩ :=
     ⟨B,viable,rfl,Or.inr ⟨by simp,Or.inl (by simp [Φ])⟩⟩
   have noEmpty : ¬ dom slice ⟨1,.empty⟩ := by
@@ -73,7 +77,8 @@ theorem off_path_empty_splits (sp : Goldilocks.AC.ACParams) (b : Beacon sp.n) :
     · rw [h] at hr; exact Nat.zero_ne_one hr
     · rw [h] at hr; exact (by decide : (2 : Nat) ≠ 1) hr
   have root : B.root = 1 := rfl
-  exact ⟨noReady B,noFull _,noFull _,by simp [pick, chooseStatus, show B.slot = 1 from rfl, root, noFull, hasEmpty],
+  exact ⟨noReady B,noFull _,noFull _,
+    by simp [pick, chooseStatus, show B.slot = 1 from rfl, root, noFull, hasEmpty],
     by simp [pick, chooseStatus, show B.slot = 1 from rfl, root, noFull, noEmpty]⟩
 
 end Consensus.EpbsGoldilocks.Test
