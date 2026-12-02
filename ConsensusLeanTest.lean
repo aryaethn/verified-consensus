@@ -42,6 +42,7 @@ public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.WaitingRun
 public import ConsensusLeanTest.EpbsGoldilocks.PayloadDependency
 public import ConsensusLeanTest.EpbsGoldilocks.Projection
 public import ConsensusLeanTest.EpbsGoldilocks.ProjectionBridge
+public import ConsensusLeanTest.EpbsGoldilocks.ProjectionBridgeProof
 public import ConsensusLeanTest.EpbsGoldilocks.ProposalPayload
 public import ConsensusLeanTest.EpbsGoldilocks.ReleaseRejection
 public import ConsensusLeanTest.EpbsGoldilocks.RequirementsRejection
