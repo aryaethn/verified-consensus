@@ -39,7 +39,7 @@ private theorem updateFinality_blocks (st : Store P ACP) (σ : FG.ChainState P.n
   split <;> (try split_ifs) <;> split <;> (try split_ifs) <;> rfl
 
 /-- An accepted block is new, has a held parent, and is the only block the store adds. -/
-private theorem store_onBlock_blocks {st st' : Store P ACP} {B : NodeBlock P ACP}
+theorem store_onBlock_blocks {st st' : Store P ACP} {B : NodeBlock P ACP}
     (h : st.onBlock B = some st') : st.blocks B.root = none ∧
       st'.blocks = Function.update st.blocks B.root (some B) := by
   unfold Store.onBlock at h
@@ -70,6 +70,17 @@ def FullParentsSampled (L : Family.Local ep p) : Prop :=
       ∃ τ, (payloadId Q, τ) ∈ L.node.ac.observations)
 
 namespace FullParentsSampled
+
+/-- Admission of a held FULL-binding child supplies a sample of its held parent's payload. -/
+theorem sampled_of_binding {L : Family.Local ep p} (h : FullParentsSampled L) {B C : Beacon p.n}
+    (hB : L.node.fg.blocks B.root = some B) (hC : L.node.fg.blocks C.root = some C)
+    (hbind : ChildBinds B C .full) : ∃ τ, (payloadId B, τ) ∈ L.node.ac.observations := by
+  rcases h.2 _ _ hC with hn | ⟨D, hD, hp, hs⟩
+  · exact (Option.some_ne_none _ (hbind.1.symm.trans hn)).elim
+  have hr := Option.some.inj (hp.symm.trans hbind.1)
+  rw [hr] at hD
+  obtain rfl := Option.some.inj (hD.symm.trans hB)
+  exact hs hbind.2.2
 
 theorem keep {L U : Family.Local ep p} (h : FullParentsSampled L)
     (hb : U.node.fg.blocks = L.node.fg.blocks)
@@ -413,19 +424,7 @@ theorem proposed_full_ancestor_sample (hC : Proposed ep r i C) (hpos : 0 < C.slo
     · cases hn
     obtain ⟨D0, ⟨hD0, -⟩, rfl⟩ := hD
     obtain ⟨B0, ⟨hB0, -⟩, rfl⟩ := hB'
-    rcases hInv.2 _ _ hD0 with hn | ⟨Q, hQ, hpQ, hs⟩
-    · have hp := hbind.1
-      change D0.parent = _ at hp
-      rw [hn] at hp
-      cases hp
-    have hQB : Q = B0 := by
-      have hp := hbind.1
-      change D0.parent = some B0.root at hp
-      rw [hpQ] at hp
-      have hr := Option.some.inj hp
-      exact Option.some.inj ((hQ.symm.trans (hr ▸ rfl)).trans hB0)
-    subst hQB
-    exact hs hbind.2.2
+    exact hInv.sampled_of_binding (B := B0) (C := D0) hB0 hD0 hbind
 
 end Run
 

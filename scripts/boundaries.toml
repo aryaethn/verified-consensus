@@ -1449,6 +1449,19 @@ allow = ["Core", "Init", "Instances.EpbsGoldilocks.Spec", "Instances.Goldilocks.
 about = "shared FG chain and store results specialized to the ePBS node"
 
 [[layer]]
+name = "Instances.EpbsGoldilocks.Proofs.ConfirmedFullAncestorsAvailable"
+prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Proofs.ConfirmedFullAncestorsAvailable"]
+allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "Statements", "Lemmas", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
+         "Instances.Goldilocks.Milestones.Spec.AC", "Instances.Goldilocks.Milestones.Spec.Common",
+         "Instances.Goldilocks.Milestones.Spec.Frame", "Instances.Goldilocks.Milestones.Spec.Trace",
+         "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas",
+         "ProtocolBlocks.Lemmas.AC"]
+about = "ePBS confirmed-prefix payload availability milestone"
+
+[[layer]]
 name = "Instances.EpbsGoldilocks.Proofs.LaterProposalRejectsUnavailableFull"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Proofs.LaterProposalRejectsUnavailableFull"]
 allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
@@ -1579,6 +1592,7 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
          "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
          "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas",
          "Instances.EpbsGoldilocks.Proofs.Compose",
+         "Instances.EpbsGoldilocks.Proofs.ConfirmedFullAncestorsAvailable",
          "Instances.EpbsGoldilocks.Proofs.FGReuse", "Instances.EpbsGoldilocks.Proofs.HeadViability",
          "Instances.EpbsGoldilocks.Proofs.LaterProposalRejectsUnavailableFull",
          "Instances.EpbsGoldilocks.Proofs.NextProposalFullAvailable",
@@ -1655,6 +1669,7 @@ proved_milestone_modules = ["ConsensusLean.ProtocolBlocks.Proofs.FGSafety.Main",
                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGReuse.Main",
                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability.Main",
                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs.PaymentNonInterference.Main",
+                            "ConsensusLean.Instances.EpbsGoldilocks.Proofs.ConfirmedFullAncestorsAvailable.Main",
                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs.NextProposalFullAvailable.Main",
                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs.LaterProposalRejectsUnavailableFull.Main",
                             "ConsensusLean.Instances.EpbsGoldilocks.Proofs.WaitingNoReleaseNoCharge.Main"]

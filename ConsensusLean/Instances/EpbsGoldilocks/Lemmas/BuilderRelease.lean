@@ -1,5 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Economics
 public import ConsensusLean.Lemmas.Model.Candidates
@@ -21,21 +23,29 @@ open Wire Model
 
 variable {ep : EpbsParams} {p : Model.Public}
 
-/-- Well-formed retained headers agree with their reservation slot, and a root has at
-most one retained header. The latter is a property of the store, not of bid keys. -/
+/-- Retained headers agree with their reservation slot and are the erased images of
+the corresponding FG store entries. -/
 private def Headers (L : Local ep p) : Prop :=
-  (∀ e ∈ L.node.ac.blocks, e.1.slot = e.1.acPayload.bid.slot ∧
-    e.1.acPayload.paymentEvidence = []) ∧
-  ∀ e ∈ L.node.ac.blocks, ∀ e' ∈ L.node.ac.blocks, e.1.root = e'.1.root → e.1 = e'.1
+  ∀ e ∈ L.node.ac.blocks, e.1.slot = e.1.acPayload.bid.slot ∧
+    e.1.acPayload.paymentEvidence = [] ∧
+    ∃ B, L.node.fg.blocks e.1.root = some B ∧ eraseBlock B = e.1
 
 private theorem Headers.congr {L U : Local ep p} (h : Headers L)
-    (he : U.node.ac.blocks = L.node.ac.blocks) : Headers U := by
+    (he : U.node.ac.blocks = L.node.ac.blocks)
+    (hf : U.node.fg.blocks = L.node.fg.blocks) : Headers U := by
   unfold Headers at h ⊢
-  rwa [he]
+  rwa [he, hf]
 
 private theorem Headers.init (k : Fin p.n) (own : Role → Bool) :
     Headers (Family.init ep p k own) := by
-  simp [Headers, Family.init, Goldilocks.Node.initWith, epbsAC, Goldilocks.Params.genesisBlock]
+  intro e he
+  have h := List.mem_singleton.mp he
+  subst e
+  let a := epbsAC (clock ep p (Nat.zero_lt_of_lt k.isLt))
+  let G := (clock ep p (Nat.zero_lt_of_lt k.isLt)).toParams.genesisBlock a.genesisPayload
+  refine ⟨rfl, rfl, G, ?_, rfl⟩
+  change (if ep.genesisRoot = ep.genesisRoot then some G else none) = some G
+  exact ite_eq_left rfl
 
 private theorem eraseState_blocks_of_headers {A : State p.n}
     (h : ∀ e ∈ A.blocks, e.1.acPayload.paymentEvidence = []) :
@@ -54,7 +64,7 @@ private theorem eraseState_blocks_of_headers {A : State p.n}
 
 private theorem Headers.erase {L : Local ep p} (h : Headers L) :
     (eraseState L.node.ac).blocks = L.node.ac.blocks :=
-  eraseState_blocks_of_headers fun e he => (h.1 e he).2
+  eraseState_blocks_of_headers fun e he => (h e he).2.1
 
 private theorem optimistic_blocks (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) : (AC.optimistic sp A Φ t).blocks = A.blocks := by
@@ -130,27 +140,31 @@ private theorem Headers.onBlock {L : Local ep p} (h : Headers L) (B : Beacon p.n
         (eraseFrame Φ) L.time L.key).1.blocks = U.blocks
       exact (tryHead_blocks ..).trans (optimistic_blocks ..)
     unfold Headers
-    change (∀ e ∈ _, _) ∧ ∀ e ∈ _, ∀ e' ∈ _, _
+    change ∀ e ∈ _, _
     rw [hblocks]
+    obtain ⟨hn, hu⟩ := store_onBlock_blocks hf
+    have old (e) (he : e ∈ L.node.ac.blocks) :
+        e.1.slot = e.1.acPayload.bid.slot ∧ e.1.acPayload.paymentEvidence = [] ∧
+        ∃ D, fg.blocks e.1.root = some D ∧ eraseBlock D = e.1 := by
+      obtain ⟨hs, hp, D, hd, heq⟩ := h e he
+      have hne : e.1.root ≠ B.root := by
+        intro heq'
+        rw [heq', hn] at hd
+        cases hd
+      exact ⟨hs, hp, D, by rw [hu, Function.update_of_ne hne]; exact hd, heq⟩
     dsimp only [U]
     have he : A.blocks = L.node.ac.blocks := h.erase
     split
     · rw [he]
-      exact h
-    rename_i fresh
+      exact old
     simp only [he]
-    refine ⟨?_, ?_⟩
-    · intro e he'
-      rcases List.mem_cons.mp he' with rfl | he'
-      · exact ⟨hslot, rfl⟩
-      · exact h.1 _ he'
-    · intro e he' e' he'' hr
-      rcases List.mem_cons.mp he' with rfl | h₁ <;>
-        rcases List.mem_cons.mp he'' with rfl | h₂
-      · rfl
-      · exact (fresh ⟨e'.1, e'.2, he ▸ h₂, hr.symm⟩).elim
-      · exact (fresh ⟨e.1, e.2, he ▸ h₁, hr⟩).elim
-      · exact h.2 _ h₁ _ h₂ hr
+    intro e he'
+    rcases List.mem_cons.mp he' with rfl | he'
+    · refine ⟨hslot, rfl, B, ?_, rfl⟩
+      change fg.blocks B.root = some B
+      rw [hu]
+      exact Function.update_self ..
+    · exact old _ he'
 
 private theorem onMessage_blocks (L : Local ep p) (m : Message p.n) :
     (Goldilocks.Node.onMessage L.key L.node L.time m).1.ac.blocks =
@@ -223,9 +237,14 @@ private theorem Headers.ingest {L : Local ep p} (h : Headers L) (o : Object p.n)
   split
   · rename_i m hm
     split
-    · exact h.congr ((onMessage_blocks _ m).trans h.erase)
+    · exact h.congr ((onMessage_blocks _ m).trans h.erase) rfl
     · exact h
-  · split <;> exact h
+  · split
+    · refine h.congr rfl ?_
+      change (Goldilocks.Store.onAttestation L.node.fg _).blocks = _
+      unfold Goldilocks.Store.onAttestation
+      split <;> rfl
+    · exact h
   · exact h
   · rename_i i hi
     split
@@ -315,7 +334,7 @@ private theorem Headers.retry (k : Nat) {L : Local ep p} (h : Headers L) :
     · exact h
     · rename_i e he
       have h' : Headers {L with pending := L.pending.erase e} := h
-      exact ih ((h'.ingest ..).release)
+      exact ih ((h'.ingest e.1 e.2).release)
 
 private theorem retry_retains (k : Nat) {L : Local ep p} (h : Headers L) :
     Retains L (Family.retry k L) := by
@@ -331,7 +350,7 @@ private theorem retry_retains (k : Nat) {L : Local ep p} (h : Headers L) :
       let U := Family.ingest S e.1 e.2
       have h' : Headers S := h
       have hstep : Retains L U := ingest_retains h' e.1 e.2
-      exact hstep.trans ((release_retains U).trans (ih ((h'.ingest ..).release)))
+      exact hstep.trans ((release_retains U).trans (ih ((h'.ingest e.1 e.2).release)))
 
 private theorem Headers.process {L : Local ep p} (h : Headers L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Headers (Family.process L o ds) := by
@@ -356,7 +375,7 @@ private theorem Headers.recordOwn {L : Local ep p} (h : Headers L) (o : Object p
   dsimp only
   split
   · split
-    · exact (hu.congr ((onMessage_blocks ..).trans hu.erase)).retry _
+    · exact Headers.retry _ (hu.congr ((onMessage_blocks ..).trans hu.erase) rfl)
     · exact hu
   · exact hu
 
@@ -378,7 +397,7 @@ private theorem recordOwn_retains {L : Local ep p} (h : Headers L) (o : Object p
       let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
       have he := (onMessage_blocks U m).trans hu.erase
       exact hr.trans (fun x hx =>
-        retry_retains W.pending.length (L := W) (hu.congr he) (he.symm ▸ hx))
+        retry_retains W.pending.length (L := W) (hu.congr he rfl) (he.symm ▸ hx))
     · exact hr
   · exact hr
 
@@ -394,11 +413,10 @@ private theorem Headers.act {L : Local ep p} (h : Headers L) (d : Duty) :
     exact hu.process e.1 e.2
   | release => exact h.release
   | tick t =>
-    apply h.congr
-    exact (tick_blocks ..).trans h.erase
+    exact h.congr ((tick_blocks ..).trans h.erase) rfl
   | propose s =>
     simp only [Family.act]
-    split <;> apply h.congr <;> (
+    split <;> refine h.congr ?_ rfl <;> (
       change (AC.proposal (params L) (eraseState L.node.ac)
         (eraseFrame (show Frame p.n from Goldilocks.Node.frame L.node)) L.time).1.blocks = _
       unfold AC.proposal
@@ -413,14 +431,14 @@ private theorem Headers.act {L : Local ep p} (h : Headers L) (d : Duty) :
     simp only [Family.act]
     split <;> exact h
   | attest =>
-    simp only [Family.act]
-    split
-    · exact h
-    split
-    · exact h.congr h.erase
-    · split
-      · exact h.congr h.erase
-      · exact h.congr h.erase
+    by_cases hp : (params L).toParams.IsPublic L.time
+    · rw [Family.act_attest_of_public L hp]
+      dsimp only
+      split
+      · exact h.congr h.erase rfl
+      · split <;> exact h.congr h.erase rfl
+    · rw [Family.act_attest_of_not_public L hp]
+      exact h
 
 private theorem act_retains {L : Local ep p} (h : Headers L) (d : Duty) :
     Retains L (Family.act L d).1 := by
@@ -467,7 +485,7 @@ private theorem act_retains {L : Local ep p} (h : Headers L) (d : Duty) :
 private theorem headers_atCut {V : Type} [Fintype V] [DecidableEq V]
     (r : (epbsSystem ep V).Run) (v : V) (i : Nat) : Headers (Reads.atCut r v i) := by
   induction i with
-  | zero => exact Headers.init ..
+  | zero => exact Headers.init _ _
   | succ i ih =>
     unfold Reads.atCut at ih ⊢
     cases he : r.2.events[i]? with
@@ -494,7 +512,7 @@ private theorem headers_atCut {V : Type} [Fintype V] [DecidableEq V]
           change w = v at hw
           subst w
           simp only [Run.step, Function.update_self]
-          exact ih.congr ih.erase
+          exact ih.congr ih.erase rfl
       · cases e <;> simp only [Event.node] at hw <;>
           simpa only [Run.step, Function.update_of_ne (Ne.symm hw)] using ih
 
@@ -509,11 +527,24 @@ theorem retained_headers {V : Type} [Fintype V] [DecidableEq V]
   refine ⟨?_, ?_⟩
   · intro B hB
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp hB
-    exact (h.1 e he).1
-  · intro B hB C hC
+    exact (h e he).1
+  · intro B hB C hC hr
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp hB
     obtain ⟨e', he', rfl⟩ := List.mem_map.mp hC
-    exact h.2 e he e' he'
+    obtain ⟨D, hD, hDe⟩ := (h e he).2.2
+    obtain ⟨D', hD', hDe'⟩ := (h e' he').2.2
+    rw [hr] at hD
+    obtain rfl := Option.some.inj (hD.symm.trans hD')
+    exact hDe.symm.trans hDe'
+
+/-- The retained AC path uses the same headers as the FG store, with payment evidence erased.
+The correspondence holds even for headers pruned from the current frame. -/
+theorem retained_header_in_store {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) (v : V) (i : Nat) {B : Beacon (Fintype.card V)}
+    (hB : B ∈ (Reads.atCut r v i).node.ac.blocks.map Prod.fst) :
+    ∃ D, (Reads.atCut r v i).node.fg.blocks B.root = some D ∧ eraseBlock D = B := by
+  obtain ⟨e, he, rfl⟩ := List.mem_map.mp hB
+  exact (headers_atCut r v i e he).2.2
 
 open Classical in
 /-- Every envelope newly queued by `release` has a matching newly logged check for the
@@ -902,7 +933,7 @@ private theorem QueueChecked.recordOwn {L : Local ep p} (h : QueueChecked L)
     · rename_i e hm ha
       let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
       have he := (onMessage_blocks U m).trans hU.erase
-      refine QueueChecked.retry _ (fun P cs hmem => ?_) (hU.congr he)
+      refine QueueChecked.retry _ (fun P cs hmem => ?_) (hU.congr he rfl)
       exact (hq P cs (onMessage_envelope_old U m P cs hmem)).mono
         (List.suffix_refl _) (fun _ hx => he.symm ▸ hx)
     · exact hq
@@ -934,7 +965,7 @@ private theorem queueChecked_atCut {V : Type} [Fintype V] [DecidableEq V]
   change Q (Reads.atCut r v i)
   induction i with
   | zero =>
-    refine And.intro ?_ (Headers.init ..)
+    refine And.intro ?_ (Headers.init _ _)
     intro _ _ hm
     cases hm
   | succ i ih =>
@@ -963,7 +994,7 @@ private theorem queueChecked_atCut {V : Type} [Fintype V] [DecidableEq V]
           change w = v at hw
           subst w
           simp only [Run.step, Function.update_self]
-          refine And.intro ?_ (ih.2.congr ih.2.erase)
+          refine And.intro ?_ (ih.2.congr ih.2.erase rfl)
           intro _ _ hm
           cases hm
       · cases e <;> simp only [Event.node] at hw <;>
@@ -1897,7 +1928,7 @@ private theorem SeenFrom.recordOwn {ok : Object p.n → Prop} {L : Local ep p}
       let U := (Family.retry (Family.release (Family.ingest L o ds)).pending.length
         (Family.release (Family.ingest L o ds)))
       have hb := (onMessage_blocks U (.observation ⟨e.slot, e.root, e.payload⟩)).trans hhu.erase
-      refine SeenFrom.retry _ ⟨hu.1, hu.2.1, fun P hP => hu.2.2.1 P ?_, ?_⟩ (hhu.congr hb)
+      refine SeenFrom.retry _ ⟨hu.1, hu.2.1, fun P hP => hu.2.2.1 P ?_, ?_⟩ (hhu.congr hb rfl)
       swap
       · intro E hE hp
         exact hu.2.2.2 E (hb ▸ hE) hp
@@ -2024,7 +2055,7 @@ private theorem CheckState.observation {hash : Item p.n → Nat} {ok : Object p.
     simp only [AC.receive]
     split <;> rfl
   have hs := h.2.2.2.2
-  exact ⟨h.1, h.2.1.congr hb, HeadBound.onMessage (.observation sample) h.2.2.1,
+  exact ⟨h.1, h.2.1.congr hb rfl, HeadBound.onMessage (.observation sample) h.2.2.1,
     h.2.2.2.1.observation sample, hs.1, hs.2.1, fun P ⟨u, hu⟩ => hs.2.2.1 P ⟨u, he ▸ hu⟩,
     fun e he' hp => hs.2.2.2 e (hb ▸ he') hp⟩
 
@@ -2426,7 +2457,7 @@ private theorem covered_atCut (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSy
       Covered B (r.2.sel (.c1 B.slot)) (Reads.atCut r v i) := by
   induction i with
   | zero =>
-    refine ⟨⟨⟨rfl, Headers.init .., ?_, ?_, ?_⟩, ?_⟩, ?_⟩
+    refine ⟨⟨⟨rfl, Headers.init _ _, ?_, ?_, ?_⟩, ?_⟩, ?_⟩
     · intro _ h; cases h
     · exact (votedAt_iff _ _).mpr ⟨le_rfl, (key_time_queuedHeads r hv v (Nat.zero_le _)).2.2.2⟩
     · refine ⟨?_, ?_, ?_, ?_⟩
@@ -2564,7 +2595,7 @@ private theorem covered_atCut (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSy
         simp only [Run.step, Function.update_self]
         have hvoted := (votedAt_iff nd.st _).mp h.1.2.2.2.1
         refine ⟨⟨⟨congrArg (fun k => (k,t)) (congrArg Prod.fst h.1.1),
-          h.1.2.1.congr h.1.2.1.erase, ?_, (votedAt_iff _ _).mpr ⟨le_rfl,
+          h.1.2.1.congr h.1.2.1.erase rfl, ?_, (votedAt_iff _ _).mpr ⟨le_rfl,
             hvoted.2.1.trans (Int.ofNat_le.mpr (clock_slot_mono htime)),
             (queuedHeads_iff _).mpr (fun _ h => (List.not_mem_nil h).elim)⟩,
           h.1.2.2.2.2.1, ?_, h.1.2.2.2.2.2.2.1,
@@ -2698,7 +2729,7 @@ private theorem seenFrom_atCut {V : Type} [Fintype V] [DecidableEq V]
     intro i
     induction i with
     | zero =>
-      refine ⟨⟨?_, ?_, ?_, ?_⟩, Headers.init ..⟩
+      refine ⟨⟨?_, ?_, ?_, ?_⟩, Headers.init _ _⟩
       · intro _ hm; cases hm
       · intro _ hm; cases hm
       · rintro P ⟨_, hm⟩; cases hm
@@ -2771,7 +2802,7 @@ private theorem seenFrom_atCut {V : Type} [Fintype V] [DecidableEq V]
             subst w
             simp only [Run.step, Function.update_self]
             refine ⟨⟨ih.1.1, ?_, ih.1.2.2.1, fun e he' => ih.1.2.2.2 e (ih.2.erase ▸ he')⟩,
-              ih.2.congr ih.2.erase⟩
+              ih.2.congr ih.2.erase rfl⟩
             intro _ he'
             cases he'
         · cases e <;> simp only [Event.node] at hw <;>

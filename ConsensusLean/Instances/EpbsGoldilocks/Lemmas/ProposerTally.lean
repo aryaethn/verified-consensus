@@ -106,6 +106,26 @@ private theorem anchor_full_in_domain {sp : Goldilocks.AC.ACParams} (A : State s
         exact (deepest_property hdeep).1
     · cases hk
 
+/-- Like a chosen FULL split, a FULL starting lock is in the domain of the output walk. -/
+theorem outputHead_full_in_domain (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (h : (AC.outputHead sp A Φ t).status = .full) :
+    AC.domain sp A Φ Φ.tree (AC.outputHead sp A Φ t) := by
+  classical
+  let a := AC.anchor sp A Φ t
+  have hstart (hs : a.status = .full) :
+      AC.domain sp A Φ Φ.tree ⟨(AC.beacon sp Φ a).root, .full⟩ := by
+    have ha := anchor_full_in_domain A Φ t hs
+    have hroot : (AC.beacon sp Φ a).root = a.root := by
+      obtain ⟨B, hB, hr, -⟩ := ha
+      unfold AC.beacon
+      split
+      · rename_i he; exact he.choose_spec.2
+      · rename_i hn; exact (hn ⟨B, hB.1, hr⟩).elim
+    rw [node_eq (x := ⟨(AC.beacon sp Φ a).root, .full⟩) (y := a) hroot hs.symm]
+    exact ha
+  unfold AC.outputHead at h ⊢
+  exact walk_full_tip_in_domain _ _ _ _ _ _ _ _ _ _ hstart h
+
 /-- A proposal only returns FULL at a node inside its domain, including when the
 walk starts from a projected FULL lock rather than taking a status split. -/
 theorem proposal_full_in_domain (sp : Goldilocks.AC.ACParams) (A : State sp.n)
@@ -1254,6 +1274,21 @@ theorem proposal_sample_available {r : (epbsSystem ep V).Run} {i : Nat}
   have hτ := hAdm.2.2.2 v (i + 1) hi (hcut.symm ▸ honest) b τ hs
   exact hAdm.2.2.1.2.1 b τ t hτ (ht.trans_eq hcut)
     (hv.in_horizon _ (List.mem_of_getElem? he)).2
+
+/-- An honest read recognizes a sample at its last event cut; service keeps it available
+through the read time, even if the run has no event at that time. -/
+theorem read_sample_available {r : (epbsSystem ep V).Run} {v : V} {t τ : Time}
+    {b : PayloadId} {avail : PayloadId → Time → Prop}
+    (hv : (epbsSystem ep V).Valid r) (hAdm : Admissible ep r avail) (hr : HonestRead r v t)
+    (hs : (b, τ) ∈ (localAt ep r v t).node.ac.observations) : avail b t := by
+  let i := ((epbsSystem ep V).trace r).endCut t
+  have hi : i ≤ r.2.events.length := Nat.findGreatest_le _
+  have htime : r.2.cutTime i ≤ t :=
+    Nat.findGreatest_spec (P := fun j => r.2.cutTime j ≤ t) (Nat.zero_le _) hr.1
+  have hHonest : r.2.point.HonestAt v (r.2.cutTime i) :=
+    fun hf => hr.2.2.1 (r.2.faultyAt_mono htime hf)
+  have hτ := (run_samples_bounded r.2 hv i hi v).2 _ hs
+  exact hAdm.2.2.1.2.1 b τ t (hAdm.2.2.2 v i hi hHonest b τ hs) (hτ.trans htime) hr.2.1
 
 variable {r : (epbsSystem ep V).Run} {i : Nat} {B C : Beacon (Fintype.card V)}
 
