@@ -125,8 +125,8 @@ variable {sp : ACParams}
 
 /-- **A ready proposal**: the honest proposer `p` of slot `s`, joined at `t_s`, makes its
 proposal `B` of slot `s` at cut `k`, and every slot-`(s−1)` support reference of `B` is a block of
-slot `≤ s − 1` that every honest node holds before the vote deadline `t_s + Δ` (so `B` is ready
-at every honest voter: `vote_ready`'s condition). -/
+slot `≤ s − 1` that every honest node holds before the vote deadline `t_s + Δ`.
+This support-availability service premise is not the early-vote gate. -/
 def ReadyProposal (proposer : Nat → Fin sp.n)
     (p : Fin sp.n) (k s : Nat) (B : AC.Blk sp.n (List (FG.Att sp.n))) : Prop :=
   p ∈ H ∧ p = proposer s ∧ tr.JoinedAt p (sp.ts s) ∧ tr.ProposesAt p k B ∧

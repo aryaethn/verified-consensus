@@ -1739,8 +1739,8 @@ the FG's $\fname{state\_transition}$ (in the Lean model, by the authenticated
 run law, C0.5 (b)), and parent availability and the
 future-slot drop by composition \S``Node''.  Without (a), a faulty-signed
 block of an honest proposer's slot with an empty valid payload can reach a
-voter before the honest proposal and trigger its early vote, because
-$\fname{vote\_ready}$ does not check the proposer.)
+voter before the honest proposal and trigger its early vote if the walk
+selects it: $\fname{try\_vote}$ checks the selected head's slot, not its proposer.)
 
 \paragraph{Two premises} (rows for the premises table).
 $\mathsf{Catch}(\kappa)$: every block accepted by an honest node at a time

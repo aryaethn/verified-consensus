@@ -550,8 +550,9 @@ Modelling choices:
   node at a time `≥ a` (its states from its tick at `a` on), for the origins written at that cut or earlier. (R1)'s
   "so these entries lie on one chain" is a consequence and not stated.
 - **`Prop⁺(G_p)`**: "ready" and "support references accepted at every honest voter before its deadline" are read as
-  `vote_ready`'s condition on the slot-`(s−1)` support entries (a block of slot `≤ s − 1` with that root) held by
-  every honest node at `t_s + Δ`, the vote deadline.
+  `ReadyProposal`'s support-availability premise: each slot-`(s−1)` support entry names a block of slot
+  `≤ s − 1` held by every honest node at `t_s + Δ`, the vote deadline. This service premise is not an
+  early-vote gate: early voting requires the walk with temporary unlocked locks to select a slot-`s` block.
 - **HS parameter bounds**: of "the protocol's parameter bounds", `k ≥ 2` is in `ACParams` and `0 < Δ_F` and `Δ ≤ Δ_F` in `SyncOn`;
   `δ_t ≥ x + 𝓕 + k_F` (with `x, k_F ≥ 0`, which `Params` does not carry) enters `HSShared` as its consequence
   `4Δδ_t ≥ 6Δ + Δ_F`. `R ≥ 𝓕` has no counterpart (the model attests in every tick).

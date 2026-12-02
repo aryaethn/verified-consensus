@@ -242,8 +242,10 @@ claims covers these changes.
   $R\Delta$; the run-level delivery premise asks the signer to be honest when
   its release falls due, for its own signing and the self-admission that
   follows it, and for no other admission.
-\item[(P3)] \emph{Responsive voting.}  A node votes at the first ready
-  proposal in $[t_s,t_s+\Delta]$, after an unlocking on the merged view.
+\item[(P3)] \emph{Responsive voting.}  Before $t_s+\Delta$, a node votes
+  only when $s>0$ and its walk with temporary unlocked locks on the merged
+  view selects a slot-$s$ block; otherwise its state is unchanged.
+  At $t_s+\Delta$ it votes for the walk head without that test.
   The proposer unlocks before it proposes, on its whole pool, and again
   before its vote; the second call can change the locks, because the own
   block can change the frame.  Receipt handlers can send votes, and the
