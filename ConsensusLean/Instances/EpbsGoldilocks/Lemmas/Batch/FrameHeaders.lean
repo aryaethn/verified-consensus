@@ -143,9 +143,7 @@ private theorem Covered.onBlock {L : Local ep p} (h : Covered L) (B : Beacon p.n
     · exact hErase
     · exact h.1 C hc
   · intro (C : Beacon p.n)
-    change fg.blocks C.root = some C ↔ C ∈ B :: retained
-    rw [List.mem_cons]
-    rw [hstore]
+    rw [List.mem_cons, hstore]
     by_cases hr : C.root = B.root
     · have hnot : C ∉ retained := fresh C hr
       rw [hr, Function.update_self, or_iff_left hnot]
