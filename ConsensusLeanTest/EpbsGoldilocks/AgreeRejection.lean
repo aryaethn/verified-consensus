@@ -42,6 +42,40 @@ theorem one_way_ready_splits (sp : Goldilocks.AC.ACParams) (B : Beacon sp.n) :
     by simp [pick, chooseStatus, full, ready, show FullHeld Y.holds id B from held, maj,
       Declaration.score]⟩
 
+/-- A late off-path sibling is absent from the voter's frozen walk slice, not from its
+frame. Compare the resulting AC domains: neither side can take FULL (no envelope), but
+the proposer can stop at EMPTY while the voter has to stop at PENDING. This local control
+starts at the two walk slices; it does not assert reachability of a network trace. -/
+theorem off_path_empty_splits (sp : Goldilocks.AC.ACParams) (b : Beacon sp.n) :
+    let G := {b with root := 0, parent := none, slot := 0}
+    let B := {b with root := 1, parent := some 0, slot := 1}
+    let C := {b with root := 2, parent := some 0, slot := 2}
+    let Φ : Frame sp.n := ⟨{G,B,C},G,{B,C}⟩
+    let A : State sp.n := {latestConfirmed := ⟨0,.pending⟩, proposerKey := b.proposer}
+    let slice : Set (Beacon sp.n) := {G,C}
+    let dom := AC.domain sp A Φ
+    let pick := fun S => chooseStatus Φ ⟨0,.pending⟩ 2 B ⟨∅,∅⟩ ⟨∅,∅⟩ (dom S) A.holds id
+    ¬ ReadyPayload B A.holds A.sampled id ∧ ¬ dom Φ.tree ⟨1,.full⟩ ∧ ¬ dom slice ⟨1,.full⟩ ∧
+      pick Φ.tree = .empty ∧ pick slice = .pending := by
+  classical
+  intro G B C Φ A slice dom pick
+  have noReady (D : Beacon sp.n) : ¬ ReadyPayload D A.holds A.sampled id := by
+    simp [ReadyPayload, State.holds, A]
+  have noFull (S : Set (Beacon sp.n)) : ¬ dom S ⟨1,.full⟩ := by
+    rintro ⟨D,_,_,h⟩; exact noReady D ((h.resolve_left (by simp)).1 rfl)
+  have viable : B ∈ Φ.viableTree Φ.tree := by
+    refine ⟨by simp [Φ], .single ⟨by simp [Φ], by simp [Φ], rfl⟩, B, by simp [Φ], by simp [Φ], .refl⟩
+  have hasEmpty : dom Φ.tree ⟨1,.empty⟩ :=
+    ⟨B,viable,rfl,Or.inr ⟨by simp,Or.inl (by simp [Φ])⟩⟩
+  have noEmpty : ¬ dom slice ⟨1,.empty⟩ := by
+    rintro ⟨D,hD,hr,_⟩
+    obtain h | h : D = G ∨ D = C := by simpa [slice] using hD.1
+    · rw [h] at hr; exact Nat.zero_ne_one hr
+    · rw [h] at hr; exact (by decide : (2 : Nat) ≠ 1) hr
+  have root : B.root = 1 := rfl
+  exact ⟨noReady B,noFull _,noFull _,by simp [pick, chooseStatus, show B.slot = 1 from rfl, root, noFull, hasEmpty],
+    by simp [pick, chooseStatus, show B.slot = 1 from rfl, root, noFull, noEmpty]⟩
+
 end Consensus.EpbsGoldilocks.Test
 
 end

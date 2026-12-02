@@ -19,17 +19,24 @@ noncomputable def opponents {n} (Φ : Frame n) (d : Declaration n Node) (x : Nod
 
 variable {V : Type} [Fintype V] [DecidableEq V] (ep : EpbsParams)
 
+/-- Bridge a recorded tally to a walk input. Replay that very frame, time and role and
+match the entire tally added there, before `tryHead` marks its emitted ballot. Quantifying
+over every matching input includes the actual call even if later packet parts add samples. -/
+def WalkInput (sp : Goldilocks.AC.ACParams) (q : Tally sp.n) (proposer : Bool) (A : State sp.n) : Prop :=
+  (AC.walk sp A q.frame q.time proposer).1.tallies = {q with emittedHead := none} :: A.tallies
+
 /-- Growing-fault A1.1. On a valid collision-free run, compare the proposer's slot-start
 tally with an actual cast that sees its proposal and agrees on the earlier beacon tree.
-AC delivery is synchronous for the previous batch through the cast deadline. The voter is
-honest at the cast and the proposer remains honest through both duties. Every FULL node of
-the proposal walk has a ready payload at the voter by the cast.
+`Delivers` bounds raw message holding (including FG and transaction obligations), not AC
+admission as in stock `SyncACAt`. The voter is honest at the cast; the proposer is honest
+through both duties.
 
 On every cast voter opponents are a subset of proposer opponents; before the deadline the
 ballot targets the honest proposal itself at PENDING. At the deadline opponents coincide.
-For the deadline status comparison both sides must be ready on the same earlier payloads
-and admit the same FULL nodes in their recorded domains. Discharging the two-way premise
-on Healthy runs is an open sample-timing question. -/
+Only the status comparison uses samples: compare the walk inputs, with every earlier FULL
+in the proposer's domain ready at the voter and two-way readiness on the earlier tree.
+At the split compared, require agreement on both status children and, for an older split,
+the parent-viability waiver. Discharging two-way readiness on Healthy runs remains open. -/
 def ProposerVotersAgree : Prop := ∀ (r : (epbsSystem ep V).Run),
   let S := epbsSystem ep V
   S.Valid r → ¬ S.Excuse r → ∀ s i j (C : Beacon (Fintype.card V)) y,
@@ -44,20 +51,21 @@ def ProposerVotersAgree : Prop := ∀ (r : (epbsSystem ep V).Run),
   (S.log r).Delivers (S.pt r) (fun u => max u (4 * Δ * s) + Δ - 1)
     (fun u => max u (4 * Δ * s) + r.1.ΔFG - 1) (t + Δ - 1) →
   C ∈ qy.frame.tree → {B ∈ qp.frame.tree | B.slot ≤ s} = {B ∈ qy.frame.tree | B.slot ≤ s} →
-  ∀ ap dp ay dy, qp.walkDomain = some (ap, dp) → qy.walkDomain = some (ay, dy) →
-  let P := (Reads.atCut r p (i+1)).node.ac
-  let Y := (Reads.atCut r y (j+1)).node.ac
-  (∀ B ∈ qp.frame.tree, dp ⟨B.root,.full⟩ → ReadyPayload B Y.holds Y.sampled id) →
   (∀ B ∈ qp.frame.tree, B.slot ≤ s → opponents qy.frame qy.heads ⟨B.root,.pending⟩ ⊆
     opponents qp.frame C.acPayload.heads ⟨B.root,.pending⟩) ∧
   (qy.time < t + Δ → h.target = ⟨C.root,.pending⟩) ∧
   (qy.time = t + Δ →
     (∀ B ∈ qp.frame.tree, B.slot ≤ s → opponents qy.frame qy.heads ⟨B.root,.pending⟩ =
       opponents qp.frame C.acPayload.heads ⟨B.root,.pending⟩) ∧
-    ((∀ B ∈ qp.frame.tree, B.slot ≤ s →
-      (ReadyPayload B P.holds P.sampled id ↔ ReadyPayload B Y.holds Y.sampled id) ∧
-      (dp ⟨B.root,.full⟩ ↔ dy ⟨B.root,.full⟩)) →
+    (∀ ap dp ay dy, qp.walkDomain = some (ap, dp) → qy.walkDomain = some (ay, dy) →
+      let sp := Family.params (Reads.atCut r p i)
+      ∀ P Y, WalkInput sp qp true P → WalkInput sp qy false Y →
+      (∀ B ∈ qp.frame.tree, dp ⟨B.root,.full⟩ → ReadyPayload B Y.holds Y.sampled id) →
+      (∀ B ∈ qp.frame.tree, B.slot ≤ s →
+        (ReadyPayload B P.holds P.sampled id ↔ ReadyPayload B Y.holds Y.sampled id)) →
       ∃ ptc, qy.ptc = some ptc ∧ ∀ B ∈ qp.frame.tree, B.slot ≤ s →
+        (dp ⟨B.root,.full⟩ ↔ dy ⟨B.root,.full⟩) → (dp ⟨B.root,.empty⟩ ↔ dy ⟨B.root,.empty⟩) →
+        (B.slot < s → (ForkChoice.parentViable qp.frame B ↔ ForkChoice.parentViable qy.frame B)) →
         chooseStatus qp.frame ap (s+1) B C.acPayload.heads C.acPayload.payloads dp P.holds id =
         chooseStatus qy.frame ay (s+1) B qy.heads ptc dy Y.holds id))
 
