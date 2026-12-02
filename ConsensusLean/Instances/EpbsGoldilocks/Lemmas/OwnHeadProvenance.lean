@@ -310,6 +310,7 @@ theorem act_key_time (L : Local ep p) (d : Duty) :
   | release => exact release_anchor L
   | propose | offer => unfold act; dsimp only; split <;> rfl
   | attest => unfold act; dsimp only; split; · rfl
+              split; · rfl
               split <;> rfl
 
 /-- Admission may prepare a vote, but cannot undo preparation. -/
@@ -482,6 +483,8 @@ theorem VotedAt.act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Duty)
   | attest =>
     unfold Family.act
     dsimp only
+    split
+    · exact ⟨h, by intro c hc; cases hc⟩
     split
     · exact ⟨h, by intro c hc; cases hc⟩
     · split

@@ -415,6 +415,8 @@ private theorem samples_act (L : Family.Local ep p) (d : Duty) :
       simp only [Family.act]
       split
       · exact .of_eq rfl rfl
+      split
+      · exact .of_eq rfl rfl
       · split <;> exact .of_eq rfl rfl
     | propose s =>
       have h : (Goldilocks.Node.acProposal L.node L.time).1.ac.observations =
@@ -656,6 +658,8 @@ private theorem NoProposerAppend.act_tail (L : Family.Local ep p) (d : Duty)
     simp only [Family.act]
     have hAC : (Goldilocks.Node.acToFG L.node L.time).1.ac.tallies = L.node.ac.tallies := rfl
     split
+    · exact .of_eq rfl
+    split
     · exact .of_eq hAC
     · split <;> exact .of_eq hAC
 
@@ -769,6 +773,8 @@ private theorem noItems_act {L : Family.Local ep p} (h : NoItems L) (d : Duty) :
   | offer s => simp only [Family.act]; split <;> exact ⟨h, fun _ _ _ => by simp⟩
   | attest =>
     simp only [Family.act]
+    split
+    · exact ⟨(fun i cs => h i cs), fun _ _ _ => by simp⟩
     split
     · exact ⟨(fun i cs => h i cs), fun _ _ _ => by simp⟩
     · split <;> exact ⟨(fun i cs => h i cs), fun _ _ _ => by simp⟩

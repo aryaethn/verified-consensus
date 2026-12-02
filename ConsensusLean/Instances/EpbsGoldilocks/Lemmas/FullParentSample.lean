@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Lemmas.Model.Candidates
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 import ConsensusLean.Lemmas.Model.Objects
 
 /-! # A FULL binding in the FG store carries a sample of its parent
@@ -276,11 +277,15 @@ theorem act {L : Family.Local ep p} (h : FullParentsSampled L) (d : Duty) :
   | release => exact h.keep (by simp only [Family.act, node_release]) ho
   | attest =>
     refine h.keep ?_ ho
-    simp only [Family.act]
-    split
-    · rfl
-    · dsimp only
-      split <;> rfl
+    by_cases hp : (Family.params L).toParams.IsPublic L.time
+    · have e := Family.act_attest_of_public L hp
+      rw [e]
+      dsimp only
+      split
+      · rfl
+      · dsimp only
+        split <;> rfl
+    · rw [Family.act_attest_of_not_public L hp]
 
 theorem init (k : Fin p.n) (own : Role → Bool) :
     FullParentsSampled (Family.init ep p k own) := by

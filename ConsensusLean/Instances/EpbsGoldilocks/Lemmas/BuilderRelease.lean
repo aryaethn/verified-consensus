@@ -415,6 +415,8 @@ private theorem Headers.act {L : Local ep p} (h : Headers L) (d : Duty) :
   | attest =>
     simp only [Family.act]
     split
+    · exact h
+    split
     · exact h.congr h.erase
     · split
       · exact h.congr h.erase
@@ -456,6 +458,8 @@ private theorem act_retains {L : Local ep p} (h : Headers L) (d : Duty) :
     simp only [Family.act]
     have hr : ∀ e ∈ L.node.ac.blocks, e ∈ (eraseState L.node.ac).blocks :=
       fun _ he => h.erase.symm ▸ he
+    split
+    · exact fun _ he => he
     split
     · exact hr
     · split <;> exact hr
@@ -760,6 +764,8 @@ private theorem act_checks_suffix (L : Local ep p) (d : Duty) :
     simp only [Family.act]
     split
     · exact List.suffix_refl _
+    split
+    · exact List.suffix_refl _
     · split <;> exact List.suffix_refl _
 
 private theorem checks_atCut_suffix {V : Type} [Fintype V] [DecidableEq V]
@@ -917,7 +923,8 @@ private theorem QueueChecked.act {L : Local ep p} (h : QueueChecked L) (hh : Hea
     exact (h P cs
       (by
         simp only [Family.act] at hm
-        split at hm <;> first | exact hm | (split at hm <;> exact hm))).mono
+        split at hm <;> first | exact hm | (split at hm <;> first | exact hm |
+          (split at hm <;> exact hm)))).mono
       (act_checks_suffix L _) (act_retains hh _)
 
 private theorem queueChecked_atCut {V : Type} [Fintype V] [DecidableEq V]
@@ -990,6 +997,8 @@ private theorem QueueChecked.candidate {L : Local ep p} (h : QueueChecked L) (hh
   | propose | offer => simp only [Family.act] at hm; split at hm <;> simp at hm
   | attest =>
     simp only [Family.act] at hm
+    split at hm
+    · simp at hm
     split at hm
     · simp at hm
     · split at hm <;> simp at hm
@@ -1388,6 +1397,8 @@ private theorem Covered.attest {L : Local ep p} {B : Beacon p.n} {seats : Finset
     rw [he]
   have hm : Covered B seats U :=
     h.mono (fun _ hx => hview ▸ hx) (List.suffix_refl _) (le_refl L.time)
+  split
+  · exact h
   split
   · exact hm
   · split <;> exact hm
@@ -1937,6 +1948,8 @@ private theorem SeenFrom.act {ok : Object p.n → Prop} {L : Local ep p}
   | attest =>
     simp only [Family.act]
     split
+    · exact h
+    split
     · exact ⟨h.1, h.2.1, h.2.2.1, fun e he => h.2.2.2 e (hh.erase ▸ he)⟩
     · split <;> exact ⟨h.1, h.2.1, h.2.2.1, fun e he => h.2.2.2 e (hh.erase ▸ he)⟩
 
@@ -2091,6 +2104,7 @@ private theorem HeadBound.act_no_receive {L : Local ep p} (d : Duty)
   | offer => unfold Family.act; dsimp only; split <;> exact h
   | release => exact h.release
   | attest => unfold Family.act; dsimp only; split; · exact h
+              split; · exact h
               split <;> exact h
 
 private theorem releaseAll_parts_invariant {V : Type} [Fintype V] [DecidableEq V]
