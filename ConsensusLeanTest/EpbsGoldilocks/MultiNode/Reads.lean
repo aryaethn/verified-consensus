@@ -261,6 +261,52 @@ theorem longRun_sleepy :
 
 end LongRun
 
+/-! ## Honest HEAD targets are never PENDING below their slot -/
+
+section StatusVotes
+
+variable (sp : Goldilocks.AC.ACParams)
+
+theorem present_pending {x : Node} {k : Bool} (h : (AC.present x k).status = .pending) :
+    x.status = .pending ∧ k = true := by
+  unfold AC.present at h
+  dsimp only at h
+  by_cases hx : x.status = .pending
+  · refine ⟨hx, ?_⟩
+    cases k
+    · simp [hx] at h
+    · rfl
+  · rw [ite_eq_right (fun hc => hx hc.1)] at h
+    exact absurd h hx
+
+/-- **Honest status votes.** Every HEAD ballot an honest `tryHead` emits names a non-PENDING
+status unless its target beacon is of the vote's own slot: the honest half of CMP's
+`StatusVotes` hypothesis. -/
+theorem tryHead_status (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
+    ∀ e ∈ (AC.tryHead sp A Φ t self).2, ∀ v, e.msg = .head v →
+      (AC.beacon sp Φ v.target).slot ≠ v.slot → v.target.status ≠ .pending := by
+  classical
+  intro e he v hv hs hp
+  unfold AC.tryHead at he
+  dsimp only at he
+  split at he
+  · cases he
+  generalize AC.walk sp A Φ t false = w at he
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at he
+  split at he
+  · cases he
+  split at he
+  · cases he
+  rw [List.mem_singleton] at he
+  subst he
+  simp only [Message.head.injEq] at hv
+  subst hv
+  obtain ⟨-, hk⟩ := present_pending hp
+  exact hs (beq_iff_eq.1 hk)
+
+end StatusVotes
+
 end Consensus.EpbsGoldilocks.MultiNode.Reads
 
 end
