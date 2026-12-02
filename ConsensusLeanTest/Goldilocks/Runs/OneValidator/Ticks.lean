@@ -37,6 +37,22 @@ namespace ChainFrame
 
 variable {Φ : N1.Frm} {f j τ : Nat}
 
+private theorem fgSource_eq (h : ChainFrame Φ f j τ) (A : ACState sp1.n) (t : Time) :
+    fgSource sp1 A Φ t = deepest Φ (toFGCandidates sp1 A Φ t) := by
+  classical
+  have hv : ∀ B ∈ Φ.tree, B ∈ Φ.viableTree Φ.tree := by
+    intro B hB
+    obtain ⟨m, hm, ht, rfl⟩ := (h.tree B).1 hB
+    exact h.mem_viableTree' (h.mem (h.fj.trans h.jτ) le_rfl) hm ht hB
+  have hn : (Φ.viableTree Φ.tree).Nonempty :=
+    ⟨blk τ, hv _ (h.mem (h.fj.trans h.jτ) le_rfl)⟩
+  have he : {B | B ∈ Φ.tree ∧ ∃ l ∈ liveLocks sp1 A.locks Φ t,
+      l.block = B.root ∧ l.fast = true ∧ sp1.slot t ≤ l.slot + 2} =
+      toFGCandidates sp1 A Φ t := by
+    ext B
+    exact ⟨fun hB => ⟨hv B hB.1, hB.2⟩, fun hB => ⟨hB.1.1, hB.2⟩⟩
+  simp only [fgSource, hn, not_true_eq_false, ↓reduceIte, he]
+
 theorem eq_of_mem (h : ChainFrame Φ f j τ) {B : N1.Blk} (hB : B ∈ Φ.tree) :
     ∃ m, f ≤ m ∧ m ≤ τ ∧ B = blk m := (h.tree B).1 hB
 
@@ -680,10 +696,10 @@ theorem acToFG_tick {A : ACState sp1.n} {Φ : N1.Frm} {f k : Nat}
     · intro B hB
       obtain ⟨m, -, hm, rfl⟩ := h.eq_of_mem hB.1.1
       exact ⟨m, hm, rfl⟩
-  unfold AC.acToFG AC.fgSource
+  unfold AC.acToFG
   rw [ite_neg (not_not.2 (joined_of_bot hj _))]
   dsimp only
-  rw [hd]
+  rw [h.fgSource_eq, hd]
   dsimp only
   exact ⟨rfl, rfl⟩
 
@@ -698,6 +714,7 @@ theorem acToFG_read {A : ACState sp1.n} {Φ : N1.Frm} {f j τ : Nat}
     unfold AC.acToFG at hc
     by_cases hj : joined sp1 A t
     · simp only [hj, not_true_eq_false, ↓reduceIte] at hc
+      rw [h.fgSource_eq] at hc
       exact h.eq_of_mem (deepest_mem hc).1.1.1
     · simp only [hj, not_false_eq_true, ↓reduceIte] at hc
       cases hc
@@ -818,7 +835,8 @@ theorem tickStep_fgUpdate_none' {st : NodeState N1} {f j τ : Nat}
       simp [AC.toFGCandidates, hzero hz, AC.liveLocks]
     unfold AC.acToFG at hc
     by_cases hj : joined sp1 st.ac n
-    · simp only [hj, not_true_eq_false, ↓reduceIte, AC.fgSource] at hc
+    · simp only [hj, not_true_eq_false, ↓reduceIte] at hc
+      rw [hf.fgSource_eq] at hc
       have hm := (deepest_mem hc).1
       rw [he] at hm
       exact False.elim hm
@@ -919,7 +937,8 @@ theorem tick_B0 {st : NodeState N1} (hg : Good st 1) :
     have hd : deepest (Node.frame st) (∅ : Set N1.Blk) = none := by
       unfold deepest; rw [dite_neg' (by rintro ⟨B, hB⟩; exact hB.1)]
     have hc : (AC.acToFG sp1 A' (Node.frame st) 1).2 = none := by
-      unfold AC.acToFG AC.fgSource
+      unfold AC.acToFG
+      simp only [hf.fgSource_eq]
       change (if ¬ joined sp1 A' 1 then (A', none)
         else (A', deepest (Node.frame st) (AC.toFGCandidates sp1 A' (Node.frame st) 1))).2 = _
       rw [he, hd]; split_ifs <;> rfl

@@ -42,6 +42,26 @@ theorem LocksWF.floor {L : Set Lock} (h : LocksWF sp L) {l : Lock} (hl : l ∈ L
     l.slot + 2 ≤ l.expiry :=
   (h l hl).1
 
+/-- A recent fast origin is unexpired. This is local lock arithmetic, including at a vote's
+read point; it does not depend on the frame or a network regime. -/
+theorem LocksWF.liveAt_of_recent {L : Set Lock} (h : LocksWF sp L) {l : Lock}
+    (hl : l ∈ L) {t : Time} (hrecent : sp.slot t ≤ l.slot + 2) : l.LiveAt sp t :=
+  hrecent.trans (h.floor hl)
+
+/-- Recent fast candidates can be read directly from stored locks without an expiry comparison.
+The in-frame lookup, viable projection and recent-origin bound remain necessary. -/
+theorem LocksWF.mem_toFGCandidates_iff {A : ACState sp.n} (h : LocksWF sp A.locks)
+    {Φ : Frm sp.n FGP} {t : Time} {B : Blk sp.n FGP} :
+    B ∈ toFGCandidates sp A Φ t ↔ B ∈ Φ.viableTree Φ.tree ∧
+      ∃ l ∈ A.locks, ∃ X ∈ Φ.tree, X.root = l.block ∧
+        (Φ.viableAncestor X).root = B.root ∧ l.fast = true ∧ sp.slot t ≤ l.slot + 2 := by
+  constructor
+  · rintro ⟨hv, _, ⟨l, hl, X, hX, hr, _, rfl⟩, hp, hf, hs⟩
+    exact ⟨hv, l, hl, X, hX, hr, hp, hf, hs⟩
+  · rintro ⟨hv, l, hl, X, hX, hr, hp, hf, hs⟩
+    exact ⟨hv, {l with block := (Φ.viableAncestor X).root},
+      ⟨l, hl, X, hX, hr, h.liveAt_of_recent hl hs, rfl⟩, hp, hf, hs⟩
+
 /-- The cap half: a lock of a well-formed set expires by `slot + k`. -/
 theorem LocksWF.cap {L : Set Lock} (h : LocksWF sp L) {l : Lock} (hl : l ∈ L) :
     l.expiry ≤ l.slot + sp.k :=

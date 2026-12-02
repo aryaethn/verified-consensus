@@ -138,14 +138,22 @@ open Classical in
 (`deepDepth = some D`) and no fast-lock candidate, the deepest deep candidate at or below
 `getAnchor`, the highest live lock or `Φ.F` when no lock is live, including the anchor itself
 when eligible (none for at least `D` slots after a restart, see `toFGDeepCandidates`).
-With `deepDepth = none` it is the deepest
-fast-lock candidate. -/
+With `deepDepth = none` it is the deepest fast-lock candidate. On well-formed frames one
+nonempty-full-viable-tree guard suffices for both paths: projected lock endpoints and in-frame
+ancestors of the actual anchor are then viable. The exposed candidate sets retain their
+viability predicates, including for arbitrary frames and arbitrary deep anchors. -/
 noncomputable def fgSource (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
     Option (Blk sp.n FGP) :=
-  match sp.deepDepth with
-  | none => deepest Φ (toFGCandidates sp A Φ t)
-  | some D => (deepest Φ (toFGCandidates sp A Φ t)).orElse fun _ =>
-      deepest Φ (toFGDeepCandidates sp D (getAnchor sp A Φ t) A Φ t)
+  if ¬ (Φ.viableTree Φ.tree).Nonempty then none
+  else
+    let fast := {B | B ∈ Φ.tree ∧ ∃ l ∈ liveLocks sp A.locks Φ t,
+      l.block = B.root ∧ l.fast = true ∧ sp.slot t ≤ l.slot + 2}
+    match sp.deepDepth with
+    | none => deepest Φ fast
+    | some D => (deepest Φ fast).orElse fun _ =>
+        deepest Φ {B | B ∈ Φ.tree ∧ Φ.Anc B (getAnchor sp A Φ t) ∧
+          B.root ≠ sp.genesisRoot ∧
+          A.blockStamp B.root ≤ ETime.of (sp.ts ((sp.slot t : Int) - D))}
 
 open Classical in
 /-- `ac_to_fg(𝒜, Φ, t)`: `fg_confirmed` (or `⊥`). -/

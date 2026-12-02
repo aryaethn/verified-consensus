@@ -189,7 +189,7 @@ theorem seeded_sources_at (hrun : Growing.GoldilocksRun proposer dg H tr ini)
   have hwf : AC.LocksWF sp (tr.state y i).ac.locks := by
     have h := Compose.locksWF_state (hrun.upTo hd) (hnc.upTo _) hy i
     rwa [RunTrace.upTo_state_of_le hrun.time_mono le_rfl] at h
-  obtain ⟨-, hs⟩ := AC.toFG_source_below_lock_or_finalized hC
+  obtain ⟨-, hs⟩ := AC.toFG_source_below_lock_or_finalized hΦ hC
   rcases hs with ⟨A, ⟨hAt, l, hlm, hlA⟩, hCA⟩ | ⟨-, _, _, hdeep⟩
   swap
   · obtain ⟨D, s, hD, hFD⟩ := onHealedChain_iff.1 hfinal

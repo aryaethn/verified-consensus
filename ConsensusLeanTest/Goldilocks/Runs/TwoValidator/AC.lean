@@ -21,6 +21,24 @@ namespace Consensus.Goldilocks.Witness.TwoRun
 
 open AC Node ChainFrame
 
+private theorem chain_fgSource_eq {Φ : N.Frm} {f j τ : Nat}
+    (h : ChainFrame Φ f j τ) (A : ACState sp.n) (t : Time) :
+    fgSource sp A Φ t = deepest Φ (toFGCandidates sp A Φ t) := by
+  classical
+  have hv : ∀ B ∈ Φ.tree, B ∈ Φ.viableTree Φ.tree := by
+    intro B hB
+    obtain ⟨m, hm, ht, rfl⟩ := (h.tree B).1 hB
+    exact ⟨hB, by rw [h.F]; exact h.anc le_rfl hm ht,
+      blk τ, h.mem (h.fj.trans h.jτ) le_rfl, h.head_mem h.jτ le_rfl, h.anc hm ht le_rfl⟩
+  have hn : (Φ.viableTree Φ.tree).Nonempty :=
+    ⟨blk τ, hv _ (h.mem (h.fj.trans h.jτ) le_rfl)⟩
+  have he : {B | B ∈ Φ.tree ∧ ∃ l ∈ liveLocks sp A.locks Φ t,
+      l.block = B.root ∧ l.fast = true ∧ sp.slot t ≤ l.slot + 2} =
+      toFGCandidates sp A Φ t := by
+    ext B
+    exact ⟨fun hB => ⟨hv B hB.1, hB.2⟩, fun hB => ⟨hB.1.1, hB.2⟩⟩
+  simp only [fgSource, hn, not_true_eq_false, ↓reduceIte, he]
+
 theorem slot4 (k : Nat) : sp.slot (((4 * (k + 1) : Nat) : Int)) = k + 1 := by
   rw [slot_nat]; omega
 
@@ -329,10 +347,10 @@ theorem acToFG_tip {A : ACState sp.n} {Φ : N.Frm} {f j τ b : Nat} {t : Time}
     · intro B hB
       obtain ⟨l, hl, hr, -, -⟩ := hB.2
       exact h.liveLockBlocks_le hL ⟨hB.1.1, l, hl, hr⟩
-  unfold AC.acToFG AC.fgSource
+  unfold AC.acToFG
   rw [ite_eq_right (not_not.2 (joined_of_bot hj _))]
   dsimp only
-  rw [hd]
+  rw [chain_fgSource_eq h, hd]
   exact ⟨rfl, rfl⟩
 
 theorem acToFG_tick {A : ACState sp.n} {Φ : N.Frm} {f τ : Nat} {t : Time}
@@ -350,10 +368,10 @@ theorem acToFG_tick {A : ACState sp.n} {Φ : N.Frm} {f τ : Nat} {t : Time}
     · intro B hB
       obtain ⟨m, -, hm, rfl⟩ := h.eq_of_mem hB.1.1
       exact ⟨m, hm, rfl⟩
-  unfold AC.acToFG AC.fgSource
+  unfold AC.acToFG
   rw [ite_eq_right (not_not.2 (joined_of_bot hj _))]
   dsimp only
-  rw [hd]
+  rw [chain_fgSource_eq h, hd]
   exact ⟨rfl, rfl⟩
 
 /-- A read keeps the state; every returned source is bounded by the live locks. -/
@@ -367,6 +385,7 @@ theorem acToFG_read {A : ACState sp.n} {Φ : N.Frm} {f j τ : Nat} (h : ChainFra
     unfold AC.acToFG at hc
     by_cases hj : joined sp A t
     · simp only [hj, not_true_eq_false, ↓reduceIte] at hc
+      rw [chain_fgSource_eq h] at hc
       obtain ⟨hCv, l, hl, hlb, -, -⟩ := (deepest_mem hc).1
       obtain ⟨m, hm1, hm, rfl⟩ := h.eq_of_mem hCv.1
       obtain ⟨hlL, -, -⟩ := h.liveLocks_sub hl

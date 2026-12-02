@@ -75,7 +75,7 @@ theorem source_on_chain_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr 
   obtain ⟨hc, hcall, hC⟩ := h
   obtain ⟨hΦ, hΦU⟩ := frameIn_at hrun hnc hy hc
   rw [projAC_state_at hrun hy] at hC
-  obtain ⟨hCv, hs⟩ := AC.toFG_source_below_lock_or_finalized hC
+  obtain ⟨hCv, hs⟩ := AC.toFG_source_below_lock_or_finalized hΦ hC
   rcases hs with ⟨a, ha, hCa⟩ | ⟨-, D, -, hdeep⟩
   · obtain ⟨l₀, hl₀, B, hB, hBr, -, rfl⟩ := AC.mem_liveLockBlocks hΦ ha
     have hva := (AC.viableAncestor_anc hΦ hB).2

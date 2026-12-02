@@ -69,7 +69,7 @@ theorem deep_source_on_healed_chain_at (hrun : Growing.GoldilocksRun proposer dg
     obtain rfl : B₀ = L₀ := hU.1 (hΦU hB₀) (mem_honestBlocksAt hrun hy hL₀) (hB₀r.trans hL₀r.symm)
     exact ⟨D, l₀.slot, .of_lock hlab (hD.mono hib),
       ((AC.anc_viableAncestor _ B₀).mono hΦU).trans hL₀D⟩
-  obtain ⟨-, hs⟩ := AC.toFG_source_below_lock_or_finalized hC
+  obtain ⟨-, hs⟩ := AC.toFG_source_below_lock_or_finalized hΦ hC
   rcases hs with ⟨anchor, ha, hCa⟩ | ⟨-, _, _, hdeep⟩
   · obtain ⟨D, s, hD, hAD⟩ := hlock anchor ha
     exact onHealedChain_iff.2 ⟨D, s, hD, (hCa.mono hΦU).trans hAD⟩

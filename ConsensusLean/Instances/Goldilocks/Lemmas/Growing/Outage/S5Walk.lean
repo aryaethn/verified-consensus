@@ -391,7 +391,7 @@ theorem rows_supported_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp.n}
   have hfr := (hrun.cutLaw a.val j _ hcj hav').1
   have hto : AC.ToFGAt tr.projAC a.val j ℓz src :=
     ⟨projAC_callAt.2 hcj, hcl, by rw [projAC_state_at hrun hav']; exact hC⟩
-  have hsrc := AC.toFG_source hC
+  have hsrc := AC.toFG_source (frameIn_at hrun D.hnc hav' hto.1).1 hC
   have hst' : src ∈ (tr.state a.val (j + 1)).fg.tree := by
     have h' := hsrc.1.1
     rw [hfr] at h'
@@ -416,7 +416,7 @@ theorem rows_supported_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp.n}
   have hci : c < i := by omega
   have hzc := hrun.antitone (hm hci.le) hz
   obtain ⟨hΦ, hΦU⟩ := frameIn_at hrun D.hnc hzc hrep.1
-  obtain ⟨_, hlock | ⟨_, dep, _, hdeep⟩⟩ := AC.toFG_source_below_lock_or_finalized hrep.2.2
+  obtain ⟨_, hlock | ⟨_, dep, _, hdeep⟩⟩ := AC.toFG_source_below_lock_or_finalized hΦ hrep.2.2
   swap
   · have hSF : Anc (tr.HonestBlocksAt H) S ellz.frame.F := hdeep.2.1.mono hΦU
     have hFe : ellz.frame.F = (tr.state z c).fg.F := by
@@ -454,7 +454,7 @@ theorem rows_supported_at {i : Nat} (hinv : OutageLockInv D i) {y : Fin sp.n}
       ⟨projAC_callAt.2 hcallc', hcl', by rw [projAC_state_at hrun hwc']; exact hsrc'⟩
     obtain ⟨x, kx, ex, hvx, hxs, hExt⟩ := ih c' (by omega) (by omega) row.val ell' src' hwH hrep'
     have hsrcT : src' ∈ (tr.state row.val (c' + 1)).fg.tree := by
-      have h := (AC.toFG_source hsrc').1.1
+      have h := (AC.toFG_source (frameIn_at hrun D.hnc hwc' hrep'.1).1 hsrc').1.1
       rw [(hrun.cutLaw row.val c' _ hcallc' hwc').1] at h
       rw [hfg']; exact h.1
     have hr' := Healing.Growing.fg_reachable_at (i := c' + 1) hrun hd

@@ -9,6 +9,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Invariants
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Basic
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.PoolFacts
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Provenance
 
 public section
 
@@ -194,7 +195,8 @@ theorem attestation_source {ini} (hrun : GoldilocksRun proposer dg H tr ini)
   have hto : AC.ToFGAt tr.projAC x j ℓ src :=
     ⟨projAC_callAt.2 hcj, hcl, by rw [projAC_state hrun.toLocalRun hx j]; exact hC⟩
   obtain ⟨C, s, hCo, hsrcC⟩ := source_origin_before hrun hnc hf hx hto
-  have hsv := (AC.toFG_source hC).1
+  have hsv := (AC.toFG_source
+    (AC.frameIn_of_callAt (goldilocks_ac_projection_from hrun hnc).localRun hx hto.1).1 hC).1
   rw [(hrun.cutLaw x hx j _ hcj).1] at hsv
   -- the attestation names the entry of the source's state
   have hatt := (hrun.cutLaw x hx (j + 1) _ hcall).1

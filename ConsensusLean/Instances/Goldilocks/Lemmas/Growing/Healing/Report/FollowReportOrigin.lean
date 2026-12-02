@@ -71,7 +71,7 @@ theorem toFG_fast_candidate_origin_at
     exact ⟨a, hai, l₀.slot, ellw, D, CV, hrun.antitone (hrun.time_mono hai.le) hy,
       ((Trace.upTo_callAt tr.projAC).mp ha).2, hD,
       ((AC.upTo_fastLockAt hrun.time_mono).mp ho).2, hRB.trans hLA⟩
-  obtain ⟨-, hRc | ⟨D, hD, hn, hR⟩⟩ := AC.toFG_source (A := tr.projAC.state y i) hto.2.2
+  obtain ⟨-, hRc | ⟨D, hD, hn, hR⟩⟩ := AC.toFG_source (A := tr.projAC.state y i) hΦ.1 hto.2.2
   · obtain ⟨hv, l, hl, hlr, hlf, _⟩ := hRc
     exact Or.inl (fast l hl hlf R hv.1 hlr.symm Relation.ReflTransGen.refl)
   · change R ∈ AC.toFGDeepCandidates sp D

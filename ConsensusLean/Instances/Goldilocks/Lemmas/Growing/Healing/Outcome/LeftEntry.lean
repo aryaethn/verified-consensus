@@ -117,7 +117,7 @@ theorem signed_source_lock_after_drain_at
   have hpc := Compose.projAC_callAt.mpr hc
   obtain ⟨hΦ, hΦU⟩ := Compose.Growing.frameIn_at hrun hnc hvj hpc
   have hto' : (AC.acToFG sp (tr.state v j).ac ℓ.frame (tr.time j)).2 = some src := hto
-  obtain ⟨hsrc, hlock | ⟨hnone, Dd, _, hdeep⟩⟩ := AC.toFG_source_below_lock_or_finalized hto'
+  obtain ⟨hsrc, hlock | ⟨hnone, Dd, _, hdeep⟩⟩ := AC.toFG_source_below_lock_or_finalized hΦ hto'
   swap
   · have heq : src = ℓ.frame.F := hdeep.2.1.antisymm hΦ.coherent (hΦ.rooted.2 _ hsrc.1)
     have hfr := (hrun.cutLaw v j _ (Compose.projAC_callAt.mp hpc) hvj).1

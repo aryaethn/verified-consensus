@@ -1,6 +1,7 @@
 module
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 import all ConsensusLean.Instances.Goldilocks.Lemmas.AC.Contract.Locks
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.LockStore.Requirements
 public import ConsensusLeanTest.Goldilocks.AC.Base
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
 public import ConsensusLean.Instances.Goldilocks.Lemmas.AC.FastExpiry
@@ -543,10 +544,10 @@ theorem toFG_S2 : (acToFG sp1 S2 Φ₁ 12).1 = S3 ∧ (acToFG sp1 S2 Φ₁ 12).2
         · rw [slot_12]; exact ⟨rfl, by decide⟩
         · rw [mem_S1_locks hl, slot_12]; exact ⟨rfl, by decide⟩
     · rw [slot_12]; decide
-  unfold acToFG fgSource
-  rw [ite_eq_right (not_not.2 (joined_bot rfl 12)), hc]
+  unfold acToFG
+  rw [ite_eq_right (not_not.2 (joined_bot rfl 12))]
   dsimp only
-  exact ⟨rfl, rfl⟩
+  exact ⟨rfl, fgSource_of_fast frameOK_Φ₁ hc⟩
 
 theorem r3_eq : r3 = (updateConfirmation sp1 S3 Φ₁ 14 2, []) := by
   obtain ⟨d, h1⟩ := r1_eq

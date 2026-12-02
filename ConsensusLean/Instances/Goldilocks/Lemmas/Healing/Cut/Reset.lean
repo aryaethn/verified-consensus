@@ -110,7 +110,7 @@ theorem signAt_report_entry {ini} (hrun : GoldilocksRun proposer dg H tr ini) {v
   obtain ⟨C, hc⟩ := hs
   obtain ⟨j, rfl, ℓ, hj, hcall, ht, hret, hfg⟩ := Compose.attest_source hrun.toLocalRun hv hc
   have hpc : tr.projAC.CallAt v j ℓ := Compose.projAC_callAt.2 hj
-  have hC : C ∈ ℓ.frame.tree := (AC.toFG_source hret).1.1
+  have hC : C ∈ ℓ.frame.tree := AC.toFG_mem_frame hret
   have hCt : C ∈ (tr.state v j).fg.tree := by
     rw [(hrun.cutLaw v hv j _ hj).1] at hC
     exact hC.1
@@ -289,7 +289,8 @@ theorem toFG_fastLock (hrun : GoldilocksRun proposer dg H tr ini) (hh : tr.Healt
   obtain ⟨hc, hcall, hC⟩ := hto
   have hst := Compose.projAC_state hrun.toLocalRun hx i
   rw [hst] at hC
-  obtain ⟨hCv, hfast | ⟨D, hD, hnf, hdeep⟩⟩ := AC.toFG_source hC
+  obtain ⟨hCv, hfast | ⟨D, hD, hnf, hdeep⟩⟩ :=
+    AC.toFG_source (AC.frameIn_of_callAt hacr.localRun hx hc).1 hC
   rotate_left
   · refine Or.inr ⟨⟨D, hD, hnf, hdeep⟩, cutZ_lt_blockStamp_of_high hrun hh hnc hx hc hcall
       ?_ hdeep.2.2.1⟩

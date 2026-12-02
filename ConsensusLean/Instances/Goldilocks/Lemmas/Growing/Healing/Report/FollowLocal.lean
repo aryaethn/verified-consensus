@@ -121,7 +121,7 @@ theorem toFG_time_ge_of_ancestor_slot_at
       exact (Trace.upTo_callAt _).mpr ⟨le_rfl, hR.1⟩
     · simpa only [RunTrace.upTo_projAC, hs, Trace.upTo_time] using hR.2.2
   have hac := Compose.goldilocks_ac_projection_from (hrun.upTo hd) (hnc.upTo (tr.time i))
-  have hRc := (AC.toFG_source hR'.2.2).1.1
+  have hRc := (AC.toFG_source (AC.frameIn_of_callAt hac.localRun hy hR'.1).1 hR'.2.2).1.1
   have hRs : R.slot ≤ sp.slot (tr.time i) := AC.frame_slot_leU sp hac.localRun.toU hy hR'.1 R hRc
   have hPR' := RunTrace.anc_upTo_of_right hr hnc hd
     ((AC.frameIn_of_callAt hac.localRun hy hR'.1).2 hRc) hPR

@@ -46,7 +46,7 @@ theorem source_compatible_at {ini}
   obtain ⟨hpc, -, hC⟩ := h
   obtain ⟨hΦ, hΦU⟩ := frameIn_at hrun hnc hy hpc
   rw [projAC_state_at hrun hy] at hC
-  obtain ⟨-, hs⟩ := AC.toFG_source_below_lock_or_finalized hC
+  obtain ⟨-, hs⟩ := AC.toFG_source_below_lock_or_finalized hΦ hC
   rcases hs with ⟨a, ha, hCa⟩ | ⟨-, D, -, hdeep⟩
   swap
   · have hCF := hdeep.2.1.mono hΦU
@@ -90,7 +90,7 @@ theorem rows_sourced_by {ini}
   have hto : AC.ToFGAt tr.projAC a.val j ℓ src :=
     ⟨projAC_callAt.2 hcj, hcl, by rw [projAC_state_at hrun hav']; exact hC⟩
   have hst' : src ∈ (tr.state a.val (j + 1)).fg.tree := by
-    have h' := (AC.toFG_source hC).1.1
+    have h' := (AC.toFG_source (frameIn_at hrun hnc hav' hto.1).1 hC).1.1
     rw [hfr] at h'
     rw [hfg]
     exact h'.1

@@ -84,17 +84,12 @@ theorem slot_le_of_anc {S : Set (AC.Blk sp.n (List (FG.Att sp.n)))} (hS : Cohere
 
 /-! ## Sources and votes -/
 
-/-- The block that `ac_to_fg` returns is in the frame of the call. -/
-theorem toFG_mem_frame {FGP : Type} {A : AC.ACState sp.n} {Φ : AC.Frm sp.n FGP}
-    {t : Time} {C : AC.Blk sp.n FGP} (h : (AC.acToFG sp A Φ t).2 = some C) : C ∈ Φ.tree :=
-  (AC.toFG_source h).1.1
-
 /-- A source of an honest node is in its FG tree. -/
 theorem toFG_mem_tree {ini} (hrun : GoldilocksRun proposer dg H tr ini)
     {y : Fin sp.n} (hy : y ∈ H) {k : Nat}
     {ℓ : ACLabel (goldilocksNode sp)} {C : AC.Blk sp.n (List (FG.Att sp.n))}
     (hto : AC.ToFGAt tr.projAC y k ℓ C) : C ∈ (tr.state y k).fg.tree :=
-  mem_tree_of_frame hrun hy hto.1 (toFG_mem_frame hto.2.2)
+  mem_tree_of_frame hrun hy hto.1 (AC.toFG_mem_frame hto.2.2)
 
 end Consensus.Goldilocks.Healing
 

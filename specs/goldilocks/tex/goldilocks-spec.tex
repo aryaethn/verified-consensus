@@ -1148,12 +1148,16 @@ once through the ordinary block handler, from the unchanged pre-proposal state,
 so it can vote at~$t_s$; that vote unlocks with its own frame and merged view.
 
 \emph{The block for the FG.}  When its calendar allows the FG update,
-a joined node gives the FG the selected block when it has one.  The candidates are the blocks of the live
-fast locks of slot $\slot(t)-2$ or later that are in the full viable
-tree.  When there is none and $D\neq\bot$, the node computes
+a joined node first requires the full viable tree to be nonempty and gives the FG the selected
+block when it has one.  The fast candidates are the in-frame blocks of the projected live
+fast locks of slot $\slot(t)-2$ or later.  On a well-formed frame the common guard makes
+these blocks viable.  For lawful locks, a recent fast lock needs no separate expiry comparison:
+writing its slot and expiry as $j,e$, the lock invariant gives $\slot(t)\leq j+2\leq e$.
+Projection and in-frame lookup are still required.  When there is no fast candidate and $D\neq\bot$, the node computes
 $\Call{get\_anchor}{}$, the highest live lock or $\Fr.F$ when no lock is live.
-The deep candidates are the blocks $B\neq\genesis$ of the full viable tree with $B\preceq$ the anchor
-and $\AC.\timestamp[B]\leq t_{\slot(t)-D}$: blocks the node accepted at least
+The deep candidates are the in-frame blocks $B\neq\genesis$ with $B\preceq$ the anchor;
+on a well-formed frame the common guard makes the actual anchor and these ancestors viable.
+They must also satisfy $\AC.\timestamp[B]\leq t_{\slot(t)-D}$: blocks the node accepted at least
 $D$ slots ago, the anchor block included.  Only the node's own receipt counts,
 not the block's slot, because a faulty proposer can publish a block of an old
 slot at any time.  A restart stamps every held block other than $\genesis$
@@ -1215,11 +1219,12 @@ update does not query $\Call{ac\_to\_fg}{}$ for that duty.
 \Function{ac\_to\_fg}{$\AC,\Fr,t$}
   \Comment{called only on a tick that allows the FG update}
   \If{not \Call{joined}{$\AC,t$}} \State \Return $\bot$ \EndIf
-  \State $\mathit{cands}\gets\{B:(B,j,\mathsf{true},e)\in\Call{live\_locks}{\AC.\locks,\Fr,t},\ \slot(t)\leq j+2,\ B\in\filtered(\Fr,\Fr.\tree)\}$
+  \If{$\filtered(\Fr,\Fr.\tree)=\emptyset$} \State \Return $\bot$ \EndIf
+  \State $\mathit{cands}\gets\{B\in\Fr.\tree:(B,j,\mathsf{true},e)\in\Call{live\_locks}{\AC.\locks,\Fr,t},\ \slot(t)\leq j+2\}$
   \If{$\mathit{cands}=\emptyset$ and $D\neq\bot$}
     \State $A\gets\Call{get\_anchor}{\AC,\Fr,t}$
     \Comment{only without a fast candidate}
-    \State $\mathit{cands}\gets\{B\in\filtered(\Fr,\Fr.\tree):B\neq\genesis,\ B\preceq A,\
+    \State $\mathit{cands}\gets\{B\in\Fr.\tree:B\neq\genesis,\ B\preceq A,\
       \AC.\timestamp[B]\leq t_{\slot(t)-D}\}$
     \Comment{deep candidates, the anchor block included}
   \EndIf

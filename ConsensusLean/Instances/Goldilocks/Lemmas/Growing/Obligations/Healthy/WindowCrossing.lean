@@ -157,7 +157,8 @@ theorem report_slot_le_time_at
   have hr := (Compose.goldilocks_ac_projection_from (hrun.upTo hd) (hnc.upTo _)).localRun
   have hto' := (Healing.Growing.toFGAt_upTo_iff hrun.time_mono le_rfl).mpr hto
   have hCs : C.slot ≤ sp.slot (tr.time r) :=
-    AC.frame_slot_leU sp hr.toU hz hto'.1 C (toFG_live_fast_lock hto).1
+    AC.frame_slot_leU sp hr.toU hz hto'.1 C
+      (toFG_live_fast_lock (AC.frameIn_of_callAt hr hz hto'.1).1 hto).1
   have hPs := Healing.slot_le_of_anc (Compose.Growing.honest_blocks_coherent hrun hnc) hPC
   exact (AC.ts_le_iff_le_slot sp hd _).2 (by omega)
 
@@ -194,7 +195,8 @@ theorem crossed_parents_above_upTo_at {g ΔF a b : Time}
       (Healing.Growing.store_anc_of_honest_anc_at hrun hnc ht hle hy hCPr hPrk)
     rw [Healing.Growing.σ_eq_honest_at hrun hnc hk0 hleR hz ht hle hy hCz hCk] at hlt
     omega
-  obtain ⟨_, hlock | ⟨_, D, _, hdeep⟩⟩ := AC.toFG_source_below_lock_or_finalized hto.2.2
+  obtain ⟨_, hlock | ⟨_, D, _, hdeep⟩⟩ := AC.toFG_source_below_lock_or_finalized
+    (Compose.Growing.frameIn_at hrun hnc hz hto.1).1 hto.2.2
   swap
   · have hCF : Anc (tr.HonestBlocksAt H) C ell.frame.F := hdeep.2.1.mono
       (Compose.Growing.frameIn_at hrun hnc hz hto.1).2

@@ -51,7 +51,7 @@ theorem signed_entry_source
     rw [Compose.projAC_state hrun.toLocalRun hv]
     exact hC
   obtain ⟨hPhi, hPhiU⟩ := AC.frameIn_of_callAt hr hv hpc
-  have hCt : C ∈ ell.frame.tree := (AC.toFG_source hC').1.1
+  have hCt : C ∈ ell.frame.tree := (AC.toFG_source hPhi hC').1.1
   let st := (tr.state v (d' + 1)).fg
   have hreach := Compose.fg_reachable hrun.toLocalRun hv (d' + 1)
   have hCst : C ∈ st.tree := by

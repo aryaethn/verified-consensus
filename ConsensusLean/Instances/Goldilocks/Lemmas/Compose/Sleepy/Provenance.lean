@@ -465,8 +465,9 @@ private theorem good_state {ini} (hrun : GoldilocksRun proposer dg H tr ini)
 /-- With deep sources off, `ac_to_fg` returns one of its fast-lock candidates. -/
 theorem toFG_candidate (hD : sp.deepDepth = none) {A : AC.ACState sp.n}
     {Φ : AC.Frm sp.n (List (FG.Att sp.n))} {t : Time} {C : AC.Blk sp.n (List (FG.Att sp.n))}
-    (h : (AC.acToFG sp A Φ t).2 = some C) : C ∈ AC.toFGCandidates sp A Φ t :=
-  AC.toFG_candidate hD h
+    (hΦ : FrameOK Φ) (h : (AC.acToFG sp A Φ t).2 = some C) :
+    C ∈ AC.toFGCandidates sp A Φ t :=
+  AC.toFG_candidate hΦ hD h
 
 /-! ### The justified and finalized blocks of a chain have a quorum of attestations -/
 
@@ -653,7 +654,7 @@ private theorem provenance_at {ini} (hrun : GoldilocksRun proposer dg H tr ini)
       obtain ⟨hpc, -, hC⟩ := h
       obtain ⟨hΦ, hΦU⟩ := AC.frameIn_of_callAt (ac_run hrun hnc) hy hpc
       rw [projAC_state hrun.toLocalRun hy i] at hC
-      obtain ⟨hCv, hs⟩ := AC.toFG_source_below_lock_or_finalized hC
+      obtain ⟨hCv, hs⟩ := AC.toFG_source_below_lock_or_finalized hΦ hC
       rcases hs with ⟨a, ha, hCa⟩ | ⟨-, D, -, hdeep⟩
       · obtain ⟨l₀, hl₀, B, hB, hBr, -, rfl⟩ := AC.mem_liveLockBlocks hΦ ha
         have hva := (AC.viableAncestor_anc hΦ hB).2
@@ -671,7 +672,8 @@ private theorem provenance_at {ini} (hrun : GoldilocksRun proposer dg H tr ini)
       have hch := (ih j (by omega)).2.1 x hx ℓ src
         ⟨hpc, hcall, by rw [projAC_state hrun.toLocalRun hx j]; exact hsrc⟩
       have hsrcT : src ∈ (tr.state x (j + 1)).fg.tree := by
-        have h' := (AC.toFG_source hsrc).1.1
+        have hΦ := (AC.frameIn_of_callAt (ac_run hrun hnc) hx hpc).1
+        have h' := (AC.toFG_source hΦ hsrc).1.1
         rw [(hrun.cutLaw x hx j _ hcj).1] at h'
         rw [hfg]
         exact h'.1
@@ -701,12 +703,12 @@ theorem source_origin_before {ini} (hrun : GoldilocksRun proposer dg H tr ini)
   · obtain ⟨hΦ, hΦU⟩ := AC.frameIn_of_callAt (ac_run hrun hnc) hy h.1
     have hret := h.2.2
     rw [projAC_state hrun.toLocalRun hy i] at hret
-    rcases (AC.toFG_source hret).2 with ⟨-, l, hl, hlr, -⟩ | ⟨D, -, -, hd⟩
+    rcases (AC.toFG_source hΦ hret).2 with ⟨-, l, hl, hlr, -⟩ | ⟨D, -, -, hd⟩
     · obtain ⟨l₀, hl₀, B, hB, hBr, -, rfl⟩ := hl
       obtain ⟨L, hL, hLr, E, hE, hLE⟩ := lock_origin hrun hnc hy i l₀ hl₀
       have hCB : ℓ.frame.Anc C B := by
         have he : C = ℓ.frame.viableAncestor B := hΦ.coherent.1
-          (AC.toFG_source hret).1.1 (AC.viableAncestor_anc hΦ hB).1 hlr.symm
+          (AC.toFG_source hΦ hret).1.1 (AC.viableAncestor_anc hΦ hB).1 hlr.symm
         rw [he]
         exact (AC.viableAncestor_anc hΦ hB).2
       obtain rfl : B = L := (honest_coherent hrun hnc).1 (hΦU hB) ⟨y, hy, i, hL⟩

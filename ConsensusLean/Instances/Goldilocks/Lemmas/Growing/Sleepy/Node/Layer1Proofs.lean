@@ -96,7 +96,7 @@ theorem goldilocks_source_provenance :
     rw [projAC_state_at hrun hy]
     exact hB
   obtain ⟨hΦ, hΦU⟩ := frameIn_at hrun hnc hy hcA
-  obtain ⟨-, hs⟩ := AC.toFG_source_below_lock_or_finalized htoA.2.2
+  obtain ⟨-, hs⟩ := AC.toFG_source_below_lock_or_finalized hΦ htoA.2.2
   rcases hs with ⟨a, ha, hBa⟩ | ⟨-, D, -, hdeep⟩
   swap
   · right; left

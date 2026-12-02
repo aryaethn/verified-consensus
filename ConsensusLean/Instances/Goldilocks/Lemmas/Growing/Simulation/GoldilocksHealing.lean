@@ -120,7 +120,7 @@ theorem goldilocks_report_in_frame {cm : Time → Finset (Fin sp.n)}
     R ∈ (tr.state y i).fg.tree ∧ (tr.state y i).fg.Anc (tr.state y i).fg.F R := by
   have hrun := ((goldilocksRunInterface_run_iff cm).mp hrun).1
   obtain ⟨ell, hc, _, hret⟩ := hR
-  have htree : R ∈ ell.frame.tree := (AC.toFG_source hret).1.1
+  have htree : R ∈ ell.frame.tree := AC.toFG_mem_frame hret
   rw [Compose.Growing.frame_of_projAC_at hrun hy (Compose.projAC_callAt.mpr hc),
     Node.frame_eq, Store.toFrame_tree] at htree
   exact htree

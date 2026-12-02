@@ -122,14 +122,72 @@ private theorem headOK_of {U : Set (Blk sp.n FGP)} (hU : Coherent U)
   obtain ⟨-, hah, hv⟩ := getHead_spec hΦ hdom hdomA V σ ha
   exact ⟨(hanc Φ.F (Or.inr rfl)).trans hah, hv⟩
 
+/-- On well-formed frames the common viability guard is exactly the original candidate
+selection. The exposed sets also retain their meaning when the viable tree is empty. -/
+theorem fgSource_eq_candidates {Φ : Frm sp.n FGP} (hΦ : FrameOK Φ)
+    (A : ACState sp.n) (t : Time) :
+    fgSource sp A Φ t = match sp.deepDepth with
+      | none => deepest Φ (toFGCandidates sp A Φ t)
+      | some D => (deepest Φ (toFGCandidates sp A Φ t)).orElse fun _ =>
+          deepest Φ (toFGDeepCandidates sp D (getAnchor sp A Φ t) A Φ t) := by
+  classical
+  by_cases hn : (Φ.viableTree Φ.tree).Nonempty
+  · have hf : toFGCandidates sp A Φ t =
+        {B | B ∈ Φ.tree ∧ ∃ l ∈ liveLocks sp A.locks Φ t,
+          l.block = B.root ∧ l.fast = true ∧ sp.slot t ≤ l.slot + 2} := by
+      ext B
+      constructor
+      · rintro ⟨hv, h⟩; exact ⟨hv.1, h⟩
+      · rintro ⟨hB, l, hl, hr, hf, hs⟩
+        exact ⟨liveLockBlock_viable hΦ hn ⟨hB, l, hl, hr⟩, l, hl, hr, hf, hs⟩
+    have hd : ∀ D, toFGDeepCandidates sp D (getAnchor sp A Φ t) A Φ t =
+        {B | B ∈ Φ.tree ∧ Φ.Anc B (getAnchor sp A Φ t) ∧ B.root ≠ sp.genesisRoot ∧
+          A.blockStamp B.root ≤ ETime.of (sp.ts ((sp.slot t : Int) - D))} := by
+      intro D
+      ext B
+      constructor
+      · rintro ⟨hv, ha, hg, hs⟩; exact ⟨hv.1, ha, hg, hs⟩
+      · rintro ⟨hB, ha, hg, hs⟩
+        exact ⟨viable_of_anc hΦ hB ha (getAnchor_viable hΦ hn A t), ha, hg, hs⟩
+    simp only [fgSource, hn, not_true_eq_false, ↓reduceIte, hf, hd]
+    rfl
+  · have hf : toFGCandidates sp A Φ t = ∅ := by
+      ext B
+      exact ⟨fun h => (hn ⟨B, h.1⟩).elim, fun h => h.elim⟩
+    have hd : ∀ D, toFGDeepCandidates sp D (getAnchor sp A Φ t) A Φ t = ∅ := by
+      intro D
+      ext B
+      exact ⟨fun h => (hn ⟨B, h.1⟩).elim, fun h => h.elim⟩
+    have he : deepest Φ ∅ = none := by
+      unfold deepest
+      simp only [IsDeepest, Set.notMem_empty, false_and, exists_false, ↓reduceDIte]
+    simp only [fgSource, hn, not_false_eq_true, ↓reduceIte, hf, hd, he]
+    cases sp.deepDepth <;> rfl
+
+/-- A returned block is held in the call's frame, without a frame well-formedness premise. -/
+theorem toFG_mem_frame {A : ACState sp.n} {Φ : Frm sp.n FGP}
+    {t : Time} {C : Blk sp.n FGP} (h : (acToFG sp A Φ t).2 = some C) : C ∈ Φ.tree := by
+  rw [acToFG_result] at h
+  split at h
+  · cases h
+  · unfold fgSource at h
+    split at h
+    · cases h
+    · split at h
+      · exact (deepest_mem h).1.1
+      · rcases (Option.orElse_eq_some _ _ _).mp h with hf | ⟨_, hd⟩
+        · exact (deepest_mem hf).1.1
+        · exact (deepest_mem hd).1.1
+
 /-- The block `ac_to_fg` considers is a fast-lock candidate, or, with deep sources on and no
 fast-lock candidate, a deep candidate under `getAnchor`. -/
 theorem fgSource_spec {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : Blk sp.n FGP}
+    (hΦ : FrameOK Φ)
     (h : fgSource sp A Φ t = some C) :
     C ∈ toFGCandidates sp A Φ t ∨ ∃ D, sp.deepDepth = some D ∧
       deepest Φ (toFGCandidates sp A Φ t) = none ∧
       C ∈ toFGDeepCandidates sp D (getAnchor sp A Φ t) A Φ t := by
-  unfold fgSource at h
+  rw [fgSource_eq_candidates hΦ] at h
   split at h
   · exact Or.inl (deepest_mem h).1
   · rename_i D hD
@@ -139,14 +197,16 @@ theorem fgSource_spec {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : Blk
 
 /-- With a fast-lock candidate, `ac_to_fg` considers the deepest one, deep sources on or off. -/
 theorem fgSource_of_fast {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : Blk sp.n FGP}
+    (hΦ : FrameOK Φ)
     (h : deepest Φ (toFGCandidates sp A Φ t) = some C) : fgSource sp A Φ t = some C := by
-  unfold fgSource
+  rw [fgSource_eq_candidates hΦ]
   split <;> simp [h]
 
 /-- **The source of a block that `ac_to_fg` returns:** a viable block that is a fast-lock
 candidate, or, with deep sources on (`deepDepth = some D`) and no fast-lock candidate, a deep
 candidate at depth `D` under `getAnchor`. -/
 theorem toFG_source {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : Blk sp.n FGP}
+    (hΦ : FrameOK Φ)
     (h : (acToFG sp A Φ t).2 = some C) :
     C ∈ Φ.viableTree Φ.tree ∧ (C ∈ toFGCandidates sp A Φ t ∨
       ∃ D, sp.deepDepth = some D ∧ deepest Φ (toFGCandidates sp A Φ t) = none ∧
@@ -154,18 +214,18 @@ theorem toFG_source {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time} {C : Blk s
   rw [acToFG_result] at h
   split at h
   · cases h
-  · have hs := fgSource_spec h
+  · have hs := fgSource_spec hΦ h
     exact ⟨hs.elim (fun hC => hC.1) (fun ⟨_, _, _, hC⟩ => hC.1), hs⟩
 
 /-- A returned block is viable and below a live lock block, or is a deep candidate from
 the finalized tip when there is no highest live lock. -/
 theorem toFG_source_below_lock_or_finalized {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}
-    {C : Blk sp.n FGP} (h : (acToFG sp A Φ t).2 = some C) :
+    {C : Blk sp.n FGP} (hΦ : FrameOK Φ) (h : (acToFG sp A Φ t).2 = some C) :
     C ∈ Φ.viableTree Φ.tree ∧
       ((∃ a ∈ liveLockBlocks sp A.locks Φ t, Φ.Anc C a) ∨
         highestLiveLock sp A.locks Φ t = none ∧ ∃ D, sp.deepDepth = some D ∧
           C ∈ toFGDeepCandidates sp D Φ.F A Φ t) := by
-  obtain ⟨hCv, hs⟩ := toFG_source h
+  obtain ⟨hCv, hs⟩ := toFG_source hΦ h
   refine ⟨hCv, ?_⟩
   rcases hs with ⟨-, l, hl, hlb, -⟩ | ⟨D, hD, -, hC⟩
   · exact Or.inl ⟨C, ⟨hCv.1, l, hl, hlb⟩, Relation.ReflTransGen.refl⟩
@@ -178,9 +238,10 @@ theorem toFG_source_below_lock_or_finalized {A : ACState sp.n} {Φ : Frm sp.n FG
 
 /-- With deep sources off, a block that `ac_to_fg` returns is a fast-lock candidate. -/
 theorem toFG_candidate {A : ACState sp.n} {Φ : Frm sp.n FGP} {t : Time}
-    {C : Blk sp.n FGP} (hD : sp.deepDepth = none) (h : (acToFG sp A Φ t).2 = some C) :
+    {C : Blk sp.n FGP} (hΦ : FrameOK Φ) (hD : sp.deepDepth = none)
+    (h : (acToFG sp A Φ t).2 = some C) :
     C ∈ toFGCandidates sp A Φ t := by
-  rcases (toFG_source h).2 with hC | ⟨_, hD', _⟩
+  rcases (toFG_source hΦ h).2 with hC | ⟨_, hD', _⟩
   · exact hC
   · rw [hD] at hD'; cases hD'
 
@@ -247,7 +308,9 @@ theorem interface_requirements_from (FGP : Type) {s₀ : ACState sp.n}
   · -- requirement 2: the block for the FG
     intro x U hU A Φ t₀ hr t ht C hC
     change (acToFG sp A Φ t).2 = some C at hC
-    exact (toFG_source hC).1
+    obtain ⟨⟨hΦ, -⟩, -, -⟩ :=
+      lockInv_of_reachable hU h₀ (ACInterface.reachableAtFrom_iff.2 hr)
+    exact (toFG_source hΦ hC).1
   · -- requirement 3: the head and the confirmed tip
     intro x U hU A Φ t₀ hr t _
     obtain ⟨⟨hΦ, -⟩, -, -⟩ :=

@@ -27,7 +27,8 @@ private theorem source_age_const (sp : ACParams)
       sp.slot (tr.time i) ≤ s' + 2 ∧ Anc U C B') ∨
     FallbackSourceAt sp (tr.state x i) ℓ.frame (tr.time i) C := by
   obtain ⟨hc, -, hC⟩ := hto
-  obtain ⟨-, hfast | ⟨D, hD, hnf, hdeep⟩⟩ := toFG_source hC
+  obtain ⟨hΦ, hΦU⟩ := frameIn_of_callAt hrun hx hc
+  obtain ⟨-, hfast | ⟨D, hD, hnf, hdeep⟩⟩ := toFG_source hΦ hC
   rotate_left
   · exact Or.inr ⟨D, hD, hnf, hdeep⟩
   left
@@ -36,9 +37,6 @@ private theorem source_age_const (sp : ACParams)
   obtain ⟨j, hj, B', CV', hfl, L, hL, hLr, hLB'⟩ :=
     fast_lock_provenance hrun (fun _ => voteStart_initial _) hx i l₀ hl₀ hlf
   have hU := hrun.coherent
-  obtain ⟨hΦ, hΦU⟩ : FrameOK ℓ.frame ∧ ℓ.frame.tree ⊆ U := by
-    rcases hrun.frameLaw x hx i ℓ hc with ⟨-, Φ₀, -, -, h⟩ | ⟨j, ℓ', -, -, -, h⟩ <;>
-      exact h.1
   refine ⟨j, hj.le, l₀.slot, B', CV', hfl, ?_, hls, ?_⟩
   · have h1 : sp.slot τ + 1 ≤ l₀.slot := by simp only at hls; omega
     have hτ : τ < sp.ts (l₀.slot : Int) := by

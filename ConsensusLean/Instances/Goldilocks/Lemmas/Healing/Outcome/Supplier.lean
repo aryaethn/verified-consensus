@@ -68,7 +68,8 @@ theorem report_of_deepest_candidate_of_run
   have hPhiU := (AC.frameIn_of_callAt hr hy hc).2
   refine ⟨j, ell, C, ⟨hc, hcall, ?_⟩, le_rfl, hPC.mono hPhiU⟩
   change (AC.acToFG sp (tr.projAC.state y j) ell.frame (tr.time j)).2 = some C
-  simp only [AC.acToFG, hjoin, not_true_eq_false, ↓reduceIte, AC.fgSource_of_fast hC]
+  simp only [AC.acToFG, hjoin, not_true_eq_false, ↓reduceIte,
+    AC.fgSource_of_fast (AC.frameIn_of_callAt hr hy hc).1 hC]
 
 /-- A live report candidate compatible with every other candidate supplies an actual report
 extending it. -/

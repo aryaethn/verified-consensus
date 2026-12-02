@@ -36,13 +36,14 @@ call of `z` at cut `r`, then `C` is in the frame and either some live fast lock 
 has `l.block = C.root` (and slot `≥ slot(t_r) − 2`), or, with deep sources on
 (`deepDepth = some D`) and no fast-lock candidate, `C` is a deep candidate under the deep anchor. -/
 theorem toFG_live_fast_lock {z : Fin sp.n} {r : Nat} {ell : ACLabel (goldilocksNode sp)}
-    {C : AC.Blk sp.n (List (FG.Att sp.n))} (hto : AC.ToFGAt tr.projAC z r ell C) :
+    {C : AC.Blk sp.n (List (FG.Att sp.n))} (hΦ : FrameOK ell.frame)
+    (hto : AC.ToFGAt tr.projAC z r ell C) :
     C ∈ ell.frame.tree ∧
       ((∃ l ∈ AC.liveLocks sp (tr.projAC.state z r).locks ell.frame (tr.time r),
         l.block = C.root ∧ l.fast = true ∧ sp.slot (tr.time r) ≤ l.slot + 2) ∨
       AC.FallbackSourceAt sp (tr.projAC.state z r) ell.frame (tr.projAC.time r) C) := by
   obtain ⟨-, -, h⟩ := hto
-  obtain ⟨hCv, hs⟩ := AC.toFG_source h
+  obtain ⟨hCv, hs⟩ := AC.toFG_source hΦ h
   refine ⟨hCv.1, ?_⟩
   rcases hs with hC | ⟨D, hD, hn, hC⟩
   · exact Or.inl hC.2

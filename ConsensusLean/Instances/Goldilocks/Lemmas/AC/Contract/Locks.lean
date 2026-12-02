@@ -101,6 +101,38 @@ theorem liveLockBlock_ancestorCandidate (hΦ : FrameOK Φ)
     hΦ.coherent.1 hBt (mem_of_anc ha hB₀) hroot.symm
   exact (Frame.isViableAncestor_iff.mp (viableAncestor_spec hΦ hB₀)).2.1
 
+/-- In a nonempty full viable tree, every in-frame ancestor of a viable block is viable. -/
+theorem viable_of_anc (hΦ : FrameOK Φ) {B X : Blk sp.n FGP}
+    (hX : X ∈ Φ.tree) (ha : Φ.Anc X B) (hB : B ∈ Φ.viableTree Φ.tree) :
+    X ∈ Φ.viableTree Φ.tree := by
+  obtain ⟨W, hW, hv, hBW⟩ := hB.2.2
+  exact ⟨hX, hΦ.rooted.2 X hX, W, hW, hv, ha.trans hBW⟩
+
+/-- When the full viable tree is nonempty, its finalized tip is viable. -/
+theorem finalized_viable (hΦ : FrameOK Φ) (hne : (Φ.viableTree Φ.tree).Nonempty) :
+    Φ.F ∈ Φ.viableTree Φ.tree := by
+  obtain ⟨B, hB⟩ := hne
+  exact viable_of_anc hΦ hΦ.rooted.1 (hΦ.rooted.2 B hB.1) hB
+
+/-- A projected lock endpoint in the frame is viable whenever the full viable tree is nonempty.
+Root uniqueness in `FrameOK` identifies the endpoint; root equality alone outside the frame
+would not suffice. -/
+theorem liveLockBlock_viable (hΦ : FrameOK Φ)
+    (hne : (Φ.viableTree Φ.tree).Nonempty) {L : Set Lock} {t : Time}
+    {B : Blk sp.n FGP} (hB : B ∈ liveLockBlocks sp L Φ t) :
+    B ∈ Φ.viableTree Φ.tree := by
+  rcases liveLockBlock_ancestorCandidate hΦ hB with h | h
+  · exact viable_of_anc hΦ hB.1 h (finalized_viable hΦ hne)
+  · exact h
+
+/-- The actual anchor is viable when the full viable tree is nonempty. This does not hold
+for an arbitrary in-frame block used as an anchor. -/
+theorem getAnchor_viable (hΦ : FrameOK Φ) (hne : (Φ.viableTree Φ.tree).Nonempty)
+    (A : ACState sp.n) (t : Time) : getAnchor sp A Φ t ∈ Φ.viableTree Φ.tree := by
+  rcases getAnchor_mem_union (Φ := Φ) A t with h | h
+  · exact liveLockBlock_viable hΦ hne h
+  · exact (Set.mem_singleton_iff.mp h) ▸ finalized_viable hΦ hne
+
 /-- The anchor is the deepest live lock block or finalised root, on a well-formed frame. -/
 theorem getAnchor_eq_deepest_union (hΦ : FrameOK Φ)
     (A : ACState sp.n) (t : Time) : getAnchor sp A Φ t =

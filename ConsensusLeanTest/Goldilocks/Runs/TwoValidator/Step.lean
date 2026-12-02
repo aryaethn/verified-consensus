@@ -146,7 +146,7 @@ theorem readCuts_eq {st : St} {f j τ b : Nat} {vs : Int}
   · have he := h.zeroLocks hz
     have hn : (AC.acToFG sp st.ac (Node.frame st) t).2 = none := by
       unfold AC.acToFG AC.fgSource
-      split <;> simp [sp, toFGCandidates, liveLocks, he, deepest, IsDeepest]
+      split <;> simp [sp, liveLocks, he, deepest, IsDeepest]
     simp [readCuts, refusedCuts, hz, hn]
   · have hs := (acToFG_tip hf h.restart (hf.fj.trans hj) hj hb ht h.locks
       (h.tipLock (by omega))).2
@@ -178,11 +178,10 @@ theorem tickStep_fgUpdate_none {y : Fin sp.n} {st : St} {f j τ : Nat}
   intro C hc
   obtain ⟨m, hmf, hmτ, hmb, rfl⟩ := (acToFG_read hf hL n).2 C hc
   by_cases hb : b = 0
-  · have he : toFGCandidates sp st.ac (Node.frame st) n = ∅ := by
-      ext B; simp [toFGCandidates, liveLocks, hzero hb]
+  · have he : st.ac.locks = ∅ := hzero hb
     have hn : (AC.acToFG sp st.ac (Node.frame st) n).2 = none := by
       unfold AC.acToFG AC.fgSource
-      split <;> simp [sp, he, deepest, IsDeepest]
+      split <;> simp [sp, liveLocks, he, deepest, IsDeepest]
     rw [hn] at hc
     cases hc
   exact attest_signed hfg hmτ y hrec (hh hb m hmf hmτ hmb)
@@ -406,7 +405,7 @@ theorem tick_vote0 {st : St} {y : Fin sp.n} (h : Good st y 1) :
     tickStep_fgUpdate_none (st := { st with ac := A' }) hf0 hac'.locks hfg hrec
       hac'.zeroLocks (fun hn => False.elim (hn rfl))]
   have he : A'.locks = ∅ := hac'.zeroLocks rfl
-  simp [readCuts, AC.acToFG, AC.fgSource, sp, toFGCandidates, liveLocks, he, deepest,
+  simp [readCuts, AC.acToFG, AC.fgSource, sp, liveLocks, he, deepest,
     IsDeepest, joined]
   rfl
 

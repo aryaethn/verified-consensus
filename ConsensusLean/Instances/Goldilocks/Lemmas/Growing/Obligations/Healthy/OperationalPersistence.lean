@@ -58,7 +58,8 @@ private theorem report_below_later_duty_head
   have hΔ := sp.toParams.hΔ
   have hk0 := hrun.time_nonneg r
   have hleR : ∀ q < r, tr.time q ≤ tr.time r := fun _ hq => hrun.time_mono hq.le
-  obtain ⟨_, hlock | ⟨_, D, _, hdeep⟩⟩ := AC.toFG_source_below_lock_or_finalized hto.2.2
+  obtain ⟨_, hlock | ⟨_, D, _, hdeep⟩⟩ := AC.toFG_source_below_lock_or_finalized
+    (Compose.Growing.frameIn_at hrun hnc hz hto.1).1 hto.2.2
   swap
   · have hCF : Anc (tr.HonestBlocksAt H) C ellr.frame.F := hdeep.2.1.mono
       (Compose.Growing.frameIn_at hrun hnc hz hto.1).2

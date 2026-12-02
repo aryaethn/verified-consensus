@@ -86,7 +86,8 @@ theorem high_toFG_fast_at {ini}
   have hzc : z ∈ H (cutZ sp.toParams g) := hrun.antitone (le_max_left _ _) hzz
   obtain ⟨hc, hcall, hC⟩ := hrep
   rw [Compose.Growing.projAC_state_at hrun hz] at hC
-  obtain ⟨hCv, hfast | ⟨D, hD, -, hdeep⟩⟩ := AC.toFG_source hC
+  obtain ⟨hCv, hfast | ⟨D, hD, -, hdeep⟩⟩ :=
+    AC.toFG_source (Compose.Growing.frameIn_at hrun hnc hz hc).1 hC
   · exact hfast
   exfalso
   obtain ⟨j, hj⟩ := hsnap
