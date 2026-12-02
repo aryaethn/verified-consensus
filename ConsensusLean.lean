@@ -33,6 +33,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Laws
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Nested
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Calls
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGReuse.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.LaterProposalRejectsUnavailableFull.Main
