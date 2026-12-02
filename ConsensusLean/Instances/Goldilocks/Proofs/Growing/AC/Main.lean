@@ -19,8 +19,8 @@ namespace Consensus.Goldilocks.AC.Growing
 /-- Proposer agreement at the repaired, two-cut honesty premise. -/
 theorem proposer_voters_agree (sp : ACParams) : ProposerVotersAgree sp := by
   intro FGP H U tr proposer hr s p y i j ℓp ℓy pay e hp hy hpp hprop hti hc hs hP
-    hsync heq B hB hBs
-  exact proposer_voters_agree_of_honest_max hr hp hy hpp hprop hti hc hs hP hsync heq B hB hBs
+    hsync heq
+  exact proposer_voters_agree_of_honest_max hr hp hy hpp hprop hti hc hs hP hsync heq
 
 /-- The AC step statements for population-sized committees, with growing faults. -/
 theorem acStepsAt (sp : ACParams) : ACStepsAt sp where

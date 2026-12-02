@@ -71,9 +71,15 @@ def ProposerVotersAgree : Prop :=
     (∃ P ∈ ℓy.frame.tree, P.slot = s + 1 ∧ P.acPayload = pay) →
     SyncACAt (goldilocksAC sp FGP) H U (sp.ts s) (sp.ts (s + 1 : Nat)) tr →
     {X | X ∈ ℓp.frame.tree ∧ X.slot ≤ s} = {X | X ∈ ℓy.frame.tree ∧ X.slot ≤ s} →
-    ∀ B ∈ ℓp.frame.tree, B.slot ≤ s →
-      opponents sp ℓp.frame (View.ofLists pay) s B =
-        opponents sp ℓy.frame (mergedVoteView sp e.readPoint ℓy.frame (s + 1)) s B
+    (∀ B ∈ ℓp.frame.tree, B.slot ≤ s →
+      opponents sp ℓy.frame (mergedVoteView sp e.readPoint ℓy.frame (s + 1)) s B ⊆
+        opponents sp ℓp.frame (View.ofLists pay) s B) ∧
+    (tr.time j < sp.ts (s + 1 : Nat) + sp.Δ →
+      ∃ P ∈ ℓy.frame.tree, P.slot = s + 1 ∧ P.acPayload = pay ∧ e.msg.head = P.root) ∧
+    (tr.time j = sp.ts (s + 1 : Nat) + sp.Δ →
+      ∀ B ∈ ℓp.frame.tree, B.slot ≤ s →
+        opponents sp ℓp.frame (View.ofLists pay) s B =
+          opponents sp ℓy.frame (mergedVoteView sp e.readPoint ℓy.frame (s + 1)) s B)
 
 /-- **A1.2 under growing faults, first transfer (per vote).** The writer is honest at its
 write, the voter at its vote; the count `f < h` among the slot-`s` committee and

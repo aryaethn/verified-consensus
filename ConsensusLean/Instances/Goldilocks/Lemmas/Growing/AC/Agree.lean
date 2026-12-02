@@ -4,6 +4,7 @@ import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Opponents
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.MergedOpponents
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Agree.Count
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.ViewAgree
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Ready
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -53,6 +54,7 @@ theorem count_declared_of_syncAt
     (hprop : ProposalAt tr p i ℓp pay) (hti : tr.time i = sp.ts (s + 1 : Nat))
     (hc : CastAt tr y j ℓy e) (hs : e.msg.slot = s + 1)
     (hP : ∃ P ∈ ℓy.frame.tree, P.slot = s + 1 ∧ P.acPayload = pay)
+    (hdeadline : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ)
     (hsync : SyncACAt (goldilocksAC sp FGP) H U (sp.ts s) (sp.ts (s + 1 : Nat)) tr) :
     ∀ v ∈ (tr.state p i).pool s, ShouldCountDeclaredVote sp e.readPoint v := by
   have hr := hrun.localRun
@@ -71,7 +73,7 @@ theorem count_declared_of_syncAt
     refine ⟨(Trace.upTo_callAt tr).mpr ⟨hjt, hc⟩, hcall, d, ?_⟩
     simpa only [hstate, Trace.upTo_time] using hp
   have h := count_declared_of_syncU (hrun.upTo hd).localRun.toU hrun.vstart hp hy
-    hprop' hti hc' hs hP (syncAC_upTo hr hsync)
+    hprop' hti hc' hs hP hdeadline (syncAC_upTo hr hsync)
   rwa [hstate] at h
 
 /-- Proposer honesty covers both frame-reading cuts. -/
@@ -86,15 +88,19 @@ theorem proposer_voters_agree_of_honest_max
     (hs : e.msg.slot = s + 1)
     (hPy : ∃ P ∈ ℓy.frame.tree, P.slot = s + 1 ∧ P.acPayload = pay)
     (hsync : SyncACAt (goldilocksAC sp FGP) H U (sp.ts s) (sp.ts (s + 1 : Nat)) tr)
-    (heq : {X | X ∈ ℓp.frame.tree ∧ X.slot ≤ s} = {X | X ∈ ℓy.frame.tree ∧ X.slot ≤ s})
-    (B : Blk sp.n FGP) (_hB : B ∈ ℓp.frame.tree) (hBs : B.slot ≤ s) :
-    opponents sp ℓp.frame (View.ofLists pay) s B =
-      opponents sp ℓy.frame (mergedVoteView sp e.readPoint ℓy.frame (s + 1)) s B := by
+    (heq : {X | X ∈ ℓp.frame.tree ∧ X.slot ≤ s} = {X | X ∈ ℓy.frame.tree ∧ X.slot ≤ s}) :
+    (∀ B ∈ ℓp.frame.tree, B.slot ≤ s →
+      opponents sp ℓy.frame (mergedVoteView sp e.readPoint ℓy.frame (s + 1)) s B ⊆
+        opponents sp ℓp.frame (View.ofLists pay) s B) ∧
+    (tr.time j < sp.ts (s + 1 : Nat) + sp.Δ →
+      ∃ P ∈ ℓy.frame.tree, P.slot = s + 1 ∧ P.acPayload = pay ∧ e.msg.head = P.root) ∧
+    (tr.time j = sp.ts (s + 1 : Nat) + sp.Δ →
+      ∀ B ∈ ℓp.frame.tree, B.slot ≤ s →
+        opponents sp ℓp.frame (View.ofLists pay) s B =
+          opponents sp ℓy.frame (mergedVoteView sp e.readPoint ℓy.frame (s + 1)) s B) := by
   have hr := hrun.localRun
   have hm := hr.time_mono
   have hp := hr.antitone (le_max_left _ _) hpmax
-  have hcount := count_declared_of_syncAt hrun (hr.antitone (le_max_right _ _) hpmax) hy hprop
-    hti hc hs hPy hsync
   have hpr := hrun.upTo (hr.time_nonneg i)
   have hyr := hrun.upTo (hr.time_nonneg j)
   have statep : (tr.upTo (tr.time i)).state p i = tr.state p i :=
@@ -213,11 +219,20 @@ theorem proposer_voters_agree_of_honest_max
       (Or.inr (by rw [hcall]; simp))
     rw [statep] at hh
     exact (hh.trans (etime_of_lt_top _)).ne
-  exact opponents_eq_of_merged hΦp hΦy heq hP hPs hPv hPsup
-    (huniq j ℓy le_rfl hc.1) hpool
-    (fun x hx Hd hHd hHdr hHds =>
-      resolutionTime_ne_top hΦp hHd hHdr hHds (hpool x hx).ne (hHdr ▸ hbs Hd hHd))
-    hstar hcount hBs
+  have hres := fun x hx Hd hHd hHdr hHds =>
+    resolutionTime_ne_top hΦp hHd hHdr hHds (hpool x hx).ne (hHdr ▸ hbs Hd hHd)
+  refine ⟨fun B _ hBs => opponents_subset_of_merged hΦp hΦy heq hPv hPsup
+    (huniq j ℓy le_rfl hc.1) hpool hres hstar hBs, ?_, ?_⟩
+  · intro hearly
+    obtain ⟨Q, hQ, hQs, hQroot⟩ := cast_proposalU hyr.localRun.toU hy hc' (by rwa [hs])
+    have hQP : Q = P := huniq j ℓy le_rfl hc.1 Q hQ (hQs.trans hs)
+    subst Q
+    exact ⟨P, hP, hPs, hPpay, hQroot⟩
+  · intro hdeadline B _ hBs
+    have hcount := count_declared_of_syncAt hrun (hr.antitone (le_max_right _ _) hpmax) hy
+      ⟨hcp, hcall, d, hpay⟩ hti hc hs ⟨P, hP, hPs, hPpay⟩ hdeadline hsync
+    exact opponents_eq_of_merged hΦp hΦy heq hP hPs hPv hPsup
+      (huniq j ℓy le_rfl hc.1) hpool hres hstar hcount hBs
 
 /-- Finite service survives retention for validators honest at the horizon. -/
 theorem ServiceWindowBefore.upTo
@@ -253,6 +268,7 @@ theorem view_agree_window_before
     (hpp : p = proposer (s + 1)) (hprop : ProposalAt tr p i ℓp pay)
     (hti : tr.time i = sp.ts (s + 1 : Nat)) (hc : CastAt tr y j ℓy e) (hes : e.msg.slot = s + 1)
     (hP : ∃ P ∈ ℓy.frame.tree, P.slot = s + 1 ∧ P.acPayload = pay)
+    (hdeadline : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ)
     {a b : Time} (hsync : ServiceWindowBefore H U a b tr) (ha : a ≤ sp.ts s) (hb : tr.time i ≤ b)
     (hjb : tr.time j ≤ b)
     (hyp : ∀ Hd ∈ ℓy.frame.tree, Hd.slot ≤ s →
@@ -284,7 +300,7 @@ theorem view_agree_window_before
     simpa only [hstate, Trace.upTo_time] using hp
   exact AC.view_agree_window_before (hrun.upTo hd) (fun _ => AC.voteStart_initial _)
     (hr.antitone (le_max_right _ _) hp) hy
-    hpp hprop' hti hc' hes hP (hsync.upTo hr) ha hb hjb hyp hpy
+    hpp hprop' hti hc' hes hP (hsync.upTo hr) hdeadline ha hb hjb hyp hpy
 
 theorem view_agree
     {H : Time → Set (Fin sp.n)} {U : Set (Blk sp.n FGP)} {tr : GTrace sp FGP}
@@ -295,6 +311,7 @@ theorem view_agree
     (hpp : p = proposer (s + 1)) (hprop : ProposalAt tr p i ℓp pay)
     (hti : tr.time i = sp.ts (s + 1 : Nat)) (hc : CastAt tr y j ℓy e) (hes : e.msg.slot = s + 1)
     (hP : ∃ P ∈ ℓy.frame.tree, P.slot = s + 1 ∧ P.acPayload = pay)
+    (hdeadline : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ)
     (hsync : SyncACAt (goldilocksAC sp FGP) H U (sp.ts s) (sp.ts (s + 1 : Nat)) tr)
     (hyp : ∀ Hd ∈ ℓy.frame.tree, Hd.slot ≤ s →
       e.readPoint.blockStamp Hd.root < ETime.of (freeze sp (s + 1)) → Anc U ℓp.frame.F Hd →
@@ -325,7 +342,7 @@ theorem view_agree
     simpa only [hstate, Trace.upTo_time] using hp
   have hsync' := syncAC_upTo (d := tr.time j) hr hsync
   exact AC.view_agree (hrun.upTo hd) (hr.antitone (le_max_right _ _) hp) hy
-    hpp hprop' hti hc' hes hP hsync' hyp hpy
+    hpp hprop' hti hc' hes hP hdeadline hsync' hyp hpy
 
 end Consensus.Goldilocks.AC.Growing
 

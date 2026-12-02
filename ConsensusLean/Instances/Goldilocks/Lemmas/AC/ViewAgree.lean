@@ -228,6 +228,7 @@ theorem view_agree_window_before {ini} (hrun : ACRun proposer tr H U ini)
     (hc : CastAt tr y j ℓy e) (hes : e.msg.slot = s + 1)
     (hP : ∃ P ∈ ℓy.frame.tree, P.slot = s + 1 ∧ P.acPayload = pay)
     {a b : Time} (hsync : ServiceWindowBefore H U a b tr)
+    (hdeadline : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ)
     (ha : a ≤ sp.ts s) (hb : tr.time i ≤ b) (hjb : tr.time j ≤ b)
     (hyp : ∀ Hd ∈ ℓy.frame.tree, Hd.slot ≤ s →
       e.readPoint.blockStamp Hd.root < ETime.of (freeze sp (s + 1)) → Anc U ℓp.frame.F Hd →
@@ -242,7 +243,8 @@ theorem view_agree_window_before {ini} (hrun : ACRun proposer tr H U ini)
         supporters ℓp.frame (View.ofLists pay) s X =
           supporters ℓy.frame (mergedVoteView sp e.readPoint ℓy.frame (s + 1)) s X := by
   refine view_agree_of_forwardU hrun.toU hini hp hy hpp hprop hti hc hP ?_
-    (count_declared_of_window_beforeU hrun.localRun.toU hini hp hy hprop hti hc hes hP hsync ha hjb)
+    (count_declared_of_window_beforeU hrun.localRun.toU hini hp hy hprop hti hc hes hP
+      hdeadline hsync ha hjb)
     hyp hpy
   intro k v hsend hsk htk hvs hrs
   have hΔ := sp.toParams.hΔ
@@ -266,6 +268,7 @@ theorem view_agreeU
     (hprop : ProposalAt tr p i ℓp pay) (hti : tr.time i = sp.ts (s + 1 : Nat))
     (hc : CastAt tr y j ℓy e) (hes : e.msg.slot = s + 1)
     (hP : ∃ P ∈ ℓy.frame.tree, P.slot = s + 1 ∧ P.acPayload = pay)
+    (hdeadline : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ)
     (hsync : SyncAC (goldilocksAC sp FGP) H U (sp.ts s) (sp.ts (s + 1 : Nat)) tr)
     (hyp : ∀ Hd ∈ ℓy.frame.tree, Hd.slot ≤ s →
       e.readPoint.blockStamp Hd.root < ETime.of (freeze sp (s + 1)) → Anc U ℓp.frame.F Hd →
@@ -280,7 +283,8 @@ theorem view_agreeU
         supporters ℓp.frame (View.ofLists pay) s X =
           supporters ℓy.frame (mergedVoteView sp e.readPoint ℓy.frame (s + 1)) s X := by
   refine view_agree_of_forwardU hrun hrun.vstart hp hy hpp hprop hti hc hP
-    ?_ (count_declared_of_syncU hrun.localRun hrun.vstart hp hy hprop hti hc hes hP hsync) hyp hpy
+    ?_ (count_declared_of_syncU hrun.localRun hrun.vstart hp hy hprop hti hc hes hP
+      hdeadline hsync) hyp hpy
   intro k v hsend hsk htk hvs hrs
   have hΔ := sp.toParams.hΔ
   have hts : sp.ts (s + 1 : Nat) = sp.ts s + 4 * sp.Δ := by
@@ -301,6 +305,7 @@ theorem view_agree {ini} (hrun : ACRun proposer tr H U ini) {s : Nat} {p y : Fin
     (hprop : ProposalAt tr p i ℓp pay) (hti : tr.time i = sp.ts (s + 1 : Nat))
     (hc : CastAt tr y j ℓy e) (hes : e.msg.slot = s + 1)
     (hP : ∃ P ∈ ℓy.frame.tree, P.slot = s + 1 ∧ P.acPayload = pay)
+    (hdeadline : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ)
     (hsync : SyncAC (goldilocksAC sp FGP) H U (sp.ts s) (sp.ts (s + 1 : Nat)) tr)
     (hyp : ∀ Hd ∈ ℓy.frame.tree, Hd.slot ≤ s →
       e.readPoint.blockStamp Hd.root < ETime.of (freeze sp (s + 1)) → Anc U ℓp.frame.F Hd →
@@ -316,8 +321,8 @@ theorem view_agree {ini} (hrun : ACRun proposer tr H U ini) {s : Nat} {p y : Fin
           supporters ℓy.frame (mergedVoteView sp e.readPoint ℓy.frame (s + 1)) s X :=
   view_agreeU (hrun := hrun.toU) (s := s) (p := p) (y := y) (i := i) (j := j) (ℓp := ℓp)
       (ℓy := ℓy) (pay := pay) (e := e) (hp := hp) (hy := hy) (hpp := hpp) (hprop := hprop)
-          (hti := hti) (hc := hc) (hes := hes) (hP := hP) (hsync := hsync) (hyp := hyp)
-            (hpy := hpy)
+          (hti := hti) (hc := hc) (hes := hes) (hP := hP) (hdeadline := hdeadline)
+          (hsync := hsync) (hyp := hyp) (hpy := hpy)
 
 end Consensus.Goldilocks.AC
 

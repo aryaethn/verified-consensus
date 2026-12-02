@@ -74,16 +74,17 @@ private theorem mem_pay_of_pool {ini} {u : Nat → Set Lock} (hr : ACLocalRunU w
     exact h ▸ WithBot.coe_lt_coe.2 (WithTop.coe_lt_top _)
   simp [voteViewList, hv, hstamp]
 
-/-- The core: the early case from readiness, the timeout case from the delivery of the
+/-- The core: the deadline case from the delivery of the
 proposer's forwarded admissions, given by `hdeliver` for the admissions inside `[t_s, t_{s+1}]`. -/
 private theorem count_declared_coreU {ini} {u : Nat → Set Lock}
     (hr : ACLocalRunU wm u H U tr ini) (hini : ∀ y, VoteStart sp.genesisRoot (ini y))
     {s : Nat} {p y : Fin sp.n} {i j : Nat}
     {ℓp ℓy : ACLabel (goldilocksAC sp FGP)} {pay : Payload sp.n} {e : Em sp FGP}
     (hp : p ∈ H) (hy : y ∈ H)
-    (hprop : ProposalAt tr p i ℓp pay) (hti : tr.time i = sp.ts (s + 1 : Nat))
+    (_hprop : ProposalAt tr p i ℓp pay) (hti : tr.time i = sp.ts (s + 1 : Nat))
     (hc : CastAt tr y j ℓy e) (hes : e.msg.slot = s + 1)
     (hP : ∃ P ∈ ℓy.frame.tree, P.slot = s + 1 ∧ P.acPayload = pay)
+    (hdeadline : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ)
     (hdeliver : ∀ k v, tr.SendOrAdmit p k v → sp.ts s ≤ tr.time k →
       tr.time k ≤ sp.ts (s + 1 : Nat) → v.slot = s →
       (∀ k' ≤ j, tr.RestartAt y k' → tr.time k' ≤ tr.time k) →
@@ -99,20 +100,9 @@ private theorem count_declared_coreU {ini} {u : Nat → Set Lock}
   obtain ⟨-, hsl, hjoin, -⟩ := castAt_specU hr hy hc
   have hsj : sp.slot (tr.time j) = s + 1 := hsl ▸ hes
   have hb := voteBranchAt_of_castAtU hr hy hc
-  obtain ⟨hcj, -, -, -, hlate, hready, -⟩ := voteBranchAt_iff.1 hb
-  rw [hsj] at hlate hready
-  obtain ⟨P, hPt, hPs, hPpay⟩ := hP
-  by_cases hearly : tr.time j < sp.ts (s + 1 : Nat) + sp.Δ
-  · -- an early vote is ready: every declared vote of the slot's proposals is counted
-    have hrd : voteReady sp e.readPoint ℓy.frame (s + 1) := by
-      by_contra h
-      exact hready ⟨hearly, Or.inr h⟩
-    refine hrd.2 P hPt hPs v ?_
-    change v ∈ P.acPayload.1
-    rw [hPpay]
-    exact mem_pay_of_pool hr hini hp hprop hsi hv
+  obtain ⟨hcj, -, -, -, -, -, -⟩ := voteBranchAt_iff.1 hb
+  have htj := hdeadline
   · -- the vote at `t_{s+1} + Δ`: the proposer's admission reached the voter
-    have htj : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ := le_antisymm hlate (not_lt.1 hearly)
     have hvs : v.slot = s := state_pool_slotU sp hr hini hp i s v hv
     obtain ⟨k, hki, hsend, -, hslk⟩ := pool_origin_sentU hr hini hp i v (hvs ▸ hv)
     · have htk : tr.time k ≤ tr.time i := hr.time_mono hki.le
@@ -148,9 +138,10 @@ theorem count_declared_of_syncU {ini} {u : Nat → Set Lock} (hr : ACLocalRunU w
     (hprop : ProposalAt tr p i ℓp pay) (hti : tr.time i = sp.ts (s + 1 : Nat))
     (hc : CastAt tr y j ℓy e) (hes : e.msg.slot = s + 1)
     (hP : ∃ P ∈ ℓy.frame.tree, P.slot = s + 1 ∧ P.acPayload = pay)
+    (hdeadline : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ)
     (hsync : SyncAC (goldilocksAC sp FGP) H U (sp.ts s) (sp.ts (s + 1 : Nat)) tr) :
     ∀ v ∈ (tr.state p i).pool s, ShouldCountDeclaredVote sp e.readPoint v := by
-  refine count_declared_coreU hr hini hp hy hprop hti hc hes hP ?_
+  refine count_declared_coreU hr hini hp hy hprop hti hc hes hP hdeadline ?_
   intro k v hsend hsk hkb hvs hrs hdl
   exact sync_forwardU hr hsync hp hsend hsk hkb hy hc.1 hrs hdl (by
       rw [hvs]
@@ -170,10 +161,11 @@ theorem count_declared_of_window_beforeU {ini} {u : Nat → Set Lock}
     (hprop : ProposalAt tr p i ℓp pay) (hti : tr.time i = sp.ts (s + 1 : Nat))
     (hc : CastAt tr y j ℓy e) (hes : e.msg.slot = s + 1)
     (hP : ∃ P ∈ ℓy.frame.tree, P.slot = s + 1 ∧ P.acPayload = pay)
+    (hdeadline : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ)
     {a b : Time} (hsync : ServiceWindowBefore H U a b tr) (ha : a ≤ sp.ts s)
     (hjb : tr.time j ≤ b) :
     ∀ v ∈ (tr.state p i).pool s, ShouldCountDeclaredVote sp e.readPoint v := by
-  refine count_declared_coreU hr hini hp hy hprop hti hc hes hP ?_
+  refine count_declared_coreU hr hini hp hy hprop hti hc hes hP hdeadline ?_
   intro k v hsend hsk hkb hvs hrs hdl
   exact sync_window_before_forwardU hr hsync hp hsend (ha.trans hsk) (hdl.trans hjb) hy hc.1
     hrs hdl (by

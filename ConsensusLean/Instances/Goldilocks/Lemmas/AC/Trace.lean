@@ -720,8 +720,7 @@ private theorem tryVote_voteStep {L : Set Lock} (self : Fin sp.n) (A : ACState s
   unfold tryVoteWithM tryVoteWith
   dsimp only
   split_ifs with h₁ h₂
-  · exact VoteStep.refl A t
-  · exact VoteStep.refl A t
+  all_goals try exact VoteStep.refl A t
   all_goals
     try exact ⟨rfl, Or.inr rfl, by simp, fun _ h => absurd h List.not_mem_nil⟩
   all_goals
