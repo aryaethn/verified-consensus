@@ -15,6 +15,16 @@ public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Events
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Frames
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Handlers
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Inv
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Cuts
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Engine
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Event4
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Frames
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Handlers
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Inv
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Oracles
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Run
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Step4
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Trace
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Oracles
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Prefix
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Propose
