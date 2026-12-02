@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Calls
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Engine
 
 public section
 

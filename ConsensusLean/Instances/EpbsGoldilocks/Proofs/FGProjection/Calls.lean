@@ -135,6 +135,10 @@ abbrev fgState (hn : 0 < p.n) (L : Local ep p) : FGState (clock ep p hn).toParam
 /-- The node's key, as a validator of the clock at `hn`. -/
 def key' (hn : 0 < p.n) (L : Local ep p) : Fin (clock ep p hn).toParams.n := L.key
 
+theorem key'_congr (hn : 0 < p.n) {L U : Local ep p} (h : U.key = L.key) :
+    key' hn U = key' hn L := by
+  unfold key'; rw [h]
+
 theorem fgState_cert (hn : 0 < p.n) {c : Prop} [Decidable c] (U : Local ep p)
     (x : List (Nat × PaymentEvidence p.n)) (y : List (Bid p.n × Nat)) :
     fgState hn (if c then {U with certificates := x, reservations := y} else U) = fgState hn U := by
