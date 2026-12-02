@@ -76,6 +76,60 @@ theorem merged_votes_of_early {A R : ACState sp.n} {Φp Φy : Frm sp.n FGP} {s :
   · rw [hblk X hX hXs] at hv
     exact Or.inl (mem_voteViewList_fst.1 (hPv ▸ hv.1)).1
 
+/-- The voter's opponents are among the proposer's, without requiring declared-vote backing. -/
+theorem opponents_subset_of_merged {A R : ACState sp.n} {Φp Φy : Frm sp.n FGP} {s : Nat}
+    {P B : Blk sp.n FGP} (hΦp : FrameOK Φp) (hΦy : FrameOK Φy)
+    (heq : {X | X ∈ Φp.tree ∧ X.slot ≤ s} = {X | X ∈ Φy.tree ∧ X.slot ≤ s})
+    (hPv : declaredHeadVotes P = (voteViewList A Φp (s : Int) ⊤).1)
+    (hPsup : declaredSupportVotes P = (voteViewList A Φp (s : Int) ⊤).2)
+    (hblk : ∀ X ∈ Φy.tree, X.slot = s + 1 → X = P)
+    (hpool : ∀ w ∈ A.pool s, A.voteStamp w < ⊤)
+    (hres : ∀ x ∈ A.pool s, ∀ Hd ∈ Φp.tree, Hd.root = x.head → Hd.slot ≤ x.slot →
+      resolutionTime A Φp x ≠ ⊤)
+    (hstar : ∀ x ∈ R.pool s, R.voteStamp x < ETime.of (sp.ts s + 3 * sp.Δ) →
+      x ∈ A.pool s ∨ x.val ∈ equivocators {w | w ∈ A.pool s})
+    (hBs : B.slot ≤ s) :
+    opponents sp Φy (mergedVoteView sp R Φy (s + 1)) s B ⊆
+      opponents sp Φp (View.ofLists (voteViewList A Φp (s : Int) ⊤)) s B := by
+  have hcast : ((s + 1 : Nat) : Int) - 1 = (s : Int) := by push_cast; ring
+  have hset : {w | w ∈ (voteViewList A Φp (s : Int) ⊤).1} = {w | w ∈ A.pool s} :=
+    Set.ext fun w => mem_voteViewList_fst.trans ⟨And.left, fun h => ⟨h, hpool w h⟩⟩
+  have hvotes := merged_votes_of_early hPv hblk hstar
+  have hmem : ∀ X : Blk sp.n FGP, X.slot ≤ s → (X ∈ Φp.tree ↔ X ∈ Φy.tree) := by
+    intro X hX
+    have hh := Set.ext_iff.1 heq X
+    exact ⟨fun h => (hh.mp ⟨h, hX⟩).1, fun h => (hh.mpr ⟨h, hX⟩).1⟩
+  have hcomp : ∀ Hd : Blk sp.n FGP, Hd.slot ≤ s →
+      (Compatible Φp.tree Hd B ↔ Compatible Φy.tree Hd B) := fun Hd hHd =>
+    ⟨compatible_of_slot_le hΦp.coherent heq hHd hBs,
+      compatible_of_slot_le hΦy.coherent heq.symm hHd hBs⟩
+  change _ ⊆ opponents sp Φp ⟨{w | w ∈ (voteViewList _ _ _ _).1}, _⟩ s B
+  rw [hset]
+  rintro w (⟨a, ha, b, hb, hab, rfl, hbv⟩ | ⟨x, hx, rfl, hxs, Hd, hHd, hHdr, hnc⟩)
+  · exact Or.inl (equivocators_subset_of_backed (Q := {w | w ∈ A.pool s}) hvotes
+      ⟨a, ha, b, hb, hab, rfl, hbv⟩)
+  · rcases hx with hx | ⟨X, hX, hXs, hx, -, Hd', hHd', hHd'r, hHd's⟩
+    · change x ∈ (voteViewList _ _ _ _).2 at hx
+      rw [hcast, mem_voteViewList_snd] at hx
+      obtain ⟨⟨hxp, hxt⟩, hrt⟩ := hx
+      obtain ⟨Hd', hHd', hHd'r, hHd's⟩ :=
+        resolved_head (hrt.trans (WithBot.coe_lt_coe.2 (WithTop.coe_lt_top _))).ne
+      have hh : Hd' = Hd := hΦy.coherent.1 hHd' hHd (hHd'r.trans hHdr.symm)
+      subst hh
+      have hHds : Hd'.slot ≤ s := by omega
+      have hHdp := (hmem _ hHds).2 hHd
+      rcases hstar x hxp (by simpa [freeze, hcast] using hxt) with hxP | hxP
+      · exact Or.inr ⟨x, mem_voteViewList_snd.2 ⟨⟨hxP, hpool x hxP⟩,
+          lt_top_iff_ne_top.2 (hres x hxP Hd' hHdp hHdr hHd's)⟩,
+          rfl, hxs, Hd', hHdp, hHdr, fun h => hnc ((hcomp _ hHds).1 h)⟩
+      · exact Or.inl hxP
+    · rw [hblk X hX hXs] at hx
+      have hh : Hd' = Hd := hΦy.coherent.1 hHd' hHd (hHd'r.trans hHdr.symm)
+      subst hh
+      have hHds : Hd'.slot ≤ s := by omega
+      exact Or.inr ⟨x, hPsup ▸ hx, rfl, hxs, Hd', (hmem _ hHds).2 hHd, hHdr,
+        fun h => hnc ((hcomp _ hHds).1 h)⟩
+
 /-- **The proposal's view and the merged view give the same opponents** to every block `B` of
 slot at most `s`, when the proposer's tree (of `Φp`) and the voter's tree (of `Φy`) hold the
 same blocks of slot at most `s`, `P ∈ Φy.tree` (slot `s + 1`, the only one there) carries the
