@@ -8,6 +8,7 @@ public import ConsensusLeanTest.EpbsGoldilocks.G5Rejection.Run
 public import ConsensusLeanTest.EpbsGoldilocks.HeadViability
 public import ConsensusLeanTest.EpbsGoldilocks.InheritanceRejection
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Admit
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Bundles
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Eager
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Engine
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Events
@@ -17,10 +18,13 @@ public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Inv
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Oracles
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Prefix
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Propose
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Reads
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Run
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Stages
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Trace
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Valid
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.WaitingNode
+public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.WaitingRun
 public import ConsensusLeanTest.EpbsGoldilocks.PayloadDependency
 public import ConsensusLeanTest.EpbsGoldilocks.Projection
 public import ConsensusLeanTest.EpbsGoldilocks.ProjectionBridge
