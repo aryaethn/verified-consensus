@@ -14,6 +14,27 @@ namespace Consensus.EpbsGoldilocks.Test
 open Goldilocks (Block FrameOK ParentIn)
 open Goldilocks.AC (ACParams ACState ETime)
 
+/-- Vote targets are in the frame and are PENDING at origin, FULL when strictly older. -/
+def StatusVotes {n : Nat} (Φ : Frame n) (votes : Set (HeadVote n)) : Prop :=
+  ∀ v ∈ votes, ∃ B ∈ Φ.tree, B.root = v.target.root ∧
+    B.slot ≤ v.slot ∧ v.target.status = (if B.slot = v.slot then .pending else .full)
+
+/-- At the receiving node, a FULL vote's target already has a binding envelope and a
+matching sample by the time the vote is received. This is stronger than sender readiness. -/
+def FullVotesHeld {n : Nat} (Φ : Frame n) (A : State n) : Prop :=
+  ∀ v t, (v, t) ∈ A.heads → v.target.status = .full →
+    ∃ B ∈ Φ.tree, B.root = v.target.root ∧
+      ReadyPayload B (fun P => ∃ u ≤ t, (P, u) ∈ A.envelopes)
+        (fun P => ∃ u ≤ t, (⟨P.slot, P.root, P.payload⟩, u) ∈ A.observations) id
+
+/-- When a next-slot FULL split could precede in-domain beacon descent, it has a strict
+PTC YES majority. Older splits do not read this certificate. -/
+def NextSlotFullMajority {n : Nat} (Φ : Frame n) (slot : Nat) (ptc : PtcDeclaration n)
+    (domain : Node → Prop) : Prop :=
+  ∀ B ∈ Φ.tree, slot = B.slot + 1 →
+    (∃ C ∈ Φ.tree, ChildBinds B C .full ∧ domain ⟨C.root, .pending⟩) →
+    directMajority B ptc
+
 private abbrev params : ACParams where
   toParams := ⟨1, by decide, 1, by decide, fun s => 4 * (s : Int), rfl,
     fun _ _ h => Int.mul_lt_mul_of_pos_left (Int.ofNat_lt.mpr h) (by decide),
@@ -235,6 +256,16 @@ private theorem stock_viable (B : Goldilocks.AC.Blk 1 Unit) :
   · exact .single pb
   · exact (Relation.ReflTransGen.single pb).tail bc
 
+private theorem stock_frame_ok : FrameOK stockFrame := by
+  refine ⟨frame_ok.finite.image _, ⟨?_, ?_⟩,
+    ⟨stock_mem.mpr (.inl rfl), fun D hD => ((stock_viable D).mpr hD).2.1⟩, fun _ h => h⟩
+  · intro B hB D hD h
+    rcases stock_mem.mp hB with rfl | rfl | rfl <;>
+      rcases stock_mem.mp hD with rfl | rfl | rfl <;> first | rfl | contradiction
+  · intro B hB D hD h
+    rcases stock_mem.mp hB with rfl | rfl | rfl <;>
+      rcases stock_mem.mp hD with rfl | rfl | rfl <;> first | decide | contradiction
+
 private theorem stockLookup : Goldilocks.AC.lookup stockFrame 1 = some (stockBlock b) := by
   have h : Goldilocks.AC.InTree stockFrame 1 := ⟨stockBlock b, stock_mem.mpr (.inr (.inl rfl)), rfl⟩
   rw [Goldilocks.AC.lookup, dite_eq_left h]
@@ -332,8 +363,8 @@ private theorem stock_walk : (Goldilocks.AC.acHead params stockState stockFrame 
 /-- Kind (r): even with no locks and all payloads locally ready, a slot-2 vote on the
 older beacon need not support its FULL edge. At slot 3 the ePBS walk then stops at EMPTY,
 whereas the root-only stock walk takes the current-slot child binding FULL. The stock
-pool is precisely the stamped HEAD pool with target statuses erased. This is why a walk
-bridge needs a status-vote invariant: this older-target vote is PENDING rather than FULL. -/
+pool is precisely the stamped HEAD pool with target statuses erased. This motivates
+`StatusVotes`: this older-target vote is PENDING rather than FULL. -/
 theorem older_full_walk_diverges :
     ∃ (sp : ACParams) (Φ : Frame sp.n) (A : State sp.n) (S : ACState sp.n)
       (project : Beacon sp.n → Goldilocks.AC.Blk sp.n Unit),
@@ -354,12 +385,6 @@ theorem older_full_walk_diverges :
     fun _ => ⟨rfl, rfl, rfl⟩, fun B hB => ⟨?_, ready hB⟩, fun _ _ => full_binds,
     rfl, rfl, fun _ => rfl, epbs_walk, stock_walk⟩
   rcases mem_frame.mp hB with rfl | rfl | rfl <;> rfl
-
-/-- Known vote targets are PENDING at origin and FULL when strictly older than the vote.
-This status-shape condition does not constrain receipt times. -/
-def StatusVotes {n : Nat} (Φ : Frame n) (votes : Set (HeadVote n)) : Prop :=
-  ∀ v ∈ votes, ∃ B ∈ Φ.tree, B.root = v.target.root ∧
-    B.slot ≤ v.slot ∧ v.target.status = (if B.slot = v.slot then .pending else .full)
 
 private abbrev fullVote : HeadVote 1 := ⟨0, 2, ⟨1, .full⟩⟩
 
@@ -477,16 +502,8 @@ private theorem late_stock_regular : getConfirmation params lateStock stockFrame
       · obtain ⟨_, hX, hparent⟩ := he
         rcases stock_mem.mp hX with rfl | rfl | rfl <;> contradiction
     · contradiction
-  have wf : FrameOK stockFrame := by
-    refine ⟨frame_ok.finite.image _, ⟨?_, ?_⟩,
-      ⟨hP, fun D hD => ((stock_viable D).mpr hD).2.1⟩, fun _ h => h⟩
-    · intro B hB D hD h
-      rcases stock_mem.mp hB with rfl | rfl | rfl <;>
-        rcases stock_mem.mp hD with rfl | rfl | rfl <;> first | rfl | contradiction
-    · intro B hB D hD h
-      rcases stock_mem.mp hB with rfl | rfl | rfl <;>
-        rcases stock_mem.mp hD with rfl | rfl | rfl <;> first | decide | contradiction
-  have hPB := depth_lt_of_anc wf pb (by intro h; have hr := congrArg Block.root h; contradiction) hB
+  have hPB := depth_lt_of_anc stock_frame_ok pb
+    (by intro h; have hr := congrArg Block.root h; contradiction) hB
   let candidates := {B | B ∈ stockFrame.tree ∧ stockFrame.Anc stockFrame.F B ∧
     (voters {v | v ∈ lateStock.pool 2}).ncard <
       2 * confirmationScore params lateStock stockFrame 2 B}
@@ -514,7 +531,8 @@ private theorem late_stock_regular : getConfirmation params lateStock stockFrame
 /-- A correctly shaped, non-equivocating older FULL vote arrives before the regular
 cutoff, but its envelope arrives after it. Both states hold the same stamped ballot
 after status erasure, and all payloads are locally ready at the read. Stock confirms
-root 1; ePBS confirms nothing. This is a raw-state witness, not a run-reachability claim. -/
+root 1; ePBS confirms nothing. This motivates `FullVotesHeld`, which constrains receipt
+order at the reader, not just readiness at the sender. -/
 theorem late_full_regular_diverges :
     ∃ (sp : ACParams) (Φ : Frame sp.n) (A : State sp.n) (S : ACState sp.n)
       (project : Beacon sp.n → Goldilocks.AC.Blk sp.n Unit),
@@ -547,6 +565,150 @@ theorem late_full_regular_diverges :
   · change (Goldilocks.AC.getConfirmation params lateStock stockFrame 2).map Block.root = _
     rw [late_stock_regular]
     rfl
+
+private abbrev originVote : HeadVote 1 := ⟨0, 1, ⟨1, .pending⟩⟩
+
+private def carriedState : State 1 :=
+  {state with heads := [(originVote, 5)], locks := [⟨⟨1, .pending⟩, 1, true, 3⟩]}
+
+private def carriedStock : ACState 1 :=
+  {stockState with
+    entries := fun s => (carriedState.heads.filter fun e => e.1.slot = s).map
+      fun (v, t) => (⟨v.signer, v.slot, v.target.root⟩, t)
+    locks := {⟨1, 1, true, 3⟩}}
+
+private abbrev carriedDomain := AC.domain params carriedState frame frame.tree
+
+private theorem carried_epbs_walk :
+    headWalk frame ⟨1, .pending⟩ 3 (carriedState.headView frame 2 ⊤) ⟨∅, ∅⟩
+      (carriedState.headView frame 2 ⊤) carriedDomain carriedState.holds id
+      frame.tree.ncard b .pending = ⟨1, .empty⟩ := by
+  classical
+  have hb : b ∈ frame.tree := by simp [frame]
+  have hp : ForkChoice.parentViable frame b := ⟨p, by simp [frame], rfl⟩
+  have hd : carriedDomain ⟨b.root, .empty⟩ :=
+    ⟨b, ⟨hb, frame_ok.rooted.2 b hb, b, hb, hb, .refl⟩, rfl,
+      .inr ⟨by simp, .inl hb⟩⟩
+  let V := carriedState.headView frame 2 ⊤
+  have hV : V = ⟨∅, ∅⟩ := by
+    simp [V, State.headView, Pool.read, carriedState, show originVote.slot ≠ 2 by decide]
+  have hs : chooseStatus frame ⟨1, .pending⟩ 3 b V ⟨∅, ∅⟩ carriedDomain
+      carriedState.holds id = .empty := by
+    rw [chooseStatus_of_two_le (by decide), hV]
+    simp [ForkChoice.olderStatus, hp, hd, Declaration.participants, Declaration.score]
+  change headWalk frame ⟨1, .pending⟩ 3 V ⟨∅, ∅⟩ V carriedDomain carriedState.holds id
+    frame.tree.ncard b .pending = _
+  rw [frame_card, headWalk]
+  simp only [↓reduceIte, hs]
+  split
+  · rename_i h
+    exact (no_empty_child hb h.choose_spec.1.1 h.choose_spec.1.2.2.1).elim
+  · rfl
+
+open Goldilocks.AC in
+private theorem carried_stock_anchor :
+    getAnchor params carriedStock stockFrame 12 = stockBlock b := by
+  have hb : stockBlock b ∈ stockFrame.tree := stock_mem.mpr (.inr (.inl rfl))
+  have hv := (stock_viable _).mpr hb
+  have self : stockFrame.viableAncestor (stockBlock b) = stockBlock b := by
+    unfold Goldilocks.Frame.viableAncestor
+    have hex : ∃ D, stockFrame.IsViableAncestor (stockBlock b) D :=
+      ⟨_, .refl, .inr hv, fun _ h _ => h⟩
+    rw [dite_eq_left hex]
+    exact Goldilocks.Anc.antisymm stock_frame_ok.coherent hex.choose_spec.1
+      (hex.choose_spec.2.2 _ .refl (.inr hv))
+  have hblocks : liveLockBlocks params carriedStock.locks stockFrame 12 = {stockBlock b} := by
+    ext D
+    constructor
+    · rintro ⟨hD, l, ⟨l₀, hl₀, B, hB, hroot, _, rfl⟩, hr⟩
+      have he : l₀ = ⟨1, 1, true, 3⟩ := Set.mem_singleton_iff.mp hl₀
+      subst l₀
+      have hB' := stock_frame_ok.coherent.1 hB hb hroot
+      subst B
+      rw [self] at hr
+      exact Set.mem_singleton_iff.mpr (stock_frame_ok.coherent.1 hb hD hr).symm
+    · intro h
+      obtain rfl := Set.mem_singleton_iff.mp h
+      refine ⟨hb, ⟨1, 1, true, 3⟩, ⟨⟨1, 1, true, 3⟩, rfl, _, hb, rfl, by decide, ?_⟩, rfl⟩
+      rw [self]
+      rfl
+  have hex : ∃ D, IsDeepest stockFrame ({stockBlock b} : Set _) D :=
+    ⟨_, rfl, fun _ h ne => (ne (Set.mem_singleton_iff.mp h)).elim⟩
+  rw [getAnchor, highestLiveLock, hblocks, deepest, dite_eq_left hex]
+  exact Set.mem_singleton_iff.mp hex.choose_spec.1
+
+open Goldilocks.AC in
+private theorem carried_stock_walk : (acHead params carriedStock stockFrame 12).root = 2 := by
+  rw [acHead, getHead, carried_stock_anchor]
+  have hcard : stockFrame.tree.ncard = 3 := by
+    have hinj : frame.tree.InjOn stockBlock := fun B hB C hC he =>
+      frame_ok.coherent.1 hB hC (congrArg (Block.root : Blk 1 Unit → Nat) he)
+    exact hinj.ncard_image.trans frame_card
+  rw [hcard]
+  let eligible := headEligible params stockFrame 12 (latestView params carriedStock stockFrame 12).1
+    (latestView params carriedStock stockFrame 12).2
+  let score := headScore params stockFrame (latestView params carriedStock stockFrame 12).1
+    (latestView params carriedStock stockFrame 12).2
+  let tree := stockFrame.viableTree stockFrame.tree
+  let kids (B : Blk 1 Unit) := {D | D ∈ tree ∧ D.parent = some B.root ∧ eligible D}
+  change (ghost params tree score eligible 3 (stockBlock b)).root = _
+  have only {D : Blk 1 Unit} (h : D ∈ kids (stockBlock b)) : D = stockBlock c := by
+    have hp := h.2.1
+    rcases stock_mem.mp h.1.1 with rfl | rfl | rfl <;> first | rfl | contradiction
+  have hex : ∃ D, IsBest params score (kids (stockBlock b)) D :=
+    ⟨stockBlock c, ⟨(stock_viable _).mpr (stock_mem.mpr (.inr (.inr rfl))), rfl,
+      .inr (.inl (by decide))⟩, fun D h ne => (ne (only h)).elim⟩
+  have none : ¬ ∃ D, IsBest params score (kids (stockBlock c)) D := by
+    rintro ⟨D, h, _⟩
+    have hp := h.2.1
+    rcases stock_mem.mp h.1.1 with rfl | rfl | rfl <;> contradiction
+  rw [ghost, dite_eq_left hex, only hex.choose_spec.1, ghost, dite_eq_right none]
+  rfl
+
+/-- A PENDING anchor from an earlier slot need not have support in the new batch.
+All three vote/split hypotheses hold, but older FULL eligibility still fails at that
+anchor. Stock admits its current-slot child without a quorum. This tests matching
+walk anchors, not reachability of the supplied refined anchor from a run. -/
+theorem carried_pending_walk_diverges :
+    ∃ (sp : ACParams) (Φ : Frame sp.n) (A : State sp.n) (S : ACState sp.n)
+      (project : Beacon sp.n → Goldilocks.AC.Blk sp.n Unit) (B : Beacon sp.n),
+    let Ψ : Goldilocks.AC.Frm sp.n Unit :=
+      ⟨project '' Φ.tree, project Φ.F, project '' Φ.viableHeads⟩
+    let D := AC.domain sp A Φ Φ.tree
+    let V := A.headView Φ 2 ⊤
+    let P := (⟨∅, ∅⟩ : PtcDeclaration sp.n)
+    sp.slot 12 = 3 ∧ FrameOK Φ ∧ FrameOK Ψ ∧ B ∈ Φ.tree ∧ B.slot = 1 ∧
+    (∀ C, (project C).root = C.root ∧ (project C).parent = C.parent ∧
+      (project C).slot = C.slot) ∧
+    (∀ C ∈ Φ.tree, C.acPayload.bid.builder = C.proposer ∧ ReadyPayload C A.holds A.sampled id) ∧
+    (∀ C E, ParentIn Φ.tree C E → ChildBinds C E .full) ∧
+    StatusVotes Φ {v | ∃ t, (v, t) ∈ A.heads} ∧ FullVotesHeld Φ A ∧
+    NextSlotFullMajority Φ 3 P D ∧
+    (∀ s, S.entries s = (A.heads.filter fun e => e.1.slot = s).map
+      fun (v, t) => (⟨v.signer, v.slot, v.target.root⟩, t)) ∧
+    (⟨⟨B.root, .pending⟩, 1, true, 3⟩ : Lock) ∈ A.locks ∧
+    D ⟨B.root, .pending⟩ ∧ Goldilocks.AC.getAnchor sp S Ψ 12 = project B ∧
+    headWalk Φ ⟨B.root, .pending⟩ 3 V P V D A.holds id Φ.tree.ncard B .pending = ⟨1, .empty⟩ ∧
+    (Goldilocks.AC.acHead sp S Ψ 12).root = 2 := by
+  have hb : b ∈ frame.tree := by simp [frame]
+  refine ⟨params, frame, carriedState, carriedStock, stockBlock, b, by decide, frame_ok,
+    stock_frame_ok, hb, rfl, fun _ => ⟨rfl, rfl, rfl⟩, ?_, fun _ _ => full_binds,
+    ?_, ?_, ?_, fun _ => rfl, List.mem_singleton_self _, ?_, carried_stock_anchor,
+    carried_epbs_walk, carried_stock_walk⟩
+  · intro C hC
+    refine ⟨?_, ready hC⟩
+    rcases mem_frame.mp hC with rfl | rfl | rfl <;> rfl
+  · rintro v ⟨t, h⟩
+    have he : v = originVote := congrArg Prod.fst (List.mem_singleton.mp h)
+    subst v
+    exact ⟨b, hb, rfl, le_rfl, rfl⟩
+  · intro v t h hf
+    have he : v = originVote := congrArg Prod.fst (List.mem_singleton.mp h)
+    subst v
+    contradiction
+  · intro C hC hs _
+    rcases mem_frame.mp hC with rfl | rfl | rfl <;> contradiction
+  · exact ⟨b, ⟨hb, frame_ok.rooted.2 b hb, b, hb, hb, .refl⟩, rfl, .inl rfl⟩
 
 end Consensus.EpbsGoldilocks.Test
 
