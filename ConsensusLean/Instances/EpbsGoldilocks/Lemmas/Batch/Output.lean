@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import Mathlib.Data.Finset.Max
 
@@ -338,14 +339,19 @@ theorem onChain_of_record_and_anchor {V : Type} [Fintype V] [DecidableEq V]
     (h : let L := localAt ep r v t
       let Φ := Goldilocks.Node.frame L.node
       let x : Node := ⟨B.root, status⟩
-      Φ.tree.Finite ∧ Φ.F ∈ Φ.tree ∧ B ∈ Φ.tree ∧
-        (∀ C ∈ Φ.tree, C ∈ L.node.ac.blocks.map Prod.fst) ∧
+      Φ.F ∈ Φ.tree ∧ B ∈ Φ.tree ∧
         Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
         Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time)) :
     ∃ observed, (status = .pending ∨ status = observed) ∧
       OnChain ep r .confirmed v t B observed := by
-  obtain ⟨hTree, hF, hB, hHeld, hFx, hRec, hAnchor⟩ := h
-  have hUnique := (Family.retained_headers r v (((epbsSystem ep V).trace r).endCut t)).2
+  classical
+  obtain ⟨hF, hB, hFx, hRec, hAnchor⟩ := h
+  let i := ((epbsSystem ep V).trace r).endCut t
+  have hHeld := Family.frame_header_retained r v i
+  let retained := ((localAt ep r v t).node.ac.blocks.map Prod.fst).toFinset
+  have hTree := (Finset.finite_toSet retained).subset
+    (fun C hC => List.mem_toFinset.mpr (hHeld C hC))
+  have hUnique := (Family.retained_headers r v i).2
   exact mem_refinedPath_of_extends hHeld hUnique hB
     (extends_refinedTip_of_record_and_anchor hTree
       (fun C hC D hD he => hUnique C (hHeld C hC) D (hHeld D hD) he) hF hFx hRec hAnchor)
