@@ -227,6 +227,8 @@ theorem ingest_key_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.n �
   split
   · rfl
   split
+  · rfl
+  split
   · split <;> rfl
   split
   · split <;> rfl
@@ -319,6 +321,8 @@ theorem VotedAt.ingest {L : Local ep p} {lo : Int} (h : VotedAt L lo)
   classical
   unfold Family.ingest
   dsimp only
+  split
+  · exact h
   split
   · exact h
   split

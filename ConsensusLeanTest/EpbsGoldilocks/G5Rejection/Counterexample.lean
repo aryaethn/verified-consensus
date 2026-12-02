@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 public import ConsensusLeanTest.EpbsGoldilocks.G5Rejection.Run
 public import ConsensusLean.Lemmas.Model.Objects
@@ -178,6 +179,8 @@ theorem Inv.ingest_att {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {a :
   split
   · exact h
   split
+  · exact h
+  split
   · rename_i hm; obtain ⟨i, hi, -⟩ := hm; cases hi
   have hp := h.pre ho
   dsimp only [attObj, Obj.msg, Obj.auth]
@@ -194,6 +197,10 @@ theorem Inv.ingest_env {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
   · rename_i hs; rcases he with rfl | he
     · exact h
     · exact absurd hs he
+  split
+  · rename_i hf
+    exact absurd hf (Family.not_futureSlot_of_msg _ (fun _ h => by simp [oP, Obj.msg] at h)
+      (fun _ h => by simp [oP, Obj.msg] at h) (fun _ h => by simp [oP, Obj.msg] at h))
   split
   · rename_i hm; obtain ⟨i, hi, -⟩ := hm; cases hi
   have hp := h.pre (o := oP) (by rw [wObj_parts]; simp)
@@ -252,6 +259,10 @@ theorem Inv.ingest_obs {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
     · exact h
     · exact absurd hseen hs
   split
+  · rename_i hf
+    exact absurd hf (Family.not_futureSlot_of_msg _ (fun _ h => by simp [oS, Obj.msg] at h)
+      (fun _ h => by simp [oS, Obj.msg] at h) (fun _ h => by simp [oS, Obj.msg] at h))
+  split
   · rename_i hm; obtain ⟨i, hi, -⟩ := hm; cases hi
   have hp : Inv k e sm (preL L oS) :=
     { h with
@@ -266,6 +277,8 @@ theorem Inv.ingest_fwd {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {o :
     Inv k e sm (Family.ingest L o ds) := by
   classical
   unfold Family.ingest
+  split
+  · exact h
   split
   · exact h
   split
@@ -385,8 +398,13 @@ theorem Inv.ingest_block {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {i
   classical
   have hp := h.pre hmem
   obtain ⟨as, has⟩ := h.fg
+  have hfut : ¬ Family.futureSlot L (.mk (.signed k1 (.proposer s)) (.item i) cs) :=
+    Family.not_futureSlot_item L rfl (by
+      rw [h.time]
+      have : i.slot ≤ 4 := by rw [← hb] at hs; exact hs
+      exact this.trans (show 4 ≤ sp3.slot 16 by decide))
   unfold Family.ingest
-  rw [ite_eq_right hseen, ite_eq_right hmiss]
+  rw [ite_eq_right hseen, ite_eq_right hfut, ite_eq_right hmiss]
   dsimp only [Obj.msg, Obj.auth]
   split
   · rename_i k' s' digest hk hd
@@ -426,6 +444,8 @@ theorem ingest_seen (L : Loc) (o : Obj) (ds : List (Wire.Item N × Nat)) :
     (Family.ingest L o ds).seen = L.seen ∨ (Family.ingest L o ds).seen = o :: L.seen := by
   classical
   unfold Family.ingest
+  split
+  · exact Or.inl rfl
   split
   · exact Or.inl rfl
   split
@@ -701,6 +721,8 @@ theorem Inv.ingest_item4 {L : Loc} (h : Inv 4 true true L) {s : Nat} {i : Wire.I
   have hp := h.pre hmem
   obtain ⟨as, has⟩ := h.fg
   unfold Family.ingest
+  split
+  · exact h
   split
   · exact h
   rw [ite_eq_right (h.not_missing hP hpp)]

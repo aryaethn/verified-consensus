@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Frames
 public import ConsensusLeanTest.EpbsGoldilocks.ViewRejection
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Block
@@ -76,7 +77,10 @@ private theorem ingested : post.node.fg.blocks C.root = some C ∧
     ⟨signature, by simp [Obj.parts, Obj.parts.partsList], rfl, rfl⟩
   generalize he : post = U
   unfold post Family.ingest at he
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hf)] at he
+  have hfut : ¬ Family.futureSlot pre carrier := Family.not_futureSlot_item pre rfl (by
+    change 2 ≤ (clock ep pub (by decide)).toParams.slotOf 8; decide)
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hfut),
+    ite_eq_right_of_eq_false _ _ (eq_false hf)] at he
   have hl : ([(item, 1)] : List (Item 2 × Nat)).lookup item = some 1 := by simp [List.lookup]
   dsimp only [Obj.msg, Obj.auth] at he
   rw [hl] at he

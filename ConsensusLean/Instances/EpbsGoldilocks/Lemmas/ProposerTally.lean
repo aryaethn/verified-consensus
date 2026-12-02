@@ -329,6 +329,8 @@ private theorem samples_ingest (L : Family.Local ep p) (o : Wire.Object p.n)
   split
   · exact .of_eq rfl rfl
   split
+  · exact .of_eq rfl rfl
+  split
   next m hm =>
     split
     · exact ⟨samples_onMessage _ m, rfl⟩
@@ -599,6 +601,8 @@ private theorem NoProposerAppend.ingest (L : Family.Local ep p) (o : Wire.Object
   split
   · exact .refl _
   split
+  · exact .refl _
+  split
   · exact .of_eq rfl
   split
   next m hm =>
@@ -702,6 +706,8 @@ private theorem noItems_ingest {L : Family.Local ep p} (h : NoItems L) (o : Wire
     (ds : List (Wire.Item p.n × Nat)) : NoItems (Family.ingest L o ds) := by
   classical
   simp only [Family.ingest]
+  split
+  · exact h
   split
   · exact h
   split

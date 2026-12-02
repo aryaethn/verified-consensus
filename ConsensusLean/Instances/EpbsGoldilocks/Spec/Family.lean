@@ -153,10 +153,20 @@ def missingDependency (L : Local ep p) (o : Object p.n) : Prop :=
     | some P => i.header.parentPayload = some P.acPayload.bid.digest ∧
         ¬ ReadyPayload P L.node.ac.holds L.node.ac.sampled id
 
+/-- An object of a slot after the node's current slot: a HEAD or PTC ballot, or a block item.
+It is ignored on receipt, before it is marked seen, relayed or queued, so a later in-window copy
+is processed normally. Lean clocks are exact, so the clock-disparity window is zero: no next-slot
+ballot is admitted early. -/
+def futureSlot (L : Local ep p) (o : Object p.n) : Prop :=
+  (∃ v, o.msg = .data (.ac (.head v)) ∧ (params L).slot L.time < v.slot) ∨
+  (∃ v, o.msg = .data (.ac (.ptc v)) ∧ (params L).slot L.time < v.slot) ∨
+  (∃ i, o.msg = .item i ∧ (params L).slot L.time < i.slot)
+
 open Classical in
 noncomputable def ingest (L : Local ep p) (o : Object p.n)
     (digests : List (Item p.n × Nat)) : Local ep p :=
   if o ∈ L.seen then L else
+  if futureSlot L o then L else
   if missingDependency L o then
     {L with pending := if (o,digests) ∈ L.pending then L.pending else L.pending ++ [(o,digests)]}
   else

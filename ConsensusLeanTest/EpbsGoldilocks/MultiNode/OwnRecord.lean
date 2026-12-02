@@ -1,5 +1,6 @@
 module
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Inv
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 
 @[expose] public section
 
@@ -18,14 +19,15 @@ authenticate and back the object. Node-local regression tests on the two-key par
   the carried parts would accept the foreign `x` before the node's own proposal, at the time of
   that proposal: a same-time FG call ahead of the tick's own block, claims C0.4.) The
   run-level shape: two validators, `k0` faulty, `P` at slot 1, `x` at slot 2, `k1` asleep at
-  time 2, restarting at 3, proposing slot 3 at 12.
+  time 8, restarting at 9, proposing slot 3 at 12.
 * `own_sample_retries_pending`. A pending slot-1 item of `k1` that binds genesis FULL waits for
   genesis's envelope and its sample. Node `k0` (genesis's builder) records its own envelope; the
   envelope alone does not unblock the item, the sample does, and the retry after it admits it.
-* `own_sample_future_child_not_called`. The same item retried at time `0`, a slot before its own:
-  the stock `on_block` drops it as of a future slot, with no FG call. Open precision note: the
-  item is then seen, so the same object is not retried on redelivery, even when its slot
-  arrives. -/
+* `own_sample_future_child_ignored`. The same item retried at time `0`, a slot before its own:
+  receipt ignores it as of a future slot, before marking it seen, so it reaches no FG call and a
+  copy delivered in its slot is processed normally.
+* `future_head_ignored_then_admitted`. A HEAD ballot of the next slot is ignored on receipt,
+  without being seen, and a copy delivered in its slot is seen and handled. -/
 
 namespace Consensus.EpbsGoldilocks.MultiNode.OwnRecord
 
@@ -135,12 +137,14 @@ theorem ingest_seen {L : Loc} {o : Wire.Object pub2.n} (h : o ∈ L.seen)
 
 open Classical in
 theorem ingest_missing {L : Loc} {o : Wire.Object pub2.n} (hn : o ∉ L.seen)
-    (hm : Family.missingDependency L o) (ds : List (Wire.Item pub2.n × Nat)) :
+    (hf : ¬ Family.futureSlot L o) (hm : Family.missingDependency L o)
+    (ds : List (Wire.Item pub2.n × Nat)) :
     Family.ingest L o ds = {L with pending :=
       if (o, ds) ∈ L.pending then L.pending else L.pending ++ [(o, ds)]} := by
   classical
   unfold Family.ingest
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_left_of_eq_true _ _ (eq_true hm)]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hf),
+    ite_eq_left_of_eq_true _ _ (eq_true hm)]
 
 theorem ingest_forwarded {L : Loc} {o : Wire.Object pub2.n} (hn : o ∉ L.seen)
     (ho : o.msg = .data .forwarded) (ds : List (Wire.Item pub2.n × Nat)) :
@@ -149,7 +153,8 @@ theorem ingest_forwarded {L : Loc} {o : Wire.Object pub2.n} (hn : o ∉ L.seen)
   classical
   unfold Family.ingest
   rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _
-    (eq_false (by rintro ⟨i, hi, -⟩; rw [ho] at hi; cases hi))]
+    (eq_false (Family.not_futureSlot_of_msg _ (by simp [ho]) (by simp [ho]) (by simp [ho]))),
+    ite_eq_right_of_eq_false _ _ (eq_false (by rintro ⟨i, hi, -⟩; rw [ho] at hi; cases hi))]
   dsimp only
   rw [ho]
   exact ⟨rfl, rfl, rfl⟩
@@ -168,8 +173,11 @@ theorem ingest_frame (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pu
   classical
   by_cases hs : o ∈ L.seen
   · rw [ingest_seen hs]; exact ⟨rfl, rfl, rfl, Or.inl rfl, fun _ _ => rfl⟩
+  by_cases hf : Family.futureSlot L o
+  · rw [Family.ingest_of_futureSlot L ds hf]; exact ⟨rfl, rfl, rfl, Or.inl rfl, fun _ _ => rfl⟩
   unfold Family.ingest
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hs), ite_eq_right_of_eq_false _ _ (eq_false hm)]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hs), ite_eq_right_of_eq_false _ _ (eq_false hf),
+    ite_eq_right_of_eq_false _ _ (eq_false hm)]
   dsimp only
   rcases hmsg : o.msg with i | (m | a | _) <;> dsimp only
   · rcases hau : o.auth with ⟨k, (_ | _ | s | _ | _ | _)⟩ | _ <;>
@@ -207,7 +215,8 @@ open Classical in
 is that of the stock `on_block`. -/
 theorem ingest_admit {L : Loc} {o : Wire.Object pub2.n} {i : Wire.Item pub2.n} {k : Fin pub2.n}
     {s d : Nat} {ds : List (Wire.Item pub2.n × Nat)}
-    (hn : o ∉ L.seen) (hm : ¬ Family.missingDependency L o) (ho : o.msg = .item i)
+    (hn : o ∉ L.seen) (hf : ¬ Family.futureSlot L o) (hm : ¬ Family.missingDependency L o)
+    (ho : o.msg = .item i)
     (ha : o.auth = .signed k (.proposer s)) (hd : ds.lookup i = some d)
     (hc : (L.node.fg.blocks (i.beacon ep2.genesisRoot d k).root).isNone ∧ i.slot = s ∧
       i.header.bid.slot = s ∧
@@ -221,7 +230,8 @@ theorem ingest_admit {L : Loc} {o : Wire.Object pub2.n} {i : Wire.Item pub2.n} {
         ((fgOf L).onBlock (i.beacon ep2.genesisRoot d k)).getD (fgOf L) := by
   classical
   unfold Family.ingest
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hm)]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hf),
+    ite_eq_right_of_eq_false _ _ (eq_false hm)]
   dsimp only
   rw [ho]
   dsimp only
@@ -235,6 +245,7 @@ open Classical in
 /-- Admitting an unseen authentic AC message: it is seen, the node handles it, and the queue and
 the FG store stay. -/
 theorem ingest_data {L : Loc} {o : Wire.Object pub2.n} {m : Message pub2.n} (hn : o ∉ L.seen)
+    (hf : ¬ Family.futureSlot L o)
     (hm : o.msg = .data (.ac m)) (ha : Wire.authentic o m) (ds : List (Wire.Item pub2.n × Nat)) :
     (Family.ingest L o ds).seen = o :: L.seen ∧
       (Family.ingest L o ds).node.ac = ((epbsAC (Family.params L)).step L.key L.node.ac
@@ -243,8 +254,8 @@ theorem ingest_data {L : Loc} {o : Wire.Object pub2.n} {m : Message pub2.n} (hn 
       (Family.ingest L o ds).key = L.key ∧ (Family.ingest L o ds).time = L.time := by
   classical
   unfold Family.ingest
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _
-    (eq_false (by rintro ⟨i, hi, -⟩; rw [hm] at hi; cases hi))]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hf),
+    ite_eq_right_of_eq_false _ _ (eq_false (by rintro ⟨i, hi, -⟩; rw [hm] at hi; cases hi))]
   dsimp only
   rw [hm]
   dsimp only
@@ -336,8 +347,8 @@ theorem not_missing_data {L : Loc} {o : Wire.Object pub2.n} {b : Wire.Body pub2.
     (h : o.msg = .data b) : ¬ Family.missingDependency L o := by
   rintro ⟨i, hi, -⟩; rw [h] at hi; cases hi
 
-/-- Node `k1` before anything happens. -/
-noncomputable def L0 : Loc := Family.init ep2 pub2 k1 fun _ => false
+/-- Node `k1` before anything happens to it, at time `8` (slot `2`). -/
+noncomputable def L0 : Loc := {Family.init ep2 pub2 k1 (fun _ => false) with time := 8}
 
 theorem L0_fg : fgOf L0 = st0 := rfl
 
@@ -356,6 +367,7 @@ theorem S1_eq : fgOf S1 = st0 ∧ S1.seen = [oW] ∧ (oX, dg oW) ∈ S1.pending 
   rw [hparts]
   simp only [List.foldl_cons, List.foldl_nil]
   have h1 := ingest_missing (L := L0) (o := oX) (List.not_mem_nil)
+    (Family.not_futureSlot_item _ rfl (show 2 ≤ sp2.toParams.slotOf 8 by decide))
     (missing_oX (by rw [L0_fg]; exact st0_blkP)) (dg oW)
   generalize hV : Family.release (Family.ingest L0 oX (dg oW)) = V
   have hV' := release_eq (Family.ingest L0 oX (dg oW))
@@ -378,15 +390,15 @@ theorem S1_eq : fgOf S1 = st0 ∧ S1.seen = [oW] ∧ (oX, dg oW) ∈ S1.pending 
   · rw [hU'.2.2.1, hIW.2.1, hpV]; exact List.mem_singleton_self _
   · intro e he; rw [hU'.2.2.1, hIW.2.1, hpV, List.mem_singleton] at he; rw [he]
 
-/-- A restart at time `4` drops the queue. -/
-noncomputable def S2 : Loc := P2.restore k1 S1 4
+/-- A restart at time `9` drops the queue. -/
+noncomputable def S2 : Loc := P2.restore k1 S1 9
 
-theorem S2_eq : fgOf S2 = st0 ∧ S2.seen = [oW] ∧ S2.pending = [] ∧ S2.time = 4 := by
+theorem S2_eq : fgOf S2 = st0 ∧ S2.seen = [oW] ∧ S2.pending = [] ∧ S2.time = 9 := by
   refine ⟨?_, S1_eq.2.1, rfl, rfl⟩
   change fgOf S1 = st0
   exact S1_eq.1
 
-/-- Receipt of `P` at time `4`: it is admitted; nothing retries `x`. -/
+/-- Receipt of `P` at time `9`: it is admitted; nothing retries `x`. -/
 noncomputable def S3 : Loc := Family.process S2 oP (dg oP)
 
 theorem S3_eq : (fgOf S3).blocks = blocks1 (blk itP) ∧ S3.pending = [] ∧
@@ -407,7 +419,9 @@ theorem S3_eq : (fgOf S3).blocks = blocks1 (blk itP) ∧ S3.pending = [] ∧
   have hfr := ingest_frame S2 oP (dg oP) hnm
   obtain ⟨st1, hon, hs1⟩ := onBlock_init (blk_root_ne itP) blkP_parent rfl rfl []
   have hadm := ingest_admit (L := S2) (o := oP) (i := itP) (k := k0) (s := 1) (d := hash2 itP)
-    (ds := dg oP) (by rw [hs]; simp [oP, oW]) hnm rfl rfl (lookup_self itP _ [])
+    (ds := dg oP) (by rw [hs]; simp [oP, oW])
+    (Family.not_futureSlot_item _ rfl (by rw [ht]; change 1 ≤ sp2.toParams.slotOf 9; decide)) hnm
+    rfl rfl (lookup_self itP _ [])
     ⟨by change ((fgOf S2).blocks (blk itP).root).isNone = true; rw [hf, st0_blkP]; rfl,
       rfl, rfl, ⟨Gen, by change (fgOf S2).blocks 0 = _; rw [hf]; rfl, Or.inl rfl⟩,
       by simp [itP], Or.inl rfl⟩
@@ -525,15 +539,17 @@ theorem missing_oC_iff {L : Loc} (h : L.node.fg.blocks 0 = some Gen) :
     exact ⟨rfl, hr⟩
 
 /-- Recording the own envelope at `T`: the envelope does not unblock `C`; the own sample does,
-and the retry after it handles `C` with the stock `on_block`. -/
+and the retry after it handles `C`: ignored before slot `1`, else admitted with the stock
+`on_block`. -/
 theorem recordOwn_env (T : Time) :
     let U := Family.recordOwn (Q T) oE (dg oE)
-    oC ∈ U.seen ∧ U.pending = [] ∧ fgOf U =
+    (oC ∈ U.seen ↔ 1 ≤ sp2.toParams.slotOf T) ∧ U.pending = [] ∧ fgOf U =
       if sp2.toParams.slotOf T < 1 then st0 else (st0.onBlock blkC).getD st0 := by
   classical
   intro U
   -- the envelope
-  have hd := ingest_data (L := Q T) (o := oE) (m := .envelope e0) List.not_mem_nil rfl rfl (dg oE)
+  have hd := ingest_data (L := Q T) (o := oE) (m := .envelope e0) List.not_mem_nil
+    (Family.not_futureSlot_of_msg _ (by simp [oE]) (by simp [oE]) (by simp [oE])) rfl rfl (dg oE)
   generalize hI : Family.ingest (Q T) oE (dg oE) = I at hd
   generalize hV : Family.release I = V
   have hV' := release_eq I
@@ -593,8 +609,22 @@ theorem recordOwn_env (T : Time) :
   have hnmC : ¬ Family.missingDependency ({W with pending := []} : Loc) oC := by
     rw [missing_oC_iff (by change (fgOf W).blocks 0 = _; rw [hWfg]; rfl)]
     exact not_not.2 hR
+  by_cases hT : sp2.toParams.slotOf T < 1
+  · have hfC : Family.futureSlot ({W with pending := []} : Loc) oC :=
+      Or.inr (Or.inr ⟨itC, rfl, by change sp2.toParams.slotOf W.time < 1; rw [hWt]; exact hT⟩)
+    rw [Family.ingest_of_futureSlot _ _ hfC] at hrec
+    have hX' := release_eq ({W with pending := []} : Loc)
+    rw [show ∀ Y : Loc, Family.retry 0 Y = Y from fun _ => rfl] at hrec
+    refine ⟨?_, by rw [hrec, hX'.2.2.1], ?_⟩
+    · rw [hrec, hX'.2.1]
+      exact iff_of_false hnC (Nat.not_le.2 hT)
+    · rw [hrec, fgOf_release, ite_eq_left_of_eq_true _ _ (eq_true hT)]
+      exact hWfg
+  have hfC : ¬ Family.futureSlot ({W with pending := []} : Loc) oC :=
+    Family.not_futureSlot_item _ rfl (by
+      change 1 ≤ sp2.toParams.slotOf W.time; rw [hWt]; exact Nat.not_lt.1 hT)
   have hadm := ingest_admit (L := {W with pending := []}) (o := oC) (i := itC) (k := k1) (s := 1)
-    (d := hash2 itC) (ds := dg oC) hnC hnmC rfl rfl (lookup_self itC _ [])
+    (d := hash2 itC) (ds := dg oC) hnC hfC hnmC rfl rfl (lookup_self itC _ [])
     ⟨by
       change ((fgOf W).blocks blkC.root).isNone = true
       rw [hWfg, st0_blocks, ite_eq_right_of_eq_false _ _
@@ -608,7 +638,8 @@ theorem recordOwn_env (T : Time) :
   have hX' := release_eq (Family.ingest ({W with pending := []} : Loc) oC (dg oC))
   rw [hX] at hX'
   rw [show Family.retry 0 X = X from rfl] at hrec
-  refine ⟨by rw [hrec, hX'.2.1]; exact hadm.1, by rw [hrec, hX'.2.2.1, hfrC.1], ?_⟩
+  refine ⟨iff_of_true (by rw [hrec, hX'.2.1]; exact hadm.1) (Nat.not_lt.1 hT),
+    by rw [hrec, hX'.2.2.1, hfrC.1], ?_⟩
   rw [hrec, ← hX, fgOf_release, hadm.2]
   change (if sp2.toParams.slotOf W.time < 1 then fgOf W else
     ((fgOf W).onBlock blkC).getD (fgOf W)) = _
@@ -625,19 +656,36 @@ theorem own_sample_retries_pending :
   rw [show ({st0 with atts := []} : Store sp2.toParams (Header sp2.n)) = st0 from rfl] at hon
   rw [hon, Option.getD_some, hs1.1]; exact blocks1_root _
 
-/-- **A future-slot child makes no FG call.** At time `0` the retried `C` (slot `1`) is dropped by
-the stock `on_block` without a call; it is then seen and no longer queued, so the same object is
-not retried on redelivery (an open precision note). -/
-theorem own_sample_future_child_not_called :
-    (∀ (st : NodeState ac2) (self : Fin sp2.n), Node.onBlock self st 0 blkC = (st, [])) ∧
-      let U := Family.recordOwn (Q 0) oE (dg oE)
-      (fgOf U).blocks blkC.root = none ∧ oC ∈ U.seen ∧ U.pending = [] := by
-  refine ⟨fun st self => node_onBlock_future self st 0 blkC (by decide), ?_⟩
+/-- **A future-slot child is ignored.** At time `0` the retried `C` (slot `1`) is ignored on
+receipt as of a future slot: it is not stored, not seen and no longer queued, and a copy delivered
+at time `4` (slot `1`) is not of a future slot, so it passes both checks again. -/
+theorem own_sample_future_child_ignored :
+    let U := Family.recordOwn (Q 0) oE (dg oE)
+    (fgOf U).blocks blkC.root = none ∧ oC ∉ U.seen ∧ U.pending = [] ∧
+      ¬ Family.futureSlot ({U with time := 4} : Loc) oC := by
   obtain ⟨hs, hp, h⟩ := recordOwn_env 0
-  refine ⟨?_, hs, hp⟩
+  refine ⟨?_, fun hm => absurd (hs.1 hm) (by decide), hp,
+    Family.not_futureSlot_item _ rfl (by decide)⟩
   rw [h, ite_eq_left_of_eq_true _ _ (eq_true (by decide)), st0_blocks,
     ite_eq_right_of_eq_false _ _
       (eq_false (by simp [blkC, Wire.Item.beacon, Wire.taggedRoot, ep2]))]
+
+/-- `k1`'s slot-1 HEAD ballot for genesis, PENDING. -/
+def vH : HeadVote pub2.n := ⟨k1, 1, ⟨0, .pending⟩⟩
+noncomputable def oH : Wire.Object pub2.n := .mk (.signed k1 (.c1 1)) (.data (.ac (.head vH))) []
+
+/-- **A future HEAD ballot is ignored, then admitted in its slot.** At time `0` receipt of `k1`'s
+slot-1 HEAD ballot leaves node `k0` unchanged: the ballot is not seen, relayed or handled. A copy
+delivered at time `4` (slot `1`) is seen and handled by the node. -/
+theorem future_head_ignored_then_admitted :
+    Family.ingest (Q 0) oH (dg oH) = Q 0 ∧ oH ∉ (Q 0).seen ∧
+      (Family.ingest (Q 4) oH (dg oH)).seen = oH :: (Q 4).seen ∧
+      (Family.ingest (Q 4) oH (dg oH)).node.ac = ((epbsAC (Family.params (Q 4))).step (Q 4).key
+        (Q 4).node.ac (Node.frame (Q 4).node) (Q 4).time (.message (.head vH))).1 := by
+  refine ⟨Family.ingest_of_futureSlot _ _ (Or.inl ⟨vH, rfl, by decide⟩), List.not_mem_nil, ?_⟩
+  have h := ingest_data (L := Q 4) (o := oH) (m := .head vH) List.not_mem_nil
+    (Family.not_futureSlot_head _ rfl (by decide)) rfl rfl (dg oH)
+  exact ⟨h.1, h.2.1⟩
 
 end Sample
 

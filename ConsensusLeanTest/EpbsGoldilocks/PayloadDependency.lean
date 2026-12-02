@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 public import ConsensusLeanTest.EpbsGoldilocks.RequirementsRejection
 
 @[expose] public section
@@ -16,6 +17,20 @@ noncomputable abbrev child (cs : List (Object sp1.n)) : Object sp1.n :=
   .mk (.signed G1.proposer (.proposer 1)) (.item item) cs
 noncomputable abbrev ds := [(item, 0)]
 
+private theorem cert_node {c : Prop} [Decidable c] (U : Family.Local ep1 pub1)
+    (x : List (Nat × PaymentEvidence pub1.n)) (y : List (Bid pub1.n × Nat)) :
+    (if c then {U with certificates := x, reservations := y} else U).node = U.node := by
+  cases ‹Decidable c› <;> rfl
+
+private theorem cert_pending {c : Prop} [Decidable c] (U : Family.Local ep1 pub1)
+    (x : List (Nat × PaymentEvidence pub1.n)) (y : List (Bid pub1.n × Nat)) :
+    (if c then {U with certificates := x, reservations := y} else U).pending = U.pending := by
+  cases ‹Decidable c› <;> rfl
+
+private theorem current (L : Family.Local ep1 pub1) (cs : List (Object sp1.n)) (ht : L.time = 7) :
+    ¬ Family.futureSlot L (child cs) :=
+  Family.not_futureSlot_item L rfl (by rw [ht]; change 1 ≤ sp1.toParams.slotOf 7; decide)
+
 private theorem waiting (cs : List (Object sp1.n)) : Family.missingDependency start (child cs) :=
   ⟨item, rfl, rfl, by rintro ⟨_, ⟨_, h⟩, _⟩; cases h⟩
 
@@ -24,7 +39,8 @@ theorem missing_envelope_deferred :
     Family.ingest start (child []) ds = {start with pending := [(child [],ds)]} := by
   classical
   unfold Family.ingest
-  rw [ite_eq_right (by apply List.not_mem_nil), ite_eq_left (waiting [])]
+  rw [ite_eq_right (by apply List.not_mem_nil), ite_eq_right (current start [] rfl),
+    ite_eq_left (waiting [])]
   rw [show start.pending = [] from rfl, ite_eq_right (by apply List.not_mem_nil)]; rfl
 
 private theorem release_fields (L : Family.Local ep1 pub1) :
@@ -55,12 +71,12 @@ private theorem consumed (L : Family.Local ep1 pub1) (cs : List (Object sp1.n))
     ⟨by rw [hf]; rfl, rfl, rfl, ⟨G1,hp,Or.inr rfl⟩, by simp, Or.inl rfl⟩
   obtain ⟨s,hs,h1⟩ := onBlock_init (B := fullChild) (by decide) rfl rfl rfl []
   have hs' : L.node.fg.onBlock fullChild = some s := by rw [hf]; exact hs
+  have hfut := current L cs ht
   generalize hW : Family.ingest L (child cs) ds = W
   unfold Family.ingest at hW
-  split at hW
-  · contradiction
-  split at hW
-  · contradiction
+  erw [ite_eq_right_of_eq_false _ _ (eq_false hn)] at hW
+  erw [ite_eq_right_of_eq_false _ _ (eq_false hfut)] at hW
+  erw [ite_eq_right_of_eq_false _ _ (eq_false hd)] at hW
   dsimp only [Model.Obj.msg, Model.Obj.auth, child] at hW
   erw [show ds.lookup item = some 0 by simp [List.lookup]] at hW
   dsimp only at hW
@@ -72,7 +88,8 @@ private theorem consumed (L : Family.Local ep1 pub1) (cs : List (Object sp1.n))
         some fullChild := by
     unfold Family.transition Node.onBlock
     erw [ht', ite_eq_right_of_eq_false _ _ (eq_false hsl), hf', hs']; exact hb
-  split at hW <;> rw [← hW] <;> exact ⟨accept _ rfl rfl, rfl⟩
+  rw [← hW, cert_node, cert_pending]
+  exact ⟨accept _ rfl rfl, rfl⟩
 
 private noncomputable abbrev recv (queue := start.pending) :=
   Family.release (Family.ingest {start with pending := queue} env ds)
@@ -84,7 +101,10 @@ private theorem recv_fields (queue := start.pending) : (recv queue).node.fg = st
   obtain ⟨hn,hp,hs,ht⟩ := release_fields (Family.ingest {start with pending := queue} env ds)
   unfold recv; rw [hn,hp,hs,ht]
   unfold Family.ingest
-  rw [ite_eq_right (by apply List.not_mem_nil), ite_eq_right (by rintro ⟨_, h, _⟩; cases h)]
+  rw [ite_eq_right (by apply List.not_mem_nil)]
+  erw [ite_eq_right (Family.not_futureSlot_of_msg _ (fun _ h => by cases h) (fun _ h => by cases h)
+      (fun _ h => by cases h))]
+  rw [ite_eq_right (by rintro ⟨_, h, _⟩; cases h)]
   dsimp only [env, Model.Obj.msg, Model.Obj.auth]
   erw [ite_eq_left_of_eq_true _ _ (eq_true (show authentic env (.envelope genesisEnv) from rfl))]
   refine ⟨rfl, ?_, rfl,rfl,rfl⟩
@@ -119,6 +139,8 @@ theorem bundled_envelope_deferred :
   have hi : Family.ingest recv (child [env]) ds = {recv with pending := [(child [env],ds)]} := by
     unfold Family.ingest; split
     · contradiction
+    split
+    · exact absurd ‹_› (current recv [env] ht)
     split
     · rw [hp, show start.pending = [] from rfl, ite_eq_right (by apply List.not_mem_nil)]; rfl
     · exact absurd (miss recv hf he.2) (by assumption)

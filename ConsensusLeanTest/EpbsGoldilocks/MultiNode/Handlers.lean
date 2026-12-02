@@ -462,6 +462,8 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {o : Wire.Obj
   split
   · exact h
   split
+  · exact h
+  split
   · exfalso
     rename_i h2
     obtain ⟨i, hi, hn⟩ := h2

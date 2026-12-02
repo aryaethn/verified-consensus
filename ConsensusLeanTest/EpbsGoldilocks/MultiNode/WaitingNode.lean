@@ -147,6 +147,8 @@ theorem Q.ingest_bid {L : Loc} (h : Q L) (ds : List (Wire.Item NW × Nat)) :
   split
   · exact h
   split
+  · exact h
+  split
   · rename_i hm; obtain ⟨i, hi, -⟩ := hm; cases hi
   have hp := h.pre (o := oBid) (Or.inr (Or.inl rfl))
   dsimp only [oBid, Obj.msg]
@@ -162,6 +164,8 @@ theorem Q.ingest_fwd {L : Loc} (h : Q L) {o : Obj} (hm : o.msg = .data .forwarde
   split
   · exact h
   split
+  · exact h
+  split
   · rename_i hm'; obtain ⟨i, hi, -⟩ := hm'; rw [hm] at hi; cases hi
   have hp := h.pre (Or.inl ha)
   dsimp only
@@ -172,6 +176,8 @@ theorem Q.ingest_item {L : Loc} (h : Q L) (ds : List (Wire.Item NW × Nat)) :
     Q (Family.ingest L oItem ds) := by
   classical
   unfold Family.ingest
+  split
+  · exact h
   split
   · exact h
   split

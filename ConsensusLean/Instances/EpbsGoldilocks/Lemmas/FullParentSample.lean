@@ -165,6 +165,8 @@ private theorem ingest_blocks (L : Family.Local ep p) (o : Wire.Object p.n)
   · exact Or.inl rfl
   split
   · exact Or.inl rfl
+  split
+  · exact Or.inl rfl
   rename_i hmiss
   split
   · rename_i m hm

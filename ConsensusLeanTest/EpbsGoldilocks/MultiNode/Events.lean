@@ -260,7 +260,8 @@ theorem deliver_bid {nd : Model.Node P2} (h : Inv bid1 it k0 false 2 (Rs R nd.se
   have hL0 := h.atDelivery (o := oBidE) le_rfl (by simp)
   have hU := hL0.process hgood (parts_mem_closure nd.seen _) (digests_ok oBidE) hs0
   have hns : oBid ∉ (deliveryState nd.st ((2 : Nat) : Int)).seen := fun hm => hn (h.syncS _ hm)
-  obtain ⟨hseen, hac⟩ := ingest_data (L := deliveryState nd.st ((2 : Nat) : Int)) hns rfl
+  obtain ⟨hseen, hac⟩ := ingest_data (L := deliveryState nd.st ((2 : Nat) : Int)) hns
+    (Family.not_futureSlot_of_msg _ (by simp [oBid]) (by simp [oBid]) (by simp [oBid])) rfl
     (show Obj.auth oBid = _ by rw [hbk]; rfl) (digests (P := P2) hash2 oBidE)
   have hI := (hL0.ingest hgood (parts_mem_closure nd.seen _ _ (Obj.Contains.refl _))
     (digests_ok oBidE) hs0).release

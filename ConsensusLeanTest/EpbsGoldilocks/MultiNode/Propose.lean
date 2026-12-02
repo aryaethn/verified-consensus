@@ -335,7 +335,8 @@ theorem deliver_obs {nd : Model.Node P2} (h : Inv bid1 it2 k0 true 4 (Rs R nd.se
     (fun _ => ⟨by decide, by decide⟩)
   have hU := hL0.process hgood (parts_mem_closure nd.seen _) (digests_ok oObsE) hs4'
   have hns : oObs ∉ (deliveryState nd.st ((4 : Nat) : Int)).seen := fun hm => hn (h.syncS _ hm)
-  obtain ⟨-, hac⟩ := ingest_data (L := deliveryState nd.st ((4 : Nat) : Int)) hns rfl trivial
+  obtain ⟨-, hac⟩ := ingest_data (L := deliveryState nd.st ((4 : Nat) : Int)) hns
+    (Family.not_futureSlot_of_msg _ (by simp [oObs]) (by simp [oObs]) (by simp [oObs])) rfl trivial
     (digests (P := P2) hash2 oObsE)
   have hI := (hL0.ingest hgood (parts_mem_closure nd.seen _ _ (Obj.Contains.refl _))
     (digests_ok oObsE) hs4').release

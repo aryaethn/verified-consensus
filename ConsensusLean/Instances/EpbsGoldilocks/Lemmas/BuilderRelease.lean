@@ -235,6 +235,8 @@ private theorem Headers.ingest {L : Local ep p} (h : Headers L) (o : Object p.n)
   split
   · exact h
   split
+  · exact h
+  split
   · rename_i m hm
     split
     · exact h.congr ((onMessage_blocks _ m).trans h.erase) rfl
@@ -278,6 +280,8 @@ private theorem ingest_retains {L : Local ep p} (h : Headers L) (o : Object p.n)
   classical
   unfold Family.ingest
   dsimp only
+  split
+  · exact fun _ he => he
   split
   · exact fun _ he => he
   split
@@ -682,9 +686,11 @@ private theorem ingest_checks (L : Local ep p) (o : Object p.n)
       (.data (.ac (.envelope P)), cs) ∈ L.outbox := by
   classical
   unfold Family.ingest
-  dsimp only
   split
   · exact ⟨rfl, fun _ _ h => h⟩
+  split
+  · exact ⟨rfl, fun _ _ h => h⟩
+  dsimp only
   split
   · split <;> exact ⟨rfl, fun _ _ h => h⟩
   split
@@ -1584,6 +1590,8 @@ private theorem LocalHeadBound.ingest {L : Local ep p} (o : Object p.n) (ds : Li
   split
   · exact h
   split
+  · exact h
+  split
   · split <;> exact h
   split
   · rename_i m hm
@@ -1786,6 +1794,8 @@ private theorem SeenFrom.ingest {hash : Item p.n → Nat} {ok : Object p.n → P
     exact Exists.intro x (And.intro (List.mem_cons_of_mem o hx) hi)
   unfold Family.ingest
   dsimp only
+  split
+  · exact h
   split
   · exact h
   split
