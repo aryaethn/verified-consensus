@@ -164,7 +164,7 @@ theorem vote_viable_of {ini} (hrun : GoldilocksRun proposer dg H tr ini) (hnc : 
   · exact Or.inr ⟨by omega, Or.inr hJB⟩
 
 /-- **The voter holds the proposal**: an early vote is ready, with a block of slot `s` in its
-frame (`AC.cast_readyU`), which is `P` (`eq_of_slot`); a vote at `t_s + Δ` follows the relay of
+frame (`AC.cast_proposalU`), which is `P` (`eq_of_slot`); a vote at `t_s + Δ` follows the relay of
 `P`, accepted by its proposer at `t_s`, to the voter (restarted at or before `t_{s−1}`), when `P`
 extends the voter's `Σ.F`. -/
 private theorem voter_holds_proposal_before {ini} (hrun : GoldilocksRun proposer dg H tr ini)
@@ -179,7 +179,7 @@ private theorem voter_holds_proposal_before {ini} (hrun : GoldilocksRun proposer
   have hr := (goldilocks_ac_projection_from hrun hnc).localRun
   obtain ⟨hΦ, hΦU⟩ := AC.frameIn_of_callAt hr hy hcy.1
   by_cases ht : tr.projAC.time j < sp.ts e.msg.slot + sp.Δ
-  · obtain ⟨P', hP't, hP's, -⟩ := (AC.cast_readyU hr.toU hy hcy ht).1
+  · obtain ⟨P', hP't, hP's, -⟩ := AC.cast_proposalU hr.toU hy hcy ht
     rwa [eq_of_slot hrun hp hP (hΦU hP't) (hP's.trans (hes.trans hPs.symm))] at hP't
   obtain ⟨s', rfl⟩ : ∃ s', s = s' + 1 := ⟨s - 1, by omega⟩
   have hacc := proposal_accepted hrun hnc hp hP
@@ -486,6 +486,7 @@ with the Sleepy relay: a block the voter stamped before the vote freeze reaches 
 `t_s`, and `P`'s support heads reach the voter by its vote, ready or relayed). -/
 private theorem views_agree_before {a₀ κ b : Time}
     (hsync : SuffixService H tr a₀ κ b s)
+    (hdeadline : tr.time j = sp.ts s + sp.Δ)
     (hib : tr.time i ≤ b) (hjb : tr.time j ≤ b) (hPy : P ∈ ℓy.frame.tree) :
     AC.equivocators (AC.View.ofLists pay).votes =
         AC.equivocators (AC.mergedVoteView sp e.readPoint ℓy.frame s).votes ∧
@@ -518,16 +519,12 @@ private theorem views_agree_before {a₀ κ b : Time}
   rw [hsi, hcast] at hrsp
   have hjj : tr.projAC.time j = tr.time j := rfl
   have hii : tr.projAC.time i = tr.time i := rfl
-  -- the early votes are ready
-  have hready : tr.time j < sp.ts ((s' + 1 : Nat) : Int) + sp.Δ →
-      AC.voteReady sp e.readPoint ℓy.frame (s' + 1) := fun h =>
-    hes ▸ AC.cast_readyU hr.toU hy hcy (by rw [hes]; exact h)
   have hj1 : sp.ts ((s' + 1 : Nat) : Int) ≤ tr.time j := by
     have h := (AC.castAt_specU hr.toU hy hcy).2.1
     rw [hes] at h
     exact (AC.ts_le_iff_le_slot sp (hr.time_nonneg j) _).2 (by rw [h])
   refine hcast ▸ AC.view_agree_window_before hrun' hrun.vstart hp hy hpp ⟨hc, hcall, d, hd⟩ hti hcy
-    hes ⟨P, hPy, hPs, hpay⟩ hsync.window (by
+    hes ⟨P, hPy, hPs, hpay⟩ hsync.window hdeadline (by
       have h := hsync.start
       rw [hcast] at h
       linarith only [h, hsync.kappa]) hib hjb ?_ ?_
@@ -555,11 +552,7 @@ private theorem views_agree_before {a₀ κ b : Time}
   · -- a support head of `P` reaches the voter by its vote
     intro x hx Hd hHd hHdr hFHd
     by_cases hE : tr.time j < sp.ts ((s' + 1 : Nat) : Int) + sp.Δ
-    · obtain ⟨P', hP't, hP's, hsup⟩ := (hready hE).1
-      obtain rfl := eq_of_slot hrun hp hP (hΦyU hP't) (hP's.trans hPs.symm)
-      obtain ⟨H', hH't, hH'r, -⟩ :=
-        hsup x (by rw [AC.declaredSupportVotes, hpay]; exact hx)
-      rwa [hU.1 (hΦpU hHd) (hΦyU hH't) (hHdr.trans hH'r.symm)]
+    · exact (not_lt.mpr hdeadline.ge hE).elim
     · refine relay_mem_window_before hrun hnc hsync.window hsync.caught hp hy (hΦpU hHd) hcy.1 hjb
         (hsync.le_time hj1) hrsy ?_ hFHd
       rcases frame_anc_acceptedU hr.toU hp i ℓp hc Hd hHd Hd .refl with hg | ⟨kx, hkx, hA⟩
@@ -585,6 +578,7 @@ agree on `B` (`views_agree_before`), and `Q` is a viable head of the voter, so
 of `Q`. -/
 theorem old_child_ineligible_of {a₀ κ b : Time}
     (hsync : SuffixService H tr a₀ κ b s)
+    (hdeadline : tr.time j = sp.ts s + sp.Δ)
     (hib : tr.time i ≤ b) (hjb : tr.time j ≤ b)
     (hfcQ : Anc (tr.HonestBlocks H) ℓy.frame.F d.head)
     (hflQ : ∀ B ∈ (tr.state y j).fg.tree, Anc (tr.HonestBlocks H) d.head B →
@@ -707,7 +701,7 @@ theorem old_child_ineligible_of {a₀ κ b : Time}
     exact ⟨hQty.1, hQty.2, hflQ _ hQty.1 .refl⟩
   -- the views agree on `B`
   obtain ⟨heq, hvot, hsup⟩ :=
-    views_agree_before hrun hnc hp hP hPs hc hcall hd hti hPQ hy hcy hes hsync hib hjb hPt
+    views_agree_before hrun hnc hp hP hPs hc hcall hd hti hPQ hy hcy hes hsync hdeadline hib hjb hPt
   have hsj : sp.slot (tr.time j) = s := ((AC.castAt_specU hr.toU hy hcy).2.1).symm.trans hes
   rintro (h | h | h)
   · exact h ⟨d.head, hQvy, hBQ⟩
@@ -736,6 +730,7 @@ theorem suffix_agree_of {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
     {y : Fin sp.n} (hy : y ∈ H) {j : Nat}
     {ℓy : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
     (hcy : AC.CastAt tr.projAC y j ℓy e) (hes : e.msg.slot = s)
+    (hdeadline : tr.time j = sp.ts s + sp.Δ)
     (hib : tr.time i ≤ b) (hjb : tr.time j ≤ b)
     (hflQ : ∀ B ∈ (tr.state y j).fg.tree, Anc (tr.HonestBlocks H) d.head B →
       (tr.state y j).fg.IsViable B) :
@@ -753,7 +748,7 @@ theorem suffix_agree_of {dg : Digest (List (FG.Att sp.n)) (Payload sp.n)}
               (AC.mergedVoteView sp e.readPoint ℓy.frame s) ((s : Int) - 1) B} C := by
   intro X hDX hXQ hanc hne C hC
   obtain ⟨heq, hvot, hsup⟩ :=
-    views_agree_before hrun hnc hp hP hPs hc hcall hd hti hPQ hy hcy hes hs hib hjb
+    views_agree_before hrun hnc hp hP hPs hc hcall hd hti hPQ hy hcy hes hs hdeadline hib hjb
       (voter_holds_before hrun hnc hp hP hPs hc hd hPQ hy hcy hes hs hjb hXQ hanc)
   have hCQ := winner_on_path hrun hnc hp hc hd hti hPQ hsD hDQ hviab hDX hXQ hne hC
   obtain ⟨⟨hCp, -⟩, hCX, -⟩ := hC.1

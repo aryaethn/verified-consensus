@@ -93,17 +93,27 @@ theorem mem_tryVote_of_keep_view (self : Fin sp.n) {A : ACState sp.n} (hl : l �
     l ∈ (tryVote sp self A Φ t).1.locks := by
   unfold tryVote
   dsimp only
-  split_ifs with h₁ h₂ h₃
+  split
   · exact hl
+  split
+  · split
+    · exact hl
+    by_cases hm : A.mayVote (sp.slot t) = true
+    · simp only [hm, ite_true]
+      refine mem_optimisticConfirmation_of_keep ?_ hk hB hBr hva
+      rw [admitVote_locks_eq]
+      exact mem_unlock_of_keep hl hk hB hBr hva hu
+    · simp only [hm, Bool.false_eq_true, ite_false]
+      exact mem_unlock_of_keep hl hk hB hBr hva hu
+  split
   · exact hl
-  · refine mem_optimisticConfirmation_of_keep ?_ hk hB hBr hva
-    rw [admitVote_locks_eq]
-    exact mem_unlock_of_keep hl hk hB hBr hva hu
-  · refine mem_optimisticConfirmation_of_keep ?_ hk hB hBr hva
+  by_cases hm : A.mayVote (sp.slot t) = true
+  · simp only [hm, ite_true]
+    refine mem_optimisticConfirmation_of_keep ?_ hk hB hBr hva
     rw [admitVote_locks_eq]
     exact hl
-  · exact mem_unlock_of_keep hl hk hB hBr hva hu
-  · exact hl
+  · simp only [hm, Bool.false_eq_true, ite_false]
+    exact hl
 
 /-- `ac_on_message` keeps such a lock (the view of the state after the admission). -/
 theorem mem_acOnMessage_of_keep_view (self : Fin sp.n) {A : ACState sp.n} (v : Vote sp.n)

@@ -119,7 +119,14 @@ theorem writes_tryVote (x : Fin sp.n) (A : AC.ACState sp.n) (Φ : AC.Frm sp.n FG
   · rw [ite_eq_left h₁]
     exact .refl
   rw [ite_eq_right h₁]
-  by_cases h₂ : t < sp.ts (sp.slot t) + sp.Δ ∧ (sp.slot t = 0 ∨ ¬ AC.voteReady sp A Φ (sp.slot t))
+  by_cases h₂ : t < sp.ts (sp.slot t) + sp.Δ ∧ (sp.slot t = 0 ∨
+      (AC.getHead sp
+        (if 0 < sp.slot t then { A with locks := (AC.unlock sp A.locks Φ t ((sp.slot t : Int) - 1)
+            (AC.mergedVoteView sp A Φ (sp.slot t))) } else A)
+        Φ t (Φ.viableTree (AC.voteDomain sp
+          (if 0 < sp.slot t then { A with locks := (AC.unlock sp A.locks Φ t ((sp.slot t : Int) - 1)
+              (AC.mergedVoteView sp A Φ (sp.slot t))) } else A) Φ (sp.slot t)))
+        (AC.mergedVoteView sp A Φ (sp.slot t)) ((sp.slot t : Int) - 1)).slot ≠ sp.slot t)
   · rw [ite_eq_left h₂]
     exact .refl
   rw [ite_eq_right h₂]
@@ -409,7 +416,14 @@ theorem reclock_tryVote {Φ : AC.Frm sp.n FGP} (hΦ : FrameOK Φ) {t : Time} {r�
   · rw [ite_eq_left h₁]
     exact ⟨KeepAll.of_eq rfl, h.mono (fun _ h => h) fun _ h => Or.inl h⟩
   rw [ite_eq_right h₁]
-  by_cases h₂ : t < sp.ts (sp.slot t) + sp.Δ ∧ (sp.slot t = 0 ∨ ¬ AC.voteReady sp A Φ (sp.slot t))
+  by_cases h₂ : t < sp.ts (sp.slot t) + sp.Δ ∧ (sp.slot t = 0 ∨
+      (AC.getHead sp
+        (if 0 < sp.slot t then { A with locks := (AC.unlock sp A.locks Φ t ((sp.slot t : Int) - 1)
+            (AC.mergedVoteView sp A Φ (sp.slot t))) } else A)
+        Φ t (Φ.viableTree (AC.voteDomain sp
+          (if 0 < sp.slot t then { A with locks := (AC.unlock sp A.locks Φ t ((sp.slot t : Int) - 1)
+              (AC.mergedVoteView sp A Φ (sp.slot t))) } else A) Φ (sp.slot t)))
+        (AC.mergedVoteView sp A Φ (sp.slot t)) ((sp.slot t : Int) - 1)).slot ≠ sp.slot t)
   · rw [ite_eq_left h₂]
     exact ⟨KeepAll.of_eq rfl, h.mono (fun _ h => h) fun _ h => Or.inl h⟩
   rw [ite_eq_right h₂]

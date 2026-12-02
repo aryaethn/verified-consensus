@@ -70,6 +70,7 @@ theorem reset_old_child_ineligible_at
     (hPQ : P.parent = some d.head.root) (hy : y ∈ H (tr.time j))
     {e : AC.Em sp (List (FG.Att sp.n))} (hcy : AC.CastAt tr.projAC y j elly e)
     (hes : e.msg.slot = s + 1) (hib : tr.time i ≤ b) (hjb : tr.time j ≤ b)
+    (hdeadline : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ)
     (hPy : P ∈ elly.frame.tree) (hg : AC.gbar g ≤ sp.ts s)
     (hgi : AC.gbar g + 2 * sp.Δ ≤ tr.time i) (hgj : AC.gbar g + 2 * sp.Δ ≤ tr.time j)
     (hjoi : sp.ts (sp.slot (AC.gbar g) + 1 : Nat) + sp.Δ ≤ tr.time i)
@@ -91,7 +92,7 @@ theorem reset_old_child_ineligible_at
     rw [hti]
     simpa using (AC.slot_arithmetic sp (s + 1)).1 0 (by omega)
   obtain ⟨heq, hvot, hsup⟩ := hp.reset_views_agree_at hpH hdesignated hactual hPs
-    hci hcall hd hti hpay hy hcy hes hib hjb hPy hg hgi hgj hjoi hjoj
+    hci hcall hd hti hpay hy hcy hes hdeadline hib hjb hPy hg hgi hgj hjoi hjoj
   have hac := Compose.Growing.goldilocks_ac_projection_from hp.run hp.noColl
   have hr := hac.localRun.upTo (hp.run.time_nonneg j)
   have hcy' := AC.upTo_castAt.mpr (And.intro le_rfl hcy)
@@ -115,6 +116,7 @@ theorem reset_stop_at_parent_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     (hPQ : P.parent = some d.head.root)
     (hy : y ∈ H (tr.time j)) {e : AC.Em sp (List (FG.Att sp.n))}
     (hcy : AC.CastAt tr.projAC y j elly e) (hes : e.msg.slot = s + 1)
+    (hdeadline : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ)
     (hib : tr.time i ≤ b) (hjb : tr.time j ≤ b)
     (hPv : P ∈ elly.frame.viableTree (AC.voterBlockTree sp e.readPoint elly.frame (s + 1)))
     (hg : AC.gbar g ≤ sp.ts s)
@@ -163,7 +165,7 @@ theorem reset_stop_at_parent_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
           change tr.time j ≤ sp.ts (sp.slot (tr.time j)) + sp.Δ at htime
           simpa only [hsj] using htime) hC ht) ht)
     exact hp.reset_old_child_ineligible_at hpH hdesignated hactual hPs hci hcall hd hti
-      hpay hPQ hy hcy hes hib hjb hPv.1.1 hg hgi hgj hjoi hjoj hQt hQv hQvy hB hBQ hBs
+      hpay hPQ hy hcy hes hib hjb hdeadline hPv.1.1 hg hgi hgj hjoi hjoj hQt hQv hQvy hB hBQ hBs
   refine ⟨⟨⟨hPv, hPQ, Or.inr (Or.inl (hPs.trans hsj.symm))⟩, ?_⟩, ?_⟩
   · intro B hB
     rcases Nat.lt_or_ge B.slot (s + 1) with hlt | hge

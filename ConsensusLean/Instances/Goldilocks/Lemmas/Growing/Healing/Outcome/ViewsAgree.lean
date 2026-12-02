@@ -36,7 +36,7 @@ theorem reset_views_agree_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     (hp : ResetPremisesUpTo tr H proposer dg g ΔF a b cm βK fgHold)
     {p y : Fin sp.n} {k i j s : Nat} {P : AC.Blk sp.n (List (FG.Att sp.n))}
     (hpH : p ∈ H (sp.ts (s + 1 : Nat) + hold sp)) (hdesignated : p = proposer (s + 1))
-    (hactual : tr.ProposesAt p k P) (hPs : P.slot = s + 1)
+    (_hactual : tr.ProposesAt p k P) (hPs : P.slot = s + 1)
     {ellp elly : ACLabel (goldilocksNode sp)}
     {d : DutyHead sp.n (List (FG.Att sp.n)) (Payload sp.n)} {pay : Payload sp.n}
     (hci : tr.projAC.CallAt p i ellp) (hcall : ellp.call = .proposal)
@@ -44,6 +44,7 @@ theorem reset_views_agree_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
     (hti : tr.time i = sp.ts (s + 1 : Nat)) (hpay : P.acPayload = pay)
     (hy : y ∈ H (tr.time j)) {e : AC.Em sp (List (FG.Att sp.n))}
     (hcy : AC.CastAt tr.projAC y j elly e) (hes : e.msg.slot = s + 1)
+    (hdeadline : tr.time j = sp.ts (s + 1 : Nat) + sp.Δ)
     (hib : tr.time i ≤ b) (hjb : tr.time j ≤ b)
     (hPy : P ∈ elly.frame.tree) (hg : AC.gbar g ≤ sp.ts s)
     (hgi : AC.gbar g + 2 * sp.Δ ≤ tr.time i)
@@ -75,18 +76,12 @@ theorem reset_views_agree_at {cm : Time → Finset (Fin sp.n)} {βK : ℚ}
   have hsync := KernelProof.reset_syncACAt hp (lo := sp.ts s) (hi := sp.ts (s + 1 : Nat))
     ((le_max_left g 0).trans hg)
   apply AC.Growing.view_agree hac hpmax hy hdesignated ⟨hci, hcall, d, hd⟩ hti hcy hes
-    ⟨P, hPy, hPs, hpay⟩ hsync
+    ⟨P, hPy, hPs, hpay⟩ hdeadline hsync
   · intro B hB _ hstamp hF
     exact hp.reset_frozen_frame_at hpi hy hci hti hcy hib hgi hjoi hB hstamp hF
   · intro v hv B hB hBr hF
     by_cases hearly : tr.time j < sp.ts (s + 1 : Nat) + sp.Δ
-    · obtain ⟨Q, hQ, hQs, hsup⟩ := (AC.cast_readyU hr.toU hy hcy' (by rw [hes]; exact hearly)).1
-      rw [hes] at hQs hsup
-      obtain rfl := Outcome.proposal_unique_before_hold hp.run hp.noColl hpH hdesignated
-        hactual hPs (by omega) hy hcy.1 htj hQ hQs
-      obtain ⟨B', hB', hBr', _⟩ := hsup v (by rw [AC.declaredSupportVotes, hpay]; exact hv)
-      rwa [hac.localRun.coherent.1 ((AC.frameIn_of_callAt hrp hpi hci').2 hB)
-        ((AC.frameIn_of_callAt hr hy hcy'.1).2 hB') (hBr.trans hBr'.symm)]
+    · exact (not_lt.mpr hdeadline.ge hearly).elim
     · have hframe := Outcome.frame_of_call hp.run hpi hci
       have hBt : B ∈ (tr.state p i).fg.tree := by rw [hframe] at hB; exact hB.1
       have hpre := hp.run.upTo (hp.run.time_nonneg i)

@@ -52,13 +52,14 @@ private theorem tick_votes (self : Fin sp.n) (A : AC.ACState sp.n)
   rw [AC.acOnTick_emissions_eq, ite_eq_left ⟨hj, ht⟩]
   unfold AC.tryVote
   dsimp only
+  have hlate : ¬ t < sp.ts (sp.slot t) + sp.Δ := not_lt.mpr ht.ge
+  simp only [hlate, false_and, ite_false]
   simp only [hm, ↓reduceIte]
-  split_ifs with h₁ h₂
+  split_ifs with h₁
   · rcases h₁ with h | h | h
     · exact absurd hj h
     · exact absurd h hv
     · exact absurd ht (ne_of_gt h)
-  · exact absurd ht (ne_of_lt h₂.1)
   all_goals simp
 
 /-- The AC calls of a tick, for any node AC: `ac_on_tick`, `ac_proposal`, `ac_to_fg`, and the own
