@@ -426,6 +426,23 @@ private theorem samples_act (L : Family.Local ep p) (d : Duty) :
     | tick t => exact .of_eq (samples_tick L t) rfl
   exact h
 
+/-- Admitting an object never drops a payload observation. -/
+theorem observations_ingest (L : Family.Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) :
+    L.node.ac.observations ⊆ (Family.ingest L o ds).node.ac.observations :=
+  (samples_ingest L o ds).1.1
+
+/-- An AC message never drops a payload observation. -/
+theorem observations_onMessage (L : Family.Local ep p) (m : Message p.n) :
+    L.node.ac.observations ⊆ (Family.transition L
+      (Goldilocks.Node.onMessage L.key L.node L.time m)).node.ac.observations :=
+  (samples_onMessage L m).1
+
+/-- A duty never drops a payload observation. -/
+theorem observations_act (L : Family.Local ep p) (d : Duty) :
+    L.node.ac.observations ⊆ (Family.act L d).1.node.ac.observations :=
+  (samples_act L d).1.1
+
 private theorem act_tick_start (L : Family.Local ep p) (t : Time)
     (s : Nat) (ht : t = 4 * p.ΔAC * s) :
     Family.act L (.tick t) = ({L with
@@ -1046,7 +1063,11 @@ theorem proposed_walk {r : (epbsSystem ep V).Run} {i : Nat} {C : Beacon (Fintype
         C.parent = some w.2.2.head.root ∧
         (C.acPayload.parentPayload = (if w.2.1.status = .full then
           some w.2.2.head.acPayload.bid.digest else none)) ∧
-      L.node.ac.observations ⊆ (Reads.atCut r v (i + 1)).node.ac.observations := by
+      L.node.ac.observations ⊆ (Reads.atCut r v (i + 1)).node.ac.observations ∧
+      ∀ Q : Family.Local ep (pubOf r.1) → Prop, (∀ U d, Q U → Q (Family.act U d).1) →
+        (∀ U o ds, Q U → Q (Family.recordOwn U o ds)) →
+        (∀ U u tx, Q U → Q ((protoOf (epbsFamily ep) r.1).clock U u tx)) →
+        Q (Reads.atCut r v i) → Q L := by
   classical
   let t : Time := 4 * r.1.ΔAC * C.slot
   let v := r.2.key C.proposer
@@ -1164,7 +1185,7 @@ theorem proposed_walk {r : (epbsSystem ep V).Run} {i : Nat} {C : Beacon (Fintype
         (ys ++ q :: xs).length + nd.st.node.ac.tallies.length := List.length_append
     rw [hlen, Nat.add_sub_cancel]
     exact congrArg List.reverse (List.take_left (l₁ := ys ++ q :: xs))
-  refine ⟨L, htime, q, ?_, hq, hk, ?_, ?_, ?_, ?_⟩
+  refine ⟨L, htime, q, ?_, hq, hk, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hts, List.mem_reverse]
     exact List.mem_append_right _ List.mem_cons_self
   · intro q' hq' hk'
@@ -1195,6 +1216,11 @@ theorem proposed_walk {r : (epbsSystem ep V).Run} {i : Nat} {C : Beacon (Fintype
       (fun X : (Proto ep r.1).State => fin.st.node.ac.observations ⊆ X.node.ac.observations)
       _ _ _ _ (fun X o xs _ h => List.Subset.trans h (samples_recordOwn X o xs).1.1)
       (List.Subset.refl _)))
+  · intro Q hact hrec hclock h0
+    have h := ρ.runDuties_invariant Q v [.tick t] pre (fun U d _ hU => hact U d hU)
+      (fun U o ds _ hU => hrec U o ds hU) (hclock _ _ _ h0)
+    rw [ρ.runDuties_cons v pre (.tick t) [], ρ.runDuties_nil] at h
+    exact h
 
 /-- A sample carried through the proposal event is available by that event's time, if
 the availability service recognizes the recorded receipt. -/
@@ -1238,7 +1264,7 @@ theorem proposed_parent_sample (hC : Proposed ep r i C) (hpos : 0 < C.slot)
       ⟨B.root, .pending⟩)
     (hb : ChildBinds B C .full) :
     ∃ τ, (payloadId B, τ) ∈ (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac.observations := by
-  obtain ⟨L, _, q', _, hwalk, _, huniq, hparent, hheader, hobs⟩ := proposed_walk hC hpos
+  obtain ⟨L, _, q', _, hwalk, _, huniq, hparent, hheader, hobs, -⟩ := proposed_walk hC hpos
   have he := huniq q hq hk
   subst q
   have hd := proposer_tally_domain _ _ _ _ hwalk
@@ -1256,7 +1282,7 @@ theorem proposed_domain_sample (hC : Proposed ep r i C) (hpos : 0 < C.slot)
     (hk : q.kind = .proposer) (a : Node) (dom : Node → Prop) (hd : q.walkDomain = some (a, dom))
     (hB : B ∈ q.frame.viableTree q.frame.tree) (hf : dom ⟨B.root, .full⟩) :
     ∃ τ, (payloadId B, τ) ∈ (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac.observations := by
-  obtain ⟨L, _, q', _, hwalk, _, huniq, _, _, hobs⟩ := proposed_walk hC hpos
+  obtain ⟨L, _, q', _, hwalk, _, huniq, _, _, hobs, -⟩ := proposed_walk hC hpos
   have he := huniq q hq hk
   subst q
   have h := proposer_tally_domain _ _ _ _ hwalk

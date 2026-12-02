@@ -6,6 +6,7 @@ public import ConsensusLean.Examples.Shape.Tendermint
 public import ConsensusLean.Init
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally

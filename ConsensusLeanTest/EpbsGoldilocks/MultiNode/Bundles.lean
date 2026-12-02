@@ -11,10 +11,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Econo
 Joint satisfiability of the premises of the economic and availability claims, one bundle per
 claim, and the exact blocking conjunct where a bundle cannot exist.
 
-* `laterProposal_premises_force_avail`: **G5(b), s+2 part, is vacuous.** Validity, `Admissible`,
-  the proposal, the honest proposer's tally, a viable `B` and `dom ⟨B, FULL⟩` already imply
-  `avail (payloadId B) t`, so the premise `¬ avail (payloadId B) t` of
-  `LaterProposalRejectsUnavailableFull` contradicts the others (`laterProposal_premises_unsat`):
+* `laterProposal_premises_force_avail`: **the replaced G5(b) s+2 statement was vacuous.**
+  Validity, `Admissible`, the proposal, the honest proposer's tally, a viable `B` and
+  `dom ⟨B, FULL⟩` already imply `avail (payloadId B) t`, so the premise `¬ avail (payloadId B) t`
+  of that statement contradicts the others (`laterProposal_premises_unsat`):
   FULL in the recorded domain needs the proposer's own sample, `SampleSound` makes it available
   at its receipt and `ServiceR` keeps it available to the proposal time.
 * `g5a_bundle`: the premises of G5(a) (`ConfirmedFullAncestorsAvailable`) hold together in the run
@@ -45,8 +45,8 @@ theorem laterProposal_premises_force_avail (r : (epbsSystem ep V).Run)
   obtain ⟨τ, hτ⟩ := proposed_domain_sample hC (by omega) q hq hk anchor dom hd hB hf
   exact proposal_sample_available hv hC hAdm honest hτ
 
-/-- **G5(b) (s+2) has jointly unsatisfiable premises.** No run, availability, proposal, tally
-and beacon meet every premise of `LaterProposalRejectsUnavailableFull`: the blocking conjunct is
+/-- **The replaced G5(b) (s+2) statement had jointly unsatisfiable premises.** No run,
+availability, proposal, tally and beacon meet every one of them: the blocking conjunct is
 `¬ avail (payloadId B) t` against `dom ⟨B, FULL⟩` (`laterProposal_premises_force_avail`). -/
 theorem laterProposal_premises_unsat : ¬ ∃ (r : (epbsSystem ep V).Run)
     (avail : PayloadId → Time → Prop) (i : Nat) (B C : Beacon (Fintype.card V))

@@ -154,6 +154,8 @@ Before marking an item seen or admitting it to the FG store and AC frame, wait
 for its parent. If the item binds that parent FULL, also wait for the parent's
 exact builder-signed envelope (matching slot, root and payload digest) and local sample.
 Every FULL domain entry, including a childless head or live anchor, needs both as well.
+So every FULL binding in an honest FG store, and every FULL ancestor of the bound
+parent in an honest proposal's frame, comes with that node's own sample of the bound payload.
 A wrong digest is invalid, not a missing dependency.
 Process carried dependencies before the enclosing item. After each object,
 retry newly unblocked items in queue order, including descendants unblocked by

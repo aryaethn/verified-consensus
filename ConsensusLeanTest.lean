@@ -7,6 +7,7 @@ public import ConsensusLeanTest.EpbsGoldilocks.G5Rejection.Counterexample
 public import ConsensusLeanTest.EpbsGoldilocks.G5Rejection.Run
 public import ConsensusLeanTest.EpbsGoldilocks.HeadViability
 public import ConsensusLeanTest.EpbsGoldilocks.InheritanceRejection
+public import ConsensusLeanTest.EpbsGoldilocks.LaterProposalWalk
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Admit
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Bundles
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Eager

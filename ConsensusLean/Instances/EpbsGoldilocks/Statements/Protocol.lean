@@ -273,27 +273,20 @@ def NextProposalFullAvailable : Prop := ∀ r avail,
     C.parent = some B.root → B = AC.beacon (Family.params (Reads.atCut r v i)) q.frame
       ⟨B.root,.pending⟩ → ChildBinds B C .full → avail (payloadId B) t
 
-/-- G5(b), older split: admission of the FULL ancestor to the proposer's domain entails
-a local sample. SampleSound rules out unavailability independently of the score or waiver. -/
+/-- G5(b), later slots: every FULL ancestor, in the honest proposer's frame, of a proposal at
+least two slots later is available at proposal time. Either the walk itself chose FULL, which needs
+the proposer's sample, or a held block binds it FULL, admitted only after such a sample. -/
 def LaterProposalRejectsUnavailableFull : Prop := ∀ r avail,
   (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r → Admissible ep r avail →
   ∀ i (B C : Beacon (Fintype.card V)), Proposed ep r i C → B.slot + 2 ≤ C.slot →
     let v := r.2.key C.proposer
     let t : Time := 4*r.1.ΔAC*C.slot
-    ∀ q ∈ Reads.talliesAt r v i, q.kind = .proposer → ∀ anchor dom,
-    q.walkDomain = some (anchor, dom) →
+    ∀ q ∈ Reads.talliesAt r v i, q.kind = .proposer →
     let Φ := q.frame
-    let h := q.heads
     let full : Node := ⟨B.root,.full⟩
-    r.2.point.HonestAt v t → B ∈ Φ.viableTree Φ.tree →
-    dom full → dom ⟨B.root,.empty⟩ → ¬ Extends Φ full anchor →
-    (∀ (a : HeadVote (Fintype.card V)) o τ, a.slot + 1 = C.slot → τ ≤ t →
-      r.2.point.HonestAt (r.2.key a.signer) t → r.2.releases (r.2.key a.signer) o τ →
-      o.msg = .data (.ac (.head a)) → Wire.authentic o (.head a) → a ∈ h.held) →
-    2*(h.participants.filter (fun k => r.2.key k ∈ r.2.faultyAt t)).card ≤ h.participants.card →
-    (∀ a ∈ h.held, r.2.point.HonestAt (r.2.key a.signer) t → ¬ Extends Φ full a.target) →
-    ¬ avail (payloadId B) t →
-    ¬ Extends Φ full ⟨C.parent.getD ep.genesisRoot,
-      if C.acPayload.parentPayload.isSome then .full else .empty⟩
+    r.2.point.HonestAt v t → B ∈ Φ.tree →
+    Extends Φ full ⟨C.parent.getD ep.genesisRoot,
+      if C.acPayload.parentPayload.isSome then .full else .empty⟩ →
+    avail (payloadId B) t
 
 end Consensus.EpbsGoldilocks

@@ -126,11 +126,10 @@ A finalized root does not imply its own payload status.
 \paragraph{G5(b): NextProposalFullAvailable; LaterProposalRejectsUnavailableFull.}
 At $s+1$, an honest proposal that binds its parent FULL has admitted the exact
 payload to its sampled FULL domain. SampleSound gives availability at the proposal
-time; a sole eligible FULL does not need a PTC tiebreak. At $s+2$ and later,
-on a reached two-way viable split with an uncrossed justified anchor and complete prior
-HEAD view, if at most half the counted signers are faulty and honest signers do not
-support unavailable FULL, the proposer cannot enter unavailable FULL. Admission of
-that FULL ancestor to the proposer's domain already entails a local sample, so
-SampleSound rules out unavailability regardless of the waiver or score tie. This
-claim does not cover partial views, already crossed anchors or
-uniquely viable paths.
+time; a sole eligible FULL does not need a PTC tiebreak. At $s+2$ and later, every
+FULL ancestor, in the honest proposer's frame, of the proposal's parent is available
+at the proposal time. Either the parent is that FULL node itself, which the walk
+enters only inside its FULL domain and so with a ready payload, or a block in the
+frame binds it FULL, which the proposer admitted only after the exact envelope and
+its own sample. SampleSound at receipt and persistence of availability give
+availability without a split, committee or fault-bound hypothesis.
