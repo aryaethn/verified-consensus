@@ -813,6 +813,25 @@ example := ``Consensus.EpbsGoldilocks.WaitingRevealCanonicalFull
 example := ``Consensus.EpbsGoldilocks.WaitingNoReleaseNoCharge
 example := ``Consensus.EpbsGoldilocks.HonestProposerPaid
 
+/-! ## ePBS Goldilocks milestone statements (untrusted milestone layer) -/
+example := ``Consensus.EpbsGoldilocks.ProposerVotersAgree
+example := ``Consensus.EpbsGoldilocks.Batch.HealthyBeacon
+example := ``Consensus.EpbsGoldilocks.Batch.SleepyBeacon
+example := ``Consensus.EpbsGoldilocks.Batch.OptimisticBeacon
+example := ``Consensus.EpbsGoldilocks.Batch.OptimisticBeaconReadyStart
+example := ``Consensus.EpbsGoldilocks.Batch.OptimisticFull
+example := ``Consensus.EpbsGoldilocks.Batch.OptimisticFullReadyStart
+example := ``Consensus.EpbsGoldilocks.Batch.RegularFull
+example := ``Consensus.EpbsGoldilocks.Correct.Laws
+example := ``Consensus.EpbsGoldilocks.Correct.Serves
+example := ``Consensus.EpbsGoldilocks.Correct.ContractAdmissible
+example := ``Consensus.EpbsGoldilocks.Correct.Nested
+example := ``Consensus.EpbsGoldilocks.Correct.FinalMonotone
+example := ``Consensus.EpbsGoldilocks.Correct.NonFraming
+example := ``Consensus.EpbsGoldilocks.Correct.FinalAccountable
+example := ``Consensus.EpbsGoldilocks.Correct.Adequate
+example := ``Consensus.EpbsGoldilocks.Correct.Realizable
+
 /-! ## Continuation (untrusted side property) -/
 
 example := ``Consensus.Continues

@@ -1,6 +1,7 @@
 module  -- shake: keep-all --deprecated_module: ignore
 
 public import ConsensusLeanTest.Blocks.Basic
+public import ConsensusLeanTest.EpbsGoldilocks.AgreeRejection
 public import ConsensusLeanTest.EpbsGoldilocks.CarrierSettlement
 public import ConsensusLeanTest.EpbsGoldilocks.FGCadence
 public import ConsensusLeanTest.EpbsGoldilocks.FiniteModel
