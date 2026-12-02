@@ -307,6 +307,35 @@ theorem envelope_step (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
     · rw [Run.step, Function.update_of_ne hw]
       exact ⟨fun _ hx => hx, fun _ hx => Or.inl hx⟩
 
+/-- Later event cuts still contain the original envelope receipt, rather than a new stamp. -/
+theorem envelope_mono (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid) (v : V)
+    {i j : Nat} (hij : i ≤ j) (hj : j ≤ ρ.events.length) :
+    (Reads.atCut ⟨E, ρ⟩ v i).node.ac.envelopes ⊆ (Reads.atCut ⟨E, ρ⟩ v j).node.ac.envelopes := by
+  induction j with
+  | zero =>
+    have h : i = 0 := by omega
+    subst i
+    exact fun _ hx => hx
+  | succ j ih =>
+    by_cases h : i ≤ j
+    · exact fun _ hx => (envelope_step ρ hv v j hj).1 (ih h (by omega) hx)
+    · have h' : i = j + 1 := by omega
+      subst i
+      exact fun _ hx => hx
+
+/-- A durable receipt can be traced back to the cut at its exact stamp. -/
+theorem envelope_receipt_cut (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid) (v : V)
+    {x : Envelope (Fintype.card V) × Time} {j : Nat} (hj : j ≤ ρ.events.length)
+    (hx : x ∈ (Reads.atCut ⟨E, ρ⟩ v j).node.ac.envelopes) :
+    ∃ i ≤ j, ρ.cutTime i = x.2 ∧ x ∈ (Reads.atCut ⟨E, ρ⟩ v i).node.ac.envelopes := by
+  induction j with
+  | zero => exact (List.not_mem_nil hx).elim
+  | succ j ih =>
+    rcases (envelope_step ρ hv v j hj).2 x hx with hx' | ht
+    · obtain ⟨i, hi, hh⟩ := ih (by omega) hx'
+      exact ⟨i, hi.trans (Nat.le_succ j), hh⟩
+    · exact ⟨j + 1, le_rfl, ht.symm, hx⟩
+
 end Consensus.EpbsGoldilocks
 
 end

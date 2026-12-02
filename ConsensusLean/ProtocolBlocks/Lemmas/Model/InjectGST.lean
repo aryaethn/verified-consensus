@@ -105,12 +105,11 @@ private theorem mem_batch (k : Nat) (v : V) (d : (protoOf F E).Object) :
         (k : Time), d ∈ extra o := by
   rw [gstInjections, Int.toNat_natCast, gstBatch, gstPast_eq, List.mem_flatMap]
 
-/-- A delivered object is either a due release or an addition derived from a due release. -/
-theorem injectGST_source {w : V} {d : (protoOf F E).Object} {t : Time}
-    (hd : (base.injectGST g extra).receives w d t) :
-    g ≤ t ∧ ∃ v o τ, τ ≤ t ∧ (base.injectGST g extra).releases v o τ ∧
-      (d = o ∨ d ∈ extra o) := by
-  obtain ⟨i, hi⟩ := hd
+/-- The source of a delivery is in its wake/tick prefix or an earlier time layer. -/
+theorem injectGST_sourceAt {i : Nat} {w : V} {d : (protoOf F E).Object} {t : Time}
+    (hi : (base.injectGST g extra).events[i]? = some (.deliver w d t)) :
+    g ≤ t ∧ ∃ j < i, ∃ v o τ, τ ≤ t ∧ (base.injectGST g extra).SendsAt v j τ ∧
+      o ∈ (base.injectGST g extra).releasesAt j ∧ (d = o ∨ d ∈ extra o) := by
   rw [base.injectGST_events g extra] at hi
   obtain ⟨k, hk, htk, hl⟩ := base.gst_event_layer g extra (List.mem_of_getElem? hi)
   change t = (k : Time) at htk
@@ -132,7 +131,20 @@ theorem injectGST_source {w : V} {d : (protoOf F E).Object} {t : Time}
   obtain ⟨tail, htail⟩ := base.injectFront_prefix (gstDelay g) (base.gstInjections g extra) hk
   have hjl := (List.getElem?_eq_some_iff.mp hj).1
   obtain ⟨hle, hg⟩ := (due_iff _ _ _).mp hjt
-  refine ⟨hg, e.node, o, e.time, hle, ⟨j, ?_, ?_⟩, hdo⟩
+  have hifront : (base.front (base.injectStages (gstDelay g) (base.gstInjections g extra) k)
+      (k : Time)).length ≤ i := by
+    by_contra hn
+    rw [htail, List.getElem?_append_left (by omega)] at hi
+    have hm := List.mem_of_getElem? hi
+    rw [front_eq, List.mem_append, List.mem_append] at hm
+    rcases hm with (hs | hw) | ht
+    · have hlt := (base.injectStages_time _ _ _ hs).2
+      exact (lt_irrefl _ hlt).elim
+    · obtain ⟨_, _, _, _, he⟩ := (base.mem_wakeEvents _ _).mp hw
+      cases he
+    · obtain ⟨_, _, _, he⟩ := (base.mem_tickEvents _ _).mp ht
+      cases he
+  refine ⟨hg, j, hjl.trans_le hifront, e.node, o, e.time, hle, ?_, ?_, hdo⟩
   · have hs : (base.withEvents (base.front (base.injectStages (gstDelay g)
         (base.gstInjections g extra) k) (k : Time))).SendsAt e.node j e.time := by
       have hj' : (base.withEvents (base.front (base.injectStages (gstDelay g)
@@ -146,6 +158,15 @@ theorem injectGST_source {w : V} {d : (protoOf F E).Object} {t : Time}
   · rw [base.injectGST_withEvents g extra, base.injectGST_events g extra, htail,
       base.releasesAt_append _ _ hjl]
     exact hrel
+
+/-- A delivered object is either a due release or an addition derived from a due release. -/
+theorem injectGST_source {w : V} {d : (protoOf F E).Object} {t : Time}
+    (hd : (base.injectGST g extra).receives w d t) :
+    g ≤ t ∧ ∃ v o τ, τ ≤ t ∧ (base.injectGST g extra).releases v o τ ∧
+      (d = o ∨ d ∈ extra o) := by
+  obtain ⟨i, hi⟩ := hd
+  obtain ⟨hg, j, _, v, o, τ, ht, hs, ho, hd⟩ := base.injectGST_sourceAt g extra hi
+  exact ⟨hg, v, o, τ, ht, ⟨j, hs, ho⟩, hd⟩
 
 /-- Every addition to a delivered release is delivered to that recipient at the same time. -/
 theorem injectGST_receives_extra {w : V} {o d : (protoOf F E).Object} {t : Time}
