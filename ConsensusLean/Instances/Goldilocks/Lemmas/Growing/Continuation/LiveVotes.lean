@@ -424,12 +424,12 @@ theorem seeded_votes_eq_proposal
     rw [hes] at h
     linarith
   refine honest_votes_eq_proposal_of hrun hnc hp hP hPs hc hd hti hPQ hsD hDQ hvot
-    (fun y j ℓy e hy hcy hes hjb => ?_) (fun y j ℓy e hy hcy hes hjb => ?_)
-    (fun y j ℓy e hy hcy hes hjb => ?_) x j e hv hes hjb
+    (fun y j ℓy e hy hcy hes hjb hdeadline => ?_) (fun y j ℓy e hy hcy hes hjb => ?_)
+    (fun y j ℓy e hy hcy hes hjb hdeadline => ?_) x j e hv hes hjb
   · obtain ⟨hfcQ, hflQ⟩ :=
       seeded_voter_facts hS hs hpass hy hcy hes (hvt₁ y j ℓy e hy hcy hes) hjb
     exact suffix_agree_from hrun hnc hS.sync hp hP hPs hc hcall hd hti hPQ hsD hDQ hviab hy hcy
-      hes hib hjb hga hfcQ hflQ
+      hes hdeadline hib hjb hga hfcQ hflQ
   · obtain ⟨hfcQ, hflQ⟩ :=
       seeded_voter_facts hS hs hpass hy hcy hes (hvt₁ y j ℓy e hy hcy hes) hjb
     exact proposal_at_voter_from hrun hnc hS.sync hp hP hPs hc hd hti hPQ hy hcy hes hjb hga
@@ -437,7 +437,7 @@ theorem seeded_votes_eq_proposal
   · obtain ⟨hfcQ, hflQ⟩ :=
       seeded_voter_facts hS hs hpass hy hcy hes (hvt₁ y j ℓy e hy hcy hes) hjb
     exact fun B => old_child_ineligible_from hrun hnc hS.sync hp hP hPs hc hcall hd hti hPQ hDQ
-      hviab hy hcy hes hib hjb hga hfcQ hflQ (B := B)
+      hviab hy hcy hes hdeadline hib hjb hga hfcQ hflQ (B := B)
 
 end Consensus.Goldilocks.Compose.Growing
 

@@ -362,8 +362,7 @@ noncomputable def unlocked (A : ACState sp1.n) (t : Time) : ACState sp1.n :=
 theorem tryVote_cast (A : ACState sp1.n) (t : Time) (hs0 : 0 < sp1.slot t)
     (hj : A.restartTime = ⊥) (hv : A.votedSlot ≠ sp1.slot t)
     (ht : t ≤ sp1.ts (sp1.slot t) + sp1.Δ)
-    (hr : ¬ (t < sp1.ts (sp1.slot t) + sp1.Δ ∧
-      (sp1.slot t = 0 ∨ ¬ voteReady sp1 A Φ₁ (sp1.slot t))))
+    (hr : t < sp1.ts (sp1.slot t) + sp1.Δ → sp1.slot t = 1)
     (hdom : B1 ∈ voteDomain sp1 (unlocked A t) Φ₁ (sp1.slot t))
     (hp : A.mayVote (sp1.slot t) = true) :
     ∃ d, tryVote sp1 v0 A Φ₁ t =
@@ -371,15 +370,29 @@ theorem tryVote_cast (A : ACState sp1.n) (t : Time) (hs0 : 0 < sp1.slot t)
         ⟨v0, sp1.slot t, 1⟩) Φ₁ t,
        [⟨⟨v0, sp1.slot t, 1⟩, { unlocked A t with votedSlot := sp1.slot t }, some d⟩]) := by
   unfold tryVote
+  have hh := getHead_eq (fun _ hB => voteDomain_sub _ _ hB.1) (B1_viable hdom)
+  have hguard : ¬ (t < sp1.ts (sp1.slot t) + sp1.Δ ∧
+      (sp1.slot t = 0 ∨
+        (getHead sp1 (unlocked A t) Φ₁ t
+          (Φ₁.viableTree (voteDomain sp1 (unlocked A t) Φ₁ (sp1.slot t)))
+          (mergedVoteView sp1 A Φ₁ (sp1.slot t)) ((sp1.slot t : Int) - 1)).slot ≠
+          sp1.slot t)) := by
+    rw [hh]
+    rintro ⟨he, hz | hn⟩
+    · omega
+    · exact hn (by simpa only [B1] using (hr he).symm)
   rw [ite_eq_right (fun h => by
       rcases h with h | h | h
       · exact h (joined_bot hj t)
       · exact hv h
-      · exact absurd h (not_lt.2 ht)), ite_eq_right hr]
+      · exact absurd h (not_lt.2 ht))]
   dsimp only
-  have hh := getHead_eq (fun _ hB => voteDomain_sub _ _ hB.1) (B1_viable hdom)
+  rw [ite_eq_left hs0]
+  unfold unlocked at hguard
+  rw [ite_eq_right hguard]
+  dsimp only
   unfold unlocked at hh
-  rw [ite_eq_left hs0, hh]
+  rw [hh]
   simp only [hp, ↓reduceIte]
   exact ⟨_, rfl⟩
 
@@ -398,12 +411,6 @@ def S1 : ACState sp1.n :=
     locks := insert lock1 ∅
     latestConfirmed := 1 }
 
-theorem voteReady_1 (A : ACState sp1.n) : voteReady sp1 A Φ₁ 1 := by
-  refine ⟨⟨B1, B1_mem, rfl, fun x hx => by cases hx⟩, fun B hB hs x hx => ?_⟩
-  rcases hB with rfl | rfl
-  · simp [g] at hs
-  · cases hx
-
 theorem B1_mem_voteDomain {A : ACState sp1.n} {s : Nat}
     (h : B1 ∈ voterBlockTree sp1 A Φ₁ s) : B1 ∈ voteDomain sp1 A Φ₁ s :=
   Or.inl ⟨h, B1, B1_viable h⟩
@@ -416,12 +423,8 @@ theorem r0_eq : ∃ d, r0 = (S1, [⟨vote1, R0, some d⟩]) := by
   unfold r0 acOnBlock
   rw [show blockReceipt sp1 (ACState.initial 0) 4 B1 = Rb from rfl,
     optimisticConfirmation_none (optimisticSelect_none (by rw [slot_4]; rfl))]
-  have hr : ¬ ((4 : Time) < sp1.ts (sp1.slot 4) + sp1.Δ ∧
-      (sp1.slot 4 = 0 ∨ ¬ voteReady sp1 Rb Φ₁ (sp1.slot 4))) := by
-    rw [slot_4]
-    rintro ⟨-, h | h⟩
-    · exact absurd h (by decide)
-    · exact h (voteReady_1 Rb)
+  have hr : (4 : Time) < sp1.ts (sp1.slot 4) + sp1.Δ → sp1.slot 4 = 1 :=
+    fun _ => slot_4
   have hdom : B1 ∈ voteDomain sp1 (unlocked Rb 4) Φ₁ (sp1.slot 4) := by
     rw [slot_4]
     exact B1_mem_voteDomain ⟨B1_mem, Or.inr ⟨B1, B1_mem, rfl, Relation.ReflTransGen.refl⟩⟩
@@ -500,10 +503,9 @@ theorem r1_eq : ∃ d, r1 = (S2, [⟨vote2, R1, some d⟩]) := by
   rw [h0]
   dsimp only
   rw [acOnTick_vote rfl (by rw [slot_9]; decide)]
-  have hr : ¬ ((9 : Time) < sp1.ts (sp1.slot 9) + sp1.Δ ∧
-      (sp1.slot 9 = 0 ∨ ¬ voteReady sp1 S1 Φ₁ (sp1.slot 9))) := by
+  have hr : (9 : Time) < sp1.ts (sp1.slot 9) + sp1.Δ → sp1.slot 9 = 1 := by
     rw [slot_9]
-    rintro ⟨h, -⟩
+    intro h
     exact absurd h (by decide)
   have hdom : B1 ∈ voteDomain sp1 (unlocked S1 9) Φ₁ (sp1.slot 9) := by
     rw [unlocked_S1, slot_9]

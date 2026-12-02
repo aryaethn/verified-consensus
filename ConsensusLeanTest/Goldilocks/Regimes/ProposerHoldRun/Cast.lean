@@ -2,6 +2,9 @@ module
 public import ConsensusLeanTest.Goldilocks.Regimes.ProposerHoldRun.Node
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Setting
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Persist.Vote
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.BestChild
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Walk
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Views
 import all ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import all ConsensusLean.Lemmas.Model.Retain
 import all ConsensusLean.Lemmas.Model.Canonical.Inject
@@ -13,7 +16,7 @@ import all ConsensusLean.Instances.Goldilocks.Lemmas.Healing.AC.Setting
 Each of the honest nodes `2, 3, 4` of the retained run receives the forged twin at `13`, before
 key `1`'s batch (held back until `14`). Its tree holds nothing else of a slot `≥ 1`
 (`tree_twin`), so it accepts the twin's block (or holds it already) and votes on it at once: the
-twin is a ready proposal of slot `1` and `13 < t_1 + Δ = 15` (`twin_vote`). One vote per slot
+walk selects a slot-`1` twin and `13 < t_1 + Δ = 15` (`twin_vote`). One vote per slot
 then puts every honest slot-`1` vote at a time `≤ 13` (`vote_time`), where the voter's tree is
 genesis and the twin's block: every honest vote of a slot `≤ 1` has the head genesis or the
 twin's block (`vote_head`). -/
@@ -239,16 +242,21 @@ theorem rt_optimistic (A : ACState sp.n) (Φ : Frm sp.n FGP) (t : Time) :
 theorem rt_blockReceipt (A : ACState sp.n) (t : Time) (B : Blk sp.n FGP) :
     (blockReceipt sp A t B).restartTime = A.restartTime := rfl
 
-/-- `try_vote` on a receipt by `t_s + Δ` of a joined node that has not voted in slot `s > 0` and
-holds a ready proposal of slot `s` casts a vote of slot `s`. -/
+/-- A joined permitted voter casts when its unlocked walk reaches a current-slot block. -/
 theorem tryVote_ready (x : Fin sp.n) {A : ACState sp.n} (Φ : Frm sp.n FGP) {t : Time}
     (hp : A.mayVote (sp.slot t) = true)
     (hj : joined sp A t) (hv : A.votedSlot ≠ sp.slot t) (ht : t ≤ sp.ts (sp.slot t) + sp.Δ)
-    (hs : 0 < sp.slot t) (hr : voteReady sp A Φ (sp.slot t)) :
+    (hs : 0 < sp.slot t)
+    (hr : (getHead sp
+      { A with locks := (unlock sp A.locks Φ t ((sp.slot t : Int) - 1)
+          (mergedVoteView sp A Φ (sp.slot t))) } Φ t
+      (Φ.viableTree (voteDomain sp A Φ (sp.slot t)))
+      (mergedVoteView sp A Φ (sp.slot t)) ((sp.slot t : Int) - 1)).slot = sp.slot t) :
     ∃ e ∈ (tryVote sp x A Φ t).2, e.msg.slot = sp.slot t := by
   rcases vs_tryVote x A Φ t hp with h | h
   · exfalso
     unfold tryVote at h; dsimp only at h
+    rw [ite_eq_left hs] at h
     simp only [hp, ite_true] at h
     split_ifs at h with h1 h2
     · rcases h1 with h1 | h1 | h1
@@ -257,7 +265,7 @@ theorem tryVote_ready (x : Fin sp.n) {A : ACState sp.n} (Φ : Frm sp.n FGP) {t :
       · linarith
     · rcases h2.2 with h2 | h2
       · omega
-      · exact h2 hr
+      · exact h2 (by simpa only [voteDomain, voterBlockTree] using hr)
     all_goals simp at h
   · exact h.2
 
@@ -280,8 +288,8 @@ theorem slot_one {t : Time} (h12 : 12 ≤ t) (h13 : t ≤ 13) :
   exact_mod_cast h
 
 /-- **An honest node votes in slot `1` by `13` once it accepts the twin's block by `13`**: at the
-AC block call after the acceptance, it has voted in slot `1` already, or it votes now (the twin's
-block, or its `Σ.F`, is a ready proposal of slot `1`). -/
+AC block call after the acceptance, it has voted in slot `1` already, or it votes now because
+its unlocked walk selects a slot-`1` twin. -/
 theorem accept_vote {y : Fin (Fintype.card (Fin 5))} (hy : y ∈ H S) {k : Nat}
     {X : Blk (({ S with vote := AsChainShape.stock } : Setup).params (pubOf env) one_le_card)}
     (hacc : (tr S).AcceptAt y k X)
@@ -323,32 +331,118 @@ theorem accept_vote {y : Fin (Fintype.card (Fin 5))} (hy : y ∈ H S) {k : Nat}
         (by rw [hAC]; exact hv)).resolve_right
         (by rw [AC.trace_mayVote_stock hac hy (k + 1)]; decide)
     exact ⟨j, e, he, hes, ((rhoc_run (S := S)).time_mono hj.le).trans (ht ▸ hk)⟩
-  -- the frame holds a ready proposal of slot `1`: the twin's block, or `Σ.F`; no slot-`1` block
-  -- of the frame declares a vote
-  have hready : ∀ A, AC.voteReady (({ S with vote := AsChainShape.stock } : Setup).params
-      (pubOf env) one_le_card) A
-      (Node.frame ((tr S).state y (k + 1))) 1 := by
-    intro A
-    obtain ⟨-, htc, hgm, hanc⟩ := Store.accepted_tree _ _ _ _ hreach1
-    have hF := (Store.cache_invariants _ _ _ _ hreach1).1
-    refine ⟨?_, fun B hB hB1 x hx => ?_⟩
-    · by_cases hFg :
-          ((tr S).state y (k + 1)).fg.F.root =
-            (({ S with vote := AsChainShape.stock } : Setup).params
-              (pubOf env) one_le_card).genesisRoot
-      · refine ⟨X, ⟨hXt, ?_⟩, hXs, fun x hx => (List.not_mem_nil (hX1 ▸ hx)).elim⟩
-        rw [htc.1 hF hgm (hFg.trans rfl)]
-        exact hanc X hXt
-      · obtain ⟨hFs, -, hF1, -⟩ := of_twin (tree_twin hy hc13 hF hFg)
-        exact ⟨_, ⟨hF, .refl⟩, hFs, fun x hx => (List.not_mem_nil (hF1 ▸ hx)).elim⟩
-    · by_cases hBg : B.root =
-          (({ S with vote := AsChainShape.stock } : Setup).params
-            (pubOf env) one_le_card).genesisRoot
-      · rw [htc.1 hB.1 hgm (hBg.trans rfl)] at hB1
-        exact absurd hB1 Nat.zero_ne_one
-      · obtain ⟨-, hBv, -⟩ := of_twin (tree_twin hy hc13 hB.1 hBg)
-        rw [hBv] at hx
-        exact absurd hx List.not_mem_nil
+  -- The only non-genesis blocks are slot-1 twins. A maximum-height one is viable,
+  -- and a walk cannot stop at genesis while such a child is eligible.
+  let sp := ({ S with vote := AsChainShape.stock } : Setup).params (pubOf env) one_le_card
+  let st := ((tr S).state y (k + 1)).fg
+  let Φ := Node.frame ((tr S).state y (k + 1))
+  have hg := Store.good hreach1
+  have hgen : sp.toParams.genesisBlock ([], []) ∈ st.tree := hg.genesis
+  have hslot (B) (hB : B ∈ st.tree) : B = sp.toParams.genesisBlock ([], []) ∨ B.slot = 1 := by
+    by_cases hr : B.root = sp.genesisRoot
+    · exact Or.inl ((Store.accepted_tree _ _ _ _ hreach1).2.1.1 hB hgen hr)
+    · exact Or.inr (of_twin (tree_twin hy hc13 hB hr)).1
+  have hparent (B) (hB : B ∈ st.tree) (hs : B.slot = 1) :
+      B.parent = some sp.genesisRoot := by
+    have hn : B.root ≠ sp.genesisRoot := by
+      intro hr
+      have he := (Store.accepted_tree _ _ _ _ hreach1).2.1.1 hB hgen hr
+      have := congrArg Block.slot he
+      change B.slot = 0 at this
+      omega
+    have hh := congrArg Header.parent (headerOf_of_twin (tree_twin hy hc13 hB hn))
+    cases he : B.parent with
+    | none =>
+      have heq := hg.parent_none B hB he
+      have := congrArg Block.slot heq
+      change B.slot = 0 at this
+      omega
+    | some r =>
+      have hr : r = sp.genesisRoot := by
+        by_contra hr
+        simp only [headerOf_eq, hdr, he, parentRef_eq] at hh
+        split_ifs at hh with hg
+        · exact hr hg
+      simp only [hr]
+  have hstate (B) (hB : B ∈ st.tree) :
+      (st.σ B.root).h = 1 ∧ (st.σ B.root).F = sp.genesisRoot := by
+    rcases hslot B hB with rfl | hs
+    · change (st.σ sp.genesisRoot).h = 1 ∧ (st.σ sp.genesisRoot).F = sp.genesisRoot
+      rw [hreach1.σ_genesis]; exact ⟨rfl, rfl⟩
+    have hn : B.root ≠ sp.genesisRoot := by
+      intro hr
+      have he := (Store.accepted_tree _ _ _ _ hreach1).2.1.1 hB hgen hr
+      have := congrArg Block.slot he
+      change B.slot = 0 at this
+      omega
+    have hi := congrArg Header.info (headerOf_of_twin (tree_twin hy hc13 hB hn))
+    have hatts : B.fgPayload = [] := by
+      simp only [headerOf_eq, encodeInfo, hdr, Prod.mk.injEq] at hi
+      exact List.map_eq_nil_iff.mp hi.1
+    obtain ⟨-, -, -, hσ⟩ := hreach1.step_σ hB (hparent B hB hs)
+    rw [hreach1.σ_genesis] at hσ
+    have htrans : sp.toParams.fg.stateTransition (FG.ChainState.init sp.toParams.fg)
+        B.fgView = some { FG.ChainState.init sp.toParams.fg with s := 1, L := B.root } := by
+      have hempty (gp : FG.FGParams) (hq : 0 < gp.q) (r : Nat) (p : Fin gp.n) :
+          gp.stateTransition (FG.ChainState.init gp) ⟨r, 1, p, []⟩ =
+            some { FG.ChainState.init gp with s := 1, L := r } := by
+        simp [FG.FGParams.stateTransition, FG.ChainState.init, FG.FGParams.heightEvents,
+          FG.FGParams.finalizePrune, FG.FGParams.bestFinal, FG.FGParams.justifies,
+          FG.FGParams.timesOut, Nat.not_le.mpr hq]
+      have hb : B.fgView = ⟨B.root, 1, B.proposer, []⟩ := by
+        dsimp only [Block.fgView]; rw [hs, hatts]
+      rw [hb]
+      exact hempty _ (by change 0 < (2 * 5 + 2) / 3; decide) _ _
+    have he := Option.some.inj (hσ.symm.trans htrans)
+    exact ⟨congrArg FG.ChainState.h he, congrArg FG.ChainState.F he⟩
+  have hmax : st.hmax = 1 := by
+    obtain ⟨W, hW, hWh⟩ := hg.hmax_eq
+    exact hWh.symm.trans (hstate W hW).1
+  have hFg : st.F = sp.toParams.genesisBlock ([], []) := by
+    obtain ⟨B, hB, hBF⟩ := hg.F_fin
+    exact (Store.accepted_tree _ _ _ _ hreach1).2.1.1 hg.F_mem hgen
+      (hBF.symm.trans (hstate B hB).2)
+  have hFW : st.Anc st.F X := by
+    rw [hFg]; exact (Store.accepted_tree _ _ _ _ hreach1).2.2.2 X hXt
+  have hWv : X ∈ Φ.viableHeads :=
+    ⟨hXt, hFW, Or.inl (hmax.trans (hstate X hXt).1.symm).le⟩
+  have hXtree : X ∈ Φ.tree := ⟨hXt, hFW⟩
+  have hFX : Φ.Anc Φ.F X := Anc.restrict .refl hFW
+  have hXviable : X ∈ Φ.viableTree Φ.tree :=
+    ⟨hXtree, hFX, X, hXtree, hWv, .refl⟩
+  have hready (A : AC.ACState sp.n) :
+      (AC.getHead sp A Φ ((tr S).time (k + 1))
+        (Φ.viableTree (AC.voteDomain sp A Φ 1))
+        (AC.mergedVoteView sp A Φ 1) 0).slot = 1 := by
+    have hdom : AC.voteDomain sp A Φ 1 = Φ.tree := by
+      have hv : AC.voterBlockTree sp A Φ 1 = Φ.tree := by
+        ext B
+        refine ⟨And.left, fun hB => ⟨hB, Or.inr ?_⟩⟩
+        rcases hslot B hB.1 with hBg | hBs
+        · exact ⟨X, hXtree, hXs, by rw [hBg, ← hFg]; exact hFX⟩
+        · exact ⟨B, hB, hBs, .refl⟩
+      have hn : (Φ.viableTree (AC.voterBlockTree sp A Φ 1)).Nonempty := by
+        rw [hv]; exact ⟨X, hXviable⟩
+      rw [AC.voteDomain_eq_of_viable hn, hv]
+    rw [hdom]
+    have hΦ := Store.frame_realization _ _ _ _ hreach1
+    have hv := AC.getHead_mem_of_finalized_mem hΦ.rooted.1
+      (T := Φ.viableTree Φ.tree) (fun _ h => h.1) A ((tr S).time (k + 1))
+      (AC.mergedVoteView sp A Φ 1) 0
+    rcases hslot _ hv.1 with hg0 | hs
+    · exfalso
+      have hs := AC.ghost_stopped hΦ.coherent (T := Φ.viableTree Φ.tree)
+        (sc := AC.headScore sp Φ (AC.mergedVoteView sp A Φ 1) 0)
+        (el := AC.headEligible sp Φ ((tr S).time (k + 1)) (AC.mergedVoteView sp A Φ 1) 0)
+        (fun B hB => hB.1) (hΦ.finite.subset (fun B hB => hB.1))
+        (Set.ncard_le_ncard (fun B hB => hB.1) hΦ.finite)
+        (AC.getAnchor sp A Φ ((tr S).time (k + 1)))
+      apply hs
+      apply AC.exists_isBest hΦ (fun B hB => hB.1.1)
+      refine ⟨X, hXviable, ?_, Or.inr (Or.inl (hXs.trans hs1.symm))⟩
+      rw [← AC.getHead_eq_ghost]
+      exact (hparent X hXt hXs).trans (congrArg (fun B => some B.root) hg0).symm
+    · exact hs
   have hrt : ((tr S).state y (k + 1)).ac.restartTime = ⊥ := by
     rw [← hAC]
     rcases AC.restartTime_stateU hac.toU (fun _ => AC.voteStart_initial _) hy (k + 1) with

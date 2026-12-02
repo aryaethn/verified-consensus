@@ -187,6 +187,53 @@ theorem early_cast_opponents_counterexample :
   rw [hv]
   exact early_opponents_differ
 
+/-- A proposal in the frame is not enough: when it is not viable, the early call keeps
+the original locks, even though its temporary unlock would drop an expired lock. -/
+theorem early_reject_nonviable_proposal_keeps_locks :
+    let Ψ : Frm sp.n Unit := { Φ with viableHeads := ∅ }
+    let l : Lock := ⟨X.root, 1, false, 1⟩
+    let A : ACState sp.n := { voter with locks := {l} }
+    P ∈ Ψ.tree ∧
+      (∀ dom, P ∉ Ψ.viableTree dom) ∧
+      unlock sp A.locks Ψ 8 1 (mergedVoteView sp A Ψ 2) = ∅ ∧
+      tryVote sp 1 A Ψ 8 = (A, []) ∧ A.locks = {l} := by
+  dsimp only
+  generalize hΨ : ({ Φ with viableHeads := ∅ } : Frm sp.n Unit) = Ψ
+  generalize hl : (⟨X.root, 1, false, 1⟩ : Lock) = l
+  generalize hA : ({ voter with locks := {l} } : ACState sp.n) = A
+  have hlocks : A.locks = {l} := by rw [← hA]
+  rw [← hlocks]
+  have hlive : liveLocks sp A.locks Ψ 8 = ∅ := by
+    ext l'
+    simp [liveLocks, ← hA, ← hl, Lock.LiveAt, show sp.slot 8 = 2 from by decide]
+  have hunlock : unlock sp A.locks Ψ 8 1 (mergedVoteView sp A Ψ 2) = ∅ := by
+    ext l'
+    simp [unlock, hlive]
+  have htree (dom : Set (Blk sp.n Unit)) : Ψ.viableTree dom = ∅ := by
+    ext B
+    simp [Frame.viableTree, ← hΨ]
+  have hanchor : getAnchor sp { A with locks := ∅ } Ψ 8 = g := by
+    unfold getAnchor highestLiveLock
+    rw [show liveLockBlocks sp ∅ Ψ 8 = ∅ by
+      ext B; simp [liveLockBlocks, liveLocks], deepest_empty]
+    rw [← hΨ]
+    rfl
+  have hwalk (sc : Blk sp.n Unit → Nat) (el : Blk sp.n Unit → Prop) :
+      ∀ fuel, ghost sp ∅ sc el fuel g = g := by
+    intro fuel
+    cases fuel <;> simp [ghost, IsBest]
+  refine ⟨by simp [Φ, tree], fun dom => by rw [htree]; simp, hunlock, ?_, ?_⟩
+  swap
+  · rfl
+  unfold tryVote
+  rw [show sp.slot 8 = 2 from by decide, ite_eq_right (by
+    simp only [← hA, joined, voter, blockReceipt, ACState.initial]
+    decide)]
+  norm_num only
+  simp only [↓reduceIte]
+  rw [hunlock, htree, getHead, hanchor, hwalk,
+    ite_eq_left ⟨by decide, Or.inr (by decide)⟩]
+
 end Consensus.Goldilocks.AC.Test.EarlyProposal
 
 end

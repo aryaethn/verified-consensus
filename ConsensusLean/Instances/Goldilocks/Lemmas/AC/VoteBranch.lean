@@ -10,11 +10,12 @@ public section
 /-! # Goldilocks AC: the vote branch of `try_vote`
 
 Past its guard (joined, `voted_slot ≠ slot(t)`, by the slot's vote deadline `t_s + Δ`, and at the
-deadline or with a ready slot `s > 0`), `try_vote` takes its vote branch whether or not the node
-may vote in `s`: it unlocks (for `s > 0`; at `s = 0` it keeps the locks) and sets
-`voted_slot ← s`, which is its read point. Only the emission and the own vote's admission and
-optimistic check are gated by the vote permission (`tryVoteWithM_branch`). A call reaches
-`try_vote` from its unlock input (`callInputM`): a tick at `t_s + Δ`, a message or a block.
+deadline or with an unlocked walk head of slot `s > 0`), `try_vote` takes its vote branch
+whether or not the node may vote in `s`: it unlocks (for `s > 0`; at `s = 0` it keeps the locks)
+and sets `voted_slot ← s`, which is its read point. Only the emission and the own vote's
+admission and optimistic check are gated by the vote permission (`tryVoteWithM_branch`).
+A call reaches `try_vote` from its unlock input (`callInputM`): a tick at `t_s + Δ`,
+a message or a block.
 
 * `VoteBranchAt tr y j ℓ R`: call `j` of `y` reaches `try_vote`, passes its guard, and emits a
   vote read at `R` or leaves `R`;
@@ -34,9 +35,9 @@ variable {wm : WriteMode} {FGP : Type} {sp : ACParams}
 /-- **Call `j` of `y` (label `ℓ`) takes the vote branch of `try_vote`, with read point `R`.** The
 call reaches `try_vote` (a tick at the slot's vote deadline `t_s + Δ`, a message or a block); the
 guard of `try_vote` passes there, as `try_vote` reads it (joined, `voted_slot ≠ s`, by `t_s + Δ`,
-and at `t_s + Δ` or with a ready slot `s > 0`; the receipt before `try_vote` keeps the restart time
-and `voted_slot`, so they are read at the state before the call, and `vote_ready` reads only the
-pools, so it is read at `R`, which has the pools of `try_vote`'s input); and the call emits a vote
+and at `t_s + Δ` or with an unlocked walk head of slot `s > 0`; the receipt before `try_vote`
+keeps the restart time and `voted_slot`, so they are read at the state before the call);
+and the call emits a vote
 read at `R`, or emits nothing and leaves `R`. -/
 def VoteBranchAt (tr : GTrace sp FGP) (y : Fin sp.n) (j : Nat)
     (ℓ : ACLabel (goldilocksAC sp FGP)) (R : ACState sp.n) : Prop :=

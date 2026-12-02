@@ -566,8 +566,8 @@ theorem proposal_viable_at_cast_primed_at'
   obtain ⟨hPy, hroot, hv⟩ := proposal_viable_at_call_with_early_at
     (hframe.mono hts le_rfl) hrun hnc hsvc hf hnr (hm.trans hts) le_rfl hpb
     hz hdes hP hPs hy hc.1 hpT hhigh (fun hearly => by
-      obtain ⟨⟨Q, hQ, hQs, _⟩, -⟩ :=
-        AC.cast_readyU hri.localRun.toU hy hci (by rw [hes]; exact hearly)
+      obtain ⟨Q, hQ, hQs, _⟩ :=
+        AC.cast_proposalU hri.localRun.toU hy hci (by rw [hes]; exact hearly)
       rw [hes] at hQs
       exact proposal_frame_unique_at hrun hnc hz hdes hP hPs hp0 hy hc.1
         hhigh hQ hQs ▸ hQ)

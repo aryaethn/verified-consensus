@@ -214,6 +214,7 @@ theorem suffix_agree_from {ini} (hrun : Growing.GoldilocksRun proposer dg H tr i
     {y : Fin sp.n} {j : Nat} (hy : y ∈ H (tr.time j))
     {ℓy : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
     (hcy : AC.CastAt tr.projAC y j ℓy e) (hes : e.msg.slot = s)
+    (hdeadline : tr.time j = sp.ts s + sp.Δ)
     (hib : tr.time i ≤ b) (hjb : tr.time j ≤ b) (hs : a + κ ≤ sp.ts ((s : Int) - 1))
     (hfcQ : Anc (tr.HonestBlocksAt H) ℓy.frame.F d.head)
     (hflQ : ∀ B ∈ (tr.state y j).fg.tree, Anc (tr.HonestBlocksAt H) d.head B →
@@ -237,7 +238,7 @@ theorem suffix_agree_from {ini} (hrun : Growing.GoldilocksRun proposer dg H tr i
   have hXU := mem_upTo_of_frame hrun hpj hij hc (Compose.mem_of_anc_left hDX
     (Compose.mem_of_anc_left hsD (acProposal_start_anc_head (frameIn_at hrun hnc hpi hc).1 hd).1))
   exact Compose.suffix_agree_of (hrun.upTo h0) (hnc.upTo _) hsv hpj hP' hPs hc' hcall hd' hti hPQ
-    hsD hDQ hviab hy hcy' hes (le_min hib hij) (le_min hjb le_rfl) hflQ' X hDX hXQ
+    hsD hDQ hviab hy hcy' hes hdeadline (le_min hib hij) (le_min hjb le_rfl) hflQ' X hDX hXQ
     (RunTrace.anc_upTo_of_right hrun.toLocalRun hnc h0 hXU hanc)
 
 /-- **The suffix** under growing faults (the form from `a = κ = 0`, with the old origins): at
@@ -260,6 +261,7 @@ theorem suffix_agree_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini
     {y : Fin sp.n} {j : Nat} (hy : y ∈ H (tr.time j))
     {ℓy : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
     (hcy : AC.CastAt tr.projAC y j ℓy e) (hes : e.msg.slot = s)
+    (hdeadline : tr.time j = sp.ts s + sp.Δ)
     (hib : tr.time i ≤ b) (hjb : tr.time j ≤ b)
     {K : AC.CommitteeDict sp.n} (hKB : CommitteeFacts tr H K)
     (hBK : CommitteeBoundsFrom tr H K 0 b) :
@@ -278,7 +280,7 @@ theorem suffix_agree_at {ini} (hrun : Growing.GoldilocksRun proposer dg H tr ini
   obtain ⟨hs0, hfcQ, hflQ⟩ := genesis_voter_facts hrun hnc hsync hB hinv hp hP hPs hc hcall hd
     hti hPQ hy hcy hes hib hjb hKB hBK
   exact suffix_agree_from hrun hnc (hsync.toFrom hrun) hp hP hPs hc hcall hd hti hPQ hsD hDQ hviab
-    hy hcy hes hib hjb (genesis_start hs0) hfcQ hflQ
+    hy hcy hes hdeadline hib hjb (genesis_start hs0) hfcQ hflQ
 
 /-- **No old child of `Q` is eligible at the voter** under growing faults, under the service from
 `a` with its catch-up before `a + κ ≤ t_{s−1}`, given that the voter's `F` is below `Q` and
@@ -299,6 +301,7 @@ theorem old_child_ineligible_from {ini} (hrun : Growing.GoldilocksRun proposer d
     {y : Fin sp.n} {j : Nat} (hy : y ∈ H (tr.time j))
     {ℓy : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
     (hcy : AC.CastAt tr.projAC y j ℓy e) (hes : e.msg.slot = s)
+    (hdeadline : tr.time j = sp.ts s + sp.Δ)
     (hib : tr.time i ≤ b) (hjb : tr.time j ≤ b) (hs : a + κ ≤ sp.ts ((s : Int) - 1))
     (hfcQ : Anc (tr.HonestBlocksAt H) ℓy.frame.F d.head)
     (hflQ : ∀ B ∈ (tr.state y j).fg.tree, Anc (tr.HonestBlocksAt H) d.head B →
@@ -311,8 +314,8 @@ theorem old_child_ineligible_from {ini} (hrun : Growing.GoldilocksRun proposer d
   obtain ⟨h0, hij, hpj, hP', hc', hd', hcy', hsv, hfcQ', hflQ'⟩ :=
     suffix_lift_from hrun hnc hsync hp hP hPs hc hd hti hy hcy hes hs hfcQ hflQ
   exact Compose.old_child_ineligible_of (hrun.upTo h0) (hnc.upTo _) hpj hP' hPs hc' hcall
-    hd' hti hPQ hDQ hviab hy hcy' hes hsv (le_min hib hij) (le_min hjb le_rfl) hfcQ' hflQ' hBv
-    hBQ hBs
+    hd' hti hPQ hDQ hviab hy hcy' hes hsv hdeadline (le_min hib hij) (le_min hjb le_rfl)
+    hfcQ' hflQ' hBv hBQ hBs
 
 /-- **No old child of `Q` is eligible at the voter** under growing faults (the form from
 `a = κ = 0`, with the old origins; the proposer honest at `t_s + Δ`, the voter at its vote). -/
@@ -331,6 +334,7 @@ theorem old_child_ineligible_at {ini} (hrun : Growing.GoldilocksRun proposer dg 
     {y : Fin sp.n} {j : Nat} (hy : y ∈ H (tr.time j))
     {ℓy : ACLabel (goldilocksNode sp)} {e : AC.Em sp (List (FG.Att sp.n))}
     (hcy : AC.CastAt tr.projAC y j ℓy e) (hes : e.msg.slot = s)
+    (hdeadline : tr.time j = sp.ts s + sp.Δ)
     (hib : tr.time i ≤ b) (hjb : tr.time j ≤ b) {B : AC.Blk sp.n (List (FG.Att sp.n))}
     (hBv : B ∈ ℓy.frame.viableTree (AC.voterBlockTree sp e.readPoint ℓy.frame s))
     (hBQ : B.parent = some d.head.root) (hBs : B.slot < s)
@@ -341,7 +345,7 @@ theorem old_child_ineligible_at {ini} (hrun : Growing.GoldilocksRun proposer dg 
   obtain ⟨hs0, hfcQ, hflQ⟩ := genesis_voter_facts hrun hnc hsync hB hinv hp hP hPs hc hcall hd
     hti hPQ hy hcy hes hib hjb hKB hBK
   exact old_child_ineligible_from hrun hnc (hsync.toFrom hrun) hp hP hPs hc hcall hd hti hPQ hDQ
-    hviab hy hcy hes hib hjb (genesis_start hs0) hfcQ hflQ hBv hBQ hBs
+    hviab hy hcy hes hdeadline hib hjb (genesis_start hs0) hfcQ hflQ hBv hBQ hBs
 
 /-- **`P` is in the voter's viable voter block tree** under growing faults, under the service from
 `a` with its catch-up before `a + κ ≤ t_{s−1}`, given that the voter's `F` is below `Q` and

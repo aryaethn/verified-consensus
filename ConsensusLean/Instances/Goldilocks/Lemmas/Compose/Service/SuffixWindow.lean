@@ -163,8 +163,8 @@ theorem vote_viable_of {ini} (hrun : GoldilocksRun proposer dg H tr ini) (hnc : 
   · exact Or.inl hh
   · exact Or.inr ⟨by omega, Or.inr hJB⟩
 
-/-- **The voter holds the proposal**: an early vote is ready, with a block of slot `s` in its
-frame (`AC.cast_proposalU`), which is `P` (`eq_of_slot`); a vote at `t_s + Δ` follows the relay of
+/-- **The voter holds the proposal**: an early vote names a slot-`s` block of its frame
+(`AC.cast_proposalU`), which is `P` (`eq_of_slot`); a vote at `t_s + Δ` follows the relay of
 `P`, accepted by its proposer at `t_s`, to the voter (restarted at or before `t_{s−1}`), when `P`
 extends the voter's `Σ.F`. -/
 private theorem voter_holds_proposal_before {ini} (hrun : GoldilocksRun proposer dg H tr ini)

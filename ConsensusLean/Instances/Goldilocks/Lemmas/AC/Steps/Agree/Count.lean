@@ -12,17 +12,17 @@ public section
 /-! # Goldilocks AC: an honest voter counts every vote an honest proposal declares
 
 For an honest proposer `p` of slot `s + 1` proposing at `t_{s+1}` and an honest voter `y`
-casting its slot-`(s+1)` vote, under `Sync[t_s, t_{s+1}]`: every vote of `p`'s slot-`s` pool
+casting its slot-`(s+1)` vote at the deadline, under `Sync[t_s, t_{s+1}]`: every vote of `p`'s
+slot-`s` pool
 (the declared head votes of the proposal) should be counted at the vote's read point
 (`ShouldCountDeclaredVote`: `y` holds it, or two distinct votes of its validator). This is the
 exact-or-pair condition at the cast that the merged view needs to reproduce the proposal's view.
 
-* an **early** vote (before `t_{s+1} + Δ`) is ready, so it counts every declared vote of the
-  slot's proposals (`voteReady`, `AllDeclaredVotesCounted`);
-* a vote at **`t_{s+1} + Δ`**: the proposer admitted each such vote at a time in
-  `[t_s, t_{s+1}]` and forwarded it, so `Sync` delivers it to `y` strictly before the vote, and
-  admission leaves it, or a pair of its validator, in `y`'s pool (`sync_forwardU`); pools only
-  grow up to the read point.
+The proposer admitted each such vote at a time in `[t_s, t_{s+1}]` and forwarded it, so
+`Sync` delivers it to `y` strictly before the deadline vote, and admission leaves it, or a pair
+of its validator, in `y`'s pool (`sync_forwardU`); pools only grow up to the read point.
+Early casts instead select a current-slot head by construction and need not count every
+declared vote.
 
 `count_declared_of_syncU`, and the service-window form
 `count_declared_of_window_beforeU`. -/

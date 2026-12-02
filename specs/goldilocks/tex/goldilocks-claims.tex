@@ -1108,7 +1108,7 @@ $\mathsf{Sync}[t_s,t_{s+1}]$ and unforgeable signatures, for an honest joined
 proposer of slot $s+1$ and an honest joined voter that holds its proposal, if
 the proposer's frame at $t_{s+1}$ and the voter's frame hold the same blocks of
 slot at most~$s$, the following holds.
-For every block of slot at most $s$ in the proposer's frame, the voter's opponents are a subset of the proposer's. If the voter casts strictly before $t_{s+1}+\Delta$ its head is the root of the honest slot-$(s+1)$ proposal carrying the proposer's payload. If it casts at $t_{s+1}+\Delta$ the opponents sets are equal for every such block.}
+For every block of slot at most $s$ in the proposer's frame, the voter's opponents are a subset of the proposer's. If the voter casts strictly before $t_{s+1}+\Delta$ its head is the root of the slot-$(s+1)$ block of its frame that carries the proposer's payload. If it casts at $t_{s+1}+\Delta$ the opponents sets are equal for every such block.}
 {A0.1, A0.3, A0.8}{AC \S Node actions ``Why the proposer and the voters agree on
 the unlocking''~(29eb7209).}{M.}
 

@@ -108,15 +108,20 @@ theorem restartAt_1 : trJR.RestartAt v0 1 := ⟨ℓ1, trJR_callAt rfl, rfl⟩
 
 /-- Before `t_1 + Δ` and with no slot-`1` proposal in the genesis frame, `try_vote` waits. -/
 theorem tryVote_4 (A : ACState sp1.n) : tryVote sp1 v0 A Φ₀ 4 = (A, []) := by
-  have hr : ¬ voteReady sp1 A Φ₀ 1 := by
-    rintro ⟨⟨B, hB, hs, -⟩, -⟩
-    rw [Set.mem_singleton_iff.mp hB] at hs
-    simp [g] at hs
+  have hr (A' : ACState sp1.n) (V : View sp1.n) :
+      (getHead sp1 A' Φ₀ 4 (Φ₀.viableTree (voteDomain sp1 A' Φ₀ 1)) V 0).slot ≠ 1 := by
+    have hm := getHead_mem_of_finalized_mem frameOK_Φ₀.rooted.1
+      (T := Φ₀.viableTree (voteDomain sp1 A' Φ₀ 1))
+      (by rintro B ⟨hB, -⟩; rcases hB with ⟨hB, -⟩ | ⟨hB, -⟩; exacts [hB.1, hB]) A' 4 V 0
+    rw [Set.mem_singleton_iff.mp hm]
+    decide
   unfold tryVote
   dsimp only
   rw [slot_4]
-  split_ifs with h1 h2
-  all_goals first | rfl | exact absurd ⟨by decide, Or.inr hr⟩ h2
+  simp only [show 0 < (1 : Nat) from by decide, ↓reduceIte]
+  split
+  · rfl
+  · rw [ite_eq_left ⟨by decide, Or.inr (hr _ _)⟩]
 
 /-- The optimistic confirmation writes only the locks and the record. -/
 theorem optimisticConfirmation_eq (A : ACState sp1.n) (Ψ : Frm sp1.n Unit) (t : Time) :

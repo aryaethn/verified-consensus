@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Spec.AC.Restart
 public import ConsensusLean.Instances.Goldilocks.AsChainShape
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Block
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.WalkFacts
 @[expose] public section
 
 /-! # Golden cases of declared head votes
@@ -9,9 +10,9 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Block
 A slot-`s` block declares previous-slot head votes, with a support list (the Lean form of the
 support bits). A declaration is not a vote: block receipt and restart stamping pool nothing, a
 block carries no vote object, and a voter counts a declaration only when its pool holds the exact
-vote or two distinct votes of its validator (`ShouldCountDeclaredVote`). An early vote needs every
-declaration of every slot-`s` proposal counted (`voteReady`); at `t_s + Δ` the voter votes and
-omits the rest.
+vote or two distinct votes of its validator (`ShouldCountDeclaredVote`). An early vote requires
+the walked head to be a current-slot block, not all declarations to be backed. These frames
+have no viable head, so they wait until `t_s + Δ`; the voter then casts and omits the rest.
 
 Three validators `v0`, `v1`, `v2`, `Δ = 1`, `t_s = 4s` (so the slot-`1` vote freeze of a slot-`2`
 voter is `t_1 + 3Δ = 7`). Genesis `g` (root `0`), the slot-`1` siblings `X` (root `1`) and `Y`
@@ -26,16 +27,15 @@ state `st f l` holds the slot-`1` votes `f` stamped `5` (before the freeze) and 
   `invalid_support`, `valid_unsigned_pair`, `unsigned_omitted_at_timeout`;
 * no pool insertion or replay: `blockReceipt_admits_nothing`, `message_admits`,
   `acRestart_pools_empty`, `payloadObjs_no_vote`;
-* responsive path: `ready_all_counted`, `early_vote_all_counted`;
-* timeout path: `not_ready_missing`, `no_early_vote_missing`, `timeout_vote_missing`,
+* head-gated path: `no_early_vote_all_counted`;
+* timeout path: `no_early_vote_missing`, `timeout_vote_missing`,
   `missing_omitted`;
 * conflicting frozen evidence: `frozen_conflict_kept`;
 * missing vote: `missing_omitted`, `single_conflict_omitted`;
-* genuine pair: `pair_counts_unsigned`, `pair_ready`;
-* support bits: `support_marked`, `support_unmarked`, `support_unresolved`,
-  `ready_one_resolved`;
+* genuine pair: `pair_counts_unsigned`;
+* support bits: `support_marked`, `support_unmarked`, `support_unresolved`;
 * already-frozen pair: `frozen_pair_kept`;
-* several same-slot proposals: `not_ready_other_proposal`, `no_early_vote_other_proposal`,
+* several same-slot proposals: `no_early_vote_other_proposal`,
   `declared_twice_counts_once`. -/
 
 namespace Consensus.Goldilocks.AC.Test.DeclaredVotes
@@ -110,27 +110,41 @@ theorem guard_st (f l : List (Vote sp3.n)) (t : Time) (ht : t = 8 ∨ t = 9) :
   · simp [st, ACState.initial] at h
   · rw [ts_2] at h; rcases ht with rfl | rfl <;> exact absurd h (by decide)
 
-/-- Not ready at `t_2 = 8`: no vote, nothing changes. -/
+/-- Without a viable head, the walk stays at genesis and the early call changes nothing. -/
 theorem tryVote_wait {f l : List (Vote sp3.n)} {Φ : Frm sp3.n Unit} (self : Fin sp3.n)
-    (hr : ¬ voteReady sp3 (st f l) Φ 2) : tryVote sp3 self (st f l) Φ 8 = (st f l, []) := by
+    (hv : Φ.viableHeads = ∅) (hg : Φ.F = g) :
+    tryVote sp3 self (st f l) Φ 8 = (st f l, []) := by
+  have hL : unlock sp3 (st f l).locks Φ 8 1 (mergedVoteView sp3 (st f l) Φ 2) = ∅ := by
+    ext l; simp [unlock, liveLocks, st, ACState.initial]
+  have htree (S : Set (Blk sp3.n Unit)) : Φ.viableTree S = ∅ := by
+    ext B; simp [Frame.viableTree, hv]
+  have hanc : getAnchor sp3 {st f l with locks := ∅} Φ 8 = g := by
+    unfold getAnchor highestLiveLock
+    rw [show liveLockBlocks sp3 ∅ Φ 8 = ∅ by ext B; simp [liveLockBlocks, liveLocks],
+      deepest_empty]
+    exact hg
+  have hwalk (sc : Blk sp3.n Unit → Nat) (el : Blk sp3.n Unit → Prop) :
+      ∀ n, ghost sp3 ∅ sc el n g = g := by
+    intro n
+    cases n <;> simp [ghost, IsBest]
   unfold tryVote
-  rw [slot_8, ite_eq_right (fun h => absurd h (guard_st f l 8 (Or.inl rfl))),
-    ite_eq_left ⟨by rw [ts_2]; decide, Or.inr hr⟩]
+  rw [slot_8, ite_eq_right (fun h => absurd h (guard_st f l 8 (Or.inl rfl)))]
+  dsimp only
+  norm_num only
+  simp only [↓reduceIte]
+  rw [hL]
+  rw [htree, getHead, hanc, hwalk,
+    ite_eq_left ⟨by decide, Or.inr (by decide)⟩]
 
-/-- Ready at `t_2 = 8`, or at `t_2 + Δ = 9` with no test: the voter casts. -/
+/-- At the deadline the voter casts, regardless of declarations. -/
 theorem tryVote_cast {f l : List (Vote sp3.n)} {Φ : Frm sp3.n Unit} (self : Fin sp3.n) {t : Time}
-    (ht : (t = 8 ∧ voteReady sp3 (st f l) Φ 2) ∨ t = 9) :
+    (ht : t = 9) :
     (tryVote sp3 self (st f l) Φ t).2 ≠ [] := by
-  have hs : sp3.slot t = 2 := by rcases ht with ⟨rfl, -⟩ | rfl <;> decide
-  have h1 := guard_st f l t (by rcases ht with ⟨h, -⟩ | h <;> simp [h])
-  have h2 : ¬ (t < sp3.ts (2 : Nat) + sp3.Δ ∧ ((2 : Nat) = 0 ∨ ¬ voteReady sp3 (st f l) Φ 2)) := by
-    rintro ⟨hlt, h | h⟩
-    · exact absurd h (by decide)
-    · rcases ht with ⟨-, hr⟩ | rfl
-      · exact h hr
-      · rw [ts_2] at hlt; exact absurd hlt (by decide)
+  subst t
   unfold tryVote
-  rw [hs, ite_eq_right (fun h => absurd h h1), ite_eq_right (fun h => absurd h h2)]
+  rw [slot_9, ite_eq_right (fun h => absurd h (guard_st f l 9 (Or.inr rfl)))]
+  simp only [show 0 < (2 : Nat) from by decide, ↓reduceIte]
+  rw [ite_eq_right (by rintro ⟨h, -⟩; exact absurd h (by decide))]
   simp [st, ACState.initial]
 
 /-- The proposals of slot `2` in `frm ps` are those of `ps` (all of slot `2`). -/
@@ -293,40 +307,20 @@ theorem payloadObjs_no_vote :
 /-- The proposal declaring and marking `a` and `b`. -/
 def P : Blk sp3.n Unit := prop 3 ([a, b], [a, b])
 
-/-- `a` and `b` held (after the freeze): ready. -/
-theorem ready_all_counted : voteReady sp3 (st [] [a, b]) (frm [P]) 2 := by
-  refine ⟨⟨P, mem_frm (by simp), rfl, fun x hx => ?_⟩, fun B hB hs x hx => ?_⟩
-  · simp [P, prop, declaredSupportVotes] at hx
-    rcases hx with rfl | rfl <;> exact ⟨X, X_mem _, rfl, le_rfl⟩
-  · have hB' := slot_two hB hs
-    simp only [List.mem_singleton] at hB'; subst hB'
-    simp [P, prop, declaredHeadVotes] at hx
-    rw [shouldCount_st (by rcases hx with rfl | rfl <;> rfl)]
-    left; simpa using hx
-
-/-- So the voter casts at `t_2 = 8`, before `t_2 + Δ`. -/
-theorem early_vote_all_counted : (tryVote sp3 v2 (st [] [a, b]) (frm [P]) 8).2 ≠ [] :=
-  tryVote_cast v2 (Or.inl ⟨rfl, ready_all_counted⟩)
+/-- Even with every declaration backed, an empty viable tree cannot vote early. -/
+theorem no_early_vote_all_counted :
+    tryVote sp3 v2 (st [] [a, b]) (frm [P]) 8 = (st [] [a, b], []) :=
+  tryVote_wait v2 rfl rfl
 
 /-! ## The timeout path and missing votes -/
 
-/-- Nothing of `v1` held: `b` cannot be counted, so not ready. -/
-theorem not_ready_missing : ¬ voteReady sp3 (st [] [a]) (frm [P]) 2 := by
-  rintro ⟨-, h⟩
-  have := h P (mem_frm (by simp)) rfl b (by simp [P, prop, declaredHeadVotes])
-  rw [shouldCount_st rfl] at this
-  rcases this with h | ⟨x, hx, y, hy, hne, -, -⟩
-  · simp [a, b] at h
-  · simp only [Set.mem_ofPred_eq, List.nil_append, List.mem_singleton] at hx hy
-    exact hne (hx.trans hy.symm)
-
-/-- No early vote. -/
+/-- No early vote because the viable frame is empty, not because a declaration is missing. -/
 theorem no_early_vote_missing : tryVote sp3 v2 (st [] [a]) (frm [P]) 8 = (st [] [a], []) :=
-  tryVote_wait v2 not_ready_missing
+  tryVote_wait v2 rfl rfl
 
 /-- At `t_2 + Δ = 9` the voter casts without the test. -/
 theorem timeout_vote_missing : (tryVote sp3 v2 (st [] [a]) (frm [P]) 9).2 ≠ [] :=
-  tryVote_cast v2 (Or.inr rfl)
+  tryVote_cast v2 rfl
 
 /-- And it counts `a` but omits `b`, of which it holds nothing. -/
 theorem missing_omitted :
@@ -371,16 +365,6 @@ theorem pair_counts_unsigned :
     by simp [Pz, prop, declaredHeadVotes],
     (shouldCount_st rfl).2 (Or.inr ⟨b, by simp, b', by simp, by decide, rfl, rfl⟩)⟩), ?_⟩
   simp [st, ACState.pool, z, b, b']
-
-/-- And the pair makes the proposal ready. -/
-theorem pair_ready : voteReady sp3 (st [] [b, b']) (frm [Pz]) 2 := by
-  refine ⟨⟨Pz, mem_frm (by simp), rfl,
-    fun x hx => by simp [Pz, prop, declaredSupportVotes] at hx⟩,
-    fun B hB hs x hx => ?_⟩
-  have hB' := slot_two hB hs
-  simp only [List.mem_singleton] at hB'; subst hB'
-  simp [Pz, prop, declaredHeadVotes] at hx; subst hx
-  exact (shouldCount_st rfl).2 (Or.inr ⟨b, by simp, b', by simp, by decide, rfl, rfl⟩)
 
 /-! ## Support bits -/
 
@@ -436,20 +420,6 @@ theorem support_unresolved :
   · simp [Y, c5] at hr
   · simp [P, prop] at h; rcases h with rfl | rfl <;> simp [c5] at hr
 
-/-- Head readiness of one proposal suffices: `P` is resolved, the other proposal's marked head is
-not, and with every declaration held the voter is ready. -/
-theorem ready_one_resolved : voteReady sp3 (st [] [a, b, c5]) (frm [P, prop 4 ([c5], [c5])]) 2 := by
-  refine ⟨⟨P, mem_frm (by simp), rfl, fun x hx => ?_⟩, fun B hB hs x hx => ?_⟩
-  · simp [P, prop, declaredSupportVotes] at hx
-    rcases hx with rfl | rfl <;> exact ⟨X, X_mem _, rfl, le_rfl⟩
-  · have hB' := slot_two hB hs
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hB'
-    rcases hB' with rfl | rfl <;>
-    · simp [P, prop, declaredHeadVotes] at hx
-      rw [shouldCount_st (by rcases hx with rfl | rfl <;> rfl)]
-      left; simp only [List.nil_append, List.mem_cons, List.not_mem_nil,
-        or_false]; tauto
-
 /-! ## Frozen evidence -/
 
 /-- Conflicting frozen evidence: `b'` is frozen; the proposal declares `b`, held after the
@@ -486,20 +456,11 @@ theorem frozen_pair_kept :
 def Pa : Blk sp3.n Unit := prop 3 ([a], [a])
 def Pb : Blk sp3.n Unit := prop 4 ([b], [b])
 
-/-- `Pa` is resolved and its declaration held, but the other proposal's `b` is not: not ready. -/
-theorem not_ready_other_proposal : ¬ voteReady sp3 (st [] [a]) (frm [Pa, Pb]) 2 := by
-  rintro ⟨-, h⟩
-  have := h Pb (mem_frm (by simp)) rfl b (by simp [Pb, prop, declaredHeadVotes])
-  rw [shouldCount_st rfl] at this
-  rcases this with h | ⟨x, hx, y, hy, hne, -, -⟩
-  · simp [a, b] at h
-  · simp only [Set.mem_ofPred_eq, List.nil_append, List.mem_singleton] at hx hy
-    exact hne (hx.trans hy.symm)
-
-/-- So no early vote, though `Pa` alone would be ready. -/
+/-- No early vote because the viable frame is empty; the other proposal's missing declaration
+is not the reason for waiting. -/
 theorem no_early_vote_other_proposal :
     tryVote sp3 v0 (st [] [a]) (frm [Pa, Pb]) 8 = (st [] [a], []) :=
-  tryVote_wait v0 not_ready_other_proposal
+  tryVote_wait v0 rfl rfl
 
 /-- A vote declared by two proposals counts once: `v0` is not an equivocator of the view. -/
 theorem declared_twice_counts_once :

@@ -20,8 +20,9 @@ every block of both trees, provided the blocks that resolve a support vote at on
 other's tree when they extend its `Φ.F`: the voter's blocks stamped before the vote freeze are in
 `p`'s tree, and the heads of `P`'s support entries are in `y`'s tree. The trees may differ
 otherwise (late faulty blocks, different finalized tips).
-This is A1.1's agreement (`proposer_voters_agree`) for the head score, without its premise
-that the two trees agree up to slot `s`. -/
+This is A1.1's deadline agreement (`proposer_voters_agree`) for the head score, with the
+deadline premise and without its premise that the two trees agree up to slot `s`. Early casts
+instead have opponents inclusion and name a current-slot proposal. -/
 
 namespace Consensus.Goldilocks.AC
 
