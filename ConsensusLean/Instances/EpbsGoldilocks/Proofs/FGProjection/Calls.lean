@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.Family
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Trace
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Cuts
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 
 public section
 
@@ -215,6 +216,162 @@ theorem ingest_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     · simp only [eq_false hau, ↓reduceIte]
       exact .nil _
   · exact .nil _
+
+/-! ### The builder step and the retry -/
+
+theorem release_node (L : Local ep p) : (release L).node = L.node ∧ (release L).key = L.key ∧
+    (release L).time = L.time := by
+  classical
+  unfold release
+  dsimp only
+  split <;> exact ⟨rfl, rfl, rfl⟩
+
+theorem fgState_release (hn : 0 < p.n) (L : Local ep p) :
+    fgState hn (release L) = fgState hn L := by
+  simp only [fgState, (release_node L).1]
+
+theorem key'_release (hn : 0 < p.n) (L : Local ep p) : key' hn (release L) = key' hn L := by
+  unfold key'; rw [(release_node L).2.1]
+
+theorem key'_ingest (hn : 0 < p.n) (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    key' hn (ingest L o ds) = key' hn L := by
+  unfold key'; rw [(Prod.mk.inj (ingest_key_time L o ds)).1]
+
+open Classical in
+/-- The FG calls of `retry k L`: those of each admission it retries, in order. -/
+noncomputable def retryCalls (hn : 0 < p.n) : Nat → Local ep p → List (Label ep p hn)
+  | 0, _ => []
+  | k+1, L => match L.pending.find? (fun (o,_) => decide (¬ missingDependency L o)) with
+    | none => []
+    | some e =>
+      let U : Local ep p := {L with pending := L.pending.erase e}
+      ingestCalls U e.1 e.2 ++ retryCalls hn k (release (ingest U e.1 e.2))
+
+theorem retry_fgChain (hn : 0 < p.n) (k : Nat) (L : Local ep p) :
+    FGChain (key' hn L) (fgState hn L) (retryCalls hn k L) (fgState hn (retry k L)) := by
+  classical
+  induction k generalizing L with
+  | zero => exact .nil _
+  | succ k ih =>
+    unfold retry retryCalls
+    split
+    next h =>
+      simp only [h]
+      exact .nil _
+    next e h =>
+      simp only [h]
+      let U : Local ep p := {L with pending := L.pending.erase e}
+      have h1 := ingest_fgChain hn U e.1 e.2
+      have h2 := ih (release (ingest U e.1 e.2))
+      rw [key'_release, key'_ingest, fgState_release] at h2
+      exact h1.append h2
+
+theorem key'_retry (hn : 0 < p.n) (k : Nat) (L : Local ep p) : key' hn (retry k L) = key' hn L := by
+  classical
+  induction k generalizing L with
+  | zero => rfl
+  | succ k ih =>
+    unfold retry
+    split
+    · rfl
+    · rename_i e _
+      rw [ih, key'_release, key'_ingest]
+      rfl
+
+/-- The FG calls of processing the parts `xs` in turn, each admitted, then the builder step and
+the retry. -/
+noncomputable def foldCalls (hn : 0 < p.n) (ds : List (Item p.n × Nat)) :
+    List (Object p.n) → Local ep p → List (Label ep p hn)
+  | [], _ => []
+  | x :: xs, L =>
+    let v := release (ingest L x ds)
+    ingestCalls L x ds ++ retryCalls hn v.pending.length v ++
+      foldCalls hn ds xs (retry v.pending.length v)
+
+theorem fold_fgChain (hn : 0 < p.n) (ds : List (Item p.n × Nat)) (xs : List (Object p.n))
+    (L : Local ep p) :
+    FGChain (key' hn L) (fgState hn L) (foldCalls hn ds xs L)
+      (fgState hn (xs.foldl (fun u x => let v := release (ingest u x ds)
+        retry v.pending.length v) L)) := by
+  induction xs generalizing L with
+  | nil => exact .nil _
+  | cons x xs ih =>
+    simp only [foldCalls, List.foldl_cons]
+    have h1 := ingest_fgChain hn L x ds
+    have h2 := retry_fgChain hn (release (ingest L x ds)).pending.length (release (ingest L x ds))
+    rw [key'_release, key'_ingest, fgState_release] at h2
+    have h3 := ih (retry (release (ingest L x ds)).pending.length (release (ingest L x ds)))
+    rw [key'_retry, key'_release, key'_ingest] at h3
+    exact (h1.append h2).append h3
+
+/-- The FG calls of `process L o ds`: the parts of `o`, carried ones first. -/
+noncomputable def processCalls (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) : List (Label ep p hn) :=
+  foldCalls hn ds o.parts.reverse L
+
+theorem process_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) :
+    FGChain (key' hn L) (fgState hn L) (processCalls hn L o ds) (fgState hn (process L o ds)) :=
+  fold_fgChain hn ds _ L
+
+open Classical in
+/-- The FG calls of `recordOwn L o ds`: the admission of `o` alone, its retry, and for an own
+envelope the sample (an AC call, no FG call) and its retry. -/
+noncomputable def recordOwnCalls (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) : List (Label ep p hn) :=
+  let v := release (ingest L o ds)
+  let U := retry v.pending.length v
+  ingestCalls L o ds ++ retryCalls hn v.pending.length v ++
+  match o.msg with
+  | .data (.ac (.envelope e)) =>
+    if e.signer = L.key ∧ authentic o (.envelope e) ∧
+        (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id) then
+      let V := transition U (Goldilocks.Node.onMessage U.key U.node U.time
+        (.observation ⟨e.slot,e.root,e.payload⟩))
+      retryCalls hn V.pending.length V
+    else []
+  | _ => []
+
+theorem recordOwn_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) :
+    FGChain (key' hn L) (fgState hn L) (recordOwnCalls hn L o ds)
+      (fgState hn (recordOwn L o ds)) := by
+  classical
+  have h1 := ingest_fgChain hn L o ds
+  have h2 := retry_fgChain hn (release (ingest L o ds)).pending.length (release (ingest L o ds))
+  rw [key'_release, key'_ingest, fgState_release] at h2
+  have h12 := h1.append h2
+  generalize hU : retry (release (ingest L o ds)).pending.length (release (ingest L o ds)) = U
+    at h12
+  have hk : U.key = L.key := by
+    have := congrArg (key' hn) hU
+    rw [key'_retry, key'_release, key'_ingest] at this
+    exact this.symm
+  unfold recordOwn recordOwnCalls
+  simp only [hU]
+  rcases hm : o.msg with i | (m | a | _)
+  · simp only [List.append_nil]; exact h12
+  · cases m with
+    | envelope e =>
+      by_cases hc : e.signer = L.key ∧ authentic o (.envelope e) ∧
+          (∃ B u, (B,u) ∈ (retry (release (ingest L o ds)).pending.length
+            (release (ingest L o ds))).node.ac.blocks ∧ e.Binds B id)
+      · simp only [eq_true hc, ↓reduceIte]
+        subst hU
+        refine h12.append ?_
+        generalize hR : retry (release (ingest L o ds)).pending.length
+          (release (ingest L o ds)) = R at hk ⊢
+        generalize hV : transition R _ = V
+        have hs : fgState hn V = fgState hn R := by rw [← hV]; rfl
+        have hkV : key' hn V = key' hn L := by rw [← hV]; unfold key'; exact hk
+        have h3 := retry_fgChain hn V.pending.length V
+        rw [hs, hkV] at h3
+        exact h3
+      · simp only [eq_false hc, ↓reduceIte, List.append_nil]
+        exact h12
+    | _ => simp only [List.append_nil]; exact h12
+  · simp only [List.append_nil]; exact h12
+  · simp only [List.append_nil]; exact h12
 
 end Calls
 
