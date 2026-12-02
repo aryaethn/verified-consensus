@@ -260,10 +260,7 @@ noncomputable def tryHead (self : Fin sp.n) : State sp.n × List (Em sp) :=
     (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations
   let sampled := fun (C : Beacon sp.n) => ReadyPayload C A.holds observed id
   let ready := fun x => ∀ C ∈ Φ.tree, Extends Φ ⟨C.root,.full⟩ x → sampled C
-  let resolved := fun (C : Beacon sp.n) =>
-    (∀ v ∈ (A.declarations C.root).1.support, A.headStamp Φ v < ⊤) ∧
-    (∀ v ∈ (A.declarations C.root).2.support, A.ptcStamp Φ v < ⊤)
-  if t < deadline ∧ (s = 0 ∨ B.slot ≠ s ∨ ¬resolved B ∨ ¬ready H) then (A,[]) else
+  if t < deadline ∧ (s = 0 ∨ B.slot ≠ s ∨ ¬ready H) then (A,[]) else
   let U := {U with voted := s}
   if ¬A.mayHead s then (U,[]) else
   let x := if ready H then H else

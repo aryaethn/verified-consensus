@@ -24,8 +24,8 @@ head. At the origin every block receives PENDING, whether built externally or
 by its proposer, even if its payload is already sampled. Only inherited FULL
 requires a sample strictly before the HEAD deadline; at timeout retreat before
 an unresolved FULL ancestor. An observation at the deadline may still serve PTC.
-An early HEAD waits for the chosen proposal's declared support in both roles
-to resolve. In the frozen voter domain a FULL step needs both the block and
+Before $t_s+\Delta$, prepare only if $s>0$, the unlocked walk selects a slot-$s$ beacon, and every inherited FULL on its path meets the sampling requirement above. Unresolved HEAD or PTC declarations do not by themselves delay preparation.
+In the frozen voter domain a FULL step needs both the block and
 the envelope before the freeze, unless bound by a current proposal.
 At $t_s+2\Delta$, after updating confirmation for $s-1$, a joined PTC member
 scratch-unlocks older locks against the current HEAD view, reassesses its
