@@ -244,9 +244,13 @@ def check_refuses_an_origin_other_than_the_code_repo():
             rc, out = land(repo, env)
             # (`git remote get-url` may print an insteadOf-rewritten form of the URL.)
             assert rc == 1 and "REFUSED: origin is " in out and "code repository is fixture/code" in out, out
-        # The code repository's GitHub URL passes the guard (and then fails to fetch: no network here).
-        run("git", "remote", "set-url", "origin", "https://github.com/fixture/code.git", cwd=repo)
+        # The code repository's GitHub URL passes the guard, then fails to fetch locally: never contact GitHub
+        # or invoke credential helpers. The guard checks the configured URL, not its insteadOf rewrite.
+        url = "https://github.com/fixture/code.git"
+        run("git", "config", f"url.{root / 'unreachable.git'}.insteadOf", url, cwd=repo)
+        run("git", "remote", "set-url", "origin", url, cwd=repo)
         rc, out = land(repo, env)
+        assert rc == 1 and "REFUSED: cannot fetch origin main" in out, out
         assert "but the code repository is" not in out, out
         assert run("git", "rev-parse", "main", cwd=remote) == base
     print("PASS: a GitHub origin other than the code repository is refused before any fetch or push")
