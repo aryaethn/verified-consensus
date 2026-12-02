@@ -5,9 +5,14 @@ public import ConsensusLeanTest.EpbsGoldilocks.Projection
 
 /-! # Raw projection boundary for an all-self-built FULL frame
 
-The FULL edge of an older beacon has a separate eligibility gate. The stock walk does
-not have that gate when it considers a current-slot child of that beacon. This is a raw
-state test, not a claim that the fixture is reachable on an honest run. -/
+* `older_full_walk_diverges`: an older PENDING ballot supports a beacon but not its FULL edge.
+* `late_full_regular_diverges`: a late envelope excludes an otherwise early FULL ballot.
+* `carried_pending_walk_diverges`: a stock current-slot descent can lack older FULL support.
+
+The comparison scope is `StatusVotes`, `FullVotesHeld`, `NextSlotFullMajority` and
+`FullDescentSupported`. The regressions check raw inputs, not honest-run reachability.
+`HeadWalkBridge` states the open positive walk comparison. No raw bridge for `deepest`,
+`getConfirmation` or `optimisticSelect` is proved here; the prepared comparisons still stand. -/
 
 namespace Consensus.EpbsGoldilocks.Test
 
@@ -34,6 +39,49 @@ def NextSlotFullMajority {n : Nat} (Φ : Frame n) (slot : Nat) (ptc : PtcDeclara
   ∀ B ∈ Φ.tree, slot = B.slot + 1 →
     (∃ C ∈ Φ.tree, ChildBinds B C .full ∧ domain ⟨C.root, .pending⟩) →
     directMajority B ptc
+
+/-- At an older beacon that the stock walk descends from through a FULL-binding child,
+the FULL edge must have a strict HEAD majority or the non-viable-parent waiver.
+`carried_pending_walk_diverges` shows why a current-slot child's stock eligibility
+does not itself give this support. -/
+def FullDescentSupported {n : Nat} (Φ : Frame n) (slot : Nat) (V : Declaration n Node)
+    (fullDescentParents : Set (Beacon n)) : Prop :=
+  ∀ B ∈ fullDescentParents, B.slot + 2 ≤ slot →
+    ¬ ForkChoice.parentViable Φ B ∨
+      V.participants.card < 2 * V.score (Extends Φ ⟨B.root, .full⟩) true
+
+open Goldilocks.AC in
+/-- Open comparison at matching anchors. The stock frame and view erase payload status;
+`S` supplies a common beacon domain containing the starting beacon. The walk reads a
+single batch backed by the local HEAD pool; the stock view is projected, not reconstructed
+from stock receipts. A proof still needs to transport held and resolved scores through
+erasure and show that the FULL split preserves each stock child step. -/
+def HeadWalkBridge : Prop :=
+  ∀ (sp : ACParams) (Φ : Frame sp.n) (A : State sp.n) (stock : ACState sp.n)
+    (t : Time) (batch : Nat) (V : Declaration sp.n Node) (ptc : PtcDeclaration sp.n)
+    (S : Set (Beacon sp.n)) (B : Beacon sp.n) (initial : Status),
+  let project : Beacon sp.n → Blk sp.n Unit := fun C =>
+    ⟨C.root, C.parent, C.slot, C.proposer, C.input, (), ([], [])⟩
+  let Ψ : Frm sp.n Unit := ⟨project '' Φ.tree, project Φ.F, project '' Φ.viableHeads⟩
+  let T := project '' (Φ.viableTree S)
+  let erase : HeadVote sp.n → Vote sp.n := fun v => ⟨v.signer, v.slot, v.target.root⟩
+  let W : View sp.n := ⟨erase '' ↑V.held, erase '' ↑V.support⟩
+  let D := AC.domain sp A Φ S
+  let slot := sp.slot t
+  let step := fun k =>
+    ghost sp T (headScore sp Ψ W batch) (headEligible sp Ψ t W batch) k (project B)
+  let fullDescentParents := {C ∈ Φ.tree | ∃ k < Φ.tree.ncard, project C = step k ∧
+    ∃ E ∈ Φ.tree, project E = step (k + 1) ∧ ChildBinds C E .full}
+  FrameOK Φ → S ⊆ Φ.tree → (∀ C ∈ Φ.tree, C.slot ≤ slot) → B ∈ Φ.viableTree S →
+  initial ≠ .empty → project B = getAnchor sp stock Ψ t →
+  (∀ C ∈ Φ.tree, C.acPayload.bid.builder = C.proposer ∧ ReadyPayload C A.holds A.sampled id) →
+  (∀ C E, ParentIn Φ.tree C E → ChildBinds C E .full) →
+  V.support ⊆ V.held →
+  (∀ v ∈ V.held, v.slot = batch ∧ ∃ u, (v, u) ∈ A.heads) →
+  StatusVotes Φ (↑V.held : Set (HeadVote sp.n)) → FullVotesHeld Φ A →
+  NextSlotFullMajority Φ slot ptc D → FullDescentSupported Φ slot V fullDescentParents →
+  (headWalk Φ ⟨B.root, initial⟩ slot V ptc V D A.holds id Φ.tree.ncard B initial).root =
+    (getHead sp stock Ψ t T W batch).root
 
 private abbrev params : ACParams where
   toParams := ⟨1, by decide, 1, by decide, fun s => 4 * (s : Int), rfl,
@@ -667,8 +715,9 @@ private theorem carried_stock_walk : (acHead params carriedStock stockFrame 12).
 
 /-- A PENDING anchor from an earlier slot need not have support in the new batch.
 All three vote/split hypotheses hold, but older FULL eligibility still fails at that
-anchor. Stock admits its current-slot child without a quorum. This tests matching
-walk anchors, not reachability of the supplied refined anchor from a run. -/
+anchor, motivating `FullDescentSupported`. Stock admits its current-slot child without
+a quorum. This tests matching walk anchors, not reachability of the supplied refined
+anchor from a run. -/
 theorem carried_pending_walk_diverges :
     ∃ (sp : ACParams) (Φ : Frame sp.n) (A : State sp.n) (S : ACState sp.n)
       (project : Beacon sp.n → Goldilocks.AC.Blk sp.n Unit) (B : Beacon sp.n),
