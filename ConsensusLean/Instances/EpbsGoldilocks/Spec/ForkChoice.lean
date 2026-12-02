@@ -47,17 +47,18 @@ def parentViable (Φ : Frame n) (B : Beacon n) : Prop :=
   ∃ P ∈ Φ.viableHeads, B.parent = some P.root
 
 open Classical in
-/-- A fresh older split tests each child independently, including a sole in-domain child.
-No eligible child leaves the raw head PENDING; it does not take an EMPTY edge. -/
+/-- A fresh older split guarantees a viable EMPTY child; FULL is eligible only when B's parent
+is not viable or FULL has a strict majority, and wins a contest with EMPTY when `e ≤ f`.
+The raw head stays PENDING only when EMPTY is not viable and FULL is not eligible. -/
 noncomputable def olderStatus (Φ : Frame n) (V : Declaration n Node) (B : Beacon n)
     (viable : Node → Prop) : Status :=
   let F : Node := ⟨B.root, .full⟩
   let E : Node := ⟨B.root, .empty⟩
   let f := V.score (Extends Φ F) true
   let e := V.score (Extends Φ E) true
-  let eligible := fun x score => viable x ∧ (¬parentViable Φ B ∨ V.participants.card < 2 * score)
-  if eligible F f ∧ (¬eligible E e ∨ e ≤ f) then .full
-  else if eligible E e then .empty else .pending
+  let fullEligible := viable F ∧ (¬parentViable Φ B ∨ V.participants.card < 2 * f)
+  if fullEligible ∧ (¬viable E ∨ e ≤ f) then .full
+  else if viable E then .empty else .pending
 
 end ForkChoice
 

@@ -223,7 +223,7 @@ theorem selectsFull_of_carried_cover (Φ : Frame n) (B : Beacon n) (V : Declarat
   | false =>
     have h := score_of_cover V _ _ S K hSK hVK hCarry (fun x he hf => hExclusive x hf he) hMargin
     simp only [Bool.false_eq_true, ite_false] at hViable h
-    simp [ForkChoice.olderStatus, hViable, h.1, Nat.not_le_of_lt h.2]
+    simp [ForkChoice.olderStatus, hViable, Nat.not_le_of_lt h.2]
 
 /-- The stock optimistic count pays the cover margin when equivocal signers are strictly
 below half the assigned committee. At equality the arithmetic permits a score tie, which

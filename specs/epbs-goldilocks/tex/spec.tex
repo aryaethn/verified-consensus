@@ -67,11 +67,13 @@ descent: the previous batch for proposal and HEAD, the current batch for the
 PTC scratch walk, and the current batch for output from the support cutoff.
 The previous batch cannot resolve a vote below either status of its own slot;
 its wildcard votes contribute equally, so the two scores tie.
-From $s+2$ on, test each status independently in the selected HEAD batch. A
-child must be in the domain and score strictly more than half the participants,
-unless the beacon parent of the splitting beacon is absent from the viable heads,
-which waives only the majority test. Take the higher-scoring eligible child,
-FULL on equality. If neither is eligible, stop at raw PENDING without descending.
+From $s+2$ on, EMPTY is guaranteed and FULL is a possibility, scored in the
+selected HEAD batch. EMPTY is eligible whenever it is in the domain. FULL must be
+in the domain and score strictly more than half the participants, unless the
+beacon parent of the splitting beacon is absent from the viable heads, which
+waives only the majority test. If both are eligible, take FULL when its score is
+at least EMPTY's, otherwise EMPTY. Stop at raw PENDING without descending only when
+EMPTY is outside the domain and FULL is not eligible.
 The proposal header and external head present PENDING as EMPTY; the emitted HEAD
 ballot does likewise except at its own origin slot. Confirmation uses the raw tip.
 Presentation does not traverse a synthetic EMPTY edge.
