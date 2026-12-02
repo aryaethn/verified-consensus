@@ -150,6 +150,10 @@ the unlock against the merged previous-slot view and marks the slot prepared.
 Only an assigned C1 validator signs, self-admits, and emits a HEAD vote.
 PTC scratch-unlocks slots strictly older than its current HEAD batch. Votes
 and releases forward held signed objects, including the block and dependencies.
+At a public time $t$ (a multiple of $\Delta$), validator $y$ attempts the FG update only
+if its Goldilocks signing calendar $\mathsf{sign}(y,t)$ permits it; at all other times it
+skips the entire update, including the AC source read. The ePBS calendar is the stock
+default: every public time permits signing.
 Before marking an item seen or admitting it to the FG store and AC frame, wait
 for its parent. If the item binds that parent FULL, also wait for the parent's
 exact builder-signed envelope (matching slot, root and payload digest) and local sample.

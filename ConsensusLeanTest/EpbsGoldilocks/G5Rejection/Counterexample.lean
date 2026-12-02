@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 public import ConsensusLeanTest.EpbsGoldilocks.G5Rejection.Run
 public import ConsensusLean.Lemmas.Model.Objects
 
@@ -667,12 +668,17 @@ theorem Inv.act_release {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) :
   have hr := h.release
   exact ⟨hr.flush, hr.outbox⟩
 
+/-- Every time is public at `Δ = 1`. -/
+theorem attest_public_one (L : Loc) : (Family.params L).toParams.IsPublic L.time :=
+  ⟨L.time, (one_mul _).symm⟩
+
 theorem Inv.act_attest {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) :
     Inv k e sm (Family.act L .attest).1 ∧ (Family.act L .attest).2 = [] := by
   have hj := h.notJoined
   have hs : (epbsAC (Family.params L)).toFG L.node.ac (Node.frame L.node) L.time =
       (eraseState L.node.ac, none) := toFG_idle hj _
-  unfold Family.act Node.acToFG
+  rw [Family.act_attest_of_public L (attest_public_one L)]
+  unfold Node.acToFG
   dsimp only
   rw [hs, h.erase]
   exact ⟨⟨h.key, h.time, h.fg, h.blocks, h.env, h.obs, h.tallies, h.lc, h.rt, h.pending, h.outbox,
@@ -874,9 +880,11 @@ theorem TInv.act {L : Loc} (h : TInv L) {d : P3.Duty}
   · obtain ⟨h1, h2⟩ := hi.act_attest
     refine ⟨⟨h1, ?_, ?_⟩, h2⟩
     · change (Family.act L .attest).1.seen = []
-      unfold Family.act; dsimp only; split <;> (try split) <;> exact hs
+      rw [Family.act_attest_of_public L (attest_public_one L)]
+      dsimp only; split <;> (try split) <;> exact hs
     · change (Family.act L .attest).1.relay = []
-      unfold Family.act; dsimp only; split <;> (try split) <;> exact hr
+      rw [Family.act_attest_of_public L (attest_public_one L)]
+      dsimp only; split <;> (try split) <;> exact hr
 
 theorem duties16 : P3.duties 16 = [.tick 16, .propose 4, .receive 16, .release, .attest] := by
   change [Duty.tick 16] ++ (if (16 : Int) > 0 ∧ (16 : Int) % (4 * 1) = 0 then

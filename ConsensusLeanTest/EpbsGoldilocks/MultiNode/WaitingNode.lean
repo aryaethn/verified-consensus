@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.WaitingRun
 
 @[expose] public section
@@ -267,12 +268,17 @@ theorem Q.act_release {L : Loc} (h : Q L) :
   rw [h.release]
   exact ⟨h.flush, h.outbox⟩
 
+/-- Every time is public at `Δ = 1`. -/
+theorem attest_public_one (L : Loc) : (Family.params L).toParams.IsPublic L.time :=
+  ⟨L.time, (one_mul _).symm⟩
+
 theorem Q.act_attest {L : Loc} (h : Q L) :
     Q (Family.act L .attest).1 ∧ (Family.act L .attest).2 = [] := by
   have hj := h.notJoined
   have hs : (epbsAC (Family.params L)).toFG L.node.ac (Node.frame L.node) L.time =
       (eraseState L.node.ac, none) := toFG_idle hj _
-  unfold Family.act Node.acToFG
+  rw [Family.act_attest_of_public L (attest_public_one L)]
+  unfold Node.acToFG
   dsimp only
   rw [hs, h.erase]
   exact ⟨h, rfl⟩

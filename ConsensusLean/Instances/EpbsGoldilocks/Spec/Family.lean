@@ -289,6 +289,10 @@ noncomputable def act (L : Local ep p) (d : Duty) : Local ep p × List (Candidat
     let U := release L
     ({U with outbox := []},U.outbox)
   | .attest =>
+    -- The FG update of composition.tex: only at a public time with `sign(y, t)`, which for
+    -- ePBS is the stock default calendar (every public time may sign); otherwise the whole
+    -- update, including the AC source read, is skipped.
+    if ¬ (params L).toParams.IsPublic L.time then (L,[]) else
     let r := Goldilocks.Node.acToFG L.node L.time
     match r.2.2 with
     | none => ({L with node := r.1},[])

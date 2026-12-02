@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 public import ConsensusLeanTest.EpbsGoldilocks.Singleton.Inv
 
 @[expose] public section
@@ -657,6 +658,10 @@ theorem Inv.erase {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
     change eraseBlock X = blk it
     rw [show X = blk it from h2]; rfl
 
+/-- Every time is public at `Δ = 1`. -/
+theorem attest_public_one (L : Loc) : (Family.params L).toParams.IsPublic L.time :=
+  ⟨L.time, (one_mul _).symm⟩
+
 theorem Inv.act_attest {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
     Inv it ph T R (Family.act L .attest).1 ∧ OutGood it ph R (Family.act L .attest).2 := by
   have hN : Inv it ph T R {L with node := (Node.acToFG L.node L.time).1} :=
@@ -665,7 +670,8 @@ theorem Inv.act_attest {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
       blocks := h.erase
       reqB := h.reqB_erase
       locks := h.locks }
-  simp only [Family.act]
+  rw [Family.act_attest_of_public L (attest_public_one L)]
+  dsimp only
   split
   · exact ⟨hN, by simp [OutGood]⟩
   · rename_i B hB
