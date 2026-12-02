@@ -3,29 +3,24 @@ public import ConsensusLeanTest.EpbsGoldilocks.G4bRejection.Kit
 
 @[expose] public section
 
-/-! # G4(a) liveness: a late sample orphans a FULL-binding honest proposal
+/-! # G4(a) sample timeliness: an AC retreat that valid runs exclude
 
-AC-level obstruction; full-run counterexample open. The AC-level regression for the M3 plan's
-§2.4 sample-timeliness check. `X` (root 1, slot 1, digest
-7) is a faulty self-build; its slot-1 C1 votes are honest origin votes on `(X, PENDING)`. The
-honest slot-2 proposal `C` (root 2) binds `X` FULL. A faulty PTC majority says YES on `X`, and the
-faulty builder gives the envelope and a sample to the slot-2 proposer only, just before its tick.
+AC retreat on a posited view; non-admissible: excluded on valid runs by ServiceR (t = w = ts). Not
+a G4(a) counterexample. The M3 plan's §2.4 sample-timeliness check. `X` (root 1, slot 1, digest 7)
+is a faulty self-build; its slot-1 C1 votes are honest origin votes on `(X, PENDING)`. The honest
+slot-2 proposal `C` (root 2) binds `X` FULL. A faulty PTC majority says YES on `X`, and the faulty
+builder gives the envelope and a sample to the slot-2 proposer only, just before its tick.
 
 * `proposer_binds_full`: origin votes count for neither status, so the next-slot split of `X` is
   the tie broken by the PTC majority: the proposer walk returns `(X, FULL)`, and `C` binds FULL.
-* `service_allows_late_sample`: the voters receive the envelope only through the proposer's
-  relay or `C`'s parts, by `ts + Δ − 1`. When availability started at least Δ earlier, `ServiceR`
-  owes their sample only strictly before `e₀ + Δ = ts + 2Δ − 1`, so for `Δ ≥ 2` a sample at
-  `ts + Δ` is served but misses the vote deadline (`tryHead` reads samples `< ts + Δ`).
-  `service_timely_at_unit_delay` is the control: at `Δ = 1` every served sample is in time.
-* `voter_retreats`: without the sample, `(X, FULL)` is outside the voter's domain (and `C` is held
-  back as a missing dependency); the walk returns `(X, EMPTY)` and the ballot names `(X, EMPTY)`,
-  which `C` does not extend.
-* `next_split_orphans`: with the honest slot-2 ballots on `(X, EMPTY)`, the slot-3 split of `X`
-  takes EMPTY and the walk stops at `(X, EMPTY)`; `C`, which binds FULL, is off every honest head.
-
-Repeated before every honest proposer by a faulty proposer that is also the builder and the
-PTC majority (neither role is bounded by `Healthy`), no honest beacon survives. -/
+* `voter_retreats`, `next_split_orphans`: a voter that lacks the sample at its deadline walks to
+  `(X, EMPTY)` and votes it, and the next split then orphans `C`.
+* `service_forces_timely_sample` (why valid runs exclude the retreat): `SampleSound` gives
+  availability by `ts` from the proposer's sample, and the voters hold the envelope by
+  `e₀ ≤ ts + Δ − 1` (relay or `C`'s parts). `ServiceR` clause 3 quantifies over every start `w`;
+  at `t = w = ts`, `a = ts` and `e₀ < a + Δ`, so `d = ts + Δ` and the voter's sample arrives
+  strictly before the vote deadline `ts + Δ`, which `tryHead` reads. The posited late view is not
+  reachable on an admissible run. -/
 
 namespace Consensus.EpbsGoldilocks.Test.G4bRejection.SampleDeadline
 
@@ -110,22 +105,15 @@ theorem proposer_binds_full (a : Node) (heads : Declaration sp.n Node) (ptc : Pt
       rw [show D = X sp from hD] at hb; cases hb.1]
     simp only [↓reduceIte, hst]; rfl
 
-/-- **Served too late.** The voter's envelope arrives at `e₀ = ts + Δ − 1` (the PSync deadline
-of the proposer's relay at `ts`), availability started by `e₀ − Δ`; `ServiceR`'s deadline `d`
-then admits a sample at `ts + Δ`, which is not before the vote deadline `ts + Δ`. -/
-theorem service_allows_late_sample (Δ ts a e₀ : Int) (hΔ : 2 ≤ Δ) (he : e₀ = ts + Δ - 1)
-    (ha : a + Δ ≤ e₀) :
-    max a e₀ ≤ ts + Δ ∧ ts + Δ < (if e₀ < a + Δ then a + Δ else e₀ + Δ) ∧
-      ¬ ts + Δ < ts + Δ := by
-  have hlt : ¬ e₀ < a + Δ := by omega
-  rw [ite_eq_right hlt]
-  exact ⟨max_le (by omega) (by omega), by omega, lt_irrefl _⟩
-
-/-- Control: at `Δ = 1`, with availability and the envelope by `ts`, every sample `ServiceR`
-owes arrives before the vote deadline. -/
-theorem service_timely_at_unit_delay (ts a e₀ z : Int) (ha : a ≤ ts) (he : e₀ ≤ ts)
-    (hz : z < if e₀ < a + 1 then a + 1 else e₀ + 1) : z < ts + 1 := by
-  split_ifs at hz <;> omega
+/-- **ServiceR forces a timely sample.** Instantiate clause 3 with availability at `ts` and start
+`w = ts` (the voter is awake on `[ts, ts + Δ]` under Healthy): `a = max ts ts`, and with the
+envelope by `ts + Δ − 1` the deadline is `d = ts + Δ`, so every served sample `z < d` is before
+the vote deadline `ts + Δ`. -/
+theorem service_forces_timely_sample (Δ ts e₀ z : Int) (he : e₀ ≤ ts + Δ - 1)
+    (hz : z < (let a := max ts ts; if e₀ < a + Δ then a + Δ else e₀ + Δ)) : z < ts + Δ := by
+  simp only [max_self] at hz
+  rw [ite_eq_left (show e₀ < ts + Δ by omega)] at hz
+  exact hz
 
 /-- **The voter retreats.** Without a sample before the deadline, `(X, FULL)` is outside the
 domain; the walk returns `(X, EMPTY)` and the ballot is `(X, EMPTY)`, which `C` does not extend. -/

@@ -24,21 +24,23 @@ open Goldilocks
 
 variable (sp : Goldilocks.AC.ACParams)
 
-/-- Keys: `0` the faulty `f`; `1` and `2` honest; distinct when `sp.n ≥ 3`. -/
+/-- Keys: `0` the faulty `f` (`D`'s proposer and builder), `1` `B`'s proposer, `2` `B`'s honest
+waiting builder; distinct when `sp.n ≥ 3`. -/
 def key (i : Nat) : Fin sp.n := ⟨i % sp.n, Nat.mod_lt _ sp.toParams.hn⟩
 
 def f : Fin sp.n := key sp 0
 
-def hdr (s : Nat) (pp : Option Nat) (digest : Nat) : Header sp.n :=
-  ⟨pp, ⟨s, f sp, digest, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩
+def hdr (s : Nat) (k : Fin sp.n) (pp : Option Nat) (digest : Nat) : Header sp.n :=
+  ⟨pp, ⟨s, k, digest, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩
 
 /-- `B`, confirmed FULL. -/
-def B : Beacon sp.n := ⟨1, some 0, 1, key sp 1, 0, [], hdr sp 1 none 7⟩
+def B : Beacon sp.n := ⟨1, some 0, 1, key sp 1, 0, [], hdr sp 1 (key sp 2) none 7⟩
 
 /-- The faulty descendant `D`, binding `B` EMPTY. -/
-def D : Beacon sp.n := ⟨2, some 1, 2, f sp, 0, [], hdr sp 2 none 8⟩
+def D : Beacon sp.n := ⟨2, some 1, 2, f sp, 0, [], hdr sp 2 (f sp) none 8⟩
 
-def env : Envelope sp.n := ⟨f sp, 1, 1, 7⟩
+/-- `B`'s envelope, signed by its honest waiting builder (key 2). -/
+def env : Envelope sp.n := ⟨key sp 2, 1, 1, 7⟩
 
 def lock (e : Nat) : Lock := ⟨⟨1, .full⟩, 1, true, e⟩
 
