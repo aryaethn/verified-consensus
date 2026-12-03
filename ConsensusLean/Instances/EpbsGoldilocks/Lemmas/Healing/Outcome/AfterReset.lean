@@ -27,9 +27,10 @@ private theorem slotStart_add (s k : Nat) :
   simp only [slotStart, Nat.cast_add, Int.mul_add]
 
 /-- Compose the adjacent-slot transfer or the report and later-parent transfer.
-The latter uses the actual report and pays one AC delay after its event. -/
-theorem heal_after_reset_of_transfers
-    (proposalMem : ∀ i B, HonestProposal r i B → evtTime r i ≤ z → B ∈ HonestBlocks r)
+The latter uses the chosen report and pays one AC delay after its event. -/
+theorem heal_after_reset_of_transfers (hv : (epbsSystem ep V).Valid r)
+    (proposalHeld : ∀ i B, HonestProposal r i B → evtTime r i ≤ z →
+      B ∈ (Reads.atCut r (r.2.key B.proposer) (i+1)).node.fg.tree)
     (nextParent : ∀ i j B C, HonestProposal r i B → HonestProposal r j C → u ≤ B.slot →
       C.slot = B.slot + 1 → slotStart r C.slot ≤ z →
       ∃ P ∈ HonestBlocks r, C.parent = some P.root ∧ Anc (HonestBlocks r) B P)
@@ -37,12 +38,10 @@ theorem heal_after_reset_of_transfers
       slotStart r B.slot + 6*r.1.ΔAC ≤ z →
       ∃ y j p Φ E R, ReportEntry r y j p Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
         r.2.point.HonestAt y (evtTime r j) ∧ slotStart r B.slot ≤ evtTime r j ∧
-        evtTime r j ≤ slotStart r B.slot + 6*r.1.ΔAC ∧ Anc (HonestBlocks r) B R)
-    (reportParent : ∀ y j p Φ E R, ReportEntry r y j p Φ E → R ∈ Φ.tree → eraseBlock R = E →
-      r.2.point.HonestAt y (evtTime r j) → slotStart r u ≤ evtTime r j →
-      ∀ k C, HonestProposal r k C → evtTime r k ≤ z →
-      evtTime r j + r.1.ΔAC ≤ evtTime r k →
-      ∃ P ∈ HonestBlocks r, C.parent = some P.root ∧ Anc (HonestBlocks r) R P) :
+        evtTime r j ≤ slotStart r B.slot + 6*r.1.ΔAC ∧ Anc (HonestBlocks r) B R ∧
+        ∀ k C, HonestProposal r k C → evtTime r k ≤ z →
+          evtTime r j + r.1.ΔAC ≤ evtTime r k →
+          ∃ P ∈ HonestBlocks r, C.parent = some P.root ∧ Anc (HonestBlocks r) R P) :
     HealedFrom r u z := by
   intro i j B C hB hC hu hBC hCz
   have hΔ : (0 : Int) < r.1.ΔAC := r.1.ΔAC_pos
@@ -50,7 +49,7 @@ theorem heal_after_reset_of_transfers
   have hCslot : slotStart r C.slot ≤ z := by
     exact (le_add_of_nonneg_right (Int.mul_nonneg (by decide : (0 : Int) ≤ 6) hΔ.le)).trans hCz
   have hCz' : evtTime r j ≤ z := hCtime.symm ▸ hCslot
-  have hCm := proposalMem j C hC hCz'
+  have hCm := honestBlocks_of_proposal_held hv hC (proposalHeld j C hC hCz')
   by_cases hn : C.slot = B.slot + 1
   · obtain ⟨P, hP, he, hBP⟩ := nextParent i j B C hB hC hu hn hCslot
     exact hBP.tail ⟨hP, hCm, he⟩
@@ -62,9 +61,9 @@ theorem heal_after_reset_of_transfers
     rfl
   rw [htwo] at hnext
   have hBz : slotStart r B.slot + 6*r.1.ΔAC ≤ z := by linarith only [hnext, hCslot, hΔ]
-  obtain ⟨y, k, p, Φ, E, R, hreport, hR, he, hy, hstart, ht, hBR⟩ := openingReport i B hB hu hBz
-  obtain ⟨P, hP, hp, hRP⟩ := reportParent y k p Φ E R hreport hR he hy
-    ((slotStart_mono hu).trans hstart) j C hC hCz' (by linarith only [ht, hnext, hCtime, hΔ])
+  obtain ⟨_, k, _, _, _, _, _, _, _, _, _, ht, hBR, reportParent⟩ := openingReport i B hB hu hBz
+  obtain ⟨P, hP, hp, hRP⟩ := reportParent j C hC hCz'
+    (by linarith only [ht, hnext, hCtime, hΔ])
   exact (hBR.trans hRP).tail ⟨hP, hCm, hp⟩
 
 end Consensus.EpbsGoldilocks

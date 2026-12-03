@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
+import ConsensusLean.Lemmas.Model.Laws
 
 /-! # Raw ancestry for healed proposals
 
@@ -53,6 +54,23 @@ theorem proposed_slot_pos {i : Nat} {B : Beacon (Fintype.card V)}
   obtain ⟨htick, o, ho, item, hm, ha, _⟩ := h
   exact (released_proposer_item_tick ⟨i, Or.inl htick, ho⟩ hm ha).1
 
+/-- Own acceptance at the proposal event witnesses membership in the honest
+tree; honesty at the slot's first-delay cutoff suffices for the earlier cut. -/
+theorem honestBlocks_of_proposal_held (hv : (epbsSystem ep V).Valid r)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
+    (hheld : B ∈ (Reads.atCut r (r.2.key B.proposer) (i + 1)).node.fg.tree) :
+    B ∈ HonestBlocks r := by
+  have hi := (List.getElem?_eq_some_iff.mp hB.1.1).1
+  have ht := proposed_evtTime hB.1
+  have hnonneg : 0 ≤ evtTime r i := ht.symm ▸ (hv.in_horizon _ (List.mem_of_getElem? hB.1.1)).1
+  have htime : evtTime r i ≤ slotStart r B.slot + r.1.ΔAC :=
+    ht.symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le
+  refine ⟨r.2.key B.proposer, i + 1, evtTime r i, hi, hnonneg, ?_,
+    fun hf => hB.2 (r.2.faultyAt_mono htime hf), hheld⟩
+  intro k hk
+  exact ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+    (k + 1) (i + 1) (by omega) hi
+
 /-- The unique new proposer tally identifies the parent edge of the signed child.
 The raw representative need not be the erased head returned by the walk. -/
 theorem proposed_parent_of_walk {i : Nat} {C P : Beacon (Fintype.card V)}
@@ -76,6 +94,22 @@ theorem anc_proposal_of_erased_extends {Φ : Frame (Fintype.card V)}
     (ha : B.root = a.root) (hb : P.root = b.root) (h : Extends (eraseFrame Φ) a b)
     (hC : C ∈ HonestBlocks r) (hedge : C.parent = some P.root) : Anc (HonestBlocks r) B C :=
   ((anc_of_erased_extends hroot hB hP ha hb h).mono hsub).tail ⟨hsub hP, hC, hedge⟩
+
+/-- Supply the parent witness for a chosen report. If the report's line is at or
+below finality, the frame is enough. Otherwise a viable line needs a refined
+walk transfer all the way to the node at the signed parent's root. -/
+theorem proposal_parent_of_finalized_or_viable {Φ : Frame (Fintype.card V)}
+    (hsub : Φ.tree ⊆ HonestBlocks r) (hroot : Set.InjOn Goldilocks.Block.root Φ.tree)
+    {B P C : Beacon (Fintype.card V)} {tip : Node} (hP : P ∈ Φ.tree)
+    (hFP : Φ.Anc Φ.F P) (hline : Anc (HonestBlocks r) B Φ.F ∨ B ∈ Φ.viableTree Φ.tree)
+    (hwalk : B ∈ Φ.viableTree Φ.tree → Extends (eraseFrame Φ) ⟨B.root, .pending⟩ tip)
+    (htip : P.root = tip.root) (hedge : C.parent = some P.root) :
+    ∃ Q ∈ HonestBlocks r, C.parent = some Q.root ∧ Anc (HonestBlocks r) B Q := by
+  refine ⟨P, hsub hP, hedge, ?_⟩
+  rcases hline with hBF | hv
+  · exact hBF.trans (hFP.mono hsub)
+  · have hB : B ∈ Φ.tree := hv.1
+    exact (anc_of_erased_extends hroot hB hP rfl htip (hwalk hv)).mono hsub
 
 end Consensus.EpbsGoldilocks
 
