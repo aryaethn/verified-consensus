@@ -1415,7 +1415,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "Consens
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalInput", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Beacon", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.HonestBallots",
