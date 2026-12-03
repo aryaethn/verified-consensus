@@ -57,6 +57,34 @@ theorem record_sample {p : Public} (L : Family.Local ep p) (b : PayloadId) :
     simp only [AC.receive, eraseState, h, ↓reduceIte]
     exact List.mem_cons_self ..
 
+set_option backward.isDefEq.respectTransparency false in
+private theorem ingest_observation {p : Public} (L : Family.Local ep p) (b : PayloadId) (ds)
+    (ho : observationObject b ∉ L.seen) :
+    ∃ u, (b, u) ∈ (Family.ingest L (observationObject b) ds).node.ac.observations := by
+  classical
+  rw [observationObject_eq] at ho ⊢
+  let o : Wire.Object p.n := .mk .none (.data (.ac (.observation b))) []
+  change o ∉ L.seen at ho
+  change ∃ u, (b, u) ∈ (Family.ingest L o ds).node.ac.observations
+  have hf : ¬ Family.futureSlot L o := by
+    rintro (⟨_, hm, _⟩ | ⟨_, hm, _⟩ | ⟨_, hm, _⟩) <;> cases hm
+  have hd : ¬ Family.missingDependency L o := by
+    rintro ⟨_, he, _⟩
+    cases he
+  let U : Family.Local ep p :=
+    {L with seen := o :: L.seen, relay := if o.auth = Auth.none then L.relay else o :: L.relay}
+  have he : Family.ingest L o ds = Family.transition U
+      (Goldilocks.Node.onMessage U.key U.node U.time (.observation b)) := by
+    unfold Family.ingest
+    rw [ite_eq_right ho, ite_eq_right hf, ite_eq_right hd]
+    change (if Wire.authentic o (.observation b) then _ else _) = _
+    exact ite_eq_left trivial
+  rw [he, samples_message_eq]
+  simp only [AC.receive]
+  split
+  · assumption
+  · exact ⟨L.time, List.mem_cons_self ..⟩
+
 private theorem new_sample_message {p : Public} (L : Family.Local ep p) (m : Message p.n)
     (b : PayloadId) (t : Time)
     (h : (b,t) ∈ (Family.transition L
@@ -386,6 +414,246 @@ private theorem samples_retry {p : Public} (k : Nat) (L : Family.Local ep p) :
       apply List.Subset.trans _ (ih _)
       rw [samples_release (Family.ingest U e.1 e.2)]
       exact h
+
+private def SeenSamples {p : Public} (L : Family.Local ep p) : Prop :=
+  ∀ b, observationObject b ∈ L.seen → ∃ u, (b,u) ∈ L.node.ac.observations
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem SeenSamples.ingest {p : Public} {L : Family.Local ep p} (h : SeenSamples L)
+    (o : Wire.Object p.n) (ds) : SeenSamples (Family.ingest L o ds) := by
+  classical
+  intro b hb
+  by_cases hold : observationObject b ∈ L.seen
+  · obtain ⟨u, hu⟩ := h b hold
+    exact ⟨u, observations_ingest L o ds hu⟩
+  suffices he : observationObject b = o by
+    subst o
+    exact ingest_observation L b ds hold
+  have hseen : ∀ a ∈ (Family.ingest L o ds).seen, a = o ∨ a ∈ L.seen := by
+    intro a
+    unfold Family.ingest
+    dsimp only
+    split
+    · exact fun ha => Or.inr ha
+    split
+    · exact fun ha => Or.inr ha
+    split
+    · exact fun ha => Or.inr ha
+    split
+    next => split <;> exact fun ha => List.mem_cons.mp ha
+    next => split <;> exact fun ha => List.mem_cons.mp ha
+    next => exact fun ha => List.mem_cons.mp ha
+    next i _ =>
+      split
+      next k s digest _ _ =>
+        split
+        · have go (U : Family.Local ep p) (hU : U.seen = o :: L.seen)
+              (c : Prop) [Decidable c] (cs : List (Nat × PaymentEvidence p.n))
+              (rs : List (Bid p.n × Nat)) :
+              ∀ x ∈ (if c then {U with certificates := cs, reservations := rs} else U).seen,
+                x = o ∨ x ∈ L.seen := by
+            split <;> exact fun _ hx => List.mem_cons.mp (hU ▸ hx)
+          exact @go _ rfl _ (Classical.propDecidable _) _ _ a
+        · exact fun ha => List.mem_cons.mp ha
+      next => exact fun ha => List.mem_cons.mp ha
+  exact (hseen _ hb).resolve_right hold
+
+private theorem SeenSamples.admit {p : Public} {L : Family.Local ep p} (h : SeenSamples L)
+    (b : PayloadId) (ds) :
+    ∃ u, (b,u) ∈ (Family.ingest L (observationObject b) ds).node.ac.observations := by
+  classical
+  by_cases hb : observationObject b ∈ L.seen
+  · obtain ⟨u, hu⟩ := h b hb
+    exact ⟨u, observations_ingest L _ ds hu⟩
+  · exact ingest_observation L b ds hb
+
+private theorem SeenSamples.keep {p : Public} {L U : Family.Local ep p} (h : SeenSamples L)
+    (hv : U.seen = L.seen) (hs : L.node.ac.observations ⊆ U.node.ac.observations) :
+    SeenSamples U := fun b hb => (h b (hv ▸ hb)).imp fun _ hu => hs hu
+
+private theorem SeenSamples.release {p : Public} {L : Family.Local ep p} (h : SeenSamples L) :
+    SeenSamples (Family.release L) := by
+  apply h.keep
+  · simp only [Family.release]
+    split <;> rfl
+  · rw [samples_release]
+
+private theorem SeenSamples.retry {p : Public} {L : Family.Local ep p} (h : SeenSamples L)
+    (k : Nat) : SeenSamples (Family.retry k L) := by
+  classical
+  induction k generalizing L with
+  | zero => exact h
+  | succ k ih =>
+    simp only [Family.retry]
+    split
+    · exact h
+    · rename_i e _
+      have h' : SeenSamples {L with pending := L.pending.erase e} := h
+      exact ih ((h'.ingest _ _).release)
+
+private theorem SeenSamples.process {p : Public} {L : Family.Local ep p} (h : SeenSamples L)
+    (o : Wire.Object p.n) (ds) : SeenSamples (Family.process L o ds) := by
+  unfold Family.process
+  generalize o.parts.reverse = xs
+  induction xs generalizing L with
+  | nil => exact h
+  | cons x xs ih => exact ih ((h.ingest x ds).release.retry _)
+
+private theorem samples_ingest_release {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n)
+    (ds) : L.node.ac.observations ⊆
+      (Family.release (Family.ingest L o ds)).node.ac.observations := by
+  rw [samples_release]
+  exact observations_ingest L o ds
+
+private theorem SeenSamples.process_mem {p : Public} {L : Family.Local ep p} (h : SeenSamples L)
+    (o : Wire.Object p.n) (ds) (b : PayloadId) (hb : observationObject b ∈ o.parts) :
+    ∃ u, (b,u) ∈ (Family.process L o ds).node.ac.observations := by
+  classical
+  unfold Family.process
+  let f := fun (U : Family.Local ep p) (x : Wire.Object p.n) =>
+    let W := Family.release (Family.ingest U x ds)
+    Family.retry W.pending.length W
+  change ∃ u, (b,u) ∈ (o.parts.reverse.foldl f L).node.ac.observations
+  have mono (xs : List (Wire.Object p.n)) (U : Family.Local ep p) :
+      U.node.ac.observations ⊆ (xs.foldl f U).node.ac.observations := by
+    induction xs generalizing U with
+    | nil => exact List.Subset.refl _
+    | cons x xs ih =>
+      let Z := Family.release (Family.ingest U x ds)
+      exact List.Subset.trans (samples_ingest_release U x ds)
+        (List.Subset.trans (samples_retry Z.pending.length Z) (ih (f U x)))
+  have hb' : observationObject b ∈ o.parts.reverse := List.mem_reverse.mpr hb
+  generalize o.parts.reverse = xs at hb' ⊢
+  induction xs generalizing L with
+  | nil => cases hb'
+  | cons x xs ih =>
+    rcases List.mem_cons.mp hb' with rfl | hb'
+    · obtain ⟨u, hu⟩ := h.admit b ds
+      let Z := Family.ingest L (observationObject b) ds
+      have hz : (b,u) ∈ (Family.release Z).node.ac.observations := (samples_release Z).symm ▸ hu
+      exact ⟨u, mono xs _ (samples_retry _ (Family.release Z) hz)⟩
+    · exact ih ((h.ingest x ds).release.retry _) hb'
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem SeenSamples.recordOwn {p : Public} {L : Family.Local ep p} (h : SeenSamples L)
+    (o : Wire.Object p.n) (ds) : SeenSamples (Family.recordOwn L o ds) := by
+  classical
+  simp only [Family.recordOwn]
+  split
+  next P _ =>
+    split
+    · let W := Family.release (Family.ingest L o ds)
+      let U := Family.retry W.pending.length W
+      have hU : SeenSamples U := (h.ingest o ds).release.retry _
+      have hV := observations_onMessage U (.observation ⟨P.slot, P.root, P.payload⟩)
+      exact (hU.keep (U := Family.transition U (Goldilocks.Node.onMessage U.key U.node U.time
+        (.observation ⟨P.slot, P.root, P.payload⟩))) rfl hV).retry _
+    · exact (h.ingest o ds).release.retry _
+  next => exact (h.ingest o ds).release.retry _
+
+private theorem SeenSamples.act {p : Public} {L : Family.Local ep p} (h : SeenSamples L)
+    (d : Duty) : SeenSamples (Family.act L d).1 := by
+  have ho := observations_act L d
+  cases d with
+  | release => exact h.release
+  | receive t =>
+    let f := fun (U : Family.Local ep p) (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
+      Family.process U e.1 e.2
+    suffices ∀ (xs : List (Wire.Object p.n × List (Wire.Item p.n × Nat))) U,
+        SeenSamples U → SeenSamples (xs.foldl f U) from
+      this L.pending {L with time := t, pending := []} h
+    intro xs
+    induction xs with
+    | nil => exact fun _ hU => hU
+    | cons e xs ih => exact fun U hU => ih _ (hU.process e.1 e.2)
+  | tick t => exact h.keep rfl ho
+  | offer s => simp only [Family.act]; split <;> exact h
+  | propose s =>
+    apply h.keep _ ho
+    simp only [Family.act]
+    split <;> rfl
+  | attest =>
+    apply h.keep _ ho
+    simp only [Family.act]
+    split
+    · rfl
+    split
+    · rfl
+    · split <;> rfl
+
+private theorem seenSamples_atCut (ρ : Run (epbsFamily ep) E) (v : V) (i : Nat) :
+    SeenSamples (Reads.atCut ⟨E, ρ⟩ v i) := by
+  let Q : Family.Local ep (pubOf E) → Prop := SeenSamples
+  induction i with
+  | zero => intro _ h; cases h
+  | succ i ih =>
+    change Q (ρ.stateBefore (i + 1) v).st
+    cases he : ρ.events[i]? with
+    | none =>
+      have hlen := List.getElem?_eq_none_iff.mp he
+      have htake : ρ.events.take (i + 1) = ρ.events.take i :=
+        (List.take_of_length_le (hlen.trans (Nat.le_succ i))).trans
+          (List.take_of_length_le hlen).symm
+      exact (congrArg (fun es => Q (es.foldl ρ.step ρ.initWorld v).st) htake).mpr ih
+    | some e =>
+      rw [ρ.stateBefore_succ he]
+      cases e with
+      | tick w t =>
+        by_cases hw : v = w
+        · subst w
+          rw [Run.step, Function.update_self]
+          exact ρ.tick_invariant Q _ _ _ (fun _ d _ h => h.act d)
+            (fun _ o ds _ h => h.recordOwn o ds) ih
+        · rw [Run.step, Function.update_of_ne hw]; exact ih
+      | deliver w o t =>
+        by_cases hw : v = w
+        · subst w
+          rw [Run.step, Function.update_self]
+          have hpre : Q ((protoOf (epbsFamily ep) E).process (ρ.stateBefore i v).st o
+              (digests ρ.hash o)) := ih
+          exact ρ.deliver_invariant Q _ _ _ _ (fun _ d _ h => h.act d)
+            (fun _ x ds _ h => h.recordOwn x ds) hpre
+        · rw [Run.step, Function.update_of_ne hw]; exact ih
+      | restart w t =>
+        by_cases hw : v = w
+        · subst w
+          rw [Run.step, Function.update_self]; exact ih
+        · rw [Run.step, Function.update_of_ne hw]; exact ih
+
+private theorem SeenSamples.receive {p : Public} {L : Family.Local ep p} (h : SeenSamples L)
+    (t : Time) (b : PayloadId) (o : Wire.Object p.n) (ds) (ho : (o, ds) ∈ L.pending)
+    (hb : observationObject b ∈ o.parts) :
+    ∃ u, (b,u) ∈ (Family.act L (.receive t)).1.node.ac.observations := by
+  let f := fun (U : Family.Local ep p) (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
+    Family.process U e.1 e.2
+  let U := {L with time := t, pending := []}
+  have mono (xs : List (Wire.Object p.n × List (Wire.Item p.n × Nat))) (W : Family.Local ep p) :
+      W.node.ac.observations ⊆ (xs.foldl f W).node.ac.observations := by
+    induction xs generalizing W with
+    | nil => exact List.Subset.refl _
+    | cons x xs ih =>
+      have hp (A : Family.Local ep p) (y : Wire.Object p.n) (hs) :
+          A.node.ac.observations ⊆ (Family.process A y hs).node.ac.observations := by
+        unfold Family.process
+        induction y.parts.reverse generalizing A with
+        | nil => exact List.Subset.refl _
+        | cons z zs ih' =>
+          let X := Family.release (Family.ingest A z hs)
+          exact List.Subset.trans (samples_ingest_release A z hs)
+            (List.Subset.trans (samples_retry _ X) (ih' _))
+      exact List.Subset.trans (hp W x.1 x.2) (ih _)
+  change ∃ u, (b,u) ∈ (L.pending.foldl f U).node.ac.observations
+  suffices ∀ xs W, (o, ds) ∈ xs → SeenSamples W →
+      ∃ u, (b,u) ∈ (List.foldl f W xs).node.ac.observations from this L.pending U ho h
+  intro xs
+  induction xs with
+  | nil => intro _ hx; cases hx
+  | cons x xs ih =>
+    intro W hx hW
+    rcases List.mem_cons.mp hx with rfl | hx
+    · obtain ⟨u, hu⟩ := hW.process_mem o ds b hb
+      exact ⟨u, mono xs _ hu⟩
+    · exact ih _ hx (hW.process x.1 x.2)
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem samples_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
@@ -985,6 +1253,48 @@ theorem samples_mono (ρ : Run (epbsFamily ep) E) (v : V) {i j : Nat} (hij : i �
             rw [Run.step, Function.update_self]; exact List.Subset.refl _
           · rw [Run.step, Function.update_of_ne hw]
     · exact (show i = j + 1 by omega) ▸ List.Subset.refl _
+
+/-- A bare observation delivery leaves a stored sample by the end of the event. -/
+theorem received_observation_sample (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
+    {v : V} {t : Time} {b : PayloadId} {i : Nat}
+    (he : ρ.events[i]? = some (.deliver v (observationObject b) t)) :
+    ∃ u, (b,u) ∈ Reads.samples (Reads.atCut ⟨E, ρ⟩ v (i + 1)).node.ac := by
+  let o : Wire.Object (Fintype.card V) := observationObject b
+  let nd := ρ.stateBefore i v
+  let Q (L : Family.Local ep (pubOf E)) := ∃ u, (b,u) ∈ L.node.ac.observations
+  have hact (L : Family.Local ep (pubOf E)) (d : Duty) (h : Q L) : Q (Family.act L d).1 :=
+    h.imp fun _ hu => observations_act L d hu
+  have hrec (L : Family.Local ep (pubOf E)) (x : Wire.Object (Fintype.card V)) (ds) (h : Q L) :
+      Q (Family.recordOwn L x ds) := h.imp fun _ hu => samples_recordOwn L x ds hu
+  change Q (ρ.stateBefore (i + 1) v).st
+  rw [ρ.stateBefore_succ he]
+  change Q (Function.update (ρ.stateBefore i) v (ρ.deliver nd v o t).1 v).st
+  rw [Function.update_self]
+  rw (config := {transparency := .default}) [ρ.deliver_eq nd v o t]
+  apply releaseAll_invariant (P := protoOf (epbsFamily ep) E) Q _ _ _ _
+    (fun L x ds _ => hrec L x ds)
+  let pre : Model.Node (protoOf (epbsFamily ep) E) :=
+    ⟨(protoOf (epbsFamily ep) E).process nd.st o (digests ρ.hash o),
+      nd.seen ++ ([o] : List (protoOf (epbsFamily ep) E).Object)⟩
+  change Q (ρ.runDuties v pre (Duty.receive t :: [Duty.release])).1.st
+  refine Eq.mpr (congrArg (fun x => Q x.1.st) (ρ.runDuties_cons v pre (.receive t) [.release])) ?_
+  apply ρ.runDuties_invariant Q v [Duty.release] _
+  · exact fun L d _ => hact L d
+  · exact fun L x ds _ => hrec L x ds
+  · refine Eq.mpr (congrArg (fun x => Q x.1.st) (ρ.dutyStep_eq v pre (.receive t))) ?_
+    have hrecv : ρ.ownKey v ∈ ρ.sel Role.localDuty := by
+      have h := hv.selValid Role.localDuty
+      change ρ.sel Role.localDuty = Finset.univ at h
+      rw [h]; exact Finset.mem_univ _
+    simp only [show (protoOf (epbsFamily ep) E).role (.receive t) = .localDuty from rfl,
+      hrecv, ↓reduceIte]
+    apply releaseAll_invariant (P := protoOf (epbsFamily ep) E) Q _ _ _ _
+      (fun L x ds _ => hrec L x ds)
+    have hs : SeenSamples pre.st := seenSamples_atCut ρ v i
+    have hp : (o, digests ρ.hash o) ∈ pre.st.pending := by
+      change _ ∈ nd.st.pending ++ [_]
+      exact List.mem_append_right _ (List.mem_singleton_self _)
+    exact hs.receive t b o _ hp (Obj.Contains.refl o)
 
 /-- Pairing an envelope receipt with a sample at its own time suffices for the strict
 service deadline, even when the requested start is later than the receipt. -/
