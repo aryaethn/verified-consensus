@@ -732,6 +732,7 @@ allow = ["Core", "Init", "Instances.Goldilocks.Milestones.Spec.Common",
 name = "ProtocolBlocks.Lemmas.Growing"
 prefixes = ["ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Crossing",
             "ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Entries",
+            "ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.ProposalViability",
             "ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Retention",
             "ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Run",
             "ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Safety",
