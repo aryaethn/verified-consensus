@@ -9,6 +9,7 @@ public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.SleepyGrowth.Mai
 public import ConsensusLean.Instances.Goldilocks.Proofs.Growing.OptimisticInclusion.Main
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Healing.CacheAcceptance
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Compose.Main
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.LaterProposalRejectsUnavailableFull.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.NextProposalFullAvailable.Main
@@ -210,6 +211,16 @@ info: 'Consensus.Goldilocks.Healing.Growing.cacheAcceptance' depends on axioms: 
 
 /-- info: 'Consensus.EpbsGoldilocks.compose_node_epbsAC' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Consensus.EpbsGoldilocks.compose_node_epbsAC
+
+-- ePBS Goldilocks G4(a), finalized-output safety and accountability.
+/-- info: 'Consensus.EpbsGoldilocks.Correct.finalMonotone' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Consensus.EpbsGoldilocks.Correct.finalMonotone
+
+/-- info: 'Consensus.EpbsGoldilocks.Correct.nonFraming' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Consensus.EpbsGoldilocks.Correct.nonFraming
+
+/-- info: 'Consensus.EpbsGoldilocks.Correct.finalAccountable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Consensus.EpbsGoldilocks.Correct.finalAccountable
 
 -- ePBS Goldilocks G4(c), payment erasure: a protected statement, proved directly.
 /-- info: 'Consensus.EpbsGoldilocks.payment_non_interference' depends on axioms: [propext, Classical.choice, Quot.sound] -/
