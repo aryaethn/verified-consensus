@@ -362,8 +362,8 @@ private theorem seat_majority (pool : PtcPool n) (B : Beacon n) (cut : Time) (p 
 /-- At the fresh split, live PTC counts transfer toward the binding. The opposite side
 must be frozen and therefore has evidence in the proposer pool. -/
 private theorem ptc_majority_toward_binding (P Y : PtcPool n) (B : Beacon n) (cut : Time)
-    (hFrozen : ∀ w u, (w,u) ∈ Y → w.slot = B.slot → u < cut → P.counts w)
-    (hLive : ∀ w u, (w,u) ∈ P → w.slot = B.slot → Y.counts w) :
+    (hFrozen : ∀ w u, (w, u) ∈ Y → w.slot = B.slot → u < cut → P.counts w)
+    (hLive : ∀ w u, (w, u) ∈ P → w.slot = B.slot → Y.counts w) :
     let T : Sample := ⟨B.root,B.acPayload.bid.digest,true⟩
     (directMajority B (ptcCount P B.slot T cut true false) →
       directMajority B (ptcCount Y B.slot T cut false true)) ∧
@@ -681,9 +681,9 @@ a FULL-bound voter keeps a proposer majority, and an EMPTY-bound voter's majorit
 already the proposer's. Each side needs one direction of PTC pool synchrony. -/
 theorem splitCount_toward_binding (P Y : State sp.n) (Φ Ψ : Frame sp.n) (s : Nat)
     (B : Beacon sp.n)
-    (hFrozen : ∀ w u, (w,u) ∈ Y.ptc → w.slot = B.slot → u < Goldilocks.AC.freeze sp s →
+    (hFrozen : ∀ w u, (w, u) ∈ Y.ptc → w.slot = B.slot → u < Goldilocks.AC.freeze sp s →
       P.ptc.counts w)
-    (hLive : ∀ w u, (w,u) ∈ P.ptc → w.slot = B.slot → Y.ptc.counts w) :
+    (hLive : ∀ w u, (w, u) ∈ P.ptc → w.slot = B.slot → Y.ptc.counts w) :
     (AC.fullBound sp Y Ψ s B → directMajority B (AC.splitCount sp P Φ s true B) →
       directMajority B (AC.splitCount sp Y Ψ s false B)) ∧
     (¬ AC.fullBound sp Y Ψ s B → directMajority B (AC.splitCount sp Y Ψ s false B) →

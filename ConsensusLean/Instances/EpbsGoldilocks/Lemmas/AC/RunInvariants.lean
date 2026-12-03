@@ -2843,13 +2843,13 @@ theorem locallyBacked_atCut (v : V) (i : Nat) : LocallyBacked (Reads.atCut r v i
 
 /-- Every HEAD ballot in a reader's pool is its own or authentically seen. -/
 theorem head_pool_backed_atCut (v : V) (i : Nat) {a : HeadVote (Fintype.card V)} {u : Time}
-    (ha : (a,u) ∈ (Reads.atCut r v i).node.ac.heads) :
+    (ha : (a, u) ∈ (Reads.atCut r v i).node.ac.heads) :
     Wire.backed (Reads.atCut r v i).seen (.head a) ∨ a.signer = (Reads.atCut r v i).key :=
   (locallyBacked_atCut r v i).1 _ ha
 
 /-- Every PTC ballot in a reader's pool is its own or authentically seen. -/
 theorem ptc_pool_backed_atCut (v : V) (i : Nat) {a : PtcVote (Fintype.card V)} {u : Time}
-    (ha : (a,u) ∈ (Reads.atCut r v i).node.ac.ptc) :
+    (ha : (a, u) ∈ (Reads.atCut r v i).node.ac.ptc) :
     Wire.backed (Reads.atCut r v i).seen (.ptc a) ∨ a.signer = (Reads.atCut r v i).key :=
   (locallyBacked_atCut r v i).2 _ ha
 
