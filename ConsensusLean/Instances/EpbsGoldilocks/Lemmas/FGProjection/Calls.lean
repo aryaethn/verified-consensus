@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Chain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Chain
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Trace
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Cuts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
@@ -957,7 +957,7 @@ theorem attInv_act (hn : 0 < p.n) {L : Local ep p} (h : AttInv A hon L) (d : Dut
   cases d with
   | retry =>
     obtain ⟨hc, hs⟩ := attInv_retry hn L.pending.length h
-    exact ⟨hc, hs, fun c hc => by cases hc⟩
+    exact ⟨hc, hs.flush.1, fun c hc => lift (hs.flush.2 c hc)⟩
   | receive t =>
     have hS : AttInv A hon {L with time := t, inbox := []} :=
       h.of (fun _ h => h) (fun _ h => h) (fun e he => by

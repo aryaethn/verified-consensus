@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Held
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Calls
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Calls
 
 public section
 

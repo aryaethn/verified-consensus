@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.LocalRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.LocalRun
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Objects
 
@@ -173,6 +173,16 @@ theorem signAt_of_call {e k : Nat} (hk : k < (calls rho hn e).length)
     obtain ⟨rfl, -⟩ := Option.some.inj hs.1 |> fun h => (⟨h, hs.2⟩ : _ ∧ _)
     exact (Store.attest_val hat).symm
   · exact absurd hs.1 (Option.some_ne_none _)
+
+/-- A released FG attestation occurs in the projection's signing trace. -/
+theorem signAt_of_release (hv : rho.ExecutionValid) {j : Nat}
+    {o : Wire.Object (pubOf E).n} (ho : o ∈ rho.releasesAt j)
+    {a : FG.Att (pubOf E).n} (hm : o.msg = .data (.fg a)) :
+    ∃ i, (runTrace rho hn).projFG.SignAt a.val i a := by
+  obtain ⟨e, _, he⟩ := (runInv rho hn hv (j+1)).2 j (Nat.lt_succ_self j) o ho a hm
+  obtain ⟨src, hsrc⟩ := signedIn_iff.mp he
+  obtain ⟨k, hk, hcall⟩ := List.mem_iff_getElem.mp hsrc
+  exact ⟨offs rho hn e + k, signAt_of_call rho hn hk hcall⟩
 
 /-- **Unforgeability.** An attestation processed at a cut with a signer honest then was signed
 by that signer at an earlier cut. -/
