@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 public import ConsensusLean.Lemmas.Model.Truncate
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Lemmas.Model.Canonical.Events
 
 public section
@@ -17,6 +18,43 @@ namespace Consensus.EpbsGoldilocks
 open Model
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {E : Env V}
+
+/-- Disclosure of a held envelope cannot require a later timestamp than its cut. -/
+theorem held_envelope_disclosed_by (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
+    (v : V) {i : Nat} (hi : i ≤ ρ.events.length) {P : Envelope (Fintype.card V)}
+    (hP : (Reads.atCut ⟨E, ρ⟩ v i).node.ac.holds P) :
+    ∃ (w : V) (t : Time) (o d : Wire.Object (Fintype.card V)), t ≤ ρ.cutTime i ∧
+      (ρ.releases w o t ∨ ρ.receives w o t) ∧ Obj.Contains o d ∧
+      d.msg = .data (.ac (.envelope P)) := by
+  have hback := Family.held_envelope_disclosed (ep := ep) (V := V)
+  -- Use disclosure in a prefix, whose whole event list is bounded by the cut time.
+  let b := ρ.cutTime i
+  obtain ⟨ys, hs, hy⟩ := ρ.truncate_split hv.sorted b
+  have hik : i ≤ (ρ.truncate b).events.length := by
+    cases i with
+    | zero => exact Nat.zero_le _
+    | succ j =>
+      have he := List.getElem?_eq_getElem (show j < ρ.events.length from hi)
+      have ht : ρ.events[j].time ≤ b := by simp only [b, Run.cutTime, he, le_refl]
+      exact Run.truncate_index_lt hs hy he ht
+  have heq : Reads.atCut (ep := ep) ⟨E, ρ.truncate b⟩ v i = Reads.atCut ⟨E, ρ⟩ v i := by
+    unfold Reads.atCut
+    have h := ρ.stateBefore_append (ρ.truncate b).events ys hik
+    rw [← hs, Run.withEvents_eq, Run.withEvents_eq, Run.truncate_eq] at h
+    rw [Run.truncate_eq]
+    exact congrArg (fun f => (f v).st) h.symm
+  obtain ⟨w, t, o, h, d, hd, hm, _⟩ := hback ⟨E, ρ.truncate b⟩ v i (heq.symm ▸ hP)
+  have hle (j : Nat) (e : Event V (protoOf (epbsFamily ep) E).Object)
+      (he : (ρ.truncate b).events[j]? = some e) : e.time ≤ b := by
+    have hx := List.mem_of_getElem? he
+    rw [Run.truncate_eq] at hx
+    exact of_decide_eq_true (List.mem_filter.mp hx).2
+  rcases h with ⟨j, hj, hr⟩ | ⟨j, hj⟩
+  · obtain ⟨e, he, _, ht⟩ := hj.exists_event
+    have htb := ht ▸ hle j e he
+    exact ⟨w, t, o, d, htb, Or.inl ((Run.truncate_releases_iff hs hy htb).mp ⟨j, hj, hr⟩), hd, hm⟩
+  · have htb : t ≤ b := hle j (.deliver w o t) hj
+    exact ⟨w, t, o, d, htb, Or.inr ((Run.truncate_receives_iff hs hy htb).mp ⟨j, hj⟩), hd, hm⟩
 
 omit [DecidableEq V] in
 private theorem kept_cut {ρ : Run (epbsFamily ep) E} {b : Time}
