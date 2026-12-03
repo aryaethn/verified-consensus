@@ -41,10 +41,15 @@ lock's subtree). Comparisons are made among `HeldBlocks`, which holds every stor
 `HonestTargetsOnLineBefore`, which quantifies over every store, follows.
 
 Named inputs, each an AC or provenance fact independent of FG viability: `CountedBefore`,
-`SameSlotComparable`, `AttSourcedByLock`, `LockCarryStep`, over a lock family `Q` that contains
-the honest fast locks at the cuts. Its slot floor is the instantiator's choice: an attestation
-above the reset height can be sourced by a lock of slot two below the slot of its signing, so the
-floor must be low enough for `AttSourcedByLock`. -/
+`SameSlotComparable`, `AttSourcedByLock`, `HeadRelay` and `LockCarryStep`, over a lock family `Q`
+that contains the honest fast locks at the cuts.
+
+For the family `JointLock` (with the locks of the state the `.attest` duty reads),
+`AttSourcedByLock` is proved (`attSourcedByLock_joint`) from the attest-time provenance
+(`attest_source_lock`), from store growth to the end of the tick (`TickPreStoreGrows`), and from
+the slot floor of sources above the reset height (`HighSourceFloor`), whose reset part is
+`resetCut_lt_of_high`. `postResetFastOnCarrier_of_joint` composes the result with
+`postResetFastOnCarrier_of`. -/
 
 public section
 
@@ -307,6 +312,57 @@ theorem attest_source_lock (r : (epbsSystem ep V).Run) {w : V} {j : Nat} {t : Ti
   refine ⟨l₀, hl₀, hf₀ ▸ hlf, hLt ▸ hs₀ ▸ hls, E, hE, hEr, hEh.trans hXh, C₀, hC₀.1, hCr,
     hEX.trans (Goldilocks.Anc.mono (fun _ h => h.1) hXC)⟩
 
+/-! ### The lock family of the joint induction -/
+
+/-- **The lock family `JointLock r σ`**: fast locks of slot at least `σ` that an honest node holds
+at a cut (`HonestFastLock`), or that a node honest through the horizon holds in the AC state its
+`.attest` duty reads at its tick at event `j` (indexed `j + 1`). -/
+def JointLock (r : (epbsSystem ep V).Run) (σ : Nat) (l : Lock) (n : Nat) : Prop :=
+  HonestFastLock r σ l n ∨
+    ∃ v j t pre post, n = j + 1 ∧ r.2.events[j]? = some (.tick v t) ∧ r.1.awake v t = true ∧
+      (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post ∧
+      r.2.point.HonestAt v r.2.horizon ∧
+      l ∈ (Family.tickPre r v j t pre).1.st.node.ac.locks ∧ l.fast = true ∧ σ ≤ l.slot
+
+/-- **Named input: the store grows from the attest-time state to the end of the tick.** -/
+def TickPreStoreGrows (r : (epbsSystem ep V).Run) : Prop :=
+  ∀ v j t pre post, r.2.events[j]? = some (.tick v t) → r.1.awake v t = true →
+    (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ post →
+    (Family.tickPre r v j t pre).1.st.node.fg.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree
+
+/-- **Named input: the slot floor of high sources.** A fast lock of the attest-time state of a
+node honest through the horizon whose target names a held block above the reset height is of
+slot at least `σ = slot(g) + 3`. Its written target is at least as high, so the node, honest at
+`resetCut g`, wrote it after `resetCut g = ts σ` (`resetCut_lt_of_high`): an optimistic lock
+then has slot at least `σ`, a regular one batch at least `σ − 1`, and a regular lock of batch
+`σ − 1` needs an honest-at-horizon supporter holding the target by `ts (σ − 1) + Δ`, which the
+same bound excludes. -/
+def HighSourceFloor (r : (epbsSystem ep V).Run) (g : Time) : Prop :=
+  ∀ v j t pre post, r.2.events[j]? = some (.tick v t) → r.1.awake v t = true →
+    (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
+    r.2.point.HonestAt v r.2.horizon →
+    let L := (Family.tickPre r v j t pre).1.st
+    ∀ l ∈ L.node.ac.locks, l.fast = true → ∀ X ∈ L.node.fg.tree, X.root = l.target.root →
+      resetHeight r g < (L.node.fg.σ X.root).h → (g / (4 * r.1.ΔAC)).toNat + 3 ≤ l.slot
+
+/-- **`AttSourcedByLock` for the joint lock family**, from the attest-time provenance
+(`attest_source_lock`), store growth and the slot floor. -/
+theorem attSourcedByLock_joint {g : Time} (hgrow : TickPreStoreGrows r)
+    (hfloor : HighSourceFloor r g) :
+    AttSourcedByLock r (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)) (resetHeight r g) := by
+  intro j w t o hs ho hwH a hm hH
+  obtain ⟨pre, post, hds, he, hw, l, hl, hf, -, E, hE, hEr, hEh, X, hX, hXr, hEX⟩ :=
+    attest_source_lock r hs ho hm
+  have hr := (AC.nodeChain_iff.mp (Family.nodeStepOn_tickPre r
+    ((Family.nodeLift_true _).on fun _ => True).toStep w he hw trivial hds trivial).2.1).1
+  have hXh : resetHeight r g < ((Family.tickPre r w j t pre).1.st.node.fg.σ X.root).h :=
+    lt_of_lt_of_le (hEh ▸ hH) (Goldilocks.Healing.h_le_of_store_anc hr hEX)
+  have hsub : (Family.tickPre r w j t pre).1.st.node.fg.tree ⊆ HeldBlocks r := fun _ h =>
+    FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, j + 1, hgrow w j t pre _ he hw hds h⟩
+  exact ⟨l, Or.inr ⟨w, j, t, pre, post, rfl, he, hw, hds, hwH, hl, hf,
+    hfloor w j t pre post he hw hds hwH l hl hf X hX hXr hXh⟩, E, hsub hE, hEr, X, hsub hX, hXr,
+    Goldilocks.Anc.mono hsub hEX⟩
+
 /-! ### Honest attestation targets from lock comparability -/
 
 /-- **Honest targets are on `P`'s line before cut `k`** when every honest fast lock held at a cut
@@ -378,6 +434,22 @@ theorem fastCarried_of_joint (hv : (epbsSystem ep V).Valid r)
   obtain ⟨j, hj⟩ := honestBallot_iff.mp hb
   exact ballotAbove_of_joint hv hnc hD hC hS hA hR hK l i (hQ l i ⟨hi, v, hvi, hl, hf, hs⟩) b j hj
     hlt
+
+/-- **Post-reset fast locks lie on `P`'s line**, with `FastCarried` from the joint induction over
+`JointLock` at the floor `σ = slot(g) + 3`. -/
+theorem postResetFastOnCarrier_of_joint (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hC : CountedBefore r (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
+    (hS : SameSlotComparable r (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
+    (hgrow : TickPreStoreGrows r) (hfloor : HighSourceFloor r g) (hR : HeadRelay r)
+    (hK : LockCarryStep r (resetHeight r g) (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
+    (hVoted : CarriedBallot r P) (hLine : BallotsOnLine r P) :
+    PostResetFastOnCarrier r g P :=
+  postResetFastOnCarrier_of hv hnc hP hF
+    (fastCarried_of_joint hv hnc hD (fun _ _ h => Or.inl h) hC hS
+      (attSourcedByLock_joint hgrow hfloor) hR hK) hVoted hLine
 
 end Consensus.EpbsGoldilocks
 
