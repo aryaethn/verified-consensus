@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import Mathlib.Data.Finset.Max
 
@@ -88,89 +90,6 @@ theorem outputHead_extends_anchor {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     (AC.domain sp A Φ Φ.tree) A.holds Φ.tree.ncard (AC.beacon sp Φ a) a.status hB
   rw [he] at hw
   exact hw
-
-private theorem root_of_extends {n : Nat} {Φ : Frame n} {a b : Node}
-    (ha : ∃ B ∈ Φ.tree, B.root = a.root) (h : Extends Φ a b) :
-    ∃ B ∈ Φ.tree, B.root = b.root := by
-  induction h with
-  | refl => exact ha
-  | tail _ he _ =>
-    obtain ⟨B, hB, _, h | ⟨_, C, hC, hr, _⟩⟩ := he
-    · exact ⟨B, hB, h.2.1.symm⟩
-    · exact ⟨C, hC, hr⟩
-
-private theorem slot_le_of_extends {n : Nat} {Φ : Frame n}
-    (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree) {a b : Node} (h : Extends Φ a b)
-    {A : Beacon n} (hA : A ∈ Φ.tree) (ha : A.root = a.root) :
-    ∃ B ∈ Φ.tree, B.root = b.root ∧ A.slot ≤ B.slot := by
-  induction h with
-  | refl => exact ⟨A, hA, ha, le_rfl⟩
-  | @tail x y _ he ih =>
-    obtain ⟨B, hB, hBx, hAB⟩ := ih
-    obtain ⟨C, hC, hCx, he | he⟩ := he
-    · obtain rfl := hRoot hC hB (hCx.trans hBx.symm)
-      exact ⟨C, hC, he.2.1.symm, hAB⟩
-    · obtain ⟨_, D, hD, hDy, hCD⟩ := he
-      obtain rfl := hRoot hC hB (hCx.trans hBx.symm)
-      exact ⟨D, hD, hDy, hAB.trans hCD.2.1.le⟩
-
-private theorem rank_lt_of_extends {n : Nat} {Φ : Frame n} (hTree : Φ.tree.Finite)
-    (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree) {a b : Node}
-    (h : Extends Φ a b) (hne : a ≠ b) : Confirmation.rank Φ a < Confirmation.rank Φ b := by
-  have edge {a b} (hab : RefinedEdge Φ a b) : Confirmation.rank Φ a < Confirmation.rank Φ b := by
-    let ancestors (x : Node) := {B ∈ Φ.tree | Extends Φ ⟨B.root, .pending⟩ x}
-    have hFin : (ancestors b).Finite := hTree.subset Set.inter_subset_left
-    have hsub : ancestors a ⊆ ancestors b := fun _ h => ⟨h.1, h.2.tail hab⟩
-    change 2 * (ancestors a).ncard + _ < 2 * (ancestors b).ncard + _
-    obtain ⟨A, hA, hAa, he | he⟩ := hab
-    · have h := Set.ncard_le_ncard hsub hFin
-      simp only [he.1, he.2.2, ite_true, ite_false]
-      omega
-    · obtain ⟨hb, B, hB, hBb, hAB⟩ := he
-      have hStrict : ancestors a ⊂ ancestors b := by
-        refine Set.ssubset_iff_exists.mpr ⟨hsub, B, ⟨hB, ?_⟩, ?_⟩
-        · have e := (Node.mk.injEq ..).mpr ⟨hBb, hb.symm⟩
-          rw [e]
-        · intro h
-          obtain ⟨D, hD, hDa, hBD⟩ := slot_le_of_extends hRoot h.2 hB rfl
-          obtain rfl := hRoot hD hA (hDa.trans hAa.symm)
-          exact (not_lt_of_ge hBD) hAB.2.1
-      have hlt := Set.ncard_lt_ncard hStrict hFin
-      simp only [hb, ite_true]
-      split <;> omega
-  induction h with
-  | refl => contradiction
-  | @tail x _ _ he ih =>
-    have hstep := edge he
-    by_cases h : a = x
-    · rwa [h]
-    · exact (ih h).trans hstep
-
-private theorem extends_total {n : Nat} {Φ : Frame n}
-    (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree)
-    {a b tip : Node} (ha : Extends Φ a tip) (hb : Extends Φ b tip) :
-    Extends Φ a b ∨ Extends Φ b a := by
-  have unique : Relator.RightUnique (Function.swap (RefinedEdge Φ)) := by
-    intro x a b ha hb
-    obtain ⟨A, hA, hAr, ha | ha⟩ := ha
-    · obtain ⟨B, _, hBr, hb | hb⟩ := hb
-      · exact (Node.mk.injEq ..).mpr ⟨hAr.symm.trans (ha.2.1.symm.trans (hb.2.1.trans hBr)),
-          ha.1.trans hb.1.symm⟩
-      · exact (ha.2.2 hb.1).elim
-    · obtain ⟨B, hB, hBr, hb | hb⟩ := hb
-      · exact (hb.2.2 ha.1).elim
-      · obtain ⟨_, X, hX, hXr, hAX⟩ := ha
-        obtain ⟨_, Y, hY, hYr, hBY⟩ := hb
-        obtain rfl := hRoot hX hY (hXr.trans hYr.symm)
-        obtain rfl := hRoot hA hB (Option.some.inj (hAX.1.symm.trans hBY.1))
-        have hs : a.status = b.status := by
-          cases hsa : a.status <;> cases hsb : b.status <;> simp_all [ChildBinds]
-        cases a; cases b
-        exact (Node.mk.injEq ..).mpr ⟨hAr.symm.trans hBr, hs⟩
-  have h := (Relation.reflTransGen_swap.mpr ha).total_of_right_unique unique
-    (Relation.reflTransGen_swap.mpr hb)
-  exact h.elim (fun h => Or.inr (Relation.reflTransGen_swap.mp h))
-    (fun h => Or.inl (Relation.reflTransGen_swap.mp h))
 
 /-- A candidate under the finalized root that is in both the record and the raw
 head cannot be lost when the confirmed tip takes their deepest common prefix. -/
@@ -355,6 +274,41 @@ theorem onChain_of_record_and_anchor {V : Type} [Fintype V] [DecidableEq V]
   exact mem_refinedPath_of_extends hHeld hUnique hB
     (extends_refinedTip_of_record_and_anchor hTree
       (fun C hC D hD he => hUnique C (hHeld C hC) D (hHeld D hD) he) hF hFx hRec hAnchor)
+
+/-- **The read from the locks.** A recorded candidate under the finalized root is on the
+confirmed chain once it is in the domain, an unexpired stored lock is above it, and every
+unexpired stored lock in the frame is on its line. -/
+theorem onChain_of_locks {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {v : V} {t : Time}
+    {B : Beacon (Fintype.card V)}
+    (h : let L := localAt ep r v t
+      let Φ := Goldilocks.Node.frame L.node
+      let sp := Family.params L
+      let b : Node := ⟨B.root, .pending⟩
+      Φ.F ∈ Φ.tree ∧ B ∈ Φ.tree ∧ Extends Φ ⟨Φ.F.root, .pending⟩ b ∧
+        Extends Φ b L.node.ac.latestConfirmed ∧ AC.domain sp L.node.ac Φ Φ.tree b ∧
+        (∃ l ∈ L.node.ac.locks, sp.slot L.time ≤ l.expiry ∧ Extends Φ b l.target ∧
+          ∃ C ∈ Φ.tree, C.root = l.target.root) ∧
+        ∀ l ∈ L.node.ac.locks, sp.slot L.time ≤ l.expiry → (∃ C ∈ Φ.tree, C.root = l.target.root) →
+          Extends Φ b l.target ∨ Extends Φ l.target b) :
+    ∃ status, OnChain ep r .confirmed v t B status := by
+  classical
+  obtain ⟨hF, hB, hFx, hRec, hDom, ⟨l₀, hl₀, he₀, hbl₀, hr₀⟩, hAll⟩ := h
+  let i := ((epbsSystem ep V).trace r).endCut t
+  have hHeld := Family.frame_header_retained r v i
+  let retained := ((localAt ep r v t).node.ac.blocks.map Prod.fst).toFinset
+  have hTree := (Finset.finite_toSet retained).subset
+    (fun C hC => List.mem_toFinset.mpr (hHeld C hC))
+  have hUnique := (Family.retained_headers r v i).2
+  have hRoot : Set.InjOn (fun C : Beacon (Fintype.card V) => C.root)
+      (Goldilocks.Node.frame (localAt ep r v t).node).tree :=
+    fun C hC D hD he => hUnique C (hHeld C hC) D (hHeld D hD) he
+  obtain ⟨l, hl, -, -, -, hbl⟩ := AC.exists_live hTree hRoot hl₀ he₀ hr₀ hDom hbl₀
+  have hAnchor := AC.extends_anchor hTree hRoot
+    (fun l hl => AC.live_comparable hRoot hAll hl) hl hbl
+  obtain ⟨status, -, hon⟩ := onChain_of_record_and_anchor (status := .pending)
+    ⟨hF, hB, hFx, hRec, hAnchor⟩
+  exact ⟨status, hon⟩
 
 end Consensus.EpbsGoldilocks
 
