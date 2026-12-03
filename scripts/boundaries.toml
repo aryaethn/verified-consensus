@@ -241,6 +241,12 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Confirmed read agreement and liveness use FG parent closure and retained header identity."
 
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Ledger comparison uses FG parent closure and its retained AC header correspondence."
+
 [[layer]]
 name = "Init"
 prefixes = ["ConsensusLean.Init"]
@@ -1513,7 +1519,8 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "Consens
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally",
