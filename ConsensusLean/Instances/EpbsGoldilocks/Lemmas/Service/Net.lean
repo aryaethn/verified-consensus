@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Receipt
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
 import ConsensusLean.Lemmas.Model.SysLog
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Linarith
 
@@ -127,7 +128,9 @@ theorem released_of_sendOrAdmit {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep
 theorem release_signer {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {t : Time}
     (hs : r.2.SendsAt y k t) {O : (Model.protoOf (epbsFamily ep) r.1).Object}
     (hO : O ∈ r.2.releasesAt k) : O.signer? = none ∨ O.signer? = some (r.2.ownKey y) := by
-  sorry
+  rcases hs with he | ⟨o, he⟩ <;> simp only [Model.Run.releasesAt, he] at hO
+  · exact r.2.tick_signer _ y t hO
+  · exact r.2.deliver_signer _ y o t hO
 
 /-- What a released object carries is in its releaser's `seen` after the event: emissions and
 proposals carry signed objects of `seen`, gossip carries the relay list. Open. -/
