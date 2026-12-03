@@ -38,8 +38,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Adopt
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Beacon
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Inclusion
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Inputs
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Proposal
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeenKnown

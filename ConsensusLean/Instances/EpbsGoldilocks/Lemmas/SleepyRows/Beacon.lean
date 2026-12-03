@@ -16,7 +16,8 @@ namespace Consensus.EpbsGoldilocks
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
 /-- **Sleepy beacon inclusion at six delays, under hold.** -/
-theorem beaconAtSix_of_hold (h : SleepyRowInputs ep V) {r : (epbsSystem ep V).Run}
+theorem beaconAtSix_of_hold (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
+    {r : (epbsSystem ep V).Run}
     {avail : PayloadId → Time → Prop} (hv : (epbsSystem ep V).Valid r)
     (hexc : ¬ (epbsSystem ep V).Excuse r) (hadm : Admissible ep r avail)
     {i : Nat} {b : Beacon (Fintype.card V)} (hb : Proposed ep r i b)
@@ -27,7 +28,7 @@ theorem beaconAtSix_of_hold (h : SleepyRowInputs ep V) {r : (epbsSystem ep V).Ru
   have hrun : SleepyRun r := ⟨⟨hv, hexc⟩, ⟨avail, hadm⟩, hsl⟩
   have hte := hb.evtTime_eq
   intro v hvr
-  have hinc := heldProposalCoverage h r hrun (h.service r hv hexc ⟨avail, hadm⟩ hsl)
+  have hinc := heldProposalCoverage h hr r hrun (h.service r hv hexc ⟨avail, hadm⟩ hsl)
     (h.frames r hrun) hb (by rw [hte]; exact hready) (by rw [hte]; exact hhold)
     (by rw [hte]) hvr
   exact onChain_of_runExtends ⟨hv, hexc⟩ hb hvr hinc

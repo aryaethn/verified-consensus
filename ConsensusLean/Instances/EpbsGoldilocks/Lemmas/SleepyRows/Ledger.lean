@@ -106,6 +106,58 @@ private theorem cutTime_le_of_lt_endCut (hv : (epbsSystem ep V).Valid r) {u : Ti
   have hle : tr.endCut u ≤ tr.cuts := Nat.findGreatest_le _
   exact (hl.cutTime_mono (k + 1) _ hk hle).trans hspec
 
+/-- The end cut of a nonnegative time is at that time or earlier. -/
+theorem cutTime_endCut_le (hv : (epbsSystem ep V).Valid r) {u : Time} (hu : 0 ≤ u) :
+    r.2.cutTime (((epbsSystem ep V).trace r).endCut u) ≤ u := by
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  let tr := (epbsSystem ep V).trace r
+  exact Nat.findGreatest_spec (P := fun i => tr.cutTime i ≤ u) (Nat.zero_le _)
+    (by rw [hl.cutTime_zero]; exact hu)
+
+/-- A reader honest at a nonnegative time reads at an honest cut. -/
+theorem honestCut_endCut (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time} (hu : 0 ≤ u)
+    (hy : r.2.point.HonestAt y u) : HonestCut r y (((epbsSystem ep V).trace r).endCut u) :=
+  ⟨Nat.findGreatest_le _, fun hf => hy (r.2.faultyAt_mono (cutTime_endCut_le hv hu) hf)⟩
+
+/-- The FG store of a reader honest at its read holds only honest blocks. -/
+theorem store_honest (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time} (hu : 0 ≤ u)
+    (hy : r.2.point.HonestAt y u) {X : Beacon (Fintype.card V)}
+    (hX : X ∈ (localAt ep r y u).node.fg.tree) : X ∈ HonestBlocks r :=
+  ⟨y, _, u, Nat.findGreatest_le _, hu, fun _ hk => cutTime_le_of_lt_endCut hv hu hk, hy, hX⟩
+
+/-- Refined ancestry in a frame is ancestry in any frame whose tree is larger. -/
+theorem extends_mono {n : Nat} {Φ Ψ : Frame n} (hsub : ∀ X ∈ Φ.tree, X ∈ Ψ.tree)
+    {x y : Node} (h : Extends Φ x y) : Extends Ψ x y := by
+  induction h with
+  | refl => exact .refl
+  | tail _ he ih =>
+    obtain ⟨B, hB, hBr, he⟩ := he
+    refine ih.tail ⟨B, hsub B hB, hBr, he.imp id fun ⟨hp, C, hC, hCr, hb⟩ =>
+      ⟨hp, C, hsub C hC, hCr, hb⟩⟩
+
+/-- **The confirmed read of an honest reader extends its finalized root**, in the run. -/
+theorem F_le_confirmedRead (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time} (hu : 0 ≤ u)
+    (hy : r.2.point.HonestAt y u) :
+    RunExtends r ⟨(localAt ep r y u).node.fg.F.root, .pending⟩ (confirmedRead r y u) := by
+  classical
+  let j := ((epbsSystem ep V).trace r).endCut u
+  let L := Reads.atCut r y j
+  let Φ := Goldilocks.Node.frame L.node
+  obtain ⟨-, -, ⟨Z, hZ, -⟩, -, -⟩ := Family.frame_wellFormed_atCut r y j
+  have hloc : Extends Φ ⟨Φ.F.root, .pending⟩ (confirmedRead r y u) := by
+    change Extends Φ _ (AC.refinedTip (Family.params L) L.node.ac Φ L.time)
+    unfold AC.refinedTip
+    dsimp only
+    have getD : ∀ (o : Option Node) (d : Node), Extends Φ ⟨Φ.F.root, .pending⟩ d →
+        (∀ x, o = some x → Extends Φ ⟨Φ.F.root, .pending⟩ x) →
+        Extends Φ ⟨Φ.F.root, .pending⟩ (o.getD d)
+    | none, _, hd, _ => hd
+    | some x, _, _, hx => hx x rfl
+    exact getD _ _ .refl fun x hd => (Confirmation.deepest_spec hd).1.1
+  exact ⟨Z, store_honest hv hu hy hZ.1,
+    extends_mono (Ψ := ⟨HonestBlocks r, Z, ∅⟩)
+      (fun X (hX : X ∈ Φ.tree) => store_honest hv hu hy hX.1) hloc⟩
+
 /-- **Pending ancestry gives the exact proposal on the confirmed chain.** -/
 theorem onChain_of_runExtends (hclean : CleanRun r) {i : Nat} {B : Beacon (Fintype.card V)}
     (hB : Proposed ep r i B) {v : V} {u : Time} (hu : ReadyRead ep r v u)

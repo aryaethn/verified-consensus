@@ -1,0 +1,59 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
+
+/-! # What the sleepy rows take from other lanes
+
+`SleepyRowInputs` collects frozen fields verbatim: the anchored frames, the two fields of
+the Sleepy invariant and the sleepy service. `SleepyReadInputs` states the two read facts
+that inclusion needs beyond the invariant: an honest node's record or finalized root keeps
+covering a node it covered, and a ready reader's confirmed read is at or above its record
+unless the record is at or below its finalized root. -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+variable (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V]
+
+/-- What the sleepy rows take from other lanes, each field verbatim: the `frames`,
+`EventSafety` and `Extension` fields of `SleepyLayer1` and `RegimeService.sleepy`. -/
+structure SleepyRowInputs : Prop where
+  frames : ∀ (r : (epbsSystem ep V).Run), SleepyRun r → AnchoredFrames r
+  service : ∀ (r : (epbsSystem ep V).Run), (epbsSystem ep V).Valid r →
+    ¬ (epbsSystem ep V).Excuse r → (∃ avail, Admissible ep r avail) →
+    (epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r →
+    ACServiceBefore r r.2.horizon
+  EventSafety : ∀ (r : (epbsSystem ep V).Run), SleepyRun r → ACServiceBefore r r.2.horizon →
+    AnchoredFrames r → ∀ i x y, i ≤ r.2.events.length →
+    EventWithin r i x → EventWithin r i y → CompatibleNodes r x y
+  Extension : ∀ (r : (epbsSystem ep V).Run), SleepyRun r → ACServiceBefore r r.2.horizon →
+    AnchoredFrames r → ∀ y i j, i ≤ j → ReadyCut r y i → ReadyCut r y j →
+    RunExtends r (confirmedReadAtCut r y i) (confirmedReadAtCut r y j)
+
+variable {ep V}
+
+theorem SleepyRowInputs.of_layer1 (h : SleepyLayer1 ep V) (s : RegimeService ep V) :
+    SleepyRowInputs ep V :=
+  ⟨h.frames, s.sleepy, h.EventSafety, h.Extension⟩
+
+variable (ep V) in
+/-- The read facts of inclusion, for the Sleepy invariant lane. -/
+structure SleepyReadInputs : Prop where
+  /-- Record-or-F cover persists at later honest cuts of the same node. -/
+  recordOrF_mono : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+    ACServiceBefore r r.2.horizon → AnchoredFrames r → ∀ y i j x, i ≤ j → HonestCut r y j →
+    (RunExtends r x (Reads.atCut r y i).node.ac.latestConfirmed ∨
+      RunExtends r x ⟨(Reads.atCut r y i).node.fg.F.root, .pending⟩) →
+    (RunExtends r x (Reads.atCut r y j).node.ac.latestConfirmed ∨
+      RunExtends r x ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
+  /-- A ready reader's confirmed read is at or above its record, or the record is at or
+  below its finalized root. -/
+  record_read : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+    ACServiceBefore r r.2.horizon → AnchoredFrames r → ∀ y u, ReadyRead ep r y u →
+    RunExtends r (localAt ep r y u).node.ac.latestConfirmed (confirmedRead r y u) ∨
+      RunExtends r (localAt ep r y u).node.ac.latestConfirmed
+        ⟨(localAt ep r y u).node.fg.F.root, .pending⟩
+
+end Consensus.EpbsGoldilocks
+
+end
