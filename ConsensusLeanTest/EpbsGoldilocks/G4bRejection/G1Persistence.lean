@@ -3,14 +3,17 @@ public import ConsensusLeanTest.EpbsGoldilocks.G4bRejection.Kit
 
 @[expose] public section
 
-/-! # G1 after `t+10Δ`: status-blind FG viability evicts `(B, FULL)`
+/-! # G1 after `t+10Δ`: a posited status-blind FG frame evicts `(B, FULL)`
 
-AC-level obstruction; full-run counterexample open. The AC-level regression for the M3 plan's
-§2.4 G1 check. FG viability reads beacons only. `B`
-(root 1, slot 1, digest 7) was confirmed FULL: the reader holds a fast lock and the record on
-`(B, FULL)`, and `B`'s envelope and sample. No beacon binds `B` FULL. A faulty proposer's `D`
-(root 2, slot 2) binds `B` EMPTY and carries the FG attestations that raise `h_max` past
-`σ(B).h + 1`, so `D` is the only viable head and `B` is not one.
+AC-level regression of a posited FG frame; unreachable on Healthy runs: honest FG height pairs
+come from the source chain (`createAtt` on `σ (σ src).Th`; `validAtt`), the honest source stays
+on `B` (renewed fast lock on `(B, FULL)`), so the `D`-chain stalls at `h_B + 1` and `B` stays
+viable via `Anc J B`. Not a G1 counterexample.
+
+The frame: `B` (root 1, slot 1, digest 7) was confirmed FULL: the reader holds a fast lock and the
+record on `(B, FULL)`, and `B`'s envelope and sample. No beacon binds `B` FULL. A faulty
+proposer's `D` (root 2, slot 2) binds `B` EMPTY, and the frame posits `D` as the only viable head,
+with `B` not one.
 
 * `full_not_in_domain`: `(B, FULL)` leaves the walk domain although the reader holds `B`'s
   payload: FULL at a non-head beacon needs a FULL-binding child in the viable tree.
