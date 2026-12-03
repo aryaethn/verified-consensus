@@ -446,10 +446,12 @@ theorem dutyStep_Q (nd : Model.Node PW) (h : Q nd.st) {d : PW.Duty} (hd : Duty2 
   · exact quiet (Or.inr (Or.inl rfl)) h.act_receive.1 h.act_receive.2 (fun hh => by cases hh)
   · exact quiet (Or.inl rfl) h.act_release.1 h.act_release.2 (fun hh => by cases hh)
   · exact quiet (Or.inr (Or.inr rfl)) h.act_attest.1 h.act_attest.2 (fun hh => by cases hh)
-  · apply quiet (Or.inr (Or.inl rfl)) _ rfl (fun hh => by cases hh)
-    change Q (Family.retry nd.st.pending.length nd.st)
-    rw [h.pending]
-    exact h
+  · have he : Family.retry nd.st.pending.length nd.st = nd.st := by rw [h.pending]; rfl
+    apply quiet (Or.inr (Or.inl rfl)) _ _ (fun hh => by cases hh)
+    · change Q {Family.retry nd.st.pending.length nd.st with outbox := []}
+      rw [he]; exact h.flush
+    · change (Family.retry nd.st.pending.length nd.st).outbox = []
+      rw [he]; exact h.outbox
 
 theorem runDuties_Q : ∀ (ds : List PW.Duty) (nd : Model.Node PW) (acc : List PW.Object),
     (∀ d ∈ ds, Duty2 d) → Q nd.st →
