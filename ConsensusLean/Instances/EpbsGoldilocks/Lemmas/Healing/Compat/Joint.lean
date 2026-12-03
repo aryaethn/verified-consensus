@@ -357,18 +357,18 @@ theorem tryHead_target_root (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self 
       exact ⟨B, hB, hr⟩
 end Target
 
-/-- **An emitted HEAD's target is held by the voter after the event**, when the tally's frame
-holds its root `F`: the target names a block of the cast frame (`tryHead_target_root`), held in
-the AC block list after the event (`cast_frame_blocks`), which mirrors the FG store
-(`blockCorrespondence_atCut`). -/
+/-- **An emitted HEAD's target is held by the voter after the event**: the target names a block
+of the cast frame (`tryHead_target_root`, `cast_frame_F_mem`), held in the AC block list after
+the event (`cast_frame_blocks`), which mirrors the FG store (`blockCorrespondence_atCut`). -/
 theorem emitted_target_held (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j) {h : HeadVote (Fintype.card V)}
-    (hh : q.emittedHead = some h) (hF : q.frame.F ∈ q.frame.tree) :
+    (hh : q.emittedHead = some h) :
     ∃ T ∈ (Reads.atCut r v (j + 1)).node.fg.tree, T.root = h.target.root := by
+  have hF := cast_frame_F_mem r hv hq hh
   obtain ⟨A, -, -, -, -, -, -, -, -, -, -, self, e, he, hm⟩ := walkInput_of_head_cast r hv hq hh
   obtain ⟨B, hB, hBr⟩ := tryHead_target_root A q.frame q.time self hF e he h hm
   obtain ⟨u, hu⟩ := cast_frame_blocks r hv hq hh B hB
-  have hc := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v (j + 1))).2
+  have hc := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v (j + 1))).2.1
   rcases hu with hu | hu
   · obtain ⟨D, hD, hDe⟩ := hc _ _ hu
     exact ⟨D, hD, (congrArg (fun X : Beacon (Fintype.card V) => X.root) hDe).trans hBr⟩
