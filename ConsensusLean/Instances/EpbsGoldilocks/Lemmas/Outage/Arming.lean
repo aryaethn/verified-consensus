@@ -1,5 +1,6 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Spec.AC
+public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
 
@@ -44,7 +45,7 @@ theorem regular_arms_slow_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     (extends_deepest : ∀ {p : Node → Prop} {u y}, Confirmation.deepest Φ p = some y → p u →
       (Extends Φ u y ∨ Extends Φ y u) → Extends Φ u y)
     (hresult : Confirmation.getConfirmation Φ s
-      {A.headView Φ s ⊤ with support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support} =
+      { A.headView Φ s ⊤ with support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support } =
       some x)
     (hcan : Confirmation.Candidate Φ s a) (hgen : a.root ≠ sp.genesisRoot)
     (hax : Extends Φ a x) (hVeto : ¬ veto sp A Φ t a)
@@ -79,6 +80,26 @@ theorem regular_arms_slow_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     _ ++ ((Confirmation.deepest Φ slow).map _).toList ++ live sp A Φ t
   rw [hy]
   exact List.mem_append_left _ (List.mem_append_right _ (List.mem_singleton_self _))
+
+open Classical in
+/-- A joined regular tick keeps the locks and saved rows of the regular update.
+The subsequent PTC walk supplies a tally and a duty head, not a persistent unlock. -/
+theorem tick_keeps_regular {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {s : Nat} (self : Fin sp.n)
+    (hjoin : joined sp A t) (hslot : sp.slot t = s + 1)
+    (ht : t = sp.ts ↑(s + 1) + 2 * sp.Δ) :
+    (tick sp A Φ t self).1.locks = (regular sp A Φ t s).locks ∧
+      (tick sp A Φ t self).1.saved = (regular sp A Φ t s).saved := by
+  have hnot : t ≠ sp.ts ↑(s + 1) + sp.Δ := by
+    rw [ht]
+    have hΔ := sp.toParams.hΔ
+    intro he
+    linarith
+  unfold tick
+  dsimp only
+  rw [ite_eq_right (not_not_intro hjoin), hslot, ite_eq_right hnot, ite_eq_left ht,
+    ite_eq_right (Nat.succ_ne_zero s), Nat.add_sub_cancel]
+  split <;> exact ⟨rfl, rfl⟩
 
 open Classical in
 /-- A live lock stays above the protected node across unlock if the batch does not
@@ -122,5 +143,55 @@ theorem unlock_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   · exact ⟨l.target, hap, List.mem_map.mpr ⟨l, hl, ite_eq_right hbatch⟩⟩
 
 end Consensus.EpbsGoldilocks.AC
+
+namespace Consensus.EpbsGoldilocks
+
+open Classical in
+/-- The first logged call of an awake tick is the tick duty, before proposal,
+receive, or retry can update its saved rows or locks. -/
+theorem eventLog_tick_first {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) (y : V) (i : Nat) (t : Time)
+    (he : r.2.events[i]? = some (.tick y t)) (haw : r.1.awake y t)
+    (hsel : r.2.ownKey y ∈ r.2.sel .localDuty) :
+    let nd := r.2.stateBefore i y
+    let P := Model.protoOf (epbsFamily ep) r.1
+    let L := P.clock nd.st t (Model.mempool r.2.inbox y t)
+    let f := Goldilocks.Node.frame L.node
+    let z := (epbsAC (Family.params L)).onTick L.key L.node.ac f t
+    (eventLog r y i).head? = some ⟨.duty (.tick t), .ac ⟨.tick, f, z.2⟩, L.node.ac, z.1⟩ := by
+  have fold {α β γ : Type} (f : β → α → β × List γ) (xs : List α) (b : β) (l : List γ) :
+      ∃ tail, (xs.foldl (fun (u : β × List γ) a =>
+        let w := f u.1 a; (w.1, u.2 ++ w.2)) (b, l)).2 = l ++ tail := by
+    induction xs generalizing b l with
+    | nil => exact ⟨[], (List.append_nil _).symm⟩
+    | cons a xs ih =>
+      obtain ⟨tail, htail⟩ := ih (f b a).1 (l ++ (f b a).2)
+      exact ⟨(f b a).2 ++ tail, htail.trans (List.append_assoc _ _ _)⟩
+  dsimp only
+  simp only [eventLog, he, eq_self, ite_true, CallLog.tickLog, ite_eq_left haw]
+  let P := Model.protoOf (epbsFamily ep) r.1
+  let nd := r.2.stateBefore i y
+  let start : CallLog.EngineNode ep r.1 :=
+    ⟨P.clock nd.st t (Model.mempool r.2.inbox y t), nd.seen⟩
+  obtain ⟨ds, hds⟩ : ∃ ds, P.duties t = .tick t :: ds := ⟨_, rfl⟩
+  change (Model.protoOf (epbsFamily ep) r.1).duties t = _ at hds
+  let f := fun (r₀ : CallLog.EngineNode ep r.1 × List P.Object) d =>
+    let u := CallLog.dutyStepLog r.2 y r₀.1 d
+    ((u.1.1, r₀.2 ++ u.1.2), u.2)
+  generalize hsuffix : (CallLog.releaseAllLog r.2 y none _ _).2 = suffix
+  change ((CallLog.foldLog f (start, []) ((Model.protoOf (epbsFamily ep) r.1).duties t)).2 ++
+    suffix).head? = _
+  rw [hds]
+  unfold CallLog.foldLog
+  rw (config := { transparency := .default }) [List.foldl_cons]
+  obtain ⟨tail, htail⟩ := fold f ds (f (start, []) (.tick t)).1
+    ([] ++ (f (start, []) (.tick t)).2)
+  rw (config := { transparency := .default }) [htail]
+  have hr : (Model.protoOf (epbsFamily ep) r.1).role (.tick t) = .localDuty := rfl
+  simp [f, start, CallLog.dutyStepLog, hr, hsel, CallLog.actLog,
+    Goldilocks.Node.acCall, Goldilocks.ACInterface.step, CallLog.entries]
+  rfl
+
+end Consensus.EpbsGoldilocks
 
 end
