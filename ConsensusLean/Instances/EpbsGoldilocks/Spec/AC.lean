@@ -178,6 +178,15 @@ noncomputable def views (proposer : Bool) : Declaration sp.n Node × PtcDeclarat
         p.merge (s-1) (ds.map fun B => (A.declarations B.root).2) (fun _ => True)
           (fun v => A.ptcStamp Φ v < ⊤))
 
+/-- A voter crossing a fresh FULL edge needs all three matching receipts before its freeze,
+unless a current proposal already binds that edge. Independent of the selected tree. -/
+def freshFullReady (s : Nat) (x : Node) : Prop :=
+  ∀ B ∈ Φ.tree, B.slot + 1 = s → x = ⟨B.root,.full⟩ →
+    (∃ C ∈ Φ.tree, C.slot = s ∧ ChildBinds B C .full) ∨
+    let cut := Goldilocks.AC.freeze sp s
+    (∃ e ∈ A.blocks, e.1 = B ∧ e.2 < cut) ∧ ∃ e ∈ A.envelopes,
+      e.1.Binds B id ∧ e.2 < cut ∧ ∃ o ∈ A.observations, o.1 = payloadId B ∧ o.2 < cut
+
 open Classical in
 noncomputable def walk (proposer : Bool) (atPtc := false) :=
   let V := views sp A Φ t proposer
@@ -191,7 +200,8 @@ noncomputable def walk (proposer : Bool) (atPtc := false) :=
   let S := if unrestricted then Φ.tree else S
   let inDomain := fun x => domain sp A Φ S x ∧ (unrestricted ∨ x.status ≠ .full ∨
     A.targetStamp x < ETime.of (Goldilocks.AC.freeze sp s) ∨
-    ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩)
+    ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩) ∧
+    (proposer ∨ atPtc ∨ freshFullReady sp A Φ s x)
   let H := headWalk Φ a s V.1 V.2 latest inDomain A.holds id Φ.tree.ncard
     (beacon sp Φ a) a.status
   let q : Tally sp.n := ⟨if proposer then .proposer else .voter,Φ,t,s-1,V.1,some V.2,none,

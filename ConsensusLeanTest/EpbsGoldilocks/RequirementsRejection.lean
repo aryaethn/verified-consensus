@@ -156,7 +156,7 @@ theorem reqHeads_clean_rejection : ¬ ac1.ReqHeads := by
       · cases st <;> simp_all [ChildBinds, B, fullChild]
       · exact fun h => (lt_irrefl _) h.2.1
     have hc : chooseStatus Φ ⟨G1.root, .pending⟩ (sp1.slot 8) G1 V.1 V.2
-        (fun x => AC.domain sp1 A Φ Φ.tree x ∧ True)
+        (fun x => AC.domain sp1 A Φ Φ.tree x ∧ True ∧ True)
         A.holds id ≠ .full := by
       intro h
       obtain ⟨C, _, hc⟩ := (chooseStatus_full_mem_domain h).1
@@ -305,7 +305,7 @@ theorem fullHeld_direct_tie_nonviable :
     simp only [Bool.false_eq_true, ite_false, true_or, ite_true]
     rw [show sp1.slot 4 - 1 = 0 from rfl, ha, hg ⟨G1.root, .pending⟩ rfl]
     generalize oneFrame.tree.ncard = fuel
-    let dom := fun x => AC.domain sp1 T oneFrame oneFrame.tree x ∧ True
+    let dom := fun x => AC.domain sp1 T oneFrame oneFrame.tree x ∧ True ∧ True
     have nf : ¬ dom ⟨G1.root, .full⟩ := by
       rintro ⟨⟨C, _, _, hor⟩, _⟩
       obtain ⟨P, _, _, τ, hm⟩ := (hor.resolve_left (by decide)).1 rfl
