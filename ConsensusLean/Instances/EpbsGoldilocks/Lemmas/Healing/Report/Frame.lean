@@ -1,5 +1,11 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 
 /-! # The source of a logged healing report
@@ -11,6 +17,49 @@ representative in the raw pre-call frame, not necessarily the erased beacon.
 public section
 
 namespace Consensus.EpbsGoldilocks
+
+/-- A PENDING candidate in the domain below an active fast lock is extended by the
+actual report. It need not be a viable head, and the frame may change at other calls. -/
+theorem toFG_extends_pending {sp : Goldilocks.AC.ACParams} {A : State sp.n} {Φ : Frame sp.n}
+    {t : Time} {B : Beacon sp.n} (hB : B ∈ Φ.tree) (hfin : Φ.tree.Finite)
+    (hkey : Set.InjOn (fun X : Beacon sp.n => X.root) Φ.tree)
+    (hjoin : AC.joined sp (eraseState A) t) (hchain : AC.LockChain (eraseFrame Φ) A)
+    (hdom : AC.domain sp (eraseState A) (eraseFrame Φ) (eraseFrame Φ).tree ⟨B.root,.pending⟩)
+    (hlock : ∃ l ∈ AC.live sp (eraseState A) (eraseFrame Φ) t, l.fast ∧
+      sp.slot t ≤ l.slot + 2 ∧ Extends (eraseFrame Φ) ⟨B.root,.pending⟩ l.target) :
+    ∃ R ∈ Φ.tree, ((epbsAC sp).toFG A Φ t).2 = some (eraseBlock R) ∧ Φ.Anc B R := by
+  classical
+  let Ψ := eraseFrame Φ
+  let S := eraseState A
+  let b : Node := ⟨B.root,.pending⟩
+  let p := fun x => AC.domain sp S Ψ Ψ.tree x ∧
+    ∃ l ∈ AC.live sp S Ψ t, l.fast ∧ sp.slot t ≤ l.slot + 2 ∧ Extends Ψ x l.target
+  have hroot : Set.InjOn (fun X : Beacon sp.n => X.root) Ψ.tree := by
+    rintro _ ⟨X, hX, rfl⟩ _ ⟨Y, hY, rfl⟩ h
+    exact congrArg eraseBlock (hkey hX hY h)
+  have hfinite : Ψ.tree.Finite := hfin.image _
+  have rooted (x : Node) (hx : p x) : ∃ X ∈ Ψ.tree, X.root = x.root := by
+    obtain ⟨X, hX, hr, _⟩ := hx.1
+    exact ⟨X, hX.1, hr⟩
+  have hb : p b := ⟨hdom, hlock⟩
+  obtain ⟨m, hm⟩ := Confirmation.deepest_exists hfinite hb rooted
+  have hpm := (Confirmation.deepest_spec hm).1
+  obtain ⟨l, hl, _, _, hbl⟩ := hlock
+  obtain ⟨k, hk, _, _, hmk⟩ := hpm.2
+  have hL : AC.LocksComparable Ψ (AC.live sp S Ψ t) :=
+    AC.live_comparable_of_chain hroot (AC.lockChain_of_locks_eq (A := A) (B := S) rfl hchain)
+  have hbm : Extends Ψ b m := Confirmation.extends_deepest hfinite hroot hm hb
+    (AC.comparable_ancestors hroot
+      ((AC.locksComparable_iff.mp hL) l hl k hk (AC.live_root hl) (AC.live_root hk)) hbl hmk)
+  obtain ⟨E, hE, hEr, hBE⟩ := anc_of_extends hroot (B := eraseBlock B) (i := .pending)
+    ⟨B, hB, rfl⟩ hbm
+  have he : AC.beacon sp Ψ m = E := by
+    have hs := AC.beacon_spec (sp := sp) (rooted m hpm)
+    exact hroot hs.1 hE (hs.2.trans hEr.symm)
+  obtain ⟨R, hR, hRe, hBR⟩ := anc_of_anc_erase hkey hB hBE
+  refine ⟨R, hR, ?_, hBR⟩
+  change (if AC.joined sp S t then (Confirmation.deepest Ψ p).map (AC.beacon sp Ψ) else none) = _
+  rw [ite_eq_left hjoin, hm, Option.map_some, he, hRe]
 
 private theorem toFG_mem_erased_frame {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {B : Beacon sp.n}
@@ -35,6 +84,27 @@ private theorem toFG_mem_erased_frame {sp : Goldilocks.AC.ACParams} {A : State s
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
   {r : (epbsSystem ep V).Run} {y : V} {i p : Nat}
   {Φ : Frame (Fintype.card V)} {B : Beacon (Fintype.card V)}
+
+/-- Read the selected descendant at this exact log index, without requiring FG to sign. -/
+theorem report_entry_extends_pending
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (he : (eventLog r y i)[p]? = some e) (hc : e.cut = .ac ℓ) (ht : ℓ.call = .toFG)
+    (hB : B ∈ ℓ.frame.tree) (hf : ℓ.frame.tree.Finite)
+    (hk : Set.InjOn (fun X : Beacon (Fintype.card V) => X.root) ℓ.frame.tree)
+    (hU : ℓ.frame.tree ⊆ HonestBlocks r)
+    (hready : let sp := Family.params (Reads.atCut r y i)
+      let Ψ := eraseFrame ℓ.frame
+      let A := eraseState e.acPre
+      let t := evtTime r i
+      let b : Node := ⟨B.root,.pending⟩
+      AC.joined sp A t ∧ AC.LockChain Ψ e.acPre ∧ AC.domain sp A Ψ Ψ.tree b ∧
+      ∃ l ∈ AC.live sp A Ψ t, l.fast ∧ sp.slot t ≤ l.slot + 2 ∧ Extends Ψ b l.target) :
+    ∃ E R, ReportEntry r y i p ℓ.frame E ∧ R ∈ ℓ.frame.tree ∧ eraseBlock R = E ∧
+      Goldilocks.Anc (HonestBlocks r) B R := by
+  obtain ⟨hj, hchain, hd, hl⟩ := hready
+  obtain ⟨R, hR, hreport, hBR⟩ := toFG_extends_pending hB hf hk hj hchain hd hl
+  exact ⟨eraseBlock R, R, ⟨e, he, ℓ, hc, ht, rfl, hreport⟩, hR, rfl, hBR.mono hU⟩
 
 /-- A successful report in a rooted raw frame has a raw representative above its floor. -/
 theorem report_entry_in_rooted_frame (hΦ : ∀ R ∈ Φ.tree, Φ.Anc Φ.F R)
