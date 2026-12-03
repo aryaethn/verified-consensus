@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 
 /-! # The ePBS Sleepy invariant at engine cuts
 
@@ -43,6 +44,27 @@ theorem SlottedConfirmation.event_lt_length {y : V} {i p s : Nat} {x : Node}
   by_contra! hi
   simp [eventLog, List.getElem?_eq_none hi] at he
 
+/-- Both kinds of event select an actual refined candidate in their own call frame.
+The regular case supplies strict resolved support; the optimistic case supplies actual votes. -/
+theorem SlottedConfirmation.support {y : V} {i p s : Nat} {x : Node}
+    (h : SlottedConfirmation r y i p s x) :
+    ∃ (Φ : Frame (Fintype.card V)) (D : Declaration (Fintype.card V) Node),
+      Confirmation.Candidate Φ s x ∧
+      (D.participants.card < 2 * D.score (Extends Φ x) ∨
+        3 * (Family.params (Reads.atCut r y i)).committeeSize ≤
+          4 * (Confirmation.actual Φ D x).card) := by
+  classical
+  obtain ⟨_, _, ℓ, _, h | h⟩ := h
+  · obtain ⟨q, _, _, rfl, hs⟩ := h
+    have hc := (Confirmation.deepest_spec hs).1
+    exact ⟨q.frame, q.heads, hc.1, Or.inl hc.2⟩
+  · obtain ⟨rfl, U, _, hs⟩ := h
+    simp only [Confirmation.optimisticSelect] at hs
+    split at hs
+    · have hc := (Confirmation.deepest_spec hs).1
+      exact ⟨_, _, hc.1, Or.inr hc.2.2⟩
+    · contradiction
+
 /-- A bound on the labels of the honest confirmation events before the cut. The bound is
 exclusive, so label zero supplies the empty seed of slot induction. -/
 def EventsBelow (r : (epbsSystem ep V).Run) (i s : Nat) (x : Node) : Prop :=
@@ -80,6 +102,13 @@ theorem RunExtends.trans {a b c : Node} (hab : RunExtends r a b) (hbc : RunExten
   obtain ⟨_, _, hbc⟩ := hbc
   -- Refined edges depend on the honest tree, not the frame's final or viable heads.
   exact ⟨B, hB, hab.trans hbc⟩
+
+theorem RunExtends.total (hRoot : Set.InjOn Goldilocks.Block.root (HonestBlocks r))
+    {a b c : Node} (ha : RunExtends r a c) (hb : RunExtends r b c) : CompatibleNodes r a b := by
+  obtain ⟨B, hB, ha⟩ := ha
+  obtain ⟨_, _, hb⟩ := hb
+  exact (extends_total (Φ := ⟨HonestBlocks r, B, ∅⟩) hRoot ha hb).imp
+    (fun h => ⟨B, hB, h⟩) (fun h => ⟨B, hB, h⟩)
 
 /-- The two consequences of the Sleepy invariant used by the row reductions. -/
 structure SleepyInvariant (r : (epbsSystem ep V).Run) : Prop where
