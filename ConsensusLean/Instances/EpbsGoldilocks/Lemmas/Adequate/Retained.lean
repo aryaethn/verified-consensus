@@ -254,6 +254,13 @@ private theorem fgHeaders_atCut (r : Run (epbsFamily ep) E) (i : Nat) (v : V) :
           exact ih.keep (ih.1.congr he rfl) rfl (fun _ hm => he.symm ▸ hm)
         · simpa only [Run.step, Function.update_of_ne h] using ih
 
+/-- Every header in the accepted FG store is retained by AC, with payment evidence erased. -/
+theorem eraseBlock_mem_retained (r : (epbsSystem ep V).Run) (v : V) (i : Nat)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ (Reads.atCut r v i).node.fg.tree) :
+    eraseBlock B ∈ (Reads.atCut r v i).node.ac.blocks.map Prod.fst := by
+  obtain ⟨u, hu⟩ := (fgHeaders_atCut r.2 i v).2 B.root B hB
+  exact List.mem_map.mpr ⟨(eraseBlock B, u), hu, rfl⟩
+
 /-- Away from genesis, the erased FG store consists of admitted wire proposals. -/
 theorem fg_wireProposal (r : (epbsSystem ep V).Run) (v : V) (i : Nat)
     {B : Beacon (Fintype.card V)}
