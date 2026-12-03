@@ -62,7 +62,16 @@ structure Declaration (n : Nat) (α : Type) where
   support : Finset (Ballot n α)
 
 abbrev PtcPool (n : Nat) := Pool n Sample
-abbrev PtcDeclaration (n : Nat) := Declaration n Sample
+
+/-- Root-relative local count, never carried by a proposal. -/
+structure PtcCount (n : Nat) where
+  target : Sample
+  participants : Finset (Fin n)
+  yes : Nat
+
+open Classical in
+noncomputable def PtcCount.score (p : PtcCount n) (positive : Sample → Prop) : Nat :=
+  if positive p.target then p.yes else 0
 
 /-- A seat contributes to at most one side of this exact split. `none` is abstention.
 The proposer uses its whole batch; a voter discounts late ballots only on the side
@@ -78,6 +87,12 @@ def ptcSeat (pool : PtcPool n) (slot : Nat) (yes : Sample) (k : Fin n) (cut : Ti
   else if fullBound then
     if liveYes ∨ pair then some true else if own.any (·.2 < cut) then some false else none
   else if liveNo ∨ pair then some false else if own.any (·.2 < cut) then some true else none
+
+def ptcCount (pool : PtcPool n) (slot : Nat) (target : Sample) (cut : Time)
+    (proposer fullBound : Bool) : PtcCount n :=
+  let seat := fun k => ptcSeat pool slot target k cut proposer fullBound
+  ⟨target, Finset.univ.filter (fun k => (seat k).isSome),
+    (Finset.univ.filter fun k => seat k = some true).card⟩
 
 open Classical in
 noncomputable def Pool.read (pool : Pool n α) (slot : Nat) (cut : Goldilocks.AC.ETime)
@@ -136,7 +151,6 @@ structure Header (n : Nat) where
   parentPayload : Option Nat
   bid : Bid n
   heads : Declaration n Node
-  payloads : PtcDeclaration n
   paymentEvidence : List (PaymentEvidence n) := []
 
 abbrev Beacon (n : Nat) := Goldilocks.Block n (List (Goldilocks.FG.Att n)) (Header n)

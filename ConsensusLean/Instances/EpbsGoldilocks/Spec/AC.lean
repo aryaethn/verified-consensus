@@ -43,14 +43,14 @@ structure Tally (n : Nat) where
   time : Time
   slot : Nat
   heads : Declaration n Node
-  ptc : Option (PtcDeclaration n)
+  ptc : Option (PtcCount n)
   emittedHead : Option (HeadVote n) := none
   walkDomain : Option (Node × (Node → Prop)) := none
 
 /-- Durable AC observations. First receipt times survive retries and restarts. -/
 structure State (n : Nat) where
   tallies : List (Tally n) := []
-  declarations : Nat → Declaration n Node × PtcDeclaration n := fun _ => (⟨∅,∅⟩,⟨∅,∅⟩)
+  declarations : Nat → Declaration n Node := fun _ => ⟨∅,∅⟩
   heads : Pool n Node := []
   ptc : PtcPool n := []
   blocks : List (Beacon n × Time) := []
@@ -102,17 +102,8 @@ noncomputable def headStamp (Φ : Frame n) (v : HeadVote n) : Goldilocks.AC.ETim
   if ∃ B ∈ Φ.tree, B.root = v.target.root ∧ B.slot ≤ v.slot ∧
       (B.slot = v.slot → v.target.status = .pending) then A.targetStamp v.target else ⊤
 
-noncomputable def ptcStamp (Φ : Frame n) (v : PtcVote n) :=
-  let bound := fun (B : Beacon n) => B ∈ Φ.tree ∧ B.root = v.target.root ∧ B.slot ≤ v.slot ∧
-    B.acPayload.bid.digest = v.target.digest
-  let b := stamp A.blocks bound
-  if v.target.yes then max b (stamp A.envelopes fun p => ∃ B, bound B ∧ p.Binds B id) else b
-
 noncomputable def headView (Φ : Frame n) (s : Nat) (cut : Goldilocks.AC.ETime) :=
   A.heads.read s cut (A.headStamp Φ)
-
-noncomputable def ptcView (Φ : Frame n) (s : Nat) (cut : Goldilocks.AC.ETime) :=
-  A.ptc.read s cut (A.ptcStamp Φ)
 
 end State
 
@@ -170,22 +161,24 @@ def fullBound (s : Nat) (B : Beacon sp.n) : Prop :=
 /-- Early HEAD waits for names from the unique current proposal, even off the walk. -/
 def declarationsReady (s : Nat) : Prop :=
   ∀ B ∈ A.blocks.map Prod.fst, uniqueProposal sp A Φ s B →
-    ∀ v ∈ (A.declarations B.root).1.held, A.heads.counts v
+    ∀ v ∈ (A.declarations B.root).held, A.heads.counts v
 
 /-- The voter checks HEAD names against its live pool without merging undeclared late votes. -/
-noncomputable def views (proposer : Bool) : Declaration sp.n Node × PtcDeclaration sp.n := by
+noncomputable def views (proposer : Bool) : Declaration sp.n Node := by
   classical
   let s := sp.slot t
-  if s = 0 then exact (⟨∅,∅⟩,⟨∅,∅⟩) else
+  if s = 0 then exact ⟨∅,∅⟩ else
     let cut := if proposer then ⊤ else ETime.of (Goldilocks.AC.freeze sp s)
     let h := A.headView Φ (s-1) cut
-    let p := A.ptcView Φ (s-1) cut
     let ds := (A.blocks.map Prod.fst).filter fun B => uniqueProposal sp A Φ s B
-    if proposer then exact (h,p) else
-      exact (h.merge (s-1) (ds.map fun B => (A.declarations B.root).1) A.heads.counts
-        (fun v => A.headStamp Φ v < ⊤),
-        p.merge (s-1) (ds.map fun B => (A.declarations B.root).2) (fun _ => True)
-          (fun v => A.ptcStamp Φ v < ⊤))
+    if proposer then exact h else
+      exact h.merge (s-1) (ds.map fun B => A.declarations B.root) A.heads.counts
+        (fun v => A.headStamp Φ v < ⊤)
+
+open Classical in
+noncomputable def splitCount (s : Nat) (proposer : Bool) (B : Beacon sp.n) : PtcCount sp.n :=
+  ptcCount A.ptc B.slot ⟨B.root,B.acPayload.bid.digest,true⟩ (Goldilocks.AC.freeze sp s)
+    proposer (decide (fullBound sp A Φ s B))
 
 /-- A voter crossing a fresh FULL edge needs all three matching receipts before its freeze,
 unless a current proposal already binds that edge. Independent of the selected tree. -/
@@ -197,10 +190,22 @@ def freshFullReady (s : Nat) (x : Node) : Prop :=
       e.1.Binds B id ∧ e.2 < cut ∧ ∃ o ∈ A.observations, o.1 = payloadId B ∧ o.2 < cut
 
 open Classical in
+/-- Only a split crossed after the anchor and before the returned head is a recorded read.
+The raw fork-choice count does not authenticate any envelope or sampling observation. -/
+noncomputable def recordedPtc (s : Nat) (proposer : Bool) (a H : Node) : Option (PtcCount sp.n) :=
+  let crossed := fun (B : Beacon sp.n) => B ∈ Φ.tree ∧ B.slot + 1 = s ∧
+    Extends Φ a ⟨B.root,.pending⟩ ∧ (Extends Φ ⟨B.root,.full⟩ H ∨ Extends Φ ⟨B.root,.empty⟩ H)
+  if h : ∃ B, crossed B then
+    let B := h.choose
+    if ReadyPayload B A.holds A.sampled id ∧ freshFullReady sp A Φ s ⟨B.root,.full⟩ then
+      some (splitCount sp A Φ s proposer B) else none
+  else none
+
+open Classical in
 noncomputable def walk (proposer : Bool) (atPtc := false) :=
   let V := views sp A Φ t proposer
   let s := sp.slot t
-  let latest := if atPtc then A.headView Φ s ⊤ else V.1
+  let latest := if atPtc then A.headView Φ s ⊤ else V
   let U := unlock sp A Φ t latest (if atPtc then s else s - 1)
   let a := anchor sp U Φ t
   let S := {B ∈ Φ.tree | A.targetStamp ⟨B.root,.pending⟩ < ETime.of (Goldilocks.AC.freeze sp s) ∨
@@ -211,9 +216,10 @@ noncomputable def walk (proposer : Bool) (atPtc := false) :=
     A.targetStamp x < ETime.of (Goldilocks.AC.freeze sp s) ∨
     ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩) ∧
     (proposer ∨ atPtc ∨ freshFullReady sp A Φ s x)
-  let H := headWalk Φ a s V.1 V.2 latest inDomain A.holds id Φ.tree.ncard
+  let H := headWalk Φ a s V (splitCount sp A Φ s proposer) latest inDomain A.holds id Φ.tree.ncard
     (beacon sp Φ a) a.status
-  let q : Tally sp.n := ⟨if proposer then .proposer else .voter,Φ,t,s-1,V.1,some V.2,none,
+  let q : Tally sp.n := ⟨if proposer then .proposer else .voter,Φ,t,s-1,V,
+    recordedPtc sp A Φ s proposer a H,none,
     some (a,inDomain)⟩
   let U := {U with tallies := q :: U.tallies}
   (U, H, (⟨beacon sp Φ H, beacon sp Φ a, S⟩ : Goldilocks.DutyHead sp.n _ _))
@@ -331,7 +337,7 @@ noncomputable def proposal :=
   let offer := (A.offers.filter fun b => b.slot = s ∧ b.builder ≠ A.proposerKey).head?
   let bid := offer.getD self
   let h : Header sp.n := ⟨if x.status = .full then some d.head.acPayload.bid.digest else none,
-    bid,v.1,v.2,[]⟩
+    bid,v,[]⟩
   ({A with tallies := scratch.tallies},some (d,h))
 
 /-- Raw output, used by confirmation. Both beacon and status scores switch to the
@@ -339,9 +345,9 @@ current HEAD batch at the support cutoff. No eligible status leaves PENDING. -/
 noncomputable def outputHead : Node :=
   let s := sp.slot t
   let V := views sp A Φ t false
-  let latest := if sp.ts s + 2 * sp.Δ ≤ t then A.headView Φ s ⊤ else (views sp A Φ t true).1
+  let latest := if sp.ts s + 2 * sp.Δ ≤ t then A.headView Φ s ⊤ else views sp A Φ t true
   let a := anchor sp A Φ t
-  headWalk Φ a s V.1 V.2 latest (domain sp A Φ Φ.tree) A.holds id Φ.tree.ncard
+  headWalk Φ a s V (splitCount sp A Φ s false) latest (domain sp A Φ Φ.tree) A.holds id Φ.tree.ncard
     (beacon sp Φ a) a.status
 
 noncomputable def refinedTip : Node :=
@@ -365,7 +371,7 @@ open Classical in
 /-- The node calls the refined AC through its ordinary beacon-only interface. -/
 noncomputable def epbsAC (sp : Goldilocks.AC.ACParams) : Goldilocks.NodeAC sp.toParams :=
   let key : Fin sp.n := ⟨0,sp.toParams.hn⟩
-  let h : Header sp.n := ⟨none,⟨0,key,0,0⟩,⟨∅,∅⟩,⟨∅,∅⟩,[]⟩
+  let h : Header sp.n := ⟨none,⟨0,key,0,0⟩,⟨∅,∅⟩,[]⟩
   { State := State sp.n, Msg := Message sp.n, Payload := Header sp.n
     validPayload := fun B => B.slot = B.acPayload.bid.slot ∧ B.acPayload.paymentEvidence = []
     validMsg := fun _ => True
