@@ -676,7 +676,7 @@ theorem attest_public_one (L : Loc) : (Family.params L).toParams.IsPublic L.time
 
 theorem Inv.act_retry {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
     Inv it ph T R (Family.act L .retry).1 ∧ OutGood it ph R (Family.act L .retry).2 :=
-  ⟨h.retry, fun _ ho => absurd ho List.not_mem_nil⟩
+  ⟨h.retry.flush, h.retry.outbox_good⟩
 
 theorem Inv.act_attest {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
     Inv it ph T R (Family.act L .attest).1 ∧ OutGood it ph R (Family.act L .attest).2 := by

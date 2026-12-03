@@ -188,7 +188,7 @@ noncomputable def actLog (L : Local ep p) (d : Duty) :
   match d with
   | .retry =>
     let r := retryLog L.pending.length L
-    ((r.1, []), r.2)
+    (({r.1 with outbox := []}, r.1.outbox), r.2)
   | .receive t =>
     let r := foldLog (fun (u : Local ep p) (x : Object p.n × List (Item p.n × Nat)) =>
       processLog u x.1 x.2 (.duty d)) {L with time := t, inbox := []} L.inbox
@@ -227,7 +227,9 @@ theorem actLog_state (L : Local ep p) (d : Duty) : (actLog L d).1 = act L d := b
   classical
   cases d with
   | tick | release | offer => rfl
-  | retry => simp only [actLog, act, retryLog_state]
+  | retry =>
+    exact congrArg (fun U : Local ep p => ({U with outbox := []}, U.outbox))
+      (retryLog_state _ _)
   | receive t =>
     simp only [actLog, act]
     rw [foldLog_state _ (fun u (x : Object p.n × List (Item p.n × Nat)) => process u x.1 x.2)
