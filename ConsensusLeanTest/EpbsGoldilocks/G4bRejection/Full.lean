@@ -15,7 +15,7 @@ only, and `w2` on `(b, PENDING)`, delivered to the ready nodes. `(P, EMPTY)` is 
 candidate (C3 admits a status child of an older beacon).
 
 * `lock_written`: in slot 11 before its 2Δ cut `L` holds `b` and `w1` alone; `optimistic` writes
-  the fast lock `(P, EMPTY)` of slot 11 with expiry 13 and records `(P, EMPTY)`.
+  the fast lock `(P, EMPTY)` of slot 11 (expiry 13 when `c = 2`) and records `(P, EMPTY)`.
 * `read_vetoes_full`: at every time of slot 12 (so through `[t+4Δ, t+6Δ)`) the slot-12 unlock
   (batch 11) leaves `L` unchanged, the anchor stays `(P, EMPTY)`, `(b, FULL)` is vetoed, the raw
   head is `(P, EMPTY)`, and `b` is on `L`'s confirmed chain at no status.
@@ -124,10 +124,11 @@ theorem Bb_viable : Bb sp ∈ (Φ sp).viableTree (Φ sp).tree :=
 /-! ## The lock -/
 
 /-- **The lock.** In slot 11 before its 2Δ cut, `L` holds `w1` only. With one C1 seat,
-`optimistic` writes the fast lock `(P, EMPTY)` of slot 11 with expiry 13 and records it. -/
+`optimistic` writes the fast lock `(P, EMPTY)` with the capped first expiry and records it. -/
 theorem lock_written (t : Time) (hs : sp.slot t = 11) (hw : t < sp.ts 11 + 2 * sp.Δ)
     (hc : sp.committeeSize = 1) :
-    (AC.optimistic sp (L0 sp) (Φ sp) t).locks = [lock] ∧
+    (AC.optimistic sp (L0 sp) (Φ sp) t).locks =
+      [{lock with expiry := min (11 + sp.k) (11 + sp.c)}] ∧
     (AC.optimistic sp (L0 sp) (Φ sp) t).latestConfirmed = ⟨1, .empty⟩ := by
   classical
   have hw' : t < sp.ts (sp.slot t) + 2 * sp.Δ := by rw [hs]; exact_mod_cast hw
@@ -173,9 +174,6 @@ theorem lock_written (t : Time) (hs : sp.slot t = 11) (hw : t < sp.ts 11 + 2 * s
   unfold AC.fastExpiry
   rw [live_nil sp rfl, hs]
   simp only [lock, List.filter_nil, List.map_nil, List.max?_nil, Option.elim_none]
-  have := sp.two_le_k
-  congr 1
-  omega
 
 /-! ## The read in slot 12 -/
 

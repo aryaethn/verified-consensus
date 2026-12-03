@@ -530,7 +530,7 @@ theorem slot_le_fastExpiry {s : Nat} (hs : sp.slot t ≤ s + 2) :
   have hk := sp.two_le_k
   apply le_min (by omega)
   cases hm : (((live sp A Φ t).filter fun l => l.fast && l.slot < s).map Lock.expiry).max? with
-  | none => simpa using hs
+  | none => exact hs.trans (Nat.add_le_add_left sp.two_le_c s)
   | some m =>
     simp only [Option.elim_some]
     obtain ⟨l, hl, rfl⟩ := List.mem_map.mp (List.max?_mem hm)

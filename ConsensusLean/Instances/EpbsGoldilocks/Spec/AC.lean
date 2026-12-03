@@ -221,7 +221,7 @@ noncomputable def walk (proposer : Bool) (atPtc := false) :=
 
 noncomputable def fastExpiry (s : Nat) :=
   let older := ((live sp A Φ t).filter fun l => l.fast && l.slot < s).map Lock.expiry
-  min (s + sp.k) ((older.max?).elim (s+2) (· + sp.c))
+  min (s + sp.k) ((older.max?).elim (s + sp.c) (· + sp.c))
 
 noncomputable def record (x : Node) : State sp.n := by
   classical

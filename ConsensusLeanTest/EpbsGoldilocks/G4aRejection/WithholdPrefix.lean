@@ -232,7 +232,7 @@ theorem not_gE_gP : ¬ Extends (Φg sp) gE gP := fun h => by
   exact this rfl
 
 /-- **The slot-2 lock.** Before `ts 2 + 2Δ` the singleton vote on `(G, EMPTY)` is recorded and
-locked fast with expiry `min (2+k) (2+2) = 4`; nothing is older. -/
+locked fast with expiry `min (2+k) (2+c) = 4` when `k = 2`; nothing is older. -/
 theorem optimistic_slot2 (t : Time) (hs : sp.slot t = 2) (hw : t < sp.ts 2 + 2 * sp.Δ)
     (hc : sp.committeeSize = 1) (hk : sp.k = 2) :
     (AC.optimistic sp (A2v sp) (Φg sp) t).locks = [lock2] ∧
@@ -277,7 +277,7 @@ theorem optimistic_slot2 (t : Time) (hs : sp.slot t = 2) (hw : t < sp.ts 2 + 2 *
   simp only [List.cons.injEq, and_true]
   unfold AC.fastExpiry
   rw [hnil _ rfl, hs, hk]
-  simp [lock2, gE]
+  simp [lock2, gE, min_eq_left (show 2 + 2 ≤ 2 + sp.c from Nat.add_le_add_left sp.two_le_c 2)]
 
 /-! ## Slot 3: the singleton HEAD on `Y1` -/
 

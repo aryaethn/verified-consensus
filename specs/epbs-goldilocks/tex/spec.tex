@@ -222,7 +222,7 @@ Regular confirmation saves its result even when a live lock vetoes the record;
 it writes a fast lock on the deepest unvetoed candidate with at least half the
 assigned committee and a slow lock on the deepest one extended by every saved
 result of the preceding $k-1$ slots. A fast expiry increments the greatest
-live earlier fast expiry by $c$, or starts at $s+2$, capped at $s+k$.
+live earlier fast expiry by $c$, or starts at $s+c$, capped at $s+k$.
 
 \section{Restart}
 Keep the FG store and anti-slashing record, refined lock targets, saved results,
