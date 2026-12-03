@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleep
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
+import ConsensusLean.Lemmas.Model.Laws
 
 /-! # The ePBS Sleepy invariant at engine cuts
 
@@ -104,6 +105,112 @@ theorem RunExtends.trans {a b c : Node} (hab : RunExtends r a b) (hbc : RunExten
   obtain ⟨_, _, hbc⟩ := hbc
   -- Refined edges depend on the honest tree, not the frame's final or viable heads.
   exact ⟨B, hB, hab.trans hbc⟩
+
+/-- A slotted confirmation on the original run, through time `b` inclusive. -/
+def OriginBy (r : (epbsSystem ep V).Run) (b : Time) (s : Nat) (x : Node) : Prop :=
+  ∃ y i p, i < r.2.events.length ∧ evtTime r i ≤ b ∧
+    r.2.point.HonestAt y (evtTime r i) ∧ SlottedConfirmation r y i p s x
+
+/-- The exact AC call emits the HEAD; seeing it received is not a cast witness. -/
+def HonestHeadAt (r : (epbsSystem ep V).Run) (y : V) (i p : Nat)
+    (v : HeadVote (Fintype.card V)) : Prop :=
+  i < r.2.events.length ∧ r.2.point.HonestAt y (evtTime r i) ∧
+    ∃ e, (eventLog r y i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
+      ∃ m ∈ ℓ.emits, m.msg = .head v
+
+private def OriginsThrough (b : Time) (s : Nat) : Prop :=
+  ∀ k l x z, k ≤ s → l ≤ s → OriginBy r b k x → OriginBy r b l z → CompatibleNodes r x z
+
+private def VotesThrough (b : Time) (s : Nat) : Prop :=
+  ∀ k x, OriginBy r b k x → ∀ y i p v, HonestHeadAt r y i p v →
+    evtTime r i ≤ b → k < v.slot → v.slot ≤ s → RunExtends r x v.target
+
+/-- Alternate agreement through label `s` and vote transfer through label `s+1`.
+Within a label the three tally comparisons supply `same`. Across labels an actual
+honest supporter supplies the common descendant; compatibility is not inferred
+merely from agreement of the previous batch. -/
+private theorem slotInduction {b : Time} (clean : CleanRun r)
+    (same : ∀ s x z, OriginBy r b s x → OriginBy r b s z → CompatibleNodes r x z)
+    (supporter : ∀ s z, OriginBy r b s z → ∃ y i p v, HonestHeadAt r y i p v ∧
+      evtTime r i ≤ b ∧ v.slot = s ∧ RunExtends r z v.target)
+    (carry : ∀ s, OriginsThrough (r := r) b s → VotesThrough (r := r) b s →
+      VotesThrough (r := r) b (s + 1)) :
+    ∀ s, OriginsThrough (r := r) b s ∧ VotesThrough (r := r) b s := by
+  have compare {s k l : Nat} {x z : Node} (votes : VotesThrough (r := r) b s)
+      (hl : l ≤ s) (hkl : k < l) (hx : OriginBy r b k x) (hz : OriginBy r b l z) :
+      CompatibleNodes r x z := by
+    obtain ⟨y, i, p, v, hv, ht, hs, hline⟩ := supporter l z hz
+    exact run_extends_total clean (votes k x hx y i p v hv ht (hs ▸ hkl) (hs ▸ hl)) hline
+  have agree {s : Nat} (votes : VotesThrough (r := r) b s) : OriginsThrough (r := r) b s := by
+    intro k l x z hk hl hx hz
+    rcases lt_trichotomy k l with h | rfl | h
+    · exact compare votes hl h hx hz
+    · exact same k x z hx hz
+    · exact (compare votes hk h hz hx).symm
+  intro s
+  induction s with
+  | zero =>
+      have votes : VotesThrough (r := r) b 0 := by
+        intro k x _ y i p v _ _ hk hs
+        omega
+      exact ⟨agree votes, votes⟩
+  | succ s ih =>
+      have votes := carry s ih.1 ih.2
+      exact ⟨agree votes, votes⟩
+
+/-- Sleepy safety inputs for clients reasoning through `b` on the original run.
+`voteLine` preserves the direction and the refined status of the origin. -/
+structure PrefixKernel (r : (epbsSystem ep V).Run) (b : Time) : Prop where
+  origins : ∀ s t x z, OriginBy r b s x → OriginBy r b t z → CompatibleNodes r x z
+  voteLine : ∀ s x, OriginBy r b s x → ∀ y i p v, HonestHeadAt r y i p v →
+    evtTime r i ≤ b → s < v.slot → RunExtends r x v.target
+  readOrigin : ∀ y T, T ≤ b → ReadyRead ep r y T →
+    let L := Reads.atCut r y (((epbsSystem ep V).trace r).endCut T)
+    let a := confirmedRead r y T
+    let f : Node := ⟨L.node.fg.F.root, .pending⟩
+    a = ⟨ep.genesisRoot, .pending⟩ ∨
+      (∃ s x, OriginBy r T s x ∧ 4 * r.1.ΔAC * s ≤ T ∧ RunExtends r a x) ∨
+      (RunExtends r a f ∧ (f = ⟨ep.genesisRoot, .pending⟩ ∨
+        ∃ s x, OriginBy r T s x ∧ 4 * r.1.ΔAC * s ≤ T ∧ RunExtends r f x))
+
+private theorem prefixKernel_of_steps {b : Time} (clean : CleanRun r)
+    (same : ∀ s x z, OriginBy r b s x → OriginBy r b s z → CompatibleNodes r x z)
+    (supporter : ∀ s z, OriginBy r b s z → ∃ y i p v, HonestHeadAt r y i p v ∧
+      evtTime r i ≤ b ∧ v.slot = s ∧ RunExtends r z v.target)
+    (carry : ∀ s, OriginsThrough (r := r) b s → VotesThrough (r := r) b s →
+      VotesThrough (r := r) b (s + 1))
+    (readOrigin : ∀ y T, T ≤ b → ReadyRead ep r y T →
+      let L := Reads.atCut r y (((epbsSystem ep V).trace r).endCut T)
+      let a := confirmedRead r y T
+      let f : Node := ⟨L.node.fg.F.root, .pending⟩
+      a = ⟨ep.genesisRoot, .pending⟩ ∨
+        (∃ s x, OriginBy r T s x ∧ 4 * r.1.ΔAC * s ≤ T ∧ RunExtends r a x) ∨
+        (RunExtends r a f ∧ (f = ⟨ep.genesisRoot, .pending⟩ ∨
+          ∃ s x, OriginBy r T s x ∧ 4 * r.1.ΔAC * s ≤ T ∧ RunExtends r f x))) :
+    PrefixKernel r b := by
+  have h := slotInduction clean same supporter carry
+  exact ⟨fun s t x z => (h (max s t)).1 s t x z (le_max_left ..) (le_max_right ..),
+    fun s x hx y i p v hv ht hs => (h v.slot).2 s x hx y i p v hv ht hs le_rfl, readOrigin⟩
+
+/-- Restricting the observation time does not change event indices or ancestry. -/
+theorem PrefixKernel.eventSafety {b : Time} (h : PrefixKernel r b) {i : Nat} {x z : Node}
+    (hv : (epbsSystem ep V).Valid r) (hi : i ≤ r.2.events.length) (ht : r.2.cutTime i ≤ b)
+    (hx : EventWithin r i x) (hz : EventWithin r i z) : CompatibleNodes r x z := by
+  have origin {a : Node} (ha : EventWithin r i a) : ∃ s, OriginBy r b s a := by
+    obtain ⟨y, j, p, hj, hy, ha⟩ := ha
+    obtain ⟨s, hs⟩ := confirmedEvent_iff_exists_slot.mp ha
+    have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+    exact ⟨s, y, j, p, hj.trans_le hi,
+      (laws.cutTime_mono (j + 1) i hj hi).trans ht, hy, hs⟩
+  obtain ⟨s, hs⟩ := origin hx
+  obtain ⟨t, h'⟩ := origin hz
+  exact h.origins s t x z hs h'
+
+theorem PrefixKernel.eventSafety_at_horizon (h : PrefixKernel r r.2.horizon)
+    (hv : (epbsSystem ep V).Valid r) {i : Nat} {x z : Node} (hi : i ≤ r.2.events.length)
+    (hx : EventWithin r i x) (hz : EventWithin r i z) : CompatibleNodes r x z :=
+  h.eventSafety hv hi ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+    |>.cutTime_le_horizon i hi) hx hz
 
 /-- A read covers a prefix if FG has already finalized past it, or if both local
 inputs to the confirmed read cover it above the frame root. -/
