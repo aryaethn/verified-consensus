@@ -34,8 +34,8 @@ open Finset
 /-- A second received root suppresses both the FULL waiver and waiting for HEAD names,
 even without any assumption that the second block appears in the admitted frame. -/
 theorem received_pair_cancels_binding (sp : Goldilocks.AC.ACParams) (A : State sp.n)
-    (Φ : Frame sp.n) (s r u : Nat) (hr : (s,r) ∈ A.proposalReceipts)
-    (hu : (s,u) ∈ A.proposalReceipts) (hne : r ≠ u) :
+    (Φ : Frame sp.n) (s r u : Nat) (hr : (s, r) ∈ A.proposalReceipts)
+    (hu : (s, u) ∈ A.proposalReceipts) (hne : r ≠ u) :
     (∀ B, ¬ AC.fullBound sp A Φ s B) ∧ AC.declarationsReady sp A Φ s := by
   have no (C) : ¬ AC.uniqueProposal sp A Φ s C := fun h =>
     hne ((h.2.2 r hr).trans (h.2.2 u hu).symm)
