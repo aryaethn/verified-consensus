@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -484,6 +485,51 @@ theorem signAt_height_le_post {y i att} (hs : SignAt r y i att) :
 
 end Log
 
+private theorem mem_foldLog_middle {α β γ : Type} (f : β → α → β × List γ)
+    (start : β) (pre post : List α) (x : α) {e : γ}
+    (he : e ∈ (f (CallLog.foldLog f start pre).1 x).2) :
+    e ∈ (CallLog.foldLog f start (pre ++ x :: post)).2 := by
+  let step := fun (r : β × List γ) a => let u := f r.1 a; (u.1, r.2 ++ u.2)
+  change e ∈ ((pre ++ x :: post).foldl step (start, [])).2
+  rw [List.foldl_append, List.foldl_cons]
+  have keep (xs : List α) (r : β × List γ) (h : e ∈ r.2) :
+      e ∈ (xs.foldl step r).2 := by
+    induction xs generalizing r with
+    | nil => exact h
+    | cons a xs ih => exact ih (step r a) (List.mem_append_left _ h)
+  exact keep post _ (List.mem_append_right _ he)
+
+open Goldilocks Model Family FGProjection in
+/-- The FG duty responsible for a release is logged as a signing in that very tick. -/
+private theorem signAt_of_release {v j t} {o : Wire.Object (Fintype.card V)} {a}
+    (hs : r.2.SendsAt v j t) (ho : o ∈ r.2.releasesAt j)
+    (hm : o.msg = .data (.fg a)) : SignAt r v j a := by
+  obtain ⟨he, _, hawake, hsel, pre, post, hsplit, hatt⟩ :=
+    RunCuts.released_fg_attest r.2 hs ho hm
+  let P := protoOf (epbsFamily ep) r.1
+  let nd := r.2.stateBefore j v
+  let start : CallLog.EngineNode ep r.1 := ⟨P.clock nd.st t (mempool r.2.inbox v t), nd.seen⟩
+  let mid := (CallLog.runDutiesLog r.2 v start pre).1.1
+  have hmid : Calls.AttestsAt mid.st a := by
+    exact (congrArg (fun x => x.1.st) (CallLog.runDutiesLog_state r.2 v start pre)).symm ▸ hatt
+  obtain ⟨hp, B, Λ, hB, hsign⟩ := Calls.attestsAt_iff.mp hmid
+  let e : LogEntry (params mid.st) := ⟨.duty .attest, .fg (.attest B (some a)),
+    (Node.acToFG mid.st.node mid.st.time).1.ac, (Node.acToFG mid.st.node mid.st.time).1.ac⟩
+  have hact : e ∈ (CallLog.actLog mid.st .attest).2 := by
+    classical
+    simp only [CallLog.actLog, hp, hB, hsign]
+    exact List.mem_append_right _ List.mem_cons_self
+  have hduty : e ∈ (CallLog.dutyStepLog r.2 v mid .attest).2 := by
+    simp only [CallLog.dutyStepLog, hsel, ↓reduceIte]
+    exact List.mem_append_left _ hact
+  have hlog : e ∈ (CallLog.runDutiesLog r.2 v start (P.duties t)).2 := by
+    change P.duties t = pre ++ .attest :: post at hsplit
+    rw [hsplit]
+    exact mem_foldLog_middle _ _ _ _ _ hduty
+  refine ⟨B, (List.getElem?_eq_some_iff.mp he).1, e, ?_, rfl⟩
+  simp only [eventLog, he, CallLog.tickLog, hawake, ↓reduceIte]
+  exact List.mem_append_left _ hlog
+
 /-- A member of the finite honest snapshot is bounded by the snapshot height. -/
 theorem hmax_at_resetCut_le_resetHeight {y : V} (hy : r.2.point.HonestAt y (resetCut r g)) :
     (Reads.atCut r y (((epbsSystem ep V).trace r).endCut (resetCut r g))).node.fg.hmax ≤
@@ -538,8 +584,6 @@ the high signing event. No post-reset justification or drain-time rise is assume
 theorem height_one_sign_of_crossing (hv : (epbsSystem ep V).Valid r)
     (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
     (hcut : resetCut r g ≤ r.2.horizon)
-    (hsigned : ∀ {v j t} {o : Wire.Object (Fintype.card V)} {a},
-      r.2.SendsAt v j t → o ∈ r.2.releasesAt j → o.msg = .data (.fg a) → SignAt r v j a)
     {y i att} (hs : SignAt r y i att) (hh : resetHeight r g + 1 < att.h) :
     ∃ v j row, r.2.point.HonestAt v (max (resetCut r g) (evtTime r j)) ∧ SignAt r v j row ∧
       row.h = resetHeight r g + 1 ∧ evtTime r j ≤ evtTime r i := by
@@ -567,7 +611,7 @@ theorem height_one_sign_of_crossing (hv : (epbsSystem ep V).Valid r)
     · exact h.symm ▸ hB
     · exact (Anc.mem hCB h).1
   obtain ⟨j, hj, t, o, hsend, hrel, hmsg⟩ := signed_release_of_held_row hv hC hrow hH
-  have hs' := hsigned hsend hrel hmsg
+  have hs' := signAt_of_release hsend hrel hmsg
   have time_eq {k : Nat} {w a} (h : SignAt r w k a) : evtTime r k = evTime r.2 k := by
     obtain ⟨_, hk, _⟩ := h
     rw [evTime_of (List.getElem?_eq_getElem hk)]
@@ -583,15 +627,13 @@ theorem height_one_sign_of_crossing (hv : (epbsSystem ep V).Valid r)
 private theorem height_one_sign_of_high (hv : (epbsSystem ep V).Valid r)
     (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
     (hcut : resetCut r g ≤ r.2.horizon)
-    (hsigned : ∀ {v j t} {o : Wire.Object (Fintype.card V)} {a},
-      r.2.SendsAt v j t → o ∈ r.2.releasesAt j → o.msg = .data (.fg a) → SignAt r v j a)
     {y i att} (hy : r.2.point.HonestAt y (max (resetCut r g) (evtTime r i)))
     (hs : SignAt r y i att) (hh : resetHeight r g < att.h) :
     ∃ v j row, r.2.point.HonestAt v (max (resetCut r g) (evtTime r j)) ∧ SignAt r v j row ∧
       row.h = resetHeight r g + 1 ∧ evtTime r j ≤ evtTime r i := by
   by_cases he : att.h = resetHeight r g + 1
   · exact ⟨y, i, att, hy, hs, he, le_rfl⟩
-  · exact height_one_sign_of_crossing hv hfault hcut hsigned hs (by omega)
+  · exact height_one_sign_of_crossing hv hfault hcut hs (by omega)
 
 /-- Before the reset, a share by a signer honest at the snapshot and signing has height at
 most the snapshot height. A strictly higher share needs no justification at its own height:
@@ -600,12 +642,10 @@ theorem signed_height_le_before_reset {a : Time} (hr : IsReset r g a)
     (hv : (epbsSystem ep V).Valid r)
     (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
     (hcut : resetCut r g ≤ r.2.horizon)
-    (hsigned : ∀ {v j t} {o : Wire.Object (Fintype.card V)} {a},
-      r.2.SendsAt v j t → o ∈ r.2.releasesAt j → o.msg = .data (.fg a) → SignAt r v j a)
     {y i att} (hy : r.2.point.HonestAt y (max (resetCut r g) (evtTime r i)))
     (hs : SignAt r y i att) (ht : evtTime r i < a) : att.h ≤ resetHeight r g := by
   by_contra! hh
-  obtain ⟨v, j, row, hvj, hj, he, hjt⟩ := height_one_sign_of_high hv hfault hcut hsigned hy hs hh
+  obtain ⟨v, j, row, hvj, hj, he, hjt⟩ := height_one_sign_of_high hv hfault hcut hy hs hh
   exact (not_le_of_gt (hjt.trans_lt ht)) (hr.2 v j row hvj hj he)
 
 /-- Take the first event with a height-`H+1` signature, including when several signatures
@@ -638,13 +678,11 @@ after the snapshot, even if its earliest event shares a timestamp with other sig
 theorem exists_after_snapshot_reset_of_high (hv : (epbsSystem ep V).Valid r) {T : Time}
     (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
     (hcut : resetCut r g ≤ r.2.horizon)
-    (hsigned : ∀ {v j t} {o : Wire.Object (Fintype.card V)} {a},
-      r.2.SendsAt v j t → o ∈ r.2.releasesAt j → o.msg = .data (.fg a) → SignAt r v j a)
     (hex : ∃ y i att, r.2.point.HonestAt y (max (resetCut r g) (evtTime r i)) ∧
       SignAt r y i att ∧ resetHeight r g < att.h ∧ evtTime r i ≤ T) :
     ∃ a, IsReset r g a ∧ resetCut r g < a ∧ a ≤ T := by
   obtain ⟨y, i, att, hy, hs, hh, ht⟩ := hex
-  obtain ⟨v, j, row, hvj, hj, he, hjt⟩ := height_one_sign_of_high hv hfault hcut hsigned hy hs hh
+  obtain ⟨v, j, row, hvj, hj, he, hjt⟩ := height_one_sign_of_high hv hfault hcut hy hs hh
   obtain ⟨a, ha, hab⟩ := exists_reset_le_of_height_one_sign hv
     ⟨v, j, row, hvj, hj, he, hjt.trans ht⟩
   refine ⟨a, ha, ?_, hab⟩
