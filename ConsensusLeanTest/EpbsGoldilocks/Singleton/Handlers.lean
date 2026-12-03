@@ -563,20 +563,24 @@ theorem Inv.process {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Object
     apply ih _ (fun y hy => hl y (List.mem_cons_of_mem _ hy))
     simpa only [hv.pending, List.length_nil, Family.retry] using hv
 
-theorem Inv.retry {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
-    Inv it ph T R (Family.retry L.pending.length L) := by
-  rw [h.pending]; exact h
+theorem Inv.retry {ph : Bool} {L : Loc} (h : Inv it ph T R L) (atTick := false) :
+    Inv it ph T R (Family.retry (if atTick then 0 else L.pending.length) L) := by
+  rw [h.pending]
+  cases atTick <;> exact h
 
 /-- Recording an own released object, given the invariant after processing it. -/
 theorem Inv.recordOwnOf {ph : Bool} {L : Loc} {o : Wire.Object pub1.n}
     {ds : List (Wire.Item pub1.n × Nat)}
     (hU : let U := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
-      Inv it ph T R (Family.retry U.pending.length U))
+      Inv it ph T R (Family.retry (if L.atTick then 0 else U.pending.length) U))
     (ho : ObjGood it ph o) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4) :
     Inv it ph T R (Family.recordOwn L o ds) := by
   classical
   unfold Family.recordOwn
   dsimp only
+  let V := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
+  change Inv it ph T R (Family.retry (if L.atTick then 0 else V.pending.length) V) at hU
+  generalize Family.retry (if L.atTick then 0 else V.pending.length) V = U at hU ⊢
   split
   · split
     · rename_i e hm hc
@@ -596,7 +600,7 @@ theorem Inv.recordOwnOf {ph : Bool} {L : Loc} {o : Wire.Object pub1.n}
           exact (congrArg₂ (fun s r => (⟨s,r,e.payload⟩ : PayloadId)) hb.2.1 hb.2.2.1).trans
             (congrArg (fun d => (⟨(blk it).slot,(blk it).root,d⟩ : PayloadId)) hb.2.2.2))
         (fun P hP => by cases hP)
-      exact hV.retry
+      exact hV.retry L.atTick
     · exact hU
   · exact hU
 
@@ -606,7 +610,8 @@ theorem Inv.recordOwn {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Obje
     (hds : ∀ i d, (i, d) ∈ ds → d = hash1 i) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4) :
     Inv it ph T R (Family.recordOwn L o ds) :=
   Inv.recordOwnOf
-    ((h.noteProposals [o] ds).ingest ho (hoS o (Obj.Contains.refl o)) hds hs0).release.retry
+    (((h.noteProposals [o] ds).ingest ho (hoS o (Obj.Contains.refl o)) hds hs0).release.retry
+      L.atTick)
     ho hs0
 
 /-! ## Duties -/
@@ -668,6 +673,10 @@ theorem Inv.erase {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
 /-- Every time is public at `Δ = 1`. -/
 theorem attest_public_one (L : Loc) : (Family.params L).toParams.IsPublic L.time :=
   ⟨L.time, (one_mul _).symm⟩
+
+theorem Inv.act_retry {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
+    Inv it ph T R (Family.act L .retry).1 ∧ OutGood it ph R (Family.act L .retry).2 :=
+  ⟨h.retry, fun _ ho => absurd ho List.not_mem_nil⟩
 
 theorem Inv.act_attest {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
     Inv it ph T R (Family.act L .attest).1 ∧ OutGood it ph R (Family.act L .attest).2 := by

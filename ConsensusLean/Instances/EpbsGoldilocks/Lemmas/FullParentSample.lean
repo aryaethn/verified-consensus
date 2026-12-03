@@ -255,10 +255,12 @@ theorem recordOwn {L : Family.Local ep p} (h : FullParentsSampled L) (o : Wire.O
     (ds : List (Wire.Item p.n × Nat)) : FullParentsSampled (Family.recordOwn L o ds) := by
   let R := Family.noteProposals L [o] ds
   have hr : FullParentsSampled R := h
-  have hp := retry (release (ingest hr o ds)) (Family.release (Family.ingest R o ds)).pending.length
+  let U := Family.release (Family.ingest R o ds)
+  have hp := retry (release (ingest hr o ds)) (if L.atTick then 0 else U.pending.length)
   simp only [Family.recordOwn]
   split
-  · split
+  · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
+    split
     · refine retry ?_ _
       exact hp.keep rfl (observations_onMessage _ _)
     · exact hp
@@ -288,6 +290,7 @@ theorem act {L : Family.Local ep p} (h : FullParentsSampled L) (d : Duty) :
     · rw [ite_eq_left hc]
     · rw [ite_eq_right hc]
   | release => exact h.keep (by simp only [Family.act, node_release]) ho
+  | retry => exact retry h _
   | attest =>
     refine h.keep ?_ ho
     by_cases hp : (Family.params L).toParams.IsPublic L.time

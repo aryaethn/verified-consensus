@@ -426,7 +426,7 @@ private theorem new_envelope_recordOwn {p : Public} (L : Family.Local ep p)
   classical
   let L' := Family.noteProposals L [o] ds
   let U := Family.release (Family.ingest L' o ds)
-  let R := Family.retry U.pending.length U
+  let R := Family.retry (if L.atTick then 0 else U.pending.length) U
   have hp' : PendingItems L' := hp
   have hU : PendingItems U := (hp'.ingest o ds).release
   have hR : PendingItems R := fun e he => hU e (pending_retry U _ he)
@@ -444,7 +444,8 @@ private theorem new_envelope_recordOwn {p : Public} (L : Family.Local ep p)
           (Goldilocks.Node.onMessage R.key R.node R.time (.observation b))
         change (if e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
             (∃ B u, (B,u) ∈ R.node.ac.blocks ∧ e.Binds B id) then
-          Family.retry W.pending.length W else R).node.ac.envelopes ⊆ R.node.ac.envelopes
+          Family.retry (if L.atTick then 0 else W.pending.length) W else R).node.ac.envelopes ⊆
+            R.node.ac.envelopes
         by_cases hg : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
             (∃ B u, (B,u) ∈ R.node.ac.blocks ∧ e.Binds B id)
         · rw [ite_eq_left hg]
@@ -467,7 +468,7 @@ private theorem pending_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire
   classical
   let L' := Family.noteProposals L [o] ds
   let U := Family.release (Family.ingest L' o ds)
-  let R := Family.retry U.pending.length U
+  let R := Family.retry (if L.atTick then 0 else U.pending.length) U
   have hR : R.pending ⊆ L.pending ++ [(o,ds)] := fun e he =>
     pending_ingest L' o ds (pending_release _ ▸ pending_retry U _ he)
   simp only [Family.recordOwn]
@@ -482,7 +483,8 @@ private theorem pending_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire
         (.observation ⟨e.slot,e.root,e.payload⟩))
       change (if e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
           (∃ B u, (B,u) ∈ R.node.ac.blocks ∧ e.Binds B id) then
-        Family.retry W.pending.length W else R).pending ⊆ L.pending ++ [(o,ds)]
+        Family.retry (if L.atTick then 0 else W.pending.length) W else R).pending ⊆
+          L.pending ++ [(o,ds)]
       by_cases hg : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
           (∃ B u, (B,u) ∈ R.node.ac.blocks ∧ e.Binds B id)
       · rw [ite_eq_left hg]
@@ -521,6 +523,7 @@ private theorem pending_act_sources {p : Public} (L : Family.Local ep p) (d : Du
     exact (pending_process_parts U e.1 e.2 x hx).elim (hU x)
       (fun h => ⟨e, List.mem_append_right _ he, h⟩)
   | release => exact fun x hx => old x (pending_release L ▸ hx)
+  | retry => exact fun x hx => old x (pending_retry L _ hx)
   | tick t => exact old
   | offer s => simp only [Family.act]; split <;> exact old
   | propose s => simp only [Family.act]; split <;> exact old
@@ -579,15 +582,19 @@ private theorem retry_inbox {p : Public} (L : Family.Local ep p) (k : Nat) :
 private theorem recordOwn_inbox {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     (Family.recordOwn L o ds).inbox = L.inbox := by
   classical
+  let R := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
+  have hr : (Family.retry (if L.atTick then 0 else R.pending.length) R).inbox = L.inbox := by
+    rw [retry_inbox, release_inbox, ingest_inbox]
+    rfl
   unfold Family.recordOwn
   dsimp only
   split
-  · split
+  · generalize Family.retry (if L.atTick then 0 else R.pending.length) R = U at hr ⊢
+    split
     · rw [retry_inbox]
-      change (Family.retry _ _).inbox = _
-      rw [retry_inbox, release_inbox, ingest_inbox]; rfl
-    · rw [retry_inbox, release_inbox, ingest_inbox]; rfl
-  · rw [retry_inbox, release_inbox, ingest_inbox]; rfl
+      exact hr
+    · exact hr
+  · exact hr
 
 private theorem act_inbox {p : Public} (L : Family.Local ep p) (d : Duty) :
     (Family.act L d).1.inbox ⊆ L.inbox := by
@@ -607,6 +614,7 @@ private theorem act_inbox {p : Public} (L : Family.Local ep p) (d : Duty) :
     rw [list]
     exact List.nil_subset _
   | release => exact fun _ h => release_inbox L ▸ h
+  | retry => exact fun _ h => retry_inbox L _ ▸ h
   | tick _ => exact List.Subset.refl _
   | offer _ => simp only [Family.act]; split <;> exact List.Subset.refl _
   | propose _ => simp only [Family.act]; split <;> exact List.Subset.refl _
@@ -828,11 +836,12 @@ private theorem SeenSamples.recordOwn {p : Public} {L : Family.Local ep p} (h : 
   let R := Family.noteProposals L [o] ds
   have hr : SeenSamples R := h
   let W := Family.release (Family.ingest R o ds)
-  let U := Family.retry W.pending.length W
-  have hU : SeenSamples U := (hr.ingest o ds).release.retry _
+  have hU : SeenSamples (Family.retry (if L.atTick then 0 else W.pending.length) W) :=
+    (hr.ingest o ds).release.retry _
   simp only [Family.recordOwn]
   split
   next P _ =>
+    generalize Family.retry (if L.atTick then 0 else W.pending.length) W = U at hU ⊢
     split
     · have hV := observations_onMessage U (.observation ⟨P.slot, P.root, P.payload⟩)
       exact (hU.keep (U := Family.transition U (Goldilocks.Node.onMessage U.key U.node U.time
@@ -845,6 +854,7 @@ private theorem SeenSamples.act {p : Public} {L : Family.Local ep p} (h : SeenSa
   have ho := observations_act L d
   cases d with
   | release => exact h.release
+  | retry => exact h.retry _
   | receive t =>
     let f := fun (U : Family.Local ep p) (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
       Family.process U e.1 e.2
@@ -950,7 +960,8 @@ theorem samples_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.Object 
   classical
   let L' := Family.noteProposals L [o] ds
   let U := Family.release (Family.ingest L' o ds)
-  have h : L.node.ac.observations ⊆ (Family.retry U.pending.length U).node.ac.observations :=
+  let R := Family.retry (if L.atTick then 0 else U.pending.length) U
+  have h : L.node.ac.observations ⊆ R.node.ac.observations :=
     List.Subset.trans (samples_ingest_release L' o ds) (samples_retry _ U)
   simp only [Family.recordOwn]
   cases o.msg with
@@ -960,13 +971,12 @@ theorem samples_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.Object 
     | ac m =>
       cases m <;> try exact h
       rename_i e
-      let R := Family.retry U.pending.length U
       let W := Family.transition R (Goldilocks.Node.onMessage R.key R.node R.time
         (.observation ⟨e.slot, e.root, e.payload⟩))
       change L.node.ac.observations ⊆
         (if e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
             (∃ B u, (B, u) ∈ R.node.ac.blocks ∧ e.Binds B id) then
-          Family.retry W.pending.length W else R).node.ac.observations
+          Family.retry (if L.atTick then 0 else W.pending.length) W else R).node.ac.observations
       by_cases hg : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
           (∃ B u, (B, u) ∈ R.node.ac.blocks ∧ e.Binds B id)
       · rw [ite_eq_left hg]
@@ -982,11 +992,12 @@ theorem recordOwn_sample {p : Public} (L : Family.Local ep p) (o : Wire.Object p
     (P : Envelope p.n) (hm : o.msg = .data (.ac (.envelope P)))
     (hkey : P.signer = L.key) (hauth : Wire.authentic o (.envelope P))
     (hbind : let U := Family.release (Family.ingest L o ds)
-      ∃ B u, (B, u) ∈ (Family.retry U.pending.length U).node.ac.blocks ∧ P.Binds B id) :
+      ∃ B u, (B, u) ∈ (Family.retry (if L.atTick then 0 else U.pending.length) U).node.ac.blocks ∧
+        P.Binds B id) :
     ∃ u, (envelopePayload P,u) ∈ (Family.recordOwn L o ds).node.ac.observations := by
   classical
   let U := Family.release (Family.ingest L o ds)
-  let R := Family.retry U.pending.length U
+  let R := Family.retry (if L.atTick then 0 else U.pending.length) U
   let b := envelopePayload P
   let W := Family.transition R (Goldilocks.Node.onMessage R.key R.node R.time (.observation b))
   have hg : P.signer = L.key ∧ Wire.authentic o (.envelope P) ∧
@@ -997,7 +1008,8 @@ theorem recordOwn_sample {p : Public} (L : Family.Local ep p) (o : Wire.Object p
     | signed k role =>
       cases role <;>
         simp only [Family.noteProposals, List.foldl_cons, List.foldl_nil, hm, ha] <;> rfl
-  have hw : Family.recordOwn L o ds = Family.retry W.pending.length W := by
+  have hw : Family.recordOwn L o ds =
+      Family.retry (if L.atTick then 0 else W.pending.length) W := by
     unfold Family.recordOwn
     dsimp only
     rw [hr, hm]
@@ -1173,10 +1185,11 @@ private theorem ProposerKey.recordOwn {p : Public} {L : Family.Local ep p} (h : 
   unfold ProposerKey
   rw [hr]
   let R := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
-  have hR : localProposer (Family.retry R.pending.length R) = L.key := by
+  let U := Family.retry (if L.atTick then 0 else R.pending.length) R
+  have hR : localProposer U = L.key := by
+    unfold U
     rw [proposerKey_retry, proposerKey_release, proposerKey_ingest]
     exact h
-  let U := Family.retry R.pending.length R
   simp only [Family.recordOwn]
   cases hm : o.msg with
   | item _ => exact hR
@@ -1188,7 +1201,7 @@ private theorem ProposerKey.recordOwn {p : Public} {L : Family.Local ep p} (h : 
       rename_i e
       let m := Message.observation (n := p.n) ⟨e.slot,e.root,e.payload⟩
       let W := Family.transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
-      have hW : localProposer (Family.retry W.pending.length W) = L.key :=
+      have hW : localProposer (Family.retry (if L.atTick then 0 else W.pending.length) W) = L.key :=
         (proposerKey_retry W _).trans ((proposerKey_message U m).trans hR)
       by_cases hg : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
           (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id)
@@ -1210,6 +1223,7 @@ private theorem ProposerKey.act {p : Public} {L : Family.Local ep p} (h : Propos
       (b := {L with time := t, inbox := []}) (show localProposer L = L.key from h)
       (fun U hU e _ => (proposerKey_process U e.1 e.2).trans hU)
   | release => exact (proposerKey_release L).trans h
+  | retry => exact (proposerKey_retry L _).trans h
   | offer s => simp only [Family.act]; split <;> exact h
   | tick t => exact (proposerKey_tick (Family.params L) (eraseState L.node.ac)
       (eraseFrame (Goldilocks.Node.frame L.node)) t L.key).trans h
@@ -1341,16 +1355,18 @@ private theorem offered_process {p : Public} (L : Family.Local ep p) (o : Wire.O
 theorem OfferedDigest.recordOwn {p : Public} {L : Family.Local ep p} (h : OfferedDigest L)
     (o : Wire.Object p.n) (ds) : OfferedDigest (Family.recordOwn L o ds) := by
   let R := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
-  have hr : (Family.retry R.pending.length R).offered = L.offered := by
+  have hr : (Family.retry (if L.atTick then 0 else R.pending.length) R).offered = L.offered := by
     rw [offered_retry, offered_release, offered_ingest]
     rfl
   have he : (Family.recordOwn L o ds).offered = L.offered := by
     unfold Family.recordOwn
     dsimp only
     split
-    next => split
-            · rw [offered_retry]; exact hr
-            · exact hr
+    next =>
+      generalize Family.retry (if L.atTick then 0 else R.pending.length) R = U at hr ⊢
+      split
+      · rw [offered_retry]; exact hr
+      · exact hr
     all_goals exact hr
   intro x hx
   exact h x (he ▸ hx)
@@ -1370,6 +1386,7 @@ theorem OfferedDigest.act {p : Public} {L : Family.Local ep p} (h : OfferedDiges
         (offered_process U e.1 e.2).trans hU)
     exact he ▸ hx
   | release => exact fun x hx => h x (offered_release L ▸ hx)
+  | retry => exact fun x hx => h x (offered_retry L _ ▸ hx)
   | offer s =>
     simp only [Family.act]
     split
@@ -1501,13 +1518,14 @@ private theorem sound_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.O
   classical
   let L' := Family.noteProposals L [o] ds
   let U := Family.release (Family.ingest L' o ds)
-  let R := Family.retry U.pending.length U
+  let k := if L.atTick then 0 else U.pending.length
+  let R := Family.retry k U
   have hp0 : PendingItems L' := hp
   have hU : SamplesSound Q U := by
     unfold SamplesSound
     rw [samples_release]
     exact samples_ingest_sound L' o ds Q hs (ho o (Obj.Contains.refl _))
-  obtain ⟨hp', hs'⟩ := sound_retry U U.pending.length Q ((hp0.ingest o ds).release) hU
+  obtain ⟨hp', hs'⟩ := sound_retry U k Q ((hp0.ingest o ds).release) hU
   have ht : R.time = L.time :=
     (retry_time ..).trans ((release_time ..).trans (ingest_time ..))
   have hRp : ∀ e ∈ R.pending, ObjectSound (p := p) Q L.time e.1 := by
@@ -1521,9 +1539,12 @@ private theorem sound_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.O
   simp only [Family.recordOwn]
   split
   next P hm =>
-    split
-    · let W := Family.transition R (Goldilocks.Node.onMessage R.key R.node R.time
-        (.observation ⟨P.slot, P.root, P.payload⟩))
+    let W := Family.transition R (Goldilocks.Node.onMessage R.key R.node R.time
+      (.observation ⟨P.slot, P.root, P.payload⟩))
+    let g := P.signer = L.key ∧ Wire.authentic o (.envelope P) ∧
+      ∃ B u, (B,u) ∈ R.node.ac.blocks ∧ P.Binds B id
+    by_cases hg : g
+    · rw [ite_eq_left hg]
       have hW : SamplesSound Q W := by
         intro b t hb
         by_cases hold : (b,t) ∈ R.node.ac.observations
@@ -1533,9 +1554,10 @@ private theorem sound_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.O
         obtain rfl := Message.observation.inj h
         rw [ht, ← envelopePayload_eq P]
         exact he P hm
-      obtain ⟨hpW, hsW⟩ := sound_retry W W.pending.length Q hp' hW
+      obtain ⟨hpW, hsW⟩ := sound_retry W (if L.atTick then 0 else W.pending.length) Q hp' hW
       exact ⟨(retry_time W _).trans ht, hpW, hsW, fun e h => hRp e (pending_retry W _ h)⟩
-    · exact ⟨ht, hp', hs', hRp⟩
+    · rw [ite_eq_right hg]
+      exact ⟨ht, hp', hs', hRp⟩
   next => exact ⟨ht, hp', hs', hRp⟩
 
 private theorem sound_receive {p : Public} (L : Family.Local ep p) (t : Time)
@@ -1599,6 +1621,10 @@ private theorem sound_act {p : Public} (L : Family.Local ep p) (d : Duty)
   | release =>
     exact ⟨release_time _, hp.release, fun b t h => hs b t ((samples_release L) ▸ h),
       fun e h => hparts e (List.mem_append_left _ ((pending_release L) ▸ h))⟩
+  | retry =>
+    obtain ⟨hp', hs'⟩ := sound_retry L L.pending.length Q hp hs
+    exact ⟨retry_time L _, hp', hs', fun e h =>
+      hparts e (List.mem_append_left _ (pending_retry L _ h))⟩
   | tick t => exact ⟨rfl, hp, fun b u h => hs b u ((samples_tick_eq L t) ▸ h),
       fun e h => hparts e (List.mem_append_left _ h)⟩
   | offer s =>
@@ -1954,13 +1980,16 @@ private theorem noObservation_recordOwn {p : Public} (L : Family.Local ep p) (o 
     NoObservation (p := p) (Family.recordOwn L o ds).outbox := by
   let R := Family.noteProposals L [o] ds
   let U := Family.release (Family.ingest R o ds)
-  have hR := noObservation_retry U U.pending.length
+  have hR : NoObservation (p := p)
+      (Family.retry (if L.atTick then 0 else U.pending.length) U).outbox := noObservation_retry U _
     (noObservation_release _ (noObservation_ingest R o ds h))
   simp only [Family.recordOwn]
   split
-  next => split
-          · exact noObservation_retry _ _ (noObservation_onMessage _ _ hR)
-          · exact hR
+  next =>
+    generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hR ⊢
+    split
+    · exact noObservation_retry _ _ (noObservation_onMessage _ _ hR)
+    · exact hR
   next => exact hR
 
 private theorem noObservation_act {p : Public} (L : Family.Local ep p) (d : Duty)
@@ -1974,6 +2003,7 @@ private theorem noObservation_act {p : Public} (L : Family.Local ep p) (d : Duty
       (motive := fun (U : Family.Local ep p) => NoObservation (p := p) U.outbox) _ _ h
       (fun U h e _ => noObservation_process U e.1 e.2 h)⟩
   | release => exact ⟨empty, noObservation_release L h⟩
+  | retry => exact ⟨noObservation_retry L _ h, empty⟩
   | tick t =>
     refine ⟨empty, noObservation_transition L _ h ?_⟩
     intro a ha
@@ -2220,6 +2250,7 @@ private theorem new_envelope_act {p : Public} (L : Family.Local ep p) (d : Duty)
     change (P,t) ∈ (Family.release L).node.ac.envelopes at h
     simp only [Family.release] at h
     split at h <;> exact (hn h).elim
+  | retry => exact (hn (hp.retry_envelopes _ h)).elim
   | tick u =>
     have he : (Family.act L (.tick u)).1.node.ac.envelopes = L.node.ac.envelopes :=
       tick_envelopes (Family.params L) (eraseState L.node.ac)
@@ -2320,6 +2351,7 @@ private theorem envelope_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Execution
           intro W hW y _ z hz
           exact (hW.ingest y x.2).release z (pending_retry _ _ hz)
         | release => exact hitems.release
+        | retry => exact fun e he => hitems e (pending_retry U _ he)
         | tick u => exact hitems
         | offer s =>
           simp only [Family.act]; split <;> exact hitems
@@ -2374,18 +2406,20 @@ private theorem envelope_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Execution
           | ac m =>
             cases m <;> try exact pending_retry R _
             rename_i e
-            let W := Family.retry R.pending.length R
+            let W := Family.retry (if U.atTick then 0 else R.pending.length) R
             let Z := Family.transition W (Goldilocks.Node.onMessage W.key W.node W.time
               (.observation ⟨e.slot,e.root,e.payload⟩))
-            have hg : (Family.retry Z.pending.length Z).pending ⊆ R.pending :=
+            have hg : (Family.retry (if U.atTick then 0 else Z.pending.length) Z).pending ⊆
+                R.pending :=
               List.Subset.trans (pending_retry Z _) (pending_retry R _)
             change (if e.signer = U.key ∧ Wire.authentic o (.envelope e) ∧
                 (∃ B u, (B,u) ∈ W.node.ac.blocks ∧ e.Binds B id) then
-              Family.retry Z.pending.length Z else W).pending ⊆ R.pending
+              Family.retry (if U.atTick then 0 else Z.pending.length) Z else W).pending ⊆ R.pending
             by_cases h : e.signer = U.key ∧ Wire.authentic o (.envelope e) ∧
                 (∃ B u, (B,u) ∈ W.node.ac.blocks ∧ e.Binds B id)
             · simpa only [ite_eq_left h] using hg
-            · simpa only [ite_eq_right h] using pending_retry R R.pending.length
+            · simpa only [ite_eq_right h] using
+                pending_retry R (if U.atTick then 0 else R.pending.length)
           | fg _ => exact pending_retry R _
           | forwarded => exact pending_retry R _
       refine ⟨(receipts_recordOwn U o ds).1.trans hU.1, fun e he => hR e (hpend he), ?_, ?_⟩

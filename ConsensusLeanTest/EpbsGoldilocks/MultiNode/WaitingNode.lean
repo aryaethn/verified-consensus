@@ -238,9 +238,10 @@ theorem Q.recordOwn {L : Loc} (h : Q L) {o : Obj} (ho : ∀ x ∈ o.parts, Ok x)
     Q (Family.recordOwn L o ds) := by
   let V := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
   have hv := (h.noteProposals [o] ds).ingest_ok (ho o (Obj.Contains.refl o)) ds
-  have hU : Q (Family.retry V.pending.length V) := by
-    change Q (Family.retry (Family.release _).pending.length (Family.release _))
-    simp only [hv.release, hv.pending, List.length_nil, Family.retry]
+  have hU : Q (Family.retry (if L.atTick then 0 else V.pending.length) V) := by
+    change Q (Family.retry (if L.atTick then 0 else (Family.release _).pending.length)
+      (Family.release _))
+    simp only [hv.release, hv.pending, List.length_nil, ite_self, Family.retry]
     exact hv
   unfold Family.recordOwn
   dsimp only
@@ -423,7 +424,7 @@ theorem dutyStep_offer (nd : Model.Node PW) (h : Q nd.st) :
 
 /-- The builder's duties at `2`. -/
 def Duty2 (d : PW.Duty) : Prop :=
-  d = .tick 2 ∨ d = .offer 1 ∨ d = .receive 2 ∨ d = .release ∨ d = .attest
+  d = .tick 2 ∨ d = .offer 1 ∨ d = .receive 2 ∨ d = .release ∨ d = .attest ∨ d = .retry
 
 theorem dutyStep_Q (nd : Model.Node PW) (h : Q nd.st) {d : PW.Duty} (hd : Duty2 d) :
     Q (runW.dutyStep 1 nd d).1.st ∧ (∀ o ∈ (runW.dutyStep 1 nd d).2, o = oBid) ∧
@@ -437,7 +438,7 @@ theorem dutyStep_Q (nd : Model.Node PW) (h : Q nd.st) {d : PW.Duty} (hd : Duty2 
     refine ⟨hq, ?_, ?_⟩
     · intro o ho; exact absurd ho List.not_mem_nil
     · intro hh; exact (hn hh).elim
-  rcases hd with rfl | rfl | rfl | rfl | rfl
+  rcases hd with rfl | rfl | rfl | rfl | rfl | rfl
   · exact quiet (Or.inr (Or.inl rfl)) h.act_tick.1 h.act_tick.2 (fun hh => by cases hh)
   · obtain ⟨h1, h2⟩ := dutyStep_offer nd h
     rw [h2]
@@ -445,6 +446,10 @@ theorem dutyStep_Q (nd : Model.Node PW) (h : Q nd.st) {d : PW.Duty} (hd : Duty2 
   · exact quiet (Or.inr (Or.inl rfl)) h.act_receive.1 h.act_receive.2 (fun hh => by cases hh)
   · exact quiet (Or.inl rfl) h.act_release.1 h.act_release.2 (fun hh => by cases hh)
   · exact quiet (Or.inr (Or.inr rfl)) h.act_attest.1 h.act_attest.2 (fun hh => by cases hh)
+  · apply quiet (Or.inr (Or.inl rfl)) _ rfl (fun hh => by cases hh)
+    change Q (Family.retry nd.st.pending.length nd.st)
+    rw [h.pending]
+    exact h
 
 theorem runDuties_Q : ∀ (ds : List PW.Duty) (nd : Model.Node PW) (acc : List PW.Object),
     (∀ d ∈ ds, Duty2 d) → Q nd.st →
@@ -467,12 +472,12 @@ theorem runDuties_Q : ∀ (ds : List PW.Duty) (nd : Model.Node PW) (acc : List P
       · exact a2 _ (List.mem_append_right _ (o1 hh.symm))
       · exact o2 hh
 
-theorem duties2 : PW.duties 2 = [.tick 2, .offer 1, .receive 2, .release, .attest] := by
+theorem duties2 : PW.duties 2 = [.tick 2, .offer 1, .receive 2, .release, .attest, .retry] := by
   change [Duty.tick 2] ++ (if (2 : Int) > 0 ∧ (2 : Int) % (4 * 1) = 0 then
       [Duty.propose ((2 : Int) / (4 * 1)).toNat] else []) ++
     (if (2 : Int) % (4 * 1) = 2 * 1 then [Duty.offer (((2 : Int) / (4 * 1)).toNat + 1)]
       else []) ++
-    [.receive 2, .release, .attest] = _
+    [.receive 2, .release, .attest, .retry] = _
   rw [ite_eq_right (by decide), ite_eq_left (by decide)]
   rfl
 
@@ -496,8 +501,8 @@ theorem tick_step (nd : Model.Node PW) (h : Q (PW.clock nd.st 2 (mempool runW.in
       rcases List.mem_cons.1 hd with rfl | hd
       · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
       rcases List.mem_cons.1 hd with rfl | hd
-      · exact Or.inr (Or.inr (Or.inr (Or.inr rfl)))
-      cases hd) h
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (List.mem_singleton.1 hd)))))) h
   obtain ⟨g1, g2⟩ := releaseAll_fwd _ _ q (gossip_fwd q)
   have hoff : (Duty.offer 1 : PW.Duty) ∈ PW.duties 2 := by
     rw [duties2]; exact List.mem_cons_of_mem _ List.mem_cons_self
@@ -511,11 +516,12 @@ theorem tick_step (nd : Model.Node PW) (h : Q (PW.clock nd.st 2 (mempool runW.in
 theorem receive_item {L : Loc} (h : Q L) (ds : List (Wire.Item NW × Nat)) :
     Q (PW.act (PW.process L oItemP ds) (.receive 2)).1 ∧
       (PW.act (PW.process L oItemP ds) (.receive 2)).2 = [] := by
-  change Q (Family.act { L with relay := [], inbox := L.inbox ++ [(oItem, ds)] }
+  change Q (Family.act { L with atTick := false, relay := [], inbox := L.inbox ++ [(oItem, ds)] }
       (.receive 2)).1 ∧
-    (Family.act { L with relay := [], inbox := L.inbox ++ [(oItem, ds)] } (.receive 2)).2 = []
+    (Family.act { L with atTick := false, relay := [], inbox := L.inbox ++ [(oItem, ds)] }
+      (.receive 2)).2 = []
   rw [h.inbox, List.nil_append]
-  have h0 : Q ({ L with relay := [], inbox := [], time := 2 } : Loc) :=
+  have h0 : Q ({ L with atTick := false, relay := [], inbox := [], time := 2 } : Loc) :=
     { h with relay := fun _ hx => (by cases hx), inbox := rfl, time := rfl }
   have hU := h0.process (o := oItem) (fun x hx => by
     rw [List.mem_singleton.1 hx]; exact Or.inr (Or.inl rfl)) ds
