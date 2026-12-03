@@ -235,6 +235,17 @@ theorem act_propose_mem (L : Local ep p) (s : Nat) :
     obtain rfl := List.mem_singleton.mp hc
     exact ⟨_, rfl, rfl⟩
 
+/-- The item of `.propose s` carries attestations of the node's store. -/
+theorem act_propose_atts (L : Local ep p) (s : Nat) :
+    ∀ c ∈ (act L (.propose s)).2, ∀ i, c.1 = .item i → ∀ a ∈ i.atts, a ∈ L.node.fg.atts := by
+  unfold act; dsimp only
+  split
+  · intro c hc; cases hc
+  · intro c hc i hi a ha
+    obtain rfl := List.mem_singleton.mp hc
+    cases hi
+    exact (List.mem_filter.mp ha).1
+
 /-- The output of `.propose s` is at most one candidate. -/
 theorem act_propose_length (L : Local ep p) (s : Nat) : (act L (.propose s)).2.length ≤ 1 := by
   unfold act; dsimp only

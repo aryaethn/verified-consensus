@@ -1,7 +1,5 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Calls
-import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window
-import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Handlers
 
 public section
 
@@ -56,39 +54,6 @@ theorem fgFold_nil (v : Fin P.n) (s : FGState P ACP) : fgFold v s [] = s := by r
 theorem fgFold_eq (v : Fin P.n) (s : FGState P ACP) (ℓs : List (FGLabel P ACP)) :
     fgFold v s ℓs = ℓs.foldl (fgApply v) s := by rfl
 
-theorem fgFold_append (v : Fin P.n) (s : FGState P ACP) (ℓs ℓs' : List (FGLabel P ACP)) :
-    fgFold v s (ℓs ++ ℓs') = fgFold v (fgFold v s ℓs) ℓs' := by
-  simp only [fgFold, List.foldl_append]
-
-/-- An FG call keeps every attestation of the store. -/
-theorem atts_fgApply (v : Fin P.n) (s : FGState P ACP) (ℓ : FGLabel P ACP) :
-    s.1.atts ⊆ (fgApply v s ℓ).1.atts := by
-  intro a ha
-  cases ℓ with
-  | block B acc =>
-    cases acc with
-    | false => exact ha
-    | true =>
-      change a ∈ ((s.1.onBlock B).getD s.1).atts
-      rcases hb : s.1.onBlock B with _ | st'
-      · exact ha
-      · obtain ⟨pr, σ', -, -, -, -, -, rfl⟩ := Store.onBlock_eq_some hb
-        refine Store.mem_addAtts (Or.inl ?_)
-        rw [(Store.updateFinality_spec _ _).2.2.1]
-        exact ha
-  | attestation b => exact Store.mem_onAttestation (Or.inl ha)
-  | attest src _ =>
-    change a ∈ (match s.1.attest s.2 v src with
-      | some (_, Λ') => (s.1, Λ') | none => s).1.atts
-    split <;> exact ha
-
-/-- The calls keep every attestation of the store. -/
-theorem atts_fgFold (v : Fin P.n) (s : FGState P ACP) (ℓs : List (FGLabel P ACP)) :
-    s.1.atts ⊆ (fgFold v s ℓs).1.atts := by
-  induction ℓs generalizing s with
-  | nil => exact fun _ h => h
-  | cons ℓ ℓs ih => exact fun _ h => ih _ (atts_fgApply v s ℓ h)
-
 namespace FGChain
 
 variable {v : Fin P.n}
@@ -124,9 +89,6 @@ theorem step_at {s s' : FGState P ACP} {ℓs : List (FGLabel P ACP)}
       rw [← Step.eq_apply hs]
       exact this
 
-theorem atts_mono {s s' : FGState P ACP} {ℓs : List (FGLabel P ACP)}
-    (h : FGChain v s ℓs s') : s.1.atts ⊆ s'.1.atts := by
-  rw [h.eq_fold]; exact atts_fgFold v s ℓs
 
 end FGChain
 

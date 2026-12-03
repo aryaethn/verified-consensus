@@ -3,7 +3,6 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Engine
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Apply
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Coherent
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Unforgeable
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.OwnPayload
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.AttestOrder
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.ProposalReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Provenance
@@ -38,7 +37,7 @@ theorem fgLocalRun {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
   own_first y i B hy h hp hs := fg_own_first r.2 hn hv y i B hy h hp hs
   attest_order y j src signed _ hj i ℓ hij hi ht :=
     fg_attest_order r.2 hn hv y j src signed hj i ℓ hij hi ht
-  own_payload y i B _ h hp _ := fg_own_payload r.2 hn hv y i B h hp
+  own_payload y i B hy h hp hs := fg_own_payload r.2 hn hv y i B hy h hp hs
   unforgeable y i a _ hp ha := fg_unforgeable r.2 hn hv y i a hp ha
 
 end Consensus.EpbsGoldilocks.FGProjection.RunCuts

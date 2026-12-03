@@ -62,7 +62,6 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.HeldSte
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.LocalRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.OwnFirst
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.OwnPayload
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.ProposalReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Provenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Tick
