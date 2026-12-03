@@ -221,7 +221,7 @@ mutual
 noncomputable def pf (p : Sym × RC) : Obj → Sym × RC
   | .mk a m cs =>
     if Obj.mk a m cs ∈ p.1.seen then
-      (p.1, repChecks (Obj.mk a m cs).parts.length (releaseChecksS p.1) ++ p.2)
+      (p.1, repChecks (cntPart (Obj.mk a m cs)) (releaseChecksS p.1) ++ p.2)
     else
       let q := pfL p cs
       (releaseS (ingestN q.1 (.mk a m cs)), releaseChecksS (ingestN q.1 (.mk a m cs)) ++ q.2)
@@ -280,7 +280,7 @@ theorem pf_eq (p : Sym × RC) (hp : Inv p.1) : ∀ o : Obj, PfOk p o →
       unfold pf
       rw [ite_eq_left hs]
       refine ⟨?_, h2, hp, hs, fun x hx => hx⟩
-      rw [List.length_reverse] at h1; exact h1
+      rw [List.length_reverse, ← cntPart_eq] at h1; exact h1
     · unfold PfOk at h
       obtain ⟨hl, hi, hst⟩ := h.resolve_left hs
       obtain ⟨l1, l2, l3, l4, l5⟩ := pfL_eq p hp cs hl

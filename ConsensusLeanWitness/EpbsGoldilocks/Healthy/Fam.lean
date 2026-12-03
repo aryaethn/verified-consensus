@@ -303,6 +303,65 @@ theorem part_eq {S S' : Sym} (hS' : S'.Ok) (rc : List (Family.ReleaseCheck N)) (
 def repChecks (k : Nat) (l : List (Family.ReleaseCheck N)) : List (Family.ReleaseCheck N) :=
   (List.replicate k l).flatten
 
+/-! ## Parts, by structural recursion
+
+`o.parts` lists the carried tree unshared. Every honest object carries what its sender has seen,
+so that list grows exponentially along a run (a slot-4 proposal of HK carries 32 objects and has
+317347 parts). These recursions follow the tree instead: the kernel evaluates them once per shared
+subtree, so the kit evaluates them in place of any read of `o.parts`. -/
+
+mutual
+/-- Some part of an object passes `p`. -/
+def anyPart (p : Obj → Bool) : Obj → Bool
+  | .mk a m cs => p (.mk a m cs) || anyParts p cs
+
+/-- Some part of an object of a carried list passes `p`. -/
+def anyParts (p : Obj → Bool) : List Obj → Bool
+  | [] => false
+  | c :: cs => anyPart p c || anyParts p cs
+end
+
+mutual
+/-- The number of parts of an object. -/
+def cntPart : Obj → Nat
+  | .mk _ _ cs => cntParts cs + 1
+
+/-- The number of parts of the objects of a carried list. -/
+def cntParts : List Obj → Nat
+  | [] => 0
+  | c :: cs => cntPart c + cntParts cs
+end
+
+mutual
+theorem anyPart_iff (p : Obj → Bool) :
+    ∀ o : Obj, anyPart p o = true ↔ ∃ x ∈ o.parts, p x = true
+  | .mk a m cs => by
+    rw [anyPart, Bool.or_eq_true, anyParts_iff p cs]
+    change _ ↔ ∃ x ∈ Obj.mk a m cs :: Obj.parts.partsList cs, _
+    simp only [List.mem_cons, exists_eq_or_imp]
+
+theorem anyParts_iff (p : Obj → Bool) :
+    ∀ cs : List Obj, anyParts p cs = true ↔ ∃ x ∈ Obj.parts.partsList cs, p x = true
+  | [] => by simp [anyParts, Obj.parts.partsList]
+  | c :: cs => by
+    rw [anyParts, Bool.or_eq_true, anyPart_iff p c, anyParts_iff p cs]
+    change _ ↔ ∃ x ∈ c.parts ++ Obj.parts.partsList cs, _
+    simp only [List.mem_append, or_and_right, exists_or]
+end
+
+mutual
+theorem cntPart_eq : ∀ o : Obj, cntPart o = o.parts.length
+  | .mk a m cs => by
+    rw [cntPart, cntParts_eq cs]
+    rfl
+
+theorem cntParts_eq : ∀ cs : List Obj, cntParts cs = (Obj.parts.partsList cs).length
+  | [] => rfl
+  | c :: cs => by
+    rw [cntParts, cntPart_eq c, cntParts_eq cs]
+    exact (List.length_append ..).symm
+end
+
 /-- Already seen parts change only the release-check log. -/
 theorem fold_seen {S : Sym} (hS : S.Ok) (hr : releaseChosen S = none)
     (ds : List (Wire.Item N × Nat)) : ∀ (xs : List Obj) (rc : List (Family.ReleaseCheck N)),
