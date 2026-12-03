@@ -239,23 +239,25 @@ theorem onChain_of_record_and_anchor {V : Type} [Fintype V] [DecidableEq V]
     (extends_refinedTip_of_record_and_anchor hTree
       (fun C hC D hD he => hUnique C (hHeld C hC) D (hHeld D hD) he) hF hFx hRec hAnchor)
 
-/-- **The read from the locks.** A recorded candidate under the finalized root is on the
+/-- **The read from the locks.** A recorded node of `B` under the finalized root is on the
 confirmed chain once it is in the domain, an unexpired stored lock is above it, and every
-unexpired stored lock in the frame is on its line. -/
+unexpired stored lock in the frame is on its line. A non-PENDING status is read exactly. -/
 theorem onChain_of_locks {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} {v : V} {t : Time}
-    {B : Beacon (Fintype.card V)}
+    {B : Beacon (Fintype.card V)} {status : Status}
     (h : let L := localAt ep r v t
       let Φ := Goldilocks.Node.frame L.node
       let sp := Family.params L
-      let b : Node := ⟨B.root, .pending⟩
+      let b : Node := ⟨B.root, status⟩
       Φ.F ∈ Φ.tree ∧ B ∈ Φ.tree ∧ Extends Φ ⟨Φ.F.root, .pending⟩ b ∧
         Extends Φ b L.node.ac.latestConfirmed ∧ AC.domain sp L.node.ac Φ Φ.tree b ∧
         (∃ l ∈ L.node.ac.locks, sp.slot L.time ≤ l.expiry ∧ Extends Φ b l.target ∧
           ∃ C ∈ Φ.tree, C.root = l.target.root) ∧
-        ∀ l ∈ L.node.ac.locks, sp.slot L.time ≤ l.expiry → (∃ C ∈ Φ.tree, C.root = l.target.root) →
+        ∀ l ∈ L.node.ac.locks, sp.slot L.time ≤ l.expiry →
+          (∃ C ∈ Φ.tree, C.root = l.target.root) →
           Extends Φ b l.target ∨ Extends Φ l.target b) :
-    ∃ status, OnChain ep r .confirmed v t B status := by
+    ∃ observed, (status = .pending ∨ status = observed) ∧
+      OnChain ep r .confirmed v t B observed := by
   classical
   obtain ⟨hF, hB, hFx, hRec, hDom, ⟨l₀, hl₀, he₀, hbl₀, hr₀⟩, hAll⟩ := h
   let i := ((epbsSystem ep V).trace r).endCut t
@@ -270,9 +272,7 @@ theorem onChain_of_locks {V : Type} [Fintype V] [DecidableEq V]
   obtain ⟨l, hl, -, -, -, hbl⟩ := AC.exists_live hTree hRoot hl₀ he₀ hr₀ hDom hbl₀
   have hAnchor := AC.extends_anchor hTree hRoot
     (fun l hl => AC.live_comparable hRoot hAll hl) hl hbl
-  obtain ⟨status, -, hon⟩ := onChain_of_record_and_anchor (status := .pending)
-    ⟨hF, hB, hFx, hRec, hAnchor⟩
-  exact ⟨status, hon⟩
+  exact onChain_of_record_and_anchor ⟨hF, hB, hFx, hRec, hAnchor⟩
 
 end Consensus.EpbsGoldilocks
 
