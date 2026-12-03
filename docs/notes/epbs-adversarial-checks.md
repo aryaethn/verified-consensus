@@ -478,3 +478,71 @@ honest at a call at or after `D := max τ g + Δ`.
 - `HonestBlocks`/F-ancestry for P.
 
 These are the remaining steps of deriving `RegimeService.healthy` for this row.
+
+## 5. The final-anchor seed gap
+
+Fixtures: `scratch/adv2/FinalSeedGap.lean`. Check: `lake lean scratch/adv2/FinalSeedGap.lean`,
+with no errors or warnings. A perturbed expected state fails.
+
+### Stock comparison (Goldilocks)
+
+- **The stock seed gap is the FG timeout.** The stock seed lemma takes
+  `hus : u + sp.toParams.fg.δt ≤ s₀`
+  (`ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Obligations/Healthy/WindowSeed.lean:69`,
+  used at `:98`, and again at `:286`) and bounds the entry slot only by `u`.
+- **The stock window placement pays for that gap.** `final_window_slots`
+  (`Lemmas/Obligations/FinalQueryTiming.lean:139-164`) returns `u + δt ≤ s₀` from `hplace`,
+  whose budget is `(X + δt)` slots after the drain (`:159`). `final_window_extract_of_gap_delayed_at`
+  (`Lemmas/Growing/Obligations/Healthy/FinalWindowAssembly.lean:119`) feeds it to the seed lemma.
+- **Stock's δt is the FG timeout, separate from the anchor spacing.** The anchor spacing is
+  `finalSlots` (`Statements/Obligations.lean:97-98`; equal to `fgSlots` when the release and
+  sign gaps are 0). The contract requires `3 · finalSlots ≤ δt` (`:83`).
+- **ePBS is faithful here.** `clock` sets `δt := ep.timeout` and `c := ep.fgSlots`
+  (`EpbsGoldilocks/Spec/Family.lean:40,49`). The shared FG tests `ThSlot + δt`
+  (`Spec/FG/State.lean:204-208`) in both protocols. ePBS requires `3 · fgSlots ≤ timeout`
+  (`EpbsGoldilocks/Statements/Protocol.lean:232`). Its heal budget has the same `28 · timeout`
+  term as stock's `28 · δt`.
+
+### Verdict
+
+**The proof-side `FinalAnchorSeed` is false as stated, but the contract has no gap.** The fix is
+to restate the seed interface with the stock gap. No parameter constraint and no FG change is
+needed.
+
+- `FinalAnchorSeed` asks for height `H + 2` at an anchor B with `Q.slot + fgSlots ≤ B.slot`.
+- The H+1 entry can be stuck until `ThSlot + timeout`, which can exceed `Q.slot + fgSlots`.
+- Every reachable run satisfies the stock gap `Q.slot + timeout ≤ B.slot`, and the contract's
+  heal budget pays for it, as in stock.
+
+### The mechanism (checked at chain-state level)
+
+The setup has n = 4, q = 3 and δt = 20. Validator 2 is faulty and withholds. Validators 0, 1 and 3
+are honest. Before GST, validator 3 targeted a competing height-2 entry A'.
+
+- **`c_state`.** `C` justifies `A` at height 2 and enters height 3. Validator 3's height-2 row
+  for `A` is a timeout.
+- **`three_no_fin_pair`.** Validator 3 can never sign the finality pair `(2, A)`, because
+  `permits` fails on its earlier target and on its timeout.
+- **`stuck_at_22`.** All honest height-3 rows are carried, and they form a target quorum. Still,
+  `justifies` needs `hF = hj` (height 2 finalized), and that has only two fin bits. The timeout
+  needs `5 + 20 ≤ slot`, so the height stays 3.
+- **`advance_at_25`.** The same rows advance at slot 25.
+
+### Argued, not checked: mapping to the seed
+
+- **Heights.** Take H = 2. The reset signature is the first honest height-3 row, near C's slot.
+- **Arithmetic.** With k = 2, fgSlots = 2 and timeout = 20, `drainTime = slot(a) + 9`. A seed at
+  that slot and an anchor `fgSlots` later sit at `slot(a) + 11 < 5 + 20`. The anchor is still at
+  height H + 1.
+- **Run conditions.** Healthy, progress and heal constrain neither the pre-GST target of
+  validator 3 nor the withholding of the faulty validator.
+- **Not built:** the engine run around these chain states.
+
+### Fix
+
+- Restate F's `FinalAnchorSeed` with `Q.slot + ep.timeout ≤ B.slot` in place of
+  `Q.slot + ep.fgSlots ≤ B.slot`, mirroring stock `hus`.
+- Let the assembly place the first anchor at least `timeout` slots after the seed, from the heal
+  budget, mirroring stock `final_window_slots`.
+- The contract is unchanged: `3 · fgSlots ≤ timeout` already holds, and the heal budget already
+  pays `28 · timeout`.
