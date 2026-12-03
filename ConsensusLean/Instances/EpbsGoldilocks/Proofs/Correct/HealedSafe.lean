@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Healthy ready-reader safety from one drained opening -/
@@ -16,8 +16,9 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 set_option backward.isDefEq.respectTransparency false in
 theorem healedSafe_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
     (healing : ACHealing ep V) (healthy : HealthyReadPoint ep V)
-    (prefix_of_extends : ConfirmedLedgerPrefix ep V) : HealedSafe ep V := by
+    (localRead : LocalReadPoint ep V) : HealedSafe ep V := by
   intro cap out hcap hout X g r hr ⟨hhealthy, hprogress⟩
+  have prefix_of_extends := confirmed_ledger_prefix localRead
   by_cases hc : (epbsSystem ep V).Excuse r
   · exact Or.inr hc
   left

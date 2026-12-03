@@ -8,6 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
 
@@ -491,12 +492,348 @@ theorem confirmed_proposal_onChain (localRead : LocalReadPoint ep V)
   obtain ⟨status, _, hm⟩ := hE
   exact ⟨status, hident ▸ hm⟩
 
+section LedgerPrefix
+variable {n : Nat}
+
+private theorem find_retained {xs : List (Beacon n)}
+    (unique : ∀ B ∈ xs, ∀ C ∈ xs, B.root = C.root → B = C)
+    {B : Beacon n} (hB : B ∈ xs) {test : Beacon n → Bool}
+    (ht : test B = true) (hr : ∀ C, test C = true → C.root = B.root) : xs.find? test = some B := by
+  cases he : xs.find? test with
+  | none => exact (List.find?_eq_none.mp he B hB ht).elim
+  | some C => exact congrArg some (unique _ (List.mem_of_find?_eq_some he) _ hB
+      (hr _ (List.find?_some he)))
+
+private abbrev smaller (xs : List (Beacon n)) (B : Beacon n) :=
+  (xs.filter fun C => decide (C.slot ≤ B.slot)).length
+
+private theorem smaller_lt {xs : List (Beacon n)} {B C : Beacon n} (hB : B ∈ xs)
+    (hlt : C.slot < B.slot) : smaller xs C < smaller xs B := by
+  have eq : ((xs.filter fun D => decide (D.slot ≤ B.slot)).filter
+      fun D => decide (D.slot ≤ C.slot)) = xs.filter (fun D => decide (D.slot ≤ C.slot)) := by
+    rw [List.filter_filter]
+    congr 1
+    funext D
+    by_cases h : D.slot ≤ C.slot
+    · simp [h, h.trans hlt.le]
+    · simp [h]
+  change (xs.filter _).length < (xs.filter _).length
+  rw [← eq]
+  exact List.length_filter_lt_length_iff_exists.mpr
+    ⟨B, List.mem_filter.mpr ⟨hB, by simp⟩, by simp [Nat.not_le_of_lt hlt]⟩
+
+/-- At a header held in both stores, parent lookup and its decoded status agree.
+Only the status supplied at the tip itself may differ. -/
+private theorem collect_common {xs ys : List (Beacon n)}
+    (ux : ∀ B ∈ xs, ∀ C ∈ xs, B.root = C.root → B = C)
+    (uy : ∀ B ∈ ys, ∀ C ∈ ys, B.root = C.root → B = C)
+    (parents : ∀ B ∈ xs, B ∈ ys → ∀ p, B.parent = some p →
+      ∃ C ∈ xs, C ∈ ys ∧ C.root = p ∧ C.slot < B.slot)
+    {B : Beacon n} (hx : B ∈ xs) (hy : B ∈ ys)
+    (i j : Nat) (hi : smaller xs B ≤ i) (hj : smaller ys B ≤ j) (s t : Status) :
+    ∃ front, refinedPath.collect xs i ⟨B.root, s⟩ = front ++ [(B, s)] ∧
+      refinedPath.collect ys j ⟨B.root, t⟩ = front ++ [(B, t)] := by
+  induction i generalizing B j s t with
+  | zero =>
+    have hp : 0 < smaller xs B := List.length_pos_of_mem (by simp [hx] :
+      B ∈ xs.filter (fun D => decide (D.slot ≤ B.slot)))
+    omega
+  | succ i ih =>
+    cases j with
+    | zero =>
+      have hp : 0 < smaller ys B := List.length_pos_of_mem (by simp [hy] :
+        B ∈ ys.filter (fun D => decide (D.slot ≤ B.slot)))
+      omega
+    | succ j =>
+      have fx : xs.find? (fun D => D.root == B.root) = some B :=
+        find_retained ux hx (by simp) (fun _ => beq_iff_eq.mp)
+      have fy : ys.find? (fun D => D.root == B.root) = some B :=
+        find_retained uy hy (by simp) (fun _ => beq_iff_eq.mp)
+      simp only [refinedPath.collect, fx, fy]
+      cases hp : B.parent with
+      | none => exact ⟨[], by simp, by simp⟩
+      | some p =>
+        obtain ⟨C, hCx, hCy, hr, hlt⟩ := parents B hx hy p hp
+        have findP (zs : List (Beacon n)) (uz : ∀ D ∈ zs, ∀ E ∈ zs, D.root = E.root → D = E)
+            (hz : C ∈ zs) : zs.find? (fun D => D.root == p && decide (D.slot < B.slot)) = some C :=
+          find_retained uz hz (by simp [hr, hlt]) (fun _ h => by
+            simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+            exact h.1.trans hr.symm)
+        simp only [Option.bind_some, findP xs ux hCx, findP ys uy hCy]
+        have hix := smaller_lt hx hlt
+        have hjy := smaller_lt hy hlt
+        let u := if B.acPayload.parentPayload = some C.acPayload.bid.digest then
+          Status.full else .empty
+        obtain ⟨front, hfront, hfront'⟩ := ih hCx hCy j (by omega) (by omega) u u
+        exact ⟨front ++ [(C, u)], by rw [hfront], by rw [hfront']⟩
+
+private theorem flatMap_path_step {xs : List (Beacon n)} {Φ : Frame n}
+    (unique : ∀ B ∈ xs, ∀ C ∈ xs, B.root = C.root → B = C)
+    (parents : ∀ B ∈ xs, ∀ p, B.parent = some p →
+      ∃ C ∈ xs, C.root = p ∧ C.slot < B.slot)
+    (held : ∀ B ∈ Φ.tree, B ∈ xs)
+    (txs : Beacon n × Status → List Tx)
+    (pending : ∀ B s, txs (B, .pending) <+: txs (B, s))
+    {a b : Node} (edge : RefinedEdge Φ a b) :
+    (refinedPath xs a).flatMap txs <+: (refinedPath xs b).flatMap txs := by
+  have par : ∀ B ∈ xs, B ∈ xs → ∀ p, B.parent = some p →
+      ∃ C ∈ xs, C ∈ xs ∧ C.root = p ∧ C.slot < B.slot := by
+    intro B hB _ p hp
+    obtain ⟨C, hC, hr, hl⟩ := parents B hB p hp
+    exact ⟨C, hC, hC, hr, hl⟩
+  have count (B : Beacon n) : smaller xs B ≤ xs.length := List.filter_sublist.length_le
+  obtain ⟨B, hB, hr, hsplit | ⟨_, C, hC, hc, hbind⟩⟩ := edge
+  · have ea : a = ⟨B.root, .pending⟩ := Node.mk.injEq .. |>.mpr ⟨hr.symm, hsplit.1⟩
+    have eb : b = ⟨B.root, b.status⟩ := Node.mk.injEq .. |>.mpr ⟨hsplit.2.1, rfl⟩
+    obtain ⟨front, hleft, hright⟩ := collect_common unique unique par (held B hB) (held B hB)
+      xs.length xs.length (count B) (count B) .pending b.status
+    rw [ea, eb, refinedPath, refinedPath, hleft, hright, List.flatMap_append, List.flatMap_append]
+    obtain ⟨suffix, h⟩ := pending B b.status
+    refine ⟨suffix, ?_⟩
+    simpa only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.append_assoc]
+      using congrArg (front.flatMap txs ++ ·) h
+  · have ea : a = ⟨B.root, a.status⟩ := Node.mk.injEq .. |>.mpr ⟨hr.symm, rfl⟩
+    have eb : b = ⟨C.root, b.status⟩ := Node.mk.injEq .. |>.mpr ⟨hc.symm, rfl⟩
+    have hpos := List.length_pos_of_mem (held C hC)
+    obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hpos.ne'
+    have hlt := smaller_lt (held C hC) hbind.2.1
+    have hck := count C
+    obtain ⟨front, hl, hr'⟩ := collect_common unique unique par (held B hB) (held B hB)
+      xs.length k (count B) (by omega) a.status a.status
+    have fC : xs.find? (fun D => D.root == C.root) = some C :=
+      find_retained unique (held C hC) (by simp) (fun _ => beq_iff_eq.mp)
+    have fB : xs.find? (fun D => D.root == B.root && decide (D.slot < C.slot)) = some B :=
+      find_retained unique (held B hB) (by simp [hbind.2.1]) (fun _ h => by
+        simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+        exact h.1)
+    have hs : (if C.acPayload.parentPayload = some B.acPayload.bid.digest then
+        Status.full else Status.empty) = a.status := by
+      have h := hbind.2.2
+      cases ht : a.status with
+      | pending => simp only [ht] at h
+      | full => simp only [ht] at h; simp [h]
+      | empty => simp only [ht] at h; simp [h]
+    change (refinedPath.collect xs xs.length a).flatMap txs <+:
+      (refinedPath.collect xs xs.length b).flatMap txs
+    rw [ea, hl, eb, hk, refinedPath.collect, fC]
+    simp only [hbind.1, Option.bind_some, fB, hs]
+    rw [hr']
+    conv => rhs; rw [List.flatMap_append]
+    exact List.prefix_append _ _
+
+private theorem retained_parent (r : (epbsSystem ep V).Run) (v : V) (i : Nat)
+    {B : Beacon (Fintype.card V)}
+    (hB : B ∈ (Reads.atCut r v i).node.ac.blocks.map Prod.fst) {p : Nat}
+    (hp : B.parent = some p) :
+    ∃ C ∈ (Reads.atCut r v i).node.fg.tree, C.root = p ∧ C.slot < B.slot := by
+  obtain ⟨D, hD, rfl⟩ := Family.retained_header_in_store r v i hB
+  have hD' : D ∈ (Reads.atCut r v i).node.fg.tree := hD
+  obtain ⟨hr, hb, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r v i)
+  obtain ⟨P, hP, hPr⟩ := Store.parent_held hr hD' hp
+  obtain ⟨_, hbind⟩ := boundTree_iff.mp hb D hD' P hP (hp.trans (congrArg some hPr).symm)
+  exact ⟨P, hP, hPr, hbind.2.1⟩
+
+private theorem retained_parent_common {r : (epbsSystem ep V).Run} (clean : CleanRun r)
+    {v w : V} {j k : Nat} (hj : HonestCut r v j) (hk : HonestCut r w k) :
+    let xs := (Reads.atCut r v j).node.ac.blocks.map Prod.fst
+    let ys := (Reads.atCut r w k).node.ac.blocks.map Prod.fst
+    ∀ B ∈ xs, B ∈ ys → ∀ p, B.parent = some p →
+      ∃ C ∈ xs, C ∈ ys ∧ C.root = p ∧ C.slot < B.slot := by
+  intro xs ys B hB hBw p hp
+  obtain ⟨P, hP, hPr, hPlt⟩ := retained_parent r v j hB hp
+  obtain ⟨Q, hQ, hQr, _⟩ := retained_parent r w k hBw hp
+  have he := honestBlocks_same_header clean.1 clean.2 (honestBlocks_of_cut clean.1 hj hP)
+    (honestBlocks_of_cut clean.1 hk hQ) (hPr.trans hQr.symm)
+  exact ⟨eraseBlock P, eraseBlock_mem_retained r v j hP,
+    he.symm ▸ eraseBlock_mem_retained r w k hQ, hPr, hPlt⟩
+
+private theorem envelope_of_full_tip (r : (epbsSystem ep V).Run) (v : V) (i : Nat)
+    {B : Beacon (Fintype.card V)}
+    (hB : (Reads.atCut r v i).node.fg.blocks B.root = some B)
+    (htip : confirmedReadAtCut r v i = ⟨B.root, .full⟩) :
+    ∃ e, (Reads.atCut r v i).node.ac.holds e ∧ e.Binds B id := by
+  let L := Reads.atCut r v i
+  let Φ := Goldilocks.Node.frame L.node
+  let H := AC.outputHead (Family.params L) L.node.ac Φ L.time
+  have hext : Extends Φ ⟨B.root, .full⟩ H := by
+    simp only [confirmedReadAtCut, AC.refinedTip, Confirmation.deepest] at htip
+    split at htip
+    · rename_i hex
+      exact htip ▸ hex.choose_spec.1.2.2
+    · have hstatus : Status.pending = Status.full := congrArg Node.status htip
+      cases hstatus
+  rcases hext.cases_head with he | ⟨_, ⟨D, hD, hr, hsplit | ⟨_, C, hC, _, hbind⟩⟩, -⟩
+  · have hs : H.status = .full := (congrArg Node.status he).symm
+    obtain ⟨D, hD, hr, hdom⟩ := outputHead_full_in_domain _ _ _ _ hs
+    have hDs : L.node.fg.blocks D.root = some D := hD.1.1
+    rw [show D.root = B.root from hr.trans (congrArg Node.root he).symm] at hDs
+    obtain rfl := Option.some.inj (hDs.symm.trans hB)
+    have hn (hp : H.status = .pending) : False := Status.noConfusion (hs.symm.trans hp)
+    obtain ⟨E, hE, hEb, _⟩ := (hdom.resolve_left hn).1 hs
+    exact ⟨E, hE, hEb⟩
+  · cases hsplit.1
+  · have hDs : L.node.fg.blocks D.root = some D := hD.1
+    rw [show D.root = B.root from hr] at hDs
+    obtain rfl := Option.some.inj (hDs.symm.trans hB)
+    exact full_parent_envelope_atCut r v i hB hC.1 hbind
+
+private theorem full_on_path {blocks : List (Beacon n)} {tip : Node} {B : Beacon n}
+    (unique : ∀ D ∈ blocks, ∀ C ∈ blocks, D.root = C.root → D = C)
+    (h : (B, .full) ∈ refinedPath blocks tip) :
+    B ∈ blocks ∧ (tip = ⟨B.root, .full⟩ ∨ ∃ C ∈ blocks, ChildBinds B C .full) := by
+  classical
+  unfold refinedPath at h
+  generalize blocks.length = k at h
+  induction k generalizing tip with
+  | zero => simp [refinedPath.collect] at h
+  | succ k ih =>
+    simp only [refinedPath.collect] at h
+    split at h
+    · simp at h
+    rename_i C hC
+    have last (he : (B, Status.full) = (C, tip.status)) :
+        B ∈ blocks ∧ (tip = ⟨B.root, .full⟩ ∨ ∃ D ∈ blocks, ChildBinds B D .full) := by
+      obtain ⟨rfl, hs⟩ := Prod.mk.inj he
+      have hr : B.root = tip.root := by simpa using List.find?_some hC
+      refine ⟨List.mem_of_find?_eq_some hC, Or.inl ?_⟩
+      cases tip
+      exact Node.mk.injEq .. |>.mpr ⟨hr.symm, hs.symm⟩
+    cases hp : C.parent with
+    | none =>
+      simp only [hp, Option.bind_none, List.nil_append, List.mem_singleton] at h
+      exact last h
+    | some p =>
+      simp only [hp, Option.bind_some] at h
+      split at h
+      · simp only [List.nil_append, List.mem_singleton] at h
+        exact last h
+      rename_i D hD
+      simp only [List.mem_append, List.mem_singleton] at h
+      rcases h with h | h
+      · obtain ⟨hB, he | hbind⟩ := ih h
+        · have hm := List.mem_of_find?_eq_some hD
+          have hr : D.root = B.root := congrArg Node.root he
+          obtain rfl := unique D hm B hB hr
+          have htest := List.find?_some hD
+          simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at htest
+          have hs := congrArg Node.status he
+          change (if _ then Status.full else Status.empty) = Status.full at hs
+          split at hs
+          · exact ⟨hB, Or.inr ⟨C, List.mem_of_find?_eq_some hC,
+              hp.trans (congrArg some htest.1.symm), htest.2, by assumption⟩⟩
+          · cases hs
+        · exact ⟨hB, Or.inr hbind⟩
+      · exact last h
+
+private theorem envelope_of_confirmed_full (r : (epbsSystem ep V).Run) (v : V) (i : Nat)
+    {B : Beacon (Fintype.card V)} (hB : (B, .full) ∈ Family.chain (Reads.atCut r v i) .confirmed) :
+    ∃ e, (Reads.atCut r v i).node.ac.holds e ∧ e.Binds B id := by
+  obtain ⟨hm, ht | ⟨C, hC, hbind⟩⟩ := full_on_path (Family.retained_headers r v i).2 hB <;>
+    obtain ⟨D, hD, rfl⟩ := Family.retained_header_in_store r v i hm
+  · exact envelope_of_full_tip r v i (B := D) hD ht
+  · obtain ⟨E, hE, rfl⟩ := Family.retained_header_in_store r v i hC
+    exact full_parent_envelope_atCut r v i (B := D) (C := E) hD hE hbind
+
+private def canonicalTxs (x : Beacon n × Status) : List Tx :=
+  if x.1.slot = 0 then [] else Blocks.decodeTxs x.1.input ++
+    (if x.2 = .full then Blocks.decodeTxs x.1.acPayload.bid.digest else [])
+
+private theorem out_confirmed_eq (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
+    Family.out (Reads.atCut r v i) .confirmed =
+      ((Family.chain (Reads.atCut r v i) .confirmed).flatMap canonicalTxs).eraseDups := by
+  classical
+  let L := Reads.atCut r v i
+  rw [Family.out]
+  congr 1
+  apply List.flatMap_congr
+  rintro ⟨B, s⟩ hm
+  by_cases hs : s = .full
+  · subst s
+    obtain ⟨E, ⟨t, hE⟩, hb⟩ := envelope_of_confirmed_full r v i hm
+    have hsome : ∃ d, L.node.ac.envelopes.find? (fun e => decide (e.1.Binds B id)) = some d := by
+      cases h : L.node.ac.envelopes.find? (fun e => decide (e.1.Binds B id)) with
+      | some d => exact ⟨d, rfl⟩
+      | none => exact (List.find?_eq_none.mp h (E, t) hE (by simp [hb])).elim
+    obtain ⟨d, hd⟩ := hsome
+    have htest := List.find?_some hd
+    have hBd : d.1.Binds B id := of_decide_eq_true htest
+    have hpay : d.1.payload = B.acPayload.bid.digest := hBd.2.2.2
+    simp [L, canonicalTxs, hd, hpay]
+  · simp [canonicalTxs, hs]
+
+/-- A refined extension of confirmed tips gives a prefix of actual ledger reads.
+Readers may have different retained stores and different envelope receipt orders. -/
+theorem confirmed_ledger_prefix (localRead : LocalReadPoint ep V) : ConfirmedLedgerPrefix ep V := by
+  constructor
+  intro r hv hc v w j k hj hk he
+  let xs := (Reads.atCut r v j).node.ac.blocks.map Prod.fst
+  let ys := (Reads.atCut r w k).node.ac.blocks.map Prod.fst
+  let a := confirmedReadAtCut r v j
+  let b := confirmedReadAtCut r w k
+  let Φ : Frame (Fintype.card V) := ⟨eraseBlock '' (Reads.atCut r w k).node.fg.tree,
+    eraseBlock (Reads.atCut r w k).node.fg.F, ∅⟩
+  have clean : CleanRun r := ⟨hv, hc⟩
+  obtain ⟨he, _, ⟨D, hD, rfl⟩, hDa⟩ :=
+    restrict_extends_to_retained clean hk (localRead.held r hv w k hk) he
+  obtain ⟨C, hC, hCa⟩ := localRead.held r hv v j hj
+  have same := honestBlocks_same_header hv hc (honestBlocks_of_cut hv hj hC)
+    (honestBlocks_of_cut hv hk hD) (hCa.trans hDa.symm)
+  have hx : eraseBlock C ∈ xs := eraseBlock_mem_retained r v j hC
+  have hy : eraseBlock C ∈ ys := same.symm ▸ eraseBlock_mem_retained r w k hD
+  have ux := (Family.retained_headers r v j).2
+  have uy := (Family.retained_headers r w k).2
+  obtain ⟨front, hl, hr⟩ := collect_common ux uy (retained_parent_common clean hj hk) hx hy
+    xs.length ys.length List.filter_sublist.length_le List.filter_sublist.length_le
+    a.status a.status
+  have eq : refinedPath xs a = refinedPath ys a := by
+    have ea : a = ⟨(eraseBlock C).root, a.status⟩ := (Node.mk.injEq ..).mpr ⟨hCa.symm, rfl⟩
+    rw [ea, refinedPath, refinedPath, hl, hr]
+  have parents (B : Beacon (Fintype.card V)) (hB : B ∈ ys) (p : Nat) (hp : B.parent = some p) :
+      ∃ Q ∈ ys, Q.root = p ∧ Q.slot < B.slot := by
+    obtain ⟨Q, hQ, hQr, hlt⟩ := retained_parent r w k hB hp
+    exact ⟨eraseBlock Q, eraseBlock_mem_retained r w k hQ, hQr, hlt⟩
+  have held : ∀ B ∈ Φ.tree, B ∈ ys := by
+    rintro _ ⟨Q, hQ, rfl⟩
+    exact eraseBlock_mem_retained r w k hQ
+  have pending (B : Beacon (Fintype.card V)) (s : Status) :
+      canonicalTxs (B, .pending) <+: canonicalTxs (B, s) := by
+    by_cases hz : B.slot = 0
+    · simp [canonicalTxs, hz]
+    · simp only [canonicalTxs, hz, ite_false, reduceCtorEq, List.append_nil]
+      exact List.prefix_append _ _
+  have step {x y : Node} (h : RefinedEdge Φ x y) :=
+    flatMap_path_step uy parents held canonicalTxs pending h
+  have extend {y : Node} (h : Extends Φ a y) :
+      (refinedPath ys a).flatMap canonicalTxs <+: (refinedPath ys y).flatMap canonicalTxs := by
+    induction h with
+    | refl => exact List.prefix_rfl
+    | tail _ h ih => exact ih.trans (step h)
+  rw [out_confirmed_eq, out_confirmed_eq]
+  change ((refinedPath xs a).flatMap canonicalTxs).eraseDups <+:
+    ((refinedPath ys b).flatMap canonicalTxs).eraseDups
+  rw [eq]
+  obtain ⟨suffix, hs⟩ := extend (show Extends Φ a b from he)
+  rw [← hs, List.eraseDups_append]
+  exact List.prefix_append _ _
+
+theorem confirmed_ledger_prefix_at_times (localRead : LocalReadPoint ep V)
+    (r : (epbsSystem ep V).Run) (x : V) (T : Time) (y : V) (t : Time)
+    (hv : (epbsSystem ep V).Valid r) (hc : ¬ (epbsSystem ep V).Excuse r)
+    (hx : ReadyRead ep r x T) (hy : ReadyRead ep r y t)
+    (he : RunExtends r (confirmedRead r x T) (confirmedRead r y t)) :
+    ((epbsSystem ep V).trace r).readAt .confirmed x T <+:
+      ((epbsSystem ep V).trace r).readAt .confirmed y t :=
+  (confirmed_ledger_prefix localRead).prefix r hv hc x y _ _ hx.honestEndCut hy.honestEndCut he
+
+end LedgerPrefix
+
 namespace Correct
 
 set_option backward.isDefEq.respectTransparency false in
 theorem sleepySafe_of_readPoint (service : RegimeService ep V) (sleepy : SleepyLayer1 ep V)
-    (prefix_of_extends : ConfirmedLedgerPrefix ep V) : SleepySafe ep V := by
+    (localRead : LocalReadPoint ep V) : SleepySafe ep V := by
   intro cap out hcap hout r hv hs
+  have prefix_of_extends := confirmed_ledger_prefix localRead
   by_cases hc : (epbsSystem ep V).Excuse r
   · exact Or.inr hc
   left
