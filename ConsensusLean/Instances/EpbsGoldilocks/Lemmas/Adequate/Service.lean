@@ -6,7 +6,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Truncate
 
-set_option linter.style.longFile 2600
+set_option linter.style.longFile 2700
 
 public section
 
@@ -378,10 +378,11 @@ private theorem new_envelope_process {p : Public} {L : Family.Local ep p}
   exact ⟨x, List.mem_reverse.mp hx, hm, ha⟩
 
 private theorem new_envelope_receive {p : Public} (L : Family.Local ep p) (u : Time)
+    (hp : PendingItems L)
     {P : Envelope p.n} {t : Time}
     (h : (P,t) ∈ (Family.act L (.receive u)).1.node.ac.envelopes)
     (hn : (P,t) ∉ L.node.ac.envelopes) :
-    ∃ e ∈ L.pending, ∃ x ∈ e.1.parts, x.msg = .data (.ac (.envelope P)) ∧
+    ∃ e ∈ L.inbox, ∃ x ∈ e.1.parts, x.msg = .data (.ac (.envelope P)) ∧
       Wire.authentic x (.envelope P) := by
   let f := fun (U : Family.Local ep p) (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
     Family.process U e.1 e.2
@@ -406,7 +407,7 @@ private theorem new_envelope_receive {p : Public} (L : Family.Local ep p) (u : T
         · exact Or.inl hold
         · exact Or.inr ⟨e, List.mem_cons_self .., new_envelope_process hU e.1 e.2 hx hold⟩
       · exact Or.inr ⟨a, List.mem_cons_of_mem _ ha, hs⟩
-  exact (go L.pending {L with time := u, pending := []} (by simp [PendingItems]) h).resolve_left hn
+  exact (go L.inbox {L with time := u, inbox := []} hp h).resolve_left hn
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem new_envelope_recordOwn {p : Public} (L : Family.Local ep p)
@@ -494,31 +495,34 @@ private theorem pending_process_parts {p : Public} (L : Family.Local ep p)
     exact Or.inr (List.mem_reverse.mp hy)
 
 private theorem pending_act_sources {p : Public} (L : Family.Local ep p) (d : Duty) :
-    ∀ x ∈ (Family.act L d).1.pending, ∃ e ∈ L.pending, Obj.Contains e.1 x.1 := by
+    ∀ x ∈ (Family.act L d).1.pending, ∃ e ∈ L.pending ++ L.inbox, Obj.Contains e.1 x.1 := by
   classical
+  have old x (hx : x ∈ L.pending) : ∃ e ∈ L.pending ++ L.inbox, Obj.Contains e.1 x.1 :=
+    ⟨x, List.mem_append_left _ hx, Obj.Contains.refl _⟩
   cases d with
   | receive t =>
     let f := fun (U : Family.Local ep p) (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
       Family.process U e.1 e.2
-    change ∀ x ∈ (L.pending.foldl f {L with time := t, pending := []}).pending, _
+    change ∀ x ∈ (L.inbox.foldl f {L with time := t, inbox := []}).pending, _
     refine List.foldlRecOn (motive := fun (U : Family.Local ep p) => ∀ x ∈ U.pending,
-      ∃ e ∈ L.pending, Obj.Contains e.1 x.1) _ _ (by simp) ?_
+      ∃ e ∈ L.pending ++ L.inbox, Obj.Contains e.1 x.1) _ _ old ?_
     intro U hU e he x hx
-    exact (pending_process_parts U e.1 e.2 x hx).elim (hU x) (fun h => ⟨e, he, h⟩)
-  | release => exact fun x hx => ⟨x, pending_release L ▸ hx, Obj.Contains.refl _⟩
-  | tick t => exact fun x hx => ⟨x, hx, Obj.Contains.refl _⟩
-  | offer s => simp only [Family.act]; split <;> exact fun x hx => ⟨x, hx, Obj.Contains.refl _⟩
-  | propose s => simp only [Family.act]; split <;> exact fun x hx => ⟨x, hx, Obj.Contains.refl _⟩
+    exact (pending_process_parts U e.1 e.2 x hx).elim (hU x)
+      (fun h => ⟨e, List.mem_append_right _ he, h⟩)
+  | release => exact fun x hx => old x (pending_release L ▸ hx)
+  | tick t => exact old
+  | offer s => simp only [Family.act]; split <;> exact old
+  | propose s => simp only [Family.act]; split <;> exact old
   | attest =>
     simp only [Family.act]
     split
-    · exact fun x hx => ⟨x, hx, Obj.Contains.refl _⟩
+    · exact old
     split
-    · exact fun x hx => ⟨x, hx, Obj.Contains.refl _⟩
-    · split <;> exact fun x hx => ⟨x, hx, Obj.Contains.refl _⟩
+    · exact old
+    · split <;> exact old
 
-private theorem ingest_time {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
-    (Family.ingest L o ds).time = L.time := by
+private theorem ingest_inbox {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
+    (Family.ingest L o ds).inbox = L.inbox := by
   classical
   unfold Family.ingest
   dsimp only
@@ -537,10 +541,70 @@ private theorem ingest_time {p : Public} (L : Family.Local ep p) (o : Wire.Objec
     next =>
       split
       · generalize hU : Family.transition _ _ = U
-        have he : U.time = L.time := by rw [← hU]; rfl
+        have he : U.inbox = L.inbox := by rw [← hU]; rfl
         split <;> exact he
       · rfl
     next => rfl
+
+private theorem ingest_time {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
+    (Family.ingest L o ds).time = L.time := congrArg Prod.snd (Family.ingest_key_time L o ds)
+
+private theorem release_inbox {p : Public} (L : Family.Local ep p) :
+    (Family.release L).inbox = L.inbox := by
+  simp only [Family.release]
+  split <;> rfl
+
+private theorem retry_inbox {p : Public} (L : Family.Local ep p) (k : Nat) :
+    (Family.retry k L).inbox = L.inbox := by
+  classical
+  induction k generalizing L with
+  | zero => rfl
+  | succ k ih =>
+    simp only [Family.retry]
+    split
+    · rfl
+    · rw [ih, release_inbox, ingest_inbox]
+
+private theorem recordOwn_inbox {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
+    (Family.recordOwn L o ds).inbox = L.inbox := by
+  classical
+  unfold Family.recordOwn
+  dsimp only
+  split
+  · split
+    · rw [retry_inbox]
+      change (Family.retry _ _).inbox = _
+      rw [retry_inbox, release_inbox, ingest_inbox]
+    · rw [retry_inbox, release_inbox, ingest_inbox]
+  · rw [retry_inbox, release_inbox, ingest_inbox]
+
+private theorem act_inbox {p : Public} (L : Family.Local ep p) (d : Duty) :
+    (Family.act L d).1.inbox ⊆ L.inbox := by
+  cases d with
+  | receive t =>
+    let f := fun (U : Family.Local ep p) (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
+      Family.process U e.1 e.2
+    have list : (L.inbox.foldl f {L with time := t, inbox := []}).inbox = [] := by
+      apply List.foldlRecOn (motive := fun U : Family.Local ep p => U.inbox = []) _ _ rfl
+      intro U hU e _
+      unfold f Family.process
+      apply List.foldlRecOn (motive := fun U : Family.Local ep p => U.inbox = []) _ _ hU
+      intro W hW x _
+      rwa [retry_inbox, release_inbox, ingest_inbox]
+    change (L.inbox.foldl f {L with time := t, inbox := []}).inbox ⊆ L.inbox
+    rw [list]
+    exact List.nil_subset _
+  | release => exact fun _ h => release_inbox L ▸ h
+  | tick _ => exact List.Subset.refl _
+  | offer _ => simp only [Family.act]; split <;> exact List.Subset.refl _
+  | propose _ => simp only [Family.act]; split <;> exact List.Subset.refl _
+  | attest =>
+    simp only [Family.act]
+    split
+    · exact List.Subset.refl _
+    split
+    · exact List.Subset.refl _
+    · split <;> exact List.Subset.refl _
 
 private theorem release_time {p : Public} (L : Family.Local ep p) :
     (Family.release L).time = L.time := by
@@ -766,7 +830,7 @@ private theorem SeenSamples.act {p : Public} {L : Family.Local ep p} (h : SeenSa
       Family.process U e.1 e.2
     suffices ∀ (xs : List (Wire.Object p.n × List (Wire.Item p.n × Nat))) U,
         SeenSamples U → SeenSamples (xs.foldl f U) from
-      this L.pending {L with time := t, pending := []} h
+      this L.inbox {L with time := t, inbox := []} h
     intro xs
     induction xs with
     | nil => exact fun _ hU => hU
@@ -826,12 +890,12 @@ private theorem seenSamples_atCut (ρ : Run (epbsFamily ep) E) (v : V) (i : Nat)
         · rw [Run.step, Function.update_of_ne hw]; exact ih
 
 private theorem SeenSamples.receive {p : Public} {L : Family.Local ep p} (h : SeenSamples L)
-    (t : Time) (b : PayloadId) (o : Wire.Object p.n) (ds) (ho : (o, ds) ∈ L.pending)
+    (t : Time) (b : PayloadId) (o : Wire.Object p.n) (ds) (ho : (o, ds) ∈ L.inbox)
     (hb : observationObject b ∈ o.parts) :
     ∃ u, (b,u) ∈ (Family.act L (.receive t)).1.node.ac.observations := by
   let f := fun (U : Family.Local ep p) (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
     Family.process U e.1 e.2
-  let U := {L with time := t, pending := []}
+  let U := {L with time := t, inbox := []}
   have mono (xs : List (Wire.Object p.n × List (Wire.Item p.n × Nat))) (W : Family.Local ep p) :
       W.node.ac.observations ⊆ (xs.foldl f W).node.ac.observations := by
     induction xs generalizing W with
@@ -847,9 +911,9 @@ private theorem SeenSamples.receive {p : Public} {L : Family.Local ep p} (h : Se
           exact List.Subset.trans (samples_ingest_release A z hs)
             (List.Subset.trans (samples_retry _ X) (ih' _))
       exact List.Subset.trans (hp W x.1 x.2) (ih _)
-  change ∃ u, (b,u) ∈ (L.pending.foldl f U).node.ac.observations
+  change ∃ u, (b,u) ∈ (L.inbox.foldl f U).node.ac.observations
   suffices ∀ xs W, (o, ds) ∈ xs → SeenSamples W →
-      ∃ u, (b,u) ∈ (List.foldl f W xs).node.ac.observations from this L.pending U ho h
+      ∃ u, (b,u) ∈ (List.foldl f W xs).node.ac.observations from this L.inbox U ho h
   intro xs
   induction xs with
   | nil => intro _ hx; cases hx
@@ -1115,9 +1179,9 @@ private theorem ProposerKey.act {p : Public} {L : Family.Local ep p} (h : Propos
   | receive t =>
     let f := fun (U : Family.Local ep p) (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
       Family.process U e.1 e.2
-    change localProposer (L.pending.foldl f {L with time := t, pending := []}) = L.key
-    exact List.foldlRecOn (motive := fun U => localProposer U = L.key) L.pending f
-      (b := {L with time := t, pending := []}) (show localProposer L = L.key from h)
+    change localProposer (L.inbox.foldl f {L with time := t, inbox := []}) = L.key
+    exact List.foldlRecOn (motive := fun U => localProposer U = L.key) L.inbox f
+      (b := {L with time := t, inbox := []}) (show localProposer L = L.key from h)
       (fun U hU e _ => (proposerKey_process U e.1 e.2).trans hU)
   | release => exact (proposerKey_release L).trans h
   | offer s => simp only [Family.act]; split <;> exact h
@@ -1272,9 +1336,9 @@ theorem OfferedDigest.act {p : Public} {L : Family.Local ep p} (h : OfferedDiges
     apply h x
     let f := fun (U : Family.Local ep p) (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
       Family.process U e.1 e.2
-    change x ∈ (L.pending.foldl f {L with time := t, pending := []}).offered at hx
+    change x ∈ (L.inbox.foldl f {L with time := t, inbox := []}).offered at hx
     have he := List.foldlRecOn (motive := fun U : Family.Local ep p => U.offered = L.offered)
-      L.pending f (b := {L with time := t, pending := []}) rfl
+      L.inbox f (b := {L with time := t, inbox := []}) rfl
       (fun U hU (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) _ =>
         (offered_process U e.1 e.2).trans hU)
     exact he ▸ hx
@@ -1446,8 +1510,8 @@ private theorem sound_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.O
   next => exact ⟨ht, hp', hs', hRp⟩
 
 private theorem sound_receive {p : Public} (L : Family.Local ep p) (t : Time)
-    (Q : PayloadId → Time → Prop) (hs : SamplesSound Q L)
-    (hp : ∀ e ∈ L.pending, ObjectSound (p := p) Q t e.1) :
+    (Q : PayloadId → Time → Prop) (hi : PendingItems L) (hs : SamplesSound Q L)
+    (hp : ∀ e ∈ L.pending ++ L.inbox, ObjectSound (p := p) Q t e.1) :
     let U := (Family.act L (.receive t)).1
     U.time = t ∧ PendingItems U ∧ SamplesSound Q U ∧
       ∀ e ∈ U.pending, ObjectSound (p := p) Q t e.1 := by
@@ -1459,8 +1523,9 @@ private theorem sound_receive {p : Public} (L : Family.Local ep p) (t : Time)
       let R := xs.foldl (fun u (o, ds) => Family.process u o ds) U
       R.time = t ∧ PendingItems R ∧ SamplesSound Q R ∧
         ∀ e ∈ R.pending, ObjectSound (p := p) Q t e.1 by
-    exact h L.pending {L with time := t, pending := []} rfl (by simp [PendingItems]) hs
-      (by simp) hp
+    exact h L.inbox {L with time := t, inbox := []} rfl hi hs
+      (fun e he => hp e (List.mem_append_left _ he))
+      (fun e he => hp e (List.mem_append_right _ he))
   intro xs
   induction xs with
   | nil => exact fun _ ht hp hs hparts _ => ⟨ht, hp, hs, hparts⟩
@@ -1493,7 +1558,7 @@ private theorem samples_tick_eq {p : Public} (L : Family.Local ep p) (t : Time) 
 
 private theorem sound_act {p : Public} (L : Family.Local ep p) (d : Duty)
     (Q : PayloadId → Time → Prop) (hp : PendingItems L) (hs : SamplesSound Q L)
-    (hparts : ∀ e ∈ L.pending, ObjectSound (p := p) Q L.time e.1)
+    (hparts : ∀ e ∈ L.pending ++ L.inbox, ObjectSound (p := p) Q L.time e.1)
     (ht : ∀ t, d = .receive t → t = L.time) :
     let U := (Family.act L d).1
     U.time = L.time ∧ PendingItems U ∧ SamplesSound Q U ∧
@@ -1501,19 +1566,22 @@ private theorem sound_act {p : Public} (L : Family.Local ep p) (d : Duty)
   cases d with
   | receive t =>
     obtain rfl := ht t rfl
-    exact sound_receive L L.time Q hs hparts
+    exact sound_receive L L.time Q hp hs hparts
   | release =>
     exact ⟨release_time _, hp.release, fun b t h => hs b t ((samples_release L) ▸ h),
-      fun e h => hparts e ((pending_release L) ▸ h)⟩
-  | tick t => exact ⟨rfl, hp, fun b u h => hs b u ((samples_tick_eq L t) ▸ h), hparts⟩
-  | offer s => simp only [Family.act]; split <;> exact ⟨rfl, hp, hs, hparts⟩
+      fun e h => hparts e (List.mem_append_left _ ((pending_release L) ▸ h))⟩
+  | tick t => exact ⟨rfl, hp, fun b u h => hs b u ((samples_tick_eq L t) ▸ h),
+      fun e h => hparts e (List.mem_append_left _ h)⟩
+  | offer s =>
+    simp only [Family.act]; split <;> exact ⟨rfl, hp, hs,
+      fun e h => hparts e (List.mem_append_left _ h)⟩
   | attest =>
     simp only [Family.act]
     split
-    · exact ⟨rfl, hp, hs, hparts⟩
+    · exact ⟨rfl, hp, hs, fun e h => hparts e (List.mem_append_left _ h)⟩
     split
-    · exact ⟨rfl, hp, hs, hparts⟩
-    · split <;> exact ⟨rfl, hp, hs, hparts⟩
+    · exact ⟨rfl, hp, hs, fun e h => hparts e (List.mem_append_left _ h)⟩
+    · split <;> exact ⟨rfl, hp, hs, fun e h => hparts e (List.mem_append_left _ h)⟩
   | propose s =>
     have h : (Goldilocks.Node.acProposal L.node L.time).1.ac.observations =
         L.node.ac.observations := by
@@ -1522,7 +1590,8 @@ private theorem sound_act {p : Public} (L : Family.Local ep p) (d : Duty)
       simp only [AC.proposal]
       split <;> rfl
     simp only [Family.act]
-    exact (by split <;> exact ⟨rfl, hp, (fun b t hb => hs b t (h ▸ hb)), hparts⟩)
+    split <;> exact ⟨rfl, hp, (fun b t hb => hs b t (h ▸ hb)),
+      fun e he => hparts e (List.mem_append_left _ he)⟩
 
 private theorem samples_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
     (Q : PayloadId → Time → Prop) (mono : ∀ b t u, Q b t → t ≤ u → u ≤ ρ.horizon → Q b u)
@@ -1534,7 +1603,7 @@ private theorem samples_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Executi
       ρ.events[i]? = some (Event.deliver v o t) → ObjectSound (p := pubOf E) Q t o) :
     ∀ v i, i ≤ ρ.events.length → SamplesSound Q (Reads.atCut ⟨E, ρ⟩ v i) := by
   let P (t : Time) (L : Family.Local ep (pubOf E)) := PendingItems L ∧ SamplesSound Q L ∧
-    ∀ e ∈ L.pending, ObjectSound (p := pubOf E) Q t e.1
+    ∀ e ∈ L.pending ++ L.inbox, ObjectSound (p := pubOf E) Q t e.1
   have inv (v : V) (i : Nat) (hi : i ≤ ρ.events.length) :
       P (ρ.cutTime i) (Reads.atCut ⟨E, ρ⟩ v i) := by
     induction i with
@@ -1553,7 +1622,7 @@ private theorem samples_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Executi
       generalize ρ.events[i] = ev at he
       have ht : ρ.cutTime (i+1) = ev.time := by simp only [Run.cutTime, he]
       have hhor := (hv.in_horizon _ (List.mem_of_getElem? he)).2
-      have hps' : ∀ e ∈ nd.st.pending, ObjectSound (p := pubOf E) Q ev.time e.1 :=
+      have hps' : ∀ e ∈ nd.st.pending ++ nd.st.inbox, ObjectSound (p := pubOf E) Q ev.time e.1 :=
         fun e he x hx b hb => mono _ _ _ (hps e he x hx b hb) (hc.trans_eq ht) hhor
       let Inv (L : Family.Local ep (pubOf E)) := L.time = ev.time ∧ P ev.time L
       have act (L : Family.Local ep (pubOf E)) (d : Duty) (hL : Inv L)
@@ -1561,15 +1630,20 @@ private theorem samples_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Executi
         obtain ⟨h0, hp, hs, hps⟩ := hL
         obtain ⟨h1, hp', hs', hps'⟩ := sound_act L d Q hp hs (h0.symm ▸ hps)
           (fun u he => (hd u he).trans h0.symm)
-        exact ⟨h1.trans h0, hp', hs', h0 ▸ hps'⟩
+        refine ⟨h1.trans h0, hp', hs', fun e he => ?_⟩
+        exact (List.mem_append.mp he).elim (fun h => h0 ▸ hps' e h)
+          (fun h => hps e (List.mem_append_right _ (act_inbox L d h)))
       have recOwn (L : Family.Local ep (pubOf E)) (o : Wire.Object (Fintype.card V)) (ds)
           (hL : Inv L) (hrel : o ∈ ρ.releasesAt i) (hSend : ρ.SendsAt v i ev.time) :
           Inv (Family.recordOwn L o ds) := by
         obtain ⟨h0, hp, hs, hps⟩ := hL
         have ho : ObjectSound (p := pubOf E) Q ev.time o := ht ▸ partsSound i o hrel
-        obtain ⟨h1, hp', hs', hps'⟩ := sound_recordOwn L o ds Q hp hs (h0.symm ▸ hps)
+        obtain ⟨h1, hp', hs', hps'⟩ := sound_recordOwn L o ds Q hp hs
+          (fun e he => h0.symm ▸ hps e (List.mem_append_left _ he))
           (h0.symm ▸ ho) (fun P hm => h0.symm ▸ ownSound v o P ev.time ⟨i, hSend, hrel⟩ hm)
-        exact ⟨h1.trans h0, hp', hs', h0 ▸ hps'⟩
+        refine ⟨h1.trans h0, hp', hs', fun e he => ?_⟩
+        exact (List.mem_append.mp he).elim (fun h => h0 ▸ hps' e h)
+          (fun h => hps e (List.mem_append_right _ (recordOwn_inbox L o ds ▸ h)))
       simp only [Reads.atCut]
       rw [ρ.stateBefore_succ he, ht]
       by_cases hw : ev.node = v
@@ -1621,15 +1695,19 @@ private theorem samples_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Executi
                 (ρ.dutyStep_eq v pre (.receive t))) ?_
               simpa only [show (protoOf (epbsFamily ep) E).role (.receive t) = .localDuty from rfl,
                 hrecv, ↓reduceIte] using hx
-            · apply sound_receive pre.st t Q hs
-              intro x hx
-              let ds : List (Wire.Item (pubOf E).n × Nat) := digests ρ.hash o
-              let root : Wire.Object (pubOf E).n := o
-              change x ∈ nd.st.pending ++ [(root, ds)] at hx
-              rcases List.mem_append.mp hx with hx | hx
-              · exact hps' x hx
-              · obtain rfl := List.mem_singleton.mp hx
-                exact delSound i v o t he
+            · have hpre : ∀ x ∈ pre.st.pending ++ pre.st.inbox,
+                  ObjectSound (p := pubOf E) Q t x.1 := by
+                intro x hx
+                change x ∈ nd.st.pending ++ (nd.st.inbox ++ [_]) at hx
+                rw [← List.append_assoc] at hx
+                rcases List.mem_append.mp hx with hx | hx
+                · exact hps' x hx
+                · obtain rfl := List.mem_singleton.mp hx
+                  exact delSound i v o t he
+              obtain ⟨ht', hitems, hs', hpend⟩ := sound_receive pre.st t Q hp hs hpre
+              refine ⟨ht', hitems, hs', fun x hx => ?_⟩
+              exact (List.mem_append.mp hx).elim (hpend x)
+                (fun h => hpre x (List.mem_append_right _ (act_inbox pre.st (.receive t) h)))
         | restart w t =>
           change w = v at hw
           subst w
@@ -2060,8 +2138,8 @@ theorem received_observation_sample (ρ : Run (epbsFamily ep) E) (hv : ρ.Execut
     apply releaseAll_invariant (P := protoOf (epbsFamily ep) E) Q _ _ _ _
       (fun L x ds _ => hrec L x ds)
     have hs : SeenSamples pre.st := seenSamples_atCut ρ v i
-    have hp : (o, digests ρ.hash o) ∈ pre.st.pending := by
-      change _ ∈ nd.st.pending ++ [_]
+    have hp : (o, digests ρ.hash o) ∈ pre.st.inbox := by
+      change _ ∈ nd.st.inbox ++ [_]
       exact List.mem_append_right _ (List.mem_singleton_self _)
     exact hs.receive t b o _ hp (Obj.Contains.refl o)
 
@@ -2096,14 +2174,15 @@ theorem delivered_envelope_pair (base : Run (epbsFamily ep) E) (g : Time)
     u, (sample_time_le_cut r hv v hj hu').trans_eq hjt, payloadId_of_binds hb ▸ hu'⟩
 
 private theorem new_envelope_act {p : Public} (L : Family.Local ep p) (d : Duty)
+    (hp : PendingItems L)
     {P : Envelope p.n} {t : Time}
     (h : (P,t) ∈ (Family.act L d).1.node.ac.envelopes)
     (hn : (P,t) ∉ L.node.ac.envelopes) :
-    ∃ u, d = .receive u ∧ ∃ e ∈ L.pending, ∃ x ∈ e.1.parts,
+    ∃ u, d = .receive u ∧ ∃ e ∈ L.inbox, ∃ x ∈ e.1.parts,
       x.msg = .data (.ac (.envelope P)) := by
   cases d with
   | receive u =>
-    obtain ⟨e, he, x, hx, hm, _⟩ := new_envelope_receive L u h hn
+    obtain ⟨e, he, x, hx, hm, _⟩ := new_envelope_receive L u hp h hn
     exact ⟨u, rfl, e, he, x, hx, hm⟩
   | release =>
     change (P,t) ∈ (Family.release L).node.ac.envelopes at h
@@ -2158,7 +2237,7 @@ private theorem envelope_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Execution
     (own : ∀ i t o, ρ.SendsAt v i t → o ∈ ρ.releasesAt i → ∀ x P u,
       Obj.Contains o x → x.msg = .data (.ac (.envelope P)) → t ≤ u → Q P u) :
     ∀ i ≤ ρ.events.length, ∀ P t, (P,t) ∈ (Reads.atCut ⟨E, ρ⟩ v i).node.ac.envelopes → Q P t := by
-  let Pending (i : Nat) (L : Family.Local ep (pubOf E)) := ∀ e ∈ L.pending,
+  let Pending (i : Nat) (L : Family.Local ep (pubOf E)) := ∀ e ∈ L.pending ++ L.inbox,
     ∃ j < i, ∃ o t, (ρ.events[j]? = some (.deliver v o t) ∨
       ρ.SendsAt v j t ∧ o ∈ ρ.releasesAt j) ∧ Obj.Contains o e.1
   let Envelopes (L : Family.Local ep (pubOf E)) :=
@@ -2182,12 +2261,14 @@ private theorem envelope_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Execution
     have hp (U : Family.Local ep (pubOf E)) (d : Duty) (hU : Pending (i+1) U) :
         Pending (i+1) (Family.act U d).1 := by
       intro e he
-      obtain ⟨y, hy, hx⟩ := pending_act_sources U d e he
-      obtain ⟨j, hj, o, t, hd, hc⟩ := hU y hy
-      exact ⟨j, hj, o, t, hd, hc.trans hx⟩
+      rcases List.mem_append.mp he with he | he
+      · obtain ⟨y, hy, hx⟩ := pending_act_sources U d e he
+        obtain ⟨j, hj, o, t, hd, hc⟩ := hU y hy
+        exact ⟨j, hj, o, t, hd, hc.trans hx⟩
+      · exact hU e (List.mem_append_right _ (act_inbox U d he))
     have act (U : Family.Local ep (pubOf E)) (d : Duty)
         (hU : U.time = ev.time ∧ Pending (i+1) U ∧ Envelopes U)
-        (hitems : PendingItems U ∨ ∃ u, d = .receive u)
+        (hitems : PendingItems U)
         (ht : ∀ u, d = .receive u → u = ev.time) : Inv (Family.act U d).1 := by
       have hr := receipts_act U d
       have ht' : (match d with
@@ -2199,37 +2280,34 @@ private theorem envelope_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Execution
         | receive u =>
           let f := fun (L : Family.Local ep (pubOf E)) (x : Wire.Object (pubOf E).n × _) =>
             Family.process L x.1 x.2
-          change PendingItems (U.pending.foldl f {U with time := u, pending := []})
-          refine List.foldlRecOn (motive := PendingItems) _ _ (by simp [PendingItems]) ?_
+          change PendingItems (U.inbox.foldl f {U with time := u, inbox := []})
+          refine List.foldlRecOn (motive := PendingItems) _ _ hitems ?_
           intro L hL x _
           unfold f Family.process
           refine List.foldlRecOn (motive := PendingItems) _ _ hL ?_
           intro W hW y _ z hz
           exact (hW.ingest y x.2).release z (pending_retry _ _ hz)
-        | release => exact (hitems.resolve_right (by rintro ⟨_, h⟩; cases h)).release
-        | tick u => exact hitems.resolve_right (by rintro ⟨_, h⟩; cases h)
+        | release => exact hitems.release
+        | tick u => exact hitems
         | offer s =>
-          have h := hitems.resolve_right (by rintro ⟨_, h⟩; cases h)
-          simp only [Family.act]; split <;> exact h
+          simp only [Family.act]; split <;> exact hitems
         | propose s =>
-          have h := hitems.resolve_right (by rintro ⟨_, h⟩; cases h)
-          simp only [Family.act]; split <;> exact h
+          simp only [Family.act]; split <;> exact hitems
         | attest =>
-          have h := hitems.resolve_right (by rintro ⟨_, h⟩; cases h)
           simp only [Family.act]
           split
-          · exact h
+          · exact hitems
           split
-          · exact h
-          · split <;> exact h
+          · exact hitems
+          · split <;> exact hitems
       · intro P t h
         classical
         by_cases hold : (P,t) ∈ U.node.ac.envelopes
         · exact hU.2.2 P t hold
-        obtain ⟨u, rfl, e, he', x, hx, hm⟩ := new_envelope_act U d h hold
+        obtain ⟨u, rfl, e, he', x, hx, hm⟩ := new_envelope_act U d hitems h hold
         have hstamp := ((receipts_act U (.receive u)).2.2 (P,t) h).resolve_left hold
         change t = u at hstamp
-        obtain ⟨j, hj, o, s, hd, hc⟩ := hU.2.1 e he'
+        obtain ⟨j, hj, o, s, hd, hc⟩ := hU.2.1 e (List.mem_append_right _ he')
         obtain ⟨event, hEvent, htEvent⟩ : ∃ event, ρ.events[j]? = some event ∧ event.time = s := by
           rcases hd with hd | ⟨hd, _⟩
           · exact ⟨_, hd, rfl⟩
@@ -2278,10 +2356,12 @@ private theorem envelope_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Execution
           | forwarded => exact pending_retry R _
       refine ⟨(receipts_recordOwn U o ds).1.trans hU.1, fun e he => hR e (hpend he), ?_, ?_⟩
       · intro e he
-        rcases List.mem_append.mp (pending_recordOwn U o ds he) with h | h
-        · exact hU.2.2.1 e h
-        · obtain rfl := List.mem_singleton.mp h
-          exact ⟨i, Nat.lt_succ_self _, o, ev.time, Or.inr ⟨hs,ho⟩, Obj.Contains.refl _⟩
+        rcases List.mem_append.mp he with he | he
+        · rcases List.mem_append.mp (pending_recordOwn U o ds he) with h | h
+          · exact hU.2.2.1 e (List.mem_append_left _ h)
+          · obtain rfl := List.mem_singleton.mp h
+            exact ⟨i, Nat.lt_succ_self _, o, ev.time, Or.inr ⟨hs,ho⟩, Obj.Contains.refl _⟩
+        · exact hU.2.2.1 e (List.mem_append_right _ (recordOwn_inbox U o ds ▸ he))
       · intro P t h
         classical
         by_cases hold : (P,t) ∈ U.node.ac.envelopes
@@ -2298,7 +2378,7 @@ private theorem envelope_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Execution
         subst w
         rw [Run.step, Function.update_self]
         exact (ρ.tick_invariant Inv nd v t
-          (fun U d hd h => act U d ⟨h.1, h.2.2⟩ (Or.inl h.2.1)
+          (fun U d hd h => act U d ⟨h.1, h.2.2⟩ h.2.1
             (fun u he => tick_receive_time (he ▸ hd)))
           (fun U o ds ho h =>
             recordOwn U o ds (by
@@ -2328,7 +2408,7 @@ private theorem envelope_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Execution
         apply ρ.runDuties_invariant Inv v [Duty.release]
         · intro U d hd hU
           obtain rfl := List.mem_singleton.mp hd
-          exact act U _ ⟨hU.1, hU.2.2⟩ (Or.inl hU.2.1) (fun u hu => Duty.noConfusion hu)
+          exact act U _ ⟨hU.1, hU.2.2⟩ hU.2.1 (fun u hu => Duty.noConfusion hu)
         · intro U x ds hx
           apply record U x ds (List.mem_append_left _ _)
           refine Eq.mpr (congrArg (fun y => x ∈ y.2)
@@ -2348,12 +2428,13 @@ private theorem envelope_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Execution
           · -- Receive uses its own clock argument, not the pre-ingress clock.
             let U : Family.Local ep (pubOf E) := {pre.st with time := t}
             change Inv (Family.act U (.receive t)).1
-            apply act U _ ⟨rfl, ?_, henvelopes⟩ (Or.inr ⟨t,rfl⟩)
+            apply act U _ ⟨rfl, ?_, henvelopes⟩ hitems
               (fun _ hu => (Duty.receive.inj hu).symm)
             intro x hx
             let ds : List (Wire.Item (pubOf E).n × Nat) := digests ρ.hash o
             let root : Wire.Object (pubOf E).n := o
-            change x ∈ nd.st.pending ++ [(root, ds)] at hx
+            change x ∈ nd.st.pending ++ (nd.st.inbox ++ [(root, ds)]) at hx
+            rw [← List.append_assoc] at hx
             rcases List.mem_append.mp hx with hx | hx
             · exact prior x hx
             · obtain rfl := List.mem_singleton.mp hx

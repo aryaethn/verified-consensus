@@ -258,7 +258,7 @@ theorem receipts_act (L : Local ep p) (d : Duty) :
     Receipts (match d with | .receive t => {L with time := t} | _ => L) (Family.act L d).1 := by
   cases d with
   | receive t =>
-    exact (.of_eq rfl rfl : Receipts {L with time := t} {L with time := t, pending := []}).trans
+    exact (.of_eq rfl rfl : Receipts {L with time := t} {L with time := t, inbox := []}).trans
       (receipts_foldl _ _ _ (fun U (o, ds) => receipts_process U o ds))
   | release => exact receipts_release L
   | tick t => exact .of_eq (tick_envelopes ..) rfl
