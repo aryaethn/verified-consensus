@@ -184,12 +184,9 @@ private theorem ingest_blocks (L : Family.Local ep p) (o : Wire.Object p.n)
     · rename_i k s dg _ _
       split
       · let B := i.beacon ep.genesisRoot dg k
-        let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot + 1 = s ∧ keep v
-          (⟨held, d.support ∩ held⟩ : Declaration p.n α)
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = s
         let decl := Function.update L.node.ac.declarations B.root
-          (screened (fun _ => True) i.header.heads,
-            screened (fun v => Family.backed o.parts (.ptc v)) i.header.payloads)
+          ⟨held, i.header.heads.support ∩ held⟩
         let U : Family.Local ep p := {L with
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay

@@ -31,15 +31,15 @@ arrival at PENDING scores eligible siblings in the selected batch. Each descent
 binds that status and picks the best eligible child (score, then lowest root). The relation
 does not mention the implementation's return value or fuel. -/
 inductive RefinedHead (Φ : Frame n) (anchor : Node) (slot : Nat)
-    (heads : Declaration n Node) (ptc : PtcDeclaration n) (votes : Declaration n Node)
+    (heads : Declaration n Node) (ptc : Beacon n → PtcCount n) (votes : Declaration n Node)
     (domain : Node → Prop) (held : Envelope n → Prop) : Beacon n → Status → Node → Prop where
   | stop {B initial status} : B ∈ Φ.tree →
-      (initial = .pending → status = chooseStatus Φ anchor slot B heads ptc domain held id votes) →
+      (initial = .pending → status = chooseStatus Φ anchor slot B heads (ptc B) domain held id votes) →
       (initial ≠ .pending → status = initial) →
       (∀ C, ¬ Followable Φ slot votes domain B status C) →
       RefinedHead Φ anchor slot heads ptc votes domain held B initial ⟨B.root, status⟩
   | descend {B C initial status tip} : B ∈ Φ.tree →
-      (initial = .pending → status = chooseStatus Φ anchor slot B heads ptc domain held id votes) →
+      (initial = .pending → status = chooseStatus Φ anchor slot B heads (ptc B) domain held id votes) →
       (initial ≠ .pending → status = initial) →
       Followable Φ slot votes domain B status C →
       (∀ D, Followable Φ slot votes domain B status D →
@@ -77,7 +77,7 @@ private theorem best_followable {Φ : Frame n} (hΦ : FrameOK Φ) {s V dom B sta
 /-- The executable walk realizes the relational contract. Every descent removes at least one
 beacon from the finite suffix of the tree at or above the current slot. -/
 private theorem headWalk_refined {Φ : Frame n} (hΦ : FrameOK Φ) (a : Node) (s : Nat)
-    (H : Declaration n Node) (P : PtcDeclaration n) (V : Declaration n Node)
+    (H : Declaration n Node) (P : Beacon n → PtcCount n) (V : Declaration n Node)
     (dom : Node → Prop) (held : Envelope n → Prop) (fuel : Nat) (B : Beacon n) (i : Status)
     (hB : B ∈ Φ.tree) (hf : {C ∈ Φ.tree | B.slot ≤ C.slot}.ncard ≤ fuel) :
     RefinedHead Φ a s H P V dom held B i (headWalk Φ a s H P V dom held id fuel B i) := by
@@ -88,8 +88,8 @@ private theorem headWalk_refined {Φ : Frame n} (hΦ : FrameOK Φ) (a : Node) (s
     have hpos := (Set.ncard_pos hfin).2 ⟨B, hB, le_rfl⟩
     omega
   | succ k ih =>
-    let status := if i = .pending then chooseStatus Φ a s B H P dom held id V else i
-    have hp (hi : i = .pending) : status = chooseStatus Φ a s B H P dom held id V := ite_eq_left hi
+    let status := if i = .pending then chooseStatus Φ a s B H (P B) dom held id V else i
+    have hp (hi : i = .pending) : status = chooseStatus Φ a s B H (P B) dom held id V := ite_eq_left hi
     have hn (hi : i ≠ .pending) : status = i := ite_eq_right hi
     unfold headWalk
     change (RefinedHead Φ a s H P V dom held B i
@@ -196,7 +196,7 @@ def WalkRead (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n) (t
     (proposer atPtc : Bool) (start : Beacon sp.n) (S : Set (Beacon sp.n)) (tip : Node) : Prop :=
   let V := AC.views sp A Φ t proposer
   let s := sp.slot t
-  let latest := if atPtc then A.headView Φ s ⊤ else V.1
+  let latest := if atPtc then A.headView Φ s ⊤ else V
   let U := AC.unlock sp A Φ t latest (if atPtc then s else s - 1)
   let a := AC.anchor sp U Φ t
   let early := {B ∈ Φ.tree |
@@ -209,7 +209,7 @@ def WalkRead (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n) (t
     ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩) ∧
     (proposer ∨ atPtc ∨ AC.freshFullReady sp A Φ s x)
   start = AC.beacon sp Φ a ∧ S = selected ∧
-    RefinedHead Φ a s V.1 V.2 latest domain A.holds start a.status tip
+    RefinedHead Φ a s V (AC.splitCount sp A Φ s proposer) latest domain A.holds start a.status tip
 
 private theorem walk_read (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n) (t : Time)
     (proposer atPtc : Bool) (hΦ : FrameOK Φ) :
@@ -241,10 +241,11 @@ noncomputable def epbsHeadViability (sp : Goldilocks.AC.ACParams) :
     WalkRead sp (eraseState A) (eraseFrame Φ) t true false d.start d.dom tip ∧
       d.head = AC.beacon sp (eraseFrame Φ) tip ∧
       p.parentPayload = (if tip.status = .full then some d.head.acPayload.bid.digest else none)
-  emission _ Φ t e d := ∃ q ptc a domain tip,
+  emission _ Φ t e d := ∃ q a domain tip,
     e.readPoint.tallies.head? = some q ∧ q.frame = eraseFrame Φ ∧ q.time = t ∧
-    q.ptc = some ptc ∧ q.walkDomain = some (a, domain) ∧
+    q.walkDomain = some (a, domain) ∧
     d.start = AC.beacon sp (eraseFrame Φ) a ∧
+    let ptc := AC.splitCount sp e.readPoint (eraseFrame Φ) (sp.slot t) false
     match e.msg with
     | .head v =>
       RefinedHead (eraseFrame Φ) a (sp.slot t) q.heads ptc q.heads domain e.readPoint.holds
@@ -290,6 +291,9 @@ private theorem tryHead_ok (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : 
         congrArg (fun es => fun p : Envelope sp.n => ∃ t, (p, t) ∈ es) henv
       have hobs : U.observations = A.observations :=
         (congrArg (fun r : State sp.n × Node × DutyHead sp.n _ _ => r.1.observations) hw).symm
+      have hcount : AC.splitCount sp U Φ (sp.slot t) false = AC.splitCount sp A Φ (sp.slot t) false :=
+        (congrArg (fun r : State sp.n × Node × DutyHead sp.n _ _ =>
+          AC.splitCount sp r.1 Φ (sp.slot t) false) hw).symm
       unfold AC.walk at hq
       dsimp only at hq
       unfold epbsHeadViability
@@ -297,9 +301,9 @@ private theorem tryHead_ok (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : 
       rw [hf]
       conv => enter [1, q, 1]; rw [← hq]
       dsimp only [List.modifyHead, List.head?]
-      refine ⟨_, _, _, _, H, rfl, rfl, rfl, rfl, rfl, hstart, ?_, ?_, rfl⟩
-      · change RefinedHead Φ _ _ _ _ _ _ U.holds d₀.start _ H
-        simpa only [hholds, Bool.false_eq_true, ite_false] using hrefined
+      refine ⟨_, _, _, H, rfl, rfl, rfl, rfl, hstart, ?_, ?_, rfl⟩
+      · change RefinedHead Φ _ _ _ (AC.splitCount sp U Φ (sp.slot t) false) _ _ U.holds d₀.start _ H
+        simpa only [hholds, hcount, Bool.false_eq_true, ite_false] using hrefined
       · change HeadVoteTarget sp U Φ t H _
         unfold HeadVoteTarget
         dsimp only
@@ -346,7 +350,7 @@ private theorem tick_ok (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Fra
           unfold epbsHeadViability
           dsimp only
           rw [hf, ← hq]
-          exact ⟨_, _, _, _, H, rfl, rfl, rfl, rfl, rfl, hstart, hrefined,
+          exact ⟨_, _, _, H, rfl, rfl, rfl, rfl, hstart, hrefined,
             hh.symm.trans (congrArg (AC.beacon sp Φ) hH)⟩
         · exact (List.not_mem_nil he).elim
       · exact (List.not_mem_nil he).elim

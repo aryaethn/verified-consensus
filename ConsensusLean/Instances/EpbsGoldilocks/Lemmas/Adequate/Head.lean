@@ -81,7 +81,7 @@ theorem tryHead_full_envelope (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ
 /-- A FULL endpoint of a walk has a block in its frame, even when the initial
 anchor's beacon lookup fell back to the finalized block. -/
 private theorem headWalk_full_block {n : Nat} (Φ : Frame n) (a : Node) (s : Nat)
-    (heads votes : Declaration n Node) (ptc : PtcDeclaration n) (dom : Node → Prop)
+    (heads votes : Declaration n Node) (ptc : Beacon n → PtcCount n) (dom : Node → Prop)
     (signed : Envelope n → Prop) (hdom : ∀ x, dom x → ∃ B ∈ Φ.tree, B.root = x.root)
     (fuel : Nat) (B : Beacon n) (initial : Status)
     (hstart : initial = .full → B ∈ Φ.tree) :
@@ -89,7 +89,7 @@ private theorem headWalk_full_block {n : Nat} (Φ : Frame n) (a : Node) (s : Nat
     x.status = .full → ∃ C ∈ Φ.tree, C.root = x.root := by
   classical
   have localTip (D : Beacon n) (i : Status) (hD : i = .full → D ∈ Φ.tree) :
-      let u := if i = .pending then chooseStatus Φ a s D heads ptc dom signed id votes else i
+      let u := if i = .pending then chooseStatus Φ a s D heads (ptc D) dom signed id votes else i
       u = .full → ∃ C ∈ Φ.tree, C.root = D.root := by
     dsimp only
     split
@@ -102,7 +102,7 @@ private theorem headWalk_full_block {n : Nat} (Φ : Frame n) (a : Node) (s : Nat
     rw [headWalk]
     dsimp only
     generalize hu : (if initial = .pending then
-      chooseStatus Φ a s B heads ptc dom signed id votes else initial) = u
+      chooseStatus Φ a s B heads (ptc B) dom signed id votes else initial) = u
     split
     · exact ih _ .pending Status.noConfusion
     · exact hu ▸ localTip B initial hstart
@@ -123,7 +123,7 @@ private theorem walk_full_block (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     · exact hb.1
   · intro hs
     simp only [Bool.false_eq_true, ite_false] at hs ⊢
-    generalize AC.unlock sp A Φ t (AC.views sp A Φ t false).1 = U at hs ⊢
+    generalize AC.unlock sp A Φ t (AC.views sp A Φ t false) = U at hs ⊢
     unfold AC.anchor at hs ⊢
     cases hd : Confirmation.deepest Φ (fun x => ∃ l ∈ AC.live sp U Φ t, l.target = x) with
     | none => rw [hd] at hs; cases hs
@@ -222,13 +222,13 @@ theorem headView_held_source (A : State n) (Φ : Frame n) (s : Nat)
 backed by an exact ballot or an equivocation pair in the reader's pool. -/
 theorem views_held_source (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (proposer : Bool) {a : HeadVote sp.n}
-    (ha : a ∈ (AC.views sp A Φ t proposer).1.held) :
-    (∃ u, (a,u) ∈ A.heads) ∨ (∃ root, a ∈ (A.declarations root).1.held) ∧ A.heads.counts a := by
+    (ha : a ∈ (AC.views sp A Φ t proposer).held) :
+    (∃ u, (a,u) ∈ A.heads) ∨ (∃ root, a ∈ (A.declarations root).held) ∧ A.heads.counts a := by
   classical
   have hr (s : Nat) (cut : Goldilocks.AC.ETime) :
       ∀ a ∈ (A.headView Φ s cut).held,
         (∃ u, (a,u) ∈ A.heads) ∨
-          (∃ root, a ∈ (A.declarations root).1.held) ∧ A.heads.counts a :=
+          (∃ root, a ∈ (A.declarations root).held) ∧ A.heads.counts a :=
     fun _ h => Or.inl (headView_held_source A Φ s cut h)
   unfold AC.views at ha
   dsimp only at ha
@@ -240,7 +240,7 @@ theorem views_held_source (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : F
       unfold Declaration.merge
       apply List.foldlRecOn (motive := fun d : Declaration sp.n Node =>
         a ∈ d.held → (∃ u, (a,u) ∈ A.heads) ∨
-          (∃ root, a ∈ (A.declarations root).1.held) ∧ A.heads.counts a)
+          (∃ root, a ∈ (A.declarations root).held) ∧ A.heads.counts a)
       · exact hr _ _ a
       · intro d hd e he ha
         simp only [Finset.mem_union, Finset.mem_filter] at ha
@@ -255,7 +255,7 @@ pair backing at the reader. Its exact ballot is certified at the stock proposer,
 not by admission or by either witness of a reader's equivocation pair. -/
 def HeadInputs (ok : HeadVote n → Prop) (A : State n) : Prop :=
   (∀ a u, (a,u) ∈ A.heads → ok a) ∧
-    (∀ root a, a ∈ (A.declarations root).1.held → ok a) ∧
+    (∀ root a, a ∈ (A.declarations root).held → ok a) ∧
     ∀ q ∈ A.tallies, ∀ a ∈ q.heads.held, ok a
 
 theorem HeadInputs.headView {ok : HeadVote n → Prop} {A : State n} (h : HeadInputs ok A)
@@ -266,7 +266,7 @@ theorem HeadInputs.headView {ok : HeadVote n → Prop} {A : State n} (h : HeadIn
 
 theorem HeadInputs.views {sp : Goldilocks.AC.ACParams} {ok : HeadVote sp.n → Prop}
     {A : State sp.n} (h : HeadInputs ok A) {Φ : Frame sp.n} {t : Time} {proposer : Bool}
-    {a : HeadVote sp.n} (ha : a ∈ (AC.views sp A Φ t proposer).1.held) : ok a := by
+    {a : HeadVote sp.n} (ha : a ∈ (AC.views sp A Φ t proposer).held) : ok a := by
   rcases views_held_source sp A Φ t proposer ha with ⟨u, hu⟩ | ⟨⟨root, hr⟩, hc⟩
   · exact h.1 a u hu
   · rcases hc with he | _
@@ -618,13 +618,10 @@ private theorem headState_ingest (L : Local ep p) (o : Object p.n) (ds : List (I
     split
     · rename_i k s dg hak hd
       split
-      · let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot+1 = s ∧ keep v
-          (⟨held,d.support ∩ held⟩ : Declaration p.n α)
+      · let held := i.header.heads.held.filter fun v => v.slot+1 = s
         let B := i.beacon ep.genesisRoot dg k
         let decl := Function.update L.node.ac.declarations B.root
-          (screened (fun _ => True) i.header.heads,
-            screened (fun v => backed o.parts (.ptc v)) i.header.payloads)
+          ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay,
@@ -632,15 +629,12 @@ private theorem headState_ingest (L : Local ep p) (o : Object p.n) (ds : List (I
         have hU : HeadState ok U := by
           refine ⟨⟨h.1.1, ?_, h.1.2.2⟩, h.2⟩
           intro root a ha
-          change a ∈ (decl root).1.held at ha
+          change a ∈ (decl root).held at ha
           by_cases he : root = B.root
           · subst root
             rw [show decl B.root = _ from Function.update_self ..] at ha
-            have hh (keep : HeadVote p.n → Prop) (d : Declaration p.n Node) :
-                (screened keep d).held ⊆ d.held := by
-              exact Finset.filter_subset _ _
             exact (show HeadMessage (p := p) (FullVote ok) (.item i) from hi ▸ hr.1)
-              a (hh _ _ ha)
+              a (Finset.filter_subset _ _ ha)
           · rw [show decl root = L.node.ac.declarations root from Function.update_of_ne he ..] at ha
             exact h.1.2.1 root a ha
         let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)

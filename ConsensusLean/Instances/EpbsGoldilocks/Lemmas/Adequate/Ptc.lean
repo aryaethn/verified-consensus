@@ -13,93 +13,30 @@ namespace Consensus.EpbsGoldilocks
 
 variable {n : Nat}
 
-private theorem stamp_ne_top_source {α : Type} (entries : List (α × Time)) (ok : α → Prop)
-    (h : State.stamp entries ok ≠ ⊤) : ∃ e ∈ entries, ok e.1 := by
-  classical
-  by_contra hn
-  apply h
-  unfold State.stamp
-  refine List.foldlRecOn (motive := fun x => x = ⊤) _ _ rfl ?_
-  intro u rfl e he
-  exact ite_eq_right (fun ho => (hn ⟨e, he, ho⟩).elim)
-
-/-- A resolved YES has a binding envelope, not merely a matching signed PTC message. -/
-theorem ptc_yes_binds {A : State n} {Φ : Frame n} {v : PtcVote n} (hy : v.target.yes = true)
-    (hs : A.ptcStamp Φ v < ⊤) : ∃ B ∈ Φ.tree, ∃ P, B.root = v.target.root ∧
-      B.acPayload.bid.digest = v.target.digest ∧ A.holds P ∧ P.Binds B id := by
-  unfold State.ptcStamp at hs
-  simp only [hy, ↓reduceIte] at hs
-  obtain ⟨⟨P, t⟩, hP, B, hB, hbind⟩ :=
-    stamp_ne_top_source _ _ (ne_of_lt ((le_max_right ..).trans_lt hs))
-  exact ⟨B, hB.1, P, hB.2.1, hB.2.2.2, ⟨t, hP⟩, hbind⟩
-
-/-- A direct positive majority cannot come from unresolved or equivocal votes. -/
-theorem ptc_yes_of_majority {d : PtcDeclaration n} {B : Beacon n}
-    (h : d.participants.card < 2 * d.score (· = ⟨B.root, B.acPayload.bid.digest, true⟩)) :
-    ∃ a ∈ d.support, a.target = ⟨B.root, B.acPayload.bid.digest, true⟩ := by
-  classical
-  have hs : 0 < d.score (· = ⟨B.root, B.acPayload.bid.digest, true⟩) := by omega
-  have hn : 0 < (d.participants.filter fun i =>
-      let own := d.held.filter fun v => v.signer = i
-      if 1 < own.card then false = true else
-        ∃ v ∈ own, v ∈ d.support ∧ v.target = ⟨B.root, B.acPayload.bid.digest, true⟩).card := by
-    simpa only [Declaration.score] using hs
-  obtain ⟨i, hi⟩ := Finset.card_pos.mp hn
-  have hpos := (Finset.mem_filter.mp hi).2
-  dsimp only at hpos
-  split at hpos
-  · cases hpos
-  · obtain ⟨a, _, ha, he⟩ := hpos
-    exact ⟨a, ha, he⟩
-
-/-- A proposal merge retains resolution of support, checking it again for carried entries. -/
-theorem ptc_resolved_merge (A : State n) (Φ : Frame n) (s : Nat) (decls : List (PtcDeclaration n))
-    (base : PtcDeclaration n) (h : ∀ a ∈ base.support, A.ptcStamp Φ a < ⊤) :
-    ∀ a ∈ (base.merge s decls (fun _ => True) (fun v => A.ptcStamp Φ v < ⊤)).support,
-      A.ptcStamp Φ a < ⊤ := by
-  classical
-  unfold Declaration.merge
-  refine List.foldlRecOn (motive := fun (d : PtcDeclaration n) =>
-    ∀ a ∈ d.support, A.ptcStamp Φ a < ⊤) _ _ h ?_
-  intro d hd carried _ a ha
-  simp only [Finset.mem_union, Finset.mem_filter] at ha
-  exact ha.elim (hd a) And.right
-
-/-- Every PTC support entry in a walk was resolved against the same frame and state. -/
-theorem ptc_resolved_views (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
-    (t : Time) (proposer : Bool) :
-    ∀ a ∈ (AC.views sp A Φ t proposer).2.support, A.ptcStamp Φ a < ⊤ := by
-  classical
-  have hr (s : Nat) (cut : Goldilocks.AC.ETime) :
-      ∀ a ∈ (A.ptcView Φ s cut).support, A.ptcStamp Φ a < ⊤ := by
-    intro a ha
-    unfold State.ptcView Pool.read at ha
-    exact ((Finset.mem_filter.mp ha).2).trans_le le_top
-  unfold AC.views
-  dsimp only
-  by_cases hz : sp.slot t = 0
-  · intro a ha
-    simp only [hz, ↓reduceDIte] at ha
-    exact (Finset.notMem_empty a ha).elim
-  · simp only [hz, ↓reduceDIte]
-    cases proposer
-    · exact ptc_resolved_merge A Φ _ _ _ (hr _ _)
-    · exact hr _ _
-
-/-- Positive PTC tallies require only the locally verified envelope. The bound is strict
-in the number of participants, but to infer existence we need only positive support. -/
-theorem ptc_binds_of_views (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
-    (t : Time) (proposer : Bool) {B : Beacon sp.n}
+/-- Availability evidence comes from the readiness gate at the recorded split, not the ballots. -/
+private theorem recordedPtc_binds (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
+    (s : Nat) (proposer : Bool) (a H : Node) {p : PtcCount sp.n}
+    (hp : AC.recordedPtc sp A Φ s proposer a H = some p) {B : Beacon sp.n}
     (unique : ∀ C ∈ Φ.tree, C.root = B.root → C = B)
-    (h : let d := (AC.views sp A Φ t proposer).2
-      d.participants.card < 2 * d.score (· = ⟨B.root, B.acPayload.bid.digest, true⟩)) :
+    (hm : p.participants.card < 2 * p.score (· = ⟨B.root, B.acPayload.bid.digest, true⟩)) :
     ∃ P, A.holds P ∧ P.Binds B id := by
-  obtain ⟨a, ha, he⟩ := ptc_yes_of_majority (B := B) h
-  obtain ⟨C, hC, P, hr, _, hP, hb⟩ :=
-    ptc_yes_binds (show a.target.yes = true by rw [he])
-      (ptc_resolved_views sp A Φ t proposer a ha)
-  have hr' : C.root = B.root := by rw [he] at hr; exact hr
-  exact ⟨P, hP, unique C hC hr' ▸ hb⟩
+  classical
+  unfold AC.recordedPtc at hp
+  dsimp only at hp
+  split at hp
+  · rename_i hcross
+    split at hp
+    · rename_i hready
+      obtain rfl := Option.some.inj hp
+      unfold PtcCount.score at hm
+      split at hm
+      · rename_i heq
+        have hr : hcross.choose.root = B.root := congrArg Sample.root heq
+        obtain ⟨P, hP, hb, _⟩ := hready.1
+        exact ⟨P, hP, unique _ hcross.choose_spec.1 hr ▸ hb⟩
+      · omega
+    · cases hp
+  · cases hp
 
 private def PtcBacked {n : Nat} (q : Tally n) (A : State n) : Prop :=
   ∀ p, q.ptc = some p → ∀ B ∈ q.frame.tree,
@@ -144,8 +81,7 @@ private theorem ptc_walk (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Fr
   refine ⟨[_], rfl, fun q hq => ?_⟩
   obtain rfl := List.mem_singleton.mp hq
   refine ⟨rfl, fun p hp B hB hm => ?_, fun _ h => h⟩
-  obtain rfl := Option.some.inj hp
-  exact ptc_binds_of_views sp A Φ t proposer (unique B hB) hm
+  exact recordedPtc_binds sp A Φ _ proposer _ _ hp (unique B hB) hm
 
 private theorem ptc_optimistic (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) : PtcAppend A (AC.optimistic sp A Φ t) t Φ.tree := by
@@ -197,8 +133,7 @@ private theorem ptc_tryHead (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ :
     intro q hq
     obtain rfl := List.mem_singleton.mp hq
     refine ⟨rfl, fun p hp B hB hm => ?_, fun _ h => h⟩
-    obtain rfl := Option.some.inj hp
-    exact ptc_binds_of_views sp A Φ t false (uniq B hB) hm
+    exact recordedPtc_binds sp A Φ _ false _ _ hp (uniq B hB) hm
 
 private theorem ptc_tick (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (k : Fin sp.n) (uniq : ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, C.root = B.root → C = B) :
@@ -359,12 +294,9 @@ private theorem ptc_ingest (L : Local ep p) (o : Wire.Object p.n)
     next k slot digest hk hd =>
       split
       · let B := i.beacon ep.genesisRoot digest k
-        let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot + 1 = slot ∧ keep v
-          (⟨held, d.support ∩ held⟩ : Declaration p.n α)
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = slot
         let decl := Function.update L.node.ac.declarations B.root
-          (screened (fun _ => True) i.header.heads,
-            screened (fun v => Wire.backed o.parts (.ptc v)) i.header.payloads)
+          ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay,
