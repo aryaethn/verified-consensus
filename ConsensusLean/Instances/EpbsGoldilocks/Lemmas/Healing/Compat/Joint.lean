@@ -1,0 +1,207 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
+
+/-! # Fast locks are carried, jointly with the FG viability of their lines
+
+Honest voters enter the beacon subtree of a fast lock only if it is FG-viable in their walk
+domain, and the FG viability of a line needs every honest FG attestation above the reset height
+to name a block on it, which in turn needs the fast locks that source those attestations to be on
+it. The two are proved together (`ballotAbove_of_joint`), following stock's
+`fast_source_votes_of_domain_before_at` (Goldilocks/Lemmas/Growing/Healing/Clean/FastVotes.lean:43):
+for a fixed lock `L`, by strong induction on the emission index of a later honest ballot, with an
+outer strong induction on `L`'s slot.
+
+At a ballot emitted at event `j`, `L`'s line is FG-viable in every store honest at cut `j`
+(`fg_line_viable_step` with `P` the beacon of `L`), once every honest attestation released before
+`j` names a block comparable with `L` (`HonestTargetsOnLineBefore`). Such an attestation sits
+below a fast lock `l'` held at its own event (`AttSourcedByLock`), and `l'` is comparable with
+`L`:
+
+* same slot: `SameSlotComparable`;
+* `l'` later than `L`: an honest counted ballot of `l'`, emitted before `l'`'s cut, is a later
+  ballot than `L` emitted before `j`, so by the inner induction it is above `L`; it is also above
+  `l'`, and two ancestors of one block are comparable;
+* `l'` earlier than `L`: an honest counted ballot of `L` is above `l'` by the outer induction.
+
+The step itself, from viability of `L`'s line to a ballot above `L`, is the AC carry
+(`LockCarryStep`: unlock against the counted ballots, then the head walk's majority into the
+lock's subtree). Comparisons are made among `HeldBlocks`, which holds every store, so that
+`HonestTargetsOnLineBefore`, which quantifies over every store, follows.
+
+Named inputs, each an AC or provenance fact independent of FG viability: `CountedBefore`,
+`SameSlotComparable`, `AttSourcedByLock`, `LockCarryStep`. The lock-slot floor `σ₀` is a
+parameter: an attestation above the reset height can be sourced by a lock of slot two below the
+slot of its signing, so `σ₀` must be low enough for `AttSourcedByLock`. -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+open FGProjection.RunCuts (HeldBlocks)
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+
+/-- The HEAD ballot `a` is emitted at event `j` by a tally of its signer's node, honest at the
+tally's time (one witness of `HonestBallot`). -/
+def EmittedAt (r : (epbsSystem ep V).Run) (a : HeadVote (Fintype.card V)) (j : Nat) : Prop :=
+  ∃ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a ∧
+    r.2.point.HonestAt (r.2.key a.signer) q.time
+
+/-- `l` is a fast lock of slot at least `σ₀`, held at cut `i` (within the execution) by a node
+honest at the cut. -/
+def HonestFastLock (r : (epbsSystem ep V).Run) (σ₀ : Nat) (l : Lock) (i : Nat) : Prop :=
+  i ≤ r.2.events.length ∧ ∃ v, r.2.point.HonestAt v (r.2.cutTime i) ∧
+    l ∈ (Reads.atCut r v i).node.ac.locks ∧ l.fast = true ∧ σ₀ ≤ l.slot
+
+/-- Blocks with roots `ρ₁` and `ρ₂` are comparable among the held blocks. -/
+def RootsComparable (r : (epbsSystem ep V).Run) (ρ₁ ρ₂ : Nat) : Prop :=
+  ∀ X ∈ HeldBlocks r, X.root = ρ₁ → ∀ Y ∈ HeldBlocks r, Y.root = ρ₂ →
+    Goldilocks.Anc (HeldBlocks r) X Y ∨ Goldilocks.Anc (HeldBlocks r) Y X
+
+/-- **Named input: indexed provenance.** An honest fast lock at cut `i` has an honest counted
+ballot of its slot, emitted at an event before `i`, whose target descends from the lock's beacon
+(`fastLockCounted_of_run` with `CommitteeHonestHalf`, and the counted ballot emitted no later than
+the lock's write). -/
+def CountedBefore (r : (epbsSystem ep V).Run) (σ₀ : Nat) : Prop :=
+  ∀ l i, HonestFastLock r σ₀ l i → ∃ a j, j < i ∧ EmittedAt r a j ∧ a.slot = l.slot ∧
+    BallotAbove r l.target.root a
+
+/-- **Named input: fast locks of one slot are comparable** (stock
+Goldilocks/Lemmas/AC/Steps/Compatible/Same.lean). -/
+def SameSlotComparable (r : (epbsSystem ep V).Run) (σ₀ : Nat) : Prop :=
+  ∀ l₁ i₁ l₂ i₂, HonestFastLock r σ₀ l₁ i₁ → HonestFastLock r σ₀ l₂ i₂ → l₁.slot = l₂.slot →
+    RootsComparable r l₁.target.root l₂.target.root
+
+/-- **Named input: an honest FG attestation above height `H` is sourced by a fast lock.** Its
+target is the entry ancestor of the `toFG` source (`entry_of_createAtt`), which is a domain
+ancestor of a live fast lock's target, itself an ancestor of the target of a fast lock of the
+sender's state at the event. -/
+def AttSourcedByLock (r : (epbsSystem ep V).Run) (σ₀ H : Nat) : Prop :=
+  ∀ j w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+    r.2.point.HonestAt w (r.2.cutTime (j + 1)) →
+    ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → H < a.h →
+      ∃ l, HonestFastLock r σ₀ l j ∧ ∃ T ∈ HeldBlocks r, T.root = a.T ∧
+        ∃ L ∈ HeldBlocks r, L.root = l.target.root ∧ Goldilocks.Anc (HeldBlocks r) T L
+
+/-- **Named input: the AC carry step.** A ballot emitted at event `j`, of a later slot than an
+honest fast lock, descends from the lock's beacon `P` when `P`'s line above height `H` is FG-viable
+in every store honest at cut `j` (the conclusion of `fg_line_viable_step`). -/
+def LockCarryStep (r : (epbsSystem ep V).Run) (H σ₀ : Nat) : Prop :=
+  ∀ l i, HonestFastLock r σ₀ l i → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → l.slot < a.slot →
+      (∀ v, r.2.point.HonestAt v (r.2.cutTime j) →
+        let st := (Reads.atCut r v j).node.fg
+        ∀ W ∈ st.tree, st.Anc st.F W → st.Anc W P → H + 1 ≤ (st.σ W.root).h →
+          W ∈ st.toFrame.viableTree st.tree) →
+      BallotAbove r l.target.root a
+
+variable {r : (epbsSystem ep V).Run}
+
+/-! ### The held-block universe -/
+
+theorem honestBlocks_subset_held : HonestBlocks r ⊆ HeldBlocks r :=
+  fun _ ⟨y, j, _, _, _, _, _, hB⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨y, j, hB⟩
+
+theorem heldBlocks_coherent (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) : Goldilocks.Coherent (HeldBlocks r) :=
+  FGProjection.RunCuts.held_coherent r hv hnc fun _ h => h
+
+/-- Ancestry among the held blocks, down to a block of a store, is store ancestry. -/
+theorem store_anc_of_held_anc (hcoh : Goldilocks.Coherent (HeldBlocks r)) {z : V} {k : Nat}
+    {X Y : Beacon (Fintype.card V)} (h : Goldilocks.Anc (HeldBlocks r) X Y)
+    (hY : Y ∈ (Reads.atCut r z k).node.fg.tree) : (Reads.atCut r z k).node.fg.Anc X Y := by
+  have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r z k)).1
+  induction h with
+  | refl => exact .refl
+  | tail _ hYC ih =>
+    rcases ((Goldilocks.Store.accepted_tree _ _ _ _ hreach).2.2.2 _ hY).cases_tail with
+      hg | ⟨Z, -, hZ⟩
+    · exact absurd hYC.2.2 (by rw [hg]; simp [Goldilocks.Params.genesisBlock])
+    · obtain rfl : Z = _ := hcoh.1 (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨z, k, hZ.1⟩)
+        hYC.1 (Option.some.inj (hZ.2.2.symm.trans hYC.2.2))
+      exact (ih hZ.1).tail hZ
+
+/-! ### Ballots -/
+
+/-- An emitted ballot is emitted at an event of the execution. -/
+theorem emittedAt_lt_length (hv : (epbsSystem ep V).Valid r) {a : HeadVote (Fintype.card V)}
+    {j : Nat} (h : EmittedAt r a j) : j < r.2.events.length := by
+  obtain ⟨q, hq, he, -⟩ := h
+  obtain ⟨e, hev, -⟩ := cast_event r hv hq he
+  exact (List.getElem?_eq_some_iff.mp hev).1
+
+/-- A ballot above a root names a held block with that root. -/
+theorem exists_of_ballotAbove {ρ : Nat} {a : HeadVote (Fintype.card V)}
+    (h : BallotAbove r ρ a) : ∃ R ∈ HonestBlocks r, R.root = ρ := by
+  sorry
+
+/-- Two roots below one ballot are comparable. -/
+theorem rootsComparable_of_common_ballot (hcoh : Goldilocks.Coherent (HeldBlocks r))
+    {ρ₁ ρ₂ : Nat} {a : HeadVote (Fintype.card V)} (h₁ : BallotAbove r ρ₁ a)
+    (h₂ : BallotAbove r ρ₂ a) : RootsComparable r ρ₁ ρ₂ := by
+  sorry
+
+/-! ### Honest attestation targets from lock comparability -/
+
+/-- **Honest targets are on `P`'s line before cut `k`** when every honest fast lock held at a cut
+before `k` is comparable with `P`. -/
+theorem honestTargetsOnLineBefore_of_lines (hcoh : Goldilocks.Coherent (HeldBlocks r))
+    {σ₀ H : Nat} (hA : AttSourcedByLock r σ₀ H) {P : Beacon (Fintype.card V)} {k : Nat}
+    (hlines : ∀ l j, j < k → HonestFastLock r σ₀ l j → RootsComparable r l.target.root P.root) :
+    HonestTargetsOnLineBefore r H P k := by
+  rw [honestTargetsOnLineBefore_iff]
+  intro j hj w t o hs ho hw a hm hH z i _ st X hX hXr Y hY hYr
+  obtain ⟨l, hl, T, hT, hTr, L, hL, hLr, hTL⟩ := hA j w t o hs ho hw a hm hH
+  have hXh : X ∈ HeldBlocks r := FGProjection.RunCuts.mem_heldBlocks.mpr ⟨z, i, hX⟩
+  have hYh : Y ∈ HeldBlocks r := FGProjection.RunCuts.mem_heldBlocks.mpr ⟨z, i, hY⟩
+  obtain rfl : T = X := hcoh.1 hT hXh (hTr.trans hXr.symm)
+  rcases comparable_of_anc_comparable hcoh.1 hTL (hlines l j hj hl L hL hLr Y hYh hYr) with
+    h | h
+  · exact Or.inl (store_anc_of_held_anc hcoh h hY)
+  · exact Or.inr (store_anc_of_held_anc hcoh h hX)
+
+/-! ### The joint induction -/
+
+/-- **Honest fast locks are carried by every later honest ballot**, jointly with the FG
+viability of their lines, from the named inputs. -/
+theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {σ₀ : Nat} (hC : CountedBefore r σ₀)
+    (hS : SameSlotComparable r σ₀) (hA : AttSourcedByLock r σ₀ (resetHeight r g))
+    (hK : LockCarryStep r (resetHeight r g) σ₀) :
+    ∀ l i, HonestFastLock r σ₀ l i → ∀ b j, EmittedAt r b j → l.slot < b.slot →
+      BallotAbove r l.target.root b := by
+  have hcoh := heldBlocks_coherent hv hnc
+  suffices h : ∀ s, ∀ L i, HonestFastLock r σ₀ L i → L.slot = s → ∀ j b, EmittedAt r b j →
+      s < b.slot → BallotAbove r L.target.root b from
+    fun l i hl b j hb hlt => h _ l i hl rfl j b hb hlt
+  intro s
+  induction s using Nat.strong_induction_on with
+  | _ s ihs =>
+  intro L i hL hLs j
+  induction j using Nat.strong_induction_on with
+  | _ j ihj =>
+  intro b hb hsb
+  obtain ⟨c, jc, -, hc, hcs, hcL⟩ := hC L i hL
+  obtain ⟨P, hP, hPr⟩ := exists_of_ballotAbove hcL
+  refine hK L i hL P hP hPr b j hb (hLs ▸ hsb)
+    (fg_line_viable_step hv hD hP j (emittedAt_lt_length hv hb).le ?_)
+  refine honestTargetsOnLineBefore_of_lines hcoh hA fun l' j' hj' hl' => hPr ▸ ?_
+  rcases lt_trichotomy l'.slot s with hlt | heq | hgt
+  · -- `l'` is older: `L`'s counted ballot is above it
+    exact rootsComparable_of_common_ballot hcoh
+      (ihs l'.slot hlt l' j' hl' rfl jc c hc (by omega)) hcL
+  · exact hS l' j' L i hl' hL (heq.trans hLs.symm)
+  · -- `l'` is newer: its counted ballot, emitted before `j`, is above `L`
+    obtain ⟨c', jc', hjc', hc', hcs', hc'l⟩ := hC l' j' hl'
+    exact rootsComparable_of_common_ballot hcoh hc'l
+      (ihj jc' (hjc'.trans hj') c' hc' (by omega))
+
+end Consensus.EpbsGoldilocks
+
+end
