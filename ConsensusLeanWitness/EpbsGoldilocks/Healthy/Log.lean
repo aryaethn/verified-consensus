@@ -1,0 +1,283 @@
+module
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Machine
+public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
+
+@[expose] public section
+
+/-! # Healthy kit: the projected call log
+
+`eventLog` (`Spec/CallLog.lean`) records each component call with the AC states around it. What
+the drain reads of a call (`Statements/NetService.lean`) is small: its cut label without the frame,
+the messages it emits, the networked messages it makes held, and whether it is the direct
+admission of an own proposal. `proj` keeps exactly that (`PE`), and `newHeldC` computes the newly
+held messages (`mem_newHeldC`). The kit computes the projected log of each handler on symbolic
+states, and each is proved equal to the projection of the instrumented replay. -/
+
+namespace Consensus.EpbsGoldilocks.Healthy
+
+open Goldilocks Model
+
+/-- An AC call without its frame. -/
+abbrev ACall := acH.Call
+
+/-- The projected cut: an FG label, or an AC call with the messages it emits. -/
+inductive PCut where
+  | fg (ℓ : FGLabel spH.toParams (Header N))
+  | ac (c : ACall) (emits : List (Message N))
+
+/-- A projected log entry. -/
+structure PE where
+  /-- The entry is a call of the direct admission of an own proposal. -/
+  own : Bool
+  cut : PCut
+  /-- The networked messages the call makes held (for an AC cut). -/
+  newHeld : List (Message N)
+
+/-! ## Newly held messages -/
+
+/-- The networked messages held in `post` and not in `pre`. -/
+def newHeldC (pre post : State N) : List (Message N) :=
+  ((post.heads.filter fun x => decide (x.1 ∉ pre.heads.map Prod.fst)).map fun x => .head x.1) ++
+  ((post.ptc.filter fun x => decide (x.1 ∉ pre.ptc.map Prod.fst)).map fun x => .ptc x.1) ++
+  ((post.offers.filter fun b => decide (b ∉ pre.offers)).map .bid) ++
+  ((post.envelopes.filter fun x => decide (x.1 ∉ pre.envelopes.map Prod.fst)).map
+    fun x => .envelope x.1)
+
+theorem mem_fst {α β : Type} {l : List (α × β)} {a : α} :
+    a ∈ l.map Prod.fst ↔ ∃ t, (a, t) ∈ l := by
+  simp only [List.mem_map, Prod.exists, exists_and_right, exists_eq_right]
+
+/-- `holdsMsg` of the kit's AC. -/
+def holdsC (A : State N) : Message N → Prop
+  | .head v => ∃ t, (v, t) ∈ A.heads
+  | .ptc v => ∃ t, (v, t) ∈ A.ptc
+  | .envelope p => ∃ t, (p, t) ∈ A.envelopes
+  | .observation p => ∃ t, (p, t) ∈ A.observations
+  | .bid b => b ∈ A.offers
+
+theorem holdsMsg_iff (A : State N) (m : Message N) : acH.holdsMsg A m ↔ holdsC A m := by
+  cases m <;> exact Iff.rfl
+
+theorem mem_newHeldC {pre post : State N} {m : Message N} (hm : Networked m) :
+    m ∈ newHeldC pre post ↔ ¬ holdsC pre m ∧ holdsC post m := by
+  unfold newHeldC
+  simp only [List.mem_append, List.mem_map, List.mem_filter, decide_eq_true_eq]
+  cases m with
+  | head v =>
+    simp only [holdsC, ← mem_fst]
+    constructor
+    · rintro (((⟨x, ⟨hx, hn⟩, he⟩ | ⟨x, -, he⟩) | ⟨x, -, he⟩) | ⟨x, -, he⟩) <;> cases he
+      exact ⟨fun h => hn (List.mem_map.1 h), List.mem_map_of_mem hx⟩
+    · rintro ⟨hn, ht⟩
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ht
+      exact Or.inl (Or.inl (Or.inl ⟨x, ⟨hx, fun h => hn (List.mem_map.2 h)⟩, rfl⟩))
+  | ptc v =>
+    simp only [holdsC, ← mem_fst]
+    constructor
+    · rintro (((⟨x, -, he⟩ | ⟨x, ⟨hx, hn⟩, he⟩) | ⟨x, -, he⟩) | ⟨x, -, he⟩) <;> cases he
+      exact ⟨fun h => hn (List.mem_map.1 h), List.mem_map_of_mem hx⟩
+    · rintro ⟨hn, ht⟩
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ht
+      exact Or.inl (Or.inl (Or.inr ⟨x, ⟨hx, fun h => hn (List.mem_map.2 h)⟩, rfl⟩))
+  | bid b =>
+    simp only [holdsC]
+    constructor
+    · rintro (((⟨x, -, he⟩ | ⟨x, -, he⟩) | ⟨x, ⟨hx, hn⟩, he⟩) | ⟨x, -, he⟩) <;> cases he
+      exact ⟨hn, hx⟩
+    · rintro ⟨hn, ht⟩
+      exact Or.inl (Or.inr ⟨b, ⟨ht, hn⟩, rfl⟩)
+  | envelope p =>
+    simp only [holdsC, ← mem_fst]
+    constructor
+    · rintro (((⟨x, -, he⟩ | ⟨x, -, he⟩) | ⟨x, -, he⟩) | ⟨x, ⟨hx, hn⟩, he⟩) <;> cases he
+      exact ⟨fun h => hn (List.mem_map.1 h), List.mem_map_of_mem hx⟩
+    · rintro ⟨hn, ht⟩
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ht
+      exact Or.inr ⟨x, ⟨hx, fun h => hn (List.mem_map.2 h)⟩, rfl⟩
+  | observation p => exact absurd hm (by simp [Networked])
+
+/-! ## The projection -/
+
+/-- Whether an origin is the direct admission of an own proposal. -/
+def ownProp : Origin N → Bool
+  | .own (some (.propose _)) _ true => true
+  | _ => false
+
+/-- The projection of a log entry. -/
+noncomputable def proj (e : LogEntry spH) : PE :=
+  match e.cut with
+  | .fg ℓ => ⟨ownProp e.origin, .fg ℓ, []⟩
+  | .ac ℓ => ⟨ownProp e.origin, .ac ℓ.call (ℓ.emits.map (·.msg)), newHeldC e.acPre e.acPost⟩
+
+/-- The projected entry of an AC call from the state `pre`, with its new state and emissions. -/
+def peAC (own : Bool) (c : ACall) (pre : State N) (r : State N × List (AC.Em spH)) : PE :=
+  ⟨own, .ac c (r.2.map (·.msg)), newHeldC pre r.1⟩
+
+/-! ## Emissions from the outbox
+
+`Family.transition` appends one outbox candidate per emission of each AC cut, so the messages a
+handler emits are the AC messages of the outbox suffix it adds (`outMsgs`). The kit reads them
+there, from the state it already simulates. -/
+
+/-- The AC message of an outbox candidate. -/
+def candMsg (c : Family.Candidate N) : Option (Message N) := match c.1 with
+  | .data (.ac m) => some m
+  | _ => none
+
+/-- The AC messages `S'` added to `S`'s outbox. -/
+def outMsgs (S S' : Sym) : List (Message N) := (S'.outbox.drop S.outbox.length).filterMap candMsg
+
+theorem candMsgs_emits (seen : List Obj) (es : List (AC.Em spH)) :
+    (es.map fun e => ((.data (.ac e.msg), seen) : Family.Candidate N)).filterMap candMsg =
+      es.map (·.msg) := by
+  induction es with
+  | nil => rfl
+  | cons e es ih =>
+    rw [List.map_cons, List.filterMap_cons_some (show candMsg _ = some e.msg from rfl), ih]
+    rfl
+
+theorem outMsgs_of {S S' : Sym} {es : List (AC.Em spH)} {seen : List Obj}
+    (h : S'.outbox = S.outbox ++ es.map fun e => ((.data (.ac e.msg), seen) : Family.Candidate N)) :
+    outMsgs S S' = es.map (·.msg) := by
+  unfold outMsgs; rw [h, List.drop_left, candMsgs_emits]
+
+/-! ## Ingest -/
+
+/-- The projected log of `ingest` on a symbolic state, read from its result `ingestN S o`. -/
+noncomputable def ingestNL (own : Bool) (S : Sym) (o : Obj) : List PE :=
+  if o ∈ S.seen then [] else
+  if futC S o then [] else
+  match o.msg with
+  | .data (.ac m) => if Wire.authentic o m then
+      [⟨own, .ac (.message m) (outMsgs S (ingestN S o)), newHeldC S.ac (ingestN S o).ac⟩]
+    else []
+  | .data (.fg a) => if o.auth = .signed a.val .fg ∧ a.WellFormed then
+      [⟨own, .fg (.attestation a), []⟩] else []
+  | .data .forwarded => []
+  | .item _ => match itemData o with
+    | some x => [⟨own, .fg (.block (beaconN x.1 x.2.1) true), []⟩,
+        ⟨own, .ac (.block (beaconN x.1 x.2.1)) (outMsgs S (ingestN S o)),
+          newHeldC S.ac (ingestN S o).ac⟩]
+    | none => []
+
+/-! ## Ingest: the replay's projected log -/
+
+/-- The AC messages `L'` added to `L`'s outbox. -/
+def outMsgsL (L L' : Loc) : List (Message N) := (L'.outbox.drop L.outbox.length).filterMap candMsg
+
+theorem outMsgsL_ac (L L₂ : Loc) (h : L₂.outbox = L.outbox) (st : NodeState acH)
+    (ℓ : ACLabel acH) :
+    outMsgsL L (Family.transition L₂ (st, [.ac ℓ])) = ℓ.emits.map (·.msg) := by
+  dsimp only [outMsgsL, Family.transition]
+  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
+  rw [h, List.drop_left]
+  exact candMsgs_emits _ _
+
+/-- The object recorded as seen by `ingest`. -/
+def seenUpd (L : Loc) (o : Obj) : Loc :=
+  {L with seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay}
+
+theorem ingestLog_ac {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {orig : Origin N}
+    (hs : o ∉ L.seen) (hf : ¬ Family.futureSlot L o) (hd : ¬ Family.missingDependency L o)
+    {m : Message N} (hm : o.msg = .data (.ac m)) (ha : Wire.authentic o m) :
+    CallLog.ingestLog L o ds orig =
+      (Family.transition (seenUpd L o) (Goldilocks.Node.onMessage L.key L.node L.time m),
+        CallLog.entries (seenUpd L o) orig (Goldilocks.Node.onMessage L.key L.node L.time m)) := by
+  classical
+  unfold CallLog.ingestLog
+  simp only [hs, hf, hd, ↓reduceIte]
+  split
+  · rename_i m' hm'; rw [hm] at hm'; cases hm'; simp only [ha, ↓reduceIte]; rfl
+  all_goals first
+    | (rename_i a hm'; rw [hm] at hm'; cases hm')
+    | (rename_i hm'; rw [hm] at hm'; cases hm')
+
+theorem ingestLog_fg {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {orig : Origin N}
+    (hs : o ∉ L.seen) (hf : ¬ Family.futureSlot L o) (hd : ¬ Family.missingDependency L o)
+    {a : FG.Att N} (hm : o.msg = .data (.fg a)) :
+    (CallLog.ingestLog L o ds orig).2.map proj =
+      if o.auth = .signed a.val .fg ∧ a.WellFormed then [⟨ownProp orig, .fg (.attestation a), []⟩]
+      else [] := by
+  classical
+  unfold CallLog.ingestLog
+  simp only [hs, hf, hd, ↓reduceIte]
+  split
+  · rename_i m' hm'; rw [hm] at hm'; cases hm'
+  · rename_i a' hm'; rw [hm] at hm'; cases hm'
+    by_cases ha : o.auth = .signed a.val .fg ∧ a.WellFormed
+    · simp only [ha, and_self, ↓reduceIte]; rfl
+    · simp only [ha, ↓reduceIte]; rfl
+  all_goals first
+    | (rename_i hm'; rw [hm] at hm'; cases hm')
+    | (rename_i i hm'; rw [hm] at hm'; cases hm')
+
+theorem ingestLog_none {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {orig : Origin N}
+    (h : o ∈ L.seen ∨ Family.futureSlot L o ∨ Family.missingDependency L o) :
+    (CallLog.ingestLog L o ds orig).2 = [] := by
+  classical
+  unfold CallLog.ingestLog
+  rcases h with h | h | h
+  · simp only [h, ↓reduceIte]
+  · by_cases hs : o ∈ L.seen <;> simp only [hs, h, ↓reduceIte]
+  · by_cases hs : o ∈ L.seen <;> by_cases hf : Family.futureSlot L o <;>
+      simp only [hs, hf, h, ↓reduceIte]
+
+theorem ingestLog_other {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {orig : Origin N}
+    (hs : o ∉ L.seen) (hf : ¬ Family.futureSlot L o) (hd : ¬ Family.missingDependency L o)
+    (h : (∃ m, o.msg = .data (.ac m) ∧ ¬ Wire.authentic o m) ∨ o.msg = .data .forwarded) :
+    (CallLog.ingestLog L o ds orig).2 = [] := by
+  classical
+  unfold CallLog.ingestLog
+  simp only [hs, hf, hd, ↓reduceIte]
+  rcases h with ⟨m, hm, ha⟩ | hm
+  · split
+    · rename_i m' hm'; rw [hm] at hm'; cases hm'; (try simp only [ha, ↓reduceIte])
+    all_goals first
+      | (rename_i a hm'; rw [hm] at hm'; try cases hm')
+      | (rename_i hm'; rw [hm] at hm'; try cases hm')
+  · split
+    all_goals first
+      | rfl
+      | (rename_i a hm'; rw [hm] at hm'; cases hm')
+      | (rename_i hm'; rw [hm] at hm'; cases hm')
+
+/-- The projected replay log of `ingest` of an object that is not an item is the kit's. -/
+theorem ingestLog_kit {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {o : Obj}
+    (hi : IngestOk S o) (hni : ∀ i, o.msg ≠ .item i) (ds : List (Wire.Item N × Nat))
+    (hd : DigestsOk ds o) (orig : Origin N) :
+    (CallLog.ingestLog (S.loc rc) o ds orig).2.map proj = ingestNL (ownProp orig) S o := by
+  have hmd : ¬ Family.missingDependency (S.loc rc) o := by
+    rintro ⟨i, hi', -⟩; exact hni i hi'
+  unfold ingestNL
+  by_cases hs : o ∈ S.seen
+  · rw [ite_eq_left hs, ingestLog_none (Or.inl hs)]; rfl
+  rw [ite_eq_right hs]
+  by_cases hf : futC S o
+  · rw [ite_eq_left hf, ingestLog_none (Or.inr (Or.inl ((futureSlot_iff S rc o).2 hf)))]; rfl
+  rw [ite_eq_right hf]
+  have hf' : ¬ Family.futureSlot (S.loc rc) o := fun h => hf ((futureSlot_iff S rc o).1 h)
+  have hs' : o ∉ (S.loc rc).seen := hs
+  have hstate := ingest_eq hS rc hi ds hd
+  rw [← CallLog.ingestLog_state _ _ _ orig] at hstate
+  split
+  · rename_i m hm
+    by_cases ha : Wire.authentic o m
+    · rw [ite_eq_left ha]
+      rw [ingestLog_ac hs' hf' hmd hm ha] at hstate ⊢
+      unfold Goldilocks.Node.onMessage Goldilocks.Node.acCall at hstate ⊢
+      dsimp only at hstate ⊢
+      simp only [CallLog.entries, List.map_cons, List.map_nil, proj]
+      have hac : (ingestN S o).ac = ((ingestN S o).loc rc).node.ac := rfl
+      have hout : outMsgs S (ingestN S o) = outMsgsL (S.loc rc) ((ingestN S o).loc rc) := rfl
+      rw [hac, hout, ← hstate, outMsgsL_ac (S.loc rc) (seenUpd (S.loc rc) o) rfl]
+      rfl
+    · rw [ite_eq_right ha, ingestLog_other hs' hf' hmd (Or.inl ⟨m, hm, ha⟩)]; rfl
+  · rename_i a hm
+    exact ingestLog_fg hs' hf' hmd hm
+  · rename_i hm
+    rw [ingestLog_other hs' hf' hmd (Or.inr hm)]; rfl
+  · rename_i i hm; exact absurd hm (hni i)
+
+end Consensus.EpbsGoldilocks.Healthy
+
+end
