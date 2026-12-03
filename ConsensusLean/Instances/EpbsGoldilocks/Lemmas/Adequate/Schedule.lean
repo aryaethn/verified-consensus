@@ -113,6 +113,45 @@ theorem injected_released_envelope (base : Run (epbsFamily ep) E) (g : Time) (i 
     · cases hb
     · exact (List.not_mem_nil hx).elim
 
+/-- Carried envelopes get an observation at the carrier's delivery time, even if the
+envelope and carrier were both released during the same tick. -/
+theorem receives_observation_of_contains (base : Run (epbsFamily ep) E) (g : Time)
+    (hv : (base.injectGST g envelopeObservations).ExecutionValid)
+    {v : V} {t : Time} {o d : Wire.Object (Fintype.card V)} {P : Envelope (Fintype.card V)}
+    (hr : (base.injectGST g envelopeObservations).receives v o t)
+    (hc : Obj.Contains o d) (hm : d.msg = .data (.ac (.envelope P))) :
+    (base.injectGST g envelopeObservations).receives v
+      (observationObject (envelopePayload P)) t := by
+  classical
+  obtain ⟨i, hi⟩ := hr
+  have hnot : ∀ a, o ∉ envelopeObservations a := by
+    intro a ha
+    obtain ⟨Q, _, rfl⟩ := mem_envelopeObservations ha
+    rcases hc.cases with rfl | ⟨_, hn, _⟩
+    · cases hm
+    · exact (List.not_mem_nil hn).elim
+  obtain ⟨_, k, hki, _, a, _, _, _, ha, hchoice⟩ :=
+    base.injectGST_sourceAt g envelopeObservations hi
+  rcases hchoice with rfl | hchoice
+  · let r := base.injectGST g envelopeObservations
+    obtain ⟨j, hjk, hj⟩ := injected_released_envelope base g k ha hc hm
+    have hex : ∃ j, d ∈ r.releasesAt j := ⟨j, hj⟩
+    let m := Nat.find hex
+    have hrel : d ∈ r.releasesAt m := Nat.find_spec hex
+    have hbound : m < i := ((Nat.find_min' hex hj).trans hjk).trans_lt hki
+    cases he : r.events[m]? with
+    | none =>
+      simp only [Run.releasesAt, he] at hrel
+      exact (List.not_mem_nil hrel).elim
+    | some e =>
+      have htime : e.time ≤ t := r.time_le_of_lt hv.sorted hbound hi he
+      apply base.injectGST_receives_extra_of_source g envelopeObservations hi hnot he
+        htime hrel (observation_mem_of_envelope hm)
+      intro l hl
+      obtain ⟨m, hm', hr⟩ := injected_released_envelope base g l hl hc hm
+      exact (Nat.find_min' hex hr).trans hm'
+  · exact (hnot a hchoice).elim
+
 /-- Disclosure, whether by delivery or release, proves availability by the disclosure time. -/
 theorem injected_available_of_disclosure (base : Run (epbsFamily ep) E) (g : Time)
     (hv : (base.injectGST g envelopeObservations).ExecutionValid)

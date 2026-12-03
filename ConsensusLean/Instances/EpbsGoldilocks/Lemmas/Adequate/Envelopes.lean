@@ -13,14 +13,14 @@ open Model Family
 
 variable {ep : EpbsParams} {p : Public}
 
-private theorem optimistic_envelopes (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+theorem optimistic_envelopes (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) : (AC.optimistic sp A Φ t).envelopes = A.envelopes := by
   classical
   unfold AC.optimistic AC.record
   dsimp only
   split <;> split_ifs <;> rfl
 
-private theorem tryHead_envelopes (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+theorem tryHead_envelopes (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) :
     (AC.tryHead sp A Φ t i).1.envelopes = A.envelopes := by
   unfold AC.tryHead
@@ -78,7 +78,7 @@ private theorem onBlock_envelopes (L : Local ep p) (B : Beacon p.n) :
     dsimp only [U]
     split <;> rfl
 
-private theorem onMessage_envelopes (L : Local ep p) (m : Message p.n) :
+theorem onMessage_envelopes (L : Local ep p) (m : Message p.n) :
     (Goldilocks.Node.onMessage L.key L.node L.time m).1.ac.envelopes =
       (AC.receive (params L) (eraseState L.node.ac) L.time m).envelopes := by
   let Φ : Frame p.n := Goldilocks.Node.frame L.node
@@ -87,17 +87,17 @@ private theorem onMessage_envelopes (L : Local ep p) (m : Message p.n) :
     (eraseFrame Φ) L.time L.key).1.envelopes = _
   exact (tryHead_envelopes ..).trans (optimistic_envelopes ..)
 
-private def Receipts (L U : Local ep p) : Prop :=
+abbrev Receipts (L U : Local ep p) : Prop :=
   U.time = L.time ∧ L.node.ac.envelopes ⊆ U.node.ac.envelopes ∧
     ∀ x ∈ U.node.ac.envelopes, x ∈ L.node.ac.envelopes ∨ x.2 = L.time
 
-private theorem Receipts.of_eq {L U : Local ep p}
+theorem Receipts.of_eq {L U : Local ep p}
     (h : U.node.ac.envelopes = L.node.ac.envelopes) (ht : U.time = L.time) : Receipts L U := by
   refine ⟨ht, fun _ hx => ?_, fun _ hx => ?_⟩
   · rw [h]; exact hx
   · rw [h] at hx; exact Or.inl hx
 
-private theorem Receipts.trans {L U W : Local ep p} (h : Receipts L U) (hu : Receipts U W) :
+theorem Receipts.trans {L U W : Local ep p} (h : Receipts L U) (hu : Receipts U W) :
     Receipts L W :=
   ⟨hu.1.trans h.1, fun _ hx => hu.2.1 (h.2.1 hx),
     fun x hx => (hu.2.2 x hx).elim (h.2.2 x) (fun ht => Or.inr (ht.trans h.1))⟩
@@ -117,7 +117,7 @@ private theorem receipts_message (L : Local ep p) (m : Message p.n) :
         (List.mem_cons.mp hx).elim (fun h => Or.inr (congrArg Prod.snd h)) Or.inl⟩
   all_goals (try split) <;> exact ⟨fun _ h => h, fun _ hx => Or.inl hx⟩
 
-private theorem receipts_ingest (L : Local ep p) (o : Wire.Object p.n)
+theorem receipts_ingest (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : Receipts L (ingest L o ds) := by
   classical
   simp only [ingest]
@@ -149,11 +149,11 @@ private theorem receipts_ingest (L : Local ep p) (o : Wire.Object p.n)
       · exact .of_eq rfl rfl
     next => exact .of_eq rfl rfl
 
-private theorem receipts_release (L : Local ep p) : Receipts L (Family.release L) := by
+theorem receipts_release (L : Local ep p) : Receipts L (Family.release L) := by
   simp only [Family.release]
   split <;> exact .of_eq rfl rfl
 
-private theorem receipts_retry (L : Local ep p) (k : Nat) : Receipts L (Family.retry k L) := by
+theorem receipts_retry (L : Local ep p) (k : Nat) : Receipts L (Family.retry k L) := by
   classical
   induction k generalizing L with
   | zero => exact .of_eq rfl rfl
@@ -173,12 +173,12 @@ private theorem receipts_foldl {α : Type} (L : Local ep p) (xs : List α)
   | nil => exact .of_eq rfl rfl
   | cons x xs ih => exact (h L x).trans (ih _)
 
-private theorem receipts_process (L : Local ep p) (o : Wire.Object p.n)
+theorem receipts_process (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : Receipts L (Family.process L o ds) :=
   receipts_foldl L _ _ fun U x =>
     ((receipts_ingest U x ds).trans (receipts_release _)).trans (receipts_retry _ _)
 
-private theorem receipts_recordOwn (L : Local ep p) (o : Wire.Object p.n)
+theorem receipts_recordOwn (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : Receipts L (Family.recordOwn L o ds) := by
   let U := Family.release (Family.ingest L o ds)
   have hp : Receipts L (Family.retry U.pending.length U) :=
@@ -190,7 +190,7 @@ private theorem receipts_recordOwn (L : Local ep p) (o : Wire.Object p.n)
     · exact hp
   · exact hp
 
-private theorem receipts_act (L : Local ep p) (d : Duty) :
+theorem receipts_act (L : Local ep p) (d : Duty) :
     Receipts (match d with | .receive t => {L with time := t} | _ => L) (Family.act L d).1 := by
   cases d with
   | receive t =>

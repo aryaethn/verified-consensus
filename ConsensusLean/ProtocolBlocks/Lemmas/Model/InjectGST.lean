@@ -190,6 +190,49 @@ theorem injectGST_receives_extra {w : V} {o d : (protoOf F E).Object} {t : Time}
   exact (base.mem_injectStages _ _ _ _).mpr ⟨k, hk, (base.mem_injectLayer _ _ _ _ _).mpr
     (Or.inr (Or.inr ⟨w, hv, ha, d, Or.inl ((base.mem_batch g extra k w d).mpr ⟨o, hp, hd⟩), rfl⟩))⟩
 
+/-- Every release no later than a delivery's root release index is in that layer's
+due pool. In particular we can add observations for envelopes inside the root object. -/
+theorem injectGST_receives_extra_of_source {w : V} {o d c : (protoOf F E).Object} {t : Time}
+    {i : Nat} (hi : (base.injectGST g extra).events[i]? = some (.deliver w o t))
+    (hnot : ∀ a, o ∉ extra a) {j : Nat} {e : Event V (protoOf F E).Object}
+    (hj : (base.injectGST g extra).events[j]? = some e) (ht : e.time ≤ t)
+    (hc : c ∈ (base.injectGST g extra).releasesAt j) (hd : d ∈ extra c)
+    (hbefore : ∀ k, o ∈ (base.injectGST g extra).releasesAt k → j ≤ k) :
+    (base.injectGST g extra).receives w d t := by
+  have hg := (base.injectGST_sourceAt g extra hi).1
+  rw [base.injectGST_events g extra] at hi hj
+  obtain ⟨k, hk, htk, hl⟩ := base.gst_event_layer g extra (List.mem_of_getElem? hi)
+  change t = (k : Time) at htk
+  subst t
+  rcases (base.mem_injectLayer _ _ _ _ _).mp hl with
+      ⟨v, _, _, _, h⟩ | ⟨v, _, _, h⟩ | ⟨v, hv, ha, a, hm, h⟩
+  · cases h
+  · cases h
+  cases h
+  have ho := hm.resolve_left (fun h => by
+    obtain ⟨a, _, ho⟩ := (base.mem_batch g extra k w o).mp h
+    exact hnot a ho)
+  obtain ⟨tail, htail⟩ := base.injectFront_prefix (gstDelay g) (base.gstInjections g extra) hk
+  let front := base.front (base.injectStages (gstDelay g) (base.gstInjections g extra) k) (k : Time)
+  obtain ⟨l, f, hl, _, hrel⟩ := (base.mem_duePool _ _ _ _).mp ho
+  have hlf : l < front.length := (List.getElem?_eq_some_iff.mp hl).1
+  have hrf : o ∈ (base.injectGST g extra).releasesAt l := by
+    rw [base.injectGST_withEvents g extra, base.injectGST_events g extra, htail,
+      base.releasesAt_append _ _ hlf]
+    exact hrel
+  have hj'l : j < front.length := (hbefore l hrf).trans_lt hlf
+  rw [htail, List.getElem?_append_left hj'l] at hj
+  have hp : c ∈ base.duePool (gstDelay g) front (k : Time) := by
+    apply (base.mem_duePool _ _ _ _).mpr
+    refine ⟨j, e, hj, (due_iff _ _ _).mpr ⟨ht, hg⟩, ?_⟩
+    rw [base.injectGST_withEvents g extra, base.injectGST_events g extra, htail,
+      base.releasesAt_append _ _ hj'l] at hc
+    exact hc
+  apply List.mem_iff_getElem?.mp
+  rw [base.injectGST_events g extra]
+  exact (base.mem_injectStages _ _ _ _).mpr ⟨k, hk, (base.mem_injectLayer _ _ _ _ _).mpr
+    (Or.inr (Or.inr ⟨w, hv, ha, d, Or.inl ((base.mem_batch g extra k w d).mpr ⟨c, hp, hd⟩), rfl⟩))⟩
+
 /-- From GST on, an honest release is served at every awake honest recipient after the
 release time. Injections do not change the eager transaction relay. -/
 theorem injectGST_eagerFrom (hv : (base.injectGST g extra).ExecutionValid)
