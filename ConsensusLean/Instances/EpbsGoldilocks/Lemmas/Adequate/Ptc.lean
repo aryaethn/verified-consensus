@@ -80,6 +80,21 @@ theorem ptc_resolved_views (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : 
     · exact ptc_resolved_merge A Φ _ _ _ (hr _ _)
     · exact hr _ _
 
+/-- Positive PTC tallies require only the locally verified envelope. The bound is strict
+in the number of participants, but to infer existence we need only positive support. -/
+theorem ptc_binds_of_views (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
+    (t : Time) (proposer : Bool) {B : Beacon sp.n}
+    (unique : ∀ C ∈ Φ.tree, C.root = B.root → C = B)
+    (h : let d := (AC.views sp A Φ t proposer).2
+      d.participants.card < 2 * d.score (· = ⟨B.root, B.acPayload.bid.digest, true⟩)) :
+    ∃ P, A.holds P ∧ P.Binds B id := by
+  obtain ⟨a, ha, he⟩ := ptc_yes_of_majority (B := B) h
+  obtain ⟨C, hC, P, hr, _, hP, hb⟩ :=
+    ptc_yes_binds (show a.target.yes = true by rw [he])
+      (ptc_resolved_views sp A Φ t proposer a ha)
+  have hr' : C.root = B.root := by rw [he] at hr; exact hr
+  exact ⟨P, hP, unique C hC hr' ▸ hb⟩
+
 end Consensus.EpbsGoldilocks
 
 end
