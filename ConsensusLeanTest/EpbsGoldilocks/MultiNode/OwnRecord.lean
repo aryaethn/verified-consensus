@@ -698,6 +698,7 @@ theorem future_head_ignored_then_admitted :
 noncomputable def forwardedHead : Wire.Object pub2.n := .mk .none (.data .forwarded) [oH]
 
 set_option maxHeartbeats 600000 in
+-- Reduce the concrete packet ingestion and the initial-state AC guard.
 /-- Obstruction to deriving `AdmissionSync` from Healthy; Agree itself is unaffected.
 Receiving the exact relay before the ballot's slot leaves the pool empty. In the ballot's slot
 the other reader admits the ballot and emits that same relay. A raw `Held` obligation for the
@@ -712,7 +713,8 @@ theorem pre_delivered_wrapper_held_not_admitted :
       ⟨fun v m t => v = 1 ∧ m = forwardedHead ∧ t = 4,
         fun v m t => v = 0 ∧ m = forwardedHead ∧ t = 0, fun _ _ => [], fun _ => False⟩
     early.node.ac.heads = [] ∧ (vH, 4) ∈ later.node.ac.heads ∧
-      gossipCandidates P2 later 4 = [forwardedHead] ∧ log.Held base2.point 0 forwardedHead 4 := by
+      gossipCandidates P2 later 4 = [forwardedHead] ∧
+      log.Held base2.point 0 forwardedHead 4 := by
   classical
   dsimp only
   let L : Loc := Family.init ep2 pub2 k0 (fun _ => false)
@@ -722,7 +724,8 @@ theorem pre_delivered_wrapper_held_not_admitted :
   have hwrap (U : Loc) (hu : U.seen = []) :
       Family.ingest U forwardedHead (dg forwardedHead) = {U with seen := [forwardedHead]} := by
     have hf : ¬ Family.futureSlot U forwardedHead := by simp [Family.futureSlot,forwardedHead]
-    have hd : ¬ Family.missingDependency U forwardedHead := by simp [Family.missingDependency,forwardedHead]
+    have hd : ¬ Family.missingDependency U forwardedHead := by
+      simp [Family.missingDependency,forwardedHead]
     unfold Family.ingest
     rw [ite_eq_right (by simp [hu]),ite_eq_right hf,ite_eq_right hd]
     simp only [forwardedHead, Model.Obj.msg, Model.Obj.auth, ↓reduceIte, hu]
@@ -737,8 +740,9 @@ theorem pre_delivered_wrapper_held_not_admitted :
     have hsecond := hwrap W ((release_eq L).2.1.trans rfl)
     let X : Loc := {W with seen := [forwardedHead]}
     have hx : X.pending.length = 0 := hW
-    change (Family.retry (Family.release (Family.ingest W forwardedHead (dg forwardedHead))).pending.length
-      (Family.release (Family.ingest W forwardedHead (dg forwardedHead)))).node.ac.heads = []
+    let Z := Family.release (Family.ingest W forwardedHead (dg forwardedHead))
+    change (Family.retry Z.pending.length Z).node.ac.heads = []
+    dsimp only [Z]
     rw [show Family.ingest W forwardedHead (dg forwardedHead) = X from hsecond,
       (release_eq X).2.2.1,hx,Family.retry.eq_1,(release_eq X).1]
     change W.node.ac.heads = []
@@ -790,7 +794,8 @@ theorem pre_delivered_wrapper_held_not_admitted :
       split <;> change I.relay = [oH] <;> rw [hI] <;> rfl
     change List.map (fun mc : Family.Candidate pub2.n =>
       (.mk .none mc.1 mc.2 : P2.Object))
-      (if (Family.release I).relay.isEmpty then [] else [(.data .forwarded,(Family.release I).relay)]) = _
+      (if (Family.release I).relay.isEmpty then []
+        else [(.data .forwarded,(Family.release I).relay)]) = _
     rw [hrelay]
     rfl
   · intro u _ _ h

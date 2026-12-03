@@ -463,7 +463,7 @@ theorem chooseStatus_eq_of_views_and_domain {Φ Ψ : Frame n} {a b : Node} {s : 
 This applies to both duty roles, including the voter's narrower frozen domain. -/
 private theorem domain_of_walkInput (A : State sp.n) {q : Tally sp.n} {prop : Bool}
     (h : WalkInput sp q prop A) {a : Node} {dom : Node → Prop}
-    (hd : q.walkDomain = some (a,dom)) {x : Node} (hx : dom x) :
+    (hd : q.walkDomain = some (a, dom)) {x : Node} (hx : dom x) :
     AC.domain sp A q.frame q.frame.tree x := by
   classical
   have he := (List.cons.inj h).1
@@ -493,8 +493,8 @@ private theorem domain_of_walkInput (A : State sp.n) {q : Tally sp.n} {prop : Bo
 
 private theorem ready_of_walkInput (A : State sp.n) {q : Tally sp.n} {prop : Bool}
     (h : WalkInput sp q prop A) {a : Node} {dom : Node → Prop}
-    (hd : q.walkDomain = some (a,dom)) (hroot : Set.InjOn Goldilocks.Block.root q.frame.tree)
-    {B : Beacon sp.n} (hB : B ∈ q.frame.tree) (hFull : dom ⟨B.root,.full⟩) :
+    (hd : q.walkDomain = some (a, dom)) (hroot : Set.InjOn Goldilocks.Block.root q.frame.tree)
+    {B : Beacon sp.n} (hB : B ∈ q.frame.tree) (hFull : dom ⟨B.root, .full⟩) :
     ReadyPayload B A.holds A.sampled id := by
   obtain ⟨C,hC,hr,hp⟩ := domain_of_walkInput sp A h hd hFull
   have hCB := hroot hC.1 hB hr
@@ -507,15 +507,15 @@ the same refined comparisons in both frames. A FULL domain entry implies a signe
 theorem walk_eq_of_views_and_domain {qp qy : Tally sp.n} {P Y : State sp.n} {a b : Node}
     {dp dy : Node → Prop} {s : Nat} {B : Beacon sp.n} {pc yc : PtcDeclaration sp.n}
     (hP : WalkInput sp qp true P) (hY : WalkInput sp qy false Y)
-    (hp : qp.walkDomain = some (a,dp)) (hy : qy.walkDomain = some (b,dy))
+    (hp : qp.walkDomain = some (a, dp)) (hy : qy.walkDomain = some (b, dy))
     (hpr : Set.InjOn Goldilocks.Block.root qp.frame.tree)
     (hyr : Set.InjOn Goldilocks.Block.root qy.frame.tree)
     (htree : {C ∈ qp.frame.tree | C.slot ≤ s} = {C ∈ qy.frame.tree | C.slot ≤ s})
     (hB : B ∈ qp.frame.tree) (hs : B.slot ≤ s) (hhead : ScoreViewAgree qp.heads qy.heads)
     (hres : ∀ v ∈ qp.heads.support, ∃ C ∈ qp.frame.tree, C.root = v.target.root ∧ C.slot ≤ s)
     (hptc : B.slot = s → ScoreViewAgree pc yc)
-    (hFull : dp ⟨B.root,.full⟩ ↔ dy ⟨B.root,.full⟩)
-    (hEmpty : dp ⟨B.root,.empty⟩ ↔ dy ⟨B.root,.empty⟩)
+    (hFull : dp ⟨B.root, .full⟩ ↔ dy ⟨B.root, .full⟩)
+    (hEmpty : dp ⟨B.root, .empty⟩ ↔ dy ⟨B.root, .empty⟩)
     (hparent : B.slot < s →
       (ForkChoice.parentViable qp.frame B ↔ ForkChoice.parentViable qy.frame B)) :
     chooseStatus qp.frame a (s+1) B qp.heads pc dp P.holds id =
@@ -602,11 +602,11 @@ private theorem headStamp_lt_iff {A : State n} {Φ : Frame n} {v : HeadVote n}
 target needs additional traffic: the exact binding envelope, not its sample. -/
 private theorem headStamp_of_transport {A U : State n} {Φ Ψ : Frame n} {v : HeadVote n}
     {cut : Goldilocks.AC.ETime} (h : A.headStamp Φ v < cut)
-    (hroot : ∀ B u, (B,u) ∈ A.blocks → B.root = v.target.root →
+    (hroot : ∀ B u, (B, u) ∈ A.blocks → B.root = v.target.root →
       ∀ C ∈ Φ.tree, C.root = v.target.root → C = B)
     (hTree : ∀ B ∈ Φ.tree, B.slot ≤ v.slot → B ∈ Ψ.tree)
-    (hBlocks : ∀ B ∈ Ψ.tree, ∃ t, (B,t) ∈ U.blocks)
-    (hEnvelope : ∀ E u, (E,u) ∈ A.envelopes → Goldilocks.AC.ETime.of u < cut →
+    (hBlocks : ∀ B ∈ Ψ.tree, ∃ t, (B, t) ∈ U.blocks)
+    (hEnvelope : ∀ E u, (E, u) ∈ A.envelopes → Goldilocks.AC.ETime.of u < cut →
       U.holds E) : U.headStamp Ψ v < ⊤ := by
   obtain ⟨⟨B,hB,hr,hs,hShape⟩,_,hFull⟩ := headStamp_lt_iff.mp h
   obtain ⟨t,ht⟩ := hBlocks B (hTree B hB hs)
@@ -626,7 +626,7 @@ theorem admissionSync_frozen {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsPa
     {pool : State (Fintype.card V) → Pool (Fintype.card V) α} {d : Declaration (Fintype.card V) α}
     (hsync : AdmissionSync ep r s pool d) {w : V} {j : Nat} (hj : j ≤ r.2.events.length)
     {A : State (Fintype.card V)}
-    (hpool : ∀ b u, (b,u) ∈ pool A → (b,u) ∈ pool (Reads.atCut r w j).node.ac)
+    (hpool : ∀ b u, (b, u) ∈ pool A → (b, u) ∈ pool (Reads.atCut r w j).node.ac)
     (hhonest : ∀ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC → r.2.point.HonestAt w u)
     (stamp : Ballot (Fintype.card V) α → Goldilocks.AC.ETime) {v : Ballot (Fintype.card V) α}
     (hv : v ∈ ((pool A).read s (Goldilocks.AC.ETime.of (4 * r.1.ΔAC * s + 3 * r.1.ΔAC))
@@ -1478,8 +1478,8 @@ private theorem SeenEnvelopes.recordOwn {L : Local ep p} (h : SeenEnvelopes L)
   let W := Family.release (Family.ingest L o ds)
   let U := Family.retry W.pending.length W
   have hU : SeenEnvelopes U := (h.ingest o ds).release.retry _
-  have obs (e : Envelope p.n) : SeenEnvelopes (Family.transition U
-      (Goldilocks.Node.onMessage U.key U.node U.time (.observation ⟨e.slot,e.root,e.payload⟩))) := by
+  have obs (e : Envelope p.n) : SeenEnvelopes (Family.transition U (Goldilocks.Node.onMessage
+      U.key U.node U.time (.observation ⟨e.slot,e.root,e.payload⟩))) := by
     intro P hP
     obtain ⟨t,ht⟩ := hU P hP
     exact ⟨t,(onMessage_envelopes U _).symm ▸ receive_envelopes_subset (params U) _ _ _ ht⟩
@@ -1492,8 +1492,8 @@ private theorem SeenEnvelopes.recordOwn {L : Local ep p} (h : SeenEnvelopes L)
 
 private theorem SeenEnvelopes.act {L : Local ep p} (h : SeenEnvelopes L) (d : Duty) :
     SeenEnvelopes (Family.act L d).1 := by
-  have keep (U : Local ep p) (e : U.seen = L.seen) (hU : L.node.ac.envelopes ⊆ U.node.ac.envelopes) :
-      SeenEnvelopes U := by
+  have keep (U : Local ep p) (e : U.seen = L.seen)
+      (hU : L.node.ac.envelopes ⊆ U.node.ac.envelopes) : SeenEnvelopes U := by
     intro E he
     obtain ⟨t,ht⟩ := h E (e ▸ he)
     exact ⟨t,hU ht⟩
@@ -1731,11 +1731,13 @@ private theorem LocallyBacked.receive {L : Local ep p} (h : LocallyBacked L) (t 
   exact hu.process x.1 x.2
 
 private theorem CastAppend.onMessage (L : Local ep p) (m : Message p.n) :
-    CastAppend (params L) L.node.ac (Goldilocks.Node.onMessage L.key L.node L.time m).1.ac L.time := by
+    CastAppend (params L) L.node.ac
+      (Goldilocks.Node.onMessage L.key L.node L.time m).1.ac L.time := by
   let sp := params L
   let Φ := eraseFrame (Goldilocks.Node.frame L.node)
   let A := AC.receive sp (eraseState L.node.ac) L.time m
-  change CastAppend sp L.node.ac (AC.tryHead sp (AC.optimistic sp A Φ L.time) Φ L.time L.key).1 L.time
+  change CastAppend sp L.node.ac
+    (AC.tryHead sp (AC.optimistic sp A Φ L.time) Φ L.time L.key).1 L.time
   have h := receive_pools sp (eraseState L.node.ac) L.time m
   have hr : CastAppend sp L.node.ac A L.time := ⟨h.1,h.2,[],receive_tallies sp _ _ _,by simp⟩
   exact (hr.trans sp
@@ -1743,7 +1745,8 @@ private theorem CastAppend.onMessage (L : Local ep p) (m : Message p.n) :
       (.tryHead sp _ Φ L.time L.key (erased_frame_root_unique L))
 
 private theorem CastAppend.onBlock (L : Local ep p) (B : Beacon p.n) :
-    CastAppend (params L) L.node.ac (Goldilocks.Node.onBlock L.key L.node L.time B).1.ac L.time := by
+    CastAppend (params L) L.node.ac
+      (Goldilocks.Node.onBlock L.key L.node L.time B).1.ac L.time := by
   classical
   simp only [Goldilocks.Node.onBlock]
   split
@@ -1757,7 +1760,8 @@ private theorem CastAppend.onBlock (L : Local ep p) (B : Beacon p.n) :
     let C := eraseBlock B
     let U := if ∃ D u, (D,u) ∈ A.blocks ∧ D.root = C.root then A else
       {A with blocks := (C,L.time) :: A.blocks}
-    change CastAppend sp L.node.ac (AC.tryHead sp (AC.optimistic sp U Φ L.time) Φ L.time L.key).1 L.time
+    change CastAppend sp L.node.ac
+      (AC.tryHead sp (AC.optimistic sp U Φ L.time) Φ L.time L.key).1 L.time
     have hU : CastAppend sp L.node.ac U L.time := by dsimp only [U]; split <;> exact .of_eq _ rfl
     exact (hU.trans sp (.optimistic sp U Φ L.time L.time)).trans sp
       (.tryHead sp _ Φ L.time L.key (erased_frame_root_unique {L with node := {L.node with fg}}))
@@ -1874,7 +1878,8 @@ private theorem CastAppend.retry (L : Local ep p) (k : Nat) :
 private theorem CastAppend.foldl {α : Type} (L : Local ep p) (xs : List α)
     (f : Local ep p → α → Local ep p)
     (h : ∀ L x, CastAppend (params L) L.node.ac (f L x).node.ac L.time ∧ (f L x).time = L.time) :
-    CastAppend (params L) L.node.ac (xs.foldl f L).node.ac L.time ∧ (xs.foldl f L).time = L.time := by
+    CastAppend (params L) L.node.ac (xs.foldl f L).node.ac L.time ∧
+      (xs.foldl f L).time = L.time := by
   induction xs generalizing L with
   | nil => exact ⟨.of_eq _ rfl,rfl⟩
   | cons x xs ih =>
@@ -1882,7 +1887,8 @@ private theorem CastAppend.foldl {α : Type} (L : Local ep p) (xs : List α)
 
 private theorem CastAppend.process (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) :
-    CastAppend (params L) L.node.ac (process L o ds).node.ac L.time ∧ (process L o ds).time = L.time :=
+    CastAppend (params L) L.node.ac (process L o ds).node.ac L.time ∧
+      (process L o ds).time = L.time :=
   foldl L _ _ fun U x => by
     let W := Family.ingest U x ds
     let Z := Family.release W
@@ -2031,7 +2037,9 @@ private theorem deliver_holds_part (hv : (epbsSystem ep V).Valid r)
   let x : Wire.Object (pubOf r.1).n := o
   let wire : (protoOf (epbsFamily ep) r.1).Object := o
   let d : List (Wire.Item (pubOf r.1).n × Nat) := Model.digests r.2.hash o
-  let s : Family.Local ep (pubOf r.1) := {nd.st with relay := [], pending := nd.st.pending ++ [(x,d)]}
+  let s : Family.Local ep (pubOf r.1) := {nd.st with
+    relay := []
+    pending := nd.st.pending ++ [(x,d)]}
   have hsel : r.2.ownKey v ∈ r.2.sel (p.role (.receive t)) := by
     change r.2.ownKey v ∈ r.2.sel .localDuty
     rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
@@ -2042,7 +2050,8 @@ private theorem deliver_holds_part (hv : (epbsSystem ep V).Valid r)
   rw [Function.update_self]
   change (let nd₁ : Model.Node p := ⟨s,nd.seen ++ [wire]⟩
     let duties := r.2.runDuties v nd₁ [.receive t,.release]
-    (releaseAll p r.2.hash (r.2.ownKey v) duties.1 (gossipCandidates p duties.1.st t)).1.st.node.ac.holds E)
+    (releaseAll p r.2.hash (r.2.ownKey v) duties.1
+      (gossipCandidates p duties.1.st t)).1.st.node.ac.holds E)
   dsimp only
   let Q := fun L : Family.Local ep (pubOf r.1) => L.node.ac.holds E
   have hr (U : Family.Local ep (pubOf r.1)) (x : Wire.Object (Fintype.card V)) ds (h : Q U) :
@@ -2117,6 +2126,24 @@ private theorem envelope_at_cut_of_receives (hv : (epbsSystem ep V).Valid r)
     (Reads.atCut r v j).node.ac.holds E := by
   obtain ⟨u,hu⟩ := deliver_holds_part r hv v i o t he hE
   exact ⟨u,envelopes_cut_mono r v hij hu⟩
+
+private theorem envelope_at_cut_of_earlier_receipt (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {e : Event V (RunProto r).Object} (hj : r.2.events[j]? = some e)
+    {t : Time} {o : Wire.Object (Fintype.card V)} (hr : r.2.receives v o t) (ht : t < e.time)
+    {E : Envelope (Fintype.card V)} (hE : Wire.backed o.parts (.envelope E)) :
+    (Reads.atCut r v j).node.ac.holds E := by
+  obtain ⟨i, hi⟩ := hr
+  obtain ⟨hi', hgeti⟩ := List.getElem?_eq_some_iff.mp hi
+  obtain ⟨hj', hgetj⟩ := List.getElem?_eq_some_iff.mp hj
+  apply envelope_at_cut_of_receives r hv hi _ hE
+  by_contra hn
+  have hji : j ≤ i := Nat.le_of_not_gt hn
+  rcases hji.lt_or_eq with hji | rfl
+  · have hs := List.pairwise_iff_getElem.mp hv.sorted j i hj' hi' hji
+    rw [hgetj, hgeti] at hs
+    exact hs.elim (fun h => ht.not_gt h) (fun h => ht.ne h.1.symm)
+  · rw [hgetj] at hgeti
+    exact ht.ne (congrArg Event.time hgeti).symm
 
 private theorem signed_same_slot_eq (hv : (epbsSystem ep V).Valid r)
     {i j : Nat} {C B : Beacon (Fintype.card V)} {o : Wire.Object (Fintype.card V)} {y : V}
@@ -2203,11 +2230,44 @@ private theorem proposed_carrier_views {i : Nat} {C : Beacon (Fintype.card V)}
     congrArg (fun B => B.acPayload.payloads) hC
   exact ⟨eh.trans hh,hp.trans (congrArg some ep.symm)⟩
 
+private theorem proposed_envelope_input {i : Nat} {C : Beacon (Fintype.card V)}
+    (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key C.proposer) i)
+    (hk : q.kind = .proposer) :
+    ∃ (L : Family.Local ep (pubOf r.1)) (o : Wire.Object (Fintype.card V)),
+      o ∈ r.2.releasesAt i ∧ SignedProposal ep r o C ∧
+      WalkInput (Family.params L) q true (eraseState L.node.ac) ∧
+      (∀ E, (Reads.atCut r (r.2.key C.proposer) i).node.ac.holds E → L.node.ac.holds E) ∧
+      (∀ E, Wire.backed L.seen (.envelope E) → Wire.backed o.parts (.envelope E)) := by
+  classical
+  obtain ⟨htick,o,ho,it,hm,ha,hB⟩ := hC
+  obtain ⟨L,_,⟨args,hact,hoeq⟩,⟨q',_,htall,_,huniq⟩,_,hreach⟩ :=
+    released_item_propose hpos htick ho hm
+  obtain rfl := huniq q hq hk
+  obtain ⟨_,hargs,_,_,hw⟩ := propose_act_views hact htall
+  refine ⟨L,o,ho,⟨it,hm,ha,hB⟩,hw,?_,?_⟩
+  · intro E he
+    exact hreach (fun U => U.node.ac.holds E)
+      (fun U d ⟨t,ht⟩ => ⟨t,act_envelopes_subset U d ht⟩)
+      (fun U x ds ⟨t,ht⟩ => ⟨t,recordOwn_envelopes_subset U x ds ht⟩)
+      (fun _ _ _ h => h) he
+  · rintro E ⟨x,hx,hxm,hxa⟩
+    have hcarried : x ∈ o.carried := by
+      rw [hoeq]
+      change x ∈ args
+      rw [hargs]
+      have hn : x.auth ≠ .none := by
+        rw [show x.auth = .signed E.signer .builder from hxa]
+        intro he
+        cases he
+      exact List.mem_filter.mpr ⟨hx,decide_eq_true hn⟩
+    exact ⟨x,Obj.Contains.step hcarried (Obj.Contains.refl x),hxm,hxa⟩
+
 omit [DecidableEq V] in
 private theorem backed_by_proposal_parts {E : Env V} {T : Family.Local ep (pubOf E)}
     {it : Wire.Item (Fintype.card V)} {o : Wire.Object (Fintype.card V)}
     {args : List (Wire.Object (Fintype.card V))} {s : Nat}
-    (hm : (Model.Msg.item it,args) ∈ (Family.act T (.propose s)).2)
+    (hm : (Model.Msg.item it, args) ∈ (Family.act T (.propose s)).2)
     (ho : o.carried = args) {q : Tally (Fintype.card V)}
     (hq : (Family.act T (.propose s)).1.node.ac.tallies = q :: T.node.ac.tallies)
     {m : Message (Fintype.card V)} (hn : ∀ x, Wire.authentic x m → x.auth ≠ .none)
@@ -2246,21 +2306,26 @@ private theorem castAppend_tick (nd : Model.Node (RunProto r)) (v : V) (t : Time
     CastAppend (Family.params nd.st) nd.st.node.ac (r.2.tick nd v t).1.st.node.ac t := by
   suffices hh : CastAppend (Family.params nd.st) nd.st.node.ac (r.2.tick nd v t).1.st.node.ac t ∧
       (r.2.tick nd v t).1.st.time = t from hh.1
-  apply r.2.tick_invariant (fun U => CastAppend (Family.params nd.st) nd.st.node.ac U.node.ac t ∧ U.time = t)
+  apply r.2.tick_invariant (fun U =>
+    CastAppend (Family.params nd.st) nd.st.node.ac U.node.ac t ∧ U.time = t)
   · intro U d hd h
     have ht : ∀ u, (d = .tick u ∨ d = .receive u) → u = t := by
       intro u he
       change List.Mem d ([Duty.tick t] ++ (if t > 0 ∧ t % (4 * r.1.ΔAC) = 0 then
         [Duty.propose (t / (4 * r.1.ΔAC)).toNat] else []) ++
         (if t % (4 * r.1.ΔAC) = 2 * r.1.ΔAC then
-          [Duty.offer ((t / (4 * r.1.ΔAC)).toNat + 1)] else []) ++ [.receive t,.release,.attest]) at hd
+          [Duty.offer ((t / (4 * r.1.ΔAC)).toNat + 1)] else []) ++
+        [.receive t,.release,.attest]) at hd
       rcases he with rfl | rfl <;> split_ifs at hd <;>
         simp only [List.cons_append, List.nil_append] at hd <;>
         (repeat first | rfl | contradiction | cases ‹List.Mem _ _›)
     have ha := CastAppend.act U d
     have hc := congrArg Prod.snd (Family.act_key_time U d)
     refine ⟨h.1.trans _ ?_, hc.trans ?_⟩
-    · cases d <;> first | exact h.2 ▸ ha | exact ht _ (Or.inl rfl) ▸ ha | exact ht _ (Or.inr rfl) ▸ ha
+    · cases d <;> first
+      | exact h.2 ▸ ha
+      | exact ht _ (Or.inl rfl) ▸ ha
+      | exact ht _ (Or.inr rfl) ▸ ha
     · cases d <;> first | exact h.2 | exact ht _ (Or.inr rfl)
   · intro U o ds _ h
     exact ⟨h.1.trans _ (h.2 ▸ CastAppend.recordOwn U o ds),
@@ -2293,7 +2358,8 @@ private theorem castAppend_deliver (hv : (epbsSystem ep V).Valid r)
     rw (config := {transparency := .default}) [r.2.dutyStep_eq]
     rw [ite_eq_left hsel]
     apply releaseAll_invariant (P := RunProto r) Q _ _ _ _ (fun U x ds _ => hr U x ds)
-    exact ⟨CastAppend.act pre.st (.receive t), congrArg Prod.snd (Family.act_key_time pre.st (.receive t))⟩
+    exact ⟨CastAppend.act pre.st (.receive t),
+      congrArg Prod.snd (Family.act_key_time pre.st (.receive t))⟩
   have hpost : Q (r.2.deliver nd v o t).1.st := by
     change Q (releaseAll (RunProto r) r.2.hash (r.2.ownKey v)
       (r.2.runDuties v pre [.receive t,.release]).1 _).1.st
@@ -2362,6 +2428,26 @@ private theorem castInput_atCut (hv : (epbsSystem ep V).Valid r)
     List.take_length, Nat.sub_self, List.take_zero, List.append_nil] at hq
   exact hcast q (List.mem_reverse.mp hq)
 
+private theorem cast_event (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r v j) {h : HeadVote (Fintype.card V)}
+    (hh : q.emittedHead = some h) :
+    ∃ e, r.2.events[j]? = some e ∧ e.time = q.time := by
+  have ht := (castInput_atCut r hv hq).2 (by simp [hh])
+  cases he : r.2.events[j]? with
+  | some e => exact ⟨e, rfl, by simpa [Run.cutTime, he] using ht.symm⟩
+  | none =>
+    have hlen : r.2.events.length ≤ j := List.getElem?_eq_none_iff.mp he
+    have hcuts : r.2.stateBefore (j+1) = r.2.stateBefore j := by
+      unfold Run.stateBefore
+      rw [List.take_of_length_le hlen, List.take_of_length_le (hlen.trans (Nat.le_succ j))]
+    unfold Reads.talliesAt at hq
+    change q ∈ (((r.2.stateBefore (j+1) v).st.node.ac.tallies.take
+      ((r.2.stateBefore (j+1) v).st.node.ac.tallies.length -
+        (r.2.stateBefore j v).st.node.ac.tallies.length)).reverse) at hq
+    rw [hcuts, Nat.sub_self, List.take_zero, List.reverse_nil] at hq
+    exact (List.not_mem_nil hq).elim
+
 /-- The emitted HEAD in an event tally comes from a concrete pre-cast walk, even when
 the event subsequently processes other parts or retries. -/
 theorem walkInput_of_head_cast (hv : (epbsSystem ep V).Valid r)
@@ -2399,19 +2485,46 @@ private theorem slot_start_le_cast (L : Family.Local ep (pubOf r.1)) (s : Nat) {
   change Nat.findGreatest (fun x => sp.toParams.slotTime x ≤ t) t.toNat = s + 1 at hs
   exact (Nat.findGreatest_eq_iff.mp hs).2.1 (by omega)
 
+private theorem proposed_cast_early (hv : (epbsSystem ep V).Valid r)
+    {s j : Nat} {C : Beacon (Fintype.card V)} {y : V} {qy : Tally (Fintype.card V)}
+    (hyq : qy ∈ Reads.talliesAt r y j) {h : HeadVote (Fintype.card V)}
+    (hh : qy.emittedHead = some h) (hs : h.slot = s + 1)
+    (hUnique : ∀ B ∈ qy.frame.tree, B.slot = s + 1 → B = C)
+    (hF : qy.frame.F ∈ qy.frame.tree) (hFs : qy.frame.F.slot ≤ s + 1)
+    (hLocks : let sp := Family.params (Reads.atCut r y j)
+      ∀ A, WalkInput sp qy false A → ∀ l ∈ A.locks, ∀ B ∈ qy.frame.tree,
+        B.root = l.target.root → B.slot < s + 1 ∨ B.slot = s + 1 ∧ l.target.status = .pending)
+    (ht : qy.time < 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC) :
+    h.target = ⟨C.root,.pending⟩ := by
+  let sp := Family.params (Reads.atCut r y j)
+  obtain ⟨A,_,hys,_,_,hr,hw,_,_,self,e,he,hm⟩ := walkInput_of_head_cast r hv hyq hh
+  have hslot : sp.slot qy.time = s+1 := hys.symm.trans hs
+  have hEarly : qy.time < sp.ts (sp.slot qy.time) + sp.Δ := by
+    rw [hslot]
+    exact ht
+  have hLock : ∀ l ∈ A.locks, ∀ B ∈ qy.frame.tree, B.root = l.target.root →
+      B.slot < sp.slot qy.time ∨ B.slot = sp.slot qy.time ∧ l.target.status = .pending := by
+    rw [hslot]
+    exact hLocks A hw
+  have hAnchor := anchor_pending_at_origin sp A qy.frame qy.time hr hF
+    (hslot.symm ▸ hFs) hLock
+  obtain ⟨B,hB,hBs,hb⟩ := tryHead_early_target sp A qy.frame qy.time self hr hF hEarly hAnchor he hm
+  rw [hUnique B hB (hBs.trans hs)] at hb
+  exact hb
+
 /-- The status comparison in A1.1 uses only the score views and split premises.
 The FULL domain and matching walk replays already imply a binding on both sides. -/
 theorem proposed_cast_status_eq (hv : (epbsSystem ep V).Valid r)
     {s i j : Nat} {C : Beacon (Fintype.card V)} {y : V}
-    (hCs : C.slot = s+1) (hC : Proposed ep r i C)
+    (hCs : C.slot = s + 1) (hC : Proposed ep r i C)
     {qp qy : Tally (Fintype.card V)}
     (hpq : qp ∈ Reads.talliesAt r (r.2.key C.proposer) i) (hpk : qp.kind = .proposer)
-    (hpt : qp.time = 4 * r.1.ΔAC * (s+1 : Nat))
+    (hpt : qp.time = 4 * r.1.ΔAC * (s + 1 : Nat))
     (hyq : qy ∈ Reads.talliesAt r y j) {h : HeadVote (Fintype.card V)}
     (hh : qy.emittedHead = some h)
     (htree : {B ∈ qp.frame.tree | B.slot ≤ s} = {B ∈ qy.frame.tree | B.slot ≤ s})
     {ap ay : Node} {dp dy : Node → Prop}
-    (hpd : qp.walkDomain = some (ap,dp)) (hyd : qy.walkDomain = some (ay,dy))
+    (hpd : qp.walkDomain = some (ap, dp)) (hyd : qy.walkDomain = some (ay, dy))
     {P Y : State (Fintype.card V)}
     (hP : WalkInput (Family.params (Reads.atCut r (r.2.key C.proposer) i)) qp true P)
     (hY : WalkInput (Family.params (Reads.atCut r (r.2.key C.proposer) i)) qy false Y) :
@@ -2438,28 +2551,28 @@ theorem proposed_cast_status_eq (hv : (epbsSystem ep V).Valid r)
 
 private theorem proposed_cast_opponents (hv : (epbsSystem ep V).Valid r)
     {s i j : Nat} {C : Beacon (Fintype.card V)} {y : V}
-    (hCs : C.slot = s+1) (hC : Proposed ep r i C)
+    (hCs : C.slot = s + 1) (hC : Proposed ep r i C)
     {qp qy : Tally (Fintype.card V)}
     (hpq : qp ∈ Reads.talliesAt r (r.2.key C.proposer) i) (hpk : qp.kind = .proposer)
-    (hpt : qp.time = 4 * r.1.ΔAC * (s+1 : Nat))
+    (hpt : qp.time = 4 * r.1.ΔAC * (s + 1 : Nat))
     (hyq : qy ∈ Reads.talliesAt r y j) {h : HeadVote (Fintype.card V)}
-    (hh : qy.emittedHead = some h) (hs : h.slot = s+1)
+    (hh : qy.emittedHead = some h) (hs : h.slot = s + 1)
     (htree : {B ∈ qp.frame.tree | B.slot ≤ s} = {B ∈ qy.frame.tree | B.slot ≤ s})
     (hCy : C ∈ qy.frame.tree)
     (hSync : AdmissionSync ep r s State.heads qp.heads)
-    (hj : j+1 ≤ r.2.events.length)
+    (hj : j + 1 ≤ r.2.events.length)
     (hHonest : r.2.point.HonestAt y qy.time)
     {P Y : State (Fintype.card V)}
     (hP : WalkInput (Family.params (Reads.atCut r (r.2.key C.proposer) i)) qp true P)
     (hY : WalkInput (Family.params (Reads.atCut r y j)) qy false Y)
-    (hyPool : Y.heads ⊆ (Reads.atCut r y (j+1)).node.ac.heads)
+    (hyPool : Y.heads ⊆ (Reads.atCut r y (j + 1)).node.ac.heads)
     (hCA : C ∈ Y.blocks.map Prod.fst)
-    (hUnique : ∀ B ∈ qy.frame.tree, B.slot = s+1 → B = C)
+    (hUnique : ∀ B ∈ qy.frame.tree, B.slot = s + 1 → B = C)
     (hd : (Y.declarations C.root).1 = qp.heads)
     (hRes : ∀ v ∈ (Y.headView qy.frame s (Goldilocks.AC.ETime.of
-        (Goldilocks.AC.freeze (Family.params (Reads.atCut r y j)) (s+1)))).support,
+        (Goldilocks.AC.freeze (Family.params (Reads.atCut r y j)) (s + 1)))).support,
         v ∈ qp.heads.held → P.headStamp qp.frame v < ⊤)
-    (hBack : qy.time = 4 * r.1.ΔAC * (s+1 : Nat) + r.1.ΔAC →
+    (hBack : qy.time = 4 * r.1.ΔAC * (s + 1 : Nat) + r.1.ΔAC →
         ∀ v ∈ qp.heads.support, Y.headStamp qy.frame v < ⊤) :
     ∀ B ∈ qp.frame.tree, B.slot ≤ s →
       let a : Node := ⟨B.root,.pending⟩
