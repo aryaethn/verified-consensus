@@ -234,6 +234,12 @@ equations over the generic assembly contracts (`ACRun`, `ACHealing`, `ACCorrectL
 instance-owned and lives in the milestone Compose tier; the generic contracts already import Compose, so the
 Compose layer cannot allow the generic contract layer without a layer cycle. Leaf paths only"""
 
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Ledger comparison uses FG parent closure and its retained AC header correspondence."
+
 [[layer]]
 name = "Init"
 prefixes = ["ConsensusLean.Init"]
@@ -1504,7 +1510,8 @@ about = "fault injection after GST on the generic model (ePBS restricted adequac
 name = "Instances.EpbsGoldilocks.Lemmas"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes",
@@ -1602,8 +1609,7 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
          "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore"]
 about = "ePBS restricted adequacy: retained evidence and HEAD service"
 
-# Milestone Correct (G4(a) restricted adequacy and realizability; 2 of its 9 rows proved, so not in
-# proved_milestone_modules).
+# Milestone Correct (G4(a) rows; not yet in proved_milestone_modules).
 [[layer]]
 name = "Instances.EpbsGoldilocks.Proofs.Correct"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct"]
@@ -1616,7 +1622,11 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
          "Statements", "Lemmas", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
          "Instances.EpbsGoldilocks.Milestones.Statements", "ProtocolBlocks.Lemmas.AC",
          "ProtocolBlocks.Lemmas.Model.InjectGST", "Instances.EpbsGoldilocks.Lemmas",
-         "Instances.EpbsGoldilocks.Lemmas.Adequate",
+         "Instances.EpbsGoldilocks.Lemmas.Adequate", "Instances.EpbsGoldilocks.Lemmas.FG",
+         "Instances.EpbsGoldilocks.Proofs.FGProjection", "Instances.EpbsGoldilocks.Proofs.HeadViability",
+         "ProtocolBlocks.Lemmas.Compose", "ProtocolBlocks.Lemmas.ComposeRun", "ProtocolBlocks.Lemmas.Frame",
+         "ProtocolBlocks.Lemmas.Growing", "ProtocolBlocks.Lemmas.GrowingCompose",
+         "ProtocolBlocks.Proofs.ComposeAnyAC",
          "Instances.Goldilocks.Milestones.Spec.FG", "Instances.Goldilocks.Milestones.Spec.FGStore",
          "Instances.Goldilocks.Milestones.Spec.GoldilocksAC", "Instances.Goldilocks.Milestones.Spec.Node",
          "Instances.Goldilocks.Milestones.Spec.Run", "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
@@ -1629,7 +1639,7 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
          "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
          "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Milestones.Statements.ComposeAnyAC",
          "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore"]
-about = "milestone: ePBS restricted adequacy and realizability (Correct.adequate, Correct.realizable)"
+about = "milestone: ePBS Goldilocks correctness rows"
 
 [[layer]]
 name = "Instances.EpbsGoldilocks.Proofs.HeadViability"
