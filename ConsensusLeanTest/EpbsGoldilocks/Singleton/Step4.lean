@@ -96,7 +96,7 @@ theorem recordOwn_o4 {R : Req} {L : Loc} (h : Inv it1 false 4 R L) (hit : ItemOK
   let K := Family.noteProposals L [o4 k0 cs] ds
   have e : Family.recordOwn L (o4 k0 cs) ds =
       let V := Family.release (Family.ingest K (o4 k0 cs) ds)
-      Family.retry V.pending.length V := by
+      Family.retry (if L.atTick then 0 else V.pending.length) V := by
     unfold Family.recordOwn; rfl
   rw [e]
   dsimp only
@@ -111,7 +111,7 @@ theorem recordOwn_o4 {R : Req} {L : Loc} (h : Inv it1 false 4 R L) (hit : ItemOK
   have hI := hL.ingest ho (hoS _ (Obj.Contains.refl _)) (digests_ok (o4 k0 cs))
     (fun h => by cases h)
   have hb := ingest_o4 hU' hit k0 cs hn
-  rw [hI.release.pending]; dsimp only [List.length_nil, Family.retry]
+  rw [hI.release.pending, List.length_nil, ite_self, Family.retry]
   obtain ⟨P, cs', hcs', hm, hP⟩ :=
     release_env hI hb ((released_ingest U _ _).trans (hU'.released0 rfl))
   exact ⟨hI.release, by rw [release_node]; exact hb, P, cs', by rw [release_seen]; exact hcs',
@@ -271,7 +271,7 @@ theorem receive_step {R : Req} {nd : Model.Node P1} (h : Inv it1 true 4 (Rs R nd
       exact not_mem_carried (oEnv P cs') hc)
 
 theorem duties4 :
-    P1.duties ((4 : Nat) : Int) = [.tick 4, .propose 1, .receive 4, .release, .attest] :=
+    P1.duties ((4 : Nat) : Int) = [.tick 4, .propose 1, .receive 4, .release, .attest, .retry] :=
   rfl
 
 /-- The tick of time `4`, duty by duty. -/
@@ -281,8 +281,9 @@ theorem tick4_eq : run1.tick (run1.stateBefore 4 0) 0 ((4 : Nat) : Int) =
     let s3 := run1.dutyStep 0 s2.1 (.receive 4)
     let s4 := run1.dutyStep 0 s3.1 .release
     let s5 := run1.dutyStep 0 s4.1 .attest
-    let g := releaseAll P1 hash1 (run1.ownKey 0) s5.1 (gossipCandidates P1 s5.1.st 4)
-    (g.1, ((((([] ++ s1.2) ++ s2.2) ++ s3.2) ++ s4.2) ++ s5.2) ++ g.2) := by
+    let s6 := run1.dutyStep 0 s5.1 .retry
+    let g := releaseAll P1 hash1 (run1.ownKey 0) s6.1 (gossipCandidates P1 s6.1.st 4)
+    (g.1, (((((([] ++ s1.2) ++ s2.2) ++ s3.2) ++ s4.2) ++ s5.2) ++ s6.2) ++ g.2) := by
   unfold Run.tick Run.runDuties
   rw [duties4]
   rfl
@@ -310,7 +311,8 @@ theorem inv_event4 : ∃ u ≤ (4 : Time), ∃ (P : Envelope pub1.n) (cs cs' : L
   obtain ⟨u, hu, h3', r3⟩ := receive_step h2 List.mem_cons_self hmem hP hcs'
   obtain ⟨h4, g4⟩ := Inv.dutyStep (fun h => by cases h) h3' h3'.act_release
   obtain ⟨h5, g5⟩ := Inv.dutyStep (fun h => by cases h) h4 h4.act_attest
-  obtain ⟨h6, g6⟩ := Inv.releaseAll (fun h => by cases h) _ _ h5.gossip h5
+  obtain ⟨h6, g6⟩ := Inv.dutyStep (fun h => by cases h) h5 h5.act_retry
+  obtain ⟨h7, g7⟩ := Inv.releaseAll (fun h => by cases h) _ _ h6.gossip h6
   have g2 : ∀ o ∈ (run1.dutyStep 0 (run1.dutyStep 0 nd4 (.tick 4)).1 (.propose 1)).2,
       ObjGood it1 true o := by
     rw [r2]
@@ -318,20 +320,23 @@ theorem inv_event4 : ∃ u ≤ (4 : Time), ∃ (P : Envelope pub1.n) (cs cs' : L
     obtain rfl : o = _ := List.mem_singleton.1 ho
     exact objGood_mk ⟨rfl, rfl⟩ (fun c hc => (h1.seen c (List.mem_filter.1 hc).1).mono)
   refine ⟨u, hu, P, (run1.dutyStep 0 nd4 (.tick 4)).1.st.seen.filter (fun o => o.auth ≠ .none), cs',
-    hP, h6, ?_, ?_, ?_⟩
-  · exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+    hP, h7, ?_, ?_, ?_⟩
+  · refine List.mem_append_left _ ?_
+    exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
       (List.mem_append_left _
         (List.mem_append_right _ (by rw [r2]; exact List.mem_singleton_self _)))))
-  · exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+  · refine List.mem_append_left _ ?_
+    exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
       (List.mem_append_right _ r3)))
   · intro o ho
     simp only [List.mem_append, List.nil_append] at ho
-    rcases ho with ((((ho | ho) | ho) | ho) | ho) | ho
+    rcases ho with (((((ho | ho) | ho) | ho) | ho) | ho) | ho
     · exact (g1 o ho).mono
     · exact g2 o ho
     · exact g3 o ho
     · exact g4 o ho
     · exact g5 o ho
-    · exact h5.gossip o (g6 o ho)
+    · exact g6 o ho
+    · exact h6.gossip o (g7 o ho)
 
 end Consensus.EpbsGoldilocks.Singleton

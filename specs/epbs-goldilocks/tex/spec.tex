@@ -194,9 +194,11 @@ A block deferred for a missing dependency is retried alone; its carried objects 
 once, on delivery.
 A node records an object it releases itself alone: its carried parts authenticate
 and back it, but are not processed again, so its builder release checks are taken
-only after the object itself and a waiting carried item is not queued again. After each object,
-retry newly unblocked items in queue order, including descendants unblocked by
-those retries, without waiting for redelivery. Retry also after recording the builder's own sample.
+only after the object itself and a waiting carried item is not queued again. On delivery,
+retry newly unblocked items after each object and after recording the builder's own sample.
+On a tick the duties are tick, propose and offer when due, receive, release, attest, then retry.
+Recording a tick release or its own sample does not retry pending items. The last duty retries
+them in queue order, including newly unblocked descendants, without flushing the outbox.
 Sampling service starts at local receipt of the binding envelope, not beacon admission.
 We assume the negligible-sampling-error idealisation: an honest node's successful local sample
 implies the payload is available at its receipt time. Each consumed duty tally

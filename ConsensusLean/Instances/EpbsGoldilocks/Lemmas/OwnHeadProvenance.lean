@@ -289,12 +289,13 @@ theorem recordOwn_key_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.
   dsimp only
   let R := noteProposals L [o] ds
   let U := release (ingest R o ds)
-  have hp : anchor (retry U.pending.length U) = anchor L := by
+  have hp : anchor (retry (if L.atTick then 0 else U.pending.length) U) = anchor L := by
     dsimp only [U]
     rw [retry_anchor, release_anchor]
     exact ingest_key_time _ _ _
   split
-  · split
+  · generalize hW : retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
+    split
     · rw [retry_anchor]
       exact hp
     · exact hp
@@ -315,6 +316,7 @@ theorem act_key_time (L : Local ep p) (d : Duty) :
     exact (process_anchor U e.1 e.2).trans hU
   | tick => rfl
   | release => exact release_anchor L
+  | retry => exact retry_anchor _ _
   | propose | offer => unfold act; dsimp only; split <;> rfl
   | attest => unfold act; dsimp only; split; · rfl
               split; · rfl
@@ -411,18 +413,20 @@ private theorem VotedAt.recordOwn {L : Local ep p} {lo : Int} (h : VotedAt L lo)
     (o : Object p.n) (ds : List (Item p.n × Nat)) : VotedAt (recordOwn L o ds) lo := by
   let R := Family.noteProposals L [o] ds
   let W := Family.release (Family.ingest R o ds)
-  let U := Family.retry W.pending.length W
   have hR := h.noteProposals [o] ds
-  have hu : VotedAt U lo := ((hR.ingest o ds).release).retry _
+  have hu : VotedAt (Family.retry (if L.atTick then 0 else W.pending.length) W) lo :=
+    ((hR.ingest o ds).release).retry _
   unfold Family.recordOwn
   dsimp only
   split
-  · split
+  · generalize hU : Family.retry (if L.atTick then 0 else W.pending.length) W = U at hu ⊢
+    split
     · rename_i e hm ha
       let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
       let S := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
       have hs := onMessage_queue (L := U) m hu.2.2 hu.2.1
-      exact VotedAt.retry S.pending.length (L := S) ⟨hu.1.trans hs.1.1, hs.1.2, hs.2⟩
+      exact VotedAt.retry (if L.atTick then 0 else S.pending.length) (L := S)
+        ⟨hu.1.trans hs.1.1, hs.1.2, hs.2⟩
     · exact hu
   · exact hu
 
@@ -490,6 +494,7 @@ theorem VotedAt.act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Duty)
     · exact ⟨h, by intro c hc a ha; obtain rfl := List.mem_singleton.mp hc; cases ha⟩
     · exact ⟨h, by intro c hc; cases hc⟩
   | release => exact emitted_from_queue h.release
+  | retry => exact ⟨h.retry _, fun _ hc => (List.not_mem_nil hc).elim⟩
   | attest =>
     unfold Family.act
     dsimp only
@@ -630,7 +635,7 @@ private theorem tick_voted (hv : (epbsSystem ep V).Valid r) (v : V)
         (∀ u, d = .tick u → u = t) ∧ (∀ u, d = .receive u → u = t) := by
       intro d hd
       change d ∈ [.tick t] ++ (if _ then [.propose _] else []) ++
-        (if _ then [.offer _] else []) ++ [.receive t, .release, .attest] at hd
+        (if _ then [.offer _] else []) ++ [.receive t, .release, .attest, .retry] at hd
       split at hd <;> split at hd <;> simp_all <;> grind
     obtain ⟨ha, hp, ho⟩ := runDuties_voted r hv v start ((Proto r).duties t) hs rfl
       (fun u hu => (htimes hu).1 u rfl) (fun u hu => (htimes hu).2 u rfl)

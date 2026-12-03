@@ -131,6 +131,7 @@ noncomputable def actN (S : Sym) : PH.Duty →
     ({S with ac := r.1, outbox := []}, [], S.outbox ++ emitC S.seen r.2)
   | .receive t => ({S with time := t, outbox := []}, [], S.outbox)
   | .release => ({releaseS S with outbox := []}, releaseChecksS S, (releaseS S).outbox)
+  | .retry => (S, [], [])
   | .offer s => if epH.bidValue S.key.val ≤ epH.collateral S.key.val then
       ({S with offered := (bidOf S s, S.ac.input) :: S.offered}, [],
         [(.data (.ac (.bid (bidOf S s))), [])]) else (S, [], [])
@@ -194,6 +195,7 @@ theorem act_eq {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {d : PH
   | tick t => exact act_tick hS rc t
   | receive t => exact act_receive_tick S rc t
   | release => exact act_release hS rc
+  | retry => rfl
   | offer s =>
     dsimp only [actN]
     split
@@ -287,6 +289,7 @@ theorem actN_out {S : Sym} (h : OutOk S) (d : PH.Duty) :
     · exact h.1 c hc y hy
     · exact emitC_sub _ _ c hc y hy
   | receive t => exact ⟨hnil _ h.2, h.1⟩
+  | retry => exact ⟨h, fun _ hc => (List.not_mem_nil hc).elim⟩
   | release =>
     have h1 := h.releaseS
     refine ⟨hnil _ h1.2, fun c hc y hy => ?_⟩
@@ -318,6 +321,7 @@ theorem actN_fr {S : Sym} (h : FrS S) (hS : S.Ok) (d : PH.Duty) : FrS (actN S d)
     exact TallyFr.grow h g hS.c_infix
   | receive t => dsimp only [actN]; exact h
   | release => dsimp only [actN]; exact h.release
+  | retry => exact h
   | offer s => dsimp only [actN]; split <;> exact h
   | attest =>
     dsimp only [actN]; split
@@ -438,11 +442,11 @@ theorem tick_eq {es : List (Event VH PH.Object)} {v : VH} {t : Time} {x : Nd} (h
 
 /-- The engine's arrival hook on a symbolic state. -/
 noncomputable def pendN (x : Nd) (o : PH.Object) : Loc :=
-  {x.S.loc x.rc with relay := [], inbox := [(o, digests (P := PH) hashH o)]}
+  {x.S.loc x.rc with relay := [], atTick := false, inbox := [(o, digests (P := PH) hashH o)]}
 
 /-- The state after the receive duty of a delivery. -/
 noncomputable def recvN (t : Time) (x : Nd) (o : PH.Object) : Sym × List (Family.ReleaseCheck N) :=
-  pf (noteRcS {x.S with relay := [], time := t} (rcPart o), x.rc) o
+  pf (noteRcS {x.S with relay := [], atTick := false, time := t} (rcPart o), x.rc) o
 
 /-- A delivery of an object carrying no new block. -/
 noncomputable def deliverN (v : VH) (t : Time) (x : Nd) (o : PH.Object) : Nd × List PH.Object :=
@@ -460,8 +464,8 @@ def DeliverOk (v : VH) (t : Time) (x : Nd) (o : PH.Object) : Prop :=
     (.mk (.signed (baseH.ownKey v) (PH.candidateRole (.receive t) c.1)) c.1 c.2 : PH.Object)
   let a := releaseAllN ⟨{f.1 with outbox := []}, f.2, x.E ++ [o]⟩ objs
   let r := dutyN v a.1 .release
-  (Stable {x.S with relay := [], time := t} ∧
-    PfOk (noteRcS {x.S with relay := [], time := t} (rcPart o), x.rc) o) ∧
+  let start := {x.S with relay := [], atTick := false, time := t}
+  (Stable start ∧ PfOk (noteRcS start (rcPart o), x.rc) o) ∧
     (∀ c ∈ f.1.outbox, baseH.ownKey v ∈ baseH.sel (PH.candidateRole (.receive t) c.1)) ∧
     ReleaseOk ⟨{f.1 with outbox := []}, f.2, x.E ++ [o]⟩ objs ∧ DutyOk v a.1 .release ∧
     ReleaseOk r.1 (gossipN r.1.S)
@@ -480,15 +484,16 @@ theorem deliver_eq {es : List (Event VH PH.Object)} {v : VH} {t : Time} {x : Nd}
     (runH es).deliver x.nd v o t = ((deliverN v t x o).1.nd, (deliverN v t x o).2) ∧
       Good (deliverN v t x o).1 := by
   obtain ⟨⟨hst, hpf⟩, hrole, hrel, hrun, hg⟩ := h
-  have hS1 : ({x.S with relay := [], time := t} : Sym).Ok := hx.ok
-  let R := noteRcS {x.S with relay := [], time := t} (rcPart o)
+  have hS1 : ({x.S with relay := [], atTick := false, time := t} : Sym).Ok := hx.ok
+  let R := noteRcS {x.S with relay := [], atTick := false, time := t} (rcPart o)
   obtain ⟨pe, pfo, pinv, -, -⟩ := pf_eq (R, x.rc)
     ⟨hS1, hx.closed, hst⟩ o hpf
-  have e := noteProposalsS_parts {x.S with relay := [], time := t} o
+  have e := noteProposalsS_parts {x.S with relay := [], atTick := false, time := t} o
   have hp := process_eq' hS1 x.rc o (by erw [e]; exact pfo)
   erw [e] at hp
   erw [pe] at hp
-  have hrecv := act_receive (S := x.S) (S' := (recvN t x o).1) x.rc (recvN t x o).2 t o
+  have hrecv := act_receive (S := {x.S with atTick := false}) (S' := (recvN t x o).1)
+    x.rc (recvN t x o).2 t o
     (digests (P := PH) hashH o) hp
   have pof : OutOk (recvN t x o).1 :=
     OutOk.pf _ ⟨hx.out.1, fun _ h => absurd h List.not_mem_nil⟩ o

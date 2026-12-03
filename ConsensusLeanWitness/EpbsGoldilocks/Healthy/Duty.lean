@@ -21,7 +21,7 @@ noncomputable def Sym.nd (S : Sym) (rc : List (Family.ReleaseCheck N)) (es : Lis
 
 /-- The clock step: time, empty relay, the empty input. -/
 noncomputable def clockS (S : Sym) (t : Time) : Sym :=
-  {S with time := t, relay := [], ac := {S.ac with input := Blocks.encodeTxs []}}
+  {S with time := t, relay := [], atTick := true, ac := {S.ac with input := Blocks.encodeTxs []}}
 
 theorem Sym.Ok.clock {S : Sym} (h : S.Ok) (t : Time) : (clockS S t).Ok := h
 
@@ -47,10 +47,8 @@ theorem recordOwn_plain {S S' : Sym} (hS' : S'.Ok) (rc : List (Family.ReleaseChe
     Family.recordOwn (S.loc rc) o ds = (releaseS S').loc (releaseChecksS S' ++ rc) := by
   unfold Family.recordOwn
   dsimp only
-  rw [he, release_eq hS', loc_pending, retry_nil _ _ (loc_pending _ _)]
-  split
-  · rename_i e h; exact absurd h (hm e)
-  · rfl
+  rw [he, release_eq hS']
+  simp only [loc_pending, List.length_nil, ite_self, Family.retry.eq_1]
 
 /-! ## Duties -/
 

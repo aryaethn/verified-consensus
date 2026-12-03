@@ -19,13 +19,13 @@ slots `2` and `3` belong to validator `1`. -/
 theorem duties_late (t : Nat) (h5 : 5 ≤ t) (h14 : t ≤ 14) : ∀ d ∈ P1.duties t,
     run1.ownKey 0 ∈ run1.sel (P1.role d) →
     d = .tick (t : Int) ∨ d = .receive (t : Int) ∨ d = .release ∨ d = .attest ∨
-      ∃ s, d = .offer s := by
+      d = .retry ∨ ∃ s, d = .offer s := by
   intro d hd hsel
   have key : ∀ (l : List Duty), (∀ d ∈ l, (d = .tick (t : Int) ∨ d = .receive (t : Int) ∨
-      d = .release ∨ d = .attest ∨ ∃ s, d = .offer s) ∨ ∃ s, s ≠ 1 ∧ d = .propose s) →
+      d = .release ∨ d = .attest ∨ d = .retry ∨ ∃ s, d = .offer s) ∨ ∃ s, s ≠ 1 ∧ d = .propose s) →
       P1.duties t = l →
       d = .tick (t : Int) ∨ d = .receive (t : Int) ∨ d = .release ∨ d = .attest ∨
-        ∃ s, d = .offer s := by
+        d = .retry ∨ ∃ s, d = .offer s := by
     intro l hl he
     rcases hl d (he ▸ hd) with h | ⟨s, hs, rfl⟩
     · exact h
@@ -35,16 +35,16 @@ theorem duties_late (t : Nat) (h5 : 5 ≤ t) (h14 : t ≤ 14) : ∀ d ∈ P1.dut
       exact absurd hsel (by decide)
   rcases (show t = 5 ∨ t = 6 ∨ t = 7 ∨ t = 8 ∨ t = 9 ∨ t = 10 ∨ t = 11 ∨ t = 12 ∨ t = 13 ∨
       t = 14 by omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact key [.tick 5, .receive 5, .release, .attest] (by simp) rfl
-  · exact key [.tick 6, .offer 2, .receive 6, .release, .attest] (by simp) rfl
-  · exact key [.tick 7, .receive 7, .release, .attest] (by simp) rfl
-  · exact key [.tick 8, .propose 2, .receive 8, .release, .attest] (by simp) rfl
-  · exact key [.tick 9, .receive 9, .release, .attest] (by simp) rfl
-  · exact key [.tick 10, .offer 3, .receive 10, .release, .attest] (by simp) rfl
-  · exact key [.tick 11, .receive 11, .release, .attest] (by simp) rfl
-  · exact key [.tick 12, .propose 3, .receive 12, .release, .attest] (by simp) rfl
-  · exact key [.tick 13, .receive 13, .release, .attest] (by simp) rfl
-  · exact key [.tick 14, .offer 4, .receive 14, .release, .attest] (by simp) rfl
+  · exact key [.tick 5, .receive 5, .release, .attest, .retry] (by simp) rfl
+  · exact key [.tick 6, .offer 2, .receive 6, .release, .attest, .retry] (by simp) rfl
+  · exact key [.tick 7, .receive 7, .release, .attest, .retry] (by simp) rfl
+  · exact key [.tick 8, .propose 2, .receive 8, .release, .attest, .retry] (by simp) rfl
+  · exact key [.tick 9, .receive 9, .release, .attest, .retry] (by simp) rfl
+  · exact key [.tick 10, .offer 3, .receive 10, .release, .attest, .retry] (by simp) rfl
+  · exact key [.tick 11, .receive 11, .release, .attest, .retry] (by simp) rfl
+  · exact key [.tick 12, .propose 3, .receive 12, .release, .attest, .retry] (by simp) rfl
+  · exact key [.tick 13, .receive 13, .release, .attest, .retry] (by simp) rfl
+  · exact key [.tick 14, .offer 4, .receive 14, .release, .attest, .retry] (by simp) rfl
 
 /-- A tick of times `5` to `14` keeps the phase-`1` invariant. -/
 theorem Inv.tick_late {R : Req} {nd : Model.Node P1} {T : Time}
