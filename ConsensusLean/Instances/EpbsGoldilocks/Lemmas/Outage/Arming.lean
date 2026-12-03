@@ -3,9 +3,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
@@ -500,26 +502,6 @@ theorem regular_gate_arms (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) (a 
   obtain ⟨w, haw, _, hw⟩ := AC.regular_arms_slow_lock hTree hRoot hx hcan hn hax hVeto hrows
   exact Or.inr ⟨w, haw, hLocks.symm ▸ hw⟩
 
-/-- An old envelope must take the early service branch to give a sample
-strictly before the vote. The earliest receipt is an input: late service of
-the envelope alone does not ensure a usable sample. -/
-theorem oldEnvelope_sample_cut {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail)
-    {y : V} {B : Beacon (Fintype.card V)} {P : Envelope (Fintype.card V)} {T w e₀ vote : Time}
-    (binds : P.Binds B id) (available : avail (payloadId B) T) (hw : 0 ≤ w)
-    (held : (P, e₀) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes)
-    (earliest : ∀ u, (P, u) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes → e₀ ≤ u)
-    (early : e₀ < max T w + r.1.ΔAC) (horizon : max T w + r.1.ΔAC ≤ r.2.horizon)
-    (honest : r.2.point.HonestAt y (max T w + r.1.ΔAC))
-    (awake : r.2.point.AwakeOnClosed y w (max T w + r.1.ΔAC))
-    (beforeVote : max T w + r.1.ΔAC ≤ vote) :
-    ∃ i ≤ r.2.events.length, r.2.cutTime i < vote ∧
-      ∃ u < vote, (payloadId B, u) ∈ Reads.samples (Reads.atCut r y i).node.ac := by
-  have hs := adm.2.2.1.2.2 B P e₀ T y w binds available hw held earliest
-  dsimp only at hs
-  rw [ite_eq_left early] at hs
-  obtain ⟨i, hi, _, hid, _, u, hui, hu⟩ := hs horizon honest awake
-  exact ⟨i, hi, hid.trans_le beforeVote, u, hui.trans_lt (hid.trans_le beforeVote), hu⟩
-
 /-- Apply pre-stop service to the logged admission, using the deadline at the
 chosen call. The exact-call transport input is specific to envelopes and does
 not assume that the service tick consumes the envelope. -/
@@ -546,6 +528,83 @@ theorem oldEnvelope_retained_before_deadline {x y : V} {i j q : Nat} {b₀ T w :
     (pre.message x i (.envelope P) hx hsrc hi y j q use ℓ honest huse hℓ
       (hd.trans hstop) (hd.trans hcall))
   exact ⟨e₀, he₀.trans_le hd, hP⟩
+
+open Classical in
+/-- A binding envelope retained before the service deadline gives the strict
+`tryHead` test for one FULL ancestor. The retained stamp bounds the earliest
+final receipt; the sample cut lies strictly before the call. Only the exact
+sample's retention into the call pre-state is needed, not any PTC vote. -/
+theorem oldEnvelope_ready_of_service {avail : PayloadId → Time → Prop} (hS : ServiceR r avail)
+    {y : V} {j : Nat} {B : Beacon (Fintype.card V)} {P : Envelope (Fintype.card V)}
+    {use : LogEntry (Family.params (Reads.atCut r y j))} {T w e : Time}
+    (binds : P.Binds B id) (available : avail (payloadId B) T) (hw : 0 ≤ w)
+    (held : (P, e) ∈ use.acPre.envelopes)
+    (envelopeFinal : (P, e) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes)
+    (horizon : max (max T w) e + r.1.ΔAC ≤ r.2.horizon)
+    (honest : r.2.point.HonestAt y (max (max T w) e + r.1.ΔAC))
+    (awake : r.2.point.AwakeOnClosed y w (max (max T w) e + r.1.ΔAC))
+    (beforeCall : max (max T w) e + r.1.ΔAC ≤ evtTime r j)
+    (beforeTimeout : max (max T w) e + r.1.ΔAC ≤
+      let sp := Family.params (Reads.atCut r y j)
+      sp.ts (sp.slot (evtTime r j)) + sp.Δ)
+    (samplePre : ∀ k ≤ r.2.events.length, r.2.cutTime k < evtTime r j → ∀ u,
+      (payloadId B, u) ∈ Reads.samples (Reads.atCut r y k).node.ac →
+      (payloadId B, u) ∈ use.acPre.observations) :
+    let sp := Family.params (Reads.atCut r y j)
+    ReadyPayload B use.acPre.holds (fun p => ∃ u < sp.ts (sp.slot (evtTime r j)) + sp.Δ,
+      (⟨p.slot, p.root, p.payload⟩, u) ∈ use.acPre.observations) id := by
+  let es := (Reads.atCut r y r.2.events.length).node.ac.envelopes
+  let stamps := (es.filterMap fun v => if v.1 = P then some v.2 else none).toFinset
+  have mem_stamps u : u ∈ stamps ↔ (P, u) ∈ es := by
+    simp only [stamps, List.mem_toFinset, List.mem_filterMap]
+    constructor
+    · rintro ⟨⟨p, t⟩, ht, hu⟩
+      split at hu
+      · simp_all
+        exact ht
+      · contradiction
+    · intro hu
+      exact ⟨(P, u), hu, by simp⟩
+  have emem := (mem_stamps e).2 envelopeFinal
+  let e₀ := stamps.min' ⟨e, emem⟩
+  have hfirst u (hu : (P, u) ∈ es) : e₀ ≤ u := stamps.min'_le u ((mem_stamps u).2 hu)
+  have hd : max (max T w) e₀ + r.1.ΔAC ≤ max (max T w) e + r.1.ΔAC :=
+    add_le_add_left (max_le_max le_rfl (hfirst e envelopeFinal)) _
+  obtain ⟨k, hk, _, htime, _, u, hu, hs⟩ := sample_before_max hS binds available hw
+    ((mem_stamps e₀).1 (stamps.min'_mem _)) hfirst (hd.trans horizon)
+    (fun hf => honest (r.2.point.faultyAt_mono hd hf))
+    (fun t hw' ht => awake t hw' (ht.trans hd))
+  refine ⟨P, ⟨e, held⟩, binds, u, (hu.trans_lt htime).trans_le (hd.trans beforeTimeout), ?_⟩
+  rw [← envelopePayload_eq, ← payloadId_of_binds binds]
+  exact samplePre k hk (htime.trans_le (hd.trans beforeCall)) u hs
+
+/-- If every FULL ancestor has an old binding envelope with enough time left to
+sample, the outage cast extends the protected refined node. -/
+theorem outage_cast_extends_of_service {avail : PayloadId → Time → Prop} (hS : ServiceR r avail)
+    {y : V} {j : Nat} {use : LogEntry (Family.params (Reads.atCut r y j))}
+    {Φ : Frame (Fintype.card V)} {a : Node} {self : Fin (Fintype.card V)} {T w : Time}
+    {em : AC.Em (Family.params (Reads.atCut r y j))} {v : HeadVote (Fintype.card V)}
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) Φ.tree)
+    (hF : Φ.F ∈ Φ.tree) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
+    (hwalk : Extends Φ a (AC.walk (Family.params (Reads.atCut r y j)) use.acPre Φ
+      (evtTime r j) false).2.1)
+    (hw : 0 ≤ w)
+    (hPrefix : ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ a → ∃ P e,
+      P.Binds B id ∧ avail (payloadId B) T ∧ (P, e) ∈ use.acPre.envelopes ∧
+      (P, e) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes ∧
+      let d := max (max T w) e + r.1.ΔAC
+      let sp := Family.params (Reads.atCut r y j)
+      d ≤ r.2.horizon ∧ r.2.point.HonestAt y d ∧ r.2.point.AwakeOnClosed y w d ∧
+      d ≤ evtTime r j ∧ d ≤ sp.ts (sp.slot (evtTime r j)) + sp.Δ)
+    (samplePre : ∀ k ≤ r.2.events.length, r.2.cutTime k < evtTime r j → ∀ p u,
+      (p, u) ∈ Reads.samples (Reads.atCut r y k).node.ac → (p, u) ∈ use.acPre.observations)
+    (he : em ∈ (AC.tryHead (Family.params (Reads.atCut r y j)) use.acPre Φ (evtTime r j) self).2)
+    (hv : em.msg = .head v) : Extends Φ a v.target := by
+  refine AC.tryHead_extends_of_full_prefix_ready hTree hRoot hF hFa hwalk ?_ he hv
+  intro B hB ha
+  obtain ⟨P, e, hb, hav, he', hf, hH, hh, haw, hc, ht⟩ := hPrefix B hB ha
+  exact oldEnvelope_ready_of_service hS hb hav hw he' hf hH hh haw hc ht
+    fun k hk ht u => samplePre k hk ht _ u
 
 end Consensus.EpbsGoldilocks
 
