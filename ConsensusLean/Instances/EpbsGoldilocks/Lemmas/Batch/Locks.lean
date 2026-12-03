@@ -384,6 +384,22 @@ theorem regular_confirms (hTree : Φ.tree.Finite)
           exact Or.inr ⟨rfl, (Confirmation.deepest_spec hz).1.1.2.2.1⟩
     · exact Or.inl hl
 
+/-- A fast lock written at most two slots back is unexpired at the current slot. -/
+theorem slot_le_fastExpiry {s : Nat} (hs : sp.slot t ≤ s + 2) :
+    sp.slot t ≤ fastExpiry sp A Φ t s := by
+  unfold fastExpiry
+  dsimp only
+  have hk := sp.two_le_k
+  apply le_min (by omega)
+  cases hm : (((live sp A Φ t).filter fun l => l.fast && l.slot < s).map Lock.expiry).max? with
+  | none => simpa using hs
+  | some m =>
+    simp only [Option.elim_some]
+    obtain ⟨l, hl, rfl⟩ := List.mem_map.mp (List.max?_mem hm)
+    obtain ⟨l₀, -, he, -, -, -, hx, -⟩ := mem_live (List.mem_filter.mp hl).1
+    rw [hx]
+    omega
+
 end AC
 
 end Consensus.EpbsGoldilocks

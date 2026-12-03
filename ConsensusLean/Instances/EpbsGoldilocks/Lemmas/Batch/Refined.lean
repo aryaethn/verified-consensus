@@ -92,6 +92,24 @@ theorem extends_total {n : Nat} {Φ : Frame n}
     (fun h => Or.inl (Relation.reflTransGen_swap.mp h))
 
 
+/-- **Refined ancestry moves to a later frame.** The later tree holds the start, shares roots
+with the earlier tree only on equal blocks, and contains every earlier child of its blocks. -/
+theorem extends_transport {n : Nat} {Φ Ψ : Frame n}
+    (hSame : ∀ B ∈ Φ.tree, ∀ C ∈ Ψ.tree, B.root = C.root → B = C)
+    (hClosed : ∀ B ∈ Ψ.tree, ∀ C ∈ Φ.tree, C.parent = some B.root → C ∈ Ψ.tree)
+    {x y : Node} (hx : ∃ X ∈ Ψ.tree, X.root = x.root) (h : Extends Φ x y) :
+    Extends Ψ x y ∧ ∃ Y ∈ Ψ.tree, Y.root = y.root := by
+  induction h with
+  | refl => exact ⟨.refl, hx⟩
+  | tail _ he ih =>
+    obtain ⟨ih, A, hA, hAr⟩ := ih
+    obtain ⟨B, hB, hBr, he⟩ := he
+    obtain rfl := hSame B hB A hA (hBr.trans hAr.symm)
+    rcases he with he | ⟨hp, C, hC, hCr, hbind⟩
+    · exact ⟨ih.tail ⟨B, hA, hBr, Or.inl he⟩, B, hA, he.2.1.symm⟩
+    · have hC' := hClosed B hA C hC hbind.1
+      exact ⟨ih.tail ⟨B, hA, hBr, Or.inr ⟨hp, C, hC', hCr, hbind⟩⟩, C, hC', hCr⟩
+
 namespace Confirmation
 
 variable {n : Nat} {Φ : Frame n}
