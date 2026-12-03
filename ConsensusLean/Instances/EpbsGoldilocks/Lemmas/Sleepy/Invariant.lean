@@ -1,0 +1,92 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
+
+/-! # The ePBS Sleepy invariant at engine cuts
+
+Confirmation witnesses keep the tally's slot and refined node. The same engine event can
+make more than one AC call, and a regular result can be vetoed without ceasing to be an event. -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+  {r : (epbsSystem ep V).Run}
+
+/-- Like `ConfirmedEvent`, but retaining the slot of the HEAD batch read by the selection. -/
+def SlottedConfirmation (r : (epbsSystem ep V).Run) (y : V) (i p s : Nat) (x : Node) : Prop :=
+  ∃ e, (eventLog r y i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
+    ((∃ q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length),
+      q.kind = .regular ∧ q.slot = s ∧ Confirmation.getConfirmation q.frame q.slot q.heads = some x) ∨
+    let sp := Family.params (Reads.atCut r y i)
+    let t := evtTime r i
+    let Φ := eraseFrame ℓ.frame
+    s = sp.slot t ∧ ∃ U, OptimisticInput e ℓ t U ∧ Confirmation.optimisticSelect sp Φ t
+      (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some x)
+
+theorem confirmedEvent_iff_exists_slot {y : V} {i p : Nat} {x : Node} :
+    ConfirmedEvent r y i p x ↔ ∃ s, SlottedConfirmation r y i p s x := by
+  constructor
+  · rintro ⟨e, he, ℓ, hℓ, h | h⟩
+    · obtain ⟨q, hq, hk, hs⟩ := h
+      exact ⟨q.slot, e, he, ℓ, hℓ, Or.inl ⟨q, hq, hk, rfl, hs⟩⟩
+    · exact ⟨_, e, he, ℓ, hℓ, Or.inr ⟨rfl, h⟩⟩
+  · rintro ⟨_, e, he, ℓ, hℓ, h | h⟩
+    · obtain ⟨q, hq, hk, _, hs⟩ := h
+      exact ⟨e, he, ℓ, hℓ, Or.inl ⟨q, hq, hk, hs⟩⟩
+    · exact ⟨e, he, ℓ, hℓ, Or.inr h.2⟩
+
+theorem SlottedConfirmation.event_lt_length {y : V} {i p s : Nat} {x : Node}
+    (h : SlottedConfirmation r y i p s x) : i < r.2.events.length := by
+  obtain ⟨_, he, _, _, _⟩ := h
+  by_contra! hi
+  simp [eventLog, List.getElem?_eq_none hi] at he
+
+/-- A bound on the labels of the honest confirmation events before the cut. The bound is
+exclusive, so label zero supplies the empty seed of slot induction. -/
+def EventsBelow (r : (epbsSystem ep V).Run) (i s : Nat) (x : Node) : Prop :=
+  ∃ y j p k, j < i ∧ k < s ∧ r.2.point.HonestAt y (evtTime r j) ∧
+    SlottedConfirmation r y j p k x
+
+theorem eventWithin_iff_exists_eventsBelow {i : Nat} {x : Node} :
+    EventWithin r i x ↔ ∃ s, EventsBelow r i s x := by
+  constructor
+  · rintro ⟨y, j, p, hj, hy, hx⟩
+    obtain ⟨k, hk⟩ := confirmedEvent_iff_exists_slot.mp hx
+    exact ⟨k + 1, y, j, p, k, hj, Nat.lt_succ_self k, hy, hk⟩
+  · rintro ⟨_, y, j, p, k, hj, _, hy, hx⟩
+    exact ⟨y, j, p, hj, hy, confirmedEvent_iff_exists_slot.mpr ⟨k, hx⟩⟩
+
+theorem EventsBelow.mono {i j s t : Nat} {x : Node} (h : EventsBelow r i s x)
+    (hij : i ≤ j) (hst : s ≤ t) : EventsBelow r j t x := by
+  obtain ⟨y, k, p, l, hk, hl, hy, hx⟩ := h
+  exact ⟨y, k, p, l, hk.trans_le hij, hl.trans_le hst, hy, hx⟩
+
+theorem eventsBelow_zero {i : Nat} {x : Node} : ¬ EventsBelow r i 0 x := by
+  rintro ⟨_, _, _, k, _, hk, _, _⟩
+  exact Nat.not_lt_zero k hk
+
+theorem compatible_of_eventsBelow {i : Nat}
+    (h : ∀ s x y, EventsBelow r i s x → EventsBelow r i s y → CompatibleNodes r x y)
+    {x y : Node} (hx : EventWithin r i x) (hy : EventWithin r i y) : CompatibleNodes r x y := by
+  obtain ⟨s, hs⟩ := eventWithin_iff_exists_eventsBelow.mp hx
+  obtain ⟨t, ht⟩ := eventWithin_iff_exists_eventsBelow.mp hy
+  exact h (max s t) x y (hs.mono le_rfl (le_max_left _ _)) (ht.mono le_rfl (le_max_right _ _))
+
+theorem RunExtends.trans {a b c : Node} (hab : RunExtends r a b) (hbc : RunExtends r b c) :
+    RunExtends r a c := by
+  obtain ⟨B, hB, hab⟩ := hab
+  obtain ⟨_, _, hbc⟩ := hbc
+  -- Refined edges depend on the honest tree, not the frame's final or viable heads.
+  exact ⟨B, hB, hab.trans hbc⟩
+
+/-- The two consequences of the Sleepy invariant used by the row reductions. -/
+structure SleepyInvariant (r : (epbsSystem ep V).Run) : Prop where
+  eventSafety : ∀ i x y, i ≤ r.2.events.length →
+    EventWithin r i x → EventWithin r i y → CompatibleNodes r x y
+  extension : ∀ y i j, i ≤ j → ReadyCut r y i → ReadyCut r y j →
+    RunExtends r (confirmedReadAtCut r y i) (confirmedReadAtCut r y j)
+
+end Consensus.EpbsGoldilocks
+
+end
