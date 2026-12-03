@@ -19,15 +19,13 @@ open Goldilocks (Store)
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
   {r : (epbsSystem ep V).Run} {g : Time} {y : V} {i p : Nat}
 
-local notation "Σ" => fgBeforeCall r y i p
-local notation "H₀" => resetHeight r g
-
 /-- A line already below a held, viable descendant is either finalized or in
 the pre-call viable tree. Ancestry and viability here are store-local. -/
-theorem finalized_or_viable_of_held_line {genesis : Header (Fintype.card V)}
-    {B W : Beacon (Fintype.card V)} (hr : Σ.Reachable genesis) (hB : B ∈ Σ.tree)
-    (hW : W ∈ Σ.tree) (hBW : Σ.Anc B W) (hFW : Σ.Anc Σ.F W) (hv : Σ.IsViable W) :
-    Σ.Anc B Σ.F ∨ B ∈ Σ.toFrame.viableTree Σ.toFrame.tree := by
+theorem finalized_or_viable_of_held_line {P : Goldilocks.Params} {ACP : Type} {genesis : ACP}
+    {fg : Store P ACP} {B W : Goldilocks.NodeBlock P ACP}
+    (hr : fg.Reachable genesis) (hB : B ∈ fg.tree)
+    (hW : W ∈ fg.tree) (hBW : fg.Anc B W) (hFW : fg.Anc fg.F W) (hv : fg.IsViable W) :
+    fg.Anc B fg.F ∨ B ∈ fg.toFrame.viableTree fg.toFrame.tree := by
   rcases hBW.total (Store.accepted_tree _ _ _ _ hr).2.1 hFW with hBF | hFB
   · exact Or.inl hBF
   · exact Or.inr ⟨⟨hB, hFB⟩, Goldilocks.Anc.restrict .refl hFB,
@@ -36,12 +34,15 @@ theorem finalized_or_viable_of_held_line {genesis : Header (Fintype.card V)}
 /-- Supply the finalized-or-viable line from the no-rise reset bounds at the
 actual consuming cut. The held high block `W` can be the line block itself. -/
 theorem finalized_or_viable_of_crossed_entries {genesis : Header (Fintype.card V)}
-    {B W : Beacon (Fintype.card V)} (hr : Σ.Reachable genesis) (hB : B ∈ Σ.tree)
-    (hW : W ∈ Σ.tree) (hBW : Σ.Anc B W) (hhigh : H₀ < (Σ.σ W.root).h)
-    (hlow : Σ.hj ≤ H₀ → Σ.Anc Σ.F W)
-    (hcross : ∀ E ∈ Σ.tree, ∀ C, (Σ.σ E.root).Th = E.root → H₀ < (Σ.σ E.root).h →
-      Σ.Anc E C → (Σ.σ E.root).h < (Σ.σ C.root).h → Σ.Anc E W) :
-    Σ.Anc B Σ.F ∨ B ∈ Σ.toFrame.viableTree Σ.toFrame.tree := by
+    {B W : Beacon (Fintype.card V)} :
+    let fg := fgBeforeCall r y i p
+    let resetH := resetHeight r g
+    fg.Reachable genesis → B ∈ fg.tree → W ∈ fg.tree → fg.Anc B W → resetH < (fg.σ W.root).h →
+    (fg.hj ≤ resetH → fg.Anc fg.F W) →
+    (∀ E ∈ fg.tree, ∀ C, (fg.σ E.root).Th = E.root → resetH < (fg.σ E.root).h →
+      fg.Anc E C → (fg.σ E.root).h < (fg.σ C.root).h → fg.Anc E W) →
+    fg.Anc B fg.F ∨ B ∈ fg.toFrame.viableTree fg.toFrame.tree := by
+  intro fg resetH hr hB hW hBW hhigh hlow hcross
   exact finalized_or_viable_of_held_line hr hB hW hBW
     (reset_finalized_anc_of_crossed_entries hr hlow hcross)
     (reset_viable_of_crossed_entries hr hW hhigh hcross)

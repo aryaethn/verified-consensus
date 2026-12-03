@@ -30,15 +30,15 @@ private theorem slotStart_add (s k : Nat) :
 The latter uses the chosen report and pays one AC delay after its event. -/
 theorem heal_after_reset_of_transfers (hv : (epbsSystem ep V).Valid r)
     (proposalHeld : ∀ i B, HonestProposal r i B → evtTime r i ≤ z →
-      B ∈ (Reads.atCut r (r.2.key B.proposer) (i+1)).node.fg.tree)
+      B ∈ (Reads.atCut r (r.2.key B.proposer) (i + 1)).node.fg.tree)
     (nextParent : ∀ i j B C, HonestProposal r i B → HonestProposal r j C → u ≤ B.slot →
       C.slot = B.slot + 1 → slotStart r C.slot ≤ z →
       ∃ P ∈ HonestBlocks r, C.parent = some P.root ∧ Anc (HonestBlocks r) B P)
     (openingReport : ∀ i B, HonestProposal r i B → u ≤ B.slot →
-      slotStart r B.slot + 6*r.1.ΔAC ≤ z →
+      slotStart r B.slot + 6 * r.1.ΔAC ≤ z →
       ∃ y j p Φ E R, ReportEntry r y j p Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
         r.2.point.HonestAt y (evtTime r j) ∧ slotStart r B.slot ≤ evtTime r j ∧
-        evtTime r j ≤ slotStart r B.slot + 6*r.1.ΔAC ∧ Anc (HonestBlocks r) B R ∧
+        evtTime r j ≤ slotStart r B.slot + 6 * r.1.ΔAC ∧ Anc (HonestBlocks r) B R ∧
         ∀ k C, HonestProposal r k C → evtTime r k ≤ z →
           evtTime r j + r.1.ΔAC ≤ evtTime r k →
           ∃ P ∈ HonestBlocks r, C.parent = some P.root ∧ Anc (HonestBlocks r) R P) :
@@ -60,7 +60,7 @@ theorem heal_after_reset_of_transfers (hv : (epbsSystem ep V).Valid r)
     rw [Int.mul_comm (4 * r.1.ΔAC) 2, ← Int.mul_assoc]
     rfl
   rw [htwo] at hnext
-  have hBz : slotStart r B.slot + 6*r.1.ΔAC ≤ z := by linarith only [hnext, hCslot, hΔ]
+  have hBz : slotStart r B.slot + 6 * r.1.ΔAC ≤ z := by linarith only [hnext, hCslot, hΔ]
   obtain ⟨_, k, _, _, _, _, _, _, _, _, _, ht, hBR, reportParent⟩ := openingReport i B hB hu hBz
   obtain ⟨P, hP, hp, hRP⟩ := reportParent j C hC hCz'
     (by linarith only [ht, hnext, hCtime, hΔ])
