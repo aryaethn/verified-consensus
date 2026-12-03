@@ -43,6 +43,9 @@ structure Tally (n : Nat) where
   time : Time
   slot : Nat
   heads : Declaration n Node
+  /-- Only the status (previous-slot) view is recorded
+  (for a voter, counted from the local PTC pool using the unique proposal's FULL binding, if any).
+  -/
   ptc : Option (PtcCount n)
   emittedHead : Option (HeadVote n) := none
   walkDomain : Option (Node × (Node → Prop)) := none
