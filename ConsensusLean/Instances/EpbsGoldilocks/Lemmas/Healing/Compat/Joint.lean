@@ -64,6 +64,10 @@ def RootsComparable (r : (epbsSystem ep V).Run) (ρ₁ ρ₂ : Nat) : Prop :=
   ∀ X ∈ HeldBlocks r, X.root = ρ₁ → ∀ Y ∈ HeldBlocks r, Y.root = ρ₂ →
     Goldilocks.Anc (HeldBlocks r) X Y ∨ Goldilocks.Anc (HeldBlocks r) Y X
 
+theorem rootsComparable_iff {r : (epbsSystem ep V).Run} {ρ₁ ρ₂ : Nat} :
+    RootsComparable r ρ₁ ρ₂ ↔ ∀ X ∈ HeldBlocks r, X.root = ρ₁ → ∀ Y ∈ HeldBlocks r, Y.root = ρ₂ →
+      Goldilocks.Anc (HeldBlocks r) X Y ∨ Goldilocks.Anc (HeldBlocks r) Y X := Iff.rfl
+
 /-! ### Named inputs
 
 They are stated over a family `Q l n` of fast locks, read "`l` is a fast lock that an honest node
@@ -80,11 +84,19 @@ def CountedBefore (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop
   ∀ l n, Q l n → ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧
     BallotAbove r l.target.root a
 
+theorem countedBefore_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop} :
+    CountedBefore r Q ↔ ∀ l n, Q l n → ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧
+      BallotAbove r l.target.root a := Iff.rfl
+
 /-- **Named input: fast locks of one slot are comparable** (stock
 Goldilocks/Lemmas/AC/Steps/Compatible/Same.lean). -/
 def SameSlotComparable (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop :=
   ∀ l₁ n₁ l₂ n₂, Q l₁ n₁ → Q l₂ n₂ → l₁.slot = l₂.slot →
     RootsComparable r l₁.target.root l₂.target.root
+
+theorem sameSlotComparable_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop} :
+    SameSlotComparable r Q ↔ ∀ l₁ n₁ l₂ n₂, Q l₁ n₁ → Q l₂ n₂ → l₁.slot = l₂.slot →
+      RootsComparable r l₁.target.root l₂.target.root := Iff.rfl
 
 /-- **Named input: an honest FG attestation above height `H` is sourced by a fast lock** held by
 the end of its event. Its target is the entry ancestor of the `toFG` source
