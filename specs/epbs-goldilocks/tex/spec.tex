@@ -25,12 +25,11 @@ by its proposer, even if its payload is already sampled. Only inherited FULL
 requires a sample strictly before the HEAD deadline; at timeout retreat before
 an unresolved FULL ancestor. An observation at the deadline may still serve PTC.
 Before $t_s+\Delta$, prepare only if $s>0$, the unlocked walk selects a slot-$s$ beacon,
-every inherited FULL on its path meets the sampling requirement above, and every HEAD name
-of the unique admitted slot-$s$ proposal can be counted. Uniqueness is tested on receipt:
-two distinct contents signed by the slot's proposer disable both declaration merging and
-waiting, even if a missing dependency keeps the second proposal pending. Repeated copies
-of the same signed content do not disable either. At the deadline omit names
-that still cannot be counted. Missing target dependencies withhold support, not participation.
+and every inherited FULL on its path meets the sampling requirement above. Omit HEAD names
+that cannot be counted; they do not delay the vote. Uniqueness is tested on receipt:
+two distinct contents signed by the slot's proposer disable declaration merging even if a
+missing dependency keeps the second proposal pending. Repeated copies of the same signed
+content do not disable merging. Missing target dependencies withhold support, not participation.
 In the frozen voter domain a FULL step needs both the block and
 the envelope before the freeze, unless bound by a current proposal.
 For the immediately preceding slot's block, the voter's own matching sample must
