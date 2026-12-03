@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.ChainRows
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window
@@ -794,6 +795,29 @@ theorem isCall_of_log_index {y i p} (hp : p < (eventLog r y i).length) : IsCall 
 theorem accepted_mem_post {y i B} (h : AcceptAt r y i B) :
     B ∈ (Reads.atCut r y (i + 1)).node.fg.tree :=
   ((ShareFrame.event (r := r) y i).tree B).mpr (Or.inr h.2)
+
+open Goldilocks in
+/-- At an accepting event, the actual child inherits a high parent or crosses a mature
+parent's height with a quorum carried by the child and its parent chain. -/
+theorem accepted_height_of_parent_or_rows {y i B Pr H} (ha : AcceptAt r y i B)
+    (hpar : B.parent = some Pr.root) :
+    let st := (Reads.atCut r y (i + 1)).node.fg
+    let gp := (params (Reads.atCut r y (i + 1))).toParams.fg
+    Pr ∈ st.tree →
+    (H + 2 ≤ (st.σ Pr.root).h ∨
+      (H + 1 ≤ (st.σ Pr.root).h ∧ (st.σ Pr.root).ThSlot + gp.δt ≤ B.slot ∧
+        ∃ S : Finset (Fin (Fintype.card V)), gp.q ≤ S.card ∧
+          ∀ v ∈ S, ∃ a : FG.Att (Fintype.card V), a.val = v ∧ a.h = (st.σ Pr.root).h ∧
+            a.T = (st.σ Pr.root).Th ∧ (a ∈ B.fgPayload ∨ st.OnChain Pr a))) →
+    H + 2 ≤ (st.σ B.root).h := by
+  intro st gp hPr hheight
+  have hr := reachable_atCut (r := r) y (i + 1)
+  have hB := accepted_mem_post ha
+  rcases hheight with hhigh | ⟨hlow, hmature, S, hS, hrows⟩
+  · exact hhigh.trans (Healing.h_le_of_store_anc hr (.single ⟨hPr, hB, hpar⟩))
+  · have hc := ProtocolBlocks.cross_of_rows hr hB hPr hpar S hS hrows hmature
+    change (st.σ B.root).h = (st.σ Pr.root).h + 1 at hc
+    omega
 
 theorem held_atCut_source (y : V) (i : Nat) {B}
     (hB : B ∈ (Reads.atCut r y i).node.fg.tree) :
