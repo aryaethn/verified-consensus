@@ -59,7 +59,14 @@ a proof obligation. The voter is honest at the cast; the proposer is honest thro
 
 On every cast voter opponents are a subset of proposer opponents; before the deadline the
 ballot targets the honest proposal itself at PENDING. At the deadline opponents coincide.
-Only the status comparison uses samples: compare the walk inputs, with every earlier FULL
+Only the status comparison uses samples. The proposer's input is its AC state just before
+the proposal event: walk-equivalent to the input the proposal actually read. At a positive
+slot boundary the clock only refreshes the transaction input, which neither the walk nor the
+split reads; the scheduled AC tick is neither its +Δ nor its +2Δ duty; and recording the
+outbox carried into that tick is walk-neutral (there are no slot-(s+1) ballots yet, so it
+causes no optimism and no emission). So the PTC and readiness premises speak about the
+proposer's own pools. The voter's input stays universal.
+Compare the walk inputs, with every earlier FULL
 in the proposer's domain ready at the voter and two-way readiness on the earlier tree.
 At the split compared, require agreement on both status children and, for an older split,
 the parent-viability waiver. Discharging two-way readiness on Healthy runs remains open. -/
@@ -86,7 +93,8 @@ def ProposerVotersAgree : Prop := ∀ (r : (epbsSystem ep V).Run),
       opponents qp.frame C.acPayload.heads ⟨B.root,.pending⟩) ∧
     (∀ ap dp ay dy, qp.walkDomain = some (ap, dp) → qy.walkDomain = some (ay, dy) →
       let sp := Family.params (Reads.atCut r p i)
-      ∀ P Y, WalkInput sp qp true P → WalkInput sp qy false Y →
+      let P := eraseState (Reads.atCut r p i).node.ac
+      ∀ Y, WalkInput sp qp true P → WalkInput sp qy false Y →
       AC.uniqueProposal sp Y qy.frame (s+1) C →
       (∀ w u, (w,u) ∈ Y.ptc → w.slot = s → u < Goldilocks.AC.freeze sp (s+1) →
         P.ptc.counts w) →
