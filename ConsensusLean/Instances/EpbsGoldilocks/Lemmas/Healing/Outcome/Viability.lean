@@ -31,18 +31,20 @@ theorem finalized_or_viable_of_held_line {P : Goldilocks.Params} {ACP : Type} {g
   · exact Or.inr ⟨⟨hB, hFB⟩, Goldilocks.Anc.restrict .refl hFB,
       W, ⟨hW, hFW⟩, ⟨hW, hFW, hv⟩, Goldilocks.Anc.restrict hFB hBW⟩
 
-/-- Supply the finalized-or-viable line from the no-rise reset bounds at the
-actual consuming cut. The held high block `W` can be the line block itself. -/
+/-- Supply the finalized-or-viable line at the actual consuming cut. The held
+descendant on this line can be `B` itself; a bound on `fg.hmax` alone is not enough. -/
 theorem finalized_or_viable_of_crossed_entries {genesis : Header (Fintype.card V)}
     {B W : Beacon (Fintype.card V)} :
     let fg := fgBeforeCall r y i p
     let resetH := resetHeight r g
-    fg.Reachable genesis → B ∈ fg.tree → W ∈ fg.tree → fg.Anc B W → resetH < (fg.σ W.root).h →
+    fg.Reachable genesis → B ∈ fg.tree →
+    (heldDescendantAboveReset : W ∈ fg.tree ∧ fg.Anc B W ∧ resetH < (fg.σ W.root).h) →
     (fg.hj ≤ resetH → fg.Anc fg.F W) →
     (∀ E ∈ fg.tree, ∀ C, (fg.σ E.root).Th = E.root → resetH < (fg.σ E.root).h →
       fg.Anc E C → (fg.σ E.root).h < (fg.σ C.root).h → fg.Anc E W) →
     fg.Anc B fg.F ∨ B ∈ fg.toFrame.viableTree fg.toFrame.tree := by
-  intro fg resetH hr hB hW hBW hhigh hlow hcross
+  intro fg resetH hr hB heldDescendantAboveReset hlow hcross
+  obtain ⟨hW, hBW, hhigh⟩ := heldDescendantAboveReset
   exact finalized_or_viable_of_held_line hr hB hW hBW
     (reset_finalized_anc_of_crossed_entries hr hlow hcross)
     (reset_viable_of_crossed_entries hr hW hhigh hcross)
