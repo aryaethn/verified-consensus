@@ -691,11 +691,106 @@ prefixes = ["ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable",
             "ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Invariants",
             "ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Live",
             "ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Quorum",
+            "ConsensusLean.ProtocolBlocks.Lemmas.FGChain.QuorumMargin",
             "ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Transition"]
 sorry = false
 allow = ["Core", "Init", "Instances.Goldilocks.Milestones.Spec.Common",
          "Instances.Goldilocks.Milestones.Spec.FG", "Instances.Goldilocks.Spec.Common",
          "Instances.Goldilocks.Spec.FG", "ProtocolBlocks.Milestones.Statements.FG", "Spec", "ToMathlib"]
+
+[[layer]]
+name = "ProtocolBlocks.Lemmas.Schedule"
+prefixes = ["ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule",
+            "ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.DrainTime",
+            "ConsensusLean.ProtocolBlocks.Lemmas.Outage.CoverLabel",
+            "ConsensusLean.ProtocolBlocks.Lemmas.Outage.GateSlot",
+            "ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window"]
+sorry = false
+allow = ["Core", "Init", "Instances.Goldilocks.Milestones.Spec.AC", "Instances.Goldilocks.Milestones.Spec.Common",
+         "Instances.Goldilocks.Milestones.Spec.Frame", "Instances.Goldilocks.Milestones.Spec.GoldilocksAC",
+         "Instances.Goldilocks.Milestones.Spec.Trace", "Instances.Goldilocks.Milestones.Spec.WriteModes",
+         "Instances.Goldilocks.Milestones.Statements.AC", "Instances.Goldilocks.Spec.AC",
+         "Instances.Goldilocks.Spec.Common", "Instances.Goldilocks.Spec.Frame",
+         "Instances.Goldilocks.Spec.GoldilocksAC", "Lemmas", "Spec", "Statements", "ToMathlib"]
+
+[[layer]]
+name = "ProtocolBlocks.Lemmas.HealingFG"
+prefixes = ["ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG"]
+sorry = false
+allow = ["Core", "Init", "Instances.Goldilocks.Milestones.Spec.AC", "Instances.Goldilocks.Milestones.Spec.Common",
+         "Instances.Goldilocks.Milestones.Spec.FG", "Instances.Goldilocks.Milestones.Spec.FGStore",
+         "Instances.Goldilocks.Milestones.Spec.Frame", "Instances.Goldilocks.Milestones.Spec.GoldilocksAC",
+         "Instances.Goldilocks.Milestones.Spec.Node", "Instances.Goldilocks.Milestones.Spec.Run",
+         "Instances.Goldilocks.Milestones.Spec.Trace", "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
+         "Instances.Goldilocks.Milestones.Spec.WriteModes", "Instances.Goldilocks.Milestones.Statements.AC",
+         "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun", "Instances.Goldilocks.Spec.AC",
+         "Instances.Goldilocks.Spec.Common", "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.GoldilocksAC",
+         "Instances.Goldilocks.Spec.Node", "Instances.Goldilocks.Spec.Run", "Lemmas",
+         "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.FGChain", "ProtocolBlocks.Lemmas.FGStore",
+         "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Milestones.Statements.ComposeAnyAC",
+         "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore", "Spec",
+         "Statements", "ToMathlib"]
+
+[[layer]]
+name = "ProtocolBlocks.Lemmas.Arithmetic"
+prefixes = ["ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.CoefficientAdapters",
+            "ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.HonestNonempty",
+            "ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.ProposerGap",
+            "ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.ReadyDuration",
+            "ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.ReleaseGap",
+            "ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.FinalHealHorizon",
+            "ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowPlacement"]
+sorry = false
+allow = ["Core", "Init", "Lemmas", "Spec", "Statements", "ToMathlib"]
+
+[[layer]]
+name = "ProtocolBlocks.Lemmas.FinalWindow.Store"
+prefixes = ["ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.FinPair",
+            "ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchors",
+            "ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowEntry",
+            "ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute",
+            "ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.DrainedAnchorSlot"]
+sorry = false
+allow = ["Core", "Init", "Instances.Goldilocks.Milestones.Spec.Common", "Instances.Goldilocks.Milestones.Spec.FG",
+         "Instances.Goldilocks.Milestones.Spec.FGStore", "Instances.Goldilocks.Milestones.Spec.Frame",
+         "Instances.Goldilocks.Milestones.Spec.Trace", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.FGStore", "Instances.Goldilocks.Spec.Frame",
+         "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.FGChain", "ProtocolBlocks.Lemmas.FGStore",
+         "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore", "Spec",
+         "ToMathlib", "Instances.Goldilocks.Milestones.Spec.AC",
+         "Instances.Goldilocks.Milestones.Spec.GoldilocksAC", "Instances.Goldilocks.Milestones.Spec.Node",
+         "Instances.Goldilocks.Milestones.Spec.Run", "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
+         "Instances.Goldilocks.Milestones.Spec.WriteModes", "Instances.Goldilocks.Milestones.Statements.AC",
+         "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun", "Instances.Goldilocks.Spec.AC",
+         "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "Instances.Goldilocks.Spec.Run", "Lemmas", "ProtocolBlocks.Lemmas.HealingFG",
+         "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Milestones.Statements.ComposeAnyAC", "Statements"]
+
+[[layer]]
+name = "ProtocolBlocks.Lemmas.RunArithmetic"
+prefixes = ["ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.CommitteeFaults",
+            "ConsensusLean.ProtocolBlocks.Lemmas.Arithmetic.HealingGrid",
+            "ConsensusLean.ProtocolBlocks.Lemmas.Outage.Population",
+            "ConsensusLean.ProtocolBlocks.Lemmas.Outage.RetainedCount",
+            "ConsensusLean.ProtocolBlocks.Lemmas.Outage.PopulationCounts"]
+sorry = false
+allow = ["Core", "Init", "Lemmas", "Spec", "Statements", "ToMathlib", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "Instances.Goldilocks.Spec.Run", "Instances.Goldilocks.Milestones.Spec.Common",
+         "Instances.Goldilocks.Milestones.Spec.FG", "Instances.Goldilocks.Milestones.Spec.Frame",
+         "Instances.Goldilocks.Milestones.Spec.Trace", "Instances.Goldilocks.Milestones.Spec.FGStore",
+         "Instances.Goldilocks.Milestones.Spec.AC", "Instances.Goldilocks.Milestones.Spec.GoldilocksAC",
+         "Instances.Goldilocks.Milestones.Spec.Node", "Instances.Goldilocks.Milestones.Spec.Run",
+         "Instances.Goldilocks.Milestones.Spec.TraceUpTo", "Instances.Goldilocks.Milestones.Spec.WriteModes",
+         "Instances.Goldilocks.Milestones.Statements.AC", "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
+         "Instances.Goldilocks.Milestones.Statements.Generic",
+         "ProtocolBlocks.Milestones.Statements.ComposeAnyAC", "ProtocolBlocks.Milestones.Statements.FGStore",
+         "ProtocolBlocks.Lemmas.Schedule"]
 
 [[layer]]
 name = "ProtocolBlocks.Lemmas.FGStore"
@@ -1420,7 +1515,19 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
          "Instances.Goldilocks.Milestones.Spec.Frame", "Instances.Goldilocks.Milestones.Spec.Trace",
          "Statements", "Lemmas", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
          "Instances.EpbsGoldilocks.Milestones.Statements", "ProtocolBlocks.Lemmas.AC",
-         "ProtocolBlocks.Lemmas.Model.InjectGST"]
+         "ProtocolBlocks.Lemmas.Model.InjectGST",
+         "Instances.Goldilocks.Milestones.Spec.FG", "Instances.Goldilocks.Milestones.Spec.FGStore",
+         "Instances.Goldilocks.Milestones.Spec.GoldilocksAC", "Instances.Goldilocks.Milestones.Spec.Node",
+         "Instances.Goldilocks.Milestones.Spec.Run", "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
+         "Instances.Goldilocks.Milestones.Spec.WriteModes", "Instances.Goldilocks.Milestones.Statements.AC",
+         "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
+         "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Spec.Run",
+         "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.FGChain",
+         "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.FinalWindow.Store",
+         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
+         "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Milestones.Statements.ComposeAnyAC",
+         "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore"]
 about = "ePBS proof support: counts, merged split, status selection, available prefix, settlement, adequacy"
 
 # The adequacy service and head lemmas (Adequate.Retained, Adequate.Head): the ePBS lemmas and their closure;
@@ -1437,7 +1544,19 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
          "Instances.Goldilocks.Milestones.Spec.Frame", "Instances.Goldilocks.Milestones.Spec.Trace",
          "Statements", "Lemmas", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
          "Instances.EpbsGoldilocks.Milestones.Statements", "ProtocolBlocks.Lemmas.AC",
-         "ProtocolBlocks.Lemmas.Model.InjectGST", "Instances.EpbsGoldilocks.Lemmas"]
+         "ProtocolBlocks.Lemmas.Model.InjectGST", "Instances.EpbsGoldilocks.Lemmas",
+         "Instances.Goldilocks.Milestones.Spec.FG", "Instances.Goldilocks.Milestones.Spec.FGStore",
+         "Instances.Goldilocks.Milestones.Spec.GoldilocksAC", "Instances.Goldilocks.Milestones.Spec.Node",
+         "Instances.Goldilocks.Milestones.Spec.Run", "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
+         "Instances.Goldilocks.Milestones.Spec.WriteModes", "Instances.Goldilocks.Milestones.Statements.AC",
+         "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
+         "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Spec.Run",
+         "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.FGChain",
+         "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.FinalWindow.Store",
+         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
+         "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Milestones.Statements.ComposeAnyAC",
+         "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore"]
 about = "ePBS restricted adequacy: retained evidence and HEAD service"
 
 # Milestone Correct (G4(a) restricted adequacy and realizability; 2 of its 9 rows proved, so not in
@@ -1454,7 +1573,19 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
          "Statements", "Lemmas", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
          "Instances.EpbsGoldilocks.Milestones.Statements", "ProtocolBlocks.Lemmas.AC",
          "ProtocolBlocks.Lemmas.Model.InjectGST", "Instances.EpbsGoldilocks.Lemmas",
-         "Instances.EpbsGoldilocks.Lemmas.Adequate"]
+         "Instances.EpbsGoldilocks.Lemmas.Adequate",
+         "Instances.Goldilocks.Milestones.Spec.FG", "Instances.Goldilocks.Milestones.Spec.FGStore",
+         "Instances.Goldilocks.Milestones.Spec.GoldilocksAC", "Instances.Goldilocks.Milestones.Spec.Node",
+         "Instances.Goldilocks.Milestones.Spec.Run", "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
+         "Instances.Goldilocks.Milestones.Spec.WriteModes", "Instances.Goldilocks.Milestones.Statements.AC",
+         "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
+         "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Spec.Run",
+         "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.FGChain",
+         "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.FinalWindow.Store",
+         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
+         "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Milestones.Statements.ComposeAnyAC",
+         "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore"]
 about = "milestone: ePBS restricted adequacy and realizability (Correct.adequate, Correct.realizable)"
 
 [[layer]]
@@ -1488,7 +1619,11 @@ allow = ["Core", "Init", "Instances.EpbsGoldilocks.Spec",
          "Instances.Goldilocks.Milestones.Spec.TraceUpTo", "Instances.Goldilocks.Milestones.Spec.WriteModes",
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun", "Instances.Goldilocks.Spec.Run",
          "ProtocolBlocks.Lemmas.ComposeRun", "ProtocolBlocks.Lemmas.Growing",
-         "ProtocolBlocks.Lemmas.GrowingCompose"]
+         "ProtocolBlocks.Lemmas.GrowingCompose",
+         "Instances.Goldilocks.Milestones.Statements.AC", "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.Generic", "Lemmas", "ProtocolBlocks.Lemmas.Arithmetic",
+         "ProtocolBlocks.Lemmas.FinalWindow.Store", "ProtocolBlocks.Lemmas.HealingFG",
+         "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule", "Statements"]
 about = "ePBS AC requirements and specialization of the shared Compose/AnyAC milestone"
 
 [[layer]]
@@ -1508,7 +1643,15 @@ allow = ["Core", "Init", "Instances.EpbsGoldilocks.Spec", "Instances.Goldilocks.
          "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.Frame",
          "ProtocolBlocks.Milestones.Statements.ComposeAnyAC",
          "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore",
-         "ProtocolBlocks.Proofs.FGSafety", "ProtocolBlocks.Proofs.FGStore", "Spec", "ToMathlib"]
+         "ProtocolBlocks.Proofs.FGSafety", "ProtocolBlocks.Proofs.FGStore", "Spec", "ToMathlib",
+         "Instances.Goldilocks.Milestones.Spec.GoldilocksAC", "Instances.Goldilocks.Milestones.Spec.Run",
+         "Instances.Goldilocks.Milestones.Spec.TraceUpTo", "Instances.Goldilocks.Milestones.Spec.WriteModes",
+         "Instances.Goldilocks.Milestones.Statements.AC", "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
+         "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Spec.Run", "Lemmas",
+         "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.FinalWindow.Store",
+         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
+         "ProtocolBlocks.Lemmas.Schedule", "Statements"]
 about = "shared FG chain and store results specialized to the ePBS node"
 
 [[layer]]
@@ -1521,7 +1664,19 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
          "Instances.Goldilocks.Milestones.Spec.AC", "Instances.Goldilocks.Milestones.Spec.Common",
          "Instances.Goldilocks.Milestones.Spec.Frame", "Instances.Goldilocks.Milestones.Spec.Trace",
          "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas", "ProtocolBlocks.Lemmas.Model.InjectGST",
-         "ProtocolBlocks.Lemmas.AC"]
+         "ProtocolBlocks.Lemmas.AC",
+         "Instances.Goldilocks.Milestones.Spec.FG", "Instances.Goldilocks.Milestones.Spec.FGStore",
+         "Instances.Goldilocks.Milestones.Spec.GoldilocksAC", "Instances.Goldilocks.Milestones.Spec.Node",
+         "Instances.Goldilocks.Milestones.Spec.Run", "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
+         "Instances.Goldilocks.Milestones.Spec.WriteModes", "Instances.Goldilocks.Milestones.Statements.AC",
+         "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
+         "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Spec.Run",
+         "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.FGChain",
+         "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.FinalWindow.Store",
+         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
+         "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Milestones.Statements.ComposeAnyAC",
+         "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore"]
 about = "ePBS confirmed-prefix payload availability milestone"
 
 [[layer]]
@@ -1534,7 +1689,19 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
          "Instances.Goldilocks.Milestones.Spec.AC", "Instances.Goldilocks.Milestones.Spec.Common",
          "Instances.Goldilocks.Milestones.Spec.Frame", "Instances.Goldilocks.Milestones.Spec.Trace",
          "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas", "ProtocolBlocks.Lemmas.Model.InjectGST",
-         "ProtocolBlocks.Lemmas.AC"]
+         "ProtocolBlocks.Lemmas.AC",
+         "Instances.Goldilocks.Milestones.Spec.FG", "Instances.Goldilocks.Milestones.Spec.FGStore",
+         "Instances.Goldilocks.Milestones.Spec.GoldilocksAC", "Instances.Goldilocks.Milestones.Spec.Node",
+         "Instances.Goldilocks.Milestones.Spec.Run", "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
+         "Instances.Goldilocks.Milestones.Spec.WriteModes", "Instances.Goldilocks.Milestones.Statements.AC",
+         "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
+         "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Spec.Run",
+         "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.FGChain",
+         "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.FinalWindow.Store",
+         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
+         "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Milestones.Statements.ComposeAnyAC",
+         "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore"]
 about = "ePBS later-slot proposal availability milestone"
 
 [[layer]]
@@ -1547,7 +1714,19 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
          "Instances.Goldilocks.Milestones.Spec.AC", "Instances.Goldilocks.Milestones.Spec.Common",
          "Instances.Goldilocks.Milestones.Spec.Frame", "Instances.Goldilocks.Milestones.Spec.Trace",
          "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas", "ProtocolBlocks.Lemmas.Model.InjectGST",
-         "ProtocolBlocks.Lemmas.AC"]
+         "ProtocolBlocks.Lemmas.AC",
+         "Instances.Goldilocks.Milestones.Spec.FG", "Instances.Goldilocks.Milestones.Spec.FGStore",
+         "Instances.Goldilocks.Milestones.Spec.GoldilocksAC", "Instances.Goldilocks.Milestones.Spec.Node",
+         "Instances.Goldilocks.Milestones.Spec.Run", "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
+         "Instances.Goldilocks.Milestones.Spec.WriteModes", "Instances.Goldilocks.Milestones.Statements.AC",
+         "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
+         "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Spec.Run",
+         "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.FGChain",
+         "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.FinalWindow.Store",
+         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
+         "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Milestones.Statements.ComposeAnyAC",
+         "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore"]
 about = "ePBS next-slot proposal availability milestone"
 
 [[layer]]
@@ -1561,7 +1740,19 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
          "Instances.Goldilocks.Milestones.Spec.Frame", "Instances.Goldilocks.Milestones.Spec.Trace",
          "Statements", "Lemmas", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
          "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas", "ProtocolBlocks.Lemmas.Model.InjectGST",
-         "ProtocolBlocks.Lemmas.AC"]
+         "ProtocolBlocks.Lemmas.AC",
+         "Instances.Goldilocks.Milestones.Spec.FG", "Instances.Goldilocks.Milestones.Spec.FGStore",
+         "Instances.Goldilocks.Milestones.Spec.GoldilocksAC", "Instances.Goldilocks.Milestones.Spec.Node",
+         "Instances.Goldilocks.Milestones.Spec.Run", "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
+         "Instances.Goldilocks.Milestones.Spec.WriteModes", "Instances.Goldilocks.Milestones.Statements.AC",
+         "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
+         "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Spec.Run",
+         "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.FGChain",
+         "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.FinalWindow.Store",
+         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
+         "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Milestones.Statements.ComposeAnyAC",
+         "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore"]
 about = "ePBS Goldilocks milestone"
 
 [[layer]]
@@ -1575,7 +1766,19 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
          "Instances.Goldilocks.Milestones.Spec.Frame", "Instances.Goldilocks.Milestones.Spec.Trace",
          "Statements", "Lemmas", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
          "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas", "ProtocolBlocks.Lemmas.Model.InjectGST",
-         "ProtocolBlocks.Lemmas.AC"]
+         "ProtocolBlocks.Lemmas.AC",
+         "Instances.Goldilocks.Milestones.Spec.FG", "Instances.Goldilocks.Milestones.Spec.FGStore",
+         "Instances.Goldilocks.Milestones.Spec.GoldilocksAC", "Instances.Goldilocks.Milestones.Spec.Node",
+         "Instances.Goldilocks.Milestones.Spec.Run", "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
+         "Instances.Goldilocks.Milestones.Spec.WriteModes", "Instances.Goldilocks.Milestones.Statements.AC",
+         "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun",
+         "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Spec.Run",
+         "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.FGChain",
+         "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.FinalWindow.Store",
+         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
+         "ProtocolBlocks.Lemmas.Schedule", "ProtocolBlocks.Milestones.Statements.ComposeAnyAC",
+         "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore"]
 about = "ePBS Goldilocks milestone"
 
 [[layer]]
@@ -1669,7 +1872,10 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
          "ProtocolBlocks.Proofs.ComposeAnyAC", "Instances.Goldilocks.Milestones.Statements.FGStore",
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun", "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose", "Instances.EpbsGoldilocks.Lemmas.Adequate",
-         "Instances.EpbsGoldilocks.Proofs.Correct"]
+         "Instances.EpbsGoldilocks.Proofs.Correct",
+         "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.FinalWindow.Store",
+         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
+         "ProtocolBlocks.Lemmas.Schedule"]
 may_import_roots = true
 may_import_all = true
 about = "tests, review pins (ReviewAxioms, ReviewGuard) and the cited-name index"
@@ -1724,7 +1930,10 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
          "ProtocolBlocks.Proofs.ComposeAnyAC", "Instances.Goldilocks.Milestones.Statements.FGStore",
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun", "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose", "ProtocolBlocks.Lemmas.Model.InjectGST",
-         "Instances.EpbsGoldilocks.Lemmas.Adequate", "Instances.EpbsGoldilocks.Proofs.Correct", "Test"]
+         "Instances.EpbsGoldilocks.Lemmas.Adequate", "Instances.EpbsGoldilocks.Proofs.Correct", "Test",
+         "ProtocolBlocks.Lemmas.Arithmetic", "ProtocolBlocks.Lemmas.FinalWindow.Store",
+         "ProtocolBlocks.Lemmas.HealingFG", "ProtocolBlocks.Lemmas.RunArithmetic",
+         "ProtocolBlocks.Lemmas.Schedule"]
 may_import_roots = true
 may_import_all = true
 about = "witness runs too large for the default memory tier (scripts/check-witness.sh)"
