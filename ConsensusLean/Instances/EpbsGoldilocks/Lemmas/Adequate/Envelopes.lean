@@ -153,8 +153,11 @@ theorem receipts_ingest (L : Local ep p) (o : Wire.Object p.n)
         let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : W.node.ac.envelopes = L.node.ac.envelopes := onBlock_envelopes U B
         change Receipts L (if W.node.fg.blocks B.root = some B then _ else W)
-        by_cases hb : W.node.fg.blocks B.root = some B <;>
-          simp only [ite_eq_left hb, ite_eq_right hb] <;> exact .of_eq hw rfl
+        by_cases hb : W.node.fg.blocks B.root = some B
+        · rw [ite_eq_left hb]
+          exact .of_eq hw rfl
+        · rw [ite_eq_right hb]
+          exact .of_eq hw rfl
       · exact .of_eq rfl rfl
     next => exact .of_eq rfl rfl
 

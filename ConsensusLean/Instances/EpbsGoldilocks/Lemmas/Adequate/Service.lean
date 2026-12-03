@@ -161,7 +161,25 @@ private theorem new_sample_ingest {p : Public} (L : Family.Local ep p) (o : Wire
     split
     next k slot digest hk hd =>
       split
-      · split <;> intro x h <;> exact Or.inl (samples_block_eq _ _ ▸ h)
+      · let B := i.beacon ep.genesisRoot digest k
+        let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
+          let held := d.held.filter fun v => v.slot + 1 = slot ∧ keep v
+          (⟨held, d.support ∩ held⟩ : Declaration p.n α)
+        let decl := Function.update L.node.ac.declarations B.root
+          (screened (fun _ => True) i.header.heads,
+            screened (fun v => Wire.backed o.parts (.ptc v)) i.header.payloads)
+        let U : Family.Local ep p := {L with
+          seen := o :: L.seen
+          relay := if o.auth = .none then L.relay else o :: L.relay,
+          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        let W := Family.transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        have hw : W.node.ac.observations = L.node.ac.observations := samples_block_eq U B
+        change SampleSource L (if W.node.fg.blocks B.root = some B then _ else W) o
+        by_cases hb : W.node.fg.blocks B.root = some B
+        · rw [ite_eq_left hb]
+          exact fun _ h => Or.inl (hw ▸ h)
+        · rw [ite_eq_right hb]
+          exact fun _ h => Or.inl (hw ▸ h)
       · exact fun _ h => Or.inl h
     next => exact fun _ h => Or.inl h
 
