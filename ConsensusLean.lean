@@ -19,6 +19,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
@@ -33,6 +36,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleep
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Compose.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.ConfirmedFullAncestorsAvailable.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Adequate
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.HealedSafe
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Laws
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Nested
