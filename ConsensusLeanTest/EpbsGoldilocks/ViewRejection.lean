@@ -308,7 +308,7 @@ theorem late_sample_excludes_fresh_full (sp : Goldilocks.AC.ACParams) (A : State
     (empty : ∀ C ∈ Φ.tree, C.slot = sp.slot t → ¬ ChildBinds B C .full)
     (late : ∀ o ∈ A.observations, o.1 = payloadId B → Goldilocks.AC.freeze sp (sp.slot t) ≤ o.2)
     {q : Tally sp.n} (hq : (AC.walk sp A Φ t false).1.tallies = q :: A.tallies)
-    {a dom} (hd : q.walkDomain = some (a,dom)) (p : PtcCount sp.n) :
+    {a dom} (hd : q.walkDomain = some (a, dom)) (p : PtcCount sp.n) :
     chooseStatus Φ a (sp.slot t) B q.heads p dom A.holds id ≠ .full := by
   classical
   have he := (List.cons.inj hq).1
