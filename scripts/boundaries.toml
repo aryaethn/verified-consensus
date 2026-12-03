@@ -1545,7 +1545,8 @@ about = "ePBS proof support: counts, merged split, status selection, available p
 # proposal line in the voter's walk domain, the lock chain at every cut). Kept apart so the other ePBS layers need not allow the FG layers.
 [[layer]]
 name = "Instances.EpbsGoldilocks.Lemmas.FG"
-prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain",
+prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead"]
