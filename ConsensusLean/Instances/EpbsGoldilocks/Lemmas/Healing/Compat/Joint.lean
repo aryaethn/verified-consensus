@@ -9,6 +9,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.ProposalReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
@@ -305,6 +306,56 @@ theorem attest_source_lock (r : (epbsSystem ep V).Run) {w : V} {j : Nat} {t : Ti
   obtain ⟨E, hE, hEr, hEX, -, -, hEh, hXh⟩ := ProtocolBlocks.entry_of_createAtt hr hX₀.1 hatt'
   refine ⟨l₀, hl₀, hf₀ ▸ hlf, hLt ▸ hs₀ ▸ hls, E, hE, hEr, hEh.trans hXh, C₀, hC₀.1, hCr,
     hEX.trans (Goldilocks.Anc.mono (fun _ h => h.1) hXC)⟩
+
+/-! ### The target of an emitted ballot names a frame block -/
+
+section Target
+
+open Goldilocks.AC (ACParams)
+
+variable {sp : ACParams}
+
+/-- The walk's head names a block of the frame when the frame holds its root `F`. -/
+theorem walk_root_mem (A : State sp.n) (Φ : Frame sp.n) (t : Time) (hF : Φ.F ∈ Φ.tree)
+    (proposer : Bool) : ∃ B ∈ Φ.tree, B.root = (AC.walk sp A Φ t proposer).2.1.root := by
+  classical
+  unfold AC.walk
+  dsimp only
+  have hb := fun x => (AC.beacon_mem (sp := sp) (Φ := Φ) x).elim id (fun h => h ▸ hF)
+  exact root_of_extends ⟨_, hb _, rfl⟩ (headWalk_extends _ _ _ _ _ _ _ _ _ _ (hb _))
+
+/-- **An emitted HEAD's target names a block of the frame** when the frame holds its root `F`:
+the target presents the walk's head, a deepest ready ancestor of it, or `⟨F, PENDING⟩`. -/
+theorem tryHead_target_root (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n)
+    (hF : Φ.F ∈ Φ.tree) : ∀ e ∈ (AC.tryHead sp A Φ t self).2, ∀ h : HeadVote sp.n,
+      e.msg = .head h → ∃ B ∈ Φ.tree, B.root = h.target.root := by
+  classical
+  have hW := walk_root_mem A Φ t hF false
+  intro e he h hm
+  unfold AC.tryHead at he
+  dsimp only at he
+  generalize AC.walk sp A Φ t false = w at hW he
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hW he
+  split at he
+  · cases he
+  split at he
+  · cases he
+  split at he
+  · cases he
+  rw [List.mem_singleton] at he
+  subst he
+  cases hm
+  split_ifs
+  · obtain ⟨B, hB, hr⟩ := hW
+    exact ⟨B, hB, hr⟩
+  · generalize hy : Confirmation.deepest Φ _ = y
+    cases y with
+    | none => exact ⟨Φ.F, hF, rfl⟩
+    | some y =>
+      obtain ⟨B, hB, hr⟩ := root_of_extends ⟨Φ.F, hF, rfl⟩ (Confirmation.deepest_spec hy).1.1
+      exact ⟨B, hB, hr⟩
+end Target
 
 /-! ### The lock family of the joint induction -/
 
