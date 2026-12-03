@@ -225,7 +225,8 @@ theorem optimisticSelect_comparable (hRoot : Set.InjOn (fun B : Beacon sp.n => B
     (seats F : Finset (Fin sp.n)) (hseats : seats.card = sp.committeeSize)
     (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
     (hAssigned : ∀ a ∈ V.held, a.signer ∈ seats)
-    (hHonest : ∀ a ∈ V.held, a.signer ∉ F → Extends Φ b a.target ∨ Extends Φ a.target b)
+    (hHonest : ∀ a ∈ V.held, a.signer ∉ F → (∃ B ∈ Φ.tree, B.root = a.target.root) →
+      Extends Φ b a.target ∨ Extends Φ a.target b)
     (h : Confirmation.optimisticSelect sp Φ t joined veto V = some x) :
     Extends Φ b x ∨ Extends Φ x b := by
   classical
@@ -234,10 +235,10 @@ theorem optimisticSelect_comparable (hRoot : Set.InjOn (fun B : Beacon sp.n => B
   have hsub : Confirmation.actual Φ V x ⊆ seats ∩ F := by
     intro k hk
     obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk
-    obtain ⟨ha, hxa, -⟩ := Finset.mem_filter.mp ha
+    obtain ⟨ha, hxa, hr⟩ := Finset.mem_filter.mp ha
     refine Finset.mem_inter.mpr ⟨hAssigned a ha, ?_⟩
     by_contra hF
-    exact hx (comparable_of_extends hRoot (hHonest a ha hF) hxa)
+    exact hx (comparable_of_extends hRoot (hHonest a ha hF hr) hxa)
   have := Finset.card_le_card hsub
   omega
 
