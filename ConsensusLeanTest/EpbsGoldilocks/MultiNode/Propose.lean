@@ -120,7 +120,7 @@ theorem signed_item (hs : it2.slot = 1) :
 theorem recordOwn_item (L : Loc) (ds : List (Wire.Item pub2.n × Nat)) :
     Family.recordOwn L oItem ds =
       let V := Family.release (Family.ingest (Family.noteProposals L [oItem] ds) oItem ds)
-      Family.retry V.pending.length V := by
+      Family.retry (if L.atTick then 0 else V.pending.length) V := by
   unfold Family.recordOwn; rfl
 
 /-- The proposal duty of `k0` at time `4`: it releases `oItem` and admits `B2` at `4`. -/
@@ -165,6 +165,7 @@ theorem dutyStep_propose {nd : Model.Node P2} (h : Inv bid1 it2 k0 false 4 (Rs R
     dsimp only
     have hp := hI.release.pending
     erw [hp]
+    simp only [List.length_nil, ite_self, Family.retry]
     rfl
   have hfin := hI.release.addBlock (R := Rs R (nd.seen ++ [oItemE]))
     (by rw [release_node]; exact hb) rfl
@@ -196,17 +197,19 @@ theorem tick_propose (h : Inv bid1 it2 k0 false 3 (Rs R (runB.stateBefore 9 0).s
   refine ⟨hit, hbo', hcs, ?_⟩
   rw [Run.tick_of_awake _ _ _ _ rfl, duties4]
   erw [Run.runDuties_cons, Run.runDuties_cons, Run.runDuties_cons, Run.runDuties_cons,
-    Run.runDuties_cons, Run.runDuties_nil]
+    Run.runDuties_cons, Run.runDuties_cons, Run.runDuties_nil]
   obtain ⟨h3, g3⟩ := Inv.dutyStep (v := 0) (d := .receive ((4 : Nat) : Int)) hs4' (fun _ => h2)
     (fun _ => h2.act_receive)
   obtain ⟨h4, g4⟩ := Inv.dutyStep (v := 0) (d := .release) hs4' (fun _ => h3)
     (fun _ => h3.act_release)
   obtain ⟨h5, g5⟩ := Inv.dutyStep (v := 0) (d := .attest) hs4' (fun _ => h4)
     (fun _ => h4.act_attest)
-  obtain ⟨h6, g6⟩ := Inv.releaseAll hs4' _ _ _ h5.gossip h5
-  refine ⟨h6, fun o ho => ?_, ?_⟩
+  obtain ⟨h6, g6⟩ := Inv.dutyStep (v := 0) (d := .retry) hs4' (fun _ => h5)
+    (fun _ => h5.act_retry)
+  obtain ⟨h7, g7⟩ := Inv.releaseAll hs4' _ _ _ h6.gossip h6
+  refine ⟨h7, fun o ho => ?_, ?_⟩
   · simp only [List.append_nil, List.mem_append] at ho
-    rcases ho with (ho | ho | ho | ho | ho) | ho
+    rcases ho with (ho | ho | ho | ho | ho | ho) | ho
     · exact (g1 o ho).mono
     · erw [r2] at ho
       obtain rfl := List.mem_singleton.1 ho
@@ -214,7 +217,8 @@ theorem tick_propose (h : Inv bid1 it2 k0 false 3 (Rs R (runB.stateBefore 9 0).s
     · exact g3 o ho
     · exact g4 o ho
     · exact g5 o ho
-    · exact h5.gossip o (g6 o ho)
+    · exact g6 o ho
+    · exact h6.gossip o (g7 o ho)
   · simp only [List.append_nil, List.mem_append]
     exact Or.inl (Or.inr (Or.inl (by erw [r2]; exact List.mem_singleton_self _)))
 

@@ -461,18 +461,16 @@ noncomputable def S4 : Loc := Family.recordOwn S3' oY (dg oY)
 theorem S4_eq : (fgOf S4).blocks (blk itX).root = none ∧
     (fgOf S4).blocks (blk itP).root = some (blk itP) ∧ oX ∉ S4.seen := by
   classical
-  obtain ⟨hb, hp, hs⟩ := S3_eq
+  obtain ⟨hb, -, hs⟩ := S3_eq
   let C := Family.noteProposals S3' [oY] (dg oY)
   have hb' : (fgOf C).blocks = blocks1 (blk itP) := hb
   have hnm : ¬ Family.missingDependency C oY :=
     not_missing_oY (by rw [hb']; exact blocks1_root _)
   have hfr := ingest_frame C oY (dg oY) hnm
-  have hrec : S4 = Family.retry _ (Family.release (Family.ingest C oY (dg oY))) := rfl
+  have hrec : S4 = Family.release (Family.ingest C oY (dg oY)) := rfl
   generalize hV : Family.release _ = V at hrec
   have hV' := release_eq (Family.ingest C oY (dg oY))
   rw [hV] at hV'
-  rw [retry_stuck V (fun e he => by
-    rw [hV'.2.2.1, hfr.1, show C.pending = [] from hp] at he; cases he)] at hrec
   have hroot : ∀ r, r ≠ (blk itY).root →
       (fgOf S4).blocks r = blocks1 (blk itP) r := by
     intro r hr
@@ -594,11 +592,15 @@ theorem recordOwn_env (T : Time) :
   have hrec : U = Family.recordOwn (Q T) oE (dg oE) := rfl
   unfold Family.recordOwn at hrec
   dsimp only at hrec
+  simp only [show (Q T).atTick = false from rfl, Bool.false_eq_true, ↓reduceIte] at hrec
   rw [show Family.noteProposals (Q T) [oE] (dg oE) = Q T from rfl, hI, hV,
     retry_stuck V (fun e he => by
     rw [hpV, List.mem_singleton] at he; subst he; exact hstuck)] at hrec
   rw [show oE.msg = .data (.ac (.envelope e0)) from rfl] at hrec
   dsimp only at hrec
+  have hrV := retry_stuck V (fun e he => by
+    rw [hpV, List.mem_singleton] at he; subst he; exact hstuck)
+  simp only [hrV] at hrec
   rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨rfl, rfl, Gen, 0, hGen, e0_binds⟩)] at hrec
   -- the sample
   generalize hW : Family.transition V _ = W at hrec
