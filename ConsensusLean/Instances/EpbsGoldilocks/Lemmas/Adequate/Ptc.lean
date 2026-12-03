@@ -456,7 +456,7 @@ private theorem ptc_act (L : Local ep p) (d : Duty) (t : Time) (ht : L.time = t)
   cases d with
   | receive u =>
     obtain rfl := hR u rfl
-    exact (ptc_foldl {L with time := u, pending := []} _ _
+    exact (ptc_foldl {L with time := u, inbox := []} _ _
       (fun U (o, ds) => ⟨receipts_process U o ds, ptc_process U o ds⟩)).2
   | release => exact localAppend_time_eq (ptc_release L) ht
   | tick u =>
@@ -554,7 +554,7 @@ private theorem ptc_step (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
           apply releaseAll_invariant (P := protoOf (epbsFamily ep) E) Q _ _ _ _
             (fun U x ds _ hu => hown t U x ds hu)
           exact ⟨(receipts_act _ (.receive t)).1,
-            (ptc_foldl {nd.st with time := t, pending := []} _ _
+            (ptc_foldl {nd.st with time := t, inbox := []} _ _
               (fun U (o, ds) => ⟨receipts_process U o ds, ptc_process U o ds⟩)).2⟩
       exact h.symm ▸ hn
     · rw [Run.step, Function.update_of_ne hw]; exact localAppend_eq rfl rfl

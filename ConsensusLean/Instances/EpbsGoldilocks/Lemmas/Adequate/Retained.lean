@@ -107,9 +107,11 @@ private theorem ReleaseState.retry {p : Public} {L : Local ep p} {hash : Wire.It
     · rename_i e he
       have hm := List.mem_of_find?_eq_some he
       have h' : ReleaseState hash {L with pending := L.pending.erase e} :=
-        ⟨h.1, ⟨h.2.1.1, fun x hx => h.2.1.2.1 x (List.mem_of_mem_erase hx), h.2.1.2.2⟩,
+        ⟨h.1, ⟨h.2.1.1, fun x hx => h.2.1.2.1 x (List.mem_append.mpr
+          ((List.mem_append.mp hx).imp List.mem_of_mem_erase id)), h.2.1.2.2⟩,
           (offeredDigest_iff _).mpr ((offeredDigest_iff L).mp h.2.2.1), h.2.2.2⟩
-      exact ih (h'.ingest e.1 e.2 (h.2.1.2.1 e hm).1 (h.2.1.2.1 e hm).2).release
+      have hsrc := h.2.1.2.1 e (List.mem_append_left _ hm)
+      exact ih (h'.ingest e.1 e.2 hsrc.1 hsrc.2).release
 
 private theorem ReleaseState.process {p : Public} {L : Local ep p} {hash : Wire.Item p.n → Nat}
     (h : ReleaseState hash L) (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat))
@@ -135,12 +137,15 @@ private theorem ReleaseState.act {p : Public} {L : Local ep p} {hash : Wire.Item
   | release =>
     exact ⟨⟨hdr, hs, hoff, by intro _ _ hm; cases hm⟩, h.release.2.2.2⟩
   | receive t =>
-    let U : Local ep p := {L with time := t, pending := []}
-    have hU : ReleaseState hash U := ⟨h.1, ⟨h.2.1.1, by simp [U], h.2.1.2.2⟩,
+    let U : Local ep p := {L with time := t, inbox := []}
+    have hU : ReleaseState hash U := ⟨h.1, ⟨h.2.1.1, fun e he => h.2.1.2.1 e
+      (List.mem_append_left _ (List.mem_append.mp he).resolve_right (List.not_mem_nil)),
+      h.2.1.2.2⟩,
       (offeredDigest_iff U).mpr ((offeredDigest_iff L).mp h.2.2.1), h.2.2.2⟩
-    have hR := List.foldlRecOn (motive := ReleaseState hash) L.pending
-      (fun w e => Family.process w e.1 e.2) hU (fun w hw e he =>
-        hw.process e.1 e.2 (h.2.1.2.1 e he).1 (h.2.1.2.1 e he).2)
+    have hR := List.foldlRecOn (motive := ReleaseState hash) L.inbox
+      (fun w e => Family.process w e.1 e.2) hU (fun w hw e he => by
+        have hsrc := h.2.1.2.1 e (List.mem_append_right _ he)
+        exact hw.process e.1 e.2 hsrc.1 hsrc.2)
     exact ⟨⟨hdr, hs, hoff, by intro _ _ hm; cases hm⟩, hR.2.2.2⟩
   | tick t =>
     refine ⟨⟨hdr, hs, hoff, by intro _ _ hm; cases hm⟩, fun P cs hm => keep P ?_⟩
@@ -453,7 +458,8 @@ private theorem releaseState_atCut (base : Run (epbsFamily ep) E) (g : Time)
             intro entry hentry
             let pair : Wire.Object (pubOf E).n × List (Wire.Item (pubOf E).n × Nat) :=
               (o, digests (P := RunProto R) r.hash o)
-            change entry ∈ nd.st.pending ++ [pair] at hentry
+            change entry ∈ nd.st.pending ++ (nd.st.inbox ++ [pair]) at hentry
+            rw [← List.append_assoc] at hentry
             rcases List.mem_append.mp hentry with hm | hm
             · exact h.2.1.2.1 entry hm
             · obtain rfl := List.mem_singleton.mp hm
@@ -471,7 +477,7 @@ private theorem releaseState_atCut (base : Run (epbsFamily ep) E) (g : Time)
           simp only [Run.step, Function.update_self]
           refine wrap ⟨h.1.congr h.1.erase rfl, ⟨h.2.1.1, ?_, h.2.1.2.2.1, ?_⟩,
             (offeredDigest_iff _).mpr hd, ?_⟩ hk ?_
-          · intro _ hm; cases hm
+          · simp
           · intro B hB hp
             exact h.2.1.2.2.2 B (h.1.erase ▸ hB) hp
           · intro _ _ hm; cases hm
