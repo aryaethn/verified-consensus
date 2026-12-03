@@ -91,3 +91,47 @@ Take ready cuts i ≤ j, with x the read at i (record ⊓ head) and x above F.
   2. or keep the previous-slot view at a split until the current votes resolve.
   - A premise would have to be an extra ServiceR deadline, which is not on `Admissible`'s current
     shape.
+
+## Update: the candidate does not close
+
+I set out to build the residual as a run. Ingredient 1, a non-viable parent above the read, turns
+out to be infeasible under the invariants that C-inv proves first from Extension's own premises:
+EventSafety, `V_s`, and fast-lock provenance. So the run cannot be built, and no repair is needed.
+
+- **Honest FG rows name entries at or below the top event.**
+  - An honest row names the entry of its source (`createAtt_names_source_entry`).
+  - The source is `beacon x`, where x is at or below a live fast-lock target.
+  - A fast-lock target is an optimistic result, which is an event, or regular's `f`, which is at
+    or below the regular result, also an event.
+  - Events are pairwise comparable (EventSafety), so they form a chain with a top T. Every
+    honest-named entry is at or below `beacon T`.
+- **Every quorum carries an honest row.** At a time t, Sleepy (θ = 1/2) gives
+  faulty < ready ≤ n − faulty, so 2f < n < 2q (`quorum_has_honest`).
+- **So the FG height is capped at the top event.**
+  - The floor entry of the `hmax` carrier and `Σ.J` are both at or below `beacon T`.
+  - By `hmax_le_of_floor`, `hmax ≤ h(T) + 1`.
+  - By `viable_above_top`, every block at or above T is a viable head.
+  - Chain-state check (`PersistsFGViability`: `d_faulty_only`, `d_one_honest`, `d_two_honest`):
+    rows for an entry at or below T lift a faulty chain off T by at most one height.
+- **The cap is evaluated at the voter's call**, the first honest vote of slot s, by `Earlier`.
+  All events then have label < s, and the vote path extends T (`V_s`). Each FULL edge on the path
+  is in one of three cases:
+  - **The edge is below T.** It lies under an event of label ≤ s−1, so an honest supporter sampled
+    it before `ts(label) + Δ`, and the reader samples by `ts(s−1) + 3Δ − 3 < ts s`.
+  - **The edge leaves T or a block above it, and the edge is fresh.** The parent is a viable
+    head, so EMPTY is viable and FULL needs a PTC majority. That means an honest YES at
+    `ts(s−1) + 2Δ`, so the reader samples before `ts s`.
+  - **The edge leaves T or a block above it, and the edge is older.** The parent is viable, and
+    so is its parent (`viable_descendant`, or T itself). FULL then needs a strict honest slot-(s−1)
+    majority, so the reader samples by `ts(s−1) + 3Δ − 2 < ts s`.
+  - So every honest slot-s target that passes the read is resolved at a ready reader by
+    `ts s + 2Δ`. The split keeps its status, and Extension holds at the switch.
+- **The other ingredients:**
+  - **(2) Admitting a late old-slot faulty block** is fine: `ingest` rejects only future slots,
+    and the FG requires only that the slot increase along the chain.
+  - **(3) k slots without lock renewal** reduces to (1). A ready reader renews from resolved
+    honest early support every slot unless that slot's votes are unresolved.
+  - **(4) Committee counts** of 3 honest and 1 faulty satisfy Sleepy.
+- **Argued, not checked: later votes in the same slot.** A same-slot optimistic event can source
+  a row before a later slot-s vote. The cap then needs C-inv's within-slot `Earlier` induction.
+  It is the same argument with T replaced by the latest event before the call.
