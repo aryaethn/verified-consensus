@@ -5,6 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 
 /-! # The ePBS Sleepy invariant at engine cuts
 
@@ -277,11 +278,49 @@ def CurrentHeadResolution (r : (epbsSystem ep V).Run) : Prop :=
       v ∈ (L.node.ac.headView (Goldilocks.Node.frame L.node) s ⊤).held →
       L.node.ac.headStamp (Goldilocks.Node.frame L.node) v < ⊤
 
-/-- Open dependency in the resolution argument: a late old-slot block whose parent
-was not viable at entry need not have crossed the preceding batch's FULL split. -/
-private def OldNonviableParentResolution (r : (epbsSystem ep V).Run) (y : V) (j : Nat)
-    (B : Beacon (Fintype.card V)) : Prop :=
-  ∃ receipt, (payloadId B, receipt) ∈ Reads.samples (Reads.atCut r y j).node.ac
+section TopEvent
+
+open Goldilocks (Store NodeBlock)
+
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+
+private theorem hmax_le_of_floor (hr : st.Reachable acp₀) {T E : NodeBlock P ACP}
+    (hE : (st.σ E.root).h + 1 = st.hmax) (hET : st.Anc E T) :
+    st.hmax ≤ (st.σ T.root).h + 1 :=
+  hE ▸ Nat.succ_le_succ (Goldilocks.Healing.h_le_of_store_anc hr hET)
+
+private theorem viable_above_top (hr : st.Reachable acp₀) {T Z : NodeBlock P ACP}
+    (hcap : st.hmax ≤ (st.σ T.root).h + 1) (hJ : st.Anc st.J T) (hTZ : st.Anc T Z) :
+    st.IsViable Z := by
+  have hz := Goldilocks.Healing.h_le_of_store_anc hr hTZ
+  by_cases h : st.hmax ≤ (st.σ Z.root).h
+  · exact Or.inl h
+  · exact Or.inr ⟨by omega, Or.inr (hJ.trans hTZ)⟩
+
+private theorem viable_descendant (hr : st.Reachable acp₀) {Y Z : NodeBlock P ACP}
+    (hY : st.IsViable Y) (hYZ : st.Anc Y Z) : st.IsViable Z := by
+  have hz := Goldilocks.Healing.h_le_of_store_anc hr hYZ
+  by_cases h : st.hmax ≤ (st.σ Z.root).h
+  · exact Or.inl h
+  · obtain ⟨hheight, hgap | hJ⟩ := hY.resolve_left (fun hy => h (hy.trans hz))
+    · exact Or.inr ⟨by omega, Or.inl hgap⟩
+    · exact Or.inr ⟨by omega, Or.inr (hJ.trans hYZ)⟩
+
+/-- Above the top event an accepted block in the call frame cannot be a nonviable
+walk parent. The floor and justification ancestry still come from the run's rows. -/
+private theorem viableHead_above_top (hr : st.Reachable acp₀) {T E Z : NodeBlock P ACP}
+    (hE : (st.σ E.root).h + 1 = st.hmax) (hET : st.Anc E T) (hJ : st.Anc st.J T)
+    (hTZ : st.Anc T Z) (hZ : Z ∈ st.toFrame.tree) : Z ∈ st.toFrame.viableHeads :=
+  ⟨hZ.1, hZ.2, viable_above_top hr (hmax_le_of_floor hr hE hET) hJ hTZ⟩
+
+end TopEvent
+
+/-- A top confirmation at the cast includes all strictly earlier calls, including
+optimistic results of the same slot. Maximality is under refined ancestry, not time. -/
+private def CallTopEvent (r : (epbsSystem ep V).Run) (i p : Nat) (T : Node) : Prop :=
+  (∃ x k q, Earlier k q i p ∧ r.2.point.HonestAt x (evtTime r k) ∧ ConfirmedEvent r x k q T) ∧
+  ∀ x k q U, Earlier k q i p → r.2.point.HonestAt x (evtTime r k) →
+    ConfirmedEvent r x k q U → RunExtends r U T
 
 /-- ServiceR supplies a sample at the destination cut using either the original
 deadline or the envelope-relative deadline. Strict comparison with the destination
@@ -395,6 +434,55 @@ theorem read_extends_of_cover (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
     apply liftPath
     exact Confirmation.extends_deepest hTree hRoot hm hx
       (extends_total hRoot hx.2.1 (Confirmation.deepest_spec hm).1.2.1)
+
+/-- A record write preserves the old record when its candidate is below it; otherwise
+the incoming candidate must already cover the old record in the honest run. -/
+private theorem record_write_preserves_cover {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {x candidate : Node}
+    (hx : RunExtends r x A.latestConfirmed)
+    (hforward : ¬ Extends Φ candidate A.latestConfirmed →
+      RunExtends r A.latestConfirmed candidate) :
+    RunExtends r x (AC.record sp A Φ candidate).latestConfirmed := by
+  classical
+  unfold AC.record
+  split
+  · exact hx
+  · rename_i h
+    exact hx.trans (hforward h)
+
+/-- The record/read disjunction follows from local head cover above the finalized
+root, or run-level cover by the finalized root after pruning. -/
+private theorem record_read_of_head_cover (hv : (epbsSystem ep V).Valid r)
+    {y : V} {i : Nat} (hi : HonestCut r y i)
+    (hcover : ReadCoversAt r y i (Reads.atCut r y i).node.ac.latestConfirmed) :
+    RunExtends r (Reads.atCut r y i).node.ac.latestConfirmed (confirmedReadAtCut r y i) ∨
+      RunExtends r (Reads.atCut r y i).node.ac.latestConfirmed
+        ⟨(Reads.atCut r y i).node.fg.F.root, .pending⟩ := by
+  rcases hcover with hF | hloc
+  · exact Or.inr hF
+  · exact Or.inl (read_extends_of_cover hv hi (Or.inr hloc))
+
+private def RecordOrF (r : (epbsSystem ep V).Run) (y : V) (x : Node) (i : Nat) : Prop :=
+  RunExtends r x (Reads.atCut r y i).node.ac.latestConfirmed ∨
+    RunExtends r x ⟨(Reads.atCut r y i).node.fg.F.root, .pending⟩
+
+/-- Suffices to prove cover across one engine event; honesty at the destination
+ensures each preceding cut in the interval is honest. -/
+private theorem recordOrF_mono_of_step (hv : (epbsSystem ep V).Valid r)
+    (step : ∀ y i x, HonestCut r y (i+1) → RecordOrF r y x i → RecordOrF r y x (i+1))
+    {y : V} {i j : Nat} {x : Node} (hij : i ≤ j) (hj : HonestCut r y j)
+    (hx : RecordOrF r y x i) : RecordOrF r y x j := by
+  induction j with
+  | zero => exact (Nat.eq_zero_of_le_zero hij) ▸ hx
+  | succ j ih =>
+    by_cases h : i ≤ j
+    · have hlen : j ≤ r.2.events.length := (Nat.le_succ j).trans hj.1
+      have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+      have htime := laws.cutTime_mono j (j+1) (Nat.le_succ j) hj.1
+      have hh : HonestCut r y j := ⟨hlen, fun hf => hj.2 (r.2.faultyAt_mono htime hf)⟩
+      exact step y j x hj (ih h hh)
+    · have heq : i = j+1 := by omega
+      exact heq ▸ hx
 
 /-- The two consequences of the Sleepy invariant used by the row reductions. -/
 structure SleepyInvariant (r : (epbsSystem ep V).Run) : Prop where
