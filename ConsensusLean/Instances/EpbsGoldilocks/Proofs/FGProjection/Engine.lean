@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Calls
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Apply
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Tick
 public import ConsensusLean.Lemmas.Model.Candidates
 
 public section
@@ -294,6 +295,17 @@ theorem runDutiesCalls_noAttest (v : V) (ds : List (Pr ep E).Duty)
     unfold runDutiesCalls
     exact (dutyStepCalls_noAttest rho hn v nd (hds d List.mem_cons_self)).append
       (ih (fun d' hd' => hds d' (List.mem_cons_of_mem _ hd')) _)
+
+/-- A delivery signs nothing. -/
+theorem deliverCalls_noAttest (nd : Model.Node (Pr ep E)) (v : V) (o : (Pr ep E).Object)
+    (t : Time) : NoAttest (deliverCalls rho hn nd v o t) := by
+  unfold deliverCalls
+  refine NoAttest.append (runDutiesCalls_noAttest rho hn v _ ?_ _)
+    (releaseAllCalls_noAttest rho hn _ _)
+  intro d hd hda
+  subst hda
+  change Duty.attest ∈ [Duty.receive t, .release] at hd
+  simp at hd
 
 /-- An event's `attest` calls are at public times: the event's own time. -/
 theorem eventCalls_attestPublic (w : V → Model.Node (Pr ep E)) (e : Event V (Pr ep E).Object) :
@@ -740,6 +752,231 @@ theorem payStep_deliver (nd : Model.Node (Pr ep E)) (v : V) (o : (Pr ep E).Objec
   exact ⟨h0, hR.2⟩
 
 end Payload
+
+/-! ## The calls of a tick before its `attest` call
+
+Within a tick, the tick flag is set, so the own objects that the duties release are recorded
+without retries; the delivery queue is empty (every delivery processes it), so `.receive` makes no
+call. Before `.attest`, the tick's calls are therefore the admissions of its own proposal: block
+calls on a beacon of the node's key and of the tick's slot (`tickCalls_split`). -/
+
+section TickOrder
+
+/-- `ℓs` are block calls on beacons of proposer `K` and slot time `t`. -/
+def OwnBlocks (K : Fin (pubOf E).n) (t : Time) (ℓs : List (Label ep (pubOf E) hn)) : Prop :=
+  ∀ ℓ ∈ ℓs, ∃ B acc, ℓ = .block B acc ∧ (B.proposer : Fin (pubOf E).n) = K ∧
+    (clock ep (pubOf E) hn).toParams.slotTime B.slot = t
+
+theorem ownBlocks_iff {K : Fin (pubOf E).n} {t : Time} {ℓs : List (Label ep (pubOf E) hn)} :
+    OwnBlocks hn K t ℓs ↔ ∀ ℓ ∈ ℓs, ∃ B acc, ℓ = .block B acc ∧
+      (B.proposer : Fin (pubOf E).n) = K ∧ (clock ep (pubOf E) hn).toParams.slotTime B.slot = t :=
+  Iff.rfl
+
+theorem OwnBlocks.nil {K : Fin (pubOf E).n} {t : Time} : OwnBlocks (ep := ep) hn K t [] :=
+  fun _ h => by cases h
+
+theorem OwnBlocks.append {K : Fin (pubOf E).n} {t : Time} {ℓs ℓs' : List (Label ep (pubOf E) hn)}
+    (h : OwnBlocks hn K t ℓs) (h' : OwnBlocks hn K t ℓs') : OwnBlocks hn K t (ℓs ++ ℓs') :=
+  fun ℓ hℓ => (List.mem_append.mp hℓ).elim (h ℓ) (h' ℓ)
+
+theorem OwnBlocks.noAttest {K : Fin (pubOf E).n} {t : Time} {ℓs : List (Label ep (pubOf E) hn)}
+    (h : OwnBlocks hn K t ℓs) : NoAttest ℓs := noAttest_iff.mpr fun src signed hm => by
+  obtain ⟨B, acc, hB, -⟩ := h _ hm
+  cases hB
+
+theorem releaseAll_ownBlocks {t : Time} (v : V) (cs : List (Pr ep E).Object)
+    (hcs : ∀ c ∈ cs, (∀ a, c.msg ≠ .data (.fg a)) ∧
+      (∀ k r, c.auth = .signed k r → k = rho.ownKey v) ∧
+      ∀ i, c.msg = .item i → (clock ep (pubOf E) hn).toParams.slotTime i.slot = t)
+    (nd : Model.Node (Pr ep E)) (hat : nd.st.atTick = true) :
+    OwnBlocks hn (rho.ownKey v) t (releaseAllCalls rho hn nd cs) ∧
+      Keeps nd.st (releaseAll (Pr ep E) rho.hash (rho.ownKey v) nd cs).1.st := by
+  induction cs generalizing nd with
+  | nil => exact ⟨OwnBlocks.nil hn, Keeps.refl _⟩
+  | cons c cs ih =>
+    unfold releaseAll releaseAllCalls
+    have hcs' : ∀ c ∈ cs, _ := fun c hc => hcs c (List.mem_cons_of_mem _ hc)
+    split
+    · obtain ⟨hfg, hk, hit⟩ := hcs c List.mem_cons_self
+      have hK := keeps_recordOwn nd.st c (digests rho.hash c)
+      obtain ⟨h1, h2⟩ := ih hcs' ⟨(Pr ep E).recordOwn nd.st c (digests rho.hash c),
+        nd.seen ++ [c]⟩ ((keeps_iff.mp hK).1.trans hat)
+      refine ⟨OwnBlocks.append hn ?_ h1, hK.trans h2⟩
+      erw [recordOwnCalls_atTick hn hat]
+      intro ℓ hℓ
+      obtain ⟨B, acc, rfl, i, s, hm, ha, hs⟩ := ingestCalls_block _ c _ hfg ℓ hℓ
+      exact ⟨B, acc, rfl, hk _ _ ha, by rw [hs]; exact hit i hm⟩
+    · exact ih hcs' nd hat
+
+/-- A duty other than `.attest` and `.retry`, at a tick at `t` (a proposal only of the slot of
+`t`), with an empty delivery queue if `.receive` runs. -/
+theorem dutyStep_ownBlocks {t : Time} (v : V) (d : (Pr ep E).Duty) (hda : d ≠ .attest)
+    (hdr : d ≠ .retry)
+    (hdp : ∀ s, d = .propose s → (clock ep (pubOf E) hn).toParams.slotTime s = t)
+    (nd : Model.Node (Pr ep E)) (hat : nd.st.atTick = true) (hO : OutAc nd.st)
+    (hin : ∀ t', d = .receive t' → rho.ownKey v ∈ rho.sel ((Pr ep E).role d) →
+      nd.st.inbox = []) :
+    OwnBlocks hn (rho.ownKey v) t (dutyStepCalls rho hn v nd d) ∧
+      (rho.dutyStep v nd d).1.st.atTick = true ∧ OutAc (rho.dutyStep v nd d).1.st ∧
+      ((∀ t', d ≠ .receive t') → (rho.dutyStep v nd d).1.st.inbox = nd.st.inbox) ∧
+      (∀ t', d = .receive t' → rho.ownKey v ∈ rho.sel ((Pr ep E).role d) →
+        (rho.dutyStep v nd d).1.st.inbox = []) := by
+  rw [Run.dutyStep_eq]
+  unfold dutyStepCalls
+  by_cases hs : rho.ownKey v ∈ rho.sel ((Pr ep E).role d)
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs), ite_eq_left_of_eq_true _ _ (eq_true hs)]
+    -- the state after `act`
+    have hA : ((Pr ep E).act nd.st d).1.atTick = true ∧ OutAc ((Pr ep E).act nd.st d).1 ∧
+        ((∀ t', d ≠ .receive t') → ((Pr ep E).act nd.st d).1.inbox = nd.st.inbox) ∧
+        (∀ t', d = .receive t' → ((Pr ep E).act nd.st d).1.inbox = []) := by
+      by_cases hr : ∃ t', d = .receive t'
+      · obtain ⟨t', rfl⟩ := hr
+        obtain ⟨h1, h2, h3⟩ := act_receive nd.st t'
+        exact ⟨h1.trans hat, h3, fun h => absurd rfl (h t'), fun _ _ => h2⟩
+      · push Not at hr
+        have hk := keeps_iff.mp (keeps_act nd.st hr)
+        exact ⟨hk.1.trans hat, hk.2.2 hO, fun _ => hk.2.1,
+          fun t' h => absurd h (hr t')⟩
+    have hcalls : actCalls hn nd.st d = [] := actCalls_eq_nil hn nd.st hdr hda
+      (fun t' h => hin t' h hs)
+    have hcand := act_candidates nd.st hO hda
+    obtain ⟨h1, h2⟩ := releaseAll_ownBlocks rho hn v (t := t)
+      (rho.signedCandidate v d ((Pr ep E).act nd.st d).2) (fun c hc => by
+        obtain ⟨m, cs, hm, -, -, rfl⟩ := rho.mem_signedCandidate.mp hc
+        obtain ⟨hf, hi⟩ := hcand _ hm
+        refine ⟨hf, fun k r hk => ?_, fun i hit => ?_⟩
+        · cases hk; rfl
+        · obtain ⟨s, rfl, rfl⟩ := hi i hit
+          exact hdp _ rfl)
+      ⟨((Pr ep E).act nd.st d).1, nd.seen⟩ hA.1
+    have h2' := keeps_iff.mp h2
+    refine ⟨?_, h2'.1.trans hA.1, h2'.2.2 hA.2.1, fun h => h2'.2.1.trans (hA.2.2.1 h),
+      fun t' h _ => h2'.2.1.trans (hA.2.2.2 t' h)⟩
+    rw [hcalls, List.nil_append]
+    exact h1
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false hs), ite_eq_right_of_eq_false _ _ (eq_false hs)]
+    exact ⟨OwnBlocks.nil hn, hat, hO, fun _ => rfl, fun _ _ h => absurd h hs⟩
+
+theorem runDutiesCalls_append (v : V) (ds ds' : List (Pr ep E).Duty) (nd : Model.Node (Pr ep E)) :
+    runDutiesCalls rho hn v nd (ds ++ ds') =
+      runDutiesCalls rho hn v nd ds ++ runDutiesCalls rho hn v (rho.runDuties v nd ds).1 ds' := by
+  induction ds generalizing nd with
+  | nil => rfl
+  | cons d ds ih =>
+    simp only [List.cons_append, runDutiesCalls, Run.runDuties_cons, ih, List.append_assoc]
+
+/-- The duties of a tick before `.attest`. -/
+theorem runDuties_ownBlocks {t : Time} (v : V) (ds : List (Pr ep E).Duty)
+    (hds : ∀ d ∈ ds, d ≠ .attest ∧ d ≠ .retry ∧
+      ∀ s, d = .propose s → (clock ep (pubOf E) hn).toParams.slotTime s = t)
+    (nd : Model.Node (Pr ep E)) (hat : nd.st.atTick = true) (hO : OutAc nd.st)
+    (hin : ∀ t', rho.ownKey v ∈ rho.sel ((Pr ep E).role (.receive t')) → nd.st.inbox = []) :
+    OwnBlocks hn (rho.ownKey v) t (runDutiesCalls rho hn v nd ds) := by
+  induction ds generalizing nd with
+  | nil => exact OwnBlocks.nil hn
+  | cons d ds ih =>
+    obtain ⟨hda, hdr, hdp⟩ := hds d List.mem_cons_self
+    obtain ⟨h1, h2, h3, h4, h5⟩ := dutyStep_ownBlocks rho hn v d hda hdr hdp nd hat hO
+      (fun t' h hs => hin t' (h ▸ hs))
+    unfold runDutiesCalls
+    refine OwnBlocks.append hn h1 (ih (fun d hd => hds d (List.mem_cons_of_mem _ hd)) _ h2 h3
+      fun t' hs => ?_)
+    by_cases hr : ∃ t'', d = .receive t''
+    · obtain ⟨t'', rfl⟩ := hr
+      exact h5 t'' rfl hs
+    · push Not at hr
+      exact (h4 hr).trans (hin t' hs)
+
+/-- The calls of the `.attest` duty: its own `attest` call (at most one), then calls without
+`attest`. -/
+theorem dutyStepCalls_attest (v : V) (nd : Model.Node (Pr ep E)) :
+    ∃ Z W, dutyStepCalls rho hn v nd .attest = Z ++ W ∧ Z.length ≤ 1 ∧ NoAttest W := by
+  unfold dutyStepCalls
+  split
+  · exact ⟨_, _, rfl, actCalls_attest_length hn _, releaseAllCalls_noAttest rho hn _ _⟩
+  · exact ⟨[], [], rfl, by simp, NoAttest.nil⟩
+
+theorem slotTime_of_dvd {t : Time} (h : t > 0 ∧ t % (4 * E.ΔAC) = 0) :
+    (clock ep (pubOf E) hn).toParams.slotTime (t / (4 * E.ΔAC)).toNat = t := by
+  change 4 * E.ΔAC * ((t / (4 * E.ΔAC)).toNat : Int) = t
+  have hΔ : 0 < E.ΔAC := (pubOf E).ΔAC_pos
+  have hpos : (0 : Int) < 4 * E.ΔAC := Int.mul_pos (by decide) hΔ
+  have hq : 0 ≤ t / (4 * E.ΔAC) := Int.ediv_nonneg (le_of_lt h.1) hpos.le
+  rw [Int.toNat_of_nonneg hq]
+  exact Int.mul_ediv_cancel' (Int.dvd_of_emod_eq_zero h.2)
+
+/-- The duties of a tick: those before `.attest` (no `.retry`, a proposal only of the tick's
+slot), then `.attest` and `.retry`. -/
+theorem duties_split (t : Time) : ∃ pre : List (Pr ep E).Duty,
+    (Pr ep E).duties t = pre ++ [.attest, .retry] ∧ ∀ d ∈ pre, d ≠ .attest ∧ d ≠ .retry ∧
+      ∀ s, d = .propose s → (clock ep (pubOf E) hn).toParams.slotTime s = t := by
+  refine ⟨[Duty.tick t] ++
+      (if t > 0 ∧ t % (4 * E.ΔAC) = 0 then [Duty.propose (t / (4 * E.ΔAC)).toNat] else []) ++
+      (if t % (4 * E.ΔAC) = 2 * E.ΔAC then [Duty.offer ((t / (4 * E.ΔAC)).toNat + 1)] else []) ++
+      [.receive t, .release], ?_, ?_⟩
+  · change _ ++ [Duty.receive t, .release, .attest, .retry] = _
+    split <;> split <;> rfl
+  intro d hd
+  rcases List.mem_append.mp hd with hd | hd
+  · rcases List.mem_append.mp hd with hd | hd
+    · rcases List.mem_append.mp hd with hd | hd
+      · obtain rfl := List.mem_singleton.mp hd
+        exact ⟨fun h => (by cases h), fun h => (by cases h), fun s hs => by cases hs⟩
+      · by_cases h1 : t > 0 ∧ t % (4 * E.ΔAC) = 0
+        · rw [ite_eq_left_of_eq_true _ _ (eq_true h1)] at hd
+          obtain rfl := List.mem_singleton.mp hd
+          exact ⟨fun h => (by cases h), fun h => (by cases h),
+            fun s hs => by cases hs; exact slotTime_of_dvd hn h1⟩
+        · rw [ite_eq_right_of_eq_false _ _ (eq_false h1)] at hd; cases hd
+    · by_cases h2 : t % (4 * E.ΔAC) = 2 * E.ΔAC
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true h2)] at hd
+        obtain rfl := List.mem_singleton.mp hd
+        exact ⟨fun h => (by cases h), fun h => (by cases h), fun s hs => by cases hs⟩
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false h2)] at hd; cases hd
+  · rcases List.mem_cons.mp hd with rfl | hd
+    · exact ⟨fun h => (by cases h), fun h => (by cases h), fun s hs => by cases hs⟩
+    · obtain rfl := List.mem_singleton.mp hd
+      exact ⟨fun h => (by cases h), fun h => (by cases h), fun s hs => by cases hs⟩
+
+/-- **The calls of a tick.** Own-proposal block calls, then at most one call (the `attest`
+call), then calls without `attest`. -/
+theorem tickCalls_split (nd : Model.Node (Pr ep E)) (v : V) (t : Time) (hO : OutAc nd.st)
+    (hin : ∀ t', rho.ownKey v ∈ rho.sel ((Pr ep E).role (.receive t')) → nd.st.inbox = []) :
+    ∃ X Z W, tickCalls rho hn nd v t = X ++ Z ++ W ∧ OwnBlocks hn (rho.ownKey v) t X ∧
+      Z.length ≤ 1 ∧ NoAttest W := by
+  unfold tickCalls
+  split
+  · let nd₁ : Model.Node (Pr ep E) :=
+      ⟨(Pr ep E).clock nd.st t (mempool rho.inbox v t), nd.seen⟩
+    obtain ⟨pre, hds, hpre⟩ := duties_split hn t
+    obtain ⟨Z, W, hZW, hZ, hW⟩ := dutyStepCalls_attest rho hn v
+      (rho.runDuties v nd₁ pre).1
+    refine ⟨runDutiesCalls rho hn v nd₁ pre, Z,
+      W ++ runDutiesCalls rho hn v (rho.dutyStep v (rho.runDuties v nd₁ pre).1 .attest).1
+        [.retry] ++ releaseAllCalls rho hn (rho.runDuties v nd₁ ((Pr ep E).duties t)).1
+          (gossipCandidates (Pr ep E) (rho.runDuties v nd₁ ((Pr ep E).duties t)).1.st t),
+        ?_, ?_, hZ, ?_⟩
+    · have hs := runDutiesCalls_append rho hn v pre ([.attest, .retry] : List (Pr ep E).Duty) nd₁
+      have h2 : runDutiesCalls rho hn v (rho.runDuties v nd₁ pre).1
+          ([.attest, .retry] : List (Pr ep E).Duty) =
+          Z ++ W ++ runDutiesCalls rho hn v
+            (rho.dutyStep v (rho.runDuties v nd₁ pre).1 .attest).1 [.retry] := by
+        change dutyStepCalls rho hn v _ _ ++ _ = _
+        rw [hZW]
+      dsimp only
+      rw [hds, hs, h2]
+      simp only [List.append_assoc]
+      rfl
+    · exact runDuties_ownBlocks rho hn v pre hpre nd₁ rfl
+        (outAc_iff.mpr fun c hc => outAc_iff.mp hO c hc) hin
+    · refine (hW.append (runDutiesCalls_noAttest rho hn v _ ?_ _)).append
+        (releaseAllCalls_noAttest rho hn _ _)
+      intro d hd
+      obtain rfl := List.mem_singleton.mp hd
+      exact fun h => by cases h
+  · exact ⟨[], [], [], rfl, OwnBlocks.nil hn, by simp, NoAttest.nil⟩
+
+end TickOrder
 
 end Consensus.EpbsGoldilocks.FGProjection.Calls
 

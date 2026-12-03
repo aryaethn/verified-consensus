@@ -34,12 +34,15 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Nested
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Apply
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.AttestOrder
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Calls
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Chain
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Coherent
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Engine
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.LocalRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.OwnPayload
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Tick
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Trace
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.TreeFrom
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Unforgeable
