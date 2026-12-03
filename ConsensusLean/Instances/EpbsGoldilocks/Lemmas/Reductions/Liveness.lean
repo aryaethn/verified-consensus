@@ -147,7 +147,8 @@ theorem sleepyLive_of_readPoint (service : RegimeService ep V) (sleepy : SleepyL
     nonfinal_proposal_window r hcap X hv.1 hp h0 hd hh
   have hread : ReadyRead ep r v d := ⟨by linarith [r.1.ΔAC_pos, le_max_right t 0], hh, hv'⟩
   obtain ⟨status, hm⟩ := confirmed_proposal_onChain localRead clean hB.1 hread
-    (sleepy.ProposalCoverage r run sync frames i B hB.1 hready v d hmargin hread)
+    (sleepy.ProposalCoverage r run sync frames i B hB.1 hready
+      (by rw [proposed_time hB.1]; exact hB.2) v d hmargin hread)
   have ht0 : 0 ≤ t := by obtain ⟨_, _, hτ, hτt, _⟩ := hx; exact hτ.trans hτt
   have htp : t + r.1.ΔAC < evtTime r i := (add_le_add_left (le_max_left t 0) _).trans_lt ht
   apply tx_mem_readAt_of_onChain hpos hm
