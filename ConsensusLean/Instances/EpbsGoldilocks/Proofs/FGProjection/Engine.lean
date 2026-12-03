@@ -218,6 +218,103 @@ theorem step_other [DecidableEq V] (w : V → Model.Node (Pr ep E))
     (e : Event V (Pr ep E).Object) {y : V} (hy : y ≠ e.node) : rho.step w e y = w y := by
   cases e <;> exact Function.update_of_ne hy _ _
 
+/-! ## Which calls sign -/
+
+theorem releaseAllCalls_noAttest (cs : List (Pr ep E).Object) (nd : Model.Node (Pr ep E)) :
+    NoAttest (releaseAllCalls rho hn nd cs) := by
+  induction cs generalizing nd with
+  | nil => exact NoAttest.nil
+  | cons c cs ih =>
+    unfold releaseAllCalls
+    split
+    · exact (recordOwnCalls_noAttest hn _ _ _).append (ih _)
+    · exact ih _
+
+theorem dutyStepCalls_attestPublic (v : V) (nd : Model.Node (Pr ep E)) (d : (Pr ep E).Duty) :
+    AttestPublic nd.st.time (dutyStepCalls rho hn v nd d) := by
+  unfold dutyStepCalls
+  split
+  · exact (actCalls_attestPublic hn _ _).append
+      ((releaseAllCalls_noAttest rho hn _ _).attestPublic _)
+  · exact NoAttest.nil.attestPublic _
+
+theorem dutyStepCalls_noAttest (v : V) (nd : Model.Node (Pr ep E)) {d : (Pr ep E).Duty}
+    (hd : d ≠ .attest) : NoAttest (dutyStepCalls rho hn v nd d) := by
+  unfold dutyStepCalls
+  split
+  · exact (actCalls_noAttest hn _ hd).append (releaseAllCalls_noAttest rho hn _ _)
+  · exact NoAttest.nil
+
+/-- A duty keeps the node's time, except that `.receive t` sets it to `t`. -/
+theorem time_dutyStep (v : V) (nd : Model.Node (Pr ep E)) (d : (Pr ep E).Duty) {t : Time}
+    (ht : nd.st.time = t) (hd : ∀ t', d = .receive t' → t' = t) :
+    (rho.dutyStep v nd d).1.st.time = t := by
+  rw [Run.dutyStep_eq]
+  split
+  · refine releaseAll_invariant (P := Pr ep E) (fun s => s.time = t) rho.hash _ _ _
+      (fun s o hs _ h => (congrArg Prod.snd (recordOwn_key_time s o hs)).trans h) ?_
+    change (act nd.st d).1.time = t
+    have h := congrArg Prod.snd (act_key_time nd.st d)
+    dsimp only at h
+    rw [h]
+    cases d with
+    | receive t' => exact hd t' rfl
+    | _ => exact ht
+  · exact ht
+
+theorem runDutiesCalls_attestPublic (v : V) (t : Time) (ds : List (Pr ep E).Duty)
+    (hds : ∀ d ∈ ds, ∀ t', d = .receive t' → t' = t) (nd : Model.Node (Pr ep E))
+    (ht : nd.st.time = t) : AttestPublic t (runDutiesCalls rho hn v nd ds) := by
+  induction ds generalizing nd with
+  | nil => exact NoAttest.nil.attestPublic _
+  | cons d ds ih =>
+    unfold runDutiesCalls
+    refine AttestPublic.append ?_ (ih (fun d' hd' => hds d' (List.mem_cons_of_mem _ hd')) _
+      (time_dutyStep rho v nd d ht (hds d List.mem_cons_self)))
+    have h := dutyStepCalls_attestPublic rho hn v nd d
+    rw [ht] at h
+    exact h
+
+theorem runDutiesCalls_noAttest (v : V) (ds : List (Pr ep E).Duty)
+    (hds : ∀ d ∈ ds, d ≠ .attest) (nd : Model.Node (Pr ep E)) :
+    NoAttest (runDutiesCalls rho hn v nd ds) := by
+  induction ds generalizing nd with
+  | nil => exact NoAttest.nil
+  | cons d ds ih =>
+    unfold runDutiesCalls
+    exact (dutyStepCalls_noAttest rho hn v nd (hds d List.mem_cons_self)).append
+      (ih (fun d' hd' => hds d' (List.mem_cons_of_mem _ hd')) _)
+
+/-- An event's `attest` calls are at public times: the event's own time. -/
+theorem eventCalls_attestPublic (w : V → Model.Node (Pr ep E)) (e : Event V (Pr ep E).Object) :
+    AttestPublic e.time (eventCalls rho hn w e) := by
+  cases e with
+  | tick v t =>
+    change AttestPublic t (tickCalls rho hn (w v) v t)
+    unfold tickCalls
+    split
+    · refine AttestPublic.append ?_ ((releaseAllCalls_noAttest rho hn _ _).attestPublic _)
+      refine runDutiesCalls_attestPublic rho hn v t _ ?_ _ rfl
+      intro d hd t' hdt
+      subst hdt
+      change Duty.receive t' ∈ [Duty.tick t] ++
+        (if t > 0 ∧ t % (4 * E.ΔAC) = 0 then [Duty.propose (t / (4 * E.ΔAC)).toNat] else []) ++
+        (if t % (4 * E.ΔAC) = 2 * E.ΔAC then [Duty.offer ((t / (4 * E.ΔAC)).toNat + 1)]
+          else []) ++ [.receive t, .release, .attest] at hd
+      split at hd <;> split at hd <;> simp at hd <;> exact hd
+    · exact NoAttest.nil.attestPublic _
+  | deliver v o t =>
+    refine NoAttest.attestPublic ?_ _
+    change NoAttest (deliverCalls rho hn (w v) v o t)
+    unfold deliverCalls
+    refine NoAttest.append (runDutiesCalls_noAttest rho hn v _ ?_ _)
+      (releaseAllCalls_noAttest rho hn _ _)
+    intro d hd hda
+    subst hda
+    change Duty.attest ∈ [Duty.receive t, .release] at hd
+    simp at hd
+  | restart v t => exact NoAttest.nil.attestPublic _
+
 end Consensus.EpbsGoldilocks.FGProjection.Calls
 
 end

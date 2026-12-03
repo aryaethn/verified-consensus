@@ -114,6 +114,62 @@ theorem onAttestation_fgChain (self : Fin P.n) (st : NodeState A) (t : Time) (a 
 
 end Chains
 
+/-! ## Which calls sign -/
+
+/-- No call of `ℓs` is an `attest` call. -/
+def NoAttest (ℓs : List (FGLabel P ACP)) : Prop := ∀ src signed, FGLabel.attest src signed ∉ ℓs
+
+/-- Every `attest` call of `ℓs` is at a public time `t`. -/
+def AttestPublic (t : Time) (ℓs : List (FGLabel P ACP)) : Prop :=
+  ∀ src signed, FGLabel.attest src signed ∈ ℓs → P.IsPublic t
+
+theorem AttestPublic.of_mem {t : Time} {ℓs : List (FGLabel P ACP)} (h : AttestPublic t ℓs)
+    {src : NodeBlock P ACP} {signed : Option (FG.Att P.n)} (hm : FGLabel.attest src signed ∈ ℓs) :
+    P.IsPublic t := h src signed hm
+
+theorem NoAttest.nil : NoAttest ([] : List (FGLabel P ACP)) := fun _ _ h => by cases h
+
+theorem NoAttest.append {ℓs ℓs' : List (FGLabel P ACP)} (h : NoAttest ℓs) (h' : NoAttest ℓs') :
+    NoAttest (ℓs ++ ℓs') := fun src signed hm =>
+  (List.mem_append.mp hm).elim (h src signed) (h' src signed)
+
+theorem NoAttest.attestPublic {ℓs : List (FGLabel P ACP)} (h : NoAttest ℓs) (t : Time) :
+    AttestPublic t ℓs := fun src signed hm => absurd hm (h src signed)
+
+theorem NoAttest.ite {c : Prop} [Decidable c] {ℓs ℓs' : List (FGLabel P ACP)} (h : NoAttest ℓs)
+    (h' : NoAttest ℓs') : NoAttest (if c then ℓs else ℓs') := by
+  split
+  · exact h
+  · exact h'
+
+theorem AttestPublic.append {t : Time} {ℓs ℓs' : List (FGLabel P ACP)} (h : AttestPublic t ℓs)
+    (h' : AttestPublic t ℓs') : AttestPublic t (ℓs ++ ℓs') := fun src signed hm =>
+  (List.mem_append.mp hm).elim (h src signed) (h' src signed)
+
+section Handlers
+
+variable {P : Goldilocks.Params} {A : NodeAC P}
+
+theorem noAttest_onBlock (self : Fin P.n) (st : NodeState A) (t : Time) (B : A.Blk) :
+    NoAttest (fgCalls (Node.onBlock self st t B).2) := by
+  intro src signed h
+  unfold Node.onBlock at h
+  split at h
+  · simp [fgCalls] at h
+  · split at h <;> simp [fgCalls, Node.acCall] at h
+
+theorem noAttest_onMessage (self : Fin P.n) (st : NodeState A) (t : Time) (m : A.Msg) :
+    NoAttest (fgCalls (Node.onMessage self st t m).2) := by
+  intro src signed h
+  simp [Node.onMessage, Node.acCall, fgCalls] at h
+
+theorem noAttest_onAttestation (st : NodeState A) (a : FG.Att P.n) :
+    NoAttest (fgCalls (Node.onAttestation st a).2) := by
+  intro src signed h
+  simp [Node.onAttestation, fgCalls] at h
+
+end Handlers
+
 /-! ## The FG calls of the family steps -/
 
 namespace Calls
@@ -465,6 +521,80 @@ theorem act_fgChain (hn : 0 < p.n) (L : Local ep p) (d : Duty) :
     · rw [act_attest_of_not_public L hp]
       simp only [actCalls, eq_true hp, ↓reduceIte]
       exact .nil _
+
+/-! ### Which calls sign -/
+
+theorem ingestCalls_noAttest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    NoAttest (ingestCalls L o ds) := by
+  classical
+  unfold ingestCalls
+  repeat' split
+  all_goals first
+    | exact NoAttest.nil
+    | exact NoAttest.ite (noAttest_onMessage _ _ _ _) NoAttest.nil
+    | exact NoAttest.ite (noAttest_onAttestation _ _) NoAttest.nil
+    | (dsimp only; exact NoAttest.ite (noAttest_onBlock _ _ _ _) NoAttest.nil)
+
+theorem retryCalls_noAttest (hn : 0 < p.n) (k : Nat) (L : Local ep p) :
+    NoAttest (retryCalls hn k L) := by
+  classical
+  induction k generalizing L with
+  | zero => exact NoAttest.nil
+  | succ k ih =>
+    unfold retryCalls
+    split
+    · exact NoAttest.nil
+    · exact (ingestCalls_noAttest _ _ _).append (ih _)
+
+theorem foldCalls_noAttest (hn : 0 < p.n) (ds : List (Item p.n × Nat)) (xs : List (Object p.n))
+    (L : Local ep p) : NoAttest (foldCalls hn ds xs L) := by
+  induction xs generalizing L with
+  | nil => exact NoAttest.nil
+  | cons x xs ih =>
+    exact ((ingestCalls_noAttest _ _ _).append (retryCalls_noAttest hn _ _)).append (ih _)
+
+theorem processCalls_noAttest (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) : NoAttest (processCalls hn L o ds) :=
+  foldCalls_noAttest hn ds _ _
+
+theorem recordOwnCalls_noAttest (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) : NoAttest (recordOwnCalls hn L o ds) := by
+  classical
+  unfold recordOwnCalls
+  refine ((ingestCalls_noAttest _ _ _).append (retryCalls_noAttest hn _ _)).append ?_
+  repeat' split
+  all_goals first
+    | exact NoAttest.nil
+    | exact retryCalls_noAttest hn _ _
+    | (dsimp only; exact retryCalls_noAttest hn _ _)
+
+theorem inboxCalls_noAttest (hn : 0 < p.n) (es : List (Object p.n × List (Item p.n × Nat)))
+    (L : Local ep p) : NoAttest (inboxCalls hn es L) := by
+  induction es generalizing L with
+  | nil => exact NoAttest.nil
+  | cons e es ih => exact (processCalls_noAttest hn _ _ _).append (ih _)
+
+/-- Only the `.attest` duty signs. -/
+theorem actCalls_noAttest (hn : 0 < p.n) (L : Local ep p) {d : Duty} (hd : d ≠ .attest) :
+    NoAttest (actCalls hn L d) := by
+  cases d with
+  | receive t => exact inboxCalls_noAttest hn _ _
+  | attest => exact absurd rfl hd
+  | _ => exact NoAttest.nil
+
+/-- The `.attest` duty signs only at a public time. -/
+theorem actCalls_attestPublic (hn : 0 < p.n) (L : Local ep p) (d : Duty) :
+    AttestPublic L.time (actCalls hn L d) := by
+  classical
+  by_cases hd : d = .attest
+  · subst hd
+    intro src signed hm
+    unfold actCalls at hm
+    by_cases hp : (params L).toParams.IsPublic L.time
+    · exact hp
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hp)] at hm
+      cases hm
+  · exact (actCalls_noAttest hn L hd).attestPublic _
 
 end Calls
 

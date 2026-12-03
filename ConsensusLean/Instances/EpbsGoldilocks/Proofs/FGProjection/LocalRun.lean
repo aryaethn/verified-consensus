@@ -175,6 +175,29 @@ theorem fg_tree_subset (y : Fin (Fintype.card V)) (i : Nat) (t : Time) (ht : 0 �
   rw [h] at hB
   exact hB
 
+
+/-! ## Signing -/
+
+/-- **Public signing.** A node signs only at public times. -/
+theorem fg_attest_public (y : Fin (Fintype.card V)) (i : Nat)
+    (src : NodeBlock (sp ep E hn).toParams (epbsAC (sp ep E hn)).Payload)
+    (signed : Option (FG.Att (sp ep E hn).toParams.n))
+    (h : (runTrace rho hn).projFG.CallAt y i (.attest src signed)) :
+    (sp ep E hn).toParams.IsPublic ((runTrace rho hn).projFG.time i) := by
+  obtain ⟨-, hl⟩ := h
+  rcases hc : (cuts rho hn)[i]? with _ | c
+  · simp [RunTrace.projFG, label_none hc] at hl
+  obtain ⟨he, hj, -, hℓ⟩ := cuts_inv rho hn hc
+  simp only [RunTrace.projFG, label_of hc, Option.bind_some, RunTrace.fgLabel] at hl
+  have hm : FGLabel.attest src signed ∈ calls rho hn c.1 := by
+    rw [← Option.some.inj hl, hℓ]; exact List.getElem_mem _
+  obtain ⟨ev, hev⟩ : ∃ ev, rho.events[c.1]? = some ev :=
+    ⟨rho.events[c.1], List.getElem?_eq_getElem he⟩
+  change (sp ep E hn).toParams.IsPublic ((runTrace rho hn).time i)
+  rw [time_of hc, evTime_of hev]
+  rw [calls_of rho hn hev] at hm
+  exact (eventCalls_attestPublic rho hn _ ev).of_mem hm
+
 end Consensus.EpbsGoldilocks.FGProjection.RunCuts
 
 end
