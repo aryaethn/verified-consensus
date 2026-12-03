@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained
@@ -725,22 +726,30 @@ private theorem full_on_path {blocks : List (Beacon n)} {tip : Node} {B : Beacon
         · exact ⟨hB, Or.inr hbind⟩
       · exact last h
 
-private theorem envelope_of_confirmed_full (r : (epbsSystem ep V).Run) (v : V) (i : Nat)
-    {B : Beacon (Fintype.card V)} (hB : (B, .full) ∈ Family.chain (Reads.atCut r v i) .confirmed) :
+private theorem envelope_of_path_full (r : (epbsSystem ep V).Run) (v : V) (i : Nat)
+    {tip : Node} {B : Beacon (Fintype.card V)}
+    (hB : (B, .full) ∈ refinedPath ((Reads.atCut r v i).node.ac.blocks.map Prod.fst) tip)
+    (last : B ∈ (Reads.atCut r v i).node.ac.blocks.map Prod.fst → tip = ⟨B.root, .full⟩ →
+      ∃ e, (Reads.atCut r v i).node.ac.holds e ∧ e.Binds B id) :
     ∃ e, (Reads.atCut r v i).node.ac.holds e ∧ e.Binds B id := by
-  obtain ⟨hm, ht | ⟨C, hC, hbind⟩⟩ := full_on_path (Family.retained_headers r v i).2 hB <;>
-    obtain ⟨D, hD, rfl⟩ := Family.retained_header_in_store r v i hm
-  · exact envelope_of_full_tip r v i (B := D) hD ht
-  · obtain ⟨E, hE, rfl⟩ := Family.retained_header_in_store r v i hC
+  obtain ⟨hm, ht | ⟨C, hC, hbind⟩⟩ := full_on_path (Family.retained_headers r v i).2 hB
+  · exact last hm ht
+  · obtain ⟨D, hD, rfl⟩ := Family.retained_header_in_store r v i hm
+    obtain ⟨E, hE, rfl⟩ := Family.retained_header_in_store r v i hC
     exact full_parent_envelope_atCut r v i (B := D) (C := E) hD hE hbind
 
 private def canonicalTxs (x : Beacon n × Status) : List Tx :=
   if x.1.slot = 0 then [] else Blocks.decodeTxs x.1.input ++
     (if x.2 = .full then Blocks.decodeTxs x.1.acPayload.bid.digest else [])
 
-private theorem out_confirmed_eq (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
-    Family.out (Reads.atCut r v i) .confirmed =
-      ((Family.chain (Reads.atCut r v i) .confirmed).flatMap canonicalTxs).eraseDups := by
+private theorem out_eq_canonical (r : (epbsSystem ep V).Run) (v : V) (i : Nat) (o : Output)
+    (last : ∀ B ∈ (Reads.atCut r v i).node.ac.blocks.map Prod.fst,
+      (match o with
+      | .confirmed => confirmedReadAtCut r v i
+      | .finalized => ⟨(Reads.atCut r v i).node.fg.F.root, .pending⟩) = ⟨B.root, .full⟩ →
+      ∃ e, (Reads.atCut r v i).node.ac.holds e ∧ e.Binds B id) :
+    Family.out (Reads.atCut r v i) o =
+      ((Family.chain (Reads.atCut r v i) o).flatMap canonicalTxs).eraseDups := by
   classical
   let L := Reads.atCut r v i
   rw [Family.out]
@@ -749,7 +758,14 @@ private theorem out_confirmed_eq (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
   rintro ⟨B, s⟩ hm
   by_cases hs : s = .full
   · subst s
-    obtain ⟨E, ⟨t, hE⟩, hb⟩ := envelope_of_confirmed_full r v i hm
+    let tip : Node := match o with
+      | .confirmed => confirmedReadAtCut r v i
+      | .finalized => ⟨L.node.fg.F.root, .pending⟩
+    have hp : (B, .full) ∈ refinedPath (L.node.ac.blocks.map Prod.fst) tip := by
+      cases o <;> exact hm
+    obtain ⟨E, ⟨t, hE⟩, hb⟩ := envelope_of_path_full r v i hp (fun hm ht => by
+      apply last B hm
+      cases o <;> exact ht)
     have hsome : ∃ d, L.node.ac.envelopes.find? (fun e => decide (e.1.Binds B id)) = some d := by
       cases h : L.node.ac.envelopes.find? (fun e => decide (e.1.Binds B id)) with
       | some d => exact ⟨d, rfl⟩
@@ -761,32 +777,47 @@ private theorem out_confirmed_eq (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
     simp [L, canonicalTxs, hd, hpay]
   · simp [canonicalTxs, hs]
 
-/-- A refined extension of confirmed tips gives a prefix of actual ledger reads.
-Readers may have different retained stores and different envelope receipt orders. -/
-theorem confirmed_ledger_prefix (localRead : LocalReadPoint ep V) : ConfirmedLedgerPrefix ep V := by
-  constructor
-  intro r hv hc v w j k hj hk he
+private theorem out_confirmed_eq (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
+    Family.out (Reads.atCut r v i) .confirmed =
+      ((Family.chain (Reads.atCut r v i) .confirmed).flatMap canonicalTxs).eraseDups := by
+  apply out_eq_canonical
+  intro B hB ht
+  obtain ⟨D, hD, rfl⟩ := Family.retained_header_in_store r v i hB
+  exact envelope_of_full_tip r v i (B := D) hD ht
+
+private theorem out_finalized_eq (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
+    Family.out (Reads.atCut r v i) .finalized =
+      ((Family.chain (Reads.atCut r v i) .finalized).flatMap canonicalTxs).eraseDups := by
+  apply out_eq_canonical
+  intro B _ ht
+  have hs : Status.pending = Status.full := congrArg Node.status ht
+  cases hs
+
+private theorem compare_retained_ledgers (r : (epbsSystem ep V).Run) (v w : V) (j k : Nat)
+    {a b : Node} {A : Beacon (Fintype.card V)}
+    (hx : A ∈ (Reads.atCut r v j).node.ac.blocks.map Prod.fst)
+    (hy : A ∈ (Reads.atCut r w k).node.ac.blocks.map Prod.fst) (ha : A.root = a.root)
+    (common : ∀ B ∈ (Reads.atCut r v j).node.ac.blocks.map Prod.fst,
+      B ∈ (Reads.atCut r w k).node.ac.blocks.map Prod.fst → ∀ p, B.parent = some p →
+      ∃ C ∈ (Reads.atCut r v j).node.ac.blocks.map Prod.fst,
+        C ∈ (Reads.atCut r w k).node.ac.blocks.map Prod.fst ∧ C.root = p ∧ C.slot < B.slot)
+    (he : Extends ⟨eraseBlock '' (Reads.atCut r w k).node.fg.tree,
+      eraseBlock (Reads.atCut r w k).node.fg.F, ∅⟩ a b) :
+    ((refinedPath ((Reads.atCut r v j).node.ac.blocks.map Prod.fst) a).flatMap
+      canonicalTxs).eraseDups <+:
+    ((refinedPath ((Reads.atCut r w k).node.ac.blocks.map Prod.fst) b).flatMap
+      canonicalTxs).eraseDups := by
   let xs := (Reads.atCut r v j).node.ac.blocks.map Prod.fst
   let ys := (Reads.atCut r w k).node.ac.blocks.map Prod.fst
-  let a := confirmedReadAtCut r v j
-  let b := confirmedReadAtCut r w k
   let Φ : Frame (Fintype.card V) := ⟨eraseBlock '' (Reads.atCut r w k).node.fg.tree,
     eraseBlock (Reads.atCut r w k).node.fg.F, ∅⟩
-  have clean : CleanRun r := ⟨hv, hc⟩
-  obtain ⟨he, _, ⟨D, hD, rfl⟩, hDa⟩ :=
-    restrict_extends_to_retained clean hk (localRead.held r hv w k hk) he
-  obtain ⟨C, hC, hCa⟩ := localRead.held r hv v j hj
-  have same := honestBlocks_same_header hv hc (honestBlocks_of_cut hv hj hC)
-    (honestBlocks_of_cut hv hk hD) (hCa.trans hDa.symm)
-  have hx : eraseBlock C ∈ xs := eraseBlock_mem_retained r v j hC
-  have hy : eraseBlock C ∈ ys := same.symm ▸ eraseBlock_mem_retained r w k hD
   have ux := (Family.retained_headers r v j).2
   have uy := (Family.retained_headers r w k).2
-  obtain ⟨front, hl, hr⟩ := collect_common ux uy (retained_parent_common clean hj hk) hx hy
+  obtain ⟨front, hl, hr⟩ := collect_common ux uy common hx hy
     xs.length ys.length List.filter_sublist.length_le List.filter_sublist.length_le
     a.status a.status
   have eq : refinedPath xs a = refinedPath ys a := by
-    have ea : a = ⟨(eraseBlock C).root, a.status⟩ := (Node.mk.injEq ..).mpr ⟨hCa.symm, rfl⟩
+    have ea : a = ⟨A.root, a.status⟩ := (Node.mk.injEq ..).mpr ⟨ha.symm, rfl⟩
     rw [ea, refinedPath, refinedPath, hl, hr]
   have parents (B : Beacon (Fintype.card V)) (hB : B ∈ ys) (p : Nat) (hp : B.parent = some p) :
       ∃ Q ∈ ys, Q.root = p ∧ Q.slot < B.slot := by
@@ -808,13 +839,27 @@ theorem confirmed_ledger_prefix (localRead : LocalReadPoint ep V) : ConfirmedLed
     induction h with
     | refl => exact List.prefix_rfl
     | tail _ h ih => exact ih.trans (step h)
-  rw [out_confirmed_eq, out_confirmed_eq]
   change ((refinedPath xs a).flatMap canonicalTxs).eraseDups <+:
     ((refinedPath ys b).flatMap canonicalTxs).eraseDups
   rw [eq]
   obtain ⟨suffix, hs⟩ := extend (show Extends Φ a b from he)
   rw [← hs, List.eraseDups_append]
   exact List.prefix_append _ _
+
+/-- A refined extension of confirmed tips gives a prefix of actual ledger reads.
+Readers may have different retained stores and different envelope receipt orders. -/
+theorem confirmed_ledger_prefix (localRead : LocalReadPoint ep V) : ConfirmedLedgerPrefix ep V := by
+  constructor
+  intro r hv hc v w j k hj hk he
+  have clean : CleanRun r := ⟨hv, hc⟩
+  obtain ⟨he, _, ⟨D, hD, rfl⟩, hDa⟩ :=
+    restrict_extends_to_retained clean hk (localRead.held r hv w k hk) he
+  obtain ⟨C, hC, hCa⟩ := localRead.held r hv v j hj
+  have same := honestBlocks_same_header hv hc (honestBlocks_of_cut hv hj hC)
+    (honestBlocks_of_cut hv hk hD) (hCa.trans hDa.symm)
+  rw [out_confirmed_eq, out_confirmed_eq]
+  exact compare_retained_ledgers r v w j k (eraseBlock_mem_retained r v j hC)
+    (same.symm ▸ eraseBlock_mem_retained r w k hD) hCa (retained_parent_common clean hj hk) he
 
 theorem confirmed_ledger_prefix_at_times (localRead : LocalReadPoint ep V)
     (r : (epbsSystem ep V).Run) (x : V) (T : Time) (y : V) (t : Time)
@@ -824,6 +869,47 @@ theorem confirmed_ledger_prefix_at_times (localRead : LocalReadPoint ep V)
     ((epbsSystem ep V).trace r).readAt .confirmed x T <+:
       ((epbsSystem ep V).trace r).readAt .confirmed y t :=
   (confirmed_ledger_prefix localRead).prefix r hv hc x y _ _ hx.honestEndCut hy.honestEndCut he
+
+/-- Finalized reads use PENDING tips. A coherent super-tree identifies shared parents
+without requiring a collision-free run or a confirmed read point. -/
+theorem finalized_ledger_prefix (r : (epbsSystem ep V).Run) (v w : V) (i j : Nat)
+    {T : Set (Beacon (Fintype.card V))} (coherent : Goldilocks.Coherent T)
+    (left : (Reads.atCut r v i).node.fg.tree ⊆ T)
+    (right : (Reads.atCut r w j).node.fg.tree ⊆ T)
+    (held : (Reads.atCut r v i).node.fg.F ∈ (Reads.atCut r w j).node.fg.tree)
+    (anc : Goldilocks.Anc (Reads.atCut r w j).node.fg.tree (Reads.atCut r v i).node.fg.F
+      (Reads.atCut r w j).node.fg.F) :
+    Family.out (Reads.atCut r v i) .finalized <+: Family.out (Reads.atCut r w j) .finalized := by
+  let F := (Reads.atCut r v i).node.fg.F
+  let S := (Reads.atCut r w j).node.fg
+  let Φ : Frame (Fintype.card V) := ⟨eraseBlock '' S.tree, eraseBlock S.F, ∅⟩
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v i)).1
+  have hF : F ∈ (Reads.atCut r v i).node.fg.tree :=
+    (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
+  have hb := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w j)).2.1
+  have extend {B : Beacon (Fintype.card V)} (h : Goldilocks.Anc S.tree F B) :
+      Extends Φ ⟨F.root, .pending⟩ ⟨B.root, .pending⟩ := by
+    induction h with
+    | refl => exact .refl
+    | tail _ edge ih =>
+      obtain ⟨hP, hC, hpar⟩ := edge
+      obtain ⟨s, hs⟩ := boundTree_iff.mp hb _ hC _ hP hpar
+      have hn : s ≠ .pending := by rintro rfl; exact hs.2.2
+      have e₁ : RefinedEdge Φ ⟨_, .pending⟩ ⟨_, s⟩ :=
+        ⟨eraseBlock _, ⟨_, hP, rfl⟩, rfl, Or.inl ⟨rfl, rfl, hn⟩⟩
+      have e₂ : RefinedEdge Φ ⟨_, s⟩ ⟨_, .pending⟩ :=
+        ⟨eraseBlock _, ⟨_, hP, rfl⟩, rfl,
+          Or.inr ⟨rfl, eraseBlock _, ⟨_, hC, rfl⟩, rfl, hs⟩⟩
+      exact (ih.tail e₁).tail e₂
+  rw [out_finalized_eq, out_finalized_eq]
+  apply compare_retained_ledgers r v w i j (eraseBlock_mem_retained r v i hF)
+    (eraseBlock_mem_retained r w j held) rfl _ (extend anc)
+  intro B hB hBw p hp
+  obtain ⟨P, hP, hPr, hPlt⟩ := retained_parent r v i hB hp
+  obtain ⟨Q, hQ, hQr, _⟩ := retained_parent r w j hBw hp
+  obtain rfl := coherent.1 (left hP) (right hQ) (hPr.trans hQr.symm)
+  exact ⟨eraseBlock P, eraseBlock_mem_retained r v i hP,
+    eraseBlock_mem_retained r w j hQ, hPr, hPlt⟩
 
 end LedgerPrefix
 
