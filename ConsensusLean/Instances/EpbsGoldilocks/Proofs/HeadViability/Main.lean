@@ -206,7 +206,8 @@ def WalkRead (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n) (t
   let selected := if unrestricted then Φ.tree else early
   let domain := fun x => AC.domain sp A Φ selected x ∧ (unrestricted ∨ x.status ≠ .full ∨
     A.targetStamp x < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp s) ∨
-    ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩)
+    ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩) ∧
+    (proposer ∨ atPtc ∨ AC.freshFullReady sp A Φ s x)
   start = AC.beacon sp Φ a ∧ S = selected ∧
     RefinedHead Φ a s V.1 V.2 latest domain A.holds start a.status tip
 
