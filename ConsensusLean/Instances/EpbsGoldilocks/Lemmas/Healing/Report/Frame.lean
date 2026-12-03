@@ -105,8 +105,8 @@ private theorem rooted_onBlock (L : Local ep pp) (o : Origin pp.n) (B) :
       subst ℓ
       exact ⟨fg, rfl⟩
 
-private theorem rooted_ingestLog (L : Local ep pp) (o : Wire.Object pp.n) (ds) (origin : Origin pp.n) :
-    RootedAC (ingestLog L o ds origin).2 := by
+private theorem rooted_ingestLog (L : Local ep pp) (o : Wire.Object pp.n) (ds)
+    (origin : Origin pp.n) : RootedAC (ingestLog L o ds origin).2 := by
   classical
   unfold ingestLog
   split; · exact .nil
@@ -155,8 +155,8 @@ private theorem RootedAC.foldLog {α β : Type} {sp : Goldilocks.AC.ACParams}
   | nil => exact fun _ h => h
   | cons a xs ih => exact fun start h => ih _ (h.append (hf start.1 a))
 
-private theorem rooted_processLog (L : Local ep pp) (o : Wire.Object pp.n) (ds) (origin : Origin pp.n) :
-    RootedAC (processLog L o ds origin).2 := by
+private theorem rooted_processLog (L : Local ep pp) (o : Wire.Object pp.n) (ds)
+    (origin : Origin pp.n) : RootedAC (processLog L o ds origin).2 := by
   unfold processLog
   apply RootedAC.foldLog
   intro u x
@@ -196,7 +196,8 @@ private theorem rooted_actLog (L : Local ep pp) (d : Duty) : RootedAC (actLog L 
     exact ⟨L.node.fg, rfl⟩
   | propose s =>
     have h : RootedAC (entries L (.duty (.propose s))
-        ((Goldilocks.Node.acProposal L.node L.time).1, [(Goldilocks.Node.acProposal L.node L.time).2.1])) := by
+        ((Goldilocks.Node.acProposal L.node L.time).1,
+          [(Goldilocks.Node.acProposal L.node L.time).2.1])) := by
       apply rooted_entries
       simp only [Goldilocks.Node.acProposal, List.mem_singleton, Goldilocks.Cut.ac.injEq]
       rintro ℓ rfl
@@ -207,7 +208,8 @@ private theorem rooted_actLog (L : Local ep pp) (d : Duty) : RootedAC (actLog L 
   | release => exact .nil
   | attest =>
     have h : RootedAC (entries L (.duty .attest)
-        ((Goldilocks.Node.acToFG L.node L.time).1, [(Goldilocks.Node.acToFG L.node L.time).2.1])) := by
+        ((Goldilocks.Node.acToFG L.node L.time).1,
+          [(Goldilocks.Node.acToFG L.node L.time).2.1])) := by
       apply rooted_entries
       simp only [Goldilocks.Node.acToFG, List.mem_singleton, Goldilocks.Cut.ac.injEq]
       rintro ℓ rfl
