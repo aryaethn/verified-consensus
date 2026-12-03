@@ -34,6 +34,8 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Item
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.KernelRfl
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Locks
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Log
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.LogChk
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.LogEv
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Machine
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Out
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Params
