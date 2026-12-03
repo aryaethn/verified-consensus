@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Lemmas.Model.Laws
 
 /-! # Transporting refined ancestry out of an honest frame -/
@@ -24,8 +25,7 @@ theorem extends_of_tree_subset {n : Nat} {Φ Ψ : Frame n} (hTree : Φ.tree ⊆ 
 It remains a witness even if a later frame prunes the blocks on that path. -/
 theorem runExtends_of_honestCut {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {v : V} {i : Nat} (hi : HonestCut r v i)
-    (hF : (Reads.atCut r v i).node.fg.F ∈ (Reads.atCut r v i).node.fg.tree) {x y : Node}
+    {v : V} {i : Nat} (hi : HonestCut r v i) {x y : Node}
     (h : Extends (Goldilocks.Node.frame (Reads.atCut r v i).node) x y) : RunExtends r x y := by
   let L := Reads.atCut r v i
   have hmono := ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
@@ -35,6 +35,8 @@ theorem runExtends_of_honestCut {V : Type} [Fintype V] [DecidableEq V]
       fun k hk => hmono (k + 1) i hk hi.1, hi.2, hB⟩
   have hFrame : (Goldilocks.Node.frame L.node).tree ⊆ HonestBlocks r :=
     fun _ hB => hSeen _ hB.1
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v i)).1
+  have hF : L.node.fg.F ∈ L.node.fg.tree := (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
   exact ⟨L.node.fg.F, hSeen _ hF, extends_of_tree_subset hFrame h⟩
 
 end Consensus.EpbsGoldilocks
