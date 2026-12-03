@@ -254,12 +254,13 @@ theorem receipts_recordOwn (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : Receipts L (Family.recordOwn L o ds) := by
   let R := Family.noteProposals L [o] ds
   let U := Family.release (Family.ingest R o ds)
-  have hp : Receipts L (Family.retry U.pending.length U) :=
+  have hp : Receipts L (Family.retry (if L.atTick then 0 else U.pending.length) U) :=
     (.of_eq rfl rfl : Receipts L R).trans
       (((receipts_ingest R o ds).trans (receipts_release _)).trans (receipts_retry _ _))
   simp only [Family.recordOwn]
   split
-  · split
+  · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
+    split
     · exact (hp.trans (receipts_message _ _)).trans (receipts_retry _ _)
     · exact hp
   · exact hp
@@ -271,6 +272,7 @@ theorem receipts_act (L : Local ep p) (d : Duty) :
     exact (.of_eq rfl rfl : Receipts {L with time := t} {L with time := t, inbox := []}).trans
       (receipts_foldl _ _ _ (fun U (o, ds) => receipts_process U o ds))
   | release => exact receipts_release L
+  | retry => exact receipts_retry _ _
   | tick t => exact .of_eq (tick_envelopes ..) rfl
   | offer s => simp only [Family.act]; split <;> exact .of_eq rfl rfl
   | attest =>
@@ -297,7 +299,7 @@ theorem tick_receive_time {t u : Time}
   change Duty.receive u ∈ [Duty.tick t] ++ (if t > 0 ∧ t % (4 * E.ΔAC) = 0 then
     [.propose (t / (4 * E.ΔAC)).toNat] else []) ++
     (if t % (4 * E.ΔAC) = 2 * E.ΔAC then [.offer ((t / (4 * E.ΔAC)).toNat + 1)] else []) ++
-    [.receive t, .release, .attest] at hd
+    [.receive t, .release, .attest, .retry] at hd
   split_ifs at hd <;> simpa using hd
 
 /-- Envelope receipt stamps persist through each event. Newly added receipts have exactly

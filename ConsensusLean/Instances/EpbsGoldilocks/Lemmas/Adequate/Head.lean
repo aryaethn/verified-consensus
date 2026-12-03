@@ -713,13 +713,14 @@ private theorem HeadTrace.recordOwn {L : Local ep p} {ok : Envelope p.n → Prop
   classical
   let L' := Family.noteProposals L [o] ds
   let R := Family.release (Family.ingest L' o ds)
-  let U := Family.retry R.pending.length R
   have hr : HeadTrace ok L' := h
-  have hU : HeadTrace ok U := (hr.ingest o ds ho).release.retry _
+  have hU : HeadTrace ok (Family.retry (if L.atTick then 0 else R.pending.length) R) :=
+    (hr.ingest o ds ho).release.retry _
   unfold Family.recordOwn
   dsimp only
   split
-  · split
+  · generalize Family.retry (if L.atTick then 0 else R.pending.length) R = U at hU ⊢
+    split
     · rename_i e hm hg
       let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
       let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
@@ -744,6 +745,7 @@ private theorem HeadTrace.act {L : Local ep p} {ok : Envelope p.n → Prop}
   have empty : HeadQueue (FullVote ok) {L with outbox := []} := by intro _ _ hm; cases hm
   cases d with
   | release => exact ⟨⟨⟨h.release.1.1, empty⟩, h.release.2⟩, h.release.1.2⟩
+  | retry => exact ⟨h.retry _, empty⟩
   | receive t =>
     let U : Local ep p := {L with time := t, inbox := []}
     have hU : HeadTrace ok U := ⟨h.1, h.2.1, fun e he => h.2.2 e
