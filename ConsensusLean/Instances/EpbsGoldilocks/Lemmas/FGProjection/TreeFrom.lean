@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Engine
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Engine
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Handlers
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.Lemmas.Model.Objects
