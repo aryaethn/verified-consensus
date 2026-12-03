@@ -6,7 +6,7 @@ public import ConsensusLean.Instances.Goldilocks.Spec.FG.Client
 /-! # adv2: the final seed needs a timeout gap, not an `fgSlots` gap (scratch)
 
 The FG of the `G4aRejection/FGWithhold` fixtures: four validators, `q = 3`, genesis root `0`,
-FG timeout `δt = 20` (ePBS `clock` sets `δt := ep.timeout`, `Spec/Family.lean:40`). Validator
+FG timeout `δt = 20` (ePBS `clock` sets `δt := ep.timeout`, `Spec/Family.lean:36`). Validator
 `2` is faulty and withholds; `0, 1, 3` are honest. Before GST, honest `3` targeted a competing
 height-2 entry `A'` (root 12), so its record has `target 2 = A'`.
 

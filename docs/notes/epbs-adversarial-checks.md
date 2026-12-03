@@ -498,8 +498,8 @@ with no errors or warnings. A perturbed expected state fails.
   `finalSlots` (`Statements/Obligations.lean:97-98`; equal to `fgSlots` when the release and
   sign gaps are 0). The contract requires `3 · finalSlots ≤ δt` (`:83`).
 - **ePBS is faithful here.** `clock` sets `δt := ep.timeout` and `c := ep.fgSlots`
-  (`EpbsGoldilocks/Spec/Family.lean:40,49`). The shared FG tests `ThSlot + δt`
-  (`Spec/FG/State.lean:204-208`) in both protocols. ePBS requires `3 · fgSlots ≤ timeout`
+  (`EpbsGoldilocks/Spec/Family.lean:36,45`). The shared FG tests `ThSlot + δt`
+  (`Spec/FG/State.lean:205-206`) in both protocols. ePBS requires `3 · fgSlots ≤ timeout`
   (`EpbsGoldilocks/Statements/Protocol.lean:232`). Its heal budget has the same `28 · timeout`
   term as stock's `28 · δt`.
 
