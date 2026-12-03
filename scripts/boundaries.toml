@@ -1537,6 +1537,9 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "Consens
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Recovered", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance"]
 sorry = true
 allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
