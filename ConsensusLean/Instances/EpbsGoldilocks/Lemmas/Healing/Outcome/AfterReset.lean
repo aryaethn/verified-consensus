@@ -71,6 +71,30 @@ theorem heal_after_reset_of_transfers (hv : (epbsSystem ep V).Valid r)
   obtain ⟨P, hP, hp, hRP⟩ := reportParent (by linarith only [ht, hnext, hCtime, hΔ])
   exact (hBR.trans hRP).tail ⟨hP, hCm, hp⟩
 
+/-- A read at the finalized PENDING floor needs no confirmation writer. Every
+other read lies below the actual stored record and raw head in its own frame. -/
+theorem confirmed_read_source_at_cut (y : V) (k : Nat) :
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    let floor : Node := ⟨Φ.F.root, .pending⟩
+    let tip := confirmedReadAtCut r y k
+    tip = floor ∨ tip ≠ floor ∧ Extends Φ floor tip ∧
+      Extends Φ tip L.node.ac.latestConfirmed ∧ Extends Φ tip (headReadAtCut r y k) := by
+  classical
+  intro L Φ floor tip
+  by_cases hn : tip = floor
+  · exact Or.inl hn
+  right
+  refine ⟨hn, ?_⟩
+  simp only [tip, confirmedReadAtCut, AC.refinedTip, Confirmation.deepest]
+  split
+  · rename_i h
+    exact h.choose_spec.1
+  · rename_i h
+    apply (hn ?_).elim
+    simp only [tip, confirmedReadAtCut, AC.refinedTip, Confirmation.deepest, dite_eq_right h]
+    rfl
+
 /-- A source below the floor can survive pruning. Otherwise the source must
 reach both the recorded confirmation and the walk anchor in the actual frame. -/
 theorem source_extends_confirmed_at_cut {y : V} {k : Nat} {x : Node} :
