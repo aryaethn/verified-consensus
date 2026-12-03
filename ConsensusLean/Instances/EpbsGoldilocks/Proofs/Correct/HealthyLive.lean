@@ -19,7 +19,6 @@ namespace Correct
 set_option backward.isDefEq.respectTransparency false in
 theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
     (healing : ACHealing ep V) (healthy : HealthyReadPoint ep V)
-    (supply : ReadyProposerRelease ep V)
     (localRead : LocalReadPoint ep V) :
     HealthyLive ep V := by
   intro cap out hout X g r hv ⟨hs, hp⟩
@@ -114,7 +113,7 @@ theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
     obtain ⟨a, _, _, _, hdrained, _, j, C, hC, hCs, _, _, hCb⟩ :=
       healing.reset r g cap X hcap htimeout run hprogress hh'
     obtain ⟨i, B, hB, hpos, ht, hready, hmargin, hinput⟩ :=
-      nonfinal_proposal_window supply r hcap X hv.1 hp
+      nonfinal_proposal_window r hcap X hv.1 hp
         (hfirst.trans (le_add_of_nonneg_right hΔ.le)) hd hh
     have htime : evtTime r i = slotStart r B.slot := proposed_time hB.1
     have hslot : C.slot ≤ B.slot := by
