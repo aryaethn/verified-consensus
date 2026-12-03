@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
 
 /-! # Post-heal honest sources are comparable at the refined level
 
@@ -10,8 +11,11 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 honest ballot's target beacon descends from the lock's beacon. That admits a FULL source and an
 EMPTY source of one beacon, which `CompatibleNodes` (status-strict `RunExtends`) rejects. This file
 refines the comparison to nodes, for a source family `Q` (read "`l` is an effective source held by
-event `n`": its target is the post-`live`/post-`unlock` lock target, clipped to PENDING or to
-`⟨F, PENDING⟩` included, or a regular result recorded with its slot).
+event `n`": an authenticated writer, its target the post-`live`/post-`unlock` lock target or a
+recorded regular result, with its slot). Every member needs a counted honest ballot
+(`RefinedCountedBefore`), so a bare finalized `⟨F, PENDING⟩` fallback without a backing writer is
+not a member; such floors are compared separately, as stock does
+(Goldilocks/Lemmas/Growing/Obligations/Healthy/CurrentSources.lean:114-150).
 
 The stock comparison of record sources (Goldilocks/Lemmas/Growing/Obligations/Healthy/
 CurrentSources.lean:126-150, `clean_sources_compatible_at`) compares two authenticated sources and
@@ -24,12 +28,17 @@ comparable (`extends_total`, Batch/Refined.lean:68-71).
   `no_conflicting_majorities`).
 * `s < s'`, the earlier source at PENDING: the beacon carry (`ballotAbove_of_joint`) puts `c`'s
   beacon above the source's beacon, and each honest beacon child binds a status
-  (`HonestChildBinds`), so the beacon chain is a refined chain from the PENDING node.
+  (`honestChildBinds`, proved in ChildBinds.lean), so the beacon chain is a refined chain from the
+  PENDING node.
 * `s < s'`, the earlier source at FULL or EMPTY: `StatusCarried`. It is required only of a counted
   ballot of a later source, already above the earlier source's beacon, not of every later honest
   ballot and not of a raw lock: a status split before the next child counts at PENDING
   (X4, ConsensusLeanTest/EpbsGoldilocks/G4aRejection/StatusSplitLocks.lean, `select_pending`), so
-  an effective FULL or EMPTY source is backed by a quorum of resolved ballots of that status.
+  an effective FULL or EMPTY source is backed by a quorum of resolved ballots of that status. It is
+  the node-level form of stock's carry (Goldilocks/Lemmas/Growing/Healing/Clean/FastVotes.lean:
+  136-138) and does not follow from `DrainedAt` alone: without sample service an honest voter
+  lacking the payload sample leaves FULL out of its domain and votes EMPTY above a FULL lock. Its
+  discharge needs `Admissible` (sample service) and the FULL line staying in the voters' domain.
 
 The consumer form (`runExtends_total_of_sources`) takes any node below an effective source, so the
 read-time clipping of a source to an ancestor (`AC.live`, the `⟨F, PENDING⟩` fallback) needs no
@@ -142,6 +151,12 @@ def StatusCarried (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop
     ∀ c j, EmittedAt r c j → c.slot = L'.slot → RunExtends r L'.target c.target →
       BallotAbove r L.target.root c → RunExtends r L.target c.target
 
+/-- `HonestChildBinds` holds in every clean run (ChildBinds.lean: item admission checks the
+header's `parentPayload` against the stored parent). -/
+theorem honestChildBinds (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r) :
+    HonestChildBinds r :=
+  honestChildBinds_of_run hv hnc
+
 /-! ### From the refined inputs to the beacon inputs -/
 
 theorem countedBefore_of_refined (hv : (epbsSystem ep V).Valid r)
@@ -207,8 +222,9 @@ theorem nodesComparable_of_sources (hv : (epbsSystem ep V).Valid r)
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
     (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q)
     (hA : AttSourcedByLock r Q (resetHeight r g)) (hK : LockCarryStep r (resetHeight r g) Q)
-    (hSt : StatusCarried r Q) (hCB : HonestChildBinds r) :
+    (hSt : StatusCarried r Q) :
     ∀ L n L' n', Q L n → Q L' n' → NodesComparable r L.target L'.target := by
+  have hCB := honestChildBinds hv hnc
   have carry := ballotAbove_of_joint hv hnc hD (countedBefore_of_refined hv hnc hC)
     (sameSlotComparable_of_refined hv hnc hC hS) hA hK
   -- the earlier source is below a counted ballot of the later one
@@ -246,12 +262,12 @@ theorem runExtends_total_of_sources (hv : (epbsSystem ep V).Valid r)
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
     (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q)
     (hA : AttSourcedByLock r Q (resetHeight r g)) (hK : LockCarryStep r (resetHeight r g) Q)
-    (hSt : StatusCarried r Q) (hCB : HonestChildBinds r) {a b : Node}
+    (hSt : StatusCarried r Q) {a b : Node}
     (ha : RefinedSourceOf r Q a) (hb : RefinedSourceOf r Q b) :
     RunExtends r a b ∨ RunExtends r b a := by
   obtain ⟨L, n, hL, haL⟩ := ha
   obtain ⟨L', n', hL', hbL'⟩ := hb
-  rcases nodesComparable_of_sources hv hnc hD hC hS hA hK hSt hCB L n L' n' hL hL' with h | h
+  rcases nodesComparable_of_sources hv hnc hD hC hS hA hK hSt L n L' n' hL hL' with h | h
   · exact nodesComparable_of_common hv hnc (runExtends_trans haL h) hbL'
   · exact nodesComparable_of_common hv hnc haL (runExtends_trans hbL' h)
 
@@ -261,12 +277,12 @@ theorem exists_common_of_sources (hv : (epbsSystem ep V).Valid r)
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
     (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q)
     (hA : AttSourcedByLock r Q (resetHeight r g)) (hK : LockCarryStep r (resetHeight r g) Q)
-    (hSt : StatusCarried r Q) (hCB : HonestChildBinds r) {a b : Node}
+    (hSt : StatusCarried r Q) {a b : Node}
     (ha : RefinedSourceOf r Q a) (hb : RefinedSourceOf r Q b) :
     ∃ d, RunExtends r a d ∧ RunExtends r b d := by
   have hrefl : ∀ {x y : Node}, RunExtends r x y → RunExtends r y y :=
     fun ⟨B, hB, _⟩ => ⟨B, hB, .refl⟩
-  rcases runExtends_total_of_sources hv hnc hD hC hS hA hK hSt hCB ha hb with h | h
+  rcases runExtends_total_of_sources hv hnc hD hC hS hA hK hSt ha hb with h | h
   · exact ⟨b, h, hrefl h⟩
   · exact ⟨a, hrefl h, h⟩
 
