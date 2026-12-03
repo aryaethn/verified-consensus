@@ -96,6 +96,75 @@ private theorem headWalk_tip (Φ : Frame sp.n) (a : Node) (s : Nat)
         exact ih h.choose .pending h.choose_spec.1.1 (fun _ => rfl)
       · exact ⟨B,hB,rfl,fun hs => hstatus.symm.trans (hStatus hs)⟩
 
+/-- A walk tip either keeps a refined starting status or names the status chosen at its
+own beacon. -/
+private theorem headWalk_tip_status (Φ : Frame sp.n) (a : Node) (s : Nat)
+    (heads votes : Declaration sp.n Node) (ptc : Beacon sp.n → PtcCount sp.n) (dom : Node → Prop)
+    (signed : Envelope sp.n → Prop) (fuel : Nat) (B : Beacon sp.n) (initial : Status)
+    (hB : B ∈ Φ.tree) :
+    let H := headWalk Φ a s heads ptc votes dom signed id fuel B initial
+    ∃ C ∈ Φ.tree, C.root = H.root ∧ ((C = B ∧ initial ≠ .pending ∧ H.status = initial) ∨
+      H.status = chooseStatus Φ a s C heads (ptc C) dom signed id votes) := by
+  classical
+  induction fuel generalizing B initial with
+  | zero =>
+      rw [headWalk]
+      by_cases hi : initial = .pending
+      · exact ⟨B,hB,rfl,Or.inr (by simp [hi])⟩
+      · exact ⟨B,hB,rfl,Or.inl ⟨rfl,hi,by simp [hi]⟩⟩
+  | succ k ih =>
+      rw [headWalk]
+      dsimp only
+      generalize hst : (if initial = .pending then
+        chooseStatus Φ a s B heads (ptc B) dom signed id votes else initial) = st
+      split
+      · rename_i h
+        obtain ⟨C,hC,hr,hs⟩ := ih h.choose .pending h.choose_spec.1.1
+        refine ⟨C,hC,hr,Or.inr ?_⟩
+        rcases hs with ⟨_,hn,_⟩ | hs
+        · exact (hn rfl).elim
+        · exact hs
+      · refine ⟨B,hB,rfl,?_⟩
+        by_cases hi : initial = .pending
+        · simp only [hi, ite_true] at hst
+          exact Or.inr hst.symm
+        · simp only [hi, ite_false] at hst
+          exact Or.inl ⟨rfl,hi,hst.symm⟩
+
+/-- The proposer's walk tip, read through its recorded tally: the tip beacon is the
+header's parent, and its status is a refined anchor's status or the status chosen there. -/
+theorem proposer_walk_tip_status (A : State sp.n) (Φ : Frame sp.n) (t : Time)
+    (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree) {q : Tally sp.n}
+    (hq : (AC.walk sp A Φ t true).1.tallies = q :: A.tallies) {a : Node} {dom : Node → Prop}
+    (hd : q.walkDomain = some (a, dom)) :
+    let w := AC.walk sp A Φ t true
+    ∃ B ∈ Φ.tree, w.2.2.head = B ∧ w.2.1.root = B.root ∧
+      ((B = AC.beacon sp Φ a ∧ a.status ≠ .pending ∧ w.2.1.status = a.status) ∨
+        w.2.1.status = chooseStatus Φ a (sp.slot t) B q.heads
+          (AC.splitCount sp A Φ (sp.slot t) true B) dom A.holds id) := by
+  classical
+  have key : ∃ a' dom', q.walkDomain = some (a', dom') ∧ q.heads = AC.views sp A Φ t true ∧
+      (AC.walk sp A Φ t true).2.1 = headWalk Φ a' (sp.slot t) (AC.views sp A Φ t true)
+        (AC.splitCount sp A Φ (sp.slot t) true) (AC.views sp A Φ t true) dom' A.holds id
+        Φ.tree.ncard (AC.beacon sp Φ a') a'.status ∧
+      (AC.walk sp A Φ t true).2.2.head = AC.beacon sp Φ (AC.walk sp A Φ t true).2.1 := by
+    have he := (List.cons.inj hq).1
+    subst he
+    exact ⟨_, _, rfl, rfl, rfl, rfl⟩
+  obtain ⟨a', dom', hd', hV, hw, hh⟩ := key
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hd'.symm.trans hd))
+  dsimp only
+  have hStart : AC.beacon sp Φ a' ∈ Φ.tree := by
+    unfold AC.beacon
+    split
+    · rename_i h
+      exact h.choose_spec.1
+    · exact hF
+  obtain ⟨B,hB,hr,hs⟩ := headWalk_tip_status sp Φ a' (sp.slot t) _ _ _ _ _ _ _ _ hStart
+  rw [← hw] at hr hs
+  rw [hV]
+  exact ⟨B,hB,hh.trans (beacon_of_root sp hroot hB hr),hr.symm,hs⟩
+
 /-- The early gate admits only a current-slot walk tip, and never retreats it. If the
 anchor is already at the current slot, it must itself still be PENDING. -/
 theorem tryHead_early_target (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n)
@@ -1328,6 +1397,41 @@ private theorem proposed_walkInput {i : Nat} {C : Beacon (Fintype.card V)}
     exact hw
   · rw [hFrame]
     exact fun _ hB _ hD hr => erased_frame_root_unique L _ hB _ hD hr
+
+/-- The status bound by a proposal at its parent: the proposer's walk tip keeps a refined
+anchor's status or takes the status chosen at the parent from the proposer's own state. -/
+theorem proposed_parent_status {i : Nat} {C : Beacon (Fintype.card V)}
+    (hC : Proposed ep r i C) (hpos : 0 < C.slot) :
+    ∃ L : Family.Local ep (pubOf r.1), L.time = 4 * r.1.ΔAC * C.slot ∧
+      let sp := Family.params L
+      let A := eraseState L.node.ac
+      let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+      let t : Time := 4 * r.1.ΔAC * C.slot
+      ∃ q ∈ Reads.talliesAt r (r.2.key C.proposer) i, q.kind = .proposer ∧
+        WalkInput sp q true A ∧ q.frame = Φ ∧
+        (Φ.F ∈ Φ.tree → ∀ a dom, q.walkDomain = some (a, dom) →
+          ∃ B ∈ Φ.tree, C.parent = some B.root ∧ ∃ st : Status,
+            C.acPayload.parentPayload =
+              (if st = .full then some B.acPayload.bid.digest else none) ∧
+            ((B = AC.beacon sp Φ a ∧ a.status ≠ .pending ∧ st = a.status) ∨
+              st = chooseStatus Φ a (sp.slot t) B q.heads
+                (AC.splitCount sp A Φ (sp.slot t) true B) dom A.holds id)) := by
+  obtain ⟨L,htime,q,hq,hw,hk,_,hpar,hpay,_,_⟩ := proposed_walk hC hpos
+  have hno : q.emittedHead = none := (congrArg Tally.emittedHead (List.cons.inj hw).1).symm
+  have hq' : {q with emittedHead := none} = q := by cases q; simp_all
+  have hFrame := (proposer_tally_domain (Family.params L) _ _ _ hw).1
+  have ht : q.time = 4 * r.1.ΔAC * C.slot := (congrArg Tally.time (List.cons.inj hw).1).symm
+  refine ⟨L,htime,q,hq,hk,?_,hFrame,?_⟩
+  · unfold WalkInput
+    refine Eq.trans ?_ (congrArg (fun x : Tally (Fintype.card V) =>
+      x :: (eraseState L.node.ac).tallies) hq'.symm)
+    rw [hFrame, ht]
+    exact hw
+  · intro hF a dom hd
+    obtain ⟨B,hB,hh,_,hs⟩ := proposer_walk_tip_status (Family.params L) _ _ _
+      (fun _ hB _ hD hr => erased_frame_root_unique L _ hB _ hD hr) hF hw hd
+    refine ⟨B,hB,hh ▸ hpar,_,hh ▸ hpay,?_⟩
+    exact hs
 
 private theorem slot_start_le_cast (L : Family.Local ep (pubOf r.1)) (s : Nat) {t : Time}
     (hs : (Family.params L).slot t = s + 1) : 4 * r.1.ΔAC * (s + 1 : Nat) ≤ t := by
