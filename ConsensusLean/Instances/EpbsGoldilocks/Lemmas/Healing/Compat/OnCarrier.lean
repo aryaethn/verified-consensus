@@ -56,6 +56,16 @@ def PostResetFastOnCarrier (r : (epbsSystem ep V).Run) (g : Time) (C : Beacon (F
     ∀ X ∈ st.tree, X.root = l.target.root → ∀ Y ∈ st.tree, Y.root = C.root →
       st.Anc X Y ∨ st.Anc Y X
 
+theorem postResetFastOnCarrier_iff {r : (epbsSystem ep V).Run} {g : Time}
+    {C : Beacon (Fintype.card V)} : PostResetFastOnCarrier r g C ↔
+    ∀ v i z k, i ≤ r.2.events.length → k ≤ r.2.events.length →
+      r.2.point.HonestAt v (r.2.cutTime i) → r.2.point.HonestAt z (r.2.cutTime k) →
+      ∀ l ∈ (Reads.atCut r v i).node.ac.locks, l.fast = true →
+      (g / (4 * r.1.ΔAC)).toNat + 3 ≤ l.slot →
+      let st := (Reads.atCut r z k).node.fg
+      ∀ X ∈ st.tree, X.root = l.target.root → ∀ Y ∈ st.tree, Y.root = C.root →
+        st.Anc X Y ∨ st.Anc Y X := Iff.rfl
+
 /-- **A HEAD ballot emitted by its honest signer** (stock `VoteAt`,
 `Goldilocks/Milestones/Spec/AC/Premises.lean:67-69`): a tally of the signer's node, at an event
 where that node is honest, records `a` as its emitted HEAD. `walkInput_of_head_cast` gives the
@@ -64,6 +74,10 @@ def HonestBallot (r : (epbsSystem ep V).Run) (a : HeadVote (Fintype.card V)) : P
   ∃ j, ∃ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a ∧
     r.2.point.HonestAt (r.2.key a.signer) q.time
 
+theorem honestBallot_iff {r : (epbsSystem ep V).Run} {a : HeadVote (Fintype.card V)} :
+    HonestBallot r a ↔ ∃ j, ∃ q ∈ Reads.talliesAt r (r.2.key a.signer) j,
+      q.emittedHead = some a ∧ r.2.point.HonestAt (r.2.key a.signer) q.time := Iff.rfl
+
 /-- A HEAD ballot released by its signer's key while honest, or held in its own signer's pool at
 a cut where the signer is honest. -/
 def ReleasedOrOwn (r : (epbsSystem ep V).Run) (a : HeadVote (Fintype.card V)) : Prop :=
@@ -71,6 +85,28 @@ def ReleasedOrOwn (r : (epbsSystem ep V).Run) (a : HeadVote (Fintype.card V)) : 
     Family.backed o.parts (.head a)) ∨
   ∃ j u, j ≤ r.2.events.length ∧ r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime j) ∧
     (a, u) ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.heads
+
+/- Plan for `honestBallot_of_releasedOrOwn` and `fast_lock_step` (both on LockRun's
+`nodeStepOn_succ`, the one-event lift).
+
+Refinement first: drop the `restart` field from `NodeStepOn` (LockRun.lean). `nodeStepOn_succ`
+takes the hypothesis that event `i` is not a restart of `v`; private `inv_succ` takes the restart
+preservation as a separate argument (`∀ t, events[i]? = some (.restart v t) → ...`), supplied by
+`nodeLiftOn_atCut` from `H.restart` and vacuous in `nodeStepOn_succ`. A restart clears the pool,
+so relations below that mention the pool cannot hold across it; a restart event changes no lock
+(`eraseState` keeps `locks`, `tallies`, the store) and is handled directly.
+
+`honestBallot_of_releasedOrOwn`. With `P0` the state at cut `j` of `v`, prove by
+`nodeStepOn_succ` (guard `True`) the relation `E P0 L`: tallies of `L` extend those of `P0`
+(`castAppend`-style append), and every own HEAD `a` (`a.signer = L.key`) in `L`'s pool or
+outbox that is not in `P0`'s is the `emittedHead` of a tally of `L` not in `P0`. Cases: `tryHead`
+emits `a` and records it in the head tally (`AC.tryHead`: `modifyHead ... emittedHead := some
+ballot`, then `receive` puts it in the pool and `transition` in the outbox); `receive` of a
+message adds a foreign ballot or an own ballot already released earlier; nothing else touches
+pool or outbox heads. Then at cut level: (a) own pool ballot at cut `j` ⇒ induction on cuts
+(own heads at cut `j+1` new w.r.t. cut `j` come from a tally in `talliesAt r v j`); (b) released
+HEAD at event `j` ⇒ it was in the outbox at `releaseAll` (Model `releasesAt`), so case (a)'s
+outbox clause. `q.time` is the event time; honesty there from `honest_only`. -/
 
 /-- **A released or own-pool HEAD of an honest node was emitted** by one of its tallies (stock
 `HonestObjects.pool_vote`, `Goldilocks/Milestones/Spec/AC/Events.lean:135-136`, an obligation
@@ -85,6 +121,10 @@ theorem honestBallot_of_releasedOrOwn {r : (epbsSystem ep V).Run}
 def BallotAbove (r : (epbsSystem ep V).Run) (ρ : Nat) (a : HeadVote (Fintype.card V)) : Prop :=
   ∃ R ∈ HonestBlocks r, R.root = ρ ∧ ∃ T ∈ HonestBlocks r, T.root = a.target.root ∧
     Goldilocks.Anc (HonestBlocks r) R T
+
+theorem ballotAbove_iff {r : (epbsSystem ep V).Run} {ρ : Nat} {a : HeadVote (Fintype.card V)} :
+    BallotAbove r ρ a ↔ ∃ R ∈ HonestBlocks r, R.root = ρ ∧ ∃ T ∈ HonestBlocks r,
+      T.root = a.target.root ∧ Goldilocks.Anc (HonestBlocks r) R T := Iff.rfl
 
 /-- **Provenance of a fast lock.** At least half of its slot's committee are counted signers,
 and each counted signer whose key is honest at the lock's writing time `τ` released a ballot of
@@ -109,9 +149,16 @@ later slot than an honest fast lock of slot at least `σ` targets a beacon desce
 lock's beacon. This is the AC carry step: unlock against the lock's counted ballots (needing
 `ActualResolved`), then the head walk's majority into the lock's subtree. -/
 def FastCarried (r : (epbsSystem ep V).Run) (σ : Nat) : Prop :=
-  ∀ v i, r.2.point.HonestAt v (r.2.cutTime i) → ∀ l ∈ (Reads.atCut r v i).node.ac.locks,
+  ∀ v i, i ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime i) →
+    ∀ l ∈ (Reads.atCut r v i).node.ac.locks,
     l.fast = true → σ ≤ l.slot → ∀ a, HonestBallot r a → l.slot < a.slot →
       BallotAbove r l.target.root a
+
+theorem fastCarried_iff {r : (epbsSystem ep V).Run} {σ : Nat} : FastCarried r σ ↔
+    ∀ v i, i ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime i) →
+      ∀ l ∈ (Reads.atCut r v i).node.ac.locks,
+      l.fast = true → σ ≤ l.slot → ∀ a, HonestBallot r a → l.slot < a.slot →
+        BallotAbove r l.target.root a := Iff.rfl
 
 /-- **Named hypothesis: `P` is voted.** Some honest ballot of a slot at least `P`'s targets a
 descendant of `P`. -/
@@ -185,6 +232,24 @@ theorem store_anc_of_honest_anc {r : (epbsSystem ep V).Run}
       exact (ih hZ.1).tail hZ
 
 /-! ### Provenance -/
+
+/- `fast_lock_step` plan. With `P0 := Reads.atCut r v j`, prove `Q L` for the post-event state
+by `nodeStepOn_succ` (guard `True`), where `Q L` says: `P0`'s store tree ⊆ `L`'s; `P0`'s heads ⊆
+`L`'s heads; and every fast lock `l` of `L` is either (i) an old lock `l₀` of `P0` (fast, same
+slot) with a store block for `l.target` below one for `l₀.target`, or (ii) new, with a counted
+set `S ⊆ sel (.c1 l.slot)`, `c ≤ 2|S|`, each `k ∈ S` holding a slot-`l.slot` ballot in `L`'s
+pool whose target's store block descends from `l.target`'s. Node-level cases (erased frame →
+store ancestry by `AC.anc_of_anc_erase` (LockFrame) and refined `Extends` ⇒ beacon ancestry):
+* `live`, `unlock` (`Batch/Locks.unlock_locks`, fallback ⟨F, PENDING⟩ is a frame ancestor of a
+  live target), `record`: case (i) is preserved, targets only move down;
+* `optimistic` (`Batch/Locks.optimistic_locks`): the new lock's `S` is
+  `Confirmation.actual Φ V x` with `V = headView` ⊆ pool (`Compat.mem_actual`), 3c ≤ 4|S|;
+* `regular`: the `f` lock's `S` from `Compat.exists_score_set` on the early view, c ≤ 2|S|;
+* `tryHead`, `tick` (`tryHead_locks`, `tick_locks`), `receive` (locks unchanged, pool grows),
+  block call (store grows by `Store.tree_grows`), attestation (locks unchanged);
+* participants ⊆ seats via `Batch/Votes.participants_subset_seats` (needs `Observed` backing of
+  the pool; `head_pool_backed_atCut` at cut `j + 1`), or carry `S ⊆ sel` from `AC.receive`'s
+  `verifiedAssigned` check if available. -/
 
 /-- **One event's fast locks.** After event `j`, a fast lock of `v` is a fast lock of the same
 slot before the event moved down to a store ancestor (`live`, `unlock`, the fallback
@@ -373,7 +438,7 @@ theorem postResetFastOnCarrier_of {r : (epbsSystem ep V).Run} (hv : (epbsSystem 
     exact comparable_of_anc_comparable hU hRT (hLine a ha (has ▸ hs) T hT hTr)
   · obtain ⟨a, ha, haP, T, hT, hTr, hPT⟩ := hVoted
     obtain ⟨R, hR, hRr, T', hT', hT'r, hRT⟩ :=
-      hCarry v i hvi l hl hfast hσ a ha (lt_of_lt_of_le (not_le.mp hs) haP)
+      hCarry v i hi hvi l hl hfast hσ a ha (lt_of_lt_of_le (not_le.mp hs) haP)
     obtain rfl : R = X := hU hR (hsub hX) (hRr.trans hXr.symm)
     obtain rfl : T' = T := hU hT' hT (hT'r.trans hTr.symm)
     exact anc_comparable_of_common hU hRT hPT
