@@ -25,10 +25,15 @@ variable {ep : EpbsParams} {p : Model.Public}
 
 /-- Retained headers agree with their reservation slot and are the erased images of
 the corresponding FG store entries. -/
-private def Headers (L : Local ep p) : Prop :=
+def Headers (L : Local ep p) : Prop :=
   ∀ e ∈ L.node.ac.blocks, e.1.slot = e.1.acPayload.bid.slot ∧
     e.1.acPayload.paymentEvidence = [] ∧
     ∃ B, L.node.fg.blocks e.1.root = some B ∧ eraseBlock B = e.1
+
+theorem headers_iff (L : Local ep p) : Headers L ↔
+    ∀ e ∈ L.node.ac.blocks, e.1.slot = e.1.acPayload.bid.slot ∧
+      e.1.acPayload.paymentEvidence = [] ∧
+      ∃ B, L.node.fg.blocks e.1.root = some B ∧ eraseBlock B = e.1 := Iff.rfl
 
 private theorem Headers.congr {L U : Local ep p} (h : Headers L)
     (he : U.node.ac.blocks = L.node.ac.blocks)
@@ -36,7 +41,7 @@ private theorem Headers.congr {L U : Local ep p} (h : Headers L)
   unfold Headers at h ⊢
   rwa [he, hf]
 
-private theorem Headers.init (k : Fin p.n) (own : Role → Bool) :
+theorem Headers.init (k : Fin p.n) (own : Role → Bool) :
     Headers (Family.init ep p k own) := by
   intro e he
   have h := List.mem_singleton.mp he
@@ -225,7 +230,7 @@ private theorem onBlock_retains (L : Local ep p) (h : Headers L) (B : Beacon p.n
     · exact he'
     · exact List.mem_cons_of_mem _ he'
 
-private theorem Headers.ingest {L : Local ep p} (h : Headers L) (o : Object p.n)
+theorem Headers.ingest {L : Local ep p} (h : Headers L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Headers (Family.ingest L o ds) := by
   classical
   unfold Family.ingest
@@ -310,7 +315,7 @@ private theorem ingest_retains {L : Local ep p} (h : Headers L) (o : Object p.n)
       · exact fun _ he => he
     · exact fun _ he => he
 
-private theorem Headers.release {L : Local ep p} (h : Headers L) : Headers (Family.release L) := by
+theorem Headers.release {L : Local ep p} (h : Headers L) : Headers (Family.release L) := by
   unfold Family.release
   dsimp only
   split <;> exact h
@@ -323,7 +328,7 @@ private theorem release_retains (L : Local ep p) : Retains L (Family.release L) 
 private theorem Retains.trans {L U W : Local ep p} (h : Retains L U) (hu : Retains U W) :
     Retains L W := fun _ he => hu (h he)
 
-private theorem Headers.retry (k : Nat) {L : Local ep p} (h : Headers L) :
+theorem Headers.retry (k : Nat) {L : Local ep p} (h : Headers L) :
     Headers (Family.retry k L) := by
   classical
   induction k generalizing L with
@@ -352,7 +357,7 @@ private theorem retry_retains (k : Nat) {L : Local ep p} (h : Headers L) :
       have hstep : Retains L U := ingest_retains h' e.1 e.2
       exact hstep.trans ((release_retains U).trans (ih ((h'.ingest e.1 e.2).release)))
 
-private theorem Headers.process {L : Local ep p} (h : Headers L) (o : Object p.n)
+theorem Headers.process {L : Local ep p} (h : Headers L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Headers (Family.process L o ds) := by
   unfold Family.process
   have hr : Headers (Family.noteProposals L o.parts ds) := h
@@ -371,7 +376,7 @@ private theorem process_retains {L : Local ep p} (h : Headers L) (o : Object p.n
   exact ⟨hw.retry _, hr.trans ((ingest_retains hu x ds).trans
     ((release_retains _).trans (retry_retains _ hw)))⟩
 
-private theorem Headers.recordOwn {L : Local ep p} (h : Headers L) (o : Object p.n)
+theorem Headers.recordOwn {L : Local ep p} (h : Headers L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Headers (Family.recordOwn L o ds) := by
   let R := Family.noteProposals L [o] ds
   let S := Family.release (Family.ingest R o ds)
@@ -411,7 +416,7 @@ private theorem recordOwn_retains {L : Local ep p} (h : Headers L) (o : Object p
     · exact hr
   · exact hr
 
-private theorem Headers.act {L : Local ep p} (h : Headers L) (d : Duty) :
+theorem Headers.act {L : Local ep p} (h : Headers L) (d : Duty) :
     Headers (Family.act L d).1 := by
   classical
   cases d with
@@ -494,7 +499,7 @@ private theorem act_retains {L : Local ep p} (h : Headers L) (d : Duty) :
     · exact hr
     · split <;> exact hr
 
-private theorem headers_atCut {V : Type} [Fintype V] [DecidableEq V]
+theorem headers_atCut {V : Type} [Fintype V] [DecidableEq V]
     (r : (epbsSystem ep V).Run) (v : V) (i : Nat) : Headers (Reads.atCut r v i) := by
   induction i with
   | zero => exact Headers.init _ _
@@ -1785,7 +1790,7 @@ private theorem recordOwn_preserves_checked {Q : Local ep p → Prop}
     · exact hu
   · exact hu
 
-private def SeenFrom (hash : Item p.n → Nat) (ok : Object p.n → Prop) (L : Local ep p) : Prop :=
+def SeenFrom (hash : Item p.n → Nat) (ok : Object p.n → Prop) (L : Local ep p) : Prop :=
   (∀ o ∈ L.seen, ok o) ∧
   (∀ e ∈ L.pending ++ L.inbox, (∀ o ∈ e.1.parts, ok o) ∧ ∀ x ∈ e.2, x.2 = hash x.1) ∧
   (∀ P, L.node.ac.holds P → backed L.seen (.envelope P)) ∧
@@ -1794,7 +1799,31 @@ private def SeenFrom (hash : Item p.n → Nat) (ok : Object p.n → Prop) (L : L
       o.auth = .signed e.1.proposer (.proposer e.1.slot) ∧
       e.1 = i.beacon ep.genesisRoot (hash i) e.1.proposer
 
-private theorem SeenFrom.ingest {hash : Item p.n → Nat} {ok : Object p.n → Prop} {L : Local ep p}
+/-- The components of `SeenFrom`: seen objects satisfy `ok`, queued entries have `ok` parts and
+true digests, held envelopes are backed by seen objects, and every retained non-genesis header is
+the beacon of a seen proposer-signed item at its hash. -/
+theorem seenFrom_iff (hash : Item p.n → Nat) (ok : Object p.n → Prop) (L : Local ep p) :
+    SeenFrom hash ok L ↔ (∀ o ∈ L.seen, ok o) ∧
+  (∀ e ∈ L.pending ++ L.inbox, (∀ o ∈ e.1.parts, ok o) ∧ ∀ x ∈ e.2, x.2 = hash x.1) ∧
+  (∀ P, L.node.ac.holds P → backed L.seen (.envelope P)) ∧
+  ∀ e ∈ L.node.ac.blocks, e.1.parent.isSome = true ∨ e.1.root ≠ ep.genesisRoot →
+    ∃ o ∈ L.seen, ∃ i : Item p.n, o.msg = .item i ∧
+      o.auth = .signed e.1.proposer (.proposer e.1.slot) ∧
+      e.1 = i.beacon ep.genesisRoot (hash i) e.1.proposer := Iff.rfl
+
+/-- The initial state satisfies `SeenFrom`. -/
+theorem SeenFrom.init (hash : Item p.n → Nat) (ok : Object p.n → Prop) (k : Fin p.n)
+    (own : Role → Bool) : SeenFrom hash ok (Family.init ep p k own) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro _ hm; cases hm
+  · intro _ hm; cases hm
+  · rintro P ⟨_, hm⟩; cases hm
+  · intro e he hp
+    change e ∈ [_] at he
+    cases List.mem_singleton.mp he
+    exact hp.elim (fun h => by cases h) (fun h => h rfl) |>.elim
+
+theorem SeenFrom.ingest {hash : Item p.n → Nat} {ok : Object p.n → Prop} {L : Local ep p}
     (h : SeenFrom hash ok L) (hh : Headers L) (o : Object p.n) (ds : List (Item p.n × Nat))
     (ho : ok o) (hp : ∀ x ∈ o.parts, ok x) (hds : ∀ x ∈ ds, x.2 = hash x.1) :
     SeenFrom hash ok (Family.ingest L o ds) := by
@@ -1904,13 +1933,13 @@ private theorem SeenFrom.ingest {hash : Item p.n → Nat} {ok : Object p.n → P
 section Seen
 variable {hash : Item p.n → Nat}
 
-private theorem SeenFrom.release {ok : Object p.n → Prop} {L : Local ep p}
+theorem SeenFrom.release {ok : Object p.n → Prop} {L : Local ep p}
     (h : SeenFrom hash ok L) : SeenFrom hash ok (Family.release L) := by
   unfold Family.release
   dsimp only
   split <;> exact h
 
-private theorem SeenFrom.retry {ok : Object p.n → Prop} (k : Nat) {L : Local ep p}
+theorem SeenFrom.retry {ok : Object p.n → Prop} (k : Nat) {L : Local ep p}
     (h : SeenFrom hash ok L) (hh : Headers L) : SeenFrom hash ok (Family.retry k L) := by
   classical
   induction k generalizing L with
@@ -1930,7 +1959,7 @@ private theorem SeenFrom.retry {ok : Object p.n → Prop} (k : Nat) {L : Local e
       exact ih ((h'.ingest hh' e.1 e.2 (hp.1 _ (Obj.Contains.refl _)) hp.1 hp.2).release)
         (hh'.ingest e.1 e.2).release
 
-private theorem SeenFrom.process {ok : Object p.n → Prop} {L : Local ep p}
+theorem SeenFrom.process {ok : Object p.n → Prop} {L : Local ep p}
     (h : SeenFrom hash ok L) (hh : Headers L) (o : Object p.n) (ds : List (Item p.n × Nat))
     (ho : ∀ x ∈ o.parts, ok x) (hds : ∀ x ∈ ds, x.2 = hash x.1) :
     SeenFrom hash ok (Family.process L o ds) := by
@@ -1945,7 +1974,7 @@ private theorem SeenFrom.process {ok : Object p.n → Prop} {L : Local ep p}
     (fun y hy => ho y (Obj.Contains.trans hx' hy)) hds).release).retry _ hh',
     hh'.retry _⟩
 
-private theorem SeenFrom.recordOwn {ok : Object p.n → Prop} {L : Local ep p}
+theorem SeenFrom.recordOwn {ok : Object p.n → Prop} {L : Local ep p}
     (h : SeenFrom hash ok L) (hh : Headers L) (o : Object p.n) (ds : List (Item p.n × Nat))
     (ho : ∀ x ∈ o.parts, ok x) (hds : ∀ x ∈ ds, x.2 = hash x.1) :
     SeenFrom hash ok (Family.recordOwn L o ds) := by
@@ -1977,7 +2006,7 @@ private theorem SeenFrom.recordOwn {ok : Object p.n → Prop} {L : Local ep p}
     · exact hu
   · exact hu
 
-private theorem SeenFrom.act {ok : Object p.n → Prop} {L : Local ep p}
+theorem SeenFrom.act {ok : Object p.n → Prop} {L : Local ep p}
     (h : SeenFrom hash ok L) (hh : Headers L) (d : Duty) : SeenFrom hash ok (Family.act L d).1 := by
   classical
   cases d with
@@ -2150,7 +2179,7 @@ private theorem CheckState.process {hash : Item p.n → Nat} {ok : Object p.n �
     (fun _ x hx hU => CheckState.ingest hU x ds (fun y hy => ho y (Obj.Contains.trans hx hy)) hds)
     (fun U hU => ⟨CheckState.release hU, hcheck U hU⟩) (h.note o.parts ds)
 
-private theorem SeenFrom.imp {hash : Item p.n → Nat} {L : Local ep p} {ok ok' : Object p.n → Prop}
+theorem SeenFrom.imp {hash : Item p.n → Nat} {L : Local ep p} {ok ok' : Object p.n → Prop}
     (h : SeenFrom hash ok L) (hp : ∀ x, ok x → ok' x) : SeenFrom hash ok' L :=
   ⟨fun x hx => hp x (h.1 x hx), fun e he =>
     ⟨fun x hx => hp x ((h.2.1 e he).1 x hx), (h.2.1 e he).2⟩, h.2.2⟩
@@ -2752,12 +2781,13 @@ theorem heldHeads_below_release (hv : (epbsSystem ep V).Valid r)
 
 end Coverage
 
-private theorem releaseAll_invariant_digests {V : Type} [Fintype V] [DecidableEq V]
+theorem releaseAll_invariant_digests {V : Type} [Fintype V] [DecidableEq V]
     (r : (epbsSystem ep V).Run) (v : V) (Q : Local ep (pubOf r.1) → Prop)
-    (nd : Model.Node (RunProto r)) (cs : List (Object (Fintype.card V)))
-    (hrec : ∀ s o, o ∈ (releaseAll (RunProto r) r.2.hash (r.2.ownKey v) nd cs).2 →
-      Q s → Q (Family.recordOwn s o (digests (P := RunProto r) r.2.hash o)))
-    (h : Q nd.st) : Q (releaseAll (RunProto r) r.2.hash (r.2.ownKey v) nd cs).1.st := by
+    (nd : Model.Node (protoOf (epbsFamily ep) r.1)) (cs : List (Object (Fintype.card V)))
+    (hrec : ∀ s o, o ∈ (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd cs).2 →
+      Q s → Q (Family.recordOwn s o (digests (P := protoOf (epbsFamily ep) r.1) r.2.hash o)))
+    (h : Q nd.st) : Q (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+      cs).1.st := by
   induction cs generalizing nd with
   | nil => exact h
   | cons c cs ih =>
@@ -2771,12 +2801,12 @@ private theorem releaseAll_invariant_digests {V : Type} [Fintype V] [DecidableEq
       simp only [hf] at hrec
       exact ih _ hrec h
 
-private theorem runDuties_invariant_digests {V : Type} [Fintype V] [DecidableEq V]
+theorem runDuties_invariant_digests {V : Type} [Fintype V] [DecidableEq V]
     (r : (epbsSystem ep V).Run) (v : V) (Q : Local ep (pubOf r.1) → Prop)
-    (nd : Model.Node (RunProto r)) (ds : List Duty)
+    (nd : Model.Node (protoOf (epbsFamily ep) r.1)) (ds : List Duty)
     (hact : ∀ s d, Q s → Q (Family.act s d).1)
     (hrec : ∀ s o, o ∈ (r.2.runDuties v nd ds).2 →
-      Q s → Q (Family.recordOwn s o (digests (P := RunProto r) r.2.hash o)))
+      Q s → Q (Family.recordOwn s o (digests (P := protoOf (epbsFamily ep) r.1) r.2.hash o)))
     (h : Q nd.st) : Q (r.2.runDuties v nd ds).1.st := by
   induction ds generalizing nd with
   | nil => exact h
@@ -2792,7 +2822,7 @@ private theorem runDuties_invariant_digests {V : Type} [Fintype V] [DecidableEq 
     · exact h
 
 /-- Protocol-local signature backing only uses parts from actual network objects. -/
-private theorem seenFrom_atCut {V : Type} [Fintype V] [DecidableEq V]
+theorem seenFrom_atCut {V : Type} [Fintype V] [DecidableEq V]
     (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
     SeenFrom r.2.hash (fun x => ∃ w τ o, (r.2.releases w o τ ∨ r.2.receives w o τ) ∧ x ∈ o.parts)
       (Reads.atCut r v i) := by
