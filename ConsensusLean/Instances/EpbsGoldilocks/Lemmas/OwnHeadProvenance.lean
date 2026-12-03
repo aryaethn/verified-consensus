@@ -15,12 +15,15 @@ namespace Consensus.EpbsGoldilocks
 namespace AC
 
 /-- The voting guard remains within the current slot, never moves backwards,
-and accounts for every HEAD emitted by the call. -/
+and accounts for every HEAD emitted by the call. A call emits at most one HEAD, and only for a
+slot strictly above the guard before the call. -/
 def VotedStep (sp : Goldilocks.AC.ACParams) (self : Fin sp.n) (s : Nat)
     (A : State sp.n) (out : State sp.n × List (Em sp)) : Prop :=
   A.voted ≤ out.1.voted ∧ out.1.voted ≤ s ∧
-    ∀ e ∈ out.2, ∀ a, e.msg = .head a →
-      a.signer = self ∧ a.slot = s ∧ out.1.voted = a.slot
+    (∀ e ∈ out.2, ∀ a, e.msg = .head a →
+      a.signer = self ∧ a.slot = s ∧ out.1.voted = a.slot) ∧
+    ∀ e ∈ out.2, ∀ a, e.msg = .head a → A.voted < a.slot ∧
+      ∀ e' ∈ out.2, ∀ a', e'.msg = .head a' → a' = a
 
 private theorem optimistic_voted (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) : (optimistic sp A Φ t).voted = A.voted := by
@@ -36,7 +39,7 @@ private theorem receive_voted (sp : Goldilocks.AC.ACParams) (A : State sp.n)
 private theorem noEmission_votedStep (sp : Goldilocks.AC.ACParams) (self : Fin sp.n)
     {s : Nat} {A U : State sp.n} (h : A.voted ≤ s) (hv : U.voted = A.voted) :
     VotedStep sp self s A (U, []) :=
-  ⟨hv.ge, hv ▸ h, fun _ he => (List.not_mem_nil he).elim⟩
+  ⟨hv.ge, hv ▸ h, fun _ he => (List.not_mem_nil he).elim, fun _ he => (List.not_mem_nil he).elim⟩
 
 theorem tryHead_votedStep (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) (h : A.voted ≤ sp.slot t) :
@@ -45,6 +48,7 @@ theorem tryHead_votedStep (sp : Goldilocks.AC.ACParams) (A : State sp.n)
   dsimp only
   split
   · exact noEmission_votedStep sp self h rfl
+  rename_i hguard
   generalize hw : walk sp A Φ t false = w
   obtain ⟨U, H, d⟩ := w
   split
@@ -52,15 +56,24 @@ theorem tryHead_votedStep (sp : Goldilocks.AC.ACParams) (A : State sp.n)
   have hv : (walk sp A Φ t false).1.voted = A.voted := rfl
   rw [hw] at hv
   split
-  · exact ⟨h, le_rfl, fun _ he => (List.not_mem_nil he).elim⟩
+  · exact ⟨h, le_rfl, fun _ he => (List.not_mem_nil he).elim,
+      fun _ he => (List.not_mem_nil he).elim⟩
   unfold VotedStep
   dsimp only
   rw [optimistic_voted, receive_voted]
-  refine ⟨h, le_refl _, ?_⟩
-  intro e he a ha
-  obtain rfl := List.mem_singleton.mp he
-  cases ha
-  exact ⟨rfl, rfl, rfl⟩
+  refine ⟨h, le_refl _, ?_, ?_⟩
+  · intro e he a ha
+    obtain rfl := List.mem_singleton.mp he
+    cases ha
+    exact ⟨rfl, rfl, rfl⟩
+  · intro e he a ha
+    obtain rfl := List.mem_singleton.mp he
+    cases ha
+    refine ⟨lt_of_le_of_ne h (fun he => hguard (Or.inr (Or.inl he))), ?_⟩
+    intro e' he' a' ha'
+    obtain rfl := List.mem_singleton.mp he'
+    cases ha'
+    rfl
 
 theorem tick_votedStep (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) (h : A.voted ≤ sp.slot t) :
@@ -81,11 +94,14 @@ theorem tick_votedStep (sp : Goldilocks.AC.ACParams) (A : State sp.n)
         split <;> (try split_ifs) <;> rfl
     generalize (if sp.slot t = 0 then A else regular sp A Φ t (sp.slot t - 1)) = U at hv
     split
-    · refine ⟨?_, ?_, ?_⟩
+    · refine ⟨?_, ?_, ?_, ?_⟩
       · change A.voted ≤ U.voted
         exact hv.ge
       · change U.voted ≤ sp.slot t
         exact hv.symm ▸ h
+      · intro e he a ha
+        obtain rfl := List.mem_singleton.mp he
+        cases ha
       · intro e he a ha
         obtain rfl := List.mem_singleton.mp he
         cases ha
@@ -99,7 +115,8 @@ theorem message_votedStep (sp : Goldilocks.AC.ACParams) (A : State sp.n)
   let U := optimistic sp (receive sp (eraseState A) t m) (eraseFrame Φ) t
   have hv : U.voted = A.voted := (optimistic_voted ..).trans (receive_voted ..)
   have hs := tryHead_votedStep sp U (eraseFrame Φ) t self (hv.symm ▸ h)
-  exact ⟨hv.symm ▸ hs.1, hs.2⟩
+  obtain ⟨h1, h2, h3, h4⟩ := hs
+  exact ⟨hv.symm ▸ h1, h2, h3, fun e he a ha => hv ▸ h4 e he a ha⟩
 
 theorem block_votedStep (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) (B : Beacon sp.n)
@@ -114,7 +131,8 @@ theorem block_votedStep (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     dsimp only [W]
     split <;> rfl)
   have hs := tryHead_votedStep sp U (eraseFrame Φ) t self (hv.symm ▸ h)
-  exact ⟨hv.symm ▸ hs.1, hs.2⟩
+  obtain ⟨h1, h2, h3, h4⟩ := hs
+  exact ⟨hv.symm ▸ h1, h2, h3, fun e he a ha => hv ▸ h4 e he a ha⟩
 
 end AC
 
@@ -174,7 +192,7 @@ private theorem onMessage_queue {L : Local ep p} (m : Message p.n)
   intro l hl e he a hm
   have hl' := Goldilocks.Cut.ac.inj (List.mem_singleton.mp hl)
   subst l
-  obtain ⟨hk, _, ha⟩ := hs.2.2 e he a hm
+  obtain ⟨hk, _, ha⟩ := hs.2.2.1 e he a hm
   exact ⟨hk, ha.ge⟩
 
 private theorem onBlock_queue {L : Local ep p} (B : Beacon p.n)
@@ -199,7 +217,7 @@ private theorem onBlock_queue {L : Local ep p} (B : Beacon p.n)
     · cases hbad
     have hl' := Goldilocks.Cut.ac.inj (List.mem_singleton.mp hl)
     subst l
-    obtain ⟨hk, _, ha⟩ := hs.2.2 e he a hm
+    obtain ⟨hk, _, ha⟩ := hs.2.2.1 e he a hm
     exact ⟨hk, ha.ge⟩
 
 /-- A preparation guard bounded above by the current slot and below by a slot or
@@ -470,7 +488,7 @@ theorem VotedAt.act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Duty)
       intro l hl e he a hm
       have hl' := Goldilocks.Cut.ac.inj (List.mem_singleton.mp hl)
       subst l
-      obtain ⟨hk, _, ha⟩ := hstep.2.2 e he a hm
+      obtain ⟨hk, _, ha⟩ := hstep.2.2.1 e he a hm
       exact ⟨hk, ha.ge⟩)
     exact emitted_from_queue (L := U) ⟨h.1.trans hstep.1, hstep.2.1, hq⟩
   | propose s =>
@@ -505,6 +523,347 @@ theorem VotedAt.act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Duty)
     · split
       · exact ⟨h, by intro c hc; cases hc⟩
       · exact ⟨h, by intro c hc a ha; obtain rfl := List.mem_singleton.mp hc; cases ha⟩
+
+/-! ## Fresh HEADs
+
+From one local state to a later one, the queued HEADs are the earlier ones or new ones; the new
+ballots are slot-distinct, with slots strictly above the earlier guard and at most the later one.
+So no two HEADs a node ever queues name the same slot unless they are the same ballot. -/
+
+/-- `a` is the ballot of a HEAD candidate in `cs`. -/
+def headIn (cs : List (Candidate p.n)) (a : HeadVote p.n) : Prop :=
+  ∃ c ∈ cs, c.1 = .data (.ac (.head a))
+
+theorem headIn_append {cs ds : List (Candidate p.n)} {a : HeadVote p.n} :
+    headIn (cs ++ ds) a ↔ headIn cs a ∨ headIn ds a := by
+  constructor
+  · rintro ⟨c, hc, h⟩
+    rcases List.mem_append.mp hc with hc | hc
+    · exact Or.inl ⟨c, hc, h⟩
+    · exact Or.inr ⟨c, hc, h⟩
+  · rintro (⟨c, hc, h⟩ | ⟨c, hc, h⟩)
+    · exact ⟨c, List.mem_append_left _ hc, h⟩
+    · exact ⟨c, List.mem_append_right _ hc, h⟩
+
+private def Fresh (L U : Local ep p) : Prop :=
+  ∃ N : HeadVote p.n → Prop, L.node.ac.voted ≤ U.node.ac.voted ∧
+    (∀ a, headIn U.outbox a → headIn L.outbox a ∨ N a) ∧
+    (∀ a, N a → L.node.ac.voted < a.slot ∧ (a.slot : Int) ≤ U.node.ac.voted) ∧
+    ∀ a b, N a → N b → a.slot = b.slot → a = b
+
+private theorem Fresh.of_eq {L U : Local ep p} (hv : U.node.ac.voted = L.node.ac.voted)
+    (ho : ∀ a, headIn U.outbox a → headIn L.outbox a) : Fresh L U :=
+  ⟨fun _ => False, hv.ge, fun a h => Or.inl (ho a h), fun _ h => h.elim, fun _ _ h => h.elim⟩
+
+private theorem Fresh.refl (L : Local ep p) : Fresh L L := Fresh.of_eq rfl fun _ h => h
+
+private theorem Fresh.trans {L M U : Local ep p} (h₁ : Fresh L M) (h₂ : Fresh M U) :
+    Fresh L U := by
+  obtain ⟨N₁, hv₁, ho₁, hb₁, hd₁⟩ := h₁
+  obtain ⟨N₂, hv₂, ho₂, hb₂, hd₂⟩ := h₂
+  refine ⟨fun a => N₁ a ∨ N₂ a, hv₁.trans hv₂, fun a ha => ?_, fun a ha => ?_, ?_⟩
+  · rcases ho₂ a ha with ha | ha
+    · rcases ho₁ a ha with ha | ha
+      · exact Or.inl ha
+      · exact Or.inr (Or.inl ha)
+    · exact Or.inr (Or.inr ha)
+  · rcases ha with ha | ha
+    · exact ⟨(hb₁ a ha).1, (hb₁ a ha).2.trans hv₂⟩
+    · exact ⟨lt_of_le_of_lt hv₁ (hb₂ a ha).1, (hb₂ a ha).2⟩
+  · rintro a b (ha | ha) (hb | hb) hs
+    · exact hd₁ a b ha hb hs
+    · have := (hb₁ a ha).2; have := (hb₂ b hb).1; omega
+    · have := (hb₂ a ha).1; have := (hb₁ b hb).2; omega
+    · exact hd₂ a b ha hb hs
+
+private theorem Fresh.flush (U : Local ep p) :
+    Fresh U {({U with outbox := []} : Local ep p) with outbox := [] ++ U.outbox} :=
+  Fresh.of_eq rfl fun a ha => by
+    change headIn ([] ++ U.outbox) a at ha
+    rwa [List.nil_append] at ha
+
+private theorem Fresh.append_noHead {L U : Local ep p} (hv : U.node.ac.voted = L.node.ac.voted)
+    {cs : List (Candidate p.n)} (ho : U.outbox = L.outbox ++ cs) (hc : ∀ a, ¬ headIn cs a) :
+    Fresh L U :=
+  Fresh.of_eq hv fun a ha => by
+    rw [ho] at ha
+    exact (headIn_append.mp ha).resolve_right (hc a)
+
+private theorem fresh_of_votedStep {L : Local ep p} {s : Nat} {A : State p.n}
+    {out : State p.n × List (AC.Em (params L))}
+    (hs : AC.VotedStep (params L) L.key s A out) (hA : A.voted = L.node.ac.voted)
+    (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L))))
+    (hr : r.1.ac.voted = out.1.voted)
+    (hcuts : ∀ l, .ac l ∈ r.2 → l.emits = out.2) : Fresh L (transition L r) := by
+  obtain ⟨h1, -, h3, h4⟩ := hs
+  refine ⟨fun a => ∃ e ∈ out.2, e.msg = .head a, ?_, fun a ha => ?_, ?_, ?_⟩
+  · change L.node.ac.voted ≤ r.1.ac.voted
+    rw [hr, ← hA]; exact h1
+  · change headIn (L.outbox ++ _) a at ha
+    rcases headIn_append.mp ha with ha | ⟨c, hc, ha⟩
+    · exact Or.inl ha
+    · right
+      obtain ⟨cut, hcut, hc⟩ := List.mem_flatMap.mp hc
+      cases cut with
+      | fg _ => cases hc
+      | ac l =>
+        obtain ⟨e, he, rfl⟩ := List.mem_map.mp hc
+        have hm : e.msg = .head a := by injection ha with ha; injection ha
+        exact ⟨e, hcuts l hcut ▸ he, hm⟩
+  · rintro a ⟨e, he, hm⟩
+    refine ⟨hA ▸ (h4 e he a hm).1, ?_⟩
+    change (a.slot : Int) ≤ r.1.ac.voted
+    rw [hr]; exact (h3 e he a hm).2.2.ge
+  · rintro a b ⟨e, he, hm⟩ ⟨e', he', hm'⟩ -
+    exact ((h4 e he a hm).2 e' he' b hm').symm
+
+private theorem onMessage_fresh {L : Local ep p} (m : Message p.n)
+    (hv : L.node.ac.voted ≤ (params L).slot L.time) :
+    Fresh L (transition L (Goldilocks.Node.onMessage L.key L.node L.time m)) :=
+  fresh_of_votedStep (AC.message_votedStep (params L) L.node.ac (Goldilocks.Node.frame L.node)
+    L.time L.key m hv) rfl _ rfl (by
+      intro l hl
+      have hl' := Goldilocks.Cut.ac.inj (List.mem_singleton.mp hl)
+      subst l
+      rfl)
+
+private theorem onBlock_fresh {L : Local ep p} (B : Beacon p.n)
+    (hv : L.node.ac.voted ≤ (params L).slot L.time) :
+    Fresh L (transition L (Goldilocks.Node.onBlock L.key L.node L.time B)) := by
+  unfold Goldilocks.Node.onBlock
+  split
+  · exact Fresh.append_noHead rfl (cs := []) (by simp [transition])
+      (fun _ h => by cases h; simp_all)
+  split
+  · exact Fresh.append_noHead rfl (cs := []) (by simp [transition]) (fun _ ⟨_, h, _⟩ => by cases h)
+  · rename_i fg hfg
+    let Φ := Goldilocks.Node.frame {L.node with fg := fg}
+    exact fresh_of_votedStep (AC.block_votedStep (params L) L.node.ac Φ L.time L.key B hv) rfl _
+      rfl (by
+        intro l hl
+        rcases List.mem_cons.mp hl with hbad | hl
+        · cases hbad
+        have hl' := Goldilocks.Cut.ac.inj (List.mem_singleton.mp hl)
+        subst l
+        rfl)
+
+private theorem fresh_ingest {L : Local ep p} {lo : Int} (h : VotedAt L lo)
+    (o : Object p.n) (ds : List (Item p.n × Nat)) : Fresh L (ingest L o ds) := by
+  classical
+  unfold Family.ingest
+  dsimp only
+  split
+  · exact .refl _
+  split
+  · exact .refl _
+  split
+  · exact .of_eq rfl fun _ h => h
+  split
+  · rename_i m hm
+    split
+    · let U : Local ep p := {L with
+        seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay}
+      exact onMessage_fresh (L := U) m h.2.1
+    · exact .of_eq rfl fun _ h => h
+  · split
+    · refine .of_eq rfl fun a ⟨c, hc, hca⟩ => ⟨c, ?_, hca⟩
+      simpa only [transition, Goldilocks.Node.onAttestation, List.flatMap_cons, List.flatMap_nil,
+        List.nil_append, List.append_nil] using hc
+    · exact .of_eq rfl fun _ h => h
+  · exact .of_eq rfl fun _ h => h
+  · rename_i i hi
+    split
+    · rename_i k s dg ha hd
+      split
+      · let held := i.header.heads.held.filter fun v => v.slot + 1 = s
+        let B := i.beacon ep.genesisRoot dg k
+        let decl := Function.update L.node.ac.declarations B.root
+          ⟨held, i.header.heads.support ∩ held⟩
+        let U : Local ep p := {L with
+          seen := o :: L.seen
+          relay := if o.auth = .none then L.relay else o :: L.relay
+          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        have hw : Fresh L W := onBlock_fresh (L := U) B h.2.1
+        change Fresh L (if W.node.fg.blocks B.root = some B then _ else W)
+        split
+        · exact hw.trans (.of_eq rfl fun _ h => h)
+        · exact hw
+      · exact .of_eq rfl fun _ h => h
+    · exact .of_eq rfl fun _ h => h
+
+private theorem fresh_release (L : Local ep p) : Fresh L (release L) := by
+  unfold Family.release
+  dsimp only
+  split
+  · exact .of_eq rfl fun _ h => h
+  · exact Fresh.append_noHead rfl rfl (fun a ⟨c, hc, hca⟩ => by
+      obtain rfl := List.mem_singleton.mp hc
+      cases hca)
+
+private theorem fresh_retry (k : Nat) {L : Local ep p} {lo : Int} (h : VotedAt L lo) :
+    Fresh L (retry k L) := by
+  classical
+  induction k generalizing L with
+  | zero => exact .refl _
+  | succ k ih =>
+    rw [Family.retry]
+    split
+    · exact .refl _
+    · rename_i e he
+      have hu : VotedAt {L with pending := L.pending.erase e} lo := h
+      exact ((Fresh.of_eq (U := {L with pending := L.pending.erase e}) rfl fun _ h => h).trans
+        (fresh_ingest hu _ _)).trans ((fresh_release _).trans (ih ((hu.ingest _ _).release)))
+
+private theorem fresh_process {L : Local ep p} {lo : Int} (h : VotedAt L lo)
+    (o : Object p.n) (ds : List (Item p.n × Nat)) : Fresh L (process L o ds) := by
+  unfold Family.process
+  have hR := h.noteProposals o.parts ds
+  refine (List.foldlRecOn (motive := fun U => VotedAt U lo ∧ Fresh L U) _ _
+    ⟨hR, .of_eq rfl fun _ h => h⟩ ?_).2
+  intro U hu x _
+  exact ⟨((hu.1.ingest x ds).release).retry _, hu.2.trans ((fresh_ingest hu.1 x ds).trans
+    ((fresh_release _).trans (fresh_retry _ ((hu.1.ingest x ds).release))))⟩
+
+private theorem fresh_recordOwn {L : Local ep p} {lo : Int} (h : VotedAt L lo)
+    (o : Object p.n) (ds : List (Item p.n × Nat)) : Fresh L (recordOwn L o ds) := by
+  let R := Family.noteProposals L [o] ds
+  let W := Family.release (Family.ingest R o ds)
+  have hR := h.noteProposals [o] ds
+  have hW : VotedAt W lo := (hR.ingest o ds).release
+  have hu : VotedAt (Family.retry (if L.atTick then 0 else W.pending.length) W) lo := hW.retry _
+  have hf : Fresh L (Family.retry (if L.atTick then 0 else W.pending.length) W) :=
+    ((Fresh.of_eq (U := R) rfl fun _ h => h).trans (fresh_ingest hR o ds)).trans
+      ((fresh_release _).trans (fresh_retry _ hW))
+  unfold Family.recordOwn
+  dsimp only
+  split
+  · generalize hU : Family.retry (if L.atTick then 0 else W.pending.length) W = U at hu hf ⊢
+    split
+    · rename_i e hm ha
+      let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
+      let S := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
+      have hs := onMessage_queue (L := U) m hu.2.2 hu.2.1
+      exact (hf.trans (onMessage_fresh (L := U) m hu.2.1)).trans
+        (fresh_retry (if L.atTick then 0 else S.pending.length) (L := S)
+          ⟨hu.1.trans hs.1.1, hs.1.2, hs.2⟩)
+    · exact hf
+  · exact hf
+
+/-- A duty: the HEADs it leaves queued or hands to the engine are earlier queued ones or fresh. -/
+private theorem fresh_act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Duty)
+    (ht : ∀ t, d = .receive t → (params L).slot L.time ≤ (params L).slot t)
+    (htick : ∀ t, d = .tick t → t = L.time) :
+    Fresh L {(Family.act L d).1 with
+      outbox := (Family.act L d).1.outbox ++ (Family.act L d).2} := by
+  classical
+  cases d with
+  | receive t =>
+    let S : Local ep p := {L with time := t, inbox := []}
+    have hs : VotedAt S lo := ⟨h.1, h.2.1.trans (Int.ofNat_le.mpr (ht t rfl)), h.2.2⟩
+    let U := L.inbox.foldl (fun u (o, ds) => Family.process u o ds) S
+    have hu : VotedAt U lo ∧ Fresh S U := List.foldlRecOn
+      (motive := fun U => VotedAt U lo ∧ Fresh S U) _ _ ⟨hs, .refl _⟩
+      (fun _ hw e _ => ⟨hw.1.process e.1 e.2, hw.2.trans (fresh_process hw.1 e.1 e.2)⟩)
+    exact ((Fresh.of_eq (U := S) rfl fun _ h => h).trans hu.2).trans (Fresh.flush U)
+  | tick t =>
+    obtain rfl := htick t rfl
+    let r := Goldilocks.Node.acCall L.key L.node L.time .tick
+    let U := transition L (r.1, [r.2])
+    have hstep := AC.tick_votedStep (params L) (eraseState L.node.ac)
+      (eraseFrame (Goldilocks.Node.frame L.node)) L.time L.key h.2.1
+    have hU : Fresh L U := fresh_of_votedStep hstep rfl _ rfl (by
+      intro l hl
+      have hl' := Goldilocks.Cut.ac.inj (List.mem_singleton.mp hl)
+      subst l
+      rfl)
+    exact hU.trans (Fresh.flush U)
+  | propose s =>
+    have hproposal : (Goldilocks.Node.acProposal L.node L.time).1.ac.voted = L.node.ac.voted := by
+      change (AC.proposal (params L) (eraseState L.node.ac)
+        (eraseFrame (Goldilocks.Node.frame L.node)) L.time).1.voted = _
+      unfold AC.proposal
+      dsimp only
+      split <;> rfl
+    unfold Family.act
+    dsimp only
+    split
+    · exact Fresh.append_noHead hproposal rfl (fun _ ⟨_, hc, _⟩ => by cases hc)
+    · exact Fresh.append_noHead hproposal rfl (fun a ⟨c, hc, hca⟩ => by
+        obtain rfl := List.mem_singleton.mp hc
+        cases hca)
+  | offer s =>
+    generalize hX : Family.act L (.offer s) = X
+    unfold Family.act at hX
+    dsimp only at hX
+    split at hX <;> subst hX
+    · exact Fresh.append_noHead rfl rfl (fun a ⟨c, hc, hca⟩ => by
+        obtain rfl := List.mem_singleton.mp hc
+        cases hca)
+    · exact Fresh.append_noHead rfl rfl (fun _ ⟨_, hc, _⟩ => by cases hc)
+  | release => exact (fresh_release L).trans (Fresh.flush _)
+  | retry =>
+    exact (fresh_retry _ h).trans (Fresh.append_noHead rfl rfl (fun _ ⟨_, hc, _⟩ => by cases hc))
+  | attest =>
+    generalize hX : Family.act L .attest = X
+    unfold Family.act at hX
+    dsimp only at hX
+    split at hX
+    · subst hX; exact Fresh.append_noHead rfl rfl (fun _ ⟨_, hc, _⟩ => by cases hc)
+    split at hX
+    · subst hX; exact Fresh.append_noHead rfl rfl (fun _ ⟨_, hc, _⟩ => by cases hc)
+    · split at hX <;> subst hX
+      · exact Fresh.append_noHead rfl rfl (fun _ ⟨_, hc, _⟩ => by cases hc)
+      · exact Fresh.append_noHead rfl rfl (fun a ⟨c, hc, hca⟩ => by
+          obtain rfl := List.mem_singleton.mp hc
+          cases hca)
+
+/-- `a` is the ballot of a HEAD object among `os`. -/
+private def RelHead (os : List (Object p.n)) (a : HeadVote p.n) : Prop :=
+  ∃ o ∈ os, o.msg = .data (.ac (.head a))
+
+/-- From `L` to `U`, releasing `os`: every HEAD queued at `U` or released in `os` was queued at
+`L` or is fresh. -/
+private def FreshOut (L U : Local ep p) (os : List (Object p.n)) : Prop :=
+  ∃ N : HeadVote p.n → Prop, L.node.ac.voted ≤ U.node.ac.voted ∧
+    (∀ a, headIn U.outbox a ∨ RelHead os a → headIn L.outbox a ∨ N a) ∧
+    (∀ a, N a → L.node.ac.voted < a.slot ∧ (a.slot : Int) ≤ U.node.ac.voted) ∧
+    ∀ a b, N a → N b → a.slot = b.slot → a = b
+
+private theorem Fresh.toOut {L U : Local ep p} (h : Fresh L U) : FreshOut L U [] := by
+  obtain ⟨N, hv, ho, hb, hd⟩ := h
+  exact ⟨N, hv, fun a ha => ha.elim (ho a) (fun ⟨_, h, _⟩ => by cases h), hb, hd⟩
+
+private theorem FreshOut.trans {L M U : Local ep p} {os os' : List (Object p.n)}
+    (h₁ : FreshOut L M os) (h₂ : FreshOut M U os') : FreshOut L U (os ++ os') := by
+  obtain ⟨N₁, hv₁, ho₁, hb₁, hd₁⟩ := h₁
+  obtain ⟨N₂, hv₂, ho₂, hb₂, hd₂⟩ := h₂
+  refine ⟨fun a => N₁ a ∨ N₂ a, hv₁.trans hv₂, fun a ha => ?_, fun a ha => ?_, ?_⟩
+  · have hM : ∀ {a}, headIn M.outbox a ∨ N₂ a → headIn L.outbox a ∨ N₁ a ∨ N₂ a := by
+      rintro a (ha | ha)
+      · rcases ho₁ a (Or.inl ha) with ha | ha
+        · exact Or.inl ha
+        · exact Or.inr (Or.inl ha)
+      · exact Or.inr (Or.inr ha)
+    rcases ha with ha | ⟨o, ho, hm⟩
+    · exact hM (ho₂ a (Or.inl ha))
+    · rcases List.mem_append.mp ho with ho | ho
+      · rcases ho₁ a (Or.inr ⟨o, ho, hm⟩) with ha | ha
+        · exact Or.inl ha
+        · exact Or.inr (Or.inl ha)
+      · exact hM (ho₂ a (Or.inr ⟨o, ho, hm⟩))
+  · rcases ha with ha | ha
+    · exact ⟨(hb₁ a ha).1, (hb₁ a ha).2.trans hv₂⟩
+    · exact ⟨lt_of_le_of_lt hv₁ (hb₂ a ha).1, (hb₂ a ha).2⟩
+  · rintro a b (ha | ha) (hb | hb) hs
+    · exact hd₁ a b ha hb hs
+    · have := (hb₁ a ha).2; have := (hb₂ b hb).1; omega
+    · have := (hb₂ a ha).1; have := (hb₁ b hb).2; omega
+    · exact hd₂ a b ha hb hs
+
+private theorem Fresh.trans_out {L M U : Local ep p} {os : List (Object p.n)}
+    (h₁ : Fresh L M) (h₂ : FreshOut M U os) : FreshOut L U os :=
+  List.nil_append os ▸ h₁.toOut.trans h₂
 
 section Engine
 
@@ -673,20 +1032,204 @@ private theorem deliver_voted (hv : (epbsSystem ep V).Valid r) (v : V)
   rw (config := {transparency := .default}) [hr]
   exact ⟨hg.trans (hb.trans ha), hv', hrel⟩
 
+private theorem releaseAll_fresh (v : V) (nd : Model.Node (Proto r))
+    (cs : List (Object (Fintype.card V))) {lo : Int} (h : VotedAt nd.st lo) :
+    Fresh nd.st (releaseAll (Proto r) r.2.hash (r.2.ownKey v) nd cs).1.st :=
+  (releaseAll_invariant (P := Proto r) (fun U => VotedAt U lo ∧ Fresh nd.st U) _ _ _ _
+    (fun s o ds _ hs => ⟨VotedAt.recordOwn (L := s) hs.1 o ds,
+      hs.2.trans (fresh_recordOwn hs.1 o ds)⟩) ⟨h, .refl _⟩).2
+
+private theorem dutyStep_freshOut (v : V) (nd : Model.Node (Proto r)) (d : Duty)
+    {lo : Int} (h : VotedAt nd.st lo)
+    (ht : ∀ t, d = .receive t → (params nd.st).slot nd.st.time ≤ (params nd.st).slot t)
+    (htick : ∀ t, d = .tick t → t = nd.st.time) :
+    FreshOut nd.st (r.2.dutyStep v nd d).1.st (r.2.dutyStep v nd d).2 := by
+  by_cases hk : r.2.ownKey v ∈ r.2.sel ((Proto r).role d)
+  · let U := Family.act nd.st d
+    let start : Model.Node (Proto r) := ⟨U.1, nd.seen⟩
+    let cs := r.2.signedCandidate v d U.2
+    let post := releaseAll (Proto r) r.2.hash (r.2.ownKey v) start cs
+    have heq : r.2.dutyStep v nd d = post := by
+      rw (config := {transparency := .default}) [r.2.dutyStep_eq, ite_eq_left hk]
+      rfl
+    rw [heq]
+    have hA := fresh_act h d ht htick
+    have hB := releaseAll_fresh r v start cs (h.act d ht htick).1
+    obtain ⟨N₂, hv₂, ho₂, hb₂, hd₂⟩ := hB
+    have hM : FreshOut {U.1 with outbox := U.1.outbox ++ U.2} post.1.st post.2 := by
+      refine ⟨N₂, hv₂, fun a ha => ?_, hb₂, hd₂⟩
+      rcases ha with ha | ⟨o, ho, hm⟩
+      · rcases ho₂ a ha with ha | ha
+        · exact Or.inl (headIn_append.mpr (Or.inl ha))
+        · exact Or.inr ha
+      · obtain ⟨m, parts, hmem, _, _, rfl⟩ := (r.2.mem_signedCandidate).mp
+          (releaseAll_subset r.2.hash (r.2.ownKey v) start cs o ho)
+        exact Or.inl (headIn_append.mpr (Or.inr ⟨(m, parts), hmem, hm⟩))
+    exact hA.trans_out hM
+  · have heq : r.2.dutyStep v nd d = (nd, []) := by
+      rw (config := {transparency := .default}) [r.2.dutyStep_eq, ite_eq_right hk]
+    rw [heq]
+    exact (Fresh.refl _).toOut
+
+private theorem runDuties_freshOut (hv : (epbsSystem ep V).Valid r) (v : V)
+    (nd : Model.Node (Proto r)) (ds : List Duty) {lo : Int} {t : Time}
+    (h : VotedAt nd.st lo) (ht : nd.st.time = t)
+    (htick : ∀ u, .tick u ∈ ds → u = t) (hrecv : ∀ u, .receive u ∈ ds → u = t) :
+    FreshOut nd.st (r.2.runDuties v nd ds).1.st (r.2.runDuties v nd ds).2 := by
+  induction ds generalizing nd lo with
+  | nil =>
+    rw (config := {transparency := .default}) [r.2.runDuties_nil]
+    exact (Fresh.refl _).toOut
+  | cons d ds ih =>
+    rw (config := {transparency := .default}) [r.2.runDuties_cons]
+    have hrecv' : ∀ u, d = .receive u →
+        (params nd.st).slot nd.st.time ≤ (params nd.st).slot u := by
+      rintro u rfl; rw [hrecv u List.mem_cons_self, ht]
+    have htick' : ∀ u, d = .tick u → u = nd.st.time := by
+      rintro u rfl; exact (htick u List.mem_cons_self).trans ht.symm
+    obtain ⟨hd, -⟩ := dutyStep_voted r v nd d h hrecv' htick'
+    have hf := dutyStep_freshOut r v nd d h hrecv' htick'
+    have ha : anchor (r.2.dutyStep v nd d).1.st = anchor nd.st := by
+      rw [dutyStep_anchor r hv]
+      cases d <;> try rfl
+      rename_i u
+      exact congrArg (fun x => (nd.st.key, x)) ((hrecv u List.mem_cons_self).trans ht.symm)
+    have ht' := (congrArg Prod.snd ha).trans ht
+    exact hf.trans (ih _ (lo := (r.2.dutyStep v nd d).1.st.node.ac.voted) ⟨le_rfl, hd.2⟩ ht'
+      (fun u hu => htick u (List.mem_cons_of_mem _ hu))
+      (fun u hu => hrecv u (List.mem_cons_of_mem _ hu)))
+
+private theorem gossip_freshOut (v : V) (nd : Model.Node (Proto r)) (t : Time)
+    {lo : Int} (h : VotedAt nd.st lo) :
+    let g := releaseAll (Proto r) r.2.hash (r.2.ownKey v) nd (gossipCandidates (Proto r) nd.st t)
+    FreshOut nd.st g.1.st g.2 := by
+  obtain ⟨N, hv, ho, hb, hd⟩ := releaseAll_fresh r v nd (gossipCandidates (Proto r) nd.st t) h
+  refine ⟨N, hv, fun a ha => ?_, hb, hd⟩
+  rcases ha with ha | ⟨o, hor, hm⟩
+  · exact ho a ha
+  · exfalso
+    have hc := releaseAll_subset (P := Proto r) r.2.hash (r.2.ownKey v) _ _ o hor
+    obtain ⟨mc, hmc, rfl⟩ := mem_gossipCandidates.mp hc
+    change mc ∈ (if nd.st.relay.isEmpty then [] else
+      [(Model.Msg.data Wire.Body.forwarded, nd.st.relay)] :
+        List (Family.Candidate (Fintype.card V))) at hmc
+    split at hmc
+    · cases hmc
+    · obtain rfl := List.mem_singleton.mp hmc
+      cases hm
+
+private theorem tick_freshOut (hv : (epbsSystem ep V).Valid r) (v : V)
+    (nd : Model.Node (Proto r)) (t : Time) {lo : Int} (h : VotedAt nd.st lo)
+    (ht : (params nd.st).slot nd.st.time ≤ (params nd.st).slot t) :
+    FreshOut nd.st (r.2.tick nd v t).1.st (r.2.tick nd v t).2 := by
+  let start : Model.Node (Proto r) := ⟨(Proto r).clock nd.st t (mempool r.2.inbox v t), nd.seen⟩
+  have hs : VotedAt start.st lo := ⟨h.1, h.2.1.trans (Int.ofNat_le.mpr ht), h.2.2⟩
+  have h0 : Fresh nd.st start.st := Fresh.of_eq rfl fun _ h => h
+  cases hw : r.1.awake v t
+  · rw (config := {transparency := .default}) [r.2.tick_of_asleep _ _ _ hw]
+    exact h0.toOut
+  · rw (config := {transparency := .default}) [r.2.tick_of_awake _ _ _ hw]
+    have htimes : ∀ {d : Duty}, d ∈ (Proto r).duties t →
+        (∀ u, d = .tick u → u = t) ∧ (∀ u, d = .receive u → u = t) := by
+      intro d hd
+      change d ∈ [.tick t] ++ (if _ then [.propose _] else []) ++
+        (if _ then [.offer _] else []) ++ [.receive t, .release, .attest, .retry] at hd
+      split at hd <;> split at hd <;> simp_all <;> grind
+    have hd := runDuties_freshOut r hv v start ((Proto r).duties t) hs rfl
+      (fun u hu => (htimes hu).1 u rfl) (fun u hu => (htimes hu).2 u rfl)
+    obtain ⟨-, hp, -⟩ := runDuties_voted r hv v start ((Proto r).duties t) hs rfl
+      (fun u hu => (htimes hu).1 u rfl) (fun u hu => (htimes hu).2 u rfl)
+    have hg := gossip_freshOut r v (r.2.runDuties v start ((Proto r).duties t)).1 t hp
+    exact h0.trans_out (hd.trans hg)
+
+private theorem deliver_freshOut (hv : (epbsSystem ep V).Valid r) (v : V)
+    (nd : Model.Node (Proto r)) (o : (Proto r).Object) (t : Time)
+    {lo : Int} (h : VotedAt nd.st lo)
+    (ht : (params nd.st).slot nd.st.time ≤ (params nd.st).slot t) :
+    FreshOut nd.st (r.2.deliver nd v o t).1.st (r.2.deliver nd v o t).2 := by
+  let start : Model.Node (Proto r) :=
+    ⟨(Proto r).process nd.st o (digests r.2.hash o), nd.seen ++ [o]⟩
+  have h0 : Fresh nd.st start.st := Fresh.of_eq rfl fun _ h => h
+  let recv := r.2.dutyStep v start (.receive t)
+  have ha : anchor recv.1.st = (nd.st.key, t) := dutyStep_anchor r hv v start (.receive t)
+  have hrecv' : ∀ u, Duty.receive t = .receive u →
+      (params start.st).slot start.st.time ≤ (params start.st).slot u := by
+    intro u hu; obtain rfl := Duty.receive.inj hu; exact ht
+  obtain ⟨hp, -⟩ := dutyStep_voted r v start (.receive t) h hrecv' (by intro u hu; cases hu)
+  have h1 := dutyStep_freshOut r v start (.receive t) h hrecv' (by intro u hu; cases hu)
+  have h2 := runDuties_freshOut r hv v recv.1 [.release]
+    (lo := recv.1.st.node.ac.voted) ⟨le_rfl, hp.2⟩ (congrArg Prod.snd ha) (by simp) (by simp)
+  obtain ⟨-, hpost, -⟩ := runDuties_voted r hv v recv.1 [.release]
+    (lo := recv.1.st.node.ac.voted) ⟨le_rfl, hp.2⟩ (congrArg Prod.snd ha) (by simp) (by simp)
+  have hg := gossip_freshOut r v (r.2.runDuties v recv.1 [.release]).1 t hpost
+  have hr : r.2.runDuties v start ((Proto r).deliverDuties t) =
+      ((r.2.runDuties v recv.1 [.release]).1, recv.2 ++ (r.2.runDuties v recv.1 [.release]).2) :=
+    r.2.runDuties_cons v start (.receive t) [.release]
+  unfold Run.deliver
+  change FreshOut nd.st (let post := r.2.runDuties v start ((Proto r).deliverDuties t);
+    (releaseAll (Proto r) r.2.hash (r.2.ownKey v) post.1
+      (gossipCandidates (Proto r) post.1.st t)).1.st)
+    (let post := r.2.runDuties v start ((Proto r).deliverDuties t);
+      post.2 ++ (releaseAll (Proto r) r.2.hash (r.2.ownKey v) post.1
+        (gossipCandidates (Proto r) post.1.st t)).2)
+  rw (config := {transparency := .default}) [hr]
+  exact h0.trans_out ((h1.trans h2).trans hg)
+
+/-- The HEADs a node has released before cut `i` or still queues. -/
+private def HeadsSeen (v : V) (i : Nat) (L : Local ep (pubOf r.1)) (a : HeadVote (Fintype.card V)) :
+    Prop :=
+  (∃ j < i, ∃ t, r.2.SendsAt v j t ∧ RelHead (r.2.releasesAt j) a) ∨ headIn L.outbox a
+
+/-- No two of the ballots `S` name the same slot, and all are bounded by `bound`. -/
+private def HeadsOk (S : HeadVote (Fintype.card V) → Prop) (bound : Int) : Prop :=
+  (∀ a, S a → (a.slot : Int) ≤ bound) ∧ ∀ a b, S a → S b → a.slot = b.slot → a = b
+
+private theorem heads_step {v : V} {i : Nat} {L U : Local ep (pubOf r.1)}
+    {R : List (Object (Fintype.card V))} (hold : HeadsOk (HeadsSeen r v i L) L.node.ac.voted)
+    (hF : FreshOut L U R) (hR : ∀ t, r.2.SendsAt v i t → r.2.releasesAt i = R) :
+    HeadsOk (HeadsSeen r v (i + 1) U) U.node.ac.voted := by
+  obtain ⟨N, hv, ho, hbd, hd⟩ := hF
+  have key : ∀ a, HeadsSeen r v (i + 1) U a → HeadsSeen r v i L a ∨ N a := by
+    have fromL : ∀ a, headIn L.outbox a ∨ N a → HeadsSeen r v i L a ∨ N a := by
+      rintro a (ha | ha)
+      · exact Or.inl (Or.inr ha)
+      · exact Or.inr ha
+    rintro a (⟨j, hj, t, hs, hrel⟩ | hq)
+    · rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hj | rfl
+      · exact Or.inl (Or.inl ⟨j, hj, t, hs, hrel⟩)
+      · rw [hR t hs] at hrel
+        exact fromL a (ho a (Or.inr hrel))
+    · exact fromL a (ho a (Or.inl hq))
+  refine ⟨fun a ha => ?_, fun a b ha hb hs => ?_⟩
+  · rcases key a ha with ha | ha
+    · exact (hold.1 a ha).trans hv
+    · exact (hbd a ha).2
+  · rcases key a ha with ha | ha <;> rcases key b hb with hb | hb
+    · exact hold.2 a b ha hb hs
+    · have := hold.1 a ha; have := (hbd b hb).1; omega
+    · have := (hbd a ha).1; have := hold.1 b hb; omega
+    · exact hd a b ha hb hs
+
 private theorem vote_state (hv : (epbsSystem ep V).Valid r) (v : V) {i : Nat}
     (hi : i ≤ r.2.events.length) :
     let L := (r.2.stateBefore i v).st
     L.key = r.2.ownKey v ∧ 0 ≤ L.time ∧ L.time ≤ r.2.cutTime i ∧ VotedAt L (-1) ∧
-      ∀ j < i, ∀ t, r.2.SendsAt v j t → ReleasedHeads (r.2.releasesAt j) L.node.ac.voted := by
+      (∀ j < i, ∀ t, r.2.SendsAt v j t → ReleasedHeads (r.2.releasesAt j) L.node.ac.voted) ∧
+      HeadsOk (HeadsSeen r v i L) L.node.ac.voted := by
   dsimp only
   induction i with
   | zero =>
-    refine ⟨rfl, le_rfl, le_rfl, ⟨le_rfl, ?_, ?_⟩, ?_⟩
+    have hS : ∀ a, ¬ HeadsSeen r v 0 (r.2.stateBefore 0 v).st a := by
+      rintro a (⟨j, hj, -⟩ | ⟨c, hc, -⟩)
+      · omega
+      · cases hc
+    refine ⟨rfl, le_rfl, le_rfl, ⟨le_rfl, ?_, ?_⟩, ?_, fun a ha => (hS a ha).elim,
+      fun a _ ha => (hS a ha).elim⟩
     · exact (by omega : (-1 : Int) ≤ ↑((params (r.2.stateBefore 0 v).st).slot 0))
     · intro _ h; cases h
     · intro j hj; omega
   | succ i ih =>
-    obtain ⟨hk, h0, htime, hguard, hold⟩ := ih (Nat.le_of_succ_le hi)
+    obtain ⟨hk, h0, htime, hguard, hold, hheads⟩ := ih (Nat.le_of_succ_le hi)
     have hlt : i < r.2.events.length := hi
     let e := r.2.events[i]
     have he : r.2.events[i]? = some e := List.getElem?_eq_getElem hlt
@@ -703,10 +1246,15 @@ private theorem vote_state (hv : (epbsSystem ep V).Valid r) (v : V) {i : Nat}
       exact Nat.findGreatest_mono (fun _ hs => hs.trans h) (Int.toNat_le_toNat h)
     have post (U : Local ep (pubOf r.1)) (hkey : U.key = r.2.ownKey v)
         (h0' : 0 ≤ U.time) (hclock : U.time ≤ e.time) (hg : VotedAt U nd.st.node.ac.voted)
-        (hcurrent : ∀ t, r.2.SendsAt v i t → ReleasedHeads (r.2.releasesAt i) U.node.ac.voted) :
+        (hcurrent : ∀ t, r.2.SendsAt v i t → ReleasedHeads (r.2.releasesAt i) U.node.ac.voted)
+        (R : List (Object (Fintype.card V))) (hF : FreshOut nd.st U R)
+        (hR : ∀ t, r.2.SendsAt v i t → r.2.releasesAt i = R) :
         U.key = r.2.ownKey v ∧ 0 ≤ U.time ∧ U.time ≤ r.2.cutTime (i+1) ∧ VotedAt U (-1) ∧
-          ∀ j < i+1, ∀ t, r.2.SendsAt v j t → ReleasedHeads (r.2.releasesAt j) U.node.ac.voted := by
-      refine ⟨hkey, h0', hclock.trans hcut.symm.le, ⟨hguard.1.trans hg.1, hg.2⟩, ?_⟩
+          (∀ j < i+1, ∀ t, r.2.SendsAt v j t →
+            ReleasedHeads (r.2.releasesAt j) U.node.ac.voted) ∧
+          HeadsOk (HeadsSeen r v (i + 1) U) U.node.ac.voted := by
+      refine ⟨hkey, h0', hclock.trans hcut.symm.le, ⟨hguard.1.trans hg.1, hg.2⟩, ?_,
+        heads_step r hheads hF hR⟩
       intro j hj t hs
       rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hj | rfl
       · exact fun o ho a hm ha => (hold j hj t hs o ho a hm ha).trans hg.1
@@ -731,7 +1279,9 @@ private theorem vote_state (hv : (epbsSystem ep V).Valid r) (v : V) {i : Nat}
         obtain ⟨ha, hg, hr⟩ := tick_voted r hv v nd t ⟨le_rfl, hguard.2⟩ hslot
         have ht : (r.2.tick nd v t).1.st.time = t := congrArg Prod.snd ha
         exact post _ ((congrArg Prod.fst ha).trans hk) (ht.symm ▸ hpos) ht.le hg
-          (fun _ _ => by simpa only [Run.releasesAt, he] using hr)
+          (fun _ _ => by simpa only [Run.releasesAt, he] using hr) _
+          (tick_freshOut r hv v nd t ⟨le_rfl, hguard.2⟩ hslot)
+          (fun _ _ => by simp only [Run.releasesAt, he]; try rfl)
       | deliver w o t =>
         change w = v at hw; subst w
         rw [← hstate]
@@ -742,7 +1292,9 @@ private theorem vote_state (hv : (epbsSystem ep V).Valid r) (v : V) {i : Nat}
         obtain ⟨ha, hg, hr⟩ := deliver_voted r hv v nd o t ⟨le_rfl, hguard.2⟩ hslot
         have ht : (r.2.deliver nd v o t).1.st.time = t := congrArg Prod.snd ha
         exact post _ ((congrArg Prod.fst ha).trans hk) (ht.symm ▸ hpos) ht.le hg
-          (fun _ _ => by simpa only [Run.releasesAt, he] using hr)
+          (fun _ _ => by simpa only [Run.releasesAt, he] using hr) _
+          (deliver_freshOut r hv v nd o t ⟨le_rfl, hguard.2⟩ hslot)
+          (fun _ _ => by simp only [Run.releasesAt, he]; try rfl)
       | restart w t =>
         change w = v at hw; subst w
         let R : Local ep (pubOf r.1) := (Proto r).restore (r.2.ownKey v) ((Proto r).durable nd.st) t
@@ -752,11 +1304,17 @@ private theorem vote_state (hv : (epbsSystem ep V).Valid r) (v : V) {i : Nat}
           exact Function.update_self ..
         rw [hh]
         refine post R hk hpos le_rfl ⟨le_rfl, hguard.2.1.trans (Int.ofNat_le.mpr hslot), ?_⟩ ?_
+          [] ?_ ?_
         · intro _ h; cases h
         · intro _ _ _ ho
           simp only [Run.releasesAt, he] at ho
           cases ho
+        · refine (Fresh.of_eq (L := nd.st) (U := R) rfl fun a ha => ?_).toOut
+          obtain ⟨c, hc, -⟩ := ha
+          cases hc
+        · intro _ _; simp only [Run.releasesAt, he]; try rfl
     · have hp := post nd.st hk h0 (htime.trans hle) ⟨le_rfl, hguard.2⟩
+        (fun t h => (hnone hw t h).elim) [] (Fresh.refl _).toOut
         (fun t h => (hnone hw t h).elim)
       have hh : r.2.step (r.2.stateBefore i) e v = nd := by
         cases e <;> exact Function.update_of_ne (Ne.symm hw) ..
@@ -770,7 +1328,7 @@ theorem released_head_le_voted (hv : (epbsSystem ep V).Valid r) {v : V} {i j : N
     {o : Object (Fintype.card V)} (ho : o ∈ r.2.releasesAt j) (a : HeadVote (Fintype.card V))
     (hm : o.msg = .data (.ac (.head a))) (ha : authentic o (.head a)) :
     (a.slot : Int) ≤ (r.2.stateBefore i v).st.node.ac.voted :=
-  (vote_state r hv v hi).2.2.2.2 j hj t hsend o ho a hm ha
+  (vote_state r hv v hi).2.2.2.2.1 j hj t hsend o ho a hm ha
 
 /-- The node's local clock never exceeds the cut time, and the preparation guard
 and queued HEADs are consistent with that clock. -/
@@ -779,8 +1337,21 @@ theorem key_time_queuedHeads (hv : (epbsSystem ep V).Valid r) (v : V) {i : Nat}
     let L := (r.2.stateBefore i v).st
     L.key = r.2.ownKey v ∧ 0 ≤ L.time ∧ L.time ≤ r.2.cutTime i ∧
       L.node.ac.voted ≤ (params L).slot L.time ∧ QueuedHeads L :=
-  let ⟨hk, h0, ht, hg, _⟩ := vote_state r hv v hi
+  let ⟨hk, h0, ht, hg, _, _⟩ := vote_state r hv v hi
   ⟨hk, h0, ht, hg.2⟩
+
+/-- **One HEAD per slot.** Two HEAD ballots that an honest node releases (at any of its ticks or
+deliveries, across restarts) for the same slot are the same ballot: the node's preparation guard
+only grows, and a HEAD is emitted only for a slot strictly above it, which it then reaches. -/
+theorem released_heads_unique (hv : (epbsSystem ep V).Valid r) {v : V} {j j' : Nat}
+    {t t' : Time} (hs : r.2.SendsAt v j t) (hs' : r.2.SendsAt v j' t')
+    {o o' : Object (Fintype.card V)} (ho : o ∈ r.2.releasesAt j) (ho' : o' ∈ r.2.releasesAt j')
+    {a a' : HeadVote (Fintype.card V)} (hm : o.msg = .data (.ac (.head a)))
+    (hm' : o'.msg = .data (.ac (.head a'))) (hslot : a.slot = a'.slot) : a = a' := by
+  have hlt : ∀ {j t}, r.2.SendsAt v j t → j < r.2.events.length := by
+    rintro j t (h | ⟨_, h⟩) <;> exact (List.getElem?_eq_some_iff.mp h).1
+  exact (vote_state r hv v le_rfl).2.2.2.2.2.2 a a'
+    (Or.inl ⟨j, hlt hs, t, hs, o, ho, hm⟩) (Or.inl ⟨j', hlt hs', t', hs', o', ho', hm'⟩) hslot
 
 end Engine
 
