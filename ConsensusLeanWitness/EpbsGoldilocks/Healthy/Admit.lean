@@ -255,6 +255,43 @@ theorem AdmitC.onBlock (hS : S.Ok) (h : AdmitC S o i k s σ) (hσ : transN S i k
     S.fg.onBlock (beaconN i k) = some (newFG S.fg S.cc (beaconN i k) σ) :=
   onBlock_chain hS.store (h.chain hS) (FrameOk.hF hS) hS.hJ h.tip_mem h.2.2.2.2.1 h.none hσ
 
+theorem AdmitC.notMissing (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) (hm : o.msg = .item i)
+    (h : AdmitC S o i k s σ) : ¬ Family.missingDependency (S.loc rc) o := by
+  have hpar : Wire.parentRoot 0 i.parent = S.tip.root := Option.some.inj h.2.2.2.2.1
+  have htip : S.fg.blocks S.tip.root = some S.tip := (hS.store _ _).2 ⟨h.tip_mem, rfl⟩
+  rintro ⟨i', hi', hmis⟩
+  rw [hm] at hi'; cases hi'
+  split at hmis
+  · rename_i heq
+    change S.fg.blocks (Wire.parentRoot 0 i.parent) = Option.none at heq
+    rw [hpar, htip] at heq; cases heq
+  · rename_i P heq
+    change S.fg.blocks (Wire.parentRoot 0 i.parent) = some P at heq
+    rw [hpar, htip] at heq; cases heq
+    exact h.2.2.2.2.2.2.2.2.2.2.2.1 ⟨hmis.1, fun hr => hmis.2 ((ready_iff _ _).2 hr)⟩
+
+/-- The spec's admission condition of an item, under `AdmitC`. -/
+theorem AdmitC.cond (hS : S.Ok) (h : AdmitC S o i k s σ) :
+    (S.fg.blocks (i.beacon 0 i.slot k).root).isNone ∧ i.slot = s ∧
+      i.header.bid.slot = s ∧
+      (∃ P, S.fg.blocks (Wire.parentRoot 0 i.parent) = some P ∧
+        (i.header.parentPayload = Option.none ∨
+          i.header.parentPayload = some P.acPayload.bid.digest)) ∧
+      (∀ a ∈ i.atts, a.WellFormed ∧ ∃ x ∈ o.parts, x.auth = .signed a.val .fg ∧
+        x.msg = .data (.fg a)) ∧
+      (i.header.bid.builder = k ∨ Family.backed o.parts (.bid i.header.bid)) := by
+  have hpar : Wire.parentRoot 0 i.parent = S.tip.root := Option.some.inj h.2.2.2.2.1
+  have htip : S.fg.blocks S.tip.root = some S.tip := (hS.store _ _).2 ⟨h.tip_mem, rfl⟩
+  exact ⟨h.1, h.2.1, h.2.2.1, ⟨S.tip, hpar ▸ htip, h.2.2.2.2.2.2.1⟩,
+    fun a ha => ⟨(h.2.2.2.2.2.2.2.2.1 a ha).1, by
+      simpa only [decide_eq_true_eq] using (anyPart_iff _ o).1 (h.2.2.2.2.2.2.2.2.1 a ha).2⟩,
+    h.2.2.2.2.2.2.2.2.2.1.imp_right fun hb => (backed_iff _ _).2 ((backedO_iff _ _).1 hb)⟩
+
+/-- The admitted block is not in a future slot, under `AdmitC`. -/
+theorem AdmitC.slot (h : AdmitC S o i k s σ) :
+    ¬ spH.toParams.slotOf S.time < (beaconN i k).slot :=
+  h.2.2.2.2.2.2.2.2.2.2.1
+
 open Classical in
 theorem ingest_admit (hS : S.Ok) (rc : List (Family.ReleaseCheck N))
     (ds : List (Wire.Item N × Nat)) (hn : o ∉ S.seen) (hf : ¬ futC S o) (hm : o.msg = .item i)
@@ -263,34 +300,10 @@ theorem ingest_admit (hS : S.Ok) (rc : List (Family.ReleaseCheck N))
     (h : AdmitC S o i k s σ) (hσ : transN S i k = some σ) :
     Family.ingest (S.loc rc) o ds = (admitN S o i k s σ).loc rc := by
   have hok := h.frameOk hS
-  have hpar : Wire.parentRoot 0 i.parent = S.tip.root := Option.some.inj h.2.2.2.2.1
-  have htip : S.fg.blocks S.tip.root = some S.tip := (hS.store _ _).2 ⟨h.tip_mem, rfl⟩
-  have hmd : ¬ Family.missingDependency (S.loc rc) o := by
-    rintro ⟨i', hi', hmis⟩
-    rw [hm] at hi'; cases hi'
-    split at hmis
-    · rename_i heq
-      change S.fg.blocks (Wire.parentRoot 0 i.parent) = none at heq
-      rw [hpar, htip] at heq; cases heq
-    · rename_i P heq
-      change S.fg.blocks (Wire.parentRoot 0 i.parent) = some P at heq
-      rw [hpar, htip] at heq; cases heq
-      exact h.2.2.2.2.2.2.2.2.2.2.2.1 ⟨hmis.1, fun hr => hmis.2 ((ready_iff _ _).2 hr)⟩
-  have hcond : (S.fg.blocks (i.beacon 0 i.slot k).root).isNone ∧ i.slot = s ∧
-      i.header.bid.slot = s ∧
-      (∃ P, S.fg.blocks (Wire.parentRoot 0 i.parent) = some P ∧
-        (i.header.parentPayload = none ∨ i.header.parentPayload = some P.acPayload.bid.digest)) ∧
-      (∀ a ∈ i.atts, a.WellFormed ∧ ∃ x ∈ o.parts, x.auth = .signed a.val .fg ∧
-        x.msg = .data (.fg a)) ∧
-      (i.header.bid.builder = k ∨ Family.backed o.parts (.bid i.header.bid)) :=
-    ⟨h.1, h.2.1, h.2.2.1, ⟨S.tip, hpar ▸ htip, h.2.2.2.2.2.2.1⟩,
-      fun a ha => ⟨(h.2.2.2.2.2.2.2.2.1 a ha).1, by
-        simpa only [decide_eq_true_eq] using (anyPart_iff _ o).1 (h.2.2.2.2.2.2.2.2.1 a ha).2⟩,
-      h.2.2.2.2.2.2.2.2.2.1.imp_right fun hb => (backed_iff _ _).2 ((backedO_iff _ _).1 hb)⟩
   have hblk : (newFG S.fg S.cc (beaconN i k) σ).blocks (beaconN i k).root = some (beaconN i k) :=
     (congrFun (newFG_blocks _ _ _ _) _).trans (insertS_self _ _ _)
-  exact ingest_item hS rc ds hn hf hm ha hmd hd hcond h.2.2.2.2.2.2.2.2.2.2.1 (h.onBlock hS hσ)
-    (FrameOk.rooted hok) (FrameOk.eframe hok) hblk
+  exact ingest_item hS rc ds hn hf hm ha (h.notMissing hS rc hm) hd (h.cond hS) h.slot
+    (h.onBlock hS hσ) (FrameOk.rooted hok) (FrameOk.eframe hok) hblk
 
 end
 
