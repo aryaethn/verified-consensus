@@ -62,8 +62,9 @@ before (not at) $t+2\Delta$ every awake honest PTC
 member can use the block, signatures, dependencies, exact verified payload and sample.
 With aligned Healthy conditions, $\beta_1<1/4$ and prompt HEAD support in $s+1$,
 every optimistic reader of the slot-$(s+1)$ batch sees FULL in
-$[t_{s+1},t_{s+1}+2\Delta)$, hence before $t+6\Delta$. Every honest ready AC read
-from $t+10\Delta$ contains FULL and one debit, even without a successor proposal.
+$[t_{s+1},t_{s+1}+2\Delta)$, hence before $t+6\Delta$. For each honest ready AC read
+at time $u\ge t+10\Delta$, if the FG drain for slot $s+1$ holds through $u$, the
+confirmed ledger contains FULL and one debit, even without a successor proposal.
 The optimistic read promises FULL only; the payment deadline is $t+10\Delta$.
 This does not prove retained viability or FG finality.
 \item[G2: WaitingNoReleaseNoCharge.] Assume honest waiting, synchronous awake builder
@@ -79,8 +80,10 @@ Assume an honest carrier canonical by $t+14\Delta$ after dissemination of the ti
 signatures (not subsequent private disclosures), with room in
 $s+1$ or $s+2$, and mandatory carriage when eligible. Then there are at least $Q$
 distinct exact HEADs, a compliant receiver observes the release signal by $T$, and
-the carrier extends the proposal. Every honest confirmed ledger from $t+14\Delta$
-credits the agreed value once, independently of builder withholding or PTC honesty.
+the carrier extends the proposal. For each honest read at time $u\ge t+14\Delta$,
+if the FG drain for the original proposal's successor slot $s+1$ holds through $u$,
+the confirmed ledger credits the agreed value once, independently of builder withholding
+or PTC honesty.
 \end{description}
 
 For (proposer,builder) honesty (honest,honest), G1--G3 apply under their respective
