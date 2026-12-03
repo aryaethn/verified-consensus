@@ -222,12 +222,12 @@ structure NodeLift (Q : Local ep p → Prop) : Prop where
   init : ∀ k own, Q (Family.init ep p k own)
   frame : ∀ L U : Local ep p, AC.NodeChain L.node → Q L → U.key = L.key → U.node = L.node → Q U
   keep : ∀ L U : Local ep p, AC.NodeChain L.node → Q L → U.key = L.key →
-    U.node.fg = L.node.fg → (∃ tal dec rcp inp blk, U.node.ac = {L.node.ac with
+    U.node.fg = L.node.fg → (∃ tal dec rcp inp blk, U.node.ac = { L.node.ac with
       tallies := tal
       declarations := dec
       proposalReceipts := rcp
       input := inp
-      blocks := blk}) → Q U
+      blocks := blk }) → Q U
   message : ∀ (L : Local ep p) (m : Message p.n), AC.NodeChain L.node → Q L →
     ((∃ o ∈ L.seen, o.msg = .data (.ac m) ∧ authentic o m) ∨ ∃ x, m = .observation x) →
     Q (transition L (Goldilocks.Node.onMessage L.key L.node L.time m))
@@ -240,20 +240,20 @@ structure NodeLift (Q : Local ep p → Prop) : Prop where
   tick : ∀ (L : Local ep p) (t : Time), AC.NodeChain L.node → Q L →
     Q {L with node := (Goldilocks.Node.acCall L.key L.node t .tick).1}
   restart : ∀ (L : Local ep p) (k : Fin p.n) (t : Time), AC.NodeChain L.node → Q L →
-    Q {L with
+    Q { L with
       time := t
       pending := []
       inbox := []
       outbox := []
-      node := (Goldilocks.Node.restart k L.node t).1}
+      node := (Goldilocks.Node.restart k L.node t).1 }
 
 private theorem proposal_ac (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
-    (t : Time) : ∃ tal blk, (AC.proposal sp (eraseState A) Φ t).1 = {A with
+    (t : Time) : ∃ tal blk, (AC.proposal sp (eraseState A) Φ t).1 = { A with
       tallies := tal
       declarations := A.declarations
       proposalReceipts := A.proposalReceipts
       input := A.input
-      blocks := blk} := by
+      blocks := blk } := by
   unfold AC.proposal
   dsimp only
   split
@@ -274,12 +274,12 @@ private theorem invFrame {L U : Local ep p} (h : Inv Q L) (hk : U.key = L.key)
 
 private theorem invKeep {L U : Local ep p} (h : Inv Q L) (hk : U.key = L.key)
     (hf : U.node.fg = L.node.fg) {tal dec rcp inp blk}
-    (ha : U.node.ac = {L.node.ac with
+    (ha : U.node.ac = { L.node.ac with
       tallies := tal
       declarations := dec
       proposalReceipts := rcp
       input := inp
-      blocks := blk}) : Inv Q U :=
+      blocks := blk }) : Inv Q U :=
   ⟨H.keep L U h.2 h.1 hk hf ⟨tal, dec, rcp, inp, blk, ha⟩,
     AC.nodeChain_keep h.2 hf (by rw [ha])⟩
 
@@ -299,9 +299,9 @@ private theorem invIngest {L : Local ep p} (h : Inv Q L) (o : Object p.n)
   · exact h
   split
   · exact invFrame H h rfl rfl
-  let L' : Local ep p := {L with
+  let L' : Local ep p := { L with
     seen := o :: L.seen
-    relay := if o.auth = .none then L.relay else o :: L.relay}
+    relay := if o.auth = .none then L.relay else o :: L.relay }
   have hL' : Inv Q L' := invFrame H h rfl rfl
   split
   · rename_i m hm
@@ -325,8 +325,8 @@ private theorem invIngest {L : Local ep p} (h : Inv Q L) (o : Object p.n)
         let held := i.header.heads.held.filter fun v => v.slot + 1 = s
         let decl := Function.update L.node.ac.declarations B.root
           (⟨held, i.header.heads.support ∩ held⟩ : Declaration p.n Node)
-        let U : Local ep p := {L' with
-          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        let U : Local ep p := { L' with
+          node := {L.node with ac := {L.node.ac with declarations := decl}} }
         have hU : Inv Q U := invKeep H hL' rfl rfl (tal := L.node.ac.tallies)
           (rcp := L.node.ac.proposalReceipts) (inp := L.node.ac.input)
           (blk := L.node.ac.blocks) rfl
