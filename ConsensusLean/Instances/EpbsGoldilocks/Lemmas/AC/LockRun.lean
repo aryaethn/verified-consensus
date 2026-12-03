@@ -613,7 +613,9 @@ private theorem invAct {L : Local ep p} (h : InvG ok G Q L) (d : Duty)
   | release =>
     have hr := invRelease H h
     exact ⟨⟨invFrame H hr.1.1 hr.1.2.1 rfl rfl, hr.1.2⟩, hr.2⟩
-  | retry => exact invRetry H _ h
+  | retry =>
+    have hr := invRetry H L.pending.length h
+    exact ⟨⟨invFrame H hr.1.1 hr.1.2.1 rfl rfl, hr.1.2⟩, hr.2⟩
   | tick t =>
     have h₁ : Inv0 Q {L with node := (Goldilocks.Node.acCall L.key L.node t .tick).1} :=
       ⟨H.tick L t h.1.1.2 h.1.2.1 h.1.1.1 (hd t (Or.inr rfl)), AC.nodeChain_acCall h.1.1.2 _ _ _⟩

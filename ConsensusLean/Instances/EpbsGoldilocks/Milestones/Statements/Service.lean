@@ -49,7 +49,11 @@ def ServedBy (y : V) (j q : Nat) (sent effective : Time) (m : Message (Fintype.c
   ∃ use, (eventLog r y j)[q]? = some use ∧
     ∃ k p e, Earlier k p j q ∧ (eventLog r y k)[p]? = some e ∧
       ((sent ≤ evtTime r k ∧ ∃ ℓ, e.cut = .ac ℓ ∧ ℓ.call = .message m) ∨
-        (epbsAC (Family.params (Reads.atCut r y k))).holdsMsg e.acPost m) ∧
+        (epbsAC (Family.params (Reads.atCut r y k))).holdsMsg e.acPost m ∨
+        ((match m with | .head _ | .ptc _ => True | _ => False) ∧
+          (∃ ℓ, e.cut = .ac ℓ ∧ ℓ.call = .message m) ∧
+          RetainedBefore e.acPost m (deadline r y k effective r.1.ΔAC) ∧
+          ∀ n, k < n → n ≤ j → ¬ RestartAt r y n)) ∧
       let d := deadline r y k effective r.1.ΔAC
       evtTime r k < d ∧ (Consumes use (evtTime r j) m → RetainedBefore use.acPre m d)
 

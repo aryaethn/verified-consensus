@@ -2003,7 +2003,7 @@ private theorem noObservation_act {p : Public} (L : Family.Local ep p) (d : Duty
       (motive := fun (U : Family.Local ep p) => NoObservation (p := p) U.outbox) _ _ h
       (fun U h e _ => noObservation_process U e.1 e.2 h)⟩
   | release => exact ⟨empty, noObservation_release L h⟩
-  | retry => exact ⟨noObservation_retry L _ h, empty⟩
+  | retry => exact ⟨empty, noObservation_retry L _ h⟩
   | tick t =>
     refine ⟨empty, noObservation_transition L _ h ?_⟩
     intro a ha

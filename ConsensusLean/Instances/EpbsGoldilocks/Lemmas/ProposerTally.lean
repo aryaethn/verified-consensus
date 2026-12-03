@@ -832,7 +832,7 @@ private theorem noItems_act {L : Family.Local ep p} (h : NoItems L) (d : Duty) :
     exact noItems_foldl (L := {L with time := t, inbox := []}) (fun i cs => h i cs)
       L.inbox _ (fun _ x hU => noItems_process hU x.1 x.2)
   | release => exact ⟨fun _ _ => List.not_mem_nil, fun _ => noItems_release h⟩
-  | retry => exact ⟨noItems_retry h _, fun _ _ _ => List.not_mem_nil⟩
+  | retry => exact ⟨fun _ _ => List.not_mem_nil, fun _ => noItems_retry h _⟩
   | offer s => simp only [Family.act]; split <;> exact ⟨h, fun _ _ _ => by simp⟩
   | attest =>
     simp only [Family.act]
