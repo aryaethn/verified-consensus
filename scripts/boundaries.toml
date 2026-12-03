@@ -1417,7 +1417,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "Consens
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Beacon", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Recovered", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk"]
