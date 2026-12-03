@@ -158,7 +158,7 @@ def AlignedStart (r : (epbsSystem ep V).Run) (s : Nat) : Prop :=
       let L := localAt ep r x (t-1)
       let Φ := Goldilocks.Node.frame L.node
       let sp := Family.params L
-      let u := AC.unlock sp L.node.ac Φ t (AC.views sp L.node.ac Φ t true).1
+      let u := AC.unlock sp L.node.ac Φ t (AC.views sp L.node.ac Φ t true)
       let anchor := AC.anchor sp u Φ t
       (Φ.F.root, anchor, {y : Node | Extends Φ y anchor})
     pins v = pins w

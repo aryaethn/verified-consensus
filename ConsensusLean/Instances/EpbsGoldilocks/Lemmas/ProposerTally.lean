@@ -59,14 +59,14 @@ private theorem node_eq {x y : Node} (hr : x.root = y.root) (hs : x.status = y.s
   cases x; cases y; exact (Node.mk.injEq ..).mpr ⟨hr,hs⟩
 
 private theorem walk_full_tip_in_domain {n : Nat} {Φ : Frame n} (a : Node) (s : Nat)
-    (heads votes : Declaration n Node) (ptc : PtcDeclaration n) (dom : Node → Prop)
+    (heads votes : Declaration n Node) (ptc : Beacon n → PtcCount n) (dom : Node → Prop)
     (signed : Envelope n → Prop) (fuel : Nat) (B : Beacon n) (initial : Status)
     (hstart : initial = .full → dom ⟨B.root, .full⟩) :
     let x := headWalk Φ a s heads ptc votes dom signed id fuel B initial
     x.status = .full → dom x := by
   classical
   have localTip (D : Beacon n) (i : Status) (hD : i = .full → dom ⟨D.root,.full⟩) :
-      let u := if i = .pending then chooseStatus Φ a s D heads ptc dom signed id votes else i
+      let u := if i = .pending then chooseStatus Φ a s D heads (ptc D) dom signed id votes else i
       u = .full → dom ⟨D.root,u⟩ := by
     dsimp only
     split
@@ -82,7 +82,7 @@ private theorem walk_full_tip_in_domain {n : Nat} {Φ : Frame n} (a : Node) (s :
     rw [headWalk]
     dsimp only
     generalize hu : (if initial = .pending then
-      chooseStatus Φ a s B heads ptc dom signed id votes else initial) = u
+      chooseStatus Φ a s B heads (ptc B) dom signed id votes else initial) = u
     split
     · exact ih _ .pending Status.noConfusion
     · exact hu ▸ localTip B initial hstart
@@ -136,7 +136,7 @@ theorem proposal_full_in_domain (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     AC.domain sp A Φ Φ.tree (AC.walk sp A Φ t true).2.1 := by
   classical
   let V := AC.views sp A Φ t true
-  let a := AC.anchor sp (AC.unlock sp A Φ t V.1) Φ t
+  let a := AC.anchor sp (AC.unlock sp A Φ t V) Φ t
   let S := {B ∈ Φ.tree | A.targetStamp ⟨B.root,.pending⟩ <
     Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
     ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Φ.Anc B C}
@@ -149,7 +149,7 @@ theorem proposal_full_in_domain (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     ⟨hD, Or.inl (Or.inl rfl), Or.inl trivial⟩
   have hstart : a.status = .full → dom ⟨(AC.beacon sp Φ a).root,.full⟩ := by
     intro hs
-    have ha := anchor_full_in_domain (AC.unlock sp A Φ t V.1) Φ t hs
+    have ha := anchor_full_in_domain (AC.unlock sp A Φ t V) Φ t hs
     obtain ⟨B,hB,hbr, hrest⟩ := ha
     have hbr' : (AC.beacon sp Φ a).root = a.root := by
       unfold AC.beacon
@@ -158,12 +158,12 @@ theorem proposal_full_in_domain (sp : Goldilocks.AC.ACParams) (A : State sp.n)
       · rename_i hn; exact (hn ⟨B,hB.1,hbr⟩).elim
     rw [node_eq (x := ⟨(AC.beacon sp Φ a).root,.full⟩) (y := a) hbr' hs.symm]
     exact hr ⟨B,hB,hbr,hrest⟩
-  let x := headWalk Φ a (sp.slot t) V.1 V.2 V.1 dom A.holds id Φ.tree.ncard
-    (AC.beacon sp Φ a) a.status
+  let x := headWalk Φ a (sp.slot t) V (AC.splitCount sp A Φ (sp.slot t) true) V dom A.holds id
+    Φ.tree.ncard (AC.beacon sp Φ a) a.status
   have eq : (AC.walk sp A Φ t true).2.1 = x := by
     simp only [AC.walk, V, a, x, dom, Bool.false_eq_true, true_or, ite_true, ite_false]
   rw [eq] at h ⊢
-  exact (walk_full_tip_in_domain a (sp.slot t) V.1 V.1 V.2 dom A.holds Φ.tree.ncard
+  exact (walk_full_tip_in_domain a (sp.slot t) V V _ dom A.holds Φ.tree.ncard
     (AC.beacon sp Φ a) a.status hstart h).1
 
 /-- The recorded proposer tally uses the full frame tree, without a receipt cutoff. -/
@@ -333,12 +333,9 @@ private theorem ingest_block_branch (L : Family.Local ep p) (o : Wire.Object p.n
         certificates := cs, reservations := rs }) :
     let B := i.beacon ep.genesisRoot digest k
     open Classical in
-    let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
-      let held := d.held.filter fun v => v.slot + 1 = slot ∧ keep v
-      (⟨held, d.support ∩ held⟩ : Declaration p.n α)
+    let held := i.header.heads.held.filter fun v => v.slot + 1 = slot
     let decl := Function.update L.node.ac.declarations B.root
-      (screened (fun _ => True) i.header.heads,
-        screened (fun v => Wire.backed o.parts (.ptc v)) i.header.payloads)
+      ⟨held, i.header.heads.support ∩ held⟩
     let U : Family.Local ep p := {L with
       seen := o :: L.seen
       relay := if o.auth = .none then L.relay else o :: L.relay,
@@ -410,15 +407,18 @@ private theorem samples_foldl {α : Type} (L : Family.Local ep p) (xs : List α)
 private theorem samples_process (L : Family.Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) :
     SamplesAtTime L (Family.process L o ds) :=
-  samples_foldl L _ _ fun U x =>
-    ((samples_ingest U x ds).trans (samples_release _)).trans (samples_retry _ _)
+  (.of_eq rfl rfl : SamplesAtTime L (Family.noteProposals L o.parts ds)).trans
+    (samples_foldl _ _ _ fun U x =>
+      ((samples_ingest U x ds).trans (samples_release _)).trans (samples_retry _ _))
 
 private theorem samples_recordOwn (L : Family.Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) :
     SamplesAtTime L (Family.recordOwn L o ds) := by
-  have hp : SamplesAtTime L (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-      (Family.release (Family.ingest L o ds))) :=
-    ((samples_ingest L o ds).trans (samples_release _)).trans (samples_retry _ _)
+  let R := Family.noteProposals L [o] ds
+  let U := Family.release (Family.ingest R o ds)
+  have hp : SamplesAtTime L (Family.retry U.pending.length U) :=
+    (.of_eq rfl rfl : SamplesAtTime L R).trans
+      (((samples_ingest R o ds).trans (samples_release _)).trans (samples_retry _ _))
   simp only [Family.recordOwn]
   split
   · split
@@ -681,13 +681,16 @@ private theorem NoProposerAppend.foldl {α : Type} (L : Family.Local ep p) (xs :
 
 private theorem NoProposerAppend.process (L : Family.Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : NoProposerAppend L (Family.process L o ds) :=
-  foldl L _ _ fun U x => ((ingest U x ds).trans (release _)).trans (retry _ _)
+  (.of_eq rfl : NoProposerAppend L (Family.noteProposals L o.parts ds)).trans
+    (foldl _ _ _ fun U x => ((ingest U x ds).trans (release _)).trans (retry _ _))
 
 private theorem NoProposerAppend.recordOwn (L : Family.Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : NoProposerAppend L (Family.recordOwn L o ds) := by
-  have hp : NoProposerAppend L (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-      (Family.release (Family.ingest L o ds))) :=
-    ((ingest L o ds).trans (release _)).trans (retry _ _)
+  let R := Family.noteProposals L [o] ds
+  let U := Family.release (Family.ingest R o ds)
+  have hp : NoProposerAppend L (Family.retry U.pending.length U) :=
+    (.of_eq rfl : NoProposerAppend L R).trans
+      (((ingest R o ds).trans (release _)).trans (retry _ _))
   simp only [Family.recordOwn]
   split
   · split
@@ -790,14 +793,18 @@ private theorem noItems_foldl {α : Type} {L : Family.Local ep p} (h : NoItems L
   | cons x xs ih => exact ih (hstep L x h)
 
 private theorem noItems_process {L : Family.Local ep p} (h : NoItems L) (o : Wire.Object p.n)
-    (ds : List (Wire.Item p.n × Nat)) : NoItems (Family.process L o ds) :=
-  noItems_foldl h _ _ fun _ x hU => noItems_retry (noItems_release (noItems_ingest hU x ds)) _
+    (ds : List (Wire.Item p.n × Nat)) : NoItems (Family.process L o ds) := by
+  have hR : NoItems (Family.noteProposals L o.parts ds) := h
+  exact noItems_foldl hR _ _ fun _ x hU =>
+    noItems_retry (noItems_release (noItems_ingest hU x ds)) _
 
 private theorem noItems_recordOwn {L : Family.Local ep p} (h : NoItems L) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : NoItems (Family.recordOwn L o ds) := by
-  have hp : NoItems (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-      (Family.release (Family.ingest L o ds))) :=
-    noItems_retry (noItems_release (noItems_ingest h o ds)) _
+  let R := Family.noteProposals L [o] ds
+  let U := Family.release (Family.ingest R o ds)
+  have hR : NoItems R := h
+  have hp : NoItems (Family.retry U.pending.length U) :=
+    noItems_retry (noItems_release (noItems_ingest hR o ds)) _
   simp only [Family.recordOwn]
   split
   · split

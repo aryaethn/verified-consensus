@@ -79,10 +79,10 @@ implies the payload is available at its receipt time. This applies at every repr
 including the final cut.
 The honest builder records its own sample on release. Tick precedes same-time receipts;
 an inherited FULL requires a sample strictly before timeout. Origin HEAD remains PENDING.
-In each prescribed view, strict majority of all distinct counted participants giving
-actual positive evidence implies reconstructibility at the read. Include conflicts,
-NO and other roots in the denominator. HEAD covers each FULL ancestor of the actual
-extending targets. Wildcard credit is not a signature.
+For HEAD, a strict majority of distinct participants giving actual extensions of a FULL
+ancestor implies reconstructibility of that ancestor's payload at the read. Wildcard
+credit is not a signature. For PTC, a strict majority in the recorded, root-relative PTC count
+implies reconstructibility of that payload at the read.
 
 \paragraph{G4(a): EpbsGoldilocksCorrect.}
 The direct L1 family meets L0 correctness on service- and oracle-admissible executions,

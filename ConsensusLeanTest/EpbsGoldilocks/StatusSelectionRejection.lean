@@ -55,7 +55,7 @@ theorem actual_single_castDecl (B : Beacon n) (root : Nat) (hr : root = B.root) 
     exact ⟨⟨i, slot, ⟨B.root, s⟩⟩, ⟨⟨rfl, h⟩, rfl, B, rfl, rfl⟩, rfl⟩
 
 /-- Q4. Rule (b) takes FULL at 54 of 100 against 75 EMPTY signers; (b′) takes EMPTY. -/
-theorem ruleB_takes_full_54_against_75_empty (ptc : PtcDeclaration 100)
+theorem ruleB_takes_full_54_against_75_empty (ptc : PtcCount 100)
     (signed : Envelope 100 → Prop) (digest : Nat → Nat) :
     let V := castDecl 2 fun i : Fin 100 =>
       if i.val < 46 then {(⟨1, .empty⟩ : Node)} else if i.val < 71 then {⟨1, .full⟩}
@@ -90,7 +90,7 @@ abbrev Bs : Beacon 100 := beacon 100 1 1 0 0 7 (parent := some 0)
 
 /-- A PTC YES tiebreak cannot override a current-slot EMPTY score, nor can a negative
 tiebreak override a current-slot FULL score. Only the walk declaration changes. -/
-theorem selected_score_overrides_tiebreak (a : Node) (p : PtcDeclaration 100)
+theorem selected_score_overrides_tiebreak (a : Node) (p : PtcCount 100)
     (held : Envelope 100 → Prop) (h : FullHeld held id B1) (H : Declaration 100 Node) :
     let pick := fun s => chooseStatus (single B1) a 2 B1 H p (fun _ => True) held id
       (castDecl 2 fun _ => {⟨B1.root, s⟩})
@@ -106,12 +106,15 @@ theorem selected_score_overrides_tiebreak (a : Node) (p : PtcDeclaration 100)
   simp [chooseStatus, B1_slot, h, score .full .full (by decide), score .empty .empty (by decide),
     score .full .empty (by decide), score .empty .full (by decide)]
 
+-- The 100-seat concrete pool is filtered once for every seat by `ptcCount`.
+set_option maxRecDepth 2048 in
 /-- Q3. 75 actual FULL signers meet the optimistic count, the direct split at slot 2 sees 50 of
 100 PTC YES and takes EMPTY, and C3 excludes `(B, FULL)` from the slot-1 candidates. -/
 theorem direct_split_50_against_75_full (Φ : Frame 100) (anchor : Node)
     (viable : Node → Prop) (signed : Envelope 100 → Prop)
     (digest : Nat → Nat) (he : viable ⟨Bs.root, .empty⟩) :
-    let ptc := castDecl 1 fun i : Fin 100 => {(⟨1, 7, decide (i.val < 50)⟩ : Sample)}
+    let pool : PtcPool 100 := (List.finRange 100).map fun i => (⟨i, 1, ⟨1, 7, i.val < 50⟩⟩, 0)
+    let ptc := ptcCount pool 1 ⟨1, 7, true⟩ 1 false false
     let V := castDecl 1 fun i : Fin 100 =>
       if i.val < 50 then {(⟨1, .full⟩ : Node)} else if i.val < 75 then {⟨1, .full⟩, ⟨1, .empty⟩}
       else {⟨1, .empty⟩}
@@ -123,14 +126,15 @@ theorem direct_split_50_against_75_full (Φ : Frame 100) (anchor : Node)
       filtered.score (Extends Φ ⟨Bs.root, .empty⟩) true = 25 ∧
       chooseStatus Φ anchor 2 Bs V ptc viable signed digest filtered = .empty ∧
       ¬ Confirmation.Candidate (single Bs) Bs.slot ⟨1, .full⟩ := by
-  intro ptc V filtered
+  intro pool ptc V filtered
   have hact : (Confirmation.actual (single Bs) V ⟨1, .full⟩).card = 75 := by
     simp only [V]
     rw [actual_single_castDecl Bs 1 rfl .full (by decide)]
     decide
   have hmaj : ¬ directMajority Bs ptc := by
-    simp only [directMajority, ptc, castDecl_participants, castDecl_score_dec]
-    decide
+    rw [directMajority, PtcCount.score, ite_eq_left (show ptc.target = ⟨Bs.root, _, true⟩ by rfl)]
+    dsimp only [ptc, pool]
+    decide +revert
   have wild (p : Node → Prop) : filtered.score p true = 25 := by
     classical
     have eq : filtered.score p true = V.score (fun _ => False) true := by
@@ -148,7 +152,7 @@ theorem direct_split_50_against_75_full (Φ : Frame 100) (anchor : Node)
 
 /-- Q9's transfer, FULL side. 75 actual FULL signers, 25 of them faulty double signers; (b′)
 takes FULL. -/
-theorem bPrime_keeps_optimistic_full_50_25_25 (ptc : PtcDeclaration 100)
+theorem bPrime_keeps_optimistic_full_50_25_25 (ptc : PtcCount 100)
     (signed : Envelope 100 → Prop) (digest : Nat → Nat) :
     let V := castDecl 2 fun i : Fin 100 =>
       if i.val < 50 then {(⟨1, .full⟩ : Node)} else if i.val < 75 then {⟨1, .full⟩, ⟨1, .empty⟩}

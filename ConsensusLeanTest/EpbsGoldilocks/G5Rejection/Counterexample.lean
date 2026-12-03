@@ -53,6 +53,10 @@ structure Inv (k : Nat) (e sm : Bool) (L : Loc) : Prop where
   outbox : L.outbox = []
   relay : ∀ x ∈ L.relay, x ∈ wObj.parts
 
+theorem Inv.noteProposals {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
+    (os : List Obj) (ds : List (Wire.Item N × Nat)) :
+    Inv k e sm (Family.noteProposals L os ds) := {h with key := h.key}
+
 theorem map_erase_acBlocks (k : Nat) : (acBlocks k).map (Prod.map eraseBlock id) = acBlocks k := by
   rcases k with _ | _ | _ | _ | _ <;> rfl
 
@@ -303,7 +307,7 @@ theorem Inv.accept {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {b : Blk
     (hst : ∀ as, ∃ st', ({ stk k with atts := as } : St).onBlock b = some st' ∧ StoreIs (k + 1) st')
     (hnew : ¬ ∃ C u, (C, u) ∈ acBlocks k ∧ C.root = b.root)
     (hacb : (b, (16 : Time)) :: acBlocks k = acBlocks (k + 1)) (he : eraseBlock b = b)
-    (hs : b.slot ≤ 4) (decl : Declaration N Node × PtcDeclaration N) :
+    (hs : b.slot ≤ 4) (decl : Declaration N Node) :
     let L2 : Loc := { L with node := { L.node with ac := { L.node.ac with
       declarations := Function.update L.node.ac.declarations b.root decl}}}
     Inv (k + 1) e sm (Family.transition L2 (Node.onBlock L2.key L2.node L2.time b)) := by
@@ -584,7 +588,8 @@ noncomputable def stepP (u : Loc) (x : Obj) : Loc :=
   let v := Family.release (Family.ingest u x ds3)
   Family.retry v.pending.length v
 
-theorem process_eq (L : Loc) : Family.process L wObj ds3 =
+theorem process_eq (U : Loc) : Family.process U wObj ds3 =
+    let L := Family.noteProposals U wObj.parts ds3
     stepP (stepP (stepP (stepP (stepP (stepP (stepP (stepP (stepP (stepP (stepP (stepP (stepP L oB)
       oP) oS) (attObj (att k2 1 0 none))) (attObj (att k1 1 0 none))) oC)
       (attObj (att k2 2 3 (some (1, 0))))) (attObj (att k1 2 3 (some (1, 0))))) oD)
@@ -617,7 +622,9 @@ theorem step_ok {k' : Nat} {e' sm' : Bool} {u : Loc} {x : Obj} {S : List Obj}
 theorem process_main {L : Loc} (h : Inv 0 false false L) (hs : L.seen = []) :
     Inv 4 true true (Family.process L wObj ds3) := by
   rw [process_eq]
-  obtain ⟨i1, s1⟩ := step_ok (S := []) (by simp [hs]) (h.ingest_B (by simp [hs]))
+  have hs' : (Family.noteProposals L wObj.parts ds3).seen = [] := hs
+  have hU := h.noteProposals wObj.parts ds3
+  obtain ⟨i1, s1⟩ := step_ok (S := []) (by simp [hs']) (hU.ingest_B (by simp [hs']))
   obtain ⟨i2, s2⟩ := step_ok s1 (i1.ingest_env (Or.inr fun hh => by
     have := s1 _ hh; simp [oP, oB] at this) ds3)
   obtain ⟨i2', s2'⟩ := step_ok s2 (i2.ingest_obs (Or.inr fun hh => by
@@ -784,7 +791,7 @@ theorem Inv.process_known {L : Loc} (h : Inv 4 true true L) {c : Obj}
   suffices ∀ (l : List Obj) (u : Loc), (∀ x ∈ l, x ∈ c.parts) → Inv 4 true true u →
       Inv 4 true true (l.foldl (fun u x => let v := Family.release (Family.ingest u x ds)
         Family.retry v.pending.length v) u) from
-    this _ L (fun x hx => List.mem_reverse.1 hx) h
+    this _ _ (fun x hx => List.mem_reverse.1 hx) (h.noteProposals _ _)
   intro l
   induction l with
   | nil => intro u _ hu; exact hu
@@ -798,14 +805,12 @@ theorem Inv.recordOwn_fwd {L : Loc} (h : Inv 4 true true L) {c : Obj}
     (hc : ∀ x ∈ c.parts, x ∈ wObj.parts ∨ (x.msg = .data .forwarded ∧ x.auth = .none))
     (hm : c.msg = .data .forwarded) {ds : List (Wire.Item N × Nat)}
     (hds : ∀ j d, (j, d) ∈ ds → d = hash3 j) : Inv 4 true true (Family.recordOwn L c ds) := by
-  have hv := (h.ingest_known (hc c (Obj.Contains.refl c)) hds).release
-  have hU : Inv 4 true true (Family.retry (Family.release (Family.ingest L c ds)).pending.length
-      (Family.release (Family.ingest L c ds))) := by
-    simpa only [hv.pending, List.length_nil, Family.retry] using hv
   unfold Family.recordOwn
   dsimp only
   rw [hm]
-  exact hU
+  have hv := ((h.noteProposals [c] ds).ingest_known (hc c (Obj.Contains.refl c)) hds).release
+  rw [hv.pending, List.length_nil, Family.retry]
+  exact hv
 
 theorem digests_hash (c : Obj) : ∀ j d, (j, d) ∈ digests (P := P3) hash3 c → d = hash3 j := by
   intro j d h

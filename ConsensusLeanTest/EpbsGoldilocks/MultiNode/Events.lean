@@ -26,7 +26,7 @@ theorem inv_init (b : Bid pub2.n) (it : Wire.Item pub2.n) (v : V2) :
   item := by simp
   clean := ⟨fun _ he => absurd he List.not_mem_nil, fun _ he => absurd he List.not_mem_nil,
     fun _ he => absurd he List.not_mem_nil, fun _ _ hv => absurd hv (Finset.notMem_empty _),
-    fun _ _ hv => absurd hv (Finset.notMem_empty _), fun _ he => absurd he List.not_mem_nil⟩
+    fun _ he => absurd he List.not_mem_nil⟩
   fg0 _ := rfl
   fg1 := by simp
   blocks e he := Or.inl (List.mem_singleton.1 he)
@@ -232,16 +232,21 @@ theorem tick_offer (h : Inv bid1 it k1 false 1 (Rs R (runA.stateBefore 5 1).seen
 
 /-! ## Delivered data -/
 
-/-- Processing an object that carries nothing: one admission and one builder step. -/
+/-- Processing a data object that carries nothing: one admission and one builder step. -/
 theorem process_single (L : Loc) {o : Wire.Object pub2.n} (hc : o.carried = [])
-    (ds : List (Wire.Item pub2.n × Nat))
+    (ds : List (Wire.Item pub2.n × Nat)) {m : Wire.Body pub2.n} (hm : o.msg = .data m)
     (hp : (Family.release (Family.ingest L o ds)).pending = []) :
     Family.process L o ds = Family.release (Family.ingest L o ds) := by
+  have hn : Family.noteProposals L [o] ds = L := by
+    simp only [Family.noteProposals, List.foldl_cons, List.foldl_nil, hm]
+    cases o.auth with
+    | none => rfl
+    | signed _ r => cases r <;> rfl
   unfold Family.process
   rw [Obj.parts_eq, hc]
   simp only [List.flatMap_nil, List.reverse_cons, List.reverse_nil, List.nil_append,
     List.foldl_cons, List.foldl_nil]
-  rw [hp]
+  rw [hn, hp]
   rfl
 
 
@@ -267,7 +272,7 @@ theorem deliver_bid {nd : Model.Node P2} (h : Inv bid1 it k0 false 2 (Rs R nd.se
   have hI := (hL0.ingest hgood (parts_mem_closure nd.seen _ _ (Obj.Contains.refl _))
     (digests_ok oBidE) hs0).release
   have hpr := process_single (deliveryState nd.st ((2 : Nat) : Int)) (o := oBid) rfl
-    (digests (P := P2) hash2 oBidE) hI.pending
+    (digests (P := P2) hash2 oBidE) rfl hI.pending
   refine Inv.deliver_of h.inbox hs0 ?_
   refine (hU.addOffer ?_).addSeen ?_
   · erw [hpr, release_node, hac]; exact bid_mem_step _ _ _ _ _

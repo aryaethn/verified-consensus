@@ -140,12 +140,9 @@ theorem receipts_ingest (L : Local ep p) (o : Wire.Object p.n)
     next k slot digest hk hd =>
       split
       · let B := i.beacon ep.genesisRoot digest k
-        let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot + 1 = slot ∧ keep v
-          (⟨held, d.support ∩ held⟩ : Declaration p.n α)
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = slot
         let decl := Function.update L.node.ac.declarations B.root
-          (screened (fun _ => True) i.header.heads,
-            screened (fun v => backed o.parts (.ptc v)) i.header.payloads)
+          ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay,
@@ -249,14 +246,17 @@ private theorem receipts_foldl {α : Type} (L : Local ep p) (xs : List α)
 
 theorem receipts_process (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : Receipts L (Family.process L o ds) :=
-  receipts_foldl L _ _ fun U x =>
-    ((receipts_ingest U x ds).trans (receipts_release _)).trans (receipts_retry _ _)
+  (.of_eq rfl rfl : Receipts L (Family.noteProposals L o.parts ds)).trans
+    (receipts_foldl _ _ _ fun U x =>
+      ((receipts_ingest U x ds).trans (receipts_release _)).trans (receipts_retry _ _))
 
 theorem receipts_recordOwn (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : Receipts L (Family.recordOwn L o ds) := by
-  let U := Family.release (Family.ingest L o ds)
+  let R := Family.noteProposals L [o] ds
+  let U := Family.release (Family.ingest R o ds)
   have hp : Receipts L (Family.retry U.pending.length U) :=
-    ((receipts_ingest L o ds).trans (receipts_release _)).trans (receipts_retry _ _)
+    (.of_eq rfl rfl : Receipts L R).trans
+      (((receipts_ingest R o ds).trans (receipts_release _)).trans (receipts_retry _ _))
   simp only [Family.recordOwn]
   split
   · split

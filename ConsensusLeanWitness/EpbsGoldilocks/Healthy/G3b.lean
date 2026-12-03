@@ -100,7 +100,7 @@ theorem heldHeads_mem (h : HKOk) (he : EndOk) {z : Nat} (hz : z < 19) (v : VH) (
 /-- A prompt HEAD vote, released, is disclosed. -/
 theorem vote_disclosed (h : HKOk) {i : Nat} {e : Ev} (he : esH[i]? = some e) {W : Wd}
     (hW : simW w0 (esH.take i) = W) {v : VH} {j s tt : Nat} {u : Time} {tgt : Node → Bool}
-    {pt : Option (PtcDeclaration N) → Bool} (hok : VoteOk W e v j s u tt tgt pt) :
+    {pt : Option (PtcCount N) → Bool} (hok : VoteOk W e v j s u tt tgt pt) :
     ∃ a : HeadVote (Fintype.card VH), a.slot = s ∧ a.signer.val = v.val ∧ tgt a.target = true ∧
       Disclosed epH RH (.head a) := by
   obtain ⟨hs, o, ho, ha⟩ := hok

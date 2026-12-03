@@ -184,12 +184,9 @@ private theorem ingest_blocks (L : Family.Local ep p) (o : Wire.Object p.n)
     · rename_i k s dg _ _
       split
       · let B := i.beacon ep.genesisRoot dg k
-        let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot + 1 = s ∧ keep v
-          (⟨held, d.support ∩ held⟩ : Declaration p.n α)
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = s
         let decl := Function.update L.node.ac.declarations B.root
-          (screened (fun _ => True) i.header.heads,
-            screened (fun v => Family.backed o.parts (.ptc v)) i.header.payloads)
+          ⟨held, i.header.heads.support ∩ held⟩
         let U : Family.Local ep p := {L with
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay
@@ -249,14 +246,16 @@ theorem retry {L : Family.Local ep p} (h : FullParentsSampled L) (k : Nat) :
 theorem process {L : Family.Local ep p} (h : FullParentsSampled L) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : FullParentsSampled (Family.process L o ds) := by
   unfold Family.process
-  generalize o.parts.reverse = xs
-  induction xs generalizing L with
-  | nil => exact h
-  | cons x xs ih => exact ih (retry (release (ingest h x ds)) _)
+  have hr : FullParentsSampled (Family.noteProposals L o.parts ds) := h
+  refine List.foldlRecOn (motive := FullParentsSampled) _ _ hr ?_
+  intro U hu x _
+  exact retry (release (ingest hu x ds)) _
 
 theorem recordOwn {L : Family.Local ep p} (h : FullParentsSampled L) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : FullParentsSampled (Family.recordOwn L o ds) := by
-  have hp := retry (release (ingest h o ds)) (Family.release (Family.ingest L o ds)).pending.length
+  let R := Family.noteProposals L [o] ds
+  have hr : FullParentsSampled R := h
+  have hp := retry (release (ingest hr o ds)) (Family.release (Family.ingest R o ds)).pending.length
   simp only [Family.recordOwn]
   split
   · split

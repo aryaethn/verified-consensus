@@ -263,6 +263,8 @@ theorem FrS.ingestN {S : Sym} (h : FrS S) (hS : S.Ok) (o : Obj) : FrS (ingestN S
 theorem FrS.recordOwnN {S : Sym} (h : FrS S) (hS : S.Ok) (o : Obj) : FrS (recordOwnN S o).1 := by
   unfold Healthy.recordOwnN
   dsimp only
+  have h : FrS (noteProposalsS S [o]) := h
+  have hS : (noteProposalsS S [o]).Ok := hS
   have h1 := (h.ingestN hS o).release
   split
   · split

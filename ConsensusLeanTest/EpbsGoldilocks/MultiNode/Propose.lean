@@ -82,14 +82,18 @@ theorem process_item {k : Fin pub2.n} {L : Loc} (h : Inv bid1 it2 k false 4 R L)
       (B2, (4 : Time)) ∈ (Family.ingest U oItem (digests (P := P2) hash2 oItemE)).node.ac.blocks ∧
       (k = k1 → (Family.ingest U oItem (digests (P := P2) hash2 oItemE)).reservations =
         [(bid1, B2.root)]) := by
+  let ds := digests (P := P2) hash2 oItemE
+  let K := Family.noteProposals L oItem.parts ds
+  have hK : Inv bid1 it2 k false 4 R K := h.noteProposals _ _
   unfold Family.process
-  rw [show oItem.parts = oItem :: cs2.flatMap Obj.parts from Obj.parts_eq _,
+  rw [show oItem.parts.reverse = (oItem :: cs2.flatMap Obj.parts).reverse from
+      congrArg List.reverse (Obj.parts_eq _),
     List.reverse_cons, List.foldl_append]
   simp only [List.foldl_cons, List.foldl_nil]
-  generalize hU : List.foldl _ L (cs2.flatMap Obj.parts).reverse = U
+  generalize hU : List.foldl _ K (cs2.flatMap Obj.parts).reverse = U
   have hU' : Inv bid1 it2 k false 4 R U := by
     rw [← hU]
-    refine Inv.foldIR (fun _ => Or.inr rfl) (digests_ok oItemE) _ _ (fun x hx => ?_) h
+    refine Inv.foldIR (fun _ => Or.inr rfl) (digests_ok oItemE) _ _ (fun x hx => ?_) hK
     have hx := List.mem_reverse.1 hx
     obtain ⟨c, hc, hxc⟩ := List.mem_flatMap.1 hx
     refine ⟨(hcs c hc).part hxc, hoS x ?_⟩
@@ -115,8 +119,8 @@ theorem signed_item (hs : it2.slot = 1) :
 
 theorem recordOwn_item (L : Loc) (ds : List (Wire.Item pub2.n × Nat)) :
     Family.recordOwn L oItem ds =
-      Family.retry (Family.release (Family.ingest L oItem ds)).pending.length
-        (Family.release (Family.ingest L oItem ds)) := by
+      let V := Family.release (Family.ingest (Family.noteProposals L [oItem] ds) oItem ds)
+      Family.retry V.pending.length V := by
   unfold Family.recordOwn; rfl
 
 /-- The proposal duty of `k0` at time `4`: it releases `oItem` and admits `B2` at `4`. -/
@@ -140,22 +144,25 @@ theorem dutyStep_propose {nd : Model.Node P2} (h : Inv bid1 it2 k0 false 4 (Rs R
     exact ⟨List.all_eq_true.2 fun x hx => decide_eq_true (h.syncS x (hcs x hx)), rfl⟩
   have hA : Inv bid1 it2 k0 false 4 (Rs R (nd.seen ++ [oItemE])) (P2.act nd.st (.propose 1)).1 :=
     h.act_propose0.objs_mono (closure_mono fun x hx => List.mem_append_left _ hx)
-  have hn : oItem ∉ (P2.act nd.st (.propose 1)).1.seen := fun hm => by
-    have := (hA.seen _ hm).self
+  let ds := digests (P := P2) hash2 oItemE
+  let K := Family.noteProposals (P2.act nd.st (.propose 1)).1 [oItem] ds
+  have hK : Inv bid1 it2 k0 false 4 (Rs R (nd.seen ++ [oItemE])) K := hA.noteProposals _ _
+  have hn : oItem ∉ K.seen := fun hm => by
+    have := (hK.seen _ hm).self
     exact absurd this.1 (by decide)
-  have hI := (hA.lift (by rw [hA.now]; decide) hit).ingest
+  have hI := (hK.lift (by rw [hK.now]; decide) hit).ingest
     (oItem_good fun c hc => h.seen c (hcs c hc))
     (parts_mem_closure nd.seen oItemE _ (Obj.Contains.refl _)) (digests_ok oItemE)
     (fun h => by cases h)
-  obtain ⟨hb, -⟩ := ingest_item hA hit hbk hbo hn
+  obtain ⟨hb, -⟩ := ingest_item hK hit hbk hbo hn
   erw [Run.dutyStep_eq, ite_eq_left_of_eq_true _ _ (eq_true hsel), hact2, signed_item hit.slot]
   simp only [Model.releaseAll]
   erw [ite_eq_left_of_eq_true _ _ (eq_true hrel)]
   refine ⟨rfl, ?_⟩
   have e : P2.recordOwn (P2.act nd.st (.propose 1)).1 oItemE (digests base2.hash oItemE) =
-      Family.release (Family.ingest (P2.act nd.st (.propose 1)).1 oItem
-        (digests (P := P2) hash2 oItemE)) := by
+      Family.release (Family.ingest K oItem ds) := by
     refine (recordOwn_item _ _).trans ?_
+    dsimp only
     have hp := hI.release.pending
     erw [hp]
     rfl
@@ -341,7 +348,7 @@ theorem deliver_obs {nd : Model.Node P2} (h : Inv bid1 it2 k0 true 4 (Rs R nd.se
   have hI := (hL0.ingest hgood (parts_mem_closure nd.seen _ _ (Obj.Contains.refl _))
     (digests_ok oObsE) hs4').release
   have hpr := process_single (deliveryState nd.st ((4 : Nat) : Int)) (o := oObs) rfl
-    (digests (P := P2) hash2 oObsE) hI.pending
+    (digests (P := P2) hash2 oObsE) rfl hI.pending
   obtain ⟨u, hu, hu'⟩ := obs_step (sp := sp2) (deliveryState nd.st ((4 : Nat) : Int)).key
     (deliveryState nd.st ((4 : Nat) : Int)).node.ac
     (Node.frame (deliveryState nd.st ((4 : Nat) : Int)).node) ((4 : Nat) : Int) (payloadId B2)

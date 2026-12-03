@@ -95,7 +95,7 @@ theorem symmetric_rule_takes_full_26_25_49 :
   decide
 
 /-- B8/V1. FULL has no strict majority, so slot 3 takes the guaranteed EMPTY. -/
-theorem older_defaults_empty_26_25_49 (ptc : PtcDeclaration 100) (signed : Envelope 100 → Prop)
+theorem older_defaults_empty_26_25_49 (ptc : PtcCount 100) (signed : Envelope 100 → Prop)
     (digest : Nat → Nat) :
     let V := castDecl 2 fun i : Fin 100 =>
       if i.val < 26 then {(⟨1, .full⟩ : Node)} else if i.val < 51 then {⟨1, .empty⟩}
@@ -114,7 +114,7 @@ theorem older_defaults_empty_26_25_49 (ptc : PtcDeclaration 100) (signed : Envel
 
 /-- V1. 30 honest EMPTY, 40 on the parent, 30 faulty FULL: the symmetric rule takes FULL on the
 tie but the unwaived walk takes EMPTY. -/
-theorem older_defaults_empty_30_40_30 (ptc : PtcDeclaration 100) (signed : Envelope 100 → Prop)
+theorem older_defaults_empty_30_40_30 (ptc : PtcCount 100) (signed : Envelope 100 → Prop)
     (digest : Nat → Nat) :
     let V := castDecl 2 fun i : Fin 100 =>
       if i.val < 30 then {(⟨1, .empty⟩ : Node)} else if i.val < 70 then {⟨0, .pending⟩}
@@ -140,7 +140,7 @@ exact sampled envelope. The public domain admits EMPTY in either case. -/
 theorem waiver_admits_full_zero_votes :
     ∀ (sp : Goldilocks.AC.ACParams) (B : Beacon sp.n) (A : State sp.n), B.parent ≠ some B.root →
     let Φ : Frame sp.n := ⟨{B}, B, {B}⟩
-    chooseStatus Φ ⟨B.root,.pending⟩ (B.slot + 2) B ⟨∅,∅⟩ ⟨∅,∅⟩
+    chooseStatus Φ ⟨B.root,.pending⟩ (B.slot + 2) B ⟨∅,∅⟩ (emptyCount B)
       (AC.domain sp A Φ Φ.tree) A.holds id =
       (if ReadyPayload B A.holds A.sampled id then .full else .empty) := by
   classical
@@ -161,7 +161,7 @@ theorem waiver_admits_full_zero_votes :
 theorem older_uses_selected_batch :
     let F := castDecl 2 fun _ : Fin 100 => {(⟨1,.full⟩ : Node)}
     let E := castDecl 3 fun _ : Fin 100 => {(⟨1,.empty⟩ : Node)}
-    let pick := fun votes => chooseStatus parentFrame ⟨1,.pending⟩ 3 B1 F ⟨∅,∅⟩
+    let pick := fun votes => chooseStatus parentFrame ⟨1,.pending⟩ 3 B1 F (emptyCount B1)
       (fun _ => True) (fun _ => True) id votes
     pick F = .full ∧ pick E = .empty := by
   dsimp only
@@ -174,7 +174,7 @@ theorem older_uses_selected_batch :
 in-domain FULL still needs a strict majority: the raw tip stops before the FULL edge, and
 presentation changes its status only outside the walk. -/
 theorem sole_unsupported_full_defaults_empty :
-    let walk (keep : Status) := headWalk parentFrame ⟨1,.pending⟩ 3 ⟨∅,∅⟩ ⟨∅,∅⟩ ⟨∅,∅⟩
+    let walk (keep : Status) := headWalk parentFrame ⟨1,.pending⟩ 3 ⟨∅,∅⟩ emptyCount ⟨∅,∅⟩
       (fun x => x.status = keep) (fun _ => True) id 1 B1 .pending
     walk .empty = ⟨1,.empty⟩ ∧ walk .full = ⟨1,.pending⟩ ∧
       AC.present (walk .full) = ⟨1,.empty⟩ ∧ AC.present (walk .full) true = walk .full := by
@@ -228,7 +228,7 @@ required a strict majority for EMPTY would stop at `⟨B, PENDING⟩` and orphan
 theorem older_split_descends_to_current_child :
     let V := castDecl 2 fun i : Fin 100 =>
       if i.val < 2 then {(⟨1, .full⟩ : Node)} else if i.val < 4 then {⟨1, .empty⟩} else ∅
-    headWalk orphanFrame ⟨1, .pending⟩ 3 V ⟨∅,∅⟩ V (fun _ => True) (fun _ => True) id 2 B1
+    headWalk orphanFrame ⟨1, .pending⟩ 3 V emptyCount V (fun _ => True) (fun _ => True) id 2 B1
       .pending = ⟨C2.root, .pending⟩ := by
   intro V
   have hpv : ForkChoice.parentViable orphanFrame B1 := ⟨parent0, by simp [orphanFrame], rfl⟩
@@ -240,7 +240,7 @@ theorem older_split_descends_to_current_child :
     ext i
     simp only [mem_filter, mem_univ, true_and]
     split_ifs <;> simp_all [orphan_extends_status s _ hs]
-  have hStatus : chooseStatus orphanFrame ⟨1, .pending⟩ 3 B1 V ⟨∅,∅⟩ (fun _ => True)
+  have hStatus : chooseStatus orphanFrame ⟨1, .pending⟩ 3 B1 V (emptyCount B1) (fun _ => True)
       (fun _ => True) id = .empty := by
     rw [chooseStatus_of_two_le (by decide)]
     simp only [ForkChoice.olderStatus, score .full (by decide), score .empty (by decide), hpv,
@@ -254,7 +254,7 @@ theorem older_split_descends_to_current_child :
   have noChild {C : Beacon 100} : ¬ ChildBinds C2 C .pending := fun h => h.2.2
   have hC2slot : C2.slot = 3 := rfl
   have hst : (if Status.pending = Status.pending then chooseStatus orphanFrame ⟨1, .pending⟩ 3 B1
-      V ⟨∅,∅⟩ (fun _ => True) (fun _ => True) id else Status.pending) = .empty := by
+      V (emptyCount B1) (fun _ => True) (fun _ => True) id else Status.pending) = .empty := by
     rw [ite_eq_left rfl, hStatus]
   rw [headWalk, dite_eq_left ?hex]
   case hex =>
@@ -272,18 +272,19 @@ on, `chooseStatus` reads neither tally. -/
 theorem stale_origin_40_10_50 (Φ : Frame 100) (anchor : Node) (heads : Declaration 100 Node)
     (viable : Node → Prop) (signed : Envelope 100 → Prop) (digest : Nat → Nat) (slot : Nat)
     (hslot : 3 ≤ slot) :
-    let ready := castDecl 1 fun i : Fin 100 =>
-      if i.val < 50 then {(⟨1, 7, true⟩ : Sample)} else ∅
-    let late := castDecl 1 fun _ : Fin 100 => (∅ : Finset Sample)
+    let pool : PtcPool 100 := (List.finRange 50).map fun i =>
+      (⟨i.castLE (by decide), 1, ⟨1, 7, true⟩⟩, 0)
+    let ready := ptcCount pool 1 ⟨1, 7, true⟩ 1 false false
+    let late := emptyCount B1
     directMajority B1 ready ∧ ¬ directMajority B1 late ∧
       chooseStatus Φ anchor slot B1 heads ready viable signed digest =
         chooseStatus Φ anchor slot B1 heads late viable signed digest := by
-  intro ready late
+  intro pool ready late
   refine ⟨?_, ?_, ?_⟩
-  · simp only [directMajority, ready, castDecl_participants, castDecl_score_dec]
-    decide
-  · simp only [directMajority, late, castDecl_participants, castDecl_score_dec]
-    decide
+  · simp only [directMajority, ready, pool, PtcCount.score, ite_eq_left (show
+      ready.target = ⟨B1.root, B1.acPayload.bid.digest, true⟩ by rfl)]
+    decide +revert
+  · simp [directMajority, late, emptyCount, PtcCount.score]
   · rw [chooseStatus_of_two_le (by simp only [B1_slot]; omega),
       chooseStatus_of_two_le (by simp only [B1_slot]; omega)]
 

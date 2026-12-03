@@ -28,7 +28,7 @@ theorem headOf_some {o : PH.Object} {a : HeadVote N} (h : headOf o = some a) :
 
 /-- The checks of one prompt HEAD vote of `v`, at event `e` from world `W`. -/
 def VoteOk (W : Wd) (e : Ev) (v : VH) (j s : Nat) (u : Time) (tt : Nat) (tgt : Node → Bool)
-    (pt : Option (PtcDeclaration N) → Bool) : Prop :=
+    (pt : Option (PtcCount N) → Bool) : Prop :=
   sendsB v u e = true ∧ ∃ o ∈ (stepE W e).2, (headOf o).any (fun a => decide (
     o.auth = .signed a.signer (.c1 a.slot) ∧ a.signer.val = v.val ∧ a.slot = s ∧
     tgt a.target = true ∧
@@ -38,7 +38,7 @@ def VoteOk (W : Wd) (e : Ev) (v : VH) (j s : Nat) (u : Time) (tt : Nat) (tgt : N
       ⊤).support)) = true
 
 noncomputable instance (W : Wd) (e : Ev) (v : VH) (j s : Nat) (u : Time) (tt : Nat)
-    (tgt : Node → Bool) (pt : Option (PtcDeclaration N) → Bool) :
+    (tgt : Node → Bool) (pt : Option (PtcCount N) → Bool) :
     Decidable (VoteOk W e v j s u tt tgt pt) := by
   unfold VoteOk; infer_instance
 
@@ -73,7 +73,7 @@ theorem promptHeads_of {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 theorem seat_of (h : HKOk) (he : EndOk) {s : Nat} {x : Node} {full : Option Blk}
     {k : Fin (Fintype.card VH)} {v : VH} (hkv : RH.2.key k = v) {i j tt : Nat} {u : Time} {e : Ev}
     {W : Wd}
-    {tgt : Node → Bool} {pt : Option (PtcDeclaration N) → Bool}
+    {tgt : Node → Bool} {pt : Option (PtcCount N) → Bool}
     (hev : esH[i]? = some e) (hW : simW w0 (esH.take i) = W)
     (hok : VoteOk W e v j s u tt tgt pt)
     (hu : (4 * RH.1.ΔAC * s : Time) ≤ u ∧ u ≤ 4 * RH.1.ΔAC * s + RH.1.ΔAC)

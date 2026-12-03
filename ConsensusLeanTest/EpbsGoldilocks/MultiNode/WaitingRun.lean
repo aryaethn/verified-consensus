@@ -61,7 +61,7 @@ abbrev Obj := Wire.Object NW
 def oBid : Obj := .mk (.signed k1 .builder) (.data (.ac (.bid bidW))) []
 
 /-- The faulty proposer's item on `bidW`, carrying nothing. -/
-def itW : Wire.Item NW := ⟨none, 1, 0, [], ⟨none, bidW, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩⟩
+def itW : Wire.Item NW := ⟨none, 1, 0, [], ⟨none, bidW, ⟨∅, ∅⟩, []⟩⟩
 
 def oItem : Obj := .mk (.signed k0 (.proposer 1)) (.item itW) []
 

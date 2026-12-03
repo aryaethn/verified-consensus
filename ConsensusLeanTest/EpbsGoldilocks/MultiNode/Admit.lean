@@ -216,11 +216,13 @@ theorem Inv.processSH {ph : Bool} {T : Time} {b : Bid pub2.n} {it : Wire.Item pu
       refine ih _ (fun z hz => hl z (List.mem_cons_of_mem _ hz)) ?_
         (hu.heldStep (hx.part hyx) (hxS y hyx) hds hs0 hm ha hs)
       simpa only [f, hv.pending, List.length_nil, Family.retry] using hv
-  refine ⟨(hfold x.parts.reverse L (fun y hy => List.mem_reverse.1 hy) h hsh).2, fun Q hd => ?_⟩
-  change x ∈ (x.parts.reverse.foldl f L).seen
+  let U := Family.noteProposals L x.parts ds
+  have hU := h.noteProposals x.parts ds
+  refine ⟨(hfold x.parts.reverse U (fun y hy => List.mem_reverse.1 hy) hU hsh).2, fun Q hd => ?_⟩
+  change x ∈ (x.parts.reverse.foldl f U).seen
   rw [Obj.parts_eq, List.reverse_cons, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  have hJ := (hfold _ L (fun y hy => by
-    rw [Obj.parts_eq]; exact List.mem_cons_of_mem _ (List.mem_reverse.1 hy)) h hsh).1
+  have hJ := (hfold _ U (fun y hy => by
+    rw [Obj.parts_eq]; exact List.mem_cons_of_mem _ (List.mem_reverse.1 hy)) hU hsh).1
   have hv := (hJ.ingest hx (hxS x (Obj.Contains.refl x)) hds hs0).release
   simp only [f, hv.pending, List.length_nil, Family.retry, release_seen]
   exact mem_seen_ingest hd (Family.not_futureSlot_of_msg _ (by simp [hd]) (by simp [hd])
@@ -250,12 +252,12 @@ theorem retry_transition (U : Loc) (r) (n : Nat) (hp : U.pending = []) :
 
 /-- Recording an own object: the seen log is that of its admission step. -/
 theorem recordOwn_seen (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pub2.n × Nat))
-    (hp : (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-      (Family.release (Family.ingest L o ds))).pending = []) :
-    (Family.recordOwn L o ds).seen =
-      (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-        (Family.release (Family.ingest L o ds))).seen := by
+    (hp : let V := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
+      (Family.retry V.pending.length V).pending = []) :
+    let V := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
+    (Family.recordOwn L o ds).seen = (Family.retry V.pending.length V).seen := by
   classical
+  dsimp only at hp
   unfold Family.recordOwn
   dsimp only
   split
@@ -274,10 +276,11 @@ theorem Inv.recordOwnSH {ph : Bool} {T : Time} {b : Bid pub2.n} {it : Wire.Item 
     (ha : Wire.authentic o (.envelope P)) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
     o ∈ (Family.recordOwn L x ds).seen →
       ∃ τ, (P, τ) ∈ (Family.recordOwn L x ds).node.ac.envelopes := by
-  have hU := ((h.ingest hx (hxS x (Obj.Contains.refl x)) hds hs0).release).retry
+  have hN := h.noteProposals [x] ds
+  have hU := ((hN.ingest hx (hxS x (Obj.Contains.refl x)) hds hs0).release).retry
   rw [recordOwn_seen L x ds hU.pending]
   intro hmem
-  obtain ⟨τ, hτ⟩ := h.heldStep hx (hxS x (Obj.Contains.refl x)) hds hs0 hm ha hsh hmem
+  obtain ⟨τ, hτ⟩ := hN.heldStep hx (hxS x (Obj.Contains.refl x)) hds hs0 hm ha hsh hmem
   exact ⟨τ, ((hU.addEnv hτ).recordOwnOf hx hs0).reqE _ List.mem_cons_self⟩
 
 open Classical in
@@ -482,6 +485,8 @@ theorem recordOwn_env {L : Loc} (h : Inv bid1 it2 k1 true 4 R L)
   dsimp only
   rw [show Obj.msg (oEnv cs) = .data (.ac (.envelope P2env)) from rfl]
   dsimp only
+  rw [show Family.noteProposals L [oEnv cs] (digests (P := P2) hash2 (oEnv cs)) = L
+    from by cases L; rfl]
   generalize Family.retry _ (Family.release (Family.ingest L (oEnv cs)
     (digests (P := P2) hash2 (oEnv cs)))) = U at hU
   have hcond : P2env.signer = L.key ∧ Wire.authentic (oEnv cs) (.envelope P2env) ∧
