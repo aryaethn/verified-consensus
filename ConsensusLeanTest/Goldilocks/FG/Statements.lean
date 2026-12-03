@@ -72,7 +72,7 @@ def chainW : List (FGBlock 1) :=
    ⟨6, 6, 0, [tmo 4 4]⟩, ⟨7, 7, 0, [tv 5 6 none]⟩]
 
 theorem window_drops_unfinalized :
-    (gp1.chainState chainW).map (fun σ => (σ.pending, σ.hF)) = some ([(3, 3), (5, 6)], 0) := by
+    (gp1.chainState chainW).map (fun σ => (σ.pending, σ.hF)) = some ([(5, 6)], 0) := by
   decide +kernel
 
 end Consensus.Goldilocks.FG.Test

@@ -280,7 +280,7 @@ def σBx : FG.ChainState P₁.n where
   ThSlot := 6
   target := ∅
   prog := ∅
-  pending := [(2, 1), (4, 4)]
+  pending := [(4, 4)]
   fin := Function.update σBf.fin 4 ∅
   J := 4
   hj := 4

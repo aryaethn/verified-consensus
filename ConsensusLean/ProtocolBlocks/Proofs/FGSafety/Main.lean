@@ -23,7 +23,6 @@ theorem fg_safety : FGSafety := fun gp =>
     gatedConsumption := gated_consumption gp
     finalityBeforeGate := finality_before_gate gp
     retention := retention gp
-    retentionThroughAppend := retention_through_append gp
     aggregation := aggregation gp
     clientSafety := client_safety gp
     accountableSafety := accountable_safety gp }

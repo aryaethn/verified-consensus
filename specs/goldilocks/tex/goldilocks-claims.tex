@@ -57,7 +57,7 @@ text wins and the statement is wrong.
 \paragraph{Protocol.}  \texttt{goldilocks-spec.tex}, in this repository's
 \texttt{specs/goldilocks/tex/}.  It includes
 loose BJ (the justification gate at heights whose previous height is justified, the client
-finality pair read from the entry state, $K_W=2$,
+finality pair read from the entry state, $K_W=1$,
 $\delta_{\mathrm t}\geq x+\cF+k_F$) and the weakened E1 (the
 timeout record is a set of roots, $\fname{permits}$ requires
 $\mathsf{timeout}[j]=\emptyset$, $\fname{height\_pair}$ tests the lock
@@ -279,7 +279,7 @@ $|\mathcal K_s|$, and the endpoint's regimes add committee clauses
 The node statements of this file are not restated at committee bindings.
 Slot~$s$ starts at $t_s=4\Delta s$.  $\cF=\lceil(6\Delta+\Delta_F)/(4\Delta)\rceil$.
 Lock window $k\geq2$ slots (the AC).  FG
-window $K_W=2$; FG slack $k_F\geq0$ (distinct from~$k$); source delay
+window $K_W=1$; FG slack $k_F\geq0$ (distinct from~$k$); source delay
 $x\geq0$; timeout delay $\delta_{\mathrm t}\geq x+\cF+k_F$, default $x=0$
 (goldilocks-spec \S Schedule fixes only $\delta_{\mathrm t}\geq0$; these
 bounds are this file's).  The certified endpoint takes its own timeout
@@ -620,16 +620,10 @@ block; (b) if moreover $w(\Qtarget)\geq q$, the same block justifies.  (A
 timeout attestation that carries~$P$ sets a $\Qfin$ bit and no $\Qtarget$ bit.)}
 {G0.2, G0.7}{paper proof (not in this repository).}{S.}
 
-\dagnode{G0.9}{Retention}{(a) While a height whose previous height is justified is current, its
-predecessor stays pending until it is finalized (no append happens; $K_W\geq1$
-suffices).  (b) With $K_W=2$ it also stays through the next append, whichever
-height that append justifies (in particular the height entered by a
-timeout, whose previous height is not justified).  (c) Not more: the
-sequence timeout at a height whose previous height is justified, append at a
-height whose previous height is not, timeout at a height whose previous
-height is justified, append at a height whose previous height is not, drops
-it ($[P]\to[P,Q]\to[Q,R]$) without covering it.  (c) is a test witness of the
-Lean development, not a theorem.}
+\dagnode{G0.9}{Retention}{While a height whose previous height is justified is current, its
+predecessor stays pending until it is finalized (no append happens).
+The window $K_W=1$ retains only the newest pending pair; a later append
+can drop an unfinalized pair.}
 {G0.2, G0.7}{fg.tex ``Why a height whose previous height is justified waits''~(29eb7209).}{S.}
 
 \dagnode{G0.3}{Cache invariants}{At an honest node at every time, through
@@ -973,7 +967,7 @@ u+a+\cF+k_F]$; $D=a+\cF+k_F$.  \emph{Good window} $\mathsf{GW}(E,a,k_F)$:
   before $t_{v^*}$;
 \item[P5] $B^*$ is honest and includes every pooled attestation that is valid against
   its parent's state and not on the parent's chain;
-\item[P6] $\delta_{\mathrm t}\geq D$ and $K_W\geq1$;
+\item[P6] $\delta_{\mathrm t}\geq D$;
 \item[P7] honest clients are durable and serialized.
 \end{itemize}
 
@@ -2855,7 +2849,7 @@ G0.5 & \texttt{FG.ClientSafety} & proved (\texttt{fg\_safety})\\
 G0.7 & \texttt{FG.GatedConsumption} & partial: (c) proved
   (\texttt{fg\_safety}); (a), (b) not stated separately\\
 G0.8 & \texttt{FG.FinalityBeforeGate} & proved (\texttt{fg\_safety})\\
-G0.9 & \texttt{FG.Retention}, \texttt{FG.RetentionThroughAppend} & proved
+G0.9 & \texttt{FG.Retention} & proved
   (\texttt{fg\_safety})\\
 G0.10 & \texttt{FG.Aggregation} & proved (\texttt{fg\_safety})\\
 A0.1 & \texttt{AC.PoolCap}, \texttt{AC.AdmissionSlots},

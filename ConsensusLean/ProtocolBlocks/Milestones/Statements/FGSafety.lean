@@ -81,14 +81,6 @@ def Retention : Prop :=
     gp.chainState c = some σ → gp.stateTransition σ B = some σ' →
     σ.previousHeightJustified → σ'.h = σ.h → σ'.hF < σ'.hj → (σ.hj, σ.J) ∈ σ'.pending
 
-/-- **G0.9 (b), the window `K_W = 2`.** The newest pending pair survives the next block,
-whatever it appends, unless that block finalizes at its height or above. (False with a
-window of one pair: an append would drop it.) -/
-def RetentionThroughAppend : Prop :=
-  ∀ (c : List (FGBlock gp.n)) (σ σ' : ChainState gp.n) (B : FGBlock gp.n) (P : Nat × Nat),
-    gp.chainState c = some σ → gp.stateTransition σ B = some σ' →
-    σ.pending.getLast? = some P → σ'.hF < P.1 → P ∈ σ'.pending
-
 /-- **G0.10, aggregation at an entry whose previous height is justified.** A record *allows a
 target* at the entry height `h` when it holds no lock at `h` for another block and has sent nothing
 at `h` (represented by empty target and timeout entries at `h`).
@@ -136,7 +128,6 @@ structure FGSafetyAt : Prop where
   gatedConsumption : GatedConsumption gp
   finalityBeforeGate : FinalityBeforeGate gp
   retention : Retention gp
-  retentionThroughAppend : RetentionThroughAppend gp
   aggregation : Aggregation gp
   clientSafety : ClientSafety gp
   accountableSafety : AccountableSafety gp
