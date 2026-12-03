@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Spec.Problem.Basic
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import Mathlib.Order.Lattice
 
 public section
