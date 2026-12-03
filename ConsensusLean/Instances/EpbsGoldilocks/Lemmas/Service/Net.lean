@@ -1,6 +1,10 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Receipt
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
+import ConsensusLean.Lemmas.Model.SysLog
+import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Tactic.Linarith
+import Mathlib.Tactic.Linarith
 
 public section
 
@@ -45,6 +49,61 @@ theorem not_futureSlot_of_signed {r : (epbsSystem ep V).Run} (hv : (epbsSystem e
     ∀ o ∈ O.parts, ¬ futureSlot {Reads.atCut r y k with time := t} o := by
   sorry
 
+theorem honestAt_of_le {r : (epbsSystem ep V).Run} {y : V} {t u : Time} (hu : u ≤ t)
+    (h : r.2.point.HonestAt y t) : r.2.point.HonestAt y u :=
+  fun hf => h (r.2.faultyAt_mono hu hf)
+
+section Times
+
+variable {r : (epbsSystem ep V).Run}
+
+theorem evtTime_nonneg (hv : (epbsSystem ep V).Valid r) (k : Nat) : 0 ≤ evtTime r k := by
+  unfold evtTime
+  simp only [Model.Run.cutTime]
+  split
+  · rename_i e he
+    exact (hv.in_horizon e (List.mem_of_getElem? he)).1
+  · exact le_refl 0
+
+theorem evtTime_mono (hv : (epbsSystem ep V).Valid r) {k k' : Nat} (h : k ≤ k')
+    (hk' : k' < r.2.events.length) : evtTime r k ≤ evtTime r k' :=
+  ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono (k+1) (k'+1)
+    (by omega) hk'
+
+theorem lt_of_evtTime_lt (hv : (epbsSystem ep V).Valid r) {k k' : Nat}
+    (hk' : k' < r.2.events.length) (h : evtTime r k' < evtTime r k) : k' < k := by
+  by_contra hc
+  exact absurd (evtTime_mono hv (Nat.le_of_not_lt hc) hk') (not_le.mpr h)
+
+theorem evtTime_of_getElem {k : Nat} {e} (he : r.2.events[k]? = some e) :
+    evtTime r k = e.time := by
+  simp only [evtTime, Model.Run.cutTime, he]
+
+end Times
+
+/-- Under Healthy, an honest non-attestation release at `τ ≥ 0` is held by every node honest at
+`max τ g + Δ − 1`, if that time is within the horizon. -/
+theorem held_of_healthy {r : (epbsSystem ep V).Run} {g : Time}
+    (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {x : V} {O : (Model.protoOf (epbsFamily ep) r.1).Object} {τ : Time}
+    (hs : r.2.releases x O τ) (hx : r.2.point.HonestAt x τ)
+    (hnf : ¬ (Model.protoOf (epbsFamily ep) r.1).isFGAtt O) (hτ : 0 ≤ τ) {y : V}
+    (hdh : max τ g + r.1.ΔAC - 1 ≤ r.2.horizon)
+    (hy : r.2.point.HonestAt y (max τ g + r.1.ΔAC - 1)) :
+    CommLog.Held r.2.point r.2.log y O (max τ g + r.1.ΔAC - 1) := by
+  obtain ⟨hp, ⟨-, haw⟩, -⟩ := hh
+  have hd := (Model.sysOf_delivers_iff (O := epbsSchema) (F := epbsFamily ep) r.2 _ _ _).mp hp
+  have := hd.msgs x O τ hs hx hnf y (max τ g) (le_max_left _ _)
+    (by rw [max_eq_left (le_max_right τ g)]; exact hdh)
+    (by rw [max_eq_left (le_max_right τ g)]; exact hdh)
+    (by rw [max_eq_left (le_max_right τ g)]; exact hy)
+    (by
+      rw [max_eq_left (le_max_right τ g)]
+      intro u hu hu'
+      refine haw y u ?_ (hu'.trans hdh) (honestAt_of_le hu' hy)
+      exact max_le ((le_max_right τ g).trans hu) (hτ.trans ((le_max_left τ g).trans hu)))
+  rwa [max_eq_left (le_max_right τ g)] at this
+
 /-- An honest send or admission leaves the node in a released object at the same event: an
 emission in its own signed object, an admission in the relay wrapper of the event's gossip.
 
@@ -56,11 +115,26 @@ not yet proved; if it were possible the release would slip to the next tick. -/
 theorem released_of_sendOrAdmit {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {x : V} {i : Nat} {m : Message (Fintype.card V)} (hx : r.2.point.HonestAt x (evtTime r i))
     (hs : SendOrAdmitAt r x i m) :
-    r.2.SendsAt x i (evtTime r i) ∧ ∃ O ∈ r.2.releasesAt i, ∃ o ∈ O.parts,
+    r.2.SendsAt x i (evtTime r i) ∧ ∃ O ∈ r.2.releasesAt i,
+      ¬ (Model.protoOf (epbsFamily ep) r.1).isFGAtt O ∧ ∃ o ∈ O.parts,
       o.msg = .data (.ac m) ∧ authentic o m ∧
       ∀ y k t, r.2.events[k]? = some (.deliver y O t) → evtTime r i ≤ t →
         ¬ futureSlot {Reads.atCut r y k with time := t} o := by
   sorry
+
+/-- A node that releases an object has processed each AC-message part of it by then. Open. -/
+theorem msgCallAt_of_release {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {y : V} {k : Nat} {t : Time} (hs : r.2.SendsAt y k t)
+    {O : (Model.protoOf (epbsFamily ep) r.1).Object} (hO : O ∈ r.2.releasesAt k)
+    {o : Object (Fintype.card V)} (ho : o ∈ O.parts) {m : Message (Fintype.card V)}
+    (hm : o.msg = .data (.ac m)) (ha : authentic o m) :
+    ∃ k' ≤ k, MsgCallAt r y k' m := by
+  sorry
+
+theorem sendsAt_time {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {t : Time}
+    (hs : r.2.SendsAt y k t) : evtTime r k = t ∧ k < r.2.events.length := by
+  rcases hs with he | ⟨o, he⟩ <;>
+    exact ⟨by rw [evtTime_of_getElem he]; rfl, (List.getElem?_eq_some_iff.mp he).1⟩
 
 /-- **Message row of NetService from Healthy**, given `NoEarlyCopy`. -/
 theorem netService_message {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
@@ -72,7 +146,52 @@ theorem netService_message {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).V
       ∃ k ≤ j, (MsgCallAt r y k m ∨ (epbsAC (Family.params (Reads.atCut r y k))).holdsMsg
         (Reads.atCut r y k).node.ac m) ∧
         evtTime r k < deadline r y k (max (evtTime r i) g) r.1.ΔAC := by
-  sorry
+  intro x i m hx hsa y j hy hc hzj hd
+  obtain ⟨hsend, O, hO, hnf, o, ho, hm, ha, hnfut⟩ := released_of_sendOrAdmit hv hx hsa
+  have hi := (sendsAt_time hsend).2
+  have hτ := evtTime_nonneg hv i
+  generalize hτdef : evtTime r i = τ at hx hsend hτ hnfut hd ⊢
+  have hj : j < r.2.events.length := hc.1
+  -- the deadline is at least `max τ g + Δ`
+  have hge : ∀ k, max τ g + r.1.ΔAC ≤ deadline r y k (max τ g) r.1.ΔAC := by
+    intro k
+    unfold deadline
+    cases lastRestart r y k with
+    | none => exact le_refl _
+    | some w =>
+      simp only [Option.elim]
+      linarith [le_max_left (max τ g) w]
+  have hdj : max τ g + r.1.ΔAC - 1 < evtTime r j := by
+    have := hge j
+    linarith
+  have hjh : evtTime r j ≤ r.2.horizon :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon (j+1) hj
+  have hheld := held_of_healthy hh ⟨i, hsend, hO⟩ hx hnf hτ (by linarith)
+    (honestAt_of_le hdj.le hy)
+  obtain ⟨t', ht', hsr, -⟩ := hheld
+  -- a call at time at most `d`, at or before `j`, meets every later deadline
+  have finish : ∀ k', evtTime r k' ≤ max τ g + r.1.ΔAC - 1 → MsgCallAt r y k' m →
+      ∃ k ≤ j, (MsgCallAt r y k m ∨ (epbsAC (Family.params (Reads.atCut r y k))).holdsMsg
+        (Reads.atCut r y k).node.ac m) ∧ evtTime r k < deadline r y k (max τ g) r.1.ΔAC := by
+    intro k' hk' hcall
+    obtain ⟨_, ⟨hkl, -⟩, -⟩ := id hcall
+    refine ⟨k', (lt_of_evtTime_lt hv hkl (lt_of_le_of_lt hk' hdj)).le, Or.inl hcall, ?_⟩
+    have := hge k'
+    linarith
+  rcases hsr with ⟨k, hsk, hOk⟩ | ⟨k, hek⟩
+  · obtain ⟨htk, -⟩ := sendsAt_time hsk
+    obtain ⟨k', hk', hcall⟩ := msgCallAt_of_release hv hsk hOk ho hm ha
+    by_cases hkl : k < r.2.events.length
+    · exact finish k' ((evtTime_mono hv hk' hkl).trans (htk ▸ ht')) hcall
+    · exact absurd (sendsAt_time hsk).2 hkl
+  · have htk : evtTime r k = t' := evtTime_of_getElem hek
+    have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hek).1
+    rcases msgCallAt_of_deliver hv hek ho hm ha with ⟨k', hk', hcall⟩ | hfut
+    · exact finish k' ((evtTime_mono hv hk' hkl).trans (htk ▸ ht')) hcall
+    · exfalso
+      by_cases hlt : t' < τ
+      · exact (noEarlyCopy_iff r).mp hne x i τ O hsend hO hx y k t' hek hlt o ho hfut
+      · exact hnfut y k t' hek (not_lt.mp hlt) hfut
 
 end Consensus.EpbsGoldilocks
 
