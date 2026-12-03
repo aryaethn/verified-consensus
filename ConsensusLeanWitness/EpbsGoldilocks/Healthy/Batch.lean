@@ -91,10 +91,12 @@ theorem headFrame56 : (talW (simW (worldH 7) ((evs 7).take 2)) (evAt 7 2) v0)[1]
 
 theorem esH_B1 : esH[cutH 3]? = some (.tick v0 4) := esH_tick0 (hz := 18) (z := 3) (by decide)
 
-theorem headFault_H (s den : Nat) : HeadFaultBound epH RH s den RH.2.horizon := by
+theorem headFault_H {hz : Nat} (s den : Nat) :
+    HeadFaultBound epH (RHof hz) s den (RHof hz).2.horizon := by
   unfold HeadFaultBound
   dsimp only
-  rw [show RH.2.point.faultyAt RH.2.horizon = ∅ from rfl, Finset.inter_empty, Finset.card_empty,
+  rw [show (RHof hz).2.point.faultyAt (RHof hz).2.horizon = ∅ from rfl, Finset.inter_empty,
+    Finset.card_empty,
     Nat.mul_zero]
   exact Finset.card_pos.2 ⟨_, Finset.mem_map_of_mem _ (sel_univ (fun _ h => by cases h) k0)⟩
 
@@ -104,16 +106,16 @@ theorem fin2_cases (k : Fin N) : k = k0 ∨ k = k1 := by
   · exact Or.inr rfl
   · exact absurd hk (by change ¬ (n + 2 < 2); omega)
 
-theorem awakeJoined_of (h : HKOk) (he : EndOk)
-    (hr : ∀ d ∈ [4, 5, 6, 8, 9, 10], ∀ v : VH, (worldH d v).S.ac.restartTime = ⊥)
-    {a z : Nat} (hz19 : z < 19) (hl : ∀ d, a ≤ d → d ≤ z → d ∈ [4, 5, 6, 8, 9, 10]) (v : VH) :
-    AwakeJoined epH RH v (a : Time) (z : Time) := by
+theorem awakeJoined_of {hz : Nat} (h : HKOkOf hz) (he : EndOkOf hz) {ds : List Nat}
+    (hr : ∀ d ∈ ds, ∀ v : VH, (worldH d v).S.ac.restartTime = ⊥)
+    {a z : Nat} (hz19 : z < hz + 1) (hl : ∀ d, a ≤ d → d ≤ z → d ∈ ds) (v : VH) :
+    AwakeJoined epH (RHof hz) v (a : Time) (z : Time) := by
   intro d had hdz
   have hd0 : 0 ≤ d := le_trans (Int.natCast_nonneg _) had
   obtain ⟨m, rfl⟩ := Int.eq_ofNat_of_zero_le hd0
   have hmz : m ≤ z := by exact_mod_cast hdz
   have hm := hl m (by exact_mod_cast had) hmz
-  have hm19 : m < 19 := by omega
+  have hm19 : m < hz + 1 := by omega
   refine ⟨rfl, ?_⟩
   dsimp only
   rw [localAt_eq h he hm19, loc_ac]
@@ -121,9 +123,10 @@ theorem awakeJoined_of (h : HKOk) (he : EndOk)
   rw [hr m hm v]
   exact bot_le
 
-theorem onChain_H (h : HKOk) (he : EndOk) {z : Nat} (hz : z < 19) {v : VH} {b : Blk} {s : Status}
-    (hm : (b, s) ∈ chainC (worldH z v).S) : OnChain epH RH .confirmed v (z : Time) b s :=
-  (onChain_iff h he hz v b s).2 hm
+theorem onChain_H {hz : Nat} (h : HKOkOf hz) (he : EndOkOf hz) {z : Nat} (hzz : z < hz + 1)
+    {v : VH} {b : Blk} {s : Status} (hm : (b, s) ∈ chainC (worldH z v).S) :
+    OnChain epH (RHof hz) .confirmed v (z : Time) b s :=
+  (onChain_iff h he hzz v b s).2 hm
 
 /-- The facts at the proposal: `x` is B1's item data and `batchB x` holds. -/
 theorem proposal_facts :

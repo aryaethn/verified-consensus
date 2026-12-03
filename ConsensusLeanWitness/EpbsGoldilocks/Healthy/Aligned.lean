@@ -57,24 +57,24 @@ def AlignFacts (z : Nat) : Prop := ∀ v w : VH,
 noncomputable instance (z : Nat) : Decidable (AlignFacts z) := by unfold AlignFacts; infer_instance
 
 /-- `AlignedStart` at slot `s` from the decided agreement at `4s − 2` and `4s − 1`. -/
-theorem alignedStart_of (h : HKOk) (he : EndOk) {s z : Nat}
-    (ht : (4 * RH.1.ΔAC * s : Time) = ((z + 2 : Nat) : Time))
-    (h1 : ((z + 2 : Nat) : Time) - RH.1.ΔAC - 1 = ((z : Nat) : Time))
+theorem alignedStart_of {hz : Nat} (h : HKOkOf hz) (he : EndOkOf hz) {s z : Nat}
+    (ht : (4 * (RHof hz).1.ΔAC * s : Time) = ((z + 2 : Nat) : Time))
+    (h1 : ((z + 2 : Nat) : Time) - (RHof hz).1.ΔAC - 1 = ((z : Nat) : Time))
     (h2 : ((z + 2 : Nat) : Time) - 1 = ((z + 1 : Nat) : Time))
-    (hgst : (0 : Time) ≤ ((z + 2 : Nat) : Time) - RH.1.ΔAC) (hz : z + 1 < 19)
-    (hz0 : ((z + 2 : Nat) : Time) ≤ 18) (ha : AlignFacts z) : AlignedStart epH RH s := by
+    (hgst : (0 : Time) ≤ ((z + 2 : Nat) : Time) - (RHof hz).1.ΔAC) (hzz : z + 1 < hz + 1)
+    (hz0 : ((z + 2 : Nat) : Time) ≤ hz) (ha : AlignFacts z) : AlignedStart epH (RHof hz) s := by
   dsimp only [AlignedStart]
   rw [ht, h1, h2]
   refine ⟨⟨0, hgst, healthy_H h⟩,
     fun k _ _ => readyRead_H (Int.natCast_nonneg _) hz0, fun v w _ _ => ⟨?_, ?_⟩⟩
   · intro o ho hsg
     rw [localAt_eq h he (by omega)] at ho
-    rw [localAt_eq h he hz]
+    rw [localAt_eq h he hzz]
     exact (ha v w).1 o ho hsg
   · obtain ⟨-, hp⟩ := ha v w
-    have hv := (good_worldH h hz v).ok
-    have hw := (good_worldH h hz w).ok
-    rw [localAt_eq h he hz, localAt_eq h he hz]
+    have hv := (good_worldH h hzz v).ok
+    have hw := (good_worldH h hzz w).ok
+    rw [localAt_eq h he hzz, localAt_eq h he hzz]
     simp only [params_eq, hv.frame_loc, hw.frame_loc, loc_ac]
     erw [hv.rawRooted.unlock_eq, hw.rawRooted.unlock_eq, views_eq, views_eq,
       hv.rawRooted.anchor_eq, hw.rawRooted.anchor_eq]
