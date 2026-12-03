@@ -495,7 +495,7 @@ with no errors or warnings. A perturbed expected state fails.
   whose budget is `(X + δt)` slots after the drain (`:159`). `final_window_extract_of_gap_delayed_at`
   (`Lemmas/Growing/Obligations/Healthy/FinalWindowAssembly.lean:119`) feeds it to the seed lemma.
 - **Stock's δt is the FG timeout, separate from the anchor spacing.** The anchor spacing is
-  `finalSlots` (`Statements/Obligations.lean:97-98`; equal to `fgSlots` when the release and
+  `finalSlots` (`Statements/Obligations.lean:99-100`; equal to `fgSlots` when the release and
   sign gaps are 0). The contract requires `3 · finalSlots ≤ δt` (`:83`).
 - **ePBS is faithful here.** `clock` sets `δt := ep.timeout` and `c := ep.fgSlots`
   (`EpbsGoldilocks/Spec/Family.lean:36,45`). The shared FG tests `ThSlot + δt`
