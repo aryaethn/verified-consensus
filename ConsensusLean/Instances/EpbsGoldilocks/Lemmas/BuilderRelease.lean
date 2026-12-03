@@ -2919,6 +2919,13 @@ theorem seenFrom_atCut {V : Type} [Fintype V] [DecidableEq V]
             simpa only [Run.step, Function.update_of_ne (Ne.symm hw)] using ih
   exact (h i).1
 
+/-- Every object a node has seen is a part of an object communicated in the run. -/
+theorem seen_communicated {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) (v : V) (i : Nat) {x : Object (Fintype.card V)}
+    (hx : x ∈ (Reads.atCut r v i).seen) :
+    ∃ w t o, (r.2.releases w o t ∨ r.2.receives w o t) ∧ x ∈ o.parts :=
+  (seenFrom_atCut r v i).1 x hx
+
 /-- Protocol-local signature backing only uses parts from actual network objects. -/
 theorem seen_disclosed {V : Type} [Fintype V] [DecidableEq V]
     (r : (epbsSystem ep V).Run) (v : V) (i : Nat) {m : Message (Fintype.card V)}

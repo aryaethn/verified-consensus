@@ -3,6 +3,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Trace
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Growing
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Model
 public import ConsensusLean.Spec.Model.Conditions
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.TreeFrom
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 
 public section
 
@@ -197,6 +200,77 @@ theorem fg_attest_public (y : Fin (Fintype.card V)) (i : Nat)
   rw [time_of hc, evTime_of hev]
   rw [calls_of rho hn hev] at hm
   exact (eventCalls_attestPublic rho hn _ ev).of_mem hm
+
+
+/-! ## Stores -/
+
+/-- Every store of the trace is reachable. -/
+theorem fg_reachable (y : Fin (Fintype.card V)) (i : Nat) :
+    ((runTrace rho hn).projFG.store y i).Reachable (epbsAC (sp ep E hn)).genesisPayload :=
+  Store.store_reachable_of_exec (H := Set.univ)
+    ⟨fun y _ => fg_init rho hn y, fun i ℓ hl _ => fg_exec rho hn i ℓ hl⟩ (Set.mem_univ y) i
+
+/-- A node's tree only grows along the trace. -/
+theorem fg_tree_succ (y : Fin (Fintype.card V)) (i : Nat) :
+    ((runTrace rho hn).projFG.store y i).tree ⊆
+      ((runTrace rho hn).projFG.store y (i + 1)).tree := by
+  have hr := fg_reachable rho hn y i
+  change ((runTrace rho hn).projFG.state y i).1.tree ⊆
+    ((runTrace rho hn).projFG.state y (i + 1)).1.tree
+  erw [Trace.state.eq_2]
+  split
+  · rename_i hc
+    obtain ⟨ℓ, hℓ⟩ := Option.ne_none_iff_exists'.1 hc.2
+    have hs := fg_exec rho hn i ℓ hℓ
+    rw [hc.1] at hs
+    cases ℓ with
+    | block B acc =>
+      rcases hs with ⟨-, hb, -⟩ | ⟨-, -, he⟩
+      · rw [((Store.tree_grows _ _ _ _ hr).1 B _ hb)]
+        exact Set.subset_insert _ _
+      · rw [he]
+    | attestation a =>
+      rw [hs]
+      exact ((Store.tree_grows _ _ _ _ hr).2 a).symm.subset
+    | attest src signed =>
+      rw [hs.1]
+  · exact fun _ h => h
+
+theorem fg_tree_mono (y : Fin (Fintype.card V)) {i j : Nat} (h : i ≤ j) :
+    ((runTrace rho hn).projFG.store y i).tree ⊆ ((runTrace rho hn).projFG.store y j).tree := by
+  induction h with
+  | refl => exact fun _ h => h
+  | step _ ih => exact ih.trans (fg_tree_succ rho hn y _)
+
+/-- Past the last cut the trace stutters. -/
+theorem fg_state_after (y : Fin (Fintype.card V)) {i : Nat}
+    (hi : offs rho hn rho.events.length ≤ i) :
+    (runTrace rho hn).projFG.state y i =
+      (runTrace rho hn).projFG.state y (offs rho hn rho.events.length) := by
+  induction hi with
+  | refl => rfl
+  | @step k hk ih =>
+    erw [Trace.state.eq_2]
+    have hc : (cuts rho hn)[k]? = none := List.getElem?_eq_none_iff.mpr (by
+      rw [cuts_length]; exact hk)
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (fun h => h.2 (by
+      simp [RunTrace.projFG, label_none hc]))), ih]
+
+/-- Every tree of the trace lies in the node's final engine tree. -/
+theorem fg_tree_final (y : Fin (Fintype.card V)) (i : Nat) :
+    ((runTrace rho hn).projFG.store y i).tree ⊆
+      (rho.stateBefore rho.events.length (rho.key y)).st.node.fg.tree := by
+  have hN := state_offs rho hn (le_refl rho.events.length) y
+  intro B hB
+  by_cases hi : i ≤ offs rho hn rho.events.length
+  · have h := fg_tree_mono rho hn y hi hB
+    change B ∈ ((runTrace rho hn).projFG.state y _).1.tree at h
+    rw [hN] at h
+    exact h
+  · have h := fg_state_after rho hn y (i := i) (by omega)
+    change B ∈ ((runTrace rho hn).projFG.state y i).1.tree at hB
+    rw [h, hN] at hB
+    exact hB
 
 end Consensus.EpbsGoldilocks.FGProjection.RunCuts
 

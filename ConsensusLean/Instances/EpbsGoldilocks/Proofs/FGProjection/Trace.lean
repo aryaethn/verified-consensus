@@ -67,6 +67,8 @@ theorem offs_mono {a b : Nat} (h : a ≤ b) : offs rho hn a ≤ offs rho hn b :=
 noncomputable def cuts : List (Nat × Nat × Label ep (pubOf E) hn) :=
   cutsUpTo rho hn rho.events.length
 
+theorem cuts_length : (cuts rho hn).length = offs rho hn rho.events.length := by rfl
+
 /-- The cut at `offs e + j` is the `j`-th call of event `e`. -/
 theorem cuts_at {e j : Nat} (he : e < rho.events.length) (hj : j < (calls rho hn e).length) :
     (cuts rho hn)[offs rho hn e + j]? = some (e, j, (calls rho hn e)[j]) := by
