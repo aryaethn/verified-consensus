@@ -5,6 +5,7 @@ public import ConsensusLean.Examples.Shape.Streamlet
 public import ConsensusLean.Examples.Shape.Tendermint
 public import ConsensusLean.Init
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head
