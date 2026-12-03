@@ -146,6 +146,37 @@ theorem headWalk_extends {n : Nat} {Φ : Frame n} (a : Node) (s : Nat)
         (ih _ _ hC.1)
     · exact hs
 
+/-- The lower end of a refined path to a rooted node is rooted. -/
+theorem root_of_extends_left {n : Nat} {Φ : Frame n} {a b : Node}
+    (hb : ∃ B ∈ Φ.tree, B.root = b.root) (h : Extends Φ a b) :
+    ∃ B ∈ Φ.tree, B.root = a.root := by
+  rcases h.cases_head with h | ⟨c, hc, -⟩
+  · exact h ▸ hb
+  · obtain ⟨B, hB, hr, -⟩ := hc
+    exact ⟨B, hB, hr⟩
+
+/-- **Refined ancestry moves to a frame holding the path.** Every block on the path from `x` to
+`y` is in the other frame. -/
+theorem extends_transport_between {n : Nat} {Φ Ψ : Frame n} {x y : Node}
+    (hBetween : ∀ Z ∈ Φ.tree, ∀ i, Extends Φ x ⟨Z.root, i⟩ → Extends Φ ⟨Z.root, i⟩ y → Z ∈ Ψ.tree)
+    (h : Extends Φ x y) : Extends Ψ x y := by
+  suffices ∀ z, Extends Φ x z → Extends Φ z y → Extends Ψ x z from this y h .refl
+  intro z hxz hzy
+  induction hxz with
+  | refl => exact .refl
+  | @tail w z hxw he ih =>
+    have hwy : Extends Φ w y := Relation.ReflTransGen.head he hzy
+    refine (ih hwy).tail ?_
+    obtain ⟨A, hA, hAr, he⟩ := he
+    have hA' : A ∈ Ψ.tree := hBetween A hA w.status (by rw [hAr]; exact hxw)
+      (by rw [hAr]; exact hwy)
+    rcases he with he | ⟨hp, C, hC, hCr, hbind⟩
+    · exact ⟨A, hA', hAr, Or.inl he⟩
+    · have hC' : C ∈ Ψ.tree := hBetween C hC z.status
+        (by rw [hCr]; exact hxw.tail ⟨A, hA, hAr, Or.inr ⟨hp, C, hC, hCr, hbind⟩⟩)
+        (by rw [hCr]; exact hzy)
+      exact ⟨A, hA', hAr, Or.inr ⟨hp, C, hC', hCr, hbind⟩⟩
+
 namespace Confirmation
 
 variable {n : Nat} {Φ : Frame n}

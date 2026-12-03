@@ -1,9 +1,9 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Trace
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Trace
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Growing
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Growing.Model
 public import ConsensusLean.Spec.Model.Conditions
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.TreeFrom
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.TreeFrom
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 

@@ -133,7 +133,7 @@ noncomputable def actN (S : Sym) : PH.Duty →
     ({S with ac := r.1, outbox := []}, [], S.outbox ++ emitC S.seen r.2)
   | .receive t => ({S with time := t, outbox := []}, [], S.outbox)
   | .release => ({releaseS S with outbox := []}, releaseChecksS S, (releaseS S).outbox)
-  | .retry => (S, [], [])
+  | .retry => ({S with outbox := []}, [], S.outbox)
   | .offer s => if epH.bidValue S.key.val ≤ epH.collateral S.key.val then
       ({S with offered := (bidOf S s, S.ac.input) :: S.offered}, [],
         [(.data (.ac (.bid (bidOf S s))), [])]) else (S, [], [])
@@ -291,7 +291,7 @@ theorem actN_out {S : Sym} (h : OutOk S) (d : PH.Duty) :
     · exact h.1 c hc y hy
     · exact emitC_sub _ _ c hc y hy
   | receive t => exact ⟨hnil _ h.2, h.1⟩
-  | retry => exact ⟨h, fun _ hc => (List.not_mem_nil hc).elim⟩
+  | retry => exact ⟨hnil _ h.2, h.1⟩
   | release =>
     have h1 := h.releaseS
     refine ⟨hnil _ h1.2, fun c hc y hy => ?_⟩
