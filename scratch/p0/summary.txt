@@ -1,0 +1,21 @@
+group                  U:#/lines  S-sig:#/lines  R-proof:#/lines  R-gold:#/lines   share U | U+S (lines)
+Network                3/42  2/49  0/0  46/1166   3% | 7%
+HealingRounds/Leaves   19/146  14/391  22/821  0/0   11% | 40%
+Kernel                 0/0  0/0  0/0  56/2129   0% | 0%
+Frontier               2/10  0/0  2/35  77/1769   1% | 1%
+Window                 7/227  0/0  0/0  4/248   48% | 48%
+Healing/Cut            15/260  1/20  8/131  20/380   33% | 35%
+Outage                 25/232  0/0  0/0  26/482   32% | 32%
+CommitteeFaults        1/23  0/0  0/0  0/0   100% | 100%
+ALL                    72/940  17/460  32/987  229/6174   11% | 16%
+
+bad field among R-proof decls: count / lines
+  LocalRun.cutLaw: 32 / 987
+  LocalRun.grouped: 16 / 613
+  LocalRun.phase_order: 11 / 489
+  LocalRun.tick_public: 4 / 265
+  LocalRun.wire: 3 / 47
+  LocalRun.block_unforgeable: 2 / 35
+  LocalRun.msg_unforgeable: 1 / 20
+  Service.block: 1 / 20
+  Service.message: 1 / 20
