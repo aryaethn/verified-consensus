@@ -7,8 +7,8 @@ public section
 
 /-! # FG viability of a delivered proposal
 
-At a single cut, a maximum-height entry on the proposal's line can witness its viability,
-even when the proposal itself is no longer viable. The entry must be in the actual walk domain.
+At a single cut, the witness is a proposal-line block in the actual walk domain. It need
+not be an entry, and can be one height below the maximum if it extends the justification.
 
 For bounded-window transfer, the observer may be behind the proposer but not ahead. If it has
 reached a top justification at the same maximum, that justification must already have been top at
@@ -20,39 +20,32 @@ namespace Consensus.Goldilocks.Store.Growing
 
 variable {P : Params} {ACP : Type} {acp₀ : ACP}
 
-/-- **Viability at a cut that may follow an FG crossing.** Start with a held descendant `C` of
-the proposal `b` in the actual domain `S` (possibly `C = b`). If `C` is not viable, use a
-maximum-height entry instead. Only entries at that maximum, and only when it is strictly above
-`C`'s height, must extend `b` and belong to `S`; lower competing branches need not be excluded. -/
-theorem proposal_line_mem_viableTree_of_entries {st : Store P ACP} (hr : st.Reachable acp₀)
-    {S : Set (NodeBlock P ACP)} {b C : NodeBlock P ACP}
-    (hFb : st.Anc st.F b) (hC : C ∈ st.tree) (hCS : C ∈ S) (hbC : st.Anc b C)
-    (hentry : (st.σ C.root).h < st.hmax →
-      ∀ E ∈ st.tree, (st.σ E.root).Th = E.root → (st.σ E.root).h = st.hmax → E ∈ S ∧ st.Anc b E) :
+/-- **Viability at a cut that may follow an FG crossing.** A held descendant `W` of `b` in the
+actual walk domain (possibly `b` itself) suffices at the maximum height, or one height below it
+if `W` extends the justification. A competing or late maximum-height entry need not be in `S`
+or on the proposal's line. -/
+theorem proposal_line_mem_viableTree_of_height {st : Store P ACP}
+    {S : Set (NodeBlock P ACP)} {b W : NodeBlock P ACP}
+    (hFb : st.Anc st.F b) (hW : W ∈ st.tree) (hWS : W ∈ S) (hbW : st.Anc b W)
+    (hheight : st.hmax ≤ (st.σ W.root).h ∨
+      (st.hmax ≤ (st.σ W.root).h + 1 ∧ st.Anc st.J W)) :
     ∀ B ∈ S, st.toFrame.Anc st.toFrame.F B → st.toFrame.Anc B b →
       B ∈ st.toFrame.viableTree S := by
-  have witness {W : NodeBlock P ACP} (hW : W ∈ st.tree) (hWS : W ∈ S)
-      (hbW : st.Anc b W) (hv : st.IsViable W) :
-      ∀ B ∈ S, st.toFrame.Anc st.toFrame.F B → st.toFrame.Anc B b →
-        B ∈ st.toFrame.viableTree S := by
-    intro B hBS hFB hBb
-    have hWv : W ∈ st.toFrame.viableHeads := by
-      rw [toFrame_viableHeads]
-      exact ⟨hW, hFb.trans hbW, hv⟩
-    have hbW' : st.toFrame.Anc b W := by
-      change Goldilocks.Anc st.toFrame.tree b W
-      rw [toFrame_tree]
-      exact Goldilocks.Anc.restrict hFb hbW
-    exact ⟨hBS, hFB, W, hWS, hWv, hBb.trans hbW'⟩
-  by_cases hv : st.IsViable C
-  · exact witness hC hCS hbC hv
-  have hlt : (st.σ C.root).h < st.hmax :=
-    Nat.lt_of_not_ge (fun h => hv ((isViable_iff st C).2 (Or.inl h)))
-  obtain ⟨-, -, -, -, -, ⟨W, hW, hWh⟩, -⟩ := cache_invariants P ACP acp₀ st hr
-  obtain ⟨⟨E, hE, hEr, -, hEh, hET⟩, -⟩ := entry_state_of_source P ACP acp₀ st hr W hW
-  have hEM : (st.σ E.root).h = st.hmax := hEh.trans hWh
-  obtain ⟨hES, hbE⟩ := hentry hlt E hE (hET.trans hEr.symm) hEM
-  exact witness hE hES hbE ((isViable_iff st E).2 (Or.inl hEM.ge))
+  have hv : st.IsViable W := by
+    rw [isViable_iff]
+    by_cases h : st.hmax ≤ (st.σ W.root).h
+    · exact Or.inl h
+    · obtain ⟨hnear, hJ⟩ := hheight.resolve_left h
+      exact Or.inr ⟨by omega, Or.inr hJ⟩
+  have hbW' : st.toFrame.Anc b W := by
+    change Goldilocks.Anc st.toFrame.tree b W
+    rw [toFrame_tree]
+    exact Goldilocks.Anc.restrict hFb hbW
+  intro B hBS hFB hBb
+  have hWv : W ∈ st.toFrame.viableHeads := by
+    rw [toFrame_viableHeads]
+    exact ⟨hW, hFb.trans hbW, hv⟩
+  exact ⟨hBS, hFB, W, hWS, hWv, hBb.trans hbW'⟩
 
 variable {H : Time → Set (Fin P.n)} {U : Set (NodeBlock P ACP)} {tr : FGTrace P ACP}
 
