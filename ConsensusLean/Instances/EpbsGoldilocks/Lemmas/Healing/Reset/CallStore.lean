@@ -1,6 +1,5 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
-public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
@@ -787,8 +786,9 @@ theorem isCall_of_log_index {y i p} (hp : p < (eventLog r y i).length) : IsCall 
   have he := List.getElem?_eq_none hh
   simp [eventLog, he] at hp
 
+/-- A successful block call leaves the accepted block held at the next event cut. -/
 theorem accepted_mem_post {y i B} (h : AcceptAt r y i B) :
-    B ∈ (Reads.atCut r y (i+1)).node.fg.tree :=
+    B ∈ (Reads.atCut r y (i + 1)).node.fg.tree :=
   ((ShareFrame.event (r := r) y i).tree B).mpr (Or.inr h.2)
 
 theorem held_atCut_source (y : V) (i : Nat) {B}
