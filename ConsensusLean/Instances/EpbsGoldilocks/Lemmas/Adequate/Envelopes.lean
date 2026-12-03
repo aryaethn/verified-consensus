@@ -218,7 +218,7 @@ private theorem receipts_act (L : Local ep p) (d : Duty) :
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 
 omit [DecidableEq V] in
-private theorem tick_receive_time {t u : Time}
+theorem tick_receive_time {t u : Time}
     (hd : Duty.receive u ∈ (protoOf (epbsFamily ep) E).duties t) : u = t := by
   change Duty.receive u ∈ [Duty.tick t] ++ (if t > 0 ∧ t % (4 * E.ΔAC) = 0 then
     [.propose (t / (4 * E.ΔAC)).toNat] else []) ++

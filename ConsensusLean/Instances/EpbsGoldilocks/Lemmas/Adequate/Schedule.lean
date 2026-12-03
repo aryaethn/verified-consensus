@@ -155,6 +155,65 @@ theorem injected_available_of_disclosure (base : Run (epbsFamily ep) E) (g : Tim
       · cases hm
       · exact (List.not_mem_nil hn).elim
 
+/-- Observations inherited by release or delivery trace to an earlier envelope release. -/
+theorem injected_observation_sources (base : Run (epbsFamily ep) E) (g : Time)
+    (hv : (base.injectGST g envelopeObservations).ExecutionValid)
+    (noroot : ∀ i, ∀ o ∈ (base.injectGST g envelopeObservations).releasesAt i,
+      ∀ b, o.msg ≠ .data (.ac (.observation b))) :
+    let r := base.injectGST g envelopeObservations
+    (∀ i, ∀ o ∈ r.releasesAt i, ∀ x ∈ o.parts, ∀ b,
+      x.msg = .data (.ac (.observation b)) → ReleasedPayload ⟨E, r⟩ b (r.cutTime (i+1))) ∧
+    ∀ (i : Nat) (v : V) (o : Wire.Object (Fintype.card V)) (t : Time),
+      r.events[i]? = some (Event.deliver v o t) → ∀ x ∈ o.parts, ∀ b,
+        x.msg = .data (.ac (.observation b)) → ReleasedPayload ⟨E, r⟩ b t := by
+  let r := base.injectGST g envelopeObservations
+  let Q := fun k (x : Wire.Object (Fintype.card V)) =>
+    ∀ a, x.msg = .data (.ac (.observation a)) →
+      ∃ (j : Nat) (e : Event V (Wire.Object (Fintype.card V))),
+        j < k ∧ r.events[j]? = some e ∧ ReleasedPayload ⟨E, r⟩ a e.time
+  have sources (k : Nat) (w : V) (x : Wire.Object (Fintype.card V)) (u : Time)
+      (hk : r.events[k]? = some (.deliver w x u)) :
+      (∀ y, Obj.Contains x y → Q k y) ∨ ∃ j < k, True ∧ x ∈ r.releasesAt j := by
+    obtain ⟨_, j, hj, z, p, τ, hτ, hs, ho, hx⟩ :=
+      base.injectGST_sourceAt g envelopeObservations hk
+    rcases hx with rfl | hx
+    · exact Or.inr ⟨j, hj, trivial, ho⟩
+    obtain ⟨P, hm, rfl⟩ := mem_envelopeObservations hx
+    left
+    intro y hy a ha
+    rcases hy.cases with rfl | ⟨z', hz', _⟩
+    · have hba : envelopePayload P = a := Message.observation.inj
+        (Wire.Body.ac.inj (Msg.data.inj ha))
+      obtain ⟨e, he, _, ht⟩ := hs.exists_event
+      exact ⟨j, e, hj, he, ReleasedPayload.intro_release ⟨j, hs, ho⟩ hm hba (le_of_eq ht.symm)⟩
+    · exact (List.not_mem_nil hz').elim
+  have mono {k l : Nat} {x : Wire.Object (Fintype.card V)} (hkl : k ≤ l) (h : Q k x) :
+      Q l x := by
+    intro a ha
+    obtain ⟨k', e, hlt, he, hA⟩ := h a ha
+    exact ⟨k', e, hlt.trans_le hkl, he, hA⟩
+  have closed := r.closed_of_sources Q (fun _ => True) mono (fun _ _ _ _ _ => trivial)
+    (fun k _ x hx a ha => (noroot k x hx a ha).elim) (fun k w x u _ => sources k w x u)
+  constructor
+  · intro i o ho x hx b hb
+    change o ∈ r.releasesAt i at ho
+    obtain ⟨j, e, hj, he, hA⟩ := closed i trivial o ho x hx b hb
+    cases hi : r.events[i]? with
+    | none => simp [Run.releasesAt, hi] at ho
+    | some f =>
+      have ht : r.cutTime (i+1) = f.time := by simp only [Run.cutTime, hi]
+      rw [ht]
+      rcases (Nat.le_of_lt_succ hj).lt_or_eq with h | rfl
+      · exact hA.mono (r.time_le_of_lt hv.sorted h hi he)
+      · exact (Option.some.inj (he.symm.trans hi)) ▸ hA
+  · intro i v o t hi d hd b hb
+    have hQ : Q i d := by
+      rcases sources i v o t hi with h | ⟨j, hj, _, hr⟩
+      · exact h d hd
+      · exact mono (Nat.succ_le_of_lt hj) (closed j trivial o hr d hd)
+    obtain ⟨j, e, hj, he, hA⟩ := hQ b hb
+    exact hA.mono (r.time_le_of_lt hv.sorted hj hi he)
+
 /-- A covering schedule for the external data, before the state-level availability proof. -/
 theorem exists_injected_run (p : EnvPoint V) (h0 : 0 ≤ p.horizon)
     (key : Fin (Fintype.card V) ≃ V) (sel : Role → Finset (Fin (Fintype.card V)))

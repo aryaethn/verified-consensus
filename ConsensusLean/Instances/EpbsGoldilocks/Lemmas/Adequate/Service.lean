@@ -229,6 +229,55 @@ private def ObjectSound {p : Public} (Q : PayloadId → Time → Prop) (t : Time
     (o : Wire.Object p.n) : Prop :=
   ∀ d ∈ o.parts, ∀ b, d.msg = .data (.ac (.observation b)) → Q b t
 
+private theorem pending_ingest {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
+    (Family.ingest L o ds).pending ⊆ L.pending ++ [(o, ds)] := by
+  classical
+  have hl : L.pending ⊆ L.pending ++ [(o, ds)] := fun _ h => List.mem_append_left _ h
+  unfold Family.ingest
+  dsimp only
+  split
+  · exact hl
+  split
+  · split
+    · exact hl
+    · exact List.Subset.refl _
+  split
+  next => split <;> exact hl
+  next => split <;> exact hl
+  next => exact hl
+  next =>
+    split
+    next =>
+      split
+      · generalize hU : Family.transition _ _ = U
+        have he : U.pending = L.pending := by rw [← hU]; rfl
+        split <;> exact he ▸ hl
+      · exact hl
+    next => exact hl
+
+private theorem pending_release {p : Public} (L : Family.Local ep p) :
+    (Family.release L).pending = L.pending := by
+  simp only [Family.release]
+  split <;> rfl
+
+private theorem pending_retry {p : Public} (L : Family.Local ep p) (k : Nat) :
+    (Family.retry k L).pending ⊆ L.pending := by
+  classical
+  induction k generalizing L with
+  | zero => exact List.Subset.refl _
+  | succ k ih =>
+    simp only [Family.retry]
+    split
+    · exact List.Subset.refl _
+    · rename_i e he
+      intro x hx
+      have h := ih _ hx
+      rw [pending_release] at h
+      rcases List.mem_append.mp (pending_ingest _ _ _ h) with h | h
+      · exact List.mem_of_mem_erase h
+      · cases List.mem_singleton.mp h
+        exact List.mem_of_find?_eq_some he
+
 private theorem ingest_time {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     (Family.ingest L o ds).time = L.time := by
   classical
@@ -270,20 +319,23 @@ private theorem retry_time {p : Public} (L : Family.Local ep p) (k : Nat) :
 
 private theorem sound_process {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds)
     (Q : PayloadId → Time → Prop) (hp : PendingItems L) (hs : SamplesSound Q L)
+    (hparts : ∀ e ∈ L.pending, ObjectSound (p := p) Q L.time e.1)
     (ho : ObjectSound (p := p) Q L.time o) :
-    PendingItems (Family.process L o ds) ∧ SamplesSound Q (Family.process L o ds) := by
+    let R := Family.process L o ds
+    PendingItems R ∧ SamplesSound Q R ∧ ∀ e ∈ R.pending, ObjectSound (p := p) Q L.time e.1 := by
   unfold Family.process
   suffices h : ∀ xs : List (Wire.Object p.n), (∀ x ∈ xs, x ∈ o.parts) →
       ∀ U : Family.Local ep p, U.time = L.time → PendingItems U → SamplesSound Q U →
+        (∀ e ∈ U.pending, ObjectSound (p := p) Q L.time e.1) →
         let R := xs.foldl (fun u x => let W := Family.release (Family.ingest u x ds)
           Family.retry W.pending.length W) U
-        PendingItems R ∧ SamplesSound Q R by
-    exact h _ (fun x hx => List.mem_reverse.mp hx) L rfl hp hs
+        PendingItems R ∧ SamplesSound Q R ∧ ∀ e ∈ R.pending, ObjectSound (p := p) Q L.time e.1 by
+    exact h _ (fun x hx => List.mem_reverse.mp hx) L rfl hp hs hparts
   intro xs
   induction xs with
-  | nil => exact fun _ _ _ hp hs => ⟨hp, hs⟩
+  | nil => exact fun _ _ _ hp hs hparts => ⟨hp, hs, hparts⟩
   | cons x xs ih =>
-    intro hx U ht hp hs
+    intro hx U ht hp hs hparts
     simp only [List.foldl_cons]
     let W := Family.release (Family.ingest U x ds)
     have hW : SamplesSound Q W := by
@@ -291,8 +343,16 @@ private theorem sound_process {p : Public} (L : Family.Local ep p) (o : Wire.Obj
       rw [samples_release]
       exact samples_ingest_sound U x ds Q hs (ht.symm ▸ ho x (hx x (List.mem_cons_self ..)))
     obtain ⟨hp', hs'⟩ := sound_retry W _ Q ((hp.ingest x ds).release) hW
-    apply ih (fun y hy => hx y (List.mem_cons_of_mem _ hy)) _ _ hp' hs'
-    exact (retry_time W _).trans ((release_time _).trans ((ingest_time ..).trans ht))
+    refine ih (fun y hy => hx y (List.mem_cons_of_mem _ hy)) _ ?_ hp' hs' ?_
+    · exact (retry_time W _).trans ((release_time _).trans ((ingest_time ..).trans ht))
+    · intro e he
+      have he := pending_retry W _ he
+      rw [pending_release] at he
+      rcases List.mem_append.mp (pending_ingest U x ds he) with h | h
+      · exact hparts e h
+      · obtain rfl := List.mem_singleton.mp h
+        intro o' ho' b hb
+        exact ho o' (Obj.Contains.trans (hx x (List.mem_cons_self ..)) ho') b hb
 
 private theorem process_time {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     (Family.process L o ds).time = L.time := by
@@ -355,19 +415,30 @@ private theorem samples_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire
 set_option backward.isDefEq.respectTransparency false in
 private theorem sound_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds)
     (Q : PayloadId → Time → Prop) (hp : PendingItems L) (hs : SamplesSound Q L)
-    (ho : ∀ b, o.msg = .data (.ac (.observation b)) → Q b L.time)
+    (hparts : ∀ e ∈ L.pending, ObjectSound (p := p) Q L.time e.1)
+    (ho : ObjectSound (p := p) Q L.time o)
     (he : ∀ P, o.msg = .data (.ac (.envelope P)) → Q (envelopePayload P) L.time) :
-    PendingItems (Family.recordOwn L o ds) ∧ SamplesSound Q (Family.recordOwn L o ds) := by
+    let R := Family.recordOwn L o ds
+    R.time = L.time ∧ PendingItems R ∧ SamplesSound Q R ∧
+      ∀ e ∈ R.pending, ObjectSound (p := p) Q L.time e.1 := by
   classical
   let U := Family.release (Family.ingest L o ds)
   let R := Family.retry U.pending.length U
   have hU : SamplesSound Q U := by
     unfold SamplesSound
     rw [samples_release]
-    exact samples_ingest_sound L o ds Q hs ho
+    exact samples_ingest_sound L o ds Q hs (ho o (Obj.Contains.refl _))
   obtain ⟨hp', hs'⟩ := sound_retry U U.pending.length Q ((hp.ingest o ds).release) hU
   have ht : R.time = L.time :=
     (retry_time ..).trans ((release_time ..).trans (ingest_time ..))
+  have hRp : ∀ e ∈ R.pending, ObjectSound (p := p) Q L.time e.1 := by
+    intro e h
+    have h := pending_retry U _ h
+    rw [pending_release] at h
+    rcases List.mem_append.mp (pending_ingest L o ds h) with h | h
+    · exact hparts e h
+    · obtain rfl := List.mem_singleton.mp h
+      exact ho
   simp only [Family.recordOwn]
   split
   next P hm =>
@@ -383,30 +454,37 @@ private theorem sound_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.O
         obtain rfl := Message.observation.inj h
         rw [ht, ← envelopePayload_eq P]
         exact he P hm
-      exact sound_retry W W.pending.length Q hp' hW
-    · exact ⟨hp', hs'⟩
-  next => exact ⟨hp', hs'⟩
+      obtain ⟨hpW, hsW⟩ := sound_retry W W.pending.length Q hp' hW
+      exact ⟨(retry_time W _).trans ht, hpW, hsW, fun e h => hRp e (pending_retry W _ h)⟩
+    · exact ⟨ht, hp', hs', hRp⟩
+  next => exact ⟨ht, hp', hs', hRp⟩
 
 private theorem sound_receive {p : Public} (L : Family.Local ep p) (t : Time)
     (Q : PayloadId → Time → Prop) (hs : SamplesSound Q L)
     (hp : ∀ e ∈ L.pending, ObjectSound (p := p) Q t e.1) :
     let U := (Family.act L (.receive t)).1
-    U.time = t ∧ PendingItems U ∧ SamplesSound Q U := by
+    U.time = t ∧ PendingItems U ∧ SamplesSound Q U ∧
+      ∀ e ∈ U.pending, ObjectSound (p := p) Q t e.1 := by
   simp only [Family.act]
   suffices h : ∀ (xs : List (Wire.Object p.n × List (Wire.Item p.n × Nat)))
       (U : Family.Local ep p), U.time = t → PendingItems U → SamplesSound Q U →
+      (∀ e ∈ U.pending, ObjectSound (p := p) Q t e.1) →
       (∀ e ∈ xs, ObjectSound (p := p) Q t e.1) →
       let R := xs.foldl (fun u (o, ds) => Family.process u o ds) U
-      R.time = t ∧ PendingItems R ∧ SamplesSound Q R by
-    exact h L.pending {L with time := t, pending := []} rfl (by simp [PendingItems]) hs hp
+      R.time = t ∧ PendingItems R ∧ SamplesSound Q R ∧
+        ∀ e ∈ R.pending, ObjectSound (p := p) Q t e.1 by
+    exact h L.pending {L with time := t, pending := []} rfl (by simp [PendingItems]) hs
+      (by simp) hp
   intro xs
   induction xs with
-  | nil => exact fun _ ht hp hs _ => ⟨ht, hp, hs⟩
+  | nil => exact fun _ ht hp hs hparts _ => ⟨ht, hp, hs, hparts⟩
   | cons e xs ih =>
-    intro U ht hp hs he
+    intro U ht hp hs hparts he
     simp only [List.foldl_cons]
-    obtain ⟨hp', hs'⟩ := sound_process U e.1 e.2 Q hp hs (ht.symm ▸ he e (List.mem_cons_self ..))
-    exact ih _ ((process_time ..).trans ht) hp' hs' (fun x hx => he x (List.mem_cons_of_mem _ hx))
+    obtain ⟨hp', hs', hparts'⟩ := sound_process U e.1 e.2 Q hp hs
+      (ht.symm ▸ hparts) (ht.symm ▸ he e (List.mem_cons_self ..))
+    exact ih _ ((process_time ..).trans ht) hp' hs' (ht ▸ hparts')
+      (fun x hx => he x (List.mem_cons_of_mem _ hx))
 
 private theorem samples_tick_eq {p : Public} (L : Family.Local ep p) (t : Time) :
     (Family.act L (.tick t)).1.node.ac.observations = L.node.ac.observations := by
@@ -432,22 +510,24 @@ private theorem sound_act {p : Public} (L : Family.Local ep p) (d : Duty)
     (hparts : ∀ e ∈ L.pending, ObjectSound (p := p) Q L.time e.1)
     (ht : ∀ t, d = .receive t → t = L.time) :
     let U := (Family.act L d).1
-    U.time = L.time ∧ PendingItems U ∧ SamplesSound Q U := by
+    U.time = L.time ∧ PendingItems U ∧ SamplesSound Q U ∧
+      ∀ e ∈ U.pending, ObjectSound (p := p) Q L.time e.1 := by
   cases d with
   | receive t =>
     obtain rfl := ht t rfl
     exact sound_receive L L.time Q hs hparts
   | release =>
-    exact ⟨release_time _, hp.release, fun b t h => hs b t ((samples_release L) ▸ h)⟩
-  | tick t => exact ⟨rfl, hp, fun b u h => hs b u ((samples_tick_eq L t) ▸ h)⟩
-  | offer s => simp only [Family.act]; split <;> exact ⟨rfl, hp, hs⟩
+    exact ⟨release_time _, hp.release, fun b t h => hs b t ((samples_release L) ▸ h),
+      fun e h => hparts e ((pending_release L) ▸ h)⟩
+  | tick t => exact ⟨rfl, hp, fun b u h => hs b u ((samples_tick_eq L t) ▸ h), hparts⟩
+  | offer s => simp only [Family.act]; split <;> exact ⟨rfl, hp, hs, hparts⟩
   | attest =>
     simp only [Family.act]
     split
-    · exact ⟨rfl, hp, hs⟩
+    · exact ⟨rfl, hp, hs, hparts⟩
     split
-    · exact ⟨rfl, hp, hs⟩
-    · split <;> exact ⟨rfl, hp, hs⟩
+    · exact ⟨rfl, hp, hs, hparts⟩
+    · split <;> exact ⟨rfl, hp, hs, hparts⟩
   | propose s =>
     have h : (Goldilocks.Node.acProposal L.node L.time).1.ac.observations =
         L.node.ac.observations := by
@@ -456,7 +536,396 @@ private theorem sound_act {p : Public} (L : Family.Local ep p) (d : Duty)
       simp only [AC.proposal]
       split <;> rfl
     simp only [Family.act]
-    exact (by split <;> exact ⟨rfl, hp, fun b t hb => hs b t (h ▸ hb)⟩)
+    exact (by split <;> exact ⟨rfl, hp, (fun b t hb => hs b t (h ▸ hb)), hparts⟩)
+
+/-- Sound deliveries and sound release parts preserve sound observations. Own envelope
+observations need no extra delivery. -/
+theorem sampleSound_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
+    (partsSound : ∀ i, ∀ o ∈ ρ.releasesAt i, ∀ x ∈ o.parts, ∀ b,
+      x.msg = .data (.ac (.observation b)) → ReleasedPayload ⟨E, ρ⟩ b (ρ.cutTime (i+1)))
+    (delSound : ∀ (i : Nat) (v : V) (o : Wire.Object (Fintype.card V)) (t : Time),
+      ρ.events[i]? = some (Event.deliver v o t) → ∀ x ∈ o.parts, ∀ b,
+        x.msg = .data (.ac (.observation b)) → ReleasedPayload ⟨E, ρ⟩ b t) :
+    SampleSound ⟨E, ρ⟩ (ReleasedPayload ⟨E, ρ⟩) := by
+  let Q := ReleasedPayload (ep := ep) ⟨E, ρ⟩
+  let P (t : Time) (L : Family.Local ep (pubOf E)) := PendingItems L ∧ SamplesSound Q L ∧
+    ∀ e ∈ L.pending, ObjectSound (p := pubOf E) Q t e.1
+  have inv (v : V) (i : Nat) (hi : i ≤ ρ.events.length) :
+      P (ρ.cutTime i) (Reads.atCut ⟨E, ρ⟩ v i) := by
+    induction i with
+    | zero =>
+      refine ⟨?_, ?_, ?_⟩
+      · intro _ h; cases h
+      · intro _ _ h; cases h
+      · intro _ h; cases h
+    | succ i ih =>
+      have hlt : i < ρ.events.length := hi
+      have he : ρ.events[i]? = some ρ.events[i] := List.getElem?_eq_getElem hlt
+      have hm := (sysOf_laws epbsSchema (epbsFamily ep) V).trace ⟨E, ρ⟩ hv
+      have hc : ρ.cutTime i ≤ ρ.cutTime (i+1) := hm.cutTime_mono _ _ (Nat.le_succ i) hi
+      obtain ⟨hp, hs, hps⟩ := ih hlt.le
+      let nd := ρ.stateBefore i v
+      generalize ρ.events[i] = ev at he
+      have ht : ρ.cutTime (i+1) = ev.time := by simp only [Run.cutTime, he]
+      have hps' : ∀ e ∈ nd.st.pending, ObjectSound (p := pubOf E) Q ev.time e.1 :=
+        fun e he x hx b hb => (hps e he x hx b hb).mono (hc.trans_eq ht)
+      let Inv (L : Family.Local ep (pubOf E)) := L.time = ev.time ∧ P ev.time L
+      have act (L : Family.Local ep (pubOf E)) (d : Duty) (hL : Inv L)
+          (hd : ∀ u, d = .receive u → u = ev.time) : Inv (Family.act L d).1 := by
+        obtain ⟨h0, hp, hs, hps⟩ := hL
+        obtain ⟨h1, hp', hs', hps'⟩ := sound_act L d Q hp hs (h0.symm ▸ hps)
+          (fun u he => (hd u he).trans h0.symm)
+        exact ⟨h1.trans h0, hp', hs', h0 ▸ hps'⟩
+      have recOwn (L : Family.Local ep (pubOf E)) (o : Wire.Object (Fintype.card V)) (ds)
+          (hL : Inv L) (hrel : o ∈ ρ.releasesAt i) (hSend : ρ.SendsAt v i ev.time) :
+          Inv (Family.recordOwn L o ds) := by
+        obtain ⟨h0, hp, hs, hps⟩ := hL
+        have ho : ObjectSound (p := pubOf E) Q ev.time o := ht ▸ partsSound i o hrel
+        obtain ⟨h1, hp', hs', hps'⟩ := sound_recordOwn L o ds Q hp hs (h0.symm ▸ hps)
+          (h0.symm ▸ ho) (fun P hm => ReleasedPayload.intro_release ⟨i, hSend, hrel⟩ hm rfl
+            (le_of_eq h0.symm))
+        exact ⟨h1.trans h0, hp', hs', h0 ▸ hps'⟩
+      simp only [Reads.atCut]
+      rw [ρ.stateBefore_succ he, ht]
+      by_cases hw : ev.node = v
+      · cases ev with
+        | tick w t =>
+          change w = v at hw
+          subst w
+          rw [Run.step, Function.update_self]
+          exact (ρ.tick_invariant Inv nd v t
+            (fun L d hd hL => act L d hL (fun u h => tick_receive_time (h ▸ hd)))
+            (fun L o ds ho hL => recOwn L o ds hL (by rwa [Run.releasesAt, he]) (Or.inl he))
+            ⟨rfl, hp, hs, hps'⟩).2
+        | deliver w o t =>
+          change w = v at hw
+          subst w
+          rw [Run.step, Function.update_self, ρ.deliver_eq]
+          have hrecv : ρ.ownKey v ∈ ρ.sel Role.localDuty := by
+            have h := hv.selValid Role.localDuty
+            change ρ.sel Role.localDuty = Finset.univ at h
+            rw [h]; exact Finset.mem_univ _
+          have own (L : Family.Local ep (pubOf E)) (x : Wire.Object (Fintype.card V)) (ds)
+              (hx : x ∈ (ρ.deliver nd v o t).2) (hL : Inv L) : Inv (Family.recordOwn L x ds) :=
+            recOwn L x ds hL (by rwa [Run.releasesAt, he]) (Or.inr ⟨o, he⟩)
+          rw [ρ.deliver_eq] at own
+          apply And.right (a := _ = t)
+          apply releaseAll_invariant (P := protoOf (epbsFamily ep) E) Inv _ _ _ _
+            (fun L x ds hx => own L x ds (List.mem_append_right _ hx))
+          let pre : Model.Node (protoOf (epbsFamily ep) E) :=
+            ⟨(protoOf (epbsFamily ep) E).process nd.st o (digests ρ.hash o), nd.seen ++ [o]⟩
+          change Inv (ρ.runDuties v pre (Duty.receive t :: [Duty.release])).1.st
+          refine Eq.mpr (congrArg (fun x => Inv x.1.st)
+            (ρ.runDuties_cons v pre (.receive t) [.release])) ?_
+          apply ρ.runDuties_invariant Inv v [Duty.release]
+          · intro L d hd hL
+            obtain rfl := List.mem_singleton.mp hd
+            exact act L _ hL (fun u hu => Duty.noConfusion hu)
+          · intro L x ds hx
+            apply own L x ds (List.mem_append_left _ _)
+            exact List.mem_append_right _ hx
+          · refine Eq.mpr (congrArg (fun x => Inv x.1.st) (ρ.dutyStep_eq v pre (.receive t))) ?_
+            simp only [show (protoOf (epbsFamily ep) E).role (.receive t) = .localDuty from rfl,
+              hrecv, ↓reduceIte]
+            apply releaseAll_invariant (P := protoOf (epbsFamily ep) E) Inv _ _ _ _
+            · intro L x ds hx
+              apply own L x ds (List.mem_append_left _ _)
+              refine Eq.mpr (congrArg (fun y => x ∈ y.2)
+                (ρ.runDuties_cons v pre (.receive t) [.release])) (List.mem_append_left _ ?_)
+              refine Eq.mpr (congrArg (fun y => x ∈ y.2)
+                (ρ.dutyStep_eq v pre (.receive t))) ?_
+              simpa only [show (protoOf (epbsFamily ep) E).role (.receive t) = .localDuty from rfl,
+                hrecv, ↓reduceIte] using hx
+            · apply sound_receive pre.st t Q hs
+              intro x hx
+              let ds : List (Wire.Item (pubOf E).n × Nat) := digests ρ.hash o
+              let root : Wire.Object (pubOf E).n := o
+              change x ∈ nd.st.pending ++ [(root, ds)] at hx
+              rcases List.mem_append.mp hx with hx | hx
+              · exact hps' x hx
+              · obtain rfl := List.mem_singleton.mp hx
+                exact delSound i v o t he
+        | restart w t =>
+          change w = v at hw
+          subst w
+          rw [Run.step, Function.update_self]
+          refine ⟨?_, hs, ?_⟩
+          · intro _ h; cases h
+          · intro _ h; cases h
+      · have keep : P ev.time nd.st := ⟨hp, hs, hps'⟩
+        cases ev <;> simp only [Event.node] at hw <;>
+          simpa only [Run.step, Function.update_of_ne (Ne.symm hw)] using keep
+  intro v i hi _ b τ h
+  exact (inv v i hi).2.1 b τ h
+
+private def NoObservation {p : Public} (cs : List (Family.Candidate p.n)) : Prop :=
+  ∀ c ∈ cs, ∀ b, c.1 ≠ .data (.ac (.observation b))
+
+private theorem noObservation_tryHead (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) :
+    ∀ e ∈ (AC.tryHead sp A Φ t i).2, ∀ b, e.msg ≠ .observation b := by
+  unfold AC.tryHead
+  dsimp only
+  split
+  · simp
+  split
+  · simp
+  split <;> simp
+
+private theorem noObservation_tick (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) :
+    ∀ e ∈ (AC.tick sp A Φ t i).2, ∀ b, e.msg ≠ .observation b := by
+  unfold AC.tick
+  dsimp only
+  split
+  · simp
+  split
+  · exact noObservation_tryHead sp A Φ t i
+  split
+  · generalize (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)) = U
+    split <;> simp
+  · simp
+
+private theorem noObservation_transition {p : Public} (L : Family.Local ep p)
+    (r : Goldilocks.NodeState (epbsAC (Family.params L)) ×
+      List (Goldilocks.Cut (epbsAC (Family.params L))))
+    (h : NoObservation (p := p) L.outbox)
+    (he : ∀ a, .ac a ∈ r.2 → ∀ e ∈ a.emits, ∀ b, e.msg ≠ .observation b) :
+    NoObservation (p := p) (Family.transition L r).outbox := by
+  intro c hc b hb
+  change c ∈ L.outbox ++ _ at hc
+  rcases List.mem_append.mp hc with hc | hc
+  · exact h c hc b hb
+  obtain ⟨cut, hcut, hc⟩ := List.mem_flatMap.mp hc
+  cases cut with
+  | fg _ => cases hc
+  | ac l =>
+    obtain ⟨e, he', rfl⟩ := List.mem_map.mp hc
+    exact he l hcut e he' b (Wire.Body.ac.inj (Msg.data.inj hb))
+
+private theorem noObservation_onMessage {p : Public} (L : Family.Local ep p) (m : Message p.n)
+    (h : NoObservation (p := p) L.outbox) :
+    NoObservation (p := p)
+      (Family.transition L (Goldilocks.Node.onMessage L.key L.node L.time m)).outbox := by
+  apply noObservation_transition L _ h
+  intro a ha
+  have he := Goldilocks.Cut.ac.inj (List.mem_singleton.mp ha)
+  subst a
+  exact noObservation_tryHead (Family.params L) _ _ L.time L.key
+
+private theorem noObservation_onBlock {p : Public} (L : Family.Local ep p) (B : Beacon p.n)
+    (h : NoObservation (p := p) L.outbox) :
+    NoObservation (p := p) (Family.transition L
+      (Goldilocks.Node.onBlock L.key L.node L.time B)).outbox := by
+  classical
+  apply noObservation_transition L _ h
+  unfold Goldilocks.Node.onBlock
+  split
+  · simp
+  split
+  · simp
+  · intro l hl
+    rcases List.mem_cons.mp hl with hbad | hl
+    · cases hbad
+    · have he := Goldilocks.Cut.ac.inj (List.mem_singleton.mp hl)
+      subst l
+      exact noObservation_tryHead (Family.params L) _ _ L.time L.key
+
+private theorem noObservation_ingest {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n)
+    (ds) (h : NoObservation (p := p) L.outbox) :
+    NoObservation (p := p) (Family.ingest L o ds).outbox := by
+  classical
+  unfold Family.ingest
+  dsimp only
+  split
+  · exact h
+  split
+  · exact h
+  split
+  next m hm =>
+    split
+    · exact noObservation_onMessage _ m h
+    · exact h
+  next =>
+    split
+    · exact noObservation_transition _ _ h (by simp [Goldilocks.Node.onAttestation])
+    · exact h
+  next => exact h
+  next i hi =>
+    split
+    next k slot digest hk hd =>
+      split
+      · generalize hU : Family.transition _ _ = U
+        have hU' : NoObservation (p := p) U.outbox := by
+          rw [← hU]
+          exact noObservation_onBlock _ _ h
+        split <;> exact hU'
+      · exact h
+    next => exact h
+
+private theorem noObservation_release {p : Public} (L : Family.Local ep p)
+    (h : NoObservation (p := p) L.outbox) :
+    NoObservation (p := p) (Family.release L).outbox := by
+  simp only [Family.release]
+  split
+  · exact h
+  · intro c hc b hb
+    rcases List.mem_append.mp hc with hc | hc
+    · exact h c hc b hb
+    · obtain rfl := List.mem_singleton.mp hc
+      cases hb
+
+private theorem noObservation_retry {p : Public} (L : Family.Local ep p) (k : Nat)
+    (h : NoObservation (p := p) L.outbox) : NoObservation (p := p) (Family.retry k L).outbox := by
+  classical
+  induction k generalizing L with
+  | zero => exact h
+  | succ k ih =>
+    simp only [Family.retry]
+    split
+    · exact h
+    · exact ih _ (noObservation_release _ (noObservation_ingest _ _ _ h))
+
+private theorem noObservation_process {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n)
+    (ds) (h : NoObservation (p := p) L.outbox) :
+    NoObservation (p := p) (Family.process L o ds).outbox :=
+  List.foldlRecOn (motive := fun (U : Family.Local ep p) => NoObservation (p := p) U.outbox) _ _ h
+    (fun U h x _ =>
+      noObservation_retry _ _ (noObservation_release _ (noObservation_ingest U x ds h)))
+
+private theorem noObservation_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n)
+    (ds) (h : NoObservation (p := p) L.outbox) :
+    NoObservation (p := p) (Family.recordOwn L o ds).outbox := by
+  let U := Family.release (Family.ingest L o ds)
+  have hR := noObservation_retry U U.pending.length
+    (noObservation_release _ (noObservation_ingest L o ds h))
+  simp only [Family.recordOwn]
+  split
+  next => split
+          · exact noObservation_retry _ _ (noObservation_onMessage _ _ hR)
+          · exact hR
+  next => exact hR
+
+private theorem noObservation_act {p : Public} (L : Family.Local ep p) (d : Duty)
+    (h : NoObservation (p := p) L.outbox) :
+    NoObservation (p := p) (Family.act L d).1.outbox ∧
+      NoObservation (p := p) (Family.act L d).2 := by
+  have empty : NoObservation (p := p) [] := fun _ h => (List.not_mem_nil h).elim
+  cases d with
+  | receive t =>
+    exact ⟨empty, List.foldlRecOn
+      (motive := fun (U : Family.Local ep p) => NoObservation (p := p) U.outbox) _ _ h
+      (fun U h e _ => noObservation_process U e.1 e.2 h)⟩
+  | release => exact ⟨empty, noObservation_release L h⟩
+  | tick t =>
+    refine ⟨empty, noObservation_transition L _ h ?_⟩
+    intro a ha
+    have he := Goldilocks.Cut.ac.inj (List.mem_singleton.mp ha)
+    subst a
+    exact noObservation_tick (Family.params L) _ _ t L.key
+  | propose s =>
+    simp only [Family.act]
+    split
+    · exact ⟨h, empty⟩
+    · exact ⟨h, fun c hc b hb => by obtain rfl := List.mem_singleton.mp hc; cases hb⟩
+  | offer s =>
+    simp only [Family.act]
+    split
+    · exact ⟨h, fun c hc b hb => by obtain rfl := List.mem_singleton.mp hc; cases hb⟩
+    · exact ⟨h, empty⟩
+  | attest =>
+    simp only [Family.act]
+    split
+    · exact ⟨h, empty⟩
+    split
+    · exact ⟨h, empty⟩
+    split
+    · exact ⟨h, empty⟩
+    · exact ⟨h, fun c hc b hb => by obtain rfl := List.mem_singleton.mp hc; cases hb⟩
+
+private theorem releases_noObservation (ρ : Run (epbsFamily ep) E) :
+    ∀ i, ∀ o ∈ ρ.releasesAt i, ∀ b, o.msg ≠ .data (.ac (.observation b)) := by
+  let P (L : Family.Local ep (pubOf E)) := NoObservation (p := pubOf E) L.outbox
+  have act (L : Family.Local ep (pubOf E)) (d : Duty) (h : P L) : P (Family.act L d).1 :=
+    (noObservation_act L d h).1
+  have own (L : Family.Local ep (pubOf E)) (o : Wire.Object (Fintype.card V)) (ds) (h : P L) :
+      P (Family.recordOwn L o ds) := noObservation_recordOwn L o ds h
+  have state (v : V) (i : Nat) : P (ρ.stateBefore i v).st := by
+    induction i with
+    | zero => intro c hc; cases hc
+    | succ i ih =>
+      cases he : ρ.events[i]? with
+      | none =>
+        simpa only [Run.stateBefore, List.take_add_one, he, Option.toList_none, List.append_nil]
+          using ih
+      | some e =>
+        rw [ρ.stateBefore_succ he]
+        by_cases hw : e.node = v
+        · cases e with
+          | tick w t =>
+            change w = v at hw
+            subst w
+            rw [Run.step, Function.update_self]
+            exact ρ.tick_invariant P _ v t (fun L d _ => act L d)
+              (fun L o ds _ => own L o ds) ih
+          | deliver w o t =>
+            change w = v at hw
+            subst w
+            rw [Run.step, Function.update_self]
+            exact ρ.deliver_invariant P _ v o t (fun L d _ => act L d)
+              (fun L o ds _ => own L o ds) ih
+          | restart w t =>
+            change w = v at hw
+            subst w
+            rw [Run.step, Function.update_self]
+            intro c hc; cases hc
+        · cases e <;> simp only [Event.node] at hw <;>
+            simpa only [Run.step, Function.update_of_ne (Ne.symm hw)] using ih
+  have sig (v : V) (d : Duty) (L : Family.Local ep (pubOf E))
+      (h : P L) {o : Wire.Object (Fintype.card V)}
+      (ho : o ∈ ρ.signedCandidate v d (Family.act L d).2) :
+      ∀ b, o.msg ≠ .data (.ac (.observation b)) := by
+    obtain ⟨m, cs, hm, _, _, rfl⟩ := ρ.mem_signedCandidate.mp ho
+    exact (noObservation_act L d h).2 (m,cs) hm
+  have gos (L : Family.Local ep (pubOf E)) (t : Time) {o : Wire.Object (Fintype.card V)}
+      (ho : o ∈ gossipCandidates (protoOf (epbsFamily ep) E) L t) :
+      ∀ b, o.msg ≠ .data (.ac (.observation b)) := by
+    obtain ⟨⟨m, cs⟩, hm, rfl⟩ := mem_gossipCandidates.mp ho
+    change (m,cs) ∈ (if L.relay.isEmpty then [] else [(.data .forwarded,L.relay)]) at hm
+    split at hm
+    · cases hm
+    · cases List.mem_singleton.mp hm
+      intro b h; cases h
+  intro i o ho
+  cases he : ρ.events[i]? with
+  | none => simp [Run.releasesAt, he] at ho
+  | some e =>
+    cases e with
+    | restart => simp [Run.releasesAt, he] at ho
+    | tick v t =>
+      simp only [Run.releasesAt, he] at ho
+      obtain ⟨cs, hcs, hrel, _⟩ := ρ.tick_flat (ρ.stateBefore i v) v t
+      rw [hrel] at ho
+      rcases hcs o (releaseAll_subset _ _ _ _ _ ho) with h | h
+      · obtain ⟨d, _, L, hl, hs⟩ := ρ.dutyCandidate_iff.mp h
+        exact sig v d L (TickReach.invariant P (state v i) (fun L d _ => act L d) own hl) hs
+      · exact gos _ _ h
+    | deliver v x t =>
+      simp only [Run.releasesAt, he] at ho
+      obtain ⟨cs, hcs, hrel, _⟩ := ρ.deliver_flat (ρ.stateBefore i v) v x t
+      rw [hrel] at ho
+      rcases hcs o (releaseAll_subset _ _ _ _ _ ho) with h | h
+      · obtain ⟨d, _, L, hl, hs⟩ := ρ.deliverCandidate_iff.mp h
+        exact sig v d L (TickReach.invariant P (state v i) (fun L d _ => act L d) own hl) hs
+      · exact gos _ _ h
+
+/-- Every sample of the covering schedule traces to an actual envelope release. -/
+theorem injected_sampleSound (base : Run (epbsFamily ep) E) (g : Time)
+    (hv : (base.injectGST g envelopeObservations).ExecutionValid) :
+    let r := base.injectGST g envelopeObservations
+    SampleSound ⟨E, r⟩ (ReleasedPayload ⟨E, r⟩) := by
+  obtain ⟨hrel, hdel⟩ := injected_observation_sources base g hv (releases_noObservation _)
+  exact sampleSound_of_sources _ hv hrel hdel
 
 /-- Observations, including those recorded on own release, persist through restarts. -/
 theorem samples_mono (ρ : Run (epbsFamily ep) E) (v : V) {i j : Nat} (hij : i ≤ j) :
