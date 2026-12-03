@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 
 public section
@@ -44,43 +46,71 @@ open Goldilocks Family Wire
 
 variable {p : Model.Public}
 
+private def RowsBacked (L : Local ep p) : Prop :=
+  ∀ X ∈ L.node.fg.tree, ∀ a ∈ X.fgPayload,
+    ∃ o ∈ L.seen, ∃ w ∈ o.parts, w.auth = .signed a.val .fg ∧ w.msg = .data (.fg a)
+
+private theorem RowsBacked.of {L U : Local ep p} (h : RowsBacked L)
+    (ht : U.node.fg.tree ⊆ L.node.fg.tree) (hs : L.seen ⊆ U.seen) : RowsBacked U := by
+  intro X hX a ha
+  obtain ⟨o, ho, hw⟩ := h X (ht hX) a ha
+  exact ⟨o, hs ho, hw⟩
+
 /-- A logged fragment preserves the height floor and, from a reachable store, bounds
-every signature by the store at the end of the fragment. -/
+every signature by the store at the end of the fragment. Its signed entries are still
+held there with the same chain states. -/
 private structure ShareFrame (L U : Local ep p) (log : List (LogEntry (params L))) : Prop where
   height : L.node.fg.hmax ≤ U.node.fg.hmax
   reach : L.node.fg.Reachable (epbsAC (params L)).genesisPayload →
     U.node.fg.Reachable (epbsAC (params L)).genesisPayload
+  held : ∀ X ∈ L.node.fg.tree, X ∈ U.node.fg.tree ∧ U.node.fg.σ X.root = L.node.fg.σ X.root
+  backed : RowsBacked L → RowsBacked U
   sign : L.node.fg.Reachable (epbsAC (params L)).genesisPayload →
-    ∀ e ∈ log, ∀ B a, e.cut = .fg (.attest B (some a)) → a.h ≤ U.node.fg.hmax
+    ∀ e ∈ log, ∀ B a, e.cut = .fg (.attest B (some a)) →
+      ∃ X ∈ U.node.fg.tree, X.root = a.T ∧ (U.node.fg.σ X.root).h = a.h
 
-private theorem ShareFrame.empty {L U : Local ep p} (h : L.node.fg = U.node.fg) :
+private theorem ShareFrame.empty {L U : Local ep p} (h : L.node.fg = U.node.fg)
+    (hs : L.seen ⊆ U.seen := by exact fun _ hm => hm) :
     ShareFrame L U [] := by
-  exact ⟨(congrArg Store.hmax h).le, fun hr => h ▸ hr, by simp⟩
+  exact ⟨(congrArg Store.hmax h).le, fun hr => h ▸ hr,
+    fun X hX => ⟨h ▸ hX, congrArg (fun st => st.σ X.root) h.symm⟩,
+    fun hb => hb.of (fun _ hx => h.symm ▸ hx) hs, by simp⟩
 
 private theorem ShareFrame.append {L U W : Local ep p} {pre : List (LogEntry (params L))}
     {post : List (LogEntry (params U))} (h : ShareFrame L U pre) (k : ShareFrame U W post) :
     ShareFrame L W (pre ++ post) := by
-  refine ⟨h.height.trans k.height, fun hr => k.reach (h.reach hr), ?_⟩
+  refine ⟨h.height.trans k.height, fun hr => k.reach (h.reach hr), ?_, k.backed ∘ h.backed, ?_⟩
+  · intro X hX
+    obtain ⟨hU, hσ⟩ := h.held X hX
+    obtain ⟨hW, hσ'⟩ := k.held X hU
+    exact ⟨hW, hσ'.trans hσ⟩
   intro hr e he B a ha
   rcases List.mem_append.mp he with he | he
-  · exact (h.sign hr e he B a ha).trans k.height
+  · obtain ⟨X, hX, hT, hh⟩ := h.sign hr e he B a ha
+    obtain ⟨hX', hσ⟩ := k.held X hX
+    exact ⟨X, hX', hT, (congrArg FG.ChainState.h hσ).trans hh⟩
   · exact k.sign (h.reach hr) e he B a ha
 
 private theorem ShareFrame.block (L M : Local ep p) (hfg : M.node.fg = L.node.fg)
-    (B : Beacon p.n) (origin : Origin p.n) :
+    (B : Beacon p.n) (origin : Origin p.n) (hs : L.seen ⊆ M.seen)
+    (hB : ∀ a ∈ B.fgPayload,
+      ∃ o ∈ M.seen, ∃ w ∈ o.parts, w.auth = .signed a.val .fg ∧ w.msg = .data (.fg a)) :
     let result := Node.onBlock M.key M.node M.time B
     ShareFrame L (transition M result) (CallLog.entries M origin result) := by
   unfold Node.onBlock
   split
-  · apply ShareFrame.empty
-    exact hfg.symm
+  · exact ShareFrame.empty hfg.symm hs
   · split
-    · refine ⟨?_, ?_, by simp [CallLog.entries]⟩
+    · refine ⟨?_, ?_, ?_, fun h => h.of (fun _ hx => hfg ▸ hx) hs, by simp [CallLog.entries]⟩
       · exact (congrArg Store.hmax hfg.symm).le
       · intro hr
         exact hfg.symm ▸ hr
+      · intro X hX
+        change X ∈ M.node.fg.tree ∧ M.node.fg.σ X.root = L.node.fg.σ X.root
+        rw [hfg]
+        exact ⟨hX, rfl⟩
     · rename_i st hst
-      refine ⟨?_, ?_, by simp [CallLog.entries, Node.acCall]⟩
+      refine ⟨?_, ?_, ?_, ?_, by simp [CallLog.entries, Node.acCall]⟩
       · change L.node.fg.hmax ≤ st.hmax
         rw [← hfg]
         exact hmax_le_of_onBlock hst
@@ -88,6 +118,26 @@ private theorem ShareFrame.block (L M : Local ep p) (hfg : M.node.fg = L.node.fg
         change st.Reachable (epbsAC (params L)).genesisPayload
         rw [← hfg] at hr
         exact hr.tail (Or.inl ⟨B, hst⟩)
+      · intro X hX
+        change st.blocks X.root = some X ∧ st.σ X.root = L.node.fg.σ X.root
+        obtain ⟨_, _, hfree, _, _, _, hb, hσ, _⟩ := Store.onBlock_fields hst
+        change L.node.fg.blocks X.root = some X at hX
+        rw [← hfg] at hX ⊢
+        have hne : X.root ≠ B.root := by
+          intro he
+          rw [he, hfree] at hX
+          cases hX
+        rw [hb, hσ, Function.update_of_ne hne, Function.update_of_ne hne]
+        exact ⟨hX, rfl⟩
+      · intro h X hX a ha
+        change st.blocks X.root = some X at hX
+        obtain ⟨_, _, _, _, _, _, hb, _, _⟩ := Store.onBlock_fields hst
+        rw [hb, Function.update_apply] at hX
+        split at hX
+        · cases Option.some.inj hX
+          exact hB a ha
+        · obtain ⟨o, ho, hw⟩ := h X (hfg ▸ hX) a ha
+          exact ⟨o, hs ho, hw⟩
 
 private theorem ShareFrame.ingest (L : Local ep p) (o : Wire.Object p.n) (ds) (origin) :
     ShareFrame L (CallLog.ingestLog L o ds origin).1 (CallLog.ingestLog L o ds origin).2 := by
@@ -102,16 +152,27 @@ private theorem ShareFrame.ingest (L : Local ep p) (o : Wire.Object p.n) (ds) (o
   dsimp only
   split
   · split
-    · refine ⟨le_rfl, id, ?_⟩
+    · refine ⟨le_rfl, id, fun _ hX => ⟨hX, rfl⟩,
+        fun h => h.of (fun _ hx => hx) (fun _ hm => List.mem_cons_of_mem _ hm), ?_⟩
       simp [CallLog.entries, Node.onMessage, Node.acCall]
-    · exact ShareFrame.empty rfl
+    · exact ShareFrame.empty rfl (fun _ hm => List.mem_cons_of_mem _ hm)
   · split
     · rename_i a _ _
-      refine ⟨hmax_le_of_onAttestation L.node.fg a, fun hr => hr.tail (Or.inr ⟨a, rfl⟩), ?_⟩
-      simp [CallLog.entries, Node.onAttestation]
-    · exact ShareFrame.empty rfl
-  · exact ShareFrame.empty rfl
-  · split <;> try exact ShareFrame.empty rfl
+      refine ⟨hmax_le_of_onAttestation L.node.fg a, fun hr => hr.tail (Or.inr ⟨a, rfl⟩),
+        ?_, ?_, ?_⟩
+      · intro X hX
+        change (L.node.fg.onAttestation a).blocks X.root = some X ∧ _
+        obtain ⟨hb, hσ, _⟩ := Store.onAttestation_fields L.node.fg a
+        exact ⟨hb.symm ▸ hX, congrFun hσ X.root⟩
+      · intro h
+        refine h.of (fun X hX => ?_) (fun _ hm => List.mem_cons_of_mem _ hm)
+        change (L.node.fg.onAttestation a).blocks X.root = some X at hX
+        rw [(Store.onAttestation_fields L.node.fg a).1] at hX
+        exact hX
+      · simp [CallLog.entries, Node.onAttestation]
+    · exact ShareFrame.empty rfl (fun _ hm => List.mem_cons_of_mem _ hm)
+  · exact ShareFrame.empty rfl (fun _ hm => List.mem_cons_of_mem _ hm)
+  · split <;> try exact ShareFrame.empty rfl (fun _ hm => List.mem_cons_of_mem _ hm)
     split
     · rename_i i hmsg _ _ k s digest ha hd hbind
       let B := i.beacon ep.genesisRoot digest k
@@ -124,20 +185,29 @@ private theorem ShareFrame.ingest (L : Local ep p) (o : Wire.Object p.n) (ds) (o
         node := {L.node with ac := {L.node.ac with declarations := decl}}}
       let result := Node.onBlock M.key M.node M.time B
       let U := transition M result
-      have h := ShareFrame.block L M rfl B origin
+      have h := ShareFrame.block L M rfl B origin (fun _ hm => List.mem_cons_of_mem _ hm)
+        (fun a ha => by
+          obtain ⟨_, w, hw, hwa, hwm⟩ := hbind.2.2.2.2.1 a ha
+          exact ⟨o, List.mem_cons_self, w, hw, hwa, hwm⟩)
       change ShareFrame L U (CallLog.entries M origin result) at h
       by_cases hc : U.node.fg.blocks B.root = some B
       · repeat erw [ite_eq_left hc]
-        exact ⟨h.height, h.reach, h.sign⟩
+        exact ⟨h.height, h.reach, h.held, h.backed, h.sign⟩
       · repeat erw [ite_eq_right hc]
         exact h
-    · exact ShareFrame.empty rfl
+    · exact ShareFrame.empty rfl (fun _ hm => List.mem_cons_of_mem _ hm)
 
 private theorem ShareFrame.release (L : Local ep p) : ShareFrame L (Family.release L) [] := by
   apply ShareFrame.empty
-  unfold Family.release
-  dsimp only
-  split <;> rfl
+  · unfold Family.release
+    dsimp only
+    split <;> rfl
+  · unfold Family.release
+    dsimp only
+    intro o ho
+    split
+    · exact ho
+    · split <;> exact ho
 
 private theorem ShareFrame.retry (k : Nat) (L : Local ep p) :
     ShareFrame L (CallLog.retryLog k L).1 (CallLog.retryLog k L).2 := by
@@ -187,7 +257,7 @@ private theorem ShareFrame.process (L : Local ep p) (o : Wire.Object p.n) (ds) (
     simpa only [List.nil_append] using (ShareFrame.ingest U x ds origin).append
       ((ShareFrame.release a.1).append (ShareFrame.retry b.pending.length b))
   have h := ShareFrame.fold id M f hf o.parts.reverse
-  exact ⟨h.height, h.reach, h.sign⟩
+  exact ⟨h.height, h.reach, h.held, h.backed, h.sign⟩
 
 private theorem ShareFrame.recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds) (d) :
     ShareFrame L (CallLog.recordOwnLog L o ds d).1 (CallLog.recordOwnLog L o ds d).2 := by
@@ -210,7 +280,8 @@ private theorem ShareFrame.recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds)
     let result := Node.onMessage c.1.key c.1.node c.1.time (.observation ⟨e.slot,e.root,e.payload⟩)
     let U := transition c.1 result
     have hs : ShareFrame c.1 U (CallLog.entries c.1 (.own d o false) result) :=
-      ⟨le_rfl, id, by simp [result, CallLog.entries, Node.onMessage, Node.acCall]⟩
+      ⟨le_rfl, id, fun _ hX => ⟨hX, rfl⟩, id,
+        by simp [result, CallLog.entries, Node.onMessage, Node.acCall]⟩
     simpa only [List.append_assoc] using (h.append hs).append
       (ShareFrame.retry (if L.atTick then 0 else U.pending.length) U)
   · repeat erw [ite_eq_right he]
@@ -228,13 +299,14 @@ private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
       CallLog.processLog U x.1 x.2 (.duty (.receive t))
     have h := (ShareFrame.empty (L := L) (U := M) rfl).append
       (ShareFrame.fold id M f (fun U x => ShareFrame.process U x.1 x.2 _) L.inbox)
-    refine ⟨h.height, h.reach, ?_⟩
+    refine ⟨h.height, h.reach, h.held, h.backed, ?_⟩
     intro hr e hm B a ha
     exact h.sign hr e (List.mem_append_right [] hm) B a ha
-  | tick t => exact ⟨le_rfl, id, by simp [CallLog.actLog, CallLog.entries, Node.acCall]⟩
+  | tick t => exact ⟨le_rfl, id, fun _ hX => ⟨hX, rfl⟩, id,
+      by simp [CallLog.actLog, CallLog.entries, Node.acCall]⟩
   | release =>
     have h := ShareFrame.release L
-    exact ⟨h.height, h.reach, by simp [CallLog.actLog]⟩
+    exact ⟨h.height, h.reach, h.held, h.backed, by simp [CallLog.actLog]⟩
   | offer s =>
     simp only [CallLog.actLog, Family.act]
     by_cases h : ep.bidValue L.key.val ≤ ep.collateral L.key.val
@@ -245,7 +317,8 @@ private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
   | propose s =>
     unfold CallLog.actLog
     dsimp only
-    split <;> exact ⟨le_rfl, id, by simp [CallLog.entries, Node.acProposal]⟩
+    split <;> exact ⟨le_rfl, id, fun _ hX => ⟨hX, rfl⟩, id,
+      by simp [CallLog.entries, Node.acProposal]⟩
   | attest =>
     unfold CallLog.actLog
     by_cases hp : ¬ (params L).toParams.IsPublic L.time
@@ -254,23 +327,23 @@ private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
     · repeat erw [ite_eq_right hp]
       dsimp only
       split
-      · exact ⟨le_rfl, id, by simp [CallLog.entries, Node.acToFG]⟩
+      · exact ⟨le_rfl, id, fun _ hX => ⟨hX, rfl⟩, id, by simp [CallLog.entries, Node.acToFG]⟩
       · have hf : (Node.acToFG L.node L.time).1.fg = L.node.fg := rfl
         have hk : (Node.acToFG L.node L.time).1.record = L.node.record := rfl
         simp only [hf, hk]
         split
         · rename_i hn
-          refine ⟨le_rfl, id, ?_⟩
+          refine ⟨le_rfl, id, fun _ hX => ⟨hX, rfl⟩, id, ?_⟩
           simp [CallLog.entries, Node.acToFG, hn]
         · rename_i a R he
-          refine ⟨le_rfl, id, ?_⟩
+          refine ⟨le_rfl, id, fun _ hX => ⟨hX, rfl⟩, id, ?_⟩
           intro hr e hm B' a' ha
           simp [CallLog.entries, Node.acToFG, he] at hm
           rcases hm with rfl | rfl
           · cases ha
           · simp only [Cut.fg.injEq, FGLabel.attest.injEq, Option.some.injEq] at ha
             obtain ⟨_, rfl⟩ := ha
-            exact ProtocolBlocks.createAtt_h_le hr he
+            exact ProtocolBlocks.exists_entry_of_createAtt hr he
 
 open Model
 
@@ -321,7 +394,7 @@ private theorem ShareFrame.tick (y : W) (nd : CallLog.EngineNode ep E) (t : Time
     let a := CallLog.runDutiesLog ρ y start (P.duties t)
     have h := (ShareFrame.runDuties ρ y start (P.duties t)).append
       (ShareFrame.releaseAll ρ y none a.1.1 (gossipCandidates P a.1.1.st t))
-    exact ⟨h.height, h.reach, h.sign⟩
+    exact ⟨h.height, h.reach, h.held, h.backed, h.sign⟩
   · exact ShareFrame.empty rfl
 
 private theorem ShareFrame.deliver (y : W) (nd : CallLog.EngineNode ep E)
@@ -332,7 +405,7 @@ private theorem ShareFrame.deliver (y : W) (nd : CallLog.EngineNode ep E)
   let a := CallLog.runDutiesLog ρ y start (P.deliverDuties t)
   have h := (ShareFrame.runDuties ρ y start (P.deliverDuties t)).append
     (ShareFrame.releaseAll ρ y none a.1.1 (gossipCandidates P a.1.1.st t))
-  exact ⟨h.height, h.reach, h.sign⟩
+  exact ⟨h.height, h.reach, h.held, h.backed, h.sign⟩
 
 end Engine
 
@@ -365,7 +438,7 @@ private theorem ShareFrame.event (y : V) (i : Nat) :
         change w = y at hw
         subst w
         simp only [Run.step, Function.update_self, ite_true]
-        exact ⟨le_rfl, id, by
+        exact ⟨le_rfl, id, fun _ hX => ⟨hX, rfl⟩, id, by
           simp [CallLog.restartLog, CallLog.entries, Node.restart, Node.acCall]⟩
     · cases e <;> simp only [Event.node] at hw <;>
         simpa only [Run.step, Function.update_of_ne (Ne.symm hw), Ne.symm hw, ite_false] using
@@ -377,15 +450,37 @@ private theorem reachable_atCut (y : V) (i : Nat) :
   | zero => exact Relation.ReflTransGen.refl
   | succ i ih => exact (ShareFrame.event (r := r) y i).reach ih
 
+private theorem rowsBacked_atCut (y : V) (i : Nat) : RowsBacked (Reads.atCut r y i) := by
+  induction i with
+  | zero =>
+    intro X hX a ha
+    have hg : X = (params (Reads.atCut r y 0)).toParams.genesisBlock
+        (epbsAC (params (Reads.atCut r y 0))).genesisPayload := by
+      change (if X.root = ep.genesisRoot then some _ else none) = some X at hX
+      split at hX
+      · exact (Option.some.inj hX).symm
+      · cases hX
+    subst X
+    cases ha
+  | succ i ih => exact (ShareFrame.event (r := r) y i).backed ih
+
 /-- FG height is monotone across engine cuts, even with multiple calls per event. -/
 theorem hmax_mono_atCut (y : V) : Monotone fun i => (Reads.atCut r y i).node.fg.hmax :=
   monotone_nat_of_le_succ (fun i => (ShareFrame.event (r := r) y i).height)
 
+/-- The signing event leaves the signed FG entry held, with the height it signed. -/
+private theorem signAt_entry_post {y i att} (hs : SignAt r y i att) :
+    let st := (Reads.atCut r y (i + 1)).node.fg
+    ∃ B ∈ st.tree, B.root = att.T ∧ (st.σ B.root).h = att.h := by
+  obtain ⟨B, _, e, he, hc⟩ := hs
+  exact (ShareFrame.event (r := r) y i).sign (reachable_atCut (r := r) y i) e he B att hc
+
 /-- A logged signature is bounded by the FG height after its enclosing event. -/
 theorem signAt_height_le_post {y i att} (hs : SignAt r y i att) :
     att.h ≤ (Reads.atCut r y (i+1)).node.fg.hmax := by
-  obtain ⟨B, _, e, he, hc⟩ := hs
-  exact (ShareFrame.event (r := r) y i).sign (reachable_atCut (r := r) y i) e he B att hc
+  obtain ⟨B, hB, _, hh⟩ := signAt_entry_post hs
+  rw [← hh]
+  exact (Store.cache_invariants _ _ _ _ (reachable_atCut (r := r) y (i+1))).2.2.2.2.1 B hB
 
 end Log
 
@@ -409,34 +504,109 @@ theorem signed_height_le_at_resetCut {y i att}
   (signAt_height_le_post hs).trans
     ((hmax_mono_atCut y (sign_cut_le_endCut hs ht)).trans (hmax_at_resetCut_le_resetHeight hy))
 
-/-- A high signature produces an exact-height reset candidate no later than its own event.
-The crossing hypothesis is the FG provenance obligation for a signature strictly above `H+1`. -/
-theorem height_one_sign_of_high
-    (hcross : ∀ y i att, r.2.point.HonestAt y (max (resetCut r g) (evtTime r i)) →
-      SignAt r y i att → resetHeight r g + 1 < att.h → ∃ v j row,
-        r.2.point.HonestAt v (max (resetCut r g) (evtTime r j)) ∧ SignAt r v j row ∧
-        row.h = resetHeight r g + 1 ∧ evtTime r j ≤ evtTime r i)
+open FGProjection.RunCuts in
+private theorem signed_release_of_held_row (hv : (epbsSystem ep V).Valid r) {y i B row}
+    (hB : B ∈ (Reads.atCut r y (i + 1)).node.fg.tree) (ha : row ∈ B.fgPayload)
+    (hh : r.2.point.HonestAt (r.2.key row.val) r.2.horizon) :
+    ∃ j ≤ i, ∃ (t : Time) (o : Wire.Object (Fintype.card V)),
+      r.2.SendsAt (r.2.key row.val) j t ∧ o ∈ r.2.releasesAt j ∧ o.msg = .data (.fg row) := by
+  obtain ⟨O, hO, o, ho, hoauth, homsg⟩ := rowsBacked_atCut y (i + 1) B hB row ha
+  have hparts := (FGProjection.Calls.held_iff.mp (held_stateBefore r.2 (i + 1) y)).1 O hO
+  have hheld := (hparts.part ho).self
+  rw [src_iff] at hheld
+  have findRelease {j t O} (hji : j < i + 1)
+      (hc : (r.2.SendsAt y j t ∧ O ∈ r.2.releasesAt j) ∨
+        r.2.events[j]? = some (.deliver y O t)) (ho' : o ∈ O.parts) :
+      ∃ k ≤ i, ∃ s o', r.2.SendsAt (r.2.key row.val) k s ∧
+        o' ∈ r.2.releasesAt k ∧ o'.msg = .data (.fg row) := by
+    have ht : evTime r.2 j = t := by
+      rcases hc with ⟨hs, -⟩ | he
+      · exact sendsAt_time r.2 hs
+      · exact evTime_of he
+    have hth : t ≤ r.2.horizon := ht ▸ evTime_le_horizon r.2 hv j
+    obtain ⟨k, hkj, s, hsend, hrel⟩ := signed_part_released r.2 hv hc ho' hoauth
+      (fun hf => hh (r.2.faultyAt_mono hth hf))
+    exact ⟨k, by omega, s, o, hsend, hrel, homsg⟩
+  rcases hheld with ⟨j, hj, C, t, he, ho'⟩ | ⟨j, hj, t, hsend, hrelease⟩
+  · exact findRelease hj (Or.inr he) ho'
+  · exact findRelease hj (Or.inl ⟨hsend, hrelease⟩) (Model.Obj.Contains.refl o)
+
+open Goldilocks FGProjection.RunCuts in
+/-- A signature above `H+1` proves a crossing on the signed entry's own chain. A
+horizon-honest member of that crossing quorum released an `H+1` share no later than
+the high signing event. No post-reset justification or drain-time rise is assumed. -/
+theorem height_one_sign_of_crossing (hv : (epbsSystem ep V).Valid r)
+    (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
+    (hcut : resetCut r g ≤ r.2.horizon)
+    (hsigned : ∀ {v j t} {o : Wire.Object (Fintype.card V)} {a},
+      r.2.SendsAt v j t → o ∈ r.2.releasesAt j → o.msg = .data (.fg a) → SignAt r v j a)
+    {y i att} (hs : SignAt r y i att) (hh : resetHeight r g + 1 < att.h) :
+    ∃ v j row, r.2.point.HonestAt v (max (resetCut r g) (evtTime r j)) ∧ SignAt r v j row ∧
+      row.h = resetHeight r g + 1 ∧ evtTime r j ≤ evtTime r i := by
+  obtain ⟨B, hB, _, hBheight⟩ := signAt_entry_post hs
+  let H : Set (Fin (Fintype.card V)) := {k | r.2.point.HonestAt (r.2.key k) r.2.horizon}
+  have hncard : Hᶜ.ncard = r.2.point.faultCount r.2.horizon := by
+    have he : Hᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
+      ext k
+      simp [H, EnvPoint.HonestAt]
+    rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective,
+      Set.ncard_coe_finset]
+    · rfl
+    · rw [r.2.key.surjective.range_eq]
+      exact Set.subset_univ _
+  have hq : Hᶜ.ncard < (Family.params (Reads.atCut r y (i + 1))).toParams.fg.q := by
+    have hb : 3 * r.2.point.faultCount r.2.horizon < Fintype.card V := by
+      exact_mod_cast (show (3 : ℚ) * r.2.point.faultCount r.2.horizon < Fintype.card V by
+        linarith only [hfault])
+    change Hᶜ.ncard < (2 * Fintype.card V + 2) / 3
+    omega
+  obtain ⟨C, hCB, row, hrow, hH, he⟩ := ProtocolBlocks.exists_honest_att_of_lt
+    (reachable_atCut y (i + 1)) hq hB (resetHeight r g + 1) (by omega) (hBheight ▸ hh)
+  have hC : C ∈ (Reads.atCut r y (i + 1)).node.fg.tree := by
+    by_cases h : C = B
+    · exact h.symm ▸ hB
+    · exact (Anc.mem hCB h).1
+  obtain ⟨j, hj, t, o, hsend, hrel, hmsg⟩ := signed_release_of_held_row hv hC hrow hH
+  have hs' := hsigned hsend hrel hmsg
+  have time_eq {k : Nat} {w a} (h : SignAt r w k a) : evtTime r k = evTime r.2 k := by
+    obtain ⟨_, hk, _⟩ := h
+    rw [evTime_of (List.getElem?_eq_getElem hk)]
+    simp only [evtTime, Model.Run.cutTime, List.getElem?_eq_getElem hk]
+  have htime : evtTime r j ≤ evtTime r i := by
+    rw [time_eq hs', time_eq hs]
+    exact evTime_mono r.2 hv hj
+  have hle : evtTime r j ≤ r.2.horizon := (time_eq hs').symm ▸ evTime_le_horizon r.2 hv j
+  refine ⟨r.2.key row.val, j, row, ?_, hs', he, htime⟩
+  exact fun hf => hH (r.2.faultyAt_mono (max_le hcut hle) hf)
+
+/-- A high signature produces an exact-height reset candidate no later than its own event. -/
+private theorem height_one_sign_of_high (hv : (epbsSystem ep V).Valid r)
+    (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
+    (hcut : resetCut r g ≤ r.2.horizon)
+    (hsigned : ∀ {v j t} {o : Wire.Object (Fintype.card V)} {a},
+      r.2.SendsAt v j t → o ∈ r.2.releasesAt j → o.msg = .data (.fg a) → SignAt r v j a)
     {y i att} (hy : r.2.point.HonestAt y (max (resetCut r g) (evtTime r i)))
     (hs : SignAt r y i att) (hh : resetHeight r g < att.h) :
     ∃ v j row, r.2.point.HonestAt v (max (resetCut r g) (evtTime r j)) ∧ SignAt r v j row ∧
       row.h = resetHeight r g + 1 ∧ evtTime r j ≤ evtTime r i := by
   by_cases he : att.h = resetHeight r g + 1
   · exact ⟨y, i, att, hy, hs, he, le_rfl⟩
-  · exact hcross y i att hy hs (by omega)
+  · exact height_one_sign_of_crossing hv hfault hcut hsigned hs (by omega)
 
 /-- Before the reset, a share by a signer honest at the snapshot and signing has height at
 most the snapshot height. A strictly higher share needs no justification at its own height:
 its chain already crossed `H+1`, and the crossing supplies an earlier share of that height. -/
 theorem signed_height_le_before_reset {a : Time} (hr : IsReset r g a)
-    (hcross : ∀ y i att, r.2.point.HonestAt y (max (resetCut r g) (evtTime r i)) →
-      SignAt r y i att → resetHeight r g + 1 < att.h → ∃ v j row,
-        r.2.point.HonestAt v (max (resetCut r g) (evtTime r j)) ∧ SignAt r v j row ∧
-        row.h = resetHeight r g + 1 ∧ evtTime r j ≤ evtTime r i)
+    (hv : (epbsSystem ep V).Valid r)
+    (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
+    (hcut : resetCut r g ≤ r.2.horizon)
+    (hsigned : ∀ {v j t} {o : Wire.Object (Fintype.card V)} {a},
+      r.2.SendsAt v j t → o ∈ r.2.releasesAt j → o.msg = .data (.fg a) → SignAt r v j a)
     {y i att} (hy : r.2.point.HonestAt y (max (resetCut r g) (evtTime r i)))
     (hs : SignAt r y i att) (ht : evtTime r i < a) : att.h ≤ resetHeight r g := by
   by_contra! hh
-  obtain ⟨v, j, row, hv, hj, he, hjt⟩ := height_one_sign_of_high hcross hy hs hh
-  exact (not_le_of_gt (hjt.trans_lt ht)) (hr.2 v j row hv hj he)
+  obtain ⟨v, j, row, hvj, hj, he, hjt⟩ := height_one_sign_of_high hv hfault hcut hsigned hy hs hh
+  exact (not_le_of_gt (hjt.trans_lt ht)) (hr.2 v j row hvj hj he)
 
 /-- Take the first event with a height-`H+1` signature, including when several signatures
 share its timestamp. The valid event trace turns minimal event index into minimal time. -/
@@ -466,15 +636,15 @@ theorem exists_reset_le_of_height_one_sign (hv : (epbsSystem ep V).Valid r) {T :
 signature, crossing provenance, and the snapshot ceiling produce a bounded reset strictly
 after the snapshot, even if its earliest event shares a timestamp with other signatures. -/
 theorem exists_after_snapshot_reset_of_high (hv : (epbsSystem ep V).Valid r) {T : Time}
-    (hcross : ∀ y i att, r.2.point.HonestAt y (max (resetCut r g) (evtTime r i)) →
-      SignAt r y i att → resetHeight r g + 1 < att.h → ∃ v j row,
-        r.2.point.HonestAt v (max (resetCut r g) (evtTime r j)) ∧ SignAt r v j row ∧
-        row.h = resetHeight r g + 1 ∧ evtTime r j ≤ evtTime r i)
+    (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
+    (hcut : resetCut r g ≤ r.2.horizon)
+    (hsigned : ∀ {v j t} {o : Wire.Object (Fintype.card V)} {a},
+      r.2.SendsAt v j t → o ∈ r.2.releasesAt j → o.msg = .data (.fg a) → SignAt r v j a)
     (hex : ∃ y i att, r.2.point.HonestAt y (max (resetCut r g) (evtTime r i)) ∧
       SignAt r y i att ∧ resetHeight r g < att.h ∧ evtTime r i ≤ T) :
     ∃ a, IsReset r g a ∧ resetCut r g < a ∧ a ≤ T := by
   obtain ⟨y, i, att, hy, hs, hh, ht⟩ := hex
-  obtain ⟨v, j, row, hvj, hj, he, hjt⟩ := height_one_sign_of_high hcross hy hs hh
+  obtain ⟨v, j, row, hvj, hj, he, hjt⟩ := height_one_sign_of_high hv hfault hcut hsigned hy hs hh
   obtain ⟨a, ha, hab⟩ := exists_reset_le_of_height_one_sign hv
     ⟨v, j, row, hvj, hj, he, hjt.trans ht⟩
   refine ⟨a, ha, ?_, hab⟩
