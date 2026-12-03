@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Lemmas.Model.Laws
@@ -262,6 +263,91 @@ private theorem FreshFullReceiptObligation.ready {sp : Goldilocks.AC.ACParams} {
   subst C
   obtain ⟨⟨u, hu, hb⟩, ⟨P, e, hp, hbind, hearly⟩, o, ho, hob⟩ := h
   exact Or.inr ⟨⟨(B, u), hb, rfl, hu⟩, (P, e), hp, hbind, hearly, (payloadId B, o), hob, rfl, ho⟩
+
+/-- At the support switch, the ready reader must resolve honest ballots that qualified
+for the current batch, not merely hold their signatures. The witness is at its actual
+stored-clock cut, not a cut picked by the global clock alone. -/
+def CurrentHeadResolution (r : (epbsSystem ep V).Run) : Prop :=
+  ∀ y j, ReadyCut r y j →
+    let L := Reads.atCut r y j
+    let sp := Family.params L
+    let s := sp.slot L.time
+    sp.ts s + 2 * sp.Δ ≤ L.time →
+    ∀ x i p v, HonestHeadAt r x i p v → v.slot = s →
+      v ∈ (L.node.ac.headView (Goldilocks.Node.frame L.node) s ⊤).held →
+      L.node.ac.headStamp (Goldilocks.Node.frame L.node) v < ⊤
+
+/-- Open dependency in the resolution argument: a late old-slot block whose parent
+was not viable at entry need not have crossed the preceding batch's FULL split. -/
+private def OldNonviableParentResolution (r : (epbsSystem ep V).Run) (y : V) (j : Nat)
+    (B : Beacon (Fintype.card V)) : Prop :=
+  ∃ receipt, (payloadId B, receipt) ∈ Reads.samples (Reads.atCut r y j).node.ac
+
+/-- ServiceR supplies a sample at the destination cut using either the original
+deadline or the envelope-relative deadline. Strict comparison with the destination
+clock is enough to order the actual cuts, even with equal-time events. -/
+private theorem sample_at_cut_of_service {avail : PayloadId → Time → Prop} (hR : ServiceR r avail)
+    (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat} (hj : j ≤ r.2.events.length)
+    {B : Beacon (Fintype.card V)} {P : Envelope (Fintype.card V)} {e₀ t w : Time}
+    (hbind : P.Binds B id) (ha : avail (payloadId B) t) (hw : 0 ≤ w)
+    (he : (P, e₀) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes)
+    (hmin : ∀ τ, (P, τ) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes → e₀ ≤ τ)
+    (hd : max (max t w) e₀ + r.1.ΔAC ≤ r.2.cutTime j)
+    (hh : ∀ d, w ≤ d → d ≤ r.2.cutTime j → r.2.point.HonestAt y d)
+    (haw : ∀ d, w ≤ d → d ≤ r.2.cutTime j → r.2.point.AwakeOnClosed y w d) :
+    ∃ receipt < max (max t w) e₀ + r.1.ΔAC,
+      (payloadId B, receipt) ∈ Reads.samples (Reads.atCut r y j).node.ac := by
+  let d := if e₀ < max t w + r.1.ΔAC then max t w + r.1.ΔAC else e₀ + r.1.ΔAC
+  have hdb : d ≤ max (max t w) e₀ + r.1.ΔAC := by
+    dsimp only [d]
+    split
+    · exact add_le_add_left (le_max_left (max t w) e₀) r.1.ΔAC
+    · exact add_le_add_left (le_max_right (max t w) e₀) r.1.ΔAC
+  have hΔ : (0 : Int) ≤ r.1.ΔAC := le_of_lt r.1.ΔAC_pos
+  have hwd : w ≤ d := by
+    dsimp only [d]
+    split
+    · exact (le_max_right t w).trans (le_add_of_nonneg_right hΔ)
+    · rename_i h
+      exact (le_max_right t w).trans ((le_add_of_nonneg_right hΔ).trans
+        ((le_of_not_gt h).trans (le_add_of_nonneg_right hΔ)))
+  have hdt := hdb.trans hd
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  obtain ⟨i, hi, _, hit, _, receipt, hri, hr⟩ := hR.2.2 B P e₀ t y w hbind ha hw he hmin
+    (hdt.trans (laws.cutTime_le_horizon j hj)) (hh d hwd hdt) (haw d hwd hdt)
+  have hij : i ≤ j := by
+    by_contra! hji
+    exact (not_lt_of_ge (laws.cutTime_mono j i hji.le hi)) (hit.trans_le hdt)
+  exact ⟨receipt, (hri.trans_lt hit).trans_le hdb, samples_mono r.2 y hij hr⟩
+
+/-- Fresh-PTC and older-viable-parent receipt budgets, measured from the preceding
+slot start. In either case the reader has the sample before the next slot starts.
+The source and exact envelope admission bounds are inputs, not consequences of ServiceR. -/
+private theorem sample_before_switch_of_service {avail : PayloadId → Time → Prop}
+    (hR : ServiceR r avail) (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    (hj : j ≤ r.2.events.length) {B : Beacon (Fintype.card V)}
+    {P : Envelope (Fintype.card V)} {e₀ t w τ : Time}
+    (hbind : P.Binds B id) (ha : avail (payloadId B) t) (hw : 0 ≤ w)
+    (he : (P, e₀) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes)
+    (hmin : ∀ u, (P, u) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes → e₀ ≤ u)
+    (hbudget : max (max t w) e₀ ≤ τ + 3 * r.1.ΔAC)
+    (hd : τ + 4 * r.1.ΔAC ≤ r.2.cutTime j)
+    (hh : ∀ d, w ≤ d → d ≤ r.2.cutTime j → r.2.point.HonestAt y d)
+    (haw : ∀ d, w ≤ d → d ≤ r.2.cutTime j → r.2.point.AwakeOnClosed y w d) :
+    ∃ receipt < τ + 4 * r.1.ΔAC,
+      (payloadId B, receipt) ∈ Reads.samples (Reads.atCut r y j).node.ac ∧
+      (max (max t w) e₀ ≤ τ + 2 * r.1.ΔAC - 1 → receipt ≤ τ + 3 * r.1.ΔAC - 2) := by
+  have hb := add_le_add_right hbudget r.1.ΔAC
+  have hb' : max (max t w) e₀ + r.1.ΔAC ≤ τ + 4 * r.1.ΔAC := by
+    change (_ : Int) ≤ _ at hb ⊢
+    omega
+  obtain ⟨receipt, ht, hm⟩ := sample_at_cut_of_service hR hv hj hbind ha hw he hmin
+    (hb'.trans hd) hh haw
+  refine ⟨receipt, ht.trans_le hb', hm, fun h => ?_⟩
+  have hh' := add_le_add_right h r.1.ΔAC
+  change (_ : Int) ≤ _ at hh' ⊢
+  change (_ : Int) < _ at ht
+  omega
 
 /-- A read covers a prefix if FG has already finalized past it, or if both local
 inputs to the confirmed read cover it above the frame root. -/
