@@ -16,6 +16,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
