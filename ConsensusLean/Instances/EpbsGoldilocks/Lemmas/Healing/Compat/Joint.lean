@@ -532,6 +532,13 @@ theorem resetCut_eq (g : Time) :
   unfold resetCut
   rw [h]
 
+/-- In a drained run the reset cut is before the horizon: some event after it is no later than
+`z ≤ horizon`. -/
+theorem resetCut_le_horizon {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z) :
+    resetCut r g ≤ r.2.horizon := by
+  obtain ⟨-, -, -, ⟨-, -, -, ⟨k, -, hk, hkz⟩, -⟩, -, hz⟩ := hD
+  exact (hk.trans_le hkz).le.trans hz
+
 /-- **The slot floor of high sources.** The written target of an attest-time fast lock is at
 least as high as a block named by its target, so above the reset height, and the writer, honest
 at the reset cut, held it only after `resetCut g = ts σ` (`resetCut_lt_of_high`; the write record
@@ -727,7 +734,6 @@ theorem postResetFastOnCarrier_of_joint (hv : (epbsSystem ep V).Valid r)
     (hD : DrainedAt ep r g aR u z) {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
     (hS : SameSlotComparable r (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
-    (hRC : resetCut r g ≤ r.2.horizon)
     (hM : SeatHonestMajority r ((g / (4 * r.1.ΔAC)).toNat + 2))
     (hRel : SeatsRelayed r ((g / (4 * r.1.ΔAC)).toNat + 2)) (hR : HeadRelay r z)
     (hK : LockCarryStep r (resetHeight r g) (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
@@ -735,7 +741,7 @@ theorem postResetFastOnCarrier_of_joint (hv : (epbsSystem ep V).Valid r)
     PostResetFastOnCarrier r g P :=
   postResetFastOnCarrier_of hv hnc hP hF
     (fastCarried_of_joint hv hnc hD (fun _ _ h => Or.inl h) (countedBefore_joint hv hF) hS
-      (attSourcedByLock_joint hv (highSourceFloor_of hv hnc hRC hM hRel)) hR hK) hVoted hLine
+      (attSourcedByLock_joint hv (highSourceFloor_of hv hnc (resetCut_le_horizon hD) hM hRel)) hR hK) hVoted hLine
 
 end Consensus.EpbsGoldilocks
 
