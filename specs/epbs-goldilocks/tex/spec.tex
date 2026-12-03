@@ -197,7 +197,8 @@ only after the object itself and a waiting carried item is not queued again. On 
 retry newly unblocked items after each object and after recording the builder's own sample.
 On a tick the duties are tick, propose and offer when due, receive, release, attest, then retry.
 Recording a tick release or its own sample does not retry pending items. The last duty retries
-them in queue order, including newly unblocked descendants, without flushing the outbox.
+them in queue order, including newly unblocked descendants, then returns the outbox for
+the usual guarded release and clears it. These outputs do not feed back into that tick's attestation.
 Sampling service starts at local receipt of the binding envelope, not beacon admission.
 We assume the negligible-sampling-error idealisation: an honest node's successful local sample
 implies the payload is available at its receipt time. Each consumed duty tally
