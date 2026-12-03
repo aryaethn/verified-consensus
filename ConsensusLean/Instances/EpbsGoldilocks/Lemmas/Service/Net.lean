@@ -200,7 +200,8 @@ theorem netService_message {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).V
       rw [hτdef]
       have h1 : (0:Int) + 1 ≤ r.1.ΔAC := Int.add_one_le_of_lt r.1.ΔAC_pos
       linarith [le_max_left τ g]
-    · obtain ⟨k', hk', hcall⟩ := msgCallAt_of_seen r y (release_carried_seen hv hsk hOk o hcar) hm ha
+    · obtain ⟨k', hk', hcall⟩ :=
+        msgCallAt_of_seen r y (release_carried_seen hv hsk hOk o hcar) hm ha
       exact finish k' ((evtTime_mono hv (Nat.lt_succ_iff.mp hk') hkl).trans (htk ▸ ht')) hcall
   · have htk : evtTime r k = t' := evtTime_of_getElem hek
     have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hek).1
