@@ -118,6 +118,22 @@ structure HealthyReadPoint (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq
     DrainedAt ep r g a B.slot z → max g 0 + 6*r.1.ΔAC ≤ evtTime r i →
     ∀ y t, evtTime r i + 6*r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
       RunExtends r ⟨B.root,.pending⟩ (confirmedRead r y t)
+  /-- In a post-heal four-anchor window, the proposal of the first slot reaches every
+  ready finalized read one delay after the fourth slot or later. To exercise this
+  field, use four selected ready proposers and a ready reader at that deadline. -/
+  finalized : ∀ (r : (epbsSystem ep V).Run) g (X : ℕ+), 3*ep.fgSlots ≤ ep.timeout →
+    HealthyRun r g →
+    let S := epbsSystem ep V
+    let K := epbsContract ep
+    S.prog (epbsProgress ep V) K .final X (S.ready K g r) r.2.horizon r →
+    ∀ s, 0 < s → S.heal K .final X g r < slotStart r s →
+    (∀ j ∈ [0, ep.fgSlots, 2*ep.fgSlots, 3*ep.fgSlots],
+      Blocks.HonestReadyIn r.2.point r.2.key (fun u => r.2.sel (.proposer u))
+        (s+j) (S.cDur K r) (slotStart r (s+j)) r.1.ΔAC) →
+    ∀ T, slotStart r (s+3*ep.fgSlots) + r.1.ΔAC ≤ T → T ≤ r.2.horizon →
+    ∃ i B, Proposed ep r i B ∧ B.slot = s ∧ B.root ≠ ep.genesisRoot ∧
+      ReadyRead ep r (r.2.key B.proposer) (slotStart r s) ∧
+      ∀ y, ReadyRead ep r y T → ∃ status, OnChain ep r .finalized y T (eraseBlock B) status
 
 end Consensus.EpbsGoldilocks
 
