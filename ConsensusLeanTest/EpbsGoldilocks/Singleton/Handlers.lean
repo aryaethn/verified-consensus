@@ -489,7 +489,7 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Object 
           subst hph
           apply Inv.ite_cert
           refine hL.acceptItem hcond.1 ?_
-          exact ⟨fun v hv => (Finset.mem_filter.1 hv).1, fun w hw => (Finset.mem_filter.1 hw).1⟩
+          constructor <;> intro v hv <;> simp only [Finset.mem_filter] at hv <;> exact hv.1
         · exact hL
       next => exact hL
 
