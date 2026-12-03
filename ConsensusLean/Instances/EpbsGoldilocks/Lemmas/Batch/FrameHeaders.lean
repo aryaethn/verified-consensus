@@ -161,6 +161,8 @@ private theorem Covered.ingest {L : Local ep p} (h : Covered L) (o : Object p.n)
   split
   · exact h
   split
+  · exact h
+  split
   · rename_i m hm
     split
     · exact Covered.onMessage h m
@@ -235,7 +237,7 @@ private theorem Covered.act {L : Local ep p} (h : Covered L) (d : Duty) :
   cases d with
   | receive t =>
     apply (show ∀ U, Covered U → Covered {U with outbox := []} from fun _ hu => hu)
-    have h' : Covered {L with time := t, pending := []} := h
+    have h' : Covered {L with time := t, inbox := []} := h
     apply List.foldlRecOn (motive := Covered) _ _ h'
     intro U hu e _
     exact hu.process e.1 e.2
