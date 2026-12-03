@@ -311,10 +311,12 @@ theorem Covered.process {L : Local ep p} (h : Covered L) (o : Object p.n)
 theorem Covered.recordOwn {L : Local ep p} (h : Covered L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Covered (Family.recordOwn L o ds) := by
   have hn : Covered (Family.noteProposals L [o] ds) := h
-  have hu := ((hn.ingest o ds).release).retry
-    (Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)).pending.length
+  let v := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
+  have hu : Covered (Family.retry (if L.atTick then 0 else v.pending.length) v) :=
+    ((hn.ingest o ds).release).retry _
   unfold Family.recordOwn
   dsimp only
+  generalize Family.retry (if L.atTick then 0 else v.pending.length) v = U at hu ⊢
   split
   · split
     · exact (hu.onMessage _).retry _
@@ -325,6 +327,7 @@ theorem Covered.act {L : Local ep p} (h : Covered L) (d : Duty) :
     Covered (Family.act L d).1 := by
   classical
   cases d with
+  | retry => exact h.retry _
   | receive t =>
     apply (show ∀ U, Covered U → Covered {U with outbox := []} from fun _ hu => hu)
     have h' : Covered {L with time := t, inbox := []} := h
