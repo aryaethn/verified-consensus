@@ -399,7 +399,7 @@ private theorem ReleaseState.act {p : Public} {L : Local ep p} {hash : Wire.Item
   cases d with
   | release =>
     exact ⟨⟨hdr, hs, hoff, by intro _ _ hm; cases hm⟩, h.release.2.2.2⟩
-  | retry => exact ⟨h.retry _, by intro _ _ hm; cases hm⟩
+  | retry => exact ⟨⟨hdr, hs, hoff, by intro _ _ hm; cases hm⟩, (h.retry _).2.2.2⟩
   | receive t =>
     let U : Local ep p := {L with time := t, inbox := []}
     have hU : ReleaseState hash U := ⟨h.1, ⟨h.2.1.1, fun e he => h.2.1.2.1 e

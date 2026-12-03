@@ -294,7 +294,9 @@ noncomputable def recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p
 open Classical in
 noncomputable def act (L : Local ep p) (d : Duty) : Local ep p × List (Candidate p.n) :=
   match d with
-  | .retry => (retry L.pending.length L, [])
+  | .retry =>
+    let U := retry L.pending.length L
+    ({U with outbox := []},U.outbox)
   | .receive t =>
     let U := L.inbox.foldl (fun u (o,ds) => process u o ds) {L with time := t, inbox := []}
     ({U with outbox := []},U.outbox)

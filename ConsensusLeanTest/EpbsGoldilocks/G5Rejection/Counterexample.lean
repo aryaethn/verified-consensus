@@ -919,10 +919,11 @@ theorem TInv.act {L : Loc} (h : TInv L) {d : P3.Duty}
     · change (Family.act L .attest).1.relay = []
       rw [Family.act_attest_of_public L (attest_public_one L)]
       dsimp only; split <;> (try split) <;> exact hr
-  · refine ⟨?_, rfl⟩
-    change TInv (Family.retry L.pending.length L)
-    rw [hi.pending]
-    exact ⟨hi, hs, hr⟩
+  · have he : Family.retry L.pending.length L = L := by rw [hi.pending]; rfl
+    change TInv {Family.retry L.pending.length L with outbox := []} ∧
+      (Family.retry L.pending.length L).outbox = []
+    rw [he]
+    exact ⟨⟨hi.flush, hs, hr⟩, hi.outbox⟩
 
 theorem duties16 :
     P3.duties 16 = [.tick 16, .propose 4, .receive 16, .release, .attest, .retry] := by
