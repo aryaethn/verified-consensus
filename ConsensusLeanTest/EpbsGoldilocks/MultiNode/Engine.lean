@@ -320,16 +320,18 @@ theorem Inv.tick_snap {ph : Bool} {v : V2} {nd : Model.Node P2}
 theorem act_receive_deliver (L : Loc) (hp : L.inbox = []) (o : Wire.Object pub2.n)
     (ds : List (Wire.Item pub2.n × Nat)) (t : Time) :
     P2.act (P2.process L o ds) (.receive t) =
-      let U := Family.process {L with relay := [], time := t, inbox := []} o ds
+      let U := Family.process {L with atTick := false, relay := [], time := t, inbox := []} o ds
       ({U with outbox := []}, U.outbox) := by
-  change Family.act {L with relay := [], inbox := L.inbox ++ [(o, ds)]} (.receive t) = _
+  change Family.act {L with atTick := false, relay := [], inbox := L.inbox ++ [(o, ds)]}
+    (.receive t) = _
   rw [hp]; rfl
 
 theorem deliverDuties_eq (t : Time) :
     P2.deliverDuties t = ([.receive t, .release] : List P2.Duty) := rfl
 
 /-- The node a delivery processes the object from: relay cleared, at the delivery time. -/
-abbrev deliveryState (L : Loc) (t : Time) : Loc := {L with relay := [], time := t, inbox := []}
+abbrev deliveryState (L : Loc) (t : Time) : Loc :=
+  {L with atTick := false, relay := [], time := t, inbox := []}
 
 theorem Inv.atDelivery {ph : Bool} {nd : Model.Node P2} (h : Inv b it k ph T (Rs R nd.seen) nd.st)
     {o : P2.Object} {t : Time} (hT : T ≤ t) (ht : ph = true → 4 ≤ t ∧ t ≤ 5) :

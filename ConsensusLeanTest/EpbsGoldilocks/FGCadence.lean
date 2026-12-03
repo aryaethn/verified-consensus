@@ -46,6 +46,36 @@ theorem attest_at_public_time (L : Family.Local ep pubC) (ht : L.time = 4)
   dsimp only
   rw [ha]
 
+/-- Neither recording an own object nor observing its own envelope runs the retry queue
+at a tick. Compare to the queue after ingestion: ingest may itself defer the object. -/
+theorem tick_record_keeps_queue (L : Family.Local ep pubC) (o : Wire.Object pubC.n) (ds) :
+    let T := (epbsFamily ep pubC).clock L 8 []
+    let I := Family.ingest (Family.noteProposals T [o] ds) o ds
+    (Family.recordOwn T o ds).pending = I.pending := by
+  classical
+  intro T I
+  have hr : (Family.release I).pending = I.pending := by
+    simp only [Family.release]; split <;> rfl
+  have ht : T.atTick = true := rfl
+  unfold Family.recordOwn
+  simp only [ht, ite_true, Family.retry.eq_1]
+  split
+  · have branches (c : Prop) [Decidable c] (A B : Family.Local ep pubC)
+        (ha : A.pending = I.pending) (hb : B.pending = I.pending) :
+        (if c then A else B).pending = I.pending := by split <;> assumption
+    exact branches _ _ _ hr hr
+  · exact hr
+
+/-- At the proposal tick, even a ready singleton waits for the final duty. That duty
+dequeues the entry and processes the object with its original digests. -/
+theorem trailing_retry_processes_ready (L : Family.Local ep pubC) (o : Wire.Object pubC.n) (ds)
+    (hq : L.pending = [(o, ds)]) (hr : ¬ Family.missingDependency L o) :
+    (epbsFamily ep pubC).duties 8 = [.tick 8, .propose 1, .receive 8, .release, .attest, .retry] ∧
+    Family.act L .retry = (Family.release (Family.ingest {L with pending := []} o ds), []) := by
+  classical
+  refine ⟨rfl, ?_⟩
+  simp [Family.act, hq, Family.retry, hr]
+
 end Consensus.EpbsGoldilocks.FGCadence
 
 end

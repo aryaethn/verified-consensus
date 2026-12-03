@@ -416,12 +416,13 @@ private theorem samples_recordOwn (L : Family.Local ep p) (o : Wire.Object p.n)
     SamplesAtTime L (Family.recordOwn L o ds) := by
   let R := Family.noteProposals L [o] ds
   let U := Family.release (Family.ingest R o ds)
-  have hp : SamplesAtTime L (Family.retry U.pending.length U) :=
+  have hp : SamplesAtTime L (Family.retry (if L.atTick then 0 else U.pending.length) U) :=
     (.of_eq rfl rfl : SamplesAtTime L R).trans
       (((samples_ingest R o ds).trans (samples_release _)).trans (samples_retry _ _))
   simp only [Family.recordOwn]
   split
-  · split
+  · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
+    split
     · exact (hp.trans ⟨samples_onMessage _ _, rfl⟩).trans (samples_retry _ _)
     · exact hp
   · exact hp
@@ -462,6 +463,7 @@ private theorem samples_act (L : Family.Local ep p) (d : Duty) :
       exact samples_foldl {L with time := t, inbox := []} L.inbox
         (fun U (o,ds) => Family.process U o ds) (fun U (o,ds) => samples_process U o ds)
     | release => exact samples_release L
+    | retry => exact samples_retry _ _
     | offer s => simp only [Family.act]; split <;> exact .of_eq rfl rfl
     | attest =>
       simp only [Family.act]
@@ -688,12 +690,13 @@ private theorem NoProposerAppend.recordOwn (L : Family.Local ep p) (o : Wire.Obj
     (ds : List (Wire.Item p.n × Nat)) : NoProposerAppend L (Family.recordOwn L o ds) := by
   let R := Family.noteProposals L [o] ds
   let U := Family.release (Family.ingest R o ds)
-  have hp : NoProposerAppend L (Family.retry U.pending.length U) :=
+  have hp : NoProposerAppend L (Family.retry (if L.atTick then 0 else U.pending.length) U) :=
     (.of_eq rfl : NoProposerAppend L R).trans
       (((ingest R o ds).trans (release _)).trans (retry _ _))
   simp only [Family.recordOwn]
   split
-  · split
+  · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
+    split
     · exact (hp.trans (onMessage _ _)).trans (retry _ _)
     · exact hp
   · exact hp
@@ -708,6 +711,7 @@ private theorem NoProposerAppend.act_tail (L : Family.Local ep p) (d : Duty)
     exact ((.of_eq rfl : NoProposerAppend L {L with time := t, inbox := []}).trans
       (foldl _ _ _ fun _ _ => process _ _ _)).trans (.of_eq rfl)
   | release => exact (release L).trans (.of_eq rfl)
+  | retry => exact retry _ _
   | offer s => simp only [Family.act]; split <;> exact .of_eq rfl
   | attest =>
     simp only [Family.act]
@@ -803,11 +807,12 @@ private theorem noItems_recordOwn {L : Family.Local ep p} (h : NoItems L) (o : W
   let R := Family.noteProposals L [o] ds
   let U := Family.release (Family.ingest R o ds)
   have hR : NoItems R := h
-  have hp : NoItems (Family.retry U.pending.length U) :=
+  have hp : NoItems (Family.retry (if L.atTick then 0 else U.pending.length) U) :=
     noItems_retry (noItems_release (noItems_ingest hR o ds)) _
   simp only [Family.recordOwn]
   split
-  · split
+  · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
+    split
     · exact noItems_retry (noItems_transition hp _) _
     · exact hp
   · exact hp
@@ -827,6 +832,7 @@ private theorem noItems_act {L : Family.Local ep p} (h : NoItems L) (d : Duty) :
     exact noItems_foldl (L := {L with time := t, inbox := []}) (fun i cs => h i cs)
       L.inbox _ (fun _ x hU => noItems_process hU x.1 x.2)
   | release => exact ⟨fun _ _ => List.not_mem_nil, fun _ => noItems_release h⟩
+  | retry => exact ⟨noItems_retry h _, fun _ _ _ => List.not_mem_nil⟩
   | offer s => simp only [Family.act]; split <;> exact ⟨h, fun _ _ _ => by simp⟩
   | attest =>
     simp only [Family.act]
@@ -877,7 +883,7 @@ private theorem due_receive_time {t u : Time} {d : Duty}
   change Duty.receive u ∈ [Duty.tick t] ++ (if t > 0 ∧ t % (4 * E.ΔAC) = 0 then
     [.propose (t / (4 * E.ΔAC)).toNat] else []) ++
     (if t % (4 * E.ΔAC) = 2 * E.ΔAC then [.offer ((t / (4 * E.ΔAC)).toNat + 1)] else []) ++
-    [.receive t, .release, .attest] at hd
+    [.receive t, .release, .attest, .retry] at hd
   split_ifs at hd <;> simpa using hd
 
 private theorem run_samples_bounded (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
@@ -1059,7 +1065,7 @@ private theorem proposal_act (L : Family.Local ep (pubOf E)) (s : Nat)
 omit [DecidableEq V] in
 private theorem duties_at_slot (s : Nat) (hs : 0 < s) :
     (Proto ep E).duties (4 * E.ΔAC * s) =
-      [.tick (4 * E.ΔAC * s), .propose s, .receive (4 * E.ΔAC * s), .release, .attest] := by
+      [.tick (4 * E.ΔAC * s), .propose s, .receive (4 * E.ΔAC * s), .release, .attest, .retry] := by
   have hΔ : 0 < 4 * E.ΔAC := Int.mul_pos (by decide) E.ΔAC_pos
   have ht := Int.mul_pos hΔ (show 0 < (s : Int) by omega)
   have h₂ : (0 : Int) ≠ 2 * E.ΔAC := ne_of_lt (Int.mul_pos (by decide) E.ΔAC_pos)
@@ -1139,7 +1145,7 @@ private theorem tick_item_proposal (ρ : Run (epbsFamily ep) E) {i : Nat} {v : V
     · rw [ρ.tick_of_asleep nd v t h] at ho'
       cases ho'
     · rfl
-  let tail : List (Proto ep E).Duty := [.receive t, .release, .attest]
+  let tail : List (Proto ep E).Duty := [.receive t, .release, .attest, .retry]
   let d : (Proto ep E).Duty := .propose s
   let mid := (ρ.dutyStep v pre (.tick t)).1
   let next := (ρ.dutyStep v mid d).1
@@ -1175,9 +1181,9 @@ private theorem tick_item_proposal (ρ : Run (epbsFamily ep) E) {i : Nat} {v : V
       · exact ho'
       · exact (noItem_duties ρ v next hnext (by
           intro e he s
-          change e ∈ [Duty.receive t, .release, .attest] at he
+          change e ∈ [Duty.receive t, .release, .attest, .retry] at he
           simp only [List.mem_cons, List.not_mem_nil, or_false] at he
-          rcases he with rfl | rfl | rfl <;> exact Duty.noConfusion) ho' it hm).elim
+          rcases he with rfl | rfl | rfl | rfl <;> exact Duty.noConfusion) ho' it hm).elim
   · exact (noItem_gossip ρ v fin t ho' it hm).elim
 
 set_option backward.isDefEq.respectTransparency false in
@@ -1220,7 +1226,7 @@ theorem released_item_propose {r : (epbsSystem ep V).Run} {i : Nat} {v : V} {s :
     · rw [ρ.tick_of_asleep nd v t h] at ho'
       cases ho'
     · rfl
-  let tail : List (Proto ep r.1).Duty := [.receive t, .release, .attest]
+  let tail : List (Proto ep r.1).Duty := [.receive t, .release, .attest, .retry]
   let d : (Proto ep r.1).Duty := .propose s
   let mid := (ρ.dutyStep v pre (.tick t)).1
   let next := (ρ.dutyStep v mid d).1
@@ -1264,9 +1270,9 @@ theorem released_item_propose {r : (epbsSystem ep V).Run} {i : Nat} {v : V} {s :
   have htail : NoProposerAppend next.st fin.st := by
     apply NoProposerAppend.duties
     intro e he
-    change e ∈ [Duty.receive t, .release, .attest] at he
+    change e ∈ [Duty.receive t, .release, .attest, .retry] at he
     simp only [List.mem_cons, List.not_mem_nil, or_false] at he
-    rcases he with rfl | rfl | rfl <;>
+    rcases he with rfl | rfl | rfl | rfl <;>
       exact ⟨fun _ => Duty.noConfusion, fun _ => Duty.noConfusion⟩
   have hpost := hafter.trans (htail.trans (NoProposerAppend.emissions ρ v fin cs))
   obtain ⟨ys,hy,hys⟩ := hpost
@@ -1439,7 +1445,7 @@ private theorem item_release_tick (ρ : Run (epbsFamily ep) E) {i : Nat} {v : V}
             [Duty.propose (t / (4 * E.ΔAC)).toNat] else []) ++
           (if t % (4 * E.ΔAC) = 2 * E.ΔAC then
             [Duty.offer ((t / (4 * E.ΔAC)).toNat + 1)] else []) ++
-          [.receive t, .release, .attest] at hd
+          [.receive t, .release, .attest, .retry] at hd
         rw [ite_eq_right hc] at hd
         split at hd <;> simp at hd
       · exact noItem_gossip ρ v _ t ho' it hm
