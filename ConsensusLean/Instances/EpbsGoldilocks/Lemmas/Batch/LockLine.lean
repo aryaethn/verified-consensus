@@ -29,7 +29,8 @@ def LocksOnLine (Φ : Frame sp.n) (b : Node) (lo : Nat) (A : State sp.n) : Prop 
 def PoolOnLine (Φ : Frame sp.n) (b : Node) (σ : Nat) (seats F : Finset (Fin sp.n))
     (pool : Pool sp.n Node) : Prop :=
   ∀ e ∈ pool, e.1.slot = σ → e.1.signer ∈ seats ∧
-    (e.1.signer ∉ F → Extends Φ b e.1.target ∨ Extends Φ e.1.target b)
+    (e.1.signer ∉ F → (∃ B ∈ Φ.tree, B.root = e.1.target.root) →
+      Extends Φ b e.1.target ∨ Extends Φ e.1.target b)
 
 theorem locksOnLine_of_locks_eq {B : State sp.n} {b : Node} {lo : Nat} (h : B.locks = A.locks)
     (hA : LocksOnLine Φ b lo A) : LocksOnLine Φ b lo B := by
@@ -158,7 +159,8 @@ omit hRoot in
 theorem poolOnLine_receive {σ : Nat} {seats F : Finset (Fin sp.n)} {pool : Pool sp.n Node}
     (hP : PoolOnLine Φ b σ seats F pool) (τ : Time) (ok : HeadVote sp.n → Prop)
     {v : HeadVote sp.n} (hv : v.slot = σ → v.signer ∈ seats ∧
-      (v.signer ∉ F → Extends Φ b v.target ∨ Extends Φ v.target b)) :
+      (v.signer ∉ F → (∃ B ∈ Φ.tree, B.root = v.target.root) →
+        Extends Φ b v.target ∨ Extends Φ v.target b)) :
     PoolOnLine Φ b σ seats F (pool.receive sp τ ok v) := by
   intro e he hs
   rcases pool_receive_sub pool τ ok v he with he | he
@@ -171,7 +173,8 @@ theorem onLine_tryHead {lo : Nat} (hA : LocksOnLine Φ b lo A) (seats F : Finset
     (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
     (hPool : lo ≤ sp.slot t → PoolOnLine Φ b (sp.slot t) seats F A.heads) (self : Fin sp.n)
     (hOwn : lo ≤ sp.slot t → ∀ e ∈ (tryHead sp A Φ t self).2, ∀ a, e.msg = .head a →
-      a.signer ∈ seats ∧ (a.signer ∉ F → Extends Φ b a.target ∨ Extends Φ a.target b)) :
+      a.signer ∈ seats ∧ (a.signer ∉ F → (∃ B ∈ Φ.tree, B.root = a.target.root) →
+        Extends Φ b a.target ∨ Extends Φ a.target b)) :
     LocksOnLine Φ b lo (tryHead sp A Φ t self).1 := by
   revert hOwn
   unfold tryHead
@@ -203,7 +206,8 @@ theorem onLine_tick {lo : Nat} (hA : LocksOnLine Φ b lo A) (seats F : Finset (F
     (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
     (hPool : lo ≤ sp.slot t → PoolOnLine Φ b (sp.slot t) seats F A.heads) (self : Fin sp.n)
     (hOwn : lo ≤ sp.slot t → ∀ e ∈ (tick sp A Φ t self).2, ∀ a, e.msg = .head a →
-      a.signer ∈ seats ∧ (a.signer ∉ F → Extends Φ b a.target ∨ Extends Φ a.target b))
+      a.signer ∈ seats ∧ (a.signer ∉ F → (∃ B ∈ Φ.tree, B.root = a.target.root) →
+        Extends Φ b a.target ∨ Extends Φ a.target b))
     (hReg : t = sp.ts (sp.slot t) + 2 * sp.Δ → sp.slot t - 1 < lo) :
     LocksOnLine Φ b lo (tick sp A Φ t self).1 := by
   classical
@@ -259,10 +263,10 @@ theorem onLine_step {lo : Nat} (hA : LocksOnLine (eraseFrame Φ) b lo A)
     (hPool : lo ≤ sp.slot t → PoolOnLine (eraseFrame Φ) b (sp.slot t) seats F A.heads)
     (self : Fin sp.n) (c : (epbsAC sp).Call)
     (hMsg : lo ≤ sp.slot t → ∀ v, c = .message (.head v) → v.slot = sp.slot t →
-      v.signer ∈ seats ∧ (v.signer ∉ F →
+      v.signer ∈ seats ∧ (v.signer ∉ F → (∃ B ∈ (eraseFrame Φ).tree, B.root = v.target.root) →
         Extends (eraseFrame Φ) b v.target ∨ Extends (eraseFrame Φ) v.target b))
     (hOwn : lo ≤ sp.slot t → ∀ e ∈ ((epbsAC sp).step self A Φ t c).2, ∀ a, e.msg = .head a →
-      a.signer ∈ seats ∧ (a.signer ∉ F →
+      a.signer ∈ seats ∧ (a.signer ∉ F → (∃ B ∈ (eraseFrame Φ).tree, B.root = a.target.root) →
         Extends (eraseFrame Φ) b a.target ∨ Extends (eraseFrame Φ) a.target b))
     (hReg : t = sp.ts (sp.slot t) + 2 * sp.Δ → sp.slot t - 1 < lo) :
     LocksOnLine (eraseFrame Φ) b lo ((epbsAC sp).step self A Φ t c).1 := by
