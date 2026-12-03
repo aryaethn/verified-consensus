@@ -1,11 +1,12 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Truncate
 
-set_option linter.style.longFile 2300
+set_option linter.style.longFile 2600
 
 public section
 
@@ -860,7 +861,7 @@ private theorem SeenSamples.receive {p : Public} {L : Family.Local ep p} (h : Se
     · exact ih _ hx (hW.process x.1 x.2)
 
 set_option backward.isDefEq.respectTransparency false in
-private theorem samples_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
+theorem samples_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     L.node.ac.observations ⊆ (Family.recordOwn L o ds).node.ac.observations := by
   classical
   let U := Family.release (Family.ingest L o ds)
@@ -893,7 +894,7 @@ private theorem samples_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire
     | forwarded => exact h
 
 set_option backward.isDefEq.respectTransparency false in
-private theorem recordOwn_sample {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds)
+theorem recordOwn_sample {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds)
     (P : Envelope p.n) (hm : o.msg = .data (.ac (.envelope P)))
     (hkey : P.signer = L.key) (hauth : Wire.authentic o (.envelope P))
     (hbind : let U := Family.release (Family.ingest L o ds)
@@ -948,15 +949,262 @@ private theorem proposed_self_digest {p : Public} (L : Family.Local ep p) (s : N
     have hmem : b ∈ bids := List.mem_of_getElem? (by simpa only [List.head?_eq_getElem?] using he)
     exact ((of_decide_eq_true (List.mem_filter.mp hmem).2).2 (hb.trans hk.symm)).elim
 
-private def OfferedDigest {p : Public} (L : Family.Local ep p) : Prop :=
+private theorem proposerKey_optimistic (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) : (AC.optimistic sp A Φ t).proposerKey = A.proposerKey := by
+  unfold AC.optimistic
+  dsimp only
+  split <;> split <;> (try rfl) <;> simp only [AC.record] <;> split <;> rfl
+
+private theorem proposerKey_tryHead (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
+    (AC.tryHead sp A Φ t k).1.proposerKey = A.proposerKey := by
+  unfold AC.tryHead
+  dsimp only
+  split <;> try rfl
+  split <;> try rfl
+  split <;> try rfl
+  rw [proposerKey_optimistic]
+  unfold AC.receive
+  rfl
+
+private theorem proposerKey_message {p : Public} (L : Family.Local ep p) (m : Message p.n) :
+    (Goldilocks.Node.onMessage L.key L.node L.time m).1.ac.proposerKey = L.node.ac.proposerKey := by
+  change (AC.tryHead _
+    (AC.optimistic _ (AC.receive _ (eraseState L.node.ac) _ m) _ _) _ _ _).1.proposerKey = _
+  rw (config := {transparency := .default}) [proposerKey_tryHead, proposerKey_optimistic]
+  cases m <;> simp only [AC.receive] <;> (first | rfl | split <;> rfl)
+
+private theorem proposerKey_block {p : Public} (L : Family.Local ep p) (B : Beacon p.n) :
+    (Goldilocks.Node.onBlock L.key L.node L.time B).1.ac.proposerKey = L.node.ac.proposerKey := by
+  classical
+  unfold Goldilocks.Node.onBlock
+  split <;> try rfl
+  split <;> try rfl
+  change (AC.tryHead _
+    (AC.optimistic _ (if _ then eraseState L.node.ac else _) _ _) _ _ _).1.proposerKey = _
+  rw (config := {transparency := .default}) [proposerKey_tryHead, proposerKey_optimistic]
+  split <;> rfl
+
+private theorem proposerKey_tick (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
+    (AC.tick sp A Φ t k).1.proposerKey = A.proposerKey := by
+  have hr (s : Nat) : (AC.regular sp A Φ t s).proposerKey = A.proposerKey := by
+    unfold AC.regular
+    dsimp only
+    split <;> (try rfl)
+    split <;> (try rfl)
+    unfold AC.record
+    split <;> rfl
+  unfold AC.tick
+  dsimp only
+  split <;> try rfl
+  split
+  · exact proposerKey_tryHead ..
+  split <;> try rfl
+  split <;> dsimp only [AC.receive] <;> split <;> first | rfl | exact hr _
+
+private def localProposer {p : Public} (L : Family.Local ep p) : Fin p.n := L.node.ac.proposerKey
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem proposerKey_ingest {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) :
+    localProposer (Family.ingest L o ds) = localProposer L := by
+  classical
+  unfold Family.ingest
+  dsimp only
+  split <;> try rfl
+  split <;> try rfl
+  split <;> try rfl
+  split
+  next =>
+    split
+    · exact proposerKey_message ..
+    · rfl
+  next => split <;> rfl
+  next => rfl
+  next =>
+    rename_i i _
+    split
+    next =>
+      rename_i k s dg _ _
+      split
+      · let B := i.beacon ep.genesisRoot dg k
+        let screened {α : Type} (msg : Ballot p.n α → Message p.n) (d : Declaration p.n α) :=
+          let held := d.held.filter fun v => v.slot+1 = s ∧ Wire.backed o.parts (msg v)
+          (⟨held,d.support ∩ held⟩ : Declaration p.n α)
+        let decl := Function.update L.node.ac.declarations B.root
+          (screened .head i.header.heads, screened .ptc i.header.payloads)
+        let W : Family.Local ep p := {L with
+          seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay
+          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        generalize hU : Family.transition W (Goldilocks.Node.onBlock W.key W.node W.time B) = U
+        have he : localProposer U = localProposer L := by
+          rw [← hU]
+          exact proposerKey_block W B
+        split <;> exact he
+      · rfl
+    next => rfl
+
+private theorem proposerKey_release {p : Public} (L : Family.Local ep p) :
+    localProposer (Family.release L) = localProposer L := by
+  simp only [Family.release]
+  split <;> rfl
+
+private theorem proposerKey_retry {p : Public} (L : Family.Local ep p) (k : Nat) :
+    localProposer (Family.retry k L) = localProposer L := by
+  induction k generalizing L with
+  | zero => rfl
+  | succ k ih =>
+    simp only [Family.retry]
+    split
+    · rfl
+    · rw [ih, proposerKey_release, proposerKey_ingest]
+      rfl
+
+private theorem proposerKey_process {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) :
+    localProposer (Family.process L o ds) = localProposer L := by
+  unfold Family.process
+  generalize o.parts.reverse = xs
+  induction xs generalizing L with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.foldl_cons, ih, proposerKey_retry, proposerKey_release, proposerKey_ingest]
+
+private def ProposerKey {p : Public} (L : Family.Local ep p) : Prop :=
+  localProposer L = L.key
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem ProposerKey.recordOwn {p : Public} {L : Family.Local ep p} (h : ProposerKey L)
+    (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat)) :
+    ProposerKey (Family.recordOwn L o ds) := by
+  have hr : (Family.recordOwn L o ds).key = L.key :=
+    congrArg Prod.fst (Family.recordOwn_key_time L o ds)
+  unfold ProposerKey
+  rw [hr]
+  let R := Family.release (Family.ingest L o ds)
+  have hR : localProposer (Family.retry R.pending.length R) = L.key := by
+    rw [proposerKey_retry, proposerKey_release, proposerKey_ingest]
+    exact h
+  let U := Family.retry R.pending.length R
+  simp only [Family.recordOwn]
+  cases hm : o.msg with
+  | item _ => exact hR
+  | data a =>
+    cases a with
+    | fg | forwarded => exact hR
+    | ac m =>
+      cases m <;> try exact hR
+      rename_i e
+      let m := Message.observation (n := p.n) ⟨e.slot,e.root,e.payload⟩
+      let W := Family.transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
+      have hW : localProposer (Family.retry W.pending.length W) = L.key :=
+        (proposerKey_retry W _).trans ((proposerKey_message U m).trans hR)
+      by_cases hg : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
+          (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id)
+      · exact (congrArg localProposer (ite_eq_left hg)).trans hW
+      · exact (congrArg localProposer (ite_eq_right hg)).trans hR
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem ProposerKey.act {p : Public} {L : Family.Local ep p} (h : ProposerKey L)
+    (d : Duty) : ProposerKey (Family.act L d).1 := by
+  unfold ProposerKey
+  have hk : (Family.act L d).1.key = L.key := congrArg Prod.fst (Family.act_key_time L d)
+  rw [hk]
+  cases d with
+  | receive t =>
+    let f := fun (U : Family.Local ep p) (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
+      Family.process U e.1 e.2
+    change localProposer (L.pending.foldl f {L with time := t, pending := []}) = L.key
+    exact List.foldlRecOn (motive := fun U => localProposer U = L.key) L.pending f
+      (b := {L with time := t, pending := []}) (show localProposer L = L.key from h)
+      (fun U hU e _ => (proposerKey_process U e.1 e.2).trans hU)
+  | release => exact (proposerKey_release L).trans h
+  | offer s => simp only [Family.act]; split <;> exact h
+  | tick t => exact (proposerKey_tick (Family.params L) (eraseState L.node.ac)
+      (eraseFrame (Goldilocks.Node.frame L.node)) t L.key).trans h
+  | propose =>
+    have hp : (Goldilocks.Node.acProposal L.node L.time).1.ac.proposerKey =
+        L.node.ac.proposerKey := by
+      change (AC.proposal (Family.params L) (eraseState L.node.ac)
+        (eraseFrame (Goldilocks.Node.frame L.node)) L.time).1.proposerKey = _
+      simp only [AC.proposal]
+      split <;> rfl
+    simp only [Family.act]
+    split <;> exact hp.trans h
+  | attest =>
+    by_cases hg : ¬ (Family.params L).toParams.IsPublic L.time
+    · simpa only [Family.act, ite_eq_left hg] using (show localProposer L = L.key from h)
+    · simp only [Family.act, ite_eq_right hg]
+      cases (Goldilocks.Node.acToFG L.node L.time).2.2 with
+      | none => exact h
+      | some B =>
+        dsimp only
+        cases (Goldilocks.Node.acToFG L.node L.time).1.fg.attest
+            (Goldilocks.Node.acToFG L.node L.time).1.record L.key B <;> exact h
+
+theorem proposal_key_at_release {r : (epbsSystem ep V).Run} {i s : Nat}
+    (w : V) (hpos : 0 < s) (htick : r.2.events[i]? = some (.tick w (4 * r.1.ΔAC * s)))
+    {o : Wire.Object (Fintype.card V)} (ho : o ∈ r.2.releasesAt i)
+    {it : Wire.Item (Fintype.card V)} (hm : o.msg = .item it) :
+    it.header.bid.builder = r.2.ownKey w → it.input = it.header.bid.digest := by
+  let Q : Family.Local ep (pubOf r.1) → Prop := fun L =>
+    ProposerKey L ∧ L.key = r.2.ownKey w
+  have ha (L) (d) (h : Q L) : Q (Family.act L d).1 :=
+    ⟨h.1.act d, (congrArg Prod.fst (Family.act_key_time L d)).trans h.2⟩
+  have hr (L) (x) (ds) (h : Q L) : Q (Family.recordOwn L x ds) :=
+    ⟨h.1.recordOwn x ds, (congrArg Prod.fst (Family.recordOwn_key_time L x ds)).trans h.2⟩
+  have hcut : ∀ j, Q (Reads.atCut r w j) := by
+    intro j
+    induction j with
+    | zero => exact ⟨rfl, rfl⟩
+    | succ j ih =>
+      unfold Reads.atCut at ih ⊢
+      cases he : r.2.events[j]? with
+      | none =>
+        simpa only [Run.stateBefore, List.take_add_one, he, Option.toList_none, List.append_nil]
+          using ih
+      | some e =>
+        rw [r.2.stateBefore_succ he]
+        by_cases hw : e.node = w
+        · cases e with
+          | tick x t =>
+            change x = w at hw
+            subst x
+            simp only [Run.step, Function.update_self]
+            exact r.2.tick_invariant Q _ w t (fun L d _ => ha L d)
+              (fun L x ds _ => hr L x ds) ih
+          | deliver x o t =>
+            change x = w at hw
+            subst x
+            simp only [Run.step, Function.update_self]
+            exact r.2.deliver_invariant Q _ w o t (fun L d _ => ha L d)
+              (fun L x ds _ => hr L x ds) ih
+          | restart x t =>
+            change x = w at hw
+            subst x
+            simp only [Run.step, Function.update_self]
+            exact ih
+        · cases e <;> simp only [Event.node] at hw <;>
+            simpa only [Run.step, Function.update_of_ne (Ne.symm hw)] using ih
+  obtain ⟨L, _, ⟨cs, hc, _⟩, _, _, hL⟩ := released_item_propose hpos htick ho hm
+  have h := hL Q ha hr (fun _ _ _ h => h) (hcut i)
+  intro hb
+  exact proposed_self_digest L s it cs h.1 hc (hb.trans h.2.symm)
+
+/-- Locally offered bytes agree with the digest of the bid that advertised them. -/
+def OfferedDigest {p : Public} (L : Family.Local ep p) : Prop :=
   ∀ x ∈ L.offered, x.2 = x.1.digest
 
-private theorem OfferedDigest.lookup {p : Public} {L : Family.Local ep p} (h : OfferedDigest L)
+theorem offeredDigest_iff {p : Public} (L : Family.Local ep p) :
+    OfferedDigest L ↔ ∀ x ∈ L.offered, x.2 = x.1.digest := by rfl
+
+theorem OfferedDigest.lookup {p : Public} {L : Family.Local ep p} (h : OfferedDigest L)
     {b : Bid p.n} {data : Nat} (hb : L.offered.lookup b = some data) : data = b.digest := by
   obtain ⟨xs, ys, hL, _⟩ := List.lookup_eq_some_iff.mp hb
   exact h (b, data) (hL ▸ List.mem_append_right xs List.mem_cons_self)
 
-private theorem offered_ingest {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
+theorem offered_ingest {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     (Family.ingest L o ds).offered = L.offered := by
   unfold Family.ingest
   dsimp only
@@ -977,7 +1225,7 @@ private theorem offered_ingest {p : Public} (L : Family.Local ep p) (o : Wire.Ob
       · rfl
     next => rfl
 
-private theorem offered_release {p : Public} (L : Family.Local ep p) :
+theorem offered_release {p : Public} (L : Family.Local ep p) :
     (Family.release L).offered = L.offered := by
   simp only [Family.release]
   split <;> rfl
@@ -1000,7 +1248,7 @@ private theorem offered_process {p : Public} (L : Family.Local ep p) (o : Wire.O
   | nil => rfl
   | cons x xs ih => rw [List.foldl_cons, ih, offered_retry, offered_release, offered_ingest]
 
-private theorem OfferedDigest.recordOwn {p : Public} {L : Family.Local ep p} (h : OfferedDigest L)
+theorem OfferedDigest.recordOwn {p : Public} {L : Family.Local ep p} (h : OfferedDigest L)
     (o : Wire.Object p.n) (ds) : OfferedDigest (Family.recordOwn L o ds) := by
   let R := Family.release (Family.ingest L o ds)
   have hr : (Family.retry R.pending.length R).offered = L.offered := by
@@ -1016,7 +1264,7 @@ private theorem OfferedDigest.recordOwn {p : Public} {L : Family.Local ep p} (h 
   intro x hx
   exact h x (he ▸ hx)
 
-private theorem OfferedDigest.act {p : Public} {L : Family.Local ep p} (h : OfferedDigest L)
+theorem OfferedDigest.act {p : Public} {L : Family.Local ep p} (h : OfferedDigest L)
     (d : Duty) : OfferedDigest (Family.act L d).1 := by
   cases d with
   | receive t =>
@@ -1109,10 +1357,10 @@ private theorem releaseAll_samples {p : Public} {F : Protocol p Output}
     · exact ih nd (fun U hU o ho => ready U hU o (List.mem_cons_of_mem _ ho))
 
 set_option backward.isDefEq.respectTransparency false in
-private theorem new_queued_envelope_binds {p : Public} (L : Family.Local ep p)
+theorem new_queued_envelope_binds {p : Public} (L : Family.Local ep p)
     (P : Envelope p.n) (cs : List (Wire.Object p.n))
     (hself : ∀ B u, (B, u) ∈ L.node.ac.blocks → B.proposer = L.key →
-      B.acPayload.bid.builder = L.key → B.input = B.acPayload.bid.digest)
+      B.acPayload.bid.builder = L.key → B.parent.isSome = true → B.input = B.acPayload.bid.digest)
     (hoffer : ∀ b data, L.offered.lookup b = some data → data = b.digest)
     (hnew : (.data (.ac (.envelope P)), cs) ∉ L.outbox)
     (hout : (.data (.ac (.envelope P)), cs) ∈ (Family.release L).outbox) :
@@ -1141,7 +1389,7 @@ private theorem new_queued_envelope_binds {p : Public} (L : Family.Local ep p)
   simp only [id_eq]
   by_cases hs : D.proposer = L.key
   · rw (config := {transparency := .default}) [ite_eq_left hs]
-    exact hself D u hD hs hk
+    exact hself D u hD hs hk hf.2
   · rw (config := {transparency := .default}) [ite_eq_right hs]
     have hel := List.find?_some hchosen
     simp only [decide_eq_true_eq] at hel
