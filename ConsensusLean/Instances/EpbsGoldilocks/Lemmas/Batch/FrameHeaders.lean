@@ -36,19 +36,19 @@ private theorem Covered.keep {L U : Local ep p} (h : Covered L)
   unfold Covered
   rwa [hf, ha]
 
-private theorem optimistic_blocks (sp : AC.ACParams) (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
+theorem optimistic_blocks (sp : AC.ACParams) (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
     (EpbsGoldilocks.AC.optimistic sp A Φ t).blocks = A.blocks := by
   classical
   unfold EpbsGoldilocks.AC.optimistic EpbsGoldilocks.AC.record
   dsimp only
   split <;> split_ifs <;> rfl
 
-private theorem receive_blocks (sp : AC.ACParams) (A : State sp.n) (t : Time) (m : Message sp.n) :
+theorem receive_blocks (sp : AC.ACParams) (A : State sp.n) (t : Time) (m : Message sp.n) :
     (EpbsGoldilocks.AC.receive sp A t m).blocks = A.blocks := by
   cases m <;> dsimp only [EpbsGoldilocks.AC.receive] <;> (try split_ifs) <;> rfl
 
 open EpbsGoldilocks.AC in
-private theorem tryHead_blocks (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
+theorem tryHead_blocks (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (k : Fin sp.n) : (tryHead sp A Φ t k).1.blocks = A.blocks := by
   unfold tryHead
   dsimp only
@@ -65,7 +65,7 @@ private theorem tryHead_blocks (sp : Goldilocks.AC.ACParams) (A : State sp.n) (�
   rw [optimistic_blocks, receive_blocks, hU]
 
 open EpbsGoldilocks.AC in
-private theorem tick_blocks (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
+theorem tick_blocks (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (k : Fin sp.n) : (tick sp A Φ t k).1.blocks = A.blocks := by
   unfold tick
   dsimp only
