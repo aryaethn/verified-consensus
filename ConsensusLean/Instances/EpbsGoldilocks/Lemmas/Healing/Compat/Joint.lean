@@ -93,14 +93,40 @@ the end of its event. Its target is the entry ancestor of the `toFG` source
 attest-time AC state (`AC.toFG_le_anchor`). -/
 def AttSourcedByLock (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (H : Nat) : Prop :=
   ∀ j w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
-    r.2.point.HonestAt w (r.2.cutTime (j + 1)) →
+    r.2.point.HonestAt w r.2.horizon →
     ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → H < a.h →
       ∃ l, Q l (j + 1) ∧ ∃ T ∈ HeldBlocks r, T.root = a.T ∧
         ∃ L ∈ HeldBlocks r, L.root = l.target.root ∧ Goldilocks.Anc (HeldBlocks r) T L
 
-/-- **Named input: the AC carry step.** A ballot emitted at event `j`, of a later slot than a
-fast lock of `Q`, descends from the lock's beacon `P` when `P`'s line above height `H` is
-FG-viable in every store honest at cut `j` (the conclusion of `fg_line_viable_step`). -/
+/-- At cut `k`, node `y` holds every honest slot-`s` ballot, received before the slot-`(s+1)`
+freeze `ts s + 3Δ`, or two other distinct slot-`s` ballots of its signer so received (stock
+`CarryAt.holds`, Goldilocks/Milestones/Spec/AC/Premises.lean:107-111; an equivocator counts as an
+opponent in `unlock` either way). -/
+def RelayedHeads (r : (epbsSystem ep V).Run) (s : Nat) (y : V) (k : Nat) : Prop :=
+  ∀ c j, EmittedAt r c j → c.slot = s →
+    (∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c, u) ∈ (Reads.atCut r y k).node.ac.heads) ∨
+    ∃ c₁ c₂ : HeadVote (Fintype.card V), c₁ ≠ c₂ ∧ c₁ ≠ c ∧ c₂ ≠ c ∧
+      c₁.signer = c.signer ∧ c₂.signer = c.signer ∧ c₁.slot = s ∧ c₂.slot = s ∧
+      (∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₁, u) ∈ (Reads.atCut r y k).node.ac.heads) ∧
+      ∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₂, u) ∈ (Reads.atCut r y k).node.ac.heads
+
+/-- **Named input: head relay** (the head half of the relay timing, from `NetService.message`
+and the head pool's stamps). At the cut of an honest ballot's emission, its signer's node holds
+the honest ballots of the previous slot as `RelayedHeads` says. The restart premise of the
+relay row (no restart of the voter after `ts` of the ballot's slot) holds at a cast, which needs
+the voter joined. -/
+def HeadRelay (r : (epbsSystem ep V).Run) : Prop :=
+  ∀ a j, EmittedAt r a j → RelayedHeads r (a.slot - 1) (r.2.key a.signer) j
+
+/-- **Named input: the AC carry step** (stock `first_transfer_stored` and `next_transfer_from`,
+Goldilocks/Lemmas/Growing/Healing/Clean/FastVotes.lean:96,121). A ballot emitted at event `j`, of
+a later slot than a fast lock of `Q`, descends from the lock's beacon `P`, given:
+* `P`'s line above height `H` is FG-viable in every store honest at cut `j` (the conclusion of
+  `fg_line_viable_step`);
+* every honest ballot emitted before `j`, of a slot after the lock's, descends from `P` (stock's
+  `hprior`, used by the next transfer through the previous slot's ballots);
+* the voter holds the previous slot's honest ballots before its freeze (`RelayedHeads`; for the
+  first successor these are the lock's counted ballots, which the unlock counts). -/
 def LockCarryStep (r : (epbsSystem ep V).Run) (H : Nat) (Q : Lock → Nat → Prop) : Prop :=
   ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
     ∀ a j, EmittedAt r a j → l.slot < a.slot →
@@ -108,6 +134,8 @@ def LockCarryStep (r : (epbsSystem ep V).Run) (H : Nat) (Q : Lock → Nat → Pr
         let st := (Reads.atCut r v j).node.fg
         ∀ W ∈ st.tree, st.Anc st.F W → st.Anc W P → H + 1 ≤ (st.σ W.root).h →
           W ∈ st.toFrame.viableTree st.tree) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
       BallotAbove r l.target.root a
 
 variable {r : (epbsSystem ep V).Run}
@@ -237,7 +265,7 @@ theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
     (hS : SameSlotComparable r Q) (hA : AttSourcedByLock r Q (resetHeight r g))
-    (hK : LockCarryStep r (resetHeight r g) Q) :
+    (hR : HeadRelay r) (hK : LockCarryStep r (resetHeight r g) Q) :
     ∀ l n, Q l n → ∀ b j, EmittedAt r b j → l.slot < b.slot →
       BallotAbove r l.target.root b := by
   have hcoh := heldBlocks_coherent hv hnc
@@ -255,6 +283,7 @@ theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
   obtain ⟨P, hP, hPr⟩ := exists_of_ballotAbove hcL
   refine hK L i hL P hP hPr b j hb (hLs ▸ hsb)
     (fg_line_viable_step hv hD hP j (emittedAt_lt_length hv hb).le ?_)
+    (fun b' j' hj' hb' hs' => ihj j' hj' b' hb' (hLs ▸ hs')) (hR b j hb)
   refine honestTargetsOnLineBefore_of_lines hcoh hA fun l' j' hj' hl' => hPr ▸ ?_
   rcases lt_trichotomy l'.slot s with hlt | heq | hgt
   · -- `l'` is older: `L`'s counted ballot is above it
@@ -273,11 +302,11 @@ theorem fastCarried_of_joint (hv : (epbsSystem ep V).Valid r)
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} {σ : Nat}
     (hQ : ∀ l i, HonestFastLock r σ l i → Q l i) (hC : CountedBefore r Q)
     (hS : SameSlotComparable r Q) (hA : AttSourcedByLock r Q (resetHeight r g))
-    (hK : LockCarryStep r (resetHeight r g) Q) : FastCarried r σ := by
+    (hR : HeadRelay r) (hK : LockCarryStep r (resetHeight r g) Q) : FastCarried r σ := by
   rw [fastCarried_iff]
   intro v i hi hvi l hl hf hs b hb hlt
   obtain ⟨j, hj⟩ := honestBallot_iff.mp hb
-  exact ballotAbove_of_joint hv hnc hD hC hS hA hK l i (hQ l i ⟨hi, v, hvi, hl, hf, hs⟩) b j hj
+  exact ballotAbove_of_joint hv hnc hD hC hS hA hR hK l i (hQ l i ⟨hi, v, hvi, hl, hf, hs⟩) b j hj
     hlt
 
 end Consensus.EpbsGoldilocks
