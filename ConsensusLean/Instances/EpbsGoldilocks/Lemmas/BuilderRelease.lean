@@ -968,8 +968,7 @@ private theorem QueueChecked.act {L : Local ep p} (h : QueueChecked L) (hh : Hea
     QueueChecked (Family.act L d).1 := by
   classical
   cases d with
-  | receive | release | tick => exact fun _ _ hm => nomatch hm
-  | retry => exact h.retry _ hh
+  | receive | release | tick | retry => exact fun _ _ hm => nomatch hm
   | propose s =>
     intro P cs hm
     exact (h P cs (by simp only [Family.act] at hm; split at hm <;> exact hm)).mono
@@ -1034,7 +1033,7 @@ private theorem QueueChecked.candidate {L : Local ep p} (h : QueueChecked L) (hh
   classical
   cases d with
   | release => exact (h.release P cs hm).mono (List.suffix_refl _) (by intro _ he; exact he)
-  | retry => exact (List.not_mem_nil hm).elim
+  | retry => exact (h.retry _ hh P cs hm).mono (List.suffix_refl _) (by intro _ he; exact he)
   | tick t =>
     let c := Goldilocks.Node.acCall L.key L.node t .tick
     have ho := transition_envelope_old L (c.1, [c.2]) P cs (by
