@@ -13,11 +13,11 @@ public section
 /-! # NetService from Healthy: the message row
 
 `NoEarlyCopy` is the one premise beyond the regime: a copy of an object that an honest node
-releases, delivered before that release, has no part that the recipient drops as of a future
-slot. Without it the message row fails (a faulty ballot relayed in an unsigned wrapper that the
-scheduler delivered earlier, in the slot before the ballot's). Objects signed by a node honest
-at their release satisfy it outright (`noEarlyCopy_of_signed`); a fix that authenticates relay
-wrappers makes it hold for every honest release.
+releases, delivered before that release, has no part saying the released message that the
+recipient drops as of a future slot. Without it the message row fails (a faulty ballot relayed
+in an unsigned wrapper that the scheduler delivered earlier, in the slot before the ballot's). Only the part saying the sent or
+admitted message is constrained. Objects signed by their honest releaser satisfy it
+(`not_futureSlot_of_signed`); signed forwarding is meant to make it hold for every honest release.
 
 Open obligations are stated as lemmas with `sorry` and listed in the module's sorry report. -/
 
@@ -27,28 +27,34 @@ open Family Wire
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
-/-- An honest release has no earlier delivered copy with a part of a future slot at its
-delivery. -/
+/-- An honest send or admission of `m` at event `i`, released in `O`, has no earlier delivered
+copy of `O` in which the part saying `m` is dropped as of a future slot. Only that part is
+constrained: other parts of `O` (for example a ballot nested in a carried faulty ballot) may be
+of a future slot. -/
 def NoEarlyCopy (r : (epbsSystem ep V).Run) : Prop :=
-  ∀ x i τ O, r.2.SendsAt x i τ → O ∈ r.2.releasesAt i → r.2.point.HonestAt x τ →
-    ∀ y k t, r.2.events[k]? = some (.deliver y O t) → t < τ →
-      ∀ o ∈ O.parts, ¬ futureSlot {Reads.atCut r y k with time := t} o
+  ∀ x i m, r.2.point.HonestAt x (evtTime r i) → SendOrAdmitAt r x i m →
+    ∀ O ∈ r.2.releasesAt i, ∀ o ∈ O.parts, o.msg = .data (.ac m) →
+      ∀ y k t, r.2.events[k]? = some (.deliver y O t) → t < evtTime r i →
+        ¬ futureSlot {Reads.atCut r y k with time := t} o
 
 theorem noEarlyCopy_iff (r : (epbsSystem ep V).Run) : NoEarlyCopy r ↔
-    ∀ x i τ O, r.2.SendsAt x i τ → O ∈ r.2.releasesAt i → r.2.point.HonestAt x τ →
-      ∀ y k t, r.2.events[k]? = some (.deliver y O t) → t < τ →
-        ∀ o ∈ O.parts, ¬ futureSlot {Reads.atCut r y k with time := t} o := Iff.rfl
+    ∀ x i m, r.2.point.HonestAt x (evtTime r i) → SendOrAdmitAt r x i m →
+      ∀ O ∈ r.2.releasesAt i, ∀ o ∈ O.parts, o.msg = .data (.ac m) →
+        ∀ y k t, r.2.events[k]? = some (.deliver y O t) → t < evtTime r i →
+          ¬ futureSlot {Reads.atCut r y k with time := t} o := Iff.rfl
 
-/-- A future-slot part of a delivered copy of an object released by a node honest at its
-release is impossible when the object is signed by that node: unforgeability puts an
-earlier release of the same object before the delivery, and honest releases name no
-slot beyond their release time. -/
+/-- The part saying an honestly sent or admitted message `m`, in a delivered copy of an
+object signed by its honest releaser, is not of a future slot at the delivery: unforgeability
+puts an earlier release of the same object before the delivery, and an honest node sends or
+admits no ballot of a slot after its clock. Open. -/
 theorem not_futureSlot_of_signed {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {x : V} {i : Nat} {τ : Time} {O : (Model.protoOf (epbsFamily ep) r.1).Object}
-    (hs : r.2.SendsAt x i τ) (hO : O ∈ r.2.releasesAt i) (hx : r.2.point.HonestAt x τ)
-    (hsig : O.signer? = some (r.2.ownKey x)) {y : V} {k : Nat} {t : Time}
+    {x : V} {i : Nat} {m : Message (Fintype.card V)}
+    (hx : r.2.point.HonestAt x (evtTime r i)) (hsa : SendOrAdmitAt r x i m)
+    {O : (Model.protoOf (epbsFamily ep) r.1).Object} (hO : O ∈ r.2.releasesAt i)
+    (hsig : O.signer? = some (r.2.ownKey x)) {o : Object (Fintype.card V)} (ho : o ∈ O.parts)
+    (hm : o.msg = .data (.ac m)) {y : V} {k : Nat} {t : Time}
     (he : r.2.events[k]? = some (.deliver y O t)) :
-    ∀ o ∈ O.parts, ¬ futureSlot {Reads.atCut r y k with time := t} o := by
+    ¬ futureSlot {Reads.atCut r y k with time := t} o := by
   sorry
 
 theorem honestAt_of_le {r : (epbsSystem ep V).Run} {y : V} {t u : Time} (hu : u ≤ t)
@@ -133,13 +139,14 @@ theorem release_signer {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {t : Time}
   · exact r.2.tick_signer _ y t hO
   · exact r.2.deliver_signer _ y o t hO
 
-/-- What a released object carries is in its releaser's `seen` after the event: emissions and
-proposals carry signed objects of `seen`, gossip carries the relay list. -/
+/-- A carried AC message of a released object is in its releaser's `seen` after the event.
+Restricted to AC messages: a carried forwarding wrapper need not be in `seen`. -/
 theorem release_carried_seen {r : (epbsSystem ep V).Run}
     {y : V} {k : Nat} {t : Time} (hs : r.2.SendsAt y k t)
-    {O : (Model.protoOf (epbsFamily ep) r.1).Object} (hO : O ∈ r.2.releasesAt k) :
-    ∀ o ∈ O.carried, o ∈ (Reads.atCut r y (k+1)).seen :=
-  carried_seen_of_release r hs hO
+    {O : (Model.protoOf (epbsFamily ep) r.1).Object} (hO : O ∈ r.2.releasesAt k)
+    {o : Object (Fintype.card V)} (ho : o ∈ O.carried) {m : Message (Fintype.card V)}
+    (_hm : o.msg = .data (.ac m)) : o ∈ (Reads.atCut r y (k+1)).seen :=
+  carried_seen_of_release r hs hO o ho
 
 theorem sendsAt_time {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {t : Time}
     (hs : r.2.SendsAt y k t) : evtTime r k = t ∧ k < r.2.events.length := by
@@ -202,7 +209,7 @@ theorem netService_message {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).V
       have h1 : (0:Int) + 1 ≤ r.1.ΔAC := Int.add_one_le_of_lt r.1.ΔAC_pos
       linarith [le_max_left τ g]
     · obtain ⟨k', hk', hcall⟩ :=
-        msgCallAt_of_seen r y (release_carried_seen hsk hOk o hcar) hm ha
+        msgCallAt_of_seen r y (release_carried_seen hsk hOk hcar hm) hm ha
       exact finish k' ((evtTime_mono hv (Nat.lt_succ_iff.mp hk') hkl).trans (htk ▸ ht')) hcall
   · have htk : evtTime r k = t' := evtTime_of_getElem hek
     have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hek).1
@@ -210,7 +217,8 @@ theorem netService_message {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).V
     · exact finish k' ((evtTime_mono hv hk' hkl).trans (htk ▸ ht')) hcall
     · exfalso
       by_cases hlt : t' < τ
-      · exact (noEarlyCopy_iff r).mp hne x i τ O hsend hO hx y k t' hek hlt o ho hfut
+      · exact (noEarlyCopy_iff r).mp hne x i m (by rw [hτdef]; exact hx) hsa O hO o ho hm
+          y k t' hek (by rw [hτdef]; exact hlt) hfut
       · exact hnfut y k t' hek (not_lt.mp hlt) hfut
 
 end Consensus.EpbsGoldilocks
