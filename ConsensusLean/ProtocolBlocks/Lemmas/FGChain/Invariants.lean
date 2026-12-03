@@ -9,7 +9,7 @@ public section
 The invariants of every chain state that a chain reaches (G0.2 (a), (d), (e) and
 `Q_target ⊆ Q_prog`), by induction over the chain with one block at a time; then the facts
 about one accepted block: the height step and entry constancy (G0.2 (b), (h), (i)), gated
-consumption (G0.7 (c)) and retention (G0.9 (a), (b)). -/
+consumption (G0.7 (c)) and retention (G0.9). -/
 
 namespace Consensus.Goldilocks.FG
 
@@ -96,7 +96,7 @@ private theorem good_step {σ σ' : ChainState gp.n} {B : FGBlock gp.n} (hG : gp
     · omega
     · omega
     · omega
-    · simp [KW]; omega
+    · simp [KW]
     · refine List.Pairwise.sublist (List.drop_sublist _ _) ?_
       refine List.pairwise_append.2 ⟨h₁.pairwise, by simp, fun p hp r hr => ?_⟩
       simp only [List.mem_singleton] at hr
@@ -111,7 +111,6 @@ private theorem good_step {σ σ' : ChainState gp.n} {B : FGBlock gp.n} (hG : gp
     · intro _
       rw [List.getLast?_drop]
       simp [KW]
-      omega
   · exact ⟨by simp only [ChainState.advance]; omega, h₁.hF_le_hj,
       by simp only [ChainState.advance]; omega,
       h₁.J_eq, h₁.F_eq, h₁.length_le, h₁.pairwise, h₁.mem_pending, h₁.getLast,
@@ -169,7 +168,7 @@ theorem gated_consumption : GatedConsumption gp := by
     exact ⟨hb, List.mem_of_getLast? (h₁.getLast hlt), hlt,
       hT (ht.trans (Finset.card_le_card h₁.target_subset))⟩
 
-/-- **G0.9 (a).** -/
+/-- **G0.9.** -/
 theorem retention : Retention gp := by
   intro c σ σ' B hc h _ hh hlt
   have hG := gp.good hc
@@ -179,18 +178,6 @@ theorem retention : Retention gp := by
   · simp only [ChainState.advance] at hh; omega
   · rw [hp, List.mem_filter]
     exact ⟨List.mem_of_getLast? (hG.getLast (by omega)), by simpa [hj] using hlt⟩
-
-/-- **G0.9 (b).** -/
-theorem retention_through_append : RetentionThroughAppend gp := by
-  intro c σ σ' B P hc h hP hlt
-  obtain ⟨σ₁, -, -, -, -, -, -, -, hp, hcase⟩ := gp.step_cases (gp.good hc) h
-  have hP₁ : σ₁.pending.getLast? = some P := hp ▸ FGParams.getLast?_filter hP (by
-    rcases hcase with ⟨-, rfl⟩ | ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;> simpa [ChainState.advance] using hlt)
-  rcases hcase with ⟨-, rfl⟩ | ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩
-  · obtain ⟨ys, hys⟩ := List.getLast?_eq_some_iff.1 hP₁
-    simp [ChainState.advance, hys, FGParams.KW]
-  · exact List.mem_of_getLast? hP₁
-  · exact List.mem_of_getLast? hP₁
 
 end Consensus.Goldilocks.FG
 

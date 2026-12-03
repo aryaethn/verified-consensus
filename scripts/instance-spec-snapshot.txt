@@ -3302,8 +3302,8 @@ def Consensus.Goldilocks.FG.FGBlock.slot : {n : Nat} → Consensus.Goldilocks.FG
   #1211002972/1953135999
 induct Consensus.Goldilocks.FG.FGParams : Type
   #3931117990/-
-def Consensus.Goldilocks.FG.FGParams.KW : Nat := 2
-  #421340980/3825659865
+def Consensus.Goldilocks.FG.FGParams.KW : Nat := 1
+  #421340980/3973288277
 def Consensus.Goldilocks.FG.FGParams._sizeOf_1 #3294604137/3821118478
 def Consensus.Goldilocks.FG.FGParams._sizeOf_inst #2323644646/1268788843
 def Consensus.Goldilocks.FG.FGParams.bestFinal : (gp : Consensus.Goldilocks.FG.FGParams) → Consensus.Goldilocks.FG.ChainState gp.n → Option.{0} (Prod.{0, 0} Nat Nat) := fun gp σ => List.foldl.{0, 0} (fun acc p => ite.{1} (LE.le.{0} gp.q (Finset.card.{0} (σ.fin (Prod.fst.{0, 0} p)))) (Consensus.Goldilocks.FG.FGParams.bestFinal.match_1.{1} (fun acc => Option.{0} (Prod.{0, 0} Nat Nat)) acc (fun _ => Option.some.{0} p) fun r => ite.{1} (LT.lt.{0} (Prod.fst.{0, 0} r) (Prod.fst.{0, 0} p)) (Option.some.{0} p) (Option.some.{0} r)) acc) Option.none.{0} σ.pending
