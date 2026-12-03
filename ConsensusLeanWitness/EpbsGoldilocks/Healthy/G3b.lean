@@ -254,7 +254,8 @@ theorem g3_bundle : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSystem epH VH).Excu
       exact ⟨a, by rw [has, hsl], by rw [of_decide_eq_true hat], Fin.ext hasig, hd⟩
     · rw [Finset.mem_singleton] at hk; subst hk
       obtain ⟨a, has, hasig, hat, hd⟩ :=
-        vote_disclosed hkOk (esH_at (z := 3) (by decide) hk2) (simW_at (by decide) hk2.le) hv1
+        vote_disclosed hkOk (esH_at (hz := 18) (z := 3) (by decide) hk2)
+          (simW_at (hz := 18) (by decide) hk2.le) hv1
       exact ⟨a, by rw [has, hsl], by rw [of_decide_eq_true hat], Fin.ext hasig, hd⟩
   -- held exact signers at the cutoff
   · rw [card_sel (fun _ h => by cases h), hcut]

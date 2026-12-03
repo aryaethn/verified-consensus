@@ -10,6 +10,8 @@ own candidate whose carried objects it has seen. `S0`: the initial symbolic stat
 
 namespace Consensus.EpbsGoldilocks.Healthy
 
+variable {hz : Nat}
+
 open Goldilocks Model
 
 variable {es : List (Event VH PH.Object)}
@@ -18,20 +20,21 @@ theorem dutyStep_eq {v : VH} {S S' : Sym} {rc rc' : List (Family.ReleaseCheck N)
     {E : List PH.Object} {d : PH.Duty} {cands : List (Family.Candidate N)}
     (hsel : baseH.ownKey v ∈ baseH.sel (PH.role d))
     (hact : PH.act (S.loc rc) d = (S'.loc rc', cands)) :
-    (runH es).dutyStep v (S.nd rc E) d =
-      releaseAll PH hashH (baseH.ownKey v) (S'.nd rc' E) ((runH es).signedCandidate v d cands) := by
+    (runH es hz).dutyStep v (S.nd rc E) d =
+      releaseAll PH hashH (baseH.ownKey v) (S'.nd rc' E)
+        ((runH es hz).signedCandidate v d cands) := by
   unfold Run.dutyStep
-  rw [ite_eq_left (show (runH es).ownKey v ∈ (runH es).sel (PH.role d) from hsel)]
+  rw [ite_eq_left (show (runH es hz).ownKey v ∈ (runH es hz).sel (PH.role d) from hsel)]
   change releaseAll PH hashH (baseH.ownKey v) ⟨(PH.act (S.loc rc) d).1, E⟩
-    ((runH es).signedCandidate v d (PH.act (S.loc rc) d).2) = _
+    ((runH es hz).signedCandidate v d (PH.act (S.loc rc) d).2) = _
   rw [hact]
   rfl
 
 theorem dutyStep_skip {v : VH} {S : Sym} {rc : List (Family.ReleaseCheck N)}
     {E : List PH.Object} {d : PH.Duty} (hsel : baseH.ownKey v ∉ baseH.sel (PH.role d)) :
-    (runH es).dutyStep v (S.nd rc E) d = (S.nd rc E, []) := by
+    (runH es hz).dutyStep v (S.nd rc E) d = (S.nd rc E, []) := by
   unfold Run.dutyStep
-  exact ite_eq_right (show (runH es).ownKey v ∉ (runH es).sel (PH.role d) from hsel)
+  exact ite_eq_right (show (runH es hz).ownKey v ∉ (runH es hz).sel (PH.role d) from hsel)
 
 theorem releaseAll_nil (k : Key pubH) (nd : Model.Node PH) : 
     releaseAll PH hashH k nd [] = (nd, []) :=
@@ -60,10 +63,10 @@ theorem releaseAll_cons {k : Key pubH} {S S' : Sym} {rc rc' : List (Family.Relea
 theorem signedCandidate_eq {v : VH} {d : PH.Duty} (hsel : baseH.ownKey v ∈ baseH.sel (PH.role d))
     (cands : List (Model.Msg PH.Item PH.Body × List PH.Object))
     (hc : ∀ c ∈ cands, baseH.ownKey v ∈ baseH.sel (PH.candidateRole d c.1)) :
-    (runH es).signedCandidate v d cands =
+    (runH es hz).signedCandidate v d cands =
       cands.map fun c => .mk (.signed (baseH.ownKey v) (PH.candidateRole d c.1)) c.1 c.2 := by
   unfold Run.signedCandidate
-  rw [ite_eq_left (show (runH es).ownKey v ∈ (runH es).sel (PH.role d) from hsel)]
+  rw [ite_eq_left (show (runH es hz).ownKey v ∈ (runH es hz).sel (PH.role d) from hsel)]
   induction cands with
   | nil => rfl
   | cons c cs ih =>
@@ -118,7 +121,7 @@ theorem S0_ok (v : VH) : (S0 v).Ok where
     rw [List.mem_singleton] at hB; subst hB
     exact iff_of_true (Or.inl le_rfl) List.mem_cons_self
 
-theorem initWorld_eq (v : VH) : (runH es).initWorld v = (S0 v).nd [] [] := rfl
+theorem initWorld_eq (v : VH) : (runH es hz).initWorld v = (S0 v).nd [] [] := rfl
 
 end Consensus.EpbsGoldilocks.Healthy
 

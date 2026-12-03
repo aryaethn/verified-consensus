@@ -39,6 +39,15 @@ instance (parts : List Obj) (m : Message N) : Decidable (backedC parts m) := by
 theorem backed_iff (parts : List Obj) (m : Message N) : Family.backed parts m ↔ backedC parts m :=
   Iff.rfl
 
+/-- `backedC` on the parts of `o`, by structural recursion (`anyPart`). -/
+def backedO (o : Obj) (m : Message N) : Bool :=
+  anyPart (fun x => decide (x.msg = .data (.ac m) ∧ Wire.authentic x m)) o
+
+theorem backedO_iff (o : Obj) (m : Message N) : backedO o m = true ↔ backedC o.parts m := by
+  unfold backedO backedC
+  rw [anyPart_iff]
+  simp only [decide_eq_true_eq]
+
 /-- The declaration a proposal of slot `s` carries, screened against its carried parts. -/
 def screenC {α : Type} [DecidableEq α] (s : Nat) (keep : Ballot N α → Prop) [DecidablePred keep]
     (d : Declaration N α) : Declaration N α :=
@@ -85,12 +94,12 @@ theorem S1_eq (S : Sym) (o : Obj) (i : Wire.Item N) (s d : Nat) (k : Fin N) :
 /-- `certsK`, computable. -/
 def certsC (o : Obj) (i : Wire.Item N) (root : Nat) : List (Nat × PaymentEvidence N) :=
   i.header.paymentEvidence.filterMap fun e => some (root,
-    ({e with votes := e.votes.filter fun w => decide (backedC o.parts (.head w))} :
+    ({e with votes := e.votes.filter fun w => backedO o (.head w)} :
       PaymentEvidence N))
 
 theorem certsK_eq (o : Obj) (i : Wire.Item N) (root : Nat) : certsK o i root = certsC o i root := by
   unfold certsK certsC
-  simp [backed_iff]
+  simp [backed_iff, ← backedO_iff]
 
 /-- Admission of a new block from item `i` (digest `d`, signer `k`, slot `s`), signed by `o`,
 with new store `fg'` and frame. -/
