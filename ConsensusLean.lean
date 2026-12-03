@@ -4,6 +4,12 @@ public import ConsensusLean.Examples.Shape.Bft
 public import ConsensusLean.Examples.Shape.Streamlet
 public import ConsensusLean.Examples.Shape.Tendermint
 public import ConsensusLean.Init
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalInput
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix
@@ -13,6 +19,16 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Beacon
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Recovered
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
@@ -949,6 +965,7 @@ public import ConsensusLean.Proofs.Faithful.Main
 public import ConsensusLean.Proofs.RegimesRealizable.Basic
 public import ConsensusLean.Proofs.RegimesRealizable.Growth
 public import ConsensusLean.Proofs.RegimesRealizable.Main
+public import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.BatchMajority
 public import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.Counting
 public import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.CoverCount
 public import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.Optimistic
@@ -994,6 +1011,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Service
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.ViableEntry
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window
 public import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.DrainedAnchorSlot
 public import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.FinPair
@@ -1010,7 +1028,9 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Trees
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Crossing
+public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Delivery
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Entries
+public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.ProposalViability
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Retention
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Run
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Safety
