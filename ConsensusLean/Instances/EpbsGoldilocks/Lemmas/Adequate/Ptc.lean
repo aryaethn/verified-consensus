@@ -294,6 +294,8 @@ private theorem ptc_ingest (L : Local ep p) (o : Wire.Object p.n)
   split
   · exact .of_eq rfl
   split
+  · exact .of_eq rfl
+  split
   next m hm =>
     split
     · exact ptc_onMessage _ m
