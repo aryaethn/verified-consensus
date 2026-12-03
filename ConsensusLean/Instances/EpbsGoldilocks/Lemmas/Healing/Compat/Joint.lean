@@ -138,13 +138,21 @@ theorem emittedAt_lt_length (hv : (epbsSystem ep V).Valid r) {a : HeadVote (Fint
 /-- A ballot above a root names a held block with that root. -/
 theorem exists_of_ballotAbove {ρ : Nat} {a : HeadVote (Fintype.card V)}
     (h : BallotAbove r ρ a) : ∃ R ∈ HonestBlocks r, R.root = ρ := by
-  sorry
+  obtain ⟨R, hR, hRr, -⟩ := ballotAbove_iff.mp h
+  exact ⟨R, hR, hRr⟩
 
 /-- Two roots below one ballot are comparable. -/
 theorem rootsComparable_of_common_ballot (hcoh : Goldilocks.Coherent (HeldBlocks r))
     {ρ₁ ρ₂ : Nat} {a : HeadVote (Fintype.card V)} (h₁ : BallotAbove r ρ₁ a)
     (h₂ : BallotAbove r ρ₂ a) : RootsComparable r ρ₁ ρ₂ := by
-  sorry
+  obtain ⟨R₁, hR₁, hR₁r, T₁, hT₁, hT₁r, h₁⟩ := ballotAbove_iff.mp h₁
+  obtain ⟨R₂, hR₂, hR₂r, T₂, hT₂, hT₂r, h₂⟩ := ballotAbove_iff.mp h₂
+  have hsub := honestBlocks_subset_held (r := r)
+  obtain rfl : T₁ = T₂ := hcoh.1 (hsub hT₁) (hsub hT₂) (hT₁r.trans hT₂r.symm)
+  intro X hX hXr Y hY hYr
+  obtain rfl : R₁ = X := hcoh.1 (hsub hR₁) hX (hR₁r.trans hXr.symm)
+  obtain rfl : R₂ = Y := hcoh.1 (hsub hR₂) hY (hR₂r.trans hYr.symm)
+  exact anc_comparable_of_common hcoh.1 (h₁.mono hsub) (h₂.mono hsub)
 
 /-! ### Honest attestation targets from lock comparability -/
 
@@ -201,6 +209,18 @@ theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
     obtain ⟨c', jc', hjc', hc', hcs', hc'l⟩ := hC l' j' hl'
     exact rootsComparable_of_common_ballot hcoh hc'l
       (ihj jc' (hjc'.trans hj') c' hc' (by omega))
+
+/-- **`FastCarried` from the joint induction**, for every lock floor `σ` at or above `σ₀`. -/
+theorem fastCarried_of_joint (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {σ₀ σ : Nat} (hσ : σ₀ ≤ σ) (hC : CountedBefore r σ₀)
+    (hS : SameSlotComparable r σ₀) (hA : AttSourcedByLock r σ₀ (resetHeight r g))
+    (hK : LockCarryStep r (resetHeight r g) σ₀) : FastCarried r σ := by
+  rw [fastCarried_iff]
+  intro v i hi hvi l hl hf hs b hb hlt
+  obtain ⟨j, hj⟩ := honestBallot_iff.mp hb
+  exact ballotAbove_of_joint hv hnc hD hC hS hA hK l i
+    ⟨hi, v, hvi, hl, hf, hσ.trans hs⟩ b j hj hlt
 
 end Consensus.EpbsGoldilocks
 
