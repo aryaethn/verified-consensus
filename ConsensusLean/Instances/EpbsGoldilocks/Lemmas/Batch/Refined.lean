@@ -146,6 +146,15 @@ theorem headWalk_extends {n : Nat} {Φ : Frame n} (a : Node) (s : Nat)
         (ih _ _ hC.1)
     · exact hs
 
+/-- The lower end of a refined path to a rooted node is rooted. -/
+theorem root_of_extends_left {n : Nat} {Φ : Frame n} {a b : Node}
+    (hb : ∃ B ∈ Φ.tree, B.root = b.root) (h : Extends Φ a b) :
+    ∃ B ∈ Φ.tree, B.root = a.root := by
+  rcases h.cases_head with h | ⟨c, hc, -⟩
+  · exact h ▸ hb
+  · obtain ⟨B, hB, hr, -⟩ := hc
+    exact ⟨B, hB, hr⟩
+
 namespace Confirmation
 
 variable {n : Nat} {Φ : Frame n}
