@@ -11,7 +11,7 @@ import ConsensusLean.Lemmas.Model.SysLog
 
 /-! # ePBS state invariants through local actions and run cuts -/
 
-set_option linter.style.longFile 3300
+set_option linter.style.longFile 3500
 
 public section
 
@@ -164,10 +164,27 @@ private theorem regular_pools (A : State sp.n) (Φ : Frame sp.n) (t : Time) (s :
   · simp only [AC.record]
     split_ifs <;> exact ⟨rfl,rfl⟩
 
-private def PoolBacked {n : Nat} (A : State n) (backed : Message n → Prop) : Prop :=
+/-- Pool provenance: every HEAD and PTC pool entry satisfies `backed` as a message. -/
+def PoolBacked {n : Nat} (A : State n) (backed : Message n → Prop) : Prop :=
   (∀ a ∈ A.heads, backed (.head a.1)) ∧ (∀ a ∈ A.ptc, backed (.ptc a.1))
 
-private theorem PoolBacked.receive {A : State sp.n} {t : Time} {m : Message sp.n}
+/-- A HEAD or PTC ballot signed by `k`; other messages carry no pool ballot. -/
+def OwnSigned {n : Nat} (k : Fin n) : Message n → Prop
+  | .head v => v.signer = k
+  | .ptc v => v.signer = k
+  | _ => True
+
+theorem poolBacked_iff {n : Nat} {A : State n} {backed : Message n → Prop} :
+    PoolBacked A backed ↔ (∀ a ∈ A.heads, backed (.head a.1)) ∧ (∀ a ∈ A.ptc, backed (.ptc a.1)) :=
+  Iff.rfl
+
+@[simp] theorem ownSigned_head {n : Nat} {k : Fin n} {v : HeadVote n} :
+    OwnSigned k (.head v) ↔ v.signer = k := Iff.rfl
+
+@[simp] theorem ownSigned_ptc {n : Nat} {k : Fin n} {v : PtcVote n} :
+    OwnSigned k (.ptc v) ↔ v.signer = k := Iff.rfl
+
+theorem PoolBacked.receive {A : State sp.n} {t : Time} {m : Message sp.n}
     {Q : Message sp.n → Prop} (h : PoolBacked A Q) (hm : Q m) :
     PoolBacked (AC.receive sp A t m) Q := by
   classical
@@ -192,7 +209,7 @@ private theorem PoolBacked.receive {A : State sp.n} {t : Time} {m : Message sp.n
     simp only [AC.receive]
     split <;> exact h
 
-private theorem PoolBacked.tryHead {A : State sp.n} {Φ : Frame sp.n} {t : Time} {k : Fin sp.n}
+theorem PoolBacked.tryHead {A : State sp.n} {Φ : Frame sp.n} {t : Time} {k : Fin sp.n}
     {Q : Message sp.n → Prop} (h : PoolBacked A Q)
     (he : ∀ e ∈ (AC.tryHead sp A Φ t k).2, Q e.msg) :
     PoolBacked (AC.tryHead sp A Φ t k).1 Q := by
@@ -215,7 +232,7 @@ private theorem PoolBacked.tryHead {A : State sp.n} {Φ : Frame sp.n} {t : Time}
         rw [(optimistic_pools sp _ Φ t).1, (optimistic_pools sp _ Φ t).2]
         exact PoolBacked.receive sp h (he _ List.mem_cons_self)
 
-private theorem PoolBacked.tick {A : State sp.n} {Φ : Frame sp.n} {t : Time} {k : Fin sp.n}
+theorem PoolBacked.tick {A : State sp.n} {Φ : Frame sp.n} {t : Time} {k : Fin sp.n}
     {Q : Message sp.n → Prop} (h : PoolBacked A Q)
     (he : ∀ e ∈ (AC.tick sp A Φ t k).2, Q e.msg) : PoolBacked (AC.tick sp A Φ t k).1 Q := by
   classical
@@ -250,6 +267,43 @@ private theorem PoolBacked.tick {A : State sp.n} {Φ : Frame sp.n} {t : Time} {k
           exact PoolBacked.receive sp hr (he _ List.mem_cons_self)
         · exact hr
       · exact h
+
+/-- `tryHead` emits only the node's own HEAD ballot. -/
+theorem tryHead_emits_own (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
+    ∀ e ∈ (AC.tryHead sp A Φ t k).2, OwnSigned k e.msg := by
+  classical
+  intro e he
+  unfold AC.tryHead at he
+  dsimp only at he
+  split at he
+  · cases he
+  split at he
+  · cases he
+  split at he
+  · cases he
+  rw [List.mem_singleton] at he
+  subst he
+  rfl
+
+/-- `tick` emits only the node's own HEAD and PTC ballots. -/
+theorem tick_emits_own (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
+    ∀ e ∈ (AC.tick sp A Φ t k).2, OwnSigned k e.msg := by
+  classical
+  intro e he
+  unfold AC.tick at he
+  dsimp only at he
+  split at he
+  · cases he
+  split at he
+  · exact tryHead_emits_own sp _ Φ t k e he
+  split at he
+  · generalize (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)) = U at he
+    split at he
+    · simp only [List.mem_singleton] at he
+      subst he
+      rfl
+    · cases he
+  · cases he
 
 private theorem tryHead_pools (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
     A.heads ⊆ (AC.tryHead sp A Φ t k).1.heads ∧ A.ptc ⊆ (AC.tryHead sp A Φ t k).1.ptc := by
@@ -2000,37 +2054,28 @@ private theorem SeenEnvelopes.act {L : Local ep p} (h : SeenEnvelopes L) (d : Du
     · rfl
     · split <;> rfl
 
-private def LocallyBacked (L : Local ep p) : Prop :=
-  PoolBacked L.node.ac (fun m => Wire.backed L.seen m ∨
-    ∃ c ∈ L.outbox, c.1 = .data (.ac m))
+/-- Local pool provenance: every pool ballot is the node's own or comes from an authentic
+object it has seen. -/
+def LocallyBacked (L : Local ep p) : Prop :=
+  PoolBacked L.node.ac (fun m => Wire.backed L.seen m ∨ OwnSigned L.key m)
+
+theorem locallyBacked_iff {L : Local ep p} :
+    LocallyBacked L ↔ PoolBacked L.node.ac (fun m => Wire.backed L.seen m ∨ OwnSigned L.key m) :=
+  Iff.rfl
 
 private theorem LocallyBacked.transition {L : Local ep p} (h : LocallyBacked L)
     (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L))))
-    (hstep : ∀ Q : Message p.n → Prop, (∀ m, Wire.backed L.seen m → Q m) → PoolBacked L.node.ac Q →
-      (∀ l, .ac l ∈ r.2 → ∀ e ∈ l.emits, Q e.msg) → PoolBacked r.1.ac Q) :
-    LocallyBacked (Family.transition L r) := by
-  apply hstep
-  · exact fun _ h => Or.inl h
-  · constructor
-    · intro a ha
-      rcases h.1 a ha with h | ⟨c,hc,hm⟩
-      · exact Or.inl h
-      · exact Or.inr ⟨c,List.mem_append_left _ hc,hm⟩
-    · intro a ha
-      rcases h.2 a ha with h | ⟨c,hc,hm⟩
-      · exact Or.inl h
-      · exact Or.inr ⟨c,List.mem_append_left _ hc,hm⟩
-  · intro l hl e he
-    refine Or.inr ⟨(.data (.ac e.msg), L.seen.filter fun o => o.auth ≠ .none),
-      List.mem_append_right _ ?_,rfl⟩
-    exact List.mem_flatMap.mpr ⟨.ac l,hl,List.mem_map_of_mem he⟩
+    (hstep : ∀ Q : Message p.n → Prop, (∀ m, Wire.backed L.seen m → Q m) →
+      (∀ m, OwnSigned L.key m → Q m) → PoolBacked L.node.ac Q → PoolBacked r.1.ac Q) :
+    LocallyBacked (Family.transition L r) :=
+  hstep _ (fun _ h => Or.inl h) (fun _ h => Or.inr h) h
 
 private theorem LocallyBacked.onMessage {L : Local ep p} (h : LocallyBacked L)
     (m : Message p.n)
     (hm : Wire.backed L.seen m ∨ (∃ o, m = .observation o)) :
     LocallyBacked (Family.transition L (Goldilocks.Node.onMessage L.key L.node L.time m)) := by
   apply h.transition
-  intro Q hseen hQ he
+  intro Q hseen hown hQ
   let sp := params L
   let Φ := eraseFrame (Goldilocks.Node.frame L.node)
   let A := AC.receive sp (eraseState L.node.ac) L.time m
@@ -2044,23 +2089,19 @@ private theorem LocallyBacked.onMessage {L : Local ep p} (h : LocallyBacked L)
   · unfold PoolBacked
     rw [(optimistic_pools sp A Φ L.time).1, (optimistic_pools sp A Φ L.time).2]
     exact hr
-  · intro e he'
-    exact he _ List.mem_cons_self e he'
+  · exact fun e he => hown _ (tryHead_emits_own sp _ Φ L.time L.key e he)
 
 private theorem LocallyBacked.onBlock {L : Local ep p} (h : LocallyBacked L) (B : Beacon p.n) :
     LocallyBacked (Family.transition L (Goldilocks.Node.onBlock L.key L.node L.time B)) := by
   classical
   apply h.transition
-  intro Q _ hQ he
-  simp only [Goldilocks.Node.onBlock] at he ⊢
+  intro Q _ hown hQ
+  simp only [Goldilocks.Node.onBlock]
   split
   · exact hQ
-  · rename_i hslot
-    rw [ite_eq_right hslot] at he
-    split
+  · split
     · exact hQ
     · rename_i fg hfg
-      simp only [hfg] at he
       let sp := params L
       let Φ := eraseFrame (Goldilocks.Node.frame {L.node with fg := fg})
       let A := eraseState L.node.ac
@@ -2073,9 +2114,7 @@ private theorem LocallyBacked.onBlock {L : Local ep p} (h : LocallyBacked L) (B 
         rw [(optimistic_pools sp U Φ L.time).1, (optimistic_pools sp U Φ L.time).2]
         dsimp only [U]
         split <;> exact hQ
-      · intro e hem
-        apply he _ (List.mem_cons_of_mem _ List.mem_cons_self) e
-        exact hem
+      · exact fun e he => hown _ (tryHead_emits_own sp _ Φ L.time L.key e he)
 
 private theorem LocallyBacked.seen_cons {L : Local ep p} (h : LocallyBacked L)
     (o : Wire.Object p.n) (xs : List (Wire.Object p.n)) :
@@ -2107,7 +2146,7 @@ private theorem LocallyBacked.ingest {L : Local ep p} (h : LocallyBacked L)
   next =>
     split
     · apply hn.transition
-      exact fun _ _ h _ => h
+      exact fun _ _ _ h => h
     · exact hn
   next => exact hn
   next i hi =>
@@ -2129,11 +2168,7 @@ private theorem LocallyBacked.release {L : Local ep p} (h : LocallyBacked L) :
     LocallyBacked (Family.release L) := by
   classical
   simp only [Family.release]
-  split
-  · exact h
-  · exact ⟨fun e he => (h.1 e he).imp_right fun ⟨c,hc,hm⟩ =>
-      ⟨c,List.mem_append_left _ hc,hm⟩, fun e he => (h.2 e he).imp_right fun ⟨c,hc,hm⟩ =>
-      ⟨c,List.mem_append_left _ hc,hm⟩⟩
+  split <;> exact h
 
 private theorem LocallyBacked.retry {L : Local ep p} (h : LocallyBacked L) (k : Nat) :
     LocallyBacked (Family.retry k L) := by
@@ -2175,8 +2210,8 @@ private theorem LocallyBacked.tick {L : Local ep p} (h : LocallyBacked L) (t : T
     LocallyBacked (Family.transition L (rr.1,[rr.2])) := by
   dsimp only
   apply h.transition
-  intro Q _ hQ he
-  exact PoolBacked.tick (params L) hQ (fun e hem => he _ List.mem_cons_self e hem)
+  intro Q _ hown hQ
+  exact PoolBacked.tick (params L) hQ (fun e hem => hown _ (tick_emits_own _ _ _ _ _ e hem))
 
 private theorem LocallyBacked.act_before_clear {L : Local ep p} (h : LocallyBacked L)
     (d : Duty) (clear : ∀ s, d ≠ .tick s ∧ d ≠ .receive s) (hrel : d ≠ .release) :
@@ -2211,6 +2246,18 @@ private theorem LocallyBacked.receive {L : Local ep p} (h : LocallyBacked L) (t 
   apply List.foldlRecOn (motive := fun U => LocallyBacked U) _ _ h₀
   intro U hu x _
   exact hu.process x.1 x.2
+
+private theorem LocallyBacked.act {L : Local ep p} (h : LocallyBacked L) (d : Duty) :
+    LocallyBacked (Family.act L d).1 := by
+  cases d with
+  | receive t => exact h.receive t
+  | tick t => exact h.tick t
+  | release => exact h.release
+  | _ => exact h.act_before_clear _ (fun _ => ⟨nofun, nofun⟩) nofun
+
+private theorem LocallyBacked.init (k : Fin p.n) (own : Role → Bool) :
+    LocallyBacked (Family.init ep p k own) :=
+  ⟨fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
 
 private theorem CastAppend.onMessage (L : Local ep p) (m : Message p.n)
     (hb : BlockCorrespondence L) :
@@ -2757,6 +2804,54 @@ theorem blockCorrespondence_atCut (v : V) (i : Nat) :
           exact ih.keep rfl ih.erase
       · cases e <;> simp only [Event.node] at hw <;>
         rw [Run.step, Function.update_of_ne (Ne.symm hw)] <;> exact ih
+
+/-- Pool provenance at a reader: every HEAD and PTC ballot in the AC pools of `v` at event
+cut `i` is the reader's own, or comes from an authentic object the reader has seen. -/
+theorem locallyBacked_atCut (v : V) (i : Nat) : LocallyBacked (Reads.atCut r v i) := by
+  change LocallyBacked (r.2.stateBefore i v).st
+  induction i with
+  | zero => exact LocallyBacked.init _ _
+  | succ i ih =>
+    cases he : r.2.events[i]? with
+    | none =>
+      have hlen : r.2.events.length ≤ i := List.getElem?_eq_none_iff.mp he
+      unfold Run.stateBefore at ih ⊢
+      rwa [List.take_of_length_le (hlen.trans (Nat.le_succ i)), ← List.take_of_length_le hlen]
+    | some e =>
+      rw [r.2.stateBefore_succ he]
+      by_cases hw : e.node = v
+      · cases e with
+        | tick w t =>
+          change w = v at hw
+          subst w
+          rw [Run.step, Function.update_self]
+          exact r.2.tick_invariant LocallyBacked _ v t (fun _ d _ h => h.act d)
+            (fun _ o ds _ h => h.recordOwn o ds) ih
+        | deliver w o t =>
+          change w = v at hw
+          subst w
+          rw [Run.step, Function.update_self]
+          exact r.2.deliver_invariant LocallyBacked _ v o t (fun _ d _ h => h.act d)
+            (fun _ x ds _ h => h.recordOwn x ds) ih
+        | restart w t =>
+          change w = v at hw
+          subst w
+          rw [Run.step, Function.update_self]
+          exact ⟨fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
+      · cases e <;> simp only [Event.node] at hw <;>
+        rw [Run.step, Function.update_of_ne (Ne.symm hw)] <;> exact ih
+
+/-- Every HEAD ballot in a reader's pool is its own or authentically seen. -/
+theorem head_pool_backed_atCut (v : V) (i : Nat) {a : HeadVote (Fintype.card V)} {u : Time}
+    (ha : (a,u) ∈ (Reads.atCut r v i).node.ac.heads) :
+    Wire.backed (Reads.atCut r v i).seen (.head a) ∨ a.signer = (Reads.atCut r v i).key :=
+  (locallyBacked_atCut r v i).1 _ ha
+
+/-- Every PTC ballot in a reader's pool is its own or authentically seen. -/
+theorem ptc_pool_backed_atCut (v : V) (i : Nat) {a : PtcVote (Fintype.card V)} {u : Time}
+    (ha : (a,u) ∈ (Reads.atCut r v i).node.ac.ptc) :
+    Wire.backed (Reads.atCut r v i).seen (.ptc a) ∨ a.signer = (Reads.atCut r v i).key :=
+  (locallyBacked_atCut r v i).2 _ ha
 
 private theorem seenEnvelopes_atCut (v : V) (i : Nat) : SeenEnvelopes (Reads.atCut r v i) := by
   change SeenEnvelopes (r.2.stateBefore i v).st
