@@ -119,7 +119,9 @@ declaration of the library, in the closure of its root, uses only `propext`, `Cl
 (axiom-audit; a library with no module but its root has nothing to audit). It prints the build's wall time and peak
 memory. On ethlabs-box it runs itself as `job --heavy --mem 24G eth-consensus-lean witness` (`WITNESS_MEM`,
 `WITNESS_SCOPE` override; `WITNESS_NO_JOB=1` runs it in place) and returns at once: the result is in the job's log and
-in `$RUN_DIR/witness-result`. There is no CI workflow for it: the hosted runners this repository uses
+in `$RUN_DIR/witness-result`. Like `check.sh` it restores unchanged modules from Lake's artifact cache, so a witness
+already built with the same inputs is not re-checked by the kernel; `WITNESS_FRESH=1` turns the cache off for the
+witness build, so its modules missing from the tree's build compile there. There is no CI workflow for it: the hosted runners this repository uses
 (`ubuntu-latest`) have 16 GB. An ePBS landing records the witness result in its landing report, next to `full.yml`,
 once the library holds a witness.
 
