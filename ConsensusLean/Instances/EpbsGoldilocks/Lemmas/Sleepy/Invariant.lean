@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Lemmas.Model.Laws
 
 /-! # The ePBS Sleepy invariant at engine cuts
 
@@ -109,6 +111,59 @@ theorem RunExtends.total (hRoot : Set.InjOn Goldilocks.Block.root (HonestBlocks 
   obtain ⟨_, _, hb⟩ := hb
   exact (extends_total (Φ := ⟨HonestBlocks r, B, ∅⟩) hRoot ha hb).imp
     (fun h => ⟨B, hB, h⟩) (fun h => ⟨B, hB, h⟩)
+
+/-- A read covers a prefix if FG has already finalized past it, or if both local
+inputs to the confirmed read cover it above the frame root. -/
+def ReadCoversAt (r : (epbsSystem ep V).Run) (y : V) (i : Nat) (x : Node) : Prop :=
+  let L := Reads.atCut r y i
+  let Φ := Goldilocks.Node.frame L.node
+  RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
+    (Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
+      Extends Φ x (headReadAtCut r y i))
+
+/-- This is the local half of directional extension: a covered prefix lies below the
+actual refined read. Establishing cover at the later ready cut is a separate obligation. -/
+theorem read_extends_of_cover (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat} {x : Node}
+    (hy : HonestCut r y i) (hx : ReadCoversAt r y i x) :
+    RunExtends r x (confirmedReadAtCut r y i) := by
+  let L := Reads.atCut r y i
+  let Φ := Goldilocks.Node.frame L.node
+  let f : Node := ⟨Φ.F.root, .pending⟩
+  let good := fun z => Extends Φ f z ∧ Extends Φ z L.node.ac.latestConfirmed ∧
+    Extends Φ z (headReadAtCut r y i)
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
+  have ht := Goldilocks.Store.accepted_tree _ _ _ _ hr
+  have hTree : Φ.tree.Finite := ht.1.subset fun _ hb => hb.1
+  have hRoot : Set.InjOn Goldilocks.Block.root Φ.tree :=
+    fun _ hB _ hC hEq => ht.2.1.1 hB.1 hC.1 hEq
+  have hF : Φ.F ∈ Φ.tree := ⟨(Goldilocks.Store.cache_invariants _ _ _ _ hr).1, .refl⟩
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hmono : ∀ k < i, evtTime r k ≤ r.2.cutTime i :=
+    fun k hk => laws.cutTime_mono (k + 1) i hk hy.1
+  have h0 : 0 ≤ r.2.cutTime i := by
+    have h := laws.cutTime_mono 0 i (Nat.zero_le _) hy.1
+    rwa [laws.cutTime_zero] at h
+  have hsub : Φ.tree ⊆ HonestBlocks r :=
+    fun B hB => ⟨y, i, r.2.cutTime i, hy.1, h0, hmono, hy.2, hB.1⟩
+  have liftPath {a b : Node} (h : Extends Φ a b) : RunExtends r a b := by
+    refine ⟨Φ.F, hsub hF, Relation.ReflTransGen.mono ?_ a b h⟩
+    rintro u v ⟨B, hB, hBu, he | ⟨hp, C, hC, hCv, hb⟩⟩
+    · exact ⟨B, hsub hB, hBu, Or.inl he⟩
+    · exact ⟨B, hsub hB, hBu, Or.inr ⟨hp, C, hsub hC, hCv, hb⟩⟩
+  change RunExtends r x ((Confirmation.deepest Φ good).getD f)
+  rcases hx with hx | hx
+  · apply hx.trans
+    apply liftPath
+    cases h : Confirmation.deepest Φ good with
+    | none => exact .refl
+    | some m => exact (Confirmation.deepest_spec h).1.1
+  · have hx : good x := hx
+    obtain ⟨m, hm⟩ := Confirmation.deepest_exists hTree hx
+      (fun _ hz => root_of_extends ⟨Φ.F, hF, rfl⟩ hz.1)
+    rw [hm]
+    apply liftPath
+    exact Confirmation.extends_deepest hTree hRoot hm hx
+      (extends_total hRoot hx.2.1 (Confirmation.deepest_spec hm).1.2.1)
 
 /-- The two consequences of the Sleepy invariant used by the row reductions. -/
 structure SleepyInvariant (r : (epbsSystem ep V).Run) : Prop where
