@@ -578,16 +578,14 @@ private theorem signed_release_of_held_row (hv : (epbsSystem ep V).Valid r) {y i
   · exact findRelease hj (Or.inl ⟨hsend, hrelease⟩) (Model.Obj.Contains.refl o)
 
 open Goldilocks FGProjection.RunCuts in
-/-- A signature above `H+1` proves a crossing on the signed entry's own chain. A
-horizon-honest member of that crossing quorum released an `H+1` share no later than
-the high signing event. No post-reset justification or drain-time rise is assumed. -/
-theorem height_one_sign_of_crossing (hv : (epbsSystem ep V).Valid r)
+private theorem height_one_sign_of_held (hv : (epbsSystem ep V).Valid r)
     (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
     (hcut : resetCut r g ≤ r.2.horizon)
-    {y i att} (hs : SignAt r y i att) (hh : resetHeight r g + 1 < att.h) :
+    {y i B} (hi : i < r.2.events.length)
+    (hB : B ∈ (Reads.atCut r y (i + 1)).node.fg.tree)
+    (hh : resetHeight r g + 1 < ((Reads.atCut r y (i + 1)).node.fg.σ B.root).h) :
     ∃ v j row, r.2.point.HonestAt v (max (resetCut r g) (evtTime r j)) ∧ SignAt r v j row ∧
       row.h = resetHeight r g + 1 ∧ evtTime r j ≤ evtTime r i := by
-  obtain ⟨B, hB, _, hBheight⟩ := signAt_entry_post hs
   let H : Set (Fin (Fintype.card V)) := {k | r.2.point.HonestAt (r.2.key k) r.2.horizon}
   have hncard : Hᶜ.ncard = r.2.point.faultCount r.2.horizon := by
     have he : Hᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
@@ -605,23 +603,34 @@ theorem height_one_sign_of_crossing (hv : (epbsSystem ep V).Valid r)
     change Hᶜ.ncard < (2 * Fintype.card V + 2) / 3
     omega
   obtain ⟨C, hCB, row, hrow, hH, he⟩ := ProtocolBlocks.exists_honest_att_of_lt
-    (reachable_atCut y (i + 1)) hq hB (resetHeight r g + 1) (by omega) (hBheight ▸ hh)
+    (reachable_atCut y (i + 1)) hq hB (resetHeight r g + 1) (by omega) hh
   have hC : C ∈ (Reads.atCut r y (i + 1)).node.fg.tree := by
     by_cases h : C = B
     · exact h.symm ▸ hB
     · exact (Anc.mem hCB h).1
   obtain ⟨j, hj, t, o, hsend, hrel, hmsg⟩ := signed_release_of_held_row hv hC hrow hH
   have hs' := signAt_of_release hsend hrel hmsg
-  have time_eq {k : Nat} {w a} (h : SignAt r w k a) : evtTime r k = evTime r.2 k := by
-    obtain ⟨_, hk, _⟩ := h
+  have time_eq {k : Nat} (hk : k < r.2.events.length) : evtTime r k = evTime r.2 k := by
     rw [evTime_of (List.getElem?_eq_getElem hk)]
     simp only [evtTime, Model.Run.cutTime, List.getElem?_eq_getElem hk]
-  have htime : evtTime r j ≤ evtTime r i := by
-    rw [time_eq hs', time_eq hs]
-    exact evTime_mono r.2 hv hj
-  have hle : evtTime r j ≤ r.2.horizon := (time_eq hs').symm ▸ evTime_le_horizon r.2 hv j
+  have htj := time_eq (hj.trans_lt hi)
+  have htime : evtTime r j ≤ evtTime r i := by rw [htj, time_eq hi]; exact evTime_mono r.2 hv hj
+  have hle : evtTime r j ≤ r.2.horizon := htj.symm ▸ evTime_le_horizon r.2 hv j
   refine ⟨r.2.key row.val, j, row, ?_, hs', he, htime⟩
   exact fun hf => hH (r.2.faultyAt_mono (max_le hcut hle) hf)
+
+/-- A signature above `H+1` proves a crossing on the signed entry's own chain. A
+horizon-honest member of that crossing quorum released an `H+1` share no later than
+the high signing event. No post-reset justification or drain-time rise is assumed. -/
+theorem height_one_sign_of_crossing (hv : (epbsSystem ep V).Valid r)
+    (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
+    (hcut : resetCut r g ≤ r.2.horizon)
+    {y i att} (hs : SignAt r y i att) (hh : resetHeight r g + 1 < att.h) :
+    ∃ v j row, r.2.point.HonestAt v (max (resetCut r g) (evtTime r j)) ∧ SignAt r v j row ∧
+      row.h = resetHeight r g + 1 ∧ evtTime r j ≤ evtTime r i := by
+  obtain ⟨B, hB, _, hBh⟩ := signAt_entry_post hs
+  obtain ⟨_, hi, _⟩ := hs
+  exact height_one_sign_of_held hv hfault hcut hi hB (hBh.symm ▸ hh)
 
 /-- A high signature produces an exact-height reset candidate no later than its own event. -/
 private theorem height_one_sign_of_high (hv : (epbsSystem ep V).Valid r)
@@ -671,6 +680,20 @@ theorem exists_reset_le_of_height_one_sign (hv : (epbsSystem ep V).Valid r) {T :
     (time_le (Nat.find_min' hex' hP) hs).trans ht⟩
   intro v j row hv hj hh
   exact time_le (Nat.find_min' hex' (show P j from ⟨v, row, hv, hj, hh⟩)) hj
+
+/-- Before a bounded reset exists, no node's FG cache can exceed `H+1`. The entry
+attaining the cache maximum carries the crossing, even if nobody signs that entry. -/
+theorem hmax_le_of_no_reset (hv : (epbsSystem ep V).Valid r)
+    (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
+    (hcut : resetCut r g ≤ r.2.horizon) {y i T} (hi : i < r.2.events.length)
+    (ht : evtTime r i ≤ T) (hn : ¬ ∃ a, IsReset r g a ∧ a ≤ T) :
+    (Reads.atCut r y (i+1)).node.fg.hmax ≤ resetHeight r g + 1 := by
+  by_contra! hh
+  obtain ⟨_, _, _, _, _, ⟨B, hB, hBh⟩, _⟩ :=
+    Goldilocks.Store.cache_invariants _ _ _ _ (reachable_atCut (r := r) y (i+1))
+  obtain ⟨v, j, row, hvj, hs, he, hjt⟩ :=
+    height_one_sign_of_held hv hfault hcut hi hB (hBh.symm ▸ hh)
+  exact hn (exists_reset_le_of_height_one_sign hv ⟨v, j, row, hvj, hs, he, hjt.trans ht⟩)
 
 /-- Separate the reset search from its protocol-specific height facts: a bounded high
 signature, crossing provenance, and the snapshot ceiling produce a bounded reset strictly
