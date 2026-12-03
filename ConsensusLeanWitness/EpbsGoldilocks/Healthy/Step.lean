@@ -442,7 +442,7 @@ noncomputable def pendN (x : Nd) (o : PH.Object) : Loc :=
 
 /-- The state after the receive duty of a delivery. -/
 noncomputable def recvN (t : Time) (x : Nd) (o : PH.Object) : Sym × List (Family.ReleaseCheck N) :=
-  pf (noteProposalsS {x.S with relay := [], time := t} o.parts, x.rc) o
+  pf (noteRcS {x.S with relay := [], time := t} (rcPart o), x.rc) o
 
 /-- A delivery of an object carrying no new block. -/
 noncomputable def deliverN (v : VH) (t : Time) (x : Nd) (o : PH.Object) : Nd × List PH.Object :=
@@ -461,7 +461,7 @@ def DeliverOk (v : VH) (t : Time) (x : Nd) (o : PH.Object) : Prop :=
   let a := releaseAllN ⟨{f.1 with outbox := []}, f.2, x.E ++ [o]⟩ objs
   let r := dutyN v a.1 .release
   (Stable {x.S with relay := [], time := t} ∧
-    PfOk (noteProposalsS {x.S with relay := [], time := t} o.parts, x.rc) o) ∧
+    PfOk (noteRcS {x.S with relay := [], time := t} (rcPart o), x.rc) o) ∧
     (∀ c ∈ f.1.outbox, baseH.ownKey v ∈ baseH.sel (PH.candidateRole (.receive t) c.1)) ∧
     ReleaseOk ⟨{f.1 with outbox := []}, f.2, x.E ++ [o]⟩ objs ∧ DutyOk v a.1 .release ∧
     ReleaseOk r.1 (gossipN r.1.S)
@@ -481,10 +481,12 @@ theorem deliver_eq {es : List (Event VH PH.Object)} {v : VH} {t : Time} {x : Nd}
       Good (deliverN v t x o).1 := by
   obtain ⟨⟨hst, hpf⟩, hrole, hrel, hrun, hg⟩ := h
   have hS1 : ({x.S with relay := [], time := t} : Sym).Ok := hx.ok
-  let R := noteProposalsS {x.S with relay := [], time := t} o.parts
+  let R := noteRcS {x.S with relay := [], time := t} (rcPart o)
   obtain ⟨pe, pfo, pinv, -, -⟩ := pf_eq (R, x.rc)
     ⟨hS1, hx.closed, hst⟩ o hpf
-  have hp := process_eq' hS1 x.rc o pfo
+  have e := noteProposalsS_parts {x.S with relay := [], time := t} o
+  have hp := process_eq' hS1 x.rc o (by erw [e]; exact pfo)
+  erw [e] at hp
   erw [pe] at hp
   have hrecv := act_receive (S := x.S) (S' := (recvN t x o).1) x.rc (recvN t x o).2 t o
     (digests (P := PH) hashH o) hp

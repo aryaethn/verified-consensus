@@ -29,7 +29,8 @@ theorem majority_of {b : Blk} {p? : Option (PtcCount N)}
   obtain ⟨p, rfl, hp⟩ := opt_any h
   refine ⟨p, rfl, ?_⟩
   apply (directMajority_iff b p).2
-  exact of_decide_eq_true hp
+  have hp' := of_decide_eq_true hp
+  exact hp'
 
 /-- The facts at B1, unpacked. -/
 theorem b1_facts : ∃ o ∈ (stepE (worldH 3) (.tick v0 4)).2, ∃ x, itemData o = some x ∧
