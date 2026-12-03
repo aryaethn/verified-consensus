@@ -8,6 +8,7 @@ public import ConsensusLeanTest.EpbsGoldilocks.FiniteModel
 public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.CacWindow
 public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.DrainedReads
 public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.FGWithhold
+public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.G3Split
 public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.StaleLock
 public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.StatusSplit
 public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.WithholdPrefix
