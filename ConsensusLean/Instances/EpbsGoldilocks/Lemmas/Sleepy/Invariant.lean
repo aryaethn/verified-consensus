@@ -217,6 +217,52 @@ theorem PrefixKernel.eventSafety_at_horizon (h : PrefixKernel r r.2.horizon)
   h.eventSafety hv hi ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
     |>.cutTime_le_horizon i hi) hx hz
 
+private def frozenTree (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
+    (s : Nat) : Set (Beacon sp.n) :=
+  {B ∈ Φ.tree | A.targetStamp ⟨B.root, .pending⟩ <
+    Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp s) ∨ ∃ C ∈ Φ.tree, C.slot = s ∧ Φ.Anc B C}
+
+/-- Full-tree viability does not identify a viable descendant retained by the freeze filter. -/
+private def FrozenViableWitnessObligation {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (s : Nat) (B : Beacon sp.n) : Prop :=
+  B ∈ Φ.viableTree Φ.tree →
+    B ∈ frozenTree sp A Φ s ∧ ∃ W ∈ frozenTree sp A Φ s, W ∈ Φ.viableHeads ∧ Φ.Anc B W
+
+private theorem FrozenViableWitnessObligation.viable {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {s : Nat} {B : Beacon sp.n} (h : FrozenViableWitnessObligation A Φ s B)
+    (hB : B ∈ Φ.viableTree Φ.tree) : B ∈ Φ.viableTree (frozenTree sp A Φ s) :=
+  ⟨(h hB).1, hB.2.1, (h hB).2⟩
+
+/-- A held current-slot descendant of an actual viable witness bypasses the stamp test
+for both the witness and every required ancestor below it. -/
+private theorem FrozenViableWitnessObligation.of_current_descendant
+    {sp : Goldilocks.AC.ACParams} {A : State sp.n} {Φ : Frame sp.n} {s : Nat}
+    {B W C : Beacon sp.n} (hW : W ∈ Φ.tree) (hV : W ∈ Φ.viableHeads) (hBW : Φ.Anc B W)
+    (hC : C ∈ Φ.tree) (hCs : C.slot = s) (hWC : Φ.Anc W C) :
+    FrozenViableWitnessObligation A Φ s B := by
+  intro hB
+  exact ⟨⟨hB.1, Or.inr ⟨C, hC, hCs, hBW.trans hWC⟩⟩,
+    W, ⟨hW, Or.inr ⟨C, hC, hCs, hWC⟩⟩, hV, hBW⟩
+
+/-- Receipt premise for a fresh FULL edge without a current binding waiver.
+All three stamps are checked in the walk input, not at a later end cut. -/
+private def FreshFullReceiptObligation {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (B : Beacon sp.n) : Prop :=
+  let d := Goldilocks.AC.freeze sp (B.slot + 1)
+  (∃ u < d, (B, u) ∈ A.blocks) ∧
+    (∃ P e, (P, e) ∈ A.envelopes ∧ P.Binds B id ∧ e < d) ∧
+    (∃ o < d, (payloadId B, o) ∈ A.observations)
+
+private theorem FreshFullReceiptObligation.ready {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {B : Beacon sp.n} (hB : B ∈ Φ.tree)
+    (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) (h : FreshFullReceiptObligation A B) :
+    AC.freshFullReady sp A Φ (B.slot + 1) ⟨B.root, .full⟩ := by
+  intro C hC _ he
+  have hcb : C = B := hRoot hC hB (congrArg Node.root he.symm)
+  subst C
+  obtain ⟨⟨u, hu, hb⟩, ⟨P, e, hp, hbind, hearly⟩, o, ho, hob⟩ := h
+  exact Or.inr ⟨⟨(B, u), hb, rfl, hu⟩, (P, e), hp, hbind, hearly, (payloadId B, o), hob, rfl, ho⟩
+
 /-- A read covers a prefix if FG has already finalized past it, or if both local
 inputs to the confirmed read cover it above the frame root. -/
 def ReadCoversAt (r : (epbsSystem ep V).Run) (y : V) (i : Nat) (x : Node) : Prop :=
