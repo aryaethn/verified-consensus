@@ -102,7 +102,6 @@ theorem anc_status {y : Node} (st : Status) (h : Extends Φ y ⟨1, st⟩) :
   all_goals first
     | exact Or.inr (Or.inl rfl) | exact Or.inr (Or.inr (Or.inl rfl))
     | exact Or.inr (Or.inr (Or.inr rfl))
-    | (rcases hb with rfl | rfl | rfl | rfl <;> simp_all)
 
 theorem common_anc {y : Node} (hF : Extends Φ y bF) (hE : Extends Φ y bE) : Extends Φ y bP := by
   rcases anc_status .full hF with h | h | h | h
@@ -125,7 +124,6 @@ theorem anc_bP {y : Node} (h : Extends Φ y bP) : y = bP ∨ y = gE ∨ y = gP :
       ⟨hr, hs, rfl⟩
   all_goals first
     | exact Or.inr (Or.inl rfl) | exact Or.inr (Or.inr rfl) | exact Or.inl rfl
-    | (rcases hb with rfl | rfl | rfl <;> simp_all)
 
 theorem not_ext_status (st : Status) (hst : st ≠ .pending) : ¬Extends Φ ⟨1, st⟩ bP := by
   intro h
@@ -135,7 +133,8 @@ theorem score_zero (st : Status) (hst : st ≠ .pending) :
     V1.score (Extends Φ ⟨1, st⟩) true = 0 := by
   classical
   have h := not_ext_status st hst
-  simp [Declaration.score, Declaration.participants, V1, h] <;> decide
+  simp [Declaration.score, Declaration.participants, V1, h]
+  decide
 
 open Classical in
 theorem fresh_status (dom : Node → Prop) (signed : Envelope N → Prop) (p : PtcCount N)
