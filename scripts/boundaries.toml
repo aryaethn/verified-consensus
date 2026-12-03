@@ -1514,6 +1514,8 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "Consens
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety",

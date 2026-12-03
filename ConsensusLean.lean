@@ -37,6 +37,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progre
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness
@@ -61,6 +63,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.HealthyLive
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Laws
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Nested
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGReuse.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability.Main
