@@ -241,43 +241,6 @@ theorem ingestLog_other {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {or
       | (rename_i a hm'; rw [hm] at hm'; cases hm')
       | (rename_i hm'; rw [hm] at hm'; cases hm')
 
-/-- The projected replay log of `ingest` of an object that is not an item is the kit's. -/
-theorem ingestLog_kit {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {o : Obj}
-    (hi : IngestOk S o) (hni : ∀ i, o.msg ≠ .item i) (ds : List (Wire.Item N × Nat))
-    (hd : DigestsOk ds o) (orig : Origin N) :
-    (CallLog.ingestLog (S.loc rc) o ds orig).2.map proj = ingestNL (ownProp orig) S o := by
-  have hmd : ¬ Family.missingDependency (S.loc rc) o := by
-    rintro ⟨i, hi', -⟩; exact hni i hi'
-  unfold ingestNL
-  by_cases hs : o ∈ S.seen
-  · rw [ite_eq_left hs, ingestLog_none (Or.inl hs)]; rfl
-  rw [ite_eq_right hs]
-  by_cases hf : futC S o
-  · rw [ite_eq_left hf, ingestLog_none (Or.inr (Or.inl ((futureSlot_iff S rc o).2 hf)))]; rfl
-  rw [ite_eq_right hf]
-  have hf' : ¬ Family.futureSlot (S.loc rc) o := fun h => hf ((futureSlot_iff S rc o).1 h)
-  have hs' : o ∉ (S.loc rc).seen := hs
-  have hstate := ingest_eq hS rc hi ds hd
-  rw [← CallLog.ingestLog_state _ _ _ orig] at hstate
-  split
-  · rename_i m hm
-    by_cases ha : Wire.authentic o m
-    · rw [ite_eq_left ha]
-      rw [ingestLog_ac hs' hf' hmd hm ha] at hstate ⊢
-      unfold Goldilocks.Node.onMessage Goldilocks.Node.acCall at hstate ⊢
-      dsimp only at hstate ⊢
-      simp only [CallLog.entries, List.map_cons, List.map_nil, proj]
-      have hac : (ingestN S o).ac = ((ingestN S o).loc rc).node.ac := rfl
-      have hout : outMsgs S (ingestN S o) = outMsgsL (S.loc rc) ((ingestN S o).loc rc) := rfl
-      rw [hac, hout, ← hstate, outMsgsL_ac (S.loc rc) (seenUpd (S.loc rc) o) rfl]
-      rfl
-    · rw [ite_eq_right ha, ingestLog_other hs' hf' hmd (Or.inl ⟨m, hm, ha⟩)]; rfl
-  · rename_i a hm
-    exact ingestLog_fg hs' hf' hmd hm
-  · rename_i hm
-    rw [ingestLog_other hs' hf' hmd (Or.inr hm)]; rfl
-  · rename_i i hm; exact absurd hm (hni i)
-
 /-- `on_block` of a block the FG accepts, in a slot not after the current one. -/
 theorem onBlock_some {self : Fin N} {st : NodeState acH} {t : Time} {B : Blk} {F : StoreH}
     {T : Time} {fg' : StoreH} (hst : st.fg = F) (ht : t = T)
@@ -369,6 +332,64 @@ theorem ingestLog_item {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {ori
   · rename_i hx
     exact (hx k s d ha (@hl (@instBEqOfDecidableEq _ (fun a b => Classical.propDecidable
         (a = b))) _)).elim
+
+open Classical in
+/-- The projected replay log of `ingest` is the kit's. -/
+theorem ingestLog_kit {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {o : Obj}
+    (hi : IngestOk S o) (ds : List (Wire.Item N × Nat))
+    (hd : DigestsOk ds o) (orig : Origin N) :
+    (CallLog.ingestLog (S.loc rc) o ds orig).2.map proj = ingestNL (ownProp orig) S o := by
+  unfold ingestNL
+  by_cases hs : o ∈ S.seen
+  · rw [ite_eq_left hs, ingestLog_none (Or.inl hs)]; rfl
+  rw [ite_eq_right hs]
+  by_cases hf : futC S o
+  · rw [ite_eq_left hf, ingestLog_none (Or.inr (Or.inl ((futureSlot_iff S rc o).2 hf)))]; rfl
+  rw [ite_eq_right hf]
+  have hf' : ¬ Family.futureSlot (S.loc rc) o := fun h => hf ((futureSlot_iff S rc o).1 h)
+  have hs' : o ∉ (S.loc rc).seen := hs
+  have hstate := ingest_eq hS rc hi ds hd
+  split
+  · rename_i m hm
+    have hmd : ¬ Family.missingDependency (S.loc rc) o := by
+      rintro ⟨i, hi', -⟩; rw [hm] at hi'; cases hi'
+    by_cases ha : Wire.authentic o m
+    · rw [ite_eq_left ha]
+      rw [← CallLog.ingestLog_state _ _ _ orig] at hstate
+      rw [ingestLog_ac hs' hf' hmd hm ha] at hstate ⊢
+      unfold Goldilocks.Node.onMessage Goldilocks.Node.acCall at hstate ⊢
+      dsimp only at hstate ⊢
+      simp only [CallLog.entries, List.map_cons, List.map_nil, proj]
+      have hac : (ingestN S o).ac = ((ingestN S o).loc rc).node.ac := rfl
+      have hout : outMsgs S (ingestN S o) = outMsgsL (S.loc rc) ((ingestN S o).loc rc) := rfl
+      rw [hac, hout, ← hstate, outMsgsL_ac (S.loc rc) (seenUpd (S.loc rc) o) rfl]
+      rfl
+    · rw [ite_eq_right ha, ingestLog_other hs' hf' hmd (Or.inl ⟨m, hm, ha⟩)]; rfl
+  · rename_i a hm
+    exact ingestLog_fg hs' hf' (by rintro ⟨i, hi', -⟩; rw [hm] at hi'; cases hi') hm
+  · rename_i hm
+    rw [ingestLog_other hs' hf' (by rintro ⟨i, hi', -⟩; rw [hm] at hi'; cases hi') (Or.inr hm)]
+    rfl
+  · rename_i i hm
+    have hok : ItemOk S o := by
+      rcases hi with h | ⟨-, h | h⟩
+      · exact absurd h hs
+      · rw [hm] at h; cases h
+      · exact h
+    obtain ⟨⟨i', k, s⟩, hx, σ, hσ, hA⟩ := (itemOk_iff S o).1 hok
+    rw [Option.mem_def] at hx
+    rw [hx]
+    have ha : o.auth = .signed k (.proposer s) ∧ i' = i := by
+      cases hau : o.auth with
+      | none => simp [itemData, hm, hau] at hx
+      | signed k' r =>
+        cases r <;> simp [itemData, hm, hau] at hx
+        obtain ⟨rfl, rfl, rfl⟩ := hx
+        exact ⟨rfl, rfl⟩
+    obtain ⟨ha, rfl⟩ := ha
+    rw [ingestLog_item hs' hf' (hA.notMissing hS rc hm) hm ha (hd i' hm) (hA.cond hS) hA.slot
+      (hA.onBlock hS hσ), CallLog.ingestLog_state, hstate]
+    rfl
 
 end Consensus.EpbsGoldilocks.Healthy
 
