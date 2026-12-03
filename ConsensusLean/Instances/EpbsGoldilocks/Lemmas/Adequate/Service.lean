@@ -161,17 +161,22 @@ private theorem new_sample_ingest {p : Public} (L : Family.Local ep p) (o : Wire
     split
     next k slot digest hk hd =>
       split
-      · have go (U : Family.Local ep p) (hU : SampleSource L U o) (b : Prop) [Decidable b]
-            (certs : List (Nat × PaymentEvidence p.n)) (reservations : List (Bid p.n × Nat)) :
-            SampleSource L (if b then {U with certificates := certs, reservations} else U) o := by
-          split <;> exact hU
-        apply go
-        intro x h
-        refine Or.inl ?_
-        generalize hU : ({ L with seen := _, relay := _, node := _ } : Family.Local ep p) = U at h
-        have he := samples_block_eq U (i.beacon ep.genesisRoot digest k)
-        rw [← hU] at he h
-        exact he ▸ h
+      · let B := i.beacon ep.genesisRoot digest k
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = slot
+        let decl := Function.update L.node.ac.declarations B.root
+          ⟨held, i.header.heads.support ∩ held⟩
+        let U : Family.Local ep p := {L with
+          seen := o :: L.seen
+          relay := if o.auth = .none then L.relay else o :: L.relay,
+          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        let W := Family.transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        have hw : W.node.ac.observations = L.node.ac.observations := samples_block_eq U B
+        change SampleSource L (if W.node.fg.blocks B.root = some B then _ else W) o
+        by_cases hb : W.node.fg.blocks B.root = some B
+        · rw [ite_eq_left hb]
+          exact fun _ h => Or.inl (hw ▸ h)
+        · rw [ite_eq_right hb]
+          exact fun _ h => Or.inl (hw ▸ h)
       · exact fun _ h => Or.inl h
     next => exact fun _ h => Or.inl h
 
@@ -374,7 +379,9 @@ private theorem new_envelope_process {p : Public} {L : Family.Local ep p}
         · exact Or.inl hold
         · exact Or.inr ⟨x, List.mem_cons_self .., new_envelope_ingest U x ds ho' hold⟩
       · exact Or.inr ⟨y, List.mem_cons_of_mem _ hy, hm, ha⟩
-  obtain ⟨x, hx, hm, ha⟩ := (go o.parts.reverse L hp h).resolve_left hn
+  let R := Family.noteProposals L o.parts ds
+  have hr : PendingItems R := hp
+  obtain ⟨x, hx, hm, ha⟩ := (go o.parts.reverse R hr h).resolve_left hn
   exact ⟨x, List.mem_reverse.mp hx, hm, ha⟩
 
 private theorem new_envelope_receive {p : Public} (L : Family.Local ep p) (u : Time)
@@ -397,7 +404,8 @@ private theorem new_envelope_receive {p : Public} (L : Family.Local ep p) (u : T
     | cons e xs ih =>
       have hp : PendingItems (f U e) := by
         unfold f Family.process
-        apply List.foldlRecOn (motive := PendingItems) _ _ hU
+        have hr : PendingItems (Family.noteProposals U e.1.parts e.2) := hU
+        apply List.foldlRecOn (motive := PendingItems) _ _ hr
         intro W hW x _
         let R := Family.release (Family.ingest W x e.2)
         exact fun y hy => (hW.ingest x e.2).release y (pending_retry R _ hy)
@@ -416,9 +424,11 @@ private theorem new_envelope_recordOwn {p : Public} (L : Family.Local ep p)
     (hn : (P, t) ∉ L.node.ac.envelopes) :
     o.msg = .data (.ac (.envelope P)) ∧ Wire.authentic o (.envelope P) := by
   classical
-  let U := Family.release (Family.ingest L o ds)
+  let L' := Family.noteProposals L [o] ds
+  let U := Family.release (Family.ingest L' o ds)
   let R := Family.retry U.pending.length U
-  have hU : PendingItems U := (hp.ingest o ds).release
+  have hp' : PendingItems L' := hp
+  have hU : PendingItems U := (hp'.ingest o ds).release
   have hR : PendingItems R := fun e he => hU e (pending_retry U _ he)
   have hsub : (Family.recordOwn L o ds).node.ac.envelopes ⊆ R.node.ac.envelopes := by
     simp only [Family.recordOwn]
@@ -447,18 +457,19 @@ private theorem new_envelope_recordOwn {p : Public} (L : Family.Local ep p)
         · rw [ite_eq_right hg]
       | fg _ => exact List.Subset.refl _
       | forwarded => exact List.Subset.refl _
-  have hsame : U.node.ac.envelopes = (Family.ingest L o ds).node.ac.envelopes := by
+  have hsame : U.node.ac.envelopes = (Family.ingest L' o ds).node.ac.envelopes := by
     simp only [U, Family.release]
     split <;> rfl
-  exact new_envelope_ingest L o ds (hsame ▸ hU.retry_envelopes _ (hsub h)) hn
+  exact new_envelope_ingest L' o ds (hsame ▸ hU.retry_envelopes _ (hsub h)) hn
 
 private theorem pending_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     (Family.recordOwn L o ds).pending ⊆ L.pending ++ [(o,ds)] := by
   classical
-  let U := Family.release (Family.ingest L o ds)
+  let L' := Family.noteProposals L [o] ds
+  let U := Family.release (Family.ingest L' o ds)
   let R := Family.retry U.pending.length U
   have hR : R.pending ⊆ L.pending ++ [(o,ds)] := fun e he =>
-    pending_ingest L o ds (pending_release _ ▸ pending_retry U _ he)
+    pending_ingest L' o ds (pending_release _ ▸ pending_retry U _ he)
   simp only [Family.recordOwn]
   cases o.msg with
   | item _ => exact hR
@@ -574,9 +585,9 @@ private theorem recordOwn_inbox {p : Public} (L : Family.Local ep p) (o : Wire.O
   · split
     · rw [retry_inbox]
       change (Family.retry _ _).inbox = _
-      rw [retry_inbox, release_inbox, ingest_inbox]
-    · rw [retry_inbox, release_inbox, ingest_inbox]
-  · rw [retry_inbox, release_inbox, ingest_inbox]
+      rw [retry_inbox, release_inbox, ingest_inbox]; rfl
+    · rw [retry_inbox, release_inbox, ingest_inbox]; rfl
+  · rw [retry_inbox, release_inbox, ingest_inbox]; rfl
 
 private theorem act_inbox {p : Public} (L : Family.Local ep p) (d : Duty) :
     (Family.act L d).1.inbox ⊆ L.inbox := by
@@ -588,7 +599,8 @@ private theorem act_inbox {p : Public} (L : Family.Local ep p) (d : Duty) :
       apply List.foldlRecOn (motive := fun U : Family.Local ep p => U.inbox = []) _ _ rfl
       intro U hU e _
       unfold f Family.process
-      apply List.foldlRecOn (motive := fun U : Family.Local ep p => U.inbox = []) _ _ hU
+      have hr : (Family.noteProposals U e.1.parts e.2).inbox = [] := hU
+      apply List.foldlRecOn (motive := fun U : Family.Local ep p => U.inbox = []) _ _ hr
       intro W hW x _
       rwa [retry_inbox, release_inbox, ingest_inbox]
     change (L.inbox.foldl f {L with time := t, inbox := []}).inbox ⊆ L.inbox
@@ -635,7 +647,8 @@ private theorem sound_process {p : Public} (L : Family.Local ep p) (o : Wire.Obj
         let R := xs.foldl (fun u x => let W := Family.release (Family.ingest u x ds)
           Family.retry W.pending.length W) U
         PendingItems R ∧ SamplesSound Q R ∧ ∀ e ∈ R.pending, ObjectSound (p := p) Q L.time e.1 by
-    exact h _ (fun x hx => List.mem_reverse.mp hx) L rfl hp hs hparts
+    exact h _ (fun x hx => List.mem_reverse.mp hx) (Family.noteProposals L o.parts ds)
+      rfl hp hs hparts
   intro xs
   induction xs with
   | nil => exact fun _ _ _ hp hs hparts => ⟨hp, hs, hparts⟩
@@ -662,11 +675,10 @@ private theorem sound_process {p : Public} (L : Family.Local ep p) (o : Wire.Obj
 private theorem process_time {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     (Family.process L o ds).time = L.time := by
   unfold Family.process
-  generalize o.parts.reverse = xs
-  induction xs generalizing L with
-  | nil => rfl
-  | cons x xs ih =>
-    rw [List.foldl_cons, ih, retry_time, release_time, ingest_time]
+  have hr : (Family.noteProposals L o.parts ds).time = L.time := rfl
+  refine List.foldlRecOn (motive := fun (U : Family.Local ep p) => U.time = L.time) _ _ hr ?_
+  intro U hu x _
+  rwa [retry_time, release_time, ingest_time]
 
 private theorem samples_retry {p : Public} (k : Nat) (L : Family.Local ep p) :
     L.node.ac.observations ⊆ (Family.retry k L).node.ac.observations := by
@@ -763,10 +775,10 @@ private theorem SeenSamples.retry {p : Public} {L : Family.Local ep p} (h : Seen
 private theorem SeenSamples.process {p : Public} {L : Family.Local ep p} (h : SeenSamples L)
     (o : Wire.Object p.n) (ds) : SeenSamples (Family.process L o ds) := by
   unfold Family.process
-  generalize o.parts.reverse = xs
-  induction xs generalizing L with
-  | nil => exact h
-  | cons x xs ih => exact ih ((h.ingest x ds).release.retry _)
+  have hr : SeenSamples (Family.noteProposals L o.parts ds) := h
+  refine List.foldlRecOn (motive := SeenSamples) _ _ hr ?_
+  intro U hu x _
+  exact (hu.ingest x ds).release.retry _
 
 private theorem samples_ingest_release {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n)
     (ds) : L.node.ac.observations ⊆
@@ -782,7 +794,9 @@ private theorem SeenSamples.process_mem {p : Public} {L : Family.Local ep p} (h 
   let f := fun (U : Family.Local ep p) (x : Wire.Object p.n) =>
     let W := Family.release (Family.ingest U x ds)
     Family.retry W.pending.length W
-  change ∃ u, (b,u) ∈ (o.parts.reverse.foldl f L).node.ac.observations
+  let R := Family.noteProposals L o.parts ds
+  have hr : SeenSamples R := h
+  change ∃ u, (b,u) ∈ (o.parts.reverse.foldl f R).node.ac.observations
   have mono (xs : List (Wire.Object p.n)) (U : Family.Local ep p) :
       U.node.ac.observations ⊆ (xs.foldl f U).node.ac.observations := by
     induction xs generalizing U with
@@ -792,33 +806,39 @@ private theorem SeenSamples.process_mem {p : Public} {L : Family.Local ep p} (h 
       exact List.Subset.trans (samples_ingest_release U x ds)
         (List.Subset.trans (samples_retry Z.pending.length Z) (ih (f U x)))
   have hb' : observationObject b ∈ o.parts.reverse := List.mem_reverse.mpr hb
-  generalize o.parts.reverse = xs at hb' ⊢
-  induction xs generalizing L with
-  | nil => cases hb'
+  suffices go : ∀ (xs : List (Wire.Object p.n)) (U : Family.Local ep p),
+      SeenSamples U → observationObject b ∈ xs →
+      ∃ u, (b,u) ∈ (xs.foldl f U).node.ac.observations from go _ R hr hb'
+  intro xs
+  induction xs with
+  | nil => intro U _ hb'; cases hb'
   | cons x xs ih =>
+    intro U hU hb'
     rcases List.mem_cons.mp hb' with rfl | hb'
-    · obtain ⟨u, hu⟩ := h.admit b ds
-      let Z := Family.ingest L (observationObject b) ds
+    · obtain ⟨u, hu⟩ := hU.admit b ds
+      let Z := Family.ingest U (observationObject b) ds
       have hz : (b,u) ∈ (Family.release Z).node.ac.observations := (samples_release Z).symm ▸ hu
       exact ⟨u, mono xs _ (samples_retry _ (Family.release Z) hz)⟩
-    · exact ih ((h.ingest x ds).release.retry _) hb'
+    · exact ih _ ((hU.ingest x ds).release.retry _) hb'
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem SeenSamples.recordOwn {p : Public} {L : Family.Local ep p} (h : SeenSamples L)
     (o : Wire.Object p.n) (ds) : SeenSamples (Family.recordOwn L o ds) := by
   classical
+  let R := Family.noteProposals L [o] ds
+  have hr : SeenSamples R := h
+  let W := Family.release (Family.ingest R o ds)
+  let U := Family.retry W.pending.length W
+  have hU : SeenSamples U := (hr.ingest o ds).release.retry _
   simp only [Family.recordOwn]
   split
   next P _ =>
     split
-    · let W := Family.release (Family.ingest L o ds)
-      let U := Family.retry W.pending.length W
-      have hU : SeenSamples U := (h.ingest o ds).release.retry _
-      have hV := observations_onMessage U (.observation ⟨P.slot, P.root, P.payload⟩)
+    · have hV := observations_onMessage U (.observation ⟨P.slot, P.root, P.payload⟩)
       exact (hU.keep (U := Family.transition U (Goldilocks.Node.onMessage U.key U.node U.time
         (.observation ⟨P.slot, P.root, P.payload⟩))) rfl hV).retry _
-    · exact (h.ingest o ds).release.retry _
-  next => exact (h.ingest o ds).release.retry _
+    · exact hU
+  next => exact hU
 
 private theorem SeenSamples.act {p : Public} {L : Family.Local ep p} (h : SeenSamples L)
     (d : Duty) : SeenSamples (Family.act L d).1 := by
@@ -904,12 +924,12 @@ private theorem SeenSamples.receive {p : Public} {L : Family.Local ep p} (h : Se
       have hp (A : Family.Local ep p) (y : Wire.Object p.n) (hs) :
           A.node.ac.observations ⊆ (Family.process A y hs).node.ac.observations := by
         unfold Family.process
-        induction y.parts.reverse generalizing A with
-        | nil => exact List.Subset.refl _
-        | cons z zs ih' =>
-          let X := Family.release (Family.ingest A z hs)
-          exact List.Subset.trans (samples_ingest_release A z hs)
-            (List.Subset.trans (samples_retry _ X) (ih' _))
+        let R := Family.noteProposals A y.parts hs
+        have hr : A.node.ac.observations ⊆ R.node.ac.observations := List.Subset.refl _
+        refine List.foldlRecOn (motive := fun (U : Family.Local ep p) =>
+          A.node.ac.observations ⊆ U.node.ac.observations) _ _ hr ?_
+        intro U hU z _
+        exact fun _ h => samples_retry _ _ (samples_ingest_release U z hs (hU h))
       exact List.Subset.trans (hp W x.1 x.2) (ih _)
   change ∃ u, (b,u) ∈ (L.inbox.foldl f U).node.ac.observations
   suffices ∀ xs W, (o, ds) ∈ xs → SeenSamples W →
@@ -928,10 +948,10 @@ set_option backward.isDefEq.respectTransparency false in
 theorem samples_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     L.node.ac.observations ⊆ (Family.recordOwn L o ds).node.ac.observations := by
   classical
-  let U := Family.release (Family.ingest L o ds)
+  let L' := Family.noteProposals L [o] ds
+  let U := Family.release (Family.ingest L' o ds)
   have h : L.node.ac.observations ⊆ (Family.retry U.pending.length U).node.ac.observations :=
-    List.Subset.trans ((samples_release (Family.ingest L o ds)).symm ▸ observations_ingest L o ds)
-      (samples_retry _ U)
+    List.Subset.trans (samples_ingest_release L' o ds) (samples_retry _ U)
   simp only [Family.recordOwn]
   cases o.msg with
   | item _ => exact h
@@ -971,8 +991,17 @@ theorem recordOwn_sample {p : Public} (L : Family.Local ep p) (o : Wire.Object p
   let W := Family.transition R (Goldilocks.Node.onMessage R.key R.node R.time (.observation b))
   have hg : P.signer = L.key ∧ Wire.authentic o (.envelope P) ∧
       ∃ B u, (B,u) ∈ R.node.ac.blocks ∧ P.Binds B id := ⟨hkey, hauth, hbind⟩
+  have hr : Family.noteProposals L [o] ds = L := by
+    cases ha : o.auth with
+    | none => simp only [Family.noteProposals, List.foldl_cons, List.foldl_nil, hm, ha]; rfl
+    | signed k role =>
+      cases role <;>
+        simp only [Family.noteProposals, List.foldl_cons, List.foldl_nil, hm, ha] <;> rfl
   have hw : Family.recordOwn L o ds = Family.retry W.pending.length W := by
-    simp only [Family.recordOwn, hm]
+    unfold Family.recordOwn
+    dsimp only
+    rw [hr, hm]
+    dsimp only
     rw [ite_eq_left hg]
     unfold W b
     rw [envelopePayload_eq]
@@ -1093,11 +1122,9 @@ private theorem proposerKey_ingest {p : Public} (L : Family.Local ep p) (o : Wir
       rename_i k s dg _ _
       split
       · let B := i.beacon ep.genesisRoot dg k
-        let screened {α : Type} (msg : Ballot p.n α → Message p.n) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot+1 = s ∧ Wire.backed o.parts (msg v)
-          (⟨held,d.support ∩ held⟩ : Declaration p.n α)
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = s
         let decl := Function.update L.node.ac.declarations B.root
-          (screened .head i.header.heads, screened .ptc i.header.payloads)
+          ⟨held, i.header.heads.support ∩ held⟩
         let W : Family.Local ep p := {L with
           seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
@@ -1129,11 +1156,10 @@ private theorem proposerKey_process {p : Public} (L : Family.Local ep p) (o : Wi
     (ds : List (Wire.Item p.n × Nat)) :
     localProposer (Family.process L o ds) = localProposer L := by
   unfold Family.process
-  generalize o.parts.reverse = xs
-  induction xs generalizing L with
-  | nil => rfl
-  | cons x xs ih =>
-    rw [List.foldl_cons, ih, proposerKey_retry, proposerKey_release, proposerKey_ingest]
+  have hr : localProposer (Family.noteProposals L o.parts ds) = localProposer L := rfl
+  refine List.foldlRecOn (motive := fun U => localProposer U = localProposer L) _ _ hr ?_
+  intro U hu x _
+  rwa [proposerKey_retry, proposerKey_release, proposerKey_ingest]
 
 private def ProposerKey {p : Public} (L : Family.Local ep p) : Prop :=
   localProposer L = L.key
@@ -1146,7 +1172,7 @@ private theorem ProposerKey.recordOwn {p : Public} {L : Family.Local ep p} (h : 
     congrArg Prod.fst (Family.recordOwn_key_time L o ds)
   unfold ProposerKey
   rw [hr]
-  let R := Family.release (Family.ingest L o ds)
+  let R := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
   have hR : localProposer (Family.retry R.pending.length R) = L.key := by
     rw [proposerKey_retry, proposerKey_release, proposerKey_ingest]
     exact h
@@ -1307,16 +1333,17 @@ private theorem offered_retry {p : Public} (L : Family.Local ep p) (k : Nat) :
 private theorem offered_process {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     (Family.process L o ds).offered = L.offered := by
   unfold Family.process
-  generalize o.parts.reverse = xs
-  induction xs generalizing L with
-  | nil => rfl
-  | cons x xs ih => rw [List.foldl_cons, ih, offered_retry, offered_release, offered_ingest]
+  have hr : (Family.noteProposals L o.parts ds).offered = L.offered := rfl
+  refine List.foldlRecOn (motive := fun (U : Family.Local ep p) => U.offered = L.offered) _ _ hr ?_
+  intro U hu x _
+  rwa [offered_retry, offered_release, offered_ingest]
 
 theorem OfferedDigest.recordOwn {p : Public} {L : Family.Local ep p} (h : OfferedDigest L)
     (o : Wire.Object p.n) (ds) : OfferedDigest (Family.recordOwn L o ds) := by
-  let R := Family.release (Family.ingest L o ds)
+  let R := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
   have hr : (Family.retry R.pending.length R).offered = L.offered := by
     rw [offered_retry, offered_release, offered_ingest]
+    rfl
   have he : (Family.recordOwn L o ds).offered = L.offered := by
     unfold Family.recordOwn
     dsimp only
@@ -1472,20 +1499,22 @@ private theorem sound_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.O
     R.time = L.time ∧ PendingItems R ∧ SamplesSound Q R ∧
       ∀ e ∈ R.pending, ObjectSound (p := p) Q L.time e.1 := by
   classical
-  let U := Family.release (Family.ingest L o ds)
+  let L' := Family.noteProposals L [o] ds
+  let U := Family.release (Family.ingest L' o ds)
   let R := Family.retry U.pending.length U
+  have hp0 : PendingItems L' := hp
   have hU : SamplesSound Q U := by
     unfold SamplesSound
     rw [samples_release]
-    exact samples_ingest_sound L o ds Q hs (ho o (Obj.Contains.refl _))
-  obtain ⟨hp', hs'⟩ := sound_retry U U.pending.length Q ((hp.ingest o ds).release) hU
+    exact samples_ingest_sound L' o ds Q hs (ho o (Obj.Contains.refl _))
+  obtain ⟨hp', hs'⟩ := sound_retry U U.pending.length Q ((hp0.ingest o ds).release) hU
   have ht : R.time = L.time :=
     (retry_time ..).trans ((release_time ..).trans (ingest_time ..))
   have hRp : ∀ e ∈ R.pending, ObjectSound (p := p) Q L.time e.1 := by
     intro e h
     have h := pending_retry U _ h
     rw [pending_release] at h
-    rcases List.mem_append.mp (pending_ingest L o ds h) with h | h
+    rcases List.mem_append.mp (pending_ingest L' o ds h) with h | h
     · exact hparts e h
     · obtain rfl := List.mem_singleton.mp h
       exact ho
@@ -1913,17 +1942,20 @@ private theorem noObservation_retry {p : Public} (L : Family.Local ep p) (k : Na
 
 private theorem noObservation_process {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n)
     (ds) (h : NoObservation (p := p) L.outbox) :
-    NoObservation (p := p) (Family.process L o ds).outbox :=
-  List.foldlRecOn (motive := fun (U : Family.Local ep p) => NoObservation (p := p) U.outbox) _ _ h
+    NoObservation (p := p) (Family.process L o ds).outbox := by
+  have hr : NoObservation (p := p) (Family.noteProposals L o.parts ds).outbox := h
+  exact List.foldlRecOn (motive := fun (U : Family.Local ep p) => NoObservation (p := p) U.outbox)
+    _ _ hr
     (fun U h x _ =>
       noObservation_retry _ _ (noObservation_release _ (noObservation_ingest U x ds h)))
 
 private theorem noObservation_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n)
     (ds) (h : NoObservation (p := p) L.outbox) :
     NoObservation (p := p) (Family.recordOwn L o ds).outbox := by
-  let U := Family.release (Family.ingest L o ds)
+  let R := Family.noteProposals L [o] ds
+  let U := Family.release (Family.ingest R o ds)
   have hR := noObservation_retry U U.pending.length
-    (noObservation_release _ (noObservation_ingest L o ds h))
+    (noObservation_release _ (noObservation_ingest R o ds h))
   simp only [Family.recordOwn]
   split
   next => split
@@ -2328,8 +2360,10 @@ private theorem envelope_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Execution
     have recordOwn (U : Family.Local ep (pubOf E)) (o : Wire.Object (Fintype.card V)) (ds)
         (ho : o ∈ ρ.releasesAt i) (hs : ρ.SendsAt v i ev.time) (hU : Inv U) :
         Inv (Family.recordOwn U o ds) := by
-      let R := Family.release (Family.ingest U o ds)
-      have hR : PendingItems R := (hU.2.1.ingest o ds).release
+      let U' := Family.noteProposals U [o] ds
+      let R := Family.release (Family.ingest U' o ds)
+      have hU' : PendingItems U' := hU.2.1
+      have hR : PendingItems R := (hU'.ingest o ds).release
       have hpend : (Family.recordOwn U o ds).pending ⊆ R.pending := by
         classical
         unfold Family.recordOwn

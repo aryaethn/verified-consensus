@@ -255,7 +255,7 @@ theorem selectsFull_of_optimistic_quorum (source receiver : Frame n) (B : Beacon
     hCarry hExclusive hViable (optimistic_cover_margin _ K _ hQuorum hFault)
 
 private def oneBeacon : Beacon 1 :=
-  ⟨1, none, 1, 0, 0, [], ⟨none, ⟨1, 0, 0, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩⟩
+  ⟨1, none, 1, 0, 0, [], ⟨none, ⟨1, 0, 0, 0⟩, ⟨∅, ∅⟩, []⟩⟩
 
 private def oneEmptyVote : HeadVote 1 := ⟨0, 2, ⟨1, .empty⟩⟩
 
@@ -264,7 +264,8 @@ theorem unanimous_empty_does_not_override_full_anchor :
     ∃ B : Beacon 1, ∃ Φ : Frame 1, ∃ V : Declaration 1 Node,
       B ∈ Φ.tree ∧ V.participants.card = 1 ∧
       V.score (Extends Φ ⟨B.root, .empty⟩) = 1 ∧
-      headWalk Φ ⟨B.root,.full⟩ 3 V ⟨∅,∅⟩ V (fun _ => True) (fun _ => True) id 0 B .full =
+      headWalk Φ ⟨B.root,.full⟩ 3 V (fun C => ⟨⟨C.root, C.acPayload.bid.digest, true⟩, ∅, 0⟩)
+        V (fun _ => True) (fun _ => True) id 0 B .full =
         ⟨B.root,.full⟩ := by
   classical
   refine ⟨oneBeacon, ⟨{oneBeacon}, oneBeacon, {oneBeacon}⟩,
@@ -275,7 +276,7 @@ theorem unanimous_empty_does_not_override_full_anchor :
       Relation.ReflTransGen.refl, Finset.filter_singleton]
 
 private def tieBeacon : Beacon 4 :=
-  ⟨1, none, 1, 0, 0, [], ⟨none, ⟨1, 0, 0, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩⟩
+  ⟨1, none, 1, 0, 0, [], ⟨none, ⟨1, 0, 0, 0⟩, ⟨∅, ∅⟩, []⟩⟩
 
 private def tieFrame : Frame 4 := ⟨{tieBeacon}, tieBeacon, {tieBeacon}⟩
 

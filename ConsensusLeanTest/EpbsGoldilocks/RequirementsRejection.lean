@@ -126,7 +126,7 @@ theorem reqHeads_clean_rejection : ¬ ac1.ReqHeads := by
       rw [ite_eq_right h, ite_eq_right h]]
     split <;> exact ⟨rfl, rfl, rfl⟩
   let A := eraseState s
-  have ha : AC.anchor sp1 (AC.unlock sp1 A Φ 8 (AC.views sp1 A Φ 8 true).1 1) Φ 8 =
+  have ha : AC.anchor sp1 (AC.unlock sp1 A Φ 8 (AC.views sp1 A Φ 8 true) 1) Φ 8 =
       ⟨G1.root, .pending⟩ := by
     have live_empty (T : State sp1.n) (hl : T.locks = []) : AC.live sp1 T Φ 8 = [] := by
       unfold AC.live; rw [hl]; rfl
@@ -155,8 +155,9 @@ theorem reqHeads_clean_rejection : ¬ ac1.ReqHeads := by
       rcases mem hm with rfl | rfl
       · cases st <;> simp_all [ChildBinds, B, fullChild]
       · exact fun h => (lt_irrefl _) h.2.1
-    have hc : chooseStatus Φ ⟨G1.root, .pending⟩ (sp1.slot 8) G1 V.1 V.2
-        (fun x => AC.domain sp1 A Φ Φ.tree x ∧ True)
+    have hc : chooseStatus Φ ⟨G1.root, .pending⟩ (sp1.slot 8) G1 V
+        (AC.splitCount sp1 A Φ (sp1.slot 8) true G1)
+        (fun x => AC.domain sp1 A Φ Φ.tree x ∧ True ∧ True)
         A.holds id ≠ .full := by
       intro h
       obtain ⟨C, _, hc⟩ := (chooseStatus_full_mem_domain h).1
@@ -289,7 +290,7 @@ theorem fullHeld_direct_tie_nonviable :
     have ht : T.restartTime = ⊥ := by change S.restartTime = _; rw [hS, hs.2.2.2.2, hu.2.2.2.2]
     unfold AC.joined; rw [ht]; exact bot_le
   let V := AC.views sp1 T oneFrame 4 true
-  have ha : AC.anchor sp1 (AC.unlock sp1 T oneFrame 4 V.1 0) oneFrame 4 =
+  have ha : AC.anchor sp1 (AC.unlock sp1 T oneFrame 4 V 0) oneFrame 4 =
       ⟨G1.root,.pending⟩ := by
     simp [AC.anchor, AC.live, AC.unlock, hl, Confirmation.deepest, oneFrame]
   have hg (x : Node) (hx : x.root = G1.root) : AC.beacon sp1 oneFrame x = G1 := by
@@ -305,7 +306,7 @@ theorem fullHeld_direct_tie_nonviable :
     simp only [Bool.false_eq_true, ite_false, true_or, ite_true]
     rw [show sp1.slot 4 - 1 = 0 from rfl, ha, hg ⟨G1.root, .pending⟩ rfl]
     generalize oneFrame.tree.ncard = fuel
-    let dom := fun x => AC.domain sp1 T oneFrame oneFrame.tree x ∧ True
+    let dom := fun x => AC.domain sp1 T oneFrame oneFrame.tree x ∧ True ∧ True
     have nf : ¬ dom ⟨G1.root, .full⟩ := by
       rintro ⟨⟨C, _, _, hor⟩, _⟩
       obtain ⟨P, _, _, τ, hm⟩ := (hor.resolve_left (by decide)).1 rfl
@@ -323,7 +324,7 @@ theorem fullHeld_direct_tie_nonviable :
         · cases bind.2.2
         · exact (lt_irrefl _) bind.2.1
     have hc : chooseStatus oneFrame ⟨G1.root,.pending⟩ (sp1.slot 4) G1
-        V.1 V.2 dom T.holds id = .pending := by
+        V (AC.splitCount sp1 T oneFrame (sp1.slot 4) true G1) dom T.holds id = .pending := by
       simp [chooseStatus, nf, ne, show sp1.slot 4 = 1 from rfl, show G1.slot = 0 from rfl]
     have noChild {C : Blk} : ¬ ChildBinds G1 C .pending := fun h => h.2.2
     dsimp only [V, dom, oneFrame] at hc

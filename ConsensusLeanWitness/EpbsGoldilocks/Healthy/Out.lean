@@ -107,6 +107,7 @@ theorem OutOk.obs {S : Sym} (h : OutOk S) (p : SampleObs) : OutOk (obsS S p) :=
 theorem OutOk.recordOwnN {S : Sym} (h : OutOk S) (o : Obj) : OutOk (recordOwnN S o).1 := by
   unfold Healthy.recordOwnN
   dsimp only
+  have h : OutOk (noteProposalsS S [o]) := h
   have h1 := (h.ingestN o).releaseS
   split
   · split

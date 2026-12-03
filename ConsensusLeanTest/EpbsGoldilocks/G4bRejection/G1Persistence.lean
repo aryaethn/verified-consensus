@@ -3,14 +3,17 @@ public import ConsensusLeanTest.EpbsGoldilocks.G4bRejection.Kit
 
 @[expose] public section
 
-/-! # G1 after `t+10Δ`: status-blind FG viability evicts `(B, FULL)`
+/-! # G1 after `t+10Δ`: a posited status-blind FG frame evicts `(B, FULL)`
 
-AC-level obstruction; full-run counterexample open. The AC-level regression for the M3 plan's
-§2.4 G1 check. FG viability reads beacons only. `B`
-(root 1, slot 1, digest 7) was confirmed FULL: the reader holds a fast lock and the record on
-`(B, FULL)`, and `B`'s envelope and sample. No beacon binds `B` FULL. A faulty proposer's `D`
-(root 2, slot 2) binds `B` EMPTY and carries the FG attestations that raise `h_max` past
-`σ(B).h + 1`, so `D` is the only viable head and `B` is not one.
+AC-level regression of a posited FG frame; unreachable on Healthy runs: honest FG height pairs
+come from the source chain (`createAtt` on `σ (σ src).Th`; `validAtt`), the honest source stays
+on `B` (renewed fast lock on `(B, FULL)`), so the `D`-chain stalls at `h_B + 1` and `B` stays
+viable via `Anc J B`. Not a G1 counterexample.
+
+The frame: `B` (root 1, slot 1, digest 7) was confirmed FULL: the reader holds a fast lock and the
+record on `(B, FULL)`, and `B`'s envelope and sample. No beacon binds `B` FULL. A faulty
+proposer's `D` (root 2, slot 2) binds `B` EMPTY, and the frame posits `D` as the only viable head,
+with `B` not one.
 
 * `full_not_in_domain`: `(B, FULL)` leaves the walk domain although the reader holds `B`'s
   payload: FULL at a non-head beacon needs a FULL-binding child in the viable tree.
@@ -31,7 +34,7 @@ def key (i : Nat) : Fin sp.n := ⟨i % sp.n, Nat.mod_lt _ sp.toParams.hn⟩
 def f : Fin sp.n := key sp 0
 
 def hdr (s : Nat) (k : Fin sp.n) (pp : Option Nat) (digest : Nat) : Header sp.n :=
-  ⟨pp, ⟨s, k, digest, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩
+  ⟨pp, ⟨s, k, digest, 0⟩, ⟨∅, ∅⟩, []⟩
 
 /-- `B`, confirmed FULL. -/
 def B : Beacon sp.n := ⟨1, some 0, 1, key sp 1, 0, [], hdr sp 1 (key sp 2) none 7⟩
@@ -129,10 +132,10 @@ theorem beacon_B : AC.beacon sp (Ψ sp) ⟨1, .pending⟩ = B sp := by
 
 /-- The walk from `(B, PENDING)` after `B`'s next slot takes EMPTY and enters `D`. -/
 theorem headWalk_D (a : Node) (s : Nat) (hs : 2 < s) (heads votes : Declaration sp.n Node)
-    (ptc : PtcDeclaration sp.n) (dom : Node → Prop) (signed : Envelope sp.n → Prop)
+    (ptc : Beacon sp.n → PtcCount sp.n) (dom : Node → Prop) (signed : Envelope sp.n → Prop)
     (hF : ¬ dom ⟨1, .full⟩) (hE : dom ⟨1, .empty⟩) (hD : dom ⟨2, .pending⟩) (k : Nat) :
     (headWalk (Ψ sp) a s heads ptc votes dom signed id (k + 1) (B sp) .pending).root = 2 := by
-  have hst : chooseStatus (Ψ sp) a s (B sp) heads ptc dom signed id votes = .empty := by
+  have hst : chooseStatus (Ψ sp) a s (B sp) heads (ptc (B sp)) dom signed id votes = .empty := by
     unfold chooseStatus
     rw [ite_eq_right (show ¬ s ≤ (B sp).slot by simp [B]; omega),
       ite_eq_right (show ¬ s = (B sp).slot + 1 by simp [B]; omega)]
@@ -142,7 +145,7 @@ theorem headWalk_D (a : Node) (s : Nat) (hs : 2 < s) (heads votes : Declaration 
   rw [headWalk]
   dsimp only
   generalize hg : @ite _ (Status.pending = Status.pending) _
-    (chooseStatus (Ψ sp) a s (B sp) heads ptc dom signed id votes) Status.pending = st
+    (chooseStatus (Ψ sp) a s (B sp) heads (ptc (B sp)) dom signed id votes) Status.pending = st
   rw [ite_eq_left rfl, hst] at hg
   subst hg
   split

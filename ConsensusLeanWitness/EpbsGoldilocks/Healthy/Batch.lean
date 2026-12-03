@@ -35,8 +35,8 @@ theorem envOf_some {o : PH.Object} {P : Envelope N} (h : envOf o = some P) :
   · cases h
 
 /-- A strict slot PTC YES majority for the payload `(r, d)`. -/
-noncomputable def ptB (r d : Nat) (p? : Option (PtcDeclaration N)) : Bool :=
-  p?.any fun p => decide ((participantsC p).card < 2 * scoreC p (· = ⟨r, d, true⟩))
+def ptB (r d : Nat) (p? : Option (PtcCount N)) : Bool :=
+  p?.any fun p => decide (p.participants.card < 2 * (if p.target = ⟨r, d, true⟩ then p.yes else 0))
 
 /-- Everything the bundles read at the proposal of `x`. -/
 def BatchP (x : Wire.Item N × Fin N × Nat) : Prop :=

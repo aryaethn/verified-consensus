@@ -95,7 +95,7 @@ def OrAt (w : Wd) (e : Ev) : Prop := ∀ v : VH, ∀ q ∈ talW w e v, ∀ B ∈
   ((participantsC q.heads).card < 2 * (actualC ((stepE w e).1 v).S.E q.heads ⟨B.root, .full⟩).card →
     availH (payloadId B) q.time) ∧
   ∀ p ∈ q.ptc, B.slot = q.slot →
-    (participantsC p).card < 2 * scoreC p (· = ⟨B.root, B.acPayload.bid.digest, true⟩) →
+    directMajorityC B p →
     availH (payloadId B) q.time
 
 noncomputable instance (w : Wd) (e : Ev) : Decidable (OrAt w e) := by
@@ -178,9 +178,7 @@ theorem hk_ptcOracle (h : HKOk) (ho : OrW w0 esH) : PtcOracle RH availH := by
   rw [talliesAt_eq h he] at hq
   obtain ⟨c, F, hr, hf, hc, -⟩ := tally_frame h he hq
   rw [hf] at hB
-  refine (orW_at esH w0 ho he v q hq B (hc.subset hB)).2 p hp hs ?_
-  rw [← participants_eq, ← score_eq]
-  exact hmaj
+  exact (orW_at esH w0 ho he v q hq B (hc.subset hB)).2 p hp hs ((directMajority_iff B p).1 hmaj)
 
 theorem hk_admissible (h : HKOk) (hs : ServOk) (hc : CutTimeOk) (hsm : SampW w0 esH)
     (ho : OrW w0 esH) : Admissible epH RH availH :=

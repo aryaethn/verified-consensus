@@ -96,14 +96,16 @@ theorem recordOwn_o4 {R : Req} {L : Loc} (h : Inv it1 false 4 R L) (hit : ItemOK
         (Model.Msg.data (.ac (.envelope P)), cs') ∈
           (Family.recordOwn L (o4 k0 cs) (digests (P := P1) hash1 (o4 k0 cs))).outbox ∧
         P.slot = 1 ∧ P.root = B1.root ∧ P.payload = B1.input ∧ P.signer = k0 := by
-  have e : Family.recordOwn L (o4 k0 cs) (digests (P := P1) hash1 (o4 k0 cs)) =
-      Family.retry (Family.release (Family.ingest L (o4 k0 cs)
-        (digests (P := P1) hash1 (o4 k0 cs)))).pending.length
-        (Family.release (Family.ingest L (o4 k0 cs) (digests (P := P1) hash1 (o4 k0 cs)))) := by
+  let ds := digests (P := P1) hash1 (o4 k0 cs)
+  let K := Family.noteProposals L [o4 k0 cs] ds
+  have e : Family.recordOwn L (o4 k0 cs) ds =
+      let V := Family.release (Family.ingest K (o4 k0 cs) ds)
+      Family.retry V.pending.length V := by
     unfold Family.recordOwn; rfl
   rw [e]
-  have hU' := h
-  generalize L = U at hU' ⊢
+  dsimp only
+  have hU' : Inv it1 false 4 R K := h.noteProposals _ _
+  generalize K = U at hU' ⊢
   have hn : o4 k0 cs ∉ U.seen := fun hm => by
     have := (hU'.seen _ hm).self
     exact absurd this.1 (by decide)

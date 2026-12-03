@@ -51,9 +51,9 @@ theorem mergedRead_append_late (sp : Goldilocks.AC.ACParams) (s : Nat)
   rw [h, List.append_nil]
 
 /-- The split observes the envelope store only through the presence of a signed exact
-binding. For later splits it does not inspect the PTC declaration or the envelope store. -/
+binding. For later splits it does not inspect the PTC count or the envelope store. -/
 theorem chooseStatus_congr_held (Φ : Frame n) (anchor : Node) (s : Nat) (B : Beacon n)
-    (heads votes : Declaration n Node) (ptc : PtcDeclaration n) (viable : Node → Prop)
+    (heads votes : Declaration n Node) (ptc : PtcCount n) (viable : Node → Prop)
     {signed signed' : Envelope n → Prop} {digest digest' : Nat → Nat}
     (h : FullHeld signed digest B ↔ FullHeld signed' digest' B) :
     chooseStatus Φ anchor s B heads ptc viable signed digest votes =

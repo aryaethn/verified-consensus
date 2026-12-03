@@ -91,14 +91,18 @@ private theorem consumed (L : Family.Local ep1 pub1) (cs : List (Object sp1.n))
   rw [← hW, cert_node, cert_pending]
   exact ⟨accept _ rfl rfl, rfl⟩
 
-private noncomputable abbrev recv (queue := start.pending) :=
-  Family.release (Family.ingest {start with pending := queue} env ds)
+private noncomputable abbrev recv (queue := start.pending) (L := start) :=
+  Family.release (Family.ingest {L with pending := queue} env ds)
 
-private theorem recv_fields (queue := start.pending) : (recv queue).node.fg = st0 ∧
-    ((recv queue).node.ac.holds genesisEnv ∧ (recv queue).node.ac.observations = []) ∧
-    (recv queue).seen = [env] ∧ (recv queue).time = 7 ∧ (recv queue).pending = queue := by
+private theorem recv_fields (queue := start.pending) (os : List (Object sp1.n) := []) :
+    let L := Family.noteProposals start os ds
+    (recv queue L).node.fg = st0 ∧
+    ((recv queue L).node.ac.holds genesisEnv ∧ (recv queue L).node.ac.observations = []) ∧
+    (recv queue L).seen = [env] ∧ (recv queue L).time = 7 ∧ (recv queue L).pending = queue := by
   classical
-  obtain ⟨hn,hp,hs,ht⟩ := release_fields (Family.ingest {start with pending := queue} env ds)
+  let L := Family.noteProposals start os ds
+  change (recv queue L).node.fg = _ ∧ _
+  obtain ⟨hn,hp,hs,ht⟩ := release_fields (Family.ingest {L with pending := queue} env ds)
   unfold recv; rw [hn,hp,hs,ht]
   unfold Family.ingest
   rw [ite_eq_right (by apply List.not_mem_nil)]
@@ -108,7 +112,7 @@ private theorem recv_fields (queue := start.pending) : (recv queue).node.fg = st
   dsimp only [env, Model.Obj.msg, Model.Obj.auth]
   erw [ite_eq_left_of_eq_true _ _ (eq_true (show authentic env (.envelope genesisEnv) from rfl))]
   refine ⟨rfl, ?_, rfl,rfl,rfl⟩
-  let R := AC.receive sp1 (eraseState start.node.ac) 7 (.envelope genesisEnv)
+  let R := AC.receive sp1 (eraseState L.node.ac) 7 (.envelope genesisEnv)
   let Φ := eraseFrame (Node.frame start.node)
   change (AC.tryHead sp1 (AC.optimistic sp1 R Φ 7) Φ 7 _).1.holds genesisEnv ∧ _
   change _ ∧ (AC.tryHead sp1 (AC.optimistic sp1 R Φ 7) Φ 7 _).1.observations = []
@@ -118,9 +122,9 @@ private theorem recv_fields (queue := start.pending) : (recv queue).node.fg = st
   have late : ¬ (AC.joined sp1 R 7 ∧ 0 < sp1.slot 7 ∧ 7 < sp1.ts (sp1.slot 7) + 2 * sp1.Δ) :=
     fun h => (by decide : ¬ (7 < sp1.ts (sp1.slot 7) + 2 * sp1.Δ)) h.2.2
   rw [ite_eq_right late, ite_eq_right late]; dsimp only
-  simp only [R, AC.receive, State.holds, show (eraseState start.node.ac).envelopes = [] from rfl,
+  simp only [R, AC.receive, State.holds, show (eraseState L.node.ac).envelopes = [] from rfl,
     List.not_mem_nil, exists_false, ite_false, List.mem_singleton, Prod.mk.injEq, true_and,
-    show (eraseState start.node.ac).observations = [] from rfl]
+    show (eraseState L.node.ac).observations = [] from rfl]
   exact ⟨⟨7,rfl⟩,trivial⟩
 
 /-- The envelope without a sample leaves the FULL child queued, outside the store. -/
@@ -128,26 +132,29 @@ theorem bundled_envelope_deferred :
     let L := Family.process start (child [env]) ds
     L.node.fg = st0 ∧ L.pending = [(child [env],ds)] := by
   classical
-  obtain ⟨hf,he,hs,ht,hp⟩ := recv_fields
-  have hn : child [env] ∉ recv.seen := by
+  let U := Family.noteProposals start (child [env]).parts ds
+  let W := recv start.pending U
+  obtain ⟨hf,he,hs,ht,hp⟩ := recv_fields (os := (child [env]).parts)
+  change W.seen = [env] at hs
+  have hn : child [env] ∉ W.seen := by
     rw [hs]; intro h; cases List.mem_singleton.mp h
   have miss (L : Family.Local ep1 pub1) (hf' : L.node.fg = st0)
       (ho : L.node.ac.observations = []) : Family.missingDependency L (child [env]) := by
     refine ⟨item,rfl,?_⟩; rw [hf']; refine ⟨rfl,?_⟩
     rintro ⟨P,_,_,t,h⟩; rw [ho] at h; cases h
-  let V := Family.release (Family.ingest recv (child [env]) ds)
-  have hi : Family.ingest recv (child [env]) ds = {recv with pending := [(child [env],ds)]} := by
+  let V := Family.release (Family.ingest W (child [env]) ds)
+  have hi : Family.ingest W (child [env]) ds = {W with pending := [(child [env],ds)]} := by
     unfold Family.ingest; split
     · contradiction
     split
-    · exact absurd ‹_› (current recv [env] ht)
+    · exact absurd ‹_› (current W [env] ht)
     split
     · rw [hp, show start.pending = [] from rfl, ite_eq_right (by apply List.not_mem_nil)]; rfl
-    · exact absurd (miss recv hf he.2) (by assumption)
-  obtain ⟨hv,hq,-⟩ := release_fields (Family.ingest recv (child [env]) ds)
-  have hv' : V.node = recv.node := hv.trans (hi ▸ rfl)
+    · exact absurd (miss W hf he.2) (by assumption)
+  obtain ⟨hv,hq,-⟩ := release_fields (Family.ingest W (child [env]) ds)
+  have hv' : V.node = W.node := hv.trans (hi ▸ rfl)
   have hq' : V.pending = [(child [env],ds)] := hq.trans (hi ▸ rfl)
-  change (let U := Family.retry recv.pending.length recv
+  change (let U := Family.retry W.pending.length W
           let W := Family.release (Family.ingest U (child [env]) ds)
           let L := Family.retry W.pending.length W
           L.node.fg = st0 ∧ L.pending = _)

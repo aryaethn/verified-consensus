@@ -193,10 +193,8 @@ noncomputable def ingest (L : Local ep p) (o : Object p.n)
           (∀ a ∈ i.atts, a.WellFormed ∧ ∃ x ∈ o.parts,
             x.auth = .signed a.val .fg ∧ x.msg = .data (.fg a)) ∧
           (i.header.bid.builder = k ∨ backed o.parts (.bid i.header.bid)) then
-        let screened {α : Type} (msg : Ballot p.n α → Message p.n) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot+1 = s ∧ backed o.parts (msg v)
-          (⟨held,d.support ∩ held⟩ : Declaration p.n α)
-        let decl := (screened .head i.header.heads, screened .ptc i.header.payloads)
+        let held := i.header.heads.held.filter fun v => v.slot+1 = s
+        let decl : Declaration p.n Node := ⟨held,i.header.heads.support ∩ held⟩
         let A := {L.node.ac with declarations := Function.update L.node.ac.declarations root decl}
         let L := {L with node := {L.node with ac := A}}
         let U := transition L (Goldilocks.Node.onBlock L.key L.node L.time B)
@@ -253,11 +251,24 @@ noncomputable def retry : Nat → Local ep p → Local ep p
     | none => L
     | some e => retry k (release (ingest {L with pending := L.pending.erase e} e.1 e.2))
 
+open Classical in
+/-- Note the authenticated item content before processing any part can trigger a vote.
+The engine supplies the item's digest and checks eligibility for the signed role. -/
+noncomputable def noteProposals (L : Local ep p) (objects : List (Object p.n))
+    (ds : List (Item p.n × Nat)) : Local ep p :=
+  let receipts := objects.foldl (fun acc o => match o.auth, o.msg with
+    | .signed _ (.proposer s), .item i =>
+      match ds.lookup i with
+      | some d => if i.slot = s then acc.insert (s,taggedRoot ep.genesisRoot d) else acc
+      | none => acc
+    | _,_ => acc) L.node.ac.proposalReceipts
+  {L with node := {L.node with ac := {L.node.ac with proposalReceipts := receipts}}}
+
 noncomputable def process (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Local ep p :=
   o.parts.reverse.foldl (fun u x =>
     let v := release (ingest u x ds)
-    retry v.pending.length v) L
+    retry v.pending.length v) (noteProposals L o.parts ds)
 
 open Classical in
 /-- Only the sender observes its own data at actual authenticated release. This is a local
@@ -265,7 +276,7 @@ observation, not a second broadcast or a completion at a remote reader. The send
 the released object itself: its carried parts authenticate and back it, but are not processed
 again (incoming objects go through `process`). -/
 noncomputable def recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :=
-  let U := let v := release (ingest L o ds); retry v.pending.length v
+  let U := let v := release (ingest (noteProposals L [o] ds) o ds); retry v.pending.length v
   match o.msg with
   | .data (.ac (.envelope e)) =>
     if e.signer = L.key ∧ authentic o (.envelope e) ∧

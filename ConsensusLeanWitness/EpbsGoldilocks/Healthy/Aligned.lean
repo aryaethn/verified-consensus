@@ -45,7 +45,7 @@ theorem ext_congr {c c' : List (Beacon n)} (h : extKey c = extKey c') (x y : Nod
 anchor's extension set reads of the frame chain. -/
 noncomputable def pinsC (S : Sym) (t : Time) : Nat × Node × List (Nat × Bool) :=
   let c := S.cc.drop S.fi
-  (S.fg.F.root, anchorC spH (unlockC spH S.ac c S.fg.F S.hr t (viewsC spH S.ac c t true).1)
+  (S.fg.F.root, anchorC spH (unlockC spH S.ac c S.fg.F S.hr t (viewsC spH S.ac c t true))
     c S.fg.F S.hr t, extKey c)
 
 /-- The start agreement of slot `s` (start `t = 4s`), on the worlds at `t − 2` and `t − 1`. -/

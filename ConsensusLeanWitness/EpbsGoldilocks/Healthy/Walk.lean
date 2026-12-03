@@ -68,25 +68,64 @@ theorem Rooted.optimistic_eq (hc : Rooted c F) (A : State sp.n) (t : Time) :
 
 /-! ## Views -/
 
+instance {n : Nat} (pool : Pool n Node) (v : HeadVote n) : Decidable (pool.counts v) := by
+  unfold Pool.counts; infer_instance
+
+/-- A chain-frame candidate has no conflicting received proposal root for its slot. -/
+def uniqueProposalC (A : State sp.n) (c : List (Beacon sp.n)) (s : Nat) (B : Beacon sp.n) : Prop :=
+  B ∈ c ∧ B.slot = s ∧ ∀ e ∈ A.proposalReceipts, e.1 = s → e.2 = B.root
+
+instance (A : State sp.n) (s : Nat) (B : Beacon sp.n) : Decidable (uniqueProposalC A c s B) := by
+  unfold uniqueProposalC; infer_instance
+
+theorem uniqueProposal_iff (A : State sp.n) (s : Nat) (B : Beacon sp.n) :
+    AC.uniqueProposal sp A (chainFrame c F hr) s B ↔ uniqueProposalC A c s B := by
+  simp only [AC.uniqueProposal, uniqueProposalC, mem_tree]
+  constructor
+  · rintro ⟨hb, hs, h⟩
+    exact ⟨hb, hs, fun ⟨u, r⟩ he hu => h r (hu ▸ he)⟩
+  · rintro ⟨hb, hs, h⟩
+    exact ⟨hb, hs, fun r he => h (s,r) he rfl⟩
+
+def fullBoundC (A : State sp.n) (c : List (Beacon sp.n)) (s : Nat) (B : Beacon sp.n) : Prop :=
+  ∃ C ∈ c, uniqueProposalC A c s C ∧ ChildBinds B C .full
+
+instance (A : State sp.n) (s : Nat) (B : Beacon sp.n) : Decidable (fullBoundC A c s B) := by
+  unfold fullBoundC; infer_instance
+
+theorem fullBound_iff (A : State sp.n) (s : Nat) (B : Beacon sp.n) :
+    AC.fullBound sp A (chainFrame c F hr) s B ↔ fullBoundC A c s B := by
+  simp only [AC.fullBound, fullBoundC, uniqueProposal_iff]
+  exact ⟨fun ⟨C, hC, hB⟩ => ⟨C, hC.1, hC, hB⟩, fun ⟨C, _, hC, hB⟩ => ⟨C, hC, hB⟩⟩
+
+def splitCountC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp.n)) (s : Nat)
+    (proposer : Bool) (B : Beacon sp.n) : PtcCount sp.n :=
+  ptcCount A.ptc B.slot ⟨B.root,B.acPayload.bid.digest,true⟩ (freeze sp s)
+    proposer (decide (fullBoundC A c s B))
+
+theorem splitCount_eq (A : State sp.n) (s : Nat) (proposer : Bool) :
+    AC.splitCount sp A (chainFrame c F hr) s proposer = splitCountC sp A c s proposer := by
+  funext B
+  unfold AC.splitCount splitCountC
+  rw [propext (fullBound_iff A s B)]
+  inst_congr
+
 /-- `AC.views`, computable. -/
 def viewsC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp.n)) (t : Time) (proposer : Bool) :
-    Declaration sp.n Node × PtcDeclaration sp.n :=
+    Declaration sp.n Node :=
   let s := sp.slot t
-  if s = 0 then (⟨∅,∅⟩,⟨∅,∅⟩) else
+  if s = 0 then ⟨∅,∅⟩ else
     let cut := if proposer then ⊤ else ETime.of (freeze sp s)
     let h := headViewC A c (s-1) cut
-    let p := ptcViewC A c (s-1) cut
-    let ds := (A.blocks.map Prod.fst).filter fun B => B ∈ c ∧ B.slot = s
-    if proposer then (h,p) else
-      (mergeC h (s-1) (ds.map fun B => (A.declarations B.root).1) (fun _ => True)
-        (fun v => headStampC A c v < ⊤),
-        mergeC p (s-1) (ds.map fun B => (A.declarations B.root).2) (fun _ => True)
-          (fun v => ptcStampC A c v < ⊤))
+    let ds := (A.blocks.map Prod.fst).filter fun B => uniqueProposalC A c s B
+    if proposer then h else
+      mergeC h (s-1) (ds.map fun B => A.declarations B.root) A.heads.counts
+        (fun v => headStampC A c v < ⊤)
 
 theorem views_eq (A : State sp.n) (t : Time) (proposer : Bool) :
     AC.views sp A (chainFrame c F hr) t proposer = viewsC sp A c t proposer := by
   unfold AC.views viewsC
-  simp only [headView_eq, ptcView_eq, merge_eq, headStamp_eq, ptcStamp_eq, mem_tree]
+  simp only [headView_eq, merge_eq, headStamp_eq, uniqueProposal_iff]
   inst_congr
 
 /-! ## Status choice and the head walk -/
@@ -101,20 +140,21 @@ theorem fullHeld_iff (A : State sp.n) (B : Beacon sp.n) : FullHeld A.holds id B 
   ⟨fun ⟨P, ⟨u, h⟩, hb⟩ => ⟨(P, u), h, hb⟩, fun ⟨⟨P, u⟩, h, hb⟩ => ⟨P, ⟨u, h⟩, hb⟩⟩
 
 /-- `directMajority`, computable. -/
-def directMajorityC {n : Nat} (B : Beacon n) (ptc : PtcDeclaration n) : Prop :=
-  (participantsC ptc).card < 2 * scoreC ptc (· = ⟨B.root, B.acPayload.bid.digest, true⟩)
+def directMajorityC {n : Nat} (B : Beacon n) (ptc : PtcCount n) : Prop :=
+  ptc.participants.card <
+    2 * (if ptc.target = ⟨B.root, B.acPayload.bid.digest, true⟩ then ptc.yes else 0)
 
-instance {n : Nat} (B : Beacon n) (ptc : PtcDeclaration n) : Decidable (directMajorityC B ptc) := by
+instance {n : Nat} (B : Beacon n) (ptc : PtcCount n) : Decidable (directMajorityC B ptc) := by
   unfold directMajorityC; infer_instance
 
-theorem directMajority_iff {n : Nat} (B : Beacon n) (ptc : PtcDeclaration n) :
+theorem directMajority_iff {n : Nat} (B : Beacon n) (ptc : PtcCount n) :
     directMajority B ptc ↔ directMajorityC B ptc := by
-  unfold directMajority directMajorityC
-  rw [participants_eq, score_eq]
+  unfold directMajority directMajorityC PtcCount.score
+  inst_congr
 
 /-- `chooseStatus` on a chain, computable. -/
 def chooseStatusC (A : State sp.n) (c : List (Beacon sp.n)) (hr : List Nat) (slot : Nat)
-    (B : Beacon sp.n) (ptc : PtcDeclaration sp.n) (viable : Node → Prop) [DecidablePred viable]
+    (B : Beacon sp.n) (ptc : PtcCount sp.n) (viable : Node → Prop) [DecidablePred viable]
     (votes : Declaration sp.n Node) : Status :=
   if slot ≤ B.slot then .pending
   else if slot = B.slot + 1 then
@@ -132,7 +172,7 @@ def chooseStatusC (A : State sp.n) (c : List (Beacon sp.n)) (hr : List Nat) (slo
     else if viable ⟨B.root, .empty⟩ then .empty else .pending
 
 theorem Chain.chooseStatus_eq (hc : Chain c) (A : State sp.n) (anchor : Node) (slot : Nat)
-    (B : Beacon sp.n) (heads : Declaration sp.n Node) (ptc : PtcDeclaration sp.n)
+    (B : Beacon sp.n) (heads : Declaration sp.n Node) (ptc : PtcCount sp.n)
     {viable : Node → Prop} (vc : Node → Prop) [DecidablePred vc] (hv : ∀ x, viable x ↔ vc x)
     (votes : Declaration sp.n Node) :
     chooseStatus (chainFrame c F hr) anchor slot B heads ptc viable A.holds id votes =
@@ -156,11 +196,11 @@ def nextC {n : Nat} (c : List (Beacon n)) (B : Beacon n) : Option (Beacon n) :=
 
 /-- `headWalk` on a chain, computable. -/
 def headWalkC (A : State sp.n) (c : List (Beacon sp.n)) (hr : List Nat) (slot : Nat)
-    (ptc : PtcDeclaration sp.n) (beaconVotes : Declaration sp.n Node) (dom : Node → Prop)
+    (ptc : Beacon sp.n → PtcCount sp.n) (beaconVotes : Declaration sp.n Node) (dom : Node → Prop)
     [DecidablePred dom] : Nat → Beacon sp.n → Status → Node
   | fuel, B, initial =>
     let status := if initial = .pending then
-      chooseStatusC A c hr slot B ptc dom beaconVotes else initial
+      chooseStatusC A c hr slot B (ptc B) dom beaconVotes else initial
     let here : Node := ⟨B.root, status⟩
     match fuel with
     | 0 => here
@@ -194,7 +234,7 @@ theorem next_mem {B C : Beacon sp.n} (h : nextC c B = some C) :
   ⟨List.mem_of_find?_eq_some h, by simpa using List.find?_some h⟩
 
 theorem Chain.headWalk_eq (hc : Chain c) (A : State sp.n) (anchor : Node) (slot : Nat)
-    (heads : Declaration sp.n Node) (ptc : PtcDeclaration sp.n) (bv : Declaration sp.n Node)
+    (heads : Declaration sp.n Node) (ptc : Beacon sp.n → PtcCount sp.n) (bv : Declaration sp.n Node)
     {dom : Node → Prop} (dc : Node → Prop) [DecidablePred dc] (hd : ∀ x, dom x ↔ dc x) :
     ∀ fuel B initial, B ∈ c →
       headWalk (chainFrame c F hr) anchor slot heads ptc bv dom A.holds id fuel B initial =
@@ -206,13 +246,13 @@ theorem Chain.headWalk_eq (hc : Chain c) (A : State sp.n) (anchor : Node) (slot 
   | zero =>
     intro B initial _
     unfold headWalk headWalkC
-    rw [hc.chooseStatus_eq A anchor slot B heads ptc _ (fun _ => Iff.rfl)]
+    rw [hc.chooseStatus_eq A anchor slot B heads (ptc B) _ (fun _ => Iff.rfl)]
   | succ k ih =>
     intro B initial hB
     rw [headWalk, headWalkC]
-    rw [hc.chooseStatus_eq A anchor slot B heads ptc _ (fun _ => Iff.rfl)]
+    rw [hc.chooseStatus_eq A anchor slot B heads (ptc B) _ (fun _ => Iff.rfl)]
     dsimp only
-    generalize (if initial = .pending then chooseStatusC A c hr slot B ptc dom bv
+    generalize (if initial = .pending then chooseStatusC A c hr slot B (ptc B) dom bv
       else initial) = st
     simp only [mem_tree, mem_heads, extends_eq hc, score_eq, participants_eq]
     have elig : ∀ D, D ∈ c → ((D ∈ (chainFrame c F hr).tree ∧ dom ⟨D.root, .pending⟩ ∧
@@ -278,13 +318,81 @@ instance (A : State sp.n) (t : Time) (proposer atPtc : Bool) :
     Decidable (unrC sp A c hr t proposer atPtc) := by
   unfold unrC; infer_instance
 
+/-- Finite chain form of the fresh FULL freeze test. -/
+def freshC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp.n)) (s : Nat) (x : Node) :=
+  ∀ B ∈ c, B.slot + 1 = s → x = ⟨B.root,.full⟩ →
+    fullBoundC A c s B ∨
+    let cut := Goldilocks.AC.freeze sp s
+    (∃ e ∈ A.blocks, e.1 = B ∧ e.2 < cut) ∧ ∃ e ∈ A.envelopes,
+      e.1.Binds B id ∧ e.2 < cut ∧ ∃ o ∈ A.observations, o.1 = payloadId B ∧ o.2 < cut
+
+instance (A : State sp.n) (s : Nat) (x : Node) : Decidable (freshC sp A c s x) := by
+  unfold freshC; infer_instance
+
+theorem freshFullReady_iff (A : State sp.n) (s : Nat) (x : Node) :
+    AC.freshFullReady sp A (chainFrame c F hr) s x ↔ freshC sp A c s x := by
+  simp only [AC.freshFullReady, fullBound_iff, mem_tree, freshC]
+
+def crossedC (c : List (Beacon sp.n)) (s : Nat) (a H : Node) (B : Beacon sp.n) : Prop :=
+  B.slot + 1 = s ∧ Ext c a ⟨B.root,.pending⟩ ∧
+    (Ext c ⟨B.root,.full⟩ H ∨ Ext c ⟨B.root,.empty⟩ H)
+
+instance (s : Nat) (a H : Node) : DecidablePred (crossedC c s a H) := by
+  intro B; unfold crossedC; infer_instance
+
+def recordedPtcC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp.n)) (s : Nat)
+    (proposer : Bool) (a H : Node) : Option (PtcCount sp.n) :=
+  (c.find? fun B => decide (crossedC c s a H B)).bind fun B =>
+    if readyC A B ∧ freshC sp A c s ⟨B.root,.full⟩ then
+      some (splitCountC sp A c s proposer B) else none
+
+theorem Chain.recordedPtc_eq (hc : Chain c) (A : State sp.n) (s : Nat) (proposer : Bool)
+    (a H : Node) : AC.recordedPtc sp A (chainFrame c F hr) s proposer a H =
+      recordedPtcC sp A c s proposer a H := by
+  classical
+  unfold AC.recordedPtc recordedPtcC
+  dsimp only
+  have hcross (B : Beacon sp.n) :
+      (B ∈ (chainFrame c F hr).tree ∧ B.slot + 1 = s ∧
+        Extends (chainFrame c F hr) a ⟨B.root, .pending⟩ ∧
+        (Extends (chainFrame c F hr) ⟨B.root, .full⟩ H ∨
+          Extends (chainFrame c F hr) ⟨B.root, .empty⟩ H)) ↔
+      B ∈ c ∧ crossedC c s a H B := by
+    simp only [mem_tree, crossedC, hc.extends_iff]
+  split
+  · rename_i h
+    have hC := (hcross _).1 h.choose_spec
+    have hm : ∀ B ∈ c, crossedC c s a H B → B = h.choose := by
+      intro B hB hb
+      have hs := hb.1.trans hC.2.1.symm
+      obtain ⟨i, hi, eB⟩ := mem_index hB
+      obtain ⟨j, hj, eC⟩ := mem_index hC.1
+      rw [← eB, ← eC] at hs ⊢
+      rcases lt_trichotomy i j with hij | rfl | hji
+      · have := hc.slot_lt hij hj; omega
+      · rfl
+      · have := hc.slot_lt hji hi; omega
+    have hf : c.find? (fun B => decide (crossedC c s a H B)) = some h.choose := by
+      cases he : c.find? (fun B => decide (crossedC c s a H B)) with
+      | none => exact (List.find?_eq_none.mp he _ hC.1 (decide_eq_true hC.2)).elim
+      | some B =>
+        have hb := List.find?_some he
+        exact congrArg some (hm B (List.mem_of_find?_eq_some he) (of_decide_eq_true hb))
+    rw [hf]
+    simp only [Option.bind_some, ready_iff, freshFullReady_iff, splitCount_eq]
+  · rename_i h
+    have hf : c.find? (fun B => decide (crossedC c s a H B)) = none :=
+      List.find?_eq_none.mpr fun B hB => by simpa using fun hb => h ⟨B, (hcross B).2 ⟨hB, hb⟩⟩
+    rw [hf]; rfl
+
 /-- The decidable domain of the walk on a chain. -/
 def walkDomC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp.n)) (hr : List Nat) (t : Time)
     (proposer atPtc : Bool) (x : Node) : Prop :=
   domainC A c hr (fun B => unrC sp A c hr t proposer atPtc ∨ restrictC sp A c (sp.slot t) B) x ∧
     (unrC sp A c hr t proposer atPtc ∨ x.status ≠ .full ∨
       targetStampC A x < ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
-      ∃ C ∈ c, C.slot = sp.slot t ∧ Ext c x ⟨C.root, .pending⟩)
+      ∃ C ∈ c, C.slot = sp.slot t ∧ Ext c x ⟨C.root, .pending⟩) ∧
+    (proposer ∨ atPtc ∨ freshC sp A c (sp.slot t) x)
 
 instance (A : State sp.n) (t : Time) (proposer atPtc : Bool) :
     DecidablePred (walkDomC sp A c hr t proposer atPtc) := by
@@ -297,7 +405,7 @@ noncomputable def walkC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp.n)
   let Φ := chainFrame c F hr
   let V := viewsC sp A c t proposer
   let s := sp.slot t
-  let latest := if atPtc then headViewC A c s ⊤ else V.1
+  let latest := if atPtc then headViewC A c s ⊤ else V
   let U := unlockC sp A c F hr t latest (if atPtc then s else s - 1)
   let a := anchorC sp U c F hr t
   let S := {B ∈ Φ.tree | A.targetStamp ⟨B.root,.pending⟩ < ETime.of (Goldilocks.AC.freeze sp s) ∨
@@ -306,10 +414,13 @@ noncomputable def walkC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp.n)
   let S := if unrestricted then Φ.tree else S
   let inDomain := fun x => AC.domain sp A Φ S x ∧ (unrestricted ∨ x.status ≠ .full ∨
     A.targetStamp x < ETime.of (Goldilocks.AC.freeze sp s) ∨
-    ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩)
-  let H := headWalkC A c hr s V.2 latest (walkDomC sp A c hr t proposer atPtc) c.length
+    ∃ C ∈ Φ.tree, C.slot = s ∧ Extends Φ x ⟨C.root, .pending⟩) ∧
+    (proposer ∨ atPtc ∨ AC.freshFullReady sp A Φ s x)
+  let H := headWalkC A c hr s (splitCountC sp A c s proposer) latest
+    (walkDomC sp A c hr t proposer atPtc) c.length
     (beaconC c F a) a.status
-  let q : Tally sp.n := ⟨if proposer then .proposer else .voter, Φ, t, s-1, V.1, some V.2, none,
+  let q : Tally sp.n := ⟨if proposer then .proposer else .voter, Φ, t, s-1, V,
+    recordedPtcC sp A c s proposer a H, none,
     some (a, inDomain)⟩
   let U := {U with tallies := q :: U.tallies}
   (U, H, (⟨beaconC c F H, beaconC c F a, S⟩ : Goldilocks.DutyHead sp.n _ _))
@@ -374,7 +485,8 @@ theorem Rooted.walkDom_iff (hc : Rooted c F) (A : State sp.n) (t : Time) (propos
             C.slot = sp.slot t ∧ (chainFrame c F hr).Anc B C} = ∅) ∨ x.status ≠ .full ∨
         A.targetStamp x < ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
         ∃ C ∈ (chainFrame c F hr).tree, C.slot = sp.slot t ∧
-          Extends (chainFrame c F hr) x ⟨C.root, .pending⟩)) ↔
+          Extends (chainFrame c F hr) x ⟨C.root, .pending⟩) ∧
+      (proposer ∨ atPtc ∨ AC.freshFullReady sp A (chainFrame c F hr) (sp.slot t) x)) ↔
       walkDomC sp A c hr t proposer atPtc x := by
   have hS : {B ∈ (chainFrame c F hr).tree |
       A.targetStamp ⟨B.root,.pending⟩ < ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
@@ -391,6 +503,7 @@ theorem Rooted.walkDom_iff (hc : Rooted c F) (A : State sp.n) (t : Time) (propos
       · exact ⟨hB, Or.inr ⟨C, hC, hs, (hc.chain.anc_iff_slot hB hC).2 ha⟩⟩
   have hu' := hc.unr_iff (hr := hr) A t proposer atPtc
   unfold walkDomC
+  rw [freshFullReady_iff]
   rw [targetStamp_eq]
   by_cases hu : unrC sp A c hr t proposer atPtc
   · have hu2 := hu'.2 hu
@@ -398,7 +511,7 @@ theorem Rooted.walkDom_iff (hc : Rooted c F) (A : State sp.n) (t : Time) (propos
     have : (fun B => unrC sp A c hr t proposer atPtc ∨ restrictC sp A c (sp.slot t) B) =
         fun _ => True := funext fun B => propext (iff_true_intro (Or.inl hu))
     rw [this]
-    simp only [hu, hu2, true_or, and_true]
+    simp only [hu, hu2, true_or]
   · have hu2 := mt hu'.1 hu
     rw [ite_eq_right hu2]
     simp only [hu2, false_or]
@@ -411,11 +524,12 @@ theorem Rooted.walk_eq (hc : Rooted c F) (A : State sp.n) (t : Time) (proposer a
   dsimp only
   rw [views_eq, hc.chain.ncard_tree]
   have hl : (if atPtc = true then A.headView (chainFrame c F hr) (sp.slot t) ⊤
-      else (viewsC sp A c t proposer).1) = if atPtc = true then headViewC A c (sp.slot t) ⊤
-      else (viewsC sp A c t proposer).1 := by rw [headView_eq]
+      else viewsC sp A c t proposer) = if atPtc = true then headViewC A c (sp.slot t) ⊤
+      else viewsC sp A c t proposer := by rw [headView_eq]
   rw [hl, hc.unlock_eq, hc.anchor_eq, beacon_eq hc.chain, beacon_eq hc.chain,
     hc.chain.headWalk_eq A _ _ _ _ _ (walkDomC sp A c hr t proposer atPtc)
-      (hc.walkDom_iff A t proposer atPtc) _ _ _ (beaconC_mem hc.mem _)]
+      (hc.walkDom_iff A t proposer atPtc) _ _ _ (beaconC_mem hc.mem _), splitCount_eq,
+    hc.chain.recordedPtc_eq]
 
 end Consensus.EpbsGoldilocks.Healthy
 

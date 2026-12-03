@@ -32,13 +32,13 @@ def FullHeld (signed : Envelope n → Prop) (digest : Nat → Nat) (B : Beacon n
 
 open Classical in
 noncomputable def directMajority (B : Beacon n)
-    (ptc : PtcDeclaration n) : Prop :=
+    (ptc : PtcCount n) : Prop :=
   ptc.participants.card < 2 * ptc.score (· = ⟨B.root, B.acPayload.bid.digest, true⟩)
 
 namespace ForkChoice
 
 /-- At the next slot, neither an origin sample nor a wildcard supplies direct support. -/
-def directSplit (B : Beacon n) (ptc : PtcDeclaration n)
+def directSplit (B : Beacon n) (ptc : PtcCount n)
     (viable : Node → Prop) (signed : Envelope n → Prop) (digest : Nat → Nat) : Prop :=
   viable ⟨B.root, .full⟩ ∧ FullHeld signed digest B ∧ directMajority B ptc
 
@@ -65,7 +65,7 @@ end ForkChoice
 open Classical in
 /-- An origin has no status choice yet. Later splits never reread the origin's votes. -/
 noncomputable def chooseStatus (Φ : Frame n) (_anchor : Node) (slot : Nat) (B : Beacon n)
-    (heads : Declaration n Node) (ptc : PtcDeclaration n) (viable : Node → Prop)
+    (heads : Declaration n Node) (ptc : PtcCount n) (viable : Node → Prop)
     (signed : Envelope n → Prop) (digest : Nat → Nat)
     (votes : Declaration n Node := heads) : Status :=
   if slot ≤ B.slot then .pending
@@ -84,12 +84,12 @@ open Classical in
 binding children. `domain` contains the viable refined nodes in the selected walk domain.
 Fuel counts beacon descents, not synthetic status edges. -/
 noncomputable def headWalk (Φ : Frame n) (anchor : Node) (slot : Nat) (heads : Declaration n Node)
-    (ptc : PtcDeclaration n) (beaconVotes : Declaration n Node)
+    (ptc : Beacon n → PtcCount n) (beaconVotes : Declaration n Node)
     (domain : Node → Prop) (signed : Envelope n → Prop)
     (digest : Nat → Nat) : Nat → Beacon n → Status → Node
   | fuel, B, initial =>
     let status := if initial = .pending then
-      chooseStatus Φ anchor slot B heads ptc domain signed digest beaconVotes
+      chooseStatus Φ anchor slot B heads (ptc B) domain signed digest beaconVotes
       else initial
     let here : Node := ⟨B.root, status⟩
     match fuel with

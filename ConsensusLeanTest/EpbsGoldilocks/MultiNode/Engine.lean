@@ -68,7 +68,7 @@ noncomputable def itemOf (L : Loc) (s : Nat) : Wire.Item pub2.n :=
       (eraseFrame (Node.frame L.node)) L.time
     ⟨Wire.parentRef ep2.genesisRoot d.head.root, s, L.node.ac.input,
       L.node.fg.proposalAttestations d.head, {hd with paymentEvidence := evidence}⟩
-  | none => ⟨none, 1, 0, [], ⟨none, ⟨1, k0, 0, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩⟩
+  | none => ⟨none, 1, 0, [], ⟨none, ⟨1, k0, 0, 0⟩, ⟨∅, ∅⟩, []⟩⟩
 
 /-- Without a restart the node has joined, so it proposes. -/
 theorem propRes_some {L : Loc} (h : L.node.ac.restartTime = ⊥) :
@@ -105,7 +105,7 @@ theorem itemOf_ok {it' : Wire.Item pub2.n} {L : Loc} (h : Inv b it' k0 false T R
   have hbid := proposal_bid_offer (sp := sp2) heq (b := b) h.offers hbm (by rw [hb1, hs])
     (by rw [show (eraseState L.node.ac).proposerKey = L.node.ac.proposerKey from rfl, h.pk, hbk]
         exact k0_ne_k1.symm)
-  refine ⟨?_, rfl, ?_, hpp, hgood.1, hgood.2, hbid, by rw [hbk]; exact k0_ne_k1.symm⟩
+  refine ⟨?_, rfl, ?_, hpp, hgood, hbid, by rw [hbk]; exact k0_ne_k1.symm⟩
   · simp [hroot, Wire.parentRef, ep2]
   · rw [hfg]; rfl
 

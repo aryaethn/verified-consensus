@@ -41,13 +41,13 @@ theorem gossip_eq (S : Sym) (rc : List (Family.ReleaseCheck N)) (t : Time) :
 /-! ## Recording an own object -/
 
 theorem recordOwn_plain {S S' : Sym} (hS' : S'.Ok) (rc : List (Family.ReleaseCheck N)) (o : Obj)
-    (ds : List (Wire.Item N × Nat)) (he : Family.ingest (S.loc rc) o ds = S'.loc rc)
+    (ds : List (Wire.Item N × Nat))
+    (he : Family.ingest (Family.noteProposals (S.loc rc) [o] ds) o ds = S'.loc rc)
     (hm : ∀ e : Envelope N, o.msg ≠ .data (.ac (.envelope e))) :
     Family.recordOwn (S.loc rc) o ds = (releaseS S').loc (releaseChecksS S' ++ rc) := by
   unfold Family.recordOwn
-  have hp := part_eq hS' rc o ds he
-  dsimp only at hp ⊢
-  rw [hp]
+  dsimp only
+  rw [he, release_eq hS', loc_pending, retry_nil _ _ (loc_pending _ _)]
   split
   · rename_i e h; exact absurd h (hm e)
   · rfl

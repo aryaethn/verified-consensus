@@ -67,20 +67,19 @@ theorem fullVotesHeld_of {c : List (Beacon n)} {F : Beacon n} {hr : List Nat} {A
   exact ⟨B, hB, hr', e.1, ⟨e.2, hle, he⟩, hb, o.2, hot, hoe ▸ ho⟩
 
 /-- `NextSlotFullMajority` on a chain, for every domain. -/
-def nextMajorityC (c : List (Beacon n)) (slot : Nat) (p : PtcDeclaration n) : Prop :=
+def nextMajorityC (c : List (Beacon n)) (slot : Nat) (p : PtcCount n) : Prop :=
   ∀ B ∈ c, slot = B.slot + 1 → (∃ C ∈ c, bindsFullC B C) →
-    (participantsC p).card < 2 * scoreC p (· = ⟨B.root, B.acPayload.bid.digest, true⟩)
+    directMajorityC B p
 
-instance (c : List (Beacon n)) (slot : Nat) (p : PtcDeclaration n) :
+instance (c : List (Beacon n)) (slot : Nat) (p : PtcCount n) :
     Decidable (nextMajorityC c slot p) := by
   unfold nextMajorityC; infer_instance
 
 theorem nextMajority_of {c : List (Beacon n)} {F : Beacon n} {hr : List Nat} {slot : Nat}
-    {p : PtcDeclaration n} (h : nextMajorityC c slot p) (D : Node → Prop) :
-    NextSlotFullMajority (chainFrame c F hr) slot p D := by
+    {p : PtcCount n} (h : nextMajorityC c slot p) (D : Node → Prop) :
+    NextSlotFullMajority (chainFrame c F hr) slot (fun _ => p) D := by
   intro B hB hs ⟨C, hC, hbind, _⟩
-  unfold directMajority
-  rw [participants_eq, score_eq]
+  rw [directMajority_iff]
   exact h B hB hs ⟨C, hC, hbind⟩
 
 /-- `FullDescentSupported` on a chain, with the HEAD-majority disjunct, for every block with a
@@ -152,7 +151,7 @@ theorem cmp_hypotheses_reach : (epbsSystem epH VH).Valid RH ∧ Admissible epH R
     (∃ q ∈ Reads.talliesAt RH v1 (cutH 7 + 1), q.kind = .voter ∧
       StatusVotes q.frame (↑q.heads.held : Set _) ∧
       FullVotesHeld q.frame (Reads.atCut RH v1 (cutH 7 + 1)).node.ac ∧
-      ∃ p, q.ptc = some p ∧ (∀ D, NextSlotFullMajority q.frame 2 p D) ∧
+      ∃ p, q.ptc = some p ∧ (∀ D, NextSlotFullMajority q.frame 2 (fun _ => p) D) ∧
         ∃ B ∈ q.frame.tree, 2 = B.slot + 1 ∧ ∃ C ∈ q.frame.tree, ChildBinds B C .full) ∧
     (∃ q ∈ Reads.talliesAt RH v0 (cutH 11), q.kind = .proposer ∧
       StatusVotes q.frame (↑q.heads.held : Set _) ∧

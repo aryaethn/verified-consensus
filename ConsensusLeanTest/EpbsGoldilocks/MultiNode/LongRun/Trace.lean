@@ -96,7 +96,7 @@ theorem inv_init : Inv it1 false 0 (Rs R0 (run1.initWorld 0).seen) (run1.initWor
   item := by simp
   clean := ⟨fun _ he => absurd he List.not_mem_nil, fun _ he => absurd he List.not_mem_nil,
     fun _ he => absurd he List.not_mem_nil, fun _ _ hv => absurd hv (Finset.notMem_empty _),
-    fun _ _ hv => absurd hv (Finset.notMem_empty _), fun _ he => absurd he List.not_mem_nil⟩
+    fun _ he => absurd he List.not_mem_nil⟩
   fg0 _ := rfl
   fg1 := by simp
   blocks e he := Or.inl (List.mem_singleton.1 he)

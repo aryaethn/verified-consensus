@@ -11,8 +11,8 @@ the Spec's pure functions with concrete counts:
 
 * `root_filtered_flips_1_3_to_1_1`: the split's denominator keeps off-root PTC ballots. One YES
   among three participants is no majority; dropping the two off-root ballots would make it 1/1.
-* `late_ptc_yes_ignored` (B5): a PTC YES received at the joint freeze is not in the merged view
-  and opens no split, while the same ballot received and resolved before the freeze does.
+* `late_ptc_yes_ignored` (B5): under the default binding rule, a sole PTC YES received at the
+  joint freeze opens no split, while the same ballot received before the freeze does.
 * `false_yes_orphans_child` (F1-3): a 2/3 PTC YES majority does not open FULL for a node that
   does not hold the exact signed envelope; a node that holds it takes FULL. With
   `full_outside_domain_without_envelope`, the FULL-binding child of the second node is outside
@@ -30,6 +30,31 @@ other ePBS rejection files reuse both sections. -/
 namespace Consensus.EpbsGoldilocks.Test
 
 open Finset
+
+/-- A second received root suppresses both the FULL waiver and waiting for HEAD names,
+even without any assumption that the second block appears in the admitted frame. -/
+theorem received_pair_cancels_binding (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+    (Φ : Frame sp.n) (s r u : Nat) (hr : (s, r) ∈ A.proposalReceipts)
+    (hu : (s, u) ∈ A.proposalReceipts) (hne : r ≠ u) :
+    (∀ B, ¬ AC.fullBound sp A Φ s B) ∧ AC.declarationsReady sp A Φ s := by
+  have no (C) : ¬ AC.uniqueProposal sp A Φ s C := fun h =>
+    hne ((h.2.2 r hr).trans (h.2.2 u hu).symm)
+  exact ⟨fun _ ⟨C,h,_⟩ => no C h, fun B _ h => (no B h).elim⟩
+
+/-- A late pair admits a different declared HEAD name to the view, not the pair itself. -/
+theorem head_pair_counts_unsigned_name {n : Nat} (k : Fin n) (s : Nat) (t : Time) :
+    let a : HeadVote n := ⟨k,s,⟨1,.pending⟩⟩
+    let b : HeadVote n := ⟨k,s,⟨2,.pending⟩⟩
+    let c : HeadVote n := ⟨k,s,⟨3,.pending⟩⟩
+    let pool : Pool n Node := [(a,t),(b,t)]
+    c ∉ pool.map Prod.fst ∧
+      ((⟨∅,∅⟩ : Declaration n Node).merge s [⟨{c},{c}⟩] pool.counts (fun _ => True)).held =
+        {c} := by
+  classical
+  intro a b c pool
+  have hc : pool.counts c := Or.inr ⟨a, by simp [pool], b, by simp [pool], by simp [a, b],
+    rfl, rfl, rfl, rfl⟩
+  simp [Declaration.merge, hc, pool, a, b, c]
 
 section Cast
 
@@ -131,11 +156,13 @@ variable {n : Nat}
 def beacon (n root slot : Nat) (proposer builder : Fin n) (digest : Nat)
     (parent : Option Nat := none) (parentPayload : Option Nat := none) (value : Nat := 0) :
     Beacon n :=
-  ⟨root, parent, slot, proposer, 0, [], ⟨parentPayload, ⟨slot, builder, digest, value⟩, ⟨∅, ∅⟩,
-    ⟨∅, ∅⟩, []⟩⟩
+  ⟨root, parent, slot, proposer, 0, [], ⟨parentPayload, ⟨slot, builder, digest, value⟩, ⟨∅, ∅⟩, []⟩⟩
 
 /-- The frame holding the beacon `B` alone, with no viable head. -/
 def single (B : Beacon n) : Frame n := ⟨{B}, B, ∅⟩
+
+/-- A split with no participating PTC seats. -/
+def emptyCount (B : Beacon n) : PtcCount n := ⟨⟨B.root, B.acPayload.bid.digest, true⟩, ∅, 0⟩
 
 /-- An origin status ballot remains held but cannot supply support even when its target
 has arrived. A proposer cannot turn it into support by declaring it resolved. -/
@@ -176,7 +203,7 @@ theorem extends_status_iff (B : Beacon n) {s : Status} (hs : s ≠ .pending) (x 
 open Classical in
 /-- From slot `B.slot + 2` on, the status choice is rule (b′) alone. -/
 theorem chooseStatus_of_two_le {Φ : Frame n} {anchor : Node} {slot : Nat} {B : Beacon n}
-    {heads : Declaration n Node} {ptc : PtcDeclaration n} {viable : Node → Prop}
+    {heads : Declaration n Node} {ptc : PtcCount n} {viable : Node → Prop}
     {signed : Envelope n → Prop} {digest : Nat → Nat} (h : B.slot + 2 ≤ slot) :
     chooseStatus Φ anchor slot B heads ptc viable signed digest =
       ForkChoice.olderStatus Φ heads B viable := by
@@ -188,80 +215,56 @@ end Single
 
 /-! ## The off-root denominator -/
 
-/-- Keep only the ballots on one root: the denominator the Spec rejects. -/
-def rootOnly {n : Nat} (d : PtcDeclaration n) (root : Nat) : PtcDeclaration n :=
-  ⟨d.held.filter (·.target.root = root), d.support.filter (·.target.root = root)⟩
-
-theorem rootOnly_castDecl {n : Nat} (slot root : Nat) (targets : Fin n → Finset Sample) :
-    rootOnly (castDecl slot targets) root =
-      castDecl slot fun i => (targets i).filter (·.root = root) := by
-  have h : (castDecl slot targets).held.filter (·.target.root = root) =
-      (castDecl slot fun i => (targets i).filter (·.root = root)).held := by
-    ext v
-    simp only [mem_filter, mem_castDecl_held]
-    tauto
-  simp only [rootOnly, castDecl_support, h]
-  rfl
-
 /-- External `B` (root 1, digest 7). One PTC YES on `B`, one YES on another root and one NO on a
-third root: 1/3 is no majority, while the root-filtered view would read 1/1. -/
+third root: 1/3 is no majority, while a root-filtered pool would read 1/1. -/
 theorem root_filtered_flips_1_3_to_1_1 :
     let B := beacon 3 1 1 0 1 7
-    let ptc := castDecl 1 fun i : Fin 3 =>
-      if i.val = 0 then {(⟨1, 7, true⟩ : Sample)}
-      else if i.val = 1 then {⟨2, 7, true⟩} else {⟨3, 7, false⟩}
-    ptc.participants.card = 3 ∧ ptc.score (· = ⟨1, 7, true⟩) = 1 ∧
-      ¬ directMajority B ptc ∧ directMajority B (rootOnly ptc B.root) := by
-  intro B ptc
-  have hroot : rootOnly ptc B.root = castDecl 1 fun i : Fin 3 =>
-      if i.val = 0 then {(⟨1, 7, true⟩ : Sample)} else ∅ := by
-    rw [rootOnly_castDecl]
-    congr 1
-    funext i
-    revert i
-    decide
-  have hp : ptc.participants.card = 3 := by
-    simp only [ptc, castDecl_participants]
-    decide
-  have hs : ptc.score (· = ⟨1, 7, true⟩) = 1 := by
-    simp only [ptc, castDecl_score_dec]
-    decide
-  refine ⟨hp, hs, ?_, ?_⟩
-  · simp [directMajority, B, beacon, hp, hs]
-  · rw [hroot]
-    simp only [directMajority, B, beacon, castDecl_participants, castDecl_score_dec]
-    decide
+    let pool : PtcPool 3 := [(⟨0, 1, ⟨1, 7, true⟩⟩, 0), (⟨1, 1, ⟨2, 7, true⟩⟩, 0),
+      (⟨2, 1, ⟨3, 7, false⟩⟩, 0)]
+    let count := fun p => ptcCount p 1 ⟨1, 7, true⟩ 1 false false
+    let ptc := count pool
+    ptc.participants.card = 3 ∧ ptc.score (· = ⟨1, 7, true⟩) = 1 ∧ ¬ directMajority B ptc ∧
+      directMajority B (count (pool.filter fun e => e.1.target.root == B.root)) := by
+  intro B pool count ptc
+  simp only [directMajority, PtcCount.score, B, beacon, ptc, count, pool]
+  decide
 
 /-! ## Late ballots -/
 
 open Goldilocks.AC in
-/-- A PTC YES on `B` received at the joint freeze of the next slot is not held by the merged
-view and opens no split; received at `t` before the freeze and resolved before it, the same
-ballot is a 1/1 majority. -/
+/-- Without a unique FULL binding, a sole PTC YES contributes nothing at the freeze but
+is a 1/1 majority if received strictly earlier. -/
 theorem late_ptc_yes_ignored (sp : ACParams) (B : Beacon sp.n)
-    (i : Fin sp.n) (stamp : PtcVote sp.n → ETime)
-    (verifiedAssigned resolved : PtcVote sp.n → Prop) :
+    (i : Fin sp.n) :
     let yes : PtcVote sp.n := ⟨i, B.slot, ⟨B.root, B.acPayload.bid.digest, true⟩⟩
     let cut := freeze sp (B.slot + 1)
-    (mergedRead sp B.slot [(yes, cut)] [] stamp verifiedAssigned resolved).held = ∅ ∧
-      ¬ directMajority B (mergedRead sp B.slot [(yes, cut)] [] stamp verifiedAssigned
-        resolved) ∧
-      ∀ t < cut, stamp yes < ETime.of cut →
-        directMajority B (mergedRead sp B.slot [(yes, t)] [] stamp verifiedAssigned
-          resolved) := by
-  intro yes cut
-  have hlate : (mergedRead sp B.slot [(yes, cut)] [] stamp verifiedAssigned resolved).held = ∅ := by
-    simp [mergedRead, Pool.read, Declaration.merge, cut]
-  refine ⟨hlate, ?_, fun t ht hst => ?_⟩
-  · simp [directMajority, Declaration.participants, Declaration.score, hlate]
-  · have hcut : ETime.of t < ETime.of cut := by
-      simpa [ETime.of] using ht
-    have hread : mergedRead sp B.slot [(yes, t)] [] stamp verifiedAssigned resolved =
-        ⟨{yes}, {yes}⟩ := by
-      simp [mergedRead, Pool.read, Declaration.merge, yes, hcut, cut, hst]
-    rw [hread]
-    simp [directMajority, Declaration.participants, Declaration.score, yes,
-      filter_singleton]
+    let count := fun t => ptcCount [(yes, t)] B.slot yes.target cut false false
+    (count cut).participants = ∅ ∧ ¬ directMajority B (count cut) ∧
+      ∀ t < cut, directMajority B (count t) := by
+  intro yes cut count
+  have seat (t : Time) (k : Fin sp.n) :
+      ptcSeat [(yes, t)] B.slot yes.target k cut false false =
+        if i = k ∧ t < cut then some true else none := by
+    have one : ([yes] : List (PtcVote sp.n)).eraseDups = [yes] := rfl
+    by_cases h : i = k <;> simp [ptcSeat, h, show yes.signer = i from rfl,
+      show yes.slot = B.slot from rfl, one]
+  have late : count cut = ⟨yes.target, ∅, 0⟩ := by
+    simp [count, ptcCount, seat]
+  refine ⟨congrArg PtcCount.participants late, ?_, fun t ht => ?_⟩
+  · simp [late, directMajority, PtcCount.score]
+  · have h (k : Fin sp.n) : ptcSeat [(yes, t)] B.slot yes.target k cut false false =
+        if k = i then some true else none := by simp [seat, ht, eq_comm]
+    have participants : (count t).participants = {i} := by
+      ext k
+      by_cases hk : k = i <;> simp [count, ptcCount, h, hk]
+    have votes : (count t).yes = 1 := by
+      have he : (univ.filter fun k => ptcSeat [(yes,t)] B.slot yes.target k cut false false =
+          some true) = {i} := by
+        ext k
+        by_cases hk : k = i <;> simp [h, hk]
+      simp [count, ptcCount, he]
+    have target : (count t).target = ⟨B.root, B.acPayload.bid.digest, true⟩ := rfl
+    simp [directMajority, PtcCount.score, target, participants, votes]
 
 /-! ## A false YES majority -/
 
@@ -271,14 +274,14 @@ FULL. -/
 theorem false_yes_orphans_child (Φ : Frame 3) (anchor : Node) (heads : Declaration 3 Node)
     (digest : Nat → Nat) (P : Envelope 3) (hP : P.Binds (beacon 3 1 1 0 1 7) digest) :
     let B := beacon 3 1 1 0 1 7
-    let ptc := castDecl 1 fun i : Fin 3 =>
-      if i.val < 2 then {(⟨1, 7, true⟩ : Sample)} else {⟨1, 7, false⟩}
+    let ptc := ptcCount [(⟨0, 1, ⟨1, 7, true⟩⟩, 0), (⟨1, 1, ⟨1, 7, true⟩⟩, 0),
+      (⟨2, 1, ⟨1, 7, false⟩⟩, 0)] 1 ⟨1, 7, true⟩ 1 false false
     chooseStatus Φ anchor 2 B heads ptc (fun _ => True) (fun _ => False) digest ⟨∅, ∅⟩ = .empty ∧
       chooseStatus Φ anchor 2 B heads ptc (fun _ => True) (· = P) digest ⟨∅, ∅⟩ = .full := by
   intro B ptc
   have hslot : B.slot = 1 := rfl
   have hmaj : directMajority B ptc := by
-    simp only [directMajority, B, beacon, castDecl_participants, castDecl_score_dec, ptc]
+    simp only [directMajority, B, beacon, PtcCount.score, ptc]
     decide
   have held : FullHeld (· = P) digest B := ⟨P, rfl, hP⟩
   have missing : ¬ FullHeld (fun _ => False) digest B := fun ⟨_, h, _⟩ => h
@@ -296,6 +299,32 @@ theorem full_outside_domain_without_envelope (sp : Goldilocks.AC.ACParams) (A : 
     simp [hA] at ht
 
 /-! ## The sample deadline -/
+
+/-- Even in the full-tree fallback, an EMPTY binding cannot let a late own sample win
+the fresh split. This reads the domain recorded by the actual voter walk. -/
+theorem late_sample_excludes_fresh_full (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (B : Beacon sp.n) (hb : B ∈ Φ.tree)
+    (hs : B.slot + 1 = sp.slot t)
+    (empty : ∀ C ∈ Φ.tree, C.slot = sp.slot t → ¬ ChildBinds B C .full)
+    (late : ∀ o ∈ A.observations, o.1 = payloadId B → Goldilocks.AC.freeze sp (sp.slot t) ≤ o.2)
+    {q : Tally sp.n} (hq : (AC.walk sp A Φ t false).1.tallies = q :: A.tallies)
+    {a dom} (hd : q.walkDomain = some (a, dom)) (p : PtcCount sp.n) :
+    chooseStatus Φ a (sp.slot t) B q.heads p dom A.holds id ≠ .full := by
+  classical
+  have he := (List.cons.inj hq).1
+  subst q
+  have hdom := congrArg Prod.snd (Option.some.inj hd)
+  change _ = dom at hdom
+  have no : ¬dom ⟨B.root,.full⟩ := by
+    rw [← hdom]
+    intro h
+    have hr : AC.freshFullReady sp A Φ (sp.slot t) ⟨B.root,.full⟩ := by
+      simpa only [Bool.false_eq_true, false_or] using h.2.2
+    rcases hr B hb hs rfl with ⟨C,⟨hC,hslot,_⟩,hbind⟩ | ⟨_,_,_,_,_,o,ho,hid,hcut⟩
+    · exact empty C hC hslot hbind
+    · exact (not_lt_of_ge (late o ho hid)) hcut
+  simp [chooseStatus, ← hs, no]
+  split <;> decide
 
 /-- A self-build `B` whose exact envelope is held. A sample observed exactly at the HEAD
 deadline `d` does not count for inherited FULL readiness; observed at `d - 1` it does. -/

@@ -82,17 +82,8 @@ theorem score_genesis {q : Tally sp2.n} (hq : TallyOK 0 (FOK B2) q) :
   exact hq.heads v hv ht
 
 theorem ptc_score_genesis {q : Tally sp2.n} (hq : TallyOK 0 (FOK B2) q)
-    {p : PtcDeclaration sp2.n} (hp : q.ptc = some p) (d : Nat) :
-    p.score (· = ⟨0, d, true⟩) = 0 := by
-  rw [Declaration.score, Finset.card_eq_zero]
-  apply Finset.eq_empty_of_forall_notMem
-  intro i hi
-  simp only [Finset.mem_filter] at hi
-  obtain ⟨-, h⟩ := hi
-  split_ifs at h
-  obtain ⟨v, ⟨hv, -⟩, -, ht⟩ := h
-  have := hq.ptc p hp v hv (by rw [ht])
-  rw [ht] at this; cases this
+    {p : PtcCount sp2.n} (hp : q.ptc = some p) (d : Nat) :
+    p.score (· = ⟨0, d, true⟩) = 0 := hq.ptc_score_genesis hp d
 
 theorem headOracle2 : HeadOracle R2 avail2 := by
   intro v i hi q hq _ B hB
