@@ -1,8 +1,12 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 
 /-! # FG viability of a healed line
 
@@ -15,6 +19,54 @@ public section
 namespace Consensus.EpbsGoldilocks
 
 open Goldilocks (Store)
+
+/-- If a consumer holds a descendant of the designated carrier, the carrier and
+the protected source are in its own tree. The carrier keeps its height even if
+the consumer has a different finalized block, justification or frame key. -/
+theorem heldDescendantAboveReset_of_served_carrier {P : Goldilocks.Params} {ACP : Type}
+    {genesis : ACP} {writer reader : Store P ACP} {U : Set (Goldilocks.NodeBlock P ACP)}
+    (hw : writer.Reachable genesis) (hr : reader.Reachable genesis)
+    (hU : Goldilocks.Coherent U) (hwriter : writer.tree ⊆ U) (hreader : reader.tree ⊆ U)
+    {H : Nat} {B W D : Goldilocks.NodeBlock P ACP}
+    (hBW : Goldilocks.Anc U B W) (hWD : Goldilocks.Anc U W D)
+    (hW : W ∈ writer.tree) (hhigh : H < (writer.σ W.root).h) (hD : D ∈ reader.tree) :
+    B ∈ reader.tree ∧ D ∈ reader.tree ∧ reader.Anc B D ∧ H < (reader.σ D.root).h := by
+  have hWD' := ProtocolBlocks.anc_of_anc_universe hr hU hreader hWD hD
+  have hW' : W ∈ reader.tree := by
+    by_cases h : W = D
+    · exact h ▸ hD
+    · exact (hWD'.mem h).1
+  have hBD := ProtocolBlocks.anc_of_anc_universe hr hU hreader (hBW.trans hWD) hD
+  have hB : B ∈ reader.tree := by
+    by_cases h : B = D
+    · exact h ▸ hD
+    · exact (hBD.mem h).1
+  have hstate := ProtocolBlocks.σ_eq_of_mem hw hr hU.1 hwriter hreader hW hW'
+  have hhigh' : H < (reader.σ W.root).h := hstate ▸ hhigh
+  exact ⟨hB, hD, hBD, hhigh'.trans_le (Goldilocks.Healing.h_le_of_store_anc hr hWD')⟩
+
+/-- Advance a protected raw source to a new store. A finalized source uses the
+floor extension; an unfinalized source keeps its identity and uses a held
+descendant of the old carrier instead of a new maximum from another branch. -/
+theorem protected_line_step {P : Goldilocks.Params} {ACP : Type} {genesis : ACP}
+    {prev next : Store P ACP} {U : Set (Goldilocks.NodeBlock P ACP)}
+    (hp : prev.Reachable genesis) (hn : next.Reachable genesis)
+    (hU : Goldilocks.Coherent U) (hprev : prev.tree ⊆ U) (hnext : next.tree ⊆ U)
+    {H : Nat} {B : Goldilocks.NodeBlock P ACP}
+    (hline : Goldilocks.Anc U B prev.F ∨
+      ∃ W ∈ prev.tree, Goldilocks.Anc U B W ∧ H < (prev.σ W.root).h)
+    (hfloor : Goldilocks.Anc U prev.F next.F)
+    (hcarry : ∀ W ∈ prev.tree, Goldilocks.Anc U B W → H < (prev.σ W.root).h →
+      Goldilocks.Anc U B next.F ∨ ∃ D ∈ next.tree, Goldilocks.Anc U W D) :
+    Goldilocks.Anc U B next.F ∨
+      (B ∈ next.tree ∧ ∃ D ∈ next.tree, next.Anc B D ∧ H < (next.σ D.root).h) := by
+  rcases hline with hBF | ⟨W, hW, hBW, hhigh⟩
+  · exact Or.inl (hBF.trans hfloor)
+  rcases hcarry W hW hBW hhigh with hBF | ⟨D, hD, hWD⟩
+  · exact Or.inl hBF
+  obtain ⟨hB, hD, hBD, hheight⟩ :=
+    heldDescendantAboveReset_of_served_carrier hp hn hU hprev hnext hBW hWD hW hhigh hD
+  exact Or.inr ⟨hB, D, hD, hBD, hheight⟩
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
   {r : (epbsSystem ep V).Run} {g : Time} {y : V} {i p : Nat}
