@@ -49,6 +49,15 @@ def ScoreViewAgree {n α} (d e : Declaration n α) : Prop :=
     let ev := e.held.filter fun b => b.signer = k
     (1 < dv.card ↔ 1 < ev.card) ∧ (dv.card ≤ 1 → dv ∩ d.support = ev ∩ e.support)
 
+/-- The local state the proposal duty of event `i` at time `t` reads at node `v`: the clock
+applied to the state before the event, then the `.tick` duty with its own recordings. -/
+noncomputable def proposalRead (r : (epbsSystem ep V).Run) (i : Nat) (v : V) (t : Time) :
+    Family.Local ep (Model.pubOf r.1) :=
+  let nd := r.2.stateBefore i v
+  let pre : Model.Node (Model.protoOf (epbsFamily ep) r.1) :=
+    ⟨(Model.protoOf (epbsFamily ep) r.1).clock nd.st t (Model.mempool r.2.inbox v t), nd.seen⟩
+  (r.2.dutyStep v pre (.tick t)).1.st
+
 /-- Growing-fault A1.1. On a valid collision-free run, compare the proposer's slot-start
 tally with an actual cast that sees its proposal and agrees on the earlier beacon tree.
 Use the AC-admission analogue of stock `SyncACAt` alongside raw delivery. `Delivers`
@@ -59,13 +68,11 @@ a proof obligation. The voter is honest at the cast; the proposer is honest thro
 
 On every cast voter opponents are a subset of proposer opponents; before the deadline the
 ballot targets the honest proposal itself at PENDING. At the deadline opponents coincide.
-Only the status comparison uses samples. The proposer's input is its AC state just before
-the proposal event: walk-equivalent to the input the proposal actually read. At a positive
-slot boundary the clock only refreshes the transaction input, which neither the walk nor the
-split reads; the scheduled AC tick is neither its +Δ nor its +2Δ duty; and recording the
-outbox carried into that tick is walk-neutral (there are no slot-(s+1) ballots yet, so it
-causes no optimism and no emission). So the PTC and readiness premises speak about the
-proposer's own pools. The voter's input stays universal.
+Only the status comparison uses samples. The proposer's input is the AC state its proposal
+duty actually read in event `i`: after the clock and the `.tick` duty with its own recordings
+(`proposalRead`), not chosen to fit the voter. Its recorded tally replays that input, so the
+PTC and readiness premises speak about the pools behind the proposal. The voter's input stays
+universal.
 Compare the walk inputs, with every earlier FULL
 in the proposer's domain ready at the voter and two-way readiness on the earlier tree.
 At the split compared, require agreement on both status children and, for an older split,
@@ -93,8 +100,9 @@ def ProposerVotersAgree : Prop := ∀ (r : (epbsSystem ep V).Run),
       opponents qp.frame C.acPayload.heads ⟨B.root,.pending⟩) ∧
     (∀ ap dp ay dy, qp.walkDomain = some (ap, dp) → qy.walkDomain = some (ay, dy) →
       let sp := Family.params (Reads.atCut r p i)
-      let P := eraseState (Reads.atCut r p i).node.ac
-      ∀ Y, WalkInput sp qp true P → WalkInput sp qy false Y →
+      let P := eraseState (proposalRead ep r i p t).node.ac
+      WalkInput sp qp true P ∧
+      ∀ Y, WalkInput sp qy false Y →
       AC.uniqueProposal sp Y qy.frame (s+1) C →
       (∀ w u, (w,u) ∈ Y.ptc → w.slot = s → u < Goldilocks.AC.freeze sp (s+1) →
         P.ptc.counts w) →
