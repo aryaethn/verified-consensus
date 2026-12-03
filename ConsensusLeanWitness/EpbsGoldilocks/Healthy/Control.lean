@@ -26,10 +26,10 @@ open Goldilocks Model
 open Goldilocks.AC (ACParams ETime)
 
 /-- Genesis. -/
-def ctlG : Blk := ⟨0, none, 0, k0, 0, [], ⟨none, ⟨0, k0, 0, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩⟩
+def ctlG : Blk := ⟨0, none, 0, k0, 0, [], ⟨none, ⟨0, k0, 0, 0⟩, ⟨∅, ∅⟩, []⟩⟩
 
 /-- Slot 1's block, built by `1` with payload digest `7`. -/
-def ctlB : Blk := ⟨2, some 0, 1, k0, 0, [], ⟨none, ⟨1, k1, 7, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩⟩
+def ctlB : Blk := ⟨2, some 0, 1, k0, 0, [], ⟨none, ⟨1, k1, 7, 0⟩, ⟨∅, ∅⟩, []⟩⟩
 
 /-- `B`'s envelope. -/
 def ctlP : Envelope spH.n := ⟨k1, 1, 2, 7⟩

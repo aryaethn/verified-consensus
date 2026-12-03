@@ -51,6 +51,14 @@ noncomputable def Sym.loc (S : Sym) (rc : List (Family.ReleaseCheck N)) : Loc wh
   relay := S.relay
   certificates := S.certificates
 
+/-- Proposal roots are recorded even when the proposing item is not admitted. -/
+def noteProposalsS (S : Sym) (os : List Obj) : Sym :=
+  let receipts := os.foldl (fun acc o => match o.auth, o.msg with
+    | .signed _ (.proposer s), .item i =>
+      if i.slot = s then acc.insert (s, Wire.taggedRoot epH.genesisRoot i.slot) else acc
+    | _, _ => acc) S.ac.proposalReceipts
+  {S with ac := {S.ac with proposalReceipts := receipts}}
+
 @[simp] theorem params_eq (L : Loc) : Family.params L = spH := rfl
 
 /-- The frame data of a node: the store holds the chain `cc` from genesis, its finalized tip is

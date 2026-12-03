@@ -122,21 +122,6 @@ theorem headStamp_eq (v : HeadVote n) :
   rw [targetStamp_eq]
   inst_congr
 
-/-- `State.ptcStamp`, computable. -/
-def ptcStampC (v : PtcVote n) : ETime :=
-  let bound := fun (B : Beacon n) => B ∈ c ∧ B.root = v.target.root ∧ B.slot ≤ v.slot ∧
-    B.acPayload.bid.digest = v.target.digest
-  let b := stampC A.blocks bound
-  if v.target.yes then max b (stampC A.envelopes fun p => ∃ B ∈ c, bound B ∧ p.Binds B id) else b
-
-theorem ptcStamp_eq (v : PtcVote n) :
-    A.ptcStamp (chainFrame c F hr) v = ptcStampC A c v := by
-  unfold State.ptcStamp ptcStampC
-  simp only [mem_tree]
-  rw [stamp_eq, stamp_congr A.envelopes (q := fun p => ∃ B ∈ c, (B ∈ c ∧ B.root = v.target.root ∧
-    B.slot ≤ v.slot ∧ B.acPayload.bid.digest = v.target.digest) ∧ p.Binds B id)
-    (fun p => ⟨fun ⟨B, h, h'⟩ => ⟨B, h.1, h, h'⟩, fun ⟨B, _, h, h'⟩ => ⟨B, h, h'⟩⟩), stamp_eq]
-
 /-- `State.headView`, computable. -/
 def headViewC (s : Nat) (cut : ETime) : Declaration n Node := readC A.heads s cut (headStampC A c)
 
@@ -147,17 +132,6 @@ theorem headView_eq (s : Nat) (cut : ETime) :
   congr 1
   funext v
   exact headStamp_eq A c F hr v
-
-/-- `State.ptcView`, computable. -/
-def ptcViewC (s : Nat) (cut : ETime) : PtcDeclaration n := readC A.ptc s cut (ptcStampC A c)
-
-theorem ptcView_eq (s : Nat) (cut : ETime) :
-    A.ptcView (chainFrame c F hr) s cut = ptcViewC A c s cut := by
-  unfold State.ptcView ptcViewC
-  rw [read_eq]
-  congr 1
-  funext v
-  exact ptcStamp_eq A c F hr v
 
 end Consensus.EpbsGoldilocks.Healthy
 

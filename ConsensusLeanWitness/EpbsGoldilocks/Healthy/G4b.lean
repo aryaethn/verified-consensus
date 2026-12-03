@@ -24,12 +24,11 @@ theorem ext_target {c : List Blk} {F : Blk} {hr : List Nat} (hc : Chain c) {x y 
     (h : decide (Ext c x y) = true) : Extends (chainFrame c F hr) x y :=
   hc.extends_iff.2 (of_decide_eq_true h)
 
-theorem majority_of {b : Blk} {p? : Option (PtcDeclaration N)}
+theorem majority_of {b : Blk} {p? : Option (PtcCount N)}
     (h : ptB b.root b.acPayload.bid.digest p? = true) : ∃ p, p? = some p ∧ directMajority b p := by
   obtain ⟨p, rfl, hp⟩ := opt_any h
   refine ⟨p, rfl, ?_⟩
-  unfold directMajority
-  erw [participants_eq, score_eq]
+  apply (directMajority_iff b p).2
   exact of_decide_eq_true hp
 
 /-- The facts at B1, unpacked. -/
