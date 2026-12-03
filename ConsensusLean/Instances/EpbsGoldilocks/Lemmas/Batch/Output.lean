@@ -239,6 +239,20 @@ theorem onChain_of_record_and_anchor {V : Type} [Fintype V] [DecidableEq V]
     (extends_refinedTip_of_record_and_anchor hTree
       (fun C hC D hD he => hUnique C (hHeld C hC) D (hHeld D hD) he) hF hFx hRec hAnchor)
 
+/-- The frame at a read is finite with injective roots: its headers are retained AC blocks. -/
+theorem readFrame_wf {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} (r : (epbsSystem ep V).Run) (v : V) (t : Time) :
+    (Goldilocks.Node.frame (localAt ep r v t).node).tree.Finite ∧
+      Set.InjOn (fun C : Beacon (Fintype.card V) => C.root)
+        (Goldilocks.Node.frame (localAt ep r v t).node).tree := by
+  classical
+  let i := ((epbsSystem ep V).trace r).endCut t
+  have hHeld := Family.frame_header_retained r v i
+  let retained := ((localAt ep r v t).node.ac.blocks.map Prod.fst).toFinset
+  have hUnique := (Family.retained_headers r v i).2
+  exact ⟨(Finset.finite_toSet retained).subset (fun C hC => List.mem_toFinset.mpr (hHeld C hC)),
+    fun C hC D hD he => hUnique C (hHeld C hC) D (hHeld D hD) he⟩
+
 /-- **The read from the locks.** A recorded node of `B` under the finalized root is on the
 confirmed chain once it is in the domain, an unexpired stored lock is above it, and every
 unexpired stored lock in the frame is on its line. A non-PENDING status is read exactly. -/
