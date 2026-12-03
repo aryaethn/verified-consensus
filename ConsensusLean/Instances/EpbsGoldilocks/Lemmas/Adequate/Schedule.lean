@@ -110,6 +110,48 @@ theorem injected_released_envelope (base : Run (epbsFamily ep) E) (g : Time) (i 
     · cases hb
     · exact (List.not_mem_nil hx).elim
 
+/-- Disclosure, whether by delivery or release, proves availability by the disclosure time. -/
+theorem injected_available_of_disclosure (base : Run (epbsFamily ep) E) (g : Time)
+    (hv : (base.injectGST g envelopeObservations).ExecutionValid)
+    {v : V} {t : Time} {o d : Wire.Object (Fintype.card V)} {P : Envelope (Fintype.card V)}
+    (h : let r := base.injectGST g envelopeObservations; r.releases v o t ∨ r.receives v o t)
+    (hd : Obj.Contains o d) (hm : d.msg = .data (.ac (.envelope P))) :
+    ReleasedPayload ⟨E, base.injectGST g envelopeObservations⟩ (envelopePayload P) t := by
+  let r := base.injectGST g envelopeObservations
+  have root {v' : V} {u : Time} {i : Nat} (hs : r.SendsAt v' i u)
+      (ho : o ∈ r.releasesAt i) (hut : u ≤ t) :
+      ReleasedPayload ⟨E, r⟩ (envelopePayload P) t := by
+    obtain ⟨j, hji, hj⟩ := injected_released_envelope base g i ho hd hm
+    change d ∈ r.releasesAt j at hj
+    obtain ⟨ei, hei, _, htime⟩ := hs.exists_event
+    cases hje : r.events[j]? with
+    | none =>
+      simp only [Run.releasesAt, hje] at hj
+      exact (List.not_mem_nil hj).elim
+    | some ej =>
+      have hsend : r.SendsAt ej.node j ej.time := by
+        cases ej with
+        | tick => exact Or.inl hje
+        | deliver => exact Or.inr ⟨_, hje⟩
+        | restart =>
+          simp only [Run.releasesAt, hje] at hj
+          exact (List.not_mem_nil hj).elim
+      have hle : ej.time ≤ u := by
+        rcases hji.lt_or_eq with hl | rfl
+        · exact (r.time_le_of_lt hv.sorted hl hei hje).trans_eq htime
+        · exact le_of_eq ((Option.some.inj (hje.symm.trans hei)) ▸ htime)
+      exact ReleasedPayload.intro_release ⟨j, hsend, hj⟩ hm rfl (hle.trans hut)
+  rcases h with ⟨i, hs, ho⟩ | ⟨i, hi⟩
+  · exact root hs ho le_rfl
+  · obtain ⟨_, j, _, w, x, u, hu, hs, hx, hd'⟩ :=
+      base.injectGST_sourceAt g envelopeObservations hi
+    rcases hd' with rfl | hd'
+    · exact root hs hx hu
+    · obtain ⟨_, _, rfl⟩ := mem_envelopeObservations hd'
+      rcases hd.cases with rfl | ⟨_, hn, _⟩
+      · cases hm
+      · exact (List.not_mem_nil hn).elim
+
 /-- A covering schedule for the external data, before the state-level availability proof. -/
 theorem exists_injected_run (p : EnvPoint V) (h0 : 0 ≤ p.horizon)
     (key : Fin (Fintype.card V) ≃ V) (sel : Role → Finset (Fin (Fintype.card V)))

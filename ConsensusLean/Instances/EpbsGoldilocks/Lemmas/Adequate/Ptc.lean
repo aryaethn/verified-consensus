@@ -59,6 +59,27 @@ theorem ptc_resolved_merge (A : State n) (Φ : Frame n) (s : Nat) (decls : List 
   simp only [Finset.mem_union, Finset.mem_filter] at ha
   exact ha.elim (hd a) And.right
 
+/-- Every PTC support entry in a walk was resolved against the same frame and state. -/
+theorem ptc_resolved_views (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
+    (t : Time) (proposer : Bool) :
+    ∀ a ∈ (AC.views sp A Φ t proposer).2.support, A.ptcStamp Φ a < ⊤ := by
+  classical
+  have hr (s : Nat) (cut : Goldilocks.AC.ETime) :
+      ∀ a ∈ (A.ptcView Φ s cut).support, A.ptcStamp Φ a < ⊤ := by
+    intro a ha
+    unfold State.ptcView Pool.read at ha
+    exact ((Finset.mem_filter.mp ha).2).trans_le le_top
+  unfold AC.views
+  dsimp only
+  by_cases hz : sp.slot t = 0
+  · intro a ha
+    simp only [hz, ↓reduceDIte] at ha
+    exact (Finset.notMem_empty a ha).elim
+  · simp only [hz, ↓reduceDIte]
+    cases proposer
+    · exact ptc_resolved_merge A Φ _ _ _ (hr _ _)
+    · exact hr _ _
+
 end Consensus.EpbsGoldilocks
 
 end
