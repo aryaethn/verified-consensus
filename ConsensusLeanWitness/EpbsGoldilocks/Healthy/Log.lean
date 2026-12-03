@@ -448,6 +448,86 @@ theorem processLog_kit {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N))
   exact (foldLog_kit _ orig _ (noteProposalsS S o.parts) rc [] hS h
     (fun _ hx => digestsOk_of_mem (List.mem_reverse.1 hx))).trans (List.nil_append _)
 
+/-! ## Recording an own object -/
+
+/-- The projected log of `recordOwn` on a symbolic state. The builder's observation of its own
+released envelope is a separate call, not a direct admission. -/
+noncomputable def recordOwnNL (own : Bool) (S₀ : Sym) (o : Obj) : List PE :=
+  let S := noteProposalsS S₀ [o]
+  let U := releaseS (ingestN S o)
+  ingestNL own S o ++ match o.msg with
+  | .data (.ac (.envelope e)) =>
+    if e.signer.val = S.key.val ∧ Wire.authentic o (.envelope e) ∧
+        ∃ x ∈ U.ac.blocks, e.Binds x.1 id then
+      [⟨false, .ac (.message (.observation ⟨e.slot, e.root, e.payload⟩))
+        (outMsgs U (obsS U ⟨e.slot, e.root, e.payload⟩)),
+        newHeldC U.ac (obsS U ⟨e.slot, e.root, e.payload⟩).ac⟩]
+    else []
+  | _ => []
+
+theorem ownProp_indirect (d : Option Duty) (o : Obj) : ownProp (.own d o false) = false := by
+  cases d with
+  | none => rfl
+  | some x => cases x <;> rfl
+
+theorem retryLog_nil (k : Nat) (L : Loc) (h : L.pending = []) :
+    CallLog.retryLog k L = (L, []) := by
+  cases k with
+  | zero => rfl
+  | succ k => unfold CallLog.retryLog; rw [h]; rfl
+
+open Classical in
+/-- The projected replay log of `recordOwn` is the kit's. -/
+theorem recordOwnLog_kit {S₀ : Sym} (hS₀ : S₀.Ok) (rc : List (Family.ReleaseCheck N)) (o : Obj)
+    (ds : List (Wire.Item N × Nat)) (hi : IngestOk (noteProposalsS S₀ [o]) o)
+    (hd : DigestsOk ds o) (d : Option Duty) :
+    (CallLog.recordOwnLog (S₀.loc rc) o ds d).2.map proj =
+      recordOwnNL (ownProp (.own d o true)) S₀ o := by
+  unfold CallLog.recordOwnLog recordOwnNL
+  rw [noteProposals_eq S₀ rc [o] ds (fun x hx => (List.mem_singleton.mp hx).symm ▸ hd)]
+  generalize hR : noteProposalsS S₀ [o] = S at hi ⊢
+  have hS : S.Ok := hR ▸ hS₀
+  have hkey₀ : (S₀.loc rc).key = (S.loc rc).key := hR ▸ rfl
+  dsimp only
+  erw [hkey₀]
+  have hlog := ingestLog_kit hS rc hi ds hd (.own d o true)
+  rw [CallLog.ingestLog_state, ingest_eq hS rc hi ds hd, release_eq (hS.ingestN o)]
+  erw [retryLog_nil _ _ rfl]
+  have hU := (hS.ingestN o).release
+  split
+  · rename_i e he
+    have hiff : (∃ B u, (B, u) ∈ ((releaseS (ingestN S o)).loc
+        (releaseChecksS (ingestN S o) ++ rc)).node.ac.blocks ∧ e.Binds B id) ↔
+        ∃ x ∈ (releaseS (ingestN S o)).ac.blocks, e.Binds x.1 id :=
+      ⟨fun ⟨B, u, h, h'⟩ => ⟨(B, u), h, h'⟩, fun ⟨⟨B, u⟩, h, h'⟩ => ⟨B, u, h, h'⟩⟩
+    have hcond : (e.signer = (S.loc rc).key ∧
+        Wire.authentic o (.envelope e) ∧ ∃ B u, (B, u) ∈ ((releaseS (ingestN S o)).loc
+          (releaseChecksS (ingestN S o) ++ rc)).node.ac.blocks ∧ e.Binds B id) ↔
+        (e.signer.val = S.key.val ∧ Wire.authentic o (.envelope e) ∧
+          ∃ x ∈ (releaseS (ingestN S o)).ac.blocks, e.Binds x.1 id) := by
+      rw [hiff]; exact and_congr_left' Fin.ext_iff
+    rw [he]
+    dsimp only
+    by_cases hc : e.signer.val = S.key.val ∧ Wire.authentic o (.envelope e) ∧
+        ∃ x ∈ (releaseS (ingestN S o)).ac.blocks, e.Binds x.1 id
+    · rw [ite_eq_left hc, ite_eq_left (hcond.2 hc)]
+      erw [retryLog_nil _ _ rfl]
+      simp only [List.append_nil, List.map_append, hlog]
+      congr 1
+      unfold Goldilocks.Node.onMessage Goldilocks.Node.acCall
+      dsimp only
+      erw [step_message ((releaseS (ingestN S o)).loc (releaseChecksS (ingestN S o) ++ rc))
+        hU.rooted (hU.eloc _)]
+      rw [outMsgs_of (S := releaseS (ingestN S o)) rfl]
+      simp only [CallLog.entries, List.map_cons, List.map_nil, proj, ownProp_indirect]
+      rfl
+    · rw [ite_eq_right hc, ite_eq_right (mt hcond.1 hc)]
+      simp only [List.append_nil, hlog]
+  · rename_i hne
+    split
+    · rename_i e he; exact absurd he (hne e)
+    · simp only [List.append_nil, hlog]
+
 end Consensus.EpbsGoldilocks.Healthy
 
 end
