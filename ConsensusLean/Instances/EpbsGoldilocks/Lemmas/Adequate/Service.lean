@@ -927,8 +927,8 @@ private theorem SeenSamples.receive {p : Public} {L : Family.Local ep p} (h : Se
       have hp (A : Family.Local ep p) (y : Wire.Object p.n) (hs) :
           A.node.ac.observations ⊆ (Family.process A y hs).node.ac.observations := by
         unfold Family.process
-        have hr : A.node.ac.observations ⊆ (Family.noteProposals A y.parts hs).node.ac.observations :=
-          List.Subset.refl _
+        let R := Family.noteProposals A y.parts hs
+        have hr : A.node.ac.observations ⊆ R.node.ac.observations := List.Subset.refl _
         refine List.foldlRecOn (motive := fun (U : Family.Local ep p) =>
           A.node.ac.observations ⊆ U.node.ac.observations) _ _ hr ?_
         intro U hU z _
@@ -998,7 +998,8 @@ theorem recordOwn_sample {p : Public} (L : Family.Local ep p) (o : Wire.Object p
     cases ha : o.auth with
     | none => simp only [Family.noteProposals, List.foldl_cons, List.foldl_nil, hm, ha]; rfl
     | signed k role =>
-      cases role <;> simp only [Family.noteProposals, List.foldl_cons, List.foldl_nil, hm, ha] <;> rfl
+      cases role <;>
+        simp only [Family.noteProposals, List.foldl_cons, List.foldl_nil, hm, ha] <;> rfl
   have hw : Family.recordOwn L o ds = Family.retry W.pending.length W := by
     unfold Family.recordOwn
     dsimp only
