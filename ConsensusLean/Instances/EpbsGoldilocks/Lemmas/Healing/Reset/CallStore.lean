@@ -400,7 +400,11 @@ private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
     ShareFrame L (CallLog.actLog L d).1.1 (CallLog.actLog L d).2 := by
   classical
   cases d with
-  | retry => exact ShareFrame.retry L.pending.length L
+  | retry =>
+    unfold CallLog.actLog
+    simpa only [List.append_nil] using
+      (ShareFrame.retry L.pending.length L).append
+        (ShareFrame.empty (U := {(CallLog.retryLog L.pending.length L).1 with outbox := []}) rfl)
   | receive t =>
     unfold CallLog.actLog
     let M := {L with time := t, inbox := []}
