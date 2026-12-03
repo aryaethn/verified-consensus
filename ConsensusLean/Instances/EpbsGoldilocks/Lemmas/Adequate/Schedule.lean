@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 public import ConsensusLean.ProtocolBlocks.Lemmas.Model.InjectGST
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 import ConsensusLean.Lemmas.Model.Adequate
 
 public section
@@ -32,6 +33,9 @@ theorem payloadId_of_binds {n : Nat} {P : Envelope n} {B : Beacon n} (h : P.Bind
 def observationObject {n : Nat} (b : PayloadId) : Wire.Object n :=
   .mk .none (.data (.ac (.observation b))) []
 
+theorem observationObject_eq {n : Nat} (b : PayloadId) :
+    (observationObject b : Wire.Object n) = .mk .none (.data (.ac (.observation b))) [] := by rfl
+
 /-- Add one observation for each envelope in the due pool. -/
 def envelopeObservations {n : Nat} (o : Wire.Object n) : List (Wire.Object n) :=
   match o.msg with
@@ -50,6 +54,19 @@ theorem mem_envelopeObservations {n : Nat} {o d : Wire.Object n}
   split at h
   next P hm => exact ⟨P, hm, List.mem_singleton.mp h⟩
   all_goals exact (List.not_mem_nil h).elim
+
+/-- Neither an envelope in the due pool nor its injected observation is filtered
+by the receiver's future-slot check, independently of the receiver's clock. -/
+theorem envelope_and_observation_not_future {p : Public} (L : Family.Local ep p)
+    {o : Wire.Object p.n} {P : Envelope p.n} (h : o.msg = .data (.ac (.envelope P))) :
+    ¬ Family.futureSlot L o ∧ ¬ Family.futureSlot L (observationObject (envelopePayload P)) := by
+  refine ⟨Family.not_futureSlot_of_msg L ?_ ?_ ?_, Family.not_futureSlot_of_msg L ?_ ?_ ?_⟩
+  · intro _ h'; rw [h] at h'; cases h'
+  · intro _ h'; rw [h] at h'; cases h'
+  · intro _ h'; rw [h] at h'; cases h'
+  · intro _ h'; cases h'
+  · intro _ h'; cases h'
+  · intro _ h'; cases h'
 
 private theorem observations_unsigned {n : Nat} (o d : Wire.Object n)
     (h : d ∈ envelopeObservations o) (c : Wire.Object n) (hc : Obj.Contains d c) :

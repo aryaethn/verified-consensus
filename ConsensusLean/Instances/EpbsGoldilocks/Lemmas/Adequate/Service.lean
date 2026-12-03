@@ -108,6 +108,8 @@ private theorem new_sample_ingest {p : Public} (L : Family.Local ep p) (o : Wire
   split
   · exact fun _ h => Or.inl h
   split
+  · exact fun _ h => Or.inl h
+  split
   · split <;> exact fun _ h => Or.inl h
   split
   next m hm =>
@@ -166,6 +168,8 @@ private theorem PendingItems.ingest {p : Public} {L : Family.Local ep p} (h : Pe
   classical
   unfold Family.ingest
   dsimp only
+  split
+  · exact h
   split
   · exact h
   split
@@ -238,6 +242,8 @@ private theorem pending_ingest {p : Public} (L : Family.Local ep p) (o : Wire.Ob
   split
   · exact hl
   split
+  · exact hl
+  split
   · split
     · exact hl
     · exact List.Subset.refl _
@@ -283,6 +289,8 @@ private theorem ingest_time {p : Public} (L : Family.Local ep p) (o : Wire.Objec
   classical
   unfold Family.ingest
   dsimp only
+  split
+  · rfl
   split
   · rfl
   split
@@ -737,6 +745,8 @@ private theorem noObservation_ingest {p : Public} (L : Family.Local ep p) (o : W
   classical
   unfold Family.ingest
   dsimp only
+  split
+  · exact h
   split
   · exact h
   split
