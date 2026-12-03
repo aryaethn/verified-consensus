@@ -57,6 +57,12 @@ noncomputable def offs (e : Nat) : Nat := (cutsUpTo rho hn e).length
 theorem offs_succ (e : Nat) : offs rho hn (e + 1) = offs rho hn e + (calls rho hn e).length := by
   simp [offs, cutsUpTo_succ]
 
+theorem offs_mono {a b : Nat} (h : a ≤ b) : offs rho hn a ≤ offs rho hn b := by
+  obtain ⟨l, hl⟩ := cutsUpTo_add rho hn a (b - a)
+  rw [show a + (b - a) = b by omega] at hl
+  simp only [offs, hl, List.length_append]
+  omega
+
 /-- All cuts of the run. -/
 noncomputable def cuts : List (Nat × Nat × Label ep (pubOf E) hn) :=
   cutsUpTo rho hn rho.events.length

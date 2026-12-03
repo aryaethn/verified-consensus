@@ -96,6 +96,85 @@ theorem fg_exec (i : Nat) (ℓ : FGLabel (sp ep E hn).toParams (epbsAC (sp ep E 
   rw [hk]
   exact hch.step_at (List.getElem?_eq_getElem hj)
 
+
+/-! ## Time -/
+
+theorem evTime_le_horizon (hv : rho.ExecutionValid) (e : Nat) : evTime rho e ≤ rho.horizon := by
+  rcases he : rho.events[e]? with _ | ev
+  · rw [evTime_none he]
+  · rw [evTime_of he]
+    exact (hv.in_horizon ev (List.mem_of_getElem? he)).2
+
+theorem evTime_nonneg (hv : rho.ExecutionValid) (e : Nat) : 0 ≤ evTime rho e := by
+  rcases he : rho.events[e]? with _ | ev
+  · rw [evTime_none he]; exact hv.horizon_nonneg
+  · rw [evTime_of he]
+    exact (hv.in_horizon ev (List.mem_of_getElem? he)).1
+
+theorem evTime_mono (hv : rho.ExecutionValid) {e e' : Nat} (h : e ≤ e') :
+    evTime rho e ≤ evTime rho e' := by
+  rcases he' : rho.events[e']? with _ | ev'
+  · rw [evTime_none he']; exact evTime_le_horizon rho hv e
+  rcases Nat.lt_or_eq_of_le h with h | rfl
+  · have hl' := (List.getElem?_eq_some_iff.mp he').1
+    obtain ⟨ev, he⟩ : ∃ ev, rho.events[e]? = some ev :=
+      ⟨rho.events[e], List.getElem?_eq_getElem (by omega)⟩
+    rw [evTime_of he, evTime_of he']
+    have hk := List.pairwise_iff_getElem.mp hv.sorted e e' (by omega) hl' h
+    rw [(List.getElem?_eq_some_iff.mp he).2, (List.getElem?_eq_some_iff.mp he').2] at hk
+    rcases hk with hk | ⟨hk, -⟩
+    · exact hk.le
+    · exact hk.le
+  · exact le_rfl
+
+/-- The events of cuts are in cut order. -/
+theorem cut_event_mono {i i' : Nat} (h : i ≤ i') {c c' : Nat × Nat × Label ep (pubOf E) hn}
+    (hc : (cuts rho hn)[i]? = some c) (hc' : (cuts rho hn)[i']? = some c') : c.1 ≤ c'.1 := by
+  obtain ⟨-, hj, hi, -⟩ := cuts_inv rho hn hc
+  obtain ⟨-, hj', hi', -⟩ := cuts_inv rho hn hc'
+  by_contra hlt
+  have h1 := offs_mono rho hn (show c'.1 + 1 ≤ c.1 by omega)
+  rw [offs_succ] at h1
+  omega
+
+/-- **Time.** Cuts are at times from `0` on. -/
+theorem fg_time_nonneg (hv : rho.ExecutionValid) (i : Nat) :
+    0 ≤ (runTrace rho hn).projFG.time i := by
+  change 0 ≤ (runTrace rho hn).time i
+  rcases hc : (cuts rho hn)[i]? with _ | c
+  · rw [time_none hc]; exact hv.horizon_nonneg
+  · rw [time_of hc]; exact evTime_nonneg rho hv _
+
+/-- **Time.** The cut order is by time. -/
+theorem fg_time_mono (hv : rho.ExecutionValid) : Monotone (runTrace rho hn).projFG.time := by
+  intro i i' h
+  change (runTrace rho hn).time i ≤ (runTrace rho hn).time i'
+  rcases hc' : (cuts rho hn)[i']? with _ | c'
+  · rw [time_none hc']
+    rcases hc : (cuts rho hn)[i]? with _ | c
+    · rw [time_none hc]
+    · rw [time_of hc]; exact evTime_le_horizon rho hv _
+  · rcases hc : (cuts rho hn)[i]? with _ | c
+    · have := (List.getElem?_eq_none_iff.mp hc)
+      have := (List.getElem?_eq_some_iff.mp hc').1
+      omega
+    · rw [time_of hc, time_of hc']
+      exact evTime_mono rho hv (cut_event_mono rho hn h hc hc')
+
+/-! ## The honest trees -/
+
+/-- **Tree.** Every block a node holds while honest is a block of the honest trees. -/
+theorem fg_tree_subset (y : Fin (Fintype.card V)) (i : Nat) (t : Time) (ht : 0 ≤ t)
+    (hk : ∀ k < i, (runTrace rho hn).projFG.time k ≤ t) (hy : y ∈ honestAt rho t) :
+    ((runTrace rho hn).projFG.store y i).tree ⊆
+      (runTrace rho hn).HonestBlocksAt (honestAt rho) := by
+  intro B hB
+  refine ⟨y, i, t, ht, hk, hy, ?_⟩
+  have h := congrArg Prod.fst (projFG_state rho hn y i)
+  change B ∈ ((runTrace rho hn).projFG.state y i).1.tree at hB
+  rw [h] at hB
+  exact hB
+
 end Consensus.EpbsGoldilocks.FGProjection.RunCuts
 
 end
