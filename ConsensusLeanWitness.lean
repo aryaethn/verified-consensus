@@ -2,17 +2,23 @@ module  -- shake: keep-all --deprecated_module: ignore
 
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Admiss
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Admit
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Aligned
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Avail
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Batch
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Calls
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Chain
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Check
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Cmp
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Control
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Cuts
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Domain
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Duty
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Engine
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Events
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.FGChain
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Fam
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Frames
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G4b
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G5
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G5b
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.HK
@@ -26,6 +32,7 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Params
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Prov
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Prune
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Reads
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Regime
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Run
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Sim
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Step
@@ -34,4 +41,5 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Tallies
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Ticks
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Valid
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Views
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Votes
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Walk
