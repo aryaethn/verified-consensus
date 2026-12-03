@@ -256,8 +256,11 @@ reason = "Refined ancestry uses FG genesis and retained header identity without 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
-      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
-reason = "The finalized output uses the retained headers of the reader's full FG ancestry."
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained",
+      "ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Main",
+      "ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Safety",
+      "ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.State"]
+reason = "The finalized output uses retained headers and transfers a covering FG entry from an honest source to a reader via growing replay safety."
 
 [[layer]]
 name = "Init"
