@@ -5,7 +5,35 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 
 namespace Consensus.EpbsGoldilocks.Test
 
-/-- Equal HEAD and PTC declarations (one YES out of one), and even the same binding
+/-- Seat z's unique YES at the proposer and its late non-YES pair at the voter both
+count for FULL under the binding. Without the binding that same voter has no majority. -/
+theorem late_pair_preserves_full :
+    let yes : Sample := ⟨7,11,true⟩
+    let no : Sample := ⟨7,11,false⟩
+    let other : Sample := ⟨7,12,true⟩
+    let e := fun (k : Fin 6) (v : Sample) (t : Time) => ((⟨k,1,v⟩ : PtcVote 6),t)
+    let honest := [e 0 yes 1,e 1 yes 1,e 2 yes 1,e 3 no 1,e 4 no 1]
+    let P := ptcCount (e 5 yes 3 :: honest) 1 yes 3 true false
+    let pool := e 5 no 3 :: e 5 other 4 :: honest
+    let F := ptcCount pool 1 yes 3 false true
+    let E := ptcCount pool 1 yes 3 false false
+    P.yes = 4 ∧ F.yes = 4 ∧ F.participants.card = 6 ∧ E.yes = 3 ∧ E.participants.card = 6 := by
+  decide
+
+/-- Two frozen exact YES votes lose to their signers' late off-root YES votes under
+the default rule. A wrong-digest YES is a non-YES for this split even if timely. -/
+theorem off_target_yes_counts_empty :
+    let yes : Sample := ⟨7,11,true⟩
+    let other : Sample := ⟨8,11,true⟩
+    let e := fun (k : Fin 3) (v : Sample) (t : Time) => ((⟨k,1,v⟩ : PtcVote 3),t)
+    let P := [e 0 other 1,e 1 other 1,e 2 ⟨7,12,true⟩ 1]
+    let V := [e 0 yes 1,e 1 yes 1,e 0 other 3,e 1 other 4,e 2 ⟨7,12,true⟩ 1]
+    let p := ptcCount P 1 yes 3 true false
+    let v := ptcCount V 1 yes 3 false false
+    p.yes = 0 ∧ v.yes = 0 ∧ p.participants.card = 3 ∧ v.participants.card = 3 := by
+  decide
+
+/-- Equal HEAD views and PTC counts (one YES out of one), and even the same binding
 envelope, do not suffice for deadline split agreement. Only the voter has sampled it.
 This is a local fork-choice control, not a purported Healthy run. -/
 theorem one_way_ready_splits (sp : Goldilocks.AC.ACParams) (B : Beacon sp.n) :
@@ -15,23 +43,21 @@ theorem one_way_ready_splits (sp : Goldilocks.AC.ACParams) (B : Beacon sp.n) :
     let P : State sp.n := {
       latestConfirmed := ⟨B.root,.pending⟩, proposerKey := k, envelopes := [(e,0)] }
     let Y := {P with observations := [(payloadId B,0)]}
-    let yes : PtcVote sp.n := ⟨k,B.slot,⟨B.root,B.acPayload.bid.digest,true⟩⟩
-    let ptc : PtcDeclaration sp.n := ⟨{yes},{yes}⟩
+    let ptc : PtcCount sp.n := ⟨⟨B.root,B.acPayload.bid.digest,true⟩,{k},1⟩
     let pick := fun (A : State sp.n) => chooseStatus Φ ⟨B.root,.pending⟩ (B.slot+1) B
       ⟨∅,∅⟩ ptc (AC.domain sp A Φ Φ.tree) A.holds id
     FullHeld P.holds id B ∧ ¬ ReadyPayload B P.holds P.sampled id ∧
       ReadyPayload B Y.holds Y.sampled id ∧ directMajority B ptc ∧
       pick P = .empty ∧ pick Y = .full := by
   classical
-  intro Φ k e P Y yes ptc pick
+  intro Φ k e P Y ptc pick
   have binds : e.Binds B id := ⟨rfl,rfl,rfl,rfl⟩
   have held : FullHeld P.holds id B := ⟨e, ⟨0, by simp [P]⟩, binds⟩
   have noSample : ¬ ReadyPayload B P.holds P.sampled id := by simp [ReadyPayload, State.sampled, P]
   have ready : ReadyPayload B Y.holds Y.sampled id :=
     ⟨e, ⟨0, by simp [Y,P]⟩, binds, ⟨0, by simp [Y,e,payloadId]⟩⟩
   have maj : directMajority B ptc := by
-    simp [directMajority, Declaration.participants, Declaration.score, ptc, yes,
-      Finset.filter_singleton]
+    simp [directMajority, PtcCount.score, ptc]
   have viable : B ∈ Φ.viableTree Φ.tree := ⟨by simp [Φ], .refl, B, by simp [Φ], by simp [Φ], .refl⟩
   have full (A : State sp.n) : AC.domain sp A Φ Φ.tree ⟨B.root,.full⟩ ↔
       ReadyPayload B A.holds A.sampled id := by
@@ -57,7 +83,7 @@ theorem off_path_empty_splits (sp : Goldilocks.AC.ACParams) (b : Beacon sp.n) :
     let A : State sp.n := {latestConfirmed := ⟨0,.pending⟩, proposerKey := b.proposer}
     let slice : Set (Beacon sp.n) := {G,C}
     let dom := AC.domain sp A Φ
-    let pick := fun S => chooseStatus Φ ⟨0,.pending⟩ 2 B ⟨∅,∅⟩ ⟨∅,∅⟩ (dom S) A.holds id
+    let pick := fun S => chooseStatus Φ ⟨0,.pending⟩ 2 B ⟨∅,∅⟩ ⟨⟨1,0,true⟩,∅,0⟩ (dom S) A.holds id
     ¬ ReadyPayload B A.holds A.sampled id ∧ ¬ dom Φ.tree ⟨1,.full⟩ ∧ ¬ dom slice ⟨1,.full⟩ ∧
       pick Φ.tree = .empty ∧ pick slice = .pending := by
   classical
