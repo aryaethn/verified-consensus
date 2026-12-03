@@ -134,7 +134,7 @@ private theorem BlocksKept.erase {A U : State sp.n}
 private def CastInput (post : State sp.n) (q : Tally sp.n) : Prop :=
   ∀ h, q.emittedHead = some h → ∃ A, q.kind = .voter ∧ h.slot = sp.slot q.time ∧
     q.time ≤ sp.ts (sp.slot q.time) + sp.Δ ∧ AC.joined sp A q.time ∧
-    Set.InjOn Goldilocks.Block.root q.frame.tree ∧
+    Set.InjOn Goldilocks.Block.root q.frame.tree ∧ q.frame.F ∈ q.frame.tree ∧
     WalkInput sp q false A ∧ A.heads ⊆ post.heads ∧ A.ptc ⊆ post.ptc ∧
     (∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ A.blocks) ∧
     (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
@@ -400,12 +400,12 @@ private theorem CastAppend.trans {A U W : State sp.n} {t : Time}
   · exact hys q hq
   · refine ⟨?_,(hxs q hq).2⟩
     intro h hh
-    obtain ⟨S,hk,hs,ht,hj,hr,hw,hH,hP,hB,hT,he,hK⟩ := (hxs q hq).1 h hh
-    exact ⟨S,hk,hs,ht,hj,hr,hw,List.Subset.trans hH hUH,List.Subset.trans hP hUP,hB,hT,he,
+    obtain ⟨S,hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,he,hK⟩ := (hxs q hq).1 h hh
+    exact ⟨S,hk,hs,ht,hj,hr,hF,hw,List.Subset.trans hH hUH,List.Subset.trans hP hUP,hB,hT,he,
       hK.trans sp hUK⟩
 
 private theorem CastAppend.tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n)
-    (hr : Set.InjOn Goldilocks.Block.root Φ.tree)
+    (hr : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree)
     (hB : ∀ B ∈ Φ.tree, ∃ u, (B, u) ∈ A.blocks)
     (hT : ∀ B u, (B, u) ∈ A.blocks → ∀ D ∈ Φ.tree, D.root = B.root → D = B) :
     CastAppend sp A (AC.tryHead sp A Φ t k).1 t := by
@@ -418,7 +418,7 @@ private theorem CastAppend.tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time)
   refine ⟨?_,?_⟩
   · intro h hh
     obtain ⟨hk,rfl,rfl,hs,ht,hj,hw,e,he,hm⟩ := hcast q hq h hh
-    exact ⟨A,hk,hs,ht,hj,hr,hw,hH,hP,hB,hT,⟨k,e,he,hm⟩,hK⟩
+    exact ⟨A,hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,⟨k,e,he,hm⟩,hK⟩
   · intro hem
     cases hh : q.emittedHead with
     | none => exact (hem hh).elim
@@ -441,7 +441,7 @@ private theorem CastAppend.regular (A : State sp.n) (Φ : Frame sp.n) (t u : Tim
     fun q hq => ⟨castInput_none sp (hnone q hq), fun h => (h (hnone q hq)).elim⟩⟩
 
 private theorem CastAppend.tick (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n)
-    (hr : Set.InjOn Goldilocks.Block.root Φ.tree)
+    (hr : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree)
     (hB : ∀ B ∈ Φ.tree, ∃ u, (B, u) ∈ A.blocks)
     (hT : ∀ B u, (B, u) ∈ A.blocks → ∀ D ∈ Φ.tree, D.root = B.root → D = B) :
     CastAppend sp A (AC.tick sp A Φ t k).1 t := by
@@ -451,7 +451,7 @@ private theorem CastAppend.tick (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k
   split
   · exact .of_eq _ rfl
   split
-  · exact .tryHead _ _ _ _ _ hr hB hT
+  · exact .tryHead _ _ _ _ _ hr hF hB hT
   split
   · generalize hU : (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)) = U
     have h₀ : CastAppend sp A U t := by
@@ -472,6 +472,71 @@ private theorem CastAppend.tick (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k
     · exact .of_eq _ rfl
   · exact .of_eq _ rfl
 
+section StoreKeys
+
+open Goldilocks Goldilocks.Store
+
+variable {P : Goldilocks.Params} {ACP : Type}
+
+private theorem addAtts_F_blocks (st : Store P ACP) (l : List (FG.Att P.n)) :
+    (st.addAtts l).F = st.F ∧ (st.addAtts l).blocks = st.blocks := by
+  induction l generalizing st with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons a l ih =>
+    obtain ⟨h1, h2⟩ := ih (st.onAttestation a)
+    refine ⟨h1.trans ?_, h2.trans ?_⟩ <;> (unfold Store.onAttestation; split <;> rfl)
+
+private theorem updateFinality_F_blocks (st : Store P ACP) (σ : FG.ChainState P.n) :
+    (st.updateFinality σ).blocks = st.blocks ∧
+      ((st.updateFinality σ).F = st.F ∨ st.blocks σ.F = some (st.updateFinality σ).F) := by
+  unfold Store.updateFinality
+  dsimp only
+  split <;> (try split_ifs) <;> split <;> (try split_ifs) <;>
+    first | exact ⟨rfl, Or.inl rfl⟩ | (refine ⟨rfl, Or.inr ?_⟩; simp_all)
+
+/-- An accepted block keeps blocks keyed by their roots and the finalized block held. -/
+private theorem onBlock_keyed_F {st st' : Store P ACP} {B : NodeBlock P ACP}
+    (h : st.onBlock B = some st') (hk : ∀ ρ X, st.blocks ρ = some X → X.root = ρ)
+    (hF : st.F ∈ st.tree) :
+    (∀ ρ X, st'.blocks ρ = some X → X.root = ρ) ∧ st'.F ∈ st'.tree := by
+  have hnew : st.blocks B.root = none := (store_onBlock_blocks h).1
+  have hbl : st'.blocks = Function.update st.blocks B.root (some B) := (store_onBlock_blocks h).2
+  have hk' : ∀ ρ X, st'.blocks ρ = some X → X.root = ρ := by
+    intro ρ X hX
+    rw [hbl] at hX
+    by_cases hρ : ρ = B.root
+    · subst hρ
+      rw [Function.update_self] at hX
+      exact (Option.some.inj hX) ▸ rfl
+    · rw [Function.update_of_ne hρ] at hX
+      exact hk ρ X hX
+  refine ⟨hk', ?_⟩
+  have hF' : st'.F = st.F ∨ ∃ ρ, st'.blocks ρ = some st'.F := by
+    unfold Store.onBlock at h
+    split at h
+    · cases h
+    split_ifs at h
+    split at h
+    · cases h
+    cases h
+    rename_i σ' _
+    obtain ⟨hF₁, hb₁⟩ := addAtts_F_blocks (Store.updateFinality _ σ') B.fgPayload
+    obtain ⟨hb₂, hF₂⟩ := updateFinality_F_blocks
+      { st with blocks := Function.update st.blocks B.root (some B),
+                σ := Function.update st.σ B.root σ' } σ'
+    rcases hF₂ with e | e
+    · exact Or.inl (hF₁.trans e)
+    · exact Or.inr ⟨_, by rw [hb₁, hb₂, hF₁]; exact e⟩
+  change st'.blocks st'.F.root = some st'.F
+  rcases hF' with e | ⟨ρ, e⟩
+  · have hF0 : st.blocks st.F.root = some st.F := hF
+    have hne : st.F.root ≠ B.root := fun hr => by rw [hr, hnew] at hF0; cases hF0
+    rw [e, hbl, Function.update_of_ne hne]
+    exact hF0
+  · rw [hk' ρ _ e]
+    exact e
+end StoreKeys
+
 section Family
 
 open Family
@@ -479,14 +544,22 @@ variable {ep : EpbsParams} {p : Model.Public}
 
 /-- AC has the erased image of each FG entry, and the same root cannot be backed
 by a different beacon. The converse rules out a shadow entry suppressing insertion
-when FG first accepts a block. -/
+when FG first accepts a block. The FG store keys each block by its root and holds its
+finalized block, so every AC call's frame contains its root `F`. -/
 def BlockCorrespondence (L : Local ep p) : Prop :=
   (∀ B ∈ L.node.fg.tree, ∃ t, (eraseBlock B,t) ∈ L.node.ac.blocks) ∧
-  ∀ B t, (B,t) ∈ L.node.ac.blocks → ∃ D ∈ L.node.fg.tree, eraseBlock D = B
+  (∀ B t, (B,t) ∈ L.node.ac.blocks → ∃ D ∈ L.node.fg.tree, eraseBlock D = B) ∧
+  (∀ ρ X, L.node.fg.blocks ρ = some X → X.root = ρ) ∧ L.node.fg.F ∈ L.node.fg.tree
 
 theorem blockCorrespondence_iff {L : Local ep p} : BlockCorrespondence L ↔
     (∀ B ∈ L.node.fg.tree, ∃ t, (eraseBlock B,t) ∈ L.node.ac.blocks) ∧
-    ∀ B t, (B,t) ∈ L.node.ac.blocks → ∃ D ∈ L.node.fg.tree, eraseBlock D = B := Iff.rfl
+    (∀ B t, (B,t) ∈ L.node.ac.blocks → ∃ D ∈ L.node.fg.tree, eraseBlock D = B) ∧
+    (∀ ρ X, L.node.fg.blocks ρ = some X → X.root = ρ) ∧ L.node.fg.F ∈ L.node.fg.tree := Iff.rfl
+
+/-- The erased frame of a node with a block correspondence contains its root. -/
+theorem BlockCorrespondence.F_mem {L : Local ep p} (h : BlockCorrespondence L) :
+    (eraseFrame (Goldilocks.Node.frame L.node)).F ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree :=
+  ⟨L.node.fg.F, ⟨h.2.2.2, .refl⟩, rfl⟩
 
 theorem BlockCorrespondence.erase {L : Local ep p} (h : BlockCorrespondence L) :
     (eraseState L.node.ac).blocks = L.node.ac.blocks := by
@@ -494,7 +567,7 @@ theorem BlockCorrespondence.erase {L : Local ep p} (h : BlockCorrespondence L) :
   conv_rhs => rw [← List.map_id L.node.ac.blocks]
   apply List.map_congr_left
   rintro ⟨B,t⟩ hB
-  obtain ⟨D,_,rfl⟩ := h.2 B t hB
+  obtain ⟨D,_,rfl⟩ := h.2.1 B t hB
   rfl
 
 theorem BlockCorrespondence.frame {L : Local ep p} (h : BlockCorrespondence L)
@@ -506,7 +579,7 @@ theorem BlockCorrespondence.frame {L : Local ep p} (h : BlockCorrespondence L)
 theorem BlockCorrespondence.frame_eq {L : Local ep p} (h : BlockCorrespondence L)
     {B C : Beacon p.n} {u : Time} (hB : (B, u) ∈ L.node.ac.blocks)
     (hC : C ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree) (hr : C.root = B.root) : C = B := by
-  obtain ⟨D,hD,rfl⟩ := h.2 B u hB
+  obtain ⟨D,hD,rfl⟩ := h.2.1 B u hB
   obtain ⟨E,hE,rfl⟩ := hC
   have his : L.node.fg.blocks E.root = some E := hE.1
   have hid : L.node.fg.blocks D.root = some D := hD
@@ -530,7 +603,7 @@ private theorem BlockCorrespondence.onBlock {L : Local ep p} (h : BlockCorrespon
   let A := eraseState L.node.ac
   have hnew : ¬ ∃ D u, (D,u) ∈ A.blocks ∧ D.root = C.root := by
     rintro ⟨D,u,hd,hr⟩
-    obtain ⟨K,hK,rfl⟩ := h.2 D u (h.erase ▸ hd)
+    obtain ⟨K,hK,rfl⟩ := h.2.1 D u (h.erase ▸ hd)
     change K.root = B.root at hr
     change L.node.fg.blocks K.root = some K at hK
     rw [hr, hn] at hK
@@ -548,7 +621,7 @@ private theorem BlockCorrespondence.onBlock {L : Local ep p} (h : BlockCorrespon
     have hn' : D.root ≠ B.root := by intro e; rw [e,hn] at hD; cases hD
     change fg.blocks D.root = some D
     rwa [hu, Function.update_of_ne hn']
-  constructor
+  refine ⟨?_, ?_, onBlock_keyed_F hfg h.2.2.1 h.2.2.2⟩
   · intro D hD
     change fg.blocks D.root = some D at hD
     rw [he]
@@ -567,14 +640,15 @@ private theorem BlockCorrespondence.onBlock {L : Local ep p} (h : BlockCorrespon
       change fg.blocks B.root = some B
       rw [hu, Function.update_self]
       rfl
-    · obtain ⟨K,hK,heq⟩ := h.2 D u hm
+    · obtain ⟨K,hK,heq⟩ := h.2.1 D u hm
       exact ⟨K,old hK,heq⟩
 
 private theorem BlockCorrespondence.keep {L U : Local ep p} (h : BlockCorrespondence L)
-    (hf : U.node.fg.blocks = L.node.fg.blocks) (ha : U.node.ac.blocks = L.node.ac.blocks) :
+    (hf : U.node.fg.blocks = L.node.fg.blocks) (ha : U.node.ac.blocks = L.node.ac.blocks)
+    (hF : U.node.fg.F = L.node.fg.F := by rfl) :
     BlockCorrespondence U := by
   unfold BlockCorrespondence Goldilocks.Store.tree at h ⊢
-  rwa [hf,ha]
+  rwa [hf,ha,hF]
 
 private theorem BlockCorrespondence.onMessage {L : Local ep p} (h : BlockCorrespondence L)
     (m : Message p.n) : BlockCorrespondence
@@ -612,7 +686,10 @@ private theorem BlockCorrespondence.ingest {L : Local ep p} (h : BlockCorrespond
       have hb : (L.node.fg.onAttestation a).blocks = L.node.fg.blocks := by
         unfold Goldilocks.Store.onAttestation
         split <;> rfl
-      exact h.keep (U := Family.transition S (Goldilocks.Node.onAttestation S.node a)) hb rfl
+      have hF : (L.node.fg.onAttestation a).F = L.node.fg.F := by
+        unfold Goldilocks.Store.onAttestation
+        split <;> rfl
+      exact h.keep (U := Family.transition S (Goldilocks.Node.onAttestation S.node a)) hb rfl hF
     · exact h
   · exact h
   · rename_i i hi
@@ -744,7 +821,7 @@ private theorem BlockCorrespondence.init (k : Fin p.n) (own : Role → Bool) :
     BlockCorrespondence (Family.init ep p k own) := by
   let a := epbsAC (clock ep p (Nat.zero_lt_of_lt k.isLt))
   let G := (clock ep p (Nat.zero_lt_of_lt k.isLt)).toParams.genesisBlock a.genesisPayload
-  constructor
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro B hB
     change (if B.root = ep.genesisRoot then some G else none) = some B at hB
     split at hB
@@ -755,6 +832,15 @@ private theorem BlockCorrespondence.init (k : Fin p.n) (own : Role → Bool) :
     change (B,t) ∈ [(G,0)] at hB
     obtain ⟨rfl,_⟩ := Prod.mk.inj (List.mem_singleton.mp hB)
     exact ⟨G, by change (if ep.genesisRoot = ep.genesisRoot then some G else none) = _; simp, rfl⟩
+  · intro ρ X hX
+    change (if ρ = ep.genesisRoot then some G else none) = some X at hX
+    split at hX
+    · rename_i hρ
+      obtain rfl := Option.some.inj hX
+      exact hρ.symm
+    · cases hX
+  · change (if ep.genesisRoot = ep.genesisRoot then some G else none) = some G
+    simp
 
 private theorem optimistic_restartTime (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
     (AC.optimistic sp A Φ t).restartTime = A.restartTime := by
@@ -2321,7 +2407,7 @@ private theorem CastAppend.onMessage (L : Local ep p) (m : Message p.n)
       h.1,h.2,[],receive_tallies sp _ _ _,by simp⟩
   exact (hr.trans sp
     (.optimistic sp A Φ L.time L.time)).trans sp
-      (.tryHead sp _ Φ L.time L.key (erased_frame_root_unique L)
+      (.tryHead sp _ Φ L.time L.key (erased_frame_root_unique L) hb.F_mem
         (fun B hB => by
           rw (config := {transparency := .default}) [optimistic_blocks]
           change ∃ t, (B,t) ∈ (AC.receive sp (eraseState L.node.ac) L.time m).blocks
@@ -2364,6 +2450,7 @@ private theorem CastAppend.onBlock (L : Local ep p) (B : Beacon p.n)
       {L.node with fg := fg} L.time (.block B)).1} at hpost
     exact (hU.trans sp (.optimistic sp U Φ L.time L.time)).trans sp
       (.tryHead sp _ Φ L.time L.key (erased_frame_root_unique {L with node := {L.node with fg}})
+        hpost.F_mem
         (fun D hD => by
           obtain ⟨u,hu⟩ := hpost.frame hD
           change (D,u) ∈ (AC.tryHead sp (AC.optimistic sp U Φ L.time) Φ L.time L.key).1.blocks at hu
@@ -2589,7 +2676,7 @@ private theorem CastAppend.act (L : Local ep p) (d : Duty) (hb : BlockCorrespond
       exact (CastAppend.of_eq _ (U := eraseState L.node.ac) (A := L.node.ac) (t := t) rfl
         (hb := BlocksKept.erase _ (List.Subset.refl _))).trans _
         (CastAppend.tick (params L) (eraseState L.node.ac)
-        (eraseFrame (Goldilocks.Node.frame L.node)) t L.key (erased_frame_root_unique L)
+        (eraseFrame (Goldilocks.Node.frame L.node)) t L.key (erased_frame_root_unique L) hb.F_mem
           (fun B hB => hb.erase.symm ▸ hb.frame hB)
           (fun _ _ hB _ hD hr => hb.frame_eq (hb.erase ▸ hB) hD hr))
   | receive t =>
@@ -3429,8 +3516,17 @@ theorem walkInput_of_head_cast (hv : (epbsSystem ep V).Valid r)
       (∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ A.blocks) ∧
       (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
       ∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h :=
-  let ⟨A, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, _⟩ := (castInput_atCut r hv hq).1 h hh
+  let ⟨A, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, _⟩ := (castInput_atCut r hv hq).1 h hh
   ⟨A, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩
+
+/-- **A cast frame holds its root.** The frame of an emitted HEAD's tally is the erased frame
+of the voter's store at the call, which holds its finalized block. -/
+theorem cast_frame_F_mem (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r v j) {h : HeadVote (Fintype.card V)}
+    (hh : q.emittedHead = some h) : q.frame.F ∈ q.frame.tree :=
+  let ⟨_, _, _, _, _, _, hF, _⟩ := (castInput_atCut r hv hq).1 h hh
+  hF
 
 /-- **A cast frame's blocks are held at the next cut.** Every block of the frame of an
 emitted HEAD's tally is held, possibly erased, by the voter's AC state at the next cut. -/
@@ -3441,7 +3537,7 @@ theorem cast_frame_blocks (hv : (epbsSystem ep V).Valid r)
     ∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ (Reads.atCut r v (j+1)).node.ac.blocks ∨
       (eraseBlock B,t) ∈ (Reads.atCut r v (j+1)).node.ac.blocks := by
   intro B hB
-  obtain ⟨A, -, -, -, -, -, -, -, -, hBl, -, -, hK⟩ := (castInput_atCut r hv hq).1 h hh
+  obtain ⟨A, -, -, -, -, -, -, -, -, -, hBl, -, -, hK⟩ := (castInput_atCut r hv hq).1 h hh
   obtain ⟨t, ht⟩ := hBl B hB
   exact ⟨t, hK _ ht⟩
 
