@@ -46,6 +46,26 @@ theorem event_lt_endCut {i : Nat} {t : Time} (hi : i < r.2.events.length)
     (ht : evtTime r i ≤ t) : i < ((epbsSystem ep V).trace r).endCut t := by
   exact lt_of_lt_of_le (Nat.lt_succ_self i) (Nat.le_findGreatest (Nat.succ_le_of_lt hi) ht)
 
+/-- At the regular confirmation time, the native AC tick writes the previous batch's
+locks and record. The simultaneous PTC vote cannot overwrite either. -/
+theorem AC.tick_regular_read_fields {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {s : Nat} (self : Fin sp.n)
+    (hjoin : joined sp A t) (hslot : sp.slot t = s + 1)
+    (ht : t = sp.ts (sp.slot t) + 2 * sp.Δ) :
+    (tick sp A Φ t self).1.locks = (regular sp A Φ t s).locks ∧
+      (tick sp A Φ t self).1.latestConfirmed = (regular sp A Φ t s).latestConfirmed := by
+  classical
+  have hhead : t ≠ sp.ts (sp.slot t) + sp.Δ := by
+    have hΔ : 0 < sp.Δ := sp.toParams.hΔ
+    intro he
+    have he' : sp.Δ + sp.Δ = sp.Δ := by
+      simpa only [two_mul] using add_left_cancel (ht.symm.trans he)
+    exact (ne_of_gt (lt_add_of_pos_right _ hΔ)) he'
+  unfold tick
+  rw [ite_eq_right (not_not_intro hjoin), ite_eq_right hhead, ite_eq_left ht, hslot]
+  simp only [Nat.succ_ne_zero, ite_false, Nat.add_sub_cancel]
+  split <;> exact ⟨rfl, rfl⟩
+
 end Consensus.EpbsGoldilocks
 
 end
