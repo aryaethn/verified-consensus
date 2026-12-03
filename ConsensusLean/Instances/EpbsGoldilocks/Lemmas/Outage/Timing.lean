@@ -180,6 +180,39 @@ theorem outage_vote_opponents_lt (h : OutagePolicy r T b₀ b₁) (s : Nat) (z :
   exact EnvPoint.opponents_inter_lt_of_retain _ (show z ≤ r.2.point.lookAhead (5 * Δ) z from
     le_min (le_add_of_nonneg_right (by positivity)) hz) hcount'
 
+/-- An FG-size quorum contains a signer honest at the observation time. Use the
+population bound, not the C1 bound: FG rows need not belong to a C1 committee. -/
+theorem outage_fg_quorum_honest (h : OutagePolicy r T b₀ b₁) {t : Time}
+    (ht : 0 ≤ t) (horizon : t ≤ r.2.horizon) (Q : Finset (Fin (Fintype.card V)))
+    (hQ : (2 * Fintype.card V + 2) / 3 ≤ Q.card) :
+    ∃ v ∈ Q, r.2.point.HonestAt (r.2.key v) t := by
+  classical
+  let p := r.2.point
+  let q := p.retain (p.lookAhead (5 * r.1.ΔAC) t)
+  have hready := (h.2.2.1 t ht horizon).readyAbove (by change 0 ≤ (1 : ℚ) / 2; norm_num)
+  let c := max ((epbsSystem ep V).cDur (epbsContract ep) r)
+    (((epbsContract ep).params.η : Time) * r.1.ΔAC - 1)
+  change (1 / 2 : ℚ) * (((q.readyAt c t).card : ℚ) + (q.faultyAt t).card) <
+    ((q.readyAt c t).card : ℚ) at hready
+  have hfr : (q.faultyAt t).card < (q.readyAt c t).card := by
+    exact_mod_cast (show ((q.faultyAt t).card : ℚ) < (q.readyAt c t).card by linarith)
+  have hdis : Disjoint (q.readyAt c t) (q.faultyAt t) := Finset.disjoint_left.mpr fun v hv =>
+    (Finset.mem_filter.mp (show v ∈ Finset.univ.filter (fun v => q.Ready c v t) from hv)).2.1
+  have hsum : (q.readyAt c t).card + (q.faultyAt t).card ≤ Fintype.card V := by
+    rw [← Finset.card_union_of_disjoint hdis]
+    exact Finset.card_le_univ _
+  have htq : t ≤ p.lookAhead (5 * r.1.ΔAC) t :=
+    le_min (le_add_of_nonneg_right (by have := r.1.ΔAC_pos; positivity)) horizon
+  have hf : (p.faultyAt t).card ≤ (q.faultyAt t).card := Finset.card_le_card (p.faultyAt_mono htq)
+  by_contra! hbad
+  have hsub : Q.map r.2.key.toEmbedding ⊆ p.faultyAt t := by
+    intro x hx
+    obtain ⟨v, hv, rfl⟩ := Finset.mem_map.mp hx
+    exact Classical.not_not.mp (hbad v hv)
+  have hbound := Finset.card_le_card hsub
+  rw [Finset.card_map] at hbound
+  omega
+
 end Consensus.EpbsGoldilocks
 
 end

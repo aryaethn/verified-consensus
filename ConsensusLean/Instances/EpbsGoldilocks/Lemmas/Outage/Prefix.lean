@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -51,6 +52,16 @@ theorem outage_prefix_vote_line (supply : OutagePrefixSupply ep V) (clean : Clea
   · exact Or.inr (Or.inr (pack ho hs ha))
   · exact Or.inr (Or.inl (he ▸ hf))
   · exact Or.inr (Or.inr (pack ho hs (hf.trans ha)))
+
+/-- A pre-stop fast-lock origin and the source of the read are comparable.
+Taking ancestors of either, as `live` and `toFG` do, cannot create a conflict. -/
+theorem PrefixKernel.compatible_below_origins {b : Time} (kernel : PrefixKernel r b)
+    (clean : CleanRun r) {s l : Nat} {P Q a u : Node} (hP : OriginBy r b s P)
+    (hQ : OriginBy r b l Q) (ha : RunExtends r a P) (hu : RunExtends r u Q) :
+    CompatibleNodes r a u := by
+  rcases kernel.origins s l P Q hP hQ with hPQ | hQP
+  · exact run_extends_total clean (ha.trans hPQ) hu
+  · exact run_extends_total clean ha (hu.trans hQP)
 
 end Consensus.EpbsGoldilocks
 
