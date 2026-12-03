@@ -300,7 +300,7 @@ theorem eventCalls_attestPublic (w : V → Model.Node (Pr ep E)) (e : Event V (P
       change Duty.receive t' ∈ [Duty.tick t] ++
         (if t > 0 ∧ t % (4 * E.ΔAC) = 0 then [Duty.propose (t / (4 * E.ΔAC)).toNat] else []) ++
         (if t % (4 * E.ΔAC) = 2 * E.ΔAC then [Duty.offer ((t / (4 * E.ΔAC)).toNat + 1)]
-          else []) ++ [.receive t, .release, .attest] at hd
+          else []) ++ [.receive t, .release, .attest, .retry] at hd
       split at hd <;> split at hd <;> simp at hd <;> exact hd
     · exact NoAttest.nil.attestPublic _
   | deliver v o t =>

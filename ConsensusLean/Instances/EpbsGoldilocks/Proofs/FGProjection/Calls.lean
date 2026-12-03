@@ -376,20 +376,21 @@ theorem process_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
   fold_fgChain hn ds _ (noteProposals L o.parts ds)
 
 open Classical in
-/-- The FG calls of `recordOwn L o ds`: the admission of `o` alone, its retry, and for an own
-envelope the sample (an AC call, no FG call) and its retry. -/
+/-- The FG calls of `recordOwn L o ds`: the admission of `o` alone, its retry (none at a tick),
+and for an own envelope the sample (an AC call, no FG call) and its retry (none at a tick). -/
 noncomputable def recordOwnCalls (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : List (Label ep p hn) :=
   let v := release (ingest (noteProposals L [o] ds) o ds)
-  let U := retry v.pending.length v
-  ingestCalls (noteProposals L [o] ds) o ds ++ retryCalls hn v.pending.length v ++
+  let U := retry (if L.atTick then 0 else v.pending.length) v
+  ingestCalls (noteProposals L [o] ds) o ds ++
+    retryCalls hn (if L.atTick then 0 else v.pending.length) v ++
   match o.msg with
   | .data (.ac (.envelope e)) =>
     if e.signer = L.key ∧ authentic o (.envelope e) ∧
         (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id) then
       let V := transition U (Goldilocks.Node.onMessage U.key U.node U.time
         (.observation ⟨e.slot,e.root,e.payload⟩))
-      retryCalls hn V.pending.length V
+      retryCalls hn (if L.atTick then 0 else V.pending.length) V
     else []
   | _ => []
 
@@ -398,39 +399,41 @@ theorem recordOwn_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     FGChain (key' hn L) (fgState hn L) (recordOwnCalls hn L o ds)
       (fgState hn (recordOwn L o ds)) := by
   classical
+  let v := release (ingest (noteProposals L [o] ds) o ds)
+  let k := if L.atTick then 0 else v.pending.length
   have h1 := ingest_fgChain hn (noteProposals L [o] ds) o ds
-  have h2 := retry_fgChain hn (release (ingest (noteProposals L [o] ds) o ds)).pending.length
-    (release (ingest (noteProposals L [o] ds) o ds))
+  have h2 := retry_fgChain hn k v
   rw [key'_release, key'_ingest, fgState_release] at h2
-  have h12 := h1.append h2
-  generalize hU : retry (release (ingest (noteProposals L [o] ds) o ds)).pending.length
-    (release (ingest (noteProposals L [o] ds) o ds)) = U
-    at h12
-  have hk : U.key = L.key := by
-    have := congrArg (key' hn) hU
-    rw [key'_retry, key'_release, key'_ingest] at this
-    exact this.symm
+  have h12 : FGChain (key' hn L) (fgState hn L)
+      (ingestCalls (noteProposals L [o] ds) o ds ++ retryCalls hn k v)
+      (fgState hn (retry k v)) := h1.append h2
+  have hk : (retry k v).key = L.key := by
+    have := congrArg (key' hn) (rfl : retry k v = retry k v)
+    have h := key'_retry hn k v
+    rw [key'_release, key'_ingest] at h
+    exact h
   unfold recordOwn recordOwnCalls
-  simp only [hU]
+  change FGChain _ _ (ingestCalls (noteProposals L [o] ds) o ds ++ retryCalls hn k v ++ _) _
   rcases hm : o.msg with i | (m | a | _)
   · simp only [List.append_nil]; exact h12
   · cases m with
     | envelope e =>
+      dsimp only
       by_cases hc : e.signer = L.key ∧ authentic o (.envelope e) ∧
-          (∃ B u, (B,u) ∈ (retry (release (ingest (noteProposals L [o] ds) o ds)).pending.length
+          (∃ B u, (B,u) ∈ (retry (if L.atTick then 0 else
+            (release (ingest (noteProposals L [o] ds) o ds)).pending.length)
             (release (ingest (noteProposals L [o] ds) o ds))).node.ac.blocks ∧ e.Binds B id)
-      · simp only [eq_true hc, ↓reduceIte]
-        subst hU
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true hc), ite_eq_left_of_eq_true _ _ (eq_true hc)]
         refine h12.append ?_
-        generalize hR : retry (release (ingest (noteProposals L [o] ds) o ds)).pending.length
-          (release (ingest (noteProposals L [o] ds) o ds)) = R at hk ⊢
+        generalize hR : retry k v = R at hk ⊢
         generalize hV : transition R _ = V
         have hs : fgState hn V = fgState hn R := by rw [← hV]; rfl
         have hkV : key' hn V = key' hn L := by rw [← hV]; unfold key'; exact hk
-        have h3 := retry_fgChain hn V.pending.length V
+        have h3 := retry_fgChain hn (if L.atTick then 0 else V.pending.length) V
         rw [hs, hkV] at h3
         exact h3
-      · simp only [eq_false hc, ↓reduceIte, List.append_nil]
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false hc), ite_eq_right_of_eq_false _ _ (eq_false hc),
+          List.append_nil]
         exact h12
     | _ => simp only [List.append_nil]; exact h12
   · simp only [List.append_nil]; exact h12
@@ -466,6 +469,7 @@ open Classical in
 /-- The FG calls of a duty: the queued objects at `.receive`, and the FG update at `.attest`
 (at a public time, when the AC gives a source). -/
 noncomputable def actCalls (hn : 0 < p.n) (L : Local ep p) : Duty → List (Label ep p hn)
+  | .retry => retryCalls hn L.pending.length L
   | .receive t => inboxCalls hn L.inbox {L with time := t, inbox := []}
   | .attest =>
     if ¬ (params L).toParams.IsPublic L.time then [] else
@@ -479,6 +483,7 @@ theorem act_fgChain (hn : 0 < p.n) (L : Local ep p) (d : Duty) :
     FGChain (key' hn L) (fgState hn L) (actCalls hn L d) (fgState hn (act L d).1) := by
   classical
   cases d with
+  | retry => exact retry_fgChain hn _ L
   | receive t =>
     exact inbox_fgChain hn L.inbox {L with time := t, inbox := []}
   | tick t => exact .nil _
@@ -562,11 +567,9 @@ theorem recordOwnCalls_noAttest (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
   classical
   unfold recordOwnCalls
   refine ((ingestCalls_noAttest _ _ _).append (retryCalls_noAttest hn _ _)).append ?_
-  repeat' split
-  all_goals first
-    | exact NoAttest.nil
-    | exact retryCalls_noAttest hn _ _
-    | (dsimp only; exact retryCalls_noAttest hn _ _)
+  split
+  · exact NoAttest.ite (retryCalls_noAttest hn _ _) NoAttest.nil
+  · exact NoAttest.nil
 
 theorem inboxCalls_noAttest (hn : 0 < p.n) (es : List (Object p.n × List (Item p.n × Nat)))
     (L : Local ep p) : NoAttest (inboxCalls hn es L) := by
@@ -578,6 +581,7 @@ theorem inboxCalls_noAttest (hn : 0 < p.n) (es : List (Object p.n × List (Item 
 theorem actCalls_noAttest (hn : 0 < p.n) (L : Local ep p) {d : Duty} (hd : d ≠ .attest) :
     NoAttest (actCalls hn L d) := by
   cases d with
+  | retry => exact retryCalls_noAttest hn _ _
   | receive t => exact inboxCalls_noAttest hn _ _
   | attest => exact absurd rfl hd
   | _ => exact NoAttest.nil

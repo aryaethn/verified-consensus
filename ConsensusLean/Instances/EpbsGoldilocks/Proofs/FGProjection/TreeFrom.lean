@@ -198,19 +198,22 @@ theorem TreeFrom.recordOwn {L : Local ep p} (h : TreeFrom hn hash L) (o : Object
     TreeFrom hn hash (recordOwn L o ds) := by
   classical
   have hU := (((h.noteProposals [o] ds).ingest o hds).release).retry
-    (Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)).pending.length
+    (if L.atTick then 0 else
+      (Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)).pending.length)
   unfold Family.recordOwn
   dsimp only
+  have hite : ∀ {c : Prop} [Decidable c] {A B : Local ep p}, TreeFrom hn hash A →
+      TreeFrom hn hash B → TreeFrom hn hash (if c then A else B) := by
+    intro c _ A B hA hB; split; exacts [hA, hB]
   split
-  · split
-    · exact (hU.transition _ (fun _ hX => hX)).retry _
-    · exact hU
+  · exact hite ((hU.transition _ (fun _ hX => hX)).retry _) hU
   · exact hU
 
 theorem TreeFrom.act {L : Local ep p} (h : TreeFrom hn hash L) (d : Duty) :
     TreeFrom hn hash (act L d).1 := by
   classical
   cases d with
+  | retry => exact h.retry _
   | receive t =>
     have h' : TreeFrom hn hash {L with time := t, inbox := []} :=
       h.of (fun _ hX => hX) (fun _ hx => hx) (fun e he => by
