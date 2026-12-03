@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
@@ -11,6 +12,89 @@ public section
 namespace Consensus.EpbsGoldilocks
 
 open Goldilocks
+
+/-- FG viability is preserved along an accepted line: either the height reaches the
+maximum or the predecessor-height witness still holds at the descendant. -/
+private theorem viable_of_store_anc {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
+    {st : Store P ACP} (hr : st.Reachable acp₀) {A B : NodeBlock P ACP}
+    (hab : st.Anc A B) (ha : st.IsViable A) : st.IsViable B := by
+  have hle := Healing.h_le_of_store_anc hr hab
+  rw [Store.isViable_iff] at ha ⊢
+  by_cases hb : st.hmax ≤ (st.σ B.root).h
+  · exact Or.inl hb
+  · rcases ha with ha | ⟨ha, hg | hj⟩
+    · omega
+    · exact Or.inr ⟨by omega, Or.inl hg⟩
+    · exact Or.inr ⟨by omega, Or.inr (hj.trans hab)⟩
+
+/-- In the actual FG frame, a nonviable beacon cannot have a viable parent. Thus
+the older FULL split's parent-based waiver applies at every nonviable beacon. -/
+theorem not_parentViable_of_not_viable {P : Goldilocks.Params} {acp₀ : Header P.n}
+    {st : Store P (Header P.n)} (hr : st.Reachable acp₀) {B : NodeBlock P (Header P.n)}
+    (hB : B ∈ (eraseFrame st.toFrame).tree) (hn : B ∉ (eraseFrame st.toFrame).viableHeads) :
+    ¬ ForkChoice.parentViable (eraseFrame st.toFrame) B := by
+  obtain ⟨D, hD, rfl⟩ := hB
+  rintro ⟨_, ⟨A, ⟨hAt, _, hAv⟩, rfl⟩, hp⟩
+  exact hn ⟨D, ⟨hD.1, hD.2, viable_of_store_anc hr (.single ⟨hAt, hD.1, hp⟩) hAv⟩, rfl⟩
+
+/-- At an older nonviable beacon, a usable status cannot lose the split to PENDING.
+The winning status can differ from the one witnessed by the caller. -/
+private theorem olderStatus_available {n : Nat} {Φ : Frame n} {B : Beacon n}
+    {votes : Declaration n Node} {dom : Node → Prop}
+    (hparent : ¬ ForkChoice.parentViable Φ B)
+    (havail : dom ⟨B.root, .full⟩ ∨ dom ⟨B.root, .empty⟩) :
+    let status := ForkChoice.olderStatus Φ votes B dom
+    status ≠ .pending ∧ dom ⟨B.root, status⟩ := by
+  classical
+  unfold ForkChoice.olderStatus
+  simp only [hparent, not_false_eq_true, true_or, and_true]
+  split
+  · rename_i h
+    exact ⟨by decide, h.1⟩
+  · rename_i h
+    split
+    · rename_i he
+      exact ⟨by decide, he⟩
+    · rename_i he
+      exact (h ⟨havail.resolve_right he, Or.inl he⟩).elim
+
+/-- A PENDING arrival at a nonviable beacon cannot stop in the proposer's full
+domain, provided admitted FULL edges still have their ready payloads. -/
+theorem pending_has_binding_child {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {B : Beacon sp.n} {slot : Nat} {anchor : Node}
+    {heads votes : Declaration sp.n Node} {ptc : PtcCount sp.n}
+    (hB : B ∈ Φ.viableTree Φ.tree) (hn : B ∉ Φ.viableHeads)
+    (hparent : ¬ ForkChoice.parentViable Φ B)
+    (hco : Coherent Φ.tree)
+    (hslots : ∀ X ∈ Φ.tree, X.slot < slot)
+    (hbind : ∀ C ∈ Φ.tree, C.parent = some B.root →
+      C.acPayload.parentPayload = none ∨ C.acPayload.parentPayload = some B.acPayload.bid.digest)
+    (hready : ∀ C ∈ Φ.tree, ChildBinds B C .full → ReadyPayload B A.holds A.sampled id) :
+    let status := chooseStatus Φ anchor slot B heads ptc (AC.domain sp A Φ Φ.tree) A.holds id votes
+    ∃ C ∈ Φ.viableTree Φ.tree, ChildBinds B C status := by
+  classical
+  obtain ⟨hBt, hFB, W, hWt, hWv, hBW⟩ := hB
+  rcases hBW.cases_head with rfl | ⟨C, hBC, hCW⟩
+  · exact (hn hWv).elim
+  have hC : C ∈ Φ.viableTree Φ.tree := ⟨hBC.2.1, hFB.tail hBC, W, hWt, hWv, hCW⟩
+  have hstep := hco.2 B hBt C hC.1 hBC.2.2
+  have hlt : B.slot + 1 < slot := by
+    have := hslots C hC.1
+    omega
+  have havail : AC.domain sp A Φ Φ.tree ⟨B.root,.full⟩ ∨
+      AC.domain sp A Φ Φ.tree ⟨B.root,.empty⟩ := by
+    have hB : B ∈ Φ.viableTree Φ.tree := ⟨hBt, hFB, W, hWt, hWv,
+      (Relation.ReflTransGen.single hBC).trans hCW⟩
+    rcases hbind C hC.1 hBC.2.2 with he | hf
+    · exact Or.inr ⟨B, hB, rfl, Or.inr ⟨(fun h => nomatch h), Or.inr ⟨C, hC, hBC.2.2, hstep, he⟩⟩⟩
+    · have hbc : ChildBinds B C .full := ⟨hBC.2.2, hstep, hf⟩
+      exact Or.inl ⟨B, hB, rfl, Or.inr ⟨fun _ => hready C hC.1 hbc, Or.inr ⟨C, hC, hbc⟩⟩⟩
+  simp only [chooseStatus, ite_eq_right (show ¬ slot ≤ B.slot by omega),
+    ite_eq_right (show slot ≠ B.slot + 1 by omega)]
+  obtain ⟨hs, D, hD, hr, hp | ⟨_, hv | hc⟩⟩ := olderStatus_available hparent (votes := votes) havail
+  · exact (hs hp).elim
+  · exact (hn (hco.1 hD.1 hBt hr ▸ hv)).elim
+  · exact hco.1 hD.1 hBt hr ▸ hc
 
 /-- The proposal return and the direct acceptance of its signed release, with the
 same FG store at both cuts and the store write replayed at the acceptance. -/
