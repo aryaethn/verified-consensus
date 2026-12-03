@@ -200,6 +200,17 @@ theorem injected_head_release_of_disclosure (base : Run (epbsFamily ep) E) (g : 
   injected_root_of_disclosure base g hv (fun x => x.msg = .data (.ac (.head a)))
     (fun _ h => by cases h) h hd hm
 
+/-- A disclosed proposal item in this schedule was emitted by an engine duty. -/
+theorem injected_item_release_of_disclosure (base : Run (epbsFamily ep) E) (g : Time)
+    (hv : (base.injectGST g envelopeObservations).ExecutionValid)
+    {v : V} {t : Time} {o d : Wire.Object (Fintype.card V)} {a : Wire.Item (Fintype.card V)}
+    (h : let r := base.injectGST g envelopeObservations; r.releases v o t ∨ r.receives v o t)
+    (hd : Obj.Contains o d) (hm : d.msg = .item a) :
+    let r := base.injectGST g envelopeObservations
+    ∃ w u, u ≤ t ∧ r.releases w d u :=
+  injected_root_of_disclosure base g hv (fun x => x.msg = .item a)
+    (fun _ h => by cases h) h hd hm
+
 /-- Carried envelopes get an observation at the carrier's delivery time, even if the
 envelope and carrier were both released during the same tick. -/
 theorem receives_observation_of_contains (base : Run (epbsFamily ep) E) (g : Time)
