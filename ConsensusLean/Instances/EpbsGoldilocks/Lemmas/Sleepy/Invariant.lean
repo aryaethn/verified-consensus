@@ -206,6 +206,30 @@ theorem prefixKernel_of_steps {b : Time} (clean : CleanRun r)
   exact ⟨fun s t x z => (h (max s t)).1 s t x z (le_max_left ..) (le_max_right ..),
     fun s x hx y i p v hv ht hs => (h v.slot).2 s x hx y i p v hv ht hs le_rfl, readOrigin⟩
 
+private theorem sleepyPrefixAtHorizon (_ : SleepyRun r) (_ : ACServiceBefore r r.2.horizon)
+    (_ : AnchoredFrames r) : PrefixKernel r r.2.horizon := by
+  -- The same-slot comparisons, honest supporters, directed carry and read provenance are open.
+  sorry
+
+/-- Every later-slot honest HEAD extends the exact refined node selected by the earlier slot. -/
+theorem headExtends : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+    ACServiceBefore r r.2.horizon → AnchoredFrames r →
+    ∀ y i p s x, r.2.point.HonestAt y (evtTime r i) → SlottedConfirmation r y i p s x →
+    ∀ w (j q : Nat) (e : LogEntry (Family.params (Reads.atCut r w j)))
+      (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r w j))))
+      (a : HeadVote (Fintype.card V)), r.2.point.HonestAt w (evtTime r j) →
+      (eventLog r w j)[q]? = some e → e.cut = .ac ℓ → (∃ em ∈ ℓ.emits, em.msg = .head a) →
+      s < a.slot → RunExtends r x a.target := by
+  intro r sleepy service anchored y i p s x hy hconf w j q e ℓ a hw he hcut hem hslot
+  have hi := hconf.event_lt_length
+  have hj : j < r.2.events.length := by
+    by_contra! h
+    simp [eventLog, List.getElem?_eq_none h] at he
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r sleepy.1.1
+  exact (sleepyPrefixAtHorizon sleepy service anchored).voteLine s x
+    ⟨y, i, p, hi, laws.cutTime_le_horizon (i + 1) hi, hy, hconf⟩ w j q a
+    ⟨hj, hw, e, he, ℓ, hcut, hem⟩ (laws.cutTime_le_horizon (j + 1) hj) hslot
+
 /-- Restricting the observation time does not change event indices or ancestry. -/
 theorem PrefixKernel.eventSafety {b : Time} (h : PrefixKernel r b) {i : Nat} {x z : Node}
     (hv : (epbsSystem ep V).Valid r) (hi : i ≤ r.2.events.length) (ht : r.2.cutTime i ≤ b)
