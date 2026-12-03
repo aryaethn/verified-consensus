@@ -465,6 +465,107 @@ theorem tick_locks (self : Fin sp.n) {l : Lock} (hl : l ∈ (tick sp A Φ t self
     · exact Or.inr (Or.inr ⟨ht, Nat.pos_of_ne_zero (by assumption), hlU⟩)
   · exact Or.inl hl
 
+open Classical in
+/-- **Optimistic selection of a three-quarter honest batch.** More than three quarters of the
+seats are signers whose held votes all lie at or above `b`, each with one such vote resolved in
+the frame; with `b` itself permitted, the selection is at or above `b`. -/
+theorem optimisticSelect_extends (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    {joined : Prop} {veto : Node → Prop} {V : Declaration sp.n Node} {b : Node}
+    (hgate : joined ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ)
+    (hb : Confirmation.Candidate Φ (sp.slot t) b) (hveto : ¬ veto b)
+    (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hseats : seats.card = sp.committeeSize)
+    (hFault : 4 * (seats \ Hn).card < seats.card)
+    (hAssigned : ∀ a ∈ V.held, a.signer ∈ seats)
+    (hHonest : ∀ a ∈ V.held, a.signer ∈ Hn → Extends Φ b a.target)
+    (hCast : ∀ k ∈ Hn, ∃ a ∈ V.held, a.signer = k ∧ ∃ B ∈ Φ.tree, B.root = a.target.root) :
+    ∃ y, Confirmation.optimisticSelect sp Φ t joined veto V = some y ∧ Extends Φ b y := by
+  classical
+  have hsd := Finset.card_sdiff_add_card_inter seats Hn
+  rw [Finset.inter_eq_right.mpr hHs] at hsd
+  let p := fun x => Confirmation.Candidate Φ (sp.slot t) x ∧ ¬ veto x ∧
+    3 * sp.committeeSize ≤ 4 * (Confirmation.actual Φ V x).card
+  have hHa : Hn ⊆ Confirmation.actual Φ V b := by
+    intro k hk
+    obtain ⟨a, ha, rfl, hr⟩ := hCast k hk
+    exact Finset.mem_image.mpr ⟨a, Finset.mem_filter.mpr ⟨ha, hHonest a ha hk, hr⟩, rfl⟩
+  have hbp : p b := ⟨hb, hveto, by have := Finset.card_le_card hHa; omega⟩
+  have hcomp : ∀ y, p y → Extends Φ b y ∨ Extends Φ y b := by
+    intro y hy
+    by_contra hy'
+    push Not at hy'
+    have hsub : Confirmation.actual Φ V y ⊆ seats \ Hn := by
+      intro k hk
+      obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk
+      obtain ⟨ha, hya, -⟩ := Finset.mem_filter.mp ha
+      refine Finset.mem_sdiff.mpr ⟨hAssigned a ha, fun hH => ?_⟩
+      rcases extends_total hRoot hya (hHonest a ha hH) with h | h
+      · exact hy'.2 h
+      · exact hy'.1 h
+    have := Finset.card_le_card hsub
+    have := hy.2.2
+    omega
+  have hroots : ∀ y, p y → ∃ B ∈ Φ.tree, B.root = y.root := by
+    rintro y ⟨⟨B, hB, -, hr, -⟩, -⟩
+    exact ⟨B, hB, hr⟩
+  obtain ⟨m, hm⟩ := Confirmation.deepest_exists hTree hbp hroots
+  refine ⟨m, ?_, ?_⟩
+  · unfold Confirmation.optimisticSelect
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hgate)]
+    exact hm
+  · rcases hcomp m (Confirmation.deepest_spec hm).1 with h | h
+    · exact h
+    · have := Confirmation.extends_deepest hTree hRoot hm hbp (Or.inr h)
+      rw [extends_antisymm hTree hRoot h this]
+
+/-- **The anchor is above a supported lock.** An anchor on `b`'s line, with a live lock at or
+above `b`, is itself at or above `b`: it is the deepest live target. -/
+theorem extends_anchor_of_comparable (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) {b : Node}
+    (hc : Extends Φ b (anchor sp A Φ t) ∨ Extends Φ (anchor sp A Φ t) b)
+    {l : Lock} (hl : l ∈ live sp A Φ t) (hbl : Extends Φ b l.target) :
+    Extends Φ b (anchor sp A Φ t) := by
+  classical
+  rcases hc with hc | hc
+  · exact hc
+  let p := fun x => ∃ l ∈ live sp A Φ t, l.target = x
+  have hroots : ∀ y, p y → ∃ B ∈ Φ.tree, B.root = y.root := by
+    rintro y ⟨l, hl, rfl⟩
+    exact live_root hl
+  obtain ⟨m, hm⟩ := Confirmation.deepest_exists hTree (p := p) ⟨l, hl, rfl⟩ hroots
+  have ha : anchor sp A Φ t = m := by
+    change (Confirmation.deepest Φ p).getD _ = m
+    rw [hm]; rfl
+  rw [ha] at hc ⊢
+  have hle := (Confirmation.deepest_spec hm).2 l.target ⟨l, hl, rfl⟩
+  have hml := hc.trans hbl
+  by_cases e : m = l.target
+  · rw [e]; exact hbl
+  · exact ((rank_lt_of_extends hTree hRoot hml e).not_ge hle).elim
+
+open Classical in
+/-- **An optimistic confirmation records its selection and fast-locks it.** -/
+theorem optimistic_confirms {y : Node}
+    (hgate : joined sp A t ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ)
+    (hy : Confirmation.optimisticSelect sp Φ t (joined sp A t) (veto sp A Φ t)
+      (A.headView Φ (sp.slot t) ⊤) = some y) :
+    (Extends Φ y (optimistic sp A Φ t).latestConfirmed) ∧
+      (⟨y, sp.slot t, true, fastExpiry sp A Φ t (sp.slot t)⟩ : Lock) ∈
+        (optimistic sp A Φ t).locks := by
+  unfold optimistic
+  dsimp only
+  rw [ite_eq_left_of_eq_true _ _ (eq_true hgate)]
+  split
+  · rename_i hn
+    exact absurd (hn.symm.trans hy) (by simp)
+  · rename_i x hx
+    obtain rfl : x = y := Option.some.inj (hx.symm.trans hy)
+    refine ⟨?_, List.mem_cons_self⟩
+    unfold record
+    split
+    · assumption
+    · exact .refl
+
 end AC
 
 end Consensus.EpbsGoldilocks
