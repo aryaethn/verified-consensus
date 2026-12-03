@@ -110,6 +110,42 @@ theorem extends_transport {n : Nat} {Φ Ψ : Frame n}
     · have hC' := hClosed B hA C hC hbind.1
       exact ⟨ih.tail ⟨B, hA, hBr, Or.inr ⟨hp, C, hC', hCr, hbind⟩⟩, C, hC', hCr⟩
 
+theorem split_extends {n : Nat} {Φ : Frame n} {B : Beacon n} (hB : B ∈ Φ.tree)
+    (initial selected : Status) (hSelected : initial ≠ .pending → selected = initial) :
+    Extends Φ ⟨B.root, initial⟩ ⟨B.root, selected⟩ := by
+  by_cases h : selected = initial
+  · rw [h]
+  have hi : initial = .pending := by by_contra hn; exact h (hSelected hn)
+  exact .single ⟨B, hB, rfl, Or.inl ⟨hi, rfl, hi ▸ h⟩⟩
+
+theorem headWalk_extends {n : Nat} {Φ : Frame n} (a : Node) (s : Nat)
+    (H V : Declaration n Node) (P : PtcDeclaration n) (dom : Node → Prop)
+    (held : Envelope n → Prop) (fuel : Nat) (B : Beacon n) (i : Status) (hB : B ∈ Φ.tree) :
+    Extends Φ ⟨B.root, i⟩ (headWalk Φ a s H P V dom held id fuel B i) := by
+  classical
+  induction fuel generalizing B i with
+  | zero =>
+    rw [headWalk]
+    exact split_extends hB _ _ (fun h => ite_eq_right h)
+  | succ k ih =>
+    let status := if i = .pending then chooseStatus Φ a s B H P dom held id V else i
+    have hs : Extends Φ ⟨B.root, i⟩ ⟨B.root, status⟩ :=
+      split_extends hB _ _ (fun h => ite_eq_right h)
+    let score (C : Beacon n) := V.score (Extends Φ ⟨C.root, .pending⟩) true
+    let eligible (C : Beacon n) := C ∈ Φ.tree ∧ dom ⟨C.root, .pending⟩ ∧
+      ChildBinds B C status ∧ (B ∉ Φ.viableHeads ∨ C.slot = s ∨ V.participants.card < 2 * score C)
+    rw [headWalk]
+    change Extends Φ ⟨B.root, i⟩
+      (if h : ∃ C, eligible C ∧ ∀ D, eligible D → score D < score C ∨
+          (score D = score C ∧ C.root ≤ D.root) then
+        headWalk Φ a s H P V dom held id k h.choose .pending else ⟨B.root, status⟩)
+    split
+    · rename_i h
+      have hC := h.choose_spec.1
+      exact (hs.tail ⟨B, hB, rfl, Or.inr ⟨rfl, h.choose, hC.1, rfl, hC.2.2.1⟩⟩).trans
+        (ih _ _ hC.1)
+    · exact hs
+
 namespace Confirmation
 
 variable {n : Nat} {Φ : Frame n}
