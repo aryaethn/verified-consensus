@@ -278,6 +278,98 @@ theorem ingestLog_kit {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) 
     rw [ingestLog_other hs' hf' hmd (Or.inr hm)]; rfl
   · rename_i i hm; exact absurd hm (hni i)
 
+/-- `on_block` of a block the FG accepts, in a slot not after the current one. -/
+theorem onBlock_some {self : Fin N} {st : NodeState acH} {t : Time} {B : Blk} {F : StoreH}
+    {T : Time} {fg' : StoreH} (hst : st.fg = F) (ht : t = T)
+    (hslot : ¬ spH.toParams.slotOf T < B.slot) (hfg : F.onBlock B = some fg') :
+    Goldilocks.Node.onBlock self st t B =
+      ((Goldilocks.Node.acCall self {st with fg := fg'} t (.block B)).1,
+        [.fg (.block B true),
+          (Goldilocks.Node.acCall self {st with fg := fg'} t (.block B)).2]) := by
+  subst hst ht
+  unfold Goldilocks.Node.onBlock
+  simp only [hslot, ↓reduceIte]
+  split
+  · rename_i h; erw [hfg] at h; cases h
+  · rename_i g h; erw [hfg] at h; cases h; rfl
+
+theorem ite_pair {α β : Type} {c : Prop} [Decidable c] (a b : α) (l : β) :
+    (if c then (a, l) else (b, l)) = (if c then a else b, l) := by
+  cases ‹Decidable c› <;> rfl
+
+theorem outMsgsL_ite {c : Prop} [Decidable c] (L U : Loc) (x y) :
+    outMsgsL L (if c then {U with certificates := x, reservations := y} else U) =
+      outMsgsL L U := by
+  cases ‹Decidable c› <;> rfl
+
+theorem node_ite {c : Prop} [Decidable c] (U : Loc) (x y) :
+    (if c then {U with certificates := x, reservations := y} else U).node = U.node := by
+  cases ‹Decidable c› <;> rfl
+
+open Classical in
+/-- The projected replay log of the admission of a new item whose block the FG accepts. -/
+theorem ingestLog_item {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {orig : Origin N}
+    (hs : o ∉ L.seen) (hf : ¬ Family.futureSlot L o) (hd : ¬ Family.missingDependency L o)
+    {i : Wire.Item N} {k : Fin N} {s d : Nat} (hm : o.msg = .item i)
+    (ha : o.auth = .signed k (.proposer s))
+    (hl : ∀ [BEq (Wire.Item N)] [LawfulBEq (Wire.Item N)], ds.lookup i = some d)
+    (hcond : (L.node.fg.blocks (i.beacon 0 d k).root).isNone ∧ i.slot = s ∧
+      i.header.bid.slot = s ∧
+      (∃ P, L.node.fg.blocks (Wire.parentRoot 0 i.parent) = some P ∧
+        (i.header.parentPayload = none ∨ i.header.parentPayload = some P.acPayload.bid.digest)) ∧
+      (∀ a ∈ i.atts, a.WellFormed ∧ ∃ x ∈ o.parts, x.auth = .signed a.val .fg ∧
+        x.msg = .data (.fg a)) ∧
+      (i.header.bid.builder = k ∨ Family.backed o.parts (.bid i.header.bid)))
+    (hslot : ¬ spH.toParams.slotOf L.time < (i.beacon 0 d k).slot) {fg' : StoreH}
+    (hfg : L.node.fg.onBlock (i.beacon 0 d k) = some fg') :
+    (CallLog.ingestLog L o ds orig).2.map proj =
+      [⟨ownProp orig, .fg (.block (i.beacon 0 d k) true), []⟩,
+        ⟨ownProp orig, .ac (.block (i.beacon 0 d k))
+          (outMsgsL L (CallLog.ingestLog L o ds orig).1),
+          newHeldC L.node.ac (CallLog.ingestLog L o ds orig).1.node.ac⟩] := by
+  generalize hX : CallLog.ingestLog L o ds orig = X
+  obtain ⟨R, log⟩ := X
+  dsimp only
+  unfold CallLog.ingestLog at hX
+  simp only [hs, hf, hd, ↓reduceIte] at hX
+  split at hX
+  · rename_i m hm'; rw [hm] at hm'; cases hm'
+  · rename_i a hm'; rw [hm] at hm'; cases hm'
+  · rename_i hm'; rw [hm] at hm'; cases hm'
+  rename_i i' hm'
+  rw [hm] at hm'
+  cases hm'
+  split at hX
+  · rename_i k' s' d' hau hlk
+    rw [ha] at hau; cases hau
+    obtain rfl : d = d' := Option.some.inj
+      ((@hl (@instBEqOfDecidableEq _ (fun a b => Classical.propDecidable (a = b))) _).symm.trans
+        hlk)
+    have hna : o.auth ≠ .none := by rw [ha]; intro h; cases h
+    simp only [hna, ↓reduceIte] at hX
+    split at hX
+    swap
+    · rename_i h; exact absurd hcond h
+    erw [onBlock_some ?hst ?ht hslot hfg] at hX
+    case hst => rfl
+    case ht => rfl
+    rw [ite_pair] at hX
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hX
+    rw [outMsgsL_ite, node_ite]
+    unfold Goldilocks.Node.acCall
+    dsimp only
+    simp only [CallLog.entries, List.map_cons, List.map_nil, proj, List.cons.injEq,
+      PE.mk.injEq, PCut.ac.injEq, true_and, and_true]
+    refine ⟨rfl, ?_⟩
+    dsimp only [outMsgsL, Family.transition]
+    simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.nil_append]
+    rw [List.drop_left]
+    erw [candMsgs_emits]
+    exact ⟨rfl, rfl⟩
+  · rename_i hx
+    exact (hx k s d ha (@hl (@instBEqOfDecidableEq _ (fun a b => Classical.propDecidable
+        (a = b))) _)).elim
+
 end Consensus.EpbsGoldilocks.Healthy
 
 end
