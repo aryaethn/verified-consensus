@@ -61,6 +61,63 @@ theorem State.headStamp_add_envelope {n : Nat} (A : State n) (Φ : Frame n) (E :
     · rfl
   · rfl
 
+namespace AC
+
+open Goldilocks.AC (ACParams)
+
+variable {sp : ACParams}
+
+private theorem optimistic_voted_joined (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
+    (optimistic sp A Φ t).voted = A.voted ∧
+      (optimistic sp A Φ t).restartTime = A.restartTime := by
+  classical
+  unfold optimistic record
+  dsimp only
+  constructor <;> (split <;> split_ifs <;> rfl)
+
+private theorem receive_voted_restart (A : State sp.n) (t : Time) (m : Message sp.n) :
+    (receive sp A t m).voted = A.voted ∧ (receive sp A t m).restartTime = A.restartTime := by
+  cases m <;> dsimp only [receive] <;> (try split_ifs) <;> exact ⟨rfl, rfl⟩
+
+/-- A HEAD attempt returns its input unchanged, or moves the guard to the slot. -/
+theorem tryHead_cases (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
+    tryHead sp A Φ t self = (A, []) ∨
+      ((tryHead sp A Φ t self).1.voted = (sp.slot t : Int) ∧
+        (tryHead sp A Φ t self).1.restartTime = A.restartTime) := by
+  classical
+  unfold tryHead
+  dsimp only
+  generalize hw : walk sp A Φ t false = w
+  obtain ⟨U, H, d⟩ := w
+  have hU : U.restartTime = A.restartTime := by
+    rw [← show (walk sp A Φ t false).1.restartTime = A.restartTime from rfl, hw]
+  split
+  · exact Or.inl rfl
+  split
+  · exact Or.inl rfl
+  split
+  · exact Or.inr ⟨rfl, hU⟩
+  · refine Or.inr ⟨?_, ?_⟩
+    · rw [(optimistic_voted_joined _ _ _).1, (receive_voted_restart _ _ _).1]
+    · rw [(optimistic_voted_joined _ _ _).2, (receive_voted_restart _ _ _).2]
+      exact hU
+
+/-- A HEAD attempt by a node that already voted in the slot is idle. -/
+theorem tryHead_of_voted (U : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n)
+    (h : U.voted = (sp.slot t : Int)) : tryHead sp U Φ t self = (U, []) := by
+  unfold tryHead
+  exact ite_eq_left_of_eq_true _ _ (eq_true (Or.inr (Or.inl h)))
+
+/-- **A HEAD attempt settles its own result.** Running the attempt again on its output, at the
+same time and frame, returns that output and emits nothing. -/
+theorem tryHead_settled (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
+    tryHead sp (tryHead sp A Φ t self).1 Φ t self = ((tryHead sp A Φ t self).1, []) := by
+  rcases tryHead_cases A Φ t self with h | ⟨h, -⟩
+  · rw [h]; exact h
+  · exact tryHead_of_voted _ Φ t self h
+
+end AC
+
 namespace Family
 
 variable {ep : EpbsParams} {p : Model.Public}
