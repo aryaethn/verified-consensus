@@ -20,6 +20,8 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Fam
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Frames
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G1
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G1b
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G3
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G3b
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G4b
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G5
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G5b
