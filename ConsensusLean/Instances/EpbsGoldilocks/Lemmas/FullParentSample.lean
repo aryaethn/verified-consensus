@@ -249,14 +249,16 @@ theorem retry {L : Family.Local ep p} (h : FullParentsSampled L) (k : Nat) :
 theorem process {L : Family.Local ep p} (h : FullParentsSampled L) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : FullParentsSampled (Family.process L o ds) := by
   unfold Family.process
-  generalize o.parts.reverse = xs
-  induction xs generalizing L with
-  | nil => exact h
-  | cons x xs ih => exact ih (retry (release (ingest h x ds)) _)
+  have hr : FullParentsSampled (Family.noteProposals L o.parts ds) := h
+  refine List.foldlRecOn (motive := FullParentsSampled) _ _ hr ?_
+  intro U hu x _
+  exact retry (release (ingest hu x ds)) _
 
 theorem recordOwn {L : Family.Local ep p} (h : FullParentsSampled L) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : FullParentsSampled (Family.recordOwn L o ds) := by
-  have hp := retry (release (ingest h o ds)) (Family.release (Family.ingest L o ds)).pending.length
+  let R := Family.noteProposals L [o] ds
+  have hr : FullParentsSampled R := h
+  have hp := retry (release (ingest hr o ds)) (Family.release (Family.ingest R o ds)).pending.length
   simp only [Family.recordOwn]
   split
   · split

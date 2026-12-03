@@ -707,7 +707,8 @@ private theorem HeadTrace.process {L : Local ep p} {ok : Envelope p.n → Prop}
     (h : HeadTrace ok L) (o : Object p.n) (ds : List (Item p.n × Nat))
     (ho : ∀ x ∈ o.parts, HeadObject ok x) : HeadTrace ok (Family.process L o ds) := by
   unfold Family.process
-  refine List.foldlRecOn (motive := HeadTrace ok) _ _ h ?_
+  have hr : HeadTrace ok (Family.noteProposals L o.parts ds) := h
+  refine List.foldlRecOn (motive := HeadTrace ok) _ _ hr ?_
   intro W hW x hx
   have hi := hW.ingest x ds (fun y hy => ho y (Obj.Contains.trans (List.mem_reverse.mp hx) hy))
   exact hi.release.retry _
@@ -716,9 +717,11 @@ private theorem HeadTrace.recordOwn {L : Local ep p} {ok : Envelope p.n → Prop
     (h : HeadTrace ok L) (o : Object p.n) (ds : List (Item p.n × Nat))
     (ho : ∀ x ∈ o.parts, HeadObject ok x) : HeadTrace ok (Family.recordOwn L o ds) := by
   classical
-  let R := Family.release (Family.ingest L o ds)
+  let L' := Family.noteProposals L [o] ds
+  let R := Family.release (Family.ingest L' o ds)
   let U := Family.retry R.pending.length R
-  have hU : HeadTrace ok U := (h.ingest o ds ho).release.retry _
+  have hr : HeadTrace ok L' := h
+  have hU : HeadTrace ok U := (hr.ingest o ds ho).release.retry _
   unfold Family.recordOwn
   dsimp only
   split

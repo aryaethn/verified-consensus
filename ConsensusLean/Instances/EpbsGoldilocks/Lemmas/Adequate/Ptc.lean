@@ -416,8 +416,10 @@ private theorem ptc_foldl {α : Type} (L : Local ep p) (xs : List α)
     exact ⟨ha.trans hb, localAppend_trans hp (localAppend_time_eq hq ha.1) hb.2.1⟩
 
 private theorem ptc_process (L : Local ep p) (o : Wire.Object p.n) (ds) :
-    LocalAppend L (Family.process L o ds) L.time :=
-  (ptc_foldl L _ _ fun U x => by
+    LocalAppend L (Family.process L o ds) L.time := by
+  let R := Family.noteProposals L o.parts ds
+  have hr : LocalAppend L R L.time := localAppend_eq rfl rfl
+  have h := ptc_foldl R o.parts.reverse _ fun U x => by
     let I := Family.ingest U x ds
     let W := Family.release I
     have hi := receipts_ingest U x ds
@@ -426,19 +428,21 @@ private theorem ptc_process (L : Local ep p) (o : Wire.Object p.n) (ds) :
     exact ⟨(hi.trans hw).trans hz,
       localAppend_trans (localAppend_trans (ptc_ingest U x ds)
         (localAppend_time_eq (ptc_release I) hi.1) hw.2.1)
-        (localAppend_time_eq (ptc_retry W W.pending.length) (hw.1.trans hi.1)) hz.2.1⟩).2
+        (localAppend_time_eq (ptc_retry W W.pending.length) (hw.1.trans hi.1)) hz.2.1⟩
+  exact localAppend_trans hr h.2 h.1.2.1
 
 private theorem ptc_recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds) :
     LocalAppend L (Family.recordOwn L o ds) L.time := by
-  let I := Family.ingest L o ds
+  let R := Family.noteProposals L [o] ds
+  let I := Family.ingest R o ds
   let W := Family.release I
   let U := Family.retry W.pending.length W
-  have hI := receipts_ingest L o ds
+  have hI := receipts_ingest R o ds
   have hW := receipts_release I
   have hU := receipts_retry W W.pending.length
   have hUL : U.time = L.time := hU.1.trans (hW.1.trans hI.1)
   have h : LocalAppend L U L.time :=
-    localAppend_trans (localAppend_trans (ptc_ingest L o ds)
+    localAppend_trans (localAppend_trans (ptc_ingest R o ds)
       (localAppend_time_eq (ptc_release I) hI.1) hW.2.1)
       (localAppend_time_eq (ptc_retry W W.pending.length) (hW.1.trans hI.1)) hU.2.1
   simp only [Family.recordOwn]

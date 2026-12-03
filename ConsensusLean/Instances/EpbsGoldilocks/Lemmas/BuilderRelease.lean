@@ -11,7 +11,7 @@ import ConsensusLean.Lemmas.Model.Protection
 import ConsensusLean.Lemmas.Model.DutyFold
 
 -- The release and held-view proofs share the private local-state invariants in this file.
-set_option linter.style.longFile 2900
+set_option linter.style.longFile 3100
 
 /-! # Waiting-builder release checks -/
 
@@ -361,14 +361,17 @@ private theorem retry_retains (k : Nat) {L : Local ep p} (h : Headers L) :
 private theorem Headers.process {L : Local ep p} (h : Headers L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Headers (Family.process L o ds) := by
   unfold Family.process
-  apply List.foldlRecOn (motive := Headers) _ _ h
+  have hr : Headers (Family.noteProposals L o.parts ds) := h
+  apply List.foldlRecOn (motive := Headers) _ _ hr
   intro U hu x _
   exact ((hu.ingest x ds).release).retry _
 
 private theorem process_retains {L : Local ep p} (h : Headers L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Retains L (Family.process L o ds) := by
   unfold Family.process
-  refine (List.foldlRecOn (motive := fun U => Headers U ∧ Retains L U) _ _ ⟨h, fun _ he => he⟩ ?_).2
+  have hr : Headers (Family.noteProposals L o.parts ds) ∧
+      Retains L (Family.noteProposals L o.parts ds) := ⟨h, fun _ he => he⟩
+  refine (List.foldlRecOn (motive := fun U => Headers U ∧ Retains L U) _ _ hr ?_).2
   intro U ⟨hu, hr⟩ x _
   have hw := (hu.ingest x ds).release
   exact ⟨hw.retry _, hr.trans ((ingest_retains hu x ds).trans
@@ -376,7 +379,9 @@ private theorem process_retains {L : Local ep p} (h : Headers L) (o : Object p.n
 
 private theorem Headers.recordOwn {L : Local ep p} (h : Headers L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Headers (Family.recordOwn L o ds) := by
-  have hu := ((h.ingest o ds).release).retry (Family.release (Family.ingest L o ds)).pending.length
+  let R := Family.noteProposals L [o] ds
+  have hr : Headers R := h
+  have hu := ((hr.ingest o ds).release).retry (Family.release (Family.ingest R o ds)).pending.length
   unfold Family.recordOwn
   dsimp only
   split
@@ -387,18 +392,19 @@ private theorem Headers.recordOwn {L : Local ep p} (h : Headers L) (o : Object p
 
 private theorem recordOwn_retains {L : Local ep p} (h : Headers L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Retains L (Family.recordOwn L o ds) := by
-  have hw := (h.ingest o ds).release
-  have hu := hw.retry (Family.release (Family.ingest L o ds)).pending.length
-  have hr : Retains L (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-      (Family.release (Family.ingest L o ds))) :=
-    (ingest_retains h o ds).trans ((release_retains _).trans (retry_retains _ hw))
+  let R := Family.noteProposals L [o] ds
+  let S := Family.release (Family.ingest R o ds)
+  let U := Family.retry S.pending.length S
+  have hR : Headers R := h
+  have hw := (hR.ingest o ds).release
+  have hu : Headers U := hw.retry _
+  have hr : Retains L U :=
+    (ingest_retains hR o ds).trans ((release_retains _).trans (retry_retains _ hw))
   unfold Family.recordOwn
   dsimp only
   split
   · split
     · rename_i e hm ha
-      let U := Family.retry (Family.release (Family.ingest L o ds)).pending.length
-        (Family.release (Family.ingest L o ds))
       let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
       let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
       have he := (onMessage_blocks U m).trans hu.erase
@@ -756,8 +762,10 @@ private theorem retry_checks_suffix (k : Nat) (L : Local ep p) :
 private theorem process_checks_suffix (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : L.releaseChecks <:+ (Family.process L o ds).releaseChecks := by
   unfold Family.process
+  have hr : L.releaseChecks <:+ (Family.noteProposals L o.parts ds).releaseChecks :=
+    List.suffix_refl _
   apply List.foldlRecOn (motive := fun U : Local ep p => L.releaseChecks <:+ U.releaseChecks)
-    _ _ (List.suffix_refl _)
+    _ _ hr
   · intro U hU x _
     let W := Family.ingest U x ds
     have h : W.releaseChecks = U.releaseChecks := (ingest_checks U x ds).1
@@ -767,10 +775,12 @@ private theorem process_checks_suffix (L : Local ep p) (o : Object p.n)
 
 private theorem recordOwn_checks_suffix (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : L.releaseChecks <:+ (Family.recordOwn L o ds).releaseChecks := by
-  have hs : L.releaseChecks <:+ (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-      (Family.release (Family.ingest L o ds))).releaseChecks := by
-    have h : (Family.ingest L o ds).releaseChecks = L.releaseChecks := (ingest_checks L o ds).1
-    have hw : L.releaseChecks <:+ (Family.ingest L o ds).releaseChecks :=
+  let R := Family.noteProposals L [o] ds
+  let S := Family.release (Family.ingest R o ds)
+  let U := Family.retry S.pending.length S
+  have hs : L.releaseChecks <:+ U.releaseChecks := by
+    have h : (Family.ingest R o ds).releaseChecks = L.releaseChecks := (ingest_checks R o ds).1
+    have hw : L.releaseChecks <:+ (Family.ingest R o ds).releaseChecks :=
       h.symm ▸ List.suffix_refl _
     exact hw.trans ((release_checks_suffix _).trans (retry_checks_suffix _ _))
   unfold Family.recordOwn
@@ -778,8 +788,6 @@ private theorem recordOwn_checks_suffix (L : Local ep p) (o : Object p.n)
   split
   · split
     · rename_i e hm ha
-      let U := (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-        (Family.release (Family.ingest L o ds)))
       let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time
         (.observation ⟨e.slot, e.root, e.payload⟩))
       exact hs.trans (retry_checks_suffix W.pending.length W)
@@ -920,7 +928,9 @@ private theorem QueueChecked.process {L : Local ep p} (h : QueueChecked L)
     (hh : Headers L) (o : Object p.n) (ds : List (Item p.n × Nat)) :
     QueueChecked (Family.process L o ds) := by
   unfold Family.process
-  refine (List.foldlRecOn (motive := fun U => QueueChecked U ∧ Headers U) _ _ ⟨h, hh⟩ ?_).1
+  have hr : QueueChecked (Family.noteProposals L o.parts ds) ∧
+      Headers (Family.noteProposals L o.parts ds) := ⟨h, hh⟩
+  refine (List.foldlRecOn (motive := fun U => QueueChecked U ∧ Headers U) _ _ hr ?_).1
   intro U ⟨hu, hU⟩ x _
   have hw := (hU.ingest x ds).release
   exact ⟨(hu.ingest hU x ds).release.retry _ hw, hw.retry _⟩
@@ -928,13 +938,14 @@ private theorem QueueChecked.process {L : Local ep p} (h : QueueChecked L)
 private theorem QueueChecked.recordOwn {L : Local ep p} (h : QueueChecked L)
     (hh : Headers L) (o : Object p.n) (ds : List (Item p.n × Nat)) :
     QueueChecked (Family.recordOwn L o ds) := by
-  have hw := (hh.ingest o ds).release
-  have hq : QueueChecked (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-      (Family.release (Family.ingest L o ds))) :=
-    (h.ingest hh o ds).release.retry _ hw
-  have hU := hw.retry (Family.release (Family.ingest L o ds)).pending.length
-  let U := (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-      (Family.release (Family.ingest L o ds)))
+  let R := Family.noteProposals L [o] ds
+  let S := Family.release (Family.ingest R o ds)
+  let U := Family.retry S.pending.length S
+  have hR : Headers R := hh
+  have hqR : QueueChecked R := h
+  have hw := (hR.ingest o ds).release
+  have hq : QueueChecked U := (hqR.ingest hR o ds).release.retry _ hw
+  have hU : Headers U := hw.retry _
   unfold Family.recordOwn
   dsimp only
   split
@@ -1372,7 +1383,8 @@ private theorem process_checks_after_last_part {Q C : Local ep p → Prop}
       Q (Family.ingest { U with pending := U.pending.erase e } e.1 e.2))
     (hingest : ∀ U x, x ∈ o.parts → Q U → Q (Family.ingest U x ds))
     (hcheck : ∀ U, Q U → Q (Family.release U) ∧ C (Family.release U))
-    (hQ : Q L) : Q (Family.process L o ds) ∧ C (Family.process L o ds) := by
+    (hQ : Q (Family.noteProposals L o.parts ds)) :
+    Q (Family.process L o ds) ∧ C (Family.process L o ds) := by
   have hpart : o.parts.reverse ≠ [] := by
     cases o
     simp [Obj.parts]
@@ -1388,7 +1400,8 @@ private theorem process_checks_after_last_part {Q C : Local ep p → Prop}
   | cons x xs =>
     rw [List.foldl_cons]
     apply List.foldlRecOn (motive := fun U => Q U ∧ C U)
-    · exact onPart L x (List.mem_reverse.mp (he ▸ List.mem_cons_self)) hQ
+    · exact onPart (Family.noteProposals L o.parts ds) x
+        (List.mem_reverse.mp (he ▸ List.mem_cons_self)) hQ
     · exact fun U h y hy => onPart U y (List.mem_reverse.mp (he ▸ List.mem_cons_of_mem _ hy)) h.1
 
 private theorem restart_covers (L : Local ep p) (k : Fin p.n) (t : Time)
@@ -1753,13 +1766,14 @@ private theorem recordOwn_preserves_checked {Q : Local ep p → Prop}
       (Goldilocks.Node.onMessage U.key U.node U.time (.observation sample))))
     (hheaders : ∀ U, Q U → Headers U)
     (hown : ∀ U, Q U → ∀ a : HeadVote p.n, a.signer = U.key → a.slot = (params U).slot U.time →
-      backed U.seen (.head a) → U.node.ac.voted = a.slot) (h : Q L) :
+      backed U.seen (.head a) → U.node.ac.voted = a.slot)
+    (h : Q (Family.noteProposals L [o] ds)) :
     Q (Family.recordOwn L o ds) ∧ Covered B seats (Family.recordOwn L o ds) := by
-  have hu : Q (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-      (Family.release (Family.ingest L o ds))) ∧
-      Covered B seats (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-      (Family.release (Family.ingest L o ds))) := by
-    obtain ⟨hQ', hC'⟩ := hcheck _ (hingest L o (Obj.Contains.refl o) h)
+  let R := Family.noteProposals L [o] ds
+  let S := Family.release (Family.ingest R o ds)
+  let U := Family.retry S.pending.length S
+  have hu : Q U ∧ Covered B seats U := by
+    obtain ⟨hQ', hC'⟩ := hcheck _ (hingest R o (Obj.Contains.refl o) h)
     exact retry_preserves_checked _ _ hretry hcheck hQ' hC'
   unfold Family.recordOwn
   dsimp only
@@ -1924,7 +1938,9 @@ private theorem SeenFrom.process {ok : Object p.n → Prop} {L : Local ep p}
     SeenFrom hash ok (Family.process L o ds) := by
   unfold Family.process
   apply And.left (b := Headers _)
-  apply List.foldlRecOn (motive := fun U => SeenFrom hash ok U ∧ Headers U) _ _ ⟨h, hh⟩
+  let R := Family.noteProposals L o.parts ds
+  have hr : SeenFrom hash ok R ∧ Headers R := ⟨h, hh⟩
+  apply List.foldlRecOn (motive := fun U => SeenFrom hash ok U ∧ Headers U) _ _ hr
   intro U hu x hx
   have hx' := List.mem_reverse.mp hx
   have hh' := (hu.2.ingest x ds).release
@@ -1936,17 +1952,20 @@ private theorem SeenFrom.recordOwn {ok : Object p.n → Prop} {L : Local ep p}
     (h : SeenFrom hash ok L) (hh : Headers L) (o : Object p.n) (ds : List (Item p.n × Nat))
     (ho : ∀ x ∈ o.parts, ok x) (hds : ∀ x ∈ ds, x.2 = hash x.1) :
     SeenFrom hash ok (Family.recordOwn L o ds) := by
-  have hh' := (hh.ingest o ds).release
-  have hu := ((h.ingest hh o ds (ho o (Obj.Contains.refl o)) (fun y hy => ho y hy)
-    hds).release).retry (Family.release (Family.ingest L o ds)).pending.length hh'
-  have hhu := hh'.retry (Family.release (Family.ingest L o ds)).pending.length
+  let R := Family.noteProposals L [o] ds
+  let S := Family.release (Family.ingest R o ds)
+  let U := Family.retry S.pending.length S
+  have hR : SeenFrom hash ok R := h
+  have hhR : Headers R := hh
+  have hh' := (hhR.ingest o ds).release
+  have hu : SeenFrom hash ok U :=
+    ((hR.ingest hhR o ds (ho o (Obj.Contains.refl o)) ho hds).release).retry _ hh'
+  have hhu : Headers U := hh'.retry _
   unfold Family.recordOwn
   dsimp only
   split
   · split
     · rename_i e hm ha
-      let U := (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-        (Family.release (Family.ingest L o ds)))
       have hb := (onMessage_blocks U (.observation ⟨e.slot, e.root, e.payload⟩)).trans hhu.erase
       refine SeenFrom.retry _ ⟨hu.1, hu.2.1, fun P hP => hu.2.2.1 P ?_, ?_⟩ (hhu.congr hb rfl)
       swap
@@ -2036,6 +2055,12 @@ private def CheckState (hash : Item p.n → Nat) (ok : Object p.n → Prop)
     (key : Fin p.n) (lo : Int) (t : Time) (L : Local ep p) : Prop :=
   (L.key, L.time) = (key, t) ∧ Headers L ∧ LocalHeadBound L ∧ VotedAt L lo ∧ SeenFrom hash ok L
 
+private theorem CheckState.note {hash : Item p.n → Nat} {ok : Object p.n → Prop}
+    {key : Fin p.n} {lo : Int} {t : Time} {L : Local ep p}
+    (h : CheckState hash ok key lo t L) (os : List (Object p.n)) (ds : List (Item p.n × Nat)) :
+    CheckState hash ok key lo t (Family.noteProposals L os ds) :=
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1.noteProposals os ds, h.2.2.2.2⟩
+
 private theorem CheckState.ingest {hash : Item p.n → Nat} {ok : Object p.n → Prop}
     {key : Fin p.n} {lo : Int} {t : Time} {L : Local ep p}
     (h : CheckState hash ok key lo t L) (o : Object p.n) (ds : List (Item p.n × Nat))
@@ -2100,7 +2125,7 @@ private theorem CheckState.recordOwn {hash : Item p.n → Nat} {ok : Object p.n 
     (fun _ hU => hU.2.1) (fun U hU =>
       hU.2.2.2.2.own_voted hU.2.2.2.1 (fun x hx => by
         have hk : U.key = key := congrArg Prod.fst hU.1
-        exact hk.symm ▸ hbound x hx)) h
+        exact hk.symm ▸ hbound x hx)) (h.note [o] ds)
 
 private theorem CheckState.process {hash : Item p.n → Nat} {ok : Object p.n → Prop}
     {key : Fin p.n} {lo : Int} {t : Time} {L : Local ep p} {B : Beacon p.n}
@@ -2112,7 +2137,7 @@ private theorem CheckState.process {hash : Item p.n → Nat} {ok : Object p.n �
     CheckState hash ok key lo t (Family.process L o ds) ∧ Covered B seats (Family.process L o ds) :=
   process_checks_after_last_part L o ds (fun _ e he hU => CheckState.retryStep hU e he)
     (fun _ x hx hU => CheckState.ingest hU x ds (fun y hy => ho y (Obj.Contains.trans hx hy)) hds)
-    (fun U hU => ⟨CheckState.release hU, hcheck U hU⟩) h
+    (fun U hU => ⟨CheckState.release hU, hcheck U hU⟩) (h.note o.parts ds)
 
 private theorem SeenFrom.imp {hash : Item p.n → Nat} {L : Local ep p} {ok ok' : Object p.n → Prop}
     (h : SeenFrom hash ok L) (hp : ∀ x, ok x → ok' x) : SeenFrom hash ok' L :=

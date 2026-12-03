@@ -215,6 +215,10 @@ theorem votedAt_iff (L : Local ep p) (lo : Int) : VotedAt L lo ↔
 theorem VotedAt.pending {L : Local ep p} {lo : Int} (h : VotedAt L lo)
     (pending : List (Object p.n × List (Item p.n × Nat))) : VotedAt {L with pending} lo := h
 
+theorem VotedAt.noteProposals {L : Local ep p} {lo : Int} (h : VotedAt L lo)
+    (os : List (Object p.n)) (ds : List (Item p.n × Nat)) :
+    VotedAt (Family.noteProposals L os ds) lo := h
+
 private def anchor (L : Local ep p) := (L.key, L.time)
 
 /-- Wire ingestion does not change the local clock or key. -/
@@ -274,7 +278,8 @@ private theorem retry_anchor (k : Nat) (L : Local ep p) : anchor (retry k L) = a
 private theorem process_anchor (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
     anchor (process L o ds) = anchor L := by
   unfold process
-  apply List.foldlRecOn (motive := fun U => anchor U = anchor L) _ _ rfl
+  have hR : anchor (noteProposals L o.parts ds) = anchor L := rfl
+  refine List.foldlRecOn (motive := fun U => anchor U = anchor L) _ _ hR ?_
   intro U hU _ _
   rw [retry_anchor, release_anchor, ← hU]
   exact ingest_key_time _ _ _
@@ -285,8 +290,10 @@ theorem recordOwn_key_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.
   change anchor (recordOwn L o ds) = anchor L
   unfold recordOwn
   dsimp only
-  have hp : anchor (retry (release (ingest L o ds)).pending.length (release (ingest L o ds))) =
-      anchor L := by
+  let R := noteProposals L [o] ds
+  let U := release (ingest R o ds)
+  have hp : anchor (retry U.pending.length U) = anchor L := by
+    dsimp only [U]
     rw [retry_anchor, release_anchor]
     exact ingest_key_time _ _ _
   split
@@ -401,24 +408,27 @@ private theorem VotedAt.retry (k : Nat) {L : Local ep p} {lo : Int} (h : VotedAt
 private theorem VotedAt.process {L : Local ep p} {lo : Int} (h : VotedAt L lo)
     (o : Object p.n) (ds : List (Item p.n × Nat)) : VotedAt (process L o ds) lo := by
   unfold Family.process
-  apply List.foldlRecOn (motive := fun U => VotedAt U lo) _ _ h
+  have hR := h.noteProposals o.parts ds
+  apply List.foldlRecOn (motive := fun U => VotedAt U lo) _ _ hR
   intro U hu x hx
   exact ((hu.ingest x ds).release).retry _
 
 private theorem VotedAt.recordOwn {L : Local ep p} {lo : Int} (h : VotedAt L lo)
     (o : Object p.n) (ds : List (Item p.n × Nat)) : VotedAt (recordOwn L o ds) lo := by
-  have hu := ((h.ingest o ds).release).retry (Family.release (Family.ingest L o ds)).pending.length
+  let R := Family.noteProposals L [o] ds
+  let W := Family.release (Family.ingest R o ds)
+  let U := Family.retry W.pending.length W
+  have hR := h.noteProposals [o] ds
+  have hu : VotedAt U lo := ((hR.ingest o ds).release).retry _
   unfold Family.recordOwn
   dsimp only
   split
   · split
     · rename_i e hm ha
-      let U := Family.retry (Family.release (Family.ingest L o ds)).pending.length
-        (Family.release (Family.ingest L o ds))
       let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
-      let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
+      let S := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
       have hs := onMessage_queue (L := U) m hu.2.2 hu.2.1
-      exact VotedAt.retry W.pending.length (L := W) ⟨hu.1.trans hs.1.1, hs.1.2, hs.2⟩
+      exact VotedAt.retry S.pending.length (L := S) ⟨hu.1.trans hs.1.1, hs.1.2, hs.2⟩
     · exact hu
   · exact hu
 
