@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Spec.Model.System
 public import ConsensusLean.Spec.Blocks.Progress
-public import ConsensusLean.Instances.EpbsGoldilocks.Spec.Reads
+public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 
 @[expose] public section
 
@@ -192,6 +192,31 @@ def RecoveredBatchStart (r : (epbsSystem ep V).Run) (j : Nat) : Prop :=
     (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) gst r ∧
     max gst 0 ≤ max 0 (T - (epbsSystem ep V).cDur (epbsContract ep) r - 1)
 
+/-- First protected slot after the signature at `a`, counting slots rather than delays. -/
+def drainTime (r : (epbsSystem ep V).Run) (a : Time) : Nat :=
+  (a / (4*r.1.ΔAC)).toNat + 2*ep.k + 5
+
+/-- The reset and its service and restart premises are bounded by the last read.
+The post-cut event prevents taking the reset-height measurement beyond the execution. -/
+def ResetPremisesUpTo (r : (epbsSystem ep V).Run) (g a z : Time) : Prop :=
+  NetService r g z ∧ IsReset r g a ∧ a ≤ z ∧
+  (∃ k < r.2.events.length, resetCut r g < evtTime r k ∧ evtTime r k ≤ z) ∧
+  CatchRun r g (2*r.1.ΔAC) ∧
+  ∀ y k, r.2.point.HonestAt y (evtTime r k) → RestartAt r y k → evtTime r k ≤ z →
+    evtTime r k ≤ max g 0
+
+def DrainedAt (r : (epbsSystem ep V).Run) (g a : Time) (u : Nat) (z : Time) : Prop :=
+  ep.fgSlots ≤ ep.timeout ∧ g ≤ 4*r.1.ΔAC*u - r.1.ΔAC ∧
+  (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r ∧
+  ResetPremisesUpTo ep r g a z ∧ drainTime ep r a ≤ u ∧ z ≤ r.2.horizon
+
+def FGDrained (r : (epbsSystem ep V).Run) (u : Nat) (z : Time) : Prop :=
+  ∃ g a, DrainedAt ep r g a u z
+
+def RecoveredDrained (r : (epbsSystem ep V).Run) (u : Nat) (z : Time) : Prop :=
+  ∃ g a, DrainedAt ep r g a u z ∧
+    max g 0 ≤ max 0 (4*r.1.ΔAC*u - (epbsSystem ep V).cDur (epbsContract ep) r - 1)
+
 /-- The bid's honest builder released the binding signed envelope in the proposal's first delay. -/
 def PromptRelease (r : (epbsSystem ep V).Run) (b : Beacon (Fintype.card V)) : Prop :=
   let t : Time := 4 * r.1.ΔAC * b.slot
@@ -214,7 +239,8 @@ def OptimisticFullRead (r : (epbsSystem ep V).Run) (b : Beacon (Fintype.card V))
     (full : Option (Beacon (Fintype.card V)) := none) : Prop :=
   let Δ := r.1.ΔAC
   let t : Time := 4 * Δ * b.slot
-  HealthyBatch ep r (b.slot+1) 4 ⟨b.root,.full⟩ full → RecoveredBatchStart ep r (b.slot+1) →
+  HealthyBatch ep r (b.slot+1) 4 ⟨b.root,.full⟩ full → RecoveredDrained ep r (b.slot+1) (t+6*Δ) →
+    r.2.point.HonestAt (r.2.key b.proposer) (t+Δ) →
     ∀ v, ReadyRead ep r v (t + 6*Δ) →
     (∀ d, t + 4*Δ ≤ d → d ≤ t + 6*Δ → r.1.awake v d = true ∧
       let L := localAt ep r v d
@@ -228,11 +254,13 @@ def ProposalReads (r : (epbsSystem ep V).Run) : Prop := ∀ i b, Proposed ep r i
   let t : Time := 4 * Δ * b.slot
   let beacon : Node := ⟨b.root,.pending⟩
   ReadyRead ep r (r.2.key b.proposer) t →
-  ((HealthyBatch ep r b.slot 3 beacon ∨
+  (((HealthyBatch ep r b.slot 3 beacon ∧ FGDrained ep r b.slot (t+6*Δ) ∧
+    r.2.point.HonestAt (r.2.key b.proposer) (t+Δ)) ∨
     (epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r) →
     ∀ v, ReadyRead ep r v (t + 6*Δ) →
     (∃ status, OnChain ep r .confirmed v (t + 6*Δ) b status)) ∧
-  (HealthyBatch ep r b.slot 4 beacon → RecoveredBatchStart ep r b.slot →
+  (HealthyBatch ep r b.slot 4 beacon → RecoveredDrained ep r b.slot (t+2*Δ) →
+    r.2.point.HonestAt (r.2.key b.proposer) (t+Δ) →
     ∀ v, ReadyRead ep r v (t + 2*Δ) →
     (∀ d, t ≤ d → d ≤ t + 2*Δ → r.1.awake v d = true ∧
       let L := localAt ep r v d
@@ -241,6 +269,7 @@ def ProposalReads (r : (epbsSystem ep V).Run) : Prop := ∀ i b, Proposed ep r i
       (∃ status, OnChain ep r .confirmed v u b status)) ∧
   (PromptRelease ep r b → OptimisticFullRead ep r b (some b)) ∧
   (PromptRelease ep r b → HealthyBatch ep r (b.slot+1) 3 ⟨b.root,.full⟩ (some b) →
+    FGDrained ep r (b.slot+1) (t+10*Δ) → r.2.point.HonestAt (r.2.key b.proposer) (t+Δ) →
     ∀ v, ReadyRead ep r v (t + 10*Δ) → OnChain ep r .confirmed v (t + 10*Δ) b .full)
 
 /-- Honest proposals meet the appropriate regular and optimistic read bounds for every
