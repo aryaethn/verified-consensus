@@ -15,8 +15,8 @@ public section
 `NoEarlyCopy` is the one premise beyond the regime: a copy of an object that an honest node
 releases, delivered before that release, has no part saying the released message that the
 recipient drops as of a future slot. Without it the message row fails (a faulty ballot relayed
-in an unsigned wrapper that the scheduler delivered earlier, in the slot before the ballot's). Only the part saying the sent or
-admitted message is constrained. Objects signed by their honest releaser satisfy it
+in an unsigned wrapper that the scheduler delivered earlier, in the slot before the ballot's).
+Only the part saying the sent or admitted message is constrained. Objects signed by their honest releaser satisfy it
 (`not_futureSlot_of_signed`); signed forwarding is meant to make it hold for every honest release.
 
 Open obligations are stated as lemmas with `sorry` and listed in the module's sorry report. -/
