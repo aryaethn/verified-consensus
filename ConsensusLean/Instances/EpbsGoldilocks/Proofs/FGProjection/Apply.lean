@@ -49,6 +49,11 @@ noncomputable def fgFold (v : Fin P.n) (s : FGState P ACP) (ℓs : List (FGLabel
     FGState P ACP :=
   ℓs.foldl (fgApply v) s
 
+theorem fgFold_nil (v : Fin P.n) (s : FGState P ACP) : fgFold v s [] = s := by rfl
+
+theorem fgFold_eq (v : Fin P.n) (s : FGState P ACP) (ℓs : List (FGLabel P ACP)) :
+    fgFold v s ℓs = ℓs.foldl (fgApply v) s := by rfl
+
 namespace FGChain
 
 variable {v : Fin P.n}

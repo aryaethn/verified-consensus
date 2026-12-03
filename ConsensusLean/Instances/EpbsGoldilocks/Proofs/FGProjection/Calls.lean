@@ -135,6 +135,8 @@ abbrev fgState (hn : 0 < p.n) (L : Local ep p) : FGState (clock ep p hn).toParam
 /-- The node's key, as a validator of the clock at `hn`. -/
 def key' (hn : 0 < p.n) (L : Local ep p) : Fin (clock ep p hn).toParams.n := L.key
 
+theorem key'_eq (hn : 0 < p.n) (L : Local ep p) : key' hn L = L.key := by rfl
+
 theorem key'_congr (hn : 0 < p.n) {L U : Local ep p} (h : U.key = L.key) :
     key' hn U = key' hn L := by
   unfold key'; rw [h]
@@ -341,10 +343,12 @@ theorem recordOwn_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
       (fgState hn (recordOwn L o ds)) := by
   classical
   have h1 := ingest_fgChain hn (noteProposals L [o] ds) o ds
-  have h2 := retry_fgChain hn (release (ingest (noteProposals L [o] ds) o ds)).pending.length (release (ingest (noteProposals L [o] ds) o ds))
+  have h2 := retry_fgChain hn (release (ingest (noteProposals L [o] ds) o ds)).pending.length
+    (release (ingest (noteProposals L [o] ds) o ds))
   rw [key'_release, key'_ingest, fgState_release] at h2
   have h12 := h1.append h2
-  generalize hU : retry (release (ingest (noteProposals L [o] ds) o ds)).pending.length (release (ingest (noteProposals L [o] ds) o ds)) = U
+  generalize hU : retry (release (ingest (noteProposals L [o] ds) o ds)).pending.length
+    (release (ingest (noteProposals L [o] ds) o ds)) = U
     at h12
   have hk : U.key = L.key := by
     have := congrArg (key' hn) hU
