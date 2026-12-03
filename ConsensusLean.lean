@@ -1008,6 +1008,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Trees
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.UpTo
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Crossing
+public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Delivery
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Entries
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.ProposalViability
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Retention
