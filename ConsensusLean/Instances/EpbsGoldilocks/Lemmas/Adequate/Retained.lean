@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Economics
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
@@ -9,11 +10,258 @@ public section
 
 namespace Consensus.EpbsGoldilocks
 
-open Model Family
+open Model Family Wire
 
 set_option backward.isDefEq.respectTransparency false
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {E : Env V}
+
+/-- Away from the reserved genesis root, a retained AC header is an actual wire proposal. -/
+theorem retained_wireProposal (r : (epbsSystem ep V).Run) (v : V) (i : Nat)
+    {B : Beacon (Fintype.card V)} {u : Time}
+    (hB : (B, u) ∈ (Reads.atCut r v i).node.ac.blocks) (hg : B.root ≠ ep.genesisRoot) :
+    WireProposal ep r B := by
+  have h := seenFrom_atCut r v i
+  obtain ⟨x, hx, src⟩ := h.2.2.2 (B,u) hB (Or.inr hg)
+  obtain ⟨w, t, o, ho, hp⟩ := h.1 x hx
+  exact ⟨w, t, o, ho, x, hp, src⟩
+
+private def FGHeaders {p : Public} (L : Local ep p) : Prop :=
+  Headers L ∧ ∀ root B, L.node.fg.blocks root = some B →
+    ∃ u, (eraseBlock B, u) ∈ L.node.ac.blocks
+
+private theorem FGHeaders.keep {p : Public} {L U : Local ep p} (h : FGHeaders L)
+    (hh : Headers U) (hf : U.node.fg.blocks = L.node.fg.blocks) (hr : Retains L U) :
+    FGHeaders U := ⟨hh, fun root B hm => by
+      obtain ⟨u, hu⟩ := h.2 root B (hf ▸ hm)
+      exact ⟨u, hr hu⟩⟩
+
+private theorem fgHeaders_onBlock {p : Public} {L : Local ep p} (h : FGHeaders L) (B : Beacon p.n)
+    (hslot : B.slot = B.acPayload.bid.slot) :
+    FGHeaders {L with node := (Goldilocks.Node.onBlock L.key L.node L.time B).1} := by
+  classical
+  refine ⟨h.1.onBlock B hslot, ?_⟩
+  intro root D hD
+  have hr := onBlock_retains L h.1 B
+  let M := (Goldilocks.Node.onBlock L.key L.node L.time B).1
+  change M.fg.blocks root = some D at hD
+  change ∃ u, (eraseBlock D,u) ∈ M.ac.blocks
+  change L.node.ac.blocks ⊆ M.ac.blocks at hr
+  by_cases ht : (params L).toParams.slotOf L.time < B.slot
+  · have he : M = L.node := by simp only [M, Goldilocks.Node.onBlock, ite_eq_left ht]
+    rw [he] at hD ⊢
+    exact h.2 root D hD
+  cases hfg : L.node.fg.onBlock B with
+  | none =>
+    have he : M = L.node := by simp only [M, Goldilocks.Node.onBlock, ite_eq_right ht, hfg]
+    rw [he] at hD ⊢
+    exact h.2 root D hD
+  | some fg =>
+    have he : M = (Goldilocks.Node.acCall L.key {L.node with fg := fg} L.time (.block B)).1 := by
+      simp only [M, Goldilocks.Node.onBlock, ite_eq_right ht, hfg]
+    obtain ⟨hn, hu⟩ := store_onBlock_blocks hfg
+    rw [he] at hD ⊢
+    rw [he] at hr
+    change fg.blocks root = some D at hD
+    rw [hu] at hD
+    by_cases he : root = B.root
+    · subst root
+      rw [Function.update_self] at hD
+      cases hD
+      refine ⟨L.time, ?_⟩
+      change (eraseBlock B, L.time) ∈ (AC.tryHead (params L)
+        (AC.optimistic (params L) _ _ L.time) _ L.time L.key).1.blocks
+      rw (config := {transparency := .default}) [tryHead_blocks, optimistic_blocks]
+      split
+      · rename_i hx
+        obtain ⟨C,u,hC,hroot⟩ := hx
+        rw [h.1.erase] at hC
+        have hbad := (h.1 (C,u) hC).2.2
+        obtain ⟨X,hX,_⟩ := hbad
+        change C.root = B.root at hroot
+        rw [hroot, hn] at hX
+        cases hX
+      · exact List.mem_cons_self
+    · rw [Function.update_of_ne he] at hD
+      obtain ⟨u, hu⟩ := h.2 root D hD
+      exact ⟨u, hr hu⟩
+
+private theorem FGHeaders.ingest {p : Public} {L : Local ep p} (h : FGHeaders L)
+    (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat)) : FGHeaders (Family.ingest L o ds) := by
+  classical
+  unfold Family.ingest
+  dsimp only
+  split
+  · exact h
+  split
+  · exact h
+  split
+  · exact h
+  split
+  · rename_i m hm
+    split
+    · have he := (onMessage_blocks L m).trans h.1.erase
+      exact h.keep (h.1.congr he rfl) rfl (fun _ hx => he.symm ▸ hx)
+    · exact h
+  · rename_i a ha
+    split
+    · have he : (Goldilocks.Store.onAttestation L.node.fg a).blocks = L.node.fg.blocks := by
+        unfold Goldilocks.Store.onAttestation
+        split <;> rfl
+      exact h.keep (h.1.congr rfl he) he (fun _ hx => hx)
+    · exact h
+  · exact h
+  · rename_i i hi
+    split
+    · rename_i k s dg hak hd
+      split
+      · rename_i accepted
+        have hs : (i.beacon ep.genesisRoot dg k).slot =
+            (i.beacon ep.genesisRoot dg k).acPayload.bid.slot :=
+          accepted.2.1.trans accepted.2.2.1.symm
+        let screened {α : Type} (msg : Ballot p.n α → Message p.n) (d : Declaration p.n α) :=
+          let held := d.held.filter fun v => v.slot + 1 = s ∧ Family.backed o.parts (msg v)
+          (⟨held, d.support ∩ held⟩ : Declaration p.n α)
+        let B := i.beacon ep.genesisRoot dg k
+        let decl := Function.update L.node.ac.declarations B.root
+          (screened .head i.header.heads, screened .ptc i.header.payloads)
+        let U : Local ep p := {L with
+          seen := o :: L.seen
+          relay := if o.auth = .none then L.relay else o :: L.relay,
+          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        have hW : FGHeaders W := fgHeaders_onBlock (L := U) h B hs
+        change FGHeaders (@ite _ (W.node.fg.blocks B.root = some B) (Classical.propDecidable _) _ W)
+        by_cases he : W.node.fg.blocks B.root = some B
+        · rw [ite_eq_left he]
+          exact hW
+        · rw [ite_eq_right he]
+          exact hW
+      · exact h
+    · exact h
+
+private theorem FGHeaders.release {p : Public} {L : Local ep p} (h : FGHeaders L) :
+    FGHeaders (Family.release L) := by
+  unfold Family.release
+  dsimp only
+  split <;> exact h
+
+private theorem FGHeaders.retry {p : Public} {L : Local ep p} (h : FGHeaders L) (k : Nat) :
+    FGHeaders (Family.retry k L) := by
+  classical
+  induction k generalizing L with
+  | zero => exact h
+  | succ k ih =>
+    simp only [Family.retry]
+    split
+    · exact h
+    · rename_i e _
+      have h' : FGHeaders {L with pending := L.pending.erase e} := h
+      exact ih (h'.ingest e.1 e.2).release
+
+private theorem FGHeaders.recordOwn {p : Public} {L : Local ep p} (h : FGHeaders L)
+    (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat)) :
+    FGHeaders (Family.recordOwn L o ds) := by
+  have hu := ((h.ingest o ds).release).retry
+    (Family.release (Family.ingest L o ds)).pending.length
+  unfold Family.recordOwn
+  dsimp only
+  split
+  · split
+    · rename_i e hm ha
+      let R := Family.release (Family.ingest L o ds)
+      let U := Family.retry R.pending.length R
+      let m : Message p.n := .observation ⟨e.slot,e.root,e.payload⟩
+      let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
+      have he : W.node.ac.blocks = U.node.ac.blocks := (onMessage_blocks U m).trans hu.1.erase
+      have hW : FGHeaders W := hu.keep (hu.1.congr he rfl) rfl (fun _ hx => he.symm ▸ hx)
+      exact hW.retry _
+    · exact hu
+  · exact hu
+
+private theorem FGHeaders.act {p : Public} {L : Local ep p} (h : FGHeaders L) (d : Duty) :
+    FGHeaders (Family.act L d).1 := by
+  have hh := h.1.act d
+  have hr := act_retains h.1 d
+  cases d with
+  | receive t =>
+    let U : Local ep p := {L with time := t, inbox := []}
+    have hU : FGHeaders U := h
+    refine List.foldlRecOn (motive := FGHeaders) L.inbox _ hU ?_
+    intro W hW e _
+    unfold Family.process
+    refine List.foldlRecOn (motive := FGHeaders) _ _ hW ?_
+    intro Q hQ x _
+    exact ((hQ.ingest x e.2).release).retry _
+  | tick t => exact h.keep hh rfl hr
+  | propose s =>
+    refine h.keep hh ?_ hr
+    simp only [Family.act]
+    split <;> rfl
+  | offer s =>
+    unfold Family.act
+    dsimp only
+    split <;> exact h
+  | release => exact h.release
+  | attest =>
+    refine h.keep hh ?_ hr
+    by_cases hp : (params L).toParams.IsPublic L.time
+    · rw [Family.act_attest_of_public L hp]
+      dsimp only
+      split
+      · rfl
+      · dsimp only
+        split <;> rfl
+    · rw [Family.act_attest_of_not_public L hp]
+
+private theorem fgHeaders_atCut (r : Run (epbsFamily ep) E) (i : Nat) (v : V) :
+    FGHeaders (r.stateBefore i v).st := by
+  induction i with
+  | zero =>
+    refine ⟨Headers.init _ _, fun root B hB => ?_⟩
+    change (if root = ep.genesisRoot then some _ else none) = some B at hB
+    split at hB
+    · cases hB
+      exact ⟨0, List.mem_singleton_self _⟩
+    · cases hB
+  | succ i ih =>
+    cases he : r.events[i]? with
+    | none =>
+      simpa only [Run.stateBefore, List.take_add_one, he, Option.toList_none, List.append_nil]
+        using ih
+    | some e =>
+      rw [r.stateBefore_succ he]
+      cases e with
+      | tick w t =>
+        by_cases h : v = w
+        · subst w
+          simp only [Run.step, Function.update_self]
+          exact r.tick_invariant FGHeaders _ _ _ (fun _ d _ h => h.act d)
+            (fun _ o ds _ h => h.recordOwn o ds) ih
+        · simpa only [Run.step, Function.update_of_ne h] using ih
+      | deliver w o t =>
+        by_cases h : v = w
+        · subst w
+          simp only [Run.step, Function.update_self]
+          exact r.deliver_invariant FGHeaders _ _ _ _ (fun _ d _ h => h.act d)
+            (fun _ o ds _ h => h.recordOwn o ds) ih
+        · simpa only [Run.step, Function.update_of_ne h] using ih
+      | restart w t =>
+        by_cases h : v = w
+        · subst w
+          simp only [Run.step, Function.update_self]
+          have he := ih.1.erase
+          exact ih.keep (ih.1.congr he rfl) rfl (fun _ hm => he.symm ▸ hm)
+        · simpa only [Run.step, Function.update_of_ne h] using ih
+
+/-- Away from genesis, the erased FG store consists of admitted wire proposals. -/
+theorem fg_wireProposal (r : (epbsSystem ep V).Run) (v : V) (i : Nat)
+    {B : Beacon (Fintype.card V)}
+    (hB : B ∈ eraseBlock '' (Reads.atCut r v i).node.fg.tree) (hg : B.root ≠ ep.genesisRoot) :
+    WireProposal ep r B := by
+  obtain ⟨D, hD, rfl⟩ := hB
+  obtain ⟨u, hu⟩ := (fgHeaders_atCut r.2 i v).2 D.root D hD
+  exact retained_wireProposal r v i hu hg
 
 private def SelfBuildDigest {n : Nat} (o : Wire.Object n) : Prop :=
   ∀ (i : Wire.Item n) k s, o.msg = .item i → o.auth = .signed k (.proposer s) →
@@ -44,7 +292,7 @@ private theorem injected_selfBuildDigest (base : Run (epbsFamily ep) E) (g : Tim
 
 private theorem seen_selfBuildDigest {p : Public} {L : Local ep p} {hash : Wire.Item p.n → Nat}
     (h : SeenFrom hash SelfBuildDigest L) {B : Beacon p.n} {u : Time}
-    (hB : (B,u) ∈ L.node.ac.blocks) (hself : B.proposer = L.key)
+    (hB : (B, u) ∈ L.node.ac.blocks) (hself : B.proposer = L.key)
     (hb : B.acPayload.bid.builder = L.key) (hp : B.parent.isSome = true) :
     B.input = B.acPayload.bid.digest := by
   obtain ⟨o, ho, it, hm, ha, he⟩ := h.2.2.2 _ hB (Or.inl hp)
@@ -139,7 +387,7 @@ private theorem ReleaseState.act {p : Public} {L : Local ep p} {hash : Wire.Item
   | receive t =>
     let U : Local ep p := {L with time := t, inbox := []}
     have hU : ReleaseState hash U := ⟨h.1, ⟨h.2.1.1, fun e he => h.2.1.2.1 e
-      (List.mem_append_left _ (List.mem_append.mp he).resolve_right (List.not_mem_nil)),
+      (List.mem_append_left _ ((List.mem_append.mp he).resolve_right List.not_mem_nil)),
       h.2.1.2.2⟩,
       (offeredDigest_iff U).mpr ((offeredDigest_iff L).mp h.2.2.1), h.2.2.2⟩
     have hR := List.foldlRecOn (motive := ReleaseState hash) L.inbox
@@ -231,7 +479,8 @@ private theorem sample_bound_release {p : Public} {L : Local ep p} (hh : Headers
 
 private def SampledReleases {p : Public} (L : Local ep p) (os : List (Wire.Object p.n)) : Prop :=
   ∀ o ∈ os, ∀ P : Envelope p.n, o.msg = .data (.ac (.envelope P)) →
-    ∃ u, (envelopePayload P,u) ∈ L.node.ac.observations
+    (∃ u, (envelopePayload P,u) ∈ L.node.ac.observations) ∧
+      ∃ B u, (B,u) ∈ L.node.ac.blocks ∧ P.Binds B id
 
 private theorem sampled_releaseAll (r : (epbsSystem ep V).Run) (v : V)
     (nd : Model.Node (RunProto r)) (cs : List (RunProto r).Object)
@@ -243,13 +492,14 @@ private theorem sampled_releaseAll (r : (epbsSystem ep V).Run) (v : V)
     let result := releaseAll (RunProto r) r.2.hash (r.2.ownKey v) nd cs
     ReleaseState r.2.hash result.1.st ∧
       nd.st.node.ac.observations ⊆ result.1.st.node.ac.observations ∧
-        SampledReleases result.1.st result.2 := by
+      Retains nd.st result.1.st ∧ SampledReleases result.1.st result.2 := by
   induction cs generalizing nd with
-  | nil => exact ⟨h, List.Subset.refl _, fun _ hm => nomatch hm⟩
+  | nil => exact ⟨h, List.Subset.refl _, List.Subset.refl _, fun _ hm => nomatch hm⟩
   | cons c cs ih =>
     change (let result := releaseAll (RunProto r) r.2.hash (r.2.ownKey v) nd (c :: cs)
       ReleaseState r.2.hash result.1.st ∧ (∀ x ∈ nd.st.node.ac.observations,
-        x ∈ result.1.st.node.ac.observations) ∧ SampledReleases result.1.st result.2)
+        x ∈ result.1.st.node.ac.observations) ∧ Retains nd.st result.1.st ∧
+        SampledReleases result.1.st result.2)
     unfold releaseAll at hsrc ⊢
     split_ifs at hsrc ⊢ with hfire
     · dsimp only at hsrc ⊢
@@ -262,13 +512,15 @@ private theorem sampled_releaseAll (r : (epbsSystem ep V).Run) (v : V)
         obtain ⟨hb, ha⟩ := hready o (List.mem_cons_of_mem _ ho) P hm
         exact ⟨hb.keep (congrArg Prod.fst (recordOwn_key_time nd.st c ds))
           (recordOwn_retains h.1 c ds), ha⟩)
-      refine ⟨htail.1, List.Subset.trans (samples_recordOwn nd.st c ds) htail.2.1,
+      have hkeep := (recordOwn_retains h.1 c ds).trans htail.2.2.1
+      refine ⟨htail.1, List.Subset.trans (samples_recordOwn nd.st c ds) htail.2.1, hkeep,
         fun o ho P hm => ?_⟩
       rcases List.mem_cons.mp ho with rfl | ho
       · obtain ⟨hb, ha⟩ := hready o List.mem_cons_self P hm
         obtain ⟨u, hu⟩ := sample_bound_release h.1 o ds P hm hb ha
-        exact ⟨u, htail.2.1 hu⟩
-      · exact htail.2.2 o ho P hm
+        obtain ⟨_, B, t, hB, hbind⟩ := hb
+        exact ⟨⟨u, htail.2.1 hu⟩, B, t, hkeep hB, hbind⟩
+      · exact htail.2.2.2 o ho P hm
     · exact ih nd h hsrc (fun o ho => hready o (List.mem_cons_of_mem _ ho))
 
 private theorem sampled_runDuties (r : (epbsSystem ep V).Run) (v : V)
@@ -278,9 +530,9 @@ private theorem sampled_runDuties (r : (epbsSystem ep V).Run) (v : V)
     let result := r.2.runDuties v nd ds
     ReleaseState r.2.hash result.1.st ∧ result.1.st.key = r.2.ownKey v ∧
       nd.st.node.ac.observations ⊆ result.1.st.node.ac.observations ∧
-      SampledReleases result.1.st result.2 := by
+      Retains nd.st result.1.st ∧ SampledReleases result.1.st result.2 := by
   induction ds generalizing nd with
-  | nil => exact ⟨h, hk, List.Subset.refl _, fun _ hm => nomatch hm⟩
+  | nil => exact ⟨h, hk, List.Subset.refl _, List.Subset.refl _, fun _ hm => nomatch hm⟩
   | cons d ds ih =>
     dsimp only
     rw [r.2.runDuties_cons]
@@ -288,7 +540,7 @@ private theorem sampled_runDuties (r : (epbsSystem ep V).Run) (v : V)
     let U := (r.2.dutyStep v nd d).1
     have hstep : ReleaseState r.2.hash U.st ∧ U.st.key = r.2.ownKey v ∧
         (∀ x ∈ nd.st.node.ac.observations, x ∈ U.st.node.ac.observations) ∧
-        SampledReleases U.st (r.2.dutyStep v nd d).2 := by
+        Retains nd.st U.st ∧ SampledReleases U.st (r.2.dutyStep v nd d).2 := by
       dsimp only [U]
       rw [r.2.dutyStep_eq]
       split_ifs with hrole
@@ -316,21 +568,26 @@ private theorem sampled_runDuties (r : (epbsSystem ep V).Run) (v : V)
         have hpost := releaseAll_invariant (P := RunProto r) (fun L => L.key = r.2.ownKey v)
           r.2.hash (r.2.ownKey v) start cs (fun L o ds _ hL =>
             (congrArg Prod.fst (recordOwn_key_time L o ds)).trans hL) hsk
-        refine ⟨hs.1, hpost, ?_, hs.2.2⟩
-        intro x hx
-        rw [ite_eq_left hrole]
-        exact hs.2.1 (observations_act nd.st d hx)
-      · refine ⟨h, hk, ?_, fun _ hm => nomatch hm⟩
-        intro x hx
-        rw [ite_eq_right hrole]
-        exact hx
+        refine ⟨hs.1, hpost, ?_, ?_, hs.2.2.2⟩
+        · intro x hx
+          rw [ite_eq_left hrole]
+          exact hs.2.1 (observations_act nd.st d hx)
+        · dsimp only [U]
+          exact (act_retains h.1 d).trans hs.2.2.1
+      · refine ⟨h, hk, ?_, ?_, fun _ hm => nomatch hm⟩
+        · intro x hx
+          rw [ite_eq_right hrole]
+          exact hx
+        · dsimp only [U]
+          exact List.Subset.refl _
     have htail := ih U hstep.1 hstep.2.1
       (fun o ho => hsrc o (List.mem_append_right _ ho))
-    refine ⟨htail.1, htail.2.1, fun _ hx => htail.2.2.1 (hstep.2.2.1 _ hx), fun o ho P hm => ?_⟩
+    refine ⟨htail.1, htail.2.1, fun _ hx => htail.2.2.1 (hstep.2.2.1 _ hx),
+      hstep.2.2.2.1.trans htail.2.2.2.1, fun o ho P hm => ?_⟩
     rcases List.mem_append.mp ho with ho | ho
-    · obtain ⟨u, hu⟩ := hstep.2.2.2 o ho P hm
-      exact ⟨u, htail.2.2.1 hu⟩
-    · exact htail.2.2.2 o ho P hm
+    · obtain ⟨⟨u, hu⟩, B, t, hB, hb⟩ := hstep.2.2.2.2 o ho P hm
+      exact ⟨⟨u, htail.2.2.1 hu⟩, B, t, htail.2.2.2.1 hB, hb⟩
+    · exact htail.2.2.2.2 o ho P hm
 
 private theorem sampled_duties_gossip (r : (epbsSystem ep V).Run) (v : V)
     (nd : Model.Node (RunProto r)) (ds : List (RunProto r).Duty) (t : Time)
@@ -363,9 +620,9 @@ private theorem sampled_duties_gossip (r : (epbsSystem ep V).Run) (v : V)
       (congrArg Prod.fst (recordOwn_key_time L o ds)).trans hL) hr.2.1
   refine ⟨hs.1, hpost, fun o ho P hm => ?_⟩
   rcases List.mem_append.mp ho with ho | ho
-  · obtain ⟨u, hu⟩ := hr.2.2.2 o ho P hm
-    exact ⟨u, hs.2.1 hu⟩
-  · exact hs.2.2 o ho P hm
+  · obtain ⟨⟨u, hu⟩, B, t, hB, hb⟩ := hr.2.2.2.2 o ho P hm
+    exact ⟨⟨u, hs.2.1 hu⟩, B, t, hs.2.2.1 hB, hb⟩
+  · exact hs.2.2.2 o ho P hm
 
 private theorem releaseState_atCut (base : Run (epbsFamily ep) E) (g : Time)
     (hv : (base.injectGST g envelopeObservations).ExecutionValid) (v : V) :
@@ -477,7 +734,7 @@ private theorem releaseState_atCut (base : Run (epbsFamily ep) E) (g : Time)
           simp only [Run.step, Function.update_self]
           refine wrap ⟨h.1.congr h.1.erase rfl, ⟨h.2.1.1, ?_, h.2.1.2.2.1, ?_⟩,
             (offeredDigest_iff _).mpr hd, ?_⟩ hk ?_
-          · simp
+          · intro _ hm; cases hm
           · intro B hB hp
             exact h.2.1.2.2.2 B (h.1.erase ▸ hB) hp
           · intro _ _ hm; cases hm
@@ -500,7 +757,51 @@ theorem injected_own_samples (base : Run (epbsFamily ep) E) (g : Time)
       o.msg = .data (.ac (.envelope P)) →
       ∃ u, (envelopePayload P, u) ∈ (Reads.atCut ⟨E, r⟩ v (i+1)).node.ac.observations := by
   intro r v i t o P hs ho hm
-  exact (releaseState_atCut base g hv v (i+1)).2.2 i rfl ⟨t, hs⟩ o ho P hm
+  exact ((releaseState_atCut base g hv v (i+1)).2.2 i rfl ⟨t, hs⟩ o ho P hm).1
+
+/-- A released envelope binds to the same header the sender retained at release. -/
+theorem injected_released_binds (base : Run (epbsFamily ep) E) (g : Time)
+    (hv : (base.injectGST g envelopeObservations).ExecutionValid) :
+    let r := base.injectGST g envelopeObservations
+    ∀ v o t P, r.releases v o t → o.msg = .data (.ac (.envelope P)) →
+      ∃ B, WireProposal ep ⟨E, r⟩ B ∧ P.Binds B id := by
+  intro r v o t P hr hm
+  obtain ⟨C, hC, _, _, hroot, _⟩ := Family.released_envelope_check ⟨E,r⟩ v o t P hm hr
+  obtain ⟨i, hs, ho⟩ := hr
+  obtain ⟨B, u, hB, hb⟩ := ((releaseState_atCut base g hv v (i+1)).2.2 i rfl ⟨t, hs⟩ o ho P hm).2
+  refine ⟨B, retained_wireProposal ⟨E,r⟩ v (i+1) hB ?_, hb⟩
+  rw [← hb.2.2.1, ← hroot]
+  obtain ⟨_, _, _, _, _, _, item, _, _, hC⟩ := hC
+  rw [hC]
+  change taggedRoot ep.genesisRoot (r.hash item) ≠ ep.genesisRoot
+  unfold taggedRoot
+  split <;> omega
+
+/-- No hash collision: a released payload at the root of a retained FG block is that
+block's declared payload. -/
+theorem injected_released_at_root (base : Run (epbsFamily ep) E) (g : Time)
+    (hv : (base.injectGST g envelopeObservations).ExecutionValid)
+    (hn : ¬(base.injectGST g envelopeObservations).HashCollision) :
+    let r : (epbsSystem ep V).Run := ⟨E, base.injectGST g envelopeObservations⟩
+    ∀ v i B, B ∈ eraseBlock '' (Reads.atCut r v i).node.fg.tree →
+      ∀ b t, b.root = B.root → ReleasedPayload r b t → ReleasedPayload r (payloadId B) t := by
+  intro r v i B hB b t hroot hrel
+  obtain ⟨w, o, P, u, hr, hm, hp, ht⟩ := (releasedPayload_iff r b t).mp hrel
+  obtain ⟨C, hC, hc⟩ := injected_released_binds base g hv w o u P hr hm
+  have hr' : C.root = B.root := by
+    calc
+      C.root = (payloadId C).root := rfl
+      _ = b.root := congrArg PayloadId.root ((payloadId_of_binds hc).trans hp)
+      _ = B.root := hroot
+  have hg : B.root ≠ ep.genesisRoot := by
+    rw [← hr']
+    obtain ⟨_, _, _, _, _, _, item, _, _, hC⟩ := hC
+    rw [hC]
+    change taggedRoot ep.genesisRoot (r.2.hash item) ≠ ep.genesisRoot
+    unfold taggedRoot
+    split <;> omega
+  have he := Family.wire_proposal_unique r hv hn hC (fg_wireProposal r v i hB hg) hr'
+  exact ReleasedPayload.intro_release hr hm (payloadId_of_binds (he ▸ hc)).symm ht
 
 end Consensus.EpbsGoldilocks
 

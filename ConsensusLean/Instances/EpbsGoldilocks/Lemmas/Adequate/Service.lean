@@ -91,9 +91,9 @@ private theorem ingest_observation {p : Public} (L : Family.Local ep p) (b : Pay
 
 private theorem new_sample_message {p : Public} (L : Family.Local ep p) (m : Message p.n)
     (b : PayloadId) (t : Time)
-    (h : (b,t) ∈ (Family.transition L
+    (h : (b, t) ∈ (Family.transition L
       (Goldilocks.Node.onMessage L.key L.node L.time m)).node.ac.observations)
-    (hold : (b,t) ∉ L.node.ac.observations) : m = .observation b ∧ t = L.time := by
+    (hold : (b, t) ∉ L.node.ac.observations) : m = .observation b ∧ t = L.time := by
   classical
   rw [samples_message_eq] at h
   cases m <;> simp only [AC.receive] at h
@@ -182,7 +182,7 @@ private theorem samples_release {p : Public} (L : Family.Local ep p) :
 
 private theorem samples_ingest_sound {p : Public} (L : Family.Local ep p)
     (o : Wire.Object p.n) (ds) (Q : PayloadId → Time → Prop)
-    (hs : ∀ b t, (b,t) ∈ L.node.ac.observations → Q b t)
+    (hs : ∀ b t, (b, t) ∈ L.node.ac.observations → Q b t)
     (ho : ∀ b, o.msg = .data (.ac (.observation b)) → Q b L.time) :
     ∀ b t, (b,t) ∈ (Family.ingest L o ds).node.ac.observations → Q b t := by
   intro b t ht
@@ -236,7 +236,7 @@ private theorem PendingItems.release {p : Public} {L : Family.Local ep p} (h : P
 
 private theorem sound_retry {p : Public} (L : Family.Local ep p) (k : Nat)
     (Q : PayloadId → Time → Prop) (hp : PendingItems L)
-    (hs : ∀ b t, (b,t) ∈ L.node.ac.observations → Q b t) :
+    (hs : ∀ b t, (b, t) ∈ L.node.ac.observations → Q b t) :
     PendingItems (Family.retry k L) ∧
       ∀ b t, (b,t) ∈ (Family.retry k L).node.ac.observations → Q b t := by
   classical
@@ -265,7 +265,7 @@ private def ObjectSound {p : Public} (Q : PayloadId → Time → Prop) (t : Time
     (o : Wire.Object p.n) : Prop :=
   ∀ d ∈ o.parts, ∀ b, d.msg = .data (.ac (.observation b)) → Q b t
 
-private theorem pending_ingest {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
+theorem pending_ingest {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     (Family.ingest L o ds).pending ⊆ L.pending ++ [(o, ds)] := by
   classical
   have hl : L.pending ⊆ L.pending ++ [(o, ds)] := fun _ h => List.mem_append_left _ h
@@ -345,8 +345,8 @@ private theorem PendingItems.retry_envelopes {p : Public} {L : Family.Local ep p
 
 private theorem new_envelope_process {p : Public} {L : Family.Local ep p}
     (hp : PendingItems L) (o : Wire.Object p.n) (ds) {P : Envelope p.n} {t : Time}
-    (h : (P,t) ∈ (Family.process L o ds).node.ac.envelopes)
-    (hn : (P,t) ∉ L.node.ac.envelopes) :
+    (h : (P, t) ∈ (Family.process L o ds).node.ac.envelopes)
+    (hn : (P, t) ∉ L.node.ac.envelopes) :
     ∃ x ∈ o.parts, x.msg = .data (.ac (.envelope P)) ∧ Wire.authentic x (.envelope P) := by
   unfold Family.process at h
   have go (xs : List (Wire.Object p.n)) (U : Family.Local ep p) (hU : PendingItems U)
@@ -380,8 +380,8 @@ private theorem new_envelope_process {p : Public} {L : Family.Local ep p}
 private theorem new_envelope_receive {p : Public} (L : Family.Local ep p) (u : Time)
     (hp : PendingItems L)
     {P : Envelope p.n} {t : Time}
-    (h : (P,t) ∈ (Family.act L (.receive u)).1.node.ac.envelopes)
-    (hn : (P,t) ∉ L.node.ac.envelopes) :
+    (h : (P, t) ∈ (Family.act L (.receive u)).1.node.ac.envelopes)
+    (hn : (P, t) ∉ L.node.ac.envelopes) :
     ∃ e ∈ L.inbox, ∃ x ∈ e.1.parts, x.msg = .data (.ac (.envelope P)) ∧
       Wire.authentic x (.envelope P) := by
   let f := fun (U : Family.Local ep p) (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
@@ -412,8 +412,8 @@ private theorem new_envelope_receive {p : Public} (L : Family.Local ep p) (u : T
 set_option backward.isDefEq.respectTransparency false in
 private theorem new_envelope_recordOwn {p : Public} (L : Family.Local ep p)
     (hp : PendingItems L) (o : Wire.Object p.n) (ds) {P : Envelope p.n} {t : Time}
-    (h : (P,t) ∈ (Family.recordOwn L o ds).node.ac.envelopes)
-    (hn : (P,t) ∉ L.node.ac.envelopes) :
+    (h : (P, t) ∈ (Family.recordOwn L o ds).node.ac.envelopes)
+    (hn : (P, t) ∉ L.node.ac.envelopes) :
     o.msg = .data (.ac (.envelope P)) ∧ Wire.authentic o (.envelope P) := by
   classical
   let U := Family.release (Family.ingest L o ds)
@@ -521,7 +521,7 @@ private theorem pending_act_sources {p : Public} (L : Family.Local ep p) (d : Du
     · exact old
     · split <;> exact old
 
-private theorem ingest_inbox {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
+theorem ingest_inbox {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     (Family.ingest L o ds).inbox = L.inbox := by
   classical
   unfold Family.ingest
@@ -962,7 +962,7 @@ theorem recordOwn_sample {p : Public} (L : Family.Local ep p) (o : Wire.Object p
     (P : Envelope p.n) (hm : o.msg = .data (.ac (.envelope P)))
     (hkey : P.signer = L.key) (hauth : Wire.authentic o (.envelope P))
     (hbind : let U := Family.release (Family.ingest L o ds)
-      ∃ B u, (B,u) ∈ (Family.retry U.pending.length U).node.ac.blocks ∧ P.Binds B id) :
+      ∃ B u, (B, u) ∈ (Family.retry U.pending.length U).node.ac.blocks ∧ P.Binds B id) :
     ∃ u, (envelopePayload P,u) ∈ (Family.recordOwn L o ds).node.ac.observations := by
   classical
   let U := Family.release (Family.ingest L o ds)
@@ -1598,7 +1598,7 @@ private theorem samples_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Executi
     (ownSound : ∀ v o P t, ρ.releases v o t → o.msg = .data (.ac (.envelope P)) →
       Q (envelopePayload P) t)
     (partsSound : ∀ i, ∀ o ∈ ρ.releasesAt i, ∀ x ∈ o.parts, ∀ b,
-      x.msg = .data (.ac (.observation b)) → Q b (ρ.cutTime (i+1)))
+      x.msg = .data (.ac (.observation b)) → Q b (ρ.cutTime (i + 1)))
     (delSound : ∀ (i : Nat) (v : V) (o : Wire.Object (Fintype.card V)) (t : Time),
       ρ.events[i]? = some (Event.deliver v o t) → ObjectSound (p := pubOf E) Q t o) :
     ∀ v i, i ≤ ρ.events.length → SamplesSound Q (Reads.atCut ⟨E, ρ⟩ v i) := by
@@ -1724,7 +1724,7 @@ private theorem samples_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.Executi
 observations need no extra delivery. -/
 theorem sampleSound_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
     (partsSound : ∀ i, ∀ o ∈ ρ.releasesAt i, ∀ x ∈ o.parts, ∀ b,
-      x.msg = .data (.ac (.observation b)) → ReleasedPayload ⟨E, ρ⟩ b (ρ.cutTime (i+1)))
+      x.msg = .data (.ac (.observation b)) → ReleasedPayload ⟨E, ρ⟩ b (ρ.cutTime (i + 1)))
     (delSound : ∀ (i : Nat) (v : V) (o : Wire.Object (Fintype.card V)) (t : Time),
       ρ.events[i]? = some (Event.deliver v o t) → ∀ x ∈ o.parts, ∀ b,
         x.msg = .data (.ac (.observation b)) → ReleasedPayload ⟨E, ρ⟩ b t) :
@@ -1735,7 +1735,7 @@ theorem sampleSound_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionVa
 /-- A sample retained at a cut was recorded no later than that cut. -/
 theorem sample_time_le_cut (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
     (v : V) {i : Nat} (hi : i ≤ ρ.events.length) {b : PayloadId} {u : Time}
-    (h : (b,u) ∈ Reads.samples (Reads.atCut ⟨E, ρ⟩ v i).node.ac) : u ≤ ρ.cutTime i := by
+    (h : (b, u) ∈ Reads.samples (Reads.atCut ⟨E, ρ⟩ v i).node.ac) : u ≤ ρ.cutTime i := by
   let r := ρ.truncate (ρ.cutTime i)
   obtain ⟨es, he, htail⟩ := ρ.truncate_split hv.sorted (ρ.cutTime i)
   have hi' : i ≤ r.events.length := by
@@ -2153,7 +2153,7 @@ theorem delivered_envelope_pair (base : Run (epbsFamily ep) E) (g : Time)
     (hx : Obj.Contains o x) (hm : x.msg = .data (.ac (.envelope P))) (hb : P.Binds B id)
     {i : Nat} (hi : i ≤ (base.injectGST g envelopeObservations).events.length)
     (ht : (base.injectGST g envelopeObservations).cutTime i = t)
-    (he : (P,t) ∈ (Reads.atCut ⟨E, base.injectGST g envelopeObservations⟩ v i).node.ac.envelopes) :
+    (he : (P, t) ∈ (Reads.atCut ⟨E, base.injectGST g envelopeObservations⟩ v i).node.ac.envelopes) :
     let r := base.injectGST g envelopeObservations
     ∃ j ≤ r.events.length, r.cutTime j = t ∧
       (P,t) ∈ (Reads.atCut ⟨E, r⟩ v j).node.ac.envelopes ∧
@@ -2176,8 +2176,8 @@ theorem delivered_envelope_pair (base : Run (epbsFamily ep) E) (g : Time)
 private theorem new_envelope_act {p : Public} (L : Family.Local ep p) (d : Duty)
     (hp : PendingItems L)
     {P : Envelope p.n} {t : Time}
-    (h : (P,t) ∈ (Family.act L d).1.node.ac.envelopes)
-    (hn : (P,t) ∉ L.node.ac.envelopes) :
+    (h : (P, t) ∈ (Family.act L d).1.node.ac.envelopes)
+    (hn : (P, t) ∉ L.node.ac.envelopes) :
     ∃ u, d = .receive u ∧ ∃ e ∈ L.inbox, ∃ x ∈ e.1.parts,
       x.msg = .data (.ac (.envelope P)) := by
   cases d with
@@ -2505,7 +2505,7 @@ theorem injected_carried_samples (base : Run (epbsFamily ep) E) (g : Time)
     (root : let r := base.injectGST g envelopeObservations
       ∀ v i t o P, r.SendsAt v i t → o ∈ r.releasesAt i →
         o.msg = .data (.ac (.envelope P)) →
-        ∃ u, (envelopePayload P, u) ∈ (Reads.atCut ⟨E, r⟩ v (i+1)).node.ac.observations) :
+        ∃ u, (envelopePayload P, u) ∈ (Reads.atCut ⟨E, r⟩ v (i + 1)).node.ac.observations) :
     let r := base.injectGST g envelopeObservations
     ∀ v i t o x P, r.SendsAt v i t → o ∈ r.releasesAt i → Obj.Contains o x →
       x.msg = .data (.ac (.envelope P)) →
@@ -2575,7 +2575,7 @@ theorem injected_service_of_own (base : Run (epbsFamily ep) E) (g : Time)
       ∀ v i t o x P B, r.SendsAt v i t → o ∈ r.releasesAt i → Obj.Contains o x →
         x.msg = .data (.ac (.envelope P)) → P.Binds B id →
         ∃ j ≤ r.events.length, r.cutTime j ≤ t ∧
-          ∃ u, (payloadId B,u) ∈ Reads.samples (Reads.atCut ⟨E, r⟩ v j).node.ac) :
+          ∃ u, (payloadId B, u) ∈ Reads.samples (Reads.atCut ⟨E, r⟩ v j).node.ac) :
     let r := base.injectGST g envelopeObservations
     ServiceR ⟨E, r⟩ (ReleasedPayload ⟨E, r⟩) := by
   intro r

@@ -81,6 +81,12 @@ def ReleasedPayload (r : (epbsSystem ep V).Run) (b : PayloadId) (t : Time) : Pro
   ∃ (v : V) (o : Wire.Object (Fintype.card V)) (P : Envelope (Fintype.card V)) (τ : Time),
     r.2.releases v o τ ∧ o.msg = .data (.ac (.envelope P)) ∧ envelopePayload P = b ∧ τ ≤ t
 
+theorem releasedPayload_iff (r : (epbsSystem ep V).Run) (b : PayloadId) (t : Time) :
+    ReleasedPayload r b t ↔
+      ∃ (v : V) (o : Wire.Object (Fintype.card V)) (P : Envelope (Fintype.card V)) (τ : Time),
+        r.2.releases v o τ ∧ o.msg = .data (.ac (.envelope P)) ∧ envelopePayload P = b ∧ τ ≤ t := by
+  rfl
+
 theorem ReleasedPayload.mono {r : (epbsSystem ep V).Run} {b : PayloadId} {t u : Time}
     (h : ReleasedPayload r b t) (htu : t ≤ u) : ReleasedPayload r b u := by
   obtain ⟨v, o, P, τ, hr, hm, hb, ht⟩ := h
@@ -117,7 +123,7 @@ private theorem injected_released_root (base : Run (epbsFamily ep) E) (g : Time)
     (fun h hQ hb => (hQ hb).imp fun j ⟨hj, hrel⟩ => ⟨hj.trans_le h, hrel⟩)
     (fun _ _ _ _ _ => trivial)
     (fun k _ x hx _ => ⟨k, Nat.lt_succ_self k, hx⟩) ?_ i trivial o ho d hd hm
-  exact hclosed.imp fun j ⟨hj, hrel⟩ => ⟨Nat.le_of_lt_succ hj, hrel⟩
+  · exact hclosed.imp fun j ⟨hj, hrel⟩ => ⟨Nat.le_of_lt_succ hj, hrel⟩
   intro k v x t _ hdel
   obtain ⟨_, j, hj, _, y, _, _, _, hy, hxy⟩ := base.injectGST_sourceAt g envelopeObservations hdel
   rcases hxy with rfl | hxy

@@ -159,8 +159,8 @@ set_option backward.isDefEq.respectTransparency false in
 /-- Only direct ingestion of an authenticated envelope can create its receipt. -/
 theorem new_envelope_ingest (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) {P : Envelope p.n} {t : Time}
-    (h : (P,t) ∈ (Family.ingest L o ds).node.ac.envelopes)
-    (hn : (P,t) ∉ L.node.ac.envelopes) :
+    (h : (P, t) ∈ (Family.ingest L o ds).node.ac.envelopes)
+    (hn : (P, t) ∉ L.node.ac.envelopes) :
     o.msg = .data (.ac (.envelope P)) ∧ Wire.authentic o (.envelope P) := by
   classical
   let Q (U : Local ep p) := (P,t) ∈ U.node.ac.envelopes →

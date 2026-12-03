@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Correct
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Adequate
 import ConsensusLean.Lemmas.Blocks.Facts
 import ConsensusLean.Lemmas.Model.Adequate
 import ConsensusLean.Lemmas.Model.SysLog
@@ -626,6 +627,9 @@ theorem realizable_of_adequate (hA : Adequate ep V) : Realizable ep V := by
     · rw [hp]
       exact willing_ready (point_honest _ u (some (T + 1)) H H hwf)
         (fun _ => decide_eq_true hws)
+
+/-- All seven shape witnesses exist in the admissible ePBS system. -/
+theorem realizable : Realizable ep V := realizable_of_adequate adequate
 
 end Consensus.EpbsGoldilocks.Correct
 

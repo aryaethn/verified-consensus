@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Correct
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained
@@ -63,6 +64,11 @@ theorem injected_admissible_of_head {E : Env V} (base : Run (epbsFamily ep) E) (
   intro r v i t o x P B hs ho hx hm hb
   rw [payloadId_of_binds hb]
   exact injected_carried_samples base g hv (injected_own_samples base g hv) v i t o x P hs ho hx hm
+
+/-- Admission, covering executions and prefix closure for the admissible ePBS system. -/
+theorem adequate : Adequate ep V :=
+  adequate_of_injected fun base g hv hn =>
+    injected_admissible_of_head base g hv (injected_headOracle base g hv hn)
 
 end Consensus.EpbsGoldilocks.Correct
 
