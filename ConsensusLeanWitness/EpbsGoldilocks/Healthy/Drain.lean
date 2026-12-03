@@ -166,6 +166,100 @@ theorem drainedAt_of (h : HKOkOf hz) (he : EndOkOf hz) (hl : LogFacts hz) (h12 :
     ?_, catchRun_zero h _, fun y k _ hk => absurd hk (hl.noRestart y k)⟩, hdrain, hzh⟩
   rw [resetCut_zero]; exact hsnap
 
+/-! ## A positive GST
+
+The run is synchronous from `0`, so it is Healthy from any GST, and the log facts give service and
+catch-up from any GST: a block accepted before GST is accepted by every node by its time. -/
+
+theorem healthy_Hg (h : HKOkOf hz) (g : Time) :
+    (epbsSystem epH VH).Healthy (epbsProgress epH VH).toExternal (epbsContract epH) g
+      (RHof hz) := by
+  refine ⟨psync_H h g, ⟨?_, fun _ _ _ _ _ => rfl⟩, ?_, ?_⟩
+  · change ((∅ : Finset VH).card : ℚ) < 1 / 3 * Fintype.card VH
+    simp
+  · change (1 : Time) ≤ ((4 * 2 - 6 : Nat) : Time) * 1; decide
+  · intro t _ _ hK
+    change (((∅ : Finset VH) ∩ _).card : ℚ) < 1 / 2 * _
+    simp only [Finset.empty_inter, Finset.card_empty, Nat.cast_zero]
+    have := Finset.card_pos.2 hK
+    positivity
+
+theorem netService_of_g (h : HKOkOf hz) (hl : LogFacts hz) (g z : Time) :
+    NetService (RHof hz) g z := by
+  have hle : ∀ i k, evtTime (RHof hz) k ≤ evtTime (RHof hz) i →
+      evtTime (RHof hz) k ≤ max (evtTime (RHof hz) i) g :=
+    fun _ _ hk => le_trans hk (le_max_left _ _)
+  refine ⟨one_pos, ?_, ?_, ?_⟩
+  · intro x i m _ hs y j _ hc _ hd
+    rw [deadline_eq hl] at hd
+    change max (evtTime (RHof hz) i) g + 1 ≤ _ at hd
+    obtain ⟨k, hk, hkt, hm⟩ := hl.message x i m hs y
+    refine ⟨k, le_of_time h hk (hle i k hkt) (Int.lt_iff_add_one_le.2 hd), hm, ?_⟩
+    rw [deadline_eq hl]; exact Int.lt_add_one_iff.2 (hle i k hkt)
+  · intro x i B _ hb y j _ hc _ hd _
+    rw [deadline_eq hl] at hd
+    change max (evtTime (RHof hz) i) g + 1 ≤ _ at hd
+    obtain ⟨k, hk, hkt, ha⟩ := hl.block x i B hb y
+    refine ⟨k, le_of_time h hk (hle i k hkt) (Int.lt_iff_add_one_le.2 hd), ha, ?_⟩
+    rw [deadline_eq hl]; exact Int.lt_add_one_iff.2 (hle i k hkt)
+  · intro x i a _ hs y j _ hc _ hd
+    rw [deadline_eq hl] at hd
+    change max (evtTime (RHof hz) i) g + 1 ≤ _ at hd
+    obtain ⟨k, hk, hkt, ha⟩ := hl.signed x i a hs y
+    refine ⟨k, le_of_time h hk (hle i k hkt) (Int.lt_iff_add_one_le.2 hd), ha, ?_⟩
+    rw [deadline_eq hl]; exact Int.lt_add_one_iff.2 (hle i k hkt)
+
+/-- Catch-up from any GST: a block accepted before GST is accepted by every node by then. -/
+theorem catchRun_of (h : HKOkOf hz) (hl : LogFacts hz) (g κ : Time) (hκ : 0 ≤ κ) :
+    CatchRun (RHof hz) g κ := by
+  intro x i B _ hB hi y j _ hj _
+  obtain ⟨k, hk, hkt, ha⟩ := hl.block x i B (Or.inl hB) y
+  have hlt : evtTime (RHof hz) k < evtTime (RHof hz) j :=
+    lt_of_lt_of_le (lt_of_le_of_lt hkt hi) (le_trans (le_add_of_nonneg_right hκ) hj.2.1)
+  refine ⟨k, lt_of_le_of_ne (le_of_time h hk le_rfl hlt) ?_, ha⟩
+  rintro rfl; exact lt_irrefl _ hlt
+
+/-- The reset height at a GST whose reset cut is the end of time `c`. -/
+theorem resetHeight_eq_of (h : HKOkOf hz) (he : EndOkOf hz) {g : Time} {c : Nat}
+    (hcut : resetCut (RHof hz) g = (c : Time)) (hc : c < hz + 1) {H : Nat}
+    (hH : ∀ v : VH, (worldH c v).S.fg.hmax = H) : resetHeight (RHof hz) g = H := by
+  unfold resetHeight
+  rw [hcut]
+  have hc' : ((epbsSystem epH VH).trace (RHof hz)).endCut (c : Time) = cutH c := endCut_eq he hc
+  have hset : {x | ∃ y, (RHof hz).2.point.HonestAt y (c : Time) ∧ (Reads.atCut (RHof hz) y
+      (((epbsSystem epH VH).trace (RHof hz)).endCut (c : Time))).node.fg.hmax = x} = {H} := by
+    ext x
+    simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff]
+    constructor
+    · rintro ⟨y, -, hy⟩
+      rw [hc', atCut_cutH h hc, loc_fg] at hy
+      rw [← hy]; exact hH y
+    · rintro rfl
+      refine ⟨0, honest_H 0 _, ?_⟩
+      rw [hc', atCut_cutH h hc, loc_fg]
+      exact hH 0
+  rw [hset, csSup_singleton]
+
+/-- `DrainedAt` at a GST `g` whose reset cut is the end of time `c`. -/
+theorem drainedAt_of_g (h : HKOkOf hz) (he : EndOkOf hz) (hl : LogFacts hz) {g : Time}
+    {c : Nat} (hcut : resetCut (RHof hz) g = (c : Time)) (hc : c < hz + 1) {H : Nat}
+    (hH : ∀ v : VH, (worldH c v).S.fg.hmax = H) {a : Time} (hr : ResetFacts hz (H + 1) a)
+    {u : Nat} {z : Time}
+    (hsnap : ∃ k < (esOf hz).length, (c : Time) < evtTime (RHof hz) k ∧ evtTime (RHof hz) k ≤ z)
+    (haz : a ≤ z) (hu1 : g ≤ 4 * (RHof hz).1.ΔAC * u - (RHof hz).1.ΔAC)
+    (hdrain : drainTime epH (RHof hz) a ≤ u) (hzh : z ≤ hz) :
+    DrainedAt epH (RHof hz) g a u z := by
+  have hreset : IsReset (RHof hz) g a := by
+    rw [IsReset, resetHeight_eq_of h he hcut hc hH]
+    obtain ⟨y, k, att, hs, hh, ht⟩ := hr.first
+    exact ⟨⟨y, k, att, honest_H _ _, hs, hh, ht⟩,
+      fun y k att _ hs hh => hr.least y k att hs hh⟩
+  refine ⟨by decide, hu1, healthy_Hg h g, ⟨netService_of_g h hl g z, hreset, haz,
+    ?_, catchRun_of h hl g _ (by change (0 : Time) ≤ 2 * 1; decide),
+    fun y k _ hk => absurd hk (hl.noRestart y k)⟩,
+    hdrain, hzh⟩
+  rw [hcut]; exact hsnap
+
 end Consensus.EpbsGoldilocks.Healthy
 
 end
