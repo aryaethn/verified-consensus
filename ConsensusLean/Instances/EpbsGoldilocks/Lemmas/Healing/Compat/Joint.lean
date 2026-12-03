@@ -15,6 +15,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Fast locks are carried, jointly with the FG viability of their lines
 
@@ -125,8 +126,8 @@ def RelayedHeads (r : (epbsSystem ep V).Run) (s : Nat) (y : V) (k : Nat) : Prop 
 /-- **Named input: head relay** (the head half of the relay timing, from `NetService.message`
 and the head pool's stamps). At the cut of an honest ballot's emission, its signer's node holds
 the honest ballots of the previous slot as `RelayedHeads` says, for ballots emitted by `z`, the
-end of the synchrony that `NetService` grants (stock bounds the votes by `b`,
-`tr.time i ≤ b`, Goldilocks/Lemmas/Growing/Healing/Clean/FastVotes.lean:43). The restart premise of the
+end of the synchrony that `NetService` grants (stock bounds the votes by `b`, `tr.time i ≤ b`,
+Goldilocks/Lemmas/Growing/Healing/Clean/FastVotes.lean:43). The restart premise of the
 relay row (no restart of the voter after `ts` of the ballot's slot) holds at a cast, which needs
 the voter joined. -/
 def HeadRelay (r : (epbsSystem ep V).Run) (z : Time) : Prop :=
