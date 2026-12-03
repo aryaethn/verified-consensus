@@ -11,7 +11,7 @@ import ConsensusLean.Lemmas.Model.SysLog
 
 /-! # ePBS state invariants through local actions and run cuts -/
 
-set_option linter.style.longFile 3500
+set_option linter.style.longFile 3600
 
 public section
 
@@ -558,7 +558,8 @@ theorem blockCorrespondence_iff {L : Local ep p} : BlockCorrespondence L ↔
 
 /-- The erased frame of a node with a block correspondence contains its root. -/
 theorem BlockCorrespondence.F_mem {L : Local ep p} (h : BlockCorrespondence L) :
-    (eraseFrame (Goldilocks.Node.frame L.node)).F ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree :=
+    (eraseFrame (Goldilocks.Node.frame L.node)).F ∈
+      (eraseFrame (Goldilocks.Node.frame L.node)).tree :=
   ⟨L.node.fg.F, ⟨h.2.2.2, .refl⟩, rfl⟩
 
 theorem BlockCorrespondence.erase {L : Local ep p} (h : BlockCorrespondence L) :
