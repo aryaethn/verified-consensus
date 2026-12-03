@@ -26,6 +26,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Batch
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Correct
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Economics
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Compose.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.ConfirmedFullAncestorsAvailable.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Adequate

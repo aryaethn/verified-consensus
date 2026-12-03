@@ -59,6 +59,54 @@ def FinalAccountable : Prop :=
   ∀ g, S.schema.output .final = some g →
     S.Holds (fun _ => True) (fun r => S.AccountablySafe r (epbsContract ep).params.α g 0)
 
+/-- Every provided output is live after healing under the progress schedule for that output. -/
+def HealthyLive : Prop :=
+  let S := system ep V
+  let X := progress ep V
+  let K := epbsContract ep
+  ∀ cap g, S.schema.output cap = some g → ∀ i gst, S.Holds
+    (fun r => S.Healthy X.toExternal K gst r ∧
+      S.prog X K cap i (S.ready K gst r) (S.pt r).horizon r)
+    (fun r => (S.trace r).TxLive (S.cDur K r) g (S.heal K cap i gst r) (S.lat K cap i r))
+
+/-- Sleepy readers of available and stable agree and do not roll back from time zero. -/
+def SleepySafe : Prop :=
+  let S := system ep V
+  let X := progress ep V
+  let K := epbsContract ep
+  ∀ cap g, (cap = .available ∨ cap = .stable) → S.schema.output cap = some g →
+    S.Holds (S.Sleepy X.toExternal K) (fun r => (S.trace r).ReadySafe (S.cDur K r) g 0)
+
+/-- Whole-run progress under Sleepy gives transaction liveness from zero. -/
+def SleepyLive : Prop :=
+  let S := system ep V
+  let X := progress ep V
+  let K := epbsContract ep
+  ∀ cap g, (cap = .available ∨ cap = .stable) → S.schema.output cap = some g →
+    ∀ i, S.Holds (fun r => S.Sleepy X.toExternal K r ∧ S.prog X K cap i 0 (S.pt r).horizon r)
+      (fun r => (S.trace r).TxLive (S.cDur K r) g 0 (S.lat K cap i r))
+
+/-- Progress only from ready to heal suffices for ready-reader safety from heal on. -/
+def HealedSafe : Prop :=
+  let S := system ep V
+  let X := progress ep V
+  let K := epbsContract ep
+  ∀ cap g, (cap = .available ∨ cap = .stable) → S.schema.output cap = some g →
+    ∀ i gst, S.Holds
+      (fun r => S.Healthy X.toExternal K gst r ∧
+        S.prog X K cap i (S.ready K gst r) (S.heal K cap i gst r) r)
+      (fun r => (S.trace r).ReadySafe (S.cDur K r) g (S.heal K cap i gst r))
+
+/-- Every ready reader after recovery preserves the ready source's stable read at `T`. -/
+def Persists : Prop :=
+  let S := system ep V
+  let X := progress ep V
+  let K := epbsContract ep
+  ∀ g, S.schema.output .stable = some g → ∀ T b₀ b₁,
+    S.Holds (S.Outage X.toExternal K T b₀ b₁) (fun r =>
+      (S.trace r).ProtectedReadyFrom (S.cDur K r) g
+        (resilienceTarget S.schema g) T (S.recoveryAt K b₁ r))
+
 /-- Every environment admits external data. Coverage at every GST supplies a valid,
 excuse-free *restricted* witness preserving the point, progress and selection. Prefix
 closure supplies another valid restricted witness with the stipulated prefix data. -/
