@@ -34,12 +34,14 @@ inductive RefinedHead (Φ : Frame n) (anchor : Node) (slot : Nat)
     (heads : Declaration n Node) (ptc : Beacon n → PtcCount n) (votes : Declaration n Node)
     (domain : Node → Prop) (held : Envelope n → Prop) : Beacon n → Status → Node → Prop where
   | stop {B initial status} : B ∈ Φ.tree →
-      (initial = .pending → status = chooseStatus Φ anchor slot B heads (ptc B) domain held id votes) →
+      (initial = .pending →
+        status = chooseStatus Φ anchor slot B heads (ptc B) domain held id votes) →
       (initial ≠ .pending → status = initial) →
       (∀ C, ¬ Followable Φ slot votes domain B status C) →
       RefinedHead Φ anchor slot heads ptc votes domain held B initial ⟨B.root, status⟩
   | descend {B C initial status tip} : B ∈ Φ.tree →
-      (initial = .pending → status = chooseStatus Φ anchor slot B heads (ptc B) domain held id votes) →
+      (initial = .pending →
+        status = chooseStatus Φ anchor slot B heads (ptc B) domain held id votes) →
       (initial ≠ .pending → status = initial) →
       Followable Φ slot votes domain B status C →
       (∀ D, Followable Φ slot votes domain B status D →
@@ -89,7 +91,8 @@ private theorem headWalk_refined {Φ : Frame n} (hΦ : FrameOK Φ) (a : Node) (s
     omega
   | succ k ih =>
     let status := if i = .pending then chooseStatus Φ a s B H (P B) dom held id V else i
-    have hp (hi : i = .pending) : status = chooseStatus Φ a s B H (P B) dom held id V := ite_eq_left hi
+    have hp (hi : i = .pending) : status = chooseStatus Φ a s B H (P B) dom held id V :=
+      ite_eq_left hi
     have hn (hi : i ≠ .pending) : status = i := ite_eq_right hi
     unfold headWalk
     change (RefinedHead Φ a s H P V dom held B i
@@ -291,7 +294,8 @@ private theorem tryHead_ok (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : 
         congrArg (fun es => fun p : Envelope sp.n => ∃ t, (p, t) ∈ es) henv
       have hobs : U.observations = A.observations :=
         (congrArg (fun r : State sp.n × Node × DutyHead sp.n _ _ => r.1.observations) hw).symm
-      have hcount : AC.splitCount sp U Φ (sp.slot t) false = AC.splitCount sp A Φ (sp.slot t) false :=
+      have hcount :
+          AC.splitCount sp U Φ (sp.slot t) false = AC.splitCount sp A Φ (sp.slot t) false :=
         (congrArg (fun r : State sp.n × Node × DutyHead sp.n _ _ =>
           AC.splitCount sp r.1 Φ (sp.slot t) false) hw).symm
       unfold AC.walk at hq

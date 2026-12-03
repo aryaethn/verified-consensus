@@ -158,8 +158,8 @@ theorem proposal_full_in_domain (sp : Goldilocks.AC.ACParams) (A : State sp.n)
       · rename_i hn; exact (hn ⟨B,hB.1,hbr⟩).elim
     rw [node_eq (x := ⟨(AC.beacon sp Φ a).root,.full⟩) (y := a) hbr' hs.symm]
     exact hr ⟨B,hB,hbr,hrest⟩
-  let x := headWalk Φ a (sp.slot t) V (AC.splitCount sp A Φ (sp.slot t) true) V dom A.holds id Φ.tree.ncard
-    (AC.beacon sp Φ a) a.status
+  let x := headWalk Φ a (sp.slot t) V (AC.splitCount sp A Φ (sp.slot t) true) V dom A.holds id
+    Φ.tree.ncard (AC.beacon sp Φ a) a.status
   have eq : (AC.walk sp A Φ t true).2.1 = x := by
     simp only [AC.walk, V, a, x, dom, Bool.false_eq_true, true_or, ite_true, ite_false]
   rw [eq] at h ⊢
