@@ -245,6 +245,7 @@ structure NodeLift (Q : Local ep p → Prop) : Prop where
       pending := []
       inbox := []
       outbox := []
+      atTick := false
       node := (Goldilocks.Node.restart k L.node t).1 }
 
 private theorem proposal_ac (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
@@ -386,11 +387,12 @@ private theorem invProcess {L : Local ep p} (h : Inv Q L) (o : Object p.n)
 
 private theorem invRecordOwn {L : Local ep p} (h : Inv Q L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Inv Q (Family.recordOwn L o ds) := by
-  have hu := invRetry H
-    (Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)).pending.length
+  let v := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
+  have hu := invRetry H (if L.atTick then 0 else v.pending.length)
     (invRelease H (invIngest H (invNote H h [o] ds) o ds))
   unfold Family.recordOwn
   dsimp only
+  generalize Family.retry (if L.atTick then 0 else v.pending.length) v = U at hu ⊢
   split
   · split
     · exact invRetry H _ (invMessage H hu _ (Or.inr ⟨_, rfl⟩))
@@ -401,6 +403,7 @@ private theorem invAct {L : Local ep p} (h : Inv Q L) (d : Duty) :
     Inv Q (Family.act L d).1 := by
   classical
   cases d with
+  | retry => exact invRetry H _ h
   | receive t =>
     have h' : Inv Q {L with time := t, inbox := []} := invFrame H h rfl rfl
     have hf : Inv Q (L.inbox.foldl (fun u (e : Object p.n × List (Item p.n × Nat)) =>
