@@ -9,7 +9,7 @@ public section
 The invariants of every chain state that a chain reaches (G0.2 (a), (d), (e) and
 `Q_target ⊆ Q_prog`), by induction over the chain with one block at a time; then the facts
 about one accepted block: the height step and entry constancy (G0.2 (b), (h), (i)), gated
-consumption (G0.7 (c)) and retention (G0.9 (a)). -/
+consumption (G0.7 (c)) and retention (G0.9). -/
 
 namespace Consensus.Goldilocks.FG
 
@@ -168,7 +168,7 @@ theorem gated_consumption : GatedConsumption gp := by
     exact ⟨hb, List.mem_of_getLast? (h₁.getLast hlt), hlt,
       hT (ht.trans (Finset.card_le_card h₁.target_subset))⟩
 
-/-- **G0.9 (a).** -/
+/-- **G0.9.** -/
 theorem retention : Retention gp := by
   intro c σ σ' B hc h _ hh hlt
   have hG := gp.good hc

@@ -74,7 +74,7 @@ def FinalityBeforeGate : Prop :=
     (gp.finalizePrune σ).hF = σ.hj ∧ (gp.finalizePrune σ).F = σ.J ∧
     (gp.q ≤ σ.target.card → gp.justifies (gp.finalizePrune σ))
 
-/-- **G0.9 (a), retention.** While a height whose previous height is justified stays current and its
+/-- **G0.9, retention.** While a height whose previous height is justified stays current and its
 predecessor is not finalized, the predecessor stays pending. -/
 def Retention : Prop :=
   ∀ (c : List (FGBlock gp.n)) (σ σ' : ChainState gp.n) (B : FGBlock gp.n),

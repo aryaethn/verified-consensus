@@ -89,7 +89,7 @@ Compose/AnyAC; G0.6 is now C0.3: Compose/AnyAC; G1.5: Simulation).
 | G0.2 | CLAIMS G0.2 (b), (h), (i) | height step, entry constancy | `M₁` | `Consensus.Goldilocks.FG.HeightStep` |
 | G0.7 | CLAIMS G0.7 (c) | gated consumption (I7 restated) | `M₁` | `Consensus.Goldilocks.FG.GatedConsumption` |
 | G0.8 | CLAIMS G0.8 | finality before the gate | `M₁` | `Consensus.Goldilocks.FG.FinalityBeforeGate` |
-| G0.9 | CLAIMS G0.9 (a) | retention | `M₁` | `Consensus.Goldilocks.FG.Retention` |
+| G0.9 | CLAIMS G0.9 | retention | `M₁` | `Consensus.Goldilocks.FG.Retention` |
 | G0.10 | CLAIMS G0.10 | aggregation at an entry whose previous height is justified | `M₁` | `Consensus.Goldilocks.FG.Aggregation` |
 | G0.5 | CLAIMS G0.5 | client safety | `M₁` | `Consensus.Goldilocks.FG.ClientSafety` |
 | G1.3 | CLAIMS G1.3 (G1.2 is its proof's core lemma) | accountable safety, chain level | `M₁` | `Consensus.Goldilocks.FG.AccountableSafety` |
