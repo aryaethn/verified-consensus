@@ -4,6 +4,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 
@@ -328,9 +329,8 @@ private def CallTopEvent (r : (epbsSystem ep V).Run) (i p : Nat) (T : Node) : Pr
   ∀ x k q U, Earlier k q i p → r.2.point.HonestAt x (evtTime r k) →
     ConfirmedEvent r x k q U → RunExtends r U T
 
-/-- ServiceR supplies a sample at the destination cut using either the original
-deadline or the envelope-relative deadline. Strict comparison with the destination
-clock is enough to order the actual cuts, even with equal-time events. -/
+/-- Move the availability point forward to cover a late envelope, then retain the
+sample supplied by the common service lemma to the destination cut. -/
 private theorem sample_at_cut_of_service {avail : PayloadId → Time → Prop} (hR : ServiceR r avail)
     (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat} (hj : j ≤ r.2.events.length)
     {B : Beacon (Fintype.card V)} {P : Envelope (Fintype.card V)} {e₀ t w : Time}
@@ -342,28 +342,26 @@ private theorem sample_at_cut_of_service {avail : PayloadId → Time → Prop} (
     (haw : ∀ d, w ≤ d → d ≤ r.2.cutTime j → r.2.point.AwakeOnClosed y w d) :
     ∃ receipt < max (max t w) e₀ + r.1.ΔAC,
       (payloadId B, receipt) ∈ Reads.samples (Reads.atCut r y j).node.ac := by
-  let d := if e₀ < max t w + r.1.ΔAC then max t w + r.1.ΔAC else e₀ + r.1.ΔAC
-  have hdb : d ≤ max (max t w) e₀ + r.1.ΔAC := by
-    dsimp only [d]
-    split
-    · exact add_le_add_left (le_max_left (max t w) e₀) r.1.ΔAC
-    · exact add_le_add_left (le_max_right (max t w) e₀) r.1.ΔAC
-  have hΔ : (0 : Int) ≤ r.1.ΔAC := le_of_lt r.1.ΔAC_pos
-  have hwd : w ≤ d := by
-    dsimp only [d]
-    split
-    · exact (le_max_right t w).trans (le_add_of_nonneg_right hΔ)
-    · rename_i h
-      exact (le_max_right t w).trans ((le_add_of_nonneg_right hΔ).trans
-        ((le_of_not_gt h).trans (le_add_of_nonneg_right hΔ)))
-  have hdt := hdb.trans hd
+  let a := max (max t w) e₀
+  have hwa : w ≤ a := (le_max_right t w).trans (le_max_left ..)
+  have hea : e₀ ≤ a := le_max_right ..
+  have hta : t ≤ a := (le_max_left t w).trans (le_max_left ..)
+  have hΔ : (0 : Int) < r.1.ΔAC := r.1.ΔAC_pos
+  have hwd : w ≤ a + r.1.ΔAC := hwa.trans (le_add_of_nonneg_right hΔ.le)
+  have hfirst : e₀ ≤ a + r.1.ΔAC - 1 := by
+    change (_ : Int) ≤ _ at hea ⊢
+    omega
   have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
-  obtain ⟨i, hi, _, hit, _, receipt, hri, hr⟩ := hR.2.2 B P e₀ t y w hbind ha hw he hmin
-    (hdt.trans (laws.cutTime_le_horizon j hj)) (hh d hwd hdt) (haw d hwd hdt)
+  have hH := hd.trans (laws.cutTime_le_horizon j hj)
+  have haa := hR.2.1 _ _ _ ha hta ((le_add_of_nonneg_right hΔ.le).trans hH)
+  have hsample := sample_before_of_service hR hbind haa hw he hmin
+  rw [max_eq_left hwa] at hsample
+  obtain ⟨i, hi, _, hit, _, receipt, hri, hr⟩ :=
+    hsample hfirst hH (hh _ hwd hd) (haw _ hwd hd)
   have hij : i ≤ j := by
     by_contra! hji
-    exact (not_lt_of_ge (laws.cutTime_mono j i hji.le hi)) (hit.trans_le hdt)
-  exact ⟨receipt, (hri.trans_lt hit).trans_le hdb, samples_mono r.2 y hij hr⟩
+    exact (not_lt_of_ge (laws.cutTime_mono j i hji.le hi)) (hit.trans_le hd)
+  exact ⟨receipt, hri.trans_lt hit, samples_mono r.2 y hij hr⟩
 
 /-- Fresh-PTC and older-viable-parent receipt budgets, measured from the preceding
 slot start. In either case the reader has the sample before the next slot starts.
