@@ -68,6 +68,9 @@ theorem Rooted.optimistic_eq (hc : Rooted c F) (A : State sp.n) (t : Time) :
 
 /-! ## Views -/
 
+instance {n : Nat} (pool : Pool n Node) (v : HeadVote n) : Decidable (pool.counts v) := by
+  unfold Pool.counts; infer_instance
+
 /-- `AC.views`, computable. -/
 def viewsC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp.n)) (t : Time) (proposer : Bool) :
     Declaration sp.n Node × PtcDeclaration sp.n :=
@@ -78,7 +81,7 @@ def viewsC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp.n)) (t : Time) 
     let p := ptcViewC A c (s-1) cut
     let ds := (A.blocks.map Prod.fst).filter fun B => B ∈ c ∧ B.slot = s
     if proposer then (h,p) else
-      (mergeC h (s-1) (ds.map fun B => (A.declarations B.root).1) (fun _ => True)
+      (mergeC h (s-1) (ds.map fun B => (A.declarations B.root).1) A.heads.counts
         (fun v => headStampC A c v < ⊤),
         mergeC p (s-1) (ds.map fun B => (A.declarations B.root).2) (fun _ => True)
           (fun v => ptcStampC A c v < ⊤))

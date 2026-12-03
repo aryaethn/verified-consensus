@@ -42,6 +42,13 @@ def readyAt (A : State sp.n) (c : List (Beacon sp.n)) (deadline : Time) (x : Nod
 instance (A : State sp.n) (deadline : Time) (x : Node) : Decidable (readyAt A c deadline x) := by
   unfold readyAt; infer_instance
 
+def declReadyC (A : State sp.n) (c : List (Beacon sp.n)) (s : Nat) : Prop :=
+  ∀ B ∈ A.blocks.map Prod.fst, B ∈ c → B.slot = s →
+    ∀ v ∈ (A.declarations B.root).1.held, A.heads.counts v
+
+instance (A : State sp.n) (s : Nat) : Decidable (declReadyC A c s) := by
+  unfold declReadyC; infer_instance
+
 open Classical in
 /-- `AC.tryHead`, computable. -/
 noncomputable def tryHeadC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp.n))
@@ -52,7 +59,8 @@ noncomputable def tryHeadC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp
   if ¬AC.joined sp A t ∨ A.voted = s ∨ deadline < t then (A,[]) else
   let (U,H,d) := walkC sp A c F hr t false
   let B := d.head
-  if t < deadline ∧ (s = 0 ∨ B.slot ≠ s ∨ ¬readyAt A c deadline H) then (A,[]) else
+  if t < deadline ∧ (s = 0 ∨ B.slot ≠ s ∨ ¬readyAt A c deadline H ∨ ¬declReadyC A c s) then
+    (A,[]) else
   let U := {U with voted := s}
   if ¬A.mayHead s then (U,[]) else
   let x := if readyAt A c deadline H then H else
@@ -76,7 +84,9 @@ theorem Rooted.tryHead_eq (hc : Rooted c F) (A : State sp.n) (t : Time) (self : 
     intro x
     simp only [mem_tree, hc.chain.extends_iff, sampledBy_iff, readyAt]
   dsimp only
-  simp only [hready]
+  have hdr : AC.declarationsReady sp A (chainFrame c F hr) (sp.slot t) ↔
+      declReadyC A c (sp.slot t) := by simp only [AC.declarationsReady, mem_tree, declReadyC]
+  simp only [hready, hdr]
   rw [hc.chain.deepest_eq (p := fun x => Extends (chainFrame c F hr)
       ⟨(chainFrame c F hr).F.root, .pending⟩ x ∧
       Extends (chainFrame c F hr) x (walkC sp A c F hr t false).2.1 ∧

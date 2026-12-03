@@ -40,9 +40,9 @@ theorem backed_iff (parts : List Obj) (m : Message N) : Family.backed parts m �
   Iff.rfl
 
 /-- The declaration a proposal of slot `s` carries, screened against its carried parts. -/
-def screenC {α : Type} [DecidableEq α] (parts : List Obj) (s : Nat) (msg : Ballot N α → Message N)
+def screenC {α : Type} [DecidableEq α] (s : Nat) (keep : Ballot N α → Prop) [DecidablePred keep]
     (d : Declaration N α) : Declaration N α :=
-  let held := d.held.filter fun v => v.slot + 1 = s ∧ backedC parts (msg v)
+  let held := d.held.filter fun v => v.slot + 1 = s ∧ keep v
   ⟨held, d.support ∩ held⟩
 
 /-- The AC state after `on_block` of `B` at the current time, on the new chain frame. -/
@@ -57,10 +57,11 @@ noncomputable def acBlock (S : Sym) (A : State spH.n) (B : Blk) (c : List Blk) (
 open Classical in
 /-- The node after recording a new item and its screened declarations, as the spec writes it. -/
 noncomputable def S1 (S : Sym) (o : Obj) (i : Wire.Item N) (s d : Nat) (k : Fin N) : Sym :=
-  let screened {α : Type} (msg : Ballot N α → Message N) (dd : Declaration N α) :=
-    let held := dd.held.filter fun v => v.slot+1 = s ∧ Family.backed o.parts (msg v)
+  let screened {α : Type} (keep : Ballot N α → Prop) (dd : Declaration N α) :=
+    let held := dd.held.filter fun v => v.slot+1 = s ∧ keep v
     (⟨held, dd.support ∩ held⟩ : Declaration N α)
-  let decl := (screened .head i.header.heads, screened .ptc i.header.payloads)
+  let decl := (screened (fun _ => True) i.header.heads,
+    screened (fun v => Family.backed o.parts (.ptc v)) i.header.payloads)
   { seeS S o with
     ac := { S.ac with
       declarations := Function.update S.ac.declarations (i.beacon 0 d k).root decl } }
@@ -74,7 +75,8 @@ noncomputable def certsK (o : Obj) (i : Wire.Item N) (root : Nat) :
 
 /-- `S1`, computable. -/
 noncomputable def S1C (S : Sym) (o : Obj) (i : Wire.Item N) (s d : Nat) (k : Fin N) : Sym :=
-  let decl := (screenC o.parts s .head i.header.heads, screenC o.parts s .ptc i.header.payloads)
+  let decl := (screenC s (fun _ => True) i.header.heads,
+    screenC s (fun v => backedC o.parts (.ptc v)) i.header.payloads)
   { seeS S o with
     ac := { S.ac with
       declarations := Function.update S.ac.declarations (i.beacon 0 d k).root decl } }
