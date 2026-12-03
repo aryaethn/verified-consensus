@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Chain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Chain
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Trace
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Cuts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
