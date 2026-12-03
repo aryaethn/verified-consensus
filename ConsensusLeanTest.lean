@@ -5,6 +5,7 @@ public import ConsensusLeanTest.EpbsGoldilocks.AgreeRejection
 public import ConsensusLeanTest.EpbsGoldilocks.CarrierSettlement
 public import ConsensusLeanTest.EpbsGoldilocks.FGCadence
 public import ConsensusLeanTest.EpbsGoldilocks.FiniteModel
+public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.FGWithhold
 public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.StaleLock
 public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.StatusSplit
 public import ConsensusLeanTest.EpbsGoldilocks.G4bRejection.Beacon
