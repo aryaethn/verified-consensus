@@ -31,6 +31,16 @@ namespace Consensus.EpbsGoldilocks.Test
 
 open Finset
 
+/-- A second received root suppresses both the FULL waiver and waiting for HEAD names,
+even without any assumption that the second block appears in the admitted frame. -/
+theorem received_pair_cancels_binding (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+    (Φ : Frame sp.n) (s r u : Nat) (hr : (s,r) ∈ A.proposalReceipts)
+    (hu : (s,u) ∈ A.proposalReceipts) (hne : r ≠ u) :
+    (∀ B, ¬ AC.fullBound sp A Φ s B) ∧ AC.declarationsReady sp A Φ s := by
+  have no (C) : ¬ AC.uniqueProposal sp A Φ s C := fun h =>
+    hne ((h.2.2 r hr).trans (h.2.2 u hu).symm)
+  exact ⟨fun _ ⟨C,h,_⟩ => no C h, fun B _ h => (no B h).elim⟩
+
 /-- A late pair admits a different declared HEAD name to the view, not the pair itself. -/
 theorem head_pair_counts_unsigned_name {n : Nat} (k : Fin n) (s : Nat) (t : Time) :
     let a : HeadVote n := ⟨k,s,⟨1,.pending⟩⟩
@@ -332,7 +342,7 @@ theorem late_sample_excludes_fresh_full (sp : Goldilocks.AC.ACParams) (A : State
     intro h
     have hr : AC.freshFullReady sp A Φ (sp.slot t) ⟨B.root,.full⟩ := by
       simpa only [Bool.false_eq_true, false_or] using h.2.2
-    rcases hr B hb hs rfl with ⟨C,hC,hslot,hbind⟩ | ⟨_,_,_,_,_,o,ho,hid,hcut⟩
+    rcases hr B hb hs rfl with ⟨C,⟨hC,hslot,_⟩,hbind⟩ | ⟨_,_,_,_,_,o,ho,hid,hcut⟩
     · exact empty C hC hslot hbind
     · exact (not_lt_of_ge (late o ho hid)) hcut
   simp [chooseStatus, ← hs, no]

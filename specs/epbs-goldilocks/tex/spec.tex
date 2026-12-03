@@ -26,13 +26,16 @@ requires a sample strictly before the HEAD deadline; at timeout retreat before
 an unresolved FULL ancestor. An observation at the deadline may still serve PTC.
 Before $t_s+\Delta$, prepare only if $s>0$, the unlocked walk selects a slot-$s$ beacon,
 every inherited FULL on its path meets the sampling requirement above, and every HEAD name
-declared by every admitted slot-$s$ proposal can be counted. At the deadline omit names
+of the unique admitted slot-$s$ proposal can be counted. Uniqueness is tested on receipt:
+two distinct contents signed by the slot's proposer disable both declaration merging and
+waiting, even if a missing dependency keeps the second proposal pending. Repeated copies
+of the same signed content do not disable either. At the deadline omit names
 that still cannot be counted. Missing target dependencies withhold support, not participation.
 In the frozen voter domain a FULL step needs both the block and
 the envelope before the freeze, unless bound by a current proposal.
 For the immediately preceding slot's block, the voter's own matching sample must
 also arrive strictly before the freeze. All three cuts still apply when the voter
-falls back to the full tree. An admitted current proposal binding that block FULL
+falls back to the full tree. Only a unique admitted current proposal binding that block FULL
 waives these cuts; an EMPTY binding does not. This changes neither HEAD support
 resolution nor the unrestricted proposer and PTC scratch walks.
 At $t_s+2\Delta$, after updating confirmation for $s-1$, a joined PTC member

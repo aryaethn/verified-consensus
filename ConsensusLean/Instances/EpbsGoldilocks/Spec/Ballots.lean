@@ -64,6 +64,21 @@ structure Declaration (n : Nat) (α : Type) where
 abbrev PtcPool (n : Nat) := Pool n Sample
 abbrev PtcDeclaration (n : Nat) := Declaration n Sample
 
+/-- A seat contributes to at most one side of this exact split. `none` is abstention.
+The proposer uses its whole batch; a voter discounts late ballots only on the side
+opposite the unique proposal's binding (or late YES by default). -/
+def ptcSeat (pool : PtcPool n) (slot : Nat) (yes : Sample) (k : Fin n) (cut : Time)
+    (proposer fullBound : Bool) : Option Bool :=
+  let own := pool.filter fun e => e.1.slot == slot && e.1.signer == k
+  let liveYes := own.any fun e => e.1.target == yes
+  let liveNo := own.any fun e => e.1.target != yes
+  let pair := (own.map Prod.fst).eraseDups.length > 1
+  if proposer then
+    if own.isEmpty then none else some (liveYes && !liveNo)
+  else if fullBound then
+    if liveYes ∨ pair then some true else if own.any (·.2 < cut) then some false else none
+  else if liveNo ∨ pair then some false else if own.any (·.2 < cut) then some true else none
+
 open Classical in
 noncomputable def Pool.read (pool : Pool n α) (slot : Nat) (cut : Goldilocks.AC.ETime)
     (resolved : Ballot n α → Goldilocks.AC.ETime) : Declaration n α :=

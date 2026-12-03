@@ -54,6 +54,8 @@ structure State (n : Nat) where
   heads : Pool n Node := []
   ptc : PtcPool n := []
   blocks : List (Beacon n × Time) := []
+  /-- Signed slot and content root, recorded before dependency checks. -/
+  proposalReceipts : List (Nat × Nat) := []
   envelopes : List (Envelope n × Time) := []
   observations : List (SampleObs × Time) := []
   locks : List Lock := []
@@ -158,9 +160,16 @@ noncomputable def unlock (V : Declaration sp.n Node) (batch := sp.slot t - 1) : 
     {l with target := dest.getD ⟨Φ.F.root,.pending⟩} else l
   exact {A with locks}
 
-/-- Early HEAD waits for every admitted current proposal's HEAD names, even off the walk. -/
+/-- Admission supplies the candidate; even a pending second signed content cancels it. -/
+def uniqueProposal (s : Nat) (C : Beacon sp.n) : Prop :=
+  C ∈ Φ.tree ∧ C.slot = s ∧ ∀ r, (s,r) ∈ A.proposalReceipts → r = C.root
+
+def fullBound (s : Nat) (B : Beacon sp.n) : Prop :=
+  ∃ C, uniqueProposal sp A Φ s C ∧ ChildBinds B C .full
+
+/-- Early HEAD waits for names from the unique current proposal, even off the walk. -/
 def declarationsReady (s : Nat) : Prop :=
-  ∀ B ∈ A.blocks.map Prod.fst, B ∈ Φ.tree → B.slot = s →
+  ∀ B ∈ A.blocks.map Prod.fst, uniqueProposal sp A Φ s B →
     ∀ v ∈ (A.declarations B.root).1.held, A.heads.counts v
 
 /-- The voter checks HEAD names against its live pool without merging undeclared late votes. -/
@@ -171,7 +180,7 @@ noncomputable def views (proposer : Bool) : Declaration sp.n Node × PtcDeclarat
     let cut := if proposer then ⊤ else ETime.of (Goldilocks.AC.freeze sp s)
     let h := A.headView Φ (s-1) cut
     let p := A.ptcView Φ (s-1) cut
-    let ds := (A.blocks.map Prod.fst).filter fun B => B ∈ Φ.tree ∧ B.slot = s
+    let ds := (A.blocks.map Prod.fst).filter fun B => uniqueProposal sp A Φ s B
     if proposer then exact (h,p) else
       exact (h.merge (s-1) (ds.map fun B => (A.declarations B.root).1) A.heads.counts
         (fun v => A.headStamp Φ v < ⊤),
@@ -182,7 +191,7 @@ noncomputable def views (proposer : Bool) : Declaration sp.n Node × PtcDeclarat
 unless a current proposal already binds that edge. Independent of the selected tree. -/
 def freshFullReady (s : Nat) (x : Node) : Prop :=
   ∀ B ∈ Φ.tree, B.slot + 1 = s → x = ⟨B.root,.full⟩ →
-    (∃ C ∈ Φ.tree, C.slot = s ∧ ChildBinds B C .full) ∨
+    fullBound sp A Φ s B ∨
     let cut := Goldilocks.AC.freeze sp s
     (∃ e ∈ A.blocks, e.1 = B ∧ e.2 < cut) ∧ ∃ e ∈ A.envelopes,
       e.1.Binds B id ∧ e.2 < cut ∧ ∃ o ∈ A.observations, o.1 = payloadId B ∧ o.2 < cut

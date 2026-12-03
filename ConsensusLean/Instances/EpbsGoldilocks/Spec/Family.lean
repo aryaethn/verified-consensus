@@ -254,11 +254,24 @@ noncomputable def retry : Nat → Local ep p → Local ep p
     | none => L
     | some e => retry k (release (ingest {L with pending := L.pending.erase e} e.1 e.2))
 
+open Classical in
+/-- Note the authenticated item content before processing any part can trigger a vote.
+The engine supplies the item's digest and checks eligibility for the signed role. -/
+noncomputable def noteProposals (L : Local ep p) (objects : List (Object p.n))
+    (ds : List (Item p.n × Nat)) : Local ep p :=
+  let receipts := objects.foldl (fun acc o => match o.auth, o.msg with
+    | .signed _ (.proposer s), .item i =>
+      match ds.lookup i with
+      | some d => if i.slot = s then acc.insert (s,taggedRoot ep.genesisRoot d) else acc
+      | none => acc
+    | _,_ => acc) L.node.ac.proposalReceipts
+  {L with node := {L.node with ac := {L.node.ac with proposalReceipts := receipts}}}
+
 noncomputable def process (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Local ep p :=
   o.parts.reverse.foldl (fun u x =>
     let v := release (ingest u x ds)
-    retry v.pending.length v) L
+    retry v.pending.length v) (noteProposals L o.parts ds)
 
 open Classical in
 /-- Only the sender observes its own data at actual authenticated release. This is a local
@@ -266,7 +279,7 @@ observation, not a second broadcast or a completion at a remote reader. The send
 the released object itself: its carried parts authenticate and back it, but are not processed
 again (incoming objects go through `process`). -/
 noncomputable def recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :=
-  let U := let v := release (ingest L o ds); retry v.pending.length v
+  let U := let v := release (ingest (noteProposals L [o] ds) o ds); retry v.pending.length v
   match o.msg with
   | .data (.ac (.envelope e)) =>
     if e.signer = L.key ∧ authentic o (.envelope e) ∧
