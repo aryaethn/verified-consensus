@@ -58,7 +58,7 @@ theorem tryHead_status (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin
   obtain ⟨-, hk⟩ := present_pending hp
   exact hs (beq_iff_eq.1 hk)
 
-private theorem beacon_of_root {Φ : Frame sp.n} {B : Beacon sp.n} {x : Node}
+theorem beacon_of_root {Φ : Frame sp.n} {B : Beacon sp.n} {x : Node}
     (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hB : B ∈ Φ.tree) (hx : B.root = x.root) :
     AC.beacon sp Φ x = B := by
   classical
@@ -205,7 +205,7 @@ theorem tryHead_early_target (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self
   rename_i hgate
   have hwins := not_or.mp (not_or.mp (not_and.mp hgate hEarly)).2
   have hs : B.slot = sp.slot t := hdb ▸ Classical.not_not.mp hwins.1
-  rw [ite_eq_left (Classical.not_not.mp (not_or.mp hwins.2).1)] at he
+  rw [ite_eq_left (Classical.not_not.mp hwins.2)] at he
   split at he
   · cases he
   rw [List.mem_singleton] at he
@@ -1005,7 +1005,7 @@ private theorem walkInput_views (A : State sp.n) {q : Tally sp.n} {proposer : Bo
   have hq := (List.cons.inj h).1
   exact (congrArg Tally.heads hq).symm
 
-private theorem tally_proposer_support (A : State sp.n) {q : Tally sp.n}
+theorem tally_proposer_support (A : State sp.n) {q : Tally sp.n}
     (h : WalkInput sp q true A) {s : Nat} (hs : sp.slot q.time = s + 1) :
     ∀ v ∈ q.heads.support, ∃ B ∈ q.frame.tree, B.root = v.target.root ∧ B.slot ≤ s := by
   intro v hv
@@ -1289,7 +1289,7 @@ private theorem propose_act_views {E : Env V} {T : Family.Local ep (pubOf E)} {s
     exact ⟨rfl,rfl,rfl,rfl,rfl,hj⟩
   · simp only [hj, not_false_eq_true, ↓reduceIte, List.not_mem_nil] at hm
 
-private theorem slot_at_start (L : Family.Local ep (pubOf r.1)) (s : Nat) :
+theorem slot_at_start (L : Family.Local ep (pubOf r.1)) (s : Nat) :
     (Family.params L).slot (4 * r.1.ΔAC * s) = s := by
   let sp := Family.params L
   have hΔ : 1 ≤ (4 : Int) * r.1.ΔAC := by
@@ -1352,7 +1352,7 @@ private theorem proposal_awake (hv : (epbsSystem ep V).Valid r)
   rw [hslot,hcast] at hj
   exact hau.not_ge (WithBot.coe_le_coe.mp (hL.trans hj))
 
-private theorem proposed_carrier_views {i : Nat} {C : Beacon (Fintype.card V)}
+theorem proposed_carrier_views {i : Nat} {C : Beacon (Fintype.card V)}
     (hC : Proposed ep r i C) (hpos : 0 < C.slot)
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key C.proposer) i)
     (hk : q.kind = .proposer) :

@@ -393,15 +393,17 @@ section Run
 
 variable {V : Type} [Fintype V] [DecidableEq V]
 
-/-- **The lock-slot bound at a cut.** When every tick and delivery of node `v` before cut `i`
-is before the start of slot `c + 1`, the node holds blocks of slot at most `c` and locks of slot
-at most `c` whose refined targets are named by held blocks of slot below `c`. -/
-theorem lockSlot_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r) (v : V)
+/-- The guard hypothesis of `nodeLiftOn_atCut` for the clock bound `4ΔAC(c + 1)`: when every
+tick and delivery of `v` before cut `i` is before the start of slot `c + 1`, so is the node's
+clock just before each of them. -/
+theorem slotGuard_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r) (v : V)
     {i : Nat} (hi : i ≤ r.2.events.length) (c : Nat)
     (hT : ∀ j < i, ∀ e, r.2.events[j]? = some e → e.node = v → e.phase ≠ 0 →
       e.time < 4 * r.1.ΔAC * (c + 1 : Nat)) :
-    AC.LockSlot (sp := params (Reads.atCut r v i)) c (Reads.atCut r v i).node := by
-  refine (nodeLiftOn_atCut r (lockSlot_lift _ c) v i fun j hj e he hn hp => ?_).1
+    ∀ j < i, ∀ e, r.2.events[j]? = some e → e.node = v → e.phase ≠ 0 →
+      e.time < 4 * r.1.ΔAC * (c + 1 : Nat) ∧
+        (Reads.atCut r v j).time < 4 * r.1.ΔAC * (c + 1 : Nat) := by
+  intro j hj e he hn hp
   have hG := hT j hj e he hn hp
   refine ⟨hG, lt_of_le_of_lt ?_ hG⟩
   have hjl : j < r.2.events.length := lt_of_lt_of_le hj hi
@@ -410,16 +412,26 @@ theorem lockSlot_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid
     ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono j (j + 1) (by omega) hjl
   exact (key_time_queuedHeads r hv v hjl.le).2.2.1.trans hle
 
-/-- **The lock-slot bound before the tick at a slot start.** Before node `v`'s tick at the
-start of slot `s + 1`, its held blocks and locks have slot at most `s` and its refined lock targets
-are named by held blocks of slot below `s`: events are ordered restarts, ticks, deliveries at one
-time, and the tick is unique. -/
-theorem lockSlot_before_slotStart (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r)
+/-- **The lock-slot bound at a cut.** When every tick and delivery of node `v` before cut `i`
+is before the start of slot `c + 1`, the node holds blocks of slot at most `c` and locks of slot
+at most `c` whose refined targets are named by held blocks of slot below `c`. -/
+theorem lockSlot_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r) (v : V)
+    {i : Nat} (hi : i ≤ r.2.events.length) (c : Nat)
+    (hT : ∀ j < i, ∀ e, r.2.events[j]? = some e → e.node = v → e.phase ≠ 0 →
+      e.time < 4 * r.1.ΔAC * (c + 1 : Nat)) :
+    AC.LockSlot (sp := params (Reads.atCut r v i)) c (Reads.atCut r v i).node :=
+  (nodeLiftOn_atCut r (lockSlot_lift _ c) v i (slotGuard_atCut r hv v hi c hT)).1
+
+/-- Before node `v`'s tick at the start of slot `s + 1`, all of its ticks and deliveries are
+before that start: events are ordered restarts, ticks, deliveries at one time, and the tick is
+unique. -/
+theorem events_before_slotStart (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r)
     {v : V} {i s : Nat} {t : Time} (ht : t = 4 * r.1.ΔAC * (s + 1 : Nat))
     (he : r.2.events[i]? = some (Event.tick v t)) :
-    AC.LockSlot (sp := params (Reads.atCut r v i)) s (Reads.atCut r v i).node := by
+    ∀ j < i, ∀ e, r.2.events[j]? = some e → e.node = v → e.phase ≠ 0 →
+      e.time < 4 * r.1.ΔAC * (s + 1 : Nat) := by
   have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
-  refine lockSlot_atCut r hv v hil.le s fun j hj e hje hn hp => ?_
+  intro j hj e hje hn hp
   change r.2.ExecutionValid at hv
   have hjl : j < r.2.events.length := hj.trans hil
   have hk := List.pairwise_iff_getElem.mp hv.sorted j i hjl hil hj
@@ -439,6 +451,16 @@ theorem lockSlot_before_slotStart (r : (epbsSystem ep V).Run) (hv : (epbsSystem 
       change τ = t at heq
       subst hn heq
       exact (Nat.ne_of_lt hj) ((hv.nodup.getElem_inj_iff).mp (hj'.trans hi'.symm))
+
+/-- **The lock-slot bound before the tick at a slot start.** Before node `v`'s tick at the
+start of slot `s + 1`, its held blocks and locks have slot at most `s` and its refined lock targets
+are named by held blocks of slot below `s`. -/
+theorem lockSlot_before_slotStart (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r)
+    {v : V} {i s : Nat} {t : Time} (ht : t = 4 * r.1.ΔAC * (s + 1 : Nat))
+    (he : r.2.events[i]? = some (Event.tick v t)) :
+    AC.LockSlot (sp := params (Reads.atCut r v i)) s (Reads.atCut r v i).node :=
+  lockSlot_atCut r hv v (List.getElem?_eq_some_iff.mp he).1.le s
+    (events_before_slotStart r hv ht he)
 
 end Run
 
