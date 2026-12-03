@@ -76,6 +76,30 @@ theorem exists_reset_le_of_height_one_sign (hv : (epbsSystem ep V).Valid r) {T :
   intro v j row hv hj hh
   exact time_le (Nat.find_min' hex' (show P j from ⟨v, row, hv, hj, hh⟩)) hj
 
+/-- Separate the reset search from its protocol-specific height facts: a bounded high
+signature, crossing provenance, and the snapshot ceiling produce a bounded reset strictly
+after the snapshot, even if its earliest event shares a timestamp with other signatures. -/
+theorem exists_after_snapshot_reset_of_high (hv : (epbsSystem ep V).Valid r) {T : Time}
+    (hceiling : ∀ y i att, r.2.point.HonestAt y (resetCut r g) → SignAt r y i att →
+      evtTime r i ≤ resetCut r g → att.h ≤ resetHeight r g)
+    (hcross : ∀ y i att, r.2.point.HonestAt y (max (resetCut r g) (evtTime r i)) →
+      SignAt r y i att → resetHeight r g + 1 < att.h → ∃ v j row,
+        r.2.point.HonestAt v (max (resetCut r g) (evtTime r j)) ∧ SignAt r v j row ∧
+        row.h = resetHeight r g + 1 ∧ evtTime r j ≤ evtTime r i)
+    (hex : ∃ y i att, r.2.point.HonestAt y (max (resetCut r g) (evtTime r i)) ∧
+      SignAt r y i att ∧ resetHeight r g < att.h ∧ evtTime r i ≤ T) :
+    ∃ a, IsReset r g a ∧ resetCut r g < a ∧ a ≤ T := by
+  obtain ⟨y, i, att, hy, hs, hh, ht⟩ := hex
+  obtain ⟨v, j, row, hvj, hj, he, hjt⟩ := height_one_sign_of_high hcross hy hs hh
+  obtain ⟨a, ha, hab⟩ := exists_reset_le_of_height_one_sign hv
+    ⟨v, j, row, hvj, hj, he, hjt.trans ht⟩
+  refine ⟨a, ha, ?_, hab⟩
+  by_contra! hle
+  obtain ⟨w, k, row', hw, hk, hh', hka⟩ := ha.1
+  have ht' := hka.le.trans hle
+  have := hceiling w k row' ((max_eq_left ht') ▸ hw) hk ht'
+  omega
+
 end Consensus.EpbsGoldilocks
 
 end
