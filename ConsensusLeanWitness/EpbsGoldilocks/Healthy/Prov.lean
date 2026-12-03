@@ -12,6 +12,8 @@ release of the run (`mem_relOf_releases`) and every delivery has a provenance (`
 
 namespace Consensus.EpbsGoldilocks.Healthy
 
+variable {hz : Nat}
+
 open Goldilocks Model
 
 /-- Released objects with sender and time. -/
@@ -84,7 +86,7 @@ variable {es : List Ev}
 /-- A tagged release of the simulation is a release of the run. -/
 theorem mem_relOf_releases (h : SimOk w0 es) {k : Nat} {x : VH × Time × PH.Object}
     (hx : x ∈ relOf w0 (es.take k)) :
-    ∃ j < k, (runH es).SendsAt x.1 j x.2.1 ∧ x.2.2 ∈ (runH es).releasesAt j := by
+    ∃ j < k, (runH es hz).SendsAt x.1 j x.2.1 ∧ x.2.2 ∈ (runH es hz).releasesAt j := by
   obtain ⟨j, e, hj, hm⟩ := (mem_relOf _ w0 x).1 hx
   have hjk : j < k := by
     have := (List.getElem?_eq_some_iff.1 hj).1
@@ -102,8 +104,8 @@ theorem mem_relOf_releases (h : SimOk w0 es) {k : Nat} {x : VH × Time × PH.Obj
 
 /-- Every delivery of the run is an earlier release or an unsigned leaf. -/
 theorem deliveries (h : SimOk w0 es) (hc : ChkDel w0 [] es) {i : Nat} {w : VH} {o : PH.Object}
-    {t : Time} (hd : (runH es).events[i]? = some (.deliver w o t)) :
-    Leaf o ∨ ∃ j < i, o ∈ (runH es).releasesAt j := by
+    {t : Time} (hd : (runH es hz).events[i]? = some (.deliver w o t)) :
+    Leaf o ∨ ∃ j < i, o ∈ (runH es hz).releasesAt j := by
   have := chkDel_at es w0 [] hc i _ hd
   simp only [DelOk, List.nil_append] at this
   rcases this with hl | hm

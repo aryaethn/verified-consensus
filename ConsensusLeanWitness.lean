@@ -27,6 +27,7 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G5
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G5b
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.HK
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.HKRun
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.HLCheck
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Item
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.KernelRfl
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Locks
@@ -39,6 +40,7 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Reads
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Reads2
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Regime
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Run
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Segs
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Sim
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Step
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Sym
