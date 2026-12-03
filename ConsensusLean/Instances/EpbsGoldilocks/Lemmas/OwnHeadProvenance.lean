@@ -238,12 +238,13 @@ theorem ingest_key_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.n �
     split
     · rename_i k s dg ha hd
       split
-      · let screened {α : Type} (msg : Ballot p.n α → Message p.n) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot + 1 = s ∧ backed o.parts (msg v)
+      · let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
+          let held := d.held.filter fun v => v.slot + 1 = s ∧ keep v
           (⟨held, d.support ∩ held⟩ : Declaration p.n α)
         let B := i.beacon ep.genesisRoot dg k
         let decl := Function.update L.node.ac.declarations B.root
-          (screened .head i.header.heads, screened .ptc i.header.payloads)
+          (screened (fun _ => True) i.header.heads,
+            screened (fun v => backed o.parts (.ptc v)) i.header.payloads)
         let U : Local ep p := {L with
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay
@@ -346,12 +347,13 @@ theorem VotedAt.ingest {L : Local ep p} {lo : Int} (h : VotedAt L lo)
     split
     · rename_i k s dg ha hd
       split
-      · let screened {α : Type} (msg : Ballot p.n α → Message p.n) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot + 1 = s ∧ backed o.parts (msg v)
+      · let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
+          let held := d.held.filter fun v => v.slot + 1 = s ∧ keep v
           (⟨held, d.support ∩ held⟩ : Declaration p.n α)
         let B := i.beacon ep.genesisRoot dg k
         let decl := Function.update L.node.ac.declarations B.root
-          (screened .head i.header.heads, screened .ptc i.header.payloads)
+          (screened (fun _ => True) i.header.heads,
+            screened (fun v => backed o.parts (.ptc v)) i.header.payloads)
         let U : Local ep p := {L with
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay

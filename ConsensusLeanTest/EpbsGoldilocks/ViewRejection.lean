@@ -31,6 +31,21 @@ namespace Consensus.EpbsGoldilocks.Test
 
 open Finset
 
+/-- A late pair admits a different declared HEAD name to the view, not the pair itself. -/
+theorem head_pair_counts_unsigned_name {n : Nat} (k : Fin n) (s : Nat) (t : Time) :
+    let a : HeadVote n := ⟨k,s,⟨1,.pending⟩⟩
+    let b : HeadVote n := ⟨k,s,⟨2,.pending⟩⟩
+    let c : HeadVote n := ⟨k,s,⟨3,.pending⟩⟩
+    let pool : Pool n Node := [(a,t),(b,t)]
+    c ∉ pool.map Prod.fst ∧
+      ((⟨∅,∅⟩ : Declaration n Node).merge s [⟨{c},{c}⟩] pool.counts (fun _ => True)).held =
+        {c} := by
+  classical
+  intro a b c pool
+  have hc : pool.counts c := Or.inr ⟨a, by simp [pool], b, by simp [pool], by simp [a, b],
+    rfl, rfl, rfl, rfl⟩
+  simp [Declaration.merge, hc, pool, a, b, c]
+
 section Cast
 
 variable {n : Nat} {α : Type} [DecidableEq α]
