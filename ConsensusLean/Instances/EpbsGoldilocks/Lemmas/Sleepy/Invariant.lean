@@ -180,12 +180,18 @@ structure PrefixKernel (r : (epbsSystem ep V).Run) (b : Time) : Prop where
       (RunExtends r a f ∧ (f = ⟨ep.genesisRoot, .pending⟩ ∨
         ∃ s x, OriginBy r T s x ∧ 4 * r.1.ΔAC * s ≤ T ∧ RunExtends r f x))
 
-private theorem prefixKernel_of_steps {b : Time} (clean : CleanRun r)
+/-- Assemble the shared prefix kernel from same-slot agreement, honest supporters,
+directed carry, and read provenance. The two regimes supply these on the original run. -/
+theorem prefixKernel_of_steps {b : Time} (clean : CleanRun r)
     (same : ∀ s x z, OriginBy r b s x → OriginBy r b s z → CompatibleNodes r x z)
     (supporter : ∀ s z, OriginBy r b s z → ∃ y i p v, HonestHeadAt r y i p v ∧
       evtTime r i ≤ b ∧ v.slot = s ∧ RunExtends r z v.target)
-    (carry : ∀ s, OriginsThrough (r := r) b s → VotesThrough (r := r) b s →
-      VotesThrough (r := r) b (s + 1))
+    (carry : ∀ s,
+      (∀ k l x z, k ≤ s → l ≤ s → OriginBy r b k x → OriginBy r b l z → CompatibleNodes r x z) →
+      (∀ k x, OriginBy r b k x → ∀ y i p v, HonestHeadAt r y i p v →
+        evtTime r i ≤ b → k < v.slot → v.slot ≤ s → RunExtends r x v.target) →
+      ∀ k x, OriginBy r b k x → ∀ y i p v, HonestHeadAt r y i p v →
+        evtTime r i ≤ b → k < v.slot → v.slot ≤ s + 1 → RunExtends r x v.target)
     (readOrigin : ∀ y T, T ≤ b → ReadyRead ep r y T →
       let L := Reads.atCut r y (((epbsSystem ep V).trace r).endCut T)
       let a := confirmedRead r y T
@@ -469,7 +475,7 @@ private def RecordOrF (r : (epbsSystem ep V).Run) (y : V) (x : Node) (i : Nat) :
 /-- Suffices to prove cover across one engine event; honesty at the destination
 ensures each preceding cut in the interval is honest. -/
 private theorem recordOrF_mono_of_step (hv : (epbsSystem ep V).Valid r)
-    (step : ∀ y i x, HonestCut r y (i+1) → RecordOrF r y x i → RecordOrF r y x (i+1))
+    (step : ∀ y i x, HonestCut r y (i + 1) → RecordOrF r y x i → RecordOrF r y x (i + 1))
     {y : V} {i j : Nat} {x : Node} (hij : i ≤ j) (hj : HonestCut r y j)
     (hx : RecordOrF r y x i) : RecordOrF r y x j := by
   induction j with
@@ -478,10 +484,10 @@ private theorem recordOrF_mono_of_step (hv : (epbsSystem ep V).Valid r)
     by_cases h : i ≤ j
     · have hlen : j ≤ r.2.events.length := (Nat.le_succ j).trans hj.1
       have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
-      have htime := laws.cutTime_mono j (j+1) (Nat.le_succ j) hj.1
+      have htime := laws.cutTime_mono j (j + 1) (Nat.le_succ j) hj.1
       have hh : HonestCut r y j := ⟨hlen, fun hf => hj.2 (r.2.faultyAt_mono htime hf)⟩
       exact step y j x hj (ih h hh)
-    · have heq : i = j+1 := by omega
+    · have heq : i = j + 1 := by omega
       exact heq ▸ hx
 
 /-- The two consequences of the Sleepy invariant used by the row reductions. -/
