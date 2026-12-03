@@ -30,6 +30,11 @@ declared by every admitted slot-$s$ proposal can be counted. At the deadline omi
 that still cannot be counted. Missing target dependencies withhold support, not participation.
 In the frozen voter domain a FULL step needs both the block and
 the envelope before the freeze, unless bound by a current proposal.
+For the immediately preceding slot's block, the voter's own matching sample must
+also arrive strictly before the freeze. All three cuts still apply when the voter
+falls back to the full tree. An admitted current proposal binding that block FULL
+waives these cuts; an EMPTY binding does not. This changes neither HEAD support
+resolution nor the unrestricted proposer and PTC scratch walks.
 At $t_s+2\Delta$, after updating confirmation for $s-1$, a joined PTC member
 scratch-unlocks older locks against the current HEAD view, reassesses its
 beacon head, and signs the slot, root, digest and a single YES/NO bit. YES

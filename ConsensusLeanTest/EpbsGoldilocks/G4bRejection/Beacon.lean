@@ -444,7 +444,7 @@ theorem proposer_stops_at_P (t : Time) (hs : sp.slot t = 11) :
   dsimp only
   rw [anchor_nil sp (unlock_nil sp rfl _ _ _ _), hs]
   rw [show (⟨(Φ0 sp).F.root, .pending⟩ : Node) = ⟨1, .pending⟩ from rfl, beacon_P]
-  refine headWalk_P_full sp _ _ _ _ _ _ ?_ ⟨?_, Or.inl (Or.inl rfl)⟩ _
+  refine headWalk_P_full sp _ _ _ _ _ _ ?_ ⟨?_, Or.inl (Or.inl rfl), Or.inl rfl⟩ _
   · simp only [Bool.false_eq_true, ↓reduceIte, views_heads sp t hs]
     rw [State.headView, read_top_held]
     ext v; simp [Ap, vA, vA']
@@ -472,7 +472,8 @@ theorem proposer_follows_h'_without_equivocation (t : Time) (hs : sp.slot t = 11
   rw [anchor_nil sp (unlock_nil sp rfl _ _ _ _), hs]
   rw [show (⟨(Φ0 sp).F.root, .pending⟩ : Node) = ⟨1, .pending⟩ from rfl, beacon_P,
     show (Φ0 sp).tree.ncard = 1 + 1 from Set.ncard_pair (by simp [P, H])]
-  refine headWalk_P_H sp _ _ _ _ _ _ ?_ ?_ ⟨?_, Or.inl (Or.inl rfl)⟩ ⟨?_, Or.inl (Or.inl rfl)⟩ _
+  refine headWalk_P_H sp _ _ _ _ _ _ ?_ ?_ ⟨?_, Or.inl (Or.inl rfl), Or.inl rfl⟩
+    ⟨?_, Or.inl (Or.inl rfl), Or.inl rfl⟩ _
   · simpa only [Bool.false_eq_true, ↓reduceIte, views_heads sp t hs] using hheld
   · simpa only [Bool.false_eq_true, ↓reduceIte, views_heads sp t hs] using hsupp
   · rw [ite_eq_left (Or.inl rfl)]

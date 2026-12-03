@@ -143,9 +143,10 @@ theorem proposal_full_in_domain (sp : Goldilocks.AC.ACParams) (A : State sp.n)
   let dom := fun x => AC.domain sp A Φ Φ.tree x ∧
     (((true : Bool) = true ∨ (false : Bool) = true ∨ Φ.viableTree S = ∅) ∨ x.status ≠ .full ∨
       A.targetStamp x < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
-      ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Extends Φ x ⟨C.root,.pending⟩)
+      ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Extends Φ x ⟨C.root,.pending⟩) ∧
+    (True ∨ False ∨ AC.freshFullReady sp A Φ (sp.slot t) x)
   have hr {x : Node} (hD : AC.domain sp A Φ Φ.tree x) : dom x :=
-    ⟨hD, Or.inl (Or.inl rfl)⟩
+    ⟨hD, Or.inl (Or.inl rfl), Or.inl trivial⟩
   have hstart : a.status = .full → dom ⟨(AC.beacon sp Φ a).root,.full⟩ := by
     intro hs
     have ha := anchor_full_in_domain (AC.unlock sp A Φ t V.1) Φ t hs

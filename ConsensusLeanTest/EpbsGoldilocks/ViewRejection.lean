@@ -312,6 +312,32 @@ theorem full_outside_domain_without_envelope (sp : Goldilocks.AC.ACParams) (A : 
 
 /-! ## The sample deadline -/
 
+/-- Even in the full-tree fallback, an EMPTY binding cannot let a late own sample win
+the fresh split. This reads the domain recorded by the actual voter walk. -/
+theorem late_sample_excludes_fresh_full (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (B : Beacon sp.n) (hb : B ∈ Φ.tree)
+    (hs : B.slot + 1 = sp.slot t)
+    (empty : ∀ C ∈ Φ.tree, C.slot = sp.slot t → ¬ ChildBinds B C .full)
+    (late : ∀ o ∈ A.observations, o.1 = payloadId B → Goldilocks.AC.freeze sp (sp.slot t) ≤ o.2)
+    {q : Tally sp.n} (hq : (AC.walk sp A Φ t false).1.tallies = q :: A.tallies)
+    {a dom} (hd : q.walkDomain = some (a,dom)) (p : PtcDeclaration sp.n) :
+    chooseStatus Φ a (sp.slot t) B q.heads p dom A.holds id ≠ .full := by
+  classical
+  have he := (List.cons.inj hq).1
+  subst q
+  have hdom := congrArg Prod.snd (Option.some.inj hd)
+  change _ = dom at hdom
+  have no : ¬dom ⟨B.root,.full⟩ := by
+    rw [← hdom]
+    intro h
+    have hr : AC.freshFullReady sp A Φ (sp.slot t) ⟨B.root,.full⟩ := by
+      simpa only [Bool.false_eq_true, false_or] using h.2.2
+    rcases hr B hb hs rfl with ⟨C,hC,hslot,hbind⟩ | ⟨_,_,_,_,_,o,ho,hid,hcut⟩
+    · exact empty C hC hslot hbind
+    · exact (not_lt_of_ge (late o ho hid)) hcut
+  simp [chooseStatus, ← hs, no]
+  split <;> decide
+
 /-- A self-build `B` whose exact envelope is held. A sample observed exactly at the HEAD
 deadline `d` does not count for inherited FULL readiness; observed at `d - 1` it does. -/
 theorem sample_at_deadline_not_ready {n : Nat} (k : Fin n) (root slot digest : Nat)
