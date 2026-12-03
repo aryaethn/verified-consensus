@@ -14,7 +14,7 @@ namespace Consensus.EpbsGoldilocks.Healthy
 
 open Goldilocks Model
 
-deriving instance DecidableEq for Message, Wire.Item, Wire.Body
+deriving instance DecidableEq for Wire.Item, Wire.Body
 
 instance decItemH : DecidableEq (Wire.Item N) := inferInstance
 instance decBodyH : DecidableEq (Wire.Body N) := inferInstance
@@ -101,6 +101,53 @@ theorem certsK_eq (o : Obj) (i : Wire.Item N) (root : Nat) : certsK o i root = c
   unfold certsK certsC
   simp [backed_iff, ← backedO_iff]
 
+/-- `Family.queueAccepted`, computably: the node's own wrapper of the accepted block `B` of the
+object `o`, after its own wrapper of a non-genesis parent. -/
+noncomputable def qC (key : Fin N) (t : Time) (o : Obj)
+    (W : List (Nat × Obj) × List (Family.Forward N)) (B : Blk) :
+    List (Nat × Obj) × List (Family.Forward N) :=
+  match B.parent with
+  | none => W
+  | some root =>
+    match (if root = epH.genesisRoot then some none else (W.1.lookup root).map some :
+        Option (Option Obj)) with
+    | none => W
+    | some q =>
+      ((B.root, .mk (.signed key .localDuty) (.data (.forward t)) (q.toList ++ [o])) :: W.1,
+        W.2 ++ [(t, none, q.toList ++ [o])])
+
+theorem qC_eq (L : Loc) (o : Obj) (W : List (Nat × Obj) × List (Family.Forward N)) (B : Blk) :
+    Family.queueAccepted L o W B = qC L.key L.time o W B := by
+  unfold Family.queueAccepted qC
+  rcases B.parent with _ | root
+  · rfl
+  · dsimp only
+    by_cases h : root = epH.genesisRoot
+    · simp only [h, ite_true]
+    · simp only [h, ite_false]
+      cases W.1.lookup root <;> rfl
+
+theorem publish_block (L : Loc) (o : Obj) (n : NodeState acH) (B : Blk) (l : ACLabel acH) :
+    Family.publish L (some o) (n, [.fg (.block B true), .ac l]) =
+      { Family.transition L (n, [.fg (.block B true), .ac l]) with
+        wrappers := (qC L.key L.time o (L.wrappers, L.forwards) B).1
+        forwards := (qC L.key L.time o (L.wrappers, L.forwards) B).2 ++ fwdC L.seen L.key
+          L.time L.node.ac n.ac (callMsgs l.call) (l.emits.map (·.msg)) (some o) } := by
+  have hq : Family.queueAccepted L o (L.wrappers, L.forwards) B =
+      qC L.key L.time o (L.wrappers, L.forwards) B := qC_eq L o _ B
+  have hf := List.append_cancel_left (publish_ac_forwards L (some o) n l)
+  have hw : (Family.publish L (some o) (n, [.fg (.block B true), .ac l])).wrappers =
+      (qC L.key L.time o (L.wrappers, L.forwards) B).1 := by
+    change (Family.queueAccepted L o (L.wrappers, L.forwards) B).1 = _
+    rw [hq]
+  have hf2 : (Family.publish L (some o) (n, [.fg (.block B true), .ac l])).forwards =
+      (qC L.key L.time o (L.wrappers, L.forwards) B).2 ++ fwdC L.seen L.key
+        L.time L.node.ac n.ac (callMsgs l.call) (l.emits.map (·.msg)) (some o) := by
+    change (Family.queueAccepted L o (L.wrappers, L.forwards) B).2 ++ _ = _
+    rw [hq]
+    congr 1
+  rw [publish_eq, hw, hf2]
+
 /-- Admission of a new block from item `i` (digest `d`, signer `k`, slot `s`), signed by `o`,
 with new store `fg'` and frame. -/
 noncomputable def blockS (S : Sym) (o : Obj) (i : Wire.Item N) (s d : Nat) (k : Fin N)
@@ -114,7 +161,10 @@ noncomputable def blockS (S : Sym) (o : Obj) (i : Wire.Item N) (s d : Nat) (k : 
     c := c
     hr := hr
     F := F
-    certificates := certsC o i (i.beacon 0 d k).root ++ T.certificates }
+    certificates := certsC o i (i.beacon 0 d k).root ++ T.certificates
+    wrappers := (qC T.key T.time o (T.wrappers, T.forwards) (i.beacon 0 d k)).1
+    forwards := (qC T.key T.time o (T.wrappers, T.forwards) (i.beacon 0 d k)).2 ++
+      fwdC T.seen T.key T.time T.ac r.1 [] (r.2.map (·.msg)) (some o) }
 
 theorem transition_block (S : Sym) (rc : List (Family.ReleaseCheck N)) (fg' : StoreH)
     (ℓ : FGLabel spH.toParams (Header N)) (Φ : Frame spH.n) (c : acH.Call) (A : State spH.n)
@@ -152,13 +202,17 @@ theorem step_block (L : Loc) {c : List Blk} {F : Blk} {hr : List Nat} (hc : Root
 theorem onBlock_node {S : Sym} (rc : List (Family.ReleaseCheck N)) {B : Blk}
     (hslot : ¬ spH.toParams.slotOf S.time < B.slot) {fg' : StoreH} (hfg : S.fg.onBlock B = some fg')
     {c : List Blk} {hr : List Nat} {F : Blk} (hc : Rooted c F)
-    (hok : eraseFrame fg'.toFrame = chainFrame c F hr) :
-    Family.transition (S.loc rc) (Goldilocks.Node.onBlock (S.loc rc).key (S.loc rc).node
-      (S.loc rc).time B) =
+    (hok : eraseFrame fg'.toFrame = chainFrame c F hr)
+    (o : Obj) : Family.publish (S.loc rc) (some o) (Goldilocks.Node.onBlock (S.loc rc).key
+      (S.loc rc).node (S.loc rc).time B) =
       ({ S with
         fg := fg'
         ac := (acBlock S S.ac B c F hr).1
-        outbox := S.outbox ++ emitC S.seen (acBlock S S.ac B c F hr).2 } : Sym).loc rc := by
+        outbox := S.outbox ++ emitC S.seen (acBlock S S.ac B c F hr).2
+        wrappers := (qC S.key S.time o (S.wrappers, S.forwards) B).1
+        forwards := (qC S.key S.time o (S.wrappers, S.forwards) B).2 ++
+          fwdC S.seen S.key S.time S.ac (acBlock S S.ac B c F hr).1 []
+            ((acBlock S S.ac B c F hr).2.map (·.msg)) (some o) } : Sym).loc rc := by
   unfold Goldilocks.Node.onBlock
   split
   · rename_i h; exact absurd h hslot
@@ -171,7 +225,8 @@ theorem onBlock_node {S : Sym} (rc : List (Family.ReleaseCheck N)) {B : Blk}
   dsimp only
   erw [step_block (S.loc rc) hc (Φ := Goldilocks.Node.frame
     ({(S.loc rc).node with fg := fg'} : NodeState acH)) hok S S.ac B]
-  exact transition_block S rc fg' _ _ _ _ _
+  erw [publish_block, transition_block S rc fg' _ _ _ _ _]
+  rfl
 
 open Classical in
 theorem ingest_item {S : Sym} (_hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {o : Obj}
@@ -194,15 +249,13 @@ theorem ingest_item {S : Sym} (_hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {
     Family.ingest (S.loc rc) o ds = (blockS S o i s d k fg' c hr F).loc rc := by
   have hf' : ¬ Family.futureSlot (S.loc rc) o := fun h => hf ((futureSlot_iff S rc o).1 h)
   unfold Family.ingest
-  rw [ite_eq_right_of_eq_false _ _ (eq_false (by
-    rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
-      first | cases hfw | (simp only [hm] at hfw; cases hfw) | simp_all))]
-  rw [ite_eq_right (show o ∉ (S.loc rc).seen from hn), ite_eq_right hf', ite_eq_right hmd]
+  rw [ite_eq_right (mt (forwarding_iff o).1 (by rw [hm]; exact Bool.false_ne_true)),
+    ite_eq_right (show o ∉ (S.loc rc).seen from hn), ite_eq_right hf', ite_eq_right hmd]
   dsimp only
   split
   · rename_i m hm'; rw [hm] at hm'; cases hm'
   · rename_i a hm'; rw [hm] at hm'; cases hm'
-  · rename_i hm'; rw [hm] at hm'; cases hm'
+  · exfalso; simp_all
   rename_i i' hm'
   rw [hm] at hm'
   cases hm'
@@ -223,11 +276,11 @@ theorem ingest_item {S : Sym} (_hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {
           reservations := if epH.eager S.key.val ∧ i.header.bid.builder = S.key ∧
               (U.reservations.lookup i.header.bid).isNone then
             U.reservations ++ [(i.header.bid, (i.beacon 0 d k).root)] else U.reservations }
-        else U) (Family.transition ((S1 S o i s d k).loc rc) (Goldilocks.Node.onBlock
+        else U) (Family.publish ((S1 S o i s d k).loc rc) (some o) (Goldilocks.Node.onBlock
           ((S1 S o i s d k).loc rc).key ((S1 S o i s d k).loc rc).node
               ((S1 S o i s d k).loc rc).time
           (i.beacon 0 d k))) = _
-    rw [onBlock_node (S := S1 S o i s d k) rc hslot hfg hc hok]
+    rw [onBlock_node (S := S1 S o i s d k) rc hslot hfg hc hok o]
     dsimp only
     split
     swap
