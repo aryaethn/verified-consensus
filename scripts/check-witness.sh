@@ -6,7 +6,7 @@
 # still check them. docs/checks.md "Witness library".
 #
 # Their kernel check needs more memory than the default 16 GB tier, so on a machine with `job` (ethlabs-box) the
-# script runs itself as `job --heavy --mem $WITNESS_MEM <scope> witness` (default 24G, scope
+# script runs itself as `job --heavy --mem $WITNESS_MEM <scope> witness` (default 28G, scope
 # $WITNESS_SCOPE or eth-consensus-lean) and returns at once; the result is the job's log and
 # $RUN_DIR/witness-result. WITNESS_NO_JOB=1 runs it in place (inside a job, or on a large enough machine).
 #
@@ -21,7 +21,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 if [[ -z "${WITNESS_NO_JOB:-}" && -z "${JOB_SCRATCH:-}" ]] && command -v job >/dev/null; then
-  exec job --heavy --mem "${WITNESS_MEM:-24G}" "${WITNESS_SCOPE:-eth-consensus-lean}" witness -- \
+  exec job --heavy --mem "${WITNESS_MEM:-28G}" "${WITNESS_SCOPE:-eth-consensus-lean}" witness -- \
     env WITNESS_NO_JOB=1 WITNESS_FRESH="${WITNESS_FRESH:-}" "$PWD/scripts/check-witness.sh"
 fi
 
