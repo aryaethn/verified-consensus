@@ -39,6 +39,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Coheren
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Engine
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.LocalRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Main
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.OwnPayload
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Trace
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.TreeFrom
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Unforgeable

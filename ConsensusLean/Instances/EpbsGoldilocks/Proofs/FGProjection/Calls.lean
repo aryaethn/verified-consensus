@@ -1028,59 +1028,12 @@ theorem attInv_act (hn : 0 < p.n) {L : Local ep p} (h : AttInv A hon L) (d : Dut
 
 end Steps
 
-/-! ## Processed attestations along a list of calls -/
+theorem signedIn_iff {P : Goldilocks.Params} {ACP : Type} {ℓs : List (FGLabel P ACP)}
+    {a : FG.Att P.n} : signedIn ℓs a ↔ ∃ src, FGLabel.attest src (some a) ∈ ℓs := Iff.rfl
 
-section Good
-
-variable {P : Goldilocks.Params} {ACP : Type}
-
-/-- Every attestation that a call processes with an honest signer is in `A` or signed by an
-earlier call of the list. -/
-def Good (A : FG.Att P.n → Prop) (hon : Fin P.n → Prop) (ℓs : List (FGLabel P ACP)) : Prop :=
-  ∀ j (hj : j < ℓs.length), ∀ a ∈ ℓs[j].processed, hon a.val → A a ∨ signedIn (ℓs.take j) a
-
-theorem good_iff {A : FG.Att P.n → Prop} {hon : Fin P.n → Prop} {ℓs : List (FGLabel P ACP)} :
-    Good A hon ℓs ↔
-      ∀ j (hj : j < ℓs.length), ∀ a ∈ ℓs[j].processed, hon a.val →
-        A a ∨ signedIn (ℓs.take j) a := Iff.rfl
-
-theorem signedIn_iff {ℓs : List (FGLabel P ACP)} {a : FG.Att P.n} :
-    signedIn ℓs a ↔ ∃ src, FGLabel.attest src (some a) ∈ ℓs := Iff.rfl
-
-theorem signedIn_append {ℓs ℓs' : List (FGLabel P ACP)} {a : FG.Att P.n} :
-    signedIn (ℓs ++ ℓs') a ↔ signedIn ℓs a ∨ signedIn ℓs' a := by
-  simp only [signedIn, List.mem_append]
-  constructor
-  · rintro ⟨src, h | h⟩
-    exacts [Or.inl ⟨src, h⟩, Or.inr ⟨src, h⟩]
-  · rintro (⟨src, h⟩ | ⟨src, h⟩)
-    exacts [⟨src, Or.inl h⟩, ⟨src, Or.inr h⟩]
-
-theorem CallsOk.good {A : FG.Att P.n → Prop} {hon : Fin P.n → Prop} {ℓs : List (FGLabel P ACP)}
-    (h : CallsOk A hon ℓs) : Good A hon ℓs := fun _ hj a ha hh =>
-  Or.inl (h _ (List.getElem_mem hj) a ha hh)
-
-theorem Good.mono {A A' : FG.Att P.n → Prop} {hon : Fin P.n → Prop}
-    {ℓs : List (FGLabel P ACP)} (h : Good A hon ℓs) (hA : ∀ a, A a → A' a) : Good A' hon ℓs :=
-  fun j hj a ha hh => (h j hj a ha hh).imp (hA a) id
-
-theorem Good.append {A : FG.Att P.n → Prop} {hon : Fin P.n → Prop}
-    {ℓs ℓs' : List (FGLabel P ACP)} (h : Good A hon ℓs)
-    (h' : Good (fun a => A a ∨ signedIn ℓs a) hon ℓs') : Good A hon (ℓs ++ ℓs') := by
-  intro j hj a ha hh
-  by_cases hjl : j < ℓs.length
-  · rw [List.getElem_append_left hjl] at ha
-    rw [List.take_append_of_le_length hjl.le]
-    exact h j hjl a ha hh
-  · have hj' : j - ℓs.length < ℓs'.length := by simp at hj; omega
-    rw [List.getElem_append_right (by omega)] at ha
-    rw [List.take_append, List.take_of_length_le (by omega), signedIn_append]
-    rcases h' _ hj' a ha hh with (h1 | h1) | h1
-    · exact Or.inl h1
-    · exact Or.inr (Or.inl h1)
-    · exact Or.inr (Or.inr h1)
-
-end Good
+theorem callsOk_iff {P : Goldilocks.Params} {ACP : Type} {A : FG.Att P.n → Prop}
+    {hon : Fin P.n → Prop} {ℓs : List (FGLabel P ACP)} :
+    CallsOk A hon ℓs ↔ ∀ ℓ ∈ ℓs, ∀ a ∈ ℓ.processed, hon a.val → A a := Iff.rfl
 
 section Honest
 
@@ -1110,6 +1063,402 @@ theorem AttInv.mono_hon {L : Local ep p} (h : AttInv A hon L) (hh : ∀ k, hon' 
     fun c hc => ⟨(h.2.2.2 c hc).1, fun z hz => ((h.2.2.2 c hc).2 z hz).mono_hon hh⟩⟩
 
 end Honest
+
+/-! ## Own proposals carry attestations of the store
+
+`PayInv K S L`: every item part of an object the node holds, signed by `K` as proposer, carries
+only attestations of `S`. With `K` the node's key and `S` its attestations at the start of a step,
+the step keeps it, and every own block the step accepts has its payload in `S` (`OwnCalls`). -/
+
+section Payload
+
+/-- Every item part of `x` signed by `K` as proposer carries attestations of `S`. -/
+def PayOk (K : Fin p.n) (S : List (FG.Att p.n)) (x : Object p.n) : Prop :=
+  ∀ w ∈ x.parts, ∀ (i : Item p.n) (s : Nat), w.msg = .item i → w.auth = .signed K (.proposer s) →
+    ∀ a ∈ i.atts, a ∈ S
+
+/-- The objects the node holds are `PayOk`. -/
+def PayInv (K : Fin p.n) (S : List (FG.Att p.n)) (L : Local ep p) : Prop :=
+  (∀ z ∈ L.seen, PayOk K S z) ∧ (∀ z ∈ L.relay, PayOk K S z) ∧
+    (∀ e ∈ L.pending ++ L.inbox, PayOk K S e.1) ∧
+    ∀ c ∈ L.outbox, (∀ (i : Item p.n), c.1 ≠ .item i) ∧ ∀ z ∈ c.2, PayOk K S z
+
+/-- Every own block that the calls accept has its payload in `S`. -/
+def OwnCalls {P : Goldilocks.Params} {ACP : Type} (K : Fin P.n) (S : List (FG.Att P.n))
+    (ℓs : List (FGLabel P ACP)) : Prop :=
+  ∀ B, FGLabel.block B true ∈ ℓs → B.proposer = K → ∀ a ∈ B.fgPayload, a ∈ S
+
+variable {K : Fin p.n} {S S' : List (FG.Att p.n)}
+
+theorem payOk_iff {x : Object p.n} : PayOk K S x ↔ ∀ w ∈ x.parts, ∀ (i : Item p.n) (s : Nat),
+    w.msg = .item i → w.auth = .signed K (.proposer s) → ∀ a ∈ i.atts, a ∈ S := Iff.rfl
+
+theorem payInv_iff {L : Local ep p} : PayInv K S L ↔
+    (∀ z ∈ L.seen, PayOk K S z) ∧ (∀ z ∈ L.relay, PayOk K S z) ∧
+      (∀ e ∈ L.pending ++ L.inbox, PayOk K S e.1) ∧
+      ∀ c ∈ L.outbox, (∀ (i : Item p.n), c.1 ≠ .item i) ∧ ∀ z ∈ c.2, PayOk K S z := Iff.rfl
+
+theorem ownCalls_iff {P : Goldilocks.Params} {ACP : Type} {K : Fin P.n} {S : List (FG.Att P.n)}
+    {ℓs : List (FGLabel P ACP)} : OwnCalls K S ℓs ↔
+      ∀ B, FGLabel.block B true ∈ ℓs → B.proposer = K → ∀ a ∈ B.fgPayload, a ∈ S := Iff.rfl
+
+theorem PayOk.part {x w : Object p.n} (h : PayOk K S x) (hw : w ∈ x.parts) : PayOk K S w :=
+  fun u hu => h u (Obj.Contains.trans hw hu)
+
+theorem PayOk.mono {x : Object p.n} (h : PayOk K S x) (hS : S ⊆ S') : PayOk K S' x :=
+  fun w hw i s hm ha a hai => hS (h w hw i s hm ha a hai)
+
+theorem PayOk.mk {au : Auth p.n Role} {m : Msg (Item p.n) (Body p.n)} {cs : List (Object p.n)}
+    (hm : ∀ (i : Item p.n) (s : Nat), m = .item i → au = .signed K (.proposer s) →
+      ∀ a ∈ i.atts, a ∈ S) (hcs : ∀ z ∈ cs, PayOk K S z) : PayOk K S (.mk au m cs) := by
+  intro w hw
+  rw [Obj.parts_eq, List.mem_cons] at hw
+  rcases hw with rfl | hw
+  · exact hm
+  · obtain ⟨z, hz, hwz⟩ := List.mem_flatMap.mp hw
+    exact hcs z hz w hwz
+
+theorem PayInv.mono {L : Local ep p} (h : PayInv K S L) (hS : S ⊆ S') : PayInv K S' L :=
+  ⟨fun z hz => (h.1 z hz).mono hS, fun z hz => (h.2.1 z hz).mono hS,
+    fun e he => (h.2.2.1 e he).mono hS,
+    fun c hc => ⟨(h.2.2.2 c hc).1, fun z hz => ((h.2.2.2 c hc).2 z hz).mono hS⟩⟩
+
+theorem PayInv.of {L U : Local ep p} (h : PayInv K S L) (hs : ∀ z ∈ U.seen, z ∈ L.seen)
+    (hr : ∀ z ∈ U.relay, z ∈ L.relay)
+    (hq : ∀ e ∈ U.pending ++ U.inbox, e ∈ L.pending ++ L.inbox)
+    (ho : ∀ c ∈ U.outbox, c ∈ L.outbox) : PayInv K S U :=
+  ⟨fun z hz => h.1 z (hs z hz), fun z hz => h.2.1 z (hr z hz), fun e he => h.2.2.1 e (hq e he),
+    fun c hc => h.2.2.2 c (ho c hc)⟩
+
+theorem OwnCalls.nil {P : Goldilocks.Params} {ACP : Type} {K : Fin P.n} {S : List (FG.Att P.n)} :
+    OwnCalls (ACP := ACP) K S [] := fun _ h => by cases h
+
+theorem OwnCalls.append {P : Goldilocks.Params} {ACP : Type} {K : Fin P.n}
+    {S : List (FG.Att P.n)} {ℓs ℓs' : List (FGLabel P ACP)} (h : OwnCalls K S ℓs)
+    (h' : OwnCalls K S ℓs') : OwnCalls K S (ℓs ++ ℓs') := fun B hB =>
+  (List.mem_append.mp hB).elim (h B) (h' B)
+
+theorem OwnCalls.ite {P : Goldilocks.Params} {ACP : Type} {K : Fin P.n} {S : List (FG.Att P.n)}
+    {c : Prop} [Decidable c] {ℓs ℓs' : List (FGLabel P ACP)} (h : OwnCalls K S ℓs)
+    (h' : OwnCalls K S ℓs') : OwnCalls K S (if c then ℓs else ℓs') := by
+  split
+  · exact h
+  · exact h'
+
+theorem OwnCalls.dite {P : Goldilocks.Params} {ACP : Type} {K : Fin P.n}
+    {S : List (FG.Att P.n)} {c : Prop} [Decidable c] {ℓs ℓs' : List (FGLabel P ACP)}
+    (h : c → OwnCalls K S ℓs) (h' : ¬ c → OwnCalls K S ℓs') :
+    OwnCalls K S (if c then ℓs else ℓs') := by
+  by_cases hc : c
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]; exact h hc
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]; exact h' hc
+
+theorem PayInv.seen_filter {L : Local ep p} (h : PayInv K S L) (f : Object p.n → Bool) :
+    ∀ z ∈ L.seen.filter f, PayOk K S z := fun z hz => h.1 z (List.mem_filter.mp hz).1
+
+theorem mem_fgCalls_onBlock {P : Goldilocks.Params} {Ac : NodeAC P} (self : Fin P.n)
+    (st : NodeState Ac) (t : Time) (B : Ac.Blk) {B' : Ac.Blk} {acc : Bool}
+    (h : FGLabel.block B' acc ∈ fgCalls (Node.onBlock self st t B).2) : B' = B := by
+  unfold Node.onBlock at h
+  split at h
+  · simp at h
+  · split at h
+    · simp only [fgCalls_cons_fg, fgCalls_nil, List.mem_singleton] at h
+      cases h; rfl
+    · simp only [Node.acCall, fgCalls_cons_fg, fgCalls_cons_ac, fgCalls_nil,
+        List.mem_singleton] at h
+      cases h; rfl
+
+theorem ownCalls_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat))
+    (ho : PayOk K S o) (hK : L.key = K) : OwnCalls K S (ingestCalls L o ds) := by
+  classical
+  by_cases hs : o ∈ L.seen
+  · simp only [ingestCalls, hs, ↓reduceIte]; exact OwnCalls.nil
+  by_cases hf : futureSlot L o
+  · simp only [ingestCalls, hs, hf, ↓reduceIte]; exact OwnCalls.nil
+  by_cases hmd : missingDependency L o
+  · simp only [ingestCalls, hs, hf, hmd, ↓reduceIte]; exact OwnCalls.nil
+  simp only [ingestCalls, hs, hf, hmd, ↓reduceIte]
+  rcases hm : o.msg with i | (m | a | _) <;> try simp only []
+  · rcases ha : o.auth with ⟨k, (_ | _ | s | _ | _ | _)⟩ | _ <;> (try simp only []) <;>
+      try exact OwnCalls.nil
+    rcases hd : ds.lookup i with _ | d <;> (try simp only [])
+    · exact OwnCalls.nil
+    refine OwnCalls.dite (fun _ => ?_) (fun _ => OwnCalls.nil)
+    intro B hB hp a hai
+    have hBe := mem_fgCalls_onBlock (Ac := epbsAC (params L)) _ _ _ _ hB
+    subst hBe
+    change k = K at hp
+    subst hp
+    exact ho o (Obj.Contains.refl o) i s hm ha a hai
+  · refine OwnCalls.dite (fun _ => ?_) (fun _ => OwnCalls.nil)
+    erw [processed_onMessage]; exact OwnCalls.nil
+  · refine OwnCalls.dite (fun _ => ?_) (fun _ => OwnCalls.nil)
+    erw [processed_onAttestation]
+    intro B hB
+    cases List.mem_singleton.mp hB
+  · exact OwnCalls.nil
+
+theorem payInv_transition {L : Local ep p} (h : PayInv K S L)
+    (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L)))) :
+    PayInv K S (transition L r) := by
+  refine ⟨h.1, h.2.1, h.2.2.1, fun c hc => ?_⟩
+  change c ∈ L.outbox ++ _ at hc
+  rcases List.mem_append.mp hc with hc | hc
+  · exact h.2.2.2 c hc
+  · obtain ⟨cut, -, hc⟩ := List.mem_flatMap.mp hc
+    cases cut with
+    | fg _ => cases hc
+    | ac l =>
+      obtain ⟨e, -, rfl⟩ := List.mem_map.mp hc
+      exact ⟨fun i hi => (by cases hi), h.seen_filter _⟩
+
+theorem payInv_cert_ite {U : Local ep p} (h : PayInv K S U) {c : Prop} [Decidable c]
+    (x : List (Nat × PaymentEvidence p.n)) (y : List (Bid p.n × Nat)) :
+    PayInv K S (if c then {U with certificates := x, reservations := y} else U) := by
+  split
+  · exact h
+  · exact h
+
+theorem payInv_ingest {L : Local ep p} (h : PayInv K S L) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) (ho : PayOk K S o) : PayInv K S (ingest L o ds) := by
+  classical
+  let U : Local ep p := {L with
+    seen := o :: L.seen
+    relay := if o.auth = .none then L.relay else o :: L.relay}
+  have hU : PayInv K S U := by
+    refine ⟨fun z hz => ?_, fun z hz => ?_, h.2.2.1, h.2.2.2⟩
+    · rcases List.mem_cons.mp hz with rfl | hz
+      · exact ho
+      · exact h.1 z hz
+    · change z ∈ (if o.auth = Auth.none then L.relay else o :: L.relay) at hz
+      split at hz
+      · exact h.2.1 z hz
+      · rcases List.mem_cons.mp hz with rfl | hz
+        · exact ho
+        · exact h.2.1 z hz
+  unfold Family.ingest
+  split
+  · exact h
+  split
+  · exact h
+  split
+  · refine ⟨h.1, h.2.1, fun e he => ?_, h.2.2.2⟩
+    have he' : e ∈ L.pending ++ L.inbox ∨ e = (o, ds) := by
+      change e ∈ (if (o, ds) ∈ L.pending then L.pending else L.pending ++ [(o, ds)]) ++ L.inbox
+        at he
+      split at he <;> simp only [List.mem_append, List.mem_singleton] at he ⊢ <;> tauto
+    rcases he' with he' | rfl
+    · exact h.2.2.1 e he'
+    · exact ho
+  dsimp only
+  split
+  · split
+    · exact payInv_transition hU _
+    · exact hU
+  · split
+    · exact payInv_transition hU _
+    · exact hU
+  · exact hU
+  · split
+    · split
+      · refine payInv_cert_ite (payInv_transition ?_ _) _ _
+        exact hU
+      · exact hU
+    · exact hU
+
+theorem payInv_release {L : Local ep p} (h : PayInv K S L) : PayInv K S (release L) := by
+  unfold Family.release
+  dsimp only
+  split
+  · exact h
+  · refine ⟨h.1, h.2.1, h.2.2.1, fun c hc => ?_⟩
+    rcases List.mem_append.mp hc with hc | hc
+    · exact h.2.2.2 c hc
+    · obtain rfl := List.mem_singleton.mp hc
+      exact ⟨fun i hi => (by cases hi), h.seen_filter _⟩
+
+theorem key_retry (k : Nat) (L : Local ep p) : (retry k L).key = L.key := by
+  have h := key'_retry (Nat.zero_lt_of_lt L.key.isLt) k L
+  rwa [key'_eq, key'_eq] at h
+
+theorem key_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    (ingest L o ds).key = L.key := (Prod.mk.inj (ingest_key_time L o ds)).1
+
+theorem payInv_retry (hn : 0 < p.n) (k : Nat) {L : Local ep p} (h : PayInv K S L)
+    (hK : L.key = K) : OwnCalls K S (retryCalls hn k L) ∧ PayInv K S (retry k L) := by
+  classical
+  induction k generalizing L with
+  | zero => exact ⟨OwnCalls.nil, h⟩
+  | succ k ih =>
+    unfold retry retryCalls
+    split
+    next hf =>
+      simp only [hf]
+      exact ⟨OwnCalls.nil, h⟩
+    next e he =>
+      simp only [he]
+      let U : Local ep p := {L with pending := L.pending.erase e}
+      have hU : PayInv K S U := h.of (fun _ h => h) (fun _ h => h) (fun f hf => by
+        rcases List.mem_append.mp hf with hf | hf
+        · exact List.mem_append_left _ (List.mem_of_mem_erase hf)
+        · exact List.mem_append_right _ hf) (fun _ h => h)
+      have hp : PayOk K S e.1 :=
+        h.2.2.1 e (List.mem_append_left _ (List.mem_of_find?_eq_some he))
+      have hK' : (release (ingest U e.1 e.2)).key = K := by
+        rw [(release_node _).2.1, key_ingest]; exact hK
+      obtain ⟨hc, hs⟩ := ih (payInv_release (payInv_ingest hU e.1 e.2 hp)) hK'
+      exact ⟨(ownCalls_ingest U e.1 e.2 hp hK).append hc, hs⟩
+
+theorem payInv_process (hn : 0 < p.n) {L : Local ep p} (h : PayInv K S L) (hK : L.key = K)
+    (o : Object p.n) (ds : List (Item p.n × Nat)) (ho : PayOk K S o) :
+    OwnCalls K S (processCalls hn L o ds) ∧ PayInv K S (process L o ds) := by
+  suffices H : ∀ (xs : List (Object p.n)) (U : Local ep p), (∀ x ∈ xs, PayOk K S x) →
+      PayInv K S U → U.key = K → OwnCalls K S (foldCalls hn ds xs U) ∧
+        PayInv K S (xs.foldl (fun u x => let v := release (ingest u x ds)
+          retry v.pending.length v) U) from
+    H _ _ (fun x hx => ho.part (List.mem_reverse.mp hx)) h hK
+  intro xs
+  induction xs with
+  | nil => intro U _ hU _; exact ⟨OwnCalls.nil, hU⟩
+  | cons x xs ih =>
+    intro U hxs hU hUK
+    have hx := hxs x List.mem_cons_self
+    have hI := payInv_release (payInv_ingest hU x ds hx)
+    have hK' : (release (ingest U x ds)).key = K := by
+      rw [(release_node _).2.1, key_ingest]; exact hUK
+    obtain ⟨hc, hs⟩ := payInv_retry hn (release (ingest U x ds)).pending.length hI hK'
+    obtain ⟨hc', hs'⟩ := ih _ (fun y hy => hxs y (List.mem_cons_of_mem _ hy)) hs
+      ((key_retry _ _).trans hK')
+    exact ⟨((ownCalls_ingest U x ds hx hUK).append hc).append hc', hs'⟩
+
+theorem key_process (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    (process L o ds).key = L.key := by
+  have h := key'_process (Nat.zero_lt_of_lt L.key.isLt) L o ds
+  rwa [key'_eq, key'_eq] at h
+
+theorem payInv_recordOwn (hn : 0 < p.n) {L : Local ep p} (h : PayInv K S L) (hK : L.key = K)
+    (o : Object p.n) (ds : List (Item p.n × Nat)) (ho : PayOk K S o) :
+    OwnCalls K S (recordOwnCalls hn L o ds) ∧ PayInv K S (recordOwn L o ds) := by
+  classical
+  have hR : PayInv K S (noteProposals L [o] ds) := h
+  let v := release (ingest (noteProposals L [o] ds) o ds)
+  have hv : PayInv K S v := payInv_release (payInv_ingest hR o ds ho)
+  have hvK : v.key = K := by
+    change (release _).key = K
+    rw [(release_node _).2.1, key_ingest]; exact hK
+  obtain ⟨hc, hU⟩ := payInv_retry hn (if L.atTick then 0 else v.pending.length) hv hvK
+  have hUK : (retry (if L.atTick then 0 else v.pending.length) v).key = K :=
+    (key_retry _ _).trans hvK
+  have hc0 := (ownCalls_ingest (noteProposals L [o] ds) o ds ho hK).append hc
+  have hite : ∀ {c : Prop} [Decidable c] {X Y : Local ep p}, PayInv K S X →
+      PayInv K S Y → PayInv K S (if c then X else Y) := by
+    intro c _ X Y hX hY; split; exacts [hX, hY]
+  refine ⟨?_, ?_⟩
+  · unfold recordOwnCalls
+    refine hc0.append ?_
+    split
+    · refine OwnCalls.ite ?_ OwnCalls.nil
+      exact (payInv_retry hn _ (payInv_transition hU _) hUK).1
+    · exact OwnCalls.nil
+  · unfold Family.recordOwn
+    dsimp only
+    split
+    · exact hite (payInv_retry hn _ (payInv_transition hU _) hUK).2 hU
+    · exact hU
+
+theorem payInv_inbox (hn : 0 < p.n) (es : List (Object p.n × List (Item p.n × Nat)))
+    {L : Local ep p} (hes : ∀ e ∈ es, PayOk K S e.1) (h : PayInv K S L) (hK : L.key = K) :
+    OwnCalls K S (inboxCalls hn es L) ∧
+      PayInv K S (es.foldl (fun u e => process u e.1 e.2) L) := by
+  induction es generalizing L with
+  | nil => exact ⟨OwnCalls.nil, h⟩
+  | cons e es ih =>
+    obtain ⟨hc, hs⟩ := payInv_process hn h hK e.1 e.2 (hes e List.mem_cons_self)
+    obtain ⟨hc', hs'⟩ := ih (fun x hx => hes x (List.mem_cons_of_mem _ hx)) hs
+      ((key_process _ _ _).trans hK)
+    exact ⟨hc.append hc', hs'⟩
+
+/-- A duty accepts own blocks only with payloads of `S`, keeps the invariant, and outputs
+candidates whose carried objects are `PayOk` and whose items carry attestations of the node's
+store (when the node's own store is in `S`). -/
+theorem payInv_act (hn : 0 < p.n) {L : Local ep p} (h : PayInv K S L) (hK : L.key = K)
+    (hS : L.node.fg.atts ⊆ S) (d : Duty) :
+    OwnCalls K S (actCalls hn L d) ∧ PayInv K S (act L d).1 ∧
+      ∀ c ∈ (act L d).2, (∀ (i : Item p.n), c.1 = .item i → ∀ a ∈ i.atts, a ∈ S) ∧
+        ∀ z ∈ c.2, PayOk K S z := by
+  classical
+  have flush : ∀ {U : Local ep p}, PayInv K S U → PayInv K S {U with outbox := []} ∧
+      ∀ c ∈ U.outbox, (∀ (i : Item p.n), c.1 = .item i → ∀ a ∈ i.atts, a ∈ S) ∧
+        ∀ z ∈ c.2, PayOk K S z := by
+    intro U hU
+    refine ⟨⟨hU.1, hU.2.1, hU.2.2.1, fun _ hc => by cases hc⟩, fun c hc => ⟨?_, (hU.2.2.2 c hc).2⟩⟩
+    intro i hi
+    exact absurd hi ((hU.2.2.2 c hc).1 i)
+  cases d with
+  | retry =>
+    obtain ⟨hc, hs⟩ := payInv_retry hn L.pending.length h hK
+    exact ⟨hc, hs, fun c hc => by cases hc⟩
+  | receive t =>
+    have hS0 : PayInv K S {L with time := t, inbox := []} :=
+      h.of (fun _ h => h) (fun _ h => h) (fun e he => by
+        simp only [List.append_nil] at he
+        exact List.mem_append_left _ he) (fun _ h => h)
+    obtain ⟨hc, hU⟩ := payInv_inbox hn L.inbox
+      (fun e he => h.2.2.1 e (List.mem_append_right _ he)) hS0 hK
+    exact ⟨hc, (flush hU).1, (flush hU).2⟩
+  | tick t =>
+    have hU := payInv_transition h ((Goldilocks.Node.acCall L.key L.node t .tick).1,
+      [(Goldilocks.Node.acCall L.key L.node t .tick).2])
+    exact ⟨OwnCalls.nil, (flush hU).1, (flush hU).2⟩
+  | propose s =>
+    refine ⟨OwnCalls.nil, ?_⟩
+    generalize hX : act L (.propose s) = X
+    unfold act at hX
+    dsimp only at hX
+    split at hX <;> subst hX
+    · exact ⟨h, fun c hc => by cases hc⟩
+    · refine ⟨h, fun c hc => ?_⟩
+      obtain rfl := List.mem_singleton.mp hc
+      refine ⟨fun i hi a ha => ?_, h.seen_filter _⟩
+      cases hi
+      exact hS (List.mem_filter.mp ha).1
+  | offer s =>
+    refine ⟨OwnCalls.nil, ?_⟩
+    generalize hX : act L (.offer s) = X
+    unfold act at hX
+    dsimp only at hX
+    split at hX <;> subst hX
+    · refine ⟨h, fun c hc => ?_⟩
+      obtain rfl := List.mem_singleton.mp hc
+      exact ⟨fun i hi => (by cases hi), fun z hz => (by cases hz)⟩
+    · exact ⟨h, fun c hc => by cases hc⟩
+  | release =>
+    have hU := payInv_release h
+    exact ⟨OwnCalls.nil, (flush hU).1, (flush hU).2⟩
+  | attest =>
+    clear flush
+    by_cases hp : (params L).toParams.IsPublic L.time
+    · rw [act_attest_of_public L hp]
+      simp only [actCalls, eq_false (not_not.2 hp), ↓reduceIte]
+      rcases hB : (Goldilocks.Node.acToFG L.node L.time).2.2 with _ | B <;> simp only []
+      · exact ⟨OwnCalls.nil, h, fun c hc => by cases hc⟩
+      · have hcalls : ∀ x, OwnCalls K S [(FGLabel.attest B x :
+            FGLabel (params L).toParams (Header p.n))] := by
+          intro x B' hB'
+          simp at hB'
+        rcases ha : (Goldilocks.Node.acToFG L.node L.time).1.fg.attest
+            (Goldilocks.Node.acToFG L.node L.time).1.record L.key B with _ | ⟨a, rec⟩ <;>
+          simp only []
+        · exact ⟨hcalls _, h, fun c hc => by cases hc⟩
+        · refine ⟨hcalls _, h, fun c hc => ?_⟩
+          obtain rfl := List.mem_singleton.mp hc
+          exact ⟨fun i hi => (by cases hi), fun z hz => (by cases hz)⟩
+    · rw [act_attest_of_not_public L hp]
+      simp only [actCalls, eq_true hp, ↓reduceIte]
+      exact ⟨OwnCalls.nil, h, fun c hc => by cases hc⟩
+
+end Payload
 
 
 end Calls

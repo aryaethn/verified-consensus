@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Calls
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Apply
 public import ConsensusLean.Lemmas.Model.Candidates
 
 public section
@@ -504,6 +505,241 @@ theorem attInv_restore (k : Key (pubOf E)) (L : Local ep (pubOf E)) (t : Time)
   simp at he
 
 end Processed
+
+/-! ## Own payloads
+
+Every own block that an engine step accepts carries only attestations of the node's store at the
+acceptance (`OwnAt`), and the step keeps `PayInv` for the node's store. -/
+
+section Payload
+
+/-- Every own block that the `j`-th call accepts has its payload in the store the earlier calls
+leave. -/
+def OwnAt {P : Goldilocks.Params} {ACP : Type} (v : Fin P.n) (s : FGState P ACP)
+    (ℓs : List (FGLabel P ACP)) : Prop :=
+  ∀ j (hj : j < ℓs.length) B, ℓs[j] = .block B true → B.proposer = v →
+    ∀ a ∈ B.fgPayload, a ∈ (fgFold v s (ℓs.take j)).1.atts
+
+section Generic
+
+variable {P : Goldilocks.Params} {ACP : Type} {v : Fin P.n}
+
+theorem ownAt_iff {s : FGState P ACP} {ℓs : List (FGLabel P ACP)} : OwnAt v s ℓs ↔
+    ∀ j (hj : j < ℓs.length) B, ℓs[j] = .block B true → B.proposer = v →
+      ∀ a ∈ B.fgPayload, a ∈ (fgFold v s (ℓs.take j)).1.atts := Iff.rfl
+
+theorem OwnCalls.ownAt {S : List (FG.Att P.n)} {s : FGState P ACP} {ℓs : List (FGLabel P ACP)}
+    (h : OwnCalls v S ℓs) (hS : ∀ a ∈ S, a ∈ s.1.atts) : OwnAt v s ℓs :=
+  fun _ hj B hB hp a ha =>
+    atts_fgFold v s _ (hS a (ownCalls_iff.mp h B (hB ▸ List.getElem_mem hj) hp a ha))
+
+theorem OwnAt.append {s : FGState P ACP} {ℓs ℓs' : List (FGLabel P ACP)} (h : OwnAt v s ℓs)
+    (h' : OwnAt v (fgFold v s ℓs) ℓs') : OwnAt v s (ℓs ++ ℓs') := by
+  intro j hj B hB hp a ha
+  by_cases hjl : j < ℓs.length
+  · rw [List.getElem_append_left hjl] at hB
+    rw [List.take_append_of_le_length hjl.le]
+    exact h j hjl B hB hp a ha
+  · have hj' : j - ℓs.length < ℓs'.length := by simp at hj; omega
+    rw [List.getElem_append_right (by omega)] at hB
+    rw [List.take_append, List.take_of_length_le (by omega), fgFold_append]
+    exact h' _ hj' B hB hp a ha
+
+end Generic
+
+variable {K : Fin (pubOf E).n} {S : List (FG.Att (pubOf E).n)} {v₀ : V}
+
+theorem key_act' (L : Local ep (pubOf E)) (d : Duty) : (act L d).1.key = L.key :=
+  (Prod.mk.inj (act_key_time L d)).1
+
+theorem key_recordOwn' (L : Local ep (pubOf E)) (o : Wire.Object (pubOf E).n)
+    (ds : List (Wire.Item (pubOf E).n × Nat)) : (recordOwn L o ds).key = L.key :=
+  (Prod.mk.inj (recordOwn_key_time L o ds)).1
+
+theorem payInv_releaseAll (cs : List (Pr ep E).Object) (hcs : ∀ c ∈ cs, PayOk K S c)
+    (nd : Model.Node (Pr ep E)) (h : PayInv K S nd.st) (hK : nd.st.key = K) :
+    OwnCalls K S (releaseAllCalls rho hn nd cs) ∧
+      PayInv K S (releaseAll (Pr ep E) rho.hash (rho.ownKey v₀) nd cs).1.st := by
+  induction cs generalizing nd with
+  | nil => exact ⟨OwnCalls.nil, h⟩
+  | cons c cs ih =>
+    unfold releaseAll releaseAllCalls
+    have hcs' : ∀ c ∈ cs, PayOk K S c := fun c hc => hcs c (List.mem_cons_of_mem _ hc)
+    split
+    · obtain ⟨hc, hU⟩ := payInv_recordOwn hn h hK c (digests rho.hash c) (hcs c List.mem_cons_self)
+      obtain ⟨hc', hU'⟩ := ih hcs' ⟨(Pr ep E).recordOwn nd.st c (digests rho.hash c),
+        nd.seen ++ [c]⟩ hU ((key_recordOwn' _ _ _).trans hK)
+      exact ⟨hc.append hc', hU'⟩
+    · exact ih hcs' nd h hK
+
+/-- One duty, from the store `S` of the node at its start. -/
+theorem payInv_dutyStep (v : V) (d : (Pr ep E).Duty) (nd : Model.Node (Pr ep E))
+    (h : PayInv K nd.st.node.fg.atts nd.st) (hK : nd.st.key = K) :
+    OwnCalls K nd.st.node.fg.atts (dutyStepCalls rho hn v nd d) ∧
+      PayInv K nd.st.node.fg.atts (rho.dutyStep v nd d).1.st ∧
+      ∀ o ∈ (rho.dutyStep v nd d).2, PayOk K nd.st.node.fg.atts o := by
+  rw [Run.dutyStep_eq]
+  unfold dutyStepCalls
+  by_cases hs : rho.ownKey v ∈ rho.sel ((Pr ep E).role d)
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs), ite_eq_left_of_eq_true _ _ (eq_true hs)]
+    obtain ⟨hc, hU, hout⟩ := payInv_act hn h hK (fun _ h => h) d
+    have hcand : ∀ o ∈ rho.signedCandidate v d ((Pr ep E).act nd.st d).2,
+        PayOk K nd.st.node.fg.atts o := by
+      intro o ho
+      obtain ⟨m, cs, hm, -, -, rfl⟩ := rho.mem_signedCandidate.mp ho
+      exact PayOk.mk (fun i s hi _ => (hout _ hm).1 i hi) (hout _ hm).2
+    have hK' : ((Pr ep E).act nd.st d).1.key = K := (key_act' _ _).trans hK
+    obtain ⟨hc', hU'⟩ := payInv_releaseAll rho hn (v₀ := v) _ hcand
+      ⟨((Pr ep E).act nd.st d).1, nd.seen⟩ hU hK'
+    exact ⟨hc.append hc', hU', fun o ho => hcand o (releaseAll_subset _ _ _ _ o ho)⟩
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false hs), ite_eq_right_of_eq_false _ _ (eq_false hs)]
+    exact ⟨OwnCalls.nil, h, fun o ho => by cases ho⟩
+
+/-- An engine step's own payloads: own blocks accepted with payloads of the store, the node's
+invariant for its final store, and its releases `PayOk` for it. -/
+def PayStep (K : Fin (pubOf E).n) (ℓs : List (Label ep (pubOf E) hn))
+    (nd nd' : Model.Node (Pr ep E))
+    (out : List (Pr ep E).Object) : Prop :=
+  OwnAt (key' hn nd.st) (fgState hn nd.st) ℓs ∧
+    PayInv K nd'.st.node.fg.atts nd'.st ∧ ∀ o ∈ out, PayOk K nd'.st.node.fg.atts o
+
+theorem payStep_iff {ℓs : List (Label ep (pubOf E) hn)} {nd nd' : Model.Node (Pr ep E)}
+    {out : List (Pr ep E).Object} : PayStep hn K ℓs nd nd' out ↔
+      OwnAt (key' hn nd.st) (fgState hn nd.st) ℓs ∧
+        PayInv K nd'.st.node.fg.atts nd'.st ∧ ∀ o ∈ out, PayOk K nd'.st.node.fg.atts o := Iff.rfl
+
+/-- A `PayStep` from a static store `S` of the start, given the step's FG chain. -/
+theorem PayStep.of_static {ℓs : List (Label ep (pubOf E) hn)} {nd nd' : Model.Node (Pr ep E)}
+    {out : List (Pr ep E).Object}
+    (hch : FGChain (key' hn nd.st) (fgState hn nd.st) ℓs (fgState hn nd'.st))
+    (hK : nd.st.key = K)
+    (hc : OwnCalls K nd.st.node.fg.atts ℓs) (h : PayInv K nd.st.node.fg.atts nd'.st)
+    (ho : ∀ o ∈ out, PayOk K nd.st.node.fg.atts o) : PayStep hn K ℓs nd nd' out := by
+  have hm : nd.st.node.fg.atts ⊆ nd'.st.node.fg.atts := hch.atts_mono
+  have hK' : key' hn nd.st = K := (key'_eq hn nd.st).trans hK
+  subst hK
+  rw [← hK'] at hc
+  exact ⟨hc.ownAt fun _ h => h, h.mono hm, fun o hoo => (ho o hoo).mono hm⟩
+
+theorem PayStep.append {ℓs ℓs' : List (Label ep (pubOf E) hn)} {nd nd' nd'' : Model.Node (Pr ep E)}
+    {out out' : List (Pr ep E).Object}
+    (hch : FGChain (key' hn nd.st) (fgState hn nd.st) ℓs (fgState hn nd'.st))
+    (hch' : FGChain (key' hn nd'.st) (fgState hn nd'.st) ℓs' (fgState hn nd''.st))
+    (hk : key' hn nd'.st = key' hn nd.st)
+    (h : PayStep hn K ℓs nd nd' out) (h' : PayStep hn K ℓs' nd' nd'' out') :
+    PayStep hn K (ℓs ++ ℓs') nd nd'' (out ++ out') := by
+  have hm : nd'.st.node.fg.atts ⊆ nd''.st.node.fg.atts := hch'.atts_mono
+  refine ⟨h.1.append ?_, h'.2.1, fun o ho => ?_⟩
+  · rw [← hch.eq_fold, ← hk]; exact h'.1
+  · rcases List.mem_append.mp ho with ho | ho
+    · exact (h.2.2 o ho).mono hm
+    · exact h'.2.2 o ho
+
+theorem payStep_runDuties (v : V) (ds : List (Pr ep E).Duty) :
+    ∀ (nd : Model.Node (Pr ep E)), PayInv K nd.st.node.fg.atts nd.st → nd.st.key = K →
+      PayStep hn K (runDutiesCalls rho hn v nd ds) nd (rho.runDuties v nd ds).1
+        (rho.runDuties v nd ds).2 := by
+  induction ds with
+  | nil =>
+    intro nd h hK
+    exact PayStep.of_static hn (.nil _) hK OwnCalls.nil h (fun o ho => by cases ho)
+  | cons d ds ih =>
+    intro nd h hK
+    rw [Run.runDuties_cons]
+    unfold runDutiesCalls
+    obtain ⟨hc, hU, ho⟩ := payInv_dutyStep rho hn v d nd h hK
+    have hch := dutyStep_fgChain rho hn v nd d
+    have hk := key'_dutyStep rho hn v nd d
+    have hK' : (rho.dutyStep v nd d).1.st.key = K := by
+      have := hk; erw [key'_eq, key'_eq] at this; exact this.trans hK
+    have h1 : PayStep hn K (dutyStepCalls rho hn v nd d) nd (rho.dutyStep v nd d).1
+        (rho.dutyStep v nd d).2 := PayStep.of_static hn hch hK hc hU ho
+    have h2 := ih (rho.dutyStep v nd d).1
+      (h1.2.1) hK'
+    have hch2 := (runDuties_fgChain rho hn v ds (rho.dutyStep v nd d).1).1
+    exact PayStep.append hn hch hch2 hk h1 h2
+
+theorem payStep_gossip (nd : Model.Node (Pr ep E)) (t : Time)
+    (h : PayInv K nd.st.node.fg.atts nd.st) (hK : nd.st.key = K) :
+    PayStep hn K (releaseAllCalls rho hn nd (gossipCandidates (Pr ep E) nd.st t)) nd
+      (releaseAll (Pr ep E) rho.hash (rho.ownKey v₀) nd (gossipCandidates (Pr ep E) nd.st t)).1
+      (releaseAll (Pr ep E) rho.hash (rho.ownKey v₀) nd
+        (gossipCandidates (Pr ep E) nd.st t)).2 := by
+  have hg : ∀ o ∈ gossipCandidates (Pr ep E) nd.st t, PayOk K nd.st.node.fg.atts o := by
+    intro o ho
+    obtain ⟨mc, hmc, rfl⟩ := mem_gossipCandidates.mp ho
+    change mc ∈ (if nd.st.relay.isEmpty then [] else [(.data .forwarded, nd.st.relay)]) at hmc
+    split at hmc
+    · cases hmc
+    · obtain rfl := List.mem_singleton.mp hmc
+      exact PayOk.mk (fun i s hi => by cases hi) ((payInv_iff.mp h).2.1)
+  obtain ⟨hc, hU⟩ := payInv_releaseAll rho hn (v₀ := v₀) _ hg nd h hK
+  exact PayStep.of_static hn (releaseAll_fgChain rho hn _ _ nd) hK hc hU
+    (fun o ho => hg o (releaseAll_subset _ _ _ _ o ho))
+
+theorem payStep_tick (nd : Model.Node (Pr ep E)) (v : V) (t : Time)
+    (h : PayInv K nd.st.node.fg.atts nd.st) (hK : nd.st.key = K) :
+    PayStep hn K (tickCalls rho hn nd v t) nd (rho.tick nd v t).1 (rho.tick nd v t).2 := by
+  have h₁ : PayInv K nd.st.node.fg.atts ((Pr ep E).clock nd.st t (mempool rho.inbox v t)) := by
+    obtain ⟨h1, -, h3, h4⟩ := payInv_iff.mp h
+    exact payInv_iff.mpr ⟨h1, fun z hz => (by
+      change z ∈ ([] : List (Wire.Object (pubOf E).n)) at hz; cases hz), h3, h4⟩
+  unfold tickCalls
+  cases hw : E.awake v t
+  · rw [Run.tick_of_asleep rho nd v t hw]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact PayStep.of_static hn (.nil _) hK OwnCalls.nil h₁ (fun o ho => by cases ho)
+  · rw [Run.tick_of_awake rho nd v t hw]
+    simp only [↓reduceIte]
+    let nd₁ : Model.Node (Pr ep E) := ⟨(Pr ep E).clock nd.st t (mempool rho.inbox v t), nd.seen⟩
+    have hD := payStep_runDuties rho hn v ((Pr ep E).duties t) nd₁ h₁ hK
+    obtain ⟨hch1, hk1⟩ := runDuties_fgChain rho hn v ((Pr ep E).duties t) nd₁
+    have hK' : (rho.runDuties v nd₁ ((Pr ep E).duties t)).1.st.key = K := by
+      have := hk1; erw [key'_eq, key'_eq] at this; exact this.trans hK
+    have hG := payStep_gossip rho hn (v₀ := v) _ t hD.2.1 hK'
+    have hch2 := releaseAll_fgChain rho hn (rho.ownKey v)
+      (gossipCandidates (Pr ep E) (rho.runDuties v nd₁ ((Pr ep E).duties t)).1.st t)
+      (rho.runDuties v nd₁ ((Pr ep E).duties t)).1
+    have hR := PayStep.append hn hch1 hch2 hk1 hD hG
+    have hk0 : key' hn nd₁.st = key' hn nd.st := key'_congr hn rfl
+    have h0 := hR.1
+    rw [hk0] at h0
+    exact ⟨h0, hR.2⟩
+
+theorem payStep_deliver (nd : Model.Node (Pr ep E)) (v : V) (o : (Pr ep E).Object) (t : Time)
+    (h : PayInv K nd.st.node.fg.atts nd.st) (hK : nd.st.key = K)
+    (ho : PayOk K nd.st.node.fg.atts o) :
+    PayStep hn K (deliverCalls rho hn nd v o t) nd (rho.deliver nd v o t).1
+      (rho.deliver nd v o t).2 := by
+  have h₁ : PayInv K nd.st.node.fg.atts ((Pr ep E).process nd.st o (digests rho.hash o)) := by
+    obtain ⟨h1, -, h3, h4⟩ := payInv_iff.mp h
+    refine payInv_iff.mpr ⟨h1, fun z hz => (by
+      change z ∈ ([] : List (Wire.Object (pubOf E).n)) at hz; cases hz), fun e he => ?_, h4⟩
+    rcases List.mem_append.mp he with he | he
+    · exact h3 e (List.mem_append_left _ he)
+    · rcases List.mem_append.mp he with he | he
+      · exact h3 e (List.mem_append_right _ he)
+      · obtain rfl := List.mem_singleton.mp he
+        exact ho
+  rw [Run.deliver_eq]
+  unfold deliverCalls
+  let nd₁ : Model.Node (Pr ep E) :=
+    ⟨(Pr ep E).process nd.st o (digests rho.hash o), nd.seen ++ [o]⟩
+  have hD := payStep_runDuties rho hn v ((Pr ep E).deliverDuties t) nd₁ h₁ hK
+  obtain ⟨hch1, hk1⟩ := runDuties_fgChain rho hn v ((Pr ep E).deliverDuties t) nd₁
+  have hK' : (rho.runDuties v nd₁ ((Pr ep E).deliverDuties t)).1.st.key = K := by
+    have := hk1; erw [key'_eq, key'_eq] at this; exact this.trans hK
+  have hG := payStep_gossip rho hn (v₀ := v) _ t hD.2.1 hK'
+  have hch2 := releaseAll_fgChain rho hn (rho.ownKey v)
+    (gossipCandidates (Pr ep E) (rho.runDuties v nd₁ ((Pr ep E).deliverDuties t)).1.st t)
+    (rho.runDuties v nd₁ ((Pr ep E).deliverDuties t)).1
+  have hR := PayStep.append hn hch1 hch2 hk1 hD hG
+  have hk0 : key' hn nd₁.st = key' hn nd.st := key'_congr hn rfl
+  have h0 := hR.1
+  rw [hk0] at h0
+  exact ⟨h0, hR.2⟩
+
+end Payload
 
 end Consensus.EpbsGoldilocks.FGProjection.Calls
 
