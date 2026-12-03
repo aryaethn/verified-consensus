@@ -235,6 +235,8 @@ private theorem Headers.ingest {L : Local ep p} (h : Headers L) (o : Object p.n)
   split
   · exact h
   split
+  · exact h
+  split
   · rename_i m hm
     split
     · exact h.congr ((onMessage_blocks _ m).trans h.erase) rfl
@@ -278,6 +280,8 @@ private theorem ingest_retains {L : Local ep p} (h : Headers L) (o : Object p.n)
   classical
   unfold Family.ingest
   dsimp only
+  split
+  · exact fun _ he => he
   split
   · exact fun _ he => he
   split
@@ -407,7 +411,7 @@ private theorem Headers.act {L : Local ep p} (h : Headers L) (d : Duty) :
   cases d with
   | receive t =>
     apply (show ∀ U, Headers U → Headers {U with outbox := []} from fun _ hu => hu)
-    have h' : Headers {L with time := t, pending := []} := h
+    have h' : Headers {L with time := t, inbox := []} := h
     apply List.foldlRecOn (motive := Headers) _ _ h'
     intro U hu e _
     exact hu.process e.1 e.2
@@ -445,8 +449,8 @@ private theorem act_retains {L : Local ep p} (h : Headers L) (d : Duty) :
   classical
   cases d with
   | receive t =>
-    let U : Local ep p := {L with time := t, pending := []}
-    change Retains L (L.pending.foldl (fun u (o, ds) => process u o ds) U)
+    let U : Local ep p := {L with time := t, inbox := []}
+    change Retains L (L.inbox.foldl (fun u (o, ds) => process u o ds) U)
     have hU : Headers U ∧ Retains L U := ⟨h, fun _ he => he⟩
     refine (List.foldlRecOn (motive := fun U => Headers U ∧ Retains L U)
       _ _ hU ?_).2
@@ -682,9 +686,11 @@ private theorem ingest_checks (L : Local ep p) (o : Object p.n)
       (.data (.ac (.envelope P)), cs) ∈ L.outbox := by
   classical
   unfold Family.ingest
-  dsimp only
   split
   · exact ⟨rfl, fun _ _ h => h⟩
+  split
+  · exact ⟨rfl, fun _ _ h => h⟩
+  dsimp only
   split
   · split <;> exact ⟨rfl, fun _ _ h => h⟩
   split
@@ -782,8 +788,8 @@ private theorem act_checks_suffix (L : Local ep p) (d : Duty) :
   classical
   cases d with
   | receive t =>
-    let U : Local ep p := {L with time := t, pending := []}
-    change L.releaseChecks <:+ (L.pending.foldl (fun u (o, ds) => process u o ds) U).releaseChecks
+    let U : Local ep p := {L with time := t, inbox := []}
+    change L.releaseChecks <:+ (L.inbox.foldl (fun u (o, ds) => process u o ds) U).releaseChecks
     apply List.foldlRecOn (motive := fun U : Local ep p => L.releaseChecks <:+ U.releaseChecks)
       _ _ (List.suffix_refl U.releaseChecks)
     · rintro W hw ⟨o, ds⟩ _
@@ -1018,10 +1024,10 @@ private theorem QueueChecked.candidate {L : Local ep p} (h : QueueChecked L) (hh
       exact tick_no_envelope (params L) _ _ t L.key P) hm
     exact (h P cs ho).mono (act_checks_suffix L _) (act_retains hh _)
   | receive t =>
-    let U : Local ep p := {L with time := t, pending := []}
+    let U : Local ep p := {L with time := t, inbox := []}
     have hU : QueueChecked U ∧ Headers U := ⟨h, hh⟩
     have hR := List.foldlRecOn (motive := fun U => QueueChecked U ∧ Headers U)
-      L.pending (fun u (o, ds) => Family.process u o ds) hU (by
+      L.inbox (fun u (o, ds) => Family.process u o ds) hU (by
         rintro W ⟨hW, hhW⟩ ⟨o, ds⟩ _
         exact ⟨hW.process hhW o ds, hhW.process o ds⟩)
     exact (hR.1 P cs hm).mono (List.suffix_refl _) (by intro _ he; exact he)
@@ -1584,6 +1590,8 @@ private theorem LocalHeadBound.ingest {L : Local ep p} (o : Object p.n) (ds : Li
   split
   · exact h
   split
+  · exact h
+  split
   · split <;> exact h
   split
   · rename_i m hm
@@ -1760,7 +1768,7 @@ private theorem recordOwn_preserves_checked {Q : Local ep p → Prop}
 
 private def SeenFrom (hash : Item p.n → Nat) (ok : Object p.n → Prop) (L : Local ep p) : Prop :=
   (∀ o ∈ L.seen, ok o) ∧
-  (∀ e ∈ L.pending, (∀ o ∈ e.1.parts, ok o) ∧ ∀ x ∈ e.2, x.2 = hash x.1) ∧
+  (∀ e ∈ L.pending ++ L.inbox, (∀ o ∈ e.1.parts, ok o) ∧ ∀ x ∈ e.2, x.2 = hash x.1) ∧
   (∀ P, L.node.ac.holds P → backed L.seen (.envelope P)) ∧
   ∀ e ∈ L.node.ac.blocks, e.1.parent.isSome = true ∨ e.1.root ≠ ep.genesisRoot →
     ∃ o ∈ L.seen, ∃ i : Item p.n, o.msg = .item i ∧
@@ -1789,14 +1797,18 @@ private theorem SeenFrom.ingest {hash : Item p.n → Nat} {ok : Object p.n → P
   split
   · exact h
   split
+  · exact h
+  split
   · split
     · exact h
     · refine ⟨h.1, ?_, h.2.2⟩
       intro e he
       rcases List.mem_append.mp he with he | he
-      · exact h.2.1 e he
-      · obtain rfl := List.mem_singleton.mp he
-        exact ⟨hp, hds⟩
+      · rcases List.mem_append.mp he with he | he
+        · exact h.2.1 e (List.mem_append_left _ he)
+        · obtain rfl := List.mem_singleton.mp he
+          exact ⟨hp, hds⟩
+      · exact h.2.1 e (List.mem_append_right _ he)
   split
   · rename_i m hm
     split
@@ -1892,8 +1904,11 @@ private theorem SeenFrom.retry {ok : Object p.n → Prop} (k : Nat) {L : Local e
     · exact h
     · rename_i e he
       have h' : SeenFrom hash ok {L with pending := L.pending.erase e} :=
-        ⟨h.1, fun f hf => h.2.1 f (List.mem_of_mem_erase hf), h.2.2⟩
-      have hp := h.2.1 e (List.mem_of_find?_eq_some he)
+        ⟨h.1, fun f hf => h.2.1 f (by
+          rcases List.mem_append.mp hf with hf | hf
+          · exact List.mem_append_left _ (List.mem_of_mem_erase hf)
+          · exact List.mem_append_right _ hf), h.2.2⟩
+      have hp := h.2.1 e (List.mem_append_left _ (List.mem_of_find?_eq_some he))
       have hh' : Headers {L with pending := L.pending.erase e} := hh
       exact ih ((h'.ingest hh' e.1 e.2 (hp.1 _ (Obj.Contains.refl _)) hp.1 hp.2).release)
         (hh'.ingest e.1 e.2).release
@@ -1946,11 +1961,13 @@ private theorem SeenFrom.act {ok : Object p.n → Prop} {L : Local ep p}
   classical
   cases d with
   | receive t =>
-    let U : Local ep p := {L with time := t, pending := []}
-    have h' : SeenFrom hash ok U ∧ Headers U := ⟨⟨h.1, by simp [U], h.2.2⟩, hh⟩
+    let U : Local ep p := {L with time := t, inbox := []}
+    have h' : SeenFrom hash ok U ∧ Headers U :=
+      ⟨⟨h.1, fun e he => h.2.1 e (List.mem_append_left _ (by simpa [U] using he)), h.2.2⟩, hh⟩
     have hf := List.foldlRecOn (motive := fun W => SeenFrom hash ok W ∧ Headers W)
-      L.pending (fun W (o, ds) => Family.process W o ds) h' (fun W hw e he =>
-        ⟨hw.1.process hw.2 e.1 e.2 (h.2.1 e he).1 (h.2.1 e he).2, hw.2.process e.1 e.2⟩)
+      L.inbox (fun W (o, ds) => Family.process W o ds) h' (fun W hw e he =>
+        ⟨hw.1.process hw.2 e.1 e.2 (h.2.1 e (List.mem_append_right _ he)).1
+          (h.2.1 e (List.mem_append_right _ he)).2, hw.2.process e.1 e.2⟩)
     exact hf.1
   | release => exact h.release
   | tick t =>
@@ -2036,10 +2053,13 @@ private theorem CheckState.retryStep {hash : Item p.n → Nat} {ok : Object p.n 
     (h : CheckState hash ok key lo t L) (e : Object p.n × List (Item p.n × Nat))
     (he : e ∈ L.pending) :
     CheckState hash ok key lo t (Family.ingest {L with pending := L.pending.erase e} e.1 e.2) := by
-  obtain ⟨hx, hd⟩ := h.2.2.2.2.2.1 e he
+  obtain ⟨hx, hd⟩ := h.2.2.2.2.2.1 e (List.mem_append_left _ he)
   have h' : CheckState hash ok key lo t {L with pending := L.pending.erase e} :=
     ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1.pending _,
-      h.2.2.2.2.1, fun f hf => h.2.2.2.2.2.1 f (List.mem_of_mem_erase hf), h.2.2.2.2.2.2⟩
+      h.2.2.2.2.1, fun f hf => h.2.2.2.2.2.1 f (by
+        rcases List.mem_append.mp hf with hf | hf
+        · exact List.mem_append_left _ (List.mem_of_mem_erase hf)
+        · exact List.mem_append_right _ hf), h.2.2.2.2.2.2⟩
   exact h'.ingest e.1 e.2 hx hd
 
 private theorem CheckState.observation {hash : Item p.n → Nat} {ok : Object p.n → Prop}
@@ -2179,7 +2199,7 @@ private theorem CheckState.receive {hash : Item p.n → Nat} {ok : Object p.n �
     (hcheck : ∀ U : Local ep p, CheckState hash ok key lo u U →
       Covered B seats (Family.release U)) :
     CheckState hash ok key lo u (Family.act L (.receive u)).1 := by
-  let S : Local ep p := {L with time := u, pending := []}
+  let S : Local ep p := {L with time := u, inbox := []}
   have ht : L.time = t := congrArg Prod.snd h.1
   have hs : (params L).slot L.time ≤ (params L).slot u := clock_slot_mono (L := L) (ht ▸ htu)
   obtain ⟨hl, hh, hq⟩ := (votedAt_iff L lo).mp h.2.2.2.1
@@ -2187,12 +2207,13 @@ private theorem CheckState.receive {hash : Item p.n → Nat} {ok : Object p.n �
     ⟨congrArg (fun k => (k,u)) (congrArg Prod.fst h.1), h.2.1, fun e he => (h.2.2.1 e he).trans hs,
       (votedAt_iff S lo).mpr ⟨hl, hh.trans (Int.ofNat_le.mpr hs),
         (queuedHeads_iff S).mpr ((queuedHeads_iff L).mp hq)⟩,
-      h.2.2.2.2.1, fun _ he => (List.not_mem_nil he).elim, h.2.2.2.2.2.2⟩
-  let U := L.pending.foldl (fun w e => Family.process w e.1 e.2) S
+      h.2.2.2.2.1, fun e he => h.2.2.2.2.2.1 e (List.mem_append_left _ (by simpa [S] using he)),
+      h.2.2.2.2.2.2⟩
+  let U := L.inbox.foldl (fun w e => Family.process w e.1 e.2) S
   have hU : CheckState hash ok key lo u U := by
     apply List.foldlRecOn (motive := CheckState hash ok key lo u) _ _ hS
     intro W hW e he
-    obtain ⟨hp, hd⟩ := h.2.2.2.2.2.1 e he
+    obtain ⟨hp, hd⟩ := h.2.2.2.2.2.1 e (List.mem_append_right _ he)
     exact (hW.process e.1 e.2 hp hd hcheck).1
   refine ⟨hU.1, hU.2.1, hU.2.2.1, ?_, hU.2.2.2.2⟩
   obtain ⟨hl, hh, _⟩ := (votedAt_iff U lo).mp hU.2.2.2.1
@@ -2555,6 +2576,8 @@ private theorem covered_atCut (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSy
               (queuedHeads_iff start.st).mpr ((queuedHeads_iff nd.st).mp hvoted.2.2)⟩, ?_⟩, ?_⟩
           · refine ⟨h.1.2.2.2.2.1, ?_, h.1.2.2.2.2.2.2⟩
             intro e he'
+            change e ∈ nd.st.pending ++ (nd.st.inbox ++ [_]) at he'
+            rw [← List.append_assoc] at he'
             rcases List.mem_append.mp he' with he' | he'
             · exact h.1.2.2.2.2.2.1 e he'
             · obtain rfl := List.mem_singleton.mp he'
@@ -2781,7 +2804,9 @@ private theorem seenFrom_atCut {V : Type} [Fintype V] [DecidableEq V]
               intro e he'
               let entry : Object (Fintype.card V) × List (Item (Fintype.card V) × Nat) :=
                 (o, digests r.2.hash o)
-              change e ∈ (r.2.stateBefore i v).st.pending ++ [entry] at he'
+              change e ∈ (r.2.stateBefore i v).st.pending ++
+                ((r.2.stateBefore i v).st.inbox ++ [entry]) at he'
+              rw [← List.append_assoc] at he'
               rcases List.mem_append.mp he' with he' | he'
               · exact ih.1.2.1 e he'
               · obtain rfl := List.mem_singleton.mp he'

@@ -117,7 +117,12 @@ structure Local (ep : EpbsParams) (p : Model.Public) where
   key : Fin p.n
   node : Goldilocks.NodeState (epbsAC (clock ep p (Nat.zero_lt_of_lt key.isLt)))
   time : Time := 0
+  /-- Items deferred for a missing dependency, with the digests of their delivery. Only `retry`
+  takes them, alone: their carried objects were processed once, on delivery. -/
   pending : List (Object p.n × List (Item p.n × Nat)) := []
+  /-- Delivered objects not yet processed; the next `.receive` processes each once, with its
+  carried parts. -/
+  inbox : List (Object p.n × List (Item p.n × Nat)) := []
   seen : List (Object p.n) := []
   outbox : List (Candidate p.n) := []
   reservations : List (Bid p.n × Nat) := []
@@ -153,10 +158,20 @@ def missingDependency (L : Local ep p) (o : Object p.n) : Prop :=
     | some P => i.header.parentPayload = some P.acPayload.bid.digest ∧
         ¬ ReadyPayload P L.node.ac.holds L.node.ac.sampled id
 
+/-- An object of a slot after the node's current slot: a HEAD or PTC ballot, or a block item.
+It is ignored on receipt, before it is marked seen, relayed or queued, so a later in-window copy
+is processed normally. Lean clocks are exact, so the clock-disparity window is zero: no next-slot
+ballot is admitted early. -/
+def futureSlot (L : Local ep p) (o : Object p.n) : Prop :=
+  (∃ v, o.msg = .data (.ac (.head v)) ∧ (params L).slot L.time < v.slot) ∨
+  (∃ v, o.msg = .data (.ac (.ptc v)) ∧ (params L).slot L.time < v.slot) ∨
+  (∃ i, o.msg = .item i ∧ (params L).slot L.time < i.slot)
+
 open Classical in
 noncomputable def ingest (L : Local ep p) (o : Object p.n)
     (digests : List (Item p.n × Nat)) : Local ep p :=
   if o ∈ L.seen then L else
+  if futureSlot L o then L else
   if missingDependency L o then
     {L with pending := if (o,digests) ∈ L.pending then L.pending else L.pending ++ [(o,digests)]}
   else
@@ -264,7 +279,7 @@ open Classical in
 noncomputable def act (L : Local ep p) (d : Duty) : Local ep p × List (Candidate p.n) :=
   match d with
   | .receive t =>
-    let U := L.pending.foldl (fun u (o,ds) => process u o ds) {L with time := t, pending := []}
+    let U := L.inbox.foldl (fun u (o,ds) => process u o ds) {L with time := t, inbox := []}
     ({U with outbox := []},U.outbox)
   | .tick t =>
     let r := Goldilocks.Node.acCall L.key L.node t .tick
@@ -342,12 +357,12 @@ noncomputable def epbsFamily (ep : EpbsParams) : Model.ProtocolFamily epbsSchema
       time := t, relay := []
       node := {L.node with ac := {L.node.ac with input := Blocks.encodeTxs tx}}}
     act := Family.act
-    process := fun L o ds => {L with relay := [], pending := L.pending ++ [(o,ds)]}
+    process := fun L o ds => {L with relay := [], inbox := L.inbox ++ [(o,ds)]}
     recordOwn := Family.recordOwn
     gossip := fun L _ => if L.relay.isEmpty then [] else [(.data .forwarded,L.relay)]
     durable := id
     restore := fun k L t => {L with
-      time := t, pending := [], outbox := []
+      time := t, pending := [], inbox := [], outbox := []
       node := (Goldilocks.Node.restart k L.node t).1}
     out := fun o L => Family.out L o
     conflicts := fun o u => match o.msg,u.msg with

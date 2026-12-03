@@ -161,7 +161,12 @@ Every FULL domain entry, including a childless head or live anchor, needs both a
 So every FULL binding in an honest FG store, and every FULL ancestor of the bound
 parent in an honest proposal's frame, comes with that node's own sample of the bound payload.
 A wrong digest is invalid, not a missing dependency.
+A HEAD or PTC ballot or a block of a slot after the receiver's current slot is ignored
+before it is marked seen, relayed or queued; a later in-window copy is processed normally.
+Lean clocks are exact, so the clock-disparity window is zero; no next-slot HEAD is admitted early.
 For a received object, process carried dependencies before the enclosing item.
+A block deferred for a missing dependency is retried alone; its carried objects were processed
+once, on delivery.
 A node records an object it releases itself alone: its carried parts authenticate
 and back it, but are not processed again, so its builder release checks are taken
 only after the object itself and a waiting carried item is not queued again. After each object,

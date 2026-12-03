@@ -14,7 +14,11 @@ Libraries: every lakefile target is a configured lib, a fixture lib or a tool (`
   the libs with `default = true`, `testDriver` the lib with `test_driver = true`. No project module, file
   or directory takes a top-level name of `base`. A lib's root module is its name. With `root_lists_all`
   the lib is the root plus every file under its directory (lakefile globs exactly `[<name>.*]`) and the
-  root (generated: `lake exe mk_all`) imports exactly every other module of the lib.
+  root (generated: `lake exe mk_all`) imports exactly every other module of the lib. A `separate` lib (built
+  and audited only by its own runner, never by scripts/check.sh) is neither default nor the test driver nor in
+  `[checks].extra_build_targets`; no module of another lib may import it (FAIL[separate]); its modules get
+  every source-level check here but are left out of `--inventory-out` and `--graph-out`, the lists of what
+  check.sh builds and checks against build output.
 Layers: every module except a generated root is in exactly one `[[layer]]`: prefixes never overlap.
   `allow` lists the other layers a module may import directly; the lists are acyclic and downward-closed
   (a layer allows everything its allowed layers allow), so the direct rule bounds the whole import closure.
@@ -51,7 +55,7 @@ Protected surface (the inventory's 6th column; check.sh step 4's instance snapsh
   be in it, and none of a trusted layer.
 Failure tags: FAIL[config] FAIL[layer] FAIL[milestone] FAIL[import] FAIL[entry] FAIL[umbrella]
   FAIL[import-all] FAIL[root] FAIL[root-import] FAIL[aggregate] FAIL[init] FAIL[base] FAIL[fixture]
-  FAIL[expose].
+  FAIL[expose] FAIL[separate].
 """
 import argparse, json, re, shutil, subprocess, sys, tempfile, tomllib
 from pathlib import Path
@@ -65,7 +69,7 @@ CHECKS_KEYS = {"proofs_component_prefixes", "noconst_exempt", "theorems_mode", "
                "proved_milestone_modules",
                "extra_build_targets", "trusted_paths",
                "canary_module", "canary_proof_edit", "canary_statement_edit", "doc_name_files", "name_index_module"}
-LIB_KEYS = {"name", "default", "test_driver", "root_lists_all"}
+LIB_KEYS = {"name", "default", "test_driver", "root_lists_all", "separate"}
 LAYER_KEYS = {"name", "prefixes", "allow", "trusted", "protected", "sorry", "expose", "may_import_roots", "may_import_all",
               "about"}
 EXCEPTION_KEYS = {"from", "to", "reason"}
@@ -226,7 +230,7 @@ def validate(cfg):  # the shape of boundaries.toml (FAIL[config] findings)
             what = f"[[{kind}]] {e.get('name', n)}"
             for k in sorted(set(e) - keys):
                 bad(f"{what}: unknown key {k}")
-            for k in ("default", "test_driver", "root_lists_all", "trusted", "protected", "sorry", "expose",
+            for k in ("default", "test_driver", "root_lists_all", "separate", "trusted", "protected", "sorry", "expose",
                       "may_import_roots", "may_import_all"):
                 if k in e and not isinstance(e[k], bool):
                     bad(f"{what}: {k} must be true or false")
@@ -286,6 +290,11 @@ def check(tree, cfg_path, lakefile, parse=deps_json, inventory_out=None, graph_o
     if not defaults or sorted(lake.get("defaultTargets", [])) != sorted(defaults):
         fails.append(f"FAIL[config] defaultTargets {lake.get('defaultTargets')} != configured default libs {defaults}")
     drivers = [l["name"] for l in libs if l.get("test_driver") is True]
+    separate = {l["name"] for l in libs if l.get("separate") is True}
+    extra = cfg.get("checks", {}).get("extra_build_targets", [])
+    for n in sorted(separate):
+        if n in defaults or n in drivers or n in extra:
+            fails.append(f"FAIL[config] separate lib {n} is a default target, the test driver or an extra build target")
     if len(drivers) > 1 or lake.get("testDriver") != (drivers[0] if drivers else None):
         fails.append(f"FAIL[config] testDriver {lake.get('testDriver')!r} != configured test_driver lib {drivers}")
     if lake.get("srcDir", ".") not in (".", "./"):
@@ -494,6 +503,8 @@ def check(tree, cfg_path, lakefile, parse=deps_json, inventory_out=None, graph_o
     if graph_out:  # `lib<TAB>module<TAB>import` per direct import (`-` for none): check.sh --changed's cone
         with open(graph_out, "w") as out:
             for m, n in owner.items():
+                if n in separate:
+                    continue
                 for i in direct[m] or ["-"]:
                     out.write(f"{n}\t{m}\t{i}\n")
     aggregates = {m for m in owner if m not in roots and m != init and import_only(path_of[m].read_text())}
@@ -541,6 +552,8 @@ def check(tree, cfg_path, lakefile, parse=deps_json, inventory_out=None, graph_o
                 continue
             if m in roots:
                 continue
+            if owner[i] in separate and owner[m] not in separate:
+                fails.append(f"FAIL[separate] {m} imports {i}, a module of the separate lib {owner[i]}"); continue
             if i in roots:
                 if not flags.get("may_import_roots"):
                     fails.append(f"FAIL[root-import] {m} imports the library root {i}")
@@ -596,6 +609,8 @@ def check(tree, cfg_path, lakefile, parse=deps_json, inventory_out=None, graph_o
     if inventory_out:  # lib, module, leaf|parent, layer (`-`: a generated root), trusted|-, protected|-
         with open(inventory_out, "w") as out:
             for n, mods in inv.items():
+                if n in separate:
+                    continue
                 for m, _ in mods:
                     kind = "parent" if any(under(o, m) and o != m for o, _ in mods) else "leaf"
                     t = "trusted" if layer.get(m) in trusted else "-"

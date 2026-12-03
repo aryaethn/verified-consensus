@@ -236,7 +236,7 @@ theorem receive_step {R : Req} {nd : Model.Node P1} (h : Inv it1 true 4 (Rs R nd
   have hout : (P1.act nd.st (.receive 4)).2 = nd.st.outbox := by
     change (Family.act nd.st (.receive 4)).2 = _
     simp only [Family.act]
-    rw [h.pending, List.foldl_nil]
+    rw [h.inbox, List.foldl_nil]
   unfold Run.dutyStep
   rw [ite_eq_left_of_eq_true _ _ (eq_true hselR)]
   dsimp only
@@ -269,7 +269,7 @@ theorem receive_step {R : Req} {nd : Model.Node P1} (h : Inv it1 true 4 (Rs R nd
   have hseen : (P1.act nd.st (.receive 4)).1.seen = nd.st.seen := by
     change (Family.act nd.st (.receive 4)).1.seen = _
     simp only [Family.act]
-    rw [h.pending, List.foldl_nil]
+    rw [h.inbox, List.foldl_nil]
   exact releaseAll_env hRb hP _ ⟨_, nd.seen⟩ (fun c hc => (hcs c hc).1) (fun c hc => (hcs c hc).2)
     hA hin (fun hm => by
       exfalso

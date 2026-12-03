@@ -34,6 +34,7 @@ theorem inv_init (b : Bid pub2.n) (it : Wire.Item pub2.n) (v : V2) :
   votes0 _ _ he := absurd he List.not_mem_nil
   time := by simp
   pending := rfl
+  inbox := rfl
   seen _ he := absurd he List.not_mem_nil
   relay _ he := absurd he List.not_mem_nil
   outbox _ he := absurd he List.not_mem_nil
@@ -260,13 +261,14 @@ theorem deliver_bid {nd : Model.Node P2} (h : Inv bid1 it k0 false 2 (Rs R nd.se
   have hL0 := h.atDelivery (o := oBidE) le_rfl (by simp)
   have hU := hL0.process hgood (parts_mem_closure nd.seen _) (digests_ok oBidE) hs0
   have hns : oBid ∉ (deliveryState nd.st ((2 : Nat) : Int)).seen := fun hm => hn (h.syncS _ hm)
-  obtain ⟨hseen, hac⟩ := ingest_data (L := deliveryState nd.st ((2 : Nat) : Int)) hns rfl
+  obtain ⟨hseen, hac⟩ := ingest_data (L := deliveryState nd.st ((2 : Nat) : Int)) hns
+    (Family.not_futureSlot_of_msg _ (by simp [oBid]) (by simp [oBid]) (by simp [oBid])) rfl
     (show Obj.auth oBid = _ by rw [hbk]; rfl) (digests (P := P2) hash2 oBidE)
   have hI := (hL0.ingest hgood (parts_mem_closure nd.seen _ _ (Obj.Contains.refl _))
     (digests_ok oBidE) hs0).release
   have hpr := process_single (deliveryState nd.st ((2 : Nat) : Int)) (o := oBid) rfl
     (digests (P := P2) hash2 oBidE) hI.pending
-  refine Inv.deliver_of h.pending hs0 ?_
+  refine Inv.deliver_of h.inbox hs0 ?_
   refine (hU.addOffer ?_).addSeen ?_
   · erw [hpr, release_node, hac]; exact bid_mem_step _ _ _ _ _
   · erw [hpr, release_seen, hseen]; exact List.mem_cons_self

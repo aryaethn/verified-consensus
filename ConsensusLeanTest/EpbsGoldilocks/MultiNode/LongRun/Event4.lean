@@ -1,5 +1,6 @@
 module
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Trace
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 
 @[expose] public section
 
@@ -32,6 +33,8 @@ theorem released_ingest (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item
     (Family.ingest L o ds).released = L.released := by
   classical
   unfold Family.ingest
+  split
+  · rfl
   split
   · rfl
   split
@@ -78,6 +81,8 @@ theorem ingest_o4 {R : Req} {L : Loc} (h : Inv it1 false 4 R L) (hit : ItemOK it
     rw [hit.parent]; rfl
   unfold Family.ingest
   rw [ite_eq_right_of_eq_false _ _ (eq_false hn)]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (Family.not_futureSlot_item L rfl (by
+    rw [h.now]; change it1.slot ≤ sp1.slot 4; rw [hit.slot]; decide)))]
   rw [ite_eq_right_of_eq_false _ _ (eq_false (by
     rintro ⟨i, hi, hnone⟩
     cases hi
@@ -263,6 +268,8 @@ theorem seen_ingest (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item pub
   · exact Or.inl rfl
   split
   · exact Or.inl rfl
+  split
+  · exact Or.inl rfl
   refine Or.inr ?_
   dsimp only
   split
@@ -277,7 +284,7 @@ theorem seen_ingest (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item pub
 
 /-- Admitting a data object leaves it seen. -/
 theorem mem_seen_ingest {L : Loc} {o : Wire.Object pub1.n} {d : Wire.Body pub1.n}
-    (hm : o.msg = .data d) (ds : List (Wire.Item pub1.n × Nat)) :
+    (hm : o.msg = .data d) (hf : ¬ Family.futureSlot L o) (ds : List (Wire.Item pub1.n × Nat)) :
     o ∈ (Family.ingest L o ds).seen := by
   classical
   by_cases hn : o ∈ L.seen
@@ -286,7 +293,7 @@ theorem mem_seen_ingest {L : Loc} {o : Wire.Object pub1.n} {d : Wire.Body pub1.n
     · exact List.mem_cons_self
   · suffices (Family.ingest L o ds).seen = o :: L.seen by rw [this]; exact List.mem_cons_self
     unfold Family.ingest
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hn),
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hf),
       ite_eq_right_of_eq_false _ _ (eq_false (by rintro ⟨i, hi, -⟩; rw [hm] at hi; cases hi))]
     dsimp only
     split
@@ -301,12 +308,13 @@ theorem mem_seen_ingest {L : Loc} {o : Wire.Object pub1.n} {d : Wire.Body pub1.n
 
 /-- Admitting an unseen authentic AC message: the node handles it. -/
 theorem ingest_data {L : Loc} {o : Wire.Object pub1.n} {m : Message pub1.n} (hn : o ∉ L.seen)
+    (hf : ¬ Family.futureSlot L o)
     (hm : o.msg = .data (.ac m)) (ha : Wire.authentic o m) (ds : List (Wire.Item pub1.n × Nat)) :
     (Family.ingest L o ds).node.ac = ((epbsAC (Family.params L)).step L.key L.node.ac
       (Node.frame L.node) L.time (.message m)).1 := by
   classical
   unfold Family.ingest
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hn),
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hf),
     ite_eq_right_of_eq_false _ _ (eq_false (by rintro ⟨i, hi, -⟩; rw [hm] at hi; cases hi))]
   dsimp only
   rw [hm]
@@ -354,10 +362,11 @@ theorem Inv.heldStep {u : Loc} (hu : Inv it ph T R u) {x : Wire.Object pub1.n}
       · exact (List.mem_cons.1 hmem).resolve_right ho
     obtain ⟨τ, hτ, -⟩ := env_step (sp := sp1) u.key u.node.ac (Node.frame u.node) u.time P
     refine ⟨τ, ?_⟩
-    erw [ingest_data ho hm ha ds]
+    erw [ingest_data ho (Family.not_futureSlot_of_msg _ (by simp [hm]) (by simp [hm])
+      (by simp [hm])) hm ha ds]
     exact hτ
 
-/-- Processing any object keeps "`o` is seen only with `P` held"; a processed data object is
+/-- Processing any object keeps "`o` is seen only with `P` held"; a processed envelope object is
 seen afterwards. -/
 theorem Inv.processSH {L : Loc} (h : Inv it ph T R L) {x : Wire.Object pub1.n}
     (hx : ObjGood it ph x) (hxS : ∀ y ∈ x.parts, y ∈ R.objs) {ds : List (Wire.Item pub1.n × Nat)}
@@ -365,7 +374,7 @@ theorem Inv.processSH {L : Loc} (h : Inv it ph T R L) {x : Wire.Object pub1.n}
     {o : Wire.Object pub1.n} {P : Envelope pub1.n} (hm : o.msg = .data (.ac (.envelope P)))
     (ha : Wire.authentic o (.envelope P)) (hsh : o ∈ L.seen → ∃ τ, (P, τ) ∈ L.node.ac.envelopes) :
     (o ∈ (Family.process L x ds).seen → ∃ τ, (P, τ) ∈ (Family.process L x ds).node.ac.envelopes) ∧
-      ∀ d, x.msg = .data d → x ∈ (Family.process L x ds).seen := by
+      ∀ Q, x.msg = .data (.ac (.envelope Q)) → x ∈ (Family.process L x ds).seen := by
   let f := fun (u : Loc) (y : Wire.Object pub1.n) =>
     let v := Family.release (Family.ingest u y ds)
     Family.retry v.pending.length v
@@ -383,14 +392,15 @@ theorem Inv.processSH {L : Loc} (h : Inv it ph T R L) {x : Wire.Object pub1.n}
       refine ih _ (fun z hz => hl z (List.mem_cons_of_mem _ hz)) ?_
         (hu.heldStep (hx.part hyx) (hxS y hyx) hds hs0 hm ha hs)
       simpa only [f, hv.pending, List.length_nil, Family.retry] using hv
-  refine ⟨(hfold x.parts.reverse L (fun y hy => List.mem_reverse.1 hy) h hsh).2, fun d hd => ?_⟩
+  refine ⟨(hfold x.parts.reverse L (fun y hy => List.mem_reverse.1 hy) h hsh).2, fun Q hd => ?_⟩
   change x ∈ (x.parts.reverse.foldl f L).seen
   rw [Obj.parts_eq, List.reverse_cons, List.foldl_append, List.foldl_cons, List.foldl_nil]
   have hJ := (hfold _ L (fun y hy => by
     rw [Obj.parts_eq]; exact List.mem_cons_of_mem _ (List.mem_reverse.1 hy)) h hsh).1
   have hv := (hJ.ingest hx (hxS x (Obj.Contains.refl x)) hds hs0).release
   simp only [f, hv.pending, List.length_nil, Family.retry, release_seen]
-  exact mem_seen_ingest hd ds
+  exact mem_seen_ingest hd (Family.not_futureSlot_of_msg _ (by simp [hd]) (by simp [hd])
+    (by simp [hd])) ds
 
 /-- Processing an authentic envelope object holds its envelope, given that it is held if the
 object was seen before. -/
@@ -416,7 +426,8 @@ theorem Inv.stepHeld {L : Loc} (h : Inv it ph T R L) {o : Wire.Object pub1.n}
   have hv := (h.ingest ho hoS hds hs0).release
   rw [hv.pending]
   simp only [List.length_nil, Family.retry, release_seen]
-  exact mem_seen_ingest hm ds
+  exact mem_seen_ingest hm (Family.not_futureSlot_of_msg _ (by simp [hm]) (by simp [hm])
+    (by simp [hm])) ds
 
 theorem retry_transition (U : Loc) (r) (n : Nat) (hp : U.pending = []) :
     Family.retry n (Family.transition U r) = Family.transition U r := by

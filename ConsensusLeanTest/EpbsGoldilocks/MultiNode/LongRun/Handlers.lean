@@ -51,6 +51,7 @@ theorem Inv.lift {L : Loc} (h : Inv it false T R L) (ht : 4 ≤ L.time ∧ L.tim
   votes0 := by simp
   time _ := ht
   pending := h.pending
+  inbox := h.inbox
   seen o ho := (h.seen o ho).mono
   relay o ho := (h.relay o ho).mono
   outbox c hc := ⟨(h.outbox c hc).1.mono, fun o ho => ((h.outbox c hc).2 o ho).mono⟩
@@ -109,6 +110,7 @@ theorem Inv.transition {ph : Bool} {L : Loc} (h : Inv it ph T R L)
   votes0 := hvotes
   time := h.time
   pending := h.pending
+  inbox := h.inbox
   seen := h.seen
   relay := h.relay
   outbox c hc := by
@@ -262,7 +264,8 @@ theorem Inv.acCall {ph : Bool} {L : Loc} (h : Inv it ph T R L) {c : (epbsAC (Fam
 theorem Inv.of_eq' {ph : Bool} {L L' : Loc} (h : Inv it ph T R L) (hac : L'.node.ac = L.node.ac)
     (hfg : L'.node.fg = L.node.fg) (ht : L'.time = L.time) (hp : L'.pending = L.pending)
     (hs : L'.seen = L.seen) (hr : L'.relay = L.relay) (ho : L'.outbox = L.outbox)
-    (hrel : L'.released = L.released) (hk : L'.key = L.key := by rfl) : Inv it ph T R L' where
+    (hrel : L'.released = L.released) (hk : L'.key = L.key := by rfl)
+    (hi : L'.inbox = L.inbox := by rfl) : Inv it ph T R L' where
   key := hk ▸ h.key
   offk := hac ▸ h.offk
   now := ht ▸ h.now
@@ -275,6 +278,7 @@ theorem Inv.of_eq' {ph : Bool} {L L' : Loc} (h : Inv it ph T R L) (hac : L'.node
   votes0 := hac ▸ h.votes0
   time := ht ▸ h.time
   pending := hp ▸ h.pending
+  inbox := hi ▸ h.inbox
   seen := hs ▸ h.seen
   relay := hr ▸ h.relay
   outbox := ho ▸ h.outbox
@@ -296,8 +300,9 @@ theorem Inv.of_eq' {ph : Bool} {L L' : Loc} (h : Inv it ph T R L) (hac : L'.node
 theorem Inv.of_eq {ph : Bool} {L L' : Loc} (h : Inv it ph T R L) (hn : L'.node = L.node)
     (ht : L'.time = L.time) (hp : L'.pending = L.pending) (hs : L'.seen = L.seen)
     (hr : L'.relay = L.relay) (ho : L'.outbox = L.outbox) (hrel : L'.released = L.released)
-    (hk : L'.key = L.key := by rfl) : Inv it ph T R L' :=
-  h.of_eq' (by rw [hn]) (by rw [hn]) ht hp hs hr ho hrel hk
+    (hk : L'.key = L.key := by rfl)
+    (hi : L'.inbox = L.inbox := by rfl) : Inv it ph T R L' :=
+  h.of_eq' (by rw [hn]) (by rw [hn]) ht hp hs hr ho hrel hk (hi := hi)
 
 
 theorem lookup_mem {β : Type} [BEq (Wire.Item pub1.n)] [LawfulBEq (Wire.Item pub1.n)]
@@ -422,6 +427,8 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Object 
     (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4) : Inv it ph T R (Family.ingest L o ds) := by
   classical
   unfold Family.ingest
+  split
+  · exact h
   split
   · exact h
   split
@@ -642,10 +649,10 @@ theorem Inv.act_tick {ph : Bool} {L : Loc} (h : Inv it ph T R L)
 theorem Inv.act_receive {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
     Inv it ph T R (Family.act L (.receive T)).1 ∧
       OutGood it ph R (Family.act L (.receive T)).2 := by
-  have hU : Inv it ph T R {L with time := T, pending := []} := h.of_eq rfl h.now.symm
-    h.pending.symm rfl rfl rfl rfl
+  have hU : Inv it ph T R {L with time := T, inbox := []} := h.of_eq rfl h.now.symm
+    rfl rfl rfl rfl rfl (hi := h.inbox.symm)
   simp only [Family.act]
-  rw [h.pending, List.foldl_nil]
+  rw [h.inbox, List.foldl_nil]
   exact ⟨hU.flush, hU.outbox_good⟩
 
 theorem Inv.act_release {ph : Bool} {L : Loc} (h : Inv it ph T R L) :

@@ -203,8 +203,8 @@ SURFACE=(lake exe spec-surface)  # scripts/SpecSurface.lean, compiled (lakefile)
 cfg() {
   python3 -I -c 'import sys, tomllib
 c = tomllib.load(open(sys.argv[1], "rb")); k = sys.argv[2]
-if k == "libs":
-    v = [l["name"] for l in c["lib"]]
+if k in ("libs", "separate_libs"):  # the libs this script builds and checks; the separate ones (own runner)
+    v = [l["name"] for l in c["lib"] if (l.get("separate") is True) == (k == "separate_libs")]
 elif k in ("default_libs", "test_libs"):
     v = [l["name"] for l in c["lib"] if l.get("default" if k == "default_libs" else "test_driver") is True]
 elif k in ("sorry_layers", "sorry_prefixes"):  # the layers where `sorry` may stay, and their prefixes
@@ -215,6 +215,7 @@ else:
 sys.stdout.write("".join(x + "\n" for x in v) if isinstance(v, list) else v + "\n")' "$CFG" "$1"
 }
 mapfile -t LIBS < <(cfg libs)
+mapfile -t SEPARATE_LIBS < <(cfg separate_libs)  # source-level steps only (2, 2b, 7); built by their own runner
 mapfile -t DEFAULT_LIBS < <(cfg default_libs)
 mapfile -t TEST_LIBS < <(cfg test_libs)
 mapfile -t SORRY_LAYERS < <(cfg sorry_layers)
@@ -321,7 +322,7 @@ for f in changed:
     if m in lib_of:
         todo.append(m)
     else:  # deleted (or outside the checked libraries)
-        libs |= {x["name"] for x in cfg["lib"] if under(m, x["name"])}
+        libs |= {x["name"] for x in cfg["lib"] if under(m, x["name"]) and x.get("separate") is not True}
         if in_spec(m):
             print("spec", "", "", sep="\t")
         if any(f == t or f.startswith(t + "/") for t in trusted_paths):
@@ -1075,6 +1076,8 @@ grep_7a() {  # every library file
   return "$r"
 }
 grep_sorry() { scan 'sorry|admit' -w "$@"; }  # the library files outside the sorry layers
+# lib_files <dir> <lib>: the files of a root_lists_all lib under <dir> (its root and every file below it).
+lib_files() { [[ ! -f "$1/$2.lean" ]] || echo "$1/$2.lean"; [[ ! -d "$1/$2" ]] || find "$1/$2" -name '*.lean' | LC_ALL=C sort; }
 # layer_files <inventory> <in|out> <layers...>: the files of the inventory's modules in (or outside) the layers.
 layer_files() {
   local inv="$1" which="$2"
@@ -1155,8 +1158,10 @@ only_changed() {  # only_changed <paths...>: those in CHANGED
   awk 'NR == FNR { c[$0] = 1; next } $0 in c' <(printf '%s\n' "${CHANGED[@]}") <(printf '%s\n' "$@")
 }
 step_grep() {
-  local files=() spec=() strict=() found rc=0 what="" n
-  mapfile -t files < <(cut -f2 "$INV" | while read -r m; do mod_file "$m"; done)
+  local files=() spec=() strict=() sep=() found rc=0 what="" n
+  # The separate libs (not in the inventory: never built here) are scanned like the tests: no sorry layer.
+  mapfile -t sep < <(for l in "${SEPARATE_LIBS[@]}"; do [[ -z "$l" ]] || lib_files . "$l"; done | sed 's#^\./##')
+  mapfile -t files < <(cut -f2 "$INV" | while read -r m; do mod_file "$m"; done; printf '%s\n' "${sep[@]}" | awk NF)
   mapfile -t spec < <(for m in "${SPEC_MODULES[@]}"; do mod_file "$m"; done)
   ((${#files[@]} > 0 && ${#spec[@]} > 0)) || { echo "  no files to scan"; return 1; }
   if [[ "$mode" == changed ]]; then
@@ -1164,7 +1169,7 @@ step_grep() {
     mapfile -t spec < <(only_changed "${spec[@]}")
     what=" (changed files only)"
   fi
-  mapfile -t strict < <(layer_files "$INV" out "${SORRY_LAYERS[@]}")
+  mapfile -t strict < <(layer_files "$INV" out "${SORRY_LAYERS[@]}"; printf '%s\n' "${sep[@]}" | awk NF)
   [[ "$mode" != changed ]] || mapfile -t strict < <(only_changed "${strict[@]}")
   found="$({ { ((${#files[@]} == 0)) || grep_7a "${files[@]}"; } &&
     { ((${#strict[@]} == 0)) || grep_sorry "${strict[@]}"; } &&
@@ -1187,6 +1192,11 @@ selftest_grep() {
   out="$(layer_files "$WORK/fx-sorry-inv.tsv" out "${SORRY_LAYERS[@]}")"
   [[ "$out" == "$FX/grep/sorry/Spec.lean" ]] && [[ $(grep_sorry "$out" | wc -l) -eq 1 ]] &&
     echo "  ok: only the Spec fixture's sorry is outside the sorry layers" || { echo "  placement: '$out'"; rc=1; }
+  # A separate lib (the witness library), outside the inventory: lib_files lists its files, so a sorry there is flagged.
+  out="$(lib_files "$FX/grep" sorry | tr '\n' ' ')"
+  [[ "$out" == "$FX/grep/sorry/Lemmas.lean $FX/grep/sorry/Spec.lean $FX/grep/sorry/Tokens.lean " ]] &&
+    [[ $(grep_sorry $out | wc -l) -ge 2 ]] && echo "  ok: a separate lib's files are listed and their sorry flagged" ||
+    { echo "  lib_files: '$out'"; rc=1; }
   [[ "$(sorry_count "$WORK/fx-sorry-inv.tsv")" == 1 ]] && echo "  ok: the Lemmas fixture's sorry is counted, its comments are not" ||
     { echo "  sorry_count: $(sorry_count "$WORK/fx-sorry-inv.tsv")"; rc=1; }
   # Names are not holes: only the thirteen real holes of grep/sorry/Tokens.lean count (an `admit` field, projection,
