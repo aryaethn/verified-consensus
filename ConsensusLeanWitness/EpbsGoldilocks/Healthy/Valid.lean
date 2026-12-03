@@ -15,6 +15,8 @@ are the decidable `SchedOk`. -/
 
 namespace Consensus.EpbsGoldilocks.Healthy
 
+variable {hz : Nat}
+
 open Goldilocks Model
 
 variable {es : List Ev}
@@ -22,9 +24,9 @@ variable {es : List Ev}
 theorem leaf_contains {o d : PH.Object} (h : Leaf o) (hc : Obj.Contains o d) : d.auth = .none := by
   rw [contains_leaf h.2.1 hc]; exact h.1
 
-theorem hk_unforgeable (h : SimOk w0 es) (hc : ChkDel w0 [] es) : (runH es).Unforgeable := by
+theorem hk_unforgeable (h : SimOk w0 es) (hc : ChkDel w0 [] es) : (runH es hz).Unforgeable := by
   intro i w o t hi o' hco u hu _
-  let r := runH es
+  let r := runH es hz
   let P : Nat → PH.Object → Prop := fun k d => ∀ u, r.signerOf d = some u →
     ∃ j t', j < k ∧ r.SendsAt u j t' ∧ d ∈ r.releasesAt j
   have hcl := r.closed_of_sources P (fun _ => True)
@@ -62,8 +64,8 @@ theorem hk_unforgeable (h : SimOk w0 es) (hc : ChkDel w0 [] es) : (runH es).Unfo
   · obtain ⟨k, t', hk, hks, hko⟩ := hcl j trivial o hr o' hco u hu
     exact ⟨k, t', by omega, hks, hko⟩
 
-theorem hk_credentials (h : SimOk w0 es) (hc : ChkDel w0 [] es) : (runH es).Credentials := by
-  let r := runH es
+theorem hk_credentials (h : SimOk w0 es) (hc : ChkDel w0 [] es) : (runH es hz).Credentials := by
+  let r := runH es hz
   refine ⟨⟨fun q => q.2.2.elim, fun _ _ d => d.elim⟩, fun i w o t hi o' hco k ρ ha _ => ?_⟩
   have hcl := r.closed_of_sources (fun _ d => ∀ k ρ, d.auth = .signed k ρ → k ∈ r.sel ρ)
     (fun _ => True) (fun _ h => h) (fun _ _ _ _ _ => trivial)
@@ -92,7 +94,7 @@ theorem hk_credentials (h : SimOk w0 es) (hc : ChkDel w0 [] es) : (runH es).Cred
 /-! ## Items and the hash -/
 
 theorem mem_relOf_of (h : SimOk w0 es) {j : Nat} {e : Ev} (he : es[j]? = some e) {o : PH.Object}
-    (ho : o ∈ (runH es).releasesAt j) : (e.node, e.time, o) ∈ relOf w0 es := by
+    (ho : o ∈ (runH es hz).releasesAt j) : (e.node, e.time, o) ∈ relOf w0 es := by
   rw [mem_relOf]
   refine ⟨j, e, he, ?_⟩
   rw [releasesAt_sim h he] at ho
@@ -120,8 +122,9 @@ noncomputable instance (R : Rel) : Decidable (ItemsOk R) := by unfold ItemsOk; i
 
 /-- Every observed item is the item of a released object. -/
 theorem observed_item (h : SimOk w0 es) (hc : ChkDel w0 [] es) {x : PH.Item}
-    (hx : (runH es).ObservedItem x) : ∃ j o, o ∈ (runH es).releasesAt j ∧ o.item? = some x := by
-  let r := runH es
+    (hx : (runH es hz).ObservedItem x) :
+    ∃ j o, o ∈ (runH es hz).releasesAt j ∧ o.item? = some x := by
+  let r := runH es hz
   obtain ⟨o, ⟨v, i, -, -, hv⟩, hox⟩ := hx
   obtain ⟨k, o₀, -, hsrc, hco⟩ := r.mem_viewIdx_iff.1 hv
   let P : Nat → PH.Object → Prop := fun _ d => ∀ x, d.item? = some x →
@@ -142,7 +145,7 @@ theorem observed_item (h : SimOk w0 es) (hc : ChkDel w0 [] es) {x : PH.Item}
     · exact hcl j trivial o₀ hr o hco x hox
 
 theorem hk_noCollision (h : SimOk w0 es) (hc : ChkDel w0 [] es) (hi : ItemsOk (relOf w0 es)) :
-    ¬ (runH es).HashCollision := by
+    ¬ (runH es hz).HashCollision := by
   rintro ⟨x, y, hxy, hx, hy, hh⟩
   obtain ⟨j, o, ho, hox⟩ := observed_item h hc hx
   obtain ⟨j', o', ho', hoy⟩ := observed_item h hc hy

@@ -106,7 +106,8 @@ root or prefix with descendants.
 ## Witness library
 
 `ConsensusLeanWitness` (root `ConsensusLeanWitness.lean`, modules under `ConsensusLeanWitness/`) holds witness runs
-whose kernel check needs more memory than the default 16 GB tier: the exact Healthy witness run needs about 17 GB.
+whose kernel check needs more memory than the default 16 GB tier. The Healthy kit's run HK (horizon 18) needs about 9 GB; its
+run HL (horizon 62, `HLCheck.lean`) is decided in segments of times (`Segs.lean`), the largest about 22 GB.
 It may import `ConsensusLean` and `ConsensusLeanTest`, and nothing imports it. It is a `separate` library in
 `scripts/boundaries.toml` (layer `Witness`, like the tests, no `sorry`): `lake build` and `lake test` never build it,
 it is no default target, and `scripts/check.sh` never builds it, in any mode (steps 1, 3, 3b, 4, 5 and 10 and the
@@ -117,7 +118,7 @@ and `FAIL[separate]` for an import of it from another library), step 2b and step
 `scripts/check-witness.sh` builds it with `lake build --wfail --iofail` and gates it as step 3b gates the tests: every
 declaration of the library, in the closure of its root, uses only `propext`, `Classical.choice` and `Quot.sound`
 (axiom-audit; a library with no module but its root has nothing to audit). It prints the build's wall time and peak
-memory. On ethlabs-box it runs itself as `job --heavy --mem 24G eth-consensus-lean witness` (`WITNESS_MEM`,
+memory. On ethlabs-box it runs itself as `job --heavy --mem 28G eth-consensus-lean witness` (`WITNESS_MEM`,
 `WITNESS_SCOPE` override; `WITNESS_NO_JOB=1` runs it in place) and returns at once: the result is in the job's log and
 in `$RUN_DIR/witness-result`. Like `check.sh` it restores unchanged modules from Lake's artifact cache, so a witness
 already built with the same inputs is not re-checked by the kernel; `WITNESS_FRESH=1` turns the cache off for the

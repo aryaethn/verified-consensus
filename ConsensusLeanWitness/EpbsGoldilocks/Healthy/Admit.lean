@@ -73,9 +73,9 @@ def AdmitC (S : Sym) (o : Obj) (i : Wire.Item N) (k : Fin N) (s : Nat)
     S.cc.getLast? = some S.tip ∧ B.parent = some S.tip.root ∧ S.tip.slot < B.slot ∧
     (i.header.parentPayload = none ∨ i.header.parentPayload = some S.tip.acPayload.bid.digest) ∧
     (∀ X ∈ S.cc.take 1, X.parent ≠ some B.root) ∧
-    (∀ a ∈ i.atts, a.WellFormed ∧ ∃ x ∈ o.parts, x.auth = .signed a.val .fg ∧
-      x.msg = .data (.fg a)) ∧
-    (i.header.bid.builder = k ∨ backedC o.parts (.bid i.header.bid)) ∧
+    (∀ a ∈ i.atts, a.WellFormed ∧
+      anyPart (fun x => decide (x.auth = .signed a.val .fg ∧ x.msg = .data (.fg a))) o = true) ∧
+    (i.header.bid.builder = k ∨ backedO o (.bid i.header.bid) = true) ∧
     ¬ spH.toParams.slotOf S.time < B.slot ∧
     ¬ (i.header.parentPayload = some S.tip.acPayload.bid.digest ∧ ¬ readyC S.ac S.tip) ∧
     (∀ X ∈ cc.drop fi, viableC st X ↔ X.root ∈ viableRoots st (cc.drop fi))
@@ -283,8 +283,10 @@ theorem ingest_admit (hS : S.Ok) (rc : List (Family.ReleaseCheck N))
       (∀ a ∈ i.atts, a.WellFormed ∧ ∃ x ∈ o.parts, x.auth = .signed a.val .fg ∧
         x.msg = .data (.fg a)) ∧
       (i.header.bid.builder = k ∨ Family.backed o.parts (.bid i.header.bid)) :=
-    ⟨h.1, h.2.1, h.2.2.1, ⟨S.tip, hpar ▸ htip, h.2.2.2.2.2.2.1⟩, h.2.2.2.2.2.2.2.2.1,
-      h.2.2.2.2.2.2.2.2.2.1⟩
+    ⟨h.1, h.2.1, h.2.2.1, ⟨S.tip, hpar ▸ htip, h.2.2.2.2.2.2.1⟩,
+      fun a ha => ⟨(h.2.2.2.2.2.2.2.2.1 a ha).1, by
+        simpa only [decide_eq_true_eq] using (anyPart_iff _ o).1 (h.2.2.2.2.2.2.2.2.1 a ha).2⟩,
+      h.2.2.2.2.2.2.2.2.2.1.imp_right fun hb => (backed_iff _ _).2 ((backedO_iff _ _).1 hb)⟩
   have hblk : (newFG S.fg S.cc (beaconN i k) σ).blocks (beaconN i k).root = some (beaconN i k) :=
     (congrFun (newFG_blocks _ _ _ _) _).trans (insertS_self _ _ _)
   exact ingest_item hS rc ds hn hf hm ha hmd hd hcond h.2.2.2.2.2.2.2.2.2.2.1 (h.onBlock hS hσ)

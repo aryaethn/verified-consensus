@@ -1546,6 +1546,7 @@ about = "ePBS proof support: counts, merged split, status selection, available p
 name = "Instances.EpbsGoldilocks.Lemmas.FG"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined"]
 sorry = true
 allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
