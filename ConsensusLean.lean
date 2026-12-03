@@ -22,6 +22,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Batch
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Correct
