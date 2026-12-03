@@ -149,7 +149,7 @@ theorem carriedSeen_act {L : Local ep p} (h : CarriedSeen L) (d : Duty) :
       CarriedSeen {U with outbox := []} ∧ ∀ c ∈ U.outbox, c.2 ⊆ U.seen :=
     fun hU => ⟨⟨hU.1, fun _ hc => by cases hc⟩, hU.2⟩
   cases d with
-  | retry => exact ⟨carriedSeen_retry _ h, fun c hc => by cases hc⟩
+  | retry => exact flush (carriedSeen_retry _ h)
   | receive t =>
     have hU : CarriedSeen (L.inbox.foldl (fun u e => process u e.1 e.2)
         {L with time := t, inbox := []}) := by

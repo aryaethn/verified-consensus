@@ -7,7 +7,7 @@ public section
 
 Every emission of an AC cut in a handler's call log is queued in the node's outbox by the end
 of the handler, and the handler only appends to the outbox (`EmitQueued`). The duties that
-return the outbox (`.tick`, `.receive`, `.release`) therefore hand every emission of their own
+return the outbox (`.tick`, `.receive`, `.release`, `.retry`) therefore hand every emission of their own
 log to the engine as a candidate (`actLog_emit`). -/
 
 namespace Consensus.EpbsGoldilocks.CallLog
@@ -203,7 +203,7 @@ theorem actLog_emit (L : Local ep p) (d : Duty) :
   classical
   intro e he ℓ hc em hem
   cases d with
-  | retry => exact Or.inr ((retryLog_emitQueued _ L).2 e he ℓ hc em hem)
+  | retry => exact Or.inl ((retryLog_emitQueued _ L).2 e he ℓ hc em hem)
   | receive t =>
     left
     have h := foldLog_emitQueued {L with time := t, inbox := []}
