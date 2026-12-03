@@ -1,5 +1,6 @@
 module
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Oracles
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 
 @[expose] public section
 
@@ -20,49 +21,9 @@ validator `1` is honest, never awake, and proposes the later slots, so nothing e
   through its `Sleepy` disjunct.
 
 `HealthyBatch` does not hold in this run: validator `1` is honest and asleep, against the full
-participation of `Healthy`. The vacuity note lists what a Healthy multi-slot witness needs.
-
-* `healthyBatch_honest_vote`: a `HealthyBatch` slot is never silent. Its fault bound leaves an
-  assigned key honest through the horizon, and `PromptHeads` makes that key release, by `t + Δ`,
-  a HEAD vote extending the batch candidate that every ready reader holds before `t + 2Δ`. So the
-  vote-free `s+1` batch of the F10 question is outside the premises of the FULL reads of G4(b)
-  (`OptimisticFullRead` and the `t + 10Δ` read both assume `HealthyBatch (s+1) _ ⟨b, FULL⟩`). -/
+participation of `Healthy`. The vacuity note lists what a Healthy multi-slot witness needs. -/
 
 namespace Consensus.EpbsGoldilocks.MultiNode.Reads
-
-variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
-
-/-- **A healthy batch has an honest HEAD vote on its candidate.** -/
-theorem healthyBatch_honest_vote (r : (epbsSystem ep V).Run) (s den : Nat) (x : Node)
-    (full : Option (Beacon (Fintype.card V))) (hden : 1 ≤ den)
-    (hH : 4 * r.1.ΔAC * s + 2 * r.1.ΔAC ≤ r.2.horizon)
-    (h : HealthyBatch ep r s den x full) :
-    ∃ k ∈ r.2.sel (.c1 s),
-      r.2.point.HonestAt (r.2.key k) (4 * r.1.ΔAC * s + 2 * r.1.ΔAC) ∧
-      ∃ i u o, ∃ a : HeadVote (Fintype.card V), 4 * r.1.ΔAC * s ≤ u ∧
-        u ≤ 4 * r.1.ΔAC * s + r.1.ΔAC ∧
-        r.2.SendsAt (r.2.key k) i u ∧ o ∈ r.2.releasesAt i ∧ o.msg = .data (.ac (.head a)) ∧
-        Wire.authentic o (.head a) ∧ a.signer = k ∧ a.slot = s ∧
-        ∃ q ∈ Reads.talliesAt r (r.2.key k) i, q.kind = .voter ∧ q.emittedHead = some a ∧
-          q.time = u ∧ Extends q.frame x a.target := by
-  obtain ⟨-, hf, hp⟩ := h
-  have hex : ∃ k ∈ r.2.sel (.c1 s), r.2.key k ∉ r.2.point.faultyAt r.2.horizon := by
-    by_contra hno
-    push Not at hno
-    have hsub : (r.2.sel (.c1 s)).map r.2.key.toEmbedding ⊆ r.2.point.faultyAt r.2.horizon := by
-      intro v hv
-      obtain ⟨k, hk, rfl⟩ := Finset.mem_map.1 hv
-      exact hno k hk
-    unfold HeadFaultBound at hf
-    dsimp only at hf
-    rw [Finset.inter_eq_left.2 hsub] at hf
-    have := Nat.le_mul_of_pos_left ((r.2.sel (.c1 s)).map r.2.key.toEmbedding).card hden
-    omega
-  obtain ⟨k, hk, hhon⟩ := hex
-  have hon : r.2.point.HonestAt (r.2.key k) (4 * r.1.ΔAC * s + 2 * r.1.ΔAC) :=
-    fun hm => hhon (r.2.point.faultyAt_mono hH hm)
-  obtain ⟨i, u, o, a, h1, h2, h3, h4, h5, h6, h7, h8, q, hq, hq1, hq2, hq3, hq4, -⟩ := hp k hk hon
-  exact ⟨k, hk, hon, i, u, o, a, h1, h2, h3, h4, h5, h6, h7, h8, q, hq, hq1, hq2, hq3, hq4⟩
 
 /-! ## The long run -/
 
@@ -260,52 +221,6 @@ theorem longRun_sleepy :
     norm_num
 
 end LongRun
-
-/-! ## Honest HEAD targets are never PENDING below their slot -/
-
-section StatusVotes
-
-variable (sp : Goldilocks.AC.ACParams)
-
-theorem present_pending {x : Node} {k : Bool} (h : (AC.present x k).status = .pending) :
-    x.status = .pending ∧ k = true := by
-  unfold AC.present at h
-  dsimp only at h
-  by_cases hx : x.status = .pending
-  · refine ⟨hx, ?_⟩
-    cases k
-    · simp [hx] at h
-    · rfl
-  · rw [ite_eq_right (fun hc => hx hc.1)] at h
-    exact absurd h hx
-
-/-- **Honest status votes.** Every HEAD ballot an honest `tryHead` emits names a non-PENDING
-status unless its target beacon is of the vote's own slot: the honest half of CMP's
-`StatusVotes` hypothesis. -/
-theorem tryHead_status (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
-    ∀ e ∈ (AC.tryHead sp A Φ t self).2, ∀ v, e.msg = .head v →
-      (AC.beacon sp Φ v.target).slot ≠ v.slot → v.target.status ≠ .pending := by
-  classical
-  intro e he v hv hs hp
-  unfold AC.tryHead at he
-  dsimp only at he
-  split at he
-  · cases he
-  generalize AC.walk sp A Φ t false = w at he
-  obtain ⟨U, H, d⟩ := w
-  dsimp only at he
-  split at he
-  · cases he
-  split at he
-  · cases he
-  rw [List.mem_singleton] at he
-  subst he
-  simp only [Message.head.injEq] at hv
-  subst hv
-  obtain ⟨-, hk⟩ := present_pending hp
-  exact hs (beq_iff_eq.1 hk)
-
-end StatusVotes
 
 end Consensus.EpbsGoldilocks.MultiNode.Reads
 
