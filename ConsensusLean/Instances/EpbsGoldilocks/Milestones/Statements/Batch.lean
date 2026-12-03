@@ -6,8 +6,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 /-! # The four reads of G4(b)
 
 The six-delay obligation is split by regime, so Sleepy does not inherit Healthy's
-committee bound or prompt votes. The two optimistic obligations each have a separate
-batch-start-ready variant. Stating either variant does not change `ProposalReads`. -/
+committee bound or prompt votes. Only the optimistic reads require a recovered batch start. -/
 
 namespace Consensus.EpbsGoldilocks.Batch
 
@@ -44,39 +43,23 @@ def AwakeJoined (r : (epbsSystem ep V).Run) (v : V) (a z : Time) : Prop :=
     let L := localAt ep r v d
     AC.joined (Family.params L) L.node.ac d
 
-/-- Optimistic beacon read, scoped by a reader condition at batch start. The earlier read
+/-- Optimistic beacon read in a recovered batch. The earlier read
 must be honest and in this slot's first two delays, strictly before the cutoff. -/
-def BeaconBeforeTwo (start : (epbsSystem ep V).Run → V → Time → Prop) : Prop :=
-  ForProposal ep fun r b =>
+def OptimisticBeacon : Prop := ForProposal (V := V) ep fun r b =>
     let Δ := r.1.ΔAC
     let t : Time := 4 * Δ * b.slot
-    HealthyBatch ep r b.slot 4 ⟨b.root,.pending⟩ → ∀ v, start r v t →
+    HealthyBatch ep r b.slot 4 ⟨b.root,.pending⟩ → RecoveredBatchStart ep r b.slot → ∀ v,
       ReadyRead ep r v (t + 2*Δ) → AwakeJoined ep r v t (t + 2*Δ) →
       ∃ u, t ≤ u ∧ u < t + 2*Δ ∧ HonestRead r v u ∧ ∃ status, OnChain ep r .confirmed v u b status
 
-/-- Conjunct 2 as currently claimed: no start-readiness premise (the late-waker target). -/
-def OptimisticBeacon : Prop := BeaconBeforeTwo (V := V) ep fun _ _ _ => True
-
-/-- D1 form of conjunct 2: require the very same reader to be ready at both ends. -/
-def OptimisticBeaconReadyStart : Prop := BeaconBeforeTwo (V := V) ep (ReadyRead ep)
-
-/-- Optimistic FULL read with the reader condition evaluated at the *next* batch start.
-Keep prompt release, PTC support, and the continuous joined guard in both variants. -/
-def FullBeforeSix (start : (epbsSystem ep V).Run → V → Time → Prop) : Prop :=
-  ForProposal ep fun r b =>
+/-- Prompt release and a recovered next batch give an honest FULL read in `[4Δ,6Δ)`. -/
+def OptimisticFull : Prop := ForProposal (V := V) ep fun r b =>
   let Δ := r.1.ΔAC
   let t : Time := 4 * Δ * b.slot
   PromptRelease ep r b → HealthyBatch ep r (b.slot+1) 4 ⟨b.root,.full⟩ (some b) →
-    ∀ v, start r v (t + 4*Δ) → ReadyRead ep r v (t + 6*Δ) →
+    RecoveredBatchStart ep r (b.slot+1) → ∀ v, ReadyRead ep r v (t + 6*Δ) →
     AwakeJoined ep r v (t + 4*Δ) (t + 6*Δ) →
     ∃ u, t + 4*Δ ≤ u ∧ u < t + 6*Δ ∧ HonestRead r v u ∧ OnChain ep r .confirmed v u b .full
-
-/-- Conjunct 3 as currently claimed: prompt release plus the next optimistic FULL batch,
-with reader readiness only at six delays, gives an honest FULL read in `[4Δ,6Δ)`. -/
-def OptimisticFull : Prop := FullBeforeSix (V := V) ep fun _ _ _ => True
-
-/-- D1 form of conjunct 3 (B1–B4): additionally ready four delays after proposal. -/
-def OptimisticFullReadyStart : Prop := FullBeforeSix (V := V) ep (ReadyRead ep)
 
 /-- Conjunct 4 (B1, B3, B4): with prompt release and the next regular FULL batch, every
 reader ready at ten delays reads FULL at that cutoff, even without start readiness. -/

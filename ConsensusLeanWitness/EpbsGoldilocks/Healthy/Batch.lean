@@ -13,10 +13,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Batch
 PTC YES majority for B1. Every node reads B1 PENDING at `4`, B1 FULL at `8`, and B1 at `10` and
 FULL at `14`.
 
-So every premise of each row of `Milestones/Statements/Batch.lean` holds at B1, in both reader
-forms (every reader is ready from `0`), and so does each row's conclusion:
-`g4b_healthyBatch_beacon` (HealthyBeacon, SleepyBeacon, OptimisticBeacon and its ReadyStart form)
-and `g4b_healthyBatch_full` (OptimisticFull and its ReadyStart form, RegularFull). -/
+So every premise of each row of `Milestones/Statements/Batch.lean` holds at B1, including
+recovery from GST `0` for both optimistic reads, and so does each row's conclusion:
+`g4b_healthyBatch_beacon` (HealthyBeacon, SleepyBeacon, OptimisticBeacon)
+and `g4b_healthyBatch_full` (OptimisticFull, RegularFull). -/
 
 namespace Consensus.EpbsGoldilocks.Healthy
 
