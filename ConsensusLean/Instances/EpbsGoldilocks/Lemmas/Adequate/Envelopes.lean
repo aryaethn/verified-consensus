@@ -155,6 +155,68 @@ theorem receipts_release (L : Local ep p) : Receipts L (Family.release L) := by
   simp only [Family.release]
   split <;> exact .of_eq rfl rfl
 
+set_option backward.isDefEq.respectTransparency false in
+/-- Only direct ingestion of an authenticated envelope can create its receipt. -/
+theorem new_envelope_ingest (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) {P : Envelope p.n} {t : Time}
+    (h : (P,t) ∈ (Family.ingest L o ds).node.ac.envelopes)
+    (hn : (P,t) ∉ L.node.ac.envelopes) :
+    o.msg = .data (.ac (.envelope P)) ∧ Wire.authentic o (.envelope P) := by
+  classical
+  let Q (U : Local ep p) := (P,t) ∈ U.node.ac.envelopes →
+    o.msg = .data (.ac (.envelope P)) ∧ Wire.authentic o (.envelope P)
+  suffices hh : Q (ingest L o ds) from hh h
+  unfold ingest
+  dsimp only
+  split
+  · intro h; exact (hn h).elim
+  split
+  · intro h; exact (hn h).elim
+  split
+  · intro h; exact (hn h).elim
+  split
+  next m hm =>
+    split
+    · rename_i ha
+      intro h
+      let U : Local ep p :=
+        { L with
+          seen := o :: L.seen
+          relay := if o.auth = .none then L.relay else o :: L.relay }
+      let R := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
+      change (P,t) ∈ R.node.ac.envelopes at h
+      have hEq : R.node.ac.envelopes =
+          (AC.receive (params U) (eraseState U.node.ac) U.time m).envelopes :=
+        onMessage_envelopes U m
+      rw [hEq] at h
+      cases m <;> simp only [AC.receive] at h
+      case envelope Q =>
+        split at h
+        · exact (hn h).elim
+        · rcases List.mem_cons.mp h with he | ho
+          · cases he; exact ⟨hm, ha⟩
+          · exact (hn ho).elim
+      all_goals (try split at h) <;> exact (hn h).elim
+    · intro h; exact (hn h).elim
+  next => split <;> exact fun h => (hn h).elim
+  next => exact fun h => (hn h).elim
+  next i hi =>
+    split
+    next k slot digest hk hd =>
+      split
+      · have go (U : Local ep p) (hU : U.node.ac.envelopes = L.node.ac.envelopes)
+            (c : Prop) [Decidable c] (cs : List (Nat × PaymentEvidence p.n))
+            (rs : List (Bid p.n × Nat)) :
+            Q (if c then {U with certificates := cs, reservations := rs} else U) := by
+          split <;> exact fun h => (hn (hU ▸ h)).elim
+        refine @go _ ?_ _ (Classical.propDecidable _) _ _
+        generalize hT : ({ L with seen := _, relay := _, node := _ } : Local ep p) = T
+        have he := onBlock_envelopes T (i.beacon ep.genesisRoot digest k)
+        rw [← hT] at he ⊢
+        exact he
+      · exact fun h => (hn h).elim
+    next => exact fun h => (hn h).elim
+
 theorem receipts_retry (L : Local ep p) (k : Nat) : Receipts L (Family.retry k L) := by
   classical
   induction k generalizing L with

@@ -3,6 +3,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Model.Truncate
+
+set_option linter.style.longFile 1700
 
 public section
 
@@ -311,6 +314,67 @@ private theorem pending_retry {p : Public} (L : Family.Local ep p) (k : Nat) :
       · exact List.mem_of_mem_erase h
       · cases List.mem_singleton.mp h
         exact List.mem_of_find?_eq_some he
+
+private theorem PendingItems.retry_envelopes {p : Public} {L : Family.Local ep p}
+    (h : PendingItems L) (k : Nat) :
+    (Family.retry k L).node.ac.envelopes ⊆ L.node.ac.envelopes := by
+  classical
+  induction k generalizing L with
+  | zero => exact List.Subset.refl _
+  | succ k ih =>
+    simp only [Family.retry]
+    split
+    · exact List.Subset.refl _
+    · rename_i e he
+      let U := {L with pending := L.pending.erase e}
+      have hU : PendingItems U := fun e he => h e (List.mem_of_mem_erase he)
+      obtain ⟨i, hi⟩ := h e (List.mem_of_find?_eq_some he)
+      intro x hx
+      have hx := ih ((hU.ingest e.1 e.2).release) hx
+      have hr : (Family.release (Family.ingest U e.1 e.2)).node.ac.envelopes =
+          (Family.ingest U e.1 e.2).node.ac.envelopes := by
+        simp only [Family.release]
+        split <;> rfl
+      rw [hr] at hx
+      by_contra hn
+      obtain ⟨P,t⟩ := x
+      obtain ⟨hm, _⟩ := new_envelope_ingest U e.1 e.2 hx hn
+      rw [hi] at hm
+      cases hm
+
+private theorem new_envelope_process {p : Public} {L : Family.Local ep p}
+    (hp : PendingItems L) (o : Wire.Object p.n) (ds) {P : Envelope p.n} {t : Time}
+    (h : (P,t) ∈ (Family.process L o ds).node.ac.envelopes)
+    (hn : (P,t) ∉ L.node.ac.envelopes) :
+    ∃ x ∈ o.parts, x.msg = .data (.ac (.envelope P)) ∧ Wire.authentic x (.envelope P) := by
+  unfold Family.process at h
+  have go (xs : List (Wire.Object p.n)) (U : Family.Local ep p) (hU : PendingItems U)
+      (hx : (P,t) ∈ (xs.foldl (fun u x => let W := Family.release (Family.ingest u x ds)
+        Family.retry W.pending.length W) U).node.ac.envelopes) :
+      (P,t) ∈ U.node.ac.envelopes ∨
+        ∃ x ∈ xs, x.msg = .data (.ac (.envelope P)) ∧ Wire.authentic x (.envelope P) := by
+    induction xs generalizing U with
+    | nil => exact Or.inl hx
+    | cons x xs ih =>
+      let Z := Family.ingest U x ds
+      let W := Family.release Z
+      let R := Family.retry W.pending.length W
+      have hW : PendingItems W := (hU.ingest x ds).release
+      have hR : PendingItems R := fun e he => hW e (pending_retry W _ he)
+      rcases ih R hR hx with hx | ⟨y, hy, hm, ha⟩
+      · have ho := hW.retry_envelopes _ hx
+        have he (A : Family.Local ep p) :
+            (Family.release A).node.ac.envelopes = A.node.ac.envelopes := by
+          simp only [Family.release]
+          split <;> rfl
+        have ho' : (P,t) ∈ Z.node.ac.envelopes := he Z ▸ ho
+        classical
+        by_cases hold : (P,t) ∈ U.node.ac.envelopes
+        · exact Or.inl hold
+        · exact Or.inr ⟨x, List.mem_cons_self .., new_envelope_ingest U x ds ho' hold⟩
+      · exact Or.inr ⟨y, List.mem_cons_of_mem _ hy, hm, ha⟩
+  obtain ⟨x, hx, hm, ha⟩ := (go o.parts.reverse L hp h).resolve_left hn
+  exact ⟨x, List.mem_reverse.mp hx, hm, ha⟩
 
 private theorem ingest_time {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     (Family.ingest L o ds).time = L.time := by
@@ -689,6 +753,30 @@ private theorem samples_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire
     | forwarded => exact h
 
 set_option backward.isDefEq.respectTransparency false in
+private theorem recordOwn_sample {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds)
+    (P : Envelope p.n) (hm : o.msg = .data (.ac (.envelope P)))
+    (hkey : P.signer = L.key) (hauth : Wire.authentic o (.envelope P))
+    (hbind : let U := Family.release (Family.ingest L o ds)
+      ∃ B u, (B,u) ∈ (Family.retry U.pending.length U).node.ac.blocks ∧ P.Binds B id) :
+    ∃ u, (envelopePayload P,u) ∈ (Family.recordOwn L o ds).node.ac.observations := by
+  classical
+  let U := Family.release (Family.ingest L o ds)
+  let R := Family.retry U.pending.length U
+  let b := envelopePayload P
+  let W := Family.transition R (Goldilocks.Node.onMessage R.key R.node R.time (.observation b))
+  have hg : P.signer = L.key ∧ Wire.authentic o (.envelope P) ∧
+      ∃ B u, (B,u) ∈ R.node.ac.blocks ∧ P.Binds B id := ⟨hkey, hauth, hbind⟩
+  have hw : Family.recordOwn L o ds = Family.retry W.pending.length W := by
+    simp only [Family.recordOwn, hm]
+    rw [ite_eq_left hg]
+    unfold W b
+    rw [envelopePayload_eq]
+  rw [hw]
+  rcases record_sample R b with ⟨u, hu⟩ | hu
+  · exact ⟨u, samples_retry _ W (observations_onMessage R (.observation b) hu)⟩
+  · exact ⟨R.time, samples_retry _ W hu⟩
+
+set_option backward.isDefEq.respectTransparency false in
 private theorem sound_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds)
     (Q : PayloadId → Time → Prop) (hp : PendingItems L) (hs : SamplesSound Q L)
     (hparts : ∀ e ∈ L.pending, ObjectSound (p := p) Q L.time e.1)
@@ -814,16 +902,15 @@ private theorem sound_act {p : Public} (L : Family.Local ep p) (d : Duty)
     simp only [Family.act]
     exact (by split <;> exact ⟨rfl, hp, (fun b t hb => hs b t (h ▸ hb)), hparts⟩)
 
-/-- Sound deliveries and sound release parts preserve sound observations. Own envelope
-observations need no extra delivery. -/
-theorem sampleSound_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
+private theorem samples_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
+    (Q : PayloadId → Time → Prop) (mono : ∀ b t u, Q b t → t ≤ u → u ≤ ρ.horizon → Q b u)
+    (ownSound : ∀ v o P t, ρ.releases v o t → o.msg = .data (.ac (.envelope P)) →
+      Q (envelopePayload P) t)
     (partsSound : ∀ i, ∀ o ∈ ρ.releasesAt i, ∀ x ∈ o.parts, ∀ b,
-      x.msg = .data (.ac (.observation b)) → ReleasedPayload ⟨E, ρ⟩ b (ρ.cutTime (i+1)))
+      x.msg = .data (.ac (.observation b)) → Q b (ρ.cutTime (i+1)))
     (delSound : ∀ (i : Nat) (v : V) (o : Wire.Object (Fintype.card V)) (t : Time),
-      ρ.events[i]? = some (Event.deliver v o t) → ∀ x ∈ o.parts, ∀ b,
-        x.msg = .data (.ac (.observation b)) → ReleasedPayload ⟨E, ρ⟩ b t) :
-    SampleSound ⟨E, ρ⟩ (ReleasedPayload ⟨E, ρ⟩) := by
-  let Q := ReleasedPayload (ep := ep) ⟨E, ρ⟩
+      ρ.events[i]? = some (Event.deliver v o t) → ObjectSound (p := pubOf E) Q t o) :
+    ∀ v i, i ≤ ρ.events.length → SamplesSound Q (Reads.atCut ⟨E, ρ⟩ v i) := by
   let P (t : Time) (L : Family.Local ep (pubOf E)) := PendingItems L ∧ SamplesSound Q L ∧
     ∀ e ∈ L.pending, ObjectSound (p := pubOf E) Q t e.1
   have inv (v : V) (i : Nat) (hi : i ≤ ρ.events.length) :
@@ -843,8 +930,9 @@ theorem sampleSound_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionVa
       let nd := ρ.stateBefore i v
       generalize ρ.events[i] = ev at he
       have ht : ρ.cutTime (i+1) = ev.time := by simp only [Run.cutTime, he]
+      have hhor := (hv.in_horizon _ (List.mem_of_getElem? he)).2
       have hps' : ∀ e ∈ nd.st.pending, ObjectSound (p := pubOf E) Q ev.time e.1 :=
-        fun e he x hx b hb => (hps e he x hx b hb).mono (hc.trans_eq ht)
+        fun e he x hx b hb => mono _ _ _ (hps e he x hx b hb) (hc.trans_eq ht) hhor
       let Inv (L : Family.Local ep (pubOf E)) := L.time = ev.time ∧ P ev.time L
       have act (L : Family.Local ep (pubOf E)) (d : Duty) (hL : Inv L)
           (hd : ∀ u, d = .receive u → u = ev.time) : Inv (Family.act L d).1 := by
@@ -858,8 +946,7 @@ theorem sampleSound_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionVa
         obtain ⟨h0, hp, hs, hps⟩ := hL
         have ho : ObjectSound (p := pubOf E) Q ev.time o := ht ▸ partsSound i o hrel
         obtain ⟨h1, hp', hs', hps'⟩ := sound_recordOwn L o ds Q hp hs (h0.symm ▸ hps)
-          (h0.symm ▸ ho) (fun P hm => ReleasedPayload.intro_release ⟨i, hSend, hrel⟩ hm rfl
-            (le_of_eq h0.symm))
+          (h0.symm ▸ ho) (fun P hm => h0.symm ▸ ownSound v o P ev.time ⟨i, hSend, hrel⟩ hm)
         exact ⟨h1.trans h0, hp', hs', h0 ▸ hps'⟩
       simp only [Reads.atCut]
       rw [ρ.stateBefore_succ he, ht]
@@ -931,8 +1018,68 @@ theorem sampleSound_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionVa
       · have keep : P ev.time nd.st := ⟨hp, hs, hps'⟩
         cases ev <;> simp only [Event.node] at hw <;>
           simpa only [Run.step, Function.update_of_ne (Ne.symm hw)] using keep
-  intro v i hi _ b τ h
-  exact (inv v i hi).2.1 b τ h
+  exact fun v i hi => (inv v i hi).2.1
+
+/-- Sound deliveries and sound release parts preserve sound observations. Own envelope
+observations need no extra delivery. -/
+theorem sampleSound_of_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
+    (partsSound : ∀ i, ∀ o ∈ ρ.releasesAt i, ∀ x ∈ o.parts, ∀ b,
+      x.msg = .data (.ac (.observation b)) → ReleasedPayload ⟨E, ρ⟩ b (ρ.cutTime (i+1)))
+    (delSound : ∀ (i : Nat) (v : V) (o : Wire.Object (Fintype.card V)) (t : Time),
+      ρ.events[i]? = some (Event.deliver v o t) → ∀ x ∈ o.parts, ∀ b,
+        x.msg = .data (.ac (.observation b)) → ReleasedPayload ⟨E, ρ⟩ b t) :
+    SampleSound ⟨E, ρ⟩ (ReleasedPayload ⟨E, ρ⟩) :=
+  fun v i hi _ => samples_of_sources ρ hv _ (fun _ _ _ h hle _ => h.mono hle)
+    (fun _ _ _ _ hr hm => ReleasedPayload.intro_release hr hm rfl le_rfl) partsSound delSound v i hi
+
+/-- A sample retained at a cut was recorded no later than that cut. -/
+theorem sample_time_le_cut (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
+    (v : V) {i : Nat} (hi : i ≤ ρ.events.length) {b : PayloadId} {u : Time}
+    (h : (b,u) ∈ Reads.samples (Reads.atCut ⟨E, ρ⟩ v i).node.ac) : u ≤ ρ.cutTime i := by
+  let r := ρ.truncate (ρ.cutTime i)
+  obtain ⟨es, he, htail⟩ := ρ.truncate_split hv.sorted (ρ.cutTime i)
+  have hi' : i ≤ r.events.length := by
+    cases i with
+    | zero => exact Nat.zero_le _
+    | succ j =>
+      have hj := List.getElem?_eq_getElem (show j < ρ.events.length from hi)
+      have ht : ρ.events[j].time ≤ ρ.cutTime (j + 1) := by simp only [Run.cutTime, hj, le_refl]
+      exact Run.truncate_index_lt he htail hj ht
+  have hcut : Reads.atCut (ep := ep) ⟨E, r⟩ v i = Reads.atCut ⟨E, ρ⟩ v i := by
+    unfold Reads.atCut
+    have hh := ρ.stateBefore_append (ρ.truncate (ρ.cutTime i)).events es hi'
+    rw [← he, Run.withEvents_eq, Run.withEvents_eq, Run.truncate_eq] at hh
+    unfold r
+    rw [Run.truncate_eq]
+    exact congrArg (fun f => (f v).st) hh.symm
+  have hb₀ : 0 ≤ ρ.cutTime i := (sysOf_laws epbsSchema (epbsFamily ep) V).trace
+    ⟨E, ρ⟩ hv |>.cutTime_mono 0 i (Nat.zero_le _) hi
+  have hb₁ : ρ.cutTime i ≤ ρ.horizon := by
+    cases i with
+    | zero => exact hv.horizon_nonneg
+    | succ j =>
+      have hj := List.getElem?_eq_getElem (show j < ρ.events.length from hi)
+      rw [Run.cutTime, hj]
+      exact (hv.in_horizon _ (List.getElem_mem _)).2
+  have hrvalid := ρ.truncate_valid hv hb₀ hb₁
+  have hrhor : r.horizon = ρ.cutTime i := by simp only [r, Run.truncate_eq]
+  have bounded (t : Time) (ev : Event V (protoOf (epbsFamily ep) E).Object) (hm : ev ∈ r.events)
+      (ht : t = ev.time) : t ≤ ρ.cutTime i := by
+    exact (ht.trans_le (hrvalid.in_horizon _ hm).2).trans_eq hrhor
+  refine samples_of_sources r hrvalid (fun _ t => t ≤ ρ.cutTime i)
+    (fun _ _ _ _ _ ht => ht.trans_eq hrhor) ?_ ?_ ?_ v i hi' b u ?_
+  · intro w o P t hr hm
+    obtain ⟨j, hj, _⟩ := hr
+    obtain ⟨e, he, _, ht⟩ := hj.exists_event
+    exact bounded _ e (List.mem_of_getElem? he) ht.symm
+  · intro j o ho x hx b hm
+    cases he : r.events[j]? with
+    | none => simp only [Run.releasesAt, he] at ho; cases ho
+    | some e => exact bounded _ e (List.mem_of_getElem? he) (by simp only [Run.cutTime, he])
+  · intro j v o t he x hx b hm
+    exact bounded _ _ (List.mem_of_getElem? he) rfl
+  · rw [hcut]
+    exact h
 
 private def NoObservation {p : Public} (cs : List (Family.Candidate p.n)) : Prop :=
   ∀ c ∈ cs, ∀ b, c.1 ≠ .data (.ac (.observation b))
@@ -1295,6 +1442,36 @@ theorem received_observation_sample (ρ : Run (epbsFamily ep) E) (hv : ρ.Execut
       change _ ∈ nd.st.pending ++ [_]
       exact List.mem_append_right _ (List.mem_singleton_self _)
     exact hs.receive t b o _ hp (Obj.Contains.refl o)
+
+/-- A binding envelope in an incoming carrier gets a sample by the end of the same
+time layer. The sample and envelope can arrive at different cuts of that layer. -/
+theorem delivered_envelope_pair (base : Run (epbsFamily ep) E) (g : Time)
+    (hv : (base.injectGST g envelopeObservations).ExecutionValid)
+    {v : V} {t : Time} {o x : Wire.Object (Fintype.card V)}
+    {B : Beacon (Fintype.card V)} {P : Envelope (Fintype.card V)}
+    (hd : (base.injectGST g envelopeObservations).receives v o t)
+    (hx : Obj.Contains o x) (hm : x.msg = .data (.ac (.envelope P))) (hb : P.Binds B id)
+    {i : Nat} (hi : i ≤ (base.injectGST g envelopeObservations).events.length)
+    (ht : (base.injectGST g envelopeObservations).cutTime i = t)
+    (he : (P,t) ∈ (Reads.atCut ⟨E, base.injectGST g envelopeObservations⟩ v i).node.ac.envelopes) :
+    let r := base.injectGST g envelopeObservations
+    ∃ j ≤ r.events.length, r.cutTime j = t ∧
+      (P,t) ∈ (Reads.atCut ⟨E, r⟩ v j).node.ac.envelopes ∧
+      ∃ u ≤ t, (payloadId B,u) ∈ Reads.samples (Reads.atCut ⟨E, r⟩ v j).node.ac := by
+  intro r
+  obtain ⟨k, hk⟩ := receives_observation_of_contains base g hv hd hx hm
+  change r.events[k]? = some (.deliver v (observationObject (envelopePayload P)) t) at hk
+  have hl : k + 1 ≤ r.events.length := (List.getElem?_eq_some_iff.mp hk).1
+  have hkt : r.cutTime (k + 1) = t := by simp only [Run.cutTime, hk, Event.time]
+  have hj : max i (k + 1) ≤ r.events.length := max_le hi hl
+  have hjt : r.cutTime (max i (k + 1)) = t := by
+    rcases le_total i (k + 1) with h | h
+    · rw [max_eq_right h, hkt]
+    · rw [max_eq_left h, ht]
+  obtain ⟨u, hu⟩ := received_observation_sample r hv hk
+  have hu' := samples_mono r v (le_max_right i (k + 1)) hu
+  exact ⟨_, hj, hjt, envelope_mono r hv v (le_max_left ..) hj he,
+    u, (sample_time_le_cut r hv v hj hu').trans_eq hjt, payloadId_of_binds hb ▸ hu'⟩
 
 /-- Pairing an envelope receipt with a sample at its own time suffices for the strict
 service deadline, even when the requested start is later than the receipt. -/
