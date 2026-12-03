@@ -36,8 +36,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Held
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Tick
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
@@ -64,7 +66,6 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.LocalRu
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.OwnFirst
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.ProposalReady
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Tick
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Trace
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.TreeFrom
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Unforgeable
