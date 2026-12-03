@@ -329,8 +329,7 @@ private def CallTopEvent (r : (epbsSystem ep V).Run) (i p : Nat) (T : Node) : Pr
   ∀ x k q U, Earlier k q i p → r.2.point.HonestAt x (evtTime r k) →
     ConfirmedEvent r x k q U → RunExtends r U T
 
-/-- Move the availability point forward to cover a late envelope, then retain the
-sample supplied by the common service lemma to the destination cut. -/
+/-- Retain the sample supplied by the common max-deadline lemma to the destination cut. -/
 private theorem sample_at_cut_of_service {avail : PayloadId → Time → Prop} (hR : ServiceR r avail)
     (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat} (hj : j ≤ r.2.events.length)
     {B : Beacon (Fintype.card V)} {P : Envelope (Fintype.card V)} {e₀ t w : Time}
@@ -344,20 +343,11 @@ private theorem sample_at_cut_of_service {avail : PayloadId → Time → Prop} (
       (payloadId B, receipt) ∈ Reads.samples (Reads.atCut r y j).node.ac := by
   let a := max (max t w) e₀
   have hwa : w ≤ a := (le_max_right t w).trans (le_max_left ..)
-  have hea : e₀ ≤ a := le_max_right ..
-  have hta : t ≤ a := (le_max_left t w).trans (le_max_left ..)
-  have hΔ : (0 : Int) < r.1.ΔAC := r.1.ΔAC_pos
-  have hwd : w ≤ a + r.1.ΔAC := hwa.trans (le_add_of_nonneg_right hΔ.le)
-  have hfirst : e₀ ≤ a + r.1.ΔAC - 1 := by
-    change (_ : Int) ≤ _ at hea ⊢
-    omega
+  have hwd : w ≤ a + r.1.ΔAC := hwa.trans (le_add_of_nonneg_right r.1.ΔAC_pos.le)
   have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   have hH := hd.trans (laws.cutTime_le_horizon j hj)
-  have haa := hR.2.1 _ _ _ ha hta ((le_add_of_nonneg_right hΔ.le).trans hH)
-  have hsample := sample_before_of_service hR hbind haa hw he hmin
-  rw [max_eq_left hwa] at hsample
   obtain ⟨i, hi, _, hit, _, receipt, hri, hr⟩ :=
-    hsample hfirst hH (hh _ hwd hd) (haw _ hwd hd)
+    sample_before_max hR hbind ha hw he hmin hH (hh _ hwd hd) (haw _ hwd hd)
   have hij : i ≤ j := by
     by_contra! hji
     exact (not_lt_of_ge (laws.cutTime_mono j i hji.le hi)) (hit.trans_le hd)
