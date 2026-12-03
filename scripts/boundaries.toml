@@ -1689,7 +1689,11 @@ allow = ["Core", "Init", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilo
          "Instances.Goldilocks.Milestones.Spec.TraceUpTo", "Instances.Goldilocks.Milestones.Spec.WriteModes",
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun", "Instances.Goldilocks.Spec.Run",
          "ProtocolBlocks.Lemmas.ComposeRun", "ProtocolBlocks.Lemmas.Growing",
-         "ProtocolBlocks.Lemmas.GrowingCompose"]
+         "ProtocolBlocks.Lemmas.GrowingCompose", "Instances.Goldilocks.Milestones.Statements.AC",
+         "Instances.Goldilocks.Milestones.Statements.Compose",
+         "Instances.Goldilocks.Milestones.Statements.Generic", "ProtocolBlocks.Lemmas.Arithmetic",
+         "ProtocolBlocks.Lemmas.FinalWindow.Store", "ProtocolBlocks.Lemmas.HealingFG",
+         "ProtocolBlocks.Lemmas.RunArithmetic", "ProtocolBlocks.Lemmas.Schedule"]
 about = "ePBS growing FG projection: the FG calls of the family steps and the FG trace of an L1 run"
 
 [[layer]]
