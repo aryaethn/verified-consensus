@@ -135,3 +135,18 @@ EventSafety, `V_s`, and fast-lock provenance. So the run cannot be built, and no
 - **Argued, not checked: later votes in the same slot.** A same-slot optimistic event can source
   a row before a later slot-s vote. The cap then needs C-inv's within-slot `Earlier` induction.
   It is the same argument with T replaced by the latest event before the call.
+
+## Stock comparison (Goldilocks)
+
+- **Mirrored: the walk eligibility.** A child is eligible when its parent is not a viable head,
+  it is current-slot, or it has a strict majority
+  (`ConsensusLean/Instances/Goldilocks/Spec/AC/ForkChoice.lean:30-33`).
+  ePBS `headWalk` has the same three arms (`Spec/ForkChoice.lean:100`).
+- **ePBS-only: unresolved votes.** Stock votes name a root and are support as soon as they are
+  held (`headScore`, `Spec/AC/ForkChoice.lean:25-27`). The resolution question exists only
+  because ePBS refined targets need the FULL edge's envelope and sample (`State.headStamp`,
+  `targetStamp`). That is block/payload separation.
+- **The cap argument mirrors stock `above_of_hi_height_at`**
+  (`Lemmas/Growing/Outage/S5Geometry.lean:46`): honest sources compatible with the protected
+  block bound the heights above it.
+- **Nothing here proposes a change, so no deviation needs justifying.**

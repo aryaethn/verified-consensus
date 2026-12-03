@@ -109,3 +109,19 @@ before t+Δ, at each honest `c1(s)` seat at `endCut(t+Δ−1)`." Per seat and an
   - a three-role selection (HK seats both keys everywhere);
   - a schedule that withholds one observation.
 - Estimate: 1.5–3k lines on the HK kit.
+
+## Stock comparison (Goldilocks)
+
+The gap is ePBS-only. It comes from block/payload separation: envelopes and samples.
+- **Stock votes need no payload.** `tryVote` (`ConsensusLean/Instances/Goldilocks/Spec/AC/Actions.lean:53-70`)
+  walks `getHead` over the viable vote domain. Nothing is gated on a payload.
+- **Stock admission needs no payload.** `onBlock` (`Spec/Node/Handlers.lean:30-38`) admits any
+  block the FG store accepts. There is no `missingDependency` and no deferral.
+- **So a stock honest proposal on its own head reaches every honest seat by Healthy delivery.**
+  Stock G3 needs no sampling premise.
+- **In ePBS two things add the dependency:**
+  - `missingDependency` (`Spec/Family.lean:159`) defers a child that binds an unsampled FULL parent;
+  - `AC.domain` (`Spec/AC.lean:130`) keeps FULL out of the walk without a sample.
+  Samples are unsigned and never relayed (`Spec/Family.lean:279-290`).
+- **The candidate premise restores the stock situation.** It gives every seat what stock delivery
+  gives for free: the block the proposer built on.

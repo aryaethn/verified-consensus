@@ -89,3 +89,16 @@ and `Good X` as `Anc X B ∨ Full X`. It assumes that heights are monotone along
   a fast lock formed against the counts, or an event-safety failure before b₀. That would be a
   finding against `sleepySafe`/C-inv or the outage counts, not a missing FG premise.
 - 2f ≥ n at a read. This is excluded by θ = 1/2.
+
+## Stock comparison (Goldilocks)
+
+ePBS mirrors stock here; nothing differs.
+- **Sources.** Stock FG sources are blocks of the viable tree under a live fast lock with
+  `slot t ≤ l.slot + 2` (`ConsensusLean/Instances/Goldilocks/Spec/AC/Actions.lean:113`).
+  ePBS's `toFG` uses the same fast-lock filter on refined nodes (`Spec/AC.lean:401`).
+- **Outage.** The stock outage proof makes the same argument. Its invariant carries
+  `sources` (`Lemmas/Growing/Outage/Defs.lean:284`), every source compatible with P.
+  `rows_sourced_by` (`Lemmas/Growing/Outage/Sources.lean:66`) and `above_of_hi_height_at`
+  (`Lemmas/Growing/Outage/S5Geometry.lean:46`) turn that into FG height geometry.
+- **E1–E4 are the refined-node mirror of those three.** The ePBS-only part is E5's FULL-witness
+  step: payload separation, so FULL needs an envelope and a sample.
