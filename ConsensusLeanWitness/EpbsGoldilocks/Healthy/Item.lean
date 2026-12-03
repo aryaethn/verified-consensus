@@ -57,11 +57,8 @@ noncomputable def acBlock (S : Sym) (A : State spH.n) (B : Blk) (c : List Blk) (
 open Classical in
 /-- The node after recording a new item and its screened declarations, as the spec writes it. -/
 noncomputable def S1 (S : Sym) (o : Obj) (i : Wire.Item N) (s d : Nat) (k : Fin N) : Sym :=
-  let screened {α : Type} (keep : Ballot N α → Prop) (dd : Declaration N α) :=
-    let held := dd.held.filter fun v => v.slot+1 = s ∧ keep v
-    (⟨held, dd.support ∩ held⟩ : Declaration N α)
-  let decl := (screened (fun _ => True) i.header.heads,
-    screened (fun v => Family.backed o.parts (.ptc v)) i.header.payloads)
+  let held := i.header.heads.held.filter fun v => v.slot + 1 = s
+  let decl : Declaration N Node := ⟨held, i.header.heads.support ∩ held⟩
   { seeS S o with
     ac := { S.ac with
       declarations := Function.update S.ac.declarations (i.beacon 0 d k).root decl } }
@@ -75,8 +72,7 @@ noncomputable def certsK (o : Obj) (i : Wire.Item N) (root : Nat) :
 
 /-- `S1`, computable. -/
 noncomputable def S1C (S : Sym) (o : Obj) (i : Wire.Item N) (s d : Nat) (k : Fin N) : Sym :=
-  let decl := (screenC s (fun _ => True) i.header.heads,
-    screenC s (fun v => backedC o.parts (.ptc v)) i.header.payloads)
+  let decl := screenC s (fun _ => True) i.header.heads
   { seeS S o with
     ac := { S.ac with
       declarations := Function.update S.ac.declarations (i.beacon 0 d k).root decl } }
@@ -84,8 +80,7 @@ noncomputable def S1C (S : Sym) (o : Obj) (i : Wire.Item N) (s d : Nat) (k : Fin
 theorem S1_eq (S : Sym) (o : Obj) (i : Wire.Item N) (s d : Nat) (k : Fin N) :
     S1 S o i s d k = S1C S o i s d k := by
   unfold S1 S1C screenC
-  simp only [backed_iff]
-  congr 4 <;> congr!
+  simp only [and_true]
 
 /-- `certsK`, computable. -/
 def certsC (o : Obj) (i : Wire.Item N) (root : Nat) : List (Nat × PaymentEvidence N) :=

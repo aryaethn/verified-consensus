@@ -102,7 +102,7 @@ or domain alone need not satisfy this premise. -/
 theorem available_of_direct_split (hPtc : PtcOracle r avail)
     (hi : i < r.2.events.length) (hq : q ∈ Reads.talliesAt r v i)
     (hHonest : r.2.point.HonestAt v q.time) {B : Beacon (Fintype.card V)}
-    (hB : B ∈ q.frame.tree) (hSlot : B.slot = q.slot) {p : PtcDeclaration (Fintype.card V)}
+    (hB : B ∈ q.frame.tree) (hSlot : B.slot = q.slot) {p : PtcCount (Fintype.card V)}
     (hView : q.ptc = some p) {dom : Node → Prop} {signed : Envelope (Fintype.card V) → Prop}
     (hSplit : ForkChoice.directSplit B p dom signed id) : avail (payloadId B) q.time :=
   hPtc v i hi q hq hHonest p hView B hB hSlot hSplit.2.2

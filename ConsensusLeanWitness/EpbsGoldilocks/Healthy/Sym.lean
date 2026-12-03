@@ -51,6 +51,128 @@ noncomputable def Sym.loc (S : Sym) (rc : List (Family.ReleaseCheck N)) : Loc wh
   relay := S.relay
   certificates := S.certificates
 
+/-- Proposal roots are recorded even when the proposing item is not admitted. -/
+def noteProposalsS (S : Sym) (os : List Obj) : Sym :=
+  let receipts := os.foldl (fun acc o => match o.auth, o.msg with
+    | .signed _ (.proposer s), .item i =>
+      if i.slot = s then acc.insert (s, Wire.taggedRoot epH.genesisRoot i.slot) else acc
+    | _, _ => acc) S.ac.proposalReceipts
+  {S with ac := {S.ac with proposalReceipts := receipts}}
+
+/-! ## Proposal receipts of a carried tree
+
+`noteProposalsS S o.parts` folds the unshared parts list of `o`, which grows exponentially along a
+run (every honest object carries what its sender has seen). Inserting a receipt that is already
+held changes nothing, so the fold depends only on the receipts in order of first occurrence:
+`rcPart o` lists them, by structural recursion, so the kernel evaluates each shared subtree once,
+and `noteProposalsS_parts` replaces the fold by one over that short list. -/
+
+/-- The receipt an object records, if it is a proposal of its own slot. -/
+def noteRc (o : Obj) : Option (Nat × Nat) := match o.auth, o.msg with
+  | .signed _ (.proposer s), .item i =>
+    if i.slot = s then some (s, Wire.taggedRoot epH.genesisRoot i.slot) else none
+  | _, _ => none
+
+/-- `l₁`, then the members of `l₂` not in `l₁`. -/
+def mergeRc (l₁ l₂ : List (Nat × Nat)) : List (Nat × Nat) := l₁ ++ l₂.filter (· ∉ l₁)
+
+mutual
+/-- The receipts of the parts of an object, in order of first occurrence. -/
+def rcPart : Obj → List (Nat × Nat)
+  | .mk a m cs => mergeRc (noteRc (.mk a m cs)).toList (rcParts cs)
+
+/-- The receipts of the parts of the objects of a carried list, in order of first occurrence. -/
+def rcParts : List Obj → List (Nat × Nat)
+  | [] => []
+  | c :: cs => mergeRc (rcPart c) (rcParts cs)
+end
+
+/-- Record the receipts `l`. -/
+def noteRcS (S : Sym) (l : List (Nat × Nat)) : Sym :=
+  let receipts := l.foldl (fun acc r => acc.insert r) S.ac.proposalReceipts
+  {S with ac := {S.ac with proposalReceipts := receipts}}
+
+/-- Inserting the receipts of `l` into `acc`. -/
+abbrev insRc (acc l : List (Nat × Nat)) : List (Nat × Nat) := l.foldl (fun a r => a.insert r) acc
+
+theorem insRc_append (acc l₁ l₂ : List (Nat × Nat)) :
+    insRc acc (l₁ ++ l₂) = insRc (insRc acc l₁) l₂ := List.foldl_append ..
+
+theorem mem_insRc_left {acc : List (Nat × Nat)} : ∀ (l : List (Nat × Nat)) {x : Nat × Nat},
+    x ∈ acc → x ∈ insRc acc l
+  | [], _, h => h
+  | r :: l, _, h => mem_insRc_left (acc := acc.insert r) l (List.mem_insert_of_mem h)
+
+theorem mem_insRc_right : ∀ {acc : List (Nat × Nat)} (l : List (Nat × Nat)) {x : Nat × Nat},
+    x ∈ l → x ∈ insRc acc l
+  | _, r :: l, _, h => by
+    rcases List.mem_cons.1 h with rfl | h
+    · exact mem_insRc_left l List.mem_insert_self
+    · exact mem_insRc_right l h
+
+/-- Receipts already held are skipped. -/
+theorem insRc_filter (l₁ : List (Nat × Nat)) : ∀ (acc l₂ : List (Nat × Nat)),
+    (∀ x ∈ l₁, x ∈ acc) → insRc acc l₂ = insRc acc (l₂.filter (· ∉ l₁))
+  | _, [], _ => rfl
+  | acc, r :: l₂, h => by
+    have h' : ∀ x ∈ l₁, x ∈ acc.insert r := fun x hx => List.mem_insert_of_mem (h x hx)
+    by_cases hr : r ∈ l₁
+    · rw [List.filter_cons_of_neg (by simpa using hr)]
+      change insRc (acc.insert r) l₂ = _
+      rw [List.insert_of_mem (h r hr)]
+      exact insRc_filter l₁ acc l₂ h
+    · rw [List.filter_cons_of_pos (by simpa using hr)]
+      exact insRc_filter l₁ (acc.insert r) l₂ h'
+
+theorem insRc_merge (acc l₁ l₂ : List (Nat × Nat)) :
+    insRc acc (mergeRc l₁ l₂) = insRc acc (l₁ ++ l₂) := by
+  unfold mergeRc
+  rw [insRc_append, insRc_append,
+    ← insRc_filter l₁ _ l₂ (fun _ hx => mem_insRc_right l₁ hx)]
+
+mutual
+theorem insRc_rcPart : ∀ (o : Obj) (acc : List (Nat × Nat)),
+    insRc acc (rcPart o) = insRc acc (o.parts.filterMap noteRc)
+  | .mk a m cs, acc => by
+    rw [rcPart, insRc_merge]
+    change _ = insRc acc ((Obj.mk a m cs :: Obj.parts.partsList cs).filterMap noteRc)
+    rw [List.filterMap_cons]
+    cases noteRc (.mk a m cs) <;>
+      simp only [Option.toList_none, Option.toList_some, List.nil_append, List.singleton_append,
+        insRc, List.foldl_cons] <;>
+      exact insRc_rcParts cs _
+
+theorem insRc_rcParts : ∀ (cs : List Obj) (acc : List (Nat × Nat)),
+    insRc acc (rcParts cs) = insRc acc ((Obj.parts.partsList cs).filterMap noteRc)
+  | [], _ => rfl
+  | c :: cs, acc => by
+    rw [rcParts, insRc_merge, insRc_append, insRc_rcPart c]
+    change _ = insRc acc ((c.parts ++ Obj.parts.partsList cs).filterMap noteRc)
+    rw [List.filterMap_append, insRc_append, insRc_rcParts cs]
+end
+
+theorem noteProposalsS_eq (S : Sym) (os : List Obj) :
+    noteProposalsS S os = noteRcS S (os.filterMap noteRc) := by
+  unfold noteProposalsS noteRcS
+  congr 2
+  generalize S.ac.proposalReceipts = acc
+  induction os generalizing acc with
+  | nil => rfl
+  | cons o os ih =>
+    obtain ⟨a, m, cs⟩ := o
+    rw [List.foldl_cons, List.filterMap_cons, ih]
+    generalize List.filterMap noteRc os = L
+    unfold noteRc
+    split <;> (try split) <;> simp_all
+
+/-- The receipts fold over the parts of `o` is the fold over its first-occurrence receipts. -/
+theorem noteProposalsS_parts (S : Sym) (o : Obj) :
+    noteProposalsS S o.parts = noteRcS S (rcPart o) := by
+  rw [noteProposalsS_eq]
+  unfold noteRcS
+  rw [show List.foldl _ S.ac.proposalReceipts (rcPart o) =
+    insRc S.ac.proposalReceipts (rcPart o) from rfl, insRc_rcPart]
+
 @[simp] theorem params_eq (L : Loc) : Family.params L = spH := rfl
 
 /-- The frame data of a node: the store holds the chain `cc` from genesis, its finalized tip is

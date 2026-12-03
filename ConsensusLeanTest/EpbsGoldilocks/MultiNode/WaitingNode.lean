@@ -48,6 +48,9 @@ structure Q (L : Loc) : Prop where
   outbox : L.outbox = []
   relay : ∀ x ∈ L.relay, Relayable x
 
+theorem Q.noteProposals {L : Loc} (h : Q L) (os : List Obj) (ds : List (Wire.Item NW × Nat)) :
+    Q (Family.noteProposals L os ds) := {h with key := h.key}
+
 theorem slot2 : spW.slot 2 = 0 := by decide
 
 theorem Q.notJoined {L : Loc} (h : Q L) : ¬ AC.joined (Family.params L) L.node.ac L.time := by
@@ -219,7 +222,7 @@ theorem Q.process {L : Loc} (h : Q L) {o : Obj} (ho : ∀ x ∈ o.parts, Ok x)
   suffices ∀ (l : List Obj) (u : Loc), (∀ x ∈ l, Ok x) → Q u →
       Q (l.foldl (fun u x => let v := Family.release (Family.ingest u x ds)
         Family.retry v.pending.length v) u) from
-    this _ L (fun x hx => ho x (List.mem_reverse.1 hx)) h
+    this _ _ (fun x hx => ho x (List.mem_reverse.1 hx)) (h.noteProposals _ _)
   intro l
   induction l with
   | nil => intro u _ hu; exact hu
@@ -233,9 +236,10 @@ theorem Q.process {L : Loc} (h : Q L) {o : Obj} (ho : ∀ x ∈ o.parts, Ok x)
 theorem Q.recordOwn {L : Loc} (h : Q L) {o : Obj} (ho : ∀ x ∈ o.parts, Ok x)
     (hm : ∀ e, o.msg ≠ .data (.ac (.envelope e))) (ds : List (Wire.Item NW × Nat)) :
     Q (Family.recordOwn L o ds) := by
-  have hv := h.ingest_ok (ho o (Obj.Contains.refl o)) ds
-  have hU : Q (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-      (Family.release (Family.ingest L o ds))) := by
+  let V := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
+  have hv := (h.noteProposals [o] ds).ingest_ok (ho o (Obj.Contains.refl o)) ds
+  have hU : Q (Family.retry V.pending.length V) := by
+    change Q (Family.retry (Family.release _).pending.length (Family.release _))
     simp only [hv.release, hv.pending, List.length_nil, Family.retry]
     exact hv
   unfold Family.recordOwn

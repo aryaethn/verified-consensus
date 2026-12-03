@@ -35,7 +35,7 @@ variable (sp : Goldilocks.AC.ACParams)
 def k0 : Fin sp.n := ⟨0, sp.toParams.hn⟩
 
 def hdr (s pp digest : Nat) : Header sp.n :=
-  ⟨if pp = 0 then none else some pp, ⟨s, k0 sp, digest, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩
+  ⟨if pp = 0 then none else some pp, ⟨s, k0 sp, digest, 0⟩, ⟨∅, ∅⟩, []⟩
 
 /-- `B`: root `1` at slot `1` on root `0`, digest `7`. -/
 def B : Beacon sp.n := ⟨1, some 0, 1, k0 sp, 0, [], hdr sp 1 0 7⟩
@@ -83,7 +83,7 @@ theorem B_not_head : B sp ∉ (Φ sp).viableHeads := by
   change B sp ∈ ({D sp} : Set (Beacon sp.n)) at h
   exact B_ne_D sp h
 
-theorem status_B (a : Node) (heads votes : Declaration sp.n Node) (ptc : PtcDeclaration sp.n)
+theorem status_B (a : Node) (heads votes : Declaration sp.n Node) (ptc : PtcCount sp.n)
     (dom : Node → Prop) (signed : Envelope sp.n → Prop)
     (hF : dom ⟨1, .full⟩) (hE : ¬ dom ⟨1, .empty⟩) :
     chooseStatus (Φ sp) a 3 (B sp) heads ptc dom signed id votes = .full := by
@@ -100,7 +100,7 @@ theorem status_B (a : Node) (heads votes : Declaration sp.n Node) (ptc : PtcDecl
   dsimp only
   rw [ite_eq_left ⟨⟨hF, Or.inl hpv⟩, Or.inl hE⟩]
 
-theorem status_D (a : Node) (heads votes : Declaration sp.n Node) (ptc : PtcDeclaration sp.n)
+theorem status_D (a : Node) (heads votes : Declaration sp.n Node) (ptc : PtcCount sp.n)
     (dom : Node → Prop) (signed : Envelope sp.n → Prop)
     (hDE : dom ⟨2, .empty⟩) (hDF : ¬ FullHeld signed id (D sp)) :
     chooseStatus (Φ sp) a 3 (D sp) heads ptc dom signed id votes = .empty := by
@@ -118,7 +118,8 @@ theorem eq_D {C : Beacon sp.n} (hC : C ∈ (Φ sp).tree) (hp : C.parent = some (
   · rfl
 
 /-- The walk from `(B, PENDING)` takes FULL at the older split and stops at `(D, EMPTY)`. -/
-theorem headWalk_BD (a : Node) (heads votes : Declaration sp.n Node) (ptc : PtcDeclaration sp.n)
+theorem headWalk_BD (a : Node) (heads votes : Declaration sp.n Node)
+    (ptc : Beacon sp.n → PtcCount sp.n)
     (dom : Node → Prop) (signed : Envelope sp.n → Prop)
     (hF : dom ⟨1, .full⟩) (hE : ¬ dom ⟨1, .empty⟩) (hDp : dom ⟨2, .pending⟩)
     (hDE : dom ⟨2, .empty⟩) (hDF : ¬ FullHeld signed id (D sp)) :
@@ -126,16 +127,16 @@ theorem headWalk_BD (a : Node) (heads votes : Declaration sp.n Node) (ptc : PtcD
   rw [headWalk]
   dsimp only
   generalize hg : @ite _ (Status.pending = Status.pending) _
-    (chooseStatus (Φ sp) a 3 (B sp) heads ptc dom signed id votes) Status.pending = st
-  rw [ite_eq_left rfl, status_B sp a heads votes ptc dom signed hF hE] at hg
+    (chooseStatus (Φ sp) a 3 (B sp) heads (ptc (B sp)) dom signed id votes) Status.pending = st
+  rw [ite_eq_left rfl, status_B sp a heads votes (ptc (B sp)) dom signed hF hE] at hg
   subst hg
   split
   · rename_i h
     rw [eq_D sp h.choose_spec.1.1 h.choose_spec.1.2.2.1.1, headWalk]
     dsimp only
     generalize hg : @ite _ (Status.pending = Status.pending) _
-      (chooseStatus (Φ sp) a 3 (D sp) heads ptc dom signed id votes) Status.pending = st
-    rw [ite_eq_left rfl, status_D sp a heads votes ptc dom signed hDE hDF] at hg
+      (chooseStatus (Φ sp) a 3 (D sp) heads (ptc (D sp)) dom signed id votes) Status.pending = st
+    rw [ite_eq_left rfl, status_D sp a heads votes (ptc (D sp)) dom signed hDE hDF] at hg
     subst hg
     split
     · rename_i h'
@@ -234,11 +235,12 @@ theorem beacon_B0 : AC.beacon sp (Φ0 sp) ⟨1, .pending⟩ = B sp := by
   generalize_proofs h
   exact (mem_tree0 sp).1 h.choose_spec.1
 
-theorem headWalk_B0 (a : Node) (heads votes : Declaration sp.n Node) (ptc : PtcDeclaration sp.n)
+theorem headWalk_B0 (a : Node) (heads votes : Declaration sp.n Node)
+    (ptc : Beacon sp.n → PtcCount sp.n)
     (dom : Node → Prop) (signed : Envelope sp.n → Prop)
     (hF : ¬ dom ⟨1, .full⟩) (hE : dom ⟨1, .empty⟩) :
     headWalk (Φ0 sp) a 3 heads ptc votes dom signed id 1 (B sp) .pending = ⟨1, .empty⟩ := by
-  have hst : chooseStatus (Φ0 sp) a 3 (B sp) heads ptc dom signed id votes = .empty := by
+  have hst : chooseStatus (Φ0 sp) a 3 (B sp) heads (ptc (B sp)) dom signed id votes = .empty := by
     unfold chooseStatus
     rw [ite_eq_right (show ¬ 3 ≤ (B sp).slot by simp [B]),
       ite_eq_right (show ¬ 3 = (B sp).slot + 1 by simp [B])]
@@ -249,7 +251,7 @@ theorem headWalk_B0 (a : Node) (heads votes : Declaration sp.n Node) (ptc : PtcD
   rw [headWalk]
   dsimp only
   generalize hg : @ite _ (Status.pending = Status.pending) _
-    (chooseStatus (Φ0 sp) a 3 (B sp) heads ptc dom signed id votes) Status.pending = st
+    (chooseStatus (Φ0 sp) a 3 (B sp) heads (ptc (B sp)) dom signed id votes) Status.pending = st
   rw [ite_eq_left rfl, hst] at hg
   subst hg
   split

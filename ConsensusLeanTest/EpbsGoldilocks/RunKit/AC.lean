@@ -42,15 +42,19 @@ theorem GoodEmit.msg {m : Message n} (h : GoodEmit g m) : GoodMsg g m := by
 /-- A tally reads clean votes in a frame satisfying `FOK`. -/
 structure TallyOK (FOK : Frame n → Time → Prop) (q : Tally n) : Prop where
   heads : ∀ v ∈ q.heads.held, GoodHead g v
-  ptc : ∀ p, q.ptc = some p → ∀ w ∈ p.held, GoodPtc g w
+  ptc : ∀ p, q.ptc = some p → p.target.root ≠ g
   frame : FOK q.frame q.time
+
+theorem TallyOK.ptc_score_genesis {g : Nat} {FOK : Frame n → Time → Prop} {q : Tally n}
+    (h : TallyOK g FOK q) {p : PtcCount n} (hp : q.ptc = some p) (d : Nat) :
+    p.score (· = ⟨g, d, true⟩) = 0 := by
+  rw [PtcCount.score, ite_eq_right fun e => h.ptc _ hp (congrArg Sample.root e)]
 
 structure Clean (FOK : Frame n → Time → Prop) (A : State n) : Prop where
   env : ∀ e ∈ A.envelopes, e.1.root ≠ g
   heads : ∀ e ∈ A.heads, GoodHead g e.1
   ptc : ∀ e ∈ A.ptc, GoodPtc g e.1
-  declH : ∀ r, ∀ v ∈ (A.declarations r).1.held, GoodHead g v
-  declP : ∀ r, ∀ w ∈ (A.declarations r).2.held, GoodPtc g w
+  declH : ∀ r, ∀ v ∈ (A.declarations r).held, GoodHead g v
   tallies : ∀ q ∈ A.tallies, TallyOK g FOK q
 
 variable {g}
@@ -108,7 +112,6 @@ theorem Clean.congr {A B : State n} (h : Clean g FOK A) (he : B.envelopes = A.en
   heads e he' := h.heads e (hh ▸ he')
   ptc e he' := h.ptc e (hp ▸ he')
   declH r := hd ▸ h.declH r
-  declP r := hd ▸ h.declP r
   tallies q hq := (ht q hq).elim (h.tallies q) id
 
 theorem Clean.cons {A : State n} (h : Clean g FOK A) {q : Tally n} (hq : TallyOK g FOK q) :
@@ -128,11 +131,6 @@ theorem Clean.headView {A : State n} (h : Clean g FOK A) {Φ : Frame n} {s : Nat
   obtain ⟨t, ht⟩ := Pool.mem_read hv
   exact h.heads _ ht
 
-theorem Clean.ptcView {A : State n} (h : Clean g FOK A) {Φ : Frame n} {s : Nat} {cut : ETime} :
-    ∀ w ∈ (A.ptcView Φ s cut).held, GoodPtc g w := fun v hv => by
-  obtain ⟨t, ht⟩ := Pool.mem_read hv
-  exact h.ptc _ ht
-
 end Generic
 
 section Calls
@@ -140,33 +138,28 @@ section Calls
 variable {sp : ACParams} {FOK : Frame sp.n → Time → Prop}
 
 theorem Clean.views {A : State sp.n} (h : Clean g FOK A) {Φ : Frame sp.n} {t : Time}
-    {p : Bool} : (∀ v ∈ (AC.views sp A Φ t p).1.held, GoodHead g v) ∧
-      (∀ w ∈ (AC.views sp A Φ t p).2.held, GoodPtc g w) := by
+    {p : Bool} : ∀ v ∈ (AC.views sp A Φ t p).held, GoodHead g v := by
   unfold AC.views
   dsimp only
   split_ifs with h0 hp
   · simp
-  · exact ⟨h.headView, h.ptcView⟩
-  · refine ⟨fun v hv => ?_, fun w hw => ?_⟩
-    · rcases Declaration.mem_merge hv with hv | ⟨d, hd, hv⟩
-      · exact h.headView v hv
-      · obtain ⟨B, -, rfl⟩ := List.mem_map.1 hd
-        exact h.declH _ v hv
-    · rcases Declaration.mem_merge hw with hw | ⟨d, hd, hw⟩
-      · exact h.ptcView w hw
-      · obtain ⟨B, -, rfl⟩ := List.mem_map.1 hd
-        exact h.declP _ w hw
+  · exact h.headView
+  · intro v hv
+    rcases Declaration.mem_merge hv with hv | ⟨d, hd, hv⟩
+    · exact h.headView v hv
+    · obtain ⟨B, -, rfl⟩ := List.mem_map.1 hd
+      exact h.declH _ v hv
 
 theorem Clean.receive {A : State sp.n} (h : Clean g FOK A) {t : Time} {m : Message sp.n}
     (hm : GoodMsg g m) : Clean g FOK (AC.receive sp A t m) := by
   cases m <;> dsimp only [AC.receive]
   case head v =>
-    refine ⟨h.env, fun e he => ?_, h.ptc, h.declH, h.declP, h.tallies⟩
+    refine ⟨h.env, fun e he => ?_, h.ptc, h.declH, h.tallies⟩
     rcases Pool.mem_receive (pool := A.heads) (va := fun _ => True) he with he | rfl
     · exact h.heads e he
     · exact hm
   case ptc v =>
-    refine ⟨h.env, h.heads, fun e he => ?_, h.declH, h.declP, h.tallies⟩
+    refine ⟨h.env, h.heads, fun e he => ?_, h.declH, h.tallies⟩
     rcases Pool.mem_receive (pool := A.ptc) (va := fun _ => True) he with he | rfl
     · exact h.ptc e he
     · exact hm
@@ -177,7 +170,7 @@ theorem Clean.receive {A : State sp.n} (h : Clean g FOK A) {t : Time} {m : Messa
   case envelope p =>
     split_ifs
     · exact h
-    · refine ⟨fun e he => ?_, h.heads, h.ptc, h.declH, h.declP, h.tallies⟩
+    · refine ⟨fun e he => ?_, h.heads, h.ptc, h.declH, h.tallies⟩
       rcases List.mem_cons.1 he with rfl | he
       · exact hm
       · exact h.env e he
@@ -232,9 +225,19 @@ theorem Clean.regular {A : State sp.n} (h : Clean g FOK A) {Φ : Frame sp.n} {t 
 
 theorem Clean.walk {A : State sp.n} (h : Clean g FOK A) {Φ : Frame sp.n} {t : Time}
     (hΦ : FOK Φ t) {p a : Bool} : Clean g FOK (AC.walk sp A Φ t p a).1 := by
+  classical
   unfold AC.walk
   dsimp only
-  exact h.unlock.cons ⟨h.views.1, fun _ hp => by cases hp; exact h.views.2, hΦ⟩
+  refine h.unlock.cons ⟨h.views, ?_, hΦ⟩
+  suffices ∀ (s : Nat) (a H : Node) (c : PtcCount sp.n),
+      AC.recordedPtc sp A Φ s p a H = some c → c.target.root ≠ g from this _ _ _
+  intro s a H c hc
+  unfold AC.recordedPtc at hc
+  dsimp only at hc
+  split_ifs at hc with crossed ready
+  · cases hc
+    obtain ⟨P, ⟨u, hu⟩, hb, _⟩ := ready.1
+    exact fun he => h.env (P,u) hu (hb.2.2.1.trans he)
 
 theorem deepest_spec {Φ : Frame sp.n} {p : Node → Prop} {x : Node}
     (h : Confirmation.deepest Φ p = some x) : p x := by
@@ -351,7 +354,7 @@ theorem Clean.tick {A : State sp.n} (h : Clean g FOK A) {Φ : Frame sp.n} {t : T
 theorem Clean.proposal {A : State sp.n} (h : Clean g FOK A) {Φ : Frame sp.n} {t : Time}
     (hΦ : FOK Φ t) : Clean g FOK (AC.proposal sp A Φ t).1 ∧
       ∀ dh (hd : Header sp.n), (AC.proposal sp A Φ t).2 = some (dh, hd) →
-        (∀ v ∈ hd.heads.held, GoodHead g v) ∧ ∀ w ∈ hd.payloads.held, GoodPtc g w := by
+        ∀ v ∈ hd.heads.held, GoodHead g v := by
   classical
   unfold AC.proposal
   dsimp only
@@ -396,7 +399,7 @@ theorem Clean.step {A : State sp.n} (h : Clean g FOK A) {Φ : Frame sp.n} {t : T
     · exact h.erase.same rfl rfl rfl rfl rfl
   | restart =>
     exact ⟨⟨h.env, fun _ he => absurd he (List.not_mem_nil (a := _)),
-      fun _ he => absurd he (List.not_mem_nil (a := _)), h.declH, h.declP, h.tallies⟩,
+      fun _ he => absurd he (List.not_mem_nil (a := _)), h.declH, h.tallies⟩,
       fun _ he => absurd he (List.not_mem_nil (a := _))⟩
 
 /-! ## Blocks and locks
@@ -663,14 +666,14 @@ theorem locks_step {A : State sp.n} (h : A.locks = []) {Φ : Frame sp.n} {t : Ti
 
 /-- A head walk ends FULL only at its given status or at a FULL node of its domain. -/
 theorem headWalk_full {Φ : Frame n} {anchor : Node} {slot : Nat} {heads : Declaration n Node}
-    {ptc : PtcDeclaration n} {bv : Declaration n Node} {dom : Node → Prop}
+    {ptc : Beacon n → PtcCount n} {bv : Declaration n Node} {dom : Node → Prop}
     {signed : Envelope n → Prop} {digest : Nat → Nat} :
     ∀ fuel B init, (headWalk Φ anchor slot heads ptc bv dom signed digest fuel B init).status =
       .full → init = .full ∨
         dom ⟨(headWalk Φ anchor slot heads ptc bv dom signed digest fuel B init).root, .full⟩ := by
   classical
   have here : ∀ (B : Beacon n) init, (if init = .pending then
-      chooseStatus Φ anchor slot B heads ptc dom signed digest bv else init) = .full →
+      chooseStatus Φ anchor slot B heads (ptc B) dom signed digest bv else init) = .full →
       init = .full ∨ dom ⟨B.root, .full⟩ := by
     intro B init h
     split at h
@@ -685,12 +688,12 @@ theorem headWalk_full {Φ : Frame n} {anchor : Node} {slot : Nat} {heads : Decla
     dsimp only at h ⊢
     by_cases hc : ∃ C, (C ∈ Φ.tree ∧ dom ⟨C.root, .pending⟩ ∧
         ChildBinds B C (if init = .pending then
-          chooseStatus Φ anchor slot B heads ptc dom signed digest bv else init) ∧
+          chooseStatus Φ anchor slot B heads (ptc B) dom signed digest bv else init) ∧
         (B ∉ Φ.viableHeads ∨ C.slot = slot ∨
           bv.participants.card < 2 * bv.score (Extends Φ ⟨C.root, .pending⟩) true)) ∧
         ∀ D, (D ∈ Φ.tree ∧ dom ⟨D.root, .pending⟩ ∧
           ChildBinds B D (if init = .pending then
-            chooseStatus Φ anchor slot B heads ptc dom signed digest bv else init) ∧
+            chooseStatus Φ anchor slot B heads (ptc B) dom signed digest bv else init) ∧
           (B ∉ Φ.viableHeads ∨ D.slot = slot ∨
             bv.participants.card < 2 * bv.score (Extends Φ ⟨D.root, .pending⟩) true)) →
           bv.score (Extends Φ ⟨D.root, .pending⟩) true <

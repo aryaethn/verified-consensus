@@ -51,7 +51,7 @@ noncomputable def itemOf (L : Loc) (s : Nat) : Wire.Item pub1.n :=
       (eraseFrame (Node.frame L.node)) L.time
     ⟨Wire.parentRef ep1.genesisRoot d.head.root, s, L.node.ac.input,
       L.node.fg.proposalAttestations d.head, {hd with paymentEvidence := evidence}⟩
-  | none => ⟨none, 1, 0, [], ⟨none, ⟨1, k0, 0, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩⟩
+  | none => ⟨none, 1, 0, [], ⟨none, ⟨1, k0, 0, 0⟩, ⟨∅, ∅⟩, []⟩⟩
 
 /-- From a phase-0 state, the slot-1 item binds genesis EMPTY. -/
 theorem itemOf_ok {it' : Wire.Item pub1.n} {L : Loc} (h : Inv it' false T R L)
@@ -70,11 +70,11 @@ theorem itemOf_ok {it' : Wire.Item pub1.n} {L : Loc} (h : Inv it' false T R L)
       · exact htree _ hm
       · rw [hm, Node.frame, hfg]; rfl
     have hbid := proposal_bid (sp := sp1) heq (fun b _ => (fin1_eq _).trans (fin1_eq _).symm)
-    refine ⟨?_, rfl, ?_, hpp, hgood.1, hgood.2, ?_⟩
+    refine ⟨?_, rfl, ?_, hpp, hgood, ?_⟩
     · simp [hroot, Wire.parentRef, ep1]
     · rw [hfg]; rfl
     · rw [hbid, hs, fin1_eq (eraseState L.node.ac).proposerKey]; rfl
-  · exact ⟨rfl, rfl, rfl, rfl, by simp, by simp, rfl⟩
+  · exact ⟨rfl, rfl, rfl, rfl, by simp, rfl⟩
 
 theorem Inv.act_propose {L : Loc} {s : Nat} (h : Inv (itemOf L s) true T R L) :
     Inv (itemOf L s) true T R (Family.act L (.propose s)).1 ∧

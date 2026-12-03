@@ -286,7 +286,7 @@ section Restart
 
 /-- A header with no declarations, no evidence, and the bid of builder `b` for slot `s`. -/
 def hdr (pp : Option Nat) (s : Nat) (b : Fin pub2.n) : Header pub2.n :=
-  ⟨pp, ⟨s, b, 0, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩
+  ⟨pp, ⟨s, b, 0, 0⟩, ⟨∅, ∅⟩, []⟩
 
 /-- `k0`'s slot-1 item on genesis, its slot-2 item `x` on it, and `k1`'s slot-3 item on it. -/
 noncomputable def itP : Wire.Item pub2.n := ⟨none, 1, 0, [], hdr none 1 k0⟩
@@ -373,13 +373,17 @@ theorem S1_eq : fgOf S1 = st0 ∧ S1.seen = [oW] ∧ S1.pending = [(oX, dg oW)] 
   unfold S1 Family.process
   rw [hparts]
   simp only [List.foldl_cons, List.foldl_nil]
-  have h1 := ingest_missing (L := L0) (o := oX) (List.not_mem_nil)
+  let C := Family.noteProposals L0 oW.parts (dg oW)
+  have h1 := ingest_missing (L := C) (o := oX) (List.not_mem_nil)
     (Family.not_futureSlot_item _ rfl (show 2 ≤ sp2.toParams.slotOf 8 by decide))
-    (missing_oX (by rw [L0_fg]; exact st0_blkP)) (dg oW)
-  generalize hV : Family.release (Family.ingest L0 oX (dg oW)) = V
-  have hV' := release_eq (Family.ingest L0 oX (dg oW))
+    (missing_oX (by change (fgOf L0).blocks _ = _; rw [L0_fg]; exact st0_blkP)) (dg oW)
+  generalize hV : Family.release (Family.ingest C oX (dg oW)) = V
+  have hV' := release_eq (Family.ingest C oX (dg oW))
   rw [hV, h1] at hV'
-  have hpV : V.pending = [(oX, dg oW)] := by rw [hV'.2.2.1]; simp [L0, Family.init]
+  have hpV : V.pending = [(oX, dg oW)] := by
+    rw [hV'.2.2.1]
+    change (if (oX, dg oW) ∈ [] then [] else [] ++ [(oX, dg oW)]) = _
+    simp
   have hfV : (fgOf V).blocks (blk itP).root = none := by
     rw [← hV, fgOf_release]; rw [h1]; exact st0_blkP
   rw [retry_stuck V (fun e he => by
@@ -415,25 +419,27 @@ theorem S3_eq : (fgOf S3).blocks = blocks1 (blk itP) ∧ S3.pending = [] ∧
   unfold S3 Family.process
   rw [hparts]
   simp only [List.foldl_cons, List.foldl_nil]
-  obtain ⟨hf, hs, hp, ht⟩ := S2_eq
-  have hnm : ¬ Family.missingDependency S2 oP := by
+  let C := Family.noteProposals S2 oP.parts (dg oP)
+  have hC : fgOf C = st0 ∧ C.seen = [oW] ∧ C.pending = [] ∧ C.time = 9 := S2_eq
+  obtain ⟨hf, hs, hp, ht⟩ := hC
+  have hnm : ¬ Family.missingDependency C oP := by
     rintro ⟨i, hi, hm⟩
     cases hi
-    have hg : S2.node.fg.blocks 0 = some Gen := by
-      change (fgOf S2).blocks 0 = _; rw [hf]; rfl
+    have hg : C.node.fg.blocks 0 = some Gen := by
+      change (fgOf C).blocks 0 = _; rw [hf]; rfl
     rw [show Wire.parentRoot ep2.genesisRoot itP.parent = 0 from rfl, hg] at hm
     cases hm.1
-  have hfr := ingest_frame S2 oP (dg oP) hnm
+  have hfr := ingest_frame C oP (dg oP) hnm
   obtain ⟨st1, hon, hs1⟩ := onBlock_init (blk_root_ne itP) blkP_parent rfl rfl []
-  have hadm := ingest_admit (L := S2) (o := oP) (i := itP) (k := k0) (s := 1) (d := hash2 itP)
+  have hadm := ingest_admit (L := C) (o := oP) (i := itP) (k := k0) (s := 1) (d := hash2 itP)
     (ds := dg oP) (by rw [hs]; simp [oP, oW])
     (Family.not_futureSlot_item _ rfl (by rw [ht]; change 1 ≤ sp2.toParams.slotOf 9; decide)) hnm
     rfl rfl (lookup_self itP _ [])
-    ⟨by change ((fgOf S2).blocks (blk itP).root).isNone = true; rw [hf, st0_blkP]; rfl,
-      rfl, rfl, ⟨Gen, by change (fgOf S2).blocks 0 = _; rw [hf]; rfl, Or.inl rfl⟩,
+    ⟨by change ((fgOf C).blocks (blk itP).root).isNone = true; rw [hf, st0_blkP]; rfl,
+      rfl, rfl, ⟨Gen, by change (fgOf C).blocks 0 = _; rw [hf]; rfl, Or.inl rfl⟩,
       by simp [itP], Or.inl rfl⟩
   generalize hV : Family.release _ = V
-  have hV' := release_eq (Family.ingest S2 oP (dg oP))
+  have hV' := release_eq (Family.ingest C oP (dg oP))
   rw [hV] at hV'
   rw [retry_stuck V (fun e he => by rw [hV'.2.2.1, hfr.1, hp] at he; cases he)]
   refine ⟨?_, by rw [hV'.2.2.1, hfr.1, hp], ?_⟩
@@ -456,16 +462,17 @@ theorem S4_eq : (fgOf S4).blocks (blk itX).root = none ∧
     (fgOf S4).blocks (blk itP).root = some (blk itP) ∧ oX ∉ S4.seen := by
   classical
   obtain ⟨hb, hp, hs⟩ := S3_eq
-  have hb' : (fgOf S3').blocks = blocks1 (blk itP) := hb
-  have hnm : ¬ Family.missingDependency S3' oY :=
+  let C := Family.noteProposals S3' [oY] (dg oY)
+  have hb' : (fgOf C).blocks = blocks1 (blk itP) := hb
+  have hnm : ¬ Family.missingDependency C oY :=
     not_missing_oY (by rw [hb']; exact blocks1_root _)
-  have hfr := ingest_frame S3' oY (dg oY) hnm
-  have hrec : S4 = Family.retry _ (Family.release (Family.ingest S3' oY (dg oY))) := rfl
+  have hfr := ingest_frame C oY (dg oY) hnm
+  have hrec : S4 = Family.retry _ (Family.release (Family.ingest C oY (dg oY))) := rfl
   generalize hV : Family.release _ = V at hrec
-  have hV' := release_eq (Family.ingest S3' oY (dg oY))
+  have hV' := release_eq (Family.ingest C oY (dg oY))
   rw [hV] at hV'
   rw [retry_stuck V (fun e he => by
-    rw [hV'.2.2.1, hfr.1, show S3'.pending = [] from hp] at he; cases he)] at hrec
+    rw [hV'.2.2.1, hfr.1, show C.pending = [] from hp] at he; cases he)] at hrec
   have hroot : ∀ r, r ≠ (blk itY).root →
       (fgOf S4).blocks r = blocks1 (blk itP) r := by
     intro r hr
@@ -489,7 +496,7 @@ theorem S4_eq : (fgOf S4).blocks (blk itX).root = none ∧
       ite_eq_right_of_eq_false _ _ (eq_false (blk_root_ne itX))]
   · rw [hroot _ hPY]; exact blocks1_root _
   · rw [hrec, hV'.2.1]
-    have hs' : S3'.seen = S3.seen := rfl
+    have hs' : C.seen = S3.seen := rfl
     rcases hfr.2.2.2.1 with h | h <;> rw [h] <;> rcases hs with h' | h' <;>
       rw [hs', h'] <;> simp [oX, oY, oP, oW]
 
@@ -587,7 +594,8 @@ theorem recordOwn_env (T : Time) :
   have hrec : U = Family.recordOwn (Q T) oE (dg oE) := rfl
   unfold Family.recordOwn at hrec
   dsimp only at hrec
-  rw [hI, hV, retry_stuck V (fun e he => by
+  rw [show Family.noteProposals (Q T) [oE] (dg oE) = Q T from rfl, hI, hV,
+    retry_stuck V (fun e he => by
     rw [hpV, List.mem_singleton] at he; subst he; exact hstuck)] at hrec
   rw [show oE.msg = .data (.ac (.envelope e0)) from rfl] at hrec
   dsimp only at hrec
@@ -752,7 +760,7 @@ theorem inbox_process (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item p
   unfold Family.process
   suffices h : ∀ (l : List (Wire.Object pub2.n)) (U : Loc),
       (l.foldl (fun u x => let v := Family.release (Family.ingest u x ds)
-        Family.retry v.pending.length v) U).inbox = U.inbox from h _ L
+        Family.retry v.pending.length v) U).inbox = U.inbox from h _ _
   intro l
   induction l with
   | nil => intro U; rfl
@@ -783,12 +791,13 @@ noncomputable def R1 : Loc := Family.process L0 oXF (dg oXF)
 
 theorem R1_eq : fgOf R1 = st0 ∧ R1.seen = [] ∧ R1.pending = [(oXF, dg oXF)] ∧ R1.inbox = [] := by
   classical
+  let C := Family.noteProposals L0 oXF.parts (dg oXF)
   refine ⟨?_, ?_, ?_, inbox_process _ _ _⟩ <;> unfold R1 Family.process <;> rw [parts_oXF] <;>
     simp only [List.foldl_cons, List.foldl_nil] <;>
-    rw [Family.ingest_of_futureSlot L0 _
+    rw [Family.ingest_of_futureSlot C _
       (Or.inr (Or.inr ⟨itF, rfl, show sp2.toParams.slotOf 8 < 3 by decide⟩))] <;>
-    generalize hV : Family.release L0 = V <;>
-    have hV' := release_eq L0 <;> rw [hV] at hV' <;>
+    generalize hV : Family.release C = V <;>
+    have hV' := release_eq C <;> rw [hV] at hV' <;>
     have hpV : V.pending = [] := (by rw [hV'.2.2.1]; rfl) <;>
     rw [hpV] <;> simp only [List.length_nil, Family.retry] <;>
     have hfV : fgOf V = st0 := (by rw [← hV, fgOf_release]; rfl) <;>
@@ -852,7 +861,7 @@ theorem deferred_item_retried_when_parent_lands :
     oX ∈ T1.seen ∧ T1.pending = [] := by
   classical
   obtain ⟨hf, hs, hp, -⟩ := S1_eq
-  let C : Loc := T0
+  let C := Family.noteProposals T0 oP.parts (dg oP)
   have hfC : fgOf C = st0 := hf
   have hsC : C.seen = [oW] := hs
   have hpC : C.pending = [(oX, dg oW)] := hp

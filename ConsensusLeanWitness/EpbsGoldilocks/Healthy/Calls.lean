@@ -43,8 +43,8 @@ instance (A : State sp.n) (deadline : Time) (x : Node) : Decidable (readyAt A c 
   unfold readyAt; infer_instance
 
 def declReadyC (A : State sp.n) (c : List (Beacon sp.n)) (s : Nat) : Prop :=
-  ∀ B ∈ A.blocks.map Prod.fst, B ∈ c → B.slot = s →
-    ∀ v ∈ (A.declarations B.root).1.held, A.heads.counts v
+  ∀ B ∈ A.blocks.map Prod.fst, uniqueProposalC A c s B →
+    ∀ v ∈ (A.declarations B.root).held, A.heads.counts v
 
 instance (A : State sp.n) (s : Nat) : Decidable (declReadyC A c s) := by
   unfold declReadyC; infer_instance
@@ -85,7 +85,8 @@ theorem Rooted.tryHead_eq (hc : Rooted c F) (A : State sp.n) (t : Time) (self : 
     simp only [mem_tree, hc.chain.extends_iff, sampledBy_iff, readyAt]
   dsimp only
   have hdr : AC.declarationsReady sp A (chainFrame c F hr) (sp.slot t) ↔
-      declReadyC A c (sp.slot t) := by simp only [AC.declarationsReady, mem_tree, declReadyC]
+      declReadyC A c (sp.slot t) := by
+    simp only [AC.declarationsReady, uniqueProposal_iff, declReadyC]
   simp only [hready, hdr]
   rw [hc.chain.deepest_eq (p := fun x => Extends (chainFrame c F hr)
       ⟨(chainFrame c F hr).F.root, .pending⟩ x ∧
@@ -227,7 +228,7 @@ noncomputable def proposalC (sp : ACParams) (A : State sp.n) (c : List (Beacon s
   let offer := (A.offers.filter fun b => b.slot = s ∧ b.builder ≠ A.proposerKey).head?
   let bid := offer.getD self
   let h : Header sp.n := ⟨if x.status = .full then some d.head.acPayload.bid.digest else none,
-    bid,v.1,v.2,[]⟩
+    bid,v,[]⟩
   ({A with tallies := scratch.tallies},some (d,h))
 
 theorem Rooted.proposal_eq (hc : Rooted c F) (A : State sp.n) (t : Time) :
@@ -280,18 +281,19 @@ theorem Rooted.source_eq (hc : Rooted c F) (A : State sp.n) (t : Time) :
 def outputHeadC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp.n)) (F : Beacon sp.n)
     (hr : List Nat) (t : Time) : Node :=
   let s := sp.slot t
-  let V := viewsC sp A c t false
-  let latest := if sp.ts s + 2 * sp.Δ ≤ t then headViewC A c s ⊤ else (viewsC sp A c t true).1
+  let latest := if sp.ts s + 2 * sp.Δ ≤ t then headViewC A c s ⊤ else viewsC sp A c t true
   let a := anchorC sp A c F hr t
-  headWalkC A c hr s V.2 latest (domainC A c hr fun _ => True) c.length (beaconC c F a) a.status
+  headWalkC A c hr s (splitCountC sp A c s false) latest (domainC A c hr fun _ => True)
+    c.length (beaconC c F a) a.status
 
 theorem Rooted.outputHead_eq (hc : Rooted c F) (A : State sp.n) (t : Time) :
     AC.outputHead sp A (chainFrame c F hr) t = outputHeadC sp A c F hr t := by
   unfold AC.outputHead outputHeadC
   dsimp only
-  rw [views_eq, views_eq, headView_eq, hc.anchor_eq, beacon_eq hc.chain, hc.chain.ncard_tree,
+  simp only [views_eq]
+  rw [headView_eq, hc.anchor_eq, beacon_eq hc.chain, hc.chain.ncard_tree,
     hc.chain.headWalk_eq A _ _ _ _ _ (domainC A c hr fun _ => True) (hc.domain_tree_iff A)
-      _ _ _ (beaconC_mem hc.mem _)]
+      _ _ _ (beaconC_mem hc.mem _), splitCount_eq]
 
 /-- `AC.refinedTip`, computable. -/
 def refinedTipC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp.n)) (F : Beacon sp.n)

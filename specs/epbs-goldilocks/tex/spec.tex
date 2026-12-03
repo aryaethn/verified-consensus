@@ -26,13 +26,16 @@ requires a sample strictly before the HEAD deadline; at timeout retreat before
 an unresolved FULL ancestor. An observation at the deadline may still serve PTC.
 Before $t_s+\Delta$, prepare only if $s>0$, the unlocked walk selects a slot-$s$ beacon,
 every inherited FULL on its path meets the sampling requirement above, and every HEAD name
-declared by every admitted slot-$s$ proposal can be counted. At the deadline omit names
+of the unique admitted slot-$s$ proposal can be counted. Uniqueness is tested on receipt:
+two distinct contents signed by the slot's proposer disable both declaration merging and
+waiting, even if a missing dependency keeps the second proposal pending. Repeated copies
+of the same signed content do not disable either. At the deadline omit names
 that still cannot be counted. Missing target dependencies withhold support, not participation.
 In the frozen voter domain a FULL step needs both the block and
 the envelope before the freeze, unless bound by a current proposal.
 For the immediately preceding slot's block, the voter's own matching sample must
 also arrive strictly before the freeze. All three cuts still apply when the voter
-falls back to the full tree. An admitted current proposal binding that block FULL
+falls back to the full tree. Only a unique admitted current proposal binding that block FULL
 waives these cuts; an EMPTY binding does not. This changes neither HEAD support
 resolution nor the unrestricted proposer and PTC scratch walks.
 At $t_s+2\Delta$, after updating confirmation for $s-1$, a joined PTC member
@@ -45,24 +48,31 @@ builds from its own current inputs if there is none.
 
 \section{Votes and views}
 Each role retains at most two different authenticated ballots per signer per
-slot. Duplicate packets are not votes. Both roles freeze at $t_s+3\Delta$:
+slot. Duplicate packets are not votes. HEAD freezes at $t_s+3\Delta$:
 hold items stamped strictly before the freeze; mark only support whose
 dependencies were resolved strictly before it. The next honest proposal at
-$t_s+4\Delta$ declares its entire live view in each role, including NO,
-off-root and conflicting ballots. A voter keeps its frozen view and unions
-it with countable declarations of admitted proposals. HEAD declarations are unsigned names,
+$t_s+4\Delta$ declares its entire live HEAD view. A voter keeps its frozen HEAD view
+and merges countable names from a unique admitted proposal. HEAD declarations are unsigned names,
 never admitted, forwarded or replayed as ballots. Count a declared name if the reader holds
 the exact vote or two distinct votes by its signer for its slot. In the latter case count the
-name, not the witnesses. PTC entries still require their signed originals in the proposal's
-parts. Ignore wrong-slot entries and intersect declared support with surviving entries;
+name, not the witnesses. Ignore wrong-slot entries and intersect declared support with surviving entries;
 unsupported entries add no support and undeclared late packets are not merged.
 Support requires a target in the current frame no later than its vote slot.
 A HEAD target in the vote's own slot must be PENDING to supply support,
 whether received directly or declared by a proposer. Other same-slot statuses
 remain held for participation and equivocation counting.
-PTC YES also needs the exact signed envelope; NO needs the beacon and digest.
-Count each held signer once regardless of how many roots it named. A direct
-positive needs an unambiguous resolved ballot on the exact target.
+
+There is no PTC declaration or PTC support set. At a fresh split of $B$ the exact YES
+names its root and committed digest and has the YES bit set. Every other authenticated
+ballot for that slot is a non-YES for $B$. The proposer counts a seat with a sole exact YES
+as YES and every other participating seat as NO, using the whole pool. When exactly one
+received signed proposal is admitted and binds $B$ FULL, a voter counts an exact YES or
+any pair as YES, including two non-YES ballots. A sole non-YES counts as NO only if received
+strictly before the freeze. Otherwise (including an EMPTY binding or proposer equivocation),
+any non-YES or pair counts as NO, and a sole exact YES counts as YES only if received strictly
+before the freeze. All remaining seats abstain. A seat is never counted on both sides.
+Signed originals are relayed before the local pool cap and are still carried among an honest
+proposal's seen signed parts. Payload availability gates the node's FULL step, not individual ballots.
 
 \section{Fork choice}
 Start at the justified refined anchor, keep any already crossed edge, and
@@ -71,12 +81,16 @@ both in-domain status children are eligible without a quorum; FULL requires
 the exact verified envelope and matching local sample. If neither is eligible,
 stop at PENDING. Take a sole eligible child. If both are eligible, take the
 higher HEAD subtree score, counting equivocations on both sides. Only a tie
-uses the strict PTC YES majority, including for self-builds;
+uses the strict PTC YES majority ($\mathrm{NO}<\mathrm{YES}$), including for self-builds;
 without that majority the tie goes to EMPTY. Use the same HEAD batch as beacon
 descent: the previous batch for proposal and HEAD, the current batch for the
 PTC scratch walk, and the current batch for output from the support cutoff.
 The previous batch cannot resolve a vote below either status of its own slot;
-its wildcard votes contribute equally, so the two scores tie.
+its wildcard votes contribute equally, so the two scores tie. A walk records a PTC tally only
+for a previous-slot status edge actually crossed between its anchor and its returned head,
+including an edge above a current-slot child. It records no tally unless the block, envelope
+and own sample pass the freeze test (current readiness suffices under the unique FULL binding).
+The recorded participants and YES count apply only to that exact target.
 From $s+2$ on, EMPTY is guaranteed and FULL is a possibility, scored in the
 selected HEAD batch. EMPTY is eligible whenever it is in the domain. FULL must be
 in the domain and score strictly more than half the participants, unless the
@@ -171,8 +185,9 @@ Every FULL domain entry, including a childless head or live anchor, needs both a
 So every FULL binding in an honest FG store, and every FULL ancestor of the bound
 parent in an honest proposal's frame, comes with that node's own sample of the bound payload.
 A wrong digest is invalid, not a missing dependency.
-A HEAD or PTC ballot or a block of a slot after the receiver's current slot is ignored
-before it is marked seen, relayed or queued; a later in-window copy is processed normally.
+Ingress does not mark a future-slot HEAD ballot, PTC ballot or block seen, relay it, or
+queue it; a later in-window copy is processed normally. Receipt of an authenticated
+future-slot proposal still records its signed content root for equivocation detection.
 Lean clocks are exact, so the clock-disparity window is zero; no next-slot HEAD is admitted early.
 For a received object, process carried dependencies before the enclosing item.
 A block deferred for a missing dependency is retried alone; its carried objects were processed

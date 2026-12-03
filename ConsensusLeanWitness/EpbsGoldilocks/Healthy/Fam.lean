@@ -324,6 +324,7 @@ theorem fold_seen {S : Sym} (hS : S.Ok) (hr : releaseChosen S = none)
 theorem process_eq {S S' : Sym} (hS : S.Ok) (hS' : S'.Ok) (hr : releaseChosen S = none)
     (rc : List (Family.ReleaseCheck N)) (a : Model.Auth N Role)
     (m : Model.Msg (Wire.Item N) (Wire.Body N)) (cs : List Obj) (ds : List (Wire.Item N × Nat))
+    (hNote : Family.noteProposals (S.loc rc) ((.mk a m cs : Obj).parts) ds = S.loc rc)
     (hseen : ∀ x ∈ Model.Obj.parts.partsList cs, x ∈ S.seen)
     (he : Family.ingest (S.loc (repChecks (Model.Obj.parts.partsList cs).length
       (releaseChecksS S) ++ rc)) (.mk a m cs) ds =
@@ -331,7 +332,7 @@ theorem process_eq {S S' : Sym} (hS : S.Ok) (hS' : S'.Ok) (hr : releaseChosen S 
     Family.process (S.loc rc) (.mk a m cs) ds = (releaseS S').loc (releaseChecksS S' ++
       repChecks (Model.Obj.parts.partsList cs).length (releaseChecksS S) ++ rc) := by
   unfold Family.process
-  rw [Model.Obj.parts, List.reverse_cons, List.foldl_append,
+  rw [hNote, Model.Obj.parts, List.reverse_cons, List.foldl_append,
     fold_seen hS hr ds _ rc (fun x hx => hseen x (List.mem_reverse.1 hx)), List.length_reverse,
     List.foldl_cons, List.foldl_nil, part_eq hS' _ _ ds he, List.append_assoc]
 

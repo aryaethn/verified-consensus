@@ -34,11 +34,11 @@ def FullVotesHeld {n : Nat} (Φ : Frame n) (A : State n) : Prop :=
 
 /-- When a next-slot FULL split could precede in-domain beacon descent, it has a strict
 PTC YES majority. Older splits do not read this certificate. -/
-def NextSlotFullMajority {n : Nat} (Φ : Frame n) (slot : Nat) (ptc : PtcDeclaration n)
+def NextSlotFullMajority {n : Nat} (Φ : Frame n) (slot : Nat) (ptc : Beacon n → PtcCount n)
     (domain : Node → Prop) : Prop :=
   ∀ B ∈ Φ.tree, slot = B.slot + 1 →
     (∃ C ∈ Φ.tree, ChildBinds B C .full ∧ domain ⟨C.root, .pending⟩) →
-    directMajority B ptc
+    directMajority B (ptc B)
 
 /-- At an older beacon that the stock walk descends from through a FULL-binding child,
 the FULL edge must have a strict HEAD majority or the non-viable-parent waiver.
@@ -58,7 +58,7 @@ from stock receipts. A proof still needs to transport held and resolved scores t
 erasure and show that the FULL split preserves each stock child step. -/
 def HeadWalkBridge : Prop :=
   ∀ (sp : ACParams) (Φ : Frame sp.n) (A : State sp.n) (stock : ACState sp.n)
-    (t : Time) (batch : Nat) (V : Declaration sp.n Node) (ptc : PtcDeclaration sp.n)
+    (t : Time) (batch : Nat) (V : Declaration sp.n Node) (ptc : Beacon sp.n → PtcCount sp.n)
     (S : Set (Beacon sp.n)) (B : Beacon sp.n) (initial : Status),
   let project : Beacon sp.n → Blk sp.n Unit := fun C =>
     ⟨C.root, C.parent, C.slot, C.proposer, C.input, (), ([], [])⟩
@@ -226,7 +226,7 @@ private theorem frame_card : frame.tree.ncard = 3 := by
   simp
 
 private theorem epbs_walk :
-    headWalk frame ⟨0, .pending⟩ 3 view ⟨∅, ∅⟩ view domain state.holds id
+    headWalk frame ⟨0, .pending⟩ 3 view emptyCount view domain state.holds id
       frame.tree.ncard p .pending = ⟨1, .empty⟩ := by
   classical
   have hp : p ∈ frame.tree := by simp [frame]
@@ -242,12 +242,12 @@ private theorem epbs_walk :
       rcases he with ⟨hn, _⟩ | ⟨_, C, hC, _, hc⟩
       · contradiction
       · exact no_empty_child hp hC hc
-  have splitP : chooseStatus frame ⟨0, .pending⟩ 3 p view ⟨∅, ∅⟩ domain state.holds id view =
-      .full := by
+  have splitP : chooseStatus frame ⟨0, .pending⟩ 3 p view (emptyCount p) domain
+      state.holds id view = .full := by
     rw [chooseStatus_of_two_le (by decide)]
     simp [ForkChoice.olderStatus, hno, in_domain hp, score_view, pp, pe]
-  have splitB : chooseStatus frame ⟨0, .pending⟩ 3 b view ⟨∅, ∅⟩ domain state.holds id view =
-      .empty :=
+  have splitB : chooseStatus frame ⟨0, .pending⟩ 3 b view (emptyCount b) domain
+      state.holds id view = .empty :=
     (chooseStatus_of_two_le (by decide)).trans older_b_empty
   have only {C : Beacon 1} (hC : Child frame 3 view domain p .full C) : C = b := by
     have h := hC.2.2.1.1
@@ -426,7 +426,7 @@ theorem older_full_walk_diverges :
     A.locks = [] ∧ S.locks = ∅ ∧
     (∀ s, S.entries s = (A.heads.filter fun e => e.1.slot = s).map
       fun (v, t) => (⟨v.signer, v.slot, v.target.root⟩, t)) ∧
-    headWalk Φ ⟨Φ.F.root, .pending⟩ 3 V ⟨∅, ∅⟩ V (AC.domain sp A Φ Φ.tree) A.holds id
+    headWalk Φ ⟨Φ.F.root, .pending⟩ 3 V emptyCount V (AC.domain sp A Φ Φ.tree) A.holds id
       Φ.tree.ncard Φ.F .pending = ⟨1, .empty⟩ ∧
     (Goldilocks.AC.acHead sp S Ψ 12).root = 2 := by
   refine ⟨params, frame, state, stockState, stockBlock, by decide, frame_ok,
@@ -628,7 +628,7 @@ private def carriedStock : ACState 1 :=
 private abbrev carriedDomain := AC.domain params carriedState frame frame.tree
 
 private theorem carried_epbs_walk :
-    headWalk frame ⟨1, .pending⟩ 3 (carriedState.headView frame 2 ⊤) ⟨∅, ∅⟩
+    headWalk frame ⟨1, .pending⟩ 3 (carriedState.headView frame 2 ⊤) emptyCount
       (carriedState.headView frame 2 ⊤) carriedDomain carriedState.holds id
       frame.tree.ncard b .pending = ⟨1, .empty⟩ := by
   classical
@@ -640,11 +640,11 @@ private theorem carried_epbs_walk :
   let V := carriedState.headView frame 2 ⊤
   have hV : V = ⟨∅, ∅⟩ := by
     simp [V, State.headView, Pool.read, carriedState, show originVote.slot ≠ 2 by decide]
-  have hs : chooseStatus frame ⟨1, .pending⟩ 3 b V ⟨∅, ∅⟩ carriedDomain
+  have hs : chooseStatus frame ⟨1, .pending⟩ 3 b V (emptyCount b) carriedDomain
       carriedState.holds id = .empty := by
     rw [chooseStatus_of_two_le (by decide), hV]
     simp [ForkChoice.olderStatus, hp, hd, Declaration.participants, Declaration.score]
-  change headWalk frame ⟨1, .pending⟩ 3 V ⟨∅, ∅⟩ V carriedDomain carriedState.holds id
+  change headWalk frame ⟨1, .pending⟩ 3 V emptyCount V carriedDomain carriedState.holds id
     frame.tree.ncard b .pending = _
   rw [frame_card, headWalk]
   simp only [↓reduceIte, hs]
@@ -725,7 +725,7 @@ theorem carried_pending_walk_diverges :
       ⟨project '' Φ.tree, project Φ.F, project '' Φ.viableHeads⟩
     let D := AC.domain sp A Φ Φ.tree
     let V := A.headView Φ 2 ⊤
-    let P := (⟨∅, ∅⟩ : PtcDeclaration sp.n)
+    let P : Beacon sp.n → PtcCount sp.n := emptyCount
     sp.slot 12 = 3 ∧ FrameOK Φ ∧ FrameOK Ψ ∧ B ∈ Φ.tree ∧ B.slot = 1 ∧
     (∀ C, (project C).root = C.root ∧ (project C).parent = C.parent ∧
       (project C).slot = C.slot) ∧

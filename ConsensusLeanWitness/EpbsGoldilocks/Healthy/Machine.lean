@@ -138,6 +138,29 @@ theorem digestsOk_of_mem {o x : PH.Object} (hx : x ∈ o.parts) :
 theorem self_mem_parts (o : PH.Object) : o ∈ o.parts := by
   obtain ⟨a, m, cs⟩ := o; exact List.mem_cons_self
 
+theorem noteProposals_eq (S : Sym) (rc : List (Family.ReleaseCheck N))
+    (os : List Obj) (ds : List (Wire.Item N × Nat)) (hd : ∀ o ∈ os, DigestsOk ds o) :
+    Family.noteProposals (S.loc rc) os ds = (noteProposalsS S os).loc rc := by
+  unfold Family.noteProposals noteProposalsS Sym.loc
+  congr 2
+  generalize S.ac.proposalReceipts = init
+  induction os generalizing init with
+  | nil => rfl
+  | cons o os ih =>
+    have h := hd o List.mem_cons_self
+    have tail := fun x hx => hd x (List.mem_cons_of_mem _ hx)
+    obtain ⟨a, m, cs⟩ := o
+    cases a with
+    | none => exact ih tail _
+    | signed k role =>
+      cases role <;> cases m <;> try exact ih tail _
+      rename_i s i
+      have hlookup := @h i rfl (@instBEqOfDecidableEq _ (fun a b =>
+        Classical.propDecidable (a = b))) _
+      simp only [List.foldl_cons, Model.Obj.auth, Model.Obj.msg]
+      erw [hlookup]
+      exact ih tail _
+
 theorem ingest_eq {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {o : Obj}
     (hi : IngestOk S o) (ds : List (Wire.Item N × Nat)) (hd : DigestsOk ds o) :
     Family.ingest (S.loc rc) o ds = (ingestN S o).loc rc := by
@@ -222,10 +245,13 @@ theorem foldN_eq (ds : List (Wire.Item N × Nat)) : ∀ (xs : List Obj) (S : Sym
     exact ih _ _ (hS.ingestN x).release hx.2 (fun y hy => hd y (List.mem_cons_of_mem _ hy))
 
 theorem process_eq' {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) (o : PH.Object)
-    (h : FoldOk S o.parts.reverse) :
+    (h : FoldOk (noteProposalsS S o.parts) o.parts.reverse) :
     Family.process (S.loc rc) o (digests (P := PH) hashH o) =
-      (foldN (S, rc) o.parts.reverse).1.loc (foldN (S, rc) o.parts.reverse).2 :=
-  foldN_eq _ _ S rc hS h (fun _ hx => digestsOk_of_mem (List.mem_reverse.1 hx))
+      (foldN (noteProposalsS S o.parts, rc) o.parts.reverse).1.loc
+        (foldN (noteProposalsS S o.parts, rc) o.parts.reverse).2 := by
+  unfold Family.process
+  erw [noteProposals_eq S rc o.parts _ (fun _ => digestsOk_of_mem)]
+  exact foldN_eq _ _ _ rc hS h (fun _ hx => digestsOk_of_mem (List.mem_reverse.1 hx))
 
 theorem Sym.Ok.foldN : ∀ (xs : List Obj) {S : Sym} (rc : List (Family.ReleaseCheck N)), S.Ok →
     (Healthy.foldN (S, rc) xs).1.Ok := by
@@ -268,6 +294,7 @@ theorem releaseS_key (S : Sym) : (releaseS S).key = S.key := by
 
 /-- `recordOwn`, with the release checks it adds. -/
 noncomputable def recordOwnN (S : Sym) (o : Obj) : Sym × List (Family.ReleaseCheck N) :=
+  let S := noteProposalsS S [o]
   let U := releaseS (ingestN S o)
   let rcd := releaseChecksS (ingestN S o)
   match o.msg with
@@ -278,16 +305,23 @@ noncomputable def recordOwnN (S : Sym) (o : Obj) : Sym × List (Family.ReleaseCh
   | _ => (U, rcd)
 
 theorem Sym.Ok.recordOwnN {S : Sym} (h : S.Ok) (o : Obj) : (Healthy.recordOwnN S o).1.Ok := by
+  have h : (noteProposalsS S [o]).Ok := h
   unfold Healthy.recordOwnN
   dsimp only
   split <;> (try split) <;>
     first | exact (h.ingestN o).release.obs _ | exact (h.ingestN o).release
 
-theorem recordOwn_eq {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) (o : Obj)
-    (ds : List (Wire.Item N × Nat)) (hi : IngestOk S o) (hd : DigestsOk ds o) :
-    Family.recordOwn (S.loc rc) o ds =
-      (recordOwnN S o).1.loc ((recordOwnN S o).2 ++ rc) := by
+theorem recordOwn_eq {S₀ : Sym} (hS₀ : S₀.Ok) (rc : List (Family.ReleaseCheck N)) (o : Obj)
+    (ds : List (Wire.Item N × Nat)) (hi : IngestOk (noteProposalsS S₀ [o]) o)
+    (hd : DigestsOk ds o) : Family.recordOwn (S₀.loc rc) o ds =
+      (recordOwnN S₀ o).1.loc ((recordOwnN S₀ o).2 ++ rc) := by
   unfold Family.recordOwn Healthy.recordOwnN
+  rw [noteProposals_eq S₀ rc [o] ds (fun x hx => (List.mem_singleton.mp hx).symm ▸ hd)]
+  generalize hR : noteProposalsS S₀ [o] = S at hi ⊢
+  have hS : S.Ok := hR ▸ hS₀
+  have hkey₀ : (S₀.loc rc).key = (S.loc rc).key := hR ▸ rfl
+  dsimp only
+  erw [hkey₀]
   have hp := part_eq (hS.ingestN o) rc o ds (ingest_eq hS rc hi ds hd)
   dsimp only at hp ⊢
   rw [hp]

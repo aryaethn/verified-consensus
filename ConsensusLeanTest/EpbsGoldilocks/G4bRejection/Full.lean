@@ -42,7 +42,7 @@ def key (i : Nat) : Fin sp.n := ⟨i % sp.n, Nat.mod_lt _ sp.toParams.hn⟩
 def f : Fin sp.n := key sp 0
 
 def hdr (s : Nat) (k : Fin sp.n) (pp : Option Nat) (digest : Nat) : Header sp.n :=
-  ⟨pp, ⟨s, k, digest, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩
+  ⟨pp, ⟨s, k, digest, 0⟩, ⟨∅, ∅⟩, []⟩
 
 /-- The honest head `P`: root 1, slot 10, digest 7. -/
 def P : Beacon sp.n := ⟨1, some 0, 10, key sp 3, 0, [], hdr sp 10 (key sp 3) none 7⟩
@@ -262,11 +262,12 @@ theorem unvetoed_root (u : Time) (hs : sp.slot u = 12) (x : Node)
 /-- **Successors.** With `f` a wildcard on both sides and a strict PTC YES majority for `b`, the
 slot-12 walk from `(P, PENDING)` reaches `(b, FULL)`. -/
 theorem successor_walk_full (a : Node) (heads votes : Declaration sp.n Node)
-    (ptc : PtcDeclaration sp.n) (dom : Node → Prop) (signed : Envelope sp.n → Prop)
+    (ptc : PtcCount sp.n) (dom : Node → Prop) (signed : Envelope sp.n → Prop)
     (hv : votes.held = {w2 sp, w1 sp}) (hF : dom ⟨1, .full⟩) (hB : dom ⟨3, .pending⟩)
     (hBF : dom ⟨3, .full⟩) (hHeld : FullHeld signed id (Bb sp))
     (hPtc : directMajority (Bb sp) ptc) (k : Nat) :
-    headWalk (Φ sp) a 12 heads ptc votes dom signed id (k + 2) (P sp) .pending = ⟨3, .full⟩ := by
+    headWalk (Φ sp) a 12 heads (fun _ => ptc) votes dom signed id (k + 2)
+      (P sp) .pending = ⟨3, .full⟩ := by
   have hne : w2 sp ≠ w1 sp := by simp [w1, w2]
   have sc (p : Node → Prop) : votes.score p true = 1 := score_pair hv hne rfl p
   have hpv : ¬ ForkChoice.parentViable (Φ sp) (P sp) := by

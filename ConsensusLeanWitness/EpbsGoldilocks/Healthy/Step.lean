@@ -38,7 +38,7 @@ theorem closure_snoc (E : List PH.Object) (c : PH.Object) {y : PH.Object} :
 def CarriedSeen (S : Sym) (cs : List PH.Object) : Prop := ∀ c ∈ cs, ∀ y ∈ c.carried, y ∈ S.seen
 
 theorem recordOwnN_mono (S : Sym) (o : Obj) : ∀ y ∈ S.seen, y ∈ (recordOwnN S o).1.seen := by
-  intro y hy; rw [recordOwnN_seen]; exact ingestN_seen_mono S o y hy
+  intro y hy; rw [recordOwnN_seen]; exact ingestN_seen_mono (noteProposalsS S [o]) o y hy
 
 /-! ## Releasing own candidates -/
 
@@ -54,7 +54,7 @@ noncomputable def releaseAllN : Nd → List PH.Object → Nd × List PH.Object
 /-- Every released candidate is ingested by `ingestN`. -/
 def ReleaseOk : Nd → List PH.Object → Prop
   | _, [] => True
-  | x, c :: cs => IngestOk x.S c ∧
+  | x, c :: cs => IngestOk (noteProposalsS x.S [c]) c ∧
       ReleaseOk ⟨(recordOwnN x.S c).1, (recordOwnN x.S c).2 ++ x.rc, x.E ++ [c]⟩ cs
 
 noncomputable instance decReleaseOk : ∀ (x : Nd) (cs : List PH.Object), Decidable (ReleaseOk x cs)
@@ -93,7 +93,7 @@ theorem releaseAll_eq (k : Key pubH) : ∀ (cs : List PH.Object) (x : Nd), Good 
     rw [hrec]
     obtain ⟨h1, h2⟩ := ih ⟨(recordOwnN x.S c).1, (recordOwnN x.S c).2 ++ x.rc, x.E ++ [c]⟩
       ⟨hx.ok.recordOwnN c, closed_recordOwn hx.closed hr.1 hcar, fun y hy => by
-        have hy' : y ∈ (ingestN x.S c).seen := (recordOwnN_seen x.S c) ▸ hy
+        have hy' : y ∈ (ingestN (noteProposalsS x.S [c]) c).seen := (recordOwnN_seen x.S c) ▸ hy
         refine (closure_snoc x.E c).2 ?_
         rcases ingestN_seen_sub _ _ y hy' with rfl | hy'
         · exact Or.inr (self_mem_parts _)
@@ -442,7 +442,7 @@ noncomputable def pendN (x : Nd) (o : PH.Object) : Loc :=
 
 /-- The state after the receive duty of a delivery. -/
 noncomputable def recvN (t : Time) (x : Nd) (o : PH.Object) : Sym × List (Family.ReleaseCheck N) :=
-  pf ({x.S with relay := [], time := t}, x.rc) o
+  pf (noteRcS {x.S with relay := [], time := t} (rcPart o), x.rc) o
 
 /-- A delivery of an object carrying no new block. -/
 noncomputable def deliverN (v : VH) (t : Time) (x : Nd) (o : PH.Object) : Nd × List PH.Object :=
@@ -460,7 +460,8 @@ def DeliverOk (v : VH) (t : Time) (x : Nd) (o : PH.Object) : Prop :=
     (.mk (.signed (baseH.ownKey v) (PH.candidateRole (.receive t) c.1)) c.1 c.2 : PH.Object)
   let a := releaseAllN ⟨{f.1 with outbox := []}, f.2, x.E ++ [o]⟩ objs
   let r := dutyN v a.1 .release
-  (Stable {x.S with relay := [], time := t} ∧ PfOk ({x.S with relay := [], time := t}, x.rc) o) ∧
+  (Stable {x.S with relay := [], time := t} ∧
+    PfOk (noteRcS {x.S with relay := [], time := t} (rcPart o), x.rc) o) ∧
     (∀ c ∈ f.1.outbox, baseH.ownKey v ∈ baseH.sel (PH.candidateRole (.receive t) c.1)) ∧
     ReleaseOk ⟨{f.1 with outbox := []}, f.2, x.E ++ [o]⟩ objs ∧ DutyOk v a.1 .release ∧
     ReleaseOk r.1 (gossipN r.1.S)
@@ -480,9 +481,12 @@ theorem deliver_eq {es : List (Event VH PH.Object)} {v : VH} {t : Time} {x : Nd}
       Good (deliverN v t x o).1 := by
   obtain ⟨⟨hst, hpf⟩, hrole, hrel, hrun, hg⟩ := h
   have hS1 : ({x.S with relay := [], time := t} : Sym).Ok := hx.ok
-  obtain ⟨pe, pfo, pinv, -, -⟩ := pf_eq ({x.S with relay := [], time := t}, x.rc)
+  let R := noteRcS {x.S with relay := [], time := t} (rcPart o)
+  obtain ⟨pe, pfo, pinv, -, -⟩ := pf_eq (R, x.rc)
     ⟨hS1, hx.closed, hst⟩ o hpf
-  have hp := process_eq' hS1 x.rc o pfo
+  have e := noteProposalsS_parts {x.S with relay := [], time := t} o
+  have hp := process_eq' hS1 x.rc o (by erw [e]; exact pfo)
+  erw [e] at hp
   erw [pe] at hp
   have hrecv := act_receive (S := x.S) (S' := (recvN t x o).1) x.rc (recvN t x o).2 t o
     (digests (P := PH) hashH o) hp
@@ -494,7 +498,7 @@ theorem deliver_eq {es : List (Event VH PH.Object)} {v : VH} {t : Time} {x : Nd}
       rcases pf_seen _ o y hy with h | h
       · exact Or.inl (hx.inE y h)
       · exact Or.inr h, ⟨fun _ h => absurd h List.not_mem_nil, pof.2⟩,
-      (FrS.pf ({x.S with relay := [], time := t}, x.rc) hx.fr hx.ok o).1⟩
+      (FrS.pf (R, x.rc) hx.fr hx.ok o).1⟩
   unfold Run.deliver Run.runDuties
   change (let r := List.foldl _ ((⟨pendN x o, x.E ++ [o]⟩ : Model.Node PH), [])
             ([.receive t, .release] : List PH.Duty)

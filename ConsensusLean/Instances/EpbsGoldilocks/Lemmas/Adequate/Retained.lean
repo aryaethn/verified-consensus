@@ -119,13 +119,10 @@ private theorem FGHeaders.ingest {p : Public} {L : Local ep p} (h : FGHeaders L)
         have hs : (i.beacon ep.genesisRoot dg k).slot =
             (i.beacon ep.genesisRoot dg k).acPayload.bid.slot :=
           accepted.2.1.trans accepted.2.2.1.symm
-        let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot + 1 = s ∧ keep v
-          (⟨held, d.support ∩ held⟩ : Declaration p.n α)
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = s
         let B := i.beacon ep.genesisRoot dg k
         let decl := Function.update L.node.ac.declarations B.root
-          (screened (fun _ => True) i.header.heads,
-            screened (fun v => Family.backed o.parts (.ptc v)) i.header.payloads)
+          ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay,
@@ -163,15 +160,16 @@ private theorem FGHeaders.retry {p : Public} {L : Local ep p} (h : FGHeaders L) 
 private theorem FGHeaders.recordOwn {p : Public} {L : Local ep p} (h : FGHeaders L)
     (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat)) :
     FGHeaders (Family.recordOwn L o ds) := by
-  have hu := ((h.ingest o ds).release).retry
-    (Family.release (Family.ingest L o ds)).pending.length
+  let L' := Family.noteProposals L [o] ds
+  let R := Family.release (Family.ingest L' o ds)
+  let U := Family.retry R.pending.length R
+  have hr : FGHeaders L' := h
+  have hu : FGHeaders U := (hr.ingest o ds).release.retry _
   unfold Family.recordOwn
   dsimp only
   split
   · split
     · rename_i e hm ha
-      let R := Family.release (Family.ingest L o ds)
-      let U := Family.retry R.pending.length R
       let m : Message p.n := .observation ⟨e.slot,e.root,e.payload⟩
       let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
       have he : W.node.ac.blocks = U.node.ac.blocks := (onMessage_blocks U m).trans hu.1.erase
@@ -191,7 +189,8 @@ private theorem FGHeaders.act {p : Public} {L : Local ep p} (h : FGHeaders L) (d
     refine List.foldlRecOn (motive := FGHeaders) L.inbox _ hU ?_
     intro W hW e _
     unfold Family.process
-    refine List.foldlRecOn (motive := FGHeaders) _ _ hW ?_
+    have hr : FGHeaders (Family.noteProposals W e.1.parts e.2) := hW
+    refine List.foldlRecOn (motive := FGHeaders) _ _ hr ?_
     intro Q hQ x _
     exact ((hQ.ingest x e.2).release).retry _
   | tick t => exact h.keep hh rfl hr
@@ -326,6 +325,11 @@ private def BoundQueue {p : Public} (L : Local ep p) : Prop :=
 private def ReleaseState {p : Public} (hash : Wire.Item p.n → Nat) (L : Local ep p) : Prop :=
   Headers L ∧ SeenFrom hash SelfBuildDigest L ∧ OfferedDigest L ∧ BoundQueue L
 
+private theorem ReleaseState.note {p : Public} {L : Local ep p} {hash : Wire.Item p.n → Nat}
+    (h : ReleaseState hash L) (os : List (Wire.Object p.n)) (ds : List (Wire.Item p.n × Nat)) :
+    ReleaseState hash (Family.noteProposals L os ds) :=
+  ⟨h.1, h.2.1, (offeredDigest_iff _).mpr ((offeredDigest_iff L).mp h.2.2.1), h.2.2.2⟩
+
 private theorem ReleaseState.ingest {p : Public} {L : Local ep p} {hash : Wire.Item p.n → Nat}
     (h : ReleaseState hash L) (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat))
     (ho : ∀ x ∈ o.parts, SelfBuildDigest x) (hds : ∀ x ∈ ds, x.2 = hash x.1) :
@@ -374,7 +378,8 @@ private theorem ReleaseState.process {p : Public} {L : Local ep p} {hash : Wire.
     (ho : ∀ x ∈ o.parts, SelfBuildDigest x) (hds : ∀ x ∈ ds, x.2 = hash x.1) :
     ReleaseState hash (Family.process L o ds) := by
   unfold Family.process
-  refine List.foldlRecOn (motive := ReleaseState hash) _ _ h ?_
+  have hr := h.note o.parts ds
+  refine List.foldlRecOn (motive := ReleaseState hash) _ _ hr ?_
   intro U hU x hx
   have hx' := List.mem_reverse.mp hx
   exact (hU.ingest x ds (fun y hy => ho y (Obj.Contains.trans hx' hy)) hds).release.retry _
@@ -444,9 +449,11 @@ private theorem ReleaseState.recordOwn {p : Public} {L : Local ep p} {hash : Wir
     (ho : ∀ x ∈ o.parts, SelfBuildDigest x) (hds : ∀ x ∈ ds, x.2 = hash x.1) :
     ReleaseState hash (Family.recordOwn L o ds) := by
   refine ⟨h.1.recordOwn o ds, h.2.1.recordOwn h.1 o ds ho hds, h.2.2.1.recordOwn o ds, ?_⟩
-  let R := Family.release (Family.ingest L o ds)
+  let L' := Family.noteProposals L [o] ds
+  let R := Family.release (Family.ingest L' o ds)
   let U := Family.retry R.pending.length R
-  have hU : ReleaseState hash U := (h.ingest o ds ho hds).release.retry _
+  have hr : ReleaseState hash L' := h.note [o] ds
+  have hU : ReleaseState hash U := (hr.ingest o ds ho hds).release.retry _
   unfold Family.recordOwn
   dsimp only
   split
