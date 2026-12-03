@@ -2,7 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
-import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 
 /-! # The ePBS Sleepy invariant at engine cuts
 
@@ -105,13 +105,6 @@ theorem RunExtends.trans {a b c : Node} (hab : RunExtends r a b) (hbc : RunExten
   -- Refined edges depend on the honest tree, not the frame's final or viable heads.
   exact ⟨B, hB, hab.trans hbc⟩
 
-theorem RunExtends.total (hRoot : Set.InjOn Goldilocks.Block.root (HonestBlocks r))
-    {a b c : Node} (ha : RunExtends r a c) (hb : RunExtends r b c) : CompatibleNodes r a b := by
-  obtain ⟨B, hB, ha⟩ := ha
-  obtain ⟨_, _, hb⟩ := hb
-  exact (extends_total (Φ := ⟨HonestBlocks r, B, ∅⟩) hRoot ha hb).imp
-    (fun h => ⟨B, hB, h⟩) (fun h => ⟨B, hB, h⟩)
-
 /-- A read covers a prefix if FG has already finalized past it, or if both local
 inputs to the confirmed read cover it above the frame root. -/
 def ReadCoversAt (r : (epbsSystem ep V).Run) (y : V) (i : Nat) (x : Node) : Prop :=
@@ -137,14 +130,8 @@ theorem read_extends_of_cover (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
   have hRoot : Set.InjOn Goldilocks.Block.root Φ.tree :=
     fun _ hB _ hC hEq => ht.2.1.1 hB.1 hC.1 hEq
   have hF : Φ.F ∈ Φ.tree := ⟨(Goldilocks.Store.cache_invariants _ _ _ _ hr).1, .refl⟩
-  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
-  have hmono : ∀ k < i, evtTime r k ≤ r.2.cutTime i :=
-    fun k hk => laws.cutTime_mono (k + 1) i hk hy.1
-  have h0 : 0 ≤ r.2.cutTime i := by
-    have h := laws.cutTime_mono 0 i (Nat.zero_le _) hy.1
-    rwa [laws.cutTime_zero] at h
   have hsub : Φ.tree ⊆ HonestBlocks r :=
-    fun B hB => ⟨y, i, r.2.cutTime i, hy.1, h0, hmono, hy.2, hB.1⟩
+    fun _ hB => honestBlocks_of_cut hv hy hB.1
   have liftPath {a b : Node} (h : Extends Φ a b) : RunExtends r a b := by
     refine ⟨Φ.F, hsub hF, Relation.ReflTransGen.mono ?_ a b h⟩
     rintro u v ⟨B, hB, hBu, he | ⟨hp, C, hC, hCv, hb⟩⟩
