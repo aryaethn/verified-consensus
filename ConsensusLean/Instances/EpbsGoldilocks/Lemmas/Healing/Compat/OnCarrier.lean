@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.Lemmas.Model.Laws
 
 /-! # Post-reset fast locks lie on a protected line (beacon level)
@@ -50,10 +51,13 @@ def PostResetFastOnCarrier (r : (epbsSystem ep V).Run) (g : Time) (C : Beacon (F
     ∀ X ∈ st.tree, X.root = l.target.root → ∀ Y ∈ st.tree, Y.root = C.root →
       st.Anc X Y ∨ st.Anc Y X
 
-/-- A HEAD ballot released by its signer's key while honest. -/
+/-- A HEAD ballot cast by an honest signer: released by its key while honest, or held in the
+own pool of its signer's node at a cut where that node is honest (a cast not yet released). -/
 def HonestBallot (r : (epbsSystem ep V).Run) (a : HeadVote (Fintype.card V)) : Prop :=
-  ∃ o τ, r.2.point.HonestAt (r.2.key a.signer) τ ∧ r.2.releases (r.2.key a.signer) o τ ∧
-    Family.backed o.parts (.head a)
+  (∃ o τ, r.2.point.HonestAt (r.2.key a.signer) τ ∧ r.2.releases (r.2.key a.signer) o τ ∧
+    Family.backed o.parts (.head a)) ∨
+  ∃ j u, j ≤ r.2.events.length ∧ r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime j) ∧
+    (a, u) ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.heads
 
 /-- The target beacon of `a` descends, among the honest blocks, from a block with root `ρ`. -/
 def BallotAbove (r : (epbsSystem ep V).Run) (ρ : Nat) (a : HeadVote (Fintype.card V)) : Prop :=
@@ -160,6 +164,81 @@ theorem store_anc_of_honest_anc {r : (epbsSystem ep V).Run}
 
 /-! ### Provenance -/
 
+/-- **One event's fast locks.** After event `j`, a fast lock of `v` is a fast lock of the same
+slot before the event moved down to a store ancestor (`live`, `unlock`, the fallback
+`⟨F, PENDING⟩` included), or a new write: an optimistic or regular fast test whose counted
+signers are half of the slot's committee, each with a held ballot of that slot, kept in the pool
+through the event, whose target beacon descends from the lock's. -/
+theorem fast_lock_step {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) (v : V)
+    {j : Nat} (hj : j < r.2.events.length) {l : Lock}
+    (hl : l ∈ (Reads.atCut r v (j+1)).node.ac.locks) (hf : l.fast = true) :
+    let st := (Reads.atCut r v (j+1)).node.fg
+    (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.fast = true ∧ l₀.slot = l.slot ∧
+      ∃ R ∈ st.tree, R.root = l.target.root ∧ ∃ R₀ ∈ st.tree, R₀.root = l₀.target.root ∧
+        st.Anc R R₀) ∨
+    ∃ S : Finset (Fin (Fintype.card V)), S ⊆ r.2.sel (.c1 l.slot) ∧
+      min (Fintype.card V) ep.headSeats ≤ 2 * S.card ∧
+      ∀ k ∈ S, ∃ a : HeadVote (Fintype.card V), ∃ u, a.signer = k ∧ a.slot = l.slot ∧
+        (a, u) ∈ (Reads.atCut r v (j+1)).node.ac.heads ∧
+        ∃ R ∈ st.tree, R.root = l.target.root ∧ ∃ T ∈ st.tree, T.root = a.target.root ∧
+          st.Anc R T := by
+  sorry
+
+/-- A node's store only grows across an event. -/
+theorem store_tree_mono_atCut (r : (epbsSystem ep V).Run) (v : V) (j : Nat) :
+    (Reads.atCut r v j).node.fg.tree ⊆ (Reads.atCut r v (j+1)).node.fg.tree := by
+  sorry
+
+/-- **A pool ballot of an honest signer is an honest ballot**: it is backed by a seen object
+signed by the signer, released by that key while honest (`signed_seen_released`), or it is the
+node's own ballot. -/
+theorem pool_ballot_honest {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {v : V}
+    {j : Nat} (hj : j ≤ r.2.events.length) {a : HeadVote (Fintype.card V)} {u : Time}
+    (ha : (a, u) ∈ (Reads.atCut r v j).node.ac.heads)
+    (hk : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime j)) : HonestBallot r a := by
+  sorry
+
+/-- Store-level provenance of a lock at cut `i`. -/
+private def CountedAt (r : (epbsSystem ep V).Run) (v : V) (i : Nat) (l : Lock) : Prop :=
+  ∃ τ, ∃ S : Finset (Fin (Fintype.card V)), S ⊆ r.2.sel (.c1 l.slot) ∧
+    min (Fintype.card V) ep.headSeats ≤ 2 * S.card ∧
+    ∀ k ∈ S, r.2.point.HonestAt (r.2.key k) τ →
+      ∃ a : HeadVote (Fintype.card V), a.signer = k ∧ a.slot = l.slot ∧ HonestBallot r a ∧
+        ∃ R ∈ (Reads.atCut r v i).node.fg.tree, R.root = l.target.root ∧
+          ∃ T ∈ (Reads.atCut r v i).node.fg.tree, T.root = a.target.root ∧
+            (Reads.atCut r v i).node.fg.Anc R T
+
+private theorem atCut_zero_locks (r : (epbsSystem ep V).Run) (v : V) :
+    (Reads.atCut r v 0).node.ac.locks = [] := by
+  rfl
+
+private theorem countedAt_atCut {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (v : V) : ∀ i, i ≤ r.2.events.length → ∀ l ∈ (Reads.atCut r v i).node.ac.locks,
+      l.fast = true → CountedAt r v i l := by
+  intro i
+  induction i with
+  | zero =>
+    intro _ l hl
+    rw [atCut_zero_locks] at hl
+    cases hl
+  | succ j ih =>
+    intro hj l hl hf
+    have hjl : j < r.2.events.length := hj
+    have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v (j+1))).1
+    have hinj := (Goldilocks.Store.accepted_tree _ _ _ _ hreach).2.1.1
+    have hmono := store_tree_mono_atCut r v j
+    rcases fast_lock_step hv v hjl hl hf with
+      ⟨l₀, hl₀, hf₀, hs₀, R, hR, hRr, R₀, hR₀, hR₀r, hRR₀⟩ | ⟨S, hSK, hc, hS⟩
+    · obtain ⟨τ, S, hSK, hc, hS⟩ := ih hjl.le l₀ hl₀ hf₀
+      refine ⟨τ, S, hs₀ ▸ hSK, hc, fun k hk hkh => ?_⟩
+      obtain ⟨a, has, hasl, ha, R', hR', hR'r, T, hT, hTr, hR'T⟩ := hS k hk hkh
+      obtain rfl : R' = R₀ := hinj (hmono hR') hR₀ (hR'r.trans hR₀r.symm)
+      exact ⟨a, has, hasl.trans hs₀, ha, R, hR, hRr, T, hmono hT, hTr,
+        hRR₀.trans (Goldilocks.Anc.mono hmono hR'T)⟩
+    · refine ⟨r.2.cutTime (j+1), S, hSK, hc, fun k hk hkh => ?_⟩
+      obtain ⟨a, u, rfl, has, ha, hRT⟩ := hS k hk
+      exact ⟨a, rfl, has, pool_ballot_honest hv hj ha hkh, hRT⟩
+
 /-- **Every honest fast lock is counted.** The optimistic step counts three quarters and the
 regular fast test half of the committee; `live` and `unlock` only move a target to a frame
 ancestor (the fallback `⟨F, PENDING⟩` included, since unlock moves live locks only, whose
@@ -168,7 +247,11 @@ theorem fastLockCounted_of_run {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep 
     {v : V} {i : Nat} (hi : i ≤ r.2.events.length) (hvi : r.2.point.HonestAt v (r.2.cutTime i))
     {l : Lock} (hl : l ∈ (Reads.atCut r v i).node.ac.locks) (hfast : l.fast = true) :
     FastLockCounted r l := by
-  sorry
+  obtain ⟨τ, S, hSK, hc, hS⟩ := countedAt_atCut hv v i hi l hl hfast
+  have hsub := store_subset_honestBlocks hv hi hvi
+  refine ⟨τ, S, hSK, hc, fun k hk hkh => ?_⟩
+  obtain ⟨a, has, hasl, ha, R, hR, hRr, T, hT, hTr, hRT⟩ := hS k hk hkh
+  exact ⟨a, has, hasl, ha, R, hsub hR, hRr, T, hsub hT, hTr, Goldilocks.Anc.mono hsub hRT⟩
 
 /-! ### Assembly -/
 
