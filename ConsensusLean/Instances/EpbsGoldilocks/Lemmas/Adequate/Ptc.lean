@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Spec.AC
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Lemmas.Model.Candidates
 
@@ -111,37 +112,43 @@ private theorem PtcBacked.mono {q : Tally n} {A U : State n}
   obtain ⟨P, ⟨u, hu⟩, hb⟩ := h p hp B hB hm
   exact ⟨P, ⟨u, mono hu⟩, hb⟩
 
-private def PtcAppend {n : Nat} (A U : State n) (t : Time) : Prop :=
-  ∃ qs, U.tallies = qs ++ A.tallies ∧ ∀ q ∈ qs, q.time = t ∧ PtcBacked q U
+private def PtcAppend {n : Nat} (A U : State n) (t : Time) (tree : Set (Beacon n)) : Prop :=
+  ∃ qs, U.tallies = qs ++ A.tallies ∧
+    ∀ q ∈ qs, q.time = t ∧ PtcBacked q U ∧ q.frame.tree ⊆ tree
 
-private theorem PtcAppend.of_eq {A U : State n} {t : Time} (h : U.tallies = A.tallies) :
-    PtcAppend A U t := ⟨[], h, by simp⟩
+private theorem PtcAppend.of_eq {A U : State n} {t : Time} {tree : Set (Beacon n)}
+    (h : U.tallies = A.tallies) : PtcAppend A U t tree := ⟨[], h, by simp⟩
 
-private theorem PtcAppend.time_eq {A U : State n} {t t' : Time} (h : PtcAppend A U t)
-    (ht : t = t') : PtcAppend A U t' := ht ▸ h
+private theorem PtcAppend.time_eq {A U : State n} {t t' : Time} {tree : Set (Beacon n)}
+    (h : PtcAppend A U t tree) (ht : t = t') : PtcAppend A U t' tree := ht ▸ h
 
-private theorem PtcAppend.trans {A U W : State n} {t : Time}
-    (h : PtcAppend A U t) (h' : PtcAppend U W t) (hm : U.envelopes ⊆ W.envelopes) :
-    PtcAppend A W t := by
+private theorem PtcAppend.weaken {A U : State n} {t : Time} {tree tree' : Set (Beacon n)}
+    (h : PtcAppend A U t tree) (ht : tree ⊆ tree') : PtcAppend A U t tree' := by
+  obtain ⟨qs, he, hs⟩ := h
+  exact ⟨qs, he, fun q hq => ⟨(hs q hq).1, (hs q hq).2.1, fun _ h => ht ((hs q hq).2.2 h)⟩⟩
+
+private theorem PtcAppend.trans {A U W : State n} {t : Time} {tree : Set (Beacon n)}
+    (h : PtcAppend A U t tree) (h' : PtcAppend U W t tree)
+    (hm : U.envelopes ⊆ W.envelopes) : PtcAppend A W t tree := by
   obtain ⟨xs, hx, hx'⟩ := h
   obtain ⟨ys, hy, hy'⟩ := h'
   refine ⟨ys ++ xs, by rw [hy, hx, List.append_assoc], fun q hq => ?_⟩
   rcases List.mem_append.mp hq with hq | hq
   · exact hy' q hq
-  · exact ⟨(hx' q hq).1, (hx' q hq).2.mono hm⟩
+  · exact ⟨(hx' q hq).1, (hx' q hq).2.1.mono hm, (hx' q hq).2.2⟩
 
 private theorem ptc_walk (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (proposer atPtc : Bool)
     (unique : ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, C.root = B.root → C = B) :
-    PtcAppend A (AC.walk sp A Φ t proposer atPtc).1 t := by
+    PtcAppend A (AC.walk sp A Φ t proposer atPtc).1 t Φ.tree := by
   refine ⟨[_], rfl, fun q hq => ?_⟩
   obtain rfl := List.mem_singleton.mp hq
-  refine ⟨rfl, fun p hp B hB hm => ?_⟩
+  refine ⟨rfl, fun p hp B hB hm => ?_, fun _ h => h⟩
   obtain rfl := Option.some.inj hp
   exact ptc_binds_of_views sp A Φ t proposer (unique B hB) hm
 
 private theorem ptc_optimistic (sp : Goldilocks.AC.ACParams) (A : State sp.n)
-    (Φ : Frame sp.n) (t : Time) : PtcAppend A (AC.optimistic sp A Φ t) t := by
+    (Φ : Frame sp.n) (t : Time) : PtcAppend A (AC.optimistic sp A Φ t) t Φ.tree := by
   have record (U : State sp.n) (x : Node) : (AC.record sp U Φ x).tallies = U.tallies := by
     unfold AC.record; split <;> rfl
   let a : Tally sp.n := ⟨.optimistic,Φ,t,sp.slot t,A.headView Φ (sp.slot t) ⊤,none,none,none⟩
@@ -153,11 +160,11 @@ private theorem ptc_optimistic (sp : Goldilocks.AC.ACParams) (A : State sp.n)
       · first | rfl | rw [record]; rfl
       · intro q hq
         obtain rfl := List.mem_singleton.mp hq
-        refine ⟨rfl, fun p h => ?_⟩
+        refine ⟨rfl, fun p h => ?_, fun _ h => h⟩
         cases h
 
 private theorem ptc_regular (sp : Goldilocks.AC.ACParams) (A : State sp.n)
-    (Φ : Frame sp.n) (t : Time) (s : Nat) : PtcAppend A (AC.regular sp A Φ t s) t := by
+    (Φ : Frame sp.n) (t : Time) (s : Nat) : PtcAppend A (AC.regular sp A Φ t s) t Φ.tree := by
   have record (U : State sp.n) (x : Node) : (AC.record sp U Φ x).tallies = U.tallies := by
     unfold AC.record; split <;> rfl
   unfold AC.regular
@@ -165,7 +172,7 @@ private theorem ptc_regular (sp : Goldilocks.AC.ACParams) (A : State sp.n)
   split <;> (try split_ifs) <;>
     refine ⟨[_], by first | rfl | rw [record]; rfl, ?_⟩ <;>
     intro q hq <;> obtain rfl := List.mem_singleton.mp hq <;>
-    refine ⟨rfl, fun p h => ?_⟩ <;> cases h
+    refine ⟨rfl, fun p h => ?_, fun _ h => h⟩ <;> cases h
 
 private theorem ptc_receive (sp : Goldilocks.AC.ACParams) (A : State sp.n) (t : Time)
     (m : Message sp.n) : (AC.receive sp A t m).tallies = A.tallies := by
@@ -173,7 +180,7 @@ private theorem ptc_receive (sp : Goldilocks.AC.ACParams) (A : State sp.n) (t : 
 
 private theorem ptc_tryHead (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (k : Fin sp.n) (uniq : ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, C.root = B.root → C = B) :
-    PtcAppend A (AC.tryHead sp A Φ t k).1 t := by
+    PtcAppend A (AC.tryHead sp A Φ t k).1 t Φ.tree := by
   unfold AC.tryHead
   dsimp only
   split
@@ -189,13 +196,13 @@ private theorem ptc_tryHead (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ :
     refine ⟨[_], by rw [ptc_receive]; rfl, ?_⟩
     intro q hq
     obtain rfl := List.mem_singleton.mp hq
-    refine ⟨rfl, fun p hp B hB hm => ?_⟩
+    refine ⟨rfl, fun p hp B hB hm => ?_, fun _ h => h⟩
     obtain rfl := Option.some.inj hp
     exact ptc_binds_of_views sp A Φ t false (uniq B hB) hm
 
 private theorem ptc_tick (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (k : Fin sp.n) (uniq : ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, C.root = B.root → C = B) :
-    PtcAppend A (AC.tick sp A Φ t k).1 t := by
+    PtcAppend A (AC.tick sp A Φ t k).1 t Φ.tree := by
   unfold AC.tick
   dsimp only
   split
@@ -204,7 +211,7 @@ private theorem ptc_tick (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Fr
   · exact ptc_tryHead sp A Φ t k uniq
   split
   · let U := if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)
-    have hU : PtcAppend A U t := by
+    have hU : PtcAppend A U t Φ.tree := by
       dsimp only [U]; split
       · exact .of_eq rfl
       · exact ptc_regular ..
@@ -217,7 +224,7 @@ private theorem ptc_tick (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Fr
     · have h' := h
       dsimp only [U] at h'
       simp only [ite_eq_left h']
-      change PtcAppend A (doPtc U) t
+      change PtcAppend A (doPtc U) t Φ.tree
       refine PtcAppend.trans (U := U) hU ?_ ?_
       · exact ptc_walk sp U Φ t false true uniq
       · exact fun _ hx => hx
@@ -228,7 +235,7 @@ private theorem ptc_tick (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Fr
 
 private theorem ptc_proposal (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (uniq : ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, C.root = B.root → C = B) :
-    PtcAppend A (AC.proposal sp A Φ t).1 t := by
+    PtcAppend A (AC.proposal sp A Φ t).1 t Φ.tree := by
   unfold AC.proposal
   dsimp only
   split
@@ -239,8 +246,30 @@ open Model Family
 
 variable {ep : EpbsParams} {p : Public}
 
+private def heldTree (L : Local ep p) : Set (Beacon p.n) := eraseBlock '' L.node.fg.tree
+
+private theorem frame_subset_held (L : Local ep p) :
+    (eraseFrame (Goldilocks.Node.frame L.node)).tree ⊆ heldTree L := by
+  rintro _ ⟨B,hB,rfl⟩
+  exact ⟨B,hB.1,rfl⟩
+
 private abbrev LocalAppend (L U : Local ep p) (t : Time) :=
-  PtcAppend L.node.ac U.node.ac t
+  PtcAppend L.node.ac U.node.ac t (heldTree U) ∧ heldTree L ⊆ heldTree U
+
+private theorem localAppend_eq {L U : Local ep p} {t : Time}
+    (ht : U.node.ac.tallies = L.node.ac.tallies)
+    (hb : U.node.fg.blocks = L.node.fg.blocks) : LocalAppend L U t := by
+  refine ⟨.of_eq ht, ?_⟩
+  rintro _ ⟨B,hB,rfl⟩
+  exact ⟨B, (congrFun hb B.root).trans (show L.node.fg.blocks B.root = some B from hB), rfl⟩
+
+private theorem localAppend_trans {L U W : Local ep p} {t : Time}
+    (h : LocalAppend L U t) (h' : LocalAppend U W t)
+    (hm : U.node.ac.envelopes ⊆ W.node.ac.envelopes) : LocalAppend L W t :=
+  ⟨(h.1.weaken h'.2).trans h'.1 hm, fun _ hx => h'.2 (h.2 hx)⟩
+
+private theorem localAppend_time_eq {L U : Local ep p} {t t' : Time}
+    (h : LocalAppend L U t) (ht : t = t') : LocalAppend L U t' := ht ▸ h
 
 private theorem frame_unique (L : Local ep p) :
     let Φ := eraseFrame (Goldilocks.Node.frame L.node)
@@ -255,7 +284,9 @@ private theorem ptc_onMessage (L : Local ep p) (m : Message p.n) :
   let Φ := eraseFrame (Goldilocks.Node.frame L.node)
   let A := AC.receive sp (eraseState L.node.ac) L.time m
   let U := AC.optimistic sp A Φ L.time
-  change PtcAppend L.node.ac (AC.tryHead sp U Φ L.time L.key).1 L.time
+  refine ⟨?_, fun _ hx => hx⟩
+  change PtcAppend L.node.ac (AC.tryHead sp U Φ L.time L.key).1 L.time (heldTree L)
+  apply PtcAppend.weaken (tree := Φ.tree) _ (frame_subset_held L)
   refine PtcAppend.trans (U := U) ?_
     (ptc_tryHead sp U Φ L.time L.key (frame_unique L)) ?_
   · refine PtcAppend.trans (U := A) (.of_eq (ptc_receive ..)) (ptc_optimistic ..) ?_
@@ -267,9 +298,9 @@ private theorem ptc_onBlock (L : Local ep p) (B : Beacon p.n) :
   classical
   simp only [Goldilocks.Node.onBlock]
   split
-  · exact .of_eq rfl
+  · exact localAppend_eq rfl rfl
   split
-  · exact .of_eq rfl
+  · exact localAppend_eq rfl rfl
   · rename_i fg hfg
     let M := {L with node := {L.node with fg := fg}}
     let Φ := eraseFrame (Goldilocks.Node.frame M.node)
@@ -279,29 +310,49 @@ private theorem ptc_onBlock (L : Local ep p) (B : Beacon p.n) :
       {A with blocks := (C,L.time) :: A.blocks}
     let W := AC.optimistic (params L) U Φ L.time
     change PtcAppend L.node.ac (AC.tryHead (params L) W Φ L.time L.key).1 L.time
-    refine PtcAppend.trans (U := W) ?_ (ptc_tryHead (params L) W Φ L.time L.key (frame_unique M)) ?_
-    · refine PtcAppend.trans (U := U) (.of_eq ?_) (ptc_optimistic ..) ?_
-      · dsimp only [U]; split <;> rfl
-      · exact fun _ hx => (optimistic_envelopes ..).symm ▸ hx
-    · exact fun _ hx => (tryHead_envelopes ..).symm ▸ hx
+      (heldTree M) ∧ heldTree L ⊆ heldTree M
+    refine ⟨?_, ?_⟩
+    · apply PtcAppend.weaken (tree := Φ.tree) _ (frame_subset_held M)
+      refine PtcAppend.trans (U := W) ?_ (ptc_tryHead (params L) W Φ L.time L.key
+        (frame_unique M)) ?_
+      · refine PtcAppend.trans (U := U) (.of_eq ?_) (ptc_optimistic ..) ?_
+        · dsimp only [U]; split <;> rfl
+        · exact fun _ hx => (optimistic_envelopes ..).symm ▸ hx
+      · exact fun _ hx => (tryHead_envelopes ..).symm ▸ hx
+    · rintro _ ⟨C,hC,rfl⟩
+      obtain ⟨hn, he⟩ := store_onBlock_blocks hfg
+      change L.node.fg.blocks C.root = some C at hC
+      have hne : C.root ≠ B.root := by
+        intro heq
+        rw [heq, hn] at hC
+        cases hC
+      exact ⟨C, by
+        change fg.blocks C.root = some C
+        rw [he, Function.update_of_ne hne, hC], rfl⟩
 
 private theorem ptc_ingest (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : LocalAppend L (Family.ingest L o ds) L.time := by
   classical
   simp only [Family.ingest]
   split
-  · exact .of_eq rfl
+  · exact localAppend_eq rfl rfl
   split
-  · exact .of_eq rfl
+  · exact localAppend_eq rfl rfl
   split
-  · exact .of_eq rfl
+  · exact localAppend_eq rfl rfl
   split
   next m hm =>
     split
     · exact ptc_onMessage _ m
-    · exact .of_eq rfl
-  next a ha => split <;> exact .of_eq rfl
-  next => exact .of_eq rfl
+    · exact localAppend_eq rfl rfl
+  next a ha =>
+    split
+    · refine localAppend_eq rfl ?_
+      change (Goldilocks.Store.onAttestation L.node.fg a).blocks = _
+      unfold Goldilocks.Store.onAttestation
+      split <;> rfl
+    · exact localAppend_eq rfl rfl
+  next => exact localAppend_eq rfl rfl
   next i hi =>
     split
     next k slot digest hk hd =>
@@ -314,42 +365,43 @@ private theorem ptc_ingest (L : Local ep p) (o : Wire.Object p.n)
           split <;> exact hU
         apply go
         exact ptc_onBlock _ _
-      · exact .of_eq rfl
-    next => exact .of_eq rfl
+      · exact localAppend_eq rfl rfl
+    next => exact localAppend_eq rfl rfl
 
 private theorem ptc_release (L : Local ep p) :
     LocalAppend L (Family.release L) L.time := by
   simp only [Family.release]
-  split <;> exact .of_eq rfl
+  split <;> exact localAppend_eq rfl rfl
 
 private theorem ptc_retry (L : Local ep p) (k : Nat) :
     LocalAppend L (Family.retry k L) L.time := by
   classical
   induction k generalizing L with
-  | zero => exact .of_eq rfl
+  | zero => exact localAppend_eq rfl rfl
   | succ k ih =>
     simp only [Family.retry]
     split
-    · exact .of_eq rfl
+    · exact localAppend_eq rfl rfl
     · rename_i e he
       let I := {L with pending := L.pending.erase e}
       let U := Family.ingest I e.1 e.2
       let W := Family.release U
       have hu := receipts_ingest I e.1 e.2
       have hw := receipts_release U
-      exact ((ptc_ingest I e.1 e.2).trans ((ptc_release U).time_eq hu.1) hw.2.1).trans
-        ((ih W).time_eq (hw.1.trans hu.1)) (receipts_retry W k).2.1
+      exact localAppend_trans (localAppend_trans (ptc_ingest I e.1 e.2)
+        (localAppend_time_eq (ptc_release U) hu.1) hw.2.1)
+        (localAppend_time_eq (ih W) (hw.1.trans hu.1)) (receipts_retry W k).2.1
 
 private theorem ptc_foldl {α : Type} (L : Local ep p) (xs : List α)
     (f : Local ep p → α → Local ep p)
     (h : ∀ L x, Receipts L (f L x) ∧ LocalAppend L (f L x) L.time) :
     Receipts L (xs.foldl f L) ∧ LocalAppend L (xs.foldl f L) L.time := by
   induction xs generalizing L with
-  | nil => exact ⟨.of_eq rfl rfl, .of_eq rfl⟩
+  | nil => exact ⟨.of_eq rfl rfl, localAppend_eq rfl rfl⟩
   | cons x xs ih =>
     obtain ⟨ha, hp⟩ := h L x
     obtain ⟨hb, hq⟩ := ih (f L x)
-    exact ⟨ha.trans hb, hp.trans (hq.time_eq ha.1) hb.2.1⟩
+    exact ⟨ha.trans hb, localAppend_trans hp (localAppend_time_eq hq ha.1) hb.2.1⟩
 
 private theorem ptc_process (L : Local ep p) (o : Wire.Object p.n) (ds) :
     LocalAppend L (Family.process L o ds) L.time :=
@@ -360,8 +412,9 @@ private theorem ptc_process (L : Local ep p) (o : Wire.Object p.n) (ds) :
     have hw := receipts_release I
     have hz := receipts_retry W W.pending.length
     exact ⟨(hi.trans hw).trans hz,
-      ((ptc_ingest U x ds).trans ((ptc_release I).time_eq hi.1) hw.2.1).trans
-        ((ptc_retry W W.pending.length).time_eq (hw.1.trans hi.1)) hz.2.1⟩).2
+      localAppend_trans (localAppend_trans (ptc_ingest U x ds)
+        (localAppend_time_eq (ptc_release I) hi.1) hw.2.1)
+        (localAppend_time_eq (ptc_retry W W.pending.length) (hw.1.trans hi.1)) hz.2.1⟩).2
 
 private theorem ptc_recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds) :
     LocalAppend L (Family.recordOwn L o ds) L.time := by
@@ -373,8 +426,9 @@ private theorem ptc_recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds) :
   have hU := receipts_retry W W.pending.length
   have hUL : U.time = L.time := hU.1.trans (hW.1.trans hI.1)
   have h : LocalAppend L U L.time :=
-    ((ptc_ingest L o ds).trans ((ptc_release I).time_eq hI.1) hW.2.1).trans
-      ((ptc_retry W W.pending.length).time_eq (hW.1.trans hI.1)) hU.2.1
+    localAppend_trans (localAppend_trans (ptc_ingest L o ds)
+      (localAppend_time_eq (ptc_release I) hI.1) hW.2.1)
+      (localAppend_time_eq (ptc_retry W W.pending.length) (hW.1.trans hI.1)) hU.2.1
   simp only [Family.recordOwn]
   split
   · rename_i e he
@@ -383,8 +437,9 @@ private theorem ptc_recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds) :
         Message n)) e
       let Z := Family.transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
       have hZ : Z.time = U.time := rfl
-      refine (h.trans ((ptc_onMessage U m).time_eq hUL) ?_).trans
-        ((ptc_retry Z Z.pending.length).time_eq (hZ.trans hUL))
+      refine localAppend_trans
+        (localAppend_trans h (localAppend_time_eq (ptc_onMessage U m) hUL) ?_)
+        (localAppend_time_eq (ptc_retry Z Z.pending.length) (hZ.trans hUL))
         (receipts_retry Z Z.pending.length).2.1
       have hm := onMessage_envelopes U m
       have hr : (AC.receive (params U) (eraseState U.node.ac) U.time m).envelopes =
@@ -403,25 +458,25 @@ private theorem ptc_act (L : Local ep p) (d : Duty) (t : Time) (ht : L.time = t)
     obtain rfl := hR u rfl
     exact (ptc_foldl {L with time := u, pending := []} _ _
       (fun U (o, ds) => ⟨receipts_process U o ds, ptc_process U o ds⟩)).2
-  | release => exact (ptc_release L).time_eq ht
+  | release => exact localAppend_time_eq (ptc_release L) ht
   | tick u =>
     have h := ptc_tick (params L) (eraseState L.node.ac)
       (eraseFrame (Goldilocks.Node.frame L.node)) u L.key (frame_unique L)
-    exact h.time_eq (hT u rfl)
-  | offer s => simp only [Family.act]; split <;> exact .of_eq rfl
+    exact ⟨(h.time_eq (hT u rfl)).weaken (frame_subset_held L), fun _ hx => hx⟩
+  | offer s => simp only [Family.act]; split <;> exact localAppend_eq rfl rfl
   | attest =>
     simp only [Family.act]
     have hAC : (Goldilocks.Node.acToFG L.node L.time).1.ac.tallies = L.node.ac.tallies := rfl
     split
-    · exact .of_eq rfl
+    · exact localAppend_eq rfl rfl
     split
-    · exact .of_eq hAC
-    · split <;> exact .of_eq hAC
+    · exact localAppend_eq hAC rfl
+    · split <;> exact localAppend_eq hAC rfl
   | propose s =>
     have h := ptc_proposal (params L) (eraseState L.node.ac)
       (eraseFrame (Goldilocks.Node.frame L.node)) L.time (frame_unique L)
     simp only [Family.act]
-    split <;> exact h.time_eq ht
+    split <;> exact ⟨(h.time_eq ht).weaken (frame_subset_held L), fun _ hx => hx⟩
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 
@@ -451,13 +506,14 @@ private theorem ptc_step (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
     have ht' : (match d with | .receive u => ({U with time := u} : Local ep _) | _ => U).time = t :=
       by
       cases d <;> first | exact hu.1 | exact hr _ rfl
-    refine ⟨ha.1.trans ht', hu.2.trans (ptc_act U d t hu.1 hr hk) ?_⟩
+    refine ⟨ha.1.trans ht', localAppend_trans hu.2 (ptc_act U d t hu.1 hr hk) ?_⟩
     cases d <;> exact ha.2.1
   have hown (t : Time) (U : Local ep (pubOf E)) (o : Wire.Object (Fintype.card V)) (ds)
       (hu : U.time = t ∧ LocalAppend L U t) :
       (Family.recordOwn U o ds).time = t ∧ LocalAppend L (Family.recordOwn U o ds) t :=
     let h := receipts_recordOwn U o ds
-    ⟨h.1.trans hu.1, hu.2.trans ((ptc_recordOwn U o ds).time_eq hu.1) h.2.1⟩
+    ⟨h.1.trans hu.1, localAppend_trans hu.2
+      (localAppend_time_eq (ptc_recordOwn U o ds) hu.1) h.2.1⟩
   generalize h : e = ev
   cases ev with
   | tick w t =>
@@ -467,8 +523,8 @@ private theorem ptc_step (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
       exact (ρ.tick_invariant (fun U => U.time = t ∧ LocalAppend L U t) _ _ _
         (fun U d hd hu => hact t U d hu (fun u he => tick_receive_time (he ▸ hd))
           (fun u he => tick_tick_time (he ▸ hd)))
-        (fun U o ds _ hu => hown t U o ds hu) ⟨rfl, .of_eq rfl⟩).2
-    · rw [Run.step, Function.update_of_ne hw]; exact .of_eq rfl
+        (fun U o ds _ hu => hown t U o ds hu) ⟨rfl, localAppend_eq rfl rfl⟩).2
+    · rw [Run.step, Function.update_of_ne hw]; exact localAppend_eq rfl rfl
   | deliver w o t =>
     by_cases hw : v = w
     · subst w
@@ -501,11 +557,31 @@ private theorem ptc_step (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
             (ptc_foldl {nd.st with time := t, pending := []} _ _
               (fun U (o, ds) => ⟨receipts_process U o ds, ptc_process U o ds⟩)).2⟩
       exact h.symm ▸ hn
-    · rw [Run.step, Function.update_of_ne hw]; exact .of_eq rfl
+    · rw [Run.step, Function.update_of_ne hw]; exact localAppend_eq rfl rfl
   | restart w t =>
     by_cases hw : v = w
-    · subst w; rw [Run.step, Function.update_self]; exact .of_eq rfl
-    · rw [Run.step, Function.update_of_ne hw]; exact .of_eq rfl
+    · subst w; rw [Run.step, Function.update_self]; exact localAppend_eq rfl rfl
+    · rw [Run.step, Function.update_of_ne hw]; exact localAppend_eq rfl rfl
+
+private theorem new_tally (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
+    (v : V) {i : Nat} (hi : i < ρ.events.length) {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt ⟨E, ρ⟩ v i) :
+    q.time = ρ.cutTime (i+1) ∧ PtcBacked q (Reads.atCut ⟨E, ρ⟩ v (i+1)).node.ac ∧
+      q.frame.tree ⊆ heldTree (Reads.atCut ⟨E, ρ⟩ v (i+1)) := by
+  obtain ⟨qs, heq, hnew⟩ := (ptc_step ρ hv v i hi).1
+  dsimp only [Reads.talliesAt] at hq
+  rw [heq, List.length_append, Nat.add_sub_cancel, List.take_append_of_le_length (le_refl _),
+    List.take_length] at hq
+  exact hnew q (List.mem_reverse.mp hq)
+
+/-- A tally's frame need not survive pruning, but its blocks stay in the local FG store. -/
+theorem tally_frame_retained (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
+    (v : V) (i : Nat) (hi : i < ρ.events.length) (q : Tally (Fintype.card V))
+    (hq : q ∈ Reads.talliesAt ⟨E, ρ⟩ v i) :
+    q.time = ρ.cutTime (i+1) ∧
+      q.frame.tree ⊆ eraseBlock '' (Reads.atCut ⟨E, ρ⟩ v (i+1)).node.fg.tree :=
+  let h := new_tally ρ hv v hi hq
+  ⟨h.1, h.2.2⟩
 
 /-- Positive PTC tallies in the covering run certify an actual prior envelope release. -/
 theorem injected_ptcOracle (base : Run (epbsFamily ep) E) (g : Time)
@@ -513,16 +589,14 @@ theorem injected_ptcOracle (base : Run (epbsFamily ep) E) (g : Time)
     let r : (epbsSystem ep V).Run := ⟨E, base.injectGST g envelopeObservations⟩
     PtcOracle r (ReleasedPayload r) := by
   intro r v i hi q hq _ p hp B hB _ hm
-  obtain ⟨qs, heq, hnew⟩ := ptc_step r.2 hv v i hi
-  dsimp only [Reads.talliesAt] at hq
-  rw [heq, List.length_append, Nat.add_sub_cancel, List.take_append_of_le_length (le_refl _),
-    List.take_length] at hq
-  obtain ⟨ht, hback⟩ := hnew q (List.mem_reverse.mp hq)
+  let ρ := base.injectGST g envelopeObservations
+  obtain ⟨ht, hback, _⟩ := new_tally ρ hv v hi hq
   obtain ⟨P, hP, hb⟩ := hback p hp B hB hm
   obtain ⟨w, t, o, d, hle, hdisc, hc, hmsg⟩ :=
-    held_envelope_disclosed_by r.2 hv v (Nat.succ_le_of_lt hi) hP
-  rw [payloadId_of_binds hb]
-  exact (injected_available_of_disclosure base g hv hdisc hc hmsg).mono (hle.trans_eq ht.symm)
+    held_envelope_disclosed_by ρ hv v (Nat.succ_le_of_lt hi) hP
+  have ha := (injected_available_of_disclosure base g hv hdisc hc hmsg).mono (hle.trans_eq ht.symm)
+  exact Eq.mp (congrArg (fun b => ReleasedPayload (⟨E, ρ⟩ : (epbsSystem ep V).Run) b q.time)
+    (payloadId_of_binds hb).symm) ha
 
 end Consensus.EpbsGoldilocks
 

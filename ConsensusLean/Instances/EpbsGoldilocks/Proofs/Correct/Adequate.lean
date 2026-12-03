@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Corre
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Lemmas.Model.Adequate
 
@@ -50,23 +51,18 @@ theorem adequate_of_injected
       rw [Run.truncate_eq]
       exact fun _ => rfl
 
-/-- Assemble the schedule's admissibility clauses. The protocol-specific obligations
-left by injection are the HEAD oracle and the local release samples. -/
-theorem injected_admissible_of_head_and_own {E : Env V} (base : Run (epbsFamily ep) E) (g : Time)
+/-- In the injected schedule, the HEAD oracle is the only remaining admissibility clause. -/
+theorem injected_admissible_of_head {E : Env V} (base : Run (epbsFamily ep) E) (g : Time)
     (hv : (base.injectGST g envelopeObservations).ExecutionValid)
     (head : let r := base.injectGST g envelopeObservations
-      HeadOracle ⟨E, r⟩ (ReleasedPayload ⟨E, r⟩))
-    (own : let r := base.injectGST g envelopeObservations
-      ∀ v i t o P, r.SendsAt v i t → o ∈ r.releasesAt i →
-        o.msg = .data (.ac (.envelope P)) →
-        ∃ u, (envelopePayload P, u) ∈ (Reads.atCut ⟨E, r⟩ v (i+1)).node.ac.observations) :
+      HeadOracle ⟨E, r⟩ (ReleasedPayload ⟨E, r⟩)) :
     let r := base.injectGST g envelopeObservations
     Admissible ep ⟨E, r⟩ (ReleasedPayload ⟨E, r⟩) := by
   refine ⟨injected_ptcOracle base g hv, head, injected_service_of_own base g hv ?_,
     injected_sampleSound base g hv⟩
   intro r v i t o x P B hs ho hx hm hb
   rw [payloadId_of_binds hb]
-  exact injected_carried_samples base g hv own v i t o x P hs ho hx hm
+  exact injected_carried_samples base g hv (injected_own_samples base g hv) v i t o x P hs ho hx hm
 
 end Consensus.EpbsGoldilocks.Correct
 
