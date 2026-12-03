@@ -18,10 +18,8 @@ On the pure FG of `Instances/Goldilocks/Spec/FG`, labelled by kind (CONTRIBUTING
 * (b) `gate_keeps_target_quorum`: a height whose previous height is justified and whose predecessor
   is not finalized keeps a target quorum without justifying (the hypothesis of `GatedConsumption` is
   reachable).
-* (limit, G0.9 (c)) `window_drops_unfinalized`: a timeout, an append, a timeout and an append,
-  alternating heights whose previous height is justified and heights whose previous height is
-  not, drop the first pending pair while nothing is finalized
-  (`[P] → [P,Q] → [Q,R]`). -/
+* (limit) `window_drops_unfinalized`: successive appends give `[P] → [Q] → [R]` while
+  nothing finalizes; the first append already evicts `P`. -/
 
 namespace Consensus.Goldilocks.FG.Test
 
@@ -72,7 +70,7 @@ def chainW : List (FGBlock 1) :=
    ⟨6, 6, 0, [tmo 4 4]⟩, ⟨7, 7, 0, [tv 5 6 none]⟩]
 
 theorem window_drops_unfinalized :
-    (gp1.chainState chainW).map (fun σ => (σ.pending, σ.hF)) = some ([(3, 3), (5, 6)], 0) := by
+    (gp1.chainState chainW).map (fun σ => (σ.pending, σ.hF)) = some ([(5, 6)], 0) := by
   decide +kernel
 
 end Consensus.Goldilocks.FG.Test

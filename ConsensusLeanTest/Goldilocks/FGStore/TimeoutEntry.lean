@@ -270,7 +270,8 @@ def stCa : Store P₁ Unit := { stC with atts := [a₀, a₁, aK, aF, aC] }
 def Bx : NodeBlock P₁ Unit := ⟨5, some 4, 6, w₀, 0, [aC], ()⟩
 
 /-- The chain state of `Bx`: `aC` is a target quorum for `Bc`, whose previous height is not
-justified, so `Bx` justifies `Bc` (`J = 4`, `h_j = 4`, pending `[(2, 1), (4, 4)]`) and enters
+justified, so `Bx` justifies `Bc` (`J = 4`, `h_j = 4`, pending `[(4, 4)]`, the unfinalized
+`(2, 1)` dropped) and enters
 height `5` with entry `Bx`; nothing is finalized (`F = 0`, `h_F = 1`). -/
 def σBx : FG.ChainState P₁.n where
   L := 5
@@ -280,7 +281,7 @@ def σBx : FG.ChainState P₁.n where
   ThSlot := 6
   target := ∅
   prog := ∅
-  pending := [(2, 1), (4, 4)]
+  pending := [(4, 4)]
   fin := Function.update σBf.fin 4 ∅
   J := 4
   hj := 4

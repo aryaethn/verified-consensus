@@ -3,7 +3,7 @@ public import ConsensusLeanTest.Goldilocks.FG.Statements
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Invariants
 @[expose] public section
 
-/-! # Witness and rejection for `FG.Retention` (G0.9 (a))
+/-! # Witness and rejection for `FG.Retention` (G0.9)
 
 On `Goldilocks/FG/Statements`'s one-validator chain `chainA` (`gp1`: `n = q = 1`, `δ_t = 2`, genesis
 root `0`). Its first block `1` justifies genesis at height `1`: the chain state `σ₁` has `h = 2`,
