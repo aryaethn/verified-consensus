@@ -1085,32 +1085,33 @@ private theorem tick_start_append (ρ : Run (epbsFamily ep) E) (v : V)
   · exact ⟨.refl _, rfl⟩
 
 set_option backward.isDefEq.respectTransparency false in
-/-- The unique new proposer tally comes from the same walk as the signed header. -/
-theorem proposed_walk {r : (epbsSystem ep V).Run} {i : Nat} {C : Beacon (Fintype.card V)}
-    (hC : Proposed ep r i C) (hpos : 0 < C.slot) :
-    let t : Time := 4 * r.1.ΔAC * C.slot
-    let v := r.2.key C.proposer
-    ∃ L : Family.Local ep (pubOf r.1), L.time = t ∧
-      let sp := Family.params L
-      let A := eraseState L.node.ac
-      let Φ := eraseFrame (Goldilocks.Node.frame L.node)
-      let w := AC.walk sp A Φ t true
-      ∃ q ∈ Reads.talliesAt r v i,
-        w.1.tallies = q :: A.tallies ∧ q.kind = .proposer ∧
-        (∀ q' ∈ Reads.talliesAt r v i, q'.kind = .proposer → q' = q) ∧
-        C.parent = some w.2.2.head.root ∧
-        (C.acPayload.parentPayload = (if w.2.1.status = .full then
-          some w.2.2.head.acPayload.bid.digest else none)) ∧
+/-- **A released item comes from the event's propose duty.** An item released by node `v`'s
+tick at the proposal time `4 ΔAC s` of slot `s > 0` is a signed candidate of that tick's
+`.propose s` duty, run on the local state `L` after the tick's clock and `.tick` duty, at time
+`4 ΔAC s`. That duty appends exactly one proposer tally `q` to `L`'s tallies; `q` is the only
+proposer tally among the tallies recorded at the event (`Reads.talliesAt`). `L`'s observations
+persist to the next cut, and every property preserved by the duties, own recording and the clock
+holds at `L` once it holds at the event's cut. -/
+theorem released_item_propose {r : (epbsSystem ep V).Run} {i : Nat} {v : V} {s : Nat}
+    (hpos : 0 < s) (htick : r.2.events[i]? = some (.tick v (4 * r.1.ΔAC * s)))
+    {o : Wire.Object (Fintype.card V)} (ho : o ∈ r.2.releasesAt i)
+    {it : Wire.Item (Fintype.card V)} (hm : o.msg = .item it) :
+    ∃ L : Family.Local ep (pubOf r.1), L.time = 4 * r.1.ΔAC * s ∧
+      (∃ args, (Model.Msg.item it, args) ∈ (Family.act L (.propose s)).2 ∧
+        o = .mk (.signed (r.2.ownKey v)
+          ((protoOf (epbsFamily ep) r.1).candidateRole (.propose s) (.item it))) (.item it) args) ∧
+      (∃ q ∈ Reads.talliesAt r v i,
+        (Family.act L (.propose s)).1.node.ac.tallies = q :: L.node.ac.tallies ∧
+        q.kind = .proposer ∧
+        ∀ q' ∈ Reads.talliesAt r v i, q'.kind = .proposer → q' = q) ∧
       L.node.ac.observations ⊆ (Reads.atCut r v (i + 1)).node.ac.observations ∧
       ∀ Q : Family.Local ep (pubOf r.1) → Prop, (∀ U d, Q U → Q (Family.act U d).1) →
         (∀ U o ds, Q U → Q (Family.recordOwn U o ds)) →
         (∀ U u tx, Q U → Q ((protoOf (epbsFamily ep) r.1).clock U u tx)) →
         Q (Reads.atCut r v i) → Q L := by
   classical
-  let t : Time := 4 * r.1.ΔAC * C.slot
-  let v := r.2.key C.proposer
+  let t : Time := 4 * r.1.ΔAC * s
   let ρ := r.2
-  obtain ⟨htick, o, ho, it, hm, _, hbeacon⟩ := hC
   change ρ.events[i]? = some (.tick v t) at htick
   let nd := ρ.stateBefore i v
   let pre : Model.Node (Proto ep r.1) := ⟨(Proto ep r.1).clock nd.st t
@@ -1124,12 +1125,12 @@ theorem proposed_walk {r : (epbsSystem ep V).Run} {i : Nat} {C : Beacon (Fintype
       cases ho'
     · rfl
   let tail : List (Proto ep r.1).Duty := [.receive t, .release, .attest]
-  let d : (Proto ep r.1).Duty := .propose C.slot
+  let d : (Proto ep r.1).Duty := .propose s
   let mid := (ρ.dutyStep v pre (.tick t)).1
   let next := (ρ.dutyStep v mid d).1
   let fin := (ρ.runDuties v next tail).1
   let cs := gossipCandidates (Proto ep r.1) fin.st t
-  have hds : (Proto ep r.1).duties t = .tick t :: d :: tail := duties_at_slot C.slot hpos
+  have hds : (Proto ep r.1).duties t = .tick t :: d :: tail := duties_at_slot s hpos
   have hrun : ρ.tick nd v t = ((releaseAll (Proto ep r.1) ρ.hash (ρ.ownKey v) fin cs).1,
       (ρ.dutyStep v pre (.tick t)).2 ++ ((ρ.dutyStep v mid d).2 ++
         (ρ.runDuties v next tail).2) ++
@@ -1174,18 +1175,18 @@ theorem proposed_walk {r : (epbsSystem ep V).Run} {i : Nat} {C : Beacon (Fintype
   obtain ⟨msg, args, hmem, _, _, hobj⟩ := (ρ.mem_signedCandidate (d := d)).mp hcan
   have hmsg : msg = .item it := (congrArg Model.Obj.msg hobj).symm.trans hm
   subst msg
-  have hact := proposal_act mid.st C.slot it args hmem
+  have hact := proposal_act mid.st s it args hmem
   let L := mid.st
-  have hpre := tick_start_append ρ v pre C.slot t rfl
+  have hpre := tick_start_append ρ v pre s t rfl
   have htime : L.time = t := hpre.2
   let w := AC.walk (Family.params L) (eraseState L.node.ac)
     (eraseFrame (Goldilocks.Node.frame L.node)) t true
-  have hwalk : (Family.act L (.propose C.slot)).1.node.ac.tallies = w.1.tallies := by
+  have hwalk : (Family.act L (.propose s)).1.node.ac.tallies = w.1.tallies := by
     dsimp only [w]
     rw [← htime]; exact hact.1
   have ⟨q, hq, hk⟩ : ∃ q, w.1.tallies = q :: L.node.ac.tallies ∧ q.kind = .proposer :=
     ⟨_, rfl, rfl⟩
-  let postAct : Model.Node (Proto ep r.1) := ⟨(Family.act L (.propose C.slot)).1, mid.seen⟩
+  let postAct : Model.Node (Proto ep r.1) := ⟨(Family.act L (.propose s)).1, mid.seen⟩
   have hafter : NoProposerAppend postAct.st next.st := by
     change NoProposerAppend postAct.st (ρ.dutyStep v mid d).1.st
     rw [hstep]
@@ -1223,7 +1224,7 @@ theorem proposed_walk {r : (epbsSystem ep V).Run} {i : Nat} {C : Beacon (Fintype
         (ys ++ q :: xs).length + nd.st.node.ac.tallies.length := List.length_append
     rw [hlen, Nat.add_sub_cancel]
     exact congrArg List.reverse (List.take_left (l₁ := ys ++ q :: xs))
-  refine ⟨L, htime, q, ?_, hq, hk, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨L, htime, ⟨args, hmem, hobj⟩, ⟨q, ?_, hwalk.trans hq, hk, ?_⟩, ?_, ?_⟩
   · rw [hts, List.mem_reverse]
     exact List.mem_append_right _ List.mem_cons_self
   · intro q' hq' hk'
@@ -1232,12 +1233,6 @@ theorem proposed_walk {r : (epbsSystem ep V).Run} {i : Nat} {C : Beacon (Fintype
     · exact (hys _ hq' hk').elim
     · rfl
     · exact (hxs _ hq' hk').elim
-  · have hh := hact.2.2.1
-    rw [htime] at hh
-    exact (congrArg Goldilocks.Block.parent hbeacon).trans (congrArg some hh)
-  · have hh := hact.2.2.2
-    rw [htime] at hh
-    exact (congrArg (fun B => B.acPayload.parentPayload) hbeacon).trans hh
   · have hcut : ρ.stateBefore (i + 1) v = (ρ.tick nd v t).1 := by
       rw [ρ.stateBefore_succ htick]
       exact Function.update_self v _ _
@@ -1259,6 +1254,43 @@ theorem proposed_walk {r : (epbsSystem ep V).Run} {i : Nat} {C : Beacon (Fintype
       (fun U o ds _ hU => hrec U o ds hU) (hclock _ _ _ h0)
     rw [ρ.runDuties_cons v pre (.tick t) [], ρ.runDuties_nil] at h
     exact h
+
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The unique new proposer tally comes from the same walk as the signed header. -/
+theorem proposed_walk {r : (epbsSystem ep V).Run} {i : Nat} {C : Beacon (Fintype.card V)}
+    (hC : Proposed ep r i C) (hpos : 0 < C.slot) :
+    let t : Time := 4 * r.1.ΔAC * C.slot
+    let v := r.2.key C.proposer
+    ∃ L : Family.Local ep (pubOf r.1), L.time = t ∧
+      let sp := Family.params L
+      let A := eraseState L.node.ac
+      let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+      let w := AC.walk sp A Φ t true
+      ∃ q ∈ Reads.talliesAt r v i,
+        w.1.tallies = q :: A.tallies ∧ q.kind = .proposer ∧
+        (∀ q' ∈ Reads.talliesAt r v i, q'.kind = .proposer → q' = q) ∧
+        C.parent = some w.2.2.head.root ∧
+        (C.acPayload.parentPayload = (if w.2.1.status = .full then
+          some w.2.2.head.acPayload.bid.digest else none)) ∧
+      L.node.ac.observations ⊆ (Reads.atCut r v (i + 1)).node.ac.observations ∧
+      ∀ Q : Family.Local ep (pubOf r.1) → Prop, (∀ U d, Q U → Q (Family.act U d).1) →
+        (∀ U o ds, Q U → Q (Family.recordOwn U o ds)) →
+        (∀ U u tx, Q U → Q ((protoOf (epbsFamily ep) r.1).clock U u tx)) →
+        Q (Reads.atCut r v i) → Q L := by
+  classical
+  obtain ⟨htick, o, ho, it, hm, _, hbeacon⟩ := hC
+  obtain ⟨L, htime, ⟨args, hmem, -⟩, ⟨q, hq, happ, hk, huniq⟩, hobs, hreach⟩ :=
+    released_item_propose hpos htick ho hm
+  have hact := proposal_act L C.slot it args hmem
+  refine ⟨L, htime, q, hq, ?_, hk, huniq, ?_, ?_, hobs, hreach⟩
+  · rw [← htime]; exact hact.1.symm.trans happ
+  · have hh := hact.2.2.1
+    rw [htime] at hh
+    exact (congrArg Goldilocks.Block.parent hbeacon).trans (congrArg some hh)
+  · have hh := hact.2.2.2
+    rw [htime] at hh
+    exact (congrArg (fun B => B.acPayload.parentPayload) hbeacon).trans hh
 
 /-- A sample carried through the proposal event is available by that event's time, if
 the availability service recognizes the recorded receipt. -/
