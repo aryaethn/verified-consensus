@@ -31,15 +31,15 @@ namespace Consensus.EpbsGoldilocks.Test
 
 open Finset
 
-/-- A second received root suppresses both the FULL waiver and waiting for HEAD names,
+/-- A second received root prevents any unique proposal and therefore any FULL waiver,
 even without any assumption that the second block appears in the admitted frame. -/
 theorem received_pair_cancels_binding (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (s r u : Nat) (hr : (s, r) ∈ A.proposalReceipts)
     (hu : (s, u) ∈ A.proposalReceipts) (hne : r ≠ u) :
-    (∀ B, ¬ AC.fullBound sp A Φ s B) ∧ AC.declarationsReady sp A Φ s := by
+    (∀ B, ¬ AC.fullBound sp A Φ s B) ∧ (∀ C, ¬ AC.uniqueProposal sp A Φ s C) := by
   have no (C) : ¬ AC.uniqueProposal sp A Φ s C := fun h =>
     hne ((h.2.2 r hr).trans (h.2.2 u hu).symm)
-  exact ⟨fun _ ⟨C,h,_⟩ => no C h, fun B _ h => (no B h).elim⟩
+  exact ⟨fun _ ⟨C,h,_⟩ => no C h, no⟩
 
 /-- A late pair admits a different declared HEAD name to the view, not the pair itself. -/
 theorem head_pair_counts_unsigned_name {n : Nat} (k : Fin n) (s : Nat) (t : Time) :
