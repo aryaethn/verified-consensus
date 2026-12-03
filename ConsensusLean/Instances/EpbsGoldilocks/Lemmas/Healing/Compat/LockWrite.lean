@@ -1,0 +1,265 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Spec.AC
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
+
+/-! # Each new fast lock is written by a recorded read
+
+`Compat.LockStep` (LockStep.lean) traces a new fast lock to its counted ballots. For comparing
+locks of one slot the kind of the write matters: a regular write lies below its regular
+confirmation (`Confirmation.getConfirmation` over the read's frame and view), an optimistic write
+is the optimistic selection itself. Both reads record a tally with that frame, slot and view in
+the same call. `WriteStep Φ t A A'`: the tallies grow by a prefix, and every fast lock of `A'` is
+a fast lock of `A` of the same slot moved to a refined ancestor, or is written by a new tally of
+the prefix (`Writes`). Every AC call but a restart has it (`writeStep_step`), with the same case
+analysis as `lockStep_step`. -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks.Compat
+
+open Goldilocks.AC (ACParams)
+
+variable {sp : ACParams}
+
+/-- **The tally `q` confirmed `x`**: its regular confirmation, or its optimistic selection. -/
+def Confirms (sp : ACParams) (q : Tally sp.n) (x : Node) : Prop :=
+  (q.kind = .regular ∧ Confirmation.getConfirmation q.frame q.slot q.heads = some x) ∨
+  (q.kind = .optimistic ∧ ∃ (jn : Prop) (ve : Node → Prop),
+    Confirmation.optimisticSelect sp q.frame q.time jn ve q.heads = some x)
+
+theorem confirms_iff {q : Tally sp.n} {x : Node} : Confirms sp q x ↔
+    (q.kind = .regular ∧ Confirmation.getConfirmation q.frame q.slot q.heads = some x) ∨
+    (q.kind = .optimistic ∧ ∃ (jn : Prop) (ve : Node → Prop),
+      Confirmation.optimisticSelect sp q.frame q.time jn ve q.heads = some x) := Iff.rfl
+
+/-- **`q` writes a fast lock on `y`**: `y` refines, in `q`'s frame, a node that `q` confirmed. -/
+def Writes (sp : ACParams) (q : Tally sp.n) (y : Node) : Prop :=
+  ∃ x, Extends q.frame y x ∧ Confirms sp q x
+
+theorem writes_iff {q : Tally sp.n} {y : Node} :
+    Writes sp q y ↔ ∃ x, Extends q.frame y x ∧ Confirms sp q x := Iff.rfl
+
+theorem Writes.down {q : Tally sp.n} {y z : Node} (h : Writes sp q y) (hz : Extends q.frame z y) :
+    Writes sp q z :=
+  let ⟨x, hx, hc⟩ := h
+  ⟨x, hz.trans hx, hc⟩
+
+/-- One AC call's fast locks: moved down, or written by a new tally. -/
+def WriteStep (Φ : Frame sp.n) (A A' : State sp.n) : Prop :=
+  ∃ qs, A'.tallies = qs ++ A.tallies ∧ ∀ l' ∈ A'.locks, l'.fast = true →
+    (∃ l ∈ A.locks, l.fast = true ∧ l.slot = l'.slot ∧ Extends Φ l'.target l.target) ∨
+    ∃ q ∈ qs, q.frame = Φ ∧ q.slot = l'.slot ∧ Writes sp q l'.target
+
+theorem writeStep_iff {Φ : Frame sp.n} {A A' : State sp.n} : WriteStep Φ A A' ↔
+    ∃ qs, A'.tallies = qs ++ A.tallies ∧ ∀ l' ∈ A'.locks, l'.fast = true →
+      (∃ l ∈ A.locks, l.fast = true ∧ l.slot = l'.slot ∧ Extends Φ l'.target l.target) ∨
+      ∃ q ∈ qs, q.frame = Φ ∧ q.slot = l'.slot ∧ Writes sp q l'.target := Iff.rfl
+
+variable {Φ : Frame sp.n} {t : Time}
+
+/-- Same locks, tallies grown by a prefix. -/
+theorem WriteStep.of_eq {A A' : State sp.n} (ht : ∃ qs, A'.tallies = qs ++ A.tallies)
+    (hl : A'.locks = A.locks) : WriteStep Φ A A' := by
+  obtain ⟨qs, hqs⟩ := ht
+  exact ⟨qs, hqs, fun l hl' hf => Or.inl ⟨l, hl ▸ hl', hf, rfl, .refl⟩⟩
+
+theorem WriteStep.refl (A : State sp.n) : WriteStep Φ A A := .of_eq ⟨[], rfl⟩ rfl
+
+theorem WriteStep.trans {A B C : State sp.n} (h₁ : WriteStep Φ A B) (h₂ : WriteStep Φ B C) :
+    WriteStep Φ A C := by
+  obtain ⟨qs₁, h₁t, h₁l⟩ := h₁
+  obtain ⟨qs₂, h₂t, h₂l⟩ := h₂
+  refine ⟨qs₂ ++ qs₁, by rw [h₂t, h₁t, List.append_assoc], fun l hl hf => ?_⟩
+  rcases h₂l l hl hf with ⟨l₁, h₁, hf₁, hs₁, hx₁⟩ | ⟨q, hq, h⟩
+  · rcases h₁l l₁ h₁ hf₁ with ⟨l₀, h₀, hf₀, hs₀, hx₀⟩ | ⟨q, hq, hqΦ, hqs, hw⟩
+    · exact Or.inl ⟨l₀, h₀, hf₀, hs₀.trans hs₁, hx₁.trans hx₀⟩
+    · exact Or.inr ⟨q, List.mem_append_right _ hq, hqΦ, hqs.trans hs₁, hw.down (hqΦ ▸ hx₁)⟩
+  · exact Or.inr ⟨q, List.mem_append_left _ hq, h⟩
+
+theorem WriteStep.congr {A U U' : State sp.n} (h : WriteStep Φ A U)
+    (ht : U'.tallies = U.tallies) (hl : U'.locks = U.locks) : WriteStep Φ A U' := by
+  obtain ⟨qs, hqs, hS⟩ := h
+  exact ⟨qs, ht.trans hqs, fun l h' hf => hS l (hl ▸ h') hf⟩
+
+/-- A step whose locks all move down and whose tallies gain one entry. -/
+def DownStep (Φ : Frame sp.n) (A U : State sp.n) : Prop :=
+  (∃ q, U.tallies = q :: A.tallies) ∧ ∀ l' ∈ U.locks, l'.fast = true →
+    ∃ l ∈ A.locks, l.fast = true ∧ l.slot = l'.slot ∧ Extends Φ l'.target l.target
+
+theorem DownStep.toWrite {A U : State sp.n} (h : DownStep Φ A U) : WriteStep Φ A U := by
+  obtain ⟨⟨q, hq⟩, hl⟩ := h
+  exact ⟨[q], hq, fun l h' hf => Or.inl (hl l h' hf)⟩
+
+private theorem receive_tallies' (A : State sp.n) (u : Time) (m : Message sp.n) :
+    (AC.receive sp A u m).tallies = A.tallies := by
+  cases m <;> simp only [AC.receive] <;> try (split <;> rfl)
+
+theorem writeStep_receive (A : State sp.n) (u : Time) (m : Message sp.n) :
+    WriteStep Φ A (AC.receive sp A u m) :=
+  .of_eq ⟨[], by rw [receive_tallies']; rfl⟩ (AC.receive_locks m).1
+
+private theorem down_of_live' {A : State sp.n} {l : Lock} (hl : l ∈ AC.live sp A Φ t)
+    (hf : l.fast = true) :
+    ∃ l₀ ∈ A.locks, l₀.fast = true ∧ l₀.slot = l.slot ∧ Extends Φ l.target l₀.target := by
+  obtain ⟨l₀, h₀, -, -, hs, hfa, -, -, hx⟩ := AC.mem_live hl
+  exact ⟨l₀, h₀, hfa.symm.trans hf, hs.symm, hx⟩
+
+open Classical in
+private theorem optimistic_tallies' (A : State sp.n) :
+    (AC.optimistic sp A Φ t).tallies =
+      (if AC.joined sp A t ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ then
+        [(⟨.optimistic, Φ, t, sp.slot t, A.headView Φ (sp.slot t) ⊤, none, none, none⟩ :
+          Tally sp.n)] else []) ++ A.tallies := by
+  classical
+  unfold AC.optimistic AC.record
+  dsimp only
+  split_ifs <;> split <;> (try split_ifs) <;> rfl
+
+private theorem cond_of_optimisticSelect {jn : Prop} {ve : Node → Prop} {V : Declaration sp.n Node}
+    {x : Node} (h : Confirmation.optimisticSelect sp Φ t jn ve V = some x) :
+    jn ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ := by
+  unfold Confirmation.optimisticSelect at h
+  dsimp only at h
+  split at h
+  · assumption
+  · cases h
+
+/-- **The optimistic step** writes its new lock by its optimistic tally. -/
+theorem writeStep_optimistic (A : State sp.n) : WriteStep Φ A (AC.optimistic sp A Φ t) := by
+  classical
+  refine ⟨_, optimistic_tallies' A, fun l hl hf => ?_⟩
+  rcases AC.optimistic_locks hl with h | h | ⟨hs, hx⟩
+  · exact Or.inl ⟨l, h, hf, rfl, .refl⟩
+  · exact Or.inl (down_of_live' h hf)
+  · refine Or.inr ⟨⟨.optimistic, Φ, t, sp.slot t, A.headView Φ (sp.slot t) ⊤, none, none, none⟩,
+      ?_, rfl, hs.symm, l.target, .refl, Or.inr ⟨rfl, _, _, hx⟩⟩
+    rw [ite_eq_left_iff.mpr (fun h => absurd (cond_of_optimisticSelect hx) h)]
+    exact List.mem_singleton_self _
+
+/-- **The regular step** writes its fast lock by its regular tally: the lock lies below the
+regular confirmation. -/
+theorem writeStep_regular (A : State sp.n) :
+    WriteStep Φ A (AC.regular sp A Φ t (sp.slot t - 1)) := by
+  classical
+  unfold AC.regular
+  dsimp only
+  split
+  · exact ⟨[_], rfl, fun l hl hf => Or.inl ⟨l, hl, hf, rfl, .refl⟩⟩
+  · rename_i x hx
+    refine ⟨[_], by simp only [AC.record]; split_ifs <;> rfl, fun l hl hf => ?_⟩
+    rcases List.mem_append.mp hl with hl | hl
+    · rcases List.mem_append.mp hl with hl | hl
+      · simp only [Option.mem_toList, Option.map_eq_some_iff] at hl
+        obtain ⟨y, hy, rfl⟩ := hl
+        have hp := (Confirmation.deepest_spec hy).1
+        exact Or.inr ⟨_, List.mem_singleton_self _, rfl, rfl, x, hp.1.2.2.1,
+          Or.inl ⟨rfl, hx⟩⟩
+      · simp only [Option.mem_toList, Option.map_eq_some_iff] at hl
+        obtain ⟨y, -, rfl⟩ := hl
+        cases hf
+    · exact Or.inl (down_of_live' hl hf)
+
+variable (hanch : ∀ y : Node, (∃ B ∈ Φ.tree, B.root = y.root) →
+  Extends Φ ⟨Φ.F.root, .pending⟩ y)
+include hanch
+
+private theorem unlock_down (A : State sp.n) (V : Declaration sp.n Node) (batch : Nat) :
+    ∀ l ∈ (AC.unlock sp A Φ t V batch).locks, l.fast = true →
+      ∃ l₀ ∈ A.locks, l₀.fast = true ∧ l₀.slot = l.slot ∧ Extends Φ l.target l₀.target := by
+  intro l hl hf
+  obtain ⟨l₀, h₀, hs, hfa, -, heq, hmove⟩ := AC.unlock_locks hl
+  obtain ⟨l₁, h₁, hf₁, hs₁, hx₁⟩ := down_of_live' h₀ (hfa.symm.trans hf)
+  have hdown : Extends Φ l.target l₀.target := by
+    by_cases hb : batch ≤ l₀.slot
+    · rw [heq hb]
+    · rcases hmove (not_le.mp hb) with h | ⟨x, hxe, -, hx, -⟩
+      · rw [h]; exact hanch _ (AC.live_root h₀)
+      · rw [hxe]; exact hx
+  exact ⟨l₁, h₁, hf₁, hs₁.trans hs.symm, hdown.trans hx₁⟩
+
+theorem downStep_walk (A : State sp.n) (proposer atPtc : Bool) :
+    DownStep Φ A (AC.walk sp A Φ t proposer atPtc).1 :=
+  ⟨⟨_, rfl⟩, fun l hl hf => unlock_down hanch A _ _ l (by rw [← AC.walk_locks]; exact hl) hf⟩
+
+/-- **A HEAD attempt**: the walk's unlock moves every lock down; the optimistic step after the
+cast writes by its tally. -/
+theorem writeStep_tryHead (A : State sp.n) (self : Fin sp.n) :
+    WriteStep Φ A (AC.tryHead sp A Φ t self).1 := by
+  have hW := downStep_walk hanch A false false (t := t)
+  unfold AC.tryHead
+  dsimp only
+  split
+  · exact .refl _
+  generalize AC.walk sp A Φ t false = w at hW
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hW ⊢
+  obtain ⟨⟨q, hq⟩, hl⟩ := hW
+  split
+  · exact .refl _
+  split
+  · exact ⟨[q], hq, fun l h hf => Or.inl (hl l h hf)⟩
+  · refine (WriteStep.trans ?_ (writeStep_receive _ _ _)).trans (writeStep_optimistic _)
+    refine ⟨[?q'], ?_, fun l h hf => Or.inl (hl l h hf)⟩
+    rotate_left
+    change U.tallies.modifyHead _ = _
+    rw [hq]
+    rfl
+
+/-- **A tick**: a HEAD attempt, or the regular step and a PTC ballot. -/
+theorem writeStep_tick (A : State sp.n) (self : Fin sp.n) :
+    WriteStep Φ A (AC.tick sp A Φ t self).1 := by
+  classical
+  unfold AC.tick
+  dsimp only
+  split
+  · exact .refl _
+  split
+  · exact writeStep_tryHead hanch A self
+  split
+  · have hU : WriteStep Φ A (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)) :=
+      by
+        split
+        · exact .refl _
+        · exact writeStep_regular A
+    generalize (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)) = U at hU ⊢
+    split
+    · refine hU.trans (.of_eq ⟨[?q'], ?_⟩ rfl)
+      rotate_left
+      change (AC.receive sp _ t _).tallies = _
+      rw [receive_tallies']
+      rfl
+    · exact hU
+  · exact .refl _
+
+/-- **Every AC call but a restart** has the write step, in the erased frame it is given. -/
+theorem writeStep_step {Ψ : Frame sp.n} (hΨ : Φ = eraseFrame Ψ) (A : State sp.n)
+    (self : Fin sp.n) (c : (epbsAC sp).Call) (hc : c ≠ .restart) :
+    WriteStep Φ A ((epbsAC sp).step self A Ψ t c).1 := by
+  subst hΨ
+  have hE : WriteStep (eraseFrame Ψ) A (eraseState A) := .of_eq ⟨[], rfl⟩ rfl
+  cases c with
+  | tick => exact hE.trans (writeStep_tick hanch _ self)
+  | proposal =>
+    change WriteStep _ A (AC.proposal sp (eraseState A) (eraseFrame Ψ) t).1
+    unfold AC.proposal
+    dsimp only
+    split
+    · exact hE
+    · exact hE.trans (.of_eq ⟨[_], rfl⟩ rfl)
+  | toFG => exact hE
+  | message m =>
+    exact hE.trans (((writeStep_receive _ _ m).trans (writeStep_optimistic _)).trans
+      (writeStep_tryHead hanch _ self))
+  | block B =>
+    refine hE.trans (WriteStep.trans ?_ (writeStep_tryHead hanch _ self))
+    refine WriteStep.trans ?_ (writeStep_optimistic _)
+    split
+    · exact .refl _
+    · exact .of_eq ⟨[], rfl⟩ rfl
+  | restart => exact absurd rfl hc
+
+end Consensus.EpbsGoldilocks.Compat
+
+end
