@@ -745,7 +745,9 @@ private theorem HeadTrace.act {L : Local ep p} {ok : Envelope p.n → Prop}
   have empty : HeadQueue (FullVote ok) {L with outbox := []} := by intro _ _ hm; cases hm
   cases d with
   | release => exact ⟨⟨⟨h.release.1.1, empty⟩, h.release.2⟩, h.release.1.2⟩
-  | retry => exact ⟨h.retry _, empty⟩
+  | retry =>
+    have hR := h.retry L.pending.length
+    exact ⟨⟨⟨hR.1.1, empty⟩, hR.2⟩, hR.1.2⟩
   | receive t =>
     let U : Local ep p := {L with time := t, inbox := []}
     have hU : HeadTrace ok U := ⟨h.1, h.2.1, fun e he => h.2.2 e

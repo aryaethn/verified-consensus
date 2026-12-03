@@ -512,7 +512,7 @@ theorem VotedAt.act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Duty)
     · exact ⟨h, by intro c hc a ha; obtain rfl := List.mem_singleton.mp hc; cases ha⟩
     · exact ⟨h, by intro c hc; cases hc⟩
   | release => exact emitted_from_queue h.release
-  | retry => exact ⟨h.retry _, fun _ hc => (List.not_mem_nil hc).elim⟩
+  | retry => exact emitted_from_queue (h.retry _)
   | attest =>
     unfold Family.act
     dsimp only
@@ -802,8 +802,7 @@ private theorem fresh_act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Du
         cases hca)
     · exact Fresh.append_noHead rfl rfl (fun _ ⟨_, hc, _⟩ => by cases hc)
   | release => exact (fresh_release L).trans (Fresh.flush _)
-  | retry =>
-    exact (fresh_retry _ h).trans (Fresh.append_noHead rfl rfl (fun _ ⟨_, hc, _⟩ => by cases hc))
+  | retry => exact (fresh_retry _ h).trans (Fresh.flush _)
   | attest =>
     generalize hX : Family.act L .attest = X
     unfold Family.act at hX
