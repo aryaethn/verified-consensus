@@ -695,6 +695,107 @@ theorem future_head_ignored_then_admitted :
     (Family.not_futureSlot_head _ rfl (by decide)) rfl rfl (dg oH)
   exact ⟨h.1, h.2.1⟩
 
+noncomputable def forwardedHead : Wire.Object pub2.n := .mk .none (.data .forwarded) [oH]
+
+set_option maxHeartbeats 600000 in
+/-- Obstruction to deriving `AdmissionSync` from Healthy; Agree itself is unaffected.
+Receiving the exact relay before the ballot's slot leaves the pool empty. In the ballot's slot
+the other reader admits the ballot and emits that same relay. A raw `Held` obligation for the
+relay can count the first receipt, even though no in-window receipt occurred at the first reader.
+This checks the local processing and log clauses, not a complete Healthy execution. -/
+theorem pre_delivered_wrapper_held_not_admitted :
+    let L : Loc := Family.init ep2 pub2 k0 (fun _ => false)
+    let early := Family.process L forwardedHead (dg forwardedHead)
+    let inSlot : Loc := {L with time := 4}
+    let later := Family.process inSlot oH (dg oH)
+    let log : CommLog V2 P2.Object :=
+      ⟨fun v m t => v = 1 ∧ m = forwardedHead ∧ t = 4,
+        fun v m t => v = 0 ∧ m = forwardedHead ∧ t = 0, fun _ _ => [], fun _ => False⟩
+    early.node.ac.heads = [] ∧ (vH, 4) ∈ later.node.ac.heads ∧
+      gossipCandidates P2 later 4 = [forwardedHead] ∧ log.Held base2.point 0 forwardedHead 4 := by
+  classical
+  dsimp only
+  let L : Loc := Family.init ep2 pub2 k0 (fun _ => false)
+  let W := Family.release L
+  have hfuture : Family.ingest L oH (dg forwardedHead) = L :=
+    Family.ingest_of_futureSlot _ _ (Or.inl ⟨vH,rfl,by decide⟩)
+  have hwrap (U : Loc) (hu : U.seen = []) :
+      Family.ingest U forwardedHead (dg forwardedHead) = {U with seen := [forwardedHead]} := by
+    have hf : ¬ Family.futureSlot U forwardedHead := by simp [Family.futureSlot,forwardedHead]
+    have hd : ¬ Family.missingDependency U forwardedHead := by simp [Family.missingDependency,forwardedHead]
+    unfold Family.ingest
+    rw [ite_eq_right (by simp [hu]),ite_eq_right hf,ite_eq_right hd]
+    simp only [forwardedHead, Model.Obj.msg, Model.Obj.auth, ↓reduceIte, hu]
+  have hW : W.pending.length = 0 := by rw [(release_eq L).2.2.1]; rfl
+  have hEarly : (Family.process L forwardedHead (dg forwardedHead)).node.ac.heads = [] := by
+    let f := fun (U : Loc) o => let V := Family.release (Family.ingest U o (dg forwardedHead))
+      Family.retry V.pending.length V
+    change (f (f L oH) forwardedHead).node.ac.heads = []
+    have hfirst : f L oH = W := by
+      simp only [f,hfuture,show Family.release L = W from rfl,hW,Family.retry.eq_1]
+    rw [hfirst]
+    have hsecond := hwrap W ((release_eq L).2.1.trans rfl)
+    let X : Loc := {W with seen := [forwardedHead]}
+    have hx : X.pending.length = 0 := hW
+    change (Family.retry (Family.release (Family.ingest W forwardedHead (dg forwardedHead))).pending.length
+      (Family.release (Family.ingest W forwardedHead (dg forwardedHead)))).node.ac.heads = []
+    rw [show Family.ingest W forwardedHead (dg forwardedHead) = X from hsecond,
+      (release_eq X).2.2.1,hx,Family.retry.eq_1,(release_eq X).1]
+    change W.node.ac.heads = []
+    rw [(release_eq L).1]
+    rfl
+  let T : Loc := {L with time := 4}
+  let I := Family.ingest T oH (dg oH)
+  have hI : I = Family.transition {T with seen := [oH], relay := [oH]}
+      (Node.onMessage T.key T.node T.time (.head vH)) := by
+    unfold I Family.ingest
+    rw [ite_eq_right (show oH ∉ T.seen from List.not_mem_nil),
+      ite_eq_right (Family.not_futureSlot_head T rfl (by decide)),
+      ite_eq_right (by simp [Family.missingDependency,oH])]
+    rw [show oH.msg = .data (.ac (.head vH)) from rfl]
+    dsimp only
+    rw [ite_eq_left (show Wire.authentic oH (.head vH) from rfl)]
+    rfl
+  have hT : Family.process T oH (dg oH) = Family.release I := by
+    change Family.retry (Family.release I).pending.length (Family.release I) = _
+    rw [(release_eq I).2.2.1,show I.pending.length = 0 from by rw [hI]; rfl,Family.retry.eq_1]
+  refine ⟨hEarly, ?_, ?_, ⟨0,by norm_num,Or.inr ⟨rfl,rfl,rfl⟩,?_⟩⟩
+  · rw [hT,(release_eq I).1,hI]
+    let A := AC.receive sp2 (eraseState T.node.ac) 4 (.head vH)
+    let Φ := eraseFrame (Node.frame T.node)
+    change (vH,4) ∈ (AC.tryHead sp2 (AC.optimistic sp2 A Φ 4) Φ 4 k0).1.heads
+    have hreceive : A.heads = [(vH,4)] := by
+      unfold A
+      simp only [AC.receive, Pool.receive]
+      rw [ite_eq_left ⟨trivial,by decide,by decide,List.not_mem_nil,by decide⟩]
+      rfl
+    have hopt : (AC.optimistic sp2 A Φ 4).heads = A.heads ∧
+        (AC.optimistic sp2 A Φ 4).mayHead = fun _ => false := by
+      simp only [AC.optimistic, AC.record]
+      split <;> (try split) <;> (try split) <;> exact ⟨rfl,rfl⟩
+    have htry : (AC.tryHead sp2 (AC.optimistic sp2 A Φ 4) Φ 4 k0).1.heads = A.heads := by
+      simp only [AC.tryHead]
+      split
+      · exact hopt.1
+      split
+      · exact hopt.1
+      · rw [ite_eq_left (by rw [hopt.2]; decide)]
+        exact hopt.1
+    rw [htry,hreceive]
+    exact List.mem_cons_self
+  · rw [hT]
+    have hrelay : (Family.release I).relay = [oH] := by
+      unfold Family.release
+      dsimp only
+      split <;> change I.relay = [oH] <;> rw [hI] <;> rfl
+    change List.map (fun mc : Family.Candidate pub2.n =>
+      (.mk .none mc.1 mc.2 : P2.Object))
+      (if (Family.release I).relay.isEmpty then [] else [(.data .forwarded,(Family.release I).relay)]) = _
+    rw [hrelay]
+    rfl
+  · intro u _ _ h
+    exact Bool.noConfusion h.2
+
 end Sample
 
 /-! ## Deferred items are retried alone
