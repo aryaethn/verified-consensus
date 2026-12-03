@@ -1,8 +1,11 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
+import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
@@ -71,6 +74,72 @@ theorem protected_line_step {P : Goldilocks.Params} {ACP : Type} {genesis : ACP}
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
   {r : (epbsSystem ep V).Run} {g : Time} {y : V} {i p : Nat}
+
+open FGProjection.RunCuts in
+/-- The report's strict height bound passes to an honest holder of its descendant.
+Only the report store needs an internal-call replay; the holder is at an engine cut. -/
+theorem height_lt_at_cut_of_report_anc (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {C P : Beacon (Fintype.card V)} {H : Nat}
+    (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i))
+    (reportReachable : (fgBeforeCall r y i p).Reachable
+      (epbsAC (Family.params (Reads.atCut r y i))).genesisPayload)
+    (reportTreeBound : (fgBeforeCall r y i p).tree ⊆ (Reads.atCut r y (i + 1)).node.fg.tree)
+    (hC : C ∈ (fgBeforeCall r y i p).tree) (hH : H < ((fgBeforeCall r y i p).σ C.root).h)
+    (hCP : Goldilocks.Anc (HonestBlocks r) C P)
+    {w : V} {k : Nat} {t : Time} (hk : k ≤ r.2.events.length) (ht : 0 ≤ t)
+    (hbefore : ∀ n < k, evtTime r n ≤ t) (hw : r.2.point.HonestAt w t)
+    (hP : P ∈ (Reads.atCut r w k).node.fg.tree) : H < ((Reads.atCut r w k).node.fg.σ P.root).h := by
+  have hrsub : (fgBeforeCall r y i p).tree ⊆ HonestBlocks r := by
+    intro B hB
+    have htime : 0 ≤ evtTime r i := by
+      simp only [evtTime, Model.Run.cutTime, List.getElem?_eq_getElem hi]
+      exact (hv.in_horizon _ (List.getElem_mem hi)).1
+    exact ⟨y, i + 1, evtTime r i, hi, htime, fun n hn =>
+      ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+        (n + 1) (i + 1) (by omega) hi, hy, reportTreeBound hB⟩
+  have hwsub : (Reads.atCut r w k).node.fg.tree ⊆ HonestBlocks r :=
+    fun B hB => ⟨w, k, t, hk, ht, hbefore, hw, hB⟩
+  have hcoh := held_coherent r hv hnc (S := HonestBlocks r)
+    (fun B ⟨x, j, _, _, _, _, _, hB⟩ => mem_heldBlocks.mpr ⟨x, j, hB⟩)
+  have hwreach : (Reads.atCut r w k).node.fg.Reachable
+      (epbsAC (Family.params (Reads.atCut r y i))).genesisPayload := by
+    have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨w⟩
+    have hs := congrArg Prod.fst (state_offs r.2 hn hk (r.2.ownKey w))
+    rw [show r.2.key (r.2.ownKey w) = w from r.2.key.apply_symm_apply w] at hs
+    have hr := fg_reachable r.2 hn (r.2.ownKey w) (offs r.2 hn k)
+    change ((runTrace r.2 hn).projFG.state (r.2.ownKey w) (offs r.2 hn k)).1.Reachable _ at hr
+    rw [hs] at hr
+    exact hr
+  exact (heldDescendantAboveReset_of_served_carrier reportReachable hwreach hcoh hrsub hwsub
+    .refl hCP hC hH hP).2.2.2
+
+/-- Separate replay of the report store and the actual report-to-signed-parent
+transfer from the height conclusion at every holder. -/
+theorem finalCrossedParent_of_transfer {g a z : Time}
+    (reportReachable : ∀ x j q, (fgBeforeCall r x j q).Reachable
+      (epbsAC (Family.params (Reads.atCut r x j))).genesisPayload)
+    (reportTreeBound : ∀ x j q,
+      (fgBeforeCall r x j q).tree ⊆ (Reads.atCut r x (j + 1)).node.fg.tree)
+    (reportParent : ∀ u x j q Φ E C h i B, HealthyRun r g → DrainedAt ep r g a u z →
+      r.2.point.HonestAt x (evtTime r j) → ReportEntry r x j q Φ E →
+      C ∈ Φ.tree → eraseBlock C = E → C ∈ (fgBeforeCall r x j q).tree →
+      slotStart r u ≤ evtTime r j → h < ((fgBeforeCall r x j q).σ C.root).h →
+      HonestProposal r i B → evtTime r j + r.1.ΔAC ≤ slotStart r B.slot →
+      slotStart r B.slot ≤ z →
+      ∃ P ∈ HonestBlocks r, B.parent = some P.root ∧ Goldilocks.Anc (HonestBlocks r) C P) :
+    FinalCrossedParent r g a z := by
+  apply (finalCrossedParent_iff r g a z).mpr
+  intro u x j q Φ E C h i B hrun hdr hx hreport hCΦ hE hC hu hh hB hdelay hz
+  obtain ⟨P, hP, hparent, hCP⟩ :=
+    reportParent u x j q Φ E C h i B hrun hdr hx hreport hCΦ hE hC hu hh hB hdelay hz
+  have hj : j < r.2.events.length := by
+    by_contra! hlen
+    obtain ⟨e, he, _⟩ := hreport
+    simp only [eventLog, List.getElem?_eq_none hlen] at he
+    cases he
+  exact ⟨P, hP, hparent, hCP, fun y k t hk ht hbefore hy hheld =>
+    height_lt_at_cut_of_report_anc hrun.1.1 hrun.1.2 hj hx (reportReachable x j q)
+      (reportTreeBound x j q) hC hh hCP hk ht hbefore hy hheld⟩
 
 /-- A line already below a held, viable descendant is either finalized or in
 the pre-call viable tree. Ancestry and viability here are store-local. -/
