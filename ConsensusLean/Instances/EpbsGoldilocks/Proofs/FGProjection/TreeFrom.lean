@@ -43,6 +43,14 @@ variable (hn hash) in
 def TreeFrom (L : Local ep p) : Prop :=
   (∀ B ∈ L.node.fg.tree, Prov hn hash ep L.seen B) ∧ ∀ e ∈ L.pending ++ L.inbox, DigestsOk hash e.2
 
+theorem Prov.cases {S : List (Object p.n)} {B : Beacon p.n} (h : Prov hn hash ep S B) :
+    B = (clock ep p hn).toParams.genesisBlock (epbsAC (clock ep p hn)).genesisPayload ∨
+      ∃ o ∈ S, ∃ i, o.msg = .item i ∧ o.auth = .signed B.proposer (.proposer B.slot) ∧
+        B = i.beacon ep.genesisRoot (hash i) B.proposer := h
+
+theorem TreeFrom.prov {L : Local ep p} (h : TreeFrom hn hash L) {B : Beacon p.n}
+    (hB : B ∈ L.node.fg.tree) : Prov hn hash ep L.seen B := h.1 B hB
+
 theorem TreeFrom.of {L L' : Local ep p} (h : TreeFrom hn hash L)
     (ht : L'.node.fg.tree ⊆ L.node.fg.tree) (hs : L.seen ⊆ L'.seen)
     (hq : ∀ e ∈ L'.pending ++ L'.inbox, e ∈ L.pending ++ L.inbox) : TreeFrom hn hash L' :=

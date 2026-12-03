@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Engine
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Apply
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.LocalRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Coherent
 
 public section
 
