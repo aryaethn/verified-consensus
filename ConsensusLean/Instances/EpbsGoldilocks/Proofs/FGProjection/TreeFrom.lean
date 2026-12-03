@@ -24,7 +24,8 @@ object signed by the block's proposer for its slot, at the item's hash. -/
 def Prov (ep : EpbsParams) (S : List (Object p.n)) (B : Beacon p.n) : Prop :=
   B = (clock ep p hn).toParams.genesisBlock (epbsAC (clock ep p hn)).genesisPayload ∨
     ∃ o ∈ S, ∃ i, o.msg = .item i ∧ o.auth = .signed B.proposer (.proposer B.slot) ∧
-      B = i.beacon ep.genesisRoot (hash i) B.proposer
+      B = i.beacon ep.genesisRoot (hash i) B.proposer ∧
+      ∀ a ∈ B.fgPayload, ∃ x ∈ o.parts, x.auth = .signed a.val .fg ∧ x.msg = .data (.fg a)
 
 variable {hn hash}
 
@@ -46,7 +47,18 @@ def TreeFrom (L : Local ep p) : Prop :=
 theorem Prov.cases {S : List (Object p.n)} {B : Beacon p.n} (h : Prov hn hash ep S B) :
     B = (clock ep p hn).toParams.genesisBlock (epbsAC (clock ep p hn)).genesisPayload ∨
       ∃ o ∈ S, ∃ i, o.msg = .item i ∧ o.auth = .signed B.proposer (.proposer B.slot) ∧
-        B = i.beacon ep.genesisRoot (hash i) B.proposer := h
+        B = i.beacon ep.genesisRoot (hash i) B.proposer := by
+  rcases h with h | ⟨o, ho, i, hm, ha, hb, _⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨o, ho, i, hm, ha, hb⟩
+
+/-- Each attestation in a held block is backed by a signed part of its admitted carrier. -/
+theorem Prov.attestation {S : List (Object p.n)} {B : Beacon p.n} (h : Prov hn hash ep S B)
+    {a : FG.Att p.n} (ha : a ∈ B.fgPayload) :
+    ∃ o ∈ S, ∃ x ∈ o.parts, x.auth = .signed a.val .fg ∧ x.msg = .data (.fg a) := by
+  rcases h with rfl | ⟨o, ho, _, _, _, _, h⟩
+  · cases ha
+  · exact ⟨o, ho, h a ha⟩
 
 theorem TreeFrom.prov {L : Local ep p} (h : TreeFrom hn hash L) {B : Beacon p.n}
     (hB : B ∈ L.node.fg.tree) : Prov hn hash ep L.seen B := h.1 B hB
@@ -133,9 +145,10 @@ theorem TreeFrom.ingest {L : Local ep p} (h : TreeFrom hn hash L) (o : Object p.
             exact List.mem_append_right _ List.mem_cons_self
           exact hds _ hmem
         have hprov : Prov hn hash ep (o :: L.seen) (i.beacon ep.genesisRoot dg k) := by
-          refine Or.inr ⟨o, List.mem_cons_self, i, hi, ?_, ?_⟩
+          refine Or.inr ⟨o, List.mem_cons_self, i, hi, ?_, ?_, ?_⟩
           · simpa only [Wire.Item.beacon, accepted.2.1] using ha
           · rw [hdg]; rfl
+          · exact fun a h => (accepted.2.2.2.2.1 a h).2
         have hW : ∀ U : Local ep p, U.node.fg.tree ⊆
             insert (i.beacon ep.genesisRoot dg k) L.node.fg.tree → U.seen = o :: L.seen →
             U.pending = L.pending → U.inbox = L.inbox → TreeFrom hn hash U := by

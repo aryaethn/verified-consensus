@@ -49,9 +49,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Econo
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Compose.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.ConfirmedFullAncestorsAvailable.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Adequate
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Final
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Laws
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Nested
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.NonFraming
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Apply
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.AttestOrder

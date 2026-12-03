@@ -7,6 +7,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.AttestO
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.ProposalReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.OwnFirst
+import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.TreeFrom
+import ConsensusLean.Lemmas.Model.View
 
 public section
 
@@ -18,7 +20,27 @@ the blocks the honest nodes hold: each field is proved directly from the L1 run,
 
 namespace Consensus.EpbsGoldilocks.FGProjection.RunCuts
 
-open Goldilocks Model Consensus.EpbsGoldilocks.Family
+open Goldilocks Model Consensus.EpbsGoldilocks.Family Calls
+
+/-- The signed backing of a held attestation is in the reader's view at that very cut. -/
+theorem attestation_in_view {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {E : Env V}
+    (rho : Model.Run (epbsFamily ep) E) (hn : 0 < (pubOf E).n) (v : V) (i : Nat)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ (rho.stateBefore i v).st.node.fg.tree)
+    {a : FG.Att (Fintype.card V)} (ha : a ∈ B.fgPayload) :
+    ∃ x ∈ rho.ViewIdx v i, rho.signerOf x = some (rho.key a.val) ∧ x.msg = .data (.fg a) := by
+  have hprov := (treeFrom_stateBefore rho (hn' := hn) i v).prov hB
+  obtain ⟨o, ho, x, hx, hs, hm⟩ := hprov.attestation ha
+  have H := allParts_iff.mp ((held_iff.mp (held_stateBefore rho i v)).1 o ho) x hx
+  have hm' : x ∈ rho.ViewIdx v i := by
+    apply (rho.mem_viewIdx_iff).mpr
+    rcases (src_iff rho).mp H with ⟨j, hj, O, t, he, hp⟩ | ⟨j, hj, t, he, hp⟩
+    · exact ⟨j, O, hj, Or.inr ⟨t, he⟩, hp⟩
+    · exact ⟨j, x, hj, Or.inl ⟨t, he, hp⟩, Obj.Contains.refl x⟩
+  refine ⟨x, hm', ?_, hm⟩
+  obtain ⟨auth, msg, carried⟩ := x
+  change auth = _ at hs
+  subst auth
+  rfl
 
 /-- **The FG projection of an ePBS run.** -/
 theorem fgLocalRun {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
