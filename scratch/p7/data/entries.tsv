@@ -1,0 +1,174 @@
+kind	declaration	module	lines	false_fields_used	in_rows	verdict	reason
+entry	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ACProjection.0.Consensus.Goldilocks.Compose.frame_flat	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ACProjection	41	cutLaw	1	kept	re-prove from cutLawFG (FG-only)
+entry	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ACProjection.0.Consensus.Goldilocks.Compose.callOK_from	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ACProjection	53	cutLaw,wire	1	false	payload validity via wire; no digest dg exists (root hashes paymentEvidence)
+entry	Consensus.Goldilocks.Compose.ac_projection	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ACProjection	74	cutLaw	1	false	the AC projection is no ACTrace: AC writes outside steps
+entry	Consensus.Goldilocks.Compose.event_order	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Order	10	block_unforgeable,msg_unforgeable,phase_order	0	false	phase_order and msg_unforgeable false (recordOwn, bids/envelopes/observations)
+entry	Consensus.Goldilocks.Compose.sync_projection	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.Projection	26	cutLaw	0	false	built on the AC projection
+entry	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.HeldRow.0.Consensus.Goldilocks.Compose.sign_at_public	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.HeldRow	11	tick_public	1	obligation	ePBS attest duty is guarded by IsPublic
+entry	Consensus.Goldilocks.Generic.sign_from_report_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	32	cutLaw	0	kept	re-prove from attest_source obligation
+entry	Consensus.Goldilocks.Growing.LocalRun.truncH	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	27	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1	kept	structural, re-prove field by field
+entry	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds.0.Consensus.Goldilocks.Generic.proposalHead_of_proposesAt	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds	53	cutLaw	1	obligation	propose duty: acProposal precedes the own block at the same time
+entry	Consensus.Goldilocks.Generic.SleepyLayer1.row_provenance	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyFG	66	cutLaw	1	false	uses the exact AC step on run states
+entry	Consensus.Goldilocks.Generic.SleepyLayer1.conditional_viability	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyFG	89	cutLaw	1	false	uses the exact AC step on run states
+entry	Consensus.Goldilocks.Growing.LocalRun.acRelayAt	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay	18	cutLaw	1	obligation	FG acceptance followed by the AC onBlock cut
+entry	Consensus.Goldilocks.Growing.LocalRun.acCatchAt	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay	16	cutLaw	1	obligation	FG acceptance followed by the AC onBlock cut
+entry	Consensus.Goldilocks.Growing.LocalRun.attest_some	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	5	cutLaw	1	restated (B,C)	post.ac = state.ac is false: side writes land in post
+entry	Consensus.Goldilocks.Growing.LocalRun.attest_none	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	4	cutLaw	1	restated (B,C)	post = state is false: side writes land in post
+entry	Consensus.Goldilocks.Healing.accept_of_proposesAt_from	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ConsumeBase	23	cutLaw	1	obligation	own block passes ingest guards and is accepted
+entry	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ConsumeCrossing.0.Consensus.Goldilocks.Healing.mem_atts_of_process	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ConsumeCrossing	10	cutLaw	1	kept	re-prove from cutLawFG
+entry	Consensus.Goldilocks.Healing.signAt_val	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ConsumeCrossing	7	cutLaw	1	kept	re-prove from cutLawFG
+entry	Consensus.Goldilocks.Healing.signAt_entry_from	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run	7	cutLaw	1	kept	re-prove from cutLawFG
+entry	Consensus.Goldilocks.Healing.fg_step	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run	20	cutLaw	1	kept	re-prove from cutLawFG
+entry	Consensus.Goldilocks.Healing.accept_mem_from	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run	6	cutLaw	1	kept	re-prove from cutLawFG
+entry	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run.0.Consensus.Goldilocks.Healing.tick_of_attest	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run	20	grouped	1	false	ePBS attest duty runs after receive and release, outside any Node.exec tick group
+entry	Consensus.Goldilocks.Healing.hj_mono	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.M1.FrameKey	40	cutLaw	1	kept	re-prove from cutLawFG
+entry	Consensus.Goldilocks.Healing.run_F_mono	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run	15	cutLaw	1	kept	re-prove from cutLawFG
+entry	Consensus.Goldilocks.Healing.tick_proposal_call	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run	22	cutLaw	1	false	needs the exact AC post of the tick cut (true on ePBS only as a further obligation; gates 0 lines)
+entry	Consensus.Goldilocks.Healing.proposal_rows_placed_from	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ProposalJustifies	60	cutLaw	1	obligation	needs FGLocalRun of the projection (F2, 5 fields open)
+entry	Consensus.Goldilocks.Healing.proposal_parent_held_from	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ProposalJustifiesSigned	21	cutLaw	1	obligation	ingest requires the parent block
+entry	Consensus.Goldilocks.Healing.record_step_from	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.RecordsCore	19	cutLaw	1	kept	re-prove from cutLawFG
+entry	Consensus.Goldilocks.Healing.signAt_wellFormed_from	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.RecordsCore	23	cutLaw	1	kept	re-prove from cutLawFG
+entry	Consensus.Goldilocks.Healing.toFG_attest	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Source	27	cutLaw	1	obligation	ePBS .attest duty logs acToFG then attest
+entry	Consensus.Goldilocks.Compose.projAC_state	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Components	34	cutLaw	1	false	AC writes at FG cuts are not AC-labelled
+entry	Consensus.Goldilocks.Compose.projFG_state	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Components	23	cutLaw	1	kept	re-prove from cutLawFG
+entry	Consensus.Goldilocks.Compose.fg_reachable	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Components	13	cutLaw	1	kept	re-prove from cutLawFG
+entry	_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.FGProjection.0.Consensus.Goldilocks.Compose.own_accept	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.FGProjection	47	block_unforgeable,cutLaw	1	false	own block is not inside a tick group (arrives through recordOwn/ingest)
+entry	Consensus.Goldilocks.Compose.fg_exec	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.FGProjection	25	cutLaw	1	kept	re-prove from cutLawFG (F2 proves the ePBS form)
+entry	Consensus.Goldilocks.Compose.fg_projection_from_viability	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.FGProjection	56	tick_public	1	obligation	FGLocalRun (F2, 5 fields open)
+entry	Consensus.Goldilocks.Compose.cutChain_run	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups	24	cutLaw	1	false	needs the exact AC post-state
+entry	_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.eventOK	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups	38	phase_order,tick_public	1	false	group machinery (phase_order, tick_public)
+entry	_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.gInv_nodeStep	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups	7	wire	1	false	group machinery (wire, exact cut law)
+entry	_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.gInv_step	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups	26	phase_order	1	false	group machinery
+entry	_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.gInv_exists	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups	26	grouped	1	false	group machinery (grouped)
+entry	Consensus.Goldilocks.Compose.call_in_group	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers	10	grouped	1	false	grouped
+entry	Consensus.Goldilocks.Compose.attest_source	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers	20	cutLaw	1	obligation	ePBS .attest duty logs acToFG then attest
+entry	Consensus.Goldilocks.Compose.blockCall_cases	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers	23	cutLaw	1	false	own block is neither a delivery group nor inside a tick group
+entry	Consensus.Goldilocks.Compose.before_tick	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers	15	phase_order	1	false as derived; true on ePBS	engine orders restarts<ticks<deliveries, so an obligation would hold; its dependents also need tick_of_attest
+entry	Consensus.Goldilocks.Compose.tree_mono	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees	12	cutLaw	1	kept	re-prove from cutLawFG
+entry	Consensus.Goldilocks.Compose.tree_cases	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees	42	cutLaw	1	kept	re-prove from cutLawFG
+entry	Consensus.Goldilocks.Compose.accept_facts	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees	18	cutLaw,wire	1	false	RootOk dg for accepted blocks: no digest function exists
+entry	Consensus.Goldilocks.Compose.honest_blocks_coherent	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees	20	cutLaw	1	obligation	ePBS-native coherence (F2 Coherent.lean)
+entry	Consensus.Goldilocks.Growing.LocalRun.const_iff	ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Const	50	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1	kept	structural
+entry	Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset	ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention	84	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1	kept	structural
+entry	Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local	ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Trees	25	cutLaw	1	obligation	ePBS-native coherence
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ACProjection.0.Consensus.Goldilocks.Compose.frameIn_state	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ACProjection	4	cutLaw	1		
+through	Consensus.Goldilocks.Compose.fg_projection_from	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FGProjection	5	block_unforgeable,cutLaw,grouped,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Compose.fg_projection	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FGProjection	3	block_unforgeable,cutLaw,grouped,phase_order,tick_public,wire	0		
+through	Consensus.Goldilocks.Compose.FrameGeometry.held_candidate_of_rows	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameCandidate	10	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.store_eq	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameGeometry	6	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.honest_held_anc	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameGeometry	8	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.honest_held_height	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameGeometry	10	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.held_entry_unique	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameGeometry	14	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.honest_held_chain	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameGeometry	10	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.honest_genesis_anc	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameGeometry	8	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.justified_genesis	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameGeometry	8	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.honest_source_entry	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameSourceGeometry	14	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.frame_crossing_source_of	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameSourceGeometry	16	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.justified_honest_source_of	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameSourceGeometry	23	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.justified_honest_source_before	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameSourceGeometry	8	cutLaw	0		
+through	Consensus.Goldilocks.Compose.FrameGeometry.frame_crossing_source_before	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameSourceGeometry	9	cutLaw	0		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability.0.Consensus.Goldilocks.Compose.FrameGeometry.below_entry	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability	15	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.J_compatible	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability	16	cutLaw	1		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability.0.Consensus.Goldilocks.Compose.FrameGeometry.floor_or_crossing_core	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability	23	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.floor_or_crossing_of	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability	12	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.J_viable_of_top	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability	11	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.held_viable_of_rows	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability	45	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.held_viable_of	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability	8	cutLaw	1		
+through	Consensus.Goldilocks.Compose.FrameGeometry.viable_of_frozen_witnesses	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameWitness	97	cutLaw	1		
+through	Consensus.Goldilocks.Compose.acTick_unique	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.TickOnce	13	grouped	0		
+through	Consensus.Goldilocks.Compose.frameOK_state	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Service.Record	7	cutLaw	1		
+through	Consensus.Goldilocks.Compose.held_row_sign_time_node	ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.HeldRow	31	grouped,tick_public	1		
+through	Consensus.Goldilocks.Generic.reset_or_noAdvance	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges	21	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.rise_reset_rounds_within_of	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges	83	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.rise_reset_rounds_at_of	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges	11	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	0		
+through	Consensus.Goldilocks.Generic.frameKey_lag_obs_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges	29	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.frameWindow_of_frameKey_eq_obs_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges	29	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges.0.Consensus.Goldilocks.Generic.voteLatency_truncH	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges	17	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.exists_reset_within	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges	133	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.held_att_signed_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	19	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.held_atts_safe_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	28	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.hmax_le_of_noAdvance_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	32	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.reset_of_height_advance_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	38	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.reset_of_high_source_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	64	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.voteLatency_zero_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	23	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.reset_of_high_report_within_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	24	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.reset_of_high_report_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	14	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	0		
+through	Consensus.Goldilocks.Generic.snapshotCall_of_awake_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	23	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.callLag_of_awake_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	19	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.σ_eq_honest_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	12	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.F_anc_of_hmax_le_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	17	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.held_of_relay_le_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	50	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.HZ_le_hmax_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	27	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.proposal_mem_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	15	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.round_cross_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	116	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.mem_of_honest_anc_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	11	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves.0.Consensus.Goldilocks.Generic.signed_fin_justified_at	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	30	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves.0.Consensus.Goldilocks.Generic.F_anc_of_hj_lt_at	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	13	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves.0.Consensus.Goldilocks.Generic.hj_ge_of_lock_at	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	36	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves.0.Consensus.Goldilocks.Generic.lock_root_eq_J_at	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	21	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves.0.Consensus.Goldilocks.Generic.lock_none_of_noAdvance_at	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	16	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves.0.Consensus.Goldilocks.Generic.lock_free_or_entry_of_frame_at	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	46	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves.0.Consensus.Goldilocks.Generic.client_progress_of_lock_at	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	39	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.row_or_high_of_attest_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	60	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.row_or_high_of_report_at_from	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves	42	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds.0.Consensus.Goldilocks.Generic.proposal_below_held_at	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds	17	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.report_kind_of_warm_at_of_healing	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds	33	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.reset_of_high_proposal_within_of_healing	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds	38	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.reset_of_high_proposal_at_of_healing	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds	12	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	0		
+through	Consensus.Goldilocks.Generic.round_of_warm_at_of_healing	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds	114	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyFG.0.Consensus.Goldilocks.Generic.SleepyLayer1.held_row_signed	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyFG	14	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Generic.SleepyLayer1.cache_provenance	ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyFG	35	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Compose.Growing.ac_projection	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.ACProjection	67	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.RunTrace.anc_upTo_of_right	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Ancestry	31	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Compose.Growing.fg_projection	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.FGProjection	12	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.finalized_mono_on_prefix	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay	8	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.finalized_mono	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay	5	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.acBlock_prev	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay	8	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.accept_next	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay	8	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.fgCatchAt	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Relay	10	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Compose.Growing.sync_projection	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Compose.Sync	25	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	0		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Network.Lift.0.Consensus.Goldilocks.Growing.LocalRun.acRelayBefore	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Network.Lift	20	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Network.PSync.0.Consensus.Goldilocks.Growing.LocalRun.ownBlockAt_accept	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Network.PSync	29	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.reachable_at	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	4	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.jmax_at	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	6	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.coherent	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	2	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.held_anc_at	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	10	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.tree_mono_at	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	4	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.signAt_entry	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	6	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.signed_before_attest	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	11	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.client_record_origin	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	13	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.hj_mono_at	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	4	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.signAt_wellFormed	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	4	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.held_att_signed	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	13	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.held_atts_safe_at	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	23	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.accept_of_proposesAt	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	12	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.proposal_parent_held	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	11	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.proposal_rows_placed	ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Run.LocalFacts	27	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ConsumeCrossing.0.Consensus.Goldilocks.Healing.atts_mono	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ConsumeCrossing	14	cutLaw	1		
+through	Consensus.Goldilocks.Healing.processed_att_retained	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ConsumeCrossing	5	cutLaw	1		
+through	Consensus.Goldilocks.Healing.hmax_mono	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run	14	cutLaw	1		
+through	Consensus.Goldilocks.Healing.store_anc_of_honest_anc_from	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run	16	cutLaw,grouped,wire	1		
+through	Consensus.Goldilocks.Healing.pool_processed	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run	22	cutLaw	1		
+through	Consensus.Goldilocks.Healing.signed_before_attest	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run	34	cutLaw,grouped,phase_order	1		
+through	Consensus.Goldilocks.Healing.proposal_call_tick	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Geo	11	grouped	1		
+through	Consensus.Goldilocks.Healing.ac_block_after	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run	14	grouped	1		
+through	Consensus.Goldilocks.Healing.fg_accept_before	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run	7	grouped	1		
+through	Consensus.Goldilocks.Healing.own_block_accepted	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Projection.Run	60	cutLaw,grouped,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Healing.client_record_origin_from	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Retention.RecordsCore	56	cutLaw	1		
+through	Consensus.Goldilocks.Healing.toFG_source_mem_from	ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Source	22	cutLaw,grouped,phase_order,tick_public,wire	0		
+through	_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.group_post	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups	18	cutLaw	1		
+through	Consensus.Goldilocks.Compose.group_step	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups	11	cutLaw,grouped,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Compose.group_states_reachable	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups	5	cutLaw,grouped,phase_order,tick_public,wire	0		
+through	Consensus.Goldilocks.Compose.accept_next	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers	9	grouped	1		
+through	Consensus.Goldilocks.Compose.acBlock_prev	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers	9	grouped	1		
+through	Consensus.Goldilocks.Compose.msgCall_group	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers	8	grouped	1		
+through	Consensus.Goldilocks.Compose.attestCall_tick	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers	7	grouped	1		
+through	Consensus.Goldilocks.Compose.fg_before_attest	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers	18	grouped,phase_order	1		
+through	Consensus.Goldilocks.Compose.group_not_restart	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers	13	grouped	1		
+through	Consensus.Goldilocks.Compose.restartCall_group	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Handlers	10	grouped	1		
+through	Consensus.Goldilocks.Compose.tree_subset_run	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees	5	cutLaw	1		
+through	_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees.0.Consensus.Goldilocks.Compose.tree_root_inj	ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees	19	cutLaw,grouped,wire	1		
+through	Consensus.Goldilocks.Compose.Growing.fg_projection_from_viability	ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.FGProjection	58	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	Consensus.Goldilocks.Growing.LocalRun.upTo	ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Retention	8	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	_private.ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Trees.0.Consensus.Goldilocks.Compose.Growing.held_block_cases	ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Trees	13	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		
+through	_private.ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Trees.0.Consensus.Goldilocks.Compose.Growing.held_root_inj	ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Trees	16	block_unforgeable,cutLaw,grouped,msg_unforgeable,phase_order,tick_public,wire	1		

@@ -1,0 +1,777 @@
+{
+"Consensus.Goldilocks.Growing.LocalRun.proposal_parent_held": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.proposal_parent_held_from"
+],
+"Consensus.Goldilocks.Compose.frameOK_state": [
+"Consensus.Goldilocks.Compose.fg_reachable"
+],
+"Consensus.Goldilocks.Compose.acTick_unique": [
+"Consensus.Goldilocks.Compose.call_in_group"
+],
+"Consensus.Goldilocks.Generic.SleepyLayer1.cache_provenance": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.honest_held_height": [
+"Consensus.Goldilocks.Compose.fg_reachable"
+],
+"Consensus.Goldilocks.Compose.held_row_sign_time_node": [
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.HeldRow.0.Consensus.Goldilocks.Compose.sign_at_public"
+],
+"Consensus.Goldilocks.Compose.accept_next": [
+"Consensus.Goldilocks.Compose.call_in_group"
+],
+"_private.ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Trees.0.Consensus.Goldilocks.Compose.Growing.held_block_cases": [
+"Consensus.Goldilocks.Compose.accept_facts",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Generic.proposal_mem_at_from": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.accept_of_proposesAt_from"
+],
+"Consensus.Goldilocks.Growing.LocalRun.jmax_at": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Healing.processed_att_retained": [
+"Consensus.Goldilocks.Healing.fg_step",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ConsumeCrossing.0.Consensus.Goldilocks.Healing.mem_atts_of_process"
+],
+"Consensus.Goldilocks.Generic.callLag_of_awake_at_from": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Generic.reset_of_high_report_within_from": [
+"Consensus.Goldilocks.Compose.before_tick",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.attest_none",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.fg_step",
+"Consensus.Goldilocks.Healing.record_step_from",
+"Consensus.Goldilocks.Healing.signAt_entry_from",
+"Consensus.Goldilocks.Healing.signAt_wellFormed_from",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run.0.Consensus.Goldilocks.Healing.tick_of_attest"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.SleepyFG.0.Consensus.Goldilocks.Generic.SleepyLayer1.held_row_signed": [
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.justified_honest_source_before": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.projFG_state"
+],
+"Consensus.Goldilocks.Generic.voteLatency_zero_from": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.toFG_attest"
+],
+"Consensus.Goldilocks.Healing.ac_block_after": [
+"Consensus.Goldilocks.Compose.call_in_group"
+],
+"Consensus.Goldilocks.Generic.report_kind_of_warm_at_of_healing": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.accept_of_proposesAt_from"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.held_viable_of": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.projFG_state"
+],
+"Consensus.Goldilocks.Growing.LocalRun.signed_before_attest": [
+"Consensus.Goldilocks.Compose.before_tick",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.fg_step",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run.0.Consensus.Goldilocks.Healing.tick_of_attest"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.held_viable_of_rows": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.projFG_state"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.ConsumeCrossing.0.Consensus.Goldilocks.Healing.atts_mono": [
+"Consensus.Goldilocks.Healing.fg_step"
+],
+"Consensus.Goldilocks.Growing.LocalRun.held_att_signed": [
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Growing.LocalRun.coherent": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local"
+],
+"Consensus.Goldilocks.Growing.LocalRun.fgCatchAt": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.run_F_mono"
+],
+"Consensus.Goldilocks.Growing.LocalRun.acBlock_prev": [
+"Consensus.Goldilocks.Compose.call_in_group",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Compose.attestCall_tick": [
+"Consensus.Goldilocks.Compose.call_in_group"
+],
+"Consensus.Goldilocks.Compose.restartCall_group": [
+"Consensus.Goldilocks.Compose.call_in_group"
+],
+"Consensus.Goldilocks.Growing.LocalRun.reachable_at": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Growing.LocalRun.accept_of_proposesAt": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.accept_of_proposesAt_from"
+],
+"Consensus.Goldilocks.Compose.group_not_restart": [
+"Consensus.Goldilocks.Compose.call_in_group"
+],
+"Consensus.Goldilocks.Healing.client_record_origin_from": [
+"Consensus.Goldilocks.Healing.record_step_from"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves.0.Consensus.Goldilocks.Generic.signed_fin_justified_at": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Generic.row_or_high_of_attest_at_from": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Compose.tree_mono",
+"Consensus.Goldilocks.Growing.LocalRun.attest_none",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.hj_mono",
+"Consensus.Goldilocks.Healing.record_step_from",
+"Consensus.Goldilocks.Healing.signAt_wellFormed_from"
+],
+"Consensus.Goldilocks.Compose.fg_before_attest": [
+"Consensus.Goldilocks.Compose.before_tick",
+"Consensus.Goldilocks.Compose.call_in_group"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.floor_or_crossing_of": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.projFG_state"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Network.Lift.0.Consensus.Goldilocks.Growing.LocalRun.acRelayBefore": [
+"Consensus.Goldilocks.Growing.LocalRun.acRelayAt"
+],
+"Consensus.Goldilocks.RunTrace.anc_upTo_of_right": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.honest_source_entry": [
+"Consensus.Goldilocks.Compose.fg_reachable"
+],
+"Consensus.Goldilocks.Compose.Growing.fg_projection": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_projection_from_viability",
+"Consensus.Goldilocks.Compose.projFG_state",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Healing.signed_before_attest": [
+"Consensus.Goldilocks.Compose.before_tick",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Healing.fg_step",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run.0.Consensus.Goldilocks.Healing.tick_of_attest"
+],
+"Consensus.Goldilocks.Compose.Growing.fg_projection_from_viability": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_projection_from_viability",
+"Consensus.Goldilocks.Compose.projFG_state",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Growing.LocalRun.proposal_rows_placed": [
+"Consensus.Goldilocks.Compose.projFG_state",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.proposal_rows_placed_from"
+],
+"Consensus.Goldilocks.Generic.frameWindow_of_frameKey_eq_obs_from": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Healing.proposal_call_tick": [
+"Consensus.Goldilocks.Compose.call_in_group"
+],
+"Consensus.Goldilocks.Generic.mem_of_honest_anc_at_from": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.store_eq": [
+"Consensus.Goldilocks.Compose.projFG_state"
+],
+"Consensus.Goldilocks.Generic.held_att_signed_at_from": [
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Generic.rise_reset_rounds_at_of": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.before_tick",
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Compose.projFG_state",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Compose.tree_mono",
+"Consensus.Goldilocks.Growing.LocalRun.attest_none",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.accept_of_proposesAt_from",
+"Consensus.Goldilocks.Healing.fg_step",
+"Consensus.Goldilocks.Healing.hj_mono",
+"Consensus.Goldilocks.Healing.proposal_parent_held_from",
+"Consensus.Goldilocks.Healing.proposal_rows_placed_from",
+"Consensus.Goldilocks.Healing.record_step_from",
+"Consensus.Goldilocks.Healing.signAt_entry_from",
+"Consensus.Goldilocks.Healing.signAt_wellFormed_from",
+"Consensus.Goldilocks.Healing.toFG_attest",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds.0.Consensus.Goldilocks.Generic.proposalHead_of_proposesAt",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run.0.Consensus.Goldilocks.Healing.tick_of_attest"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.held_candidate_of_rows": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.projFG_state"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.honest_held_chain": [
+"Consensus.Goldilocks.Compose.fg_reachable"
+],
+"_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.group_post": [
+"Consensus.Goldilocks.Compose.cutChain_run"
+],
+"Consensus.Goldilocks.Compose.group_states_reachable": [
+"Consensus.Goldilocks.Compose.cutChain_run",
+"_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.gInv_exists",
+"_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.gInv_nodeStep"
+],
+"Consensus.Goldilocks.Growing.LocalRun.finalized_mono_on_prefix": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.run_F_mono"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Growing.Obligations.Network.PSync.0.Consensus.Goldilocks.Growing.LocalRun.ownBlockAt_accept": [
+"Consensus.Goldilocks.Compose.blockCall_cases",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.gInv_exists",
+"_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.gInv_nodeStep"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.viable_of_frozen_witnesses": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.projFG_state"
+],
+"Consensus.Goldilocks.Generic.round_cross_at_from": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Compose.projFG_state",
+"Consensus.Goldilocks.Compose.tree_mono",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.accept_of_proposesAt_from",
+"Consensus.Goldilocks.Healing.proposal_parent_held_from",
+"Consensus.Goldilocks.Healing.proposal_rows_placed_from"
+],
+"Consensus.Goldilocks.Healing.fg_accept_before": [
+"Consensus.Goldilocks.Compose.call_in_group"
+],
+"Consensus.Goldilocks.Generic.row_or_high_of_report_at_from": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Compose.tree_mono",
+"Consensus.Goldilocks.Growing.LocalRun.attest_none",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.hj_mono",
+"Consensus.Goldilocks.Healing.record_step_from",
+"Consensus.Goldilocks.Healing.signAt_wellFormed_from",
+"Consensus.Goldilocks.Healing.toFG_attest"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability.0.Consensus.Goldilocks.Compose.FrameGeometry.floor_or_crossing_core": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.projFG_state"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.justified_honest_source_of": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.projFG_state"
+],
+"Consensus.Goldilocks.Compose.acBlock_prev": [
+"Consensus.Goldilocks.Compose.call_in_group"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.held_entry_unique": [
+"Consensus.Goldilocks.Compose.fg_reachable"
+],
+"Consensus.Goldilocks.Generic.\u03c3_eq_honest_at_from": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Growing.LocalRun.finalized_mono": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.run_F_mono"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.justified_genesis": [
+"Consensus.Goldilocks.Compose.fg_reachable"
+],
+"Consensus.Goldilocks.Growing.LocalRun.tree_mono_at": [
+"Consensus.Goldilocks.Compose.tree_mono",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Growing.LocalRun.held_anc_at": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Generic.frameKey_lag_obs_from": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Compose.tree_mono",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.accept_mem_from",
+"Consensus.Goldilocks.Healing.fg_step"
+],
+"Consensus.Goldilocks.Generic.F_anc_of_hmax_le_at_from": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.frame_crossing_source_before": [
+"Consensus.Goldilocks.Compose.fg_reachable"
+],
+"Consensus.Goldilocks.Generic.reset_of_height_advance_at_from": [
+"Consensus.Goldilocks.Compose.before_tick",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.fg_step",
+"Consensus.Goldilocks.Healing.signAt_entry_from",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run.0.Consensus.Goldilocks.Healing.tick_of_attest"
+],
+"Consensus.Goldilocks.Generic.snapshotCall_of_awake_at_from": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Healing.hmax_mono": [
+"Consensus.Goldilocks.Healing.fg_step"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves.0.Consensus.Goldilocks.Generic.lock_free_or_entry_of_frame_at": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Compose.tree_mono",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.hj_mono",
+"Consensus.Goldilocks.Healing.record_step_from"
+],
+"Consensus.Goldilocks.Generic.hmax_le_of_noAdvance_at_from": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Growing.LocalRun.client_record_origin": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.record_step_from"
+],
+"Consensus.Goldilocks.Generic.held_of_relay_le_at_from": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Compose.tree_mono",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.accept_mem_from",
+"Consensus.Goldilocks.Healing.fg_step"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves.0.Consensus.Goldilocks.Generic.client_progress_of_lock_at": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Growing.LocalRun.attest_none",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.record_step_from"
+],
+"Consensus.Goldilocks.Generic.reset_of_high_source_at_from": [
+"Consensus.Goldilocks.Compose.before_tick",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.attest_none",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.fg_step",
+"Consensus.Goldilocks.Healing.record_step_from",
+"Consensus.Goldilocks.Healing.signAt_entry_from",
+"Consensus.Goldilocks.Healing.signAt_wellFormed_from",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run.0.Consensus.Goldilocks.Healing.tick_of_attest"
+],
+"Consensus.Goldilocks.Healing.toFG_source_mem_from": [
+"Consensus.Goldilocks.Compose.call_in_group",
+"Consensus.Goldilocks.Compose.cutChain_run",
+"_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.gInv_exists",
+"_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.gInv_nodeStep"
+],
+"Consensus.Goldilocks.Growing.LocalRun.upTo": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves.0.Consensus.Goldilocks.Generic.lock_root_eq_J_at": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Compose.tree_mono",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.record_step_from"
+],
+"Consensus.Goldilocks.Generic.held_atts_safe_at_from": [
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.frame_crossing_source_of": [
+"Consensus.Goldilocks.Compose.fg_reachable"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.J_compatible": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.projFG_state"
+],
+"Consensus.Goldilocks.Generic.round_of_warm_at_of_healing": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Compose.projFG_state",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Compose.tree_mono",
+"Consensus.Goldilocks.Growing.LocalRun.attest_none",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.accept_of_proposesAt_from",
+"Consensus.Goldilocks.Healing.hj_mono",
+"Consensus.Goldilocks.Healing.proposal_parent_held_from",
+"Consensus.Goldilocks.Healing.proposal_rows_placed_from",
+"Consensus.Goldilocks.Healing.record_step_from",
+"Consensus.Goldilocks.Healing.signAt_wellFormed_from",
+"Consensus.Goldilocks.Healing.toFG_attest",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds.0.Consensus.Goldilocks.Generic.proposalHead_of_proposesAt"
+],
+"Consensus.Goldilocks.Generic.reset_of_high_proposal_at_of_healing": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.before_tick",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.attest_none",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.accept_of_proposesAt_from",
+"Consensus.Goldilocks.Healing.fg_step",
+"Consensus.Goldilocks.Healing.record_step_from",
+"Consensus.Goldilocks.Healing.signAt_entry_from",
+"Consensus.Goldilocks.Healing.signAt_wellFormed_from",
+"Consensus.Goldilocks.Healing.toFG_attest",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run.0.Consensus.Goldilocks.Healing.tick_of_attest"
+],
+"Consensus.Goldilocks.Generic.rise_reset_rounds_within_of": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.before_tick",
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Compose.projFG_state",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Compose.tree_mono",
+"Consensus.Goldilocks.Growing.LocalRun.attest_none",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.accept_of_proposesAt_from",
+"Consensus.Goldilocks.Healing.fg_step",
+"Consensus.Goldilocks.Healing.hj_mono",
+"Consensus.Goldilocks.Healing.proposal_parent_held_from",
+"Consensus.Goldilocks.Healing.proposal_rows_placed_from",
+"Consensus.Goldilocks.Healing.record_step_from",
+"Consensus.Goldilocks.Healing.signAt_entry_from",
+"Consensus.Goldilocks.Healing.signAt_wellFormed_from",
+"Consensus.Goldilocks.Healing.toFG_attest",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds.0.Consensus.Goldilocks.Generic.proposalHead_of_proposesAt",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run.0.Consensus.Goldilocks.Healing.tick_of_attest"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.honest_held_anc": [
+"Consensus.Goldilocks.Compose.projFG_state"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds.0.Consensus.Goldilocks.Generic.proposal_below_held_at": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.accept_of_proposesAt_from"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.honest_genesis_anc": [
+"Consensus.Goldilocks.Compose.fg_reachable"
+],
+"Consensus.Goldilocks.Healing.pool_processed": [
+"Consensus.Goldilocks.Healing.fg_step"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves.0.Consensus.Goldilocks.Generic.F_anc_of_hj_lt_at": [
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Generic.exists_reset_within": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.before_tick",
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Compose.projFG_state",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Compose.tree_mono",
+"Consensus.Goldilocks.Growing.LocalRun.attest_none",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.accept_mem_from",
+"Consensus.Goldilocks.Healing.accept_of_proposesAt_from",
+"Consensus.Goldilocks.Healing.fg_step",
+"Consensus.Goldilocks.Healing.hj_mono",
+"Consensus.Goldilocks.Healing.proposal_parent_held_from",
+"Consensus.Goldilocks.Healing.proposal_rows_placed_from",
+"Consensus.Goldilocks.Healing.record_step_from",
+"Consensus.Goldilocks.Healing.signAt_entry_from",
+"Consensus.Goldilocks.Healing.signAt_wellFormed_from",
+"Consensus.Goldilocks.Healing.toFG_attest",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingRounds.0.Consensus.Goldilocks.Generic.proposalHead_of_proposesAt",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run.0.Consensus.Goldilocks.Healing.tick_of_attest"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.FrameViability.0.Consensus.Goldilocks.Compose.FrameGeometry.below_entry": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.projFG_state"
+],
+"Consensus.Goldilocks.Compose.fg_projection_from": [
+"Consensus.Goldilocks.Compose.fg_projection_from_viability"
+],
+"Consensus.Goldilocks.Growing.LocalRun.signAt_entry": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.signAt_entry_from"
+],
+"_private.ConsensusLean.ProtocolBlocks.Lemmas.Growing.Compose.Trees.0.Consensus.Goldilocks.Compose.Growing.held_root_inj": [
+"Consensus.Goldilocks.Compose.accept_facts",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Compose.msgCall_group": [
+"Consensus.Goldilocks.Compose.call_in_group"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves.0.Consensus.Goldilocks.Generic.lock_none_of_noAdvance_at": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.record_step_from",
+"Consensus.Goldilocks.Healing.signAt_wellFormed_from"
+],
+"Consensus.Goldilocks.Healing.own_block_accepted": [
+"Consensus.Goldilocks.Compose.tree_cases",
+"_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.gInv_exists",
+"_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.gInv_nodeStep"
+],
+"Consensus.Goldilocks.Compose.FrameGeometry.J_viable_of_top": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.projFG_state"
+],
+"Consensus.Goldilocks.Generic.reset_of_high_proposal_within_of_healing": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.before_tick",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.attest_none",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.accept_of_proposesAt_from",
+"Consensus.Goldilocks.Healing.fg_step",
+"Consensus.Goldilocks.Healing.record_step_from",
+"Consensus.Goldilocks.Healing.signAt_entry_from",
+"Consensus.Goldilocks.Healing.signAt_wellFormed_from",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run.0.Consensus.Goldilocks.Healing.tick_of_attest"
+],
+"Consensus.Goldilocks.Generic.reset_of_high_report_at_from": [
+"Consensus.Goldilocks.Compose.before_tick",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.attest_none",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.fg_step",
+"Consensus.Goldilocks.Healing.record_step_from",
+"Consensus.Goldilocks.Healing.signAt_entry_from",
+"Consensus.Goldilocks.Healing.signAt_wellFormed_from",
+"Consensus.Goldilocks.Healing.toFG_attest",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run.0.Consensus.Goldilocks.Healing.tick_of_attest"
+],
+"_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Trees.0.Consensus.Goldilocks.Compose.tree_root_inj": [
+"Consensus.Goldilocks.Compose.accept_facts",
+"Consensus.Goldilocks.Compose.tree_cases"
+],
+"Consensus.Goldilocks.Growing.LocalRun.signAt_wellFormed": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.signAt_wellFormed_from"
+],
+"Consensus.Goldilocks.Healing.store_anc_of_honest_anc_from": [
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent"
+],
+"Consensus.Goldilocks.Compose.group_step": [
+"_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.gInv_exists",
+"_private.ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups.0.Consensus.Goldilocks.Compose.gInv_nodeStep"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingLeaves.0.Consensus.Goldilocks.Generic.hj_ge_of_lock_at": [
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.attest_some",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.hj_mono",
+"Consensus.Goldilocks.Healing.record_step_from"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.ACProjection.0.Consensus.Goldilocks.Compose.frameIn_state": [
+"Consensus.Goldilocks.Compose.fg_reachable"
+],
+"Consensus.Goldilocks.Growing.LocalRun.accept_next": [
+"Consensus.Goldilocks.Compose.call_in_group",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Generic.HealingEdges.0.Consensus.Goldilocks.Generic.voteLatency_truncH": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.honest_blocks_coherent",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Growing.LocalRun.hj_mono_at": [
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.hj_mono"
+],
+"Consensus.Goldilocks.Compose.Growing.ac_projection": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.ac_projection",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Compose.Growing.sync_projection": [
+"Consensus.Goldilocks.Compose.projAC_state",
+"Consensus.Goldilocks.Growing.LocalRun.acRelayAt",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Compose.fg_projection": [
+"Consensus.Goldilocks.Compose.fg_projection_from_viability"
+],
+"Consensus.Goldilocks.Generic.reset_or_noAdvance": [
+"Consensus.Goldilocks.Compose.before_tick",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.fg_step",
+"Consensus.Goldilocks.Healing.signAt_entry_from",
+"_private.ConsensusLean.Instances.Goldilocks.Lemmas.Healing.Cut.Run.0.Consensus.Goldilocks.Healing.tick_of_attest"
+],
+"Consensus.Goldilocks.Growing.LocalRun.held_atts_safe_at": [
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset"
+],
+"Consensus.Goldilocks.Compose.tree_subset_run": [
+"Consensus.Goldilocks.Compose.tree_cases"
+],
+"Consensus.Goldilocks.Generic.HZ_le_hmax_at_from": [
+"Consensus.Goldilocks.Compose.Growing.honest_blocks_coherent_local",
+"Consensus.Goldilocks.Compose.fg_exec",
+"Consensus.Goldilocks.Compose.fg_reachable",
+"Consensus.Goldilocks.Compose.tree_cases",
+"Consensus.Goldilocks.Compose.tree_mono",
+"Consensus.Goldilocks.Growing.LocalRun.const_iff",
+"Consensus.Goldilocks.Growing.LocalRun.upTo_of_subset",
+"Consensus.Goldilocks.Healing.accept_mem_from",
+"Consensus.Goldilocks.Healing.fg_step"
+]
+}
