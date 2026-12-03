@@ -708,6 +708,7 @@ prefixes = ["ConsensusLean.ProtocolBlocks.Lemmas.FGStore.CutBase",
             "ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety",
             "ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Service",
             "ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits",
+            "ConsensusLean.ProtocolBlocks.Lemmas.FGStore.ViableEntry",
             "ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window"]
 sorry = false
 allow = ["Core", "Init", "Instances.Goldilocks.Milestones.Spec.Common",
@@ -1412,7 +1413,13 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "Consens
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service"]
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Beacon", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Recovered", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk"]
 sorry = true
 allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
          "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
@@ -1423,6 +1430,26 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
          "Instances.EpbsGoldilocks.Milestones.Statements", "ProtocolBlocks.Lemmas.AC",
          "ProtocolBlocks.Lemmas.Model.InjectGST"]
 about = "ePBS proof support: counts, merged split, status selection, available prefix, settlement, adequacy"
+
+# The ePBS lemmas that also read the shared FG store and growing FG lemmas (the FG viability of a
+# proposal line in the voter's walk domain). Kept apart so the other ePBS layers need not allow the FG layers.
+[[layer]]
+name = "Instances.EpbsGoldilocks.Lemmas.FG"
+prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain"]
+sorry = true
+allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "Instances.Goldilocks.Milestones.Spec.AC", "Instances.Goldilocks.Milestones.Spec.Common",
+         "Instances.Goldilocks.Milestones.Spec.Frame", "Instances.Goldilocks.Milestones.Spec.Trace",
+         "Statements", "Lemmas", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
+         "Instances.EpbsGoldilocks.Milestones.Statements", "ProtocolBlocks.Lemmas.AC",
+         "ProtocolBlocks.Lemmas.Model.InjectGST", "Instances.EpbsGoldilocks.Lemmas",
+         "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.FGChain", "ProtocolBlocks.Lemmas.FGStore",
+         "ProtocolBlocks.Lemmas.Growing", "Instances.Goldilocks.Milestones.Spec.FG",
+         "Instances.Goldilocks.Milestones.Spec.FGStore", "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
+         "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore"]
+about = "ePBS FG viability of a proposal line in the voter's walk domain"
 
 # The adequacy service and head lemmas (Adequate.Retained, Adequate.Head): the ePBS lemmas and their closure;
 # `may_import_all` for Retained's one `import all` of BuilderRelease (reviewed, single file).
@@ -1670,6 +1697,7 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
          "ProtocolBlocks.Proofs.ComposeAnyAC", "Instances.Goldilocks.Milestones.Statements.FGStore",
          "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun", "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Lemmas.GrowingCompose", "Instances.EpbsGoldilocks.Lemmas.Adequate",
+         "Instances.EpbsGoldilocks.Lemmas.FG",
          "Instances.EpbsGoldilocks.Proofs.Correct"]
 may_import_roots = true
 may_import_all = true
@@ -1707,7 +1735,7 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
          "Instances.Goldilocks.Proofs.Growing.SleepyGrowth",
          "Instances.Goldilocks.Proofs.Growing.OptimisticInclusion", "Examples", "Solution",
          "Instances.Goldilocks.Milestones.Spec.WriteModes",
-         "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Lemmas.Generic",
+         "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Lemmas.Generic", "Instances.EpbsGoldilocks.Lemmas.FG",
          "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
          "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas",
          "Instances.EpbsGoldilocks.Proofs.Compose",
