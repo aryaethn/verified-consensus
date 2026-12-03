@@ -12,6 +12,77 @@ namespace Consensus.EpbsGoldilocks
 
 open Goldilocks
 
+/-- The proposal return and the direct acceptance of its signed release, with the
+same FG store at both cuts and the store write replayed at the acceptance. -/
+def SignedProposalCut {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) (i : Nat) (B : Beacon (Fintype.card V)) : Prop :=
+  let y := r.2.key B.proposer
+  let sp := Family.params (Reads.atCut r y i)
+  ∃ q p, q < p ∧ ∃ e e' : LogEntry sp,
+    (eventLog r y i)[q]? = some e ∧ (eventLog r y i)[p]? = some e' ∧
+    ∃ ℓ, e.cut = .ac ℓ ∧ e.origin = .duty (.propose B.slot) ∧ ℓ.call = .proposal ∧
+    ∃ d h, ((epbsAC sp).proposal e.acPre ℓ.frame (evtTime r i)).2 = some (d, h) ∧
+    ∃ o ∈ r.2.releasesAt i, SignedProposal ep r o B ∧
+      e'.origin = .own (some (.propose B.slot)) o true ∧ e'.cut = .fg (.block B true) ∧
+    ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ B.parent = some D.root ∧
+      let proposalStore := fgBeforeCall r y i q
+      let pre := fgBeforeCall r y i p
+      proposalStore = pre ∧ ℓ.frame = proposalStore.toFrame ∧ D ∈ pre.tree ∧
+      B.fgView.atts = pre.proposalAttestations D ∧
+      pre.onBlock B = some (fgBeforeCall r y i (p+1))
+
+open Classical Family Wire in
+/-- The first log entry of direct own admission is the accepted FG block, before the
+paired AC block call and any retry. The proposal receipt does not change the FG store. -/
+theorem recordOwnLog_accepted_item {ep : EpbsParams} {p : Model.Public}
+    (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat))
+    (it : Item p.n) (k : Fin p.n) (s digest : Nat)
+    (hm : o.msg = .item it) (hk : o.auth = .signed k (.proposer s))
+    (hd : ds.lookup it = some digest)
+    (hseen : o ∉ L.seen) (hfuture : ¬ futureSlot L o)
+    (hready : ¬ missingDependency (noteProposals L [o] ds) o)
+    (hs : it.slot = s) (hbid : it.header.bid.slot = s)
+    (hparent : ∃ P, L.node.fg.blocks (parentRoot ep.genesisRoot it.parent) = some P ∧
+      (it.header.parentPayload = none ∨ it.header.parentPayload = some P.acPayload.bid.digest))
+    (hatts : ∀ a ∈ it.atts, a.WellFormed ∧ ∃ x ∈ o.parts,
+      x.auth = .signed a.val .fg ∧ x.msg = .data (.fg a))
+    (hbuilder : it.header.bid.builder = k ∨ Family.backed o.parts (.bid it.header.bid))
+    (htime : it.slot ≤ (params L).toParams.slotOf L.time)
+    (hnew : (L.node.fg.blocks (it.beacon ep.genesisRoot digest k).root).isNone)
+    (haccept : (L.node.fg.onBlock (it.beacon ep.genesisRoot digest k)).isSome) :
+    ∃ e, (CallLog.recordOwnLog L o ds (some (.propose s))).2[0]? = some e ∧
+      e.origin = .own (some (.propose s)) o true ∧
+      e.cut = .fg (.block (it.beacon ep.genesisRoot digest k) true) := by
+  classical
+  obtain ⟨post, hpost⟩ := Option.isSome_iff_exists.mp haccept
+  have ht : ¬ (params L).toParams.slotOf L.time < (it.beacon ep.genesisRoot digest k).slot :=
+    Nat.not_lt.mpr htime
+  have hfuture' : ¬ futureSlot (noteProposals L [o] ds) o := hfuture
+  have hseen' : o ∉ (noteProposals L [o] ds).seen := hseen
+  have hg : (L.node.fg.blocks (it.beacon ep.genesisRoot digest k).root).isNone ∧
+      it.slot = s ∧ it.header.bid.slot = s ∧
+      (∃ P, L.node.fg.blocks (parentRoot ep.genesisRoot it.parent) = some P ∧
+        (it.header.parentPayload = none ∨ it.header.parentPayload = some P.acPayload.bid.digest)) ∧
+      (∀ a ∈ it.atts, a.WellFormed ∧ ∃ x ∈ o.parts,
+        x.auth = .signed a.val .fg ∧ x.msg = .data (.fg a)) ∧
+      (it.header.bid.builder = k ∨ Family.backed o.parts (.bid it.header.bid)) :=
+    ⟨hnew, hs, hbid, hparent, hatts, hbuilder⟩
+  have hfirst : ∃ rest e, (CallLog.ingestLog (noteProposals L [o] ds) o ds
+      (.own (some (.propose s)) o true)).2 = e :: rest ∧
+      e.origin = .own (some (.propose s)) o true ∧
+      e.cut = .fg (.block (it.beacon ep.genesisRoot digest k) true) := by
+    unfold CallLog.ingestLog
+    rw [ite_eq_right hseen', ite_eq_right hfuture', ite_eq_right hready]
+    simp only [hm, hk, hd]
+    erw [ite_eq_left hg]
+    simp only [apply_ite Prod.snd, Goldilocks.Node.onBlock]
+    erw [ite_eq_right ht, hpost]
+    simp only [CallLog.entries, List.map_cons, List.map_nil, ite_self]
+    exact ⟨_, _, rfl, rfl, rfl⟩
+  obtain ⟨rest, e, he, ho, hc⟩ := hfirst
+  refine ⟨e, ?_, ho, hc⟩
+  simp only [CallLog.recordOwnLog, hm, he, List.cons_append, List.getElem?_cons_zero]
+
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
   {r : (epbsSystem ep V).Run} {y : V} {i p : Nat}
   {e : LogEntry (Family.params (Reads.atCut r y i))} {B : Beacon (Fintype.card V)}
