@@ -13,7 +13,8 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 The AC and FG calls of the repaired prefix of the G1/G3 persistence trace, node by node, on posited
 frames (as in `G4bRejection`). Validators `0, 1, 2` are honest, `3` is faulty; one C1 seat per
 slot (`committeeSize = 1`), `k = c = 2`. Roots: genesis `G` 0, `Y1` 21 (slot 3), `X0` 5 (slot 5),
-`X1` 11 (slot 9). The slot-1 seat is the faulty `3` and casts nothing. FG chain states and
+`X1` 11 (slot 9); `Y1` and `X1` carry the four height-1 targets of `FGWithhold` (`h1Atts`,
+`h1Atts_eq`). The slot-1 seat is the faulty `3` and casts nothing. FG chain states and
 records are decided (`FGWithhold`, `sign_*`); the AC functions are noncomputable (classical choice,
 sets of blocks), so their results are proved by rewriting.
 
@@ -50,14 +51,27 @@ def hdr (s : Nat) (k : Fin sp.n) : Header sp.n := ⟨none, ⟨s, k, 0, 0⟩, ⟨
 
 def G : Beacon sp.n := ⟨0, none, 0, key sp 0, 0, [], hdr sp 0 (key sp 0)⟩
 
-/-- The faulty slot-3 block, binding genesis EMPTY. -/
-def Y1 : Beacon sp.n := ⟨21, some 0, 3, key sp 3, 0, [], hdr sp 3 (key sp 3)⟩
+/-- The height-1 target on genesis of key `i`: `FGWithhold.a1 i` when `sp.n = 4`. -/
+def a1 (i : Nat) : FG.Att sp.n := ⟨key sp i, 1, 0, false, none⟩
+
+/-- The four height-1 targets carried by `Y1` and `X1`, as in `FGWithhold.σY1` and `σX1`. -/
+def h1Atts : List (FG.Att sp.n) := [a1 sp 0, a1 sp 1, a1 sp 2, a1 sp 3]
+
+/-- The faulty slot-3 block, binding genesis EMPTY and carrying the height-1 quorum. -/
+def Y1 : Beacon sp.n := ⟨21, some 0, 3, key sp 3, 0, h1Atts sp, hdr sp 3 (key sp 3)⟩
 
 /-- The faulty slot-5 block, binding genesis EMPTY, with no FG attestations. -/
 def X0 : Beacon sp.n := ⟨5, some 0, 5, key sp 3, 0, [], hdr sp 5 (key sp 3)⟩
 
-/-- The honest slot-9 block on `X0`. -/
-def X1 : Beacon sp.n := ⟨11, some 5, 9, key sp 1, 0, [], hdr sp 9 (key sp 1)⟩
+/-- The honest slot-9 block on `X0`, carrying the height-1 quorum. -/
+def X1 : Beacon sp.n := ⟨11, some 5, 9, key sp 1, 0, h1Atts sp, hdr sp 9 (key sp 1)⟩
+
+/-- With four validators the carried attestations are exactly those of `FGWithhold`. -/
+theorem h1Atts_eq (h : sp.n = 4) :
+    (h1Atts sp).map (fun a => (a.val.val, a.h, a.T, a.timeout, a.fin)) =
+      [FGWithhold.a1 0, FGWithhold.a1 1, FGWithhold.a1 2, FGWithhold.a1 3].map
+        (fun a => (a.val.val, a.h, a.T, a.timeout, a.fin)) := by
+  simp [h1Atts, a1, key, FGWithhold.a1, h]
 
 def gE : Node := ⟨0, .empty⟩
 def gP : Node := ⟨0, .pending⟩
