@@ -147,6 +147,59 @@ theorem injected_released_head (base : Run (epbsFamily ep) E) (g : Time) (i : Na
   injected_released_root base g (fun x => x.msg = .data (.ac (.head a)))
     (fun _ h => by cases h) i ho hd hm
 
+private theorem injected_root_of_disclosure (base : Run (epbsFamily ep) E) (g : Time)
+    (hv : (base.injectGST g envelopeObservations).ExecutionValid)
+    (p : Wire.Object (Fintype.card V) → Prop) (hexcl : ∀ b, ¬p (observationObject b))
+    {v : V} {t : Time} {o d : Wire.Object (Fintype.card V)}
+    (h : let r := base.injectGST g envelopeObservations; r.releases v o t ∨ r.receives v o t)
+    (hd : Obj.Contains o d) (hm : p d) :
+    let r := base.injectGST g envelopeObservations
+    ∃ w u, u ≤ t ∧ r.releases w d u := by
+  let r := base.injectGST g envelopeObservations
+  have root {v' : V} {u : Time} {i : Nat} (hs : r.SendsAt v' i u)
+      (ho : o ∈ r.releasesAt i) (hut : u ≤ t) : ∃ w u, u ≤ t ∧ r.releases w d u := by
+    obtain ⟨j, hji, hj⟩ := injected_released_root base g p hexcl i ho hd hm
+    change d ∈ r.releasesAt j at hj
+    obtain ⟨ei, hei, _, htime⟩ := hs.exists_event
+    cases hje : r.events[j]? with
+    | none =>
+      simp only [Run.releasesAt, hje] at hj
+      exact (List.not_mem_nil hj).elim
+    | some ej =>
+      have hsend : r.SendsAt ej.node j ej.time := by
+        cases ej with
+        | tick => exact Or.inl hje
+        | deliver => exact Or.inr ⟨_, hje⟩
+        | restart =>
+          simp only [Run.releasesAt, hje] at hj
+          exact (List.not_mem_nil hj).elim
+      have hle : ej.time ≤ u := by
+        rcases hji.lt_or_eq with hl | rfl
+        · exact (r.time_le_of_lt hv.sorted hl hei hje).trans_eq htime
+        · exact le_of_eq ((Option.some.inj (hje.symm.trans hei)) ▸ htime)
+      exact ⟨ej.node, ej.time, hle.trans hut, j, hsend, hj⟩
+  rcases h with ⟨i, hs, ho⟩ | ⟨i, hi⟩
+  · exact root hs ho le_rfl
+  · obtain ⟨_, j, _, w, x, u, hu, hs, hx, hd'⟩ :=
+      base.injectGST_sourceAt g envelopeObservations hi
+    rcases hd' with rfl | hd'
+    · exact root hs hx hu
+    · obtain ⟨_, _, rfl⟩ := mem_envelopeObservations hd'
+      rcases hd.cases with rfl | ⟨_, hn, _⟩
+      · exact (hexcl _ hm).elim
+      · exact (List.not_mem_nil hn).elim
+
+/-- A disclosed HEAD in this schedule has a root release no later than its disclosure. -/
+theorem injected_head_release_of_disclosure (base : Run (epbsFamily ep) E) (g : Time)
+    (hv : (base.injectGST g envelopeObservations).ExecutionValid)
+    {v : V} {t : Time} {o d : Wire.Object (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (h : let r := base.injectGST g envelopeObservations; r.releases v o t ∨ r.receives v o t)
+    (hd : Obj.Contains o d) (hm : d.msg = .data (.ac (.head a))) :
+    let r := base.injectGST g envelopeObservations
+    ∃ w u, u ≤ t ∧ r.releases w d u :=
+  injected_root_of_disclosure base g hv (fun x => x.msg = .data (.ac (.head a)))
+    (fun _ h => by cases h) h hd hm
+
 /-- Carried envelopes get an observation at the carrier's delivery time, even if the
 envelope and carrier were both released during the same tick. -/
 theorem receives_observation_of_contains (base : Run (epbsFamily ep) E) (g : Time)
@@ -193,40 +246,9 @@ theorem injected_available_of_disclosure (base : Run (epbsFamily ep) E) (g : Tim
     (h : let r := base.injectGST g envelopeObservations; r.releases v o t ∨ r.receives v o t)
     (hd : Obj.Contains o d) (hm : d.msg = .data (.ac (.envelope P))) :
     ReleasedPayload ⟨E, base.injectGST g envelopeObservations⟩ (envelopePayload P) t := by
-  let r := base.injectGST g envelopeObservations
-  have root {v' : V} {u : Time} {i : Nat} (hs : r.SendsAt v' i u)
-      (ho : o ∈ r.releasesAt i) (hut : u ≤ t) :
-      ReleasedPayload ⟨E, r⟩ (envelopePayload P) t := by
-    obtain ⟨j, hji, hj⟩ := injected_released_envelope base g i ho hd hm
-    change d ∈ r.releasesAt j at hj
-    obtain ⟨ei, hei, _, htime⟩ := hs.exists_event
-    cases hje : r.events[j]? with
-    | none =>
-      simp only [Run.releasesAt, hje] at hj
-      exact (List.not_mem_nil hj).elim
-    | some ej =>
-      have hsend : r.SendsAt ej.node j ej.time := by
-        cases ej with
-        | tick => exact Or.inl hje
-        | deliver => exact Or.inr ⟨_, hje⟩
-        | restart =>
-          simp only [Run.releasesAt, hje] at hj
-          exact (List.not_mem_nil hj).elim
-      have hle : ej.time ≤ u := by
-        rcases hji.lt_or_eq with hl | rfl
-        · exact (r.time_le_of_lt hv.sorted hl hei hje).trans_eq htime
-        · exact le_of_eq ((Option.some.inj (hje.symm.trans hei)) ▸ htime)
-      exact ReleasedPayload.intro_release ⟨j, hsend, hj⟩ hm rfl (hle.trans hut)
-  rcases h with ⟨i, hs, ho⟩ | ⟨i, hi⟩
-  · exact root hs ho le_rfl
-  · obtain ⟨_, j, _, w, x, u, hu, hs, hx, hd'⟩ :=
-      base.injectGST_sourceAt g envelopeObservations hi
-    rcases hd' with rfl | hd'
-    · exact root hs hx hu
-    · obtain ⟨_, _, rfl⟩ := mem_envelopeObservations hd'
-      rcases hd.cases with rfl | ⟨_, hn, _⟩
-      · cases hm
-      · exact (List.not_mem_nil hn).elim
+  obtain ⟨w, u, hu, hr⟩ := injected_root_of_disclosure base g hv
+    (fun x => x.msg = .data (.ac (.envelope P))) (fun _ h => by cases h) h hd hm
+  exact ReleasedPayload.intro_release hr hm rfl hu
 
 /-- Observations inherited by release or delivery trace to an earlier envelope release. -/
 theorem injected_observation_sources (base : Run (epbsFamily ep) E) (g : Time)
