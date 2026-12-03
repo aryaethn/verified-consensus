@@ -1,5 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -34,6 +37,73 @@ theorem unlock_count_lt_of_holders {sp : Goldilocks.AC.ACParams} {Φ : Frame sp.
     obtain ⟨hw, hwi⟩ := Finset.mem_filter.mp hw
     exact hne (held_unique i hpart hn v hv w hw hvi hwi)
   · exact (support_compatible i hpart hn v hv hvi).elim hleft hright
+
+open Classical in
+/-- Resolved, non-equivocating holders make the protected node eligible. Any
+eligible result must share at least one supporting holder, hence is comparable. -/
+theorem regular_result_above_of_holders {n : Nat} {Φ : Frame n} {D : Declaration n Node}
+    {s : Nat} {a : Node} {H O : Finset (Fin n)}
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree)
+    (ha : Confirmation.Candidate Φ s a) (hcover : D.participants ⊆ H ∪ O)
+    (hcount : O.card < H.card)
+    (hVotes : ∀ i ∈ H, ∃ v ∈ D.held, v.signer = i ∧ v ∈ D.support ∧ Extends Φ a v.target ∧
+      ∀ w ∈ D.held, w.signer = i → w = v) :
+    ∃ x, Confirmation.getConfirmation Φ s D = some x ∧ Extends Φ a x ∧
+      ∃ v ∈ D.held, v.signer ∈ H ∧ v ∈ D.support ∧ Extends Φ x v.target := by
+  have hpart := (Finset.card_le_card hcover).trans (Finset.card_union_le H O)
+  let positive := fun (x : Node) (i : Fin n) =>
+    let own := D.held.filter fun v => v.signer = i
+    if 1 < own.card then false = true else ∃ v ∈ own, v ∈ D.support ∧ Extends Φ x v.target
+  have hs (x : Node) : D.score (Extends Φ x) = (D.participants.filter (positive x)).card := by
+    unfold Declaration.score
+    congr 1
+    ext i
+    simp only [Finset.mem_filter, positive]
+  have own (i) (hi : i ∈ H) : ∃ v ∈ D.held, v.signer = i ∧ v ∈ D.support ∧
+      Extends Φ a v.target ∧ D.held.filter (fun w => w.signer = i) = {v} := by
+    obtain ⟨v, hv, hvi, hvs, hva, hu⟩ := hVotes i hi
+    refine ⟨v, hv, hvi, hvs, hva, ?_⟩
+    ext w
+    simp only [Finset.mem_filter, Finset.mem_singleton]
+    exact ⟨fun h => hu w h.1 h.2, fun h => h ▸ ⟨hv, hvi⟩⟩
+  have hp (x i v) (hv : D.held.filter (fun w => w.signer = i) = {v}) :
+      positive x i ↔ v ∈ D.support ∧ Extends Φ x v.target := by
+    simp only [positive, hv, Finset.card_singleton, lt_irrefl, ite_false,
+      Finset.mem_singleton, exists_eq_left]
+  have hH : H ⊆ D.participants.filter (positive a) := by
+    intro i hi
+    obtain ⟨v, hv, hvi, hvs, hva, hown⟩ := own i hi
+    exact Finset.mem_filter.mpr ⟨Finset.mem_image.mpr ⟨v, hv, hvi⟩, (hp a i v hown).mpr ⟨hvs, hva⟩⟩
+  have hscore := Finset.card_le_card hH
+  let eligible := fun x => Confirmation.Candidate Φ s x ∧ D.participants.card < 2 * D.score (Extends Φ x)
+  have hae : eligible a := ⟨ha, by
+    rw [hs]
+    omega⟩
+  obtain ⟨x, hx⟩ := Confirmation.deepest_exists hTree hae (fun _ hz => by
+    obtain ⟨B, hB, _, hroot, _⟩ := hz.1
+    exact ⟨B, hB, hroot⟩)
+  have hxe := (Confirmation.deepest_spec hx).1
+  by_cases hinter : ((D.participants.filter (positive x)) ∩ H).Nonempty
+  · obtain ⟨i, hi⟩ := hinter
+    obtain ⟨hi, hiH⟩ := Finset.mem_inter.mp hi
+    obtain ⟨v, hv, hvi, hvs, hva, hown⟩ := own i hiH
+    have hvx := ((hp x i v hown).mp (Finset.mem_filter.mp hi).2).2
+    exact ⟨x, hx, Confirmation.extends_deepest hTree hRoot hx hae (extends_total hRoot hva hvx),
+      v, hv, hvi ▸ hiH, hvs, hvx⟩
+  · have hd : Disjoint H (D.participants.filter (positive x)) := Finset.disjoint_left.mpr
+      fun i hiH hi => hinter ⟨i, Finset.mem_inter.mpr ⟨hi, hiH⟩⟩
+    have hsub : D.participants.filter (positive x) ⊆ O := by
+      intro i hi
+      rcases Finset.mem_union.mp (hcover (Finset.mem_filter.mp hi).1) with hiH | hiO
+      · exact (Finset.disjoint_left.mp hd hiH hi).elim
+      · exact hiO
+    have hle := Finset.card_le_card hsub
+    have hsum := Finset.card_le_card (Finset.union_subset
+      (hH.trans (Finset.filter_subset _ _)) (Finset.filter_subset (positive x) D.participants))
+    rw [Finset.card_union_of_disjoint hd] at hsum
+    have hmaj := hxe.2
+    rw [hs] at hmaj
+    omega
 
 /-- A regular update arms a slow lock above `a` when its result and the preceding
 saved confirmations extend `a`. Only `a` must pass the veto: the regular result
@@ -71,6 +141,27 @@ theorem regular_arms_slow_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     _ ++ ((Confirmation.deepest Φ slow).map _).toList ++ live sp A Φ t
   rw [hy]
   exact List.mem_append_left _ (List.mem_append_right _ (List.mem_singleton_self _))
+
+open Classical in
+/-- The saved row belongs to the tally, not to the confirmation record: a veto
+does not erase it, and an update for a different label cannot overwrite it. -/
+theorem regular_saved {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} (s : Nat) :
+    (regular sp A Φ t s).saved = Function.update A.saved (s : Int)
+      (Confirmation.getConfirmation Φ s
+        { A.headView Φ s ⊤ with support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support }) := by
+  unfold regular
+  dsimp only
+  split
+  · rename_i h
+    rw [h]
+  · rename_i x h
+    rw [h]
+    dsimp only
+    split
+    · rfl
+    · unfold record
+      split <;> rfl
 
 open Classical in
 /-- A joined regular tick keeps the locks and saved rows of the regular update.
@@ -122,6 +213,21 @@ theorem unlock_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     change {l with target := (Confirmation.deepest Φ allowed).getD ⟨Φ.F.root, .pending⟩} = _
     rw [hy, Option.getD_some]
   · exact ⟨l.target, hap, List.mem_map.mpr ⟨l, hl, ite_eq_right hbatch⟩⟩
+
+/-- A stored, unexpired lock above a protected node carries that node through the
+output walk, provided the node is still in the live domain and the confirmation
+record also covers it. There is no need to identify the deepest live lock. -/
+theorem refinedTip_extends_of_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {a : Node} {l : Lock}
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (hChain : LockChain Φ A) (hF : Φ.F ∈ Φ.tree) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
+    (hRecord : Extends Φ a A.latestConfirmed) (hDomain : domain sp A Φ Φ.tree a)
+    (hl : l ∈ A.locks) (hExpiry : sp.slot t ≤ l.expiry) (hal : Extends Φ a l.target) :
+    Extends Φ a (refinedTip sp A Φ t) := by
+  have hr := root_of_extends (root_of_extends ⟨Φ.F, hF, rfl⟩ hFa) hal
+  obtain ⟨m, hm, _, _, _, ham⟩ := exists_live hTree hRoot hl hExpiry hr hDomain hal
+  exact extends_refinedTip_of_record_and_anchor hTree hRoot hF hFa hRecord
+    (ham.trans (live_le_anchor hTree hRoot (live_comparable_of_chain hRoot hChain) hm))
 
 end Consensus.EpbsGoldilocks.AC
 
