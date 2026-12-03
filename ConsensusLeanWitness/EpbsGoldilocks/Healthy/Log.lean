@@ -391,6 +391,63 @@ theorem ingestLog_kit {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) 
       (hA.onBlock hS hσ), CallLog.ingestLog_state, hstate]
     rfl
 
+/-! ## Process -/
+
+/-- The projected log of the part fold of `process` on symbolic states. -/
+noncomputable def foldNL (own : Bool) : Sym × List (Family.ReleaseCheck N) → List Obj → List PE
+  | _, [] => []
+  | p, x :: xs => ingestNL own p.1 x ++
+      foldNL own (releaseS (ingestN p.1 x), releaseChecksS (ingestN p.1 x) ++ p.2) xs
+
+/-- One part of the replay's `process` fold. -/
+noncomputable def partLog (ds : List (Wire.Item N × Nat)) (orig : Origin N) (u : Loc) (x : Obj) :
+    Loc × List (LogEntry spH) :=
+  let a := CallLog.ingestLog u x ds orig
+  let v := Family.release a.1
+  let b := CallLog.retryLog v.pending.length v
+  (b.1, a.2 ++ b.2)
+
+theorem processLog_eq (L : Loc) (o : Obj) (ds : List (Wire.Item N × Nat)) (orig : Origin N) :
+    CallLog.processLog L o ds orig =
+      CallLog.foldLog (partLog ds orig) (Family.noteProposals L o.parts ds) o.parts.reverse := rfl
+
+theorem partLog_kit {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {x : Obj}
+    (hi : IngestOk S x) (ds : List (Wire.Item N × Nat)) (hd : DigestsOk ds x) (orig : Origin N) :
+    partLog ds orig (S.loc rc) x = ((releaseS (ingestN S x)).loc
+      (releaseChecksS (ingestN S x) ++ rc), (CallLog.ingestLog (S.loc rc) x ds orig).2) := by
+  unfold partLog
+  dsimp only
+  rw [CallLog.ingestLog_state, ingest_eq hS rc hi ds hd, release_eq (hS.ingestN x), loc_pending]
+  simp only [List.length_nil, CallLog.retryLog, List.append_nil]
+
+theorem foldLog_kit (ds : List (Wire.Item N × Nat)) (orig : Origin N) : ∀ (xs : List Obj)
+    (S : Sym) (rc : List (Family.ReleaseCheck N)) (acc : List (LogEntry spH)), S.Ok →
+    FoldOk S xs → (∀ x ∈ xs, DigestsOk ds x) →
+    (xs.foldl (fun (r : Loc × List (LogEntry spH)) x =>
+      let u := partLog ds orig r.1 x; (u.1, r.2 ++ u.2)) (S.loc rc, acc)).2.map proj =
+      acc.map proj ++ foldNL (ownProp orig) (S, rc) xs := by
+  intro xs
+  induction xs with
+  | nil => intro S rc acc _ _ _; simp only [List.foldl_nil, foldNL, List.append_nil]
+  | cons x xs ih =>
+    intro S rc acc hS hx hd
+    rw [List.foldl_cons]
+    dsimp only
+    rw [partLog_kit hS rc hx.1 ds (hd x List.mem_cons_self) orig]
+    dsimp only
+    rw [ih _ _ _ (hS.ingestN x).release hx.2 (fun y hy => hd y (List.mem_cons_of_mem _ hy)),
+      List.map_append, ingestLog_kit hS rc hx.1 ds (hd x List.mem_cons_self) orig, foldNL,
+      List.append_assoc]
+
+/-- The projected replay log of `process` is the kit's. -/
+theorem processLog_kit {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) (o : PH.Object)
+    (h : FoldOk (noteProposalsS S o.parts) o.parts.reverse) (orig : Origin N) :
+    (CallLog.processLog (S.loc rc) o (digests (P := PH) hashH o) orig).2.map proj =
+      foldNL (ownProp orig) (noteProposalsS S o.parts, rc) o.parts.reverse := by
+  erw [processLog_eq, noteProposals_eq S rc o.parts _ (fun _ => digestsOk_of_mem)]
+  exact (foldLog_kit _ orig _ (noteProposalsS S o.parts) rc [] hS h
+    (fun _ hx => digestsOk_of_mem (List.mem_reverse.1 hx))).trans (List.nil_append _)
+
 end Consensus.EpbsGoldilocks.Healthy
 
 end
