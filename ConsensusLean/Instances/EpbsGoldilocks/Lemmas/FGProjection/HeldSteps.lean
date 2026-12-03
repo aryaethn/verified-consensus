@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Blocked
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Blocked
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Held
 public import ConsensusLean.Lemmas.Model.Candidates
 

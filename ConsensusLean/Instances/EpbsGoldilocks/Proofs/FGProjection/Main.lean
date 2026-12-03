@@ -1,13 +1,13 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Engine
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Apply
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Coherent
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Unforgeable
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Engine
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Apply
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Coherent
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Unforgeable
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.AttestOrder
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.ProposalReady
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.ProposalReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.OwnFirst
-import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.TreeFrom
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.TreeFrom
 import ConsensusLean.Lemmas.Model.View
 
 public section

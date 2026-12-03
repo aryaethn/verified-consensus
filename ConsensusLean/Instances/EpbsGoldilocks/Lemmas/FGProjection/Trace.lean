@@ -1,7 +1,7 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Engine
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Engine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Apply
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Apply
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Projection
 import ConsensusLean.Lemmas.Model.Objects
 
