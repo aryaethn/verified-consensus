@@ -2,9 +2,12 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
 
@@ -15,6 +18,279 @@ public section
 namespace Consensus.EpbsGoldilocks
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+
+section FullParents
+
+open Goldilocks Model in
+private def HeldFullParents {p : Public} (L : Family.Local ep p) : Prop :=
+  ∀ r C, L.node.fg.blocks r = some C → ∀ u, C.parent = some u →
+    ∃ B, L.node.fg.blocks u = some B ∧
+      (C.acPayload.parentPayload = some B.acPayload.bid.digest →
+        ∃ e, L.node.ac.holds e ∧ e.Binds B id)
+
+open Goldilocks Model
+
+variable {p : Public}
+
+private theorem HeldFullParents.keep {L U : Family.Local ep p} (h : HeldFullParents L)
+    (hb : U.node.fg.blocks = L.node.fg.blocks)
+    (he : L.node.ac.envelopes ⊆ U.node.ac.envelopes) : HeldFullParents U := by
+  intro r C hc u hp
+  obtain ⟨B, hB, hf⟩ := h r C (hb ▸ hc) u hp
+  refine ⟨B, hb ▸ hB, fun hd => ?_⟩
+  obtain ⟨e, ⟨t, ht⟩, hbind⟩ := hf hd
+  exact ⟨e, ⟨t, he ht⟩, hbind⟩
+
+private theorem onBlock_store (L : Family.Local ep p) (B : Beacon p.n) :
+    let f := (Node.onBlock L.key L.node L.time B).1.fg.blocks
+    f = L.node.fg.blocks ∨ f = Function.update L.node.fg.blocks B.root (some B) := by
+  dsimp only
+  unfold Node.onBlock
+  split
+  · exact Or.inl rfl
+  split
+  · exact Or.inl rfl
+  · rename_i fg hfg
+    exact Or.inr (store_onBlock_blocks hfg).2
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem HeldFullParents.ingest {L : Family.Local ep p} (h : HeldFullParents L)
+    (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat)) :
+    HeldFullParents (Family.ingest L o ds) := by
+  classical
+  have obs (U : Family.Local ep p) (m : Message p.n) :
+      U.node.ac.envelopes ⊆ (Node.onMessage U.key U.node U.time m).1.ac.envelopes := by
+    rw [onMessage_envelopes]
+    cases m <;> simp only [AC.receive] <;> (try split) <;>
+      first | exact List.Subset.refl _ | exact List.subset_cons_self _ _
+  unfold Family.ingest
+  dsimp only
+  split
+  · exact h
+  split
+  · exact h
+  split
+  · split <;> exact h
+  rename_i hdep
+  split
+  next m _ =>
+    split
+    · exact h.keep rfl (obs _ m)
+    · exact h
+  next a _ =>
+    split
+    · have eq : (Store.onAttestation L.node.fg a).blocks = L.node.fg.blocks := by
+        unfold Store.onAttestation
+        split <;> rfl
+      exact h.keep eq (List.Subset.refl _)
+    · exact h
+  next => exact h
+  next item hitem =>
+    split
+    next k slot digest _ _ =>
+      split
+      next hadm =>
+        let B := item.beacon ep.genesisRoot digest k
+        let held := item.header.heads.held.filter fun v => v.slot + 1 = slot
+        let decl := Function.update L.node.ac.declarations B.root
+          ⟨held, item.header.heads.support ∩ held⟩
+        let U : Family.Local ep p := {L with
+          seen := o :: L.seen
+          relay := if o.auth = .none then L.relay else o :: L.relay
+          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        let W := Family.transition U (Node.onBlock U.key U.node U.time B)
+        have hr : W.node.ac.envelopes = L.node.ac.envelopes := by
+          change (Node.onBlock U.key U.node U.time B).1.ac.envelopes = U.node.ac.envelopes
+          unfold Node.onBlock
+          split
+          · rfl
+          split
+          · rfl
+          · change (AC.tryHead (Family.params U) (AC.optimistic (Family.params U) _ _ U.time)
+                _ U.time U.key).1.envelopes = _
+            rw [tryHead_envelopes, optimistic_envelopes]
+            split <;> rfl
+        have hW : W.node.fg.blocks = L.node.fg.blocks ∨
+            W.node.fg.blocks = Function.update L.node.fg.blocks B.root (some B) := onBlock_store U B
+        have build (Y : Family.Local ep p) (hy : Y.node.fg.blocks = W.node.fg.blocks)
+            (he : L.node.ac.envelopes ⊆ Y.node.ac.envelopes) : HeldFullParents Y := by
+          rcases hW with hb | hb
+          · exact h.keep (hy.trans hb) he
+          have hn : L.node.fg.blocks B.root = none := Option.isNone_iff_eq_none.mp hadm.1
+          have old {a : Nat} {C} (hc : L.node.fg.blocks a = some C) :
+              Y.node.fg.blocks a = some C := by
+            have ha : a ≠ B.root := by rintro rfl; rw [hn] at hc; cases hc
+            rw [hy, hb, Function.update_of_ne ha, hc]
+          intro r C hc u hp
+          by_cases hroot : r = B.root
+          · subst r
+            rw [hy, hb, Function.update_self] at hc
+            cases hc
+            have hu : u = Wire.parentRoot ep.genesisRoot item.parent := Option.some.inj hp.symm
+            subst u
+            obtain ⟨P, hP, _⟩ := hadm.2.2.2.1
+            refine ⟨P, old hP, fun hd => ?_⟩
+            have hready : ReadyPayload P L.node.ac.holds L.node.ac.sampled id := by
+              by_contra hn'
+              apply hdep
+              exact ⟨item, hitem, by rw [hP]; exact ⟨hd, hn'⟩⟩
+            obtain ⟨e, ⟨t, ht⟩, hbind, _⟩ := hready
+            exact ⟨e, ⟨t, he ht⟩, hbind⟩
+          · rw [hy, hb, Function.update_of_ne hroot] at hc
+            obtain ⟨P, hP, hf⟩ := h r C hc u hp
+            refine ⟨P, old hP, fun hd => ?_⟩
+            obtain ⟨e, ⟨t, ht⟩, hbind⟩ := hf hd
+            exact ⟨e, ⟨t, he ht⟩, hbind⟩
+        by_cases he : W.node.fg.blocks B.root = some B
+        · erw [ite_eq_left he]
+          exact build _ rfl (fun _ hx => hr.symm ▸ hx)
+        · erw [ite_eq_right he]
+          exact build W rfl (fun _ hx => hr.symm ▸ hx)
+      next => exact h
+    next => exact h
+
+private theorem HeldFullParents.release {L : Family.Local ep p} (h : HeldFullParents L) :
+    HeldFullParents (Family.release L) := by
+  simp only [Family.release]
+  split <;> exact h
+
+private theorem HeldFullParents.retry {L : Family.Local ep p} (h : HeldFullParents L) (n : Nat) :
+    HeldFullParents (Family.retry n L) := by
+  classical
+  induction n generalizing L with
+  | zero => exact h
+  | succ n ih =>
+    simp only [Family.retry]
+    split
+    · exact h
+    · rename_i e _
+      exact ih ((ingest (L := {L with pending := L.pending.erase e}) h e.1 e.2).release)
+
+private theorem HeldFullParents.process {L : Family.Local ep p} (h : HeldFullParents L)
+    (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat)) :
+    HeldFullParents (Family.process L o ds) := by
+  unfold Family.process
+  refine List.foldlRecOn (motive := HeldFullParents) _ _ h ?_
+  intro U hu x _
+  exact ((ingest hu x ds).release).retry _
+
+private theorem HeldFullParents.observe {L : Family.Local ep p} (h : HeldFullParents L)
+    (o : SampleObs) : HeldFullParents
+      (Family.transition L (Node.onMessage L.key L.node L.time (.observation o))) := by
+  have he : (Node.onMessage L.key L.node L.time (.observation o)).1.ac.envelopes =
+      L.node.ac.envelopes := by
+    erw [onMessage_envelopes L (.observation o)]
+    simp only [AC.receive]
+    split <;> rfl
+  exact h.keep rfl (fun _ hm => he.symm ▸ hm)
+
+private theorem HeldFullParents.recordOwn {L : Family.Local ep p} (h : HeldFullParents L)
+    (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat)) :
+    HeldFullParents (Family.recordOwn L o ds) := by
+  let R := Family.noteProposals L [o] ds
+  let U := Family.release (Family.ingest R o ds)
+  have hr : HeldFullParents R := h
+  have hp := ((ingest hr o ds).release).retry (if L.atTick then 0 else U.pending.length)
+  simp only [Family.recordOwn]
+  split
+  · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
+    split
+    · rename_i e _ _
+      let Z := Family.transition W (Node.onMessage W.key W.node W.time
+        (.observation ⟨e.slot, e.root, e.payload⟩))
+      have hZ : HeldFullParents Z := hp.observe _
+      exact hZ.retry (if L.atTick then 0 else Z.pending.length)
+    · exact hp
+  · exact hp
+
+private theorem HeldFullParents.act {L : Family.Local ep p} (h : HeldFullParents L) (d : Duty) :
+    HeldFullParents (Family.act L d).1 := by
+  have he := (receipts_act L d).2.1
+  cases d with
+  | receive t =>
+    have go (xs : List (Wire.Object p.n × List (Wire.Item p.n × Nat))) (U : Family.Local ep p)
+        (hU : HeldFullParents U) :
+        HeldFullParents (xs.foldl (fun u (o, ds) => Family.process u o ds) U) := by
+      induction xs generalizing U with
+      | nil => exact hU
+      | cons x xs ih => exact ih _ (process hU x.1 x.2)
+    exact go L.inbox {L with time := t, inbox := []} h
+  | tick t => exact h.keep rfl he
+  | propose s =>
+    refine h.keep ?_ he
+    simp only [Family.act]; split <;> rfl
+  | offer s =>
+    refine h.keep ?_ he
+    simp only [Family.act]
+    by_cases hc : ep.bidValue L.key.val ≤ ep.collateral L.key.val
+    · erw [ite_eq_left hc]
+    · erw [ite_eq_right hc]
+  | release => exact h.release
+  | retry => exact h.retry _
+  | attest =>
+    refine h.keep ?_ he
+    by_cases hp : (Family.params L).toParams.IsPublic L.time
+    · rw [Family.act_attest_of_public L hp]
+      dsimp only
+      split
+      · rfl
+      · dsimp only
+        split <;> rfl
+    · rw [Family.act_attest_of_not_public L hp]
+
+private theorem HeldFullParents.atCut (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
+    HeldFullParents (Reads.atCut r v i) := by
+  let ρ := r.2
+  change HeldFullParents (ρ.stateBefore i v).st
+  induction i with
+  | zero =>
+    intro a C hC u hp
+    change (if a = ep.genesisRoot then some _ else none) = some C at hC
+    split at hC <;> cases hC
+    cases hp
+  | succ i ih =>
+    cases he : ρ.events[i]? with
+    | none =>
+      have h := List.getElem?_eq_none_iff.mp he
+      simp only [Run.stateBefore, List.take_of_length_le h, List.take_of_length_le (by omega :
+        ρ.events.length ≤ i + 1)] at ih ⊢
+      exact ih
+    | some e =>
+      rw [ρ.stateBefore_succ he]
+      cases e with
+      | tick w t =>
+        by_cases h : v = w
+        · subst w
+          simp only [Run.step, Function.update_self]
+          exact ρ.tick_invariant HeldFullParents _ _ _
+            (fun _ d _ h => h.act d) (fun _ o ds _ h => h.recordOwn o ds) ih
+        · simpa only [Run.step, Function.update_of_ne h] using ih
+      | deliver w o t =>
+        by_cases h : v = w
+        · subst w
+          simp only [Run.step, Function.update_self]
+          exact ρ.deliver_invariant HeldFullParents _ _ _ _
+            (fun _ d _ h => h.act d) (fun _ o ds _ h => h.recordOwn o ds) ih
+        · simpa only [Run.step, Function.update_of_ne h] using ih
+      | restart w t =>
+        by_cases h : v = w
+        · subst w
+          simp only [Run.step, Function.update_self]
+          exact ih
+        · simpa only [Run.step, Function.update_of_ne h] using ih
+
+/-- Admission of a FULL-binding child requires and durably retains a binding envelope. -/
+theorem full_parent_envelope_atCut (r : (epbsSystem ep V).Run) (v : V) (i : Nat)
+    {B C : Beacon (Fintype.card V)}
+    (hB : (Reads.atCut r v i).node.fg.blocks B.root = some B)
+    (hC : (Reads.atCut r v i).node.fg.blocks C.root = some C)
+    (hbind : ChildBinds B C .full) :
+    ∃ e, (Reads.atCut r v i).node.ac.holds e ∧ e.Binds B id := by
+  obtain ⟨P, hP, he⟩ := HeldFullParents.atCut r v i C.root C hC B.root hbind.1
+  obtain rfl := Option.some.inj (hP.symm.trans hB)
+  exact he hbind.2.2
+
+end FullParents
 
 theorem honestBlocks_of_cut {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {v : V} {i : Nat} (hi : HonestCut r v i) {B : Beacon (Fintype.card V)}
