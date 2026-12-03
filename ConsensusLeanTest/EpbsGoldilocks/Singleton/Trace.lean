@@ -59,14 +59,15 @@ theorem Inv.tick {ph : Bool} {nd : Model.Node P1} (h : Inv it ph T (Rs R nd.seen
 /-- The duties that keep the invariant without a proposal. -/
 theorem Inv.act_basic {ph : Bool} {L : Loc} (h : Inv it ph T R L)
     (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4)
-    {d : P1.Duty} (hd : d = .tick T ∨ d = .receive T ∨ d = .release ∨ d = .attest ∨
+    {d : P1.Duty} (hd : d = .tick T ∨ d = .receive T ∨ d = .release ∨ d = .attest ∨ d = .retry ∨
       ∃ s, d = .offer s) :
     Inv it ph T R (P1.act L d).1 ∧ OutGood it ph R (P1.act L d).2 := by
-  rcases hd with rfl | rfl | rfl | rfl | ⟨s, rfl⟩
+  rcases hd with rfl | rfl | rfl | rfl | rfl | ⟨s, rfl⟩
   · exact h.act_tick hs0
   · exact h.act_receive
   · exact h.act_release
   · exact h.act_attest
+  · exact h.act_retry
   · exact h.act_offer
 
 /-! ## The run -/
@@ -121,19 +122,19 @@ theorem inv_init : Inv it1 false 0 (Rs R0 (run1.initWorld 0).seen) (run1.initWor
   syncO _ he := absurd he List.not_mem_nil
 
 theorem duties_basic (t : Nat) (ht : t < 4 ∨ t = 5) : ∀ d ∈ P1.duties t,
-    d = .tick (t : Int) ∨ d = .receive (t : Int) ∨ d = .release ∨ d = .attest ∨
+    d = .tick (t : Int) ∨ d = .receive (t : Int) ∨ d = .release ∨ d = .attest ∨ d = .retry ∨
       ∃ s, d = .offer s := by
   intro d hd
   have key : ∀ (l : List Duty), (∀ d ∈ l, d = .tick (t : Int) ∨ d = .receive (t : Int) ∨
-      d = .release ∨ d = .attest ∨ ∃ s, d = .offer s) → P1.duties t = l →
+      d = .release ∨ d = .attest ∨ d = .retry ∨ ∃ s, d = .offer s) → P1.duties t = l →
       d = .tick (t : Int) ∨ d = .receive (t : Int) ∨ d = .release ∨ d = .attest ∨
-        ∃ s, d = .offer s := fun l hl he => hl d (he ▸ hd)
+        d = .retry ∨ ∃ s, d = .offer s := fun l hl he => hl d (he ▸ hd)
   rcases (show t = 0 ∨ t = 1 ∨ t = 2 ∨ t = 3 ∨ t = 5 by omega) with rfl | rfl | rfl | rfl | rfl
-  · exact key [.tick 0, .receive 0, .release, .attest] (by simp) rfl
-  · exact key [.tick 1, .receive 1, .release, .attest] (by simp) rfl
-  · exact key [.tick 2, .offer 1, .receive 2, .release, .attest] (by simp) rfl
-  · exact key [.tick 3, .receive 3, .release, .attest] (by simp) rfl
-  · exact key [.tick 5, .receive 5, .release, .attest] (by simp) rfl
+  · exact key [.tick 0, .receive 0, .release, .attest, .retry] (by simp) rfl
+  · exact key [.tick 1, .receive 1, .release, .attest, .retry] (by simp) rfl
+  · exact key [.tick 2, .offer 1, .receive 2, .release, .attest, .retry] (by simp) rfl
+  · exact key [.tick 3, .receive 3, .release, .attest, .retry] (by simp) rfl
+  · exact key [.tick 5, .receive 5, .release, .attest, .retry] (by simp) rfl
 
 theorem slot_lt4 (t : Nat) (ht : t < 4) : sp1.slot (t : Int) = 0 := by
   rcases (show t = 0 ∨ t = 1 ∨ t = 2 ∨ t = 3 by omega) with rfl | rfl | rfl | rfl <;> decide

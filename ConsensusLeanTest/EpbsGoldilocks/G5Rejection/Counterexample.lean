@@ -809,7 +809,7 @@ theorem Inv.recordOwn_fwd {L : Loc} (h : Inv 4 true true L) {c : Obj}
   dsimp only
   rw [hm]
   have hv := ((h.noteProposals [c] ds).ingest_known (hc c (Obj.Contains.refl c)) hds).release
-  rw [hv.pending, List.length_nil, Family.retry]
+  rw [hv.pending, List.length_nil, ite_self, Family.retry]
   exact hv
 
 theorem digests_hash (c : Obj) : ∀ j d, (j, d) ∈ digests (P := P3) hash3 c → d = hash3 j := by
@@ -897,10 +897,10 @@ theorem release_relay (L : Loc) : (Family.release L).relay = L.relay := by
   split <;> rfl
 
 theorem TInv.act {L : Loc} (h : TInv L) {d : P3.Duty}
-    (hd : d = .tick 16 ∨ d = .receive 16 ∨ d = .release ∨ d = .attest) :
+    (hd : d = .tick 16 ∨ d = .receive 16 ∨ d = .release ∨ d = .attest ∨ d = .retry) :
     TInv (P3.act L d).1 ∧ (P3.act L d).2 = [] := by
   obtain ⟨hi, hs, hr⟩ := h
-  rcases hd with rfl | rfl | rfl | rfl
+  rcases hd with rfl | rfl | rfl | rfl | rfl
   · obtain ⟨h1, h2⟩ := hi.act_tick
     exact ⟨⟨h1, hs, hr⟩, h2⟩
   · obtain ⟨h1, h2⟩ := hi.act_receive
@@ -919,13 +919,18 @@ theorem TInv.act {L : Loc} (h : TInv L) {d : P3.Duty}
     · change (Family.act L .attest).1.relay = []
       rw [Family.act_attest_of_public L (attest_public_one L)]
       dsimp only; split <;> (try split) <;> exact hr
+  · refine ⟨?_, rfl⟩
+    change TInv (Family.retry L.pending.length L)
+    rw [hi.pending]
+    exact ⟨hi, hs, hr⟩
 
-theorem duties16 : P3.duties 16 = [.tick 16, .propose 4, .receive 16, .release, .attest] := by
+theorem duties16 :
+    P3.duties 16 = [.tick 16, .propose 4, .receive 16, .release, .attest, .retry] := by
   change [Duty.tick 16] ++ (if (16 : Int) > 0 ∧ (16 : Int) % (4 * 1) = 0 then
       [Duty.propose ((16 : Int) / (4 * 1)).toNat] else []) ++
     (if (16 : Int) % (4 * 1) = 2 * 1 then [Duty.offer (((16 : Int) / (4 * 1)).toNat + 1)]
       else []) ++
-    [.receive 16, .release, .attest] = _
+    [.receive 16, .release, .attest, .retry] = _
   rw [ite_eq_left (by decide), ite_eq_right (by decide)]
   rfl
 
@@ -952,18 +957,21 @@ theorem tick_step : TInv (run3.tick ⟨L1, []⟩ 0 16).1.st ∧ (run3.tick ⟨L1
       rcases List.mem_cons.1 hd with rfl | hd
       · exact hL.act (Or.inr (Or.inr (Or.inl rfl)))
       rcases List.mem_cons.1 hd with rfl | hd
-      · exact hL.act (Or.inr (Or.inr (Or.inr rfl)))
-      cases hd) h1
+      · exact hL.act (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
+      · exact hL.act (Or.inr (Or.inr (Or.inr (Or.inr (List.mem_singleton.1 hd)))))) h1
   unfold Run.runDuties
   rw [gossip_nil hr1.2.2]
   simp only [Consensus.Model.releaseAll, hr2, List.append_nil]
   exact ⟨hr1, trivial⟩
 
 theorem receive_deliver {L : Loc} (h : TInv L) :
-    Inv 4 true true (Family.act { L with relay := [], inbox := [(wObj, ds3)] } (.receive 16)).1 ∧
-    (Family.act { L with relay := [], inbox := [(wObj, ds3)] } (.receive 16)).2 = [] := by
+    Inv 4 true true
+      (Family.act { L with atTick := false, relay := [], inbox := [(wObj, ds3)] } (.receive 16)).1 ∧
+    (Family.act { L with atTick := false, relay := [], inbox := [(wObj, ds3)] }
+      (.receive 16)).2 = [] := by
   obtain ⟨hi, hs, hr⟩ := h
-  have h0 : Inv 0 false false ({ L with relay := [], inbox := [], time := 16 } : Loc) :=
+  have h0 : Inv 0 false false
+      ({ L with atTick := false, relay := [], inbox := [], time := 16 } : Loc) :=
     ⟨hi.key, rfl, hi.fg, hi.blocks, hi.env, hi.obs, hi.tallies, hi.lc, hi.rt, hi.pending, rfl,
       hi.outbox, fun _ hx => by cases hx⟩
   have hU := process_main h0 hs
@@ -986,9 +994,11 @@ theorem gossip_fwd {st : Loc} (h : ∀ x ∈ st.relay, x ∈ wObj.parts) :
 theorem receive_deliver' {L : Loc} (h : TInv L) :
     Inv 4 true true (P3.act (P3.process L wP (digests run3.hash wP)) (.receive 16)).1 ∧
       (P3.act (P3.process L wP (digests run3.hash wP)) (.receive 16)).2 = [] := by
-  change Inv 4 true true (Family.act { L with relay := [], inbox := L.inbox ++ [(wObj, ds3)] }
+  change Inv 4 true true
+    (Family.act { L with atTick := false, relay := [], inbox := L.inbox ++ [(wObj, ds3)] }
       (.receive 16)).1 ∧
-    (Family.act { L with relay := [], inbox := L.inbox ++ [(wObj, ds3)] } (.receive 16)).2 = []
+    (Family.act { L with atTick := false, relay := [], inbox := L.inbox ++ [(wObj, ds3)] }
+      (.receive 16)).2 = []
   rw [h.1.inbox, List.nil_append]
   exact receive_deliver h
 

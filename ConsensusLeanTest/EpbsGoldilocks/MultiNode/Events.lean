@@ -64,21 +64,23 @@ theorem inv_init (b : Bid pub2.n) (it : Wire.Item pub2.n) (v : V2) :
 /-! ## Duties -/
 
 theorem duties_plain (t : Nat) (ht : t = 0 ∨ t = 1 ∨ t = 3 ∨ t = 5) :
-    P2.duties ((t : Nat) : Int) = [.tick (t : Int), .receive (t : Int), .release, .attest] := by
+    P2.duties ((t : Nat) : Int) =
+      [.tick (t : Int), .receive (t : Int), .release, .attest, .retry] := by
   rcases ht with rfl | rfl | rfl | rfl <;> rfl
 
 theorem duties2 :
-    P2.duties ((2 : Nat) : Int) = [.tick 2, .offer 1, .receive 2, .release, .attest] := rfl
+    P2.duties ((2 : Nat) : Int) = [.tick 2, .offer 1, .receive 2, .release, .attest, .retry] := rfl
 
 theorem duties4 :
-    P2.duties ((4 : Nat) : Int) = [.tick 4, .propose 1, .receive 4, .release, .attest] := rfl
-
-theorem mem4 {α : Type} {d a b c e : α} (h : d ∈ [a, b, c, e]) :
-    d = a ∨ d = b ∨ d = c ∨ d = e := by
-  simpa using h
+    P2.duties ((4 : Nat) : Int) =
+      [.tick 4, .propose 1, .receive 4, .release, .attest, .retry] := rfl
 
 theorem mem5 {α : Type} {d a b c e f : α} (h : d ∈ [a, b, c, e, f]) :
     d = a ∨ d = b ∨ d = c ∨ d = e ∨ d = f := by
+  simpa using h
+
+theorem mem6 {α : Type} {d a b c e f g : α} (h : d ∈ [a, b, c, e, f, g]) :
+    d = a ∨ d = b ∨ d = c ∨ d = e ∨ d = f ∨ d = g := by
   simpa using h
 
 theorem not_sel_propose : base2.ownKey 1 ∉ base2.sel (P2.role (.propose 1)) := fun h =>
@@ -92,23 +94,25 @@ theorem hds_basic {ph : Bool} {v : V2} {t : Nat} (ht5 : t ≤ 5) (h2 : t = 2 →
       Inv b it (base2.ownKey v) ph t R' (P2.act L d).1 ∧ OutGood b it ph R' (P2.act L d).2 := by
   have hs0' : ph = false → sp2.slot ((t : Nat) : Int) = 0 ∨ ((t : Nat) : Int) = 4 := hs0
   intro d hd hk R' L hL
-  have hplain : d = .tick (t : Int) ∨ d = .receive (t : Int) ∨ d = .release ∨ d = .attest →
+  have hplain :
+      d = .tick (t : Int) ∨ d = .receive (t : Int) ∨ d = .release ∨ d = .attest ∨ d = .retry →
       Inv b it (base2.ownKey v) ph t R' (P2.act L d).1 ∧ OutGood b it ph R' (P2.act L d).2 := by
-    rintro (rfl | rfl | rfl | rfl)
+    rintro (rfl | rfl | rfl | rfl | rfl)
     · exact hL.act_tick hs0'
     · exact hL.act_receive
     · exact hL.act_release
     · exact hL.act_attest
+    · exact hL.act_retry
   rcases (show t = 0 ∨ t = 1 ∨ t = 3 ∨ t = 5 ∨ t = 2 ∨ t = 4 by omega) with
     ht | ht | ht | ht | ht | ht
-  · rw [ht, duties_plain 0 (by simp)] at hd; subst ht; exact hplain (mem4 hd)
-  · rw [ht, duties_plain 1 (by simp)] at hd; subst ht; exact hplain (mem4 hd)
-  · rw [ht, duties_plain 3 (by simp)] at hd; subst ht; exact hplain (mem4 hd)
-  · rw [ht, duties_plain 5 (by simp)] at hd; subst ht; exact hplain (mem4 hd)
+  · rw [ht, duties_plain 0 (by simp)] at hd; subst ht; exact hplain (mem5 hd)
+  · rw [ht, duties_plain 1 (by simp)] at hd; subst ht; exact hplain (mem5 hd)
+  · rw [ht, duties_plain 3 (by simp)] at hd; subst ht; exact hplain (mem5 hd)
+  · rw [ht, duties_plain 5 (by simp)] at hd; subst ht; exact hplain (mem5 hd)
   · subst ht
     obtain rfl := h2 rfl
     rw [duties2] at hd
-    rcases mem5 hd with rfl | rfl | rfl | rfl | rfl
+    rcases mem6 hd with rfl | rfl | rfl | rfl | rfl | rfl
     · exact hplain (Or.inl rfl)
     · refine hL.act_offer fun hv => absurd hv ?_
       rw [hL.key]
@@ -116,16 +120,18 @@ theorem hds_basic {ph : Bool} {v : V2} {t : Nat} (ht5 : t ≤ 5) (h2 : t = 2 →
       decide
     · exact hplain (Or.inr (Or.inl rfl))
     · exact hplain (Or.inr (Or.inr (Or.inl rfl)))
-    · exact hplain (Or.inr (Or.inr (Or.inr rfl)))
+    · exact hL.act_attest
+    · exact hL.act_retry
   · subst ht
     obtain rfl := h4 rfl
     rw [duties4] at hd
-    rcases mem5 hd with rfl | rfl | rfl | rfl | rfl
+    rcases mem6 hd with rfl | rfl | rfl | rfl | rfl | rfl
     · exact hplain (Or.inl rfl)
     · exact absurd hk not_sel_propose
     · exact hplain (Or.inr (Or.inl rfl))
     · exact hplain (Or.inr (Or.inr (Or.inl rfl)))
-    · exact hplain (Or.inr (Or.inr (Or.inr rfl)))
+    · exact hL.act_attest
+    · exact hL.act_retry
 
 /-- A tick of node `v` without its own bid or proposal keeps the invariant. -/
 theorem Inv.tick_basic {ph : Bool} {v : V2} {nd : Model.Node P2}
@@ -197,7 +203,7 @@ theorem tick_offer (h : Inv bid1 it k1 false 1 (Rs R (runA.stateBefore 5 1).seen
     fun _ => Or.inl (by decide)
   rw [Run.tick_of_awake _ _ _ _ rfl, duties2]
   erw [Run.runDuties_cons, Run.runDuties_cons, Run.runDuties_cons, Run.runDuties_cons,
-    Run.runDuties_cons, Run.runDuties_nil]
+    Run.runDuties_cons, Run.runDuties_cons, Run.runDuties_nil]
   have h0 : Inv bid1 it k1 false 2 (Rs R nd1c.seen) nd1c.st := h.clock (by decide) (by simp)
   obtain ⟨h1, g1⟩ := Inv.dutyStep (v := 1) (d := .tick ((2 : Nat) : Int)) hs0 (fun _ => h0)
     (fun _ => h0.act_tick hs0)
@@ -216,17 +222,20 @@ theorem tick_offer (h : Inv bid1 it k1 false 1 (Rs R (runA.stateBefore 5 1).seen
     (fun _ => h3.act_release)
   obtain ⟨h5, g5⟩ := Inv.dutyStep (v := 1) (d := .attest) hs0 (fun _ => h4)
     (fun _ => h4.act_attest)
-  obtain ⟨h6, g6⟩ := Inv.releaseAll hs0 _ _ _ h5.gossip h5
+  obtain ⟨h6, g6⟩ := Inv.dutyStep (v := 1) (d := .retry) hs0 (fun _ => h5)
+    (fun _ => h5.act_retry)
+  obtain ⟨h7, g7⟩ := Inv.releaseAll hs0 _ _ _ h6.gossip h6
   have hb := dutyStep_offer (nd := (base2.dutyStep 1 nd1c (.tick ((2 : Nat) : Int))).1) rfl hkey
-  refine ⟨h6, fun o ho => ?_, ?_⟩
+  refine ⟨h7, fun o ho => ?_, ?_⟩
   · simp only [List.append_nil, List.mem_append] at ho
-    rcases ho with (ho | ho | ho | ho | ho) | ho
+    rcases ho with (ho | ho | ho | ho | ho | ho) | ho
     · exact g1 o ho
     · exact g2 o ho
     · exact g3 o ho
     · exact g4 o ho
     · exact g5 o ho
-    · exact h5.gossip o (g6 o ho)
+    · exact g6 o ho
+    · exact h6.gossip o (g7 o ho)
   · simp only [List.append_nil, List.mem_append]
     exact Or.inl (Or.inr (Or.inl hb))
 

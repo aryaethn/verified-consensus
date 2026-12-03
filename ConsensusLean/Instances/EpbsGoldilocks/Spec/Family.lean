@@ -17,6 +17,7 @@ inductive Role where
 
 inductive Duty where
   | tick (t : Time) | receive (t : Time) | propose (s : Nat) | offer (s : Nat) | release | attest
+  | retry
 
 inductive Output where
   | confirmed | finalized
@@ -131,6 +132,9 @@ structure Local (ep : EpbsParams) (p : Model.Public) where
   offered : List (Bid p.n × Nat) := []
   relay : List (Object p.n) := []
   certificates : List (Nat × PaymentEvidence p.n) := []
+  /-- Tick releases defer orphan processing until the duty after attestation. Delivery
+  releases have no such duty and retry immediately. -/
+  atTick : Bool := false
 
 variable {ep : EpbsParams} {p : Model.Public}
 
@@ -276,19 +280,21 @@ observation, not a second broadcast or a completion at a remote reader. The send
 the released object itself: its carried parts authenticate and back it, but are not processed
 again (incoming objects go through `process`). -/
 noncomputable def recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :=
-  let U := let v := release (ingest (noteProposals L [o] ds) o ds); retry v.pending.length v
+  let U := let v := release (ingest (noteProposals L [o] ds) o ds)
+           retry (if L.atTick then 0 else v.pending.length) v
   match o.msg with
   | .data (.ac (.envelope e)) =>
     if e.signer = L.key ∧ authentic o (.envelope e) ∧
         (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id) then
       let V := transition U (Goldilocks.Node.onMessage U.key U.node U.time
         (.observation ⟨e.slot,e.root,e.payload⟩))
-      retry V.pending.length V else U
+      retry (if L.atTick then 0 else V.pending.length) V else U
   | _ => U
 
 open Classical in
 noncomputable def act (L : Local ep p) (d : Duty) : Local ep p × List (Candidate p.n) :=
   match d with
+  | .retry => (retry L.pending.length L, [])
   | .receive t =>
     let U := L.inbox.foldl (fun u (o,ds) => process u o ds) {L with time := t, inbox := []}
     ({U with outbox := []},U.outbox)
@@ -361,19 +367,20 @@ noncomputable def epbsFamily (ep : EpbsParams) : Model.ProtocolFamily epbsSchema
     participationRole := fun t => if t % (4*p.ΔAC) = p.ΔAC then some (.c1 (slot t)) else none
     duties := fun t => [.tick t] ++
       (if t > 0 ∧ t % (4*p.ΔAC) = 0 then [.propose (slot t)] else []) ++
-      (if t % (4*p.ΔAC) = 2*p.ΔAC then [.offer (slot t+1)] else []) ++ [.receive t,.release,.attest]
+      (if t % (4*p.ΔAC) = 2*p.ΔAC then [.offer (slot t+1)] else []) ++
+      [.receive t,.release,.attest,.retry]
     deliverDuties := fun t => [.receive t,.release]
     init := fun k own _ => Family.init ep p k own
     clock := fun L t tx => {L with
-      time := t, relay := []
+      time := t, relay := [], atTick := true
       node := {L.node with ac := {L.node.ac with input := Blocks.encodeTxs tx}}}
     act := Family.act
-    process := fun L o ds => {L with relay := [], inbox := L.inbox ++ [(o,ds)]}
+    process := fun L o ds => {L with atTick := false, relay := [], inbox := L.inbox ++ [(o,ds)]}
     recordOwn := Family.recordOwn
     gossip := fun L _ => if L.relay.isEmpty then [] else [(.data .forwarded,L.relay)]
     durable := id
     restore := fun k L t => {L with
-      time := t, pending := [], inbox := [], outbox := []
+      time := t, pending := [], inbox := [], outbox := [], atTick := false
       node := (Goldilocks.Node.restart k L.node t).1}
     out := fun o L => Family.out L o
     conflicts := fun o u => match o.msg,u.msg with
