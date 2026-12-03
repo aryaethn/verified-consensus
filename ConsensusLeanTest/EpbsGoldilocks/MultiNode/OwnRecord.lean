@@ -33,8 +33,9 @@ authenticate and back the object. Node-local regression tests on the two-key par
   does not process `x`'s parts again, so `f` stays unseen and unstored (before deferred items
   were kept apart from fresh deliveries, it was admitted there: a same-time FG call ahead of the
   tick's `.attest`).
-* `deferred_item_retried_when_parent_lands`. Without a restart, the waiting `x` is admitted by
-  the retry after its parent `P` is delivered and admitted. -/
+* `deferred_item_retried_when_parent_lands`. Without a restart, the waiting `x` is taken by the
+  retry after its parent `P` is delivered and admitted: it is seen and the queue is empty (no FG
+  store lookup is claimed). -/
 
 namespace Consensus.EpbsGoldilocks.MultiNode.OwnRecord
 
@@ -857,8 +858,9 @@ noncomputable def T0 : Loc := P2.clock S1 9 []
 noncomputable def T1 : Loc := Family.process T0 oP (dg oP)
 
 /-- **A deferred item is retried when its parent lands.** `x` waits for `P` after the wrapper's
-delivery; when `P` is delivered and admitted, the retry after it admits `x` alone, with its
-delivery's digests: `x` is seen and handed to the stock `on_block`, and nothing waits. -/
+delivery; when `P` is delivered and admitted, the retry after it takes `x` alone, with its
+delivery's digests, past the dependency and wire checks: `x` is seen and nothing waits. (The
+test does not evaluate the stock `on_block` on `x`, so it claims no FG store entry.) -/
 theorem deferred_item_retried_when_parent_lands :
     oX ∈ T1.seen ∧ T1.pending = [] := by
   classical
