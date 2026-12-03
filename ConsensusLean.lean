@@ -33,6 +33,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability

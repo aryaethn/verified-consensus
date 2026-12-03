@@ -1532,7 +1532,9 @@ about = "fault injection after GST on the generic model (ePBS restricted adequac
 name = "Instances.EpbsGoldilocks.Lemmas"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit",

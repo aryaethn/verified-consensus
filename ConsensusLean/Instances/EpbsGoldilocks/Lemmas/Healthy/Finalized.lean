@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Main
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
@@ -222,18 +223,17 @@ theorem finalized_window_onChain (hn : 0 < (pubOf r.1).n) (clean : CleanRun r)
     (ready : ReadyRead ep r y T)
     (faults : ((honestAt r.2 (max (evtTime r i) T))ᶜ : Set (Fin (Fintype.card V))).ncard <
       2 * (sp ep r.1 hn).toParams.fg.q - Fintype.card V)
-    (held : B ∈ (Reads.atCut r x (i + 1)).node.fg.tree)
+    (nonGenesis : B.root ≠ ep.genesisRoot)
     (ancestry : (Reads.atCut r x (i + 1)).node.fg.Anc A B)
     (heightAdvance : ((Reads.atCut r x (i + 1)).node.fg.σ A.root).h + 3 ≤
       ((Reads.atCut r x (i + 1)).node.fg.σ B.root).h)
-    (span : B.slot ≤ A.slot + (sp ep r.1 hn).toParams.fg.δt)
-    (acceptProjection : ∀ k < j, AcceptAt r y k B →
-      ∃ l < offs r.2 hn (k + 1), (runTrace r.2 hn).projFG.AcceptAt (r.2.ownKey y) l B) :
+    (span : B.slot ≤ A.slot + (sp ep r.1 hn).toParams.fg.δt) :
     ∃ status, OnChain ep r .finalized y T (eraseBlock A) status := by
   let e := ((epbsSystem ep V).trace r).endCut T
   have he : e ≤ r.2.events.length := Nat.findGreatest_le _
   have hj : j < e := event_lt_endCut call.1 hT
   have hi : i + 1 ≤ r.2.events.length := source.1
+  have held := accepted_mem_post source
   have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1
   have obs (k m : Nat) (hkm : k < m) (hm : m ≤ r.2.events.length) :
       evtTime r k ≤ r.2.cutTime m := laws.cutTime_mono (k + 1) m hkm hm
@@ -284,8 +284,13 @@ theorem finalized_window_onChain (hn : 0 < (pubOf r.1).n) (clean : CleanRun r)
     exact hjStore ▸ hAnc'.mono srcSub
   obtain ⟨k, hk, ha, _⟩ := finalRelay_at_deadline net hx source hg (readHonest hT) call hz ht
     normalized floorNative
-  obtain ⟨l, hl, hal⟩ := acceptProjection k hk ha
-  exact ⟨l, hl.trans_le (offs_mono r.2 hn (show k + 1 ≤ e by omega)), hal⟩
+  have hk' : k + 1 ≤ j := hk
+  have hke := offs_mono r.2 hn (hk'.trans hj.le)
+  have hpost := (hrw (k + 1) hke).trans (projected_store (ha.1) y)
+  have hB := hpost ▸ accepted_mem_post ha
+  rcases Store.tree_accepted (run.upTo ready.1) (ownHonest y ready.2.2.1) hB with hg | ⟨l, hl, hal⟩
+  · exact (nonGenesis (congrArg (fun C : Beacon (Fintype.card V) => C.root) hg)).elim
+  · exact ⟨l, hl.trans_le hke, (Trace.upTo_callAt _).mp hal |>.2⟩
 
 end Consensus.EpbsGoldilocks
 
