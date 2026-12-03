@@ -244,7 +244,7 @@ theorem g1_bundle : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSystem epH VH).Excu
     · rw [card_sel (fun _ h => by cases h)]
       exact heldHeads_ge hkOk endOk (z := 4) (by decide) _ (beaconOf x) hk0 hk1
   -- OptimisticFullRead
-  · intro _ _ v _ _
+  · intro _ _ _ v _ _
     rw [hslot]
     exact ⟨8, by decide, by decide, honestRead_H' (by decide) (by decide),
       onChain_H hkOk endOk (z := 8) (by decide) (h8 v)⟩
