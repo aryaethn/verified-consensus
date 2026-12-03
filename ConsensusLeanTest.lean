@@ -13,6 +13,7 @@ public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.G4aPersistence
 public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.HighSourceFloor
 public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.StaleLock
 public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.StatusSplit
+public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.StatusSplitLocks
 public import ConsensusLeanTest.EpbsGoldilocks.G4aRejection.WithholdPrefix
 public import ConsensusLeanTest.EpbsGoldilocks.G4bRejection.Beacon
 public import ConsensusLeanTest.EpbsGoldilocks.G4bRejection.Full
