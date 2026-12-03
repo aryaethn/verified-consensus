@@ -2,7 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 import ConsensusLean.Lemmas.Model.Credentials
 import ConsensusLean.Lemmas.Model.SysLog
-import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.Counting
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Core.BatchMajority
 
 /-! # Signers in a healthy HEAD batch -/
 
