@@ -234,6 +234,12 @@ equations over the generic assembly contracts (`ACRun`, `ACHealing`, `ACCorrectL
 instance-owned and lives in the milestone Compose tier; the generic contracts already import Compose, so the
 Compose layer cannot allow the generic contract layer without a layer cycle. Leaf paths only"""
 
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Sleepy read agreement uses the reachable FG store and retained wire header identity."
+
 [[layer]]
 name = "Init"
 prefixes = ["ConsensusLean.Init"]
