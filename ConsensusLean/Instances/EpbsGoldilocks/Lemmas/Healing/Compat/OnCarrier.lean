@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockMove
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OwnEmission
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.Lemmas.Model.Laws
@@ -101,30 +102,54 @@ theorem emittedAt_iff {r : (epbsSystem ep V).Run} {a : HeadVote (Fintype.card V)
 theorem honestBallot_iff_emittedAt {r : (epbsSystem ep V).Run} {a : HeadVote (Fintype.card V)} :
     HonestBallot r a ↔ ∃ j, EmittedAt r a j := Iff.rfl
 
-/- Plan for the two emission lemmas below (stock `HonestObjects.pool_vote`,
-`Goldilocks/Milestones/Spec/AC/Events.lean:135-136`, an obligation there). An own HEAD enters
-the pool and the outbox only from `tryHead`'s emission (`AC.tryHead`: `modifyHead ...
-emittedHead := some ballot`, then `receive` puts it in the pool and `transition` in the outbox),
-or, for the pool, from an authentic received object. Tallies only grow by prepending
-(`castAppend_cut`), so an emission's tally is in `talliesAt` of its event. Outbox entries can
-survive a cut (a `recordOwn` observation may vote after the last flush), so the invariant over
-cuts carries the outbox: every own HEAD in the outbox or the pool at cut `i` is emitted at an
-event before `i` or (pool only) backed by a seen object; a top-level release at event `j` is a
-candidate of that event's outbox. -/
+/-- A tally appended at event `j` with an emitted HEAD is `v`'s, at the time of that event,
+where `v` is honest. -/
+private theorem talliesAt_honest {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) :
+    r.2.point.HonestAt v q.time := by
+  have hv' : r.2.ExecutionValid := hv
+  obtain ⟨e, he, ht⟩ := cast_event r hv hq hh
+  have hw : e.node = v := by
+    by_contra hw
+    have hsame : Reads.atCut r v (j + 1) = Reads.atCut r v j := by
+      unfold Reads.atCut
+      rw [r.2.stateBefore_succ he]
+      congr 1
+      cases e <;> exact Function.update_of_ne (Ne.symm hw) ..
+    unfold Reads.talliesAt at hq
+    dsimp only at hq
+    rw [hsame, Nat.sub_self, List.take_zero, List.reverse_nil] at hq
+    exact List.not_mem_nil hq
+  have hmem : e ∈ r.2.events := List.mem_of_getElem? he
+  rw [← ht, ← hw]
+  exact hv'.honest_only e hmem
 
-/-- **A HEAD released at the top level was emitted** at that event or before. -/
+/-- **A HEAD released at the top level was emitted** at that event or before (stock
+`HonestObjects.pool_vote`, `Goldilocks/Milestones/Spec/AC/Events.lean:135-136`, an obligation
+there; here `Compat.recorded_of_release`). -/
 theorem emittedAt_of_release {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {a : HeadVote (Fintype.card V)} {j : Nat} {τ : Time} {x : Wire.Object (Fintype.card V)}
     (hs : r.2.SendsAt (r.2.key a.signer) j τ) (hx : x ∈ r.2.releasesAt j)
     (hm : x.msg = .data (.ac (.head a))) : ∃ j' ≤ j, EmittedAt r a j' := by
-  sorry
+  obtain ⟨j', hj', q, hq, hqe⟩ := Compat.recorded_of_release r hs hx hm
+  exact ⟨j', hj', q, hq, hqe, talliesAt_honest hv hq hqe⟩
 
-/-- **An own pool HEAD was emitted before the cut** or is backed by a seen object. -/
+/-- **An own pool HEAD was emitted before the cut** or is backed by a seen object
+(`Compat.recorded_or_backed_of_own`). -/
 theorem emittedAt_or_backed_of_own {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    (v : V) (i : Nat) {a : HeadVote (Fintype.card V)} {u : Time}
+    (v : V) {i : Nat} (hi : i ≤ r.2.events.length) {a : HeadVote (Fintype.card V)} {u : Time}
     (ha : (a, u) ∈ (Reads.atCut r v i).node.ac.heads) (hk : a.signer = (Reads.atCut r v i).key) :
     (∃ j' < i, EmittedAt r a j') ∨ Wire.backed (Reads.atCut r v i).seen (.head a) := by
-  sorry
+  have hkv : r.2.key a.signer = v := by
+    rw [hk]
+    change r.2.key (r.2.stateBefore i v).st.key = v
+    rw [(Family.key_time_queuedHeads r hv v hi).1]
+    exact r.2.key.apply_symm_apply v
+  rcases Compat.recorded_or_backed_of_own r v i ha hk with ⟨j, hj, q, hq, hqe⟩ | hb
+  · rw [← hkv] at hq
+    exact Or.inl ⟨j, hj, q, hq, hqe, talliesAt_honest hv hq hqe⟩
+  · exact Or.inr hb
 
 /-- **A seen HEAD of a signer honest at the cut was released at the top level** by the signer's
 key, at an earlier event. -/
@@ -177,7 +202,7 @@ theorem pool_ballot_emitted {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).
     exact ⟨j', by omega, he⟩
   rcases head_pool_backed_atCut r v i ha with hb | hown
   · exact backed hb
-  · rcases emittedAt_or_backed_of_own hv v i ha hown with h | hb
+  · rcases emittedAt_or_backed_of_own hv v hi ha hown with h | hb
     · exact h
     · exact backed hb
 
@@ -227,27 +252,32 @@ def CommitteeHonestHalf (r : (epbsSystem ep V).Run) (σ : Nat) : Prop :=
     2 * ((r.2.sel (.c1 s)).filter fun k =>
       ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats
 
-/-- **Named hypothesis: honest fast locks are carried (beacon level).** Every honest ballot of a
-later slot than an honest fast lock of slot at least `σ` targets a beacon descending from the
-lock's beacon. This is the AC carry step: unlock against the lock's counted ballots (needing
-`ActualResolved`), then the head walk's majority into the lock's subtree. -/
-def FastCarried (r : (epbsSystem ep V).Run) (σ : Nat) : Prop :=
+/-- **Named hypothesis: honest fast locks are carried (beacon level).** Every honest ballot,
+emitted at an event by time `z`, of a later slot than an honest fast lock of slot at least `σ`
+targets a beacon descending from the lock's beacon. This is the AC carry step: unlock against
+the lock's counted ballots (needing `ActualResolved`), then the head walk's majority into the
+lock's subtree. The bound mirrors stock's `tr.time i ≤ b`
+(`Goldilocks/Lemmas/Growing/Healing/Clean/FastVotes.lean:43`), with `z` the NetService
+horizon. -/
+def FastCarried (r : (epbsSystem ep V).Run) (σ : Nat) (z : Time) : Prop :=
   ∀ v i, i ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime i) →
     ∀ l ∈ (Reads.atCut r v i).node.ac.locks,
-    l.fast = true → σ ≤ l.slot → ∀ a, HonestBallot r a → l.slot < a.slot →
-      BallotAbove r l.target.root a
+    l.fast = true → σ ≤ l.slot → ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z →
+      l.slot < a.slot → BallotAbove r l.target.root a
 
-theorem fastCarried_iff {r : (epbsSystem ep V).Run} {σ : Nat} : FastCarried r σ ↔
+theorem fastCarried_iff {r : (epbsSystem ep V).Run} {σ : Nat} {z : Time} : FastCarried r σ z ↔
     ∀ v i, i ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime i) →
       ∀ l ∈ (Reads.atCut r v i).node.ac.locks,
-      l.fast = true → σ ≤ l.slot → ∀ a, HonestBallot r a → l.slot < a.slot →
-        BallotAbove r l.target.root a := Iff.rfl
+      l.fast = true → σ ≤ l.slot → ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z →
+        l.slot < a.slot → BallotAbove r l.target.root a := Iff.rfl
 
-/-- **Named hypothesis: `P` is voted.** Some honest ballot of a slot at least `P`'s targets a
-descendant of `P`. -/
-def CarriedBallot (r : (epbsSystem ep V).Run) (P : Beacon (Fintype.card V)) : Prop :=
-  ∃ a, HonestBallot r a ∧ P.slot ≤ a.slot ∧ ∃ T ∈ HonestBlocks r, T.root = a.target.root ∧
-    Goldilocks.Anc (HonestBlocks r) P T
+/-- **Named hypothesis: `P` is voted.** Some honest ballot, emitted at an event by time `z`, of a
+slot at least `P`'s targets a descendant of `P`. The bound mirrors stock's `tr.time i ≤ b`
+(`Goldilocks/Lemmas/Growing/Healing/Clean/FastVotes.lean:43`), with `z` the NetService
+horizon. -/
+def CarriedBallot (r : (epbsSystem ep V).Run) (P : Beacon (Fintype.card V)) (z : Time) : Prop :=
+  ∃ a j, EmittedAt r a j ∧ r.2.cutTime (j + 1) ≤ z ∧ P.slot ≤ a.slot ∧
+    ∃ T ∈ HonestBlocks r, T.root = a.target.root ∧ Goldilocks.Anc (HonestBlocks r) P T
 
 /-- **Named hypothesis: AC persistence of `P`'s line.** Every honest ballot of a slot at least
 `P`'s targets a beacon comparable with `P`. -/
@@ -327,25 +357,25 @@ private theorem cutTime_succ_mem {r : (epbsSystem ep V).Run} (hv : (epbsSystem e
 /-- One event's fast locks against the state before it, at node level. -/
 private theorem moved_atCut_succ {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     (v : V) {j : Nat} (hj : j < r.2.events.length) :
-    Compat.Moved r (Reads.atCut r v j) (r.2.cutTime (j + 1)) (Reads.atCut r v (j + 1)) := by
+    Compat.Moved r (Reads.atCut r v j) (r.2.cutTime (j + 1)) (Reads.atCut r v (j + 1)) ∧
+      Compat.Stamp (Reads.atCut r v j) (r.2.cutTime (j + 1)) (Reads.atCut r v (j + 1)) := by
   have hc0 := Family.nodeChain_atCut r v j
   by_cases hr : ∃ t, r.2.events[j]? = some (.restart v t)
   · obtain ⟨t, he⟩ := hr
     obtain ⟨-, hn⟩ := Compat.atCut_succ_restart he
-    refine Compat.moved_iff.mpr fun l hl hf => ?_
-    rw [hn] at hl ⊢
-    obtain ⟨X, hX, hXr⟩ := (AC.nodeChain_iff.mp hc0).2.2.1 l hl
-    exact Or.inl ⟨l, hl, hf, rfl, X, hX, hXr, X, hX, hXr, .refl⟩
-  · refine Family.nodeStepOn_succ r (Compat.moved_step r _ _ _) v j ?_ (fun t h => hr ⟨t, h⟩)
-      (Compat.moved_refl hc0)
-    intro e he _ _
-    have hT := cutTime_succ_mem hv hj
-    have hte : r.2.cutTime (j + 1) = e.time := by simp only [Model.Run.cutTime, he]
-    obtain ⟨-, h0, hle, -⟩ := Family.key_time_queuedHeads r hv v hj.le
-    have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
-      j (j + 1) (by omega) hj
-    refine ⟨⟨hte ▸ hT.1, hte ▸ le_rfl⟩, h0, ?_⟩
-    exact hle.trans hmono
+    refine ⟨Compat.moved_iff.mpr fun l hl hf => ?_, Compat.stamp_iff.mpr fun e he' => ?_⟩
+    · rw [hn] at hl ⊢
+      obtain ⟨X, hX, hXr⟩ := (AC.nodeChain_iff.mp hc0).2.2.1 l hl
+      exact Or.inl ⟨l, hl, hf, rfl, X, hX, hXr, X, hX, hXr, .refl⟩
+    · rw [hn] at he'
+      change e ∈ ([] : List _) at he'
+      cases he'
+  · have h := Family.nodeStepOn_succ_exact r hv
+      (Compat.moved_step r _ (cutTime_succ_mem hv hj).1 _) v j ?_ (fun t h => hr ⟨t, h⟩)
+      ⟨Compat.moved_refl hc0, Compat.grows_refl _, Compat.stamp_iff.mpr fun e he => Or.inl he⟩
+    · exact ⟨h.1, h.2.2⟩
+    · intro e he _
+      simp only [Model.Run.cutTime, he]
 
 /-- **One event's fast locks.** After event `j`, a fast lock of `v` is a fast lock of the same
 slot before the event moved down to a store ancestor (`live`, `unlock`, the fallback
@@ -366,7 +396,7 @@ theorem fast_lock_step {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid
         (a, u) ∈ (Reads.atCut r v (j + 1)).node.ac.heads ∧
         ∃ R ∈ st.tree, R.root = l.target.root ∧ ∃ T ∈ st.tree, T.root = a.target.root ∧
           st.Anc R T := by
-  rcases Compat.moved_iff.mp (moved_atCut_succ hv v hj) l hl hf with h | ⟨hT, S, hc, hS⟩
+  rcases Compat.moved_iff.mp (moved_atCut_succ hv v hj).1 l hl hf with h | ⟨⟨hT, S, hc, hS⟩, -⟩
   · exact Or.inl h
   · refine Or.inr ⟨S, fun k hk => ?_, hc, hT, hS⟩
     obtain ⟨a, u, rfl, has, ha, -⟩ := hS k hk
@@ -422,7 +452,7 @@ private theorem counted_step {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V)
     ∀ l ∈ L.node.ac.locks, l.fast = true → CountedIn r L (j + 1) l := by
   intro l hl hf
   rcases Compat.moved_iff.mp hM l hl hf with
-    ⟨l₀, hl₀, hf₀, hs₀, R, hR, hRr, R₀, hR₀, hR₀r, hRR₀⟩ | ⟨hT, S, hc, hS'⟩
+    ⟨l₀, hl₀, hf₀, hs₀, R, hR, hRr, R₀, hR₀, hR₀r, hRR₀⟩ | ⟨⟨hT, S, hc, hS'⟩, -⟩
   · obtain ⟨τ, hτs, hτH, S, hSK, hc, hS'⟩ := ih l₀ hl₀ hf₀
     refine ⟨τ, hs₀ ▸ hτs, hτH, S, hs₀ ▸ hSK, hc, fun k hk hkh => ?_⟩
     obtain ⟨a, j', hj', has, hasl, ha, R', hR', hR'r, T, hT, hTr, hR'T⟩ := hS' k hk hkh
@@ -450,7 +480,7 @@ private theorem countedIn_atCut {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep
     intro hj
     have hjl : j < r.2.events.length := hj
     have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v (j + 1))).1
-    exact counted_step hv hjl (moved_atCut_succ hv v hjl) (Compat.seated_atCut hv v (j + 1))
+    exact counted_step hv hjl (moved_atCut_succ hv v hjl).1 (Compat.seated_atCut hv v (j + 1))
       (Goldilocks.Store.accepted_tree _ _ _ _ hreach).2.1.1 (store_tree_mono_atCut r v hjl)
       (fun _ h => h) (ih hjl.le)
 
@@ -468,15 +498,12 @@ private theorem tickPre_facts {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V
   have hj : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
   have hte : r.2.cutTime (j + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
   have h0 : 0 ≤ t := hte ▸ (cutTime_succ_mem hv hj).1
-  obtain ⟨-, hc, -⟩ := Family.nodeStepOn_tickPre r (Compat.moved_step r _ t _) v he hw
-    ⟨h0, le_rfl⟩ hds (Compat.moved_refl (Family.nodeChain_atCut r v j))
-  exact ⟨hj, hte, hc,
-    (Family.nodeStepOn_tickPre r (Compat.grows_step _ _ fun _ => True) v he hw trivial hds
-      (Compat.grows_refl _)).1,
+  obtain ⟨⟨hM, hg₁, -⟩, hc, -⟩ := Family.nodeStepOn_tickPre r (Compat.moved_step r _ h0 _) v
+    he hw rfl hds ⟨Compat.moved_refl (Family.nodeChain_atCut r v j), Compat.grows_refl _,
+      Compat.stamp_iff.mpr fun e he => Or.inl he⟩
+  exact ⟨hj, hte, hc, hg₁,
     Family.nodeStepOn_tickPost r (Compat.grows_step _ _ fun _ => True) v he hw trivial hds
-      (Compat.grows_refl _),
-    (Family.nodeStepOn_tickPre r (Compat.moved_step r _ t _) v he hw ⟨h0, le_rfl⟩ hds
-      (Compat.moved_refl (Family.nodeChain_atCut r v j))).1⟩
+      (Compat.grows_refl _), hM⟩
 
 private theorem countedIn_tickPre {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {v : V} {j : Nat} {t : Time} (he : r.2.events[j]? = some (.tick v t))
@@ -585,19 +612,129 @@ theorem countedBallot_tickPre {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V
   obtain ⟨a, j', hj', -, hasl, ha, hab⟩ := hS k hk hkh
   exact ⟨a, j', hj', ha, hasl, hab⟩
 
+/-! ### Write record -/
+
+/-- **How a fast lock was written.** At an event `j' < i` of `v`: a block `W` held at cut
+`j' + 1` lies at or above the lock's target in `L`'s store; the write was optimistic (in the first
+two deltas of the lock's slot) or regular (at `ts + 2Δ` of the next slot) with participants `P` in
+the slot's committee, covering every ballot of the slot pooled at cut `j' + 1` before the
+event's time, and supporters `M ⊆ P` of `W`, a strict majority, each with a pooled ballot of the
+slot whose target descends from `W`. -/
+def WriteRecord (r : (epbsSystem ep V).Run) (v : V) (L : Family.Local ep (Model.pubOf r.1))
+    (i : Nat) (l : Lock) : Prop :=
+  ∃ j' < i, ∃ W ∈ (Reads.atCut r v (j' + 1)).node.fg.tree,
+    (∃ X ∈ L.node.fg.tree, X.root = l.target.root ∧ L.node.fg.Anc X W) ∧
+    ((4 * r.1.ΔAC * l.slot ≤ r.2.cutTime (j' + 1) ∧
+        r.2.cutTime (j' + 1) < 4 * r.1.ΔAC * l.slot + 2 * r.1.ΔAC) ∨
+      (r.2.cutTime (j' + 1) = 4 * r.1.ΔAC * (l.slot + 1) + 2 * r.1.ΔAC ∧
+        ∃ P M : Finset (Fin (Fintype.card V)), M ⊆ P ∧ P ⊆ r.2.sel (.c1 l.slot) ∧
+          P.card < 2 * M.card ∧
+          (∀ c u, (c, u) ∈ (Reads.atCut r v (j' + 1)).node.ac.heads → c.slot = l.slot →
+            u < r.2.cutTime (j' + 1) → c.signer ∈ P) ∧
+          ∀ k ∈ M, ∃ c u, (c, u) ∈ (Reads.atCut r v (j' + 1)).node.ac.heads ∧ c.signer = k ∧
+            c.slot = l.slot ∧ ∃ T ∈ (Reads.atCut r v (j' + 1)).node.fg.tree,
+              T.root = c.target.root ∧ (Reads.atCut r v (j' + 1)).node.fg.Anc W T))
+
+theorem writeRecord_iff {r : (epbsSystem ep V).Run} {v : V} {L : Family.Local ep (Model.pubOf r.1)}
+    {i : Nat} {l : Lock} : WriteRecord r v L i l ↔
+    ∃ j' < i, ∃ W ∈ (Reads.atCut r v (j' + 1)).node.fg.tree,
+      (∃ X ∈ L.node.fg.tree, X.root = l.target.root ∧ L.node.fg.Anc X W) ∧
+      ((4 * r.1.ΔAC * l.slot ≤ r.2.cutTime (j' + 1) ∧
+          r.2.cutTime (j' + 1) < 4 * r.1.ΔAC * l.slot + 2 * r.1.ΔAC) ∨
+        (r.2.cutTime (j' + 1) = 4 * r.1.ΔAC * (l.slot + 1) + 2 * r.1.ΔAC ∧
+          ∃ P M : Finset (Fin (Fintype.card V)), M ⊆ P ∧ P ⊆ r.2.sel (.c1 l.slot) ∧
+            P.card < 2 * M.card ∧
+            (∀ c u, (c, u) ∈ (Reads.atCut r v (j' + 1)).node.ac.heads → c.slot = l.slot →
+              u < r.2.cutTime (j' + 1) → c.signer ∈ P) ∧
+            ∀ k ∈ M, ∃ c u, (c, u) ∈ (Reads.atCut r v (j' + 1)).node.ac.heads ∧ c.signer = k ∧
+              c.slot = l.slot ∧ ∃ T ∈ (Reads.atCut r v (j' + 1)).node.fg.tree,
+                T.root = c.target.root ∧ (Reads.atCut r v (j' + 1)).node.fg.Anc W T)) := Iff.rfl
+
+/-- **The write-record step**, as `counted_step`. -/
+private theorem writeRecord_step {r : (epbsSystem ep V).Run}
+    {v : V} {j : Nat} {L : Family.Local ep (Model.pubOf r.1)}
+    (hM : Compat.Moved r (Reads.atCut r v j) (r.2.cutTime (j + 1)) L) (hS : Compat.Seated r L)
+    (hinj : Set.InjOn Goldilocks.Block.root L.node.fg.tree)
+    (hheld : ∀ l ∈ L.node.ac.locks, ∃ X ∈ L.node.fg.tree, X.root = l.target.root)
+    (htree : (Reads.atCut r v j).node.fg.tree ⊆ L.node.fg.tree)
+    (hLtree : L.node.fg.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree)
+    (hheads : L.node.ac.heads ⊆ (Reads.atCut r v (j + 1)).node.ac.heads)
+    (hstamp : Compat.Stamp (Reads.atCut r v j) (r.2.cutTime (j + 1)) (Reads.atCut r v (j + 1)))
+    (ih : ∀ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.fast = true →
+      WriteRecord r v (Reads.atCut r v j) j l₀) :
+    ∀ l ∈ L.node.ac.locks, l.fast = true → WriteRecord r v L (j + 1) l := by
+  intro l hl hf
+  rcases Compat.moved_iff.mp hM l hl hf with
+    ⟨l₀, hl₀, hf₀, hs₀, R, hR, hRr, R₀, hR₀, hR₀r, hRR₀⟩ | ⟨⟨hT, -⟩, hk⟩
+  · obtain ⟨j', hj', W, hW, ⟨X₀, hX₀, hX₀r, hX₀W⟩, hkind⟩ := ih l₀ hl₀ hf₀
+    obtain rfl : X₀ = R₀ := hinj (htree hX₀) hR₀ (hX₀r.trans hR₀r.symm)
+    exact ⟨j', by omega, W, hW, ⟨R, hR, hRr, hRR₀.trans (Goldilocks.Anc.mono htree hX₀W)⟩,
+      hs₀ ▸ hkind⟩
+  · obtain ⟨X, hX, hXr⟩ := hheld l hl
+    rcases Compat.writeKind_iff.mp hk with hopt |
+      ⟨hreg, W, hW, ⟨X', hX', hX'r, hX'W⟩, P, M, hMP, hc, hcov, hP, hMm⟩
+    · exact ⟨j, Nat.lt_succ_self j, X, hLtree hX, ⟨X, hX, hXr, .refl⟩, Or.inl ⟨hT, hopt⟩⟩
+    · refine ⟨j, Nat.lt_succ_self j, W, hLtree hW, ⟨X', hX', hX'r, hX'W⟩, Or.inr ⟨hreg, P, M,
+        hMP, fun k hk => ?_, hc, fun c u hcu hcs hu => ?_, fun k hk => ?_⟩⟩
+      · obtain ⟨c, u, h1, rfl, h3⟩ := hP k hk
+        exact h3 ▸ (Compat.seated_iff.mp hS).2 _ h1
+      · rcases (Compat.stamp_iff.mp hstamp) _ hcu with h | h
+        · exact hcov _ h hcs
+        · exact absurd h (ne_of_lt hu)
+      · obtain ⟨c, u, h1, h2, h3, T', hT', hT'r, hWT⟩ := hMm k hk
+        exact ⟨c, u, hheads h1, h2, h3, T', hLtree hT', hT'r, Goldilocks.Anc.mono hLtree hWT⟩
+
+/-- **Every fast lock at a cut has a write record.** -/
+theorem writeRecord_atCut {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) (v : V) :
+    ∀ i, i ≤ r.2.events.length → ∀ l ∈ (Reads.atCut r v i).node.ac.locks, l.fast = true →
+      WriteRecord r v (Reads.atCut r v i) i l := by
+  intro i
+  induction i with
+  | zero =>
+    intro _ l hl
+    change l ∈ ([] : List Lock) at hl
+    cases hl
+  | succ j ih =>
+    intro hj
+    have hjl : j < r.2.events.length := hj
+    obtain ⟨hreach, -, hheld, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r v (j + 1))
+    obtain ⟨hM, hst⟩ := moved_atCut_succ hv v hjl
+    exact writeRecord_step hM (Compat.seated_atCut hv v (j + 1))
+      (Goldilocks.Store.accepted_tree _ _ _ _ hreach).2.1.1 hheld (store_tree_mono_atCut r v hjl)
+      (fun _ h => h) (fun _ h => h) hst (ih hjl.le)
+
+/-- **Every fast lock at the duty prefix of a tick has a write record**, with the written-at event
+at most the tick's, and its target held in the store after the tick. -/
+theorem writeRecord_tickPre {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {t : Time} (he : r.2.events[j]? = some (.tick v t))
+    (hw : r.1.awake v t = true) {pre post : List Duty}
+    (hds : (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ post) :
+    ∀ l ∈ (Family.tickPre r v j t pre).1.st.node.ac.locks, l.fast = true →
+      WriteRecord r v (Reads.atCut r v (j + 1)) (j + 1) l := by
+  intro l hl hf
+  obtain ⟨hj, hte, hc, hg₁, hg₂, hM⟩ := tickPre_facts hv he hw hds
+  obtain ⟨hreach, -, hheld, -⟩ := AC.nodeChain_iff.mp hc
+  have hLtree := tickPre_store_sub hv he hw hds
+  obtain ⟨j', hj', W, hW, ⟨X, hX, hXr, hXW⟩, hk⟩ :=
+    writeRecord_step (hte ▸ hM) (Compat.seated_tickPre hv v he hw hds)
+      (Goldilocks.Store.accepted_tree _ _ _ _ hreach).2.1.1 hheld ((Compat.grows_iff.mp hg₁).2)
+      hLtree ((Compat.grows_iff.mp hg₂).1) (moved_atCut_succ hv v hj).2
+      (writeRecord_atCut hv v j hj.le) l hl hf
+  exact ⟨j', hj', W, hW, ⟨X, hLtree hX, hXr, Goldilocks.Anc.mono hLtree hXW⟩, hk⟩
+
 /-! ### Assembly -/
 
 /-- **Post-reset fast locks lie on `P`'s line** from provenance, the committee fault bound, the
 carry of honest fast locks, a vote for `P` and the persistence of `P`'s line. -/
 theorem postResetFastOnCarrier_of {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {g : Time} {P : Beacon (Fintype.card V)}
+    {g z : Time} {P : Beacon (Fintype.card V)}
     (hP : P ∈ HonestBlocks r)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
-    (hCarry : FastCarried r ((g / (4 * r.1.ΔAC)).toNat + 3))
-    (hVoted : CarriedBallot r P) (hLine : BallotsOnLine r P) :
+    (hCarry : FastCarried r ((g / (4 * r.1.ΔAC)).toNat + 3) z)
+    (hVoted : CarriedBallot r P z) (hLine : BallotsOnLine r P) :
     PostResetFastOnCarrier r g P := by
-  intro v i z k hi hk hvi hzk l hl hfast hσ st X hX hXr Y hY hYr
+  intro v i w k hi hk hvi hzk l hl hfast hσ st X hX hXr Y hY hYr
   have hcoh : Goldilocks.Coherent (HonestBlocks r) :=
     FGProjection.RunCuts.held_coherent r hv hnc fun _ ⟨y, j, _, _, _, _, _, hB⟩ =>
       FGProjection.RunCuts.mem_heldBlocks.mpr ⟨y, j, hB⟩
@@ -615,9 +752,9 @@ theorem postResetFastOnCarrier_of {r : (epbsSystem ep V).Run} (hv : (epbsSystem 
     obtain ⟨a, -, has, ha, R, hR, hRr, T, hT, hTr, hRT⟩ := hS k₀ hk₀ hkh
     obtain rfl : R = X := hU hR (hsub hX) (hRr.trans hXr.symm)
     exact comparable_of_anc_comparable hU hRT (hLine a ha (has ▸ hs) T hT hTr)
-  · obtain ⟨a, ha, haP, T, hT, hTr, hPT⟩ := hVoted
+  · obtain ⟨a, j, ha, hz, haP, T, hT, hTr, hPT⟩ := hVoted
     obtain ⟨R, hR, hRr, T', hT', hT'r, hRT⟩ :=
-      hCarry v i hi hvi l hl hfast hσ a ha (lt_of_lt_of_le (not_le.mp hs) haP)
+      hCarry v i hi hvi l hl hfast hσ a j ha hz (lt_of_lt_of_le (not_le.mp hs) haP)
     obtain rfl : R = X := hU hR (hsub hX) (hRr.trans hXr.symm)
     obtain rfl : T' = T := hU hT' hT (hT'r.trans hTr.symm)
     exact anc_comparable_of_common hU hRT hPT
