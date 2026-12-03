@@ -125,6 +125,32 @@ theorem honest_votes_in_early_view {n : Nat} {A : State n} {Φ : Frame n} {s : N
     exact stamp_le_of_entry hP ⟨C, v, hC, hCr, hBind⟩
   · exact hB
 
+/-- **Healthy delivery of an honest release.** An object released at `u ≥ gst` by a node honest
+then, other than an FG attestation, is held by every node honest at `u + Δ - 1` by that time. -/
+theorem held_of_release {r : (epbsSystem ep V).Run} {g : Time}
+    (hHealthy : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {v w : V} {i : Nat} {u : Time} {o : Wire.Object (Fintype.card V)}
+    (hsend : r.2.SendsAt v i u) (ho : o ∈ r.2.releasesAt i)
+    (hNotFG : ¬ ∃ a, o.msg = .data (.fg a) ∧ o.auth = .signed a.val .fg)
+    (hgu : g ≤ u) (hu0 : 0 ≤ u) (hv : r.2.point.HonestAt v u)
+    (hw : r.2.point.HonestAt w (u + r.1.ΔAC - 1)) (hH : u + r.1.ΔAC - 1 ≤ r.2.horizon) :
+    CommLog.Held r.2.point r.2.log w o (u + r.1.ΔAC - 1) := by
+  obtain ⟨E, ρ⟩ := r
+  obtain ⟨hSync, hHealthyOn, _⟩ := hHealthy
+  have hΔ : 0 < E.ΔAC := E.ΔAC_pos
+  let d := u + E.ΔAC - 1
+  have hAwake : ρ.point.AwakeOnClosed w u d := by
+    intro τ hτ hdτ
+    exact hHealthyOn.2 w τ (max_le (hgu.trans hτ) (hu0.trans hτ)) (hdτ.trans hH)
+      (fun hf => hw (ρ.point.faultyAt_mono hdτ hf))
+  have hSource : ((epbsSystem ep V).log ⟨E, ρ⟩).sent v ⟨E, o⟩ u := ⟨o, rfl, i, hsend, ho⟩
+  have hNot : ¬ ((epbsSystem ep V).log ⟨E, ρ⟩).fgAtt ⟨E, o⟩ := by
+    rw [sysOf_log_fgAtt ρ o]
+    exact hNotFG
+  obtain hServed := hSync.msgs _ _ _ hSource hv hNot w u le_rfl
+  rw [max_eq_left hgu] at hServed
+  exact (sysOf_held_iff ρ w o d).mp (hServed hH hH hw hAwake)
+
 /-- The network part of early-view ingress. The delivery bound is strict even for
 the last legal cast, at start plus one delay. Healthy participation supplies the
 receiver's awake interval, without a batch-start readiness premise. -/
