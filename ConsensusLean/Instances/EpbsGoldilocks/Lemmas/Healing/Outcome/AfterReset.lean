@@ -1,5 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Assembling the post-reset proposal line
@@ -67,6 +70,59 @@ theorem heal_after_reset_of_transfers (hv : (epbsSystem ep V).Valid r)
     openingReport i j B C hB hC hu (by omega) hCz
   obtain ⟨P, hP, hp, hRP⟩ := reportParent (by linarith only [ht, hnext, hCtime, hΔ])
   exact (hBR.trans hRP).tail ⟨hP, hCm, hp⟩
+
+/-- A source below the floor can survive pruning. Otherwise the source must
+reach both the recorded confirmation and the walk anchor in the actual frame. -/
+theorem source_extends_confirmed_at_cut {y : V} {k : Nat} {x : Node} :
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    Φ.tree ⊆ HonestBlocks r → Φ.F ∈ Φ.tree →
+    (RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
+      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
+      Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time)) →
+    RunExtends r x (confirmedReadAtCut r y k) := by
+  classical
+  intro L Φ hsub hF hsource
+  have hHeld := Family.frame_header_retained r y k
+  let retained := (L.node.ac.blocks.map Prod.fst).toFinset
+  have hTree : Φ.tree.Finite := (Finset.finite_toSet retained).subset
+    (fun C hC => List.mem_toFinset.mpr (hHeld C hC))
+  have hUnique := (Family.retained_headers r y k).2
+  have hRoot : Set.InjOn (fun C => C.root) Φ.tree :=
+    fun C hC D hD he => hUnique C (hHeld C hC) D (hHeld D hD) he
+  have lift {a b : Node} (F : Beacon (Fintype.card V)) (hab : Extends Φ a b) :
+      Extends (⟨HonestBlocks r, F, ∅⟩ : Frame (Fintype.card V)) a b := by
+    induction hab with
+    | refl => exact .refl
+    | tail _ he ih =>
+      obtain ⟨B, hB, hroot, he | ⟨hp, C, hC, hCr, hb⟩⟩ := he
+      · exact ih.tail ⟨B, hsub hB, hroot, Or.inl he⟩
+      · exact ih.tail ⟨B, hsub hB, hroot, Or.inr ⟨hp, C, hsub hC, hCr, hb⟩⟩
+  rcases hsource with ⟨F, hF', hx⟩ | ⟨hfloor, hrecord, hanchor⟩
+  · have htip : Extends Φ ⟨Φ.F.root, .pending⟩ (confirmedReadAtCut r y k) := by
+      simp only [confirmedReadAtCut, AC.refinedTip, Confirmation.deepest]
+      split
+      · rename_i h
+        exact h.choose_spec.1.1
+      · exact .refl
+    exact ⟨F, hF', hx.trans (lift F htip)⟩
+  · exact ⟨Φ.F, hsub hF, lift Φ.F
+      (extends_refinedTip_of_record_and_anchor hTree hRoot hF hfloor hrecord hanchor)⟩
+
+/-- Opening coverage at a time read is checked at its end cut, so an FG write
+after the confirming tick at the same time is included in the check. -/
+theorem opening_extends_confirmed_of_cut {y : V} {t : Time} {B : Beacon (Fintype.card V)} :
+    let k := ((epbsSystem ep V).trace r).endCut t
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    let x : Node := ⟨B.root, .pending⟩
+    Φ.tree ⊆ HonestBlocks r → Φ.F ∈ Φ.tree →
+    (RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
+      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
+      Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time)) →
+    RunExtends r x (confirmedRead r y t) := by
+  intro k L Φ x hsub hF hsource
+  exact source_extends_confirmed_at_cut (k := k) hsub hF hsource
 
 end Consensus.EpbsGoldilocks
 
