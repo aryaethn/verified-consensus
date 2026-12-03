@@ -21,6 +21,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextReset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Recovered
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
