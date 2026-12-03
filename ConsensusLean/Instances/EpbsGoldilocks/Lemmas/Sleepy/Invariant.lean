@@ -17,7 +17,8 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 def SlottedConfirmation (r : (epbsSystem ep V).Run) (y : V) (i p s : Nat) (x : Node) : Prop :=
   ∃ e, (eventLog r y i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
     ((∃ q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length),
-      q.kind = .regular ∧ q.slot = s ∧ Confirmation.getConfirmation q.frame q.slot q.heads = some x) ∨
+      q.kind = .regular ∧ q.slot = s ∧
+        Confirmation.getConfirmation q.frame q.slot q.heads = some x) ∨
     let sp := Family.params (Reads.atCut r y i)
     let t := evtTime r i
     let Φ := eraseFrame ℓ.frame
