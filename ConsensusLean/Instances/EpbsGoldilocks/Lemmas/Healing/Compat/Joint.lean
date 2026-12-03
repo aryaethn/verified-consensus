@@ -59,6 +59,10 @@ def HonestFastLock (r : (epbsSystem ep V).Run) (σ₀ : Nat) (l : Lock) (i : Nat
   i ≤ r.2.events.length ∧ ∃ v, r.2.point.HonestAt v (r.2.cutTime i) ∧
     l ∈ (Reads.atCut r v i).node.ac.locks ∧ l.fast = true ∧ σ₀ ≤ l.slot
 
+theorem honestFastLock_iff {r : (epbsSystem ep V).Run} {σ₀ : Nat} {l : Lock} {i : Nat} :
+    HonestFastLock r σ₀ l i ↔ i ≤ r.2.events.length ∧ ∃ v, r.2.point.HonestAt v (r.2.cutTime i) ∧
+      l ∈ (Reads.atCut r v i).node.ac.locks ∧ l.fast = true ∧ σ₀ ≤ l.slot := Iff.rfl
+
 /-- Blocks with roots `ρ₁` and `ρ₂` are comparable among the held blocks. -/
 def RootsComparable (r : (epbsSystem ep V).Run) (ρ₁ ρ₂ : Nat) : Prop :=
   ∀ X ∈ HeldBlocks r, X.root = ρ₁ → ∀ Y ∈ HeldBlocks r, Y.root = ρ₂ →

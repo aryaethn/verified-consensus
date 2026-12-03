@@ -129,6 +129,10 @@ def HonestChildBinds (r : (epbsSystem ep V).Run) : Prop :=
   ∀ B ∈ HonestBlocks r, ∀ C ∈ HonestBlocks r, C.parent = some B.root →
     ChildBinds B C .full ∨ ChildBinds B C .empty
 
+theorem honestChildBinds_iff : HonestChildBinds r ↔
+    ∀ B ∈ HonestBlocks r, ∀ C ∈ HonestBlocks r, C.parent = some B.root →
+      ChildBinds B C .full ∨ ChildBinds B C .empty := Iff.rfl
+
 /-- **Named input: indexed refined provenance.** A source held by `n` has an honest block at its
 root and an honest counted ballot of its slot, emitted at an event before `n`, whose target
 refines the source (`Confirmation.actual` counts ballots extending the selected node; `live` and
@@ -137,11 +141,20 @@ def RefinedCountedBefore (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop)
   ∀ l n, Q l n → (∃ R ∈ HonestBlocks r, R.root = l.target.root) ∧
     ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧ RunExtends r l.target a.target
 
+theorem refinedCountedBefore_iff {Q : Lock → Nat → Prop} : RefinedCountedBefore r Q ↔
+    ∀ l n, Q l n → (∃ R ∈ HonestBlocks r, R.root = l.target.root) ∧
+      ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧ RunExtends r l.target a.target :=
+  Iff.rfl
+
 /-- **Named input: sources of one slot are comparable at the refined level** (optimistic (a′)
 quorums: `same_slot_impossible`; regular majorities: `no_conflicting_majorities`). -/
 def RefinedSameSlot (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop :=
   ∀ l₁ n₁ l₂ n₂, Q l₁ n₁ → Q l₂ n₂ → l₁.slot = l₂.slot →
     NodesComparable r l₁.target l₂.target
+
+theorem refinedSameSlot_iff {Q : Lock → Nat → Prop} : RefinedSameSlot r Q ↔
+    ∀ l₁ n₁ l₂ n₂, Q l₁ n₁ → Q l₂ n₂ → l₁.slot = l₂.slot →
+      NodesComparable r l₁.target l₂.target := Iff.rfl
 
 /-- **Named input: the status of an effective FULL or EMPTY source is carried by the counted
 ballots of a later source** that are already above its beacon. Not asked of other honest
@@ -150,6 +163,11 @@ def StatusCarried (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop
   ∀ L n L' n', Q L n → Q L' n' → L.slot < L'.slot → L.target.status ≠ .pending →
     ∀ c j, EmittedAt r c j → c.slot = L'.slot → RunExtends r L'.target c.target →
       BallotAbove r L.target.root c → RunExtends r L.target c.target
+
+theorem statusCarried_iff {Q : Lock → Nat → Prop} : StatusCarried r Q ↔
+    ∀ L n L' n', Q L n → Q L' n' → L.slot < L'.slot → L.target.status ≠ .pending →
+      ∀ c j, EmittedAt r c j → c.slot = L'.slot → RunExtends r L'.target c.target →
+        BallotAbove r L.target.root c → RunExtends r L.target c.target := Iff.rfl
 
 /-- `HonestChildBinds` holds in every clean run (ChildBinds.lean: item admission checks the
 header's `parentPayload` against the stored parent). -/
