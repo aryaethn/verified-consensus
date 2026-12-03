@@ -1,9 +1,14 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
+public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Lemmas.Model.Candidates
+import ConsensusLean.Lemmas.Model.Objects
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -235,6 +240,72 @@ end Consensus.EpbsGoldilocks.AC
 
 namespace Consensus.EpbsGoldilocks
 
+open Model
+
+variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+  {r : (epbsSystem ep V).Run}
+
+private theorem restart_bounded (y : V) (b : Time) (i : Nat)
+    (h : ∀ k < i, ∀ u, r.2.events[k]? = some (.restart y u) → u ≤ b) :
+    (Reads.atCut r y i).node.ac.restartTime ≤ (b : WithBot Time) := by
+  let Q := fun L : Family.Local ep (pubOf r.1) => L.node.ac.restartTime ≤ (b : WithBot Time)
+  have ha (L : Family.Local ep (pubOf r.1)) d (hL : Q L) : Q (Family.act L d).1 := by
+    unfold Q at hL ⊢
+    rwa [act_restartTime]
+  have hr (L : Family.Local ep (pubOf r.1)) o ds (hL : Q L) : Q (Family.recordOwn L o ds) := by
+    unfold Q at hL ⊢
+    rwa [recordOwn_restartTime]
+  change Q (r.2.stateBefore i y).st
+  induction i with
+  | zero => exact bot_le
+  | succ i ih =>
+    specialize ih (fun k hk => h k (Nat.lt_succ_of_lt hk))
+    cases he : r.2.events[i]? with
+    | none =>
+      have hlen := List.getElem?_eq_none_iff.mp he
+      unfold Run.stateBefore at ih ⊢
+      rwa [List.take_of_length_le (hlen.trans (Nat.le_succ i)), ← List.take_of_length_le hlen]
+    | some e =>
+      rw [r.2.stateBefore_succ he]
+      by_cases hw : e.node = y
+      · cases e with
+        | tick w t =>
+          change w = y at hw
+          subst w
+          rw [Run.step, Function.update_self]
+          exact r.2.tick_invariant Q _ y t (fun L d _ => ha L d) (fun L o ds _ => hr L o ds) ih
+        | deliver w o t =>
+          change w = y at hw
+          subst w
+          rw [Run.step, Function.update_self]
+          exact r.2.deliver_invariant Q _ y o t (fun L d _ => ha L d) (fun L x ds _ => hr L x ds) ih
+        | restart w u =>
+          change w = y at hw
+          subst w
+          rw [Run.step, Function.update_self]
+          exact WithBot.coe_le_coe.mpr (h i (Nat.lt_succ_self i) u he)
+      · cases e <;> simp only [Event.node] at hw <;>
+          rw [Run.step, Function.update_of_ne (Ne.symm hw)] <;> exact ih
+
+/-- At an actual tick, a closed awake interval rules out every restart after
+its lower endpoint; a restart exactly at that endpoint is allowed. -/
+theorem restart_le_of_awake_tick (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
+    {a t : Time} (he : r.2.events[i]? = some (.tick y t)) (haw : r.2.point.AwakeOnClosed y a t) :
+    (Reads.atCut r y i).node.ac.restartTime ≤ (a : WithBot Time) := by
+  apply restart_bounded
+  intro k hk u hrestart
+  obtain ⟨hl, hget⟩ := List.getElem?_eq_some_iff.mp hrestart
+  obtain ⟨hi, htick⟩ := List.getElem?_eq_some_iff.mp he
+  have hsort := List.pairwise_iff_getElem.mp hv.sorted k i hl hi hk
+  rw [hget, htick] at hsort
+  have hut : u ≤ t := hsort.elim LT.lt.le fun h' => h'.1.le
+  by_contra! hau
+  have hpred : a ≤ u - 1 := by unfold Time at *; omega
+  have hwake := (hv.restart_at_wake y u (List.mem_of_getElem? hrestart)).2.2
+  change r.2.point.env.awake y (u - 1) = false at hwake
+  rw [haw (u - 1) hpred (by unfold Time at *; omega)] at hwake
+  cases hwake
+
 open Classical in
 /-- The first logged call of an awake tick is the tick duty, before proposal,
 receive, or retry can update its saved rows or locks. -/
@@ -280,6 +351,66 @@ theorem eventLog_tick_first {ep : EpbsParams} {V : Type} [Fintype V] [DecidableE
   simp [f, start, CallLog.dutyStepLog, hr, hsel, CallLog.actLog,
     Goldilocks.Node.acCall, Goldilocks.ACInterface.step, CallLog.entries]
   rfl
+
+open Classical in
+/-- A gate within the horizon is an actual first AC call, not just a time. Its
+post-state keeps the regular update of label `s`; later calls are not covered. -/
+theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {t : Time}
+    (ht : 4 * r.1.ΔAC * s + 6 * r.1.ΔAC ≤ t) (horizon : t ≤ r.2.horizon)
+    (honest : r.2.point.HonestAt y t)
+    (awake : r.2.point.AwakeOnClosed y (4 * r.1.ΔAC * s) t) :
+    let g : Time := 4 * r.1.ΔAC * s + 6 * r.1.ΔAC
+    ∃ i e ℓ, i < ((epbsSystem ep V).trace r).endCut t ∧ evtTime r i = g ∧
+      (eventLog r y i)[0]? = some e ∧ e.cut = .ac ℓ ∧ ℓ.call = .tick ∧
+      let sp := Family.params (Reads.atCut r y i)
+      let A := eraseState e.acPre
+      let Φ := eraseFrame ℓ.frame
+      AC.joined sp A g ∧ sp.slot g = s + 1 ∧
+        e.acPost.locks = (AC.regular sp A Φ g s).locks ∧
+        e.acPost.saved = (AC.regular sp A Φ g s).saved := by
+  let a : Time := 4 * r.1.ΔAC * s
+  let g : Time := a + 6 * r.1.ΔAC
+  have hΔ := r.1.ΔAC_pos
+  have ha₀ : 0 ≤ a := by dsimp only [a]; positivity
+  have hag : a ≤ g := by dsimp only [g]; linarith
+  have haw := awake g hag ht
+  have hg := hv.tick_total y g (ha₀.trans hag) (ht.trans horizon)
+    (fun hf => honest (r.2.point.faultyAt_mono ht hf)) haw
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hg
+  have htick : evtTime r i = g := by simp only [evtTime, Run.cutTime, hi, Event.time]
+  have hic : i + 1 ≤ ((epbsSystem ep V).trace r).endCut t := by
+    apply Nat.le_findGreatest (List.getElem?_eq_some_iff.mp hi).1
+    exact htick.trans_le ht
+  have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
+    rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+    exact Finset.mem_univ _
+  let nd := r.2.stateBefore i y
+  let L := (protoOf (epbsFamily ep) r.1).clock nd.st g (mempool r.2.inbox y g)
+  let sp := Family.params L
+  let f := Goldilocks.Node.frame L.node
+  let z := (epbsAC sp).onTick L.key L.node.ac f g
+  have hlog : (eventLog r y i)[0]? =
+      some ⟨.duty (.tick g), .ac ⟨.tick, f, z.2⟩, L.node.ac, z.1⟩ := by
+    rw [← List.head?_eq_getElem?]
+    exact eventLog_tick_first r y i g hi haw hsel
+  have hphase : g = sp.ts ↑(s + 1) + 2 * sp.Δ := by
+    change 4 * r.1.ΔAC * s + 6 * r.1.ΔAC = 4 * r.1.ΔAC * ↑(s + 1) + 2 * r.1.ΔAC
+    push_cast
+    ring
+  have hslot : sp.slot g = s + 1 := by
+    apply ProtocolBlocks.slot_of_mem sp (s + 1) <;> rw [hphase]
+    · have hp := sp.toParams.hΔ
+      linarith
+    · simp only [Goldilocks.AC.ACParams.ts]
+      push_cast
+      have hp := sp.toParams.hΔ
+      linarith
+  have hjoin : AC.joined sp (eraseState L.node.ac) g := by
+    unfold AC.joined
+    rw [hslot, show ((s + 1 : Nat) : Int) - 1 = s by omega]
+    exact restart_le_of_awake_tick hv hi (fun u hu hg' => awake u hu (hg'.trans ht))
+  obtain ⟨hl, hs⟩ := AC.tick_keeps_regular L.key hjoin hslot hphase (Φ := eraseFrame f)
+  exact ⟨i, _, _, hic, htick, hlog, rfl, rfl, hjoin, hslot, hl, hs⟩
 
 end Consensus.EpbsGoldilocks
 

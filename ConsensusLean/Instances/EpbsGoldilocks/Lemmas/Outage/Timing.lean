@@ -56,6 +56,57 @@ theorem outage_latest_confirmation_gate (h : OutagePolicy r T b₀ b₁)
   have hlag₀ : 0 ≤ (4 * (ep.k : Time) + 6) * r.1.ΔAC := by positivity
   exact outage_latest_gate _ (by linarith) ht
 
+/-- The ready reader has been awake since the previous slot start at the latest
+recovery gate. The gate occurs within the execution horizon, even at equality
+with the read time. -/
+theorem outage_reader_window (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    {y : V} {t : Time} (ht : b₁ + 9 * r.1.ΔAC ≤ t) (hy : ReadyRead ep r y t) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    ∃ s : Nat, outageRestoredLabel sp b₁ ≤ s ∧
+      sp.ts s + 6 * sp.Δ ≤ t ∧ t < sp.ts s + 10 * sp.Δ ∧
+      sp.ts s + 6 * sp.Δ ≤ r.2.horizon ∧ r.2.point.AwakeOnClosed y (sp.ts s) t := by
+  let sp := clock ep (Model.pubOf r.1) hn
+  obtain ⟨s, hs₁, hs₂, hs₃⟩ := outage_latest_confirmation_gate h hn ht
+  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
+  have hmin := (outageRestoredLabel_spec (sp := sp) hT hlag hstop hbud).2
+  refine ⟨s, hmin s hs₁, hs₂, hs₃, hs₂.trans hy.2.1, ?_⟩
+  intro u hsu hut
+  apply hy.2.2.2 u _ hut
+  change max 0 (t - 19 * r.1.ΔAC - 1) ≤ u
+  have hΔ := r.1.ΔAC_pos
+  have hs₀ : 0 ≤ sp.ts s := by
+    change 0 ≤ 4 * r.1.ΔAC * (s : Int)
+    positivity
+  change t < sp.ts s + 10 * r.1.ΔAC at hs₃
+  exact max_le (hs₀.trans hsu) (by linarith)
+
+/-- The two arming gates are both within the horizon of any eligible
+post-recovery read, including the cover gate that lies after the outage start. -/
+theorem outage_arming_gate_bound (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    {t : Time} (ht : b₁ + 9 * r.1.ΔAC ≤ t) (horizon : t ≤ r.2.horizon) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    ∀ s : Nat, s ≤ coverLabel sp b₀ → sp.ts s + 6 * sp.Δ ≤ r.2.horizon := by
+  let sp := clock ep (Model.pubOf r.1) hn
+  change ∀ s : Nat, s ≤ coverLabel sp b₀ → sp.ts s + 6 * sp.Δ ≤ r.2.horizon
+  intro s hs
+  obtain ⟨j, hrestore, hj, _⟩ := outage_latest_confirmation_gate h hn ht
+  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
+  have hmin := (outageRestoredLabel_spec (sp := sp) hT hlag hstop hbud).2
+  have hcover := (outage_restored_window h hn).2.1
+  have hsj : s ≤ j := hs.trans (hcover.le.trans (hmin _ hrestore))
+  have hsle : sp.ts s ≤ sp.ts j := (ts_le_iff sp).2 (by exact_mod_cast hsj)
+  exact (add_le_add_left hsle (6 * sp.Δ)).trans (hj.trans horizon)
+
+/-- Shortening the pre-service interval restricts the recipient deadlines, not
+the times of the later consuming calls. -/
+theorem preService_mono {c b : Time} (h : ACServiceBefore r b) (hc : c ≤ b) :
+    ACServiceBefore r c where
+  deltaF := h.deltaF
+  message x i m hx hm hi y j q e ℓ hy he hℓ hb hj :=
+    h.message x i m hx hm hi y j q e ℓ hy he hℓ (hb.trans hc) hj
+  relay x i B hx hB hi y j q hy hq hb hj ha :=
+    h.relay x i B hx hB hi y j q hy hq (hb.trans hc) hj ha
+
 /-- The native participation selector takes C1 at the voting phase, not at slot start. -/
 theorem outage_selected_at_vote (s : Nat) :
     let t : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
