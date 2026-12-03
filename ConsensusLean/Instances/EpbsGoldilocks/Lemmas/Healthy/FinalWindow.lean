@@ -50,8 +50,10 @@ theorem final_window_duties {X : ℕ+} {start t stop : Time}
   have hgrid (s : Nat) : G.slotTime s = slotStart r s := by
     change (s : Time) * (4 * Δ) = 4 * Δ * s
     exact mul_comm _ _
-  have hlat : (epbsSystem ep V).lat (epbsContract ep) .final X r = (ρ.len : Time) * G.slotLen + Δ := by
-    change ((4 * ((X : Nat) + 3 * ep.fgSlots) + 1 : Nat) : Time) * Δ = (ρ.len : Time) * (4 * Δ) + Δ
+  have hlat : (epbsSystem ep V).lat (epbsContract ep) .final X r =
+      (ρ.len : Time) * G.slotLen + Δ := by
+    change ((4 * ((X : Nat) + 3 * ep.fgSlots) + 1 : Nat) : Time) * Δ =
+      (ρ.len : Time) * (4 * Δ) + Δ
     rw [finalRecurrence_len]
     push_cast
     ring
