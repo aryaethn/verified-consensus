@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -18,9 +19,8 @@ namespace Correct
 set_option backward.isDefEq.respectTransparency false in
 theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
     (healing : ACHealing ep V) (healthy : HealthyReadPoint ep V)
-    (input : ReadyProposerInput ep V) (onChain : ConfirmedProposalOnChain ep V)
-    (proposal_input : ∀ (r : (epbsSystem ep V).Run) i B, Proposed ep r i B →
-      Blocks.decodeTxs B.input = mempool r.2.inbox (r.2.key B.proposer) (evtTime r i)) :
+    (supply : ReadyProposerRelease ep V) (input : ProposalInput ep V)
+    (localRead : LocalReadPoint ep V) :
     HealthyLive ep V := by
   intro cap out hout X g r hv ⟨hs, hp⟩
   change ℕ+ at X
@@ -99,9 +99,10 @@ theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
       d hlast hh
     obtain ⟨status, hm⟩ := hread v hvread
     have ht : evtTime r i = slotStart r s := by rw [proposed_time hB, hBs]; rfl
-    apply tx_mem_readAt_of_onChain (B := eraseBlock B) (by change 0 < B.slot; rwa [hBs]) hm
+    have hBpos : 0 < B.slot := hBs ▸ hslot
+    apply tx_mem_readAt_of_onChain (B := eraseBlock B) hBpos hm
     change x ∈ decodeTxs B.input
-    rw [proposal_input r i B hB, ht]
+    rw [input r hB hBpos, ht]
     exact tx_mem_mempool_of_ready hs.1 hx' hgh hgt hready
   · have hcap : cap = .available ∨ cap = .stable := by cases cap <;> simp_all
     have ho : out = .confirmed := by
@@ -113,7 +114,7 @@ theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
     obtain ⟨a, _, _, _, hdrained, _, j, C, hC, hCs, _, _, hCb⟩ :=
       healing.reset r g cap X hcap htimeout run hprogress hh'
     obtain ⟨i, B, hB, hpos, ht, hready, hmargin, hinput⟩ :=
-      nonfinal_proposal_window input r hcap X hv.1 hp
+      nonfinal_proposal_window supply input r hcap X hv.1 hp
         (hfirst.trans (le_add_of_nonneg_right hΔ.le)) hd hh
     have htime : evtTime r i = slotStart r B.slot := proposed_time hB.1
     have hslot : C.slot ≤ B.slot := by
@@ -127,7 +128,7 @@ theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
     have hdr := hdrained B.slot d (hCs.trans hslot) (by linarith) hh
     have he := healthy.proposal r g a i B d clean hv.2 hB hready hdr
       (by linarith [le_max_right t heal]) v d hmargin le_rfl hvread
-    obtain ⟨status, hm⟩ := onChain.onChain r clean i B hB.1 v d hvread he
+    obtain ⟨status, hm⟩ := confirmed_proposal_onChain localRead clean hB.1 hvread he
     apply tx_mem_readAt_of_onChain hpos hm
     rw [hinput]
     exact tx_mem_mempool_of_ready hs.1 hx' hgh ht hready

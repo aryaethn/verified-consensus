@@ -3,8 +3,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleep
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Model.Objects
 
 /-! # Sleepy safety on the restricted system -/
 
@@ -134,6 +136,84 @@ theorem sleepy_read_agreement {r : (epbsSystem ep V).Run} (sleepy : SleepyLayer1
   rcases events _ x y le_rfl hx hy with h | h
   · exact run_extends_total clean (run_extends_trans hxe h) hye
   · exact run_extends_total clean hxe (run_extends_trans hye h)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- A run-wide refined ancestor of a held tip is also an ancestor in the reader's retained
+headers. Follow the path backwards: a held child names a held parent, whose erased header
+is identified in the collision-free run. -/
+private theorem restrict_extends_to_retained {r : (epbsSystem ep V).Run} (clean : CleanRun r)
+    {v : V} {i : Nat} (hi : HonestCut r v i) {a b : Node}
+    (hb : ∃ B ∈ (Reads.atCut r v i).node.fg.tree, B.root = b.root)
+    (h : RunExtends r a b) :
+    let L := Reads.atCut r v i
+    let Φ : Frame (Fintype.card V) := ⟨eraseBlock '' L.node.fg.tree, eraseBlock L.node.fg.F, ∅⟩
+    Extends Φ a b ∧ ∃ A ∈ Φ.tree, A.root = a.root := by
+  intro L Φ
+  obtain ⟨W, _, h⟩ := h
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v i)).1
+  have go : Extends Φ a b ∧ ∃ A ∈ L.node.fg.tree, A.root = a.root := by
+    induction h with
+    | refl => exact ⟨.refl, hb⟩
+    | @tail x y _ edge ih =>
+      obtain ⟨B, hB, hBr⟩ := hb
+      obtain ⟨U, hU, hUr, hs | ⟨hp, X, hX, hXr, hUX⟩⟩ := edge
+      · have hroot := hBr.trans (hs.2.1.trans hUr)
+        obtain ⟨he, ha⟩ := ih ⟨B, hB, hroot⟩
+        exact ⟨he.tail ⟨eraseBlock B, ⟨B, hB, rfl⟩, hroot,
+          Or.inl ⟨hs.1, hBr.symm, hs.2.2⟩⟩, ha⟩
+      · have hXeq := honestBlocks_same_header clean.1 clean.2 hX
+          (honestBlocks_of_cut clean.1 hi hB) (hXr.trans hBr.symm)
+        have hpar : B.parent = some U.root :=
+          (congrArg (fun D => D.parent) hXeq).symm.trans hUX.1
+        obtain ⟨P, hP, hPr⟩ := Store.parent_held hr hB hpar
+        obtain ⟨he, ha⟩ := ih ⟨P, hP, hPr.trans hUr⟩
+        have hUeq := honestBlocks_same_header clean.1 clean.2 hU
+          (honestBlocks_of_cut clean.1 hi hP) hPr.symm
+        have hbind : ChildBinds (eraseBlock P) (eraseBlock B) x.status := by
+          rw [← hUeq, ← hXeq]
+          exact hUX
+        exact ⟨he.tail ⟨eraseBlock P, ⟨P, hP, rfl⟩, hPr.trans hUr,
+          Or.inr ⟨hp, eraseBlock B, ⟨B, hB, rfl⟩, hBr, hbind⟩⟩, ha⟩
+  obtain ⟨he, A, hA, hroot⟩ := go
+  exact ⟨he, eraseBlock A, ⟨A, hA, rfl⟩, hroot⟩
+
+/-- A proposal covered by the refined tip is in the actual confirmed read. -/
+theorem confirmed_proposal_onChain (localRead : LocalReadPoint ep V)
+    {r : (epbsSystem ep V).Run} (clean : CleanRun r) {i : Nat}
+    {B : Beacon (Fintype.card V)} (proposal : Proposed ep r i B)
+    {v : V} {t : Time} (ready : ReadyRead ep r v t)
+    (he : RunExtends r ⟨B.root, .pending⟩ (confirmedRead r v t)) :
+    ∃ status, OnChain ep r .confirmed v t B status := by
+  let j := ((epbsSystem ep V).trace r).endCut t
+  let L := Reads.atCut r v j
+  let Φ : Frame (Fintype.card V) := ⟨eraseBlock '' L.node.fg.tree, eraseBlock L.node.fg.F, ∅⟩
+  have hi := ready.honestEndCut
+  obtain ⟨he, A, ⟨D, hD, rfl⟩, hDB⟩ := restrict_extends_to_retained clean hi
+    (localRead.held r clean.1 v j hi) he
+  obtain ⟨o, ho, item, hm, ha, heq⟩ := proposal.2
+  have hg : B.root ≠ ep.genesisRoot := by
+    rw [heq]
+    change Wire.taggedRoot ep.genesisRoot (r.2.hash item) ≠ ep.genesisRoot
+    unfold Wire.taggedRoot
+    split <;> omega
+  have hsend : r.2.releases (r.2.key B.proposer) o (evtTime r i) := by
+    rw [proposed_time proposal]
+    exact ⟨i, Or.inl proposal.1, ho⟩
+  have hwire : WireProposal ep r B :=
+    ⟨r.2.key B.proposer, evtTime r i, o, Or.inl hsend, o,
+      by rw [Model.Obj.parts_eq]; exact List.mem_cons_self, item, hm, ha, heq⟩
+  change (eraseBlock D).root = B.root at hDB
+  have hident := Family.wire_proposal_unique r clean.1 clean.2
+    (fg_wireProposal r v j ⟨D, hD, rfl⟩ (fun hg' => hg (hDB.symm.trans hg'))) hwire hDB
+  have hhold : ∀ C ∈ Φ.tree, C ∈ L.node.ac.blocks.map Prod.fst := by
+    rintro _ ⟨C, hC, rfl⟩
+    exact eraseBlock_mem_retained r v j hC
+  have he' : Extends Φ ⟨(eraseBlock D).root, .pending⟩ (confirmedReadAtCut r v j) := by
+    rw [hDB]; exact he
+  have hE := mem_refinedPath_of_extends hhold (Family.retained_headers r v j).2
+    (show eraseBlock D ∈ Φ.tree from ⟨D, hD, rfl⟩) he'
+  obtain ⟨status, _, hm⟩ := hE
+  exact ⟨status, hident ▸ hm⟩
 
 namespace Correct
 
