@@ -10,7 +10,25 @@ again on any state that agrees on these inputs. Used for the final own-record su
 
 public section
 
-namespace Consensus.EpbsGoldilocks.Family
+namespace Consensus.EpbsGoldilocks
+
+/-- **A HEAD view depends on the pool and on the stamps of the slot's pooled votes only.** -/
+theorem State.headView_congr {n : Nat} {A B : State n} {Φ Ψ : Frame n} {s : Nat}
+    {cut : Goldilocks.AC.ETime} (hh : B.heads = A.heads)
+    (hst : ∀ e ∈ A.heads, e.1.slot = s → B.headStamp Ψ e.1 = A.headStamp Φ e.1) :
+    B.headView Ψ s cut = A.headView Φ s cut := by
+  classical
+  unfold State.headView Pool.read
+  rw [hh]
+  dsimp only
+  congr 1
+  apply Finset.filter_congr
+  intro v hv
+  simp only [List.mem_toFinset, List.mem_map, List.mem_filter, decide_eq_true_eq] at hv
+  obtain ⟨⟨w, u⟩, ⟨he, hs, -⟩, rfl⟩ := hv
+  rw [hst _ he hs]
+
+namespace Family
 
 variable {ep : EpbsParams} {p : Model.Public}
 
@@ -38,6 +56,8 @@ theorem QuietRelease.of_inputs {L U : Local ep p} (h : QuietRelease L) (hk : U.k
     have := congrArg List.length h
     simp at this
 
-end Consensus.EpbsGoldilocks.Family
+end Family
+
+end Consensus.EpbsGoldilocks
 
 end
