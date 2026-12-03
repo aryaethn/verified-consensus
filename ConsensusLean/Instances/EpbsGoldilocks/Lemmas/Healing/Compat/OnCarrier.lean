@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockMove
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OwnEmission
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.Lemmas.Model.Laws
@@ -101,30 +102,54 @@ theorem emittedAt_iff {r : (epbsSystem ep V).Run} {a : HeadVote (Fintype.card V)
 theorem honestBallot_iff_emittedAt {r : (epbsSystem ep V).Run} {a : HeadVote (Fintype.card V)} :
     HonestBallot r a ↔ ∃ j, EmittedAt r a j := Iff.rfl
 
-/- Plan for the two emission lemmas below (stock `HonestObjects.pool_vote`,
-`Goldilocks/Milestones/Spec/AC/Events.lean:135-136`, an obligation there). An own HEAD enters
-the pool and the outbox only from `tryHead`'s emission (`AC.tryHead`: `modifyHead ...
-emittedHead := some ballot`, then `receive` puts it in the pool and `transition` in the outbox),
-or, for the pool, from an authentic received object. Tallies only grow by prepending
-(`castAppend_cut`), so an emission's tally is in `talliesAt` of its event. Outbox entries can
-survive a cut (a `recordOwn` observation may vote after the last flush), so the invariant over
-cuts carries the outbox: every own HEAD in the outbox or the pool at cut `i` is emitted at an
-event before `i` or (pool only) backed by a seen object; a top-level release at event `j` is a
-candidate of that event's outbox. -/
+/-- A tally appended at event `j` with an emitted HEAD is `v`'s, at the time of that event,
+where `v` is honest. -/
+private theorem talliesAt_honest {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) :
+    r.2.point.HonestAt v q.time := by
+  have hv' : r.2.ExecutionValid := hv
+  obtain ⟨e, he, ht⟩ := cast_event r hv hq hh
+  have hw : e.node = v := by
+    by_contra hw
+    have hsame : Reads.atCut r v (j + 1) = Reads.atCut r v j := by
+      unfold Reads.atCut
+      rw [r.2.stateBefore_succ he]
+      congr 1
+      cases e <;> exact Function.update_of_ne (Ne.symm hw) ..
+    unfold Reads.talliesAt at hq
+    dsimp only at hq
+    rw [hsame, Nat.sub_self, List.take_zero, List.reverse_nil] at hq
+    exact List.not_mem_nil hq
+  have hmem : e ∈ r.2.events := List.mem_of_getElem? he
+  rw [← ht, ← hw]
+  exact hv'.honest_only e hmem
 
-/-- **A HEAD released at the top level was emitted** at that event or before. -/
+/-- **A HEAD released at the top level was emitted** at that event or before (stock
+`HonestObjects.pool_vote`, `Goldilocks/Milestones/Spec/AC/Events.lean:135-136`, an obligation
+there; here `Compat.recorded_of_release`). -/
 theorem emittedAt_of_release {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {a : HeadVote (Fintype.card V)} {j : Nat} {τ : Time} {x : Wire.Object (Fintype.card V)}
     (hs : r.2.SendsAt (r.2.key a.signer) j τ) (hx : x ∈ r.2.releasesAt j)
     (hm : x.msg = .data (.ac (.head a))) : ∃ j' ≤ j, EmittedAt r a j' := by
-  sorry
+  obtain ⟨j', hj', q, hq, hqe⟩ := Compat.recorded_of_release r hs hx hm
+  exact ⟨j', hj', q, hq, hqe, talliesAt_honest hv hq hqe⟩
 
-/-- **An own pool HEAD was emitted before the cut** or is backed by a seen object. -/
+/-- **An own pool HEAD was emitted before the cut** or is backed by a seen object
+(`Compat.recorded_or_backed_of_own`). -/
 theorem emittedAt_or_backed_of_own {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    (v : V) (i : Nat) {a : HeadVote (Fintype.card V)} {u : Time}
+    (v : V) {i : Nat} (hi : i ≤ r.2.events.length) {a : HeadVote (Fintype.card V)} {u : Time}
     (ha : (a, u) ∈ (Reads.atCut r v i).node.ac.heads) (hk : a.signer = (Reads.atCut r v i).key) :
     (∃ j' < i, EmittedAt r a j') ∨ Wire.backed (Reads.atCut r v i).seen (.head a) := by
-  sorry
+  have hkv : r.2.key a.signer = v := by
+    rw [hk]
+    change r.2.key (r.2.stateBefore i v).st.key = v
+    rw [(Family.key_time_queuedHeads r hv v hi).1]
+    exact r.2.key.apply_symm_apply v
+  rcases Compat.recorded_or_backed_of_own r v i ha hk with ⟨j, hj, q, hq, hqe⟩ | hb
+  · rw [← hkv] at hq
+    exact Or.inl ⟨j, hj, q, hq, hqe, talliesAt_honest hv hq hqe⟩
+  · exact Or.inr hb
 
 /-- **A seen HEAD of a signer honest at the cut was released at the top level** by the signer's
 key, at an earlier event. -/
@@ -177,7 +202,7 @@ theorem pool_ballot_emitted {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).
     exact ⟨j', by omega, he⟩
   rcases head_pool_backed_atCut r v i ha with hb | hown
   · exact backed hb
-  · rcases emittedAt_or_backed_of_own hv v i ha hown with h | hb
+  · rcases emittedAt_or_backed_of_own hv v hi ha hown with h | hb
     · exact h
     · exact backed hb
 

@@ -136,7 +136,8 @@ theorem RMoved.lockStep {L U : Local ep (Model.pubOf r.1)} (h : RMoved r P0 T L)
   have conv : ∀ {x y : Node}, Extends (eraseFrame (Goldilocks.Node.frame L.node)) x y →
       LocalExtends U x y := by
     intro x y hxy
-    have h' : LocalExtends L x y := extends_of_erase (Φ := ⟨L.node.fg.tree, L.node.fg.F, ∅⟩) (fun _ h => h.1) hxy
+    have h' : LocalExtends L x y := extends_of_erase (Ψ := Goldilocks.Node.frame L.node)
+      (Φ := ⟨L.node.fg.tree, L.node.fg.F, ∅⟩) (fun _ h => h.1) hxy
     unfold LocalExtends at h' ⊢
     rw [hf]; exact h'
   have back : ∀ {x y : Node}, LocalExtends L x y → LocalExtends U x y := by
