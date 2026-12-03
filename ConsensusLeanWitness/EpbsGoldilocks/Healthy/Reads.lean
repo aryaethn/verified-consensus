@@ -28,24 +28,27 @@ theorem chain_eq {S : Sym} (h : S.Ok) (rc : List (Family.ReleaseCheck N)) :
   erw [h.rawRooted.refinedTip_eq]
   rfl
 
-theorem good_worldH (h : HKOk) {z : Nat} (hz : z < 19) (v : VH) : Good (worldH z v) := by
-  have := good_sim h.1 (cutH z) v
-  rwa [simW_cutH hz] at this
+variable {hz : Nat}
 
-theorem localAt_eq (h : HKOk) (he : EndOk) {z : Nat} (hz : z < 19) (v : VH) :
-    localAt epH RH v (z : Time) = (worldH z v).S.loc (worldH z v).rc := by
+theorem good_worldH (h : HKOkOf hz) {z : Nat} (hzz : z < hz + 1) (v : VH) : Good (worldH z v) := by
+  have := good_sim (es := esOf hz) h.1 (cutH z) v
+  rwa [simW_cutH hzz] at this
+
+theorem localAt_eq (h : HKOkOf hz) (he : EndOkOf hz) {z : Nat} (hzz : z < hz + 1) (v : VH) :
+    localAt epH (RHof hz) v (z : Time) = (worldH z v).S.loc (worldH z v).rc := by
   unfold localAt
-  rw [endCut_eq he hz]
-  exact atCut_cutH h hz v
+  rw [endCut_eq he hzz]
+  exact atCut_cutH h hzz v
 
-theorem onChain_iff (h : HKOk) (he : EndOk) {z : Nat} (hz : z < 19) (v : VH) (B : Blk)
-    (s : Status) : OnChain epH RH .confirmed v (z : Time) B s ↔ (B, s) ∈ chainC (worldH z v).S := by
+theorem onChain_iff (h : HKOkOf hz) (he : EndOkOf hz) {z : Nat} (hzz : z < hz + 1) (v : VH)
+    (B : Blk) (s : Status) :
+    OnChain epH (RHof hz) .confirmed v (z : Time) B s ↔ (B, s) ∈ chainC (worldH z v).S := by
   unfold OnChain
-  rw [localAt_eq h he hz, chain_eq (good_worldH h hz v).ok]
+  rw [localAt_eq h he hzz, chain_eq (good_worldH h hzz v).ok]
   exact Iff.rfl
 
-theorem honestRead_H {v : VH} {z : Nat} (hz : z ≤ 18) : HonestRead RH v (z : Time) :=
-  ⟨by simp only [Time]; omega, by change (z : Time) ≤ 18; simp only [Time]; omega,
+theorem honestRead_H {v : VH} {z : Nat} (hzz : z ≤ hz) : HonestRead (RHof hz) v (z : Time) :=
+  ⟨by simp only [Time]; omega, by change (z : Time) ≤ (hz : Int); simp only [Time]; omega,
     Finset.notMem_empty _, fun _ _ _ => rfl⟩
 
 /-- The beacon of a signed proposal object. -/
