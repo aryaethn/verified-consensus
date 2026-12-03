@@ -129,7 +129,7 @@ theorem OutboxAC.act {L : Local ep p} (h : OutboxAC L) (d : Duty) :
     OutboxAC (Family.act L d).1 := by
   classical
   cases d with
-  | retry => exact h.retry _
+  | retry => intro _ hc; cases hc
   | receive t => intro _ hc; cases hc
   | tick t => intro _ hc; cases hc
   | release => intro _ hc; cases hc
