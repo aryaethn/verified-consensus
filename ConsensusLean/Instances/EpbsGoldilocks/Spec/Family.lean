@@ -193,10 +193,11 @@ noncomputable def ingest (L : Local ep p) (o : Object p.n)
           (∀ a ∈ i.atts, a.WellFormed ∧ ∃ x ∈ o.parts,
             x.auth = .signed a.val .fg ∧ x.msg = .data (.fg a)) ∧
           (i.header.bid.builder = k ∨ backed o.parts (.bid i.header.bid)) then
-        let screened {α : Type} (msg : Ballot p.n α → Message p.n) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot+1 = s ∧ backed o.parts (msg v)
+        let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
+          let held := d.held.filter fun v => v.slot+1 = s ∧ keep v
           (⟨held,d.support ∩ held⟩ : Declaration p.n α)
-        let decl := (screened .head i.header.heads, screened .ptc i.header.payloads)
+        let decl := (screened (fun _ => True) i.header.heads,
+          screened (fun v => backed o.parts (.ptc v)) i.header.payloads)
         let A := {L.node.ac with declarations := Function.update L.node.ac.declarations root decl}
         let L := {L with node := {L.node with ac := A}}
         let U := transition L (Goldilocks.Node.onBlock L.key L.node L.time B)
