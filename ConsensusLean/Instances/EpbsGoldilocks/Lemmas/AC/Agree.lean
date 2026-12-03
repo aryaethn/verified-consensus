@@ -205,7 +205,7 @@ theorem tryHead_early_target (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self
   rename_i hgate
   have hwins := not_or.mp (not_or.mp (not_and.mp hgate hEarly)).2
   have hs : B.slot = sp.slot t := hdb ▸ Classical.not_not.mp hwins.1
-  rw [ite_eq_left (Classical.not_not.mp (not_or.mp hwins.2).1)] at he
+  rw [ite_eq_left (Classical.not_not.mp hwins.2)] at he
   split at he
   · cases he
   rw [List.mem_singleton] at he
