@@ -25,12 +25,11 @@ by its proposer, even if its payload is already sampled. Only inherited FULL
 requires a sample strictly before the HEAD deadline; at timeout retreat before
 an unresolved FULL ancestor. An observation at the deadline may still serve PTC.
 Before $t_s+\Delta$, prepare only if $s>0$, the unlocked walk selects a slot-$s$ beacon,
-every inherited FULL on its path meets the sampling requirement above, and every HEAD name
-of the unique admitted slot-$s$ proposal can be counted. Uniqueness is tested on receipt:
-two distinct contents signed by the slot's proposer disable both declaration merging and
-waiting, even if a missing dependency keeps the second proposal pending. Repeated copies
-of the same signed content do not disable either. At the deadline omit names
-that still cannot be counted. Missing target dependencies withhold support, not participation.
+and every inherited FULL on its path meets the sampling requirement above. Omit HEAD names
+that cannot be counted; they do not delay the vote. Uniqueness is tested on receipt:
+two distinct contents signed by the slot's proposer disable declaration merging even if a
+missing dependency keeps the second proposal pending. Repeated copies of the same signed
+content do not disable merging. Missing target dependencies withhold support, not participation.
 In the frozen voter domain a FULL step needs both the block and
 the envelope before the freeze, unless bound by a current proposal.
 For the immediately preceding slot's block, the voter's own matching sample must
@@ -198,7 +197,8 @@ only after the object itself and a waiting carried item is not queued again. On 
 retry newly unblocked items after each object and after recording the builder's own sample.
 On a tick the duties are tick, propose and offer when due, receive, release, attest, then retry.
 Recording a tick release or its own sample does not retry pending items. The last duty retries
-them in queue order, including newly unblocked descendants, without flushing the outbox.
+them in queue order, including newly unblocked descendants, then returns the outbox for
+the usual guarded release and clears it. These outputs do not feed back into that tick's attestation.
 Sampling service starts at local receipt of the binding envelope, not beacon admission.
 We assume the negligible-sampling-error idealisation: an honest node's successful local sample
 implies the payload is available at its receipt time. Each consumed duty tally

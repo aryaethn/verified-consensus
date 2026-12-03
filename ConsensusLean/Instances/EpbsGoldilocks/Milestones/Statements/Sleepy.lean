@@ -89,7 +89,8 @@ structure SleepyLayer1 (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] 
   ProposalCoverage : ∀ (r : (epbsSystem ep V).Run), SleepyRun r → ACServiceBefore r r.2.horizon →
     AnchoredFrames r → ∀ i B, Proposed ep r i B →
     let t := evtTime r i
-    ReadyRead ep r (r.2.key B.proposer) t → ∀ y u, t + 6*r.1.ΔAC ≤ u →
+    ReadyRead ep r (r.2.key B.proposer) t → r.2.point.HonestAt (r.2.key B.proposer) (t + r.1.ΔAC) →
+    ∀ y u, t + 6*r.1.ΔAC ≤ u →
     ReadyRead ep r y u → RunExtends r ⟨B.root,.pending⟩ (confirmedRead r y u)
 
 end Consensus.EpbsGoldilocks
