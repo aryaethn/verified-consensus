@@ -84,8 +84,8 @@ theorem promptHeads1 (h : HKOk) (he : EndOk) {r : Nat}
       (by decide) (by decide)
       (by decide) (hext _ _ _ _) (hpt _ _ _ _)
   · have hk : 2 < (evs 3).length := by have := lens.1; omega
-    exact seat_of h he (k := k1) (v := v1) rfl (esH_at (z := 3) (by decide) hk)
-      (simW_at (by decide) hk.le)
+    exact seat_of h he (k := k1) (v := v1) rfl (esH_at (hz := 18) (z := 3) (by decide) hk)
+      (simW_at (hz := 18) (by decide) hk.le)
       h1 (by decide) (by decide) (by decide) (hext _ _ _ _) (hpt _ _ _ _)
 
 /-- `PromptHeads` at slot 2 for B1 FULL, with the slot-1 PTC majority for B1. -/
@@ -105,9 +105,9 @@ theorem promptHeads2 (h : HKOk) (he : EndOk) {b : Blk}
   intro k
   rcases fin2_cases k with rfl | rfl
   · have hk : 2 < (evs 7).length := lens.2.1
-    have hev := esH_at (z := 7) (by decide) hk
+    have hev := esH_at (hz := 18) (z := 7) (by decide) hk
     have hW : simW w0 (esH.take (cutH 7 + 2)) = (simW (worldH 7) ((evs 7).take 2)) :=
-      simW_at (by decide) hk.le
+      simW_at (hz := 18) (by decide) hk.le
     have hg : Good
       ((stepE (simW (worldH 7) ((evs 7).take 2)) (evAt 7 2)).1 v0) := good_post h hev hW v0
     have hC : Chain
@@ -228,7 +228,7 @@ theorem g4b_healthyBatch_full : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSystem 
     refine ⟨P, oe, 4, by rw [hslot], by rw [hslot]; decide, honest_H _ _, ?_, envOf_some hP,
       ?_, hPb.2⟩
     · rw [hb1]
-      exact ⟨cutH 3 + 3, sendsAt_of (esH_at (by decide) hk3) hsend,
+      exact ⟨cutH 3 + 3, sendsAt_of (esH_at (hz := 18) (by decide) hk3) hsend,
         by rw [releasesAt_at hkOk (by decide) hk3]; exact hoe⟩
     · change oe.auth = _; rw [hPb.1]; rfl
   · rw [hsl]; exact healthyBatch2 hkOk endOk 4 hv1 hv0
