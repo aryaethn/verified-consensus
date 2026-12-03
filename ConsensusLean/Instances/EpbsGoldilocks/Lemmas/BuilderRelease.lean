@@ -968,8 +968,7 @@ private theorem QueueChecked.act {L : Local ep p} (h : QueueChecked L) (hh : Hea
     QueueChecked (Family.act L d).1 := by
   classical
   cases d with
-  | receive | release | tick => exact fun _ _ hm => nomatch hm
-  | retry => exact h.retry _ hh
+  | receive | release | tick | retry => exact fun _ _ hm => nomatch hm
   | propose s =>
     intro P cs hm
     exact (h P cs (by simp only [Family.act] at hm; split at hm <;> exact hm)).mono
@@ -1034,7 +1033,7 @@ private theorem QueueChecked.candidate {L : Local ep p} (h : QueueChecked L) (hh
   classical
   cases d with
   | release => exact (h.release P cs hm).mono (List.suffix_refl _) (by intro _ he; exact he)
-  | retry => exact (List.not_mem_nil hm).elim
+  | retry => exact (h.retry _ hh P cs hm).mono (List.suffix_refl _) (by intro _ he; exact he)
   | tick t =>
     let c := Goldilocks.Node.acCall L.key L.node t .tick
     have ho := transition_envelope_old L (c.1, [c.2]) P cs (by
@@ -1067,7 +1066,9 @@ variable {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V).Run)
 
 private noncomputable abbrev RunProto := protoOf (epbsFamily ep) r.1
 
-private theorem observed_of_communicated (hv : (epbsSystem ep V).Valid r)
+/-- Every part of an object communicated in a valid run (released or received by some node) is
+observed: it is in the view, after that event, of a node honest then. -/
+theorem observed_of_communicated (hv : (epbsSystem ep V).Valid r)
     {o : Object (Fintype.card V)} (ho : ∃ v t outer,
       (r.2.releases v outer t ∨ r.2.receives v outer t) ∧ o ∈ outer.parts) :
     o ∈ r.2.Observed := by
@@ -2918,6 +2919,13 @@ theorem seenFrom_atCut {V : Type} [Fintype V] [DecidableEq V]
         · cases e <;> simp only [Event.node] at hw <;>
             simpa only [Run.step, Function.update_of_ne (Ne.symm hw)] using ih
   exact (h i).1
+
+/-- Every object a node has seen is a part of an object communicated in the run. -/
+theorem seen_communicated {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) (v : V) (i : Nat) {x : Object (Fintype.card V)}
+    (hx : x ∈ (Reads.atCut r v i).seen) :
+    ∃ w t o, (r.2.releases w o t ∨ r.2.receives w o t) ∧ x ∈ o.parts :=
+  (seenFrom_atCut r v i).1 x hx
 
 /-- Protocol-local signature backing only uses parts from actual network objects. -/
 theorem seen_disclosed {V : Type} [Fintype V] [DecidableEq V]
