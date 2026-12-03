@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
@@ -7,7 +8,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.FrameLag
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.FrameWindow
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.HeldSafety
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 
 public section
 
@@ -543,24 +547,78 @@ private theorem rowsBacked_atCut (y : V) (i : Nat) : RowsBacked (Reads.atCut r y
     cases ha
   | succ i ih => exact (ShareFrame.event (r := r) y i).backed ih
 
+private theorem fgBeforeCall_eq_replay (y : V) (i p : Nat) :
+    fgBeforeCall r y i p = ((eventLog r y i).take p).foldl replayStep
+      (Reads.atCut r y i).node.fg := by
+  unfold fgBeforeCall
+  congr 1
+  funext st e
+  cases h : e.cut with
+  | ac ℓ => simp [replayStep, h]
+  | fg l =>
+    cases l with
+    | block B accepted => cases accepted <;> simp [replayStep, h]
+    | attest B a => simp [replayStep, h]
+    | attestation a => simp [replayStep, h]
+
+private theorem replay_reach_held {sp : Goldilocks.AC.ACParams} {genesis : (epbsAC sp).Payload}
+    (fg : Store sp.toParams (epbsAC sp).Payload) (log : List (LogEntry sp)) :
+    (fg.Reachable genesis → (log.foldl replayStep fg).Reachable genesis) ∧
+    fg.tree ⊆ (log.foldl replayStep fg).tree := by
+  induction log generalizing fg with
+  | nil => exact ⟨id, fun _ h => h⟩
+  | cons e log ih =>
+    obtain ⟨hr, ht⟩ := ih (replayStep fg e)
+    refine ⟨fun h => hr ?_, fun B h => ht ?_⟩ <;> unfold replayStep
+    · split
+      · rename_i C _
+        cases he : fg.onBlock C with
+        | none => exact h
+        | some post => exact h.tail (Or.inl ⟨C, he⟩)
+      · exact h.tail (Or.inr ⟨_, rfl⟩)
+      · exact h
+    · split
+      · rename_i C _
+        cases he : fg.onBlock C with
+        | none => exact h
+        | some post =>
+          obtain ⟨_, _, hfree, _, _, _, hb, _, _⟩ := Store.onBlock_fields he
+          change post.blocks B.root = some B
+          change fg.blocks B.root = some B at h
+          have hn : B.root ≠ C.root := by
+            intro heq
+            rw [heq, hfree] at h
+            cases h
+          rw [hb, Function.update_of_ne hn]
+          exact h
+      · rename_i a _
+        change (fg.onAttestation a).blocks B.root = some B
+        rw [(Store.onAttestation_fields fg a).1]
+        exact h
+      · exact h
+
+private theorem reachable_fgBeforeCall (y : V) (i p : Nat) :
+    (fgBeforeCall r y i p).Reachable (epbsAC (params (Reads.atCut r y i))).genesisPayload := by
+  rw [fgBeforeCall_eq_replay]
+  exact (replay_reach_held _ _).1 (reachable_atCut y i)
+
+private theorem fgBeforeCall_tree_bounds (y : V) (i p : Nat) :
+    (Reads.atCut r y i).node.fg.tree ⊆ (fgBeforeCall r y i p).tree ∧
+      (fgBeforeCall r y i p).tree ⊆ (Reads.atCut r y (i+1)).node.fg.tree := by
+  rw [fgBeforeCall_eq_replay]
+  have hr := (ShareFrame.event (r := r) y i).replay
+  rw [← List.take_append_drop p (eventLog r y i), List.foldl_append] at hr
+  let genesis := (epbsAC (params (Reads.atCut r y i))).genesisPayload
+  exact ⟨(replay_reach_held _ _ (genesis := genesis)).2,
+    hr ▸ (replay_reach_held _ _ (genesis := genesis)).2⟩
+
 /-- A prefix of the actual call log lies between the engine event's endpoint heights. -/
 theorem hmax_bounds_fgBeforeCall (y : V) (i p : Nat) :
     (Reads.atCut r y i).node.fg.hmax ≤ (fgBeforeCall r y i p).hmax ∧
       (fgBeforeCall r y i p).hmax ≤ (Reads.atCut r y (i+1)).node.fg.hmax := by
   let log := eventLog r y i
   let fg := (Reads.atCut r y i).node.fg
-  have hprefix : fgBeforeCall r y i p = (log.take p).foldl replayStep fg := by
-    unfold fgBeforeCall
-    congr 1
-    funext st e
-    cases h : e.cut with
-    | ac ℓ => simp [replayStep, h]
-    | fg l =>
-      cases l with
-      | block B accepted => cases accepted <;> simp [replayStep, h]
-      | attest B a => simp [replayStep, h]
-      | attestation a => simp [replayStep, h]
-  rw [hprefix]
+  rw [fgBeforeCall_eq_replay]
   change fg.hmax ≤ ((log.take p).foldl replayStep fg).hmax ∧
     ((log.take p).foldl replayStep fg).hmax ≤ (Reads.atCut r y (i+1)).node.fg.hmax
   refine ⟨replay_height fg _, ?_⟩
@@ -580,6 +638,12 @@ private theorem held_atCut_mono (y : V) {i j : Nat} (h : i ≤ j) {B}
   induction h with
   | refl => exact hB
   | @step k _ ih => exact ((ShareFrame.event (r := r) y k).held B ih).1
+
+private theorem isCall_of_log_index {y i p} (hp : p < (eventLog r y i).length) : IsCall r y i := by
+  refine ⟨?_, fun he => by simp [he] at hp⟩
+  by_contra! hh
+  have he := List.getElem?_eq_none hh
+  simp [eventLog, he] at hp
 
 private theorem accepted_mem_post {y i B} (h : AcceptAt r y i B) :
     B ∈ (Reads.atCut r y (i+1)).node.fg.tree :=
@@ -681,6 +745,39 @@ theorem hmax_at_resetCut_le_resetHeight {y : V} (hy : r.2.point.HonestAt y (rese
   · exact ⟨y, hy, rfl⟩
 
 open Goldilocks FGProjection.RunCuts in
+private theorem held_atCut_of_served_accept {z t : Time} (hnet : NetService r g z)
+    (hcatch : CatchRun r g (2 * r.1.ΔAC)) {x y k j B}
+    (hx : r.2.point.HonestAt x (evtTime r k)) (ha : AcceptAt r x k B) (hkt : evtTime r k ≤ t)
+    (hy : r.2.point.HonestAt y (evtTime r j)) (hj : IsCall r y j) (hjz : evtTime r j ≤ z)
+    (hcj : max g 0 + 2 * r.1.ΔAC ≤ evtTime r j)
+    (hd : deadline r y j (max t g) r.1.ΔAC ≤ evtTime r j)
+    (hF : ∀ l ≤ j, Anc (HonestBlocks r) (Reads.atCut r y l).node.fg.F B) :
+    B ∈ (Reads.atCut r y j).node.fg.tree := by
+  by_cases hkg : evtTime r k < max g 0
+  · let P (l : Nat) := l ≤ j ∧ max g 0 + 2 * r.1.ΔAC ≤ evtTime r l
+    have he : ∃ l, P l := ⟨j, le_rfl, hcj⟩
+    let l := Nat.find he
+    obtain ⟨hl, hlt⟩ := Nat.find_spec he
+    have hfirst : FirstEventFrom r l (max g 0 + 2 * r.1.ΔAC) := by
+      refine ⟨hl.trans_lt hj.1, hlt, ?_⟩
+      intro m hm
+      exact lt_of_not_ge fun ht => (not_le_of_gt hm) (Nat.find_min' he ⟨by omega, ht⟩)
+    obtain ⟨m, hm, hma⟩ := hcatch x k B hx ha hkg y l
+      (fun hf => hy (r.2.faultyAt_mono hcj hf)) hfirst (hF l hl)
+    exact held_atCut_mono y ((Nat.succ_le_of_lt hm).trans hl) (accepted_mem_post hma)
+  · have hdl : deadline r y j (max (evtTime r k) g) r.1.ΔAC ≤ evtTime r j := by
+      apply le_trans _ hd
+      unfold deadline
+      have he := max_le_max hkt (le_refl g)
+      cases lastRestart r y j with
+      | none => exact add_le_add_left he _
+      | some a => exact add_le_add_left (max_le_max he (le_refl a)) _
+    obtain ⟨m, hm, hma, hmt⟩ := hnet.relay r hx ha
+      ((le_max_left g 0).trans (not_lt.mp hkg)) hy hj hjz hdl (hF j le_rfl)
+    have hmlt := lt_of_le_of_ne hm (fun h => (h ▸ hmt).not_ge hdl)
+    exact held_atCut_mono y (Nat.succ_le_of_lt hmlt) (accepted_mem_post hma)
+
+open Goldilocks FGProjection.RunCuts in
 /-- Once a call is past the snapshot's relay deadline and the catch-up threshold,
 its pre-event cache is at least the honest snapshot height. The two store-safety
 inputs are stated on native cuts, independently of any projected run. -/
@@ -776,34 +873,199 @@ theorem resetHeight_le_hmax_after_service (hv : (epbsSystem ep V).Valid r)
       exact ProtocolBlocks.genesis_mem (reachable_atCut y j)
     have hkt := htpre k hk
     have hxk := fun hf => hx (r.2.faultyAt_mono hkt hf)
-    by_cases hkg : evtTime r k < max g 0
-    · let P (l : Nat) := l ≤ j ∧ max g 0 + 2 * r.1.ΔAC ≤ evtTime r l
-      have he : ∃ l, P l := ⟨j, le_rfl, hcj⟩
-      let l := Nat.find he
-      obtain ⟨hl, hlt⟩ := Nat.find_spec he
-      have hfirst : FirstEventFrom r l (max g 0 + 2 * r.1.ΔAC) := by
-        refine ⟨hl.trans_lt hj.1, hlt, ?_⟩
-        intro m hm
-        exact lt_of_not_ge fun ht => (not_le_of_gt hm) (Nat.find_min' he ⟨by omega, ht⟩)
-      obtain ⟨m, hm, hma⟩ := hcatch x k B hxk ha hkg y l
-        (fun hf => hy (r.2.faultyAt_mono hcj hf)) hfirst (hF hl)
-      exact held_atCut_mono y ((Nat.succ_le_of_lt hm).trans hl) (accepted_mem_post hma)
-    · have hdl : deadline r y j (max (evtTime r k) g) r.1.ΔAC ≤ evtTime r j := by
-        apply le_trans _ hd
-        unfold deadline
-        have he := max_le_max hkt (le_refl g)
-        cases lastRestart r y j with
-        | none => exact add_le_add_left he _
-        | some a => exact add_le_add_left (max_le_max he (le_refl a)) _
-      obtain ⟨m, hm, hma, hmt⟩ := hnet.relay r hxk ha
-        ((le_max_left g 0).trans (not_lt.mp hkg)) hy hj hjz hdl (hF le_rfl)
-      have hmlt := lt_of_le_of_ne hm (fun h => (h ▸ hmt).not_ge hdl)
-      exact held_atCut_mono y (Nat.succ_le_of_lt hmlt) (accepted_mem_post hma)
+    exact held_atCut_of_served_accept hnet hcatch hxk ha hkt hy hj hjz hcj hd (fun _ hl => hF hl)
   have hRy := reachable_atCut (r := r) y j
   have hσ := ProtocolBlocks.σ_eq_of_mem hRx hRy hcoh.1 hxs (hys le_rfl) hB hBy
   have hh := (Store.cache_invariants _ _ _ _ hRy).2.2.2.2.1 B hBy
   rw [← hσ, hBh, hxe] at hh
   omega
+
+open Goldilocks FGProjection.RunCuts in
+private theorem held_fgBeforeCall_of_relay (hv : (epbsSystem ep V).Valid r)
+    (hcoh : Coherent (HonestBlocks r)) {H : Set (Fin (Fintype.card V))}
+    (hq : Hᶜ.ncard < 2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V)
+    (hsafe : ∀ {a b},
+      (∃ B ∈ HonestBlocks r, a ∈ B.fgPayload) → (∃ B ∈ HonestBlocks r, b ∈ B.fgPayload) →
+      a.val ∈ H → ¬ FG.slashable a b)
+    {z : Time} (hnet : NetService r g z) (hcatch : CatchRun r g (2 * r.1.ΔAC))
+    {x y i j p q} (hx : r.2.point.HonestAt x (evtTime r i)) (hi : i < r.2.events.length)
+    (hy : r.2.point.HonestAt y (evtTime r j)) (hj : IsCall r y j) (hjz : evtTime r j ≤ z)
+    (hcj : max g 0 + 2 * r.1.ΔAC ≤ evtTime r j)
+    (hd : deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j)
+    {B} (hB : B ∈ (fgBeforeCall r x i p).tree)
+    (hle : (fgBeforeCall r y j q).hmax ≤ ((fgBeforeCall r x i p).σ B.root).h) :
+    B ∈ (fgBeforeCall r y j q).tree := by
+  have htime {k : Nat} (hk : k < r.2.events.length) : evtTime r k = evTime r.2 k := by
+    rw [evTime_of (List.getElem?_eq_getElem hk)]
+    simp only [evtTime, Model.Run.cutTime, List.getElem?_eq_getElem hk]
+  have hmon {k l : Nat} (hkl : k ≤ l) (hl : l < r.2.events.length) :
+      evtTime r k ≤ evtTime r l := by
+    rw [htime (hkl.trans_lt hl), htime hl]
+    exact evTime_mono r.2 hv hkl
+  have hsub {w k l} (hl : l < r.2.events.length) (hkl : k ≤ l+1)
+      (hw : r.2.point.HonestAt w (evtTime r l)) :
+      (Reads.atCut r w k).node.fg.tree ⊆ HonestBlocks r := by
+    intro C hC
+    refine ⟨w, k, evtTime r l, by omega, ?_, ?_, hw, hC⟩
+    · rw [htime hl]; exact evTime_nonneg r.2 hv l
+    · exact fun m hm => hmon (by omega) hl
+  have hxs := (fgBeforeCall_tree_bounds (r := r) x i p).2.trans (hsub hi le_rfl hx)
+  have hF {k : Nat} (hk : k ≤ j) :
+      Anc (HonestBlocks r) (Reads.atCut r y k).node.fg.F B := by
+    have hhk := (hmax_mono_atCut (r := r) y hk).trans
+      ((hmax_bounds_fgBeforeCall y j q).1.trans hle)
+    have hys := hsub hj.1 (show k ≤ j+1 by omega) hy
+    have ha := ProtocolBlocks.F_anc_of_hmax_le_of_safe (reachable_atCut y k)
+      (reachable_fgBeforeCall x i p) hcoh hys hxs (V := H) hq
+      (fun a b ⟨C, hC, ha⟩ ⟨D, hD, hb⟩ hv => hsafe ⟨C, hys hC, ha⟩ ⟨D, hxs hD, hb⟩ hv) hB hhk
+    exact ha.mono hxs
+  apply (fgBeforeCall_tree_bounds y j q).1
+  rcases held_atCut_source x (i+1) ((fgBeforeCall_tree_bounds x i p).2 hB) with hg | ⟨k, hk, ha⟩
+  · rw [hg]
+    exact ProtocolBlocks.genesis_mem (reachable_atCut y j)
+  have hkt := hmon (Nat.le_of_lt_succ hk) hi
+  have hxk := fun hf => hx (r.2.faultyAt_mono hkt hf)
+  exact held_atCut_of_served_accept hnet hcatch hxk ha hkt hy hj hjz hcj hd (fun _ hl => hF hl)
+
+open Goldilocks FGProjection.RunCuts in
+private theorem fgBeforeCall_honestBlocks (hv : (epbsSystem ep V).Valid r)
+    {y i p} (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i)) :
+    (fgBeforeCall r y i p).tree ⊆ HonestBlocks r := by
+  intro B hB
+  have htime {k : Nat} (hk : k < r.2.events.length) : evtTime r k = evTime r.2 k := by
+    rw [evTime_of (List.getElem?_eq_getElem hk)]
+    simp only [evtTime, Model.Run.cutTime, List.getElem?_eq_getElem hk]
+  refine ⟨y, i+1, evtTime r i, hi, ?_, ?_, hy, (fgBeforeCall_tree_bounds y i p).2 hB⟩
+  · rw [htime hi]; exact evTime_nonneg r.2 hv i
+  · intro j hj
+    rw [htime (by omega), htime hi]
+    exact evTime_mono r.2 hv (by omega)
+
+open Goldilocks in
+/-- After one relay deadline, an honest reader's FG frame key dominates the sender's key. -/
+theorem fgBeforeCall_key_le_of_service (hv : (epbsSystem ep V).Valid r)
+    (hcoh : Coherent (HonestBlocks r)) {H : Set (Fin (Fintype.card V))}
+    (hq : Hᶜ.ncard < 2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V)
+    (hsafe : ∀ {a b},
+      (∃ B ∈ HonestBlocks r, a ∈ B.fgPayload) → (∃ B ∈ HonestBlocks r, b ∈ B.fgPayload) →
+      a.val ∈ H → ¬ FG.slashable a b)
+    {z : Time} (hnet : NetService r g z) (hcatch : CatchRun r g (2 * r.1.ΔAC))
+    {x y i j p q} (hx : r.2.point.HonestAt x (evtTime r i)) (hi : i < r.2.events.length)
+    (hy : r.2.point.HonestAt y (evtTime r j)) (hj : IsCall r y j) (hjz : evtTime r j ≤ z)
+    (hcj : max g 0 + 2 * r.1.ΔAC ≤ evtTime r j)
+    (hd : deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j) :
+    let X := fgBeforeCall r x i p
+    let Y := fgBeforeCall r y j q
+    2 * X.hmax + (if X.hmax = X.hj + 1 then 1 else 0) ≤
+      2 * Y.hmax + (if Y.hmax = Y.hj + 1 then 1 else 0) := by
+  have hRx := reachable_fgBeforeCall (r := r) x i p
+  have hRy := reachable_fgBeforeCall (r := r) y j q
+  have hxs := fgBeforeCall_honestBlocks (p := p) hv hi hx
+  have hys := fgBeforeCall_honestBlocks (p := q) hv hj.1 hy
+  exact ProtocolBlocks.key_le_of_relay hRx hRy hcoh hxs hys hq
+    (fun a b ⟨B,hB,ha⟩ ⟨C,hC,hb⟩ h => hsafe ⟨B,hys hB,ha⟩ ⟨C,hxs hC,hb⟩ h)
+    (fun _ _ h hC => ProtocolBlocks.anc_of_anc_universe hRy hcoh hys h hC)
+    (fun _ hB hle =>
+      held_fgBeforeCall_of_relay hv hcoh hq hsafe hnet hcatch hx hi hy hj hjz hcj hd hB hle)
+
+open Goldilocks in
+/-- A constant frame key fixes the height and top bit; the justified block is common
+in top frames by quorum intersection. -/
+theorem frameWindow_of_constant_key (hv : (epbsSystem ep V).Valid r)
+    (hcoh : Coherent (HonestBlocks r)) {H : Set (Fin (Fintype.card V))}
+    (hq : Hᶜ.ncard < 2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V)
+    (hsafe : ∀ {a b},
+      (∃ B ∈ HonestBlocks r, a ∈ B.fgPayload) → (∃ B ∈ HonestBlocks r, b ∈ B.fgPayload) →
+      a.val ∈ H → ¬ FG.slashable a b)
+    {lo hi : Time} {K : Nat}
+    (hkey : ∀ y i p, p < (eventLog r y i).length → r.2.point.HonestAt y (evtTime r i) →
+      lo ≤ evtTime r i → evtTime r i ≤ hi →
+      let S := fgBeforeCall r y i p
+      2 * S.hmax + (if S.hmax = S.hj + 1 then 1 else 0) = K) :
+    ∃ J, FrameWindow r lo hi (K / 2) (K % 2 = 1) J := by
+  classical
+  by_cases hex : ∃ y i p, p < (eventLog r y i).length ∧ r.2.point.HonestAt y (evtTime r i) ∧
+    lo ≤ evtTime r i ∧ evtTime r i ≤ hi
+  · obtain ⟨x, i, p, hp, hx, hli, hih⟩ := hex
+    let X := fgBeforeCall r x i p
+    refine ⟨X.J, ?_⟩
+    intro y j q hq' hy hlj hjh
+    let Y := fgBeforeCall r y j q
+    have data {S : Goldilocks.Store (Family.params (Reads.atCut r y j)).toParams
+        (epbsAC (Family.params (Reads.atCut r y j))).Payload}
+        (h : 2 * S.hmax + (if S.hmax = S.hj + 1 then 1 else 0) = K) :
+        S.hmax = K / 2 ∧ (S.hmax = S.hj + 1 ↔ K % 2 = 1) := by
+      split_ifs at h <;> omega
+    obtain ⟨hYM, hYT⟩ := data (S := Y) (hkey y j q hq' hy hlj hjh)
+    obtain ⟨hXM, hXT⟩ := data (S := X) (hkey x i p hp hx hli hih)
+    refine ⟨hYM, hYT, fun ht => ?_⟩
+    have hXtop := hXT.mpr ht
+    have hYtop := hYT.mpr ht
+    have hxs := fgBeforeCall_honestBlocks (p := p) hv (isCall_of_log_index hp).1 hx
+    have hys := fgBeforeCall_honestBlocks (p := q) hv (isCall_of_log_index hq').1 hy
+    have hJ : Y.hj = X.hj := by omega
+    exact ProtocolBlocks.J_eq_of_cache_hj_eq_of_safe (reachable_fgBeforeCall y j q)
+      (reachable_fgBeforeCall x i p) hcoh hys hxs hq
+      (fun a b ⟨B,hB,ha⟩ ⟨C,hC,hb⟩ h => hsafe ⟨B,hys hB,ha⟩ ⟨C,hxs hC,hb⟩ h) hJ
+  · by_cases hn : 0 < Fintype.card V
+    · obtain ⟨y⟩ := Fintype.card_pos_iff.mp hn
+      let S := Family.params (Reads.atCut r y 0)
+      exact ⟨S.toParams.genesisBlock (epbsAC S).genesisPayload,
+        fun y i p hp hy hl hh => (hex ⟨y,i,p,hp,hy,hl,hh⟩).elim⟩
+    · exfalso
+      have hzero : Fintype.card V = 0 := by omega
+      have hpos := (Nat.zero_le _).trans_lt hq
+      simp [hzero] at hpos
+
+open Goldilocks in
+/-- With the four possible pre-reset keys and one relay delay between attempts, some
+window has a common FG frame. Window lengths may depend on the key of the attempt. -/
+theorem exists_frameWindow_of_key_range (hv : (epbsSystem ep V).Valid r)
+    (hcoh : Coherent (HonestBlocks r)) {H : Set (Fin (Fintype.card V))}
+    (hq : Hᶜ.ncard < 2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V)
+    (hsafe : ∀ {a b},
+      (∃ B ∈ HonestBlocks r, a ∈ B.fgPayload) → (∃ B ∈ HonestBlocks r, b ∈ B.fgPayload) →
+      a.val ∈ H → ¬ FG.slashable a b)
+    {lo z : Time} (hnet : NetService r g z) (hcatch : CatchRun r g (2 * r.1.ΔAC))
+    (hc : max g 0 + 2 * r.1.ΔAC ≤ lo) (base : Nat) (len : Nat → Time)
+    (hlen : ∀ k, 0 ≤ len k)
+    (hrange : ∀ y i p, p < (eventLog r y i).length → r.2.point.HonestAt y (evtTime r i) →
+      lo ≤ evtTime r i → evtTime r i < z →
+      base ≤ (fgBeforeCall r y i p).hmax ∧ (fgBeforeCall r y i p).hmax ≤ base + 1)
+    (hd : ∀ x y i j, IsCall r x i → IsCall r y j →
+      r.2.point.HonestAt y (evtTime r j) → lo ≤ evtTime r i → evtTime r j < z →
+      evtTime r i + r.1.ΔAC ≤ evtTime r j →
+      deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j)
+    (hz : lo + ∑ j ∈ Finset.range 4, (len (2 * base + j) + r.1.ΔAC) < z) :
+    ∃ k, 2 * base ≤ k ∧ k ≤ 2 * base + 3 ∧ ∃ a,
+      lo + r.1.ΔAC ≤ a ∧
+      a + len k ≤ lo + ∑ j ∈ Finset.range (k - 2 * base + 1), (len (2 * base + j) + r.1.ΔAC) ∧
+      ∃ J, FrameWindow r a (a + len k) (k / 2) (k % 2 = 1) J := by
+  classical
+  let mem (yp : V × Nat) (i : Nat) := yp.2 < (eventLog r yp.1 i).length ∧
+    r.2.point.HonestAt yp.1 (evtTime r i)
+  let key (yp : V × Nat) (i : Nat) :=
+    let S := fgBeforeCall r yp.1 i yp.2
+    2 * S.hmax + (if S.hmax = S.hj + 1 then 1 else 0)
+  have range' : ∀ yp i, mem yp i → lo ≤ evtTime r i → evtTime r i < z →
+      2 * base ≤ key yp i ∧ key yp i ≤ 2 * base + 3 := by
+    intro yp i hx hli hiz
+    obtain ⟨hlo, hhi⟩ := hrange yp.1 i yp.2 hx.1 hx.2 hli hiz
+    dsimp only [key]
+    split_ifs <;> omega
+  have lag : ∀ xp yp i j, mem xp i → mem yp j → lo ≤ evtTime r i → evtTime r i < z →
+      evtTime r i + r.1.ΔAC ≤ evtTime r j → evtTime r j < z → key xp i ≤ key yp j := by
+    intro xp yp i j hx hy hli _ hij hjz
+    have hix := isCall_of_log_index hx.1
+    have hjy := isCall_of_log_index hy.1
+    have ht : max g 0 + 2 * r.1.ΔAC ≤ evtTime r j := by
+      linarith only [hc, hli, hij, r.1.ΔAC_pos]
+    exact fgBeforeCall_key_le_of_service (p := xp.2) (q := yp.2) hv hcoh hq hsafe hnet hcatch
+      hx.2 hix.1 hy.2 hjy hjz.le ht (hd xp.1 yp.1 i j hix hjy hy.2 hli hjz hij)
+  obtain ⟨k, hk, hk', a, ha, hab, hkey⟩ := ProtocolBlocks.exists_const_window_seq_of_mem
+    mem (evtTime r) key (2 * base) 3 len hlen r.1.ΔAC_pos.le range' lag hz
+  exact ⟨k, hk, hk', a, ha, hab, frameWindow_of_constant_key hv hcoh hq hsafe
+    (fun y i p hp hy hl hh => hkey (y,p) i ⟨hp,hy⟩ hl hh)⟩
 
 /-- Shares signed no later than the snapshot by a snapshot-honest validator cannot
 exceed the reset height, including signatures within the last event at the snapshot time. -/
