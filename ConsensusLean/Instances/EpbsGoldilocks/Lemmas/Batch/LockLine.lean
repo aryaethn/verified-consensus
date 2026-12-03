@@ -198,13 +198,13 @@ theorem onLine_tryHead {lo : Nat} (hA : LocksOnLine Φ b lo A) (seats F : Finset
     exact poolOnLine_receive hU t _ (fun _ => hOwn hs _ (List.mem_singleton_self _) _ rfl)
 
 include hFb in
-/-- **A tick keeps the line** inside a window that confirms no slot of at least `lo`. -/
+/-- **A tick keeps the line** unless it confirms a slot of at least `lo`. -/
 theorem onLine_tick {lo : Nat} (hA : LocksOnLine Φ b lo A) (seats F : Finset (Fin sp.n))
     (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
     (hPool : lo ≤ sp.slot t → PoolOnLine Φ b (sp.slot t) seats F A.heads) (self : Fin sp.n)
     (hOwn : lo ≤ sp.slot t → ∀ e ∈ (tick sp A Φ t self).2, ∀ a, e.msg = .head a →
       a.signer ∈ seats ∧ (a.signer ∉ F → Extends Φ b a.target ∨ Extends Φ a.target b))
-    (hReg : sp.slot t - 1 < lo) :
+    (hReg : t = sp.ts (sp.slot t) + 2 * sp.Δ → sp.slot t - 1 < lo) :
     LocksOnLine Φ b lo (tick sp A Φ t self).1 := by
   classical
   revert hOwn
@@ -216,17 +216,24 @@ theorem onLine_tick {lo : Nat} (hA : LocksOnLine Φ b lo A) (seats F : Finset (F
   · intro hOwn
     exact onLine_tryHead hRoot hFb hA seats F hseats hFault hPool self hOwn
   split
-  · intro _
+  · rename_i ht
+    intro _
     generalize hU : (if sp.slot t = 0 then A else regular sp A Φ t (sp.slot t - 1)) = U
     have hUc : LocksOnLine Φ b lo U := by
       rw [← hU]
       split
       · exact hA
-      · exact onLine_regular_below hRoot hA hReg
+      · exact onLine_regular_below hRoot hA (hReg ht)
     split
     · exact locksOnLine_of_locks_eq (receive_locks _).1 (locksOnLine_of_locks_eq rfl hUc)
     · exact hUc
   · intro _; exact hA
+
+include hFb in
+/-- With every lock on the line, so is the anchor. -/
+theorem anchor_onLine (hA : LocksOnLine Φ b 0 A) :
+    Extends Φ b (anchor sp A Φ t) ∨ Extends Φ (anchor sp A Φ t) b :=
+  anchor_comparable hFb fun _ hl => live_onLine hRoot hA hl (Nat.zero_le _)
 
 end Frame
 
@@ -257,7 +264,7 @@ theorem onLine_step {lo : Nat} (hA : LocksOnLine (eraseFrame Φ) b lo A)
     (hOwn : lo ≤ sp.slot t → ∀ e ∈ ((epbsAC sp).step self A Φ t c).2, ∀ a, e.msg = .head a →
       a.signer ∈ seats ∧ (a.signer ∉ F →
         Extends (eraseFrame Φ) b a.target ∨ Extends (eraseFrame Φ) a.target b))
-    (hReg : sp.slot t - 1 < lo) :
+    (hReg : t = sp.ts (sp.slot t) + 2 * sp.Δ → sp.slot t - 1 < lo) :
     LocksOnLine (eraseFrame Φ) b lo ((epbsAC sp).step self A Φ t c).1 := by
   classical
   have hE : LocksOnLine (eraseFrame Φ) b lo (eraseState A) := locksOnLine_of_locks_eq rfl hA
