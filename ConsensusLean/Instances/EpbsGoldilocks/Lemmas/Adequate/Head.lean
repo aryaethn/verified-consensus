@@ -1,5 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 
 public section
 
@@ -84,16 +86,56 @@ theorem head_full_actual_or_child {n : Nat} {Φ : Frame n} {V : Declaration n No
     · cases hstep.1
     · exact Or.inr ⟨C, hC, unique D hD hroot ▸ hbc⟩
 
-/-- A FULL-binding edge in the tallying node's frame already has a local sample.
+/-- A FULL-binding edge among the tallying node's retained blocks has a local sample.
 Erasing payment evidence preserves both the binding and the sampled payload ID. -/
 theorem head_child_sample {ep : EpbsParams} {p : Model.Public} {L : Family.Local ep p}
     (hs : FullParentsSampled L) {B C : Beacon p.n}
-    (hB : B ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree)
-    (hC : C ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree)
+    (hB : B ∈ eraseBlock '' L.node.fg.tree)
+    (hC : C ∈ eraseBlock '' L.node.fg.tree)
     (hbind : ChildBinds B C .full) : ∃ t, (payloadId B, t) ∈ L.node.ac.observations := by
-  obtain ⟨B', ⟨hB', _⟩, rfl⟩ := hB
-  obtain ⟨C', ⟨hC', _⟩, rfl⟩ := hC
+  obtain ⟨B', hB', rfl⟩ := hB
+  obtain ⟨C', hC', rfl⟩ := hC
   exact hs.sampled_of_binding (B := B') (C := C') hB' hC' hbind
+
+open Model
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {E : Env V}
+
+/-- Separate the HEAD obligation at an event cut. Non-reflexive evidence is
+certified by the receiver's sample of the first FULL-binding parent; only a
+reflexive held signature still needs its sender's evidence. -/
+theorem injected_head_of_reflexive (base : Run (epbsFamily ep) E) (g : Time)
+    (hv : (base.injectGST g envelopeObservations).ExecutionValid)
+    (tallyFrame : let r := base.injectGST g envelopeObservations
+      ∀ v i, i < r.events.length → ∀ q ∈ Reads.talliesAt ⟨E, r⟩ v i,
+        q.time = r.cutTime (i+1) ∧
+        q.frame.tree ⊆ eraseBlock '' (Reads.atCut ⟨E, r⟩ v (i+1)).node.fg.tree)
+    (reflexive : let r := base.injectGST g envelopeObservations
+      ∀ v i, i < r.events.length → ∀ q ∈ Reads.talliesAt ⟨E, r⟩ v i,
+        r.point.HonestAt v q.time → ∀ B ∈ q.frame.tree,
+        ∀ a ∈ q.heads.held, a.target = ⟨B.root,.full⟩ →
+          ReleasedPayload ⟨E, r⟩ (payloadId B) q.time) :
+    let r : (epbsSystem ep V).Run := ⟨E, base.injectGST g envelopeObservations⟩
+    HeadOracle r (ReleasedPayload r) := by
+  intro r v i hi q hq hon B hB a hm
+  let L := Reads.atCut r v (i+1)
+  obtain ⟨ht, htree⟩ := tallyFrame v i hi q hq
+  have unique (D : Beacon (Fintype.card V)) (hD : D ∈ q.frame.tree)
+      (hr : D.root = B.root) : D = B := by
+    obtain ⟨D', hD', rfl⟩ := htree hD
+    obtain ⟨B', hB', rfl⟩ := htree hB
+    change D'.root = B'.root at hr
+    change L.node.fg.blocks D'.root = some D' at hD'
+    change L.node.fg.blocks B'.root = some B' at hB'
+    rw [hr] at hD'
+    exact congrArg eraseBlock (Option.some.inj (hD'.symm.trans hB'))
+  rcases head_full_actual_or_child unique hm with ⟨a, ha, htarget⟩ | ⟨C, hC, hbind⟩
+  · exact reflexive v i hi q hq hon B hB a ha htarget
+  · have hs : FullParentsSampled L := run_fullParentsSampled r.2 (i+1) v
+    obtain ⟨u, hu⟩ := head_child_sample hs (htree hB) (htree hC) hbind
+    have hlen : i + 1 ≤ r.2.events.length := hi
+    have ha := injected_sampleSound base g hv v (i+1) hlen (ht ▸ hon) (payloadId B) u hu
+    exact ha.mono ((sample_time_le_cut r.2 hv v hlen hu).trans_eq ht.symm)
 
 end Consensus.EpbsGoldilocks
 
