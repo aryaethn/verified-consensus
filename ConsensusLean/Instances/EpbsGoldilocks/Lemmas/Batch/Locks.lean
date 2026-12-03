@@ -247,9 +247,9 @@ only for those. -/
 theorem score_bounds {D : Declaration sp.n Node} {b x : Node} (seats H : Finset (Fin sp.n))
     (hPart : D.participants ⊆ seats)
     (hVotes : ∀ k ∈ H, ∃ a ∈ D.held, a.signer = k ∧ a ∈ D.support ∧ a.target = b ∧
-      ∀ a' ∈ D.held, a'.signer = k → a' = a) :
-    (Extends Φ x b → H.card ≤ D.score (Extends Φ x)) ∧
-      (¬ Extends Φ x b → D.score (Extends Φ x) ≤ (seats \ H).card) := by
+      ∀ a' ∈ D.held, a'.signer = k → a' = a) (w : Bool := false) :
+    (Extends Φ x b → H.card ≤ D.score (Extends Φ x) w) ∧
+      (¬ Extends Φ x b → D.score (Extends Φ x) w ≤ (seats \ H).card) := by
   classical
   let _ : DecidableEq Node := Classical.decEq _
   have hown {k} (hk : k ∈ H) : ∃ a ∈ D.held, a.signer = k ∧ a ∈ D.support ∧ a.target = b ∧
