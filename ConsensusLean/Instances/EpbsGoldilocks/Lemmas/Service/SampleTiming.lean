@@ -44,6 +44,35 @@ theorem sample_before_of_service {r : (epbsSystem ep V).Run} {avail : PayloadId 
   simp only [hd] at h3
   exact h3 hH hHon hAwake
 
+/-- Today's deadline is never later than `max a e₀ + Δ`. -/
+theorem sample_deadline_le (a e₀ Δ : Time) :
+    (if e₀ < a + Δ then a + Δ else e₀ + Δ) ≤ max a e₀ + Δ := by
+  split
+  · have := le_max_left a e₀; unfold Time at *; omega
+  · have := le_max_right a e₀; unfold Time at *; omega
+
+/-- **A sample strictly before the later of the availability point and the first envelope
+receipt, plus one delay.** This form holds for both the current deadline of `ServiceR` and the
+relaxed `max a e₀ + Δ`; downstream timing should use it. -/
+theorem sample_before_max {r : (epbsSystem ep V).Run} {avail : PayloadId → Time → Prop}
+    (hS : ServiceR r avail) {B : Beacon (Fintype.card V)} {P : Envelope (Fintype.card V)}
+    (hP : P.Binds B id) {t w e₀ : Time} {v : V} (ht : avail (payloadId B) t) (hw : 0 ≤ w)
+    (hheld : (P, e₀) ∈ (Reads.atCut r v r.2.events.length).node.ac.envelopes)
+    (hfirst : ∀ τ, (P, τ) ∈ (Reads.atCut r v r.2.events.length).node.ac.envelopes → e₀ ≤ τ)
+    (hH : max (max t w) e₀ + r.1.ΔAC ≤ r.2.horizon)
+    (hHon : r.2.point.HonestAt v (max (max t w) e₀ + r.1.ΔAC))
+    (hAwake : r.2.point.AwakeOnClosed v w (max (max t w) e₀ + r.1.ΔAC)) :
+    ∃ i ≤ r.2.events.length, max (max t w) e₀ ≤ r.2.cutTime i ∧
+      r.2.cutTime i < max (max t w) e₀ + r.1.ΔAC ∧
+      (P, e₀) ∈ (Reads.atCut r v i).node.ac.envelopes ∧
+      ∃ receipt ≤ r.2.cutTime i,
+        (payloadId B, receipt) ∈ Reads.samples (Reads.atCut r v i).node.ac := by
+  have hle := sample_deadline_le (max t w) e₀ r.1.ΔAC
+  obtain ⟨i, hi, h1, h2, h3⟩ := hS.2.2 B P e₀ t v w hP ht hw hheld hfirst (hle.trans hH)
+    (fun hf => hHon (r.2.point.faultyAt_mono hle hf))
+    (fun τ h₁ h₂ => hAwake τ h₁ (h₂.trans hle))
+  exact ⟨i, hi, h1, lt_of_lt_of_le h2 hle, h3⟩
+
 end Consensus.EpbsGoldilocks
 
 end
