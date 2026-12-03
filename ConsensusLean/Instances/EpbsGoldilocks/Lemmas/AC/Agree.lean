@@ -13,7 +13,7 @@ import ConsensusLean.Lemmas.Model.SysLog
 
 /-! # Agreement at a HEAD cast -/
 
-set_option linter.style.longFile 1700
+set_option linter.style.longFile 1900
 
 public section
 
@@ -766,6 +766,73 @@ theorem splitCount_toward_binding (P Y : State sp.n) (Φ Ψ : Frame sp.n) (s : N
   refine ⟨fun hb => ?_, fun hb => ?_⟩
   · simpa only [hb, decide_true] using h.1
   · simpa only [hb, decide_false] using h.2
+
+/-- With a receipt for the unique proposal, the voter is FULL-bound at B exactly when that
+proposal binds FULL, and then that is the only status the proposal binds. -/
+theorem fullBound_iff_of_receipt {Y : State sp.n} {Ψ : Frame sp.n} {s : Nat} {B C : Beacon sp.n}
+    (hroot : Set.InjOn Goldilocks.Block.root Ψ.tree) (hC : AC.uniqueProposal sp Y Ψ s C)
+    (hrec : (s, C.root) ∈ Y.proposalReceipts) {st : Status} (hb : ChildBinds B C st) :
+    AC.fullBound sp Y Ψ s B ↔ st = .full := by
+  constructor
+  · rintro ⟨D,⟨hD,hDs,hDr⟩,hDb⟩
+    have hDC : D = C := hroot hD hC.1 (hDr _ hrec).symm
+    subst hDC
+    cases st with
+    | pending => exact hb.2.2.elim
+    | full => rfl
+    | empty => exact absurd (hb.2.2.symm.trans hDb.2.2) (by simp)
+  · rintro rfl
+    exact ⟨C,hC,hb⟩
+
+/-- The immediate-parent clause from the proposer's status choice: when the proposer's split
+at B is FULL or EMPTY and the voter's binding is exactly FULL for FULL, the voter's split at B
+is the same, given the two directions of PTC pool synchrony at B's slot. -/
+theorem walk_parent_split_eq {qp qy : Tally sp.n} {P Y : State sp.n} {a b : Node}
+    {dp dy : Node → Prop} {s : Nat} {B : Beacon sp.n} {st : Status}
+    (hP : WalkInput sp qp true P) (hY : WalkInput sp qy false Y)
+    (hp : qp.walkDomain = some (a, dp)) (hy : qy.walkDomain = some (b, dy))
+    (hpr : Set.InjOn Goldilocks.Block.root qp.frame.tree)
+    (hyr : Set.InjOn Goldilocks.Block.root qy.frame.tree)
+    (htree : {C ∈ qp.frame.tree | C.slot ≤ s} = {C ∈ qy.frame.tree | C.slot ≤ s})
+    (hB : B ∈ qp.frame.tree) (hs : B.slot = s) (hhead : ScoreViewAgree qp.heads qy.heads)
+    (hres : ∀ v ∈ qp.heads.support, ∃ C ∈ qp.frame.tree, C.root = v.target.root ∧ C.slot ≤ s)
+    (hFull : dp ⟨B.root, .full⟩ ↔ dy ⟨B.root, .full⟩)
+    (hEmpty : dp ⟨B.root, .empty⟩ ↔ dy ⟨B.root, .empty⟩)
+    (hFrozen : ∀ w u, (w, u) ∈ Y.ptc → w.slot = B.slot →
+      u < Goldilocks.AC.freeze sp (s + 1) → P.ptc.counts w)
+    (hLive : ∀ w u, (w, u) ∈ P.ptc → w.slot = B.slot → Y.ptc.counts w)
+    (hst : chooseStatus qp.frame a (s + 1) B qp.heads
+      (AC.splitCount sp P qp.frame (s + 1) true B) dp P.holds id = st)
+    (hbound : AC.fullBound sp Y qy.frame (s + 1) B ↔ st = .full) (hne : st ≠ .pending) :
+    chooseStatus qy.frame b (s + 1) B qy.heads
+      (AC.splitCount sp Y qy.frame (s + 1) false B) dy Y.holds id = st := by
+  have incl (C : Beacon sp.n) (hC : C ∈ qp.frame.tree) (hc : C.slot ≤ s) :
+      C ∈ qy.frame.tree := by
+    have h : C ∈ {C ∈ qp.frame.tree | C.slot ≤ s} := ⟨hC,hc⟩
+    rw [htree] at h
+    exact h.1
+  have back (C : Beacon sp.n) (hC : C ∈ qy.frame.tree) (hc : C.slot ≤ s) :
+      C ∈ qp.frame.tree := by
+    have h : C ∈ {C ∈ qy.frame.tree | C.slot ≤ s} := ⟨hC,hc⟩
+    rw [← htree] at h
+    exact h.1
+  have T := chooseStatus_toward_binding (a := a) (b := b)
+    (p := AC.splitCount sp P qp.frame (s+1) true B)
+    (q := AC.splitCount sp Y qy.frame (s+1) false B) hs hhead
+    (fun v _ hv st => by
+      obtain ⟨C,hC,hr,hc⟩ := hres v hv
+      exact ⟨fun h => extends_of_earlier hpr incl h hC hr hc,
+        fun h => extends_of_earlier hyr back h (incl C hC hc) hr hc⟩)
+    hFull hEmpty
+    (fun hd => by
+      obtain ⟨E,hE,hEB,_⟩ := ready_of_walkInput sp P hP hp hpr hB hd
+      obtain ⟨F,hF,hFB,_⟩ := ready_of_walkInput sp Y hY hy hyr (incl B hB hs.le) (hFull.mp hd)
+      exact iff_of_true ⟨E,hE,hEB⟩ ⟨F,hF,hFB⟩)
+  have M := splitCount_toward_binding sp P Y qp.frame qy.frame (s+1) B hFrozen hLive
+  cases st with
+  | pending => exact (hne rfl).elim
+  | full => exact T.1 hst (M.1 (hbound.mpr rfl))
+  | empty => exact T.2 hst (M.2 fun h => by cases hbound.mp h)
 
 private theorem mem_read_held {α : Type} {pool : Pool n α} {s : Nat}
     {cut : Goldilocks.AC.ETime} {stamp : Ballot n α → Goldilocks.AC.ETime} {v : Ballot n α} :
