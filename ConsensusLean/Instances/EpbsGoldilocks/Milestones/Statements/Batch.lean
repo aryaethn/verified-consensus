@@ -29,7 +29,10 @@ def BeaconAtSix (r : (epbsSystem ep V).Run) (b : Beacon (Fintype.card V)) : Prop
 /-- Conjunct 1, Healthy (B1–B3): a prompt batch with fewer than one third faulty seats
 puts the beacon on every ready reader's confirmed chain six delays after proposal. -/
 def HealthyBeacon : Prop := ForProposal (V := V) ep fun r b =>
-  HealthyBatch ep r b.slot 3 ⟨b.root,.pending⟩ → BeaconAtSix ep r b
+  let Δ := r.1.ΔAC
+  let t : Time := 4 * Δ * b.slot
+  HealthyBatch ep r b.slot 3 ⟨b.root,.pending⟩ → FGDrained ep r b.slot (t+6*Δ) →
+    r.2.point.HonestAt (r.2.key b.proposer) (t+Δ) → BeaconAtSix ep r b
 
 /-- Conjunct 1, Sleepy (B5): synchrony and sleepy participation suffice for the same
 six-delay read without assuming a Healthy batch or `PromptHeads`. -/
@@ -48,7 +51,8 @@ must be honest and in this slot's first two delays, strictly before the cutoff. 
 def OptimisticBeacon : Prop := ForProposal (V := V) ep fun r b =>
     let Δ := r.1.ΔAC
     let t : Time := 4 * Δ * b.slot
-    HealthyBatch ep r b.slot 4 ⟨b.root,.pending⟩ → RecoveredBatchStart ep r b.slot → ∀ v,
+    HealthyBatch ep r b.slot 4 ⟨b.root,.pending⟩ → RecoveredDrained ep r b.slot (t+2*Δ) →
+      r.2.point.HonestAt (r.2.key b.proposer) (t+Δ) → ∀ v,
       ReadyRead ep r v (t + 2*Δ) → AwakeJoined ep r v t (t + 2*Δ) →
       ∃ u, t ≤ u ∧ u < t + 2*Δ ∧ HonestRead r v u ∧ ∃ status, OnChain ep r .confirmed v u b status
 
@@ -57,7 +61,8 @@ def OptimisticFull : Prop := ForProposal (V := V) ep fun r b =>
   let Δ := r.1.ΔAC
   let t : Time := 4 * Δ * b.slot
   PromptRelease ep r b → HealthyBatch ep r (b.slot+1) 4 ⟨b.root,.full⟩ (some b) →
-    RecoveredBatchStart ep r (b.slot+1) → ∀ v, ReadyRead ep r v (t + 6*Δ) →
+    RecoveredDrained ep r (b.slot+1) (t+6*Δ) → r.2.point.HonestAt (r.2.key b.proposer) (t+Δ) →
+    ∀ v, ReadyRead ep r v (t + 6*Δ) →
     AwakeJoined ep r v (t + 4*Δ) (t + 6*Δ) →
     ∃ u, t + 4*Δ ≤ u ∧ u < t + 6*Δ ∧ HonestRead r v u ∧ OnChain ep r .confirmed v u b .full
 
@@ -67,6 +72,7 @@ def RegularFull : Prop := ForProposal (V := V) ep fun r b =>
   let Δ := r.1.ΔAC
   let t : Time := 4 * Δ * b.slot
   PromptRelease ep r b → HealthyBatch ep r (b.slot+1) 3 ⟨b.root,.full⟩ (some b) →
+    FGDrained ep r (b.slot+1) (t+10*Δ) → r.2.point.HonestAt (r.2.key b.proposer) (t+Δ) →
     ∀ v, ReadyRead ep r v (t + 10*Δ) → OnChain ep r .confirmed v (t + 10*Δ) b .full
 
 end Consensus.EpbsGoldilocks.Batch

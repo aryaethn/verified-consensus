@@ -14,7 +14,31 @@ last restart was at or before the previous slot's start. Stock Goldilocks's
 \texttt{OptimisticInclusion} does not require batch-start readiness.
 For each optimistic read below, the aligned Healthy batch in slot $j$ must admit
 a Healthy witness $g$ with $g\le t_j-\Delta$ whose synchrony covers every reader's
-catch-up window before $t_j$. This condition applies only to the optimistic read.
+catch-up window before $t_j$. The same $g$ witnesses the drain below; only the
+optimistic read requires this catch-up bound.
+
+For every Healthy inclusion read the proposer stays honest through $t+\Delta$.
+Let $u$ be the protected batch slot ($s$ for beacon, $s+1$ for FULL) and $z$
+the last read time. Require $\mathrm{fgSlots}\le\mathrm{timeout}$, Healthy from
+$g\le t_u-\Delta$, and $z$ within the horizon. Three slots after the slot of
+$\max(g,0)$, measure the largest honest FG height after all events at that time.
+Some event after that cut must occur by $z$. Let $a\le z$ be the earliest actual
+signature one height higher by a validator honest at both the cut and signature.
+Require $\mathrm{slot}(a)+2k+5\le u$. No honest restart through $z$ follows
+$\max(g,0)$. A pre-GST honest acceptance must be accepted before the first event
+from $\max(g,0)+2\Delta$ by every reader honest at that time whose pre-event
+finalized block it extends in honest history.
+
+Service is a premise about component calls, not raw delivery. For a send or
+admission at $\tau$ by a then-honest validator, a then-honest reader at a call
+event through $z$ that reaches its deadline needs an event strictly before its
+deadline processing the object. Each event's deadline is one delay after the
+latest of $g$, $\tau$ and the reader's last restart through that event. A networked
+AC message may already be held; unsigned local observations are not networked.
+A block accepted or directly proposed must be accepted if it extends the reader's
+pre-event finalized block in honest history. A signature must be processed as an
+attestation or carried by an accepted block, with positive FG delay instead of AC
+delay. The Sleepy beacon alternative has none of these Healthy premises.
 
 \paragraph{Settlement.}
 Under $H$ the Healthy start is healed and aligned: prior freezes have been relayed,
