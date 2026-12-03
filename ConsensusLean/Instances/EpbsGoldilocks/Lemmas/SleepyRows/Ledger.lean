@@ -104,12 +104,12 @@ private theorem cutTime_le_of_lt_endCut (hv : (epbsSystem ep V).Valid r) {u : Ti
     Nat.findGreatest_spec (P := fun i => tr.cutTime i ≤ u) (Nat.zero_le _)
       (by rw [hl.cutTime_zero]; exact hu)
   have hle : tr.endCut u ≤ tr.cuts := Nat.findGreatest_le _
-  exact (hl.cutTime_mono (k+1) _ hk hle).trans hspec
+  exact (hl.cutTime_mono (k + 1) _ hk hle).trans hspec
 
 /-- **Pending ancestry gives the exact proposal on the confirmed chain.** -/
 theorem onChain_of_runExtends (hclean : CleanRun r) {i : Nat} {B : Beacon (Fintype.card V)}
     (hB : Proposed ep r i B) {v : V} {u : Time} (hu : ReadyRead ep r v u)
-    (h : RunExtends r ⟨B.root,.pending⟩ (confirmedRead r v u)) :
+    (h : RunExtends r ⟨B.root, .pending⟩ (confirmedRead r v u)) :
     ∃ status, OnChain ep r .confirmed v u B status := by
   classical
   have hv := hclean.1

@@ -43,8 +43,8 @@ theorem heldProposalCoverage (h : SleepyRowInputs ep V) (r : (epbsSystem ep V).R
     {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
     (hready : ReadyRead ep r (r.2.key B.proposer) (evtTime r i))
     (hhold : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC))
-    {y : V} {u : Time} (hu : evtTime r i + 6*r.1.ΔAC ≤ u) (hy : ReadyRead ep r y u) :
-    RunExtends r ⟨B.root,.pending⟩ (confirmedRead r y u) := by
+    {y : V} {u : Time} (hu : evtTime r i + 6 * r.1.ΔAC ≤ u) (hy : ReadyRead ep r y u) :
+    RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y u) := by
   sorry
 
 end Consensus.EpbsGoldilocks

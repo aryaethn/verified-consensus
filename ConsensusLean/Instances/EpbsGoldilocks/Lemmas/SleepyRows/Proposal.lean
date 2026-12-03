@@ -155,13 +155,13 @@ private theorem input_recordOwn (L : Family.Local ep p) (o : Wire.Object p.n)
     | ac m =>
       cases m <;> try exact hR
       rename_i e
-      let m := Message.observation (n := p.n) ⟨e.slot,e.root,e.payload⟩
+      let m := Message.observation (n := p.n) ⟨e.slot, e.root, e.payload⟩
       let W := Family.transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
       have hW : localInput (Family.retry (if L.atTick then 0 else W.pending.length) W) =
           localInput L :=
         (input_retry W _).trans ((input_message U m).trans hR)
       by_cases hg : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
-          (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id)
+          (∃ B u, (B, u) ∈ U.node.ac.blocks ∧ e.Binds B id)
       · exact (congrArg localInput (ite_eq_left hg)).trans hW
       · exact (congrArg localInput (ite_eq_right hg)).trans hR
 
