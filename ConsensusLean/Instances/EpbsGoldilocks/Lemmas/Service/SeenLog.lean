@@ -54,25 +54,31 @@ theorem release_seen (L : Local ep p) : (release L).seen = L.seen := by
 theorem noteProposals_seen (L : Local ep p) (os) (ds : List (Item p.n × Nat)) :
     (noteProposals L os ds).seen = L.seen := rfl
 
-private theorem ite_seen {c : Prop} [Decidable c] {a b : Local ep p} {X : List (Object p.n)}
+theorem ite_seen {c : Prop} [Decidable c] {a b : Local ep p} {X : List (Object p.n)}
     (ha : a.seen = X) (hb : b.seen = X) : (if c then a else b).seen = X := by
   split <;> assumption
+
+/-- An object that passes the seen, future-slot and dependency checks joins `seen`. -/
+theorem ingest_seen_of_pass (L : Local ep p) {o : Object p.n} (ds : List (Item p.n × Nat))
+    (hs : o ∉ L.seen) (hf : ¬ futureSlot L o) (hd : ¬ missingDependency L o) :
+    (ingest L o ds).seen = o :: L.seen := by
+  classical
+  unfold ingest
+  simp only [hs, hf, hd, ite_false]
+  repeat' split
+  all_goals first | rfl | exact ite_seen rfl rfl
 
 /-- Ingestion adds at most the ingested object to `seen`. -/
 theorem ingest_seen (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
     (ingest L o ds).seen = L.seen ∨ (ingest L o ds).seen = o :: L.seen := by
   classical
-  unfold ingest
-  split
-  · exact Or.inl rfl
-  split
-  · exact Or.inl rfl
-  split
-  · exact Or.inl rfl
-  right
-  dsimp only
-  repeat' split
-  all_goals first | rfl | exact ite_seen rfl rfl
+  by_cases hs : o ∈ L.seen
+  · left; unfold ingest; simp only [hs, ite_true]
+  by_cases hf : futureSlot L o
+  · left; unfold ingest; simp only [hs, hf, ite_true, ite_false]
+  by_cases hd : missingDependency L o
+  · left; unfold ingest; simp only [hs, hf, hd, ite_true, ite_false]
+  exact Or.inr (ingest_seen_of_pass L ds hs hf hd)
 
 theorem ingestLog_seenLogged (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n) :
     SeenLogged L (ingestLog L o ds origin).1 (ingestLog L o ds origin).2 := by
