@@ -14,23 +14,26 @@ namespace Consensus.EpbsGoldilocks.Healthy
 
 open Goldilocks Model
 
-theorem honest_H (v : VH) (t : Time) : RH.2.point.HonestAt v t := Finset.notMem_empty _
+variable {hz : Nat}
 
-theorem readyRead_H {v : VH} {t : Time} (h0 : 0 ≤ t) (h18 : t ≤ 18) : ReadyRead epH RH v t :=
+theorem honest_H (v : VH) (t : Time) : (RHof hz).2.point.HonestAt v t := Finset.notMem_empty _
+
+theorem readyRead_H {v : VH} {t : Time} (h0 : 0 ≤ t) (h18 : t ≤ hz) : ReadyRead epH (RHof hz) v t :=
   ⟨h0, h18, honest_H v t, fun _ _ _ => rfl⟩
 
-theorem honestRead_H' {v : VH} {t : Time} (h0 : 0 ≤ t) (h18 : t ≤ 18) : HonestRead RH v t :=
+theorem honestRead_H' {v : VH} {t : Time} (h0 : 0 ≤ t) (h18 : t ≤ hz) : HonestRead (RHof hz) v t :=
   ⟨h0, h18, honest_H v t, fun _ _ _ => rfl⟩
 
-theorem noWake_H (v : VH) (u : Time) : ¬ Wakes RH.1 v u := fun hw => by cases hw.2
+theorem noWake_H (v : VH) (u : Time) : ¬ Wakes envH v u := fun hw => by cases hw.2
 
 theorem other_ne {v w : VH} (h : w ≠ v) : w = other v := by
   revert v w; decide
 
-theorem receives_H (h : HKOk) {v : VH} {o : PH.Object} {t : Time} (hr : RH.2.releases v o t) :
-    RH.2.receives (other v) o t := by
+theorem receives_H (h : HKOkOf hz) {v : VH} {o : PH.Object} {t : Time}
+    (hr : (RHof hz).2.releases v o t) :
+    (RHof hz).2.receives (other v) o t := by
   obtain ⟨i, hs, ho⟩ := hr
-  have hmem : (v, t, o) ∈ relOf w0 esH := by
+  have hmem : (v, t, o) ∈ relOf w0 (esOf hz) := by
     rcases hs with he | ⟨p, he⟩
     · exact mem_relOf_of h.1 he ho
     · exact mem_relOf_of h.1 he ho
@@ -38,17 +41,17 @@ theorem receives_H (h : HKOk) {v : VH} {o : PH.Object} {t : Time} (hr : RH.2.rel
   exact ⟨j, hj⟩
 
 /-- A message an honest node sends at `t` is held at every later `d` by every node. -/
-theorem held_H (h : HKOk) (w : VH) (m : (epbsSystem epH VH).Obs) (v : VH) (t d : Time)
-    (hm : ((epbsSystem epH VH).log RH).sent v m t) (htd : t ≤ d) :
-    CommLog.Held RH.2.point ((epbsSystem epH VH).log RH) w m d := by
+theorem held_H (h : HKOkOf hz) (w : VH) (m : (epbsSystem epH VH).Obs) (v : VH) (t d : Time)
+    (hm : ((epbsSystem epH VH).log (RHof hz)).sent v m t) (htd : t ≤ d) :
+    CommLog.Held (RHof hz).2.point ((epbsSystem epH VH).log (RHof hz)) w m d := by
   obtain ⟨o, rfl, hr⟩ := hm
   refine ⟨t, htd, ?_, fun u _ _ => noWake_H w u⟩
   by_cases hw : w = v
   · subst hw; exact Or.inl ⟨o, rfl, hr⟩
   · rw [other_ne hw]; exact Or.inr ⟨o, rfl, receives_H h hr⟩
 
-theorem psync_H (h : HKOk) (g : Time) :
-    ((epbsSystem epH VH).log RH).PSync RH.2.point g := by
+theorem psync_H (h : HKOkOf hz) (g : Time) :
+    ((epbsSystem epH VH).log (RHof hz)).PSync (RHof hz).2.point g := by
   have hpos : ∀ a : Time, a ≤ max a g + 1 - 1 := fun a => by
     rw [Int.add_sub_cancel]; exact le_max_left _ _
   refine ⟨?_, ?_, ?_⟩
@@ -65,8 +68,9 @@ theorem readyAt_H (p : EnvPoint VH) (hp : p.env = envH) (hf : ∀ u, p.faultyAt 
   simp only [EnvPoint.readyAt, Finset.mem_filter, Finset.mem_univ, true_and, iff_true]
   exact ⟨by simp [EnvPoint.HonestAt, hf], fun _ _ _ => by rw [hp]; rfl⟩
 
-theorem healthy_H (h : HKOk) :
-    (epbsSystem epH VH).Healthy (epbsProgress epH VH).toExternal (epbsContract epH) 0 RH := by
+theorem healthy_H (h : HKOkOf hz) :
+    (epbsSystem epH VH).Healthy (epbsProgress epH VH).toExternal (epbsContract epH) 0
+      (RHof hz) := by
   refine ⟨psync_H h 0, ⟨?_, fun _ _ _ _ _ => rfl⟩, ?_, ?_⟩
   · change ((∅ : Finset VH).card : ℚ) < 1 / 3 * Fintype.card VH
     simp
@@ -77,8 +81,8 @@ theorem healthy_H (h : HKOk) :
     have := Finset.card_pos.2 hK
     positivity
 
-theorem sleepy_H (h : HKOk) :
-    (epbsSystem epH VH).Sleepy (epbsProgress epH VH).toExternal (epbsContract epH) RH := by
+theorem sleepy_H (h : HKOkOf hz) :
+    (epbsSystem epH VH).Sleepy (epbsProgress epH VH).toExternal (epbsContract epH) (RHof hz) := by
   refine ⟨psync_H h 0, fun t _ _ => ?_, fun t _ _ hK => ?_⟩
   · unfold EnvPoint.ReadyAbove
     rw [readyAt_H _ rfl (fun _ => rfl)]

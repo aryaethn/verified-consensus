@@ -12,6 +12,7 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Cmp
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Control
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Cuts
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Domain
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Drain
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Duty
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Engine
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Events
@@ -27,6 +28,7 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G5
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G5b
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.HK
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.HKRun
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.HL13
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.HLCheck
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Item
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.KernelRfl

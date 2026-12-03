@@ -15,6 +15,8 @@ namespace Consensus.EpbsGoldilocks.Healthy
 
 open Goldilocks Model
 
+variable {hz : Nat}
+
 /-- The HEAD vote an object carries. -/
 def headOf (o : PH.Object) : Option (HeadVote N) := match o.msg with
   | .data (.ac (.head a)) => some a
@@ -70,19 +72,21 @@ theorem promptHeads_of {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
     (h : ∀ k, PHk ep r s x full k) : PromptHeads ep r s x full := fun k _ _ => h k
 
 /-- `PromptHeads`' clause for the seat of `v`, from `VoteOk` at the event `i`. -/
-theorem seat_of (h : HKOk) (he : EndOk) {s : Nat} {x : Node} {full : Option Blk}
-    {k : Fin (Fintype.card VH)} {v : VH} (hkv : RH.2.key k = v) {i j tt : Nat} {u : Time} {e : Ev}
+theorem seat_of (h : HKOkOf hz) (he : EndOkOf hz) {s : Nat} {x : Node} {full : Option Blk}
+    {k : Fin (Fintype.card VH)} {v : VH} (hkv : (RHof hz).2.key k = v) {i j tt : Nat} {u : Time}
+    {e : Ev}
     {W : Wd}
     {tgt : Node → Bool} {pt : Option (PtcCount N) → Bool}
-    (hev : esH[i]? = some e) (hW : simW w0 (esH.take i) = W)
+    (hev : (esOf hz)[i]? = some e) (hW : simW w0 ((esOf hz).take i) = W)
     (hok : VoteOk W e v j s u tt tgt pt)
-    (hu : (4 * RH.1.ΔAC * s : Time) ≤ u ∧ u ≤ 4 * RH.1.ΔAC * s + RH.1.ΔAC)
-    (htt : (4 * RH.1.ΔAC * s : Time) ≤ (tt : Time) ∧ (tt : Time) < 4 * RH.1.ΔAC * s + 2 * RH.1.ΔAC)
-    (htt19 : tt < 19)
+    (hu : (4 * (RHof hz).1.ΔAC * s : Time) ≤ u ∧ u ≤ 4 * (RHof hz).1.ΔAC * s + (RHof hz).1.ΔAC)
+    (htt : (4 * (RHof hz).1.ΔAC * s : Time) ≤ (tt : Time) ∧
+      (tt : Time) < 4 * (RHof hz).1.ΔAC * s + 2 * (RHof hz).1.ΔAC)
+    (htt19 : tt < hz + 1)
     (hext : ∀ q, (talW W e v)[j]? = some q → ∀ y, tgt y = true → Extends q.frame x y)
     (hpt : ∀ q, (talW W e v)[j]? = some q → pt q.ptc = true →
       ∀ b, full = some b → ∃ p, q.ptc = some p ∧ directMajority b p) :
-    PHk epH RH s x full k := by
+    PHk epH (RHof hz) s x full k := by
   unfold PHk
   obtain ⟨hs, o, ho, ha⟩ := hok
   obtain ⟨a, hao, hab⟩ := opt_any ha
@@ -96,7 +100,7 @@ theorem seat_of (h : HKOk) (he : EndOk) {s : Nat} {x : Node} {full : Option Blk}
   refine ⟨i, u, o, a, hu.1, hu.2, ?_, ?_, headOf_some hao, ?_, hsig', hslot, q, ?_, hkind, hemit,
     htime, hext q hqj _ htgt, hpt q hqj hptq, fun w _ => ⟨tt, htt.1, htt.2, ?_⟩⟩
   · rw [hkv]; exact sendsAt_of hev hs
-  · change o ∈ (runH esH).releasesAt i
+  · change o ∈ (runH (esOf hz) hz).releasesAt i
     rw [releasesAt_sim h.1 hev, hW]; exact ho
   · change o.auth = _; rw [hauth]; rfl
   · rw [hkv, talliesAt_eq h hev, hW]; exact List.mem_of_getElem? hqj
