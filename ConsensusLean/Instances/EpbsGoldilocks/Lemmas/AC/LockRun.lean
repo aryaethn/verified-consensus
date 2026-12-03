@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Objects
@@ -213,38 +214,43 @@ open Goldilocks Model Wire
 variable {ep : EpbsParams} {p : Public}
 
 /-- **A node invariant liftable through node events.** `Q` holds initially and is kept, at every
-node with the lock chain, by each place where an event changes the node: a change of the other
-local fields; a node change that keeps the store and every AC field except tallies, declarations,
-proposal receipts, input and blocks (and the record); a received AC message held in `seen` with
-its authentic object, or a local observation; a node block call whose block binds its parent's
-payload status; a processed attestation; the tick call; and a restart. -/
-structure NodeLift (Q : Local ep p → Prop) : Prop where
+node with the lock chain whose seen objects satisfy `ok`, by each place where an event changes the
+node: a change of the other local fields; a node change that keeps the store and every AC field
+except tallies, declarations, proposal receipts, input and blocks (and the record); a received AC
+message held in `seen` with its authentic object, or a local observation; a node block call whose
+block binds its parent's payload status; a processed attestation; the tick call; and a restart.
+In a run, `ok x` says that `x` is a part of an object released or received in the run
+(`nodeLift_atCut`). -/
+structure NodeLift (ok : Object p.n → Prop) (Q : Local ep p → Prop) : Prop where
   init : ∀ k own, Q (Family.init ep p k own)
-  frame : ∀ L U : Local ep p, AC.NodeChain L.node → Q L → U.key = L.key → U.node = L.node → Q U
-  keep : ∀ L U : Local ep p, AC.NodeChain L.node → Q L → U.key = L.key →
+  frame : ∀ L U : Local ep p, AC.NodeChain L.node → (∀ o ∈ L.seen, ok o) → Q L →
+    U.key = L.key → U.node = L.node → Q U
+  keep : ∀ L U : Local ep p, AC.NodeChain L.node → (∀ o ∈ L.seen, ok o) → Q L → U.key = L.key →
     U.node.fg = L.node.fg → (∃ tal dec rcp inp blk, U.node.ac = { L.node.ac with
       tallies := tal
       declarations := dec
       proposalReceipts := rcp
       input := inp
       blocks := blk }) → Q U
-  message : ∀ (L : Local ep p) (m : Message p.n), AC.NodeChain L.node → Q L →
-    ((∃ o ∈ L.seen, o.msg = .data (.ac m) ∧ authentic o m) ∨ ∃ x, m = .observation x) →
+  message : ∀ (L : Local ep p) (m : Message p.n), AC.NodeChain L.node → (∀ o ∈ L.seen, ok o) →
+    Q L → ((∃ o ∈ L.seen, o.msg = .data (.ac m) ∧ authentic o m) ∨ ∃ x, m = .observation x) →
     Q (transition L (Goldilocks.Node.onMessage L.key L.node L.time m))
-  block : ∀ (L : Local ep p) (B : Beacon p.n), AC.NodeChain L.node → Q L →
-    (∀ P ∈ L.node.fg.tree, B.parent = some P.root → B.acPayload.parentPayload = none ∨
+  block : ∀ (L : Local ep p) (B : Beacon p.n), AC.NodeChain L.node → (∀ o ∈ L.seen, ok o) →
+    Q L → (∀ P ∈ L.node.fg.tree, B.parent = some P.root → B.acPayload.parentPayload = none ∨
       B.acPayload.parentPayload = some P.acPayload.bid.digest) →
     Q {L with node := (Goldilocks.Node.onBlock L.key L.node L.time B).1}
-  attestation : ∀ (L : Local ep p) (a : FG.Att p.n), AC.NodeChain L.node → Q L →
-    Q {L with node := (Goldilocks.Node.onAttestation L.node a).1}
-  tick : ∀ (L : Local ep p) (t : Time), AC.NodeChain L.node → Q L →
+  attestation : ∀ (L : Local ep p) (a : FG.Att p.n), AC.NodeChain L.node →
+    (∀ o ∈ L.seen, ok o) → Q L → Q {L with node := (Goldilocks.Node.onAttestation L.node a).1}
+  tick : ∀ (L : Local ep p) (t : Time), AC.NodeChain L.node → (∀ o ∈ L.seen, ok o) → Q L →
     Q {L with node := (Goldilocks.Node.acCall L.key L.node t .tick).1}
-  restart : ∀ (L : Local ep p) (k : Fin p.n) (t : Time), AC.NodeChain L.node → Q L →
+  restart : ∀ (L : Local ep p) (k : Fin p.n) (t : Time), AC.NodeChain L.node →
+    (∀ o ∈ L.seen, ok o) → Q L →
     Q { L with
       time := t
       pending := []
       inbox := []
       outbox := []
+      atTick := false
       node := (Goldilocks.Node.restart k L.node t).1 }
 
 private theorem proposal_ac (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
@@ -260,36 +266,102 @@ private theorem proposal_ac (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ :
   · exact ⟨A.tallies, _, rfl⟩
   · exact ⟨_, _, rfl⟩
 
+section Seen
+
+variable {ok : Object p.n → Prop}
+
+/-- Seen objects satisfy `ok`, and so do the parts of every queued object. -/
+private def SeenOk (ok : Object p.n → Prop) (L : Local ep p) : Prop :=
+  (∀ o ∈ L.seen, ok o) ∧ ∀ e ∈ L.pending ++ L.inbox, ∀ x ∈ e.1.parts, ok x
+
+private theorem seenOk_ingest {L : Local ep p} (h : SeenOk ok L) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) (hp : ∀ x ∈ o.parts, ok x) :
+    SeenOk ok (Family.ingest L o ds) := by
+  classical
+  have key : SeenOk ok { L with
+      seen := o :: L.seen
+      relay := if o.auth = .none then L.relay else o :: L.relay } := by
+    refine ⟨fun x hx => ?_, h.2⟩
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact hp x (Obj.Contains.refl x)
+    · exact h.1 x hx
+  unfold Family.ingest
+  dsimp only
+  split
+  · exact h
+  split
+  · exact h
+  split
+  · refine ⟨h.1, fun e he => ?_⟩
+    change e ∈ (if (o, ds) ∈ L.pending then L.pending else L.pending ++ [(o, ds)]) ++ L.inbox
+      at he
+    split at he
+    · exact h.2 e he
+    · rcases List.mem_append.mp he with he | he
+      · rcases List.mem_append.mp he with he | he
+        · exact h.2 e (List.mem_append_left _ he)
+        · obtain rfl := List.mem_singleton.mp he
+          exact hp
+      · exact h.2 e (List.mem_append_right _ he)
+  have hite : ∀ (c : Prop) [Decidable c] (a b : Local ep p), SeenOk ok a → SeenOk ok b →
+      SeenOk ok (if c then a else b) := fun c _ a b ha hb => by split <;> assumption
+  repeat' split
+  all_goals first | exact key | exact hite _ _ _ key key
+
+private theorem seenOk_release {L : Local ep p} (h : SeenOk ok L) :
+    SeenOk ok (Family.release L) := by
+  unfold Family.release
+  dsimp only
+  split <;> exact h
+
+private theorem seenOk_erase [BEq (Object p.n × List (Item p.n × Nat))] {L : Local ep p}
+    (h : SeenOk ok L)
+    (e : Object p.n × List (Item p.n × Nat)) :
+    SeenOk ok {L with pending := L.pending.erase e} :=
+  ⟨h.1, fun f hf => h.2 f (by
+    rcases List.mem_append.mp hf with hf | hf
+    · exact List.mem_append_left _ (List.mem_of_mem_erase hf)
+    · exact List.mem_append_right _ hf)⟩
+
+end Seen
+
 section Lift
 
-variable {Q : Local ep p → Prop} (H : NodeLift Q)
+variable {ok : Object p.n → Prop} {Q : Local ep p → Prop} (H : NodeLift ok Q)
 include H
 
-private def Inv (Q : Local ep p → Prop) (L : Local ep p) : Prop :=
+/-- The lifted invariant inside one node event. -/
+private def Inv0 (Q : Local ep p → Prop) (L : Local ep p) : Prop :=
   Q L ∧ AC.NodeChain (sp := params L) L.node
 
-private theorem invFrame {L U : Local ep p} (h : Inv Q L) (hk : U.key = L.key)
-    (hn : U.node = L.node) : Inv Q U :=
-  ⟨H.frame L U h.2 h.1 hk hn, by rw [hn]; exact h.2⟩
+/-- The lifted invariant between steps, with the seen provenance. -/
+private def Inv (ok : Object p.n → Prop) (Q : Local ep p → Prop) (L : Local ep p) : Prop :=
+  Inv0 Q L ∧ SeenOk ok L
 
-private theorem invKeep {L U : Local ep p} (h : Inv Q L) (hk : U.key = L.key)
-    (hf : U.node.fg = L.node.fg) {tal dec rcp inp blk}
+private theorem invFrame {L U : Local ep p} (h : Inv0 Q L) (hs : ∀ o ∈ L.seen, ok o)
+    (hk : U.key = L.key) (hn : U.node = L.node) : Inv0 Q U :=
+  ⟨H.frame L U h.2 hs h.1 hk hn, by rw [hn]; exact h.2⟩
+
+private theorem invKeep {L U : Local ep p} (h : Inv0 Q L) (hs : ∀ o ∈ L.seen, ok o)
+    (hk : U.key = L.key) (hf : U.node.fg = L.node.fg) {tal dec rcp inp blk}
     (ha : U.node.ac = { L.node.ac with
       tallies := tal
       declarations := dec
       proposalReceipts := rcp
       input := inp
-      blocks := blk }) : Inv Q U :=
-  ⟨H.keep L U h.2 h.1 hk hf ⟨tal, dec, rcp, inp, blk, ha⟩,
+      blocks := blk }) : Inv0 Q U :=
+  ⟨H.keep L U h.2 hs h.1 hk hf ⟨tal, dec, rcp, inp, blk, ha⟩,
     AC.nodeChain_keep h.2 hf (by rw [ha])⟩
 
-private theorem invMessage {L : Local ep p} (h : Inv Q L) (m : Message p.n)
+private theorem invMessage {L : Local ep p} (h : Inv0 Q L) (hs : ∀ o ∈ L.seen, ok o)
+    (m : Message p.n)
     (hc : (∃ o ∈ L.seen, o.msg = .data (.ac m) ∧ authentic o m) ∨ ∃ x, m = .observation x) :
-    Inv Q (transition L (Goldilocks.Node.onMessage L.key L.node L.time m)) :=
-  ⟨H.message L m h.2 h.1 hc, AC.nodeChain_acCall h.2 _ _ _⟩
+    Inv0 Q (transition L (Goldilocks.Node.onMessage L.key L.node L.time m)) :=
+  ⟨H.message L m h.2 hs h.1 hc, AC.nodeChain_acCall h.2 _ _ _⟩
 
-private theorem invIngest {L : Local ep p} (h : Inv Q L) (o : Object p.n)
-    (ds : List (Item p.n × Nat)) : Inv Q (Family.ingest L o ds) := by
+private theorem invIngest0 {L : Local ep p} (h : Inv0 Q L) (hs : ∀ o ∈ L.seen, ok o)
+    (o : Object p.n) (ho : ok o) (ds : List (Item p.n × Nat)) :
+    Inv0 Q (Family.ingest L o ds) := by
   classical
   unfold Family.ingest
   dsimp only
@@ -298,22 +370,27 @@ private theorem invIngest {L : Local ep p} (h : Inv Q L) (o : Object p.n)
   split
   · exact h
   split
-  · exact invFrame H h rfl rfl
+  · exact invFrame H h hs rfl rfl
   let L' : Local ep p := { L with
     seen := o :: L.seen
     relay := if o.auth = .none then L.relay else o :: L.relay }
-  have hL' : Inv Q L' := invFrame H h rfl rfl
+  have hL' : Inv0 Q L' := invFrame H h hs rfl rfl
+  have hs' : ∀ x ∈ L'.seen, ok x := by
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact ho
+    · exact hs x hx
   split
   · rename_i m hm
     split
     · rename_i ha
-      exact invMessage H hL' m (Or.inl ⟨o, List.mem_cons_self, hm, ha⟩)
+      exact invMessage H hL' hs' m (Or.inl ⟨o, List.mem_cons_self, hm, ha⟩)
     · exact hL'
   · split
     · rename_i a _ _
-      have h₁ : Inv Q {L' with node := (Goldilocks.Node.onAttestation L'.node a).1} :=
-        ⟨H.attestation L' a hL'.2 hL'.1, AC.nodeChain_fgAttestation hL'.2 a⟩
-      exact invFrame H h₁ rfl rfl
+      have h₁ : Inv0 Q {L' with node := (Goldilocks.Node.onAttestation L'.node a).1} :=
+        ⟨H.attestation L' a hL'.2 hs' hL'.1, AC.nodeChain_fgAttestation hL'.2 a⟩
+      exact invFrame H h₁ hs' rfl rfl
     · exact hL'
   · exact hL'
   · rename_i i hi
@@ -327,7 +404,7 @@ private theorem invIngest {L : Local ep p} (h : Inv Q L) (o : Object p.n)
           (⟨held, i.header.heads.support ∩ held⟩ : Declaration p.n Node)
         let U : Local ep p := { L' with
           node := {L.node with ac := {L.node.ac with declarations := decl}} }
-        have hU : Inv Q U := invKeep H hL' rfl rfl (tal := L.node.ac.tallies)
+        have hU : Inv0 Q U := invKeep H hL' hs' rfl rfl (tal := L.node.ac.tallies)
           (rcp := L.node.ac.proposalReceipts) (inp := L.node.ac.input)
           (blk := L.node.ac.blocks) rfl
         have hbind : ∀ Q ∈ U.node.fg.tree, B.parent = some Q.root →
@@ -341,26 +418,31 @@ private theorem invIngest {L : Local ep p} (h : Inv Q L) (o : Object p.n)
           rw [hQr] at hQb
           obtain rfl : Q = P := Option.some.inj (hQb.symm.trans hP)
           exact hpp
-        have hV : Inv Q {U with node := (Goldilocks.Node.onBlock U.key U.node U.time B).1} :=
-          ⟨H.block U B hU.2 hU.1 hbind, AC.nodeChain_onBlock hU.2 _ _ B hbind⟩
+        have hV : Inv0 Q {U with node := (Goldilocks.Node.onBlock U.key U.node U.time B).1} :=
+          ⟨H.block U B hU.2 hs' hU.1 hbind, AC.nodeChain_onBlock hU.2 _ _ B hbind⟩
         let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
-        have hw : Inv Q W := invFrame H hV rfl rfl
-        change Inv Q (if W.node.fg.blocks B.root = some B then _ else W)
+        have hw : Inv0 Q W := invFrame H hV hs' rfl rfl
+        change Inv0 Q (if W.node.fg.blocks B.root = some B then _ else W)
         split
-        · exact invFrame H hw rfl rfl
+        · exact invFrame H hw hs' rfl rfl
         · exact hw
       · exact hL'
     · exact hL'
 
-private theorem invRelease {L : Local ep p} (h : Inv Q L) : Inv Q (Family.release L) := by
+private theorem invIngest {L : Local ep p} (h : Inv ok Q L) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) (hp : ∀ x ∈ o.parts, ok x) : Inv ok Q (Family.ingest L o ds) :=
+  ⟨invIngest0 H h.1 h.2.1 o (hp o (Obj.Contains.refl o)) ds, seenOk_ingest h.2 o ds hp⟩
+
+private theorem invRelease {L : Local ep p} (h : Inv ok Q L) : Inv ok Q (Family.release L) := by
+  refine ⟨?_, seenOk_release h.2⟩
   unfold Family.release
   dsimp only
   split
-  · exact invFrame H h rfl rfl
-  · exact invFrame H h rfl rfl
+  · exact invFrame H h.1 h.2.1 rfl rfl
+  · exact invFrame H h.1 h.2.1 rfl rfl
 
-private theorem invRetry (k : Nat) {L : Local ep p} (h : Inv Q L) :
-    Inv Q (Family.retry k L) := by
+private theorem invRetry (k : Nat) {L : Local ep p} (h : Inv ok Q L) :
+    Inv ok Q (Family.retry k L) := by
   classical
   induction k generalizing L with
   | zero => exact h
@@ -369,97 +451,112 @@ private theorem invRetry (k : Nat) {L : Local ep p} (h : Inv Q L) :
     split
     · exact h
     · rename_i e he
-      have h' : Inv Q {L with pending := L.pending.erase e} := invFrame H h rfl rfl
-      exact ih (invRelease H (invIngest H h' e.1 e.2))
+      have h' : Inv ok Q {L with pending := L.pending.erase e} :=
+        ⟨invFrame H h.1 h.2.1 rfl rfl, seenOk_erase h.2 e⟩
+      exact ih (invRelease H (invIngest H h' e.1 e.2
+        (h.2.2 e (List.mem_append_left _ (List.mem_of_find?_eq_some he)))))
 
-private theorem invNote {L : Local ep p} (h : Inv Q L) (os : List (Object p.n))
-    (ds : List (Item p.n × Nat)) : Inv Q (Family.noteProposals L os ds) :=
-  invKeep H h rfl rfl (tal := L.node.ac.tallies) (dec := L.node.ac.declarations)
-    (inp := L.node.ac.input) (blk := L.node.ac.blocks) rfl
+private theorem invNote {L : Local ep p} (h : Inv ok Q L) (os : List (Object p.n))
+    (ds : List (Item p.n × Nat)) : Inv ok Q (Family.noteProposals L os ds) :=
+  ⟨invKeep H h.1 h.2.1 rfl rfl (tal := L.node.ac.tallies) (dec := L.node.ac.declarations)
+    (inp := L.node.ac.input) (blk := L.node.ac.blocks) rfl, h.2⟩
 
-private theorem invProcess {L : Local ep p} (h : Inv Q L) (o : Object p.n)
-    (ds : List (Item p.n × Nat)) : Inv Q (Family.process L o ds) := by
+private theorem invProcess {L : Local ep p} (h : Inv ok Q L) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) (hp : ∀ x ∈ o.parts, ok x) :
+    Inv ok Q (Family.process L o ds) := by
   unfold Family.process
-  apply List.foldlRecOn (motive := Inv Q) _ _ (invNote H h o.parts ds)
-  intro U hu x _
-  exact invRetry H _ (invRelease H (invIngest H hu x ds))
+  apply List.foldlRecOn (motive := Inv ok Q) _ _ (invNote H h o.parts ds)
+  intro U hu x hx
+  exact invRetry H _ (invRelease H (invIngest H hu x ds
+    (fun y hy => hp y (Obj.Contains.trans (List.mem_reverse.mp hx) hy))))
 
-private theorem invRecordOwn {L : Local ep p} (h : Inv Q L) (o : Object p.n)
-    (ds : List (Item p.n × Nat)) : Inv Q (Family.recordOwn L o ds) := by
-  have hu := invRetry H
-    (Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)).pending.length
-    (invRelease H (invIngest H (invNote H h [o] ds) o ds))
+private theorem invRecordOwn {L : Local ep p} (h : Inv ok Q L) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) (hp : ∀ x ∈ o.parts, ok x) :
+    Inv ok Q (Family.recordOwn L o ds) := by
+  let S := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
+  have hu := invRetry H (if L.atTick then 0 else S.pending.length)
+    (invRelease H (invIngest H (invNote H h [o] ds) o ds hp))
   unfold Family.recordOwn
   dsimp only
   split
-  · split
-    · exact invRetry H _ (invMessage H hu _ (Or.inr ⟨_, rfl⟩))
+  · generalize Family.retry (if L.atTick then 0 else S.pending.length) S = U at hu ⊢
+    split
+    · exact invRetry H _ ⟨invMessage H hu.1 hu.2.1 _ (Or.inr ⟨_, rfl⟩), hu.2⟩
     · exact hu
   · exact hu
 
-private theorem invAct {L : Local ep p} (h : Inv Q L) (d : Duty) :
-    Inv Q (Family.act L d).1 := by
+private theorem invAct {L : Local ep p} (h : Inv ok Q L) (d : Duty) :
+    Inv ok Q (Family.act L d).1 := by
   classical
   cases d with
   | receive t =>
-    have h' : Inv Q {L with time := t, inbox := []} := invFrame H h rfl rfl
-    have hf : Inv Q (L.inbox.foldl (fun u (e : Object p.n × List (Item p.n × Nat)) =>
+    have h' : Inv ok Q {L with time := t, inbox := []} :=
+      ⟨invFrame H h.1 h.2.1 rfl rfl, h.2.1, fun e he =>
+        h.2.2 e (List.mem_append_left _ (by simpa using he))⟩
+    have hf : Inv ok Q (L.inbox.foldl (fun u (e : Object p.n × List (Item p.n × Nat)) =>
         process u e.1 e.2) {L with time := t, inbox := []}) := by
-      apply List.foldlRecOn (motive := Inv Q) _ _ h'
-      intro U hu e _
-      exact invProcess H hu e.1 e.2
-    exact invFrame H hf rfl rfl
-  | release => exact invFrame H (invRelease H h) rfl rfl
+      apply List.foldlRecOn (motive := Inv ok Q) _ _ h'
+      intro U hu e he
+      exact invProcess H hu e.1 e.2 (h.2.2 e (List.mem_append_right _ he))
+    exact ⟨invFrame H hf.1 hf.2.1 rfl rfl, hf.2⟩
+  | release => exact ⟨invFrame H (invRelease H h).1 (invRelease H h).2.1 rfl rfl,
+      (invRelease H h).2⟩
+  | retry => exact invRetry H _ h
   | tick t =>
-    have h₁ : Inv Q {L with node := (Goldilocks.Node.acCall L.key L.node t .tick).1} :=
-      ⟨H.tick L t h.2 h.1, AC.nodeChain_acCall h.2 _ _ _⟩
-    exact invFrame H (invFrame H h₁ rfl rfl) rfl rfl
+    have h₁ : Inv0 Q {L with node := (Goldilocks.Node.acCall L.key L.node t .tick).1} :=
+      ⟨H.tick L t h.1.2 h.2.1 h.1.1, AC.nodeChain_acCall h.1.2 _ _ _⟩
+    exact ⟨invFrame H (invFrame H h₁ h.2.1 rfl rfl) h.2.1 rfl rfl, h.2⟩
   | propose s =>
     simp only [Family.act]
     obtain ⟨tal, blk, he⟩ := proposal_ac (params L) L.node.ac
       (eraseFrame (show Frame p.n from Goldilocks.Node.frame L.node)) L.time
-    have hk : Inv Q {L with node := (Goldilocks.Node.acProposal L.node L.time).1} :=
-      invKeep H h rfl rfl he
+    have hk : Inv0 Q {L with node := (Goldilocks.Node.acProposal L.node L.time).1} :=
+      invKeep H h.1 h.2.1 rfl rfl he
     split
-    · exact hk
-    · exact invFrame H hk rfl rfl
+    · exact ⟨hk, h.2⟩
+    · exact ⟨invFrame H hk h.2.1 rfl rfl, h.2⟩
   | offer s =>
     simp only [Family.act]
     split
-    · exact invFrame H h rfl rfl
+    · exact ⟨invFrame H h.1 h.2.1 rfl rfl, h.2⟩
     · exact h
   | attest =>
-    have hk : Inv Q {L with node := (Goldilocks.Node.acToFG L.node L.time).1} :=
-      invKeep H h rfl rfl (tal := L.node.ac.tallies) (dec := L.node.ac.declarations)
+    have hk : Inv0 Q {L with node := (Goldilocks.Node.acToFG L.node L.time).1} :=
+      invKeep H h.1 h.2.1 rfl rfl (tal := L.node.ac.tallies) (dec := L.node.ac.declarations)
         (rcp := L.node.ac.proposalReceipts) (inp := L.node.ac.input) rfl
     by_cases hp : (params L).toParams.IsPublic L.time
     · rw [Family.act_attest_of_public L hp]
       dsimp only
       split
-      · exact hk
+      · exact ⟨hk, h.2⟩
       · split
-        · exact hk
-        · exact invKeep H hk rfl rfl (tal := L.node.ac.tallies)
+        · exact ⟨hk, h.2⟩
+        · exact ⟨invKeep H hk h.2.1 rfl rfl (tal := L.node.ac.tallies)
             (dec := L.node.ac.declarations) (rcp := L.node.ac.proposalReceipts)
-            (inp := L.node.ac.input) (blk := (eraseState L.node.ac).blocks) rfl
+            (inp := L.node.ac.input) (blk := (eraseState L.node.ac).blocks) rfl, h.2⟩
     · rw [Family.act_attest_of_not_public L hp]
       exact h
 
 end Lift
 
-/-- **The lift through node events.** A node invariant `Q` liftable through node events holds,
-together with the node chain, at every cut of every node of a run. -/
+/-- **The lift through node events.** A node invariant `Q` liftable through node events, with
+`ok` "a part of an object released or received in the run", holds, together with the node chain,
+at every cut of every node of a run. -/
 theorem nodeLift_atCut {V : Type} [Fintype V] [DecidableEq V]
-    (r : (epbsSystem ep V).Run) {Q : Local ep (pubOf r.1) → Prop} (H : NodeLift Q)
+    (r : (epbsSystem ep V).Run) {Q : Local ep (pubOf r.1) → Prop}
+    (H : NodeLift (fun x => ∃ w τ o, (r.2.releases w o τ ∨ r.2.receives w o τ) ∧ x ∈ o.parts) Q)
     (v : V) (i : Nat) :
     Q (Reads.atCut r v i) ∧
       AC.NodeChain (sp := params (Reads.atCut r v i)) (Reads.atCut r v i).node := by
+  let ok : Object (Fintype.card V) → Prop := fun x =>
+    ∃ w τ o, (r.2.releases w o τ ∨ r.2.receives w o τ) ∧ x ∈ o.parts
+  suffices h : Inv ok Q (Reads.atCut r v i) from h.1
   induction i with
-  | zero => exact ⟨H.init (r.2.ownKey v) (fun r' => decide (r.2.ownKey v ∈ r.2.sel r')),
-    AC.nodeChain_init _ rfl⟩
+  | zero =>
+    refine ⟨⟨H.init (r.2.ownKey v) (fun r' => decide (r.2.ownKey v ∈ r.2.sel r')),
+      AC.nodeChain_init _ rfl⟩, ?_⟩
+    refine ⟨fun _ hm => ?_, fun _ hm => ?_⟩ <;> cases hm
   | succ i ih =>
-    change Inv Q (Reads.atCut r v i) at ih
-    change Inv Q (Reads.atCut r v (i + 1))
     unfold Reads.atCut at ih ⊢
     cases he : r.2.events[i]? with
     | none =>
@@ -473,28 +570,73 @@ theorem nodeLift_atCut {V : Type} [Fintype V] [DecidableEq V]
           change w = v at hw
           subst w
           simp only [Run.step, Function.update_self]
-          exact r.2.tick_invariant (Inv Q) _ v t (fun s d _ hs => invAct H hs d)
-            (fun s o ds _ hs => invRecordOwn H hs o ds)
-            (invKeep H ih rfl rfl (tal := _) (dec := _) (rcp := _) (blk := _) rfl)
+          let nd := r.2.stateBefore i v
+          let start : Model.Node (protoOf (epbsFamily ep) r.1) :=
+            ⟨(protoOf (epbsFamily ep) r.1).clock nd.st t (mempool r.2.inbox v t), nd.seen⟩
+          have recOwn (L : Local ep (pubOf r.1)) (o : Object (Fintype.card V))
+              (ho : o ∈ (r.2.tick nd v t).2) (hL : Inv ok Q L) :
+              Inv ok Q (Family.recordOwn L o
+                (digests (P := protoOf (epbsFamily ep) r.1) r.2.hash o)) :=
+            invRecordOwn H hL o _ (fun x hx =>
+              ⟨v, t, o, Or.inl ⟨i, Or.inl he, by simp only [Run.releasesAt, he]; exact ho⟩, hx⟩)
+          have hstart : Inv ok Q start.st :=
+            ⟨invKeep H ih.1 ih.2.1 rfl rfl (tal := _) (dec := _) (rcp := _) (blk := _) rfl, ih.2⟩
+          cases hw : r.1.awake v t
+          · rw (config := {transparency := .default}) [r.2.tick_of_asleep _ _ _ hw]
+            exact hstart
+          · rw (config := {transparency := .default}) [r.2.tick_of_awake _ _ _ hw] at recOwn ⊢
+            exact releaseAll_invariant_digests r v (Inv ok Q) _ _
+              (fun s o ho => recOwn s o (List.mem_append_right _ ho))
+              (runDuties_invariant_digests r v (Inv ok Q) start
+                ((protoOf (epbsFamily ep) r.1).duties t)
+                (fun _ d hs => invAct H hs d)
+                (fun s o ho => recOwn s o (List.mem_append_left _ ho)) hstart)
         | deliver w o t =>
           change w = v at hw
           subst w
           simp only [Run.step, Function.update_self]
-          exact r.2.deliver_invariant (Inv Q) _ v o t (fun s d _ hs => invAct H hs d)
-            (fun s x ds _ hs => invRecordOwn H hs x ds) (invFrame H ih rfl rfl)
+          let nd := r.2.stateBefore i v
+          let start : Model.Node (protoOf (epbsFamily ep) r.1) :=
+            ⟨(protoOf (epbsFamily ep) r.1).process nd.st o (digests r.2.hash o), nd.seen ++ [o]⟩
+          have startI : Inv ok Q start.st := by
+            refine ⟨invFrame H ih.1 ih.2.1 rfl rfl, ih.2.1, ?_⟩
+            intro e he'
+            let entry : Object (Fintype.card V) × List (Item (Fintype.card V) × Nat) :=
+              (o, digests r.2.hash o)
+            change e ∈ (r.2.stateBefore i v).st.pending ++
+              ((r.2.stateBefore i v).st.inbox ++ [entry]) at he'
+            rw [← List.append_assoc] at he'
+            rcases List.mem_append.mp he' with he' | he'
+            · exact ih.2.2 e he'
+            · obtain rfl := List.mem_singleton.mp he'
+              exact fun x hx => ⟨v, t, o, Or.inr ⟨i, he⟩, hx⟩
+          have recOwn (L : Local ep (pubOf r.1)) (x : Object (Fintype.card V))
+              (hx : x ∈ (r.2.deliver nd v o t).2) (hL : Inv ok Q L) :
+              Inv ok Q (Family.recordOwn L x
+                (digests (P := protoOf (epbsFamily ep) r.1) r.2.hash x)) :=
+            invRecordOwn H hL x _ (fun y hy =>
+              ⟨v, t, x, Or.inl ⟨i, Or.inr ⟨o, he⟩, by simp only [Run.releasesAt, he]; exact hx⟩,
+                hy⟩)
+          exact releaseAll_invariant_digests r v (Inv ok Q) _ _
+            (fun s x hx => recOwn s x (List.mem_append_right _ hx))
+            (runDuties_invariant_digests r v (Inv ok Q) start
+              ((protoOf (epbsFamily ep) r.1).deliverDuties t)
+              (fun _ d hs => invAct H hs d)
+              (fun s x hx => recOwn s x (List.mem_append_left _ hx)) startI)
         | restart w t =>
           change w = v at hw
           subst w
           simp only [Run.step, Function.update_self]
-          exact ⟨H.restart _ (r.2.ownKey v) t ih.2 ih.1, AC.nodeChain_acCall ih.2 _ _ _⟩
+          exact ⟨⟨H.restart _ (r.2.ownKey v) t ih.1.2 ih.2.1 ih.1.1,
+            AC.nodeChain_acCall ih.1.2 _ _ _⟩, ih.2.1, fun _ hm => by cases hm⟩
       · cases e <;> simp only [Event.node] at hw <;>
           simpa only [Run.step, Function.update_of_ne (Ne.symm hw)] using ih
 
 /-- `NodeChain` itself lifts, with the trivial invariant. -/
-theorem nodeLift_true : NodeLift (ep := ep) (p := p) (fun _ => True) :=
-  ⟨fun _ _ => trivial, fun _ _ _ _ _ _ => trivial, fun _ _ _ _ _ _ _ => trivial,
-    fun _ _ _ _ _ => trivial, fun _ _ _ _ _ => trivial, fun _ _ _ _ => trivial,
-    fun _ _ _ _ => trivial, fun _ _ _ _ _ => trivial⟩
+theorem nodeLift_true (ok : Object p.n → Prop) : NodeLift (ep := ep) ok (fun _ => True) :=
+  ⟨fun _ _ => trivial, fun _ _ _ _ _ _ _ => trivial, fun _ _ _ _ _ _ _ _ => trivial,
+    fun _ _ _ _ _ _ => trivial, fun _ _ _ _ _ _ => trivial, fun _ _ _ _ _ => trivial,
+    fun _ _ _ _ _ => trivial, fun _ _ _ _ _ _ => trivial⟩
 
 /-- **The node chain at every cut.** Every node of an ePBS run has, at every event cut, a
 reachable FG store with bound parent edges, lock targets named by held blocks, and the lock chain
@@ -502,7 +644,7 @@ in its erased frame. -/
 theorem nodeChain_atCut {V : Type} [Fintype V] [DecidableEq V]
     (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
     AC.NodeChain (sp := params (Reads.atCut r v i)) (Reads.atCut r v i).node :=
-  (nodeLift_atCut r (Q := fun _ => True) nodeLift_true v i).2
+  (nodeLift_atCut r (Q := fun _ => True) (nodeLift_true _) v i).2
 
 /-- **The erased frame at every cut is anchored, finite, root-injective and rooted**, and the
 node's locks form a chain in it. -/
