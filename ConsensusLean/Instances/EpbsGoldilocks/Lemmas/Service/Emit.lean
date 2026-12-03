@@ -5,10 +5,10 @@ public section
 
 /-! # Logged AC emissions are queued as candidates
 
-Every emission of an AC cut in a handler's call log is queued in the node's outbox by the end
-of the handler, and the handler only appends to the outbox (`EmitQueued`). The duties that
-return the outbox (`.tick`, `.receive`, `.release`, `.retry`) therefore hand every emission of their own
-log to the engine as a candidate (`actLog_emit`). -/
+Every emission of an AC cut in a handler's call log is queued in the node's outbox by the end of
+the handler, and the handler only appends to the outbox (`EmitQueued`). The duties that return
+the outbox (`.tick`, `.receive`, `.release`, `.retry`) therefore hand every emission of their
+own log to the engine as a candidate (`actLog_emit`). -/
 
 namespace Consensus.EpbsGoldilocks.CallLog
 
