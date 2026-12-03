@@ -9,7 +9,7 @@ Everything outside the trusted files is checked by Lean; `scripts/check.sh` chec
 
 0. **Pins:** exact toolchain, manifest, clean dependency checkouts and Lake's resolved search path match `scripts/pins.toml`.
 1. **Build:** compile `ConsensusLean` (the default target), `ConsensusLeanTest` (what `lake test` builds), `Solution`, the challenge, check-decls and axiom-audit with `lake build --wfail --iofail` (any warning or info message fails, also one Lake replays from a built module; `warn.sorry = false` in the lakefile keeps `sorry` silent), and the deliberately bad fixtures without; `--no-build` still checks Lake freshness.
-2. **Boundaries:** enforce the layer matrix, the Init chain, root coverage, library inventory and pinned-base names with `scripts/check-boundaries.py` (source-level, no build).
+2. **Boundaries:** enforce the layer matrix, the Init chain, root coverage, library inventory and pinned-base names with `scripts/check-boundaries.py` (source-level, no build). It covers the separate witness library too, which no other step builds ("Witness library" below).
 2b. **Linarith front end:** every module of the checked libraries that calls plain `linarith`/`nlinarith` (no `only`, no `!`, no configuration such as `(config := c)`, `(preprocessors := ps)` or `-flag`: the only forms the front end changes) and may import the `Lemmas` layer imports `ConsensusLean.Lemmas.Tactic.Linarith` (directly, or through the root `ConsensusLean`; an import command may span lines), except the modules in the `EXEMPT` table of `scripts/linarith-imports.py`, each with the measured reason the front end shows no gain there; an exemption that no longer applies fails. The scan is lexical (source-level, no build): outside comments and strings, the word `linarith` counts as a call unless one of those forms follows, so a declaration named `linarith` would count while `«linarith»` does not. Without `--check` the script adds the missing imports. It guards build time, not trust: the front end changes only how `linarith` searches, and the kernel checks every certificate either way.
 3. **Declarations:** EthLib check-decls runs once per library scope (`ConsensusLean`, `ConsensusLeanTest`, `Solution`), checking every module for extra axioms, unfinished proofs, opaque/unsafe/partial declarations, extern/implemented_by/csimp and opaque reachability; empty scopes fail. A `sorry` is allowed (and listed) only in the `sorry = true` layers of `scripts/boundaries.toml`, `Lemmas` and `Proofs.<M>`; anywhere else it fails.
 3b. **Axiom audit:** leanprover-community/axiom-audit over the import closure of `Solution` and of the `proved_milestone_modules` (the proved milestones that are not Challenge statements): every declaration of `ConsensusLean` and `Solution` in those closures uses only `propext`, `Classical.choice` and `Quot.sound`, so a `sorry` (also through an import), `native_decide` or a declared axiom there fails. The same gate covers every declaration of `ConsensusLeanTest`: a test, witness or rejection built on an unfinished lemma proves nothing (step 7 refuses proof `example`s, which never enter the environment, so every test is a named declaration). `Solution` imports generic `Main`, `RegimesRealizable` and `Faithful`, and the Goldilocks obligations endpoint, not every milestone directly. Other finished milestones are audited through `proved_milestone_modules` and pinned by `ConsensusLeanTest/MilestoneAxioms.lean`; they are not separate Challenge roots. A new unfinished milestone must stay outside all audited closures, including tests. A report lists the unfinished declarations of `ConsensusLean` (those that depend on `sorryAx`): the progress metric. "Certified" still means a passed full tier on a named commit (`docs/roadmap.md`), not merely membership in an audited closure.
@@ -102,6 +102,26 @@ statements' closure is replayed by Lean's kernel and by every external kernel bu
 (leanchecker-paranoid, lean4lean, nanoda, con-leche, con-ron), about 3 minutes in CI. leanchecker replays every leaf
 module of the checked libraries, one module per process (`REPLAY_JOBS` at a time; 2 in `full`); never invoke it on a
 root or prefix with descendants.
+
+## Witness library
+
+`ConsensusLeanWitness` (root `ConsensusLeanWitness.lean`, modules under `ConsensusLeanWitness/`) holds witness runs
+whose kernel check needs more memory than the default 16 GB tier: the exact Healthy witness run needs about 17 GB.
+It may import `ConsensusLean` and `ConsensusLeanTest`, and nothing imports it. It is a `separate` library in
+`scripts/boundaries.toml` (layer `Witness`, like the tests, no `sorry`): `lake build` and `lake test` never build it,
+it is no default target, and `scripts/check.sh` never builds it, in any mode (steps 1, 3, 3b, 4, 5 and 10 and the
+`--changed` cone leave it out). The source-level steps cover it: step 2 (layer matrix, Init chain, generated root,
+and `FAIL[separate]` for an import of it from another library), step 2b and step 7 (no `sorry`/`admit`, no proof
+`example`). Regenerate its root with `lake exe mk_all --lib ConsensusLeanWitness --module` (the directory must exist).
+
+`scripts/check-witness.sh` builds it with `lake build --wfail --iofail` and gates it as step 3b gates the tests: every
+declaration of the library, in the closure of its root, uses only `propext`, `Classical.choice` and `Quot.sound`
+(axiom-audit; a library with no module but its root has nothing to audit). It prints the build's wall time and peak
+memory. On ethlabs-box it runs itself as `job --heavy --mem 24G eth-consensus-lean witness` (`WITNESS_MEM`,
+`WITNESS_SCOPE` override; `WITNESS_NO_JOB=1` runs it in place) and returns at once: the result is in the job's log and
+in `$RUN_DIR/witness-result`. There is no CI workflow for it: the hosted runners this repository uses
+(`ubuntu-latest`) have 16 GB. An ePBS landing records the witness result in its landing report, next to `full.yml`,
+once the library holds a witness.
 
 ## The statement pins and the comparator
 

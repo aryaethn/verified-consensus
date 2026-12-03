@@ -54,6 +54,16 @@ root_lists_all = true
 [[lib]]
 name = "Solution"
 
+# `separate`: a lib that no step of scripts/check.sh builds or checks against build output (steps 1, 3, 3b, 4, 5,
+# 10 and the --changed cone leave it out; the source-level steps 2, 2b and 7 cover it); its own runner builds and
+# audits it. Never a default target or the test driver, and no module of another lib may import it.
+# ConsensusLeanWitness: witness runs whose kernel check needs more than the 16 GB default tier
+# (scripts/check-witness.sh, docs/checks.md "Witness library").
+[[lib]]
+name = "ConsensusLeanWitness"
+separate = true
+root_lists_all = true
+
 # The layer matrix (docs/layout.md). A module is in the layer whose prefix covers it (prefixes never overlap).
 # `allow`: the other layers it may import directly, written out in full (the checker requires the lists to
 # be downward-closed, so this row also bounds everything the layer reaches). `trusted`: the Spec surface
@@ -1609,6 +1619,60 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
 may_import_roots = true
 may_import_all = true
 about = "tests, review pins (ReviewAxioms, ReviewGuard) and the cited-name index"
+
+# The witness library (separate, above): a test-like layer one level above the tests, which it may import.
+[[layer]]
+name = "Witness"
+prefixes = ["ConsensusLeanWitness"]
+expose = true
+sorry = false
+allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Behaviour",
+         "Proofs.RegimesRealizable", "Proofs.Faithful", "Main", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame",
+         "Instances.Goldilocks.Spec.FGStore", "Instances.Goldilocks.Spec.AC",
+         "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "Instances.Goldilocks.Spec.Run", "Instances.Goldilocks.AsChainShape",
+         "Instances.Goldilocks.Statements.Obligations", "Instances.Goldilocks.Milestones.Spec.Continuation",
+         "Instances.Goldilocks.Milestones.Statements.Continuation",
+         "Instances.Goldilocks.Milestones.Spec.Common", "Instances.Goldilocks.Milestones.Spec.FG",
+         "Instances.Goldilocks.Milestones.Spec.Frame", "Instances.Goldilocks.Milestones.Spec.Trace",
+         "Instances.Goldilocks.Milestones.Spec.FGStore", "Instances.Goldilocks.Milestones.Spec.AC",
+         "Instances.Goldilocks.Milestones.Spec.GoldilocksAC", "Instances.Goldilocks.Milestones.Spec.Node",
+         "Instances.Goldilocks.Milestones.Spec.Run", "Instances.Goldilocks.Milestones.Statements.AC",
+         "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
+         "Instances.Goldilocks.Milestones.Statements.Compose", "Instances.Goldilocks.Lemmas.Common",
+         "Instances.Goldilocks.Lemmas.FGChain", "Instances.Goldilocks.Lemmas.FGStore",
+         "Instances.Goldilocks.Lemmas.AC", "Instances.Goldilocks.Lemmas.Compose",
+         "Instances.Goldilocks.Lemmas.Healing", "Instances.Goldilocks.Lemmas.Simulation",
+         "Instances.Goldilocks.Lemmas.Obligations", "Instances.Goldilocks.Lemmas.Growing",
+         "Instances.Goldilocks.Lemmas.Growing.Continuation", "Instances.Goldilocks.Proofs.ACBase",
+         "Instances.Goldilocks.Proofs.Regimes", "Instances.Goldilocks.Main",
+         "Instances.Goldilocks.Proofs.Growing.Obligations", "Instances.Goldilocks.Proofs.Growing.AC",
+         "Instances.Goldilocks.Proofs.Growing.Compose", "Instances.Goldilocks.Proofs.Growing.Continuation",
+         "Instances.Goldilocks.Proofs.Growing.SleepyGrowth",
+         "Instances.Goldilocks.Proofs.Growing.OptimisticInclusion", "Examples", "Solution",
+         "Instances.Goldilocks.Milestones.Spec.WriteModes",
+         "Instances.Goldilocks.Milestones.Statements.Generic", "Instances.Goldilocks.Lemmas.Generic",
+         "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
+         "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas",
+         "Instances.EpbsGoldilocks.Proofs.Compose",
+         "Instances.EpbsGoldilocks.Proofs.ConfirmedFullAncestorsAvailable",
+         "Instances.EpbsGoldilocks.Proofs.FGReuse", "Instances.EpbsGoldilocks.Proofs.HeadViability",
+         "Instances.EpbsGoldilocks.Proofs.LaterProposalRejectsUnavailableFull",
+         "Instances.EpbsGoldilocks.Proofs.NextProposalFullAvailable",
+         "Instances.EpbsGoldilocks.Proofs.PaymentNonInterference",
+         "Instances.EpbsGoldilocks.Proofs.WaitingNoReleaseNoCharge", "ProtocolBlocks.Lemmas.AC",
+         "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.Compose", "ProtocolBlocks.Lemmas.FGChain",
+         "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.Frame", "ProtocolBlocks.Lemmas.Growing",
+         "ProtocolBlocks.Milestones.Statements.ComposeAnyAC", "ProtocolBlocks.Milestones.Statements.FG",
+         "ProtocolBlocks.Milestones.Statements.FGStore", "ProtocolBlocks.Proofs.FGSafety",
+         "ProtocolBlocks.Proofs.FGStore", "ProtocolBlocks.Proofs.Growing.FGStore",
+         "ProtocolBlocks.Proofs.ComposeAnyAC", "Instances.Goldilocks.Milestones.Statements.FGStore",
+         "Instances.Goldilocks.Milestones.Statements.ComposeGenericRun", "ProtocolBlocks.Lemmas.ComposeRun",
+         "ProtocolBlocks.Lemmas.GrowingCompose", "Test"]
+may_import_roots = true
+may_import_all = true
+about = "witness runs too large for the default memory tier (scripts/check-witness.sh)"
 
 
 

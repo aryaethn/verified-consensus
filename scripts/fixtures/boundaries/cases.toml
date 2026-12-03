@@ -1594,3 +1594,120 @@ allow = ["Init", "ToMathlib", "Spec"]
 [[layer]]
 name = "Main"'''], ['"Main", "Sol"]', '"Main", "Sol", "InstE.Proofs.Heads"]'],
   ['proofs_component_prefixes = ["Fx.Proofs"]', 'proofs_component_prefixes = ["Fx.Proofs", "Fx.InstE.Proofs"]']]
+
+
+# A `separate` lib (the witness library): checked here like the tests, never built by check.sh, and imported
+# by no other lib.
+[SeparateGood]
+files."FxWit.lean" = "module\npublic import FxWit.W\n"
+files."FxWit/W.lean" = "module\npublic import FxTest\npublic import Fx.Main\n"
+edit."lakefile.toml" = [['''[[lean_lib]]
+name = "FxSol"''', '''[[lean_lib]]
+name = "FxWit"
+globs = ["FxWit.*"]
+
+[[lean_lib]]
+name = "FxSol"''']]
+edit."boundaries.toml" = [['''[[lib]]
+name = "FxSol"''', '''[[lib]]
+name = "FxSol"
+
+[[lib]]
+name = "FxWit"
+separate = true
+root_lists_all = true'''], ['[[exception]]', '''[[layer]]
+name = "Wit"
+prefixes = ["FxWit"]
+allow = ["Init", "ToMathlib", "Spec", "Statements", "Lemmas", "Proofs.P", "Proofs.Q", "Main", "Sol", "Test"]
+may_import_roots = true
+may_import_all = true
+sorry = false
+
+[[exception]]''']]
+
+[SeparateImported]
+expect = "FAIL[separate] FxTest.T imports FxWit.W, a module of the separate lib FxWit"
+files."FxWit.lean" = "module\npublic import FxWit.W\n"
+files."FxWit/W.lean" = "module\npublic import FxTest\npublic import Fx.Main\n"
+edit."FxTest/T.lean" = [['public import FxSol', "public import FxSol\npublic import FxWit.W"]]
+edit."lakefile.toml" = [['''[[lean_lib]]
+name = "FxSol"''', '''[[lean_lib]]
+name = "FxWit"
+globs = ["FxWit.*"]
+
+[[lean_lib]]
+name = "FxSol"''']]
+edit."boundaries.toml" = [['''[[lib]]
+name = "FxSol"''', '''[[lib]]
+name = "FxSol"
+
+[[lib]]
+name = "FxWit"
+separate = true
+root_lists_all = true'''], ['[[exception]]', '''[[layer]]
+name = "Wit"
+prefixes = ["FxWit"]
+allow = ["Init", "ToMathlib", "Spec", "Statements", "Lemmas", "Proofs.P", "Proofs.Q", "Main", "Sol", "Test"]
+may_import_roots = true
+may_import_all = true
+sorry = false
+
+[[exception]]''']]
+
+[SeparateDefault]
+expect = "FAIL[config] separate lib FxWit is a default target"
+files."FxWit.lean" = "module\npublic import FxWit.W\n"
+files."FxWit/W.lean" = "module\npublic import FxTest\npublic import Fx.Main\n"
+edit."lakefile.toml" = [['''[[lean_lib]]
+name = "FxSol"''', '''[[lean_lib]]
+name = "FxWit"
+globs = ["FxWit.*"]
+
+[[lean_lib]]
+name = "FxSol"''']]
+edit."boundaries.toml" = [['''[[lib]]
+name = "FxSol"''', '''[[lib]]
+name = "FxSol"
+
+[[lib]]
+name = "FxWit"
+separate = true
+root_lists_all = true
+default = true'''], ['[[exception]]', '''[[layer]]
+name = "Wit"
+prefixes = ["FxWit"]
+allow = ["Init", "ToMathlib", "Spec", "Statements", "Lemmas", "Proofs.P", "Proofs.Q", "Main", "Sol", "Test"]
+may_import_roots = true
+may_import_all = true
+sorry = false
+
+[[exception]]''']]
+
+[SeparateLayerChecked]
+expect = "FAIL[entry] FxWit.W imports Fx.Proofs.P.Aux: the milestone layer Proofs.P is entered only through Fx.Proofs.P.Main"
+files."FxWit.lean" = "module\npublic import FxWit.W\n"
+files."FxWit/W.lean" = "module\npublic import FxTest\npublic import Fx.Main\n"
+edit."FxWit/W.lean" = [['public import Fx.Main', "public import Fx.Main\npublic import Fx.Proofs.P.Aux"]]
+edit."lakefile.toml" = [['''[[lean_lib]]
+name = "FxSol"''', '''[[lean_lib]]
+name = "FxWit"
+globs = ["FxWit.*"]
+
+[[lean_lib]]
+name = "FxSol"''']]
+edit."boundaries.toml" = [['''[[lib]]
+name = "FxSol"''', '''[[lib]]
+name = "FxSol"
+
+[[lib]]
+name = "FxWit"
+separate = true
+root_lists_all = true'''], ['[[exception]]', '''[[layer]]
+name = "Wit"
+prefixes = ["FxWit"]
+allow = ["Init", "ToMathlib", "Spec", "Statements", "Lemmas", "Proofs.P", "Proofs.Q", "Main", "Sol", "Test"]
+may_import_roots = true
+may_import_all = true
+sorry = false
+
+[[exception]]''']]

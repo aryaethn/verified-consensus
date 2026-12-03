@@ -11,6 +11,8 @@ The only default target is `ConsensusLean` (`defaultTargets = ["ConsensusLean"]`
 `ConsensusLeanTest` is the test library, selected by the lakefile's `testDriver` and built by
 `lake test`; it is not a default target.
 `Solution` and `Challenge` are single-module libraries for the comparator.
+`ConsensusLeanWitness` holds witness runs too large for the default memory tier; only `scripts/check-witness.sh`
+builds it ([`docs/checks.md`](checks.md#witness-library)).
 Reference snapshots that no target builds or checks (an earlier Goldilocks Lean model and spec, a Baseline properties sheet and the regime rows R.3–R.6) are outside the tree, at [`archive/` of `79cdddc8`](https://github.com/ethlabs-org/verified-consensus/tree/79cdddc8e8e4c981211076da0ab1e7ee0bac1a25/archive), each with its `ARCHIVE.md`.
 `specs/goldilocks/tex/` is the live LaTeX spec of Goldilocks, edited here; it is outside every Lake target and check and not trusted surface: fidelity is carried by the Lean statements and `docs/goldilocks-mapping.md` ([`README.md`](../specs/goldilocks/tex/README.md)).
 
@@ -52,6 +54,7 @@ overlap); `allow` lists the layers it may import, written out in full:
 | `Instances.EpbsGoldilocks.*` (`Spec`, `Statements` (both protected), `Milestones.Statements`, `Lemmas`, `Proofs.<M>`) | its row in `scripts/boundaries.toml`: each the one below plus the Goldilocks `Spec.{Common,FG,Frame,FGStore,AC,GoldilocksAC,Node}` layers; proof-side reuse goes through `ProtocolBlocks`, not Goldilocks Lemmas, Proofs, Milestones, `Spec.Run` or `AsChainShape`; protected rows cannot import `ProtocolBlocks` and no Goldilocks layer imports an EpbsGoldilocks one |
 | `Solution` | every generic layer and the closure of its finished instance milestones: the Goldilocks obligations and their supporting shared and instance-specific proofs |
 | `Test` (`ConsensusLeanTest`) | everything above; library roots, import-only aggregates, `import all` |
+| `Witness` (`ConsensusLeanWitness`, a separate library: built only by `scripts/check-witness.sh`) | everything above, `Test` included; no other library imports it |
 
 The checker fails on: a missing, unparsable or mistyped config (missing or unknown keys included); a
 module in no layer; a `Proofs/<M>/` directory without its own layer, or a milestone imported other than
