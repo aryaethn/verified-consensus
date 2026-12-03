@@ -194,6 +194,9 @@ theorem ingest_item {S : Sym} (_hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {
     Family.ingest (S.loc rc) o ds = (blockS S o i s d k fg' c hr F).loc rc := by
   have hf' : ¬ Family.futureSlot (S.loc rc) o := fun h => hf ((futureSlot_iff S rc o).1 h)
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+    rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
+      first | cases hfw | (simp only [hm] at hfw; cases hfw) | simp_all))]
   rw [ite_eq_right (show o ∉ (S.loc rc).seen from hn), ite_eq_right hf', ite_eq_right hmd]
   dsimp only
   split

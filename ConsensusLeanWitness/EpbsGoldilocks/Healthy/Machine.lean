@@ -171,6 +171,9 @@ theorem ingest_eq {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {o :
   by_cases hf : futC S o
   · rw [ite_eq_left hf]
     unfold Family.ingest
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+      rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
+        first | cases hfw | (simp only [hm] at hfw; cases hfw) | simp_all))]
     rw [ite_eq_right (show o ∉ (S.loc rc).seen from hn),
       ite_eq_left ((futureSlot_iff S rc o).2 hf)]
   rw [ite_eq_right hf]
