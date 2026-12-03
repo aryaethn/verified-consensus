@@ -239,12 +239,13 @@ theorem nodesComparable_of_sources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
     (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q)
-    (hA : AttSourcedByLock r Q (resetHeight r g)) (hK : LockCarryStep r (resetHeight r g) Q)
+    (hA : AttSourcedByLock r Q (resetHeight r g)) (hR : HeadRelay r)
+    (hK : LockCarryStep r (resetHeight r g) Q)
     (hSt : StatusCarried r Q) :
     ∀ L n L' n', Q L n → Q L' n' → NodesComparable r L.target L'.target := by
   have hCB := honestChildBinds hv hnc
   have carry := ballotAbove_of_joint hv hnc hD (countedBefore_of_refined hv hnc hC)
-    (sameSlotComparable_of_refined hv hnc hC hS) hA hK
+    (sameSlotComparable_of_refined hv hnc hC hS) hA hR hK
   -- the earlier source is below a counted ballot of the later one
   have lower : ∀ L n L' n', Q L n → Q L' n' → L.slot < L'.slot →
       NodesComparable r L.target L'.target := by
@@ -279,13 +280,14 @@ theorem runExtends_total_of_sources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
     (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q)
-    (hA : AttSourcedByLock r Q (resetHeight r g)) (hK : LockCarryStep r (resetHeight r g) Q)
+    (hA : AttSourcedByLock r Q (resetHeight r g)) (hR : HeadRelay r)
+    (hK : LockCarryStep r (resetHeight r g) Q)
     (hSt : StatusCarried r Q) {a b : Node}
     (ha : RefinedSourceOf r Q a) (hb : RefinedSourceOf r Q b) :
     RunExtends r a b ∨ RunExtends r b a := by
   obtain ⟨L, n, hL, haL⟩ := ha
   obtain ⟨L', n', hL', hbL'⟩ := hb
-  rcases nodesComparable_of_sources hv hnc hD hC hS hA hK hSt L n L' n' hL hL' with h | h
+  rcases nodesComparable_of_sources hv hnc hD hC hS hA hR hK hSt L n L' n' hL hL' with h | h
   · exact nodesComparable_of_common hv hnc (runExtends_trans haL h) hbL'
   · exact nodesComparable_of_common hv hnc haL (runExtends_trans hbL' h)
 
@@ -294,13 +296,14 @@ theorem exists_common_of_sources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
     (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q)
-    (hA : AttSourcedByLock r Q (resetHeight r g)) (hK : LockCarryStep r (resetHeight r g) Q)
+    (hA : AttSourcedByLock r Q (resetHeight r g)) (hR : HeadRelay r)
+    (hK : LockCarryStep r (resetHeight r g) Q)
     (hSt : StatusCarried r Q) {a b : Node}
     (ha : RefinedSourceOf r Q a) (hb : RefinedSourceOf r Q b) :
     ∃ d, RunExtends r a d ∧ RunExtends r b d := by
   have hrefl : ∀ {x y : Node}, RunExtends r x y → RunExtends r y y :=
     fun ⟨B, hB, _⟩ => ⟨B, hB, .refl⟩
-  rcases runExtends_total_of_sources hv hnc hD hC hS hA hK hSt ha hb with h | h
+  rcases runExtends_total_of_sources hv hnc hD hC hS hA hR hK hSt ha hb with h | h
   · exact ⟨b, h, hrefl h⟩
   · exact ⟨a, hrefl h, h⟩
 

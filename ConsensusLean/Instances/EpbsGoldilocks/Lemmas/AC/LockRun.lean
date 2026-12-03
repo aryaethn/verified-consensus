@@ -294,8 +294,10 @@ structure NodeLiftOn (ok : Object p.n → Prop) (G : Time → Prop) (Q : Local e
       atTick := false
       node := (Goldilocks.Node.restart k L.node t).1 }
 
-/-- **The step fields of `NodeLiftOn`**, without the initial state: they carry an invariant, or
-a relation to a fixed earlier state, through one node event (`nodeStepOn_succ`). -/
+/-- **The step fields of `NodeLiftOn`**, without the initial state and the restart: they carry an
+invariant, or a relation to a fixed earlier state, through one node event other than a restart
+(`nodeStepOn_succ`). A restart clears the pool and the queues, so a relation that mentions them is
+handled there directly. -/
 structure NodeStepOn (ok : Object p.n → Prop) (G : Time → Prop) (Q : Local ep p → Prop) :
     Prop where
   frame : ∀ L U : Local ep p, AC.NodeChain L.node → (∀ o ∈ L.seen, ok o) → Q L →
@@ -321,20 +323,19 @@ structure NodeStepOn (ok : Object p.n → Prop) (G : Time → Prop) (Q : Local e
     Q {L with node := (Goldilocks.Node.onAttestation L.node a).1}
   tick : ∀ (L : Local ep p) (t : Time), AC.NodeChain L.node → (∀ o ∈ L.seen, ok o) → Q L →
     G t → Q {L with node := (Goldilocks.Node.acCall L.key L.node t .tick).1}
-  restart : ∀ (L : Local ep p) (k : Fin p.n) (t : Time), AC.NodeChain L.node →
-    (∀ o ∈ L.seen, ok o) → Q L →
-    Q { L with
-      time := t
-      pending := []
-      inbox := []
-      outbox := []
-      atTick := false
-      node := (Goldilocks.Node.restart k L.node t).1 }
 
 /-- A guarded lift has the step fields. -/
 theorem NodeLiftOn.toStep {ok : Object p.n → Prop} {G : Time → Prop} {Q : Local ep p → Prop}
     (H : NodeLiftOn ok G Q) : NodeStepOn ok G Q :=
-  ⟨H.frame, H.keep, H.message, H.block, H.attestation, H.tick, H.restart⟩
+  ⟨H.frame, H.keep, H.message, H.block, H.attestation, H.tick⟩
+
+/-- A step lift under a guard is a step lift under every stronger guard. -/
+theorem NodeStepOn.mono {ok : Object p.n → Prop} {G G' : Time → Prop} {Q : Local ep p → Prop}
+    (H : NodeStepOn ok G Q) (hG : ∀ τ, G' τ → G τ) : NodeStepOn ok G' Q :=
+  ⟨H.frame, H.keep, fun L m hc hs hq hg => H.message L m hc hs hq (hG _ hg),
+    fun L B hc hs hq hg => H.block L B hc hs hq (hG _ hg),
+    fun L a hc hs hq hg => H.attestation L a hc hs hq (hG _ hg),
+    fun L t hc hs hq hg => H.tick L t hc hs hq (hG _ hg)⟩
 
 /-- An unguarded lift is a lift under any guard. -/
 theorem NodeLift.on {ok : Object p.n → Prop} {Q : Local ep p → Prop} (H : NodeLift ok Q)
@@ -678,6 +679,15 @@ private theorem inv_succ {V : Type} [Fintype V] [DecidableEq V]
     (H : NodeStepOn (RunOk r) G Q) (v : V) (i : Nat)
     (hTi : ∀ e, r.2.events[i]? = some e → e.node = v → e.phase ≠ 0 →
       G e.time ∧ G (Reads.atCut r v i).time)
+    (hR : ∀ t, r.2.events[i]? = some (.restart v t) → ∀ (L : Local ep (pubOf r.1))
+      (k : Fin (pubOf r.1).n), AC.NodeChain L.node → (∀ o ∈ L.seen, RunOk r o) → Q L →
+      Q { L with
+        time := t
+        pending := []
+        inbox := []
+        outbox := []
+        atTick := false
+        node := (Goldilocks.Node.restart k L.node t).1 })
     (ih : Inv (RunOk r) Q (Reads.atCut r v i)) : Inv (RunOk r) Q (Reads.atCut r v (i + 1)) := by
   let ok : Object (Fintype.card V) → Prop := RunOk r
   unfold Reads.atCut at ih hTi ⊢
@@ -734,7 +744,7 @@ private theorem inv_succ {V : Type} [Fintype V] [DecidableEq V]
         change w = v at hw
         subst w
         simp only [Run.step, Function.update_self]
-        exact ⟨⟨H.restart _ (r.2.ownKey v) t ih.1.2 ih.2.1 ih.1.1,
+        exact ⟨⟨hR t he _ (r.2.ownKey v) ih.1.2 ih.2.1 ih.1.1,
           AC.nodeChain_acCall ih.1.2 _ _ _⟩, ih.2.1, fun _ hm => by cases hm⟩
     · cases e <;> simp only [Event.node] at hw <;>
         simpa only [Run.step, Function.update_of_ne (Ne.symm hw)] using ih
@@ -752,7 +762,7 @@ private theorem inv_atCut {V : Type} [Fintype V] [DecidableEq V]
       AC.nodeChain_init _ rfl⟩, ?_⟩
     refine ⟨fun _ hm => ?_, fun _ hm => ?_⟩ <;> cases hm
   | succ i ih =>
-    exact inv_succ r H.toStep v i (hT i (Nat.lt_succ_self i))
+    exact inv_succ r H.toStep v i (hT i (Nat.lt_succ_self i)) (fun t _ L k => H.restart L k t)
       (ih fun j hj => hT j (Nat.lt_succ_of_lt hj))
 
 /-- **The guarded lift through node events.** A node invariant `Q` liftable while `G` holds, with
@@ -823,19 +833,152 @@ theorem toFG_le_anchor_atCut {V : Type} [Fintype V] [DecidableEq V]
   exact AC.toFG_le_anchor hT hR hc h
 
 /-- **One node event under a step lift.** The step fields carry `Q` from cut `i` of `v` to cut
-`i + 1` when `G` holds at the time of event `i` (if it is a tick or delivery of `v`) and at the
-node's clock at cut `i`. With `Q` a relation to the state at cut `i`, this is a one-event
-analysis. -/
+`i + 1` when event `i` is not a restart of `v` and `G` holds at the time of event `i` (if it is a
+tick or delivery of `v`) and at the node's clock at cut `i`. With `Q` a relation to the state at
+cut `i`, this is a one-event analysis. -/
 theorem nodeStepOn_succ {V : Type} [Fintype V] [DecidableEq V]
     (r : (epbsSystem ep V).Run) {G : Time → Prop} {Q : Local ep (pubOf r.1) → Prop}
     (H : NodeStepOn (fun x => ∃ w τ o, (r.2.releases w o τ ∨ r.2.receives w o τ) ∧ x ∈ o.parts)
       G Q) (v : V) (i : Nat)
     (hTi : ∀ e, r.2.events[i]? = some e → e.node = v → e.phase ≠ 0 →
       G e.time ∧ G (Reads.atCut r v i).time)
+    (hnr : ∀ t, r.2.events[i]? ≠ some (.restart v t))
     (hQ : Q (Reads.atCut r v i)) : Q (Reads.atCut r v (i + 1)) := by
   have hS := (inv_atCut r ((nodeLift_true _).on fun _ => True) v i
     fun _ _ _ _ _ _ => ⟨trivial, trivial⟩).2
-  exact (inv_succ r H v i hTi ⟨⟨hQ, nodeChain_atCut r v i⟩, hS⟩).1.1
+  exact (inv_succ r H v i hTi (fun t h => absurd h (hnr t))
+    ⟨⟨hQ, nodeChain_atCut r v i⟩, hS⟩).1.1
+
+/-- The duties `pre ++ post`: `pre`, then `post` from the node `pre` leaves. -/
+private theorem runDuties_append {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) (v : V) (nd : Model.Node (protoOf (epbsFamily ep) r.1))
+    (pre post : List Duty) :
+    r.2.runDuties v nd (pre ++ post) = ((r.2.runDuties v (r.2.runDuties v nd pre).1 post).1,
+      (r.2.runDuties v nd pre).2 ++ (r.2.runDuties v (r.2.runDuties v nd pre).1 post).2) := by
+  induction pre generalizing nd with
+  | nil => rfl
+  | cons d pre ih =>
+    rw [List.cons_append]
+    rw (config := {transparency := .default}) [r.2.runDuties_cons, r.2.runDuties_cons, ih]
+    rw [List.append_assoc]
+
+/-- The node of `v` after the duties `pre` of its tick at `t` at event `j`, from the post-clock
+node. With `pre` the duties before `.attest`, this is the state the attestation reads
+(`released_fg_attest`). -/
+noncomputable def tickPre {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V).Run)
+    (v : V) (j : Nat) (t : Time) (pre : List Duty) :
+    Model.Node (protoOf (epbsFamily ep) r.1) × List (protoOf (epbsFamily ep) r.1).Object :=
+  r.2.runDuties v ⟨(protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore j v).st t
+    (mempool r.2.inbox v t), (r.2.stateBefore j v).seen⟩ pre
+
+theorem tickPre_eq {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V).Run)
+    (v : V) (j : Nat) (t : Time) (pre : List Duty) :
+    tickPre r v j t pre = r.2.runDuties v ⟨(protoOf (epbsFamily ep) r.1).clock
+      (r.2.stateBefore j v).st t (mempool r.2.inbox v t), (r.2.stateBefore j v).seen⟩ pre := by
+  rfl
+
+/-- What a duty prefix of an awake tick, the rest of its duties and its gossip release, the tick
+releases. -/
+private theorem tickPre_releases {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) (v : V) {j : Nat} {t : Time}
+    (he : r.2.events[j]? = some (.tick v t)) (hw : r.1.awake v t = true)
+    {pre post : List Duty} (hds : (protoOf (epbsFamily ep) r.1).duties t = pre ++ post) :
+    (∀ o ∈ (tickPre r v j t pre).2, o ∈ r.2.releasesAt j) ∧
+    (∀ o ∈ (r.2.runDuties v (tickPre r v j t pre).1 post).2, o ∈ r.2.releasesAt j) ∧
+    ∀ o ∈ (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v)
+      (r.2.runDuties v (tickPre r v j t pre).1 post).1
+      (gossipCandidates (protoOf (epbsFamily ep) r.1)
+        (r.2.runDuties v (tickPre r v j t pre).1 post).1.st t)).2, o ∈ r.2.releasesAt j := by
+  have hrel : r.2.releasesAt j = (r.2.tick (r.2.stateBefore j v) v t).2 := by
+    simp only [Run.releasesAt, he]
+  rw [hrel]
+  rw (config := {transparency := .default}) [r.2.tick_of_awake _ v t hw, hds, runDuties_append]
+  exact ⟨fun o ho => List.mem_append_left _ (List.mem_append_left _ ho),
+    fun o ho => List.mem_append_left _ (List.mem_append_right _ ho),
+    fun o ho => List.mem_append_right _ ho⟩
+
+/-- The lifted invariant at a duty prefix of a tick, with the clock at the tick's time. -/
+private theorem inv_tickPre {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) {G : Time → Prop} {Q : Local ep (pubOf r.1) → Prop}
+    (H : NodeStepOn (RunOk r) G Q) (v : V) {j : Nat} {t : Time}
+    (he : r.2.events[j]? = some (.tick v t)) (hw : r.1.awake v t = true) (hG : G t)
+    {pre post : List Duty} (hds : (protoOf (epbsFamily ep) r.1).duties t = pre ++ post)
+    (ih : Inv (RunOk r) Q (Reads.atCut r v j)) :
+    InvG (RunOk r) (fun τ => G τ ∧ τ = t) Q (tickPre r v j t pre).1.st := by
+  have H' := H.mono (G' := fun τ => G τ ∧ τ = t) fun _ h => h.1
+  let nd := r.2.stateBefore j v
+  let start : Model.Node (protoOf (epbsFamily ep) r.1) :=
+    ⟨(protoOf (epbsFamily ep) r.1).clock nd.st t (mempool r.2.inbox v t), nd.seen⟩
+  have hstart : InvG (RunOk r) (fun τ => G τ ∧ τ = t) Q start.st :=
+    ⟨⟨invKeep H' ih.1 ih.2.1 rfl rfl (tal := _) (dec := _) (rcp := _) (blk := _) rfl,
+      ih.2⟩, hG, rfl⟩
+  have hrel := (tickPre_releases r v he hw hds).1
+  exact r.2.runDuties_invariant _ v pre start
+    (fun _ d hd hs => invAct H' hs d fun u hu => by
+      obtain rfl := duty_time r (Or.inl (hds ▸ List.mem_append_left _ hd)) hu
+      exact ⟨hG, rfl⟩)
+    (fun s o _ ho hs => invRecordOwn H' hs o _ (fun x hx =>
+      ⟨v, t, o, Or.inl ⟨j, Or.inl he, hrel o ho⟩, hx⟩)) hstart
+
+/-- The lifted invariant from a duty prefix of a tick to the cut after the tick. -/
+private theorem inv_tickPost {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) {G : Time → Prop} {Q : Local ep (pubOf r.1) → Prop}
+    (H : NodeStepOn (RunOk r) G Q) (v : V) {j : Nat} {t : Time}
+    (he : r.2.events[j]? = some (.tick v t)) (hw : r.1.awake v t = true) (hG : G t)
+    {pre post : List Duty} (hds : (protoOf (epbsFamily ep) r.1).duties t = pre ++ post)
+    (h : InvG (RunOk r) (fun τ => G τ ∧ τ = t) Q (tickPre r v j t pre).1.st) :
+    Inv (RunOk r) Q (Reads.atCut r v (j + 1)) := by
+  have H' := H.mono (G' := fun τ => G τ ∧ τ = t) fun _ h => h.1
+  obtain ⟨-, hrel₁, hrel₂⟩ := tickPre_releases r v he hw hds
+  have hpost := r.2.runDuties_invariant (InvG (RunOk r) (fun τ => G τ ∧ τ = t) Q) v
+    post (tickPre r v j t pre).1
+    (fun _ d hd hs => invAct H' hs d fun u hu => by
+      obtain rfl := duty_time r (Or.inl (hds ▸ List.mem_append_right _ hd)) hu
+      exact ⟨hG, rfl⟩)
+    (fun s o _ ho hs => invRecordOwn H' hs o _ (fun x hx =>
+      ⟨v, t, o, Or.inl ⟨j, Or.inl he, hrel₁ o ho⟩, hx⟩)) h
+  have hg := releaseAll_invariant (P := protoOf (epbsFamily ep) r.1)
+    (InvG (RunOk r) (fun τ => G τ ∧ τ = t) Q) _ _ _ _
+    (fun s o _ ho hs => invRecordOwn H' hs o _ (fun x hx =>
+      ⟨v, t, o, Or.inl ⟨j, Or.inl he, hrel₂ o ho⟩, hx⟩)) hpost
+  unfold Reads.atCut
+  rw [r.2.stateBefore_succ he]
+  simp only [Run.step, Function.update_self]
+  rw (config := {transparency := .default}) [r.2.tick_of_awake _ v t hw, hds, runDuties_append]
+  exact hg.1
+
+/-- **A step lift at the duty prefix of a tick.** `Q` at cut `j` of `v`, with `G` at the time `t`
+of `v`'s awake tick at event `j`, holds after any prefix `pre` of the tick's duties, together
+with the node chain; the clock there is `t`. -/
+theorem nodeStepOn_tickPre {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) {G : Time → Prop} {Q : Local ep (pubOf r.1) → Prop}
+    (H : NodeStepOn (fun x => ∃ w τ o, (r.2.releases w o τ ∨ r.2.receives w o τ) ∧ x ∈ o.parts)
+      G Q) (v : V) {j : Nat} {t : Time}
+    (he : r.2.events[j]? = some (.tick v t)) (hw : r.1.awake v t = true) (hG : G t)
+    {pre post : List Duty} (hds : (protoOf (epbsFamily ep) r.1).duties t = pre ++ post)
+    (hQ : Q (Reads.atCut r v j)) :
+    let L := (tickPre r v j t pre).1.st
+    Q L ∧ AC.NodeChain (sp := params L) L.node ∧ L.time = t := by
+  have hS := (inv_atCut r ((nodeLift_true _).on fun _ => True) v j
+    fun _ _ _ _ _ _ => ⟨trivial, trivial⟩).2
+  have h := inv_tickPre r H v he hw hG hds ⟨⟨hQ, nodeChain_atCut r v j⟩, hS⟩
+  exact ⟨h.1.1.1, h.1.1.2, h.2.2⟩
+
+/-- **A step lift from the duty prefix of a tick to the end of the tick.** `Q` at the node after
+the duties `pre` of `v`'s awake tick at event `j` (with `G` at its time `t`) holds at cut
+`j + 1`. With `Q` a relation to the prefix state, this carries it to the end of the event. -/
+theorem nodeStepOn_tickPost {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) {G : Time → Prop} {Q : Local ep (pubOf r.1) → Prop}
+    (H : NodeStepOn (fun x => ∃ w τ o, (r.2.releases w o τ ∨ r.2.receives w o τ) ∧ x ∈ o.parts)
+      G Q) (v : V) {j : Nat} {t : Time}
+    (he : r.2.events[j]? = some (.tick v t)) (hw : r.1.awake v t = true) (hG : G t)
+    {pre post : List Duty} (hds : (protoOf (epbsFamily ep) r.1).duties t = pre ++ post)
+    (hQ : Q (tickPre r v j t pre).1.st) : Q (Reads.atCut r v (j + 1)) := by
+  have hS := (inv_atCut r ((nodeLift_true _).on fun _ => True) v j
+    fun _ _ _ _ _ _ => ⟨trivial, trivial⟩).2
+  have h0 := inv_tickPre r ((nodeLift_true _).on G).toStep v he hw hG hds
+    ⟨⟨trivial, nodeChain_atCut r v j⟩, hS⟩
+  exact (inv_tickPost r H v he hw hG hds ⟨⟨⟨hQ, h0.1.1.2⟩, h0.1.2⟩, h0.2⟩).1.1
 
 end Family
 

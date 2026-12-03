@@ -26,12 +26,12 @@ open Goldilocks Model Consensus.EpbsGoldilocks.Family FGProjection FGProjection.
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
-/-- Every honest FG attestation released before cut `k` above height `H` names, in every node's
-store at every cut, only blocks compatible with `P`. -/
+/-- Every FG attestation above height `H` released before cut `k` by a node honest at the horizon
+names, in every node's store at every cut, only blocks compatible with `P`. -/
 def HonestTargetsOnLineBefore (r : (epbsSystem ep V).Run) (H : Nat)
     (P : Beacon (Fintype.card V)) (k : Nat) : Prop :=
   ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
-    r.2.point.HonestAt w (r.2.cutTime (j + 1)) →
+    r.2.point.HonestAt w r.2.horizon →
     ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → H < a.h →
       ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
         ∀ X ∈ st.tree, X.root = a.T → ∀ Y ∈ st.tree, Y.root = P.root → st.Anc X Y ∨ st.Anc Y X
@@ -39,17 +39,11 @@ def HonestTargetsOnLineBefore (r : (epbsSystem ep V).Run) (H : Nat)
 theorem honestTargetsOnLineBefore_iff {r : (epbsSystem ep V).Run} {H : Nat}
     {P : Beacon (Fintype.card V)} {k : Nat} : HonestTargetsOnLineBefore r H P k ↔
       ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
-        r.2.point.HonestAt w (r.2.cutTime (j + 1)) →
+        r.2.point.HonestAt w r.2.horizon →
         ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → H < a.h →
           ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
             ∀ X ∈ st.tree, X.root = a.T → ∀ Y ∈ st.tree, Y.root = P.root →
               st.Anc X Y ∨ st.Anc Y X := Iff.rfl
-
-omit [DecidableEq V] in
-/-- The cut after a sending event is at the event's time. -/
-private theorem cutTime_of_sendsAt {E : Env V} {rho : Model.Run (epbsFamily ep) E} {w : V}
-    {j : Nat} {t : Time} (hs : rho.SendsAt w j t) : rho.cutTime (j + 1) = t := by
-  rcases hs with h | ⟨o, h⟩ <;> simp [Model.Run.cutTime, h, Event.time]
 
 variable {r : (epbsSystem ep V).Run}
 
@@ -125,10 +119,7 @@ theorem fg_line_viable_step (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : N
   refine ProtocolBlocks.mem_viableTree_of_line hr hq (resetHeight r g) (Pb := P)
     (fun Y hY a ha haH hH E hE hEr => ?_) hW hF hWP hh
   obtain ⟨j, hj, t, x, hs, hx, hxm⟩ := held_att_released hv hn hY ha haH
-  have hon : r.2.point.HonestAt (r.2.key a.val) (r.2.cutTime (j + 1)) := by
-    rw [cutTime_of_sendsAt hs, ← sendsAt_time r.2 hs]
-    exact fun hf => haH (r.2.faultyAt_mono (evTime_le_horizon r.2 hv j) hf)
-  exact hT j hj _ t x hs hx hon a hxm hH v k hk E hE hEr P hPt rfl
+  exact hT j hj _ t x hs hx haH a hxm hH v k hk E hE hEr P hPt rfl
 
 end Consensus.EpbsGoldilocks
 
