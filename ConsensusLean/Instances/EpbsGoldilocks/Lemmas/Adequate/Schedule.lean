@@ -81,6 +81,12 @@ def ReleasedPayload (r : (epbsSystem ep V).Run) (b : PayloadId) (t : Time) : Pro
   ∃ (v : V) (o : Wire.Object (Fintype.card V)) (P : Envelope (Fintype.card V)) (τ : Time),
     r.2.releases v o τ ∧ o.msg = .data (.ac (.envelope P)) ∧ envelopePayload P = b ∧ τ ≤ t
 
+theorem releasedPayload_iff (r : (epbsSystem ep V).Run) (b : PayloadId) (t : Time) :
+    ReleasedPayload r b t ↔
+      ∃ (v : V) (o : Wire.Object (Fintype.card V)) (P : Envelope (Fintype.card V)) (τ : Time),
+        r.2.releases v o τ ∧ o.msg = .data (.ac (.envelope P)) ∧ envelopePayload P = b ∧ τ ≤ t := by
+  rfl
+
 theorem ReleasedPayload.mono {r : (epbsSystem ep V).Run} {b : PayloadId} {t u : Time}
     (h : ReleasedPayload r b t) (htu : t ≤ u) : ReleasedPayload r b u := by
   obtain ⟨v, o, P, τ, hr, hm, hb, ht⟩ := h

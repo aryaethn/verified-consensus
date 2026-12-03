@@ -265,7 +265,7 @@ private def ObjectSound {p : Public} (Q : PayloadId → Time → Prop) (t : Time
     (o : Wire.Object p.n) : Prop :=
   ∀ d ∈ o.parts, ∀ b, d.msg = .data (.ac (.observation b)) → Q b t
 
-private theorem pending_ingest {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
+theorem pending_ingest {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     (Family.ingest L o ds).pending ⊆ L.pending ++ [(o, ds)] := by
   classical
   have hl : L.pending ⊆ L.pending ++ [(o, ds)] := fun _ h => List.mem_append_left _ h
@@ -521,7 +521,7 @@ private theorem pending_act_sources {p : Public} (L : Family.Local ep p) (d : Du
     · exact old
     · split <;> exact old
 
-private theorem ingest_inbox {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
+theorem ingest_inbox {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     (Family.ingest L o ds).inbox = L.inbox := by
   classical
   unfold Family.ingest
