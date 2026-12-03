@@ -6,6 +6,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Unforge
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.OwnPayload
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.AttestOrder
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.ProposalReady
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Provenance
 
 public section
 
