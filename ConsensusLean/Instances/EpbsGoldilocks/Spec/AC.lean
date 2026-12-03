@@ -158,8 +158,12 @@ noncomputable def unlock (V : Declaration sp.n Node) (batch := sp.slot t - 1) : 
     {l with target := dest.getD ⟨Φ.F.root,.pending⟩} else l
   exact {A with locks}
 
-/-- Only verified signatures from accepted proposal declarations are merged. The transport
-checks backing before passing a proposal to the node. -/
+/-- Early HEAD waits for every admitted current proposal's HEAD names, even off the walk. -/
+def declarationsReady (s : Nat) : Prop :=
+  ∀ B ∈ A.blocks.map Prod.fst, B ∈ Φ.tree → B.slot = s →
+    ∀ v ∈ (A.declarations B.root).1.held, A.heads.counts v
+
+/-- The voter checks HEAD names against its live pool without merging undeclared late votes. -/
 noncomputable def views (proposer : Bool) : Declaration sp.n Node × PtcDeclaration sp.n := by
   classical
   let s := sp.slot t
@@ -169,7 +173,7 @@ noncomputable def views (proposer : Bool) : Declaration sp.n Node × PtcDeclarat
     let p := A.ptcView Φ (s-1) cut
     let ds := (A.blocks.map Prod.fst).filter fun B => B ∈ Φ.tree ∧ B.slot = s
     if proposer then exact (h,p) else
-      exact (h.merge (s-1) (ds.map fun B => (A.declarations B.root).1) (fun _ => True)
+      exact (h.merge (s-1) (ds.map fun B => (A.declarations B.root).1) A.heads.counts
         (fun v => A.headStamp Φ v < ⊤),
         p.merge (s-1) (ds.map fun B => (A.declarations B.root).2) (fun _ => True)
           (fun v => A.ptcStamp Φ v < ⊤))
@@ -260,7 +264,7 @@ noncomputable def tryHead (self : Fin sp.n) : State sp.n × List (Em sp) :=
     (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations
   let sampled := fun (C : Beacon sp.n) => ReadyPayload C A.holds observed id
   let ready := fun x => ∀ C ∈ Φ.tree, Extends Φ ⟨C.root,.full⟩ x → sampled C
-  if t < deadline ∧ (s = 0 ∨ B.slot ≠ s ∨ ¬ready H) then (A,[]) else
+  if t < deadline ∧ (s = 0 ∨ B.slot ≠ s ∨ ¬ready H ∨ ¬declarationsReady sp A Φ s) then (A,[]) else
   let U := {U with voted := s}
   if ¬A.mayHead s then (U,[]) else
   let x := if ready H then H else

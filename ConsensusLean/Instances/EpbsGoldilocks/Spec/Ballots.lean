@@ -49,8 +49,14 @@ noncomputable def Pool.receive (pool : Pool n α) (sp : Goldilocks.AC.ACParams) 
   if verifiedAssigned v ∧ v.slot ≤ sp.slot t ∧ sp.slot t ≤ v.slot + 1 ∧
       v ∉ prior ∧ prior.length < 2 then (v, t) :: pool else pool
 
-/-- A declaration names the whole held view and marks the resolved subset. Entries are signed
-ballots; the receiver checks their backing, not the proposer's assertion about a signer. -/
+/-- A declared name counts with its authenticated original or a pair proving equivocation
+in the same role, slot and seat. The witnesses do not thereby enter the frozen view. -/
+def Pool.counts (pool : Pool n α) (v : Ballot n α) : Prop :=
+  let held := pool.map Prod.fst
+  v ∈ held ∨ ∃ a ∈ held, ∃ b ∈ held, a ≠ b ∧ a.slot = v.slot ∧ b.slot = v.slot ∧
+    a.signer = v.signer ∧ b.signer = v.signer
+
+/-- A held view and its resolved support. In a header the HEAD entries are unsigned names. -/
 structure Declaration (n : Nat) (α : Type) where
   held : Finset (Ballot n α)
   support : Finset (Ballot n α)

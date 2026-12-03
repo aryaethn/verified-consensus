@@ -333,7 +333,8 @@ private theorem ptc_onBlock (L : Local ep p) (B : Beacon p.n) :
 private theorem ptc_ingest (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : LocalAppend L (Family.ingest L o ds) L.time := by
   classical
-  simp only [Family.ingest]
+  unfold Family.ingest
+  dsimp only
   split
   · exact localAppend_eq rfl rfl
   split
@@ -357,14 +358,25 @@ private theorem ptc_ingest (L : Local ep p) (o : Wire.Object p.n)
     split
     next k slot digest hk hd =>
       split
-      · have go (U : Local _ _) (hU : LocalAppend L U L.time)
-            (b : Prop) [Decidable b] (certs : List (Nat × PaymentEvidence _))
-            (reservations : List (Bid _ × Nat)) :
-            LocalAppend L (if b then {U with certificates := certs, reservations} else U)
-              L.time := by
-          split <;> exact hU
-        apply go
-        exact ptc_onBlock _ _
+      · let B := i.beacon ep.genesisRoot digest k
+        let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
+          let held := d.held.filter fun v => v.slot + 1 = slot ∧ keep v
+          (⟨held, d.support ∩ held⟩ : Declaration p.n α)
+        let decl := Function.update L.node.ac.declarations B.root
+          (screened (fun _ => True) i.header.heads,
+            screened (fun v => Wire.backed o.parts (.ptc v)) i.header.payloads)
+        let U : Local ep p := {L with
+          seen := o :: L.seen
+          relay := if o.auth = .none then L.relay else o :: L.relay,
+          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        let W := Family.transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        have hw : LocalAppend L W L.time := ptc_onBlock U B
+        change LocalAppend L (if W.node.fg.blocks B.root = some B then _ else W) L.time
+        by_cases hb : W.node.fg.blocks B.root = some B
+        · rw [ite_eq_left hb]
+          exact hw
+        · rw [ite_eq_right hb]
+          exact hw
       · exact localAppend_eq rfl rfl
     next => exact localAppend_eq rfl rfl
 

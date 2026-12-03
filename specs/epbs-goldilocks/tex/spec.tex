@@ -24,7 +24,10 @@ head. At the origin every block receives PENDING, whether built externally or
 by its proposer, even if its payload is already sampled. Only inherited FULL
 requires a sample strictly before the HEAD deadline; at timeout retreat before
 an unresolved FULL ancestor. An observation at the deadline may still serve PTC.
-Before $t_s+\Delta$, prepare only if $s>0$, the unlocked walk selects a slot-$s$ beacon, and every inherited FULL on its path meets the sampling requirement above. Unresolved HEAD or PTC declarations do not by themselves delay preparation.
+Before $t_s+\Delta$, prepare only if $s>0$, the unlocked walk selects a slot-$s$ beacon,
+every inherited FULL on its path meets the sampling requirement above, and every HEAD name
+declared by every admitted slot-$s$ proposal can be counted. At the deadline omit names
+that still cannot be counted. Missing target dependencies withhold support, not participation.
 In the frozen voter domain a FULL step needs both the block and
 the envelope before the freeze, unless bound by a current proposal.
 At $t_s+2\Delta$, after updating confirmation for $s-1$, a joined PTC member
@@ -42,10 +45,12 @@ hold items stamped strictly before the freeze; mark only support whose
 dependencies were resolved strictly before it. The next honest proposal at
 $t_s+4\Delta$ declares its entire live view in each role, including NO,
 off-root and conflicting ballots. A voter keeps its frozen view and unions
-it with the signed, committee-checked declarations of admitted proposals;
-unsupported entries add no support, and undeclared late packets are not merged.
-At ingress, ignore wrong-slot or unbacked declaration entries and intersect
-declared support with the surviving held entries; do not reject the beacon.
+it with countable declarations of admitted proposals. HEAD declarations are unsigned names,
+never admitted, forwarded or replayed as ballots. Count a declared name if the reader holds
+the exact vote or two distinct votes by its signer for its slot. In the latter case count the
+name, not the witnesses. PTC entries still require their signed originals in the proposal's
+parts. Ignore wrong-slot entries and intersect declared support with surviving entries;
+unsupported entries add no support and undeclared late packets are not merged.
 Support requires a target in the current frame no later than its vote slot.
 A HEAD target in the vote's own slot must be PENDING to supply support,
 whether received directly or declared by a proposer. Other same-slot statuses

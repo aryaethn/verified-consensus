@@ -120,7 +120,8 @@ private theorem receipts_message (L : Local ep p) (m : Message p.n) :
 theorem receipts_ingest (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) : Receipts L (ingest L o ds) := by
   classical
-  simp only [ingest]
+  unfold ingest
+  dsimp only
   split
   · exact .of_eq rfl rfl
   split
@@ -138,16 +139,25 @@ theorem receipts_ingest (L : Local ep p) (o : Wire.Object p.n)
     split
     next k slot digest hk hd =>
       split
-      · have go (U : Local ep p) (hU : Receipts L U) (b : Prop) [Decidable b]
-            (certs : List (Nat × PaymentEvidence p.n)) (reservations : List (Bid p.n × Nat)) :
-            Receipts L (if b then {U with certificates := certs, reservations} else U) := by
-          split <;> exact hU
-        apply go
-        refine .of_eq ?_ rfl
-        generalize hT : ({ L with seen := _ , relay := _, node := _ } : Local ep p) = T
-        have h := onBlock_envelopes T (i.beacon ep.genesisRoot digest k)
-        rw [← hT] at h ⊢
-        exact h
+      · let B := i.beacon ep.genesisRoot digest k
+        let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
+          let held := d.held.filter fun v => v.slot + 1 = slot ∧ keep v
+          (⟨held, d.support ∩ held⟩ : Declaration p.n α)
+        let decl := Function.update L.node.ac.declarations B.root
+          (screened (fun _ => True) i.header.heads,
+            screened (fun v => backed o.parts (.ptc v)) i.header.payloads)
+        let U : Local ep p := {L with
+          seen := o :: L.seen
+          relay := if o.auth = .none then L.relay else o :: L.relay,
+          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        have hw : W.node.ac.envelopes = L.node.ac.envelopes := onBlock_envelopes U B
+        change Receipts L (if W.node.fg.blocks B.root = some B then _ else W)
+        by_cases hb : W.node.fg.blocks B.root = some B
+        · rw [ite_eq_left hb]
+          exact .of_eq hw rfl
+        · rw [ite_eq_right hb]
+          exact .of_eq hw rfl
       · exact .of_eq rfl rfl
     next => exact .of_eq rfl rfl
 

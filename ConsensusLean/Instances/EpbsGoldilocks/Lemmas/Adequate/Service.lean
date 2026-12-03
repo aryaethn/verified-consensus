@@ -161,17 +161,25 @@ private theorem new_sample_ingest {p : Public} (L : Family.Local ep p) (o : Wire
     split
     next k slot digest hk hd =>
       split
-      · have go (U : Family.Local ep p) (hU : SampleSource L U o) (b : Prop) [Decidable b]
-            (certs : List (Nat × PaymentEvidence p.n)) (reservations : List (Bid p.n × Nat)) :
-            SampleSource L (if b then {U with certificates := certs, reservations} else U) o := by
-          split <;> exact hU
-        apply go
-        intro x h
-        refine Or.inl ?_
-        generalize hU : ({ L with seen := _, relay := _, node := _ } : Family.Local ep p) = U at h
-        have he := samples_block_eq U (i.beacon ep.genesisRoot digest k)
-        rw [← hU] at he h
-        exact he ▸ h
+      · let B := i.beacon ep.genesisRoot digest k
+        let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
+          let held := d.held.filter fun v => v.slot + 1 = slot ∧ keep v
+          (⟨held, d.support ∩ held⟩ : Declaration p.n α)
+        let decl := Function.update L.node.ac.declarations B.root
+          (screened (fun _ => True) i.header.heads,
+            screened (fun v => Wire.backed o.parts (.ptc v)) i.header.payloads)
+        let U : Family.Local ep p := {L with
+          seen := o :: L.seen
+          relay := if o.auth = .none then L.relay else o :: L.relay,
+          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        let W := Family.transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        have hw : W.node.ac.observations = L.node.ac.observations := samples_block_eq U B
+        change SampleSource L (if W.node.fg.blocks B.root = some B then _ else W) o
+        by_cases hb : W.node.fg.blocks B.root = some B
+        · rw [ite_eq_left hb]
+          exact fun _ h => Or.inl (hw ▸ h)
+        · rw [ite_eq_right hb]
+          exact fun _ h => Or.inl (hw ▸ h)
       · exact fun _ h => Or.inl h
     next => exact fun _ h => Or.inl h
 
@@ -1093,11 +1101,12 @@ private theorem proposerKey_ingest {p : Public} (L : Family.Local ep p) (o : Wir
       rename_i k s dg _ _
       split
       · let B := i.beacon ep.genesisRoot dg k
-        let screened {α : Type} (msg : Ballot p.n α → Message p.n) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot+1 = s ∧ Wire.backed o.parts (msg v)
+        let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
+          let held := d.held.filter fun v => v.slot+1 = s ∧ keep v
           (⟨held,d.support ∩ held⟩ : Declaration p.n α)
         let decl := Function.update L.node.ac.declarations B.root
-          (screened .head i.header.heads, screened .ptc i.header.payloads)
+          (screened (fun _ => True) i.header.heads,
+            screened (fun v => Wire.backed o.parts (.ptc v)) i.header.payloads)
         let W : Family.Local ep p := {L with
           seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
