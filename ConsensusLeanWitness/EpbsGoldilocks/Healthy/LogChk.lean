@@ -100,7 +100,7 @@ theorem bothB_iff {f : VH → Bool} : bothB f = true ↔ ∀ y, f y = true := by
 
 /-- What the kit decides about the events of time `t` from the world `w`: the log facts, and the
 FG signatures at height `h` relative to the time `a`. -/
-noncomputable def BlkB (h : Nat) (a : Time) (w : Wd) (t : Time) : Bool :=
+noncomputable def BlkB (h : Nat) (a : Time) (c H : Nat) (w : Wd) (t : Time) : Bool :=
   let E := (genT w t).2
   let L := evLogs w E
   let Wl := simW w E.dropLast
@@ -110,15 +110,18 @@ noncomputable def BlkB (h : Nat) (a : Time) (w : Wd) (t : Time) : Bool :=
     (blkOf pe).all (fun B => bothB fun y => decide (B ∈ (entriesOf L y).flatMap accOf)) &&
     (signOf pe).all (fun x => bothB fun y => decide (x ∈ (entriesOf L y).flatMap procOf)) &&
     (!decide (t < a) || (signOf pe).all fun x => decide (x.h ≠ h))) &&
-  (!decide (t = a) || L.any fun p => p.2.any fun pe => (signOf pe).any fun x => decide (x.h = h))
+  (!decide (t = a) || L.any fun p => p.2.any fun pe => (signOf pe).any fun x => decide (x.h = h)) &&
+  (!decide (t = (c : Time)) || bothB fun y => decide (((genT w t).1 y).S.fg.hmax = H))
 
 /-- `BlkB` holds. -/
-def BlkOk (h : Nat) (a : Time) (w : Wd) (t : Time) : Prop := BlkB h a w t = true
+def BlkOk (h : Nat) (a : Time) (c H : Nat) (w : Wd) (t : Time) : Prop := BlkB h a c H w t = true
 
-noncomputable instance (h : Nat) (a : Time) (w : Wd) (t : Time) : Decidable (BlkOk h a w t) := by
+noncomputable instance (h : Nat) (a : Time) (c H : Nat) (w : Wd) (t : Time) :
+    Decidable (BlkOk h a c H w t) := by
   unfold BlkOk; infer_instance
 
-theorem BlkOk.spec {h : Nat} {a : Time} {w : Wd} {t : Time} (hb : BlkOk h a w t) :
+theorem BlkOk.spec {h : Nat} {a : Time} {c H : Nat} {w : Wd} {t : Time}
+    (hb : BlkOk h a c H w t) :
     let E := (genT w t).2
     let L := evLogs w E
     let Wl := simW w E.dropLast
@@ -128,12 +131,13 @@ theorem BlkOk.spec {h : Nat} {a : Time} {w : Wd} {t : Time} (hb : BlkOk h a w t)
       (∀ B ∈ blkOf pe, ∀ y : VH, B ∈ (entriesOf L y).flatMap accOf) ∧
       (∀ x ∈ signOf pe, ∀ y : VH, x ∈ (entriesOf L y).flatMap procOf) ∧
       (t < a → ∀ x ∈ signOf pe, x.h ≠ h)) ∧
-    (t = a → ∃ p ∈ L, ∃ pe ∈ p.2, ∃ x ∈ signOf pe, x.h = h) := by
+    (t = a → ∃ p ∈ L, ∃ pe ∈ p.2, ∃ x ∈ signOf pe, x.h = h) ∧
+    (t = (c : Time) → ∀ y : VH, ((genT w t).1 y).S.fg.hmax = H) := by
   unfold BlkOk BlkB at hb
   dsimp only at hb ⊢
-  rw [Bool.and_eq_true, List.all_eq_true] at hb
-  refine ⟨fun p hp pe hpe => ?_, fun hta => ?_⟩
-  · have h1 := List.all_eq_true.1 (hb.1 p hp) pe hpe
+  rw [Bool.and_eq_true, Bool.and_eq_true, List.all_eq_true] at hb
+  refine ⟨fun p hp pe hpe => ?_, fun hta => ?_, fun htc y => ?_⟩
+  · have h1 := List.all_eq_true.1 (hb.1.1 p hp) pe hpe
     simp only [Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true, Bool.or_eq_true,
       decide_eq_true_eq, bothB_iff] at h1
     obtain ⟨⟨⟨⟨hr, hm⟩, hB⟩, hx⟩, ht⟩ := h1
@@ -141,37 +145,43 @@ theorem BlkOk.spec {h : Nat} {a : Time} {w : Wd} {t : Time} (hb : BlkOk h a w t)
     rcases ht with ht | ht
     · simp only [decide_eq_false_iff_not] at ht; exact absurd hlt ht
     · exact ht
-  · have h2 := hb.2
+  · have h2 := hb.1.2
     simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, List.any_eq_true,
       decide_eq_true_eq] at h2
     rcases h2 with h2 | h2
     · exact absurd hta h2
     · obtain ⟨p, hp, pe, hpe, x, hx, hxh⟩ := h2
       exact ⟨p, hp, pe, hpe, x, hx, hxh⟩
+  · have h3 := hb.2
+    simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, bothB_iff,
+      decide_eq_true_eq] at h3
+    rcases h3 with h3 | h3
+    · exact absurd htc h3
+    · exact h3 y
 
 /-- `BlkOk` at every time of a list, from the world `w`. -/
-def LogChk (h : Nat) (a : Time) : Wd → List Time → Prop
+def LogChk (h : Nat) (a : Time) (c H : Nat) : Wd → List Time → Prop
   | _, [] => True
-  | w, t :: ts => BlkOk h a w t ∧ LogChk h a (genT w t).1 ts
+  | w, t :: ts => BlkOk h a c H w t ∧ LogChk h a c H (genT w t).1 ts
 
-noncomputable instance decLogChk (h : Nat) (a : Time) : ∀ (w : Wd) (ts : List Time),
-    Decidable (LogChk h a w ts)
+noncomputable instance decLogChk (h : Nat) (a : Time) (c H : Nat) : ∀ (w : Wd) (ts : List Time),
+    Decidable (LogChk h a c H w ts)
   | _, [] => isTrue trivial
   | w, t :: ts => by
     unfold LogChk
-    haveI := decLogChk h a (genT w t).1 ts
+    haveI := decLogChk h a c H (genT w t).1 ts
     infer_instance
 
-theorem logChk_append (h : Nat) (a : Time) : ∀ (w : Wd) (l₁ l₂ : List Time),
-    LogChk h a w (l₁ ++ l₂) ↔ LogChk h a w l₁ ∧ LogChk h a (gen w l₁).1 l₂
+theorem logChk_append (h : Nat) (a : Time) (c H : Nat) : ∀ (w : Wd) (l₁ l₂ : List Time),
+    LogChk h a c H w (l₁ ++ l₂) ↔ LogChk h a c H w l₁ ∧ LogChk h a c H (gen w l₁).1 l₂
   | w, [], l₂ => by simp [LogChk, gen]
   | w, t :: l₁, l₂ => by
-    simp only [List.cons_append, LogChk, logChk_append h a _ l₁ l₂, gen, and_assoc]
+    simp only [List.cons_append, LogChk, logChk_append h a c H _ l₁ l₂, gen, and_assoc]
 
 /-- `LogChk` from a prefix check and a segment check. -/
-theorem LogChk.seg {h : Nat} {a : Time} {x y : Nat} (h₁ : LogChk h a w0 (timesTo x))
-    (h₂ : LogChk h a (worldH x) (timesFT x y)) (hxy : x ≤ y) :
-    LogChk h a w0 (timesTo y) := by
+theorem LogChk.seg {h : Nat} {a : Time} {c H x y : Nat} (h₁ : LogChk h a c H w0 (timesTo x))
+    (h₂ : LogChk h a c H (worldH x) (timesFT x y)) (hxy : x ≤ y) :
+    LogChk h a c H w0 (timesTo y) := by
   rw [timesTo_split hxy, logChk_append]
   exact ⟨h₁, h₂⟩
 
@@ -227,8 +237,8 @@ theorem gen_split (w : Wd) (ts : List Time) (j : Nat) (hj : j < ts.length) :
   conv_lhs => rw [← List.take_append_drop (j + 1) ts]
   rw [gen_append, gen_take_succ w ts j hj, List.append_assoc]
 
-theorem LogChk.blk {hh : Nat} {a : Time} : ∀ (ts : List Time) (w : Wd), LogChk hh a w ts →
-    ∀ j (hj : j < ts.length), BlkOk hh a (gen w (ts.take j)).1 ts[j]
+theorem LogChk.blk {hh : Nat} {a : Time} {c H : Nat} : ∀ (ts : List Time) (w : Wd),
+    LogChk hh a c H w ts → ∀ j (hj : j < ts.length), BlkOk hh a c H (gen w (ts.take j)).1 ts[j]
   | [], _, _, _, hj => absurd hj (by simp)
   | t :: ts, w, h, 0, _ => by
     simp only [List.take_zero, gen, List.getElem_cons_zero]; exact h.1
@@ -453,8 +463,8 @@ theorem mem_callMsgs {pe : PE} {m : Message N} (h : m ∈ callMsgs pe) :
       · exact Or.inr h
     | _ => exact Or.inr h
 
-theorem logFacts_of (h : HKOkOf hz) {hh : Nat} {a : Time}
-    (hc : LogChk hh a w0 (timesTo hz)) : LogFacts hz := by
+theorem logFacts_of (h : HKOkOf hz) {hh : Nat} {a : Time} {c H : Nat}
+    (hc : LogChk hh a c H w0 (timesTo hz)) : LogFacts hz := by
   have hb := fun j hj => (LogChk.blk _ _ hc j hj).spec
   refine ⟨?_, ?_, ?_, ?_⟩
   · -- message
@@ -532,12 +542,12 @@ theorem logFacts_of (h : HKOkOf hz) {hh : Nat} {a : Time}
     rw [proj_cut_ac hc, hr] at this
     simp [isRst] at this
 
-theorem resetFacts_of (h : HKOkOf hz) {hh : Nat} {a : Time}
-    (hc : LogChk hh a w0 (timesTo hz)) {ja : Nat} (hja : ja < (timesTo hz).length)
+theorem resetFacts_of (h : HKOkOf hz) {hh : Nat} {a : Time} {c H : Nat}
+    (hc : LogChk hh a c H w0 (timesTo hz)) {ja : Nat} (hja : ja < (timesTo hz).length)
     (ha : (timesTo hz)[ja] = a) : ResetFacts hz hh a := by
   have hb := fun j hj => (LogChk.blk _ _ hc j hj).spec
   refine ⟨?_, ?_⟩
-  · obtain ⟨p, hp, pe, hpe, x, hx, hxh⟩ := (hb ja hja).2 ha
+  · obtain ⟨p, hp, pe, hpe, x, hx, hxh⟩ := (hb ja hja).2.1 ha
     have hpe' : pe ∈ entriesOf (evLogs (bW hz ja) (bE hz ja hja)) p.1 :=
       mem_entriesOf.2 ⟨p, hp, rfl, hpe⟩
     obtain ⟨k, hk, hkt, e, he, hpr⟩ := pl_of_entries h hja hpe'
@@ -552,6 +562,21 @@ theorem resetFacts_of (h : HKOkOf hz) {hh : Nat} {a : Time}
     have hs : att ∈ signOf (proj e) := by
       rw [proj_cut_fg hcut]; exact List.mem_singleton_self _
     exact ((hb j hj).1 p hp (proj e) hpe').2.2.2.2 (lt_of_not_ge hlt) att hs hatt
+
+theorem timesTo_take {c hz : Nat} (hc : c ≤ hz) : (timesTo hz).take (c + 1) = timesTo c := by
+  unfold timesTo
+  rw [← List.map_take, List.take_range, Nat.min_eq_left (by omega)]
+
+/-- The heights the check reads at the end of time `c`. -/
+theorem hmax_of {hh : Nat} {a : Time} {c H : Nat} (hc : LogChk hh a c H w0 (timesTo hz))
+    (hcz : c ≤ hz) (v : VH) : (worldH c v).S.fg.hmax = H := by
+  have hj : c < (timesTo hz).length := by unfold timesTo; simp; omega
+  have ht : (timesTo hz)[c] = (c : Time) := by
+    simp only [timesTo, List.getElem_map, List.getElem_range]; rfl
+  have hb := ((LogChk.blk _ _ hc c hj).spec).2.2 ht v
+  unfold worldH
+  rw [← timesTo_take hcz, gen_take_succ w0 _ c hj]
+  exact hb
 
 end Consensus.EpbsGoldilocks.Healthy
 

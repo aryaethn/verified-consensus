@@ -1,5 +1,5 @@
 module
-public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.HLCheck
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.HLLog
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Drain
 
 @[expose] public section
@@ -7,17 +7,18 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Drain
 /-! # Healthy kit: the G4(b) rows on HL at B13
 
 On HL (the Healthy run to `62`) slot 13 repeats slot 1 of HK forty-eight time units later, after
-the FG reset: `c_z = 12`, both nodes have `h_max = 3` there, and the first signature at height `4`
-is at `17` (`ResetFacts 62 4 17`), so the drain `slot(17) + 2k + 5 = 13` protects slots `13` and
-`14`. `v0` proposes B13 at `52` (event `cutH 51`); both nodes vote B13 PENDING at `52`, `v1`
-releases its envelope at `52` (event `cutH 51 + 3`), both vote `C14` binding B13 FULL at `56`, and
-every node reads B13 PENDING at `52`, FULL at `56`, `58` and `62`.
+the FG reset. The drains take GST `5`, so catch-up covers the blocks accepted at times `0, …, 4`
+(slot 1's proposal is at `4`): the reset cut is `c_z = 16`, both nodes have `h_max = 3` there, and the first signature
+at height `4` is at `17` (`hlResetFacts`), so the drain `slot(17) + 2k + 5 = 13` protects slots
+`13` and `14`. `v0` proposes B13 at `52` (event `cutH 51`); both nodes vote B13 PENDING at `52`,
+`v1` releases its envelope at `52` (event `cutH 51 + 3`), both vote `C14` binding B13 FULL at
+`56`, and every node reads B13 PENDING at `52`, FULL at `56`, `58` and `62`.
 
 `g4b_hl_beacon` states every premise of HealthyBeacon (with `FGDrained` at `58`) and
 OptimisticBeacon (with `RecoveredDrained` at `54`), both with the proposer honest at `53`, and
 their conclusions; `g4b_hl_full` does the same for OptimisticFull (`RecoveredDrained` at slot 14
-and `58`) and RegularFull (`FGDrained` at slot 14 and `62`). Both bundles take the call-log facts
-of HL (`LogFacts 62`, `ResetFacts 62 4 17`) as hypotheses: the kit decides them separately. -/
+and `58`) and RegularFull (`FGDrained` at slot 14 and `62`). HL's log and reset facts are decided
+in `HLLog.lean`. -/
 
 namespace Consensus.EpbsGoldilocks.Healthy
 
@@ -194,27 +195,31 @@ theorem promptHeads14 {b : Blk}
 
 /-! ## The drain on HL -/
 
-/-- The snapshot event: the first event of time `13`. -/
-theorem snap62 {z : Time} (hz : 13 ≤ z) :
-    ∃ k < (esOf 62).length, 12 < evtTime (RHof 62) k ∧ evtTime (RHof 62) k ≤ z := by
-  have he := esH_tick0 (hz := 62) (z := 12) (by decide)
-  have hk : cutH 12 < (esOf 62).length := (List.getElem?_eq_some_iff.1 he).1
-  have ht : evtTime (RHof 62) (cutH 12) = 13 := by
+/-- The snapshot event: the first event of time `17`. -/
+theorem snap62 {z : Time} (hz : 17 ≤ z) :
+    ∃ k < (esOf 62).length, (16 : Nat) < evtTime (RHof 62) k ∧ evtTime (RHof 62) k ≤ z := by
+  have he := esH_tick0 (hz := 62) (z := 16) (by decide)
+  have hk : cutH 16 < (esOf 62).length := (List.getElem?_eq_some_iff.1 he).1
+  have ht : evtTime (RHof 62) (cutH 16) = 17 := by
     rw [evtTime_lt hk]
     have := (List.getElem?_eq_some_iff.1 he).2
     rw [this]; rfl
-  exact ⟨cutH 12, hk, by rw [ht]; decide, by rw [ht]; exact hz⟩
+  exact ⟨cutH 16, hk, by rw [ht]; decide, by rw [ht]; exact hz⟩
 
-theorem drained62 (hl : LogFacts 62) (hr : ResetFacts 62 4 17) {u : Nat} {z : Time}
-    (hu : 13 ≤ u) (hz : 17 ≤ z) (hz62 : z ≤ 62) : DrainedAt epH (RHof 62) 0 17 u z :=
-  drainedAt_of hlOk hlEnd hl (by decide) b13Facts.2.2.2.2.2.1 hr
-    (snap62 (le_trans (by decide) hz)) hz
-    (Int.sub_nonneg_of_le (show (1 : Int) ≤ 4 * 1 * (u : Int) by omega))
+/-- The drain on HL at GST `5`: the reset cut is `16`, where both nodes have `h_max = 3`. -/
+theorem drained62 {u : Nat} {z : Time}
+    (hu : 13 ≤ u) (hz : 17 ≤ z) (hz62 : z ≤ 62) : DrainedAt epH (RHof 62) 5 17 u z :=
+  drainedAt_of_g hlOk hlEnd hlLogFacts (c := 16) rfl (by decide)
+    hmax16 hlResetFacts (snap62 hz) hz
+    (show (5 : Int) ≤ 4 * 1 * (u : Int) - 1 by omega)
     (by rw [show drainTime epH (RHof 62) 17 = 13 by decide]; exact hu) hz62
 
-theorem recovered62 (hl : LogFacts 62) (hr : ResetFacts 62 4 17) {u : Nat} {z : Time}
-    (hu : 13 ≤ u) (hz : 17 ≤ z) (hz62 : z ≤ 62) : RecoveredDrained epH (RHof 62) u z :=
-  ⟨0, 17, drained62 hl hr hu hz hz62, by rw [max_self]; exact le_max_left _ _⟩
+theorem recovered62 {u : Nat} {z : Time}
+    (hu : 13 ≤ u) (hz : 17 ≤ z) (hz62 : z ≤ 62) : RecoveredDrained epH (RHof 62) u z := by
+  refine ⟨5, 17, drained62 hu hz hz62, le_trans (le_of_eq (max_eq_left (by decide)))
+    (le_trans ?_ (le_max_right _ _))⟩
+  change (5 : Int) ≤ 4 * 1 * (u : Int) - (19 : Nat) * 1 - 1
+  omega
 
 /-! ## The bundles -/
 
@@ -223,7 +228,7 @@ excuse-free, admissible run. Given HL's call-log facts, every premise of Healthy
 (`HealthyBatch` at den `3`, `FGDrained` at `58`) and OptimisticBeacon (`HealthyBatch` at den `4`,
 `RecoveredDrained` at `54`, readers ready at `52` and `54`, awake and joined throughout) holds,
 and so do their conclusions. -/
-theorem g4b_hl_beacon (hl : LogFacts 62) (hr : ResetFacts 62 4 17) :
+theorem g4b_hl_beacon :
     (epbsSystem epH VH).Valid (RHof 62) ∧ ¬ (epbsSystem epH VH).Excuse (RHof 62) ∧
     Admissible epH (RHof 62) (availOf 62) ∧ ∃ (i : Nat) (b : Blk), Proposed epH (RHof 62) i b ∧
     ReadyRead epH (RHof 62) ((RHof 62).2.key b.proposer) (4 * (RHof 62).1.ΔAC * b.slot) ∧
@@ -250,11 +255,11 @@ theorem g4b_hl_beacon (hl : LogFacts 62) (hr : ResetFacts 62 4 17) :
   · rw [hsl]
     exact ⟨alignedStart_of hlOk hlEnd (s := 13) (z := 50) rfl rfl rfl (by decide) (by decide)
       (by decide) ha50, headFault_H 13 3, promptHeads13 hv0 hv1⟩
-  · rw [hslot, hsl]; exact ⟨0, 17, drained62 hl hr le_rfl (by decide) (by decide)⟩
+  · rw [hslot, hsl]; exact ⟨5, 17, drained62 le_rfl (by decide) (by decide)⟩
   · rw [hsl]
     exact ⟨alignedStart_of hlOk hlEnd (s := 13) (z := 50) rfl rfl rfl (by decide) (by decide)
       (by decide) ha50, headFault_H 13 4, promptHeads13 hv0 hv1⟩
-  · rw [hslot, hsl]; exact recovered62 hl hr le_rfl (by decide) (by decide)
+  · rw [hslot, hsl]; exact recovered62 le_rfl (by decide) (by decide)
   · intro v _
     rw [hslot]
     exact ⟨.full, onChain_H hlOk hlEnd (z := 58) (by decide) (h58 v)⟩
@@ -273,7 +278,7 @@ excuse-free, admissible run; its builder `v1` released the binding envelope at `
 batch is Healthy for `(B13, FULL)` at den `4` and `3` with the PTC majority for B13. Given HL's
 call-log facts, slot 14 is drained (`RecoveredDrained` at `58`, `FGDrained` at `62`), so every
 premise of OptimisticFull and RegularFull holds, and so do their conclusions. -/
-theorem g4b_hl_full (hl : LogFacts 62) (hr : ResetFacts 62 4 17) :
+theorem g4b_hl_full :
     (epbsSystem epH VH).Valid (RHof 62) ∧ ¬ (epbsSystem epH VH).Excuse (RHof 62) ∧
     Admissible epH (RHof 62) (availOf 62) ∧ ∃ (i : Nat) (b : Blk), Proposed epH (RHof 62) i b ∧
     ReadyRead epH (RHof 62) ((RHof 62).2.key b.proposer) (4 * (RHof 62).1.ΔAC * b.slot) ∧
@@ -318,9 +323,9 @@ theorem g4b_hl_full (hl : LogFacts 62) (hr : ResetFacts 62 4 17) :
         by rw [releasesAt_at hlOk (by decide) hk3]; exact hoe⟩
     · change oe.auth = _; rw [hPb.1]; rfl
   · rw [hsl]; exact hb14.1
-  · rw [hslot, hsl]; exact recovered62 hl hr (by decide) (by decide) (by decide)
+  · rw [hslot, hsl]; exact recovered62 (by decide) (by decide) (by decide)
   · rw [hsl]; exact hb14.2
-  · rw [hslot, hsl]; exact ⟨0, 17, drained62 hl hr (by decide) (by decide) (by decide)⟩
+  · rw [hslot, hsl]; exact ⟨5, 17, drained62 (by decide) (by decide) (by decide)⟩
   · rw [hslot]; exact readyRead_H (by decide) (by decide)
   · rw [hslot]; exact readyRead_H (by decide) (by decide)
   · rw [hslot]
