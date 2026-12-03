@@ -168,10 +168,8 @@ noncomputable def ingestCalls (L : Local ep p) (o : Object p.n) (ds : List (Item
           (∀ a ∈ i.atts, a.WellFormed ∧ ∃ x ∈ o.parts,
             x.auth = .signed a.val .fg ∧ x.msg = .data (.fg a)) ∧
           (i.header.bid.builder = k ∨ Family.backed o.parts (.bid i.header.bid)) then
-        let screened {α : Type} (msg : Ballot p.n α → Message p.n) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot+1 = s ∧ Family.backed o.parts (msg v)
-          (⟨held,d.support ∩ held⟩ : Declaration p.n α)
-        let decl := (screened .head i.header.heads, screened .ptc i.header.payloads)
+        let held := i.header.heads.held.filter fun v => v.slot+1 = s
+        let decl : Declaration p.n Node := ⟨held,i.header.heads.support ∩ held⟩
         let A := {L.node.ac with declarations := Function.update L.node.ac.declarations root decl}
         let L := {L with node := {L.node with ac := A}}
         fgCalls (Goldilocks.Node.onBlock L.key L.node L.time B).2
@@ -312,21 +310,21 @@ theorem fold_fgChain (hn : 0 < p.n) (ds : List (Item p.n × Nat)) (xs : List (Ob
 /-- The FG calls of `process L o ds`: the parts of `o`, carried ones first. -/
 noncomputable def processCalls (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : List (Label ep p hn) :=
-  foldCalls hn ds o.parts.reverse L
+  foldCalls hn ds o.parts.reverse (noteProposals L o.parts ds)
 
 theorem process_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) :
     FGChain (key' hn L) (fgState hn L) (processCalls hn L o ds) (fgState hn (process L o ds)) :=
-  fold_fgChain hn ds _ L
+  fold_fgChain hn ds _ (noteProposals L o.parts ds)
 
 open Classical in
 /-- The FG calls of `recordOwn L o ds`: the admission of `o` alone, its retry, and for an own
 envelope the sample (an AC call, no FG call) and its retry. -/
 noncomputable def recordOwnCalls (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : List (Label ep p hn) :=
-  let v := release (ingest L o ds)
+  let v := release (ingest (noteProposals L [o] ds) o ds)
   let U := retry v.pending.length v
-  ingestCalls L o ds ++ retryCalls hn v.pending.length v ++
+  ingestCalls (noteProposals L [o] ds) o ds ++ retryCalls hn v.pending.length v ++
   match o.msg with
   | .data (.ac (.envelope e)) =>
     if e.signer = L.key ∧ authentic o (.envelope e) ∧
@@ -342,11 +340,11 @@ theorem recordOwn_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     FGChain (key' hn L) (fgState hn L) (recordOwnCalls hn L o ds)
       (fgState hn (recordOwn L o ds)) := by
   classical
-  have h1 := ingest_fgChain hn L o ds
-  have h2 := retry_fgChain hn (release (ingest L o ds)).pending.length (release (ingest L o ds))
+  have h1 := ingest_fgChain hn (noteProposals L [o] ds) o ds
+  have h2 := retry_fgChain hn (release (ingest (noteProposals L [o] ds) o ds)).pending.length (release (ingest (noteProposals L [o] ds) o ds))
   rw [key'_release, key'_ingest, fgState_release] at h2
   have h12 := h1.append h2
-  generalize hU : retry (release (ingest L o ds)).pending.length (release (ingest L o ds)) = U
+  generalize hU : retry (release (ingest (noteProposals L [o] ds) o ds)).pending.length (release (ingest (noteProposals L [o] ds) o ds)) = U
     at h12
   have hk : U.key = L.key := by
     have := congrArg (key' hn) hU
@@ -359,13 +357,13 @@ theorem recordOwn_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
   · cases m with
     | envelope e =>
       by_cases hc : e.signer = L.key ∧ authentic o (.envelope e) ∧
-          (∃ B u, (B,u) ∈ (retry (release (ingest L o ds)).pending.length
-            (release (ingest L o ds))).node.ac.blocks ∧ e.Binds B id)
+          (∃ B u, (B,u) ∈ (retry (release (ingest (noteProposals L [o] ds) o ds)).pending.length
+            (release (ingest (noteProposals L [o] ds) o ds))).node.ac.blocks ∧ e.Binds B id)
       · simp only [eq_true hc, ↓reduceIte]
         subst hU
         refine h12.append ?_
-        generalize hR : retry (release (ingest L o ds)).pending.length
-          (release (ingest L o ds)) = R at hk ⊢
+        generalize hR : retry (release (ingest (noteProposals L [o] ds) o ds)).pending.length
+          (release (ingest (noteProposals L [o] ds) o ds)) = R at hk ⊢
         generalize hV : transition R _ = V
         have hs : fgState hn V = fgState hn R := by rw [← hV]; rfl
         have hkV : key' hn V = key' hn L := by rw [← hV]; unfold key'; exact hk
@@ -387,7 +385,8 @@ noncomputable def inboxCalls (hn : 0 < p.n) :
 theorem key'_process (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : key' hn (process L o ds) = key' hn L := by
   unfold process
-  apply List.foldlRecOn (motive := fun U => key' hn U = key' hn L) _ _ rfl
+  apply List.foldlRecOn (motive := fun U => key' hn U = key' hn L) _ _
+    (show key' hn (noteProposals L o.parts ds) = key' hn L from rfl)
   intro U hU x _
   rw [key'_retry, key'_release, key'_ingest, hU]
 

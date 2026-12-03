@@ -1496,7 +1496,8 @@ name = "Instances.EpbsGoldilocks.Proofs.FGProjection"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection"]
 sorry = true
 allow = ["Core", "Init", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
-         "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas", "Statements",
+         "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas",
+         "ProtocolBlocks.Lemmas.Model.InjectGST", "Statements",
          "Lemmas", "Instances.EpbsGoldilocks.Proofs.HeadViability", "Instances.Goldilocks.Milestones.Spec.AC",
          "Instances.Goldilocks.Milestones.Spec.Common", "Instances.Goldilocks.Milestones.Spec.FG",
          "Instances.Goldilocks.Milestones.Spec.FGStore", "Instances.Goldilocks.Milestones.Spec.Frame",
@@ -1681,6 +1682,7 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
          "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas", "ProtocolBlocks.Lemmas.Model.InjectGST",
          "Instances.EpbsGoldilocks.Proofs.Compose",
          "Instances.EpbsGoldilocks.Proofs.ConfirmedFullAncestorsAvailable",
+         "Instances.EpbsGoldilocks.Proofs.FGProjection",
          "Instances.EpbsGoldilocks.Proofs.FGReuse", "Instances.EpbsGoldilocks.Proofs.HeadViability",
          "Instances.EpbsGoldilocks.Proofs.LaterProposalRejectsUnavailableFull",
          "Instances.EpbsGoldilocks.Proofs.NextProposalFullAvailable",
