@@ -15,6 +15,7 @@ open Goldilocks
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
   {r : (epbsSystem ep V).Run} {y : V} {i p : Nat}
   {e : LogEntry (Family.params (Reads.atCut r y i))} {B : Beacon (Fintype.card V)}
+  {acp₀ : Header (Fintype.card V)}
 
 /-- Replay the indexed block cut, rather than the whole event, to read its post-state. -/
 theorem fgBeforeCall_succ_of_accepted (he : (eventLog r y i)[p]? = some e)
