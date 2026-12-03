@@ -476,7 +476,9 @@ private theorem headQueue_transition {ok : HeadVote p.n → Prop} {L : Local ep 
     | fg _ => cases hc
     | ac l =>
       obtain ⟨e, he, heq⟩ := List.mem_map.mp hc
-      rw [← congrArg Prod.fst heq]
+      have hm := congrArg Prod.fst heq
+      dsimp only at hm
+      rw [← hm]
       cases hemsg : e.msg with
       | head a => exact new l hcut e he a hemsg
       | ptc _ | envelope _ | bid _ | observation _ => trivial
@@ -600,7 +602,10 @@ private theorem headState_ingest (L : Local ep p) (o : Object p.n) (ds : List (I
   · rename_i m hm
     split
     · exact headState_message _ m h henv
-        (fun a ha => (hm.trans (congrArg (fun m => Msg.data (Body.ac m)) ha)) ▸ hr.1)
+        (fun a ha => by
+          have hmsg := hr.1
+          rw [hm, ha] at hmsg
+          exact hmsg)
         (fun P ha => hr.2 P (hm.trans (congrArg (fun m => Msg.data (Body.ac m)) ha)))
     · exact h
   · split
@@ -630,11 +635,12 @@ private theorem headState_ingest (L : Local ep p) (o : Object p.n) (ds : List (I
           change a ∈ (decl root).1.held at ha
           by_cases he : root = B.root
           · subst root
-            have hf : a ∈ i.header.heads.held.filter (fun v => v.slot+1 = s ∧ True) := by
-              rw [show decl B.root = _ from Function.update_self ..] at ha
-              exact ha
+            rw [show decl B.root = _ from Function.update_self ..] at ha
+            have hh (keep : HeadVote p.n → Prop) (d : Declaration p.n Node) :
+                (screened keep d).held ⊆ d.held := by
+              exact Finset.filter_subset _ _
             exact (show HeadMessage (p := p) (FullVote ok) (.item i) from hi ▸ hr.1)
-              a (Finset.mem_filter.mp hf).1
+              a (hh _ _ ha)
           · rw [show decl root = L.node.ac.declarations root from Function.update_of_ne he ..] at ha
             exact h.1.2.1 root a ha
         let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
@@ -676,7 +682,9 @@ private theorem HeadTrace.release {L : Local ep p} {ok : Envelope p.n → Prop}
     intro m cs hm
     rcases List.mem_append.mp hm with hm | hm
     · exact h.1.2 m cs hm
-    · rw [← congrArg Prod.fst (List.mem_singleton.mp hm)]
+    · have he := congrArg Prod.fst (List.mem_singleton.mp hm)
+      dsimp only at he
+      rw [he]
       trivial
 
 private theorem HeadTrace.retry {L : Local ep p} {ok : Envelope p.n → Prop}
@@ -771,7 +779,9 @@ private theorem HeadTrace.act {L : Local ep p} {ok : Envelope p.n → Prop}
     · exact ⟨hs, empty⟩
     · rename_i d hdr heq
       refine ⟨hs, fun m cs hm => ?_⟩
-      rw [← congrArg Prod.fst (List.mem_singleton.mp hm)]
+      have he := congrArg Prod.fst (List.mem_singleton.mp hm)
+      dsimp only at he
+      rw [he]
       intro a ha
       apply hu.views (sp := sp) (Φ := Φ) (t := L.time) (proposer := true)
       change (AC.proposal sp A Φ L.time).2 = some (d, hdr) at heq
@@ -786,7 +796,9 @@ private theorem HeadTrace.act {L : Local ep p} {ok : Envelope p.n → Prop}
     dsimp only
     split
     · refine ⟨h, fun _ _ hm => ?_⟩
-      rw [← congrArg Prod.fst (List.mem_singleton.mp hm)]
+      have he := congrArg Prod.fst (List.mem_singleton.mp hm)
+      dsimp only at he
+      rw [he]
       trivial
     · exact ⟨h, empty⟩
   | attest =>
@@ -799,7 +811,9 @@ private theorem HeadTrace.act {L : Local ep p} {ok : Envelope p.n → Prop}
     split
     · exact ⟨h, empty⟩
     · refine ⟨h, fun _ _ hm => ?_⟩
-      rw [← congrArg Prod.fst (List.mem_singleton.mp hm)]
+      have he := congrArg Prod.fst (List.mem_singleton.mp hm)
+      dsimp only at he
+      rw [he]
       trivial
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
