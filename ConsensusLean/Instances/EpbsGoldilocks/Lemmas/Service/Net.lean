@@ -118,17 +118,23 @@ theorem released_of_sendOrAdmit {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep
     r.2.SendsAt x i (evtTime r i) ∧ ∃ O ∈ r.2.releasesAt i,
       ¬ (Model.protoOf (epbsFamily ep) r.1).isFGAtt O ∧ ∃ o ∈ O.parts,
       o.msg = .data (.ac m) ∧ authentic o m ∧
-      ∀ y k t, r.2.events[k]? = some (.deliver y O t) → evtTime r i ≤ t →
-        ¬ futureSlot {Reads.atCut r y k with time := t} o := by
+      (∀ y k t, r.2.events[k]? = some (.deliver y O t) → evtTime r i ≤ t →
+        ¬ futureSlot {Reads.atCut r y k with time := t} o) ∧
+      ((O.signer? = some (r.2.ownKey x) ∧ MsgCallAt r x i m) ∨ o ∈ O.carried) := by
   sorry
 
-/-- A node that releases an object has processed each AC-message part of it by then. Open. -/
-theorem msgCallAt_of_release {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+/-- A released object is signed by its releaser or unsigned (gossip). Open. -/
+theorem release_signer {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {t : Time}
+    (hs : r.2.SendsAt y k t) {O : (Model.protoOf (epbsFamily ep) r.1).Object}
+    (hO : O ∈ r.2.releasesAt k) : O.signer? = none ∨ O.signer? = some (r.2.ownKey y) := by
+  sorry
+
+/-- What a released object carries is in its releaser's `seen` after the event: emissions and
+proposals carry signed objects of `seen`, gossip carries the relay list. Open. -/
+theorem release_carried_seen {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {y : V} {k : Nat} {t : Time} (hs : r.2.SendsAt y k t)
-    {O : (Model.protoOf (epbsFamily ep) r.1).Object} (hO : O ∈ r.2.releasesAt k)
-    {o : Object (Fintype.card V)} (ho : o ∈ O.parts) {m : Message (Fintype.card V)}
-    (hm : o.msg = .data (.ac m)) (ha : authentic o m) :
-    ∃ k' ≤ k, MsgCallAt r y k' m := by
+    {O : (Model.protoOf (epbsFamily ep) r.1).Object} (hO : O ∈ r.2.releasesAt k) :
+    ∀ o ∈ O.carried, o ∈ (Reads.atCut r y (k+1)).seen := by
   sorry
 
 theorem sendsAt_time {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {t : Time}
@@ -147,7 +153,7 @@ theorem netService_message {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).V
         (Reads.atCut r y k).node.ac m) ∧
         evtTime r k < deadline r y k (max (evtTime r i) g) r.1.ΔAC := by
   intro x i m hx hsa y j hy hc hzj hd
-  obtain ⟨hsend, O, hO, hnf, o, ho, hm, ha, hnfut⟩ := released_of_sendOrAdmit hv hx hsa
+  obtain ⟨hsend, O, hO, hnf, o, ho, hm, ha, hnfut, hcase⟩ := released_of_sendOrAdmit hv hx hsa
   have hi := (sendsAt_time hsend).2
   have hτ := evtTime_nonneg hv i
   generalize hτdef : evtTime r i = τ at hx hsend hτ hnfut hd ⊢
@@ -179,11 +185,20 @@ theorem netService_message {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).V
     have := hge k'
     linarith
   rcases hsr with ⟨k, hsk, hOk⟩ | ⟨k, hek⟩
-  · obtain ⟨htk, -⟩ := sendsAt_time hsk
-    obtain ⟨k', hk', hcall⟩ := msgCallAt_of_release hv hsk hOk ho hm ha
-    by_cases hkl : k < r.2.events.length
-    · exact finish k' ((evtTime_mono hv hk' hkl).trans (htk ▸ ht')) hcall
-    · exact absurd (sendsAt_time hsk).2 hkl
+  · obtain ⟨htk, hkl⟩ := sendsAt_time hsk
+    rcases hcase with ⟨hsig, hcall⟩ | hcar
+    · -- the sender's own signed object: only the sender itself releases it
+      have hyx : y = x := by
+        rcases release_signer hsk hOk with h | h <;> rw [hsig] at h
+        · cases h
+        · exact (r.2.key.symm.injective (Option.some.inj h)).symm
+      subst hyx
+      refine finish i ?_ hcall
+      rw [hτdef]
+      have h1 : (0:Int) + 1 ≤ r.1.ΔAC := Int.add_one_le_of_lt r.1.ΔAC_pos
+      linarith [le_max_left τ g]
+    · obtain ⟨k', hk', hcall⟩ := msgCallAt_of_seen r y (release_carried_seen hv hsk hOk o hcar) hm ha
+      exact finish k' ((evtTime_mono hv (Nat.lt_succ_iff.mp hk') hkl).trans (htk ▸ ht')) hcall
   · have htk : evtTime r k = t' := evtTime_of_getElem hek
     have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hek).1
     rcases msgCallAt_of_deliver hv hek ho hm ha with ⟨k', hk', hcall⟩ | hfut
