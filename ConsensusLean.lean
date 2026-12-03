@@ -51,6 +51,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Held
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Tick
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety

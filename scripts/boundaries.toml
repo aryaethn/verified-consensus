@@ -1541,6 +1541,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "Consens
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
