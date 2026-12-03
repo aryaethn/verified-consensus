@@ -33,7 +33,7 @@ theorem heldProposalCoverage (h : SleepyRowInputs ep V) (hr : SleepyReadInputs e
     {y : V} {u : Time} (hu : evtTime r i + 6 * r.1.ΔAC ≤ u) (hy : ReadyRead ep r y u) :
     RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y u) := by
   have hv := hrun.1.1
-  obtain ⟨k, hk, hcov⟩ := slot_update_adopts h r hrun hsvc hfr hB hready hhold hu hy
+  obtain ⟨k, hk, hcov⟩ := slot_update_adopts h hr r hrun hsvc hfr hB hready hhold hu hy
   have hj := honestCut_endCut hv hy.1 hy.2.2.1
   have hF := F_le_confirmedRead hv hy.1 hy.2.2.1
   rcases hr.recordOrF_mono r hrun hsvc hfr y k _ _ hk hj hcov with hrec | hfin
