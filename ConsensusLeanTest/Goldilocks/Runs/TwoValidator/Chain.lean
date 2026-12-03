@@ -334,7 +334,7 @@ theorem heightEvents_just {σ : FG.ChainState gp.n} (h1 : gp.justifies (gp.final
     gp.heightEvents σ = let σ₁ := gp.finalizePrune σ
       let ps := σ₁.pending ++ [(σ₁.h, σ₁.Th)]
       FG.ChainState.advance
-        { σ₁ with J := σ₁.Th, hj := σ₁.h, pending := ps.drop (ps.length - 2),
+        { σ₁ with J := σ₁.Th, hj := σ₁.h, pending := ps.drop (ps.length - 1),
                   fin := Function.update σ₁.fin σ₁.h ∅ } := by
   unfold FG.FGParams.heightEvents; dsimp only; rw [ite_eq_left h1]; rfl
 

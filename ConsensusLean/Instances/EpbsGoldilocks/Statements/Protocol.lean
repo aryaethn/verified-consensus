@@ -158,7 +158,7 @@ def AlignedStart (r : (epbsSystem ep V).Run) (s : Nat) : Prop :=
       let L := localAt ep r x (t-1)
       let Φ := Goldilocks.Node.frame L.node
       let sp := Family.params L
-      let u := AC.unlock sp L.node.ac Φ t (AC.views sp L.node.ac Φ t true).1
+      let u := AC.unlock sp L.node.ac Φ t (AC.views sp L.node.ac Φ t true)
       let anchor := AC.anchor sp u Φ t
       (Φ.F.root, anchor, {y : Node | Extends Φ y anchor})
     pins v = pins w
@@ -185,6 +185,13 @@ def HealthyBatch (r : (epbsSystem ep V).Run) (s den : Nat) (x : Node)
     (full : Option (Beacon (Fintype.card V)) := none) : Prop :=
   AlignedStart ep r s ∧ HeadFaultBound ep r s den r.2.horizon ∧ PromptHeads ep r s x full
 
+/-- Healthy synchrony covers every reader's catch-up window before this optimistic batch starts. -/
+def RecoveredBatchStart (r : (epbsSystem ep V).Run) (j : Nat) : Prop :=
+  let T : Time := 4*r.1.ΔAC*j
+  ∃ gst, gst ≤ T - r.1.ΔAC ∧
+    (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) gst r ∧
+    max gst 0 ≤ max 0 (T - (epbsSystem ep V).cDur (epbsContract ep) r - 1)
+
 /-- The bid's honest builder released the binding signed envelope in the proposal's first delay. -/
 def PromptRelease (r : (epbsSystem ep V).Run) (b : Beacon (Fintype.card V)) : Prop :=
   let t : Time := 4 * r.1.ΔAC * b.slot
@@ -207,7 +214,8 @@ def OptimisticFullRead (r : (epbsSystem ep V).Run) (b : Beacon (Fintype.card V))
     (full : Option (Beacon (Fintype.card V)) := none) : Prop :=
   let Δ := r.1.ΔAC
   let t : Time := 4 * Δ * b.slot
-  HealthyBatch ep r (b.slot+1) 4 ⟨b.root,.full⟩ full → ∀ v, ReadyRead ep r v (t + 6*Δ) →
+  HealthyBatch ep r (b.slot+1) 4 ⟨b.root,.full⟩ full → RecoveredBatchStart ep r (b.slot+1) →
+    ∀ v, ReadyRead ep r v (t + 6*Δ) →
     (∀ d, t + 4*Δ ≤ d → d ≤ t + 6*Δ → r.1.awake v d = true ∧
       let L := localAt ep r v d
       AC.joined (Family.params L) L.node.ac d) →
@@ -224,7 +232,8 @@ def ProposalReads (r : (epbsSystem ep V).Run) : Prop := ∀ i b, Proposed ep r i
     (epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r) →
     ∀ v, ReadyRead ep r v (t + 6*Δ) →
     (∃ status, OnChain ep r .confirmed v (t + 6*Δ) b status)) ∧
-  (HealthyBatch ep r b.slot 4 beacon → ∀ v, ReadyRead ep r v (t + 2*Δ) →
+  (HealthyBatch ep r b.slot 4 beacon → RecoveredBatchStart ep r b.slot →
+    ∀ v, ReadyRead ep r v (t + 2*Δ) →
     (∀ d, t ≤ d → d ≤ t + 2*Δ → r.1.awake v d = true ∧
       let L := localAt ep r v d
       AC.joined (Family.params L) L.node.ac d) →

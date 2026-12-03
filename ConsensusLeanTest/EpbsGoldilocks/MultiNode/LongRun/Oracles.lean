@@ -87,17 +87,8 @@ theorem score_genesis {q : Tally sp1.n} (hq : TallyOK 0 (FOK (blk it1)) q) :
   exact hq.heads v hv ht
 
 theorem ptc_score_genesis {q : Tally sp1.n} (hq : TallyOK 0 (FOK (blk it1)) q)
-    {p : PtcDeclaration sp1.n} (hp : q.ptc = some p) (d : Nat) :
-    p.score (· = ⟨0, d, true⟩) = 0 := by
-  rw [Declaration.score, Finset.card_eq_zero]
-  apply Finset.eq_empty_of_forall_notMem
-  intro i hi
-  simp only [Finset.mem_filter] at hi
-  obtain ⟨-, h⟩ := hi
-  split_ifs at h
-  obtain ⟨v, ⟨hv, -⟩, -, ht⟩ := h
-  have := hq.ptc p hp v hv (by rw [ht])
-  rw [ht] at this; cases this
+    {p : PtcCount sp1.n} (hp : q.ptc = some p) (d : Nat) :
+    p.score (· = ⟨0, d, true⟩) = 0 := hq.ptc_score_genesis hp d
 
 theorem card_c1 (s : Nat) : (run1.sel (.c1 s)).card = 1 := rfl
 

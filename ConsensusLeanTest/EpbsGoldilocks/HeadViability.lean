@@ -5,11 +5,11 @@ public section
 
 namespace Consensus.EpbsGoldilocks.Test.HeadViability
 
-def g : Beacon 1 := ⟨0, none, 0, 0, 0, [], ⟨none, ⟨0, 0, 7, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩⟩
-def b : Beacon 1 := ⟨1, some 0, 1, 0, 0, [], ⟨some 7, ⟨1, 0, 8, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩⟩
+def g : Beacon 1 := ⟨0, none, 0, 0, 0, [], ⟨none, ⟨0, 0, 7, 0⟩, ⟨∅, ∅⟩, []⟩⟩
+def b : Beacon 1 := ⟨1, some 0, 1, 0, 0, [], ⟨some 7, ⟨1, 0, 8, 0⟩, ⟨∅, ∅⟩, []⟩⟩
 def Φ : Frame 1 := ⟨{g, b}, g, {b}⟩
 def noHeads : Declaration 1 Node := ⟨∅, ∅⟩
-def noPtc : PtcDeclaration 1 := ⟨∅, ∅⟩
+def noPtc (B : Beacon 1) : PtcCount 1 := ⟨⟨B.root, B.acPayload.bid.digest, true⟩, ∅, 0⟩
 def held (E : Envelope 1) : Prop := E = ⟨0, 0, 0, 7⟩
 
 /-- At the next slot, zero PTC votes select EMPTY even with a matching envelope and a
@@ -26,8 +26,7 @@ theorem empty_tie_refined_viable :
   · apply RefinedHead.stop
     · exact Set.mem_insert g _
     · intro _
-      simp [chooseStatus, directMajority, g, noHeads, noPtc,
-        Declaration.participants, Declaration.score]
+      simp [chooseStatus, directMajority, g, noHeads, noPtc, PtcCount.score, Declaration.score]
     · exact fun h => (h rfl).elim
     · intro C hC
       have hC := followable_iff.mp hC
@@ -71,9 +70,12 @@ theorem nonseat_prepares (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Ψ : Fr
     (hd : t = sp.ts (sp.slot t) + sp.Δ) (hs : A.mayHead (sp.slot t) = false) :
     let out := AC.tryHead sp A Ψ t i
     let V := AC.views sp A Ψ t false
-    out.1.locks = (AC.unlock sp A Ψ t V.1).locks ∧ out.1.voted = sp.slot t ∧
+    out.1.locks = (AC.unlock sp A Ψ t V).locks ∧ out.1.voted = sp.slot t ∧
       out.2 = [] ∧ out.1.heads = A.heads ∧ ∃ q, out.1.tallies = q :: A.tallies ∧
-        q.kind = .voter ∧ q.heads = V.1 ∧ q.ptc = some V.2 ∧ q.emittedHead = none := by
+        q.kind = .voter ∧ q.heads = V ∧
+          q.ptc = AC.recordedPtc sp A Ψ (sp.slot t) false
+            (AC.anchor sp (AC.unlock sp A Ψ t V) Ψ t) (AC.walk sp A Ψ t false).2.1 ∧
+          q.emittedHead = none := by
   classical
   dsimp only
   simp only [AC.tryHead, hj, hn, not_true_eq_false, false_or, hd.le.not_gt, hd.ge.not_gt,

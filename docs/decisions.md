@@ -752,8 +752,8 @@ caches and frame: the viability test, descendant guard, and `fg_to_ac` frame.
   (its height and entry, target or timeout), not every pooled attestation valid against the parent's state (CLAIMS
   P5, `proposal_attestations`). No FG liveness lemma uses the older votes that `valid_attestation` also accepts (a
   lower height with a pending finality pair): every pending pair a lemma finalizes is finalized through the finality
-  pair of the current entry's target attestations, and finalizing the newest pending pair covers the older ones,
-  also with two pairs pending (`K_W = 2`). So G1.6–G1.8 are stronger, and the statement shows that liveness does
+  pair of the current entry's target attestations. The pending list keeps only the newest pair (`K_W = 1`).
+  So G1.6–G1.8 are stronger, and the statement shows that liveness does
   not need old votes. C1.2's conclusion, a literal good window, is weaker in that field alone; the composition still
   proves it from `proposal_attestations`, and every consumer builds against the narrower field.
 - **Other routes.** The first-crossing/bounded-crossing assembly (`[0, δ_t − 1, δ_t + 1, δ_t + 3]`, `δ_t ≥ 4`) is

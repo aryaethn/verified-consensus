@@ -121,8 +121,8 @@ theorem empty_without_fast_hop (Φ : Frame 100) (anchor : Node) (heads : Declara
     let B := beacon 100 1 1 0 1 7 (value := 5)
     let C := beacon 100 2 2 0 0 0 (parent := some 1)
     let votes := castDecl 1 fun _ : Fin 100 => {(⟨1, .pending⟩ : Node)}
-    let ptc := castDecl 1 fun i : Fin 100 =>
-      if i.val < 16 then {(⟨1, 7, false⟩ : Sample)} else ∅
+    let pool := ((List.finRange 100).take 16).map fun i => (⟨i, 1, ⟨1, 7, false⟩⟩, 0)
+    let ptc := ptcCount pool 1 ⟨1, 7, true⟩ 1 false false
     let evidence := fun root => if root = 2 then [(⟨1, votes.held⟩ : PaymentEvidence 100)] else []
     let L := ledgerFold opening signed digest (fun _ => univ) (fun _ => True) evidence
       [(B, .empty), (C, .pending)]
@@ -131,13 +131,13 @@ theorem empty_without_fast_hop (Φ : Frame 100) (anchor : Node) (heads : Declara
       chooseStatus Φ anchor 2 B heads ptc viable signed digest ⟨∅, ∅⟩ = .empty ∧
       L.spent = {B.acPayload.bid} ∧ L.balance 1 = opening 1 - 5 ∧
       L.balance 0 = opening 0 + 5 := by
-  intro B C votes ptc evidence L
+  intro B C votes pool ptc evidence L
   have hcount : (exactSigners B univ (fun _ => True) votes.held).card = 100 := by
     simp only [votes]
     rw [exactSigners_castDecl B 1 rfl]
     decide
   have hnosplit : ¬ directMajority B ptc := by
-    simp only [directMajority, B, beacon, castDecl_participants, castDecl_score_dec, ptc]
+    simp only [directMajority, PtcCount.score, B, beacon, ptc, pool]
     decide
   have hslot : B.slot = 1 := rfl
   have he : viable ⟨B.root, .empty⟩ := hEmpty

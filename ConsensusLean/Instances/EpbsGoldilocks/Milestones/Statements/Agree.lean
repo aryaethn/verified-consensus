@@ -84,20 +84,25 @@ def ProposerVotersAgree : Prop := ∀ (r : (epbsSystem ep V).Run),
   (qy.time = t + Δ →
     (∀ B ∈ qp.frame.tree, B.slot ≤ s → opponents qy.frame qy.heads ⟨B.root,.pending⟩ =
       opponents qp.frame C.acPayload.heads ⟨B.root,.pending⟩) ∧
-    (AdmissionSync ep r s State.ptc C.acPayload.payloads →
-      ∀ ap dp ay dy, qp.walkDomain = some (ap, dp) → qy.walkDomain = some (ay, dy) →
+    (∀ ap dp ay dy, qp.walkDomain = some (ap, dp) → qy.walkDomain = some (ay, dy) →
       let sp := Family.params (Reads.atCut r p i)
       ∀ P Y, WalkInput sp qp true P → WalkInput sp qy false Y →
+      AC.uniqueProposal sp Y qy.frame (s+1) C →
+      (∀ w u, (w,u) ∈ Y.ptc → w.slot = s → u < Goldilocks.AC.freeze sp (s+1) →
+        P.ptc.counts w) →
+      (∀ w u, (w,u) ∈ P.ptc → w.slot = s → Y.ptc.counts w) →
       (∀ B ∈ qp.frame.tree, dp ⟨B.root,.full⟩ → ReadyPayload B Y.holds Y.sampled id) →
       (∀ B ∈ qp.frame.tree, B.slot ≤ s →
         (ReadyPayload B P.holds P.sampled id ↔ ReadyPayload B Y.holds Y.sampled id)) →
-      ∃ ptc, qy.ptc = some ptc ∧ (ScoreViewAgree C.acPayload.heads qy.heads →
+      (ScoreViewAgree C.acPayload.heads qy.heads →
         ∀ B ∈ qp.frame.tree, B.slot ≤ s →
-        (B.slot = s → ScoreViewAgree C.acPayload.payloads ptc) →
         (dp ⟨B.root,.full⟩ ↔ dy ⟨B.root,.full⟩) → (dp ⟨B.root,.empty⟩ ↔ dy ⟨B.root,.empty⟩) →
         (B.slot < s → (ForkChoice.parentViable qp.frame B ↔ ForkChoice.parentViable qy.frame B)) →
-        chooseStatus qp.frame ap (s+1) B C.acPayload.heads C.acPayload.payloads dp P.holds id =
-        chooseStatus qy.frame ay (s+1) B qy.heads ptc dy Y.holds id)))
+        let split := chooseStatus qy.frame ay (s+1) B qy.heads
+          (AC.splitCount sp Y qy.frame (s+1) false B) dy Y.holds id
+        (B.slot = s → ∀ status, ChildBinds B C status → split = status) ∧
+        (B.slot < s → chooseStatus qp.frame ap (s+1) B C.acPayload.heads
+          (AC.splitCount sp P qp.frame (s+1) true B) dp P.holds id = split))))
 
 end Consensus.EpbsGoldilocks
 

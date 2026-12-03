@@ -10,8 +10,11 @@ $Q=\lceil4N/5\rceil$, where $N$ counts assigned HEAD seats.
 For a HEAD batch in slot $j$ starting at $t_j=4j\Delta$, an optimistic reader
 is ready at the read cutoff $t_j+2\Delta$ and awake and AC-joined at every
 time in $[t_j,t_j+2\Delta]$. AC-joined means no restart has occurred, or the
-last restart was at or before the previous slot's start. This matches the
-reader scope of Goldilocks's \texttt{OptimisticInclusion}.
+last restart was at or before the previous slot's start. Stock Goldilocks's
+\texttt{OptimisticInclusion} does not require batch-start readiness.
+For each optimistic read below, the aligned Healthy batch in slot $j$ must admit
+a Healthy witness $g$ with $g\le t_j-\Delta$ whose synchrony covers every reader's
+catch-up window before $t_j$. This condition applies only to the optimistic read.
 
 \paragraph{Settlement.}
 Under $H$ the Healthy start is healed and aligned: prior freezes have been relayed,
@@ -76,10 +79,10 @@ implies the payload is available at its receipt time. This applies at every repr
 including the final cut.
 The honest builder records its own sample on release. Tick precedes same-time receipts;
 an inherited FULL requires a sample strictly before timeout. Origin HEAD remains PENDING.
-In each prescribed view, strict majority of all distinct counted participants giving
-actual positive evidence implies reconstructibility at the read. Include conflicts,
-NO and other roots in the denominator. HEAD covers each FULL ancestor of the actual
-extending targets. Wildcard credit is not a signature.
+For HEAD, a strict majority of distinct participants giving actual extensions of a FULL
+ancestor implies reconstructibility of that ancestor's payload at the read. Wildcard
+credit is not a signature. For PTC, a strict majority in the recorded, root-relative PTC count
+implies reconstructibility of that payload at the read.
 
 \paragraph{G4(a): EpbsGoldilocksCorrect.}
 The direct L1 family meets L0 correctness on service- and oracle-admissible executions,

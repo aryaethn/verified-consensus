@@ -77,7 +77,7 @@ served by the block `Bs` that `p` proposes at cut `i` on the parent `Pr`, with t
   justified, and is on `Pr`'s chain already or, when its signer is honest, signed by `t_{u+a} + 6Δ`;
 * P3–P4: each attestation is on `Pr`'s chain or in `p`'s pool at its proposal cut (processed at an
   earlier cut, before every object received at `t_{v*}`: the trace's tick order);
-* P6: `δ_t ≥ D = a + c_F + k_F` (the paper's `K_W ≥ 1` holds: `K_W = 2`). -/
+* P6: `δ_t ≥ D = a + c_F + k_F`. -/
 structure GoodWindow (H : Set (Fin P.n)) (tr : FGTrace P ACP) (cF : Nat) (T : NodeBlock P ACP)
     (a kF : Nat) (p : Fin P.n) (i : Nat) (Bs Pr : NodeBlock P ACP) (R : Finset (FG.Att P.n)) :
     Prop where

@@ -197,7 +197,7 @@ theorem score_single {d : Declaration n Node} {a : HeadVote n} (hd : d.held = {a
 
 /-- At a beacon without children in the frame the walk stays on its root. -/
 theorem headWalk_leaf {Φ : Frame n} {B : Beacon n} (hB : ∀ C ∈ Φ.tree, C.parent ≠ some B.root)
-    (a : Node) (s : Nat) (heads votes : Declaration n Node) (ptc : PtcDeclaration n)
+    (a : Node) (s : Nat) (heads votes : Declaration n Node) (ptc : Beacon n → PtcCount n)
     (dom : Node → Prop) (signed : Envelope n → Prop) (fuel : Nat) (st : Status) :
     (headWalk Φ a s heads ptc votes dom signed id fuel B st).root = B.root := by
   cases fuel with

@@ -24,7 +24,7 @@ namespace Consensus.Goldilocks.FG
 
 /-- The FG parameters: `n ≥ 1` validators, the timeout delay `δt` in slots, the
 genesis root. The proposer schedule is not runtime data.
-The FG window is `K_W = 2` (`KW`). -/
+The FG window is `K_W = 1` (`KW`). -/
 structure FGParams where
   /-- The number of validators. -/
   n : Nat
@@ -41,8 +41,8 @@ variable (gp : FGParams)
 /-- The quorum `q = ⌈2n/3⌉`. -/
 def q : Nat := (2 * gp.n + 2) / 3
 
-/-- The FG window `K_W = 2`. -/
-def KW : Nat := 2
+/-- The FG window `K_W = 1`: keep only the newest pending pair. -/
+def KW : Nat := 1
 
 end FGParams
 

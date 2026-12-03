@@ -49,6 +49,13 @@ globs = ["ConsensusLean.*"]
 name = "ConsensusLeanTest"
 globs = ["ConsensusLeanTest.*"]
 
+# Witness runs whose kernel check needs more memory than the default 16 GB tier (docs/checks.md "Witness
+# library"): built only by scripts/check-witness.sh, never by `lake build`, `lake test` or scripts/check.sh.
+# Root generated likewise (`lake exe mk_all --lib ConsensusLeanWitness --module`).
+[[lean_lib]]
+name = "ConsensusLeanWitness"
+globs = ["ConsensusLeanWitness.*"]
+
 # Comparator solution (comparator.json): proofs of the review statements. Never a default target.
 [[lean_lib]]
 name = "Solution"

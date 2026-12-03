@@ -100,7 +100,6 @@ public import ConsensusLeanTest.Goldilocks.FG.Faulty
 public import ConsensusLeanTest.Goldilocks.FG.FaultyFinalization
 public import ConsensusLeanTest.Goldilocks.FG.FinalityGate
 public import ConsensusLeanTest.Goldilocks.FG.Retention
-public import ConsensusLeanTest.Goldilocks.FG.RetentionThroughAppend
 public import ConsensusLeanTest.Goldilocks.FG.Statements
 public import ConsensusLeanTest.Goldilocks.FGStore.Coverage
 public import ConsensusLeanTest.Goldilocks.FGStore.Crossing

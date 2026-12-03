@@ -54,7 +54,7 @@ def attsD : List (FG.Att N) := [att k1 2 3 (some (1, 0)), att k2 2 3 (some (1, 0
 def attsE : List (FG.Att N) := [att k1 3 4 (some (2, 3)), att k2 3 4 (some (2, 3))]
 
 def hdr (s parentPayload digest : Nat) : Header N :=
-  ⟨if parentPayload = 0 then none else some parentPayload, ⟨s, k1, digest, 1⟩, noDecl, noDecl, []⟩
+  ⟨if parentPayload = 0 then none else some parentPayload, ⟨s, k1, digest, 1⟩, noDecl, []⟩
 
 /-- `B` is self-built with digest `7`; `C` binds its FULL status; `D` and `E` bind EMPTY. -/
 def itB : Wire.Item N := ⟨none, 1, 0, [], hdr 1 0 7⟩
