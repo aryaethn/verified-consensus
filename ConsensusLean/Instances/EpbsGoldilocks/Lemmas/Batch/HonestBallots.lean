@@ -85,8 +85,12 @@ theorem disclosed_ballot_ok {r : (epbsSystem ep V).Run} {b : Beacon (Fintype.car
       r.2.point.HonestAt (r.2.key v.signer) r.2.horizon →
       ∃ j t o, r.2.SendsAt (r.2.key v.signer) j t ∧ o ∈ r.2.releasesAt j ∧
         o.msg = .data (.ac (.head v)))
-    -- an honest voter's frame holds no beacon of a later slot, has injective roots, and has `b`
-    (hFrame : ∀ (w : V) i, ∀ q ∈ Reads.talliesAt r w i, r.2.point.HonestAt w q.time →
+    -- the frame of an honest prompt cast of the batch (a voter tally emitting a slot-`b.slot`
+    -- HEAD above `b`) holds no beacon of a later slot, has injective roots, and holds `b`
+    (hFrame : ∀ (w : V) i, ∀ q ∈ Reads.talliesAt r w i, q.kind = .voter →
+      (∃ a : HeadVote (Fintype.card V), q.emittedHead = some a ∧ a.slot = b.slot ∧
+        Extends q.frame ⟨b.root, .pending⟩ a.target) →
+      r.2.point.HonestAt w q.time →
       (∀ B ∈ q.frame.tree, 4 * r.1.ΔAC * B.slot ≤ q.time) ∧
         Set.InjOn (fun C : Beacon (Fintype.card V) => C.root) q.frame.tree ∧ b ∈ q.frame.tree)
     (v : HeadVote (Fintype.card V)) (hv : Disclosed ep r (.head v)) (hs : v.slot = b.slot) :
@@ -96,7 +100,7 @@ theorem disclosed_ballot_ok {r : (epbsSystem ep V).Run} {b : Beacon (Fintype.car
   obtain ⟨j, t, o, hsend, ho, hm⟩ := hUnforge v hv hon
   have honT : r.2.point.HonestAt (r.2.key v.signer) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) :=
     fun hf => hon (r.2.point.faultyAt_mono hH hf)
-  obtain ⟨i, u, o', a, htu, hu, hsend', ho', hm', -, hka, has, q, hq, -, -, hqu, hext, -⟩ :=
+  obtain ⟨i, u, o', a, htu, hu, hsend', ho', hm', -, hka, has, q, hq, hkind, hem, hqu, hext, -⟩ :=
     hP v.signer (hs ▸ disclosed_head_assigned hValid hv) honT
   have hva : v = a :=
     Family.released_heads_unique r hValid hsend hsend' ho ho' hm hm' (hs.trans has.symm)
@@ -105,7 +109,7 @@ theorem disclosed_ballot_ok {r : (epbsSystem ep V).Run} {b : Beacon (Fintype.car
   have huH : u ≤ r.2.horizon := by linarith
   have hHon : r.2.point.HonestAt (r.2.key v.signer) q.time := by
     rw [hqu]; exact fun hf => hon (r.2.point.faultyAt_mono huH hf)
-  obtain ⟨hSlots, hRoot, hb⟩ := hFrame _ i q hq hHon
+  obtain ⟨hSlots, hRoot, hb⟩ := hFrame _ i q hq hkind ⟨_, hem, has, hext⟩ hHon
   obtain ⟨Y, hY, hYr⟩ := root_of_extends ⟨b, hb, rfl⟩ hext
   have hYs : Y.slot ≤ b.slot := by
     have h1 := hSlots Y hY
