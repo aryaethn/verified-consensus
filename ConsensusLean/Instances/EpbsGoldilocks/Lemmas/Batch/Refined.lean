@@ -119,7 +119,7 @@ theorem split_extends {n : Nat} {Φ : Frame n} {B : Beacon n} (hB : B ∈ Φ.tre
   exact .single ⟨B, hB, rfl, Or.inl ⟨hi, rfl, hi ▸ h⟩⟩
 
 theorem headWalk_extends {n : Nat} {Φ : Frame n} (a : Node) (s : Nat)
-    (H V : Declaration n Node) (P : PtcDeclaration n) (dom : Node → Prop)
+    (H V : Declaration n Node) (P : (Beacon n → PtcCount n)) (dom : Node → Prop)
     (held : Envelope n → Prop) (fuel : Nat) (B : Beacon n) (i : Status) (hB : B ∈ Φ.tree) :
     Extends Φ ⟨B.root, i⟩ (headWalk Φ a s H P V dom held id fuel B i) := by
   classical
@@ -128,7 +128,7 @@ theorem headWalk_extends {n : Nat} {Φ : Frame n} (a : Node) (s : Nat)
     rw [headWalk]
     exact split_extends hB _ _ (fun h => ite_eq_right h)
   | succ k ih =>
-    let status := if i = .pending then chooseStatus Φ a s B H P dom held id V else i
+    let status := if i = .pending then chooseStatus Φ a s B H (P B) dom held id V else i
     have hs : Extends Φ ⟨B.root, i⟩ ⟨B.root, status⟩ :=
       split_extends hB _ _ (fun h => ite_eq_right h)
     let score (C : Beacon n) := V.score (Extends Φ ⟨C.root, .pending⟩) true

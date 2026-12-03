@@ -179,11 +179,9 @@ private theorem Covered.ingest {L : Local ep p} (h : Covered L) (o : Object p.n)
     · rename_i k s dg ha hd
       split
       · let B := i.beacon ep.genesisRoot dg k
-        let screened {α : Type} (msg : Ballot p.n α → Message p.n) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot + 1 = s ∧ backed o.parts (msg v)
-          (⟨held, d.support ∩ held⟩ : Declaration p.n α)
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = s
         let decl := Function.update L.node.ac.declarations B.root
-          (screened .head i.header.heads, screened .ptc i.header.payloads)
+          (⟨held, i.header.heads.support ∩ held⟩ : Declaration p.n Node)
         let U : Local ep p := {L with
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay
@@ -216,13 +214,16 @@ private theorem Covered.retry (k : Nat) {L : Local ep p} (h : Covered L) :
 private theorem Covered.process {L : Local ep p} (h : Covered L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Covered (Family.process L o ds) := by
   unfold Family.process
-  apply List.foldlRecOn (motive := Covered) _ _ h
+  have hn : Covered (Family.noteProposals L o.parts ds) := h
+  apply List.foldlRecOn (motive := Covered) _ _ hn
   intro U hu x _
   exact ((hu.ingest x ds).release).retry _
 
 private theorem Covered.recordOwn {L : Local ep p} (h : Covered L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : Covered (Family.recordOwn L o ds) := by
-  have hu := ((h.ingest o ds).release).retry (Family.release (Family.ingest L o ds)).pending.length
+  have hn : Covered (Family.noteProposals L [o] ds) := h
+  have hu := ((hn.ingest o ds).release).retry
+    (Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)).pending.length
   unfold Family.recordOwn
   dsimp only
   split

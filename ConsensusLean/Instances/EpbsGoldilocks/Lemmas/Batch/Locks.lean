@@ -407,14 +407,14 @@ theorem receive_locks (m : Message sp.n) :
 
 theorem walk_locks (proposer atPtc : Bool) :
     (walk sp A Φ t proposer atPtc).1.locks = (unlock sp A Φ t
-      (if atPtc then A.headView Φ (sp.slot t) ⊤ else (views sp A Φ t proposer).1)
+      (if atPtc then A.headView Φ (sp.slot t) ⊤ else (views sp A Φ t proposer))
       (if atPtc then sp.slot t else sp.slot t - 1)).locks := rfl
 
 /-- The locks after a HEAD attempt: unchanged, or the slot's unlock followed by an
 optimistic step on the state with the new ballot. -/
 theorem tryHead_locks (self : Fin sp.n) {l : Lock} (hl : l ∈ (tryHead sp A Φ t self).1.locks) :
     l ∈ A.locks ∨ ∃ U : State sp.n,
-      U.locks = (unlock sp A Φ t (views sp A Φ t false).1 (sp.slot t - 1)).locks ∧
+      U.locks = (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)).locks ∧
       (l ∈ U.locks ∨ l ∈ live sp U Φ t ∨ (l.slot = sp.slot t ∧
         Confirmation.optimisticSelect sp Φ t (joined sp U t) (veto sp U Φ t)
           (U.headView Φ (sp.slot t) ⊤) = some l.target)) := by

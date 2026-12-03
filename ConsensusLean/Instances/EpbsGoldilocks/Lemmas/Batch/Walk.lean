@@ -52,10 +52,11 @@ theorem extends_child (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree) {
 /-- **The walk reaches the supported candidate.** -/
 theorem headWalk_reaches (hTree : Φ.tree.Finite)
     (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree) {a : Node} {s : Nat}
-    {H V : Declaration n Node} {P : PtcDeclaration n} {dom : Node → Prop}
+    {H V : Declaration n Node} {P : Beacon n → PtcCount n} {dom : Node → Prop}
     {held : Envelope n → Prop} {b : Beacon n} (hb : b ∈ Φ.tree)
     (hStatus : ∀ B C st, B ∈ Φ.tree → C ∈ Φ.tree → ChildBinds B C st →
-      Extends Φ ⟨C.root, .pending⟩ ⟨b.root, .pending⟩ → chooseStatus Φ a s B H P dom held id V = st)
+      Extends Φ ⟨C.root, .pending⟩ ⟨b.root, .pending⟩ →
+        chooseStatus Φ a s B H (P B) dom held id V = st)
     (hChild : ∀ B C st, B ∈ Φ.tree → C ∈ Φ.tree → ChildBinds B C st →
       Extends Φ ⟨C.root, .pending⟩ ⟨b.root, .pending⟩ →
       (dom ⟨C.root, .pending⟩ ∧ (B ∉ Φ.viableHeads ∨ C.slot = s ∨
@@ -97,7 +98,7 @@ theorem headWalk_reaches (hTree : Φ.tree.Finite)
       rw [hr]
       exact headWalk_extends a s H V P dom held (k + 1) B .pending hB
     obtain ⟨st, C, hC, hbind, hist, hCb⟩ := extends_child hRoot hB hpath hr
-    let status := if i = .pending then chooseStatus Φ a s B H P dom held id V else i
+    let status := if i = .pending then chooseStatus Φ a s B H (P B) dom held id V else i
     have hst : status = st := by
       rcases hist with hi | hi
       · simp only [status, hi, ↓reduceIte]
@@ -209,7 +210,7 @@ are signers whose only held vote is a resolved vote at `b`'s PENDING node, and e
 `b`'s line is in the walk domain. -/
 theorem headWalk_majority (hTree : Φ.tree.Finite)
     (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) {a : Node} {s : Nat}
-    {H V : Declaration sp.n Node} {P : PtcDeclaration sp.n} {dom : Node → Prop}
+    {H V : Declaration sp.n Node} {P : Beacon sp.n → PtcCount sp.n} {dom : Node → Prop}
     {held : Envelope sp.n → Prop} {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < s)
     (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hFault : 3 * (seats \ Hn).card < seats.card)
     (hPart : V.participants ⊆ seats)

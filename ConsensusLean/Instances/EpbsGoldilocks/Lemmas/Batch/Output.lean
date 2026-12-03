@@ -48,9 +48,9 @@ theorem outputHead_extends_anchor {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     exact ha.choose_spec.2
   have he : (⟨(AC.beacon sp Φ a).root, a.status⟩ : Node) = a := by
     rw [hr]
-  have hw := headWalk_extends a (sp.slot t) (AC.views sp A Φ t false).1
+  have hw := headWalk_extends a (sp.slot t) (AC.views sp A Φ t false)
     (if sp.ts (sp.slot t) + 2 * sp.Δ ≤ t then A.headView Φ (sp.slot t) ⊤
-      else (AC.views sp A Φ t true).1) (AC.views sp A Φ t false).2
+      else (AC.views sp A Φ t true)) (AC.splitCount sp A Φ (sp.slot t) false)
     (AC.domain sp A Φ Φ.tree) A.holds Φ.tree.ncard (AC.beacon sp Φ a) a.status hB
   rw [he] at hw
   exact hw

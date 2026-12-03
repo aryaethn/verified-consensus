@@ -50,7 +50,7 @@ at or above it. -/
 theorem headWalk_of_comparable (hTree : Φ.tree.Finite)
     (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) {a : Node}
     (hroot : ∃ B ∈ Φ.tree, B.root = a.root) {s : Nat}
-    {V : Declaration sp.n Node} {P : PtcDeclaration sp.n} {dom : Node → Prop}
+    {V : Declaration sp.n Node} {P : Beacon sp.n → PtcCount sp.n} {dom : Node → Prop}
     {held : Envelope sp.n → Prop} {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < s)
     (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hFault : 3 * (seats \ Hn).card < seats.card)
     (hPart : V.participants ⊆ seats)
@@ -74,10 +74,10 @@ theorem walk_extends (hTree : Φ.tree.Finite)
     (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree)
     {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < sp.slot t)
     (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hFault : 3 * (seats \ Hn).card < seats.card)
-    (hPart : (views sp A Φ t false).1.participants ⊆ seats)
-    (hVotes : ∀ k ∈ Hn, ∃ a ∈ (views sp A Φ t false).1.held, a.signer = k ∧
-      a ∈ (views sp A Φ t false).1.support ∧ a.target = ⟨b.root, .pending⟩ ∧
-      ∀ a' ∈ (views sp A Φ t false).1.held, a'.signer = k → a' = a)
+    (hPart : (views sp A Φ t false).participants ⊆ seats)
+    (hVotes : ∀ k ∈ Hn, ∃ a ∈ (views sp A Φ t false).held, a.signer = k ∧
+      a ∈ (views sp A Φ t false).support ∧ a.target = ⟨b.root, .pending⟩ ∧
+      ∀ a' ∈ (views sp A Φ t false).held, a'.signer = k → a' = a)
     (hWalk : ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
       (Extends Φ ⟨b.root, .pending⟩ a ∨ Extends Φ a ⟨b.root, .pending⟩) ∧
       ∀ x, Extends Φ x ⟨b.root, .pending⟩ → d x) :
@@ -119,10 +119,10 @@ theorem tryHead_target_extends (hTree : Φ.tree.Finite)
     {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < sp.slot t)
     (hFb : Extends Φ ⟨Φ.F.root, .pending⟩ ⟨b.root, .pending⟩)
     (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hFault : 3 * (seats \ Hn).card < seats.card)
-    (hPart : (views sp A Φ t false).1.participants ⊆ seats)
-    (hVotes : ∀ k ∈ Hn, ∃ a ∈ (views sp A Φ t false).1.held, a.signer = k ∧
-      a ∈ (views sp A Φ t false).1.support ∧ a.target = ⟨b.root, .pending⟩ ∧
-      ∀ a' ∈ (views sp A Φ t false).1.held, a'.signer = k → a' = a)
+    (hPart : (views sp A Φ t false).participants ⊆ seats)
+    (hVotes : ∀ k ∈ Hn, ∃ a ∈ (views sp A Φ t false).held, a.signer = k ∧
+      a ∈ (views sp A Φ t false).support ∧ a.target = ⟨b.root, .pending⟩ ∧
+      ∀ a' ∈ (views sp A Φ t false).held, a'.signer = k → a' = a)
     (hWalk : ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
       (Extends Φ ⟨b.root, .pending⟩ a ∨ Extends Φ a ⟨b.root, .pending⟩) ∧
       ∀ x, Extends Φ x ⟨b.root, .pending⟩ → d x)
