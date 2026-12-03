@@ -1502,6 +1502,7 @@ name = "Instances.EpbsGoldilocks.Lemmas"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement",
