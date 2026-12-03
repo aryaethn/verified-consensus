@@ -7,6 +7,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 
 /-! # FG viability of a healed line
 
@@ -100,6 +101,35 @@ theorem finalized_or_viable_of_crossed_entries {genesis : Header (Fintype.card V
   exact finalized_or_viable_of_held_line hr hB hW hBW
     (reset_finalized_anc_of_crossed_entries hr hlow hcross)
     (reset_viable_of_crossed_entries hr hW hhigh hcross)
+
+/-- Choose the FG route separately at each actual proposal call: the opening
+block is the adjacent source, whereas the gap-two and later sources can be
+reported blocks. A direct carrier need not cross the reset height. -/
+theorem finalized_or_viable_at_call {genesis : Header (Fintype.card V)}
+    {B : Beacon (Fintype.card V)} {honest : Set (Fin (Fintype.card V))} :
+    let fg := fgBeforeCall r y i p
+    let H := resetHeight r g
+    let directionalCover (W : Beacon (Fintype.card V)) :=
+      ∀ E ∈ fg.tree, ∀ C, (fg.σ E.root).Th = E.root → H < (fg.σ E.root).h →
+        fg.Anc E C → (fg.σ E.root).h < (fg.σ C.root).h → fg.Anc E W
+    fg.Reachable genesis → Goldilocks.Coherent (HonestBlocks r) → fg.tree ⊆ HonestBlocks r →
+    honestᶜ.ncard < 2 * (Family.params (Reads.atCut r y i)).toParams.fg.q - Fintype.card V →
+    (∀ a b, (∃ X ∈ fg.tree, a ∈ X.fgPayload) → (∃ X ∈ fg.tree, b ∈ X.fgPayload) →
+      a.val ∈ honest → ¬ Goldilocks.FG.slashable a b) →
+    (Goldilocks.Anc (HonestBlocks r) B fg.F ∨
+      B ∈ fg.tree ∧ ∃ W ∈ fg.tree, fg.Anc B W ∧
+        ((fg.Anc fg.F W ∧ fg.IsViable W) ∨ (H < (fg.σ W.root).h ∧ directionalCover W))) →
+    Goldilocks.Anc (HonestBlocks r) B fg.F ∨ B ∈ fg.toFrame.viableTree fg.toFrame.tree := by
+  intro fg H directionalCover hr hcoh hsub hmargin hsafe hsource
+  rcases hsource with hBF | ⟨hB, W, hW, hBW, hdirect | ⟨hhigh, hcover⟩⟩
+  · exact Or.inl hBF
+  · exact (finalized_or_viable_of_held_line hr hB hW hBW hdirect.1 hdirect.2).imp
+      (Goldilocks.Anc.mono hsub) id
+  · have hlow : fg.hj ≤ H → fg.Anc fg.F W := fun hlo =>
+      ProtocolBlocks.F_anc_of_hj_lt_of_safe hr hr hcoh hsub hsub hmargin hsafe hW
+        (hlo.trans_lt hhigh)
+    exact (finalized_or_viable_of_crossed_entries hr hB ⟨hW, hBW, hhigh⟩ hlow
+      hcover).imp (Goldilocks.Anc.mono hsub) id
 
 end Consensus.EpbsGoldilocks
 
