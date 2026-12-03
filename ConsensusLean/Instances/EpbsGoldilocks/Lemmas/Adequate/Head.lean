@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 
 public section
@@ -106,10 +107,6 @@ certified by the receiver's sample of the first FULL-binding parent; only a
 reflexive held signature still needs its sender's evidence. -/
 theorem injected_head_of_reflexive (base : Run (epbsFamily ep) E) (g : Time)
     (hv : (base.injectGST g envelopeObservations).ExecutionValid)
-    (tallyFrame : let r := base.injectGST g envelopeObservations
-      ∀ v i, i < r.events.length → ∀ q ∈ Reads.talliesAt ⟨E, r⟩ v i,
-        q.time = r.cutTime (i+1) ∧
-        q.frame.tree ⊆ eraseBlock '' (Reads.atCut ⟨E, r⟩ v (i+1)).node.fg.tree)
     (reflexive : let r := base.injectGST g envelopeObservations
       ∀ v i, i < r.events.length → ∀ q ∈ Reads.talliesAt ⟨E, r⟩ v i,
         r.point.HonestAt v q.time → ∀ B ∈ q.frame.tree,
@@ -119,7 +116,7 @@ theorem injected_head_of_reflexive (base : Run (epbsFamily ep) E) (g : Time)
     HeadOracle r (ReleasedPayload r) := by
   intro r v i hi q hq hon B hB a hm
   let L := Reads.atCut r v (i+1)
-  obtain ⟨ht, htree⟩ := tallyFrame v i hi q hq
+  obtain ⟨ht, htree⟩ := tally_frame_retained (base.injectGST g envelopeObservations) hv v i hi q hq
   have unique (D : Beacon (Fintype.card V)) (hD : D ∈ q.frame.tree)
       (hr : D.root = B.root) : D = B := by
     obtain ⟨D', hD', rfl⟩ := htree hD
