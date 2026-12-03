@@ -44,6 +44,7 @@ structure Q (L : Loc) : Prop where
   inp : L.node.ac.input = Blocks.encodeTxs []
   checks : L.releaseChecks = []
   pending : L.pending = []
+  inbox : L.inbox = []
   outbox : L.outbox = []
   relay : ∀ x ∈ L.relay, Relayable x
 
@@ -74,6 +75,7 @@ theorem Q.transition {L : Loc} (h : Q L) {st : NodeState (epbsAC (Family.params 
   inp := hin
   checks := h.checks
   pending := h.pending
+  inbox := h.inbox
   outbox := by
     simp only [Family.transition, h.outbox, List.nil_append, List.flatMap_eq_nil_iff]
     intro c hc
@@ -263,8 +265,8 @@ theorem Q.act_receive {L : Loc} (h : Q L) :
     Q (Family.act L (.receive 2)).1 ∧ (Family.act L (.receive 2)).2 = [] := by
   unfold Family.act
   dsimp only
-  rw [h.pending]
-  have h' : Q { L with time := 2, pending := [] } := { h with time := rfl, pending := rfl }
+  rw [h.inbox]
+  have h' : Q { L with time := 2, inbox := [] } := { h with time := rfl, inbox := rfl }
   exact ⟨h'.flush, h.outbox⟩
 
 theorem Q.act_release {L : Loc} (h : Q L) :
@@ -505,12 +507,12 @@ theorem tick_step (nd : Model.Node PW) (h : Q (PW.clock nd.st 2 (mempool runW.in
 theorem receive_item {L : Loc} (h : Q L) (ds : List (Wire.Item NW × Nat)) :
     Q (PW.act (PW.process L oItemP ds) (.receive 2)).1 ∧
       (PW.act (PW.process L oItemP ds) (.receive 2)).2 = [] := by
-  change Q (Family.act { L with relay := [], pending := L.pending ++ [(oItem, ds)] }
+  change Q (Family.act { L with relay := [], inbox := L.inbox ++ [(oItem, ds)] }
       (.receive 2)).1 ∧
-    (Family.act { L with relay := [], pending := L.pending ++ [(oItem, ds)] } (.receive 2)).2 = []
-  rw [h.pending, List.nil_append]
-  have h0 : Q ({ L with relay := [], pending := [], time := 2 } : Loc) :=
-    { h with relay := fun _ hx => (by cases hx), pending := rfl, time := rfl }
+    (Family.act { L with relay := [], inbox := L.inbox ++ [(oItem, ds)] } (.receive 2)).2 = []
+  rw [h.inbox, List.nil_append]
+  have h0 : Q ({ L with relay := [], inbox := [], time := 2 } : Loc) :=
+    { h with relay := fun _ hx => (by cases hx), inbox := rfl, time := rfl }
   have hU := h0.process (o := oItem) (fun x hx => by
     rw [List.mem_singleton.1 hx]; exact Or.inr (Or.inl rfl)) ds
   unfold Family.act
@@ -559,7 +561,7 @@ noncomputable abbrev L1 : Loc := PW.restore (runW.ownKey 1) (PW.durable (runW.in
 
 theorem q_clock : Q (PW.clock L1 2 (mempool runW.inbox 1 2)) := by
   rw [mempoolW]
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ hx => by cases hx⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ hx => by cases hx⟩
 
 theorem ev0 : runW.events[0]? = some (.restart 1 2) := rfl
 theorem ev1 : runW.events[1]? = some (.tick 1 2) := rfl

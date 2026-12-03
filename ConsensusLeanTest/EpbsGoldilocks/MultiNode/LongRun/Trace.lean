@@ -104,6 +104,7 @@ theorem inv_init : Inv it1 false 0 (Rs R0 (run1.initWorld 0).seen) (run1.initWor
   votes0 _ _ he := absurd he List.not_mem_nil
   time := by simp
   pending := rfl
+  inbox := rfl
   seen _ he := absurd he List.not_mem_nil
   relay _ he := absurd he List.not_mem_nil
   outbox _ he := absurd he List.not_mem_nil

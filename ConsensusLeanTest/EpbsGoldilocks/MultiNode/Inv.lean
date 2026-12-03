@@ -91,6 +91,7 @@ structure Inv (k : Fin pub2.n) (ph : Bool) (T : Time) (R : Req) (L : Loc) : Prop
   votes0 : ph = false → ∀ e ∈ L.node.ac.heads, e.1.slot = 0
   time : ph = true → 4 ≤ L.time ∧ L.time ≤ 5
   pending : L.pending = []
+  inbox : L.inbox = []
   seen : ∀ o ∈ L.seen, ObjGood b it ph o
   relay : ∀ o ∈ L.relay, ObjGood b it ph o
   outbox : ∀ c ∈ L.outbox, MsgGood b it ph c.1 ∧ ∀ o ∈ c.2, ObjGood b it ph o

@@ -34,6 +34,7 @@ theorem inv_init (b : Bid pub2.n) (it : Wire.Item pub2.n) (v : V2) :
   votes0 _ _ he := absurd he List.not_mem_nil
   time := by simp
   pending := rfl
+  inbox := rfl
   seen _ he := absurd he List.not_mem_nil
   relay _ he := absurd he List.not_mem_nil
   outbox _ he := absurd he List.not_mem_nil
@@ -267,7 +268,7 @@ theorem deliver_bid {nd : Model.Node P2} (h : Inv bid1 it k0 false 2 (Rs R nd.se
     (digests_ok oBidE) hs0).release
   have hpr := process_single (deliveryState nd.st ((2 : Nat) : Int)) (o := oBid) rfl
     (digests (P := P2) hash2 oBidE) hI.pending
-  refine Inv.deliver_of h.pending hs0 ?_
+  refine Inv.deliver_of h.inbox hs0 ?_
   refine (hU.addOffer ?_).addSeen ?_
   · erw [hpr, release_node, hac]; exact bid_mem_step _ _ _ _ _
   · erw [hpr, release_seen, hseen]; exact List.mem_cons_self

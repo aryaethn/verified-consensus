@@ -256,11 +256,11 @@ theorem deliver_item {nd : Model.Node P2} (h : Inv bid1 it2 k1 false 4 (Rs R nd.
         (P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).1 ∧
       OutGood bid1 it2 true (Rs R' (nd.seen ++ [oItemE]))
         (P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).2 := by
-    erw [act_receive_deliver _ h.pending]; exact ⟨hV.flush, hV.outbox_good⟩
+    erw [act_receive_deliver _ h.inbox]; exact ⟨hV.flush, hV.outbox_good⟩
   have hout : (P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).2 =
       (Family.process (deliveryState nd.st ((4 : Nat) : Int)) oItem
         (digests (P := P2) hash2 oItemE)).outbox := by
-    erw [act_receive_deliver _ h.pending]
+    erw [act_receive_deliver _ h.inbox]
     rfl
   have hcands := signed_good (v := 1) (d := .receive ((4 : Nat) : Int)) hrecv.1.item hrecv.2
   have hin : oEnvE cs ∈ base2.signedCandidate 1 (.receive ((4 : Nat) : Int))
@@ -278,7 +278,7 @@ theorem deliver_item {nd : Model.Node P2} (h : Inv bid1 it2 k1 false 4 (Rs R nd.
           (P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).1.seen =
           (Family.process (deliveryState nd.st ((4 : Nat) : Int)) oItem
             (digests (P := P2) hash2 oItemE)).seen := by
-        erw [act_receive_deliver _ h.pending]; rfl
+        erw [act_receive_deliver _ h.inbox]; rfl
       erw [hseen, heq, release_seen] at hm
       have hc : oEnv cs ∈ (Family.ingest U oItem (digests (P := P2) hash2 oItemE)).seen.filter
           (fun o => o.auth ≠ .none) := List.mem_filter.2 ⟨hm, decide_eq_true (fun h => by cases h)⟩
@@ -345,7 +345,7 @@ theorem deliver_obs {nd : Model.Node P2} (h : Inv bid1 it2 k0 true 4 (Rs R nd.se
   obtain ⟨u, hu, hu'⟩ := obs_step (sp := sp2) (deliveryState nd.st ((4 : Nat) : Int)).key
     (deliveryState nd.st ((4 : Nat) : Int)).node.ac
     (Node.frame (deliveryState nd.st ((4 : Nat) : Int)).node) ((4 : Nat) : Int) (payloadId B2)
-  refine ⟨u, ?_, Inv.deliver_of h.pending hs4' ?_⟩
+  refine ⟨u, ?_, Inv.deliver_of h.inbox hs4' ?_⟩
   · rcases hu' with hu' | rfl
     · exact (h.obsT _ hu').trans (le_of_eq h.now)
     · exact le_rfl
@@ -371,6 +371,6 @@ theorem deliver_env {nd : Model.Node P2} (h : Inv bid1 it2 k0 true 4 (Rs R nd.se
   have h1 := (hU.envLe _ hτ).trans (le_of_eq hU.now)
   have h2 := (hU.env _ hτ).2.2
   obtain rfl : τ = 4 := le_antisymm h1 h2
-  exact Inv.deliver_of h.pending hs4' (hU.addEnv hτ)
+  exact Inv.deliver_of h.inbox hs4' (hU.addEnv hτ)
 
 end Consensus.EpbsGoldilocks.MultiNode

@@ -275,7 +275,7 @@ theorem act {L : Family.Local ep p} (h : FullParentsSampled L) (d : Duty) :
       induction xs generalizing U with
       | nil => exact hU
       | cons x xs ih => exact ih _ (process hU x.1 x.2)
-    exact go L.pending {L with time := t, pending := []} h
+    exact go L.inbox {L with time := t, inbox := []} h
   | tick t => exact h.keep rfl ho
   | propose s =>
     refine h.keep ?_ ho

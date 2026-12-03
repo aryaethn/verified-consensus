@@ -303,8 +303,8 @@ theorem act_key_time (L : Local ep p) (d : Duty) :
   classical
   cases d with
   | receive t =>
-    let S : Local ep p := {L with time := t, pending := []}
-    change anchor (L.pending.foldl (fun u e => process u e.1 e.2) S) = anchor S
+    let S : Local ep p := {L with time := t, inbox := []}
+    change anchor (L.inbox.foldl (fun u e => process u e.1 e.2) S) = anchor S
     apply List.foldlRecOn (motive := fun U => anchor U = anchor S) _ _ rfl
     intro U hU e _
     exact (process_anchor U e.1 e.2).trans hU
@@ -444,9 +444,9 @@ theorem VotedAt.act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Duty)
   classical
   cases d with
   | receive t =>
-    let S : Local ep p := {L with time := t, pending := []}
+    let S : Local ep p := {L with time := t, inbox := []}
     have hs : VotedAt S lo := ⟨h.1, h.2.1.trans (Int.ofNat_le.mpr (ht t rfl)), h.2.2⟩
-    let U := L.pending.foldl (fun u (o, ds) => Family.process u o ds) S
+    let U := L.inbox.foldl (fun u (o, ds) => Family.process u o ds) S
     have hu : VotedAt U lo := List.foldlRecOn (motive := fun U => VotedAt U lo) _ _ hs
       (fun _ hw e _ => hw.process e.1 e.2)
     exact emitted_from_queue hu

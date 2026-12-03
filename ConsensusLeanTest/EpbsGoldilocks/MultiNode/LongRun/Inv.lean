@@ -139,6 +139,7 @@ structure Inv (ph : Bool) (T : Time) (R : Req) (L : Loc) : Prop where
   votes0 : ph = false → ∀ e ∈ L.node.ac.heads, e.1.slot = 0
   time : ph = true → 4 ≤ L.time ∧ L.time ≤ 14
   pending : L.pending = []
+  inbox : L.inbox = []
   seen : ∀ o ∈ L.seen, ObjGood it ph o
   relay : ∀ o ∈ L.relay, ObjGood it ph o
   outbox : ∀ c ∈ L.outbox, MsgGood it ph c.1 ∧ ∀ o ∈ c.2, ObjGood it ph o

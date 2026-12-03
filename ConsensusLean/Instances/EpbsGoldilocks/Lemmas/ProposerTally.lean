@@ -432,7 +432,7 @@ private theorem samples_act (L : Family.Local ep p) (d : Duty) :
   have h : SamplesAtTime {L with time := dutyTime L d} (Family.act L d).1 := by
     cases d with
     | receive t =>
-      exact samples_foldl {L with time := t, pending := []} L.pending
+      exact samples_foldl {L with time := t, inbox := []} L.inbox
         (fun U (o,ds) => Family.process U o ds) (fun U (o,ds) => samples_process U o ds)
     | release => exact samples_release L
     | offer s => simp only [Family.act]; split <;> exact .of_eq rfl rfl
@@ -677,7 +677,7 @@ private theorem NoProposerAppend.act_tail (L : Family.Local ep p) (d : Duty)
   | propose s => exact (hd s rfl).elim
   | tick t => exact (ht t rfl).elim
   | receive t =>
-    exact ((.of_eq rfl : NoProposerAppend L {L with time := t, pending := []}).trans
+    exact ((.of_eq rfl : NoProposerAppend L {L with time := t, inbox := []}).trans
       (foldl _ _ _ fun _ _ => process _ _ _)).trans (.of_eq rfl)
   | release => exact (release L).trans (.of_eq rfl)
   | offer s => simp only [Family.act]; split <;> exact .of_eq rfl
@@ -796,8 +796,8 @@ private theorem noItems_act {L : Family.Local ep p} (h : NoItems L) (d : Duty) :
     exact noItems_transition h _
   | receive t =>
     refine ⟨fun _ _ => List.not_mem_nil, fun _ => ?_⟩
-    exact noItems_foldl (L := {L with time := t, pending := []}) (fun i cs => h i cs)
-      L.pending _ (fun _ x hU => noItems_process hU x.1 x.2)
+    exact noItems_foldl (L := {L with time := t, inbox := []}) (fun i cs => h i cs)
+      L.inbox _ (fun _ x hU => noItems_process hU x.1 x.2)
   | release => exact ⟨fun _ _ => List.not_mem_nil, fun _ => noItems_release h⟩
   | offer s => simp only [Family.act]; split <;> exact ⟨h, fun _ _ _ => by simp⟩
   | attest =>

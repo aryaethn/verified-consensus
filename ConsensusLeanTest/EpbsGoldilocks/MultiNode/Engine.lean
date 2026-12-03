@@ -317,19 +317,19 @@ theorem Inv.tick_snap {ph : Bool} {v : V2} {nd : Model.Node P2}
   · exact h2.gossip o (h5 o ho)
 
 /-- The receive duty right after a delivery processes the delivered object at its time. -/
-theorem act_receive_deliver (L : Loc) (hp : L.pending = []) (o : Wire.Object pub2.n)
+theorem act_receive_deliver (L : Loc) (hp : L.inbox = []) (o : Wire.Object pub2.n)
     (ds : List (Wire.Item pub2.n × Nat)) (t : Time) :
     P2.act (P2.process L o ds) (.receive t) =
-      let U := Family.process {L with relay := [], time := t, pending := []} o ds
+      let U := Family.process {L with relay := [], time := t, inbox := []} o ds
       ({U with outbox := []}, U.outbox) := by
-  change Family.act {L with relay := [], pending := L.pending ++ [(o, ds)]} (.receive t) = _
+  change Family.act {L with relay := [], inbox := L.inbox ++ [(o, ds)]} (.receive t) = _
   rw [hp]; rfl
 
 theorem deliverDuties_eq (t : Time) :
     P2.deliverDuties t = ([.receive t, .release] : List P2.Duty) := rfl
 
 /-- The node a delivery processes the object from: relay cleared, at the delivery time. -/
-abbrev deliveryState (L : Loc) (t : Time) : Loc := {L with relay := [], time := t, pending := []}
+abbrev deliveryState (L : Loc) (t : Time) : Loc := {L with relay := [], time := t, inbox := []}
 
 theorem Inv.atDelivery {ph : Bool} {nd : Model.Node P2} (h : Inv b it k ph T (Rs R nd.seen) nd.st)
     {o : P2.Object} {t : Time} (hT : T ≤ t) (ht : ph = true → 4 ≤ t ∧ t ≤ 5) :
@@ -337,7 +337,7 @@ theorem Inv.atDelivery {ph : Bool} {nd : Model.Node P2} (h : Inv b it k ph T (Rs
   { h.objs_mono (closure_mono fun _ hx => List.mem_append_left _ hx) with
     now := rfl
     time := ht
-    pending := rfl
+    inbox := rfl
     relay := fun _ ho => absurd ho List.not_mem_nil
     obsT := fun e he => (h.obsT e he).trans (h.now ▸ hT)
     envT := h.envT.trans (h.now ▸ hT)
@@ -346,7 +346,7 @@ theorem Inv.atDelivery {ph : Bool} {nd : Model.Node P2} (h : Inv b it k ph T (Rs
 
 /-- A delivery to node `v`, given the invariant (for requirements `R'`) after processing the
 delivered object: the delivery duties and gossip keep it. -/
-theorem Inv.deliver_of {ph : Bool} {v : V2} {nd : Model.Node P2} (hp : nd.st.pending = [])
+theorem Inv.deliver_of {ph : Bool} {v : V2} {nd : Model.Node P2} (hp : nd.st.inbox = [])
     {o : P2.Object} {t : Time} {R' : Req} (hs0 : ph = false → sp2.slot t = 0 ∨ t = 4)
     (hU : Inv b it k ph t (Rs R' (nd.seen ++ [o]))
       (Family.process (deliveryState nd.st t) o (digests hash2 o))) :
@@ -381,7 +381,7 @@ theorem Inv.deliver {ph : Bool} {v : V2} {nd : Model.Node P2}
     (hT : T ≤ t) (ht : ph = true → 4 ≤ t ∧ t ≤ 5) (hs0 : ph = false → sp2.slot t = 0 ∨ t = 4) :
     Inv b it k ph t (Rs R (base2.deliver nd v o t).1.seen) (base2.deliver nd v o t).1.st ∧
       ∀ o' ∈ (base2.deliver nd v o t).2, ObjGood b it ph o' :=
-  Inv.deliver_of h.pending hs0
+  Inv.deliver_of h.inbox hs0
     ((h.atDelivery hT ht).process ho (parts_mem_closure nd.seen o) (digests_ok o) hs0)
 
 /-! ## Recording more requirements -/
