@@ -37,6 +37,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progre
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix
@@ -53,6 +54,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree

@@ -247,6 +247,18 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Ledger comparison uses FG parent closure and its retained AC header correspondence."
 
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "The finalized output uses the retained headers of the reader's full FG ancestry."
+
 [[layer]]
 name = "Init"
 prefixes = ["ConsensusLean.Init"]
@@ -1526,6 +1538,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "Consens
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc",
@@ -1538,6 +1551,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "Consens
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Recovered", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance"]
