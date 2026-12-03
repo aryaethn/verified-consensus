@@ -65,6 +65,9 @@ theorem Held.of {L U : Local ep p} (h : Held ok L) (hs : ∀ z ∈ U.seen, z ∈
 theorem Held.seen_filter {L : Local ep p} (h : Held ok L) (f : Object p.n → Bool) :
     ∀ z ∈ L.seen.filter f, AllParts ok z := fun z hz => h.1 z (List.mem_filter.mp hz).1
 
+theorem held_noteProposals {L : Local ep p} (h : Held ok L) (os : List (Object p.n))
+    (ds : List (Item p.n × Nat)) : Held ok (noteProposals L os ds) := h
+
 theorem held_transition {L : Local ep p} (h : Held ok L)
     (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L)))) :
     Held ok (transition L r) := by

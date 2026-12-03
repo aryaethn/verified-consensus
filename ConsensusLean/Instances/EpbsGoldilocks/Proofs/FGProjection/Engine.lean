@@ -2,8 +2,10 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Calls
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Apply
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Tick
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Held
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.HeldSteps
 public import ConsensusLean.Lemmas.Model.Candidates
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.ProposalReady
+import ConsensusLean.Lemmas.Model.DutyFold
 
 public section
 
@@ -21,9 +23,6 @@ open Goldilocks Model Consensus.EpbsGoldilocks.Family
 
 variable {V : Type} [Fintype V] {ep : EpbsParams} {E : Env V}
   (rho : Model.Run (epbsFamily ep) E) (hn : 0 < (pubOf E).n)
-
-/-- The protocol of the run. -/
-noncomputable abbrev Pr (ep : EpbsParams) (E : Env V) := protoOf (epbsFamily ep) E
 
 /-- The FG calls of releasing the candidates `cs` in order: `recordOwn` of each released one. -/
 noncomputable def releaseAllCalls :
@@ -900,7 +899,7 @@ theorem dutyStepCalls_attest (v : V) (nd : Model.Node (Pr ep E)) :
 theorem slotTime_of_dvd {t : Time} (h : t > 0 ∧ t % (4 * E.ΔAC) = 0) :
     (clock ep (pubOf E) hn).toParams.slotTime (t / (4 * E.ΔAC)).toNat = t := by
   change 4 * E.ΔAC * ((t / (4 * E.ΔAC)).toNat : Int) = t
-  have hΔ : 0 < E.ΔAC := (pubOf E).ΔAC_pos
+  have hΔ : (0 : Int) < E.ΔAC := E.ΔAC_pos
   have hpos : (0 : Int) < 4 * E.ΔAC := Int.mul_pos (by decide) hΔ
   have hq : 0 ≤ t / (4 * E.ΔAC) := Int.ediv_nonneg (le_of_lt h.1) hpos.le
   rw [Int.toNat_of_nonneg hq]
@@ -979,70 +978,84 @@ theorem tickCalls_split (nd : Model.Node (Pr ep E)) (v : V) (t : Time) (hO : Out
 
 end TickOrder
 
-/-! ## What a node holds, along engine steps
 
-An engine step keeps `Held ok` when every object it releases satisfies `ok`, and then every object
-it releases has `ok` parts. -/
+/-! ## No second admission of a seen own proposal, along engine steps -/
 
-section HeldSteps
+section BlockedSteps
 
-variable {ok : Wire.Object (pubOf E).n → Prop}
+variable {ok : Wire.Object (pubOf E).n → Prop} {y : Fin (pubOf E).n} {s : Nat}
 
-theorem held_releaseAll (k : Key (pubOf E)) (cs : List (Pr ep E).Object)
+theorem blocked_releaseAll (k : Key (pubOf E)) (cs : List (Pr ep E).Object)
     (hcs : ∀ c ∈ cs, ∀ z ∈ c.carried, AllParts ok z) (nd : Model.Node (Pr ep E))
-    (h : Held ok nd.st) (hrel : ∀ c ∈ (releaseAll (Pr ep E) rho.hash k nd cs).2, ok c) :
-    Held ok (releaseAll (Pr ep E) rho.hash k nd cs).1.st ∧
-      ∀ c ∈ (releaseAll (Pr ep E) rho.hash k nd cs).2, AllParts ok c := by
+    (h : Held ok nd.st) (hB : Blocked ok y s nd.st)
+    (hrel : ∀ c ∈ (releaseAll (Pr ep E) rho.hash k nd cs).2, ok c) :
+    NoOwn (y : Fin (clock ep (pubOf E) hn).toParams.n) s (releaseAllCalls rho hn nd cs) ∧
+      Blocked ok y s (releaseAll (Pr ep E) rho.hash k nd cs).1.st := by
   induction cs generalizing nd with
-  | nil => exact ⟨h, fun c hc => by cases hc⟩
+  | nil => exact ⟨NoOwn.nil, hB⟩
   | cons c cs ih =>
     have hcs' : ∀ c ∈ cs, ∀ z ∈ c.carried, AllParts ok z := fun c hc =>
       hcs c (List.mem_cons_of_mem _ hc)
     unfold releaseAll at hrel ⊢
+    unfold releaseAllCalls
     by_cases hb : (releasable nd.seen c && (Pr ep E).dependencies.ready (closure nd.seen) c) = true
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hb)] at hrel ⊢
+      rw [ite_eq_left_of_eq_true _ _ (eq_true hb)]
       have hc : AllParts ok c := by
         obtain ⟨a, m, zs⟩ := c
         exact AllParts.mk (hrel _ List.mem_cons_self) (hcs _ List.mem_cons_self)
       obtain ⟨h1, h2⟩ := ih hcs' ⟨(Pr ep E).recordOwn nd.st c (digests rho.hash c),
-        nd.seen ++ [c]⟩ (held_recordOwn h c _ hc) (fun x hx => hrel x (List.mem_cons_of_mem _ hx))
-      exact ⟨h1, fun x hx => (List.mem_cons.mp hx).elim (fun h => h ▸ hc) (h2 x)⟩
+        nd.seen ++ [c]⟩ (held_recordOwn h c _ hc) (hB.of (seen_recordOwn _ _ _))
+        (fun x hx => hrel x (List.mem_cons_of_mem _ hx))
+      exact ⟨(noOwn_recordOwn hn h hB c _ hc).append h1, h2⟩
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hb)] at hrel ⊢
-      exact ih hcs' nd h hrel
+      rw [ite_eq_right_of_eq_false _ _ (eq_false hb)]
+      exact ih hcs' nd h hB hrel
 
-theorem held_dutyStep (v : V) (d : (Pr ep E).Duty) (nd : Model.Node (Pr ep E))
-    (h : Held ok nd.st) (hrel : ∀ c ∈ (rho.dutyStep v nd d).2, ok c) :
-    Held ok (rho.dutyStep v nd d).1.st ∧ ∀ c ∈ (rho.dutyStep v nd d).2, AllParts ok c := by
+theorem blocked_dutyStep (v : V) (d : (Pr ep E).Duty) (nd : Model.Node (Pr ep E))
+    (h : Held ok nd.st) (hB : Blocked ok y s nd.st) (hrel : ∀ c ∈ (rho.dutyStep v nd d).2, ok c) :
+    NoOwn (y : Fin (clock ep (pubOf E) hn).toParams.n) s (dutyStepCalls rho hn v nd d) ∧
+      Blocked ok y s (rho.dutyStep v nd d).1.st := by
   rw [Run.dutyStep_eq] at hrel ⊢
+  unfold dutyStepCalls
   by_cases hs : rho.ownKey v ∈ rho.sel ((Pr ep E).role d)
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at hrel ⊢
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hs)]
     obtain ⟨hA, hout⟩ := held_act h d
-    refine held_releaseAll rho _ _ (fun c hc z hz => ?_) ⟨_, nd.seen⟩ hA hrel
-    obtain ⟨m, cs, hm, -, -, rfl⟩ := rho.mem_signedCandidate.mp hc
-    exact hout _ hm z hz
+    obtain ⟨h1, h2⟩ := blocked_releaseAll rho hn _ _ (fun c hc z hz => by
+        obtain ⟨m, cs, hm, -, -, rfl⟩ := rho.mem_signedCandidate.mp hc
+        exact hout _ hm z hz) ⟨_, nd.seen⟩ hA (hB.of (seen_act _ _)) hrel
+    exact ⟨(noOwn_act hn h hB d).append h1, h2⟩
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at hrel ⊢
-    exact ⟨h, fun c hc => by cases hc⟩
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hs)]
+    exact ⟨NoOwn.nil, hB⟩
 
-theorem held_runDuties (v : V) (ds : List (Pr ep E).Duty) (nd : Model.Node (Pr ep E))
-    (h : Held ok nd.st) (hrel : ∀ c ∈ (rho.runDuties v nd ds).2, ok c) :
-    Held ok (rho.runDuties v nd ds).1.st ∧ ∀ c ∈ (rho.runDuties v nd ds).2, AllParts ok c := by
+theorem blocked_runDuties (v : V) (ds : List (Pr ep E).Duty) (nd : Model.Node (Pr ep E))
+    (h : Held ok nd.st) (hB : Blocked ok y s nd.st)
+    (hrel : ∀ c ∈ (rho.runDuties v nd ds).2, ok c) :
+    NoOwn (y : Fin (clock ep (pubOf E) hn).toParams.n) s (runDutiesCalls rho hn v nd ds) ∧
+      Blocked ok y s (rho.runDuties v nd ds).1.st := by
   induction ds generalizing nd with
-  | nil => exact ⟨h, fun c hc => by cases hc⟩
+  | nil => exact ⟨NoOwn.nil, hB⟩
   | cons d ds ih =>
     rw [Run.runDuties_cons] at hrel ⊢
-    obtain ⟨h1, h2⟩ := held_dutyStep rho v d nd h
-      (fun c hc => hrel c (List.mem_append_left _ hc))
-    obtain ⟨h3, h4⟩ := ih _ h1 (fun c hc => hrel c (List.mem_append_right _ hc))
-    exact ⟨h3, fun c hc => (List.mem_append.mp hc).elim (h2 c) (h4 c)⟩
+    unfold runDutiesCalls
+    have hr1 : ∀ c ∈ (rho.dutyStep v nd d).2, ok c := fun c hc =>
+      hrel c (List.mem_append_left _ hc)
+    obtain ⟨h1, h2⟩ := blocked_dutyStep rho hn v d nd h hB hr1
+    obtain ⟨h3, h4⟩ := ih _ (held_dutyStep rho v d nd h hr1).1 h2
+      (fun c hc => hrel c (List.mem_append_right _ hc))
+    exact ⟨h1.append h3, h4⟩
 
-theorem held_gossip (k : Key (pubOf E)) (nd : Model.Node (Pr ep E)) (t : Time)
-    (h : Held ok nd.st)
+theorem blocked_gossip (k : Key (pubOf E)) (nd : Model.Node (Pr ep E)) (t : Time)
+    (h : Held ok nd.st) (hB : Blocked ok y s nd.st)
     (hrel : ∀ c ∈ (releaseAll (Pr ep E) rho.hash k nd (gossipCandidates (Pr ep E) nd.st t)).2,
       ok c) :
-    Held ok (releaseAll (Pr ep E) rho.hash k nd (gossipCandidates (Pr ep E) nd.st t)).1.st ∧
-      ∀ c ∈ (releaseAll (Pr ep E) rho.hash k nd (gossipCandidates (Pr ep E) nd.st t)).2,
-        AllParts ok c := by
-  refine held_releaseAll rho k _ (fun c hc z hz => ?_) nd h hrel
+    NoOwn (y : Fin (clock ep (pubOf E) hn).toParams.n) s
+        (releaseAllCalls rho hn nd (gossipCandidates (Pr ep E) nd.st t)) ∧
+      Blocked ok y s
+        (releaseAll (Pr ep E) rho.hash k nd (gossipCandidates (Pr ep E) nd.st t)).1.st := by
+  refine blocked_releaseAll rho hn k _ (fun c hc z hz => ?_) nd h hB hrel
   obtain ⟨mc, hmc, rfl⟩ := mem_gossipCandidates.mp hc
   change mc ∈ (if nd.st.relay.isEmpty then [] else [(.data .forwarded, nd.st.relay)]) at hmc
   split at hmc
@@ -1050,25 +1063,12 @@ theorem held_gossip (k : Key (pubOf E)) (nd : Model.Node (Pr ep E)) (t : Time)
   · obtain rfl := List.mem_singleton.mp hmc
     exact (held_iff.mp h).2.1 z hz
 
-theorem held_tick (nd : Model.Node (Pr ep E)) (v : V) (t : Time) (h : Held ok nd.st)
-    (hrel : ∀ c ∈ (rho.tick nd v t).2, ok c) :
-    Held ok (rho.tick nd v t).1.st ∧ ∀ c ∈ (rho.tick nd v t).2, AllParts ok c := by
-  have h₁ : Held ok ((Pr ep E).clock nd.st t (mempool rho.inbox v t)) := by
-    obtain ⟨h1, -, h3, h4⟩ := held_iff.mp h
-    exact held_iff.mpr ⟨h1, fun z hz => (by
-      change z ∈ ([] : List (Wire.Object (pubOf E).n)) at hz; cases hz), h3, h4⟩
-  cases hw : E.awake v t
-  · rw [Run.tick_of_asleep rho nd v t hw] at hrel ⊢
-    exact ⟨h₁, fun c hc => by cases hc⟩
-  · rw [Run.tick_of_awake rho nd v t hw] at hrel ⊢
-    obtain ⟨h1, h2⟩ := held_runDuties rho v _ ⟨_, nd.seen⟩ h₁
-      (fun c hc => hrel c (List.mem_append_left _ hc))
-    obtain ⟨h3, h4⟩ := held_gossip rho _ _ t h1 (fun c hc => hrel c (List.mem_append_right _ hc))
-    exact ⟨h3, fun c hc => (List.mem_append.mp hc).elim (h2 c) (h4 c)⟩
-
-theorem held_deliver (nd : Model.Node (Pr ep E)) (v : V) (o : (Pr ep E).Object) (t : Time)
-    (h : Held ok nd.st) (ho : AllParts ok o) (hrel : ∀ c ∈ (rho.deliver nd v o t).2, ok c) :
-    Held ok (rho.deliver nd v o t).1.st ∧ ∀ c ∈ (rho.deliver nd v o t).2, AllParts ok c := by
+/-- A delivery to a node with `Blocked` makes no own-proposal call and keeps `Blocked`. -/
+theorem blocked_deliver (nd : Model.Node (Pr ep E)) (v : V) (o : (Pr ep E).Object) (t : Time)
+    (h : Held ok nd.st) (hB : Blocked ok y s nd.st) (ho : AllParts ok o)
+    (hrel : ∀ c ∈ (rho.deliver nd v o t).2, ok c) :
+    NoOwn (y : Fin (clock ep (pubOf E) hn).toParams.n) s (deliverCalls rho hn nd v o t) ∧
+      Blocked ok y s (rho.deliver nd v o t).1.st := by
   have h₁ : Held ok ((Pr ep E).process nd.st o (digests rho.hash o)) := by
     obtain ⟨h1, -, h3, h4⟩ := held_iff.mp h
     refine held_iff.mpr ⟨h1, fun z hz => (by
@@ -1079,21 +1079,329 @@ theorem held_deliver (nd : Model.Node (Pr ep E)) (v : V) (o : (Pr ep E).Object) 
       · exact h3 e (List.mem_append_right _ he)
       · obtain rfl := List.mem_singleton.mp he
         exact ho
+  have hB₁ : Blocked ok y s ((Pr ep E).process nd.st o (digests rho.hash o)) :=
+    hB.of fun _ h => h
   rw [Run.deliver_eq] at hrel ⊢
-  obtain ⟨h1, h2⟩ := held_runDuties rho v _ ⟨_, nd.seen ++ [o]⟩ h₁
-    (fun c hc => hrel c (List.mem_append_left _ hc))
-  obtain ⟨h3, h4⟩ := held_gossip rho _ _ t h1 (fun c hc => hrel c (List.mem_append_right _ hc))
-  exact ⟨h3, fun c hc => (List.mem_append.mp hc).elim (h2 c) (h4 c)⟩
+  unfold deliverCalls
+  have hr1 := fun c hc => hrel c (List.mem_append_left _ hc)
+  obtain ⟨h1, h2⟩ := blocked_runDuties rho hn v _ ⟨_, nd.seen ++ [o]⟩ h₁ hB₁ hr1
+  obtain ⟨h3, h4⟩ := blocked_gossip rho hn (rho.ownKey v) _ t
+    (held_runDuties rho v _ ⟨_, nd.seen ++ [o]⟩ h₁ hr1).1 h2
+    (fun c hc => hrel c (List.mem_append_right _ hc))
+  exact ⟨h1.append h3, h4⟩
 
-theorem held_restore (k : Key (pubOf E)) (L : Local ep (pubOf E)) (t : Time) (h : Held ok L) :
-    Held ok ((Pr ep E).restore k ((Pr ep E).durable L) t) := by
-  obtain ⟨h1, h2, -, -⟩ := held_iff.mp h
-  refine held_iff.mpr ⟨h1, h2, fun e he => ?_, fun c hc => by cases hc⟩
-  change e ∈ ([] : List (Wire.Object (pubOf E).n × List (Wire.Item (pubOf E).n × Nat))) ++ []
-    at he
-  simp at he
+end BlockedSteps
 
-end HeldSteps
+/-! ## The own proposal of a tick
+
+At a tick the `.tick` duty makes no FG call; `.propose` makes at most one (the admission of the
+own item) and leaves the item seen; no other duty or gossip releases an item. So, if every
+`ok` item signed by the node as proposer of `s` is released by the tick, every call after the
+proposal step is `NoOwn` (`tickCalls_own`). -/
+
+section TickOwn
+
+variable {ok : Wire.Object (pubOf E).n → Prop} {y : Fin (pubOf E).n} {s : Nat}
+
+theorem releaseAllCalls_nil_of (cs : List (Pr ep E).Object)
+    (hcs : ∀ c ∈ cs, (∀ a, c.msg ≠ .data (.fg a)) ∧ ∀ i, c.msg ≠ .item i)
+    (nd : Model.Node (Pr ep E)) (hat : nd.st.atTick = true) :
+    releaseAllCalls rho hn nd cs = [] := by
+  induction cs generalizing nd with
+  | nil => rfl
+  | cons c cs ih =>
+    have hcs' := fun c hc => hcs c (List.mem_cons_of_mem _ hc)
+    unfold releaseAllCalls
+    split
+    · rw [ih hcs' _ ((keeps_iff.mp (keeps_recordOwn nd.st c _)).1.trans hat), List.append_nil]
+      erw [recordOwnCalls_atTick hn hat]
+      refine List.eq_nil_iff_forall_not_mem.mpr fun ℓ hℓ => ?_
+      obtain ⟨B, acc, -, i, -, hm, -⟩ :=
+        ingestCalls_block _ c _ (hcs c List.mem_cons_self).1 ℓ hℓ
+      exact (hcs c List.mem_cons_self).2 i hm
+    · exact ih hcs' nd hat
+
+/-- What a duty other than `.propose` releases is not an item. -/
+theorem dutyStep_items (v : V) (d : (Pr ep E).Duty) (hd : ∀ s, d ≠ .propose s)
+    (nd : Model.Node (Pr ep E)) (hO : OutAc nd.st) :
+    ∀ c ∈ (rho.dutyStep v nd d).2, ∀ i, c.msg ≠ .item i := by
+  intro c hc i hi
+  rw [Run.dutyStep_eq] at hc
+  split at hc
+  · obtain ⟨m, cs, hm, -, -, rfl⟩ := rho.mem_signedCandidate.mp (releaseAll_subset _ _ _ _ c hc)
+    obtain ⟨s', rfl, -⟩ := act_items nd.st hO d _ hm i hi
+    exact hd s' rfl
+  · cases hc
+
+theorem runDuties_items (v : V) (ds : List (Pr ep E).Duty) (hds : ∀ d ∈ ds, ∀ s, d ≠ .propose s)
+    (nd : Model.Node (Pr ep E)) (hO : OutAc nd.st) :
+    ∀ c ∈ (rho.runDuties v nd ds).2, ∀ i, c.msg ≠ .item i := by
+  induction ds generalizing nd with
+  | nil => intro c hc; cases hc
+  | cons d ds ih =>
+    rw [Run.runDuties_cons]
+    intro c hc
+    rcases List.mem_append.mp hc with hc | hc
+    · exact dutyStep_items rho v d (hds d List.mem_cons_self) nd hO c hc
+    · exact ih (fun d hd => hds d (List.mem_cons_of_mem _ hd)) _
+        (dutyStep_queues rho v d nd hO).1 c hc
+
+theorem gossip_items (k : Key (pubOf E)) (nd : Model.Node (Pr ep E)) (t : Time) :
+    ∀ c ∈ (releaseAll (Pr ep E) rho.hash k nd (gossipCandidates (Pr ep E) nd.st t)).2,
+      ∀ i, c.msg ≠ .item i := by
+  intro c hc i hi
+  obtain ⟨mc, hmc, rfl⟩ := mem_gossipCandidates.mp (releaseAll_subset _ _ _ _ c hc)
+  change mc ∈ (if nd.st.relay.isEmpty then [] else [(.data .forwarded, nd.st.relay)]) at hmc
+  split at hmc
+  · cases hmc
+  · obtain rfl := List.mem_singleton.mp hmc
+    cases hi
+
+theorem dutyStepCalls_tick (v : V) (t : Time) (nd : Model.Node (Pr ep E))
+    (hat : nd.st.atTick = true) (hO : OutAc nd.st) : dutyStepCalls rho hn v nd (.tick t) = [] := by
+  unfold dutyStepCalls
+  split
+  · erw [actCalls_eq_nil hn _ (fun h => by cases h) (fun h => by cases h) (fun _ h => by cases h),
+      List.nil_append]
+    refine releaseAllCalls_nil_of rho hn _ (fun c hc => ?_) _
+      ((keeps_iff.mp (keeps_act nd.st (fun _ h => by cases h))).1.trans hat)
+    obtain ⟨m, cs, hm, -, -, rfl⟩ := rho.mem_signedCandidate.mp hc
+    obtain ⟨h1, h2⟩ := act_candidates nd.st hO (fun h => by cases h) _ hm
+    refine ⟨h1, fun i hi => ?_⟩
+    obtain ⟨s', h, -⟩ := h2 i hi
+    cases h
+  · rfl
+
+/-- The proposal step: at most one call, and every released item is seen afterwards. -/
+theorem dutyStep_propose (v : V) (s₁ : Nat) (d : (Pr ep E).Duty) (hd : d = .propose s₁)
+    (nd : Model.Node (Pr ep E))
+    (hat : nd.st.atTick = true) (hF : nd.st.node.fg.F ∈ nd.st.node.fg.tree)
+    (hslot : ¬ (params nd.st).toParams.slotOf nd.st.time < s₁) :
+    (dutyStepCalls rho hn v nd d).length ≤ 1 ∧
+      ∀ c ∈ (rho.dutyStep v nd d).2, c ∈ (rho.dutyStep v nd d).1.st.seen := by
+  rw [Run.dutyStep_eq]
+  unfold dutyStepCalls
+  subst hd
+  split
+  · erw [actCalls_eq_nil hn _ (fun h => by cases h) (fun h => by cases h) (fun _ h => by cases h),
+      List.nil_append]
+    have hat' : ((Pr ep E).act nd.st (.propose s₁)).1.atTick = true :=
+      (keeps_iff.mp (keeps_act nd.st (fun _ h => by cases h))).1.trans hat
+    have hlen : (rho.signedCandidate v (.propose s₁)
+        ((Pr ep E).act nd.st (.propose s₁)).2).length ≤ 1 := by
+      unfold Run.signedCandidate
+      split <;> exact (List.length_filterMap_le _ _).trans (act_propose_length nd.st s₁)
+    have hcand : ∀ c ∈ rho.signedCandidate v (.propose s₁) ((Pr ep E).act nd.st (.propose s₁)).2,
+        ∀ ds, c ∈ ((Pr ep E).recordOwn ((Pr ep E).act nd.st (.propose s₁)).1 c ds).seen := by
+      intro c hc ds
+      obtain ⟨m, cs, hm, -, -, rfl⟩ := rho.mem_signedCandidate.mp hc
+      obtain ⟨i, hi, hsl⟩ := act_propose_mem nd.st s₁ _ hm
+      dsimp only at hi
+      subst hi
+      refine mem_seen_recordOwn _ _ ds ?_ (own_item_ready nd.st hF s₁ _ hm i rfl _ rfl ds)
+      rintro (⟨v', hv', -⟩ | ⟨v', hv', -⟩ | ⟨i', hi', hlt⟩)
+      · cases hv'
+      · cases hv'
+      · cases hi'
+        apply hslot
+        have ht : ((Pr ep E).act nd.st (.propose s₁)).1.time = nd.st.time :=
+          congrArg Prod.snd (act_key_time nd.st (.propose s₁))
+        rw [← hsl]
+        change (params nd.st).toParams.slotOf ((Pr ep E).act nd.st (.propose s₁)).1.time < i.slot
+          at hlt
+        rw [ht] at hlt
+        exact hlt
+    generalize hC : rho.signedCandidate v (.propose s₁) ((Pr ep E).act nd.st (.propose s₁)).2 = C
+      at hlen hcand ⊢
+    match C, hlen, hcand with
+    | [], _, _ => exact ⟨by simp [releaseAllCalls], fun c hc => by cases hc⟩
+    | [c₀], _, hc₀ =>
+      unfold releaseAll releaseAllCalls
+      split
+      · refine ⟨?_, fun c' hc' => ?_⟩
+        · erw [recordOwnCalls_atTick hn hat']
+          simpa [releaseAllCalls] using ingestCalls_length _ c₀ _
+        · rw [List.mem_singleton.mp hc']
+          exact hc₀ c₀ List.mem_cons_self _
+      · exact ⟨by simp [releaseAllCalls], fun c hc => by cases hc⟩
+  · exact ⟨by simp, fun c hc => by cases hc⟩
+
+/-- The duties of a tick: `.tick`, possibly the proposal of the tick's slot, then duties that
+propose nothing. -/
+theorem duties_shape (t : Time) : ∃ P R : List (Pr ep E).Duty,
+    (Pr ep E).duties t = .tick t :: (P ++ R) ∧
+      (P = [] ∨ ∃ s₁, P = [.propose s₁] ∧ (clock ep (pubOf E) hn).toParams.slotTime s₁ = t) ∧
+      ∀ d ∈ R, ∀ s, d ≠ .propose s := by
+  refine ⟨if t > 0 ∧ t % (4 * E.ΔAC) = 0 then [Duty.propose (t / (4 * E.ΔAC)).toNat] else [],
+    (if t % (4 * E.ΔAC) = 2 * E.ΔAC then [Duty.offer ((t / (4 * E.ΔAC)).toNat + 1)] else []) ++
+      [.receive t, .release, .attest, .retry], ?_, ?_, ?_⟩
+  · change _ ++ [Duty.receive t, .release, .attest, .retry] = _
+    split <;> split <;> rfl
+  · by_cases h1 : t > 0 ∧ t % (4 * E.ΔAC) = 0
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true h1)]
+      exact Or.inr ⟨_, rfl, slotTime_of_dvd hn h1⟩
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false h1)]
+      exact Or.inl rfl
+  · intro d hd s' hs'
+    subst hs'
+    rcases List.mem_append.mp hd with hd | hd
+    · split at hd
+      · cases List.mem_singleton.mp hd
+      · cases hd
+    · rcases List.mem_cons.mp hd with h | hd
+      · cases h
+      rcases List.mem_cons.mp hd with h | hd
+      · cases h
+      rcases List.mem_cons.mp hd with h | hd
+      · cases h
+      rcases List.mem_cons.mp hd with h | hd
+      · cases h
+      · cases hd
+
+theorem slotOf_ge {s₁ : Nat} {t : Time} (h : (clock ep (pubOf E) hn).toParams.slotTime s₁ = t) :
+    ¬ (clock ep (pubOf E) hn).toParams.slotOf t < s₁ := by
+  have hΔ : (0 : Int) < E.ΔAC := E.ΔAC_pos
+  have ht : (s₁ : Int) ≤ t := by
+    rw [← h]
+    change (s₁ : Int) ≤ 4 * E.ΔAC * s₁
+    have h1 : (1 : Int) ≤ 4 * E.ΔAC := by omega
+    exact le_mul_of_one_le_left (Int.natCast_nonneg s₁) h1
+  have hs : s₁ ≤ t.toNat := by omega
+  exact Nat.not_lt.mpr (Nat.le_findGreatest hs (le_of_eq h))
+
+/-- **The calls of a tick, around its own proposal.** If every `ok` item signed by `y` as proposer
+of `s` is released by the tick, the tick's calls are at most one call (the admission of the own
+item), then calls that are `NoOwn`. -/
+theorem tickCalls_own (nd : Model.Node (Pr ep E)) (u : V) (t : Time) (hO : OutAc nd.st)
+    (hF : nd.st.node.fg.F ∈ nd.st.node.fg.tree) (h : Held ok nd.st)
+    (hrel : ∀ c ∈ (rho.tick nd u t).2, ok c)
+    (hown : ∀ w, ok w → ∀ i, w.msg = .item i → w.auth = .signed y (.proposer s) →
+      w ∈ (rho.tick nd u t).2) :
+    (∃ X W, tickCalls rho hn nd u t = X ++ W ∧ X.length ≤ 1 ∧
+      NoOwn (y : Fin (clock ep (pubOf E) hn).toParams.n) s W) ∧
+      Blocked ok y s (rho.tick nd u t).1.st := by
+  unfold tickCalls
+  split
+  · rename_i hw
+    rw [Run.tick_of_awake rho nd u t hw] at hrel hown ⊢
+    obtain ⟨P, R, hdu, hP, hR⟩ := duties_shape hn (E := E) (ep := ep) t
+    set nd₁ : Model.Node (Pr ep E) := ⟨(Pr ep E).clock nd.st t (mempool rho.inbox u t), nd.seen⟩
+      with hnd₁
+    have hsplit : rho.runDuties u nd₁ ((Pr ep E).duties t) =
+        ((rho.runDuties u (rho.runDuties u (rho.dutyStep u nd₁ (.tick t)).1 P).1 R).1,
+          (rho.dutyStep u nd₁ (.tick t)).2 ++
+            ((rho.runDuties u (rho.dutyStep u nd₁ (.tick t)).1 P).2 ++
+              (rho.runDuties u (rho.runDuties u (rho.dutyStep u nd₁ (.tick t)).1 P).1 R).2)) := by
+      rw [hdu]
+      erw [Run.runDuties_cons]
+      rw [Run.runDuties_append]
+    have hcsplit : runDutiesCalls rho hn u nd₁ ((Pr ep E).duties t) =
+        dutyStepCalls rho hn u nd₁ (.tick t) ++
+          (runDutiesCalls rho hn u (rho.dutyStep u nd₁ (.tick t)).1 P ++
+            runDutiesCalls rho hn u (rho.runDuties u (rho.dutyStep u nd₁ (.tick t)).1 P).1 R) := by
+      rw [hdu, ← runDutiesCalls_append]
+      rfl
+    rw [hsplit] at hrel hown
+    dsimp only
+    rw [hcsplit, hsplit]
+    dsimp only
+    have h₁ : Held ok nd₁.st := by
+      obtain ⟨h1, -, h3, h4⟩ := held_iff.mp h
+      exact held_iff.mpr ⟨h1, fun z hz => (by
+        change z ∈ ([] : List (Wire.Object (pubOf E).n)) at hz; cases hz), h3, h4⟩
+    have hO₁ : OutAc nd₁.st := outAc_iff.mpr fun c hc => outAc_iff.mp hO c hc
+    have hat₁ : nd₁.st.atTick = true := rfl
+    obtain ⟨-, hat₂, hO₂, -, -⟩ := dutyStep_ownBlocks rho hn u (t := t) (.tick t)
+      (fun h => by cases h) (fun h => by cases h) (fun _ h => by cases h) nd₁ hat₁ hO₁
+      (fun _ h => by cases h)
+    rw [dutyStepCalls_tick rho hn u t nd₁ hat₁ hO₁, List.nil_append]
+    set nd₂ := (rho.dutyStep u nd₁ (.tick t)).1 with hnd₂
+    have hrT : ∀ c ∈ (rho.dutyStep u nd₁ (.tick t)).2, ok c := fun c hc =>
+      hrel c (List.mem_append_left _ (List.mem_append_left _ hc))
+    have hrP : ∀ c ∈ (rho.runDuties u nd₂ P).2, ok c := fun c hc =>
+      hrel c (List.mem_append_left _ (List.mem_append_right _ (List.mem_append_left _ hc)))
+    have hrR : ∀ c ∈ (rho.runDuties u (rho.runDuties u nd₂ P).1 R).2, ok c := fun c hc =>
+      hrel c (List.mem_append_left _ (List.mem_append_right _ (List.mem_append_right _ hc)))
+    have hrG := fun c hc => hrel c (List.mem_append_right _ hc)
+    have h₂ : Held ok nd₂.st := (held_dutyStep rho u _ nd₁ h₁ hrT).1
+    have hfg : fgState hn nd₂.st = fgState hn nd.st := by
+      have := (dutyStep_fgChain rho hn u nd₁ (.tick t)).eq_fold
+      rw [dutyStepCalls_tick rho hn u t nd₁ hat₁ hO₁, fgFold_nil] at this
+      exact this
+    have hF₂ : nd₂.st.node.fg.F ∈ nd₂.st.node.fg.tree := by
+      have h1 := congrArg Prod.fst hfg
+      change nd₂.st.node.fg = nd.st.node.fg at h1
+      rw [h1]; exact hF
+    have hnoT := dutyStep_items rho u (.tick t) (fun _ h => by cases h) nd₁ hO₁
+    -- the final part: duties `R` and gossip, from a node with `Blocked`
+    have rest : ∀ nd₃ : Model.Node (Pr ep E), nd₃ = (rho.runDuties u nd₂ P).1 →
+        Held ok nd₃.st → Blocked ok y s nd₃.st →
+        NoOwn (y : Fin (clock ep (pubOf E) hn).toParams.n) s
+          (runDutiesCalls rho hn u nd₃ R ++ releaseAllCalls rho hn
+            (rho.runDuties u nd₃ R).1
+            (gossipCandidates (Pr ep E) (rho.runDuties u nd₃ R).1.st t)) ∧
+        Blocked ok y s (releaseAll (Pr ep E) rho.hash (rho.ownKey u) (rho.runDuties u nd₃ R).1
+          (gossipCandidates (Pr ep E) (rho.runDuties u nd₃ R).1.st t)).1.st := by
+      rintro nd₃ rfl h₃ hB₃
+      obtain ⟨n1, b1⟩ := blocked_runDuties rho hn u R _ h₃ hB₃ hrR
+      obtain ⟨n2, b2⟩ := blocked_gossip rho hn (rho.ownKey u) _ t
+        (held_runDuties rho u R _ h₃ hrR).1 b1 (by
+          rw [← Run.runDuties_append_fst] at hrG ⊢
+          exact hrG)
+      exact ⟨n1.append n2, b2⟩
+    rcases hP with rfl | ⟨s₁, rfl, hs₁⟩
+    · have hB₂ : Blocked ok y s nd₂.st := blocked_iff.mpr fun w hw i hi ha => by
+        exfalso
+        have hm := hown w hw i hi ha
+        simp only [Run.runDuties_nil] at hm
+        rcases List.mem_append.mp hm with hm | hm
+        · rcases List.mem_append.mp hm with hm | hm
+          · exact hnoT w hm i hi
+          · exact runDuties_items rho u R hR _ hO₂ w hm i hi
+        · exact gossip_items rho _ _ t w hm i hi
+      obtain ⟨n, b⟩ := rest _ rfl (by rw [Run.runDuties_nil]; exact h₂)
+        (by rw [Run.runDuties_nil]; exact hB₂)
+      refine ⟨⟨[], _, rfl, by simp, ?_⟩, b⟩
+      simp only [runDutiesCalls, List.nil_append]
+      exact n
+    · have hsl : ¬ (params nd₂.st).toParams.slotOf nd₂.st.time < s₁ := by
+        have ht₂ : nd₂.st.time = t :=
+          time_dutyStep rho u nd₁ (.tick t) rfl (fun _ h => by cases h)
+        rw [ht₂]
+        exact slotOf_ge hn hs₁
+      obtain ⟨hX, hseen⟩ := dutyStep_propose rho hn u s₁ _ rfl nd₂ hat₂ hF₂ hsl
+      have hc := Run.runDuties_cons rho u nd₂ (Duty.propose s₁ : (Pr ep E).Duty) []
+      rw [Run.runDuties_nil] at hc
+      have hP₁ : (rho.runDuties u nd₂ [.propose s₁]).1 = (rho.dutyStep u nd₂ (.propose s₁)).1 := by
+        have := congrArg Prod.fst hc; exact this
+      have hP₂ : (rho.runDuties u nd₂ [.propose s₁]).2 = (rho.dutyStep u nd₂ (.propose s₁)).2 := by
+        have := congrArg Prod.snd hc; exact this.trans (List.append_nil _)
+      have hO₃ := (dutyStep_queues rho u (.propose s₁) nd₂ hO₂).1
+      have hB₃ : Blocked ok y s (rho.runDuties u nd₂ [.propose s₁]).1.st :=
+        blocked_iff.mpr fun w hw i hi ha => by
+          have hm := hown w hw i hi ha
+          rw [hP₂] at hm
+          rcases List.mem_append.mp hm with hm | hm
+          · rcases List.mem_append.mp hm with hm | hm
+            · exact absurd hi (hnoT w hm i)
+            · rcases List.mem_append.mp hm with hm | hm
+              · rw [hP₁]; exact hseen w hm
+              · rw [hP₁] at hm
+                exact absurd hi (runDuties_items rho u R hR _ hO₃ w hm i)
+          · exact absurd hi (gossip_items rho _ _ t w hm i)
+      have h₃ : Held ok (rho.runDuties u nd₂ [.propose s₁]).1.st := by
+        rw [hP₁]
+        exact (held_dutyStep rho u _ nd₂ h₂ (hP₂ ▸ hrP)).1
+      obtain ⟨n, b⟩ := rest _ rfl h₃ hB₃
+      refine ⟨⟨dutyStepCalls rho hn u nd₂ (.propose s₁), _, ?_, hX, n⟩, b⟩
+      simp only [runDutiesCalls, List.append_nil, List.append_assoc]
+  · rename_i hw
+    have hw' : E.awake u t = false := by simpa using hw
+    rw [Run.tick_of_asleep rho nd u t hw'] at hown ⊢
+    refine ⟨⟨[], [], rfl, by simp, NoOwn.nil⟩, blocked_iff.mpr fun w hw i hi ha => ?_⟩
+    exact absurd (hown w hw i hi ha) (List.not_mem_nil)
+
+end TickOwn
 
 end Consensus.EpbsGoldilocks.FGProjection.Calls
 

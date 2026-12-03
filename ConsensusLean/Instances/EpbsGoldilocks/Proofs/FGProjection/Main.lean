@@ -7,6 +7,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.OwnPayl
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.AttestOrder
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.ProposalReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Provenance
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.OwnFirst
 
 public section
 

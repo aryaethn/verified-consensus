@@ -454,24 +454,6 @@ theorem actCalls_attestPublic (hn : 0 < p.n) (L : Local ep p) (d : Duty) :
       cases hm
   · exact (actCalls_noAttest hn L hd).attestPublic _
 
-theorem mem_of_mem_ite_nil {α : Type} {c : Prop} [Decidable c] {l : List α} {x : α}
-    (h : x ∈ (if c then l else [])) : x ∈ l := by
-  split at h
-  · exact h
-  · cases h
-
-theorem mem_fgCalls_block {P : Goldilocks.Params} {Ac : NodeAC P} {self : Fin P.n}
-    {st : NodeState Ac} {t : Time} {B : Ac.Blk} {ℓ : FGLabel P Ac.Payload}
-    (h : ℓ ∈ fgCalls (Node.onBlock self st t B).2) : ∃ acc, ℓ = .block B acc := by
-  unfold Node.onBlock at h
-  split at h
-  · simp at h
-  · split at h
-    · simp only [fgCalls_cons_fg, fgCalls_nil, List.mem_singleton] at h; exact ⟨_, h⟩
-    · simp only [Node.acCall, fgCalls_cons_fg, fgCalls_cons_ac, fgCalls_nil,
-        List.mem_singleton] at h
-      exact ⟨_, h⟩
-
 /-- The calls of admitting a non-FG object: block calls on its own beacon, if it is an item. -/
 theorem ingestCalls_block (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat))
     (ho : ∀ a, o.msg ≠ .data (.fg a)) : ∀ ℓ ∈ ingestCalls L o ds, ∃ B acc, ℓ = .block B acc ∧
@@ -497,6 +479,134 @@ theorem ingestCalls_block (L : Local ep p) (o : Object p.n) (ds : List (Item p.n
     cases h
   · exact absurd hm (ho a)
   · cases hℓ
+
+/-- A block call of an admission is on the beacon of an unseen item, signed by the block's
+proposer in the proposer role of the item's slot. -/
+theorem ingestCalls_block' (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat))
+    {B : NodeBlock (params L).toParams (Header p.n)} {acc : Bool}
+    (hℓ : FGLabel.block B acc ∈ ingestCalls L o ds) : o ∉ L.seen ∧
+      ∃ i, o.msg = .item i ∧ o.auth = .signed B.proposer (.proposer i.slot) ∧ B.slot = i.slot := by
+  classical
+  by_cases hs : o ∈ L.seen
+  · simp only [ingestCalls, hs, ↓reduceIte] at hℓ; cases hℓ
+  refine ⟨hs, ?_⟩
+  by_cases hf : futureSlot L o
+  · simp only [ingestCalls, hs, hf, ↓reduceIte] at hℓ; cases hℓ
+  by_cases hmd : missingDependency L o
+  · simp only [ingestCalls, hs, hf, hmd, ↓reduceIte] at hℓ; cases hℓ
+  simp only [ingestCalls, hs, hf, hmd, ↓reduceIte] at hℓ
+  rcases hm : o.msg with i | (m | a | _) <;> rw [hm] at hℓ <;> try simp only [] at hℓ
+  · rcases ha : o.auth with ⟨k, (_ | _ | s | _ | _ | _)⟩ | _ <;> rw [ha] at hℓ <;>
+      (try simp only [] at hℓ) <;> try cases hℓ
+    rcases hd : ds.lookup i with _ | d <;> rw [hd] at hℓ <;> (try simp only [] at hℓ)
+    · cases hℓ
+    have hc := cond_of_mem_ite_nil hℓ
+    obtain ⟨acc', he⟩ := mem_fgCalls_block (mem_of_mem_ite_nil hℓ)
+    cases he
+    exact ⟨i, rfl, by rw [hc.2.1]; rfl, rfl⟩
+  · have h := mem_of_mem_ite_nil hℓ
+    simp only [Node.onMessage, Node.acCall, fgCalls_cons_ac, fgCalls_nil] at h
+    cases h
+  · have h := mem_of_mem_ite_nil hℓ
+    simp only [Node.onAttestation, fgCalls_cons_fg, fgCalls_nil] at h
+    cases List.mem_singleton.mp h
+  · cases hℓ
+
+/-- An admission makes at most one FG call. -/
+theorem ingestCalls_length (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    (ingestCalls L o ds).length ≤ 1 := by
+  classical
+  have hite : ∀ {c : Prop} [Decidable c] (l : List (Label ep p (Nat.zero_lt_of_lt L.key.isLt))),
+      l.length ≤ 1 → (if c then l else []).length ≤ 1 := by
+    intro c _ l hl; split; exacts [hl, by simp]
+  by_cases hs : o ∈ L.seen
+  · simp only [ingestCalls, hs, ↓reduceIte]; simp
+  by_cases hf : futureSlot L o
+  · simp only [ingestCalls, hs, hf, ↓reduceIte]; simp
+  by_cases hmd : missingDependency L o
+  · simp only [ingestCalls, hs, hf, hmd, ↓reduceIte]; simp
+  simp only [ingestCalls, hs, hf, hmd, ↓reduceIte]
+  rcases hm : o.msg with i | (m | a | _) <;> try simp only []
+  · rcases ha : o.auth with ⟨k, (_ | _ | s | _ | _ | _)⟩ | _ <;> (try simp only []) <;>
+      try simp
+    rcases hd : ds.lookup i with _ | d <;> (try simp only [])
+    · simp
+    exact hite _ (fgCalls_onBlock_length _ _ _ _)
+  · exact hite _ (by
+      simp only [Node.onMessage, Node.acCall, fgCalls_cons_ac, fgCalls_nil]; exact Nat.zero_le _)
+  · exact hite _ (by simp only [Node.onAttestation, fgCalls_cons_fg, fgCalls_nil]; exact le_refl _)
+  · simp
+
+open Classical in
+theorem retryCalls_succ (hn : 0 < p.n) (k : Nat) (L : Local ep p) :
+    retryCalls hn (k + 1) L =
+      match L.pending.find? (fun (o,_) => decide (¬ missingDependency L o)) with
+      | none => []
+      | some e => ingestCalls {L with pending := L.pending.erase e} e.1 e.2 ++
+          retryCalls hn k (release (ingest {L with pending := L.pending.erase e} e.1 e.2)) := by
+  rfl
+
+theorem retryCalls_zero (hn : 0 < p.n) (L : Local ep p) : retryCalls hn 0 L = [] := by rfl
+
+theorem foldCalls_nil (hn : 0 < p.n) (ds : List (Item p.n × Nat)) (L : Local ep p) :
+    foldCalls hn ds [] L = [] := by rfl
+
+theorem foldCalls_cons (hn : 0 < p.n) (ds : List (Item p.n × Nat)) (x : Object p.n)
+    (xs : List (Object p.n)) (L : Local ep p) :
+    foldCalls hn ds (x :: xs) L = ingestCalls L x ds ++
+      retryCalls hn (release (ingest L x ds)).pending.length (release (ingest L x ds)) ++
+      foldCalls hn ds xs (retry (release (ingest L x ds)).pending.length
+        (release (ingest L x ds))) := by rfl
+
+theorem processCalls_eq (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) :
+    processCalls hn L o ds = foldCalls hn ds o.parts.reverse (noteProposals L o.parts ds) := by
+  rfl
+
+theorem inboxCalls_nil (hn : 0 < p.n) (L : Local ep p) : inboxCalls hn [] L = [] := by rfl
+
+theorem inboxCalls_cons (hn : 0 < p.n) (e : Object p.n × List (Item p.n × Nat))
+    (es : List (Object p.n × List (Item p.n × Nat))) (L : Local ep p) :
+    inboxCalls hn (e :: es) L = processCalls hn L e.1 e.2 ++ inboxCalls hn es (process L e.1 e.2) :=
+  by rfl
+
+open Classical in
+theorem recordOwnCalls_eq (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) : recordOwnCalls hn L o ds =
+      ingestCalls (noteProposals L [o] ds) o ds ++
+        retryCalls hn (if L.atTick then 0 else
+          (release (ingest (noteProposals L [o] ds) o ds)).pending.length)
+          (release (ingest (noteProposals L [o] ds) o ds)) ++
+      match o.msg with
+      | .data (.ac (.envelope e)) =>
+        if e.signer = L.key ∧ authentic o (.envelope e) ∧
+            (∃ B u, (B,u) ∈ (retry (if L.atTick then 0 else
+              (release (ingest (noteProposals L [o] ds) o ds)).pending.length)
+              (release (ingest (noteProposals L [o] ds) o ds))).node.ac.blocks ∧ e.Binds B id) then
+          let U := retry (if L.atTick then 0 else
+            (release (ingest (noteProposals L [o] ds) o ds)).pending.length)
+            (release (ingest (noteProposals L [o] ds) o ds))
+          let V := transition U (Goldilocks.Node.onMessage U.key U.node U.time
+            (.observation ⟨e.slot,e.root,e.payload⟩))
+          retryCalls hn (if L.atTick then 0 else V.pending.length) V
+        else []
+      | _ => [] := by rfl
+
+theorem actCalls_retry (hn : 0 < p.n) (L : Local ep p) :
+    actCalls hn L .retry = retryCalls hn L.pending.length L := by rfl
+
+theorem actCalls_receive (hn : 0 < p.n) (L : Local ep p) (t : Time) :
+    actCalls hn L (.receive t) = inboxCalls hn L.inbox {L with time := t, inbox := []} := by rfl
+
+theorem actCalls_attest_mem (hn : 0 < p.n) (L : Local ep p) {ℓ : Label ep p hn}
+    (h : ℓ ∈ actCalls hn L .attest) : ∃ src signed, ℓ = .attest src signed := by
+  classical
+  by_cases hp : (params L).toParams.IsPublic L.time
+  · simp only [actCalls, eq_false (not_not.2 hp), ↓reduceIte] at h
+    split at h
+    · cases h
+    · obtain rfl := List.mem_singleton.mp h; exact ⟨_, _, rfl⟩
+  · simp only [actCalls, eq_true hp, ↓reduceIte] at h; cases h
 
 theorem recordOwnCalls_atTick (hn : 0 < p.n) {L : Local ep p} (h : L.atTick = true)
     (o : Object p.n) (ds : List (Item p.n × Nat)) :
@@ -632,40 +742,6 @@ end Basic
 
 /-! ## Handlers -/
 
-section Handlers
-
-variable {P : Goldilocks.Params} {Ac : NodeAC P}
-
-theorem processed_onBlock (self : Fin P.n) (st : NodeState Ac) (t : Time) (B : Ac.Blk) :
-    ∀ ℓ ∈ fgCalls (Node.onBlock self st t B).2, ∀ a ∈ ℓ.processed, a ∈ B.fgPayload := by
-  intro ℓ hℓ a ha
-  unfold Node.onBlock at hℓ
-  split at hℓ
-  · simp at hℓ
-  · split at hℓ
-    · simp only [fgCalls_cons_fg, fgCalls_nil, List.mem_singleton] at hℓ
-      subst hℓ; cases ha
-    · simp only [Node.acCall, fgCalls_cons_fg, fgCalls_cons_ac, fgCalls_nil,
-        List.mem_singleton] at hℓ
-      subst hℓ; exact ha
-
-theorem processed_onMessage (self : Fin P.n) (st : NodeState Ac) (t : Time) (m : Ac.Msg) :
-    fgCalls (Node.onMessage self st t m).2 = [] := by
-  simp [Node.onMessage, Node.acCall]
-
-theorem processed_onAttestation (st : NodeState Ac) (a : FG.Att P.n) :
-    fgCalls (Node.onAttestation st a).2 = [.attestation a] := by
-  simp [Node.onAttestation]
-
-theorem Store.attest_val {ACP : Type} {st : Store P ACP} {Λ Λ' : FG.Record} {v : Fin P.n}
-    {src : NodeBlock P ACP} {a : FG.Att P.n} (h : st.attest Λ v src = some (a, Λ')) :
-    a.val = v := by
-  unfold Store.attest FG.Record.createAtt at h
-  split at h
-  · cases h
-  · cases h; rfl
-
-end Handlers
 
 /-! ## Family steps -/
 

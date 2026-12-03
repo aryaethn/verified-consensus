@@ -30,45 +30,6 @@ theorem queues_iff {v : V} {L : Local ep (pubOf E)} : Queues rho v L ↔
     OutAc L ∧ (rho.ownKey v ∈ rho.sel ((Pr ep E).role (.receive 0)) → L.inbox = []) := Iff.rfl
 
 omit [DecidableEq V] in
-theorem releaseAll_keeps (k : Key (pubOf E)) (cs : List (Pr ep E).Object)
-    (nd : Model.Node (Pr ep E)) : Keeps nd.st (releaseAll (Pr ep E) rho.hash k nd cs).1.st := by
-  induction cs generalizing nd with
-  | nil => exact Keeps.refl _
-  | cons c cs ih =>
-    unfold releaseAll
-    split
-    · exact (keeps_recordOwn nd.st c (digests rho.hash c)).trans
-        (ih ⟨(Pr ep E).recordOwn nd.st c (digests rho.hash c), nd.seen ++ [c]⟩)
-    · exact ih nd
-
-omit [DecidableEq V] in
-/-- One duty: `OutAc` is kept; the delivery queue is kept, except that a running `.receive`
-empties it. -/
-theorem dutyStep_queues (v : V) (d : (Pr ep E).Duty) (nd : Model.Node (Pr ep E))
-    (hO : OutAc nd.st) :
-    OutAc (rho.dutyStep v nd d).1.st ∧
-      ((∀ t, d ≠ .receive t) → (rho.dutyStep v nd d).1.st.inbox = nd.st.inbox) ∧
-      (∀ t, d = .receive t → rho.ownKey v ∈ rho.sel ((Pr ep E).role d) →
-        (rho.dutyStep v nd d).1.st.inbox = []) ∧
-      (rho.ownKey v ∉ rho.sel ((Pr ep E).role d) → (rho.dutyStep v nd d).1 = nd) := by
-  rw [Run.dutyStep_eq]
-  by_cases hs : rho.ownKey v ∈ rho.sel ((Pr ep E).role d)
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)]
-    have hR := keeps_iff.mp (releaseAll_keeps rho (rho.ownKey v)
-      (rho.signedCandidate v d ((Pr ep E).act nd.st d).2) ⟨((Pr ep E).act nd.st d).1, nd.seen⟩)
-    by_cases hr : ∃ t, d = .receive t
-    · obtain ⟨t, rfl⟩ := hr
-      obtain ⟨-, h2, h3⟩ := act_receive nd.st t
-      exact ⟨hR.2.2 h3, fun h => absurd rfl (h t), fun _ _ _ => hR.2.1.trans h2,
-        fun h => absurd hs h⟩
-    · push Not at hr
-      have hk := keeps_iff.mp (keeps_act nd.st hr)
-      exact ⟨hR.2.2 (hk.2.2 hO), fun _ => hR.2.1.trans hk.2.1, fun t h => absurd h (hr t),
-        fun h => absurd hs h⟩
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false hs)]
-    exact ⟨hO, fun _ => rfl, fun _ _ h => absurd h hs, fun _ => rfl⟩
-
-omit [DecidableEq V] in
 theorem dutyStep_keepsQueues (v : V) (d : (Pr ep E).Duty) (nd : Model.Node (Pr ep E))
     (h : Queues rho v nd.st) : Queues rho v (rho.dutyStep v nd d).1.st := by
   obtain ⟨hO, hI⟩ := (queues_iff rho).mp h

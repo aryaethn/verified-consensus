@@ -207,6 +207,39 @@ theorem act_candidates (L : Local ep p) (hL : OutAc L) {d : Duty} (hd : d ≠ .a
       exact ⟨fun a ha => (by cases ha), fun i hi => (by cases hi)⟩
     · intro c hc; cases hc
 
+/-- Only `.propose s` outputs an item, of slot `s`. -/
+theorem act_items (L : Local ep p) (hL : OutAc L) (d : Duty) :
+    ∀ c ∈ (act L d).2, ∀ i, c.1 = .item i → ∃ s, d = .propose s ∧ i.slot = s := by
+  classical
+  by_cases hd : d = .attest
+  · subst hd
+    unfold act; dsimp only
+    split
+    · intro c hc; cases hc
+    split
+    · intro c hc; cases hc
+    split
+    · intro c hc; cases hc
+    · intro c hc i hi
+      obtain rfl := List.mem_singleton.mp hc
+      cases hi
+  · exact fun c hc => (act_candidates L hL hd c hc).2
+
+/-- The output of `.propose s` is an item of slot `s`. -/
+theorem act_propose_mem (L : Local ep p) (s : Nat) :
+    ∀ c ∈ (act L (.propose s)).2, ∃ i, c.1 = .item i ∧ i.slot = s := by
+  unfold act; dsimp only
+  split
+  · intro c hc; cases hc
+  · intro c hc
+    obtain rfl := List.mem_singleton.mp hc
+    exact ⟨_, rfl, rfl⟩
+
+/-- The output of `.propose s` is at most one candidate. -/
+theorem act_propose_length (L : Local ep p) (s : Nat) : (act L (.propose s)).2.length ≤ 1 := by
+  unfold act; dsimp only
+  split <;> simp
+
 end Consensus.EpbsGoldilocks.FGProjection.Calls
 
 end
