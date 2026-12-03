@@ -69,6 +69,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGReuse.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.HeadViability.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.LaterProposalRejectsUnavailableFull.Main
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.LocalReadPoint.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.NextProposalFullAvailable.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.PaymentNonInterference.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.WaitingNoReleaseNoCharge.Main
