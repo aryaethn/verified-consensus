@@ -21,7 +21,8 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
 /-- Choose the proposer only after the transaction's ingress window has started.
 The deadline still allows six delays after its slot starts. -/
-private theorem ready_slot_before_deadline {cap : Capability} (hcap : cap = .available ∨ cap = .stable)
+private theorem ready_slot_before_deadline {cap : Capability}
+    (hcap : cap = .available ∨ cap = .stable)
     {i : ℕ+}
     (hprog : (system ep V).prog (progress ep V) (epbsContract ep) cap i 0 r.2.horizon r)
     {t u : Time} (ht : 0 ≤ t)
@@ -73,7 +74,8 @@ private theorem mem_mempool_of_ingress {x : Tx} {v : V} {t : Time}
   refine ⟨u, ?_, hm⟩
   change u ∈ (List.range (t.toNat + 1)).flatMap (fun n : Nat => [(n : Time)])
   exact List.mem_flatMap.mpr ⟨u.toNat, List.mem_range.mpr
-    (Nat.lt_succ_of_le (Int.toNat_le_toNat hut)), List.mem_singleton.mpr (Int.toNat_of_nonneg hu).symm⟩
+    (Nat.lt_succ_of_le (Int.toNat_le_toNat hut)),
+    List.mem_singleton.mpr (Int.toNat_of_nonneg hu).symm⟩
 
 /-- Synchrony's strict transaction deadline lies inside the proposer's ready window. -/
 private theorem submitted_mem_mempool {x : Tx} {v : V} {t a : Time}
