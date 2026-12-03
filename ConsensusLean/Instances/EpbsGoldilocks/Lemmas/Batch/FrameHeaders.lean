@@ -238,7 +238,7 @@ private theorem Covered.act {L : Local ep p} (h : Covered L) (d : Duty) :
     Covered (Family.act L d).1 := by
   classical
   cases d with
-  | retry => exact Covered.retry _ h
+  | retry => exact h.retry _
   | receive t =>
     apply (show ∀ U, Covered U → Covered {U with outbox := []} from fun _ hu => hu)
     have h' : Covered {L with time := t, inbox := []} := h
