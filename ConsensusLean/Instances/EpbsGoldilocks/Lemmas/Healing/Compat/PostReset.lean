@@ -1,28 +1,13 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 
-/-! # Compatibility of post-reset fast locks -/
+/-! # The resolution hypothesis for post-reset fast-lock compatibility -/
 
 public section
 
 namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
-
-/-- Post-reset honest fast locks are pairwise compatible and compatible with `x`, in
-every honest frame that names the nodes compared. `g` is the drain's GST. -/
-def PostResetFastCompatible (r : (epbsSystem ep V).Run) (g : Time) (x : Node) : Prop :=
-  ∀ v i w j z k,
-    r.2.point.HonestAt v (r.2.cutTime i) → r.2.point.HonestAt w (r.2.cutTime j) →
-    r.2.point.HonestAt z (r.2.cutTime k) →
-    ∀ l ∈ (Reads.atCut r v i).node.ac.locks, ∀ l' ∈ (Reads.atCut r w j).node.ac.locks,
-    l.fast = true → l'.fast = true →
-    (g / (4 * r.1.ΔAC)).toNat + 3 ≤ l.slot → (g / (4 * r.1.ΔAC)).toNat + 3 ≤ l'.slot →
-    let Φ := eraseFrame (Goldilocks.Node.frame (Reads.atCut r z k).node)
-    (∃ X ∈ Φ.tree, X.root = l.target.root) → (∃ Y ∈ Φ.tree, Y.root = l'.target.root) →
-    (∃ Z ∈ Φ.tree, Z.root = x.root) →
-    (Extends Φ l.target l'.target ∨ Extends Φ l'.target l.target) ∧
-    (Extends Φ l.target x ∨ Extends Φ x l.target)
 
 /-- **Named hypothesis: every vote counted by an honest optimistic lock is in that node's
 resolved support.** Whenever an honest node's optimistic selection on its tallied view returns
