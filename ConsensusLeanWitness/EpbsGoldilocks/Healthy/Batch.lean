@@ -89,7 +89,7 @@ theorem headFrame56 : (talW (simW (worldH 7) ((evs 7).take 2)) (evAt 7 2) v0)[1]
 
 /-! ## From the facts -/
 
-theorem esH_B1 : esH[cutH 3]? = some (.tick v0 4) := esH_tick0 (z := 3) (by decide)
+theorem esH_B1 : esH[cutH 3]? = some (.tick v0 4) := esH_tick0 (hz := 18) (z := 3) (by decide)
 
 theorem headFault_H (s den : Nat) : HeadFaultBound epH RH s den RH.2.horizon := by
   unfold HeadFaultBound
