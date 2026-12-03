@@ -7,6 +7,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Credentials
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Entry
 
 /-! # The immediate parent split at an A1.1 cast
 
@@ -20,6 +23,186 @@ public section
 namespace Consensus.EpbsGoldilocks
 
 open Goldilocks
+
+section Frame
+
+/-- The height events finalize the old finalization or a pending root. -/
+private theorem heightEvents_F (gp : FG.FGParams) (σ : FG.ChainState gp.n) :
+    (gp.heightEvents σ).F = σ.F ∨ ∃ p ∈ σ.pending, (gp.heightEvents σ).F = p.2 := by
+  obtain ⟨F, hF, σ₁, rfl, hc, hcase⟩ := gp.heightEvents_cases σ
+  have hFe : (gp.heightEvents σ).F = F := by
+    rcases hcase with ⟨-, h⟩ | ⟨-, -, h⟩ | ⟨-, -, h⟩ <;> rw [h] <;> rfl
+  rcases hc with ⟨h1, -⟩ | ⟨hm, -⟩
+  · exact Or.inl (hFe.trans h1)
+  · exact Or.inr ⟨(hF, F), hm, hFe⟩
+
+/-- A state transition finalizes the parent's finalization or one of its pending roots. -/
+private theorem transition_F {gp : FG.FGParams} {σ σ' : FG.ChainState gp.n}
+    {B : FG.FGBlock gp.n} (h : gp.stateTransition σ B = some σ') :
+    σ'.F = σ.F ∨ ∃ p ∈ σ.pending, σ'.F = p.2 := by
+  obtain ⟨-, he⟩ := gp.stateTransition_eq_some.1 h
+  obtain ⟨f, p, t, hf⟩ := FG.ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
+  rw [hf] at he
+  subst he
+  exact heightEvents_F gp _
+
+/-- **The finalized tip of a reachable store is genesis, or below a held block.** -/
+private theorem store_F_genesis_or_lt {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
+    {st : Goldilocks.Store P ACP} (hr : st.Reachable acp₀) :
+    st.F = P.genesisBlock acp₀ ∨ ∃ W ∈ st.tree, st.F.slot < W.slot := by
+  obtain ⟨hF, -, -, -, -, -, W, hW, hWF⟩ := Store.cache_invariants P ACP acp₀ st hr
+  obtain ⟨-, hcoh, hg, hgW⟩ := Store.accepted_tree P ACP acp₀ st hr
+  cases hp : W.parent with
+  | none =>
+    have hWg : W = P.genesisBlock acp₀ := by
+      rcases Relation.ReflTransGen.cases_tail (hgW W hW) with h | ⟨Y, -, hY⟩
+      · exact h
+      · rw [hY.2.2] at hp; cases hp
+    left
+    apply hcoh.1 hF hg
+    rw [← hWF, hWg]
+    change (st.σ P.genesisRoot).F = P.genesisRoot
+    rw [hr.σ_genesis]
+    rfl
+  | some pr =>
+    right
+    obtain ⟨X, hX, rfl, ht⟩ := hr.step_σ hW hp
+    have hXW : X.slot < W.slot := hcoh.2 X hX W hW hp
+    obtain ⟨c, hc, hl, hlast, hσ⟩ := Store.chain_state_of_chain P ACP acp₀ st hr X hX
+    have hroots := P.fg.mem_roots_of_chainState hσ
+    have hanc := Store.anc_of_linked c _ hg hc hl X (by
+      rcases hlast with ⟨rfl, rfl⟩ | h
+      · rfl
+      · simp [List.getLast?_cons, h])
+    have hmem : st.F.root ∈ P.fg.roots (c.map Block.fgView) := by
+      rw [← hWF]
+      rcases transition_F ht with h | ⟨q, hq, h⟩
+      · rw [h]; exact hroots.2.2.1
+      · rw [h]; exact hroots.2.2.2.2 q hq
+    obtain ⟨Y, hY, hYr⟩ : ∃ Y ∈ P.genesisBlock acp₀ :: c, Y.root = st.F.root := by
+      simpa [FG.FGParams.roots, Block.fgView, Params.fg, Params.genesisBlock, eq_comm] using hmem
+    have hYt : Y ∈ st.tree := by
+      rcases List.mem_cons.1 hY with rfl | h
+      exacts [hg, hc _ h]
+    rw [← hcoh.1 hYt hF hYr]
+    exact ⟨W, hW, lt_of_le_of_lt ((hanc Y hY).slot_le hcoh).1 hXW⟩
+
+variable {sp : Goldilocks.AC.ACParams}
+
+/-- Under the slot bound `c`, a beacon of slot `c` in the viable tree is a viable head. -/
+private theorem top_viable_head {c : Nat} {nd : Goldilocks.NodeState (epbsAC sp)}
+    (hn : AC.NodeChain nd) (h : AC.LockSlot c nd) {B : Beacon sp.n}
+    (hB : B ∈ (eraseFrame (Goldilocks.Node.frame nd)).viableTree
+      (eraseFrame (Goldilocks.Node.frame nd)).tree) (hBs : B.slot = c) :
+    B ∈ (eraseFrame (Goldilocks.Node.frame nd)).viableHeads := by
+  obtain ⟨hr, -, -, -⟩ := AC.nodeChain_iff.mp hn
+  obtain ⟨hT, -⟩ := AC.lockSlot_iff.mp h
+  have hcoh := (Store.accepted_tree _ _ _ nd.fg hr).2.1
+  obtain ⟨⟨B₀, hB₀, rfl⟩, -, W, -, hWv, hBW⟩ := hB
+  obtain ⟨W₀, hW₀, rfl, hBW₀⟩ :=
+    anc_of_anc_erase (Φ := Goldilocks.Node.frame nd) (fun X hX Y hY he => hcoh.1 hX.1 hY.1 he)
+      hB₀ hBW
+  have hle := (hBW₀.mono (fun _ h => h.1)).slot_le hcoh
+  have hW₀s : W₀.slot ≤ c := hT W₀ hW₀.1
+  have : B₀ = W₀ := by
+    by_contra hne
+    have := hle.2 hne
+    change B₀.slot = c at hBs
+    omega
+  rw [this]
+  exact hWv
+
+/-- Under the slot bound `c`, a finalized tip of slot `c` is in the viable tree: it is genesis,
+and a block of greatest state height is a viable head above it. -/
+private theorem top_F_viable {c : Nat} {nd : Goldilocks.NodeState (epbsAC sp)}
+    (hn : AC.NodeChain nd) (h : AC.LockSlot c nd)
+    (hFs : (eraseFrame (Goldilocks.Node.frame nd)).F.slot = c) :
+    (eraseFrame (Goldilocks.Node.frame nd)).F ∈ (eraseFrame (Goldilocks.Node.frame nd)).viableTree
+      (eraseFrame (Goldilocks.Node.frame nd)).tree := by
+  obtain ⟨hr, -, -, -⟩ := AC.nodeChain_iff.mp hn
+  obtain ⟨hT, -⟩ := AC.lockSlot_iff.mp h
+  change nd.fg.F.slot = c at hFs
+  rcases store_F_genesis_or_lt hr with hg | ⟨W, hW, hlt⟩
+  swap
+  · have := hT W hW
+    omega
+  obtain ⟨-, -, -, -, -, ⟨W, hW, hWh⟩, -⟩ := Store.cache_invariants _ _ _ nd.fg hr
+  have hFW : nd.fg.Anc nd.fg.F W := by
+    rw [hg]; exact (Store.accepted_tree _ _ _ nd.fg hr).2.2.2 W hW
+  have hv : nd.fg.IsViable W := Store.isViable_of_hmax_le hWh.symm.le
+  exact ⟨AC.erase_F_mem hr, .refl, eraseBlock W, ⟨W, ⟨hW, hFW⟩, rfl⟩,
+    ⟨W, ⟨hW, hFW, hv⟩, rfl⟩, anc_erase (Φ := nd.fg.toFrame) (Goldilocks.Anc.restrict .refl hFW)⟩
+
+/-- A walk tip is its start beacon or a beacon whose PENDING node is in the domain. -/
+private theorem headWalk_tip_reached {n : Nat} (Φ : Frame n) (a : Node) (s : Nat)
+    (heads votes : Declaration n Node) (ptc : Beacon n → PtcCount n) (dom : Node → Prop)
+    (signed : Envelope n → Prop) (fuel : Nat) (B : Beacon n) (initial : Status)
+    (hB : B ∈ Φ.tree) :
+    let H := headWalk Φ a s heads ptc votes dom signed id fuel B initial
+    ∃ C ∈ Φ.tree, C.root = H.root ∧ (C = B ∨ dom ⟨C.root, .pending⟩) := by
+  classical
+  induction fuel generalizing B initial with
+  | zero =>
+      rw [headWalk]
+      exact ⟨B, hB, rfl, Or.inl rfl⟩
+  | succ k ih =>
+      rw [headWalk]
+      dsimp only
+      generalize (if initial = .pending then
+        chooseStatus Φ a s B heads (ptc B) dom signed id votes else initial) = st
+      split
+      · rename_i h
+        obtain ⟨C, hC, hr, hs⟩ := ih h.choose .pending h.choose_spec.1.1
+        refine ⟨C, hC, hr, Or.inr ?_⟩
+        rcases hs with rfl | hs
+        · exact h.choose_spec.1.2.1
+        · exact hs
+      · exact ⟨B, hB, rfl, Or.inl rfl⟩
+
+/-- The proposer walk's tip is its start beacon or reached through its domain, which is the
+unrestricted AC domain. -/
+private theorem proposer_walk_tip_reached (A : State sp.n) (Φ : Frame sp.n) (t : Time)
+    (hF : Φ.F ∈ Φ.tree) {q : Tally sp.n}
+    (hq : (AC.walk sp A Φ t true).1.tallies = q :: A.tallies) {a : Node} {dom : Node → Prop}
+    (hd : q.walkDomain = some (a, dom)) :
+    (∃ C ∈ Φ.tree, C.root = (AC.walk sp A Φ t true).2.1.root ∧
+      (C = AC.beacon sp Φ a ∨ dom ⟨C.root, .pending⟩)) ∧
+      ∀ x, dom x ↔ AC.domain sp A Φ Φ.tree x := by
+  classical
+  have key : ∃ a' dom', q.walkDomain = some (a', dom') ∧
+      (∀ x, dom' x ↔ AC.domain sp A Φ Φ.tree x) ∧
+      (AC.walk sp A Φ t true).2.1 = headWalk Φ a' (sp.slot t) (AC.views sp A Φ t true)
+        (AC.splitCount sp A Φ (sp.slot t) true) (AC.views sp A Φ t true) dom' A.holds id
+        Φ.tree.ncard (AC.beacon sp Φ a') a'.status := by
+    have he := (List.cons.inj hq).1
+    subst he
+    refine ⟨_, _, rfl, fun x => ?_, rfl⟩
+    simp
+  obtain ⟨a', dom', hd', hdom, hw⟩ := key
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hd'.symm.trans hd))
+  have hStart : AC.beacon sp Φ a' ∈ Φ.tree := by
+    unfold AC.beacon
+    split
+    · rename_i h
+      exact h.choose_spec.1
+    · exact hF
+  refine ⟨?_, hdom⟩
+  rw [hw]
+  exact headWalk_tip_reached Φ a' _ _ _ _ _ _ _ _ _ hStart
+
+/-- The start beacon of an anchor is the finalized tip or in the viable tree. -/
+private theorem anchor_beacon_viable (U : State sp.n) (Φ : Frame sp.n) (t : Time)
+    (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree) :
+    AC.beacon sp Φ (AC.anchor sp U Φ t) = Φ.F ∨
+      AC.beacon sp Φ (AC.anchor sp U Φ t) ∈ Φ.viableTree Φ.tree := by
+  rcases AC.anchor_cases (sp := sp) (A := U) (Φ := Φ) (t := t) with he | ⟨l, hl, he⟩
+  · rw [he]
+    exact Or.inl (beacon_of_root sp hroot hF rfl)
+  · obtain ⟨_, _, _, _, _, _, _, ⟨B₀, hB₀, hr, -⟩, -⟩ := AC.mem_live hl
+    rw [← he, beacon_of_root sp hroot hB₀.1 hr]
+    exact Or.inr hB₀
+
+end Frame
 
 section Run
 
@@ -204,8 +387,7 @@ set_option backward.isDefEq.respectTransparency false in
 /-- **The immediate parent split at an A1.1 cast.** At the deadline cast of a voter agreeing
 with the honest proposer on the HEAD scores and on both status children of the proposal's
 parent `B`, with PTC pool synchrony at `B`'s slot and no other proposal of the slot in its frame,
-the voter's status choice at `B` is the status the proposal binds. The proposer's EMPTY child of
-`B` is in its domain. -/
+the voter's status choice at `B` is the status the proposal binds. -/
 theorem proposed_parent_split_eq (hv : (epbsSystem ep V).Valid r) {s i j : Nat}
     {C : Beacon (Fintype.card V)} {y : V} (hCs : C.slot = s + 1) (hC : Proposed ep r i C)
     {qp qy : Tally (Fintype.card V)}
@@ -226,11 +408,10 @@ theorem proposed_parent_split_eq (hv : (epbsSystem ep V).Valid r) {s i j : Nat}
     ScoreViewAgree C.acPayload.heads qy.heads →
     ∀ B ∈ qp.frame.tree, B.slot = s →
     (dp ⟨B.root, .full⟩ ↔ dy ⟨B.root, .full⟩) → (dp ⟨B.root, .empty⟩ ↔ dy ⟨B.root, .empty⟩) →
-    dp ⟨B.root, .empty⟩ →
     ∀ status, ChildBinds B C status →
     chooseStatus qy.frame ay (s+1) B qy.heads
       (AC.splitCount sp Y qy.frame (s+1) false B) dy Y.holds id = status := by
-  intro t sp P hY hProp hFrozen hLive hHon hhead B hB hBs hFull hEmpty hEd status hbind
+  intro t sp P hY hProp hFrozen hLive hHon hhead B hB hBs hFull hEmpty status hbind
   have hUnique := slot_succ_tree_unique r hv hCs hC hyq hh hHon
   have hpos : 0 < C.slot := by omega
   obtain ⟨hw, hfr, htm, hno, hpar, hpay⟩ := proposed_read_walk r hCs hC hpq hpk
@@ -252,7 +433,7 @@ theorem proposed_parent_split_eq (hv : (epbsSystem ep V).Valid r) {s i j : Nat}
   -- The proposer's walk tip is `B` with the status chosen there.
   have hw' : (AC.walk sp P qp.frame qp.time true).1.tallies = qp :: P.tallies := by
     rw [hfr, htm]; exact hw
-  obtain ⟨B', hB', hhd, -, hcase⟩ :=
+  obtain ⟨B', hB', hhd, hBr', hcase⟩ :=
     proposer_walk_tip_status sp P qp.frame qp.time hpr hF hw' hpd
   -- The tip beacon is the proposal's parent `B`.
   have hBB : B' = B := by
@@ -269,6 +450,28 @@ theorem proposed_parent_split_eq (hv : (epbsSystem ep V).Valid r) {s i j : Nat}
     have hd := congrArg Tally.walkDomain (List.cons.inj hw'').1
     rw [hpd] at hd
     exact (congrArg Prod.fst (Option.some.inj hd)).symm
+  -- The proposer's EMPTY child of `B` is in its domain: `B` is a viable head of the top slot.
+  have hEd : dp ⟨B'.root, .empty⟩ := by
+    obtain ⟨⟨C₀, hC₀, hC₀r, hC₀s⟩, hdom⟩ := proposer_walk_tip_reached P qp.frame qp.time hF hw' hpd
+    have hCB : C₀ = B' := hpr hC₀ hB' (hC₀r.trans hBr')
+    subst hCB
+    have hvt : C₀ ∈ qp.frame.viableTree qp.frame.tree := by
+      rcases hC₀s with he | hd
+      · rw [hap] at he
+        rcases anchor_beacon_viable (sp := sp) _ qp.frame qp.time hpr hF with h | h
+        · rw [← he] at h
+          rw [h, hfr]
+          rw [h, hfr] at hBs
+          exact top_F_viable hNC hLS hBs
+        · rw [← he] at h
+          exact h
+      · obtain ⟨B₀, hB₀, hr, -⟩ := (hdom _).mp hd
+        rw [← hpr hB₀.1 hC₀ hr]
+        exact hB₀
+    have hvh : C₀ ∈ qp.frame.viableHeads := by
+      rw [hfr] at hvt ⊢
+      exact top_viable_head hNC hLS hvt hBs
+    exact (hdom _).mpr ⟨C₀, hvt, rfl, Or.inr ⟨nofun, Or.inl hvh⟩⟩
   -- A refined anchor at `B` is impossible: refined lock targets name blocks below slot `s`.
   have hst : chooseStatus qp.frame ap (s+1) B' qp.heads
       (AC.splitCount sp P qp.frame (s+1) true B') dp P.holds id = (AC.walk sp P qp.frame qp.time
