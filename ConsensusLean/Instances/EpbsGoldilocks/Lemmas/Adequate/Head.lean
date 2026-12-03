@@ -218,15 +218,17 @@ theorem headView_held_source (A : State n) (Φ : Frame n) (s : Nat)
   obtain ⟨⟨b,t⟩, ⟨hb,_⟩, rfl⟩ := ha
   exact ⟨t,hb⟩
 
-/-- In a voter walk, new held entries can only come from the screened declarations. -/
+/-- In a voter walk, a non-frozen entry comes from a declaration and must be
+backed by an exact ballot or an equivocation pair in the reader's pool. -/
 theorem views_held_source (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (proposer : Bool) {a : HeadVote sp.n}
     (ha : a ∈ (AC.views sp A Φ t proposer).1.held) :
-    (∃ u, (a,u) ∈ A.heads) ∨ ∃ root, a ∈ (A.declarations root).1.held := by
+    (∃ u, (a,u) ∈ A.heads) ∨ (∃ root, a ∈ (A.declarations root).1.held) ∧ A.heads.counts a := by
   classical
   have hr (s : Nat) (cut : Goldilocks.AC.ETime) :
       ∀ a ∈ (A.headView Φ s cut).held,
-        (∃ u, (a,u) ∈ A.heads) ∨ ∃ root, a ∈ (A.declarations root).1.held :=
+        (∃ u, (a,u) ∈ A.heads) ∨
+          (∃ root, a ∈ (A.declarations root).1.held) ∧ A.heads.counts a :=
     fun _ h => Or.inl (headView_held_source A Φ s cut h)
   unfold AC.views at ha
   dsimp only at ha
@@ -237,18 +239,20 @@ theorem views_held_source (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : F
     · revert ha
       unfold Declaration.merge
       apply List.foldlRecOn (motive := fun d : Declaration sp.n Node =>
-        a ∈ d.held → (∃ u, (a,u) ∈ A.heads) ∨ ∃ root, a ∈ (A.declarations root).1.held)
+        a ∈ d.held → (∃ u, (a,u) ∈ A.heads) ∨
+          (∃ root, a ∈ (A.declarations root).1.held) ∧ A.heads.counts a)
       · exact hr _ _ a
       · intro d hd e he ha
         simp only [Finset.mem_union, Finset.mem_filter] at ha
         rcases ha with ha | ha
         · exact hd ha
         · obtain ⟨B, _, rfl⟩ := List.mem_map.mp he
-          exact Or.inr ⟨B.root, ha.1⟩
+          exact Or.inr ⟨⟨B.root, ha.1⟩, ha.2.2⟩
     · exact hr _ _ a ha
 
-/-- Certificates for the inputs to tallying; carried votes enter through the
-screened declarations even when the recipient never recorded their standalone messages. -/
+/-- Provenance in the canonical injected run. A counted declaration can have only
+pair backing at the reader. Its exact ballot is certified at the stock proposer,
+not by admission or by either witness of a reader's equivocation pair. -/
 def HeadInputs (ok : HeadVote n → Prop) (A : State n) : Prop :=
   (∀ a u, (a,u) ∈ A.heads → ok a) ∧
     (∀ root a, a ∈ (A.declarations root).1.held → ok a) ∧
@@ -263,9 +267,12 @@ theorem HeadInputs.headView {ok : HeadVote n → Prop} {A : State n} (h : HeadIn
 theorem HeadInputs.views {sp : Goldilocks.AC.ACParams} {ok : HeadVote sp.n → Prop}
     {A : State sp.n} (h : HeadInputs ok A) {Φ : Frame sp.n} {t : Time} {proposer : Bool}
     {a : HeadVote sp.n} (ha : a ∈ (AC.views sp A Φ t proposer).1.held) : ok a := by
-  rcases views_held_source sp A Φ t proposer ha with ⟨u, hu⟩ | ⟨root, hr⟩
+  rcases views_held_source sp A Φ t proposer ha with ⟨u, hu⟩ | ⟨⟨root, hr⟩, hc⟩
   · exact h.1 a u hu
-  · exact h.2.1 root a hr
+  · rcases hc with he | _
+    · obtain ⟨⟨b, u⟩, hu, rfl⟩ := List.mem_map.mp he
+      exact h.1 b u hu
+    · exact h.2.1 root a hr
 
 private theorem HeadInputs.withTallies {ok : HeadVote n → Prop} {A U : State n}
     (h : HeadInputs ok A) (hh : U.heads = A.heads) (hd : U.declarations = A.declarations)
@@ -446,24 +453,33 @@ open Wire Model
 
 variable {ep : EpbsParams} {p : Public}
 
+/-- Certify the names on stock proposals at production, before they can be read
+by anyone else. Carried parts are irrelevant to these names. -/
+private def HeadMessage (ok : HeadVote p.n → Prop) : Model.Msg (Item p.n) (Body p.n) → Prop
+  | .data (.ac (.head a)) => ok a
+  | .item i => ∀ a ∈ i.header.heads.held, ok a
+  | _ => True
+
 private def HeadQueue (ok : HeadVote p.n → Prop) (L : Local ep p) : Prop :=
-  ∀ a cs, (.data (.ac (.head a)), cs) ∈ L.outbox → ok a
+  ∀ m cs, (m, cs) ∈ L.outbox → HeadMessage (p := p) ok m
 
 private theorem headQueue_transition {ok : HeadVote p.n → Prop} {L : Local ep p}
     (h : HeadQueue ok L)
     (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L))))
     (new : ∀ l, .ac l ∈ r.2 → ∀ e ∈ l.emits, ∀ a : HeadVote p.n, e.msg = .head a → ok a) :
     HeadQueue ok (transition L r) := by
-  intro a cs ha
-  rcases List.mem_append.mp ha with ha | ha
-  · exact h a cs ha
-  · obtain ⟨cut, hcut, hc⟩ := List.mem_flatMap.mp ha
+  intro m cs hm
+  rcases List.mem_append.mp hm with hm | hm
+  · exact h m cs hm
+  · obtain ⟨cut, hcut, hc⟩ := List.mem_flatMap.mp hm
     cases cut with
     | fg _ => cases hc
     | ac l =>
       obtain ⟨e, he, heq⟩ := List.mem_map.mp hc
-      have hm : e.msg = .head a := by injection heq with hm; injection hm with hm; injection hm
-      exact new l hcut e he a hm
+      rw [← congrArg Prod.fst heq]
+      cases hemsg : e.msg with
+      | head a => exact new l hcut e he a hemsg
+      | ptc _ | envelope _ | bid _ | observation _ => trivial
 
 private def HeadState (ok : Envelope p.n → Prop) (L : Local ep p) : Prop :=
   HeadInputs (FullVote ok) L.node.ac ∧ HeadQueue (FullVote ok) L
@@ -563,8 +579,8 @@ private theorem headState_tick (L : Local ep p) (t : Time)
   exact hnew a ⟨e, head_tick_source sp A Φ t L.key e he hm, hm⟩
 
 private def HeadObject (ok : Envelope p.n → Prop) (o : Object p.n) : Prop :=
-  (∀ a, o.msg = .data (.ac (.head a)) → FullVote ok a) ∧
-  (∀ P, o.msg = .data (.ac (.envelope P)) → ok P)
+  HeadMessage (p := p) (FullVote ok) o.msg ∧
+  ∀ P, o.msg = .data (.ac (.envelope P)) → ok P
 
 private theorem headState_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat))
     {ok : Envelope p.n → Prop} (h : HeadState ok L)
@@ -584,7 +600,7 @@ private theorem headState_ingest (L : Local ep p) (o : Object p.n) (ds : List (I
   · rename_i m hm
     split
     · exact headState_message _ m h henv
-        (fun a ha => hr.1 a (hm.trans (congrArg (fun m => Msg.data (Body.ac m)) ha)))
+        (fun a ha => (hm.trans (congrArg (fun m => Msg.data (Body.ac m)) ha)) ▸ hr.1)
         (fun P ha => hr.2 P (hm.trans (congrArg (fun m => Msg.data (Body.ac m)) ha)))
     · exact h
   · split
@@ -597,12 +613,13 @@ private theorem headState_ingest (L : Local ep p) (o : Object p.n) (ds : List (I
     split
     · rename_i k s dg hak hd
       split
-      · let screened {α : Type} (msg : Ballot p.n α → Message p.n) (d : Declaration p.n α) :=
-          let held := d.held.filter fun v => v.slot+1 = s ∧ backed o.parts (msg v)
+      · let screened {α : Type} (keep : Ballot p.n α → Prop) (d : Declaration p.n α) :=
+          let held := d.held.filter fun v => v.slot+1 = s ∧ keep v
           (⟨held,d.support ∩ held⟩ : Declaration p.n α)
         let B := i.beacon ep.genesisRoot dg k
         let decl := Function.update L.node.ac.declarations B.root
-          (screened .head i.header.heads, screened .ptc i.header.payloads)
+          (screened (fun _ => True) i.header.heads,
+            screened (fun v => backed o.parts (.ptc v)) i.header.payloads)
         let U : Local ep p := {L with
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay,
@@ -613,12 +630,11 @@ private theorem headState_ingest (L : Local ep p) (o : Object p.n) (ds : List (I
           change a ∈ (decl root).1.held at ha
           by_cases he : root = B.root
           · subst root
-            have hf : a ∈ i.header.heads.held.filter
-                (fun v => v.slot+1 = s ∧ backed o.parts (.head v)) := by
+            have hf : a ∈ i.header.heads.held.filter (fun v => v.slot+1 = s ∧ True) := by
               rw [show decl B.root = _ from Function.update_self ..] at ha
               exact ha
-            obtain ⟨x, hx, hm, _⟩ := (Finset.mem_filter.mp hf).2.2
-            exact (ho x hx).1 a hm
+            exact (show HeadMessage (p := p) (FullVote ok) (.item i) from hi ▸ hr.1)
+              a (Finset.mem_filter.mp hf).1
           · rw [show decl root = L.node.ac.declarations root from Function.update_of_ne he ..] at ha
             exact h.1.2.1 root a ha
         let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
@@ -657,10 +673,11 @@ private theorem HeadTrace.release {L : Local ep p} {ok : Envelope p.n → Prop}
   split
   · exact h
   · refine ⟨⟨h.1.1, ?_⟩, h.2⟩
-    intro a cs ha
-    rcases List.mem_append.mp ha with ha | ha
-    · exact h.1.2 a cs ha
-    · cases List.mem_singleton.mp ha
+    intro m cs hm
+    rcases List.mem_append.mp hm with hm | hm
+    · exact h.1.2 m cs hm
+    · rw [← congrArg Prod.fst (List.mem_singleton.mp hm)]
+      trivial
 
 private theorem HeadTrace.retry {L : Local ep p} {ok : Envelope p.n → Prop}
     (h : HeadTrace ok L) (k : Nat) : HeadTrace ok (Family.retry k L) := by
@@ -738,11 +755,11 @@ private theorem HeadTrace.act {L : Local ep p} {ok : Envelope p.n → Prop}
     exact ⟨⟨ht.1, fun P ⟨u, hu⟩ => h.2.1 P ⟨u, he ▸ hu⟩, h.2.2⟩,
       ht.2⟩
   | propose s =>
+    let sp := params L
+    let A := eraseState L.node.ac
+    let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+    have hu : HeadInputs (FullVote ok) A := h.1.1.keep rfl rfl rfl
     have hs : HeadTrace ok {L with node := (Goldilocks.Node.acProposal L.node L.time).1} := by
-      let sp := params L
-      let A := eraseState L.node.ac
-      let Φ := eraseFrame (Goldilocks.Node.frame L.node)
-      have hu : HeadInputs (FullVote ok) A := h.1.1.keep rfl rfl rfl
       have he : (AC.proposal sp A Φ L.time).1.envelopes = L.node.ac.envelopes := by
         unfold AC.proposal
         dsimp only
@@ -752,14 +769,25 @@ private theorem HeadTrace.act {L : Local ep p} {ok : Envelope p.n → Prop}
     dsimp only
     split
     · exact ⟨hs, empty⟩
-    · refine ⟨hs, fun _ _ hm => ?_⟩
-      cases List.mem_singleton.mp hm
+    · rename_i d hdr heq
+      refine ⟨hs, fun m cs hm => ?_⟩
+      rw [← congrArg Prod.fst (List.mem_singleton.mp hm)]
+      intro a ha
+      apply hu.views (sp := sp) (Φ := Φ) (t := L.time) (proposer := true)
+      change (AC.proposal sp A Φ L.time).2 = some (d, hdr) at heq
+      unfold AC.proposal at heq
+      dsimp only at heq
+      split at heq
+      · cases heq
+      · cases heq
+        exact ha
   | offer s =>
     unfold Family.act
     dsimp only
     split
     · refine ⟨h, fun _ _ hm => ?_⟩
-      cases List.mem_singleton.mp hm
+      rw [← congrArg Prod.fst (List.mem_singleton.mp hm)]
+      trivial
     · exact ⟨h, empty⟩
   | attest =>
     unfold Family.act
@@ -771,7 +799,8 @@ private theorem HeadTrace.act {L : Local ep p} {ok : Envelope p.n → Prop}
     split
     · exact ⟨h, empty⟩
     · refine ⟨h, fun _ _ hm => ?_⟩
-      cases List.mem_singleton.mp hm
+      rw [← congrArg Prod.fst (List.mem_singleton.mp hm)]
+      trivial
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
 
@@ -846,14 +875,12 @@ private theorem headRunDuties (r : Run (epbsFamily ep) E) (v : V)
         let cs := r.signedCandidate v d (Family.act nd.st d).2
         have ha := h.act d
         exact headReleaseAll r v Q cs ok ha.1 hseen (fun o ho => by
-          constructor
-          · intro a hm
+          refine ⟨?_, ?_⟩
+          · change HeadMessage (p := pubOf E) (FullVote ok) o.msg
             have hc := releaseAll_subset (P := protoOf (epbsFamily ep) E)
               r.hash (r.ownKey v) Q cs o ho
             obtain ⟨msg, parts, hmem, _, _, rfl⟩ := r.mem_signedCandidate.mp hc
-            change msg = _ at hm
-            subst msg
-            exact ha.2 a parts hmem
+            exact ha.2 msg parts hmem
           · intro P hm
             apply henv o (List.mem_append_left _ ?_) P hm
             rw [r.dutyStep_eq]
@@ -886,7 +913,7 @@ private theorem headDutiesGossip (r : Run (epbsFamily ep) E) (v : V)
     split at hc
     · cases hc
     · cases List.mem_singleton.mp hc
-      exact ⟨(fun _ hm => nomatch hm), (fun _ hm => nomatch hm)⟩)
+      exact ⟨trivial, fun _ hm => nomatch hm⟩)
   exact ⟨hg.1, hg.2.1, fun o ho => (List.mem_append.mp ho).elim (hr.2.2 o) (hg.2.2 o)⟩
 
 set_option backward.isDefEq.respectTransparency false in
@@ -973,7 +1000,7 @@ private theorem injected_headTrace (base : Run (epbsFamily ep) E) (g T : Time) :
                   with he | ⟨z, hz, _⟩
                 · subst x
                   rw [observationObject_eq]
-                  exact ⟨(fun _ h => nomatch h), (fun _ h => nomatch h)⟩
+                  exact ⟨trivial, fun _ h => nomatch h⟩
                 · rw [observationObject_eq] at hz
                   exact (List.not_mem_nil hz).elim
             let nd := r.stateBefore i v

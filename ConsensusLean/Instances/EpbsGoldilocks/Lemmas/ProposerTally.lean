@@ -344,14 +344,7 @@ private theorem samples_ingest (L : Family.Local ep p) (o : Wire.Object p.n)
     split
     next k slot digest hk hd =>
       split
-      · have go (U : Family.Local ep p) (hU : SamplesAtTime L U)
-            (b : Prop) [Decidable b] (certs : List (Nat × PaymentEvidence p.n))
-            (reservations : List (Bid p.n × Nat)) :
-            SamplesAtTime L (if b then {U with certificates := certs, reservations} else U) := by
-          split <;> exact hU
-        apply go
-        refine .of_eq ?_ rfl
-        rw [← samples_onBlock]
+      · split <;> refine .of_eq ?_ rfl <;> rw [← samples_onBlock]
       · exact .of_eq rfl rfl
     next => exact .of_eq rfl rfl
 
@@ -618,13 +611,7 @@ private theorem NoProposerAppend.ingest (L : Family.Local ep p) (o : Wire.Object
     split
     next k slot digest hk hd =>
       split
-      · have go (U : Family.Local ep p) (hU : NoProposerAppend L U)
-            (b : Prop) [Decidable b] (certs : List (Nat × PaymentEvidence p.n))
-            (reservations : List (Bid p.n × Nat)) :
-            NoProposerAppend L (if b then {U with certificates := certs, reservations} else U) := by
-          split <;> exact hU
-        apply go
-        exact NoProposerAppend.onBlock _ _
+      · split <;> exact NoProposerAppend.onBlock _ _
       · exact .of_eq rfl
     next => exact .of_eq rfl
 
@@ -729,14 +716,7 @@ private theorem noItems_ingest {L : Family.Local ep p} (h : NoItems L) (o : Wire
     split
     next k slot digest hk hd =>
       split
-      · have go (U : Family.Local ep p) (hU : NoItems U)
-            (b : Prop) [Decidable b] (certs : List (Nat × PaymentEvidence p.n))
-            (reservations : List (Bid p.n × Nat)) :
-            NoItems (if b then {U with certificates := certs, reservations} else U) := by
-          split <;> exact hU
-        apply go
-        apply noItems_transition
-        exact h
+      · split <;> exact noItems_transition _ h
       · exact h
     next => exact h
 

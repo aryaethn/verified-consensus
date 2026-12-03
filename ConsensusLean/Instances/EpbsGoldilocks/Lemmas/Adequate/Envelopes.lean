@@ -138,16 +138,9 @@ theorem receipts_ingest (L : Local ep p) (o : Wire.Object p.n)
     split
     next k slot digest hk hd =>
       split
-      · have go (U : Local ep p) (hU : Receipts L U) (b : Prop) [Decidable b]
-            (certs : List (Nat × PaymentEvidence p.n)) (reservations : List (Bid p.n × Nat)) :
-            Receipts L (if b then {U with certificates := certs, reservations} else U) := by
-          split <;> exact hU
-        apply go
-        refine .of_eq ?_ rfl
-        generalize hT : ({ L with seen := _ , relay := _, node := _ } : Local ep p) = T
-        have h := onBlock_envelopes T (i.beacon ep.genesisRoot digest k)
-        rw [← hT] at h ⊢
-        exact h
+      · generalize hW : transition _ (Goldilocks.Node.onBlock _ _ _
+            (i.beacon ep.genesisRoot digest k)) = W
+        split <;> subst W <;> refine .of_eq ?_ rfl <;> exact onBlock_envelopes _ _
       · exact .of_eq rfl rfl
     next => exact .of_eq rfl rfl
 
