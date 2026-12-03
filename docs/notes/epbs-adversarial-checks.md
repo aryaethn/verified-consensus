@@ -1,0 +1,480 @@
+# ePBS Goldilocks: adversarial checks of frozen rows and premises
+
+Four checks of whether a frozen ePBS statement or premise can fail on a valid run, each with a stock
+Goldilocks comparison. Fixtures are scratch files under `scratch/adv2/` (not imported, not part of the
+build); check one with `lake lean scratch/adv2/<File>.lean`. Each section says what is kernel-checked
+and what is argued.
+
+| Section | Verdict | Fixtures |
+| --- | --- | --- |
+| 1. `Correct.Persists` across FG cache changes | No counterexample; exclusion argument E1–E5 | `PersistsFGViability.lean` |
+| 2. G3 sampling | Gap: a run meets every premise and fails `paymentCount n ≤ eventualKeys`; a seat sampling premise excludes it | `G3Sampling.lean` |
+| 3. Sleepy `Extension` at stored-clock boundaries | No refutation; three-case resolution lemma | `SleepyExtension.lean`, `ExtensionViability.lean` |
+| 4. `NetService.block` for FULL-binding children | Holds under Healthy and `Admissible` | `BlockRowSample.lean` |
+
+## 1. FG viability across cache changes in an outage run (`Correct.Persists`)
+
+Check: `lake lean scratch/adv2/PersistsFGViability.lean` (passes with no warnings; a perturbed
+`decide` expectation fails, so the fixtures are evaluated).
+
+### Verdict
+
+No counterexample to `Correct.Persists`. The FG withholding mechanism (`G4aRejection/FGWithhold`,
+`WithholdPrefix`) cannot move `a`'s line out of the viable tree inside an `OutagePolicy` run.
+To do so it needs honest FG rows naming an entry that is refined-incompatible with
+`a = confirmedRead r x T`. Such rows need an honest FG source (a live fast-lock ancestor, via
+`toFG`) that is refined-incompatible with `a`. The persists premises exclude that source, by the
+same lock argument the outage proof must make anyway. No FG-height premise is needed for
+`persists`.
+
+**Why G1/G3 differ.** G1/G3 read a block B proposed after GST under Healthy. Honest rows signed
+before GST, from asynchronous views, can name a sibling of B's line. Nothing confirmed earlier
+constrains them, so `FGDrained` is needed. For `persists`, `a` is confirmed at T under
+`SyncUntil b₀`, which is synchronous from time 0. Every honest fast lock before b₀ is then
+comparable with `a` by event safety, and the outage counts keep that true through the outage.
+
+### The mechanism, run in the persists geometry (`PersistsFGViability.lean`)
+
+n = 4, q = 3, δt = 6, validator 3 faulty (2f < n, as θ = 1/2 η-sleepy gives). A enters height 2.
+B is `a`'s block. Honest 0 and 1 sign the height-2 target A, which is on `a`'s line. Faulty 3
+withholds its own A row.
+
+| Theorem | What it shows |
+| --- | --- |
+| `d_justifies_online_entry`, `dEmpty_justifies_online_entry` | The withheld share completes the quorum on a faulty block D off the line: a sibling of B, or an EMPTY child of B. `hmax` becomes 3, but the justified entry is A, which is on the line. |
+| `b_viable_after_d` | In that store, B (height 2) stays viable through `Anc J B`. |
+| `d_rejects_online_rows` | D's chain refuses rows that name an on-line entry. |
+| `d_faulty_only`, `d_one_honest`, `d_two_honest` | D's chain rises only with two honest rows that name D. |
+| `d_timeout_faulty_only` | The timeout arm behaves the same. |
+| `createAtt_names_source_entry` | Every honest row, target or timeout, names its source's entry `(σe.h, σe.Th)`. A timeout cannot be pointed at a foreign entry. |
+| `quorum_has_honest` | If q ≤ \|Q\| and 2\|F\| < n, then Q has a signer outside F. |
+| `line_keeps_viable` | Store geometry, below. |
+
+`line_keeps_viable` defines `Full X` as "X is on the FULL side strictly above B", closed upward,
+and `Good X` as `Anc X B ∨ Full X`. It assumes that heights are monotone along `Anc`, that
+`hj < hmax`, and that `J ∈ tree` with `σ(J).h = hj` and `Good J`. It also assumes that either
+`hmax ≤ σ(B).h`, or some `hmax` carrier W has a good floor entry E with `E ⪯ W` and
+`σ(E).h + 1 = hmax`. Then `IsViable B` holds, or some `Full X` in the tree is viable.
+
+### Lemmas for the outage proof (in proof order)
+
+- **E1. Refined source invariant.** Take every attest call by a node honest at it, in a run with
+  the `OutageReadPoint.protection` premises. Its `toFG` source x is the deepest domain ancestor
+  of a live fast-lock target with `slot ≤ l.slot + 2`. Claim: x is `CompatibleNodes`-comparable
+  with `a`. Only **fast** locks matter. Slow locks at polluted labels may be incompatible, but
+  `toFG` filters on `l.fast`. `live` only retreats to an ancestor, which keeps comparability.
+  Fast locks come from `optimistic` (target = the `optimisticSelect` result) and from `regular`'s
+  `f` (target ⪯ the `getConfirmation` result, with ≥ c/2 support).
+  - **E1a: locks formed at cuts ≤ endCut b₀.** Each fast-lock target is a `ConfirmedEvent` or an
+    ancestor of one. Prefix-local `EventSafety` (a `PrefixAgreement` invariant)
+    makes it comparable with every event. `OutputProvenance` gives `a ⪯` an event or
+    `a ⪯ F`. Then `RunExtends.total` on the ancestors of one node closes the case.
+  - **E1b: labels j₀ ≤ m < r (polluted).** An incompatible target y has no supporting vote from
+    pre-b₀ voters of slots in (σ, j₀+k] or from holders, since all of those extend `a`. So its
+    support is at most `|K∩(faulty ∪ W)|`, which is < c/2 by `cover_sizes`. That is below both
+    the c/2 and the 3c/4 thresholds. Regular gates at labels ≤ j₀ evaluated after b₀ count only
+    early support before `ts j₀ + 2Δ ≤ b₀`.
+  - **E1c: labels ≥ r.** Restored honest votes extend `a` (`restored_head_extends`), so
+    incompatible support is at most the faulty count, which is < c/2 by the committee bound.
+- **E2. Rows name compatible entries.** By `createAtt_names_source_entry`, an honest row names
+  an entry E ⪯ beacon(x). With E1: if x ⪯ a, then `Anc E B`. If x ⪰ a, then E ⪯ B or E is on
+  the FULL side strictly above B (it lies between B and beacon(x) on a chain whose B-child binds
+  FULL). So `Good E`.
+- **E3. Quorums carry an honest row.** Every justified entry (`J`) and every floor entry passed
+  by justification or timeout has ≥ q rows from distinct signers that name it (`validAtt`).
+  With 2f_t < n at the read time t (EtaSleepyOn with θ = 1/2), `quorum_has_honest` gives a row
+  signed by a validator honest at t. Unforgeability then gives an honest attest call (F2/A).
+  The same holds for a validator compromised after signing, since E1 is about the call.
+- **E4. Geometry.** Apply `line_keeps_viable`. The store invariants it needs are monotone
+  heights, `σ(J).h = hj`, `hj < hmax`, and that the `hmax` carrier and its floor entry are in
+  the tree. Goldilocks has these as `Store.cache_invariants` and `Healing.hj_lt_hmax`.
+- **E5. Back to the refined domain.**
+  - If B is a viable head, `⟨B,FULL⟩ ∈ domain` still needs `ReadyPayload`. That is the FULL
+    witness obligation of the outage proof; it is AC, not FG.
+  - If a `Full X` is viable, B's child on X's chain binds FULL and lies in the viable tree.
+  - F: the store sets F only to some X with `Anc X J`. So `Good F` (the ancestors of J form a
+    chain). Either F ⪯ B, or F is on the FULL side, which gives root cover
+    `RunExtends a ⟨F.root,.pending⟩`.
+
+### What would break it
+
+- An honest attest call whose source is refined-incompatible with `a`. That is a failure of E1:
+  a fast lock formed against the counts, or an event-safety failure before b₀. That would be a
+  finding against `sleepySafe`/the sleepy invariant or the outage counts, not a missing FG premise.
+- 2f ≥ n at a read. This is excluded by θ = 1/2.
+
+### Stock comparison (Goldilocks)
+
+ePBS mirrors stock here; nothing differs.
+- **Sources.** Stock FG sources are blocks of the viable tree under a live fast lock with
+  `slot t ≤ l.slot + 2` (`ConsensusLean/Instances/Goldilocks/Spec/AC/Actions.lean:113`).
+  ePBS's `toFG` uses the same fast-lock filter on refined nodes (`Spec/AC.lean:401`).
+- **Outage.** The stock outage proof makes the same argument. Its invariant carries
+  `sources` (`Lemmas/Growing/Outage/Defs.lean:284`), every source compatible with P.
+  `rows_sourced_by` (`Lemmas/Growing/Outage/Sources.lean:66`) and `above_of_hi_height_at`
+  (`Lemmas/Growing/Outage/S5Geometry.lean:46`) turn that into FG height geometry.
+- **E1–E4 are the refined-node mirror of those three.** The ePBS-only part is E5's FULL-witness
+  step: payload separation, so FULL needs an envelope and a sample.
+
+## 2. The G3 sampling gap (`HonestProposerPaid`)
+
+Fixtures: `scratch/adv2/G3Sampling.lean`.
+Check: `lake lean scratch/adv2/G3Sampling.lean` (no errors or warnings).
+
+### Verdict
+
+The gap is real. There is a run that satisfies every premise of `HonestProposerPaid` and
+falsifies its first conclusion, `paymentCount n ≤ (eventualKeys ep r B).card`. Its decisive
+local steps are checked against the Spec functions. The run as a whole is argued; there is no
+kernel-decided `Valid` run like the Healthy kit's run HK (`ConsensusLeanWitness/EpbsGoldilocks/Healthy`; see "Not built"). The candidate seat premise excludes the run,
+and the step it excludes is checked.
+
+### The run
+
+- **Validators.** Two, `p` and `w`. Both are honest and awake throughout, the network is
+  synchronous, and nothing is faulty. Set `headSeats = ptcSeats = 1`, with `collateral w ≥ 1`.
+- **Selection** (`.sized 1`, admissible):
+  - `c1(1) = c1(2) = c1(3) = {w}`;
+  - `ptc(1) = {p}`;
+  - `proposer(1) = w`, `proposer(2) = proposer(3) = p`.
+- **Slot 1.**
+  - `w` proposes `P` (root 1), which binds genesis EMPTY. The builder is `p`, with digest 7.
+  - `p` releases `P`'s envelope, and it reaches `w`. `p` records its own sample (`recordOwn`).
+  - **No observation of `P` is ever delivered to `w`.** Observations are not `Networked` and
+    nobody releases them. Only `Admissible`/`ServiceR` would owe one, and G3 does not assume
+    `Admissible`.
+  - `w` casts the origin vote `⟨P, PENDING⟩`. `p` signs PTC YES.
+- **Slot 2.**
+  - `p` proposes `B` on `⟨P, FULL⟩`; the builder is `w`, with bid value 1.
+  - At `w`, `B` is a missing dependency, so it stays pending forever. `w`'s status step at `P`
+    is EMPTY, and its vote is `⟨P, EMPTY⟩`, root 1 ≠ `B`.
+  - `p` is not a slot-2 seat (`mayHead` is false), so it casts no HEAD vote.
+- **Slot 3.**
+  - `p` (ready) takes EMPTY at `P`, because `w`'s EMPTY vote decides the older split, and
+    proposes `C` on `⟨P, EMPTY⟩`.
+  - `w` admits `C` (it binds EMPTY, so there is no dependency) and votes `⟨C, PENDING⟩`.
+  - `C` is regular-confirmed at `ts 3 + 2Δ ≤ t + 14Δ` by the ready reader `w`.
+- **Result.** No key of `c1(2) = {w}` ever signs a HEAD vote for `B`. So
+  `(eventualKeys B).card = 0 < 1 = paymentCount 1`. `releaseCount 1 ≤ heldHeads` fails too.
+
+### Premise by premise
+
+| Premise | Status |
+| --- | --- |
+| `Valid`, `¬Excuse` | Argued. Unsigned observations are delivered (as in HK) or not at all; `Valid` constrains only signed parts. |
+| `Proposed ep r i B` | Argued: `p`'s tick at `ts 2`. |
+| `ReadyRead p t` | Argued: `p` has been awake since 0. If the catch-up clamp at small t is a concern, shift every slot by a constant. |
+| `AlignedStart B.slot` | Argued. Healthy from gst ≤ t−Δ, all seats ready, and the signed `seen` sets agree. The pins agree: same frame `{G, P}`, the same fast lock `⟨P, PENDING⟩` from `w`'s origin vote at both nodes, and the same anchor. Observations are unsigned and are not pinned. |
+| `HeadFaultBound _ 5 (t+Δ)` | `5·0 < 1`, decided in `payment_fails`. |
+| Unique slot-2 wire proposal | Argued: honest `p` signs one proposal. |
+| `B.proposer ≠ builder`, `value ≤ collateral` | By choice: `p ≠ w`, and 1 ≤ `collateral w`. |
+| `HonestRead receiver cutoff`, `TimelyIngress` | Vacuous: no honest key releases a HEAD vote for `B` by `t + Δ`. Take receiver `w`. |
+| `Proposed j C`, slot 3 ≤ 2 + 2, `ReadyRead (C.proposer)` | Argued, and `older_empty_at_c` is checked. |
+| `C` confirmed by `t + 14Δ` at a ready reader | Argued: `w`'s walk at slot 3 is EMPTY at `P` (same step as `older_empty_at_c`), then `C` as a current-slot child; regular confirmation with one of one participant. |
+| Backing antecedent | Vacuous, for the same reason as `TimelyIngress`. |
+
+**Checked steps** (`G3Sampling.lean`):
+
+- **PTC counts.** `ptc_proposer_yes` and `ptc_seat_no` are the actual `ptcCount` values the
+  proposer reads (decided, n = 2). `directMajority_yes` and `not_directMajority_no` follow.
+- **FULL beats the EMPTY tie.**
+  - `proposer_full`: slot-1 votes are origin `⟨P, PENDING⟩`, so `e = f = 0`
+    (`score_full_origin`, `score_empty_origin`). `chooseStatus` returns FULL through
+    `directMajority`, whatever EMPTY's viability.
+  - Control, `proposer_empty_of_absent`: if the slot-1 PTC seat lacks the sample and signs NO,
+    the same proposer takes EMPTY. So the run needs the YES majority of slot `s−1`'s PTC to come
+    from sample holders who are not honest `c1(s)` seats. Here that is the proposer itself, which
+    is also `P`'s builder.
+- **The seat.**
+  - `seat_not_domain_full`: with no observation of root 1, `⟨P, FULL⟩` is in no walk domain.
+  - `seat_empty`: the status step is EMPTY under any PTC count.
+  - `seat_missing_dependency`: an item binding `P` FULL is deferred.
+- **No accidental signer.** `c1(2) = {w}` and `w` never holds `B`. The proposer is
+  not seated. With the proposer seated (n = 2), its own vote is one key and
+  `paymentCount 2 = 2` (`payment_fails`), so the conclusion still fails.
+- **`C` builds on EMPTY.** `older_empty_at_c`: `p` holds `B` and the sample, yet its slot-3 step at
+  `P` is EMPTY (`e = 1`, `f = 0`; `reach_Φ3` shows FULL reaches only `B`'s nodes).
+
+### Candidate premise
+
+"Every FULL ancestor on B's `refinedPath` is `ReadyPayload`, with its observation strictly
+before t+Δ, at each honest `c1(s)` seat at `endCut(t+Δ−1)`." Per seat and ancestor this is
+`SeatPremise A Q (t+Δ)`.
+
+- **It excludes the run.** `premise_fails_at_seat`: `w` has no observation of root 1.
+- **It closes the step the run exploits.**
+  - `premise_ready`: it gives `ReadyPayload Q A.holds A.sampled`, which is the input of both
+    `domain` and `missingDependency`.
+  - `premise_not_missing`: `B` is not deferred on its FULL parent.
+  - Its observation predicate is exactly `tryHead`'s `observed` at `deadline = ts s + Δ`, so the
+    timeout retreat does not stop before `⟨P, FULL⟩`.
+- **Still argued for sufficiency.**
+  - The seat's status step is FULL. With the unique proposal binding FULL (`fullBound`), the
+    voter counts PTC relative to the binding. StatusSplit's `voter_follows_full` gives the YES
+    majority under Healthy relay (Covers/Backs).
+  - The walk then takes `B` as a current-slot child.
+  - The remaining counts are part of the G3 proof.
+  - Bare `Admissible` would not suffice: `ServiceR` delivers by max(avail, w)+Δ, which can be
+    ≥ t+Δ, and `tryHead` needs an observation strictly before the deadline.
+
+### Not built
+
+- There is no kernel-decided run. HK's symbolic machine (`Machine.lean`) admits a block or
+  leaves the state unchanged; it does not model the `pending` list, so a deferred `B` would fail
+  `SimOk`.
+- A full run needs:
+  - a pending-aware `ingestN`/`retry` copy;
+  - a three-role selection (HK seats both keys everywhere);
+  - a schedule that withholds one observation.
+- Estimate: 1.5–3k lines on the HK kit.
+
+### Stock comparison (Goldilocks)
+
+The gap is ePBS-only. It comes from block/payload separation: envelopes and samples.
+- **Stock votes need no payload.** `tryVote` (`ConsensusLean/Instances/Goldilocks/Spec/AC/Actions.lean:53-70`)
+  walks `getHead` over the viable vote domain. Nothing is gated on a payload.
+- **Stock admission needs no payload.** `onBlock` (`Spec/Node/Handlers.lean:30-38`) admits any
+  block the FG store accepts. There is no `missingDependency` and no deferral.
+- **So a stock honest proposal on its own head reaches every honest seat by Healthy delivery.**
+  Stock G3 needs no sampling premise.
+- **In ePBS two things add the dependency:**
+  - `missingDependency` (`Spec/Family.lean:159`) defers a child that binds an unsampled FULL parent;
+  - `AC.domain` (`Spec/AC.lean:130`) keeps FULL out of the walk without a sample.
+  Samples are unsigned and never relayed (`Spec/Family.lean:279-290`).
+- **The candidate premise restores the stock situation.** It gives every seat what stock delivery
+  gives for free: the block the proposer built on.
+
+## 3. Sleepy `Extension` across stored-clock changes
+
+Fixtures: `scratch/adv2/SleepyExtension.lean`. Its first part is a copy of two local AC boundary
+fixtures, `stored_clock_cutoff` (clock 55 → 56) and `stored_clock_expiry` (clock 79 → 80), with
+their private leaf-frame lemmas; section `Adv2` adds the checks below. Check: `lake lean scratch/adv2/SleepyExtension.lean`, with no errors or
+warnings.
+
+### Verdict
+
+- **No refutation of frozen `SleepyLayer1.Extension`.** Neither boundary fixture is a ReadyCut
+  pair of a valid Sleepy run. Each needs the current split's resolved votes to go against the
+  record, and the Sleepy committee bound plus the vote invariant exclude that. This is checked as
+  controls and argued at run level.
+- **The exclusion has one obligation that is not yet discharged: resolution at the head switch.**
+  Every honest current-slot HEAD target passing the read must be in the ready reader's frame by
+  `ts s + 2Δ`.
+- **One run shape is not excluded by my argument and is not built:** a late old-slot faulty block
+  reached through an FG-non-viable parent (see "Residual"). It is a candidate, not a refutation.
+
+### Checked (Lean)
+
+- **`honest_current_keeps_full`.** Same state as `stored_clock_cutoff`, at clock 56. The only
+  change is the slot-3 seat's vote, which now extends the FULL record. The head and the tip stay
+  `⟨B, FULL⟩`.
+- **`honest_late_keeps_full`.** Same state as `stored_clock_expiry`, at clock 80, after the FULL
+  lock expires. The anchor falls back to PENDING, but with a FULL slot-4 vote the head and the tip
+  stay FULL.
+- **Both boundary fixtures run in a one-validator world.**
+  - Committee size is `min 1 headSeats = 1`. A nonempty committee needs ready > θ(ready +
+    faulty), so under Sleepy the only seat is honest and ready.
+  - The record `⟨B, FULL⟩` is an event (`record_origin`). The sleepy invariant's `V_s` says
+    every honest slot-s HEAD extends each event of a smaller label.
+  - So the seat's slot-3 (or slot-4) EMPTY vote that drives both flips cannot occur. The
+    controls show that the vote the protocol actually casts keeps the read.
+- **`headStamp_top_of_absent`.** A held vote whose target root is not in the reader's frame has
+  stamp `⊤`. It is a participant but never support.
+- **`unresolved_vote_drops`.** Take an older split whose parent is a viable head, and a view whose
+  only vote is held but unresolved. If EMPTY is viable, the split is EMPTY with no faulty vote at
+  all. This is the residual mechanism, at the step level.
+
+### Argued: why Extension holds at the two boundaries
+
+Take ready cuts i ≤ j, with x the read at i (record ⊓ head) and x above F.
+
+- **A live lock at or above x at j.** The walk starts above x's splits, so the head extends x.
+  This covers every cut until the covering locks expire. The regular tick at `ts s + 2Δ` can renew
+  them: fast with c/2 support, or slow from saved rows.
+- **No covering lock: the walk re-decides each split on the path to x.**
+  - Before `ts s + 2Δ`, the slot-(s−1) view is used; after it, the slot-s view.
+  - In either view, every ready seat of that slot voted by `ts + Δ` (`tryHead` deadline tick)
+    and is held by `ts + 2Δ − 1` (`PSync 0`, strictly before `a + Δ`).
+  - By `V_s`, honest votes extend x. Faulty seats are fewer than ready ones. Even counting
+    non-ready honest voters as participants, f > e and 2f > participants. So every split on the
+    path keeps x's status, *provided the honest votes are resolved* at the reader.
+- **Resolution needs the reader to hold each target block.** That means every FULL edge above x on
+  the target's path must be sampled at the reader by then.
+  - **Fresh edges** (child at s, parent at s−1) are PTC-gated. Ready PTC > faulty, so a FULL
+    choice needs an honest YES at `ts(s−1) + 2Δ`. That gives availability (`SampleSound`), and the
+    YES voter relays the envelope. ServiceR then gives the reader's sample by `ts s − 1`.
+  - **Older edges whose parent is a viable head** need an honest slot-(s−1) FULL majority. Those
+    voters sampled before `ts(s−1) + Δ`, so the reader samples by `ts(s−1) + 3Δ − 2 < ts s`.
+  - Viability passes from x's beacon to its descendants in the tree (heights are monotone and
+    `Anc J` is inherited), so every edge above a viable x is one of these two kinds.
+
+### Residual (not excluded, not built)
+
+- **Shape.** x = `⟨B, FULL⟩`, B in the viable tree. On the honest slot-s path above x there is a
+  FULL edge from an old block X whose parent is not an FG-viable head. X is a faulty proposal of an
+  old slot, released late, so the slot-(s−1) voters never split it.
+- **How the slot-s voters cross X.**
+  - They enter X because their beacon step takes any child when the parent is not a viable head.
+  - They choose FULL at X with `e = f = 0` (`¬parentViable`).
+  - They hold X's envelope and sample only shortly before `ts s + Δ`.
+  - They vote for a child D of `⟨X, FULL⟩`.
+- **At the reader.**
+  - The relayed envelope arrives by `ts s + 2Δ − 2`. The ServiceR sample deadline is up to
+    `ts s + 3Δ − 2`, which is later than `ts s + 2Δ` for Δ ≥ 3.
+  - So D is a missing dependency at `ts s + 2Δ`, and the honest votes are unresolved.
+  - With no covering lock (expired, and regulars cannot renew without early resolved support),
+    one faulty `⟨B, EMPTY⟩` vote, or none if B's parent is viable (`unresolved_vote_drops`), turns
+    B's split EMPTY. The read drops below x until the sample arrives.
+- **Unverified ingredients:**
+  - FG heights that make Y non-viable while x stays in the viable tree (`AnchoredFrames`);
+  - the late old-slot release being admitted;
+  - no lock renewal for k slots at a ready reader;
+  - the committee bound with one faulty seat.
+- **If it closes, the field is `SleepyLayer1.Extension`.** The narrowest repairs are protocol
+  rules, not premises:
+  1. count a held vote whose target is pending only on a sample as support of its resolved
+     ancestor;
+  2. or keep the previous-slot view at a split until the current votes resolve.
+  - A premise would have to be an extra ServiceR deadline, which is not on `Admissible`'s current
+    shape.
+
+### Update: the candidate does not close
+
+I set out to build the residual as a run. Ingredient 1, a non-viable parent above the read, turns
+out to be infeasible under the invariants that the sleepy invariant proves first from Extension's own premises:
+EventSafety, `V_s`, and fast-lock provenance. So the run cannot be built, and no repair is needed.
+
+- **Honest FG rows name entries at or below the top event.**
+  - An honest row names the entry of its source (`createAtt_names_source_entry`).
+  - The source is `beacon x`, where x is at or below a live fast-lock target.
+  - A fast-lock target is an optimistic result, which is an event, or regular's `f`, which is at
+    or below the regular result, also an event.
+  - Events are pairwise comparable (EventSafety), so they form a chain with a top T. Every
+    honest-named entry is at or below `beacon T`.
+- **Every quorum carries an honest row.** At a time t, Sleepy (θ = 1/2) gives
+  faulty < ready ≤ n − faulty, so 2f < n < 2q (`quorum_has_honest`).
+- **So the FG height is capped at the top event.**
+  - The floor entry of the `hmax` carrier and `Σ.J` are both at or below `beacon T`.
+  - By `hmax_le_of_floor`, `hmax ≤ h(T) + 1`.
+  - By `viable_above_top`, every block at or above T is a viable head.
+  - Chain-state check (`PersistsFGViability`: `d_faulty_only`, `d_one_honest`, `d_two_honest`):
+    rows for an entry at or below T lift a faulty chain off T by at most one height.
+- **The cap is evaluated at the voter's call**, the first honest vote of slot s, by `Earlier`.
+  All events then have label < s, and the vote path extends T (`V_s`). Each FULL edge on the path
+  is in one of three cases:
+  - **The edge is below T.** It lies under an event of label ≤ s−1, so an honest supporter sampled
+    it before `ts(label) + Δ`, and the reader samples by `ts(s−1) + 3Δ − 3 < ts s`.
+  - **The edge leaves T or a block above it, and the edge is fresh.** The parent is a viable
+    head, so EMPTY is viable and FULL needs a PTC majority. That means an honest YES at
+    `ts(s−1) + 2Δ`, so the reader samples before `ts s`.
+  - **The edge leaves T or a block above it, and the edge is older.** The parent is viable, and
+    so is its parent (`viable_descendant`, or T itself). FULL then needs a strict honest slot-(s−1)
+    majority, so the reader samples by `ts(s−1) + 3Δ − 2 < ts s`.
+  - So every honest slot-s target that passes the read is resolved at a ready reader by
+    `ts s + 2Δ`. The split keeps its status, and Extension holds at the switch.
+- **The other ingredients:**
+  - **(2) Admitting a late old-slot faulty block** is fine: `ingest` rejects only future slots,
+    and the FG requires only that the slot increase along the chain.
+  - **(3) k slots without lock renewal** reduces to (1). A ready reader renews from resolved
+    honest early support every slot unless that slot's votes are unresolved.
+  - **(4) Committee counts** of 3 honest and 1 faulty satisfy Sleepy.
+- **Argued, not checked: later votes in the same slot.** A same-slot optimistic event can source
+  a row before a later slot-s vote. The cap then needs the sleepy invariant's within-slot `Earlier` induction.
+  It is the same argument with T replaced by the latest event before the call.
+
+### Stock comparison (Goldilocks)
+
+- **Mirrored: the walk eligibility.** A child is eligible when its parent is not a viable head,
+  it is current-slot, or it has a strict majority
+  (`ConsensusLean/Instances/Goldilocks/Spec/AC/ForkChoice.lean:30-33`).
+  ePBS `headWalk` has the same three arms (`Spec/ForkChoice.lean:100`).
+- **ePBS-only: unresolved votes.** Stock votes name a root and are support as soon as they are
+  held (`headScore`, `Spec/AC/ForkChoice.lean:25-27`). The resolution question exists only
+  because ePBS refined targets need the FULL edge's envelope and sample (`State.headStamp`,
+  `targetStamp`). That is block/payload separation.
+- **The cap argument mirrors stock `above_of_hi_height_at`**
+  (`Lemmas/Growing/Outage/S5Geometry.lean:46`): honest sources compatible with the protected
+  block bound the heights above it.
+- **Nothing here proposes a change, so no deviation needs justifying.**
+
+## 4. `NetService.block` for FULL-binding children
+
+Fixtures: `scratch/adv2/BlockRowSample.lean`. Check:
+`lake lean scratch/adv2/BlockRowSample.lean`, with no errors or warnings.
+
+### Stock comparison (Goldilocks)
+
+- **The stock block row and relay row** are in
+  `ConsensusLean/Instances/Goldilocks/Milestones/Statements/Generic/Obligations.lean:69-77`.
+- **Stock acceptance has no payload dependency.**
+  - `Store.onBlock` (`Spec/FG/Store/Handlers.lean:59-72`) checks only these things: the root is
+    new, the parent is held, the block is F-ancestral, and the FG state transition succeeds.
+  - `Node.onBlock` (`Spec/Node/Handlers.lean:30-38`) adds only the future-slot check.
+- **ePBS adds the dependency through block/payload separation.**
+  - `missingDependency` (`EpbsGoldilocks/Spec/Family.lean:159`) defers a child that binds an
+    unsampled FULL parent.
+  - The row's statement mirrors stock unchanged (`Statements/NetService.lean`, `block`).
+  - So the ePBS-only obligation is to supply the parent's sample in time. Delivery cannot do
+    that, because observations are not `Networked` (`Statements/NetService.lean:47`). Only
+    `ServiceR` and `SampleSound` can.
+
+### Verdict
+
+No counterexample. Under Healthy + Admissible, `NetService.block` holds for FULL-binding children
+in every case the row quantifies over. No restatement and no protocol rule is needed.
+`RegimeService.healthy` is not refuted on this row.
+
+### Argument
+
+Let x be honest at τ, with `AcceptAt x τ B` or `OwnBlockAt x τ B`, where B binds P FULL. Let y be
+honest at a call at or after `D := max τ g + Δ`.
+
+1. **Availability at `max τ g`.** x holds P's envelope and sample at τ, because acceptance or its
+   own walk needed `ReadyPayload`. `SampleSound` gives `avail(P, τ_s)` for x's sample time
+   `τ_s ≤ τ`. Clause 2 of `ServiceR` extends it to `max τ g`. This holds whoever P's builder
+   is, and whether the sample was injected or recorded by the node itself.
+2. **The envelope reaches y by `D − 1`.** x admitted P's envelope at some `e_x ≤ τ`. It was a
+   signed object, so it went into x's relay list and was gossiped at that event. PSync delivers
+   it by `max e_x g + Δ − 1 ≤ D − 1`. This holds whoever proposed B, because it is x's own relay,
+   not a part of B. An honest proposer also carries it inside B, which is the direct route for that case.
+3. **The sample reaches y strictly before D.** Apply `ServiceR` clause 3 with `t := max τ g`
+   and `w := max g 0`. Under Healthy every honest node is awake on `[max g 0, horizon]`, and
+   `d ≤ evtTime j ≤ horizon`. y is honest at d, because faults only grow. `avail_point` gives
+   `a = max τ g`. By step 2 and `sample_deadline_eq`, `d = D`. So y has a cut `z < D` with P's
+   envelope and a sample receipt.
+4. **B is admitted at y before D.**
+   - B reaches y by `D − 1`: x relays it (relay row), or x released it as proposer.
+   - If B arrives after the sample, it is admitted on arrival.
+   - Otherwise it is pending. The sample's delivery runs `process → release → retry`, which
+     admits it in that event, so the FG block cut has `evtTime < D`.
+   - P itself is accepted at y by the same row applied to x's earlier acceptance of P. This is
+     the same induction as stock.
+5. **There are no restarts to shift the deadline.** An honest node under Healthy is awake from
+   `max g 0` and restarts only on waking. `ServiceR`'s `e₀` uses the final-cut envelope list,
+   which a restart keeps.
+
+### The four focus cases
+
+| Case | Status |
+| --- | --- |
+| Faulty proposer of B, honest acceptor x | Covered by steps 1–4. The envelope comes from x's own relay, not from B's parts. |
+| Faulty builder of P, sample injected only at x | Covered. `SampleSound` turns x's sample into availability, and x relays the envelope. |
+| Receiver outside ServiceR's awake window | Does not arise under Healthy: honest nodes are awake from `max g 0`, and `w := max g 0`. It would arise only in a regime without full participation, and the Healthy row is the only one that uses this block row. |
+| `DrainedAt` without `Admissible` (G3 `HonestProposerPaid`, G4(b) `ProposalReads`, `Statements/Protocol.lean:257`) | `NetService` is a premise there, not derived, so the row is an assumption about the run. It is not vacuous: every Healthy + Admissible run satisfies it (this argument), and G4(a) restricts the system to admissible runs (`EpbsGoldilocksCorrect`, `Statements/Protocol.lean:230`). In non-admissible runs it constrains sample timing, which the premise is entitled to do. |
+
+### Checked
+
+- `sample_deadline_eq`: an envelope at y by `a + Δ − 1` gives ServiceR deadline `a + Δ`.
+- `sample_deadline_late` (control): an envelope at y only at `a + Δ` or later gives deadline
+  `e₀ + Δ > a + Δ`, which would break the row. Step 2 excludes it, because an honest acceptor
+  holds and relays the envelope.
+- `avail_point`: `max (max τ g) (max g 0) = max τ g` for `τ ≥ 0`.
+
+### Argued, not checked
+
+- The relay of the admitted envelope (Family `ingest` relay list plus gossip).
+- `retry` admitting the deferred child in the sample's event.
+- The absence of restarts after `max g 0` under Healthy.
+- `HonestBlocks`/F-ancestry for P.
+
+These are the remaining steps of deriving `RegimeService.healthy` for this row.
