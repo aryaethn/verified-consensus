@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Receipt
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Carried
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
 import ConsensusLean.Lemmas.Model.SysLog
 import ConsensusLean.Lemmas.Model.Laws
@@ -133,12 +134,12 @@ theorem release_signer {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {t : Time}
   · exact r.2.deliver_signer _ y o t hO
 
 /-- What a released object carries is in its releaser's `seen` after the event: emissions and
-proposals carry signed objects of `seen`, gossip carries the relay list. Open. -/
-theorem release_carried_seen {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+proposals carry signed objects of `seen`, gossip carries the relay list. -/
+theorem release_carried_seen {r : (epbsSystem ep V).Run}
     {y : V} {k : Nat} {t : Time} (hs : r.2.SendsAt y k t)
     {O : (Model.protoOf (epbsFamily ep) r.1).Object} (hO : O ∈ r.2.releasesAt k) :
-    ∀ o ∈ O.carried, o ∈ (Reads.atCut r y (k+1)).seen := by
-  sorry
+    ∀ o ∈ O.carried, o ∈ (Reads.atCut r y (k+1)).seen :=
+  carried_seen_of_release r hs hO
 
 theorem sendsAt_time {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {t : Time}
     (hs : r.2.SendsAt y k t) : evtTime r k = t ∧ k < r.2.events.length := by
@@ -201,7 +202,7 @@ theorem netService_message {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).V
       have h1 : (0:Int) + 1 ≤ r.1.ΔAC := Int.add_one_le_of_lt r.1.ΔAC_pos
       linarith [le_max_left τ g]
     · obtain ⟨k', hk', hcall⟩ :=
-        msgCallAt_of_seen r y (release_carried_seen hv hsk hOk o hcar) hm ha
+        msgCallAt_of_seen r y (release_carried_seen hsk hOk o hcar) hm ha
       exact finish k' ((evtTime_mono hv (Nat.lt_succ_iff.mp hk') hkl).trans (htk ▸ ht')) hcall
   · have htk : evtTime r k = t' := evtTime_of_getElem hek
     have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hek).1
