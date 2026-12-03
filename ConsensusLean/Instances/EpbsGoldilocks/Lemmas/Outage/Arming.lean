@@ -75,7 +75,8 @@ theorem regular_result_above_of_holders {n : Nat} {Φ : Frame n} {D : Declaratio
     obtain ⟨v, hv, hvi, hvs, hva, hown⟩ := own i hi
     exact Finset.mem_filter.mpr ⟨Finset.mem_image.mpr ⟨v, hv, hvi⟩, (hp a i v hown).mpr ⟨hvs, hva⟩⟩
   have hscore := Finset.card_le_card hH
-  let eligible := fun x => Confirmation.Candidate Φ s x ∧ D.participants.card < 2 * D.score (Extends Φ x)
+  let eligible := fun x =>
+    Confirmation.Candidate Φ s x ∧ D.participants.card < 2 * D.score (Extends Φ x)
   have hae : eligible a := ⟨ha, by
     rw [hs]
     omega⟩
@@ -112,8 +113,8 @@ theorem regular_arms_slow_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {s : Nat} {a x : Node}
     (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
     (hresult : Confirmation.getConfirmation Φ s
-      { A.headView Φ s ⊤ with support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support } =
-      some x)
+      { A.headView Φ s ⊤ with
+        support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support } = some x)
     (hcan : Confirmation.Candidate Φ s a) (hgen : a.root ≠ sp.genesisRoot)
     (hax : Extends Φ a x) (hVeto : ¬ veto sp A Φ t a)
     (hSaved : ∀ j : Int, (s : Int) - sp.k < j → j < s →
@@ -149,7 +150,8 @@ theorem regular_saved {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} (s : Nat) :
     (regular sp A Φ t s).saved = Function.update A.saved (s : Int)
       (Confirmation.getConfirmation Φ s
-        { A.headView Φ s ⊤ with support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support }) := by
+        { A.headView Φ s ⊤ with
+          support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support }) := by
   unfold regular
   dsimp only
   split
