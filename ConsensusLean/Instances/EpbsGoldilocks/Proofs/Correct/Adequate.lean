@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Correct
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Lemmas.Model.Adequate
 
 public section
@@ -47,6 +49,22 @@ theorem adequate_of_injected
         (epbsProgress ep V).selected E (r.key, r.sel) t
       rw [Run.truncate_eq]
       exact fun _ => rfl
+
+/-- Assemble the schedule's admissibility clauses. The protocol-specific obligations
+left by injection are the HEAD oracle and the local release samples. -/
+theorem injected_admissible_of_head_and_own {E : Env V} (base : Run (epbsFamily ep) E) (g : Time)
+    (hv : (base.injectGST g envelopeObservations).ExecutionValid)
+    (head : let r := base.injectGST g envelopeObservations
+      HeadOracle ⟨E, r⟩ (ReleasedPayload ⟨E, r⟩))
+    (own : let r := base.injectGST g envelopeObservations
+      ∀ v i t o x P B, r.SendsAt v i t → o ∈ r.releasesAt i → Obj.Contains o x →
+        x.msg = .data (.ac (.envelope P)) → P.Binds B id →
+        ∃ j ≤ r.events.length, r.cutTime j ≤ t ∧
+          ∃ u, (payloadId B,u) ∈ Reads.samples (Reads.atCut ⟨E, r⟩ v j).node.ac) :
+    let r := base.injectGST g envelopeObservations
+    Admissible ep ⟨E, r⟩ (ReleasedPayload ⟨E, r⟩) := by
+  exact ⟨injected_ptcOracle base g hv, head, injected_service_of_own base g hv own,
+    injected_sampleSound base g hv⟩
 
 end Consensus.EpbsGoldilocks.Correct
 

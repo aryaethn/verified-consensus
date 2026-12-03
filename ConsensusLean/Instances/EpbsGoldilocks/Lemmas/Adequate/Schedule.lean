@@ -104,31 +104,48 @@ theorem receives_observation (base : Run (epbsFamily ep) E) (g : Time)
   obtain ⟨Q, _, rfl⟩ := mem_envelopeObservations ha
   cases hm
 
-/-- Carried envelopes in the covering run come from earlier actual root releases. -/
-theorem injected_released_envelope (base : Run (epbsFamily ep) E) (g : Time) (i : Nat)
-    {o d : Wire.Object (Fintype.card V)} {P : Envelope (Fintype.card V)}
+private theorem injected_released_root (base : Run (epbsFamily ep) E) (g : Time)
+    (p : Wire.Object (Fintype.card V) → Prop)
+    (hexcl : ∀ b, ¬ p (observationObject b)) (i : Nat)
+    {o d : Wire.Object (Fintype.card V)}
     (ho : o ∈ (base.injectGST g envelopeObservations).releasesAt i) (hd : Obj.Contains o d)
-    (hm : d.msg = .data (.ac (.envelope P))) :
-    ∃ j ≤ i, d ∈ (base.injectGST g envelopeObservations).releasesAt j := by
+    (hm : p d) : ∃ j ≤ i, d ∈ (base.injectGST g envelopeObservations).releasesAt j := by
   let r := base.injectGST g envelopeObservations
   let Q := fun k (x : Wire.Object (Fintype.card V)) =>
-    ∀ B : Envelope (Fintype.card V), x.msg = .data (.ac (.envelope B)) →
-      ∃ j < k, x ∈ r.releasesAt j
+    p x → ∃ j < k, x ∈ r.releasesAt j
   have hclosed := r.closed_of_sources Q (fun _ => True)
-    (fun h hQ b hb => (hQ b hb).imp fun j ⟨hj, hrel⟩ => ⟨hj.trans_le h, hrel⟩)
+    (fun h hQ hb => (hQ hb).imp fun j ⟨hj, hrel⟩ => ⟨hj.trans_le h, hrel⟩)
     (fun _ _ _ _ _ => trivial)
-    (fun k _ x hx _ _ => ⟨k, Nat.lt_succ_self k, hx⟩) ?_ i trivial o ho d hd P hm
+    (fun k _ x hx _ => ⟨k, Nat.lt_succ_self k, hx⟩) ?_ i trivial o ho d hd hm
   exact hclosed.imp fun j ⟨hj, hrel⟩ => ⟨Nat.le_of_lt_succ hj, hrel⟩
   intro k v x t _ hdel
   obtain ⟨_, j, hj, _, y, _, _, _, hy, hxy⟩ := base.injectGST_sourceAt g envelopeObservations hdel
   rcases hxy with rfl | hxy
   · exact Or.inr ⟨j, hj, trivial, hy⟩
   · left
-    obtain ⟨_, _, rfl⟩ := mem_envelopeObservations hxy
-    intro z hz B hb
+    obtain ⟨P, _, rfl⟩ := mem_envelopeObservations hxy
+    intro z hz hb
     rcases hz.cases with rfl | ⟨x, hx, _⟩
-    · cases hb
+    · exact (hexcl (envelopePayload P) hb).elim
     · exact (List.not_mem_nil hx).elim
+
+/-- Carried envelopes in the covering run come from earlier actual root releases. -/
+theorem injected_released_envelope (base : Run (epbsFamily ep) E) (g : Time) (i : Nat)
+    {o d : Wire.Object (Fintype.card V)} {P : Envelope (Fintype.card V)}
+    (ho : o ∈ (base.injectGST g envelopeObservations).releasesAt i) (hd : Obj.Contains o d)
+    (hm : d.msg = .data (.ac (.envelope P))) :
+    ∃ j ≤ i, d ∈ (base.injectGST g envelopeObservations).releasesAt j :=
+  injected_released_root base g (fun x => x.msg = .data (.ac (.envelope P)))
+    (fun _ h => by cases h) i ho hd hm
+
+/-- Injected observations cannot introduce a HEAD vote, including through carried parts. -/
+theorem injected_released_head (base : Run (epbsFamily ep) E) (g : Time) (i : Nat)
+    {o d : Wire.Object (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (ho : o ∈ (base.injectGST g envelopeObservations).releasesAt i) (hd : Obj.Contains o d)
+    (hm : d.msg = .data (.ac (.head a))) :
+    ∃ j ≤ i, d ∈ (base.injectGST g envelopeObservations).releasesAt j :=
+  injected_released_root base g (fun x => x.msg = .data (.ac (.head a)))
+    (fun _ h => by cases h) i ho hd hm
 
 /-- Carried envelopes get an observation at the carrier's delivery time, even if the
 envelope and carrier were both released during the same tick. -/
