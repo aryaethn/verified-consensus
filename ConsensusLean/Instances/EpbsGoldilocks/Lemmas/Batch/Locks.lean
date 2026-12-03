@@ -400,6 +400,71 @@ theorem slot_le_fastExpiry {s : Nat} (hs : sp.slot t ≤ s + 2) :
     rw [hx]
     omega
 
+theorem receive_locks (m : Message sp.n) :
+    (receive sp A t m).locks = A.locks ∧
+      (receive sp A t m).latestConfirmed = A.latestConfirmed := by
+  cases m <;> dsimp only [receive] <;> (try split_ifs) <;> exact ⟨rfl, rfl⟩
+
+theorem walk_locks (proposer atPtc : Bool) :
+    (walk sp A Φ t proposer atPtc).1.locks = (unlock sp A Φ t
+      (if atPtc then A.headView Φ (sp.slot t) ⊤ else (views sp A Φ t proposer).1)
+      (if atPtc then sp.slot t else sp.slot t - 1)).locks := rfl
+
+/-- The locks after a HEAD attempt: unchanged, or the slot's unlock followed by an
+optimistic step on the state with the new ballot. -/
+theorem tryHead_locks (self : Fin sp.n) {l : Lock} (hl : l ∈ (tryHead sp A Φ t self).1.locks) :
+    l ∈ A.locks ∨ ∃ U : State sp.n,
+      U.locks = (unlock sp A Φ t (views sp A Φ t false).1 (sp.slot t - 1)).locks ∧
+      (l ∈ U.locks ∨ l ∈ live sp U Φ t ∨ (l.slot = sp.slot t ∧
+        Confirmation.optimisticSelect sp Φ t (joined sp U t) (veto sp U Φ t)
+          (U.headView Φ (sp.slot t) ⊤) = some l.target)) := by
+  unfold tryHead at hl
+  dsimp only at hl
+  split at hl
+  · exact Or.inl hl
+  have hw := walk_locks (sp := sp) (A := A) (Φ := Φ) (t := t) false false
+  generalize walk sp A Φ t false = w at hl hw
+  obtain ⟨U, H, d⟩ := w
+  simp only [Bool.false_eq_true, ↓reduceIte] at hw
+  dsimp only at hl
+  split at hl
+  · exact Or.inl hl
+  split at hl
+  · exact Or.inr ⟨_, hw, Or.inl hl⟩
+  rcases optimistic_locks hl with h | h | h
+  · refine Or.inr ⟨_, ?_, Or.inl h⟩
+    exact (receive_locks _).1.trans hw
+  · refine Or.inr ⟨_, ?_, Or.inr (Or.inl h)⟩
+    exact (receive_locks _).1.trans hw
+  · refine Or.inr ⟨_, ?_, Or.inr (Or.inr h)⟩
+    exact (receive_locks _).1.trans hw
+
+/-- The locks after a tick: unchanged, a HEAD attempt, or the regular confirmation of the
+previous slot. The PTC walk keeps only its tallies. -/
+theorem tick_locks (self : Fin sp.n) {l : Lock} (hl : l ∈ (tick sp A Φ t self).1.locks) :
+    l ∈ A.locks ∨ l ∈ (tryHead sp A Φ t self).1.locks ∨
+      (t = sp.ts (sp.slot t) + 2 * sp.Δ ∧ 0 < sp.slot t ∧
+        l ∈ (regular sp A Φ t (sp.slot t - 1)).locks) := by
+  classical
+  unfold tick at hl
+  dsimp only at hl
+  split at hl
+  · exact Or.inl hl
+  split at hl
+  · exact Or.inr (Or.inl hl)
+  split at hl
+  · rename_i ht
+    generalize hU : (if sp.slot t = 0 then A else regular sp A Φ t (sp.slot t - 1)) = U at hl
+    have hlU : l ∈ U.locks := by
+      split at hl
+      · simpa only [receive_locks] using hl
+      · exact hl
+    subst hU
+    split at hlU
+    · exact Or.inl hlU
+    · exact Or.inr (Or.inr ⟨ht, Nat.pos_of_ne_zero (by assumption), hlU⟩)
+  · exact Or.inl hl
+
 end AC
 
 end Consensus.EpbsGoldilocks
