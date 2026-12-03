@@ -17,7 +17,8 @@ theorem sleepySafe_of_readPoint (service : RegimeService ep V) (sleepy : SleepyL
       AnchoredFrames r → (∀ i x y, i ≤ r.2.events.length →
         EventWithin r i x → EventWithin r i y → CompatibleNodes r x y) →
       ∀ v w j k, ReadyCut r v j → ReadyCut r w k →
-      CompatibleNodes r (confirmedReadAtCut r v j) (confirmedReadAtCut r w k)) : SleepySafe ep V := by
+      CompatibleNodes r (confirmedReadAtCut r v j) (confirmedReadAtCut r w k)) :
+    SleepySafe ep V := by
   intro cap out hcap hout r hv hs
   by_cases hc : (epbsSystem ep V).Excuse r
   · exact Or.inr hc

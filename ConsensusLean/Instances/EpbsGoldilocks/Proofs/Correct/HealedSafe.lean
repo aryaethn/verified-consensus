@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
-import Mathlib.Tactic.Linarith
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Healthy ready-reader safety from one drained opening -/
 

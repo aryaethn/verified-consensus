@@ -2,7 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
 import ConsensusLean.Lemmas.Model.Mempool
-import Mathlib.Tactic.Linarith
+import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-! # Timely proposal witnesses and the sleepy liveness reduction -/
@@ -27,7 +27,8 @@ structure ReadyProposerInput (ep : EpbsParams) (V : Type) [Fintype V] [Decidable
 
 /-- Coverage of a pending proposal includes the same beacon in any status.
 The representation argument must follow its raw header, not just its root. -/
-structure ConfirmedProposalOnChain (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop where
+structure ConfirmedProposalOnChain (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] :
+    Prop where
   onChain : ∀ (r : (epbsSystem ep V).Run), CleanRun r → ∀ i B, Proposed ep r i B →
     ∀ v t, ReadyRead ep r v t → RunExtends r ⟨B.root,.pending⟩ (confirmedRead r v t) →
     ∃ status, OnChain ep r .confirmed v t B status
@@ -68,7 +69,8 @@ theorem nonfinal_proposal_window (supply : ReadyProposerInput ep V)
     (r : (epbsSystem ep V).Run) {cap : Capability} (hcap : cap = .available ∨ cap = .stable)
     (X : ℕ+) {first start deadline : Time} (hv : (epbsSystem ep V).Valid r)
     (hp : (epbsSystem ep V).prog (epbsProgress ep V) (epbsContract ep) cap X start r.2.horizon r)
-    (h0 : max start 0 ≤ first) (hd : first + (epbsSystem ep V).lat (epbsContract ep) cap X r ≤ deadline)
+    (h0 : max start 0 ≤ first)
+    (hd : first + (epbsSystem ep V).lat (epbsContract ep) cap X r ≤ deadline)
     (hh : deadline ≤ r.2.horizon) :
     ∃ i B, HonestProposal r i B ∧ 0 < B.slot ∧ first < evtTime r i ∧
       ReadyRead ep r (r.2.key B.proposer) (evtTime r i) ∧ evtTime r i + 6 * r.1.ΔAC ≤ deadline ∧
@@ -88,7 +90,8 @@ theorem nonfinal_proposal_window (supply : ReadyProposerInput ep V)
       List.foldr_nil, Nat.max_self, Nat.add_zero]
     push_cast at hd
     linarith only [hd]
-  have hfit : first + (ρ.len : Time) * G.slotLen ≤ r.2.horizon := (by linarith : _ ≤ deadline) |>.trans hh
+  have hfit : first + (ρ.len : Time) * G.slotLen ≤ r.2.horizon :=
+    (by linarith : _ ≤ deadline) |>.trans hh
   obtain ⟨s, hs, hs', hgood⟩ := hp first h0 hfit hfit
   have hs0 : 0 ≤ first := (le_max_right start 0).trans h0
   have hgrid (j : Nat) : G.slotTime j = 4 * r.1.ΔAC * j := by
@@ -112,7 +115,8 @@ theorem nonfinal_proposal_window (supply : ReadyProposerInput ep V)
     refine ⟨hB, ?_⟩
     rw [hkey, hslot]
     rw [show slotStart r s = G.slotTime s from (hgrid s).symm]
-    change r.2.point.HonestAt (r.2.key k) (min (G.slotTime s + (1 : Time) * r.1.ΔAC) r.2.horizon) at hstay
+    change r.2.point.HonestAt (r.2.key k)
+      (min (G.slotTime s + (1 : Time) * r.1.ΔAC) r.2.horizon) at hstay
     rw [one_mul, min_eq_left (show G.slotTime s + r.1.ΔAC ≤ r.2.horizon by linarith)] at hstay
     exact hstay
   exact ⟨i, B, hhonest, by rwa [hslot], by rwa [htime], by rwa [hkey, htime],
@@ -122,7 +126,8 @@ namespace Correct
 
 set_option backward.isDefEq.respectTransparency false in
 theorem sleepyLive_of_readPoint (service : RegimeService ep V) (sleepy : SleepyLayer1 ep V)
-    (input : ReadyProposerInput ep V) (onChain : ConfirmedProposalOnChain ep V) : SleepyLive ep V := by
+    (input : ReadyProposerInput ep V) (onChain : ConfirmedProposalOnChain ep V) :
+    SleepyLive ep V := by
   intro cap out hcap hout X r hv ⟨hs, hp⟩
   by_cases hc : (epbsSystem ep V).Excuse r
   · exact Or.inr hc

@@ -13,8 +13,10 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
 /-- Representation obligation shared by all three confirmed-prefix rows. It needs
 the retained headers and binding FULL envelopes, not just comparable tip roots. -/
-structure ConfirmedLedgerPrefix (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop where
-  «prefix» : ∀ (r : (epbsSystem ep V).Run), (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r →
+structure ConfirmedLedgerPrefix (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] :
+    Prop where
+  «prefix» : ∀ (r : (epbsSystem ep V).Run),
+    (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r →
     ∀ v w j k, HonestCut r v j → HonestCut r w k →
     RunExtends r (confirmedReadAtCut r v j) (confirmedReadAtCut r w k) →
     Family.out (Reads.atCut r v j) .confirmed <+: Family.out (Reads.atCut r w k) .confirmed
