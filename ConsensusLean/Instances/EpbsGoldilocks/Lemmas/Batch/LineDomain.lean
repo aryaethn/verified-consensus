@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Spec.AC
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.ProposalViability
 
 /-! # A viable beacon line is in the voter's walk domain
@@ -34,32 +35,6 @@ theorem anc_of_extends (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree)
 /-- The viable tree grows with its domain. -/
 theorem viableTree_mono {S T : Set (Beacon n)} (h : S ⊆ T) : Φ.viableTree S ⊆ Φ.viableTree T :=
   fun _ ⟨hB, hFB, W, hW, hWv, hBW⟩ => ⟨h hB, hFB, W, h hW, hWv, hBW⟩
-
-private theorem root_of_erase {X Y : Beacon n} (h : eraseBlock X = eraseBlock Y) :
-    X.root = Y.root := by
-  have := congrArg (fun B : Beacon n => B.root) h
-  exact this
-
-/-- Ancestry moves to the erased frame. -/
-theorem anc_erase {A B : Beacon n} (h : Φ.Anc A B) :
-    (eraseFrame Φ).Anc (eraseBlock A) (eraseBlock B) := by
-  induction h with
-  | refl => exact .refl
-  | tail _ he ih => exact ih.tail ⟨⟨_, he.1, rfl⟩, ⟨_, he.2.1, rfl⟩, he.2.2⟩
-
-/-- Ancestry in the erased frame comes from ancestry in the frame, when roots are injective. -/
-theorem anc_of_anc_erase (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree)
-    {A₀ : Beacon n} (hA : A₀ ∈ Φ.tree) {B : Beacon n}
-    (h : (eraseFrame Φ).Anc (eraseBlock A₀) B) :
-    ∃ B₀ ∈ Φ.tree, eraseBlock B₀ = B ∧ Φ.Anc A₀ B₀ := by
-  induction h with
-  | refl => exact ⟨A₀, hA, rfl, .refl⟩
-  | tail _ he ih =>
-    obtain ⟨B₀, hB₀, rfl, hAB⟩ := ih
-    obtain ⟨⟨X, hX, hXe⟩, ⟨C₀, hC₀, rfl⟩, hpar⟩ := he
-    have hXB : X = B₀ := hRoot hX hB₀ (root_of_erase hXe)
-    subst hXB
-    exact ⟨C₀, hC₀, rfl, hAB.tail ⟨hX, hC₀, hpar⟩⟩
 
 /-- **The FG line in the erased AC frame.** The FG viable tree of the preimage of a domain `S`
 maps into the viable tree of `S` in the erased frame, for every block of the line in `S`. -/

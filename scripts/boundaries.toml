@@ -1415,7 +1415,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "Consens
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Beacon", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output",
@@ -1433,12 +1433,13 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
 about = "ePBS proof support: counts, merged split, status selection, available prefix, settlement, adequacy"
 
 # The ePBS lemmas that also read the shared FG store and growing FG lemmas (the FG viability of a
-# proposal line in the voter's walk domain). Kept apart so the other ePBS layers need not allow the FG layers.
+# proposal line in the voter's walk domain, the lock chain at every cut). Kept apart so the other ePBS layers need not allow the FG layers.
 [[layer]]
 name = "Instances.EpbsGoldilocks.Lemmas.FG"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextReset",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ChainReads"]
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ChainReads",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun"]
 sorry = true
 allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
          "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
@@ -1452,7 +1453,7 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
          "ProtocolBlocks.Lemmas.Growing", "Instances.Goldilocks.Milestones.Spec.FG",
          "Instances.Goldilocks.Milestones.Spec.FGStore", "Instances.Goldilocks.Milestones.Spec.TraceUpTo",
          "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore"]
-about = "ePBS FG viability of a proposal line in the voter's walk domain"
+about = "ePBS lemmas over the FG store: proposal-line viability in the walk domain, the lock chain at every cut"
 
 # The adequacy service and head lemmas (Adequate.Retained, Adequate.Head): the ePBS lemmas and their closure;
 # `may_import_all` for Retained's one `import all` of BuilderRelease (reviewed, single file).
