@@ -103,7 +103,7 @@ def WaitingRevealCanonicalFull : Prop := ∀ (r : (epbsSystem ep V).Run) avail,
       o.msg = .data (.ac (.envelope P)) ∧ Wire.authentic o (.envelope P)) ∧
   (RetainedViable ep r B (t+10*Δ) → PtcHonestMajority ep r s → FastHop ep r B →
     OptimisticFullRead ep r B ∧ ∀ v u, t+10*Δ ≤ u → ReadyRead ep r v u →
-    OnChain ep r .confirmed v u B .full ∧ PaidOn ep r v u .confirmed B)
+    FGDrained ep r (s+1) u → OnChain ep r .confirmed v u B .full ∧ PaidOn ep r v u .confirmed B)
 
 /-- Key erasure: every disclosed signature by a then-honest key for this slot had already
 been released by that key's owner by the vote deadline. It does not assert builder receipt. -/
@@ -162,7 +162,8 @@ def HonestProposerPaid : Prop := ∀ (r : (epbsSystem ep V).Run),
   paymentCount n ≤ (eventualKeys ep r B).card ∧
     releaseCount n ≤ (heldHeads ep r receiver cutoff B).card ∧
     (Goldilocks.Node.frame (Reads.atCut r (r.2.key C.proposer) (j+1)).node).Anc B C ∧
-    ∀ v u, t+14*Δ ≤ u → HonestRead r v u → PaidOn ep r v u .confirmed B
+    ∀ v u, t+14*Δ ≤ u → HonestRead r v u → FGDrained ep r (B.slot+1) u →
+      PaidOn ep r v u .confirmed B
 
 end Consensus.EpbsGoldilocks
 
