@@ -62,8 +62,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Held
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Tick
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Adopt
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Beacon
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Inclusion

@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 
 /-! # What the sleepy rows take from other lanes
 
@@ -54,25 +54,32 @@ structure SleepyReadInputs : Prop where
       RunExtends r (localAt ep r y u).node.ac.latestConfirmed
         ⟨(localAt ep r y u).node.fg.F.root, .pending⟩
   /-- Every honest HEAD of a slot after a confirmation's batch slot extends the confirmed
-  node (stock S2, `SleepyInvariantUpTo.vote_extends`). The confirmation is spelled out as
-  the Sleepy invariant lane's `SlottedConfirmation`. -/
+  node (stock S2, `SleepyInvariantUpTo.vote_extends`). -/
   headExtends : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
     ACServiceBefore r r.2.horizon → AnchoredFrames r → ∀ (y : V) (i p s : Nat) (x : Node),
     r.2.point.HonestAt y (evtTime r i) →
-    (∃ e, (eventLog r y i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
-      ((∃ q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length),
-        q.kind = .regular ∧ q.slot = s ∧
-          Confirmation.getConfirmation q.frame q.slot q.heads = some x) ∨
-      let sp := Family.params (Reads.atCut r y i)
-      let t := evtTime r i
-      let Φ := eraseFrame ℓ.frame
-      s = sp.slot t ∧ ∃ U, OptimisticInput e ℓ t U ∧ Confirmation.optimisticSelect sp Φ t
-        (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some x)) →
+    SlottedConfirmation r y i p s x →
     ∀ (w : V) (j q : Nat) (e : LogEntry (Family.params (Reads.atCut r w j)))
       (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r w j))))
       (a : HeadVote (Fintype.card V)), r.2.point.HonestAt w (evtTime r j) →
       (eventLog r w j)[q]? = some e → e.cut = .ac ℓ → (∃ em ∈ ℓ.emits, em.msg = .head a) →
       s < a.slot → RunExtends r x a.target
+
+/-- The HEAD extension input is the Sleepy invariant lane's `headExtends`. -/
+theorem SleepyReadInputs.of_record
+    (mono : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+      ACServiceBefore r r.2.horizon → AnchoredFrames r → ∀ y i j x, i ≤ j → HonestCut r y j →
+      (RunExtends r x (Reads.atCut r y i).node.ac.latestConfirmed ∨
+        RunExtends r x ⟨(Reads.atCut r y i).node.fg.F.root, .pending⟩) →
+      (RunExtends r x (Reads.atCut r y j).node.ac.latestConfirmed ∨
+        RunExtends r x ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩))
+    (read : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+      ACServiceBefore r r.2.horizon → AnchoredFrames r → ∀ y u, ReadyRead ep r y u →
+      RunExtends r (localAt ep r y u).node.ac.latestConfirmed (confirmedRead r y u) ∨
+        RunExtends r (localAt ep r y u).node.ac.latestConfirmed
+          ⟨(localAt ep r y u).node.fg.F.root, .pending⟩) :
+    SleepyReadInputs ep V :=
+  ⟨mono, read, _root_.Consensus.EpbsGoldilocks.headExtends⟩
 
 end Consensus.EpbsGoldilocks
 
