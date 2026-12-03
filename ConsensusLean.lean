@@ -30,6 +30,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Economics.FirstCheck
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.CatchUp
