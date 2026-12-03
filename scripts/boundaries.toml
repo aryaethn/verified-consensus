@@ -1519,6 +1519,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "Consens
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc",
