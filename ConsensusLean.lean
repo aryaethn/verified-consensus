@@ -16,6 +16,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit

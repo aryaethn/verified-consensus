@@ -17,8 +17,8 @@ theorem hmax_at_resetCut_le_resetHeight {y : V} (hy : r.2.point.HonestAt y (rese
       resetHeight r g := by
   unfold resetHeight
   apply le_csSup
-  · refine (Set.finite_range fun v : V =>
-      (Reads.atCut r v (((epbsSystem ep V).trace r).endCut (resetCut r g))).node.fg.hmax).bddAbove.mono ?_
+  · let i := ((epbsSystem ep V).trace r).endCut (resetCut r g)
+    refine (Set.finite_range fun v : V => (Reads.atCut r v i).node.fg.hmax).bddAbove.mono ?_
     rintro _ ⟨v, _, rfl⟩
     exact ⟨v, rfl⟩
   · exact ⟨y, hy, rfl⟩
