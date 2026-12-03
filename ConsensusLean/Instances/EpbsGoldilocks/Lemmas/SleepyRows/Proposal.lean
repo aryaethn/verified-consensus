@@ -335,7 +335,66 @@ theorem ready_proposer_proposes (hv : (epbsSystem ep V).Valid r) {s : Nat} (hs :
     change u ≤ 4 * r.1.ΔAC * (((s : Nat) : Int) - 1)
     have : (t : Int) = 4 * r.1.ΔAC * (s : Int) := rfl
     nlinarith
-  sorry
+  -- the proposal duty emits one item, of slot `s`, carrying the clock's input
+  obtain ⟨dh, hdh⟩ : ∃ dh, (Goldilocks.Node.acProposal mid.st.node mid.st.time).2.2 = some dh := by
+    cases hp : (Goldilocks.Node.acProposal mid.st.node mid.st.time).2.2 with
+    | some dh => exact ⟨dh, rfl⟩
+    | none =>
+      exfalso
+      change (AC.proposal (Family.params mid.st) (eraseState mid.st.node.ac)
+        (eraseFrame (Goldilocks.Node.frame mid.st.node)) mid.st.time).2 = none at hp
+      unfold AC.proposal at hp
+      rw [ite_eq_right (not_not.mpr hjoin)] at hp
+      cases hp
+  obtain ⟨d, h⟩ := dh
+  let cs := mid.st.seen.filter fun o => o.auth ≠ .none
+  let ev := AC.proposalEvidence (Family.params mid.st) (eraseState mid.st.node.ac)
+    (eraseFrame (Goldilocks.Node.frame mid.st.node)) mid.st.time
+  let it : Wire.Item (Fintype.card V) := ⟨Wire.parentRef ep.genesisRoot d.head.root, s,
+    mid.st.node.ac.input, mid.st.node.fg.proposalAttestations d.head,
+    {h with paymentEvidence := ev}⟩
+  have hact : (Family.act mid.st (.propose s)).2 = [(.item it, cs)] := by
+    simp only [Family.act, hdh]
+    rfl
+  let obj : Wire.Object (Fintype.card V) := .mk (.signed k (.proposer s)) (.item it) cs
+  have hsel : r.2.ownKey v ∈ r.2.sel (P.role (.propose s)) := by rw [hkv]; exact hk
+  have hcand : r.2.signedCandidate v (.propose s) (P.act mid.st (.propose s)).2 = [obj] := by
+    have hsel' : r.2.ownKey v ∈ r.2.sel (P.candidateRole (.propose s) (.item it)) := by
+      rw [hkv]; exact hk
+    unfold Run.signedCandidate
+    rw [ite_eq_left hsel]
+    change List.filterMap _ (Family.act mid.st (.propose s)).2 = _
+    rw [hact]
+    have hc : P.candidateRole (.propose s) (.item it) = .proposer s := rfl
+    simp only [hkv]
+    dsimp only [List.filterMap]
+    split
+    · rename_i hh
+      split at hh
+      · cases hh
+      · rename_i hn; exact absurd hk hn
+    · rename_i b hh
+      split at hh
+      · cases hh; rfl
+      · cases hh
+  have hknown : SeenKnown r mid := seenKnown_runDuties r v pre [.tick t]
+    (SeenKnown.clock r (seenKnown_atCut r v i) t _)
+  have hrel : releasable mid.seen obj = true := by
+    refine List.all_eq_true.mpr fun z hz => decide_eq_true ?_
+    have hz' : z ∈ mid.st.seen := (List.mem_filter.mp hz).1
+    exact SeenKnown.seen_closure r hknown hz'
+  have hstep : obj ∈ (r.2.dutyStep v mid (.propose s)).2 := by
+    rw (config := {transparency := .default}) [r.2.dutyStep_eq, ite_eq_left hsel, hcand]
+    simp only [releaseAll, hrel]
+    exact List.mem_cons_self
+  have hrelease : obj ∈ r.2.releasesAt i := by
+    simp only [Run.releasesAt, hi]
+    rw (config := {transparency := .default}) [r.2.tick_of_awake _ v t hawake,
+      duties_at_slot r.1 s hs, r.2.runDuties_cons, r.2.runDuties_cons]
+    exact List.mem_append_left _ (List.mem_append_right _ (List.mem_append_left _ hstep))
+  refine ⟨i, it.beacon ep.genesisRoot (r.2.hash it) k, ⟨?_, obj, hrelease, it, rfl, rfl, rfl⟩,
+    rfl, rfl, hinput⟩
+  exact hi
 
 end Consensus.EpbsGoldilocks
 

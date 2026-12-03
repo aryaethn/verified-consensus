@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Canonical.Events
 import ConsensusLean.Lemmas.Model.Protection
+import ConsensusLean.Lemmas.Model.Objects
 
 /-! # The local log only holds objects the engine has seen
 
@@ -227,6 +228,17 @@ theorem seenKnown_runDuties (v : V) (nd : Model.Node (protoOf (epbsFamily ep) r.
     · apply seenKnown_releaseAll r
       exact Family.known_act h d (fun e he x hx y hy => h.2.2 e he y (Obj.Contains.trans hx hy))
     · exact h
+
+/-- A local log entry is in the closure of what the engine released or delivered. -/
+theorem SeenKnown.seen_closure {nd : Model.Node (protoOf (epbsFamily ep) r.1)}
+    (h : SeenKnown r nd) {x : Wire.Object (Fintype.card V)} (hx : x ∈ nd.st.seen) :
+    x ∈ closure nd.seen :=
+  h.1 x hx x (by rw [Obj.parts_eq]; exact List.mem_cons_self)
+
+/-- The clock leaves the log, the deferred queue and the inbox alone. -/
+theorem SeenKnown.clock {nd : Model.Node (protoOf (epbsFamily ep) r.1)} (h : SeenKnown r nd)
+    (t : Time) (tx : List Tx) :
+    SeenKnown r ⟨(protoOf (epbsFamily ep) r.1).clock nd.st t tx, nd.seen⟩ := h
 
 theorem seenKnown_atCut (v : V) (i : Nat) : SeenKnown r (r.2.stateBefore i v) := by
   induction i with
