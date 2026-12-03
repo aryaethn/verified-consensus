@@ -15,11 +15,23 @@ namespace Consensus.EpbsGoldilocks.Healthy
 
 open Goldilocks Model
 
+/-- Every part of `o` passes `p`, by structural recursion (`anyPart`). -/
+def allPartB (p : PH.Object → Bool) (o : PH.Object) : Bool := !anyPart (fun q : Obj => !p q) o
+
+theorem allPart_of {p : PH.Object → Bool} {o : PH.Object} (h : allPartB p o = true) :
+    ∀ q ∈ o.parts, p q = true := fun q hq => by
+  cases hp : p q
+  · have := (anyPart_iff (fun q : Obj => !p q) o).2 ⟨q, hq, by rw [hp]; rfl⟩
+    unfold allPartB at h
+    rw [this] at h; cases h
+  · rfl
+
 /-- Every part of every object released by the events of the list, from the world before each,
 passes `p`. -/
 def AllParts (p : PH.Object → Bool) : Wd → List Ev → Prop
   | _, [] => True
-  | w, e :: es => (∀ o ∈ (stepE w e).2, ∀ q ∈ o.parts, p q = true) ∧ AllParts p (stepE w e).1 es
+  | w, e :: es => (∀ o ∈ (stepE w e).2, allPartB p o = true) ∧
+      AllParts p (stepE w e).1 es
 
 noncomputable instance decAllParts (p : PH.Object → Bool) :
     ∀ (w : Wd) (es : List Ev), Decidable (AllParts p w es)
@@ -35,7 +47,7 @@ theorem allParts_at {p : PH.Object → Bool} :
   | [], _, _, _, _, he => by cases he
   | e' :: es, w, 0, e, h, he => by
     simp only [List.getElem?_cons_zero, Option.some.injEq] at he
-    subst he; unfold AllParts at h; exact h.1
+    subst he; unfold AllParts at h; exact fun o ho => allPart_of (h.1 o ho)
   | e' :: es, w, i + 1, e, h, he => by
     unfold AllParts at h; exact allParts_at es (stepE w e').1 h.2 he
 

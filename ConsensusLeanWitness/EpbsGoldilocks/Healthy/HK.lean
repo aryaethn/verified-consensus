@@ -5,11 +5,11 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Valid
 
 /-! # Healthy kit: the run HK
 
-At each time `t < 18`, `v0` ticks, then `v1`, then every released object is delivered to the
+At each time `t ≤ hz`, `v0` ticks, then `v1`, then every released object is delivered to the
 other node at `t`, in release order; right after an envelope reaches a node, an unsigned
-observation of it is delivered there too (the sample of §2.3 of the M3 plan). `esH` is the event
-list this produces, and `simOk_H` checks, in the kernel, that the symbolic machine handles every
-event of it. -/
+observation of it is delivered there too (the sample of §2.3 of the M3 plan). `esOf hz` is the
+event list this produces up to the horizon `hz`, and `HKOkOf hz` what the kit decides, in the
+kernel, about it. HK is the run to `18` (`esH`, `HKOk`). -/
 
 namespace Consensus.EpbsGoldilocks.Healthy
 
@@ -45,8 +45,11 @@ noncomputable def gen (w : Wd) : List Time → Wd × List Ev
   | [] => (w, [])
   | t :: ts => let a := genT w t; let b := gen a.1 ts; (b.1, a.2 ++ b.2)
 
+/-- The events of the run to the horizon `hz`. -/
+noncomputable def esOf (hz : Nat) : List Ev := (gen w0 ((List.range (hz + 1)).map Int.ofNat)).2
+
 /-- The events of HK. -/
-noncomputable def esH : List Ev := (gen w0 ((List.range 19).map Int.ofNat)).2
+noncomputable abbrev esH : List Ev := esOf 18
 
 /-- Whether an event is a restart. -/
 def isRestart : Ev → Bool
@@ -55,13 +58,13 @@ def isRestart : Ev → Bool
 
 instance (e f : Ev) : Decidable (Event.keyLe e f) := by unfold Event.keyLe; infer_instance
 
-/-- The schedule fields of validity, decidably. -/
-def SchedOk (es : List Ev) : Prop :=
-  es.Pairwise Event.keyLe ∧ es.Nodup ∧ (∀ e ∈ es, 0 ≤ e.time ∧ e.time ≤ 18) ∧
+/-- The schedule fields of validity at the horizon `hz`, decidably. -/
+def SchedOk (hz : Nat) (es : List Ev) : Prop :=
+  es.Pairwise Event.keyLe ∧ es.Nodup ∧ (∀ e ∈ es, 0 ≤ e.time ∧ e.time ≤ hz) ∧
     (∀ e ∈ es, isRestart e = false) ∧
-    ∀ v : VH, ∀ n ∈ List.range 19, Event.tick v (n : Time) ∈ es
+    ∀ v : VH, ∀ n ∈ List.range (hz + 1), Event.tick v (n : Time) ∈ es
 
-noncomputable instance (es : List Ev) : Decidable (SchedOk es) := by
+noncomputable instance (hz : Nat) (es : List Ev) : Decidable (SchedOk hz es) := by
   unfold SchedOk; infer_instance
 
 /-- Every release reaches the other node at its time. -/
@@ -71,13 +74,16 @@ def DelivAll (R : Rel) (es : List Ev) : Prop :=
 noncomputable instance (R : Rel) (es : List Ev) : Decidable (DelivAll R es) := by
   unfold DelivAll; infer_instance
 
-/-- Everything the kit decides about HK. Kernel check: about 17 GB peak memory on the box
-(the reason the kit lives outside the default build). -/
-def HKOk : Prop :=
-  SimOk w0 esH ∧ ChkDel w0 [] esH ∧ ItemsOk (relOf w0 esH) ∧ SchedOk esH ∧
-    DelivAll (relOf w0 esH) esH
+/-- Everything the kit decides about the run to the horizon `hz`. -/
+def HKOkOf (hz : Nat) : Prop :=
+  SimOk w0 (esOf hz) ∧ ChkDel w0 [] (esOf hz) ∧ ItemsOk (relOf w0 (esOf hz)) ∧
+    SchedOk hz (esOf hz) ∧ DelivAll (relOf w0 (esOf hz)) (esOf hz)
 
-noncomputable instance : Decidable HKOk := by unfold HKOk; infer_instance
+noncomputable instance (hz : Nat) : Decidable (HKOkOf hz) := by unfold HKOkOf; infer_instance
+
+/-- Everything the kit decides about HK. Kernel check: about 10 GB peak memory on the box
+(the reason the kit lives outside the default build). -/
+abbrev HKOk : Prop := HKOkOf 18
 
 end Consensus.EpbsGoldilocks.Healthy
 

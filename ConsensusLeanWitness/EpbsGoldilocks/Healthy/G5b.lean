@@ -67,9 +67,9 @@ theorem propFrame8 : (talW W8 (.tick v1 8) v1).head?.map (·.frame) =
     some (chainFrame (W8 v1).S.c (W8 v1).S.F (W8 v1).S.hr) := by
   kernel_rfl
 
-theorem W8_eq : simW w0 (esH.take (cutH 7 + 1)) = W8 := simW_tick0 (z := 7) (by decide)
+theorem W8_eq : simW w0 (esH.take (cutH 7 + 1)) = W8 := simW_tick0 (hz := 18) (z := 7) (by decide)
 
-theorem esH_C2 : esH[cutH 7 + 1]? = some (.tick v1 8) := esH_tick1 (z := 7) (by decide)
+theorem esH_C2 : esH[cutH 7 + 1]? = some (.tick v1 8) := esH_tick1 (hz := 18) (z := 7) (by decide)
 
 /-- The reads of G5(b) at the next slot, on HK: `v1`'s proposal `C2` at event `cutH 7 + 1` is
 `Proposed`, its proposer tally is among the event's tallies, its frame's beacon of B1's root is
@@ -148,7 +148,7 @@ theorem propFrame12 : (talW (worldH 11) (.tick v0 12) v0).head?.map (·.frame) =
     some (chainFrame (worldH 11 v0).S.c (worldH 11 v0).S.F (worldH 11 v0).S.hr) := by
   kernel_rfl
 
-theorem esH_C3 : esH[cutH 11]? = some (.tick v0 12) := esH_tick0 (z := 11) (by decide)
+theorem esH_C3 : esH[cutH 11]? = some (.tick v0 12) := esH_tick0 (hz := 18) (z := 11) (by decide)
 
 /-- The reads of G5(b) two slots later, on HK: `v0`'s proposal `C3` at event `cutH 11` is
 `Proposed`, its proposer tally is among the event's tallies, B1 is in the tally's frame, and
