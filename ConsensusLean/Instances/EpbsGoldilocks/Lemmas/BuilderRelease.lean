@@ -1922,10 +1922,9 @@ private theorem SeenFrom.process {ok : Object p.n → Prop} {L : Local ep p}
     (ho : ∀ x ∈ o.parts, ok x) (hds : ∀ x ∈ ds, x.2 = hash x.1) :
     SeenFrom hash ok (Family.process L o ds) := by
   unfold Family.process
-  apply And.left (b := Headers _)
   let R := Family.noteProposals L o.parts ds
   have hr : SeenFrom hash ok R ∧ Headers R := ⟨h, hh⟩
-  apply List.foldlRecOn (motive := fun U => SeenFrom hash ok U ∧ Headers U) _ _ hr
+  refine (List.foldlRecOn (motive := fun U => SeenFrom hash ok U ∧ Headers U) _ _ hr ?_).1
   intro U hu x hx
   have hx' := List.mem_reverse.mp hx
   have hh' := (hu.2.ingest x ds).release
