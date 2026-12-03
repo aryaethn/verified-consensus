@@ -1935,6 +1935,50 @@ theorem service_of_paired (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
     refine ⟨j, hj, le_of_eq hjz.symm, hjz ▸ hzd, envelope_mono ρ hv v hij hj hP', ?_⟩
     exact ⟨u, hu.trans (hez.trans_eq hjz.symm), sampleMono v i j hij hj hs⟩
 
+/-- For service, the only samples not supplied by the injection schedule are those
+of envelopes carried in a reader's own releases. Earlier samples survive replays. -/
+theorem injected_service_of_own (base : Run (epbsFamily ep) E) (g : Time)
+    (hv : (base.injectGST g envelopeObservations).ExecutionValid)
+    (own : let r := base.injectGST g envelopeObservations
+      ∀ v i t o x P B, r.SendsAt v i t → o ∈ r.releasesAt i → Obj.Contains o x →
+        x.msg = .data (.ac (.envelope P)) → P.Binds B id →
+        ∃ j ≤ r.events.length, r.cutTime j ≤ t ∧
+          ∃ u, (payloadId B,u) ∈ Reads.samples (Reads.atCut ⟨E, r⟩ v j).node.ac) :
+    let r := base.injectGST g envelopeObservations
+    ServiceR ⟨E, r⟩ (ReleasedPayload ⟨E, r⟩) := by
+  intro r
+  apply service_of_paired r hv
+  · intro v B P t hB hP
+    let Q (P : Envelope (Fintype.card V)) (t : Time) :=
+      ∀ C, P.Binds C id → ∃ j ≤ r.events.length, r.cutTime j ≤ t ∧
+        ∃ u, (payloadId C,u) ∈ Reads.samples (Reads.atCut ⟨E, r⟩ v j).node.ac
+    have hQ := envelope_sources r hv v Q ?_ ?_ _ le_rfl P t hP
+    · obtain ⟨j, hj, hjt, u, hu⟩ := hQ B hB
+      obtain ⟨i, hi, hit, hiP⟩ := envelope_receipt_cut r hv v le_rfl hP
+      change r.cutTime i = t at hit
+      let k := max i j
+      have hk : k ≤ r.events.length := max_le hi hj
+      have hkt : r.cutTime k = t := by
+        rcases le_total j i with h | h
+        · simpa only [k, max_eq_left h] using hit
+        · have hm := (sysOf_laws epbsSchema (epbsFamily ep) V).trace ⟨E, r⟩ hv
+          have hle := hm.cutTime_mono i j h hj
+          simpa only [k, max_eq_right h] using le_antisymm hjt (hit ▸ hle)
+      have hs := samples_mono r v (le_max_right i j) hu
+      exact ⟨k, hk, hkt, envelope_mono r hv v (le_max_left i j) hk hiP,
+        u, (sample_time_le_cut r hv v hk hs).trans_eq hkt, hs⟩
+    · intro i o s hd x P t hx hm hst C hB
+      obtain ⟨j, hj⟩ := receives_observation_of_contains base g hv ⟨i,hd⟩ hx hm
+      change r.events[j]? = some (.deliver v (observationObject (envelopePayload P)) s) at hj
+      have ht : r.cutTime (j+1) = s := by simp only [Run.cutTime, hj, Event.time]
+      obtain ⟨u, hu⟩ := received_observation_sample r hv hj
+      exact ⟨j+1, (List.getElem?_eq_some_iff.mp hj).1, ht ▸ hst,
+        u, payloadId_of_binds hB ▸ hu⟩
+    · intro i s o hs ho x P t hx hm hst C hB
+      obtain ⟨j, hj, hjs, hsample⟩ := own v i s o x P C hs ho hx hm hB
+      exact ⟨j, hj, hjs.trans hst, hsample⟩
+  · exact fun v i j hij _ _ hb => samples_mono r v hij hb
+
 end Consensus.EpbsGoldilocks
 
 end
