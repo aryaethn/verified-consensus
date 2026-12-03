@@ -54,7 +54,6 @@ structure ItemOK : Prop where
   atts : it.atts = []
   pp : it.header.parentPayload = none
   heads : ∀ v ∈ it.header.heads.held, GoodHead 0 v
-  ptc : ∀ w ∈ it.header.payloads.held, GoodPtc 0 w
   bid : it.header.bid = b
   ext : b.builder ≠ k0
 

@@ -10,7 +10,7 @@ on digest `7`. Genesis `G` (root `0`), the external block `B` (root `1`, slot `1
 child `C` (root `2`, slot `2`), which binds `B` FULL.
 
 * `extFull_directSplit`, `extFull_chooseStatus`: at slot `2` the split of `B` is FULL. The PTC
-  declaration has two YES samples on `(B, 7)` and one NO, so `3 < 2 · 2`. The builder's exact
+  pool has two YES samples on `(B, 7)` and one NO, so `3 < 2 · 2`. The builder's exact
   envelope is held.
 * `extFull_path`: the refined path to `(C, PENDING)` is `G EMPTY, B FULL, C PENDING`.
 * `extFull_ledger_*`: settlement over that path debits the builder `5`, credits the proposer
@@ -26,11 +26,11 @@ def bidB : Bid n := ⟨1, 1, 7, 5⟩
 
 def emptyDecl {α : Type} : Declaration n α := ⟨∅, ∅⟩
 
-def G : Beacon n := ⟨0, none, 0, 0, 0, [], ⟨none, ⟨0, 0, 0, 0⟩, emptyDecl, emptyDecl, []⟩⟩
+def G : Beacon n := ⟨0, none, 0, 0, 0, [], ⟨none, ⟨0, 0, 0, 0⟩, emptyDecl, []⟩⟩
 
-def B : Beacon n := ⟨1, some 0, 1, 0, 0, [], ⟨none, bidB, emptyDecl, emptyDecl, []⟩⟩
+def B : Beacon n := ⟨1, some 0, 1, 0, 0, [], ⟨none, bidB, emptyDecl, []⟩⟩
 
-def C : Beacon n := ⟨2, some 1, 2, 0, 0, [], ⟨some 7, ⟨2, 0, 0, 0⟩, emptyDecl, emptyDecl, []⟩⟩
+def C : Beacon n := ⟨2, some 1, 2, 0, 0, [], ⟨some 7, ⟨2, 0, 0, 0⟩, emptyDecl, []⟩⟩
 
 def Φ : Frame n := ⟨{G, B, C}, G, {C}⟩
 
@@ -42,8 +42,8 @@ def signed (Q : Envelope n) : Prop := Q = P
 def yes (i : Fin n) : PtcVote n := ⟨i, 1, ⟨1, 7, true⟩⟩
 def no (i : Fin n) : PtcVote n := ⟨i, 1, ⟨1, 7, false⟩⟩
 
-/-- Two YES samples and one NO, all resolved. -/
-def ptc : PtcDeclaration n := ⟨{yes 0, yes 1, no 2}, {yes 0, yes 1, no 2}⟩
+/-- Two YES samples and one NO, all received before the freeze. -/
+def ptc : PtcCount n := ptcCount [(yes 0, 0), (yes 1, 0), (no 2, 0)] 1 ⟨1, 7, true⟩ 1 false false
 
 theorem P_binds : P.Binds B id := ⟨rfl, rfl, rfl, rfl⟩
 
@@ -51,21 +51,11 @@ theorem B_external : B.acPayload.bid.builder ≠ B.proposer := by decide
 
 theorem bid_value_pos : 0 < B.acPayload.bid.value := by decide
 
-theorem ptc_participants : ptc.participants.card = 3 := by
-  classical
-  simp [Declaration.participants, ptc, yes, no, Finset.image_insert]
+theorem ptc_participants : ptc.participants.card = 3 := by decide
 
 theorem ptc_score : ptc.score (· = ⟨B.root, B.acPayload.bid.digest, true⟩) = 2 := by
-  classical
-  simp only [Declaration.score, Declaration.participants, ptc]
-  rw [show (({yes 0, yes 1, no 2} : Finset (PtcVote n)).image Ballot.signer) = Finset.univ by
-    decide]
-  rw [Finset.card_eq_two]
-  refine ⟨0, 1, by decide, ?_⟩
-  ext i
-  match i with
-  | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ =>
-    simp [yes, no, B, bidB, Finset.filter_insert, Finset.filter_singleton, Fin.ext_iff]
+  rw [PtcCount.score, ite_eq_left (show ptc.target = ⟨B.root, B.acPayload.bid.digest, true⟩ by rfl)]
+  decide
 
 theorem extFull_directSplit :
     ForkChoice.directSplit B ptc (fun _ => True) signed id := by

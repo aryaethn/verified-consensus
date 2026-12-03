@@ -353,9 +353,8 @@ theorem blocks1_self (B : Blk) : blocks1 B B.root = some B := Function.update_se
 the AC records it at the current time. -/
 theorem Inv.acceptItem {L : Loc} (h : Inv it true T R L)
     (hnone : (L.node.fg.blocks (blk it).root).isNone = true)
-    {decl : Declaration pub1.n Node × PtcDeclaration pub1.n}
-    (hdecl : (∀ v ∈ decl.1.held, v ∈ it.header.heads.held) ∧
-      ∀ w ∈ decl.2.held, w ∈ it.header.payloads.held) :
+    {decl : Declaration pub1.n Node}
+    (hdecl : ∀ v ∈ decl.held, v ∈ it.header.heads.held) :
     let L2 : Loc := {L with node := {L.node with ac := {L.node.ac with
       declarations := Function.update L.node.ac.declarations (blk it).root decl}}}
     let U := Family.transition L2 (Node.onBlock L2.key L2.node L2.time (blk it))
@@ -365,17 +364,11 @@ theorem Inv.acceptItem {L : Loc} (h : Inv it true T R L)
     { h with
       clean := ⟨h.clean.env, h.clean.heads, h.clean.ptc,
         (fun r v hv => by
-          have hv' : v ∈ (Function.update L.node.ac.declarations (blk it).root decl r).1.held := hv
+          have hv' : v ∈ (Function.update L.node.ac.declarations (blk it).root decl r).held := hv
           unfold Function.update at hv'
           split at hv'
-          · rename_i hr; subst hr; exact (h.item rfl).heads v (hdecl.1 v hv')
+          · rename_i hr; subst hr; exact (h.item rfl).heads v (hdecl v hv')
           · exact h.clean.declH r v hv'),
-        (fun r w hw => by
-          have hw' : w ∈ (Function.update L.node.ac.declarations (blk it).root decl r).2.held := hw
-          unfold Function.update at hw'
-          split at hw'
-          · rename_i hr; subst hr; exact (h.item rfl).ptc w (hdecl.2 w hw')
-          · exact h.clean.declP r w hw'),
         h.clean.tallies⟩ }
   have hst : Store0 L2.node.fg := by
     rcases h.fg1 rfl with h0 | h1
@@ -503,7 +496,7 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Object 
           subst hph
           apply Inv.ite_cert
           refine hL.acceptItem hcond.1 ?_
-          constructor <;> intro v hv <;> simp only [Finset.mem_filter] at hv <;> exact hv.1
+          exact fun _ hv => (Finset.mem_filter.mp hv).1
         · exact hL
       next => exact hL
 
@@ -560,7 +553,12 @@ theorem Inv.release {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
         subst hc
         exact h.syncS o (List.mem_filter.1 ho).1
 
-/-- Processing an object admits its parts, deepest first, with a builder step after each. -/
+theorem Inv.noteProposals {ph : Bool} {L : Loc} (h : Inv it ph T R L)
+    (os : List (Wire.Object pub1.n)) (ds : List (Wire.Item pub1.n × Nat)) :
+    Inv it ph T R (Family.noteProposals L os ds) :=
+  {h with clean := h.clean.same rfl rfl rfl rfl rfl}
+
+/-- Processing an object notes proposals, then admits parts deepest first. -/
 theorem Inv.process {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Object pub1.n}
     (ho : ObjGood it ph o) (hoS : ∀ x ∈ o.parts, x ∈ R.objs) {ds : List (Wire.Item pub1.n × Nat)}
     (hds : ∀ i d, (i, d) ∈ ds → d = hash1 i) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4) :
@@ -569,7 +567,7 @@ theorem Inv.process {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Object
   suffices ∀ (l : List (Wire.Object pub1.n)) (u : Loc), (∀ x ∈ l, x ∈ o.parts) → Inv it ph T R u →
       Inv it ph T R (l.foldl (fun u x => let v := Family.release (Family.ingest u x ds)
         Family.retry v.pending.length v) u) from
-    this _ L (fun x hx => List.mem_reverse.1 hx) h
+    this _ _ (fun x hx => List.mem_reverse.1 hx) (h.noteProposals _ _)
   intro l
   induction l with
   | nil => intro u _ hu; exact hu
@@ -586,9 +584,9 @@ theorem Inv.retry {ph : Bool} {L : Loc} (h : Inv it ph T R L) :
 
 /-- Recording an own released object, given the invariant after processing it. -/
 theorem Inv.recordOwnOf {ph : Bool} {L : Loc} {o : Wire.Object pub1.n}
-    {ds : List (Wire.Item pub1.n × Nat)} (hU : Inv it ph T R
-      (Family.retry (Family.release (Family.ingest L o ds)).pending.length
-        (Family.release (Family.ingest L o ds))))
+    {ds : List (Wire.Item pub1.n × Nat)}
+    (hU : let U := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
+      Inv it ph T R (Family.retry U.pending.length U))
     (ho : ObjGood it ph o) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4) :
     Inv it ph T R (Family.recordOwn L o ds) := by
   classical
@@ -622,7 +620,9 @@ theorem Inv.recordOwn {ph : Bool} {L : Loc} (h : Inv it ph T R L) {o : Wire.Obje
     (ho : ObjGood it ph o) (hoS : ∀ x ∈ o.parts, x ∈ R.objs) {ds : List (Wire.Item pub1.n × Nat)}
     (hds : ∀ i d, (i, d) ∈ ds → d = hash1 i) (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4) :
     Inv it ph T R (Family.recordOwn L o ds) :=
-  ((h.ingest ho (hoS o (Obj.Contains.refl o)) hds hs0).release.retry).recordOwnOf ho hs0
+  Inv.recordOwnOf
+    ((h.noteProposals [o] ds).ingest ho (hoS o (Obj.Contains.refl o)) hds hs0).release.retry
+    ho hs0
 
 /-! ## Duties -/
 

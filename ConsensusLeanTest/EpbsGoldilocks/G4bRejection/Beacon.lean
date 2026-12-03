@@ -45,7 +45,7 @@ def key (i : Nat) : Fin sp.n := ⟨i % sp.n, Nat.mod_lt _ sp.toParams.hn⟩
 def f : Fin sp.n := key sp 0
 
 def hdr (s : Nat) (k : Fin sp.n) (pp : Option Nat) (digest : Nat) : Header sp.n :=
-  ⟨pp, ⟨s, k, digest, 0⟩, ⟨∅, ∅⟩, ⟨∅, ∅⟩, []⟩
+  ⟨pp, ⟨s, k, digest, 0⟩, ⟨∅, ∅⟩, []⟩
 
 /-- The honest head `P`: root 1, slot 1, digest 7. -/
 def P : Beacon sp.n := ⟨1, some 0, 9, key sp 3, 0, [], hdr sp 9 (key sp 3) none 7⟩
@@ -349,11 +349,11 @@ theorem beacon_P : AC.beacon sp (Φ0 sp) ⟨1, .pending⟩ = P sp := by
 
 /-- With `f` equivocating, the older split of `P` takes FULL and `(P, FULL)` has no child. -/
 theorem headWalk_P_full (a : Node) (heads votes : Declaration sp.n Node)
-    (ptc : PtcDeclaration sp.n) (dom : Node → Prop) (signed : Envelope sp.n → Prop)
+    (ptc : Beacon sp.n → PtcCount sp.n) (dom : Node → Prop) (signed : Envelope sp.n → Prop)
     (hv : votes.held = {vA' sp, vA sp}) (hF : dom ⟨1, .full⟩) (fuel : Nat) :
     headWalk (Φ0 sp) a 11 heads ptc votes dom signed id fuel (P sp) .pending = ⟨1, .full⟩ := by
   have hne : vA' sp ≠ vA sp := by simp [vA, vA']
-  have hst : chooseStatus (Φ0 sp) a 11 (P sp) heads ptc dom signed id votes = .full := by
+  have hst : chooseStatus (Φ0 sp) a 11 (P sp) heads (ptc (P sp)) dom signed id votes = .full := by
     unfold chooseStatus
     rw [ite_eq_right (show ¬ 11 ≤ (P sp).slot by simp [P]),
       ite_eq_right (show ¬ 11 = (P sp).slot + 1 by simp [P])]
@@ -374,7 +374,7 @@ theorem headWalk_P_full (a : Node) (heads votes : Declaration sp.n Node)
 
 /-- Without the equivocation the older split of `P` takes EMPTY and the walk enters `h′`. -/
 theorem headWalk_P_H (a : Node) (heads votes : Declaration sp.n Node)
-    (ptc : PtcDeclaration sp.n) (dom : Node → Prop) (signed : Envelope sp.n → Prop)
+    (ptc : Beacon sp.n → PtcCount sp.n) (dom : Node → Prop) (signed : Envelope sp.n → Prop)
     (hv : votes.held = {vA sp}) (hs : vA sp ∈ votes.support) (hE : dom ⟨1, .empty⟩)
     (hH : dom ⟨2, .pending⟩) (k : Nat) :
     (headWalk (Φ0 sp) a 11 heads ptc votes dom signed id (k + 1) (P sp) .pending).root = 2 := by
@@ -401,7 +401,7 @@ theorem headWalk_P_H (a : Node) (heads votes : Declaration sp.n Node)
       · cases hCb
   have hF0 : ¬ Extends (Φ0 sp) ⟨1, .full⟩ ⟨2, .pending⟩ := fun h => by
     rcases hanc h with h | h | h <;> cases h
-  have hst : chooseStatus (Φ0 sp) a 11 (P sp) heads ptc dom signed id votes = .empty := by
+  have hst : chooseStatus (Φ0 sp) a 11 (P sp) heads (ptc (P sp)) dom signed id votes = .empty := by
     unfold chooseStatus
     rw [ite_eq_right (show ¬ 11 ≤ (P sp).slot by simp [P]),
       ite_eq_right (show ¬ 11 = (P sp).slot + 1 by simp [P])]
@@ -434,7 +434,7 @@ theorem headWalk_P_H (a : Node) (heads votes : Declaration sp.n Node)
       exact Or.inr ⟨rfl, le_rfl⟩
 
 theorem views_heads (t : Time) (hs : sp.slot t = 11) (A : State sp.n) :
-    (AC.views sp A (Φ0 sp) t true).1 = A.headView (Φ0 sp) 10 ⊤ := by
+    AC.views sp A (Φ0 sp) t true = A.headView (Φ0 sp) 10 ⊤ := by
   unfold AC.views
   simp [hs]
 

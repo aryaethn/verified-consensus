@@ -211,7 +211,7 @@ private theorem empty_score_le_full (binds : ∀ P Q, ParentIn Φ.tree P Q → C
 
 private theorem status_full {sp : ACParams} {Φ : Frame sp.n} (wf : FrameOK Φ)
     (binds : ∀ P Q, ParentIn Φ.tree P Q → ChildBinds P Q .full) (A : State sp.n)
-    (S : Set (Beacon sp.n)) (V : Declaration sp.n Node) (ptc : PtcDeclaration sp.n)
+    (S : Set (Beacon sp.n)) (V : Declaration sp.n Node) (ptc : Beacon sp.n → PtcCount sp.n)
     (votes : StatusVotes Φ ↑V.held) {slot : Nat} {B C : Beacon sp.n} (a : Node)
     (hB : B ∈ Φ.viableTree S) (hBt : B ∈ Φ.tree) (hC : C ∈ Φ.viableTree S)
     (hc : ChildBinds B C .full) (hslot : C.slot ≤ slot)
@@ -219,7 +219,7 @@ private theorem status_full {sp : ACParams} {Φ : Frame sp.n} (wf : FrameOK Φ)
     (next : NextSlotFullMajority Φ slot ptc (AC.domain sp A Φ S)) (hCt : C ∈ Φ.tree)
     (old : B.slot + 2 ≤ slot → ¬ ForkChoice.parentViable Φ B ∨
       V.participants.card < 2 * V.score (Extends Φ ⟨B.root, .full⟩) true) :
-    chooseStatus Φ a slot B V ptc (AC.domain sp A Φ S) A.holds id V = .full := by
+    chooseStatus Φ a slot B V (ptc B) (AC.domain sp A Φ S) A.holds id V = .full := by
   have hfull : AC.domain sp A Φ S ⟨B.root, .full⟩ :=
     ⟨B, hB, rfl, .inr ⟨fun _ => ready, .inr ⟨C, hC, hc⟩⟩⟩
   obtain ⟨P, held, binding, _⟩ := ready
@@ -233,7 +233,7 @@ private theorem status_full {sp : ACParams} {Φ : Frame sp.n} (wf : FrameOK Φ)
     have : V.score (Extends Φ ⟨B.root, .empty⟩) true <
           V.score (Extends Φ ⟨B.root, .full⟩) true ∨
         (V.score (Extends Φ ⟨B.root, .empty⟩) true =
-          V.score (Extends Φ ⟨B.root, .full⟩) true ∧ directMajority B ptc) :=
+          V.score (Extends Φ ⟨B.root, .full⟩) true ∧ directMajority B (ptc B)) :=
       (lt_or_eq_of_le hle).imp_right fun he => ⟨he, hm⟩
     rw [ite_eq_left (Or.inr this)]
   · rw [chooseStatus_of_two_le (by omega)]
@@ -363,7 +363,7 @@ theorem headWalk_bridge : HeadWalkBridge := by
     | succ fuel ih =>
       have hPt := sub hP.1
       let split := if st = .pending then
-        chooseStatus Φ ⟨B.root, initial⟩ (sp.slot t) P V ptc d A.holds id V else st
+        chooseStatus Φ ⟨B.root, initial⟩ (sp.slot t) P V (ptc P) d A.holds id V else st
       change (head (fuel + 1) P st).root = (walk (fuel + 1) (project P)).root
       rw [show head (fuel + 1) P st =
         (if h : ∃ C, best P split C then head fuel h.choose .pending else ⟨P.root, split⟩) by

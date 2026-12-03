@@ -17,7 +17,7 @@ abbrev B := Test.beacon 2 1 1 0 1 7 (parent := some 0) (value := 5)
 abbrev vote : HeadVote 2 := ⟨0, 1, ⟨1, .pending⟩⟩
 abbrev evidence : PaymentEvidence 2 := ⟨1, {vote}⟩
 abbrev item : Item 2 :=
-  ⟨some 0, 2, 0, [], ⟨none, ⟨2, 0, 0, 0⟩, ⟨∅,∅⟩, ⟨∅,∅⟩, [evidence]⟩⟩
+  ⟨some 0, 2, 0, [], ⟨none, ⟨2, 0, 0, 0⟩, ⟨∅,∅⟩, [evidence]⟩⟩
 abbrev C := item.beacon ep.genesisRoot 1 0
 abbrev signature : Wire.Object 2 := .mk (.signed 0 (.c1 1)) (.data (.ac (.head vote))) []
 abbrev carrier : Wire.Object 2 := .mk (.signed 0 (.proposer 2)) (.item item) [signature]
