@@ -4,7 +4,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Lemmas.Model.Credentials
 import ConsensusLean.Lemmas.Model.View
-import Mathlib.Tactic.Linarith
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Disclosed ballots of a Healthy batch
 
