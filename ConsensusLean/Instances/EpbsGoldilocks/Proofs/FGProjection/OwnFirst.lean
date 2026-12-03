@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.AttestOrder
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Provenance
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Objects

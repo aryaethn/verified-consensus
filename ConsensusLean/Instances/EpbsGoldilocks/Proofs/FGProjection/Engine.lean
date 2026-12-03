@@ -224,11 +224,6 @@ theorem event_fgChain [DecidableEq V] (w : V → Model.Node (Pr ep E))
     simp only [Event.node, Run.step, Function.update_self]
     exact ⟨.nil _, key'_congr hn rfl⟩
 
-/-- An event leaves every other node unchanged. -/
-theorem step_other [DecidableEq V] (w : V → Model.Node (Pr ep E))
-    (e : Event V (Pr ep E).Object) {y : V} (hy : y ≠ e.node) : rho.step w e y = w y := by
-  cases e <;> exact Function.update_of_ne hy _ _
-
 /-! ## Which calls sign -/
 
 theorem releaseAllCalls_noAttest (cs : List (Pr ep E).Object) (nd : Model.Node (Pr ep E)) :

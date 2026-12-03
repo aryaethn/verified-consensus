@@ -5,7 +5,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Coheren
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Unforgeable
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.AttestOrder
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.ProposalReady
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Provenance
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.OwnFirst
 
 public section
