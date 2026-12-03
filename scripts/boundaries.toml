@@ -234,6 +234,13 @@ equations over the generic assembly contracts (`ACRun`, `ACHealing`, `ACCorrectL
 instance-owned and lives in the milestone Compose tier; the generic contracts already import Compose, so the
 Compose layer cannot allow the generic contract layer without a layer cycle. Leaf paths only"""
 
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity."
+
 [[layer]]
 name = "Init"
 prefixes = ["ConsensusLean.Init"]
@@ -1508,7 +1515,9 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty", "Consens
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service",
