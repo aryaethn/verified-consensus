@@ -6,8 +6,8 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Batch
 /-! # Healthy kit: the G4(b) bundles
 
 See `Batch.lean` for the run. `g4b_healthyBatch_beacon` covers the beacon rows (HealthyBeacon,
-SleepyBeacon, OptimisticBeacon and OptimisticBeaconReadyStart), `g4b_healthyBatch_full` the FULL
-rows (OptimisticFull, OptimisticFullReadyStart, RegularFull): each states every premise of the
+SleepyBeacon and OptimisticBeacon), `g4b_healthyBatch_full` the FULL
+rows (OptimisticFull and RegularFull): each states every premise of the
 rows at B1 and each row's conclusion. -/
 
 namespace Consensus.EpbsGoldilocks.Healthy
@@ -150,9 +150,15 @@ theorem healthyBatch2 (h : HKOk) (he : EndOk) (den : Nat) {b : Blk}
 
 /-! ## The bundles -/
 
+theorem recoveredBatchStart1 : RecoveredBatchStart epH RH 1 :=
+  ⟨0, by decide, healthy_H hkOk, le_max_left _ _⟩
+
+theorem recoveredBatchStart2 : RecoveredBatchStart epH RH 2 :=
+  ⟨0, by decide, healthy_H hkOk, le_max_left _ _⟩
+
 /-- **G4(b) beacon rows on HK.** B1 is `Proposed` by a ready proposer in a valid, excuse-free,
 admissible run, and every premise of HealthyBeacon (`HealthyBatch` at den `3`), SleepyBeacon
-(`Sleepy`), OptimisticBeacon and OptimisticBeaconReadyStart (`HealthyBatch` at den `4`, readers
+(`Sleepy`) and OptimisticBeacon (recovered `HealthyBatch` at den `4`, readers
 ready at the batch start and at `t + 2Δ`, awake and joined throughout) holds. So do the rows'
 conclusions: every reader has B1 on its confirmed chain at `t + 6Δ` and, honestly, at `t`. -/
 theorem g4b_healthyBatch_beacon : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSystem epH VH).Excuse RH ∧
@@ -160,6 +166,7 @@ theorem g4b_healthyBatch_beacon : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSyste
     ReadyRead epH RH (RH.2.key b.proposer) (4 * RH.1.ΔAC * b.slot) ∧
     HealthyBatch epH RH b.slot 3 ⟨b.root, .pending⟩ ∧
     HealthyBatch epH RH b.slot 4 ⟨b.root, .pending⟩ ∧
+    RecoveredBatchStart epH RH b.slot ∧
     (epbsSystem epH VH).Sleepy (epbsProgress epH VH).toExternal (epbsContract epH) RH ∧
     BeaconAtSix epH RH b ∧
     ∀ v, ReadyRead epH RH v (4 * RH.1.ΔAC * b.slot) ∧
@@ -170,10 +177,11 @@ theorem g4b_healthyBatch_beacon : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSyste
   obtain ⟨o, ho, x, hxo, hs, hs1, hk, -, h4, -, h10, -, hv0, hv1, -, -, -, -⟩ := b1_facts
   obtain ⟨hprop, hkey, hslot, hsl⟩ := proposed_B1 hkOk ho hxo hs hs1 hk
   refine ⟨hk_valid', hk_noExcuse', hk_admissible', cutH 3, beaconOf x, hprop, ?_, ?_, ?_,
-    sleepy_H hkOk, ?_, fun v => ⟨?_, ?_, ?_, 4, ?_, ?_, ?_, .pending, ?_⟩⟩
+    ?_, sleepy_H hkOk, ?_, fun v => ⟨?_, ?_, ?_, 4, ?_, ?_, ?_, .pending, ?_⟩⟩
   · rw [hslot]; exact readyRead_H (by decide) (by decide)
   · rw [hsl]; exact healthyBatch1 hkOk endOk 3 hv0 hv1
   · rw [hsl]; exact healthyBatch1 hkOk endOk 4 hv0 hv1
+  · rw [hsl]; exact recoveredBatchStart1
   · intro v _
     rw [hslot]
     exact ⟨.full, onChain_H hkOk endOk (z := 10) (by decide) (h10 v)⟩
@@ -190,13 +198,14 @@ theorem g4b_healthyBatch_beacon : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSyste
 /-- **G4(b) FULL rows on HK.** B1 is `Proposed` by a ready proposer in a valid, excuse-free,
 admissible run; its builder `v1` released the binding envelope at `4` (`PromptRelease`); and the
 next batch is Healthy for `(B1, FULL)` at den `4` and `3` with the PTC majority for B1. Every
-premise of OptimisticFull, OptimisticFullReadyStart and RegularFull holds, and so do their
+premise of OptimisticFull and RegularFull holds, and so do their
 conclusions: every reader reads `(B1, FULL)` honestly in `[t + 4Δ, t + 6Δ)`, and at `t + 10Δ`. -/
 theorem g4b_healthyBatch_full : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSystem epH VH).Excuse RH ∧
     Admissible epH RH availH ∧ ∃ (i : Nat) (b : Blk), Proposed epH RH i b ∧
     ReadyRead epH RH (RH.2.key b.proposer) (4 * RH.1.ΔAC * b.slot) ∧
     PromptRelease epH RH b ∧
     HealthyBatch epH RH (b.slot + 1) 4 ⟨b.root, .full⟩ (some b) ∧
+    RecoveredBatchStart epH RH (b.slot + 1) ∧
     HealthyBatch epH RH (b.slot + 1) 3 ⟨b.root, .full⟩ (some b) ∧
     ∀ v, ReadyRead epH RH v (4 * RH.1.ΔAC * b.slot + 4 * RH.1.ΔAC) ∧
       ReadyRead epH RH v (4 * RH.1.ΔAC * b.slot + 6 * RH.1.ΔAC) ∧
@@ -213,7 +222,7 @@ theorem g4b_healthyBatch_full : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSystem 
   simp only [decide_eq_true_eq] at hPb
   have hk3 : 3 < (evs 3).length := lens.1
   refine ⟨hk_valid', hk_noExcuse', hk_admissible', cutH 3, beaconOf x, hprop, ?_, ?_, ?_, ?_,
-    fun v => ⟨?_, ?_, ?_, ⟨8, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩⟩
+    ?_, fun v => ⟨?_, ?_, ?_, ⟨8, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩⟩
   · rw [hslot]; exact readyRead_H (by decide) (by decide)
   · have hb1 : RH.2.key (beaconOf x).acPayload.bid.builder = v1 := Fin.ext hbld
     refine ⟨P, oe, 4, by rw [hslot], by rw [hslot]; decide, honest_H _ _, ?_, envOf_some hP,
@@ -223,6 +232,7 @@ theorem g4b_healthyBatch_full : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSystem 
         by rw [releasesAt_at hkOk (by decide) hk3]; exact hoe⟩
     · change oe.auth = _; rw [hPb.1]; rfl
   · rw [hsl]; exact healthyBatch2 hkOk endOk 4 hv1 hv0
+  · rw [hsl]; exact recoveredBatchStart2
   · rw [hsl]; exact healthyBatch2 hkOk endOk 3 hv1 hv0
   · rw [hslot]; exact readyRead_H (by decide) (by decide)
   · rw [hslot]; exact readyRead_H (by decide) (by decide)
