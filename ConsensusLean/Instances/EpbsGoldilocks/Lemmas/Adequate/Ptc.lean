@@ -368,30 +368,33 @@ private theorem ptc_recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds) :
   let R := Family.noteProposals L [o] ds
   let I := Family.ingest R o ds
   let W := Family.release I
-  let U := Family.retry W.pending.length W
+  let k := if L.atTick then 0 else W.pending.length
   have hI := receipts_ingest R o ds
   have hW := receipts_release I
-  have hU := receipts_retry W W.pending.length
-  have hUL : U.time = L.time := hU.1.trans (hW.1.trans hI.1)
-  have h : LocalAppend L U L.time :=
+  have hU := receipts_retry W k
+  have hUL : (Family.retry (if L.atTick then 0 else W.pending.length) W).time = L.time :=
+    hU.1.trans (hW.1.trans hI.1)
+  have h : LocalAppend L (Family.retry (if L.atTick then 0 else W.pending.length) W) L.time :=
     localAppend_trans (localAppend_trans (ptc_ingest R o ds)
       (localAppend_time_eq (ptc_release I) hI.1) hW.2.1)
-      (localAppend_time_eq (ptc_retry W W.pending.length) (hW.1.trans hI.1)) hU.2.1
+      (localAppend_time_eq (ptc_retry W k) (hW.1.trans hI.1)) hU.2.1
   simp only [Family.recordOwn]
   split
   · rename_i e he
+    generalize (Family.retry (if L.atTick then 0 else W.pending.length) W) = V at h hUL ⊢
     split
     · let m := (fun {n} (e : Envelope n) => (Message.observation ⟨e.slot,e.root,e.payload⟩ :
         Message n)) e
-      let Z := Family.transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
-      have hZ : Z.time = U.time := rfl
+      let Z := Family.transition V (Goldilocks.Node.onMessage V.key V.node V.time m)
+      let fuel := if L.atTick then 0 else Z.pending.length
+      have hZ : Z.time = V.time := rfl
       refine localAppend_trans
-        (localAppend_trans h (localAppend_time_eq (ptc_onMessage U m) hUL) ?_)
-        (localAppend_time_eq (ptc_retry Z Z.pending.length) (hZ.trans hUL))
-        (receipts_retry Z Z.pending.length).2.1
-      have hm := onMessage_envelopes U m
-      have hr : (AC.receive (params U) (eraseState U.node.ac) U.time m).envelopes =
-          U.node.ac.envelopes := by
+        (localAppend_trans h (localAppend_time_eq (ptc_onMessage V m) hUL) ?_)
+        (localAppend_time_eq (ptc_retry Z fuel) (hZ.trans hUL))
+        (receipts_retry Z fuel).2.1
+      have hm := onMessage_envelopes V m
+      have hr : (AC.receive (params V) (eraseState V.node.ac) V.time m).envelopes =
+          V.node.ac.envelopes := by
         simp only [m, AC.receive]
         split <;> rfl
       exact fun _ hx => (hm.trans hr).symm ▸ hx
@@ -407,6 +410,7 @@ private theorem ptc_act (L : Local ep p) (d : Duty) (t : Time) (ht : L.time = t)
     exact (ptc_foldl {L with time := u, inbox := []} _ _
       (fun U (o, ds) => ⟨receipts_process U o ds, ptc_process U o ds⟩)).2
   | release => exact localAppend_time_eq (ptc_release L) ht
+  | retry => exact localAppend_time_eq (ptc_retry L _) ht
   | tick u =>
     have h := ptc_tick (params L) (eraseState L.node.ac)
       (eraseFrame (Goldilocks.Node.frame L.node)) u L.key (frame_unique L)
@@ -434,7 +438,7 @@ private theorem tick_tick_time {t u : Time}
   change Duty.tick u ∈ [Duty.tick t] ++ (if t > 0 ∧ t % (4 * E.ΔAC) = 0 then
     [.propose (t / (4 * E.ΔAC)).toNat] else []) ++
     (if t % (4 * E.ΔAC) = 2 * E.ΔAC then [.offer ((t / (4 * E.ΔAC)).toNat + 1)] else []) ++
-    [.receive t, .release, .attest] at hd
+    [.receive t, .release, .attest, .retry] at hd
   split_ifs at hd <;> simpa using hd
 
 private theorem ptc_step (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)

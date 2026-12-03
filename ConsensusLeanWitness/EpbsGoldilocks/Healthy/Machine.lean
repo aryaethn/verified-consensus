@@ -322,9 +322,10 @@ theorem recordOwn_eq {S₀ : Sym} (hS₀ : S₀.Ok) (rc : List (Family.ReleaseCh
   have hkey₀ : (S₀.loc rc).key = (S.loc rc).key := hR ▸ rfl
   dsimp only
   erw [hkey₀]
-  have hp := part_eq (hS.ingestN o) rc o ds (ingest_eq hS rc hi ds hd)
-  dsimp only at hp ⊢
-  rw [hp]
+  have hi' := ingest_eq hS rc hi ds hd
+  rw [hi', release_eq (hS.ingestN o)]
+  have hf : (if (S₀.loc rc).atTick then (0 : Nat) else 0) = 0 := by split <;> rfl
+  simp only [loc_pending, List.length_nil, hf, Family.retry.eq_1]
   have hU := (hS.ingestN o).release
   split
   · rename_i e he
@@ -341,18 +342,18 @@ theorem recordOwn_eq {S₀ : Sym} (hS₀ : S₀.Ok) (rc : List (Family.ReleaseCh
       rw [hiff]; exact and_congr_left' Fin.ext_iff
     rw [he]
     dsimp only
-    split
-    · rename_i hc
-      rw [ite_eq_left (hcond.1 hc)]
+    erw [hf, Family.retry.eq_1]
+    by_cases hc : e.signer.val = S.key.val ∧ Wire.authentic o (.envelope e) ∧
+        ∃ x ∈ (releaseS (ingestN S o)).ac.blocks, e.Binds x.1 id
+    · rw [ite_eq_left hc, ite_eq_left (hcond.2 hc)]
       unfold Goldilocks.Node.onMessage Goldilocks.Node.acCall
       dsimp only
       erw [step_message ((releaseS (ingestN S o)).loc (releaseChecksS (ingestN S o) ++ rc))
         hU.rooted (hU.eloc _)]
       erw [transition_ac]
-      rw [loc_pending, retry_nil _ _ (loc_pending _ _)]
+      simp only [loc_pending, List.length_nil, hf, Family.retry.eq_1]
       rfl
-    · rename_i hc
-      rw [ite_eq_right (mt hcond.2 hc)]
+    · rw [ite_eq_right hc, ite_eq_right (mt hcond.1 hc)]
   · rename_i hne
     split
     · rename_i e he; exact absurd he (hne e)

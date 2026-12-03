@@ -162,13 +162,14 @@ private theorem FGHeaders.recordOwn {p : Public} {L : Local ep p} (h : FGHeaders
     FGHeaders (Family.recordOwn L o ds) := by
   let L' := Family.noteProposals L [o] ds
   let R := Family.release (Family.ingest L' o ds)
-  let U := Family.retry R.pending.length R
   have hr : FGHeaders L' := h
-  have hu : FGHeaders U := (hr.ingest o ds).release.retry _
+  have hu : FGHeaders (Family.retry (if L.atTick then 0 else R.pending.length) R) :=
+    (hr.ingest o ds).release.retry _
   unfold Family.recordOwn
   dsimp only
   split
-  · split
+  · generalize Family.retry (if L.atTick then 0 else R.pending.length) R = U at hu ⊢
+    split
     · rename_i e hm ha
       let m : Message p.n := .observation ⟨e.slot,e.root,e.payload⟩
       let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
@@ -203,6 +204,7 @@ private theorem FGHeaders.act {p : Public} {L : Local ep p} (h : FGHeaders L) (d
     dsimp only
     split <;> exact h
   | release => exact h.release
+  | retry => exact h.retry _
   | attest =>
     refine h.keep hh ?_ hr
     by_cases hp : (params L).toParams.IsPublic L.time
@@ -397,6 +399,7 @@ private theorem ReleaseState.act {p : Public} {L : Local ep p} {hash : Wire.Item
   cases d with
   | release =>
     exact ⟨⟨hdr, hs, hoff, by intro _ _ hm; cases hm⟩, h.release.2.2.2⟩
+  | retry => exact ⟨h.retry _, by intro _ _ hm; cases hm⟩
   | receive t =>
     let U : Local ep p := {L with time := t, inbox := []}
     have hU : ReleaseState hash U := ⟨h.1, ⟨h.2.1.1, fun e he => h.2.1.2.1 e
@@ -451,13 +454,14 @@ private theorem ReleaseState.recordOwn {p : Public} {L : Local ep p} {hash : Wir
   refine ⟨h.1.recordOwn o ds, h.2.1.recordOwn h.1 o ds ho hds, h.2.2.1.recordOwn o ds, ?_⟩
   let L' := Family.noteProposals L [o] ds
   let R := Family.release (Family.ingest L' o ds)
-  let U := Family.retry R.pending.length R
   have hr : ReleaseState hash L' := h.note [o] ds
-  have hU : ReleaseState hash U := (hr.ingest o ds ho hds).release.retry _
+  have hU : ReleaseState hash (Family.retry (if L.atTick then 0 else R.pending.length) R) :=
+    (hr.ingest o ds ho hds).release.retry _
   unfold Family.recordOwn
   dsimp only
   split
-  · split
+  · generalize Family.retry (if L.atTick then 0 else R.pending.length) R = U at hU ⊢
+    split
     · rename_i e _ _
       let m : Message p.n := .observation ⟨e.slot,e.root,e.payload⟩
       let W := Family.transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
@@ -476,7 +480,7 @@ private theorem ReleaseState.recordOwn {p : Public} {L : Local ep p} {hash : Wir
         · intro P cs hm
           exact (hU.2.2.2 P cs (onMessage_envelope_old U m P cs hm)).keep rfl
             (fun _ hx => hb.symm ▸ hx)
-      exact (hW.retry W.pending.length).2.2.2
+      exact (hW.retry (if L.atTick then 0 else W.pending.length)).2.2.2
     · exact hU.2.2.2
   · exact hU.2.2.2
 
@@ -487,7 +491,7 @@ private theorem sample_bound_release {p : Public} {L : Local ep p} (hh : Headers
     ∃ u, (envelopePayload P,u) ∈ (Family.recordOwn L o ds).node.ac.observations := by
   obtain ⟨hk, B, u, hB, hbind⟩ := hb
   let R := Family.release (Family.ingest L o ds)
-  have hr : Retains L (Family.retry R.pending.length R) :=
+  have hr : Retains L (Family.retry (if L.atTick then 0 else R.pending.length) R) :=
     (ingest_retains hh o ds).trans ((release_retains _).trans
       (retry_retains _ (hh.ingest o ds).release))
   exact recordOwn_sample L o ds P hm hk ha ⟨B, u, hr hB, hbind⟩

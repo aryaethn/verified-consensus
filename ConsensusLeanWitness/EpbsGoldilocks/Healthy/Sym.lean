@@ -37,6 +37,7 @@ structure Sym where
   cc : List Blk
   /-- The position of the finalized tip in `cc`. -/
   fi : Nat
+  atTick : Bool := false
 
 /-- The node state, with release-check log `rc`. -/
 noncomputable def Sym.loc (S : Sym) (rc : List (Family.ReleaseCheck N)) : Loc where
@@ -50,6 +51,7 @@ noncomputable def Sym.loc (S : Sym) (rc : List (Family.ReleaseCheck N)) : Loc wh
   offered := S.offered
   relay := S.relay
   certificates := S.certificates
+  atTick := S.atTick
 
 /-- Proposal roots are recorded even when the proposing item is not admitted. -/
 def noteProposalsS (S : Sym) (os : List Obj) : Sym :=
