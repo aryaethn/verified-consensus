@@ -143,6 +143,59 @@ noncomputable def runTrace : RunTrace (epbsAC (sp ep E hn)) where
     | none => ((rho.initWorld (rho.key ⟨0, hn⟩)).st.node : NodeState (epbsAC (sp ep E hn)))
   awake y t := E.awake (rho.key y) t = true
 
+/-! ## Characterising lemmas -/
+
+section Fields
+
+variable {rho hn}
+
+theorem node_of {i : Nat} {c : Nat × Nat × Label ep (pubOf E) hn}
+    (hc : (cuts rho hn)[i]? = some c) :
+    (runTrace rho hn).node i = rho.ownKey (evNode rho hn c.1) := by
+  simp only [runTrace, hc]
+  rfl
+
+theorem label_of {i : Nat} {c : Nat × Nat × Label ep (pubOf E) hn}
+    (hc : (cuts rho hn)[i]? = some c) : (runTrace rho hn).label i = some (.fg c.2.2) := by
+  simp [runTrace, hc]
+
+theorem label_none {i : Nat} (hc : (cuts rho hn)[i]? = none) :
+    (runTrace rho hn).label i = none := by
+  simp [runTrace, hc]
+
+theorem time_of {i : Nat} {c : Nat × Nat × Label ep (pubOf E) hn}
+    (hc : (cuts rho hn)[i]? = some c) : (runTrace rho hn).time i = evTime rho c.1 := by
+  simp only [runTrace, hc]
+
+theorem time_none {i : Nat} (hc : (cuts rho hn)[i]? = none) :
+    (runTrace rho hn).time i = rho.horizon := by
+  simp only [runTrace, hc]
+
+theorem post_of {i : Nat} {c : Nat × Nat × Label ep (pubOf E) hn}
+    (hc : (cuts rho hn)[i]? = some c) :
+    (((runTrace rho hn).post i).fg, ((runTrace rho hn).post i).record) =
+      fgFold (key' hn (rho.stateBefore c.1 (evNode rho hn c.1)).st)
+        (fgState hn (rho.stateBefore c.1 (evNode rho hn c.1)).st)
+        ((calls rho hn c.1).take (c.2.1 + 1)) := by
+  simp only [runTrace, hc]
+  rfl
+
+theorem init_eq (y : Fin (Fintype.card V)) :
+    (runTrace rho hn).init y = ((rho.initWorld (rho.key y)).st.node :
+      NodeState (epbsAC (sp ep E hn))) := by
+  rfl
+
+omit [DecidableEq V] in
+theorem evTime_of {e : Nat} {ev : Event V (Pr ep E).Object} (he : rho.events[e]? = some ev) :
+    evTime rho e = ev.time := by
+  simp [evTime, he]
+
+omit [DecidableEq V] in
+theorem evTime_none {e : Nat} (he : rho.events[e]? = none) : evTime rho e = rho.horizon := by
+  simp [evTime, he]
+
+end Fields
+
 /-! ## Keys -/
 
 omit [DecidableEq V] in
