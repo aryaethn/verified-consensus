@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Engine
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Apply
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Run.Projection
 import ConsensusLean.Lemmas.Model.Objects
@@ -117,12 +118,6 @@ noncomputable def evNode (e : Nat) : V :=
   | some ev => ev.node
   | none => rho.key ⟨0, hn⟩
 
-/-- The time of event `e`; past the last event, the horizon. -/
-noncomputable def evTime (e : Nat) : Time :=
-  match rho.events[e]? with
-  | some ev => ev.time
-  | none => rho.horizon
-
 /-- The node state after the `j`-th call of event `e`: the node before the event, with the FG
 state the event's first `j + 1` calls leave. -/
 noncomputable def postAt (e j : Nat) : NodeState (epbsAC (sp ep E hn)) :=
@@ -192,15 +187,6 @@ theorem init_eq (y : Fin (Fintype.card V)) :
     (runTrace rho hn).init y = ((rho.initWorld (rho.key y)).st.node :
       NodeState (epbsAC (sp ep E hn))) := by
   rfl
-
-omit [DecidableEq V] in
-theorem evTime_of {e : Nat} {ev : Event V (Pr ep E).Object} (he : rho.events[e]? = some ev) :
-    evTime rho e = ev.time := by
-  simp [evTime, he]
-
-omit [DecidableEq V] in
-theorem evTime_none {e : Nat} (he : rho.events[e]? = none) : evTime rho e = rho.horizon := by
-  simp [evTime, he]
 
 end Fields
 

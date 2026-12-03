@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.LocalRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Held
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Economics
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Objects
@@ -21,6 +21,59 @@ open Goldilocks Model Consensus.EpbsGoldilocks.Family Calls
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {E : Env V}
   (rho : Model.Run (epbsFamily ep) E)
+
+/-! ## Event times -/
+
+section Times
+
+/-- The time of event `e`; past the last event, the horizon. -/
+noncomputable def evTime (e : Nat) : Time :=
+  match rho.events[e]? with
+  | some ev => ev.time
+  | none => rho.horizon
+
+variable {rho} in
+omit [DecidableEq V] in
+theorem evTime_of {e : Nat} {ev : Event V (Pr ep E).Object} (he : rho.events[e]? = some ev) :
+    evTime rho e = ev.time := by
+  simp [evTime, he]
+
+variable {rho} in
+omit [DecidableEq V] in
+theorem evTime_none {e : Nat} (he : rho.events[e]? = none) : evTime rho e = rho.horizon := by
+  simp [evTime, he]
+
+theorem evTime_le_horizon (hv : rho.ExecutionValid) (e : Nat) : evTime rho e ≤ rho.horizon := by
+  rcases he : rho.events[e]? with _ | ev
+  · rw [evTime_none he]
+  · rw [evTime_of he]
+    exact (hv.in_horizon ev (List.mem_of_getElem? he)).2
+
+theorem evTime_nonneg (hv : rho.ExecutionValid) (e : Nat) : 0 ≤ evTime rho e := by
+  rcases he : rho.events[e]? with _ | ev
+  · rw [evTime_none he]; exact hv.horizon_nonneg
+  · rw [evTime_of he]
+    exact (hv.in_horizon ev (List.mem_of_getElem? he)).1
+
+theorem evTime_mono (hv : rho.ExecutionValid) {e e' : Nat} (h : e ≤ e') :
+    evTime rho e ≤ evTime rho e' := by
+  rcases he' : rho.events[e']? with _ | ev'
+  · rw [evTime_none he']; exact evTime_le_horizon rho hv e
+  rcases Nat.lt_or_eq_of_le h with h | rfl
+  · have hl' := (List.getElem?_eq_some_iff.mp he').1
+    obtain ⟨ev, he⟩ : ∃ ev, rho.events[e]? = some ev :=
+      ⟨rho.events[e], List.getElem?_eq_getElem (by omega)⟩
+    rw [evTime_of he, evTime_of he']
+    have hk := List.pairwise_iff_getElem.mp hv.sorted e e' (by omega) hl' h
+    rw [(List.getElem?_eq_some_iff.mp he).2, (List.getElem?_eq_some_iff.mp he').2] at hk
+    rcases hk with hk | ⟨hk, -⟩
+    · exact hk.le
+    · exact hk.le
+  · exact le_rfl
+
+end Times
+
+/-! ## Held objects -/
 
 /-- `w` is a part of an object delivered to `v`, or an object `v` released, before event `e`. -/
 def Src (v : V) (e : Nat) (w : Wire.Object (pubOf E).n) : Prop :=

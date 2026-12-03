@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Held
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Held
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Calls
 
 public section
@@ -206,7 +206,7 @@ theorem mem_seen_recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p.
 theorem noOwn_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) (ho : ok o)
     (hB : Blocked ok y s L) : NoOwn (y : Fin (params L).toParams.n) s (ingestCalls L o ds) := by
   intro B acc hm hys
-  obtain ⟨hn, i, hi, ha, hsl⟩ := ingestCalls_block' L o ds hm
+  obtain ⟨hn, i, hi, ha, hsl, -⟩ := ingestCalls_block' L o ds hm
   obtain ⟨hy, hs⟩ := hys
   apply hn
   refine hB o ho i hi (ha.trans ?_)
