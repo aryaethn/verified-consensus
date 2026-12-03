@@ -3,6 +3,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
+import ConsensusLean.Lemmas.Model.Candidates
+import ConsensusLean.Lemmas.Model.Credentials
 
 /-! # The immediate parent split at an A1.1 cast
 
@@ -77,6 +81,110 @@ theorem proposed_read_walkInput {s i : Nat} {C : Beacon (Fintype.card V)}
   rw [hfr, htm]
   exact hw
 
+/-- A block of an AC store at a cut whose slot is positive is the beacon of a proposer-signed
+item the node has seen, an object delivered to it or released by it before the next event. -/
+private theorem held_block_item (v : V) (e : Nat)
+    {E : Beacon (Fintype.card V)} {u : Time}
+    (hE : (E, u) ∈ (Reads.atCut r v e).node.ac.blocks) (hs : 0 < E.slot) :
+    ∃ o i, o.msg = .item i ∧ o.auth = .signed E.proposer (.proposer E.slot) ∧
+      E = i.beacon ep.genesisRoot (r.2.hash i) E.proposer ∧
+      FGProjection.RunCuts.Src r.2 v e o := by
+  obtain ⟨-, -, -, hB⟩ := (Family.seenFrom_iff _ _ _).mp (Family.seenFrom_atCut r v e)
+  have hng : E.parent.isSome = true ∨ E.root ≠ ep.genesisRoot := by
+    by_contra hc
+    push Not at hc
+    obtain ⟨hp, hr⟩ := hc
+    obtain ⟨hreach, -, -, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r v e)
+    obtain ⟨X, hX, hXE⟩ := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v e)).2 E u hE
+    obtain ⟨-, ⟨hinj, -⟩, hg, -⟩ := Store.accepted_tree _ _ _ _ hreach
+    have hXr : X.root = ep.genesisRoot := by
+      rw [← hr, ← hXE]; rfl
+    have hXg := hinj hX hg (hXr.trans rfl)
+    have : E.slot = 0 := by rw [← hXE, hXg]; rfl
+    omega
+  obtain ⟨o, ho, i, hm, ha, hEi⟩ := hB (E, u) hE hng
+  have hheld := FGProjection.RunCuts.held_stateBefore r.2 e v
+  exact ⟨o, i, hm, ha, hEi, ((FGProjection.Calls.held_iff.mp hheld).1 o ho).self⟩
+
+/-- The selected signer of a proposer role is unique. -/
+private theorem proposer_sel_unique (hv : (epbsSystem ep V).Valid r) {s : Nat}
+    {k k' : Fin (Fintype.card V)} (hk : k ∈ r.2.sel (.proposer s))
+    (hk' : k' ∈ r.2.sel (.proposer s)) : k = k' := by
+  have h := hv.selValid (.proposer s)
+  change (r.2.sel (.proposer s)).card = min 1 (Fintype.card V) at h
+  exact Finset.card_le_one.mp (h ▸ min_le_left _ _) k hk k' hk'
+
+/-- A proposer-signed item a node's tick releases is signed by a selected key. -/
+private theorem released_item_selected {v : V} {o : Wire.Object (Fintype.card V)} {t : Time}
+    (hr : r.2.releases v o t) {it : Wire.Item (Fintype.card V)} (hm : o.msg = .item it)
+    {k : Fin (Fintype.card V)} {s : Nat} (ha : o.auth = .signed k (Role.proposer s)) :
+    k ∈ r.2.sel (.proposer s) := by
+  obtain ⟨-, -, i, he, ho⟩ := released_proposer_item_tick hr hm ha
+  simp only [Model.Run.releasesAt, he] at ho
+  exact r.2.tick_selected _ _ _ ho ha
+
+/-- **A held block of the slot of an honest proposal is that proposal.** -/
+private theorem held_eq_proposal (hv : (epbsSystem ep V).Valid r) {s i e : Nat}
+    {C : Beacon (Fintype.card V)} (hCs : C.slot = s + 1) (hC : Proposed ep r i C) {v : V}
+    {E : Beacon (Fintype.card V)} {u : Time}
+    (hE : (E, u) ∈ (Reads.atCut r v e).node.ac.blocks) (hEs : E.slot = s + 1)
+    (hhon : ∀ j < e, ∀ τ, (∃ O, r.2.events[j]? = some (Model.Event.deliver v O τ)) →
+      r.2.key C.proposer ∉ r.2.faultyAt τ) : E = C := by
+  obtain ⟨htick, oC, hoC, it, hmC, haC, hCit⟩ := hC
+  have hrC : r.2.releases (r.2.key C.proposer) oC (4 * r.1.ΔAC * C.slot) := ⟨i, Or.inl htick, hoC⟩
+  have hselC := released_item_selected r hrC hmC haC
+  obtain ⟨o, i', hm, ha, hEi, hsrc⟩ := held_block_item r v e hE (by omega)
+  -- The signer is the slot's unique selected proposer.
+  have hkC : E.proposer = C.proposer := by
+    rw [hEs, ← hCs] at ha
+    apply proposer_sel_unique r hv _ hselC
+    rcases (FGProjection.RunCuts.src_iff r.2).mp hsrc with
+      ⟨j, -, O, τ, hev, hoO⟩ | ⟨j, -, τ, hsend, hrel⟩
+    · exact hv.credentials.2 j v O τ hev o hoO _ _ ha
+        (fun b hb => by have := hm.symm.trans hb; cases this)
+    · exact released_item_selected r ⟨j, hsend, hrel⟩ hm ha
+  -- So the honest proposer released the item.
+  have hrel : ∃ τ, r.2.releases (r.2.key C.proposer) o τ := by
+    rcases (FGProjection.RunCuts.src_iff r.2).mp hsrc with
+      ⟨j, hj, O, τ, hev, hoO⟩ | ⟨j, -, τ, hsend, hrel⟩
+    · rw [hkC] at ha
+      obtain ⟨j', -, τ', hs', hr'⟩ := FGProjection.RunCuts.signed_part_released r.2 hv
+        (Or.inr hev) hoO ha (hhon j hj τ ⟨O, hev⟩)
+      exact ⟨τ', j', hs', hr'⟩
+    · have hk := FGProjection.RunCuts.releasesAt_signed r.2 hsend hrel ha
+      rw [hkC] at hk
+      exact ⟨τ, j, hk ▸ hsend, hrel⟩
+  obtain ⟨τ, hr⟩ := hrel
+  rw [hkC, hEs, ← hCs] at ha
+  have hoo := released_proposer_item_unique hv.nodup hr hrC hm hmC ha haC
+  subst hoo
+  have hii : i' = it := by rw [hm] at hmC; cases hmC; rfl
+  subst hii
+  rw [hEi, hCit, hkC]
+
+/-- **No second proposal of the slot at a cast.** Every block of slot `s + 1` in the frame of
+a voter's cast is, up to erased payment evidence, the honest proposal `C` of that slot. -/
+theorem slot_succ_tree_unique (hv : (epbsSystem ep V).Valid r) {s i j : Nat}
+    {C : Beacon (Fintype.card V)} {y : V} (hCs : C.slot = s + 1) (hC : Proposed ep r i C)
+    {qy : Tally (Fintype.card V)} (hyq : qy ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : qy.emittedHead = some h)
+    (hp : r.2.point.HonestAt (r.2.key C.proposer) qy.time) :
+    ∀ D ∈ qy.frame.tree, D.slot = s + 1 → eraseBlock D = C := by
+  intro D hD hDs
+  obtain ⟨ev, hev, hevt⟩ := cast_event r hv hyq hh
+  have hhon : ∀ j' < j + 1, ∀ τ, (∃ O, r.2.events[j']? = some (Model.Event.deliver y O τ)) →
+      r.2.key C.proposer ∉ r.2.faultyAt τ := by
+    rintro j' hj' τ ⟨O, hO⟩ hf
+    have hle := FGProjection.RunCuts.evTime_mono r.2 hv (Nat.le_of_lt_succ hj')
+    rw [FGProjection.RunCuts.evTime_of hO, FGProjection.RunCuts.evTime_of hev, hevt] at hle
+    exact hp (r.2.faultyAt_mono hle hf)
+  have hCe : eraseBlock C = C := by
+    obtain ⟨-, -, -, it, -, -, hCit⟩ := hC
+    rw [hCit]; rfl
+  obtain ⟨u, hu | hu⟩ := cast_frame_blocks r hv hyq hh D hD
+  · rw [held_eq_proposal r hv hCs hC hu hDs hhon, hCe]
+  · exact held_eq_proposal r hv hCs hC hu (by rw [← hDs]; rfl) hhon
+
 omit [DecidableEq V] in
 /-- With its EMPTY child in the domain, the status chosen at the parent split is never
 PENDING. -/
@@ -114,7 +222,7 @@ theorem proposed_parent_split_eq (hv : (epbsSystem ep V).Valid r) {s i j : Nat}
     (∀ w u, (w, u) ∈ Y.ptc → w.slot = s → u < Goldilocks.AC.freeze sp (s+1) →
       P.ptc.counts w) →
     (∀ w u, (w, u) ∈ P.ptc → w.slot = s → Y.ptc.counts w) →
-    (∀ D ∈ qy.frame.tree, D.slot = s + 1 → D = C) →
+    r.2.point.HonestAt (r.2.key C.proposer) qy.time →
     ScoreViewAgree C.acPayload.heads qy.heads →
     ∀ B ∈ qp.frame.tree, B.slot = s →
     (dp ⟨B.root, .full⟩ ↔ dy ⟨B.root, .full⟩) → (dp ⟨B.root, .empty⟩ ↔ dy ⟨B.root, .empty⟩) →
@@ -122,7 +230,8 @@ theorem proposed_parent_split_eq (hv : (epbsSystem ep V).Valid r) {s i j : Nat}
     ∀ status, ChildBinds B C status →
     chooseStatus qy.frame ay (s+1) B qy.heads
       (AC.splitCount sp Y qy.frame (s+1) false B) dy Y.holds id = status := by
-  intro t sp P hY hProp hFrozen hLive hUnique hhead B hB hBs hFull hEmpty hEd status hbind
+  intro t sp P hY hProp hFrozen hLive hHon hhead B hB hBs hFull hEmpty hEd status hbind
+  have hUnique := slot_succ_tree_unique r hv hCs hC hyq hh hHon
   have hpos : 0 < C.slot := by omega
   obtain ⟨hw, hfr, htm, hno, hpar, hpay⟩ := proposed_read_walk r hCs hC hpq hpk
   have hev : r.2.events[i]? = some (Model.Event.tick (r.2.key C.proposer) t) := by
@@ -197,7 +306,9 @@ theorem proposed_parent_split_eq (hv : (epbsSystem ep V).Valid r) {s i j : Nat}
     constructor
     · rintro ⟨D, hD, hDb⟩
       have hDC := hUnique D hD.1 hD.2.1
-      rw [hDC] at hDb
+      have hDb' : ChildBinds B' (eraseBlock D) .full := hDb
+      rw [hDC] at hDb'
+      have hDb := hDb'
       exact ((hbinds .full hDb).trans hstat.symm).symm
     · intro hs
       rw [hs] at hbind
