@@ -43,11 +43,11 @@ theorem time_nat {d : Time} {a b : Nat} (ha : (a : Time) ≤ d) (hb : d ≤ (b :
   obtain ⟨m, rfl⟩ := Int.eq_ofNat_of_zero_le (le_trans (Int.natCast_nonneg _) ha)
   exact ⟨m, rfl, by exact_mod_cast ha, by exact_mod_cast hb⟩
 
-theorem esH_bid : esH[cutH 1 + 1]? = some (.tick v1 2) := esH_tick1 (z := 1) (by decide)
-theorem W2_eq : simW w0 (esH.take (cutH 1 + 1)) = W2 := simW_tick0 (z := 1) (by decide)
-theorem esH_p0 : esH[cutH 5]? = some (.tick v0 6) := esH_tick0 (z := 5) (by decide)
-theorem esH_p1 : esH[cutH 5 + 1]? = some (.tick v1 6) := esH_tick1 (z := 5) (by decide)
-theorem W6_eq : simW w0 (esH.take (cutH 5 + 1)) = W6 := simW_tick0 (z := 5) (by decide)
+theorem esH_bid : esH[cutH 1 + 1]? = some (.tick v1 2) := esH_tick1 (hz := 18) (z := 1) (by decide)
+theorem W2_eq : simW w0 (esH.take (cutH 1 + 1)) = W2 := simW_tick0 (hz := 18) (z := 1) (by decide)
+theorem esH_p0 : esH[cutH 5]? = some (.tick v0 6) := esH_tick0 (hz := 18) (z := 5) (by decide)
+theorem esH_p1 : esH[cutH 5 + 1]? = some (.tick v1 6) := esH_tick1 (hz := 18) (z := 5) (by decide)
+theorem W6_eq : simW w0 (esH.take (cutH 5 + 1)) = W6 := simW_tick0 (hz := 18) (z := 5) (by decide)
 
 theorem releases_of (h : HKOk) {i : Nat} {e : Ev} (he : esH[i]? = some e) {W : Wd}
     (hW : simW w0 (esH.take i) = W) {v : VH} {u : Time} (hs : sendsB v u e = true)
@@ -141,8 +141,8 @@ theorem g1_bundle : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSystem epH VH).Excu
   obtain ⟨hprop, hkey, hslot, hsl⟩ := proposed_B1 hkOk ho hxo hs hs1 hk
   have hb1 : RH.2.key (beaconOf x).acPayload.bid.builder = v1 := Fin.ext hbld
   have hk3 : 3 < (evs 3).length := lens.1
-  have hev25 := esH_at (z := 3) (by decide) hk3
-  have hW25 := simW_at (z := 3) (by decide) hk3.le
+  have hev25 := esH_at (hz := 18) (z := 3) (by decide) hk3
+  have hW25 := simW_at (hz := 18) (z := 3) (by decide) hk3.le
   obtain ⟨P, hP, hPb⟩ := opt_any he
   obtain ⟨hPa, hPbind⟩ := of_decide_eq_true hPb
   obtain ⟨q, hq19, hqb⟩ := opt_any hrc
@@ -178,7 +178,7 @@ theorem g1_bundle : (epbsSystem epH VH).Valid RH ∧ ¬ (epbsSystem epH VH).Excu
     · rw [hchk _ _ hev25, hW25]; exact hq19
     · intro i' j' c hij hc hqc
       have hlt : i' ≤ cutH 3 + 3 := by omega
-      have hi' : i' < esH.length := by rw [← events_RH]; omega
+      have hi' : i' < esH.length := by rw [show esH = RH.2.events from rfl]; omega
       have hev' : esH[i']? = some (esH[i']'hi') := List.getElem?_eq_getElem hi'
       have hcq := (qual_iff hsl c).1 hqc
       rcases hij with hlt' | ⟨hii, hj⟩

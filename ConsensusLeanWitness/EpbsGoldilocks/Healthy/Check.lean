@@ -49,12 +49,12 @@ theorem servOk : ServOk := by decide +kernel
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 -- A kernel evaluation of the run, whose length the elaborator's heartbeats do not bound.
-theorem sampOk : SampW w0 esH := by decide +kernel
+theorem sampOk : SampW (envRel 18) w0 esH := by decide +kernel
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 -- A kernel evaluation of the run, whose length the elaborator's heartbeats do not bound.
-theorem orOk : OrW w0 esH := by decide +kernel
+theorem orOk : OrW (envRel 18) w0 esH := by decide +kernel
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in

@@ -10,6 +10,8 @@ proposal and for the delivery of an object that carries no new block (`tick_eq`,
 
 namespace Consensus.EpbsGoldilocks.Healthy
 
+variable {hz : Nat}
+
 open Goldilocks Model
 
 /-- A symbolic engine node: state, release checks and engine `seen` log. -/
@@ -344,9 +346,10 @@ theorem signN_carried {S : Sym} {v : VH} {d : PH.Duty}
 
 theorem dutyStep_N {es : List (Event VH PH.Object)} (v : VH) (x : Nd) (d : PH.Duty) (hx : Good x)
     (hsel : baseH.ownKey v ∈ baseH.sel (PH.role d)) (h : DutyOk v x d) :
-    (runH es).dutyStep v x.nd d = ((dutyN v x d).1.nd, (dutyN v x d).2) ∧ Good (dutyN v x d).1 := by
-  have hstep := dutyStep_eq (es := es) (E := x.E) hsel (act_eq hx.ok x.rc (d := d))
-  rw [signedCandidate_eq (es := es) hsel _ h.1] at hstep
+    (runH es hz).dutyStep v x.nd d = ((dutyN v x d).1.nd, (dutyN v x d).2) ∧
+      Good (dutyN v x d).1 := by
+  have hstep := dutyStep_eq (es := es) (hz := hz) (E := x.E) hsel (act_eq hx.ok x.rc (d := d))
+  rw [signedCandidate_eq (es := es) (hz := hz) hsel _ h.1] at hstep
   have ho := actN_out hx.out d
   obtain ⟨h1, h2⟩ := releaseAll_eq (baseH.ownKey v) _ ⟨_, _, x.E⟩
     ⟨hx.ok.actN d, closed_of_seen (actN_seen x.S d) hx.closed,
@@ -356,7 +359,7 @@ theorem dutyStep_N {es : List (Event VH PH.Object)} (v : VH) (x : Nd) (d : PH.Du
 
 theorem runDuties_eq {es : List (Event VH PH.Object)} (v : VH) : ∀ (ds : List PH.Duty)
     (p : Nd × List PH.Object), Good p.1 → RunOk v p ds →
-    ds.foldl (fun r d => let s := (runH es).dutyStep v r.1 d; (s.1, r.2 ++ s.2)) (p.1.nd, p.2) =
+    ds.foldl (fun r d => let s := (runH es hz).dutyStep v r.1 d; (s.1, r.2 ++ s.2)) (p.1.nd, p.2) =
       ((runN v p ds).1.nd, (runN v p ds).2) ∧ Good (runN v p ds).1 := by
   intro ds
   induction ds with
@@ -368,15 +371,16 @@ theorem runDuties_eq {es : List (Event VH PH.Object)} (v : VH) : ∀ (ds : List 
     simp only [runN]
     by_cases hsel : baseH.ownKey v ∈ baseH.sel (PH.role d)
     · rw [ite_eq_left hsel] at hr ⊢
-      obtain ⟨h1, h2⟩ := dutyStep_N (es := es) v p.1 d hp hsel hr.1
-      change List.foldl _ (((runH es).dutyStep v (Nd.nd p.1) d).1,
-        p.2 ++ ((runH es).dutyStep v (Nd.nd p.1) d).2) ds = _ ∧ _
+      obtain ⟨h1, h2⟩ := dutyStep_N (es := es) (hz := hz) v p.1 d hp hsel hr.1
+      change List.foldl _ (((runH es hz).dutyStep v (Nd.nd p.1) d).1,
+        p.2 ++ ((runH es hz).dutyStep v (Nd.nd p.1) d).2) ds = _ ∧ _
       rw [h1]
       exact ih ((dutyN v p.1 d).1, p.2 ++ (dutyN v p.1 d).2) h2 hr.2
     · rw [ite_eq_right hsel] at hr ⊢
-      have hs := dutyStep_skip (es := es) (v := v) (S := p.1.S) (rc := p.1.rc) (E := p.1.E) hsel
-      change List.foldl _ (((runH es).dutyStep v (Nd.nd p.1) d).1,
-        p.2 ++ ((runH es).dutyStep v (Nd.nd p.1) d).2) ds = _ ∧ _
+      have hs := dutyStep_skip (es := es) (hz := hz) (v := v) (S := p.1.S) (rc := p.1.rc)
+        (E := p.1.E) hsel
+      change List.foldl _ (((runH es hz).dutyStep v (Nd.nd p.1) d).1,
+        p.2 ++ ((runH es hz).dutyStep v (Nd.nd p.1) d).2) ds = _ ∧ _
       erw [hs]
       rw [List.append_nil]
       exact ih p hp hr
@@ -415,16 +419,18 @@ noncomputable instance (v : VH) (t : Time) (x : Nd) : Decidable (TickOk v t x) :
 
 theorem tick_eq {es : List (Event VH PH.Object)} {v : VH} {t : Time} {x : Nd} (hx : Good x)
     (h : TickOk v t x) :
-    (runH es).tick x.nd v t = ((tickN v t x).1.nd, (tickN v t x).2) ∧ Good (tickN v t x).1 := by
+    (runH es hz).tick x.nd v t = ((tickN v t x).1.nd, (tickN v t x).2) ∧ Good (tickN v t x).1 := by
   unfold Run.tick
   rw [ite_eq_left (show envH.awake v t = true from rfl)]
   have hc := clock_eq x.S x.rc v t
-  change (let r := Run.runDuties (runH es) v ⟨PH.clock (x.S.loc x.rc) t
-      (mempool (runH es).inbox v t), x.E⟩ (PH.duties t)
-    let g := releaseAll PH (runH es).hash ((runH es).ownKey v) r.1 (gossipCandidates PH r.1.st t)
+  change (let r := Run.runDuties (runH es hz) v ⟨PH.clock (x.S.loc x.rc) t
+      (mempool (runH es hz).inbox v t), x.E⟩ (PH.duties t)
+    let g := releaseAll PH (runH es hz).hash ((runH es hz).ownKey v) r.1
+      (gossipCandidates PH r.1.st t)
     (g.1, r.2 ++ g.2)) = _ ∧ _
-  rw [show mempool (runH es).inbox v t = mempool baseH.inbox v t from rfl, hc]
-  obtain ⟨h1, h2⟩ := runDuties_eq (es := es) v (PH.duties t) (⟨clockS x.S t, x.rc, x.E⟩, [])
+  rw [show mempool (runH es hz).inbox v t = mempool baseH.inbox v t from rfl, hc]
+  obtain ⟨h1, h2⟩ := runDuties_eq (es := es) (hz := hz) v (PH.duties t)
+    (⟨clockS x.S t, x.rc, x.E⟩, [])
     ⟨hx.ok.clock t, hx.closed, hx.inE, ⟨hx.out.1, fun _ h => absurd h List.not_mem_nil⟩,
       hx.fr.clock t⟩ h.1
   unfold Run.runDuties
@@ -435,7 +441,8 @@ theorem tick_eq {es : List (Event VH PH.Object)} {v : VH} {t : Time} {x : Nd} (h
     gossipN (runN v (⟨clockS x.S t, x.rc, x.E⟩, []) (PH.duties t)).1.S from
     (gossip_eq _ _ t).trans (by unfold gossipN; split <;> rfl)]
   obtain ⟨g1, g2⟩ := releaseAll_eq (baseH.ownKey v) _ _ h2 (gossip_carried h2.out) h.2
-  exact ⟨by rw [show (runH es).hash = hashH from rfl, show (runH es).ownKey v = baseH.ownKey v from
+  exact ⟨by rw [show (runH es hz).hash = hashH from rfl,
+    show (runH es hz).ownKey v = baseH.ownKey v from
     rfl, g1]; rfl, g2⟩
 
 /-! ## Deliveries -/
@@ -481,7 +488,7 @@ noncomputable instance (v : VH) (t : Time) (x : Nd) (o : PH.Object) :
 
 theorem deliver_eq {es : List (Event VH PH.Object)} {v : VH} {t : Time} {x : Nd} {o : PH.Object}
     (hx : Good x) (h : DeliverOk v t x o) :
-    (runH es).deliver x.nd v o t = ((deliverN v t x o).1.nd, (deliverN v t x o).2) ∧
+    (runH es hz).deliver x.nd v o t = ((deliverN v t x o).1.nd, (deliverN v t x o).2) ∧
       Good (deliverN v t x o).1 := by
   obtain ⟨⟨hst, hpf⟩, hrole, hrel, hrun, hg⟩ := h
   have hS1 : ({x.S with relay := [], atTick := false, time := t} : Sym).Ok := hx.ok
@@ -507,7 +514,8 @@ theorem deliver_eq {es : List (Event VH PH.Object)} {v : VH} {t : Time} {x : Nd}
   unfold Run.deliver Run.runDuties
   change (let r := List.foldl _ ((⟨pendN x o, x.E ++ [o]⟩ : Model.Node PH), [])
             ([.receive t, .release] : List PH.Duty)
-    let g := releaseAll PH (runH es).hash ((runH es).ownKey v) r.1 (gossipCandidates PH r.1.st t)
+    let g := releaseAll PH (runH es hz).hash ((runH es hz).ownKey v) r.1
+      (gossipCandidates PH r.1.st t)
     (g.1, r.2 ++ g.2)) = _ ∧ _
   dsimp only
   have e2 : ∀ (f : Model.Node PH × List PH.Object → PH.Duty → Model.Node PH × List PH.Object)
@@ -517,25 +525,26 @@ theorem deliver_eq {es : List (Event VH PH.Object)} {v : VH} {t : Time} {x : Nd}
   rw [e2]
   have hsel : baseH.ownKey v ∈ baseH.sel (PH.role (.receive t)) :=
     sel_univ (by intro s h; cases h) _
-  have hstep : (runH es).dutyStep v ⟨pendN x o, x.E ++ [o]⟩ (.receive t) =
+  have hstep : (runH es hz).dutyStep v ⟨pendN x o, x.E ++ [o]⟩ (.receive t) =
       releaseAll PH hashH (baseH.ownKey v) (Sym.nd {(recvN t x o).1 with outbox := []}
-        (recvN t x o).2 (x.E ++ [o])) ((runH es).signedCandidate v (.receive t)
+        (recvN t x o).2 (x.E ++ [o])) ((runH es hz).signedCandidate v (.receive t)
           (recvN t x o).1.outbox) := by
     unfold Run.dutyStep
-    rw [ite_eq_left (show (runH es).ownKey v ∈ (runH es).sel (PH.role (.receive t)) from hsel)]
+    rw [ite_eq_left
+      (show (runH es hz).ownKey v ∈ (runH es hz).sel (PH.role (.receive t)) from hsel)]
     change releaseAll PH hashH (baseH.ownKey v) ⟨(PH.act (pendN x o) (.receive t)).1, x.E ++ [o]⟩
-      ((runH es).signedCandidate v (.receive t) (PH.act (pendN x o) (.receive t)).2) = _
+      ((runH es hz).signedCandidate v (.receive t) (PH.act (pendN x o) (.receive t)).2) = _
     have hrecv' : PH.act (pendN x o) (.receive t) = (({(recvN t x o).1 with outbox := []} : Sym).loc
         (recvN t x o).2, (recvN t x o).1.outbox) := hrecv
     rw [hrecv']
     rfl
-  rw [hstep, signedCandidate_eq (es := es) hsel _ hrole]
+  rw [hstep, signedCandidate_eq (es := es) (hz := hz) hsel _ hrole]
   obtain ⟨a1, a2⟩ := releaseAll_eq (baseH.ownKey v) _
     (⟨{(recvN t x o).1 with outbox := []}, (recvN t x o).2, x.E ++ [o]⟩ : Nd)
     hfo (signN_carried (d := .receive t) pof.1) hrel
   erw [a1]
   have hselr : baseH.ownKey v ∈ baseH.sel (PH.role .release) := sel_univ (by intro s h; cases h) _
-  obtain ⟨r1, r2⟩ := dutyStep_N (es := es) v _ .release a2 hselr hrun
+  obtain ⟨r1, r2⟩ := dutyStep_N (es := es) (hz := hz) v _ .release a2 hselr hrun
   erw [r1]
   dsimp only
   rw [gossipN_eq]

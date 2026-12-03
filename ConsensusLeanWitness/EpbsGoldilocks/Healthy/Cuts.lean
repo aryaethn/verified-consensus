@@ -53,38 +53,44 @@ noncomputable def worldH (z : Nat) : Wd := (gen w0 (timesTo z)).1
 /-- The cut at the end of time `z`. -/
 noncomputable def cutH (z : Nat) : Nat := (gen w0 (timesTo z)).2.length
 
-theorem esH_split {z : Nat} (hz : z < 19) :
-    ∃ rest, esH = (gen w0 (timesTo z)).2 ++ rest := by
-  have : (List.range 19).map Int.ofNat = timesTo z ++
-      ((List.range (18 - z)).map (fun k => z + 1 + k)).map Int.ofNat := by
+variable {hz : Nat}
+
+theorem esH_split {z : Nat} (hzz : z < hz + 1) :
+    ∃ rest, esOf hz = (gen w0 (timesTo z)).2 ++ rest := by
+  have : (List.range (hz + 1)).map Int.ofNat = timesTo z ++
+      ((List.range (hz - z)).map (fun k => z + 1 + k)).map Int.ofNat := by
     unfold timesTo
     rw [← List.map_append, ← List.range_add]
     congr 2; omega
   refine ⟨(gen (gen w0 (timesTo z)).1
-    (((List.range (18 - z)).map (fun k => z + 1 + k)).map Int.ofNat)).2, ?_⟩
-  unfold esH
+    (((List.range (hz - z)).map (fun k => z + 1 + k)).map Int.ofNat)).2, ?_⟩
+  unfold esOf
   rw [this, gen_append]
 
-theorem take_cutH {z : Nat} (hz : z < 19) : esH.take (cutH z) = (gen w0 (timesTo z)).2 := by
-  obtain ⟨rest, he⟩ := esH_split hz
+theorem take_cutH {z : Nat} (hzz : z < hz + 1) :
+    (esOf hz).take (cutH z) = (gen w0 (timesTo z)).2 := by
+  obtain ⟨rest, he⟩ := esH_split hzz
   rw [he]; unfold cutH; simp
 
-theorem simW_cutH {z : Nat} (hz : z < 19) : simW w0 (esH.take (cutH z)) = worldH z := by
-  rw [take_cutH hz]; exact gen_sim _ _
+theorem simW_cutH {z : Nat} (hzz : z < hz + 1) : simW w0 ((esOf hz).take (cutH z)) = worldH z := by
+  rw [take_cutH hzz]; exact gen_sim _ _
 
-theorem stateBefore_cutH (h : HKOk) {z : Nat} (hz : z < 19) :
-    (runH esH).stateBefore (cutH z) = ndW (worldH z) := by
-  rw [stateBefore_hk h, simW_cutH hz]
+theorem stateBefore_cutH (h : HKOkOf hz) {z : Nat} (hzz : z < hz + 1) :
+    (runH (esOf hz) hz).stateBefore (cutH z) = ndW (worldH z) := by
+  rw [stateBefore_hk h, simW_cutH hzz]
 
-/-- The trace's end cut of each time is `cutH`. -/
-def EndOk : Prop := ∀ z ∈ List.range 19,
-  Nat.findGreatest (fun i => (runH esH).cutTime i ≤ (z : Time)) esH.length = cutH z
+/-- The trace's end cut of each time to the horizon `hz` is `cutH`. -/
+def EndOkOf (hz : Nat) : Prop := ∀ z ∈ List.range (hz + 1),
+  Nat.findGreatest (fun i => (runH (esOf hz) hz).cutTime i ≤ (z : Time)) (esOf hz).length = cutH z
 
-noncomputable instance : Decidable EndOk := by unfold EndOk; infer_instance
+noncomputable instance (hz : Nat) : Decidable (EndOkOf hz) := by unfold EndOkOf; infer_instance
 
-theorem endCut_eq (he : EndOk) {z : Nat} (hz : z < 19) :
-    ((epbsSystem epH VH).trace RH).endCut (z : Time) = cutH z :=
-  he z (List.mem_range.2 hz)
+/-- The end cuts of HK. -/
+abbrev EndOk : Prop := EndOkOf 18
+
+theorem endCut_eq (he : EndOkOf hz) {z : Nat} (hzz : z < hz + 1) :
+    ((epbsSystem epH VH).trace (RHof hz)).endCut (z : Time) = cutH z :=
+  he z (List.mem_range.2 hzz)
 
 end Consensus.EpbsGoldilocks.Healthy
 
