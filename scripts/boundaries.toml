@@ -1672,7 +1672,7 @@ about = "ePBS AC requirements and specialization of the shared Compose/AnyAC mil
 [[layer]]
 name = "Instances.EpbsGoldilocks.Proofs.FGProjection"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection"]
-sorry = true
+sorry = false
 allow = ["Core", "Init", "Instances.EpbsGoldilocks.Spec", "Instances.EpbsGoldilocks.Statements",
          "Instances.EpbsGoldilocks.Milestones.Statements", "Instances.EpbsGoldilocks.Lemmas",
          "ProtocolBlocks.Lemmas.Model.InjectGST", "Statements",

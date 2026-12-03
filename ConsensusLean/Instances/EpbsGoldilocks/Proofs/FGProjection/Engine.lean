@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Calls
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Apply
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Tick
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.HeldSteps
 public import ConsensusLean.Lemmas.Model.Candidates
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.ProposalReady
