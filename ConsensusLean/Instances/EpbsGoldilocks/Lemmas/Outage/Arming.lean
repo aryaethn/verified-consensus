@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -39,11 +40,7 @@ saved confirmations extend `a`. Only `a` must pass the veto: the regular result
 can be vetoed for the record without blocking the slow lock. -/
 theorem regular_arms_slow_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {s : Nat} {a x : Node}
-    (extends_total : ∀ {u v w}, Extends Φ u w → Extends Φ v w → Extends Φ u v ∨ Extends Φ v u)
-    (deepest_exists : ∀ {p : Node → Prop} {u}, p u →
-      (∀ y, p y → ∃ B ∈ Φ.tree, B.root = y.root) → ∃ y, Confirmation.deepest Φ p = some y)
-    (extends_deepest : ∀ {p : Node → Prop} {u y}, Confirmation.deepest Φ p = some y → p u →
-      (Extends Φ u y ∨ Extends Φ y u) → Extends Φ u y)
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
     (hresult : Confirmation.getConfirmation Φ s
       { A.headView Φ s ⊤ with support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support } =
       some x)
@@ -61,17 +58,11 @@ theorem regular_arms_slow_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     refine ⟨⟨hcan, hgen, hax, hVeto⟩, fun j h₁ h₂ => ?_⟩
     rw [Function.update_of_ne (ne_of_lt h₂)]
     exact hSaved j h₁ h₂
-  obtain ⟨y, hy⟩ := deepest_exists ha (fun _ hz => by
+  obtain ⟨y, hy⟩ := Confirmation.deepest_exists hTree ha (fun _ hz => by
     obtain ⟨B, hB, _, hroot, _⟩ := hz.1.1
     exact ⟨B, hB, hroot⟩)
-  have hyx : Extends Φ y x := by
-    simp only [Confirmation.deepest] at hy
-    split at hy
-    · rename_i h
-      cases hy
-      exact h.choose_spec.1.1.2.2.1
-    · contradiction
-  refine ⟨y, extends_deepest hy ha (extends_total hax hyx), hyx, ?_⟩
+  have hyx := (Confirmation.deepest_spec hy).1.1.2.2.1
+  refine ⟨y, Confirmation.extends_deepest hTree hRoot hy ha (extends_total hRoot hax hyx), hyx, ?_⟩
   unfold regular
   dsimp only
   rw [hresult]
@@ -107,15 +98,9 @@ have half a committee counted against that node. The same lock label and expiry
 survive even when the target is moved to a shallower ancestor. -/
 theorem unlock_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {batch : Nat} {D : Declaration sp.n Node} {a : Node} {l : Lock}
-    (extends_total : ∀ {u v w}, Extends Φ u w → Extends Φ v w → Extends Φ u v ∨ Extends Φ v u)
-    (deepest_exists : ∀ {p : Node → Prop} {u}, p u →
-      (∀ y, p y → ∃ B ∈ Φ.tree, B.root = y.root) → ∃ y, Confirmation.deepest Φ p = some y)
-    (extends_deepest : ∀ {p : Node → Prop} {u y}, Confirmation.deepest Φ p = some y → p u →
-      (Extends Φ u y ∨ Extends Φ y u) → Extends Φ u y)
-    (hl : l ∈ live sp A Φ t) (hFp : Extends Φ ⟨Φ.F.root, .pending⟩ a)
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (hl : l ∈ live sp A Φ t) (hF : Φ.F ∈ Φ.tree) (hFp : Extends Φ ⟨Φ.F.root, .pending⟩ a)
     (hap : Extends Φ a l.target)
-    (root_of_between : ∀ y, Extends Φ ⟨Φ.F.root, .pending⟩ y → Extends Φ y l.target →
-      ∃ B ∈ Φ.tree, B.root = y.root)
     (hcount : 2 * (D.participants.filter fun i =>
       1 < (D.held.filter fun v => v.signer = i).card ∨ ∃ v ∈ D.support, v.signer = i ∧
         ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card < sp.committeeSize) :
@@ -125,18 +110,14 @@ theorem unlock_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
       1 < (D.held.filter fun v => v.signer = i).card ∨ ∃ v ∈ D.support, v.signer = i ∧
         ¬ Extends Φ y v.target ∧ ¬ Extends Φ v.target y).card < sp.committeeSize
   have ha : allowed a := ⟨hFp, hap, hcount⟩
-  obtain ⟨y, hy⟩ := deepest_exists ha (fun y hy => root_of_between y hy.1 hy.2.1)
-  have hyl : Extends Φ y l.target := by
-    simp only [Confirmation.deepest] at hy
-    split at hy
-    · rename_i h
-      cases hy
-      exact h.choose_spec.1.2.1
-    · contradiction
+  obtain ⟨y, hy⟩ := Confirmation.deepest_exists hTree ha (fun _ hy =>
+    root_of_extends ⟨Φ.F, hF, rfl⟩ hy.1)
+  have hyl := (Confirmation.deepest_spec hy).1.2.1
   unfold unlock
   dsimp only
   by_cases hbatch : l.slot < batch
-  · refine ⟨y, extends_deepest hy ha (extends_total hap hyl), List.mem_map.mpr ⟨l, hl, ?_⟩⟩
+  · refine ⟨y, Confirmation.extends_deepest hTree hRoot hy ha (extends_total hRoot hap hyl),
+      List.mem_map.mpr ⟨l, hl, ?_⟩⟩
     rw [ite_eq_left hbatch]
     change {l with target := (Confirmation.deepest Φ allowed).getD ⟨Φ.F.root, .pending⟩} = _
     rw [hy, Option.getD_some]
