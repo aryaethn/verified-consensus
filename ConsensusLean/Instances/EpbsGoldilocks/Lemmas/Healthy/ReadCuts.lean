@@ -143,6 +143,47 @@ theorem regularCall_read_fields {y : V} {j s : Nat}
   rw [hpost]
   exact AC.tick_regular_read_fields _ h.1 h.2.1 h.2.2
 
+private theorem after_head_deadline {sp : Goldilocks.AC.ACParams} {t : Time}
+    (ht : t = sp.ts (sp.slot t) + 2 * sp.Δ) : sp.ts (sp.slot t) + sp.Δ < t := by
+  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
+  calc
+    sp.ts (sp.slot t) + sp.Δ < (sp.ts (sp.slot t) + sp.Δ) + sp.Δ := lt_add_of_pos_right _ hΔ
+    _ = t := by rw [add_assoc, ← two_mul, ← ht]
+
+private theorem optimistic_of_cutoff {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} (ht : t = sp.ts (sp.slot t) + 2 * sp.Δ) :
+    AC.optimistic sp A Φ t = A := by
+  have hoff : ¬t < sp.ts (sp.slot t) + 2 * sp.Δ := (le_of_eq ht.symm).not_gt
+  simp [AC.optimistic, Confirmation.optimisticSelect, hoff]
+
+private theorem tryHead_of_cutoff {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} (ht : t = sp.ts (sp.slot t) + 2 * sp.Δ)
+    (self : Fin sp.n) : AC.tryHead sp A Φ t self = (A, []) := by
+  simp [AC.tryHead, after_head_deadline ht]
+
+/-- Neither kind of late input can run a HEAD attempt or optimistic update at
+the regular phase. This concerns the stored fields, not frame/FG changes. -/
+theorem regularPhase_input_read_fields {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} (ht : t = sp.ts (sp.slot t) + 2 * sp.Δ)
+    (self : Fin sp.n) (c : (epbsAC sp).Call)
+    (hc : (∃ m, c = .message m) ∨ ∃ B, c = .block B) :
+    let U := ((epbsAC sp).step self A Φ t c).1
+    U.locks = A.locks ∧ U.latestConfirmed = A.latestConfirmed := by
+  classical
+  rcases hc with ⟨m, rfl⟩ | ⟨B, rfl⟩
+  · change (let R := (AC.tryHead sp (AC.optimistic sp (AC.receive sp (eraseState A) t m)
+        (eraseFrame Φ) t) (eraseFrame Φ) t self).1
+      R.locks = A.locks ∧ R.latestConfirmed = A.latestConfirmed)
+    simp only [tryHead_of_cutoff ht, optimistic_of_cutoff ht]
+    cases m <;> dsimp only [AC.receive] <;> (try split_ifs) <;> exact ⟨rfl, rfl⟩
+  · change (let U := if ∃ C u, (C,u) ∈ (eraseState A).blocks ∧ C.root = (eraseBlock B).root
+        then eraseState A
+        else {eraseState A with blocks := (eraseBlock B,t) :: (eraseState A).blocks}
+      let R := (AC.tryHead sp (AC.optimistic sp U (eraseFrame Φ) t) (eraseFrame Φ) t self).1
+      R.locks = A.locks ∧ R.latestConfirmed = A.latestConfirmed)
+    simp only [tryHead_of_cutoff ht, optimistic_of_cutoff ht]
+    split <;> exact ⟨rfl, rfl⟩
+
 /-- Actual subcalls after the tick call and through the end cut. Include both
 later subcalls of the tick event and calls in later native events at the same time. -/
 def InTickSuffix (r : (epbsSystem ep V).Run) (y : V) (j k p : Nat) : Prop :=
