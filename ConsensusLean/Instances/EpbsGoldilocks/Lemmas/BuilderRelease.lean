@@ -1067,7 +1067,9 @@ variable {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V).Run)
 
 private noncomputable abbrev RunProto := protoOf (epbsFamily ep) r.1
 
-private theorem observed_of_communicated (hv : (epbsSystem ep V).Valid r)
+/-- Every part of an object communicated in a valid run (released or received by some node) is
+observed: it is in the view, after that event, of a node honest then. -/
+theorem observed_of_communicated (hv : (epbsSystem ep V).Valid r)
     {o : Object (Fintype.card V)} (ho : ∃ v t outer,
       (r.2.releases v outer t ∨ r.2.receives v outer t) ∧ o ∈ outer.parts) :
     o ∈ r.2.Observed := by

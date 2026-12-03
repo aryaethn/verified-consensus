@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Coheren
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.Unforgeable
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.OwnPayload
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.AttestOrder
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.FGProjection.ProposalReady
 
 public section
 
