@@ -26,6 +26,10 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {E : Env V}
 def honestAt (t : Time) : Set (Fin (Fintype.card V)) := {k | rho.key k ∉ rho.faultyAt t}
 
 omit [DecidableEq V] in
+theorem mem_honestAt {t : Time} {k : Fin (Fintype.card V)} :
+    k ∈ honestAt rho t ↔ rho.key k ∉ rho.faultyAt t := Iff.rfl
+
+omit [DecidableEq V] in
 /-- Compromise is permanent. -/
 theorem honestAt_antitone : Antitone (honestAt rho) := fun _ _ h _ hk hf =>
   hk (rho.faultyAt_mono h hf)

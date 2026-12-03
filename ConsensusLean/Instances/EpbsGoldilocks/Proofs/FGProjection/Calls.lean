@@ -1028,6 +1028,89 @@ theorem attInv_act (hn : 0 < p.n) {L : Local ep p} (h : AttInv A hon L) (d : Dut
 
 end Steps
 
+/-! ## Processed attestations along a list of calls -/
+
+section Good
+
+variable {P : Goldilocks.Params} {ACP : Type}
+
+/-- Every attestation that a call processes with an honest signer is in `A` or signed by an
+earlier call of the list. -/
+def Good (A : FG.Att P.n → Prop) (hon : Fin P.n → Prop) (ℓs : List (FGLabel P ACP)) : Prop :=
+  ∀ j (hj : j < ℓs.length), ∀ a ∈ ℓs[j].processed, hon a.val → A a ∨ signedIn (ℓs.take j) a
+
+theorem good_iff {A : FG.Att P.n → Prop} {hon : Fin P.n → Prop} {ℓs : List (FGLabel P ACP)} :
+    Good A hon ℓs ↔
+      ∀ j (hj : j < ℓs.length), ∀ a ∈ ℓs[j].processed, hon a.val →
+        A a ∨ signedIn (ℓs.take j) a := Iff.rfl
+
+theorem signedIn_iff {ℓs : List (FGLabel P ACP)} {a : FG.Att P.n} :
+    signedIn ℓs a ↔ ∃ src, FGLabel.attest src (some a) ∈ ℓs := Iff.rfl
+
+theorem signedIn_append {ℓs ℓs' : List (FGLabel P ACP)} {a : FG.Att P.n} :
+    signedIn (ℓs ++ ℓs') a ↔ signedIn ℓs a ∨ signedIn ℓs' a := by
+  simp only [signedIn, List.mem_append]
+  constructor
+  · rintro ⟨src, h | h⟩
+    exacts [Or.inl ⟨src, h⟩, Or.inr ⟨src, h⟩]
+  · rintro (⟨src, h⟩ | ⟨src, h⟩)
+    exacts [⟨src, Or.inl h⟩, ⟨src, Or.inr h⟩]
+
+theorem CallsOk.good {A : FG.Att P.n → Prop} {hon : Fin P.n → Prop} {ℓs : List (FGLabel P ACP)}
+    (h : CallsOk A hon ℓs) : Good A hon ℓs := fun _ hj a ha hh =>
+  Or.inl (h _ (List.getElem_mem hj) a ha hh)
+
+theorem Good.mono {A A' : FG.Att P.n → Prop} {hon : Fin P.n → Prop}
+    {ℓs : List (FGLabel P ACP)} (h : Good A hon ℓs) (hA : ∀ a, A a → A' a) : Good A' hon ℓs :=
+  fun j hj a ha hh => (h j hj a ha hh).imp (hA a) id
+
+theorem Good.append {A : FG.Att P.n → Prop} {hon : Fin P.n → Prop}
+    {ℓs ℓs' : List (FGLabel P ACP)} (h : Good A hon ℓs)
+    (h' : Good (fun a => A a ∨ signedIn ℓs a) hon ℓs') : Good A hon (ℓs ++ ℓs') := by
+  intro j hj a ha hh
+  by_cases hjl : j < ℓs.length
+  · rw [List.getElem_append_left hjl] at ha
+    rw [List.take_append_of_le_length hjl.le]
+    exact h j hjl a ha hh
+  · have hj' : j - ℓs.length < ℓs'.length := by simp at hj; omega
+    rw [List.getElem_append_right (by omega)] at ha
+    rw [List.take_append, List.take_of_length_le (by omega), signedIn_append]
+    rcases h' _ hj' a ha hh with (h1 | h1) | h1
+    · exact Or.inl h1
+    · exact Or.inr (Or.inl h1)
+    · exact Or.inr (Or.inr h1)
+
+end Good
+
+section Honest
+
+variable {A : FG.Att p.n → Prop} {hon hon' : Fin p.n → Prop}
+
+theorem fgOk_iff {x : Object p.n} :
+    FgOk A hon x ↔ ∀ a, x.msg = .data (.fg a) → x.auth = .signed a.val .fg → hon a.val → A a :=
+  Iff.rfl
+
+theorem partsOk_iff {x : Object p.n} : PartsOk A hon x ↔ ∀ w ∈ x.parts, FgOk A hon w := Iff.rfl
+
+theorem attInv_iff {L : Local ep p} :
+    AttInv A hon L ↔ (∀ z ∈ L.seen, PartsOk A hon z) ∧ (∀ z ∈ L.relay, PartsOk A hon z) ∧
+      (∀ e ∈ L.pending ++ L.inbox, PartsOk A hon e.1) ∧
+      ∀ c ∈ L.outbox, (∀ a, c.1 ≠ .data (.fg a)) ∧ ∀ z ∈ c.2, PartsOk A hon z := Iff.rfl
+
+theorem outOk_iff {c : Candidate p.n} :
+    OutOk A hon c ↔ (∀ a, c.1 = .data (.fg a) → A a) ∧ ∀ z ∈ c.2, PartsOk A hon z := Iff.rfl
+
+theorem PartsOk.mono_hon {x : Object p.n} (h : PartsOk A hon x) (hh : ∀ k, hon' k → hon k) :
+    PartsOk A hon' x := fun w hw a hm hs hk => h w hw a hm hs (hh _ hk)
+
+theorem AttInv.mono_hon {L : Local ep p} (h : AttInv A hon L) (hh : ∀ k, hon' k → hon k) :
+    AttInv A hon' L :=
+  ⟨fun z hz => (h.1 z hz).mono_hon hh, fun z hz => (h.2.1 z hz).mono_hon hh,
+    fun e he => (h.2.2.1 e he).mono_hon hh,
+    fun c hc => ⟨(h.2.2.2 c hc).1, fun z hz => ((h.2.2.2 c hc).2 z hz).mono_hon hh⟩⟩
+
+end Honest
+
 
 end Calls
 

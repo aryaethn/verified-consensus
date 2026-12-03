@@ -242,6 +242,9 @@ theorem calls_of {e : Nat} {ev : Event V (Pr ep E).Object} (he : rho.events[e]? 
     calls rho hn e = eventCalls rho hn (rho.stateBefore e) ev := by
   simp [calls, he]
 
+theorem calls_none {e : Nat} (he : rho.events[e]? = none) : calls rho hn e = [] := by
+  simp [calls, he]
+
 /-- The projection's state of `y` inside event `e`, after its first `j` calls. -/
 theorem state_within {e : Nat} (he : e < rho.events.length)
     (h0 : ∀ y, (runTrace rho hn).projFG.state y (offs rho hn e) =
