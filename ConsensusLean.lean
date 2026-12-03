@@ -41,6 +41,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Carried
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Emit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Receipt
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Roles
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SeenCall
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SeenLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
