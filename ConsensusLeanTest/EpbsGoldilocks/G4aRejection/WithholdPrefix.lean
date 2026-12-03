@@ -240,9 +240,12 @@ theorem optimistic_slot2 (t : Time) (hs : sp.slot t = 2) (hw : t < sp.ts 2 + 2 *
   classical
   have hw' : t < sp.ts (sp.slot t) + 2 * sp.Δ := by rw [hs]; exact_mod_cast hw
   have hj : AC.joined sp (A2v sp) t := bot_le
-  have hheld : ((A2v sp).headView (Φg sp) (sp.slot t) ⊤).held = {v2 sp} := by
-    rw [State.headView, read_top_held, hs]
-    ext v; simp [A2v, A2, v2]
+  have hheld : ((A2v sp).headView (Φg sp) (sp.slot t) ⊤).support = {v2 sp} := by
+    apply singleton_support
+    · rw [State.headView, read_top_held, hs]; ext v; simp [A2v, A2, v2]
+    · unfold State.headStamp
+      rw [ite_eq_left ⟨G sp, rfl, rfl, Nat.zero_le _, by simp [G, v2]⟩]
+      simp [State.targetStamp, State.stamp, A2v, A2, v2, gE, G, of_lt_top]
   have hnil : ∀ (A : State sp.n), A.locks = [] → AC.live sp A (Φg sp) t = [] := fun A h => by
     unfold AC.live; simp [h]
   unfold AC.optimistic
@@ -402,9 +405,12 @@ theorem optimistic_slot3 (t : Time) (hs : sp.slot t = 3) (hw : t < sp.ts 3 + 2 *
   classical
   have hw' : t < sp.ts (sp.slot t) + 2 * sp.Δ := by rw [hs]; exact_mod_cast hw
   have hj : AC.joined sp (A3v sp) t := bot_le
-  have hheld : ((A3v sp).headView (ΦY sp) (sp.slot t) ⊤).held = {v3 sp} := by
-    rw [State.headView, read_top_held, hs]
-    ext v; simp [A3v, A3, v3, v2]
+  have hheld : ((A3v sp).headView (ΦY sp) (sp.slot t) ⊤).support = {v3 sp} := by
+    apply singleton_support
+    · rw [State.headView, read_top_held, hs]; ext v; simp [A3v, A3, v3, v2]
+    · unfold State.headStamp
+      rw [ite_eq_left ⟨Y1 sp, Or.inr rfl, rfl, le_rfl, fun _ => rfl⟩]
+      simp [State.targetStamp, State.stamp, A3v, A3, v3, y1P, Y1, G, of_lt_top]
   unfold AC.optimistic
   dsimp only
   rw [ite_eq_left ⟨hj, by omega, hw'⟩]
@@ -804,9 +810,12 @@ theorem optimistic_slot9 (t : Time) (hs : sp.slot t = 9) (hw : t < sp.ts 9 + 2 *
   classical
   have hw' : t < sp.ts (sp.slot t) + 2 * sp.Δ := by rw [hs]; exact_mod_cast hw
   have hj : AC.joined sp (A9 sp) t := bot_le
-  have hheld : ((A9 sp).headView (Φ9 sp) (sp.slot t) ⊤).held = {v9 sp} := by
-    rw [State.headView, read_top_held, hs]
-    ext v; simp [A9, v9]
+  have hheld : ((A9 sp).headView (Φ9 sp) (sp.slot t) ⊤).support = {v9 sp} := by
+    apply singleton_support
+    · rw [State.headView, read_top_held, hs]; ext v; simp [A9, v9]
+    · unfold State.headStamp
+      rw [ite_eq_left ⟨X1 sp, Or.inr (Or.inr (Or.inr rfl)), rfl, le_rfl, fun _ => rfl⟩]
+      simp [State.targetStamp, State.stamp, A9, v9, x1P, X1, X0, Y1, G, of_lt_top]
   unfold AC.optimistic
   dsimp only
   rw [ite_eq_left ⟨hj, by omega, hw'⟩]

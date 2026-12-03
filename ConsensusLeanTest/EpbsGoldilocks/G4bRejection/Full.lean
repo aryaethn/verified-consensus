@@ -132,9 +132,12 @@ theorem lock_written (t : Time) (hs : sp.slot t = 11) (hw : t < sp.ts 11 + 2 * s
   classical
   have hw' : t < sp.ts (sp.slot t) + 2 * sp.Δ := by rw [hs]; exact_mod_cast hw
   have hj : AC.joined sp (L0 sp) t := bot_le
-  have hheld : ((L0 sp).headView (Φ sp) (sp.slot t) ⊤).held = {w1 sp} := by
-    rw [State.headView, read_top_held, hs]
-    ext v; simp [L0, w1]
+  have hheld : ((L0 sp).headView (Φ sp) (sp.slot t) ⊤).support = {w1 sp} := by
+    apply singleton_support
+    · rw [State.headView, read_top_held, hs]; ext v; simp [L0, w1]
+    · unfold State.headStamp
+      rw [ite_eq_left ⟨P sp, Or.inl rfl, rfl, by change 10 ≤ 11; decide, by simp [P, w1]⟩]
+      simp [State.targetStamp, State.stamp, L0, w1, Bb, P, of_lt_top]
   have hnot : ¬ Extends (Φ sp) ⟨1, .empty⟩ ⟨1, .pending⟩ := fun h => by
     have := of_extends_closed (Q := (· = ⟨1, .pending⟩)) (fun a b he hb => by
       subst hb

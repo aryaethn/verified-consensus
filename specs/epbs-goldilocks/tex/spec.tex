@@ -117,8 +117,11 @@ maximum score, then minimum root. Either status can be a childless head.
 Use the slot of the voting batch, not the update clock. A status child is not
 a candidate for its own slot's batch. No other optimistic exclusion applies:
 a header binding a new parent status can confirm with stock three-quarters
-of the assigned HEAD committee actually signing an extension, subject to the
-highest live lock's veto, strictly before $t_s+2\Delta$. PTC never enters
+of the assigned HEAD committee signing extensions that the node has resolved,
+subject to the highest live lock's veto, strictly before $t_s+2\Delta$.
+In stock Goldilocks, holding the voted block in the tree resolves its head;
+here the voted status must also be valid, and FULL requires the payload envelope.
+Thus the fast lock counts resolved extensions, as unlock does against a conflicting lock. PTC never enters
 confirmation. The first status confirmation uses the next slot's HEAD votes:
 optimistically before $t_s+6\Delta$, regularly by $t_s+10\Delta$.
 As in Goldilocks's \texttt{OptimisticInclusion}, the optimistic read guarantee
