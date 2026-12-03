@@ -38,6 +38,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Carried
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Emit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Receipt
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SeenCall
