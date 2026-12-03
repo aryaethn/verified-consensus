@@ -95,12 +95,10 @@ theorem ingestLog_seenLogged (L : Local ep p) (o : Object p.n) (ds) (origin : Or
     intro h
     unfold ingest at hx
     simp only [hs, h, ite_true, ite_false] at hx
-    try exact hn hx
   have hd : ¬ missingDependency L x := by
     intro h
     unfold ingest at hx
     simp only [hs, hf, h, ite_true, ite_false] at hx
-    try exact hn hx
   unfold ingestLog
   simp only [hs, hf, hd, ite_false]
   rw [hm]
