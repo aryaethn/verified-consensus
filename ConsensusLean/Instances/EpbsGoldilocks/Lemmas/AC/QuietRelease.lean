@@ -28,6 +28,39 @@ theorem State.headView_congr {n : Nat} {A B : State n} {Φ Ψ : Frame n} {s : Na
   obtain ⟨⟨w, u⟩, ⟨he, hs, -⟩, rfl⟩ := hv
   rw [hst _ he hs]
 
+/-- An entry the stamp predicate rejects does not move the stamp. -/
+theorem State.stamp_cons_of_not {α : Type} {es : List (α × Time)} {p : α → Prop} {a : α}
+    (t : Time) (ha : ¬ p a) : State.stamp ((a, t) :: es) p = State.stamp es p := by
+  classical
+  unfold State.stamp
+  simp only [List.foldl_cons, ha, ↓reduceIte]
+
+/-- **A newly held envelope leaves the stamp of a vote unchanged** when every frame beacon named
+by the envelope's root is at or after the vote's slot: the vote's FULL target on such a beacon is
+never stamped, and no other target is bound by the envelope. -/
+theorem State.headStamp_add_envelope {n : Nat} (A : State n) (Φ : Frame n) (E : Envelope n)
+    (τ : Time) (v : HeadVote n) (hslot : ∀ B ∈ Φ.tree, B.root = E.root → v.slot ≤ B.slot) :
+    ({A with envelopes := (E, τ) :: A.envelopes} : State n).headStamp Φ v = A.headStamp Φ v := by
+  classical
+  unfold State.headStamp
+  split
+  · rename_i hg
+    obtain ⟨B, hB, hr, hle, hpend⟩ := hg
+    unfold State.targetStamp
+    dsimp only
+    split
+    · rename_i hfull
+      rw [State.stamp_cons_of_not τ]
+      rintro ⟨B', t, hB't, hr', hbind⟩
+      have hlt : B.slot < v.slot := lt_of_le_of_ne hle fun he => by
+        have := hpend he
+        rw [hfull] at this
+        cases this
+      have := hslot B hB (hr.trans (hr'.symm.trans hbind.2.2.1.symm))
+      omega
+    · rfl
+  · rfl
+
 namespace Family
 
 variable {ep : EpbsParams} {p : Model.Public}
