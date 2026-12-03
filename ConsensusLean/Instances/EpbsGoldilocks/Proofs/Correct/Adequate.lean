@@ -57,14 +57,16 @@ theorem injected_admissible_of_head_and_own {E : Env V} (base : Run (epbsFamily 
     (head : let r := base.injectGST g envelopeObservations
       HeadOracle ⟨E, r⟩ (ReleasedPayload ⟨E, r⟩))
     (own : let r := base.injectGST g envelopeObservations
-      ∀ v i t o x P B, r.SendsAt v i t → o ∈ r.releasesAt i → Obj.Contains o x →
-        x.msg = .data (.ac (.envelope P)) → P.Binds B id →
-        ∃ j ≤ r.events.length, r.cutTime j ≤ t ∧
-          ∃ u, (payloadId B,u) ∈ Reads.samples (Reads.atCut ⟨E, r⟩ v j).node.ac) :
+      ∀ v i t o P, r.SendsAt v i t → o ∈ r.releasesAt i →
+        o.msg = .data (.ac (.envelope P)) →
+        ∃ u, (envelopePayload P, u) ∈ (Reads.atCut ⟨E, r⟩ v (i+1)).node.ac.observations) :
     let r := base.injectGST g envelopeObservations
     Admissible ep ⟨E, r⟩ (ReleasedPayload ⟨E, r⟩) := by
-  exact ⟨injected_ptcOracle base g hv, head, injected_service_of_own base g hv own,
+  refine ⟨injected_ptcOracle base g hv, head, injected_service_of_own base g hv ?_,
     injected_sampleSound base g hv⟩
+  intro r v i t o x P B hs ho hx hm hb
+  rw [payloadId_of_binds hb]
+  exact injected_carried_samples base g hv own v i t o x P hs ho hx hm
 
 end Consensus.EpbsGoldilocks.Correct
 

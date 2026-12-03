@@ -5,7 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Truncate
 
-set_option linter.style.longFile 2100
+set_option linter.style.longFile 2200
 
 public section
 
@@ -915,6 +915,74 @@ private theorem recordOwn_sample {p : Public} (L : Family.Local ep p) (o : Wire.
   rcases record_sample R b with ⟨u, hu⟩ | hu
   · exact ⟨u, samples_retry _ W (observations_onMessage R (.observation b) hu)⟩
   · exact ⟨R.time, samples_retry _ W hu⟩
+
+private theorem releaseAll_samples {p : Public} {F : Protocol p Output}
+    (hash : F.Item → Nat) (k : Fin p.n) (samples : F.State → List (PayloadId × Time))
+    (b : F.Object → Option PayloadId)
+    (keep : ∀ L o, samples L ⊆ samples (F.recordOwn L o (digests hash o)))
+    (nd : Model.Node F) (cs : List F.Object)
+    (ready : ∀ U : Model.Node F, samples nd.st ⊆ samples U.st → ∀ o ∈ cs, ∀ P,
+      b o = some P → ∃ u, (P,u) ∈ samples (F.recordOwn U.st o (digests hash o))) :
+    let out := releaseAll F hash k nd cs
+    samples nd.st ⊆ samples out.1.st ∧
+      ∀ o ∈ out.2, ∀ P, b o = some P → ∃ u, (P,u) ∈ samples out.1.st := by
+  induction cs generalizing nd with
+  | nil => exact ⟨List.Subset.refl _, fun _ h => (List.not_mem_nil h).elim⟩
+  | cons c cs ih =>
+    unfold releaseAll
+    split
+    · let U : Model.Node F := ⟨F.recordOwn nd.st c (digests hash c), nd.seen ++ [c]⟩
+      have hkeep := keep nd.st c
+      have hrec := ih U (fun W hW o ho P hp =>
+        ready W (List.Subset.trans hkeep hW) o (List.mem_cons_of_mem _ ho) P hp)
+      refine ⟨List.Subset.trans hkeep hrec.1, fun o ho P hp => ?_⟩
+      rcases List.mem_cons.mp ho with rfl | ho
+      · obtain ⟨u, hu⟩ := ready nd (List.Subset.refl _) o List.mem_cons_self P hp
+        exact ⟨u, hrec.1 hu⟩
+      · exact hrec.2 o ho P hp
+    · exact ih nd (fun U hU o ho => ready U hU o (List.mem_cons_of_mem _ ho))
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem new_queued_envelope_binds {p : Public} (L : Family.Local ep p)
+    (P : Envelope p.n) (cs : List (Wire.Object p.n))
+    (hself : ∀ B u, (B, u) ∈ L.node.ac.blocks → B.proposer = L.key →
+      B.acPayload.bid.builder = L.key → B.input = B.acPayload.bid.digest)
+    (hoffer : ∀ b data, L.offered.lookup b = some data → data = b.digest)
+    (hnew : (.data (.ac (.envelope P)), cs) ∉ L.outbox)
+    (hout : (.data (.ac (.envelope P)), cs) ∈ (Family.release L).outbox) :
+    P.signer = L.key ∧ ∃ B u, (B, u) ∈ L.node.ac.blocks ∧ P.Binds B id := by
+  classical
+  simp only [Family.release] at hout
+  split at hout
+  · exact (hnew hout).elim
+  rename_i B hchosen
+  rcases List.mem_append.mp hout with hout | hout
+  · exact (hnew hout).elim
+  have ho := List.mem_singleton.mp hout
+  injection ho with hm hc
+  injection hm with hb
+  injection hb with hp
+  injection hp with hp'
+  subst P
+  split at hchosen
+  · contradiction
+  have hB := List.mem_filter.mp (List.mem_of_find?_eq_some hchosen)
+  obtain ⟨⟨D,u⟩, hD, rfl⟩ := List.mem_map.mp hB.1
+  have hf := hB.2
+  simp only [Bool.and_eq_true, beq_iff_eq] at hf
+  have hk : D.acPayload.bid.builder = L.key := hf.1.1
+  refine ⟨rfl, D, u, hD, hk.symm, hf.1.2.symm, rfl, ?_⟩
+  simp only [id_eq]
+  by_cases hs : D.proposer = L.key
+  · rw (config := {transparency := .default}) [ite_eq_left hs]
+    exact hself D u hD hs hk
+  · rw (config := {transparency := .default}) [ite_eq_right hs]
+    have hel := List.find?_some hchosen
+    simp only [decide_eq_true_eq] at hel
+    rw (config := {transparency := .default}) [ite_eq_right hs] at hel
+    cases hlook : L.offered.lookup D.acPayload.bid with
+    | none => simp [hlook] at hel
+    | some data => exact hoffer _ data hlook
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem sound_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds)
@@ -1934,6 +2002,75 @@ theorem service_of_paired (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid)
         simpa only [j, max_eq_left hi', he] using (le_antisymm hez (hcut ▸ he ▸ hle))
     refine ⟨j, hj, le_of_eq hjz.symm, hjz ▸ hzd, envelope_mono ρ hv v hij hj hP', ?_⟩
     exact ⟨u, hu.trans (hez.trans_eq hjz.symm), sampleMono v i j hij hj hs⟩
+
+/-- At a sending cut it suffices to sample each root envelope: carried envelopes
+are already in the sender's view, or were released earlier in the same event. -/
+theorem injected_carried_samples (base : Run (epbsFamily ep) E) (g : Time)
+    (hv : (base.injectGST g envelopeObservations).ExecutionValid)
+    (root : let r := base.injectGST g envelopeObservations
+      ∀ v i t o P, r.SendsAt v i t → o ∈ r.releasesAt i →
+        o.msg = .data (.ac (.envelope P)) →
+        ∃ u, (envelopePayload P, u) ∈ (Reads.atCut ⟨E, r⟩ v (i+1)).node.ac.observations) :
+    let r := base.injectGST g envelopeObservations
+    ∀ v i t o x P, r.SendsAt v i t → o ∈ r.releasesAt i → Obj.Contains o x →
+      x.msg = .data (.ac (.envelope P)) →
+      ∃ j ≤ r.events.length, r.cutTime j ≤ t ∧
+        ∃ u, (envelopePayload P, u) ∈ (Reads.atCut ⟨E, r⟩ v j).node.ac.observations := by
+  intro r v i t o x P hs ho hx hm
+  let Q := fun x : Wire.Object (Fintype.card V) => ∀ P, x.msg = .data (.ac (.envelope P)) →
+    ∃ j ≤ r.events.length, r.cutTime j ≤ t ∧
+      ∃ u, (envelopePayload P, u) ∈ (Reads.atCut ⟨E, r⟩ v j).node.ac.observations
+  obtain ⟨e, he, _, ht⟩ := hs.exists_event
+  have hroot (k : Nat) (s : Time) (hs' : r.SendsAt v k s) (hk : k ≤ i)
+      (o : Wire.Object (Fintype.card V)) (ho : o ∈ r.releasesAt k) : Q o := by
+    intro P hm
+    obtain ⟨e', he', _, ht'⟩ := hs'.exists_event
+    have hc : r.cutTime (k+1) = s := by simp only [Run.cutTime, he', ht']
+    have hst : s ≤ t := by
+      rcases hk.lt_or_eq with hk | rfl
+      · exact ht' ▸ ht ▸ r.time_le_of_lt hv.sorted hk he he'
+      · have heq := congrArg Event.time (Option.some.inj (he'.symm.trans he))
+        exact le_of_eq (ht'.symm.trans (heq.trans ht))
+    exact ⟨k+1, (List.getElem?_eq_some_iff.mp he').1, hc ▸ hst, root v k s o P hs' ho hm⟩
+  have hdeliver (k : Nat) (s : Time) (o : Wire.Object (Fintype.card V))
+      (hd : r.events[k]? = some (.deliver v o s)) (hk : k ≤ i) :
+      ∀ x, Obj.Contains o x → Q x := by
+    intro x hx P hm
+    have hst : s ≤ t := by
+      rcases hk.lt_or_eq with hk | rfl
+      · exact ht ▸ r.time_le_of_lt hv.sorted hk he hd
+      · exact le_of_eq ((congrArg Event.time (Option.some.inj (hd.symm.trans he))).trans ht)
+    obtain ⟨j, hj⟩ := receives_observation_of_contains base g hv ⟨k, hd⟩ hx hm
+    change r.events[j]? = some (.deliver v (observationObject (envelopePayload P)) s) at hj
+    have hc : r.cutTime (j+1) = s := by simp only [Run.cutTime, hj, Event.time]
+    exact ⟨j+1, (List.getElem?_eq_some_iff.mp hj).1, hc ▸ hst,
+      received_observation_sample r hv hj⟩
+  have hclosed : ∀ k ≤ i, ∀ o ∈ r.releasesAt k, ∀ s, r.SendsAt v k s →
+      ∀ x, Obj.Contains o x → Q x := by
+    intro k
+    induction k using Nat.strong_induction_on with
+    | h k ih =>
+      intro hk a ha s hs' x hx
+      have hprev : ∀ z ∈ (r.stateBefore k v).seen, ∀ x, Obj.Contains z x → Q x := by
+        intro z hz y hy
+        obtain ⟨j, hj, ⟨u, hsj, hr⟩ | ⟨u, hd⟩⟩ := r.seen_source hz
+        · exact ih j hj (hj.le.trans hk) z hr u hsj y hy
+        · exact hdeliver j u z hd (hj.le.trans hk) y hy
+      have hall : ∀ a ∈ r.releasesAt k, Q a := hroot k s hs' hk
+      rcases hs' with he' | ⟨z, he'⟩
+      · simp only [Run.releasesAt, he'] at ha hall
+        obtain ⟨cs, _, hflat, _⟩ := r.tick_flat (r.stateBefore k v) v s
+        rw [hflat] at ha hall
+        exact (releaseAll_preserves r.hash _ Q _ cs hprev hall).2 a ha x hx
+      · simp only [Run.releasesAt, he'] at ha hall
+        obtain ⟨cs, _, hflat, _⟩ := r.deliver_flat (r.stateBefore k v) v z s
+        rw [hflat] at ha hall
+        apply (releaseAll_preserves r.hash _ Q _ cs ?_ hall).2 a ha x hx
+        intro z' hz' y hy
+        rcases List.mem_append.mp hz' with hz' | hz'
+        · exact hprev z' hz' y hy
+        · exact hdeliver k s z he' hk y (List.mem_singleton.mp hz' ▸ hy)
+  exact hclosed i le_rfl o ho t hs x hx P hm
 
 /-- For service, the only samples not supplied by the injection schedule are those
 of envelopes carried in a reader's own releases. Earlier samples survive replays. -/

@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Spec.AC
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 
 public section
 
@@ -11,12 +11,15 @@ private theorem present_full {x : Node} {k : Bool} (h : (AC.present x k).status 
   unfold AC.present at h ⊢
   cases s <;> cases k <;> first | rfl | cases h
 
-/-- A HEAD naming a FULL tip must pass the readiness check, whether the walk selects it
-directly or retreats to an eligible ancestor. The default PENDING checkpoint cannot vote FULL. -/
-theorem tryHead_full_envelope (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
+/-- A HEAD naming a FULL tip requires a verified envelope and a sample,
+including when the walk retreats to an eligible ancestor. For a reflexive FULL vote
+the wire presentation must also have preserved the chosen status. -/
+theorem tryHead_full_ready (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (k : Fin sp.n) (e : AC.Em sp) (he : e ∈ (AC.tryHead sp A Φ t k).2)
     {a : HeadVote sp.n} (ha : e.msg = .head a) {B : Beacon sp.n} (hB : B ∈ Φ.tree)
-    (ht : a.target = ⟨B.root,.full⟩) : ∃ P, A.holds P ∧ P.Binds B id := by
+    (ht : a.target = ⟨B.root,.full⟩) :
+    ReadyPayload B A.holds (fun P => ∃ u < sp.ts (sp.slot t) + sp.Δ,
+      (⟨P.slot, P.root, P.payload⟩, u) ∈ A.observations) id := by
   classical
   unfold AC.tryHead at he
   dsimp only at he
@@ -54,7 +57,14 @@ theorem tryHead_full_envelope (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ
         exact hchoice.choose_spec.1.2.2
       · rename_i hchoice
         exact (hnot (dite_eq_right hchoice)).elim
-  obtain ⟨P, hh, hb, _⟩ := hr B hB (hx.symm ▸ Relation.ReflTransGen.refl)
+  exact hr B hB (hx.symm ▸ Relation.ReflTransGen.refl)
+
+/-- A HEAD naming a FULL tip carries evidence of a verified binding envelope. -/
+theorem tryHead_full_envelope (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
+    (t : Time) (k : Fin sp.n) (e : AC.Em sp) (he : e ∈ (AC.tryHead sp A Φ t k).2)
+    {a : HeadVote sp.n} (ha : e.msg = .head a) {B : Beacon sp.n} (hB : B ∈ Φ.tree)
+    (ht : a.target = ⟨B.root,.full⟩) : ∃ P, A.holds P ∧ P.Binds B id := by
+  obtain ⟨P, hh, hb, _⟩ := tryHead_full_ready sp A Φ t k e he ha hB ht
   exact ⟨P, hh, hb⟩
 
 /-- Separate actual extending signatures into a vote for this exact FULL node or a
@@ -73,6 +83,17 @@ theorem head_full_actual_or_child {n : Nat} {Φ : Frame n} {V : Declaration n No
   · rcases hstep with hstep | ⟨_, C, hC, _, hbc⟩
     · cases hstep.1
     · exact Or.inr ⟨C, hC, unique D hD hroot ▸ hbc⟩
+
+/-- A FULL-binding edge in the tallying node's frame already has a local sample.
+Erasing payment evidence preserves both the binding and the sampled payload ID. -/
+theorem head_child_sample {ep : EpbsParams} {p : Model.Public} {L : Family.Local ep p}
+    (hs : FullParentsSampled L) {B C : Beacon p.n}
+    (hB : B ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree)
+    (hC : C ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree)
+    (hbind : ChildBinds B C .full) : ∃ t, (payloadId B, t) ∈ L.node.ac.observations := by
+  obtain ⟨B', ⟨hB', _⟩, rfl⟩ := hB
+  obtain ⟨C', ⟨hC', _⟩, rfl⟩ := hC
+  exact hs.sampled_of_binding (B := B') (C := C') hB' hC' hbind
 
 end Consensus.EpbsGoldilocks
 
