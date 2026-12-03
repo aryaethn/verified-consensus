@@ -632,7 +632,7 @@ theorem highSourceFloor_of (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyste
     -- so some supporter is honest
     obtain ⟨k, hkM, hkH⟩ : ∃ k ∈ M, r.2.point.HonestAt (r.2.key k) r.2.horizon := by
       by_contra hno
-      push_neg at hno
+      push Not at hno
       have hMF : M ⊆ Fs := fun k hk => Finset.mem_filter.mpr ⟨hPK (hMP hk), hno k hk⟩
       have hdisj : Disjoint Hn M := Finset.disjoint_left.mpr fun k hkH hkM =>
         (Finset.mem_filter.mp (hMF hkM)).2 (Finset.mem_filter.mp hkH).2
