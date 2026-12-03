@@ -56,13 +56,30 @@ def PostResetFastOnCarrier (r : (epbsSystem ep V).Run) (g : Time) (C : Beacon (F
     ∀ X ∈ st.tree, X.root = l.target.root → ∀ Y ∈ st.tree, Y.root = C.root →
       st.Anc X Y ∨ st.Anc Y X
 
-/-- A HEAD ballot cast by an honest signer: released by its key while honest, or held in the
-own pool of its signer's node at a cut where that node is honest (a cast not yet released). -/
+/-- **A HEAD ballot emitted by its honest signer** (stock `VoteAt`,
+`Goldilocks/Milestones/Spec/AC/Premises.lean:67-69`): a tally of the signer's node, at an event
+where that node is honest, records `a` as its emitted HEAD. `walkInput_of_head_cast` gives the
+walk that chose it. -/
 def HonestBallot (r : (epbsSystem ep V).Run) (a : HeadVote (Fintype.card V)) : Prop :=
+  ∃ j, ∃ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a ∧
+    r.2.point.HonestAt (r.2.key a.signer) q.time
+
+/-- A HEAD ballot released by its signer's key while honest, or held in its own signer's pool at
+a cut where the signer is honest. -/
+def ReleasedOrOwn (r : (epbsSystem ep V).Run) (a : HeadVote (Fintype.card V)) : Prop :=
   (∃ o τ, r.2.point.HonestAt (r.2.key a.signer) τ ∧ r.2.releases (r.2.key a.signer) o τ ∧
     Family.backed o.parts (.head a)) ∨
   ∃ j u, j ≤ r.2.events.length ∧ r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime j) ∧
     (a, u) ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.heads
+
+/-- **A released or own-pool HEAD of an honest node was emitted** by one of its tallies (stock
+`HonestObjects.pool_vote`, `Goldilocks/Milestones/Spec/AC/Events.lean:135-136`, an obligation
+there): an own HEAD enters the pool, the outbox and the wire only from `tryHead`'s emission, whose
+tally is appended in the same event and kept (tallies only grow, restarts included). -/
+theorem honestBallot_of_releasedOrOwn {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r) {a : HeadVote (Fintype.card V)} (h : ReleasedOrOwn r a) :
+    HonestBallot r a := by
+  sorry
 
 /-- The target beacon of `a` descends, among the honest blocks, from a block with root `ρ`. -/
 def BallotAbove (r : (epbsSystem ep V).Run) (ρ : Nat) (a : HeadVote (Fintype.card V)) : Prop :=
@@ -213,6 +230,7 @@ theorem pool_ballot_honest {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).V
     {j : Nat} (hj : j ≤ r.2.events.length) {a : HeadVote (Fintype.card V)} {u : Time}
     (ha : (a, u) ∈ (Reads.atCut r v j).node.ac.heads)
     (hk : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime j)) : HonestBallot r a := by
+  refine honestBallot_of_releasedOrOwn hv ?_
   have hv' : r.2.ExecutionValid := hv
   rcases head_pool_backed_atCut r v j ha with ⟨x, hx, hm, hauth⟩ | hown
   · have hauth' : x.auth = .signed a.signer (.c1 a.slot) := hauth
