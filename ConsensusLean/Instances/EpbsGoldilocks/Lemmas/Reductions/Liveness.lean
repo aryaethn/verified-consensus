@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
+import ConsensusLean.Lemmas.Blocks.Facts
 import ConsensusLean.Lemmas.Model.Mempool
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -24,9 +26,13 @@ def ReadyProposerRelease (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V
     ∃ i B, Proposed ep r i B ∧ B.proposer = k ∧ B.slot = s
 
 /-- Positive-slot proposal input is the proposer's mempool at its execution tick. -/
-abbrev ProposalInput (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
-  ∀ (r : (epbsSystem ep V).Run) {i B}, Proposed ep r i B → 0 < B.slot →
-    Blocks.decodeTxs B.input = mempool r.2.inbox (r.2.key B.proposer) (evtTime r i)
+theorem proposed_input {r : (epbsSystem ep V).Run} {i B}
+    (hB : Proposed ep r i B) (hpos : 0 < B.slot) :
+    Blocks.decodeTxs B.input = mempool r.2.inbox (r.2.key B.proposer) (evtTime r i) := by
+  rw [proposed_time hB]
+  obtain ⟨htick, o, ho, it, hm, _, he⟩ := hB
+  have hin : B.input = it.input := congrArg (·.input) he
+  rw [hin, released_item_input hpos htick ho hm, decode_encodeTxs]
 
 set_option backward.isDefEq.respectTransparency false in
 theorem tx_mem_mempool_of_ready {r : (epbsSystem ep V).Run} {g first t : Time} {x : Tx} {v : V}
@@ -60,7 +66,7 @@ theorem tx_mem_mempool_of_ready {r : (epbsSystem ep V).Run} {g first t : Time} {
 set_option backward.isDefEq.respectTransparency false in
 /-- The singleton recurrence supplies a proposal strictly after the ingress
 bound. The six remaining delays are reserved for the confirmed read. -/
-theorem nonfinal_proposal_window (supply : ReadyProposerRelease ep V) (input : ProposalInput ep V)
+theorem nonfinal_proposal_window (supply : ReadyProposerRelease ep V)
     (r : (epbsSystem ep V).Run) {cap : Capability} (hcap : cap = .available ∨ cap = .stable)
     (X : ℕ+) {first start deadline : Time} (hv : (epbsSystem ep V).Valid r)
     (hp : (epbsSystem ep V).prog (epbsProgress ep V) (epbsContract ep) cap X start r.2.horizon r)
@@ -119,13 +125,13 @@ theorem nonfinal_proposal_window (supply : ReadyProposerRelease ep V) (input : P
     rw [one_mul, min_eq_left (show G.slotTime s + r.1.ΔAC ≤ r.2.horizon by linarith)] at hstay
     exact hstay
   exact ⟨i, B, hhonest, hBpos, by rwa [htime], by rwa [hkey, htime],
-    by rwa [htime], input r hB hBpos⟩
+    by rwa [htime], proposed_input hB hBpos⟩
 
 namespace Correct
 
 set_option backward.isDefEq.respectTransparency false in
 theorem sleepyLive_of_readPoint (service : RegimeService ep V) (sleepy : SleepyLayer1 ep V)
-    (supply : ReadyProposerRelease ep V) (input : ProposalInput ep V)
+    (supply : ReadyProposerRelease ep V)
     (localRead : LocalReadPoint ep V) :
     SleepyLive ep V := by
   intro cap out hcap hout X r hv ⟨hs, hp⟩
@@ -145,7 +151,7 @@ theorem sleepyLive_of_readPoint (service : RegimeService ep V) (sleepy : SleepyL
     rw [max_self]
     exact add_nonneg (le_max_right t 0) r.1.ΔAC_pos.le
   obtain ⟨i, B, hB, hpos, ht, hready, hmargin, hinput⟩ :=
-    nonfinal_proposal_window supply input r hcap X hv.1 hp h0 hd hh
+    nonfinal_proposal_window supply r hcap X hv.1 hp h0 hd hh
   have hread : ReadyRead ep r v d := ⟨by linarith [r.1.ΔAC_pos, le_max_right t 0], hh, hv'⟩
   obtain ⟨status, hm⟩ := confirmed_proposal_onChain localRead clean hB.1 hread
     (sleepy.ProposalCoverage r run sync frames i B hB.1 hready v d hmargin hread)

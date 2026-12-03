@@ -19,7 +19,7 @@ namespace Correct
 set_option backward.isDefEq.respectTransparency false in
 theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
     (healing : ACHealing ep V) (healthy : HealthyReadPoint ep V)
-    (supply : ReadyProposerRelease ep V) (input : ProposalInput ep V)
+    (supply : ReadyProposerRelease ep V)
     (localRead : LocalReadPoint ep V) :
     HealthyLive ep V := by
   intro cap out hout X g r hv ⟨hs, hp⟩
@@ -102,7 +102,7 @@ theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
     have hBpos : 0 < B.slot := hBs ▸ hslot
     apply tx_mem_readAt_of_onChain (B := eraseBlock B) hBpos hm
     change x ∈ decodeTxs B.input
-    rw [input r hB hBpos, ht]
+    rw [proposed_input hB hBpos, ht]
     exact tx_mem_mempool_of_ready hs.1 hx' hgh hgt hready
   · have hcap : cap = .available ∨ cap = .stable := by cases cap <;> simp_all
     have ho : out = .confirmed := by
@@ -114,7 +114,7 @@ theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
     obtain ⟨a, _, _, _, hdrained, _, j, C, hC, hCs, _, _, hCb⟩ :=
       healing.reset r g cap X hcap htimeout run hprogress hh'
     obtain ⟨i, B, hB, hpos, ht, hready, hmargin, hinput⟩ :=
-      nonfinal_proposal_window supply input r hcap X hv.1 hp
+      nonfinal_proposal_window supply r hcap X hv.1 hp
         (hfirst.trans (le_add_of_nonneg_right hΔ.le)) hd hh
     have htime : evtTime r i = slotStart r B.slot := proposed_time hB.1
     have hslot : C.slot ≤ B.slot := by
