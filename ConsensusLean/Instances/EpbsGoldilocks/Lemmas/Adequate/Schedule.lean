@@ -20,6 +20,9 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {E : Env V}
 /-- Payload identity as read directly from the released envelope. -/
 def envelopePayload {n : Nat} (P : Envelope n) : PayloadId := ⟨P.slot, P.root, P.payload⟩
 
+theorem envelopePayload_eq {n : Nat} (P : Envelope n) :
+    envelopePayload P = ⟨P.slot, P.root, P.payload⟩ := by rfl
+
 theorem payloadId_of_binds {n : Nat} {P : Envelope n} {B : Beacon n} (h : P.Binds B id) :
     payloadId B = envelopePayload P := by
   obtain ⟨-, hslot, hroot, hdata⟩ := h
