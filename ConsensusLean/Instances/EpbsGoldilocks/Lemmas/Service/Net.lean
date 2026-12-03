@@ -12,13 +12,12 @@ public section
 
 /-! # NetService from Healthy: the message row
 
-`NoEarlyCopy` is the one premise beyond the regime: a copy of an object that an honest node
-releases, delivered before that release, has no part saying the released message that the
-recipient drops as of a future slot. Without it the message row fails (a faulty ballot relayed
-in an unsigned wrapper that the scheduler delivered earlier, in the slot before the ballot's).
-Only the part saying the sent or admitted message is constrained. Objects signed by their honest
-releaser satisfy it (`not_futureSlot_of_signed`); signed forwarding is meant to make it hold for
-every honest release.
+`NoEarlyCopy` is the one premise beyond the regime: every honest send or admission has a
+designated publication (`Designated`, as stock Goldilocks's `VotePublication`) of which no copy
+delivered before the release has its part saying the message dropped as of a future slot.
+Without it the message row fails (a faulty ballot relayed in an unsigned wrapper that the
+scheduler delivered earlier, in the slot before the ballot's). Only the designated publication
+is constrained; signed forwarding is meant to supply one.
 
 Open obligations are stated as lemmas with `sorry` and listed in the module's sorry report. -/
 
@@ -28,19 +27,40 @@ open Family Wire
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
-/-- An honest send or admission of `m` at event `i`, released in `O`, has no earlier delivered
-copy of `O` in which the part saying `m` is dropped as of a future slot. Only that part is
-constrained: other parts of `O` (for example a ballot nested in a carried faulty ballot) may be
-of a future slot. -/
+/-- A designated publication of an honest send or admission of `m` at event `i`: an object `O`
+released at `i`, not an FG attestation, with a part `o` saying `m` that is the sender's own
+signed emission (with its message call) or carried, and that no delivery of `O` at or after
+the release drops as of a future slot. Stock Goldilocks designates the first release of the
+self-signed stamped forward (`VotePublication`, Lemmas/Growing/Obligations/Network/Service.lean). -/
+def Designated (r : (epbsSystem ep V).Run) (x : V) (i : Nat) (m : Message (Fintype.card V))
+    (O : (Model.protoOf (epbsFamily ep) r.1).Object) (o : Object (Fintype.card V)) : Prop :=
+  O ∈ r.2.releasesAt i ∧ ¬ (Model.protoOf (epbsFamily ep) r.1).isFGAtt O ∧ o ∈ O.parts ∧
+    o.msg = .data (.ac m) ∧ authentic o m ∧
+    (∀ y k t, r.2.events[k]? = some (.deliver y O t) → evtTime r i ≤ t →
+      ¬ futureSlot {Reads.atCut r y k with time := t} o) ∧
+    ((O.signer? = some (r.2.ownKey x) ∧ MsgCallAt r x i m) ∨ o ∈ O.carried)
+
+theorem designated_iff (r : (epbsSystem ep V).Run) (x : V) (i : Nat) (m) (O) (o) :
+    Designated r x i m O o ↔ O ∈ r.2.releasesAt i ∧
+      ¬ (Model.protoOf (epbsFamily ep) r.1).isFGAtt O ∧ o ∈ O.parts ∧
+      o.msg = .data (.ac m) ∧ authentic o m ∧
+      (∀ y k t, r.2.events[k]? = some (.deliver y O t) → evtTime r i ≤ t →
+        ¬ futureSlot {Reads.atCut r y k with time := t} o) ∧
+      ((O.signer? = some (r.2.ownKey x) ∧ MsgCallAt r x i m) ∨ o ∈ O.carried) := Iff.rfl
+
+/-- Every honest send or admission of `m` at event `i` has a designated publication with no
+earlier delivered copy whose part saying `m` is dropped as of a future slot. Only the selected
+publication is constrained: other released carriers of `m` (unsigned gossip) may have early
+copies. -/
 def NoEarlyCopy (r : (epbsSystem ep V).Run) : Prop :=
   ∀ x i m, r.2.point.HonestAt x (evtTime r i) → SendOrAdmitAt r x i m →
-    ∀ O ∈ r.2.releasesAt i, ∀ o ∈ O.parts, o.msg = .data (.ac m) →
+    ∃ O o, Designated r x i m O o ∧
       ∀ y k t, r.2.events[k]? = some (.deliver y O t) → t < evtTime r i →
         ¬ futureSlot {Reads.atCut r y k with time := t} o
 
 theorem noEarlyCopy_iff (r : (epbsSystem ep V).Run) : NoEarlyCopy r ↔
     ∀ x i m, r.2.point.HonestAt x (evtTime r i) → SendOrAdmitAt r x i m →
-      ∀ O ∈ r.2.releasesAt i, ∀ o ∈ O.parts, o.msg = .data (.ac m) →
+      ∃ O o, Designated r x i m O o ∧
         ∀ y k t, r.2.events[k]? = some (.deliver y O t) → t < evtTime r i →
           ¬ futureSlot {Reads.atCut r y k with time := t} o := Iff.rfl
 
@@ -116,20 +136,12 @@ theorem held_of_healthy {r : (epbsSystem ep V).Run} {g : Time}
 /-- An honest send or admission leaves the node in a released object at the same event: an
 emission in its own signed object, an admission in the relay wrapper of the event's gossip.
 
-Open: a HEAD emitted by a call inside `recordOwn` of the last duty of an event (the own
-envelope at `.release`, or the tick's `.retry`) stays in the outbox until the node's next event.
-Such an emission is believed impossible (the own envelope and its sample can only make the
-current slot's FULL child selectable, which does not newly enable an early vote), but this is
-not yet proved; if it were possible the release would slip to the next tick. -/
+Open. Its engine step will take lane H's `final_recordOwn_outbox_stable` (a final `recordOwn`
+of an event leaves the outbox unchanged) as a named hypothesis. -/
 theorem released_of_sendOrAdmit {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {x : V} {i : Nat} {m : Message (Fintype.card V)} (hx : r.2.point.HonestAt x (evtTime r i))
     (hs : SendOrAdmitAt r x i m) :
-    r.2.SendsAt x i (evtTime r i) ∧ ∃ O ∈ r.2.releasesAt i,
-      ¬ (Model.protoOf (epbsFamily ep) r.1).isFGAtt O ∧ ∃ o ∈ O.parts,
-      o.msg = .data (.ac m) ∧ authentic o m ∧
-      (∀ y k t, r.2.events[k]? = some (.deliver y O t) → evtTime r i ≤ t →
-        ¬ futureSlot {Reads.atCut r y k with time := t} o) ∧
-      ((O.signer? = some (r.2.ownKey x) ∧ MsgCallAt r x i m) ∨ o ∈ O.carried) := by
+    r.2.SendsAt x i (evtTime r i) ∧ ∃ O o, Designated r x i m O o := by
   sorry
 
 /-- A released object is signed by its releaser or unsigned (gossip). Open. -/
@@ -165,10 +177,12 @@ theorem netService_message {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).V
         (Reads.atCut r y k).node.ac m) ∧
         evtTime r k < deadline r y k (max (evtTime r i) g) r.1.ΔAC := by
   intro x i m hx hsa y j hy hc hzj hd
-  obtain ⟨hsend, O, hO, hnf, o, ho, hm, ha, hnfut, hcase⟩ := released_of_sendOrAdmit hv hx hsa
+  have hsend := (released_of_sendOrAdmit hv hx hsa).1
+  obtain ⟨O, o, ⟨hO, hnf, ho, hm, ha, hnfut, hcase⟩, hearly⟩ :=
+    (noEarlyCopy_iff r).mp hne x i m hx hsa
   have hi := (sendsAt_time hsend).2
   have hτ := evtTime_nonneg hv i
-  generalize hτdef : evtTime r i = τ at hx hsend hτ hnfut hd ⊢
+  generalize hτdef : evtTime r i = τ at hx hsend hτ hnfut hearly hd ⊢
   have hj : j < r.2.events.length := hc.1
   -- the deadline is at least `max τ g + Δ`
   have hge : ∀ k, max τ g + r.1.ΔAC ≤ deadline r y k (max τ g) r.1.ΔAC := by
@@ -218,8 +232,7 @@ theorem netService_message {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).V
     · exact finish k' ((evtTime_mono hv hk' hkl).trans (htk ▸ ht')) hcall
     · exfalso
       by_cases hlt : t' < τ
-      · exact (noEarlyCopy_iff r).mp hne x i m (by rw [hτdef]; exact hx) hsa O hO o ho hm
-          y k t' hek (by rw [hτdef]; exact hlt) hfut
+      · exact hearly y k t' hek hlt hfut
       · exact hnfut y k t' hek (not_lt.mp hlt) hfut
 
 end Consensus.EpbsGoldilocks
