@@ -37,7 +37,7 @@ theorem tryHead_envelopes (sp : Goldilocks.AC.ACParams) (A : State sp.n)
   · exact hU
   exact (optimistic_envelopes ..).trans hU
 
-private theorem tick_envelopes (sp : Goldilocks.AC.ACParams) (A : State sp.n)
+theorem tick_envelopes (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) :
     (AC.tick sp A Φ t i).1.envelopes = A.envelopes := by
   unfold AC.tick

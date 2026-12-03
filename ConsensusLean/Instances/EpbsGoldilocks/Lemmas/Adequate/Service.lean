@@ -5,7 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Truncate
 
-set_option linter.style.longFile 1700
+set_option linter.style.longFile 2100
 
 public section
 
@@ -375,6 +375,146 @@ private theorem new_envelope_process {p : Public} {L : Family.Local ep p}
       · exact Or.inr ⟨y, List.mem_cons_of_mem _ hy, hm, ha⟩
   obtain ⟨x, hx, hm, ha⟩ := (go o.parts.reverse L hp h).resolve_left hn
   exact ⟨x, List.mem_reverse.mp hx, hm, ha⟩
+
+private theorem new_envelope_receive {p : Public} (L : Family.Local ep p) (u : Time)
+    {P : Envelope p.n} {t : Time}
+    (h : (P,t) ∈ (Family.act L (.receive u)).1.node.ac.envelopes)
+    (hn : (P,t) ∉ L.node.ac.envelopes) :
+    ∃ e ∈ L.pending, ∃ x ∈ e.1.parts, x.msg = .data (.ac (.envelope P)) ∧
+      Wire.authentic x (.envelope P) := by
+  let f := fun (U : Family.Local ep p) (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
+    Family.process U e.1 e.2
+  have go (xs : List (Wire.Object p.n × List (Wire.Item p.n × Nat)))
+      (U : Family.Local ep p) (hU : PendingItems U)
+      (hx : (P,t) ∈ (xs.foldl f U).node.ac.envelopes) :
+      (P,t) ∈ U.node.ac.envelopes ∨
+        ∃ e ∈ xs, ∃ x ∈ e.1.parts, x.msg = .data (.ac (.envelope P)) ∧
+          Wire.authentic x (.envelope P) := by
+    induction xs generalizing U with
+    | nil => exact Or.inl hx
+    | cons e xs ih =>
+      have hp : PendingItems (f U e) := by
+        unfold f Family.process
+        apply List.foldlRecOn (motive := PendingItems) _ _ hU
+        intro W hW x _
+        let R := Family.release (Family.ingest W x e.2)
+        exact fun y hy => (hW.ingest x e.2).release y (pending_retry R _ hy)
+      rcases ih (f U e) hp hx with hx | ⟨a, ha, hs⟩
+      · classical
+        by_cases hold : (P,t) ∈ U.node.ac.envelopes
+        · exact Or.inl hold
+        · exact Or.inr ⟨e, List.mem_cons_self .., new_envelope_process hU e.1 e.2 hx hold⟩
+      · exact Or.inr ⟨a, List.mem_cons_of_mem _ ha, hs⟩
+  exact (go L.pending {L with time := u, pending := []} (by simp [PendingItems]) h).resolve_left hn
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem new_envelope_recordOwn {p : Public} (L : Family.Local ep p)
+    (hp : PendingItems L) (o : Wire.Object p.n) (ds) {P : Envelope p.n} {t : Time}
+    (h : (P,t) ∈ (Family.recordOwn L o ds).node.ac.envelopes)
+    (hn : (P,t) ∉ L.node.ac.envelopes) :
+    o.msg = .data (.ac (.envelope P)) ∧ Wire.authentic o (.envelope P) := by
+  classical
+  let U := Family.release (Family.ingest L o ds)
+  let R := Family.retry U.pending.length U
+  have hU : PendingItems U := (hp.ingest o ds).release
+  have hR : PendingItems R := fun e he => hU e (pending_retry U _ he)
+  have hsub : (Family.recordOwn L o ds).node.ac.envelopes ⊆ R.node.ac.envelopes := by
+    simp only [Family.recordOwn]
+    cases o.msg with
+    | item _ => exact List.Subset.refl _
+    | data a =>
+      cases a with
+      | ac m =>
+        cases m <;> try exact List.Subset.refl _
+        rename_i e
+        let b : PayloadId := ⟨e.slot,e.root,e.payload⟩
+        let W := Family.transition R
+          (Goldilocks.Node.onMessage R.key R.node R.time (.observation b))
+        change (if e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
+            (∃ B u, (B,u) ∈ R.node.ac.blocks ∧ e.Binds B id) then
+          Family.retry W.pending.length W else R).node.ac.envelopes ⊆ R.node.ac.envelopes
+        by_cases hg : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
+            (∃ B u, (B,u) ∈ R.node.ac.blocks ∧ e.Binds B id)
+        · rw [ite_eq_left hg]
+          have hW : PendingItems W := hR
+          have he : W.node.ac.envelopes = R.node.ac.envelopes := by
+            refine (onMessage_envelopes R (.observation b)).trans ?_
+            simp only [AC.receive]
+            split <;> rfl
+          exact fun x hx => he ▸ hW.retry_envelopes _ hx
+        · rw [ite_eq_right hg]
+      | fg _ => exact List.Subset.refl _
+      | forwarded => exact List.Subset.refl _
+  have hsame : U.node.ac.envelopes = (Family.ingest L o ds).node.ac.envelopes := by
+    simp only [U, Family.release]
+    split <;> rfl
+  exact new_envelope_ingest L o ds (hsame ▸ hU.retry_envelopes _ (hsub h)) hn
+
+private theorem pending_recordOwn {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
+    (Family.recordOwn L o ds).pending ⊆ L.pending ++ [(o,ds)] := by
+  classical
+  let U := Family.release (Family.ingest L o ds)
+  let R := Family.retry U.pending.length U
+  have hR : R.pending ⊆ L.pending ++ [(o,ds)] := fun e he =>
+    pending_ingest L o ds (pending_release _ ▸ pending_retry U _ he)
+  simp only [Family.recordOwn]
+  cases o.msg with
+  | item _ => exact hR
+  | data a =>
+    cases a with
+    | ac m =>
+      cases m <;> try exact hR
+      rename_i e
+      let W := Family.transition R (Goldilocks.Node.onMessage R.key R.node R.time
+        (.observation ⟨e.slot,e.root,e.payload⟩))
+      change (if e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
+          (∃ B u, (B,u) ∈ R.node.ac.blocks ∧ e.Binds B id) then
+        Family.retry W.pending.length W else R).pending ⊆ L.pending ++ [(o,ds)]
+      by_cases hg : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
+          (∃ B u, (B,u) ∈ R.node.ac.blocks ∧ e.Binds B id)
+      · rw [ite_eq_left hg]
+        exact fun _ hx => hR (pending_retry W _ hx)
+      · rwa [ite_eq_right hg]
+    | fg _ => exact hR
+    | forwarded => exact hR
+
+private theorem pending_process_parts {p : Public} (L : Family.Local ep p)
+    (o : Wire.Object p.n) (ds) :
+    ∀ x ∈ (Family.process L o ds).pending, x ∈ L.pending ∨ Obj.Contains o x.1 := by
+  unfold Family.process
+  refine List.foldlRecOn (motive := fun (U : Family.Local ep p) =>
+    ∀ x ∈ U.pending, x ∈ L.pending ∨ Obj.Contains o x.1) _ _ (fun x hx => Or.inl hx) ?_
+  intro U hU y hy x hx
+  let R := Family.release (Family.ingest U y ds)
+  have h := pending_ingest U y ds (pending_release _ ▸ pending_retry R _ hx)
+  rcases List.mem_append.mp h with h | h
+  · exact hU x h
+  · obtain rfl := List.mem_singleton.mp h
+    exact Or.inr (List.mem_reverse.mp hy)
+
+private theorem pending_act_sources {p : Public} (L : Family.Local ep p) (d : Duty) :
+    ∀ x ∈ (Family.act L d).1.pending, ∃ e ∈ L.pending, Obj.Contains e.1 x.1 := by
+  classical
+  cases d with
+  | receive t =>
+    let f := fun (U : Family.Local ep p) (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
+      Family.process U e.1 e.2
+    change ∀ x ∈ (L.pending.foldl f {L with time := t, pending := []}).pending, _
+    refine List.foldlRecOn (motive := fun (U : Family.Local ep p) => ∀ x ∈ U.pending,
+      ∃ e ∈ L.pending, Obj.Contains e.1 x.1) _ _ (by simp) ?_
+    intro U hU e he x hx
+    exact (pending_process_parts U e.1 e.2 x hx).elim (hU x) (fun h => ⟨e, he, h⟩)
+  | release => exact fun x hx => ⟨x, pending_release L ▸ hx, Obj.Contains.refl _⟩
+  | tick t => exact fun x hx => ⟨x, hx, Obj.Contains.refl _⟩
+  | offer s => simp only [Family.act]; split <;> exact fun x hx => ⟨x, hx, Obj.Contains.refl _⟩
+  | propose s => simp only [Family.act]; split <;> exact fun x hx => ⟨x, hx, Obj.Contains.refl _⟩
+  | attest =>
+    simp only [Family.act]
+    split
+    · exact fun x hx => ⟨x, hx, Obj.Contains.refl _⟩
+    split
+    · exact fun x hx => ⟨x, hx, Obj.Contains.refl _⟩
+    · split <;> exact fun x hx => ⟨x, hx, Obj.Contains.refl _⟩
 
 private theorem ingest_time {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
     (Family.ingest L o ds).time = L.time := by
@@ -1472,6 +1612,281 @@ theorem delivered_envelope_pair (base : Run (epbsFamily ep) E) (g : Time)
   have hu' := samples_mono r v (le_max_right i (k + 1)) hu
   exact ⟨_, hj, hjt, envelope_mono r hv v (le_max_left ..) hj he,
     u, (sample_time_le_cut r hv v hj hu').trans_eq hjt, payloadId_of_binds hb ▸ hu'⟩
+
+private theorem new_envelope_act {p : Public} (L : Family.Local ep p) (d : Duty)
+    {P : Envelope p.n} {t : Time}
+    (h : (P,t) ∈ (Family.act L d).1.node.ac.envelopes)
+    (hn : (P,t) ∉ L.node.ac.envelopes) :
+    ∃ u, d = .receive u ∧ ∃ e ∈ L.pending, ∃ x ∈ e.1.parts,
+      x.msg = .data (.ac (.envelope P)) := by
+  cases d with
+  | receive u =>
+    obtain ⟨e, he, x, hx, hm, _⟩ := new_envelope_receive L u h hn
+    exact ⟨u, rfl, e, he, x, hx, hm⟩
+  | release =>
+    change (P,t) ∈ (Family.release L).node.ac.envelopes at h
+    simp only [Family.release] at h
+    split at h <;> exact (hn h).elim
+  | tick u =>
+    have he : (Family.act L (.tick u)).1.node.ac.envelopes = L.node.ac.envelopes :=
+      tick_envelopes (Family.params L) (eraseState L.node.ac)
+        (eraseFrame (Goldilocks.Node.frame L.node)) u L.key
+    exact (hn (he ▸ h)).elim
+  | offer s =>
+    have he : (Family.act L (.offer s)).1.node.ac.envelopes = L.node.ac.envelopes := by
+      classical
+      unfold Family.act
+      dsimp only
+      by_cases hg : ep.bidValue L.key.val ≤ ep.collateral L.key.val
+      · rw (config := {transparency := .default}) [ite_eq_left hg]
+      · rw (config := {transparency := .default}) [ite_eq_right hg]
+    exact (hn (he ▸ h)).elim
+  | attest =>
+    have he : (Family.act L .attest).1.node.ac.envelopes = L.node.ac.envelopes := by
+      classical
+      unfold Family.act
+      dsimp only
+      by_cases hg : ¬ (Family.params L).toParams.IsPublic L.time
+      · rw (config := {transparency := .default}) [ite_eq_left hg]
+      · rw (config := {transparency := .default}) [ite_eq_right hg]
+        dsimp only
+        cases (Goldilocks.Node.acToFG L.node L.time).2.2 with
+        | none => rfl
+        | some B =>
+          dsimp only
+          cases (Goldilocks.Node.acToFG L.node L.time).1.fg.attest
+            (Goldilocks.Node.acToFG L.node L.time).1.record L.key B <;> rfl
+    exact (hn (he ▸ h)).elim
+  | propose s =>
+    have he : (Goldilocks.Node.acProposal L.node L.time).1.ac.envelopes = L.node.ac.envelopes := by
+      change (AC.proposal (Family.params L) (eraseState L.node.ac)
+        (eraseFrame (Goldilocks.Node.frame L.node)) L.time).1.envelopes = _
+      simp only [AC.proposal]
+      split <;> rfl
+    have hr : (Family.act L (.propose s)).1.node.ac.envelopes = L.node.ac.envelopes := by
+      simp only [Family.act]
+      split <;> exact he
+    exact (hn (hr ▸ h)).elim
+
+private theorem envelope_sources (ρ : Run (epbsFamily ep) E) (hv : ρ.ExecutionValid) (v : V)
+    (Q : Envelope (Fintype.card V) → Time → Prop)
+    (source : ∀ (i : Nat) (o : Wire.Object (Fintype.card V)) (t : Time),
+      ρ.events[i]? = some (Event.deliver v o t) →
+      ∀ x P u, Obj.Contains o x → x.msg = .data (.ac (.envelope P)) → t ≤ u → Q P u)
+    (own : ∀ i t o, ρ.SendsAt v i t → o ∈ ρ.releasesAt i → ∀ x P u,
+      Obj.Contains o x → x.msg = .data (.ac (.envelope P)) → t ≤ u → Q P u) :
+    ∀ i ≤ ρ.events.length, ∀ P t, (P,t) ∈ (Reads.atCut ⟨E, ρ⟩ v i).node.ac.envelopes → Q P t := by
+  let Pending (i : Nat) (L : Family.Local ep (pubOf E)) := ∀ e ∈ L.pending,
+    ∃ j < i, ∃ o t, (ρ.events[j]? = some (.deliver v o t) ∨
+      ρ.SendsAt v j t ∧ o ∈ ρ.releasesAt j) ∧ Obj.Contains o e.1
+  let Envelopes (L : Family.Local ep (pubOf E)) :=
+    ∀ P t, (P,t) ∈ L.node.ac.envelopes → Q P t
+  suffices inv : ∀ i ≤ ρ.events.length, let L := (ρ.stateBefore i v).st
+      PendingItems L ∧ Pending i L ∧ Envelopes L from fun i hi => (inv i hi).2.2
+  intro i hi
+  induction i with
+  | zero =>
+    refine ⟨?_, ?_, ?_⟩
+    · intro _ h; cases h
+    · intro _ h; cases h
+    · intro _ _ h; cases h
+  | succ i ih =>
+    let nd := ρ.stateBefore i v
+    obtain ⟨hitems, hpending, henvelopes⟩ := ih (Nat.le_of_succ_le hi)
+    have he : ρ.events[i]? = some ρ.events[i] := List.getElem?_eq_getElem (show i < _ from hi)
+    generalize ρ.events[i] = ev at he
+    let Inv (L : Family.Local ep (pubOf E)) := L.time = ev.time ∧ PendingItems L ∧
+      Pending (i+1) L ∧ Envelopes L
+    have hp (U : Family.Local ep (pubOf E)) (d : Duty) (hU : Pending (i+1) U) :
+        Pending (i+1) (Family.act U d).1 := by
+      intro e he
+      obtain ⟨y, hy, hx⟩ := pending_act_sources U d e he
+      obtain ⟨j, hj, o, t, hd, hc⟩ := hU y hy
+      exact ⟨j, hj, o, t, hd, hc.trans hx⟩
+    have act (U : Family.Local ep (pubOf E)) (d : Duty)
+        (hU : U.time = ev.time ∧ Pending (i+1) U ∧ Envelopes U)
+        (hitems : PendingItems U ∨ ∃ u, d = .receive u)
+        (ht : ∀ u, d = .receive u → u = ev.time) : Inv (Family.act U d).1 := by
+      have hr := receipts_act U d
+      have ht' : (match d with
+          | .receive u => ({U with time := u} : Family.Local ep _)
+          | _ => U).time = ev.time := by
+        cases d <;> first | exact hU.1 | exact ht _ rfl
+      refine ⟨hr.1.trans ht', ?_, hp U d hU.2.1, ?_⟩
+      · cases d with
+        | receive u =>
+          let f := fun (L : Family.Local ep (pubOf E)) (x : Wire.Object (pubOf E).n × _) =>
+            Family.process L x.1 x.2
+          change PendingItems (U.pending.foldl f {U with time := u, pending := []})
+          refine List.foldlRecOn (motive := PendingItems) _ _ (by simp [PendingItems]) ?_
+          intro L hL x _
+          unfold f Family.process
+          refine List.foldlRecOn (motive := PendingItems) _ _ hL ?_
+          intro W hW y _ z hz
+          exact (hW.ingest y x.2).release z (pending_retry _ _ hz)
+        | release => exact (hitems.resolve_right (by rintro ⟨_, h⟩; cases h)).release
+        | tick u => exact hitems.resolve_right (by rintro ⟨_, h⟩; cases h)
+        | offer s =>
+          have h := hitems.resolve_right (by rintro ⟨_, h⟩; cases h)
+          simp only [Family.act]; split <;> exact h
+        | propose s =>
+          have h := hitems.resolve_right (by rintro ⟨_, h⟩; cases h)
+          simp only [Family.act]; split <;> exact h
+        | attest =>
+          have h := hitems.resolve_right (by rintro ⟨_, h⟩; cases h)
+          simp only [Family.act]
+          split
+          · exact h
+          split
+          · exact h
+          · split <;> exact h
+      · intro P t h
+        classical
+        by_cases hold : (P,t) ∈ U.node.ac.envelopes
+        · exact hU.2.2 P t hold
+        obtain ⟨u, rfl, e, he', x, hx, hm⟩ := new_envelope_act U d h hold
+        have hstamp := ((receipts_act U (.receive u)).2.2 (P,t) h).resolve_left hold
+        change t = u at hstamp
+        obtain ⟨j, hj, o, s, hd, hc⟩ := hU.2.1 e he'
+        obtain ⟨event, hEvent, htEvent⟩ : ∃ event, ρ.events[j]? = some event ∧ event.time = s := by
+          rcases hd with hd | ⟨hd, _⟩
+          · exact ⟨_, hd, rfl⟩
+          · obtain ⟨event, he, _, ht⟩ := hd.exists_event
+            exact ⟨event, he, ht⟩
+        have hle : s ≤ ev.time := by
+          rw [← htEvent]
+          rcases lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hj' | rfl
+          · exact ρ.time_le_of_lt hv.sorted hj' he hEvent
+          · exact congrArg Event.time (Option.some.inj (hEvent.symm.trans he)) |>.le
+        have hs := hle.trans_eq ((ht u rfl).symm.trans hstamp.symm)
+        exact hd.elim (fun h => source j o s h x P t (hc.trans hx) hm hs)
+          (fun h => own j s o h.1 h.2 x P t (hc.trans hx) hm hs)
+    have prior : Pending (i+1) nd.st := by
+      intro e he
+      obtain ⟨j, hj, o, t, hd, hc⟩ := hpending e he
+      exact ⟨j, hj.trans (Nat.lt_succ_self _), o, t, hd, hc⟩
+    have recordOwn (U : Family.Local ep (pubOf E)) (o : Wire.Object (Fintype.card V)) (ds)
+        (ho : o ∈ ρ.releasesAt i) (hs : ρ.SendsAt v i ev.time) (hU : Inv U) :
+        Inv (Family.recordOwn U o ds) := by
+      let R := Family.release (Family.ingest U o ds)
+      have hR : PendingItems R := (hU.2.1.ingest o ds).release
+      have hpend : (Family.recordOwn U o ds).pending ⊆ R.pending := by
+        classical
+        unfold Family.recordOwn
+        cases o.msg with
+        | item _ => exact pending_retry R _
+        | data a =>
+          cases a with
+          | ac m =>
+            cases m <;> try exact pending_retry R _
+            rename_i e
+            let W := Family.retry R.pending.length R
+            let Z := Family.transition W (Goldilocks.Node.onMessage W.key W.node W.time
+              (.observation ⟨e.slot,e.root,e.payload⟩))
+            have hg : (Family.retry Z.pending.length Z).pending ⊆ R.pending :=
+              List.Subset.trans (pending_retry Z _) (pending_retry R _)
+            change (if e.signer = U.key ∧ Wire.authentic o (.envelope e) ∧
+                (∃ B u, (B,u) ∈ W.node.ac.blocks ∧ e.Binds B id) then
+              Family.retry Z.pending.length Z else W).pending ⊆ R.pending
+            by_cases h : e.signer = U.key ∧ Wire.authentic o (.envelope e) ∧
+                (∃ B u, (B,u) ∈ W.node.ac.blocks ∧ e.Binds B id)
+            · simpa only [ite_eq_left h] using hg
+            · simpa only [ite_eq_right h] using pending_retry R R.pending.length
+          | fg _ => exact pending_retry R _
+          | forwarded => exact pending_retry R _
+      refine ⟨(receipts_recordOwn U o ds).1.trans hU.1, fun e he => hR e (hpend he), ?_, ?_⟩
+      · intro e he
+        rcases List.mem_append.mp (pending_recordOwn U o ds he) with h | h
+        · exact hU.2.2.1 e h
+        · obtain rfl := List.mem_singleton.mp h
+          exact ⟨i, Nat.lt_succ_self _, o, ev.time, Or.inr ⟨hs,ho⟩, Obj.Contains.refl _⟩
+      · intro P t h
+        classical
+        by_cases hold : (P,t) ∈ U.node.ac.envelopes
+        · exact hU.2.2.2 P t hold
+        have ht := ((receipts_recordOwn U o ds).2.2 (P,t) h).resolve_left hold
+        change t = U.time at ht
+        obtain ⟨hm, _⟩ := new_envelope_recordOwn U hU.2.1 o ds h hold
+        exact own i ev.time o hs ho o P t (Obj.Contains.refl _) hm (ht.trans hU.1).symm.le
+    rw [ρ.stateBefore_succ he]
+    by_cases hw : ev.node = v
+    · cases ev with
+      | tick w t =>
+        change w = v at hw
+        subst w
+        rw [Run.step, Function.update_self]
+        exact (ρ.tick_invariant Inv nd v t
+          (fun U d hd h => act U d ⟨h.1, h.2.2⟩ (Or.inl h.2.1)
+            (fun u he => tick_receive_time (he ▸ hd)))
+          (fun U o ds ho h =>
+            recordOwn U o ds (by
+              rw [Run.releasesAt, he]
+              exact ho) (Or.inl he) h)
+          ⟨rfl, hitems, prior, henvelopes⟩).2
+      | deliver w o t =>
+        change w = v at hw
+        subst w
+        rw [Run.step, Function.update_self, ρ.deliver_eq]
+        have hrecv : ρ.ownKey v ∈ ρ.sel Role.localDuty := by
+          have h := hv.selValid Role.localDuty
+          change ρ.sel Role.localDuty = Finset.univ at h
+          rw [h]; exact Finset.mem_univ _
+        have record (U : Family.Local ep (pubOf E)) (x : Wire.Object (Fintype.card V)) (ds)
+            (hx : x ∈ (ρ.deliver nd v o t).2) (hU : Inv U) : Inv (Family.recordOwn U x ds) :=
+          recordOwn U x ds (by simpa only [Run.releasesAt, he] using hx) (Or.inr ⟨o,he⟩) hU
+        rw [ρ.deliver_eq] at record
+        apply And.right (a := _ = t)
+        apply releaseAll_invariant (P := protoOf (epbsFamily ep) E) Inv _ _ _ _
+          (fun U x ds hx => record U x ds (List.mem_append_right _ hx))
+        let pre : Model.Node (protoOf (epbsFamily ep) E) :=
+          ⟨(protoOf (epbsFamily ep) E).process nd.st o (digests ρ.hash o), nd.seen ++ [o]⟩
+        change Inv (ρ.runDuties v pre (Duty.receive t :: [Duty.release])).1.st
+        refine Eq.mpr (congrArg (fun x => Inv x.1.st)
+          (ρ.runDuties_cons v pre (.receive t) [.release])) ?_
+        apply ρ.runDuties_invariant Inv v [Duty.release]
+        · intro U d hd hU
+          obtain rfl := List.mem_singleton.mp hd
+          exact act U _ ⟨hU.1, hU.2.2⟩ (Or.inl hU.2.1) (fun u hu => Duty.noConfusion hu)
+        · intro U x ds hx
+          apply record U x ds (List.mem_append_left _ _)
+          refine Eq.mpr (congrArg (fun y => x ∈ y.2)
+            (ρ.runDuties_cons v pre (.receive t) [.release])) (List.mem_append_right _ hx)
+        · refine Eq.mpr (congrArg (fun x => Inv x.1.st) (ρ.dutyStep_eq v pre (.receive t))) ?_
+          simp only [show (protoOf (epbsFamily ep) E).role (.receive t) = .localDuty from rfl,
+            hrecv, ↓reduceIte]
+          apply releaseAll_invariant (P := protoOf (epbsFamily ep) E) Inv _ _ _ _
+          · intro U x ds hx
+            apply record U x ds (List.mem_append_left _ _)
+            refine Eq.mpr (congrArg (fun y => x ∈ y.2)
+              (ρ.runDuties_cons v pre (.receive t) [.release])) (List.mem_append_left _ ?_)
+            refine Eq.mpr (congrArg (fun y => x ∈ y.2)
+              (ρ.dutyStep_eq v pre (.receive t))) ?_
+            simpa only [show (protoOf (epbsFamily ep) E).role (.receive t) = .localDuty from rfl,
+              hrecv, ↓reduceIte] using hx
+          · -- Receive uses its own clock argument, not the pre-ingress clock.
+            let U : Family.Local ep (pubOf E) := {pre.st with time := t}
+            change Inv (Family.act U (.receive t)).1
+            apply act U _ ⟨rfl, ?_, henvelopes⟩ (Or.inr ⟨t,rfl⟩)
+              (fun _ hu => (Duty.receive.inj hu).symm)
+            intro x hx
+            let ds : List (Wire.Item (pubOf E).n × Nat) := digests ρ.hash o
+            let root : Wire.Object (pubOf E).n := o
+            change x ∈ nd.st.pending ++ [(root, ds)] at hx
+            rcases List.mem_append.mp hx with hx | hx
+            · exact prior x hx
+            · obtain rfl := List.mem_singleton.mp hx
+              exact ⟨i, Nat.lt_succ_self _, o, t, Or.inl he, Obj.Contains.refl _⟩
+      | restart w t =>
+        change w = v at hw
+        subst w
+        rw [Run.step, Function.update_self]
+        refine ⟨?_, ?_, henvelopes⟩
+        · intro _ h; cases h
+        · intro _ h; cases h
+    · have hkeep := (show PendingItems nd.st ∧ Pending (i+1) nd.st ∧ Envelopes nd.st from
+        ⟨hitems, prior, henvelopes⟩)
+      cases ev <;> simp only [Event.node] at hw <;>
+        simpa only [Run.step, Function.update_of_ne (Ne.symm hw)] using hkeep
 
 /-- Pairing an envelope receipt with a sample at its own time suffices for the strict
 service deadline, even when the requested start is later than the receipt. -/
