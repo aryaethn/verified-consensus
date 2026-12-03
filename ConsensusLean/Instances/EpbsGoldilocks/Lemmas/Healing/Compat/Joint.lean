@@ -6,6 +6,12 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFa
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 
 /-! # Fast locks are carried, jointly with the FG viability of their lines
 
@@ -236,6 +242,70 @@ theorem resetCut_lt_of_high (hv : (epbsSystem ep V).Valid r)
     (hh : resetHeight r g < ((Reads.atCut r w i).node.fg.σ W.root).h) :
     resetCut r g < r.2.cutTime i :=
   lt_of_not_ge fun ht => absurd (height_le_resetHeight hv hnc hw hi ht hW) (not_le.mpr hh)
+
+/-! ### The lock behind an honest FG attestation -/
+
+/-- **An FG attestation is sourced by a fast lock of the attest-time state.** An FG attestation
+that `w` releases at event `j` is signed at `w`'s tick at `t`, after the duties `pre` before
+`.attest` (`released_fg_attest`). In the AC state `L` after those duties, its target is the entry
+`E` of the `toFG` source (`entry_of_createAtt`), at the attestation's height. The source is the
+beacon of a domain node below a live fast lock's target, of slot at least `slot t − 2`, and the
+live lock moved a stored fast lock of `L` down (`mem_live`), so `E` is below the stored lock's
+target in `L`'s store. -/
+theorem attest_source_lock (r : (epbsSystem ep V).Run) {w : V} {j : Nat} {t : Time}
+    (hs : r.2.SendsAt w j t) {o : (Model.protoOf (epbsFamily ep) r.1).Object}
+    (ho : o ∈ r.2.releasesAt j) {a : Goldilocks.FG.Att (Fintype.card V)}
+    (hm : o.msg = .data (.fg a)) :
+    ∃ pre post, (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post ∧
+      r.2.events[j]? = some (.tick w t) ∧ r.1.awake w t = true ∧
+      let L := (Family.tickPre r w j t pre).1.st
+      ∃ l ∈ L.node.ac.locks, l.fast = true ∧ (Family.params L).slot t ≤ l.slot + 2 ∧
+        ∃ E ∈ L.node.fg.tree, E.root = a.T ∧ (L.node.fg.σ E.root).h = a.h ∧
+          ∃ X ∈ L.node.fg.tree, X.root = l.target.root ∧ L.node.fg.Anc E X := by
+  obtain ⟨he, -, hw, -, pre, post, hds, hA⟩ := FGProjection.RunCuts.released_fg_attest r.2 hs ho hm
+  refine ⟨pre, post, hds, he, hw, ?_⟩
+  intro L
+  obtain ⟨-, hNC, hLt⟩ := Family.nodeStepOn_tickPre r
+    ((Family.nodeLift_true _).on fun _ => True).toStep w he hw trivial hds trivial
+  obtain ⟨hr, -, -, -⟩ := AC.nodeChain_iff.mp hNC
+  have hA' : FGProjection.Calls.AttestsAt L a := by
+    rw [show L = _ from congrArg (fun x => x.1.st) (Family.tickPre_eq r w j t pre)]
+    exact hA
+  classical
+  obtain ⟨-, B, Λ, hB, hatt⟩ := FGProjection.Calls.attestsAt_iff.mp hA'
+  change (if AC.joined _ _ _ then _ else none) = some B at hB
+  have hite : ∀ {α : Type} {p : Prop} [Decidable p] {y : Option α} {b : α},
+      (if p then y else none) = some b → y = some b := by
+    intro α p _ y b h
+    split at h
+    · exact h
+    · cases h
+  replace hB := hite hB
+  obtain ⟨x, hx, hxB⟩ := Option.map_eq_some_iff.mp hB
+  obtain ⟨⟨⟨Bx, hBx, hBxr, -⟩, l, hl, hlf, hls, hxl⟩, -⟩ := Confirmation.deepest_spec hx
+  obtain ⟨l₀, hl₀, -, -, hs₀, hf₀, -, -, hl₀e⟩ := AC.mem_live hl
+  have hinj := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.1.1
+  have hRoot := AC.erase_injOn hr
+  obtain ⟨hbm, hbr⟩ := AC.beacon_spec (sp := Family.params L) ⟨Bx, hBx.1, hBxr⟩
+  have hxe : x = ⟨(AC.beacon (Family.params L) (eraseFrame (Goldilocks.Node.frame L.node)) x).root,
+      x.status⟩ := by rw [hbr]
+  have hext := hxl.trans hl₀e
+  rw [hxe] at hext
+  obtain ⟨C, hC, hCr, hbC⟩ := anc_of_extends hRoot hbm hext
+  obtain ⟨X₀, hX₀, hX₀e⟩ := hbm
+  rw [← hX₀e] at hbC
+  obtain ⟨C₀, hC₀, rfl, hXC⟩ := anc_of_anc_erase
+    (Set.InjOn.mono (fun _ (h : _ ∈ (Goldilocks.Node.frame L.node).tree) => h.1) hinj) hX₀ hbC
+  have hX₀r : X₀.root = B.root := by
+    rw [← hxB, ← hX₀e]
+    rfl
+  have hatt' : (Goldilocks.Node.acToFG L.node L.time).1.record.createAtt L.key
+      (L.node.fg.σ (L.node.fg.σ X₀.root).Th) = some (a, Λ) := by
+    rw [hX₀r]
+    exact hatt
+  obtain ⟨E, hE, hEr, hEX, -, -, hEh, hXh⟩ := ProtocolBlocks.entry_of_createAtt hr hX₀.1 hatt'
+  refine ⟨l₀, hl₀, hf₀ ▸ hlf, hLt ▸ hs₀ ▸ hls, E, hE, hEr, hEh.trans hXh, C₀, hC₀.1, hCr,
+    hEX.trans (Goldilocks.Anc.mono (fun _ h => h.1) hXC)⟩
 
 /-! ### Honest attestation targets from lock comparability -/
 
