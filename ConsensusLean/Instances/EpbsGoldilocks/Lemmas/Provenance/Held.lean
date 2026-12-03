@@ -193,7 +193,7 @@ theorem held_act {L : Local ep p} (h : Held ok L) (d : Duty) :
       Held ok {U with outbox := []} ∧ ∀ c ∈ U.outbox, ∀ z ∈ c.2, AllParts ok z :=
     fun hU => ⟨⟨hU.1, hU.2.1, hU.2.2.1, fun _ hc => by cases hc⟩, hU.2.2.2⟩
   cases d with
-  | retry => exact ⟨held_retry _ h, fun c hc => by cases hc⟩
+  | retry => exact flush (held_retry _ h)
   | receive t =>
     have hS : Held ok {L with time := t, inbox := []} :=
       h.of (fun _ h => h) (fun _ h => h) (fun e he => by

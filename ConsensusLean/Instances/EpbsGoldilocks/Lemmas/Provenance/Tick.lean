@@ -138,7 +138,7 @@ theorem keeps_act (L : Local ep p) {d : Duty} (hd : ∀ t, d ≠ .receive t) :
   classical
   cases d with
   | receive t => exact absurd rfl (hd t)
-  | retry => exact keeps_retry _ _
+  | retry => exact (keeps_retry L.pending.length L).trans ⟨rfl, rfl, fun _ c hc => by cases hc⟩
   | tick t =>
     have h := keeps_transition L ((Goldilocks.Node.acCall L.key L.node t .tick).1,
       [(Goldilocks.Node.acCall L.key L.node t .tick).2])
@@ -179,7 +179,7 @@ theorem act_candidates (L : Local ep p) (hL : OutAc L) {d : Duty} (hd : d ≠ .a
     exact ⟨fun a ha => (by rw [hm] at ha; cases ha), fun i hi => (by rw [hm] at hi; cases hi)⟩
   cases d with
   | attest => exact absurd rfl hd
-  | retry => intro c hc; cases hc
+  | retry => exact ofAc ((keeps_retry L.pending.length L).2.2 hL)
   | receive t =>
     let S : Local ep p := {L with time := t, inbox := []}
     have h : Keeps S (L.inbox.foldl (fun u e => process u e.1 e.2) S) := by
