@@ -18,6 +18,8 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Events
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.FGChain
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Fam
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Frames
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G1
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G1b
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G4b
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G5
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G5b
@@ -32,6 +34,7 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Params
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Prov
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Prune
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Reads
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Reads2
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Regime
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Run
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Sim
