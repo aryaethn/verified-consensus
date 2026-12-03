@@ -5,7 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Truncate
 
-set_option linter.style.longFile 2200
+set_option linter.style.longFile 2300
 
 public section
 
@@ -915,6 +915,172 @@ private theorem recordOwn_sample {p : Public} (L : Family.Local ep p) (o : Wire.
   rcases record_sample R b with ⟨u, hu⟩ | hu
   · exact ⟨u, samples_retry _ W (observations_onMessage R (.observation b) hu)⟩
   · exact ⟨R.time, samples_retry _ W hu⟩
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem proposed_self_digest {p : Public} (L : Family.Local ep p) (s : Nat)
+    (i : Wire.Item p.n) (cs : List (Wire.Object p.n))
+    (hk : L.node.ac.proposerKey = L.key)
+    (hi : (.item i, cs) ∈ (Family.act L (.propose s)).2)
+    (hb : i.header.bid.builder = L.key) : i.input = i.header.bid.digest := by
+  classical
+  let sp := Family.params L
+  let A := eraseState L.node.ac
+  let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+  let a := AC.proposal sp A Φ L.time
+  have hr : (Goldilocks.Node.acProposal L.node L.time).2.2 = a.2 := rfl
+  simp only [Family.act, hr] at hi
+  have hjoined : AC.joined sp A L.time := by
+    by_contra hn
+    have he : a.2 = none := by simp only [a, AC.proposal, hn, not_false_eq_true, ↓reduceIte]
+    rw [he] at hi
+    exact List.not_mem_nil hi
+  simp only [a, AC.proposal, hjoined, not_true_eq_false, ↓reduceIte,
+    List.mem_singleton, Prod.mk.injEq, Msg.item.injEq] at hi
+  obtain ⟨rfl, _⟩ := hi
+  let bids := A.offers.filter fun b => b.slot = sp.slot L.time ∧ b.builder ≠ A.proposerKey
+  let own : Bid p.n := ⟨sp.slot L.time, A.proposerKey, A.input, 0⟩
+  change (bids.head?.getD own).builder = L.key at hb
+  change A.input = (bids.head?.getD own).digest
+  cases he : bids.head? with
+  | none => rfl
+  | some b =>
+    rw [he] at hb
+    have hmem : b ∈ bids := List.mem_of_getElem? (by simpa only [List.head?_eq_getElem?] using he)
+    exact ((of_decide_eq_true (List.mem_filter.mp hmem).2).2 (hb.trans hk.symm)).elim
+
+private def OfferedDigest {p : Public} (L : Family.Local ep p) : Prop :=
+  ∀ x ∈ L.offered, x.2 = x.1.digest
+
+private theorem OfferedDigest.lookup {p : Public} {L : Family.Local ep p} (h : OfferedDigest L)
+    {b : Bid p.n} {data : Nat} (hb : L.offered.lookup b = some data) : data = b.digest := by
+  obtain ⟨xs, ys, hL, _⟩ := List.lookup_eq_some_iff.mp hb
+  exact h (b, data) (hL ▸ List.mem_append_right xs List.mem_cons_self)
+
+private theorem offered_ingest {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
+    (Family.ingest L o ds).offered = L.offered := by
+  unfold Family.ingest
+  dsimp only
+  split <;> try rfl
+  split <;> try rfl
+  split <;> try rfl
+  split
+  next => split <;> rfl
+  next => split <;> rfl
+  next => rfl
+  next =>
+    split
+    next =>
+      split
+      · generalize hU : Family.transition _ _ = U
+        have he : U.offered = L.offered := by rw [← hU]; rfl
+        split <;> exact he
+      · rfl
+    next => rfl
+
+private theorem offered_release {p : Public} (L : Family.Local ep p) :
+    (Family.release L).offered = L.offered := by
+  simp only [Family.release]
+  split <;> rfl
+
+private theorem offered_retry {p : Public} (L : Family.Local ep p) (k : Nat) :
+    (Family.retry k L).offered = L.offered := by
+  induction k generalizing L with
+  | zero => rfl
+  | succ k ih =>
+    simp only [Family.retry]
+    split
+    · rfl
+    · rw [ih, offered_release, offered_ingest]
+
+private theorem offered_process {p : Public} (L : Family.Local ep p) (o : Wire.Object p.n) (ds) :
+    (Family.process L o ds).offered = L.offered := by
+  unfold Family.process
+  generalize o.parts.reverse = xs
+  induction xs generalizing L with
+  | nil => rfl
+  | cons x xs ih => rw [List.foldl_cons, ih, offered_retry, offered_release, offered_ingest]
+
+private theorem OfferedDigest.recordOwn {p : Public} {L : Family.Local ep p} (h : OfferedDigest L)
+    (o : Wire.Object p.n) (ds) : OfferedDigest (Family.recordOwn L o ds) := by
+  let R := Family.release (Family.ingest L o ds)
+  have hr : (Family.retry R.pending.length R).offered = L.offered := by
+    rw [offered_retry, offered_release, offered_ingest]
+  have he : (Family.recordOwn L o ds).offered = L.offered := by
+    unfold Family.recordOwn
+    dsimp only
+    split
+    next => split
+            · rw [offered_retry]; exact hr
+            · exact hr
+    all_goals exact hr
+  intro x hx
+  exact h x (he ▸ hx)
+
+private theorem OfferedDigest.act {p : Public} {L : Family.Local ep p} (h : OfferedDigest L)
+    (d : Duty) : OfferedDigest (Family.act L d).1 := by
+  cases d with
+  | receive t =>
+    intro x hx
+    apply h x
+    let f := fun (U : Family.Local ep p) (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
+      Family.process U e.1 e.2
+    change x ∈ (L.pending.foldl f {L with time := t, pending := []}).offered at hx
+    have he := List.foldlRecOn (motive := fun U : Family.Local ep p => U.offered = L.offered)
+      L.pending f (b := {L with time := t, pending := []}) rfl
+      (fun U hU (e : Wire.Object p.n × List (Wire.Item p.n × Nat)) _ =>
+        (offered_process U e.1 e.2).trans hU)
+    exact he ▸ hx
+  | release => exact fun x hx => h x (offered_release L ▸ hx)
+  | offer s =>
+    simp only [Family.act]
+    split
+    · intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx
+      · rfl
+      · exact h x hx
+    · exact h
+  | tick => exact h
+  | propose => simp only [Family.act]; split <;> exact h
+  | attest =>
+    simp only [Family.act]
+    split <;> (try exact h); split <;> (try exact h); split <;> exact h
+
+private theorem offeredDigest_atCut (ρ : Run (epbsFamily ep) E) (v : V) (i : Nat) :
+    OfferedDigest (Reads.atCut ⟨E, ρ⟩ v i) := by
+  let Q : Family.Local ep (pubOf E) → Prop := OfferedDigest
+  induction i with
+  | zero => intro _ h; cases h
+  | succ i ih =>
+    change Q (ρ.stateBefore (i + 1) v).st
+    cases he : ρ.events[i]? with
+    | none =>
+      have hlen := List.getElem?_eq_none_iff.mp he
+      have htake : ρ.events.take (i + 1) = ρ.events.take i :=
+        (List.take_of_length_le (hlen.trans (Nat.le_succ i))).trans
+          (List.take_of_length_le hlen).symm
+      exact (congrArg (fun es => Q (es.foldl ρ.step ρ.initWorld v).st) htake).mpr ih
+    | some e =>
+      rw [ρ.stateBefore_succ he]
+      cases e with
+      | tick w t =>
+        by_cases hw : v = w
+        · subst w
+          rw [Run.step, Function.update_self]
+          exact ρ.tick_invariant Q _ _ _ (fun _ d _ h => h.act d)
+            (fun _ o ds _ h => h.recordOwn o ds) ih
+        · rw [Run.step, Function.update_of_ne hw]; exact ih
+      | deliver w o t =>
+        by_cases hw : v = w
+        · subst w
+          rw [Run.step, Function.update_self]
+          exact ρ.deliver_invariant Q _ _ _ _ (fun _ d _ h => h.act d)
+            (fun _ x ds _ h => h.recordOwn x ds) ih
+        · rw [Run.step, Function.update_of_ne hw]; exact ih
+      | restart w t =>
+        by_cases hw : v = w
+        · subst w
+          rw [Run.step, Function.update_self]; exact ih
+        · rw [Run.step, Function.update_of_ne hw]; exact ih
 
 private theorem releaseAll_samples {p : Public} {F : Protocol p Output}
     (hash : F.Item → Nat) (k : Fin p.n) (samples : F.State → List (PayloadId × Time))
