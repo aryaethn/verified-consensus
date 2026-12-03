@@ -1,0 +1,57 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
+import ConsensusLean.Lemmas.Tactic.Linarith
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+open Consensus.ProtocolBlocks
+
+variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+  {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+
+/-- Supply the restricted kernel on the original run; no all-run Sleepy premise. -/
+def OutagePrefixSupply (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
+  ∀ (r : (epbsSystem ep V).Run) avail T b₀ b₁, CleanRun r → Admissible ep r avail →
+    OutagePolicy r T b₀ b₁ → b₀ ≤ r.2.horizon → ACServiceBefore r b₀ → PrefixKernel r b₀
+
+/-- Preserve the exact source read, including when its provenance runs through
+the finalized cache. Later prefix votes extend the same refined source. -/
+theorem outage_prefix_vote_line (supply : OutagePrefixSupply ep V) (clean : CleanRun r)
+    {avail : PayloadId → Time → Prop} (adm : Admissible ep r avail)
+    (h : OutagePolicy r T b₀ b₁) (pre : ACServiceBefore r b₀)
+    (hn : 0 < (Model.pubOf r.1).n) {t : Time} (ht : b₁ + 9 * r.1.ΔAC ≤ t)
+    (horizon : t ≤ r.2.horizon) {x : V} (hx : ReadyRead ep r x T) :
+    let a := confirmedRead r x T
+    let sp := clock ep (Model.pubOf r.1) hn
+    a = ⟨ep.genesisRoot, .pending⟩ ∨ RunExtends r a ⟨ep.genesisRoot, .pending⟩ ∨
+      ∃ s P, OriginBy r T s P ∧ s + ep.k < coverLabel sp b₀ ∧ RunExtends r a P ∧
+        ∀ y i p v, HonestHeadAt r y i p v → evtTime r i ≤ b₀ → s < v.slot →
+          RunExtends r a v.target := by
+  obtain ⟨_, hlag, hstop, _⟩ := h.1
+  have hΔ := r.1.ΔAC_pos
+  change T + ((4 * ep.k + 6 : Nat) : Time) * r.1.ΔAC ≤ b₀ at hlag
+  have hTb : T ≤ b₀ := (le_add_of_nonneg_right (by positivity)).trans hlag
+  have hb : b₀ ≤ r.2.horizon := hstop.trans (by linarith)
+  have kernel := supply r avail T b₀ b₁ clean adm h hb pre
+  let a := confirmedRead r x T
+  let sp := clock ep (Model.pubOf r.1) hn
+  have pack {s P} (origin : OriginBy r T s P) (hs : 4 * r.1.ΔAC * s ≤ T)
+      (ha : RunExtends r a P) :
+      ∃ s P, OriginBy r T s P ∧ s + ep.k < coverLabel sp b₀ ∧ RunExtends r a P ∧
+        ∀ y i p v, HonestHeadAt r y i p v → evtTime r i ≤ b₀ → s < v.slot →
+          RunExtends r a v.target := by
+    exact ⟨s, P, origin, (outage_restored_window h hn).1 s hs, ha,
+      fun y i p v hv htime hslot =>
+        ha.trans (kernel.voteLine s P (origin.mono hTb) y i p v hv htime hslot)⟩
+  rcases kernel.readOrigin x T hTb hx with he | ⟨s, P, ho, hs, ha⟩ | ⟨hf, he | ⟨s, P, ho, hs, ha⟩⟩
+  · exact Or.inl he
+  · exact Or.inr (Or.inr (pack ho hs ha))
+  · exact Or.inr (Or.inl (he ▸ hf))
+  · exact Or.inr (Or.inr (pack ho hs (hf.trans ha)))
+
+end Consensus.EpbsGoldilocks
+
+end
