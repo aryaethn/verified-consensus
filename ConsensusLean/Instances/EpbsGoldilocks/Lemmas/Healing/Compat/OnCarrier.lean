@@ -176,15 +176,15 @@ signers are half of the slot's committee, each with a held ballot of that slot, 
 through the event, whose target beacon descends from the lock's. -/
 theorem fast_lock_step {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) (v : V)
     {j : Nat} (hj : j < r.2.events.length) {l : Lock}
-    (hl : l ∈ (Reads.atCut r v (j+1)).node.ac.locks) (hf : l.fast = true) :
-    let st := (Reads.atCut r v (j+1)).node.fg
+    (hl : l ∈ (Reads.atCut r v (j + 1)).node.ac.locks) (hf : l.fast = true) :
+    let st := (Reads.atCut r v (j + 1)).node.fg
     (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.fast = true ∧ l₀.slot = l.slot ∧
       ∃ R ∈ st.tree, R.root = l.target.root ∧ ∃ R₀ ∈ st.tree, R₀.root = l₀.target.root ∧
         st.Anc R R₀) ∨
     ∃ S : Finset (Fin (Fintype.card V)), S ⊆ r.2.sel (.c1 l.slot) ∧
       min (Fintype.card V) ep.headSeats ≤ 2 * S.card ∧
       ∀ k ∈ S, ∃ a : HeadVote (Fintype.card V), ∃ u, a.signer = k ∧ a.slot = l.slot ∧
-        (a, u) ∈ (Reads.atCut r v (j+1)).node.ac.heads ∧
+        (a, u) ∈ (Reads.atCut r v (j + 1)).node.ac.heads ∧
         ∃ R ∈ st.tree, R.root = l.target.root ∧ ∃ T ∈ st.tree, T.root = a.target.root ∧
           st.Anc R T := by
   sorry
@@ -193,7 +193,7 @@ open FGProjection FGProjection.RunCuts in
 /-- A node's store only grows across an event (F2's `fg_tree_mono` through `state_offs`). -/
 theorem store_tree_mono_atCut (r : (epbsSystem ep V).Run) (v : V) {j : Nat}
     (hj : j < r.2.events.length) :
-    (Reads.atCut r v j).node.fg.tree ⊆ (Reads.atCut r v (j+1)).node.fg.tree := by
+    (Reads.atCut r v j).node.fg.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree := by
   have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
   have hk : r.2.key (r.2.ownKey v) = v := r.2.key.apply_symm_apply v
   have off {i : Nat} (hi : i ≤ r.2.events.length) :
@@ -252,7 +252,6 @@ theorem pool_ballot_honest {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).V
   · have hkey := (Family.key_time_queuedHeads r hv v hj).1
     have hkv : r.2.key a.signer = v := by
       rw [hown]
-      change r.2.key (Reads.atCut r v j).key = v
       change r.2.key (r.2.stateBefore j v).st.key = v
       rw [hkey]
       exact r.2.key.apply_symm_apply v
@@ -286,7 +285,7 @@ private theorem countedAt_atCut {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep
   | succ j ih =>
     intro hj l hl hf
     have hjl : j < r.2.events.length := hj
-    have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v (j+1))).1
+    have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v (j + 1))).1
     have hinj := (Goldilocks.Store.accepted_tree _ _ _ _ hreach).2.1.1
     have hmono := store_tree_mono_atCut r v hjl
     rcases fast_lock_step hv v hjl hl hf with
@@ -297,7 +296,7 @@ private theorem countedAt_atCut {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep
       obtain rfl : R' = R₀ := hinj (hmono hR') hR₀ (hR'r.trans hR₀r.symm)
       exact ⟨a, has, hasl.trans hs₀, ha, R, hR, hRr, T, hmono hT, hTr,
         hRR₀.trans (Goldilocks.Anc.mono hmono hR'T)⟩
-    · refine ⟨r.2.cutTime (j+1), S, hSK, hc, fun k hk hkh => ?_⟩
+    · refine ⟨r.2.cutTime (j + 1), S, hSK, hc, fun k hk hkh => ?_⟩
       obtain ⟨a, u, rfl, has, ha, hRT⟩ := hS k hk
       exact ⟨a, rfl, has, pool_ballot_honest hv hj ha hkh, hRT⟩
 
