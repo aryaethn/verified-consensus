@@ -242,6 +242,38 @@ theorem walk_eq_pending_of_line {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     simp only [Confirmation.rank, ↓reduceIte] at hc ⊢
     omega
 
+/-- A FULL node on the line to the unique current proposal passes the fresh gate. If it
+is fresh, the proposal must be its first binding child; no receipt must predate freeze. -/
+theorem freshFullReady_of_uniqueProposal_line {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {s : Nat} {B Q : Beacon sp.n}
+    (hRoot : Set.InjOn (fun C : Beacon sp.n => C.root) Φ.tree) (hB : B ∈ Φ.tree)
+    (hQ : AC.uniqueProposal sp A Φ s Q)
+    (hpath : Extends Φ ⟨B.root, .full⟩ ⟨Q.root, .pending⟩) :
+    AC.freshFullReady sp A Φ s ⟨B.root, .full⟩ := by
+  intro D hD hDs hEq
+  have hBD : B = D := hRoot hB hD ((Node.mk.injEq ..).mp hEq).1
+  subst D
+  have hQs := hQ.2.1
+  have hne : Q.root ≠ B.root := by
+    intro he
+    have := congrArg Goldilocks.Block.slot (hRoot hQ.1 hB he)
+    omega
+  obtain ⟨st, C, hC, hBC, hst, hCQ⟩ := extends_child hRoot hB hpath hne
+  have hst' : Status.full = st := hst.resolve_left (by decide)
+  subst st
+  have hCs : s ≤ C.slot := by
+    have := hBC.2.1
+    omega
+  have hCQ' : Q.root = C.root := by
+    by_contra hn
+    obtain ⟨_, E, hE, hCE, -, hEQ⟩ := extends_child hRoot hC hCQ hn
+    obtain ⟨X, hX, hx, hEX⟩ := slot_le_of_extends hRoot hEQ hE rfl
+    have hXQ := congrArg Goldilocks.Block.slot (hRoot hX hQ.1 hx)
+    have := hCE.2.1
+    omega
+  obtain rfl := hRoot hQ.1 hC hCQ'
+  exact Or.inl ⟨Q, hQ, hBC⟩
+
 /-- A FULL ancestor sampled by the honest proposer is available at the proposal time.
 Apply the service at that time, not at the original sample time or at the last wake. -/
 theorem sample_before_deadline_of_proposed_full_ancestor {V : Type} [Fintype V] [DecidableEq V]
