@@ -25,10 +25,6 @@ theorem ingest_seen_sub (L : Local ep p) (o : Object p.n) (ds : List (Item p.n �
   intro x hx
   rcases CallLog.ingest_seen L o ds with h | h <;> rw [h] <;> simp [hx]
 
-private theorem ite_time {c : Prop} [Decidable c] {a b : Local ep p} {X : Time}
-    (ha : a.time = X) (hb : b.time = X) : (if c then a else b).time = X := by
-  split <;> assumption
-
 theorem ingest_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
     (ingest L o ds).time = L.time := by
   classical
@@ -41,7 +37,7 @@ theorem ingest_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Na
   · rfl
   dsimp only
   repeat' split
-  all_goals first | rfl | exact ite_time rfl rfl
+  all_goals rfl
 
 theorem release_time (L : Local ep p) : (release L).time = L.time := by
   unfold release

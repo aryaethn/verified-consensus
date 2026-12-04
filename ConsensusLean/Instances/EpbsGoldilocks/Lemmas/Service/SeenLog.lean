@@ -60,10 +60,6 @@ theorem not_forwarding_of_ac {o : Object p.n} {m : Message p.n} (hm : o.msg = .d
     ¬ Wire.Forwarding o := by
   rintro ⟨t, h | ⟨m', h⟩⟩ <;> rw [hm] at h <;> cases h
 
-theorem ite_seen {c : Prop} [Decidable c] {a b : Local ep p} {X : List (Object p.n)}
-    (ha : a.seen = X) (hb : b.seen = X) : (if c then a else b).seen = X := by
-  split <;> assumption
-
 /-- An object that passes the seen, future-slot and dependency checks joins `seen`. -/
 theorem ingest_seen_of_pass (L : Local ep p) {o : Object p.n} (ds : List (Item p.n × Nat))
     (hw : ¬ Wire.Forwarding o) (hs : o ∉ L.seen) (hf : ¬ futureSlot L o)
@@ -72,7 +68,7 @@ theorem ingest_seen_of_pass (L : Local ep p) {o : Object p.n} (ds : List (Item p
   unfold ingest
   simp only [hw, hs, hf, hd, ite_false]
   repeat' split
-  all_goals first | rfl | exact ite_seen rfl rfl
+  all_goals rfl
 
 /-- Ingestion adds at most the ingested object to `seen`. -/
 theorem ingest_seen (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
