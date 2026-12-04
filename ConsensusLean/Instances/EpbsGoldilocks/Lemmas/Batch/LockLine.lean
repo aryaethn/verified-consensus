@@ -108,10 +108,12 @@ theorem onLine_optimistic {lo : Nat} (hA : LocksOnLine Φ b lo A) (seats F : Fin
   · have hP := hPool (hsl ▸ hs)
     refine optimisticSelect_comparable hRoot seats F hseats hFault ?_ ?_ hx
     · intro a ha
-      obtain ⟨u, hu, has⟩ := mem_headView_held ha
+      obtain ⟨u, hu, has⟩ := mem_headView_held (A := A) (Φ := Φ) (cut := ⊤)
+        (s := sp.slot t) (Finset.mem_filter.mp ha).1
       exact (hP (a, u) hu has).1
     · intro a ha hF
-      obtain ⟨u, hu, has⟩ := mem_headView_held ha
+      obtain ⟨u, hu, has⟩ := mem_headView_held (A := A) (Φ := Φ) (cut := ⊤)
+        (s := sp.slot t) (Finset.mem_filter.mp ha).1
       exact (hP (a, u) hu has).2 hF
 
 omit hRoot in

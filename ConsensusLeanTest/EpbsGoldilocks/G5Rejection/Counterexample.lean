@@ -131,20 +131,11 @@ theorem Inv.transition {k k' : Nat} {e e' sm sm' : Bool} {L : Loc} (h : Inv k e 
     | ac l => simp [hem l hc]
   relay := h.relay
 
-def preL (L : Loc) (o : Obj) : Loc :=
-  { L with seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay }
-
+/-- Admission's first write: `o` is seen and the relay becomes `r`, which adds at most `o`. -/
 theorem Inv.pre {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {o : Obj}
-    (ho : o ∈ wObj.parts) :
-    Inv k e sm (preL L o) :=
-  { h with
-    relay := fun x hx => by
-      simp only [preL] at hx
-      split at hx
-      · exact h.relay x hx
-      · rcases List.mem_cons.1 hx with rfl | hx
-        · exact ho
-        · exact h.relay x hx }
+    (r : List Obj) (hr : ∀ x ∈ r, x ∈ L.relay ∨ (x = o ∧ o ∈ wObj.parts)) :
+    Inv k e sm { L with seen := o :: L.seen, relay := r } :=
+  { h with relay := fun x hx => (hr x hx).elim (h.relay x) (fun ⟨e, ho⟩ => e ▸ ho) }
 
 theorem Inv.attest {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) (a : FG.Att N) :
     Inv k e sm (Family.transition L (Node.onAttestation L.node a)) :=
@@ -200,11 +191,11 @@ theorem Inv.ingest_att {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {a :
   · exact h
   split
   · rename_i hm; obtain ⟨i, hi, -⟩ := hm; cases hi
-  have hp := h.pre ho
   dsimp only [attObj, Obj.msg, Obj.auth]
   by_cases hw : a.WellFormed
-  · simp only [hw, and_self, ↓reduceIte]; exact hp.attest a
-  · simp only [hw, and_false, ↓reduceIte]; exact hp
+  · simp only [hw, and_self, ↓reduceIte]
+    exact (h.pre _ fun x hx => (List.mem_cons.1 hx).elim (fun e => Or.inr ⟨e, ho⟩) Or.inl).attest a
+  · simp only [hw, and_false, ↓reduceIte]; exact h.pre _ fun x hx => Or.inl hx
 
 theorem Inv.ingest_env {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
     (he : e = true ∨ oP ∉ L.seen)
@@ -223,12 +214,15 @@ theorem Inv.ingest_env {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
       (fun _ h => by simp [oP, Obj.msg] at h) (fun _ h => by simp [oP, Obj.msg] at h))
   split
   · rename_i hm; obtain ⟨i, hi, -⟩ := hm; cases hi
-  have hp := h.pre (o := oP) (by rw [wObj_parts]; simp)
+  have hoP : oP ∈ wObj.parts := by rw [wObj_parts]; simp
   dsimp only [oP, Obj.msg]
   have ha : Wire.authentic oP (.envelope envP) := rfl
   simp only [show Obj.mk (.signed k1 .builder) (.data (.ac (.envelope envP))) [] = oP from rfl, ha,
     ↓reduceIte]
-  exact hp.envelope.publish
+  refine (h.pre (o := oP) _ fun x hx => ?_).envelope.publish
+  split at hx
+  · exact (List.mem_cons.1 hx).elim (fun e => Or.inr ⟨e, hoP⟩) Or.inl
+  · exact Or.inl hx
 
 open Classical in
 theorem receive_obs {sp : Goldilocks.AC.ACParams} (A : State sp.n) (t : Time) (x : SampleObs) :
@@ -286,16 +280,18 @@ theorem Inv.ingest_obs {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
       (fun _ h => by simp [oS, Obj.msg] at h) (fun _ h => by simp [oS, Obj.msg] at h))
   split
   · rename_i hm; obtain ⟨i, hi, -⟩ := hm; cases hi
-  have hp : Inv k e sm (preL L oS) :=
-    { h with
-      relay := fun x hx => by
-        simp only [preL, oS, Obj.auth, ite_true] at hx
-        exact h.relay x hx }
+  have hp : Inv k e sm { L with seen := oS :: L.seen, relay :=
+      if (∀ x, (Message.observation (⟨1, 2, 7⟩ : SampleObs) : Message N) ≠ Message.observation x)
+      then oS :: L.relay else L.relay } := by
+    refine h.pre _ fun x hx => ?_
+    split at hx
+    · rename_i hc; exact absurd rfl (hc ⟨1, 2, 7⟩)
+    · exact Or.inl hx
   dsimp only [oS, Obj.msg]
   exact ite_of_pos (P := Inv k e true) trivial hp.observation.publish
 
 theorem Inv.ingest_fwd {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {o : Obj}
-    (hm : o.msg = .data .forwarded) (ha : o.auth = .none) (ds : List (Wire.Item N × Nat)) :
+    (hm : o.msg = .data .forwarded) (_ha : o.auth = .none) (ds : List (Wire.Item N × Nat)) :
     Inv k e sm (Family.ingest L o ds) := by
   classical
   unfold Family.ingest
@@ -307,14 +303,10 @@ theorem Inv.ingest_fwd {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {o :
   · exact h
   split
   · rename_i hm'; obtain ⟨i, hi, -⟩ := hm'; rw [hm] at hi; cases hi
-  have hp : Inv k e sm (preL L o) :=
-    { h with
-      relay := fun x hx => by
-        simp only [preL, ha, ite_true] at hx
-        exact h.relay x hx }
+  have hp : Inv k e sm { L with seen := o :: L.seen } := h.pre _ fun x hx => Or.inl hx
   dsimp only
   simp only [hm]
-  exact hp.of_eq rfl rfl rfl rfl (by simp [preL, ha]) rfl
+  exact hp
 
 theorem slotOf16 : sp3.toParams.slotOf 16 = 4 := by decide
 
@@ -388,10 +380,12 @@ theorem lookup_ne_none {β : Type} [BEq (Wire.Item N)] [LawfulBEq (Wire.Item N)]
       · exact ih h
 
 theorem Inv.ite_cert {k : Nat} {e sm : Bool} {U : Loc} (h : Inv k e sm U) {c : Prop} [Decidable c]
+    {o : Obj} (ho : o ∈ wObj.parts)
     {X : List (Nat × PaymentEvidence N)} {Y : List (Bid N × Nat)} :
-    Inv k e sm (if c then { U with certificates := X, reservations := Y } else U) := by
+    Inv k e sm (if c then { U with relay := o :: U.relay, certificates := X, reservations := Y }
+      else U) := by
   split
-  · exact h.of_eq rfl rfl rfl rfl rfl rfl
+  · exact { h with relay := fun x hx => (List.mem_cons.1 hx).elim (fun e => e ▸ ho) (h.relay x) }
   · exact h
 
 theorem mem_partsList {x : Obj} : ∀ {cs : List Obj}, x ∈ cs → x ∈ Obj.parts.partsList cs
@@ -420,7 +414,7 @@ theorem Inv.ingest_block {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {i
     (hs : b.slot ≤ 4) :
     Inv (k + 1) e sm (Family.ingest L (.mk (.signed k1 (.proposer s)) (.item i) cs) ds) := by
   classical
-  have hp := h.pre hmem
+  have hp := h.pre (o := .mk (.signed k1 (.proposer s)) (.item i) cs) _ fun x hx => Or.inl hx
   obtain ⟨as, has⟩ := h.fg
   have hfut : ¬ Family.futureSlot L (.mk (.signed k1 (.proposer s)) (.item i) cs) :=
     Family.not_futureSlot_item L rfl (by
@@ -459,7 +453,7 @@ theorem Inv.ingest_block {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {i
     dsimp only [Obj.auth, Obj.msg] at c5
     simp only [c1, c2, c3, c4, c6, true_and]
     split
-    · apply Inv.ite_cert
+    · apply Inv.ite_cert (o := .mk (.signed k1 (.proposer s)) (.item i) cs) (ho := hmem)
       exact (hp.accept hst hnew hacb he hs _).publish
     · rename_i hn
       exact absurd ⟨c5, trivial⟩ hn
@@ -482,7 +476,7 @@ theorem ingest_seen (L : Loc) (o : Obj) (ds : List (Wire.Item N × Nat)) :
   right
   dsimp only
   repeat' split
-  all_goals first | rfl | (rw [apply_ite Family.Local.seen, ite_self]; rfl)
+  all_goals rfl
 
 theorem release_seen (L : Loc) : (Family.release L).seen = L.seen := by
   classical
@@ -758,14 +752,14 @@ theorem ite_of_not {α : Type} {c : Prop} [Decidable c] {a b : α} {P : α → P
 
 theorem Inv.ingest_item4 {L : Loc} (h : Inv 4 true true L) {s : Nat} {i : Wire.Item N}
     {cs : List Obj}
-    (hmem : Obj.mk (.signed k1 (.proposer s)) (.item i) cs ∈ wObj.parts) {P : Blk}
+    (_hmem : Obj.mk (.signed k1 (.proposer s)) (.item i) cs ∈ wObj.parts) {P : Blk}
     (hP : (stk 4).blocks (Wire.parentRoot 0 i.parent) = some P)
     (hpp : i.header.parentPayload = none ∨ ReadyPayload P L.node.ac.holds L.node.ac.sampled id)
     (hroot : (stk 4).blocks (Wire.taggedRoot 0 (hash3 i)) ≠ none)
     {ds : List (Wire.Item N × Nat)} (hds : ∀ j d, (j, d) ∈ ds → d = hash3 j) :
     Inv 4 true true (Family.ingest L (.mk (.signed k1 (.proposer s)) (.item i) cs) ds) := by
   classical
-  have hp := h.pre hmem
+  have hp := h.pre (o := .mk (.signed k1 (.proposer s)) (.item i) cs) _ fun x hx => Or.inl hx
   obtain ⟨as, has⟩ := h.fg
   unfold Family.ingest
   split

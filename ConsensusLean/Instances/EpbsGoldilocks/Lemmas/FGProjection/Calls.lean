@@ -53,8 +53,9 @@ theorem key'_congr (hn : 0 < p.n) {L U : Local ep p} (h : U.key = L.key) :
   unfold key'; rw [h]
 
 theorem fgState_cert (hn : 0 < p.n) {c : Prop} [Decidable c] (U : Local ep p)
-    (x : List (Nat × PaymentEvidence p.n)) (y : List (Bid p.n × Nat)) :
-    fgState hn (if c then {U with certificates := x, reservations := y} else U) = fgState hn U := by
+    (r : List (Object p.n)) (x : List (Nat × PaymentEvidence p.n)) (y : List (Bid p.n × Nat)) :
+    fgState hn (if c then {U with relay := r, certificates := x, reservations := y} else U) =
+      fgState hn U := by
   split <;> rfl
 
 open Classical in
@@ -824,29 +825,32 @@ theorem attInv_publish {L : Local ep p} (h : AttInv A hon L) (origin : Option (O
     (fun _ _ _ _ => PartsOk.mk (fun b hb => by cases hb) (h.seen_filter _))⟩
 
 theorem attInv_cert_ite {U : Local ep p} (h : AttInv A hon U) {c : Prop} [Decidable c]
+    {o : Object p.n} (ho : PartsOk A hon o)
     (x : List (Nat × PaymentEvidence p.n)) (y : List (Bid p.n × Nat)) :
-    AttInv A hon (if c then {U with certificates := x, reservations := y} else U) := by
+    AttInv A hon (if c then {U with relay := o :: U.relay, certificates := x, reservations := y}
+      else U) := by
   split
-  · exact h
+  · exact ⟨h.1, fun z hz => (List.mem_cons.mp hz).elim (fun e => e ▸ ho) (h.2.1 z),
+      h.2.2.1, h.2.2.2⟩
   · exact h
 
 theorem attInv_ingest {L : Local ep p} (h : AttInv A hon L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) (ho : PartsOk A hon o) : AttInv A hon (ingest L o ds) := by
   classical
-  let U : Local ep p := {L with
-    seen := o :: L.seen
-    relay := if o.auth = .none then L.relay else o :: L.relay}
+  let U : Local ep p := {L with seen := o :: L.seen}
   have hU : AttInv A hon U := by
-    refine ⟨fun z hz => ?_, fun z hz => ?_, h.2.2.1, h.2.2.2⟩
-    · rcases List.mem_cons.mp hz with rfl | hz
-      · exact ho
-      · exact h.1 z hz
-    · change z ∈ (if o.auth = Auth.none then L.relay else o :: L.relay) at hz
-      split at hz
-      · exact h.2.1 z hz
-      · rcases List.mem_cons.mp hz with rfl | hz
-        · exact ho
-        · exact h.2.1 z hz
+    refine ⟨fun z hz => ?_, h.2.1, h.2.2.1, h.2.2.2⟩
+    rcases List.mem_cons.mp hz with rfl | hz
+    · exact ho
+    · exact h.1 z hz
+  have hrel : ∀ (c : Prop) [Decidable c], AttInv A hon
+      {U with relay := if c then o :: L.relay else L.relay} := by
+    intro c _
+    refine ⟨hU.1, fun z hz => ?_, hU.2.2.1, hU.2.2.2⟩
+    dsimp only at hz
+    split at hz
+    · exact (List.mem_cons.mp hz).elim (fun e => e ▸ ho) (h.2.1 z)
+    · exact h.2.1 z hz
   unfold Family.ingest
   split
   · exact h
@@ -866,15 +870,15 @@ theorem attInv_ingest {L : Local ep p} (h : AttInv A hon L) (o : Object p.n)
   dsimp only
   split
   · split
-    · exact attInv_publish hU _ (fun x hx => Option.some.inj hx ▸ ho) _
+    · exact attInv_publish (hrel _) _ (fun x hx => Option.some.inj hx ▸ ho) _
     · exact hU
   · split
-    · exact attInv_transition hU _
+    · exact attInv_transition (hrel True) _
     · exact hU
   · exact hU
   · split
     · split
-      · refine attInv_cert_ite (attInv_publish ?_ _ (fun x hx => Option.some.inj hx ▸ ho) _) _ _
+      · refine attInv_cert_ite (attInv_publish ?_ _ (fun x hx => Option.some.inj hx ▸ ho) _) ho _ _
         exact hU
       · exact hU
     · exact hU
