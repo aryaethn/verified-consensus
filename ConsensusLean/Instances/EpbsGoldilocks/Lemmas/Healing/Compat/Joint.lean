@@ -16,6 +16,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 
 /-! # Fast locks are carried, jointly with the FG viability of their lines
 
@@ -107,14 +108,17 @@ theorem countedBefore_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop
       BallotAbove r l.target.root a := Iff.rfl
 
 /-- **Named input: fast locks of one slot are comparable** (stock
-Goldilocks/Lemmas/AC/Steps/Compatible/Same.lean). -/
-def SameSlotComparable (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop :=
+Goldilocks/Lemmas/AC/Steps/Compatible/Same.lean), for a slot whose relay window ends by `z`
+(`ts s + 3Δ ≤ z`): the writes read supporters admitted before `ts s + 2Δ`. -/
+def SameSlotComparable (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
   ∀ l₁ n₁ l₂ n₂, Q l₁ n₁ → Q l₂ n₂ → l₁.slot = l₂.slot →
+    4 * r.1.ΔAC * l₁.slot + 3 * r.1.ΔAC ≤ z →
     RootsComparable r l₁.target.root l₂.target.root
 
-theorem sameSlotComparable_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop} :
-    SameSlotComparable r Q ↔ ∀ l₁ n₁ l₂ n₂, Q l₁ n₁ → Q l₂ n₂ → l₁.slot = l₂.slot →
-      RootsComparable r l₁.target.root l₂.target.root := Iff.rfl
+theorem sameSlotComparable_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop}
+    {z : Time} :
+    SameSlotComparable r Q z ↔ ∀ l₁ n₁ l₂ n₂, Q l₁ n₁ → Q l₂ n₂ → l₁.slot = l₂.slot →
+      4 * r.1.ΔAC * l₁.slot + 3 * r.1.ΔAC ≤ z → RootsComparable r l₁.target.root l₂.target.root := Iff.rfl
 
 /-- **Named input: an honest FG attestation above height `H` is sourced by a fast lock** held by
 the end of its event. Its target is the entry ancestor of the `toFG` source
@@ -139,16 +143,67 @@ def RelayedHeads (r : (epbsSystem ep V).Run) (s : Nat) (y : V) (k : Nat) : Prop 
       (∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₁, u) ∈ (Reads.atCut r y k).node.ac.heads) ∧
       ∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₂, u) ∈ (Reads.atCut r y k).node.ac.heads
 
-/-- **Named input: head relay** (the head half of the relay timing, from `NetService.message`
-and the head pool's stamps). At the cut of an honest ballot's emission, its signer's node holds
-the honest ballots of the previous slot as `RelayedHeads` says, for ballots emitted by `z`, the
-end of the synchrony that `NetService` grants (stock bounds the votes by `b`, `tr.time i ≤ b`,
-Goldilocks/Lemmas/Growing/Healing/Clean/FastVotes.lean:43). The restart premise of the
-relay row (no restart of the voter after `ts` of the ballot's slot) holds at a cast, which needs
-the voter joined. -/
-def HeadRelay (r : (epbsSystem ep V).Run) (z : Time) : Prop :=
-  ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z →
-    RelayedHeads r (a.slot - 1) (r.2.key a.signer) j
+/-- At cut `k`, node `y` has resolved, before the slot-`(s+1)` freeze `ts s + 3Δ`, the target of
+every honest slot-`s` ballot above its finalized block (as `NetService.block` relays, stock
+S5Carry.lean:41-52): a received block of the target's root, and for a FULL target a
+received envelope binding such a block (the stamps `AC.State.targetStamp` reads,
+Spec/AC.lean:95-98). The resolution half of the unlock and walk counts, which read the
+resolved support of the voter's merged view (Spec/AC.lean:162-171). -/
+def RelayedResolved (r : (epbsSystem ep V).Run) (s : Nat) (y : V) (k : Nat) : Prop :=
+  ∀ c j, EmittedAt r c j → c.slot = s → ∀ Bc ∈ HonestBlocks r, Bc.root = c.target.root →
+    Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y k).node.fg.F Bc →
+    (∃ B u, (B, u) ∈ (Reads.atCut r y k).node.ac.blocks ∧ B.root = c.target.root ∧
+      u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) ∧
+    (c.target.status = .full → ∃ B e u, (B, u) ∈ (Reads.atCut r y k).node.ac.blocks ∧
+      B.root = c.target.root ∧ e.Binds B id ∧
+      ∃ u', u' < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (e, u') ∈ (Reads.atCut r y k).node.ac.envelopes)
+
+/-- **Resolution relay** (the block and envelope halves of the relay timing, from `NetService`'s
+block and message rows; `resolvedRelay_of_drained`). At the cut of an honest ballot's emission,
+under the same premises as `HeadRelay`, its signer's node has resolved the targets of the honest
+ballots of the previous slot before the freeze (`RelayedResolved`). -/
+def ResolvedRelay (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
+  ∀ a j, EmittedAt r a j → 1 ≤ a.slot → g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) →
+    r.2.cutTime (j + 1) ≤ z → RelayedResolved r (a.slot - 1) (r.2.key a.signer) j
+
+/-- At cut `k`, node `y` has sampled, before the slot-`s` HEAD deadline `ts s + Δ`, the payload of
+every block on `P`'s line whose child towards `P` binds it FULL: a held envelope binding the block
+and a local observation of it (the `ready` test of `AC.tryHead`, Spec/AC.lean:283-286). -/
+def LineSampled (r : (epbsSystem ep V).Run) (P : Beacon (Fintype.card V)) (s : Nat) (y : V)
+    (k : Nat) : Prop :=
+  let st := (Reads.atCut r y k).node.fg
+  ∀ C ∈ st.tree, ∀ D ∈ st.tree, D.parent = some C.root →
+    D.acPayload.parentPayload = some C.acPayload.bid.digest → st.Anc D P →
+    ∃ e : Envelope (Fintype.card V), (∃ u, (e, u) ∈ (Reads.atCut r y k).node.ac.envelopes) ∧
+      e.Binds C id ∧ ∃ u', u' < 4 * r.1.ΔAC * s + r.1.ΔAC ∧
+        (⟨e.slot, e.root, e.payload⟩, u') ∈ (Reads.atCut r y k).node.ac.observations
+
+/-- **Line sampling** (the sample half of the relay timing; `lockLineSampled_of_drained`). For a
+fast lock of `Q` with beacon `P`, every later honest ballot of a slot whose previous slot starts
+after `g`, emitted by `z`, is cast by a node that sampled `P`'s line before its deadline
+(`LineSampled`), so its readiness retreat (`AC.tryHead`) stays at or above `P`. `P` is held by
+an honest node by `ts l.slot + Δ` (a counted ballot's caster) and lies above the voter's
+finalized block, so it reaches the voter before its deadline (`NetService.block`); its FULL-bound
+edges were then sampled on admission (`missingDependency`). -/
+def LockLineSampled (r : (epbsSystem ep V).Run) (g z : Time) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → l.slot < a.slot → g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) →
+      r.2.cutTime (j + 1) ≤ z →
+      (∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
+        P ∈ (Reads.atCut r x i).node.fg.tree ∧
+        r.2.cutTime i ≤ 4 * r.1.ΔAC * l.slot + r.1.ΔAC) →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
+      LineSampled r P a.slot (r.2.key a.signer) j
+
+/-- **Head relay** (the head half of the relay timing). At the cut of an honest ballot's
+emission, its signer's node holds the honest ballots of the previous slot as `RelayedHeads`
+says, for ballots of a slot after `0` whose previous slot starts after `g` and that are emitted
+by `z`, the end of the synchrony `NetService` grants (stock bounds the votes by `b`,
+`tr.time i ≤ b`, Goldilocks/Lemmas/Growing/Healing/Clean/FastVotes.lean:43). Proved from
+`NetService` by `headRelay_of_drained`. -/
+def HeadRelay (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
+  ∀ a j, EmittedAt r a j → 1 ≤ a.slot → g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) →
+    r.2.cutTime (j + 1) ≤ z → RelayedHeads r (a.slot - 1) (r.2.key a.signer) j
 
 /-- **Named input: the AC carry step** (stock `first_transfer_stored` and `next_transfer_from`,
 Goldilocks/Lemmas/Growing/Healing/Clean/FastVotes.lean:96,121). A ballot emitted at event `j`, of
@@ -168,6 +223,9 @@ def LockCarryStep (r : (epbsSystem ep V).Run) (H : Nat) (Q : Lock → Nat → Pr
           W ∈ st.toFrame.viableTree st.tree) →
       (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
       RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+      RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+      (Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
+        LineSampled r P a.slot (r.2.key a.signer) j) →
       BallotAbove r l.target.root a
 
 variable {r : (epbsSystem ep V).Run}
@@ -391,7 +449,8 @@ theorem emitted_target_held (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
     (hh : q.emittedHead = some h) :
     ∃ T ∈ (Reads.atCut r v (j + 1)).node.fg.tree, T.root = h.target.root := by
   have hF := cast_frame_F_mem r hv hq hh
-  obtain ⟨A, -, -, -, -, -, -, -, -, -, -, self, e, he, hm⟩ := walkInput_of_head_cast r hv hq hh
+  obtain ⟨A, -, -, -, -, -, -, -, -, -, -, ⟨self, e, he, hm⟩, -⟩ :=
+    walkInput_of_head_cast r hv hq hh
   obtain ⟨B, hB, hBr⟩ := tryHead_target_root A q.frame q.time self hF e he h hm
   obtain ⟨u, hu⟩ := cast_frame_blocks r hv hq hh B hB
   have hc := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v (j + 1))).2.1
@@ -421,6 +480,10 @@ theorem jointLock_iff {r : (epbsSystem ep V).Run} {σ : Nat} {l : Lock} {n : Nat
         l ∈ (Family.tickPre r v j t pre).1.st.node.ac.locks ∧ l.fast = true ∧ σ ≤ l.slot :=
   Iff.rfl
 
+/-- A lock of `JointLock r σ` is of slot at least `σ`. -/
+theorem jointLock_slot_ge {σ : Nat} {l : Lock} {n : Nat} (h : JointLock r σ l n) : σ ≤ l.slot := by
+  rcases h with ⟨-, -, -, -, -, h⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, h⟩ <;> exact h
+
 /-- **Named input: the slot floor of high sources.** A fast lock of the attest-time state of a
 node honest through the horizon whose target names a held block above the reset height is of
 slot at least `σ = slot(g) + 3`. Its written target is at least as high, so the node, honest at
@@ -433,7 +496,8 @@ def HighSourceFloor (r : (epbsSystem ep V).Run) (g : Time) : Prop :=
     (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
     r.2.point.HonestAt v r.2.horizon →
     let L := (Family.tickPre r v j t pre).1.st
-    ∀ l ∈ L.node.ac.locks, l.fast = true → ∀ X ∈ L.node.fg.tree, X.root = l.target.root →
+    ∀ l ∈ L.node.ac.locks, l.fast = true → (Family.params L).slot t ≤ l.slot + 2 →
+      ∀ X ∈ L.node.fg.tree, X.root = l.target.root →
       resetHeight r g < (L.node.fg.σ X.root).h → (g / (4 * r.1.ΔAC)).toNat + 3 ≤ l.slot
 
 /-- **`CountedBefore` for the joint lock family** from the committee fault bound
@@ -441,7 +505,7 @@ def HighSourceFloor (r : (epbsSystem ep V).Run) (g : Time) : Prop :=
 theorem countedBefore_joint (hv : (epbsSystem ep V).Valid r) {σ : Nat}
     (hF : CommitteeHonestHalf r σ) : CountedBefore r (JointLock r σ) := by
   rintro l n (⟨hi, v, hvi, hl, hf, hσ⟩ | ⟨v, j, t, pre, post, rfl, he, hw, hds, hvH, hl, hf, hσ⟩)
-  · obtain ⟨a, j', hj', ha, has, hab⟩ := countedBallot_atCut hv hF hi hvi hl hf hσ
+  · obtain ⟨a, j', hj', ha, has, hab, -⟩ := countedBallot_atCut hv hF hi hvi hl hf hσ
     exact ⟨a, j', hj', ha, has, hab⟩
   · have ht : t ≤ r.2.horizon := by
       have hj : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
@@ -450,7 +514,7 @@ theorem countedBefore_joint (hv : (epbsSystem ep V).Valid r) {σ : Nat}
         ((List.getElem?_eq_getElem hj).symm.trans he)] at h
       exact h.2
     have hvt : r.2.point.HonestAt v t := fun hft => hvH (r.2.point.faultyAt_mono ht hft)
-    obtain ⟨a, j', hj', ha, has, hab⟩ := countedBallot_tickPre hv hF he hw
+    obtain ⟨a, j', hj', ha, has, hab, -⟩ := countedBallot_tickPre hv hF he hw
       (pre := pre) (post := .attest :: post) hds hvt hl hf hσ
     exact ⟨a, j', hj', ha, has, hab⟩
 
@@ -460,7 +524,7 @@ theorem attSourcedByLock_joint (hv : (epbsSystem ep V).Valid r) {g : Time}
     (hfloor : HighSourceFloor r g) :
     AttSourcedByLock r (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)) (resetHeight r g) := by
   intro j w t o hs ho hwH a hm hH
-  obtain ⟨pre, post, hds, he, hw, l, hl, hf, -, E, hE, hEr, hEh, X, hX, hXr, hEX⟩ :=
+  obtain ⟨pre, post, hds, he, hw, l, hl, hf, hls, E, hE, hEr, hEh, X, hX, hXr, hEX⟩ :=
     attest_source_lock r hs ho hm
   have hr := (AC.nodeChain_iff.mp (Family.nodeStepOn_tickPre r
     ((Family.nodeLift_true _).on fun _ => True).toStep w he hw trivial hds trivial).2.1).1
@@ -469,7 +533,7 @@ theorem attSourcedByLock_joint (hv : (epbsSystem ep V).Valid r) {g : Time}
   have hsub : (Family.tickPre r w j t pre).1.st.node.fg.tree ⊆ HeldBlocks r := fun _ h =>
     FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, j + 1, tickPre_store_sub hv he hw hds h⟩
   exact ⟨l, Or.inr ⟨w, j, t, pre, post, rfl, he, hw, hds, hwH, hl, hf,
-    hfloor w j t pre post he hw hds hwH l hl hf X hX hXr hXh⟩, E, hsub hE, hEr, X, hsub hX, hXr,
+    hfloor w j t pre post he hw hds hwH l hl hf hls X hX hXr hXh⟩, E, hsub hE, hEr, X, hsub hX, hXr,
     Goldilocks.Anc.mono hsub hEX⟩
 
 /-! ### Emission times -/
@@ -517,20 +581,58 @@ theorem emittedAt_time_lt (hv : (epbsSystem ep V).Valid r) {a b : HeadVote (Fint
 /-! ### The slot floor of high sources -/
 
 open Classical in
-/-- **Named input: an honest majority of slot `s`'s HEAD committee through the horizon.** -/
+/-- **Fewer than half of slot `s`'s HEAD committee is faulty by the horizon**, when it is
+nonempty (Healthy's committee clause at the committee's observation time,
+`seatHonestMajority_of_healthy`). -/
 def SeatHonestMajority (r : (epbsSystem ep V).Run) (s : Nat) : Prop :=
-  ((r.2.sel (.c1 s)).filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card <
-    ((r.2.sel (.c1 s)).filter fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon).card
+  (r.2.sel (.c1 s)).Nonempty →
+    2 * ((r.2.sel (.c1 s)).filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card <
+      (r.2.sel (.c1 s)).card
 
-/-- **Named input: slot `s`'s honest seats are relayed to its regular writers.** A node honest
-through the horizon holds, at the end of an event at `ts (s + 1) + 2Δ`, a slot-`s` ballot of each
-seat honest through the horizon, received before that time (the head relay after the reset). -/
-def SeatsRelayed (r : (epbsSystem ep V).Run) (s : Nat) : Prop :=
-  ∀ v j', j' < r.2.events.length → r.2.point.HonestAt v r.2.horizon →
-    r.2.cutTime (j' + 1) = 4 * r.1.ΔAC * (s + 1) + 2 * r.1.ΔAC →
-    ∀ k ∈ r.2.sel (.c1 s), r.2.point.HonestAt (r.2.key k) r.2.horizon →
-      ∃ c u, (c, u) ∈ (Reads.atCut r v (j' + 1)).node.ac.heads ∧ c.signer = k ∧ c.slot = s ∧
-        u < r.2.cutTime (j' + 1)
+open Classical in
+/-- **Healthy bounds each HEAD committee observed in its window**: the committee of slot `s` is
+observed at `ts s + Δ` (`participationRole`), and Healthy's committee clause (`βK = 1/2`) counts
+its seats faulty by the horizon. -/
+theorem seatHonestMajority_of_healthy {g : Time}
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {s : Nat} (hg : max g 0 ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
+    (hz : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon) : SeatHonestMajority r s := by
+  intro hne
+  have hK := hH.2.2.2 (4 * r.1.ΔAC * s + r.1.ΔAC) hg hz
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hm : (4 * r.1.ΔAC * s + r.1.ΔAC) % (4 * r.1.ΔAC) = r.1.ΔAC := by
+    rw [add_comm, Int.add_mul_emod_self_left]; exact Int.emod_eq_of_lt hΔ.le (by linarith)
+  have hd : ((4 * r.1.ΔAC * s + r.1.ΔAC) / (4 * r.1.ΔAC)).toNat = s := by
+    rw [add_comm, Int.add_mul_ediv_left _ _ (by linarith),
+      Int.ediv_eq_zero_of_lt hΔ.le (by linarith)]
+    simp
+  have hsel : (epbsProgress ep V).selected ((epbsSystem ep V).pt r).env ((epbsProgress ep V).ext r)
+      (4 * r.1.ΔAC * s + r.1.ΔAC) = (r.2.sel (.c1 s)).map r.2.key.toEmbedding := by
+    change (Model.sysExternal epbsSchema (epbsFamily ep) V).selected r.1 (r.2.key, r.2.sel) _ = _
+    simp only [Model.sysExternal]
+    have hp : (Model.protoOf (epbsFamily ep) r.1).participationRole
+        (4 * r.1.ΔAC * s + r.1.ΔAC) = some (Role.c1 s) := by
+      change (if (4 * r.1.ΔAC * s + r.1.ΔAC) % (4 * (Model.pubOf r.1).ΔAC) = (Model.pubOf r.1).ΔAC
+        then some (Role.c1 ((4 * r.1.ΔAC * s + r.1.ΔAC) / (4 * (Model.pubOf r.1).ΔAC)).toNat)
+        else none) = _
+      exact (ite_eq_left_iff.mpr fun h => absurd hm h).trans (by rw [hd])
+    rw [hp]
+  have hβ : (epbsContract ep).params.βK = 1 / 2 := rfl
+  rw [hsel, hβ] at hK
+  change (_ → ((r.2.point.faultyAt r.2.horizon ∩ _).card : ℚ) < _) at hK
+  have hK := hK hne.map
+  have hcard : (r.2.point.faultyAt r.2.horizon ∩ (r.2.sel (.c1 s)).map r.2.key.toEmbedding).card =
+      ((r.2.sel (.c1 s)).filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card := by
+    rw [Finset.inter_comm, ← Finset.filter_mem_eq_inter, Finset.filter_map, Finset.card_map]
+    congr 1
+    apply Finset.filter_congr
+    intro k _
+    simp [EnvPoint.HonestAt]
+  rw [hcard, Finset.card_map] at hK
+  have hK' : (2 : ℚ) * ((r.2.sel (.c1 s)).filter
+      fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < (r.2.sel (.c1 s)).card := by
+    linarith
+  exact_mod_cast hK'
 
 /-- A node's store grows along cuts within the execution. -/
 theorem store_tree_mono_le {v : V} {i m : Nat} (him : i ≤ m) (hm : m ≤ r.2.events.length)
@@ -540,131 +642,152 @@ theorem store_tree_mono_le {v : V} {i m : Nat} (him : i ≤ m) (hm : m ≤ r.2.e
   | base => exact hB
   | succ m _ ih => exact store_tree_mono_atCut r v (by omega) (ih (by omega))
 
+/-- A negative time and `0` lie in the same slot `0`. -/
+theorem toNat_max_ediv (g d : Time) (hΔ : 0 < d) : ((max g 0) / d).toNat = (g / d).toNat := by
+  rcases le_total 0 g with hg | hg
+  · rw [max_eq_left hg]
+  · rw [max_eq_right hg, Int.zero_ediv]
+    have : g / d ≤ 0 := by
+      have h := Int.ediv_le_ediv hΔ hg
+      rwa [Int.zero_ediv] at h
+    rw [Int.toNat_eq_zero.mpr this]
+    rfl
+
 /-- The reset cut is the start of the floor slot `slot(g) + 3`. -/
 theorem resetCut_eq (g : Time) :
     resetCut r g = 4 * r.1.ΔAC * ((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) := by
-  have hΔ : 0 < 4 * r.1.ΔAC := by have h := r.1.ΔAC_pos; linarith
-  have h : ((max g 0) / (4 * r.1.ΔAC)).toNat = (g / (4 * r.1.ΔAC)).toNat := by
-    rcases le_total 0 g with hg | hg
-    · rw [max_eq_left hg]
-    · rw [max_eq_right hg, Int.zero_ediv]
-      have : g / (4 * r.1.ΔAC) ≤ 0 := by
-        have h := Int.ediv_le_ediv hΔ hg
-        rwa [Int.zero_ediv] at h
-      rw [Int.toNat_eq_zero.mpr this]
-      rfl
   unfold resetCut
-  rw [h]
+  rw [toNat_max_ediv _ _ (by have h := r.1.ΔAC_pos; linarith)]
 
-/-- **The slot floor of high sources.** The written target of an attest-time fast lock is at
-least as high as a block named by its target, so above the reset height, and the writer, honest
-at the reset cut, held it only after `resetCut g = ts σ` (`resetCut_lt_of_high`; the write record
-is `writeRecord_tickPre`). An optimistic write after `ts σ` is of slot at least `σ`, a regular
-one of batch at least `σ − 1`. A regular
-write of batch `σ − 1` counts more than half of its participants as supporters extending the
-target; the participants include every honest seat (`SeatsRelayed`), and the honest seats are a
-majority (`SeatHonestMajority`), so an honest seat supports it. Its ballot, emitted by
-`ts (σ − 1) + Δ`, names a block above the reset height that the seat held then
+/-- In a drained run the reset cut is before the horizon: some event after it is no later than
+`z ≤ horizon`. -/
+theorem resetCut_le_horizon {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z) :
+    resetCut r g ≤ r.2.horizon := by
+  obtain ⟨-, -, -, ⟨-, -, -, ⟨k, -, hk, hkz⟩, -⟩, -, hz⟩ := hD
+  exact (hk.trans_le hkz).le.trans hz
+
+/-- `g` is before the start of slot `slot(g) + 1`. -/
+theorem g_lt_slot_start (g d : Time) (h4 : 0 < d) : g < d * ((g / d).toNat + 1 : Nat) := by
+  have hlt := Int.lt_ediv_add_one_mul_self (max g 0) h4
+  have hm0 : 0 ≤ max g 0 / d := Int.ediv_nonneg (le_max_right _ _) h4.le
+  have hq : ((max g 0 / d).toNat : Int) = max g 0 / d := Int.toNat_of_nonneg hm0
+  have hgq := toNat_max_ediv g _ h4
+  have hgm := le_max_left g 0
+  push_cast
+  rw [← hgq, hq]
+  nlinarith
+
+/-- `g` is before the start of the floor slot `slot(g) + 3`, in time units. -/
+theorem g_le_floor (g d : Time) (hd : 0 < d) : g ≤ d * ((g / d).toNat + 3 : Nat) := by
+  have h := g_lt_slot_start g d hd
+  push_cast at h ⊢
+  linarith
+
+/-- **The committee bound reaches the two slots before the floor.** The committees of slots
+`slot(g) + 1` and `slot(g) + 2` are observed at `ts s + Δ`, after `g` and before the reset cut,
+so Healthy's committee clause bounds them (`seatHonestMajority_of_healthy`); each is of size
+`min n headSeats` (`SelValid`). -/
+theorem committeeHonestHalf_low (hv : (epbsSystem ep V).Valid r) [Nonempty V] {g aR : Time}
+    {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3)) :
+    CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 1) := by
+  rw [committeeHonestHalf_iff] at hF ⊢
+  intro s hs hsh
+  by_cases h3 : (g / (4 * r.1.ΔAC)).toNat + 3 ≤ s
+  · exact hF s h3 hsh
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hcard : (r.2.sel (.c1 s)).card = min (Fintype.card V) ep.headSeats := by
+    have h := (show r.2.ExecutionValid from hv).selValid (.c1 s)
+    change (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) at h
+    rw [h, min_comm]
+  have hne : (r.2.sel (.c1 s)).Nonempty := Finset.card_pos.mp (by
+    rw [hcard]; exact lt_min Fintype.card_pos ep.headSeats_pos)
+  have hgs := g_lt_slot_start g _ (show 0 < 4 * r.1.ΔAC by linarith)
+  have hRC := resetCut_le_horizon hD
+  rw [resetCut_eq] at hRC
+  have hs1 : (((g / (4 * r.1.ΔAC)).toNat + 1 : Nat) : Int) ≤ (s : Int) := by exact_mod_cast hs
+  have hs2 : (s : Int) + 1 ≤ (((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Int) := by
+    exact_mod_cast (by omega)
+  have hM := seatHonestMajority_of_healthy hD.2.2.1 (s := s)
+    (max_le (by nlinarith) (by positivity)) (by nlinarith) hne
+  rw [hcard] at hM
+  exact hM
+
+/-- **The slot floor of high sources.** The attestation is signed after the reset cut
+`ts σ`: its source lock's block is above the reset height, and the signer, honest at the reset
+cut, held it only after it (`resetCut_lt_of_high`). So the source lock, of slot at least
+`slot(t) − 2`, is of slot at least `σ − 2`. Below `σ`, it has an honest counted ballot
+(`countedBallot_tickPre`, with the committee bound down to `σ − 2`) whose target is above the
+lock's block, so above the reset height; that ballot was cast by `ts (σ − 1) + Δ`, before the
+reset cut, by a seat honest through the horizon that held its target then
 (`emitted_target_held`), against `height_le_resetHeight`. -/
 theorem highSourceFloor_of (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {g : Time} (hRC : resetCut r g ≤ r.2.horizon)
-    (hM : SeatHonestMajority r ((g / (4 * r.1.ΔAC)).toNat + 2))
-    (hRel : SeatsRelayed r ((g / (4 * r.1.ΔAC)).toNat + 2)) : HighSourceFloor r g := by
-  classical
-  intro v j t pre post he hw hds hvH L l hl hf X hX hXr hH
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3)) : HighSourceFloor r g := by
+  intro v j t pre post he hw hds hvH L l hl hf hls X hX hXr hH
+  have : Nonempty V := ⟨v⟩
+  have hF1 := committeeHonestHalf_low hv hD hF
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hcoh := heldBlocks_coherent hv hnc
   have hj : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hin := (show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hj)
+  rw [show r.2.events[j] = .tick v t from Option.some.inj
+    ((List.getElem?_eq_getElem hj).symm.trans he)] at hin
+  have htj : r.2.cutTime (j + 1) = t := by
+    simp only [Model.Run.cutTime, he]; rfl
+  have hvt : r.2.point.HonestAt v t := fun hft => hvH (r.2.point.faultyAt_mono hin.2 hft)
+  have hRC := resetCut_le_horizon hD
   have honestRC {w : V} (hw : r.2.point.HonestAt w r.2.horizon) :
       r.2.point.HonestAt w (resetCut r g) := fun hft => hw (r.2.point.faultyAt_mono hRC hft)
   have hreach (w : V) (m : Nat) := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w m)).1
   have hheld (w : V) (m : Nat) : (Reads.atCut r w m).node.fg.tree ⊆ HeldBlocks r :=
     fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, m, h⟩
-  obtain ⟨j', hj'j, W, hW, ⟨X', hX', hX'r, hX'W⟩, hkind⟩ :=
-    writeRecord_iff.mp (writeRecord_tickPre hv he hw hds l hl hf)
   have hsub := tickPre_store_sub hv he hw hds
-  obtain rfl : X = X' := hcoh.1 (hheld v (j + 1) (hsub hX)) (hheld v (j + 1) hX')
-    (hXr.trans hX'r.symm)
   have hrPre := (AC.nodeChain_iff.mp (Family.nodeStepOn_tickPre r
     ((Family.nodeLift_true _).on fun _ => True).toStep v he hw trivial hds trivial).2.1).1
-  have hWj : W ∈ (Reads.atCut r v (j + 1)).node.fg.tree :=
-    store_tree_mono_le (by omega) (by omega) hW
-  -- the written target is above the reset height
-  have hHW : resetHeight r g < ((Reads.atCut r v (j' + 1)).node.fg.σ W.root).h := by
-    rw [ProtocolBlocks.σ_eq_of_mem (hreach v (j' + 1)) (hreach v (j + 1)) hcoh.1
-      (hheld v (j' + 1)) (hheld v (j + 1)) hW hWj]
-    refine lt_of_lt_of_le ?_ (Goldilocks.Healing.h_le_of_store_anc (hreach v (j + 1)) hX'W)
+  have hXj := hsub hX
+  have hHj : resetHeight r g < ((Reads.atCut r v (j + 1)).node.fg.σ X.root).h := by
     rw [← ProtocolBlocks.σ_eq_of_mem hrPre (hreach v (j + 1)) hcoh.1
-      (fun _ h => hheld v (j + 1) (hsub h)) (hheld v (j + 1)) hX (hsub hX)]
+      (fun _ h => hheld v (j + 1) (hsub h)) (hheld v (j + 1)) hX hXj]
     exact hH
-  have hτ := resetCut_lt_of_high hv hnc (honestRC hvH) (by omega) hW hHW
-  rw [resetCut_eq] at hτ
-  rcases hkind with ⟨-, hopt⟩ | ⟨hreg, P, M, hMP, hPK, hPM, hPc, hMs⟩
-  · -- optimistic: written before `ts l.slot + 2Δ`, after `ts σ`
-    by_contra hlt
-    have h1 : ((l.slot : Nat) : Int) + 1 ≤ (((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Int) := by
+  -- the attestation is signed after the reset cut, so its source lock is of slot at least `σ − 2`
+  have hτ := resetCut_lt_of_high hv hnc (honestRC hvH) (by omega) hXj hHj
+  rw [htj, resetCut_eq] at hτ
+  have hσt : (g / (4 * r.1.ΔAC)).toNat + 3 ≤ (Family.params L).slot t := by
+    have h := (ProtocolBlocks.ts_le_iff_le_slot (Family.params L) hin.1
+      (((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Int)).mp (by
+        change 4 * r.1.ΔAC * (((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Int) ≤ t
+        exact hτ.le)
+    exact_mod_cast h
+  by_contra hlt
+  -- an honest counted ballot of the lock's slot, cast before the reset cut
+  obtain ⟨a, j', hj', ha, has, hab, haH⟩ := countedBallot_tickPre hv hF1 he hw
+    (pre := pre) (post := .attest :: post) hds hvt hl hf (by omega)
+  obtain ⟨q, hq, hqe, -⟩ := emittedAt_iff.mp ha
+  obtain ⟨T', hT', hT'r⟩ := emitted_target_held hv hq hqe
+  have htime : r.2.cutTime (j' + 1) ≤ resetCut r g := by
+    have h1 := (emittedAt_time hv ha).2
+    rw [has] at h1
+    have h2 : ((l.slot : Nat) : Int) + 1 ≤ (((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Int) := by
       exact_mod_cast (by omega)
-    have h2 := mul_le_mul_of_nonneg_left h1 (show (0 : Int) ≤ 4 * r.1.ΔAC by linarith)
+    have h3 := mul_le_mul_of_nonneg_left h2 (show (0 : Int) ≤ 4 * r.1.ΔAC by linarith)
+    rw [resetCut_eq]
     linarith
-  · -- regular: batch at least `σ − 1`, and batch `σ − 1` has an honest supporter
-    by_contra hlt
-    have hs : l.slot + 1 = (g / (4 * r.1.ΔAC)).toNat + 3 := by
-      by_contra hne
-      have h1 : ((l.slot : Nat) : Int) + 2 ≤ (((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Int) := by
-        exact_mod_cast (by omega)
-      have h2 := mul_le_mul_of_nonneg_left h1 (show (0 : Int) ≤ 4 * r.1.ΔAC by linarith)
-      rw [hreg] at hτ
-      push_cast at hτ h2
-      linarith
-    have hls : l.slot = (g / (4 * r.1.ΔAC)).toNat + 2 := by omega
-    -- every honest seat participates
-    let Hn := (r.2.sel (.c1 l.slot)).filter fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon
-    let Fs := (r.2.sel (.c1 l.slot)).filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon
-    have hHP : Hn ⊆ P := by
-      intro k hk
-      obtain ⟨hkK, hkH⟩ := Finset.mem_filter.mp hk
-      obtain ⟨c, u, hcu, rfl, hcs, hu⟩ :=
-        hRel v j' (by omega) hvH (by rw [hreg, hls]) k (hls ▸ hkK) hkH
-      exact hPc c u hcu (hcs.trans hls.symm) hu
-    -- so some supporter is honest
-    obtain ⟨k, hkM, hkH⟩ : ∃ k ∈ M, r.2.point.HonestAt (r.2.key k) r.2.horizon := by
-      by_contra hno
-      push Not at hno
-      have hMF : M ⊆ Fs := fun k hk => Finset.mem_filter.mpr ⟨hPK (hMP hk), hno k hk⟩
-      have hdisj : Disjoint Hn M := Finset.disjoint_left.mpr fun k hkH hkM =>
-        (Finset.mem_filter.mp (hMF hkM)).2 (Finset.mem_filter.mp hkH).2
-      have hcard := Finset.card_le_card (Finset.union_subset hHP hMP)
-      rw [Finset.card_union_of_disjoint hdisj] at hcard
-      have hMFc := Finset.card_le_card hMF
-      have hmaj : Fs.card < Hn.card := by
-        have h := hM
-        rw [← hls] at h
-        exact h
-      omega
-    obtain ⟨c, u, hcu, rfl, hcs, T, hT, hTr, hWT⟩ := hMs k hkM
-    -- the supporter's ballot is an honest emission, whose target it held by `ts (σ − 1) + Δ`
-    have hj'h : r.2.cutTime (j' + 1) ≤ r.2.horizon := by
-      have hj'l : j' < r.2.events.length := by omega
-      have h := (show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hj'l)
-      simp only [Model.Run.cutTime, List.getElem?_eq_getElem hj'l]
-      exact h.2
-    obtain ⟨jc, hjc⟩ := honestBallot_iff_emittedAt.mp (pool_ballot_honest hv (by omega) hcu
-      fun hft => hkH (r.2.point.faultyAt_mono hj'h hft))
-    obtain ⟨q, hq, hqe, -⟩ := emittedAt_iff.mp hjc
-    obtain ⟨T', hT', hT'r⟩ := emitted_target_held hv hq hqe
-    have hjcl : jc < r.2.events.length := emittedAt_lt_length hv hjc
-    have htime : r.2.cutTime (jc + 1) ≤ resetCut r g := by
-      have h1 := (emittedAt_time hv hjc).2
-      rw [resetCut_eq, ← hs]
-      rw [hcs] at h1
-      push_cast
-      linarith
-    have hlow := height_le_resetHeight hv hnc (honestRC hkH) (by omega) htime hT'
-    obtain rfl : T' = T := hcoh.1 (hheld _ _ hT') (hheld v (j' + 1) hT) (hT'r.trans hTr.symm)
-    rw [ProtocolBlocks.σ_eq_of_mem (hreach _ (jc + 1)) (hreach v (j' + 1)) hcoh.1
-      (hheld _ _) (hheld v (j' + 1)) hT' hT] at hlow
-    have hWT' := Goldilocks.Healing.h_le_of_store_anc (hreach v (j' + 1)) hWT
-    omega
+  have hlow := height_le_resetHeight hv hnc (honestRC haH) (by omega) htime hT'
+  -- the ballot's target is above the lock's block, in the signer's store
+  obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp hab
+  have hsubH := honestBlocks_subset_held (r := r)
+  obtain rfl : R = X := hcoh.1 (hsubH hR) (hheld v (j + 1) hXj) (hRr.trans hXr.symm)
+  obtain rfl : T = T' := hcoh.1 (hsubH hT) (hheld _ _ hT') (hTr.trans hT'r.symm)
+  have hanc := store_anc_of_held_anc hcoh (hRT.mono hsubH) hT'
+  have hRs : R ∈ (Reads.atCut r (r.2.key a.signer) (j' + 1)).node.fg.tree := by
+    by_cases hRT' : R = T
+    · exact hRT' ▸ hT'
+    · exact (Goldilocks.Anc.mem hanc hRT').1
+  have hle := Goldilocks.Healing.h_le_of_store_anc (hreach _ (j' + 1)) hanc
+  rw [ProtocolBlocks.σ_eq_of_mem (hreach _ (j' + 1)) (hreach v (j + 1)) hcoh.1
+    (hheld _ _) (hheld v (j + 1)) hRs hXj] at hle
+  omega
 
 /-! ### Honest attestation targets from lock comparability -/
 
@@ -686,6 +809,36 @@ theorem honestTargetsOnLineBefore_of_lines (hcoh : Goldilocks.Coherent (HeldBloc
   · exact Or.inl (store_anc_of_held_anc hcoh h hY)
   · exact Or.inr (store_anc_of_held_anc hcoh h hX)
 
+/-- **Head relay holds in a drained run** (`heads_relayed_at_cast`, from `NetService`). -/
+theorem headRelay_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time} {u : Nat}
+    {z : Time} (hD : DrainedAt ep r g aR u z) : HeadRelay r g z := by
+  intro a j ha h1 hg hz c jc hc hcs
+  obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
+  obtain ⟨qc, hqc, hqcc, hqch⟩ := emittedAt_iff.mp hc
+  exact heads_relayed_at_cast hv hD.2.2.2.1.1 hq hqa hqh h1 hg hz _ c jc qc hqc hqcc hqch hcs
+
+/-- **Line sampling holds in a drained run** (`line_sampled_of_relay`, from `NetService`). -/
+theorem lockLineSampled_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time} {u : Nat}
+    {z : Time} (hD : DrainedAt ep r g aR u z) (Q : Lock → Nat → Prop) :
+    LockLineSampled r g z Q := by
+  intro l n _ P _ _ a j ha hl hg hz hx hanc
+  obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
+  exact line_sampled_of_relay hv hD.2.2.2.1.1 hq hqa hqh hg hz hl hx hanc
+
+/-- **Resolution relay holds in a drained run** (`resolved_relayed`, from `NetService`): the
+relayed ballot's target block is the one its caster held at its cast (`emitted_target_held`). -/
+theorem resolvedRelay_of_drained (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) : ResolvedRelay r g z := by
+  intro a j ha h1 hg hz c jc hc hcs Bc hBcH hBr hanc
+  obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
+  obtain ⟨qc, hqc, hqcc, hqch⟩ := emittedAt_iff.mp hc
+  obtain ⟨T', hT', hT'r⟩ := emitted_target_held hv hqc hqcc
+  have hcoh := heldBlocks_coherent hv hnc
+  obtain rfl : Bc = T' := hcoh.1 (honestBlocks_subset_held hBcH)
+    (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, _, hT'⟩) (hBr.trans hT'r.symm)
+  exact resolved_relayed hv hD.2.2.2.1.1 hq hqa hqh h1 hg hz hqc hqcc hqch hcs hT' hBr hanc
+
 /-! ### The joint induction -/
 
 /-- **Honest fast locks are carried by every later honest ballot**, jointly with the FG
@@ -693,11 +846,15 @@ viability of their lines, from the named inputs. -/
 theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
-    (hS : SameSlotComparable r Q) (hA : AttSourcedByLock r Q (resetHeight r g))
-    (hR : HeadRelay r z) (hK : LockCarryStep r (resetHeight r g) Q) :
+    (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
+    (hS : SameSlotComparable r Q z) (hA : AttSourcedByLock r Q (resetHeight r g))
+    (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q)
+    (hK : LockCarryStep r (resetHeight r g) Q) :
     ∀ l n, Q l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
       BallotAbove r l.target.root b := by
   have hcoh := heldBlocks_coherent hv hnc
+  have hR := headRelay_of_drained hv hD
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   suffices h : ∀ s, ∀ L i, Q L i → L.slot = s → ∀ j b, EmittedAt r b j →
       r.2.cutTime (j + 1) ≤ z → s < b.slot → BallotAbove r L.target.root b from
     fun l i hl b j hb hz hlt => h _ l i hl rfl j b hb hz hlt
@@ -712,11 +869,39 @@ theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
   -- an earlier emission is no later than `z`
   have hbefore {j' : Nat} (hj' : j' < j) : r.2.cutTime (j' + 1) ≤ z :=
     (cutTime_le hv (by omega) hjl).trans hbz
+  have hbg : g ≤ 4 * r.1.ΔAC * (b.slot - 1 : Nat) := (hQg L i hL).trans (by
+    have h : ((L.slot : Nat) : Int) ≤ ((b.slot - 1 : Nat) : Int) := by exact_mod_cast (by omega)
+    exact mul_le_mul_of_nonneg_left h (by linarith))
   obtain ⟨c, jc, -, hc, hcs, hcL⟩ := hC L i hL
   obtain ⟨P, hP, hPr⟩ := exists_of_ballotAbove hcL
+  -- `P` is held by the counted ballot's caster at its cast, by `ts L.slot + Δ`
+  have hPheld : ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
+      P ∈ (Reads.atCut r x i).node.fg.tree ∧
+      r.2.cutTime i ≤ 4 * r.1.ΔAC * L.slot + r.1.ΔAC := by
+    obtain ⟨q, hq, hqe, hqh⟩ := emittedAt_iff.mp hc
+    obtain ⟨T', hT', hT'r⟩ := emitted_target_held hv hq hqe
+    obtain ⟨e, hev, het⟩ := cast_event r hv hq hqe
+    have hcut : r.2.cutTime (jc + 1) = q.time := by
+      simp only [Model.Run.cutTime, hev]; exact het
+    obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp hcL
+    have hsubH := honestBlocks_subset_held (r := r)
+    have hheld' : (Reads.atCut r (r.2.key c.signer) (jc + 1)).node.fg.tree ⊆ HeldBlocks r :=
+      fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, _, h⟩
+    obtain rfl : T = T' := hcoh.1 (hsubH hT) (hheld' hT') (hTr.trans hT'r.symm)
+    obtain rfl : R = P := hcoh.1 (hsubH hR) (hsubH hP) (hRr.trans hPr.symm)
+    have hanc := store_anc_of_held_anc hcoh (hRT.mono hsubH) hT'
+    refine ⟨r.2.key c.signer, jc + 1, emittedAt_lt_length hv hc, hcut ▸ hqh, ?_, ?_⟩
+    · by_cases hRT' : R = T
+      · exact hRT' ▸ hT'
+      · exact (Goldilocks.Anc.mem hanc hRT').1
+    · have := (emittedAt_time hv hc).2
+      rw [hcs] at this
+      exact this
   refine hK L i hL P hP hPr b j hb (hLs ▸ hsb)
     (fg_line_viable_step hv hD hP j hjl.le ?_)
-    (fun b' j' hj' hb' hs' => ihj j' hj' b' hb' (hbefore hj') (hLs ▸ hs')) (hR b j hb hbz)
+    (fun b' j' hj' hb' hs' => ihj j' hj' b' hb' (hbefore hj') (hLs ▸ hs'))
+    (hR b j hb (by omega) hbg hbz) (hRR b j hb (by omega) hbg hbz)
+    (hLS L i hL P hP hPr b j hb (hLs ▸ hsb) hbg hbz hPheld)
   refine honestTargetsOnLineBefore_of_lines hcoh hA fun l' j' hj' hl' => hPr ▸ ?_
   rcases lt_trichotomy l'.slot s with hlt | heq | hgt
   · -- `l'` is older: `L`'s counted ballot, of a slot before `b`'s, is above it
@@ -724,7 +909,12 @@ theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
       (emittedAt_time_lt hv hc hb (by omega)).le.trans hbz
     exact rootsComparable_of_common_ballot hcoh
       (ihs l'.slot hlt l' j' hl' rfl jc c hc hcz (by omega)) hcL
-  · exact hS l' j' L i hl' hL (heq.trans hLs.symm)
+  · -- the common slot's relay ends by `ts s + 3Δ < ts b.slot ≤ z`
+    refine hS l' j' L i hl' hL (heq.trans hLs.symm) ?_
+    have h1 := (emittedAt_time hv hb).1
+    have h2 : ((l'.slot : Nat) : Int) + 1 ≤ (b.slot : Int) := by exact_mod_cast (by omega)
+    have h3 := mul_le_mul_of_nonneg_left h2 (show (0 : Int) ≤ 4 * r.1.ΔAC by linarith)
+    linarith
   · -- `l'` is newer: its counted ballot, emitted before `j`, is above `L`
     obtain ⟨c', jc', hjc', hc', hcs', hc'l⟩ := hC l' j' hl'
     exact rootsComparable_of_common_ballot hcoh hc'l
@@ -736,11 +926,14 @@ theorem fastCarried_of_joint (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} {σ : Nat}
     (hQ : ∀ l i, HonestFastLock r σ l i → Q l i) (hC : CountedBefore r Q)
-    (hS : SameSlotComparable r Q) (hA : AttSourcedByLock r Q (resetHeight r g))
-    (hR : HeadRelay r z) (hK : LockCarryStep r (resetHeight r g) Q) : FastCarried r σ z := by
+    (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
+    (hS : SameSlotComparable r Q z) (hA : AttSourcedByLock r Q (resetHeight r g))
+    (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q)
+    (hK : LockCarryStep r (resetHeight r g) Q) : FastCarried r σ z := by
   rw [fastCarried_iff]
   intro v i hi hvi l hl hf hs b j hb hbz hlt
-  exact ballotAbove_of_joint hv hnc hD hC hS hA hR hK l i (hQ l i ⟨hi, v, hvi, hl, hf, hs⟩) b j hb
+  exact ballotAbove_of_joint hv hnc hD hC hQg hS hA hRR hLS hK l i
+    (hQ l i ⟨hi, v, hvi, hl, hf, hs⟩) b j hb
     hbz hlt
 
 /-- **Post-reset fast locks lie on `P`'s line**, with `FastCarried` from the joint induction over
@@ -750,16 +943,18 @@ theorem postResetFastOnCarrier_of_joint (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
-    (hS : SameSlotComparable r (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
-    (hRC : resetCut r g ≤ r.2.horizon)
-    (hM : SeatHonestMajority r ((g / (4 * r.1.ΔAC)).toNat + 2))
-    (hRel : SeatsRelayed r ((g / (4 * r.1.ΔAC)).toNat + 2)) (hR : HeadRelay r z)
+    (hS : SameSlotComparable r (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)) z)
     (hK : LockCarryStep r (resetHeight r g) (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
     (hVoted : CarriedBallot r P z) (hLine : BallotsOnLine r P) :
     PostResetFastOnCarrier r g P :=
   postResetFastOnCarrier_of hv hnc hP hF
-    (fastCarried_of_joint hv hnc hD (fun _ _ h => Or.inl h) (countedBefore_joint hv hF) hS
-      (attSourcedByLock_joint hv (highSourceFloor_of hv hnc hRC hM hRel)) hR hK) hVoted hLine
+    (fastCarried_of_joint hv hnc hD (fun _ _ h => Or.inl h) (countedBefore_joint hv hF)
+      (fun l n hl => (g_le_floor g _ (by have := r.1.ΔAC_pos; linarith)).trans
+        (mul_le_mul_of_nonneg_left (by exact_mod_cast jointLock_slot_ge hl)
+          (by have := r.1.ΔAC_pos; linarith))) hS
+      (attSourcedByLock_joint hv (highSourceFloor_of hv hnc hD hF))
+      (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD _) hK)
+    hVoted hLine
 
 end Consensus.EpbsGoldilocks
 

@@ -551,24 +551,18 @@ private theorem counted_honest {r : (epbsSystem ep V).Run} {σ : Nat}
     (hF : CommitteeHonestHalf r σ) {l : Lock} (hσ : σ ≤ l.slot) {τ : Time}
     (hτs : 4 * r.1.ΔAC * l.slot ≤ τ) (hτH : τ ≤ r.2.horizon) {S : Finset (Fin (Fintype.card V))}
     (hSK : S ⊆ r.2.sel (.c1 l.slot)) (hc : min (Fintype.card V) ep.headSeats ≤ 2 * S.card) :
-    ∃ k ∈ S, r.2.point.HonestAt (r.2.key k) τ := by
+    ∃ k ∈ S, r.2.point.HonestAt (r.2.key k) r.2.horizon ∧ r.2.point.HonestAt (r.2.key k) τ := by
   classical
-  have hsub : (r.2.sel (.c1 l.slot)).filter (fun k => ¬ r.2.point.HonestAt (r.2.key k) τ) ⊆
-      (r.2.sel (.c1 l.slot)).filter
-        (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon) := by
-    intro k hk
-    obtain ⟨hk, hkτ⟩ := Finset.mem_filter.mp hk
-    exact Finset.mem_filter.mpr ⟨hk, fun hh => hkτ fun hf => hh (r.2.faultyAt_mono hτH hf)⟩
   have hF' : 2 * (r.2.sel (.c1 l.slot) ∩ (r.2.sel (.c1 l.slot)).filter
-      (fun k => ¬ r.2.point.HonestAt (r.2.key k) τ)).card <
+      (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)).card <
       min (Fintype.card V) ep.headSeats := by
     rw [Finset.inter_eq_right.mpr (Finset.filter_subset _ _)]
-    exact lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Finset.card_le_card hsub))
-      (hF l.slot hσ (hτs.trans hτH))
+    exact hF l.slot hσ (hτs.trans hτH)
   obtain ⟨k₀, hk₀, hk₀F⟩ := Compat.half_quorum_honest hSK hc hF'
-  refine ⟨k₀, hk₀, ?_⟩
-  by_contra h
-  exact hk₀F (Finset.mem_filter.mpr ⟨hSK hk₀, h⟩)
+  have hH : r.2.point.HonestAt (r.2.key k₀) r.2.horizon := by
+    by_contra h
+    exact hk₀F (Finset.mem_filter.mpr ⟨hSK hk₀, h⟩)
+  exact ⟨k₀, hk₀, hH, fun hf => hH (r.2.faultyAt_mono hτH hf)⟩
 
 /-- **Every honest fast lock is counted.** The optimistic step counts three quarters and the
 regular fast test half of the committee; `live` and `unlock` only move a target to a frame
@@ -591,12 +585,12 @@ theorem countedBallot_atCut {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).
     (hvi : r.2.point.HonestAt v (r.2.cutTime i)) {l : Lock}
     (hl : l ∈ (Reads.atCut r v i).node.ac.locks) (hfast : l.fast = true) (hσ : σ ≤ l.slot) :
     ∃ a : HeadVote (Fintype.card V), ∃ j', j' < i ∧ EmittedAt r a j' ∧ a.slot = l.slot ∧
-      BallotAbove r l.target.root a := by
+      BallotAbove r l.target.root a ∧ r.2.point.HonestAt (r.2.key a.signer) r.2.horizon := by
   obtain ⟨τ, hτs, hτH, S, hSK, hc, hS⟩ := fastLockCounted_of_countedIn
     (store_subset_honestBlocks hv hi hvi) (countedIn_atCut hv v i hi l hl hfast)
-  obtain ⟨k, hk, hkh⟩ := counted_honest hF hσ hτs hτH hSK hc
-  obtain ⟨a, j', hj', -, hasl, ha, hab⟩ := hS k hk hkh
-  exact ⟨a, j', hj', ha, hasl, hab⟩
+  obtain ⟨k, hk, hkH, hkh⟩ := counted_honest hF hσ hτs hτH hSK hc
+  obtain ⟨a, j', hj', rfl, hasl, ha, hab⟩ := hS k hk hkh
+  exact ⟨a, j', hj', ha, hasl, hab, hkH⟩
 
 /-- **The same at the duty prefix of a tick** (the state an attestation reads,
 `released_fg_attest`): an honest fast lock there has an honest counted ballot emitted at the
@@ -609,15 +603,15 @@ theorem countedBallot_tickPre {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V
     (hl : l ∈ (Family.tickPre r v j t pre).1.st.node.ac.locks) (hfast : l.fast = true)
     (hσ : σ ≤ l.slot) :
     ∃ a : HeadVote (Fintype.card V), ∃ j', j' < j + 1 ∧ EmittedAt r a j' ∧ a.slot = l.slot ∧
-      BallotAbove r l.target.root a := by
+      BallotAbove r l.target.root a ∧ r.2.point.HonestAt (r.2.key a.signer) r.2.horizon := by
   obtain ⟨hj, hte, -⟩ := tickPre_facts hv he hw hds
   have hsub := (tickPre_store_sub hv he hw hds).trans
     (store_subset_honestBlocks hv hj (hte ▸ hvt))
   obtain ⟨τ, hτs, hτH, S, hSK, hc, hS⟩ :=
     fastLockCounted_of_countedIn hsub (countedIn_tickPre hv he hw hds l hl hfast)
-  obtain ⟨k, hk, hkh⟩ := counted_honest hF hσ hτs hτH hSK hc
-  obtain ⟨a, j', hj', -, hasl, ha, hab⟩ := hS k hk hkh
-  exact ⟨a, j', hj', ha, hasl, hab⟩
+  obtain ⟨k, hk, hkH, hkh⟩ := counted_honest hF hσ hτs hτH hSK hc
+  obtain ⟨a, j', hj', rfl, hasl, ha, hab⟩ := hS k hk hkh
+  exact ⟨a, j', hj', ha, hasl, hab, hkH⟩
 
 /-! ### Write record -/
 
@@ -755,7 +749,7 @@ theorem postResetFastOnCarrier_of {r : (epbsSystem ep V).Run} (hv : (epbsSystem 
     · exact Or.inr (store_anc_of_honest_anc hcoh hsub h hX)
   by_cases hs : Y.slot ≤ l.slot
   · obtain ⟨τ, hτs, hτH, S, hSK, hc, hS⟩ := fastLockCounted_of_run hv hi hvi hl hfast
-    obtain ⟨k₀, hk₀, hkh⟩ := counted_honest hF hσ hτs hτH hSK hc
+    obtain ⟨k₀, hk₀, -, hkh⟩ := counted_honest hF hσ hτs hτH hSK hc
     obtain ⟨a, -, has, ha, R, hR, hRr, T, hT, hTr, hRT⟩ := hS k₀ hk₀ hkh
     obtain rfl : R = X := hU hR (hsub hX) (hRr.trans hXr.symm)
     exact comparable_of_anc_comparable hU hRT (hLine a ha (has ▸ hs) T hT hTr)
