@@ -140,7 +140,10 @@ theorem retry_stuck (L : Loc) (h : ∀ e ∈ L.pending, Family.missingDependency
 theorem ingest_seen {L : Loc} {o : Wire.Object pub2.n} (h : o ∈ L.seen)
     (ds : List (Wire.Item pub2.n × Nat)) : Family.ingest L o ds = L := by
   classical
+  by_cases hw : Wire.Forwarding o
+  · exact Family.ingest_of_forwarding L ds hw
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hw)]
   rw [ite_eq_left_of_eq_true _ _ (eq_true h)]
 
 open Classical in
@@ -150,7 +153,11 @@ theorem ingest_missing {L : Loc} {o : Wire.Object pub2.n} (hn : o ∉ L.seen)
     Family.ingest L o ds = {L with pending :=
       if (o, ds) ∈ L.pending then L.pending else L.pending ++ [(o, ds)]} := by
   classical
+  have hw : ¬ Wire.Forwarding o := by
+    obtain ⟨i, hi, -⟩ := hm
+    rintro ⟨_, h | ⟨_, h⟩⟩ <;> rw [hi] at h <;> cases h
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hw)]
   rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hf),
     ite_eq_left_of_eq_true _ _ (eq_true hm)]
 
@@ -160,6 +167,8 @@ theorem ingest_forwarded {L : Loc} {o : Wire.Object pub2.n} (hn : o ∉ L.seen)
       fgOf (Family.ingest L o ds) = fgOf L := by
   classical
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _
+    (eq_false (by rintro ⟨_, h | ⟨_, h⟩⟩ <;> rw [ho] at h <;> cases h))]
   rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _
     (eq_false (Family.not_futureSlot_of_msg _ (by simp [ho]) (by simp [ho]) (by simp [ho]))),
     ite_eq_right_of_eq_false _ _ (eq_false (by rintro ⟨i, hi, -⟩; rw [ho] at hi; cases hi))]
@@ -183,11 +192,14 @@ theorem ingest_frame (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pu
   · rw [ingest_seen hs]; exact ⟨rfl, rfl, rfl, Or.inl rfl, fun _ _ => rfl⟩
   by_cases hf : Family.futureSlot L o
   · rw [Family.ingest_of_futureSlot L ds hf]; exact ⟨rfl, rfl, rfl, Or.inl rfl, fun _ _ => rfl⟩
+  by_cases hw : Wire.Forwarding o
+  · rw [Family.ingest_of_forwarding L ds hw]; exact ⟨rfl, rfl, rfl, Or.inl rfl, fun _ _ => rfl⟩
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hw)]
   rw [ite_eq_right_of_eq_false _ _ (eq_false hs), ite_eq_right_of_eq_false _ _ (eq_false hf),
     ite_eq_right_of_eq_false _ _ (eq_false hm)]
   dsimp only
-  rcases hmsg : o.msg with i | (m | a | _) <;> dsimp only
+  rcases hmsg : o.msg with i | (m | a | _ | t | t) <;> dsimp only
   · rcases hau : o.auth with ⟨k, (_ | _ | s | _ | _ | _)⟩ | _ <;>
       try exact ⟨rfl, rfl, rfl, Or.inr rfl, fun _ _ => rfl⟩
     rcases hd : ds.lookup i with _ | d
@@ -207,6 +219,8 @@ theorem ingest_frame (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pu
       exact congrFun (onAttestation_blocks _ _) r
     · exact ⟨rfl, rfl, rfl, Or.inr rfl, fun _ _ => rfl⟩
   · exact ⟨rfl, rfl, rfl, Or.inr rfl, fun _ _ => rfl⟩
+  · exact absurd ⟨t, Or.inl hmsg⟩ hw
+  · exact absurd ⟨t, Or.inr ⟨_, hmsg⟩⟩ hw
 
 theorem node_onBlock_fg {A : NodeAC sp2.toParams} (self : Fin sp2.n) (st : NodeState A) (t : Time)
     (B : A.Blk) : (Node.onBlock self st t B).1.fg =
@@ -238,6 +252,8 @@ theorem ingest_admit {L : Loc} {o : Wire.Object pub2.n} {i : Wire.Item pub2.n} {
         ((fgOf L).onBlock (i.beacon ep2.genesisRoot d k)).getD (fgOf L) := by
   classical
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+    rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;> rw [ho] at hfw <;> cases hfw))]
   rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hf),
     ite_eq_right_of_eq_false _ _ (eq_false hm)]
   dsimp only
@@ -262,6 +278,9 @@ theorem ingest_data {L : Loc} {o : Wire.Object pub2.n} {m : Message pub2.n} (hn 
       (Family.ingest L o ds).key = L.key ∧ (Family.ingest L o ds).time = L.time := by
   classical
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+    rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
+      first | cases hfw | (simp only [hm] at hfw; cases hfw)))]
   rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hf),
     ite_eq_right_of_eq_false _ _ (eq_false (by rintro ⟨i, hi, -⟩; rw [hm] at hi; cases hi))]
   dsimp only
@@ -604,7 +623,7 @@ theorem recordOwn_env (T : Time) :
   simp only [hrV] at hrec
   rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨rfl, rfl, Gen, 0, hGen, e0_binds⟩)] at hrec
   -- the sample
-  generalize hW : Family.transition V _ = W at hrec
+  generalize hW : Family.publish V none _ = W at hrec
   have hWac : W.node.ac = ((epbsAC sp2).step V.key V.node.ac (Node.frame V.node) V.time
       (.message (.observation ⟨0, 0, 0⟩))).1 := by rw [← hW]; rfl
   have hWfg : fgOf W = st0 := by rw [← hW]; exact hfV
@@ -738,6 +757,9 @@ theorem pre_delivered_wrapper_held_not_admitted :
     have hd : ¬ Family.missingDependency U forwardedHead := by
       simp [Family.missingDependency,forwardedHead]
     unfold Family.ingest
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+      rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
+        cases hfw))]
     rw [ite_eq_right (by simp [hu]),ite_eq_right hf,ite_eq_right hd]
     simp only [forwardedHead, Model.Obj.msg, Model.Obj.auth, ↓reduceIte, hu]
   have hW : W.pending.length = 0 := by rw [(release_eq L).2.2.1]; rfl
@@ -761,9 +783,12 @@ theorem pre_delivered_wrapper_held_not_admitted :
     rfl
   let T : Loc := {L with time := 4}
   let I := Family.ingest T oH (dg oH)
-  have hI : I = Family.transition {T with seen := [oH], relay := [oH]}
+  have hI : I = Family.publish {T with seen := [oH], relay := [oH]} (some oH)
       (Node.onMessage T.key T.node T.time (.head vH)) := by
     unfold I Family.ingest
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+      rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
+        cases hfw))]
     rw [ite_eq_right (show oH ∉ T.seen from List.not_mem_nil),
       ite_eq_right (Family.not_futureSlot_head T rfl (by decide)),
       ite_eq_right (by simp [Family.missingDependency,oH])]
@@ -831,6 +856,8 @@ theorem inbox_ingest (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pu
     (Family.ingest L o ds).inbox = L.inbox := by
   classical
   unfold Family.ingest
+  split
+  · rfl
   split
   · rfl
   split

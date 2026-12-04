@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OutboxShape
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Laws
@@ -369,6 +370,12 @@ private theorem ReadInv.message {s : Nat} {t : Time} {L : Local ep p} (h : ReadI
   obtain ⟨hl, hh⟩ := AC.onMessage_slotStart h2 h1 h3 L.key hts hslot (committee_pos L) m hm
   exact ⟨hl, AC.nodeChain_acCall h2 _ _ _, hh, rfl, h5⟩
 
+private theorem ReadInv.publish {s : Nat} {t : Time} {L : Local ep p} (h : ReadInv s t L)
+    (hts : t = (params L).ts ((params L).slot t)) (hslot : (params L).slot t = s + 1)
+    (m : Message p.n) (hm : ∀ v, m = .head v → v.slot ≤ s) (origin : Option (Object p.n)) :
+    ReadInv s t (Family.publish L origin (Goldilocks.Node.onMessage L.key L.node L.time m)) :=
+  (h.message hts hslot m hm).frame rfl rfl rfl rfl
+
 private theorem release_fields (L : Local ep p) :
     (Family.release L).key = L.key ∧ (Family.release L).node = L.node ∧
       (Family.release L).time = L.time ∧ (Family.release L).atTick = L.atTick := by
@@ -388,14 +395,16 @@ private theorem ReadInv.ingest {s : Nat} {t : Time} {L : Local ep p} (h : ReadIn
   split
   · exact h
   split
+  · exact h
+  split
   · exact h.frame rfl rfl rfl rfl
   dsimp only
   simp only [ho]
   split
   · exact (h.frame (U := { L with
       seen := o :: L.seen
-      relay := if o.auth = .none then L.relay else o :: L.relay }) rfl rfl rfl rfl).message hts
-      hslot m hm
+      relay := if o.auth = .none then L.relay else o :: L.relay }) rfl rfl rfl rfl).publish hts
+      hslot m hm _
   · exact h.frame rfl rfl rfl rfl
 
 private theorem ReadInv.recordOwn {s : Nat} {t : Time} {L : Local ep p} (h : ReadInv s t L)
@@ -420,8 +429,34 @@ private theorem ReadInv.recordOwn {s : Nat} {t : Time} {L : Local ep p} (h : Rea
   rw [hU]
   split
   · split
-    · exact (hR.message hts hslot _ fun _ hv => by cases hv)
+    · exact (hR.publish hts hslot _ (fun _ hv => by cases hv) none)
     · exact hR
+  · exact hR
+
+/-- Recording an own forwarding wrapper keeps the read facts: admission skips the wrapper. -/
+private theorem ReadInv.recordOwn_fwd {s : Nat} {t : Time} {L : Local ep p} (h : ReadInv s t L)
+    {o : Object p.n} (hw : Forwarding o) (ds : List (Item p.n × Nat)) :
+    ReadInv s t (Family.recordOwn L o ds) := by
+  have hN : ReadInv s t (Family.noteProposals L [o] ds) := by
+    obtain ⟨h1, h2, h3, h4, h5⟩ := h
+    exact ⟨AC.lockSlot_keep h1 rfl rfl, AC.nodeChain_keep h2 rfl rfl, h3, h4, h5⟩
+  have hI : Family.ingest (Family.noteProposals L [o] ds) o ds = Family.noteProposals L [o] ds := by
+    unfold Family.ingest; exact ite_eq_left hw
+  have hR : ReadInv s t (Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)) := by
+    obtain ⟨k, n, tm, a⟩ := release_fields (Family.ingest (Family.noteProposals L [o] ds) o ds)
+    rw [hI] at k n tm a ⊢
+    exact hN.frame k n tm a
+  have h0 : L.atTick = true := h.2.2.2.2
+  let S := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
+  have hU : Family.retry (if L.atTick then 0 else S.pending.length) S = S := by
+    simp only [h0, ↓reduceIte]
+    rfl
+  unfold Family.recordOwn
+  dsimp only
+  rw [hU]
+  split
+  · rename_i e he
+    obtain ⟨_, hf | ⟨_, hf⟩⟩ := hw <;> rw [hf] at he <;> cases he
   · exact hR
 
 /-- Released objects are among the candidates. -/
@@ -493,8 +528,14 @@ theorem lockSlot_proposalRead (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V
         (Goldilocks.Node.frame P.node) t .tick).1
       rw [hem]
       exact hP.2.2.1
-  have houts : ∀ c ∈ (Family.act P (.tick t)).2, c ∈ P.outbox := by
+  have houts : ∀ c ∈ (Family.act P (.tick t)).2,
+      c ∈ P.outbox ∨ ∃ f : Forward (pubOf r.1).n, c = forwardCandidate f := by
     intro c hc
+    rcases List.mem_append.mp hc with hc | hc
+    swap
+    · obtain ⟨f, -, rfl⟩ := List.mem_map.mp hc
+      exact Or.inr ⟨f, rfl⟩
+    left
     change c ∈ P.outbox ++ _ at hc
     rcases List.mem_append.mp hc with hc | hc
     · exact hc
@@ -512,7 +553,10 @@ theorem lockSlot_proposalRead (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V
     intro L o ds ho hL
     have ho' := mem_releaseAll ho
     obtain ⟨c, hc, hoc⟩ := mem_signedCandidate ho'
-    have hcP := houts c hc
+    rcases houts c hc with hcP | ⟨f, rfl⟩
+    swap
+    · obtain ⟨t', hf⟩ := forwardCandidate_msg f
+      exact hL.recordOwn_fwd ⟨t', hf.imp hoc.trans fun ⟨m, hm⟩ => ⟨m, hoc.trans hm⟩⟩ ds
     obtain ⟨m, hm⟩ := (outboxAC_iff _).mp hout c hcP
     refine hL.recordOwn hts hslot (hoc.trans hm) (m := m) (fun a ha => ?_) ds
     subst ha
