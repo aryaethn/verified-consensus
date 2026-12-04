@@ -93,9 +93,8 @@ theorem sampleSound5a : SampleSound R3 avail5a := by
 theorem serviceR5a : ServiceR R3 avail5a := by
   refine ⟨?_, fun _ _ _ h htu _ => ⟨h.1, h.2.trans htu⟩, ?_⟩
   · intro v B P o t _ _ _ hrel hm _
-    have := releases_fwd hrel
-    rw [hm] at this
-    cases this
+    rcases releases_fwd hrel with h | ⟨_, h | ⟨_, h⟩⟩ <;>
+      exact absurd (h.symm.trans hm) (by intro h; cases h)
   · intro B P e₀ t v w _ ha _
     dsimp only
     intro _ _ hd _ _

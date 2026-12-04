@@ -483,16 +483,32 @@ private theorem headQueue_transition {ok : HeadVote p.n → Prop} {L : Local ep 
       | head a => exact new l hcut e he a hemsg
       | ptc _ | envelope _ | bid _ | observation _ => trivial
 
+/-- Drained forwarding wrappers carry no HEAD obligation. -/
+private theorem headQueue_forwards {ok : HeadVote p.n → Prop} {L : Local ep p}
+    {fs : List (Forward p.n)} (h : L.outbox = fs.map forwardCandidate) : HeadQueue ok L := by
+  intro m cs hm
+  rw [h] at hm
+  obtain ⟨⟨t, _ | x, cs'⟩, -, he⟩ := List.mem_map.mp hm <;> cases he <;> trivial
+
+private theorem headQueue_drain {ok : HeadVote p.n → Prop} {L U : Local ep p}
+    (h : HeadQueue ok U) :
+    HeadQueue ok {L with outbox := U.outbox ++ U.forwards.map forwardCandidate} := by
+  intro m cs hm
+  rcases List.mem_append.mp hm with hm | hm
+  · exact h m cs hm
+  · exact headQueue_forwards (L := {L with outbox := U.forwards.map forwardCandidate}) rfl m cs hm
+
 private def HeadState (ok : Envelope p.n → Prop) (L : Local ep p) : Prop :=
   HeadInputs (FullVote ok) L.node.ac ∧ HeadQueue (FullVote ok) L
 
-private theorem headState_message (L : Local ep p) (m : Message p.n)
-    {ok : Envelope p.n → Prop} (h : HeadState ok L)
+private theorem headState_message (L : Local ep p) (origin : Option (Object p.n))
+    (m : Message p.n) {ok : Envelope p.n → Prop} (h : HeadState ok L)
     (henv : ∀ P, L.node.ac.holds P → ok P)
     (hm : ∀ a, m = .head a → FullVote ok a)
     (hp : ∀ P, m = .envelope P → ok P) :
-    HeadState ok (transition L (Goldilocks.Node.onMessage L.key L.node L.time m)) := by
+    HeadState ok (publish L origin (Goldilocks.Node.onMessage L.key L.node L.time m)) := by
   classical
+  change HeadState ok (transition L (Goldilocks.Node.onMessage L.key L.node L.time m))
   let r := Goldilocks.Node.onMessage L.key L.node L.time m
   let sp := params L
   let Φ := eraseFrame (Goldilocks.Node.frame L.node)
@@ -575,7 +591,7 @@ private theorem headState_tick (L : Local ep p) (t : Time)
   have hnew (a : HeadVote p.n) (ha : ∃ e ∈ (AC.tryHead sp A Φ t L.key).2,
       e.msg = .head a) : FullVote ok a := tryHead_certify sp A Φ t L.key henv ha
   refine ⟨⟨HeadInputs.tick (h.1.keep rfl rfl rfl) Φ t L.key hnew, by intro _ _ hm; cases hm⟩,
-    headQueue_transition h.2 (r.1,[r.2]) ?_⟩
+    headQueue_drain (U := publish L none (r.1,[r.2])) (headQueue_transition h.2 (r.1,[r.2]) ?_)⟩
   intro l hl e he a hm
   obtain rfl := Goldilocks.Cut.ac.inj (List.mem_singleton.mp hl)
   exact hnew a ⟨e, head_tick_source sp A Φ t L.key e he hm, hm⟩
@@ -599,9 +615,11 @@ private theorem headState_ingest (L : Local ep p) (o : Object p.n) (ds : List (I
   split
   · exact h
   split
+  · exact h
+  split
   · rename_i m hm
     split
-    · exact headState_message _ m h henv
+    · exact headState_message _ (some o) m h henv
         (fun a ha => by
           have hmsg := hr.1
           rw [hm, ha] at hmsg
@@ -637,7 +655,7 @@ private theorem headState_ingest (L : Local ep p) (o : Object p.n) (ds : List (I
               a (Finset.filter_subset _ _ ha)
           · rw [show decl root = L.node.ac.declarations root from Function.update_of_ne he ..] at ha
             exact h.1.2.1 root a ha
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hW : HeadState ok W := headState_block U B hU henv
         change HeadState ok (if W.node.fg.blocks B.root = some B then _ else W)
         split <;> exact hW
@@ -723,9 +741,9 @@ private theorem HeadTrace.recordOwn {L : Local ep p} {ok : Envelope p.n → Prop
     split
     · rename_i e hm hg
       let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
-      let W := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
+      let W := publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
       have hW : HeadTrace ok W := by
-        refine ⟨headState_message U m hU.1 hU.2.1 (fun _ hm => nomatch hm)
+        refine ⟨headState_message U none m hU.1 hU.2.1 (fun _ hm => nomatch hm)
           (fun _ hm => nomatch hm), ?_, hU.2.2⟩
         intro P ⟨u, hu⟩
         have he : W.node.ac.envelopes = U.node.ac.envelopes := by
@@ -743,11 +761,14 @@ private theorem HeadTrace.act {L : Local ep p} {ok : Envelope p.n → Prop}
     HeadTrace ok (Family.act L d).1 ∧ HeadQueue (FullVote ok)
       {L with outbox := (Family.act L d).2} := by
   have empty : HeadQueue (FullVote ok) {L with outbox := []} := by intro _ _ hm; cases hm
+  have empty' (U : Local ep p) :
+      HeadQueue (FullVote ok) {U with outbox := [], forwards := []} := by intro _ _ hm; cases hm
   cases d with
-  | release => exact ⟨⟨⟨h.release.1.1, empty⟩, h.release.2⟩, h.release.1.2⟩
+  | release =>
+    exact ⟨⟨⟨h.release.1.1, empty' _⟩, h.release.2⟩, headQueue_drain h.release.1.2⟩
   | retry =>
     have hR := h.retry L.pending.length
-    exact ⟨⟨⟨hR.1.1, empty⟩, hR.2⟩, hR.1.2⟩
+    exact ⟨⟨⟨hR.1.1, empty' _⟩, hR.2⟩, headQueue_drain hR.1.2⟩
   | receive t =>
     let U : Local ep p := {L with time := t, inbox := []}
     have hU : HeadTrace ok U := ⟨h.1, h.2.1, fun e he => h.2.2 e
@@ -755,7 +776,7 @@ private theorem HeadTrace.act {L : Local ep p} {ok : Envelope p.n → Prop}
     have hR := List.foldlRecOn (motive := HeadTrace ok) L.inbox
       (fun W (o, ds) => Family.process W o ds) hU (fun W hw e he =>
         hw.process e.1 e.2 (h.2.2 e (List.mem_append_right _ he)))
-    exact ⟨⟨⟨hR.1.1, empty⟩, hR.2⟩, hR.1.2⟩
+    exact ⟨⟨⟨hR.1.1, empty' _⟩, hR.2⟩, headQueue_drain hR.1.2⟩
   | tick t =>
     have ht := headState_tick L t h.1 h.2.1
     have he : (Family.act L (.tick t)).1.node.ac.envelopes = L.node.ac.envelopes :=
