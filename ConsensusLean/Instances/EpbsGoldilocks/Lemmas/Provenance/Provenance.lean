@@ -90,13 +90,18 @@ theorem Src.mono {v : V} {e e' : Nat} (h : e ≤ e') {w : Wire.Object (pubOf E).
   · exact Or.inl ⟨j, by omega, hw⟩
   · exact Or.inr ⟨j, by omega, hw⟩
 
-/-- Event `e` of node `ev.node`: the node keeps `Held`, and what it releases has `Src` parts. -/
+/-- Event `e` of node `ev.node`: the node keeps `Held` and `Src` parts for its engine `seen`, and
+what it releases has `Src` parts. -/
 theorem held_event {e : Nat} {ev : Event V (Pr ep E).Object} (he : rho.events[e]? = some ev)
-    (h : Held (Src rho ev.node e) (rho.stateBefore e ev.node).st) :
+    (h : Held (Src rho ev.node e) (rho.stateBefore e ev.node).st)
+    (hs : ∀ x ∈ (rho.stateBefore e ev.node).seen, AllParts (Src rho ev.node e) x) :
     Held (Src rho ev.node (e + 1)) (rho.stateBefore (e + 1) ev.node).st ∧
+      (∀ x ∈ (rho.stateBefore (e + 1) ev.node).seen, AllParts (Src rho ev.node (e + 1)) x) ∧
       ∀ c ∈ rho.releasesAt e, AllParts (Src rho ev.node (e + 1)) c := by
   have h' : Held (Src rho ev.node (e + 1)) (rho.stateBefore e ev.node).st :=
     h.mono fun w hw => Src.mono rho (Nat.le_succ e) hw
+  have hs' : ∀ x ∈ (rho.stateBefore e ev.node).seen, AllParts (Src rho ev.node (e + 1)) x :=
+    fun x hx => (hs x hx).mono fun w hw => Src.mono rho (Nat.le_succ e) hw
   rw [Run.stateBefore_succ rho he]
   cases ev with
   | tick u t =>
@@ -104,34 +109,42 @@ theorem held_event {e : Nat} {ev : Event V (Pr ep E).Object} (he : rho.events[e]
     have hr : rho.releasesAt e = (rho.tick (rho.stateBefore e u) u t).2 := by
       simp only [Run.releasesAt, he]
     rw [hr]
-    exact held_tick rho _ u t h' fun c hc =>
+    exact held_tick rho _ u t h' hs' fun c hc =>
       Or.inr ⟨e, Nat.lt_succ_self e, t, Or.inl he, hr ▸ hc⟩
   | deliver u o t =>
     simp only [Event.node, Run.step, Function.update_self]
     have hr : rho.releasesAt e = (rho.deliver (rho.stateBefore e u) u o t).2 := by
       simp only [Run.releasesAt, he]
     rw [hr]
-    exact held_deliver rho _ u o t h'
+    exact held_deliver rho _ u o t h' hs'
       (allParts_iff.mpr fun w hw => Or.inl ⟨e, Nat.lt_succ_self e, o, t, he, hw⟩)
       fun c hc => Or.inr ⟨e, Nat.lt_succ_self e, t, Or.inr ⟨o, he⟩, hr ▸ hc⟩
   | restart u t =>
     simp only [Event.node, Run.step, Function.update_self]
     have hr : rho.releasesAt e = [] := by simp only [Run.releasesAt, he]
     rw [hr]
-    exact ⟨held_restore _ _ _ h', fun c hc => by cases hc⟩
+    exact ⟨held_restore _ _ _ h', hs', fun c hc => by cases hc⟩
 
-/-- **What a node holds.** -/
-theorem held_stateBefore (e : Nat) (v : V) : Held (Src rho v e) (rho.stateBefore e v).st := by
+/-- **What a node holds**, with `Src` parts for every object of its engine `seen`. -/
+theorem held_seen_stateBefore (e : Nat) (v : V) :
+    Held (Src rho v e) (rho.stateBefore e v).st ∧
+      ∀ x ∈ (rho.stateBefore e v).seen, AllParts (Src rho v e) x := by
   induction e generalizing v with
   | zero =>
-    refine held_iff.mpr ⟨fun z hz => ?_, fun z hz => ?_, fun x hx => ?_, fun c hc => ?_⟩
+    refine ⟨held_iff.mpr ⟨fun z hz => ?_, fun z hz => ?_, fun x hx => ?_, fun c hc => ?_⟩,
+      fun x hx => ?_⟩
     · change z ∈ ([] : List (Wire.Object (pubOf E).n)) at hz; cases hz
     · change z ∈ ([] : List (Wire.Object (pubOf E).n)) at hz; cases hz
     · change x ∈ ([] : List (Wire.Object (pubOf E).n × List (Wire.Item (pubOf E).n × Nat))) ++ []
         at hx
       simp at hx
     · change c ∈ ([] : List (Candidate (pubOf E).n)) at hc; cases hc
+    · change x ∈ ([] : List (Wire.Object (pubOf E).n)) at hx; cases hx
   | succ e ih =>
+    have mono : ∀ v, Held (Src rho v (e + 1)) (rho.stateBefore e v).st ∧
+        ∀ x ∈ (rho.stateBefore e v).seen, AllParts (Src rho v (e + 1)) x := fun v =>
+      ⟨(ih v).1.mono fun w hw => Src.mono rho (Nat.le_succ e) hw,
+        fun x hx => ((ih v).2 x hx).mono fun w hw => Src.mono rho (Nat.le_succ e) hw⟩
     cases he : rho.events[e]? with
     | none =>
       have hl : rho.events.length ≤ e := List.getElem?_eq_none_iff.mp he
@@ -139,13 +152,18 @@ theorem held_stateBefore (e : Nat) (v : V) : Held (Src rho v e) (rho.stateBefore
         simp only [Run.stateBefore, List.take_of_length_le hl,
           List.take_of_length_le (by omega : rho.events.length ≤ e + 1)]
       rw [hs]
-      exact (ih v).mono fun w hw => Src.mono rho (Nat.le_succ e) hw
+      exact mono v
     | some ev =>
       by_cases hv : v = ev.node
       · subst hv
-        exact (held_event rho he (ih _)).1
+        obtain ⟨h1, h2, -⟩ := held_event rho he (ih _).1 (ih _).2
+        exact ⟨h1, h2⟩
       · rw [Run.stateBefore_succ rho he, step_other rho (rho.stateBefore e) ev hv]
-        exact (ih v).mono fun w hw => Src.mono rho (Nat.le_succ e) hw
+        exact mono v
+
+/-- **What a node holds.** -/
+theorem held_stateBefore (e : Nat) (v : V) : Held (Src rho v e) (rho.stateBefore e v).st :=
+  (held_seen_stateBefore rho e v).1
 
 /-- **What a node releases.** Every part of an object `v` releases at event `e` is a part of an
 object delivered to `v`, or an object `v` released, at `e` or earlier. -/
@@ -157,7 +175,8 @@ theorem releasesAt_parts {e : Nat} {v : V} {τ : Time} (hs : rho.SendsAt v e τ)
     · exact ⟨_, h, rfl⟩
     · exact ⟨_, h, rfl⟩
   obtain ⟨ev, he, rfl⟩ := hev
-  exact (held_event rho he (held_stateBefore rho e ev.node)).2 O hO
+  exact (held_event rho he (held_seen_stateBefore rho e ev.node).1
+    (held_seen_stateBefore rho e ev.node).2).2.2 O hO
 
 /-- What `v` releases is unsigned or signed by `v`'s own key. -/
 theorem releasesAt_signed {j : Nat} {v : V} {τ : Time} (hs : rho.SendsAt v j τ)

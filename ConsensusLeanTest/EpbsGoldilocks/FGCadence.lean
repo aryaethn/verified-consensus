@@ -72,13 +72,15 @@ theorem trailing_retry_processes_ready (L : Family.Local ep pubC) (o : Wire.Obje
     (hq : L.pending = [(o, ds)]) (hr : ¬ Family.missingDependency L o) :
     (epbsFamily ep pubC).duties 8 = [.tick 8, .propose 1, .receive 8, .release, .attest, .retry] ∧
     (let U := Family.release (Family.ingest {L with pending := []} o ds)
-     Family.act L .retry = ({U with outbox := []}, U.outbox)) := by
+     Family.act L .retry = ({U with outbox := [], forwards := []},
+       U.outbox ++ U.forwards.map Family.forwardCandidate)) := by
   classical
   refine ⟨rfl, ?_⟩
   have he : Family.retry L.pending.length L =
       Family.release (Family.ingest {L with pending := []} o ds) := by
     simp [hq, Family.retry, hr]
-  exact congrArg (fun U : Family.Local ep pubC => ({U with outbox := []}, U.outbox)) he
+  exact congrArg (fun U : Family.Local ep pubC => ({U with outbox := [], forwards := []},
+    U.outbox ++ U.forwards.map Family.forwardCandidate)) he
 
 end Consensus.EpbsGoldilocks.FGCadence
 

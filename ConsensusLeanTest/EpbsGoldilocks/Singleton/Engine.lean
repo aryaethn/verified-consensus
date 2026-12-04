@@ -93,8 +93,7 @@ theorem Inv.act_propose {L : Loc} {s : Nat} (h : Inv (itemOf L s) true T R L) :
   · rename_i d hd heq
     refine ⟨hN, fun c hc => ?_⟩
     rw [List.mem_singleton] at hc; subst hc
-    refine ⟨⟨rfl, ?_⟩, fun o ho => ⟨h.seen o (List.mem_filter.1 ho).1,
-      h.syncS o (List.mem_filter.1 ho).1⟩⟩
+    refine ⟨⟨rfl, ?_⟩, fun o ho => h.seen o (List.mem_filter.1 ho).1⟩
     unfold itemOf
     rw [show (propRes L).2 = some (d, hd) from heq]
 
@@ -182,7 +181,7 @@ theorem Inv.dutyStep {ph : Bool} (hs0 : ph = false → sp1.slot T = 0 ∨ T = 4)
       obtain ⟨⟨m, cs⟩, hm, hfa⟩ := List.mem_filterMap.1 hc
       dsimp only at hfa
       split at hfa
-      · cases hfa; exact objGood_mk (hd.2 _ hm).1 (fun o ho => ((hd.2 _ hm).2 o ho).1)
+      · cases hfa; exact objGood_mk (hd.2 _ hm).1 (fun o ho => (hd.2 _ hm).2 o ho)
       · cases hfa
     obtain ⟨h1, h2⟩ := Inv.releaseAll hs0 _ ⟨(P1.act nd.st d).1, nd.seen⟩ hcs hd.1
     exact ⟨h1, fun o ho => hcs o (h2 o ho)⟩

@@ -74,6 +74,8 @@ theorem OutOk.ingestN {S : Sym} (h : OutOk S) (o : Obj) : OutOk (ingestN S o) :=
   split
   · exact h
   split
+  · exact h
+  split
   · split
     · exact h.acMsg o _
     · exact h.see o

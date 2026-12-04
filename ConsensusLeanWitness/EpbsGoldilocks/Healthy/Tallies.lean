@@ -245,6 +245,8 @@ theorem FrS.ingestN {S : Sym} (h : FrS S) (hS : S.Ok) (o : Obj) : FrS (ingestN S
   split
   · exact h
   split
+  · exact h
+  split
   · split
     · exact h.acMsg hS o _
     · exact h.see o

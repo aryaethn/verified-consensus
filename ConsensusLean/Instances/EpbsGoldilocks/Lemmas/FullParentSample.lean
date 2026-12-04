@@ -228,6 +228,8 @@ private theorem ingest_blocks (L : Family.Local ep p) (o : Wire.Object p.n)
   · exact Or.inl rfl
   split
   · exact Or.inl rfl
+  split
+  · exact Or.inl rfl
   rename_i hmiss
   split
   · rename_i m hm
@@ -252,7 +254,7 @@ private theorem ingest_blocks (L : Family.Local ep p) (o : Wire.Object p.n)
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        let W := Family.transition U (Node.onBlock U.key U.node U.time B)
+        let W := Family.publish U (some o) (Node.onBlock U.key U.node U.time B)
         have hw : W.node.fg.blocks = L.node.fg.blocks ∨ (L.node.fg.blocks B.root = none ∧
             W.node.fg.blocks = Function.update L.node.fg.blocks B.root (some B)) :=
           node_onBlock_blocks U.key U.node U.time B
