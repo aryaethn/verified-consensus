@@ -3908,6 +3908,41 @@ theorem resolved_relayed {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams
     (T := F) (by have := hdl hij j le_rfl; simp only [F]; linarith) hfj
   exact ⟨eraseBlock D, p, u, hu, hBr, hpb, u', hu'F, hu'⟩
 
+open Family in
+/-- **A stored block's FULL-bound parent has its payload ready.** A block `D` in `y`'s store at
+a cut `m ≤ length` whose header binds its stored parent `C` FULL: `y` holds an envelope binding
+`C` and a sample of its payload at that cut. `D` was admitted only with that payload ready
+(`missingDependency`), and envelopes and samples persist. Stock Goldilocks has no payload and
+no analogue. -/
+theorem full_parent_ready {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {y : V} {m : Nat}
+    (hm : m ≤ r.2.events.length) {D C : Beacon (Fintype.card V)} {ρ : Nat}
+    (hD : D ∈ (Reads.atCut r y m).node.fg.tree) (hp : D.parent = some ρ)
+    (hC : (Reads.atCut r y m).node.fg.blocks ρ = some C)
+    (hf : D.acPayload.parentPayload = some C.acPayload.bid.digest) :
+    ReadyPayload C (Reads.atCut r y m).node.ac.holds (Reads.atCut r y m).node.ac.sampled id := by
+  rcases tree_first y hD with h0 | ⟨i, hi, hn, hD1⟩
+  · rw [tree_zero_parent h0] at hp; cases hp
+  obtain ⟨-, ρ', C', hp', hC', hr⟩ := new_block hv y hn hD1
+  obtain rfl : ρ' = ρ := Option.some.inj (hp'.symm.trans hp)
+  have hC'm := fg_blocks_mono hv y (show i + 1 ≤ m by omega) hC'
+  rw [hC] at hC'm
+  obtain rfl := Option.some.inj hC'm
+  obtain ⟨e, ⟨u, hu⟩, hb, ⟨u', hu'⟩⟩ := hr hf
+  exact ⟨e, ⟨u, envelope_mono r.2 hv y (by omega) hm hu⟩, hb,
+    ⟨u', samples_mono r.2 y (show i + 1 ≤ m by omega) hu'⟩⟩
+
+open Family in
+/-- `full_parent_ready` at the cut after `y` accepts `D`. -/
+theorem full_parent_ready_of_accept {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
+    {D C : Beacon (Fintype.card V)} {ρ : Nat} (hA : AcceptAt r y i D) (hp : D.parent = some ρ)
+    (hC : (Reads.atCut r y (i + 1)).node.fg.blocks ρ = some C)
+    (hf : D.acPayload.parentPayload = some C.acPayload.bid.digest) :
+    ReadyPayload C (Reads.atCut r y (i + 1)).node.ac.holds
+      (Reads.atCut r y (i + 1)).node.ac.sampled id :=
+  full_parent_ready hv hA.1 (accept_tree hv hA) hp hC hf
+
 end Consensus.EpbsGoldilocks
 
 end
