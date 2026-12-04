@@ -518,7 +518,8 @@ theorem tryHead_full_ready (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self :
     intro x b hx
     unfold present at hx ⊢
     dsimp only at hx ⊢
-    split_ifs at hx <;> exact ⟨hx, rfl⟩
+    split_ifs at hx
+    exact ⟨hx, rfl⟩
   -- a FULL ready node in the frame
   have use : ∀ x : Node, x.status = .full → (∃ B ∈ Φ.tree, B.root = x.root) →
       (∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ x → ReadyPayload C A.holds
