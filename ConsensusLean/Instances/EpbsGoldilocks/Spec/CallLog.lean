@@ -36,6 +36,7 @@ open Classical in
 noncomputable def ingestLog (L : Local ep p) (o : Object p.n)
     (digests : List (Item p.n × Nat)) (origin : Origin p.n) :
     Local ep p × List (LogEntry (params L)) :=
+  if Forwarding o then (L, []) else
   if o ∈ L.seen then (L, []) else
   if futureSlot L o then (L, []) else
   if missingDependency L o then
@@ -46,11 +47,11 @@ noncomputable def ingestLog (L : Local ep p) (o : Object p.n)
   match o.msg with
   | .data (.ac m) => if authentic o m then
       let r := Goldilocks.Node.onMessage L.key L.node L.time m
-      (transition L r, entries L origin r) else (L, [])
+      (publish L (some o) r, entries L origin r) else (L, [])
   | .data (.fg a) => if o.auth = .signed a.val .fg ∧ a.WellFormed then
       let r := Goldilocks.Node.onAttestation L.node a
       (transition L r, entries L origin r) else (L, [])
-  | .data .forwarded => (L, [])
+  | .data _ => (L, [])
   | .item i => match o.auth, digests.lookup i with
     | .signed k (.proposer s), some digest =>
       let B := i.beacon ep.genesisRoot digest k
@@ -67,7 +68,7 @@ noncomputable def ingestLog (L : Local ep p) (o : Object p.n)
         let A := {L.node.ac with declarations := Function.update L.node.ac.declarations root decl}
         let L := {L with node := {L.node with ac := A}}
         let r := Goldilocks.Node.onBlock L.key L.node L.time B
-        let U := transition L r
+        let U := publish L (some o) r
         let log := entries L origin r
         if U.node.fg.blocks root = some B then
           let certs := i.header.paymentEvidence.filterMap fun e => some (root,
@@ -84,6 +85,7 @@ theorem ingestLog_state (L : Local ep p) (o : Object p.n) (ds) (origin) :
     (ingestLog L o ds origin).1 = ingest L o ds := by
   classical
   unfold ingestLog ingest
+  by_cases fwd : Forwarding o <;> simp only [fwd, ite_true, ite_false]
   by_cases seen : o ∈ L.seen <;> simp only [seen, ite_true, ite_false]
   by_cases fut : futureSlot L o <;> simp only [fut, ite_true, ite_false]
   by_cases dep : missingDependency L o <;> simp only [dep, ite_true, ite_false]
@@ -157,7 +159,7 @@ noncomputable def recordOwnLog (L : Local ep p) (o : Object p.n) (ds : List (Ite
         (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id) then
       let r := Goldilocks.Node.onMessage U.key U.node U.time
         (.observation ⟨e.slot,e.root,e.payload⟩)
-      let V := transition U r
+      let V := publish U none r
       let c := retryLog (if L.atTick then 0 else V.pending.length) V
       (c.1, log ++ entries U (.own d o false) r ++ c.2) else (U, log)
   | _ => (U, log)
@@ -180,7 +182,7 @@ theorem recordOwnLog_state (L : Local ep p) (o : Object p.n) (ds d) :
   | data b =>
     cases b with
     | ac m => cases m <;> simp only [apply_ite Prod.fst, retryLog_state]
-    | fg | forwarded => rfl
+    | fg | forwarded | forward | messageForward => rfl
 
 open Classical in
 noncomputable def actLog (L : Local ep p) (d : Duty) :
@@ -188,15 +190,18 @@ noncomputable def actLog (L : Local ep p) (d : Duty) :
   match d with
   | .retry =>
     let r := retryLog L.pending.length L
-    (({r.1 with outbox := []}, r.1.outbox), r.2)
+    (({r.1 with outbox := [], forwards := []},
+      r.1.outbox ++ r.1.forwards.map forwardCandidate), r.2)
   | .receive t =>
     let r := foldLog (fun (u : Local ep p) (x : Object p.n × List (Item p.n × Nat)) =>
       processLog u x.1 x.2 (.duty d)) {L with time := t, inbox := []} L.inbox
-    (({r.1 with outbox := []}, r.1.outbox), r.2)
+    (({r.1 with outbox := [], forwards := []},
+      r.1.outbox ++ r.1.forwards.map forwardCandidate), r.2)
   | .tick t =>
     let r := Goldilocks.Node.acCall L.key L.node t .tick
-    let U := transition L (r.1,[r.2])
-    (({U with outbox := []}, U.outbox), entries L (.duty d) (r.1,[r.2]))
+    let U := publish L none (r.1,[r.2])
+    (({U with outbox := [], forwards := []}, U.outbox ++ U.forwards.map forwardCandidate),
+      entries L (.duty d) (r.1,[r.2]))
   | .propose s =>
     let r := Goldilocks.Node.acProposal L.node L.time
     let log := entries L (.duty d) (r.1,[r.2.1])
@@ -228,7 +233,8 @@ theorem actLog_state (L : Local ep p) (d : Duty) : (actLog L d).1 = act L d := b
   cases d with
   | tick | release | offer => rfl
   | retry =>
-    exact congrArg (fun U : Local ep p => ({U with outbox := []}, U.outbox))
+    exact congrArg (fun U : Local ep p =>
+      ({U with outbox := [], forwards := []}, U.outbox ++ U.forwards.map forwardCandidate))
       (retryLog_state _ _)
   | receive t =>
     simp only [actLog, act]

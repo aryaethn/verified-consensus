@@ -97,6 +97,11 @@ theorem Covered.onMessage {L : Local ep p} (h : Covered L) (m : Message p.n) :
     (EpbsGoldilocks.AC.optimistic (params L) A Φ L.time) Φ L.time L.key).1.blocks = _
   exact (tryHead_blocks ..).trans ((optimistic_blocks ..).trans (receive_blocks ..))
 
+private theorem Covered.onMessage_publish {L : Local ep p} {origin : Option (Wire.Object p.n)}
+    (h : Covered L) (m : Message p.n) :
+    Covered (publish L origin (Goldilocks.Node.onMessage L.key L.node L.time m)) :=
+  Covered.keep (h.onMessage m) rfl (Or.inl rfl)
+
 theorem Covered.onBlock {L : Local ep p} (h : Covered L) (B : Beacon p.n)
     (hErase : eraseBlock B = B) :
     Covered {L with node := (Goldilocks.Node.onBlock L.key L.node L.time B).1} := by
@@ -195,9 +200,11 @@ theorem Covered.ingest {L : Local ep p} (h : Covered L) (o : Object p.n)
   split
   · exact h
   split
+  · exact h
+  split
   · rename_i m hm
     split
-    · exact Covered.onMessage h m
+    · exact Covered.onMessage_publish (origin := some o) h m
     · exact h
   · split
     · refine h.keep ?_ (Or.inl rfl)
@@ -218,7 +225,7 @@ theorem Covered.ingest {L : Local ep p} (h : Covered L) (o : Object p.n)
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : Covered W := Covered.onBlock (L := U) h B rfl
         change Covered (if W.node.fg.blocks B.root = some B then _ else W)
         split <;> exact hw
@@ -249,7 +256,9 @@ theorem Covered.ingest_admits {L : Local ep p} (h : Covered L) {o : Object p.n}
   classical
   change HoldsBlock _ _ _
   unfold Family.ingest
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hseen), ite_eq_right_of_eq_false _ _ (eq_false hfut),
+  rw [ite_eq_right_of_eq_false _ _
+      (eq_false (by rintro ⟨_, h | ⟨_, h⟩⟩ <;> rw [hm] at h <;> cases h)),
+    ite_eq_right_of_eq_false _ _ (eq_false hseen), ite_eq_right_of_eq_false _ _ (eq_false hfut),
     ite_eq_right_of_eq_false _ _ (eq_false hmiss)]
   dsimp only
   split
@@ -275,7 +284,7 @@ theorem Covered.ingest_admits {L : Local ep p} (h : Covered L) {o : Object p.n}
         node := {L.node with ac := {L.node.ac with declarations := decl}}}
       have hU : Covered U := h.keep rfl (Or.inl rfl)
       have hw := Covered.onBlock_admits (L := U) hU B rfl hslot hf
-      let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+      let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
       change HoldsBlock B L.time (if W.node.fg.blocks B.root = some B then _ else W)
       split <;> exact hw
     · rename_i hn; exact (hn hc).elim
@@ -319,7 +328,7 @@ theorem Covered.recordOwn {L : Local ep p} (h : Covered L) (o : Object p.n)
   generalize Family.retry (if L.atTick then 0 else v.pending.length) v = U at hu ⊢
   split
   · split
-    · exact (hu.onMessage _).retry _
+    · exact (hu.onMessage_publish _).retry _
     · exact hu
   · exact hu
 
