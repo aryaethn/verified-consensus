@@ -3,8 +3,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockMove
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Calls
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
@@ -15,7 +17,7 @@ import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Tactic.Linarith
 
-set_option linter.style.longFile 2900
+set_option linter.style.longFile 3500
 
 public section
 
@@ -922,6 +924,167 @@ theorem optimistic_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin s
       (fun x hx => by rw [optimistic_heads]; exact hx)).trans (tryHead_optLog _ _ _ _) h1
   | restart => exact absurd rfl hc
 
+/-- Observations grow and blocks are kept. -/
+private def OB (A U : State sp.n) : Prop :=
+  (∀ x ∈ A.observations, x ∈ U.observations) ∧ U.blocks = A.blocks
+
+private theorem OB.trans {A U W : State sp.n} (h : OB A U) (k : OB U W) : OB A W :=
+  ⟨fun x hx => k.1 x (h.1 x hx), k.2.trans h.2⟩
+
+private theorem OB.of_eq {A U : State sp.n} (ho : U.observations = A.observations)
+    (hb : U.blocks = A.blocks) : OB A U :=
+  ⟨fun _ hx => ho ▸ hx, hb⟩
+
+private theorem receive_ob (A : State sp.n) (t : Time) (m : Message sp.n) :
+    OB A (receive sp A t m) := by
+  cases m <;> simp only [receive] <;> (try split) <;>
+    first | exact OB.of_eq rfl rfl | exact ⟨fun x hx => List.mem_cons_of_mem _ hx, rfl⟩
+
+private theorem optimistic_ob (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
+    OB A (optimistic sp A Φ t) := by
+  classical
+  unfold optimistic record
+  dsimp only
+  split <;> split_ifs <;> exact OB.of_eq rfl rfl
+
+private theorem regular_ob (A : State sp.n) (Φ : Frame sp.n) (t : Time) (s : Nat) :
+    OB A (regular sp A Φ t s) := by
+  unfold regular record
+  dsimp only
+  split <;> (try split_ifs) <;> exact OB.of_eq rfl rfl
+
+private theorem tryHead_ob (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) :
+    OB A (tryHead sp A Φ t i).1 := by
+  unfold tryHead
+  dsimp only
+  generalize hw : walk sp A Φ t false = w
+  obtain ⟨U, H, d⟩ := w
+  have hU : OB A U := by
+    have h := OB.of_eq (A := A) (U := (walk sp A Φ t false).1) rfl rfl
+    rwa [hw] at h
+  split
+  · exact OB.of_eq rfl rfl
+  split
+  · exact OB.of_eq rfl rfl
+  split
+  · exact ⟨hU.1, hU.2⟩
+  refine OB.trans ?_ (optimistic_ob _ _ _)
+  refine OB.trans ?_ (receive_ob _ _ _)
+  exact ⟨hU.1, hU.2⟩
+
+private theorem tick_ob (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) :
+    OB A (tick sp A Φ t i).1 := by
+  classical
+  unfold tick
+  dsimp only
+  split
+  · exact OB.of_eq rfl rfl
+  split
+  · exact tryHead_ob _ _ _ _
+  split
+  · have hU : OB A (if sp.slot t = 0 then A else regular sp A Φ t (sp.slot t - 1)) := by
+      split
+      · exact OB.of_eq rfl rfl
+      · exact regular_ob _ _ _ _
+    generalize (if sp.slot t = 0 then A else regular sp A Φ t (sp.slot t - 1)) = U at hU ⊢
+    split
+    · refine hU.trans ⟨fun x hx => (receive_ob _ _ _).1 x hx, (receive_ob _ _ _).2⟩
+    · exact hU
+  · exact OB.of_eq rfl rfl
+
+private theorem eraseState_blocks {A : State sp.n} (hE : ∀ x ∈ A.blocks, eraseBlock x.1 = x.1) :
+    (eraseState A).blocks = A.blocks := by
+  change A.blocks.map (Prod.map eraseBlock id) = A.blocks
+  conv_rhs => rw [← List.map_id A.blocks]
+  exact List.map_congr_left fun x hx => by
+    obtain ⟨B, u⟩ := x
+    simp only [Prod.map, id]
+    rw [hE _ hx]
+
+/-- A non-restart AC call keeps the observations. -/
+theorem obs_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n)
+    (call : (epbsAC sp).Call) (hc : call ≠ .restart) :
+    ∀ x ∈ A.observations, x ∈ ((epbsAC sp).step i A Φ t call).1.observations := by
+  classical
+  cases call with
+  | tick =>
+    change ∀ x ∈ (eraseState A).observations,
+      x ∈ (tick sp (eraseState A) (eraseFrame Φ) t i).1.observations
+    exact (tick_ob (eraseState A) (eraseFrame Φ) t i).1
+  | proposal =>
+    change ∀ x ∈ A.observations, x ∈ (proposal sp (eraseState A) (eraseFrame Φ) t).1.observations
+    unfold proposal
+    dsimp only
+    split <;> exact fun x hx => hx
+  | toFG => exact fun x hx => hx
+  | message m =>
+    change ∀ x ∈ (eraseState A).observations, x ∈ (tryHead sp (optimistic sp
+      (receive sp (eraseState A) t m) (eraseFrame Φ) t) (eraseFrame Φ) t i).1.observations
+    exact (((receive_ob (eraseState A) t m).trans (optimistic_ob _ (eraseFrame Φ) t)).trans
+      (tryHead_ob _ (eraseFrame Φ) t i)).1
+  | block B =>
+    let U := if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧ C.root = (eraseBlock B).root then
+      eraseState A else {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks}
+    change ∀ x ∈ A.observations, x ∈
+      (tryHead sp (optimistic sp U (eraseFrame Φ) t) (eraseFrame Φ) t i).1.observations
+    have hUo : U.observations = A.observations := by dsimp only [U]; split <;> rfl
+    exact fun x hx => ((optimistic_ob U (eraseFrame Φ) t).trans
+      (tryHead_ob _ (eraseFrame Φ) t i)).1 x (hUo ▸ hx)
+  | restart => exact absurd rfl hc
+
+/-- **A non-restart AC call keeps the observations and, on erased blocks, the blocks**; a new
+block entry is erased and stamped at the call. -/
+theorem ob_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n)
+    (call : (epbsAC sp).Call) (hc : call ≠ .restart) (hE : ∀ x ∈ A.blocks, eraseBlock x.1 = x.1) :
+    (∀ x ∈ A.observations, x ∈ ((epbsAC sp).step i A Φ t call).1.observations) ∧
+      (∀ x ∈ A.blocks, x ∈ ((epbsAC sp).step i A Φ t call).1.blocks) ∧
+      ∀ x ∈ ((epbsAC sp).step i A Φ t call).1.blocks, eraseBlock x.1 = x.1 ∧
+        (x ∈ A.blocks ∨ x.2 = t) := by
+  classical
+  have hEB := eraseState_blocks hE
+  have conclude {U : State sp.n} (h : OB (eraseState A) U) :
+      (∀ x ∈ A.observations, x ∈ U.observations) ∧ (∀ x ∈ A.blocks, x ∈ U.blocks) ∧
+        ∀ x ∈ U.blocks, eraseBlock x.1 = x.1 ∧ (x ∈ A.blocks ∨ x.2 = t) := by
+    rw [h.2, hEB]
+    exact ⟨h.1, fun x hx => hx, fun x hx => ⟨hE x hx, Or.inl hx⟩⟩
+  cases call with
+  | tick => exact conclude (tick_ob _ _ _ _)
+  | proposal =>
+    refine conclude ?_
+    change OB _ (proposal sp (eraseState A) (eraseFrame Φ) t).1
+    unfold proposal
+    dsimp only
+    split <;> exact OB.of_eq rfl rfl
+  | toFG => exact conclude (OB.of_eq rfl rfl)
+  | message m =>
+    exact conclude (((receive_ob _ _ _).trans (optimistic_ob _ _ _)).trans (tryHead_ob _ _ _ _))
+  | block B =>
+    let U := if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧ C.root = (eraseBlock B).root then
+      eraseState A else {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks}
+    change (∀ x ∈ A.observations, x ∈
+        (tryHead sp (optimistic sp U (eraseFrame Φ) t) (eraseFrame Φ) t i).1.observations) ∧
+      (∀ x ∈ A.blocks, x ∈
+        (tryHead sp (optimistic sp U (eraseFrame Φ) t) (eraseFrame Φ) t i).1.blocks) ∧
+      ∀ x ∈ (tryHead sp (optimistic sp U (eraseFrame Φ) t) (eraseFrame Φ) t i).1.blocks,
+        eraseBlock x.1 = x.1 ∧ (x ∈ A.blocks ∨ x.2 = t)
+    obtain ⟨ho, hb⟩ := (optimistic_ob U (eraseFrame Φ) t).trans (tryHead_ob _ (eraseFrame Φ) t i)
+    rw [hb]
+    have hUo : U.observations = A.observations := by dsimp only [U]; split <;> rfl
+    refine ⟨fun x hx => ho x (hUo ▸ hx), ?_, ?_⟩
+    · intro x hx
+      dsimp only [U]
+      split
+      · rw [hEB]; exact hx
+      · exact List.mem_cons_of_mem _ (hEB ▸ hx)
+    · intro x hx
+      dsimp only [U] at hx
+      split at hx
+      · rw [hEB] at hx; exact ⟨hE x hx, Or.inl hx⟩
+      · rcases List.mem_cons.mp hx with rfl | hx
+        · exact ⟨rfl, Or.inr rfl⟩
+        · rw [hEB] at hx; exact ⟨hE x hx, Or.inl hx⟩
+  | restart => exact absurd rfl hc
+
 /-- New tallies on top of `A`'s, none with an emitted HEAD and none regular. -/
 private def Ext (A U : State sp.n) : Prop := NoneExt A U ∧ NoReg A U ∧ NoKind .optimistic A U
 
@@ -1042,16 +1205,20 @@ private def AdmitEntry {sp : Goldilocks.AC.ACParams} (a : HeadVote sp.n) (e : Lo
 
 /-- A silent entry that is no restart call either. -/
 private def Mute {sp : Goldilocks.AC.ACParams} (e : LogEntry sp) : Prop :=
-  Silent e ∧ ∀ ℓ, e.cut = .ac ℓ → ℓ.call ≠ .restart
+  Silent e ∧ (∀ ℓ, e.cut = .ac ℓ → ℓ.call ≠ .restart) ∧ ∀ D, e.cut ≠ .fg (.block D true)
 
 private theorem mute_fg {sp : Goldilocks.AC.ACParams} {e : LogEntry sp}
-    {f : Goldilocks.FGLabel sp.toParams (epbsAC sp).Payload} (he : e.cut = .fg f) : Mute e :=
-  ⟨silent_fg he, fun ℓ hℓ => by rw [he] at hℓ; cases hℓ⟩
+    {f : Goldilocks.FGLabel sp.toParams (epbsAC sp).Payload} (he : e.cut = .fg f)
+    (hf : ∀ D, f ≠ .block D true := by intro _ h; cases h) : Mute e := by
+  refine ⟨silent_fg he, fun ℓ hℓ => ?_, fun D h => ?_⟩
+  · rw [he] at hℓ; cases hℓ
+  · rw [he] at h; exact hf D (Goldilocks.Cut.fg.inj h)
 
 private theorem mute_ac {sp : Goldilocks.AC.ACParams} {e : LogEntry sp}
     {ℓ : Goldilocks.ACLabel (epbsAC sp)} (he : e.cut = .ac ℓ)
     (hc : ∀ m, ℓ.call ≠ .message m) (hr : ℓ.call ≠ .restart) (hm : ℓ.emits = []) : Mute e :=
-  ⟨silent_ac he hc hm, fun ℓ' hℓ' => by rw [he] at hℓ'; cases hℓ'; exact hr⟩
+  ⟨silent_ac he hc hm, fun ℓ' hℓ' => by rw [he] at hℓ'; cases hℓ'; exact hr,
+    fun D h => by rw [he] at h; cases h⟩
 
 /-- New tallies from `L` to `U`, each with an emitted HEAD emitted by a logged AC call, at a
 time where `L` is joined. -/
@@ -1089,6 +1256,40 @@ private theorem RegLog.of_noReg {t : Time} {L U : Local ep p} {log : List (LogEn
   let ⟨qs, hq, hn⟩ := h
   ⟨qs, hq, fun q hm hk => absurd hk (hn q hm)⟩
 
+/-- `C`'s payload is ready at `A`: a held envelope binds it, and its payload is sampled. -/
+private theorem ReadyPayload.mono {n : Nat} {C : Beacon n} {A B : State n}
+    (h : ReadyPayload C A.holds A.sampled id) (he : ∀ x ∈ A.envelopes, x ∈ B.envelopes)
+    (ho : ∀ x ∈ A.observations, x ∈ B.observations) : ReadyPayload C B.holds B.sampled id :=
+  let ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := h
+  ⟨P, ⟨u, he _ hu⟩, hb, ⟨w, ho _ hw⟩⟩
+
+/-- The store and AC block log from `L` to `U`: the store's block map grows; each new block is a
+logged acceptance whose parent is stored, with its payload ready when the block binds it FULL;
+each logged acceptance is stored; observations grow; and erased AC block entries are kept, new
+ones erased, with stamps at most `t`. -/
+private def StoreLog (t : Time) (L U : Local ep p) (log : List (LogEntry (params L))) : Prop :=
+  (∀ ρ X, L.node.fg.blocks ρ = some X → U.node.fg.blocks ρ = some X) ∧
+  (∀ D ∈ U.node.fg.tree, D ∉ L.node.fg.tree → (∃ e ∈ log, e.cut = .fg (.block D true)) ∧
+    ∃ ρ C, D.parent = some ρ ∧ U.node.fg.blocks ρ = some C ∧
+      (D.acPayload.parentPayload = some C.acPayload.bid.digest →
+        ReadyPayload C U.node.ac.holds U.node.ac.sampled id)) ∧
+  (∀ D, (∃ e ∈ log, e.cut = .fg (.block D true)) → D ∈ U.node.fg.tree) ∧
+  (∀ x ∈ L.node.ac.observations, x ∈ U.node.ac.observations) ∧
+  ((∀ x ∈ L.node.ac.blocks, eraseBlock x.1 = x.1) →
+    (∀ x ∈ L.node.ac.blocks, x ∈ U.node.ac.blocks) ∧
+    (∀ x ∈ U.node.ac.blocks, eraseBlock x.1 = x.1) ∧
+    (Bound t L → (∀ x ∈ L.node.ac.blocks, x.2 ≤ t) → ∀ x ∈ U.node.ac.blocks, x.2 ≤ t))
+
+private theorem StoreLog.of_eq {t : Time} {L U : Local ep p} {log : List (LogEntry (params L))}
+    (hf : ∀ ρ, U.node.fg.blocks ρ = L.node.fg.blocks ρ)
+    (ho : U.node.ac.observations = L.node.ac.observations)
+    (hb : (∀ x ∈ L.node.ac.blocks, eraseBlock x.1 = x.1) → U.node.ac.blocks = L.node.ac.blocks)
+    (hlog : ∀ e ∈ log, ∀ D, e.cut ≠ .fg (.block D true)) : StoreLog t L U log := by
+  refine ⟨fun ρ X h => (hf ρ).trans h, fun D hD hn => absurd ((hf D.root).symm.trans hD) hn,
+    fun D ⟨e, he, hc⟩ => absurd hc (hlog e he D), fun x hx => ho ▸ hx, fun hE => ?_⟩
+  have h := hb hE
+  exact ⟨fun x hx => h ▸ hx, fun x hx => hE x (h ▸ hx), fun _ hs x hx => hs x (h ▸ hx)⟩
+
 /-- A logged fragment from `L` to `U`: the pool grows with stamps and slots in bound and stays
 distinct, and every logged receipt or emission of a ballot leaves it pooled or capped. -/
 private structure HeadFrame (t : Time) (L U : Local ep p) (log : List (LogEntry (params L))) :
@@ -1108,17 +1309,42 @@ private structure HeadFrame (t : Time) (L U : Local ep p) (log : List (LogEntry 
     ∃ e ∈ log, AdmitEntry x.1 e
   reg : RegLog t L U log
   opt : OptFrame L U
+  store : StoreLog t L U log
 
 private theorem HeadFrame.empty {t : Time} {L U : Local ep p}
     (h : U.node.ac.heads = L.node.ac.heads) (ht : U.time = L.time)
     (hev : U.node.ac.envelopes = L.node.ac.envelopes := by rfl)
     (htl : AC.Ext L.node.ac U.node.ac := by exact AC.Ext.of_eq rfl)
-    (hrt : U.node.ac.restartTime = L.node.ac.restartTime := by rfl) : HeadFrame t L U [] :=
+    (hrt : U.node.ac.restartTime = L.node.ac.restartTime := by rfl)
+    (hfg : ∀ ρ, U.node.fg.blocks ρ = L.node.fg.blocks ρ := by exact fun _ => rfl)
+    (hob : U.node.ac.observations = L.node.ac.observations := by rfl)
+    (hbl : (∀ x ∈ L.node.ac.blocks, eraseBlock x.1 = x.1) →
+      U.node.ac.blocks = L.node.ac.blocks := by exact fun _ => rfl) : HeadFrame t L U [] :=
   ⟨fun x hx => h ▸ hx, fun hb => ⟨ht ▸ hb.1, ht ▸ hb.2.1, fun x hx => hb.2.2 x (h ▸ hx)⟩,
     fun _ hs x hx => hs x (h ▸ hx), fun hn => by unfold HeadsNodup at hn ⊢; rw [h]; exact hn,
     fun _ _ _ _ _ he => (nomatch he), fun x hx => hev ▸ hx, fun _ _ he => (nomatch he), hrt,
     fun _ he => (nomatch he), .of_noneExt htl.1, fun _ _ hx hn => absurd (h ▸ hx) hn,
-    .of_noReg htl.2.1, .of_noKind htl.2.2⟩
+    .of_noReg htl.2.1, .of_noKind htl.2.2, .of_eq hfg hob hbl fun _ he => (nomatch he)⟩
+
+private theorem HeadFrame.storeAppend {t : Time} {L U W : Local ep p}
+    {pre : List (LogEntry (params L))} {post : List (LogEntry (params U))}
+    (h : HeadFrame t L U pre) (k : HeadFrame t U W post) : StoreLog t L W (pre ++ post) := by
+  obtain ⟨f1, n1, a1, o1, b1⟩ := h.store
+  obtain ⟨f2, n2, a2, o2, b2⟩ := k.store
+  refine ⟨fun ρ X hX => f2 ρ X (f1 ρ X hX), fun D hD hn => ?_, fun D ⟨e, he, hc⟩ => ?_,
+    fun x hx => o2 x (o1 x hx), fun hE => ?_⟩
+  · by_cases hU : D ∈ U.node.fg.tree
+    · obtain ⟨⟨e, he, hc⟩, ρ, C, hp, hC, hr⟩ := n1 D hU hn
+      exact ⟨⟨e, List.mem_append_left _ he, hc⟩, ρ, C, hp, f2 ρ C hC,
+        fun hf => ReadyPayload.mono (hr hf) k.egrow o2⟩
+    · obtain ⟨⟨e, he, hc⟩, rest⟩ := n2 D hD hU
+      exact ⟨⟨e, List.mem_append_right _ he, hc⟩, rest⟩
+  · rcases List.mem_append.mp he with he | he
+    · exact f2 _ _ (a1 D ⟨e, he, hc⟩)
+    · exact a2 D ⟨e, he, hc⟩
+  · obtain ⟨g1, e1, s1⟩ := b1 hE
+    obtain ⟨g2, e2, s2⟩ := b2 e1
+    exact ⟨fun x hx => g2 x (g1 x hx), e2, fun hb hs => s2 (h.bound hb) (s1 hb hs)⟩
 
 private theorem HeadFrame.append {t : Time} {L U W : Local ep p}
     {pre : List (LogEntry (params L))} {post : List (LogEntry (params U))}
@@ -1163,20 +1389,25 @@ private theorem HeadFrame.append {t : Time} {L U W : Local ep p}
     ⟨ys ++ xs, by rw [hy, hx, List.append_assoc], fun q hq hk =>
       (List.mem_append.mp hq).elim (fun hq => hys q hq hk)
         (fun hq => let ⟨h1, h2, h3⟩ := hxs q hq hk
-          ⟨h1, h2, fun a ha => let ⟨u, hu, hs⟩ := h3 a ha; ⟨u, k.grow _ hu, hs⟩⟩)⟩⟩
+          ⟨h1, h2, fun a ha => let ⟨u, hu, hs⟩ := h3 a ha; ⟨u, k.grow _ hu, hs⟩⟩)⟩,
+    HeadFrame.storeAppend h k⟩
 
 /-- A fragment whose log receives or emits no HEAD and whose pool and clock are unchanged. -/
 private theorem HeadFrame.quiet {t : Time} {L U : Local ep p} {log : List (LogEntry (params L))}
     (h : U.node.ac.heads = L.node.ac.heads) (ht : U.time = L.time)
     (hlog : ∀ e ∈ log, Mute e) (he : U.node.ac.envelopes = L.node.ac.envelopes := by rfl)
     (htl : AC.Ext L.node.ac U.node.ac := by exact AC.Ext.of_eq rfl)
-    (hrt : U.node.ac.restartTime = L.node.ac.restartTime := by rfl) :
+    (hrt : U.node.ac.restartTime = L.node.ac.restartTime := by rfl)
+    (hfg : ∀ ρ, U.node.fg.blocks ρ = L.node.fg.blocks ρ := by exact fun _ => rfl)
+    (hob : U.node.ac.observations = L.node.ac.observations := by rfl)
+    (hbl : (∀ x ∈ L.node.ac.blocks, eraseBlock x.1 = x.1) →
+      U.node.ac.blocks = L.node.ac.blocks := by exact fun _ => rfl) :
     HeadFrame t L U log :=
-  have h0 := HeadFrame.empty (t := t) h ht he htl hrt
+  have h0 := HeadFrame.empty (t := t) h ht he htl hrt hfg hob hbl
   ⟨h0.grow, h0.bound, h0.slot, h0.nodup, fun _ _ a _ e he hE => ((hlog e he).1.head a hE).elim,
     h0.egrow, fun P e he hE => ((hlog e he).1.env P hE).elim, hrt,
-    fun e he => (hlog e he).2, .of_noneExt htl.1, fun _ _ hx hn => absurd (h ▸ hx) hn,
-    .of_noReg htl.2.1, .of_noKind htl.2.2⟩
+    fun e he => (hlog e he).2.1, .of_noneExt htl.1, fun _ _ hx hn => absurd (h ▸ hx) hn,
+    .of_noReg htl.2.1, .of_noKind htl.2.2, .of_eq hfg hob hbl fun e he => (hlog e he).2.2⟩
 
 /-- A fragment ends at any state with its end's node and clock, such as `publish` of the same
 call result. -/
@@ -1196,7 +1427,8 @@ private theorem HeadFrame.congr {t : Time} {L U U' : Local ep p} {log : List (Lo
     ⟨ys, hn ▸ hy, fun q hq hk => let ⟨e, he, ℓ, hℓ, hc, hR, h1, h2, h3, h4⟩ := hys q hq hk
       ⟨e, he, ℓ, hℓ, hc, hR, h1, fun x hx => hn ▸ h2 x hx, h3, h4⟩⟩,
     let ⟨ys, hy, hys⟩ := h.opt
-    ⟨ys, hn ▸ hy, fun q hq hk => hn ▸ hys q hq hk⟩⟩
+    ⟨ys, hn ▸ hy, fun q hq hk => hn ▸ hys q hq hk⟩,
+    by unfold StoreLog; rw [hn]; exact h.store⟩
 
 /-- An AC call at time `τ ∈ [0, t]`, other than a restart, on a node with `L`'s AC state, after
 FG cuts `cs`. -/
@@ -1204,7 +1436,16 @@ private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.
     (nd : Goldilocks.NodeState (epbsAC (params L))) (hnd : nd.ac = L.node.ac) (τ : Time)
     (hτ : 0 ≤ L.time → L.time ≤ t → 0 ≤ τ ∧ τ ≤ t) (c : (epbsAC (params L)).Call)
     (hc : c ≠ .restart) (hwin : ∀ a, c = .message (.head a) → a.slot ≤ (params L).slot τ)
-    (cs : List (Goldilocks.Cut (epbsAC (params L)))) (hcs : ∀ x ∈ cs, ∀ ℓ, x ≠ .ac ℓ) :
+    (cs : List (Goldilocks.Cut (epbsAC (params L)))) (hcs : ∀ x ∈ cs, ∀ ℓ, x ≠ .ac ℓ)
+    (hfg : ∀ ρ X, L.node.fg.blocks ρ = some X → nd.fg.blocks ρ = some X := by
+      exact fun _ _ h => h)
+    (hfgn : ∀ D ∈ nd.fg.tree, D ∉ L.node.fg.tree → .fg (.block D true) ∈ cs ∧
+      ∃ ρ C, D.parent = some ρ ∧ nd.fg.blocks ρ = some C ∧
+        (D.acPayload.parentPayload = some C.acPayload.bid.digest →
+          ReadyPayload C L.node.ac.holds L.node.ac.sampled id) := by
+      exact fun _ hD hn => absurd hD hn)
+    (hacc : ∀ D, .fg (.block D true) ∈ cs → D ∈ nd.fg.tree := by
+      exact fun _ h => by simp at h) :
     HeadFrame t L (transition L ((Goldilocks.Node.acCall L.key nd τ c).1,
       cs ++ [(Goldilocks.Node.acCall L.key nd τ c).2]))
       (CallLog.entries L origin ((Goldilocks.Node.acCall L.key nd τ c).1,
@@ -1228,7 +1469,42 @@ private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.
     exact List.mem_append_right _ (List.mem_singleton_self _)
   refine ⟨fun x hx => hac ▸ hS.1 x hx, fun hb => ⟨hb.1, hb.2.1, fun x hx => ?_⟩,
     fun hb hs x hx => ?_, fun hn => hac ▸ hS.2.2 hn, ?_, fun x hx => hac ▸ hV.1 x hx, ?_,
-    by rw [hac]; exact hT.1, ?_, ?_, ?_, ?_, ?_⟩
+    by rw [hac]; exact hT.1, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  rotate_right 1
+  · -- the store and the AC block log
+    have hO := AC.ob_step (sp := params L) nd.ac (Goldilocks.Node.frame nd) τ L.key c hc
+    rw [hnd] at hO
+    have hfgU : (transition L ((Goldilocks.Node.acCall L.key nd τ c).1,
+        cs ++ [(Goldilocks.Node.acCall L.key nd τ c).2])).node.fg = nd.fg := rfl
+    have hobs := AC.obs_step (sp := params L) nd.ac (Goldilocks.Node.frame nd) τ L.key c hc
+    rw [hnd] at hobs
+    refine ⟨fun ρ X hX => by rw [hfgU]; exact hfg ρ X hX, fun D hD hn => ?_,
+      fun D ⟨e, he, hc'⟩ => ?_, fun x hx => hac ▸ hobs x hx, fun hE => ?_⟩
+    · rw [hfgU] at hD ⊢
+      obtain ⟨hcs', ρ, C, hp, hC, hr⟩ := hfgn D hD hn
+      refine ⟨⟨⟨origin, .fg (.block D true), L.node.ac, L.node.ac⟩, ?_, rfl⟩, ρ, C, hp, hC,
+        fun hf => ?_⟩
+      · simp only [CallLog.entries, List.map_append, List.map_cons, List.map_nil]
+        exact List.mem_append_left _ (List.mem_map.mpr ⟨_, hcs', rfl⟩)
+      · exact ReadyPayload.mono (hr hf) (fun x hx => hac ▸ hV.1 x hx)
+          (fun x hx => hac ▸ hobs x hx)
+    · rw [hfgU]
+      simp only [CallLog.entries, List.map_append, List.map_cons, List.map_nil, List.mem_append,
+        List.mem_singleton] at he
+      rcases he with he | he
+      · obtain ⟨x, hx, rfl⟩ := List.mem_map.mp he
+        change x = .fg (.block D true) at hc'
+        subst hc'
+        exact hacc D hx
+      · subst he
+        simp only [Goldilocks.Node.acCall] at hc'
+        cases hc'
+    · obtain ⟨h1, h2, h3⟩ := hO hE
+      rw [hac]
+      refine ⟨h2, fun x hx => (h3 x hx).1, fun hb hs x hx => ?_⟩
+      rcases (h3 x hx).2 with hx | hx
+      · exact hs x hx
+      · rw [hx]; exact (hτ hb.1 hb.2.1).2
   · rw [hac] at hx
     rcases hS.2.1 x hx with hx | ⟨he, -⟩
     · exact hb.2.2 x hx
@@ -1336,7 +1612,10 @@ private theorem fg_ne_ac {sp : Goldilocks.AC.ACParams} (f : Goldilocks.FGLabel s
 
 /-- `on_block` at the node's clock. -/
 private theorem HeadFrame.onBlock {t : Time} (L : Local ep p) (origin : Origin p.n)
-    (B : Beacon p.n) :
+    (B : Beacon p.n)
+    (hready : ∀ ρ X, B.parent = some ρ → L.node.fg.blocks ρ = some X →
+      B.acPayload.parentPayload = some X.acPayload.bid.digest →
+      ReadyPayload X L.node.ac.holds L.node.ac.sampled id) :
     HeadFrame t L (transition L (Goldilocks.Node.onBlock L.key L.node L.time B))
       (CallLog.entries L origin (Goldilocks.Node.onBlock L.key L.node L.time B)) := by
   unfold Goldilocks.Node.onBlock
@@ -1347,10 +1626,32 @@ private theorem HeadFrame.onBlock {t : Time} (L : Local ep p) (origin : Origin p
     simp only [CallLog.entries, List.map_cons, List.map_nil, List.mem_singleton]
     rintro e rfl
     exact mute_fg rfl
-  · rename_i fg' _
-    exact HeadFrame.acCall L origin {L.node with fg := fg'} rfl L.time (fun h0 ht => ⟨h0, ht⟩)
+  · rename_i fg' hfg'
+    obtain ⟨pr, σ', hnone, hpr, hpar, -, hbl, -, -⟩ := Goldilocks.Store.onBlock_fields hfg'
+    obtain ⟨X, hX⟩ := Option.isSome_iff_exists.mp hpr
+    have hne : pr ≠ B.root := fun h => by rw [h, hnone] at hX; cases hX
+    refine HeadFrame.acCall L origin {L.node with fg := fg'} rfl L.time (fun h0 ht => ⟨h0, ht⟩)
       (.block B) (by intro h; cases h) (by intro a h; cases h) [.fg (.block B true)]
       (by simp only [List.mem_singleton]; rintro x rfl ℓ; exact fg_ne_ac _ ℓ)
+      (fun ρ Y hY => ?_) (fun D hD hn => ?_) (fun D hD => ?_)
+    · change fg'.blocks ρ = some Y
+      rw [hbl]
+      have : ρ ≠ B.root := fun h => by rw [h, hnone] at hY; cases hY
+      rw [Function.update_of_ne this]; exact hY
+    · change fg'.blocks D.root = some D at hD
+      rw [hbl] at hD
+      by_cases hDB : D.root = B.root
+      · rw [hDB, Function.update_self] at hD
+        obtain rfl := (Option.some.inj hD).symm
+        refine ⟨List.mem_singleton_self _, pr, X, hpar, ?_, hready pr X hpar hX⟩
+        change fg'.blocks pr = some X
+        rw [hbl, Function.update_of_ne hne]; exact hX
+      · rw [Function.update_of_ne hDB] at hD; exact absurd hD hn
+    · simp only [List.mem_singleton, Goldilocks.Cut.fg.injEq] at hD
+      cases hD
+      change fg'.blocks B.root = some B
+      rw [hbl, Function.update_self]
+      rfl
 
 
 /-- `on_ac_message` at the node's clock, of a message whose HEAD, if any, is not of a later
@@ -1368,8 +1669,12 @@ private theorem HeadFrame.pre {t : Time} {L M U : Local ep p}
     {log : List (LogEntry (params M))} (k : HeadFrame t M U log)
     (he : M.node.ac.envelopes = L.node.ac.envelopes := by rfl)
     (htl : AC.Ext L.node.ac M.node.ac := by exact AC.Ext.of_eq rfl)
-    (hrt : M.node.ac.restartTime = L.node.ac.restartTime := by rfl) : HeadFrame t L U log := by
-  have h := (HeadFrame.empty (t := t) (L := L) (U := M) hh ht he htl hrt).append k
+    (hrt : M.node.ac.restartTime = L.node.ac.restartTime := by rfl)
+    (hfg : ∀ ρ, M.node.fg.blocks ρ = L.node.fg.blocks ρ := by exact fun _ => rfl)
+    (hob : M.node.ac.observations = L.node.ac.observations := by rfl)
+    (hbl : (∀ x ∈ L.node.ac.blocks, eraseBlock x.1 = x.1) →
+      M.node.ac.blocks = L.node.ac.blocks := by exact fun _ => rfl) : HeadFrame t L U log := by
+  have h := (HeadFrame.empty (t := t) (L := L) (U := M) hh ht he htl hrt hfg hob hbl).append k
   exact h
 
 private theorem HeadFrame.ingest {t : Time} (L : Local ep p) (o : Object p.n) (ds)
@@ -1386,6 +1691,7 @@ private theorem HeadFrame.ingest {t : Time} (L : Local ep p) (o : Object p.n) (d
   rename_i hfut
   split
   · exact HeadFrame.empty rfl rfl rfl
+  rename_i hdep
   dsimp only
   split
   · rename_i m hm
@@ -1401,6 +1707,7 @@ private theorem HeadFrame.ingest {t : Time} (L : Local ep p) (o : Object p.n) (d
     · exact HeadFrame.empty rfl rfl rfl
   · split
     · refine HeadFrame.quiet rfl rfl ?_
+        (hfg := fun ρ => congrFun (Goldilocks.Store.onAttestation_fields _ _).1 ρ)
       simp only [CallLog.entries, Goldilocks.Node.onAttestation, List.map_cons, List.map_nil,
         List.mem_singleton]
       rintro e rfl
@@ -1418,14 +1725,29 @@ private theorem HeadFrame.ingest {t : Time} (L : Local ep p) (o : Object p.n) (d
         seen := o :: L.seen
         relay := if o.auth = .none then L.relay else o :: L.relay
         node := {L.node with ac := {L.node.ac with declarations := decl}}}
+      have hready : ∀ ρ X, B.parent = some ρ → M.node.fg.blocks ρ = some X →
+          B.acPayload.parentPayload = some X.acPayload.bid.digest →
+          ReadyPayload X M.node.ac.holds M.node.ac.sampled id := by
+        intro ρ X hp hX hf
+        by_contra hn
+        apply hdep
+        have hρ : parentRoot ep.genesisRoot i.parent = ρ := Option.some.inj hp
+        subst hρ
+        refine ⟨i, by assumption, ?_⟩
+        change match L.node.fg.blocks (parentRoot ep.genesisRoot i.parent) with
+          | none => True
+          | some P => i.header.parentPayload = some P.acPayload.bid.digest ∧
+              ¬ ReadyPayload P L.node.ac.holds L.node.ac.sampled id
+        rw [show L.node.fg.blocks (parentRoot ep.genesisRoot i.parent) = some X from hX]
+        exact ⟨hf, hn⟩
       have h := HeadFrame.pre (t := t) (L := L) (M := M) rfl rfl
-        ((HeadFrame.onBlock M origin B).congr (U' := Family.publish M (some o) _) rfl rfl)
+        ((HeadFrame.onBlock M origin B hready).congr (U' := Family.publish M (some o) _) rfl rfl)
       by_cases hc : (Family.publish M (some o)
           (Goldilocks.Node.onBlock M.key M.node M.time B)).node.fg.blocks
           B.root = some B
       · repeat erw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
         exact ⟨h.grow, h.bound, h.slot, h.nodup, h.hit, h.egrow, h.ehit, h.rst, h.nores, h.tal,
-          h.admit, h.reg, h.opt⟩
+          h.admit, h.reg, h.opt, h.store⟩
       · repeat erw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
         exact h
     · exact HeadFrame.empty rfl rfl rfl
@@ -1436,6 +1758,9 @@ private theorem HeadFrame.release {t : Time} (L : Local ep p) :
     (FGProjection.Calls.release_node L).2.2 (by rw [(FGProjection.Calls.release_node L).1])
     (.of_eq (by rw [(FGProjection.Calls.release_node L).1]))
     (by rw [(FGProjection.Calls.release_node L).1])
+    (fun _ => by rw [(FGProjection.Calls.release_node L).1])
+    (by rw [(FGProjection.Calls.release_node L).1])
+    (fun _ => by rw [(FGProjection.Calls.release_node L).1])
 
 private theorem HeadFrame.retry {t : Time} (k : Nat) (L : Local ep p) :
     HeadFrame t L (CallLog.retryLog k L).1 (CallLog.retryLog k L).2 := by
@@ -1456,7 +1781,10 @@ private theorem HeadFrame.retry {t : Time} (k : Nat) (L : Local ep p) :
             (FGProjection.Calls.release_node a.1).2.2 (ih (Family.release a.1))
             (he := by rw [(FGProjection.Calls.release_node a.1).1])
             (htl := .of_eq (by rw [(FGProjection.Calls.release_node a.1).1]))
-            (hrt := by rw [(FGProjection.Calls.release_node a.1).1])))
+            (hrt := by rw [(FGProjection.Calls.release_node a.1).1])
+            (hfg := fun _ => by rw [(FGProjection.Calls.release_node a.1).1])
+            (hob := by rw [(FGProjection.Calls.release_node a.1).1])
+            (hbl := fun _ => by rw [(FGProjection.Calls.release_node a.1).1])))
 
 private theorem HeadFrame.fold {t : Time} {α β : Type} (state : β → Local ep p) (b : β)
     (f : β → α → β × List (LogEntry (params (state b))))
@@ -1491,7 +1819,10 @@ private theorem HeadFrame.process {t : Time} (L : Local ep p) (o : Object p.n) (
       (by rw [(FGProjection.Calls.release_node a.1).1]) (FGProjection.Calls.release_node a.1).2.2
       (HeadFrame.retry b.pending.length b) (he := by rw [(FGProjection.Calls.release_node a.1).1])
       (htl := .of_eq (by rw [(FGProjection.Calls.release_node a.1).1]))
-      (hrt := by rw [(FGProjection.Calls.release_node a.1).1]))
+      (hrt := by rw [(FGProjection.Calls.release_node a.1).1])
+            (hfg := fun _ => by rw [(FGProjection.Calls.release_node a.1).1])
+            (hob := by rw [(FGProjection.Calls.release_node a.1).1])
+            (hbl := fun _ => by rw [(FGProjection.Calls.release_node a.1).1]))
   have h := HeadFrame.fold id M f o.parts.reverse fun U x _ => hf U x
   exact HeadFrame.pre (L := L) (M := M) rfl rfl h
 
@@ -1508,7 +1839,10 @@ private theorem HeadFrame.recordOwn {t : Time} (L : Local ep p) (o : Object p.n)
         (FGProjection.Calls.release_node a.1).2.2 (HeadFrame.retry _ b)
         (he := by rw [(FGProjection.Calls.release_node a.1).1])
         (htl := .of_eq (by rw [(FGProjection.Calls.release_node a.1).1]))
-        (hrt := by rw [(FGProjection.Calls.release_node a.1).1])))
+        (hrt := by rw [(FGProjection.Calls.release_node a.1).1])
+            (hfg := fun _ => by rw [(FGProjection.Calls.release_node a.1).1])
+            (hob := by rw [(FGProjection.Calls.release_node a.1).1])
+            (hbl := fun _ => by rw [(FGProjection.Calls.release_node a.1).1])))
   unfold CallLog.recordOwnLog
   dsimp only
   split <;> try exact h
@@ -1556,6 +1890,20 @@ private theorem proposal_ext {sp : Goldilocks.AC.ACParams} (A : State sp.n)
   · exact ⟨[], rfl, by simp⟩
   · exact AC.walk_noKind _ _ _ _ _
 
+private theorem proposal_obs {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) :
+    (AC.proposal sp (eraseState A) Φ t).1.observations = A.observations := by
+  unfold AC.proposal
+  dsimp only
+  split <;> rfl
+
+private theorem proposal_blocks {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (hE : ∀ x ∈ A.blocks, eraseBlock x.1 = x.1) :
+    (AC.proposal sp (eraseState A) Φ t).1.blocks = A.blocks := by
+  unfold AC.proposal
+  dsimp only
+  split <;> exact AC.eraseState_blocks hE
+
 private theorem proposal_restart {sp : Goldilocks.AC.ACParams} (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) :
     (AC.proposal sp (eraseState A) Φ t).1.restartTime = A.restartTime := by
@@ -1571,7 +1919,7 @@ private theorem HeadFrame.act {t : Time} (L : Local ep p) (d : Duty)
   | retry =>
     have h := HeadFrame.retry (t := t) L.pending.length L
     exact ⟨h.grow, h.bound, h.slot, h.nodup, h.hit, h.egrow, h.ehit, h.rst, h.nores, h.tal,
-      h.admit, h.reg, h.opt⟩
+      h.admit, h.reg, h.opt, h.store⟩
   | receive u =>
     obtain ⟨hu0, hut⟩ := hd u (Or.inl rfl)
     let M := {L with time := u, inbox := []}
@@ -1582,16 +1930,17 @@ private theorem HeadFrame.act {t : Time} (L : Local ep p) (d : Duty)
       ⟨fun x hx => hx, fun hb => ⟨hu0, hut, hb.2.2⟩, fun _ => id, id,
         fun _ _ _ _ _ he => (nomatch he), fun x hx => hx, fun _ _ he => (nomatch he), rfl,
         fun _ he => (nomatch he), .of_noneExt (.of_eq rfl), fun _ _ hx hn => absurd hx hn,
-        .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩⟩
+        .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩,
+        .of_eq (fun _ => rfl) rfl (fun _ => rfl) fun _ he => (nomatch he)⟩
     have h1 := h0.append h
     exact ⟨h1.grow, h1.bound, h1.slot, h1.nodup, h1.hit, h1.egrow, h1.ehit, h1.rst, h1.nores,
-      h1.tal, h1.admit, h1.reg, h1.opt⟩
+      h1.tal, h1.admit, h1.reg, h1.opt, h1.store⟩
   | tick u =>
     obtain ⟨hu0, hut⟩ := hd u (Or.inr rfl)
     have h := HeadFrame.acCall (t := t) L (.duty (.tick u)) L.node rfl u (fun _ _ => ⟨hu0, hut⟩)
       .tick (by intro h; cases h) (by intro a h; cases h) [] (by simp)
     exact ⟨h.grow, h.bound, h.slot, h.nodup, h.hit, h.egrow, h.ehit, h.rst, h.nores, h.tal,
-      h.admit, h.reg, h.opt⟩
+      h.admit, h.reg, h.opt, h.store⟩
   | propose s =>
     unfold CallLog.actLog
     dsimp only
@@ -1603,9 +1952,11 @@ private theorem HeadFrame.act {t : Time} (L : Local ep p) (d : Duty)
       exact mute_ac (ℓ := ⟨.proposal, _, []⟩) rfl (fun _ h => by cases h) (by intro h; cases h) rfl
     split
     · exact HeadFrame.quiet (proposal_heads _ _ _) rfl hq (proposal_envelopes _ _ _)
-        (proposal_ext _ _ _) (proposal_restart _ _ _)
+        (proposal_ext _ _ _) (proposal_restart _ _ _) (hob := proposal_obs _ _ _)
+        (hbl := fun hE => proposal_blocks _ _ _ hE)
     · exact HeadFrame.quiet (proposal_heads _ _ _) rfl hq (proposal_envelopes _ _ _)
-        (proposal_ext _ _ _) (proposal_restart _ _ _)
+        (proposal_ext _ _ _) (proposal_restart _ _ _) (hob := proposal_obs _ _ _)
+        (hbl := fun hE => proposal_blocks _ _ _ hE)
   | offer s =>
     simp only [CallLog.actLog, Family.act]
     split <;> exact HeadFrame.empty rfl rfl rfl
@@ -1619,6 +1970,15 @@ private theorem HeadFrame.act {t : Time} (L : Local ep p) (d : Duty)
         rw [(FGProjection.Calls.release_node L).1]))
       (hrt := by
         change (Family.release L).node.ac.restartTime = L.node.ac.restartTime
+        rw [(FGProjection.Calls.release_node L).1])
+      (hfg := fun _ => by
+        change (Family.release L).node.fg.blocks _ = L.node.fg.blocks _
+        rw [(FGProjection.Calls.release_node L).1])
+      (hob := by
+        change (Family.release L).node.ac.observations = L.node.ac.observations
+        rw [(FGProjection.Calls.release_node L).1])
+      (hbl := fun _ => by
+        change (Family.release L).node.ac.blocks = L.node.ac.blocks
         rw [(FGProjection.Calls.release_node L).1])
     · change (Family.release L).node.ac.heads = L.node.ac.heads
       rw [(FGProjection.Calls.release_node L).1]
@@ -1637,14 +1997,16 @@ private theorem HeadFrame.act {t : Time} (L : Local ep p) (d : Duty)
         rintro e rfl
         exact mute_ac (ℓ := ⟨.toFG, _, []⟩) rfl (fun _ h => by cases h) (by intro h; cases h) rfl
       split
-      · exact HeadFrame.quiet rfl rfl hq
+      · exact HeadFrame.quiet rfl rfl hq (hbl := fun hE => AC.eraseState_blocks hE)
       · split
-        · refine HeadFrame.quiet rfl rfl fun e he => ?_
+        · refine HeadFrame.quiet rfl rfl (fun e he => ?_)
+            (hbl := fun hE => AC.eraseState_blocks hE)
           rcases List.mem_append.mp he with he | he
           · exact hq e he
           · obtain rfl := List.mem_singleton.mp he
             exact mute_fg rfl
-        · refine HeadFrame.quiet rfl rfl fun e he => ?_
+        · refine HeadFrame.quiet rfl rfl (fun e he => ?_)
+            (hbl := fun hE => AC.eraseState_blocks hE)
           rcases List.mem_append.mp he with he | he
           · exact hq e he
           · obtain rfl := List.mem_singleton.mp he
@@ -1716,7 +2078,8 @@ private theorem HeadFrame.tick {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.E
       ⟨fun x hx => hx, fun hb => ⟨ht, le_rfl, hb.2.2⟩, fun _ => id, id,
         fun _ _ _ _ _ he => (nomatch he), fun x hx => hx, fun _ _ he => (nomatch he), rfl,
         fun _ he => (nomatch he), .of_noneExt (.of_eq rfl), fun _ _ hx hn => absurd hx hn,
-        .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩⟩
+        .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩,
+        .of_eq (fun _ => rfl) rfl (fun _ => rfl) fun _ he => (nomatch he)⟩
     have hrun := HeadFrame.runDuties ρ y start (P.duties t) fun d hd u hu => by
       obtain rfl := duty_time (Or.inl hd) hu; exact ⟨ht, le_rfl⟩
     exact (h0.append hrun).append
@@ -1724,7 +2087,8 @@ private theorem HeadFrame.tick {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.E
   · exact ⟨fun x hx => hx, fun hb => ⟨ht, le_rfl, hb.2.2⟩, fun _ => id, id,
       fun _ _ _ _ _ he => (nomatch he), fun x hx => hx, fun _ _ he => (nomatch he), rfl,
         fun _ he => (nomatch he), .of_noneExt (.of_eq rfl), fun _ _ hx hn => absurd hx hn,
-        .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩⟩
+        .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩,
+        .of_eq (fun _ => rfl) rfl (fun _ => rfl) fun _ he => (nomatch he)⟩
 
 private theorem HeadFrame.deliver {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.EngineNode ep E)
     (o : (protoOf (epbsFamily ep) E).Object) :
@@ -2208,6 +2572,128 @@ private theorem regular_event (hv : (epbsSystem ep V).Valid r) (y : V) {i : Nat}
     · obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i)
         (fun ev' h => by rw [hev] at h; cases h; exact hn)
       exact (talliesAt_nil (by rw [h1]) hq).elim
+
+/-- **The store log of every event**: `StoreLog` from the cut before it to the cut after it, at
+its time. -/
+private theorem storeLog_event (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
+    StoreLog (evtTime r i) (Reads.atCut r y i) (Reads.atCut r y (i + 1)) (eventLog r y i) := by
+  cases hev : r.2.events[i]? with
+  | none =>
+    obtain ⟨h1, h2⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hev] at h)
+    rw [h1, h2]
+    exact .of_eq (fun _ => rfl) rfl (fun _ => rfl) fun _ he => (nomatch he)
+  | some ev =>
+    have ht0 : 0 ≤ ev.time := (hv.in_horizon ev (List.mem_of_getElem? hev)).1
+    have hT : evtTime r i = ev.time := evtTime_of hev
+    by_cases hn : ev.node = y
+    · cases ev with
+      | tick w t =>
+        obtain rfl : w = y := hn
+        rw [hT]; exact (HeadFrame.event (t := t) w ht0 (Or.inl hev)).store
+      | deliver w o t =>
+        obtain rfl : w = y := hn
+        rw [hT]; exact (HeadFrame.event (t := t) w ht0 (Or.inr ⟨o, hev⟩)).store
+      | restart w t =>
+        have hn' : w = y := hn
+        rw [hn'] at hev
+        have hlog : eventLog r y i = (CallLog.restartLog r.2 (r.2.stateBefore i y) y t).2 := by
+          simp [eventLog, hev]
+        have hst : Reads.atCut r y (i + 1) =
+            (CallLog.restartLog r.2 (r.2.stateBefore i y) y t).1.st := by
+          unfold Reads.atCut
+          rw [r.2.stateBefore_succ hev]
+          simp only [Model.Run.step]
+          rw [Function.update_self]
+          rfl
+        rw [hlog, hst]
+        refine .of_eq (fun _ => rfl) rfl (fun hE => AC.eraseState_blocks hE) ?_
+        simp only [CallLog.restartLog, CallLog.entries, Goldilocks.Node.restart, List.map_cons,
+          List.map_nil, List.mem_singleton]
+        rintro e rfl D h
+        cases h
+    · obtain ⟨h1, h2⟩ := atCut_succ_other (r := r) y (i := i)
+        (fun ev' h => by rw [hev] at h; cases h; exact hn)
+      rw [h1, h2]
+      exact .of_eq (fun _ => rfl) rfl (fun _ => rfl) fun _ he => (nomatch he)
+
+private theorem fg_blocks_mono (hv : (epbsSystem ep V).Valid r) (y : V) {i m : Nat} (h : i ≤ m)
+    {ρ : Nat} {X : Beacon (Fintype.card V)}
+    (hX : (Reads.atCut r y i).node.fg.blocks ρ = some X) :
+    (Reads.atCut r y m).node.fg.blocks ρ = some X := by
+  induction m, h using Nat.le_induction with
+  | base => exact hX
+  | succ m _ ih => exact (storeLog_event hv y m).1 ρ X ih
+
+private theorem tree_first (y : V) {m : Nat} {D : Beacon (Fintype.card V)}
+    (hD : D ∈ (Reads.atCut r y m).node.fg.tree) :
+    D ∈ (Reads.atCut r y 0).node.fg.tree ∨ ∃ i < m, D ∉ (Reads.atCut r y i).node.fg.tree ∧
+      D ∈ (Reads.atCut r y (i + 1)).node.fg.tree := by
+  induction m with
+  | zero => exact Or.inl hD
+  | succ m ih =>
+    by_cases h : D ∈ (Reads.atCut r y m).node.fg.tree
+    · rcases ih h with h0 | ⟨i, hi, h1, h2⟩
+      · exact Or.inl h0
+      · exact Or.inr ⟨i, by omega, h1, h2⟩
+    · exact Or.inr ⟨m, by omega, h, hD⟩
+
+/-- A block new in a node's store at an event was accepted by it then, with its parent stored and
+its payload ready when it binds the parent FULL. -/
+private theorem new_block (hv : (epbsSystem ep V).Valid r) (y : V) {i : Nat}
+    {D : Beacon (Fintype.card V)} (h1 : D ∉ (Reads.atCut r y i).node.fg.tree)
+    (h2 : D ∈ (Reads.atCut r y (i + 1)).node.fg.tree) :
+    AcceptAt r y i D ∧ ∃ ρ C, D.parent = some ρ ∧
+      (Reads.atCut r y (i + 1)).node.fg.blocks ρ = some C ∧
+      (D.acPayload.parentPayload = some C.acPayload.bid.digest →
+        ReadyPayload C (Reads.atCut r y (i + 1)).node.ac.holds
+          (Reads.atCut r y (i + 1)).node.ac.sampled id) := by
+  obtain ⟨⟨e, he, hc⟩, rest⟩ := (storeLog_event hv y i).2.1 D h2 h1
+  have hil : i < r.2.events.length := by
+    by_contra hn
+    have hnone : r.2.events[i]? = none := List.getElem?_eq_none_iff.mpr (by omega)
+    have : eventLog r y i = [] := by simp [eventLog, hnone]
+    rw [this] at he; cases he
+  exact ⟨⟨hil, e, he, hc⟩, rest⟩
+
+private theorem accept_tree (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
+    {D : Beacon (Fintype.card V)} (h : AcceptAt r y i D) :
+    D ∈ (Reads.atCut r y (i + 1)).node.fg.tree :=
+  (storeLog_event hv y i).2.2.1 D h.2
+
+private theorem tree_zero_parent {y : V} {D : Beacon (Fintype.card V)}
+    (h : D ∈ (Reads.atCut r y 0).node.fg.tree) : D.parent = none := by
+  have h0 : (Reads.atCut r y 0).node.fg =
+      Goldilocks.Store.init (epbsAC (params (Reads.atCut r y 0))).genesisPayload := rfl
+  change (Reads.atCut r y 0).node.fg.blocks D.root = some D at h
+  rw [h0] at h
+  unfold Goldilocks.Store.init at h
+  dsimp only at h
+  split_ifs at h
+  obtain rfl := (Option.some.inj h).symm
+  simp [Goldilocks.Params.genesisBlock]
+
+/-- **An event's ancestors of a stored block are stored**: a later store's ancestors of a block in
+an earlier, reachable store are in the earlier store. -/
+private theorem anc_stored (hv : (epbsSystem ep V).Valid r) (y : V) {m j : Nat} (hmj : m ≤ j)
+    {P X : Beacon (Fintype.card V)} (hP : P ∈ (Reads.atCut r y m).node.fg.tree)
+    (hX : (Reads.atCut r y j).node.fg.Anc X P) : X ∈ (Reads.atCut r y m).node.fg.tree := by
+  have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y m)).1
+  have hacc := Goldilocks.Store.accepted_tree _ _ _ _ hreach
+  induction hX using Relation.ReflTransGen.head_induction_on with
+  | refl => exact hP
+  | @head X' Y hpar _ ih =>
+    obtain ⟨hXj, hYj, hYp⟩ := hpar
+    -- `Y` is stored at `m`, so its parent is
+    have hYm := ih
+    rcases (hacc.2.2.2 Y hYm).cases_tail with hg | ⟨Z, -, hZ⟩
+    · subst hg; simp [Goldilocks.Params.genesisBlock] at hYp
+    · obtain ⟨hZm, -, hYZ⟩ := hZ
+      have hr : Z.root = X'.root := Option.some.inj (hYZ.symm.trans hYp)
+      have hZj := fg_blocks_mono hv y hmj (hZm : (Reads.atCut r y m).node.fg.blocks Z.root = some Z)
+      have hXj' : (Reads.atCut r y j).node.fg.blocks X'.root = some X' := hXj
+      rw [hr, hXj'] at hZj
+      obtain rfl := Option.some.inj hZj
+      exact hZm
 
 /-- **An optimistic tally of an event** read in its slot before `ts s + 2Δ`, with its supporters
 in the pool after the event. -/
@@ -2782,6 +3268,103 @@ theorem optimistic_supporters_relayed {V : Type} [Fintype V] [DecidableEq V] {ep
     have h1 : q₁.time < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC := hlt
     rw [hju]; linarith
   exact regular_read_holds hv hnet hx hsj hu has hq₂ hk₂ hs₂ hh₂ hg hz
+
+open Family Model in
+/-- **The FULL edges below a relayed block are sampled before the voter's deadline** (the joint
+lane's `LineSampled r P a.slot y j`, unfolded, at an honest cast of `a` by `y` at event `j`). An
+honest node holds `P` by `ts l + Δ` for a slot `l < a.slot`, and `P` lies above `y`'s finalized
+block. `P`'s acceptance is relayed to `y` by `ts(a.slot) − 2Δ`; every block of `P`'s line that `y`
+stores by then binding its parent FULL was admitted only with that parent's payload ready
+(`missingDependency`), so `y` holds a binding envelope and a sample of it, stamped before the
+voter's deadline `ts(a.slot) + Δ`. Stock Goldilocks has no payload and no analogue. -/
+theorem line_sampled_of_relay {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {g z : Time}
+    (hnet : NetService r g z) {P : Beacon (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (ha : q.emittedHead = some a) (hav : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    (hg : g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat)) (hz : r.2.cutTime (j + 1) ≤ z) {l : Nat}
+    (hl : l < a.slot)
+    (hx : ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
+      P ∈ (Reads.atCut r x i).node.fg.tree ∧ r.2.cutTime i ≤ 4 * r.1.ΔAC * l + r.1.ΔAC)
+    (hanc : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P) :
+    let y := r.2.key a.signer
+    let st := (Reads.atCut r y j).node.fg
+    ∀ C ∈ st.tree, ∀ D ∈ st.tree, D.parent = some C.root →
+      D.acPayload.parentPayload = some C.acPayload.bid.digest → st.Anc D P →
+      ∃ e : Envelope (Fintype.card V), (∃ u, (e, u) ∈ (Reads.atCut r y j).node.ac.envelopes) ∧
+        e.Binds C id ∧ ∃ u', u' < 4 * r.1.ΔAC * a.slot + r.1.ΔAC ∧
+          (⟨e.slot, e.root, e.payload⟩, u') ∈ (Reads.atCut r y j).node.ac.observations := by
+  intro y st C hC D hD hDC hf hDP
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hm := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  obtain ⟨hsa, hta, hla, -⟩ := head_cast_sends hv hq ha
+  have hrs := head_cast_restarts hv hq ha
+  have hc : IsCall r y j := by
+    obtain ⟨-, hjl, e, he, -⟩ := hsa
+    exact ⟨hjl, List.ne_nil_of_mem he⟩
+  have hjl : j < r.2.events.length := hc.1
+  have hy : r.2.point.HonestAt y (evtTime r j) := hta ▸ hav
+  have ha1 : 1 ≤ a.slot := by omega
+  have hS : (4 * r.1.ΔAC * a.slot : Time) =
+      4 * r.1.ΔAC * (a.slot - 1 : Nat) + 4 * r.1.ΔAC := by
+    have : (a.slot : Time) = ((a.slot - 1 : Nat) : Time) + 1 := by
+      have : a.slot = (a.slot - 1) + 1 := by omega
+      conv_lhs => rw [this]
+      push_cast; ring
+    rw [this]; ring
+  have hlS : (4 * r.1.ΔAC * l : Time) ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) := by
+    have : (l : Time) ≤ ((a.slot - 1 : Nat) : Time) := by exact_mod_cast (by omega : l ≤ a.slot - 1)
+    nlinarith
+  -- `y` stores `P` at a cut `m₀ ≤ j` all of whose events are before the deadline
+  obtain ⟨m₀, hm₀j, hPm, hm₀t⟩ : ∃ m₀ ≤ j, P ∈ (Reads.atCut r y m₀).node.fg.tree ∧
+      ∀ i < m₀, evtTime r i < 4 * r.1.ΔAC * a.slot + r.1.ΔAC := by
+    obtain ⟨x, i, hil, hxh, hPx, hit⟩ := hx
+    rcases tree_first x hPx with h0 | ⟨i', hi', hn, hP1⟩
+    · exact ⟨0, Nat.zero_le _, h0, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    obtain ⟨hacc, -⟩ := new_block hv x hn hP1
+    have hi't : evtTime r i' ≤ r.2.cutTime i := hm.cutTime_mono (i' + 1) i (by omega) hil
+    have hxi : r.2.point.HonestAt x (evtTime r i') :=
+      fun hf' => hxh (r.2.point.faultyAt_mono hi't hf')
+    have hτ : max (evtTime r i') g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) + r.1.ΔAC :=
+      max_le (by linarith) (by linarith)
+    have hdl : ∀ k ≤ j, deadline r y k (max (evtTime r i') g) r.1.ΔAC ≤
+        4 * r.1.ΔAC * (a.slot - 1 : Nat) + 2 * r.1.ΔAC := by
+      intro k hk
+      have h1 := deadline_le (r := r) (y := y) (k := k) (τ := max (evtTime r i') g)
+        (δ := r.1.ΔAC) (fun j' hj' hR => hrs j' (hj'.trans hk) hR)
+      have h2 : max (max (evtTime r i') g) (4 * r.1.ΔAC * (a.slot - 1 : Nat)) ≤
+          4 * r.1.ΔAC * (a.slot - 1 : Nat) + r.1.ΔAC := max_le hτ (by linarith)
+      linarith
+    obtain ⟨k', hk'j, hAy, hlt⟩ := hnet.block x i' P hxi (Or.inl hacc) y j hy hc hz
+      (by have := hdl j le_rfl; linarith) hanc
+    have hk't : evtTime r k' < 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 2 * r.1.ΔAC :=
+      lt_of_lt_of_le hlt (hdl k' hk'j)
+    have hk'lt : k' < j := by
+      rcases Nat.lt_or_eq_of_le hk'j with h | rfl
+      · exact h
+      · exfalso; linarith
+    refine ⟨k' + 1, hk'lt, accept_tree hv hAy, fun i hi => ?_⟩
+    have := evtTime_mono hv (Nat.lt_succ_iff.mp hi) hAy.1
+    linarith
+  -- `D` is stored by `m₀`, and was admitted with its parent's payload ready
+  have hDm := anc_stored hv y hm₀j hPm hDP
+  rcases tree_first y hDm with h0 | ⟨iD, hiD, hn, hD1⟩
+  · rw [tree_zero_parent h0] at hDC; cases hDC
+  obtain ⟨-, ρ, C', hp, hC', hr⟩ := new_block hv y hn hD1
+  have hρ : ρ = C.root := Option.some.inj (hp.symm.trans hDC)
+  subst hρ
+  have hC'j := fg_blocks_mono hv y (show iD + 1 ≤ j by omega) hC'
+  have hCj : (Reads.atCut r y j).node.fg.blocks C.root = some C := hC
+  rw [hCj] at hC'j
+  obtain rfl := Option.some.inj hC'j
+  obtain ⟨e, ⟨u, hu⟩, hb, ⟨u', hu'⟩⟩ := hr hf
+  have hle : iD + 1 ≤ j := by omega
+  refine ⟨e, ⟨u, envelope_mono r.2 hv y hle hjl.le hu⟩, hb, u', ?_,
+    samples_mono r.2 y hle hu'⟩
+  have h1 := sample_time_le_cut r.2 hv y (by omega) hu'
+  have h2 := hm₀t iD hiD
+  change u' ≤ evtTime r iD at h1
+  linarith
 
 end Consensus.EpbsGoldilocks
 
