@@ -224,18 +224,21 @@ theorem select_none_of_headsLe {c : Nat} {A : State sp.n} (h : HeadsLe c A) {t :
     · rename_i hx
       exfalso
       obtain ⟨x, ⟨-, -, hx⟩, -⟩ := hx
-      have hz : (Confirmation.actual Φ (A.headView Φ (sp.slot t) ⊤) x).card = 0 := by
+      let D := A.headView Φ (sp.slot t) ⊤
+      have hz : (Confirmation.actual Φ { D with held := D.support } x).card = 0 := by
         rw [Finset.card_eq_zero]
         apply Finset.image_eq_empty.mpr
         apply Finset.filter_eq_empty_iff.mpr
         intro v hv
         exfalso
-        simp only [State.headView, Pool.read, List.mem_toFinset, List.mem_map, List.mem_filter,
+        have hv := (Finset.mem_filter.mp hv).1
+        simp only [List.mem_toFinset, List.mem_map, List.mem_filter,
           decide_eq_true_eq] at hv
         obtain ⟨⟨w, u⟩, ⟨hwu, hs, -⟩, rfl⟩ := hv
         have := h _ hwu
         dsimp only at hs this
         omega
+      rw [hz] at hx
       omega
     · rfl
   · rfl

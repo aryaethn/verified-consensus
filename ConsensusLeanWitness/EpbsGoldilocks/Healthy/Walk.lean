@@ -25,7 +25,8 @@ def optimisticSelectC (sp : ACParams) (c : List (Beacon sp.n)) (t : Time) (joine
     Option Node :=
   let s := sp.slot t
   if joined ∧ 0 < s ∧ t < sp.ts s + 2 * sp.Δ then
-    deepestN c fun x => candC c s x ∧ ¬veto x ∧ 3 * sp.committeeSize ≤ 4 * (actualC c V x).card
+    deepestN c fun x => candC c s x ∧ ¬veto x ∧
+      3 * sp.committeeSize ≤ 4 * (actualC c { V with held := V.support } x).card
   else none
 
 theorem Rooted.optimisticSelect_eq (hc : Rooted c F) (t : Time) (joined : Prop) [Decidable joined]
