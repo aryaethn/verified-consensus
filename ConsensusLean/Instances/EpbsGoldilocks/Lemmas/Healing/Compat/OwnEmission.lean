@@ -398,6 +398,8 @@ private theorem eOut_ingest (L : Local ep p) (o : Wire.Object p.n)
   split
   · exact .refl _
   split
+  · exact .refl _
+  split
   · exact .of_eq rfl (fun _ h => h) rfl rfl fun _ h => h
   let L' : Local ep p := { L with
     seen := o :: L.seen
@@ -432,7 +434,7 @@ private theorem eOut_ingest (L : Local ep p) (o : Wire.Object p.n)
         have hU : EOut L U [] :=
           hL'.trans ⟨rfl, fun _ h => h, [], rfl, fun a ha => ha.elim Or.inl
             (fun h => (RelHeadIn.nil h).elim), fun e he _ => Or.inl he⟩
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : EOut L W [] := hU.trans (eOut_onBlock U B)
         change EOut L (if W.node.fg.blocks B.root = some B then _ else W) []
         split
@@ -473,10 +475,13 @@ private theorem eOut_process (L : Local ep p) (o : Wire.Object p.n)
     exact hu.trans ((eOut_ingest U x ds).trans ((eOut_release _).trans (eOut_retry _ _)))
 
 private theorem eOut_flush (U : Local ep p) :
-    EOut U {({U with outbox := []} : Local ep p) with outbox := [] ++ U.outbox} [] :=
+    EOut U {({U with outbox := [], forwards := []} : Local ep p) with
+      outbox := [] ++ (U.outbox ++ U.forwards.map forwardCandidate)} [] :=
   .of_eq rfl (fun _ h => h) rfl rfl fun a ha => by
-    change QHead ([] ++ U.outbox) a at ha
-    rwa [List.nil_append] at ha
+    change QHead ([] ++ (U.outbox ++ U.forwards.map forwardCandidate)) a at ha
+    rw [List.nil_append] at ha
+    refine (qHead_append.mp ha).resolve_right fun ⟨c, hc, hca⟩ => ?_
+    obtain ⟨⟨t, _ | m, cs⟩, -, rfl⟩ := List.mem_map.mp hc <;> cases hca
 
 private theorem eOut_append_noHead {L U : Local ep p} (hk : U.key = L.key)
     (hs : L.seen ⊆ U.seen) (ht : U.node.ac.tallies = L.node.ac.tallies)
@@ -517,7 +522,7 @@ private theorem eOut_act (L : Local ep p) (d : Duty) :
       (eOut_flush U)
   | tick t =>
     let r := Goldilocks.Node.acCall L.key L.node t .tick
-    let U := transition L (r.1, [r.2])
+    let U := publish L none (r.1, [r.2])
     have hU : EOut L U [] := eOut_transition (c := .tick) (t := t) L.node rfl nofun none
       nofun (fun _ h => by cases h) _ (fun l hl => by
         have hl' := Goldilocks.Cut.ac.inj (List.mem_singleton.mp hl)
