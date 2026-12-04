@@ -2649,7 +2649,7 @@ private theorem envelope_admitted_event (hv : (epbsSystem ep V).Valid r) (y : V)
       rw [h] at h1; exact absurd h1 h0
 
 /-- **A held envelope was sent or admitted by the node** at an earlier event. -/
-private theorem envelope_admitted (hv : (epbsSystem ep V).Valid r) (y : V) {m : Nat}
+theorem envelope_admitted (hv : (epbsSystem ep V).Valid r) (y : V) {m : Nat}
     {P : Envelope (Fintype.card V)} (h : (Reads.atCut r y m).node.ac.holds P) :
     ∃ i < m, SendOrAdmitAt r y i (.envelope P) := by
   induction m with
