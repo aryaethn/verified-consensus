@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Receipt
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 
 public section
 
@@ -263,10 +264,6 @@ theorem carriedSeen_recordOwn {L : Local ep p} (h : CarriedSeen L) (o : Object p
       (carriedSeen_publish hU none (fun _ h => by cases h) _)) hU
   · exact hU
 
-theorem forwardCandidate_carried {n : Nat} (f : Forward n) : (forwardCandidate f).2 = f.2.2 := by
-  obtain ⟨t, m, cs⟩ := f
-  cases m <;> rfl
-
 /-- What a duty hands to the engine carries only objects owned by the resulting node. -/
 def CandOwned (U : Local ep p) (cs : List (Candidate p.n)) : Prop :=
   ∀ c ∈ cs, ∀ x ∈ c.2, Owned U x
@@ -289,7 +286,7 @@ theorem carriedSeen_act {L : Local ep p} (h : CarriedSeen L) (d : Duty) :
     rcases List.mem_append.mp hc with hc | hc
     · exact Or.inl (hU.2.1 c hc hx)
     · obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hc
-      rw [forwardCandidate_carried] at hx
+      rw [Family.forwardCandidate_carried] at hx
       exact hU.2.2.1 _ hf x hx
   have none_ok : ∀ {U : Local ep p}, CandOwned U [] := fun _ hc => (by cases hc)
   cases d with

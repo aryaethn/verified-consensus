@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 
 public section
 
@@ -53,8 +54,6 @@ theorem release_seen (L : Local ep p) : (release L).seen = L.seen := by
 
 theorem noteProposals_seen (L : Local ep p) (os) (ds : List (Item p.n × Nat)) :
     (noteProposals L os ds).seen = L.seen := rfl
-
-theorem publish_seen (L : Local ep p) (o r) : (publish L o r).seen = L.seen := rfl
 
 /-- A message object is not a forwarding wrapper. -/
 theorem not_forwarding_of_ac {o : Object p.n} {m : Message p.n} (hm : o.msg = .data (.ac m)) :
@@ -188,8 +187,8 @@ theorem recordOwnLog_seenLogged (L : Local ep p) (o : Object p.n) (ds) (d : Opti
   generalize retryLog k (release A.1) = R at h₀ ⊢
   split
   · refine SeenLogged.ite ?_ h₀
-    refine (SeenLogged.trans (SeenLogged.trans h₀ (SeenLogged.of_seen (publish_seen _ _ _) []))
-      (retryLog_seenLogged _ _)).mono ?_
+    refine (SeenLogged.trans (SeenLogged.trans h₀
+      (SeenLogged.of_seen (Family.publish_seen _ _ _) [])) (retryLog_seenLogged _ _)).mono ?_
     intro e he
     simp only [List.mem_append, List.append_nil] at he ⊢
     tauto
