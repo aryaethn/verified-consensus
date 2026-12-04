@@ -42,7 +42,7 @@ def sendMsgs (pe : PE) : List (Message N) := match pe.cut with
   | .fg _ => []
 
 /-- The messages an entry calls or emits. -/
-def callMsgs (pe : PE) : List (Message N) := match pe.cut with
+def peCalls (pe : PE) : List (Message N) := match pe.cut with
   | .ac (.message m) es => m :: es
   | .ac _ es => es
   | .fg _ => []
@@ -74,7 +74,7 @@ def isRst (pe : PE) : Bool := match pe.cut with
   | _ => false
 
 /-- `holdsC`, by membership. -/
-def holdsB (A : State N) : Message N → Bool
+def holdsL (A : State N) : Message N → Bool
   | .head v => v ∈ A.heads.map Prod.fst
   | .ptc v => v ∈ A.ptc.map Prod.fst
   | .envelope p => p ∈ A.envelopes.map Prod.fst
@@ -106,7 +106,7 @@ noncomputable def BlkB (R : List (Nat × Time)) (w : Wd) (t : Time) : Bool :=
   let Wl := simW w E.dropLast
   (L.all fun p => p.2.all fun pe => !isRst pe &&
     (sendMsgs pe).all (fun m => bothB fun y =>
-      decide (m ∈ (entriesOf L y).flatMap callMsgs) || holdsB (Wl y).S.ac m) &&
+      decide (m ∈ (entriesOf L y).flatMap peCalls) || holdsL (Wl y).S.ac m) &&
     (blkOf pe).all (fun B => bothB fun y => decide (B ∈ (entriesOf L y).flatMap accOf)) &&
     (signOf pe).all (fun x => bothB fun y => decide (x ∈ (entriesOf L y).flatMap procOf)) &&
     R.all fun r => !decide (t < r.2) || (signOf pe).all fun x => decide (x.h ≠ r.1)) &&
@@ -125,7 +125,7 @@ theorem BlkOk.spec {R : List (Nat × Time)} {w : Wd} {t : Time} (hb : BlkOk R w 
     let Wl := simW w E.dropLast
     (∀ p ∈ L, ∀ pe ∈ p.2, isRst pe = false ∧
       (∀ m ∈ sendMsgs pe, ∀ y : VH,
-        m ∈ (entriesOf L y).flatMap callMsgs ∨ holdsB (Wl y).S.ac m = true) ∧
+        m ∈ (entriesOf L y).flatMap peCalls ∨ holdsL (Wl y).S.ac m = true) ∧
       (∀ B ∈ blkOf pe, ∀ y : VH, B ∈ (entriesOf L y).flatMap accOf) ∧
       (∀ x ∈ signOf pe, ∀ y : VH, x ∈ (entriesOf L y).flatMap procOf) ∧
       (∀ r ∈ R, t < r.2 → ∀ x ∈ signOf pe, x.h ≠ r.1)) ∧
@@ -365,12 +365,12 @@ theorem pl_of_entries (h : HKOkOf hz) {j : Nat} (hj : j < (timesTo hz).length) {
   rw [← pl_blk h hj hk] at hpe2
   exact List.mem_map.1 hpe2
 
-theorem holdsB_iff (A : State N) (m : Message N) : holdsB A m = true ↔ holdsC A m := by
-  cases m <;> simp [holdsB, holdsC, mem_fst]
+theorem holdsL_iff (A : State N) (m : Message N) : holdsL A m = true ↔ holdsC A m := by
+  cases m <;> simp [holdsL, holdsC, mem_fst]
 
 /-- What a node holds before the last event of a time, it holds at an event of that time. -/
 theorem holds_last (h : HKOkOf hz) {j : Nat} (hj : j < (timesTo hz).length) {y : VH}
-    {m : Message N} (hb : holdsB (simW (bW hz j) (bE hz j hj).dropLast y).S.ac m = true) :
+    {m : Message N} (hb : holdsL (simW (bW hz j) (bE hz j hj).dropLast y).S.ac m = true) :
     ∃ k < (esOf hz).length, evtTime (RHof hz) k = (timesTo hz)[j] ∧
       (epbsAC (Family.params (Reads.atCut (RHof hz) y k))).holdsMsg
         (Reads.atCut (RHof hz) y k).node.ac m := by
@@ -379,7 +379,7 @@ theorem holds_last (h : HKOkOf hz) {j : Nat} (hj : j < (timesTo hz).length) {y :
   obtain ⟨-, h2, ht, hlt⟩ := blk_idx hj hk
   refine ⟨_, hlt, ht, ?_⟩
   rw [atCut_eq h, h2, ← List.dropLast_eq_take]
-  exact (holdsMsg_iff _ m).2 ((holdsB_iff _ m).1 hb)
+  exact (holdsMsg_iff _ m).2 ((holdsL_iff _ m).1 hb)
 
 /-! ## The log facts -/
 
@@ -441,11 +441,11 @@ theorem mem_procOf {pe : PE} {a : FG.Att N} (h : a ∈ procOf pe) :
     · simp [procOf] at h
   · simp [procOf] at h
 
-theorem mem_callMsgs {pe : PE} {m : Message N} (h : m ∈ callMsgs pe) :
+theorem mem_peCalls {pe : PE} {m : Message N} (h : m ∈ peCalls pe) :
     ∃ c es, pe.cut = .ac c es ∧ (c = .message m ∨ m ∈ es) := by
   obtain ⟨own, cut, nh⟩ := pe
   rcases cut with ℓ | ⟨c, es⟩
-  · simp [callMsgs] at h
+  · simp [peCalls] at h
   · refine ⟨c, es, rfl, ?_⟩
     cases c with
     | message m' =>
@@ -479,7 +479,7 @@ theorem logFacts_of (h : HKOkOf hz) {R : List (Nat × Time)}
     · obtain ⟨pe', hpe'', hm'⟩ := List.mem_flatMap.1 hcall
       obtain ⟨k, hk, hkt, e', he', hpr⟩ := pl_of_entries h hj hpe''
       refine ⟨k, hk, by rw [hkt, ht], Or.inl ?_⟩
-      obtain ⟨c, es, hcut, hm''⟩ := mem_callMsgs hm'
+      obtain ⟨c, es, hcut, hm''⟩ := mem_peCalls hm'
       rw [← hpr] at hcut
       obtain ⟨ℓ', hc', hcall', hes⟩ := cut_ac_of_proj hcut
       refine ⟨ℓ', ⟨hk, e', he', hc'⟩, ?_⟩

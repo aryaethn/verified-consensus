@@ -37,7 +37,7 @@ theorem foldNL_seen (own : Bool) {S : Sym} (hs : Stable S) : ∀ (xs : List Obj)
       (fun y hy => h y (List.mem_cons_of_mem _ hy))]
     unfold ingestNL
     rw [ite_eq_left hx]
-    rfl
+    split <;> rfl
 
 mutual
 /-- The projected log of `pf`. -/
@@ -146,9 +146,14 @@ theorem actLog_kit {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) (d 
 /-! ## Good nodes -/
 
 theorem Good.recordOwn {x : Nd} (hx : Good x) {c : PH.Object}
-    (hi : IngestOk (noteProposalsS x.S [c]) c) (hcar : ∀ y ∈ c.carried, y ∈ x.S.seen) :
-    Good ⟨(recordOwnN x.S c).1, (recordOwnN x.S c).2 ++ x.rc, x.E ++ [c]⟩ :=
-  ⟨hx.ok.recordOwnN c, closed_recordOwn hx.closed hi hcar, fun y hy => by
+    (hi : IngestOk (noteProposalsS x.S [c]) c)
+    (hcar : fwdB c.msg = false → ∀ y ∈ c.carried, y ∈ x.S.seen) :
+    Good ⟨(recordOwnN x.S c).1, (recordOwnN x.S c).2 ++ x.rc, x.E ++ [c]⟩ := by
+  have hcl : Closed (recordOwnN x.S c).1 := by
+    cases hc : fwdB c.msg
+    · exact closed_recordOwn hx.closed hi (hcar hc)
+    · exact closed_of_seen (recordOwnN_seen_fwd x.S hc) hx.closed
+  exact ⟨hx.ok.recordOwnN c, hcl, fun y hy => by
     have hy' : y ∈ (ingestN (noteProposalsS x.S [c]) c).seen := (recordOwnN_seen x.S c) ▸ hy
     refine (closure_snoc x.E c).2 ?_
     rcases ingestN_seen_sub _ _ y hy' with rfl | hy'
@@ -178,12 +183,21 @@ theorem releaseAllLog_kit {es : List Ev} (v : VH) (d : Option PH.Duty) :
   | cons c cs ih =>
     intro x hx hcs hr
     simp only [ReleaseOk] at hr
-    have hcar : ∀ y ∈ c.carried, y ∈ x.S.seen := hcs c List.mem_cons_self
+    obtain ⟨hw, hr⟩ := hr
+    have hcar := hcs c List.mem_cons_self
     have hrel : (releasable x.E c && PH.dependencies.ready (closure x.E) c) = true := by
       rw [show PH.dependencies.ready (closure x.E) c = true from rfl, Bool.and_true]
       unfold releasable
       refine List.all_eq_true.2 fun y hy => ?_
-      have h1 : y ∈ closure x.E := hx.inE y (hcar y hy)
+      have h1 : y ∈ closure x.E := by
+        cases hc : fwdB c.msg
+        · exact hx.inE y (hcar hc y hy)
+        · rw [hc, Bool.not_true, Bool.false_or] at hw
+          rcases Bool.or_eq_true_iff.1 (List.all_eq_true.1 hw y hy) with h | h
+          · exact hx.inE y (of_decide_eq_true (p := (show Obj from y) ∈ x.S.seen) h)
+          · obtain ⟨e, he, hey⟩ := List.any_eq_true.1 h
+            obtain rfl : e = y := @of_decide_eq_true _ (decObj e y) hey
+            unfold closure; exact List.mem_flatMap.2 ⟨e, he, self_mem_parts e⟩
       simpa using h1
     erw [CallLog.releaseAllLog.eq_2]
     split
@@ -203,7 +217,8 @@ theorem releaseAllLog_kit {es : List Ev} (v : VH) (d : Option PH.Duty) :
     rw [List.map_append, hlog, hrec]
     have := ih ⟨(recordOwnN x.S c).1, (recordOwnN x.S c).2 ++ x.rc, x.E ++ [c]⟩
       (hx.recordOwn hr.1 hcar)
-      (fun c' hc' y hy => recordOwnN_mono x.S c y (hcs c' (List.mem_cons_of_mem _ hc') y hy))
+      (fun c' hc' hw' y hy => recordOwnN_mono x.S c y
+        (hcs c' (List.mem_cons_of_mem _ hc') hw' y hy))
       hr.2
     rw [releaseAllNL]
     congr 1
@@ -326,17 +341,28 @@ theorem tickLog_kit {es : List Ev} {v : VH} {t : Time} {x : Nd} (hx : Good x)
 
 /-! ## Deliveries -/
 
+/-- The node after the receive duty of a delivery, with its candidates taken out. -/
+noncomputable def recvNd (t : Time) (x : Nd) (o : PH.Object) : Nd :=
+  ⟨{(recvN t x o).1 with outbox := [], forwards := []}, (recvN t x o).2, x.E ++ [o]⟩
+
+/-- The candidates of the receive duty of a delivery: its outbox, then its forwards. -/
+noncomputable def recvOut (t : Time) (x : Nd) (o : PH.Object) : List (Family.Candidate N) :=
+  (recvN t x o).1.outbox ++ (recvN t x o).1.forwards.map Family.forwardCandidate
+
 /-- The projected log of `deliverN`. -/
 noncomputable def deliverNL (v : VH) (t : Time) (x : Nd) (o : PH.Object) : List PE :=
   let f := recvN t x o
-  let objs := f.1.outbox.map fun c =>
+  let objs := (f.1.outbox ++ f.1.forwards.map Family.forwardCandidate).map fun c =>
     (.mk (.signed (baseH.ownKey v) (PH.candidateRole (.receive t) c.1)) c.1 c.2 : PH.Object)
-  let a := releaseAllN ⟨{f.1 with outbox := []}, f.2, x.E ++ [o]⟩ objs
+  let a := releaseAllN (recvNd t x o) objs
   let r := dutyN v a.1 .release
   pfNL false (noteRcS {x.S with relay := [], atTick := false, time := t} (rcPart o), x.rc) o ++
-    releaseAllNL (some (.receive t)) ⟨{f.1 with outbox := []}, f.2, x.E ++ [o]⟩ objs ++
+    releaseAllNL (some (.receive t)) (recvNd t x o) objs ++
     dutyNL v a.1 .release ++ releaseAllNL none r.1 (gossipN r.1.S)
 
+set_option maxHeartbeats 400000 in
+-- As for `deliver_eq`: matching the delivery's duty fold against the receive output takes
+-- between 200k and 400k heartbeats.
 theorem deliverLog_kit {es : List Ev} {v : VH} {t : Time} {x : Nd} {o : PH.Object}
     (hx : Good x) (h : DeliverOk v t x o) :
     (CallLog.deliverLog (runH es hz) x.nd v o t).2.map proj = deliverNL v t x o := by
@@ -360,7 +386,7 @@ theorem deliverLog_kit {es : List Ev} {v : VH} {t : Time} {x : Nd} {o : PH.Objec
     exact pfNL_eq false (R, x.rc) ⟨hS1, hx.closed, hst⟩ o hpf
   have pof : OutOk (recvN t x o).1 :=
     OutOk.pf _ ⟨hx.out.1, fun _ h => absurd h List.not_mem_nil⟩ o
-  have hfo : Good (⟨{(recvN t x o).1 with outbox := []}, (recvN t x o).2, x.E ++ [o]⟩ : Nd) :=
+  have hfo : Good (recvNd t x o) :=
     ⟨pinv.ok, pinv.closed, fun y hy => by
       refine (closure_snoc x.E o).2 ?_
       rcases pf_seen _ o y hy with h | h
@@ -373,45 +399,50 @@ theorem deliverLog_kit {es : List Ev} {v : VH} {t : Time} {x : Nd} {o : PH.Objec
     sel_univ (by intro s h; cases h) _
   -- the receive duty
   have hact : (CallLog.actLog (pendN x o) (.receive t)).1 =
-      (({(recvN t x o).1 with outbox := []} : Sym).loc (recvN t x o).2,
-        (recvN t x o).1.outbox) := by
+      ((recvNd t x o).S.loc (recvNd t x o).rc, recvOut t x o) := by
     erw [CallLog.actLog_state]; exact hrecv
   have hactL : (CallLog.actLog (pendN x o) (.receive t)).2.map proj = pfNL false (R, x.rc) o := by
     rw [← hplog]; rfl
   obtain ⟨a1, a2⟩ := releaseAll_eq (baseH.ownKey v) _
-    (⟨{(recvN t x o).1 with outbox := []}, (recvN t x o).2, x.E ++ [o]⟩ : Nd)
-    hfo (signN_carried (d := .receive t) pof.1) hrel
+    (recvNd t x o)
+    hfo (signN_carried (d := .receive t) fun c hc hw y hy => by
+      rcases List.mem_append.1 hc with hc | hc
+      · exact pof.1 c hc y hy
+      · obtain ⟨⟨t', _ | m', cs'⟩, -, rfl⟩ := List.mem_map.1 hc <;> cases hw) hrel
   have hrS : (CallLog.dutyStepLog (runH es hz) v ⟨pendN x o, x.E ++ [o]⟩ (.receive t)).1 =
-      ((releaseAllN ⟨{(recvN t x o).1 with outbox := []}, (recvN t x o).2, x.E ++ [o]⟩
-        (signN v (.receive t) (recvN t x o).1.outbox)).1.nd,
-       (releaseAllN ⟨{(recvN t x o).1 with outbox := []}, (recvN t x o).2, x.E ++ [o]⟩
-        (signN v (.receive t) (recvN t x o).1.outbox)).2) := by
+      ((releaseAllN (recvNd t x o)
+        (signN v (.receive t) (recvOut t x o))).1.nd,
+       (releaseAllN (recvNd t x o)
+        (signN v (.receive t) (recvOut t x o))).2) := by
     erw [CallLog.dutyStepLog_state]
     unfold Run.dutyStep
     rw [ite_eq_left
       (show (runH es hz).ownKey v ∈ (runH es hz).sel (PH.role (.receive t)) from hsel)]
     change releaseAll PH hashH (baseH.ownKey v) ⟨(PH.act (pendN x o) (.receive t)).1, x.E ++ [o]⟩
       ((runH es hz).signedCandidate v (.receive t) (PH.act (pendN x o) (.receive t)).2) = _
-    have hrecv' : PH.act (pendN x o) (.receive t) = (({(recvN t x o).1 with outbox := []} :
-        Sym).loc (recvN t x o).2, (recvN t x o).1.outbox) := hrecv
-    rw [hrecv', signedCandidate_eq (es := es) (hz := hz) hsel _ hrole]
+    have hrecv' : PH.act (pendN x o) (.receive t) =
+        ((recvNd t x o).S.loc (recvNd t x o).rc, recvOut t x o) := hrecv
+    rw [hrecv', signedCandidate_eq (es := es) (hz := hz) hsel (recvOut t x o) hrole]
     exact a1
   have hrL : (CallLog.dutyStepLog (runH es hz) v ⟨pendN x o, x.E ++ [o]⟩ (.receive t)).2.map proj
-      = pfNL false (R, x.rc) o ++ releaseAllNL (some (.receive t))
-        ⟨{(recvN t x o).1 with outbox := []}, (recvN t x o).2, x.E ++ [o]⟩
-        (signN v (.receive t) (recvN t x o).1.outbox) := by
+      = pfNL false (R, x.rc) o ++ releaseAllNL (some (.receive t)) (recvNd t x o)
+        (signN v (.receive t) (recvOut t x o)) := by
     unfold CallLog.dutyStepLog
     rw [ite_eq_left
       (show (runH es hz).ownKey v ∈ (runH es hz).sel (PH.role (.receive t)) from hsel)]
     dsimp only
     rw [List.map_append, hactL, hact]
     dsimp only
-    rw [signedCandidate_eq (es := es) (hz := hz) hsel _ hrole]
-    rw [show (⟨({(recvN t x o).1 with outbox := []} : Sym).loc (recvN t x o).2, x.E ++ [o]⟩ :
-      Model.Node PH) = Nd.nd ⟨{(recvN t x o).1 with outbox := []}, (recvN t x o).2, x.E ++ [o]⟩
+    rw [signedCandidate_eq (es := es) (hz := hz) hsel (recvOut t x o) hrole]
+    rw [show (⟨(recvNd t x o).S.loc (recvNd t x o).rc, x.E ++ [o]⟩ :
+      Model.Node PH) = (recvNd t x o).nd
       from rfl]
     erw [releaseAllLog_kit v (some (.receive t)) _ _ hfo
-      (signN_carried (d := .receive t) pof.1) hrel]
+      (signN_carried (d := .receive t) fun c hc hw y hy => by
+      rcases List.mem_append.1 hc with hc | hc
+      · exact pof.1 c hc y hy
+      · obtain ⟨⟨t', _ | m', cs'⟩, -, rfl⟩ := List.mem_map.1 hc <;> cases hw) hrel]
+    rfl
   -- the release duty and the gossip
   obtain ⟨r1, r2⟩ := dutyStep_N (es := es) (hz := hz) v _ .release a2 hselr hrun
   have hdS := (CallLog.dutyStepLog_state (runH es hz) v _ Duty.release).trans r1
@@ -427,9 +458,10 @@ theorem deliverLog_kit {es : List Ev} {v : VH} {t : Time} {x : Nd} {o : PH.Objec
           (runH es hz) v ⟨pendN x o, x.E ++ [o]⟩ (.receive t)).1.1 .release).1.1.st t)).2) = _
   rw [hrS]
   dsimp only
-  rw [hdS]
+  erw [hdS]
   dsimp only
-  rw [gossipN_eq, List.nil_append, List.map_append, List.map_append, hrL, hdL]
+  rw [gossipN_eq, List.nil_append, List.map_append, List.map_append, hrL]
+  erw [hdL]
   erw [releaseAllLog_kit v none _ _ r2 (gossip_carried r2.out) hg]
   rfl
 
