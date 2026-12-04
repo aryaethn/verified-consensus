@@ -12,7 +12,8 @@ public section
 An honest acceptor of a child binding its parent FULL held a binding envelope of the parent, which
 it sent or admitted no later than the acceptance; the NetService message row then puts it at every
 honest reader before the acceptance's deadline. In the FG-store layer because it reads F2's
-`full_parent_ready_of_accept` and `envelope_held_before_of_max` (Lemmas/Healing/HeadRelay). -/
+`full_parent_ready_of_accept`, `envelope_admitted` and `envelope_held_before_of_max`
+(Lemmas/Healing/HeadRelay). -/
 
 namespace Consensus.EpbsGoldilocks
 
@@ -29,19 +30,12 @@ theorem deadline_mono_start (r : (epbsSystem ep V).Run) (y : V) (k : Nat) {τ τ
     have := max_le_max h (le_refl w)
     linarith
 
-/-- An honest node that held an envelope at a cut sent or admitted it at an earlier event. The
-statement of F2's `envelope_admitted` (Lemmas/Healing/HeadRelay, currently private), taken as a
-named premise until it is exported. -/
-def EnvelopeAdmitted (r : (epbsSystem ep V).Run) : Prop :=
-  ∀ y m (P : Envelope (Fintype.card V)), (Reads.atCut r y m).node.ac.holds P →
-    ∃ i < m, SendOrAdmitAt r y i (.envelope P)
-
 /-- **Block-row step 2.** An honest acceptor of a child binding its parent `C` FULL holds a
 binding envelope of `C` (F2's `full_parent_ready_of_accept`), which it admitted no later than the
 acceptance; under the NetService message row every honest reader call at or after the acceptance's
 deadline holds that envelope with a stamp strictly before the deadline. -/
 theorem acceptor_envelope_at_reader {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    (hadm : EnvelopeAdmitted r) {g z : Time} (hnet : NetService r g z) {x : V} {i : Nat}
+    {g z : Time} (hnet : NetService r g z) {x : V} {i : Nat}
     {D C : Beacon (Fintype.card V)} {ρ : Nat} (hx : r.2.point.HonestAt x (evtTime r i))
     (hA : AcceptAt r x i D) (hp : D.parent = some ρ)
     (hC : (Reads.atCut r x (i + 1)).node.fg.blocks ρ = some C)
@@ -52,7 +46,7 @@ theorem acceptor_envelope_at_reader {r : (epbsSystem ep V).Run} (hv : (epbsSyste
       ∃ u < deadline r y k (max (evtTime r i) g) r.1.ΔAC,
         (P, u) ∈ (Reads.atCut r y k).node.ac.envelopes := by
   obtain ⟨P, hP, hb, -⟩ := full_parent_ready_of_accept hv hA hp hC hf
-  obtain ⟨i', hi', hs⟩ := hadm x (i + 1) P hP
+  obtain ⟨i', hi', hs⟩ := Family.envelope_admitted hv x hP
   have hil : i < r.2.events.length := hA.1
   have hle : evtTime r i' ≤ evtTime r i := evtTime_mono hv (by omega) hil
   have hx' : r.2.point.HonestAt x (evtTime r i') := honestAt_of_le hle hx
