@@ -55,6 +55,9 @@ theorem transition_onBlock_roles (L : Local ep p) (B) :
     · rfl
     · exact acCall_roles L _ L.time _
 
+theorem roles_publish (L : Local ep p) (o) (r) :
+    roles (publish L o r) = roles (transition L r) := by rfl
+
 private theorem ite_roles {c : Prop} [Decidable c] {a b : Local ep p} {X}
     (ha : roles a = X) (hb : roles b = X) : roles (if c then a else b) = X := by
   split <;> assumption
@@ -69,10 +72,12 @@ theorem ingest_roles (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × N
   · rfl
   split
   · rfl
+  split
+  · rfl
   dsimp only
   split
   · split
-    · exact transition_onMessage_roles _ _
+    · exact (roles_publish _ _ _).trans (transition_onMessage_roles _ _)
     · rfl
   · split
     · exact transition_onAttestation_roles _ _
@@ -80,7 +85,12 @@ theorem ingest_roles (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × N
   · rfl
   · split
     · split
-      · refine ite_roles ?_ ?_ <;> exact transition_onBlock_roles _ _
+      · have hite : ∀ {c : Prop} [Decidable c] (x : List (Nat × PaymentEvidence p.n))
+            (y : List (Bid p.n × Nat)) (W : Local ep p),
+            roles (if c then {W with certificates := x, reservations := y} else W) = roles W := by
+          intro c _ x y W; split <;> rfl
+        refine (hite _ _ _).trans ?_
+        exact (roles_publish _ (some o) _).trans (transition_onBlock_roles _ _)
       · rfl
     · rfl
 

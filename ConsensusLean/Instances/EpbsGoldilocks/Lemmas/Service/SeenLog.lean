@@ -54,17 +54,24 @@ theorem release_seen (L : Local ep p) : (release L).seen = L.seen := by
 theorem noteProposals_seen (L : Local ep p) (os) (ds : List (Item p.n × Nat)) :
     (noteProposals L os ds).seen = L.seen := rfl
 
+theorem publish_seen (L : Local ep p) (o r) : (publish L o r).seen = L.seen := rfl
+
+/-- A message object is not a forwarding wrapper. -/
+theorem not_forwarding_of_ac {o : Object p.n} {m : Message p.n} (hm : o.msg = .data (.ac m)) :
+    ¬ Wire.Forwarding o := by
+  rintro ⟨t, h | ⟨m', h⟩⟩ <;> rw [hm] at h <;> cases h
+
 theorem ite_seen {c : Prop} [Decidable c] {a b : Local ep p} {X : List (Object p.n)}
     (ha : a.seen = X) (hb : b.seen = X) : (if c then a else b).seen = X := by
   split <;> assumption
 
 /-- An object that passes the seen, future-slot and dependency checks joins `seen`. -/
 theorem ingest_seen_of_pass (L : Local ep p) {o : Object p.n} (ds : List (Item p.n × Nat))
-    (hs : o ∉ L.seen) (hf : ¬ futureSlot L o) (hd : ¬ missingDependency L o) :
-    (ingest L o ds).seen = o :: L.seen := by
+    (hw : ¬ Wire.Forwarding o) (hs : o ∉ L.seen) (hf : ¬ futureSlot L o)
+    (hd : ¬ missingDependency L o) : (ingest L o ds).seen = o :: L.seen := by
   classical
   unfold ingest
-  simp only [hs, hf, hd, ite_false]
+  simp only [hw, hs, hf, hd, ite_false]
   repeat' split
   all_goals first | rfl | exact ite_seen rfl rfl
 
@@ -72,13 +79,15 @@ theorem ingest_seen_of_pass (L : Local ep p) {o : Object p.n} (ds : List (Item p
 theorem ingest_seen (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
     (ingest L o ds).seen = L.seen ∨ (ingest L o ds).seen = o :: L.seen := by
   classical
+  by_cases hw : Wire.Forwarding o
+  · left; unfold ingest; simp only [hw, ite_true]
   by_cases hs : o ∈ L.seen
-  · left; unfold ingest; simp only [hs, ite_true]
+  · left; unfold ingest; simp only [hw, hs, ite_true, ite_false]
   by_cases hf : futureSlot L o
-  · left; unfold ingest; simp only [hs, hf, ite_true, ite_false]
+  · left; unfold ingest; simp only [hw, hs, hf, ite_true, ite_false]
   by_cases hd : missingDependency L o
-  · left; unfold ingest; simp only [hs, hf, hd, ite_true, ite_false]
-  exact Or.inr (ingest_seen_of_pass L ds hs hf hd)
+  · left; unfold ingest; simp only [hw, hs, hf, hd, ite_true, ite_false]
+  exact Or.inr (ingest_seen_of_pass L ds hw hs hf hd)
 
 theorem ingestLog_seenLogged (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n) :
     SeenLogged L (ingestLog L o ds origin).1 (ingestLog L o ds origin).2 := by
@@ -90,17 +99,18 @@ theorem ingestLog_seenLogged (L : Local ep p) (o : Object p.n) (ds) (origin : Or
     · exact absurd hx hn
     · exact (List.mem_cons.mp hx).resolve_right hn
   subst hxo
+  have hw : ¬ Wire.Forwarding x := not_forwarding_of_ac hm
   have hs : x ∉ L.seen := hn
   have hf : ¬ futureSlot L x := by
     intro h
     unfold ingest at hx
-    simp only [hs, h, ite_true, ite_false] at hx
+    simp only [hw, hs, h, ite_true, ite_false] at hx
   have hd : ¬ missingDependency L x := by
     intro h
     unfold ingest at hx
-    simp only [hs, hf, h, ite_true, ite_false] at hx
+    simp only [hw, hs, hf, h, ite_true, ite_false] at hx
   unfold ingestLog
-  simp only [hs, hf, hd, ite_false]
+  simp only [hw, hs, hf, hd, ite_false]
   rw [hm]
   simp only [ha, ite_true, entries]
   exact ⟨_, List.mem_singleton_self _, _, rfl, rfl⟩
@@ -178,7 +188,7 @@ theorem recordOwnLog_seenLogged (L : Local ep p) (o : Object p.n) (ds) (d : Opti
   generalize retryLog k (release A.1) = R at h₀ ⊢
   split
   · refine SeenLogged.ite ?_ h₀
-    refine (SeenLogged.trans (SeenLogged.trans h₀ (SeenLogged.of_seen (transition_seen _ _) []))
+    refine (SeenLogged.trans (SeenLogged.trans h₀ (SeenLogged.of_seen (publish_seen _ _ _) []))
       (retryLog_seenLogged _ _)).mono ?_
     intro e he
     simp only [List.mem_append, List.append_nil] at he ⊢

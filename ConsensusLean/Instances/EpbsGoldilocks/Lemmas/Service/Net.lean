@@ -153,13 +153,19 @@ theorem release_signer {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {t : Time}
   · exact r.2.deliver_signer _ y o t hO
 
 /-- A carried AC message of a released object is in its releaser's `seen` after the event.
-Restricted to AC messages: a carried forwarding wrapper need not be in `seen`. -/
+Restricted to AC messages: a carried forwarding wrapper need not be in `seen`. Carried objects in
+`seen` are covered by `carried_seen_of_release`. Open: the node's own signed AC emission carried
+by its signed forward. It was recorded into `seen` by the release of the emission itself earlier
+in the same draining duty (the outbox precedes the forwards), which needs the engine's release
+order and the `releasable` check tied to the protocol's `seen`. -/
 theorem release_carried_seen {r : (epbsSystem ep V).Run}
     {y : V} {k : Nat} {t : Time} (hs : r.2.SendsAt y k t)
     {O : (Model.protoOf (epbsFamily ep) r.1).Object} (hO : O ∈ r.2.releasesAt k)
     {o : Object (Fintype.card V)} (ho : o ∈ O.carried) {m : Message (Fintype.card V)}
-    (_hm : o.msg = .data (.ac m)) : o ∈ (Reads.atCut r y (k+1)).seen :=
-  carried_seen_of_release r hs hO o ho
+    (_hm : o.msg = .data (.ac m)) : o ∈ (Reads.atCut r y (k+1)).seen := by
+  rcases (owned_iff _ _).mp (carried_seen_of_release r hs hO o ho) with h | _
+  · exact h
+  · sorry
 
 theorem sendsAt_time {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {t : Time}
     (hs : r.2.SendsAt y k t) : evtTime r k = t ∧ k < r.2.events.length := by

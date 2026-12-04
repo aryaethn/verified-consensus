@@ -70,6 +70,13 @@ theorem transition_emitQueued (L L' : Local ep p) (hL : L'.outbox = L.outbox) (o
   refine ⟨L'.seen.filter fun o => o.auth ≠ .none, List.mem_append_right _ ?_⟩
   exact List.mem_flatMap.mpr ⟨_, hcr, List.mem_map.mpr ⟨em, hem, rfl⟩⟩
 
+theorem publish_emitQueued (L L' : Local ep p) (hL : L'.outbox = L.outbox) (o : Origin p.n)
+    (origin : Option (Object p.n))
+    (r : Goldilocks.NodeState (epbsAC (params L')) × List (Goldilocks.Cut (epbsAC (params L')))) :
+    EmitQueued L (publish L' origin r) (entries L' o r) := by
+  have h := transition_emitQueued L L' hL o r
+  exact ⟨h.1, h.2⟩
+
 theorem ingestLog_emitQueued (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n) :
     EmitQueued L (ingestLog L o ds origin).1 (ingestLog L o ds origin).2 := by
   classical
@@ -83,11 +90,13 @@ theorem ingestLog_emitQueued (L : Local ep p) (o : Object p.n) (ds) (origin : Or
   split
   · exact .refl L
   split
+  · exact .refl L
+  split
   · exact .of_outbox (List.prefix_refl _)
   dsimp only
   split
   · split
-    · exact transition_emitQueued L _ (by rfl) _ _
+    · exact publish_emitQueued L _ (by rfl) _ (some o) _
     · exact .of_outbox (List.prefix_refl _)
   · split
     · exact transition_emitQueued L _ (by rfl) _ _
@@ -95,9 +104,9 @@ theorem ingestLog_emitQueued (L : Local ep p) (o : Object p.n) (ds) (origin : Or
   · exact .of_outbox (List.prefix_refl _)
   · split
     · split
-      · refine hite ?_ (transition_emitQueued L _ (by rfl) _ _)
+      · refine hite ?_ (publish_emitQueued L _ (by rfl) _ (some o) _)
         unfold EmitQueued Queued
-        exact transition_emitQueued L _ (by rfl) _ _
+        exact publish_emitQueued L _ (by rfl) _ (some o) _
       · exact .of_outbox (List.prefix_refl _)
     · exact .of_outbox (List.prefix_refl _)
 
@@ -172,10 +181,10 @@ theorem recordOwnLog_emitQueued (L : Local ep p) (o : Object p.n) (ds) (d : Opti
     split
     · generalize Goldilocks.Node.onMessage R.1.key R.1.node R.1.time
         (.observation ⟨e.slot, e.root, e.payload⟩) = r
-      generalize (if L.atTick = true then 0 else (transition R.1 r).pending.length) = k₂
-      have h₁ : EmitQueued L (transition R.1 r) (A.2 ++ R.2 ++ entries R.1 (.own d o false) r) :=
-        h₀'.trans (transition_emitQueued R.1 R.1 rfl _ r)
-      exact h₁.trans (retryLog_emitQueued k₂ (transition R.1 r))
+      generalize (if L.atTick = true then 0 else (publish R.1 none r).pending.length) = k₂
+      have h₁ : EmitQueued L (publish R.1 none r) (A.2 ++ R.2 ++ entries R.1 (.own d o false) r) :=
+        h₀'.trans (publish_emitQueued R.1 R.1 rfl _ none r)
+      exact h₁.trans (retryLog_emitQueued k₂ (publish R.1 none r))
     · exact h₀'
   · exact h₀'
 
@@ -203,17 +212,22 @@ theorem actLog_emit (L : Local ep p) (d : Duty) :
   classical
   intro e he ℓ hc em hem
   cases d with
-  | retry => exact Or.inl ((retryLog_emitQueued _ L).2 e he ℓ hc em hem)
+  | retry =>
+    left
+    obtain ⟨cs, h⟩ := (retryLog_emitQueued _ L).2 e he ℓ hc em hem
+    exact ⟨cs, List.mem_append_left _ h⟩
   | receive t =>
     left
     have h := foldLog_emitQueued {L with time := t, inbox := []}
       (fun (u : Local ep p) (x : Object p.n × List (Item p.n × Nat)) =>
         processLog u x.1 x.2 (.duty (.receive t))) (fun u x => processLog_emitQueued _ _ _ _)
       L.inbox
-    exact h.2 e he ℓ hc em hem
+    obtain ⟨cs, h⟩ := h.2 e he ℓ hc em hem
+    exact ⟨cs, List.mem_append_left _ h⟩
   | tick t =>
     left
-    exact (transition_emitQueued L L rfl (.duty (.tick t)) _).2 e he ℓ hc em hem
+    obtain ⟨cs, h⟩ := (publish_emitQueued L L rfl (.duty (.tick t)) none _).2 e he ℓ hc em hem
+    exact ⟨cs, List.mem_append_left _ h⟩
   | propose s =>
     exfalso
     simp only [actLog] at he

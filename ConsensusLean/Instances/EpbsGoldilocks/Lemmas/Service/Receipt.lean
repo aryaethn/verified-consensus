@@ -96,7 +96,7 @@ theorem mem_ingest_seen (L : Local ep p) {o : Object p.n} (ds : List (Item p.n �
     rintro ⟨i, hi, -⟩
     rw [hm] at hi
     cases hi
-  rw [CallLog.ingest_seen_of_pass L ds hs hf hd]
+  rw [CallLog.ingest_seen_of_pass L ds (CallLog.not_forwarding_of_ac hm) hs hf hd]
   exact List.mem_cons_self
 
 /-- Processing an object leaves each of its AC-message parts in `seen`, unless it is of a
