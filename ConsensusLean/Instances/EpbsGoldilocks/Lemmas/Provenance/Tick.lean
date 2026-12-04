@@ -50,6 +50,12 @@ theorem keeps_transition (L : Local ep p)
       obtain ⟨e, -, rfl⟩ := List.mem_map.mp hc
       exact Or.inr ⟨_, rfl⟩
 
+theorem keeps_publish (L : Local ep p) (origin : Option (Object p.n))
+    (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L)))) :
+    Keeps L (publish L origin r) :=
+  have h := keeps_transition L r
+  ⟨h.1, h.2.1, h.2.2⟩
+
 theorem keeps_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
     Keeps L (ingest L o ds) := by
   classical
@@ -68,10 +74,12 @@ theorem keeps_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × N
   · exact Keeps.refl L
   split
   · exact Keeps.refl L
+  split
+  · exact Keeps.refl L
   dsimp only
   split
   · split
-    · exact hU.trans (keeps_transition U _)
+    · exact hU.trans (keeps_publish U _ _)
     · exact hU
   · split
     · exact hU.trans (keeps_transition U _)
@@ -79,7 +87,7 @@ theorem keeps_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × N
   · exact hU
   · split
     · split
-      · refine hite _ _ (Keeps.trans ?_ (keeps_transition _ _))
+      · refine hite _ _ (Keeps.trans ?_ (keeps_publish _ _ _))
         exact hU
       · exact hU
     · exact hU
@@ -127,7 +135,7 @@ theorem keeps_recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p.n �
       Keeps L (if c then X else Y) := by
     intro c _ X Y hX hY; split; exacts [hX, hY]
   split
-  · exact hite ((hU.trans (keeps_transition _ _)).trans (keeps_retry _ _)) hU
+  · exact hite ((hU.trans (keeps_publish _ _ _)).trans (keeps_retry _ _)) hU
   · exact hU
 
 /-- Every duty but `.receive` keeps the tick flag, the delivery queue and `OutAc`; `.receive`
@@ -140,7 +148,7 @@ theorem keeps_act (L : Local ep p) {d : Duty} (hd : ∀ t, d ≠ .receive t) :
   | receive t => exact absurd rfl (hd t)
   | retry => exact (keeps_retry L.pending.length L).trans ⟨rfl, rfl, fun _ c hc => by cases hc⟩
   | tick t =>
-    have h := keeps_transition L ((Goldilocks.Node.acCall L.key L.node t .tick).1,
+    have h := keeps_publish L none ((Goldilocks.Node.acCall L.key L.node t .tick).1,
       [(Goldilocks.Node.acCall L.key L.node t .tick).2])
     exact h.trans ⟨rfl, rfl, fun _ c hc => by cases hc⟩
   | release => exact (keeps_release L).trans ⟨rfl, rfl, fun _ c hc => by cases hc⟩
@@ -166,8 +174,15 @@ theorem act_receive (L : Local ep p) (t : Time) :
     exact hU.trans (keeps_process U e.1 e.2)
   exact ⟨h.1, h.2.1, fun c hc => by cases hc⟩
 
-/-- The candidates of a duty other than `.attest`: the flushed output queue, an item of the slot
-of `.propose s`, a bid, or nothing. None is an FG attestation; an item is of the proposed slot. -/
+/-- A queued forwarding candidate is neither an FG attestation nor an item. -/
+theorem forwardCandidate_kind {fs : List (Forward p.n)} {c : Candidate p.n}
+    (hc : c ∈ fs.map forwardCandidate) : (∀ a, c.1 ≠ .data (.fg a)) ∧ ∀ i, c.1 ≠ .item i := by
+  obtain ⟨⟨t, m, cs⟩, -, rfl⟩ := List.mem_map.mp hc
+  cases m <;> exact ⟨fun a h => (by cases h), fun i h => (by cases h)⟩
+
+/-- The candidates of a duty other than `.attest`: the flushed output queue and the queued
+forwarding wrappers, an item of the slot of `.propose s`, a bid, or nothing. None is an FG
+attestation; an item is of the proposed slot. -/
 theorem act_candidates (L : Local ep p) (hL : OutAc L) {d : Duty} (hd : d ≠ .attest) :
     ∀ c ∈ (act L d).2, (∀ a, c.1 ≠ .data (.fg a)) ∧
       ∀ i, c.1 = .item i → ∃ s, d = .propose s ∧ i.slot = s := by
@@ -177,21 +192,28 @@ theorem act_candidates (L : Local ep p) (hL : OutAc L) {d : Duty} (hd : d ≠ .a
     intro U hU c hc
     obtain ⟨m, hm⟩ := hU c hc
     exact ⟨fun a ha => (by rw [hm] at ha; cases ha), fun i hi => (by rw [hm] at hi; cases hi)⟩
+  have ofFw : ∀ {fs : List (Forward p.n)}, ∀ c ∈ fs.map forwardCandidate,
+      (∀ a, c.1 ≠ .data (.fg a)) ∧ ∀ i, c.1 = .item i → ∃ s, d = .propose s ∧ i.slot = s :=
+    fun c hc => ⟨(forwardCandidate_kind hc).1,
+      fun i hi => absurd hi ((forwardCandidate_kind hc).2 i)⟩
+  have drain : ∀ {U : Local ep p}, OutAc U → ∀ c ∈ U.outbox ++ U.forwards.map forwardCandidate,
+      (∀ a, c.1 ≠ .data (.fg a)) ∧ ∀ i, c.1 = .item i → ∃ s, d = .propose s ∧ i.slot = s :=
+    fun hU c hc => (List.mem_append.mp hc).elim (ofAc hU c) (ofFw c)
   cases d with
   | attest => exact absurd rfl hd
-  | retry => exact ofAc ((keeps_retry L.pending.length L).2.2 hL)
+  | retry => exact drain ((keeps_retry L.pending.length L).2.2 hL)
   | receive t =>
     let S : Local ep p := {L with time := t, inbox := []}
     have h : Keeps S (L.inbox.foldl (fun u e => process u e.1 e.2) S) := by
       apply List.foldlRecOn (motive := fun U => Keeps S U) _ _ (Keeps.refl S)
       intro U hU e _
       exact hU.trans (keeps_process U e.1 e.2)
-    exact ofAc (h.2.2 hL)
+    exact drain (h.2.2 hL)
   | tick t =>
-    have h := keeps_transition L ((Goldilocks.Node.acCall L.key L.node t .tick).1,
+    have h := keeps_publish L none ((Goldilocks.Node.acCall L.key L.node t .tick).1,
       [(Goldilocks.Node.acCall L.key L.node t .tick).2])
-    exact ofAc (h.2.2 hL)
-  | release => exact ofAc ((keeps_release L).2.2 hL)
+    exact drain (h.2.2 hL)
+  | release => exact drain ((keeps_release L).2.2 hL)
   | propose s =>
     unfold act; dsimp only
     split

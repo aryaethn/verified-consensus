@@ -53,8 +53,9 @@ theorem recordOwn_plain {S S' : Sym} (hS' : S'.Ok) (rc : List (Family.ReleaseChe
 /-! ## Duties -/
 
 theorem act_release {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) :
-    Family.act (S.loc rc) .release = (({releaseS S with outbox := []} : Sym).loc
-      (releaseChecksS S ++ rc), (releaseS S).outbox) := by
+    Family.act (S.loc rc) .release = (({releaseS S with outbox := [], forwards := []} : Sym).loc
+      (releaseChecksS S ++ rc),
+      (releaseS S).outbox ++ (releaseS S).forwards.map Family.forwardCandidate) := by
   unfold Family.act
   rw [release_eq hS]
   rfl
@@ -63,18 +64,23 @@ theorem act_receive {S S' : Sym} (rc rc' : List (Family.ReleaseCheck N)) (t : Ti
     (ds : List (Wire.Item N × Nat))
     (hp : Family.process (({S with relay := [], time := t} : Sym).loc rc) o ds = S'.loc rc') :
     Family.act ({S.loc rc with relay := [], inbox := [(o, ds)]}) (.receive t) =
-      (({S' with outbox := []} : Sym).loc rc', S'.outbox) := by
+      (({S' with outbox := [], forwards := []} : Sym).loc rc',
+        S'.outbox ++ S'.forwards.map Family.forwardCandidate) := by
   unfold Family.act
   dsimp only
   rw [List.foldl_cons, List.foldl_nil]
-  change ({Family.process (({S with relay := [], time := t} : Sym).loc rc) o ds with outbox := []},
-    (Family.process (({S with relay := [], time := t} : Sym).loc rc) o ds).outbox) = _
+  change ({Family.process (({S with relay := [], time := t} : Sym).loc rc) o ds with
+      outbox := [], forwards := []},
+    (Family.process (({S with relay := [], time := t} : Sym).loc rc) o ds).outbox ++
+      (Family.process (({S with relay := [], time := t} : Sym).loc rc) o ds).forwards.map
+        Family.forwardCandidate) = _
   rw [hp]
   rfl
 
 theorem act_receive_tick (S : Sym) (rc : List (Family.ReleaseCheck N)) (t : Time) :
-    Family.act (S.loc rc) (.receive t) = (({S with time := t, outbox := []} : Sym).loc rc,
-      S.outbox) := rfl
+    Family.act (S.loc rc) (.receive t) =
+      (({S with time := t, outbox := [], forwards := []} : Sym).loc rc,
+        S.outbox ++ S.forwards.map Family.forwardCandidate) := rfl
 
 theorem step_tick (L : Loc) {c : List Blk} {hr : List Nat} {F : Blk} (hc : Rooted c F)
     {Φ : Frame spH.n} (hΦ : eraseFrame Φ = chainFrame c F hr) (k : Fin spH.n) (A : State spH.n)
@@ -85,12 +91,19 @@ theorem step_tick (L : Loc) {c : List Blk} {hr : List Nat} {F : Blk} (hc : Roote
 
 theorem act_tick {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) (t : Time) :
     Family.act (S.loc rc) (.tick t) =
-      (({S with ac := (tickC spH (eraseState S.ac) S.c S.F S.hr t S.key).1, outbox := []} : Sym).loc
-        rc, S.outbox ++ emitC S.seen (tickC spH (eraseState S.ac) S.c S.F S.hr t S.key).2) := by
+      (({ S with
+          ac := (tickC spH (eraseState S.ac) S.c S.F S.hr t S.key).1
+          outbox := []
+          forwards := [] } : Sym).loc rc,
+        S.outbox ++ emitC S.seen (tickC spH (eraseState S.ac) S.c S.F S.hr t S.key).2 ++
+          (S.forwards ++ fwdC S.seen S.key S.time S.ac
+            (tickC spH (eraseState S.ac) S.c S.F S.hr t S.key).1 []
+            ((tickC spH (eraseState S.ac) S.c S.F S.hr t S.key).2.map (·.msg)) none).map
+            Family.forwardCandidate) := by
   unfold Family.act Goldilocks.Node.acCall
   dsimp only
   erw [step_tick (S.loc rc) hS.rooted (hS.eloc rc)]
-  erw [transition_ac S rc]
+  erw [publish_ac, transition_ac S rc]
   rfl
 
 theorem act_offer_none (S : Sym) (rc : List (Family.ReleaseCheck N)) (s : Nat)

@@ -120,6 +120,8 @@ theorem inv_init : Inv it1 false 0 (Rs R0 (run1.initWorld 0).seen) (run1.initWor
   syncS _ he := absurd he List.not_mem_nil
   syncR _ he := absurd he List.not_mem_nil
   syncO _ he := absurd he List.not_mem_nil
+  wrappers := fun _ h => absurd h List.not_mem_nil
+  forwards := fun _ h => absurd h List.not_mem_nil
 
 theorem duties_basic (t : Nat) (ht : t < 4 ∨ t = 5) : ∀ d ∈ P1.duties t,
     d = .tick (t : Int) ∨ d = .receive (t : Int) ∨ d = .release ∨ d = .attest ∨ d = .retry ∨
