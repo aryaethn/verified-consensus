@@ -1,9 +1,5 @@
 module
-public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Segs
-public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G1b
-public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G3b
-public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G4b
-public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G5b
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.HLC10
 
 @[expose] public section
 
@@ -11,71 +7,13 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.G5b
 
 HL is the run of HK's generator to the horizon `62` (`esOf 62`, `RHof 62`). Its facts are decided
 in segments of times (`Segs.lean`), one kernel evaluation per segment, with the envelope releases
-given as a list (`envHL`) that the segment checks verify. This module imports the other
-kernel-check modules of the kit only so that Lake builds it after them: run alongside them, their
-peaks add up. -/
+given as a list (`envHL`) that the segment checks verify. Each kernel evaluation has its own
+module (`HLC0` to `HLC10`, built one after another), because a module's evaluations add up in
+memory. -/
 
 namespace Consensus.EpbsGoldilocks.Healthy
 
 open Goldilocks Model
-
--- The checks run one after another: in parallel their peaks add up.
-set_option Elab.async false
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
--- A kernel evaluation of HL to `14`.
-theorem hlPre14 : PreOk envHL (envSlots 0 14) (slotsFT 0 14) 14 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
--- A kernel evaluation of HL to `22`.
-theorem hlSeg22 : SegOk envHL (envSlots 14 22) (slotsFT 14 22) 14 22 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
--- A kernel evaluation of HL to `30`.
-theorem hlSeg30 : SegOk envHL (envSlots 22 30) (slotsFT 22 30) 22 30 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
--- A kernel evaluation of HL to `38`.
-theorem hlSeg38 : SegOk envHL (envSlots 30 38) (slotsFT 30 38) 30 38 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
--- A kernel evaluation of HL to `46`.
-theorem hlSeg46 : SegOk envHL (envSlots 38 46) (slotsFT 38 46) 38 46 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
--- A kernel evaluation of HL to `52`.
-theorem hlSeg52 : SegOk envHL (envSlots 46 52) (slotsFT 46 52) 46 52 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
--- A kernel evaluation of HL to `57`.
-theorem hlSeg57 : SegOk envHL (envSlots 52 57) (slotsFT 52 57) 52 57 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
--- A kernel evaluation of HL to `62`.
-theorem hlSeg62 : SegOk envHL (envSlots 57 62) (slotsFT 57 62) 57 62 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
--- A kernel evaluation of HL to `62`.
-theorem hlServ : ServOkOf 62 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
--- A kernel evaluation of HL to `62`.
-theorem hlCutTime : CutTimeOkOf 62 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
--- A kernel evaluation of HL to `62`.
-theorem hlEnd : EndOkOf 62 := by decide +kernel
 
 theorem hlPre' : PreOk envHL (envSlots 0 14 ++ envSlots 14 22 ++ envSlots 22 30 ++
     envSlots 30 38 ++ envSlots 38 46 ++ envSlots 46 52 ++ envSlots 52 57 ++ envSlots 57 62)
