@@ -133,7 +133,7 @@ theorem Chain.record_eq (hc : Chain c) (A : State sp.n) (x : Node) :
 def fastExpiryC (sp : ACParams) (A : State sp.n) (c : List (Beacon sp.n)) (hr : List Nat) (t : Time)
     (s : Nat) : Nat :=
   let older := ((liveC sp A c hr t).filter fun l => l.fast && l.slot < s).map Lock.expiry
-  min (s + sp.k) ((older.max?).elim (s+2) (· + sp.c))
+  min (s + sp.k) ((older.max?).elim (s + sp.c) (· + sp.c))
 
 theorem Rooted.fastExpiry_eq (hc : Rooted c F) (A : State sp.n) (t : Time) (s : Nat) :
     AC.fastExpiry sp A (chainFrame c F hr) t s = fastExpiryC sp A c hr t s := by

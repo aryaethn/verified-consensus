@@ -824,17 +824,21 @@ theorem locks_optimistic' {A : State sp.n} (h : ∀ e ∈ A.heads, e.1.slot = 0)
     · unfold Confirmation.deepest
       refine dite_eq_right_iff.2 fun hx => absurd hx ?_
       rintro ⟨x, ⟨-, -, hx⟩, -⟩
-      have : (Confirmation.actual Φ (A.headView Φ (sp.slot t) ⊤) x).card = 0 := by
+      let D := A.headView Φ (sp.slot t) ⊤
+      have : (Confirmation.actual Φ { D with held := D.support } x).card = 0 := by
         rw [Finset.card_eq_zero]
         unfold Confirmation.actual
         rw [Finset.image_eq_empty, Finset.filter_eq_empty_iff]
         intro v hv
         exfalso
+        have hv : v ∈ D.held := (Finset.mem_filter.mp hv).1
+        dsimp only [D] at hv
         unfold State.headView Pool.read at hv
         simp only [List.mem_toFinset, List.mem_map, List.mem_filter] at hv
         obtain ⟨⟨w, τ⟩, ⟨hw, hsl⟩, rfl⟩ := hv
         simp only [decide_eq_true_eq] at hsl
         exact hs (hsl.1 ▸ h _ hw)
+      rw [this] at hx
       omega
     · rfl
   unfold AC.optimistic; dsimp only

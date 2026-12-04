@@ -56,10 +56,12 @@ theorem seen_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Na
     L.seen ⊆ (ingest L o ds).seen := by
   classical
   have hU : L.seen ⊆ (o :: L.seen) := fun _ h => List.mem_cons_of_mem _ h
-  have hite : ∀ {c : Prop} [Decidable c] (x : List (Nat × PaymentEvidence p.n))
+  have hite : ∀ {c : Prop} [Decidable c] (rl : List (Object p.n))
+      (x : List (Nat × PaymentEvidence p.n))
       (z : List (Bid p.n × Nat)) {W : Local ep p}, L.seen ⊆ W.seen →
-      L.seen ⊆ (if c then {W with certificates := x, reservations := z} else W).seen := by
-    intro c _ x z W hW; split; exacts [hW, hW]
+      L.seen ⊆
+        (if c then {W with relay := rl, certificates := x, reservations := z} else W).seen := by
+    intro c _ rl x z W hW; split; exacts [hW, hW]
   unfold Family.ingest
   split
   · exact fun _ h => h
@@ -80,7 +82,7 @@ theorem seen_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Na
   · exact hU
   · split
     · split
-      · exact hite _ _ hU
+      · exact hite _ _ _ hU
       · exact hU
     · exact hU
 
@@ -164,10 +166,11 @@ theorem mem_seen_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n �
   by_cases hs : o ∈ L.seen
   · exact seen_ingest L o ds hs
   have hU : o ∈ (o :: L.seen) := List.mem_cons_self
-  have hite : ∀ {c : Prop} [Decidable c] (x : List (Nat × PaymentEvidence p.n))
+  have hite : ∀ {c : Prop} [Decidable c] (rl : List (Object p.n))
+      (x : List (Nat × PaymentEvidence p.n))
       (z : List (Bid p.n × Nat)) {W : Local ep p}, o ∈ W.seen →
-      o ∈ (if c then {W with certificates := x, reservations := z} else W).seen := by
-    intro c _ x z W hW; split; exacts [hW, hW]
+      o ∈ (if c then {W with relay := rl, certificates := x, reservations := z} else W).seen := by
+    intro c _ rl x z W hW; split; exacts [hW, hW]
   unfold Family.ingest
   rw [ite_eq_right_of_eq_false _ _ (eq_false hw), ite_eq_right_of_eq_false _ _ (eq_false hs),
     ite_eq_right_of_eq_false _ _ (eq_false hf), ite_eq_right_of_eq_false _ _ (eq_false hm)]
@@ -182,7 +185,7 @@ theorem mem_seen_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n �
   · exact hU
   · split
     · split
-      · exact hite _ _ hU
+      · exact hite _ _ _ hU
       · exact hU
     · exact hU
 

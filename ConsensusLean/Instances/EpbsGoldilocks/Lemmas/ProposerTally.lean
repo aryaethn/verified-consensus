@@ -330,8 +330,8 @@ private theorem ingest_block_branch (L : Family.Local ep p) (o : Wire.Object p.n
     (i : Wire.Item p.n) (k : Fin p.n) (slot digest : Nat) (P : Family.Local ep p → Prop)
     (h : ∀ U B, U.node.ac.observations = L.node.ac.observations → U.time = L.time →
       U.node.ac.tallies = L.node.ac.tallies → U.outbox = L.outbox →
-      ∀ cs rs, P { Family.publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B) with
-        certificates := cs, reservations := rs }) :
+      ∀ rl cs rs, P { Family.publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B) with
+        relay := rl, certificates := cs, reservations := rs }) :
     let B := i.beacon ep.genesisRoot digest k
     open Classical in
     let held := i.header.heads.held.filter fun v => v.slot + 1 = slot
@@ -339,18 +339,17 @@ private theorem ingest_block_branch (L : Family.Local ep p) (o : Wire.Object p.n
       ⟨held, i.header.heads.support ∩ held⟩
     let U : Family.Local ep p := {L with
       seen := o :: L.seen
-      relay := if o.auth = .none then L.relay else o :: L.relay,
       node := {L.node with ac := {L.node.ac with declarations := decl}}}
     let W := Family.publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
     ∀ cs rs, P (if W.node.fg.blocks B.root = some B then
-      {W with certificates := cs, reservations := rs} else W) := by
+      {W with relay := o :: W.relay, certificates := cs, reservations := rs} else W) := by
   classical
   intro B screened decl U W cs rs
   by_cases hb : W.node.fg.blocks B.root = some B
   · rw [ite_eq_left hb]
-    exact h U B rfl rfl rfl rfl cs rs
+    exact h U B rfl rfl rfl rfl _ cs rs
   · rw [ite_eq_right hb]
-    exact h U B rfl rfl rfl rfl W.certificates W.reservations
+    exact h U B rfl rfl rfl rfl W.relay W.certificates W.reservations
 
 private theorem samples_ingest (L : Family.Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) :
@@ -378,7 +377,7 @@ private theorem samples_ingest (L : Family.Local ep p) (o : Wire.Object p.n)
     next k slot digest hk hd =>
       split
       · exact ingest_block_branch L o _ k slot digest (SamplesAtTime L)
-          (fun U B ho ht _ _ _ _ => .of_eq ((samples_onBlock U B).symm.trans ho) ht) _ _
+          (fun U B ho ht _ _ _ _ _ => .of_eq ((samples_onBlock U B).symm.trans ho) ht) _ _
       · exact .of_eq rfl rfl
     next => exact .of_eq rfl rfl
 
@@ -661,7 +660,7 @@ private theorem NoProposerAppend.ingest (L : Family.Local ep p) (o : Wire.Object
     next k slot digest hk hd =>
       split
       · exact ingest_block_branch L o i k slot digest (NoProposerAppend L)
-          (fun U B _ _ ht _ _ _ => by
+          (fun U B _ _ ht _ _ _ _ => by
             obtain ⟨qs, hqs, hk⟩ := NoProposerAppend.onBlock U B
             exact ⟨qs, hqs.trans (congrArg (qs ++ ·) ht), hk⟩) _ _
       · exact .of_eq rfl
@@ -777,7 +776,7 @@ private theorem noItems_ingest {L : Family.Local ep p} (h : NoItems L) (o : Wire
     next k slot digest hk hd =>
       split
       · exact ingest_block_branch L o i k slot digest NoItems
-          (fun U _ _ _ _ he _ _ => noItems_transition (L := U) (fun _ _ hm => h _ _ (he ▸ hm)) _)
+          (fun U _ _ _ _ he _ _ _ => noItems_transition (L := U) (fun _ _ hm => h _ _ (he ▸ hm)) _)
           _ _
       · exact h
     next => exact h

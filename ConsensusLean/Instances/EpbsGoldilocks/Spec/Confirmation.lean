@@ -39,7 +39,7 @@ noncomputable def optimisticSelect (sp : Goldilocks.AC.ACParams) (Φ : Frame sp.
   let s := sp.slot t
   if joined ∧ 0 < s ∧ t < sp.ts s + 2 * sp.Δ then
     deepest Φ fun x => Candidate Φ s x ∧ ¬veto x ∧
-      3 * sp.committeeSize ≤ 4 * (actual Φ V x).card
+      3 * sp.committeeSize ≤ 4 * (actual Φ { V with held := V.support } x).card
   else none
 
 end Consensus.EpbsGoldilocks.Confirmation

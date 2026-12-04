@@ -43,6 +43,9 @@ structure Tally (n : Nat) where
   time : Time
   slot : Nat
   heads : Declaration n Node
+  /-- Only the status (previous-slot) view is recorded
+  (for a voter, counted from the local PTC pool using the unique proposal's FULL binding, if any).
+  -/
   ptc : Option (PtcCount n)
   emittedHead : Option (HeadVote n) := none
   walkDomain : Option (Node × (Node → Prop)) := none
@@ -221,7 +224,7 @@ noncomputable def walk (proposer : Bool) (atPtc := false) :=
 
 noncomputable def fastExpiry (s : Nat) :=
   let older := ((live sp A Φ t).filter fun l => l.fast && l.slot < s).map Lock.expiry
-  min (s + sp.k) ((older.max?).elim (s+2) (· + sp.c))
+  min (s + sp.k) ((older.max?).elim (s + sp.c) (· + sp.c))
 
 noncomputable def record (x : Node) : State sp.n := by
   classical
