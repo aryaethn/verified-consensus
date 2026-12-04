@@ -161,6 +161,13 @@ theorem read_top_held {α : Type} (pool : Pool n α) (s : Nat)
     (pool.read s ⊤ st).held = ((pool.filter fun e => e.1.slot = s).map Prod.fst).toFinset := by
   simp [Pool.read, of_lt_top]
 
+theorem singleton_support {A : State n} {Φ : Frame n} {s : Nat} {v : HeadVote n}
+    (h : (A.headView Φ s ⊤).held = {v}) (hr : A.headStamp Φ v < ⊤) :
+    (A.headView Φ s ⊤).support = {v} := by
+  classical
+  change ((A.headView Φ s ⊤).held.filter fun w => A.headStamp Φ w < ⊤) = _
+  simp [h, hr]
+
 /-! ## Scores and walks -/
 
 /-- An equivocating signer counts on every side of a wildcard score. -/
