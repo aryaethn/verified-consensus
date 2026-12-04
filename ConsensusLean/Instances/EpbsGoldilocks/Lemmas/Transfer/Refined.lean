@@ -4,6 +4,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadP
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -309,6 +311,55 @@ theorem sample_before_deadline_of_proposed_full_ancestor {V : Type} [Fintype V] 
   obtain ⟨j, hj, -, hjd, hjP, hsample⟩ := sample_before_of_service hadm.2.2.1 hP hav hw
     hheld hfirst (hmax.symm ▸ he₀) (hmax.symm ▸ hH) (hmax.symm ▸ hy) (hmax.symm ▸ hAwake)
   exact ⟨j, hj, hmax ▸ hjd, hjP, hsample⟩
+
+/-- A binding envelope received before the deadline enables sampling of the proposer's
+FULL ancestor. Both witnesses are in the cut before the deadline cast, not just its post-state. -/
+theorem fullAncestor_ready_before_deadline {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g : Time} (hr : HealthyRun r g)
+    {i k : Nat} {B Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    (hk : q.kind = .proposer) (hB : B ∈ q.frame.tree)
+    (hpath : Extends q.frame ⟨B.root, .full⟩ ⟨Q.parent.getD ep.genesisRoot,
+      if Q.acPayload.parentPayload.isSome then .full else .empty⟩)
+    {y : V} {P : Envelope (Fintype.card V)} (hP : P.Binds B id) {w u : Time} (hw : 0 ≤ w)
+    (hwT : w ≤ slotStart r Q.slot)
+    (hlen : k < r.2.events.length) (ht : evtTime r k = slotStart r Q.slot + r.1.ΔAC)
+    (hu : u < evtTime r k) (hEnv : (P, u) ∈ (Reads.atCut r y k).node.ac.envelopes)
+    (hH : slotStart r Q.slot + r.1.ΔAC ≤ r.2.horizon)
+    (hy : r.2.point.HonestAt y (slotStart r Q.slot + r.1.ΔAC))
+    (hAwake : r.2.point.AwakeOnClosed y w (slotStart r Q.slot + r.1.ΔAC)) :
+    let A := (Reads.atCut r y k).node.ac
+    ReadyPayload B A.holds (fun E => ∃ τ < evtTime r k,
+      (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
+  have hv := hr.1.1
+  let es := (Reads.atCut r y r.2.events.length).node.ac.envelopes
+  have hu' : (P, u) ∈ es := envelope_mono r.2 hv y hlen.le le_rfl hEnv
+  let candidates := es.toFinset.filter (fun e : Envelope (Fintype.card V) × Time => e.1 = P)
+  obtain ⟨⟨E, e₀⟩, he, hmin⟩ := candidates.exists_min_image Prod.snd
+    ⟨(P, u), Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hu', rfl⟩⟩
+  obtain ⟨hheld, rfl⟩ := Finset.mem_filter.mp he
+  have hfirst : ∀ τ, (E, τ) ∈ es → e₀ ≤ τ := fun τ hτ =>
+    hmin (E, τ) (Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hτ, rfl⟩)
+  have he₀ : e₀ ≤ slotStart r Q.slot + r.1.ΔAC - 1 := by
+    rw [ht] at hu
+    exact (hfirst u hu').trans (Int.le_sub_one_of_lt hu)
+  obtain ⟨j, hj, hjt, -, τ, hτ, hobs⟩ := sample_before_deadline_of_proposed_full_ancestor
+    hr hQ hpos hq hk hB hpath hP hw hwT (List.mem_toFinset.mp hheld) hfirst he₀ hH hy hAwake
+  have hcut : r.2.cutTime (k + 1) = evtTime r k := by
+    have hevent := List.getElem?_eq_getElem hlen
+    simp only [Run.cutTime, evtTime, hevent]
+  have hjk : j ≤ k := by
+    by_contra hn
+    have hle := ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+      (k + 1) j (by omega) hj
+    change r.2.cutTime (k + 1) ≤ r.2.cutTime j at hle
+    rw [hcut, ht] at hle
+    exact hjt.not_ge hle
+  have ⟨_, hs, hroot, hp⟩ := hP
+  refine ⟨E, ⟨u, hEnv⟩, hP, τ, ht.symm ▸ hτ.trans_lt hjt, ?_⟩
+  have hm : (payloadId B, τ) ∈ (Reads.atCut r y k).node.ac.observations :=
+    samples_mono r.2 y hjk hobs
+  simpa only [Reads.samples, payloadId, ← hs, ← hroot, ← hp, id_eq] using hm
 
 /-- No beacon in the actual frame of an emitted HEAD is from a later slot. The frame
 blocks survive at the post-event cut, whose store contains no later-slot block. -/
