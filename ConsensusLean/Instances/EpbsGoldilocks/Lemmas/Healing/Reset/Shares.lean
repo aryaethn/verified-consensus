@@ -99,6 +99,8 @@ private theorem ShareFrame.ingest (L : Local ep p) (o : Wire.Object p.n) (ds) (o
   · exact ShareFrame.empty rfl
   split
   · exact ShareFrame.empty rfl
+  split
+  · exact ShareFrame.empty rfl
   dsimp only
   split
   · split
@@ -123,9 +125,9 @@ private theorem ShareFrame.ingest (L : Local ep p) (o : Wire.Object p.n) (ds) (o
         relay := if o.auth = .none then L.relay else o :: L.relay
         node := {L.node with ac := {L.node.ac with declarations := decl}}}
       let result := Node.onBlock M.key M.node M.time B
-      let U := transition M result
+      let U := publish M (some o) result
       have h := ShareFrame.block L M rfl B origin
-      change ShareFrame L U (CallLog.entries M origin result) at h
+      have h : ShareFrame L U (CallLog.entries M origin result) := ⟨h.height, h.reach, h.sign⟩
       by_cases hc : U.node.fg.blocks B.root = some B
       · repeat erw [ite_eq_left hc]
         exact ⟨h.height, h.reach, h.sign⟩
@@ -208,7 +210,7 @@ private theorem ShareFrame.recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds)
       (∃ B u, (B,u) ∈ c.1.node.ac.blocks ∧ e.Binds B id)
   · repeat erw [ite_eq_left he]
     let result := Node.onMessage c.1.key c.1.node c.1.time (.observation ⟨e.slot,e.root,e.payload⟩)
-    let U := transition c.1 result
+    let U := publish c.1 none result
     have hs : ShareFrame c.1 U (CallLog.entries c.1 (.own d o false) result) :=
       ⟨le_rfl, id, by simp [result, CallLog.entries, Node.onMessage, Node.acCall]⟩
     simpa only [List.append_assoc] using (h.append hs).append

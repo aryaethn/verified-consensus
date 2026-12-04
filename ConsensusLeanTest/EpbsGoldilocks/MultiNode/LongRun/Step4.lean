@@ -1,5 +1,6 @@
 module
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.LongRun.Event4
+import ConsensusLean.Lemmas.Model.Candidates
 
 @[expose] public section
 
@@ -234,16 +235,22 @@ theorem receive_step {R : Req} {nd : Model.Node P1} (h : Inv it1 true 4 (Rs R nd
       (show P1.Object from oEnv P cs') ∈ (run1.dutyStep 0 nd (.receive 4)).2 := by
   have hselR : run1.ownKey 0 ∈ run1.sel ((protoOf F1 env1).role (.receive 4)) :=
     Finset.mem_univ _
-  obtain ⟨hA, hO⟩ := h.act_receive
-  have hout : (P1.act nd.st (.receive 4)).2 = nd.st.outbox := by
+  obtain ⟨hA, -⟩ := h.act_receive
+  have hout : (P1.act nd.st (.receive 4)).2 =
+      nd.st.outbox ++ nd.st.forwards.map Family.forwardCandidate := by
     change (Family.act nd.st (.receive 4)).2 = _
     simp only [Family.act]
     rw [h.inbox, List.foldl_nil]
-  unfold Run.dutyStep
-  rw [ite_eq_left_of_eq_true _ _ (eq_true hselR)]
-  dsimp only
-  have hcs : ∀ c ∈ run1.signedCandidate 0 (.receive 4) (P1.act nd.st (.receive 4)).2,
-      ObjGood it1 true c ∧ releasable nd.seen c = true := by
+  have hsplit : run1.signedCandidate 0 (.receive 4) (P1.act nd.st (.receive 4)).2 =
+      run1.signedCandidate 0 (.receive 4) nd.st.outbox ++
+        run1.signedCandidate 0 (.receive 4) (nd.st.forwards.map Family.forwardCandidate) := by
+    rw [hout]
+    unfold Run.signedCandidate
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hselR), ite_eq_left_of_eq_true _ _ (eq_true hselR),
+      ite_eq_left_of_eq_true _ _ (eq_true hselR)]
+    exact List.filterMap_append
+  have hgood (cs : List (Family.Candidate pub1.n)) (hO : OutGood it1 true R cs) :
+      ∀ c ∈ run1.signedCandidate 0 (.receive 4) cs, ObjGood it1 true c := by
     intro c hc
     unfold Run.signedCandidate at hc
     rw [ite_eq_left_of_eq_true _ _ (eq_true hselR)] at hc
@@ -251,19 +258,30 @@ theorem receive_step {R : Req} {nd : Model.Node P1} (h : Inv it1 true 4 (Rs R nd
     dsimp only at hfa
     split at hfa
     · cases hfa
-      refine ⟨objGood_mk (hO _ hm).1 (fun o ho => ((hO _ hm).2 o ho).1) (fun i hi => ?_),
-        List.all_eq_true.2 fun x hx => decide_eq_true ((hO _ hm).2 x hx).2⟩
+      refine objGood_mk (hO _ hm).1 (fun o ho => (hO _ hm).2 o ho) (fun i hi => ?_)
       have hg := (hO _ hm).1
       subst hi
       obtain ⟨-, he⟩ := hg
       change Auth.signed (run1.ownKey 0) (Role.proposer i.slot) = _
       rw [he, (h.item rfl).slot]; rfl
     · cases hfa
+  have hcs : ∀ c ∈ run1.signedCandidate 0 (.receive 4) nd.st.outbox,
+      ObjGood it1 true c ∧ releasable nd.seen c = true := by
+    intro c hc
+    refine ⟨hgood _ (fun c hc => ⟨(h.outbox c hc).1, (h.outbox c hc).2⟩) c hc, ?_⟩
+    unfold Run.signedCandidate at hc
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hselR)] at hc
+    obtain ⟨⟨m, cs⟩, hm, hfa⟩ := List.mem_filterMap.1 hc
+    dsimp only at hfa
+    split at hfa
+    · cases hfa
+      exact List.all_eq_true.2 fun x hx => decide_eq_true (h.syncO _ hm x hx)
+    · cases hfa
   have hin : (show P1.Object from oEnv P cs') ∈
-      run1.signedCandidate 0 (.receive 4) (P1.act nd.st (.receive 4)).2 := by
+      run1.signedCandidate 0 (.receive 4) nd.st.outbox := by
     unfold Run.signedCandidate
     rw [ite_eq_left_of_eq_true _ _ (eq_true hselR)]
-    refine List.mem_filterMap.2 ⟨_, hout ▸ hmem, ?_⟩
+    refine List.mem_filterMap.2 ⟨_, hmem, ?_⟩
     dsimp only
     split
     · rfl
@@ -272,8 +290,12 @@ theorem receive_step {R : Req} {nd : Model.Node P1} (h : Inv it1 true 4 (Rs R nd
     change (Family.act nd.st (.receive 4)).1.seen = _
     simp only [Family.act]
     rw [h.inbox, List.foldl_nil]
-  exact releaseAll_env hRb hP _ ⟨_, nd.seen⟩ (fun c hc => (hcs c hc).1) (fun c hc => (hcs c hc).2)
-    hA hin (fun hm => by
+  unfold Run.dutyStep
+  rw [ite_eq_left_of_eq_true _ _ (eq_true hselR)]
+  dsimp only
+  rw [hsplit, Consensus.Model.releaseAll_append]
+  obtain ⟨u, hu, h1, h2⟩ := releaseAll_env hRb hP _ ⟨(P1.act nd.st (.receive 4)).1, nd.seen⟩
+    (fun c hc => (hcs c hc).1) (fun c hc => (hcs c hc).2) hA hin (fun hm => by
       exfalso
       change oEnv P cs' ∈ (P1.act nd.st (.receive 4)).1.seen at hm
       rw [hseen] at hm
@@ -281,6 +303,9 @@ theorem receive_step {R : Req} {nd : Model.Node P1} (h : Inv it1 true 4 (Rs R nd
         List.mem_filter.2 ⟨hm, decide_eq_true (fun h => by cases h)⟩
       rw [← hcs'] at hc
       exact not_mem_carried (oEnv P cs') hc)
+  have hF : OutGood it1 true R (nd.st.forwards.map Family.forwardCandidate) := h.forwards_good
+  obtain ⟨h3, -⟩ := Inv.releaseAll (R := Ro R u) (fun h => by cases h) _ _ (hgood _ hF) h1
+  exact ⟨u, hu, h3, List.mem_append_left _ h2⟩
 
 theorem duties4 :
     P1.duties ((4 : Nat) : Int) = [.tick 4, .propose 1, .receive 4, .release, .attest, .retry] :=

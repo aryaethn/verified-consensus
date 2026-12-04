@@ -244,12 +244,15 @@ private theorem ShareFrame.ingest (L : Local ep p) (o : Wire.Object p.n) (ds) (o
   · exact ShareFrame.empty rfl
   split
   · exact ShareFrame.empty rfl
+  split
+  · exact ShareFrame.empty rfl
   dsimp only
   split
   · split
     · refine ⟨rfl, id, fun _ hX => ⟨hX, rfl⟩,
         fun h => h.of (fun _ hx => hx) (fun _ hm => List.mem_cons_of_mem _ hm), ?_, ?_, by
-          simp [CallLog.entries, Node.onMessage, Node.acCall, checkedStep, replayStep, transition]⟩
+          simp [CallLog.entries, Node.onMessage, Node.acCall, checkedStep, replayStep, publish,
+            transition]⟩
       · simp [CallLog.entries, Node.onMessage, Node.acCall]
       · simp [CallLog.entries, Node.onMessage, Node.acCall]
         intro B
@@ -287,12 +290,13 @@ private theorem ShareFrame.ingest (L : Local ep p) (o : Wire.Object p.n) (ds) (o
         relay := if o.auth = .none then L.relay else o :: L.relay
         node := {L.node with ac := {L.node.ac with declarations := decl}}}
       let result := Node.onBlock M.key M.node M.time B
-      let U := transition M result
+      let U := publish M (some o) result
       have h := ShareFrame.block L M rfl B origin (fun _ hm => List.mem_cons_of_mem _ hm)
         (fun a ha => by
           obtain ⟨_, w, hw, hwa, hwm⟩ := hbind.2.2.2.2.1 a ha
           exact ⟨o, List.mem_cons_self, w, hw, hwa, hwm⟩)
-      change ShareFrame L U (CallLog.entries M origin result) at h
+      have h : ShareFrame L U (CallLog.entries M origin result) :=
+        ⟨h.replay, h.reach, h.held, h.backed, h.sign, h.tree, h.checked⟩
       by_cases hc : U.node.fg.blocks B.root = some B
       · repeat erw [ite_eq_left hc]
         exact ⟨h.replay, h.reach, h.held, h.backed, h.sign, h.tree, h.checked⟩
@@ -381,7 +385,7 @@ private theorem ShareFrame.recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds)
       (∃ B u, (B,u) ∈ c.1.node.ac.blocks ∧ e.Binds B id)
   · repeat erw [ite_eq_left he]
     let result := Node.onMessage c.1.key c.1.node c.1.time (.observation ⟨e.slot,e.root,e.payload⟩)
-    let U := transition c.1 result
+    let U := publish c.1 none result
     have hs : ShareFrame c.1 U (CallLog.entries c.1 (.own d o false) result) :=
       ⟨rfl, id, fun _ hX => ⟨hX, rfl⟩, id,
         by simp [result, CallLog.entries, Node.onMessage, Node.acCall],
@@ -423,7 +427,8 @@ private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
         simp [CallLog.actLog, CallLog.entries, Node.acCall]
         intro B
         rfl, by
-          simp [CallLog.actLog, CallLog.entries, Node.acCall, checkedStep, replayStep, transition]⟩
+          simp [CallLog.actLog, CallLog.entries, Node.acCall, checkedStep, replayStep, publish,
+            transition]⟩
   | release =>
     have h := ShareFrame.release L
     exact ⟨h.replay, h.reach, h.held, h.backed, by simp [CallLog.actLog], h.tree, h.checked⟩

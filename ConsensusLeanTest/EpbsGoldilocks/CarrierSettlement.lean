@@ -79,8 +79,9 @@ private theorem ingested : post.node.fg.blocks C.root = some C ∧
   unfold post Family.ingest at he
   have hfut : ¬ Family.futureSlot pre carrier := Family.not_futureSlot_item pre rfl (by
     change 2 ≤ (clock ep pub (by decide)).toParams.slotOf 8; decide)
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hn), ite_eq_right_of_eq_false _ _ (eq_false hfut),
-    ite_eq_right_of_eq_false _ _ (eq_false hf)] at he
+  have hw : ¬ Wire.Forwarding carrier := by rintro ⟨_, h | ⟨_, h⟩⟩ <;> cases h
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hw), ite_eq_right_of_eq_false _ _ (eq_false hn),
+    ite_eq_right_of_eq_false _ _ (eq_false hfut), ite_eq_right_of_eq_false _ _ (eq_false hf)] at he
   have hl : ([(item, 1)] : List (Item 2 × Nat)).lookup item = some 1 := by simp [List.lookup]
   dsimp only [Obj.msg, Obj.auth] at he
   rw [hl] at he

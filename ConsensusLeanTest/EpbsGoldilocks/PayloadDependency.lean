@@ -39,6 +39,9 @@ theorem missing_envelope_deferred :
     Family.ingest start (child []) ds = {start with pending := [(child [],ds)]} := by
   classical
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+    rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
+      cases hfw))]
   rw [ite_eq_right (by apply List.not_mem_nil), ite_eq_right (current start [] rfl),
     ite_eq_left (waiting [])]
   rw [show start.pending = [] from rfl, ite_eq_right (by apply List.not_mem_nil)]; rfl
@@ -74,6 +77,7 @@ private theorem consumed (L : Family.Local ep1 pub1) (cs : List (Object sp1.n))
   have hfut := current L cs ht
   generalize hW : Family.ingest L (child cs) ds = W
   unfold Family.ingest at hW
+  erw [ite_eq_right_of_eq_false _ _ (eq_false (by rintro ⟨_, h | ⟨_, h⟩⟩ <;> cases h))] at hW
   erw [ite_eq_right_of_eq_false _ _ (eq_false hn)] at hW
   erw [ite_eq_right_of_eq_false _ _ (eq_false hfut)] at hW
   erw [ite_eq_right_of_eq_false _ _ (eq_false hd)] at hW
@@ -105,6 +109,9 @@ private theorem recv_fields (queue := start.pending) (os : List (Object sp1.n) :
   obtain ⟨hn,hp,hs,ht⟩ := release_fields (Family.ingest {L with pending := queue} env ds)
   unfold recv; rw [hn,hp,hs,ht]
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+    rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
+      cases hfw))]
   rw [ite_eq_right (by apply List.not_mem_nil)]
   erw [ite_eq_right (Family.not_futureSlot_of_msg _ (fun _ h => by cases h) (fun _ h => by cases h)
       (fun _ h => by cases h))]
@@ -145,6 +152,8 @@ theorem bundled_envelope_deferred :
   let V := Family.release (Family.ingest W (child [env]) ds)
   have hi : Family.ingest W (child [env]) ds = {W with pending := [(child [env],ds)]} := by
     unfold Family.ingest; split
+    · rename_i hw; obtain ⟨_, h | ⟨_, h⟩⟩ := hw <;> cases h
+    split
     · contradiction
     split
     · exact absurd ‹_› (current W [env] ht)

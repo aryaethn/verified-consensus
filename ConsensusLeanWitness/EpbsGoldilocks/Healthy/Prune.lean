@@ -63,6 +63,12 @@ end
 /-! ## One step -/
 
 theorem ingestN_seen {S : Sym} {o : Obj} (h : o ∈ S.seen) : ingestN S o = S := by
+  unfold ingestN
+  by_cases hw : fwdB o.msg = true
+  · exact ite_eq_left hw
+  · rw [ite_eq_right hw]; exact ite_eq_left h
+
+theorem ingestN_fwd {S : Sym} {o : Obj} (h : fwdB o.msg = true) : ingestN S o = S := by
   unfold ingestN; exact ite_eq_left h
 
 theorem releaseS_seen (S : Sym) : (releaseS S).seen = S.seen := by
@@ -73,6 +79,8 @@ theorem Stable.releaseS {S : Sym} (h : Stable S) : releaseS S = S := releaseS_no
 theorem ingestN_seen_mono (S : Sym) (o : Obj) : ∀ x ∈ S.seen, x ∈ (ingestN S o).seen := by
   intro x hx
   unfold ingestN
+  split
+  · exact hx
   split
   · exact hx
   split
@@ -93,21 +101,23 @@ theorem ingestN_seen_mono (S : Sym) (o : Obj) : ∀ x ∈ S.seen, x ∈ (ingestN
       · exact hx
     · exact hx
 
-theorem ingestN_seen_new {S : Sym} {o : Obj} (hn : o ∉ S.seen) (hi : IngestOk S o) :
-    (ingestN S o).seen = o :: S.seen := by
+theorem ingestN_seen_new {S : Sym} {o : Obj} (hw : fwdB o.msg = false) (hn : o ∉ S.seen)
+    (hi : IngestOk S o) : (ingestN S o).seen = o :: S.seen := by
   have hfu : ¬ futC S o := by
-    rcases hi with h | ⟨h, -⟩
+    rcases hi with h | h | ⟨h, -⟩
+    · rw [hw] at h; cases h
     · exact absurd h hn
     · exact h
   unfold ingestN
-  rw [ite_eq_right hn, ite_eq_right hfu]
+  rw [ite_eq_right (by rw [hw]; exact Bool.false_ne_true), ite_eq_right hn, ite_eq_right hfu]
   split
   · split <;> rfl
   · split <;> rfl
   · rfl
   · rename_i i hm
     have hok : ItemOk S o := by
-      rcases hi with h | ⟨-, h | h⟩
+      rcases hi with h | h | ⟨-, h | h⟩
+      · rw [hw] at h; cases h
       · exact absurd h hn
       · rw [hm] at h; cases h
       · exact h
@@ -136,6 +146,8 @@ theorem ingestN_seen_sub (S : Sym) (o : Obj) : ∀ x ∈ (ingestN S o).seen, x =
   split at hx
   · exact Or.inr hx
   split at hx
+  · exact Or.inr hx
+  split at hx
   · split at hx <;> exact List.mem_cons.1 hx
   · split at hx <;> exact List.mem_cons.1 hx
   · exact List.mem_cons.1 hx
@@ -152,10 +164,13 @@ theorem closed_of_seen {S T : Sym} (h : T.seen = S.seen) (hc : Closed S) : Close
 
 theorem closed_ingest {S : Sym} {o : Obj} (hc : Closed S) (hi : IngestOk S o)
     (hcar : ∀ y ∈ o.carried, y ∈ S.seen) : Closed (ingestN S o) := by
+  cases hw : fwdB o.msg
+  swap
+  · rw [ingestN_fwd hw]; exact hc
   by_cases hs : o ∈ S.seen
   · rw [ingestN_seen hs]; exact hc
   · intro x hx y hy
-    rw [ingestN_seen_new hs hi] at hx ⊢
+    rw [ingestN_seen_new hw hs hi] at hx ⊢
     rcases List.mem_cons.1 hx with rfl | hx
     · exact List.mem_cons_of_mem _ (hcar y hy)
     · exact List.mem_cons_of_mem _ (hc x hx y hy)
@@ -208,7 +223,7 @@ theorem foldN_seen {S : Sym} (hs : Stable S) : ∀ (xs : List Obj) (rc : RC),
         (S, releaseChecksS S ++ rc) := by rw [ingestN_seen hx, hs.releaseS]
     obtain ⟨h1, h2⟩ := foldN_seen hs xs (releaseChecksS S ++ rc)
       (fun y hy => h y (List.mem_cons_of_mem _ hy))
-    refine ⟨?_, Or.inl hx, ?_⟩
+    refine ⟨?_, Or.inr (Or.inl hx), ?_⟩
     · change foldN (releaseS (ingestN S x), releaseChecksS (ingestN S x) ++ rc) xs = _
       rw [e, h1, List.length_cons, repChecks_succ, ← List.append_assoc, repChecks_comm,
         List.append_assoc]
@@ -237,7 +252,8 @@ mutual
 def PfOk (p : Sym × RC) : Obj → Prop
   | .mk a m cs => Obj.mk a m cs ∈ p.1.seen ∨
       (PfLOk p cs ∧ IngestOk (pfL p cs).1 (.mk a m cs) ∧
-        Stable (releaseS (ingestN (pfL p cs).1 (.mk a m cs))))
+        Stable (releaseS (ingestN (pfL p cs).1 (.mk a m cs))) ∧
+        (fwdB m = false → ∀ c ∈ cs, fwdB c.msg = false))
 
 def PfLOk (p : Sym × RC) : List Obj → Prop
   | [] => True
@@ -271,7 +287,7 @@ structure Inv (S : Sym) : Prop where
 mutual
 theorem pf_eq (p : Sym × RC) (hp : Inv p.1) : ∀ o : Obj, PfOk p o →
     foldN p o.parts.reverse = pf p o ∧ FoldOk p.1 o.parts.reverse ∧ Inv (pf p o).1 ∧
-      o ∈ (pf p o).1.seen ∧ ∀ x ∈ p.1.seen, x ∈ (pf p o).1.seen
+      (fwdB o.msg = false → o ∈ (pf p o).1.seen) ∧ ∀ x ∈ p.1.seen, x ∈ (pf p o).1.seen
   | .mk a m cs, h => by
     by_cases hs : Obj.mk a m cs ∈ p.1.seen
     · have hall := closed_parts hp.closed _ hs
@@ -279,10 +295,10 @@ theorem pf_eq (p : Sym × RC) (hp : Inv p.1) : ∀ o : Obj, PfOk p o →
         (fun x hx => hall x (List.mem_reverse.1 hx))
       unfold pf
       rw [ite_eq_left hs]
-      refine ⟨?_, h2, hp, hs, fun x hx => hx⟩
+      refine ⟨?_, h2, hp, fun _ => hs, fun x hx => hx⟩
       rw [List.length_reverse, ← cntPart_eq] at h1; exact h1
     · unfold PfOk at h
-      obtain ⟨hl, hi, hst⟩ := h.resolve_left hs
+      obtain ⟨hl, hi, hst, hcw⟩ := h.resolve_left hs
       obtain ⟨l1, l2, l3, l4, l5⟩ := pfL_eq p hp cs hl
       have e : (Obj.mk a m cs).parts.reverse =
           (Obj.parts.partsList cs).reverse ++ [Obj.mk a m cs] :=
@@ -290,12 +306,16 @@ theorem pf_eq (p : Sym × RC) (hp : Inv p.1) : ∀ o : Obj, PfOk p o →
       have hT : (releaseS (ingestN (pfL p cs).1 (.mk a m cs))).seen =
           (ingestN (pfL p cs).1 (.mk a m cs)).seen := releaseS_seen _
       have hseen : ∀ x, x ∈ (ingestN (pfL p cs).1 (.mk a m cs)).seen ↔
-          x = Obj.mk a m cs ∨ x ∈ (pfL p cs).1.seen := by
+          (fwdB m = false ∧ x = Obj.mk a m cs) ∨ x ∈ (pfL p cs).1.seen := by
         intro x
-        by_cases hq : Obj.mk a m cs ∈ (pfL p cs).1.seen
-        · rw [ingestN_seen hq]
-          exact ⟨Or.inr, fun h => h.elim (fun h => h ▸ hq) id⟩
-        · rw [ingestN_seen_new hq hi, List.mem_cons]
+        cases hw : fwdB m
+        · by_cases hq : Obj.mk a m cs ∈ (pfL p cs).1.seen
+          · rw [ingestN_seen hq]
+            exact ⟨Or.inr, fun h => h.elim (fun h => h.2 ▸ hq) id⟩
+          · rw [ingestN_seen_new (o := Obj.mk a m cs) hw hq hi, List.mem_cons]
+            simp
+        · rw [ingestN_fwd (o := Obj.mk a m cs) hw]
+          simp
       unfold pf
       rw [ite_eq_right hs]
       dsimp only
@@ -307,16 +327,17 @@ theorem pf_eq (p : Sym × RC) (hp : Inv p.1) : ∀ o : Obj, PfOk p o →
         exact ⟨hi, trivial⟩
       · intro x hx y hy
         rw [hT, hseen] at hx ⊢
-        rcases hx with rfl | hx
-        · exact Or.inr (l4 y hy)
+        rcases hx with ⟨hw, rfl⟩ | hx
+        · exact Or.inr (l4 y hy (hcw hw y hy))
         · exact Or.inr (l3.closed x hx y hy)
-      · rw [hT, hseen]; exact Or.inl rfl
+      · intro hw; rw [hT, hseen]; exact Or.inl ⟨hw, rfl⟩
       · intro x hx; rw [hT, hseen]; exact Or.inr (l5 x hx)
 
 theorem pfL_eq (p : Sym × RC) (hp : Inv p.1) : ∀ cs : List Obj, PfLOk p cs →
     foldN p (Obj.parts.partsList cs).reverse = pfL p cs ∧
       FoldOk p.1 (Obj.parts.partsList cs).reverse ∧ Inv (pfL p cs).1 ∧
-      (∀ c ∈ cs, c ∈ (pfL p cs).1.seen) ∧ ∀ x ∈ p.1.seen, x ∈ (pfL p cs).1.seen
+      (∀ c ∈ cs, fwdB c.msg = false → c ∈ (pfL p cs).1.seen) ∧
+      ∀ x ∈ p.1.seen, x ∈ (pfL p cs).1.seen
   | [], _ => ⟨rfl, trivial, hp, fun _ h => absurd h List.not_mem_nil, fun _ h => h⟩
   | c :: cs, h => by
     obtain ⟨hl, hc⟩ := h
@@ -332,10 +353,10 @@ theorem pfL_eq (p : Sym × RC) (hp : Inv p.1) : ∀ cs : List Obj, PfLOk p cs �
       refine ⟨l2, ?_⟩
       rw [show (foldN (p.1, p.2) (Obj.parts.partsList cs).reverse) = pfL p cs from l1]
       exact c2
-    · intro x hx
+    · intro x hx hw
       rcases List.mem_cons.1 hx with rfl | hx
-      · exact c4
-      · exact c5 x (l4 x hx)
+      · exact c4 hw
+      · exact c5 x (l4 x hx hw)
 end
 
 mutual
