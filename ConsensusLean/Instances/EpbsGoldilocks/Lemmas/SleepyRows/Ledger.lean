@@ -6,6 +6,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
@@ -69,31 +70,24 @@ private theorem wire_root_ne {X : Beacon (Fintype.card V)} (h : WireProposal ep 
   rw [he]
   exact taggedRoot_ne _ _
 
-/-- A held block without a parent is the store's genesis block. -/
-private theorem genesis_of_held {y : V} {i : Nat} {X : Beacon (Fintype.card V)}
-    (hX : X ∈ (Reads.atCut r y i).node.fg.tree) (hp : X.parent = none) :
-    X = (Family.params (Reads.atCut r y i)).toParams.genesisBlock
-      (epbsAC (Family.params (Reads.atCut r y i))).genesisPayload := by
-  obtain ⟨hr, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)
-  have h := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.2.2 X hX
-  rcases Relation.ReflTransGen.cases_tail h with he | ⟨_, -, he⟩
-  · exact he
-  · rw [he.2.2] at hp
-    cases hp
+/-- Honest blocks carry no payment evidence: the store holds the retained AC headers. -/
+private theorem erase_honest {X : Beacon (Fintype.card V)} (hX : X ∈ HonestBlocks r) :
+    eraseBlock X = X := by
+  obtain ⟨y, i, -, -, -, -, -, hXt⟩ := hX
+  obtain ⟨e, he, rfl⟩ := List.mem_map.mp ((Family.store_header_retained r y i X).mp hXt)
+  have h := ((Family.headers_iff _).mp (Family.headers_atCut r y i) e he).2.1
+  obtain ⟨⟨_, _, _, _, _, _, ⟨_, _, _, ev⟩⟩, _⟩ := e
+  change ev = [] at h
+  subst h
+  rfl
 
-/-- **Honest blocks have distinct roots** on an excuse-free run. -/
+/-- **Honest blocks have distinct roots** on an excuse-free run: `honestBlocks_same_header`
+without the erasure. -/
 theorem honestBlocks_root_inj (hclean : CleanRun r) :
-    Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) := by
-  intro X hX Y hY hr
-  change X.root = Y.root at hr
-  rcases honestBlock_cases hX with hXw | ⟨hXp, hXg⟩ <;>
-    rcases honestBlock_cases hY with hYw | ⟨hYp, hYg⟩
-  · exact Family.wire_proposal_unique r hclean.1 hclean.2 hXw hYw hr
-  · exact absurd (hr.trans hYg) (wire_root_ne hXw)
-  · exact absurd (hr.symm.trans hXg) (wire_root_ne hYw)
-  · obtain ⟨y, i, -, -, -, -, -, hXt⟩ := hX
-    obtain ⟨z, j, -, -, -, -, -, hYt⟩ := hY
-    rw [genesis_of_held hXt hXp, genesis_of_held hYt hYp]
+    Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+  fun X hX Y hY hr => by
+    rw [← erase_honest hX, ← erase_honest hY]
+    exact honestBlocks_same_header hclean.1 hclean.2 hX hY hr
 
 /-- The cuts before the end cut of a nonnegative time are at most that time. -/
 private theorem cutTime_le_of_lt_endCut (hv : (epbsSystem ep V).Valid r) {u : Time} (hu : 0 ≤ u)

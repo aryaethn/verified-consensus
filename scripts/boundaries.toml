@@ -250,7 +250,7 @@ reason = "Refined ancestry uses FG genesis and retained header identity without 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
-reason = "The sleepy rows read the Sleepy invariant, whose refined ancestry uses retained header identity."
+reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity; reached only through Sleepy.Invariant and RunAncestry (the exception above)."
 
 [[layer]]
 name = "Init"
