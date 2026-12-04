@@ -3568,6 +3568,111 @@ theorem line_sampled_of_relay {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsP
   change u' ≤ evtTime r iD at h1
   linarith
 
+open Family in
+/-- **The previous slot's honest targets are resolved at a cast.** Let `v` cast a HEAD `a` of
+slot `s + 1 ≥ 1` at event `j`, honestly, with the GST `g` at or before `ts(s)` and `j` before
+`z`, and let an honest `x` cast a slot-`s` HEAD `c` at event `jc`, holding a block `Bc` of
+`c`'s target root at the next cut, with `Bc` above `v`'s finalized block. Then at the cut before
+`j`, `v` holds an AC block entry of `c`'s target root stamped before the freeze `ts(s) + 3Δ`,
+and for a FULL target an envelope binding it, also so stamped. As stock relays the target
+(S5Carry.lean:41-52, `honest_head_accepted_after_at`), from `NetService`'s block row; the
+envelope is the one `x`'s cast readiness held (`AC.FullReady`), relayed by the message row. -/
+theorem resolved_relayed {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {g z : Time}
+    (hnet : NetService r g z) {a : HeadVote (Fintype.card V)} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (ha : q.emittedHead = some a) (hav : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    (h1 : 1 ≤ a.slot) (hg : g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat)) (hz : r.2.cutTime (j + 1) ≤ z)
+    {c : HeadVote (Fintype.card V)} {jc : Nat} {qc : Tally (Fintype.card V)}
+    (hqc : qc ∈ Reads.talliesAt r (r.2.key c.signer) jc) (hc : qc.emittedHead = some c)
+    (hcv : r.2.point.HonestAt (r.2.key c.signer) qc.time) (hcs : c.slot = a.slot - 1)
+    {Bc : Beacon (Fintype.card V)}
+    (hBc : Bc ∈ (Reads.atCut r (r.2.key c.signer) (jc + 1)).node.fg.tree)
+    (hBr : Bc.root = c.target.root)
+    (hanc : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F Bc) :
+    let y := r.2.key a.signer
+    let F := 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 3 * r.1.ΔAC
+    (∃ B u, (B, u) ∈ (Reads.atCut r y j).node.ac.blocks ∧ B.root = c.target.root ∧ u < F) ∧
+    (c.target.status = .full → ∃ B e u, (B, u) ∈ (Reads.atCut r y j).node.ac.blocks ∧
+      B.root = c.target.root ∧ e.Binds B id ∧
+      ∃ u', u' < F ∧ (e, u') ∈ (Reads.atCut r y j).node.ac.envelopes) := by
+  intro y F
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  obtain ⟨hsa, hta, hla, -⟩ := head_cast_sends hv hq ha
+  obtain ⟨-, htc, -, hrc⟩ := head_cast_sends hv hqc hc
+  have hrs := head_cast_restarts hv hq ha
+  rw [hcs] at hrc
+  have hcall : IsCall r y j := by
+    obtain ⟨-, hjl, e, he, -⟩ := hsa
+    exact ⟨hjl, List.ne_nil_of_mem he⟩
+  have hy : r.2.point.HonestAt y (evtTime r j) := hta ▸ hav
+  have hjcl : jc < r.2.events.length := by
+    obtain ⟨e, he, -⟩ := cast_event r hv hqc hc
+    exact (List.getElem?_eq_some_iff.mp he).1
+  have hS : (4 * r.1.ΔAC * a.slot : Time) =
+      4 * r.1.ΔAC * (a.slot - 1 : Nat) + 4 * r.1.ΔAC := by
+    have : (a.slot : Time) = ((a.slot - 1 : Nat) : Time) + 1 := by
+      have : a.slot = (a.slot - 1) + 1 := by omega
+      conv_lhs => rw [this]
+      push_cast; ring
+    rw [this]; ring
+  have hfj : F ≤ evtTime r j := by simp only [F]; linarith
+  -- an event of `x` up to `jc` is honest and its relay deadline at `y` is before the freeze
+  have hxi {i : Nat} (hi : i ≤ jc) : r.2.point.HonestAt (r.2.key c.signer) (evtTime r i) :=
+    fun hf' => hcv (r.2.point.faultyAt_mono (htc ▸ evtTime_mono hv hi hjcl) hf')
+  have hdl {i : Nat} (hi : i ≤ jc) : ∀ k ≤ j, deadline r y k (max (evtTime r i) g) r.1.ΔAC ≤
+      4 * r.1.ΔAC * (a.slot - 1 : Nat) + 2 * r.1.ΔAC := by
+    intro k hk
+    have h1 := deadline_le (r := r) (y := y) (k := k) (τ := max (evtTime r i) g)
+      (δ := r.1.ΔAC) (fun j' hj' hR => hrs j' (hj'.trans hk) hR)
+    have hi' := evtTime_mono hv hi hjcl
+    have h2 : max (max (evtTime r i) g) (4 * r.1.ΔAC * (a.slot - 1 : Nat)) ≤
+        4 * r.1.ΔAC * (a.slot - 1 : Nat) + r.1.ΔAC :=
+      max_le (max_le (by linarith) (by linarith)) (by linarith)
+    linarith
+  -- the block entry
+  have hent : ∃ u, (eraseBlock Bc, u) ∈ (Reads.atCut r y j).node.ac.blocks ∧ u < F := by
+    rcases tree_first (r.2.key c.signer) hBc with h0 | ⟨i, hi, hn, hP1⟩
+    · have h0' : Bc ∈ (Reads.atCut r y 0).node.fg.tree := h0
+      obtain ⟨u, hu⟩ := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y 0)).1 Bc h0'
+      have hu0 : u = 0 := by
+        change (eraseBlock Bc, u) ∈ [((params (Reads.atCut r y 0)).toParams.genesisBlock
+          (epbsAC (params (Reads.atCut r y 0))).genesisPayload, (0 : Time))] at hu
+        exact (Prod.mk.inj (List.mem_singleton.mp hu)).2
+      subst hu0
+      exact ⟨0, blocks_persist hv y (Nat.zero_le j) hu, by simp only [F]; positivity⟩
+    obtain ⟨hacc, -⟩ := new_block hv (r.2.key c.signer) hn hP1
+    have hij : i ≤ jc := by omega
+    obtain ⟨k', hk'j, hAy, hlt⟩ := hnet.block _ i Bc (hxi hij) (Or.inl hacc) y j hy hcall hz
+      (by have := hdl hij j le_rfl; linarith) hanc
+    have hk't : evtTime r k' < 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 2 * r.1.ΔAC :=
+      lt_of_lt_of_le hlt (hdl hij k' hk'j)
+    have hk'lt : k' < j := by
+      rcases Nat.lt_or_eq_of_le hk'j with h | rfl
+      · exact h
+      · exfalso; linarith
+    obtain ⟨u, hu, hut⟩ := stored_block_entry hv y hAy.1 hk'lt (accept_tree hv hAy)
+    exact ⟨u, hu, by simp only [F]; linarith⟩
+  obtain ⟨u, hu, huF⟩ := hent
+  refine ⟨⟨eraseBlock Bc, u, hu, hBr, huF⟩, fun hfull => ?_⟩
+  -- the caster's frame block of the target is `Bc`, bound by an envelope it held
+  obtain ⟨-, -, hfr⟩ := mem_talliesAt hv hqc hc
+  obtain ⟨B', hB', hB'r, p, hp, hpb⟩ := hfr (cast_frame_F_mem r hv hqc hc) hfull
+  obtain ⟨D, hD, rfl⟩ := (tally_frame_retained r.2 hv (r.2.key c.signer) jc hjcl qc hqc).2 hB'
+  have hDB : D = Bc := by
+    have hD' : (Reads.atCut r (r.2.key c.signer) (jc + 1)).node.fg.blocks D.root = some D := hD
+    have hBc' : (Reads.atCut r (r.2.key c.signer) (jc + 1)).node.fg.blocks Bc.root = some Bc :=
+      hBc
+    have hr : D.root = Bc.root := hB'r.trans hBr.symm
+    rw [hr, hBc'] at hD'
+    exact (Option.some.inj hD').symm
+  subst hDB
+  obtain ⟨i, hi, hs⟩ := envelope_admitted hv (r.2.key c.signer) hp
+  have hij : i ≤ jc := by omega
+  obtain ⟨u', hu'F, hu'⟩ := envelope_held_before_of_max hv hnet (hxi hij) hs hy hcall hz
+    (T := F) (by have := hdl hij j le_rfl; simp only [F]; linarith) hfj
+  exact ⟨eraseBlock D, p, u, hu, hBr, hpb, u', hu'F, hu'⟩
+
 end Consensus.EpbsGoldilocks
 
 end
