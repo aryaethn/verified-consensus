@@ -651,6 +651,21 @@ private theorem HeadFrame.quiet {t : Time} {L U : Local ep p} {log : List (LogEn
     h0.egrow, fun P e he hE => ((hlog e he).1.env P hE).elim, hrt,
     fun e he => (hlog e he).2, .of_noneExt htl⟩
 
+/-- A fragment ends at any state with its end's node and clock, such as `publish` of the same
+call result. -/
+private theorem HeadFrame.congr {t : Time} {L U U' : Local ep p} {log : List (LogEntry (params L))}
+    (h : HeadFrame t L U log) (hn : U'.node = U.node) (ht : U'.time = U.time) :
+    HeadFrame t L U' log := by
+  have hb : ∀ x, Bound x U' ↔ Bound x U := fun x => by unfold Bound; rw [hn, ht]
+  have hs : SlotOk U' ↔ SlotOk U := by unfold SlotOk; rw [hn]
+  have hd : HeadsNodup U'.node.ac ↔ HeadsNodup U.node.ac := by rw [hn]
+  obtain ⟨xs, hx, hxs⟩ := h.tal
+  exact ⟨fun x hx => hn ▸ h.grow x hx, fun hb' => (hb t).2 (h.bound hb'),
+    fun hb' hs' => hs.2 (h.slot hb' hs'), fun hn' => hd.2 (h.nodup hn'),
+    fun hb' hn' a ha e he hE => hn ▸ h.hit hb' hn' a ha e he hE,
+    fun x hx => hn ▸ h.egrow x hx, fun P e he hE => hn ▸ h.ehit P e he hE, hn ▸ h.rst, h.nores,
+    ⟨xs, hn ▸ hx, hxs⟩⟩
+
 /-- An AC call at time `τ ∈ [0, t]`, other than a restart, on a node with `L`'s AC state, after
 FG cuts `cs`. -/
 private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.n)
@@ -803,6 +818,8 @@ private theorem HeadFrame.ingest {t : Time} (L : Local ep p) (o : Object p.n) (d
   · exact HeadFrame.empty rfl rfl rfl
   split
   · exact HeadFrame.empty rfl rfl rfl
+  split
+  · exact HeadFrame.empty rfl rfl rfl
   rename_i hfut
   split
   · exact HeadFrame.empty rfl rfl rfl
@@ -813,7 +830,8 @@ private theorem HeadFrame.ingest {t : Time} (L : Local ep p) (o : Object p.n) (d
     · let M : Local ep p := {L with
         seen := o :: L.seen
         relay := if o.auth = .none then L.relay else o :: L.relay}
-      refine HeadFrame.pre (L := L) (M := M) rfl rfl (HeadFrame.onMessage M origin m ?_)
+      refine HeadFrame.pre (L := L) (M := M) rfl rfl
+        ((HeadFrame.onMessage M origin m ?_).congr rfl rfl)
       intro a ha
       subst ha
       exact Nat.le_of_not_lt fun hlt => hfut (Or.inl ⟨a, hm, hlt⟩)
@@ -837,8 +855,10 @@ private theorem HeadFrame.ingest {t : Time} (L : Local ep p) (o : Object p.n) (d
         seen := o :: L.seen
         relay := if o.auth = .none then L.relay else o :: L.relay
         node := {L.node with ac := {L.node.ac with declarations := decl}}}
-      have h := HeadFrame.pre (t := t) (L := L) (M := M) rfl rfl (HeadFrame.onBlock M origin B)
-      by_cases hc : (transition M (Goldilocks.Node.onBlock M.key M.node M.time B)).node.fg.blocks
+      have h := HeadFrame.pre (t := t) (L := L) (M := M) rfl rfl
+        ((HeadFrame.onBlock M origin B).congr (U' := Family.publish M (some o) _) rfl rfl)
+      by_cases hc : (Family.publish M (some o)
+          (Goldilocks.Node.onBlock M.key M.node M.time B)).node.fg.blocks
           B.root = some B
       · repeat erw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
         exact ⟨h.grow, h.bound, h.slot, h.nodup, h.hit, h.egrow, h.ehit, h.rst, h.nores, h.tal⟩
@@ -934,10 +954,10 @@ private theorem HeadFrame.recordOwn {t : Time} (L : Local ep p) (o : Object p.n)
   · repeat erw [ite_eq_left_of_eq_true _ _ (eq_true he)]
     let result := Goldilocks.Node.onMessage c.1.key c.1.node c.1.time
       (.observation ⟨e.slot,e.root,e.payload⟩)
-    let U := transition c.1 result
+    let U := Family.publish c.1 none result
     have hs : HeadFrame t c.1 U (CallLog.entries c.1 (.own d o false) result) :=
-      HeadFrame.acCall c.1 _ c.1.node rfl c.1.time (fun h0 ht => ⟨h0, ht⟩) _
-        (by intro h; cases h) (by intro a h; cases h) [] (by simp)
+      (HeadFrame.acCall c.1 _ c.1.node rfl c.1.time (fun h0 ht => ⟨h0, ht⟩) _
+        (by intro h; cases h) (by intro a h; cases h) [] (by simp)).congr rfl rfl
     exact (h.append hs).append (HeadFrame.retry _ U)
   · repeat erw [ite_eq_right_of_eq_false _ _ (eq_false he)]
     exact h
