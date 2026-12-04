@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockMove
@@ -14,7 +15,7 @@ import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Tactic.Linarith
 
-set_option linter.style.longFile 2700
+set_option linter.style.longFile 2900
 
 public section
 
@@ -762,11 +763,170 @@ theorem regular_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n
     exact ofNo (((NoReg.of_eq hU).trans (optimistic_noReg _ _ _)).trans (tryHead_noReg _ _ _ _))
   | restart => exact absurd rfl hc
 
+/-- An optimistic tally read in its slot before `ts s + 2Δ`, whose supporters are pooled in
+`P`. -/
+def OptTally (P : State sp.n) (q : Tally sp.n) : Prop :=
+  q.slot = sp.slot q.time ∧ q.time < sp.ts q.slot + 2 * sp.Δ ∧
+    ∀ a ∈ q.heads.support, ∃ u, (a, u) ∈ P.heads ∧ a.slot = q.slot
+
+/-- New tallies on top of `A`'s; the optimistic ones are `OptTally U`. -/
+private def OptLog (A U : State sp.n) : Prop :=
+  ∃ qs, U.tallies = qs ++ A.tallies ∧ ∀ q ∈ qs, q.kind = .optimistic → OptTally (sp := sp) U q
+
+private theorem OptLog.trans {A U W : State sp.n} (h : OptLog A U) (k : OptLog U W)
+    (hh : ∀ x ∈ U.heads, x ∈ W.heads) : OptLog A W := by
+  obtain ⟨xs, hx, hxs⟩ := h
+  obtain ⟨ys, hy, hys⟩ := k
+  refine ⟨ys ++ xs, by rw [hy, hx, List.append_assoc], fun q hq hk => ?_⟩
+  rcases List.mem_append.mp hq with hq | hq
+  · exact hys q hq hk
+  · obtain ⟨h1, h2, h3⟩ := hxs q hq hk
+    exact ⟨h1, h2, fun a ha => let ⟨u, hu, hs⟩ := h3 a ha; ⟨u, hh _ hu, hs⟩⟩
+
+private theorem OptLog.of_eq {A U : State sp.n} (h : U.tallies = A.tallies) : OptLog A U :=
+  ⟨[], h, by simp⟩
+
+/-- New tallies of no given kind. -/
+private def NoKind (k : TallyKind) (A U : State sp.n) : Prop :=
+  ∃ qs, U.tallies = qs ++ A.tallies ∧ ∀ q ∈ qs, q.kind ≠ k
+
+private theorem OptLog.of_noKind {A U : State sp.n} (h : NoKind .optimistic A U) : OptLog A U :=
+  let ⟨qs, hq, hn⟩ := h
+  ⟨qs, hq, fun q hm hk => absurd hk (hn q hm)⟩
+
+private theorem optimistic_optLog (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
+    OptLog A (optimistic sp A Φ t) := by
+  classical
+  have record (U : State sp.n) (x : Node) : (record sp U Φ x).tallies = U.tallies := by
+    unfold record
+    split <;> rfl
+  have hO : ∀ (_ : joined sp A t ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ),
+      OptTally (sp := sp) A
+        ⟨.optimistic, Φ, t, sp.slot t, A.headView Φ (sp.slot t) ⊤, none, none, none⟩ := by
+    intro h
+    refine ⟨rfl, h.2.2, fun a ha => ?_⟩
+    have ha' : a ∈ (A.headView Φ (sp.slot t) ⊤).support := ha
+    unfold State.headView Pool.read at ha'
+    exact mem_headView_held (Φ := Φ) (Finset.mem_of_mem_filter _ ha')
+  suffices h : ∃ qs, (optimistic sp A Φ t).tallies = qs ++ A.tallies ∧
+      ∀ q ∈ qs, q.kind = .optimistic → OptTally (sp := sp) A q by
+    obtain ⟨qs, hq, hqs⟩ := h
+    refine ⟨qs, hq, fun q hm hk => ?_⟩
+    obtain ⟨h1, h2, h3⟩ := hqs q hm hk
+    exact ⟨h1, h2, fun a ha => by rw [optimistic_heads]; exact h3 a ha⟩
+  unfold optimistic
+  dsimp only
+  split <;> split_ifs with hc <;> first
+    | exact ⟨[], rfl, by simp⟩
+    | exact ⟨[], record _ _, by simp⟩
+    | exact ⟨[_], rfl, fun q hq _ => by obtain rfl := List.mem_singleton.mp hq; exact hO hc⟩
+    | exact ⟨[_], (record _ _).trans rfl, fun q hq _ => by
+        obtain rfl := List.mem_singleton.mp hq; exact hO hc⟩
+
+private theorem walk_noKind (A : State sp.n) (Φ : Frame sp.n) (t : Time) (b c : Bool) :
+    NoKind .optimistic A (walk sp A Φ t b c).1 := by
+  refine ⟨[_], rfl, ?_⟩
+  simp only [List.mem_singleton]
+  rintro q rfl
+  dsimp only
+  split <;> simp
+
+private theorem tryHead_optLog (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n) :
+    OptLog A (tryHead sp A Φ t i).1 := by
+  classical
+  unfold tryHead
+  dsimp only
+  split
+  · exact .of_eq rfl
+  generalize hw : walk sp A Φ t false = w
+  obtain ⟨U, H, d⟩ := w
+  have hT := congrArg (fun w : State sp.n × Node × _ => w.1.tallies) hw
+  have hshape : ∃ q, U.tallies = q :: A.tallies ∧ q.kind = .voter := by
+    rw [← hT]; exact ⟨_, rfl, rfl⟩
+  have hU : U.heads = A.heads := by
+    rw [← show (walk sp A Φ t false).1.heads = A.heads from rfl, hw]
+  obtain ⟨q₀, hUt, hk⟩ := hshape
+  dsimp only
+  split
+  · exact .of_eq rfl
+  split
+  · exact .of_noKind ⟨[q₀], hUt, by simp [hk]⟩
+  refine OptLog.trans ?_ (optimistic_optLog _ _ _) (fun x hx => by rw [optimistic_heads]; exact hx)
+  refine OptLog.trans ?_ (OptLog.of_eq (receive_state _ _ _).1)
+    (headStep_receive _ t _).1
+  refine OptLog.of_noKind ⟨[?q], ?h1, ?h2⟩
+  case h1 =>
+    change List.modifyHead _ U.tallies = _
+    rw [hUt]; rfl
+  case h2 => simp [hk]
+
+/-- **The optimistic tallies of an AC call** read in their slot before `ts s + 2Δ`, with their
+supporters pooled after the call. -/
+theorem optimistic_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n)
+    (call : (epbsAC sp).Call) (hc : call ≠ .restart) :
+    ∃ qs, ((epbsAC sp).step i A Φ t call).1.tallies = qs ++ A.tallies ∧
+      ∀ q ∈ qs, q.kind = .optimistic →
+        OptTally (sp := sp) ((epbsAC sp).step i A Φ t call).1 q := by
+  classical
+  cases call with
+  | tick =>
+    change OptLog A (tick sp (eraseState A) (eraseFrame Φ) t i).1
+    unfold tick
+    dsimp only
+    split
+    · exact .of_eq rfl
+    split
+    · exact tryHead_optLog _ _ _ _
+    split
+    · have hU : NoKind .optimistic A (if sp.slot t = 0 then eraseState A else
+          regular sp (eraseState A) (eraseFrame Φ) t (sp.slot t - 1)) := by
+        split
+        · exact ⟨[], rfl, by simp⟩
+        · exact ⟨[_], regular_tallies_eq _ _ _ _, by simp⟩
+      generalize (if sp.slot t = 0 then eraseState A else
+        regular sp (eraseState A) (eraseFrame Φ) t (sp.slot t - 1)) = U at hU ⊢
+      obtain ⟨xs, hx, hxs⟩ := hU
+      split
+      · obtain ⟨ys, hy, hys⟩ := walk_noKind U (eraseFrame Φ) t false true
+        refine .of_noKind ⟨ys ++ xs, ?_, fun q hq => ?_⟩
+        · change (walk sp _ _ t false true).1.tallies = _
+          rw [hy, hx, List.append_assoc]
+        · exact (List.mem_append.mp hq).elim (hys q) (hxs q)
+      · exact .of_noKind ⟨xs, hx, hxs⟩
+    · exact .of_eq rfl
+  | proposal =>
+    change OptLog A (proposal sp (eraseState A) (eraseFrame Φ) t).1
+    unfold proposal
+    dsimp only
+    split
+    · exact .of_eq rfl
+    · exact .of_noKind (walk_noKind _ _ _ _ _)
+  | toFG => exact ⟨[], rfl, by simp⟩
+  | message m =>
+    change OptLog A (tryHead sp (optimistic sp (receive sp (eraseState A) t m) (eraseFrame Φ) t)
+      (eraseFrame Φ) t i).1
+    have h1 := (headStep_tryHead (optimistic sp (receive sp (eraseState A) t m) (eraseFrame Φ) t)
+      (eraseFrame Φ) t i).1.1
+    exact ((OptLog.of_eq (receive_state (eraseState A) t m).1).trans (optimistic_optLog _ _ _)
+      (fun x hx => by rw [optimistic_heads]; exact hx)).trans (tryHead_optLog _ _ _ _) h1
+  | block B =>
+    have h1 := (headStep_tryHead (optimistic sp (if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧
+      C.root = (eraseBlock B).root then eraseState A else
+      {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks}) (eraseFrame Φ) t)
+      (eraseFrame Φ) t i).1.1
+    have hU : (if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧ C.root = (eraseBlock B).root then
+        eraseState A else
+        {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks}).tallies =
+        A.tallies := by split <;> rfl
+    exact ((OptLog.of_eq hU).trans (optimistic_optLog _ _ _)
+      (fun x hx => by rw [optimistic_heads]; exact hx)).trans (tryHead_optLog _ _ _ _) h1
+  | restart => exact absurd rfl hc
+
 /-- New tallies on top of `A`'s, none with an emitted HEAD and none regular. -/
-private def Ext (A U : State sp.n) : Prop := NoneExt A U ∧ NoReg A U
+private def Ext (A U : State sp.n) : Prop := NoneExt A U ∧ NoReg A U ∧ NoKind .optimistic A U
 
 private theorem Ext.of_eq {A U : State sp.n} (h : U.tallies = A.tallies) : Ext A U :=
-  ⟨.of_eq h, .of_eq h⟩
+  ⟨.of_eq h, .of_eq h, ⟨[], h, by simp⟩⟩
 
 /-- **New tallies of an AC call carry its emissions.** A non-restart call keeps the restart
 time, and every new tally with an emitted HEAD has it among the call's emissions, at a time
@@ -913,6 +1073,17 @@ private def RegLog (t : Time) (L U : Local ep p) (log : List (LogEntry (params L
       (∀ x ∈ L.node.ac.heads, x ∈ e.acPre.heads) ∧ (∀ x ∈ e.acPre.heads, x ∈ U.node.ac.heads) ∧
       e.acPre.restartTime = L.node.ac.restartTime ∧ (Bound t L → q.time ≤ t)
 
+/-- New optimistic tallies from `L` to `U` read in their slot before `ts s + 2Δ`, with their
+supporters pooled in `U`. -/
+private def OptFrame (L U : Local ep p) : Prop :=
+  ∃ qs, U.node.ac.tallies = qs ++ L.node.ac.tallies ∧ ∀ q ∈ qs, q.kind = .optimistic →
+    AC.OptTally (sp := params L) U.node.ac q
+
+private theorem OptFrame.of_noKind {L U : Local ep p}
+    (h : AC.NoKind .optimistic L.node.ac U.node.ac) : OptFrame L U :=
+  let ⟨qs, hq, hn⟩ := h
+  ⟨qs, hq, fun q hm hk => absurd hk (hn q hm)⟩
+
 private theorem RegLog.of_noReg {t : Time} {L U : Local ep p} {log : List (LogEntry (params L))}
     (h : AC.NoReg L.node.ac U.node.ac) : RegLog t L U log :=
   let ⟨qs, hq, hn⟩ := h
@@ -936,6 +1107,7 @@ private structure HeadFrame (t : Time) (L U : Local ep p) (log : List (LogEntry 
   admit : HeadsNodup L.node.ac → ∀ x ∈ U.node.ac.heads, x ∉ L.node.ac.heads →
     ∃ e ∈ log, AdmitEntry x.1 e
   reg : RegLog t L U log
+  opt : OptFrame L U
 
 private theorem HeadFrame.empty {t : Time} {L U : Local ep p}
     (h : U.node.ac.heads = L.node.ac.heads) (ht : U.time = L.time)
@@ -946,7 +1118,7 @@ private theorem HeadFrame.empty {t : Time} {L U : Local ep p}
     fun _ hs x hx => hs x (h ▸ hx), fun hn => by unfold HeadsNodup at hn ⊢; rw [h]; exact hn,
     fun _ _ _ _ _ he => (nomatch he), fun x hx => hev ▸ hx, fun _ _ he => (nomatch he), hrt,
     fun _ he => (nomatch he), .of_noneExt htl.1, fun _ _ hx hn => absurd (h ▸ hx) hn,
-    .of_noReg htl.2⟩
+    .of_noReg htl.2.1, .of_noKind htl.2.2⟩
 
 private theorem HeadFrame.append {t : Time} {L U W : Local ep p}
     {pre : List (LogEntry (params L))} {post : List (LogEntry (params U))}
@@ -985,7 +1157,13 @@ private theorem HeadFrame.append {t : Time} {L U W : Local ep p}
             h3.trans h.rst, fun hb => h4 (h.bound hb)⟩)
         (fun hq => let ⟨e, he, ℓ, hℓ, hc, hR, h1, h2, h3, h4⟩ := hxs q hq hk
           ⟨e, List.mem_append_left _ he, ℓ, hℓ, hc, hR, h1, fun x hx => k.grow x (h2 x hx), h3,
-            h4⟩)⟩⟩
+            h4⟩)⟩,
+    let ⟨xs, hx, hxs⟩ := h.opt
+    let ⟨ys, hy, hys⟩ := k.opt
+    ⟨ys ++ xs, by rw [hy, hx, List.append_assoc], fun q hq hk =>
+      (List.mem_append.mp hq).elim (fun hq => hys q hq hk)
+        (fun hq => let ⟨h1, h2, h3⟩ := hxs q hq hk
+          ⟨h1, h2, fun a ha => let ⟨u, hu, hs⟩ := h3 a ha; ⟨u, k.grow _ hu, hs⟩⟩)⟩⟩
 
 /-- A fragment whose log receives or emits no HEAD and whose pool and clock are unchanged. -/
 private theorem HeadFrame.quiet {t : Time} {L U : Local ep p} {log : List (LogEntry (params L))}
@@ -998,7 +1176,7 @@ private theorem HeadFrame.quiet {t : Time} {L U : Local ep p} {log : List (LogEn
   ⟨h0.grow, h0.bound, h0.slot, h0.nodup, fun _ _ a _ e he hE => ((hlog e he).1.head a hE).elim,
     h0.egrow, fun P e he hE => ((hlog e he).1.env P hE).elim, hrt,
     fun e he => (hlog e he).2, .of_noneExt htl.1, fun _ _ hx hn => absurd (h ▸ hx) hn,
-    .of_noReg htl.2⟩
+    .of_noReg htl.2.1, .of_noKind htl.2.2⟩
 
 /-- A fragment ends at any state with its end's node and clock, such as `publish` of the same
 call result. -/
@@ -1016,7 +1194,9 @@ private theorem HeadFrame.congr {t : Time} {L U U' : Local ep p} {log : List (Lo
     ⟨xs, hn ▸ hx, hxs⟩, fun hd' x hx' hxL => h.admit hd' x (hn ▸ hx') hxL,
     let ⟨ys, hy, hys⟩ := h.reg
     ⟨ys, hn ▸ hy, fun q hq hk => let ⟨e, he, ℓ, hℓ, hc, hR, h1, h2, h3, h4⟩ := hys q hq hk
-      ⟨e, he, ℓ, hℓ, hc, hR, h1, fun x hx => hn ▸ h2 x hx, h3, h4⟩⟩⟩
+      ⟨e, he, ℓ, hℓ, hc, hR, h1, fun x hx => hn ▸ h2 x hx, h3, h4⟩⟩,
+    let ⟨ys, hy, hys⟩ := h.opt
+    ⟨ys, hn ▸ hy, fun q hq hk => hn ▸ hys q hq hk⟩⟩
 
 /-- An AC call at time `τ ∈ [0, t]`, other than a restart, on a node with `L`'s AC state, after
 FG cuts `cs`. -/
@@ -1048,7 +1228,7 @@ private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.
     exact List.mem_append_right _ (List.mem_singleton_self _)
   refine ⟨fun x hx => hac ▸ hS.1 x hx, fun hb => ⟨hb.1, hb.2.1, fun x hx => ?_⟩,
     fun hb hs x hx => ?_, fun hn => hac ▸ hS.2.2 hn, ?_, fun x hx => hac ▸ hV.1 x hx, ?_,
-    by rw [hac]; exact hT.1, ?_, ?_, ?_, ?_⟩
+    by rw [hac]; exact hT.1, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hac] at hx
     rcases hS.2.1 x hx with hx | ⟨he, -⟩
     · exact hb.2.2 x hx
@@ -1145,6 +1325,10 @@ private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.
     obtain ⟨hct, hqt, hRT⟩ := hqs q hm hk
     refine ⟨_, hmem, _, rfl, hct, hRT, fun x hx => hx, fun x hx => hac ▸ hS.1 x hx, rfl,
       fun hb => hqt ▸ (hτ hb.1 hb.2.1).2⟩
+  · have hO := AC.optimistic_step (sp := params L) nd.ac (Goldilocks.Node.frame nd) τ L.key c hc
+    rw [hnd] at hO
+    obtain ⟨qs, hq, hqs⟩ := hO
+    exact ⟨qs, by rw [hac]; exact hq, fun q hm hk => hac ▸ hqs q hm hk⟩
 
 private theorem fg_ne_ac {sp : Goldilocks.AC.ACParams} (f : Goldilocks.FGLabel sp.toParams
     (epbsAC sp).Payload) : ∀ ℓ, (Goldilocks.Cut.fg f : Goldilocks.Cut (epbsAC sp)) ≠ .ac ℓ :=
@@ -1241,7 +1425,7 @@ private theorem HeadFrame.ingest {t : Time} (L : Local ep p) (o : Object p.n) (d
           B.root = some B
       · repeat erw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
         exact ⟨h.grow, h.bound, h.slot, h.nodup, h.hit, h.egrow, h.ehit, h.rst, h.nores, h.tal,
-          h.admit, h.reg⟩
+          h.admit, h.reg, h.opt⟩
       · repeat erw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
         exact h
     · exact HeadFrame.empty rfl rfl rfl
@@ -1366,12 +1550,11 @@ private theorem proposal_noneExt {sp : Goldilocks.AC.ACParams} (A : State sp.n)
 
 private theorem proposal_ext {sp : Goldilocks.AC.ACParams} (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) : AC.Ext A (AC.proposal sp (eraseState A) Φ t).1 := by
-  refine ⟨proposal_noneExt A Φ t, ?_⟩
-  unfold AC.proposal
-  dsimp only
-  split
+  refine ⟨proposal_noneExt A Φ t, ?_, ?_⟩ <;> unfold AC.proposal <;> dsimp only <;> split
   · exact AC.NoReg.of_eq rfl
   · exact AC.walk_noReg _ _ _ _ _
+  · exact ⟨[], rfl, by simp⟩
+  · exact AC.walk_noKind _ _ _ _ _
 
 private theorem proposal_restart {sp : Goldilocks.AC.ACParams} (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) :
@@ -1388,7 +1571,7 @@ private theorem HeadFrame.act {t : Time} (L : Local ep p) (d : Duty)
   | retry =>
     have h := HeadFrame.retry (t := t) L.pending.length L
     exact ⟨h.grow, h.bound, h.slot, h.nodup, h.hit, h.egrow, h.ehit, h.rst, h.nores, h.tal,
-      h.admit, h.reg⟩
+      h.admit, h.reg, h.opt⟩
   | receive u =>
     obtain ⟨hu0, hut⟩ := hd u (Or.inl rfl)
     let M := {L with time := u, inbox := []}
@@ -1399,16 +1582,16 @@ private theorem HeadFrame.act {t : Time} (L : Local ep p) (d : Duty)
       ⟨fun x hx => hx, fun hb => ⟨hu0, hut, hb.2.2⟩, fun _ => id, id,
         fun _ _ _ _ _ he => (nomatch he), fun x hx => hx, fun _ _ he => (nomatch he), rfl,
         fun _ he => (nomatch he), .of_noneExt (.of_eq rfl), fun _ _ hx hn => absurd hx hn,
-        .of_noReg (.of_eq rfl)⟩
+        .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩⟩
     have h1 := h0.append h
     exact ⟨h1.grow, h1.bound, h1.slot, h1.nodup, h1.hit, h1.egrow, h1.ehit, h1.rst, h1.nores,
-      h1.tal, h1.admit, h1.reg⟩
+      h1.tal, h1.admit, h1.reg, h1.opt⟩
   | tick u =>
     obtain ⟨hu0, hut⟩ := hd u (Or.inr rfl)
     have h := HeadFrame.acCall (t := t) L (.duty (.tick u)) L.node rfl u (fun _ _ => ⟨hu0, hut⟩)
       .tick (by intro h; cases h) (by intro a h; cases h) [] (by simp)
     exact ⟨h.grow, h.bound, h.slot, h.nodup, h.hit, h.egrow, h.ehit, h.rst, h.nores, h.tal,
-      h.admit, h.reg⟩
+      h.admit, h.reg, h.opt⟩
   | propose s =>
     unfold CallLog.actLog
     dsimp only
@@ -1533,7 +1716,7 @@ private theorem HeadFrame.tick {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.E
       ⟨fun x hx => hx, fun hb => ⟨ht, le_rfl, hb.2.2⟩, fun _ => id, id,
         fun _ _ _ _ _ he => (nomatch he), fun x hx => hx, fun _ _ he => (nomatch he), rfl,
         fun _ he => (nomatch he), .of_noneExt (.of_eq rfl), fun _ _ hx hn => absurd hx hn,
-        .of_noReg (.of_eq rfl)⟩
+        .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩⟩
     have hrun := HeadFrame.runDuties ρ y start (P.duties t) fun d hd u hu => by
       obtain rfl := duty_time (Or.inl hd) hu; exact ⟨ht, le_rfl⟩
     exact (h0.append hrun).append
@@ -1541,7 +1724,7 @@ private theorem HeadFrame.tick {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.E
   · exact ⟨fun x hx => hx, fun hb => ⟨ht, le_rfl, hb.2.2⟩, fun _ => id, id,
       fun _ _ _ _ _ he => (nomatch he), fun x hx => hx, fun _ _ he => (nomatch he), rfl,
         fun _ he => (nomatch he), .of_noneExt (.of_eq rfl), fun _ _ hx hn => absurd hx hn,
-        .of_noReg (.of_eq rfl)⟩
+        .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩⟩
 
 private theorem HeadFrame.deliver {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.EngineNode ep E)
     (o : (protoOf (epbsFamily ep) E).Object) :
@@ -2026,6 +2209,40 @@ private theorem regular_event (hv : (epbsSystem ep V).Valid r) (y : V) {i : Nat}
         (fun ev' h => by rw [hev] at h; cases h; exact hn)
       exact (talliesAt_nil (by rw [h1]) hq).elim
 
+/-- **An optimistic tally of an event** read in its slot before `ts s + 2Δ`, with its supporters
+in the pool after the event. -/
+private theorem optimistic_event (hv : (epbsSystem ep V).Valid r) (y : V) {i : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y i) (hk : q.kind = .optimistic) :
+    AC.OptTally (sp := params (Reads.atCut r y i)) (Reads.atCut r y (i + 1)).node.ac q := by
+  cases hev : r.2.events[i]? with
+  | none =>
+    obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hev] at h)
+    exact (talliesAt_nil (by rw [h1]) hq).elim
+  | some ev =>
+    have ht0 : 0 ≤ ev.time := (hv.in_horizon ev (List.mem_of_getElem? hev)).1
+    by_cases hn : ev.node = y
+    · have main (t' : Time) (hF : HeadFrame t' (Reads.atCut r y i) (Reads.atCut r y (i + 1))
+          (eventLog r y i)) :
+          AC.OptTally (sp := params (Reads.atCut r y i)) (Reads.atCut r y (i + 1)).node.ac q := by
+        obtain ⟨qs, hqs, hall⟩ := hF.opt
+        simp only [Reads.talliesAt, hqs, List.length_append, Nat.add_sub_cancel, List.take_append,
+          List.take_length, Nat.sub_self, List.take_zero, List.append_nil] at hq
+        exact hall q (List.mem_reverse.mp hq) hk
+      cases ev with
+      | tick w t =>
+        obtain rfl : w = y := hn
+        exact main t (HeadFrame.event (t := t) w ht0 (Or.inl hev))
+      | deliver w o t =>
+        obtain rfl : w = y := hn
+        exact main t (HeadFrame.event (t := t) w ht0 (Or.inr ⟨o, hev⟩))
+      | restart w t =>
+        have hn' : w = y := hn
+        rw [hn'] at hev
+        exact (talliesAt_nil (atCut_succ_restart_tallies y hev) hq).elim
+    · obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i)
+        (fun ev' h => by rw [hev] at h; cases h; exact hn)
+      exact (talliesAt_nil (by rw [h1]) hq).elim
+
 end Run
 
 end Family
@@ -2432,35 +2649,21 @@ theorem heads_relayed_at_cast {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsP
   simp only [hcs] at key
   exact key
 open Family in
-/-- **Regular reads of one slot hold each other's resolved support** (the refined lane's
-`RegularRelayed r g z`, unfolded). Let honest `v₁` and `v₂` record regular tallies `q₁` and `q₂`
-of slot `s` at events `i₁` and `i₂`, with the GST `g` at or before `ts(s)` and `i₂` within the
-service horizon `z`. Then `q₂` holds every resolved supporter of `q₁`, or two other ballots of its
-signer and slot. The supporter is in `v₁`'s pool stamped before the early cut `ts(s) + 2Δ`, so
-`v₁` admitted or sent it then (`pool_head_admitted`); `v₂` reads at its tick at
-`ts(s+1) + 2Δ = ts(s) + 6Δ`, joined, so not restarted after `ts(s)`; the relay is
-`head_held_before_freeze_of_max`, into `v₂`'s pool before the read, which the read holds. -/
-theorem regular_supporters_relayed {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+/-- The reader half of the regular-read relay: a slot-`s` HEAD `a` sent or admitted by an honest
+`x` at an event before `ts(s) + 2Δ` is held, or equivocated, by an honest regular read of slot
+`s` within the service horizon. -/
+private theorem regular_read_holds {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
     {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {g z : Time}
-    (hnet : NetService r g z) {v₁ v₂ : V} {i₁ i₂ : Nat} {q₁ q₂ : Tally (Fintype.card V)}
-    {s : Nat} (hq₁ : q₁ ∈ Reads.talliesAt r v₁ i₁) (hk₁ : q₁.kind = .regular)
-    (hs₁ : q₁.slot = s) (hh₁ : r.2.point.HonestAt v₁ (r.2.cutTime (i₁ + 1)))
-    (hq₂ : q₂ ∈ Reads.talliesAt r v₂ i₂) (hk₂ : q₂.kind = .regular) (hs₂ : q₂.slot = s)
-    (hh₂ : r.2.point.HonestAt v₂ (r.2.cutTime (i₂ + 1))) (hg : g ≤ 4 * r.1.ΔAC * s)
-    (hz : r.2.cutTime (i₂ + 1) ≤ z) :
-    ∀ a ∈ q₁.heads.support, a ∈ q₂.heads.held ∨ ∃ a₁ ∈ q₂.heads.held, ∃ a₂ ∈ q₂.heads.held,
+    (hnet : NetService r g z) {x : V} {j : Nat} {a : HeadVote (Fintype.card V)} {s : Nat}
+    (hx : r.2.point.HonestAt x (evtTime r j)) (hsj : SendOrAdmitAt r x j (.head a))
+    (hu : evtTime r j < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC) (has : a.slot = s) {v₂ : V} {i₂ : Nat}
+    {q₂ : Tally (Fintype.card V)} (hq₂ : q₂ ∈ Reads.talliesAt r v₂ i₂) (hk₂ : q₂.kind = .regular)
+    (hs₂ : q₂.slot = s) (hh₂ : r.2.point.HonestAt v₂ (r.2.cutTime (i₂ + 1)))
+    (hg : g ≤ 4 * r.1.ΔAC * s) (hz : r.2.cutTime (i₂ + 1) ≤ z) :
+    a ∈ q₂.heads.held ∨ ∃ a₁ ∈ q₂.heads.held, ∃ a₂ ∈ q₂.heads.held,
       a₁ ≠ a₂ ∧ a₁ ≠ a ∧ a₂ ≠ a ∧ a₁.signer = a.signer ∧ a₂.signer = a.signer ∧
       a₁.slot = a.slot ∧ a₂.slot = a.slot := by
-  intro a ha
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  -- the supporter: admitted by `v₁` before `ts(s) + 2Δ`
-  obtain ⟨hl₁, -, -, -, A₁, hR₁, -, hA₁, -⟩ := regular_event hv v₁ hq₁ hk₁
-  obtain ⟨u, hu, hau, has⟩ := hR₁.2.2.2 a ha
-  rw [hs₁] at hu has
-  obtain ⟨j, hj, hsj, hju⟩ := pool_head_admitted hv (hA₁ _ hau)
-  have hjt : evtTime r j ≤ evtTime r i₁ := evtTime_mono hv (by omega) hl₁
-  have hx : r.2.point.HonestAt v₁ (evtTime r j) :=
-    fun hf => hh₁ (r.2.point.faultyAt_mono hjt hf)
   -- the reader: its tick at `ts(s) + 6Δ`, joined
   obtain ⟨hl₂, hne₂, hnr₂, hqt₂, A₂, hR₂, hA₂L, -, hA₂r⟩ := regular_event hv v₂ hq₂ hk₂
   obtain ⟨htime, hjoin, hheld, -⟩ := hR₂
@@ -2495,7 +2698,7 @@ theorem regular_supporters_relayed {V : Type} [Fintype V] [DecidableEq V] {ep : 
     change 4 * r.1.ΔAC * (((s + 1 : Nat) : Int) - 1) = 4 * r.1.ΔAC * (s : Int)
     push_cast; ring
   have hτ : max (evtTime r j) g < 4 * r.1.ΔAC * a.slot + 2 * r.1.ΔAC := by
-    rw [has, hju]; exact max_lt hu (by linarith)
+    rw [has]; exact max_lt hu (by linarith)
   have hd : deadline r v₂ i₂ (max (evtTime r j) g) r.1.ΔAC ≤
       4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC := by
     have h1 := deadline_le (r := r) (y := v₂) (k := i₂) (τ := max (evtTime r j) g)
@@ -2513,6 +2716,72 @@ theorem regular_supporters_relayed {V : Type} [Fintype V] [DecidableEq V] {ep : 
   rcases key with ⟨u', hu', hm⟩ | ⟨a₁, a₂, h12, h1, h2, hs1, hs2, hl1, hl2, hm1, hm2⟩
   · exact Or.inl (inHeld a rfl ⟨u', hu', hm⟩)
   · exact Or.inr ⟨a₁, inHeld a₁ hl1 hm1, a₂, inHeld a₂ hl2 hm2, h12, h1, h2, hs1, hs2, hl1, hl2⟩
+
+open Family in
+/-- **Regular reads of one slot hold each other's resolved support** (the refined lane's
+`RegularRelayed r g z`, unfolded). Let honest `v₁` and `v₂` record regular tallies `q₁` and `q₂`
+of slot `s` at events `i₁` and `i₂`, with the GST `g` at or before `ts(s)` and `i₂` within the
+service horizon `z`. Then `q₂` holds every resolved supporter of `q₁`, or two other ballots of its
+signer and slot. The supporter is in `v₁`'s pool stamped before the early cut `ts(s) + 2Δ`, so
+`v₁` admitted or sent it then (`pool_head_admitted`); `v₂` reads at its tick at
+`ts(s+1) + 2Δ = ts(s) + 6Δ`, joined, so not restarted after `ts(s)`; the relay is
+`head_held_before_freeze_of_max`, into `v₂`'s pool before the read, which the read holds. -/
+theorem regular_supporters_relayed {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {g z : Time}
+    (hnet : NetService r g z) {v₁ v₂ : V} {i₁ i₂ : Nat} {q₁ q₂ : Tally (Fintype.card V)}
+    {s : Nat} (hq₁ : q₁ ∈ Reads.talliesAt r v₁ i₁) (hk₁ : q₁.kind = .regular)
+    (hs₁ : q₁.slot = s) (hh₁ : r.2.point.HonestAt v₁ (r.2.cutTime (i₁ + 1)))
+    (hq₂ : q₂ ∈ Reads.talliesAt r v₂ i₂) (hk₂ : q₂.kind = .regular) (hs₂ : q₂.slot = s)
+    (hh₂ : r.2.point.HonestAt v₂ (r.2.cutTime (i₂ + 1))) (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hz : r.2.cutTime (i₂ + 1) ≤ z) :
+    ∀ a ∈ q₁.heads.support, a ∈ q₂.heads.held ∨ ∃ a₁ ∈ q₂.heads.held, ∃ a₂ ∈ q₂.heads.held,
+      a₁ ≠ a₂ ∧ a₁ ≠ a ∧ a₂ ≠ a ∧ a₁.signer = a.signer ∧ a₂.signer = a.signer ∧
+      a₁.slot = a.slot ∧ a₂.slot = a.slot := by
+  intro a ha
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  -- the supporter: admitted by `v₁` before `ts(s) + 2Δ`
+  obtain ⟨hl₁, -, -, -, A₁, hR₁, -, hA₁, -⟩ := regular_event hv v₁ hq₁ hk₁
+  obtain ⟨u, hu, hau, has⟩ := hR₁.2.2.2 a ha
+  rw [hs₁] at hu has
+  obtain ⟨j, hj, hsj, hju⟩ := pool_head_admitted hv (hA₁ _ hau)
+  have hjt : evtTime r j ≤ evtTime r i₁ := evtTime_mono hv (by omega) hl₁
+  have hx : r.2.point.HonestAt v₁ (evtTime r j) :=
+    fun hf => hh₁ (r.2.point.faultyAt_mono hjt hf)
+  exact regular_read_holds hv hnet hx hsj (by rw [hju]; exact hu) has hq₂ hk₂ hs₂ hh₂ hg hz
+
+open Family in
+/-- **A regular read holds an optimistic read's resolved support** of its slot (the refined lane's
+`OptimisticRelayed r g z`, unfolded). An optimistic tally of slot `s` is recorded at an event
+before `ts(s) + 2Δ` (`AC.OptTally`, `tally_frame_retained`), so each supporter in the reader's pool
+was admitted by then (`pool_head_admitted`); the regular reader holds it as in
+`regular_supporters_relayed`. -/
+theorem optimistic_supporters_relayed {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {g z : Time}
+    (hnet : NetService r g z) {v₁ v₂ : V} {i₁ i₂ : Nat} {q₁ q₂ : Tally (Fintype.card V)}
+    {s : Nat} (hl₁ : i₁ < r.2.events.length) (hh₁ : r.2.point.HonestAt v₁ (r.2.cutTime (i₁ + 1)))
+    (hq₁ : q₁ ∈ Reads.talliesAt r v₁ i₁) (hk₁ : q₁.kind = .optimistic) (hs₁ : q₁.slot = s)
+    (hq₂ : q₂ ∈ Reads.talliesAt r v₂ i₂) (hk₂ : q₂.kind = .regular) (hs₂ : q₂.slot = s)
+    (hh₂ : r.2.point.HonestAt v₂ (r.2.cutTime (i₂ + 1))) (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hz : r.2.cutTime (i₂ + 1) ≤ z) :
+    ∀ a ∈ q₁.heads.support, a ∈ q₂.heads.held ∨ ∃ a₁ ∈ q₂.heads.held, ∃ a₂ ∈ q₂.heads.held,
+      a₁ ≠ a₂ ∧ a₁ ≠ a ∧ a₂ ≠ a ∧ a₁.signer = a.signer ∧ a₂.signer = a.signer ∧
+      a₁.slot = a.slot ∧ a₂.slot = a.slot := by
+  intro a ha
+  obtain ⟨hsl, hlt, hsup⟩ := optimistic_event hv v₁ hq₁ hk₁
+  obtain ⟨u, hau, has⟩ := hsup a ha
+  rw [hs₁] at has hlt
+  have hqt : q₁.time = evtTime r i₁ := (tally_frame_retained r.2 hv v₁ i₁ hl₁ q₁ hq₁).1
+  -- the stamp is at most the read's event time
+  obtain ⟨e, he, -, hue⟩ := (poolInv hv v₁ (i₁ + 1)).2.2 _ hau
+  have hue' : u ≤ evtTime r i₁ := hue.trans (evtTime_mono hv (by omega) hl₁)
+  obtain ⟨j, hj, hsj, hju⟩ := pool_head_admitted hv hau
+  have hjt : evtTime r j ≤ evtTime r i₁ := evtTime_mono hv (by omega) hl₁
+  have hx : r.2.point.HonestAt v₁ (evtTime r j) :=
+    fun hf => hh₁ (r.2.point.faultyAt_mono hjt hf)
+  have hu : evtTime r j < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC := by
+    have h1 : q₁.time < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC := hlt
+    rw [hju]; linarith
+  exact regular_read_holds hv hnet hx hsj hu has hq₂ hk₂ hs₂ hh₂ hg hz
 
 end Consensus.EpbsGoldilocks
 
