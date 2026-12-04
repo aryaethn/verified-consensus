@@ -345,24 +345,16 @@ theorem honestEmitsOnce_of_run (hv : (epbsSystem ep V).Valid r) : HonestEmitsOnc
   rw [← hs] at hq'
   exact (emitOnce_atCut hv _ _ le_rfl).2.2 q hq q' hq' a b hqa hqb hsl
 
-/-- **`RefinedSameSlot` for the joint locks under the network service**: the relay inputs from
-`NetService` (F2) and one emission per slot discharged. -/
-theorem refinedSameSlot_joint_of_netService (hv : (epbsSystem ep V).Valid r)
+/-- **Joint locks of one slot are comparable under the network service**: the relay inputs
+from `NetService` (F2) and one emission per slot discharged. -/
+theorem jointLocks_sameSlot_of_netService (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} {σ : Nat} (hnet : NetService r g z)
-    (hF : CommitteeHonestHalf r σ) (hg : g ≤ 4 * r.1.ΔAC * σ)
-    (hQz : ∀ l n, JointLock r σ l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) :
-    RefinedSameSlot r (JointLock r σ) :=
-  refinedSameSlot_joint hv hnc (regularRelayed_of_netService hv hnet)
-    (optimisticRelayed_of_netService hv hnet) hF (honestEmitsOnce_of_run hv) hg hQz
-
-/-- **Joint's `SameSlotComparable` under the network service.** -/
-theorem sameSlotComparable_joint_of_netService (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} {σ : Nat} (hnet : NetService r g z)
-    (hF : CommitteeHonestHalf r σ) (hg : g ≤ 4 * r.1.ΔAC * σ)
-    (hQz : ∀ l n, JointLock r σ l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) :
-    SameSlotComparable r (JointLock r σ) :=
-  sameSlotComparable_of_refined hv hnc (refinedCountedBefore_of_run hv hF)
-    (refinedSameSlot_joint_of_netService hv hnc hnet hF hg hQz)
+    (hF : CommitteeHonestHalf r σ) (hg : g ≤ 4 * r.1.ΔAC * σ) :
+    ∀ l₁ n₁ l₂ n₂, JointLock r σ l₁ n₁ → JointLock r σ l₂ n₂ → l₁.slot = l₂.slot →
+      4 * r.1.ΔAC * l₁.slot + 3 * r.1.ΔAC ≤ z →
+      RootsComparable r l₁.target.root l₂.target.root :=
+  jointLocks_sameSlot_roots hv hnc (regularRelayed_of_netService hv hnet)
+    (optimisticRelayed_of_netService hv hnet) hF (honestEmitsOnce_of_run hv) hg
 
 end Consensus.EpbsGoldilocks
 

@@ -233,16 +233,16 @@ cut of `AC.regular`), so the reader admitted it before `S + 2Δ`: F2's sender co
 reader's regular read is the tick at `ts(s+1) + 2Δ = S + 6Δ ≥ S + 3Δ`, F2's freeze; its view holds
 the whole slot-`s` pool (cut `⊤`), which contains the pool before the call. The remaining F2
 premises (honest call, relay deadline by `S + 3Δ`, no restart after `S`) are the discharge's;
-it needs the slot to start after the GST `g` and the second read to be by the service horizon
-`z`. -/
+it needs the slot to start after the GST `g` and the relay deadline `S + 3Δ` to be within the
+service horizon `z`. The second read itself may be after `z`. -/
 def RegularRelayed (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
   ∀ v₁ i₁ q₁ v₂ i₂ q₂ s x₁ x₂, RegularRead r v₁ i₁ q₁ s x₁ → RegularRead r v₂ i₂ q₂ s x₂ →
-    g ≤ 4 * r.1.ΔAC * s → r.2.cutTime (i₂ + 1) ≤ z →
+    g ≤ 4 * r.1.ΔAC * s → 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z →
     ∀ v ∈ q₁.heads.support, HoldsOrEquivocates q₂.heads v
 
 theorem regularRelayed_iff {g z : Time} : RegularRelayed r g z ↔
     ∀ v₁ i₁ q₁ v₂ i₂ q₂ s x₁ x₂, RegularRead r v₁ i₁ q₁ s x₁ → RegularRead r v₂ i₂ q₂ s x₂ →
-      g ≤ 4 * r.1.ΔAC * s → r.2.cutTime (i₂ + 1) ≤ z →
+      g ≤ 4 * r.1.ΔAC * s → 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z →
       ∀ v ∈ q₁.heads.support, HoldsOrEquivocates q₂.heads v := Iff.rfl
 
 /-- **Two honest regular confirmations of one slot are comparable** (X4's
@@ -263,16 +263,16 @@ theorem regularReads_comparable (hv : (epbsSystem ep V).Valid r)
   exact nodesComparable_of_common hv hnc (runExtends_of_tally hv hi₁ hv₁ hq₁ hb₁)
     (runExtends_of_tally hv hi₂ hv₂ hq₂ hb₂)
 
-/-- `regularReads_comparable` from the named relay input, for a slot after the GST and reads
-by the service horizon. -/
+/-- `regularReads_comparable` from the named relay input, for a slot after the GST whose relay
+deadline is within the service horizon. -/
 theorem regularReads_comparable_of_relayed (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hR : RegularRelayed r g z) {v₁ v₂ : V}
     {i₁ i₂ : Nat} {q₁ q₂ : Tally (Fintype.card V)} {s : Nat} {x₁ x₂ : Node}
     (h₁ : RegularRead r v₁ i₁ q₁ s x₁) (h₂ : RegularRead r v₂ i₂ q₂ s x₂)
-    (hg : g ≤ 4 * r.1.ΔAC * s) (hz₁ : r.2.cutTime (i₁ + 1) ≤ z)
-    (hz₂ : r.2.cutTime (i₂ + 1) ≤ z) : NodesComparable r x₁ x₂ :=
-  regularReads_comparable hv hnc h₁ h₂ (regularRelayed_iff.mp hR _ _ _ _ _ _ _ _ _ h₁ h₂ hg hz₂)
-    (regularRelayed_iff.mp hR _ _ _ _ _ _ _ _ _ h₂ h₁ hg hz₁)
+    (hg : g ≤ 4 * r.1.ΔAC * s) (hsz : 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z) :
+    NodesComparable r x₁ x₂ :=
+  regularReads_comparable hv hnc h₁ h₂ (regularRelayed_iff.mp hR _ _ _ _ _ _ _ _ _ h₁ h₂ hg hsz)
+    (regularRelayed_iff.mp hR _ _ _ _ _ _ _ _ _ h₂ h₁ hg hsz)
 
 end Consensus.EpbsGoldilocks
 
