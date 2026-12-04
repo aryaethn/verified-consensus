@@ -3,6 +3,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Servi
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
 import ConsensusLean.Lemmas.Model.Laws
@@ -82,6 +85,84 @@ theorem oldOriginBelowUnanimousAt_iff (g a z : Time) : OldOriginBelowUnanimousAt
 
 end Seed
 
+/-- A comparable opening anchor cannot be above the opening unless it is the very
+same PENDING node: no later beacon is held and no same-slot anchor is refined. -/
+theorem opening_anchor_le_of_comparable {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {Q : Beacon sp.n}
+    (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hQ : Q ∈ Φ.tree)
+    (hslots : ∀ B ∈ Φ.tree, B.slot ≤ Q.slot)
+    (hrefined : (AC.anchor sp A Φ t).status ≠ .pending →
+      ∃ B ∈ Φ.tree, B.root = (AC.anchor sp A Φ t).root ∧ B.slot < Q.slot)
+    (hcomp : Extends Φ ⟨Q.root, .pending⟩ (AC.anchor sp A Φ t) ∨
+      Extends Φ (AC.anchor sp A Φ t) ⟨Q.root, .pending⟩) :
+    Extends Φ (AC.anchor sp A Φ t) ⟨Q.root, .pending⟩ := by
+  rcases hcomp with h | h
+  · let a := AC.anchor sp A Φ t
+    have hr : a.root = Q.root := by
+      by_contra hne
+      obtain ⟨_, D, hD, hQD, _, hDa⟩ := extends_child hroot hQ h hne
+      obtain ⟨B, hB, _, hDB⟩ := slot_le_of_extends hroot hDa hD rfl
+      exact (hQD.2.1.trans_le hDB).not_ge (hslots B hB)
+    have hs : a.status = .pending := by
+      by_contra hne
+      obtain ⟨B, hB, hBr, hlt⟩ := hrefined hne
+      exact hlt.ne (congrArg Goldilocks.Block.slot (hroot hB hQ (hBr.trans hr)))
+    have he : a = ⟨Q.root, .pending⟩ := Node.mk.injEq .. |>.mpr ⟨hr, hs⟩
+    exact he ▸ .refl
+  · exact h
+
+private theorem emitted_head_of_ready_walk {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {Q : Beacon sp.n}
+    (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hQ : Q ∈ Φ.tree)
+    (hslot : Q.slot = sp.slot t) (hwalk : (AC.walk sp A Φ t false).2.1 = ⟨Q.root, .pending⟩)
+    (hready : ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
+      ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
+        (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
+    {em : AC.Em sp} (hem : em ∈ (AC.tryHead sp A Φ t self).2) {v : HeadVote sp.n}
+    (hv : em.msg = .head v) : v.target = ⟨Q.root, .pending⟩ := by
+  classical
+  unfold AC.tryHead at hem
+  dsimp only at hem
+  split at hem
+  · cases hem
+  rcases hw : AC.walk sp A Φ t false with ⟨U, H, d⟩
+  rw [hw] at hwalk hem
+  dsimp only at hwalk hem
+  subst H
+  split at hem
+  · cases hem
+  split at hem
+  · cases hem
+  rw [List.mem_singleton] at hem
+  subst em
+  cases hv
+  simp [AC.present, beacon_of_root sp (x := ⟨Q.root, .pending⟩) hroot hQ rfl, hslot]
+
+/-- Finish opening unanimity at the real pre-cast input. Run-level replay and the
+walk and sampling transfers must all refer to the same call, not the post-event state. -/
+theorem openingHeadUnanimous_of_ready_walk {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {Q : Beacon (Fintype.card V)} {z : Time}
+    (castInput : ∀ x k e ℓ em v, r.2.point.HonestAt x (evtTime r k) →
+      e ∈ eventLog r x k → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head v →
+      v.slot = Q.slot → evtTime r k ≤ z →
+      let sp := Family.params (Reads.atCut r x k)
+      let Φ := eraseFrame ℓ.frame
+      let A := eraseState e.acPre
+      let t := evtTime r k
+      ∃ self η, η ∈ (AC.tryHead sp A Φ t self).2 ∧ η.msg = .head v ∧
+        Set.InjOn Goldilocks.Block.root Φ.tree ∧ eraseBlock Q ∈ Φ.tree ∧ Q.slot = sp.slot t ∧
+        (AC.walk sp A Φ t false).2.1 = ⟨Q.root, .pending⟩ ∧
+        ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
+          ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
+            (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) :
+    OpeningHeadUnanimous r Q z := by
+  apply (openingHeadUnanimous_iff r Q z).mpr
+  intro x k e ℓ em v hx he hc hem hv hs hz
+  obtain ⟨_, _, hη, hmsg, hroot, hQ, hslot, hw, hr⟩ :=
+    castInput x k e ℓ em v hx he hc hem hv hs hz
+  exact emitted_head_of_ready_walk (A := eraseState e.acPre) (t := evtTime r k)
+    (Q := eraseBlock (n := Fintype.card V) Q) hroot hQ hslot hw hr hη hmsg
+
 /-- If a consumer holds a descendant of the designated carrier, the carrier and
 the protected source are in its own tree. The carrier keeps its height even if
 the consumer has a different finalized block, justification or frame key. -/
@@ -134,6 +215,17 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
   {r : (epbsSystem ep V).Run} {g : Time} {y : V} {i p : Nat}
 
 open FGProjection.RunCuts in
+private theorem reachable_at_held_cut (w : V) {k : Nat} (hk : k ≤ r.2.events.length) :
+    (Reads.atCut r w k).node.fg.Reachable
+      (epbsAC (Family.params (Reads.atCut r w k))).genesisPayload := by
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨w⟩
+  have hs := congrArg Prod.fst (state_offs r.2 hn hk (r.2.ownKey w))
+  rw [show r.2.key (r.2.ownKey w) = w from r.2.key.apply_symm_apply w] at hs
+  have hr := fg_reachable r.2 hn (r.2.ownKey w) (offs r.2 hn k)
+  change ((runTrace r.2 hn).projFG.state (r.2.ownKey w) (offs r.2 hn k)).1.Reachable _ at hr
+  rwa [hs] at hr
+
+open FGProjection.RunCuts in
 /-- The report's strict height bound passes to an honest holder of its descendant.
 Only the report store needs an internal-call replay; the holder is at an engine cut. -/
 theorem height_lt_at_cut_of_report_anc (hv : (epbsSystem ep V).Valid r)
@@ -159,17 +251,59 @@ theorem height_lt_at_cut_of_report_anc (hv : (epbsSystem ep V).Valid r)
     fun B hB => ⟨w, k, t, hk, ht, hbefore, hw, hB⟩
   have hcoh := held_coherent r hv hnc (S := HonestBlocks r)
     (fun B ⟨x, j, _, _, _, _, _, hB⟩ => mem_heldBlocks.mpr ⟨x, j, hB⟩)
-  have hwreach : (Reads.atCut r w k).node.fg.Reachable
-      (epbsAC (Family.params (Reads.atCut r y i))).genesisPayload := by
-    have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨w⟩
-    have hs := congrArg Prod.fst (state_offs r.2 hn hk (r.2.ownKey w))
-    rw [show r.2.key (r.2.ownKey w) = w from r.2.key.apply_symm_apply w] at hs
-    have hr := fg_reachable r.2 hn (r.2.ownKey w) (offs r.2 hn k)
-    change ((runTrace r.2 hn).projFG.state (r.2.ownKey w) (offs r.2 hn k)).1.Reachable _ at hr
-    rw [hs] at hr
-    exact hr
-  exact (heldDescendantAboveReset_of_served_carrier reportReachable hwreach hcoh hrsub hwsub
+  exact (heldDescendantAboveReset_of_served_carrier reportReachable (reachable_at_held_cut w hk)
+    hcoh hrsub hwsub
     .refl hCP hC hH hP).2.2.2
+
+open FGProjection.RunCuts in
+/-- From the actual opening HEAD that carries the reset origin, identify its target with
+the unanimous proposal and transfer the origin's height to each honest holder. The
+existence and ancestry of the carrying HEAD are separate run-level obligations. -/
+theorem oldOriginBelowUnanimousAt_of_carry {a z : Time}
+    (originCast : ∀ i Q, HealthyRun r g → DrainedAt ep r g a Q.slot z → HonestProposal r i Q →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot → slotStart r Q.slot + r.1.ΔAC ≤ z →
+      ∀ x k att O, r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) →
+        SignAt r x k att → evtTime r k = a → evtTime r k < slotStart r Q.slot →
+        O ∈ (Reads.atCut r x (k + 1)).node.fg.tree → O.root = att.T →
+        ((Reads.atCut r x (k + 1)).node.fg.σ O.root).h = resetHeight r g + 1 →
+        ∃ y j e ℓ em v D, r.2.point.HonestAt y (evtTime r j) ∧
+          e ∈ eventLog r y j ∧ e.cut = .ac ℓ ∧ em ∈ ℓ.emits ∧ em.msg = .head v ∧
+          v.slot = Q.slot ∧ evtTime r j ≤ z ∧ D ∈ HonestBlocks r ∧ D.root = v.target.root ∧
+          Goldilocks.Anc (HonestBlocks r) O D) : OldOriginBelowUnanimousAt r g a z := by
+  apply (oldOriginBelowUnanimousAt_iff r g a z).mpr
+  intro i Q hrun hdr hQ hQm hun hGST hz x k att O hx hs hka hkt hO hOr hOh
+  obtain ⟨y, j, e, ℓ, em, v, D, hy, he, hc, hem, hv, hslot, hjz, hD, hDr, hOD⟩ :=
+    originCast i Q hrun hdr hQ hGST hz x k att O hx hs hka hkt hO hOr hOh
+  have hcoh := held_coherent r hrun.1.1 hrun.1.2 (S := HonestBlocks r)
+    (fun B ⟨w, n, _, _, _, _, _, hB⟩ => mem_heldBlocks.mpr ⟨w, n, hB⟩)
+  have hvQ := (openingHeadUnanimous_iff r Q z).mp hun y j e ℓ em v hy he hc hem hv hslot hjz
+  have hDQ := hcoh.1 hD hQm (hDr.trans (congrArg Node.root hvQ))
+  subst D
+  refine ⟨hOD, ?_⟩
+  intro w n hn _ hheld
+  obtain ⟨_, hk, _⟩ := hs
+  have hvalid := hrun.1.1
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hvalid).cutTime_mono
+  have hnonneg : 0 ≤ r.2.cutTime n := hmono 0 n (Nat.zero_le _) hn.1
+  have hbefore : ∀ m < n, evtTime r m ≤ r.2.cutTime n :=
+    fun m hm => hmono (m + 1) n hm hn.1
+  -- The origin is held after its event; use this engine cut directly, including the case
+  -- that there is no event at the next index.
+  have htime : 0 ≤ evtTime r k := by
+    simp only [evtTime, Model.Run.cutTime, List.getElem?_eq_getElem hk]
+    exact (hvalid.in_horizon _ (List.getElem_mem hk)).1
+  have hx' : r.2.point.HonestAt x (evtTime r k) :=
+    fun hf => hx (r.2.faultyAt_mono (le_max_right _ _) hf)
+  have hsrc : (Reads.atCut r x (k + 1)).node.fg.tree ⊆ HonestBlocks r :=
+    fun B hB => ⟨x, k + 1, evtTime r k, hk, htime, fun m hm => hmono (m + 1) (k + 1) hm hk,
+      hx', hB⟩
+  have hdst : (Reads.atCut r w n).node.fg.tree ⊆ HonestBlocks r :=
+    fun B hB => ⟨w, n, r.2.cutTime n, hn.1, hnonneg, hbefore, hn.2, hB⟩
+  have hhigh : resetHeight r g < ((Reads.atCut r x (k + 1)).node.fg.σ O.root).h :=
+    hOh.symm ▸ Nat.lt_succ_self _
+  exact (heldDescendantAboveReset_of_served_carrier (reachable_at_held_cut x hk)
+    (reachable_at_held_cut w hn.1) hcoh hsrc hdst
+    .refl hOD hO hhigh hheld).2.2.2
 
 /-- Separate replay of the report store and the actual report-to-signed-parent
 transfer from the height conclusion at every holder. -/
