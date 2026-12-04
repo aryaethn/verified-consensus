@@ -12,7 +12,7 @@ import ConsensusLean.Lemmas.Model.SysLog
 
 /-! # ePBS state invariants through local actions and run cuts -/
 
-set_option linter.style.longFile 3500
+set_option linter.style.longFile 3600
 
 public section
 
@@ -140,7 +140,7 @@ private def CastInput (post : State sp.n) (q : Tally sp.n) : Prop :=
     (∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ A.blocks) ∧
     (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
     (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
-    BlocksKept sp A post
+    BlocksKept sp A post ∧ A.proposalReceipts ⊆ post.proposalReceipts
 
 private theorem castInput_none {U : State sp.n} {q : Tally sp.n} (h : q.emittedHead = none) :
     CastInput sp U q := by
@@ -150,6 +150,7 @@ private theorem castInput_none {U : State sp.n} {q : Tally sp.n} (h : q.emittedH
 
 private def CastAppend (pre post : State sp.n) (t : Time) : Prop :=
   BlocksKept sp pre post ∧ pre.heads ⊆ post.heads ∧ pre.ptc ⊆ post.ptc ∧
+    pre.proposalReceipts ⊆ post.proposalReceipts ∧
     ∃ qs, post.tallies = qs ++ pre.tallies ∧
       ∀ q ∈ qs, CastInput sp post q ∧ (q.emittedHead ≠ none → q.time = t)
 
@@ -158,8 +159,10 @@ private theorem CastAppend.of_eq {A U : State sp.n} {t : Time} (h : U.tallies = 
     (hb : BlocksKept sp A U := by
       first
       | exact BlocksKept.of_sub _ (List.Subset.refl _)
-      | exact BlocksKept.erase _ (List.Subset.refl _)) :
-    CastAppend sp A U t := ⟨hb, hh ▸ List.Subset.refl _, hp ▸ List.Subset.refl _, [], h, by simp⟩
+      | exact BlocksKept.erase _ (List.Subset.refl _))
+    (hr : A.proposalReceipts ⊆ U.proposalReceipts := by exact List.Subset.refl _) :
+    CastAppend sp A U t :=
+  ⟨hb, hh ▸ List.Subset.refl _, hp ▸ List.Subset.refl _, hr, [], h, by simp⟩
 
 private theorem receive_pools (A : State sp.n) (t : Time) (m : Message sp.n) :
     A.heads ⊆ (AC.receive sp A t m).heads ∧ A.ptc ⊆ (AC.receive sp A t m).ptc := by
@@ -390,20 +393,48 @@ private theorem regular_blocks (A : State sp.n) (Φ : Frame sp.n) (t : Time) (s 
   dsimp only
   split <;> (try split_ifs) <;> rfl
 
+private theorem optimistic_receipts (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
+    (AC.optimistic sp A Φ t).proposalReceipts = A.proposalReceipts := by
+  classical
+  unfold AC.optimistic AC.record
+  dsimp only
+  split <;> split_ifs <;> rfl
+
+private theorem receive_receipts (A : State sp.n) (t : Time) (m : Message sp.n) :
+    (AC.receive sp A t m).proposalReceipts = A.proposalReceipts := by
+  cases m <;> simp only [AC.receive] <;> (try split) <;> rfl
+
+private theorem tryHead_receipts (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
+    (AC.tryHead sp A Φ t k).1.proposalReceipts = A.proposalReceipts := by
+  unfold AC.tryHead
+  dsimp only
+  split <;> try rfl
+  split <;> try rfl
+  split
+  · rfl
+  · rw [optimistic_receipts, receive_receipts]
+    rfl
+
+private theorem regular_receipts (A : State sp.n) (Φ : Frame sp.n) (t : Time) (s : Nat) :
+    (AC.regular sp A Φ t s).proposalReceipts = A.proposalReceipts := by
+  unfold AC.regular AC.record
+  dsimp only
+  split <;> (try split_ifs) <;> rfl
+
 private theorem CastAppend.trans {A U W : State sp.n} {t : Time}
     (h₁ : CastAppend sp A U t) (h₂ : CastAppend sp U W t) : CastAppend sp A W t := by
-  obtain ⟨hAK,hAH,hAP,xs,hx,hxs⟩ := h₁
-  obtain ⟨hUK,hUH,hUP,ys,hy,hys⟩ := h₂
+  obtain ⟨hAK,hAH,hAP,hAR,xs,hx,hxs⟩ := h₁
+  obtain ⟨hUK,hUH,hUP,hUR,ys,hy,hys⟩ := h₂
   refine ⟨hAK.trans sp hUK, List.Subset.trans hAH hUH, List.Subset.trans hAP hUP,
-    ys ++ xs, by rw [hy,hx,List.append_assoc], ?_⟩
+    List.Subset.trans hAR hUR, ys ++ xs, by rw [hy,hx,List.append_assoc], ?_⟩
   intro q hq
   rcases List.mem_append.mp hq with hq | hq
   · exact hys q hq
   · refine ⟨?_,(hxs q hq).2⟩
     intro h hh
-    obtain ⟨S,hk,hs,ht,hj,hr,hw,hH,hP,hB,hT,he,hK⟩ := (hxs q hq).1 h hh
+    obtain ⟨S,hk,hs,ht,hj,hr,hw,hH,hP,hB,hT,he,hK,hR⟩ := (hxs q hq).1 h hh
     exact ⟨S,hk,hs,ht,hj,hr,hw,List.Subset.trans hH hUH,List.Subset.trans hP hUP,hB,hT,he,
-      hK.trans sp hUK⟩
+      hK.trans sp hUK,List.Subset.trans hR hUR⟩
 
 private theorem CastAppend.tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n)
     (hr : Set.InjOn Goldilocks.Block.root Φ.tree)
@@ -414,12 +445,14 @@ private theorem CastAppend.tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time)
   obtain ⟨hH,hP⟩ := tryHead_pools sp A Φ t k
   have hK : BlocksKept sp A (AC.tryHead sp A Φ t k).1 :=
     BlocksKept.of_sub sp (tryHead_blocks sp A Φ t k ▸ List.Subset.refl _)
-  refine ⟨hK,hH,hP,qs,hqs,?_⟩
+  have hR : A.proposalReceipts ⊆ (AC.tryHead sp A Φ t k).1.proposalReceipts :=
+    tryHead_receipts sp A Φ t k ▸ List.Subset.refl _
+  refine ⟨hK,hH,hP,hR,qs,hqs,?_⟩
   intro q hq
   refine ⟨?_,?_⟩
   · intro h hh
     obtain ⟨hk,rfl,rfl,hs,ht,hj,hw,e,he,hm⟩ := hcast q hq h hh
-    exact ⟨A,hk,hs,ht,hj,hr,hw,hH,hP,hB,hT,⟨k,e,he,hm⟩,hK⟩
+    exact ⟨A,hk,hs,ht,hj,hr,hw,hH,hP,hB,hT,⟨k,e,he,hm⟩,hK,hR⟩
   · intro hem
     cases hh : q.emittedHead with
     | none => exact (hem hh).elim
@@ -430,7 +463,8 @@ private theorem CastAppend.optimistic (A : State sp.n) (Φ : Frame sp.n) (t u : 
   obtain ⟨qs,hqs,hnone⟩ := optimistic_tallies sp A Φ t
   obtain ⟨hh,hp⟩ := optimistic_pools sp A Φ t
   exact ⟨BlocksKept.of_sub sp (optimistic_blocks sp A Φ t ▸ List.Subset.refl _),
-    hh ▸ List.Subset.refl _,hp ▸ List.Subset.refl _,qs,hqs,
+    hh ▸ List.Subset.refl _,hp ▸ List.Subset.refl _,
+    optimistic_receipts sp A Φ t ▸ List.Subset.refl _,qs,hqs,
     fun q hq => ⟨castInput_none sp (hnone q hq), fun h => (h (hnone q hq)).elim⟩⟩
 
 private theorem CastAppend.regular (A : State sp.n) (Φ : Frame sp.n) (t u : Time) (s : Nat) :
@@ -438,7 +472,8 @@ private theorem CastAppend.regular (A : State sp.n) (Φ : Frame sp.n) (t u : Tim
   obtain ⟨qs,hqs,hnone⟩ := regular_tallies sp A Φ t s
   obtain ⟨hh,hp⟩ := regular_pools sp A Φ t s
   exact ⟨BlocksKept.of_sub sp (regular_blocks sp A Φ t s ▸ List.Subset.refl _),
-    hh ▸ List.Subset.refl _,hp ▸ List.Subset.refl _,qs,hqs,
+    hh ▸ List.Subset.refl _,hp ▸ List.Subset.refl _,
+    regular_receipts sp A Φ t s ▸ List.Subset.refl _,qs,hqs,
     fun q hq => ⟨castInput_none sp (hnone q hq), fun h => (h (hnone q hq)).elim⟩⟩
 
 private theorem CastAppend.tick (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n)
@@ -466,7 +501,7 @@ private theorem CastAppend.tick (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k
       have h := receive_pools sp U t (.ptc (payloadBallot k (sp.slot t)
         (AC.walk sp U Φ t false true).2.2.head U.holds U.sampled id))
       refine ⟨fun e he => Or.inl (by simpa [receive_blocks] using he),
-        h.1,h.2,[_],rfl,?_⟩
+        h.1,h.2,by rw [receive_receipts],[_],rfl,?_⟩
       intro q hq
       obtain rfl := List.mem_singleton.mp hq
       exact ⟨castInput_none sp rfl, fun hn => (hn rfl).elim⟩
@@ -2350,7 +2385,8 @@ private theorem CastAppend.onMessage (L : Local ep p) (m : Message p.n)
   have h := receive_pools sp (eraseState L.node.ac) L.time m
   have hr : CastAppend sp L.node.ac A L.time :=
     ⟨BlocksKept.erase sp (receive_blocks sp _ L.time m ▸ List.Subset.refl _),
-      h.1,h.2,[],receive_tallies sp _ _ _,by simp⟩
+      h.1,h.2,receive_receipts sp (eraseState L.node.ac) L.time m ▸ List.Subset.refl _,
+      [],receive_tallies sp _ _ _,by simp⟩
   exact (hr.trans sp
     (.optimistic sp A Φ L.time L.time)).trans sp
       (.tryHead sp _ Φ L.time L.key (erased_frame_root_unique L)
@@ -2534,13 +2570,26 @@ private theorem CastAppend.foldl {α : Type} (L : Local ep p) (xs : List α)
     obtain ⟨hc, ht, hb'⟩ := h L x hb
     exact ⟨hc.trans _ (ht ▸ (ih (f L x) hb').1), (ih (f L x) hb').2.trans ht⟩
 
+private theorem noteProposals_receipts (L : Local ep p) (os : List (Wire.Object p.n))
+    (ds : List (Wire.Item p.n × Nat)) :
+    L.node.ac.proposalReceipts ⊆ (Family.noteProposals L os ds).node.ac.proposalReceipts := by
+  classical
+  unfold Family.noteProposals
+  dsimp only
+  apply List.foldlRecOn (motive := fun xs => L.node.ac.proposalReceipts ⊆ xs)
+  · exact List.Subset.refl _
+  · intro acc h o _
+    split <;> (try split) <;> (try split)
+    all_goals first | exact h | exact List.Subset.trans h (List.subset_insert _ _)
+
 private theorem CastAppend.process (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) (hb : BlockCorrespondence L) :
     CastAppend (params L) L.node.ac (process L o ds).node.ac L.time ∧
       (process L o ds).time = L.time := by
   let R := Family.noteProposals L o.parts ds
   have hr : BlockCorrespondence R := hb
-  have hbase : CastAppend (params L) L.node.ac R.node.ac L.time := .of_eq _ rfl
+  have hbase : CastAppend (params L) L.node.ac R.node.ac L.time :=
+    .of_eq _ rfl (hr := noteProposals_receipts L o.parts ds)
   have h := foldl R o.parts.reverse (fun U x =>
     let W := Family.release (Family.ingest U x ds)
     Family.retry W.pending.length W) hr fun U x hu => by
@@ -2560,7 +2609,8 @@ private theorem CastAppend.recordOwn (L : Local ep p) (o : Wire.Object p.n)
     CastAppend (params L) L.node.ac (Family.recordOwn L o ds).node.ac L.time := by
   let R := Family.noteProposals L [o] ds
   have hr : BlockCorrespondence R := hb
-  have hbase : CastAppend (params L) L.node.ac R.node.ac L.time := .of_eq _ rfl
+  have hbase : CastAppend (params L) L.node.ac R.node.ac L.time :=
+    .of_eq _ rfl (hr := noteProposals_receipts L [o] ds)
   let W := Family.ingest R o ds
   let Z := Family.release W
   have hW : W.time = L.time := ingest_time R _ _
@@ -2613,7 +2663,7 @@ private theorem CastAppend.act (L : Local ep p) (d : Duty) (hb : BlockCorrespond
         split <;> dsimp only
         · exact .of_eq _ rfl
         · refine ⟨BlocksKept.erase _ (List.Subset.refl _),
-            List.Subset.refl _,List.Subset.refl _,[_],rfl,?_⟩
+            List.Subset.refl _,List.Subset.refl _,List.Subset.refl _,[_],rfl,?_⟩
           intro q hq
           obtain rfl := List.mem_singleton.mp hq
           exact ⟨castInput_none _ rfl,fun hn => (hn rfl).elim⟩
@@ -3397,7 +3447,8 @@ private theorem castAppend_cut (hv : (epbsSystem ep V).Valid r) (v : V) (j : Nat
       by_cases hw : w = v
       · subst w
         rw [Run.step, Function.update_self]
-        exact (castAppend_tick r (r.2.stateBefore j v) v t (blockCorrespondence_atCut r v j)).2.2.2
+        exact (castAppend_tick r (r.2.stateBefore j v) v t
+          (blockCorrespondence_atCut r v j)).2.2.2.2
       · refine ⟨[],?_,by simp⟩
         rw [Run.step, Function.update_of_ne (Ne.symm hw)]
         rfl
@@ -3406,7 +3457,7 @@ private theorem castAppend_cut (hv : (epbsSystem ep V).Valid r) (v : V) (j : Nat
       · subst w
         rw [Run.step, Function.update_self]
         exact (castAppend_deliver r hv (r.2.stateBefore j v) v o t
-          (blockCorrespondence_atCut r v j)).2.2.2
+          (blockCorrespondence_atCut r v j)).2.2.2.2
       · refine ⟨[],?_,by simp⟩
         rw [Run.step, Function.update_of_ne (Ne.symm hw)]
         rfl
@@ -3464,9 +3515,10 @@ theorem walkInput_of_head_cast (hv : (epbsSystem ep V).Valid r)
       A.ptc ⊆ (Reads.atCut r v (j+1)).node.ac.ptc ∧
       (∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ A.blocks) ∧
       (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
-      ∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h :=
-  let ⟨A, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, _⟩ := (castInput_atCut r hv hq).1 h hh
-  ⟨A, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩
+      (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
+      A.proposalReceipts ⊆ (Reads.atCut r v (j+1)).node.ac.proposalReceipts :=
+  let ⟨A, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, _, hR⟩ := (castInput_atCut r hv hq).1 h hh
+  ⟨A, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, hR⟩
 
 /-- **A cast frame's blocks are held at the next cut.** Every block of the frame of an
 emitted HEAD's tally is held, possibly erased, by the voter's AC state at the next cut. -/
@@ -3477,7 +3529,7 @@ theorem cast_frame_blocks (hv : (epbsSystem ep V).Valid r)
     ∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ (Reads.atCut r v (j+1)).node.ac.blocks ∨
       (eraseBlock B,t) ∈ (Reads.atCut r v (j+1)).node.ac.blocks := by
   intro B hB
-  obtain ⟨A, -, -, -, -, -, -, -, -, hBl, -, -, hK⟩ := (castInput_atCut r hv hq).1 h hh
+  obtain ⟨A, -, -, -, -, -, -, -, -, hBl, -, -, hK, -⟩ := (castInput_atCut r hv hq).1 h hh
   obtain ⟨t, ht⟩ := hBl B hB
   exact ⟨t, hK _ ht⟩
 
