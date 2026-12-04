@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
@@ -12,7 +13,7 @@ import ConsensusLean.Lemmas.Model.SysLog
 
 /-! # ePBS state invariants through local actions and run cuts -/
 
-set_option linter.style.longFile 3600
+set_option linter.style.longFile 4000
 
 public section
 
@@ -420,6 +421,25 @@ private theorem regular_receipts (A : State sp.n) (Φ : Frame sp.n) (t : Time) (
   unfold AC.regular AC.record
   dsimp only
   split <;> (try split_ifs) <;> rfl
+
+private theorem tick_receipts (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
+    (AC.tick sp A Φ t k).1.proposalReceipts = A.proposalReceipts := by
+  unfold AC.tick
+  dsimp only
+  split; · rfl
+  split; · exact tryHead_receipts ..
+  split
+  · generalize he : (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)) = U
+    have hU : U.proposalReceipts = A.proposalReceipts := by
+      rw [← he]
+      split
+      · rfl
+      · exact regular_receipts ..
+    split
+    · rw [receive_receipts]
+      exact hU
+    · exact hU
+  · rfl
 
 private theorem CastAppend.trans {A U W : State sp.n} {t : Time}
     (h₁ : CastAppend sp A U t) (h₂ : CastAppend sp U W t) : CastAppend sp A W t := by
@@ -1972,6 +1992,103 @@ private theorem recordOwn_inbox (L : Local ep p) (o : Wire.Object p.n)
   repeat' split
   all_goals (subst hgU; first | exact hU _ | (rw [retry_inbox]; exact hU _))
 
+set_option backward.isDefEq.respectTransparency false in
+private theorem ingest_receipts (U : Local ep p) (x : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) :
+    (Family.ingest U x ds).node.ac.proposalReceipts = U.node.ac.proposalReceipts := by
+  classical
+  have onMsg (L : Local ep p) (m : Message p.n) :
+      (Goldilocks.Node.onMessage L.key L.node L.time m).1.ac.proposalReceipts =
+        L.node.ac.proposalReceipts :=
+    (tryHead_receipts ..).trans ((optimistic_receipts ..).trans (receive_receipts ..))
+  have onBlock (L : Local ep p) (B : Beacon p.n) :
+      (Goldilocks.Node.onBlock L.key L.node L.time B).1.ac.proposalReceipts =
+        L.node.ac.proposalReceipts := by
+    unfold Goldilocks.Node.onBlock
+    split; · rfl
+    split; · rfl
+    exact (tryHead_receipts ..).trans ((optimistic_receipts ..).trans (by split <;> rfl))
+  unfold Family.ingest
+  dsimp only
+  by_cases hw : Wire.Forwarding x
+  · rw [ite_eq_left hw]
+  rw [ite_eq_right hw]
+  by_cases hs : x ∈ U.seen
+  · rw [ite_eq_left hs]
+  rw [ite_eq_right hs]
+  by_cases hf : futureSlot U x
+  · rw [ite_eq_left hf]
+  rw [ite_eq_right hf]
+  by_cases hd : missingDependency U x
+  · rw [ite_eq_left hd]
+  rw [ite_eq_right hd]
+  cases hm : x.msg with
+  | data b =>
+    cases b with
+    | ac m =>
+      dsimp only
+      by_cases h : Wire.authentic x m
+      · rw [ite_eq_left h]; exact onMsg ..
+      · rw [ite_eq_right h]
+    | fg a =>
+      dsimp only
+      by_cases h : x.auth = .signed a.val .fg ∧ a.WellFormed
+      · rw [ite_eq_left h]; rfl
+      · rw [ite_eq_right h]
+    | _ => rfl
+  | item i =>
+    dsimp only
+    cases ha : x.auth with
+    | signed k role =>
+      cases role <;> try rfl
+      case proposer slot =>
+        cases ds.lookup i with
+        | none => rfl
+        | some digest =>
+          dsimp only
+          let B := i.beacon ep.genesisRoot digest k
+          by_cases h : (U.node.fg.blocks B.root).isNone ∧ i.slot = slot ∧
+              i.header.bid.slot = slot ∧
+              (∃ P, U.node.fg.blocks (Wire.parentRoot ep.genesisRoot i.parent) = some P ∧
+                (i.header.parentPayload = none ∨
+                  i.header.parentPayload = some P.acPayload.bid.digest)) ∧
+              (∀ a ∈ i.atts, a.WellFormed ∧ ∃ o ∈ x.parts,
+                o.auth = .signed a.val .fg ∧ o.msg = .data (.fg a)) ∧
+              (i.header.bid.builder = k ∨ Wire.backed x.parts (.bid i.header.bid))
+          · have go (L : Local ep p) (b : Prop) (db : Decidable b)
+                (cs : List (Nat × PaymentEvidence p.n)) (rs : List (Bid p.n × Nat)) :
+                (let W := @ite _ b db {L with certificates := cs, reservations := rs} L
+                 W.node.ac.proposalReceipts) = L.node.ac.proposalReceipts := by
+              dsimp only
+              cases db with
+              | isTrue hb => rw [ite_eq_left hb]
+              | isFalse hb => rw [ite_eq_right hb]
+            rw [ite_eq_left h]
+            apply Eq.trans (go ..)
+            let held := i.header.heads.held.filter fun v => v.slot + 1 = slot
+            let L : Local ep p := {U with node := {U.node with ac := {U.node.ac with
+              declarations := Function.update U.node.ac.declarations B.root
+                (⟨held, i.header.heads.support ∩ held⟩ : Declaration p.n Node)}}}
+            exact onBlock L B
+          · rw [ite_eq_right h]
+    | _ => rfl
+
+private theorem release_receipts (U : Local ep p) :
+    (Family.release U).node.ac.proposalReceipts = U.node.ac.proposalReceipts := by
+  unfold Family.release
+  dsimp only
+  split <;> rfl
+
+private theorem retry_receipts (U : Local ep p) (k : Nat) :
+    (Family.retry k U).node.ac.proposalReceipts = U.node.ac.proposalReceipts := by
+  induction k generalizing U with
+  | zero => rfl
+  | succ k ih =>
+    simp only [Family.retry]
+    split
+    · rfl
+    · rw [ih, release_receipts, ingest_receipts]
+
 private def SeenEnvelopes (L : Local ep p) : Prop :=
   ∀ E, Wire.backed L.seen (.envelope E) → L.node.ac.holds E
 
@@ -2582,6 +2699,37 @@ private theorem noteProposals_receipts (L : Local ep p) (os : List (Wire.Object 
     split <;> (try split) <;> (try split)
     all_goals first | exact h | exact List.Subset.trans h (List.subset_insert _ _)
 
+private theorem noteProposals_source (L : Local ep p) (os : List (Wire.Object p.n))
+    (ds : List (Wire.Item p.n × Nat)) {s root : Nat}
+    (h : (s, root) ∈ (Family.noteProposals L os ds).node.ac.proposalReceipts) :
+    (s, root) ∈ L.node.ac.proposalReceipts ∨
+      ∃ o ∈ os, ∃ i k d, o.msg = .item i ∧ o.auth = .signed k (.proposer s) ∧
+        i.slot = s ∧ (i, d) ∈ ds ∧ root = Wire.taggedRoot ep.genesisRoot d := by
+  classical
+  unfold Family.noteProposals at h
+  dsimp only at h
+  let P : Prop := (s, root) ∈ L.node.ac.proposalReceipts ∨
+    ∃ o ∈ os, ∃ i k d, o.msg = .item i ∧ o.auth = .signed k (.proposer s) ∧
+      i.slot = s ∧ (i, d) ∈ ds ∧ root = Wire.taggedRoot ep.genesisRoot d
+  refine (List.foldlRecOn (motive := fun acc : List (Nat × Nat) => (s, root) ∈ acc → P)
+    os _ (b := L.node.ac.proposalReceipts) Or.inl ?_) h
+  intro acc ih o ho hm
+  split at hm
+  next k s' i ha hmsg =>
+    split at hm
+    next d hd =>
+      split at hm
+      · rename_i hi
+        rcases List.mem_insert_iff.mp hm with he | he
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+          obtain ⟨l₁, l₂, hds, _⟩ := List.lookup_eq_some_iff.mp hd
+          exact Or.inr ⟨o, ho, i, k, d, hmsg, ha, hi, hds ▸ List.mem_append_right _
+            List.mem_cons_self, rfl⟩
+        · exact ih he
+      · exact ih hm
+    next => exact ih hm
+  next => exact ih hm
+
 private theorem CastAppend.process (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) (hb : BlockCorrespondence L) :
     CastAppend (params L) L.node.ac (process L o ds).node.ac L.time ∧
@@ -2602,6 +2750,47 @@ private theorem CastAppend.process (L : Local ep p) (o : Wire.Object p.n)
     exact ⟨((ingest U x ds hu).trans _ (hW ▸ release W)).trans _ (hZ ▸ hR.1),
       hR.2.trans hZ, hZb.retry _⟩
   exact ⟨hbase.trans _ h.1, h.2⟩
+
+private theorem process_receipts (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : (process L o ds).node.ac.proposalReceipts =
+      (Family.noteProposals L o.parts ds).node.ac.proposalReceipts := by
+  unfold Family.process
+  apply List.foldlRecOn (motive := fun U : Local ep p => U.node.ac.proposalReceipts =
+    (Family.noteProposals L o.parts ds).node.ac.proposalReceipts) _ _ rfl
+  intro U h x _
+  rw [retry_receipts, release_receipts, ingest_receipts, h]
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem recordOwn_receipts (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : (Family.recordOwn L o ds).node.ac.proposalReceipts =
+      (Family.noteProposals L [o] ds).node.ac.proposalReceipts := by
+  let R := Family.noteProposals L [o] ds
+  let W := Family.release (Family.ingest R o ds)
+  let U := Family.retry (if L.atTick then 0 else W.pending.length) W
+  have hU : U.node.ac.proposalReceipts = R.node.ac.proposalReceipts := by
+    dsimp only [U, W]
+    rw [retry_receipts, release_receipts, ingest_receipts]
+  unfold Family.recordOwn
+  dsimp only
+  cases hm : o.msg with
+  | item _ => exact hU
+  | data b =>
+    cases b <;> try exact hU
+    rename_i m
+    cases m <;> try exact hU
+    case envelope e =>
+    dsimp only
+    by_cases he : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
+        ∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id
+    · rw [ite_eq_left he, retry_receipts]
+      change (AC.tryHead (params U) (AC.optimistic (params U)
+        (AC.receive (params U) (eraseState U.node.ac) U.time (.observation _))
+        (eraseFrame (Goldilocks.Node.frame U.node)) U.time)
+        (eraseFrame (Goldilocks.Node.frame U.node)) U.time U.key).1.proposalReceipts = _
+      rw [tryHead_receipts, optimistic_receipts, receive_receipts]
+      exact hU
+    · rw [ite_eq_right he]
+      exact hU
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem CastAppend.recordOwn (L : Local ep p) (o : Wire.Object p.n)
@@ -3532,6 +3721,195 @@ theorem cast_frame_blocks (hv : (epbsSystem ep V).Valid r)
   obtain ⟨A, -, -, -, -, -, -, -, -, hBl, -, -, hK, -⟩ := (castInput_atCut r hv hq).1 h hh
   obtain ⟨t, ht⟩ := hBl B hB
   exact ⟨t, hK _ ht⟩
+
+private def ReceiptsFrom (S : Set (RunProto r).Object) (L : Family.Local ep (pubOf r.1)) : Prop :=
+  ∀ s root, (s, root) ∈ L.node.ac.proposalReceipts →
+    ∃ o ∈ S, ∃ B, SignedProposal ep r o B ∧ B.slot = s ∧ B.root = root
+
+private theorem ReceiptsFrom.note {S} {L : Family.Local ep (pubOf r.1)}
+    (h : ReceiptsFrom r S L) (os : List (RunProto r).Object)
+    (ds : List (Wire.Item (Fintype.card V) × Nat)) (ho : ∀ o ∈ os, o ∈ S)
+    (hd : ∀ x ∈ ds, x.2 = r.2.hash x.1) : ReceiptsFrom r S (Family.noteProposals L os ds) := by
+  intro s root hr
+  rcases noteProposals_source L os ds hr with hold | ⟨o, hos, i, k, d, hm, ha, hi, hds, he⟩
+  · exact h s root hold
+  · have hd' : d = r.2.hash i := hd (i, d) hds
+    subst d
+    refine ⟨o, ho o hos, i.beacon ep.genesisRoot (r.2.hash i) k, ⟨i, hm, ?_, rfl⟩, hi, he.symm⟩
+    change o.auth = .signed k (.proposer i.slot)
+    rwa [hi]
+
+set_option maxHeartbeats 800000 in
+-- The duty branches reduce both the AC adapter and the dependent run projections.
+set_option backward.isDefEq.respectTransparency false in
+private theorem ReceiptsFrom.act {S} {L : Family.Local ep (pubOf r.1)}
+    (h : ReceiptsFrom r S L) (d : Duty)
+    (hi : ∀ e ∈ L.inbox, (∀ o ∈ e.1.parts, o ∈ S) ∧ ∀ x ∈ e.2, x.2 = r.2.hash x.1) :
+    ReceiptsFrom r S (Family.act L d).1 := by
+  classical
+  cases d with
+  | receive t =>
+    exact List.foldlRecOn (motive := ReceiptsFrom r S) L.inbox
+      (fun U (o, ds) => Family.process U o ds)
+      (show ReceiptsFrom r S {L with inbox := [], time := t} from h) (fun U hU (o, ds) he => by
+        intro s root hm
+        rw [process_receipts] at hm
+        exact (hU.note r o.parts ds (hi (o, ds) he).1 (hi (o, ds) he).2) s root hm)
+  | tick t =>
+    intro s root hm
+    change (s, root) ∈ (AC.tick (Family.params L) (eraseState L.node.ac)
+      (eraseFrame (Goldilocks.Node.frame L.node)) t L.key).1.proposalReceipts at hm
+    rw (config := {transparency := .default}) [tick_receipts] at hm
+    exact h s root hm
+  | retry =>
+    intro s root hm
+    change (s, root) ∈ (Family.retry L.pending.length L).node.ac.proposalReceipts at hm
+    rw [retry_receipts] at hm
+    exact h s root hm
+  | release =>
+    intro s root hm
+    change (s, root) ∈ (Family.release L).node.ac.proposalReceipts at hm
+    rw [release_receipts] at hm
+    exact h s root hm
+  | offer _ => simp only [Family.act]; split <;> exact h
+  | propose _ =>
+    have he : (Goldilocks.Node.acProposal L.node L.time).1.ac.proposalReceipts =
+        L.node.ac.proposalReceipts := by
+      change (AC.proposal (Family.params L) (eraseState L.node.ac)
+        (eraseFrame (Goldilocks.Node.frame L.node)) L.time).1.proposalReceipts = _
+      unfold AC.proposal
+      split <;> rfl
+    simp only [Family.act]
+    split <;> exact fun s root hm => h s root (he ▸ hm)
+  | attest => simp only [Family.act]; split; · exact h
+              split; · exact h
+              split <;> exact h
+
+set_option maxHeartbeats 800000 in
+-- The event induction elaborates the dependent protocol projections in each duty fold.
+set_option backward.isDefEq.respectTransparency false in
+/-- Proposal receipts have signed sources in the voter's own view, including sources
+recorded before their dependencies allow admission to the frame. -/
+theorem proposalReceipt_source_atCut (v : V) (j : Nat) {s root : Nat}
+    (h : (s, root) ∈ (Reads.atCut r v j).node.ac.proposalReceipts) :
+    ∃ o ∈ r.2.ViewIdx v j, ∃ B, SignedProposal ep r o B ∧ B.slot = s ∧ B.root = root := by
+  suffices hh : ∀ j, ReceiptsFrom r (r.2.ViewIdx v j) (Reads.atCut r v j) from hh j s root h
+  intro j
+  induction j with
+  | zero => intro _ _ hm; cases hm
+  | succ j ih =>
+    let S := r.2.ViewIdx v (j+1)
+    let nd := r.2.stateBefore j v
+    have hpre : ReceiptsFrom r S nd.st := by
+      intro s root hr
+      obtain ⟨o, ho, B, hB⟩ := ih s root hr
+      exact ⟨o, r.2.viewIdx_mono (Nat.le_succ j) v ho, B, hB⟩
+    let Q (L : Family.Local ep (pubOf r.1)) := ReceiptsFrom r S L ∧
+      ∀ e ∈ L.inbox, (∀ o ∈ e.1.parts, o ∈ S) ∧ ∀ x ∈ e.2, x.2 = r.2.hash x.1
+    have hQ : Q nd.st := by
+      refine ⟨hpre, fun e he => ⟨fun o ho => ?_, ?_⟩⟩
+      · exact r.2.viewIdx_mono (Nat.le_succ j) v
+          (closure_parts r ((relayKnown_atCut r v j).2 e he) ho)
+      · exact ((Family.seenFrom_iff _ _ _).mp (Family.seenFrom_atCut r v j)).2.1 e
+          (List.mem_append_right _ he) |>.2
+    have ha (L : Family.Local ep (pubOf r.1)) (d : Duty) (hL : Q L) :
+        Q (Family.act L d).1 := by
+      refine ⟨hL.1.act r d hL.2, ?_⟩
+      classical
+      cases d with
+      | receive t =>
+        have he : (Family.act L (.receive t)).1.inbox = [] :=
+          List.foldlRecOn (motive := fun U : Family.Local ep (pubOf r.1) => U.inbox = [])
+            L.inbox (fun U (o, ds) => Family.process U o ds)
+            (b := {L with inbox := [], time := t}) rfl
+            (fun U hU (o, ds) _ => (process_inbox U o ds).trans hU)
+        rw [he]
+        intro _ hm
+        cases hm
+      | tick _ => exact hL.2
+      | retry =>
+        change ∀ e ∈ (Family.retry L.pending.length L).inbox, _
+        rw [retry_inbox]
+        exact hL.2
+      | release =>
+        change ∀ e ∈ (Family.release L).inbox, _
+        rw [release_inbox]
+        exact hL.2
+      | propose _ | offer _ => simp only [Family.act]; split <;> exact hL.2
+      | attest => simp only [Family.act]; split; · exact hL.2
+                  split; · exact hL.2
+                  split <;> exact hL.2
+    have hd (o : (RunProto r).Object) : ∀ x ∈ digests r.2.hash o, x.2 = r.2.hash x.1 := by
+      intro x hx
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
+      rfl
+    have hr (L : Family.Local ep (pubOf r.1)) (o : (RunProto r).Object) (ho : o ∈ S) (hL : Q L) :
+        Q (Family.recordOwn L o (digests r.2.hash o)) := by
+      refine ⟨?_, fun e he => hL.2 e (recordOwn_inbox .. ▸ he)⟩
+      intro s root hm
+      exact (hL.1.note r [o] _ (fun x hx => List.mem_singleton.mp hx ▸ ho) (hd o)) s root
+        (recordOwn_receipts L o (digests (P := RunProto r) r.2.hash o) ▸ hm)
+    change ReceiptsFrom r S (r.2.stateBefore (j+1) v).st
+    cases he : r.2.events[j]? with
+    | none =>
+      dsimp only [nd, Run.stateBefore] at hpre
+      simpa only [Run.stateBefore, List.take_add_one, he, Option.toList_none, List.append_nil]
+        using hpre
+    | some e =>
+      rw (config := {transparency := .default}) [r.2.stateBefore_succ he]
+      by_cases hw : e.node = v
+      · cases e with
+        | tick w t =>
+          change w = v at hw
+          subst w
+          rw [Run.step, Function.update_self]
+          let start : Model.Node (RunProto r) :=
+            ⟨(RunProto r).clock nd.st t (mempool r.2.inbox v t), nd.seen⟩
+          have recOwn (L : Family.Local ep (pubOf r.1)) (o : (RunProto r).Object)
+              (ho : o ∈ (r.2.tick nd v t).2) :=
+            hr L o (r.2.mem_viewIdx_iff.mpr ⟨j,o,Nat.lt_succ_self j,
+              Or.inl ⟨t,Or.inl he,by simpa only [Run.releasesAt,he] using ho⟩,
+              Obj.Contains.refl o⟩)
+          cases hw : r.1.awake v t
+          · rw (config := {transparency := .default}) [r.2.tick_of_asleep _ _ _ hw]
+            exact hpre
+          · rw (config := {transparency := .default}) [r.2.tick_of_awake _ _ _ hw] at recOwn ⊢
+            exact (Family.releaseAll_invariant_digests r v Q _ _
+              (fun L o ho => recOwn L o (List.mem_append_right _ ho))
+              (Family.runDuties_invariant_digests r v Q start ((RunProto r).duties t)
+                ha (fun L o ho => recOwn L o (List.mem_append_left _ ho)) hQ)).1
+        | deliver w o t =>
+          change w = v at hw
+          subst w
+          rw [Run.step, Function.update_self]
+          let start : Model.Node (RunProto r) :=
+            ⟨(RunProto r).process nd.st o (digests r.2.hash o), nd.seen ++ [o]⟩
+          have hstart : Q start.st := by
+            refine ⟨hpre, fun e hm => ?_⟩
+            let entry : Wire.Object (Fintype.card V) × List (Wire.Item (Fintype.card V) × Nat) :=
+              (o, digests r.2.hash o)
+            change e ∈ nd.st.inbox ++ [entry] at hm
+            rcases List.mem_append.mp hm with hm | hm
+            · exact hQ.2 e hm
+            · obtain rfl := List.mem_singleton.mp hm
+              exact ⟨fun x hx => r.2.mem_viewIdx_iff.mpr ⟨j,o,Nat.lt_succ_self j,
+                Or.inr ⟨t,he⟩,hx⟩, hd o⟩
+          have recOwn (L : Family.Local ep (pubOf r.1)) (x : (RunProto r).Object)
+              (hx : x ∈ (r.2.deliver nd v o t).2) :=
+            hr L x (r.2.mem_viewIdx_iff.mpr ⟨j,x,Nat.lt_succ_self j,
+              Or.inl ⟨t,Or.inr ⟨o,he⟩,by simpa only [Run.releasesAt,he] using hx⟩,
+              Obj.Contains.refl x⟩)
+          exact (Family.releaseAll_invariant_digests r v Q _ _
+            (fun L x hx => recOwn L x (List.mem_append_right _ hx))
+            (Family.runDuties_invariant_digests r v Q start ((RunProto r).deliverDuties t)
+              ha (fun L x hx => recOwn L x (List.mem_append_left _ hx)) hstart)).1
+        | restart w t =>
+          change w = v at hw
+          subst w
+          rw [Run.step, Function.update_self]
+          exact hpre
+      · cases e <;> simp only [Event.node] at hw <;>
+        rw [Run.step, Function.update_of_ne (Ne.symm hw)] <;> exact hpre
 
 end Run
 

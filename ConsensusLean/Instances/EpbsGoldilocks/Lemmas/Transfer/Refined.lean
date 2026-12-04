@@ -9,8 +9,11 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
+import ConsensusLean.Lemmas.Model.Credentials
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Model.Protection
 
 /-! # Refined ancestry transport and pre-retreat walk replay -/
 
@@ -343,6 +346,76 @@ theorem cast_frame_slot_le {V : Type} [Fintype V] [DecidableEq V]
     exact hb' D hD
   · obtain ⟨D, hD, hDB⟩ := hc (eraseBlock B) u hu
     exact (congrArg Goldilocks.Block.slot hDB) ▸ hb' D hD
+
+/-- A signed proposal of the honest proposer's slot in an honest voter's view has the
+same content as the proposal released at the duty, even if it is still pending. -/
+theorem signedProposal_eq_of_view {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {i j : Nat} {y : V} {Q B : Beacon (Fintype.card V)}
+    {o : Wire.Object (Fintype.card V)} (hQ : Proposed ep r i Q) (hslot : B.slot = Q.slot)
+    (hB : SignedProposal ep r o B) (hView : o ∈ r.2.ViewIdx y j)
+    (hj : j ≤ r.2.events.length) (hy : r.2.point.HonestAt y (r.2.cutTime j))
+    (hHonest : r.2.point.HonestAt (r.2.key Q.proposer) (r.2.cutTime j)) : B = Q := by
+  obtain ⟨hit, c, hc, q, hcm, hca, hQb⟩ := hQ
+  obtain ⟨b, hom, hoa, hBb⟩ := hB
+  have hcr := hc
+  rw [Run.releasesAt, hit] at hcr
+  have hcSel := r.2.tick_selected _ _ _ hcr hca
+  have hoSel := r.2.selected_of_observed hv ⟨y, j, hj, hy, hView⟩ (Obj.Contains.refl o) hoa
+    (fun d hd => by cases hom.symm.trans hd)
+  have hcard : (r.2.sel (.proposer Q.slot)).card ≤ 1 := by
+    have hs := hv.selValid (.proposer Q.slot)
+    change (r.2.sel (.proposer Q.slot)).card = min 1 (Fintype.card V) at hs
+    omega
+  have hkey := Finset.card_le_one.mp hcard B.proposer (hslot ▸ hoSel) Q.proposer hcSel
+  rw [hkey, hslot] at hoa
+  have hsign : r.2.signerOf o = some (r.2.key Q.proposer) := by
+    cases o with
+    | mk auth msg args => cases hoa; rfl
+  obtain ⟨k, _, u, hk, ho⟩ := r.2.signed_seen_released hv hj hView hHonest hsign
+  have heq := released_proposer_item_unique hv.nodup ⟨k, hk, ho⟩ ⟨i, Or.inl hit, hc⟩
+    hom hcm hoa hca
+  have hbq := Model.Msg.item.inj (hom.symm.trans ((congrArg Model.Obj.msg heq).trans hcm))
+  rw [hBb, hQb, hbq, hkey]
+
+/-- Admission of the honest proposal gives walk uniqueness, including against receipts
+for proposals not yet admitted to the cast frame. -/
+theorem uniqueProposal_of_castReceipts {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {i j : Nat} {y : V} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
+    {A : State (Fintype.card V)} {Φ : Frame (Fintype.card V)}
+    (hj : j ≤ r.2.events.length) (hy : r.2.point.HonestAt y (r.2.cutTime j))
+    (ht : r.2.cutTime j ≤ slotStart r Q.slot + r.1.ΔAC)
+    (hReceipts : A.proposalReceipts ⊆ (Reads.atCut r y j).node.ac.proposalReceipts)
+    (hMem : Q ∈ Φ.tree) :
+    AC.uniqueProposal (Family.params (Reads.atCut r y j)) A Φ Q.slot Q := by
+  refine ⟨hMem, rfl, fun root hr => ?_⟩
+  obtain ⟨o, ho, B, hB, hs, hroot⟩ := proposalReceipt_source_atCut r y j (hReceipts hr)
+  have hon : r.2.point.HonestAt (r.2.key Q.proposer) (r.2.cutTime j) :=
+    fun hf => hQ.2 (r.2.point.faultyAt_mono ht hf)
+  have heq := signedProposal_eq_of_view hv hQ.1 hs hB ho hj hy hon
+  exact hroot.symm.trans (congrArg Goldilocks.Block.root heq)
+
+/-- Recover the actual walk input together with uniqueness at an honest HEAD cast. -/
+theorem walkInput_uniqueProposal_of_head_cast {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {i j : Nat} {y : V} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
+    (hs : h.slot = Q.slot) (hy : r.2.point.HonestAt y q.time) (hMem : Q ∈ q.frame.tree) :
+    let sp := Family.params (Reads.atCut r y j)
+    ∃ A, WalkInput sp q false A ∧ AC.uniqueProposal sp A q.frame Q.slot Q := by
+  obtain ⟨e, he, ht⟩ := cast_event r hv hq hh
+  have hj : j + 1 ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hcut : r.2.cutTime (j + 1) = q.time := by simpa only [Run.cutTime, he] using ht
+  obtain ⟨A, -, hslot, hd, -, -, hA, -, -, -, -, -, hReceipts⟩ :=
+    walkInput_of_head_cast r hv hq hh
+  have hdeadline : r.2.cutTime (j + 1) ≤ slotStart r Q.slot + r.1.ΔAC := by
+    rw [← hslot, hs] at hd
+    rw [hcut]
+    exact hd
+  exact ⟨A, hA, uniqueProposal_of_castReceipts (j := j + 1) hv hQ hj (hcut.symm ▸ hy)
+    hdeadline hReceipts hMem⟩
 
 end Consensus.EpbsGoldilocks
 
