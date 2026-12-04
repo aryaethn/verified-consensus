@@ -96,9 +96,11 @@ def CountedBefore (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop
     BallotAbove r l.target.root a
 
 /-- **Named input: fast locks of one slot are comparable** (stock
-Goldilocks/Lemmas/AC/Steps/Compatible/Same.lean). -/
-def SameSlotComparable (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop :=
+Goldilocks/Lemmas/AC/Steps/Compatible/Same.lean), for a slot whose relay window ends by `z`
+(`ts s + 3Δ ≤ z`): the writes read supporters admitted before `ts s + 2Δ`. -/
+def SameSlotComparable (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
   ∀ l₁ n₁ l₂ n₂, Q l₁ n₁ → Q l₂ n₂ → l₁.slot = l₂.slot →
+    4 * r.1.ΔAC * l₁.slot + 3 * r.1.ΔAC ≤ z →
     RootsComparable r l₁.target.root l₂.target.root
 
 /-- **Named input: an honest FG attestation above height `H` is sourced by a fast lock** held by
@@ -797,7 +799,7 @@ theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
     (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
-    (hS : SameSlotComparable r Q) (hA : AttSourcedByLock r Q (resetHeight r g))
+    (hS : SameSlotComparable r Q z) (hA : AttSourcedByLock r Q (resetHeight r g))
     (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q)
     (hK : LockCarryStep r (resetHeight r g) Q) :
     ∀ l n, Q l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
@@ -859,7 +861,12 @@ theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
       (emittedAt_time_lt hv hc hb (by omega)).le.trans hbz
     exact rootsComparable_of_common_ballot hcoh
       (ihs l'.slot hlt l' j' hl' rfl jc c hc hcz (by omega)) hcL
-  · exact hS l' j' L i hl' hL (heq.trans hLs.symm)
+  · -- the common slot's relay ends by `ts s + 3Δ < ts b.slot ≤ z`
+    refine hS l' j' L i hl' hL (heq.trans hLs.symm) ?_
+    have h1 := (emittedAt_time hv hb).1
+    have h2 : ((l'.slot : Nat) : Int) + 1 ≤ (b.slot : Int) := by exact_mod_cast (by omega)
+    have h3 := mul_le_mul_of_nonneg_left h2 (show (0 : Int) ≤ 4 * r.1.ΔAC by linarith)
+    linarith
   · -- `l'` is newer: its counted ballot, emitted before `j`, is above `L`
     obtain ⟨c', jc', hjc', hc', hcs', hc'l⟩ := hC l' j' hl'
     exact rootsComparable_of_common_ballot hcoh hc'l
@@ -872,7 +879,7 @@ theorem fastCarried_of_joint (hv : (epbsSystem ep V).Valid r)
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} {σ : Nat}
     (hQ : ∀ l i, HonestFastLock r σ l i → Q l i) (hC : CountedBefore r Q)
     (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
-    (hS : SameSlotComparable r Q) (hA : AttSourcedByLock r Q (resetHeight r g))
+    (hS : SameSlotComparable r Q z) (hA : AttSourcedByLock r Q (resetHeight r g))
     (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q)
     (hK : LockCarryStep r (resetHeight r g) Q) : FastCarried r σ z := by
   rw [fastCarried_iff]
@@ -888,7 +895,7 @@ theorem postResetFastOnCarrier_of_joint (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
-    (hS : SameSlotComparable r (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
+    (hS : SameSlotComparable r (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)) z)
     (hRR : ResolvedRelay r g z)
     (hLS : LockLineSampled r g z (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
     (hK : LockCarryStep r (resetHeight r g) (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
