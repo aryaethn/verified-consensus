@@ -139,7 +139,7 @@ theorem snapAt {c : Nat} (hc : c < 62) {z : Time} (hz : ((c + 1 : Nat) : Time) �
     rw [evtTime_lt hk]
     have := (List.getElem?_eq_some_iff.1 he).2
     rw [this]; rfl
-  exact ⟨cutH c, hk, by rw [ht]; push_cast; omega, by rw [ht]; exact hz⟩
+  exact ⟨cutH c, hk, by rw [ht]; exact_mod_cast Nat.lt_succ_self c, by rw [ht]; exact hz⟩
 
 /-- The drain on HL at GST `0`: the reset cut is `12`, where both nodes have `h_max = 3`, and the
 first signature at height `4` is at `17`. -/

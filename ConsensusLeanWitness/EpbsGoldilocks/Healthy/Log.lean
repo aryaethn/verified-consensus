@@ -145,6 +145,7 @@ theorem outMsgs_of {S S' : Sym} {es : List (AC.Em spH)} {seen : List Obj}
 
 /-- The projected log of `ingest` on a symbolic state, read from its result `ingestN S o`. -/
 noncomputable def ingestNL (own : Bool) (S : Sym) (o : Obj) : List PE :=
+  if fwdB o.msg then [] else
   if o ∈ S.seen then [] else
   if futC S o then [] else
   match o.msg with
@@ -153,7 +154,7 @@ noncomputable def ingestNL (own : Bool) (S : Sym) (o : Obj) : List PE :=
     else []
   | .data (.fg a) => if o.auth = .signed a.val .fg ∧ a.WellFormed then
       [⟨own, .fg (.attestation a), []⟩] else []
-  | .data .forwarded => []
+  | .data _ => []
   | .item _ => match itemData o with
     | some x => [⟨own, .fg (.block (beaconN x.1 x.2.1) true), []⟩,
         ⟨own, .ac (.block (beaconN x.1 x.2.1)) (outMsgs S (ingestN S o)),
@@ -173,34 +174,47 @@ theorem outMsgsL_ac (L L₂ : Loc) (h : L₂.outbox = L.outbox) (st : NodeState 
   rw [h, List.drop_left]
   exact candMsgs_emits _ _
 
+theorem publish_outbox (L : Loc) (origin : Option Obj) (r : NodeState acH × List (Cut acH)) :
+    (Family.publish L origin r).outbox = (Family.transition L r).outbox := rfl
+
+theorem publish_node (L : Loc) (origin : Option Obj) (r : NodeState acH × List (Cut acH)) :
+    (Family.publish L origin r).node = r.1 := rfl
+
+theorem outMsgsL_publish (L L₂ : Loc) (origin : Option Obj) (r : NodeState acH × List (Cut acH)) :
+    outMsgsL L (Family.publish L₂ origin r) = outMsgsL L (Family.transition L₂ r) := rfl
+
 /-- The object recorded as seen by `ingest`. -/
 def seenUpd (L : Loc) (o : Obj) : Loc :=
   {L with seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay}
 
 theorem ingestLog_ac {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {orig : Origin N}
-    (hs : o ∉ L.seen) (hf : ¬ Family.futureSlot L o) (hd : ¬ Family.missingDependency L o)
+    (hw : ¬ Wire.Forwarding o) (hs : o ∉ L.seen) (hf : ¬ Family.futureSlot L o)
+    (hd : ¬ Family.missingDependency L o)
     {m : Message N} (hm : o.msg = .data (.ac m)) (ha : Wire.authentic o m) :
     CallLog.ingestLog L o ds orig =
-      (Family.transition (seenUpd L o) (Goldilocks.Node.onMessage L.key L.node L.time m),
+      (Family.publish (seenUpd L o) (some o) (Goldilocks.Node.onMessage L.key L.node L.time m),
         CallLog.entries (seenUpd L o) orig (Goldilocks.Node.onMessage L.key L.node L.time m)) := by
   classical
   unfold CallLog.ingestLog
-  simp only [hs, hf, hd, ↓reduceIte]
+  simp only [hw, hs, hf, hd, ↓reduceIte]
   split
   · rename_i m' hm'; rw [hm] at hm'; cases hm'; simp only [ha, ↓reduceIte]; rfl
   all_goals first
+    | (rename_i h1 h2 hm'; rw [hm] at hm'; cases hm'
+       first | exact absurd rfl (h1 _) | exact absurd rfl (h2 _))
     | (rename_i a hm'; rw [hm] at hm'; cases hm')
     | (rename_i hm'; rw [hm] at hm'; cases hm')
 
 theorem ingestLog_fg {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {orig : Origin N}
-    (hs : o ∉ L.seen) (hf : ¬ Family.futureSlot L o) (hd : ¬ Family.missingDependency L o)
+    (hw : ¬ Wire.Forwarding o) (hs : o ∉ L.seen) (hf : ¬ Family.futureSlot L o)
+    (hd : ¬ Family.missingDependency L o)
     {a : FG.Att N} (hm : o.msg = .data (.fg a)) :
     (CallLog.ingestLog L o ds orig).2.map proj =
       if o.auth = .signed a.val .fg ∧ a.WellFormed then [⟨ownProp orig, .fg (.attestation a), []⟩]
       else [] := by
   classical
   unfold CallLog.ingestLog
-  simp only [hs, hf, hd, ↓reduceIte]
+  simp only [hw, hs, hf, hd, ↓reduceIte]
   split
   · rename_i m' hm'; rw [hm] at hm'; cases hm'
   · rename_i a' hm'; rw [hm] at hm'; cases hm'
@@ -208,38 +222,48 @@ theorem ingestLog_fg {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {orig 
     · simp only [ha, and_self, ↓reduceIte]; rfl
     · simp only [ha, ↓reduceIte]; rfl
   all_goals first
+    | (rename_i h1 h2 hm'; rw [hm] at hm'; cases hm'
+       first | exact absurd rfl (h1 _) | exact absurd rfl (h2 _))
     | (rename_i hm'; rw [hm] at hm'; cases hm')
     | (rename_i i hm'; rw [hm] at hm'; cases hm')
 
 theorem ingestLog_none {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {orig : Origin N}
-    (h : o ∈ L.seen ∨ Family.futureSlot L o ∨ Family.missingDependency L o) :
+    (h : Wire.Forwarding o ∨ o ∈ L.seen ∨ Family.futureSlot L o ∨
+      Family.missingDependency L o) :
     (CallLog.ingestLog L o ds orig).2 = [] := by
   classical
   unfold CallLog.ingestLog
-  rcases h with h | h | h
+  by_cases hw : Wire.Forwarding o
+  · simp only [hw, ↓reduceIte]
+  simp only [hw, ↓reduceIte]
+  rcases h with h | h | h | h
+  · exact absurd h hw
   · simp only [h, ↓reduceIte]
   · by_cases hs : o ∈ L.seen <;> simp only [hs, h, ↓reduceIte]
   · by_cases hs : o ∈ L.seen <;> by_cases hf : Family.futureSlot L o <;>
       simp only [hs, hf, h, ↓reduceIte]
 
 theorem ingestLog_other {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {orig : Origin N}
-    (hs : o ∉ L.seen) (hf : ¬ Family.futureSlot L o) (hd : ¬ Family.missingDependency L o)
-    (h : (∃ m, o.msg = .data (.ac m) ∧ ¬ Wire.authentic o m) ∨ o.msg = .data .forwarded) :
+    (hw : ¬ Wire.Forwarding o) (hs : o ∉ L.seen) (hf : ¬ Family.futureSlot L o)
+    (hd : ¬ Family.missingDependency L o)
+    (h : (∃ m, o.msg = .data (.ac m) ∧ ¬ Wire.authentic o m) ∨
+      ∃ b, o.msg = .data b ∧ (∀ m, b ≠ .ac m) ∧ ∀ a, b ≠ .fg a) :
     (CallLog.ingestLog L o ds orig).2 = [] := by
   classical
   unfold CallLog.ingestLog
-  simp only [hs, hf, hd, ↓reduceIte]
+  simp only [hw, hs, hf, hd, ↓reduceIte]
   rcases h with ⟨m, hm, ha⟩ | hm
   · split
     · rename_i m' hm'; rw [hm] at hm'; cases hm'; (try simp only [ha, ↓reduceIte])
     all_goals first
       | (rename_i a hm'; rw [hm] at hm'; try cases hm')
       | (rename_i hm'; rw [hm] at hm'; try cases hm')
-  · split
-    all_goals first
-      | rfl
-      | (rename_i a hm'; rw [hm] at hm'; cases hm')
-      | (rename_i hm'; rw [hm] at hm'; cases hm')
+  · obtain ⟨b, hm, hac, hfg⟩ := hm
+    split
+    · rename_i m' hm'; rw [hm] at hm'; cases hm'; exact absurd rfl (hac m')
+    · rename_i a hm'; rw [hm] at hm'; cases hm'; exact absurd rfl (hfg a)
+    · rfl
+    · rename_i i hm'; rw [hm] at hm'; cases hm'
 
 /-- `on_block` of a block the FG accepts, in a slot not after the current one. -/
 theorem onBlock_some {self : Fin N} {st : NodeState acH} {t : Time} {B : Blk} {F : StoreH}
@@ -272,7 +296,8 @@ theorem node_ite {c : Prop} [Decidable c] (U : Loc) (x y) :
 open Classical in
 /-- The projected replay log of the admission of a new item whose block the FG accepts. -/
 theorem ingestLog_item {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {orig : Origin N}
-    (hs : o ∉ L.seen) (hf : ¬ Family.futureSlot L o) (hd : ¬ Family.missingDependency L o)
+    (hw : ¬ Wire.Forwarding o) (hs : o ∉ L.seen) (hf : ¬ Family.futureSlot L o)
+    (hd : ¬ Family.missingDependency L o)
     {i : Wire.Item N} {k : Fin N} {s d : Nat} (hm : o.msg = .item i)
     (ha : o.auth = .signed k (.proposer s))
     (hl : ∀ [BEq (Wire.Item N)] [LawfulBEq (Wire.Item N)], ds.lookup i = some d)
@@ -294,7 +319,7 @@ theorem ingestLog_item {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {ori
   obtain ⟨R, log⟩ := X
   dsimp only
   unfold CallLog.ingestLog at hX
-  simp only [hs, hf, hd, ↓reduceIte] at hX
+  simp only [hw, hs, hf, hd, ↓reduceIte] at hX
   split at hX
   · rename_i m hm'; rw [hm] at hm'; cases hm'
   · rename_i a hm'; rw [hm] at hm'; cases hm'
@@ -318,7 +343,8 @@ theorem ingestLog_item {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {ori
     case ht => rfl
     rw [ite_pair] at hX
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hX
-    rw [outMsgsL_ite, node_ite]
+    rw [outMsgsL_ite, node_ite, outMsgsL_publish]
+    erw [publish_node]
     unfold Goldilocks.Node.acCall
     dsimp only
     simp only [CallLog.entries, List.map_cons, List.map_nil, proj, List.cons.injEq,
@@ -340,11 +366,16 @@ theorem ingestLog_kit {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) 
     (hd : DigestsOk ds o) (orig : Origin N) :
     (CallLog.ingestLog (S.loc rc) o ds orig).2.map proj = ingestNL (ownProp orig) S o := by
   unfold ingestNL
+  by_cases hw : fwdB o.msg = true
+  · rw [ite_eq_left hw, ingestLog_none (Or.inl ((forwarding_iff o).2 hw))]; rfl
+  rw [ite_eq_right hw]
+  have hw' : ¬ Wire.Forwarding o := fun h => hw ((forwarding_iff o).1 h)
   by_cases hs : o ∈ S.seen
-  · rw [ite_eq_left hs, ingestLog_none (Or.inl hs)]; rfl
+  · rw [ite_eq_left hs, ingestLog_none (Or.inr (Or.inl hs))]; rfl
   rw [ite_eq_right hs]
   by_cases hf : futC S o
-  · rw [ite_eq_left hf, ingestLog_none (Or.inr (Or.inl ((futureSlot_iff S rc o).2 hf)))]; rfl
+  · rw [ite_eq_left hf,
+      ingestLog_none (Or.inr (Or.inr (Or.inl ((futureSlot_iff S rc o).2 hf))))]; rfl
   rw [ite_eq_right hf]
   have hf' : ¬ Family.futureSlot (S.loc rc) o := fun h => hf ((futureSlot_iff S rc o).1 h)
   have hs' : o ∉ (S.loc rc).seen := hs
@@ -356,23 +387,26 @@ theorem ingestLog_kit {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) 
     by_cases ha : Wire.authentic o m
     · rw [ite_eq_left ha]
       rw [← CallLog.ingestLog_state _ _ _ orig] at hstate
-      rw [ingestLog_ac hs' hf' hmd hm ha] at hstate ⊢
+      rw [ingestLog_ac hw' hs' hf' hmd hm ha] at hstate ⊢
       unfold Goldilocks.Node.onMessage Goldilocks.Node.acCall at hstate ⊢
       dsimp only at hstate ⊢
       simp only [CallLog.entries, List.map_cons, List.map_nil, proj]
       have hac : (ingestN S o).ac = ((ingestN S o).loc rc).node.ac := rfl
       have hout : outMsgs S (ingestN S o) = outMsgsL (S.loc rc) ((ingestN S o).loc rc) := rfl
-      rw [hac, hout, ← hstate, outMsgsL_ac (S.loc rc) (seenUpd (S.loc rc) o) rfl]
+      rw [hac, hout, ← hstate, outMsgsL_publish,
+        outMsgsL_ac (S.loc rc) (seenUpd (S.loc rc) o) rfl]
       rfl
-    · rw [ite_eq_right ha, ingestLog_other hs' hf' hmd (Or.inl ⟨m, hm, ha⟩)]; rfl
+    · rw [ite_eq_right ha, ingestLog_other hw' hs' hf' hmd (Or.inl ⟨m, hm, ha⟩)]; rfl
   · rename_i a hm
-    exact ingestLog_fg hs' hf' (by rintro ⟨i, hi', -⟩; rw [hm] at hi'; cases hi') hm
-  · rename_i hm
-    rw [ingestLog_other hs' hf' (by rintro ⟨i, hi', -⟩; rw [hm] at hi'; cases hi') (Or.inr hm)]
+    exact ingestLog_fg hw' hs' hf' (by rintro ⟨i, hi', -⟩; rw [hm] at hi'; cases hi') hm
+  · rename_i b hac hfg hm
+    rw [ingestLog_other hw' hs' hf' (by rintro ⟨i, hi', -⟩; rw [hm] at hi'; cases hi')
+      (Or.inr ⟨b, hm, hac, hfg⟩)]
     rfl
   · rename_i i hm
     have hok : ItemOk S o := by
-      rcases hi with h | ⟨-, h | h⟩
+      rcases hi with h | h | ⟨-, h | h⟩
+      · exact absurd h hw
       · exact absurd h hs
       · rw [hm] at h; cases h
       · exact h
@@ -387,7 +421,7 @@ theorem ingestLog_kit {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) 
         obtain ⟨rfl, rfl, rfl⟩ := hx
         exact ⟨rfl, rfl⟩
     obtain ⟨ha, rfl⟩ := ha
-    rw [ingestLog_item hs' hf' (hA.notMissing hS rc hm) hm ha (hd i' hm) (hA.cond hS) hA.slot
+    rw [ingestLog_item hw' hs' hf' (hA.notMissing hS rc hm) hm ha (hd i' hm) (hA.cond hS) hA.slot
       (hA.onBlock hS hσ), CallLog.ingestLog_state, hstate]
     rfl
 
