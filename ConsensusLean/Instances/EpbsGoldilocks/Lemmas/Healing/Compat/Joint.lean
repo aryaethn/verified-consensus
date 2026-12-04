@@ -125,12 +125,14 @@ def RelayedHeads (r : (epbsSystem ep V).Run) (s : Nat) (y : V) (k : Nat) : Prop 
       ∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₂, u) ∈ (Reads.atCut r y k).node.ac.heads
 
 /-- At cut `k`, node `y` has resolved, before the slot-`(s+1)` freeze `ts s + 3Δ`, the target of
-every honest slot-`s` ballot: a received block of the target's root, and for a FULL target a
+every honest slot-`s` ballot above its finalized block (as `NetService.block` relays, stock
+S5Carry.lean:41-52): a received block of the target's root, and for a FULL target a
 received envelope binding such a block (the stamps `AC.State.targetStamp` reads,
 Spec/AC.lean:95-98). The resolution half of the unlock and walk counts, which read the
 resolved support of the voter's merged view (Spec/AC.lean:162-171). -/
 def RelayedResolved (r : (epbsSystem ep V).Run) (s : Nat) (y : V) (k : Nat) : Prop :=
-  ∀ c j, EmittedAt r c j → c.slot = s →
+  ∀ c j, EmittedAt r c j → c.slot = s → ∀ Bc ∈ HonestBlocks r, Bc.root = c.target.root →
+    Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y k).node.fg.F Bc →
     (∃ B u, (B, u) ∈ (Reads.atCut r y k).node.ac.blocks ∧ B.root = c.target.root ∧
       u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) ∧
     (c.target.status = .full → ∃ B e u, (B, u) ∈ (Reads.atCut r y k).node.ac.blocks ∧
