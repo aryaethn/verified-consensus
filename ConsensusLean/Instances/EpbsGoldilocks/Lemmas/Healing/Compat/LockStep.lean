@@ -155,12 +155,20 @@ theorem lockStep_optimistic (A : State sp.n) : LockStep Φ t A (AC.optimistic sp
       · rename_i hg
         exact hg.2.2
       · cases hx
-    refine Or.inr ⟨⟨Confirmation.actual Φ (A.headView Φ (sp.slot t) ⊤) l.target, ?_,
+    refine Or.inr ⟨⟨Confirmation.actual Φ ⟨(A.headView Φ (sp.slot t) ⊤).support,
+      (A.headView Φ (sp.slot t) ⊤).support⟩ l.target, ?_,
       fun k hk => ?_⟩, Or.inl ⟨hs, hgate⟩⟩
-    · have := Confirmation.actual_quorum_of_optimisticSelect hx .refl
+    · have h := Confirmation.actual_quorum_of_optimisticSelect hx .refl
+      change 3 * sp.committeeSize ≤ 4 * (Confirmation.actual Φ
+        ⟨(A.headView Φ (sp.slot t) ⊤).support, (A.headView Φ (sp.slot t) ⊤).support⟩
+        l.target).card at h
       omega
     · obtain ⟨b, hb, rfl, hext, -⟩ := mem_actual hk
-      obtain ⟨u, hu, hbs⟩ := AC.mem_headView_held hb
+      have hb' : b ∈ (A.headView Φ (sp.slot t) ⊤).held := by
+        classical
+        unfold State.headView Pool.read at hb ⊢
+        exact (Finset.mem_filter.mp hb).1
+      obtain ⟨u, hu, hbs⟩ := AC.mem_headView_held hb'
       exact ⟨b, u, rfl, hbs.trans hs.symm, hh ▸ hu, hext⟩
 
 /-- A state with the pool and locks of `U`, a received message, then the optimistic step. -/

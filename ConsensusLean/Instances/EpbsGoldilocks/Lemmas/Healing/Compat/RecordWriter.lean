@@ -761,7 +761,6 @@ private theorem lastWrite_ingest (L : Local ep p) (o : Wire.Object p.n)
         let B := i.beacon ep.genesisRoot dg k
         let L' : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with
             declarations := Function.update L.node.ac.declarations B.root
               ⟨held, i.header.heads.support ∩ held⟩}}}
