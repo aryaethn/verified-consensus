@@ -238,7 +238,8 @@ def ProposalReads (r : (epbsSystem ep V).Run) : Prop := ∀ i b, Proposed ep r i
   let beacon : Node := ⟨b.root,.pending⟩
   ReadyRead ep r (r.2.key b.proposer) t →
   ((HealthyBatch ep r b.slot 3 beacon ∨
-    (epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r) →
+    ((epbsSystem ep V).Sleepy (epbsProgress ep V).toExternal (epbsContract ep) r ∧
+      r.2.point.HonestAt (r.2.key b.proposer) (t+Δ))) →
     ∀ v, ReadyRead ep r v (t + 6*Δ) →
     (∃ status, OnChain ep r .confirmed v (t + 6*Δ) b status)) ∧
   (HealthyBatch ep r b.slot 4 beacon → RecoveredBatchStart ep r b.slot →
