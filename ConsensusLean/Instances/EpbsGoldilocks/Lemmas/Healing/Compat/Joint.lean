@@ -432,7 +432,8 @@ theorem emitted_target_held (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
     (hh : q.emittedHead = some h) :
     ∃ T ∈ (Reads.atCut r v (j + 1)).node.fg.tree, T.root = h.target.root := by
   have hF := cast_frame_F_mem r hv hq hh
-  obtain ⟨A, -, -, -, -, -, -, -, -, -, -, self, e, he, hm⟩ := walkInput_of_head_cast r hv hq hh
+  obtain ⟨A, -, -, -, -, -, -, -, -, -, -, ⟨self, e, he, hm⟩, -⟩ :=
+    walkInput_of_head_cast r hv hq hh
   obtain ⟨B, hB, hBr⟩ := tryHead_target_root A q.frame q.time self hF e he h hm
   obtain ⟨u, hu⟩ := cast_frame_blocks r hv hq hh B hB
   have hc := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v (j + 1))).2.1
