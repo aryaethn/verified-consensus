@@ -270,7 +270,6 @@ theorem Headers.ingest {L : Local ep p} (h : Headers L) (o : Object p.n)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : Headers W := Headers.onBlock (L := U) h B hslot
@@ -312,7 +311,6 @@ private theorem ingest_retains {L : Local ep p} (h : Headers L) (o : Object p.n)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         change Retains L (if W.node.fg.blocks B.root = some B then _ else W)
@@ -733,7 +731,6 @@ private theorem ingest_checks (L : Local ep p) (o : Object p.n)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         suffices ∀ X : Local ep p, X = (if W.node.fg.blocks B.root = some B then _ else W) →
@@ -1658,7 +1655,6 @@ private theorem LocalHeadBound.ingest {L : Local ep p} (o : Object p.n) (ds : Li
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : LocalHeadBound W := HeadBound.onBlock (L := U) B h
@@ -1923,7 +1919,6 @@ theorem SeenFrom.ingest {hash : Item p.n → Nat} {ok : Object p.n → Prop} {L 
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hs : SeenFrom hash ok W := by

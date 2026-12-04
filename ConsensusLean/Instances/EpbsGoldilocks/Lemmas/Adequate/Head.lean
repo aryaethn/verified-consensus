@@ -642,7 +642,6 @@ private theorem headState_ingest (L : Local ep p) (o : Object p.n) (ds : List (I
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay,
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         have hU : HeadState ok U := by
           refine ⟨⟨h.1.1, ?_, h.1.2.2⟩, h.2⟩
