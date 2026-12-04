@@ -76,7 +76,6 @@ theorem OutboxAC.ingest {L : Local ep p} (h : OutboxAC L) (o : Object p.n)
           (⟨held, i.header.heads.support ∩ held⟩ : Declaration p.n Node)
         let U : Local ep p := { L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}} }
         let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : OutboxAC W := publish_outboxAC (L := U) _ _ h

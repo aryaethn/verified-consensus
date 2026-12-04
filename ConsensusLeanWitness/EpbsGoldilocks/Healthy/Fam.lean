@@ -211,13 +211,16 @@ theorem publish_ac (L : Loc) (origin : Option Obj) (n : NodeState acH) (l : ACLa
   rw [hw]
   rfl
 
-/-- Record a new object in `seen` and, when signed, in `relay`. -/
-def seeS (S : Sym) (o : Obj) : Sym :=
-  {S with seen := o :: S.seen, relay := if o.auth = .none then S.relay else o :: S.relay}
+/-- Record a new object in `seen`. -/
+def seeS (S : Sym) (o : Obj) : Sym := {S with seen := o :: S.seen}
 
-/-- Admission of an authentic AC message `m` carried by a new object `o`. -/
+/-- Queue an accepted object for the unsigned relay. -/
+def relayS (S : Sym) (o : Obj) : Sym := {S with relay := o :: S.relay}
+
+/-- Admission of an authentic AC message `m` carried by a new object `o`; a network original is
+relayed. -/
 noncomputable def acMsgS (S : Sym) (o : Obj) (m : Message N) : Sym :=
-  let S := seeS S o
+  let S := {seeS S o with relay := if isObs m then S.relay else o :: S.relay}
   let r := tryHeadC spH
     (optimisticC spH (receiveC spH (eraseState S.ac) S.time m) S.c S.F S.hr S.time)
     S.c S.F S.hr S.time S.key
@@ -277,6 +280,11 @@ theorem not_future_of {S : Sym} {rc : List (Family.ReleaseCheck N)} {o : Obj}
     (hi : ∀ i, o.msg ≠ .item i) : ¬ Family.futureSlot (S.loc rc) o :=
   Family.not_futureSlot_of_msg _ hh hp hi
 
+open Classical in
+theorem relayIf_eq (m : Message N) (a b : List Obj) :
+    (if ∀ x, m ≠ .observation x then a else b) = if isObs m then b else a := by
+  cases m <;> simp [isObs]
+
 theorem ingest_ac {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {o : Obj}
     {m : Message spH.n} (hn : o ∉ S.seen) (hf : ¬ futC S o) (hm : o.msg = .data (.ac m))
     (ha : Wire.authentic o m) (ds : List (Wire.Item N × Nat)) :
@@ -296,7 +304,9 @@ theorem ingest_ac {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {o :
     unfold Goldilocks.Node.onMessage Goldilocks.Node.acCall
     dsimp only
     erw [step_message (S.loc rc) hS.rooted (hS.eloc rc)]
-    erw [publish_ac, transition_ac (seeS S o) rc _ _ _ _]
+    erw [relayIf_eq]
+    erw [publish_ac,
+      transition_ac {seeS S o with relay := if isObs m then S.relay else o :: S.relay} rc _ _ _ _]
     rfl
   all_goals first
     | (rename_i a ha'; rw [hm] at ha'; cases ha'; done)
@@ -345,7 +355,7 @@ theorem toFrame_onAttestation (st : StoreH) (a : FG.Att N) :
 
 /-- Admission of a well-formed FG attestation carried by a new object. -/
 noncomputable def fgAttS (S : Sym) (o : Obj) (a : FG.Att N) : Sym :=
-  {seeS S o with fg := S.fg.onAttestation a}
+  {relayS (seeS S o) o with fg := S.fg.onAttestation a}
 
 theorem Sym.Ok.fgAtt {S : Sym} (h : S.Ok) (o : Obj) (a : FG.Att N) : (fgAttS S o a).Ok := by
   change FrameOk (S.fg.onAttestation a) S.c S.F S.hr S.cc S.fi

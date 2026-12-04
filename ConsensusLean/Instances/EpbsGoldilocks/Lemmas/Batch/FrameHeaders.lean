@@ -223,7 +223,6 @@ theorem Covered.ingest {L : Local ep p} (h : Covered L) (o : Object p.n)
           (⟨held, i.header.heads.support ∩ held⟩ : Declaration p.n Node)
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : Covered W := Covered.onBlock (L := U) h B rfl
@@ -280,7 +279,6 @@ theorem Covered.ingest_admits {L : Local ep p} (h : Covered L) {o : Object p.n}
         (⟨held, i'.header.heads.support ∩ held⟩ : Declaration p.n Node)
       let U : Local ep p := {L with
         seen := o :: L.seen
-        relay := if o.auth = .none then L.relay else o :: L.relay
         node := {L.node with ac := {L.node.ac with declarations := decl}}}
       have hU : Covered U := h.keep rfl (Or.inl rfl)
       have hw := Covered.onBlock_admits (L := U) hU B rfl hslot hf

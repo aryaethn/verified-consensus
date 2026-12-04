@@ -252,7 +252,6 @@ private theorem ingest_blocks (L : Family.Local ep p) (o : Wire.Object p.n)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Family.Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := Family.publish U (some o) (Node.onBlock U.key U.node U.time B)
         have hw : W.node.fg.blocks = L.node.fg.blocks ∨ (L.node.fg.blocks B.root = none ∧
