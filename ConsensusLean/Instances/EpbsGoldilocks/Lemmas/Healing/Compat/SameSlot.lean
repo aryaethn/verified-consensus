@@ -212,7 +212,7 @@ theorem regularRead_iff {v : V} {i : Nat} {q : Tally (Fintype.card V)} {s : Nat}
       Confirmation.getConfirmation q.frame s q.heads = some x := Iff.rfl
 
 /-- A refined path of an honest tally's frame is a run path. -/
-private theorem runExtends_of_tally (hv : (epbsSystem ep V).Valid r) {v : V} {i : Nat}
+theorem runExtends_of_tally (hv : (epbsSystem ep V).Valid r) {v : V} {i : Nat}
     (hi : i < r.2.events.length) (hvi : r.2.point.HonestAt v (r.2.cutTime (i + 1)))
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v i) {x y : Node}
     (h : Extends q.frame x y) : RunExtends r x y := by
