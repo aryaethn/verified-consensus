@@ -144,6 +144,8 @@ theorem ingest_head_same {L : Local ep p} {o : Object p.n} {v : HeadVote p.n}
   split
   · exact .refl L
   split
+  · exact .refl L
+  split
   · rename_i hm
     obtain ⟨i, hi, -⟩ := hm
     rw [ho] at hi

@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
 import ConsensusLean.Lemmas.Model.DutyFold
 import ConsensusLean.Lemmas.Model.Laws
@@ -329,7 +330,7 @@ private theorem ingest_block_branch (L : Family.Local ep p) (o : Wire.Object p.n
     (i : Wire.Item p.n) (k : Fin p.n) (slot digest : Nat) (P : Family.Local ep p → Prop)
     (h : ∀ U B, U.node.ac.observations = L.node.ac.observations → U.time = L.time →
       U.node.ac.tallies = L.node.ac.tallies → U.outbox = L.outbox →
-      ∀ cs rs, P { Family.transition U (Goldilocks.Node.onBlock U.key U.node U.time B) with
+      ∀ cs rs, P { Family.publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B) with
         certificates := cs, reservations := rs }) :
     let B := i.beacon ep.genesisRoot digest k
     open Classical in
@@ -340,7 +341,7 @@ private theorem ingest_block_branch (L : Family.Local ep p) (o : Wire.Object p.n
       seen := o :: L.seen
       relay := if o.auth = .none then L.relay else o :: L.relay,
       node := {L.node with ac := {L.node.ac with declarations := decl}}}
-    let W := Family.transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+    let W := Family.publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
     ∀ cs rs, P (if W.node.fg.blocks B.root = some B then
       {W with certificates := cs, reservations := rs} else W) := by
   classical
@@ -357,6 +358,8 @@ private theorem samples_ingest (L : Family.Local ep p) (o : Wire.Object p.n)
   classical
   unfold Family.ingest
   dsimp only
+  split
+  · exact .of_eq rfl rfl
   split
   · exact .of_eq rfl rfl
   split
@@ -423,7 +426,11 @@ private theorem samples_recordOwn (L : Family.Local ep p) (o : Wire.Object p.n)
   split
   · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
     split
-    · exact (hp.trans ⟨samples_onMessage _ _, rfl⟩).trans (samples_retry _ _)
+    · rename_i e _ _
+      let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
+      have hm : SamplesAtTime W (Family.publish W none
+          (Goldilocks.Node.onMessage W.key W.node W.time m)) := ⟨samples_onMessage W m, rfl⟩
+      exact (hp.trans hm).trans (samples_retry _ _)
     · exact hp
   · exact hp
 
@@ -504,7 +511,8 @@ theorem observations_act (L : Family.Local ep p) (d : Duty) :
 private theorem act_tick_start (L : Family.Local ep p) (t : Time)
     (s : Nat) (ht : t = 4 * p.ΔAC * s) :
     Family.act L (.tick t) = ({L with
-      node := {L.node with ac := eraseState L.node.ac}, outbox := []}, L.outbox) := by
+      node := {L.node with ac := eraseState L.node.ac}, outbox := [], forwards := []},
+      L.outbox ++ L.forwards.map Family.forwardCandidate) := by
   have hslot := slot_at_start ep p (Nat.zero_lt_of_lt L.key.isLt) s
   rw [← ht] at hslot
   have ha : AC.tick (Family.params L) (eraseState L.node.ac)
@@ -530,13 +538,15 @@ private theorem act_tick_start (L : Family.Local ep p) (t : Time)
       (eraseState L.node.ac) (eraseFrame (Goldilocks.Node.frame L.node)) t L.key).2⟩ = _
     rw [ha]
     rfl
-  simp only [Family.act, Family.transition, hr.2, List.flatMap_cons, List.flatMap_nil,
-    List.map_nil, List.append_nil]
+  simp only [Family.act, Family.publish, Family.transition, hr.2, List.flatMap_cons,
+    List.flatMap_nil, List.map_nil, List.append_nil, List.filterMap_cons, List.filterMap_nil,
+    List.dedup_nil, List.filter_nil, Option.elim]
   have hn : (Goldilocks.Node.acCall L.key L.node t .tick).1 =
       {L.node with ac := eraseState L.node.ac} := by
     change {L.node with ac := (Goldilocks.Node.acCall L.key L.node t .tick).1.ac} = _
     rw [hr.1]
   rw [hn]
+  erw [List.filterMap_nil, List.append_nil]
 
 private theorem tallies_optimistic (sp : Goldilocks.AC.ACParams) (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) : ∃ qs,
@@ -631,6 +641,8 @@ private theorem NoProposerAppend.ingest (L : Family.Local ep p) (o : Wire.Object
   classical
   unfold Family.ingest
   dsimp only
+  split
+  · exact .refl _
   split
   · exact .refl _
   split
@@ -749,6 +761,8 @@ private theorem noItems_ingest {L : Family.Local ep p} (h : NoItems L) (o : Wire
   split
   · exact h
   split
+  · exact h
+  split
   next m hm => split
                · apply noItems_transition
                  exact h
@@ -813,7 +827,7 @@ private theorem noItems_recordOwn {L : Family.Local ep p} (h : NoItems L) (o : W
   split
   · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
     split
-    · exact noItems_retry (noItems_transition hp _) _
+    · exact noItems_retry (L := Family.publish W none _) (noItems_transition hp _) _
     · exact hp
   · exact hp
 
@@ -825,14 +839,26 @@ private theorem noItems_act {L : Family.Local ep p} (h : NoItems L) (d : Duty) :
     simp only [Family.act]
     split <;> exact ⟨h, fun hn => (hn s rfl).elim⟩
   | tick t =>
-    refine ⟨fun _ _ => List.not_mem_nil, fun _ => ?_⟩
-    exact noItems_transition h _
+    refine ⟨fun _ _ => List.not_mem_nil, fun _ i cs hi => ?_⟩
+    rcases List.mem_append.mp hi with hi | hi
+    · exact noItems_transition h _ i cs hi
+    · exact Family.not_mem_forwards_item hi
   | receive t =>
-    refine ⟨fun _ _ => List.not_mem_nil, fun _ => ?_⟩
-    exact noItems_foldl (L := {L with time := t, inbox := []}) (fun i cs => h i cs)
-      L.inbox _ (fun _ x hU => noItems_process hU x.1 x.2)
-  | release => exact ⟨fun _ _ => List.not_mem_nil, fun _ => noItems_release h⟩
-  | retry => exact ⟨fun _ _ => List.not_mem_nil, fun _ => noItems_retry h _⟩
+    refine ⟨fun _ _ => List.not_mem_nil, fun _ i cs hi => ?_⟩
+    rcases List.mem_append.mp hi with hi | hi
+    · exact noItems_foldl (L := {L with time := t, inbox := []}) (fun i cs => h i cs)
+        L.inbox _ (fun _ x hU => noItems_process hU x.1 x.2) i cs hi
+    · exact Family.not_mem_forwards_item hi
+  | release =>
+    refine ⟨fun _ _ => List.not_mem_nil, fun _ i cs hi => ?_⟩
+    rcases List.mem_append.mp hi with hi | hi
+    · exact noItems_release h i cs hi
+    · exact Family.not_mem_forwards_item hi
+  | retry =>
+    refine ⟨fun _ _ => List.not_mem_nil, fun _ i cs hi => ?_⟩
+    rcases List.mem_append.mp hi with hi | hi
+    · exact noItems_retry h _ i cs hi
+    · exact Family.not_mem_forwards_item hi
   | offer s => simp only [Family.act]; split <;> exact ⟨h, fun _ _ _ => by simp⟩
   | attest =>
     simp only [Family.act]

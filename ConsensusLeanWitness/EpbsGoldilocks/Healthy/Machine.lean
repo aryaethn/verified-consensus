@@ -19,12 +19,13 @@ open Goldilocks Model
 
 /-- Ingest of an object; a new item is admitted on top of the held chain when `AdmitC` holds. -/
 noncomputable def ingestN (S : Sym) (o : Obj) : Sym :=
+  if fwdB o.msg then S else
   if o ∈ S.seen then S else
   if futC S o then S else
   match o.msg with
   | .data (.ac m) => if Wire.authentic o m then acMsgS S o m else seeS S o
   | .data (.fg a) => if o.auth = .signed a.val .fg ∧ a.WellFormed then fgAttS S o a else seeS S o
-  | .data .forwarded => seeS S o
+  | .data _ => seeS S o
   | .item i => match o.auth with
     | .signed k (.proposer s) => match transN S i k with
       | some σ => if AdmitC S o i k s σ then admitN S o i k s σ else S
@@ -63,7 +64,7 @@ noncomputable instance (S : Sym) (o : Obj) : Decidable (ItemOk S o) :=
 
 /-- The object is seen, is not a block, or is a block that is admitted. -/
 def IngestOk (S : Sym) (o : Obj) : Prop :=
-  o ∈ S.seen ∨ (¬ futC S o ∧ (isItem o.msg = false ∨ ItemOk S o))
+  fwdB o.msg ∨ o ∈ S.seen ∨ (¬ futC S o ∧ (isItem o.msg = false ∨ ItemOk S o))
 
 noncomputable instance decIngestOk (S : Sym) (o : Obj) : Decidable (IngestOk S o) := by
   unfold IngestOk; infer_instance
@@ -73,6 +74,8 @@ noncomputable instance (S : Sym) (o : PH.Object) : Decidable (IngestOk S o) :=
 
 theorem Sym.Ok.ingestN {S : Sym} (h : S.Ok) (o : Obj) : (ingestN S o).Ok := by
   unfold Healthy.ingestN
+  split
+  · exact h
   split
   · exact h
   split
@@ -93,7 +96,8 @@ theorem Sym.Ok.ingestN {S : Sym} (h : S.Ok) (o : Obj) : (ingestN S o).Ok := by
       · exact h
     · exact h
 
-theorem ingest_bad (S : Sym) (rc : List (Family.ReleaseCheck N)) {o : Obj} (hn : o ∉ S.seen)
+theorem ingest_bad (S : Sym) (rc : List (Family.ReleaseCheck N)) {o : Obj}
+    (hw : fwdB o.msg = false) (hn : o ∉ S.seen)
     (hfu : ¬ futC S o) (hi : ∀ i, o.msg ≠ .item i)
     (hb : ∀ m, o.msg = .data (.ac m) → ¬ Wire.authentic o m)
     (hf : ∀ a, o.msg = .data (.fg a) → ¬ (o.auth = .signed a.val .fg ∧ a.WellFormed))
@@ -103,7 +107,8 @@ theorem ingest_bad (S : Sym) (rc : List (Family.ReleaseCheck N)) {o : Obj} (hn :
   have hmd : ¬ Family.missingDependency (S.loc rc) o := by
     rintro ⟨i, hi', -⟩; exact hi i hi'
   have hf' : ¬ Family.futureSlot (S.loc rc) o := fun h => hfu ((futureSlot_iff S rc o).1 h)
-  rw [ite_eq_right (show o ∉ (S.loc rc).seen from hn), ite_eq_right hf', ite_eq_right hmd]
+  rw [ite_eq_right (mt (forwarding_iff o).1 (by simp [hw])),
+    ite_eq_right (show o ∉ (S.loc rc).seen from hn), ite_eq_right hf', ite_eq_right hmd]
   dsimp only
   split
   · rename_i m hm; exact ite_eq_right (hb m hm)
@@ -165,13 +170,18 @@ theorem ingest_eq {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {o :
     (hi : IngestOk S o) (ds : List (Wire.Item N × Nat)) (hd : DigestsOk ds o) :
     Family.ingest (S.loc rc) o ds = (ingestN S o).loc rc := by
   unfold Healthy.ingestN
+  by_cases hw : fwdB o.msg = true
+  · rw [ite_eq_left hw]; exact ingest_fwd S rc ((forwarding_iff o).2 hw) ds
+  rw [ite_eq_right hw]
+  replace hw : fwdB o.msg = false := by simpa using hw
   by_cases hn : o ∈ S.seen
   · rw [ite_eq_left hn]; exact ingest_seen S rc hn ds
   rw [ite_eq_right hn]
   by_cases hf : futC S o
   · rw [ite_eq_left hf]
     unfold Family.ingest
-    rw [ite_eq_right (show o ∉ (S.loc rc).seen from hn),
+    rw [ite_eq_right (mt (forwarding_iff o).1 (by simp [hw])),
+      ite_eq_right (show o ∉ (S.loc rc).seen from hn),
       ite_eq_left ((futureSlot_iff S rc o).2 hf)]
   rw [ite_eq_right hf]
   split
@@ -179,18 +189,20 @@ theorem ingest_eq {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {o :
     have hi' : ∀ i, o.msg ≠ .item i := fun i h => by rw [hm] at h; cases h
     split
     · exact ingest_ac hS rc hn hf hm ‹_› ds
-    · exact ingest_bad S rc hn hf hi' (fun m' hm' => by rw [hm] at hm'; cases hm'; assumption)
+    · exact ingest_bad S rc hw hn hf hi' (fun m' hm' => by rw [hm] at hm'; cases hm'; assumption)
         (fun a hm' => by rw [hm] at hm'; cases hm') ds
   · rename_i a hm
     have hi' : ∀ i, o.msg ≠ .item i := fun i h => by rw [hm] at h; cases h
     split
     · rename_i h; exact ingest_fg S rc hn hm h.1 h.2 ds
-    · exact ingest_bad S rc hn hf hi' (fun m hm' => by rw [hm] at hm'; cases hm')
+    · exact ingest_bad S rc hw hn hf hi' (fun m hm' => by rw [hm] at hm'; cases hm')
         (fun a' hm' => by rw [hm] at hm'; cases hm'; assumption) ds
-  · rename_i hm; exact ingest_fwd S rc hn hm ds
+  · rename_i b hac hfg hm
+    exact ingest_relay S rc hw hn hm hac hfg ds
   · rename_i i hm
     have hok : ItemOk S o := by
-      rcases hi with h | ⟨-, h | h⟩
+      rcases hi with h | h | ⟨-, h | h⟩
+      · rw [hw] at h; cases h
       · exact absurd h hn
       · rw [hm] at h; cases h
       · exact h
@@ -266,7 +278,11 @@ theorem Sym.Ok.foldN : ∀ (xs : List Obj) {S : Sym} (rc : List (Family.ReleaseC
 noncomputable def obsS (S : Sym) (p : SampleObs) : Sym :=
   let r := tryHeadC spH (optimisticC spH (receiveC spH (eraseState S.ac) S.time (.observation p))
     S.c S.F S.hr S.time) S.c S.F S.hr S.time S.key
-  {S with ac := r.1, outbox := S.outbox ++ emitC S.seen r.2}
+  { S with
+    ac := r.1
+    outbox := S.outbox ++ emitC S.seen r.2
+    forwards := S.forwards ++
+      fwdC S.seen S.key S.time S.ac r.1 [.observation p] (r.2.map (·.msg)) none }
 
 theorem Sym.Ok.obs {S : Sym} (h : S.Ok) (p : SampleObs) : (obsS S p).Ok := h
 
@@ -275,6 +291,8 @@ instance binds_dec (e : Envelope N) (B : Beacon spH.n) : Decidable (e.Binds B id
 
 theorem ingestN_key (S : Sym) (o : Obj) : (ingestN S o).key = S.key := by
   unfold Healthy.ingestN
+  split
+  · rfl
   split
   · rfl
   split
@@ -350,7 +368,7 @@ theorem recordOwn_eq {S₀ : Sym} (hS₀ : S₀.Ok) (rc : List (Family.ReleaseCh
       dsimp only
       erw [step_message ((releaseS (ingestN S o)).loc (releaseChecksS (ingestN S o) ++ rc))
         hU.rooted (hU.eloc _)]
-      erw [transition_ac]
+      erw [publish_ac, transition_ac]
       simp only [loc_pending, List.length_nil, hf, Family.retry.eq_1]
       rfl
     · rw [ite_eq_right hc, ite_eq_right (mt hcond.1 hc)]
