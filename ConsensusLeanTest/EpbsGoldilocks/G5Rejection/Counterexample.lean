@@ -1,8 +1,10 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 public import ConsensusLeanTest.EpbsGoldilocks.G5Rejection.Run
 public import ConsensusLean.Lemmas.Model.Objects
+import ConsensusLean.Lemmas.Model.Candidates
 
 @[expose] public section
 
@@ -93,6 +95,12 @@ theorem Inv.of_eq {k : Nat} {e sm : Bool} {L L' : Loc} (h : Inv k e sm L) (hn : 
   inbox := hi ▸ h.inbox
   outbox := ho ▸ h.outbox
   relay := hr ▸ h.relay
+
+/-- The invariant does not read the forwarding state. -/
+theorem Inv.publish {k : Nat} {e sm : Bool} {L : Loc} {origin : Option Obj}
+    {r : NodeState (epbsAC (Family.params L)) × List (Cut (epbsAC (Family.params L)))}
+    (h : Inv k e sm (Family.transition L r)) : Inv k e sm (Family.publish L origin r) :=
+  h.of_eq rfl rfl rfl rfl rfl rfl
 
 /-- A transition to a node state with the indicated fields and no AC emission. -/
 theorem Inv.transition {k k' : Nat} {e e' sm sm' : Bool} {L : Loc} (h : Inv k e sm L)
@@ -189,6 +197,8 @@ theorem Inv.ingest_att {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {a :
   split
   · exact h
   split
+  · exact h
+  split
   · rename_i hm; obtain ⟨i, hi, -⟩ := hm; cases hi
   have hp := h.pre ho
   dsimp only [attObj, Obj.msg, Obj.auth]
@@ -201,6 +211,8 @@ theorem Inv.ingest_env {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
     (ds : List (Wire.Item N × Nat)) : Inv k true sm (Family.ingest L oP ds) := by
   classical
   unfold Family.ingest
+  split
+  · rename_i hw; obtain ⟨_, hw | ⟨_, hw⟩⟩ := hw <;> cases hw
   split
   · rename_i hs; rcases he with rfl | he
     · exact h
@@ -216,7 +228,7 @@ theorem Inv.ingest_env {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
   have ha : Wire.authentic oP (.envelope envP) := rfl
   simp only [show Obj.mk (.signed k1 .builder) (.data (.ac (.envelope envP))) [] = oP from rfl, ha,
     ↓reduceIte]
-  exact hp.envelope
+  exact hp.envelope.publish
 
 open Classical in
 theorem receive_obs {sp : Goldilocks.AC.ACParams} (A : State sp.n) (t : Time) (x : SampleObs) :
@@ -263,6 +275,8 @@ theorem Inv.ingest_obs {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
   classical
   unfold Family.ingest
   split
+  · rename_i hw; obtain ⟨_, hw | ⟨_, hw⟩⟩ := hw <;> cases hw
+  split
   · rename_i hseen; rcases hs with rfl | hs
     · exact h
     · exact absurd hseen hs
@@ -278,13 +292,15 @@ theorem Inv.ingest_obs {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L)
         simp only [preL, oS, Obj.auth, ite_true] at hx
         exact h.relay x hx }
   dsimp only [oS, Obj.msg]
-  exact ite_of_pos (P := Inv k e true) trivial hp.observation
+  exact ite_of_pos (P := Inv k e true) trivial hp.observation.publish
 
 theorem Inv.ingest_fwd {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {o : Obj}
     (hm : o.msg = .data .forwarded) (ha : o.auth = .none) (ds : List (Wire.Item N × Nat)) :
     Inv k e sm (Family.ingest L o ds) := by
   classical
   unfold Family.ingest
+  split
+  · exact h
   split
   · exact h
   split
@@ -412,6 +428,9 @@ theorem Inv.ingest_block {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {i
       have : i.slot ≤ 4 := by rw [← hb] at hs; exact hs
       exact this.trans (show 4 ≤ sp3.slot 16 by decide))
   unfold Family.ingest
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by
+    rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
+      cases hfw))]
   rw [ite_eq_right hseen, ite_eq_right hfut, ite_eq_right hmiss]
   dsimp only [Obj.msg, Obj.auth]
   split
@@ -441,7 +460,7 @@ theorem Inv.ingest_block {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {i
     simp only [c1, c2, c3, c4, c6, true_and]
     split
     · apply Inv.ite_cert
-      exact hp.accept hst hnew hacb he hs _
+      exact (hp.accept hst hnew hacb he hs _).publish
     · rename_i hn
       exact absurd ⟨c5, trivial⟩ hn
   · rename_i hne
@@ -452,6 +471,8 @@ theorem ingest_seen (L : Loc) (o : Obj) (ds : List (Wire.Item N × Nat)) :
     (Family.ingest L o ds).seen = L.seen ∨ (Family.ingest L o ds).seen = o :: L.seen := by
   classical
   unfold Family.ingest
+  split
+  · exact Or.inl rfl
   split
   · exact Or.inl rfl
   split
@@ -667,12 +688,23 @@ theorem Inv.clock {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) (tx : Lis
     fun _ hx => by cases hx⟩
 
 theorem Inv.flush {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) :
-    Inv k e sm { L with outbox := [] } :=
+    Inv k e sm { L with outbox := [], forwards := [] } :=
   ⟨h.key, h.time, h.fg, h.blocks, h.env, h.obs, h.tallies, h.lc, h.rt,
     h.pending, h.inbox, rfl, h.relay⟩
 
+/-- A duty's candidates are only signed forwarding wrappers. -/
+def WrapOut (cs : List (Family.Candidate N)) : Prop :=
+  ∀ c ∈ cs, ∃ f, c = Family.forwardCandidate f
+
+theorem wrapOut_drain {U : Loc} (h : U.outbox = []) :
+    WrapOut (U.outbox ++ U.forwards.map Family.forwardCandidate) := by
+  intro c hc
+  rw [h, List.nil_append] at hc
+  obtain ⟨f, -, rfl⟩ := List.mem_map.1 hc
+  exact ⟨f, rfl⟩
+
 theorem Inv.act_tick {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) :
-    Inv k e sm (Family.act L (.tick 16)).1 ∧ (Family.act L (.tick 16)).2 = [] := by
+    Inv k e sm (Family.act L (.tick 16)).1 ∧ WrapOut (Family.act L (.tick 16)).2 := by
   have hj := h.notJoined
   rw [h.time] at hj
   have hs : (epbsAC (Family.params L)).step L.key L.node.ac (Node.frame L.node) 16 .tick =
@@ -684,29 +716,30 @@ theorem Inv.act_tick {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) :
       [Cut.ac ⟨.tick, Node.frame L.node, []⟩])) :=
     h.transition h.fg h.blocks h.env h.obs h.tallies h.lc h.rt (fun l hl => by
       simp only [List.mem_singleton, Cut.ac.injEq] at hl; subst hl; rfl)
-  exact ⟨ht.flush, ht.outbox⟩
+  have ht' := ht.publish (origin := none)
+  exact ⟨ht'.flush, wrapOut_drain ht'.outbox⟩
 
 theorem Inv.act_receive {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) :
-    Inv k e sm (Family.act L (.receive 16)).1 ∧ (Family.act L (.receive 16)).2 = [] := by
+    Inv k e sm (Family.act L (.receive 16)).1 ∧ WrapOut (Family.act L (.receive 16)).2 := by
   unfold Family.act
   dsimp only
   rw [h.inbox]
   have h' : Inv k e sm { L with time := 16, inbox := [] } :=
     ⟨h.key, rfl, h.fg, h.blocks, h.env, h.obs, h.tallies, h.lc, h.rt, h.pending, rfl, h.outbox,
       h.relay⟩
-  exact ⟨h'.flush, h.outbox⟩
+  exact ⟨h'.flush, wrapOut_drain (U := { L with time := 16, inbox := [] }) h.outbox⟩
 
 theorem Inv.act_release {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) :
-    Inv k e sm (Family.act L .release).1 ∧ (Family.act L .release).2 = [] := by
+    Inv k e sm (Family.act L .release).1 ∧ WrapOut (Family.act L .release).2 := by
   have hr := h.release
-  exact ⟨hr.flush, hr.outbox⟩
+  exact ⟨hr.flush, wrapOut_drain hr.outbox⟩
 
 /-- Every time is public at `Δ = 1`. -/
 theorem attest_public_one (L : Loc) : (Family.params L).toParams.IsPublic L.time :=
   ⟨L.time, (one_mul _).symm⟩
 
 theorem Inv.act_attest {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) :
-    Inv k e sm (Family.act L .attest).1 ∧ (Family.act L .attest).2 = [] := by
+    Inv k e sm (Family.act L .attest).1 ∧ WrapOut (Family.act L .attest).2 := by
   have hj := h.notJoined
   have hs : (epbsAC (Family.params L)).toFG L.node.ac (Node.frame L.node) L.time =
       (eraseState L.node.ac, none) := toFG_idle hj _
@@ -716,7 +749,7 @@ theorem Inv.act_attest {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) :
   rw [hs, h.erase]
   exact ⟨⟨h.key, h.time, h.fg, h.blocks, h.env, h.obs, h.tallies, h.lc, h.rt,
     h.pending, h.inbox, h.outbox,
-    h.relay⟩, rfl⟩
+    h.relay⟩, fun _ hc => by cases hc⟩
 
 /-! ## Gossip after the delivery: everything is already held -/
 
@@ -735,6 +768,8 @@ theorem Inv.ingest_item4 {L : Loc} (h : Inv 4 true true L) {s : Nat} {i : Wire.I
   have hp := h.pre hmem
   obtain ⟨as, has⟩ := h.fg
   unfold Family.ingest
+  split
+  · exact h
   split
   · exact h
   split
@@ -858,34 +893,73 @@ theorem releaseAll_inv : ∀ (cs : List Obj) (nd : Model.Node P3), Inv 4 true tr
     · obtain ⟨h1, h2⟩ := releaseAll_inv cs nd h hcs'
       exact ⟨h1, fun o ho => List.mem_cons_of_mem _ (h2 o ho)⟩
 
-theorem dutyStep_quiet (nd : Model.Node P3) (d : P3.Duty)
-    (h : run3.ownKey 0 ∈ run3.sel (P3.role d) → (P3.act nd.st d).2 = []) :
-    run3.dutyStep 0 nd d = if run3.ownKey 0 ∈ run3.sel (P3.role d) then
-      (⟨(P3.act nd.st d).1, nd.seen⟩, []) else (nd, []) := by
+/-- Recording an own forwarding wrapper processes nothing: its own ingestion is skipped. -/
+theorem recordOwn_of_wrap (L : Loc) {o : Obj} (hw : Wire.Forwarding o)
+    (ds : List (Wire.Item N × Nat)) :
+    Family.recordOwn L o ds =
+      Family.retry (if L.atTick then 0 else
+        (Family.release (Family.noteProposals L [o] ds)).pending.length)
+        (Family.release (Family.noteProposals L [o] ds)) := by
+  unfold Family.recordOwn
+  rw [Family.ingest_of_forwarding _ ds hw]
+  obtain ⟨t, h | ⟨m, h⟩⟩ := hw <;> rw [h]
+
+theorem Inv.recordOwn_wrap {k : Nat} {e sm : Bool} {L : Loc} (h : Inv k e sm L) {o : Obj}
+    (hw : Wire.Forwarding o) (ds : List (Wire.Item N × Nat)) :
+    Inv k e sm (Family.recordOwn L o ds) := by
+  rw [recordOwn_of_wrap L hw]
+  have hv := (h.noteProposals [o] ds).release
+  rw [hv.pending, List.length_nil, ite_self, Family.retry]
+  exact hv
+
+/-- A duty whose candidates are signed wrappers releases only wrappers and keeps any state
+property that recording a wrapper keeps. -/
+theorem dutyStep_wrap (Q : Loc → Prop)
+    (hQ : ∀ L o ds, Q L → Wire.Forwarding o → Q (P3.recordOwn L o ds))
+    (nd : Model.Node P3) (d : P3.Duty)
+    (h : run3.ownKey 0 ∈ run3.sel (P3.role d) → Q (P3.act nd.st d).1 ∧ WrapOut (P3.act nd.st d).2)
+    (hq : run3.ownKey 0 ∉ run3.sel (P3.role d) → Q nd.st) :
+    Q (run3.dutyStep 0 nd d).1.st ∧ ∀ o ∈ (run3.dutyStep 0 nd d).2, Wire.Forwarding o := by
   unfold Run.dutyStep
   split
   · rename_i hs
-    simp only [h hs, Run.signedCandidate, List.filterMap_nil, ite_self]
-    rfl
-  · rfl
+    obtain ⟨h1, h2⟩ := h hs
+    have hc : ∀ o ∈ run3.signedCandidate 0 d (P3.act nd.st d).2, Wire.Forwarding o := by
+      intro o ho
+      obtain ⟨m, cs, hm, -, -, rfl⟩ := run3.mem_signedCandidate.1 ho
+      obtain ⟨f, hf⟩ := h2 _ hm
+      have hm' : m = (Family.forwardCandidate f).1 := congrArg Prod.fst hf
+      obtain ⟨t, ht | ⟨x, ht⟩⟩ := Family.forwardCandidate_msg f
+      · exact ⟨t, Or.inl (hm'.trans ht)⟩
+      · exact ⟨t, Or.inr ⟨x, hm'.trans ht⟩⟩
+    exact ⟨Consensus.Model.releaseAll_invariant Q _ _ _ _
+        (fun s o hs ho hQs => hQ s o hs hQs (hc o (Consensus.Model.releaseAll_subset _ _ _ _ o ho)))
+        h1,
+      fun o ho => hc o (Consensus.Model.releaseAll_subset _ _ _ _ o ho)⟩
+  · rename_i hs
+    exact ⟨hq hs, fun _ h => by cases h⟩
 
-theorem runDuties_quiet (Q : Loc → Prop) : ∀ (ds : List P3.Duty) (nd : Model.Node P3)
-    (acc : List P3.Object),
+theorem runDuties_wrap (Q : Loc → Prop)
+    (hQ : ∀ L o ds, Q L → Wire.Forwarding o → Q (P3.recordOwn L o ds)) :
+    ∀ (ds : List P3.Duty) (nd : Model.Node P3) (acc : List P3.Object),
     (∀ d ∈ ds, run3.ownKey 0 ∈ run3.sel (P3.role d) → ∀ L, Q L →
-      Q (P3.act L d).1 ∧ (P3.act L d).2 = []) → Q nd.st →
+      Q (P3.act L d).1 ∧ WrapOut (P3.act L d).2) → Q nd.st →
     Q (ds.foldl (fun r d => let s := run3.dutyStep 0 r.1 d; (s.1, r.2 ++ s.2)) (nd, acc)).1.st ∧
-      (ds.foldl (fun r d => let s := run3.dutyStep 0 r.1 d; (s.1, r.2 ++ s.2)) (nd, acc)).2 = acc
-  | [], nd, acc, _, h => ⟨h, rfl⟩
+      ∀ o ∈ (ds.foldl (fun r d => let s := run3.dutyStep 0 r.1 d; (s.1, r.2 ++ s.2))
+        (nd, acc)).2, o ∈ acc ∨ Wire.Forwarding o
+  | [], nd, acc, _, h => ⟨h, fun o ho => Or.inl ho⟩
   | d :: ds, nd, acc, hds, h => by
     simp only [List.foldl_cons]
     have hd := hds d List.mem_cons_self
-    rw [dutyStep_quiet nd d (fun hs => (hd hs nd.st h).2)]
-    split
-    · rename_i hs
-      simpa using runDuties_quiet Q ds ⟨(P3.act nd.st d).1, nd.seen⟩ acc
-        (fun d' hd' => hds d' (List.mem_cons_of_mem _ hd')) (hd hs nd.st h).1
-    · simpa using runDuties_quiet Q ds nd acc
-        (fun d' hd' => hds d' (List.mem_cons_of_mem _ hd')) h
+    obtain ⟨q1, r1⟩ := dutyStep_wrap Q hQ nd d (fun hs => hd hs nd.st h) (fun _ => h)
+    obtain ⟨q2, r2⟩ := runDuties_wrap Q hQ ds (run3.dutyStep 0 nd d).1
+      (acc ++ (run3.dutyStep 0 nd d).2) (fun d' hd' => hds d' (List.mem_cons_of_mem _ hd')) q1
+    refine ⟨q2, fun o ho => ?_⟩
+    rcases r2 o ho with ho | ho
+    · rcases List.mem_append.1 ho with ho | ho
+      · exact Or.inl ho
+      · exact Or.inr (r1 o ho)
+    · exact Or.inr ho
 
 /-- Before the delivery: nothing seen and nothing to relay. -/
 def TInv (L : Loc) : Prop := Inv 0 false false L ∧ L.seen = [] ∧ L.relay = []
@@ -898,7 +972,7 @@ theorem release_relay (L : Loc) : (Family.release L).relay = L.relay := by
 
 theorem TInv.act {L : Loc} (h : TInv L) {d : P3.Duty}
     (hd : d = .tick 16 ∨ d = .receive 16 ∨ d = .release ∨ d = .attest ∨ d = .retry) :
-    TInv (P3.act L d).1 ∧ (P3.act L d).2 = [] := by
+    TInv (P3.act L d).1 ∧ WrapOut (P3.act L d).2 := by
   obtain ⟨hi, hs, hr⟩ := h
   rcases hd with rfl | rfl | rfl | rfl | rfl
   · obtain ⟨h1, h2⟩ := hi.act_tick
@@ -920,10 +994,11 @@ theorem TInv.act {L : Loc} (h : TInv L) {d : P3.Duty}
       rw [Family.act_attest_of_public L (attest_public_one L)]
       dsimp only; split <;> (try split) <;> exact hr
   · have he : Family.retry L.pending.length L = L := by rw [hi.pending]; rfl
-    change TInv {Family.retry L.pending.length L with outbox := []} ∧
-      (Family.retry L.pending.length L).outbox = []
+    change TInv {Family.retry L.pending.length L with outbox := [], forwards := []} ∧
+      WrapOut ((Family.retry L.pending.length L).outbox ++
+        (Family.retry L.pending.length L).forwards.map Family.forwardCandidate)
     rw [he]
-    exact ⟨⟨hi.flush, hs, hr⟩, hi.outbox⟩
+    exact ⟨⟨hi.flush, hs, hr⟩, wrapOut_drain hi.outbox⟩
 
 theorem duties16 :
     P3.duties 16 = [.tick 16, .propose 4, .receive 16, .release, .attest, .retry] := by
@@ -940,14 +1015,23 @@ theorem gossip_nil {st : Loc} (h : st.relay = []) : gossipCandidates P3 st 16 = 
   change (if st.relay.isEmpty then [] else [(_, st.relay)]).map _ = []
   rw [h]; rfl
 
-theorem tick_step : TInv (run3.tick ⟨L1, []⟩ 0 16).1.st ∧ (run3.tick ⟨L1, []⟩ 0 16).2 = [] := by
+theorem TInv.recordOwn_wrap {L : Loc} (h : TInv L) {o : Obj} (hw : Wire.Forwarding o)
+    (ds : List (Wire.Item N × Nat)) : TInv (Family.recordOwn L o ds) := by
+  obtain ⟨hi, hs, hr⟩ := h
+  rw [recordOwn_of_wrap L hw]
+  have hv := (hi.noteProposals [o] ds).release
+  rw [hv.pending, List.length_nil, ite_self, Family.retry]
+  exact ⟨hv, (release_seen _).trans hs, (release_relay _).trans hr⟩
+
+theorem tick_step : TInv (run3.tick ⟨L1, []⟩ 0 16).1.st ∧
+    ∀ o ∈ (run3.tick ⟨L1, []⟩ 0 16).2, Wire.Forwarding o := by
   have h1 : TInv (P3.clock L1 16 (mempool run3.inbox 0 16)) :=
     ⟨inv_L1.clock _, L1_seen, rfl⟩
   unfold Run.tick
   rw [ite_eq_left (by rw [awake0]; decide)]
   dsimp only
-  obtain ⟨hr1, hr2⟩ := runDuties_quiet TInv (P3.duties 16)
-    ⟨P3.clock L1 16 (mempool run3.inbox 0 16), []⟩ [] (fun d hd hsel L hL => by
+  obtain ⟨hr1, hr2⟩ := runDuties_wrap TInv (fun L o ds hL hw => hL.recordOwn_wrap hw ds)
+    (P3.duties 16) ⟨P3.clock L1 16 (mempool run3.inbox 0 16), []⟩ [] (fun d hd hsel L hL => by
       rw [duties16] at hd
       rcases List.mem_cons.1 hd with rfl | hd
       · exact hL.act (Or.inl rfl)
@@ -962,14 +1046,14 @@ theorem tick_step : TInv (run3.tick ⟨L1, []⟩ 0 16).1.st ∧ (run3.tick ⟨L1
       · exact hL.act (Or.inr (Or.inr (Or.inr (Or.inr (List.mem_singleton.1 hd)))))) h1
   unfold Run.runDuties
   rw [gossip_nil hr1.2.2]
-  simp only [Consensus.Model.releaseAll, hr2, List.append_nil]
-  exact ⟨hr1, trivial⟩
+  simp only [Consensus.Model.releaseAll, List.append_nil]
+  exact ⟨hr1, fun o ho => (hr2 o ho).resolve_left (List.not_mem_nil)⟩
 
 theorem receive_deliver {L : Loc} (h : TInv L) :
     Inv 4 true true
       (Family.act { L with atTick := false, relay := [], inbox := [(wObj, ds3)] } (.receive 16)).1 ∧
-    (Family.act { L with atTick := false, relay := [], inbox := [(wObj, ds3)] }
-      (.receive 16)).2 = [] := by
+    WrapOut (Family.act { L with atTick := false, relay := [], inbox := [(wObj, ds3)] }
+      (.receive 16)).2 := by
   obtain ⟨hi, hs, hr⟩ := h
   have h0 : Inv 0 false false
       ({ L with atTick := false, relay := [], inbox := [], time := 16 } : Loc) :=
@@ -978,7 +1062,7 @@ theorem receive_deliver {L : Loc} (h : TInv L) :
   have hU := process_main h0 hs
   unfold Family.act
   simp only [List.foldl_cons, List.foldl_nil]
-  exact ⟨hU.flush, hU.outbox⟩
+  exact ⟨hU.flush, wrapOut_drain hU.outbox⟩
 
 theorem gossip_fwd {st : Loc} (h : ∀ x ∈ st.relay, x ∈ wObj.parts) :
     ∀ c ∈ gossipCandidates P3 st 16, ∃ rl : List Obj, (∀ x ∈ rl, x ∈ wObj.parts) ∧
@@ -994,45 +1078,45 @@ theorem gossip_fwd {st : Loc} (h : ∀ x ∈ st.relay, x ∈ wObj.parts) :
 
 theorem receive_deliver' {L : Loc} (h : TInv L) :
     Inv 4 true true (P3.act (P3.process L wP (digests run3.hash wP)) (.receive 16)).1 ∧
-      (P3.act (P3.process L wP (digests run3.hash wP)) (.receive 16)).2 = [] := by
+      WrapOut (P3.act (P3.process L wP (digests run3.hash wP)) (.receive 16)).2 := by
   change Inv 4 true true
     (Family.act { L with atTick := false, relay := [], inbox := L.inbox ++ [(wObj, ds3)] }
       (.receive 16)).1 ∧
-    (Family.act { L with atTick := false, relay := [], inbox := L.inbox ++ [(wObj, ds3)] }
-      (.receive 16)).2 = []
+    WrapOut (Family.act { L with atTick := false, relay := [], inbox := L.inbox ++ [(wObj, ds3)] }
+      (.receive 16)).2
   rw [h.1.inbox, List.nil_append]
   exact receive_deliver h
 
 theorem runDuties2 (nd : Model.Node P3) (d1 d2 : P3.Duty) (Q : Loc → Prop)
+    (hQ : ∀ L o ds, Q L → Wire.Forwarding o → Q (P3.recordOwn L o ds))
     (h1 : run3.ownKey 0 ∈ run3.sel (P3.role d1)) (h2 : run3.ownKey 0 ∈ run3.sel (P3.role d2))
-    (hq1 : Q (P3.act nd.st d1).1) (he1 : (P3.act nd.st d1).2 = [])
-    (hq2 : ∀ L, Q L → Q (P3.act L d2).1 ∧ (P3.act L d2).2 = []) :
+    (hq1 : Q (P3.act nd.st d1).1) (he1 : WrapOut (P3.act nd.st d1).2)
+    (hq2 : ∀ L, Q L → Q (P3.act L d2).1 ∧ WrapOut (P3.act L d2).2) :
     Q ([d1, d2].foldl (fun r d => let s := run3.dutyStep 0 r.1 d; (s.1, r.2 ++ s.2))
       (nd, [])).1.st ∧
-    ([d1, d2].foldl (fun r d => let s := run3.dutyStep 0 r.1 d; (s.1, r.2 ++ s.2)) (nd, [])).2 =
-      [] := by
+    ∀ o ∈ ([d1, d2].foldl (fun r d => let s := run3.dutyStep 0 r.1 d; (s.1, r.2 ++ s.2))
+      (nd, [])).2, Wire.Forwarding o := by
   simp only [List.foldl_cons, List.foldl_nil]
-  rw [dutyStep_quiet _ _ (fun _ => he1), ite_eq_left h1]
-  dsimp only
-  have := hq2 _ hq1
-  rw [dutyStep_quiet _ _ (fun _ => this.2), ite_eq_left h2]
-  exact ⟨this.1, rfl⟩
+  obtain ⟨q1, r1⟩ := dutyStep_wrap Q hQ nd d1 (fun _ => ⟨hq1, he1⟩) (fun hn => absurd h1 hn)
+  obtain ⟨q2, r2⟩ := dutyStep_wrap Q hQ _ d2 (fun _ => hq2 _ q1) (fun hn => absurd h2 hn)
+  refine ⟨q2, fun o ho => ?_⟩
+  rcases List.mem_append.1 ho with ho | ho
+  · rw [List.nil_append] at ho; exact r1 o ho
+  · exact r2 o ho
 
 theorem deliver_step (nd : Model.Node P3) (h : TInv nd.st) :
     Inv 4 true true (run3.deliver nd 0 wP 16).1.st ∧
-      ∀ o ∈ (run3.deliver nd 0 wP 16).2, o.msg = .data .forwarded := by
+      ∀ o ∈ (run3.deliver nd 0 wP 16).2, o.msg = .data .forwarded ∨ Wire.Forwarding o := by
   obtain ⟨hr1, hr2⟩ := receive_deliver' h
   have R := runDuties2 ⟨P3.process nd.st wP (digests run3.hash wP), nd.seen ++ [wP]⟩
-    (.receive 16) .release (Inv 4 true true) (by decide) (by decide) hr1 hr2
-    (fun L hL => hL.act_release)
+    (.receive 16) .release (Inv 4 true true) (fun L o ds hL hw => hL.recordOwn_wrap hw ds)
+    (by decide) (by decide) hr1 hr2 (fun L hL => hL.act_release)
   obtain ⟨g1, g2⟩ := releaseAll_inv _ _ R.1 (gossip_fwd R.1.relay)
   refine ⟨g1, fun o ho => ?_⟩
   rcases List.mem_append.1 ho with ho' | ho'
-  · have hnil : (run3.runDuties 0 ⟨P3.process nd.st wP (digests run3.hash wP), nd.seen ++ [wP]⟩
-        (P3.deliverDuties 16)).2 = [] := R.2
-    rw [hnil] at ho'; cases ho'
+  · exact Or.inr (R.2 o ho')
   · obtain ⟨rl, -, rfl⟩ := gossip_fwd R.1.relay o (g2 o ho')
-    rfl
+    exact Or.inl rfl
 
 theorem ev0 : run3.events[0]? = some (.restart 0 16) := rfl
 theorem ev1 : run3.events[1]? = some (.tick 0 16) := rfl
@@ -1181,16 +1265,15 @@ theorem talliesAt_nil (v : V3) (i : Nat) : Reads.talliesAt R3 v i = [] := by
   rw [tallies_all]; simp
 
 theorem releases_fwd {v : V3} {o : P3.Object} {t : Time} (h : run3.releases v o t) :
-    o.msg = .data .forwarded := by
+    o.msg = .data .forwarded ∨ Wire.Forwarding o := by
   obtain ⟨i, -, ho⟩ := h
   unfold Run.releasesAt at ho
   rcases i with _ | _ | _ | i
   · rw [ev0] at ho; cases ho
   · rw [ev1] at ho
     change o ∈ (run3.tick (run3.stateBefore 1 0) 0 16).2 at ho
-    have e : (run3.tick (run3.stateBefore 1 0) 0 16).2 = [] := by
-      rw [sb1]; exact tick_step.2
-    rw [e] at ho; cases ho
+    rw [sb1] at ho
+    exact Or.inr (tick_step.2 o ho)
   · rw [ev2] at ho
     exact (deliver_step _ tinv2).2 o ho
   · have e : run3.events[i + 3]? = none := by
@@ -1213,9 +1296,8 @@ theorem admissible3 : AdmissibleNoSampleSound R3 (fun _ _ => False) := by
   · intro v i _ q hq; rw [talliesAt_nil] at hq; cases hq
   · intro v i _ q hq; rw [talliesAt_nil] at hq; cases hq
   · intro v B P o t _ _ _ hrel hm _
-    have := releases_fwd hrel
-    rw [hm] at this
-    cases this
+    rcases releases_fwd hrel with h | ⟨_, h | ⟨_, h⟩⟩ <;>
+      exact absurd (h.symm.trans hm) (by intro h; cases h)
 
 /-- **G5(a) needs sample soundness**: with the M1 C1 fault bound but without `SampleSound` it is
 false. A faulty FG supermajority (validators `1` and `2` of three) finalizes block `C`, which binds
