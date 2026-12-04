@@ -172,6 +172,33 @@ theorem writer_atCut (v : V) : ∀ i, ∀ l ∈ (Reads.atCut r v i).node.ac.lock
       exact ⟨j', by omega, q, hq, hqs''.trans hs₀, x, hc, hx.trans (hx'.mono hgrow)⟩
     · exact ⟨j, by omega, q, (mem_talliesAt_of_append hqs).mpr hq, hqs', x, hc, hx⟩
 
+/-- **The same in the state an awake tick's duty prefix reaches** (the state the `.attest` duty
+reads): its fast locks lie below a read of their slot recorded by the holder at the tick's event
+or before. -/
+theorem writer_tickPre (v : V) {j : Nat} {t : Time} (he : r.2.events[j]? = some (.tick v t))
+    (hw : r.1.awake v t = true) {pre post : List Duty}
+    (hds : (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ post) :
+    let L := (Family.tickPre r v j t pre).1.st
+    ∀ l ∈ L.node.ac.locks, l.fast = true →
+      ∃ j' < j + 1, ∃ q ∈ Reads.talliesAt r v j', q.slot = l.slot ∧ ∃ x,
+        Compat.Confirms (Family.params L) q x ∧ LocalExtends L l.target x := by
+  intro L l hl hf
+  have hpre := (Family.nodeStepOn_tickPre r (Compat.wMoved_step r (Reads.atCut r v j) _
+    (fun _ => True)) v he hw trivial hds Compat.wMoved_refl).1
+  have hpost := Family.nodeStepOn_tickPost r (Compat.wMoved_step r L _ (fun _ => True)) v he hw
+    trivial hds Compat.wMoved_refl
+  have hgrow := (Compat.grows_iff.mp (Family.nodeStepOn_tickPre r
+    (Compat.grows_step (Reads.atCut r v j) _ (fun _ => True)) v he hw trivial hds
+    (Compat.grows_refl _)).1).2
+  obtain ⟨qs, hqs, hS⟩ := hpre
+  obtain ⟨qs', hqs', -⟩ := hpost
+  rcases hS l hl hf with ⟨l₀, h₀, hf₀, hs₀, hx⟩ | ⟨q, hq, hqs₁, x, hc, hx⟩
+  · obtain ⟨j', hj', q, hq, hqs'', x, hc, hx'⟩ := writer_atCut v j l₀ h₀ hf₀
+    exact ⟨j', by omega, q, hq, hqs''.trans hs₀, x, hc, hx.trans (hx'.mono hgrow)⟩
+  · refine ⟨j, by omega, q, (mem_talliesAt_of_append (qs := qs' ++ qs) ?_).mpr
+      (List.mem_append_right _ hq), hqs₁, x, hc, hx⟩
+    rw [hqs', hqs, List.append_assoc]
+
 end Consensus.EpbsGoldilocks
 
 end
