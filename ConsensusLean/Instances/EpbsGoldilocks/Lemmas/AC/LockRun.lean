@@ -384,6 +384,8 @@ private theorem seenOk_ingest {L : Local ep p} (h : SeenOk ok L) (o : Object p.n
   split
   · exact h
   split
+  · exact h
+  split
   · refine ⟨h.1, fun e he => ?_⟩
     change e ∈ (if (o, ds) ∈ L.pending then L.pending else L.pending ++ [(o, ds)]) ++ L.inbox
       at he
@@ -453,9 +455,11 @@ private theorem invKeep {L U : Local ep p} (h : Inv0 Q L) (hs : ∀ o ∈ L.seen
 
 private theorem invMessage {L : Local ep p} (h : Inv0 Q L) (hs : ∀ o ∈ L.seen, ok o)
     (hG : G L.time) (m : Message p.n)
-    (hc : (∃ o ∈ L.seen, o.msg = .data (.ac m) ∧ authentic o m) ∨ ∃ x, m = .observation x) :
-    Inv0 Q (transition L (Goldilocks.Node.onMessage L.key L.node L.time m)) :=
-  ⟨H.message L m h.2 hs h.1 hG hc, AC.nodeChain_acCall h.2 _ _ _⟩
+    (hc : (∃ o ∈ L.seen, o.msg = .data (.ac m) ∧ authentic o m) ∨ ∃ x, m = .observation x)
+    (origin : Option (Object p.n)) :
+    Inv0 Q (publish L origin (Goldilocks.Node.onMessage L.key L.node L.time m)) :=
+  invFrame H (L := transition L (Goldilocks.Node.onMessage L.key L.node L.time m))
+    ⟨H.message L m h.2 hs h.1 hG hc, AC.nodeChain_acCall h.2 _ _ _⟩ hs rfl rfl
 
 private theorem invIngest0 {L : Local ep p} (h : Inv0 Q L) (hs : ∀ o ∈ L.seen, ok o)
     (hG : G L.time) (o : Object p.n) (ho : ok o) (ds : List (Item p.n × Nat)) :
@@ -463,6 +467,8 @@ private theorem invIngest0 {L : Local ep p} (h : Inv0 Q L) (hs : ∀ o ∈ L.see
   classical
   unfold Family.ingest
   dsimp only
+  split
+  · exact h
   split
   · exact h
   split
@@ -482,7 +488,7 @@ private theorem invIngest0 {L : Local ep p} (h : Inv0 Q L) (hs : ∀ o ∈ L.see
   · rename_i m hm
     split
     · rename_i ha
-      exact invMessage H hL' hs' hG m (Or.inl ⟨o, List.mem_cons_self, hm, ha⟩)
+      exact invMessage H hL' hs' hG m (Or.inl ⟨o, List.mem_cons_self, hm, ha⟩) (some o)
     · exact hL'
   · split
     · rename_i a _ _
@@ -518,7 +524,7 @@ private theorem invIngest0 {L : Local ep p} (h : Inv0 Q L) (hs : ∀ o ∈ L.see
           exact hpp
         have hV : Inv0 Q {U with node := (Goldilocks.Node.onBlock U.key U.node U.time B).1} :=
           ⟨H.block U B hU.2 hs' hU.1 hG hbind, AC.nodeChain_onBlock hU.2 _ _ B hbind⟩
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : Inv0 Q W := invFrame H hV hs' rfl rfl
         change Inv0 Q (if W.node.fg.blocks B.root = some B then _ else W)
         split
@@ -593,7 +599,8 @@ private theorem invRecordOwn {L : Local ep p} (h : InvG ok G Q L) (o : Object p.
   split
   · generalize Family.retry (if L.atTick then 0 else S.pending.length) S = U at hu ⊢
     split
-    · exact invRetry H _ ⟨⟨invMessage H hu.1.1 hu.1.2.1 hu.2 _ (Or.inr ⟨_, rfl⟩), hu.1.2⟩, hu.2⟩
+    · exact invRetry H _
+        ⟨⟨invMessage H hu.1.1 hu.1.2.1 hu.2 _ (Or.inr ⟨_, rfl⟩) none, hu.1.2⟩, hu.2⟩
     · exact hu
   · exact hu
 
