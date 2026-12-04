@@ -77,6 +77,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Statu
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance

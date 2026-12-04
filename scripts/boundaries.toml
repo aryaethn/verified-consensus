@@ -1634,7 +1634,9 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCarry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay"]
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun"]
 sorry = true
 allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
          "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
