@@ -182,6 +182,7 @@ private theorem rooted_ingestLog (L : Local ep pp) (o : Wire.Object pp.n) (ds)
   split; · exact .nil
   split; · exact .nil
   split; · exact .nil
+  split; · exact .nil
   cases hm : o.msg with
   | data b =>
     cases b with
@@ -196,7 +197,7 @@ private theorem rooted_ingestLog (L : Local ep pp) (o : Wire.Object pp.n) (ds)
       · apply rooted_entries
         simp [Goldilocks.Node.onAttestation]
       · exact .nil
-    | forwarded => exact .nil
+    | forwarded | forward | messageForward => exact .nil
   | item i =>
     dsimp only
     split

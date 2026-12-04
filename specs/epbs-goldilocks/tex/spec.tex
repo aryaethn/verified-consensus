@@ -71,7 +71,17 @@ strictly before the freeze. Otherwise (including an EMPTY binding or proposer eq
 any non-YES or pair counts as NO, and a sole exact YES counts as YES only if received strictly
 before the freeze. All remaining seats abstain. A seat is never counted on both sides.
 Signed originals are relayed before the local pool cap and are still carried among an honest
-proposal's seen signed parts. Payload availability gates the node's FULL step, not individual ballots.
+proposal's seen signed parts. As in Goldilocks, a fresh pool admission or a block acceptance makes
+the node queue a wrapper signed by itself, stamped with the admission or acceptance time and
+carrying the exact object (for a block, after its own wrapper of a non-genesis parent), which the
+next draining output submits for guarded release; no signed wrapper is minted for a refused or
+duplicate admission, or for a HEAD ballot, PTC ballot or block dropped by the future-slot check;
+wrappers are never marked seen or carried as evidence, and nothing is certified from the unsigned relay.
+A wrapper queued while recording the node's own released object leaves at its next draining
+duty. Goldilocks queues such wrappers only at a tick, before its trailing polls drain them; ePBS
+also records own envelopes at a delivery, where release is the last duty, so their wrappers wait
+for the node's next event.
+Payload availability gates the node's FULL step, not individual ballots.
 
 \section{Fork choice}
 Start at the justified refined anchor, keep any already crossed edge, and

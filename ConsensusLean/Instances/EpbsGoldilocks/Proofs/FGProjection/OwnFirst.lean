@@ -163,6 +163,8 @@ theorem own_call_first (hv : rho.ExecutionValid) {e j : Nat} {ev : Event V (Pr e
     simp only [Run.releasesAt, he₀]
   obtain ⟨⟨X, W, hXW, hX, hW, hpX⟩, hB⟩ := tickCalls_own rho hn (y := rho.ownKey ev.node)
     (s := B.slot) (rho.stateBefore e₀ ev.node) ev.node ev.time hO hF hH
+    (fun x hx => ((held_seen_stateBefore rho e₀ ev.node).2 x hx).mono fun w hw =>
+      Src.mono rho (Nat.le_succ e₀) hw)
     (fun c hc => (src_iff rho).mpr (Or.inr ⟨e₀, Nat.lt_succ_self e₀, ev.time, Or.inl he₀,
       hrT ▸ hc⟩))
     (fun w hw i hi ha => hrT ▸ own_item_src rho hn hv he₀ hh hs (hle e₀ he₀e) hw hi ha)
@@ -192,7 +194,9 @@ theorem own_call_first (hv : rho.ExecutionValid) {e j : Nat} {ev : Event V (Pr e
         (held_stateBefore rho e u').mono fun w hw => Src.mono rho (Nat.le_succ e) hw
       have hrD : rho.releasesAt e = (rho.deliver (rho.stateBefore e u') u' o t').2 := by
         simp only [Run.releasesAt, he]
-      obtain ⟨hno, -⟩ := blocked_deliver rho hn (rho.stateBefore e u') u' o t' hH' hBe
+      obtain ⟨hno, -⟩ := blocked_deliver rho hn (rho.stateBefore e u') u' o t' hH'
+        (fun x hx => ((held_seen_stateBefore rho e u').2 x hx).mono fun w hw =>
+          Src.mono rho (Nat.le_succ e) hw) hBe
         (allParts_iff.mpr fun w hw => (src_iff rho).mpr
           (Or.inl ⟨e, Nat.lt_succ_self e, o, t', he, hw⟩))
         (fun c hc => (src_iff rho).mpr (Or.inr ⟨e, Nat.lt_succ_self e, t', Or.inr ⟨o, he⟩,

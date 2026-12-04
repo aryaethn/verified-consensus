@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
@@ -155,8 +156,10 @@ theorem recordOwnLog_accepted_item {ep : EpbsParams} {p : Model.Public}
       (.own (some (.propose s)) o true)).2 = e :: rest ∧
       e.origin = .own (some (.propose s)) o true ∧
       e.cut = .fg (.block (it.beacon ep.genesisRoot digest k) true) := by
+    have hnotForward : ¬ Forwarding o := not_forwarding_of_msg
+      (by intro t; rw [hm]; exact nofun) (by intro t m; rw [hm]; exact nofun)
     unfold CallLog.ingestLog
-    rw [ite_eq_right hseen', ite_eq_right hfuture', ite_eq_right hready]
+    rw [ite_eq_right hnotForward, ite_eq_right hseen', ite_eq_right hfuture', ite_eq_right hready]
     simp only [hm, hk, hd]
     erw [ite_eq_left hg]
     simp only [apply_ite Prod.snd, Goldilocks.Node.onBlock]
