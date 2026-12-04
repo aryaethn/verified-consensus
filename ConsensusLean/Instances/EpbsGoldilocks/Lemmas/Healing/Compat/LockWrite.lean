@@ -203,9 +203,9 @@ theorem writeStep_tryHead (A : State sp.n) (self : Fin sp.n) :
   · refine (WriteStep.trans ?_ (writeStep_receive _ _ _)).trans (writeStep_optimistic _)
     refine ⟨[?q'], ?_, fun l h hf => Or.inl (hl l h hf)⟩
     rotate_left
-    change U.tallies.modifyHead _ = _
-    rw [hq]
-    rfl
+    · change U.tallies.modifyHead _ = _
+      rw [hq]
+      rfl
 
 /-- **A tick**: a HEAD attempt, or the regular step and a PTC ballot. -/
 theorem writeStep_tick (A : State sp.n) (self : Fin sp.n) :
@@ -227,9 +227,9 @@ theorem writeStep_tick (A : State sp.n) (self : Fin sp.n) :
     split
     · refine hU.trans (.of_eq ⟨[?q'], ?_⟩ rfl)
       rotate_left
-      change (AC.receive sp _ t _).tallies = _
-      rw [receive_tallies']
-      rfl
+      · change (AC.receive sp _ t _).tallies = _
+        rw [receive_tallies']
+        rfl
     · exact hU
   · exact .refl _
 
