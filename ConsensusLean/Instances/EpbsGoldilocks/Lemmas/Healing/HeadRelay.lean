@@ -19,7 +19,7 @@ import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Tactic.Linarith
 
-set_option linter.style.longFile 3700
+set_option linter.style.longFile 4000
 
 public section
 
@@ -2923,6 +2923,134 @@ private theorem optimistic_event (hv : (epbsSystem ep V).Valid r) (y : V) {i : N
         (fun ev' h => by rw [hev] at h; cases h; exact hn)
       exact (talliesAt_nil (by rw [h1]) hq).elim
 
+private theorem foldLog_cons_ne_nil {α β γ : Type} (f : β → α → β × List γ) (start : β)
+    (x : α) (xs : List α) (h : (f start x).2 ≠ []) :
+    (CallLog.foldLog f start (x :: xs)).2 ≠ [] := by
+  unfold CallLog.foldLog
+  rw [List.foldl_cons]
+  generalize hr : (let u := f (start, ([] : List γ)).1 x; (u.1, ([] : List γ) ++ u.2)) = r0
+  have h0 : r0.2 ≠ [] := by rw [← hr]; simpa using h
+  clear hr
+  induction xs generalizing r0 with
+  | nil => exact h0
+  | cons y ys ih =>
+    exact ih _ (by simp only [ne_eq, List.append_eq_nil_iff, not_and]; exact fun h' => absurd h' h0)
+
+/-- A tick event logs its tick duty's AC call. -/
+private theorem tick_isCall (hv : (epbsSystem ep V).Valid r) {y : V} {k : Nat} {t : Time}
+    (hk : r.2.events[k]? = some (Event.tick y t)) : IsCall r y k := by
+  refine ⟨(List.getElem?_eq_some_iff.mp hk).1, ?_⟩
+  have haw : r.1.awake y t = true := hv.tick_awake y t (List.mem_of_getElem? hk)
+  have hsel : r.2.ownKey y ∈ r.2.sel Role.localDuty := by
+    have h := hv.selValid Role.localDuty
+    change r.2.sel Role.localDuty = Finset.univ at h
+    rw [h]; exact Finset.mem_univ _
+  simp only [eventLog, hk, ite_true]
+  unfold CallLog.tickLog
+  simp only [haw, ite_true]
+  intro hnil
+  have h1 := (List.append_eq_nil_iff.mp hnil).1
+  revert h1
+  unfold CallLog.runDutiesLog
+  have hd : (Model.protoOf (epbsFamily ep) r.1).duties t = Duty.tick t :: _ := rfl
+  rw [hd]
+  refine foldLog_cons_ne_nil _ _ _ _ ?_
+  have hrole : (Model.protoOf (epbsFamily ep) r.1).role (Duty.tick t) = Role.localDuty := rfl
+  simp only [CallLog.dutyStepLog, hrole, hsel, ite_true, CallLog.actLog, CallLog.entries,
+    List.map_cons, List.map_nil, ne_eq, List.cons_append, reduceCtorEq, not_false_eq_true]
+
+/-- **A node ticks at a time before one of its calls** when it did not restart in between: it
+was awake then, since a wake in between is a restart (`ExecutionValid.wake_restart`), which comes
+before the call's tick or delivery at the same time. -/
+private theorem tick_before (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat} {T : Time}
+    (hc : IsCall r y i) (hnr : ∀ w, r.2.events[i]? ≠ some (.restart y w)) (hT0 : 0 ≤ T)
+    (hTi : T ≤ evtTime r i) (hh : r.2.point.HonestAt y (evtTime r i))
+    (hrs : ∀ j ≤ i, RestartAt r y j → evtTime r j < T) :
+    ∃ k : Nat, r.2.events[k]? = some (Event.tick y T) := by
+  obtain ⟨hil, hne⟩ := hc
+  -- the call is a tick or delivery of `y`, so `y` is awake then
+  have hR : r.1.awake y (evtTime r i) = true := by
+    cases hev : r.2.events[i]? with
+    | none => exact absurd (by simp [eventLog, hev]) hne
+    | some ev =>
+      rw [evtTime_of hev]
+      have hmem := List.mem_of_getElem? hev
+      cases ev with
+      | tick w t =>
+        by_cases hw : y = w
+        · subst hw; exact hv.tick_awake _ _ hmem
+        · exact absurd (by simp [eventLog, hev, hw]) hne
+      | deliver w o t =>
+        by_cases hw : y = w
+        · subst hw; exact hv.deliver_awake _ _ _ hmem
+        · exact absurd (by simp [eventLog, hev, hw]) hne
+      | restart w t =>
+        by_cases hw : y = w
+        · subst hw; exact absurd hev (hnr t)
+        · exact absurd (by simp [eventLog, hev, hw]) hne
+  have hH : evtTime r i ≤ r.2.horizon := by
+    have := (hv.in_horizon _ (List.getElem_mem hil)).2
+    rwa [← evtTime_of (List.getElem?_eq_getElem hil)] at this
+  have hhT : r.2.point.HonestAt y T := fun hf => hh (r.2.point.faultyAt_mono hTi hf)
+  suffices haw : r.1.awake y T = true by
+    obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp
+      (hv.tick_total y T hT0 (hTi.trans hH) hhT haw)
+    exact ⟨k, hk⟩
+  by_contra hn
+  have hn' : r.1.awake y T = false := by simpa using hn
+  -- the first awake time after `T`, a wake
+  classical
+  have hex : ∃ d : Nat, r.1.awake y (T + d) = true ∧ T + d ≤ evtTime r i :=
+    ⟨(evtTime r i - T).toNat, by rw [Int.toNat_of_nonneg (by linarith)]; simp [hR]⟩
+  let d := Nat.find hex
+  obtain ⟨hdA, hdR⟩ := Nat.find_spec hex
+  have hd0 : d ≠ 0 := by
+    intro h0
+    have : r.1.awake y (T + d) = true := hdA
+    rw [h0] at this; simp only [Nat.cast_zero, add_zero] at this; rw [hn'] at this; cases this
+  have hprev : r.1.awake y (T + d - 1) = false := by
+    have hlt : d - 1 < d := by omega
+    have := Nat.find_min hex hlt
+    have hc : ((d - 1 : Nat) : Time) = (d : Time) - 1 := by
+      push_cast [Nat.one_le_iff_ne_zero.mpr hd0]; ring
+    rw [hc] at this
+    by_cases hA : r.1.awake y (T + d - 1) = true
+    · exact absurd ⟨by rw [show T + ((d : Time) - 1) = T + d - 1 by ring]; exact hA,
+        by linarith⟩ this
+    · simpa using hA
+  have hwake : Wakes r.1 y (T + d) := ⟨hdA, hprev⟩
+  have hpos : 0 < T + d := by
+    have : (0 : Time) < d := by exact_mod_cast Nat.pos_of_ne_zero hd0
+    linarith
+  have hhw : r.2.point.HonestAt y (T + d) := fun hf => hh (r.2.point.faultyAt_mono hdR hf)
+  obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp
+    (hv.wake_restart y (T + d) hpos (hdR.trans hH) hhw hwake)
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hj).1
+  -- the restart is not after the call: restarts come first at a time
+  have hji : j ≤ i := by
+    by_contra hlt
+    have hk := List.pairwise_iff_getElem.mp hv.sorted i j hil hjl (by omega)
+    rw [List.getElem?_eq_some_iff.mp hj |>.2] at hk
+    have hT' := evtTime_of (List.getElem?_eq_getElem hil)
+    rcases hk with hk | ⟨hk, hp⟩
+    · change r.2.events[i].time < T + d at hk; rw [← hT'] at hk; linarith
+    · revert hp
+      cases hev : r.2.events[i] with
+      | restart w t =>
+        have hy : w = y := by
+          have := hne; simp [eventLog, List.getElem?_eq_getElem hil, hev] at this
+          exact this.1.symm
+        subst hy
+        exact absurd (by rw [List.getElem?_eq_getElem hil, hev]) (hnr t)
+      | tick w t => simp [Event.phase]
+      | deliver w o t => simp [Event.phase]
+  have hRj : RestartAt r y j := (atCut_succ_restart (r := r) y hj).2.1
+  have := hrs j hji hRj
+  rw [evtTime_of hj] at this
+  change T + d < T at this
+  have : (0 : Time) ≤ d := by positivity
+  linarith
+
 end Run
 
 end Family
@@ -3348,7 +3476,8 @@ private theorem regular_read_holds {V : Type} [Fintype V] [DecidableEq V] {ep : 
     (hu : evtTime r j < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC) (has : a.slot = s) {v₂ : V} {i₂ : Nat}
     {q₂ : Tally (Fintype.card V)} (hq₂ : q₂ ∈ Reads.talliesAt r v₂ i₂) (hk₂ : q₂.kind = .regular)
     (hs₂ : q₂.slot = s) (hh₂ : r.2.point.HonestAt v₂ (r.2.cutTime (i₂ + 1)))
-    (hg : g ≤ 4 * r.1.ΔAC * s) (hz : r.2.cutTime (i₂ + 1) ≤ z) :
+    (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hz : r.2.cutTime (i₂ + 1) ≤ z ∨ 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z) :
     a ∈ q₂.heads.held ∨ ∃ a₁ ∈ q₂.heads.held, ∃ a₂ ∈ q₂.heads.held,
       a₁ ≠ a₂ ∧ a₁ ≠ a ∧ a₂ ≠ a ∧ a₁.signer = a.signer ∧ a₂.signer = a.signer ∧
       a₁.slot = a.slot ∧ a₂.slot = a.slot := by
@@ -3396,7 +3525,49 @@ private theorem regular_read_holds {V : Type} [Fintype V] [DecidableEq V] {ep : 
         4 * r.1.ΔAC * a.slot + 2 * r.1.ΔAC := max_lt hτ (by linarith)
     linarith
   have hy : r.2.point.HonestAt v₂ (evtTime r i₂) := hh₂
-  have key := head_held_before_freeze_of_max hv hnet hx hsj hτ hy hc hz hd hf hrs
+  have key : (∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC,
+        (a, u) ∈ (Reads.atCut r v₂ i₂).node.ac.heads) ∨
+      ∃ a₁ a₂ : HeadVote (Fintype.card V), a₁ ≠ a₂ ∧ a₁ ≠ a ∧ a₂ ≠ a ∧
+        a₁.signer = a.signer ∧ a₂.signer = a.signer ∧ a₁.slot = a.slot ∧ a₂.slot = a.slot ∧
+        (∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC,
+          (a₁, u) ∈ (Reads.atCut r v₂ i₂).node.ac.heads) ∧
+        ∃ u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC,
+          (a₂, u) ∈ (Reads.atCut r v₂ i₂).node.ac.heads := by
+    rcases hz with hz | hdz
+    · exact head_held_before_freeze_of_max hv hnet hx hsj hτ hy hc hz hd hf hrs
+    -- the reader's tick at the freeze, within the service horizon; its pool persists to the read
+    have hT0 : 0 ≤ 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC := by positivity
+    obtain ⟨k, hk⟩ := tick_before hv hc (fun w => hnr₂ w) hT0 hf hy
+      (fun j' hj' hR => lt_of_le_of_lt (hrs j' hj' hR) (by linarith))
+    have hkt : evtTime r k = 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC := evtTime_of hk
+    have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hk).1
+    have hki : k < i₂ := by
+      by_contra hn
+      have h1 := evtTime_mono hv (not_lt.mp hn) hkl
+      have h2 : q₂.time ≤ evtTime r i₂ := hqt₂
+      have h3 : q₂.time = 4 * r.1.ΔAC * s + 6 * r.1.ΔAC := htime.trans hS6
+      rw [hkt, has] at h1
+      linarith
+    have hyk : r.2.point.HonestAt v₂ (evtTime r k) :=
+      fun hf' => hy (r.2.point.faultyAt_mono (evtTime_mono hv hki.le hl₂) hf')
+    have hdk : deadline r v₂ k (max (evtTime r j) g) r.1.ΔAC ≤
+        4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC := by
+      have h1 := deadline_le (r := r) (y := v₂) (k := k) (τ := max (evtTime r j) g)
+        (δ := r.1.ΔAC) (fun j' hj' hR => hrs j' (hj'.trans hki.le) hR)
+      have h2 : max (max (evtTime r j) g) (4 * r.1.ΔAC * a.slot) <
+          4 * r.1.ΔAC * a.slot + 2 * r.1.ΔAC := max_lt hτ (by linarith)
+      linarith
+    have hpers := heads_persist hv v₂ hki.le fun j' h1 h2 w hw => by
+      have hR := hrs j' (by omega) (atCut_succ_restart (r := r) v₂ hw).2.1
+      have hm := evtTime_mono hv h1 (by omega : j' < r.2.events.length)
+      linarith
+    rcases head_held_before_freeze_of_max hv hnet hx hsj hτ hyk (tick_isCall hv hk)
+        (by rw [hkt, has]; exact hdz) hdk hkt.ge
+        (fun j' hj' hR => hrs j' (hj'.trans hki.le) hR) with
+      ⟨u, hu, hm⟩ | ⟨a₁, a₂, h12, h1, h2, hs1, hs2, hl1, hl2, ⟨u₁, hu₁, hm₁⟩, u₂, hu₂, hm₂⟩
+    · exact Or.inl ⟨u, hu, hpers _ hm⟩
+    · exact Or.inr ⟨a₁, a₂, h12, h1, h2, hs1, hs2, hl1, hl2, ⟨u₁, hu₁, hpers _ hm₁⟩, u₂, hu₂,
+        hpers _ hm₂⟩
   have inHeld : ∀ c : HeadVote (Fintype.card V), c.slot = a.slot →
       (∃ u, u < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC ∧
         (c, u) ∈ (Reads.atCut r v₂ i₂).node.ac.heads) → c ∈ q₂.heads.held := by
@@ -3436,7 +3607,37 @@ theorem regular_supporters_relayed {V : Type} [Fintype V] [DecidableEq V] {ep : 
   have hjt : evtTime r j ≤ evtTime r i₁ := evtTime_mono hv (by omega) hl₁
   have hx : r.2.point.HonestAt v₁ (evtTime r j) :=
     fun hf => hh₁ (r.2.point.faultyAt_mono hjt hf)
-  exact regular_read_holds hv hnet hx hsj (by rw [hju]; exact hu) has hq₂ hk₂ hs₂ hh₂ hg hz
+  exact regular_read_holds hv hnet hx hsj (by rw [hju]; exact hu) has hq₂ hk₂ hs₂ hh₂ hg
+    (Or.inl hz)
+
+
+open Family in
+/-- `regular_supporters_relayed` with the reader's event unbounded: the service horizon `z`
+need only cover the freeze `ts(s) + 3Δ`, at which the reader ticks before its read (it did not
+restart after `ts(s)`, so it was awake, `tick_before`). -/
+theorem regular_supporters_relayed' {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {g z : Time}
+    (hnet : NetService r g z) {v₁ v₂ : V} {i₁ i₂ : Nat} {q₁ q₂ : Tally (Fintype.card V)}
+    {s : Nat} (hq₁ : q₁ ∈ Reads.talliesAt r v₁ i₁) (hk₁ : q₁.kind = .regular)
+    (hs₁ : q₁.slot = s) (hh₁ : r.2.point.HonestAt v₁ (r.2.cutTime (i₁ + 1)))
+    (hq₂ : q₂ ∈ Reads.talliesAt r v₂ i₂) (hk₂ : q₂.kind = .regular) (hs₂ : q₂.slot = s)
+    (hh₂ : r.2.point.HonestAt v₂ (r.2.cutTime (i₂ + 1))) (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hdz : 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z) :
+    ∀ a ∈ q₁.heads.support, a ∈ q₂.heads.held ∨ ∃ a₁ ∈ q₂.heads.held, ∃ a₂ ∈ q₂.heads.held,
+      a₁ ≠ a₂ ∧ a₁ ≠ a ∧ a₂ ≠ a ∧ a₁.signer = a.signer ∧ a₂.signer = a.signer ∧
+      a₁.slot = a.slot ∧ a₂.slot = a.slot := by
+  intro a ha
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  -- the supporter: admitted by `v₁` before `ts(s) + 2Δ`
+  obtain ⟨hl₁, -, -, -, A₁, hR₁, -, hA₁, -⟩ := regular_event hv v₁ hq₁ hk₁
+  obtain ⟨u, hu, hau, has⟩ := hR₁.2.2.2 a ha
+  rw [hs₁] at hu has
+  obtain ⟨j, hj, hsj, hju⟩ := pool_head_admitted hv (hA₁ _ hau)
+  have hjt : evtTime r j ≤ evtTime r i₁ := evtTime_mono hv (by omega) hl₁
+  have hx : r.2.point.HonestAt v₁ (evtTime r j) :=
+    fun hf => hh₁ (r.2.point.faultyAt_mono hjt hf)
+  exact regular_read_holds hv hnet hx hsj (by rw [hju]; exact hu) has hq₂ hk₂ hs₂ hh₂ hg
+    (Or.inr hdz)
 
 open Family in
 /-- **A regular read holds an optimistic read's resolved support** of its slot (the refined lane's
@@ -3470,7 +3671,40 @@ theorem optimistic_supporters_relayed {V : Type} [Fintype V] [DecidableEq V] {ep
   have hu : evtTime r j < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC := by
     have h1 : q₁.time < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC := hlt
     rw [hju]; linarith
-  exact regular_read_holds hv hnet hx hsj hu has hq₂ hk₂ hs₂ hh₂ hg hz
+  exact regular_read_holds hv hnet hx hsj hu has hq₂ hk₂ hs₂ hh₂ hg (Or.inl hz)
+
+
+open Family in
+/-- `optimistic_supporters_relayed` with the reader's event unbounded: the service horizon `z`
+need only cover the freeze `ts(s) + 3Δ`, at which the reader ticks before its read (it did not
+restart after `ts(s)`, so it was awake, `tick_before`). -/
+theorem optimistic_supporters_relayed' {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {g z : Time}
+    (hnet : NetService r g z) {v₁ v₂ : V} {i₁ i₂ : Nat} {q₁ q₂ : Tally (Fintype.card V)}
+    {s : Nat} (hl₁ : i₁ < r.2.events.length) (hh₁ : r.2.point.HonestAt v₁ (r.2.cutTime (i₁ + 1)))
+    (hq₁ : q₁ ∈ Reads.talliesAt r v₁ i₁) (hk₁ : q₁.kind = .optimistic) (hs₁ : q₁.slot = s)
+    (hq₂ : q₂ ∈ Reads.talliesAt r v₂ i₂) (hk₂ : q₂.kind = .regular) (hs₂ : q₂.slot = s)
+    (hh₂ : r.2.point.HonestAt v₂ (r.2.cutTime (i₂ + 1))) (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hdz : 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z) :
+    ∀ a ∈ q₁.heads.support, a ∈ q₂.heads.held ∨ ∃ a₁ ∈ q₂.heads.held, ∃ a₂ ∈ q₂.heads.held,
+      a₁ ≠ a₂ ∧ a₁ ≠ a ∧ a₂ ≠ a ∧ a₁.signer = a.signer ∧ a₂.signer = a.signer ∧
+      a₁.slot = a.slot ∧ a₂.slot = a.slot := by
+  intro a ha
+  obtain ⟨hsl, hlt, hsup⟩ := optimistic_event hv v₁ hq₁ hk₁
+  obtain ⟨u, hau, has⟩ := hsup a ha
+  rw [hs₁] at has hlt
+  have hqt : q₁.time = evtTime r i₁ := (tally_frame_retained r.2 hv v₁ i₁ hl₁ q₁ hq₁).1
+  -- the stamp is at most the read's event time
+  obtain ⟨e, he, -, hue⟩ := (poolInv hv v₁ (i₁ + 1)).2.2 _ hau
+  have hue' : u ≤ evtTime r i₁ := hue.trans (evtTime_mono hv (by omega) hl₁)
+  obtain ⟨j, hj, hsj, hju⟩ := pool_head_admitted hv hau
+  have hjt : evtTime r j ≤ evtTime r i₁ := evtTime_mono hv (by omega) hl₁
+  have hx : r.2.point.HonestAt v₁ (evtTime r j) :=
+    fun hf => hh₁ (r.2.point.faultyAt_mono hjt hf)
+  have hu : evtTime r j < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC := by
+    have h1 : q₁.time < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC := hlt
+    rw [hju]; linarith
+  exact regular_read_holds hv hnet hx hsj hu has hq₂ hk₂ hs₂ hh₂ hg (Or.inr hdz)
 
 open Family Model in
 /-- **The FULL edges below a relayed block are sampled before the voter's deadline** (the joint

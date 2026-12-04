@@ -74,10 +74,18 @@ def HonestFastLock (r : (epbsSystem ep V).Run) (σ₀ : Nat) (l : Lock) (i : Nat
   i ≤ r.2.events.length ∧ ∃ v, r.2.point.HonestAt v (r.2.cutTime i) ∧
     l ∈ (Reads.atCut r v i).node.ac.locks ∧ l.fast = true ∧ σ₀ ≤ l.slot
 
+theorem honestFastLock_iff {r : (epbsSystem ep V).Run} {σ₀ : Nat} {l : Lock} {i : Nat} :
+    HonestFastLock r σ₀ l i ↔ i ≤ r.2.events.length ∧ ∃ v, r.2.point.HonestAt v (r.2.cutTime i) ∧
+      l ∈ (Reads.atCut r v i).node.ac.locks ∧ l.fast = true ∧ σ₀ ≤ l.slot := Iff.rfl
+
 /-- Blocks with roots `ρ₁` and `ρ₂` are comparable among the held blocks. -/
 def RootsComparable (r : (epbsSystem ep V).Run) (ρ₁ ρ₂ : Nat) : Prop :=
   ∀ X ∈ HeldBlocks r, X.root = ρ₁ → ∀ Y ∈ HeldBlocks r, Y.root = ρ₂ →
     Goldilocks.Anc (HeldBlocks r) X Y ∨ Goldilocks.Anc (HeldBlocks r) Y X
+
+theorem rootsComparable_iff {r : (epbsSystem ep V).Run} {ρ₁ ρ₂ : Nat} :
+    RootsComparable r ρ₁ ρ₂ ↔ ∀ X ∈ HeldBlocks r, X.root = ρ₁ → ∀ Y ∈ HeldBlocks r, Y.root = ρ₂ →
+      Goldilocks.Anc (HeldBlocks r) X Y ∨ Goldilocks.Anc (HeldBlocks r) Y X := Iff.rfl
 
 /-! ### Named inputs
 
@@ -95,6 +103,10 @@ def CountedBefore (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop
   ∀ l n, Q l n → ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧
     BallotAbove r l.target.root a
 
+theorem countedBefore_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop} :
+    CountedBefore r Q ↔ ∀ l n, Q l n → ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧
+      BallotAbove r l.target.root a := Iff.rfl
+
 /-- **Named input: fast locks of one slot are comparable** (stock
 Goldilocks/Lemmas/AC/Steps/Compatible/Same.lean), for a slot whose relay window ends by `z`
 (`ts s + 3Δ ≤ z`): the writes read supporters admitted before `ts s + 2Δ`. -/
@@ -102,6 +114,12 @@ def SameSlotComparable (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (
   ∀ l₁ n₁ l₂ n₂, Q l₁ n₁ → Q l₂ n₂ → l₁.slot = l₂.slot →
     4 * r.1.ΔAC * l₁.slot + 3 * r.1.ΔAC ≤ z →
     RootsComparable r l₁.target.root l₂.target.root
+
+theorem sameSlotComparable_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop}
+    {z : Time} :
+    SameSlotComparable r Q z ↔ ∀ l₁ n₁ l₂ n₂, Q l₁ n₁ → Q l₂ n₂ → l₁.slot = l₂.slot →
+      4 * r.1.ΔAC * l₁.slot + 3 * r.1.ΔAC ≤ z →
+      RootsComparable r l₁.target.root l₂.target.root := Iff.rfl
 
 /-- **Named input: an honest FG attestation above height `H` is sourced by a fast lock** held by
 the end of its event. Its target is the entry ancestor of the `toFG` source
@@ -454,6 +472,14 @@ def JointLock (r : (epbsSystem ep V).Run) (σ : Nat) (l : Lock) (n : Nat) : Prop
       (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post ∧
       r.2.point.HonestAt v r.2.horizon ∧
       l ∈ (Family.tickPre r v j t pre).1.st.node.ac.locks ∧ l.fast = true ∧ σ ≤ l.slot
+
+theorem jointLock_iff {r : (epbsSystem ep V).Run} {σ : Nat} {l : Lock} {n : Nat} :
+    JointLock r σ l n ↔ HonestFastLock r σ l n ∨
+      ∃ v j t pre post, n = j + 1 ∧ r.2.events[j]? = some (.tick v t) ∧ r.1.awake v t = true ∧
+        (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post ∧
+        r.2.point.HonestAt v r.2.horizon ∧
+        l ∈ (Family.tickPre r v j t pre).1.st.node.ac.locks ∧ l.fast = true ∧ σ ≤ l.slot :=
+  Iff.rfl
 
 /-- A lock of `JointLock r σ` is of slot at least `σ`. -/
 theorem jointLock_slot_ge {σ : Nat} {l : Lock} {n : Nat} (h : JointLock r σ l n) : σ ≤ l.slot := by
