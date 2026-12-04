@@ -4,6 +4,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeig
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
@@ -165,6 +167,24 @@ theorem opening_walk_anchor_of_global_comparison {sp : Goldilocks.AC.ACParams}
     (fun _ ⟨C, hC, h⟩ => h ▸ hslots C hC) hrefined
     (hcomp.imp (extends_in_held_frame hfg hU hsub hQ hB rfl hBa)
       (extends_in_held_frame hfg hU hsub hB hQ hBa rfl))
+
+/-- Trace the voter anchor through re-clipping, unlock and the initial clipping
+to its actual stored lock. Unlock can also move the lock to the finalized floor. -/
+theorem opening_anchor_floor_or_source {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time}
+    (hfloor : ∀ x : Node, (∃ B ∈ Φ.tree, B.root = x.root) →
+      Extends Φ ⟨Φ.F.root, .pending⟩ x) :
+    let a := AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t false)) Φ t
+    a = ⟨Φ.F.root, .pending⟩ ∨ ∃ l ∈ A.locks, sp.slot t ≤ l.expiry ∧ Extends Φ a l.target := by
+  intro a
+  rcases AC.anchor_cases (A := AC.unlock sp A Φ t (AC.views sp A Φ t false)) with ha | ⟨l, hl, ha⟩
+  · exact Or.inl ha
+  obtain ⟨m, hm, -, -, -, -, -, -, hlm⟩ := AC.mem_live hl
+  obtain ⟨k, hk, hmk⟩ := AC.unlock_target hm
+  obtain ⟨l₀, hl₀, hle, -, -, -, -, -, hkl⟩ := AC.mem_live hk
+  rw [ha] at hlm
+  refine Or.inr ⟨l₀, hl₀, hle, hlm.trans (?_ : Extends Φ m.target k.target) |>.trans hkl⟩
+  exact hmk.elim (fun h => h ▸ hfloor k.target (AC.live_root hk)) id
 
 /-- The emitted HEAD itself carries the tally of its actual pre-cast walk. -/
 private theorem head_tally_of_tryHead {sp : Goldilocks.AC.ACParams} {A : State sp.n}
