@@ -51,6 +51,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFa
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Trace
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.TreeFrom
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Unforgeable
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
