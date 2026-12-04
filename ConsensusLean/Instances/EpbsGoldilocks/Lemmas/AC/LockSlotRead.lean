@@ -406,8 +406,8 @@ private theorem ReadInv.ingest {s : Nat} {t : Time} {L : Local ep p} (h : ReadIn
   split
   · exact (h.frame (U := { L with
       seen := o :: L.seen
-      relay := if o.auth = .none then L.relay else o :: L.relay }) rfl rfl rfl rfl).publish hts
-      hslot m hm _
+      relay := if (∀ x, m ≠ Message.observation x) then o :: L.relay else L.relay })
+      rfl rfl rfl rfl).publish hts hslot m hm (some o)
   · exact h.frame rfl rfl rfl rfl
 
 private theorem ReadInv.recordOwn {s : Nat} {t : Time} {L : Local ep p} (h : ReadInv s t L)

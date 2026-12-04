@@ -59,14 +59,18 @@ theorem keeps_publish (L : Local ep p) (origin : Option (Object p.n))
 theorem keeps_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
     Keeps L (ingest L o ds) := by
   classical
-  let U : Local ep p := {L with
-    seen := o :: L.seen
-    relay := if o.auth = .none then L.relay else o :: L.relay}
+  let U : Local ep p := {L with seen := o :: L.seen}
   have hU : Keeps L U := Keeps.refl L
+  have hrel : ∀ {W : Local ep p}, Keeps L W → Keeps L {W with relay := o :: W.relay} :=
+    fun hW => ⟨hW.1, hW.2.1, hW.2.2⟩
+  have hif : ∀ {c : Prop} [Decidable c] {X Y : Local ep p}, Keeps L X → Keeps L Y →
+      Keeps L (if c then X else Y) := by
+    intro c _ X Y hX hY; split; exacts [hX, hY]
   have hite : ∀ {c : Prop} [Decidable c] (x : List (Nat × PaymentEvidence p.n))
       (y : List (Bid p.n × Nat)) {W : Local ep p}, Keeps L W →
-      Keeps L (if c then {W with certificates := x, reservations := y} else W) := by
-    intro c _ x y W hW; split; exacts [hW, hW]
+      Keeps L (if c then {W with relay := o :: W.relay, certificates := x, reservations := y}
+        else W) := by
+    intro c _ x y W hW; split; exacts [⟨hW.1, hW.2.1, hW.2.2⟩, hW]
   unfold Family.ingest
   split
   · exact Keeps.refl L
@@ -79,10 +83,10 @@ theorem keeps_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × N
   dsimp only
   split
   · split
-    · exact hU.trans (keeps_publish U _ _)
+    · exact hU.trans (keeps_publish _ _ _)
     · exact hU
   · split
-    · exact hU.trans (keeps_transition U _)
+    · exact (hrel hU).trans (keeps_transition _ _)
     · exact hU
   · exact hU
   · split

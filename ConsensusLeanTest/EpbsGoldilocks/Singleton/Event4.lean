@@ -24,9 +24,11 @@ noncomputable def P4 : Envelope pub1.n := ⟨k0, 1, B1.root, B1.input⟩
 /-- The own sample of `B1`'s payload. -/
 noncomputable def obs1 : SampleObs := ⟨1, B1.root, B1.input⟩
 
-theorem released_ite {c : Prop} [Decidable c] (U : Loc) (x : List (Nat × PaymentEvidence pub1.n))
+theorem released_ite {c : Prop} [Decidable c] (U : Loc) (r : List (Wire.Object pub1.n))
+    (x : List (Nat × PaymentEvidence pub1.n))
     (y : List (Bid pub1.n × Nat)) :
-    (if c then {U with certificates := x, reservations := y} else U).released = U.released := by
+    (if c then {U with relay := r, certificates := x, reservations := y}
+      else U).released = U.released := by
   split <;> rfl
 
 theorem released_ingest (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item pub1.n × Nat)) :
@@ -48,13 +50,15 @@ theorem released_ingest (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item
   · rfl
   · split
     · split
-      · exact (released_ite _ _ _).trans rfl
+      · exact (released_ite _ _ _ _).trans rfl
       · rfl
     · rfl
 
-theorem mem_blocks_ite {c : Prop} [Decidable c] {U : Loc} {x : List (Nat × PaymentEvidence pub1.n)}
+theorem mem_blocks_ite {c : Prop} [Decidable c] {U : Loc} {r : List (Wire.Object pub1.n)}
+    {x : List (Nat × PaymentEvidence pub1.n)}
     {y : List (Bid pub1.n × Nat)} {e : Blk × Time} (h : e ∈ U.node.ac.blocks) :
-    e ∈ (if c then {U with certificates := x, reservations := y} else U).node.ac.blocks := by
+    e ∈ (if c then {U with relay := r, certificates := x, reservations := y}
+      else U).node.ac.blocks := by
   by_cases hc : c
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]; exact h
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]; exact h
@@ -257,9 +261,10 @@ theorem release_seen (L : Loc) : (Family.release L).seen = L.seen := by
   dsimp only
   split <;> rfl
 
-theorem seen_ite {c : Prop} [Decidable c] (U : Loc) (x : List (Nat × PaymentEvidence pub1.n))
+theorem seen_ite {c : Prop} [Decidable c] (U : Loc) (r : List (Wire.Object pub1.n))
+    (x : List (Nat × PaymentEvidence pub1.n))
     (y : List (Bid pub1.n × Nat)) :
-    (if c then {U with certificates := x, reservations := y} else U).seen = U.seen := by
+    (if c then {U with relay := r, certificates := x, reservations := y} else U).seen = U.seen := by
   split <;> rfl
 
 /-- Admitting an object adds at most that object to the seen log. -/
@@ -283,7 +288,7 @@ theorem seen_ingest (L : Loc) (o : Wire.Object pub1.n) (ds : List (Wire.Item pub
   · rfl
   · split
     · split
-      · exact (seen_ite _ _ _).trans rfl
+      · exact (seen_ite _ _ _ _).trans rfl
       · rfl
     · rfl
 
@@ -309,7 +314,7 @@ theorem mem_seen_ingest {L : Loc} {o : Wire.Object pub1.n} {d : Wire.Body pub1.n
     · rfl
     · split
       · split
-        · exact (seen_ite _ _ _).trans rfl
+        · exact (seen_ite _ _ _ _).trans rfl
         · rfl
       · rfl
 

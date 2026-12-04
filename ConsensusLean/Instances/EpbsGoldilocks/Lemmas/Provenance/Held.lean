@@ -94,24 +94,25 @@ theorem held_publish {L : Local ep p} (h : Held ok L) (origin : Option (Object p
 theorem held_ingest {L : Local ep p} (h : Held ok L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) (ho : AllParts ok o) : Held ok (ingest L o ds) := by
   classical
-  let U : Local ep p := {L with
-    seen := o :: L.seen
-    relay := if o.auth = .none then L.relay else o :: L.relay}
+  let U : Local ep p := {L with seen := o :: L.seen}
   have hU : Held ok U := by
-    refine ⟨fun z hz => ?_, fun z hz => ?_, h.2.2.1, h.2.2.2⟩
-    · rcases List.mem_cons.mp hz with rfl | hz
-      · exact ho
-      · exact h.1 z hz
-    · change z ∈ (if o.auth = Model.Auth.none then L.relay else o :: L.relay) at hz
-      split at hz
-      · exact h.2.1 z hz
-      · rcases List.mem_cons.mp hz with rfl | hz
-        · exact ho
-        · exact h.2.1 z hz
+    refine ⟨fun z hz => ?_, h.2.1, h.2.2.1, h.2.2.2⟩
+    rcases List.mem_cons.mp hz with rfl | hz
+    · exact ho
+    · exact h.1 z hz
+  have hrel : ∀ {W : Local ep p}, Held ok W → Held ok {W with relay := o :: W.relay} :=
+    fun hW => ⟨hW.1, fun z hz => (List.mem_cons.mp hz).elim (fun e => e ▸ ho) (hW.2.1 z),
+      hW.2.2.1, hW.2.2.2⟩
+  have hif : ∀ {c : Prop} [Decidable c] {X Y : Local ep p}, Held ok X → Held ok Y →
+      Held ok (if c then X else Y) := by
+    intro c _ X Y hX hY; split; exacts [hX, hY]
   have hite : ∀ {c : Prop} [Decidable c] (x : List (Nat × PaymentEvidence p.n))
       (y : List (Bid p.n × Nat)) {W : Local ep p}, Held ok W →
-      Held ok (if c then {W with certificates := x, reservations := y} else W) := by
-    intro c _ x y W hW; split; exacts [hW, hW]
+      Held ok (if c then {W with relay := o :: W.relay, certificates := x, reservations := y}
+        else W) := by
+    intro c _ x y W hW; split
+    · exact ⟨hW.1, (hrel hW).2.1, hW.2.2.1, hW.2.2.2⟩
+    · exact hW
   unfold Family.ingest
   split
   · exact h
@@ -131,10 +132,14 @@ theorem held_ingest {L : Local ep p} (h : Held ok L) (o : Object p.n)
   dsimp only
   split
   · split
-    · exact held_publish hU _ _
+    · refine held_publish (L := {U with relay := if ∀ x, _ ≠ Message.observation x then
+        o :: L.relay else L.relay}) ⟨hU.1, fun z hz => ?_, hU.2.2.1, hU.2.2.2⟩ _ _
+      dsimp only at hz
+      split at hz
+      exacts [(hrel hU).2.1 z hz, hU.2.1 z hz]
     · exact hU
   · split
-    · exact held_transition hU _
+    · exact held_transition (hrel hU) _
     · exact hU
   · exact hU
   · split
