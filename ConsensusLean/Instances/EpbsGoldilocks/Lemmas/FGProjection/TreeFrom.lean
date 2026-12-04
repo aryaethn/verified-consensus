@@ -69,8 +69,9 @@ theorem TreeFrom.of {L L' : Local ep p} (h : TreeFrom hn hash L)
   ⟨fun B hB => (h.1 B (ht hB)).mono hs, fun e he => h.2 e (hq e he)⟩
 
 theorem TreeFrom.cert_ite {U : Local ep p} (h : TreeFrom hn hash U) {c : Prop} [Decidable c]
-    (x : List (Nat × PaymentEvidence p.n)) (y : List (Bid p.n × Nat)) :
-    TreeFrom hn hash (if c then {U with certificates := x, reservations := y} else U) := by
+    (r : List (Object p.n)) (x : List (Nat × PaymentEvidence p.n)) (y : List (Bid p.n × Nat)) :
+    TreeFrom hn hash (if c then {U with relay := r, certificates := x, reservations := y}
+      else U) := by
   split
   · exact h
   · exact h
@@ -160,7 +161,7 @@ theorem TreeFrom.ingest {L : Local ep p} (h : TreeFrom hn hash L) (o : Object p.
           rcases hU hB with rfl | hB
           · exact hprov
           · exact (h.1 B hB).mono hsub
-        refine TreeFrom.cert_ite ?_ _ _
+        refine TreeFrom.cert_ite ?_ _ _ _
         exact hW _ (node_onBlock_tree _ _ _ _) rfl rfl rfl
       · exact h.of (fun _ hX => hX) hsub (fun e he => he)
     · exact h.of (fun _ hX => hX) hsub (fun e he => he)

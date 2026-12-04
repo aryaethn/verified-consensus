@@ -17,16 +17,6 @@ noncomputable abbrev child (cs : List (Object sp1.n)) : Object sp1.n :=
   .mk (.signed G1.proposer (.proposer 1)) (.item item) cs
 noncomputable abbrev ds := [(item, 0)]
 
-private theorem cert_node {c : Prop} [Decidable c] (U : Family.Local ep1 pub1)
-    (x : List (Nat × PaymentEvidence pub1.n)) (y : List (Bid pub1.n × Nat)) :
-    (if c then {U with certificates := x, reservations := y} else U).node = U.node := by
-  cases ‹Decidable c› <;> rfl
-
-private theorem cert_pending {c : Prop} [Decidable c] (U : Family.Local ep1 pub1)
-    (x : List (Nat × PaymentEvidence pub1.n)) (y : List (Bid pub1.n × Nat)) :
-    (if c then {U with certificates := x, reservations := y} else U).pending = U.pending := by
-  cases ‹Decidable c› <;> rfl
-
 private theorem current (L : Family.Local ep1 pub1) (cs : List (Object sp1.n)) (ht : L.time = 7) :
     ¬ Family.futureSlot L (child cs) :=
   Family.not_futureSlot_item L rfl (by rw [ht]; change 1 ≤ sp1.toParams.slotOf 7; decide)
@@ -92,8 +82,7 @@ private theorem consumed (L : Family.Local ep1 pub1) (cs : List (Object sp1.n))
         some fullChild := by
     unfold Family.transition Node.onBlock
     erw [ht', ite_eq_right_of_eq_false _ _ (eq_false hsl), hf', hs']; exact hb
-  rw [← hW, cert_node, cert_pending]
-  exact ⟨accept _ rfl rfl, rfl⟩
+  split at hW <;> subst hW <;> exact ⟨accept _ rfl rfl, rfl⟩
 
 private noncomputable abbrev recv (queue := start.pending) (L := start) :=
   Family.release (Family.ingest {L with pending := queue} env ds)

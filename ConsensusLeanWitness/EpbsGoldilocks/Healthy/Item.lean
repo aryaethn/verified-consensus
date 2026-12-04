@@ -162,6 +162,7 @@ noncomputable def blockS (S : Sym) (o : Obj) (i : Wire.Item N) (s d : Nat) (k : 
     hr := hr
     F := F
     certificates := certsC o i (i.beacon 0 d k).root ++ T.certificates
+    relay := o :: T.relay
     wrappers := (qC T.key T.time o (T.wrappers, T.forwards) (i.beacon 0 d k)).1
     forwards := (qC T.key T.time o (T.wrappers, T.forwards) (i.beacon 0 d k)).2 ++
       fwdC T.seen T.key T.time T.ac r.1 [] (r.2.map (·.msg)) (some o) }
@@ -270,6 +271,7 @@ theorem ingest_item {S : Sym} (_hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {
     · rename_i h; exact absurd hcond h
     change (fun U : Loc => if U.node.fg.blocks (i.beacon 0 d k).root = some (i.beacon 0 d k) then
         { U with
+          relay := o :: U.relay
           certificates := (i.header.paymentEvidence.filterMap fun e => some ((i.beacon 0 d k).root,
             ({e with votes := e.votes.filter fun w => Family.backed o.parts (.head w)} :
               PaymentEvidence N))) ++ U.certificates

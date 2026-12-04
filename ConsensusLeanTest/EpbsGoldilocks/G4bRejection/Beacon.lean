@@ -14,8 +14,8 @@ binds `P` FULL. `f` signs two slot-10 HEAD votes: `vA` on `(h′, PENDING)`, del
 late waker `L` only, and `vA'` on `(P, PENDING)`, delivered to the other honest nodes.
 
 * `lock_written` (the lock): in slot 10 before its 2Δ cut, `L` holds `h′` and `vA` alone. The
-  Spec's `AC.optimistic` writes the fast lock `(h′, PENDING)` of slot 10 with expiry 12 and
-  records `(h′, PENDING)`: the sole signer meets `3N ≤ 4·actual` for `N = 1`.
+  Spec's `AC.optimistic` writes the slot-10 fast lock `(h′, PENDING)` (expiry 12 when `c = 2`)
+  and records `(h′, PENDING)`: the sole signer meets `3N ≤ 4·actual` for `N = 1`.
 * `proposer_stops_at_P` (relay): `L` relays `h′` and `vA`, so every honest node holds both of
   `f`'s votes before the slot-11 proposal. The equivocator counts as a wildcard on both statuses
   of `P` (`score_pair`), the older split takes FULL, and `h′`, which binds EMPTY, is not a child
@@ -275,18 +275,22 @@ theorem live_nil {A : State sp.n} (h : A.locks = []) (Φ : Frame sp.n) (t : Time
   unfold AC.live; simp [h]
 
 /-- **The lock.** In slot 10 before its 2Δ cut, `L` holds `h′` and `f`'s vote `vA` only. With
-one C1 seat, `optimistic` writes the fast lock `(h′, PENDING)` of slot 10 with expiry 12 (`k ≥ 2`)
+one C1 seat, `optimistic` writes the fast lock `(h′, PENDING)` with the capped first expiry
 and records `(h′, PENDING)`. -/
 theorem lock_written (t : Time) (hs : sp.slot t = 10) (hw : t < sp.ts 10 + 2 * sp.Δ)
     (hc : sp.committeeSize = 1) :
-    (AC.optimistic sp (L0 sp) (Φ0 sp) t).locks = [lock] ∧
+    (AC.optimistic sp (L0 sp) (Φ0 sp) t).locks =
+      [{lock with expiry := min (10 + sp.k) (10 + sp.c)}] ∧
     (AC.optimistic sp (L0 sp) (Φ0 sp) t).latestConfirmed = ⟨2, .pending⟩ := by
   classical
   have hw' : t < sp.ts (sp.slot t) + 2 * sp.Δ := by rw [hs]; exact_mod_cast hw
   have hj : AC.joined sp (L0 sp) t := bot_le
-  have hheld : ((L0 sp).headView (Φ0 sp) (sp.slot t) ⊤).held = {vA sp} := by
-    rw [State.headView, read_top_held, hs]
-    ext v; simp [L0, vA]
+  have hheld : ((L0 sp).headView (Φ0 sp) (sp.slot t) ⊤).support = {vA sp} := by
+    apply singleton_support
+    · rw [State.headView, read_top_held, hs]; ext v; simp [L0, vA]
+    · unfold State.headStamp
+      rw [ite_eq_left ⟨H sp, Or.inr rfl, rfl, le_rfl, fun _ => rfl⟩]
+      simp [State.targetStamp, State.stamp, L0, vA, H, P, of_lt_top]
   have hext : Extends (Φ0 sp) ⟨1, .pending⟩ ⟨2, .pending⟩ :=
     ext_PH sp _ (Or.inl rfl) (Or.inr rfl)
   have hnot : ¬ Extends (Φ0 sp) ⟨2, .pending⟩ ⟨1, .pending⟩ := fun h => absurd
@@ -321,9 +325,6 @@ theorem lock_written (t : Time) (hs : sp.slot t = 10) (hw : t < sp.ts 10 + 2 * s
   unfold AC.fastExpiry
   rw [live_nil sp rfl, hs]
   simp only [lock, List.filter_nil, List.map_nil, List.max?_nil, Option.elim_none]
-  have := sp.two_le_k
-  congr 1
-  omega
 
 /-! ## The honest proposer after relay -/
 
