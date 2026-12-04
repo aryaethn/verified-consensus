@@ -11,6 +11,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
@@ -283,6 +284,26 @@ private theorem emitted_head_of_ready_walk {sp : Goldilocks.AC.ACParams} {A : St
   subst em
   cases hv
   simp [AC.present, beacon_of_root sp (x := ⟨Q.root, .pending⟩) hroot hQ rfl, hslot]
+
+/-- A logged HEAD supplies the tally and walk input of that exact emission. -/
+theorem eventLog_head_tally {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} {e : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    (he : e ∈ eventLog r y j) (hcut : e.cut = .ac ℓ)
+    {em : AC.Em (Family.params (Reads.atCut r y j))} {v : HeadVote (Fintype.card V)}
+    (hem : em ∈ ℓ.emits) (hm : em.msg = .head v) :
+    let sp := Family.params (Reads.atCut r y j)
+    let Φ := eraseFrame ℓ.frame
+    let t := evtTime r j
+    ∃ self A q, em ∈ (AC.tryHead sp A Φ t self).2 ∧
+      em.readPoint.tallies.head? = some q ∧ q.emittedHead = some v ∧ q.frame = Φ ∧
+      q.time = t ∧ WalkInput sp q false A := by
+  obtain ⟨self, hs⟩ := eventLog_ac_step r hv he hcut
+  have h : em ∈ ((epbsAC (Family.params (Reads.atCut r y j))).step self e.acPre ℓ.frame
+      (evtTime r j) ℓ.call).2 := by rw [hs]; exact hem
+  obtain ⟨A, q, ht⟩ := head_tally_of_step h hm
+  exact ⟨self, A, q, ht⟩
 
 /-- Finish opening unanimity at the real pre-cast input. Run-level replay and the
 walk and sampling transfers must all refer to the same call, not the post-event state. -/
