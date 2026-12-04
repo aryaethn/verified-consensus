@@ -24,6 +24,64 @@ namespace Consensus.EpbsGoldilocks
 
 open Goldilocks (Store)
 
+section Seed
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+  (r : (epbsSystem ep V).Run)
+
+/-- Every actual honest HEAD emission of the opening slot, through `z`, names the
+opening proposal's PENDING node. This does not assert agreement on FULL or EMPTY. -/
+def OpeningHeadUnanimous (Q : Beacon (Fintype.card V)) (z : Time) : Prop :=
+  ∀ x k e ℓ em v, r.2.point.HonestAt x (evtTime r k) →
+    e ∈ eventLog r x k → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head v →
+    v.slot = Q.slot → evtTime r k ≤ z → v.target = ⟨Q.root, .pending⟩
+
+theorem openingHeadUnanimous_iff (Q : Beacon (Fintype.card V)) (z : Time) :
+    OpeningHeadUnanimous r Q z ↔
+      ∀ x k e ℓ em v, r.2.point.HonestAt x (evtTime r k) →
+        e ∈ eventLog r x k → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head v →
+        v.slot = Q.slot → evtTime r k ≤ z → v.target = ⟨Q.root, .pending⟩ := Iff.rfl
+
+/-- The post-drain operational proposal determines the HEAD target of its slot. -/
+def OperationalUnanimousAt (g a z : Time) : Prop :=
+  ∀ i Q, HealthyRun r g → DrainedAt ep r g a Q.slot z → HonestProposal r i Q →
+    max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot → slotStart r Q.slot ≤ z →
+    OpeningHeadUnanimous r Q z
+
+theorem operationalUnanimousAt_iff (g a z : Time) : OperationalUnanimousAt r g a z ↔
+    ∀ i Q, HealthyRun r g → DrainedAt ep r g a Q.slot z → HonestProposal r i Q →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot → slotStart r Q.slot ≤ z →
+      OpeningHeadUnanimous r Q z := Iff.rfl
+
+/-- The old reset origin is the actual entry at height `resetHeight + 1` named by the
+first reset signature. It precedes the opening, lies on the unanimous opening's line,
+and supplies the height bound in each honest store holding that opening. -/
+def OldOriginBelowUnanimousAt (g a z : Time) : Prop :=
+  ∀ i Q, HealthyRun r g → DrainedAt ep r g a Q.slot z → HonestProposal r i Q →
+    Q ∈ HonestBlocks r → OpeningHeadUnanimous r Q z →
+    max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot → slotStart r Q.slot + r.1.ΔAC ≤ z →
+    ∀ x k att O, r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) →
+      SignAt r x k att → evtTime r k = a → evtTime r k < slotStart r Q.slot →
+      O ∈ (Reads.atCut r x (k + 1)).node.fg.tree → O.root = att.T →
+      ((Reads.atCut r x (k + 1)).node.fg.σ O.root).h = resetHeight r g + 1 →
+      Goldilocks.Anc (HonestBlocks r) O Q ∧
+      ∀ y j, HonestCut r y j → r.2.cutTime j ≤ z → Q ∈ (Reads.atCut r y j).node.fg.tree →
+        resetHeight r g + 1 ≤ ((Reads.atCut r y j).node.fg.σ Q.root).h
+
+theorem oldOriginBelowUnanimousAt_iff (g a z : Time) : OldOriginBelowUnanimousAt r g a z ↔
+    ∀ i Q, HealthyRun r g → DrainedAt ep r g a Q.slot z → HonestProposal r i Q →
+      Q ∈ HonestBlocks r → OpeningHeadUnanimous r Q z →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot → slotStart r Q.slot + r.1.ΔAC ≤ z →
+      ∀ x k att O, r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) →
+        SignAt r x k att → evtTime r k = a → evtTime r k < slotStart r Q.slot →
+        O ∈ (Reads.atCut r x (k + 1)).node.fg.tree → O.root = att.T →
+        ((Reads.atCut r x (k + 1)).node.fg.σ O.root).h = resetHeight r g + 1 →
+        Goldilocks.Anc (HonestBlocks r) O Q ∧
+        ∀ y j, HonestCut r y j → r.2.cutTime j ≤ z → Q ∈ (Reads.atCut r y j).node.fg.tree →
+          resetHeight r g + 1 ≤ ((Reads.atCut r y j).node.fg.σ Q.root).h := Iff.rfl
+
+end Seed
+
 /-- If a consumer holds a descendant of the designated carrier, the carrier and
 the protected source are in its own tree. The carrier keeps its height even if
 the consumer has a different finalized block, justification or frame key. -/
