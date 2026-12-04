@@ -67,6 +67,8 @@ theorem seen_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Na
   · exact fun _ h => h
   split
   · exact fun _ h => h
+  split
+  · exact fun _ h => h
   dsimp only
   split
   · split
@@ -153,9 +155,11 @@ theorem seen_act (L : Local ep p) (d : Duty) : L.seen ⊆ (act L d).1.seen := by
     · exact fun _ h => h
     split <;> exact fun _ h => h
 
-/-- An admitted object, neither of a future slot nor deferred, is seen afterwards. -/
+/-- An admitted object, not a forwarding wrapper, neither of a future slot nor deferred, is seen
+afterwards. -/
 theorem mem_seen_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat))
-    (hf : ¬ futureSlot L o) (hm : ¬ missingDependency L o) : o ∈ (ingest L o ds).seen := by
+    (hw : ¬ Forwarding o) (hf : ¬ futureSlot L o) (hm : ¬ missingDependency L o) :
+    o ∈ (ingest L o ds).seen := by
   classical
   by_cases hs : o ∈ L.seen
   · exact seen_ingest L o ds hs
@@ -165,8 +169,8 @@ theorem mem_seen_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n �
       o ∈ (if c then {W with certificates := x, reservations := z} else W).seen := by
     intro c _ x z W hW; split; exacts [hW, hW]
   unfold Family.ingest
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hs), ite_eq_right_of_eq_false _ _ (eq_false hf),
-    ite_eq_right_of_eq_false _ _ (eq_false hm)]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hw), ite_eq_right_of_eq_false _ _ (eq_false hs),
+    ite_eq_right_of_eq_false _ _ (eq_false hf), ite_eq_right_of_eq_false _ _ (eq_false hm)]
   dsimp only
   split
   · split
@@ -183,7 +187,7 @@ theorem mem_seen_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n �
     · exact hU
 
 theorem mem_seen_recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat))
-    (hf : ¬ futureSlot (noteProposals L [o] ds) o)
+    (hw : ¬ Forwarding o) (hf : ¬ futureSlot (noteProposals L [o] ds) o)
     (hm : ¬ missingDependency (noteProposals L [o] ds) o) : o ∈ (recordOwn L o ds).seen := by
   classical
   have hU : o ∈ (retry (if L.atTick then 0 else
@@ -191,7 +195,7 @@ theorem mem_seen_recordOwn (L : Local ep p) (o : Object p.n) (ds : List (Item p.
       (release (ingest (noteProposals L [o] ds) o ds))).seen := by
     refine seen_retry _ _ ?_
     rw [seen_release]
-    exact mem_seen_ingest _ o ds hf hm
+    exact mem_seen_ingest _ o ds hw hf hm
   have hite : ∀ {c : Prop} [Decidable c] {X Y : Local ep p}, o ∈ X.seen → o ∈ Y.seen →
       o ∈ (if c then X else Y).seen := by
     intro c _ X Y hX hY; split; exacts [hX, hY]
@@ -271,7 +275,7 @@ theorem noOwn_recordOwn (hn : 0 < p.n) {L : Local ep p} (h : Held ok L) (hB : Bl
   rw [recordOwnCalls_eq]
   refine (NoOwn.append (noOwn_ingest _ o ds ho.self hBR) (noOwn_retry hn _ hI hBI)).append ?_
   split
-  · exact NoOwn.ite (noOwn_retry hn _ (held_transition (held_retry _ hI) _)
+  · exact NoOwn.ite (noOwn_retry hn _ (held_publish (held_retry _ hI) _ _)
       (hBI.of (seen_retry _ _))) NoOwn.nil
   · exact NoOwn.nil
 

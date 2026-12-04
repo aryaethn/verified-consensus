@@ -251,6 +251,8 @@ theorem ingest_key_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.n �
   split
   · rfl
   split
+  · rfl
+  split
   · split <;> rfl
   split
   · split <;> rfl
@@ -268,7 +270,7 @@ theorem ingest_key_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.n �
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         change anchor (if W.node.fg.blocks B.root = some B then _ else W) = anchor L
         split <;> rfl
       · rfl
@@ -353,6 +355,8 @@ theorem VotedAt.ingest {L : Local ep p} {lo : Int} (h : VotedAt L lo)
   split
   · exact h
   split
+  · exact h
+  split
   · rename_i m hm
     split
     · let U : Local ep p := {L with
@@ -379,7 +383,7 @@ theorem VotedAt.ingest {L : Local ep p} {lo : Int} (h : VotedAt L lo)
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hu := onBlock_queue (L := U) B h.2.2 h.2.1
         have hw : VotedAt W lo := ⟨h.1.trans hu.1.1, hu.1.2, hu.2⟩
         change VotedAt (if W.node.fg.blocks B.root = some B then _ else W) lo
@@ -401,7 +405,7 @@ theorem VotedAt.release {L : Local ep p} {lo : Int} (h : VotedAt L lo) :
 
 /-- Observing a local sample cannot roll back preparation. -/
 theorem VotedAt.observation {L : Local ep p} {lo : Int} (h : VotedAt L lo) (sample : SampleObs) :
-    VotedAt (transition L (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample)))
+    VotedAt (publish L none (Goldilocks.Node.onMessage L.key L.node L.time (.observation sample)))
       lo := by
   obtain ⟨⟨hl, hh⟩, hq⟩ := onMessage_queue (.observation sample) h.2.2 h.2.1
   exact ⟨h.1.trans hl, hh, hq⟩
@@ -441,7 +445,7 @@ private theorem VotedAt.recordOwn {L : Local ep p} {lo : Int} (h : VotedAt L lo)
     split
     · rename_i e hm ha
       let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
-      let S := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
+      let S := publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
       have hs := onMessage_queue (L := U) m hu.2.2 hu.2.1
       exact VotedAt.retry (if L.atTick then 0 else S.pending.length) (L := S)
         ⟨hu.1.trans hs.1.1, hs.1.2, hs.2⟩
@@ -456,11 +460,18 @@ theorem recordOwn_queuedHeads {L : Local ep p} (h : QueuedHeads L)
     L.node.ac.voted ≤ U.node.ac.voted ∧ U.node.ac.voted ≤ (params U).slot U.time ∧ QueuedHeads U :=
   VotedAt.recordOwn ⟨le_rfl, hv, h⟩ o ds
 
+private theorem forwarded_noHead (fs : List (Forward p.n)) :
+    ∀ c ∈ fs.map forwardCandidate, ∀ a : HeadVote p.n, c.1 ≠ .data (.ac (.head a)) := by
+  intro c hc a ha
+  obtain ⟨⟨t, _ | m, cs⟩, -, rfl⟩ := List.mem_map.mp hc <;> cases ha
+
 private theorem emitted_from_queue {L : Local ep p} {lo : Int} (h : VotedAt L lo) :
-    VotedAt {L with outbox := []} lo ∧ ∀ c ∈ L.outbox, ∀ a : HeadVote p.n,
+    VotedAt {L with outbox := [], forwards := []} lo ∧
+      ∀ c ∈ L.outbox ++ L.forwards.map forwardCandidate, ∀ a : HeadVote p.n,
       c.1 = .data (.ac (.head a)) → (a.slot : Int) ≤ L.node.ac.voted :=
-  ⟨⟨h.1, h.2.1, fun _ hc => (List.not_mem_nil hc).elim⟩,
-    fun c hc a ha => (h.2.2 c hc a ha).2⟩
+  ⟨⟨h.1, h.2.1, fun _ hc => (List.not_mem_nil hc).elim⟩, fun c hc a ha =>
+    (List.mem_append.mp hc).elim (fun hc => (h.2.2 c hc a ha).2)
+      (fun hc => (forwarded_noHead _ c hc a ha).elim)⟩
 
 /-- A clock-aligned duty preserves preparation and accounts for its HEAD candidates. -/
 theorem VotedAt.act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Duty)
@@ -481,7 +492,7 @@ theorem VotedAt.act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Duty)
   | tick t =>
     obtain rfl := htick t rfl
     let r := Goldilocks.Node.acCall L.key L.node L.time .tick
-    let U := transition L (r.1, [r.2])
+    let U := publish L none (r.1, [r.2])
     have hstep := AC.tick_votedStep (params L) (eraseState L.node.ac)
       (eraseFrame (Goldilocks.Node.frame L.node)) L.time L.key h.2.1
     have hq : QueuedHeads U := transition_queue (r.1, [r.2]) h.2.2 hstep.1 (by
@@ -577,10 +588,13 @@ private theorem Fresh.trans {L M U : Local ep p} (h₁ : Fresh L M) (h₂ : Fres
     · exact hd₂ a b ha hb hs
 
 private theorem Fresh.flush (U : Local ep p) :
-    Fresh U {({U with outbox := []} : Local ep p) with outbox := [] ++ U.outbox} :=
+    Fresh U {({U with outbox := [], forwards := []} : Local ep p) with
+      outbox := [] ++ (U.outbox ++ U.forwards.map forwardCandidate)} :=
   Fresh.of_eq rfl fun a ha => by
-    change headIn ([] ++ U.outbox) a at ha
-    rwa [List.nil_append] at ha
+    change headIn ([] ++ (U.outbox ++ U.forwards.map forwardCandidate)) a at ha
+    rw [List.nil_append] at ha
+    exact (headIn_append.mp ha).resolve_right fun ⟨c, hc, hca⟩ =>
+      forwarded_noHead _ c hc a hca
 
 private theorem Fresh.append_noHead {L U : Local ep p} (hv : U.node.ac.voted = L.node.ac.voted)
     {cs : List (Candidate p.n)} (ho : U.outbox = L.outbox ++ cs) (hc : ∀ a, ¬ headIn cs a) :
@@ -657,6 +671,8 @@ private theorem fresh_ingest {L : Local ep p} {lo : Int} (h : VotedAt L lo)
   split
   · exact .refl _
   split
+  · exact .refl _
+  split
   · exact .of_eq rfl fun _ h => h
   split
   · rename_i m hm
@@ -683,7 +699,7 @@ private theorem fresh_ingest {L : Local ep p} {lo : Int} (h : VotedAt L lo)
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : Fresh L W := onBlock_fresh (L := U) B h.2.1
         change Fresh L (if W.node.fg.blocks B.root = some B then _ else W)
         split
@@ -742,7 +758,7 @@ private theorem fresh_recordOwn {L : Local ep p} {lo : Int} (h : VotedAt L lo)
     split
     · rename_i e hm ha
       let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
-      let S := transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
+      let S := publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
       have hs := onMessage_queue (L := U) m hu.2.2 hu.2.1
       exact (hf.trans (onMessage_fresh (L := U) m hu.2.1)).trans
         (fresh_retry (if L.atTick then 0 else S.pending.length) (L := S)
@@ -769,10 +785,10 @@ private theorem fresh_act {L : Local ep p} {lo : Int} (h : VotedAt L lo) (d : Du
   | tick t =>
     obtain rfl := htick t rfl
     let r := Goldilocks.Node.acCall L.key L.node L.time .tick
-    let U := transition L (r.1, [r.2])
+    let U := publish L none (r.1, [r.2])
     have hstep := AC.tick_votedStep (params L) (eraseState L.node.ac)
       (eraseFrame (Goldilocks.Node.frame L.node)) L.time L.key h.2.1
-    have hU : Fresh L U := fresh_of_votedStep hstep rfl _ rfl (by
+    have hU : Fresh L U := fresh_of_votedStep hstep rfl (r.1, [r.2]) rfl (by
       intro l hl
       have hl' := Goldilocks.Cut.ac.inj (List.mem_singleton.mp hl)
       subst l

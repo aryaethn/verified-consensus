@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Trace
 public import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Cuts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 import ConsensusLean.Lemmas.Model.Objects
 
 public section
@@ -60,6 +61,7 @@ open Classical in
 /-- The FG calls of `ingest L o ds`: those of the node handler it runs, if any. -/
 noncomputable def ingestCalls (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
     List (Label ep p (Nat.zero_lt_of_lt L.key.isLt)) :=
+  if Forwarding o then [] else
   if o ∈ L.seen then [] else
   if futureSlot L o then [] else
   if missingDependency L o then [] else
@@ -68,7 +70,7 @@ noncomputable def ingestCalls (L : Local ep p) (o : Object p.n) (ds : List (Item
       fgCalls (Goldilocks.Node.onMessage L.key L.node L.time m).2 else []
   | .data (.fg a) => if o.auth = .signed a.val .fg ∧ a.WellFormed then
       fgCalls (Goldilocks.Node.onAttestation L.node a).2 else []
-  | .data .forwarded => []
+  | .data _ => []
   | .item i => match o.auth, ds.lookup i with
     | .signed k (.proposer s), some digest =>
       let B := i.beacon ep.genesisRoot digest k
@@ -93,17 +95,20 @@ theorem ingest_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     (ds : List (Item p.n × Nat)) :
     FGChain (key' hn L) (fgState hn L) (ingestCalls L o ds) (fgState hn (ingest L o ds)) := by
   classical
+  by_cases hw : Forwarding o
+  · simp only [ingest, ingestCalls, hw, ↓reduceIte]
+    exact .nil _
   by_cases hs : o ∈ L.seen
-  · simp only [ingest, ingestCalls, hs, ↓reduceIte]
+  · simp only [ingest, ingestCalls, hw, hs, ↓reduceIte]
     exact .nil _
   by_cases hf : futureSlot L o
-  · simp only [ingest, ingestCalls, hs, hf, ↓reduceIte]
+  · simp only [ingest, ingestCalls, hw, hs, hf, ↓reduceIte]
     exact .nil _
   by_cases hmd : missingDependency L o
-  · simp only [ingest, ingestCalls, hs, hf, hmd, ↓reduceIte]
+  · simp only [ingest, ingestCalls, hw, hs, hf, hmd, ↓reduceIte]
     exact .nil _
-  simp only [ingest, ingestCalls, hs, hf, hmd, ↓reduceIte]
-  rcases hm : o.msg with i | (m | a | _) <;> try simp only []
+  simp only [ingest, ingestCalls, hw, hs, hf, hmd, ↓reduceIte]
+  rcases hm : o.msg with i | (m | a | _ | _ | _) <;> try simp only []
   · rcases ha : o.auth with ⟨k, (_ | _ | s | _ | _ | _)⟩ | _ <;> (try simp only []) <;>
       try exact .nil _
     rcases hd : ds.lookup i with _ | d <;> (try simp only [])
@@ -130,7 +135,7 @@ theorem ingest_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
       rfl
     · simp only [eq_false hau, ↓reduceIte]
       exact .nil _
-  · exact .nil _
+  all_goals exact .nil _
 
 /-! ### The builder step and the retry -/
 
@@ -242,7 +247,7 @@ noncomputable def recordOwnCalls (hn : 0 < p.n) (L : Local ep p) (o : Object p.n
   | .data (.ac (.envelope e)) =>
     if e.signer = L.key ∧ authentic o (.envelope e) ∧
         (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id) then
-      let V := transition U (Goldilocks.Node.onMessage U.key U.node U.time
+      let V := publish U none (Goldilocks.Node.onMessage U.key U.node U.time
         (.observation ⟨e.slot,e.root,e.payload⟩))
       retryCalls hn (if L.atTick then 0 else V.pending.length) V
     else []
@@ -268,7 +273,7 @@ theorem recordOwn_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
     exact h
   unfold recordOwn recordOwnCalls
   change FGChain _ _ (ingestCalls (noteProposals L [o] ds) o ds ++ retryCalls hn k v ++ _) _
-  rcases hm : o.msg with i | (m | a | _)
+  rcases hm : o.msg with i | (m | a | _ | _ | _)
   · simp only [List.append_nil]; exact h12
   · cases m with
     | envelope e =>
@@ -280,7 +285,7 @@ theorem recordOwn_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
       · rw [ite_eq_left_of_eq_true _ _ (eq_true hc), ite_eq_left_of_eq_true _ _ (eq_true hc)]
         refine h12.append ?_
         generalize hR : retry k v = R at hk ⊢
-        generalize hV : transition R _ = V
+        generalize hV : publish R none _ = V
         have hs : fgState hn V = fgState hn R := by rw [← hV]; rfl
         have hkV : key' hn V = key' hn L := by rw [← hV]; unfold key'; exact hk
         have h3 := retry_fgChain hn (if L.atTick then 0 else V.pending.length) V
@@ -290,8 +295,7 @@ theorem recordOwn_fgChain (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
           List.append_nil]
         exact h12
     | _ => simp only [List.append_nil]; exact h12
-  · simp only [List.append_nil]; exact h12
-  · simp only [List.append_nil]; exact h12
+  all_goals simp only [List.append_nil]; exact h12
 
 /-- The FG calls of processing the delivered objects `es` of the inbox in turn. -/
 noncomputable def inboxCalls (hn : 0 < p.n) :
@@ -460,14 +464,16 @@ theorem ingestCalls_block (L : Local ep p) (o : Object p.n) (ds : List (Item p.n
       ∃ i s, o.msg = .item i ∧ o.auth = .signed B.proposer (.proposer s) ∧ B.slot = i.slot := by
   classical
   intro ℓ hℓ
+  by_cases hw : Forwarding o
+  · simp only [ingestCalls, hw, ↓reduceIte] at hℓ; cases hℓ
   by_cases hs : o ∈ L.seen
-  · simp only [ingestCalls, hs, ↓reduceIte] at hℓ; cases hℓ
+  · simp only [ingestCalls, hw, hs, ↓reduceIte] at hℓ; cases hℓ
   by_cases hf : futureSlot L o
-  · simp only [ingestCalls, hs, hf, ↓reduceIte] at hℓ; cases hℓ
+  · simp only [ingestCalls, hw, hs, hf, ↓reduceIte] at hℓ; cases hℓ
   by_cases hmd : missingDependency L o
-  · simp only [ingestCalls, hs, hf, hmd, ↓reduceIte] at hℓ; cases hℓ
-  simp only [ingestCalls, hs, hf, hmd, ↓reduceIte] at hℓ
-  rcases hm : o.msg with i | (m | a | _) <;> rw [hm] at hℓ <;> try simp only [] at hℓ
+  · simp only [ingestCalls, hw, hs, hf, hmd, ↓reduceIte] at hℓ; cases hℓ
+  simp only [ingestCalls, hw, hs, hf, hmd, ↓reduceIte] at hℓ
+  rcases hm : o.msg with i | (m | a | _ | _ | _) <;> rw [hm] at hℓ <;> try simp only [] at hℓ
   · rcases ha : o.auth with ⟨k, (_ | _ | s | _ | _ | _)⟩ | _ <;> rw [ha] at hℓ <;>
       (try simp only [] at hℓ) <;> try cases hℓ
     rcases hd : ds.lookup i with _ | d <;> rw [hd] at hℓ <;> (try simp only [] at hℓ)
@@ -478,7 +484,7 @@ theorem ingestCalls_block (L : Local ep p) (o : Object p.n) (ds : List (Item p.n
     simp only [Node.onMessage, Node.acCall, fgCalls_cons_ac, fgCalls_nil] at h
     cases h
   · exact absurd hm (ho a)
-  · cases hℓ
+  all_goals cases hℓ
 
 /-- A block call of an admission is on the beacon of an unseen item, signed by the block's
 proposer in the proposer role of the item's slot. -/
@@ -488,15 +494,17 @@ theorem ingestCalls_block' (L : Local ep p) (o : Object p.n) (ds : List (Item p.
       ∃ i, o.msg = .item i ∧ o.auth = .signed B.proposer (.proposer i.slot) ∧ B.slot = i.slot ∧
         B.fgPayload = i.atts := by
   classical
+  by_cases hw : Forwarding o
+  · simp only [ingestCalls, hw, ↓reduceIte] at hℓ; cases hℓ
   by_cases hs : o ∈ L.seen
-  · simp only [ingestCalls, hs, ↓reduceIte] at hℓ; cases hℓ
+  · simp only [ingestCalls, hw, hs, ↓reduceIte] at hℓ; cases hℓ
   refine ⟨hs, ?_⟩
   by_cases hf : futureSlot L o
-  · simp only [ingestCalls, hs, hf, ↓reduceIte] at hℓ; cases hℓ
+  · simp only [ingestCalls, hw, hs, hf, ↓reduceIte] at hℓ; cases hℓ
   by_cases hmd : missingDependency L o
-  · simp only [ingestCalls, hs, hf, hmd, ↓reduceIte] at hℓ; cases hℓ
-  simp only [ingestCalls, hs, hf, hmd, ↓reduceIte] at hℓ
-  rcases hm : o.msg with i | (m | a | _) <;> rw [hm] at hℓ <;> try simp only [] at hℓ
+  · simp only [ingestCalls, hw, hs, hf, hmd, ↓reduceIte] at hℓ; cases hℓ
+  simp only [ingestCalls, hw, hs, hf, hmd, ↓reduceIte] at hℓ
+  rcases hm : o.msg with i | (m | a | _ | _ | _) <;> rw [hm] at hℓ <;> try simp only [] at hℓ
   · rcases ha : o.auth with ⟨k, (_ | _ | s | _ | _ | _)⟩ | _ <;> rw [ha] at hℓ <;>
       (try simp only [] at hℓ) <;> try cases hℓ
     rcases hd : ds.lookup i with _ | d <;> rw [hd] at hℓ <;> (try simp only [] at hℓ)
@@ -511,7 +519,7 @@ theorem ingestCalls_block' (L : Local ep p) (o : Object p.n) (ds : List (Item p.
   · have h := mem_of_mem_ite_nil hℓ
     simp only [Node.onAttestation, fgCalls_cons_fg, fgCalls_nil] at h
     cases List.mem_singleton.mp h
-  · cases hℓ
+  all_goals cases hℓ
 
 /-- An admission makes at most one FG call. -/
 theorem ingestCalls_length (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
@@ -520,14 +528,16 @@ theorem ingestCalls_length (L : Local ep p) (o : Object p.n) (ds : List (Item p.
   have hite : ∀ {c : Prop} [Decidable c] (l : List (Label ep p (Nat.zero_lt_of_lt L.key.isLt))),
       l.length ≤ 1 → (if c then l else []).length ≤ 1 := by
     intro c _ l hl; split; exacts [hl, by simp]
+  by_cases hw : Forwarding o
+  · simp only [ingestCalls, hw, ↓reduceIte]; simp
   by_cases hs : o ∈ L.seen
-  · simp only [ingestCalls, hs, ↓reduceIte]; simp
+  · simp only [ingestCalls, hw, hs, ↓reduceIte]; simp
   by_cases hf : futureSlot L o
-  · simp only [ingestCalls, hs, hf, ↓reduceIte]; simp
+  · simp only [ingestCalls, hw, hs, hf, ↓reduceIte]; simp
   by_cases hmd : missingDependency L o
-  · simp only [ingestCalls, hs, hf, hmd, ↓reduceIte]; simp
-  simp only [ingestCalls, hs, hf, hmd, ↓reduceIte]
-  rcases hm : o.msg with i | (m | a | _) <;> try simp only []
+  · simp only [ingestCalls, hw, hs, hf, hmd, ↓reduceIte]; simp
+  simp only [ingestCalls, hw, hs, hf, hmd, ↓reduceIte]
+  rcases hm : o.msg with i | (m | a | _ | _ | _) <;> try simp only []
   · rcases ha : o.auth with ⟨k, (_ | _ | s | _ | _ | _)⟩ | _ <;> (try simp only []) <;>
       try simp
     rcases hd : ds.lookup i with _ | d <;> (try simp only [])
@@ -536,7 +546,7 @@ theorem ingestCalls_length (L : Local ep p) (o : Object p.n) (ds : List (Item p.
   · exact hite _ (by
       simp only [Node.onMessage, Node.acCall, fgCalls_cons_ac, fgCalls_nil]; exact Nat.zero_le _)
   · exact hite _ (by simp only [Node.onAttestation, fgCalls_cons_fg, fgCalls_nil]; exact le_refl _)
-  · simp
+  all_goals simp
 
 open Classical in
 theorem retryCalls_succ (hn : 0 < p.n) (k : Nat) (L : Local ep p) :
@@ -587,7 +597,7 @@ theorem recordOwnCalls_eq (hn : 0 < p.n) (L : Local ep p) (o : Object p.n)
           let U := retry (if L.atTick then 0 else
             (release (ingest (noteProposals L [o] ds) o ds)).pending.length)
             (release (ingest (noteProposals L [o] ds) o ds))
-          let V := transition U (Goldilocks.Node.onMessage U.key U.node U.time
+          let V := publish U none (Goldilocks.Node.onMessage U.key U.node U.time
             (.observation ⟨e.slot,e.root,e.payload⟩))
           retryCalls hn (if L.atTick then 0 else V.pending.length) V
         else []
@@ -656,11 +666,16 @@ def PartsOk (A : FG.Att p.n → Prop) (hon : Fin p.n → Prop) (x : Object p.n) 
 def OutOk (A : FG.Att p.n → Prop) (hon : Fin p.n → Prop) (c : Candidate p.n) : Prop :=
   (∀ a, c.1 = .data (.fg a) → A a) ∧ ∀ z ∈ c.2, PartsOk A hon z
 
+/-- The node's own block wrappers and the objects its forwarding queue carries have `FgOk`
+parts. -/
+def FwdOk (A : FG.Att p.n → Prop) (hon : Fin p.n → Prop) (L : Local ep p) : Prop :=
+  (∀ w ∈ L.wrappers, PartsOk A hon w.2) ∧ ∀ f ∈ L.forwards, ∀ z ∈ f.2.2, PartsOk A hon z
+
 /-- The node's objects have `FgOk` parts and its output queue holds no FG attestation. -/
 def AttInv (A : FG.Att p.n → Prop) (hon : Fin p.n → Prop) (L : Local ep p) : Prop :=
   (∀ z ∈ L.seen, PartsOk A hon z) ∧ (∀ z ∈ L.relay, PartsOk A hon z) ∧
     (∀ e ∈ L.pending ++ L.inbox, PartsOk A hon e.1) ∧
-    ∀ c ∈ L.outbox, (∀ a, c.1 ≠ .data (.fg a)) ∧ ∀ z ∈ c.2, PartsOk A hon z
+    (∀ c ∈ L.outbox, (∀ a, c.1 ≠ .data (.fg a)) ∧ ∀ z ∈ c.2, PartsOk A hon z) ∧ FwdOk A hon L
 
 /-- Every attestation that the calls process with an honest signer is in `A`. -/
 def CallsOk {P : Goldilocks.Params} {ACP : Type} (A : FG.Att P.n → Prop) (hon : Fin P.n → Prop)
@@ -699,14 +714,17 @@ theorem AttInv.mono {L : Local ep p} (h : AttInv A hon L) (hA : ∀ a, A a → A
     AttInv A' hon L :=
   ⟨fun z hz => (h.1 z hz).mono hA, fun z hz => (h.2.1 z hz).mono hA,
     fun e he => (h.2.2.1 e he).mono hA,
-    fun c hc => ⟨(h.2.2.2 c hc).1, fun z hz => ((h.2.2.2 c hc).2 z hz).mono hA⟩⟩
+    fun c hc => ⟨(h.2.2.2.1 c hc).1, fun z hz => ((h.2.2.2.1 c hc).2 z hz).mono hA⟩,
+    fun w hw => (h.2.2.2.2.1 w hw).mono hA, fun f hf z hz => (h.2.2.2.2.2 f hf z hz).mono hA⟩
 
 theorem AttInv.of {L U : Local ep p} (h : AttInv A hon L) (hs : ∀ z ∈ U.seen, z ∈ L.seen)
     (hr : ∀ z ∈ U.relay, z ∈ L.relay)
     (hq : ∀ e ∈ U.pending ++ U.inbox, e ∈ L.pending ++ L.inbox)
-    (ho : ∀ c ∈ U.outbox, c ∈ L.outbox) : AttInv A hon U :=
+    (ho : ∀ c ∈ U.outbox, c ∈ L.outbox) (hw : U.wrappers = L.wrappers)
+    (hf : U.forwards = L.forwards) : AttInv A hon U :=
   ⟨fun z hz => h.1 z (hs z hz), fun z hz => h.2.1 z (hr z hz), fun e he => h.2.2.1 e (hq e he),
-    fun c hc => h.2.2.2 c (ho c hc)⟩
+    fun c hc => h.2.2.2.1 c (ho c hc), fun w hw' => h.2.2.2.2.1 w (hw ▸ hw'),
+    fun f hf' => h.2.2.2.2.2 f (hf ▸ hf')⟩
 
 /-- Seen objects, filtered, carry `FgOk` parts. -/
 theorem AttInv.seen_filter {L : Local ep p} (h : AttInv A hon L) (f : Object p.n → Bool) :
@@ -753,14 +771,16 @@ variable {A : FG.Att p.n → Prop} {hon : Fin p.n → Prop}
 theorem callsOk_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat))
     (ho : PartsOk A hon o) : CallsOk A hon (ingestCalls L o ds) := by
   classical
+  by_cases hw : Forwarding o
+  · simp only [ingestCalls, hw, ↓reduceIte]; exact CallsOk.nil
   by_cases hs : o ∈ L.seen
-  · simp only [ingestCalls, hs, ↓reduceIte]; exact CallsOk.nil
+  · simp only [ingestCalls, hw, hs, ↓reduceIte]; exact CallsOk.nil
   by_cases hf : futureSlot L o
-  · simp only [ingestCalls, hs, hf, ↓reduceIte]; exact CallsOk.nil
+  · simp only [ingestCalls, hw, hs, hf, ↓reduceIte]; exact CallsOk.nil
   by_cases hmd : missingDependency L o
-  · simp only [ingestCalls, hs, hf, hmd, ↓reduceIte]; exact CallsOk.nil
-  simp only [ingestCalls, hs, hf, hmd, ↓reduceIte]
-  rcases hm : o.msg with i | (m | a | _) <;> try simp only []
+  · simp only [ingestCalls, hw, hs, hf, hmd, ↓reduceIte]; exact CallsOk.nil
+  simp only [ingestCalls, hw, hs, hf, hmd, ↓reduceIte]
+  rcases hm : o.msg with i | (m | a | _ | _ | _) <;> try simp only []
   · rcases ha : o.auth with ⟨k, (_ | _ | s | _ | _ | _)⟩ | _ <;> (try simp only []) <;>
       try exact CallsOk.nil
     rcases hd : ds.lookup i with _ | d <;> (try simp only [])
@@ -778,21 +798,30 @@ theorem callsOk_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n ×
     obtain rfl := List.mem_singleton.mp hℓ
     obtain rfl := List.mem_singleton.mp hb
     exact ho.self b hm hau.1 hh
-  · exact CallsOk.nil
+  all_goals exact CallsOk.nil
 
 theorem attInv_transition {L : Local ep p} (h : AttInv A hon L)
     (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L)))) :
     AttInv A hon (transition L r) := by
-  refine ⟨h.1, h.2.1, h.2.2.1, fun c hc => ?_⟩
+  refine ⟨h.1, h.2.1, h.2.2.1, fun c hc => ?_, h.2.2.2.2⟩
   change c ∈ L.outbox ++ _ at hc
   rcases List.mem_append.mp hc with hc | hc
-  · exact h.2.2.2 c hc
+  · exact h.2.2.2.1 c hc
   · obtain ⟨cut, -, hc⟩ := List.mem_flatMap.mp hc
     cases cut with
     | fg _ => cases hc
     | ac l =>
       obtain ⟨e, -, rfl⟩ := List.mem_map.mp hc
       exact ⟨fun a ha => (by cases ha), h.seen_filter _⟩
+
+theorem attInv_publish {L : Local ep p} (h : AttInv A hon L) (origin : Option (Object p.n))
+    (ho : ∀ x, origin = some x → PartsOk A hon x)
+    (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L)))) :
+    AttInv A hon (publish L origin r) :=
+  have hT := attInv_transition h r
+  ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2.1, publish_closed L origin r (PartsOk A hon)
+    (fun _ _ hp => PartsOk.mk (fun b hb => by cases hb) hp) h.2.2.2.2.1 h.2.2.2.2.2 ho
+    (fun _ _ _ _ => PartsOk.mk (fun b hb => by cases hb) (h.seen_filter _))⟩
 
 theorem attInv_cert_ite {U : Local ep p} (h : AttInv A hon U) {c : Prop} [Decidable c]
     (x : List (Nat × PaymentEvidence p.n)) (y : List (Bid p.n × Nat)) :
@@ -824,6 +853,8 @@ theorem attInv_ingest {L : Local ep p} (h : AttInv A hon L) (o : Object p.n)
   split
   · exact h
   split
+  · exact h
+  split
   · refine ⟨h.1, h.2.1, fun e he => ?_, h.2.2.2⟩
     have he' : e ∈ L.pending ++ L.inbox ∨ e = (o, ds) := by
       change e ∈ (if (o, ds) ∈ L.pending then L.pending else L.pending ++ [(o, ds)]) ++ L.inbox
@@ -835,7 +866,7 @@ theorem attInv_ingest {L : Local ep p} (h : AttInv A hon L) (o : Object p.n)
   dsimp only
   split
   · split
-    · exact attInv_transition hU _
+    · exact attInv_publish hU _ (fun x hx => Option.some.inj hx ▸ ho) _
     · exact hU
   · split
     · exact attInv_transition hU _
@@ -843,7 +874,7 @@ theorem attInv_ingest {L : Local ep p} (h : AttInv A hon L) (o : Object p.n)
   · exact hU
   · split
     · split
-      · refine attInv_cert_ite (attInv_transition ?_ _) _ _
+      · refine attInv_cert_ite (attInv_publish ?_ _ (fun x hx => Option.some.inj hx ▸ ho) _) _ _
         exact hU
       · exact hU
     · exact hU
@@ -853,9 +884,9 @@ theorem attInv_release {L : Local ep p} (h : AttInv A hon L) : AttInv A hon (rel
   dsimp only
   split
   · exact h
-  · refine ⟨h.1, h.2.1, h.2.2.1, fun c hc => ?_⟩
+  · refine ⟨h.1, h.2.1, h.2.2.1, fun c hc => ?_, h.2.2.2.2⟩
     rcases List.mem_append.mp hc with hc | hc
-    · exact h.2.2.2 c hc
+    · exact h.2.2.2.1 c hc
     · obtain rfl := List.mem_singleton.mp hc
       exact ⟨fun a ha => (by cases ha), h.seen_filter _⟩
 
@@ -876,7 +907,7 @@ theorem attInv_retry (hn : 0 < p.n) (k : Nat) {L : Local ep p} (h : AttInv A hon
       have hU : AttInv A hon U := h.of (fun _ h => h) (fun _ h => h) (fun f hf => by
         rcases List.mem_append.mp hf with hf | hf
         · exact List.mem_append_left _ (List.mem_of_mem_erase hf)
-        · exact List.mem_append_right _ hf) (fun _ h => h)
+        · exact List.mem_append_right _ hf) (fun _ h => h) rfl rfl
       have hp : PartsOk A hon e.1 :=
         h.2.2.1 e (List.mem_append_left _ (List.mem_of_find?_eq_some he))
       obtain ⟨hc, hs⟩ := ih (attInv_release (attInv_ingest hU e.1 e.2 hp))
@@ -918,12 +949,12 @@ theorem attInv_recordOwn (hn : 0 < p.n) {L : Local ep p} (h : AttInv A hon L) (o
     refine hc0.append ?_
     split
     · refine CallsOk.ite ?_ CallsOk.nil
-      exact (attInv_retry hn _ (attInv_transition hU _)).1
+      exact (attInv_retry hn _ (attInv_publish hU _ (fun _ h => by cases h) _)).1
     · exact CallsOk.nil
   · unfold Family.recordOwn
     dsimp only
     split
-    · exact hite (attInv_retry hn _ (attInv_transition hU _)).2 hU
+    · exact hite (attInv_retry hn _ (attInv_publish hU _ (fun _ h => by cases h) _)).2 hU
     · exact hU
 
 
@@ -939,9 +970,15 @@ theorem attInv_inbox (hn : 0 < p.n) (es : List (Object p.n × List (Item p.n × 
     exact ⟨hc.append hc', hs'⟩
 
 theorem AttInv.flush {U : Local ep p} (h : AttInv A hon U) :
-    AttInv A hon {U with outbox := []} ∧ ∀ c ∈ U.outbox, OutOk A hon c :=
-  ⟨⟨h.1, h.2.1, h.2.2.1, fun _ hc => by cases hc⟩,
-    fun c hc => ⟨fun a ha => absurd ha ((h.2.2.2 c hc).1 a), (h.2.2.2 c hc).2⟩⟩
+    AttInv A hon {U with outbox := [], forwards := []} ∧
+      ∀ c ∈ U.outbox ++ U.forwards.map forwardCandidate, OutOk A hon c := by
+  refine ⟨⟨h.1, h.2.1, h.2.2.1, fun _ hc => (by cases hc), h.2.2.2.2.1, fun _ hf => (by cases hf)⟩,
+    fun c hc => ?_⟩
+  rcases List.mem_append.mp hc with hc | hc
+  · exact ⟨fun a ha => absurd ha ((h.2.2.2.1 c hc).1 a), (h.2.2.2.1 c hc).2⟩
+  · obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hc
+    exact ⟨fun a ha => absurd ha (forwardCandidate_ne_fg f a),
+      fun z hz => h.2.2.2.2.2 f hf z (by rwa [forwardCandidate_carried] at hz)⟩
 
 /-- A duty processes only attestations of `A` (honest signers), keeps the invariant, and outputs
 FG attestations only that it signs itself. -/
@@ -962,13 +999,14 @@ theorem attInv_act (hn : 0 < p.n) {L : Local ep p} (h : AttInv A hon L) (d : Dut
     have hS : AttInv A hon {L with time := t, inbox := []} :=
       h.of (fun _ h => h) (fun _ h => h) (fun e he => by
         simp only [List.append_nil] at he
-        exact List.mem_append_left _ he) (fun _ h => h)
+        exact List.mem_append_left _ he) (fun _ h => h) rfl rfl
     obtain ⟨hc, hU⟩ := attInv_inbox hn L.inbox
       (fun e he => h.2.2.1 e (List.mem_append_right _ he)) hS
     exact ⟨hc, hU.flush.1, fun c hc => lift (hU.flush.2 c hc)⟩
   | tick t =>
-    have hU := attInv_transition h ((Goldilocks.Node.acCall L.key L.node t .tick).1,
-      [(Goldilocks.Node.acCall L.key L.node t .tick).2])
+    have hU := attInv_publish h none (fun _ h => by cases h)
+      ((Goldilocks.Node.acCall L.key L.node t .tick).1,
+        [(Goldilocks.Node.acCall L.key L.node t .tick).2])
     exact ⟨CallsOk.nil, hU.flush.1, fun c hc => lift (hU.flush.2 c hc)⟩
   | propose s =>
     refine ⟨CallsOk.nil, ?_⟩
@@ -1040,7 +1078,9 @@ theorem partsOk_iff {x : Object p.n} : PartsOk A hon x ↔ ∀ w ∈ x.parts, Fg
 theorem attInv_iff {L : Local ep p} :
     AttInv A hon L ↔ (∀ z ∈ L.seen, PartsOk A hon z) ∧ (∀ z ∈ L.relay, PartsOk A hon z) ∧
       (∀ e ∈ L.pending ++ L.inbox, PartsOk A hon e.1) ∧
-      ∀ c ∈ L.outbox, (∀ a, c.1 ≠ .data (.fg a)) ∧ ∀ z ∈ c.2, PartsOk A hon z := Iff.rfl
+      (∀ c ∈ L.outbox, (∀ a, c.1 ≠ .data (.fg a)) ∧ ∀ z ∈ c.2, PartsOk A hon z) ∧
+      (∀ w ∈ L.wrappers, PartsOk A hon w.2) ∧
+      ∀ f ∈ L.forwards, ∀ z ∈ f.2.2, PartsOk A hon z := Iff.rfl
 
 theorem outOk_iff {c : Candidate p.n} :
     OutOk A hon c ↔ (∀ a, c.1 = .data (.fg a) → A a) ∧ ∀ z ∈ c.2, PartsOk A hon z := Iff.rfl
@@ -1052,7 +1092,9 @@ theorem AttInv.mono_hon {L : Local ep p} (h : AttInv A hon L) (hh : ∀ k, hon' 
     AttInv A hon' L :=
   ⟨fun z hz => (h.1 z hz).mono_hon hh, fun z hz => (h.2.1 z hz).mono_hon hh,
     fun e he => (h.2.2.1 e he).mono_hon hh,
-    fun c hc => ⟨(h.2.2.2 c hc).1, fun z hz => ((h.2.2.2 c hc).2 z hz).mono_hon hh⟩⟩
+    fun c hc => ⟨(h.2.2.2.1 c hc).1, fun z hz => ((h.2.2.2.1 c hc).2 z hz).mono_hon hh⟩,
+    fun w hw => (h.2.2.2.2.1 w hw).mono_hon hh,
+    fun f hf z hz => (h.2.2.2.2.2 f hf z hz).mono_hon hh⟩
 
 end Honest
 

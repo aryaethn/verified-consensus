@@ -99,7 +99,7 @@ def MsgGood (ph : Bool) : Model.Msg (Wire.Item pub1.n) (Wire.Body pub1.n) → Pr
       (∀ o, m ≠ .observation o) ∧ (ph = false → ∀ v, m = .head v → v.slot = 0) ∧
       ∀ P, m = .envelope P → P.Binds (blk it) id
   | .data (.fg _) => ph = true
-  | .data .forwarded => True
+  | .data .forwarded | .data (.forward _) | .data (.messageForward _ _) => True
   | .item i => ph = true ∧ i = it
 
 def ObjGood (ph : Bool) (o : Wire.Object pub1.n) : Prop := ∀ x ∈ o.parts, MsgGood it ph x.msg
@@ -151,6 +151,8 @@ structure Inv (ph : Bool) (T : Time) (R : Req) (L : Loc) : Prop where
   syncS : ∀ o ∈ L.seen, o ∈ R.objs
   syncR : ∀ o ∈ L.relay, o ∈ R.objs
   syncO : ∀ c ∈ L.outbox, ∀ o ∈ c.2, o ∈ R.objs
+  wrappers : ∀ w ∈ L.wrappers, ObjGood it ph w.2
+  forwards : ∀ f ∈ L.forwards, ∀ x ∈ f.2.2, ObjGood it ph x
 
 end Good
 
