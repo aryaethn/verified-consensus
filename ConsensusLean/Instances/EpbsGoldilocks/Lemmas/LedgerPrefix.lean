@@ -96,7 +96,6 @@ private theorem HeldFullParents.ingest {L : Family.Local ep p} (h : HeldFullPare
           ⟨held, item.header.heads.support ∩ held⟩
         let U : Family.Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := Family.publish U (some o) (Node.onBlock U.key U.node U.time B)
         have hr : W.node.ac.envelopes = L.node.ac.envelopes := by
