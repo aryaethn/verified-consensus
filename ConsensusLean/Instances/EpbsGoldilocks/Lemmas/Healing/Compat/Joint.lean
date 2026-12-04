@@ -141,10 +141,10 @@ def RelayedResolved (r : (epbsSystem ep V).Run) (s : Nat) (y : V) (k : Nat) : Pr
       B.root = c.target.root ∧ e.Binds B id ∧
       ∃ u', u' < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (e, u') ∈ (Reads.atCut r y k).node.ac.envelopes)
 
-/-- **Named input: resolution relay** (the block and envelope halves of the relay timing, from
-`NetService`'s block and message rows). At the cut of an honest ballot's emission, under the same
-premises as `HeadRelay`, its signer's node has resolved the targets of the honest ballots of the
-previous slot before the freeze (`RelayedResolved`). -/
+/-- **Resolution relay** (the block and envelope halves of the relay timing, from `NetService`'s
+block and message rows; `resolvedRelay_of_drained`). At the cut of an honest ballot's emission,
+under the same premises as `HeadRelay`, its signer's node has resolved the targets of the honest
+ballots of the previous slot before the freeze (`RelayedResolved`). -/
 def ResolvedRelay (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
   ∀ a j, EmittedAt r a j → 1 ≤ a.slot → g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) →
     r.2.cutTime (j + 1) ≤ z → RelayedResolved r (a.slot - 1) (r.2.key a.signer) j
@@ -800,6 +800,20 @@ theorem lockLineSampled_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time
   obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
   exact line_sampled_of_relay hv hD.2.2.2.1.1 hq hqa hqh hg hz hl hx hanc
 
+/-- **Resolution relay holds in a drained run** (`resolved_relayed`, from `NetService`): the
+relayed ballot's target block is the one its caster held at its cast (`emitted_target_held`). -/
+theorem resolvedRelay_of_drained (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) : ResolvedRelay r g z := by
+  intro a j ha h1 hg hz c jc hc hcs Bc hBcH hBr hanc
+  obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
+  obtain ⟨qc, hqc, hqcc, hqch⟩ := emittedAt_iff.mp hc
+  obtain ⟨T', hT', hT'r⟩ := emitted_target_held hv hqc hqcc
+  have hcoh := heldBlocks_coherent hv hnc
+  obtain rfl : Bc = T' := hcoh.1 (honestBlocks_subset_held hBcH)
+    (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, _, hT'⟩) (hBr.trans hT'r.symm)
+  exact resolved_relayed hv hD.2.2.2.1.1 hq hqa hqh h1 hg hz hqc hqcc hqch hcs hT' hBr hanc
+
 /-! ### The joint induction -/
 
 /-- **Honest fast locks are carried by every later honest ballot**, jointly with the FG
@@ -905,7 +919,6 @@ theorem postResetFastOnCarrier_of_joint (hv : (epbsSystem ep V).Valid r)
     (hD : DrainedAt ep r g aR u z) {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
     (hS : SameSlotComparable r (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)) z)
-    (hRR : ResolvedRelay r g z)
     (hK : LockCarryStep r (resetHeight r g) (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
     (hVoted : CarriedBallot r P z) (hLine : BallotsOnLine r P) :
     PostResetFastOnCarrier r g P :=
@@ -914,8 +927,8 @@ theorem postResetFastOnCarrier_of_joint (hv : (epbsSystem ep V).Valid r)
       (fun l n hl => (g_le_floor g _ (by have := r.1.ΔAC_pos; linarith)).trans
         (mul_le_mul_of_nonneg_left (by exact_mod_cast jointLock_slot_ge hl)
           (by have := r.1.ΔAC_pos; linarith))) hS
-      (attSourcedByLock_joint hv (highSourceFloor_of hv hnc hD hF)) hRR
-      (lockLineSampled_of_drained hv hD _) hK)
+      (attSourcedByLock_joint hv (highSourceFloor_of hv hnc hD hF))
+      (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD _) hK)
     hVoted hLine
 
 end Consensus.EpbsGoldilocks
