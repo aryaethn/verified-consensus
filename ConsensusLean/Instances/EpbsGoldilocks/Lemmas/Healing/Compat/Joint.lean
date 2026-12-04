@@ -162,11 +162,19 @@ def LineSampled (r : (epbsSystem ep V).Run) (P : Beacon (Fintype.card V)) (s : N
 /-- **Named input: line sampling** (the sample half of the relay timing, from `ServiceR`). For a
 fast lock of `Q` with beacon `P`, every later honest ballot of a slot whose previous slot starts
 after `g`, emitted by `z`, is cast by a node that sampled `P`'s line before its deadline
-(`LineSampled`), so its readiness retreat (`AC.tryHead`) stays at or above `P`. -/
+(`LineSampled`), so its readiness retreat (`AC.tryHead`) stays at or above `P`. `P` is held by
+an honest node by `ts l.slot + Δ` (a counted ballot's caster) and lies above the voter's
+finalized block, so it reaches the voter before its deadline (`NetService.block`); its FULL-bound
+edges were then sampled on admission (`missingDependency`). -/
 def LockLineSampled (r : (epbsSystem ep V).Run) (g z : Time) (Q : Lock → Nat → Prop) : Prop :=
   ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
     ∀ a j, EmittedAt r a j → l.slot < a.slot → g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) →
-      r.2.cutTime (j + 1) ≤ z → LineSampled r P a.slot (r.2.key a.signer) j
+      r.2.cutTime (j + 1) ≤ z →
+      (∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
+        P ∈ (Reads.atCut r x i).node.fg.tree ∧
+        r.2.cutTime i ≤ 4 * r.1.ΔAC * l.slot + r.1.ΔAC) →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
+      LineSampled r P a.slot (r.2.key a.signer) j
 
 /-- **Head relay** (the head half of the relay timing). At the cut of an honest ballot's
 emission, its signer's node holds the honest ballots of the previous slot as `RelayedHeads`
@@ -197,7 +205,8 @@ def LockCarryStep (r : (epbsSystem ep V).Run) (H : Nat) (Q : Lock → Nat → Pr
       (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
       RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
       RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
-      LineSampled r P a.slot (r.2.key a.signer) j →
+      (Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
+        LineSampled r P a.slot (r.2.key a.signer) j) →
       BallotAbove r l.target.root a
 
 variable {r : (epbsSystem ep V).Run}
@@ -815,11 +824,34 @@ theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
     exact mul_le_mul_of_nonneg_left h (by linarith))
   obtain ⟨c, jc, -, hc, hcs, hcL⟩ := hC L i hL
   obtain ⟨P, hP, hPr⟩ := exists_of_ballotAbove hcL
+  -- `P` is held by the counted ballot's caster at its cast, by `ts L.slot + Δ`
+  have hPheld : ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
+      P ∈ (Reads.atCut r x i).node.fg.tree ∧
+      r.2.cutTime i ≤ 4 * r.1.ΔAC * L.slot + r.1.ΔAC := by
+    obtain ⟨q, hq, hqe, hqh⟩ := emittedAt_iff.mp hc
+    obtain ⟨T', hT', hT'r⟩ := emitted_target_held hv hq hqe
+    obtain ⟨e, hev, het⟩ := cast_event r hv hq hqe
+    have hcut : r.2.cutTime (jc + 1) = q.time := by
+      simp only [Model.Run.cutTime, hev]; exact het
+    obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp hcL
+    have hsubH := honestBlocks_subset_held (r := r)
+    have hheld' : (Reads.atCut r (r.2.key c.signer) (jc + 1)).node.fg.tree ⊆ HeldBlocks r :=
+      fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, _, h⟩
+    obtain rfl : T = T' := hcoh.1 (hsubH hT) (hheld' hT') (hTr.trans hT'r.symm)
+    obtain rfl : R = P := hcoh.1 (hsubH hR) (hsubH hP) (hRr.trans hPr.symm)
+    have hanc := store_anc_of_held_anc hcoh (hRT.mono hsubH) hT'
+    refine ⟨r.2.key c.signer, jc + 1, emittedAt_lt_length hv hc, hcut ▸ hqh, ?_, ?_⟩
+    · by_cases hRT' : R = T
+      · exact hRT' ▸ hT'
+      · exact (Goldilocks.Anc.mem hanc hRT').1
+    · have := (emittedAt_time hv hc).2
+      rw [hcs] at this
+      exact this
   refine hK L i hL P hP hPr b j hb (hLs ▸ hsb)
     (fg_line_viable_step hv hD hP j hjl.le ?_)
     (fun b' j' hj' hb' hs' => ihj j' hj' b' hb' (hbefore hj') (hLs ▸ hs'))
     (hR b j hb (by omega) hbg hbz) (hRR b j hb (by omega) hbg hbz)
-    (hLS L i hL P hP hPr b j hb (hLs ▸ hsb) hbg hbz)
+    (hLS L i hL P hP hPr b j hb (hLs ▸ hsb) hbg hbz hPheld)
   refine honestTargetsOnLineBefore_of_lines hcoh hA fun l' j' hj' hl' => hPr ▸ ?_
   rcases lt_trichotomy l'.slot s with hlt | heq | hgt
   · -- `l'` is older: `L`'s counted ballot, of a slot before `b`'s, is above it
