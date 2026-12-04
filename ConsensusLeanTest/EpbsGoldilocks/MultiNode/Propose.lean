@@ -1,5 +1,6 @@
 module
 public import ConsensusLeanTest.EpbsGoldilocks.MultiNode.Events
+import ConsensusLean.Lemmas.Model.Candidates
 
 @[expose] public section
 
@@ -228,6 +229,9 @@ theorem not_mem_carried {n : Nat} {Role Item Body : Type} (o : Obj n Role Item B
   have h2 := Obj.carried_size_lt o
   omega
 
+set_option maxHeartbeats 800000 in
+-- The receive step releases the outbox, then the forwarding queue: matching the node after both
+-- batches and the release duty takes between 400k and 800k heartbeats.
 /-- The delivery of `oItem` to `k1` at time `4`: `k1` admits `B2`, releases an envelope binding it
 and samples its payload by time `4`. -/
 theorem deliver_item {nd : Model.Node P2} (h : Inv bid1 it2 k1 false 4 (Rs R nd.seen) nd.st)
@@ -268,21 +272,39 @@ theorem deliver_item {nd : Model.Node P2} (h : Inv bid1 it2 k1 false 4 (Rs R nd.
       OutGood bid1 it2 true (Rs R' (nd.seen ++ [oItemE]))
         (P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).2 := by
     erw [act_receive_deliver _ h.inbox]; exact ⟨hV.flush, hV.outbox_good⟩
+  let X := Family.process (deliveryState nd.st ((4 : Nat) : Int)) oItem
+    (digests (P := P2) hash2 oItemE)
   have hout : (P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).2 =
-      (Family.process (deliveryState nd.st ((4 : Nat) : Int)) oItem
-        (digests (P := P2) hash2 oItemE)).outbox := by
+      X.outbox ++ X.forwards.map Family.forwardCandidate := by
     erw [act_receive_deliver _ h.inbox]
     rfl
+  have hsel : base2.ownKey 1 ∈ base2.sel (P2.role (.receive ((4 : Nat) : Int))) :=
+    Finset.mem_univ _
+  have hsplit : base2.signedCandidate 1 (.receive ((4 : Nat) : Int))
+      (P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).2 =
+      base2.signedCandidate 1 (.receive ((4 : Nat) : Int)) X.outbox ++
+        base2.signedCandidate 1 (.receive ((4 : Nat) : Int))
+          (X.forwards.map Family.forwardCandidate) := by
+    rw [hout]
+    unfold Run.signedCandidate
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hsel), ite_eq_left_of_eq_true _ _ (eq_true hsel),
+      ite_eq_left_of_eq_true _ _ (eq_true hsel)]
+    exact List.filterMap_append
   have hcands := signed_good (v := 1) (d := .receive ((4 : Nat) : Int)) hrecv.1.item hrecv.2
-  have hin : oEnvE cs ∈ base2.signedCandidate 1 (.receive ((4 : Nat) : Int))
-      (P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).2 := by
-    refine (base2.mem_signedCandidate).2 ⟨Msg.data (Wire.Body.ac (Message.envelope P2env)), cs, ?_,
+  have hgood : ∀ c ∈ base2.signedCandidate 1 (.receive ((4 : Nat) : Int)) X.outbox ++
+      base2.signedCandidate 1 (.receive ((4 : Nat) : Int)) (X.forwards.map Family.forwardCandidate),
+      ObjGood bid1 it2 true c := fun c hc => hcands c (hsplit ▸ hc)
+  have hrel : ∀ c ∈ base2.signedCandidate 1 (.receive ((4 : Nat) : Int)) X.outbox,
+      releasable (nd.seen ++ [oItemE]) c = true := by
+    intro c hc
+    obtain ⟨m, cs', hm, -, -, rfl⟩ := base2.mem_signedCandidate.1 hc
+    exact List.all_eq_true.2 fun x hx => decide_eq_true (hV.syncO _ hm x hx)
+  have hin : oEnvE cs ∈ base2.signedCandidate 1 (.receive ((4 : Nat) : Int)) X.outbox :=
+    (base2.mem_signedCandidate).2 ⟨Msg.data (Wire.Body.ac (Message.envelope P2env)), cs, hVo,
       Finset.mem_univ _, Finset.mem_univ _, rfl⟩
-    rw [hout]; exact hVo
   obtain ⟨u, hu, h1, r1⟩ := releaseAll_env (R := R') List.mem_cons_self hbk _
     ⟨(P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).1,
-      nd.seen ++ [oItemE]⟩ (fun c hc => (hcands c hc).1)
-    (fun c hc => List.all_eq_true.2 fun x hx => decide_eq_true ((hcands c hc).2 x hx))
+      nd.seen ++ [oItemE]⟩ (fun c hc => hgood c (List.mem_append_left _ hc)) hrel
     hrecv.1 hin (fun hm => by
       exfalso
       have hseen :
@@ -295,37 +317,54 @@ theorem deliver_item {nd : Model.Node P2} (h : Inv bid1 it2 k1 false 4 (Rs R nd.
           (fun o => o.auth ≠ .none) := List.mem_filter.2 ⟨hm, decide_eq_true (fun h => by cases h)⟩
       rw [← hcs] at hc
       exact not_mem_carried (oEnv cs) hc)
+  obtain ⟨h1', r1'⟩ := Inv.releaseAll hs4' _ _ _
+    (fun c hc => hgood c (List.mem_append_right _ hc)) h1
   refine ⟨u, hu, cs, ?_⟩
   rw [Run.deliver_eq, deliverDuties_eq]
   erw [Run.runDuties_cons, Run.runDuties_cons, Run.runDuties_nil]
-  have hsel : base2.ownKey 1 ∈ base2.sel (P2.role (.receive ((4 : Nat) : Int))) :=
-    Finset.mem_univ _
   have hd1 : base2.dutyStep 1 ⟨P2.process nd.st oItemE (digests base2.hash oItemE),
       nd.seen ++ [oItemE]⟩ (.receive ((4 : Nat) : Int)) =
-      releaseAll P2 hash2 (base2.ownKey 1)
+      ((releaseAll P2 hash2 (base2.ownKey 1) (releaseAll P2 hash2 (base2.ownKey 1)
         ⟨(P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).1,
-          nd.seen ++ [oItemE]⟩
+          nd.seen ++ [oItemE]⟩ (base2.signedCandidate 1 (.receive ((4 : Nat) : Int)) X.outbox)).1
         (base2.signedCandidate 1 (.receive ((4 : Nat) : Int))
-          (P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).2) := by
-    erw [Run.dutyStep_eq, ite_eq_left_of_eq_true _ _ (eq_true hsel)]
-    rfl
-  have g1 : ∀ o ∈ (base2.dutyStep 1 ⟨P2.process nd.st oItemE (digests base2.hash oItemE),
-      nd.seen ++ [oItemE]⟩ (.receive ((4 : Nat) : Int))).2, ObjGood bid1 it2 true o := by
+          (X.forwards.map Family.forwardCandidate))).1,
+      (releaseAll P2 hash2 (base2.ownKey 1)
+        ⟨(P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).1,
+          nd.seen ++ [oItemE]⟩ (base2.signedCandidate 1 (.receive ((4 : Nat) : Int)) X.outbox)).2 ++
+      (releaseAll P2 hash2 (base2.ownKey 1) (releaseAll P2 hash2 (base2.ownKey 1)
+        ⟨(P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).1,
+          nd.seen ++ [oItemE]⟩ (base2.signedCandidate 1 (.receive ((4 : Nat) : Int)) X.outbox)).1
+        (base2.signedCandidate 1 (.receive ((4 : Nat) : Int))
+          (X.forwards.map Family.forwardCandidate))).2) := by
+    erw [Run.dutyStep_eq, ite_eq_left_of_eq_true _ _ (eq_true hsel), hsplit]
+    exact Consensus.Model.releaseAll_append ..
+  rw [hd1]
+  have g1 : ∀ o ∈ (releaseAll P2 hash2 (base2.ownKey 1)
+        ⟨(P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).1,
+          nd.seen ++ [oItemE]⟩ (base2.signedCandidate 1 (.receive ((4 : Nat) : Int)) X.outbox)).2 ++
+      (releaseAll P2 hash2 (base2.ownKey 1) (releaseAll P2 hash2 (base2.ownKey 1)
+        ⟨(P2.act (P2.process nd.st oItemE (digests base2.hash oItemE)) (.receive 4)).1,
+          nd.seen ++ [oItemE]⟩ (base2.signedCandidate 1 (.receive ((4 : Nat) : Int)) X.outbox)).1
+        (base2.signedCandidate 1 (.receive ((4 : Nat) : Int))
+          (X.forwards.map Family.forwardCandidate))).2, ObjGood bid1 it2 true o := by
     intro o ho
-    rw [hd1] at ho
-    exact (hcands o ((Inv.releaseAll hs4' _ _ _ (fun c hc => (hcands c hc).1) hrecv.1).2 o ho)).1
-  rw [hd1] at g1 ⊢
-  obtain ⟨h2, g2⟩ := Inv.dutyStep (v := 1) (d := .release) hs4' (fun _ => h1)
-    (fun _ => h1.act_release)
+    rcases List.mem_append.mp ho with ho | ho
+    · exact hgood o (List.mem_append_left _ ((Inv.releaseAll hs4' _ _ _
+        (fun c hc => hgood c (List.mem_append_left _ hc)) hrecv.1).2 o ho))
+    · exact hgood o (List.mem_append_right _ (r1' o ho))
+  obtain ⟨h2, g2⟩ := Inv.dutyStep (v := 1) (d := .release) hs4' (fun _ => h1')
+    (fun _ => h1'.act_release)
   obtain ⟨h3, g3⟩ := Inv.releaseAll hs4' _ _ _ h2.gossip h2
   refine ⟨h3, fun o' ho' => ?_, ?_⟩
   · simp only [List.append_nil, List.mem_append] at ho'
-    rcases ho' with (ho' | ho') | ho'
-    · exact g1 o' ho'
+    rcases ho' with ((ho' | ho') | ho') | ho'
+    · exact g1 o' (List.mem_append_left _ ho')
+    · exact g1 o' (List.mem_append_right _ ho')
     · exact g2 o' ho'
     · exact h2.gossip o' (g3 o' ho')
   · simp only [List.append_nil, List.mem_append]
-    exact Or.inl (Or.inl r1)
+    exact Or.inl (Or.inl (Or.inl r1))
 
 /-- The delivery of the sample `oObs` to `k0` at time `4`: it holds a sample of `B2`'s payload
 by time `4`. -/
