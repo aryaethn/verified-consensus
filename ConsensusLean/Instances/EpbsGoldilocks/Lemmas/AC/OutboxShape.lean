@@ -40,6 +40,11 @@ private theorem transition_outboxAC {L : Local ep p}
       obtain ⟨e, -, rfl⟩ := List.mem_map.mp hc
       exact ⟨_, rfl⟩
 
+private theorem publish_outboxAC {L : Local ep p} (origin : Option (Object p.n))
+    (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L))))
+    (h : OutboxAC L) : OutboxAC (publish L origin r) :=
+  outboxAC_of_eq (transition_outboxAC r h) rfl
+
 theorem OutboxAC.ingest {L : Local ep p} (h : OutboxAC L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : OutboxAC (Family.ingest L o ds) := by
   classical
@@ -52,8 +57,10 @@ theorem OutboxAC.ingest {L : Local ep p} (h : OutboxAC L) (o : Object p.n)
   split
   · exact h
   split
+  · exact h
+  split
   · split
-    · exact transition_outboxAC _ h
+    · exact publish_outboxAC _ _ h
     · exact h
   · split
     · exact transition_outboxAC _ h
@@ -71,8 +78,8 @@ theorem OutboxAC.ingest {L : Local ep p} (h : OutboxAC L) (o : Object p.n)
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}} }
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
-        have hw : OutboxAC W := transition_outboxAC (L := U) _ h
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
+        have hw : OutboxAC W := publish_outboxAC (L := U) _ _ h
         change OutboxAC (if W.node.fg.blocks B.root = some B then _ else W)
         split
         · exact hw
@@ -121,7 +128,7 @@ theorem OutboxAC.recordOwn {L : Local ep p} (h : OutboxAC L) (o : Object p.n)
   split
   · generalize Family.retry (if L.atTick then 0 else S.pending.length) S = U at hu ⊢
     split
-    · exact (transition_outboxAC _ hu).retry _
+    · exact (publish_outboxAC _ _ hu).retry _
     · exact hu
   · exact hu
 

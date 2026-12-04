@@ -112,6 +112,8 @@ theorem TreeFrom.ingest {L : Local ep p} (h : TreeFrom hn hash L) (o : Object p.
   split
   · exact h
   split
+  · exact h
+  split
   · refine ⟨h.1, fun e he => ?_⟩
     have he' : e ∈ L.pending ++ L.inbox ∨ e = (o, ds) := by
       change e ∈ (if (o, ds) ∈ L.pending then L.pending else L.pending ++ [(o, ds)]) ++ L.inbox
@@ -206,6 +208,11 @@ theorem TreeFrom.transition {L : Local ep p} (h : TreeFrom hn hash L)
     (hr : r.1.fg.tree ⊆ L.node.fg.tree) : TreeFrom hn hash (transition L r) :=
   h.of hr (fun _ hx => hx) (fun _ he => he)
 
+theorem TreeFrom.publish {L : Local ep p} (h : TreeFrom hn hash L) (origin : Option (Object p.n))
+    (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L))))
+    (hr : r.1.fg.tree ⊆ L.node.fg.tree) : TreeFrom hn hash (publish L origin r) :=
+  h.of hr (fun _ hx => hx) (fun _ he => he)
+
 theorem TreeFrom.recordOwn {L : Local ep p} (h : TreeFrom hn hash L) (o : Object p.n)
     {ds : List (Item p.n × Nat)} (hds : DigestsOk hash ds) :
     TreeFrom hn hash (recordOwn L o ds) := by
@@ -219,7 +226,7 @@ theorem TreeFrom.recordOwn {L : Local ep p} (h : TreeFrom hn hash L) (o : Object
       TreeFrom hn hash B → TreeFrom hn hash (if c then A else B) := by
     intro c _ A B hA hB; split; exacts [hA, hB]
   split
-  · exact hite ((hU.transition _ (fun _ hX => hX)).retry _) hU
+  · exact hite ((hU.publish _ _ (fun _ hX => hX)).retry _) hU
   · exact hU
 
 theorem TreeFrom.act {L : Local ep p} (h : TreeFrom hn hash L) (d : Duty) :
