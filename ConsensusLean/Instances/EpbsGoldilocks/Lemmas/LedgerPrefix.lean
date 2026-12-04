@@ -68,6 +68,8 @@ private theorem HeldFullParents.ingest {L : Family.Local ep p} (h : HeldFullPare
   split
   · exact h
   split
+  · exact h
+  split
   · split <;> exact h
   rename_i hdep
   split
@@ -96,7 +98,7 @@ private theorem HeldFullParents.ingest {L : Family.Local ep p} (h : HeldFullPare
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        let W := Family.transition U (Node.onBlock U.key U.node U.time B)
+        let W := Family.publish U (some o) (Node.onBlock U.key U.node U.time B)
         have hr : W.node.ac.envelopes = L.node.ac.envelopes := by
           change (Node.onBlock U.key U.node U.time B).1.ac.envelopes = U.node.ac.envelopes
           unfold Node.onBlock
@@ -194,7 +196,7 @@ private theorem HeldFullParents.recordOwn {L : Family.Local ep p} (h : HeldFullP
   · generalize Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
     split
     · rename_i e _ _
-      let Z := Family.transition W (Node.onMessage W.key W.node W.time
+      let Z := Family.publish W none (Node.onMessage W.key W.node W.time
         (.observation ⟨e.slot, e.root, e.payload⟩))
       have hZ : HeldFullParents Z := hp.observe _
       exact hZ.retry (if L.atTick then 0 else Z.pending.length)
