@@ -42,9 +42,34 @@ private theorem mem_score_set {n : Nat} {α : Type} {d : Declaration n α} {p : 
     rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
     exact ⟨v, Finset.mem_filter.mpr ⟨hv, hvi⟩, hs, hp⟩
 
-/-- **Two relayed regular majorities share a counted ballot.** -/
+/-- **`Q` holds `v` or an equivocation of its signer**: the form in which the head relay
+(`head_held_before_freeze`) delivers a ballot, `v` itself or two other ballots of its signer and
+slot. -/
+def HoldsOrEquivocates {n : Nat} {α : Type} (Q : Declaration n α) (v : Ballot n α) : Prop :=
+  v ∈ Q.held ∨ ∃ a₁ ∈ Q.held, ∃ a₂ ∈ Q.held, a₁ ≠ a₂ ∧ a₁ ≠ v ∧ a₂ ≠ v ∧
+    a₁.signer = v.signer ∧ a₂.signer = v.signer ∧ a₁.slot = v.slot ∧ a₂.slot = v.slot
+
+theorem holdsOrEquivocates_iff {n : Nat} {α : Type} {Q : Declaration n α} {v : Ballot n α} :
+    HoldsOrEquivocates Q v ↔ v ∈ Q.held ∨ ∃ a₁ ∈ Q.held, ∃ a₂ ∈ Q.held, a₁ ≠ a₂ ∧ a₁ ≠ v ∧
+      a₂ ≠ v ∧ a₁.signer = v.signer ∧ a₂.signer = v.signer ∧ a₁.slot = v.slot ∧
+      a₂.slot = v.slot := Iff.rfl
+
+/-- A relayed ballot's signer participates, and holds it unless it holds two ballots. -/
+private theorem relayed_facts {n : Nat} {α : Type} {Q : Declaration n α} {v : Ballot n α}
+    (h : HoldsOrEquivocates Q v) : v.signer ∈ Q.participants ∧
+      ((Q.held.filter fun w => w.signer = v.signer).card ≤ 1 → v ∈ Q.held) := by
+  classical
+  rcases h with h | ⟨a₁, h₁, a₂, h₂, hne, -, -, hs₁, hs₂, -⟩
+  · exact ⟨Finset.mem_image.mpr ⟨v, h, rfl⟩, fun _ => h⟩
+  · refine ⟨Finset.mem_image.mpr ⟨a₁, h₁, hs₁⟩, fun hc => ?_⟩
+    exact absurd (Finset.card_le_one.mp hc a₁ (Finset.mem_filter.mpr ⟨h₁, hs₁⟩) a₂
+      (Finset.mem_filter.mpr ⟨h₂, hs₂⟩)) hne
+
+/-- **Two relayed regular majorities share a counted ballot.** Each view holds every resolved
+supporter of the other, or an equivocation of its signer. -/
 theorem majorities_share_ballot {n : Nat} {α : Type} (P Q : Declaration n α) (p q : α → Prop)
-    (hPQ : P.support ⊆ Q.held) (hQP : Q.support ⊆ P.held)
+    (hPQ : ∀ v ∈ P.support, HoldsOrEquivocates Q v)
+    (hQP : ∀ v ∈ Q.support, HoldsOrEquivocates P v)
     (hP : P.participants.card < 2 * P.score p) (hQ : Q.participants.card < 2 * Q.score q) :
     ∃ v ∈ P.held, p v.target ∧ q v.target := by
   classical
@@ -57,10 +82,10 @@ theorem majorities_share_ballot {n : Nat} {α : Type} (P Q : Declaration n α) (
     if 1 < own.card then false = true else ∃ v ∈ own, v ∈ Q.support ∧ q v.target with hB
   by_cases hAB : ∃ i, i ∈ A ∧ i ∈ B
   · obtain ⟨i, hiA, hiB⟩ := hAB
-    obtain ⟨-, -, v, hv, hvi, hvs, hvp⟩ := mem_score_set.mp hiA
+    obtain ⟨-, -, v, hv, rfl, hvs, hvp⟩ := mem_score_set.mp hiA
     obtain ⟨-, hc, w, hw, hwi, -, hwq⟩ := mem_score_set.mp hiB
-    have hvQ : v ∈ Q.held := hPQ hvs
-    obtain rfl : v = w := Finset.card_le_one.mp hc v (Finset.mem_filter.mpr ⟨hvQ, hvi⟩) w
+    have hvQ : v ∈ Q.held := (relayed_facts (hPQ v hvs)).2 hc
+    obtain rfl : v = w := Finset.card_le_one.mp hc v (Finset.mem_filter.mpr ⟨hvQ, rfl⟩) w
       (Finset.mem_filter.mpr ⟨hw, hwi⟩)
     exact ⟨v, hv, hvp, hwq⟩
   · exfalso
@@ -68,15 +93,15 @@ theorem majorities_share_ballot {n : Nat} {α : Type} (P Q : Declaration n α) (
     have subQ : A ∪ B ⊆ Q.participants := by
       intro i hi
       rcases Finset.mem_union.mp hi with hi | hi
-      · obtain ⟨-, -, v, -, hvi, hvs, -⟩ := mem_score_set.mp hi
-        exact Finset.mem_image.mpr ⟨v, hPQ hvs, hvi⟩
+      · obtain ⟨-, -, v, -, rfl, hvs, -⟩ := mem_score_set.mp hi
+        exact (relayed_facts (hPQ v hvs)).1
       · exact (Finset.mem_filter.mp hi).1
     have subP : A ∪ B ⊆ P.participants := by
       intro i hi
       rcases Finset.mem_union.mp hi with hi | hi
       · exact (Finset.mem_filter.mp hi).1
-      · obtain ⟨-, -, v, -, hvi, hvs, -⟩ := mem_score_set.mp hi
-        exact Finset.mem_image.mpr ⟨v, hQP hvs, hvi⟩
+      · obtain ⟨-, -, v, -, rfl, hvs, -⟩ := mem_score_set.mp hi
+        exact (relayed_facts (hQP v hvs)).1
     have h1 := Finset.card_le_card subQ
     have h2 := Finset.card_le_card subP
     rw [Finset.card_union_of_disjoint hdisj] at h1 h2
@@ -131,13 +156,34 @@ private theorem runExtends_of_tally (hv : (epbsSystem ep V).Valid r) {v : V} {i 
   have hG := (Goldilocks.Store.accepted_tree _ _ _ _ hreach).2.2.1
   exact ⟨_, hsub hG, extends_of_sub_erase (Ψ := ⟨HonestBlocks r, _, ∅⟩) htree hsub h⟩
 
+/-- **Named input: regular reads are relayed** (X4's `relay_before_freeze` for the regular read).
+Every resolved supporter of an honest regular read of slot `s` is held, or equivocated, by every
+other honest regular read of slot `s`.
+
+Stated for F2's `head_held_before_freeze` (Lemmas/Healing/HeadRelay.lean), with `S = ts(s)`:
+a supporter of a regular view of slot `s` is in the reader's pool with stamp `< S + 2Δ` (the early
+cut of `AC.regular`), so the reader admitted it before `S + 2Δ`: F2's sender condition. The other
+reader's regular read is the tick at `ts(s+1) + 2Δ = S + 6Δ ≥ S + 3Δ`, F2's freeze; its view holds
+the whole slot-`s` pool (cut `⊤`), which contains the pool before the call. The remaining F2
+premises (after the GST, honest call, relay deadline by `S + 3Δ`, no restart after `S`) are the
+discharge's. -/
+def RegularRelayed (r : (epbsSystem ep V).Run) : Prop :=
+  ∀ v₁ i₁ q₁ v₂ i₂ q₂ s x₁ x₂, RegularRead r v₁ i₁ q₁ s x₁ → RegularRead r v₂ i₂ q₂ s x₂ →
+    ∀ v ∈ q₁.heads.support, HoldsOrEquivocates q₂.heads v
+
+theorem regularRelayed_iff : RegularRelayed r ↔
+    ∀ v₁ i₁ q₁ v₂ i₂ q₂ s x₁ x₂, RegularRead r v₁ i₁ q₁ s x₁ → RegularRead r v₂ i₂ q₂ s x₂ →
+      ∀ v ∈ q₁.heads.support, HoldsOrEquivocates q₂.heads v := Iff.rfl
+
 /-- **Two honest regular confirmations of one slot are comparable** (X4's
-`no_conflicting_majorities`), when each read holds the other's resolved support. -/
+`no_conflicting_majorities`), when each read holds the other's resolved support or an
+equivocation of its signer. -/
 theorem regularReads_comparable (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {v₁ v₂ : V} {i₁ i₂ : Nat}
     {q₁ q₂ : Tally (Fintype.card V)} {s : Nat} {x₁ x₂ : Node}
     (h₁ : RegularRead r v₁ i₁ q₁ s x₁) (h₂ : RegularRead r v₂ i₂ q₂ s x₂)
-    (h12 : q₁.heads.support ⊆ q₂.heads.held) (h21 : q₂.heads.support ⊆ q₁.heads.held) :
+    (h12 : ∀ v ∈ q₁.heads.support, HoldsOrEquivocates q₂.heads v)
+    (h21 : ∀ v ∈ q₂.heads.support, HoldsOrEquivocates q₁.heads v) :
     NodesComparable r x₁ x₂ := by
   obtain ⟨hi₁, hv₁, hq₁, -, -, hc₁⟩ := h₁
   obtain ⟨hi₂, hv₂, hq₂, -, -, hc₂⟩ := h₂
@@ -146,6 +192,15 @@ theorem regularReads_comparable (hv : (epbsSystem ep V).Valid r)
   obtain ⟨b, -, hb₁, hb₂⟩ := majorities_share_ballot q₁.heads q₂.heads _ _ h12 h21 hm₁ hm₂
   exact nodesComparable_of_common hv hnc (runExtends_of_tally hv hi₁ hv₁ hq₁ hb₁)
     (runExtends_of_tally hv hi₂ hv₂ hq₂ hb₂)
+
+/-- `regularReads_comparable` from the named relay input. -/
+theorem regularReads_comparable_of_relayed (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) (hR : RegularRelayed r) {v₁ v₂ : V} {i₁ i₂ : Nat}
+    {q₁ q₂ : Tally (Fintype.card V)} {s : Nat} {x₁ x₂ : Node}
+    (h₁ : RegularRead r v₁ i₁ q₁ s x₁) (h₂ : RegularRead r v₂ i₂ q₂ s x₂) :
+    NodesComparable r x₁ x₂ :=
+  regularReads_comparable hv hnc h₁ h₂ (regularRelayed_iff.mp hR _ _ _ _ _ _ _ _ _ h₁ h₂)
+    (regularRelayed_iff.mp hR _ _ _ _ _ _ _ _ _ h₂ h₁)
 
 end Consensus.EpbsGoldilocks
 
