@@ -299,7 +299,6 @@ private theorem ShareFrame.ingest (L : Local ep p) (o : Wire.Object p.n) (ds) (o
         ⟨held, i.header.heads.support ∩ held⟩
       let M : Local ep p := {L with
         seen := o :: L.seen
-        relay := if o.auth = .none then L.relay else o :: L.relay
         node := {L.node with ac := {L.node.ac with declarations := decl}}}
       let result := Node.onBlock M.key M.node M.time B
       let U := publish M (some o) result

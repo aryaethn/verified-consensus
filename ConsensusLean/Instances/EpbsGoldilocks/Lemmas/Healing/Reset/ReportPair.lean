@@ -372,7 +372,6 @@ private theorem ingest_record (L : Local ep p) (o : Object p.n) (ds : List (Item
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := publish U (some o) (Node.onBlock U.key U.node U.time B)
         have hW : recOf W = recOf L := onBlock_record U.key U.node U.time B
