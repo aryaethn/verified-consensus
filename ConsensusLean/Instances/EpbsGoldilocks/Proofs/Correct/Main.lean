@@ -1,47 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Adequate
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Final
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.HealedSafe
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.HealthyLive
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Laws
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Nested
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.NonFraming
-public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety
-
-public section
-
-namespace Consensus.EpbsGoldilocks.Correct
-
-variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
-
-/-- Assemble the restricted-system theorem once its remaining behaviour rows hold. -/
-theorem correct_of_rows (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
-    (finalAccountable : FinalAccountable ep V) (healthyLive : HealthyLive ep V)
-    (sleepySafe : SleepySafe ep V) (sleepyLive : SleepyLive ep V) (healedSafe : HealedSafe ep V)
-    (persists : Persists ep V) : EpbsGoldilocksCorrect (V := V) ep := by
-  intro hfg htimeout
-  exact ⟨⟨laws, contractAdmissible hfg htimeout, serves, nonFraming, nested, finalMonotone,
-    finalAccountable, healthyLive, sleepySafe, sleepyLive, healedSafe, persists⟩,
-    adequate, realizable hfg htimeout⟩
-
-/-- Assemble the five AC rows from their native run contracts. -/
-theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
-    (finalAccountable : FinalAccountable ep V) (service : RegimeService ep V)
-    (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1 ep V)
-    (healing : ACHealing ep V) (healthy : HealthyReadPoint ep V) (outage : OutageReadPoint ep V) :
-    EpbsGoldilocksCorrect (V := V) ep := by
-  intro hfg htimeout
-  exact correct_of_rows nonFraming finalMonotone finalAccountable
-    (healthyLive_of_readPoint htimeout healing healthy localRead)
-    (sleepySafe_of_readPoint service sleepy localRead)
-    (sleepyLive_of_readPoint service sleepy localRead)
-    (healedSafe_of_readPoint htimeout healing healthy localRead)
-    (persists_of_outageReadPoint service outage (confirmed_ledger_prefix_at_times localRead))
-    hfg htimeout
-
-end Consensus.EpbsGoldilocks.Correct
-
-end
