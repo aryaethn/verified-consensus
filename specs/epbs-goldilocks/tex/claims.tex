@@ -101,6 +101,12 @@ $d=a+\Delta$ if $e_0<a+\Delta$, otherwise $d=e_0+\Delta$. If $d$ is represented 
 the reader remains honest and awake on $[w,d]$, some read at $\max(a,e_0)\le z<d$
 holds that envelope and the matching sample. Beacon admission is not required. The sample may
 already have been held; a later event at the same timestamp cannot supply an earlier read.
+Without receipt of the binding envelope this clause imposes no sample deadline. For each availability
+time $t$ and nonnegative awake start $w$, set $a=\max(t,w)$. Under the horizon, honesty and wakefulness
+guards, both facts must hold at some cut from $\max(a,e_0)$ inclusive to $d$ exclusive, where $d=a+\Delta$ if
+$e_0<a+\Delta$, and $d=e_0+\Delta$ otherwise. In particular, if $u=e_0-(\Delta-1)$ is nonnegative, the payload is available
+by $u$, $e_0+1$ is within the horizon, and the reader is honest at $e_0+1$ and awake throughout $[u,e_0+1]$,
+taking $t=w=u$ forces a witnessing cut stamped $e_0$, not necessarily the first receipt cut.
 We assume the negligible-sampling-error idealisation: an honest node's successful local sample
 implies the payload is available at its receipt time. This applies at every represented cut,
 including the final cut.

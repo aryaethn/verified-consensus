@@ -167,18 +167,11 @@ theorem retry_nil {L : Loc} (h : L.pending = []) (k : Nat) : Family.retry k L = 
 theorem ite_of_not {α : Type} {c : Prop} [Decidable c] {a b : α} {P : α → Prop} (hc : ¬c)
     (hb : P b) : P (if c then a else b) := by rw [ite_eq_right hc]; exact hb
 
-def preL (L : Loc) (o : Obj) : Loc :=
-  { L with seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay }
-
-theorem Q.pre {L : Loc} (h : Q L) {o : Obj} (ho : o.auth = .none ∨ Relayable o) : Q (preL L o) :=
-  { h with
-    relay := fun x hx => by
-      simp only [preL] at hx
-      split at hx
-      · exact h.relay x hx
-      · rcases List.mem_cons.1 hx with rfl | hx
-        · exact ho.resolve_left ‹_›
-        · exact h.relay x hx }
+/-- Admission's first write: `o` is seen and the relay becomes `r`, which adds at most `o`. -/
+theorem Q.pre {L : Loc} (h : Q L) {o : Obj} (r : List Obj)
+    (hr : ∀ x ∈ r, x ∈ L.relay ∨ (x = o ∧ Relayable o)) :
+    Q { L with seen := o :: L.seen, relay := r } :=
+  { h with relay := fun x hx => (hr x hx).elim (h.relay x) (fun ⟨e, ho⟩ => e ▸ ho) }
 
 theorem Q.ingest_bid {L : Loc} (h : Q L) (ds : List (Wire.Item NW × Nat)) :
     Q (Family.ingest L oBid ds) := by
@@ -192,16 +185,18 @@ theorem Q.ingest_bid {L : Loc} (h : Q L) (ds : List (Wire.Item NW × Nat)) :
   · exact h
   split
   · rename_i hm; obtain ⟨i, hi, -⟩ := hm; cases hi
-  have hp := h.pre (o := oBid) (Or.inr (Or.inl rfl))
   dsimp only [oBid, Obj.msg]
   have ha : Wire.authentic oBid (.bid bidW) := rfl
   simp only [show Obj.mk (.signed k1 .builder) (.data (.ac (.bid bidW))) [] = oBid from rfl, ha,
     ↓reduceIte]
-  exact hp.message _ (fun x hx => by
+  refine (h.pre (o := oBid) _ fun x hx => ?_).message _ (fun x hx => by
     cases hx; exact Relayable.noHead (Or.inl rfl))
+  split at hx
+  · exact (List.mem_cons.1 hx).elim (fun e => Or.inr ⟨e, Or.inl rfl⟩) Or.inl
+  · exact Or.inl hx
 
 theorem Q.ingest_fwd {L : Loc} (h : Q L) {o : Obj} (hm : o.msg = .data .forwarded)
-    (ha : o.auth = .none) (ds : List (Wire.Item NW × Nat)) : Q (Family.ingest L o ds) := by
+    (_ha : o.auth = .none) (ds : List (Wire.Item NW × Nat)) : Q (Family.ingest L o ds) := by
   classical
   unfold Family.ingest
   split
@@ -212,10 +207,9 @@ theorem Q.ingest_fwd {L : Loc} (h : Q L) {o : Obj} (hm : o.msg = .data .forwarde
   · exact h
   split
   · rename_i hm'; obtain ⟨i, hi, -⟩ := hm'; rw [hm] at hi; cases hi
-  have hp := h.pre (Or.inl ha)
   dsimp only
   simp only [hm]
-  convert hp using 2 <;> simp [preL, ha]
+  exact h.pre (o := o) _ fun x hx => Or.inl hx
 
 theorem Q.ingest_item {L : Loc} (h : Q L) (ds : List (Wire.Item NW × Nat)) :
     Q (Family.ingest L oItem ds) := by
@@ -234,7 +228,7 @@ theorem Q.ingest_item {L : Loc} (h : Q L) (ds : List (Wire.Item NW × Nat)) :
     rw [h.fg, show (Store.init acW.genesisPayload).blocks (Wire.parentRoot epW.genesisRoot
       itW.parent) = some GW from rfl] at hm
     exact absurd hm.1 (by simp [itW])
-  have hp := h.pre (o := oItem) (Or.inr (Or.inr rfl))
+  have hp := h.pre (o := oItem) _ fun x hx => Or.inl hx
   dsimp only [oItem, Obj.msg, Obj.auth]
   split
   · rename_i k s digest hk hd
@@ -245,8 +239,8 @@ theorem Q.ingest_item {L : Loc} (h : Q L) (ds : List (Wire.Item NW × Nat)) :
       · exact absurd hb (by decide)
       · rcases List.mem_singleton.1 hx with rfl
         cases hxm
-    · convert hp using 2 <;> simp only [preL] <;> rfl
-  · convert hp using 2 <;> simp only [preL] <;> rfl
+    · exact hp
+  · exact hp
 
 /-- What the builder may ingest: its bid, the item, unsigned gossip. -/
 def Ok (o : Obj) : Prop := o = oBid ∨ o = oItem ∨ (o.msg = .data .forwarded ∧ o.auth = .none)

@@ -128,7 +128,6 @@ private theorem FGHeaders.ingest {p : Public} {L : Local ep p} (h : FGHeaders L)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay,
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hW : FGHeaders W := fgHeaders_onBlock (L := U) h B hs
