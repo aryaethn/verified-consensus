@@ -87,6 +87,8 @@ private theorem Bound.ingest {L : Local ep p} (h : Bound L) (o : Object p.n)
   split
   · exact h
   split
+  · exact h
+  split
   · rename_i m hm
     split
     · exact h.keep rfl
@@ -111,13 +113,15 @@ private theorem Bound.ingest {L : Local ep p} (h : Bound L) (o : Object p.n)
           seen := o :: L.seen
           relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        have hw : Bound (transition U (Goldilocks.Node.onBlock U.key U.node U.time B)) := by
+        have hw : Bound (publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)) := by
+          refine Bound.keep (L := {U with node := (Goldilocks.Node.onBlock U.key U.node U.time B).1})
+            ?_ rfl
           refine Bound.onBlock (L := U) (h.keep rfl) B ?_
           intro pr hpr
           obtain ⟨P, hP, hb⟩ := hc.2.2.2.1
           obtain rfl : parentRoot ep.genesisRoot i.parent = pr := Option.some.inj hpr
           exact ⟨P, hP, hb⟩
-        let W := transition U (Goldilocks.Node.onBlock U.key U.node U.time B)
+        let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         change Bound (if W.node.fg.blocks B.root = some B then _ else W)
         split
         · exact hw.keep rfl
