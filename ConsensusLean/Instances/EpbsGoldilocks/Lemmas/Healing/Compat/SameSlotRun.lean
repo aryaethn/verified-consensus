@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameS
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 
@@ -268,6 +269,19 @@ theorem optimistic_optimistic_comparable (hv : (epbsSystem ep V).Valid r)
   exact nodesComparable_of_common hv hnc
     (runExtends_trans hx₁ (runExtends_of_tally hv hj₁ hv₁ hq₁ hb₁))
     (runExtends_trans hx₂ (runExtends_of_tally hv hj₂ hv₂ hq₂ hb₂))
+
+/-! ### The relay of regular reads, from the network service -/
+
+/-- **`RegularRelayed` holds under the network service** (F2's `regular_supporters_relayed`,
+from `head_held_before_freeze`). -/
+theorem regularRelayed_of_netService (hv : (epbsSystem ep V).Valid r) {g z : Time}
+    (hnet : NetService r g z) : RegularRelayed r g z := by
+  rw [regularRelayed_iff]
+  intro v₁ i₁ q₁ v₂ i₂ q₂ s x₁ x₂ h₁ h₂ hg hz
+  obtain ⟨-, hh₁, hq₁, hk₁, hs₁, -⟩ := regularRead_iff.mp h₁
+  obtain ⟨-, hh₂, hq₂, hk₂, hs₂, -⟩ := regularRead_iff.mp h₂
+  exact fun a ha => holdsOrEquivocates_iff.mpr
+    (regular_supporters_relayed hv hnet hq₁ hk₁ hs₁ hh₁ hq₂ hk₂ hs₂ hh₂ hg hz a ha)
 
 end Consensus.EpbsGoldilocks
 
