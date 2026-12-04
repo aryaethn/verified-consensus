@@ -29,18 +29,18 @@ open Goldilocks Family
 /-- Fast locks of `L` moved from `P0`, or below a confirmation of a tally appended since `P0`. -/
 def WMoved (r : (epbsSystem ep V).Run) (P0 L : Local ep (Model.pubOf r.1)) : Prop :=
   ∃ qs, L.node.ac.tallies = qs ++ P0.node.ac.tallies ∧
-    ∀ l ∈ L.node.ac.locks, l.fast = true →
-      (∃ l₀ ∈ P0.node.ac.locks, l₀.fast = true ∧ l₀.slot = l.slot ∧
+    ∀ l ∈ L.node.ac.locks,
+      (∃ l₀ ∈ P0.node.ac.locks, l₀.fast = l.fast ∧ l₀.slot = l.slot ∧
         LocalExtends L l.target l₀.target) ∨
-      ∃ q ∈ qs, q.slot = l.slot ∧ (∃ x, Confirms (params L) q x ∧ LocalExtends L l.target x) ∧
+      ∃ q ∈ qs, q.slot = l.slot ∧ (q.kind = .optimistic → l.fast = true) ∧ (∃ x, Confirms (params L) q x ∧ LocalExtends L l.target x) ∧
         ∀ b ∈ q.heads.held ∪ q.heads.support, b.slot = q.slot ∧ ∃ u, (b, u) ∈ L.node.ac.heads
 
 theorem wMoved_iff {r : (epbsSystem ep V).Run} {P0 L : Local ep (Model.pubOf r.1)} :
     WMoved r P0 L ↔ ∃ qs, L.node.ac.tallies = qs ++ P0.node.ac.tallies ∧
-      ∀ l ∈ L.node.ac.locks, l.fast = true →
-        (∃ l₀ ∈ P0.node.ac.locks, l₀.fast = true ∧ l₀.slot = l.slot ∧
+      ∀ l ∈ L.node.ac.locks,
+        (∃ l₀ ∈ P0.node.ac.locks, l₀.fast = l.fast ∧ l₀.slot = l.slot ∧
           LocalExtends L l.target l₀.target) ∨
-        ∃ q ∈ qs, q.slot = l.slot ∧ (∃ x, Confirms (params L) q x ∧
+        ∃ q ∈ qs, q.slot = l.slot ∧ (q.kind = .optimistic → l.fast = true) ∧ (∃ x, Confirms (params L) q x ∧
           LocalExtends L l.target x) ∧
           ∀ b ∈ q.heads.held ∪ q.heads.support, b.slot = q.slot ∧
             ∃ u, (b, u) ∈ L.node.ac.heads := Iff.rfl
@@ -48,7 +48,7 @@ theorem wMoved_iff {r : (epbsSystem ep V).Run} {P0 L : Local ep (Model.pubOf r.1
 variable {r : (epbsSystem ep V).Run} {P0 : Local ep (Model.pubOf r.1)}
 
 theorem wMoved_refl : WMoved r P0 P0 :=
-  ⟨[], rfl, fun l hl hf => Or.inl ⟨l, hl, hf, rfl, .refl _⟩⟩
+  ⟨[], rfl, fun l hl => Or.inl ⟨l, hl, rfl, rfl, .refl _⟩⟩
 
 theorem WMoved.grow {L U : Local ep (Model.pubOf r.1)} (h : WMoved r P0 L)
     (htal : ∃ qs, U.node.ac.tallies = qs ++ L.node.ac.tallies)
@@ -56,10 +56,11 @@ theorem WMoved.grow {L U : Local ep (Model.pubOf r.1)} (h : WMoved r P0 L)
     (hh : L.node.ac.heads ⊆ U.node.ac.heads) : WMoved r P0 U := by
   obtain ⟨qs, hqs, hS⟩ := h
   obtain ⟨qs', hqs'⟩ := htal
-  refine ⟨qs' ++ qs, by rw [hqs', hqs, List.append_assoc], fun l hlU hf => ?_⟩
-  rcases hS l (hl ▸ hlU) hf with ⟨l₀, h₀, hf₀, hs₀, hx⟩ | ⟨q, hq, hqs, ⟨x, hc, hx⟩, hheld⟩
+  refine ⟨qs' ++ qs, by rw [hqs', hqs, List.append_assoc], fun l hlU => ?_⟩
+  rcases hS l (hl ▸ hlU) with ⟨l₀, h₀, hf₀, hs₀, hx⟩ | ⟨q, hq, hqs, hko, ⟨x, hc, hx⟩, hheld⟩
   · exact Or.inl ⟨l₀, h₀, hf₀, hs₀, hx.mono ht⟩
-  · refine Or.inr ⟨q, List.mem_append_right _ hq, hqs, ⟨x, hc, hx.mono ht⟩, fun b hb => ?_⟩
+  · refine Or.inr ⟨q, List.mem_append_right _ hq, hqs, hko, ⟨x, hc, hx.mono ht⟩,
+      fun b hb => ?_⟩
     obtain ⟨hbs, u, hu⟩ := hheld b hb
     exact ⟨hbs, u, hh hu⟩
 
@@ -72,16 +73,16 @@ theorem WMoved.writeStep {L U : Local ep (Model.pubOf r.1)} (h : WMoved r P0 L)
   have conv : ∀ {x y : Node}, Extends (eraseFrame (Goldilocks.Node.frame L.node)) x y →
       LocalExtends U x y := fun hxy => (LocalExtends.of_erase hxy).congr hf
   have back : ∀ {x y : Node}, LocalExtends L x y → LocalExtends U x y := fun hxy => hxy.congr hf
-  refine ⟨qs' ++ qs, by rw [hqs', hqs, List.append_assoc], fun l hl hfl => ?_⟩
-  rcases hstep l hl hfl with ⟨l₁, h₁, hf₁, hs₁, hx₁⟩ | ⟨q, hq, hqΦ, hqs₁, hw, hheld⟩
-  · rcases hS l₁ h₁ hf₁ with ⟨l₀, h₀, hf₀, hs₀, hx₀⟩ | ⟨q, hq, hqs₀, ⟨x, hc, hx⟩, hheld⟩
-    · exact Or.inl ⟨l₀, h₀, hf₀, hs₀.trans hs₁, (conv hx₁).trans (back hx₀)⟩
-    · refine Or.inr ⟨q, List.mem_append_right _ hq, hqs₀.trans hs₁, ⟨x, hc,
-        (conv hx₁).trans (back hx)⟩, fun b hb => ?_⟩
+  refine ⟨qs' ++ qs, by rw [hqs', hqs, List.append_assoc], fun l hl => ?_⟩
+  rcases hstep l hl with ⟨l₁, h₁, hf₁, hs₁, hx₁⟩ | ⟨q, hq, hqΦ, hqs₁, hko, hw, hheld⟩
+  · rcases hS l₁ h₁ with ⟨l₀, h₀, hf₀, hs₀, hx₀⟩ | ⟨q, hq, hqs₀, hko, ⟨x, hc, hx⟩, hheld⟩
+    · exact Or.inl ⟨l₀, h₀, hf₀.trans hf₁, hs₀.trans hs₁, (conv hx₁).trans (back hx₀)⟩
+    · refine Or.inr ⟨q, List.mem_append_right _ hq, hqs₀.trans hs₁,
+        fun hk => hf₁ ▸ hko hk, ⟨x, hc, (conv hx₁).trans (back hx)⟩, fun b hb => ?_⟩
       obtain ⟨hbs, u, hu⟩ := hheld b hb
       exact ⟨hbs, u, hhs hu⟩
   · obtain ⟨x, hx, hc⟩ := writes_iff.mp hw
-    exact Or.inr ⟨q, List.mem_append_left _ hq, hqs₁, ⟨x, hc, conv (hqΦ ▸ hx)⟩, hheld⟩
+    exact Or.inr ⟨q, List.mem_append_left _ hq, hqs₁, hko, ⟨x, hc, conv (hqΦ ▸ hx)⟩, hheld⟩
 
 /-- **`WMoved` lifts through node events.** -/
 theorem wMoved_step (r : (epbsSystem ep V).Run) (P0 : Local ep (Model.pubOf r.1))
@@ -133,9 +134,9 @@ theorem wMoved_atCut_succ (v : V) {j : Nat} :
   by_cases hr : ∃ t, r.2.events[j]? = some (.restart v t)
   · obtain ⟨t, he⟩ := hr
     obtain ⟨-, hn⟩ := Compat.atCut_succ_restart he
-    refine ⟨[], by rw [hn]; rfl, fun l hl hf => ?_⟩
+    refine ⟨[], by rw [hn]; rfl, fun l hl => ?_⟩
     rw [hn] at hl
-    exact Or.inl ⟨l, hl, hf, rfl, .refl _⟩
+    exact Or.inl ⟨l, hl, rfl, rfl, .refl _⟩
   · exact Family.nodeStepOn_succ r (Compat.wMoved_step r _ _ (fun _ => True)) v j
       (fun _ _ _ _ => ⟨trivial, trivial⟩) (fun t h => hr ⟨t, h⟩) Compat.wMoved_refl
 
@@ -179,12 +180,13 @@ theorem ReadPooled.seated (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
   obtain ⟨hbs, u, hu⟩ := h b hb
   exact hbs ▸ (Compat.seated_iff.mp (Compat.seated_atCut hv v (j + 1))).2 _ hu
 
-/-- **Every fast lock at a cut lies below a read of its slot** recorded by its holder at an
+/-- **Every lock at a cut lies below a read of its slot** recorded by its holder at an
 earlier event: the read's confirmation is above the lock's target in the holder's store, and the
 read's ballots are seated. -/
 theorem writer_atCut (v : V) :
-    ∀ i, ∀ l ∈ (Reads.atCut r v i).node.ac.locks, l.fast = true →
-    ∃ j < i, ∃ q ∈ Reads.talliesAt r v j, q.slot = l.slot ∧ ReadPooled r v j q ∧ ∃ x,
+    ∀ i, ∀ l ∈ (Reads.atCut r v i).node.ac.locks,
+    ∃ j < i, ∃ q ∈ Reads.talliesAt r v j, q.slot = l.slot ∧ ReadPooled r v j q ∧
+      (q.kind = .optimistic → l.fast = true) ∧ ∃ x,
       Compat.Confirms (Family.params (Reads.atCut r v i)) q x ∧
       LocalExtends (Reads.atCut r v i) l.target x := by
   intro i
@@ -194,28 +196,30 @@ theorem writer_atCut (v : V) :
     change l ∈ ([] : List Lock) at hl
     cases hl
   | succ j ih =>
-    intro l hl hf
+    intro l hl
     obtain ⟨qs, hqs, hS⟩ := wMoved_atCut_succ (r := r) v (j := j)
     have hgrow : (Reads.atCut r v j).node.fg.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree :=
       store_grows_atCut_succ v
-    rcases hS l hl hf with ⟨l₀, h₀, hf₀, hs₀, hx⟩ | ⟨q, hq, hqs', ⟨x, hc, hx⟩, hheld⟩
-    · obtain ⟨j', hj', q, hq, hqs'', hse, x, hc, hx'⟩ := ih l₀ h₀ hf₀
-      exact ⟨j', by omega, q, hq, hqs''.trans hs₀, hse, x, hc, hx.trans (hx'.mono hgrow)⟩
-    · exact ⟨j, by omega, q, (mem_talliesAt_of_append hqs).mpr hq, hqs', hheld,
+    rcases hS l hl with ⟨l₀, h₀, hf₀, hs₀, hx⟩ | ⟨q, hq, hqs', hko, ⟨x, hc, hx⟩, hheld⟩
+    · obtain ⟨j', hj', q, hq, hqs'', hse, hko, x, hc, hx'⟩ := ih l₀ h₀
+      exact ⟨j', by omega, q, hq, hqs''.trans hs₀, hse, fun hk => hf₀ ▸ hko hk, x, hc,
+        hx.trans (hx'.mono hgrow)⟩
+    · exact ⟨j, by omega, q, (mem_talliesAt_of_append hqs).mpr hq, hqs', hheld, hko,
         x, hc, hx⟩
 
 /-- **The same in the state an awake tick's duty prefix reaches** (the state the `.attest` duty
-reads): its fast locks lie below a read of their slot recorded by the holder at the tick's event
+reads): its locks lie below a read of their slot recorded by the holder at the tick's event
 or before. -/
 theorem writer_tickPre (v : V) {j : Nat} {t : Time}
     (he : r.2.events[j]? = some (.tick v t))
     (hw : r.1.awake v t = true) {pre post : List Duty}
     (hds : (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ post) :
     let L := (Family.tickPre r v j t pre).1.st
-    ∀ l ∈ L.node.ac.locks, l.fast = true →
-      ∃ j' < j + 1, ∃ q ∈ Reads.talliesAt r v j', q.slot = l.slot ∧ ReadPooled r v j' q ∧ ∃ x,
+    ∀ l ∈ L.node.ac.locks,
+      ∃ j' < j + 1, ∃ q ∈ Reads.talliesAt r v j', q.slot = l.slot ∧ ReadPooled r v j' q ∧
+        (q.kind = .optimistic → l.fast = true) ∧ ∃ x,
         Compat.Confirms (Family.params L) q x ∧ LocalExtends L l.target x := by
-  intro L l hl hf
+  intro L l hl
   have hpre := (Family.nodeStepOn_tickPre r (Compat.wMoved_step r (Reads.atCut r v j) _
     (fun _ => True)) v he hw trivial hds Compat.wMoved_refl).1
   have hpost := Family.nodeStepOn_tickPost r (Compat.wMoved_step r L _ (fun _ => True)) v he hw
@@ -227,12 +231,13 @@ theorem writer_tickPre (v : V) {j : Nat} {t : Time}
     (Compat.grows_step L _ (fun _ => True)) v he hw trivial hds (Compat.grows_refl _))).1
   obtain ⟨qs, hqs, hS⟩ := hpre
   obtain ⟨qs', hqs', -⟩ := hpost
-  rcases hS l hl hf with ⟨l₀, h₀, hf₀, hs₀, hx⟩ | ⟨q, hq, hqs₁, ⟨x, hc, hx⟩, hheld⟩
-  · obtain ⟨j', hj', q, hq, hqs'', hse, x, hc, hx'⟩ := writer_atCut v j l₀ h₀ hf₀
-    exact ⟨j', by omega, q, hq, hqs''.trans hs₀, hse, x, hc, hx.trans (hx'.mono hgrow)⟩
+  rcases hS l hl with ⟨l₀, h₀, hf₀, hs₀, hx⟩ | ⟨q, hq, hqs₁, hko, ⟨x, hc, hx⟩, hheld⟩
+  · obtain ⟨j', hj', q, hq, hqs'', hse, hko, x, hc, hx'⟩ := writer_atCut v j l₀ h₀
+    exact ⟨j', by omega, q, hq, hqs''.trans hs₀, hse, fun hk => hf₀ ▸ hko hk, x, hc,
+      hx.trans (hx'.mono hgrow)⟩
   · refine ⟨j, by omega, q, (mem_talliesAt_of_append (qs := qs' ++ qs) ?_).mpr
       (List.mem_append_right _ hq), hqs₁,
-      fun b hb => ?_, x, hc, hx⟩
+      fun b hb => ?_, hko, x, hc, hx⟩
     · rw [hqs', hqs, List.append_assoc]
     · obtain ⟨hbs, u, hu⟩ := hheld b hb
       exact ⟨hbs, u, hgrowH hu⟩

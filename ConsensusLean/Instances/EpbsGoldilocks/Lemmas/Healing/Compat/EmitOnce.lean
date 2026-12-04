@@ -356,6 +356,16 @@ theorem jointLocks_sameSlot_of_netService (hv : (epbsSystem ep V).Valid r)
   jointLocks_sameSlot_roots hv hnc (regularRelayed_of_netService hv hnet)
     (optimisticRelayed_of_netService hv hnet) hF (honestEmitsOnce_of_run hv) hg
 
+/-- **Source locks of one slot are comparable at the refined level under the network service**
+(fast and slow locks held at cuts, and the joint locks). -/
+theorem sourceLocks_sameSlot_of_netService (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} {σ : Nat} (hnet : NetService r g z)
+    (hF : CommitteeHonestHalf r σ) (hg : g ≤ 4 * r.1.ΔAC * σ) :
+    ∀ l₁ n₁ l₂ n₂, SourceLock r σ l₁ n₁ → SourceLock r σ l₂ n₂ → l₁.slot = l₂.slot →
+      4 * r.1.ΔAC * l₁.slot + 3 * r.1.ΔAC ≤ z → NodesComparable r l₁.target l₂.target :=
+  sourceLocks_sameSlot hv hnc (regularRelayed_of_netService hv hnet)
+    (optimisticRelayed_of_netService hv hnet) hF (honestEmitsOnce_of_run hv) hg
+
 end Consensus.EpbsGoldilocks
 
 end

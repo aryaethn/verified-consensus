@@ -39,19 +39,29 @@ private theorem cutTime_mono' (hv : (epbsSystem ep V).Valid r) {a b : Nat} (hab 
     (hb : b ≤ r.2.events.length) : r.2.cutTime a ≤ r.2.cutTime b :=
   ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono a b hab hb
 
+/-- **Every lock held at a cut by an honest node has a writing read**, fast or slow (a slow lock
+is written by `AC.regular`'s `z` path below the regular confirmation, as the fast `f` path is). An
+optimistic writer writes only fast locks. -/
+theorem lock_writer_atCut (hv : (epbsSystem ep V).Valid r) {l : Lock} {n : Nat} {v : V}
+    (hn : n ≤ r.2.events.length) (hvn : r.2.point.HonestAt v (r.2.cutTime n))
+    (hl : l ∈ (Reads.atCut r v n).node.ac.locks) :
+    ∃ v j q x, WrittenBy r l n v j q x ∧ (q.kind = .optimistic → l.fast = true) := by
+  obtain ⟨j, hj, q, hq, hqs, hse, hko, x, hc, hx⟩ := writer_atCut v n l hl
+  have hsub := store_subset_honestBlocks hv hn hvn
+  obtain ⟨R, hR, -⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v n)).2.2.1 l hl
+  exact ⟨v, j, q, x, ⟨hj, by omega, fun hf' => hvn (r.2.faultyAt_mono
+    (cutTime_mono' hv (by omega) hn) hf'), hq, hqs, hse, hc,
+    runExtends_of_local hsub (hsub hR) hx⟩, hko⟩
+
 /-- **Every joint lock has a writing read.** -/
 theorem jointLock_writer (hv : (epbsSystem ep V).Valid r) {σ : Nat} {l : Lock} {n : Nat}
-    (h : JointLock r σ l n) (hf : l.fast = true) : ∃ v j q x, WrittenBy r l n v j q x := by
+    (h : JointLock r σ l n) :
+    ∃ v j q x, WrittenBy r l n v j q x ∧ (q.kind = .optimistic → l.fast = true) := by
   rcases jointLock_iff.mp h with h | ⟨v, j, t, pre, post, rfl, he, hw, hds, hvH, hl, -, -⟩
   · obtain ⟨hn, v, hvn, hl, -, -⟩ := honestFastLock_iff.mp h
-    obtain ⟨j, hj, q, hq, hqs, hse, x, hc, hx⟩ := writer_atCut v n l hl hf
-    have hsub := store_subset_honestBlocks hv hn hvn
-    obtain ⟨R, hR, -⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v n)).2.2.1 l hl
-    refine ⟨v, j, q, x, hj, by omega, fun hf' => hvn (r.2.faultyAt_mono
-      (cutTime_mono' hv (by omega) hn) hf'), hq, hqs, hse, hc,
-      runExtends_of_local hsub (hsub hR) hx⟩
+    exact lock_writer_atCut hv hn hvn hl
   · have hj : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
-    obtain ⟨j', hj', q, hq, hqs, hse, x, hc, hx⟩ := writer_tickPre v he hw hds l hl hf
+    obtain ⟨j', hj', q, hq, hqs, hse, hko, x, hc, hx⟩ := writer_tickPre v he hw hds l hl
     have hte : r.2.cutTime (j + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
     have hτH : r.2.cutTime (j + 1) ≤ r.2.horizon := by
       have hv' : r.2.ExecutionValid := hv
@@ -63,9 +73,44 @@ theorem jointLock_writer (hv : (epbsSystem ep V).Valid r) {σ : Nat} {l : Lock} 
     have hc' := (Family.nodeStepOn_tickPre r (Compat.grows_step _ _ fun _ => True) v he hw trivial
       hds (Compat.grows_refl _)).2.1
     obtain ⟨R, hR, -⟩ := (AC.nodeChain_iff.mp hc').2.2.1 l hl
-    refine ⟨v, j', q, x, hj', by omega, fun hf' => hvt (r.2.faultyAt_mono
+    exact ⟨v, j', q, x, ⟨hj', by omega, fun hf' => hvt (r.2.faultyAt_mono
       (cutTime_mono' hv (by omega) hj) hf'), hq, hqs, hse, hc,
-      runExtends_of_local hsub (hsub hR) hx⟩
+      runExtends_of_local hsub (hsub hR) hx⟩, hko⟩
+
+/-- **The source family**: the joint locks, and every lock (fast or slow) of slot at least `σ`
+held at a cut by a node honest at the cut. `AC.anchor` ranges over all live locks, slow ones
+included. -/
+def SourceLock (r : (epbsSystem ep V).Run) (σ : Nat) (l : Lock) (n : Nat) : Prop :=
+  JointLock r σ l n ∨ (n ≤ r.2.events.length ∧ ∃ v, r.2.point.HonestAt v (r.2.cutTime n) ∧
+    l ∈ (Reads.atCut r v n).node.ac.locks ∧ σ ≤ l.slot)
+
+theorem sourceLock_iff {σ : Nat} {l : Lock} {n : Nat} : SourceLock r σ l n ↔
+    JointLock r σ l n ∨ (n ≤ r.2.events.length ∧ ∃ v, r.2.point.HonestAt v (r.2.cutTime n) ∧
+      l ∈ (Reads.atCut r v n).node.ac.locks ∧ σ ≤ l.slot) := Iff.rfl
+
+/-- A fast source lock is a joint lock. -/
+theorem SourceLock.joint_of_fast {σ : Nat} {l : Lock} {n : Nat} (h : SourceLock r σ l n)
+    (hf : l.fast = true) : JointLock r σ l n := by
+  rcases sourceLock_iff.mp h with h | ⟨hn, v, hvn, hl, hσ⟩
+  · exact h
+  · exact jointLock_iff.mpr (Or.inl (honestFastLock_iff.mpr ⟨hn, v, hvn, hl, hf, hσ⟩))
+
+theorem SourceLock.slot_ge {σ : Nat} {l : Lock} {n : Nat} (h : SourceLock r σ l n) :
+    σ ≤ l.slot := by
+  rcases sourceLock_iff.mp h with h | ⟨-, -, -, -, hσ⟩
+  · rcases jointLock_iff.mp h with h | ⟨-, -, -, -, -, -, -, -, -, -, -, -, hσ⟩
+    · obtain ⟨-, -, -, -, -, hσ⟩ := honestFastLock_iff.mp h
+      exact hσ
+    · exact hσ
+  · exact hσ
+
+/-- **Every source lock has a writing read.** -/
+theorem sourceLock_writer (hv : (epbsSystem ep V).Valid r) {σ : Nat} {l : Lock} {n : Nat}
+    (h : SourceLock r σ l n) :
+    ∃ v j q x, WrittenBy r l n v j q x ∧ (q.kind = .optimistic → l.fast = true) := by
+  rcases sourceLock_iff.mp h with h | ⟨hn, v, hvn, hl, -⟩
+  · exact jointLock_writer hv h
+  · exact lock_writer_atCut hv hn hvn hl
 
 /-- **Two locks of one slot written by regular reads are comparable**, given the relay of regular
 reads (`RegularRelayed`), a slot after the GST and reads by the service horizon. -/
@@ -292,30 +337,25 @@ theorem optimisticRelayed_of_netService (hv : (epbsSystem ep V).Valid r) {g z : 
 
 /-! ### Same-slot comparability of the joint locks -/
 
-/-- **Joint locks of one slot are comparable** when the slot's relay deadline is within the
+/-- **Source locks of one slot are comparable** when the slot's relay deadline is within the
 service horizon. Each lock lies below the confirmation of its writing read; each pair of reads,
 regular or optimistic, gives comparable locks (`regular_written_comparable`,
-`optimistic_regular_comparable`, `optimistic_optimistic_comparable`). The floor `σ` starts after
-the GST. The locks may be held, and their regular reads made, after `z`. -/
-theorem jointLocks_sameSlot (hv : (epbsSystem ep V).Valid r)
+`optimistic_regular_comparable`, `optimistic_optimistic_comparable`; two optimistic writers write
+fast locks, which are joint locks). The floor `σ` starts after the GST. The locks may be held,
+and their regular reads made, after `z`. -/
+theorem sourceLocks_sameSlot (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} {σ : Nat} (hR : RegularRelayed r g z)
     (hO : OptimisticRelayed r g z) (hF : CommitteeHonestHalf r σ) (hE : HonestEmitsOnce r)
     (hg : g ≤ 4 * r.1.ΔAC * σ) :
-    ∀ l₁ n₁ l₂ n₂, JointLock r σ l₁ n₁ → JointLock r σ l₂ n₂ → l₁.slot = l₂.slot →
+    ∀ l₁ n₁ l₂ n₂, SourceLock r σ l₁ n₁ → SourceLock r σ l₂ n₂ → l₁.slot = l₂.slot →
       4 * r.1.ΔAC * l₁.slot + 3 * r.1.ΔAC ≤ z → NodesComparable r l₁.target l₂.target := by
   intro l₁ n₁ l₂ n₂ h₁ h₂ hs hsz
-  have fast : ∀ {l n}, JointLock r σ l n → l.fast = true ∧ σ ≤ l.slot := by
-    intro l n h
-    rcases jointLock_iff.mp h with h | ⟨-, -, -, -, -, -, -, -, -, -, -, hf, hσ⟩
-    · obtain ⟨-, -, -, -, hf, hσ⟩ := honestFastLock_iff.mp h
-      exact ⟨hf, hσ⟩
-    · exact ⟨hf, hσ⟩
   have hgl : g ≤ 4 * r.1.ΔAC * l₁.slot := by
-    have hσ : (σ : Time) ≤ l₁.slot := by exact_mod_cast (fast h₁).2
+    have hσ : (σ : Time) ≤ l₁.slot := by exact_mod_cast h₁.slot_ge
     have hΔ : (0 : Time) ≤ 4 * r.1.ΔAC := Int.mul_nonneg (by decide) r.1.ΔAC_pos.le
     exact hg.trans (mul_le_mul_of_nonneg_left hσ hΔ)
-  obtain ⟨v₁, j₁, q₁, x₁, hw₁⟩ := jointLock_writer hv h₁ (fast h₁).1
-  obtain ⟨v₂, j₂, q₂, x₂, hw₂⟩ := jointLock_writer hv h₂ (fast h₂).1
+  obtain ⟨v₁, j₁, q₁, x₁, hw₁, hko₁⟩ := sourceLock_writer hv h₁
+  obtain ⟨v₂, j₂, q₂, x₂, hw₂, hko₂⟩ := sourceLock_writer hv h₂
   have kind : ∀ {l n v j q x}, WrittenBy r l n v j q x →
       q.kind = .regular ∨ q.kind = .optimistic := by
     intro l n v j q x hw
@@ -328,8 +368,18 @@ theorem jointLocks_sameSlot (hv : (epbsSystem ep V).Valid r)
       (optimistic_regular_comparable hv hnc hO hw₂ hw₁ hk₂ hk₁ hs.symm (hs ▸ hgl)
         (hs ▸ hsz))).symm
   · exact optimistic_regular_comparable hv hnc hO hw₁ hw₂ hk₁ hk₂ hs hgl hsz
-  · exact optimistic_optimistic_comparable hv hnc hF hE hw₁ hw₂ hk₁ hk₂ hs (fast h₁).2
-      (jointLock_slot_le_horizon hv h₁)
+  · exact optimistic_optimistic_comparable hv hnc hF hE hw₁ hw₂ hk₁ hk₂ hs h₁.slot_ge
+      (jointLock_slot_le_horizon hv (h₁.joint_of_fast (hko₁ hk₁)))
+
+/-- **Joint locks of one slot are comparable** (`sourceLocks_sameSlot` on joint locks). -/
+theorem jointLocks_sameSlot (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} {σ : Nat} (hR : RegularRelayed r g z)
+    (hO : OptimisticRelayed r g z) (hF : CommitteeHonestHalf r σ) (hE : HonestEmitsOnce r)
+    (hg : g ≤ 4 * r.1.ΔAC * σ) :
+    ∀ l₁ n₁ l₂ n₂, JointLock r σ l₁ n₁ → JointLock r σ l₂ n₂ → l₁.slot = l₂.slot →
+      4 * r.1.ΔAC * l₁.slot + 3 * r.1.ΔAC ≤ z → NodesComparable r l₁.target l₂.target :=
+  fun l₁ n₁ l₂ n₂ h₁ h₂ => sourceLocks_sameSlot hv hnc hR hO hF hE hg l₁ n₁ l₂ n₂ (Or.inl h₁)
+    (Or.inl h₂)
 
 /-- **The same at the beacon level** (Joint's same-slot input, with the deadline premise). -/
 theorem jointLocks_sameSlot_roots (hv : (epbsSystem ep V).Valid r)
