@@ -183,17 +183,21 @@ theorem publish_node (L : Loc) (origin : Option Obj) (r : NodeState acH × List 
 theorem outMsgsL_publish (L L₂ : Loc) (origin : Option Obj) (r : NodeState acH × List (Cut acH)) :
     outMsgsL L (Family.publish L₂ origin r) = outMsgsL L (Family.transition L₂ r) := rfl
 
-/-- The object recorded as seen by `ingest`. -/
-def seenUpd (L : Loc) (o : Obj) : Loc :=
-  {L with seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay}
+open Classical in
+/-- The state `ingest` passes to an authentic AC message: the object seen, and relayed unless
+it is a local observation. -/
+noncomputable def seenUpd (L : Loc) (o : Obj) (m : Message N) : Loc :=
+  {L with seen := o :: L.seen, relay := if ∀ x, m ≠ .observation x then o :: L.relay
+    else L.relay}
 
 theorem ingestLog_ac {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {orig : Origin N}
     (hw : ¬ Wire.Forwarding o) (hs : o ∉ L.seen) (hf : ¬ Family.futureSlot L o)
     (hd : ¬ Family.missingDependency L o)
     {m : Message N} (hm : o.msg = .data (.ac m)) (ha : Wire.authentic o m) :
     CallLog.ingestLog L o ds orig =
-      (Family.publish (seenUpd L o) (some o) (Goldilocks.Node.onMessage L.key L.node L.time m),
-        CallLog.entries (seenUpd L o) orig (Goldilocks.Node.onMessage L.key L.node L.time m)) := by
+      (Family.publish (seenUpd L o m) (some o) (Goldilocks.Node.onMessage L.key L.node L.time m),
+        CallLog.entries (seenUpd L o m) orig
+          (Goldilocks.Node.onMessage L.key L.node L.time m)) := by
   classical
   unfold CallLog.ingestLog
   simp only [hw, hs, hf, hd, ↓reduceIte]
@@ -284,13 +288,14 @@ theorem ite_pair {α β : Type} {c : Prop} [Decidable c] (a b : α) (l : β) :
     (if c then (a, l) else (b, l)) = (if c then a else b, l) := by
   cases ‹Decidable c› <;> rfl
 
-theorem outMsgsL_ite {c : Prop} [Decidable c] (L U : Loc) (x y) :
-    outMsgsL L (if c then {U with certificates := x, reservations := y} else U) =
+theorem outMsgsL_ite {c : Prop} [Decidable c] (L U : Loc) (z x y) :
+    outMsgsL L (if c then {U with relay := z, certificates := x, reservations := y} else U) =
       outMsgsL L U := by
   cases ‹Decidable c› <;> rfl
 
-theorem node_ite {c : Prop} [Decidable c] (U : Loc) (x y) :
-    (if c then {U with certificates := x, reservations := y} else U).node = U.node := by
+theorem node_ite {c : Prop} [Decidable c] (U : Loc) (z x y) :
+    (if c then {U with relay := z, certificates := x, reservations := y} else U).node =
+      U.node := by
   cases ‹Decidable c› <;> rfl
 
 open Classical in
@@ -333,8 +338,6 @@ theorem ingestLog_item {L : Loc} {o : Obj} {ds : List (Wire.Item N × Nat)} {ori
     obtain rfl : d = d' := Option.some.inj
       ((@hl (@instBEqOfDecidableEq _ (fun a b => Classical.propDecidable (a = b))) _).symm.trans
         hlk)
-    have hna : o.auth ≠ .none := by rw [ha]; intro h; cases h
-    simp only [hna, ↓reduceIte] at hX
     split at hX
     swap
     · rename_i h; exact absurd hcond h
@@ -394,7 +397,7 @@ theorem ingestLog_kit {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) 
       have hac : (ingestN S o).ac = ((ingestN S o).loc rc).node.ac := rfl
       have hout : outMsgs S (ingestN S o) = outMsgsL (S.loc rc) ((ingestN S o).loc rc) := rfl
       rw [hac, hout, ← hstate, outMsgsL_publish,
-        outMsgsL_ac (S.loc rc) (seenUpd (S.loc rc) o) rfl]
+        outMsgsL_ac (S.loc rc) (seenUpd (S.loc rc) o m) rfl]
       rfl
     · rw [ite_eq_right ha, ingestLog_other hw' hs' hf' hmd (Or.inl ⟨m, hm, ha⟩)]; rfl
   · rename_i a hm
