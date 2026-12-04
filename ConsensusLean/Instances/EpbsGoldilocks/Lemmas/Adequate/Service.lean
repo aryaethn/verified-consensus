@@ -76,8 +76,11 @@ private theorem ingest_observation {p : Public} (L : Family.Local ep p) (b : Pay
   have hd : ¬ Family.missingDependency L o := by
     rintro ⟨_, he, _⟩
     cases he
-  let U : Family.Local ep p :=
-    {L with seen := o :: L.seen, relay := if o.auth = Auth.none then L.relay else o :: L.relay}
+  let U : Family.Local ep p := {L with
+    seen := o :: L.seen
+    relay := if (∀ x,
+        (Message.observation b : Message p.n) ≠ Message.observation x) then o :: L.relay
+      else L.relay}
   have hw : ¬ Wire.Forwarding o := by rintro ⟨_, h | ⟨_, h⟩⟩ <;> cases h
   have he : Family.ingest L o ds = Family.publish U (some o)
       (Goldilocks.Node.onMessage U.key U.node U.time (.observation b)) := by
@@ -171,7 +174,6 @@ private theorem new_sample_ingest {p : Public} (L : Family.Local ep p) (o : Wire
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Family.Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay,
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := Family.publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : W.node.ac.observations = L.node.ac.observations := samples_block_eq U B
@@ -749,12 +751,12 @@ private theorem SeenSamples.ingest {p : Public} {L : Family.Local ep p} (h : See
       next k s digest _ _ =>
         split
         · have go (U : Family.Local ep p) (hU : U.seen = o :: L.seen)
-              (c : Prop) [Decidable c] (cs : List (Nat × PaymentEvidence p.n))
-              (rs : List (Bid p.n × Nat)) :
-              ∀ x ∈ (if c then {U with certificates := cs, reservations := rs} else U).seen,
-                x = o ∨ x ∈ L.seen := by
+              (c : Prop) [Decidable c] (rl : List (Wire.Object p.n))
+              (cs : List (Nat × PaymentEvidence p.n)) (rs : List (Bid p.n × Nat)) :
+              ∀ x ∈ (if c then {U with relay := rl, certificates := cs, reservations := rs}
+                else U).seen, x = o ∨ x ∈ L.seen := by
             split <;> exact fun _ hx => List.mem_cons.mp (hU ▸ hx)
-          exact @go _ rfl _ (Classical.propDecidable _) _ _ a
+          exact @go _ rfl _ (Classical.propDecidable _) _ _ _ a
         · exact fun ha => List.mem_cons.mp ha
       next => exact fun ha => List.mem_cons.mp ha
   exact (hseen _ hb).resolve_right hold
@@ -1151,7 +1153,7 @@ private theorem proposerKey_ingest {p : Public} (L : Family.Local ep p) (o : Wir
         let decl := Function.update L.node.ac.declarations B.root
           ⟨held, i.header.heads.support ∩ held⟩
         let W : Family.Local ep p := {L with
-          seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay
+          seen := o :: L.seen
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         generalize hU :
           Family.publish W (some o) (Goldilocks.Node.onBlock W.key W.node W.time B) = U

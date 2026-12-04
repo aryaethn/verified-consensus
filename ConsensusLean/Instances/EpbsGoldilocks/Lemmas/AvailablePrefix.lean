@@ -70,12 +70,14 @@ ancestor, whether explicitly voted or reached through a binding header. -/
 theorem actual_quorum_of_optimisticSelect {sp : Goldilocks.AC.ACParams} {Φ : Frame sp.n}
     {t : Time} {joined : Prop} {veto : Node → Prop} {V : Declaration sp.n Node} {a x : Node}
     (hConfirmed : optimisticSelect sp Φ t joined veto V = some x)
-    (hAncestor : Extends Φ a x) : 3 * sp.committeeSize ≤ 4 * (actual Φ V a).card := by
+    (hAncestor : Extends Φ a x) :
+    3 * sp.committeeSize ≤ 4 * (actual Φ { V with held := V.support } a).card := by
   classical
   simp only [optimisticSelect] at hConfirmed
   split at hConfirmed
   · have h := (deepest_mem hConfirmed).2.2
-    have hCount := Finset.card_le_card (actual_subset_of_extends V hAncestor)
+    have hCount := Finset.card_le_card
+      (actual_subset_of_extends { V with held := V.support } hAncestor)
     omega
   · contradiction
 

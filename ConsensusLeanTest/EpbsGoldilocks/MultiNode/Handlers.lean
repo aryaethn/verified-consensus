@@ -425,6 +425,29 @@ theorem Inv.ite_cert {L : Loc} (h : Inv b it k true T R L) {c : Prop} [Decidable
   · exact { h with res0 := by simp }
   · exact h
 
+theorem Inv.addRelay {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {o : Wire.Object pub2.n}
+    (ho : ObjGood b it ph o) (hoS : o ∈ R.objs) :
+    Inv b it k ph T R ({ L with relay := o :: L.relay } : Loc) :=
+  { h with
+    relay := fun x hx => (List.mem_cons.1 hx).elim (fun e => e ▸ ho) (h.relay x)
+    syncR := fun x hx => (List.mem_cons.1 hx).elim (fun e => e ▸ hoS) (h.syncR x) }
+
+theorem Inv.relayIf {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {o : Wire.Object pub2.n}
+    (ho : ObjGood b it ph o) (hoS : o ∈ R.objs) (c : Prop) [Decidable c] :
+    Inv b it k ph T R ({ L with relay := if c then o :: L.relay else L.relay } : Loc) := by
+  split
+  · exact h.addRelay ho hoS
+  · exact h
+
+theorem Inv.ite_relay_cert {L : Loc} (h : Inv b it k true T R L) {o : Wire.Object pub2.n}
+    (ho : ObjGood b it true o) (hoS : o ∈ R.objs) {c : Prop} [Decidable c]
+    {x : List (Nat × PaymentEvidence pub2.n)} {y : List (Bid pub2.n × Nat)} :
+    Inv b it k true T R
+      (if c then {L with relay := o :: L.relay, certificates := x, reservations := y} else L) := by
+  split
+  · exact { h.addRelay ho hoS with res0 := by simp }
+  · exact h
+
 theorem blocks1_self (B : Blk) : blocks1 B B.root = some B := Function.update_self ..
 
 /-- Admitting the proposed item: the store accepts its beacon (or refuses it unchanged), and
@@ -514,31 +537,18 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {o : Wire.Obj
     rw [(h.item hph).parent] at hn
     rw [show Wire.parentRoot ep2.genesisRoot none = 0 from rfl, h.genesis_held] at hn
     cases (h.item hph).pp.symm.trans hn.1
-  · have hL : Inv b it k ph T R ({ L with
-          seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay } : Loc) :=
+  · have hL : Inv b it k ph T R ({ L with seen := o :: L.seen } : Loc) :=
       { h with
         seen := (fun x hx => by
           rcases List.mem_cons.1 hx with rfl | hx
           · exact ho
           · exact h.seen x hx)
-        relay := (fun x hx => by
-          split at hx
-          · exact h.relay x hx
-          · rcases List.mem_cons.1 hx with rfl | hx
-            · exact ho
-            · exact h.relay x hx)
         reqSeen := fun x hx => List.mem_cons_of_mem _ (h.reqSeen x hx)
         syncS := (fun x hx => by
           rcases List.mem_cons.1 hx with rfl | hx
           · exact hoS
           · exact h.syncS x hx)
-        syncR := (fun x hx => by
-          split at hx
-          · exact h.syncR x hx
-          · rcases List.mem_cons.1 hx with rfl | hx
-            · exact hoS
-            · exact h.syncR x hx) }
+        syncR := h.syncR }
     have hm := ho.self
     have hau := ho.auth
     dsimp only
@@ -546,10 +556,11 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {o : Wire.Obj
     next m hmo =>
       rw [hmo] at hm
       split
-      · refine Inv.publish (hL.acCall (fun m' hm' => by cases hm'; exact hm.1)
-          (fun x hx => by cases hx; exact hm.2.2.2.1 x rfl)
-          (fun p hp => by cases hp; exact hm.2.2.2.2 p rfl)
-          (fun P hP => by cases hP; exact hm.2.1 P rfl)
+      · refine Inv.publish ((hL.relayIf ho hoS (∀ x, m ≠ Message.observation x)).acCall
+          (fun m' hm' => by cases hm'; exact hm.1)
+          (fun x hx => hm.2.2.2.1 x (ACInterface.Call.message.inj hx))
+          (fun p hp => hm.2.2.2.2 p (ACInterface.Call.message.inj hp))
+          (fun P hP => hm.2.1 P (ACInterface.Call.message.inj hP))
           (fun hp m' v hm' hv => by cases hm'; exact hm.2.2.1 hp v hv) (fun B hB => by cases hB)
           (fun hp => ⟨h.now ▸ hs0 hp, Or.inr ⟨m, rfl⟩⟩) (fun h => by cases h))
           (fun x hx => by cases hx; exact ho)
@@ -557,7 +568,8 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {o : Wire.Obj
     next a hmo =>
       rw [hmo] at hm
       split
-      · refine hL.transition h.clean (fun hp => by rw [hm] at hp; cases hp) (fun _ => ?_) h.blocks
+      · refine (hL.addRelay ho hoS).transition h.clean (fun hp => by rw [hm] at hp; cases hp)
+          (fun _ => ?_) h.blocks
           (fun hp => by rw [hm] at hp; cases hp) (fun hp => by rw [hm] at hp; cases hp)
           (fun l hl => by simp at hl) (fun hp => by rw [hm] at hp; cases hp)
           (.refl' rfl rfl) (.refl' rfl rfl) (.refl' rfl) (.refl' rfl) (.refl' rfl) h.reqB
@@ -580,7 +592,7 @@ theorem Inv.ingest {ph : Bool} {L : Loc} (h : Inv b it k ph T R L) {o : Wire.Obj
         split
         · rename_i hcond
           subst hph
-          apply Inv.ite_cert
+          apply Inv.ite_relay_cert (ho := ho) (hoS := hoS)
           refine Inv.publish (hL.acceptItem hcond.1 ?_) (fun x hx => by cases hx; exact ho)
           exact fun _ hv => (Finset.mem_filter.mp hv).1
         · exact hL
