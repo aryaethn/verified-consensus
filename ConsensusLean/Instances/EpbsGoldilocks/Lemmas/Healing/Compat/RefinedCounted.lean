@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockStep
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockMove
@@ -35,49 +36,6 @@ namespace Consensus.EpbsGoldilocks
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 
 /-! ### Refined ancestry in a store -/
-
-/-- Refined ancestry grows with the tree. -/
-theorem extends_mono {n : Nat} {Φ Ψ : Frame n} (h : Φ.tree ⊆ Ψ.tree) {x y : Node}
-    (hx : Extends Φ x y) : Extends Ψ x y := by
-  induction hx with
-  | refl => exact .refl
-  | tail _ he ih =>
-    obtain ⟨B, hB, hBr, he⟩ := he
-    refine ih.tail ⟨B, h hB, hBr, ?_⟩
-    rcases he with he | ⟨hp, C, hC, hCr, hb⟩
-    · exact Or.inl he
-    · exact Or.inr ⟨hp, C, h hC, hCr, hb⟩
-
-/-- **Erasure keeps refined paths**: it changes only the payment evidence of a header, so a
-refined path of an erased frame is a path of any tree holding the frame's blocks. -/
-theorem extends_of_erase {n : Nat} {Ψ Φ : Frame n} (h : Ψ.tree ⊆ Φ.tree) {x y : Node}
-    (hx : Extends (eraseFrame Ψ) x y) : Extends Φ x y := by
-  induction hx with
-  | refl => exact .refl
-  | tail _ he ih =>
-    obtain ⟨_, ⟨X, hX, rfl⟩, hBr, he⟩ := he
-    refine ih.tail ⟨X, h hX, hBr, ?_⟩
-    rcases he with he | ⟨hp, _, ⟨Y, hY, rfl⟩, hCr, hb⟩
-    · exact Or.inl he
-    · refine Or.inr ⟨hp, Y, h hY, hCr, ?_⟩
-      obtain ⟨h1, h2, h3⟩ := hb
-      exact ⟨h1, h2, h3⟩
-
-/-- Refined ancestry in the store tree of a node state. -/
-def LocalExtends {p : Model.Public} (L : Family.Local ep p) (x y : Node) : Prop :=
-  Extends ⟨L.node.fg.tree, L.node.fg.F, ∅⟩ x y
-
-theorem localExtends_iff {p : Model.Public} {L : Family.Local ep p} {x y : Node} :
-    LocalExtends L x y ↔ Extends ⟨L.node.fg.tree, L.node.fg.F, ∅⟩ x y := Iff.rfl
-
-theorem LocalExtends.mono {p : Model.Public} {L U : Family.Local ep p}
-    (h : L.node.fg.tree ⊆ U.node.fg.tree) {x y : Node} (hx : LocalExtends L x y) :
-    LocalExtends U x y :=
-  extends_mono h hx
-
-theorem LocalExtends.trans {p : Model.Public} {L : Family.Local ep p} {x y z : Node}
-    (h₁ : LocalExtends L x y) (h₂ : LocalExtends L y z) : LocalExtends L x z :=
-  Relation.ReflTransGen.trans h₁ h₂
 
 /-- A refined path of the store of an honest node is a run path. -/
 theorem runExtends_of_local {r : (epbsSystem ep V).Run} {L : Family.Local ep (Model.pubOf r.1)}
@@ -116,7 +74,7 @@ theorem rMoved_iff {r : (epbsSystem ep V).Run} {P0 : Local ep (Model.pubOf r.1)}
 variable {r : (epbsSystem ep V).Run} {P0 : Local ep (Model.pubOf r.1)} {T : Time}
 
 theorem rMoved_refl : RMoved r P0 T P0 :=
-  fun l hl hf => Or.inl ⟨l, hl, hf, rfl, .refl⟩
+  fun l hl hf => Or.inl ⟨l, hl, hf, rfl, .refl _⟩
 
 theorem RMoved.grow {L U : Local ep (Model.pubOf r.1)} (h : RMoved r P0 T L)
     (hl : U.node.ac.locks = L.node.ac.locks) (hh : L.node.ac.heads ⊆ U.node.ac.heads)
@@ -134,16 +92,8 @@ theorem RMoved.lockStep {L U : Local ep (Model.pubOf r.1)} (h : RMoved r P0 T L)
       U.node.ac) : RMoved r P0 T U := by
   obtain ⟨hh, hstep⟩ := lockStep_iff.mp hs
   have conv : ∀ {x y : Node}, Extends (eraseFrame (Goldilocks.Node.frame L.node)) x y →
-      LocalExtends U x y := by
-    intro x y hxy
-    have h' : LocalExtends L x y := extends_of_erase (Ψ := Goldilocks.Node.frame L.node)
-      (Φ := ⟨L.node.fg.tree, L.node.fg.F, ∅⟩) (fun _ h => h.1) hxy
-    unfold LocalExtends at h' ⊢
-    rw [hf]; exact h'
-  have back : ∀ {x y : Node}, LocalExtends L x y → LocalExtends U x y := by
-    intro x y hxy
-    unfold LocalExtends at hxy ⊢
-    rw [hf]; exact hxy
+      LocalExtends U x y := fun hxy => (LocalExtends.of_erase hxy).congr hf
+  have back : ∀ {x y : Node}, LocalExtends L x y → LocalExtends U x y := fun hxy => hxy.congr hf
   intro l hl hfl
   rcases hstep l hl hfl with ⟨l₁, h₁, hf₁, hs₁, hx₁⟩ | ⟨hslot, S, hc, hS⟩
   · rcases h l₁ h₁ hf₁ with ⟨l₀, h₀, hf₀, hs₀, hx₀⟩ | ⟨hT, S, hc, hS⟩
@@ -217,7 +167,7 @@ private theorem rMoved_atCut_succ (hv : (epbsSystem ep V).Valid r) (v : V) {j : 
     obtain ⟨-, hn⟩ := Compat.atCut_succ_restart he
     refine Compat.rMoved_iff.mpr fun l hl hf => ?_
     rw [hn] at hl
-    exact Or.inl ⟨l, hl, hf, rfl, .refl⟩
+    exact Or.inl ⟨l, hl, hf, rfl, .refl _⟩
   · refine Family.nodeStepOn_succ r (Compat.rMoved_step r _ _ _) v j ?_ (fun t h => hr ⟨t, h⟩)
       Compat.rMoved_refl
     intro e he _ _
