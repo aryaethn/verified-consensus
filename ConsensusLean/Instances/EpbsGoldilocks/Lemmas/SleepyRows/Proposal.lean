@@ -110,7 +110,7 @@ private theorem input_ingest (L : Family.Local ep p) (o : Wire.Object p.n)
         let decl := Function.update L.node.ac.declarations B.root
           ⟨held, i.header.heads.support ∩ held⟩
         let W : Family.Local ep p := {L with
-          seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay
+          seen := o :: L.seen
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         generalize hU :
           Family.publish W (some o) (Goldilocks.Node.onBlock W.key W.node W.time B) = U

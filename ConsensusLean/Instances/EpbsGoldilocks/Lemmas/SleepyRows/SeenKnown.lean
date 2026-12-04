@@ -80,12 +80,13 @@ private theorem ingest_pending_known {L : Local ep p} (hU : ∀ e ∈ L.pending,
   · split
     · split
       · suffices ∀ (T : Local ep p) (b : Prop) (db : Decidable b)
+            (rl : List (Wire.Object p.n))
             (cs : List (Nat × PaymentEvidence p.n)) (rs : List (Bid p.n × Nat)),
-            (@ite _ b db {T with certificates := cs, reservations := rs} T).pending =
+            (@ite _ b db {T with relay := rl, certificates := cs, reservations := rs} T).pending =
               T.pending by
           rw [this]
           exact hU
-        intro T b db cs rs
+        intro T b db rl cs rs
         cases db with
         | isTrue hb => rw [ite_eq_left hb]
         | isFalse hb => rw [ite_eq_right hb]
@@ -110,12 +111,13 @@ private theorem ingest_inbox_known {L : Local ep p} (hU : ∀ e ∈ L.inbox, S e
   · split
     · split
       · suffices ∀ (T : Local ep p) (b : Prop) (db : Decidable b)
+            (rl : List (Wire.Object p.n))
             (cs : List (Nat × PaymentEvidence p.n)) (rs : List (Bid p.n × Nat)),
-            (@ite _ b db {T with certificates := cs, reservations := rs} T).inbox =
+            (@ite _ b db {T with relay := rl, certificates := cs, reservations := rs} T).inbox =
               T.inbox by
           rw [this]
           exact hU
-        intro T b db cs rs
+        intro T b db rl cs rs
         cases db with
         | isTrue hb => rw [ite_eq_left hb]
         | isFalse hb => rw [ite_eq_right hb]
