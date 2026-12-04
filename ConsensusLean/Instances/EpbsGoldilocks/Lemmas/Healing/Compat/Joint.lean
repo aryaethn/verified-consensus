@@ -520,7 +520,7 @@ theorem seatHonestMajority_of_healthy {g : Time}
     simp
   have hsel : (epbsProgress ep V).selected ((epbsSystem ep V).pt r).env ((epbsProgress ep V).ext r)
       (4 * r.1.ΔAC * s + r.1.ΔAC) = (r.2.sel (.c1 s)).map r.2.key.toEmbedding := by
-    show (Model.sysExternal epbsSchema (epbsFamily ep) V).selected r.1 (r.2.key, r.2.sel) _ = _
+    change (Model.sysExternal epbsSchema (epbsFamily ep) V).selected r.1 (r.2.key, r.2.sel) _ = _
     simp only [Model.sysExternal]
     have hp : (Model.protoOf (epbsFamily ep) r.1).participationRole
         (4 * r.1.ΔAC * s + r.1.ΔAC) = some (Role.c1 s) := by
