@@ -27,88 +27,107 @@ def KnownFrom (S : Wire.Object p.n → Prop) (L : Local ep p) : Prop :=
 
 variable {S : Wire.Object p.n → Prop}
 
-private theorem ite_seen {xs : List (Wire.Object p.n)} (c : Prop) [Decidable c] (A B : Local ep p)
-    (hA : A.seen = xs) (hB : B.seen = xs) : (if c then A else B).seen ⊆ xs := by
+private theorem publish_seen (L : Local ep p) (o : Option (Wire.Object p.n)) r :
+    (publish L o r).seen = L.seen := rfl
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem ingest_seen_sub (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : (ingest L o ds).seen ⊆ o :: L.seen := by
+  classical
+  unfold Family.ingest
+  dsimp only
   split
-  · exact hA ▸ List.Subset.refl _
-  · exact hB ▸ List.Subset.refl _
+  · exact fun _ hx => List.mem_cons_of_mem _ hx
+  split
+  · exact fun _ hx => List.mem_cons_of_mem _ hx
+  split
+  · exact fun _ hx => List.mem_cons_of_mem _ hx
+  split
+  · exact fun _ hx => List.mem_cons_of_mem _ hx
+  split
+  · split <;> exact List.Subset.refl _
+  · split <;> exact List.Subset.refl _
+  · exact List.Subset.refl _
+  · split
+    · split
+      · simp only [apply_ite (f := Local.seen), publish_seen, ite_self]
+        exact List.Subset.refl _
+      · exact List.Subset.refl _
+    · exact List.Subset.refl _
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem ingest_pending_known {L : Local ep p} (hU : ∀ e ∈ L.pending, S e.1)
+    (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat)) (ho : S o) :
+    ∀ e ∈ (ingest L o ds).pending, S e.1 := by
+  classical
+  unfold Family.ingest
+  dsimp only
+  split; · exact hU
+  split; · exact hU
+  split; · exact hU
+  split
+  · intro e he
+    split at he
+    · exact hU e he
+    · rcases List.mem_append.mp he with he | he
+      · exact hU e he
+      · obtain rfl := List.mem_singleton.mp he
+        exact ho
+  split
+  · split <;> exact hU
+  · split <;> exact hU
+  · exact hU
+  · split
+    · split
+      · suffices ∀ (T : Local ep p) (b : Prop) (db : Decidable b)
+            (cs : List (Nat × PaymentEvidence p.n)) (rs : List (Bid p.n × Nat)),
+            (@ite _ b db {T with certificates := cs, reservations := rs} T).pending =
+              T.pending by
+          rw [this]
+          exact hU
+        intro T b db cs rs
+        cases db with
+        | isTrue hb => rw [ite_eq_left hb]
+        | isFalse hb => rw [ite_eq_right hb]
+      · exact hU
+    · exact hU
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem ingest_inbox_known {L : Local ep p} (hU : ∀ e ∈ L.inbox, S e.1)
+    (o : Wire.Object p.n) (ds : List (Wire.Item p.n × Nat)) :
+    ∀ e ∈ (ingest L o ds).inbox, S e.1 := by
+  classical
+  unfold Family.ingest
+  dsimp only
+  split; · exact hU
+  split; · exact hU
+  split; · exact hU
+  split; · split <;> exact hU
+  split
+  · split <;> exact hU
+  · split <;> exact hU
+  · exact hU
+  · split
+    · split
+      · suffices ∀ (T : Local ep p) (b : Prop) (db : Decidable b)
+            (cs : List (Nat × PaymentEvidence p.n)) (rs : List (Bid p.n × Nat)),
+            (@ite _ b db {T with certificates := cs, reservations := rs} T).inbox =
+              T.inbox by
+          rw [this]
+          exact hU
+        intro T b db cs rs
+        cases db with
+        | isTrue hb => rw [ite_eq_left hb]
+        | isFalse hb => rw [ite_eq_right hb]
+      · exact hU
+    · exact hU
 
 private theorem known_ingest {L : Local ep p} (h : KnownFrom S L) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) (ho : S o) : KnownFrom S (ingest L o ds) := by
-  classical
-  refine ⟨?_, ?_, ?_⟩
-  · have seen : (ingest L o ds).seen ⊆ o :: L.seen := by
-      unfold Family.ingest
-      dsimp only
-      split
-      · exact fun _ hx => List.mem_cons_of_mem _ hx
-      split
-      · exact fun _ hx => List.mem_cons_of_mem _ hx
-      split
-      · exact fun _ hx => List.mem_cons_of_mem _ hx
-      split
-      all_goals repeat' split
-      all_goals first | exact List.Subset.refl _ |
-        exact ite_seen _ _ _ rfl rfl
-    intro x hx
-    rcases List.mem_cons.mp (seen hx) with rfl | hx
-    · exact ho
-    · exact h.1 x hx
-  · have hU := h.2.1
-    unfold Family.ingest
-    dsimp only
-    split; · exact hU
-    split; · exact hU
-    split
-    · intro e he
-      split at he
-      · exact hU e he
-      · rcases List.mem_append.mp he with he | he
-        · exact hU e he
-        · obtain rfl := List.mem_singleton.mp he
-          exact ho
-    split
-    · split <;> exact hU
-    · split <;> exact hU
-    · exact hU
-    · split
-      · split
-        · suffices ∀ (T : Local ep p) (b : Prop) (db : Decidable b)
-              (cs : List (Nat × PaymentEvidence p.n)) (rs : List (Bid p.n × Nat)),
-              (@ite _ b db {T with certificates := cs, reservations := rs} T).pending =
-                T.pending by
-            rw [this]
-            exact hU
-          intro T b db cs rs
-          cases db with
-          | isTrue hb => rw [ite_eq_left hb]
-          | isFalse hb => rw [ite_eq_right hb]
-        · exact hU
-      · exact hU
-  · have hU := h.2.2
-    unfold Family.ingest
-    dsimp only
-    split; · exact hU
-    split; · exact hU
-    split; · split <;> exact hU
-    split
-    · split <;> exact hU
-    · split <;> exact hU
-    · exact hU
-    · split
-      · split
-        · suffices ∀ (T : Local ep p) (b : Prop) (db : Decidable b)
-              (cs : List (Nat × PaymentEvidence p.n)) (rs : List (Bid p.n × Nat)),
-              (@ite _ b db {T with certificates := cs, reservations := rs} T).inbox =
-                T.inbox by
-            rw [this]
-            exact hU
-          intro T b db cs rs
-          cases db with
-          | isTrue hb => rw [ite_eq_left hb]
-          | isFalse hb => rw [ite_eq_right hb]
-        · exact hU
-      · exact hU
+  refine ⟨fun x hx => ?_, ingest_pending_known h.2.1 o ds ho, ingest_inbox_known h.2.2 o ds⟩
+  rcases List.mem_cons.mp (ingest_seen_sub L o ds hx) with rfl | hx
+  · exact ho
+  · exact h.1 x hx
 
 private theorem known_release {L : Local ep p} (h : KnownFrom S L) : KnownFrom S (release L) := by
   classical
@@ -132,8 +151,8 @@ private theorem known_retry {L : Local ep p} (h : KnownFrom S L) (k : Nat) :
       exact known_ingest (L := {L with pending := L.pending.erase e})
         ⟨h.1, fun x hx => h.2.1 x (List.mem_of_mem_erase hx), h.2.2⟩ e.1 e.2 hS
 
-private theorem known_transition {L : Local ep p} (h : KnownFrom S L) r :
-    KnownFrom S (transition L r) := h
+private theorem known_publish {L : Local ep p} (h : KnownFrom S L) o r :
+    KnownFrom S (publish L o r) := h
 
 private theorem known_process {L : Local ep p} (h : KnownFrom S L) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) (ho : ∀ x ∈ o.parts, S x) :
@@ -155,7 +174,7 @@ theorem known_recordOwn {L : Local ep p} (h : KnownFrom S L) (o : Wire.Object p.
   generalize hgU : retry (if L.atTick then 0 else W.pending.length) W = U
   repeat' split
   all_goals (subst hgU; first | exact hU _ |
-    exact known_retry (known_transition (hU _) _) _)
+    exact known_retry (known_publish (hU _) _ _) _)
 
 /-- Every duty keeps the log known, once the inbox objects' parts are known. -/
 theorem known_act {L : Local ep p} (h : KnownFrom S L) (d : Duty)

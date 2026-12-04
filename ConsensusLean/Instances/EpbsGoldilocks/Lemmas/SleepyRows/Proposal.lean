@@ -91,6 +91,7 @@ private theorem input_ingest (L : Family.Local ep p) (o : Wire.Object p.n)
   split <;> try rfl
   split <;> try rfl
   split <;> try rfl
+  split <;> try rfl
   split
   next =>
     split
@@ -111,7 +112,8 @@ private theorem input_ingest (L : Family.Local ep p) (o : Wire.Object p.n)
         let W : Family.Local ep p := {L with
           seen := o :: L.seen, relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        generalize hU : Family.transition W (Goldilocks.Node.onBlock W.key W.node W.time B) = U
+        generalize hU :
+          Family.publish W (some o) (Goldilocks.Node.onBlock W.key W.node W.time B) = U
         have he : localInput U = localInput L := by
           rw [← hU]
           exact input_block W B
@@ -151,12 +153,12 @@ private theorem input_recordOwn (L : Family.Local ep p) (o : Wire.Object p.n)
   | item _ => exact hR
   | data a =>
     cases a with
-    | fg | forwarded => exact hR
+    | fg | forwarded | forward | messageForward => exact hR
     | ac m =>
       cases m <;> try exact hR
       rename_i e
       let m := Message.observation (n := p.n) ⟨e.slot, e.root, e.payload⟩
-      let W := Family.transition U (Goldilocks.Node.onMessage U.key U.node U.time m)
+      let W := Family.publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
       have hW : localInput (Family.retry (if L.atTick then 0 else W.pending.length) W) =
           localInput L :=
         (input_retry W _).trans ((input_message U m).trans hR)
