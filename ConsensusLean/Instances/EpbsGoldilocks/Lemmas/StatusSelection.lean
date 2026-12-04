@@ -117,21 +117,23 @@ private theorem rank_lt_of_extends {Φ : Frame n} (hTree : Φ.tree.Finite)
 /-- G4(b), optimistic selection: if the proposal (or its designated FULL status) qualifies,
 the result of the optimistic check includes it. This is the selection supplier, before
 establishing qualification on the run and transporting the selected prefix to the read.
-`hAssigned` must hold for the entire held batch, not just for the proposal's support. -/
+`hAssigned` covers every resolved vote, not just those extending the proposal. -/
 theorem extends_of_optimisticSelect {sp : Goldilocks.AC.ACParams}
     {Φ : Frame sp.n} (hTree : Φ.tree.Finite) (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree)
     {t : Time} {joined : Prop} {veto : Node → Prop} {V : Declaration sp.n Node} {x : Node}
     {C F : Set (Fin sp.n)} (hN : C.ncard = sp.committeeSize)
-    (hAssigned : ∀ a ∈ V.held, a.signer ∈ C)
+    (hAssigned : ∀ a ∈ V.support, a.signer ∈ C)
     (hFault : 2 * (C ∩ F).ncard < C.ncard)
-    (hSame : ∀ a ∈ V.held, ∀ b ∈ V.held, a.signer = b.signer → a.signer ∉ F →
+    (hSame : ∀ a ∈ V.support, ∀ b ∈ V.support, a.signer = b.signer → a.signer ∉ F →
       a.target = b.target)
     (hCandidate : Confirmation.Candidate Φ (sp.slot t) x) (hVeto : ¬ veto x)
-    (hQuorum : 3 * sp.committeeSize ≤ 4 * (Confirmation.actual Φ V x).card)
+    (hQuorum : 3 * sp.committeeSize ≤
+      4 * (Confirmation.actual Φ { V with held := V.support } x).card)
     {y : Node} (hSelected : Confirmation.optimisticSelect sp Φ t joined veto V = some y) :
     Extends Φ x y := by
   classical
-  have hAll (z : Node) : (Confirmation.actual Φ V z : Set (Fin sp.n)) ⊆ C := by
+  have hAll (z : Node) :
+      (Confirmation.actual Φ { V with held := V.support } z : Set (Fin sp.n)) ⊆ C := by
     intro k hk
     obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hk)
     exact hAssigned a (Finset.mem_filter.mp ha).1

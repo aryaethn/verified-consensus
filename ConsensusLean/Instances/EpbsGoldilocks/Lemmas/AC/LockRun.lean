@@ -229,7 +229,7 @@ structure NodeLift (ok : Object p.n → Prop) (Q : Local ep p → Prop) : Prop w
     U.key = L.key → U.node = L.node → Q U
   keep : ∀ L U : Local ep p, AC.NodeChain L.node → (∀ o ∈ L.seen, ok o) → Q L → U.key = L.key →
     U.node.fg = L.node.fg → (∃ tal dec rcp inp blk, U.node.ac = { L.node.ac with
-      tallies := tal ++ L.node.ac.tallies
+      tallies := List.map (fun q : Tally _ => {q with emittedHead := none}) tal ++ L.node.ac.tallies
       declarations := dec
       proposalReceipts := rcp
       input := inp
@@ -266,7 +266,7 @@ structure NodeLiftOn (ok : Object p.n → Prop) (G : Time → Prop) (Q : Local e
     U.key = L.key → U.node = L.node → Q U
   keep : ∀ L U : Local ep p, AC.NodeChain L.node → (∀ o ∈ L.seen, ok o) → Q L → U.key = L.key →
     U.node.fg = L.node.fg → (∃ tal dec rcp inp blk, U.node.ac = { L.node.ac with
-      tallies := tal ++ L.node.ac.tallies
+      tallies := List.map (fun q : Tally _ => {q with emittedHead := none}) tal ++ L.node.ac.tallies
       declarations := dec
       proposalReceipts := rcp
       input := inp
@@ -305,7 +305,7 @@ structure NodeStepOn (ok : Object p.n → Prop) (G : Time → Prop) (Q : Local e
     U.key = L.key → U.node = L.node → Q U
   keep : ∀ L U : Local ep p, AC.NodeChain L.node → (∀ o ∈ L.seen, ok o) → Q L → U.key = L.key →
     U.node.fg = L.node.fg → (∃ tal dec rcp inp blk, U.node.ac = { L.node.ac with
-      tallies := tal ++ L.node.ac.tallies
+      tallies := List.map (fun q : Tally _ => {q with emittedHead := none}) tal ++ L.node.ac.tallies
       declarations := dec
       proposalReceipts := rcp
       input := inp
@@ -347,7 +347,7 @@ theorem NodeLift.on {ok : Object p.n → Prop} {Q : Local ep p → Prop} (H : No
 
 private theorem proposal_ac (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) : ∃ tal blk, (AC.proposal sp (eraseState A) Φ t).1 = { A with
-      tallies := tal ++ A.tallies
+      tallies := List.map (fun q : Tally _ => {q with emittedHead := none}) tal ++ A.tallies
       declarations := A.declarations
       proposalReceipts := A.proposalReceipts
       input := A.input
@@ -356,7 +356,7 @@ private theorem proposal_ac (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ :
   dsimp only
   split
   · exact ⟨[], _, rfl⟩
-  · exact ⟨[_], _, rfl⟩
+  · exact ⟨(AC.walk sp (eraseState A) Φ t true).1.tallies.take 1, _, rfl⟩
 
 section Seen
 
@@ -397,10 +397,8 @@ private theorem seenOk_ingest {L : Local ep p} (h : SeenOk ok L) (o : Object p.n
         · obtain rfl := List.mem_singleton.mp he
           exact hp
       · exact h.2 e (List.mem_append_right _ he)
-  have hite : ∀ (c : Prop) [Decidable c] (a b : Local ep p), SeenOk ok a → SeenOk ok b →
-      SeenOk ok (if c then a else b) := fun c _ a b ha hb => by split <;> assumption
   repeat' split
-  all_goals first | exact key | exact hite _ _ _ key key
+  all_goals exact key
 
 private theorem seenOk_release {L : Local ep p} (h : SeenOk ok L) :
     SeenOk ok (Family.release L) := by
@@ -445,7 +443,7 @@ private theorem invFrame {L U : Local ep p} (h : Inv0 Q L) (hs : ∀ o ∈ L.see
 private theorem invKeep {L U : Local ep p} (h : Inv0 Q L) (hs : ∀ o ∈ L.seen, ok o)
     (hk : U.key = L.key) (hf : U.node.fg = L.node.fg) {tal dec rcp inp blk}
     (ha : U.node.ac = { L.node.ac with
-      tallies := tal ++ L.node.ac.tallies
+      tallies := List.map (fun q : Tally _ => {q with emittedHead := none}) tal ++ L.node.ac.tallies
       declarations := dec
       proposalReceipts := rcp
       input := inp
@@ -475,9 +473,7 @@ private theorem invIngest0 {L : Local ep p} (h : Inv0 Q L) (hs : ∀ o ∈ L.see
   · exact h
   split
   · exact invFrame H h hs rfl rfl
-  let L' : Local ep p := { L with
-    seen := o :: L.seen
-    relay := if o.auth = .none then L.relay else o :: L.relay }
+  let L' : Local ep p := { L with seen := o :: L.seen }
   have hL' : Inv0 Q L' := invFrame H h hs rfl rfl
   have hs' : ∀ x ∈ L'.seen, ok x := by
     intro x hx
@@ -488,13 +484,16 @@ private theorem invIngest0 {L : Local ep p} (h : Inv0 Q L) (hs : ∀ o ∈ L.see
   · rename_i m hm
     split
     · rename_i ha
-      exact invMessage H hL' hs' hG m (Or.inl ⟨o, List.mem_cons_self, hm, ha⟩) (some o)
+      exact invMessage H
+        (L := {L' with relay := if (∀ x, m ≠ Message.observation x) then o :: L.relay else L.relay})
+        (invFrame H h hs rfl rfl) hs' hG m
+        (Or.inl ⟨o, List.mem_cons_self, hm, ha⟩) (some o)
     · exact hL'
   · split
     · rename_i a _ _
       have h₁ : Inv0 Q {L' with node := (Goldilocks.Node.onAttestation L'.node a).1} :=
         ⟨H.attestation L' a hL'.2 hs' hL'.1 hG, AC.nodeChain_fgAttestation hL'.2 a⟩
-      exact invFrame H h₁ hs' rfl rfl
+      exact invFrame (U := transition {L' with relay := o :: L.relay} _) H h₁ hs' rfl rfl
     · exact hL'
   · exact hL'
   · rename_i i hi

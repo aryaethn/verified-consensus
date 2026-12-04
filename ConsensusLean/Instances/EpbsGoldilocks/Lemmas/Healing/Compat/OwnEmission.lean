@@ -401,26 +401,32 @@ private theorem eOut_ingest (L : Local ep p) (o : Wire.Object p.n)
   · exact .refl _
   split
   · exact .of_eq rfl (fun _ h => h) rfl rfl fun _ h => h
-  let L' : Local ep p := { L with
-    seen := o :: L.seen
-    relay := if o.auth = .none then L.relay else o :: L.relay }
-  have hL' : EOut L L' [] := eOut_see L o _
+  have hS : EOut L {L with seen := o :: L.seen} [] :=
+    .of_eq rfl (fun _ h => List.mem_cons_of_mem _ h) rfl rfl fun _ h => h
   split
   · rename_i m hm
     split
     · rename_i ha
-      refine hL'.trans (eOut_onMessage L' m fun a hma => ⟨o, List.mem_cons_self, ?_, ?_⟩)
+      let L' : Local ep p := { L with
+        seen := o :: L.seen
+        relay := if ∀ x, m ≠ .observation x then o :: L.relay else L.relay }
+      refine (eOut_see L o _ : EOut L L' []).trans
+        (eOut_onMessage L' m fun a hma => ⟨o, List.mem_cons_self, ?_, ?_⟩)
       · rw [hm, hma]
       · subst hma; exact ha
-    · exact hL'
+    · exact hS
   · split
     · rename_i a _ _
-      refine hL'.trans (.of_eq rfl (fun _ h => h) rfl rfl fun x hx => ?_)
+      let L' : Local ep p := { L with
+        seen := o :: L.seen
+        relay := o :: L.relay }
+      refine (eOut_see L o (o :: L.relay) : EOut L L' []).trans
+        (.of_eq rfl (fun _ h => h) rfl rfl fun x hx => ?_)
       change QHead (L'.outbox ++ _) x at hx
       exact (qHead_append.mp hx).resolve_right fun ⟨_, h, _⟩ => by
         cases h
-    · exact hL'
-  · exact hL'
+    · exact hS
+  · exact hS
   · rename_i i hi
     split
     · rename_i k s dg ha hd
@@ -429,10 +435,11 @@ private theorem eOut_ingest (L : Local ep p) (o : Wire.Object p.n)
         let B := i.beacon ep.genesisRoot dg k
         let decl := Function.update L.node.ac.declarations B.root
           ⟨held, i.header.heads.support ∩ held⟩
-        let U : Local ep p := {L' with
-          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        let U : Local ep p := { L with
+          seen := o :: L.seen
+          node := {L.node with ac := {L.node.ac with declarations := decl}} }
         have hU : EOut L U [] :=
-          hL'.trans ⟨rfl, fun _ h => h, [], rfl, fun a ha => ha.elim Or.inl
+          hS.trans ⟨rfl, fun _ h => h, [], rfl, fun a ha => ha.elim Or.inl
             (fun h => (RelHeadIn.nil h).elim), fun e he _ => Or.inl he⟩
         let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : EOut L W [] := hU.trans (eOut_onBlock U B)
@@ -440,8 +447,8 @@ private theorem eOut_ingest (L : Local ep p) (o : Wire.Object p.n)
         split
         · exact hw.trans (.of_eq rfl (fun _ h => h) rfl rfl fun _ h => h)
         · exact hw
-      · exact hL'
-    · exact hL'
+      · exact hS
+    · exact hS
 
 private theorem eOut_release (L : Local ep p) : EOut L (release L) [] := by
   unfold Family.release
