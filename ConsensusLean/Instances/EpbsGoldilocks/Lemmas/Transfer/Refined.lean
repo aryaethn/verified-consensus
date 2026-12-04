@@ -118,9 +118,95 @@ theorem walk_eq_pending_of_reaches {sp : Goldilocks.AC.ACParams} {A : State sp.n
   subst C
   exact (Node.mk.injEq ..).mpr ⟨hCx.symm, hPending hs.ge⟩
 
+private theorem headWalk_reaches_best {n : Nat} {Φ : Frame n} (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree) {a : Node} {s : Nat}
+    {V : Declaration n Node} {P : Beacon n → PtcCount n} {dom : Node → Prop}
+    {held : Envelope n → Prop} {Q : Beacon n} (hQ : Q ∈ Φ.tree)
+    (hStep : ∀ B C st, B ∈ Φ.tree → C ∈ Φ.tree → ChildBinds B C st →
+      Extends Φ ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      let score (D : Beacon n) := V.score (Extends Φ ⟨D.root, .pending⟩) true
+      let gate (D : Beacon n) := B ∉ Φ.viableHeads ∨ D.slot = s ∨ V.participants.card < 2 * score D
+      chooseStatus Φ a s B V (P B) dom held id V = st ∧ (dom ⟨C.root, .pending⟩ ∧ gate C) ∧
+      ∀ D ∈ Φ.tree, ChildBinds B D st → dom ⟨D.root, .pending⟩ → gate D →
+        score D < score C ∨ (score D = score C ∧ C.root ≤ D.root))
+    (fuel : Nat) (B : Beacon n) (i : Status) (hB : B ∈ Φ.tree)
+    (hpath : Extends Φ ⟨B.root, i⟩ ⟨Q.root, .pending⟩)
+    (hfuel : Confirmation.rank Φ ⟨Q.root, .pending⟩ ≤ Confirmation.rank Φ ⟨B.root, i⟩ + 2*fuel) :
+    Extends Φ ⟨Q.root, .pending⟩ (headWalk Φ a s V P V dom held id fuel B i) := by
+  classical
+  induction fuel generalizing B i with
+  | zero =>
+    have he : (⟨B.root, i⟩ : Node) = ⟨Q.root, .pending⟩ := by
+      by_contra hn
+      have := rank_lt_of_extends hTree hRoot hpath hn
+      omega
+    rw [← he]
+    exact headWalk_extends a s V V P dom held 0 B i hB
+  | succ k ih =>
+    by_cases hr : Q.root = B.root
+    · have he : (⟨B.root, i⟩ : Node) = ⟨Q.root, .pending⟩ := by
+        by_cases hi : i = .pending
+        · exact (Node.mk.injEq ..).mpr ⟨hr.symm, hi⟩
+        · exact extends_antisymm hTree hRoot hpath
+            (.single ⟨Q, hQ, rfl, Or.inl ⟨rfl, hr.symm, hi⟩⟩)
+      rw [← he]
+      exact headWalk_extends a s V V P dom held _ B i hB
+    obtain ⟨st, C, hC, hbind, hist, hCQ⟩ := extends_child hRoot hB hpath hr
+    obtain ⟨hStatus, ⟨hDom, hGate⟩, hBest⟩ := hStep B C st hB hC hbind hCQ
+    have hst : (if i = .pending then chooseStatus Φ a s B V (P B) dom held id V else i) = st := by
+      rcases hist with hi | hi
+      · rw [ite_eq_left hi]; exact hStatus
+      · have hn : i ≠ .pending := by
+          intro hp
+          rw [← hi, hp] at hbind
+          exact hbind.2.2
+        rw [ite_eq_right hn, hi]
+    let score (D : Beacon n) := V.score (Extends Φ ⟨D.root, .pending⟩) true
+    let eligible (D : Beacon n) := D ∈ Φ.tree ∧ dom ⟨D.root, .pending⟩ ∧ ChildBinds B D st ∧
+      (B ∉ Φ.viableHeads ∨ D.slot = s ∨ V.participants.card < 2 * score D)
+    have hCe : eligible C := ⟨hC, hDom, hbind, hGate⟩
+    have hex : ∃ X, eligible X ∧ ∀ D, eligible D → score D < score X ∨
+        (score D = score X ∧ X.root ≤ D.root) :=
+      ⟨C, hCe, fun D hD => hBest D hD.1 hD.2.2.1 hD.2.1 hD.2.2.2⟩
+    rw [headWalk]
+    simp only [hst]
+    change Extends Φ _ (if h : ∃ X, eligible X ∧ ∀ D, eligible D → score D < score X ∨
+        (score D = score X ∧ X.root ≤ D.root) then
+      headWalk Φ a s V P V dom held id k h.choose .pending else ⟨B.root, st⟩)
+    rw [dite_eq_left hex]
+    have hXe := hex.choose_spec.1
+    have hCX : score hex.choose < score C ∨
+        (score hex.choose = score C ∧ C.root ≤ hex.choose.root) :=
+      hBest _ hXe.1 hXe.2.2.1 hXe.2.1 hXe.2.2.2
+    have hXC : hex.choose = C := by
+      rcases hex.choose_spec.2 C hCe with hlt | ⟨heq, hle⟩ <;>
+        rcases hCX with hh | ⟨hh, hroot⟩
+      · exact (lt_asymm hlt hh).elim
+      · exact (hlt.ne hh.symm).elim
+      · exact (hh.ne heq.symm).elim
+      · exact hRoot hXe.1 hC (le_antisymm hle hroot)
+    rw [hXC]
+    apply ih C .pending hC hCQ
+    have hBi : Extends Φ ⟨B.root, i⟩ ⟨B.root, st⟩ :=
+      split_extends hB _ _ (fun h => hst ▸ ite_eq_right h)
+    have hBC : Extends Φ ⟨B.root, st⟩ ⟨C.root, .pending⟩ :=
+      .single ⟨B, hB, rfl, Or.inr ⟨rfl, C, hC, rfl, hbind⟩⟩
+    have hne : (⟨B.root, st⟩ : Node) ≠ ⟨C.root, .pending⟩ := by
+      intro h
+      rw [((Node.mk.injEq ..).mp h).2] at hbind
+      exact hbind.2.2
+    have h₁ := rank_lt_of_extends hTree hRoot hBC hne
+    have h₂ : Confirmation.rank Φ ⟨B.root, i⟩ ≤ Confirmation.rank Φ ⟨B.root, st⟩ := by
+      by_cases h : (⟨B.root, i⟩ : Node) = ⟨B.root, st⟩
+      · rw [h]
+      · exact (rank_lt_of_extends hTree hRoot hBi h).le
+    have h₃ := rank_pending_even (Φ := Φ) Q
+    have h₄ := rank_pending_even (Φ := Φ) C
+    omega
+
 /-- Replay the raw cast walk along the current proposal's refined line. A run-level caller
-must supply the post-unlock anchor and the binding status, eligibility, and score ordering
-at each descent; same-slot HEAD targets are not themselves a fork-choice replay. -/
+supplies the binding status and best eligible child at each descent. At the proposal edge
+this can be shown by ruling out eligible competitors, without comparing their scores. -/
 theorem walk_eq_pending_of_line {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} (hTree : Φ.tree.Finite)
     (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree)
@@ -133,10 +219,12 @@ theorem walk_eq_pending_of_line {sp : Goldilocks.AC.ACParams} {A : State sp.n}
         Extends Φ ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
         let V := AC.views sp A Φ t false
         let score (D : Beacon sp.n) := V.score (Extends Φ ⟨D.root, .pending⟩) true
+        let gate (D : Beacon sp.n) := B ∉ Φ.viableHeads ∨ D.slot = Q.slot ∨
+          V.participants.card < 2 * score D
         chooseStatus Φ a Q.slot B V (AC.splitCount sp A Φ Q.slot false B) d A.holds id V = st ∧
-        (d ⟨C.root, .pending⟩ ∧ (B ∉ Φ.viableHeads ∨ C.slot = Q.slot ∨
-          V.participants.card < 2 * score C)) ∧
-        ∀ D ∈ Φ.tree, ChildBinds B D st → D ≠ C → score D < score C) :
+        (d ⟨C.root, .pending⟩ ∧ gate C) ∧
+        ∀ D ∈ Φ.tree, ChildBinds B D st → d ⟨D.root, .pending⟩ → gate D →
+          score D < score C ∨ (score D = score C ∧ C.root ≤ D.root)) :
     (AC.walk sp A Φ t false).2.1 = ⟨Q.root, .pending⟩ := by
   refine walk_eq_pending_of_reaches hTree hRoot hF hQ hs hSlots hAnchor ?_
   classical
@@ -147,8 +235,7 @@ theorem walk_eq_pending_of_line {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   generalize AC.unlock sp A Φ t _ _ = U at ha hstep ⊢
   rw [← hs] at hstep ⊢
   have ⟨hB, hBa⟩ := AC.beacon_spec (sp := sp) (AC.anchor_root (A := U) (t := t) hF)
-  refine headWalk_reaches hTree hRoot hQ (fun B C st hB hC hb hq => (hstep B C st hB hC hb hq).1)
-    (fun B C st hB hC hb hq => (hstep B C st hB hC hb hq).2) _ _ _ hB ?_ ?_
+  refine headWalk_reaches_best hTree hRoot hQ hstep _ _ _ hB ?_ ?_
   · rw [hBa]; exact ha
   · have hc : {B ∈ Φ.tree | Extends Φ ⟨B.root, .pending⟩ ⟨Q.root, .pending⟩}.ncard ≤ Φ.tree.ncard :=
       Set.ncard_le_ncard Set.inter_subset_left hTree
