@@ -493,10 +493,58 @@ theorem emittedAt_time_lt (hv : (epbsSystem ep V).Valid r) {a b : HeadVote (Fint
 /-! ### The slot floor of high sources -/
 
 open Classical in
-/-- **Named input: an honest majority of slot `s`'s HEAD committee through the horizon.** -/
+/-- **Fewer than half of slot `s`'s HEAD committee is faulty by the horizon**, when it is
+nonempty (Healthy's committee clause at the committee's observation time,
+`seatHonestMajority_of_healthy`). -/
 def SeatHonestMajority (r : (epbsSystem ep V).Run) (s : Nat) : Prop :=
-  ((r.2.sel (.c1 s)).filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card <
-    ((r.2.sel (.c1 s)).filter fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon).card
+  (r.2.sel (.c1 s)).Nonempty →
+    2 * ((r.2.sel (.c1 s)).filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card <
+      (r.2.sel (.c1 s)).card
+
+open Classical in
+/-- **Healthy bounds each HEAD committee observed in its window**: the committee of slot `s` is
+observed at `ts s + Δ` (`participationRole`), and Healthy's committee clause (`βK = 1/2`) counts
+its seats faulty by the horizon. -/
+theorem seatHonestMajority_of_healthy {g : Time}
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {s : Nat} (hg : max g 0 ≤ 4 * r.1.ΔAC * s + r.1.ΔAC)
+    (hz : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon) : SeatHonestMajority r s := by
+  intro hne
+  have hK := hH.2.2.2 (4 * r.1.ΔAC * s + r.1.ΔAC) hg hz
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hm : (4 * r.1.ΔAC * s + r.1.ΔAC) % (4 * r.1.ΔAC) = r.1.ΔAC := by
+    rw [add_comm, Int.add_mul_emod_self_left]; exact Int.emod_eq_of_lt hΔ.le (by linarith)
+  have hd : ((4 * r.1.ΔAC * s + r.1.ΔAC) / (4 * r.1.ΔAC)).toNat = s := by
+    rw [add_comm, Int.add_mul_ediv_left _ _ (by linarith),
+      Int.ediv_eq_zero_of_lt hΔ.le (by linarith)]
+    simp
+  have hsel : (epbsProgress ep V).selected ((epbsSystem ep V).pt r).env ((epbsProgress ep V).ext r)
+      (4 * r.1.ΔAC * s + r.1.ΔAC) = (r.2.sel (.c1 s)).map r.2.key.toEmbedding := by
+    show (Model.sysExternal epbsSchema (epbsFamily ep) V).selected r.1 (r.2.key, r.2.sel) _ = _
+    simp only [Model.sysExternal]
+    have hp : (Model.protoOf (epbsFamily ep) r.1).participationRole
+        (4 * r.1.ΔAC * s + r.1.ΔAC) = some (Role.c1 s) := by
+      change (if (4 * r.1.ΔAC * s + r.1.ΔAC) % (4 * (Model.pubOf r.1).ΔAC) = (Model.pubOf r.1).ΔAC
+        then some (Role.c1 ((4 * r.1.ΔAC * s + r.1.ΔAC) / (4 * (Model.pubOf r.1).ΔAC)).toNat)
+        else none) = _
+      exact (ite_eq_left_iff.mpr fun h => absurd hm h).trans (by rw [hd])
+    rw [hp]
+  have hβ : (epbsContract ep).params.βK = 1 / 2 := rfl
+  rw [hsel, hβ] at hK
+  change (_ → ((r.2.point.faultyAt r.2.horizon ∩ _).card : ℚ) < _) at hK
+  have hK := hK hne.map
+  have hcard : (r.2.point.faultyAt r.2.horizon ∩ (r.2.sel (.c1 s)).map r.2.key.toEmbedding).card =
+      ((r.2.sel (.c1 s)).filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card := by
+    rw [Finset.inter_comm, ← Finset.filter_mem_eq_inter, Finset.filter_map, Finset.card_map]
+    congr 1
+    apply Finset.filter_congr
+    intro k _
+    simp [EnvPoint.HonestAt]
+  rw [hcard, Finset.card_map] at hK
+  have hK' : (2 : ℚ) * ((r.2.sel (.c1 s)).filter
+      fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < (r.2.sel (.c1 s)).card := by
+    linarith
+  exact_mod_cast hK'
 
 /-- **Named input: slot `s`'s honest seats are relayed to its regular writers.** A node honest
 through the horizon holds, at the end of an event at `ts (s + 1) + 2Δ`, a slot-`s` ballot of each
@@ -516,21 +564,22 @@ theorem store_tree_mono_le {v : V} {i m : Nat} (him : i ≤ m) (hm : m ≤ r.2.e
   | base => exact hB
   | succ m _ ih => exact store_tree_mono_atCut r v (by omega) (ih (by omega))
 
+/-- A negative time and `0` lie in the same slot `0`. -/
+theorem toNat_max_ediv (g d : Time) (hΔ : 0 < d) : ((max g 0) / d).toNat = (g / d).toNat := by
+  rcases le_total 0 g with hg | hg
+  · rw [max_eq_left hg]
+  · rw [max_eq_right hg, Int.zero_ediv]
+    have : g / d ≤ 0 := by
+      have h := Int.ediv_le_ediv hΔ hg
+      rwa [Int.zero_ediv] at h
+    rw [Int.toNat_eq_zero.mpr this]
+    rfl
+
 /-- The reset cut is the start of the floor slot `slot(g) + 3`. -/
 theorem resetCut_eq (g : Time) :
     resetCut r g = 4 * r.1.ΔAC * ((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) := by
-  have hΔ : 0 < 4 * r.1.ΔAC := by have h := r.1.ΔAC_pos; linarith
-  have h : ((max g 0) / (4 * r.1.ΔAC)).toNat = (g / (4 * r.1.ΔAC)).toNat := by
-    rcases le_total 0 g with hg | hg
-    · rw [max_eq_left hg]
-    · rw [max_eq_right hg, Int.zero_ediv]
-      have : g / (4 * r.1.ΔAC) ≤ 0 := by
-        have h := Int.ediv_le_ediv hΔ hg
-        rwa [Int.zero_ediv] at h
-      rw [Int.toNat_eq_zero.mpr this]
-      rfl
   unfold resetCut
-  rw [h]
+  rw [toNat_max_ediv _ _ (by have h := r.1.ΔAC_pos; linarith)]
 
 /-- In a drained run the reset cut is before the horizon: some event after it is no later than
 `z ≤ horizon`. -/
@@ -539,6 +588,25 @@ theorem resetCut_le_horizon {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt e
   obtain ⟨-, -, -, ⟨-, -, -, ⟨k, -, hk, hkz⟩, -⟩, -, hz⟩ := hD
   exact (hk.trans_le hkz).le.trans hz
 
+/-- The committee of slot `slot(g) + 2` is observed inside Healthy's window. -/
+theorem seatHonestMajority_floor {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) : SeatHonestMajority r ((g / (4 * r.1.ΔAC)).toNat + 2) := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  refine seatHonestMajority_of_healthy hD.2.2.1 ?_ ?_
+  · have h4 : 0 < 4 * r.1.ΔAC := by linarith
+    have hlt := Int.lt_ediv_add_one_mul_self (max g 0) h4
+    have hm0 : 0 ≤ max g 0 / (4 * r.1.ΔAC) := Int.ediv_nonneg (le_max_right _ _) h4.le
+    have hq : ((max g 0 / (4 * r.1.ΔAC)).toNat : Int) = max g 0 / (4 * r.1.ΔAC) :=
+      Int.toNat_of_nonneg hm0
+    have hgq := toNat_max_ediv g _ h4
+    push_cast
+    rw [← hgq, hq]
+    nlinarith
+  · have h := resetCut_le_horizon hD
+    rw [resetCut_eq] at h
+    push_cast at h ⊢
+    linarith
+
 /-- **The slot floor of high sources.** The written target of an attest-time fast lock is at
 least as high as a block named by its target, so above the reset height, and the writer, honest
 at the reset cut, held it only after `resetCut g = ts σ` (`resetCut_lt_of_high`; the write record
@@ -546,7 +614,7 @@ is `writeRecord_tickPre`). An optimistic write after `ts σ` is of slot at least
 one of batch at least `σ − 1`. A regular
 write of batch `σ − 1` counts more than half of its participants as supporters extending the
 target; the participants include every honest seat (`SeatsRelayed`), and the honest seats are a
-majority (`SeatHonestMajority`), so an honest seat supports it. Its ballot, emitted by
+majority (`SeatHonestMajority`, from Healthy), so an honest seat supports it. Its ballot, emitted by
 `ts (σ − 1) + Δ`, names a block above the reset height that the seat held then
 (`emitted_target_held`), against `height_le_resetHeight`. -/
 theorem highSourceFloor_of (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
@@ -619,10 +687,15 @@ theorem highSourceFloor_of (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyste
       have hcard := Finset.card_le_card (Finset.union_subset hHP hMP)
       rw [Finset.card_union_of_disjoint hdisj] at hcard
       have hMFc := Finset.card_le_card hMF
-      have hmaj : Fs.card < Hn.card := by
+      have hne : (r.2.sel (.c1 l.slot)).Nonempty := by
+        obtain ⟨m, hm⟩ := Finset.card_pos.mp (show 0 < M.card by omega)
+        exact ⟨m, hPK (hMP hm)⟩
+      have hmaj : 2 * Fs.card < (r.2.sel (.c1 l.slot)).card := by
         have h := hM
         rw [← hls] at h
-        exact h
+        exact h hne
+      have hsplit : Hn.card + Fs.card = (r.2.sel (.c1 l.slot)).card :=
+        Finset.card_filter_add_card_filter_not _
       omega
     obtain ⟨c, u, hcu, rfl, hcs, T, hT, hTr, hWT⟩ := hMs k hkM
     -- the supporter's ballot is an honest emission, whose target it held by `ts (σ − 1) + Δ`
@@ -734,14 +807,14 @@ theorem postResetFastOnCarrier_of_joint (hv : (epbsSystem ep V).Valid r)
     (hD : DrainedAt ep r g aR u z) {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
     (hS : SameSlotComparable r (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
-    (hM : SeatHonestMajority r ((g / (4 * r.1.ΔAC)).toNat + 2))
     (hRel : SeatsRelayed r ((g / (4 * r.1.ΔAC)).toNat + 2)) (hR : HeadRelay r z)
     (hK : LockCarryStep r (resetHeight r g) (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
     (hVoted : CarriedBallot r P z) (hLine : BallotsOnLine r P) :
     PostResetFastOnCarrier r g P :=
   postResetFastOnCarrier_of hv hnc hP hF
     (fastCarried_of_joint hv hnc hD (fun _ _ h => Or.inl h) (countedBefore_joint hv hF) hS
-      (attSourcedByLock_joint hv (highSourceFloor_of hv hnc (resetCut_le_horizon hD) hM hRel)) hR hK) hVoted hLine
+      (attSourcedByLock_joint hv (highSourceFloor_of hv hnc (resetCut_le_horizon hD)
+        (seatHonestMajority_floor hD) hRel)) hR hK) hVoted hLine
 
 end Consensus.EpbsGoldilocks
 
