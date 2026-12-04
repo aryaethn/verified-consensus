@@ -306,6 +306,17 @@ theorem refinedCountedBefore_of_run (hv : (epbsSystem ep V).Valid r) {σ : Nat}
     exact refinedCounted_of_in hF hsub (AC.nodeChain_iff.mp hc).2.2.1 hl hσ
       (rcountedIn_tickPre hv he hw hds l hl hf)
 
+/-- **A joint lock's slot starts within the horizon**: its counted write happened at a time
+after the slot's start. -/
+theorem jointLock_slot_le_horizon (hv : (epbsSystem ep V).Valid r) {σ : Nat} {l : Lock} {n : Nat}
+    (h : JointLock r σ l n) : 4 * r.1.ΔAC * l.slot ≤ r.2.horizon := by
+  rcases jointLock_iff.mp h with h | ⟨v, j, t, pre, post, rfl, he, hw, hds, -, hl, hf, -⟩
+  · obtain ⟨hn, v, -, hl, hf, -⟩ := honestFastLock_iff.mp h
+    obtain ⟨τ, hτs, hτH, -⟩ := rcountedIn_atCut hv v n hn l hl hf
+    exact hτs.trans hτH
+  · obtain ⟨τ, hτs, hτH, -⟩ := rcountedIn_tickPre hv he hw hds l hl hf
+    exact hτs.trans hτH
+
 end Consensus.EpbsGoldilocks
 
 end

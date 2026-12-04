@@ -283,6 +283,64 @@ theorem regularRelayed_of_netService (hv : (epbsSystem ep V).Valid r) {g z : Tim
   exact fun a ha => holdsOrEquivocates_iff.mpr
     (regular_supporters_relayed hv hnet hq₁ hk₁ hs₁ hh₁ hq₂ hk₂ hs₂ hh₂ hg hz a ha)
 
+/-! ### Same-slot comparability of the joint locks -/
+
+/-- **`RefinedSameSlot` for the joint lock family.** Two joint locks of one slot lie below the
+confirmations of their writing reads; each pair of reads, regular or optimistic, gives comparable
+locks (`regular_written_comparable`, `optimistic_regular_comparable`,
+`optimistic_optimistic_comparable`). The floor `σ` starts after the GST, and the locks are held by
+the service horizon `z`. -/
+theorem refinedSameSlot_joint (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} {σ : Nat} (hR : RegularRelayed r g z)
+    (hO : OptimisticRelayed r g z) (hF : CommitteeHonestHalf r σ) (hE : HonestEmitsOnce r)
+    (hg : g ≤ 4 * r.1.ΔAC * σ)
+    (hQz : ∀ l n, JointLock r σ l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) :
+    RefinedSameSlot r (JointLock r σ) := by
+  rw [refinedSameSlot_iff]
+  intro l₁ n₁ l₂ n₂ h₁ h₂ hs
+  have fast : ∀ {l n}, JointLock r σ l n → l.fast = true ∧ σ ≤ l.slot := by
+    intro l n h
+    rcases jointLock_iff.mp h with h | ⟨-, -, -, -, -, -, -, -, -, -, -, hf, hσ⟩
+    · obtain ⟨-, -, -, -, hf, hσ⟩ := honestFastLock_iff.mp h
+      exact ⟨hf, hσ⟩
+    · exact ⟨hf, hσ⟩
+  have hz : ∀ {l n v j q x}, JointLock r σ l n → WrittenBy r l n v j q x →
+      r.2.cutTime (j + 1) ≤ z := by
+    intro l n v j q x h hw
+    obtain ⟨hn, hnz⟩ := hQz l n h
+    exact le_trans (((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+      (j + 1) n (writtenBy_iff.mp hw).1 hn) hnz
+  have hgl : g ≤ 4 * r.1.ΔAC * l₁.slot := by
+    have hσ : (σ : Time) ≤ l₁.slot := by exact_mod_cast (fast h₁).2
+    have hΔ : (0 : Time) ≤ 4 * r.1.ΔAC := Int.mul_nonneg (by decide) r.1.ΔAC_pos.le
+    exact hg.trans (mul_le_mul_of_nonneg_left hσ hΔ)
+  obtain ⟨v₁, j₁, q₁, x₁, hw₁⟩ := jointLock_writer hv h₁ (fast h₁).1
+  obtain ⟨v₂, j₂, q₂, x₂, hw₂⟩ := jointLock_writer hv h₂ (fast h₂).1
+  have kind : ∀ {l n v j q x}, WrittenBy r l n v j q x →
+      q.kind = .regular ∨ q.kind = .optimistic := by
+    intro l n v j q x hw
+    rcases Compat.confirms_iff.mp (writtenBy_iff.mp hw).2.2.2.2.2.2.1 with ⟨h, -⟩ | ⟨h, -⟩
+    · exact Or.inl h
+    · exact Or.inr h
+  rcases kind hw₁ with hk₁ | hk₁ <;> rcases kind hw₂ with hk₂ | hk₂
+  · exact regular_written_comparable hv hnc hR hw₁ hw₂ hk₁ hk₂ hs hgl (hz h₁ hw₁) (hz h₂ hw₂)
+  · exact nodesComparable_iff.mpr (nodesComparable_iff.mp
+      (optimistic_regular_comparable hv hnc hO hw₂ hw₁ hk₂ hk₁ hs.symm (hs ▸ hgl)
+        (hz h₁ hw₁))).symm
+  · exact optimistic_regular_comparable hv hnc hO hw₁ hw₂ hk₁ hk₂ hs hgl (hz h₂ hw₂)
+  · exact optimistic_optimistic_comparable hv hnc hF hE hw₁ hw₂ hk₁ hk₂ hs (fast h₁).2
+      (jointLock_slot_le_horizon hv h₁)
+
+/-- **Joint's beacon-level `SameSlotComparable`**, from the refined one. -/
+theorem sameSlotComparable_joint (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} {σ : Nat} (hR : RegularRelayed r g z)
+    (hO : OptimisticRelayed r g z) (hF : CommitteeHonestHalf r σ) (hE : HonestEmitsOnce r)
+    (hg : g ≤ 4 * r.1.ΔAC * σ)
+    (hQz : ∀ l n, JointLock r σ l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) :
+    SameSlotComparable r (JointLock r σ) :=
+  sameSlotComparable_of_refined hv hnc (refinedCountedBefore_of_run hv hF)
+    (refinedSameSlot_joint hv hnc hR hO hF hE hg hQz)
+
 end Consensus.EpbsGoldilocks
 
 end
