@@ -1370,14 +1370,8 @@ private theorem StoreLog.of_eq {t : Time} {L U : Local ep p} {log : List (LogEnt
   have h := hb hE
   exact ⟨fun x hx => h ▸ hx, fun x hx => hE x (h ▸ hx), fun _ hs x hx => hs x (h ▸ hx)⟩
 
-/-- Closes `∀ z ∈ L.seen, z ∈ U.seen` for the family steps that keep or extend `seen`. -/
-local macro "seen_grow" : tactic => `(tactic| (
-  intro z hz
-  first
-  | exact hz
-  | exact List.mem_cons_of_mem _ hz
-  | (rw [FGProjection.Calls.seen_release]; exact hz)
-  | simp_all))
+private theorem seen_rel (L : Local ep p) : (Family.release L).seen = L.seen :=
+  FGProjection.Calls.seen_release L
 
 /-- `x` is a signed proposal object whose beacon is `D`: the object an acceptance of `D`
 ingests. -/
@@ -1418,7 +1412,9 @@ private theorem HeadFrame.empty {t : Time} {L U : Local ep p}
     (hob : U.node.ac.observations = L.node.ac.observations := by rfl)
     (hbl : (∀ x ∈ L.node.ac.blocks, eraseBlock x.1 = x.1) →
       U.node.ac.blocks = L.node.ac.blocks := by exact fun _ => rfl)
-    (hsg : ∀ z ∈ L.seen, z ∈ U.seen := by seen_grow) : HeadFrame t L U [] :=
+    (hsg : ∀ z ∈ L.seen, z ∈ U.seen := by
+      intro z hz; first | exact hz | exact List.mem_cons_of_mem _ hz | (rw [seen_rel]; exact hz)) :
+    HeadFrame t L U [] :=
   ⟨fun x hx => h ▸ hx, fun hb => ⟨ht ▸ hb.1, ht ▸ hb.2.1, fun x hx => hb.2.2 x (h ▸ hx)⟩,
     fun _ hs x hx => hs x (h ▸ hx), fun hn => by unfold HeadsNodup at hn ⊢; rw [h]; exact hn,
     fun _ _ _ _ _ he => (nomatch he), fun x hx => hev ▸ hx, fun _ _ he => (nomatch he), hrt,
@@ -1513,7 +1509,8 @@ private theorem HeadFrame.quiet {t : Time} {L U : Local ep p} {log : List (LogEn
     (hob : U.node.ac.observations = L.node.ac.observations := by rfl)
     (hbl : (∀ x ∈ L.node.ac.blocks, eraseBlock x.1 = x.1) →
       U.node.ac.blocks = L.node.ac.blocks := by exact fun _ => rfl)
-    (hsg : ∀ z ∈ L.seen, z ∈ U.seen := by seen_grow) :
+    (hsg : ∀ z ∈ L.seen, z ∈ U.seen := by
+      intro z hz; first | exact hz | exact List.mem_cons_of_mem _ hz | (rw [seen_rel]; exact hz)) :
     HeadFrame t L U log :=
   have h0 := HeadFrame.empty (t := t) h ht he htl hrt hfg hob hbl hsg
   ⟨h0.grow, h0.bound, h0.slot, h0.nodup, fun _ _ a _ e he hE => ((hlog e he).1.head a hE).elim,
@@ -1527,7 +1524,8 @@ private theorem HeadFrame.quiet {t : Time} {L U : Local ep p} {log : List (LogEn
 call result. -/
 private theorem HeadFrame.congr {t : Time} {L U U' : Local ep p} {log : List (LogEntry (params L))}
     (h : HeadFrame t L U log) (hn : U'.node = U.node) (ht : U'.time = U.time)
-    (hsg : ∀ z ∈ U.seen, z ∈ U'.seen := by seen_grow) :
+    (hsg : ∀ z ∈ U.seen, z ∈ U'.seen := by
+      intro z hz; first | exact hz | exact List.mem_cons_of_mem _ hz | (rw [seen_rel]; exact hz)) :
     HeadFrame t L U' log := by
   have hb : ∀ x, Bound x U' ↔ Bound x U := fun x => by unfold Bound; rw [hn, ht]
   have hs : SlotOk U' ↔ SlotOk U := by unfold SlotOk; rw [hn]
@@ -1805,7 +1803,9 @@ private theorem HeadFrame.pre {t : Time} {L M U : Local ep p}
     (hob : M.node.ac.observations = L.node.ac.observations := by rfl)
     (hbl : (∀ x ∈ L.node.ac.blocks, eraseBlock x.1 = x.1) →
       M.node.ac.blocks = L.node.ac.blocks := by exact fun _ => rfl)
-    (hsg : ∀ z ∈ L.seen, z ∈ M.seen := by seen_grow) : HeadFrame t L U log := by
+    (hsg : ∀ z ∈ L.seen, z ∈ M.seen := by
+      intro z hz; first | exact hz | exact List.mem_cons_of_mem _ hz | (rw [seen_rel]; exact hz)) :
+    HeadFrame t L U log := by
   have h := (HeadFrame.empty (t := t) (L := L) (U := M) hh ht he htl hrt hfg hob hbl hsg).append k
   exact h
 
