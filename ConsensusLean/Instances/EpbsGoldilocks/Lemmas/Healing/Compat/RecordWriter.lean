@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleep
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
+import ConsensusLean.Lemmas.Model.Objects
 
 /-! # Writers of the confirmed record
 
@@ -507,6 +508,24 @@ private theorem foldLog_mem_of {α β γ : Type} (f : β → α → β × List �
     exact ih (fun b a ha => hf b a (List.mem_cons_of_mem _ ha)) _ h3
       fun g hg => (List.mem_append.mp hg).elim (h2 g) (h4 g)
 
+/-- A relation of the state and the accumulated log kept by every step of a log fold. -/
+private theorem foldLog_rel {α β γ : Type} (f : β → α → β × List γ) (R : β → List γ → Prop)
+    (start : β) (h0 : R start []) (xs : List α)
+    (hf : ∀ b es a, a ∈ xs → R b es → R (f b a).1 (es ++ (f b a).2)) :
+    R (foldLog f start xs).1 (foldLog f start xs).2 := by
+  unfold foldLog
+  suffices ∀ (r : β × List γ), R r.1 r.2 →
+      R (xs.foldl (fun (r : β × List γ) x => let u := f r.1 x; (u.1, r.2 ++ u.2)) r).1
+        (xs.foldl (fun (r : β × List γ) x => let u := f r.1 x; (u.1, r.2 ++ u.2)) r).2
+    from this (start, []) h0
+  induction xs with
+  | nil => exact fun r h => h
+  | cons a xs ih =>
+    intro r h
+    rw [List.foldl_cons]
+    exact ih (fun b es a ha => hf b es a (List.mem_cons_of_mem _ ha)) _
+      (hf r.1 r.2 a List.mem_cons_self h)
+
 private theorem processLog_ok (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) (origin : Origin p.n) {t : Time} (ht : L.time = t) :
     (processLog L o ds origin).1.time = t ∧ ∀ e ∈ (processLog L o ds origin).2, EntryOk t e := by
@@ -642,6 +661,264 @@ private theorem actLog_ok (L : Local ep p) (d : Duty) {t : Time}
 
 end LocalLog
 
+section LocalWriter
+
+open Family CallLog
+
+variable {ep : EpbsParams} {p : Model.Public}
+
+/-- From `L0` to `L` with log `es` at time `t`: the record is `L0`'s, or the last write of an AC
+entry of `es`. -/
+def LastWrite (t : Time) (L0 L : Local ep p) (es : List (LogEntry (params L0))) : Prop :=
+  L.node.ac.latestConfirmed = L0.node.ac.latestConfirmed ∨
+    ∃ e ∈ es, ∃ ℓ, e.cut = .ac ℓ ∧ RecordWrite e ℓ t L.node.ac.latestConfirmed
+
+private theorem LastWrite.of_eq {t : Time} {L0 L : Local ep p} {es : List (LogEntry (params L0))}
+    (h : L.node.ac.latestConfirmed = L0.node.ac.latestConfirmed) : LastWrite t L0 L es :=
+  Or.inl h
+
+private theorem LastWrite.trans {t : Time} {L0 M U : Local ep p}
+    {es₁ es₂ : List (LogEntry (params L0))} (h₁ : LastWrite t L0 M es₁)
+    (h₂ : LastWrite t M U es₂) : LastWrite t L0 U (es₁ ++ es₂) := by
+  rcases h₂ with h | ⟨e, he, ℓ, hℓ, hw⟩
+  · rcases h₁ with h' | ⟨e, he, ℓ, hℓ, hw⟩
+    · exact Or.inl (h.trans h')
+    · exact Or.inr ⟨e, List.mem_append_left _ he, ℓ, hℓ, h ▸ hw⟩
+  · exact Or.inr ⟨e, List.mem_append_right _ he, ℓ, hℓ, hw⟩
+
+/-- The entries of an AC call (not a restart) at time `t` and the call's transition. -/
+private theorem lastWrite_call (L : Local ep p) (o : Origin p.n)
+    (nd : Goldilocks.NodeState (epbsAC (params L))) (hnd : nd.ac = L.node.ac) (t : Time)
+    (c : (epbsAC (params L)).Call) (hc : c ≠ .restart)
+    (pre : List (Goldilocks.Cut (epbsAC (params L)))) (U : Local ep p)
+    (hU : U.node = (Goldilocks.Node.acCall L.key nd t c).1) :
+    LastWrite t L U (entries L o ((Goldilocks.Node.acCall L.key nd t c).1,
+      pre ++ [(Goldilocks.Node.acCall L.key nd t c).2])) := by
+  rcases lc_step nd.ac (Goldilocks.Node.frame nd) t L.key c hc with h | h
+  · left
+    rw [hU, ← hnd]
+    exact h
+  · right
+    refine ⟨_, List.mem_map.mpr ⟨_, List.mem_append_right _ (List.mem_singleton_self _), rfl⟩,
+      _, rfl, ?_⟩
+    rw [hU]
+    refine ⟨rfl, ?_⟩
+    rw [← hnd] at *
+    exact h
+
+private theorem LastWrite.congr {t : Time} {L0 L U : Local ep p}
+    {es : List (LogEntry (params L0))} (h : LastWrite t L0 L es)
+    (hU : U.node.ac.latestConfirmed = L.node.ac.latestConfirmed) : LastWrite t L0 U es := by
+  unfold LastWrite
+  rw [hU]
+  exact h
+
+private theorem lastWrite_onBlock (L : Local ep p) (o : Origin p.n) (B : Beacon p.n) {t : Time}
+    (ht : L.time = t) :
+    LastWrite t L (transition L (Goldilocks.Node.onBlock L.key L.node L.time B))
+      (entries L o (Goldilocks.Node.onBlock L.key L.node L.time B)) := by
+  unfold Goldilocks.Node.onBlock
+  split
+  · exact .of_eq rfl
+  split
+  · exact .of_eq rfl
+  · rename_i fg' _
+    subst ht
+    exact lastWrite_call L o {L.node with fg := fg'} rfl _ (.block B) nofun [_] _ rfl
+
+private theorem lastWrite_ingest (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) (origin : Origin p.n) {t : Time} (ht : L.time = t) :
+    LastWrite t L (ingestLog L o ds origin).1 (ingestLog L o ds origin).2 := by
+  classical
+  unfold ingestLog
+  dsimp only
+  split
+  · exact .of_eq rfl
+  split
+  · exact .of_eq rfl
+  split
+  · exact .of_eq rfl
+  split
+  · split
+    · rename_i m _ _
+      subst ht
+      exact lastWrite_call _ origin L.node rfl L.time (.message m) nofun [] _ rfl
+    · exact .of_eq rfl
+  · split
+    · exact .of_eq rfl
+    · exact .of_eq rfl
+  · exact .of_eq rfl
+  · rename_i i hi
+    split
+    · rename_i k s dg ha hd
+      split
+      · simp only [apply_ite Prod.snd, ite_self]
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = s
+        let B := i.beacon ep.genesisRoot dg k
+        let L' : Local ep p := {L with
+          seen := o :: L.seen
+          relay := if o.auth = .none then L.relay else o :: L.relay
+          node := {L.node with ac := {L.node.ac with
+            declarations := Function.update L.node.ac.declarations B.root
+              ⟨held, i.header.heads.support ∩ held⟩}}}
+        have h := lastWrite_onBlock L' origin B ht
+        refine LastWrite.congr (L := transition L' (Goldilocks.Node.onBlock L'.key L'.node
+          L'.time B)) h ?_
+        have key : ∀ {α : Type} (f : α → Node) (c : Prop) [Decidable c] (A B : α) (x : Node),
+            f A = x → f B = x → f (if c then A else B) = x := by
+          intro α f c _ A B x hA hB
+          by_cases hc : c
+          · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]; exact hA
+          · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]; exact hB
+        exact key (fun X : Local ep p × List (LogEntry (params L)) => X.1.node.ac.latestConfirmed)
+          _ _ _ _ rfl rfl
+      · exact .of_eq rfl
+    · exact .of_eq rfl
+
+private theorem release_lc (L : Local ep p) :
+    (release L).node.ac.latestConfirmed = L.node.ac.latestConfirmed := by
+  unfold Family.release
+  dsimp only
+  split <;> rfl
+
+private theorem lastWrite_retry (k : Nat) (L : Local ep p) {t : Time} (ht : L.time = t) :
+    LastWrite t L (retryLog k L).1 (retryLog k L).2 := by
+  classical
+  induction k generalizing L with
+  | zero => exact .of_eq rfl
+  | succ k ih =>
+    rw [retryLog]
+    split
+    · exact .of_eq rfl
+    · rename_i x _
+      have h1 := lastWrite_ingest {L with pending := L.pending.erase x} x.1 x.2 (.retry x.1) ht
+      have hrt : (release (ingestLog {L with pending := L.pending.erase x} x.1 x.2
+          (.retry x.1)).1).time = t := by
+        rw [release_time, ingestLog_state]
+        exact (congrArg Prod.snd (ingest_key_time _ _ _)).trans ht
+      exact h1.trans ((ih _ hrt).congr rfl |> fun h => by
+        unfold LastWrite at h ⊢
+        rw [release_lc] at h
+        exact h)
+
+private theorem lastWrite_process (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) (origin : Origin p.n) {t : Time} (ht : L.time = t) :
+    LastWrite t L (processLog L o ds origin).1 (processLog L o ds origin).2 := by
+  unfold processLog
+  refine (foldLog_rel _ (fun (b : Local ep p) (es : List (LogEntry (params L))) =>
+      b.time = t ∧ LastWrite t L b es) (noteProposals L o.parts ds) ⟨ht, .of_eq rfl⟩
+      o.parts.reverse ?_).2
+  intro u es x _ ⟨hu, hw⟩
+  have hi := lastWrite_ingest u x ds origin hu
+  have hrt : (release (ingestLog u x ds origin).1).time = t := by
+    rw [release_time, ingestLog_state]
+    exact (congrArg Prod.snd (ingest_key_time _ _ _)).trans hu
+  have hr := lastWrite_retry (release (ingestLog u x ds origin).1).pending.length _ hrt
+  refine ⟨?_, ?_⟩
+  · dsimp only
+    rw [retryLog_state, retry_time]
+    exact hrt
+  · rw [← List.append_assoc]
+    refine (hw.trans hi).trans ?_
+    unfold LastWrite at hr ⊢
+    rw [release_lc] at hr
+    exact hr
+
+private theorem LastWrite.release {t : Time} {L0 L : Local ep p} {es : List (LogEntry (params L0))}
+    (h : LastWrite t L0 L es) : LastWrite t L0 (release L) es :=
+  h.congr (release_lc L)
+
+private theorem lastWrite_recordOwn (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) (d : Option Duty) {t : Time} (ht : L.time = t) :
+    LastWrite t L (recordOwnLog L o ds d).1 (recordOwnLog L o ds d).2 := by
+  classical
+  let A := ingestLog (noteProposals L [o] ds) o ds (.own d o true)
+  have h1 : LastWrite t L A.1 A.2 := lastWrite_ingest (noteProposals L [o] ds) o ds _ ht
+  have hti : (release A.1).time = t := by
+    rw [release_time, ingestLog_state]
+    exact (congrArg Prod.snd (ingest_key_time _ _ _)).trans ht
+  have h2 : ∀ k, LastWrite t L (retryLog k (release A.1)).1 (A.2 ++ (retryLog k (release A.1)).2) :=
+    fun k => h1.release.trans (lastWrite_retry k _ hti)
+  have htU : ∀ k, (retryLog k (release A.1)).1.time = t := by
+    intro k
+    rw [retryLog_state, retry_time]
+    exact hti
+  unfold recordOwnLog
+  dsimp only
+  generalize (if L.atTick = true then 0 else
+    (release (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).1).pending.length) = k
+  generalize hU : (retryLog k (release A.1)) = R at h2 htU
+  split
+  · rename_i en _
+    split
+    · let U := R.1
+      have hUt : U.time = t := (congrArg (fun x => x.1.time) hU).symm.trans (htU k)
+      have h3 := lastWrite_call U (.own d o false) U.node rfl U.time
+        (.message (.observation ⟨en.slot, en.root, en.payload⟩)) nofun []
+        (transition U (Goldilocks.Node.onMessage U.key U.node U.time
+          (.observation ⟨en.slot, en.root, en.payload⟩))) rfl
+      have h4 := lastWrite_retry
+        (if L.atTick = true then 0 else (transition U (Goldilocks.Node.onMessage U.key U.node
+          U.time (.observation ⟨en.slot, en.root, en.payload⟩))).pending.length)
+        (transition U (Goldilocks.Node.onMessage U.key U.node U.time
+          (.observation ⟨en.slot, en.root, en.payload⟩))) hUt
+      have h2' := h2 k
+      rw [hU] at h2'
+      rw [hUt] at h3
+      exact (h2'.trans (hUt ▸ h3)).trans h4
+    · have h2' := h2 k
+      rw [hU] at h2'
+      exact h2'
+  · have h2' := h2 k
+    rw [hU] at h2'
+    exact h2'
+
+private theorem lastWrite_act (L : Local ep p) (d : Duty) {t : Time}
+    (hd : ∀ u, d = .tick u ∨ d = .receive u → u = t)
+    (ht : (∀ u, d ≠ .receive u) → L.time = t) :
+    LastWrite t L (actLog L d).1.1 (actLog L d).2 := by
+  classical
+  cases d with
+  | retry => exact lastWrite_retry _ L (ht nofun)
+  | receive u =>
+    obtain rfl := hd u (Or.inr rfl)
+    exact (foldLog_rel _ (fun (b : Local ep p) (es : List (LogEntry (params L))) =>
+      b.time = u ∧ LastWrite u L b es) {L with time := u, inbox := []} ⟨rfl, .of_eq rfl⟩ _
+      (fun b es x _ ⟨hb, hw⟩ => ⟨(processLog_ok b x.1 x.2 _ hb).1,
+        hw.trans (lastWrite_process b x.1 x.2 _ hb)⟩)).2
+  | tick u =>
+    obtain rfl := hd u (Or.inl rfl)
+    exact lastWrite_call L (.duty (.tick u)) L.node rfl u .tick nofun [] _ rfl
+  | propose s =>
+    have hp : (Goldilocks.Node.acProposal L.node L.time).1.ac.latestConfirmed =
+        L.node.ac.latestConfirmed := by
+      change (AC.proposal (params L) (eraseState L.node.ac)
+        (eraseFrame (Goldilocks.Node.frame L.node)) L.time).1.latestConfirmed = _
+      unfold AC.proposal
+      dsimp only
+      split <;> rfl
+    simp only [actLog]
+    split <;> exact .of_eq hp
+  | offer s =>
+    refine .of_eq ?_
+    simp only [actLog, Family.act]
+    by_cases hc : ep.bidValue ↑L.key ≤ ep.collateral ↑L.key
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
+  | release =>
+    refine .of_eq ?_
+    simp only [actLog, Family.act]
+    exact release_lc L
+  | attest =>
+    simp only [actLog]
+    split
+    · exact .of_eq rfl
+    · split
+      · exact .of_eq rfl
+      · split <;> exact .of_eq rfl
+
+end LocalWriter
+
 section EngineLog
 
 open Family CallLog Model
@@ -774,6 +1051,176 @@ private theorem restartLog_ok (nd : EngineNode ep r.1) (y : V) (t : Time) :
   obtain rfl := List.mem_singleton.mp hx
   intro ℓ _
   exact Or.inl rfl
+
+private theorem lastWrite_releaseAll (y : V) (d : Option Duty) {t : Time} :
+    ∀ (cs : List (Wire.Object (Fintype.card V))) (nd : EngineNode ep r.1), nd.st.time = t →
+      LastWrite t nd.st (releaseAllLog r.2 y d nd cs).1.1.st (releaseAllLog r.2 y d nd cs).2 := by
+  intro cs
+  induction cs with
+  | nil => intro nd _; exact .of_eq rfl
+  | cons c cs ih =>
+    intro nd ht
+    simp only [releaseAllLog]
+    split
+    · have h1 := lastWrite_recordOwn nd.st c (digests r.2.hash c) d ht
+      have ht' : (recordOwnLog nd.st c (digests r.2.hash c) d).1.time = t :=
+        (congrArg Local.time (recordOwnLog_state nd.st c _ d)).trans
+          ((congrArg Prod.snd (recordOwn_key_time _ _ _)).trans ht)
+      exact h1.trans (ih ⟨(recordOwnLog nd.st c (digests r.2.hash c) d).1,
+        nd.seen ++ ([c] : List (protoOf (epbsFamily ep) r.1).Object)⟩ ht')
+    · exact ih nd ht
+
+private theorem lastWrite_dutyStep (y : V) (nd : EngineNode ep r.1) (d : Duty) {t : Time}
+    (hd : ∀ u, d = .tick u ∨ d = .receive u → u = t)
+    (ht : nd.st.time = t ∨ (r.2.ownKey y ∈ r.2.sel ((protoOf (epbsFamily ep) r.1).role d) ∧
+      ∃ u, d = .receive u)) :
+    LastWrite t nd.st (dutyStepLog r.2 y nd d).1.1.st (dutyStepLog r.2 y nd d).2 := by
+  have hact : (∀ u, d ≠ .receive u) → nd.st.time = t := by
+    intro hne
+    rcases ht with ht | ⟨-, u, rfl⟩
+    · exact ht
+    · exact absurd rfl (hne u)
+  have htime : (Family.act nd.st d).1.time = t := by
+    have h := congrArg Prod.snd (act_key_time nd.st d)
+    simp only at h
+    rw [h]
+    cases d with
+    | receive u => exact hd u (Or.inr rfl)
+    | _ => exact hact nofun
+  by_cases hk : r.2.ownKey y ∈ r.2.sel ((protoOf (epbsFamily ep) r.1).role d)
+  · simp only [dutyStepLog, hk, ↓reduceIte]
+    exact (lastWrite_act nd.st d hd hact).trans (lastWrite_releaseAll r y (some d) _
+      ⟨(actLog nd.st d).1.1, nd.seen⟩
+      ((congrArg (fun x => x.1.time) (actLog_state nd.st d)).trans htime))
+  · simp only [dutyStepLog, hk, ↓reduceIte]
+    exact .of_eq rfl
+
+private theorem lastWrite_runDuties (y : V) (nd : EngineNode ep r.1) (ds : List Duty) {t : Time}
+    (hd : ∀ d ∈ ds, ∀ u, d = .tick u ∨ d = .receive u → u = t) (ht : nd.st.time = t) :
+    LastWrite t nd.st (runDutiesLog r.2 y nd ds).1.1.st (runDutiesLog r.2 y nd ds).2 := by
+  unfold runDutiesLog
+  refine (foldLog_rel _ (fun (b : EngineNode ep r.1 × List _) (es : List (LogEntry
+      (Family.params nd.st))) => b.1.st.time = t ∧ LastWrite t nd.st b.1.st es) (nd, [])
+      ⟨ht, .of_eq rfl⟩ ds ?_).2
+  intro b es d hdm ⟨hb, hw⟩
+  exact ⟨(dutyStepLog_ok r y b.1 d (hd d hdm) (Or.inl hb)).1,
+    hw.trans (lastWrite_dutyStep r y b.1 d (hd d hdm) (Or.inl hb))⟩
+
+private theorem lastWrite_tick (nd : EngineNode ep r.1) (y : V) (t : Time) :
+    LastWrite t nd.st (tickLog r.2 nd y t).1.1.st (tickLog r.2 nd y t).2 := by
+  unfold tickLog
+  dsimp only
+  split
+  · let start : EngineNode ep r.1 := ⟨(protoOf (epbsFamily ep) r.1).clock nd.st t
+      (mempool r.2.inbox y t), nd.seen⟩
+    have hd : ∀ d ∈ (protoOf (epbsFamily ep) r.1).duties t, ∀ u,
+        d = .tick u ∨ d = .receive u → u = t :=
+      fun d hd u hu => duties_time r (Or.inl hd) hu
+    have h1 : LastWrite t nd.st start.st [] := .of_eq rfl
+    have h2 := lastWrite_runDuties r y start ((protoOf (epbsFamily ep) r.1).duties t) hd rfl
+    have h3 := lastWrite_releaseAll r y none (gossipCandidates (protoOf (epbsFamily ep) r.1)
+      (runDutiesLog r.2 y start ((protoOf (epbsFamily ep) r.1).duties t)).1.1.st t) _
+      (runDutiesLog_ok r y start ((protoOf (epbsFamily ep) r.1).duties t) hd rfl).1
+    exact (h1.trans h2).trans h3
+  · exact .of_eq rfl
+
+private theorem lastWrite_deliver (hv : (epbsSystem ep V).Valid r) (nd : EngineNode ep r.1)
+    (y : V) (o : (protoOf (epbsFamily ep) r.1).Object) (t : Time) :
+    LastWrite t nd.st (deliverLog r.2 nd y o t).1.1.st (deliverLog r.2 nd y o t).2 := by
+  have hv' : r.2.ExecutionValid := hv
+  let start : EngineNode ep r.1 := ⟨(protoOf (epbsFamily ep) r.1).process nd.st o
+    (digests r.2.hash o), nd.seen ++ ([o] : List (protoOf (epbsFamily ep) r.1).Object)⟩
+  have hsel : r.2.ownKey y ∈ r.2.sel ((protoOf (epbsFamily ep) r.1).role (.receive t)) := by
+    change r.2.ownKey y ∈ r.2.sel .localDuty
+    rw [show r.2.sel .localDuty = Finset.univ from hv'.selValid .localDuty]
+    exact Finset.mem_univ _
+  have hd1 : ∀ u, Duty.receive t = .tick u ∨ Duty.receive t = .receive u → u = t :=
+    fun u hu => by rcases hu with hu | hu <;> cases hu; rfl
+  have hd2 : ∀ u, Duty.release = .tick u ∨ Duty.release = .receive u → u = t :=
+    fun u hu => by rcases hu with hu | hu <;> cases hu
+  have h0 : LastWrite t nd.st start.st [] := .of_eq rfl
+  have h1 := lastWrite_dutyStep r y start (.receive t) hd1 (Or.inr ⟨hsel, t, rfl⟩)
+  have ht1 := (dutyStepLog_ok r y start (.receive t) hd1 (Or.inr ⟨hsel, t, rfl⟩)).1
+  have h2 := lastWrite_dutyStep r y (dutyStepLog r.2 y start (.receive t)).1.1 .release hd2
+    (Or.inl ht1)
+  have ht2 := (dutyStepLog_ok r y (dutyStepLog r.2 y start (.receive t)).1.1 .release hd2
+    (Or.inl ht1)).1
+  have h3 := lastWrite_releaseAll r y none
+    (gossipCandidates (protoOf (epbsFamily ep) r.1)
+      (dutyStepLog r.2 y (dutyStepLog r.2 y start (.receive t)).1.1 .release).1.1.st t) _ ht2
+  unfold deliverLog
+  simp only [runDutiesLog, foldLog]
+  exact ((h0.trans h1).trans h2).trans h3
+
+/-- **Across one event, the record of `y` is unchanged or is the last write of an AC entry of
+the event's log.** -/
+theorem lastWrite_atCut (hv : (epbsSystem ep V).Valid r) (y : V) (j : Nat) :
+    (Reads.atCut r y (j + 1)).node.ac.latestConfirmed =
+        (Reads.atCut r y j).node.ac.latestConfirmed ∨
+      ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
+        (eventLog r y j)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
+        RecordWrite e ℓ (evtTime r j) (Reads.atCut r y (j + 1)).node.ac.latestConfirmed := by
+  suffices h : LastWrite (evtTime r j) (Reads.atCut r y j) (Reads.atCut r y (j + 1))
+      (eventLog r y j) by
+    rcases h with h | ⟨e, he, ℓ, hℓ, hw⟩
+    · exact Or.inl h
+    · obtain ⟨p, hp⟩ := List.getElem?_of_mem he
+      exact Or.inr ⟨p, e, hp, ℓ, hℓ, hw⟩
+  unfold Reads.atCut eventLog evtTime
+  cases hev : r.2.events[j]? with
+  | none =>
+    have hlen : r.2.events.length ≤ j := List.getElem?_eq_none_iff.mp hev
+    have hst : r.2.stateBefore (j + 1) = r.2.stateBefore j := by
+      unfold Model.Run.stateBefore
+      rw [List.take_of_length_le hlen, List.take_of_length_le (hlen.trans (Nat.le_succ j))]
+    rw [hst]
+    exact .of_eq rfl
+  | some ev =>
+    have ht : r.2.cutTime (j + 1) = ev.time := by simp only [Model.Run.cutTime, hev]
+    rw [ht, r.2.stateBefore_succ hev]
+    cases ev with
+    | tick v t =>
+      by_cases hw : y = v
+      · subst hw
+        simp only [Model.Run.step, Function.update_self, ↓reduceIte]
+        rw [← tickLog_state]
+        exact lastWrite_tick r _ y t
+      · simp only [Model.Run.step, Function.update_of_ne hw, hw, ↓reduceIte]
+        exact .of_eq rfl
+    | deliver v o t =>
+      by_cases hw : y = v
+      · subst hw
+        simp only [Model.Run.step, Function.update_self, ↓reduceIte]
+        rw [← deliverLog_state]
+        exact lastWrite_deliver r hv _ y o t
+      · simp only [Model.Run.step, Function.update_of_ne hw, hw, ↓reduceIte]
+        exact .of_eq rfl
+    | restart v t =>
+      by_cases hw : y = v
+      · subst hw
+        simp only [Model.Run.step, Function.update_self, ↓reduceIte]
+        exact .of_eq rfl
+      · simp only [Model.Run.step, Function.update_of_ne hw, hw, ↓reduceIte]
+        exact .of_eq rfl
+
+/-- **The writer of the record at a cut.** The record of `y` at cut `i` is the genesis node, or
+the value written (`RecordWrite`) by the AC entry at position `p` of `y`'s log of an event
+`j < i`. -/
+theorem latestConfirmed_writer (hv : (epbsSystem ep V).Valid r) (y : V) :
+    ∀ i, (Reads.atCut r y i).node.ac.latestConfirmed = ⟨ep.genesisRoot, .pending⟩ ∨
+      ∃ j < i, ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
+        (eventLog r y j)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
+          RecordWrite e ℓ (evtTime r j) (Reads.atCut r y i).node.ac.latestConfirmed := by
+  intro i
+  induction i with
+  | zero => exact Or.inl rfl
+  | succ j ih =>
+    rcases lastWrite_atCut r hv y j with h | ⟨p, e, he, ℓ, hℓ, hw⟩
+    · rw [h]
+      rcases ih with h' | ⟨j', hj', p, e, he, ℓ, hℓ, hw⟩
+      · exact Or.inl h'
+      · exact Or.inr ⟨j', by omega, p, e, he, ℓ, hℓ, hw⟩
+    · exact Or.inr ⟨j, Nat.lt_succ_self j, p, e, he, ℓ, hℓ, hw⟩
 
 /-- **Every logged AC entry of an event leaves the record or writes it** (`RecordWrite`), at the
 event's time. -/
