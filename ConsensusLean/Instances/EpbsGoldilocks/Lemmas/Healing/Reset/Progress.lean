@@ -294,17 +294,13 @@ private theorem HeldAt.ingest {p : Model.Public} {held : Set (Wire.Object p.n)}
           exact ho z hz
         · exact h.2 x (List.mem_append_right _ hx) z hz
   · let U : Family.Local ep p := {L with
-      seen := o :: L.seen
-      relay := if o.auth = Auth.none then L.relay else o :: L.relay}
+      seen := o :: L.seen}
     have hU : HeldAt held U :=
       ⟨fun x hx => (List.mem_cons.mp hx).elim (fun e => e.symm ▸ ho o (Obj.Contains.refl _))
         (h.1 x), h.2⟩
-    have hite (c : Prop) [Decidable c] (a b : Family.Local ep p)
-        (ha : HeldAt held a) (hb : HeldAt held b) : HeldAt held (if c then a else b) := by
-      split <;> assumption
     dsimp only
     repeat' split
-    all_goals first | exact hU | exact hite _ _ _ hU hU
+    all_goals exact hU
 
 private theorem HeldAt.release {p : Model.Public} {held : Set (Wire.Object p.n)}
     {L : Family.Local ep p} (h : HeldAt held L) : HeldAt held (Family.release L) := by
