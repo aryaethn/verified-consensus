@@ -332,10 +332,11 @@ theorem getConfirmation_prepared (A : ACState sp.n) (s : Nat) (V : Declaration s
 and the refined rank. No two distinct quorum beacons may tie by depth. -/
 theorem optimisticSelect_prepared (A : ACState sp.n) (t : Time) (V : Declaration sp.n Node)
     (enabled : sp.optimistic = true) (veto : Node → Prop)
-    (prepared : PreparedSelection Φ Ψ (sp.slot t) (fun x => (Confirmation.actual Φ V x).card)
+    (prepared : PreparedSelection Φ Ψ (sp.slot t)
+      (fun x => (Confirmation.actual Φ { V with held := V.support } x).card)
       (fun B => (Goldilocks.AC.optimisticVoters sp A Ψ (sp.slot t) B).ncard))
     (locks : ∀ x B, Confirmation.Candidate Φ (sp.slot t) x → B ∈ Ψ.tree → x.root = B.root →
-      3 * sp.committeeSize ≤ 4 * (Confirmation.actual Φ V x).card →
+      3 * sp.committeeSize ≤ 4 * (Confirmation.actual Φ { V with held := V.support } x).card →
       (veto x ↔ Goldilocks.AC.conflictsWithLock sp A.locks Ψ t B))
     (chain : Set.InjOn (depth Ψ) {B ∈ Ψ.tree | 3 * sp.committeeSize ≤
       4 * (Goldilocks.AC.optimisticVoters sp A Ψ (sp.slot t) B).ncard}) :
