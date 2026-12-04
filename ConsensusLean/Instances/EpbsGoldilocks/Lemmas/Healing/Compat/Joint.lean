@@ -421,7 +421,7 @@ def HighSourceFloor (r : (epbsSystem ep V).Run) (g : Time) : Prop :=
 theorem countedBefore_joint (hv : (epbsSystem ep V).Valid r) {σ : Nat}
     (hF : CommitteeHonestHalf r σ) : CountedBefore r (JointLock r σ) := by
   rintro l n (⟨hi, v, hvi, hl, hf, hσ⟩ | ⟨v, j, t, pre, post, rfl, he, hw, hds, hvH, hl, hf, hσ⟩)
-  · obtain ⟨a, j', hj', ha, has, hab⟩ := countedBallot_atCut hv hF hi hvi hl hf hσ
+  · obtain ⟨a, j', hj', ha, has, hab, -⟩ := countedBallot_atCut hv hF hi hvi hl hf hσ
     exact ⟨a, j', hj', ha, has, hab⟩
   · have ht : t ≤ r.2.horizon := by
       have hj : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
@@ -430,7 +430,7 @@ theorem countedBefore_joint (hv : (epbsSystem ep V).Valid r) {σ : Nat}
         ((List.getElem?_eq_getElem hj).symm.trans he)] at h
       exact h.2
     have hvt : r.2.point.HonestAt v t := fun hft => hvH (r.2.point.faultyAt_mono ht hft)
-    obtain ⟨a, j', hj', ha, has, hab⟩ := countedBallot_tickPre hv hF he hw
+    obtain ⟨a, j', hj', ha, has, hab, -⟩ := countedBallot_tickPre hv hF he hw
       (pre := pre) (post := .attest :: post) hds hvt hl hf hσ
     exact ⟨a, j', hj', ha, has, hab⟩
 
