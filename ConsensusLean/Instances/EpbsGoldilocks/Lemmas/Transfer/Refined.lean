@@ -1,10 +1,15 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Laws
 
 /-! # Refined ancestry transport and pre-retreat walk replay -/
@@ -61,7 +66,8 @@ private theorem headWalk_tip {n : Nat} {Φ : Frame n} (a : Node) (s : Nat)
     have hstop := fun hs => stop B i hs (hi hs)
     rw [headWalk]
     dsimp only
-    generalize (if i = .pending then chooseStatus Φ a s B H (P B) dom held id V else i) = st at hstop ⊢
+    generalize (if i = .pending then chooseStatus Φ a s B H (P B) dom held id V else i) = st
+      at hstop ⊢
     split
     · rename_i h
       exact ih h.choose .pending h.choose_spec.1.1 (fun _ => rfl)
@@ -148,6 +154,76 @@ theorem walk_eq_pending_of_line {sp : Goldilocks.AC.ACParams} {A : State sp.n}
       Set.ncard_le_ncard Set.inter_subset_left hTree
     simp only [Confirmation.rank, ↓reduceIte] at hc ⊢
     omega
+
+/-- A FULL ancestor sampled by the honest proposer is available at the proposal time.
+Apply the service at that time, not at the original sample time or at the last wake. -/
+theorem sample_before_deadline_of_proposed_full_ancestor {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g : Time} (hr : HealthyRun r g)
+    {i : Nat} {B Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    (hk : q.kind = .proposer) (hB : B ∈ q.frame.tree)
+    (hpath : Extends q.frame ⟨B.root, .full⟩ ⟨Q.parent.getD ep.genesisRoot,
+      if Q.acPayload.parentPayload.isSome then .full else .empty⟩)
+    {y : V} {P : Envelope (Fintype.card V)} (hP : P.Binds B id) {w e₀ : Time} (hw : 0 ≤ w)
+    (hwT : w ≤ slotStart r Q.slot)
+    (hheld : (P, e₀) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes)
+    (hfirst : ∀ τ, (P, τ) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes → e₀ ≤ τ)
+    (he₀ : e₀ ≤ slotStart r Q.slot + r.1.ΔAC - 1)
+    (hH : slotStart r Q.slot + r.1.ΔAC ≤ r.2.horizon)
+    (hy : r.2.point.HonestAt y (slotStart r Q.slot + r.1.ΔAC))
+    (hAwake : r.2.point.AwakeOnClosed y w (slotStart r Q.slot + r.1.ΔAC)) :
+    ∃ j ≤ r.2.events.length, r.2.cutTime j < slotStart r Q.slot + r.1.ΔAC ∧
+      (P, e₀) ∈ (Reads.atCut r y j).node.ac.envelopes ∧
+      ∃ receipt ≤ r.2.cutTime j,
+        (payloadId B, receipt) ∈ Reads.samples (Reads.atCut r y j).node.ac := by
+  obtain ⟨avail, hadm⟩ := hr.2.1
+  obtain ⟨τ, hτ⟩ := proposed_full_ancestor_sample hQ.1 hpos q hq hk hB hpath
+  have hon : r.2.point.HonestAt (r.2.key Q.proposer) (slotStart r Q.slot) := by
+    intro hf
+    exact hQ.2 (r.2.point.faultyAt_mono (le_add_of_nonneg_right r.1.ΔAC_pos.le) hf)
+  have hav : avail (payloadId B) (slotStart r Q.slot) :=
+    proposal_sample_available hr.1.1 hQ.1 hadm hon hτ
+  have hmax := max_eq_left hwT
+  obtain ⟨j, hj, -, hjd, hjP, hsample⟩ := sample_before_of_service hadm.2.2.1 hP hav hw
+    hheld hfirst (hmax.symm ▸ he₀) (hmax.symm ▸ hH) (hmax.symm ▸ hy) (hmax.symm ▸ hAwake)
+  exact ⟨j, hj, hmax ▸ hjd, hjP, hsample⟩
+
+/-- No beacon in the actual frame of an emitted HEAD is from a later slot. The frame
+blocks survive at the post-event cut, whose store contains no later-slot block. -/
+theorem cast_frame_slot_le {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) :
+    ∀ B ∈ q.frame.tree, B.slot ≤ h.slot := by
+  obtain ⟨e, he, ht⟩ := cast_event r hv hq hh
+  obtain ⟨_, _, hs, hd, _⟩ := walkInput_of_head_cast r hv hq hh
+  let sp := Family.params (Reads.atCut r y j)
+  change h.slot = sp.slot q.time at hs
+  change q.time ≤ sp.ts (sp.slot q.time) + sp.Δ at hd
+  have hnext : q.time < 4 * r.1.ΔAC * (h.slot + 1 : Nat) := by
+    rw [← hs] at hd
+    change q.time ≤ 4 * r.1.ΔAC * (h.slot : Int) + r.1.ΔAC at hd
+    have hΔ : (0 : Int) < r.1.ΔAC := r.1.ΔAC_pos
+    push_cast
+    rw [Int.mul_add, Int.mul_one]
+    exact hd.trans_lt (Int.add_lt_add_left (by omega) _)
+  have hj : j + 1 ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hjTime : r.2.cutTime (j + 1) = q.time := by simpa only [Run.cutTime, he] using ht
+  have hb := Family.lockSlot_atCut r hv y hj h.slot fun k hk e' he' _ _ => by
+    have hkTime : r.2.cutTime (k + 1) = e'.time := by simp only [Run.cutTime, he']
+    have hle := ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+      (k + 1) (j + 1) (by omega) hj
+    change r.2.cutTime (k + 1) ≤ r.2.cutTime (j + 1) at hle
+    rw [hkTime, hjTime] at hle
+    exact hle.trans_lt hnext
+  have hb' := (AC.lockSlot_iff.mp hb).1
+  have hc := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y (j + 1))).2
+  intro B hB
+  obtain ⟨u, hu | hu⟩ := cast_frame_blocks r hv hq hh B hB
+  · obtain ⟨D, hD, rfl⟩ := hc B u hu
+    exact hb' D hD
+  · obtain ⟨D, hD, hDB⟩ := hc (eraseBlock B) u hu
+    exact (congrArg Goldilocks.Block.slot hDB) ▸ hb' D hD
 
 end Consensus.EpbsGoldilocks
 
