@@ -37,7 +37,7 @@ noncomputable def bfs (t : Time) : Nat → Wd → List (VH × PH.Object) → Wd 
 noncomputable def genT (w : Wd) (t : Time) : Wd × List Ev :=
   let a := stepE w (.tick 0 t)
   let b := stepE a.1 (.tick 1 t)
-  let s := bfs t 80 b.1 (a.2.map (fun o => ((1 : VH), o)) ++ b.2.map (fun o => ((0 : VH), o)))
+  let s := bfs t 160 b.1 (a.2.map (fun o => ((1 : VH), o)) ++ b.2.map (fun o => ((0 : VH), o)))
   (s.1, .tick 0 t :: .tick 1 t :: s.2)
 
 /-- The events at the times `ts`, in order. -/

@@ -190,11 +190,10 @@ theorem Inv.releaseAll {ph : Bool} (hs0 : ph = false → sp2.slot T = 0 ∨ T = 
 signed in the proposer role of its slot, which selects only `k0`. -/
 theorem signed_good {ph : Bool} {v : V2} {d : P2.Duty} (hi : ph = true → ItemOK b it)
     {cs : List (Family.Candidate pub2.n)} (hcs : OutGood b it ph R cs) :
-    ∀ c ∈ base2.signedCandidate v d cs, ObjGood b it ph c ∧ ∀ x ∈ c.carried, x ∈ R.objs := by
+    ∀ c ∈ base2.signedCandidate v d cs, ObjGood b it ph c := by
   intro c hc
   obtain ⟨m, cs', hm, -, hk, rfl⟩ := base2.mem_signedCandidate.1 hc
-  refine ⟨objGood_mk (hcs _ hm).1 (fun i hmi => ?_) (fun o ho => ((hcs _ hm).2 o ho).1),
-    fun x hx => ((hcs _ hm).2 x hx).2⟩
+  refine objGood_mk (hcs _ hm).1 (fun i hmi => ?_) (fun o ho => (hcs _ hm).2 o ho)
   have hmg := (hcs _ hm).1
   rw [hmi] at hmg hk ⊢
   obtain ⟨hph, hie⟩ := hmg
@@ -219,8 +218,8 @@ theorem Inv.dutyStep {ph : Bool} (hs0 : ph = false → sp2.slot T = 0 ∨ T = 4)
     obtain ⟨hA, hO⟩ := hd hk
     have hcs := signed_good (v := v) (d := d) hA.item hO
     obtain ⟨h1, h2⟩ := Inv.releaseAll hs0 (base2.ownKey v) _ ⟨(P2.act nd.st d).1, nd.seen⟩
-      (fun c hc => (hcs c hc).1) hA
-    exact ⟨h1, fun o ho => (hcs o (h2 o ho)).1⟩
+      (fun c hc => hcs c hc) hA
+    exact ⟨h1, fun o ho => hcs o (h2 o ho)⟩
   · rename_i hk; exact ⟨hn hk, by simp⟩
 
 /-- A sequence of duties, each keeping the invariant when selected. -/
@@ -321,7 +320,8 @@ theorem act_receive_deliver (L : Loc) (hp : L.inbox = []) (o : Wire.Object pub2.
     (ds : List (Wire.Item pub2.n × Nat)) (t : Time) :
     P2.act (P2.process L o ds) (.receive t) =
       let U := Family.process {L with atTick := false, relay := [], time := t, inbox := []} o ds
-      ({U with outbox := []}, U.outbox) := by
+      ({U with outbox := [], forwards := []},
+        U.outbox ++ U.forwards.map Family.forwardCandidate) := by
   change Family.act {L with atTick := false, relay := [], inbox := L.inbox ++ [(o, ds)]}
     (.receive t) = _
   rw [hp]; rfl
