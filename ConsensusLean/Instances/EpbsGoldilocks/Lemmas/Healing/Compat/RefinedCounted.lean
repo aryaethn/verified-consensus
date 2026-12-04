@@ -41,7 +41,7 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
 theorem runExtends_of_local {r : (epbsSystem ep V).Run} {L : Family.Local ep (Model.pubOf r.1)}
     (hsub : L.node.fg.tree ⊆ HonestBlocks r) {R : Beacon (Fintype.card V)} (hR : R ∈ HonestBlocks r)
     {x y : Node} (h : LocalExtends L x y) : RunExtends r x y :=
-  ⟨R, hR, extends_mono (Ψ := ⟨HonestBlocks r, R, ∅⟩) hsub h⟩
+  ⟨R, hR, extends_mono (Ψ := ⟨HonestBlocks r, R, ∅⟩) hsub (localExtends_iff.mp h)⟩
 
 /-! ### Fast locks across one event, refined -/
 
@@ -95,15 +95,16 @@ theorem RMoved.lockStep {L U : Local ep (Model.pubOf r.1)} (h : RMoved r P0 T L)
       LocalExtends U x y := fun hxy => (LocalExtends.of_erase hxy).congr hf
   have back : ∀ {x y : Node}, LocalExtends L x y → LocalExtends U x y := fun hxy => hxy.congr hf
   intro l hl hfl
-  rcases hstep l hl hfl with ⟨l₁, h₁, hf₁, hs₁, hx₁⟩ | ⟨hslot, S, hc, hS⟩
+  rcases hstep l hl hfl with ⟨l₁, h₁, hf₁, hs₁, hx₁⟩ | hw
   · rcases h l₁ h₁ hf₁ with ⟨l₀, h₀, hf₀, hs₀, hx₀⟩ | ⟨hT, S, hc, hS⟩
     · exact Or.inl ⟨l₀, h₀, hf₀, hs₀.trans hs₁, (conv hx₁).trans (back hx₀)⟩
     · refine Or.inr ⟨hs₁ ▸ hT, S, hc, fun k hk => ?_⟩
       obtain ⟨a, u, h1, h2, h3, h4⟩ := hS k hk
       exact ⟨a, u, h1, h2.trans hs₁, hh h3, (conv hx₁).trans (back h4)⟩
-  · refine Or.inr ⟨?_, S, hc, fun k hk => ?_⟩
+  · obtain ⟨⟨S, hc, hS⟩, hkind⟩ := newWrite_iff.mp hw
+    refine Or.inr ⟨?_, S, hc, fun k hk => ?_⟩
     · have hle : (l.slot : Int) ≤ (params L).slot t := by
-        rcases hslot with h | h <;> omega
+        rcases hkind with ⟨h1, -⟩ | ⟨-, h1, -⟩ <;> omega
       have := (ProtocolBlocks.ts_le_iff_le_slot (params L) ht.1 l.slot).2 hle
       exact this.trans ht.2
     · obtain ⟨a, u, h1, h2, h3, h4⟩ := hS k hk
@@ -122,7 +123,8 @@ theorem rMoved_step (r : (epbsSystem ep V).Run) (P0 : Local ep (Model.pubOf r.1)
   refine ⟨fun L U _ _ hq _ hn => hq.grow (by rw [hn]) (by rw [hn]) (by rw [hn]),
     fun L U _ _ hq _ hf ⟨tal, dec, rcp, inp, blk, ha⟩ =>
       hq.grow (by rw [ha]) (by rw [ha]) (by rw [hf]),
-    fun L m hn _ hq hG _ => acStep L L.time (.message m) nofun hn hq hG,
+    fun L m hn _ hq hG _ => (acStep L L.time (.message m) nofun hn hq hG).grow rfl
+      (fun _ h => h) (fun _ h => h),
     fun L B hn _ hq hG hbind => ?_,
     fun L a hn _ hq _ => hq.grow rfl (fun _ h => h)
       (by

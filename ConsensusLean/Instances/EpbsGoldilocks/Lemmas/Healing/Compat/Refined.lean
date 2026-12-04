@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadP
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
+import ConsensusLean.Lemmas.Model.Laws
 
 /-! # Post-heal honest sources are comparable at the refined level
 
@@ -239,8 +240,9 @@ theorem nodesComparable_of_sources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
     (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q)
-    (hA : AttSourcedByLock r Q (resetHeight r g)) (hR : HeadRelay r)
+    (hA : AttSourcedByLock r Q (resetHeight r g)) (hR : HeadRelay r z)
     (hK : LockCarryStep r (resetHeight r g) Q)
+    (hQz : ∀ l n, Q l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
     (hSt : StatusCarried r Q) :
     ∀ L n L' n', Q L n → Q L' n' → NodesComparable r L.target L'.target := by
   have hCB := honestChildBinds hv hnc
@@ -250,8 +252,12 @@ theorem nodesComparable_of_sources (hv : (epbsSystem ep V).Valid r)
   have lower : ∀ L n L' n', Q L n → Q L' n' → L.slot < L'.slot →
       NodesComparable r L.target L'.target := by
     intro L n L' n' hL hL' hlt
-    obtain ⟨-, c, j, -, hc, hcs, hL'c⟩ := hC L' n' hL'
-    have hab := carry L n hL c j hc (hcs ▸ hlt)
+    obtain ⟨-, c, j, hjn, hc, hcs, hL'c⟩ := hC L' n' hL'
+    have hjz : r.2.cutTime (j + 1) ≤ z := by
+      obtain ⟨hn', hz⟩ := hQz L' n' hL'
+      exact le_trans (((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+        (j + 1) n' hjn hn') hz
+    have hab := carry L n hL c j hc hjz (hcs ▸ hlt)
     have hLc : RunExtends r L.target c.target := by
       by_cases hp : L.target.status = .pending
       · obtain ⟨R, hR, hRr, T, -, hTr, hRT⟩ := ballotAbove_iff.mp hab
@@ -280,14 +286,15 @@ theorem runExtends_total_of_sources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
     (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q)
-    (hA : AttSourcedByLock r Q (resetHeight r g)) (hR : HeadRelay r)
+    (hA : AttSourcedByLock r Q (resetHeight r g)) (hR : HeadRelay r z)
     (hK : LockCarryStep r (resetHeight r g) Q)
+    (hQz : ∀ l n, Q l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
     (hSt : StatusCarried r Q) {a b : Node}
     (ha : RefinedSourceOf r Q a) (hb : RefinedSourceOf r Q b) :
     RunExtends r a b ∨ RunExtends r b a := by
   obtain ⟨L, n, hL, haL⟩ := ha
   obtain ⟨L', n', hL', hbL'⟩ := hb
-  rcases nodesComparable_of_sources hv hnc hD hC hS hA hR hK hSt L n L' n' hL hL' with h | h
+  rcases nodesComparable_of_sources hv hnc hD hC hS hA hR hK hQz hSt L n L' n' hL hL' with h | h
   · exact nodesComparable_of_common hv hnc (runExtends_trans haL h) hbL'
   · exact nodesComparable_of_common hv hnc haL (runExtends_trans hbL' h)
 
@@ -296,14 +303,15 @@ theorem exists_common_of_sources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
     (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q)
-    (hA : AttSourcedByLock r Q (resetHeight r g)) (hR : HeadRelay r)
+    (hA : AttSourcedByLock r Q (resetHeight r g)) (hR : HeadRelay r z)
     (hK : LockCarryStep r (resetHeight r g) Q)
+    (hQz : ∀ l n, Q l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
     (hSt : StatusCarried r Q) {a b : Node}
     (ha : RefinedSourceOf r Q a) (hb : RefinedSourceOf r Q b) :
     ∃ d, RunExtends r a d ∧ RunExtends r b d := by
   have hrefl : ∀ {x y : Node}, RunExtends r x y → RunExtends r y y :=
     fun ⟨B, hB, _⟩ => ⟨B, hB, .refl⟩
-  rcases runExtends_total_of_sources hv hnc hD hC hS hA hR hK hSt ha hb with h | h
+  rcases runExtends_total_of_sources hv hnc hD hC hS hA hR hK hQz hSt ha hb with h | h
   · exact ⟨b, h, hrefl h⟩
   · exact ⟨a, hrefl h, h⟩
 
