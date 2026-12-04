@@ -361,6 +361,77 @@ theorem fullAncestor_ready_before_deadline {V : Type} [Fintype V] [DecidableEq V
     samples_mono r.2 y hjk hobs
   simpa only [Reads.samples, payloadId, ← hs, ← hroot, ← hp, id_eq] using hm
 
+/-- A carried envelope from a receipt strictly before the target event is held there with a
+stamp no later than its receipt. Read at the first event strictly after receipt, so this
+also covers a target preceded by other events at the target's own time. -/
+theorem carried_envelope_at_cut {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {y : V} {o : Wire.Object (Fintype.card V)} {t : Time} (hr : r.2.receives y o t)
+    {E : Envelope (Fintype.card V)} (hE : Wire.backed o.parts (.envelope E))
+    {k : Nat} (hk : k < r.2.events.length) (ht : t < evtTime r k) :
+    ∃ u ≤ t, (E, u) ∈ (Reads.atCut r y k).node.ac.envelopes := by
+  classical
+  have hex : ∃ j : Nat, ∃ e : Event V (RunProto r).Object,
+      r.2.events[j]? = some e ∧ t < e.time := by
+    refine ⟨k, r.2.events[k], List.getElem?_eq_getElem hk, ?_⟩
+    simpa only [evtTime, Run.cutTime, List.getElem?_eq_getElem hk] using ht
+  let j := Nat.find hex
+  obtain ⟨e, he, hjt⟩ := Nat.find_spec hex
+  have hjk : j ≤ k := Nat.find_min' hex ⟨r.2.events[k], List.getElem?_eq_getElem hk,
+    by simpa only [evtTime, Run.cutTime, List.getElem?_eq_getElem hk] using ht⟩
+  have hjt' : r.2.cutTime j ≤ t := by
+    cases hj : j with
+    | zero =>
+      obtain ⟨i, hi⟩ := hr
+      exact (hv.in_horizon _ (List.mem_of_getElem? hi)).1
+    | succ i =>
+      have hlen : i < r.2.events.length := by omega
+      have hi := List.getElem?_eq_getElem hlen
+      simp only [Run.cutTime, hi]
+      exact le_of_not_gt fun h => (Nat.find_min hex (show i < j by omega))
+        ⟨r.2.events[i], hi, h⟩
+  obtain ⟨u, hu⟩ := envelope_at_cut_of_earlier_receipt r hv he hr hjt hE
+  obtain ⟨m, hm, hmu, -⟩ := envelope_receipt_cut r.2 hv y (hjk.trans hk.le) hu
+  have hmono := ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+    m j hm (hjk.trans hk.le)
+  change r.2.cutTime m = u at hmu
+  exact ⟨u, hmu ▸ hmono.trans hjt', envelope_mono r.2 hv y hjk hk.le hu⟩
+
+/-- Carriage followed by a strictly earlier receipt and sampling supplies readiness in
+the actual deadline-cast input. Acceptance of the enclosing proposal is not needed. -/
+theorem cast_fullAncestor_ready_of_carried {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g : Time} (hr : HealthyRun r g)
+    {i k : Nat} {B Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    (hkind : p.kind = .proposer) (hB : B ∈ p.frame.tree)
+    (hpath : Extends p.frame ⟨B.root, .full⟩ ⟨Q.parent.getD ep.genesisRoot,
+      if Q.acPayload.parentPayload.isSome then .full else .empty⟩)
+    {y : V} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y k)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
+    (ht : q.time = slotStart r Q.slot + r.1.ΔAC)
+    {o : Wire.Object (Fintype.card V)} {t : Time} (hrecv : r.2.receives y o t)
+    (hlt : t < q.time) {P : Envelope (Fintype.card V)} (hP : P.Binds B id)
+    (hpart : Wire.backed o.parts (.envelope P)) {w : Time} (hw : 0 ≤ w)
+    (hwT : w ≤ slotStart r Q.slot) (hy : r.2.point.HonestAt y q.time)
+    (hAwake : r.2.point.AwakeOnClosed y w q.time) :
+    let sp := Family.params (Reads.atCut r y k)
+    ∃ A, WalkInput sp q false A ∧
+      (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
+      ReadyPayload B A.holds (fun E => ∃ τ < q.time,
+        (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
+  have hv := hr.1.1
+  obtain ⟨e, he, het⟩ := cast_event r hv hq hh
+  have hlen := (List.getElem?_eq_some_iff.mp he).1
+  have htime : evtTime r k = q.time := by simpa only [evtTime, Run.cutTime, he] using het
+  have hH := (hv.in_horizon e (List.mem_of_getElem? he)).2
+  obtain ⟨u, hut, hu⟩ := carried_envelope_at_cut hv hrecv hpart hlen (htime.symm ▸ hlt)
+  obtain ⟨E, ⟨v, hvE⟩, hb, τ, hτ, hobs⟩ := fullAncestor_ready_before_deadline hr hQ hpos hp
+    hkind hB hpath hP hw hwT hlen (htime.trans ht) (hut.trans_lt (htime.symm ▸ hlt)) hu
+    ((het.trans ht) ▸ hH) (ht ▸ hy) (ht ▸ hAwake)
+  obtain ⟨A, -, -, -, -, -, hW, -, -, -, -, hemit, -, hEnv, hObs⟩ :=
+    walkInput_of_head_cast_retains_payload r hv hq hh
+  exact ⟨A, hW, hemit, E, ⟨v, hEnv hvE⟩, hb, τ, htime ▸ hτ, hObs hobs⟩
+
 /-- No beacon in the actual frame of an emitted HEAD is from a later slot. The frame
 blocks survive at the post-event cut, whose store contains no later-slot block. -/
 theorem cast_frame_slot_le {V : Type} [Fintype V] [DecidableEq V]
