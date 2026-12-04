@@ -7,7 +7,7 @@ import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
 
 -- The proposal-duty facts share the private run invariants (`NoItems`, `NoProposerAppend`).
-set_option linter.style.longFile 1700
+set_option linter.style.longFile 1900
 
 /-! # The walk recorded by a proposal duty -/
 
@@ -1211,6 +1211,155 @@ private theorem tick_item_proposal (ρ : Run (epbsFamily ep) E) {i : Nat} {v : V
           simp only [List.mem_cons, List.not_mem_nil, or_false] at he
           rcases he with rfl | rfl | rfl | rfl <;> exact Duty.noConfusion) ho' it hm).elim
   · exact (noItem_gossip ρ v fin t ho' it hm).elim
+
+set_option backward.isDefEq.respectTransparency false in
+omit [DecidableEq V] in
+private theorem recordOwn_input (L : Family.Local ep (pubOf E)) (o : Wire.Object (Fintype.card V))
+    (ds : List (Wire.Item (Fintype.card V) × Nat)) (ht : L.atTick = true) :
+    (Family.recordOwn L o ds).atTick = true ∧
+      (Family.recordOwn L o ds).node.ac.input = L.node.ac.input := by
+  classical
+  have opt (U : Family.Local ep (pubOf E)) (A : State (Fintype.card V))
+      (Φ : Frame (Fintype.card V)) :
+      (AC.optimistic (Family.params U) A Φ U.time).input = A.input := by
+    simp only [AC.optimistic]
+    split <;> split_ifs <;> first | rfl | (unfold AC.record; split <;> rfl)
+  have recv (U : Family.Local ep (pubOf E)) (A : State (Fintype.card V))
+      (m : Message (Fintype.card V)) :
+      (AC.receive (Family.params U) A U.time m).input = A.input := by
+    cases m <;> simp only [AC.receive] <;> (try split) <;> rfl
+  have head (U : Family.Local ep (pubOf E)) (A : State (Fintype.card V))
+      (Φ : Frame (Fintype.card V)) :
+      (AC.tryHead (Family.params U) A Φ U.time U.key).1.input = A.input := by
+    simp only [AC.tryHead]
+    split
+    · rfl
+    split
+    · rfl
+    split
+    · rfl
+    · rw [opt U, recv U]
+      rfl
+  have message (U : Family.Local ep (pubOf E)) (m : Message (Fintype.card V)) :
+      (Family.transition U (Goldilocks.Node.onMessage U.key U.node U.time m)).node.ac.input =
+        U.node.ac.input := by
+    change (AC.tryHead (Family.params U) (AC.optimistic (Family.params U)
+      (AC.receive (Family.params U) (eraseState U.node.ac) U.time m) _ U.time)
+      _ U.time U.key).1.input = _
+    rw [head U, opt U, recv U]
+    rfl
+  have block (U : Family.Local ep (pubOf E))
+      (st : Goldilocks.NodeState (epbsAC (Family.params U))) (B : Beacon (Fintype.card V)) :
+      (Goldilocks.Node.onBlock U.key st U.time B).1.ac.input = st.ac.input := by
+    simp only [Goldilocks.Node.onBlock]
+    split
+    · rfl
+    split
+    · rfl
+    · change (AC.tryHead (Family.params U) (AC.optimistic (Family.params U) _ _ U.time)
+        _ U.time U.key).1.input = _
+      rw [head U, opt U]
+      split <;> rfl
+  let Stable (U : Family.Local ep (pubOf E)) := U.atTick = true ∧ U.node.ac.input = L.node.ac.input
+  have stable_ite {P : Prop} {d : Decidable P} {U W} (hU : Stable U) (hW : Stable W) :
+      Stable (@ite _ P d U W) := by
+    by_cases h : P
+    · rw [ite_eq_left h]; exact hU
+    · rw [ite_eq_right h]; exact hW
+  have release (U : Family.Local ep (pubOf E)) (h : Stable U) : Stable (Family.release U) := by
+    simp only [Family.release]; split <;> exact h
+  have publish (U : Family.Local ep (pubOf E)) (src) (res)
+      (hp : U.atTick = true) (hi : res.1.ac.input = L.node.ac.input) :
+      Stable (Family.publish U src res) := ⟨hp, hi⟩
+  have ingest : Stable (Family.ingest (Family.noteProposals L [o] ds) o ds) := by
+    have h : Stable L := ⟨ht, rfl⟩
+    unfold Family.ingest
+    dsimp only
+    split
+    · exact h
+    split
+    · exact h
+    split
+    · exact h
+    split
+    · split <;> exact h
+    split
+    next =>
+      split
+      · exact publish _ _ _ ht ((message _ _).trans rfl)
+      · exact h
+    next => split <;> exact h
+    next => exact h
+    next =>
+      split
+      next k slot digest hk hd =>
+        split
+        · apply stable_ite
+          · exact ⟨ht, (block (Family.noteProposals L [o] ds) _ _).trans rfl⟩
+          · exact publish _ _ _ ht ((block (Family.noteProposals L [o] ds) _ _).trans rfl)
+        · exact h
+      next => exact h
+  let U := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
+  have h : Stable U := release _ ingest
+  change Stable (Family.recordOwn L o ds)
+  unfold Family.recordOwn
+  dsimp only
+  generalize he : Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds) = W
+  have hW : Stable W := he ▸ h
+  have retry (Y : Family.Local ep (pubOf E)) (d : Decidable (L.atTick = true)) :
+      Family.retry (@ite Nat (L.atTick = true) d 0 Y.pending.length) Y = Y := by
+    rw [ite_eq_left ht, Family.retry]
+  simp only [retry]
+  split
+  · erw [retry W _]
+    apply stable_ite
+    · exact publish W none _ hW.1 ((message _ _).trans hW.2)
+    · exact hW
+  · exact hW
+
+set_option backward.isDefEq.respectTransparency false in
+/-- A released proposal carries the mempool encoded by the clock of its own tick. -/
+theorem released_item_input {r : (epbsSystem ep V).Run} {i : Nat} {v : V} {s : Nat}
+    (hpos : 0 < s) (htick : r.2.events[i]? = some (.tick v (4 * r.1.ΔAC * s)))
+    {o : Wire.Object (Fintype.card V)} (ho : o ∈ r.2.releasesAt i)
+    {it : Wire.Item (Fintype.card V)} (hm : o.msg = .item it) :
+    it.input = Blocks.encodeTxs (mempool r.2.inbox v (4 * r.1.ΔAC * s)) := by
+  classical
+  let t : Time := 4 * r.1.ΔAC * s
+  let ρ := r.2
+  let nd := ρ.stateBefore i v
+  let tx := mempool ρ.inbox v t
+  let pre : Model.Node (Proto ep r.1) := ⟨(Proto ep r.1).clock nd.st t tx, nd.seen⟩
+  let mid := (ρ.dutyStep v pre (.tick t)).1
+  let Stable (U : (Proto ep r.1).State) := U.atTick = true ∧ U.node.ac.input = Blocks.encodeTxs tx
+  have hmid : Stable mid.st := by
+    change Stable (ρ.dutyStep v pre (.tick t)).1.st
+    rw [ρ.dutyStep_eq]
+    split
+    · apply releaseAll_invariant Stable
+      · intro U x ds _ hU
+        obtain ⟨htick, hin⟩ := recordOwn_input U x ds hU.1
+        exact ⟨htick, hin.trans hU.2⟩
+      · change (Family.act pre.st (.tick t)).1.atTick = true ∧
+          (Family.act pre.st (.tick t)).1.node.ac.input = Blocks.encodeTxs tx
+        rw [act_tick_start pre.st t s rfl]
+        exact ⟨rfl, rfl⟩
+    · exact ⟨rfl, rfl⟩
+  have hproposal : o ∈ (ρ.dutyStep v mid (.propose s)).2 := tick_item_proposal ρ hpos htick ho hm
+  rw [ρ.dutyStep_eq] at hproposal
+  split at hproposal
+  · have hc := releaseAll_subset (P := Proto ep r.1) ρ.hash (ρ.ownKey v) _ _ o hproposal
+    obtain ⟨msg, args, hmem, _, _, hobj⟩ := (ρ.mem_signedCandidate (d := .propose s)).mp hc
+    have hmsg : msg = .item it := (congrArg Model.Obj.msg hobj).symm.trans hm
+    subst msg
+    change (.item it, args) ∈ (Family.act mid.st (.propose s)).2 at hmem
+    simp only [Family.act] at hmem
+    split at hmem
+    · cases hmem
+    · simp only [List.mem_singleton, Prod.mk.injEq, Model.Msg.item.injEq] at hmem
+      obtain ⟨rfl, _⟩ := hmem
+      exact hmid.2
+  · cases hproposal
 
 set_option backward.isDefEq.respectTransparency false in
 /-- **A released item comes from the event's propose duty.** An item released by node `v`'s
