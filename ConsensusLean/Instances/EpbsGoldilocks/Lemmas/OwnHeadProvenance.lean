@@ -268,7 +268,6 @@ theorem ingest_key_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.n �
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         change anchor (if W.node.fg.blocks B.root = some B then _ else W) = anchor L
@@ -381,7 +380,6 @@ theorem VotedAt.ingest {L : Local ep p} {lo : Int} (h : VotedAt L lo)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hu := onBlock_queue (L := U) B h.2.2 h.2.1
@@ -697,7 +695,6 @@ private theorem fresh_ingest {L : Local ep p} {lo : Int} (h : VotedAt L lo)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : Fresh L W := onBlock_fresh (L := U) B h.2.1

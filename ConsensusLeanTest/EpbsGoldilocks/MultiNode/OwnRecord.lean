@@ -107,13 +107,15 @@ noncomputable def fgOf (L : Loc) : Store sp2.toParams (Header sp2.n) := L.node.f
 
 theorem blocks1_root (B : Blk) : blocks1 B B.root = some B := Function.update_self ..
 
-theorem ite_cert {c : Prop} {_ : Decidable c} (U : Loc) (x : List (Nat × PaymentEvidence pub2.n))
+theorem ite_cert {c : Prop} {_ : Decidable c} (U : Loc) (r : List (Wire.Object pub2.n))
+    (x : List (Nat × PaymentEvidence pub2.n))
     (y : List (Bid pub2.n × Nat)) :
-    (if c then {U with certificates := x, reservations := y} else U).pending = U.pending ∧
-    (if c then {U with certificates := x, reservations := y} else U).time = U.time ∧
-    (if c then {U with certificates := x, reservations := y} else U).key = U.key ∧
-    (if c then {U with certificates := x, reservations := y} else U).seen = U.seen ∧
-    fgOf (if c then {U with certificates := x, reservations := y} else U) = fgOf U := by
+    (if c then {U with relay := r, certificates := x, reservations := y}
+      else U).pending = U.pending ∧
+    (if c then {U with relay := r, certificates := x, reservations := y} else U).time = U.time ∧
+    (if c then {U with relay := r, certificates := x, reservations := y} else U).key = U.key ∧
+    (if c then {U with relay := r, certificates := x, reservations := y} else U).seen = U.seen ∧
+    fgOf (if c then {U with relay := r, certificates := x, reservations := y} else U) = fgOf U := by
   split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem release_eq (L : Loc) : (Family.release L).node = L.node ∧
@@ -206,9 +208,9 @@ theorem ingest_frame (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pu
     · exact ⟨rfl, rfl, rfl, Or.inr rfl, fun _ _ => rfl⟩
     dsimp only
     split
-    · rw [(ite_cert _ _ _).1, (ite_cert _ _ _).2.1, (ite_cert _ _ _).2.2.1,
-        (ite_cert _ _ _).2.2.2.1,
-        (ite_cert _ _ _).2.2.2.2]
+    · rw [(ite_cert _ _ _ _).1, (ite_cert _ _ _ _).2.1, (ite_cert _ _ _ _).2.2.1,
+        (ite_cert _ _ _ _).2.2.2.1,
+        (ite_cert _ _ _ _).2.2.2.2]
       refine ⟨rfl, rfl, rfl, Or.inr rfl, fun r hr => ?_⟩
       have hr' : r ≠ (i.beacon ep2.genesisRoot d k).root := hr i d rfl hd
       exact node_onBlock_blocks (A := epbsAC (Family.params L)) _ _ _ _ hr'
@@ -262,7 +264,7 @@ theorem ingest_admit {L : Loc} {o : Wire.Object pub2.n} {i : Wire.Item pub2.n} {
   rw [ha, hd]
   dsimp only
   rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
-  rw [(ite_cert _ _ _).2.2.2.1, (ite_cert _ _ _).2.2.2.2]
+  rw [(ite_cert _ _ _ _).2.2.2.1, (ite_cert _ _ _ _).2.2.2.2]
   exact ⟨List.mem_cons_self, node_onBlock_fg (A := epbsAC (Family.params L)) _ _ _ _⟩
 
 open Classical in
@@ -761,7 +763,7 @@ theorem pre_delivered_wrapper_held_not_admitted :
       rintro ⟨_, hfw | ⟨_, hfw⟩⟩ <;>
         cases hfw))]
     rw [ite_eq_right (by simp [hu]),ite_eq_right hf,ite_eq_right hd]
-    simp only [forwardedHead, Model.Obj.msg, Model.Obj.auth, ↓reduceIte, hu]
+    simp only [forwardedHead, Model.Obj.msg, hu]
   have hW : W.pending.length = 0 := by rw [(release_eq L).2.2.1]; rfl
   have hEarly : (Family.process L forwardedHead (dg forwardedHead)).node.ac.heads = [] := by
     let f := fun (U : Loc) o => let V := Family.release (Family.ingest U o (dg forwardedHead))
@@ -783,7 +785,9 @@ theorem pre_delivered_wrapper_held_not_admitted :
     rfl
   let T : Loc := {L with time := 4}
   let I := Family.ingest T oH (dg oH)
-  have hI : I = Family.publish {T with seen := [oH], relay := [oH]} (some oH)
+  have hI : I = Family.publish { T with
+        seen := [oH]
+        relay := if (∀ x, Message.head vH ≠ Message.observation x) then [oH] else [] } (some oH)
       (Node.onMessage T.key T.node T.time (.head vH)) := by
     unfold I Family.ingest
     rw [ite_eq_right_of_eq_false _ _ (eq_false (by
@@ -827,7 +831,8 @@ theorem pre_delivered_wrapper_held_not_admitted :
     have hrelay : (Family.release I).relay = [oH] := by
       unfold Family.release
       dsimp only
-      split <;> change I.relay = [oH] <;> rw [hI] <;> rfl
+      split <;> change I.relay = [oH] <;> rw [hI] <;>
+        exact ite_eq_left (fun _ h => by cases h)
     change List.map (fun mc : Family.Candidate pub2.n =>
       (.mk .none mc.1 mc.2 : P2.Object))
       (if (Family.release I).relay.isEmpty then []
@@ -847,9 +852,11 @@ carried parts, and never revisits `pending`. -/
 
 section Deferred
 
-theorem inbox_ite {c : Prop} [Decidable c] (U : Loc) (x : List (Nat × PaymentEvidence pub2.n))
+theorem inbox_ite {c : Prop} [Decidable c] (U : Loc) (r : List (Wire.Object pub2.n))
+    (x : List (Nat × PaymentEvidence pub2.n))
     (y : List (Bid pub2.n × Nat)) :
-    (if c then {U with certificates := x, reservations := y} else U).inbox = U.inbox := by
+    (if c then {U with relay := r, certificates := x, reservations := y}
+      else U).inbox = U.inbox := by
   split <;> rfl
 
 theorem inbox_ingest (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pub2.n × Nat)) :
@@ -871,7 +878,7 @@ theorem inbox_ingest (L : Loc) (o : Wire.Object pub2.n) (ds : List (Wire.Item pu
   · rfl
   · split
     · split
-      · exact (inbox_ite _ _ _).trans rfl
+      · exact (inbox_ite _ _ _ _).trans rfl
       · rfl
     · rfl
 
