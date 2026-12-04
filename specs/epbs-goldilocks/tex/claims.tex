@@ -104,7 +104,8 @@ submission independence. No extra ready hold or consecutive honest pair is assum
 \paragraph{G4(b): HonestProposalIncludedConfirmed.}
 An honest ready proposal, external or self-built, is included as a beacon block under
 aligned regular confirmation ($\beta_1<1/3$, support before $t+2\Delta$, read at
-$t+6\Delta$), or under the regular Sleepy premise. With optimistic alignment
+$t+6\Delta$), or under the regular Sleepy premise if the proposer is still honest
+at $t+\Delta$. With optimistic alignment
 ($\beta_1<1/4$), every optimistic reader of the slot-$s$ batch sees the beacon
 in $[t_s,t_s+2\Delta)$, including the parent status its header binds.
 No slot-$s$ votes confirm or lock the slot-$s$ status, and PTC never confirms.
