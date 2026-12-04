@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Engine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 
 public section
 
@@ -15,9 +16,9 @@ namespace Consensus.EpbsGoldilocks
 
 open Goldilocks Family Wire
 
-/-- No entry of the fragment is an `ac_to_fg` report. -/
+/-- No entry of the fragment is an `ac_to_fg` report or an FG signing attempt. -/
 private def NoReport {sp : Goldilocks.AC.ACParams} (log : List (LogEntry sp)) : Prop :=
-  ∀ e ∈ log, ∀ ℓ, e.cut = .ac ℓ → ℓ.call ≠ .toFG
+  ∀ e ∈ log, (∀ ℓ, e.cut = .ac ℓ → ℓ.call ≠ .toFG) ∧ ∀ B opt, e.cut ≠ .fg (.attest B opt)
 
 /-- Each report that returns a beacon when replayed at `t` is followed by the FG attempt
 on that beacon. -/
@@ -36,7 +37,7 @@ private theorem NoReport.append {sp : Goldilocks.AC.ACParams} {a b : List (LogEn
 private theorem NoReport.paired {sp : Goldilocks.AC.ACParams} {log : List (LogEntry sp)}
     (h : NoReport log) (t : Time) : Paired t log := by
   intro q e ℓ B he hc ht _
-  exact (h e (List.mem_of_getElem? he) ℓ hc ht).elim
+  exact ((h e (List.mem_of_getElem? he)).1 ℓ hc ht).elim
 
 private theorem Paired.append {sp : Goldilocks.AC.ACParams} {t : Time} {a b : List (LogEntry sp)}
     (ha : Paired t a) (hb : Paired t b) : Paired t (a ++ b) := by
@@ -71,6 +72,60 @@ private theorem foldLog_cons {α β γ : Type} (f : β → α → β × List γ)
   rw [List.foldl_cons]
   exact foldl_log_acc f xs _ _
 
+private theorem foldLog_append {α β γ : Type} (f : β → α → β × List γ) (b : β)
+    (xs ys : List α) :
+    CallLog.foldLog f b (xs ++ ys) =
+      ((CallLog.foldLog f (CallLog.foldLog f b xs).1 ys).1,
+        (CallLog.foldLog f b xs).2 ++ (CallLog.foldLog f (CallLog.foldLog f b xs).1 ys).2) := by
+  conv_lhs => unfold CallLog.foldLog
+  rw [List.foldl_append]
+  exact foldl_log_acc f ys _ _
+
+/-- The store fold of `fgBeforeCall`. -/
+private noncomputable abbrev fgStep {sp : Goldilocks.AC.ACParams}
+    (fg : Store sp.toParams (epbsAC sp).Payload) (e : LogEntry sp) :=
+  match e.cut with
+  | .fg (.block B true) => (fg.onBlock B).getD fg
+  | .fg (.attestation a) => fg.onAttestation a
+  | _ => fg
+
+/-- Every FG attempt in the fragment is the client's answer for its beacon on the
+replayed store, with the given record and key. -/
+private def AttestOK {sp : Goldilocks.AC.ACParams} (fg₀ : Store sp.toParams (epbsAC sp).Payload)
+    (Λ : FG.Record) (k : Fin sp.n) (log : List (LogEntry sp)) : Prop :=
+  ∀ q e B opt, log[q]? = some e → e.cut = .fg (.attest B opt) →
+    opt = ((((log.take q).foldl fgStep fg₀).attest Λ k B).map Prod.fst)
+
+private theorem NoReport.attestOK {sp : Goldilocks.AC.ACParams} {log : List (LogEntry sp)}
+    (h : NoReport log) (fg₀ : Store sp.toParams (epbsAC sp).Payload) (Λ : FG.Record)
+    (k : Fin sp.n) : AttestOK fg₀ Λ k log := by
+  intro q e B opt he hc
+  exact ((h e (List.mem_of_getElem? he)).2 B opt hc).elim
+
+private theorem AttestOK.clean_left {sp : Goldilocks.AC.ACParams}
+    {fg₀ : Store sp.toParams (epbsAC sp).Payload} {Λ : FG.Record} {k : Fin sp.n}
+    {a c : List (LogEntry sp)} (ha : NoReport a) (hc : AttestOK (a.foldl fgStep fg₀) Λ k c) :
+    AttestOK fg₀ Λ k (a ++ c) := by
+  intro q e B opt he hce
+  by_cases hq : q < a.length
+  · rw [List.getElem?_append_left hq] at he
+    exact ((ha e (List.mem_of_getElem? he)).2 B opt hce).elim
+  · rw [List.getElem?_append_right (by omega)] at he
+    have ht : (a ++ c).take q = a ++ c.take (q - a.length) := by
+      rw [List.take_append, List.take_of_length_le (Nat.le_of_not_lt hq)]
+    rw [hc _ e B opt he hce, ht, List.foldl_append]
+
+private theorem AttestOK.clean_right {sp : Goldilocks.AC.ACParams}
+    {fg₀ : Store sp.toParams (epbsAC sp).Payload} {Λ : FG.Record} {k : Fin sp.n}
+    {a c : List (LogEntry sp)} (ha : AttestOK fg₀ Λ k a) (hc : NoReport c) :
+    AttestOK fg₀ Λ k (a ++ c) := by
+  intro q e B opt he hce
+  by_cases hq : q < a.length
+  · rw [List.getElem?_append_left hq] at he
+    rw [ha q e B opt he hce, List.take_append_of_le_length hq.le]
+  · rw [List.getElem?_append_right (by omega)] at he
+    exact ((hc e (List.mem_of_getElem? he)).2 B opt hce).elim
+
 private theorem NoReport.foldLog {α β : Type} {sp : Goldilocks.AC.ACParams}
     (f : β → α → β × List (LogEntry sp)) (hf : ∀ b a, NoReport (f b a).2) (b : β)
     (xs : List α) : NoReport (CallLog.foldLog f b xs).2 := by
@@ -91,12 +146,11 @@ variable {ep : EpbsParams} {p : Model.Public}
 
 private theorem NoReport.entries (L : Local ep p) (o : Origin p.n)
     (r : NodeState (epbsAC (params L)) × List (Cut (epbsAC (params L))))
-    (h : ∀ ℓ, .ac ℓ ∈ r.2 → ℓ.call ≠ .toFG) : NoReport (CallLog.entries L o r) := by
-  intro e he ℓ hc
+    (h : ∀ c ∈ r.2, (∀ ℓ, c = .ac ℓ → ℓ.call ≠ .toFG) ∧ ∀ B opt, c ≠ .fg (.attest B opt)) :
+    NoReport (CallLog.entries L o r) := by
+  intro e he
   obtain ⟨c, hcm, rfl⟩ := List.mem_map.mp he
-  have hc' : c = .ac ℓ := hc
-  subst hc'
-  exact h ℓ hcm
+  exact h c hcm
 
 private theorem NoReport.ingest (L : Local ep p) (o : Object p.n) (ds) (origin) :
     NoReport (CallLog.ingestLog L o ds origin).2 := by
@@ -235,7 +289,160 @@ private theorem act_paired (L : Local ep p) (d : Duty) :
         split <;> exact paired_two _ _ R _ (fun ℓ hc => by cases hc; exact hR) rfl
   · exact (act_noReport L hd).paired _
 
+private theorem act_attestOK (L : Local ep p) :
+    AttestOK L.node.fg L.node.record L.key (CallLog.actLog L .attest).2 := by
+  classical
+  unfold CallLog.actLog
+  by_cases hp : ¬ (params L).toParams.IsPublic L.time
+  · rw [ite_eq_left hp]
+    exact NoReport.nil.attestOK _ _ _
+  · rw [ite_eq_right hp]
+    dsimp only
+    split
+    · intro q e B opt he hc
+      match q with
+      | 0 =>
+        obtain rfl := Option.some.inj he
+        cases hc
+      | q + 1 => simp [CallLog.entries] at he
+    · rename_i R hR
+      split <;>
+      · intro q e B opt he hc
+        match q with
+        | 0 =>
+          simp only [CallLog.entries, List.map_cons, List.map_nil, List.cons_append,
+            List.nil_append, List.getElem?_cons_zero, Option.some.injEq] at he
+          subst he
+          cases hc
+        | 1 =>
+          simp only [CallLog.entries, List.map_cons, List.map_nil, List.cons_append,
+            List.nil_append, List.getElem?_cons_succ, List.getElem?_cons_zero,
+            Option.some.injEq] at he
+          subst he
+          simp only [Cut.fg.injEq, FGLabel.attest.injEq] at hc
+          obtain ⟨rfl, rfl⟩ := hc
+          rfl
+        | q + 2 => simp [CallLog.entries] at he
+
 end Fragments
+
+section Records
+
+variable {ep : EpbsParams} {p : Model.Public}
+
+private theorem onBlock_record (k : Fin p.n) {L : Local ep p} (st : NodeState (epbsAC (params L)))
+    (t : Time) (B : Beacon p.n) : (Node.onBlock k st t B).1.record = st.record := by
+  unfold Node.onBlock
+  split
+  · rfl
+  split <;> rfl
+
+private def recOf (L : Local ep p) := L.node.record
+
+private theorem ingest_record (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    recOf (Family.ingest L o ds) = recOf L := by
+  classical
+  unfold Family.ingest
+  dsimp only
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · split <;> rfl
+  split
+  · split <;> rfl
+  · split <;> rfl
+  · rfl
+  · rename_i i hi
+    split
+    · rename_i k s dg ha hd
+      split
+      · let held := i.header.heads.held.filter fun v => v.slot + 1 = s
+        let B := i.beacon ep.genesisRoot dg k
+        let decl := Function.update L.node.ac.declarations B.root
+          ⟨held, i.header.heads.support ∩ held⟩
+        let U : Local ep p := {L with
+          seen := o :: L.seen
+          relay := if o.auth = .none then L.relay else o :: L.relay
+          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        let W := publish U (some o) (Node.onBlock U.key U.node U.time B)
+        have hW : recOf W = recOf L := onBlock_record U.key U.node U.time B
+        change recOf (if W.node.fg.blocks B.root = some B then _ else W) = recOf L
+        split
+        · exact hW
+        · exact hW
+      · rfl
+    · rfl
+
+private theorem release_record (L : Local ep p) : recOf (Family.release L) = recOf L := by
+  unfold Family.release
+  dsimp only
+  split <;> rfl
+
+private theorem retry_record (k : Nat) (L : Local ep p) :
+    recOf (Family.retry k L) = recOf L := by
+  classical
+  induction k generalizing L with
+  | zero => rfl
+  | succ k ih =>
+    unfold Family.retry
+    split
+    · rfl
+    · rw [ih, release_record, ingest_record]
+      rfl
+
+private theorem process_record (L : Local ep p) (o : Object p.n) (ds) :
+    recOf (Family.process L o ds) = recOf L := by
+  unfold Family.process
+  refine List.foldlRecOn (motive := fun (U : Local ep p) => recOf U = recOf L) _ _ rfl ?_
+  intro U hU _ _
+  rw [retry_record, release_record, ingest_record, ← hU]
+
+private theorem recordOwn_record (L : Local ep p) (o : Object p.n) (ds) :
+    recOf (Family.recordOwn L o ds) = recOf L := by
+  unfold Family.recordOwn
+  dsimp only
+  let U := Family.release (Family.ingest (noteProposals L [o] ds) o ds)
+  have hp : recOf (Family.retry (if L.atTick then 0 else U.pending.length) U) = recOf L := by
+    rw [retry_record, release_record, ingest_record]
+    rfl
+  split
+  · generalize hW : Family.retry (if L.atTick then 0 else U.pending.length) U = W at hp ⊢
+    split
+    · rw [retry_record]
+      exact hp
+    · exact hp
+  · exact hp
+
+private theorem act_record (L : Local ep p) {d : Duty} (hd : d ≠ .attest) :
+    (Family.act L d).1.node.record = L.node.record := by
+  classical
+  cases d with
+  | retry => exact retry_record L.pending.length L
+  | receive t =>
+    change (L.inbox.foldl (fun u e => Family.process u e.1 e.2)
+      {L with time := t, inbox := []}).node.record = _
+    refine List.foldlRecOn (motive := fun (U : Local ep p) => recOf U = recOf L)
+      _ _ rfl ?_
+    intro U hU e _
+    exact (process_record U e.1 e.2).trans hU
+  | tick t => rfl
+  | propose s =>
+    unfold Family.act
+    dsimp only
+    split <;> rfl
+  | offer s =>
+    unfold Family.act
+    dsimp only
+    rw [apply_ite (fun x : Local ep p × List (Candidate p.n) => x.1.node.record)]
+    split <;> rfl
+  | release => exact release_record L
+  | attest => exact (hd rfl).elim
+
+end Records
 
 section Engine
 
@@ -300,6 +507,55 @@ private theorem runDuties_paired (y : W) {t : Time} (ds : List Duty)
     rw [CallLog.dutyStepLog_state]
     exact FGProjection.Calls.time_dutyStep ρ y b.1 d ht (hds d List.mem_cons_self)
 
+private theorem dutyStep_keeps (y : W) (nd : CallLog.EngineNode ep E) {d : Duty}
+    (hd : d ≠ .attest) :
+    recOf (CallLog.dutyStepLog ρ y nd d).1.1.st = recOf nd.st ∧
+      (CallLog.dutyStepLog ρ y nd d).1.1.st.key = nd.st.key := by
+  unfold CallLog.dutyStepLog
+  dsimp only
+  split
+  · rw [CallLog.releaseAllLog_state]
+    have ha := congrArg Prod.fst (CallLog.actLog_state nd.st d)
+    refine ⟨releaseAll_invariant (P := protoOf (epbsFamily ep) E)
+      (fun s => recOf s = recOf nd.st) ρ.hash _ _ _
+      (fun s o hs _ h => (recordOwn_record s o hs).trans h) ?_,
+      releaseAll_invariant (P := protoOf (epbsFamily ep) E)
+      (fun s => s.key = nd.st.key) ρ.hash _ _ _
+      (fun s o hs _ h => (congrArg Prod.fst (recordOwn_key_time s o hs)).trans h) ?_⟩
+    · change recOf (CallLog.actLog nd.st d).1.1 = _
+      rw [ha]
+      exact act_record nd.st hd
+    · change (CallLog.actLog nd.st d).1.1.key = _
+      rw [ha]
+      exact congrArg Prod.fst (act_key_time nd.st d)
+  · exact ⟨rfl, rfl⟩
+
+private theorem runDuties_keeps (y : W) (ds : List Duty) (hds : ∀ d ∈ ds, d ≠ .attest)
+    (nd : CallLog.EngineNode ep E) :
+    recOf (CallLog.runDutiesLog ρ y nd ds).1.1.st = recOf nd.st ∧
+      (CallLog.runDutiesLog ρ y nd ds).1.1.st.key = nd.st.key := by
+  unfold CallLog.runDutiesLog
+  generalize hb : (nd, ([] : List (protoOf (epbsFamily ep) E).Object)) = b
+  replace hb : b.1 = nd := by rw [← hb]
+  subst hb
+  induction ds generalizing b with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons d ds ih =>
+    rw [foldLog_cons]
+    obtain ⟨h₁, h₂⟩ := ih (fun d' h => hds d' (List.mem_cons_of_mem _ h))
+      ((CallLog.dutyStepLog ρ y b.1 d).1.1, b.2 ++ (CallLog.dutyStepLog ρ y b.1 d).1.2)
+    obtain ⟨k₁, k₂⟩ := dutyStep_keeps ρ y b.1 (hds d List.mem_cons_self)
+    exact ⟨h₁.trans k₁, h₂.trans k₂⟩
+
+private theorem dutyStep_attestOK (y : W) (nd : CallLog.EngineNode ep E) :
+    AttestOK nd.st.node.fg nd.st.node.record nd.st.key
+      (CallLog.dutyStepLog ρ y nd .attest).2 := by
+  unfold CallLog.dutyStepLog
+  dsimp only
+  split
+  · exact (act_attestOK nd.st).clean_right (NoReport.releaseAll ρ y _ _ _)
+  · exact NoReport.nil.attestOK _ _ _
+
 private theorem tick_paired (nd : CallLog.EngineNode ep E) (y : W) (t : Time) :
     Paired t (CallLog.tickLog ρ nd y t).2 := by
   unfold CallLog.tickLog
@@ -311,6 +567,56 @@ private theorem tick_paired (nd : CallLog.EngineNode ep E) (y : W) (t : Time) :
     simp [protoOf, epbsFamily] at hd
     exact hd
   · exact NoReport.nil.paired _
+
+private theorem tick_attestOK (nd : CallLog.EngineNode ep E) (y : W) (t : Time) :
+    AttestOK nd.st.node.fg nd.st.node.record nd.st.key (CallLog.tickLog ρ nd y t).2 := by
+  unfold CallLog.tickLog
+  dsimp only
+  split
+  · have hn : 0 < (pubOf E).n := Nat.zero_lt_of_lt nd.st.key.isLt
+    obtain ⟨pre, hsplit, hpre⟩ := FGProjection.Calls.duties_split (E := E) (ep := ep) hn t
+    let P := protoOf (epbsFamily ep) E
+    let start : CallLog.EngineNode ep E := ⟨P.clock nd.st t (mempool ρ.inbox y t), nd.seen⟩
+    have hlog : (CallLog.runDutiesLog ρ y start (P.duties t)).2 =
+        (CallLog.runDutiesLog ρ y start pre).2 ++
+          ((CallLog.dutyStepLog ρ y (CallLog.runDutiesLog ρ y start pre).1.1 .attest).2 ++
+            ((CallLog.dutyStepLog ρ y
+              (CallLog.dutyStepLog ρ y (CallLog.runDutiesLog ρ y start pre).1.1 .attest).1.1
+              .retry).2 ++ [])) := by
+      unfold CallLog.runDutiesLog
+      rw [show P.duties t = pre ++ [.attest, .retry] from hsplit]
+      erw [foldLog_append, foldLog_cons, foldLog_cons]
+      rfl
+    let mid := (CallLog.runDutiesLog ρ y start pre).1.1
+    obtain ⟨hrec, hkey⟩ := runDuties_keeps ρ y pre (fun d hd => (hpre d hd).1) start
+    have hfg : (CallLog.runDutiesLog ρ y start pre).2.foldl fgStep start.st.node.fg =
+        mid.st.node.fg := by
+      rw [← runDutiesLog_replay ρ y start pre]
+      congr 1
+      funext st e
+      cases h : e.cut with
+      | ac ℓ => simp [fgStep, h]
+      | fg l =>
+        cases l with
+        | block B accepted => cases accepted <;> simp [fgStep, h]
+        | attest B a => simp [fgStep, h]
+        | attestation a => simp [fgStep, h]
+    have hrest : AttestOK ((CallLog.runDutiesLog ρ y start pre).2.foldl fgStep nd.st.node.fg)
+        nd.st.node.record nd.st.key
+        ((CallLog.dutyStepLog ρ y mid .attest).2 ++
+          ((CallLog.dutyStepLog ρ y (CallLog.dutyStepLog ρ y mid .attest).1.1 .retry).2 ++
+            [])) := by
+      have h := (dutyStep_attestOK ρ y mid).clean_right
+        ((dutyStep_noReport ρ y (CallLog.dutyStepLog ρ y mid .attest).1.1 (d := .retry)
+          (by intro h; cases h)).append NoReport.nil)
+      change AttestOK ((CallLog.runDutiesLog ρ y start pre).2.foldl fgStep start.st.node.fg)
+        (recOf start.st) start.st.key _
+      rw [hfg, ← hrec, ← hkey]
+      exact h
+    rw [hlog]
+    exact (AttestOK.clean_left (runDuties_noReport ρ y _ (fun d hd => (hpre d hd).1) _)
+      hrest).clean_right (NoReport.releaseAll ρ y _ _ _)
+  · exact NoReport.nil.attestOK _ _ _
 
 private theorem deliver_noReport (nd : CallLog.EngineNode ep E) (y : W) (o) (t : Time) :
     NoReport (CallLog.deliverLog ρ nd y o t).2 := by
@@ -364,6 +670,53 @@ theorem report_attest_pair {y : V} {i p : Nat} {Φ : Frame (Fintype.card V)}
   · unfold fgBeforeCall
     rw [show p + 2 = p + 1 + 1 from rfl, List.take_add_one, he', List.take_add_one, he]
     simp [hc, hc']
+
+/-- Every FG attempt in an event is the client's answer for its beacon on the store
+replayed to that log index, with the record and key at the start of the event: only the
+attest duty signs, once per tick, and no earlier call writes the record. -/
+theorem attest_entry_answer {y : V} {i q : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y i))} {B opt}
+    (he : (eventLog r y i)[q]? = some e) (hc : e.cut = .fg (.attest B opt)) :
+    opt = ((fgBeforeCall r y i q).attest (Reads.atCut r y i).node.record
+      (Reads.atCut r y i).key B).map Prod.fst := by
+  have hok : AttestOK (Reads.atCut r y i).node.fg (Reads.atCut r y i).node.record
+      (Reads.atCut r y i).key (eventLog r y i) := by
+    unfold eventLog Reads.atCut
+    cases hev : r.2.events[i]? with
+    | none => exact NoReport.nil.attestOK _ _ _
+    | some ev =>
+      cases ev with
+      | tick v t =>
+        dsimp only
+        split
+        · rename_i hv
+          subst hv
+          exact tick_attestOK r.2 _ y t
+        · exact NoReport.nil.attestOK _ _ _
+      | deliver v o t =>
+        dsimp only
+        split
+        · exact (deliver_noReport r.2 _ y o t).attestOK _ _ _
+        · exact NoReport.nil.attestOK _ _ _
+      | restart v t =>
+        dsimp only
+        split
+        · exact (NoReport.entries _ _ _ (by simp [Node.restart, Node.acCall])).attestOK _ _ _
+        · exact NoReport.nil.attestOK _ _ _
+  have hfb : fgBeforeCall r y i q =
+      ((eventLog r y i).take q).foldl fgStep (Reads.atCut r y i).node.fg := by
+    unfold fgBeforeCall
+    congr 1
+    funext st e
+    cases h : e.cut with
+    | ac ℓ => simp [fgStep, h]
+    | fg l =>
+      cases l with
+      | block B accepted => cases accepted <;> simp [fgStep, h]
+      | attest B a => simp [fgStep, h]
+      | attestation a => simp [fgStep, h]
+  rw [hfb]
+  exact hok q e B opt he hc
 
 end Consensus.EpbsGoldilocks
 

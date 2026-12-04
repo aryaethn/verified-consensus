@@ -589,6 +589,24 @@ private theorem ShareFrame.deliver (y : W) (nd : CallLog.EngineNode ep E)
     (ShareFrame.releaseAll ρ y none a.1.1 (gossipCandidates P a.1.1.st t))
   exact ⟨h.replay, h.reach, h.held, h.backed, h.sign, h.tree, h.checked⟩
 
+/-- The logged calls of a duty sequence replay its FG store, with the store fold of
+`fgBeforeCall`. -/
+theorem runDutiesLog_replay (y : W) (nd : CallLog.EngineNode ep E) (ds : List Duty) :
+    (CallLog.runDutiesLog ρ y nd ds).2.foldl (fun fg e => match e.cut with
+      | .fg (.block B true) => (fg.onBlock B).getD fg
+      | .fg (.attestation a) => fg.onAttestation a
+      | _ => fg) nd.st.node.fg = (CallLog.runDutiesLog ρ y nd ds).1.1.st.node.fg := by
+  rw [← (ShareFrame.runDuties ρ y nd ds).replay]
+  congr 1
+  funext st e
+  cases h : e.cut with
+  | ac ℓ => simp [replayStep, h]
+  | fg l =>
+    cases l with
+    | block B accepted => cases accepted <;> simp [replayStep, h]
+    | attest B a => simp [replayStep, h]
+    | attestation a => simp [replayStep, h]
+
 end Engine
 
 private theorem ShareFrame.event (y : V) (i : Nat) :
