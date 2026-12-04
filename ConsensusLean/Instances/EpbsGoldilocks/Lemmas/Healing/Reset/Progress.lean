@@ -280,6 +280,7 @@ private theorem HeldAt.ingest {p : Model.Public} {held : Set (Wire.Object p.n)}
   unfold Family.ingest
   split; · exact h
   split; · exact h
+  split; · exact h
   split
   · refine ⟨h.1, ?_⟩
     intro x hx z hz
@@ -353,7 +354,7 @@ private theorem HeldAt.recordOwn {p : Model.Public} {held : Set (Wire.Object p.n
   generalize he : Family.retry (if L.atTick then 0 else W.pending.length) W = U
   repeat' split
   all_goals (subst he; first | exact hU _ |
-    exact (show HeldAt held (Family.transition _ _) from hU _).retry _)
+    exact (show HeldAt held (Family.publish _ none _) from hU _).retry _)
 
 private theorem HeldAt.act {p : Model.Public} {held : Set (Wire.Object p.n)}
     {L : Family.Local ep p} (h : HeldAt held L) (d : Duty) :

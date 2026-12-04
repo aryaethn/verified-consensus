@@ -1268,6 +1268,9 @@ private theorem recordOwn_input (L : Family.Local ep (pubOf E)) (o : Wire.Object
     · rw [ite_eq_right h]; exact hW
   have release (U : Family.Local ep (pubOf E)) (h : Stable U) : Stable (Family.release U) := by
     simp only [Family.release]; split <;> exact h
+  have publish (U : Family.Local ep (pubOf E)) (src) (res)
+      (hp : U.atTick = true) (hi : res.1.ac.input = L.node.ac.input) :
+      Stable (Family.publish U src res) := ⟨hp, hi⟩
   have ingest : Stable (Family.ingest (Family.noteProposals L [o] ds) o ds) := by
     have h : Stable L := ⟨ht, rfl⟩
     unfold Family.ingest
@@ -1277,16 +1280,23 @@ private theorem recordOwn_input (L : Family.Local ep (pubOf E)) (o : Wire.Object
     split
     · exact h
     split
+    · exact h
+    split
     · split <;> exact h
     split
-    next => split <;> first | exact h | exact ⟨ht, (message _ _).trans rfl⟩
+    next =>
+      split
+      · exact publish _ _ _ ht ((message _ _).trans rfl)
+      · exact h
     next => split <;> exact h
     next => exact h
     next =>
       split
       next k slot digest hk hd =>
         split
-        · apply stable_ite <;> exact ⟨ht, (block (Family.noteProposals L [o] ds) _ _).trans rfl⟩
+        · apply stable_ite
+          · exact ⟨ht, (block (Family.noteProposals L [o] ds) _ _).trans rfl⟩
+          · exact publish _ _ _ ht ((block (Family.noteProposals L [o] ds) _ _).trans rfl)
         · exact h
       next => exact h
   let U := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
@@ -1303,7 +1313,7 @@ private theorem recordOwn_input (L : Family.Local ep (pubOf E)) (o : Wire.Object
   split
   · erw [retry W _]
     apply stable_ite
-    · exact ⟨hW.1, (message _ _).trans hW.2⟩
+    · exact publish W none _ hW.1 ((message _ _).trans hW.2)
     · exact hW
   · exact hW
 
