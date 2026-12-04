@@ -299,7 +299,8 @@ theorem runExtends_total_of_sources (hv : (epbsSystem ep V).Valid r)
     RunExtends r a b ∨ RunExtends r b a := by
   obtain ⟨L, n, hL, haL⟩ := ha
   obtain ⟨L', n', hL', hbL'⟩ := hb
-  rcases nodesComparable_of_sources hv hnc hD hC hS hQg hA hRR hLS hK hQz hSt L n L' n' hL hL' with h | h
+  rcases nodesComparable_of_sources hv hnc hD hC hS hQg hA hRR hLS hK hQz hSt L n L' n' hL hL'
+    with h | h
   · exact nodesComparable_of_common hv hnc (runExtends_trans haL h) hbL'
   · exact nodesComparable_of_common hv hnc haL (runExtends_trans hbL' h)
 

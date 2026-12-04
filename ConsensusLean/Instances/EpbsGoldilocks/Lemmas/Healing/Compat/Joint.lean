@@ -118,7 +118,8 @@ def SameSlotComparable (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (
 theorem sameSlotComparable_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop}
     {z : Time} :
     SameSlotComparable r Q z ↔ ∀ l₁ n₁ l₂ n₂, Q l₁ n₁ → Q l₂ n₂ → l₁.slot = l₂.slot →
-      4 * r.1.ΔAC * l₁.slot + 3 * r.1.ΔAC ≤ z → RootsComparable r l₁.target.root l₂.target.root := Iff.rfl
+      4 * r.1.ΔAC * l₁.slot + 3 * r.1.ΔAC ≤ z →
+      RootsComparable r l₁.target.root l₂.target.root := Iff.rfl
 
 /-- **Named input: an honest FG attestation above height `H` is sourced by a fast lock** held by
 the end of its event. Its target is the entry ancestor of the `toFG` source
