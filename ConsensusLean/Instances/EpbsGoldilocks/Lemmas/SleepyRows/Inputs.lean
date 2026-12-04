@@ -16,7 +16,8 @@ namespace Consensus.EpbsGoldilocks
 variable (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V]
 
 /-- What the sleepy rows take from other lanes, each field verbatim: the `frames`,
-`EventSafety` and `Extension` fields of `SleepyLayer1` and `RegimeService.sleepy`. -/
+`EventSafety`, `Extension` and `OutputProvenance` fields of `SleepyLayer1` and
+`RegimeService.sleepy`. -/
 structure SleepyRowInputs : Prop where
   frames : ∀ (r : (epbsSystem ep V).Run), SleepyRun r → AnchoredFrames r
   service : ∀ (r : (epbsSystem ep V).Run), (epbsSystem ep V).Valid r →
@@ -29,12 +30,17 @@ structure SleepyRowInputs : Prop where
   Extension : ∀ (r : (epbsSystem ep V).Run), SleepyRun r → ACServiceBefore r r.2.horizon →
     AnchoredFrames r → ∀ y i j, i ≤ j → ReadyCut r y i → ReadyCut r y j →
     RunExtends r (confirmedReadAtCut r y i) (confirmedReadAtCut r y j)
+  OutputProvenance : ∀ (r : (epbsSystem ep V).Run), CleanRun r → ∀ y i, HonestCut r y i →
+    let c := confirmedReadAtCut r y i
+    let L := Reads.atCut r y i
+    (∃ B ∈ L.node.fg.tree, B.root = c.root) ∧
+      (Anchored r i c ∨ RunExtends r c ⟨L.node.fg.F.root, .pending⟩)
 
 variable {ep V}
 
 theorem SleepyRowInputs.of_layer1 (h : SleepyLayer1 ep V) (s : RegimeService ep V) :
     SleepyRowInputs ep V :=
-  ⟨h.frames, s.sleepy, h.EventSafety, h.Extension⟩
+  ⟨h.frames, s.sleepy, h.EventSafety, h.Extension, h.OutputProvenance⟩
 
 variable (ep V) in
 /-- The read facts of inclusion, for the Sleepy invariant lane. -/
