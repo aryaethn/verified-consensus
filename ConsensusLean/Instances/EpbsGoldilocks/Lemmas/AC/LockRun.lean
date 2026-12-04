@@ -793,7 +793,7 @@ private theorem inv_succ_exact {V : Type} [Fintype V] [DecidableEq V]
         let start : Model.Node (protoOf (epbsFamily ep) r.1) :=
           ⟨(protoOf (epbsFamily ep) r.1).clock nd.st t (mempool r.2.inbox v t), nd.seen⟩
         have hstart : InvG ok G Q start.st :=
-          ⟨⟨invKeep H ih.1 ih.2.1 rfl rfl (tal := _) (dec := _) (rcp := _) (blk := _) rfl,
+          ⟨⟨invKeep H ih.1 ih.2.1 rfl rfl (tal := []) (dec := _) (rcp := _) (blk := _) rfl,
             ih.2⟩, hG⟩
         exact (r.2.tick_invariant (InvG ok G Q) nd v t
           (fun _ d hd hs => invAct H hs d fun u hu => duty_time r (Or.inl hd) hu ▸ hG)

@@ -415,6 +415,8 @@ private theorem ingestLog_ok (L : Local ep p) (o : Wire.Object p.n)
   split
   · intro e he; cases he
   split
+  · intro e he; cases he
+  split
   · split
     · rename_i m _ _
       exact ht ▸ entries_ok _ origin _ rfl _ (.message m) nofun [] (fun _ h => by cases h)
@@ -571,10 +573,10 @@ private theorem recordOwnLog_ok (L : Local ep p) (o : Wire.Object p.n)
     rw [htU k] at h
     exact h
   have hlast : ∀ (k k' : Nat) (m : Message p.n) (e : LogEntry (params L)),
-      e ∈ (retryLog k' (transition (retryLog k R).1
+      e ∈ (retryLog k' (publish (retryLog k R).1 none
         (Goldilocks.Node.onMessage (retryLog k R).1.key (retryLog k R).1.node
           (retryLog k R).1.time m))).2 → EntryOk t e :=
-    fun k k' m e he => retryLog_ok k' (transition (retryLog k R).1
+    fun k k' m e he => retryLog_ok k' (publish (retryLog k R).1 none
         (Goldilocks.Node.onMessage (retryLog k R).1.key (retryLog k R).1.node
           (retryLog k R).1.time m)) (htU k) e he
   have hbase : ∀ k (e : LogEntry (params L)), e ∈ (ingestLog (noteProposals L [o] ds) o ds
@@ -607,8 +609,7 @@ private theorem recordOwnLog_ok (L : Local ep p) (o : Wire.Object p.n)
       · exact hbase _ e he
     · exact hbase _ e he
     · exact hbase _ e he
-  · exact hbase _ e he
-  · exact hbase _ e he
+  all_goals exact hbase _ e he
 
 private theorem actLog_ok (L : Local ep p) (d : Duty) {t : Time}
     (hd : ∀ u, d = .tick u ∨ d = .receive u → u = t)
@@ -713,9 +714,10 @@ private theorem LastWrite.congr {t : Time} {L0 L U : Local ep p}
   rw [hU]
   exact h
 
-private theorem lastWrite_onBlock (L : Local ep p) (o : Origin p.n) (B : Beacon p.n) {t : Time}
+private theorem lastWrite_onBlock (L : Local ep p) (o : Origin p.n) (o' : Wire.Object p.n)
+    (B : Beacon p.n) {t : Time}
     (ht : L.time = t) :
-    LastWrite t L (transition L (Goldilocks.Node.onBlock L.key L.node L.time B))
+    LastWrite t L (publish L (some o') (Goldilocks.Node.onBlock L.key L.node L.time B))
       (entries L o (Goldilocks.Node.onBlock L.key L.node L.time B)) := by
   unfold Goldilocks.Node.onBlock
   split
@@ -732,6 +734,8 @@ private theorem lastWrite_ingest (L : Local ep p) (o : Wire.Object p.n)
   classical
   unfold ingestLog
   dsimp only
+  split
+  · exact .of_eq rfl
   split
   · exact .of_eq rfl
   split
@@ -761,8 +765,8 @@ private theorem lastWrite_ingest (L : Local ep p) (o : Wire.Object p.n)
           node := {L.node with ac := {L.node.ac with
             declarations := Function.update L.node.ac.declarations B.root
               ⟨held, i.header.heads.support ∩ held⟩}}}
-        have h := lastWrite_onBlock L' origin B ht
-        refine LastWrite.congr (L := transition L' (Goldilocks.Node.onBlock L'.key L'.node
+        have h := lastWrite_onBlock L' origin o B ht
+        refine LastWrite.congr (L := publish L' (some o) (Goldilocks.Node.onBlock L'.key L'.node
           L'.time B)) h ?_
         have key : ∀ {α : Type} (f : α → Node) (c : Prop) [Decidable c] (A B : α) (x : Node),
             f A = x → f B = x → f (if c then A else B) = x := by
@@ -855,12 +859,12 @@ private theorem lastWrite_recordOwn (L : Local ep p) (o : Wire.Object p.n)
       have hUt : U.time = t := (congrArg (fun x => x.1.time) hU).symm.trans (htU k)
       have h3 := lastWrite_call U (.own d o false) U.node rfl U.time
         (.message (.observation ⟨en.slot, en.root, en.payload⟩)) nofun []
-        (transition U (Goldilocks.Node.onMessage U.key U.node U.time
+        (publish U none (Goldilocks.Node.onMessage U.key U.node U.time
           (.observation ⟨en.slot, en.root, en.payload⟩))) rfl
       have h4 := lastWrite_retry
-        (if L.atTick = true then 0 else (transition U (Goldilocks.Node.onMessage U.key U.node
+        (if L.atTick = true then 0 else (publish U none (Goldilocks.Node.onMessage U.key U.node
           U.time (.observation ⟨en.slot, en.root, en.payload⟩))).pending.length)
-        (transition U (Goldilocks.Node.onMessage U.key U.node U.time
+        (publish U none (Goldilocks.Node.onMessage U.key U.node U.time
           (.observation ⟨en.slot, en.root, en.payload⟩))) hUt
       have h2' := h2 k
       rw [hU] at h2'
