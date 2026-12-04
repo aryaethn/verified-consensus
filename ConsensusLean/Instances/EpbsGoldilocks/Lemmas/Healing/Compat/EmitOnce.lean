@@ -95,9 +95,9 @@ private theorem walk_quiet (A : State sp.n) (Φ : Frame sp.n) (t : Time) (p a : 
 private theorem EmitOnce.cast {c : Nat} {A W : State sp.n} (h : EmitOnce c A)
     (hne : A.voted ≠ c) (hv : W.voted = c) {q₀ : Tally sp.n} {b : HeadVote sp.n}
     {T : List (Tally sp.n)} (hT : T = q₀ :: A.tallies)
-    (ht' : W.tallies = T.modifyHead fun q => {q with emittedHead := some b}) (hb : b.slot = c) :
+    (ht' : W.tallies = T.modifyHead fun q => { q with emittedHead := some b }) (hb : b.slot = c) :
     EmitOnce c W := by
-  have ht : W.tallies = {q₀ with emittedHead := some b} :: A.tallies := by
+  have ht : W.tallies = { q₀ with emittedHead := some b } :: A.tallies := by
     rw [ht', hT]; rfl
   obtain ⟨h1, h2, h3⟩ := h
   have hlt : A.voted < c := lt_of_le_of_ne h1 hne
@@ -231,7 +231,7 @@ theorem onBlock_ac {sp' : ACParams} (self : Fin sp'.n) (nd : Goldilocks.NodeStat
     (t : Time) (B : Beacon sp'.n) :
     (Goldilocks.Node.onBlock self nd t B).1.ac = nd.ac ∨
       ∃ fg', (Goldilocks.Node.onBlock self nd t B).1.ac =
-        (Goldilocks.Node.acCall self {nd with fg := fg'} t (.block B)).1.ac := by
+        (Goldilocks.Node.acCall self { nd with fg := fg' } t (.block B)).1.ac := by
   unfold Goldilocks.Node.onBlock
   split
   · exact Or.inl rfl
@@ -253,10 +253,8 @@ theorem emitOnce_step {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
   refine ⟨fun L U _ _ hq hk hn => ?_, fun L U _ _ hq hk _ hac => ?_,
     fun L m _ _ hq hG _ => ?_, fun L B _ _ hq hG _ => ?_, fun L a _ _ hq _ => hq,
     fun L t _ _ hq hG => ?_⟩
-  · change EmitOnce _ U.node.ac
-    rw [hn]; exact hq
+  · rw [hn]; exact hq
   · obtain ⟨tal, dec, rcp, inp, blk, ha⟩ := hac
-    change EmitOnce _ U.node.ac
     rw [ha]
     refine hq.quiet rfl ⟨_, rfl, fun q hq' => ?_⟩
     obtain ⟨q', -, rfl⟩ := List.mem_map.mp hq'
@@ -269,7 +267,7 @@ theorem emitOnce_step {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
     change EmitOnce ((params L).slot L.time) X.ac
     rcases hcase with h | ⟨fg', h⟩ <;> rw [h]
     · exact hq
-    · exact acStep L {L.node with fg := fg'} (.block B) nofun hq
+    · exact acStep L { L.node with fg := fg' } (.block B) nofun hq
   · subst hG
     exact acStep L L.node .tick nofun hq
 
