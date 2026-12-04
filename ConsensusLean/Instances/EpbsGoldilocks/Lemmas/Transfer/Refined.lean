@@ -8,13 +8,16 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OutboxShape
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Carrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Credentials
@@ -484,18 +487,11 @@ duty, so the carrier theorem backs it in the released proposal. For a strict anc
 the first refined edge is a stored FULL-binding child; its admission supplies the envelope. -/
 theorem proposal_carries_fullAncestor {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} {i : Nat} {C B : Beacon (Fintype.card V)}
-    (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+    (hv : (epbsSystem ep V).Valid r) (hC : Proposed ep r i C) (hpos : 0 < C.slot)
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key C.proposer) i)
     (hk : q.kind = .proposer) (hB : B ∈ q.frame.tree)
     (hext : Extends q.frame ⟨B.root, .full⟩ ⟨C.parent.getD ep.genesisRoot,
-      if C.acPayload.parentPayload.isSome then .full else .empty⟩)
-    (hReady : let L := Reads.atCut r (r.2.key C.proposer) i
-      ∀ {D X : Beacon (Fintype.card V)}, D ∈ L.node.fg.tree → D.parent = some X.root →
-        L.node.fg.blocks X.root = some X → D.acPayload.parentPayload = some X.acPayload.bid.digest →
-        ReadyPayload X L.node.ac.holds L.node.ac.sampled id)
-    (hCarrier : let L := proposalRead ep r i (r.2.key C.proposer) (slotStart r C.slot)
-      ∃ o ∈ r.2.releasesAt i, SignedProposal ep r o C ∧
-        ∀ E, L.node.ac.holds E → Wire.backed o.parts (.envelope E)) :
+      if C.acPayload.parentPayload.isSome then .full else .empty⟩) :
     ∃ o ∈ r.2.releasesAt i, SignedProposal ep r o C ∧
       ∃ E, Wire.backed o.parts (.envelope E) ∧ E.Binds B id := by
   let L := proposalRead ep r i (r.2.key C.proposer) (slotStart r C.slot)
@@ -510,7 +506,7 @@ theorem proposal_carries_fullAncestor {V : Type} [Fintype V] [DecidableEq V]
   have hd := proposer_tally_domain _ _ _ _ hwalk
   rw [hd.1] at hB hext
   have unique := erased_frame_root_unique L
-  obtain ⟨o, ho, hs, hback⟩ := hCarrier
+  obtain ⟨o, ho, hs, hback⟩ := proposal_carries_held hv hC hpos
   refine ⟨o, ho, hs, ?_⟩
   suffices h : ∃ E, L.node.ac.holds E ∧ E.Binds B id by
     obtain ⟨E, hE, hbind⟩ := h
@@ -559,7 +555,8 @@ theorem proposal_carries_fullAncestor {V : Type} [Fintype V] [DecidableEq V]
     change D0 ∈ L.node.fg.tree at hD0
     change L.node.fg.blocks B0.root = some B0 at hB0
     rw [hfg] at hD0 hB0
-    obtain ⟨E, hE, hb, -⟩ := hReady (D := D0) (X := B0) hD0 hbind.1 hB0 hbind.2.2
+    have hi := (List.getElem?_eq_some_iff.mp hC.1).1.le
+    obtain ⟨E, hE, hb, -⟩ := full_parent_ready hv hi hD0 hbind.1 hB0 hbind.2.2
     refine ⟨E, ?_, hb⟩
     exact hreach (fun U => U.node.ac.holds E)
       (fun U d ⟨t, ht⟩ => ⟨t, act_envelopes_subset U d ht⟩)
@@ -569,18 +566,14 @@ theorem proposal_carries_fullAncestor {V : Type} [Fintype V] [DecidableEq V]
 set_option backward.isDefEq.respectTransparency false in
 /-- The accepted item is the exact honest proposal object, including its carried parts.
 The acceptance source may come from a wrapped delivery or from the reader's own release. -/
-theorem proposal_carrier_of_accept_source {V : Type} [Fintype V] [DecidableEq V]
+private theorem proposal_carrier_of_accept {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {i k : Nat} {y : V} {Q : Beacon (Fintype.card V)} (hk : k < r.2.events.length)
+    {i k : Nat} {y : V} {Q : Beacon (Fintype.card V)} (hA : AcceptAt r y k Q)
     (hQ : Proposed ep r i Q) (hh : r.2.point.HonestAt (r.2.key Q.proposer) (r.2.cutTime (k + 1)))
-    {o : Wire.Object (Fintype.card V)} (ho : o ∈ r.2.releasesAt i) (hs : SignedProposal ep r o Q)
-    (hSource : ∃ x ∈ (Reads.atCut r y (k + 1)).seen, ∃ it key s digest, x.msg = .item it ∧
-      x.auth = .signed key (.proposer s) ∧ it.beacon ep.genesisRoot digest key = Q ∧
-      ((∃ j ≤ k, ∃ O τ, r.2.events[j]? = some (.deliver y O τ) ∧ x ∈ O.parts) ∨
-        ∃ j ≤ k, ∃ τ, r.2.SendsAt y j τ ∧ x ∈ r.2.releasesAt j)) :
+    {o : Wire.Object (Fintype.card V)} (ho : o ∈ r.2.releasesAt i) (hs : SignedProposal ep r o Q) :
     (∃ j ≤ k, ∃ O τ, r.2.events[j]? = some (.deliver y O τ) ∧ o ∈ O.parts) ∨
       ∃ j ≤ k, ∃ τ, r.2.SendsAt y j τ ∧ o ∈ r.2.releasesAt j := by
-  obtain ⟨x, -, it, key, s, digest, hm, ha, hb, hsrc⟩ := hSource
+  obtain ⟨x, -, it, key, s, digest, hm, ha, hb, hsrc⟩ := Family.accept_source hv hA
   have hview : x ∈ r.2.ViewIdx y (k + 1) := (r.2.mem_viewIdx_iff).mpr (by
     rcases hsrc with ⟨j, hj, O, τ, he, hx⟩ | ⟨j, hj, τ, he, hx⟩
     · exact ⟨j, O, by omega, Or.inr ⟨τ, he⟩, hx⟩
@@ -590,7 +583,7 @@ theorem proposal_carrier_of_accept_source {V : Type} [Fintype V] [DecidableEq V]
   have hsign : r.2.signerOf x = some (r.2.key Q.proposer) := by
     cases x with
     | mk auth msg args => cases ha; rfl
-  obtain ⟨j, _, τ, he, hx⟩ := r.2.signed_seen_released hv hk hview hh hsign
+  obtain ⟨j, _, τ, he, hx⟩ := r.2.signed_seen_released hv hA.1 hview hh hsign
   have hrel : r.2.releases (r.2.key Q.proposer) x τ := ⟨j, he, hx⟩
   obtain ⟨hpos, rfl, j', htick, hj'⟩ := released_proposer_item_tick hrel hm ha
   obtain ⟨_, _, ⟨args, _, hobj⟩, -⟩ := released_item_propose hpos htick hj' hm
@@ -604,16 +597,16 @@ theorem proposal_carrier_of_accept_source {V : Type} [Fintype V] [DecidableEq V]
     hm hm' (hslot ▸ ha) ha'
   exact hxo ▸ hsrc
 
-/-- The slot-start specialization of the block relay row. After GST, only a
-recipient restart after the proposal could move the deadline past one AC delay. -/
+/-- In a Healthy run after GST, the block relay row gives acceptance strictly
+before the slot's first AC deadline. An honest recipient's restarts are at or before GST. -/
 theorem proposal_accepted_before_deadline {V : Type} [Fintype V] [DecidableEq V]
-    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g z : Time} (hnet : NetService r g z)
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g z : Time} (hr : HealthyRun r g)
+    (hnet : NetService r g z)
     {i k : Nat} {y : V} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
     (hLocal : AcceptAt r (r.2.key Q.proposer) i Q ∨ OwnBlockAt r (r.2.key Q.proposer) i Q)
-    (hg : g ≤ slotStart r Q.slot)
+    (hg : max g 0 ≤ slotStart r Q.slot)
     (hy : r.2.point.HonestAt y (evtTime r k)) (hc : IsCall r y k) (hz : evtTime r k ≤ z)
     (ht : slotStart r Q.slot + r.1.ΔAC ≤ evtTime r k)
-    (hrs : ∀ j ≤ k, RestartAt r y j → evtTime r j ≤ slotStart r Q.slot)
     (ha : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y k).node.fg.F Q) :
     ∃ a ≤ k, AcceptAt r y a Q ∧ evtTime r a < slotStart r Q.slot + r.1.ΔAC := by
   classical
@@ -626,7 +619,7 @@ theorem proposal_accepted_before_deadline {V : Type} [Fintype V] [DecidableEq V]
     exact r.2.point.faultyAt_mono (hstart ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le) hf
   have hdeadline (a : Nat) (hal : a ≤ k) :
       deadline r y a (max (evtTime r i) g) r.1.ΔAC = slotStart r Q.slot + r.1.ΔAC := by
-    rw [hstart, max_eq_left hg]
+    rw [hstart, max_eq_left ((le_max_left g 0).trans hg)]
     unfold deadline
     cases hlast : lastRestart r y a with
     | none => rfl
@@ -635,7 +628,15 @@ theorem proposal_accepted_before_deadline {V : Type} [Fintype V] [DecidableEq V]
       obtain ⟨j, hj, rfl⟩ := Option.map_eq_some_iff.mp hlast
       obtain ⟨hj', hjr⟩ := List.mem_filter.mp (List.mem_of_getLast? hj)
       have hja : j ≤ a := by have := List.mem_range.mp hj'; omega
-      have hjt := hrs j (hja.trans hal) (of_decide_eq_true hjr)
+      obtain ⟨u, hu⟩ := Family.restart_event hr.1.1 (of_decide_eq_true hjr)
+      have htime : evtTime r j = u := by simp only [evtTime, Run.cutTime, hu, Event.time]
+      have hle : evtTime r j ≤ evtTime r k :=
+        ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hr.1.1).cutTime_mono
+          (j + 1) (k + 1) (Nat.succ_le_succ (hja.trans hal)) hc.1
+      have huHon : r.2.point.HonestAt y u :=
+        fun hf => hy (r.2.point.faultyAt_mono (htime ▸ hle) hf)
+      have huG := restart_le_of_healthy hr.1.1 hr.2.2 (List.mem_of_getElem? hu) huHon
+      have hjt : evtTime r j ≤ slotStart r Q.slot := htime.symm ▸ (huG.trans hg)
       simp only [Option.elim_some, max_eq_left hjt]
   obtain ⟨a, hak, hA, hat⟩ := hnet.block _ i Q hhonest hLocal y k hy hc hz
     (by rw [hdeadline k le_rfl]; exact ht) ha
@@ -649,10 +650,6 @@ theorem proposal_envelope_before_deadline {V : Type} [Fintype V] [DecidableEq V]
     {i a : Nat} {y : V} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
     (ha : AcceptAt r y a Q) (ht : evtTime r a < slotStart r Q.slot + r.1.ΔAC)
     {o : Wire.Object (Fintype.card V)} (ho : o ∈ r.2.releasesAt i) (hs : SignedProposal ep r o Q)
-    (hSource : ∃ x ∈ (Reads.atCut r y (a + 1)).seen, ∃ it key s digest, x.msg = .item it ∧
-      x.auth = .signed key (.proposer s) ∧ it.beacon ep.genesisRoot digest key = Q ∧
-      ((∃ j ≤ a, ∃ O τ, r.2.events[j]? = some (.deliver y O τ) ∧ x ∈ O.parts) ∨
-        ∃ j ≤ a, ∃ τ, r.2.SendsAt y j τ ∧ x ∈ r.2.releasesAt j))
     {E : Envelope (Fintype.card V)} (hE : Wire.backed o.parts (.envelope E)) :
     (∃ O τ, r.2.receives y O τ ∧ τ < slotStart r Q.slot + r.1.ΔAC ∧
       Wire.backed O.parts (.envelope E)) ∨
@@ -663,7 +660,7 @@ theorem proposal_envelope_before_deadline {V : Type} [Fintype V] [DecidableEq V]
     (show r.2.cutTime (j + 1) ≤ r.2.cutTime (a + 1) from
       ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
         (j + 1) (a + 1) (Nat.succ_le_succ hj) ha.1).trans_lt ht
-  rcases proposal_carrier_of_accept_source hv ha.1 hQ.1 hh ho hs hSource with
+  rcases proposal_carrier_of_accept hv ha hQ.1 hh ho hs with
     ⟨j, hj, O, τ, he, hx⟩ | ⟨j, hj, τ, he, hx⟩
   · have htime : evtTime r j = τ := by simp only [evtTime, Run.cutTime, he, Event.time]
     obtain ⟨x, hxo, hm, hxa⟩ := hE
@@ -772,7 +769,7 @@ theorem cast_frame_slot_le {V : Type} [Fintype V] [DecidableEq V]
     rw [hkTime, hjTime] at hle
     exact hle.trans_lt hnext
   have hb' := (AC.lockSlot_iff.mp hb).1
-  have hc := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y (j + 1))).2
+  have hc := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y (j + 1))).2.1
   intro B hB
   obtain ⟨u, hu | hu⟩ := cast_frame_blocks r hv hq hh B hB
   · obtain ⟨D, hD, rfl⟩ := hc B u hu

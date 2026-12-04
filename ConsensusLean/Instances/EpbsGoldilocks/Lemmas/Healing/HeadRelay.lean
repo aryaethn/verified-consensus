@@ -2582,7 +2582,7 @@ private theorem mem_talliesAt (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
   exact hall q (List.mem_reverse.mp hq) h hh
 
 /-- A restart call of `y` is a restart event of `y`. -/
-private theorem restart_event (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+theorem restart_event (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
     (h : RestartAt r y j) : ∃ w, r.2.events[j]? = some (.restart y w) := by
   obtain ⟨ℓ, ⟨-, e, he, hecut⟩, hℓ⟩ := h
   cases hev : r.2.events[j]? with
