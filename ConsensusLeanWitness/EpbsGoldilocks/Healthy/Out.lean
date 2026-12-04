@@ -46,26 +46,36 @@ theorem outbox_emit {S T : Sym} {e : List Obj} {es : List (AC.Em spH)}
   · exact Or.inl hc
   · exact Or.inr fun y hy => he y (emitC_sub e es c hc y hy)
 
-theorem OutOk.see {S : Sym} (h : OutOk S) (o : Obj) : OutOk (seeS S o) := by
-  refine h.of (fun y hy => List.mem_cons_of_mem _ hy) (fun c hc => Or.inl hc) (fun y hy => ?_)
-  change y ∈ (if o.auth = .none then S.relay else o :: S.relay) at hy
-  split at hy
+theorem OutOk.see {S : Sym} (h : OutOk S) (o : Obj) : OutOk (seeS S o) :=
+  h.of (fun _ hy => List.mem_cons_of_mem _ hy) (fun _ hc => Or.inl hc) (fun _ hy => Or.inl hy)
+
+/-- Relaying a seen object keeps `OutOk`. -/
+theorem OutOk.relay {S : Sym} (h : OutOk S) {o : Obj} (ho : o ∈ S.seen) : OutOk (relayS S o) := by
+  refine h.of (fun y hy => hy) (fun c hc => Or.inl hc) (fun y hy => ?_)
+  rcases List.mem_cons.1 hy with rfl | hy
+  · exact Or.inr ho
   · exact Or.inl hy
-  · rcases List.mem_cons.1 hy with rfl | hy
-    · exact Or.inr List.mem_cons_self
-    · exact Or.inl hy
+
+theorem OutOk.seeRelay {S : Sym} (h : OutOk S) (o : Obj) : OutOk (relayS (seeS S o) o) :=
+  (h.see o).relay List.mem_cons_self
 
 theorem OutOk.acMsg {S : Sym} (h : OutOk S) (o : Obj) (m : Message N) : OutOk (acMsgS S o m) := by
-  have h1 := h.see o
+  have h1 : OutOk {seeS S o with relay := if isObs m then S.relay else o :: S.relay} := by
+    cases isObs m
+    · exact h.seeRelay o
+    · exact h.see o
   exact h1.of (fun y hy => hy) (outbox_emit rfl fun y hy => hy) (fun y hy => Or.inl hy)
 
 theorem OutOk.fgAtt {S : Sym} (h : OutOk S) (o : Obj) (a : FG.Att N) : OutOk (fgAttS S o a) :=
-  h.see o
+  h.seeRelay o
 
 theorem OutOk.admitS {S : Sym} (h : OutOk S) (o : Obj) (i : Wire.Item N) (k : Fin N) (s : Nat)
     (σ : FG.ChainState spH.n) : OutOk (admitN S o i k s σ) := by
   have h1 : OutOk (S1C S o i s i.slot k) := h.see o
-  exact h1.of (fun y hy => hy) (outbox_emit rfl fun y hy => hy) (fun y hy => Or.inl hy)
+  refine h1.of (fun y hy => hy) (outbox_emit rfl fun y hy => hy) (fun y hy => ?_)
+  rcases List.mem_cons.1 hy with rfl | hy
+  · exact Or.inr List.mem_cons_self
+  · exact Or.inl hy
 
 theorem OutOk.ingestN {S : Sym} (h : OutOk S) (o : Obj) : OutOk (ingestN S o) := by
   unfold Healthy.ingestN

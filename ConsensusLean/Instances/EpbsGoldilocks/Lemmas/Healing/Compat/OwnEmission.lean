@@ -401,15 +401,16 @@ private theorem eOut_ingest (L : Local ep p) (o : Wire.Object p.n)
   · exact .refl _
   split
   · exact .of_eq rfl (fun _ h => h) rfl rfl fun _ h => h
-  let L' : Local ep p := { L with
-    seen := o :: L.seen
-    relay := if o.auth = .none then L.relay else o :: L.relay }
+  let L' : Local ep p := { L with seen := o :: L.seen }
   have hL' : EOut L L' [] := eOut_see L o _
   split
   · rename_i m hm
     split
     · rename_i ha
-      refine hL'.trans (eOut_onMessage L' m fun a hma => ⟨o, List.mem_cons_self, ?_, ?_⟩)
+      let L'' : Local ep p :=
+        { L' with relay := if ∀ x, m ≠ .observation x then o :: L'.relay else L'.relay }
+      have hL'' : EOut L L'' [] := eOut_see L o _
+      refine hL''.trans (eOut_onMessage L'' m fun a hma => ⟨o, List.mem_cons_self, ?_, ?_⟩)
       · rw [hm, hma]
       · subst hma; exact ha
     · exact hL'

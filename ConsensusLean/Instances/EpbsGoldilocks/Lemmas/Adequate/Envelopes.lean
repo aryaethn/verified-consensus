@@ -147,7 +147,6 @@ theorem receipts_ingest (L : Local ep p) (o : Wire.Object p.n)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay,
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : W.node.ac.envelopes = L.node.ac.envelopes := onBlock_envelopes U B
@@ -192,8 +191,7 @@ theorem new_envelope_ingest (L : Local ep p) (o : Wire.Object p.n)
       intro h
       let U : Local ep p :=
         { L with
-          seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay }
+          seen := o :: L.seen }
       let R := publish U (some o) (Goldilocks.Node.onMessage U.key U.node U.time m)
       change (P,t) ∈ R.node.ac.envelopes at h
       have hEq : R.node.ac.envelopes =
@@ -218,10 +216,11 @@ theorem new_envelope_ingest (L : Local ep p) (o : Wire.Object p.n)
       · have go (U : Local ep p) (hU : U.node.ac.envelopes = L.node.ac.envelopes)
             (c : Prop) [Decidable c] (cs : List (Nat × PaymentEvidence p.n))
             (rs : List (Bid p.n × Nat)) :
-            Q (if c then {U with certificates := cs, reservations := rs} else U) := by
+            Q (if c then {U with relay := o :: U.relay, certificates := cs, reservations := rs}
+              else U) := by
           split <;> exact fun h => (hn (hU ▸ h)).elim
         refine @go _ ?_ _ (Classical.propDecidable _) _ _
-        generalize hT : ({ L with seen := _, relay := _, node := _ } : Local ep p) = T
+        generalize hT : ({ L with seen := _, node := _ } : Local ep p) = T
         have he := onBlock_envelopes T (i.beacon ep.genesisRoot digest k)
         rw [← hT] at he ⊢
         exact he

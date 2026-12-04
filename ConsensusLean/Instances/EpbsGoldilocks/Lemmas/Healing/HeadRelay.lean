@@ -1392,7 +1392,7 @@ private theorem HeadFrame.ingest {t : Time} (L : Local ep p) (o : Object p.n) (d
     split
     · let M : Local ep p := {L with
         seen := o :: L.seen
-        relay := if o.auth = .none then L.relay else o :: L.relay}
+        relay := if ∀ x, m ≠ .observation x then o :: L.relay else L.relay}
       refine HeadFrame.pre (L := L) (M := M) rfl rfl
         ((HeadFrame.onMessage M origin m ?_).congr rfl rfl)
       intro a ha
@@ -1416,7 +1416,6 @@ private theorem HeadFrame.ingest {t : Time} (L : Local ep p) (o : Object p.n) (d
         ⟨held, i.header.heads.support ∩ held⟩
       let M : Local ep p := {L with
         seen := o :: L.seen
-        relay := if o.auth = .none then L.relay else o :: L.relay
         node := {L.node with ac := {L.node.ac with declarations := decl}}}
       have h := HeadFrame.pre (t := t) (L := L) (M := M) rfl rfl
         ((HeadFrame.onBlock M origin B).congr (U' := Family.publish M (some o) _) rfl rfl)
