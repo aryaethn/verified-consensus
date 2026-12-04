@@ -252,6 +252,13 @@ def CommitteeHonestHalf (r : (epbsSystem ep V).Run) (σ : Nat) : Prop :=
     2 * ((r.2.sel (.c1 s)).filter fun k =>
       ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats
 
+open Classical in
+theorem committeeHonestHalf_iff {r : (epbsSystem ep V).Run} {σ : Nat} :
+    CommitteeHonestHalf r σ ↔ ∀ s, σ ≤ s → 4 * r.1.ΔAC * s ≤ r.2.horizon →
+      2 * ((r.2.sel (.c1 s)).filter fun k =>
+        ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats :=
+  Iff.rfl
+
 /-- **Named hypothesis: honest fast locks are carried (beacon level).** Every honest ballot,
 emitted at an event by time `z`, of a later slot than an honest fast lock of slot at least `σ`
 targets a beacon descending from the lock's beacon. This is the AC carry step: unlock against
