@@ -170,6 +170,17 @@ private theorem ShareFrame.append {L U W : Local ep p} {pre : List (LogEntry (pa
     rw [k.tree, h.tree]
     simp only [List.mem_append, or_and_right, exists_or, or_assoc]
 
+/-- The frame reads only the FG store and the seen objects of its end state. -/
+private theorem ShareFrame.congr {L U W : Local ep p} {log : List (LogEntry (params L))}
+    (h : ShareFrame L U log) (hn : W.node = U.node) (hs : W.seen = U.seen) :
+    ShareFrame L W log := by
+  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇⟩ := h
+  refine ⟨hn ▸ h₁, hn ▸ h₂, hn ▸ h₃, fun hb => ?_, hn ▸ h₅, hn ▸ h₆, hn ▸ h₇⟩
+  intro X hX a ha
+  rw [hn] at hX
+  rw [hs]
+  exact h₄ hb X hX a ha
+
 private theorem ShareFrame.block (L M : Local ep p) (hfg : M.node.fg = L.node.fg)
     (B : Beacon p.n) (origin : Origin p.n) (hs : L.seen ⊆ M.seen)
     (hB : ∀ a ∈ B.fgPayload,
@@ -245,10 +256,13 @@ private theorem ShareFrame.ingest (L : Local ep p) (o : Wire.Object p.n) (ds) (o
   · exact ShareFrame.empty rfl
   split
   · exact ShareFrame.empty rfl
+  split
+  · exact ShareFrame.empty rfl
   dsimp only
   split
   · split
-    · refine ⟨rfl, id, fun _ hX => ⟨hX, rfl⟩,
+    · refine ShareFrame.congr (U := transition _ (Node.onMessage _ _ _ _)) ?_ rfl rfl
+      refine ⟨rfl, id, fun _ hX => ⟨hX, rfl⟩,
         fun h => h.of (fun _ hx => hx) (fun _ hm => List.mem_cons_of_mem _ hm), ?_, ?_, by
           simp [CallLog.entries, Node.onMessage, Node.acCall, checkedStep, replayStep, transition]⟩
       · simp [CallLog.entries, Node.onMessage, Node.acCall]
@@ -288,11 +302,11 @@ private theorem ShareFrame.ingest (L : Local ep p) (o : Wire.Object p.n) (ds) (o
         relay := if o.auth = .none then L.relay else o :: L.relay
         node := {L.node with ac := {L.node.ac with declarations := decl}}}
       let result := Node.onBlock M.key M.node M.time B
-      let U := transition M result
-      have h := ShareFrame.block L M rfl B origin (fun _ hm => List.mem_cons_of_mem _ hm)
+      let U := publish M (some o) result
+      have h := (ShareFrame.block L M rfl B origin (fun _ hm => List.mem_cons_of_mem _ hm)
         (fun a ha => by
           obtain ⟨_, w, hw, hwa, hwm⟩ := hbind.2.2.2.2.1 a ha
-          exact ⟨o, List.mem_cons_self, w, hw, hwa, hwm⟩)
+          exact ⟨o, List.mem_cons_self, w, hw, hwa, hwm⟩)).congr (W := U) rfl rfl
       change ShareFrame L U (CallLog.entries M origin result) at h
       by_cases hc : U.node.fg.blocks B.root = some B
       · repeat erw [ite_eq_left hc]
@@ -382,16 +396,16 @@ private theorem ShareFrame.recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds)
       (∃ B u, (B,u) ∈ c.1.node.ac.blocks ∧ e.Binds B id)
   · repeat erw [ite_eq_left he]
     let result := Node.onMessage c.1.key c.1.node c.1.time (.observation ⟨e.slot,e.root,e.payload⟩)
-    let U := transition c.1 result
+    let U := publish c.1 none result
     have hs : ShareFrame c.1 U (CallLog.entries c.1 (.own d o false) result) :=
-      ⟨rfl, id, fun _ hX => ⟨hX, rfl⟩, id,
+      ShareFrame.congr (U := transition c.1 result) ⟨rfl, id, fun _ hX => ⟨hX, rfl⟩, id,
         by simp [result, CallLog.entries, Node.onMessage, Node.acCall],
         by
-          simp [result, U, CallLog.entries, Node.onMessage, Node.acCall]
+          simp [result, CallLog.entries, Node.onMessage, Node.acCall]
           intro B
           rfl, by
-            simp [result, U, CallLog.entries, Node.onMessage, Node.acCall, checkedStep, replayStep]
-            rfl⟩
+            simp [result, CallLog.entries, Node.onMessage, Node.acCall, checkedStep, replayStep]
+            rfl⟩ rfl rfl
     simpa only [List.append_assoc] using (h.append hs).append
       (ShareFrame.retry (if L.atTick then 0 else U.pending.length) U)
   · repeat erw [ite_eq_right he]
@@ -405,7 +419,8 @@ private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
     unfold CallLog.actLog
     simpa only [List.append_nil] using
       (ShareFrame.retry L.pending.length L).append
-        (ShareFrame.empty (U := {(CallLog.retryLog L.pending.length L).1 with outbox := []}) rfl)
+        (ShareFrame.empty
+          (U := {(CallLog.retryLog L.pending.length L).1 with outbox := [], forwards := []}) rfl)
   | receive t =>
     unfold CallLog.actLog
     let M := {L with time := t, inbox := []}
@@ -420,13 +435,16 @@ private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
       have hB := h.tree B
       rw [List.nil_append] at hB
       exact hB
-  | tick t => exact ⟨rfl, id, fun _ hX => ⟨hX, rfl⟩, id,
+  | tick t =>
+    let c := Node.acCall L.key L.node t .tick
+    refine ShareFrame.congr (U := transition L (c.1, [c.2])) ⟨rfl, id, fun _ hX => ⟨hX, rfl⟩, id,
       by simp [CallLog.actLog, CallLog.entries, Node.acCall],
       by
         simp [CallLog.actLog, CallLog.entries, Node.acCall]
         intro B
         rfl, by
-          simp [CallLog.actLog, CallLog.entries, Node.acCall, checkedStep, replayStep, transition]⟩
+          simp [CallLog.actLog, CallLog.entries, Node.acCall, checkedStep, replayStep,
+            transition, c]⟩ rfl rfl
   | release =>
     have h := ShareFrame.release L
     exact ⟨h.replay, h.reach, h.held, h.backed, by simp [CallLog.actLog], h.tree, h.checked⟩

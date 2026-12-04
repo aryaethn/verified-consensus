@@ -108,6 +108,8 @@ private theorem NoReport.ingest (L : Local ep p) (o : Object p.n) (ds) (origin) 
   · exact NoReport.nil
   split
   · exact NoReport.nil
+  split
+  · exact NoReport.nil
   dsimp only
   split
   · split
@@ -161,7 +163,7 @@ private theorem NoReport.recordOwn (L : Local ep p) (o : Object p.n) (ds) (d) :
   | item => exact h
   | data x =>
     cases x with
-    | fg | forwarded => exact h
+    | fg | forwarded | forward | messageForward => exact h
     | ac m =>
       cases m <;> try exact h
       refine noReport_ite ?_ h
