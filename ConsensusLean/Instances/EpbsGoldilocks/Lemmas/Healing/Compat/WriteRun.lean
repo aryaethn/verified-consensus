@@ -96,7 +96,7 @@ theorem wMoved_step (r : (epbsSystem ep V).Run) (P0 : Local ep (Model.pubOf r.1)
   refine ⟨fun L U _ _ hq _ hn => hq.grow ⟨[], by rw [hn]; rfl⟩ (by rw [hn]) (by rw [hn])
       (by rw [hn]),
     fun L U _ _ hq _ hf ⟨tal, dec, rcp, inp, blk, ha⟩ =>
-      hq.grow ⟨tal, by rw [ha]⟩ (by rw [ha]) (by rw [hf]) (by rw [ha]),
+      hq.grow ⟨_, by rw [ha]⟩ (by rw [ha]) (by rw [hf]) (by rw [ha]),
     fun L m hn _ hq _ _ => (acStep L L.time (.message m) nofun hn hq).grow ⟨[], rfl⟩ rfl
       (fun _ h => h) (fun _ h => h),
     fun L B hn _ hq _ hbind => ?_,
