@@ -109,6 +109,73 @@ theorem majorities_share_ballot {n : Nat} {α : Type} (P Q : Declaration n α) (
     have hB' : Q.participants.card < 2 * B.card := hQ
     omega
 
+/-- **A relayed optimistic quorum meets a regular majority in a counted ballot.** Let `X` be
+ballots satisfying `p` whose signers are at least three quarters of `c`, each held or equivocated
+by the view `Q`, and let `Q`'s score for `q` be a strict majority of its participants, at most
+`c`. Then `Q` holds a ballot satisfying both. -/
+theorem quorum_meets_majority {n : Nat} {α : Type} (Q : Declaration n α) (X : Finset (Ballot n α))
+    (p q : α → Prop) (c : Nat) (hXp : ∀ v ∈ X, p v.target)
+    (hX : ∀ v ∈ X, HoldsOrEquivocates Q v) (hXc : 3 * c ≤ 4 * (X.image Ballot.signer).card)
+    (hPc : Q.participants.card ≤ c) (hQ : Q.participants.card < 2 * Q.score q) :
+    ∃ v ∈ Q.held, p v.target ∧ q v.target := by
+  classical
+  unfold Declaration.score at hQ
+  set B := Q.participants.filter fun i =>
+    let own := Q.held.filter fun v => v.signer = i
+    if 1 < own.card then false = true else ∃ v ∈ own, v ∈ Q.support ∧ q v.target with hB
+  set A := X.image Ballot.signer with hA
+  by_cases hAB : ∃ i, i ∈ A ∧ i ∈ B
+  · obtain ⟨i, hiA, hiB⟩ := hAB
+    obtain ⟨b, hb, rfl⟩ := Finset.mem_image.mp hiA
+    obtain ⟨-, hc, w, hw, hwi, -, hwq⟩ := mem_score_set.mp hiB
+    have hbQ : b ∈ Q.held := (relayed_facts (hX b hb)).2 hc
+    obtain rfl : b = w := Finset.card_le_one.mp hc b (Finset.mem_filter.mpr ⟨hbQ, rfl⟩) w
+      (Finset.mem_filter.mpr ⟨hw, hwi⟩)
+    exact ⟨b, hbQ, hXp b hb, hwq⟩
+  · exfalso
+    have hdisj : Disjoint A B := Finset.disjoint_left.mpr fun i hi hj => hAB ⟨i, hi, hj⟩
+    have sub : A ∪ B ⊆ Q.participants := by
+      intro i hi
+      rcases Finset.mem_union.mp hi with hi | hi
+      · obtain ⟨b, hb, rfl⟩ := Finset.mem_image.mp hi
+        exact (relayed_facts (hX b hb)).1
+      · exact (Finset.mem_filter.mp hi).1
+    have h1 := Finset.card_le_card sub
+    rw [Finset.card_union_of_disjoint hdisj] at h1
+    have hB' : Q.participants.card < 2 * B.card := hQ
+    omega
+
+/-- **Two optimistic quorums share a ballot** (X4's `same_slot_impossible`). Let `X` and `Y` be
+ballots satisfying `p` and `q`, each with signers at least three quarters of `c`, all signers in a
+seat set `C` of at most `c` seats of which fewer than half are faulty (`F`), and let a signer
+outside `F` have one ballot among `X ∪ Y`. Then one ballot satisfies both. -/
+theorem quorums_share_ballot {n : Nat} {α : Type} (X Y : Finset (Ballot n α)) (p q : α → Prop)
+    (C F : Finset (Fin n)) (c : Nat) (hXp : ∀ v ∈ X, p v.target) (hYq : ∀ v ∈ Y, q v.target)
+    (hXC : X.image Ballot.signer ⊆ C) (hYC : Y.image Ballot.signer ⊆ C) (hC : C.card ≤ c)
+    (hF : 2 * (C ∩ F).card < c)
+    (hX : 3 * c ≤ 4 * (X.image Ballot.signer).card) (hY : 3 * c ≤ 4 * (Y.image Ballot.signer).card)
+    (hone : ∀ a ∈ X, ∀ b ∈ Y, a.signer = b.signer → a.signer ∉ F → a = b) :
+    ∃ v : Ballot n α, p v.target ∧ q v.target := by
+  classical
+  set A := X.image Ballot.signer
+  set B := Y.image Ballot.signer
+  have hAB : (A ∩ B).card + C.card ≥ A.card + B.card := by
+    have := Finset.card_union_add_card_inter A B
+    have := Finset.card_le_card (Finset.union_subset hXC hYC)
+    omega
+  obtain ⟨i, hi, hiF⟩ : ∃ i ∈ A ∩ B, i ∉ F := by
+    by_contra h
+    push Not at h
+    have hsub : A ∩ B ⊆ C ∩ F := fun i hi =>
+      Finset.mem_inter.mpr ⟨hXC (Finset.mem_inter.mp hi).1, h i hi⟩
+    have := Finset.card_le_card hsub
+    omega
+  obtain ⟨hiA, hiB⟩ := Finset.mem_inter.mp hi
+  obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hiA
+  obtain ⟨b, hb, hbs⟩ := Finset.mem_image.mp hiB
+  obtain rfl := hone a ha b hb hbs.symm hiF
+  exact ⟨a, hXp a ha, hYq a hb⟩
+
 /-! ### Regular confirmations of one slot are comparable -/
 
 /-- Refined paths of a frame whose blocks are erased blocks of `T` are paths of `T`: erasure keeps
