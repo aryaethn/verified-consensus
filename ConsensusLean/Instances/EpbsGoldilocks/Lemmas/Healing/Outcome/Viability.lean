@@ -4,9 +4,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeig
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
@@ -111,6 +113,130 @@ theorem opening_anchor_le_of_comparable {sp : Goldilocks.AC.ACParams} {A : State
     exact he ▸ .refl
   · exact h
 
+/-- Restrict a global refined comparison to the reader's actual erased FG frame.
+Only the path between the two held endpoints is imported; an earlier suffix or
+an unrelated branch of the global tree need not be held. -/
+theorem extends_in_held_frame {P : Goldilocks.Params} {genesis : Header P.n}
+    {fg : Store P (Header P.n)} {U : Frame P.n} (hfg : fg.Reachable genesis)
+    (hU : Goldilocks.Coherent U.tree) (hsub : fg.tree ⊆ U.tree)
+    {x y : Node} {B C : Beacon P.n} (hB : B ∈ fg.toFrame.tree) (hC : C ∈ fg.toFrame.tree)
+    (hBx : B.root = x.root) (hCy : C.root = y.root) (h : Extends (eraseFrame U) x y) :
+    Extends (eraseFrame fg.toFrame) x y := by
+  have hB' := hsub hB.1
+  have hC' := hsub hC.1
+  apply extends_transport_between (h := h)
+  intro Z hZ s hx hz
+  obtain ⟨D, hD, rfl⟩ := hZ
+  have hBD := anc_of_erased_extends hU.1 hB' hD hBx rfl hx
+  have hDC := anc_of_erased_extends hU.1 hD hC' rfl hCy hz
+  have hDC' := ProtocolBlocks.anc_of_anc_universe hfg hU hsub hDC hC.1
+  have hDt : D ∈ fg.tree := by
+    by_cases h : D = C
+    · exact h ▸ hC.1
+    · exact (hDC'.mem h).1
+  have hBD' := ProtocolBlocks.anc_of_anc_universe hfg hU hsub hBD hDt
+  exact ⟨D, ⟨hDt, hB.2.trans hBD'⟩, rfl⟩
+
+/-- A global comparison for the actual post-unlock anchor supplies the local
+direction required by the opening walk. A raw beacon comparison would not suffice:
+it would not determine which status of an ancestor the proposal binds. -/
+theorem opening_walk_anchor_of_global_comparison {sp : Goldilocks.AC.ACParams}
+    {fg : Store sp.toParams (Header sp.n)} {A : State sp.n} {t : Time}
+    {Q : Beacon sp.n} {U : Frame sp.n} (hfg : fg.Reachable (epbsAC sp).genesisPayload)
+    (hU : Goldilocks.Coherent U.tree) (hsub : fg.tree ⊆ U.tree)
+    (hQ : Q ∈ fg.toFrame.tree) (hslots : ∀ B ∈ fg.toFrame.tree, B.slot ≤ Q.slot)
+    (hroot : Set.InjOn Goldilocks.Block.root (eraseFrame fg.toFrame).tree)
+    (hF : (eraseFrame fg.toFrame).F ∈ (eraseFrame fg.toFrame).tree)
+    (hrefined : let Φ := eraseFrame fg.toFrame
+      let a := AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t false)) Φ t
+      a.status ≠ .pending → ∃ B ∈ Φ.tree, B.root = a.root ∧ B.slot < Q.slot)
+    (hcomp : let Φ := eraseFrame fg.toFrame
+      let a := AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t false)) Φ t
+      Extends (eraseFrame U) ⟨Q.root, .pending⟩ a ∨ Extends (eraseFrame U) a ⟨Q.root, .pending⟩) :
+    ∀ a d, (AC.walk sp A (eraseFrame fg.toFrame) t false).1.tallies.head?.bind Tally.walkDomain =
+      some (a, d) → Extends (eraseFrame fg.toFrame) a ⟨Q.root, .pending⟩ := by
+  classical
+  intro a d ha
+  unfold AC.walk at ha
+  dsimp only at ha
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj ha).symm
+  obtain ⟨_, ⟨B, hB, rfl⟩, hBa⟩ := AC.anchor_root hF
+  exact opening_anchor_le_of_comparable (Q := eraseBlock Q) hroot ⟨Q, hQ, rfl⟩
+    (fun _ ⟨C, hC, h⟩ => h ▸ hslots C hC) hrefined
+    (hcomp.imp (extends_in_held_frame hfg hU hsub hQ hB rfl hBa)
+      (extends_in_held_frame hfg hU hsub hB hQ hBa rfl))
+
+/-- The emitted HEAD itself carries the tally of its actual pre-cast walk. -/
+private theorem head_tally_of_tryHead {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {em : AC.Em sp} {v : HeadVote sp.n}
+    (hem : em ∈ (AC.tryHead sp A Φ t self).2) (hv : em.msg = .head v) :
+    ∃ q, em.readPoint.tallies.head? = some q ∧ q.emittedHead = some v ∧ q.frame = Φ ∧
+      q.time = t ∧ WalkInput sp q false A := by
+  classical
+  unfold AC.tryHead at hem
+  dsimp only at hem
+  split at hem
+  · cases hem
+  generalize hw : AC.walk sp A Φ t false = w at hem
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hem
+  split at hem
+  · cases hem
+  split at hem
+  · cases hem
+  obtain rfl := List.mem_singleton.mp hem
+  cases hv
+  have hT := congrArg (fun w : State sp.n × Node × _ => w.1.tallies) hw
+  have hshape : ∃ q, U.tallies = q :: A.tallies ∧ q.frame = Φ ∧ q.time = t ∧
+      q.emittedHead = none := by
+    rw [← hT]
+    exact ⟨_, rfl, rfl, rfl, rfl⟩
+  obtain ⟨q, hU, hframe, ht, hno⟩ := hshape
+  refine ⟨{q with emittedHead := some _}, ?_, rfl, hframe, ht, ?_⟩
+  · change (U.tallies.modifyHead _).head? = _
+    rw [hU]
+    rfl
+  · have hq : {q with emittedHead := none} = q := by cases q; simp_all
+    unfold WalkInput
+    dsimp only
+    rw [hq, hframe, ht]
+    exact hT.trans hU
+
+/-- Replay a stepped AC call to locate the exact HEAD input and tally. For receipt
+and admission this includes the optimistic update before the walk. -/
+theorem head_tally_of_step {sp : Goldilocks.AC.ACParams} {pre : State sp.n}
+    {Ψ : Frame sp.n} {t : Time} {self : Fin sp.n} {c : (epbsAC sp).Call}
+    {em : AC.Em sp} {v : HeadVote sp.n}
+    (hem : em ∈ ((epbsAC sp).step self pre Ψ t c).2) (hv : em.msg = .head v) :
+    ∃ A q, em ∈ (AC.tryHead sp A (eraseFrame Ψ) t self).2 ∧
+      em.readPoint.tallies.head? = some q ∧ q.emittedHead = some v ∧ q.frame = eraseFrame Ψ ∧
+      q.time = t ∧ WalkInput sp q false A := by
+  suffices h : ∃ A, em ∈ (AC.tryHead sp A (eraseFrame Ψ) t self).2 by
+    obtain ⟨A, hA⟩ := h
+    obtain ⟨q, hq⟩ := head_tally_of_tryHead hA hv
+    exact ⟨A, q, hA, hq⟩
+  cases c with
+  | message m => exact ⟨_, hem⟩
+  | block B => exact ⟨_, hem⟩
+  | proposal | toFG | restart => cases hem
+  | tick =>
+    classical
+    change em ∈ (AC.tick sp (eraseState pre) (eraseFrame Ψ) t self).2 at hem
+    unfold AC.tick at hem
+    dsimp only at hem
+    split at hem
+    · cases hem
+    split at hem
+    · exact ⟨_, hem⟩
+    split at hem
+    · generalize (if sp.slot t = 0 then eraseState pre else
+        AC.regular sp (eraseState pre) (eraseFrame Ψ) t (sp.slot t - 1)) = U at hem
+      split at hem
+      · obtain rfl := List.mem_singleton.mp hem
+        cases hv
+      · cases hem
+    · cases hem
+
 private theorem emitted_head_of_ready_walk {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {Q : Beacon sp.n}
     (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hQ : Q ∈ Φ.tree)
@@ -147,9 +273,8 @@ theorem openingHeadUnanimous_of_ready_walk {V : Type} [Fintype V] [DecidableEq V
       v.slot = Q.slot → evtTime r k ≤ z →
       let sp := Family.params (Reads.atCut r x k)
       let Φ := eraseFrame ℓ.frame
-      let A := eraseState e.acPre
       let t := evtTime r k
-      ∃ self η, η ∈ (AC.tryHead sp A Φ t self).2 ∧ η.msg = .head v ∧
+      ∃ A self, em ∈ (AC.tryHead sp A Φ t self).2 ∧
         Set.InjOn Goldilocks.Block.root Φ.tree ∧ eraseBlock Q ∈ Φ.tree ∧ Q.slot = sp.slot t ∧
         (AC.walk sp A Φ t false).2.1 = ⟨Q.root, .pending⟩ ∧
         ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
@@ -158,10 +283,10 @@ theorem openingHeadUnanimous_of_ready_walk {V : Type} [Fintype V] [DecidableEq V
     OpeningHeadUnanimous r Q z := by
   apply (openingHeadUnanimous_iff r Q z).mpr
   intro x k e ℓ em v hx he hc hem hv hs hz
-  obtain ⟨_, _, hη, hmsg, hroot, hQ, hslot, hw, hr⟩ :=
+  obtain ⟨A, _, hcast, hroot, hQ, hslot, hw, hr⟩ :=
     castInput x k e ℓ em v hx he hc hem hv hs hz
-  exact emitted_head_of_ready_walk (A := eraseState e.acPre) (t := evtTime r k)
-    (Q := eraseBlock (n := Fintype.card V) Q) hroot hQ hslot hw hr hη hmsg
+  exact emitted_head_of_ready_walk (A := A) (t := evtTime r k)
+    (Q := eraseBlock (n := Fintype.card V) Q) hroot hQ hslot hw hr hcast hv
 
 /-- If a consumer holds a descendant of the designated carrier, the carrier and
 the protected source are in its own tree. The carrier keeps its height even if
