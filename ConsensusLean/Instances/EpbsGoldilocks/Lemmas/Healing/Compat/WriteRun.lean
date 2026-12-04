@@ -32,7 +32,8 @@ def WMoved (r : (epbsSystem ep V).Run) (P0 L : Local ep (Model.pubOf r.1)) : Pro
     ∀ l ∈ L.node.ac.locks,
       (∃ l₀ ∈ P0.node.ac.locks, l₀.fast = l.fast ∧ l₀.slot = l.slot ∧
         LocalExtends L l.target l₀.target) ∨
-      ∃ q ∈ qs, q.slot = l.slot ∧ (q.kind = .optimistic → l.fast = true) ∧ (∃ x, Confirms (params L) q x ∧ LocalExtends L l.target x) ∧
+      ∃ q ∈ qs, q.slot = l.slot ∧ (q.kind = .optimistic → l.fast = true) ∧
+        (∃ x, Confirms (params L) q x ∧ LocalExtends L l.target x) ∧
         ∀ b ∈ q.heads.held ∪ q.heads.support, b.slot = q.slot ∧ ∃ u, (b, u) ∈ L.node.ac.heads
 
 theorem wMoved_iff {r : (epbsSystem ep V).Run} {P0 L : Local ep (Model.pubOf r.1)} :
@@ -40,8 +41,8 @@ theorem wMoved_iff {r : (epbsSystem ep V).Run} {P0 L : Local ep (Model.pubOf r.1
       ∀ l ∈ L.node.ac.locks,
         (∃ l₀ ∈ P0.node.ac.locks, l₀.fast = l.fast ∧ l₀.slot = l.slot ∧
           LocalExtends L l.target l₀.target) ∨
-        ∃ q ∈ qs, q.slot = l.slot ∧ (q.kind = .optimistic → l.fast = true) ∧ (∃ x, Confirms (params L) q x ∧
-          LocalExtends L l.target x) ∧
+        ∃ q ∈ qs, q.slot = l.slot ∧ (q.kind = .optimistic → l.fast = true) ∧
+          (∃ x, Confirms (params L) q x ∧ LocalExtends L l.target x) ∧
           ∀ b ∈ q.heads.held ∪ q.heads.support, b.slot = q.slot ∧
             ∃ u, (b, u) ∈ L.node.ac.heads := Iff.rfl
 
