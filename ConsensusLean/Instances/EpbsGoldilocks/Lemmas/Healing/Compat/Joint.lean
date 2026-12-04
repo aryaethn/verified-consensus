@@ -608,8 +608,8 @@ theorem committeeHonestHalf_low (hv : (epbsSystem ep V).Valid r) [Nonempty V] {g
     {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3)) :
     CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 1) := by
-  sorry
-  /-
+  rw [committeeHonestHalf_iff] at hF ⊢
+  intro s hs hsh
   by_cases h3 : (g / (4 * r.1.ΔAC)).toNat + 3 ≤ s
   · exact hF s h3 hsh
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
@@ -628,7 +628,7 @@ theorem committeeHonestHalf_low (hv : (epbsSystem ep V).Valid r) [Nonempty V] {g
   have hM := seatHonestMajority_of_healthy hD.2.2.1 (s := s)
     (max_le (by nlinarith) (by positivity)) (by nlinarith) hne
   rw [hcard] at hM
-  exact hM -/
+  exact hM
 
 /-- **The slot floor of high sources.** The attestation is signed after the reset cut
 `ts σ`: its source lock's block is above the reset height, and the signer, honest at the reset
