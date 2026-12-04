@@ -1,5 +1,5 @@
 module
-public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.HLLog
+public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.HLFrames
 public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Drain
 
 @[expose] public section
@@ -7,91 +7,26 @@ public import ConsensusLeanWitness.EpbsGoldilocks.Healthy.Drain
 /-! # Healthy kit: the G4(b) rows on HL at B13
 
 On HL (the Healthy run to `62`) slot 13 repeats slot 1 of HK forty-eight time units later, after
-the FG reset. The drains take GST `5`, so catch-up covers the blocks accepted at times `0, …, 4`
-(slot 1's proposal is at `4`): the reset cut is `c_z = 16`, both nodes have `h_max = 3` there, and the first signature
-at height `4` is at `17` (`hlResetFacts`), so the drain `slot(17) + 2k + 5 = 13` protects slots
-`13` and `14`. `v0` proposes B13 at `52` (event `cutH 51`); both nodes vote B13 PENDING at `52`,
+the FG reset. `v0` proposes B13 at `52` (event `cutH 51`); both nodes vote B13 PENDING at `52`,
 `v1` releases its envelope at `52` (event `cutH 51 + 3`), both vote `C14` binding B13 FULL at
 `56`, and every node reads B13 PENDING at `52`, FULL at `56`, `58` and `62`.
 
 `g4b_hl_beacon` states every premise of HealthyBeacon (with `FGDrained` at `58`) and
 OptimisticBeacon (with `RecoveredDrained` at `54`), both with the proposer honest at `53`, and
 their conclusions; `g4b_hl_full` does the same for OptimisticFull (`RecoveredDrained` at slot 14
-and `58`) and RegularFull (`FGDrained` at slot 14 and `62`). HL's log and reset facts are decided
-in `HLLog.lean`. -/
+and `58`) and RegularFull (`FGDrained` at slot 14 and `62`).
+
+The beacon rows drain at GST `0`: `c_z = 12`, `h_max = 3` there, first signature at height `4`
+at `17`, drain slot `slot(17) + 2k + 5 = 13`. The FULL rows drain at GST `5`, so catch-up covers
+the blocks accepted before GST (slot 1's at `4`): `c_z = 16`, `h_max = 4` there (`hmax16`), first
+signature at height `5` at `21`, drain slot `slot(21) + 2k + 5 = 14`. At GST `5` slot 13 is not
+drained, so the beacon rows stay at GST `0`. HL's log and reset facts are decided in `HLLog1` to
+`HLLog4`. -/
 
 namespace Consensus.EpbsGoldilocks.Healthy
 
 open Goldilocks Model
 open Consensus.EpbsGoldilocks.Batch (BeaconAtSix AwakeJoined)
-
-/-- `v0`'s tick at `56`. -/
-noncomputable def W56 : Wd := (stepE (worldH 55) (.tick v0 56)).1
-
-/-- `v1`'s tick at `56`, after proposing `C14`. -/
-noncomputable def W56' : Wd := (stepE W56 (.tick v1 56)).1
-
-/-- Everything the bundles read at the proposal of `x` (B13). -/
-def B13P (x : Wire.Item N × Fin N × Nat) : Prop :=
-  x.1.slot = x.2.2 ∧ x.2.2 = 13 ∧ x.2.1.val = 0 ∧ (beaconOf x).acPayload.bid.builder.val = 1 ∧
-    (∀ v : VH, (beaconOf x, Status.pending) ∈ chainC (worldH 52 v).S) ∧
-    (∀ v : VH, (beaconOf x, Status.full) ∈ chainC (worldH 56 v).S) ∧
-    (∀ v : VH, (beaconOf x, Status.full) ∈ chainC (worldH 58 v).S) ∧
-    (∀ v : VH, (beaconOf x, Status.full) ∈ chainC (worldH 62 v).S) ∧
-    VoteOk (worldH 51) (.tick v0 52) v0 2 13 52 52
-      (fun y => decide (y = ⟨(beaconOf x).root, .pending⟩)) (fun _ => true) ∧
-    VoteOk (simW (worldH 51) ((evs 51).take 2)) (evAt 51 2) v1 1 13 52 52
-      (fun y => decide (y = ⟨(beaconOf x).root, .pending⟩)) (fun _ => true) ∧
-    VoteOk W56 (.tick v1 56) v1 2 14 56 56 (fun y => decide (Ext (W56' v1).S.c
-      ⟨(beaconOf x).root, .full⟩ y))
-      (ptB (beaconOf x).root (beaconOf x).acPayload.bid.digest) ∧
-    VoteOk (simW (worldH 55) ((evs 55).take 2)) (evAt 55 2) v0 1 14 56 56
-      (fun y => decide (Ext
-        ((stepE (simW (worldH 55) ((evs 55).take 2)) (evAt 55 2)).1 v0).S.c
-          ⟨(beaconOf x).root, .full⟩ y))
-      (ptB (beaconOf x).root (beaconOf x).acPayload.bid.digest) ∧
-    sendsB v1 52 (evAt 51 3) = true ∧
-    ∃ o ∈ (stepE (simW (worldH 51) ((evs 51).take 3)) (evAt 51 3)).2, (envOf o).any (fun P =>
-      decide (o.auth = .signed P.signer .builder ∧ P.Binds (beaconOf x) id)) = true
-
-noncomputable instance (x : Wire.Item N × Fin N × Nat) : Decidable (B13P x) := by
-  unfold B13P; infer_instance
-
-/-- The decided facts of the HL bundles. -/
-def B13Facts : Prop :=
-  3 < (evs 51).length ∧ 2 < (evs 55).length ∧
-  (∀ d ∈ [52, 53, 54, 56, 57, 58], ∀ v : VH, (worldH d v).S.ac.restartTime = ⊥) ∧
-  AlignFacts 50 ∧ AlignFacts 54 ∧ (∀ v : VH, (worldH 12 v).S.fg.hmax = 3) ∧
-  ∃ o ∈ (stepE (worldH 51) (.tick v0 52)).2, (itemData o).any (fun x => decide (B13P x)) = true
-
-noncomputable instance : Decidable B13Facts := by unfold B13Facts; infer_instance
-
--- The checks run one after another: in parallel their peaks add up.
-set_option Elab.async false
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
--- One kernel evaluation of HL up to time `62`.
-theorem b13Facts : B13Facts := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
--- `v0`'s HEAD walk tally at its receipt of `C14` has its chain frame after the event.
-theorem headFrame55 :
-    (talW (simW (worldH 55) ((evs 55).take 2)) (evAt 55 2) v0)[1]?.map (·.frame) =
-    some (chainFrame ((stepE (simW (worldH 55) ((evs 55).take 2)) (evAt 55 2)).1 v0).S.c
-      ((stepE (simW (worldH 55) ((evs 55).take 2)) (evAt 55 2)).1 v0).S.F
-      ((stepE (simW (worldH 55) ((evs 55).take 2)) (evAt 55 2)).1 v0).S.hr) := by
-  kernel_rfl
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
--- `v1`'s HEAD walk tally at its tick at `56` has its chain frame after proposing `C14`.
-theorem headFrame56' : (talW W56 (.tick v1 56) v1)[2]?.map (·.frame) =
-    some (chainFrame (W56' v1).S.c (W56' v1).S.F (W56' v1).S.hr) := by
-  kernel_rfl
-
-/-! ## From the facts -/
 
 theorem good_postL {hz : Nat} (h : HKOkOf hz) {i : Nat} {e : Ev} (hev : (esOf hz)[i]? = some e)
     {W : Wd}
@@ -195,28 +130,43 @@ theorem promptHeads14 {b : Blk}
 
 /-! ## The drain on HL -/
 
-/-- The snapshot event: the first event of time `17`. -/
-theorem snap62 {z : Time} (hz : 17 ≤ z) :
-    ∃ k < (esOf 62).length, (16 : Nat) < evtTime (RHof 62) k ∧ evtTime (RHof 62) k ≤ z := by
-  have he := esH_tick0 (hz := 62) (z := 16) (by decide)
-  have hk : cutH 16 < (esOf 62).length := (List.getElem?_eq_some_iff.1 he).1
-  have ht : evtTime (RHof 62) (cutH 16) = 17 := by
+/-- The first event of time `z + 1`, as a snapshot event after the end of `z`. -/
+theorem snapAt {c : Nat} (hc : c < 62) {z : Time} (hz : ((c + 1 : Nat) : Time) ≤ z) :
+    ∃ k < (esOf 62).length, (c : Time) < evtTime (RHof 62) k ∧ evtTime (RHof 62) k ≤ z := by
+  have he := esH_tick0 (hz := 62) (z := c) hc
+  have hk : cutH c < (esOf 62).length := (List.getElem?_eq_some_iff.1 he).1
+  have ht : evtTime (RHof 62) (cutH c) = ((c + 1 : Nat) : Time) := by
     rw [evtTime_lt hk]
     have := (List.getElem?_eq_some_iff.1 he).2
     rw [this]; rfl
-  exact ⟨cutH 16, hk, by rw [ht]; decide, by rw [ht]; exact hz⟩
+  exact ⟨cutH c, hk, by rw [ht]; push_cast; omega, by rw [ht]; exact hz⟩
 
-/-- The drain on HL at GST `5`: the reset cut is `16`, where both nodes have `h_max = 3`. -/
-theorem drained62 {u : Nat} {z : Time}
-    (hu : 13 ≤ u) (hz : 17 ≤ z) (hz62 : z ≤ 62) : DrainedAt epH (RHof 62) 5 17 u z :=
-  drainedAt_of_g hlOk hlEnd hlLogFacts (c := 16) rfl (by decide)
-    hmax16 hlResetFacts (snap62 hz) hz
-    (show (5 : Int) ≤ 4 * 1 * (u : Int) - 1 by omega)
+/-- The drain on HL at GST `0`: the reset cut is `12`, where both nodes have `h_max = 3`, and the
+first signature at height `4` is at `17`. -/
+theorem drained0 {u : Nat} {z : Time}
+    (hu : 13 ≤ u) (hz : 17 ≤ z) (hz62 : z ≤ 62) : DrainedAt epH (RHof 62) 0 17 u z :=
+  drainedAt_of hlOk hlEnd hlLogFacts (by decide) b13Facts.2.2.2.2.2.1 hlResetFacts
+    (snapAt (c := 12) (by decide) (le_trans (by decide) hz)) hz
+    (Int.sub_nonneg_of_le (show (1 : Int) ≤ 4 * 1 * (u : Int) by omega))
     (by rw [show drainTime epH (RHof 62) 17 = 13 by decide]; exact hu) hz62
 
-theorem recovered62 {u : Nat} {z : Time}
-    (hu : 13 ≤ u) (hz : 17 ≤ z) (hz62 : z ≤ 62) : RecoveredDrained epH (RHof 62) u z := by
-  refine ⟨5, 17, drained62 hu hz hz62, le_trans (le_of_eq (max_eq_left (by decide)))
+/-- The drain on HL at GST `5`, so that catch-up covers the blocks accepted at times `0, …, 4`:
+the reset cut is `16`, where both nodes have `h_max = 4`, and the first signature at height `5`
+is at `21`. -/
+theorem drained5 {u : Nat} {z : Time}
+    (hu : 14 ≤ u) (hz : 21 ≤ z) (hz62 : z ≤ 62) : DrainedAt epH (RHof 62) 5 21 u z :=
+  drainedAt_of_g hlOk hlEnd hlLogFacts (c := 16) rfl (by decide) hmax16 hlResetFacts5
+    (snapAt (c := 16) (by decide) (le_trans (by decide) hz)) hz
+    (show (5 : Int) ≤ 4 * 1 * (u : Int) - 1 by omega)
+    (by rw [show drainTime epH (RHof 62) 21 = 14 by decide]; exact hu) hz62
+
+theorem recovered0 {u : Nat} {z : Time}
+    (hu : 13 ≤ u) (hz : 17 ≤ z) (hz62 : z ≤ 62) : RecoveredDrained epH (RHof 62) u z :=
+  ⟨0, 17, drained0 hu hz hz62, by rw [max_self]; exact le_max_left _ _⟩
+
+theorem recovered5 {u : Nat} {z : Time}
+    (hu : 14 ≤ u) (hz : 21 ≤ z) (hz62 : z ≤ 62) : RecoveredDrained epH (RHof 62) u z := by
+  refine ⟨5, 21, drained5 hu hz hz62, le_trans (le_of_eq (max_eq_left (by decide)))
     (le_trans ?_ (le_max_right _ _))⟩
   change (5 : Int) ≤ 4 * 1 * (u : Int) - (19 : Nat) * 1 - 1
   omega
@@ -255,11 +205,11 @@ theorem g4b_hl_beacon :
   · rw [hsl]
     exact ⟨alignedStart_of hlOk hlEnd (s := 13) (z := 50) rfl rfl rfl (by decide) (by decide)
       (by decide) ha50, headFault_H 13 3, promptHeads13 hv0 hv1⟩
-  · rw [hslot, hsl]; exact ⟨5, 17, drained62 le_rfl (by decide) (by decide)⟩
+  · rw [hslot, hsl]; exact ⟨0, 17, drained0 le_rfl (by decide) (by decide)⟩
   · rw [hsl]
     exact ⟨alignedStart_of hlOk hlEnd (s := 13) (z := 50) rfl rfl rfl (by decide) (by decide)
       (by decide) ha50, headFault_H 13 4, promptHeads13 hv0 hv1⟩
-  · rw [hslot, hsl]; exact recovered62 le_rfl (by decide) (by decide)
+  · rw [hslot, hsl]; exact recovered0 le_rfl (by decide) (by decide)
   · intro v _
     rw [hslot]
     exact ⟨.full, onChain_H hlOk hlEnd (z := 58) (by decide) (h58 v)⟩
@@ -323,9 +273,9 @@ theorem g4b_hl_full :
         by rw [releasesAt_at hlOk (by decide) hk3]; exact hoe⟩
     · change oe.auth = _; rw [hPb.1]; rfl
   · rw [hsl]; exact hb14.1
-  · rw [hslot, hsl]; exact recovered62 (by decide) (by decide) (by decide)
+  · rw [hslot, hsl]; exact recovered5 (by decide) (by decide) (by decide)
   · rw [hsl]; exact hb14.2
-  · rw [hslot, hsl]; exact ⟨5, 17, drained62 (by decide) (by decide) (by decide)⟩
+  · rw [hslot, hsl]; exact ⟨5, 21, drained5 (by decide) (by decide) (by decide)⟩
   · rw [hslot]; exact readyRead_H (by decide) (by decide)
   · rw [hslot]; exact readyRead_H (by decide) (by decide)
   · rw [hslot]
