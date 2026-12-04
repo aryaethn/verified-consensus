@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
+import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Assembling the post-reset proposal line
@@ -94,6 +96,67 @@ theorem confirmed_read_source_at_cut (y : V) (k : Nat) :
     apply (hn ?_).elim
     simp only [tip, confirmedReadAtCut, AC.refinedTip, Confirmation.deepest, dite_eq_right h]
     rfl
+
+/-- Between two engine cuts the record either survives intact or comes from an
+effective write in the half-open event interval. Equal times do not erase order. -/
+theorem confirmed_record_interval (hv : (epbsSystem ep V).Valid r) (y : V) {j k : Nat}
+    (hjk : j ≤ k) :
+    let record := (Reads.atCut r y k).node.ac.latestConfirmed
+    record = (Reads.atCut r y j).node.ac.latestConfirmed ∨
+      ∃ i, j ≤ i ∧ i < k ∧ ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y i))),
+        (eventLog r y i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
+          Compat.RecordWrite e ℓ (evtTime r i) record := by
+  dsimp only
+  induction hjk with
+  | refl => exact Or.inl rfl
+  | @step k hjk ih =>
+    rcases Compat.lastWrite_atCut r hv y k with h | ⟨p, e, he, ℓ, hcut, hw⟩
+    · rw [h]
+      rcases ih with h | ⟨i, hji, hik, p, e, he, ℓ, hcut, hw⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨i, hji, Nat.lt_succ_of_lt hik, p, e, he, ℓ, hcut, hw⟩
+    · exact Or.inr ⟨k, hjk, Nat.lt_succ_self k, p, e, he, ℓ, hcut, hw⟩
+
+/-- Classify a confirmed read relative to the repaired cut. The non-floor tip
+is below either the carried repair record or the exact effective writer since it. -/
+theorem confirmed_read_source_since (hv : (epbsSystem ep V).Valid r) (y : V) {j k : Nat}
+    (hjk : j ≤ k) :
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    let floor : Node := ⟨Φ.F.root, .pending⟩
+    let tip := confirmedReadAtCut r y k
+    tip = floor ∨ tip ≠ floor ∧ Extends Φ floor tip ∧ Extends Φ tip (headReadAtCut r y k) ∧
+      (Extends Φ tip (Reads.atCut r y j).node.ac.latestConfirmed ∨
+        ∃ i, j ≤ i ∧ i < k ∧ ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y i))),
+          (eventLog r y i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
+            Compat.RecordWrite e ℓ (evtTime r i) e.acPost.latestConfirmed ∧
+            Extends Φ tip e.acPost.latestConfirmed) := by
+  intro L Φ floor tip
+  rcases confirmed_read_source_at_cut (r := r) y k with h | ⟨hne, hfloor, hrec, hhead⟩
+  · exact Or.inl h
+  refine Or.inr ⟨hne, hfloor, hhead, ?_⟩
+  rcases confirmed_record_interval hv y hjk with h | ⟨i, hji, hik, p, e, he, ℓ, hcut, hw⟩
+  · exact Or.inl (h ▸ hrec)
+  · have hpost := (Compat.recordWrite_iff.mp hw).1
+    exact Or.inr ⟨i, hji, hik, p, e, he, ℓ, hcut, hpost.symm ▸ hw, hpost.symm ▸ hrec⟩
+
+/-- A carried record's earlier writer is still an actual honest confirmation for a reader
+honest at the later cut. Provenance alone does not bound its label from below. -/
+theorem confirmed_record_eventWithin (hv : (epbsSystem ep V).Valid r) {y : V} {j k : Nat}
+    (hjk : j ≤ k) (hk : HonestCut r y k) :
+    let record := (Reads.atCut r y j).node.ac.latestConfirmed
+    record = ⟨ep.genesisRoot, .pending⟩ ∨ EventWithin r j record := by
+  intro record
+  rcases Compat.latestConfirmed_writer r hv y j with h | ⟨i, hi, p, e, he, ℓ, hcut, hw⟩
+  · exact Or.inl h
+  right
+  have hit : evtTime r i ≤ r.2.cutTime k :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+      (i + 1) k (by omega) hk.1
+  refine ⟨y, i, p, hi, fun hf => hk.2 (r.2.faultyAt_mono hit hf), e, he, ℓ, hcut, ?_⟩
+  rcases (Compat.recordWrite_iff.mp hw).2 with ⟨U, hU, hsel, -⟩ | ⟨q, hq, hkind, -, hsel, -⟩
+  · exact Or.inr ⟨U, hU, hsel⟩
+  · exact Or.inl ⟨q, hq, hkind, hsel⟩
 
 /-- A source below the floor can survive pruning. Otherwise the source must
 reach both the recorded confirmation and the walk anchor in the actual frame. -/
