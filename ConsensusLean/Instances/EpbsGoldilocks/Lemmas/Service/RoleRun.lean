@@ -85,11 +85,12 @@ theorem ingest_roles (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × N
   · rfl
   · split
     · split
-      · have hite : ∀ {c : Prop} [Decidable c] (x : List (Nat × PaymentEvidence p.n))
-            (y : List (Bid p.n × Nat)) (W : Local ep p),
-            roles (if c then {W with certificates := x, reservations := y} else W) = roles W := by
-          intro c _ x y W; split <;> rfl
-        refine (hite _ _ _).trans ?_
+      · have hite : ∀ {c : Prop} [Decidable c] (z : List (Object p.n))
+            (x : List (Nat × PaymentEvidence p.n)) (y : List (Bid p.n × Nat)) (W : Local ep p),
+            roles (if c then {W with relay := z, certificates := x, reservations := y} else W) =
+              roles W := by
+          intro c _ z x y W; split <;> rfl
+        refine (hite _ _ _ _).trans ?_
         exact (roles_publish _ (some o) _).trans (transition_onBlock_roles _ _)
       · rfl
     · rfl

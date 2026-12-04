@@ -168,30 +168,30 @@ theorem carriedSeen_ite {c : Prop} [Decidable c] {X Y : Local ep p} (hX : Carrie
     (hY : CarriedSeen Y) : CarriedSeen (if c then X else Y) := by
   split <;> assumption
 
+/-- Adding an object of `seen` to the relay list keeps `CarriedSeen`. -/
+theorem CarriedSeen.relay_cons {L : Local ep p} (h : CarriedSeen L) {o : Object p.n}
+    (ho : o ∈ L.seen) : CarriedSeen {L with relay := o :: L.relay} := by
+  refine ⟨fun z hz => ?_, h.2.1, h.2.2.1, h.2.2.2⟩
+  rcases List.mem_cons.mp hz with rfl | hz
+  · exact ho
+  · exact h.1 hz
+
 theorem carriedSeen_ingest {L : Local ep p} (h : CarriedSeen L) (o : Object p.n)
     (ds : List (Item p.n × Nat)) : CarriedSeen (ingest L o ds) := by
   classical
-  let U : Local ep p := {L with
-    seen := o :: L.seen
-    relay := if o.auth = .none then L.relay else o :: L.relay}
-  have hU : CarriedSeen U := by
-    refine ⟨fun z hz => ?_, fun c hc z hz => List.mem_cons_of_mem _ (h.2.1 c hc hz),
-      fun f hf x hx => (h.2.2.1 f hf x hx).mono (fun _ h => List.mem_cons_of_mem _ h) rfl,
-      h.2.2.2⟩
-    change z ∈ (if o.auth = Model.Auth.none then L.relay else o :: L.relay) at hz
-    change z ∈ o :: L.seen
-    split at hz
-    · exact List.mem_cons_of_mem _ (h.1 hz)
-    · rcases List.mem_cons.mp hz with rfl | hz
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (h.1 hz)
-  have hoU : ∀ x ∈ some o, x ∈ U.seen := fun x hx => by
-    obtain rfl := Option.mem_some_iff.mp hx
-    exact List.mem_cons_self
-  have hite : ∀ {c : Prop} [Decidable c] (x : List (Nat × PaymentEvidence p.n))
-      (y : List (Bid p.n × Nat)) {W : Local ep p}, CarriedSeen W →
-      CarriedSeen (if c then {W with certificates := x, reservations := y} else W) := by
-    intro c _ x y W hW; split; exacts [hW, hW]
+  let U : Local ep p := {L with seen := o :: L.seen}
+  have hU : CarriedSeen U :=
+    h.mono (fun _ h => List.mem_cons_of_mem _ h) rfl rfl rfl rfl rfl
+  have hoU : o ∈ U.seen := List.mem_cons_self
+  have hite : ∀ {c : Prop} [Decidable c] (z : List (Object p.n))
+      (x : List (Nat × PaymentEvidence p.n)) (y : List (Bid p.n × Nat)) {W : Local ep p},
+      CarriedSeen W → (z = o :: W.relay ∧ o ∈ W.seen) →
+      CarriedSeen (if c then {W with relay := z, certificates := x, reservations := y} else W) := by
+    intro c _ z x y W hW ⟨hz, ho⟩
+    split
+    · subst hz
+      exact (hW.relay_cons ho).of_eq rfl rfl rfl rfl rfl rfl
+    · exact hW
   unfold Family.ingest
   split
   · exact h
@@ -204,17 +204,25 @@ theorem carriedSeen_ingest {L : Local ep p} (h : CarriedSeen L) (o : Object p.n)
   dsimp only
   split
   · split
-    · exact carriedSeen_publish hU _ hoU _
+    · refine carriedSeen_publish ?_ (some o) ?_ _
+      · split
+        · exact hU.relay_cons hoU
+        · exact hU.of_eq rfl rfl rfl rfl rfl rfl
+      · intro x hx
+        obtain rfl := Option.mem_some_iff.mp hx
+        exact hoU
     · exact hU
   · split
-    · exact carriedSeen_transition hU _
+    · exact carriedSeen_transition (hU.relay_cons hoU) _
     · exact hU
   · exact hU
   · split
     · split
-      · refine hite _ _ (carriedSeen_publish ?_ (some o) ?_ _)
+      · refine hite _ _ _ (carriedSeen_publish ?_ (some o) ?_ _) ⟨rfl, hoU⟩
         · exact hU.of_eq rfl rfl rfl rfl rfl rfl
-        · exact hoU
+        · intro x hx
+          obtain rfl := Option.mem_some_iff.mp hx
+          exact hoU
       · exact hU
     · exact hU
 
