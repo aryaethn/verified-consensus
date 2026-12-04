@@ -43,6 +43,7 @@ theorem restart_le_of_healthy {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V
   rw [hprev] at this
   cases this
 
+
 end Consensus.EpbsGoldilocks
 
 end
