@@ -70,9 +70,10 @@ any pair as YES, including two non-YES ballots. A sole non-YES counts as NO only
 strictly before the freeze. Otherwise (including an EMPTY binding or proposer equivocation),
 any non-YES or pair counts as NO, and a sole exact YES counts as YES only if received strictly
 before the freeze. All remaining seats abstain. A seat is never counted on both sides.
-Signed originals are relayed before the local pool cap and are still carried among an honest
-proposal's seen signed parts. As in Goldilocks, a fresh pool admission or a block acceptance makes
-the node queue a wrapper signed by itself, stamped with the admission or acceptance time and
+The unsigned relay carries newly accepted blocks, correctly signed well-formed FG attestations,
+and authentic network AC originals (HEAD, PTC, bids and envelopes). AC originals are relayed before
+any local pool cap and remain among an honest proposal's seen signed parts. As in Goldilocks, a
+fresh pool admission or a block acceptance makes the node queue a wrapper signed by itself, stamped with the admission or acceptance time and
 carrying the exact object (for a block, after its own wrapper of a non-genesis parent), which the
 next draining output submits for guarded release; no signed wrapper is minted for a refused or
 duplicate admission, or for a HEAD ballot, PTC ballot or block dropped by the future-slot check;
@@ -201,7 +202,8 @@ Ingress does not mark a future-slot HEAD ballot, PTC ballot or block seen, relay
 queue it; a later in-window copy is processed normally. Receipt of an authenticated
 future-slot proposal still records its signed content root for equivocation detection.
 Lean clocks are exact, so the clock-disparity window is zero; no next-slot HEAD is admitted early.
-For a received object, process carried dependencies before the enclosing item.
+Unlike Goldilocks, carried objects are processed before the enclosing item and independently of
+its acceptance.
 A block deferred for a missing dependency is retried alone; its carried objects were processed
 once, on delivery.
 A node records an object it releases itself alone: its carried parts authenticate

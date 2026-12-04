@@ -301,7 +301,6 @@ private theorem ptc_ingest (L : Local ep p) (o : Wire.Object p.n)
           ⟨held, i.header.heads.support ∩ held⟩
         let U : Local ep p := {L with
           seen := o :: L.seen
-          relay := if o.auth = .none then L.relay else o :: L.relay,
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         let W := Family.publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)
         have hw : LocalAppend L W L.time := ptc_onBlock U B
