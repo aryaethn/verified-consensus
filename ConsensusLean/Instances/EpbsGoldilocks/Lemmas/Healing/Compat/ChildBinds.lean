@@ -114,8 +114,8 @@ private theorem Bound.ingest {L : Local ep p} (h : Bound L) (o : Object p.n)
           relay := if o.auth = .none then L.relay else o :: L.relay
           node := {L.node with ac := {L.node.ac with declarations := decl}}}
         have hw : Bound (publish U (some o) (Goldilocks.Node.onBlock U.key U.node U.time B)) := by
-          refine Bound.keep (L := {U with node := (Goldilocks.Node.onBlock U.key U.node U.time B).1})
-            ?_ rfl
+          refine Bound.keep
+            (L := {U with node := (Goldilocks.Node.onBlock U.key U.node U.time B).1}) ?_ rfl
           refine Bound.onBlock (L := U) (h.keep rfl) B ?_
           intro pr hpr
           obtain ⟨P, hP, hb⟩ := hc.2.2.2.1
