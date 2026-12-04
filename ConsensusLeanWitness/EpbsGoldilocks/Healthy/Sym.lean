@@ -38,6 +38,10 @@ structure Sym where
   /-- The position of the finalized tip in `cc`. -/
   fi : Nat
   atTick : Bool := false
+  /-- Own signed block wrappers by node root. -/
+  wrappers : List (Nat × Obj) := []
+  /-- Queued signed forwarding wrappers. -/
+  forwards : List (Family.Forward N) := []
 
 /-- The node state, with release-check log `rc`. -/
 noncomputable def Sym.loc (S : Sym) (rc : List (Family.ReleaseCheck N)) : Loc where
@@ -52,6 +56,8 @@ noncomputable def Sym.loc (S : Sym) (rc : List (Family.ReleaseCheck N)) : Loc wh
   relay := S.relay
   certificates := S.certificates
   atTick := S.atTick
+  wrappers := S.wrappers
+  forwards := S.forwards
 
 /-- Proposal roots are recorded even when the proposing item is not admitted. -/
 def noteProposalsS (S : Sym) (os : List Obj) : Sym :=
@@ -194,6 +200,19 @@ structure FrameOk (st : StoreH) (c : List Blk) (F : Blk) (hr : List Nat) (cc : L
 def Sym.Ok (S : Sym) : Prop := FrameOk S.fg S.c S.F S.hr S.cc S.fi
 
 theorem Sym.Ok.frameOk {S : Sym} (h : S.Ok) : FrameOk S.fg S.c S.F S.hr S.cc S.fi := h
+
+deriving instance DecidableEq for Message
+
+/-- Whether a message is a signed forwarding wrapper body, computably. -/
+def fwdB {I : Type} : Model.Msg I (Wire.Body N) → Bool
+  | .data (.forward _) => true
+  | .data (.messageForward _ _) => true
+  | _ => false
+
+theorem forwarding_iff (o : Obj) : Wire.Forwarding o ↔ fwdB o.msg = true := by
+  obtain ⟨a, m, cs⟩ := o
+  change (∃ t, m = _ ∨ ∃ x, m = _) ↔ fwdB m = true
+  rcases m with i | (_ | _ | _ | t | ⟨t, x⟩) <;> simp [fwdB]
 
 /-- The signed objects of a list, computably. -/
 def signedOf (l : List Obj) : List Obj := l.filter fun o => o.auth != .none

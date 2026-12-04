@@ -131,6 +131,86 @@ theorem release_eq {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) :
 def emitC (seen : List Obj) (es : List (AC.Em spH)) : List (Family.Candidate N) :=
   es.map fun e => (.data (.ac e.msg), signedOf seen)
 
+/-! ## Signed forwarding -/
+
+/-- `holdsMsg` of the ePBS AC, computably. -/
+def holdsB (A : State N) : Message N → Bool
+  | .head v => A.heads.any fun e => e.1 == v
+  | .ptc v => A.ptc.any fun e => e.1 == v
+  | .envelope p => A.envelopes.any fun e => e.1 == p
+  | .observation p => A.observations.any fun e => e.1 == p
+  | .bid b => A.offers.contains b
+
+theorem holdsB_iff (L : Loc) (A : State N) (m : Message N) :
+    holdsB A m = true ↔ (epbsAC (Family.params L)).holdsMsg A m := by
+  cases m <;> simp only [holdsB, epbsAC, State.holds, List.any_eq_true, beq_iff_eq,
+    Prod.exists, List.contains_iff_mem]
+  all_goals first
+    | exact Iff.rfl
+    | exact ⟨fun ⟨a, b, h, e⟩ => e ▸ ⟨b, h⟩, fun ⟨b, h⟩ => ⟨_, b, h, rfl⟩⟩
+
+/-- Whether a message is a sample observation. -/
+def isObs : Message N → Bool
+  | .observation _ => true
+  | _ => false
+
+/-- The messages a handler call presents: the message of a message call. -/
+def callMsgs (c : acH.Call) : List (Message N) := match c with
+  | .message m => [m]
+  | _ => []
+
+/-- The wrappers `Family.publish` queues for fresh pool insertions, computably: own emissions
+carry their own signed object, received messages the object they arrived in. -/
+def fwdC (seen : List Obj) (key : Fin N) (t : Time) (A A' : State N)
+    (call own : List (Message N)) (origin : Option Obj) : List (Family.Forward N) :=
+  ((call ++ own).dedup.filter fun m => !isObs m && !holdsB A m && holdsB A' m).filterMap fun m =>
+    (if own.contains m then some (.mk (.signed key (Wire.msgRole m)) (.data (.ac m))
+      (signedOf seen)) else origin).map fun x => (t, some m, [x])
+
+theorem publish_eq (L : Loc) (origin : Option Obj)
+    (r : NodeState acH × List (Cut acH)) :
+    Family.publish L origin r = {Family.transition L r with
+      wrappers := (Family.publish L origin r).wrappers,
+      forwards := (Family.publish L origin r).forwards} := rfl
+
+theorem publish_ac_forwards (L : Loc) (origin : Option Obj) (n : NodeState acH)
+    (l : ACLabel acH) :
+    (Family.publish L origin (n, [.ac l])).forwards = L.forwards ++ fwdC L.seen L.key L.time
+      L.node.ac n.ac (callMsgs l.call) (l.emits.map (·.msg)) origin := by
+  unfold Family.publish
+  dsimp only
+  congr 1
+  · cases origin <;> rfl
+  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
+  unfold fwdC callMsgs
+  rw [filter_signed]
+  congr 1
+  · funext m
+    by_cases h : m ∈ l.emits.map (·.msg)
+    · rw [ite_eq_left h, ite_eq_left (List.contains_iff_mem.mpr h)]
+    · rw [ite_eq_right h, ite_eq_right (mt List.contains_iff_mem.mp h)]
+  · congr 1
+    · funext m
+      have h1 := holdsB_iff L L.node.ac m
+      have h2 := holdsB_iff L n.ac m
+      cases hA : holdsB L.node.ac m <;> cases hB : holdsB n.ac m <;> rw [hA] at h1 <;>
+        rw [hB] at h2 <;> cases m <;> simp_all [isObs] <;>
+        first | (intro x hx; cases hx) | exact ⟨_, rfl⟩
+    · congr 1
+      · exact Subsingleton.elim _ _
+      · rcases l with ⟨c, Φ, es⟩
+        cases c <;> rfl
+
+theorem publish_ac (L : Loc) (origin : Option Obj) (n : NodeState acH) (l : ACLabel acH) :
+    Family.publish L origin (n, [.ac l]) = {Family.transition L (n, [.ac l]) with
+      forwards := L.forwards ++ fwdC L.seen L.key L.time L.node.ac n.ac (callMsgs l.call)
+        (l.emits.map (·.msg)) origin} := by
+  rw [publish_eq, publish_ac_forwards]
+  have hw : (Family.publish L origin (n, [.ac l])).wrappers = L.wrappers := by
+    cases origin <;> rfl
+  rw [hw]
+  rfl
+
 /-- Record a new object in `seen` and, when signed, in `relay`. -/
 def seeS (S : Sym) (o : Obj) : Sym :=
   {S with seen := o :: S.seen, relay := if o.auth = .none then S.relay else o :: S.relay}
@@ -141,7 +221,10 @@ noncomputable def acMsgS (S : Sym) (o : Obj) (m : Message N) : Sym :=
   let r := tryHeadC spH
     (optimisticC spH (receiveC spH (eraseState S.ac) S.time m) S.c S.F S.hr S.time)
     S.c S.F S.hr S.time S.key
-  {S with ac := r.1, outbox := S.outbox ++ emitC S.seen r.2}
+  { S with
+    ac := r.1
+    outbox := S.outbox ++ emitC S.seen r.2
+    forwards := S.forwards ++ fwdC S.seen S.key S.time S.ac r.1 [m] (r.2.map (·.msg)) (some o) }
 
 theorem Sym.Ok.see {S : Sym} (h : S.Ok) (o : Obj) : (seeS S o).Ok := h
 
@@ -202,7 +285,8 @@ theorem ingest_ac {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {o :
   unfold Family.ingest
   have hmd : ¬ Family.missingDependency (S.loc rc) o := by
     rintro ⟨i, hi, -⟩; rw [hm] at hi; cases hi
-  rw [ite_eq_right (show o ∉ (S.loc rc).seen from hn), ite_eq_right hf', ite_eq_right hmd]
+  rw [ite_eq_right (mt (forwarding_iff o).1 (by rw [hm]; exact Bool.false_ne_true)),
+    ite_eq_right (show o ∉ (S.loc rc).seen from hn), ite_eq_right hf', ite_eq_right hmd]
   dsimp only
   split
   · rename_i m' hm'
@@ -212,28 +296,46 @@ theorem ingest_ac {S : Sym} (hS : S.Ok) (rc : List (Family.ReleaseCheck N)) {o :
     unfold Goldilocks.Node.onMessage Goldilocks.Node.acCall
     dsimp only
     erw [step_message (S.loc rc) hS.rooted (hS.eloc rc)]
-    exact transition_ac (seeS S o) rc _ _ _ _
+    erw [publish_ac, transition_ac (seeS S o) rc _ _ _ _]
+    rfl
   all_goals first
-    | (rename_i a ha'; rw [hm] at ha'; cases ha')
-    | (rename_i ha'; rw [hm] at ha'; cases ha')
+    | (rename_i a ha'; rw [hm] at ha'; cases ha'; done)
+    | (rename_i ha'; rw [hm] at ha'; cases ha'
+       first | done | (exfalso; rename_i h1 h2; first | exact h1 _ rfl | exact h2 _ rfl))
 
 theorem ingest_seen (S : Sym) (rc : List (Family.ReleaseCheck N)) {o : Obj} (h : o ∈ S.seen)
     (ds : List (Wire.Item N × Nat)) : Family.ingest (S.loc rc) o ds = S.loc rc := by
   unfold Family.ingest
+  by_cases hw : Wire.Forwarding o
+  · exact ite_eq_left hw
+  rw [ite_eq_right hw]
   exact ite_eq_left (show o ∈ (S.loc rc).seen from h)
 
-theorem ingest_fwd (S : Sym) (rc : List (Family.ReleaseCheck N)) {o : Obj} (hn : o ∉ S.seen)
-    (hm : o.msg = .data .forwarded) (ds : List (Wire.Item N × Nat)) :
+theorem ingest_fwd (S : Sym) (rc : List (Family.ReleaseCheck N)) {o : Obj}
+    (hw : Wire.Forwarding o) (ds : List (Wire.Item N × Nat)) :
+    Family.ingest (S.loc rc) o ds = S.loc rc := by
+  unfold Family.ingest
+  exact ite_eq_left hw
+
+theorem ingest_relay (S : Sym) (rc : List (Family.ReleaseCheck N)) {o : Obj}
+    (hw : fwdB o.msg = false) (hn : o ∉ S.seen) {b : Wire.Body N} (hm : o.msg = .data b)
+    (hac : ∀ m, b ≠ .ac m) (hfg : ∀ a, b ≠ .fg a) (ds : List (Wire.Item N × Nat)) :
     Family.ingest (S.loc rc) o ds = (seeS S o).loc rc := by
   have hf' : ¬ Family.futureSlot (S.loc rc) o := not_future_of
-    (fun v h => by rw [hm] at h; cases h) (fun v h => by rw [hm] at h; cases h)
+    (fun v h => by rw [hm] at h; cases h; exact hac _ rfl)
+    (fun v h => by rw [hm] at h; cases h; exact hac _ rfl)
     (fun i h => by rw [hm] at h; cases h)
   unfold Family.ingest
   have hmd : ¬ Family.missingDependency (S.loc rc) o := by
     rintro ⟨i, hi, -⟩; rw [hm] at hi; cases hi
-  rw [ite_eq_right (show o ∉ (S.loc rc).seen from hn), ite_eq_right hf', ite_eq_right hmd]
+  rw [ite_eq_right (mt (forwarding_iff o).1 (by rw [hw]; exact Bool.false_ne_true)),
+    ite_eq_right (show o ∉ (S.loc rc).seen from hn), ite_eq_right hf', ite_eq_right hmd]
   dsimp only
-  split <;> rename_i ha' <;> first | rfl | (rw [hm] at ha'; cases ha')
+  split
+  · rename_i m' hm'; rw [hm] at hm'; cases hm'; exact absurd rfl (hac m')
+  · rename_i a hm'; rw [hm] at hm'; cases hm'; exact absurd rfl (hfg a)
+  · rfl
+  · rename_i i hm'; rw [hm] at hm'; cases hm'
 
 /-- The store after an attestation has the same frame. -/
 theorem toFrame_onAttestation (st : StoreH) (a : FG.Att N) :
@@ -262,7 +364,8 @@ theorem ingest_fg (S : Sym) (rc : List (Family.ReleaseCheck N)) {o : Obj} {a : F
   unfold Family.ingest
   have hmd : ¬ Family.missingDependency (S.loc rc) o := by
     rintro ⟨i, hi, -⟩; rw [hm] at hi; cases hi
-  rw [ite_eq_right (show o ∉ (S.loc rc).seen from hn), ite_eq_right hf', ite_eq_right hmd]
+  rw [ite_eq_right (mt (forwarding_iff o).1 (by rw [hm]; exact Bool.false_ne_true)),
+    ite_eq_right (show o ∉ (S.loc rc).seen from hn), ite_eq_right hf', ite_eq_right hmd]
   dsimp only
   split
   all_goals first
@@ -271,8 +374,9 @@ theorem ingest_fg (S : Sym) (rc : List (Family.ReleaseCheck N)) {o : Obj} {a : F
        unfold Family.transition Goldilocks.Node.onAttestation
        simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
        rfl)
-    | (rename_i a' ha'; rw [hm] at ha'; cases ha')
-    | (rename_i ha'; rw [hm] at ha'; cases ha')
+    | (rename_i a' ha'; rw [hm] at ha'; cases ha'; done)
+    | (rename_i ha'; rw [hm] at ha'; cases ha'
+       first | done | (exfalso; rename_i h1 h2; first | exact h1 _ rfl | exact h2 _ rfl))
 
 /-! ## Retry and process -/
 

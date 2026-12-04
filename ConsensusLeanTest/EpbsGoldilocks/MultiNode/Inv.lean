@@ -38,7 +38,7 @@ def MsgGood (ph : Bool) : Model.Msg (Wire.Item pub2.n) (Wire.Body pub2.n) → Pr
       (ph = false → ∀ v, m = .head v → v.slot = 0) ∧ (∀ x, m = .bid x → x = b) ∧
       ∀ p, m = .observation p → ph = true ∧ p = payloadId (blk it)
   | .data (.fg _) => ph = true
-  | .data .forwarded => True
+  | .data .forwarded | .data (.forward _) | .data (.messageForward _ _) => True
   | .item i => ph = true ∧ i = it
 
 /-- A part: a good message, and an item only as signed by `k0` for slot `1`. -/
@@ -116,6 +116,8 @@ structure Inv (k : Fin pub2.n) (ph : Bool) (T : Time) (R : Req) (L : Loc) : Prop
   syncS : ∀ o ∈ L.seen, o ∈ R.objs
   syncR : ∀ o ∈ L.relay, o ∈ R.objs
   syncO : ∀ c ∈ L.outbox, ∀ o ∈ c.2, o ∈ R.objs
+  wrappers : ∀ w ∈ L.wrappers, ObjGood b it ph w.2
+  forwards : ∀ f ∈ L.forwards, ∀ x ∈ f.2.2, ObjGood b it ph x
 
 end Inv
 

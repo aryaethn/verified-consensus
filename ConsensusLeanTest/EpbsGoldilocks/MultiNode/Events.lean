@@ -60,6 +60,8 @@ theorem inv_init (b : Bid pub2.n) (it : Wire.Item pub2.n) (v : V2) :
   syncS _ he := absurd he List.not_mem_nil
   syncR _ he := absurd he List.not_mem_nil
   syncO _ he := absurd he List.not_mem_nil
+  wrappers := fun _ h => absurd h List.not_mem_nil
+  forwards := fun _ h => absurd h List.not_mem_nil
 
 /-! ## Duties -/
 
