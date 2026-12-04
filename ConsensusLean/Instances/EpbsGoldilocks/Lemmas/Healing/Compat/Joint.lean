@@ -134,14 +134,6 @@ def HeadRelay (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
   ∀ a j, EmittedAt r a j → 1 ≤ a.slot → g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) →
     r.2.cutTime (j + 1) ≤ z → RelayedHeads r (a.slot - 1) (r.2.key a.signer) j
 
-/-- **Head relay holds in a drained run** (`heads_relayed_at_cast`, from `NetService`). -/
-theorem headRelay_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time} {u : Nat}
-    {z : Time} (hD : DrainedAt ep r g aR u z) : HeadRelay r g z := by
-  intro a j ha h1 hg hz c jc hc hcs
-  obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
-  obtain ⟨qc, hqc, hqcc, hqch⟩ := emittedAt_iff.mp hc
-  exact heads_relayed_at_cast hv hD.2.2.2.1.1 hq hqa hqh h1 hg hz _ c jc qc hqc hqcc hqch hcs
-
 /-- **Named input: the AC carry step** (stock `first_transfer_stored` and `next_transfer_from`,
 Goldilocks/Lemmas/Growing/Healing/Clean/FastVotes.lean:96,121). A ballot emitted at event `j`, of
 a later slot than a fast lock of `Q`, descends from the lock's beacon `P`, given:
@@ -763,6 +755,14 @@ theorem honestTargetsOnLineBefore_of_lines (hcoh : Goldilocks.Coherent (HeldBloc
     h | h
   · exact Or.inl (store_anc_of_held_anc hcoh h hY)
   · exact Or.inr (store_anc_of_held_anc hcoh h hX)
+
+/-- **Head relay holds in a drained run** (`heads_relayed_at_cast`, from `NetService`). -/
+theorem headRelay_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time} {u : Nat}
+    {z : Time} (hD : DrainedAt ep r g aR u z) : HeadRelay r g z := by
+  intro a j ha h1 hg hz c jc hc hcs
+  obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
+  obtain ⟨qc, hqc, hqcc, hqch⟩ := emittedAt_iff.mp hc
+  exact heads_relayed_at_cast hv hD.2.2.2.1.1 hq hqa hqh h1 hg hz _ c jc qc hqc hqcc hqch hcs
 
 /-! ### The joint induction -/
 
