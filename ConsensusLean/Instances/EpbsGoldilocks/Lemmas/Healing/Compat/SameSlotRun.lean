@@ -317,23 +317,26 @@ theorem optimistic_optimistic_comparable (hv : (epbsSystem ep V).Valid r)
 
 /-! ### The relay of regular reads, from the network service -/
 
-/-- **`RegularRelayed` holds under the network service** (F2's `regular_supporters_relayed`,
+/-- **`RegularRelayed` holds under the network service** (F2's `regular_supporters_relayed'`,
 from `head_held_before_freeze`). -/
 theorem regularRelayed_of_netService (hv : (epbsSystem ep V).Valid r) {g z : Time}
     (hnet : NetService r g z) : RegularRelayed r g z := by
   rw [regularRelayed_iff]
   intro v₁ i₁ q₁ v₂ i₂ q₂ s x₁ x₂ h₁ h₂ hg hsz
-  -- F2's `regular_supporters_relayed'` (deadline premise `hsz` in place of the read's cut by `z`)
-  sorry
+  obtain ⟨-, hh₁, hq₁, hk₁, hs₁, -⟩ := regularRead_iff.mp h₁
+  obtain ⟨-, hh₂, hq₂, hk₂, hs₂, -⟩ := regularRead_iff.mp h₂
+  exact fun a ha => holdsOrEquivocates_iff.mpr
+    (regular_supporters_relayed' hv hnet hq₁ hk₁ hs₁ hh₁ hq₂ hk₂ hs₂ hh₂ hg hsz a ha)
 
 /-- **`OptimisticRelayed` holds under the network service** (F2's
-`optimistic_supporters_relayed`). -/
+`optimistic_supporters_relayed'`). -/
 theorem optimisticRelayed_of_netService (hv : (epbsSystem ep V).Valid r) {g z : Time}
     (hnet : NetService r g z) : OptimisticRelayed r g z := by
   rw [optimisticRelayed_iff]
   intro v₁ i₁ q₁ v₂ i₂ q₂ s x₂ hl₁ hh₁ hq₁ hk₁ hs₁ h₂ hg hsz
-  -- F2's `optimistic_supporters_relayed'` (deadline premise `hsz`)
-  sorry
+  obtain ⟨-, hh₂, hq₂, hk₂, hs₂, -⟩ := regularRead_iff.mp h₂
+  exact fun a ha => holdsOrEquivocates_iff.mpr
+    (optimistic_supporters_relayed' hv hnet hl₁ hh₁ hq₁ hk₁ hs₁ hq₂ hk₂ hs₂ hh₂ hg hsz a ha)
 
 /-! ### Same-slot comparability of the joint locks -/
 
