@@ -161,7 +161,7 @@ def LineSampled (r : (epbsSystem ep V).Run) (P : Beacon (Fintype.card V)) (s : N
       e.Binds C id ∧ ∃ u', u' < 4 * r.1.ΔAC * s + r.1.ΔAC ∧
         (⟨e.slot, e.root, e.payload⟩, u') ∈ (Reads.atCut r y k).node.ac.observations
 
-/-- **Named input: line sampling** (the sample half of the relay timing, from `ServiceR`). For a
+/-- **Line sampling** (the sample half of the relay timing; `lockLineSampled_of_drained`). For a
 fast lock of `Q` with beacon `P`, every later honest ballot of a slot whose previous slot starts
 after `g`, emitted by `z`, is cast by a node that sampled `P`'s line before its deadline
 (`LineSampled`), so its readiness retreat (`AC.tryHead`) stays at or above `P`. `P` is held by
@@ -792,6 +792,14 @@ theorem headRelay_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time} {u :
   obtain ⟨qc, hqc, hqcc, hqch⟩ := emittedAt_iff.mp hc
   exact heads_relayed_at_cast hv hD.2.2.2.1.1 hq hqa hqh h1 hg hz _ c jc qc hqc hqcc hqch hcs
 
+/-- **Line sampling holds in a drained run** (`line_sampled_of_relay`, from `NetService`). -/
+theorem lockLineSampled_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time} {u : Nat}
+    {z : Time} (hD : DrainedAt ep r g aR u z) (Q : Lock → Nat → Prop) :
+    LockLineSampled r g z Q := by
+  intro l n _ P _ _ a j ha hl hg hz hx hanc
+  obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
+  exact line_sampled_of_relay hv hD.2.2.2.1.1 hq hqa hqh hg hz hl hx hanc
+
 /-! ### The joint induction -/
 
 /-- **Honest fast locks are carried by every later honest ballot**, jointly with the FG
@@ -898,7 +906,6 @@ theorem postResetFastOnCarrier_of_joint (hv : (epbsSystem ep V).Valid r)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
     (hS : SameSlotComparable r (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)) z)
     (hRR : ResolvedRelay r g z)
-    (hLS : LockLineSampled r g z (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
     (hK : LockCarryStep r (resetHeight r g) (JointLock r ((g / (4 * r.1.ΔAC)).toNat + 3)))
     (hVoted : CarriedBallot r P z) (hLine : BallotsOnLine r P) :
     PostResetFastOnCarrier r g P :=
@@ -907,7 +914,8 @@ theorem postResetFastOnCarrier_of_joint (hv : (epbsSystem ep V).Valid r)
       (fun l n hl => (g_le_floor g _ (by have := r.1.ΔAC_pos; linarith)).trans
         (mul_le_mul_of_nonneg_left (by exact_mod_cast jointLock_slot_ge hl)
           (by have := r.1.ΔAC_pos; linarith))) hS
-      (attSourcedByLock_joint hv (highSourceFloor_of hv hnc hD hF)) hRR hLS hK)
+      (attSourcedByLock_joint hv (highSourceFloor_of hv hnc hD hF)) hRR
+      (lockLineSampled_of_drained hv hD _) hK)
     hVoted hLine
 
 end Consensus.EpbsGoldilocks
