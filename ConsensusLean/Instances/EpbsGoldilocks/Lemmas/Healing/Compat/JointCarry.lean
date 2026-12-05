@@ -555,9 +555,11 @@ drain's healthy regime bounds the faults at the horizon below a third. -/
 theorem jointCarryStep_of_castCover (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {H σ : Nat} {g : Time}
     (hC : ∀ aR u z, DrainedAt ep r g aR u z → CommitteeHonestHalf r σ →
-      g ≤ 4 * r.1.ΔAC * σ → CastCover r H z (JointLock r σ))
+      g ≤ 4 * r.1.ΔAC * σ → CastCover r H z
+        (fun l n => JointLock r σ l n ∧ n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z))
     (hL : ∀ aR u z, DrainedAt ep r g aR u z → CommitteeHonestHalf r σ →
-      g ≤ 4 * r.1.ΔAC * σ → CastLockLine r H z (JointLock r σ)) :
+      g ≤ 4 * r.1.ΔAC * σ → CastLockLine r H z
+        (fun l n => JointLock r σ l n ∧ n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)) :
     JointCarryStep r H σ g :=
   jointCarryStep_iff.mpr fun aR u z hD hF hg =>
     lockCarryStep_of_castCover hv hnc hD.2.2.1.2.1.1 (hC aR u z hD hF hg) (hL aR u z hD hF hg)

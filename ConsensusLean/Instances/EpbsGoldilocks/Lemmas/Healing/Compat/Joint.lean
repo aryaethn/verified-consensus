@@ -569,14 +569,17 @@ theorem jointLock_iff {r : (epbsSystem ep V).Run} {σ : Nat} {l : Lock} {n : Nat
 the fault bounds stock's transfers take (Goldilocks/Lemmas/Growing/AC/Transfer.lean:112-125,
 Next.lean:18-34): fewer than half of each HEAD committee from `σ` on faulty by the horizon
 (stock's `CS`, `hhalf`), and a drain to `z` from `g ≤ ts σ` on (the healthy regime, so honest
-seats cast, and the network service, so ballots and lines are relayed), for ballots by `z`. -/
+seats cast, and the network service, so ballots and lines are relayed), for locks held and
+ballots emitted by `z`. -/
 def JointCarryStep (r : (epbsSystem ep V).Run) (H σ : Nat) (g : Time) : Prop :=
   ∀ aR u z, DrainedAt ep r g aR u z → CommitteeHonestHalf r σ →
-    g ≤ 4 * r.1.ΔAC * σ → LockCarryStep r H z (JointLock r σ)
+    g ≤ 4 * r.1.ΔAC * σ → LockCarryStep r H z
+      (fun l n => JointLock r σ l n ∧ n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
 
 theorem jointCarryStep_iff {r : (epbsSystem ep V).Run} {H σ : Nat} {g : Time} :
     JointCarryStep r H σ g ↔ ∀ aR u z, DrainedAt ep r g aR u z → CommitteeHonestHalf r σ →
-      g ≤ 4 * r.1.ΔAC * σ → LockCarryStep r H z (JointLock r σ) := Iff.rfl
+      g ≤ 4 * r.1.ΔAC * σ → LockCarryStep r H z
+        (fun l n => JointLock r σ l n ∧ n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) := Iff.rfl
 
 theorem attSourcedByLock_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop} {H : Nat} :
     AttSourcedByLock r Q H ↔ ∀ j w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
@@ -1056,12 +1059,15 @@ theorem resolvedRelay_of_drained (hv : (epbsSystem ep V).Valid r)
 /-! ### The joint induction -/
 
 /-- **Honest fast locks are carried by every later honest ballot**, jointly with the FG
-viability of their lines, from the named inputs. -/
-theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
+viability of their lines, from the named inputs, with the attestation sources in a family `Qs`
+whose locks held by `z` are in `Q` (so `Q` may be restricted to locks held by `z`). -/
+theorem ballotAbove_of_joint_sources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
     (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
-    (hS : SameSlotComparable r Q z) (hA : AttSourcedByLock r Q (resetHeight r g))
+    (hS : SameSlotComparable r Q z) {Qs : Lock → Nat → Prop}
+    (hA : AttSourcedByLock r Qs (resetHeight r g))
+    (hQs : ∀ l n, Qs l n → n ≤ r.2.events.length → r.2.cutTime n ≤ z → Q l n)
     (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q)
     (hQh : ∀ l n, Q l n → HighAt r (resetHeight r g) l.target.root)
     (hK : LockCarryStep r (resetHeight r g) z Q) :
@@ -1112,8 +1118,10 @@ theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
     · have := (emittedAt_time hv hc).2
       rw [hcs] at this
       exact this
-  have hlines : ∀ l' j', j' ≤ j → Q l' j' → RootsComparable r l'.target.root P.root := by
-    intro l' j' hj' hl'
+  have hlines : ∀ l' j', j' ≤ j → Qs l' j' → RootsComparable r l'.target.root P.root := by
+    intro l' j' hj' hl's
+    have hl' : Q l' j' := hQs l' j' hl's (hj'.trans hjl.le)
+      ((cutTime_le hv (by omega) (by omega)).trans hbz)
     rw [hPr]
     rcases lt_trichotomy l'.slot s with hlt | heq | hgt
     · -- `l'` is older: `L`'s counted ballot, of a slot before `b`'s, is above it
@@ -1132,10 +1140,24 @@ theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
       exact rootsComparable_of_common_ballot hcoh hc'l
         (ihj jc' (lt_of_lt_of_le hjc' hj') c' hc' (hbefore (lt_of_lt_of_le hjc' hj')) (by omega))
   have hT := honestTargetsOnLineBefore_of_lines hcoh hA hlines
-  exact hK L i hL P hP hPr b j hb hbz (hLs ▸ hsb) hT ⟨Q, hA, hlines⟩ (hPr ▸ hQh L i hL)
+  exact hK L i hL P hP hPr b j hb hbz (hLs ▸ hsb) hT ⟨Qs, hA, hlines⟩ (hPr ▸ hQh L i hL)
     (fun b' j' hj' hb' hs' => ihj j' hj' b' hb' (hbefore hj') (hLs ▸ hs'))
     (hR b j hb (by omega) hbg hbz) (hRR b j hb (by omega) hbg hbz)
     (hLS L i hL P hP hPr b j hb (hLs ▸ hsb) hbg hbz hPheld)
+
+/-- **Honest fast locks are carried by every later honest ballot**, jointly with the FG
+viability of their lines, from the named inputs. -/
+theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
+    (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
+    (hS : SameSlotComparable r Q z) (hA : AttSourcedByLock r Q (resetHeight r g))
+    (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q)
+    (hQh : ∀ l n, Q l n → HighAt r (resetHeight r g) l.target.root)
+    (hK : LockCarryStep r (resetHeight r g) z Q) :
+    ∀ l n, Q l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
+      BallotAbove r l.target.root b :=
+  ballotAbove_of_joint_sources hv hnc hD hC hQg hS hA (fun _ _ h _ _ => h) hRR hLS hQh hK
 
 end Consensus.EpbsGoldilocks
 
