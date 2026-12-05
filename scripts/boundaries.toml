@@ -338,6 +338,12 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained",
 reason = "Deadline score agreement uses the served cast's frame inclusion and proposer service; adequacy is reached only through DeadlineCastSubset and ProposerSeats."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.HeadsSupply"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
+reason = "report_follow's heads supplier composes the older FULL readiness (Transfer.OlderHeadRun, which reads a FULL voter's verified envelope and sample) with the HEAD-target assembler (SleepyRows.HeadsTargetAssembly, reaching Retained through HeadsTargetSupply -> Adopt -> RunAncestry); both are reached only through those modules."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "An honest FULL voter's readiness uses the verified envelope and sample of its FULL cast (tryHead_full_source, tryHead_full_ready)."
