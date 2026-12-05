@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.OldLift
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
 
 /-! # Older locks over a node's cuts in a slot's window
 
@@ -104,6 +105,50 @@ theorem oldLock_comparable (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyste
   rcases hc with h | h
   · exact nodesComparable_of_common hv hnc (toRun h) hlx'
   · exact nodesComparable_iff.mpr (Or.inr (runExtends_trans hlx' (toRun h)))
+
+/-- **Every lock of the reader before its regular tick is on the candidate's line.** Let `v` be
+honest at its cut `i0 + n`, its events before that cut all before `ts(s+1) + 2Δ`, and those from
+cut `i0` on in the window of slot `s + 1` with no restart, its guard passing `s + 1` in that range.
+Locks of slot `s` or later are on `b`'s line from the honest ballots (`recentLock_comparable`,
+given `hLine`); older ones from the voter tally that unlocked them (`hUnlock`: its store holds `b`
+above its finalized block, and its views a half-committee of votes for `⟨b, PENDING⟩`). -/
+theorem readerLocks_comparable (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {s : Nat} (hF : CommitteeHonestHalf r s)
+    {b : Beacon (Fintype.card V)} {v : V} {i0 n : Nat}
+    (hn : i0 + n ≤ r.2.events.length) (hvn : r.2.point.HonestAt v (r.2.cutTime (i0 + n)))
+    (hT : ∀ j < i0 + n, ∀ e, r.2.events[j]? = some e → e.node = v → e.phase ≠ 0 →
+      e.time < 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC)
+    (hwin : ∀ k, i0 ≤ k → k < i0 + n →
+      (∀ e, r.2.events[k]? = some e → e.node = v →
+        4 * r.1.ΔAC * (s + 1 : Nat) ≤ e.time ∧
+          e.time < 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC) ∧
+      ∀ t, r.2.events[k]? ≠ some (.restart v t))
+    (hlo : (Reads.atCut r v i0).node.ac.voted < ((s + 1 : Nat) : Int))
+    (hhi : ((s + 1 : Nat) : Int) ≤ (Reads.atCut r v (i0 + n)).node.ac.voted)
+    (hLine : ∀ a j, j < i0 + n → EmittedAt r a j →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → a.signer ∈ r.2.sel (.c1 a.slot) →
+      s ≤ a.slot → NodesComparable r ⟨b.root, .pending⟩ a.target)
+    (hUnlock : ∀ (q : Tally (Fintype.card V)) j', j' < i0 + n → q ∈ Reads.talliesAt r v j' →
+      q.kind = .voter → s ≤ q.slot →
+      ∀ st : Goldilocks.Store (Family.params (Reads.atCut r v (i0 + n))).toParams
+          (Header (Fintype.card V)),
+        st.Reachable (epbsAC (Family.params (Reads.atCut r v (i0 + n)))).genesisPayload →
+        BoundTree st.tree → q.frame = eraseFrame st.toFrame →
+        st.tree ⊆ (Reads.atCut r v (i0 + n)).node.fg.tree →
+        b ∈ st.tree ∧ st.Anc st.F b ∧ ∃ H : Finset (Fin (Fintype.card V)),
+          (Family.params (Reads.atCut r v (i0 + n))).committeeSize ≤ 2 * H.card ∧
+          ∀ k ∈ H, ∃ c ∈ q.heads.support, c ∈ q.heads.held ∧ c.signer = k ∧
+            c.target = ⟨b.root, .pending⟩) :
+    ∀ l ∈ (Reads.atCut r v (i0 + n)).node.ac.locks,
+      NodesComparable r ⟨b.root, .pending⟩ l.target := by
+  intro l hl
+  by_cases hs : s ≤ l.slot
+  · exact recentLock_comparable hv hnc hF hLine hn hvn hT hl hs
+  obtain ⟨q, ⟨j', hj', hq⟩, hk, hqs, hall, st, hr, hB, hf, hsub⟩ :=
+    old_lock_unlocked hv v s i0 n hwin hlo hhi
+  obtain ⟨x, hlx, hok⟩ := hall l hl (by omega)
+  obtain ⟨hbst, hFb, H, hH, hVotes⟩ := hUnlock q j' hj' hq hk hqs st hr hB hf hsub
+  exact oldLock_comparable hv hnc hn hvn hr hB hf hsub hbst hFb H hH hVotes hlx hok
 
 end Consensus.EpbsGoldilocks
 
