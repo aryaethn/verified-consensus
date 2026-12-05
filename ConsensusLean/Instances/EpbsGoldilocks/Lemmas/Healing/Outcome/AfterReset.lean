@@ -30,6 +30,8 @@ import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 
+set_option linter.style.longFile 1700
+
 /-! # Assembling the post-reset proposal line -/
 public section
 namespace Consensus.EpbsGoldilocks
@@ -1067,7 +1069,7 @@ theorem directional_cast_majority_of_seed (hclean : CleanRun r)
 describe the logged call, not the event as a whole. The preceding slot need
 only start after GST. If the finalized block is already above `C`, the
 directional-cast premises are unnecessary. -/
-theorem held_parent_of_drained_accept (hclean : CleanRun r)
+theorem held_parent_of_drained_accept_of_slotStart (hclean : CleanRun r)
     {g a z : Time} {u j p s : Nat} (hd : DrainedAt ep r g a u z)
     {C D : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
     (hs : D.slot = s + 1) (hg : g ≤ slotStart r s) (hz : slotStart r D.slot ≤ z)
@@ -1128,6 +1130,61 @@ theorem held_parent_of_drained_accept (hclean : CleanRun r)
     hfg hB.1 hAnc hsub
   exact ⟨fun hf => hHon (r.2.point.faultyAt_mono (hDtime.trans_le hEnd) hf),
     b, i, eraseBlock X, hkey, hb, hem, htarget⟩
+
+/-- The drain-indexed interface accepts the explicit replay and relay witnesses;
+the slot-start variant recovers them directly from the logged call and casts. -/
+theorem held_parent_of_drained_accept (hclean : CleanRun r)
+    {g a z : Time} {u j p s : Nat} (hd : DrainedAt ep r g a u z)
+    {C D : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
+    (hs : D.slot = s + 1) (hu : u ≤ s) (hz : slotStart r D.slot ≤ z)
+    {e : LogEntry (Family.params (Reads.atCut r (r.2.key D.proposer) j))}
+    (he : (eventLog r (r.2.key D.proposer) j)[p]? = some e)
+    (hc : e.cut = .fg (.block D true)) :
+    let y := r.2.key D.proposer
+    let pre := fgBeforeCall r y j p
+    let post := fgBeforeCall r y j (p + 1)
+    let L := proposalRead ep r j y (slotStart r D.slot)
+    let raw := Goldilocks.Node.frame L.node
+    let Φ := eraseFrame raw
+    let A := eraseState L.node.ac
+    ∀ (_replay : (eventLog r y j)[p]? = some e → e.cut = .fg (.block D true) →
+        pre.onBlock D = some post)
+      (_reachable : pre.Reachable (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload)
+      (_held : ∀ q, (fgBeforeCall r y j q).tree ⊆ (Reads.atCut r y (j + 1)).node.fg.tree),
+    (Anc (HonestBlocks r) C pre.F ∨
+      (L.node.fg = (Reads.atCut r y j).node.fg ∧
+        (∀ N M : Beacon (Fintype.card V), (Reads.atCut r y j).node.fg.blocks N.root = some N →
+          (Reads.atCut r y j).node.fg.blocks M.root = some M → ChildBinds N M .full →
+          ∃ E, (Reads.atCut r y j).node.ac.holds E ∧ E.Binds N id) ∧
+        ∃ B ∈ raw.viableTree raw.tree, Anc (HonestBlocks r) C B ∧ B.slot < D.slot ∧
+        (∀ x d, (AC.walk (Family.params L) A Φ (slotStart r D.slot) true).1.tallies.head?.bind
+          Tally.walkDomain = some (x, d) →
+          Extends Φ ⟨B.root, .pending⟩ x ∨ Extends Φ x ⟨B.root, .pending⟩) ∧
+        ∃ H ⊆ r.2.sel (.c1 s), (r.2.sel (.c1 s)).card < 2 * H.card ∧
+          ∀ k ∈ H, r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
+            ∃ b i, b.signer = k ∧ b.slot = s ∧ EmittedAt r b i ∧
+              RunExtends r ⟨B.root, .pending⟩ b.target ∧
+              (∀ X ∈ (Reads.atCut r y j).node.fg.tree, X.root = b.target.root →
+                X.slot ≤ b.slot ∧ (X.slot = b.slot → b.target.status = .pending)) ∧
+              (let S := (Reads.atCut r (r.2.key b.signer) (i + 1)).node.fg.tree
+               let U := Reads.atCut r y j
+               NetService r g z → g ≤ slotStart r s → r.2.point.HonestAt y (evtTime r j) →
+               IsCall r y j → evtTime r j ≤ z → slotStart r s + 2 * r.1.ΔAC ≤ evtTime r j →
+               (∀ k ≤ j, RestartAt r y k → evtTime r k ≤ slotStart r s) →
+               (∀ X ∈ S, X.root = b.target.root → Anc (HonestBlocks r) U.node.fg.F X) →
+               ∃ X ∈ S, X.root = b.target.root ∧ X ∈ U.node.fg.tree ∧
+                 (b.target.status = .full → ∃ E, U.node.ac.holds E ∧ E.Binds (eraseBlock X) id)))) →
+    ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧ Anc (HonestBlocks r) C P ∧ P ∈ pre.tree := by
+  intro y pre post L raw Φ A _ _ _ hcase
+  have hg : g ≤ slotStart r u := by
+    simpa only [slotStart] using hd.2.1.trans (sub_le_self _ r.1.ΔAC_pos.le)
+  apply held_parent_of_drained_accept_of_slotStart hclean hd hD hs
+    (hg.trans (slotStart_mono hu)) hz he hc
+  refine hcase.imp id ?_
+  rintro ⟨hfg, _, B, hB, hCB, hBs, hAnchor, H, hH, hMajority, hCasts⟩
+  refine ⟨hfg, B, hB, hCB, hBs, hAnchor, H, hH, hMajority, fun k hk => ?_⟩
+  obtain ⟨hHon, b, i, hkey, hb, hem, hdir, _⟩ := hCasts k hk
+  exact ⟨hHon, b, i, hkey, hb, hem, hdir⟩
 
 /-- Finish the opening's height at its real accepting call. Above the floor,
 the resolved predecessor majority and indexed recent-lock comparison control
