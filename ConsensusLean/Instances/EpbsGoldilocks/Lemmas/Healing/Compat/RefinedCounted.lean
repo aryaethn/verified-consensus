@@ -273,23 +273,23 @@ private theorem refinedCounted_of_in {σ : Nat} (hF : CommitteeHonestHalf r σ)
     (h : RCountedIn r L n l) :
     (∃ R ∈ HonestBlocks r, R.root = l.target.root) ∧
       ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧ RunExtends r l.target a.target ∧
-        r.2.point.HonestAt (r.2.key a.signer) r.2.horizon := by
+        r.2.point.HonestAt (r.2.key a.signer) r.2.horizon ∧ a.signer ∈ r.2.sel (.c1 l.slot) := by
   obtain ⟨R, hR, hRr⟩ := hheld l hl
   obtain ⟨τ, hτs, hτH, S, hSK, hc, hS⟩ := h
   obtain ⟨k, hk, hkh⟩ := counted_honest' hF hσ hτs hτH hSK hc
   obtain ⟨a, j', hj', hak, hasl, ha, hext⟩ :=
     hS k hk fun hf => hkh (r.2.point.faultyAt_mono hτH hf)
   exact ⟨⟨R, hsub hR, hRr⟩, a, j', hj', ha, hasl, runExtends_of_local hsub (hsub hR) hext,
-    hak ▸ hkh⟩
+    hak ▸ hkh, hak ▸ hSK hk⟩
 
 /-- **Counted provenance of the joint locks with a signer honest at the horizon**: as
 `refinedCountedBefore_of_run`, the counted ballot's signer moreover honest at the horizon (the
-committee fault bound is read at the horizon). -/
+committee fault bound is read at the horizon) and seated in the slot's HEAD committee. -/
 theorem refinedCountedBefore_of_run_horizon (hv : (epbsSystem ep V).Valid r) {σ : Nat}
     (hF : CommitteeHonestHalf r σ) : ∀ l n, JointLock r σ l n →
       (∃ R ∈ HonestBlocks r, R.root = l.target.root) ∧
       ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧ RunExtends r l.target a.target ∧
-        r.2.point.HonestAt (r.2.key a.signer) r.2.horizon := by
+        r.2.point.HonestAt (r.2.key a.signer) r.2.horizon ∧ a.signer ∈ r.2.sel (.c1 l.slot) := by
   intro l n hln
   rcases jointLock_iff.mp hln with h | ⟨v, j, t, pre, post, rfl, he, hw, hds, hvH, hl, hf, hσ⟩
   · obtain ⟨hn, v, hvn, hl, hf, hσ⟩ := honestFastLock_iff.mp h
@@ -312,7 +312,7 @@ theorem refinedCountedBefore_of_run (hv : (epbsSystem ep V).Valid r) {σ : Nat}
     (hF : CommitteeHonestHalf r σ) : RefinedCountedBefore r (JointLock r σ) := by
   rw [refinedCountedBefore_iff]
   intro l n hln
-  obtain ⟨hR, a, j, hj, ha, has, hx, -⟩ := refinedCountedBefore_of_run_horizon hv hF l n hln
+  obtain ⟨hR, a, j, hj, ha, has, hx, -, -⟩ := refinedCountedBefore_of_run_horizon hv hF l n hln
   exact ⟨hR, a, j, hj, ha, has, hx⟩
 
 /-- **A joint lock's slot starts within the horizon**: its counted write happened at a time
