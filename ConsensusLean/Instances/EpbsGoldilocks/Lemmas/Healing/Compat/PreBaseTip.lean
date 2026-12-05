@@ -210,8 +210,9 @@ private theorem regular_result_held (hv : (epbsSystem ep V).Valid r) {v : V} {a 
     {en : LogEntry (Family.params (Reads.atCut r v a))}
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))} {b : Node}
     {lo : Nat} (he : (eventLog r v a)[p]? = some en) (hc : en.cut = .ac ℓ)
-    (hq : ∃ q ∈ en.acPost.tallies.take (en.acPost.tallies.length - en.acPre.tallies.length),
-      q.kind = .regular)
+    {q : Tally (Fintype.card V)}
+    (hqm : q ∈ en.acPost.tallies.take (en.acPost.tallies.length - en.acPre.tallies.length))
+    (hk : q.kind = .regular)
     (hveto : ¬ AC.veto (Family.params (Reads.atCut r v a)) (eraseState en.acPre)
       (eraseFrame ℓ.frame) (evtTime r a) b)
     (hmaj : ∀ t s, r.2.events[a]? = some (.tick v t) →
@@ -220,11 +221,10 @@ private theorem regular_result_held (hv : (epbsSystem ep V).Valid r) {v : V} {a 
         (eraseState { (Reads.atCut r v a).node.ac with
           input := Blocks.encodeTxs (Model.mempool r.2.inbox v t) })
         (eraseFrame (Goldilocks.Node.frame (Reads.atCut r v a).node)) s b) :
-    a < r.2.events.length ∧ ∃ s e, lo ≤ s ∧
-      (⟨b, s, true, e⟩ : Lock) ∈ (Reads.atCut r v (a + 1)).node.ac.locks := by
+    a < r.2.events.length ∧ ∃ e, lo ≤ q.slot ∧
+      (⟨b, q.slot, true, e⟩ : Lock) ∈ (Reads.atCut r v (a + 1)).node.ac.locks := by
   classical
   let sp := Family.params (Reads.atCut r v a)
-  obtain ⟨q, hqm, hk⟩ := hq
   have hmem := List.mem_of_getElem? he
   obtain ⟨self, hstep⟩ := eventLog_ac_step r hv hmem hc
   have hnr : ℓ.call ≠ .restart := by
@@ -267,7 +267,7 @@ private theorem regular_result_held (hv : (epbsSystem ep V).Valid r) {v : V} {a 
     exact (hta ▸ hveto) ⟨fun h => hn (Or.inl h), fun h => hn (Or.inr h)⟩
   have hlock := ((regularLock_of_majority (t := t) (b := b) hfin hroot hcand hgen hsub hsize
     hmajor hpart hsupp).2 hcmp).2
-  refine ⟨(List.getElem?_eq_some_iff.mp hev).1, q.slot,
+  refine ⟨(List.getElem?_eq_some_iff.mp hev).1,
     AC.fastExpiry sp (eraseState en.acPre) (eraseFrame ℓ.frame) t q.slot, hlo, ?_⟩
   -- the end of the event: the regular phase keeps the tick's locks
   have hawake : r.1.awake v t = true := hv.tick_awake v t (List.mem_of_getElem? hev)
@@ -755,8 +755,8 @@ theorem writtenSourceLock_of_parts (hv : (epbsSystem ep V).Valid r) {g d z : Tim
   intro v i p w hva hres hd hU hH
   obtain ⟨e, he, ℓ, hc, hreg | hopt⟩ := hU
   · obtain ⟨q, hqm, hk, hq, hveto⟩ := hreg
-    obtain ⟨hil, s, ex, hlo, hl⟩ := regular_result_held (lo := (g / (4 * r.1.ΔAC)).toNat + 2)
-      hv he hc ⟨q, hqm, hk⟩ hveto fun t s hev hs => by
+    obtain ⟨hil, ex, hlo, hl⟩ := regular_result_held (lo := (g / (4 * r.1.ΔAC)).toNat + 2)
+      hv he hc hqm hk hveto fun t s hev hs => by
         have hta : evtTime r i = t := by
           simp [evtTime, Model.Run.cutTime, hev, Model.Event.time]
         have hσ := resetSlot_lt_of_after (L := Reads.atCut r v i) (hta ▸ hres)
@@ -778,6 +778,70 @@ theorem writtenSourceLock_of_parts (hv : (epbsSystem ep V).Valid r) {g d z : Tim
         hlt ▸ hH⟩, hil, hd.trans hdz⟩, ?_⟩
     obtain ⟨x, k, hk, hxk, X, hX, hXr, -⟩ := highAt_iff.mp hH
     exact hlt ▸ ⟨X, store_subset_honestBlocks hv hk hxk hX, .refl⟩
+
+/-- An `UnvetoedEvent` of `w` with its confirmation slot `m`: the regular tally's slot, or the
+slot of an optimistic selection's time. -/
+def UnvetoedEventAt (r : (epbsSystem ep V).Run) (v : V) (i p : Nat) (w : Node) (m : Nat) :
+    Prop :=
+  ∃ e, (eventLog r v i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
+    ((∃ q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length),
+      q.kind = .regular ∧ Confirmation.getConfirmation q.frame q.slot q.heads = some w ∧
+      ¬ AC.veto (Family.params (Reads.atCut r v i)) (eraseState e.acPre) (eraseFrame ℓ.frame)
+        (evtTime r i) w ∧ q.slot = m) ∨
+    let sp := Family.params (Reads.atCut r v i)
+    let t := evtTime r i
+    let Φ := eraseFrame ℓ.frame
+    sp.slot t = m ∧ ∃ U, OptimisticInput e ℓ t U ∧ Confirmation.optimisticSelect sp Φ t
+      (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some w)
+
+theorem unvetoedEventAt_iff {v : V} {i p : Nat} {w : Node} {m : Nat} :
+    UnvetoedEventAt r v i p w m ↔
+    ∃ e, (eventLog r v i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
+      ((∃ q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length),
+        q.kind = .regular ∧ Confirmation.getConfirmation q.frame q.slot q.heads = some w ∧
+        ¬ AC.veto (Family.params (Reads.atCut r v i)) (eraseState e.acPre) (eraseFrame ℓ.frame)
+          (evtTime r i) w ∧ q.slot = m) ∨
+      let sp := Family.params (Reads.atCut r v i)
+      let t := evtTime r i
+      let Φ := eraseFrame ℓ.frame
+      sp.slot t = m ∧ ∃ U, OptimisticInput e ℓ t U ∧ Confirmation.optimisticSelect sp Φ t
+        (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some w) :=
+  Iff.rfl
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The reset source of a confirmation is its own fast lock, of its slot.** Under the named
+inputs of `writtenSourceLock_of_parts`, an honest unvetoed confirmation of a high `w` of slot `m`
+at an event in `(resetCut, d]` has a reset source above `w` of slot at most `m`: the fast lock
+`⟨w, m, fast⟩` the confirmation installs. -/
+theorem writtenSourceLockAt_of_parts (hv : (epbsSystem ep V).Valid r) {g d z : Time}
+    (hdz : d ≤ z) (hR : RegularResultMajority r g d) (hO : OptimisticSelectionInputs r g d)
+    {v : V} {i p : Nat} {w : Node} {m : Nat} (hva : r.2.point.HonestAt v (evtTime r i))
+    (hres : resetCut r g < evtTime r i) (hd : evtTime r i ≤ d)
+    (hU : UnvetoedEventAt r v i p w m) (hH : HighAt r (resetHeight r g) w.root) :
+    ∃ l n, ResetSources r g z l n ∧ RunExtends r w l.target ∧ l.slot ≤ m := by
+  obtain ⟨x, k, hk, hxk, X, hX, hXr, -⟩ := highAt_iff.mp hH
+  have hext : RunExtends r w w := ⟨X, store_subset_honestBlocks hv hk hxk hX, .refl⟩
+  obtain ⟨e, he, ℓ, hc, hreg | ⟨hm, hopt⟩⟩ := hU
+  · obtain ⟨q, hqm, hk', hq, hveto, rfl⟩ := hreg
+    obtain ⟨hil, ex, hlo, hl⟩ := regular_result_held (lo := (g / (4 * r.1.ΔAC)).toNat + 2)
+      hv he hc hqm hk' hveto fun t s hev hs => by
+        have hta : evtTime r i = t := by
+          simp [evtTime, Model.Run.cutTime, hev, Model.Event.time]
+        have hσ := resetSlot_lt_of_after (L := Reads.atCut r v i) (hta ▸ hres)
+        exact ⟨by omega, hR v i t s w hev (hta ▸ hva) (hta ▸ hres) (hta ▸ hd) hs hH
+          ⟨p, e, he, ℓ, hc, q, hqm, hk', hq⟩⟩
+    exact ⟨_, i + 1, resetSources_iff.mpr
+      ⟨highSourceLock_iff.mpr ⟨sourceLock_iff.mpr (Or.inr ⟨hil, v, hva, hl, hlo⟩), hH⟩, hil,
+        hd.trans hdz⟩, hext, le_rfl⟩
+  · obtain ⟨U, hUi, hsel⟩ := hopt
+    obtain ⟨hS, hD⟩ := hO v i p w hva hres hd hH ⟨e, he, ℓ, hc, U, hUi, hsel⟩
+    obtain ⟨l, hl, hf, hs, -, hlt⟩ :=
+      AC.lockX_iff.mp (optimistic_select_held hv he hc hUi hsel hS hD)
+    have hil := lt_length_of_log he
+    have hσ := resetSlot_lt_of_after (L := Reads.atCut r v i) hres
+    exact ⟨l, i + 1, resetSources_iff.mpr
+      ⟨highSourceLock_iff.mpr ⟨sourceLock_iff.mpr (Or.inr ⟨hil, v, hva, hl, by omega⟩),
+        hlt ▸ hH⟩, hil, hd.trans hdz⟩, hlt ▸ hext, hs.trans_le hm.le⟩
 
 /-- **The opening is compatible with every honest unvetoed confirmation of a high node after the
 reset**, given `WrittenSourceLock` and a reset source above the opening (`resetSources_compatible`).
