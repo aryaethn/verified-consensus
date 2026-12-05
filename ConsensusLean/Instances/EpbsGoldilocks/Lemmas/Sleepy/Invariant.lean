@@ -1450,7 +1450,7 @@ private theorem supporter_relay_at_regular_call (hv : (epbsSystem ep V).Valid r)
       a.slot = q₁.slot ∧ u < 4 * r.1.ΔAC * q₁.slot + 2 * r.1.ΔAC := by
     rcases hk₁ with hr | ho
     · obtain ⟨_, _, _, _, _, hreg, _, hpool, _⟩ := Family.regular_event hv x hq₁ hr
-      obtain ⟨u, hu, hau, has⟩ := (AC.regTally_iff.mp hreg).2.2.2 a ha
+      obtain ⟨u, hu, hau, has⟩ := (AC.regTally_iff.mp hreg).2.2.2.1 a ha
       exact ⟨u, hpool _ hau, has, hu⟩
     · obtain ⟨_, hlt, hpool⟩ := AC.optTally_iff.mp (Family.optimistic_event hv x hq₁ ho)
       obtain ⟨u, hau, has⟩ := hpool a ha
@@ -1622,26 +1622,26 @@ private theorem sleepy_optimistic_support_input (hv : (epbsSystem ep V).Valid r)
   exact ⟨q, S, hj, hq, hk, hslot, hslot ▸ hF, hquorum,
     fun a ha => ⟨(Finset.mem_filter.mp ha).1, (Finset.mem_filter.mp ha).2.1⟩⟩
 
-/-- Every participant in the unrestricted held set of a native regular view has a seat. -/
-private theorem regular_participants_le (hv : (epbsSystem ep V).Valid r)
-    {w : V} {j : Nat} {q : Tally (Fintype.card V)}
-    (hq : q ∈ Reads.talliesAt r w j) (hk : q.kind = .regular) :
-    q.heads.participants.card ≤ min (Fintype.card V) ep.headSeats := by
-  classical
+/-- The native regular view holds votes from the pre-event pool, all of its own slot. -/
+private theorem regular_held_pooled (hv : (epbsSystem ep V).Valid r)
+    {w : V} {j : Nat} {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r w j) (hk : q.kind = .regular) (ha : a ∈ q.heads.held) :
+    ∃ u, (a, u) ∈ (Reads.atCut r w j).node.ac.heads ∧ a.slot = q.slot := by
   obtain ⟨t, s, _, _, _, _, rfl⟩ := regularTally_native (y := w) (i := j)
     ((mem_talliesAt_iff hv).trans (by simp only [tallyDelta_eq]))
     (fun {e} he {ℓ} hℓ => eventLog_ac_step r hv he hℓ) hq hk
-  have hsub : ((eraseState (Reads.atCut r w j).node.ac).headView
-      (eraseFrame (Goldilocks.Node.frame (Reads.atCut r w j).node)) s ⊤).participants ⊆
-        r.2.sel (.c1 s) := by
-    intro k h
-    obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp h
-    obtain ⟨u, hu, hs⟩ := AC.mem_headView_held ha
-    have hseat := (Compat.seated_iff.mp (Compat.seated_atCut hv w j)).2 (a, u) hu
-    exact hs ▸ hseat
-  have hcard := (show r.2.ExecutionValid from hv).selValid (.c1 s)
-  change (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) at hcard
-  exact (Finset.card_le_card hsub).trans_eq (hcard.trans (min_comm ..))
+  exact AC.mem_headView_held (Φ := eraseFrame (Goldilocks.Node.frame (Reads.atCut r w j).node)) ha
+
+private theorem regular_participants_seated (hv : (epbsSystem ep V).Valid r)
+    {w : V} {j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r w j) (hk : q.kind = .regular) :
+    q.heads.participants ⊆ r.2.sel (.c1 q.slot) := by
+  classical
+  intro k h
+  obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp h
+  obtain ⟨u, hu, hs⟩ := regular_held_pooled hv hq hk ha
+  have hseat := (Compat.seated_iff.mp (Compat.seated_atCut hv w j)).2 (a, u) hu
+  exact hs ▸ hseat
 
 /-- Compare an exact optimistic call and a regular success of the same slot, including vetoed
 regular results. -/
@@ -1671,8 +1671,12 @@ private theorem sleepy_mixed_calls_compatible (clean : CleanRun r) {b : Time}
   have hr a ha := supporter_relay_at_regular_call clean.1 svc hv hw hq hi (Or.inr hk) hK
     (hqs.trans hslot.symm) hf hm hQ ht (hmem a ha).1
   have hQR := (mem_talliesAt_iff clean.1).mpr ⟨k, f, hf, hQ⟩
+  have hcard := (show r.2.ExecutionValid from clean.1).selValid (.c1 Q.slot)
+  change (r.2.sel (.c1 Q.slot)).card = min ep.headSeats (Fintype.card V) at hcard
+  rw [min_comm] at hcard
   obtain ⟨a, _, hxa, hza⟩ := quorum_meets_majority Q.heads S _ _ _
-    (fun a ha => (hmem a ha).2) hr hS (regular_participants_le clean.1 hQR hK)
+    (fun a ha => (hmem a ha).2) hr hS
+    ((Finset.card_le_card (regular_participants_seated clean.1 hQR hK)).trans_eq hcard)
     (Confirmation.deepest_spec hz).1.2
   exact nodesComparable_iff.mp (nodesComparable_of_common clean.1 clean.2
     (runExtends_of_tally clean.1 hi hv hq hxa)

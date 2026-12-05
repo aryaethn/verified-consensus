@@ -486,7 +486,7 @@ private theorem regular_read_holds {V : Type} [Fintype V] [DecidableEq V] {ep : 
       a₁.slot = a.slot ∧ a₂.slot = a.slot := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   -- the reader: its tick at `ts(s) + 6Δ`, joined
-  obtain ⟨hl₂, hne₂, hnr₂, hqt₂, A₂, hR₂, hA₂L, -, hA₂r⟩ := regular_event hv v₂ hq₂ hk₂
+  obtain ⟨hl₂, hne₂, hnr₂, hqt₂, A₂, hR₂, hA₂L, -, hA₂r, -⟩ := regular_event hv v₂ hq₂ hk₂
   obtain ⟨htime, hjoin, hheld, -⟩ := AC.regTally_iff.mp hR₂
   rw [hs₂] at htime
   have hc : IsCall r v₂ i₂ := ⟨hl₂, hne₂⟩
@@ -604,7 +604,7 @@ theorem regular_supporters_relayed {V : Type} [Fintype V] [DecidableEq V] {ep : 
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   -- the supporter: admitted by `v₁` before `ts(s) + 2Δ`
   obtain ⟨hl₁, -, -, -, A₁, hR₁, -, hA₁, -⟩ := regular_event hv v₁ hq₁ hk₁
-  obtain ⟨u, hu, hau, has⟩ := (AC.regTally_iff.mp hR₁).2.2.2 a ha
+  obtain ⟨u, hu, hau, has⟩ := (AC.regTally_iff.mp hR₁).2.2.2.1 a ha
   rw [hs₁] at hu has
   obtain ⟨j, hj, hsj, hju⟩ := pool_head_admitted hv (hA₁ _ hau)
   have hjt : evtTime r j ≤ evtTime r i₁ := evtTime_le_evtTime hv (by omega) hl₁
@@ -633,7 +633,7 @@ theorem regular_supporters_relayed' {V : Type} [Fintype V] [DecidableEq V] {ep :
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   -- the supporter: admitted by `v₁` before `ts(s) + 2Δ`
   obtain ⟨hl₁, -, -, -, A₁, hR₁, -, hA₁, -⟩ := regular_event hv v₁ hq₁ hk₁
-  obtain ⟨u, hu, hau, has⟩ := (AC.regTally_iff.mp hR₁).2.2.2 a ha
+  obtain ⟨u, hu, hau, has⟩ := (AC.regTally_iff.mp hR₁).2.2.2.1 a ha
   rw [hs₁] at hu has
   obtain ⟨j, hj, hsj, hju⟩ := pool_head_admitted hv (hA₁ _ hau)
   have hjt : evtTime r j ≤ evtTime r i₁ := evtTime_le_evtTime hv (by omega) hl₁
@@ -894,7 +894,7 @@ theorem resolved_relayed {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams
   obtain ⟨u, hu, huF⟩ := hent
   refine ⟨⟨eraseBlock Bc, u, hu, hBr, huF⟩, fun hfull => ?_⟩
   -- the caster's frame block of the target is `Bc`, bound by an envelope it held
-  obtain ⟨-, -, hfr⟩ := mem_talliesAt hv hqc hc
+  obtain ⟨-, -, hfr, -⟩ := mem_talliesAt hv hqc hc
   obtain ⟨B', hB', hB'r, p, hp, hpb⟩ := AC.fullReady_iff.mp hfr (cast_frame_F_mem r hv hqc hc) hfull
   obtain ⟨D, hD, rfl⟩ := (tally_frame_retained r.2 hv (r.2.key c.signer) jc hjcl qc hqc).2 hB'
   have hDB : D = Bc := by
