@@ -288,10 +288,12 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Timed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedCuts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedDelivery
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedEngine
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedFrames
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedHistory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedInventory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedLaw
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReader
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTrace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.View
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Caches
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Certificates
