@@ -5,6 +5,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Commi
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DomainLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalServiceWindow
 import Mathlib.Tactic.Ring
@@ -470,6 +472,61 @@ theorem proposerDomain_of_viable (hv : (epbsSystem ep V).Valid r)
     exact anc_erase (Φ := L.node.fg.toFrame) (Goldilocks.Anc.restrict .refl hFD)
   exact AC.domain_on_line_tree (AC.erase_injOn hr) hRooted hbx hxb
     (proposerLine_ready hv hnc hS hSS hnet hh hC hpos hy hcall hz hgw ha has hxa) hTop
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **A high honest block above the proposer's finalized block is viable in the proposer's
+frame** (the top-viability input of `proposerDomain_of_viable`), from H's `readLine_viable` at the
+proposer's store (the cut before the proposal; `proposalRead_fg_eq_atCut`), moved into the erased
+frame (`viableTree_erase`). The line inputs (`LineVotedBy`, `LineKeptBy`), the joint carry step,
+and the committee bound at slot `slot(g) + 3` are `readLine_viable`'s. -/
+theorem proposerTop_viable (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    (hVoted : LineVotedBy r B z) (hLine : LineKeptBy r B z) {i : Nat}
+    {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hiz : r.2.cutTime i ≤ z)
+    (hBi : B ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree)
+    (hFB : (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
+      (Reads.atCut r (r.2.key C.proposer) i).node.fg.F B)
+    (hHigh : resetHeight r g + 1 ≤
+      ((Reads.atCut r (r.2.key C.proposer) i).node.fg.σ B.root).h) :
+    eraseBlock B ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+      (4 * r.1.ΔAC * C.slot)).node)).viableTree
+      (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+        (4 * r.1.ΔAC * C.slot)).node)).tree := by
+  set y := r.2.key C.proposer
+  have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp hC.1).1
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  have hyi : r.2.point.HonestAt y (r.2.cutTime i) := fun hf => hy (r.2.point.faultyAt_mono
+    (hmono i (i + 1) (Nat.le_succ i) hil) hf)
+  have hfg : (proposalRead ep r i y (4 * r.1.ΔAC * C.slot)).node.fg =
+      (Reads.atCut r y i).node.fg := by
+    have h := proposalRead_fg_eq_atCut r y i (C.slot - 1)
+    rw [show slotStart r (C.slot - 1 + 1) = 4 * r.1.ΔAC * C.slot by
+      rw [show C.slot - 1 + 1 = C.slot by omega]; rfl] at h
+    exact h
+  have hΦ : eraseFrame (Goldilocks.Node.frame (proposalRead ep r i y
+      (4 * r.1.ΔAC * C.slot)).node) = eraseFrame (Reads.atCut r y i).node.fg.toFrame := by
+    change eraseFrame (proposalRead ep r i y (4 * r.1.ΔAC * C.slot)).node.fg.toFrame = _
+    rw [hfg]
+  rw [hΦ]
+  set st := (Reads.atCut r y i).node.fg
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
+  have hcoh := (Goldilocks.Store.accepted_tree _ _ _ st hr).2.1
+  have hRoot : Set.InjOn (fun X : Beacon _ => X.root) st.toFrame.tree :=
+    fun X hX Y hY h => hcoh.1 hX.1 hY.1 h
+  have hFm : st.toFrame.F ∈ st.toFrame.tree :=
+    ⟨(Goldilocks.Store.cache_invariants _ _ _ st hr).1, .refl⟩
+  have hline := readLine_viable hv hnc hD hB hF hK hVoted hLine hil.le hiz hyi hBi hFB hHigh
+  refine viableTree_erase hRoot hFm ⟨hBi, hFB⟩ ?_ ⟨B, ⟨hBi, hFB⟩, rfl⟩ ⟨B, ⟨hBi, hFB⟩, rfl⟩
+    (anc_erase (Goldilocks.Anc.restrict .refl hFB)) .refl
+  intro B₀ hB₀ hFB₀ hB₀B
+  obtain ⟨hB₀t, hFB₀', W, hW, hWv, hB₀W⟩ := hline B₀ hB₀.1.1 hFB₀ hB₀B
+  have hFW : st.toFrame.Anc st.toFrame.F W := hFB₀'.trans hB₀W
+  have hWt : W ∈ st.toFrame.tree := ⟨hW, Goldilocks.Anc.mono (fun _ h => h.1) hFW⟩
+  exact ⟨hB₀, hFB₀', W, ⟨hWt, ⟨W, hWt, rfl⟩⟩, hWv, hB₀W⟩
 
 end Consensus.EpbsGoldilocks
 
