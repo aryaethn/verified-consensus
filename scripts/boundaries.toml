@@ -294,6 +294,28 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce"]
 reason = "Outage HEAD retention uses pool provenance and one emission per signer and slot."
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter"]
+reason = "Sleepy record provenance reuses the ePBS record-writer replay; no Goldilocks lemma import."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter"]
+reason = "Sleepy optimistic confirmation reuses the shared honest supporter extraction from pooled ballots."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative"]
+reason = "Sleepy same-slot agreement uses shared vote counting, seating, and emission uniqueness."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay"]
+reason = "Sleepy timing and tally indexing reuse the ePBS tally classification of an AC step."
 
 [[layer]]
 name = "Init"
@@ -1663,9 +1685,10 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Retention",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HonestHead",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HonestHead",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix",
