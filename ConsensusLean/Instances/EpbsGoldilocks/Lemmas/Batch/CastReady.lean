@@ -54,44 +54,6 @@ theorem nextCast_holds_candidate (hv : (epbsSystem ep V).Valid r)
     (candidate_held_by_slot_deadline hv hnc hbH ha₀ ha₀s ha₀b) hFb
   exact fg_blocks_mono hv v hkj hb
 
-private theorem stamp_lt_of_entry {α : Type} {entries : List (α × Time)} {ok : α → Prop}
-    {e : α × Time} {d : Time} (he : e ∈ entries) (hok : ok e.1) (ht : e.2 < d) :
-    State.stamp entries ok < ETime.of d := by
-  classical
-  have htime : ETime.of e.2 < ETime.of d := WithBot.coe_lt_coe.mpr (WithTop.coe_lt_coe.mpr ht)
-  unfold State.stamp
-  suffices ∀ acc : ETime,
-      entries.foldl (fun u x => if ok x.1 then min u (ETime.of x.2) else u) acc < ETime.of d
-    from this ⊤
-  intro acc
-  induction entries generalizing acc with
-  | nil => cases he
-  | cons x xs ih =>
-    rw [List.foldl_cons]
-    rcases List.mem_cons.mp he with rfl | he
-    · rw [ite_eq_left hok]
-      exact List.foldlRecOn (motive := fun v => v < ETime.of d) xs _
-        ((min_le_right _ _).trans_lt htime) (fun u hu x _ => by
-          split
-          · exact (min_le_left _ _).trans_lt hu
-          · exact hu)
-    · exact ih he _
-
-private theorem block_entry_of_early_cut (hv : (epbsSystem ep V).Valid r) {v : V} {k j : Nat}
-    (hjl : j < r.2.events.length) (hkj : k ≤ j) {B : Beacon (Fintype.card V)}
-    (hBk : B ∈ (Reads.atCut r v k).node.fg.tree) :
-    ∃ u ≤ r.2.cutTime k, (eraseBlock B, u) ∈ (Reads.atCut r v j).node.ac.blocks := by
-  cases k with
-  | zero =>
-    obtain ⟨u, hu⟩ := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v 0)).1 B hBk
-    change (eraseBlock B, u) ∈ [((params (Reads.atCut r v 0)).toParams.genesisBlock
-      (epbsAC (params (Reads.atCut r v 0))).genesisPayload, (0 : Time))] at hu
-    have hu0 := (Prod.mk.inj (List.mem_singleton.mp hu)).2
-    exact ⟨u, hu0.le, blocks_persist hv v hkj hu⟩
-  | succ k =>
-    obtain ⟨u, hu, hut⟩ := stored_block_entry hv v (by omega) hkj hBk
-    exact ⟨u, hut, hu⟩
-
 /-- **The next-slot cast has the candidate line ready.** The seed gives early acceptance,
 so stored ancestors have pre-freeze block stamps and FULL edges have both a binding
 envelope and a sample before freeze. This discharges `castBallot_above`'s `hReady`. -/
@@ -105,7 +67,10 @@ theorem nextCast_ready (hv : (epbsSystem ep V).Valid r)
     {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) (has : a.slot = b.slot + 1)
     (hFb : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v j).node.fg.F b)
     (hbj : b ∈ (Reads.atCut r v j).node.fg.tree)
-    (hbF : (Reads.atCut r v (j + 1)).node.fg.Anc (Reads.atCut r v (j + 1)).node.fg.F b) :
+    (hbF : ∀ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams
+        (Header (Fintype.card V)),
+      q.frame = eraseFrame st.toFrame → (Reads.atCut r v j).node.fg.tree ⊆ st.tree →
+      st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree → st.Anc st.F b) :
     ∀ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams (Header (Fintype.card V)),
       q.frame = eraseFrame st.toFrame → (Reads.atCut r v j).node.fg.tree ⊆ st.tree →
       st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree → ∀ A : State (Fintype.card V),
@@ -124,14 +89,9 @@ theorem nextCast_ready (hv : (epbsSystem ep V).Valid r)
     (hs.symm ▸ hg) (show b.slot < a.slot by omega)
     (candidate_held_by_slot_deadline hv hnc hbH ha₀ ha₀s ha₀b) hFb
   have hkt' : r.2.cutTime k < d := hkt.trans_eq hfreeze.symm
-  obtain ⟨st₀, hr, -, hf₀, hlo₀, -, hFF, hanc, -⟩ := Family.castStore_in_cut hq ha
-  have hbst := hlo₀ hbj
-  have hFst := (Store.cache_invariants _ _ _ _ hr).1
-  have hbq : eraseBlock b ∈ q.frame.tree := by
-    rw [hf₀]
-    exact ⟨b, ⟨hbst, hanc _ hFst _ hbst (hFF.trans hbF)⟩, rfl⟩
+  obtain ⟨st₀, hr, -, hf₀, -⟩ := Family.castStore_in_cut hq ha
   have hroot : Set.InjOn (fun X : Beacon _ => X.root) q.frame.tree := hf₀ ▸ AC.erase_injOn hr
-  intro st hf _ hhi A _ hBlocks hEnv hObs _
+  intro st hf hlo hhi A _ hBlocks hEnv hObs _
   have entry (B : Beacon _) (hB : B ∈ (Reads.atCut r v k).node.fg.tree) :
       ∃ u < d, (eraseBlock B, u) ∈ A.blocks := by
     obtain ⟨u, hut, hu⟩ := block_entry_of_early_cut hv hjl hkj hB
@@ -146,7 +106,7 @@ theorem nextCast_ready (hv : (epbsSystem ep V).Valid r)
       he rfl hu)
   apply castReady_iff.mpr
   dsimp only
-  refine ⟨⟨⟨hf ▸ hbq, Or.inl (pend b hbk)⟩, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨⟨⟨b, ⟨hlo hbj, hbF st hf hlo hhi⟩, rfl⟩, Or.inl (pend b hbk)⟩, ?_⟩, ?_, ?_⟩
   · intro B hB hFB hBb
     have hBk := anc_stored hv v (show k ≤ j + 1 by omega) hbk (hBb.mono hhi)
     exact ⟨⟨B, ⟨hB, hFB⟩, rfl⟩, Or.inl (pend B hBk)⟩

@@ -152,6 +152,7 @@ theorem hHigh_of_seed (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep 
     (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
     {l : Lock} {n : Nat}
     (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
+    (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
     (haz : r.2.cutTime (j + 1) ≤ z) (hlt : l.slot < a.slot) {b : Beacon (Fintype.card V)}
     (hb : b ∈ HonestBlocks r) (hab : a.target.root = b.root) {v : V} {k : Nat}
@@ -160,7 +161,7 @@ theorem hHigh_of_seed (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep 
   have hcoh := heldBlocks_coherent hv hnc
   have hsub := honestBlocks_subset_held (r := r)
   obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ :=
-    ballotAbove_iff.mp (highCarry_of_drained hv hnc hD hF hK l n hl a j ha haz hlt)
+    ballotAbove_iff.mp (highCarry_of_drained hv hnc hD hF hK l n hl hn hnz a j ha haz hlt)
   obtain rfl : T = b := hcoh.1 (hsub hT) (hsub hb) (hTr.trans hab)
   have hRb := store_anc_of_held_anc hcoh (hRT.mono hsub) hbk
   have hreach (w : V) (m : Nat) := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w m)).1
@@ -449,8 +450,8 @@ theorem hHigh_of_drained (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem 
     (hb : b ∈ HonestBlocks r) (hab : a.target.root = b.root) {v : V} {k : Nat}
     (hbk : b ∈ (Reads.atCut r v k).node.fg.tree) :
     resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ b.root).h := by
-  obtain ⟨l, n, hl, hlu⟩ := highSeed_of_drained hv hnc hD hF
-  exact hHigh_of_seed hv hnc hD hF hK hl ha haz (by omega) hb hab hbk
+  obtain ⟨l, n, hl, hn, hnz, hlu⟩ := highSeed_of_drained_held hv hnc hD hF
+  exact hHigh_of_seed hv hnc hD hF hK hl hn hnz ha haz (by omega) hb hab hbk
 
 end Consensus.EpbsGoldilocks
 

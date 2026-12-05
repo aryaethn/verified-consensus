@@ -64,14 +64,16 @@ theorem linesStep_of_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem
     {b : Beacon (Fintype.card V)} (hbH : b ∈ HonestBlocks r) (hVoted : LineVotedBy r b z)
     (hSeat : ∀ c jc, EmittedAt r c jc → c.signer ∈ r.2.sel (.c1 c.slot))
     {j : Nat} (hjl : j < r.2.events.length)
-    (hjt : evtTime r j < 4 * r.1.ΔAC * (b.slot + 2 : Nat)) (hL : NextLineBefore r b j) :
+    (hjt : evtTime r j < 4 * r.1.ΔAC * (b.slot + 2 : Nat)) (hjz : r.2.cutTime j ≤ z)
+    (hL : NextLineBefore r b j) :
     ∀ l n, n ≤ j → HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
       RootsComparable r l.target.root b.root := by
   intro l n hn hl
   have hcoh := heldBlocks_coherent hv hnc
   have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
     hcoh.1.mono honestBlocks_subset_held
-  refine rootsComparable_high hv hnc hD hbH hF hK hVoted hl fun c jc hc hcH hjc hcs T hT hTr => ?_
+  refine rootsComparable_high hv hnc hD hbH hF hK hVoted hl (hn.trans hjl.le)
+    ((cutTime_le hv hn hjl.le).trans hjz) fun c jc hc hcH hjc hcs T hT hTr => ?_
   have hcj : jc < j := by omega
   have hsl : c.slot ≤ b.slot + 1 :=
     emittedAt_slot_le hv hc ((Family.evtTime_le_evtTime hv hcj.le hjl).trans_lt hjt)
@@ -182,13 +184,14 @@ theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
     push_cast at hhi ⊢
     linarith
   have hseat := fun c jc (hc : EmittedAt r c jc) => emittedAt_seated hv hc
-  have hlines := linesStep_of_line hv hnc hD hF hK hbH hVoted hseat hjl hjt IH
   -- the voter's finalized block before the event is below `b`
   have hvE : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) := hct ▸ hqh
   have hjz : evtTime r j ≤ z := by
     rw [has] at hhi
     push_cast at hhi
     linarith
+  have hlines := linesStep_of_line hv hnc hD hF hK hbH hVoted hseat hjl hjt
+    ((cutTime_le hv (Nat.le_succ j) hjl).trans hjz) IH
   have hvj : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime j) := fun hf =>
     hvh (r.2.point.faultyAt_mono
       (((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono j (j + 1)
@@ -237,7 +240,18 @@ theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
   exact nextCast_above hv hnc hD hF hK hbH hs1 hg hbz ha₀ ha₀z ha₀u ha₀b
     (fun c jc hc hch hcs hcsl => healthyBallot_root hv hB hH hFrame hc hch hcs hcsl)
     hjl hvh hq hem has hbj hlines hS2
-    (fun hbF => nextCast_ready hv hnc hD hbH hg4 ha₀ ha₀s ha₀b hvE hjz hq hem has hFb hbj hbF)
+    (fun hbF => nextCast_ready hv hnc hD hbH hg4 ha₀ ha₀s ha₀b hvE hjz hq hem has hFb hbj
+      fun st hf hlo hhi => by
+        obtain ⟨st₀, hr₀, -, hf₀, hlo₀, -, hFF₀, hanc₀, -⟩ := Family.castStore_in_cut hq hem
+        have hb₀ : st₀.Anc st₀.F b := hanc₀ _ (Goldilocks.Store.cache_invariants _ _ _ st₀ hr₀).1
+          _ (hlo₀ hbj) (hFF₀.trans hbF)
+        have hbq : eraseBlock b ∈ q.frame.tree := by rw [hf₀]; exact ⟨b, ⟨hlo₀ hbj, hb₀⟩, rfl⟩
+        rw [hf] at hbq
+        obtain ⟨X, ⟨hX, hFX⟩, hXe⟩ := hbq
+        have hinj := (Goldilocks.Store.accepted_tree _ _ _ _
+          (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key a.signer) (j + 1))).1).2.1.1
+        obtain rfl : X = b := hinj (hhi hX) (hhi (hlo hbj)) (root_of_erase hXe)
+        exact hFX)
     hRun
 
 end Consensus.EpbsGoldilocks
