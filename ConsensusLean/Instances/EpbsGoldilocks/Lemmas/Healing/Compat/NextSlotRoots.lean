@@ -3,6 +3,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLo
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockMove
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockWrite
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
@@ -129,6 +133,38 @@ theorem nextSlotFastRootsComparable_upto (hv : (epbsSystem ep V).Valid r)
       · change r.2.cutTime (m + 1) ≤ 4 * r.1.ΔAC * (C.slot : Int) + r.1.ΔAC at hb
         rw [hcs] at hb
         linarith
+
+/-- **A slow lock is written no earlier than its next slot's `+ 2Δ`.** Slow locks come only
+from regular writes (`writer_atCut`, an optimistic writer writes fast locks), and a regular tally
+of slot `s` is read at `ts(s + 1) + 2Δ` (`AC.RegTally`). -/
+theorem slowLock_late (hv : (epbsSystem ep V).Valid r) {v : V} {n : Nat}
+    (hn : n ≤ r.2.events.length) {l : Lock} (hl : l ∈ (Reads.atCut r v n).node.ac.locks)
+    (hf : l.fast = false) : slotStart r (l.slot + 1) + 2 * r.1.ΔAC ≤ r.2.cutTime n := by
+  obtain ⟨j, hj, q, hq, hqs, -, hopt, x, hc, -⟩ := writer_atCut v n l hl
+  have hk : q.kind = .regular := by
+    rcases Compat.confirms_iff.mp hc with ⟨hk, -⟩ | ⟨hk, -⟩
+    · exact hk
+    · rw [hopt hk] at hf; cases hf
+  obtain ⟨hjl, -, -, hqt, A, hreg, -⟩ := Family.regular_event hv v hq hk
+  have hT := (AC.regTally_iff.mp hreg).1
+  have hd : (Family.params (Reads.atCut r v j)).Δ = r.1.ΔAC := rfl
+  simp only [Goldilocks.AC.ACParams.ts, hd, hqs] at hT
+  have hle := cutTime_le hv (show j + 1 ≤ n by omega) hn
+  change r.2.cutTime (j + 1) ≤ r.2.cutTime n at hle
+  change q.time ≤ r.2.cutTime (j + 1) at hqt
+  change 4 * r.1.ΔAC * ((l.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC ≤ _
+  rw [hT] at hqt
+  linarith
+
+/-- **No slow lock of the previous slot is held before the slot's `+ 2Δ`** (`slowLock_late`). -/
+theorem no_prevSlot_slowLock (hv : (epbsSystem ep V).Valid r) {v : V} {n : Nat}
+    (hn : n ≤ r.2.events.length) {b : Beacon (Fintype.card V)}
+    (hnb : r.2.cutTime n < slotStart r b.slot + 2 * r.1.ΔAC) {l : Lock}
+    (hl : l ∈ (Reads.atCut r v n).node.ac.locks) (hf : l.fast = false) (hs : l.slot + 1 = b.slot) :
+    False := by
+  have h := slowLock_late hv hn hl hf
+  rw [hs] at h
+  exact absurd hnb (not_lt.mpr h)
 
 end Consensus.EpbsGoldilocks
 
