@@ -1339,6 +1339,32 @@ theorem final_window_onChain_of_replay (hn : 0 < (pubOf r.1).n) (hv : (epbsSyste
   · exact (nonGenesis (congrArg Block.root hgen)).elim
   · exact ⟨l, hl.trans_le hke, (Trace.upTo_callAt _).mp hal |>.2⟩
 
+open Goldilocks Model FGProjection.RunCuts in
+/-- The first of four held anchors appears in the native finalized output once the
+fourth anchor has its three height advances and can relay to the reader. -/
+theorem final_window_onChain (hn : 0 < (pubOf r.1).n) (hv : (epbsSystem ep V).Valid r)
+    (run : Growing.FGLocalRun (epbsAC (sp ep r.1 hn)).genesisPayload (honestAt r.2)
+      ((runTrace r.2 hn).HonestBlocksAt (honestAt r.2)) (runTrace r.2 hn).projFG)
+    {g z T : Time} {x y : V} {i j s : Nat} (P : Fin 4 → Beacon (Fintype.card V))
+    (net : NetService r g z) (source : AcceptAt r x i (P 3))
+    (hx : r.2.point.HonestAt x (evtTime r i)) (hg : g ≤ evtTime r i)
+    (call : IsCall r y j) (hz : evtTime r j ≤ z) (hT : evtTime r j ≤ T)
+    (ht : evtTime r j = evtTime r i + r.1.ΔAC)
+    (normalized : ∀ k ≤ j, deadline r y k (max (evtTime r i) g) r.1.ΔAC = evtTime r j)
+    (ready : ReadyRead ep r y T)
+    (faults : ((honestAt r.2 (max (evtTime r i) T))ᶜ : Set (Fin (Fintype.card V))).ncard <
+      2 * (sp ep r.1 hn).toParams.fg.q - Fintype.card V)
+    (nonGenesis : (P 3).root ≠ ep.genesisRoot) (hspan : 3 * ep.fgSlots ≤ ep.timeout)
+    (hslot : ∀ k, (P k).slot = s + (k : Nat) * ep.fgSlots)
+    (ancestry : (Reads.atCut r x (i + 1)).node.fg.Anc (P 0) (P 3))
+    (height : let st := (Reads.atCut r x (i + 1)).node.fg
+      ∀ k : Fin 3, (st.σ (P k.castSucc).root).h < (st.σ (P k.succ).root).h) :
+    ∃ status, OnChain ep r .finalized y T (eraseBlock (P 0)) status := by
+  obtain ⟨F, hF⟩ :=
+    final_window_replay_covers P hspan hslot (accepted_mem_post source) ancestry height
+  exact final_window_onChain_of_replay hn hv run net source hx hg call hz hT ht normalized
+    ready faults nonGenesis (F := F) hF
+
 end Consensus.EpbsGoldilocks
 
 end
