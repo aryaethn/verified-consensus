@@ -2377,27 +2377,29 @@ private theorem runExtends_of_erased_frame {Φ : Frame (Fintype.card V)}
   · exact ⟨B, hsub hB, hBu, Or.inl he⟩
   · exact ⟨B, hsub hB, hBu, Or.inr ⟨hp, C, hsub hC, hCv, hb.1, hb.2.1, hb.2.2⟩⟩
 
-private theorem lock_origin_in_event (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
-    (hh : HonestCut r y (j + 1))
-    {l : Lock} (hl : l ∈ (Reads.atCut r y (j + 1)).node.ac.locks) :
-    (∃ k ∈ (Reads.atCut r y j).node.ac.locks, RunExtends r l.target k.target) ∨
-      ∃ p x, ConfirmedEvent r y j p x ∧ RunExtends r l.target x := by
+private def LockOrigins (r : (epbsSystem ep V).Run) (y : V) (j p : Nat) (ls : List Lock) : Prop :=
+  ∀ l ∈ ls, (∃ k ∈ (Reads.atCut r y j).node.ac.locks, RunExtends r l.target k.target) ∨
+    ∃ q < p, ∃ x, ConfirmedEvent r y j q x ∧ RunExtends r l.target x
+
+private theorem lock_origins_steps (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    (hh : HonestCut r y (j + 1)) :
+    LockOrigins r y j 0 (Reads.atCut r y j).node.ac.locks ∧
+      ∀ p e, (eventLog r y j)[p]? = some e → LockOrigins r y j p e.acPre.locks →
+        LockOrigins r y j (p + 1) e.acPost.locks := by
   let fg := (Reads.atCut r y (j + 1)).node.fg
   obtain ⟨hr, hb, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))
   have hsub : fg.tree ⊆ HonestBlocks r := fun _ h => honestBlocks_of_cut hv hh h
   have hF : fg.F ∈ HonestBlocks r := hsub (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
   have refl (x : Node) : RunExtends r x x := ⟨fg.F, hF, .refl⟩
-  let wrote (e : LogEntry (Family.params (Reads.atCut r y j))) (x : Node) :=
-    ∃ p, (eventLog r y j)[p]? = some e ∧ ConfirmedEvent r y j p x
-  have hstep (e) (he : e ∈ eventLog r y j) (l : Lock) (hl : l ∈ e.acPost.locks) :
+  have hstep (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j)))
+      (he : (eventLog r y j)[p]? = some e) (l : Lock) (hl : l ∈ e.acPost.locks) :
       (∃ k ∈ e.acPre.locks, RunExtends r l.target k.target) ∨
-        ∃ x, wrote e x ∧ RunExtends r l.target x := by
+        ∃ x, ConfirmedEvent r y j p x ∧ RunExtends r l.target x := by
     cases hc : e.cut with
     | fg f =>
-      exact Or.inl ⟨l, eventLog_fg_locks he hc ▸ hl, refl _⟩
+      exact Or.inl ⟨l, eventLog_fg_locks (List.mem_of_getElem? he) hc ▸ hl, refl _⟩
     | ac ℓ =>
-      obtain ⟨hs, hroot⟩ := (frameTrace_atCut (r := r) y j).2 e he ℓ hc
-      obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he
+      obtain ⟨hs, hroot⟩ := (frameTrace_atCut (r := r) y j).2 e (List.mem_of_getElem? he) ℓ hc
       have hanch (x : Node) (hx : ∃ B ∈ (eraseFrame ℓ.frame).tree, B.root = x.root) :
           Extends (eraseFrame ℓ.frame) ⟨(eraseFrame ℓ.frame).F.root, .pending⟩ x :=
         anchored_of_bound (by rintro _ ⟨C, hC, rfl⟩; exact anc_erase (hroot C hC))
@@ -2405,11 +2407,41 @@ private theorem lock_origin_in_event (hv : (epbsSystem ep V).Valid r) {y : V} {j
             boundTree_iff.mp hb C (hs hC) P (hs hP))) hx
       have lift {a b : Node} (h : Extends (eraseFrame ℓ.frame) a b) : RunExtends r a b :=
         runExtends_of_erased_frame (hs.trans hsub) ⟨_, hF⟩ h
-      rcases lock_writer_at_call hv hp hc hl hanch with ⟨k, hk, h⟩ | ⟨x, hx, h⟩
+      rcases lock_writer_at_call hv he hc hl hanch with ⟨k, hk, h⟩ | ⟨x, hx, h⟩
       · exact Or.inl ⟨k, hk, lift h⟩
-      · exact Or.inr ⟨x, ⟨p, hp, hx⟩, lift h⟩
-  rcases eventLog_lock_writer hstep refl (fun h h' => h.trans h') hl with
-    h | ⟨_, _, x, ⟨p, _, hx⟩, h⟩
+      · exact Or.inr ⟨x, hx, lift h⟩
+  refine ⟨?_, ?_⟩
+  · intro l hl
+    exact Or.inl ⟨l, hl, refl _⟩
+  · intro p e he hpre l hl
+    rcases hstep p e he l hl with ⟨k, hk, hlk⟩ | ⟨x, hx, hlx⟩
+    · rcases hpre k hk with ⟨k', hk', hkk'⟩ | ⟨q, hq, x, hx, hkx⟩
+      · exact Or.inl ⟨k', hk', hlk.trans hkk'⟩
+      · exact Or.inr ⟨q, Nat.lt_succ_of_lt hq, x, hx, hlk.trans hkx⟩
+    · exact Or.inr ⟨p, Nat.lt_succ_self p, x, hx, hlx⟩
+
+private theorem lock_origins_in_event (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    (hh : HonestCut r y (j + 1)) :
+    LockOrigins r y j (eventLog r y j).length (Reads.atCut r y (j + 1)).node.ac.locks ∧
+      ∀ p e, (eventLog r y j)[p]? = some e → LockOrigins r y j p e.acPre.locks :=
+  let ⟨h0, step⟩ := lock_origins_steps hv hh
+  eventLog_locks_forward h0 step
+
+/-- A lock in the pre-state of entry `p` traces to the start of the event or to a confirmation
+at a strictly earlier entry of that event. A write inside entry `p` does not count. -/
+theorem entry_lock_origin (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+    (hh : HonestCut r y (j + 1)) {e : LogEntry (Family.params (Reads.atCut r y j))}
+    (he : (eventLog r y j)[p]? = some e) {l : Lock} (hl : l ∈ e.acPre.locks) :
+    (∃ k ∈ (Reads.atCut r y j).node.ac.locks, RunExtends r l.target k.target) ∨
+      ∃ q < p, ∃ x, ConfirmedEvent r y j q x ∧ RunExtends r l.target x :=
+  (lock_origins_in_event hv hh).2 p e he l hl
+
+private theorem lock_origin_in_event (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    (hh : HonestCut r y (j + 1))
+    {l : Lock} (hl : l ∈ (Reads.atCut r y (j + 1)).node.ac.locks) :
+    (∃ k ∈ (Reads.atCut r y j).node.ac.locks, RunExtends r l.target k.target) ∨
+      ∃ p x, ConfirmedEvent r y j p x ∧ RunExtends r l.target x := by
+  rcases (lock_origins_in_event hv hh).1 l hl with h | ⟨p, _, x, hx, h⟩
   · exact Or.inl h
   · exact Or.inr ⟨p, x, hx, h⟩
 
@@ -2421,6 +2453,41 @@ theorem locksAnchored : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
   intro r sleepy _ _ y i hi l hl
   exact Or.inr (lock_origin_of_event_writers sleepy.1.1
     (fun _ hh _ h => lock_origin_in_event sleepy.1.1 hh h) i hi l hl)
+
+private theorem anchored_of_lock_origin (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    (hh : HonestCut r y (j + 1)) {x : Node}
+    (h : (∃ k ∈ (Reads.atCut r y j).node.ac.locks, RunExtends r x k.target) ∨
+      ∃ p a, ConfirmedEvent r y j p a ∧ RunExtends r x a) : Anchored r (j + 1) x := by
+  right
+  rcases h with ⟨k, hk, hxk⟩ | ⟨p, a, ha, hxa⟩
+  · have hle := Nat.le_succ j
+    have ht := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+      j (j + 1) hle hh.1
+    have hj : HonestCut r y j := ⟨hle.trans hh.1, fun hf => hh.2 (r.2.point.faultyAt_mono ht hf)⟩
+    obtain ⟨a, ⟨w, i, q, hi, hw, ha⟩, hka⟩ := lock_origin_of_event_writers hv
+      (fun _ h _ hl => lock_origin_in_event hv h hl) j hj k hk
+    exact ⟨a, ⟨w, i, q, hi.trans (Nat.lt_succ_self j), hw, ha⟩, hxk.trans hka⟩
+  · exact ⟨a, ⟨y, j, p, Nat.lt_succ_self j, hh.2, ha⟩, hxa⟩
+
+/-- Every lock in a logged pre-state is anchored by the containing honest event cut. -/
+theorem entry_locks_anchored (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+    (hh : HonestCut r y (j + 1)) {e : LogEntry (Family.params (Reads.atCut r y j))}
+    (he : (eventLog r y j)[p]? = some e) {l : Lock} (hl : l ∈ e.acPre.locks) :
+    Anchored r (j + 1) l.target :=
+  anchored_of_lock_origin hv hh ((entry_lock_origin hv hh he hl).imp id fun ⟨q, _, x, hx, hext⟩ =>
+    ⟨q, x, hx, hext⟩)
+
+/-- A tick duty prefix, including the state read by `.attest`, has anchored lock targets. -/
+theorem tickPre_locks_anchored (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat} {t : Time}
+    (hh : HonestCut r y (j + 1)) (he : r.2.events[j]? = some (.tick y t))
+    (hw : r.1.awake y t = true)
+    {pre post : List Duty} (hd : (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ post)
+    {l : Lock} (hl : l ∈ (Family.tickPre r y j t pre).1.st.node.ac.locks) :
+    Anchored r (j + 1) l.target := by
+  obtain ⟨h0, step⟩ := lock_origins_steps hv hh
+  obtain ⟨_, hpre⟩ := tickPre_locks_forward he hw hd h0 step
+  exact anchored_of_lock_origin hv hh ((hpre l hl).imp id fun ⟨q, _, x, hx, hext⟩ =>
+    ⟨q, x, hx, hext⟩)
 
 private def frozenTree (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (s : Nat) : Set (Beacon sp.n) :=
