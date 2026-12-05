@@ -192,6 +192,31 @@ theorem proposalRead_line_ready (hv : (epbsSystem ep V).Valid r)
   exact proposalRead_payload_ready hv hS hnet hC hpos hy hcall hz hP hs hyj hjT hav hu hg hrs hw
     hT hH hHon hAwake
 
+/-- **A ready payload at an honest cut is an honest admission and an availability**, the
+per-edge premise of `proposalRead_line_ready`: the held envelope was sent or admitted by the node
+at an earlier event (`envelope_admitted`), and the sample is available at its stamp by sample
+soundness, both by the cut's time. With `full_source_evidence` (a FULL edge below an honest
+ballot's target is ready at its caster's next cut) this discharges the premise from a counted
+honest ballot. -/
+theorem admission_of_ready (hv : (epbsSystem ep V).Valid r) {avail : PayloadId → Time → Prop}
+    (hSS : SampleSound r avail) {y : V} {m : Nat} (hm : m ≤ r.2.events.length)
+    (hy : r.2.point.HonestAt y (r.2.cutTime m)) {B : Beacon (Fintype.card V)}
+    (h : ReadyPayload B (Reads.atCut r y m).node.ac.holds (Reads.atCut r y m).node.ac.sampled
+      id) :
+    ∃ (P : Envelope (Fintype.card V)) (j : Nat) (u : Time), P.Binds B id ∧
+      SendOrAdmitAt r y j (.envelope P) ∧ r.2.point.HonestAt y (evtTime r j) ∧
+      evtTime r j ≤ r.2.cutTime m ∧ avail (payloadId B) u ∧ u ≤ r.2.cutTime m := by
+  obtain ⟨P, hh, hP, ⟨u, hu⟩⟩ := h
+  obtain ⟨j, hj, hs⟩ := envelope_admitted hv y hh
+  have hjm : evtTime r j ≤ r.2.cutTime m :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono (j + 1) m hj hm
+  have hid : (⟨P.slot, P.root, P.payload⟩ : PayloadId) = payloadId B := by
+    obtain ⟨-, h1, h2, h3⟩ := hP
+    simp only [payloadId, h1, h2, ← h3, id]
+  have hu' : (payloadId B, u) ∈ Reads.samples (Reads.atCut r y m).node.ac := hid ▸ hu
+  exact ⟨P, j, u, hP, hs, fun hf => hy (r.2.point.faultyAt_mono hjm hf), hjm,
+    hSS y m hm hy _ _ hu', sample_time_le_cut r.2 hv y hm hu'⟩
+
 end Consensus.EpbsGoldilocks
 
 end
