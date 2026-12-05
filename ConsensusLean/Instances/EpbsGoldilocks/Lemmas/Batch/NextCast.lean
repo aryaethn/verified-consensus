@@ -60,7 +60,7 @@ theorem castCut_slot_le (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
 after event `j`, emit the slot-`(b.slot + 1)` HEAD `a` with the tally `q`, with the honest block
 `b` in its store before the event, and a seed ballot naming `b` of slot at least `u`. Given that
 every high joint lock held by cut `j + 1` is comparable with `b`, that horizon-honest
-slot-`b.slot` ballots name `b`'s root, the shape premises of the honest view majority at the
+seated slot-`b.slot` ballots name `b`'s root, the shape premises of the honest view majority at the
 cast, the state readiness at the cast (`hReady`), and a walk input of the cast whose locks of
 slot `b.slot` or later are comparable with `b` (`hRun`), `a`'s target is at or above
 `⟨b, PENDING⟩`. -/
@@ -74,7 +74,7 @@ theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
     {a₀ : HeadVote (Fintype.card V)} {j₀ : Nat} (ha₀ : EmittedAt r a₀ j₀)
     (ha₀z : r.2.cutTime (j₀ + 1) ≤ z) (ha₀u : u ≤ a₀.slot) (ha₀b : a₀.target.root = b.root)
     (hRoot : ∀ c jc, EmittedAt r c jc → r.2.point.HonestAt (r.2.key c.signer) r.2.horizon →
-      c.slot = b.slot → c.target.root = b.root)
+      c.signer ∈ r.2.sel (.c1 b.slot) → c.slot = b.slot → c.target.root = b.root)
     {v : V} {j : Nat} (hjl : j < r.2.events.length)
     (hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
@@ -132,8 +132,8 @@ theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
   have hvote : ∀ k ∈ H, ∃ c ∈ q.heads.held, c.signer = k ∧ c ∈ q.heads.support ∧
       c.target = ⟨b.root, .pending⟩ ∧ ∀ c' ∈ q.heads.held, c'.signer = k → c' = c := by
     intro k hk
-    obtain ⟨-, hkh, c, hc, hck, hcs, hcsup, huniq, -, jc, -, hcE⟩ := hH k hk
-    have hr := hRoot c jc hcE (hck ▸ hkh) hcs
+    obtain ⟨hks, hkh, c, hc, hck, hcs, hcsup, huniq, -, jc, -, hcE⟩ := hH k hk
+    have hr := hRoot c jc hcE (hck ▸ hkh) (hck ▸ hks) hcs
     have hst := (hS2 c jc hcE hcs b hbH hr.symm).2 hcs.symm
     refine ⟨c, hc, hck, hcsup, ?_, huniq⟩
     cases hct : c.target with

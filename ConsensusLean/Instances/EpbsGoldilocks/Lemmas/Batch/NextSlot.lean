@@ -1,0 +1,117 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+
+/-! # Honest ballots of the candidate's slot and the next are above the candidate
+
+G4(b) conjunct 1's ballot step (`nextSlotBallot_above`), by strong induction on the event index:
+a seated, horizon-honest ballot of slot `b.slot` is above `⟨b, PENDING⟩` (`healthyBallot_above`);
+one of slot `b.slot + 1` is (`nextCast_above`), given the lines of the high joint locks and of the
+pre-cast locks, which follow from the claim for the earlier events (`hLinesStep`, `hRunStep`). -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+open Goldilocks Goldilocks.AC
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- **The candidate's next-slot line before event `j`**: every seated, horizon-honest ballot of
+slot `b.slot` or `b.slot + 1` emitted before event `j` is at or above `⟨b, PENDING⟩`. -/
+def NextLineBefore (r : (epbsSystem ep V).Run) (b : Beacon (Fintype.card V)) (j : Nat) : Prop :=
+  ∀ c jc, jc < j → EmittedAt r c jc → r.2.point.HonestAt (r.2.key c.signer) r.2.horizon →
+    c.signer ∈ r.2.sel (.c1 c.slot) → b.slot ≤ c.slot → c.slot ≤ b.slot + 1 →
+    RunExtends r ⟨b.root, .pending⟩ c.target
+
+theorem nextLineBefore_iff {b : Beacon (Fintype.card V)} {j : Nat} : NextLineBefore r b j ↔
+    ∀ c jc, jc < j → EmittedAt r c jc → r.2.point.HonestAt (r.2.key c.signer) r.2.horizon →
+      c.signer ∈ r.2.sel (.c1 c.slot) → b.slot ≤ c.slot → c.slot ≤ b.slot + 1 →
+      RunExtends r ⟨b.root, .pending⟩ c.target := Iff.rfl
+
+/-- **Seated, horizon-honest ballots of the candidate's slot and the next are above it.** In a
+drained run with the Healthy batch premise for `⟨b, PENDING⟩`, an honest block `b` of slot at
+least one and a seed ballot naming `b`, given at every honest slot-`(b.slot + 1)` cast: `b` held
+before the event (`hHeld`), the view majority's premises (`hS1`, `hS2`), the state readiness
+(`hReady`), and, from the claim for the earlier events, the lines of the high joint locks
+(`hLinesStep`) and of the locks of a walk input (`hRunStep`). -/
+theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    {b : Beacon (Fintype.card V)} {den : Nat} {full : Option (Beacon (Fintype.card V))}
+    (hB : HealthyBatch ep r b.slot den ⟨b.root, .pending⟩ full)
+    (hH : 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hFrame : ∀ (w : V) i, ∀ q ∈ Reads.talliesAt r w i, q.kind = .voter →
+      (∃ a : HeadVote (Fintype.card V), q.emittedHead = some a ∧ a.slot = b.slot ∧
+        Extends q.frame ⟨b.root, .pending⟩ a.target) →
+      r.2.point.HonestAt w q.time →
+      (∀ B ∈ q.frame.tree, 4 * r.1.ΔAC * B.slot ≤ q.time) ∧
+        Set.InjOn (fun C : Beacon (Fintype.card V) => C.root) q.frame.tree ∧ b ∈ q.frame.tree)
+    (hbH : b ∈ HonestBlocks r) (hs1 : 1 ≤ b.slot)
+    (hg : g ≤ 4 * r.1.ΔAC * (b.slot - 1 : Nat))
+    (hbz : 4 * r.1.ΔAC * b.slot + 3 * r.1.ΔAC ≤ z)
+    {a₀ : HeadVote (Fintype.card V)} {j₀ : Nat} (ha₀ : EmittedAt r a₀ j₀)
+    (ha₀z : r.2.cutTime (j₀ + 1) ≤ z) (ha₀u : u ≤ a₀.slot) (ha₀b : a₀.target.root = b.root)
+    (hHeld : ∀ (v : V) j (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
+      j < r.2.events.length → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
+      q ∈ Reads.talliesAt r v j → q.emittedHead = some a → a.slot = b.slot + 1 →
+      b ∈ (Reads.atCut r v j).node.fg.tree)
+    (hS1 : ∀ (v : V) j (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
+      j < r.2.events.length → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
+      q ∈ Reads.talliesAt r v j → q.emittedHead = some a → a.slot = b.slot + 1 →
+      ∀ c jc, EmittedAt r c jc → c.slot = b.slot → ∀ B ∈ HonestBlocks r,
+        B.root = c.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B)
+    (hS2 : ∀ c jc, EmittedAt r c jc → c.slot = b.slot → ∀ B ∈ HonestBlocks r,
+      B.root = c.target.root → B.slot ≤ c.slot ∧ (B.slot = c.slot → c.target.status = .pending))
+    (hReady : ∀ (v : V) j (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
+      j < r.2.events.length → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
+      q ∈ Reads.talliesAt r v j → q.emittedHead = some a → a.slot = b.slot + 1 →
+      ∀ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams
+        (Header (Fintype.card V)),
+      q.frame = eraseFrame st.toFrame → (Reads.atCut r v j).node.fg.tree ⊆ st.tree →
+      st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree → ∀ A : State (Fintype.card V),
+      (Reads.atCut r v j).node.ac.heads ⊆ A.heads →
+      (∀ e ∈ (Reads.atCut r v j).node.ac.blocks, e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) →
+      (∀ x ∈ (Reads.atCut r v j).node.ac.envelopes, x ∈ A.envelopes) →
+      (∀ x ∈ (Reads.atCut r v j).node.ac.observations, x ∈ A.observations) →
+      WalkInput (Family.params (Reads.atCut r v j)) q false A →
+      CastReady (Family.params (Reads.atCut r v j)) st A q.time b)
+    (hLinesStep : ∀ j, j < r.2.events.length → NextLineBefore r b j → ∀ l n, n ≤ j + 1 →
+      HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
+      RootsComparable r l.target.root b.root)
+    (hRunStep : ∀ (v : V) j (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
+      j < r.2.events.length → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
+      q ∈ Reads.talliesAt r v j → q.emittedHead = some a → a.slot = b.slot + 1 →
+      NextLineBefore r b j →
+      ∃ A : State (Fintype.card V), WalkInput (Family.params (Reads.atCut r v j)) q false A ∧
+        ∀ l ∈ A.locks, (Family.params (Reads.atCut r v j)).slot q.time - 1 ≤ l.slot →
+          (∃ B ∈ q.frame.tree, B.root = l.target.root) →
+          NodesComparable r ⟨b.root, .pending⟩ l.target) :
+    ∀ a j, EmittedAt r a j → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      a.signer ∈ r.2.sel (.c1 a.slot) → b.slot ≤ a.slot → a.slot ≤ b.slot + 1 →
+      RunExtends r ⟨b.root, .pending⟩ a.target := by
+  intro a j
+  induction j using Nat.strong_induction_on generalizing a with
+  | _ j ih =>
+  intro ha hah hseat hlo hhi
+  rcases (by omega : a.slot = b.slot ∨ a.slot = b.slot + 1) with has | has
+  · exact healthyBallot_above hv hB hH hFrame hbH ha hah (has ▸ hseat) has
+  obtain ⟨q, hq, hem, hqh⟩ := emittedAt_iff.mp ha
+  obtain ⟨e, he, het⟩ := cast_event r hv hq hem
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hcutT : r.2.cutTime (j + 1) = q.time := by simpa only [Model.Run.cutTime, he] using het
+  have hvh : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (j + 1)) := hcutT ▸ hqh
+  have IH : NextLineBefore r b j := fun c jc hjc => ih jc hjc c
+  exact nextCast_above hv hnc hD hF hK hbH hs1 hg hbz ha₀ ha₀z ha₀u ha₀b
+    (fun c jc hc hch hcs hcsl => healthyBallot_root hv hB hH hFrame hc hch hcs hcsl)
+    hjl hvh hq hem has (hHeld _ j q a hjl hvh hq hem has) (hLinesStep j hjl IH)
+    (hS1 _ j q a hjl hvh hq hem has) hS2 (hReady _ j q a hjl hvh hq hem has)
+    (hRunStep _ j q a hjl hvh hq hem has IH)
+
+end Consensus.EpbsGoldilocks
+
+end
