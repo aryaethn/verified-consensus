@@ -2710,3 +2710,84 @@ with X ⪯ L, all honest ballots extend ⟨X, st_L⟩.
 
 So report_follow's base case needs the seed (§28's induction starting from an earlier warm
 proposal), not HeadsTargetProposal of the first warm proposal alone.
+
+### §30: RegularConfirmationCarried (Refined, Compat/HealedSources)
+
+**Claim.** An honest `regular m` call at `ts(m+1)+2Δ`, after d, returns x = `getConfirmation`:
+x has a strict majority of all held participants on the early support (`AC.lean:247-250`,
+`Confirmation.lean:135-136`), and that may be fewer than c participants. Then every honest HEAD
+of every slot > m (cast by z) RunExtends x. The slot-(m+1) ballots are cast before the call
+records x; the claim is still a claim about them.
+
+**Verdict.**
+- **Core m+1: HOLDS-WITH-PREMISE.** Premises: (P1) anchor compatibility, needed only for slow (z)
+  locks; and (P2) x's line FG-viable in each voter's restricted set.
+- **All later slots: HOLDS** given the core and P2 at each slot. No lock on x is needed.
+
+**What transfers from the reader to every slot-(m+1) voter** (Healthy: full participation, honest
+seats > c/2 by βK = ½):
+- **Supporters.** An early supporter of x is a ballot the reader held before `ts m + 2Δ`.
+  NetService delivers it to every honest node before `ts m + 3Δ = freeze(m+1)` (strict
+  deadline). It is single at the reader at `ts(m+1)+2Δ`, so every voter's view holds no second
+  ballot from that signer either.
+- **Participants.** Voter participants (frozen view plus merged declarations) ⊆ reader
+  participants, because anything a voter holds before freeze reaches the reader by
+  `ts(m+1) < ts(m+1)+2Δ`.
+- **So x-line scores win.** Each x-line node's wildcard score at a voter is ≥ the reader's score of
+  x, which is > reader participants/2 ≥ voter participants/2. Every beacon edge on x's line has
+  a strict majority (eligible and best), and every older status split on x's line has its x side
+  > participants/2.
+  - FULL side: eligible whatever `parentViable` says.
+  - EMPTY side: e > f.
+  - No §21c tie.
+- **No fresh split on x's line.** `Candidate` (`Confirmation.lean:120-121`) excludes status
+  children of slot-m blocks, so x is at most ⟨B_m,PENDING⟩.
+- **FULL readiness.** honest > participants/2, so x has an honest early supporter. Its `ready`
+  check (`AC.lean:291`) means it observed every FULL sample on x's line before `ts m + Δ`.
+  SampleSound plus NetService (the envelope) plus ServiceR then give every voter the sample by
+  `ts m + 3Δ`, and the envelope stamp is before `freeze(m+1)`. So FULL on x's line is in every
+  voter's domain, including the restricted cut, and tryHead's `ready` retreat does not drop
+  below x.
+- **Same-slot early casts** on a slot-(m+1) block C off x's line: C enters through the
+  `C.slot = slot` gate but scores 0 against the x-line child's majority, so the walk never
+  takes it.
+
+**(P1) The anchor.** Unlock at slot m+1 trims locks with slot < m, and keeps x' only if
+2·|conflict(x')| < **committeeSize** (`AC.lean:148-150`). x's supporters conflict with every
+x' incompatible with x. But x needs only > participants/2 supporters. With 3 faulty seats
+silent (participants 7, 4 supporters), 2·4 = 8 < 10, and an incompatible x' survives when the
+other three slot-m ballots are compatible with it.
+- **Local failure shape.** An honest v holds a live x' ⋈ x; the three non-x honest ballots of
+  slot m sit above x'. Then v's anchor is x' and its slot-(m+1) ballot does not extend x.
+- **Which locks can be x'?**
+  - **Fast regular locks cannot.** They need c ≤ 2·score (`AC.lean:259`), which is exactly the
+    trim threshold. Their supporters trim every incompatible lock at the next slot, every
+    next-slot honest ballot then extends them, and unanimity carries them forever. An honest
+    supporter of x then makes x comparable with them.
+  - **Optimistic locks cannot.** Their ¾·c actual signers share a single-ballot signer with x's
+    supporters.
+  - **Slow z locks can be weak.** They are built from the node's saved confirmations
+    (`AC.lean:260-261`), each only a participant majority. A z ⪯ x_s (s ≤ m−1) is comparable
+    with x if x_s carries to slot m, which is this claim at an earlier slot. So P1 is an
+    induction on slots.
+- **The base.**
+  - Pre-GST locks expire by slot(g)+k (expiry ≤ creation + k), and drainTime ≥ slot(g)+2k+8
+    (a ≥ resetCut(g) ≈ g + 3 slots).
+  - In the window right after GST, z locks built from confirmations made while pre-GST locks
+    were live are not covered. I could not close that window. I found no run either: an
+    alternating weak-confirmation pattern gives z below the meet, and the weak confirmations
+    create no fast locks.
+  - So state P1 as a premise, or prove the induction with a base after slot(g)+2k.
+- **The manager's question.** Slot-(m+2) ballots with slot m+1 locking nothing on x: they cannot
+  leave x's line, given the core at m+1. All honest slot-(m+1) ballots extend x, and honest seats
+  > c/2, so at slot m+2:
+  - conflicts with any lock incompatible with x are ≥ honest > c/2, so every such lock is trimmed;
+  - every split below x has the x side as an honest majority;
+  - FULL readiness comes by relay as above.
+
+  Fresh splits above x are irrelevant to "extends x". The same induction covers every later
+  slot.
+
+**(P2) Viability.** x is a `Candidate` in the reader's frame, not necessarily viable. Each voter
+needs x's line in `viableTree S`. In a drained run this is §17(4)/§19's (C): post-reset heights
+above H come only from honest rows below honest high fast locks. It is not derived here.
