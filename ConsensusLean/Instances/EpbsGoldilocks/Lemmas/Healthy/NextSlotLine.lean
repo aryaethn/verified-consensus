@@ -4,9 +4,13 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCar
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Entry
 
 /-! # Honest next-slot ballots are on the candidate's line (V2 consumer form)
 
@@ -142,6 +146,106 @@ theorem readLine_viable (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem e
   obtain ⟨-, -, W, hW, hWv, hBW⟩ :=
     lineViable_of_drained hv hnc hD hB hF hK hVoted hLine k hk hkz v hvk B hBk hFB .refl hHigh
   exact ⟨hC, hFC, W, hW, hWv, hCB.trans hBW⟩
+
+section FinalizedTip
+
+open Goldilocks
+
+/-- The height events finalize the old finalization or a pending root. -/
+private theorem heightEvents_F' (gp : FG.FGParams) (σ : FG.ChainState gp.n) :
+    (gp.heightEvents σ).F = σ.F ∨ ∃ p ∈ σ.pending, (gp.heightEvents σ).F = p.2 := by
+  obtain ⟨F, hF, σ₁, rfl, hc, hcase⟩ := gp.heightEvents_cases σ
+  have hFe : (gp.heightEvents σ).F = F := by
+    rcases hcase with ⟨-, h⟩ | ⟨-, -, h⟩ | ⟨-, -, h⟩ <;> rw [h] <;> rfl
+  rcases hc with ⟨h1, -⟩ | ⟨hm, -⟩
+  · exact Or.inl (hFe.trans h1)
+  · exact Or.inr ⟨(hF, F), hm, hFe⟩
+
+/-- A state transition finalizes the parent's finalization or one of its pending roots. -/
+private theorem transition_F' {gp : FG.FGParams} {σ σ' : FG.ChainState gp.n}
+    {B : FG.FGBlock gp.n} (h : gp.stateTransition σ B = some σ') :
+    σ'.F = σ.F ∨ ∃ p ∈ σ.pending, σ'.F = p.2 := by
+  obtain ⟨-, he⟩ := gp.stateTransition_eq_some.1 h
+  obtain ⟨f, p, t, hf⟩ := FG.ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
+  rw [hf] at he
+  subst he
+  exact heightEvents_F' gp _
+
+/-- The finalized tip of a reachable store is genesis, or below a held block's slot (a copy of
+`ParentSplit`'s private `store_F_genesis_or_lt`). -/
+private theorem store_F_genesis_or_lt' {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
+    {st : Goldilocks.Store P ACP} (hr : st.Reachable acp₀) :
+    st.F = P.genesisBlock acp₀ ∨ ∃ W ∈ st.tree, st.F.slot < W.slot := by
+  obtain ⟨hF, -, -, -, -, -, W, hW, hWF⟩ := Goldilocks.Store.cache_invariants P ACP acp₀ st hr
+  obtain ⟨-, hcoh, hg, hgW⟩ := Goldilocks.Store.accepted_tree P ACP acp₀ st hr
+  cases hp : W.parent with
+  | none =>
+    have hWg : W = P.genesisBlock acp₀ := by
+      rcases Relation.ReflTransGen.cases_tail (hgW W hW) with h | ⟨Y, -, hY⟩
+      · exact h
+      · rw [hY.2.2] at hp; cases hp
+    left
+    apply hcoh.1 hF hg
+    rw [← hWF, hWg]
+    change (st.σ P.genesisRoot).F = P.genesisRoot
+    rw [hr.σ_genesis]
+    rfl
+  | some pr =>
+    right
+    obtain ⟨X, hX, rfl, ht⟩ := hr.step_σ hW hp
+    have hXW : X.slot < W.slot := hcoh.2 X hX W hW hp
+    obtain ⟨c, hc, hl, hlast, hσ⟩ := Goldilocks.Store.chain_state_of_chain P ACP acp₀ st hr X hX
+    have hroots := P.fg.mem_roots_of_chainState hσ
+    have hanc := Goldilocks.Store.anc_of_linked c _ hg hc hl X (by
+      rcases hlast with ⟨rfl, rfl⟩ | h
+      · rfl
+      · simp [List.getLast?_cons, h])
+    have hmem : st.F.root ∈ P.fg.roots (c.map Block.fgView) := by
+      rw [← hWF]
+      rcases transition_F' ht with h | ⟨q, hq, h⟩
+      · rw [h]; exact hroots.2.2.1
+      · rw [h]; exact hroots.2.2.2.2 q hq
+    obtain ⟨Y, hY, hYr⟩ : ∃ Y ∈ P.genesisBlock acp₀ :: c, Y.root = st.F.root := by
+      simpa [FG.FGParams.roots, Block.fgView, Params.fg, Params.genesisBlock, eq_comm] using hmem
+    have hYt : Y ∈ st.tree := by
+      rcases List.mem_cons.1 hY with rfl | h
+      exacts [hg, hc _ h]
+    rw [← hcoh.1 hYt hF hYr]
+    exact ⟨W, hW, lt_of_le_of_lt ((hanc Y hY).slot_le hcoh).1 hXW⟩
+
+end FinalizedTip
+
+/-- **D: the finalized tip of an honest cut store in the next slot is below the candidate.** Let
+`b` be held above the reset height at an honest cut `i`, honest attestations above the reset
+height be sourced by locks of `Q`, all comparable with `b` up to cut `j`. At an honest cut `j`
+whose store holds `b` and only blocks of slot at most `b.slot + 1`, the finalized tip is an
+ancestor of `b`: it is comparable with `b` (`voterFinalized_comparable`), and strictly above `b`
+it would be finalized below a block of slot above `b.slot + 1`. -/
+theorem finalized_anc_candidate (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
+    (hA : AttSourcedByLock r Q (resetHeight r g)) {b : Beacon (Fintype.card V)} {x : V}
+    {i : Nat} (hi : i ≤ r.2.events.length) (hx : r.2.point.HonestAt x (r.2.cutTime i))
+    (hbx : b ∈ (Reads.atCut r x i).node.fg.tree)
+    (hbh : resetHeight r g < ((Reads.atCut r x i).node.fg.σ b.root).h) {y : V} {j : Nat}
+    (hj : j ≤ r.2.events.length) (hy : r.2.point.HonestAt y (r.2.cutTime j))
+    (hlines : ∀ l n, n ≤ j → Q l n → RootsComparable r l.target.root b.root)
+    (hbj : b ∈ (Reads.atCut r y j).node.fg.tree)
+    (hslot : ∀ B ∈ (Reads.atCut r y j).node.fg.tree, B.slot ≤ b.slot + 1) :
+    (Reads.atCut r y j).node.fg.Anc (Reads.atCut r y j).node.fg.F b := by
+  have hcoh := heldBlocks_coherent hv hnc
+  obtain ⟨hR, hBd, -, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)
+  have hH := store_subset_honestBlocks hv hj hy
+  have hFm := (Goldilocks.Store.cache_invariants _ _ _ _ hR).1
+  rcases voterFinalized_comparable hv hnc hD hA hi hx hbx hbh hj hy hlines with h | h
+  · have hbF := store_anc_of_held_anc hcoh (h.mono honestBlocks_subset_held) hFm
+    rcases AC.slot_lt_of_store_anc hBd hbF with rfl | hlt
+    · exact .refl
+    rcases store_F_genesis_or_lt' hR with hg | ⟨W, hW, hFW⟩
+    · rw [hg]; exact (Goldilocks.Store.accepted_tree _ _ _ _ hR).2.2.2 b hbj
+    · have := hslot W hW
+      omega
+  · exact store_anc_of_held_anc hcoh (h.mono honestBlocks_subset_held) hbj
 
 end Consensus.EpbsGoldilocks
 
