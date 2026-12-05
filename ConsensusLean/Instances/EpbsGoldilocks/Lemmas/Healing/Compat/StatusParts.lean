@@ -124,10 +124,12 @@ def StatusAnchorInput (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z
       ∀ a d, q.walkDomain = some (a, d) → ∃ y, Extends q.frame a y ∧
         (Extends q.frame y L.target ∨ Extends q.frame L.target y)
 
-/-- **(a2) The domain**: `L.target` is in the recorded walk domain. -/
+/-- **(a2) The domain**: `L.target` is in the recorded walk domain, given the carry of the
+sources before the cast (`StatusPrior`). -/
 def StatusDomainInput (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
     r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+    StatusPrior r Q z j →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∀ a d, q.walkDomain = some (a, d) → d L.target
@@ -143,6 +145,7 @@ theorem statusAnchorInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusAnc
 theorem statusDomainInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusDomainInput r Q z ↔
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
       r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+      StatusPrior r Q z j →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
         (∃ B ∈ q.frame.tree, B.root = L.target.root) →
         ∀ a d, q.walkDomain = some (a, d) → d L.target := Iff.rfl
@@ -192,7 +195,7 @@ theorem statusWalkInput_of_parts (hv : (epbsSystem ep V).Valid r) {Q : Lock → 
   have hLt : L.target = ⟨B.root, L.target.status⟩ := by
     cases hT : L.target; rw [hT] at hBr; simp only [Node.mk.injEq, and_true]; exact hBr.symm
   refine ⟨B, hB, hBr, fun a d had => ⟨?_, statusDomainInput_iff.mp hD L n hL hst c j hc hjz hlt
-    hab q hq hqe ⟨B, hB, hBr⟩ a d had⟩⟩
+    hab hprior q hq hqe ⟨B, hB, hBr⟩ a d had⟩⟩
   obtain ⟨y, hay, hy⟩ := hanc a d had
   rw [hLt] at hy ⊢
   exact anchor_good_of_below hinj hB hay hy

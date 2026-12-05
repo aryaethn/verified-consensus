@@ -109,7 +109,7 @@ theorem statusWalkInput_of_good {Q : Lock → Nat → Prop}
   intro L n hL hst c j hc hjz hlt hab hprior q hq hqe hBf
   obtain ⟨B, hB, hBr⟩ := hBf
   refine ⟨B, hB, hBr, fun a d had => ⟨?_, statusDomainInput_iff.mp hD L n hL hst c j hc hjz hlt
-    hab q hq hqe ⟨B, hB, hBr⟩ a d had⟩⟩
+    hab hprior q hq hqe ⟨B, hB, hBr⟩ a d had⟩⟩
   simpa only [hBr] using statusAnchorGood_iff.mp hG L n hL hst c j hc hjz hlt hab hprior q hq hqe
     ⟨B, hB, hBr⟩ a d had
 
