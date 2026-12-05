@@ -1,9 +1,14 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusAnchor
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularSource
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 
 /-! # No sibling status above the voter's live locks (`StatusLockNoSplit`, lock clause)
 
@@ -149,6 +154,56 @@ theorem statusLockNoSplit_of_sources (hv : (epbsSystem ep V).Valid r)
         rwa [hRr, hTr, ← hp] at h
       · exact statusPrior_iff.mp hprior l₀ j hQ₀ hp aL jL hjL haL hjLz (by omega) hab₀
     exact key aL.target hLaL hl₀a
+
+/-! ### The high source family -/
+
+/-- **A node above a status node of a high beacon is high**, at any honest cut store holding its
+root: heights grow along store ancestry and agree across stores. -/
+theorem highAt_of_runExtends (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {H ρ : Nat} (hH : HighAt r H ρ) {s : Status} {y : Node}
+    (h : RunExtends r ⟨ρ, s⟩ y) {v : V} {j : Nat} (hj : j ≤ r.2.events.length)
+    (hvj : r.2.point.HonestAt v (r.2.cutTime j))
+    (hy : ∃ Y ∈ (Reads.atCut r v j).node.fg.tree, Y.root = y.root) : HighAt r H y.root := by
+  have hcoh := heldBlocks_coherent hv hnc
+  have hsub := honestBlocks_subset_held (r := r)
+  have hinj := hcoh.1.mono hsub
+  have hreach (w : V) (m : Nat) := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w m)).1
+  have hheld (w : V) (m : Nat) :
+      (Reads.atCut r w m).node.fg.tree ⊆ FGProjection.RunCuts.HeldBlocks r :=
+    fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, m, h⟩
+  obtain ⟨x, i, hi, hxi, X, hX, hXr, hXh⟩ := highAt_iff.mp hH
+  have hXH : X ∈ HonestBlocks r := store_subset_honestBlocks hv hi hxi hX
+  obtain ⟨F, -, h⟩ := runExtends_iff.mp h
+  obtain ⟨C, hC, hCr, hXC⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F, ∅⟩) hinj hXH
+    (i := s) (y := y) (by rw [hXr]; exact h)
+  obtain ⟨Y, hY, hYr⟩ := hy
+  obtain rfl : Y = C := hcoh.1 (hheld v j hY) (hsub hC) (hYr.trans hCr.symm)
+  have hXY := store_anc_of_held_anc hcoh (Goldilocks.Anc.mono hsub hXC) hY
+  have hXv : X ∈ (Reads.atCut r v j).node.fg.tree := by
+    rcases Relation.ReflTransGen.cases_head hXY with rfl | ⟨_, hp, _⟩
+    · exact hY
+    · exact hp.1
+  rw [ProtocolBlocks.σ_eq_of_mem (hreach x i) (hreach v j) hcoh.1 (hheld x i) (hheld v j) hX
+    hXv] at hXh
+  exact highAt_iff.mpr ⟨v, j, hj, hvj, Y, hY, hYr,
+    hXh.trans_le (Goldilocks.Healing.h_le_of_store_anc (hreach v j) hXY)⟩
+
+/-- **`StatusCutSource` for the high source family**, given the floor `σ + k ≤ L.slot`: a live
+lock of a node honest at the cut, above a status node of `L`'s high beacon, is a slow source
+lock above the floor with a high target. -/
+theorem statusCutSource_highSourceLock (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {σ H : Nat}
+    (hfl : ∀ L n, HighSourceLock r σ H L n → σ + ep.k ≤ L.slot) :
+    StatusCutSource r (HighSourceLock r σ H) := by
+  rw [statusCutSource_iff]
+  intro L n hL _ v j hj hvj l₀ hl₀ hsl st' hB
+  have hk : (Family.params (Reads.atCut r v j)).k = ep.k := rfl
+  have hfL := hfl L n hL
+  have hvj' : r.2.point.HonestAt v (r.2.cutTime j) :=
+    fun hf => hvj (r.2.point.faultyAt_mono (cutTime_le hv (Nat.le_succ j) hj) hf)
+  obtain ⟨R, hR, hRr⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v j)).2.2.1 l₀ hl₀
+  refine highSourceLock_iff.mpr ⟨sourceLock_iff.mpr (Or.inr ⟨hj.le, v, hvj', hl₀, by omega⟩), ?_⟩
+  exact highAt_of_runExtends hv hnc (highSourceLock_iff.mp hL).2 hB hj.le hvj' ⟨R, hR, hRr⟩
 
 end Consensus.EpbsGoldilocks
 
