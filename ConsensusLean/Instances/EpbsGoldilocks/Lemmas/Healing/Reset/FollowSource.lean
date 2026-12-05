@@ -17,8 +17,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHal
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowDescendant
@@ -755,6 +757,173 @@ theorem proposal_head_of_walk_prefix (hv : (epbsSystem ep V).Valid r)
     exact fgBeforeCall_honestBlocks hv (isCall_of_log_index hq).1 hw (hfr ▸ hC).1
   exact ⟨D, hD, hDE.trans ((hroot hmem hE (hbr.trans hEx.symm)).symm.trans hhead.symm),
     hsub hD, hPD.mono hsub⟩
+
+/-- The viable-prefix case of the warm fast-lock carry. These are the inputs
+in the actual, unfrozen proposer view. A seed proposal on a different line
+does not supply the directional votes. -/
+def WindowProposerCover {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Frame sp.n)
+    (t : Time) (P : Beacon sp.n) (seats honest : Finset (Fin sp.n)) : Prop :=
+  P.slot < sp.slot t ∧ honest ⊆ seats ∧ 2 * (seats \ honest).card < seats.card ∧
+  sp.committeeSize ≤ 2 * honest.card ∧ (AC.views sp A Φ t true).participants ⊆ seats ∧
+  (∀ k ∈ honest, ∃ a ∈ (AC.views sp A Φ t true).held,
+    a.signer = k ∧ a ∈ (AC.views sp A Φ t true).support ∧
+    Extends Φ ⟨P.root, .pending⟩ a.target ∧
+    ∀ c ∈ (AC.views sp A Φ t true).held, c.signer = k → c = a) ∧
+  (∀ l ∈ AC.live sp A Φ t, sp.slot t - 1 ≤ l.slot →
+    Extends Φ ⟨P.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨P.root, .pending⟩) ∧
+  (∀ X ∈ Φ.tree, Extends Φ ⟨X.root, .full⟩ ⟨P.root, .pending⟩ →
+    ReadyPayload X A.holds A.sampled id)
+
+private theorem proposal_head_of_viable_prefix (hv : (epbsSystem ep V).Valid r)
+    {w : V} {k q : Nat} (hw : r.2.point.HonestAt w (evtTime r k))
+    {e : LogEntry (Family.params (Reads.atCut r w k))} (he : (eventLog r w k)[q]? = some e)
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r w k)))}
+    (hfr : ℓ.frame = (fgBeforeCall r w k q).toFrame)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ ℓ.frame.viableTree ℓ.frame.tree) {d h}
+    (hd : ((epbsAC (Family.params (Reads.atCut r w k))).proposal
+      e.acPre ℓ.frame (evtTime r k)).2 = some (d, h))
+    {seats honest : Finset (Fin (Fintype.card V))}
+    (hcover : WindowProposerCover (sp := Family.params (Reads.atCut r w k)) (eraseState e.acPre)
+      (eraseFrame ℓ.frame) (evtTime r k) (eraseBlock P) seats honest) :
+    ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧
+      Anc (HonestBlocks r) P D := by
+  classical
+  let sp := Family.params (Reads.atCut r w k)
+  let Φ := eraseFrame ℓ.frame
+  let A := eraseState e.acPre
+  let t := evtTime r k
+  have hr := reachable_fgBeforeCall (r := r) w k q
+  have hΦ : Φ = eraseFrame (fgBeforeCall r w k q).toFrame := congrArg eraseFrame hfr
+  have hTree : Φ.tree.Finite := hΦ.symm ▸ AC.erase_finite hr
+  have hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree := hΦ.symm ▸ AC.erase_injOn hr
+  have hF : Φ.F ∈ Φ.tree := hΦ.symm ▸ AC.erase_F_mem hr
+  have hb : BoundTree (fgBeforeCall r w k q).tree := by
+    have hN := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w (k + 1))).2.1
+    have hsub := (fgBeforeCall_tree_bounds (r := r) w k q).2
+    exact boundTree_iff.mpr fun C hC B hB => boundTree_iff.mp hN C (hsub hC) B (hsub hB)
+  have hfloor (x : Node) (hx : ∃ X ∈ Φ.tree, X.root = x.root) :
+      Extends Φ ⟨Φ.F.root, .pending⟩ x := by
+    rw [hΦ] at hx ⊢
+    exact AC.erase_anchored hb x hx
+  obtain ⟨hPm, hFP, B, hB, hBV, hPB⟩ := hP
+  have hPv : eraseBlock P ∈ Φ.viableTree Φ.tree :=
+    ⟨⟨P, hPm, rfl⟩, anc_erase hFP, eraseBlock B, ⟨B, hB, rfl⟩, ⟨B, hBV, rfl⟩, anc_erase hPB⟩
+  obtain ⟨hslot, hsub, hmaj, hcommittee, hpart, hvotes, hlocks, hfull⟩ := hcover
+  have hAnchor := proposer_anchor_of_directional_votes (sp := sp) (A := A) (t := t) hRoot
+    (hfloor _ ⟨eraseBlock P, hPv.1, rfl⟩) honest hcommittee
+    (fun s hs => by
+      obtain ⟨a, ha, has, hsup, hPa, _⟩ := hvotes s hs
+      exact ⟨a, hsup, ha, has, hPa⟩) hlocks
+  have hpath := (proposer_walk_extends_sampled_viable_carrier (sp := sp) (A := A) (t := t)
+    hTree hRoot hF hPv hslot hfloor hfull seats honest hsub hmaj hpart hvotes hAnchor).2
+  have hx := walk_root_mem (sp := sp) A Φ t hF true
+  obtain ⟨_, hxroot⟩ := AC.beacon_spec (sp := sp) hx
+  change Extends Φ ⟨P.root, .pending⟩
+    ⟨(AC.beacon sp Φ (AC.walk sp A Φ t true).2.1).root, (AC.walk sp A Φ t true).2.1.status⟩ at hpath
+  rw [hxroot] at hpath
+  exact proposal_head_of_walk_prefix hv hw he hfr hPm hd hpath
+
+/-- Run-level supplier still needed for the non-finalized case. Its source is
+an arbitrary warm stored fast lock, not necessarily below a unanimous honest proposal. -/
+def WindowProposerCoverSupply (r : (epbsSystem ep V).Run) (g b : Time) (s₀ N M : Nat)
+    (top : Prop) (J : Beacon (Fintype.card V)) : Prop :=
+  HealthyRun r g → NetService r g b → CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon →
+  FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+  max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+  ∀ y j (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
+  r.2.point.HonestAt y (evtTime r j) → (eventLog r y j)[p]? = some e →
+  slotStart r (s₀ + 2 * ep.k) ≤ evtTime r j → evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC →
+  ∀ (l : Lock), l ∈ e.acPre.locks → l.fast →
+  (Family.params (Reads.atCut r y j)).slot (evtTime r j) ≤ l.slot + 2 →
+  ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+  ∀ w k q e' ℓ, r.2.point.HonestAt w (evtTime r k) →
+  (eventLog r w k)[q]? = some e' → e'.cut = .ac ℓ → ℓ.call = .proposal →
+  ℓ.frame = (fgBeforeCall r w k q).toFrame →
+  ∀ d h, ((epbsAC (Family.params (Reads.atCut r w k))).proposal
+    e'.acPre ℓ.frame (evtTime r k)).2 = some (d, h) →
+  slotStart r ((Family.params (Reads.atCut r y j)).slot (evtTime r j) + 2) ≤ evtTime r k →
+  evtTime r k ≤ slotStart r N → ¬ Anc (HonestBlocks r) P ℓ.frame.F →
+  P ∈ ℓ.frame.viableTree ℓ.frame.tree →
+  ∃ seats honest, WindowProposerCover (sp := Family.params (Reads.atCut r w k))
+    (eraseState e'.acPre) (eraseFrame ℓ.frame) (evtTime r k) (eraseBlock P) seats honest
+
+/-- The window carry follows from proposer's directional cover in its actual
+logged frame. Neither the delivery nor the floor case needs that cover. -/
+theorem windowFastCarry_of_proposerCover {g b : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (cover : WindowProposerCoverSupply r g b s₀ N M top J) :
+    WindowFastCarry r g b s₀ N M top J := by
+  apply windowFastCarry_of_stored
+  intro hh hn hc hb hW hg hNb y j p e hy he hjw hjhi l hl hf hs P hP hPr
+    w k q e' ℓ hw he' hcut hcall hfr d h hd hk hkN
+  have hq := (List.getElem?_eq_some_iff.mp he').1
+  by_cases hfloor : Anc (HonestBlocks r) P ℓ.frame.F
+  · exact proposal_head_of_report_below_floor hh.1.1 hw he' hcut hfr hfloor hd
+  rcases windowFastLock_floor_or_held_descendant hh hn hW hg hNb hy he hjw hjhi hl hf hs hP hPr
+    hq hw hk hkN with hF | ⟨D, hD, hPD, hline⟩
+  · exact (hfloor (hfr.symm ▸ hF)).elim
+  have hmono : Monotone (slotStart r) := fun _ _ hab =>
+    Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hab) (by linarith only [r.1.ΔAC_pos])
+  have hj0 : 0 ≤ evtTime r j := by
+    have hj := (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1
+    rw [Family.evtTime_of (List.getElem?_eq_getElem hj)]
+    exact (hh.1.1.in_horizon _ (List.getElem_mem hj)).1
+  have hsj : s₀ ≤ (Family.params (Reads.atCut r y j)).slot (evtTime r j) := by
+    have hts := ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y j)) hj0 s₀
+    exact_mod_cast hts.mp ((hmono (show s₀ ≤ s₀ + 2 * ep.k by omega)).trans hjw)
+  have hkl := (hmono (show s₀ ≤ (Family.params (Reads.atCut r y j)).slot (evtTime r j) + 2
+    by omega)).trans hk
+  have hkh : evtTime r k ≤ slotStart r N + 2 * r.1.ΔAC := by
+    linarith only [hkN, r.1.ΔAC_pos]
+  rcases call_floor_or_viable_prefix hW hh.1 hq hw hkl hkh
+    (horizon_faults_below_intersection (r := r) hh.2.2.2.1.1) hD hPD hline with hF | hv
+  · exact (hfloor (hfr.symm ▸ hF)).elim
+  have hv' : P ∈ ℓ.frame.viableTree ℓ.frame.tree := hfr.symm ▸ hv
+  obtain ⟨seats, honest, hcover⟩ := cover hh hn hc hb hW hg hNb y j p e hy he hjw hjhi l hl hf hs
+    P hP hPr w k q e' ℓ hw he' hcut hcall hfr d h hd hk hkN hfloor hv'
+  exact proposal_head_of_viable_prefix hh.1.1 hw he' hfr hv' hd hcover
+
+/-- A logged same-slot live fast lock on `L` carries its line to any honest
+proposal at least two slots later. The witness is a pre-call live lock, not
+just a write to the stored locks or unanimity of that slot's HEADs. -/
+theorem warmLine_of_windowFastCarry {g b : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (carry : WindowFastCarry r g b s₀ N M top J)
+    (hh : HealthyRun r g) (hn : NetService r g b) (hc : CatchRun r g (2 * r.1.ΔAC))
+    (hb : b ≤ r.2.horizon) (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
+    {i k : Nat} {L Q : Beacon (Fintype.card V)} (hL : L ∈ HonestBlocks r)
+    (hQ : HonestProposal r k Q) (hLwarm : s₀ + 2 * ep.k ≤ L.slot)
+    (hgap : L.slot + 2 ≤ Q.slot) (hQN : Q.slot ≤ N)
+    {y : V} {p : Nat} {e : LogEntry (Family.params (Reads.atCut r y i))}
+    (hy : r.2.point.HonestAt y (evtTime r i)) (he : (eventLog r y i)[p]? = some e)
+    (hi : slotStart r L.slot ≤ evtTime r i) (hi' : evtTime r i < slotStart r (L.slot + 1))
+    {l : Lock} (hl : l ∈ AC.live (Family.params (Reads.atCut r y i)) (eraseState e.acPre)
+      (eraseFrame (fgBeforeCall r y i p).toFrame) (evtTime r i))
+    (hlfast : l.fast) (hlslot : l.slot = L.slot) (hlroot : L.root = l.target.root) :
+    Anc (HonestBlocks r) L Q := by
+  have hpos : 0 < Q.slot := by omega
+  obtain ⟨q, e', ℓ, d, h, Pr, he', hcut, hcall, hd, hPr, hPrd, hparent, _⟩ :=
+    proposal_parent_logged hQ.1 hpos
+  have hk : evtTime r k = slotStart r Q.slot := by
+    simp [evtTime, Model.Run.cutTime, hQ.1.1, Model.Event.time, slotStart]
+  have hw : r.2.point.HonestAt (r.2.key Q.proposer) (evtTime r k) := fun hf =>
+    hQ.2 (r.2.faultyAt_mono (by rw [hk]; linarith only [r.1.ΔAC_pos]) hf)
+  have hmono : Monotone (slotStart r) := fun _ _ hab =>
+    Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hab) (by linarith only [r.1.ΔAC_pos])
+  have hislot : (Family.params (Reads.atCut r y i)).slot (evtTime r i) = L.slot :=
+    ProtocolBlocks.slot_of_mem _ L.slot hi hi'
+  have hiN := hi'.le.trans (hmono (show L.slot + 1 ≤ N by omega))
+  have hPrH := fgBeforeCall_honestBlocks hh.1.1
+    (isCall_of_log_index (List.getElem?_eq_some_iff.mp he').1).1 hw hPr
+  obtain ⟨D, _, hDd, hDH, hLD⟩ := carry hh hn hc hb hW hg hNb y i p e hy he
+    ((hmono hLwarm).trans hi) (by linarith only [hiN, r.1.ΔAC_pos])
+    l hl hlfast (by rw [hislot, hlslot]; omega) L hL hlroot _ k q e' ℓ hw he' hcut hcall
+    (acCall_frame_eq_replay he' hcut) d h hd (by rw [hislot, hk]; exact hmono hgap)
+    (hk.trans_le (hmono hQN))
+  have hcoh := FGProjection.RunCuts.held_coherent r hh.1.1 hh.1.2
+    (S := HonestBlocks r) fun _ ⟨z, j, _, _, _, _, _, h⟩ =>
+      FGProjection.RunCuts.mem_heldBlocks.mpr ⟨z, j, h⟩
+  have hDPr := hcoh.1 hDH hPrH (congrArg (·.root) (hDd.trans hPrd.symm))
+  exact hLD.tail ⟨hDH, honestProposal_mem_honestBlocks hh.1.1 hh.1.2 hQ hpos, hDPr ▸ hparent⟩
 
 /-- **Later proposals above an unfinalized report** (the body of D2's `FollowAboveFinality`),
 from the frame-window fast-lock carry: the report's raw source lies below the block named by
