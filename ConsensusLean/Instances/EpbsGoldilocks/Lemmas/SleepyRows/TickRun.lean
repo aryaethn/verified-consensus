@@ -98,6 +98,69 @@ private theorem duties_update (m : Nat) :
     · cases he
 
 variable (r) in
+/-- **The update tick's first logged call reads the slot-`m` HEADs of the pre-tick pool.** Its
+pre-state is the node's AC state at the cut, and it consumes every HEAD of slot `m`. -/
+theorem tick_consumes (hv : (epbsSystem ep V).Valid r) {y : V} {k m : Nat}
+    (hk : r.2.events[k]? = some (.tick y (updateTime r m)))
+    (hjoin : AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
+      (updateTime r m)) :
+    ∃ e, (eventLog r y k)[0]? = some e ∧ e.acPre.heads = (Reads.atCut r y k).node.ac.heads ∧
+      ∀ a : HeadVote (Fintype.card V), a.slot = m → Consumes e (evtTime r k) (.head a) := by
+  classical
+  let P := protoOf (epbsFamily ep) r.1
+  let d := updateTime r m
+  let nd := r.2.stateBefore k y
+  let start : Model.Node P := ⟨P.clock nd.st d (mempool r.2.inbox y d), nd.seen⟩
+  let L : Family.Local ep (pubOf r.1) := start.st
+  have hmem : Event.tick y d ∈ r.2.events := List.mem_of_getElem? hk
+  have hawake : r.1.awake y d = true := hv.tick_awake y d hmem
+  have hsel : r.2.ownKey y ∈ r.2.sel (P.role (.tick d)) := by
+    change r.2.ownKey y ∈ r.2.sel .localDuty
+    rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+    exact Finset.mem_univ _
+  obtain ⟨rest, hds, -⟩ := duties_update (r := r) m
+  let sp := Family.params L
+  let A' := eraseState L.node.ac
+  let Φ' := eraseFrame (Goldilocks.Node.frame L.node)
+  have hΔ : 0 < sp.Δ := r.1.ΔAC_pos
+  have hslot : sp.slot d = m + 1 := slot_updateTime L m
+  have ht : d = sp.ts (sp.slot d) + 2 * sp.Δ := by
+    rw [hslot]
+    change 4 * r.1.ΔAC * m + 6 * r.1.ΔAC = 4 * r.1.ΔAC * ((m + 1 : Nat) : Int) + 2 * r.1.ΔAC
+    push_cast; ring
+  have hj' : AC.joined sp A' d := hjoin
+  obtain ⟨⟨pre, htal⟩, -⟩ := AC.tick_update (Φ := Φ') L.key hj' hΔ ht (by rw [hslot]; omega)
+  rw [hslot, Nat.add_sub_cancel] at htal
+  let r0 := Goldilocks.Node.acCall L.key L.node d .tick
+  let e0 : LogEntry (Family.params L) := ⟨.duty (.tick d), r0.2, L.node.ac, r0.1.ac⟩
+  have hlog : ∃ tail, eventLog r y k = e0 :: tail := by
+    have h1 : eventLog r y k = (CallLog.tickLog r.2 nd y d).2 := by
+      unfold eventLog
+      rw [hk]
+      simp
+      rfl
+    rw [h1]
+    unfold CallLog.tickLog
+    simp only [hawake, ↓reduceIte]
+    unfold CallLog.runDutiesLog
+    rw (config := {transparency := .default}) [hds, foldLog_cons]
+    unfold CallLog.dutyStepLog
+    rw [ite_eq_left hsel]
+    exact ⟨_, rfl⟩
+  obtain ⟨tail, htail⟩ := hlog
+  rw [htail]
+  refine ⟨e0, rfl, by rfl, fun a ha => ⟨_, rfl, ?_, Or.inl ⟨AC.regularTally Φ' A' d m, ?_, ?_⟩⟩⟩
+  · rw [show evtTime r k = d by simp only [evtTime, Model.Run.cutTime, hk]; rfl]
+    exact hj'
+  · change AC.regularTally Φ' A' d m ∈ (AC.tick sp A' Φ' d L.key).1.tallies.take
+      ((AC.tick sp A' Φ' d L.key).1.tallies.length - A'.tallies.length)
+    rw [htal]
+    simp only [List.length_append, List.length_cons]
+    rw [show pre.length + (A'.tallies.length + 1) - A'.tallies.length = pre.length + 1 by omega]
+    exact List.mem_iff_getElem.mpr ⟨pre.length, by simp, by simp⟩
+  · rw [AC.regularTally_slot, ha]
+
+variable (r) in
 /-- **The update tick runs the regular update of slot `m` on the pre-tick state.** Its result
 is a slotted confirmation of `y` at the tick, and if not vetoed it is below the record after
 the tick. -/

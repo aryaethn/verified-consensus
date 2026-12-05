@@ -9,6 +9,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCar
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -144,6 +145,107 @@ theorem rooted_of_support {n : Nat} {A : State n} {Φ : Frame n} {s : Nat} {c : 
     obtain ⟨B, hB, hr, -⟩ := hB
     exact ⟨B, hB, hr⟩
   · exact absurd h (not_lt.mpr le_top)
+
+/-- **A ready node restarted only before its awake window.** -/
+theorem ready_restart_le (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time}
+    (hy : ReadyRead ep r y u) {j : Nat} (hR : RestartAt r y j) (hju : evtTime r j ≤ u) :
+    evtTime r j ≤ max 0 (u - 19 * r.1.ΔAC) := by
+  have hc : (epbsSystem ep V).cDur (epbsContract ep) r = 19 * r.1.ΔAC := rfl
+  obtain ⟨-, -, -, hawk⟩ := hy
+  obtain ⟨w, hw⟩ := Family.restart_event hv hR
+  obtain ⟨-, -, hsl⟩ := hv.restart_at_wake y w (List.mem_of_getElem? hw)
+  rw [Family.evtTime_of hw] at hju ⊢
+  change w ≤ u at hju
+  change w ≤ max 0 (u - 19 * r.1.ΔAC)
+  by_contra hgt
+  push Not at hgt
+  have h0 := (le_max_left 0 (u - 19 * r.1.ΔAC)).trans_lt hgt
+  have h1 := (le_max_right 0 (u - 19 * r.1.ΔAC)).trans_lt hgt
+  have h0' := Int.add_one_le_of_lt h0
+  have hlo : max 0 (u - (epbsSystem ep V).cDur (epbsContract ep) r - 1) ≤ w - 1 := by
+    rw [hc]; exact max_le (by linarith) (by linarith)
+  have h2 : r.1.awake y (w - 1) = true := hawk (w - 1) hlo (by linarith)
+  rw [h2] at hsl
+  exact Bool.noConfusion hsl
+
+/-- **An honest slot-`m` HEAD is in the reader's pool, stamped before `t_m + 2Δ`.** The cast is
+in `[t_m, t_m + Δ]`; the reader's update tick consumes slot-`m` HEADs (`tick_consumes`) and
+its relay deadline is at most `t_m + 2Δ`, so the service retains the ballot; a second ballot
+of the same honest signer and slot would be the same emission (stock `honest_batch_at_update`,
+`Service/Batch.lean:64`). -/
+theorem emitted_stamped (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
+    {y : V} {k m : Nat} {u : Time}
+    (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
+    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hjoin : AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
+      (updateTime r m))
+    {a : HeadVote (Fintype.card V)} {j : Nat} (hE : EmittedAt r a j) (ham : a.slot = m)
+    (hhd : r.2.point.HonestAt (r.2.key a.signer) (updateTime r m)) :
+    ∃ t < 4 * r.1.ΔAC * m + 2 * r.1.ΔAC, (a, t) ∈ (Reads.atCut r y k).node.ac.heads := by
+  classical
+  have hv := hrun.1.1
+  have hΔ := r.1.ΔAC_pos
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hk).1
+  have htk : evtTime r k = updateTime r m := by simp only [evtTime, Model.Run.cutTime, hk]; rfl
+  have hck : r.2.cutTime k ≤ updateTime r m := by
+    rw [← htk]; exact hl.cutTime_mono k (k + 1) (Nat.le_succ k) hkl
+  obtain ⟨q, hq, hqa, hhon⟩ := emittedAt_iff.mp hE
+  obtain ⟨hsend, hjt, hlo, hhi⟩ := head_cast_sends hv hq hqa
+  rw [ham] at hlo hhi
+  have hm0 : (0 : Time) ≤ 4 * r.1.ΔAC * m := by positivity
+  obtain ⟨e, he0, hheads, hcons⟩ := tick_consumes r hv hk hjoin
+  obtain ⟨ℓ, hℓ, -⟩ := hcons a ham
+  have hyk : r.2.point.HonestAt y (evtTime r k) := by
+    rw [htk]; exact fun hf => hy.2.2.1 (r.2.faultyAt_mono hdu hf)
+  -- the reader's restarts are before slot `m`
+  have hrst : ∀ i ≤ k, RestartAt r y i → evtTime r i ≤ 4 * r.1.ΔAC * m := by
+    intro i hi hR
+    have hiu : evtTime r i ≤ u := by
+      have := Family.evtTime_le_evtTime hv hi hkl
+      linarith
+    have := ready_restart_le hv hy hR hiu
+    have h2 : max 0 (u - 19 * r.1.ΔAC) ≤ 4 * r.1.ΔAC * m :=
+      max_le hm0 (by unfold updateTime at hud; linarith)
+    linarith
+  have hdl : ∀ i ≤ k, deadline r y i (evtTime r j) r.1.ΔAC ≤ 4 * r.1.ΔAC * m + 2 * r.1.ΔAC := by
+    intro i hi
+    have hd := Family.deadline_le (τ := evtTime r j) (δ := r.1.ΔAC)
+      (fun i' hi' hR => hrst i' (hi'.trans hi) hR)
+    have : max (evtTime r j) (4 * r.1.ΔAC * m) ≤ 4 * r.1.ΔAC * m + r.1.ΔAC :=
+      max_le hhi (by linarith)
+    linarith
+  have hupd : 4 * r.1.ΔAC * m + 2 * r.1.ΔAC ≤ evtTime r k := by
+    rw [htk]; unfold updateTime; linarith
+  obtain ⟨use, huse, k', p', e', hearl, -, -, -, hKeep⟩ :=
+    hsvc.message (r.2.key a.signer) j (.head a) (hjt ▸ hhon) hsend (hm0.trans hlo) y k 0 e ℓ
+      hyk he0 hℓ ((hdl k le_rfl).trans (hupd.trans (htk ▸ hdu.trans hy.2.1)))
+      ((hdl k le_rfl).trans hupd)
+  have hue : use = e := Option.some.inj (huse.symm.trans he0)
+  subst use
+  have hk'k : k' ≤ k := by rcases hearl with h | ⟨h, -⟩ <;> omega
+  have hc := hKeep (hcons a ham)
+  change Pool.counts (e.acPre.heads.filter fun b => decide
+    (b.2 < deadline r y k' (evtTime r j) r.1.ΔAC)) a at hc
+  rw [hheads] at hc
+  -- a pool ballot of the honest signer is an emission
+  have emitted : ∀ b t, (b, t) ∈ (Reads.atCut r y k).node.ac.heads → b.signer = a.signer →
+      ∃ j', EmittedAt r b j' := by
+    intro b t hb hs
+    obtain ⟨j', -, hj'⟩ := pool_ballot_emitted hv hkl.le hb
+      (fun hf => hhd (r.2.faultyAt_mono hck (hs ▸ hf)))
+    exact ⟨j', hj'⟩
+  have once := honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)
+  rcases hc with h | ⟨b, hb, c, hc, hne, hbs, hcs, hbk, hck'⟩
+  · obtain ⟨⟨a', t⟩, ht, rfl⟩ := List.mem_map.mp h
+    obtain ⟨hmem, hlt⟩ := List.mem_filter.mp ht
+    exact ⟨t, lt_of_lt_of_le (of_decide_eq_true hlt) (hdl k' hk'k), hmem⟩
+  · exfalso
+    obtain ⟨⟨b', tb⟩, hbm, rfl⟩ := List.mem_map.mp hb
+    obtain ⟨⟨c', tc⟩, hcm, rfl⟩ := List.mem_map.mp hc
+    obtain ⟨jb, hjb⟩ := emitted b' tb (List.mem_filter.mp hbm).1 hbk
+    obtain ⟨jc, hjc⟩ := emitted c' tc (List.mem_filter.mp hcm).1 hck'
+    exact hne (once b' c' jb jc hjb hjc (hbk.trans hck'.symm) (hbs.trans hcs.symm))
 
 section Leaves
 
