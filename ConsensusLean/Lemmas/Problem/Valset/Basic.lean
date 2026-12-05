@@ -9,6 +9,29 @@ local instance : DecidablePred (fun p : Prop => p) := Classical.propDecidable
 variable {V : Type} [Fintype V] [DecidableEq V]
 variable {S : System V}
 
+omit [DecidableEq V] in
+theorem card_slot : Fintype.card (Slot V) = Fintype.card V := Fintype.card_fin _
+
+omit [DecidableEq V] in
+theorem pull_ones (e : Slot V ≃ V) : pull e (fun _ => 1) = fun _ => 1 := by
+  rfl
+
+omit [DecidableEq V] in
+theorem pull_reindex (e : Slot V ≃ V) (w : Weight V) : pull e (w ∘ e) = w := by
+  funext v
+  simp only [pull, Function.comp_apply, Equiv.apply_symm_apply]
+
+omit [DecidableEq V] in
+theorem mass_pull (e : Slot V ≃ V) (w : Weight (Slot V)) (A : Finset V) :
+    mass (pull e w) A = mass w (A.map e.symm.toEmbedding) := by
+  simp only [mass, pull, Finset.sum_map, Equiv.toEmbedding_apply]
+
+omit [DecidableEq V] in
+theorem total_pull (e : Slot V ≃ V) (w : Weight (Slot V)) :
+    total (pull e w) = total w := by
+  rw [total, mass_pull]
+  simp only [Equiv.toEmbedding, Finset.map_univ_equiv, total]
+
 theorem ordered_through (pre : CommittedLog) (x t : Nat)
     (h : LogOrdered (pre ++ [.request x t])) : EpochsThrough pre t := by
   have hp := List.pairwise_append.mp h
@@ -21,17 +44,19 @@ theorem ordered_request_prefix (before rest : CommittedLog) (y ty : Nat)
   have hp : before ++ [.request y ty] <+: before ++ .request y ty :: rest :=
     ⟨rest, by simp⟩
   exact h.sublist hp.sublist
-theorem event_observed {M : Policy V} {I : Interface S}
+omit [DecidableEq V] in
+theorem event_observed {M : Policy (Slot V)} {I : Interface S}
     (B : ExecutionBinding S M I) (r : S.Run) (v : V) (i : Nat)
     (e : TestEvent V) (h : B.eligibleTest r v i e) : e ∈ I.events r v i :=
   (B.eventsExact r v i e).2 h
 
-theorem observed_event {M : Policy V} {I : Interface S}
+omit [DecidableEq V] in
+theorem observed_event {M : Policy (Slot V)} {I : Interface S}
     (B : ExecutionBinding S M I) (r : S.Run) (v : V) (i : Nat)
     (e : TestEvent V) (h : e ∈ I.events r v i) : B.eligibleTest r v i e :=
   (B.eventsExact r v i e).1 h
 
-omit [Fintype V] [DecidableEq V] in
+omit [DecidableEq V] in
 /-- Saturated take cannot invent a counting candidate after the last block,
 even when the full divergent path installs the proposed source. -/
 theorem accountability_end_not_candidate (M : Policy V) (I : Interface S)

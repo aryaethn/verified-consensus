@@ -51,6 +51,7 @@ def EngineReadouts.Pinned {O : OutputSchema} {Info : Type}
     [DecidableEq Info] [Countable Info] {F : Shape.ChainShapeFamily O Info}
     (R : EngineReadouts F V) (I : Interface (Shape.Sys F V))
     (D : ExecutionData (Shape.Sys F V)) : Prop :=
+  (∀ r, I.runKey r = r.2.key) ∧
   (∀ r v i, I.events r v i = R.consumed r v i ∧
     I.adoptedChain r v i = R.adopted r.1 v (r.2.stateBefore i v).st) ∧
   (∀ r v i e, D.eligibleTest r v i e ↔ e ∈ R.consumed r v i) ∧
@@ -62,10 +63,10 @@ The engine reader implementation itself still needs concrete model review. -/
 structure DynamicShapeAdapter (O : OutputSchema) (Info : Type)
     [DecidableEq Info] [Countable Info] (V : Type) [Fintype V] [DecidableEq V]
     (C : Advertisement V) where
-  shape : Policy V → Shape.ChainShapeFamily O Info
-  engine : (M : Policy V) → EngineReadouts (shape M) V
-  interface : (M : Policy V) → Interface (Model.sysOf O (Shape.compiled (shape M)) V)
-  execution : (M : Policy V) → ExecutionData (Model.sysOf O (Shape.compiled (shape M)) V)
+  shape : Policy (Slot V) → Shape.ChainShapeFamily O Info
+  engine : (M : Policy (Slot V)) → EngineReadouts (shape M) V
+  interface : (M : Policy (Slot V)) → Interface (Model.sysOf O (Shape.compiled (shape M)) V)
+  execution : (M : Policy (Slot V)) → ExecutionData (Model.sysOf O (Shape.compiled (shape M)) V)
 
 /-- Model-level extraction certification. This is a new target, NOT discharged
 by supplying an arbitrary eligibleTest predicate. Promotion requires identifying
@@ -102,7 +103,7 @@ premise. Proposal inclusion is refined to transaction inclusion by the existing
 payload bridge; weighted common-source accountability is an additional claim. -/
 structure DynamicChainClaims {O : OutputSchema} {Info : Type}
     [DecidableEq Info] [Countable Info] (F : Shape.ChainShapeFamily O Info)
-    (M : Policy V) (I : Interface (Model.sysOf O (Shape.compiled F) V))
+    (M : Policy (Slot V)) (I : Interface (Model.sysOf O (Shape.compiled F) V))
     (K : Contract Blocks.ProgressReq) (R : EnvPoint V → Prop := fun _ => True) : Prop where
   outputValid : (Shape.Sys F V).HoldsAlways fun r => R ((Shape.Sys F V).pt r) →
     ∀ cap g, O.output cap = some g → Shape.OutputValid r.2 g
@@ -165,7 +166,7 @@ structure DynamicShapeObligations {O : OutputSchema} {Info : Type}
   guardIdle : ∀ M ∈ C.supports, Shape.GuardIdleAlways (F.shape M)
   fidelity : DynamicExtractionFaithful C F
   integrity : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).Holds
-    (ConsentedSubmitted _ M)
+    (ConsentedSubmitted _ M (F.interface M))
     (fun _ => RequestIntegrity M (F.execution M))
   final : (O.output .final).isSome
   adequate : ∀ M ∈ C.supports, Adequate (Shape.Sys (F.shape M) V)

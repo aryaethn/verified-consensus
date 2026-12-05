@@ -167,10 +167,33 @@ def interface : Interface system where
   entryFinalizedEpoch _ _ _ := 0
   entryFinalizedTime _ _ _ := 0
   onReadPath _ _ _ i s := s = source (ledger i)
+  runKey _ := Equiv.refl (Fin 2)
+
+/-- A nonidentity PKI moves asymmetric slot weights; leaving the observed
+vector in slot order is rejected by source binding. -/
+def swappedInterface : Interface system :=
+  { interface with runKey := fun _ => Equiv.swap 0 1 }
+
+theorem mapped_source_not_cosmetic :
+    pull (swappedInterface.runKey ()) (policy.snapshot []).2 0 = 0 ∧
+    pull (swappedInterface.runKey ()) (policy.snapshot []).2 1 = 1 ∧
+    ¬ Bound (V := Fin 2) policy swappedInterface () (source []) := by
+  refine ⟨by decide, by decide, ?_⟩
+  intro h
+  rcases h.2.2.1 with h | h
+  · have hw := congrFun h.2.2.2 0
+    have hn : (source []).snapshot.weights 0 ≠
+        pull (swappedInterface.runKey ()) (policy.captured policy.init) 0 := by decide
+    exact hn hw
+  · have hw := congrFun h.2 0
+    have hn : (source []).snapshot.weights 0 ≠
+        pull (swappedInterface.runKey ()) (policy.snapshot (source []).log).2 0 := by decide
+    exact hn hw
 
 theorem source_bound (L : Ledger)
-    (h : L = [] ∨ L = [7] ∨ L = [8]) : Bound policy interface () (source L) := by
-  refine ⟨⟨?_, rfl, rfl⟩, List.prefix_refl _, Or.inr rfl, ?_⟩
+    (h : L = [] ∨ L = [7] ∨ L = [8]) :
+    Bound (V := Fin 2) policy interface () (source L) := by
+  refine ⟨⟨?_, rfl, rfl⟩, List.prefix_refl _, Or.inr ⟨rfl, rfl⟩, ?_⟩
   · rcases h with rfl | rfl | rfl <;> simp [interface]
   · have h0 : (source L).snapshot.weights 0 = 1 := by
       simp [source, Policy.snapshot, policy]
@@ -191,8 +214,8 @@ theorem bind : Bind system policy interface () := by
   · intro a b hab
     have hab' : (a, b) = (forkSource, forkSource) := hab
     cases hab'
-    have hb : Bound policy interface () forkSource := by
-      refine ⟨⟨by simp [interface], rfl, rfl⟩, ?_, Or.inr rfl, ?_⟩
+    have hb : Bound (V := Fin 2) policy interface () forkSource := by
+      refine ⟨⟨by simp [interface], rfl, rfl⟩, ?_, Or.inr ⟨rfl, rfl⟩, ?_⟩
       · simp [forkSource, source]
       · exact (source_bound [] (by simp)).2.2.2
     exact ⟨hb, hb, rfl, rfl, rfl⟩
@@ -246,7 +269,7 @@ theorem changing_adoption :
 /-- A genesis source attached cosmetically to a changed candidate is rejected.
 An old source on an actually old candidate remains permitted. -/
 theorem stale_not_installed :
-    ¬ Installed policy interface () { source [] with chain := [7] } := by
+    ¬ Installed (V := Fin 2) policy interface () { source [] with chain := [7] } := by
   simp [Installed, Policy.installed, InstalledPair.logs, policy, interface, source, logOf]
 
 /-- Distinct owners may safely use the same local nonce. -/
