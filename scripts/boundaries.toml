@@ -294,6 +294,11 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Refined ancestry uses FG genesis and retained header identity without raw injectivity; reached only through Sleepy.Invariant and RunAncestry (the exception above)."
 
 [[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
+reason = "An honest FULL voter's readiness uses the verified envelope and sample of its FULL cast (tryHead_full_source, tryHead_full_ready)."
+
+[[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "Outage sampling uses the FULL-vote and FULL-parent readiness and envelope admission facts."
