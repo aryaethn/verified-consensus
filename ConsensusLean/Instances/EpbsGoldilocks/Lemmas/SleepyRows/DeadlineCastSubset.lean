@@ -14,7 +14,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
 As `SleepyRows/DeadlineCast.lean`, with the deadline replay's tree equality replaced by
 inclusion and the walk-set condition on the caster's extra old blocks
 (`deadline_walk_of_proposer_replay_of_subset`): a healthy run does not give equality, since a
-faulty validator can show the caster alone a late block of an old slot. -/
+faulty validator can show the caster alone a late block of an old slot. Inclusion and the
+walk-set condition are read above both finalized blocks: the caster may have finalized a newer
+block than the proposer. -/
 
 public section
 
@@ -46,17 +48,27 @@ def DeadlineCastInputsSubset (r : (epbsSystem ep V).Run) (i : Nat) (B : Beacon (
     ∃ (k : Nat) (p : Tally (Fintype.card V)), B.slot = k + 1 ∧
       p ∈ Reads.talliesAt r (r.2.key B.proposer) i ∧ p.kind = .proposer ∧
       Goldilocks.FrameOK p.frame ∧ Goldilocks.FrameOK q.frame ∧
-      (∀ X ∈ p.frame.tree, X.slot ≤ k → X ∈ q.frame.tree) ∧
-      (∀ X ∈ q.frame.tree, X.slot ≤ k → X ∉ p.frame.tree → q.frame.Anc p.frame.F X →
+      (∀ X ∈ p.frame.tree, X.slot ≤ k →
+        (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F X) → X ∈ q.frame.tree) ∧
+      (∀ X ∈ q.frame.tree, X.slot ≤ k → X ∉ p.frame.tree →
+        (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F X) →
         (∀ A, WalkInput sp q false A →
           (∀ e ∈ A.blocks, e ∈ (Reads.atCut r y (j + 1)).node.ac.blocks ∨
             (eraseBlock e.1, e.2) ∈ (Reads.atCut r y (j + 1)).node.ac.blocks) →
           Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (k + 1)) ≤
             A.targetStamp ⟨X.root, .pending⟩) ∧
         ∀ C ∈ q.frame.tree, C.slot = k + 1 → ¬ q.frame.Anc X C) ∧
-      (∀ X ∈ p.frame.tree, X.slot ≤ k →
-        (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads)) ∧
+      (q.frame.F ∈ p.frame.tree →
+        ∀ X ∈ p.frame.tree, ∀ Y ∈ q.frame.tree, X.root = Y.root → X = Y) ∧
+      (∀ X ∈ p.frame.tree, X.slot ≤ k → X ∈ q.frame.viableHeads → X ∈ p.frame.viableHeads) ∧
+      (∀ R ∈ q.frame.tree, B.parent = some R.root → R ∈ q.frame.viableHeads) ∧
       (∀ X ∈ q.frame.viableHeads, X.slot ≤ k → q.frame.Anc X B → X ∈ p.frame.tree) ∧
+      (∀ C ∈ q.frame.tree, C.slot < k → q.frame.Anc C B →
+        (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F C) →
+        ForkChoice.parentViable p.frame C → ForkChoice.parentViable q.frame C ∨
+          q.heads.participants.card < 2 * q.heads.score (Extends q.frame ⟨C.root, .full⟩) true ∨
+          q.heads.score (Extends q.frame ⟨C.root, .full⟩) true <
+            q.heads.score (Extends q.frame ⟨C.root, .empty⟩) true) ∧
       ScoreViewAgree p.heads q.heads ∧
       (∃ (R : Beacon (Fintype.card V)) (u : Status), R ∈ q.frame.tree ∧ ChildBinds R B u) ∧
       ((AC.walk sp (eraseState (proposalRead ep r i (r.2.key B.proposer)
@@ -85,14 +97,14 @@ def DeadlineCastInputsSubset (r : (epbsSystem ep V).Run) (i : Nat) (B : Beacon (
           chooseStatus q.frame aq (sp.slot q.time) C q.heads
             (AC.splitCount sp A q.frame (sp.slot q.time) false C) dq A.holds id = ap.status) ∧
         (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .empty →
-          Extends q.frame ap ⟨C.root, .empty⟩ →
+          Extends p.frame ap ⟨C.root, .empty⟩ →
           Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
           dq ⟨C.root, .full⟩ →
           (C.slot = k ∧ directMajority C (AC.splitCount sp A q.frame (k + 1) false C) ∨
             C.slot < k ∧ OlderFullWins q.frame q.heads C) →
           dp ⟨C.root, .full⟩) ∧
         (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .full →
-          Extends q.frame ap ⟨C.root, .full⟩ →
+          Extends p.frame ap ⟨C.root, .full⟩ →
           Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
           dq ⟨C.root, .empty⟩ → dp ⟨C.root, .empty⟩) ∧
         (∀ v t, (v, t) ∈ A.ptc → v.slot = k →
@@ -160,17 +172,27 @@ theorem deadlineCastInputsSubset_of_parts (hv : (epbsSystem ep V).Valid r) {i : 
             (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id) ∧
       ∀ (k : Nat) (p : Tally (Fintype.card V)), B.slot = k + 1 →
         p ∈ Reads.talliesAt r (r.2.key B.proposer) i → p.kind = .proposer →
-        (∀ X ∈ p.frame.tree, X.slot ≤ k → X ∈ q.frame.tree) ∧
-        (∀ X ∈ q.frame.tree, X.slot ≤ k → X ∉ p.frame.tree → q.frame.Anc p.frame.F X →
+        (∀ X ∈ p.frame.tree, X.slot ≤ k →
+          (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F X) → X ∈ q.frame.tree) ∧
+        (∀ X ∈ q.frame.tree, X.slot ≤ k → X ∉ p.frame.tree →
+          (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F X) →
           (∀ A, WalkInput sp q false A →
             (∀ e ∈ A.blocks, e ∈ (Reads.atCut r y (j + 1)).node.ac.blocks ∨
               (eraseBlock e.1, e.2) ∈ (Reads.atCut r y (j + 1)).node.ac.blocks) →
             Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (k + 1)) ≤
               A.targetStamp ⟨X.root, .pending⟩) ∧
           ∀ C ∈ q.frame.tree, C.slot = k + 1 → ¬ q.frame.Anc X C) ∧
-        (∀ X ∈ p.frame.tree, X.slot ≤ k →
-          (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads)) ∧
+        (q.frame.F ∈ p.frame.tree →
+          ∀ X ∈ p.frame.tree, ∀ Y ∈ q.frame.tree, X.root = Y.root → X = Y) ∧
+        (∀ X ∈ p.frame.tree, X.slot ≤ k → X ∈ q.frame.viableHeads → X ∈ p.frame.viableHeads) ∧
+        (∀ R ∈ q.frame.tree, B.parent = some R.root → R ∈ q.frame.viableHeads) ∧
         (∀ X ∈ q.frame.viableHeads, X.slot ≤ k → q.frame.Anc X B → X ∈ p.frame.tree) ∧
+        (∀ C ∈ q.frame.tree, C.slot < k → q.frame.Anc C B →
+          (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F C) →
+          ForkChoice.parentViable p.frame C → ForkChoice.parentViable q.frame C ∨
+            q.heads.participants.card < 2 * q.heads.score (Extends q.frame ⟨C.root, .full⟩) true ∨
+            q.heads.score (Extends q.frame ⟨C.root, .full⟩) true <
+              q.heads.score (Extends q.frame ⟨C.root, .empty⟩) true) ∧
         ScoreViewAgree p.heads q.heads ∧
         ((AC.walk sp (eraseState (proposalRead ep r i (r.2.key B.proposer)
           (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending ∨
@@ -198,14 +220,14 @@ theorem deadlineCastInputsSubset_of_parts (hv : (epbsSystem ep V).Valid r) {i : 
             chooseStatus q.frame aq (sp.slot q.time) C q.heads
               (AC.splitCount sp A q.frame (sp.slot q.time) false C) dq A.holds id = ap.status) ∧
           (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .empty →
-            Extends q.frame ap ⟨C.root, .empty⟩ →
+            Extends p.frame ap ⟨C.root, .empty⟩ →
             Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
             dq ⟨C.root, .full⟩ →
             (C.slot = k ∧ directMajority C (AC.splitCount sp A q.frame (k + 1) false C) ∨
               C.slot < k ∧ OlderFullWins q.frame q.heads C) →
             dp ⟨C.root, .full⟩) ∧
           (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .full →
-            Extends q.frame ap ⟨C.root, .full⟩ →
+            Extends p.frame ap ⟨C.root, .full⟩ →
             Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
             dq ⟨C.root, .empty⟩ → dp ⟨C.root, .empty⟩) ∧
           (∀ v t, (v, t) ∈ A.ptc → v.slot = k →
@@ -218,7 +240,8 @@ theorem deadlineCastInputsSubset_of_parts (hv : (epbsSystem ep V).Valid r) {i : 
   obtain ⟨L, -, p, hp, hpk, -⟩ := proposed_parent_status r hB.1 hpos
   have hFP := deadline_proposer_frame_ok hk hB hp hpk
   have hFQ := deadline_cast_frame_ok hv hq hh
-  obtain ⟨hSub, hExtra, hViable, hParV, hView, hResolved, hBV, hImp⟩ := hrest k p hk hp hpk
+  obtain ⟨hSub, hExtra, hRootPQ, hViable, hParentV, hParV, hOlder, hView, hResolved, hBV, hImp⟩ :=
+    hrest k p hk hp hpk
   obtain ⟨ev, hev, -⟩ := cast_event r hv hq hh
   have hj := (List.getElem?_eq_some_iff.mp hev).1
   have hCastBound : BoundTree q.frame.tree := by
@@ -236,17 +259,24 @@ theorem deadlineCastInputsSubset_of_parts (hv : (epbsSystem ep V).Valid r) {i : 
     obtain ⟨F, hF, hEq⟩ := hF
     rw [← hEq]
     exact (AC.lockSlot_iff.mp hSlot).1 F hF.1
-  have hFq := hSub _ hFP.rooted.1 hFs
-  have hFle := (Goldilocks.Anc.slot_le hFQ.coherent (hFQ.rooted.2 p.frame.F hFq)).1
-  have hNotFinal : B ≠ q.frame.F := by intro he; rw [← he, hk] at hFle; omega
+  -- the caster's finalized block is of an old slot, so it is not the proposal
+  have hqFs : q.frame.F.slot ≤ k := by
+    by_cases hqF : q.frame.F ∈ p.frame.tree
+    · rw [hpFrame] at hqF
+      obtain ⟨F, hF, hEq⟩ := hqF
+      rw [← hEq]
+      exact (AC.lockSlot_iff.mp hSlot).1 F hF.1
+    · have hFq := hSub _ hFP.rooted.1 hFs fun h => (hqF h).elim
+      exact (Goldilocks.Anc.slot_le hFQ.coherent (hFQ.rooted.2 p.frame.F hFq)).1.trans hFs
+  have hNotFinal : B ≠ q.frame.F := by intro he; rw [← he, hk] at hqFs; omega
   obtain ⟨R, hR, u, hBind⟩ : ∃ R ∈ q.frame.tree, ∃ u, ChildBinds R B u := by
     rcases Relation.ReflTransGen.cases_tail (hFQ.rooted.2 B hMem) with he | ⟨R, _, hEdge⟩
     · exact (hNotFinal he).elim
     · obtain ⟨hR, _, hPar⟩ := hEdge
       obtain ⟨u, hBind⟩ := boundTree_iff.mp hCastBound B hMem R hR hPar
       exact ⟨R, hR, u, hBind⟩
-  exact ⟨hMem, hReady, k, p, hk, hp, hpk, hFP, hFQ, hSub, hExtra, hViable, hParV, hView,
-    ⟨R, u, hR, hBind⟩, hResolved, hBV, hImp⟩
+  exact ⟨hMem, hReady, k, p, hk, hp, hpk, hFP, hFQ, hSub, hExtra, hRootPQ, hViable, hParentV,
+    hParV, hOlder, hView, ⟨R, u, hR, hBind⟩, hResolved, hBV, hImp⟩
 
 
 /-- **A deadline HEAD of an honest proposal's slot targets its PENDING node, and the proposal
@@ -258,11 +288,11 @@ theorem deadline_cast_target_of_subset (hv : (epbsSystem ep V).Valid r) {i : Nat
     (ht : q.time = slotStart r B.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time) :
     h.target = ⟨B.root, .pending⟩ ∧
       ∃ T ∈ (Reads.atCut r y (j + 1)).node.fg.tree, T.root = B.root ∧ T.slot = B.slot := by
-  obtain ⟨hMem, hCast, k, p, hBs, hp, hpk, hFP, hFQ, hSub, hExtra, hViable, hParV, hView,
-    ⟨R, u, hR, hBind⟩, hResolved, hBV, hImp⟩ := hin y j q h hq hh hs ht hy
+  obtain ⟨hMem, hCast, k, p, hBs, hp, hpk, hFP, hFQ, hSub, hExtra, hRootPQ, hViable, hParentV,
+    hParV, hOlder, hView, ⟨R, u, hR, hBind⟩, hResolved, hBV, hImp⟩ := hin y j q h hq hh hs ht hy
   obtain ⟨A', ap, aq, dp, dq, hA', hPd, hQd, -, hRes⟩ :=
     deadline_walk_of_proposer_replay_of_subset hv hB hBs hp hpk hq hh hs ht hMem
-      hCast hFP hFQ hSub hExtra hViable hParV hView hR hBind hResolved
+      hCast hFP hFQ hSub hExtra hRootPQ hViable hParentV hParV hOlder hView hR hBind hResolved
   obtain ⟨h2, h3, h4, h5, h6, h7, h8, h9⟩ := hImp A' ap aq dp dq hA' hPd hQd
   refine ⟨(hRes hBV h2 h3 h4 h5 h6 h7 h8 h9).2, ?_⟩
   obtain ⟨e0, he0, -⟩ := cast_event r hv hq hh
