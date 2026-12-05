@@ -6,6 +6,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Tick
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockMove
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
@@ -569,14 +573,213 @@ theorem tallyStep_step {sp : ACParams} {A : State sp.n} {Φ : Frame sp.n} {t : T
 
 end AC
 
+
+/-! ### At every cut -/
+
+section Node
+
+open Goldilocks.AC (ACParams)
+
+/-- A node's non-PENDING lock targets are on blocks of slots before `s`, and its recorded HEADs
+are OK. -/
+def NodeTargets {sp : ACParams} (nd : Goldilocks.NodeState (epbsAC sp)) (s : Nat) : Prop :=
+  (∀ l ∈ nd.ac.locks, l.target.status ≠ .pending →
+    ∀ X ∈ nd.fg.tree, X.root = l.target.root → X.slot < s) ∧ ∀ q ∈ nd.ac.tallies, AC.TallyOK sp q
+
+theorem nodeTargets_iff {sp : ACParams} {nd : Goldilocks.NodeState (epbsAC sp)} {s : Nat} :
+    NodeTargets nd s ↔ (∀ l ∈ nd.ac.locks, l.target.status ≠ .pending →
+      ∀ X ∈ nd.fg.tree, X.root = l.target.root → X.slot < s) ∧
+      ∀ q ∈ nd.ac.tallies, AC.TallyOK sp q := Iff.rfl
+
+theorem NodeTargets.mono {sp : ACParams} {nd : Goldilocks.NodeState (epbsAC sp)} {s s' : Nat}
+    (h : NodeTargets nd s) (hs : s ≤ s') : NodeTargets nd s' :=
+  ⟨fun l hl hp X hX hr => lt_of_lt_of_le (h.1 l hl hp X hX hr) hs, h.2⟩
+
+/-- **An AC call keeps `NodeTargets`** at the clock's slot, in a store of blocks of slot at most
+it. -/
+theorem acCall_nodeTargets {sp : ACParams} {nd : Goldilocks.NodeState (epbsAC sp)}
+    (hc : AC.NodeChain nd) {s : Nat} (hT : ∀ X ∈ nd.fg.tree, X.slot ≤ s)
+    (h : NodeTargets nd s) (self : Fin sp.n) {t : Time} (ht : sp.slot t = s)
+    (c : (epbsAC sp).Call) : NodeTargets (Goldilocks.Node.acCall self nd t c).1 s := by
+  obtain ⟨hr, -, -, -⟩ := AC.nodeChain_iff.mp hc
+  have hinj : ∀ X ∈ nd.fg.tree, ∀ Y ∈ nd.fg.tree, X.root = Y.root → X = Y := by
+    intro X hX Y hY he
+    have h1 : nd.fg.blocks X.root = some X := hX
+    have h2 : nd.fg.blocks Y.root = some Y := hY
+    rw [he, h2] at h1
+    exact (Option.some.inj h1).symm
+  have hA : ∀ l ∈ nd.ac.locks,
+      GoodTarget (eraseFrame (Goldilocks.Node.frame nd)) (sp.slot t) l.target := by
+    rintro l hl hp _ ⟨X, hX, rfl⟩ hr'
+    rw [ht]
+    exact h.1 l hl hp X hX.1 hr'
+  have hS : ∀ X ∈ (eraseFrame (Goldilocks.Node.frame nd)).tree, X.slot ≤ sp.slot t := by
+    rintro _ ⟨X, hX, rfl⟩
+    rw [ht]
+    exact hT X hX.1
+  have hpost := AC.lockPost_step (AC.erase_injOn hr) hS hA self c
+  have htal := AC.tallyStep_step (AC.erase_injOn hr) hS (AC.erase_F_mem hr) hA self c
+  refine ⟨fun l hl hp X hX hXr => ?_, fun q hq => (htal q hq).elim (h.2 q) id⟩
+  obtain ⟨hg, hcl⟩ := hpost l hl
+  rcases hcl with hold | hpend | ⟨_, ⟨Y, hY, rfl⟩, hYr⟩
+  · exact h.1 l hold hp X hX hXr
+  · exact absurd hpend hp
+  · obtain rfl := hinj X hX Y hY.1 (hXr.trans hYr.symm)
+    have := hg hp _ ⟨X, hY, rfl⟩ hYr
+    rwa [ht] at this
+
+end Node
+
+section Run
+
+variable {ep : EpbsParams} {p : Public}
+
+/-- **`NodeTargets` lifts through the node events at time `T`**, for a store bounded by `Final`. -/
+theorem nodeTargets_step (ok : Wire.Object p.n → Prop) (T : Time) (s : Nat)
+    (hs : ∀ L : Local ep p, (params L).slot T = s) (Final : Set (Beacon p.n))
+    (hF : ∀ X ∈ Final, X.slot ≤ s) :
+    Family.NodeStepOn ok (fun τ => τ = T)
+      (fun L : Local ep p => L.node.fg.tree ⊆ Final → NodeTargets L.node s) := by
+  refine ⟨fun L U _ _ hq _ hn => ?_, fun L U _ _ hq _ hfg hac => ?_,
+    fun L m hc _ hq hG _ => ?_, fun L B hc _ hq hG hbind => ?_, fun L a _ _ hq _ => ?_,
+    fun L t hc _ hq hG => ?_⟩
+  · intro hsub
+    rw [hn] at hsub ⊢
+    exact hq hsub
+  · intro hsub
+    obtain ⟨tal, dec, rcp, inp, blk, ha⟩ := hac
+    rw [hfg] at hsub
+    have h := hq hsub
+    refine ⟨fun l hl => ?_, fun q hq' => ?_⟩
+    · rw [ha] at hl
+      rw [hfg]
+      exact h.1 l hl
+    · rw [ha] at hq'
+      rcases List.mem_append.mp hq' with hq' | hq'
+      · obtain ⟨q', -, rfl⟩ := List.mem_map.mp hq'
+        exact fun a ha => by cases ha
+      · exact h.2 q hq'
+  · intro hsub
+    exact acCall_nodeTargets hc (fun X hX => hF X (hsub hX)) (hq hsub) _ (by rw [hG]; exact hs L) _
+  · classical
+    unfold Goldilocks.Node.onBlock
+    by_cases hfut : (params L).toParams.slotOf L.time < B.slot
+    · simp only [hfut, ↓reduceIte]
+      exact hq
+    simp only [hfut, ↓reduceIte]
+    cases hf : L.node.fg.onBlock B with
+    | none => exact hq
+    | some fg' =>
+      intro hsub
+      have hc' := AC.nodeChain_fgBlock hc hf hbind
+      have hgrow : fg'.tree = insert B L.node.fg.tree :=
+        (Goldilocks.Store.tree_grows _ _ _ L.node.fg (AC.nodeChain_iff.mp hc).1).1 B fg' hf
+      have hsub' : fg'.tree ⊆ Final := hsub
+      have h0 := hq fun X hX => hsub' (hgrow ▸ Set.mem_insert_of_mem _ hX)
+      have hnew := (store_onBlock_blocks hf).1
+      have hN : NodeTargets { L.node with fg := fg' } s := by
+        refine ⟨fun l hl hp X hX hXr => ?_, h0.2⟩
+        change X ∈ fg'.tree at hX
+        rw [hgrow] at hX
+        rcases hX with rfl | hX
+        · exfalso
+          obtain ⟨Y, hY, hYr⟩ := (AC.nodeChain_iff.mp hc).2.2.1 l hl
+          have hY' : L.node.fg.blocks Y.root = some Y := hY
+          rw [hYr, ← hXr, hnew] at hY'
+          cases hY'
+        · exact h0.1 l hl hp X hX hXr
+      exact acCall_nodeTargets hc' (fun X hX => hF X (hsub' hX)) hN _ (by rw [hG]; exact hs L) _
+  · intro hsub
+    have hb : (L.node.fg.onAttestation a).blocks = L.node.fg.blocks := by
+      unfold Goldilocks.Store.onAttestation
+      split <;> rfl
+    have htr : ∀ X, X ∈ (L.node.fg.onAttestation a).tree ↔ X ∈ L.node.fg.tree := by
+      intro X
+      change (L.node.fg.onAttestation a).blocks X.root = some X ↔ L.node.fg.blocks X.root = some X
+      rw [hb]
+    have h := hq fun X hX => hsub ((htr X).mpr hX)
+    exact ⟨fun l hl hp X hX hXr => h.1 l hl hp X ((htr X).mp hX) hXr, h.2⟩
+  · intro hsub
+    exact acCall_nodeTargets hc (fun X hX => hF X (hsub hX)) (hq hsub) _ (by rw [hG]; exact hs L) _
+
+variable {V : Type} [Fintype V] [DecidableEq V]
+
+/-- **At every cut, a node's non-PENDING lock targets are on blocks of slots before the cut's,
+and its recorded HEADs are OK.** -/
+theorem nodeTargets_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r) (v : V) :
+    ∀ i, i ≤ r.2.events.length → NodeTargets (Reads.atCut r v i).node
+      ((params (Reads.atCut r v i)).slot (r.2.cutTime i)) := by
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  intro i
+  induction i with
+  | zero =>
+    intro _
+    refine ⟨fun l hl => ?_, fun q hq => ?_⟩
+    · change l ∈ ([] : List Lock) at hl; cases hl
+    · change q ∈ ([] : List _) at hq; cases hq
+  | succ j ih =>
+    intro hj
+    have hjl : j < r.2.events.length := hj
+    have h0 := ih hjl.le
+    let T := r.2.cutTime (j + 1)
+    let s := (params (Reads.atCut r v j)).slot T
+    have hsl : (params (Reads.atCut r v j)).slot (r.2.cutTime j) ≤ s := by
+      have h1 := hl.cutTime_mono j (j + 1) (Nat.le_succ j) hj
+      exact slot_le_of_le _ h1
+    by_cases hr : ∃ t, r.2.events[j]? = some (.restart v t)
+    · obtain ⟨t, he⟩ := hr
+      obtain ⟨-, hn⟩ := Compat.atCut_succ_restart he
+      have h1 := h0.mono hsl
+      rw [hn]
+      exact h1
+    · let Final := (Reads.atCut r v (j + 1)).node.fg.tree
+      have hF : ∀ X ∈ Final, X.slot ≤ s := by
+        intro X hX
+        obtain ⟨u, hu, hut⟩ := Family.stored_block_entry hv v hjl le_rfl hX
+        have hb := blockSlots_iff.mp (blockSlots_atCut r v (j + 1)) _ hu
+        exact hb.trans (slot_le_of_le _ hut)
+      have hstep := Family.nodeStepOn_succ_exact r hv
+        (nodeTargets_step _ T s (fun _ => rfl) Final hF) v j
+        (fun e he _ => by
+          change e.time = r.2.cutTime (j + 1); simp only [Model.Run.cutTime, he])
+        (fun t h => hr ⟨t, h⟩)
+        (fun _ => h0.mono hsl)
+      exact hstep subset_rfl
+
+end Run
+
 /-- **An honest HEAD's target is PENDING when its block is of the HEAD's slot.** The walk keeps a
 block of the current slot PENDING (`chooseStatus`) except at its anchor, a live lock target or the
-finalized root; and `present` keeps the status of a current-slot target. -/
+finalized root; every lock writer keeps targets PENDING on current-slot blocks (`nodeTargets_atCut`:
+optimistic and regular writes are candidates, moves and unlocks go to ancestors), so the anchor is
+too; and `present` keeps the status of a current-slot target. -/
 theorem emitted_target_pending (hv : (epbsSystem ep V).Valid r) {a : HeadVote (Fintype.card V)}
     {j : Nat} (hE : EmittedAt r a j) {T : Beacon (Fintype.card V)}
     (hT : T ∈ (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.tree)
     (hTr : T.root = a.target.root) (hslot : T.slot = a.slot) : a.target.status = .pending := by
-  sorry
+  obtain ⟨q, hq, hqa, -⟩ := emittedAt_iff.mp hE
+  obtain ⟨e0, he0, -⟩ := cast_event r hv hq hqa
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he0).1
+  let x := r.2.key a.signer
+  have hN := nodeTargets_atCut r hv x (j + 1) hjl
+  have hqm : q ∈ (Reads.atCut r x (j + 1)).node.ac.tallies := by
+    unfold Reads.talliesAt at hq
+    dsimp only at hq
+    exact List.mem_of_mem_take (List.mem_reverse.mp hq)
+  have hok := hN.2 q hqm a hqa
+  have hF := cast_frame_F_mem r hv hq hqa
+  obtain ⟨A, -, hs, -, -, -, -, -, -, -, -, ⟨self, e, he, hm⟩, -⟩ :=
+    walkInput_of_head_cast r hv hq hqa
+  obtain ⟨B, hB, hBr⟩ := tryHead_target_root A q.frame q.time self hF e he a hm
+  obtain ⟨D, hD, rfl⟩ := (tally_frame_retained r.2 hv x j hjl q hq).2 hB
+  have hDT : D = T := by
+    have h1 : (Reads.atCut r x (j + 1)).node.fg.blocks D.root = some D := hD
+    have h2 : (Reads.atCut r x (j + 1)).node.fg.blocks T.root = some T := hT
+    have hr : D.root = T.root := hBr.trans hTr.symm
+    rw [hr, h2] at h1
+    exact (Option.some.inj h1).symm
+  subst hDT
+  exact hok _ hB hBr (hslot.trans hs)
 
 end Consensus.EpbsGoldilocks
 
