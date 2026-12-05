@@ -216,21 +216,21 @@ theorem proposalParentHigh_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid
     parent_highAnchor_of_drained hv hnc hD hAdm hB (by omega) (by linarith) hR hpar
   exact height_lt_of_highAnchor hv hnc hXH hXh hXR hRk
 
-/-- **The honest ballots after a post-drain honest proposal extend it, given a fast lock on it.**
+/-- **Every honest ballot after a post-drain honest proposal extends it, given a fast lock on it.**
 `lock` is an honest fast lock on `⟨C, PENDING⟩` of slot `C.slot`, held at a cut by `z` (the
 regular close of `C`'s slot installs one under HEAD unanimity). `C` is high
 (`highAt_proposal_of_drained`), so the lock is a high joint lock of floor `slot(g) + 3`, and
 `highCarry_at` puts every honest ballot of a later slot cast by `z` above `C`. -/
-theorem nextBallotsAbove_of_lock [Nonempty V] (hv : (epbsSystem ep V).Valid r)
+theorem runExtends_of_proposalLock [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
     (hC : HonestProposal r i C) (hu : u ≤ C.slot)
     (lock : ∃ l n, HonestFastLock r C.slot l n ∧ l.slot = C.slot ∧
       l.target = ⟨C.root, .pending⟩ ∧ r.2.cutTime n ≤ z)
-    {s : Nat} (hs : C.slot < s) (hsz : slotStart r s + r.1.ΔAC ≤ z) :
-    NextBallotsAbove r C.root s := by
-  refine nextBallotsAbove_iff.mpr fun c jc hc _ _ hcs => ?_
+    {c : HeadVote (Fintype.card V)} {jc : Nat} (hc : EmittedAt r c jc)
+    (hcz : r.2.cutTime (jc + 1) ≤ z) (hcs : C.slot < c.slot) :
+    RunExtends r ⟨C.root, .pending⟩ c.target := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hL : (0 : Time) < 4 * r.1.ΔAC := by linarith
   obtain ⟨l, n, hl, hls, hlt, hnz⟩ := lock
@@ -242,18 +242,14 @@ theorem nextBallotsAbove_of_lock [Nonempty V] (hv : (epbsSystem ep V).Valid r)
   have hF := committeeHonestHalf_of_healthy_gst hv hD.2.2.1
     (g_le_floor g (4 * r.1.ΔAC) hL)
   have hCz : slotStart r C.slot ≤ z := by
-    have : slotStart r C.slot ≤ slotStart r s :=
-      mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hs.le) hL.le
+    have h1 := (emittedAt_time hv hc).1
+    have : slotStart r C.slot ≤ 4 * r.1.ΔAC * c.slot :=
+      mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hcs.le) hL.le
     linarith
   have hHigh : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n :=
     highLock_iff.mpr ⟨jointLock_iff.mpr (Or.inl (honestFastLock_iff.mpr
       ⟨hn, v, hvn, hll, hf, by omega⟩)),
       hlt ▸ highAt_proposal_of_drained hv hnc hD hAdm hC hu hCz⟩
-  have hcz : r.2.cutTime (jc + 1) ≤ z := by
-    have h := (emittedAt_time hv hc).2
-    rw [hcs] at h
-    change r.2.cutTime (jc + 1) ≤ slotStart r s + r.1.ΔAC at h
-    linarith
   have hab := highCarry_at hv hnc hD hF (by omega) le_rfl l n hHigh hn hnz c jc hc hcz
     (by omega)
   obtain ⟨R, hR, hRr, T, -, hTr, hRT⟩ := ballotAbove_iff.mp hab
@@ -264,24 +260,43 @@ theorem nextBallotsAbove_of_lock [Nonempty V] (hv : (epbsSystem ep V).Valid r)
   rw [hct]
   exact h
 
-/-- **The honest ballots after a unanimous post-drain proposal extend it.** In an admissible run
-drained at `u`, for an honest proposal `C` with `u ≤ C.slot` whose slot's honest HEADs all target
-`⟨C, PENDING⟩` (`HeadsTargetProposal`), every horizon-honest seat's HEAD of a later slot `s` with
-`ts(s) + 2Δ ≤ z` extends `⟨C, PENDING⟩`. The named inputs are the proposal on the next casters'
-lines (`NextCastLine`) and on the close readers' lines (`CloseLine`), and a reader ready at `C`'s
-regular close `ts(C.slot) + 6Δ`. The close installs the fast lock on `⟨C, PENDING⟩`
-(`final_anchor_regular_lock_of_emitted`, with the reader's locks comparable by
-`closeStoredLocks_of_lines`), read at the close's end cut (`regularCall_at_endCut`); then
-`nextBallotsAbove_of_lock`. -/
-theorem nextBallotsAbove_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
+/-- `runExtends_of_proposalLock` for the horizon-honest seats' HEADs of a slot `s > C.slot` with
+`ts(s) + Δ ≤ z`. -/
+theorem nextBallotsAbove_of_lock [Nonempty V] (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hC : HonestProposal r i C) (hu : u ≤ C.slot)
+    (lock : ∃ l n, HonestFastLock r C.slot l n ∧ l.slot = C.slot ∧
+      l.target = ⟨C.root, .pending⟩ ∧ r.2.cutTime n ≤ z)
+    {s : Nat} (hs : C.slot < s) (hsz : slotStart r s + r.1.ΔAC ≤ z) :
+    NextBallotsAbove r C.root s := by
+  refine nextBallotsAbove_iff.mpr fun c jc hc _ _ hcs => ?_
+  refine runExtends_of_proposalLock hv hnc hD hAdm hC hu lock hc ?_ (hcs ▸ hs)
+  have h := (emittedAt_time hv hc).2
+  rw [hcs] at h
+  change r.2.cutTime (jc + 1) ≤ slotStart r s + r.1.ΔAC at h
+  linarith
+
+/-- **The regular close of a unanimous post-drain proposal installs its fast lock.** In an
+admissible run drained at `u`, for an honest proposal `C` with `u ≤ C.slot` whose slot's honest
+HEADs all target `⟨C, PENDING⟩` (`HeadsTargetProposal`), with `C`'s regular close
+`ts(C.slot + 1) + 2Δ` by `z`, an honest node holds the fast lock on `⟨C, PENDING⟩` of slot
+`C.slot` at a cut by `z`. The named inputs are the proposal on the next casters' lines
+(`NextCastLine`) and on the close readers' lines (`CloseLine`), and a reader ready at the close.
+The close installs the lock (`final_anchor_regular_lock_of_emitted`, with the reader's locks
+comparable by `closeStoredLocks_of_lines`), read at the close's end cut
+(`regularCall_at_endCut`). -/
+theorem closeLock_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
     (hC : HonestProposal r i C) (hu : u ≤ C.slot) (heads : HeadsTargetProposal r C)
     (castLine : NextCastLine r C) (closeLine : CloseLine r C)
     (ready : ∃ y, ReadyRead ep r y (slotStart r C.slot + 6 * r.1.ΔAC))
-    {s : Nat} (hs : C.slot < s) (hsz : slotStart r s + 2 * r.1.ΔAC ≤ z) :
-    NextBallotsAbove r C.root s := by
+    (hclose : slotStart r (C.slot + 1) + 2 * r.1.ΔAC ≤ z) :
+    ∃ l n, HonestFastLock r C.slot l n ∧ l.slot = C.slot ∧
+      l.target = ⟨C.root, .pending⟩ ∧ r.2.cutTime n ≤ z := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hh : HealthyRun r g := ⟨⟨hv, hnc⟩, ⟨avail, hAdm⟩, hD.2.2.1⟩
   have hnet : NetService r g z := hD.2.2.2.1.1
@@ -302,8 +317,6 @@ theorem nextBallotsAbove_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r
     Int.mul_nonneg (Int.mul_nonneg (by decide) hΔ.le) (Int.natCast_nonneg _)
   have hGST : max g 0 ≤ slotStart r C.slot :=
     max_le (by linarith only [hg', hprev, hΔ]) (by linarith only [h0, hprev, hΔ])
-  have hclose : slotStart r (C.slot + 1) + 2 * r.1.ΔAC ≤ z := by
-    linarith only [hmono (show C.slot + 1 ≤ s by omega), hsz]
   have h6 : slotStart r (C.slot + 1) + 2 * r.1.ΔAC = slotStart r C.slot + 6 * r.1.ΔAC := by
     rw [hstep]; linarith only []
   have hlocks := closeStoredLocks_of_lines hh hnet hzH hC hpos hg' hclose heads castLine
@@ -337,9 +350,26 @@ theorem nextBallotsAbove_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r
       (Nat.zero_le _) (by rw [hl'.cutTime_zero]; exact h6pos)
   have hcut : n ≤ r.2.events.length ∧ r.2.point.HonestAt y (r.2.cutTime n) :=
     ⟨Nat.findGreatest_le _, fun hf => hyt (r.2.faultyAt_mono hnt hf)⟩
-  refine nextBallotsAbove_of_lock hv hnc hD hAdm hC hu
-    ⟨_, _, honestFastLock_iff.mpr ⟨hcut.1, y, hcut.2, hl ▸ hle, rfl, le_rfl⟩, rfl, rfl,
-      hnt.trans (by linarith only [hclose, h6])⟩ hs
+  exact ⟨_, _, honestFastLock_iff.mpr ⟨hcut.1, y, hcut.2, hl ▸ hle, rfl, le_rfl⟩, rfl, rfl,
+    hnt.trans (by linarith only [hclose, h6])⟩
+
+/-- `closeLock_of_drained`, then `nextBallotsAbove_of_lock`. -/
+theorem nextBallotsAbove_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hC : HonestProposal r i C) (hu : u ≤ C.slot) (heads : HeadsTargetProposal r C)
+    (castLine : NextCastLine r C) (closeLine : CloseLine r C)
+    (ready : ∃ y, ReadyRead ep r y (slotStart r C.slot + 6 * r.1.ΔAC))
+    {s : Nat} (hs : C.slot < s) (hsz : slotStart r s + 2 * r.1.ΔAC ≤ z) :
+    NextBallotsAbove r C.root s := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hclose : slotStart r (C.slot + 1) + 2 * r.1.ΔAC ≤ z := by
+    have : slotStart r (C.slot + 1) ≤ slotStart r s :=
+      mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hs) (by linarith only [hΔ])
+    linarith only [this, hsz]
+  exact nextBallotsAbove_of_lock hv hnc hD hAdm hC hu
+    (closeLock_of_drained hv hnc hD hAdm hC hu heads castLine closeLine ready hclose) hs
     (by linarith only [hsz, hΔ])
 
 /-- **HEAD unanimity at `C`'s slot puts the slot's honest HEADs above `C`** (`SlotBallotsAbove`,
@@ -821,6 +851,66 @@ theorem nextBallotsAbove_of_drained_heads [Nonempty V] (hv : (epbsSystem ep V).V
   exact nextBallotsAbove_of_drained hv hnc hD hAdm hC hu heads hcast
     (closeLine_of_slotBallots hv hnc hD hAdm hC hu hsb hnext hclose floor)
     (closeReady_of_drained hv hD hu (by linarith only [hclose, hstep])) hs hsz
+
+/-- **Every high joint lock held by `z` is on a unanimous post-drain proposal's line.** In an
+admissible run drained at `u`, for an honest proposal `C` with `u ≤ C.slot` whose slot's honest
+HEADs all target `⟨C, PENDING⟩`, with `C`'s regular close `ts(C.slot + 1) + 2Δ` by `z`: every high
+joint lock of floor `slot(g) + 3` held at a cut by `z` is root-comparable with `C`. A lock up to
+`C`'s slot by `highLock_rootsComparable_of_slotBallots`; a later lock has an honest counted ballot
+of its slot, emitted before it, which extends `⟨C, PENDING⟩` (the close's fast lock on `C`,
+`closeLock_of_drained` with its inputs discharged, and `runExtends_of_proposalLock`). -/
+theorem highLock_rootsComparable_of_drained_heads [Nonempty V] (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hC : HonestProposal r i C) (hu : u ≤ C.slot) (heads : HeadsTargetProposal r C)
+    (hclose : slotStart r (C.slot + 1) + 2 * r.1.ΔAC ≤ z)
+    {l : Lock} {n : Nat} (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
+    (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z) :
+    RootsComparable r l.target.root C.root := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hL : (0 : Time) < 4 * r.1.ΔAC := by linarith
+  have hcoh := heldBlocks_coherent hv hnc
+  have hsubH := honestBlocks_subset_held (r := r)
+  have hk2 := ep.two_le_k
+  have hgk := gstSlot_add_le_of_drained hD
+  have hpos : 0 < C.slot := by omega
+  have hmono {a b : Nat} (hab : a ≤ b) : slotStart r a ≤ slotStart r b :=
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hab) hL.le
+  have hstep : slotStart r (C.slot + 1) = slotStart r C.slot + 4 * r.1.ΔAC := by
+    simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+  have hh : HealthyRun r g := ⟨⟨hv, hnc⟩, ⟨avail, hAdm⟩, hD.2.2.1⟩
+  have hg' : g ≤ slotStart r (C.slot - 1) :=
+    (gst_le_of_drained hD).trans (hmono (by omega))
+  have hsb := slotBallotsAbove_of_heads hv hnc hC hpos heads
+  rcases Nat.lt_or_ge C.slot l.slot with hlt | hle
+  swap
+  · exact highLock_rootsComparable_of_slotBallots hv hnc hD hC hu (by linarith) hsb hl hn hnz hle
+  have floor := floorNotPast_of_run hv hnc C
+  have hcast := nextCastLine_of_slotBallots hv hnc hD hAdm hC hu hsb hclose floor
+  have hnext : NextBallotsAbove r C.root (C.slot + 1) :=
+    nextBallotsAbove_iff.mpr (nextBallots_of_castLine hh hD.2.2.2.1.1 hD.2.2.2.2.2 hC hpos hg'
+      hclose heads hcast)
+  have lock := closeLock_of_drained hv hnc hD hAdm hC hu heads hcast
+    (closeLine_of_slotBallots hv hnc hD hAdm hC hu hsb hnext hclose floor)
+    (closeReady_of_drained hv hD hu (by linarith only [hclose, hstep])) hclose
+  have hF3 := committeeHonestHalf_of_healthy_gst hv hD.2.2.1 (g_le_floor g (4 * r.1.ΔAC) hL)
+  obtain ⟨⟨R, hR, hRr⟩, c, jc, hjcn, hc, hcs, hext, -, -⟩ :=
+    refinedCountedBefore_of_run_horizon hv hF3 l n (highLock_iff.mp hl).1
+  have hcz : r.2.cutTime (jc + 1) ≤ z := (cutTime_le hv (by omega) hn).trans hnz
+  have hCc := ballotAbove_of_runExtends_pending hv hnc
+    (honestProposal_mem_honestBlocks hv hnc hC hpos)
+    (runExtends_of_proposalLock hv hnc hD hAdm hC hu lock hc hcz (hcs ▸ hlt))
+  have hab : BallotAbove r l.target.root c := by
+    obtain ⟨B0, -, hE⟩ := runExtends_iff.mp hext
+    have hxe : l.target = ⟨R.root, l.target.status⟩ := by
+      cases hlt' : l.target; rw [hlt'] at hRr; simp only [Node.mk.injEq, and_true]
+      exact hRr.symm
+    rw [hxe] at hE
+    obtain ⟨T, hT, hTr, hRT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B0, ∅⟩)
+      (hcoh.1.mono hsubH) hR hE
+    exact ballotAbove_iff.mpr ⟨R, hR, hRr, T, hT, hTr, hRT⟩
+  exact rootsComparable_of_common_ballot hcoh hab hCc
 
 end Consensus.EpbsGoldilocks
 
