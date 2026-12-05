@@ -1,5 +1,14 @@
 # Optional validator-set capability: C1 review draft
 
+**WIP revision — NOT FOR REVIEW.** The current Lean file is ahead of the read-back
+below; the latter still describes the first delivered draft. The review revision
+is not complete and must not be frozen. Current additions cover installed-source
+Bind, owner-scoped replay, request projection/submission integrity, structural
+processing, actual marker timing, three handoffs plus epoch slack, and the
+contract-owned Service headline. Genuine weighted L2/fidelity targets,
+handoff-assigned FIFO deadlines, timing derivation, and the full per-review map
+are still in progress. No trusted/library files are modified.
+
 Status: **proposal, not trusted or certified**. `drafts/ValsetContract.lean`, namespace
 `Consensus.Draft.Valset`, is outside all libraries and generated roots. No existing statement,
 protocol, snapshot or Challenge target changes. Check it with `python3 drafts/check-valset.py`
