@@ -1,10 +1,15 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Pending
+public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Receipt
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Carried
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Tick
+import ConsensusLean.Lemmas.Model.Candidates
+import ConsensusLean.Lemmas.Model.DutyFold
 
 public section
 
@@ -206,6 +211,28 @@ theorem PendingOK.envFrame {L U : Local ep p} (h : PendingOK L) {en} (hf : EnvFr
         · exact Or.inr ⟨i, X, hi, hU, hX ▸ hs e he q hqL i hi⟩
       · exact Or.inl ⟨i, hi, by rw [hU]; exact ⟨hpp, hr⟩⟩
   · exact Or.inr ⟨i, P, hi, (hf.1 _).trans hP, hle⟩
+
+/-- **PendingOK depends only on the queue, stored blocks and payload receipts.** -/
+theorem PendingOK.congr {L U : Local ep p} (h : PendingOK L) (hq : U.pending = L.pending)
+    (hb : ∀ ρ, U.node.fg.blocks ρ = L.node.fg.blocks ρ)
+    (he : U.node.ac.envelopes = L.node.ac.envelopes)
+    (ho : U.node.ac.observations = L.node.ac.observations) : PendingOK U := by
+  have hr : ∀ P : Beacon p.n, ReadyPayload P U.node.ac.holds U.node.ac.sampled id →
+      ReadyPayload P L.node.ac.holds L.node.ac.sampled id := by
+    intro P ⟨P', ⟨u, hu⟩, hb', ⟨w, hw⟩⟩
+    exact ⟨P', ⟨u, he ▸ hu⟩, hb', ⟨w, ho ▸ hw⟩⟩
+  intro q hq'
+  have hqL : q ∈ L.pending := hq ▸ hq'
+  rcases h q hqL with ⟨i, hi, hm⟩ | ⟨i, P, hi, hP, hle⟩
+  · cases hU : U.node.fg.blocks (parentRoot ep.genesisRoot i.parent) with
+    | none => exact Or.inl ⟨i, hi, by rw [hU]; trivial⟩
+    | some X =>
+      have hL : L.node.fg.blocks (parentRoot ep.genesisRoot i.parent) = some X :=
+        (hb _).symm.trans hU
+      rw [hL] at hm
+      obtain ⟨hpp, hnr⟩ := hm
+      exact Or.inl ⟨i, hi, by rw [hU]; exact ⟨hpp, fun h' => hnr (hr X h')⟩⟩
+  · exact Or.inr ⟨i, P, hi, (hb _).trans hP, hle⟩
 
 private theorem receive_frame (sp : Goldilocks.AC.ACParams) (A : State sp.n) (t : Time)
     (m : Message sp.n) (hobs : ∀ x, m ≠ .observation x) (en : Option (Envelope sp.n))
@@ -557,6 +584,13 @@ theorem clock_slot_mono {L : Local ep p} {t u : Time} (h : t ≤ u) :
   unfold Goldilocks.Params.slotOf
   exact Nat.findGreatest_mono (fun _ hs => hs.trans h) (Int.toNat_le_toNat h)
 
+/-- Queued items are of a slot no later than that of time `u`. -/
+def SlotBoundAt (L : Local ep p) (u : Time) : Prop :=
+  ∀ e ∈ L.pending, ∀ i, e.1.msg = .item i → i.slot ≤ (params L).slot u
+
+theorem slotBoundAt_iff (L : Local ep p) (u : Time) : SlotBoundAt L u ↔
+    ∀ e ∈ L.pending, ∀ i, e.1.msg = .item i → i.slot ≤ (params L).slot u := Iff.rfl
+
 theorem SlotBound.of_sub {L U : Local ep p} (h : SlotBound L) (hq : U.pending ⊆ L.pending)
     (ht : (params L).slot L.time ≤ (params U).slot U.time) : SlotBound U :=
   fun q hq' i hi => (h q (hq hq') i hi).trans ht
@@ -626,15 +660,14 @@ theorem SlotBound.recordOwn {L : Local ep p} (h : SlotBound L) (o : Object p.n)
     · exact hu
   · exact hu
 
-/-- **Every duty keeps `SlotBound`**, given that `.receive t` does not move the clock back. -/
+/-- **Every duty keeps `SlotBound`**, given that queued items are not later than `.receive t`. -/
 theorem SlotBound.act {L : Local ep p} (h : SlotBound L) (d : Duty)
-    (hd : ∀ t, d = .receive t → L.time ≤ t) : SlotBound (Family.act L d).1 := by
+    (hd : ∀ t, d = .receive t → SlotBoundAt L t) : SlotBound (Family.act L d).1 := by
   classical
   cases d with
   | retry => exact SlotBound.of_eq (L := Family.retry L.pending.length L) (h.retry _) rfl rfl
   | receive t =>
-    have h₀ : SlotBound ({L with time := t, inbox := []} : Local ep p) :=
-      h.of_sub (List.Subset.refl _) (clock_slot_mono (hd t rfl))
+    have h₀ : SlotBound ({L with time := t, inbox := []} : Local ep p) := hd t rfl
     have : SlotBound (L.inbox.foldl (fun u e => Family.process u e.1 e.2)
         ({L with time := t, inbox := []} : Local ep p)) := by
       apply List.foldlRecOn (motive := SlotBound) _ _ h₀
@@ -656,6 +689,293 @@ theorem SlotBound.act {L : Local ep p} (h : SlotBound L) (d : Duty)
         · exact h.of_eq rfl rfl
     · rw [Family.act_attest_of_not_public L hp]
       exact h
+
+/-! ## One handler at a time -/
+
+
+/-- **An own record at a tick keeps `PendingOK`**, for a non-item, non-sample object whose
+envelope, if any, is of the clock's slot. -/
+theorem PendingOK.recordOwn {L : Local ep p} (h : PendingOK L) (hb : SlotBound L)
+    (hat : L.atTick = true) {o : Object p.n} (ds : List (Item p.n × Nat))
+    (hi : ∀ i, o.msg ≠ .item i) (hobs : ∀ x, o.msg ≠ .data (.ac (.observation x)))
+    (hen : ∀ e, o.msg = .data (.ac (.envelope e)) → e.slot = (params L).slot L.time) :
+    PendingOK (Family.recordOwn L o ds) := by
+  classical
+  by_cases hx : ∃ e, o.msg = .data (.ac (.envelope e))
+  · obtain ⟨e, he⟩ := hx
+    refine h.envFrame (recordOwn_envFrame L ds hat hi hobs (some e) fun e' he' => ?_) ?_
+    · rw [he] at he'; cases he'; rfl
+    · intro e' he' q hq i hqi
+      cases he'
+      exact (hb q hq i hqi).trans_eq (hen e he).symm
+  · refine h.envFrame (recordOwn_envFrame L ds hat hi hobs none fun e he => absurd ⟨e, he⟩ hx) ?_
+    intro e he; cases he
+
+theorem SlotBound.recordOwn_eq {L : Local ep p} (h : SlotBound L) (o : Object p.n) (ds) :
+    SlotBound (Family.recordOwn L o ds) := h.recordOwn o ds
+
+/-- **Off a tick, an own record leaves only blocked items queued.** -/
+theorem recordOwn_blocked (L : Local ep p) (hat : L.atTick = false) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) : PendingBlocked (Family.recordOwn L o ds) := by
+  classical
+  have hr : ∀ X : Local ep p,
+      PendingBlocked (retry (if L.atTick = true then 0 else X.pending.length) X) := fun X => by
+    simp only [hat, Bool.false_eq_true, ↓reduceIte]; exact retry_blocked _ _ le_rfl
+  have hite : ∀ {c : Prop} [Decidable c] {X Y : Local ep p}, PendingBlocked X →
+      PendingBlocked Y → PendingBlocked (if c then X else Y) := by
+    intro c _ X Y hX hY; split; exacts [hX, hY]
+  unfold Family.recordOwn
+  dsimp only
+  split
+  · exact hite (hr _) (hr _)
+  · exact hr _
+
+/-- **Processing a delivery leaves only blocked items queued**: its last part is retried. -/
+theorem process_blocked (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    PendingBlocked (Family.process L o ds) := by
+  unfold Family.process
+  have hne : o.parts.reverse ≠ [] := by
+    cases o with
+    | mk a m cs => simp [Model.Obj.parts]
+  rcases List.eq_nil_or_concat o.parts.reverse with h | ⟨xs, x, hx⟩
+  · exact absurd h hne
+  rw [hx, List.concat_eq_append, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  exact retry_blocked _ _ le_rfl
+
+theorem OutEnv.act {L : Local ep p} (h : OutEnv L) (d : Duty) : OutEnv (Family.act L d).1 := by
+  classical
+  cases d with
+  | retry => intro _ hc; cases hc
+  | receive t => intro _ hc; cases hc
+  | tick t => intro _ hc; cases hc
+  | release => intro _ hc; cases hc
+  | propose s => simp only [Family.act]; split <;> exact h.of_eq rfl rfl
+  | offer s => simp only [Family.act]; split <;> exact h.of_eq rfl rfl
+  | attest => exact h.attest
+
+theorem act_time (L : Local ep p) (d : Duty) :
+    (Family.act L d).1.time = match d with | .receive t => t | _ => L.time :=
+  congrArg Prod.snd (act_key_time L d)
+
+theorem act_atTick (L : Local ep p) (d : Duty) : (Family.act L d).1.atTick = L.atTick := by
+  cases d with
+  | receive t => exact (FGProjection.Calls.act_receive L t).1
+  | _ => exact (FGProjection.Calls.keeps_iff.mp
+      (FGProjection.Calls.keeps_act L (fun t h => by cases h))).1
+
+theorem recordOwn_time (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    (Family.recordOwn L o ds).time = L.time := congrArg Prod.snd (recordOwn_key_time L o ds)
+
+theorem recordOwn_atTick (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    (Family.recordOwn L o ds).atTick = L.atTick :=
+  (FGProjection.Calls.keeps_iff.mp (FGProjection.Calls.keeps_recordOwn L o ds)).1
+
+/-! ## Engine steps -/
+
+section Engine
+
+variable {V : Type} [Fintype V] {E : Env V} (ρ : Model.Run (epbsFamily ep) E)
+
+/-- A property every own record keeps holds after `releaseAll`. -/
+theorem releaseAll_pres (Q : Local ep (Model.pubOf E) → Prop) (k) (nd : CallLog.EngineNode ep E)
+    (cs : List (Model.protoOf (epbsFamily ep) E).Object) (h : Q nd.st)
+    (hs : ∀ c ∈ cs, ∀ L, Q L → Q (Family.recordOwn L c (Model.digests ρ.hash c))) :
+    Q (Model.releaseAll _ ρ.hash k nd cs).1.st := by
+  induction cs generalizing nd with
+  | nil => exact h
+  | cons c cs ih =>
+    unfold Model.releaseAll
+    dsimp only
+    split
+    · exact ih ⟨Family.recordOwn nd.st c (Model.digests ρ.hash c), nd.seen ++ [c]⟩
+        (hs c List.mem_cons_self _ h) (fun c' hc' => hs c' (List.mem_cons_of_mem _ hc'))
+    · exact ih nd h (fun c' hc' => hs c' (List.mem_cons_of_mem _ hc'))
+
+/-- A duty step keeps a property its act establishes (when selected) and its records keep. -/
+theorem dutyStep_pres (Q : Local ep (Model.pubOf E) → Prop) (y : V) (nd : CallLog.EngineNode ep E)
+    (d : Duty) (h : Q nd.st) (hact : Q (Family.act nd.st d).1)
+    (hs : ∀ c ∈ ρ.signedCandidate y d (Family.act nd.st d).2, ∀ L, Q L →
+      Q (Family.recordOwn L c (Model.digests ρ.hash c))) :
+    Q (ρ.dutyStep y nd d).1.st := by
+  unfold Model.Run.dutyStep
+  dsimp only
+  split
+  · exact releaseAll_pres ρ Q _ ⟨(Family.act nd.st d).1, nd.seen⟩ _ hact hs
+  · exact h
+
+theorem dutyStep_of_selected (Q : Local ep (Model.pubOf E) → Prop) (y : V)
+    (nd : CallLog.EngineNode ep E) (d : Duty)
+    (hsel : ρ.ownKey y ∈ ρ.sel ((Model.protoOf (epbsFamily ep) E).role d))
+    (hact : Q (Family.act nd.st d).1)
+    (hs : ∀ c ∈ ρ.signedCandidate y d (Family.act nd.st d).2, ∀ L, Q L →
+      Q (Family.recordOwn L c (Model.digests ρ.hash c))) :
+    Q (ρ.dutyStep y nd d).1.st := by
+  unfold Model.Run.dutyStep
+  dsimp only
+  simp only [hsel, ↓reduceIte]
+  exact releaseAll_pres ρ Q _ ⟨(Family.act nd.st d).1, nd.seen⟩ _ hact hs
+
+theorem runDuties_pres (Q : Local ep (Model.pubOf E) → Prop) (y : V)
+    (ds : List (Model.protoOf (epbsFamily ep) E).Duty) (nd : CallLog.EngineNode ep E)
+    (h : Q nd.st) (hd : ∀ d ∈ ds, ∀ nd : CallLog.EngineNode ep E, Q nd.st →
+      Q (ρ.dutyStep y nd d).1.st) : Q (ρ.runDuties y nd ds).1.st := by
+  induction ds generalizing nd with
+  | nil => exact h
+  | cons d ds ih =>
+    rw [Model.Run.runDuties_cons]
+    exact ih _ (hd d List.mem_cons_self nd h) (fun d' hd' => hd d' (List.mem_cons_of_mem _ hd'))
+
+/-- The clock step changes neither stored blocks, payload receipts nor the queue. -/
+theorem PendingOK.clock {L : Local ep (Model.pubOf E)} (h : PendingOK L) (t : Time) (tx) :
+    PendingOK ((Model.protoOf (epbsFamily ep) E).clock L t tx) :=
+  h.congr rfl (fun _ => rfl) rfl rfl
+
+/-- The clock, the tick flag, the queue bound and the outbox shape of a tick. -/
+def TickQ (t : Time) (L : Local ep (Model.pubOf E)) : Prop :=
+  L.time = t ∧ L.atTick = true ∧ SlotBound L ∧ OutEnv L
+
+theorem tickQ_iff (t : Time) (L : Local ep (Model.pubOf E)) : TickQ t L ↔
+    L.time = t ∧ L.atTick = true ∧ SlotBound L ∧ OutEnv L := Iff.rfl
+
+theorem TickQ.recordOwn {t : Time} {L : Local ep (Model.pubOf E)} (h : TickQ t L) (o ds) :
+    TickQ t (Family.recordOwn L o ds) :=
+  ⟨(recordOwn_time L o ds).trans h.1, (recordOwn_atTick L o ds).trans h.2.1,
+    h.2.2.1.recordOwn o ds, h.2.2.2.recordOwn o ds⟩
+
+theorem TickQ.act {t : Time} {L : Local ep (Model.pubOf E)} (h : TickQ t L) (d : Duty)
+    (hd : ∀ u, d = .receive u → u = t) : TickQ t (Family.act L d).1 := by
+  refine ⟨?_, (act_atTick L d).trans h.2.1, h.2.2.1.act d ?_, h.2.2.2.act d⟩
+  · rw [act_time]
+    cases d with
+    | receive u => exact hd u rfl
+    | _ => exact h.1
+  · intro u hu
+    obtain rfl := hd u hu
+    rw [← h.1]
+    exact h.2.2.1
+
+/-- The clock, the tick flag, the queue bound and `PendingOK`. -/
+def TickOK (t : Time) (L : Local ep (Model.pubOf E)) : Prop :=
+  L.time = t ∧ L.atTick = true ∧ SlotBound L ∧ PendingOK L
+
+theorem tickOK_iff (t : Time) (L : Local ep (Model.pubOf E)) : TickOK t L ↔
+    L.time = t ∧ L.atTick = true ∧ SlotBound L ∧ PendingOK L := Iff.rfl
+
+/-- A record that cannot unblock a non-stale queued item. -/
+def Harmless (t : Time) (o : (Model.protoOf (epbsFamily ep) E).Object) : Prop :=
+  (∀ i, o.msg ≠ .item i) ∧ (∀ x, o.msg ≠ .data (.ac (.observation x))) ∧
+    ∀ e : Envelope (Model.pubOf E).n, o.msg = .data (.ac (.envelope e)) →
+      ∀ L : Local ep (Model.pubOf E), e.slot = (params L).slot t
+
+theorem TickOK.recordOwn {t : Time} {L : Local ep (Model.pubOf E)} (h : TickOK t L)
+    {o : (Model.protoOf (epbsFamily ep) E).Object} (ho : Harmless t o) (ds) :
+    TickOK t (Family.recordOwn L o ds) := by
+  refine ⟨(recordOwn_time L o ds).trans h.1, (recordOwn_atTick L o ds).trans h.2.1,
+    h.2.2.1.recordOwn o ds, h.2.2.2.recordOwn h.2.2.1 h.2.1 ds ho.1 ho.2.1 fun e he => ?_⟩
+  rw [ho.2.2 e he L, h.1]
+
+theorem duties_receive (t u : Time)
+    (hd : Duty.receive u ∈ (Model.protoOf (epbsFamily ep) E).duties t) : u = t := by
+  change Duty.receive u ∈ [Duty.tick t] ++ _ ++ _ ++ [Duty.receive t, .release, .attest, .retry]
+    at hd
+  simp only [List.mem_append, List.mem_cons, reduceCtorEq, false_or,
+    or_false, Duty.receive.injEq, List.not_mem_nil] at hd
+  rcases hd with (h | h) | h
+  · split at h <;> simp_all
+  · split at h <;> simp_all
+  · exact h
+
+theorem duties_split (t : Time) : ∃ mid : List (Model.protoOf (epbsFamily ep) E).Duty,
+    (Model.protoOf (epbsFamily ep) E).duties t = (Duty.tick t :: mid) ++ [Duty.retry] :=
+  ⟨_, (List.append_assoc _ [Duty.receive t, .release, .attest] [.retry]).symm⟩
+
+theorem gossip_msg (st : Local ep (Model.pubOf E)) (t : Time) :
+    ∀ mc ∈ (Model.protoOf (epbsFamily ep) E).gossip st t,
+      mc.1 = (Model.Msg.data Body.forwarded : Model.Msg (Item (Model.pubOf E).n)
+        (Body (Model.pubOf E).n)) := by
+  intro mc h
+  change mc ∈ (if st.relay.isEmpty then [] else [((Model.Msg.data Body.forwarded :
+    Model.Msg (Item (Model.pubOf E).n) (Body (Model.pubOf E).n)), st.relay)]) at h
+  split at h
+  · cases h
+  · obtain rfl := List.mem_singleton.mp h
+    rfl
+
+theorem harmless_iff (t : Time) (o : (Model.protoOf (epbsFamily ep) E).Object) : Harmless t o ↔
+    (∀ i, o.msg ≠ .item i) ∧ (∀ x, o.msg ≠ .data (.ac (.observation x))) ∧
+      ∀ e : Envelope (Model.pubOf E).n, o.msg = .data (.ac (.envelope e)) →
+        ∀ L : Local ep (Model.pubOf E), e.slot = (params L).slot t := Iff.rfl
+
+theorem harmless_drain {t : Time} {U : Local ep (Model.pubOf E)} (hU : OutEnv U) (ht : U.time = t)
+    {m cs} (hm : (m, cs) ∈ U.outbox ++ U.forwards.map forwardCandidate)
+    (c : (Model.protoOf (epbsFamily ep) E).Object) (hc : c.msg = m) : Harmless t c := by
+  rcases List.mem_append.mp hm with hm | hm
+  · obtain ⟨m', hm', hx⟩ := hU _ hm
+    obtain ⟨hx, hen⟩ := (envSlot_iff _ _).mp hx
+    simp only at hm'
+    subst hm'
+    refine (harmless_iff t c).mpr ⟨fun i h => (by rw [hc] at h; cases h), fun x h => ?_,
+      fun e h L => ?_⟩
+    · rw [hc] at h; cases h; exact hx x rfl
+    · rw [hc] at h; cases h; rw [hen e rfl, ht]
+  · obtain ⟨f, -, hf⟩ := List.mem_map.mp hm
+    have h₁ := forwardCandidate_ne_item f
+    have h₂ := forwardCandidate_ne_ac f
+    rw [hf] at h₁ h₂
+    simp only at h₁ h₂
+    exact (harmless_iff t c).mpr ⟨fun i h => h₁ i (hc ▸ h), fun x h => h₂ _ (hc ▸ h),
+      fun e h => absurd (hc ▸ h) (h₂ _)⟩
+
+/-- **A tick ends with every queued item blocked or stale.** The trailing `.retry` duty leaves
+only blocked items; afterwards the node records only ballots, forwarding wrappers and its own
+envelopes of the current slot, which unblock only stale items. -/
+theorem tick_tickOK (nd : CallLog.EngineNode ep E) (y : V) (t : Time)
+    (hsel : ρ.ownKey y ∈ ρ.sel .localDuty) (hb : SlotBoundAt nd.st t) (hok : PendingOK nd.st) :
+    TickOK t (ρ.tick nd y t).1.st := by
+  cases hw : E.awake y t
+  · rw [ρ.tick_of_asleep nd y t hw]
+    exact (tickOK_iff _ _).mpr ⟨rfl, rfl, hb, hok.clock t _⟩
+  rw [ρ.tick_of_awake nd y t hw]
+  refine releaseAll_pres ρ (TickOK t) _ _ _ ?_ ?_
+  · obtain ⟨mid, hdu⟩ := duties_split (ep := ep) (E := E) t
+    have hmid : ∀ d ∈ mid, d ∈ (Model.protoOf (epbsFamily ep) E).duties t := fun d hd => by
+      rw [hdu]; exact List.mem_append_left _ (List.mem_cons_of_mem _ hd)
+    rw (config := {transparency := .default}) [hdu, Model.Run.runDuties_append_fst]
+    generalize hS : (⟨(Model.protoOf (epbsFamily ep) E).clock nd.st t
+      (Model.mempool ρ.inbox y t), nd.seen⟩ : CallLog.EngineNode ep E) = S
+    have hS0 : S.st.time = t ∧ S.st.atTick = true ∧ SlotBound S.st := by
+      subst hS; exact ⟨rfl, rfl, hb⟩
+    have h₁ : TickQ t (ρ.dutyStep y S (.tick t)).1.st := by
+      refine dutyStep_of_selected ρ (TickQ t) y S _ hsel ?_ (fun c _ L hL => hL.recordOwn _ _)
+      exact (tickQ_iff _ _).mpr ⟨(act_time _ _).trans hS0.1, (act_atTick _ _).trans hS0.2.1,
+        hS0.2.2.act _ (fun u h => by cases h), fun c hc => by cases hc⟩
+    have h₂ : TickQ t (ρ.runDuties y S (.tick t :: mid)).1.st := by
+      rw (config := {transparency := .default}) [Model.Run.runDuties_cons]
+      refine runDuties_pres ρ (TickQ t) y mid _ h₁ fun d hd nd' hq => ?_
+      exact dutyStep_pres ρ (TickQ t) y nd' d hq
+        (hq.act d fun u hu => duties_receive t u (hu ▸ hmid d hd))
+        (fun c _ L hL => hL.recordOwn _ _)
+    rw (config := {transparency := .default}) [Model.Run.runDuties_cons]
+    change TickOK t (ρ.dutyStep y (ρ.runDuties y S (.tick t :: mid)).1 .retry).1.st
+    generalize (ρ.runDuties y S (.tick t :: mid)).1 = N at h₂ ⊢
+    obtain ⟨ht, hat, hsb, hout⟩ := (tickQ_iff _ _).mp h₂
+    have hU : OutEnv (retry N.st.pending.length N.st) := hout.retry _
+    have hUt : (retry N.st.pending.length N.st).time = t :=
+      (retry_seen_sub_time _ _).2.trans ht
+    refine dutyStep_of_selected ρ (TickOK t) y N _ hsel ((tickOK_iff _ _).mpr
+      ⟨(act_time _ _).trans ht, (act_atTick _ _).trans hat, hsb.act _ (fun u h => by cases h),
+      (retry_blocked N.st.pending.length N.st le_rfl).pendingOK.congr rfl (fun _ => rfl) rfl
+        rfl⟩) fun c hc L hL => hL.recordOwn ?_ _
+    obtain ⟨m, cs, hm, -, -, rfl⟩ := (ρ.mem_signedCandidate).mp hc
+    exact harmless_drain hU hUt hm _ rfl
+  · intro c hc L hL
+    refine hL.recordOwn ?_ _
+    obtain ⟨mc, hmc, rfl⟩ := Model.mem_gossipCandidates.mp hc
+    have hm := gossip_msg _ t mc hmc
+    refine (harmless_iff t _).mpr ⟨fun i h => ?_, fun x h => ?_, fun e h => ?_⟩ <;>
+      (change mc.1 = _ at h; rw [hm] at h; cases h)
+
+end Engine
 
 end Consensus.EpbsGoldilocks.Family
 
