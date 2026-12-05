@@ -6,7 +6,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ViableLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticPremises
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -284,23 +284,91 @@ theorem lockComparable_of_parts (v : V) (x : Node) (s : Nat)
     exact hfast l hl hf (by omega)
   | false => exact hslow l hl hf he
 
-/-- **O1 at a cut**: the reader's locks unexpired at slot `s` are comparable with `x`, from the
-honest ballots of slots `s - k` and later emitted before the cut being comparable with `x`
-(`hLine`) with the committee fault bound from `s - k` (`fastLock_comparable`, S4), and the slow
-locks unexpired at `s` (`hslow`, SC's part). -/
-theorem lockComparable_of_line (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) (v : V) (x : Node) (s : Nat)
-    (seats F : Finset (Fin (Fintype.card V))) {i : Nat} (hi : i ≤ r.2.events.length)
-    (hvi : r.2.point.HonestAt v (r.2.cutTime i))
-    (hF : CommitteeHonestHalf r (s - (Family.params (Reads.atCut r v i)).k))
-    (hLine : ∀ a j, j < i → EmittedAt r a j →
-      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → a.signer ∈ r.2.sel (.c1 a.slot) →
-      s - (Family.params (Reads.atCut r v i)).k ≤ a.slot → NodesComparable r x a.target)
-    (hslow : ∀ l ∈ (Reads.atCut r v i).node.ac.locks, l.fast = false → s ≤ l.expiry →
-      NodesComparable r x l.target) :
-    LockComparable r x s seats F (Reads.atCut r v i) :=
-  lockComparable_of_parts v x s seats F i
-    (fun _ hl hf hs => fastLock_comparable hv hnc hF hLine hi hvi hl hf hs) hslow
+/-- **The optimistic window from a batch** (generic in `x` and `R`). With the seats of slot `s`
+assigned by the committee, fewer than a quarter of them outside `Hn` (honest at `ts s + 2Δ`), the
+prompt HEADs of slot `s` for `x`, the reader awake and joined over `[ts s, ts s + 2Δ)`, and every
+seat of `Hn` having a vote with `P` in the reader's view during `[ts s, t₁)`: there is a read `u`
+there at which the reader's locks are on `x`'s line and its confirmation and a fast lock of slot
+`s` are store paths above `x`. O1 enters as its fast part (`hfast`, the fast locks of slot at least
+`s - k` at the last cut before the slot) and its slow part (`hslow`); the read's facts that depend
+on `u` (honest store, `x` anchored, domains, `R`, the votes' targets above the finalized tip) are
+premises at every time of the window. -/
+theorem window_read_of_batch (hv : (epbsSystem ep V).Valid r)
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    (v : V) (x : Node) {s : Nat} (h0 : 0 < s) (Hn : Finset (Fin (Fintype.card V)))
+    (R : State (Fintype.card V) → Prop)
+    (hR : ∀ (L : Family.Local ep (Model.pubOf r.1)) (A B : State (Fintype.card V)),
+      AC.GrowsPayload (sp := Family.params L) A B → R A → R B)
+    (hHs : Hn ⊆ r.2.sel (.c1 s))
+    (hFault : 4 * (r.2.sel (.c1 s) \ Hn).card < (r.2.sel (.c1 s)).card)
+    (hseats : ∀ L : Family.Local ep (Model.pubOf r.1),
+      (r.2.sel (.c1 s)).card = (Family.params L).committeeSize)
+    (hHn : ∀ k ∈ Hn, r.2.point.HonestAt (r.2.key k) (4 * r.1.ΔAC * s + 2 * r.1.ΔAC))
+    (hHne : Hn.Nonempty) {full : Option (Beacon (Fintype.card V))}
+    (hPH : PromptHeads ep r s x full)
+    (hAJ : Batch.AwakeJoined ep r v (4 * r.1.ΔAC * s) (4 * r.1.ΔAC * s + 2 * r.1.ΔAC))
+    {P : HeadVote (Fintype.card V) → Prop} {t₁ : Time} (ht₁ : 4 * r.1.ΔAC * s < t₁)
+    (ht₁' : t₁ ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC)
+    (harr : ∀ k ∈ Hn, ∃ a : HeadVote (Fintype.card V), a.signer = k ∧ P a ∧ ∃ z,
+      4 * r.1.ΔAC * s ≤ z ∧ z < t₁ ∧ a ∈ ((localAt ep r v z).node.ac.headView
+        (Goldilocks.Node.frame (localAt ep r v z).node) s ⊤).support)
+    (hfast : ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
+        (4 * r.1.ΔAC * s - 1))).node.ac.locks, l.fast = true →
+      s - (Family.params (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
+        (4 * r.1.ΔAC * s - 1)))).k ≤ l.slot → NodesComparable r x l.target)
+    (hslow : ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
+        (4 * r.1.ΔAC * s - 1))).node.ac.locks, l.fast = false → s ≤ l.expiry →
+      NodesComparable r x l.target)
+    (hread : ∀ u, 4 * r.1.ΔAC * s ≤ u → u < t₁ →
+      (localAt ep r v u).node.fg.tree ⊆ HonestBlocks r ∧
+      (x.status = .pending ∨
+        ∀ X ∈ (localAt ep r v u).node.fg.tree, X.root = x.root → X.slot < s) ∧
+      (∃ X ∈ (localAt ep r v u).node.fg.tree, X.root = x.root ∧
+        (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F X) ∧
+      R (localAt ep r v u).node.ac ∧
+      (∀ a, P a → ∀ B ∈ (localAt ep r v u).node.fg.tree, B.root = a.target.root →
+        (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F B) ∧
+      ∀ (L : Family.Local ep (Model.pubOf r.1))
+        (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V))),
+        st.Reachable (epbsAC (Family.params L)).genesisPayload →
+        st.tree ⊆ (localAt ep r v u).node.fg.tree →
+        (∃ X ∈ st.tree, X.root = x.root ∧ st.Anc st.F X) → ∀ A' : State (Fintype.card V),
+          R A' → AC.domain (Family.params L) A' (eraseFrame st.toFrame)
+            (eraseFrame st.toFrame).tree x) :
+    ∃ u, 4 * r.1.ΔAC * s ≤ u ∧ u < t₁ ∧
+      AC.LocksLine (eraseFrame (Goldilocks.Node.frame (localAt ep r v u).node)) x s
+        (localAt ep r v u).node.ac ∧
+      LocalExtends (localAt ep r v u) x (localAt ep r v u).node.ac.latestConfirmed ∧
+      ∃ l ∈ (localAt ep r v u).node.ac.locks, l.fast = true ∧ l.slot = s ∧ s ≤ l.expiry ∧
+        LocalExtends (localAt ep r v u) x l.target := by
+  classical
+  have hΔ := r.1.ΔAC_pos
+  -- no restart of the reader in the window
+  have hnoAll : ∀ u, 4 * r.1.ΔAC * s ≤ u → u < t₁ →
+      ∀ j, ((epbsSystem ep V).trace r).endCut (4 * r.1.ΔAC * s) ≤ j →
+      j < ((epbsSystem ep V).trace r).endCut u → ∀ w, r.2.events[j]? ≠ some (.restart v w) :=
+    fun u h₀ h₁ j hj₁ hj₂ => (window_join hv hAJ (u := u) h₀ (lt_of_lt_of_le h₁ ht₁')).2 j
+      ((endCut_mono (by change 4 * r.1.ΔAC * s - 1 ≤ _; linarith)).trans hj₁) hj₂
+  obtain ⟨u, hu₀, hu₁, hvotes⟩ := collect_votes hv v (s := s) (Hn := Hn) (P := P) ht₁ harr hnoAll
+    fun u h₀ h₁ => (hread u h₀ h₁).2.2.2.2.1
+  obtain ⟨hHon, hxs, hX, hRu, -, hDom⟩ := hread u hu₀ hu₁
+  have hu₀' : (Family.params (localAt ep r v u)).ts s ≤ u := hu₀
+  have hu₁' : u < (Family.params (localAt ep r v u)).ts s +
+      2 * (Family.params (localAt ep r v u)).Δ :=
+    lt_of_lt_of_le hu₁ ht₁'
+  obtain ⟨hJ, hno⟩ := window_join hv hAJ hu₀' hu₁'
+  have hF : ∀ k ∈ r.2.sel (.c1 s), k ∉ r.2.sel (.c1 s) \ Hn → k ∈ Hn := fun k hk hn => by
+    by_contra h
+    exact hn (Finset.mem_sdiff.mpr ⟨hk, h⟩)
+  have hP := window_poolAbove hv hPH Hn (r.2.sel (.c1 s) \ Hn) hHn hF v hu₀' hu₁'
+  have hFault' : 4 * (r.2.sel (.c1 s) ∩ (r.2.sel (.c1 s) \ Hn)).card <
+      3 * (r.2.sel (.c1 s)).card := by
+    rw [Finset.inter_eq_right.mpr Finset.sdiff_subset]
+    omega
+  exact ⟨u, hu₀, hu₁, window_read hv hinj v x (r.2.sel (.c1 s)) Hn (r.2.sel (.c1 s) \ Hn) R hR
+    hHs hFault hFault' hseats h0 hHne hu₀' hu₁' hno hHon hxs
+    (lockComparable_of_parts v x s _ _ _ hfast hslow) hDom hX hJ hP
+    (fullBatch_of_votes fun k hk => (hvotes k hk).elim fun a ha => ⟨a, ha.1, ha.2.2⟩) hRu⟩
 
 end Run
 
