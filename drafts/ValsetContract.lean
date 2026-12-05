@@ -446,11 +446,12 @@ def ExecutionData.atRun (E : ExecutionData S) (r : S.Run) : ExecutionData (S.atR
 
 /-- Explicit environment convention standing in for request-signature
 unforgeability in the transaction-only model; not a protocol obligation. -/
-def ConsentedSubmitted (S : System V) (M : Policy V) (I : Interface S) (r : S.Run) : Prop :=
-  ∀ L pre x t post, I.commitLog r L = pre ++ .request x t :: post →
+def ConsentedSubmitted (S : System V) (M : Policy V) (r : S.Run) : Prop :=
+  ∀ g v i x, i ≤ (S.trace r).cuts →
+    (S.pt r).HonestAt v ((S.trace r).cutTime i) → x ∈ (S.trace r).read g v i →
     M.authorized x → M.ownerConsent x →
-    (∃ v, M.owner x = some v ∧ (S.pt r).HonestAt v (I.entryTime r L pre.length)) →
-    (S.pt r).SubmittedToSome x (I.entryTime r L pre.length)
+    (∃ w, M.owner x = some w ∧ (S.pt r).HonestAt w ((S.trace r).cutTime i)) →
+    (S.pt r).SubmittedToSome x ((S.trace r).cutTime i)
 
 def RequestIntegrity (M : Policy V) (E : ExecutionData S) : Prop :=
   (∀ x, M.authorized x → M.debit x → E.signed x (M.owner x) (M.domain x)) ∧
@@ -624,13 +625,35 @@ def AccountablySafe (S : System V) (M : Policy V) (I : Interface S)
       a.ledger = b.ledger ∧
       a.chain = I.readChain r g u i ∧ b.chain = I.readChain r g v j ∧
       I.onReadPath r g u i a ∧ I.onReadPath r g v j b ∧
-      (∃ k, ¬ (I.readChain r g u i).take (k + 1) <+: I.readChain r g v j ∧
-        a.log ∈ M.installed (I.commitLog r ((I.readChain r g u i).take k))) ∧
-      (∃ k, ¬ (I.readChain r g v j).take (k + 1) <+: I.readChain r g u i ∧
-        b.log ∈ M.installed (I.commitLog r ((I.readChain r g v j).take k))) ∧
+      (∃ k, k < (I.readChain r g u i).length ∧
+        ¬ (I.readChain r g u i).take (k + 1) <+: I.readChain r g v j ∧
+        a.log ∈ M.installed (I.commitLog r ((I.readChain r g u i).take k)) ∧
+        ∃ c e, c ≤ i ∧ e ∈ I.events r u c ∧ e.passed = true ∧
+          e.candidate = (I.readChain r g u i).take (k + 1) ∧
+          e.preState = I.commitLog r ((I.readChain r g u i).take k) ∧
+          ((e.previous.snapshot = a.snapshot ∧ e.previous.log = a.log) ∨
+           (e.current.snapshot = a.snapshot ∧ e.current.log = a.log))) ∧
+      (∃ k, k < (I.readChain r g v j).length ∧
+        ¬ (I.readChain r g v j).take (k + 1) <+: I.readChain r g u i ∧
+        b.log ∈ M.installed (I.commitLog r ((I.readChain r g v j).take k)) ∧
+        ∃ c e, c ≤ j ∧ e ∈ I.events r v c ∧ e.passed = true ∧
+          e.candidate = (I.readChain r g v j).take (k + 1) ∧
+          e.preState = I.commitLog r ((I.readChain r g v j).take k) ∧
+          ((e.previous.snapshot = b.snapshot ∧ e.previous.log = b.log) ∨
+           (e.current.snapshot = b.snapshot ∧ e.current.log = b.log))) ∧
       α * (total a.snapshot.weights : ℚ) ≤
         (mass a.snapshot.weights
           (Finset.univ.filter fun x => S.convicts r (S.view r u i ∪ S.view r v j) x) : ℚ)
+
+omit [Fintype V] [DecidableEq V] in
+/-- Saturated take cannot invent a counting candidate after the last block,
+even when the full divergent path installs the proposed source. -/
+theorem accountability_end_not_candidate (M : Policy V) (I : Interface S)
+    (r : S.Run) (path other : Ledger) (source : CommittedLog) :
+    ¬ ∃ k, k = path.length ∧ k < path.length ∧
+      ¬ path.take (k + 1) <+: other ∧ source ∈ M.installed (I.commitLog r (path.take k)) := by
+  rintro ⟨k, rfl, h, _⟩
+  exact (Nat.lt_irrefl _ h)
 
 /-- One honest finalized inclusion starts the clock; it does not wait for all
 readers to catch up. The instance proves finalLog is extracted from that read. -/
@@ -769,8 +792,7 @@ plus the public rank-indexed delay. Historical tables need never change. -/
 def Adoption (S : System V) (M : Policy V) (Q : M.Serves) (I : Interface S)
     {Prog : Type} (X : Progress S Prog) (K : Contract Prog) (D : Service) : Prop :=
   ∀ g, S.schema.output .final = some g → ∀ idx gst,
-    S.Holds (fun r => ConsentedSubmitted S M I r ∧
-      S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
+    S.Holds (fun r => S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
       S.prog X K .final idx (S.ready K gst r) (S.pt r).horizon r)
     (fun r => ∀ pre x t k, Due S M I g r pre x t k → ∀ v i,
       i ≤ (S.trace r).cuts → (S.pt r).Ready (S.cDur K r) v ((S.trace r).cutTime i) →
@@ -786,8 +808,7 @@ the healthy regime with final progress. Nonconstancy of M alone is insufficient.
 def Changes (S : System V) (M : Policy V) (Q : M.Serves) (I : Interface S)
     {Prog : Type} (X : Progress S Prog) (K : Contract Prog) (r : S.Run) : Prop :=
   ∃ g idx gst v i j a b pre x t k,
-    S.schema.output .final = some g ∧ ConsentedSubmitted S M I r ∧
-    S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
+    S.schema.output .final = some g ∧ S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
     S.prog X K .final idx (S.ready K gst r) (S.pt r).horizon r ∧
     Due S M I g r pre x t k ∧ i < k ∧ k ≤ j ∧ j ≤ (S.trace r).cuts ∧
     (S.pt r).Ready (S.cDur K r) v ((S.trace r).cutTime j) ∧
@@ -906,7 +927,7 @@ structure DynamicBehaviour (S : System V) {Prog : Type} (X : Progress S Prog) (K
     (E : ExecutionData S) : Prop where
   final : (S.schema.output .final).isSome
   execution : ∃ B : ExecutionBinding S M I, B.toExecutionData = E
-  integrity : S.Holds (ConsentedSubmitted S M I) (fun _ => RequestIntegrity M E)
+  integrity : S.Holds (ConsentedSubmitted S M) (fun _ => RequestIntegrity M E)
   reads : S.HoldsAlways (ReadBinding S I)
   paths : S.HoldsAlways (PathBinding S I)
   stamps : ∀ gst, S.Holds
@@ -1414,7 +1435,8 @@ structure DynamicShapeObligations {O : OutputSchema} {Info : Type}
   guardIdle : ∀ M ∈ C.supports, Shape.GuardIdleAlways (F.shape M)
   fidelity : DynamicExtractionFaithful C F
   integrity : ∀ M ∈ C.supports, (Shape.Sys (F.shape M) V).Holds
-    (ConsentedSubmitted _ M (F.interface M)) (fun _ => RequestIntegrity M (F.execution M))
+    (ConsentedSubmitted _ M)
+    (fun _ => RequestIntegrity M (F.execution M))
   final : (O.output .final).isSome
   adequate : ∀ M ∈ C.supports, Adequate (Shape.Sys (F.shape M) V)
     (Shape.shapeProgress (F.shape M) V) (F.interface M)
