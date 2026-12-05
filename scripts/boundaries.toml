@@ -268,6 +268,11 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
       "ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.State"]
 reason = "The finalized output uses retained headers and transfers a covering FG entry from an honest source to a reader via growing replay safety."
 
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay"]
+reason = "Sleepy timing and tally indexing reuse the ePBS tally classification of an AC step."
+
 [[layer]]
 name = "Init"
 prefixes = ["ConsensusLean.Init"]
@@ -1579,6 +1584,7 @@ name = "Instances.EpbsGoldilocks.Lemmas"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.AcceptTime",
@@ -1601,6 +1607,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes",
