@@ -517,7 +517,38 @@ theorem writtenAny_counted (hv : (epbsSystem ep V).Valid r)
   obtain ⟨hRb, hab⟩ := ballotAbove_of_runExtends' hv hnc ha hla
   exact ⟨hRb, a, j, by omega, ha, has, hla, hab, hah⟩
 
-/-- **Written locks of any kind of one slot are comparable** (`writtenLocks_sameSlot` with
+/-- **Written locks of any kind of one slot are node-comparable** (the writer-level comparability
+behind `sourceLocks_sameSlot`, for every pair of writer kinds). -/
+theorem writtenAny_sameSlot_nodes (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    (hzH : z ≤ r.2.horizon) {σ : Nat} (hCH : CommitteeHonestHalf r σ)
+    (hgσ : g ≤ 4 * r.1.ΔAC * σ) :
+    ∀ l₁ n₁ l₂ n₂, WrittenAny r σ z l₁ n₁ → WrittenAny r σ z l₂ n₂ → l₁.slot = l₂.slot →
+      4 * r.1.ΔAC * l₁.slot + 3 * r.1.ΔAC ≤ z → NodesComparable r l₁.target l₂.target := by
+  intro l₁ n₁ l₂ n₂ h₁ h₂ hs hsz
+  have hΔ := r.1.ΔAC_pos
+  obtain ⟨⟨v₁, j₁, q₁, x₁, hw₁, -, -⟩, hσ₁, -, -⟩ := h₁
+  obtain ⟨⟨v₂, j₂, q₂, x₂, hw₂, -, -⟩, -, -, -⟩ := h₂
+  have hgl : g ≤ 4 * r.1.ΔAC * l₁.slot :=
+    hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hσ₁) (by linarith))
+  have hR := regularRelayed_of_netService hv hnet
+  have hO := optimisticRelayed_of_netService hv hnet
+  have kind : ∀ {l n v j q x}, WrittenBy r l n v j q x →
+      q.kind = .regular ∨ q.kind = .optimistic := by
+    intro l n v j q x hw
+    rcases Compat.confirms_iff.mp (writtenBy_iff.mp hw).2.2.2.2.2.2.1 with ⟨h, -⟩ | ⟨h, -⟩
+    · exact Or.inl h
+    · exact Or.inr h
+  rcases kind hw₁ with hk₁ | hk₁ <;> rcases kind hw₂ with hk₂ | hk₂
+  · exact regular_written_comparable hv hnc hR hw₁ hw₂ hk₁ hk₂ hs hgl hsz
+  · exact nodesComparable_iff.mpr (nodesComparable_iff.mp
+      (optimistic_regular_comparable hv hnc hO hw₂ hw₁ hk₂ hk₁ hs.symm (hs ▸ hgl)
+        (hs ▸ hsz))).symm
+  · exact optimistic_regular_comparable hv hnc hO hw₁ hw₂ hk₁ hk₂ hs hgl hsz
+  · exact optimistic_optimistic_comparable hv hnc hCH (honestEmitsOnce_of_run hv) hw₁ hw₂
+      hk₁ hk₂ hs hσ₁ (by linarith only [hsz, hzH, r.1.ΔAC_pos])
+
+/-- **Written locks of any kind of one slot are comparable** (`writtenAny_sameSlot_nodes` with
 `writtenAny_counted` for the roots). -/
 theorem writtenAny_sameSlot (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
@@ -527,32 +558,13 @@ theorem writtenAny_sameSlot (hv : (epbsSystem ep V).Valid r)
     (hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat)) : SameSlotComparable r (WrittenAny r σ z) z := by
   refine sameSlotComparable_iff.mpr ?_
   intro l₁ n₁ l₂ n₂ h₁ h₂ hs hsz
-  have hΔ := r.1.ΔAC_pos
-  obtain ⟨⟨v₁, j₁, q₁, x₁, hw₁, -, -⟩, hσ₁, -, -⟩ := id h₁
-  obtain ⟨⟨v₂, j₂, q₂, x₂, hw₂, -, -⟩, -, -, -⟩ := id h₂
-  have hgl : g ≤ 4 * r.1.ΔAC * l₁.slot :=
-    hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (show σ - 1 ≤ l₁.slot by omega))
-      (by linarith))
-  have hR := regularRelayed_of_netService hv hnet
-  have hO := optimisticRelayed_of_netService hv hnet
-  have kind : ∀ {l n v j q x}, WrittenBy r l n v j q x →
-      q.kind = .regular ∨ q.kind = .optimistic := by
-    intro l n v j q x hw
-    rcases Compat.confirms_iff.mp (writtenBy_iff.mp hw).2.2.2.2.2.2.1 with ⟨h, -⟩ | ⟨h, -⟩
-    · exact Or.inl h
-    · exact Or.inr h
-  have hnode : NodesComparable r l₁.target l₂.target := by
-    rcases kind hw₁ with hk₁ | hk₁ <;> rcases kind hw₂ with hk₂ | hk₂
-    · exact regular_written_comparable hv hnc hR hw₁ hw₂ hk₁ hk₂ hs hgl hsz
-    · exact nodesComparable_iff.mpr (nodesComparable_iff.mp
-        (optimistic_regular_comparable hv hnc hO hw₂ hw₁ hk₂ hk₁ hs.symm (hs ▸ hgl)
-          (hs ▸ hsz))).symm
-    · exact optimistic_regular_comparable hv hnc hO hw₁ hw₂ hk₁ hk₂ hs hgl hsz
-    · exact optimistic_optimistic_comparable hv hnc hCH (honestEmitsOnce_of_run hv) hw₁ hw₂
-        hk₁ hk₂ hs hσ₁ (by linarith only [hsz, hzH, r.1.ΔAC_pos])
+  have hgσ' : g ≤ 4 * r.1.ΔAC * σ :=
+    hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (show σ - 1 ≤ σ by omega))
+      (by have := r.1.ΔAC_pos; positivity))
   exact rootsComparable_of_nodesComparable hv hnc
     (writtenAny_counted hv hnc hnet hzH hH hCH hσ1 hgσ h₁).1
-    (writtenAny_counted hv hnc hnet hzH hH hCH hσ1 hgσ h₂).1 hnode
+    (writtenAny_counted hv hnc hnet hzH hH hCH hσ1 hgσ h₂).1
+    (writtenAny_sameSlot_nodes hv hnc hnet hzH hCH hgσ' l₁ n₁ l₂ n₂ h₁ h₂ hs hsz)
 
 /-- **The majority cover for the written locks of any kind**, without a drain. Fast locks and
 later successors as `majorityCastCover_writtenLock`; at a slow lock's first successor, the
