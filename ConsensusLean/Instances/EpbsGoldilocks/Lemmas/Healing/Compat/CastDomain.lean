@@ -10,6 +10,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
@@ -418,17 +419,18 @@ theorem fg_release_time_eq_slot_start {v : V} {i s : Nat} {t : Time}
   exact Int.eq_of_sub_eq_zero (Int.eq_zero_of_dvd_of_nonneg_of_lt (sub_nonneg.mpr hlo)
     (by linarith only [hhi]) hdvd)
 
-/-- A same-slot source indexed by its row's release has a slot-start counted ballot
-if the release precedes the HEAD deadline. The counted ballot also rules out a release
-before slot start. -/
-theorem counted_at_slot_start_of_release (hv : (epbsSystem ep V).Valid r)
+/-- A source indexed by its row's release has a slot-start counted ballot no later than its
+attest tick if the release precedes the source slot's HEAD deadline. The counted ballot also
+rules out a release before slot start. -/
+theorem counted_at_slot_start_of_release_event (hv : (epbsSystem ep V).Valid r)
     {Q : Lock → Nat → Prop} (hC : CountedBefore r Q) {L : Lock}
     {v : V} {i : Nat} {t : Time} (hs : r.2.SendsAt v i t)
     {o : (Model.protoOf (epbsFamily ep) r.1).Object} (ho : o ∈ r.2.releasesAt i)
     {att : Goldilocks.FG.Att (Fintype.card V)} (hm : o.msg = .data (.fg att))
     (hL : Q L (i + 1)) (hhi : t < 4 * r.1.ΔAC * L.slot + r.1.ΔAC) :
-    t = 4 * r.1.ΔAC * L.slot ∧ ∃ c j, EmittedAt r c j ∧ c.slot = L.slot ∧
-      BallotAbove r L.target.root c ∧ evtTime r j = t := by
+    t = 4 * r.1.ΔAC * L.slot ∧ r.2.events[i]? = some (.tick v t) ∧
+      ∃ c j, j ≤ i ∧ EmittedAt r c j ∧ c.slot = L.slot ∧
+        BallotAbove r L.target.root c ∧ evtTime r j = t := by
   obtain ⟨c, j, hj, hc, hcS, hAbove⟩ := countedBefore_iff.mp hC L (i + 1) hL
   obtain ⟨he, -, -, -, -⟩ := FGProjection.RunCuts.released_fg_attest r.2 hs ho hm
   have hi := (List.getElem?_eq_some_iff.mp he).1
@@ -438,7 +440,20 @@ theorem counted_at_slot_start_of_release (hv : (epbsSystem ep V).Valid r)
   have hlo := (emittedAt_time hv hc).1
   rw [hcS] at hlo
   have hstart := fg_release_time_eq_slot_start hs ho hm (hlo.trans hjt) hhi
-  exact ⟨hstart, c, j, hc, hcS, hAbove, le_antisymm hjt (hstart.symm ▸ hlo)⟩
+  exact ⟨hstart, he, c, j, by omega, hc, hcS, hAbove, le_antisymm hjt (hstart.symm ▸ hlo)⟩
+
+/-- The slot-start timing of the release and its counted ballot. -/
+theorem counted_at_slot_start_of_release (hv : (epbsSystem ep V).Valid r)
+    {Q : Lock → Nat → Prop} (hC : CountedBefore r Q) {L : Lock}
+    {v : V} {i : Nat} {t : Time} (hs : r.2.SendsAt v i t)
+    {o : (Model.protoOf (epbsFamily ep) r.1).Object} (ho : o ∈ r.2.releasesAt i)
+    {att : Goldilocks.FG.Att (Fintype.card V)} (hm : o.msg = .data (.fg att))
+    (hL : Q L (i + 1)) (hhi : t < 4 * r.1.ΔAC * L.slot + r.1.ΔAC) :
+    t = 4 * r.1.ΔAC * L.slot ∧ ∃ c j, EmittedAt r c j ∧ c.slot = L.slot ∧
+      BallotAbove r L.target.root c ∧ evtTime r j = t := by
+  obtain ⟨hstart, -, c, j, -, hc, hcS, hAbove, hjt⟩ :=
+    counted_at_slot_start_of_release_event hv hC hs ho hm hL hhi
+  exact ⟨hstart, c, j, hc, hcS, hAbove, hjt⟩
 
 open FGProjection.Calls in
 /-- Before a voter's deadline tick, an item was seen at a strictly earlier time.
@@ -538,6 +553,45 @@ theorem early_cast_target_slot (hv : (epbsSystem ep V).Valid r)
   subst e
   cases hm
   exact ⟨B, hB, by simpa [AC.present] using hBr, (hd.trans hb) ▸ Classical.not_not.mp hwins.1⟩
+
+/-- At an early HEAD cast, a held honest row comes from an earlier slot or from a
+slot-start attest tick. In the latter case its counted HEAD precedes or is in that tick. -/
+theorem early_cast_row_source (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j s : Nat} (hj : j < r.2.events.length)
+    (ht : evtTime r j < 4 * r.1.ΔAC * s + r.1.ΔAC)
+    {Y : Beacon (Fintype.card V)} (hY : Y ∈ (Reads.atCut r v (j + 1)).node.fg.tree)
+    {att : Goldilocks.FG.Att (Fintype.card V)} (hatt : att ∈ Y.fgPayload)
+    (hh : r.2.point.HonestAt (r.2.key att.val) r.2.horizon)
+    {Q : Lock → Nat → Prop} (hC : CountedBefore r Q) {H : Nat} (hA : AttSourcedByLock r Q H)
+    (hH : H < att.h) :
+    ∃ L i, i < j ∧ Q L (i + 1) ∧
+      (L.slot < s ∨ L.slot = s ∧
+        r.2.events[i]? = some (.tick (r.2.key att.val) (4 * r.1.ΔAC * s)) ∧
+        ∃ c k, k ≤ i ∧ EmittedAt r c k ∧ c.slot = s ∧
+          BallotAbove r L.target.root c ∧ evtTime r k = 4 * r.1.ΔAC * s) ∧
+      ∃ T ∈ HeldBlocks r, T.root = att.T ∧
+        ∃ O ∈ HeldBlocks r, O.root = L.target.root ∧ Goldilocks.Anc (HeldBlocks r) T O := by
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
+  obtain ⟨i, hij, t, o, hs, ho, hm⟩ := held_att_released_before hv hn hY hatt hh
+  obtain ⟨L, hL, hline⟩ := attSourcedByLock_iff.mp hA i _ t o hs ho hh att hm hH
+  refine ⟨L, i, hij, hL, ?_, hline⟩
+  rcases lt_or_ge L.slot s with hlt | hge
+  · exact Or.inl hlt
+  have hΔ := r.1.ΔAC_pos
+  have hmono (k l : Nat) (hkl : k ≤ l) : 4 * r.1.ΔAC * k ≤ 4 * r.1.ΔAC * l :=
+    mul_le_mul_of_nonneg_left (by exact_mod_cast hkl) (by linarith)
+  obtain ⟨hit, -, -, -, -⟩ := FGProjection.RunCuts.released_fg_attest r.2 hs ho hm
+  have hitime : r.2.cutTime (i + 1) = t := by simp only [Model.Run.cutTime, hit]; rfl
+  have htj : t ≤ evtTime r j := hitime ▸ cutTime_le hv (Nat.succ_le_succ hij.le) hj
+  obtain ⟨hstart, he, c, k, hki, hc, hcs, hAbove, hct⟩ :=
+    counted_at_slot_start_of_release_event hv hC hs ho hm hL (by linarith [hmono s L.slot hge])
+  have hEq : L.slot = s := by
+    by_contra hne
+    have hgap := hmono (s + 1) L.slot (by omega)
+    push_cast at hgap
+    linarith
+  rw [hEq] at hstart hcs
+  exact Or.inr ⟨hEq, hstart ▸ he, c, k, hki, hc, hcs, hAbove, hct.trans hstart⟩
 
 /-- **Slot-start relay by the HEAD deadline.** A block held by an honest node at slot start
 reaches a joined voter strictly before its deadline cast, when above its pre-event finalized
