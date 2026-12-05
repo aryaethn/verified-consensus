@@ -1,13 +1,16 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Model.Protection
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 
@@ -780,6 +783,199 @@ theorem protectedPrefixAt_of_lock {y : V} {k : Nat} {x : Node} {l : Lock}
     fun C hC D hD he => unique C (held C hC) D (held D hD) he
   obtain ⟨a, ha, _, _, _, hxa⟩ := AC.exists_live hfinite hroot hmem hexp hr hdom hxl
   exact Or.inr ⟨hF, hrec, AC.extends_anchor_of_comparable hfinite hroot hcmp ha hxa⟩
+
+/-- Pool credentials and strictly early PENDING entries give the regular input its
+threshold without assuming a tally or abstract supporter uniqueness. -/
+theorem regularInput_supporters (hv : (epbsSystem ep V).Valid r) {s : Nat} {y : V} {j : Nat}
+    {A : State (Fintype.card V)} {Φ : Frame (Fintype.card V)} {B : Beacon (Fintype.card V)}
+    (hB : B ∈ Φ.tree) (hs : B.slot = s) (fault : HeadFaultBound ep r s 2 r.2.horizon)
+    (backed : ∀ a u, (a, u) ∈ A.heads → ∃ o ∈ r.2.Observed,
+      o.msg = .data (.ac (.head a)) ∧ Wire.authentic o (.head a))
+    (early : let sp := Family.params (Reads.atCut r y j)
+      let cut := sp.ts s + 2 * sp.Δ
+      (∃ u < cut, (B, u) ∈ A.blocks) ∧
+      ∀ k ∈ r.2.sel (.c1 s), r.2.point.HonestAt (r.2.key k) r.2.horizon →
+        ∃ u < cut, (⟨k, s, ⟨B.root, .pending⟩⟩, u) ∈ A.heads) :
+    let sp := Family.params (Reads.atCut r y j)
+    ∃ seats H : Finset (Fin (Fintype.card V)), H ⊆ seats ∧ seats.card = sp.committeeSize ∧
+      2 * (seats \ H).card < seats.card ∧ (A.headView Φ s ⊤).participants ⊆ seats ∧
+      ∀ k ∈ H, ∃ a ∈ (A.headView Φ s ⊤).held, a.signer = k ∧
+        a ∈ (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support ∧
+        a.target = ⟨B.root, .pending⟩ ∧ ∀ b ∈ (A.headView Φ s ⊤).held, b.signer = k → b = a := by
+  classical
+  let sp := Family.params (Reads.atCut r y j)
+  let seats := r.2.sel (.c1 s)
+  let H := seats.filter fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon
+  have hf : (seats \ H).map r.2.key.toEmbedding = seats.map r.2.key.toEmbedding ∩
+      r.2.point.faultyAt r.2.horizon := by
+    ext v
+    obtain ⟨k, rfl⟩ := r.2.key.surjective v
+    have hH : k ∈ H ↔ k ∈ seats ∧ r.2.point.HonestAt (r.2.key k) r.2.horizon :=
+      Finset.mem_filter
+    by_cases hk : k ∈ seats <;> simp [hH, EnvPoint.HonestAt, hk]
+  have hcount := hv.selValid (.c1 s)
+  change seats.card = min ep.headSeats (Fintype.card V) at hcount
+  have hrelease (a : HeadVote (Fintype.card V)) (u : Time) (ha : (a, u) ∈ A.heads)
+      (hon : r.2.point.HonestAt (r.2.key a.signer) r.2.horizon) :
+      ∃ i t o, r.2.SendsAt (r.2.key a.signer) i t ∧ o ∈ r.2.releasesAt i ∧
+        o.msg = .data (.ac (.head a)) := by
+    obtain ⟨o, ⟨w, i, hi, _, hview⟩, hm, hauth⟩ := backed a u ha
+    have ht := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon i hi
+    have hsign : r.2.signerOf o = some (r.2.key a.signer) := by
+      have h : o.auth = .signed a.signer (.c1 a.slot) := hauth
+      simp [Model.Run.signerOf, Model.Obj.signer?, h]
+    obtain ⟨l, _, t, hsend, ho⟩ := r.2.signed_seen_released hv hi
+      (r.2.viewIdx_closure hview) (fun h => hon (r.2.point.faultyAt_mono ht h)) hsign
+    exact ⟨l, t, o, hsend, ho, hm⟩
+  refine ⟨seats, H, Finset.filter_subset _ _, hcount.trans (min_comm _ _), ?_, ?_, ?_⟩
+  · change 2 * (seats.map r.2.key.toEmbedding ∩ r.2.point.faultyAt r.2.horizon).card <
+      (seats.map r.2.key.toEmbedding).card at fault
+    rw [← hf, Finset.card_map, Finset.card_map] at fault
+    exact fault
+  · apply participants_subset_seats hv
+    intro a ha
+    obtain ⟨u, hu, has⟩ := AC.mem_headView_held (sp := sp) ha
+    exact ⟨has, backed a u hu⟩
+  · intro k hk
+    obtain ⟨hks, hon⟩ := Finset.mem_filter.mp hk
+    obtain ⟨⟨v, hvc, hblock⟩, vote⟩ := early
+    obtain ⟨u, huc, hu⟩ := vote k hks hon
+    let a : HeadVote (Fintype.card V) := ⟨k, s, ⟨B.root, .pending⟩⟩
+    refine ⟨a, ?_, rfl, ?_, rfl, ?_⟩
+    · unfold State.headView Pool.read
+      simp only [List.mem_toFinset, List.mem_map, List.mem_filter]
+      exact ⟨(a, u), ⟨hu, decide_eq_true ⟨rfl, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_top u)⟩⟩, rfl⟩
+    · exact honest_votes_in_early_view rfl ⟨u, huc, hu⟩
+        ⟨B, hB, rfl, hs.le, fun _ => rfl⟩ ⟨B, v, hblock, rfl, hvc⟩ (by intro h; cases h)
+    · intro b hb hbk
+      obtain ⟨v, hpool, hbs⟩ := AC.mem_headView_held (sp := sp) hb
+      obtain ⟨i, t, o, hi, ho, hm⟩ := hrelease b v hpool (hbk.symm ▸ hon)
+      obtain ⟨i', t', o', hi', ho', hm'⟩ := hrelease a u hu hon
+      rw [hbk] at hi
+      exact Family.released_heads_unique r hv hi hi' ho ho' hm hm' hbs
+
+private theorem regular_confirms_of_majority {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {s : Nat} {t : Time} {b : Node} (finite : Φ.tree.Finite)
+    (root : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (candidate : Confirmation.Candidate Φ s b) (hgen : b.root ≠ sp.genesisRoot)
+    (anchor : Extends Φ b (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) b)
+    {seats H : Finset (Fin sp.n)} (sub : H ⊆ seats) (size : seats.card = sp.committeeSize)
+    (majority : 2 * (seats \ H).card < seats.card)
+    (part : (A.headView Φ s ⊤).participants ⊆ seats)
+    (support : ∀ k ∈ H, ∃ a ∈ (A.headView Φ s ⊤).held, a.signer = k ∧
+      a ∈ (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support ∧
+      a.target = b ∧ ∀ a' ∈ (A.headView Φ s ⊤).held, a'.signer = k → a' = a) :
+    Extends Φ b (AC.regular sp A Φ t s).latestConfirmed ∧
+      (⟨b, s, true, AC.fastExpiry sp A Φ t s⟩ : Lock) ∈ (AC.regular sp A Φ t s).locks := by
+  classical
+  let D : Declaration sp.n Node := {A.headView Φ s ⊤ with
+    support := (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support}
+  have hcard := Finset.card_sdiff_add_card_inter seats H
+  rw [Finset.inter_eq_right.mpr sub] at hcard
+  have hpart : H ⊆ D.participants := fun k hk => by
+    obtain ⟨a, ha, rfl, -⟩ := support k hk
+    exact Finset.mem_image.mpr ⟨a, ha, rfl⟩
+  have hseats : D.participants.card ≤ seats.card := Finset.card_le_card part
+  have hscore : H.card ≤ D.score (Extends Φ b) :=
+    (AC.score_bounds (D := D) seats H part support).1 (.refl : Extends Φ b b)
+  have roots : ∀ {p : Node → Prop}, (∀ x, p x → Confirmation.Candidate Φ s x) →
+      ∀ x, p x → ∃ B ∈ Φ.tree, B.root = x.root := by
+    intro p hp x hx
+    obtain ⟨B, hB, -, hr, -⟩ := hp x hx
+    exact ⟨B, hB, hr⟩
+  let p := fun x => Confirmation.Candidate Φ s x ∧ D.participants.card < 2 * D.score (Extends Φ x)
+  have hp : p b := ⟨candidate, by omega⟩
+  have hc : Confirmation.getConfirmation Φ s D = some b := by
+    apply Confirmation.deepest_eq_of_top finite root hp _ (roots fun _ h => h.1)
+    intro x hx
+    by_contra hn
+    have hscore' : D.score (Extends Φ x) ≤ (D.participants \ H).card :=
+      (AC.score_bounds D.participants H (Finset.Subset.refl _) support).2 hn
+    have hcard' := Finset.card_sdiff_add_card_inter D.participants H
+    rw [Finset.inter_eq_right.mpr hpart] at hcard'
+    have h := hx.2
+    omega
+  have veto : ¬ AC.veto sp A Φ t b := fun h => anchor.elim h.1 h.2
+  unfold AC.regular
+  dsimp only
+  rw [hc]
+  dsimp only
+  simp only [veto, ↓reduceIte]
+  refine ⟨?_, ?_⟩
+  · unfold AC.record
+    split
+    · assumption
+    · exact .refl
+  · apply List.mem_append_left
+    apply List.mem_append_left
+    rw [Confirmation.deepest_eq_of_top finite root ⟨⟨candidate, hgen, .refl, veto⟩, by
+      rw [← size]; change seats.card ≤ 2 * D.score (Extends Φ b); omega⟩
+      (fun x hx => hx.1.2.2.1) (roots fun _ hx => hx.1.1)]
+    exact List.mem_singleton_self _
+
+/-- Initialize protection from the regular batch of an opening. The votes and
+old locks are checked in the logged frame; the fresh lock is made live in the
+read frame. An already advanced floor requires neither local witness. -/
+theorem protectedPrefixAt_batch {y : V} {B : Beacon (Fintype.card V)}
+    (hv : (epbsSystem ep V).Valid r)
+    (ready : ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC))
+    (input : let s := B.slot
+      let x : Node := ⟨B.root, .pending⟩
+      let t := slotStart r s + 6 * r.1.ΔAC
+      let k := ((epbsSystem ep V).trace r).endCut t
+      let L := Reads.atCut r y k
+      let Ψ := Goldilocks.Node.frame L.node
+      RunExtends r x ⟨Ψ.F.root, .pending⟩ ∨
+      (∀ j e ℓ, evtTime r j = t → (eventLog r y j)[0]? = some e →
+        e.cut = .ac ℓ → ℓ.call = .tick →
+        let sp := Family.params (Reads.atCut r y j)
+        let A := eraseState e.acPre
+        let Φ := eraseFrame ℓ.frame
+        AC.joined sp A t ∧ Φ.tree.Finite ∧
+        Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) Φ.tree ∧
+        Confirmation.Candidate Φ s x ∧ x.root ≠ sp.genesisRoot ∧
+        (Extends Φ x (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) x) ∧
+        B ∈ Φ.tree ∧ HeadFaultBound ep r s 2 r.2.horizon ∧
+        (∀ a u, (a, u) ∈ A.heads → ∃ o ∈ r.2.Observed,
+          o.msg = .data (.ac (.head a)) ∧ Wire.authentic o (.head a)) ∧
+        (let cut := sp.ts s + 2 * sp.Δ;
+          (∃ u < cut, (B, u) ∈ A.blocks) ∧
+          ∀ v ∈ r.2.sel (.c1 s), r.2.point.HonestAt (r.2.key v) r.2.horizon →
+            ∃ u < cut, (⟨v, s, x⟩, u) ∈ A.heads) ∧
+        (∃ B ∈ Ψ.tree, B.root = x.root) ∧ Extends Ψ ⟨Ψ.F.root, .pending⟩ x ∧
+        AC.domain (Family.params L) L.node.ac Ψ Ψ.tree x ∧
+        (∀ C ∈ Φ.tree, ∀ D ∈ Ψ.tree, C.root = D.root → C = D) ∧
+        (∀ C ∈ Ψ.tree, ∀ D ∈ Φ.tree, D.parent = some C.root → D ∈ Ψ.tree) ∧
+        (Extends Ψ x (AC.anchor (Family.params L) L.node.ac Ψ L.time) ∨
+          Extends Ψ (AC.anchor (Family.params L) L.node.ac Ψ L.time) x))) :
+    ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut
+      (slotStart r B.slot + 6 * r.1.ΔAC)) ⟨B.root, .pending⟩ := by
+  let s := B.slot
+  let t := slotStart r s + 6 * r.1.ΔAC
+  let k := ((epbsSystem ep V).trace r).endCut t
+  let L := Reads.atCut r y k
+  rcases input with floor | evidence
+  · exact Or.inl floor
+  obtain ⟨j, e, ℓ, hj, he, _, hc, htick, ht, fields⟩ := batch_regularCall_at_endCut hv ready
+  let sp := Family.params (Reads.atCut r y j)
+  obtain ⟨joined, finite, root, candidate, hgen, anchor, hB, bound, backed, early, held, above, dom,
+    same, closed, cmp⟩ := evidence j e ℓ hj he hc htick
+  obtain ⟨seats, H, subset, size, faults, participants, supporters⟩ :=
+    regularInput_supporters (y := y) (j := j) hv hB rfl bound backed early
+  obtain ⟨locks, record⟩ := fields joined
+  obtain ⟨written, lock⟩ :=
+    regular_confirms_of_majority finite root candidate hgen anchor subset size faults
+      participants supporters
+  have hr := (extends_transport same closed held written).1
+  have hslot := (batch_regularPhase (r := r) y k s).1
+  have hexp := AC.slot_le_fastExpiry (sp := sp) (A := eraseState e.acPre)
+    (Φ := eraseFrame ℓ.frame) (t := t) (s := s) (by
+      rw [(batch_regularPhase (r := r) y j s).1]; omega)
+  refine protectedPrefixAt_of_lock ⟨above, record.symm ▸ hr, dom,
+    locks.symm ▸ lock, ?_, .refl, held, cmp⟩
+  change (Family.params L).slot L.time ≤ _
+  rw [ht, hslot]
+  exact (batch_regularPhase (r := r) y j s).1 ▸ hexp
 
 /-- Compatibility consumes comparability of actual sources, not comparability
 with the opening. The floor is itself a source when there is no usable record. -/
