@@ -2025,30 +2025,8 @@ private theorem extends_proposer_tip_of_proposal {n k : Nat} {Φ Ψ : Frame n}
   have hz : z = ⟨B.root, st⟩ := (Node.mk.injEq ..).mpr ⟨hDz.symm, hst⟩
   exact proposer_prefix_of_cast_prefix hRoot hTree hB hBs (hz ▸ hxz) .refl
 
-private theorem recorded_proposer_anchor_extends {sp : Goldilocks.AC.ACParams} {p : Tally sp.n}
-    {P : State sp.n} (hP : WalkInput sp p true P) {a d} (hd : p.walkDomain = some (a, d))
-    (hF : p.frame.F ∈ p.frame.tree) : Extends p.frame a (AC.walk sp P p.frame p.time true).2.1 := by
-  classical
-  unfold WalkInput at hP
-  have hD := congrArg Tally.walkDomain (List.cons.inj hP).1
-  change some _ = p.walkDomain at hD
-  rw [hd] at hD
-  have ha := (Prod.mk.inj (Option.some.inj hD)).1
-  simp only [Bool.false_eq_true, ite_false] at ha
-  unfold AC.walk
-  dsimp only
-  simp only [Bool.false_eq_true, ite_false]
-  have ⟨hStart, hr⟩ := AC.beacon_spec (sp := sp) (Φ := p.frame) (h := AC.anchor_root (A :=
-    AC.unlock sp P p.frame p.time (AC.views sp P p.frame p.time true)) (t := p.time) hF)
-  rw [ha] at hStart hr
-  rw [ha]
-  have he : (⟨(AC.beacon sp p.frame a).root, a.status⟩ : Node) = a := by
-    rw [hr]
-  nth_rw 1 [← he]
-  exact headWalk_extends _ _ _ _ _ _ _ _ _ _ hStart
-
-/-- Assemble the two comparison proofs on the recorded cast suffix. An edge
-skipped by the proposer needs an independent comparison, not a replay. -/
+/-- With the recorded cast anchor at or above the recorded proposer anchor, every old
+edge on the cast suffix can replay the proposer comparison. -/
 theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p q : Tally sp.n}
     {P A : State sp.n} (hP : WalkInput sp p true P) (hA : WalkInput sp q false A)
     {ap aq dp dq} (hp : p.walkDomain = some (ap, dp)) (hq : q.walkDomain = some (aq, dq))
@@ -2063,20 +2041,14 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
     (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
     (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
     (hView : ScoreViewAgree p.heads q.heads)
+    (hAnchorOrder : Extends q.frame ap aq)
     (hAnchor : Extends q.frame aq ⟨Q.root, .pending⟩)
     {R : Beacon sp.n} {u : Status} (hR : R ∈ q.frame.tree) (hBindQ : ChildBinds R Q u)
     (hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨R.root, u⟩)
     (hStatus : ∀ B C st, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C st →
       Extends q.frame aq ⟨B.root, st⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
       chooseStatus q.frame aq (k + 1) B q.heads (AC.splitCount sp A q.frame (k + 1) false B)
-        dq A.holds id = st ∧ dq ⟨C.root, .pending⟩)
-    (hSkipped : ∀ B C st, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C st →
-      Extends q.frame aq ⟨B.root, st⟩ → Extends q.frame ⟨C.root, .pending⟩ ap →
-      let score (D : Beacon sp.n) := q.heads.score (Extends q.frame ⟨D.root, .pending⟩) true
-      let gate (D : Beacon sp.n) := B ∉ q.frame.viableHeads ∨ D.slot = k + 1 ∨
-        q.heads.participants.card < 2 * score D
-      gate C ∧ ∀ D ∈ q.frame.tree, ChildBinds B D st → dq ⟨D.root, .pending⟩ → gate D →
-        score D < score C ∨ (score D = score C ∧ C.root ≤ D.root)) :
+        dq A.holds id = st ∧ dq ⟨C.root, .pending⟩) :
     (AC.walk sp A q.frame q.time false).2.1 = ⟨Q.root, .pending⟩ := by
   refine walk_eq_pending_of_tally_line hA hq hFin hΦ.1 hFq hQ (?_) (?_) hAnchor ?_
   · exact hQs.trans hCastTime.symm
@@ -2089,26 +2061,18 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
   have earlier : ∀ X ∈ q.frame.tree, X.slot < k + 1 → X ∈ p.frame.tree := fun X hX hXs =>
     (hTree.ge ⟨hX, Nat.lt_succ_iff.mp hXs⟩).1
   have hRs := Nat.lt_succ_iff.mp (hBindQ.2.1.trans_eq hQs)
-  have hAp := recorded_proposer_anchor_extends hP hp hFp
-  rw [hTip] at hAp
-  have hProposerLine : Extends q.frame ap ⟨Q.root, .pending⟩ :=
-    (proposer_prefix_of_cast_prefix hRoot hTree.symm (earlier R hR (Nat.lt_succ_of_le hRs))
-      hRs hAp .refl).tail ⟨R, hR, rfl, Or.inr ⟨rfl, Q, hQ, rfl, hBindQ⟩⟩
   rcases (hSlots C hC).lt_or_eq with hCs | hCs
   · have hCs' := Nat.lt_succ_iff.mp hCs
-    rcases proposer_anchor_at_or_past_edge hΦ.1 hB hC hBind hProposerLine hCast hCQ with h | h
-    · have hPrefix := proposer_prefix_of_cast_prefix hΦ.1 hTree hB (hBind.2.1.le.trans hCs') h .refl
-      have hEarlierTip :
-          Extends p.frame ⟨C.root, .pending⟩ (AC.walk sp P p.frame p.time true).2.1 := by
-        rw [hTip]
-        refine extends_proposer_tip_of_proposal hΦ.1 hTree hR hQ hBindQ
-          (Nat.lt_succ_iff.mp (hBindQ.2.1.trans_eq hQs)) (fun he => ?_) hCQ
-        have he' := hΦ.1 hC hQ (congrArg Node.root he)
-        exact hCs.ne (he' ▸ hQs)
-      exact earlier_child_best_of_proposer hP hA hp hq hΦ hRoot hFp hRooted hTree hViable hB hC hQ
-        hBind hCs' hCQ hSlots hUnique hTime hPrefix hEarlierTip hView hSupport hCd
-    · obtain ⟨hg, hb⟩ := hSkipped B C st hB hC hBind hCast h
-      exact ⟨⟨hCd, hg⟩, hb⟩
+    have hPrefix :=
+      proposer_prefix_of_cast_prefix hΦ.1 hTree hB (hBind.2.1.le.trans hCs') hAnchorOrder hCast
+    have hEarlierTip :
+        Extends p.frame ⟨C.root, .pending⟩ (AC.walk sp P p.frame p.time true).2.1 := by
+      rw [hTip]
+      refine extends_proposer_tip_of_proposal hΦ.1 hTree hR hQ hBindQ hRs (fun he => ?_) hCQ
+      have he' := hΦ.1 hC hQ (congrArg Node.root he)
+      exact hCs.ne (he' ▸ hQs)
+    exact earlier_child_best_of_proposer hP hA hp hq hΦ hRoot hFp hRooted hTree hViable hB hC hQ
+      hBind hCs' hCQ hSlots hUnique hTime hPrefix hEarlierTip hView hSupport hCd
   · obtain rfl := hUnique C hC hCs
     obtain rfl := hΦ.1 hB hR (Option.some.inj (hBind.1.symm.trans hBindQ.1))
     have hst' := child_binding_unique hBind hBindQ
