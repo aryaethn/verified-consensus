@@ -76,8 +76,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.OldLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReadFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderNode
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderOld
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderWindow
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderWindowNode
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Recovered
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RegularBeacon
@@ -85,10 +87,13 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RegularFullVot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RegularVotes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.SlowLocks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.SplitConfirm
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.TallyFrames
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.UnlockFloor
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.UnlockFull
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkFull
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Economics.FirstCheck
