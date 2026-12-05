@@ -533,12 +533,12 @@ private theorem batch_optimistic_supporter (hv : (epbsSystem ep V).Valid r)
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v i) (kind : q.kind = .optimistic)
     (fault : SeatHonestMajority r q.slot) {w : Node}
     (count : 3 * (Family.params (Reads.atCut r v i)).committeeSize ≤
-      4 * (Confirmation.actual q.frame {q.heads with held := q.heads.support} w).card) :
+      4 * (Confirmation.actual q.frame { q.heads with held := q.heads.support } w).card) :
     ∃ k a, EmittedAt r a k ∧ evtTime r k ≤ evtTime r i ∧ a.slot = q.slot ∧
       RunExtends r w a.target := by
   let seats := r.2.sel (.c1 q.slot)
   let bad := seats.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon
-  let counted := Confirmation.actual q.frame {q.heads with held := q.heads.support} w
+  let counted := Confirmation.actual q.frame { q.heads with held := q.heads.support } w
   have size := hv.selValid (.c1 q.slot)
   change seats.card = min ep.headSeats (Fintype.card V) at size
   have hne : seats.Nonempty := Finset.card_pos.mp (by
@@ -641,8 +641,8 @@ private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
       have time : evtTime r i ≤ evtTime r j :=
         ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
           (i + 1) (j + 1) (by omega) hj
-      have target :=
-        emittedAt_target_of_unanimous hv emitted (slot.trans h) (sent.trans (time.trans hz)) unanimous
+      have target := emittedAt_target_of_unanimous hv emitted (slot.trans h)
+        (sent.trans (time.trans hz)) unanimous
       exact Or.inr (target ▸ below)
     · obtain ⟨k, a, emitted, sent, slot, below⟩ :=
         supporter (by dsimp only [m]; rw [h]; exact fault (s + 1) (Nat.le_succ s) le_rfl)
@@ -1087,6 +1087,30 @@ theorem proposal_read_of_protection {g a z t : Time} {y : V} {i : Nat}
   rw [proposed.evtTime_eq_slotStart] at ht
   exact ProtectedPrefixAt.read_later ht hv ready
     (atDeadline (readyRead_batch_of_drained drained ht ready)) keep
+
+/-- Coverage by the reader's finalized cache gives membership in the actual
+finalized output, including the status decoded from the retained headers. -/
+theorem finalized_onChain_of_storeAnc {y : V} {T : Time} {B : Beacon (Fintype.card V)}
+    (h : let st := (localAt ep r y T).node.fg; st.Anc B st.F) :
+    ∃ status, OnChain ep r .finalized y T (eraseBlock B) status := by
+  let k := ((epbsSystem ep V).trace r).endCut T
+  let L := Reads.atCut r y k
+  let st := L.node.fg
+  let Φ : Frame (Fintype.card V) := ⟨st.tree, st.F, ∅⟩
+  have corr := blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)
+  have hB : B ∈ st.tree := by
+    by_cases he : B = st.F
+    · rw [he]; exact corr.2.2.2
+    · exact (Goldilocks.Anc.mem h he).1
+  have bound := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y k)).2.1
+  obtain ⟨status, _, hm⟩ := mem_refinedPath_of_extends (Φ := eraseFrame Φ)
+    (fun C hC => by
+      obtain ⟨D, hD, rfl⟩ := hC
+      obtain ⟨u, hu⟩ := corr.1 D hD
+      exact List.mem_map.mpr ⟨(eraseBlock D, u), hu, rfl⟩)
+    (Family.retained_headers r y k).2 ⟨B, hB, rfl⟩
+    (extends_pending_of_anc (fun _ hz => hz) (boundTree_erase bound) (anc_erase (Φ := Φ) h))
+  exact ⟨status, hm⟩
 
 end Consensus.EpbsGoldilocks
 
