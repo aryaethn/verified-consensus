@@ -85,6 +85,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Heali
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Batch.Main
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Batch.SleepyBeacon
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Compose.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.ConfirmedFullAncestorsAvailable.Main
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Adequate
