@@ -4,6 +4,8 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.ProposalReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
@@ -35,6 +37,101 @@ theorem proposalAttestations_subset_erase {P : Goldilocks.Params} {st : Store P 
     · exact (Goldilocks.Anc.mem hXD h).2
   obtain hED : eraseBlock D = D := hinj _ hE _ hD rfl
   exact ha.2.2 ⟨X, hX, hED ▸ hXD, hrow⟩
+
+/-- A successful proposal that binds FULL has the exact signed envelope and sample
+for its raw parent, in both the read and the proposal's returned state. -/
+theorem proposal_full_raw_parent_ready {sp : Goldilocks.AC.ACParams} {A A' : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {d h} {D : Beacon sp.n}
+    (hinj : Set.InjOn Goldilocks.Block.root Φ.tree) (hd : eraseBlock D = d.head)
+    (hp : ((epbsAC sp).proposal A Φ t) = (A', some (d, h)))
+    {pay : Nat} (hpay : h.parentPayload = some pay) :
+    ReadyPayload D A.holds A.sampled id ∧ ReadyPayload D A'.holds A'.sampled id ∧
+      pay = D.acPayload.bid.digest := by
+  have hroot : ∀ X ∈ (eraseFrame Φ).tree, ∀ Y ∈ (eraseFrame Φ).tree, X.root = Y.root → X = Y := by
+    rintro _ ⟨X, hX, rfl⟩ _ ⟨Y, hY, rfl⟩ hXY
+    exact congrArg eraseBlock (hinj hX hY hXY)
+  change AC.proposal sp (eraseState A) (eraseFrame Φ) t = (A', some (d, h)) at hp
+  obtain ⟨he, ho, _, hr⟩ := AC.proposal_parent_ready sp (eraseState A) (eraseFrame Φ) t hroot hp
+  obtain ⟨_, hr, hq⟩ := hr pay hpay
+  rw [← hd] at hr hq
+  change ReadyPayload D A.holds A.sampled id at hr
+  change A'.envelopes = A.envelopes at he
+  change A'.observations = A.observations at ho
+  have hr' : ReadyPayload D A'.holds A'.sampled id := by
+    unfold ReadyPayload State.holds State.sampled
+    rw [he, ho]
+    exact hr
+  exact ⟨hr, hr', hq⟩
+
+open Family Wire in
+/-- The own acceptance and proposal read use the same parent and FG rows. If the
+signed header binds FULL, the accepting call already holds the sample and envelope. -/
+theorem own_accept_parent_inputs {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+    {r : (epbsSystem ep V).Run} {y : V} {i p s : Nat} {B : Beacon (Fintype.card V)}
+    {e : LogEntry (params (Reads.atCut r y i))} {o : Object (Fintype.card V)}
+    (he : (eventLog r y i)[p]? = some e) (ho : e.origin = .own (some (.propose s)) o true)
+    (hc : e.cut = .fg (.block B true)) :
+    let pre := fgBeforeCall r y i p
+    ∃ D ∈ pre.toFrame.tree, B.parent = some D.root ∧
+      (∀ a ∈ pre.proposalAttestations D, a ∈ B.fgPayload) ∧
+      ∀ pay, B.acPayload.parentPayload = some pay →
+        ReadyPayload D e.acPre.holds e.acPre.sampled id ∧ pay = D.acPayload.bid.digest := by
+  intro pre
+  obtain ⟨hstore, _⟩ := own_propose_index he ho hc
+  obtain ⟨t, ht, _, _, _, n₁, c₁, d, h, hprop, it, digest, key, hpar, _, hatts,
+    hpay, hB, _, _, _, _, henv, hobs⟩ := own_propose_block_entry (List.mem_of_getElem? he) ho hc
+  let L := proposalRead ep r i y t
+  have ht' : evtTime r i = t := by simp [evtTime, Model.Run.cutTime, ht, Model.Event.time]
+  rw [ht'] at hstore
+  change pre = L.node.fg at hstore
+  have hP : (epbsAC (params L)).proposal L.node.ac L.node.fg.toFrame L.time =
+      (n₁.ac, some (d, h)) := by
+    exact congrArg (fun x => (x.1.ac, x.2.2)) hprop
+  have hF := (Store.cache_invariants _ _ _ _ (reachable_fgBeforeCall (r := r) y i p)).1
+  change pre.F ∈ pre.tree at hF
+  rw [hstore] at hF
+  have hinj : Set.InjOn Goldilocks.Block.root L.node.fg.tree := by
+    intro X hX Y hY hr
+    change L.node.fg.blocks X.root = some X at hX
+    change L.node.fg.blocks Y.root = some Y at hY
+    rw [hr, hY] at hX
+    exact Option.some.inj hX.symm
+  have hm : d.head ∈ (eraseFrame L.node.fg.toFrame).tree := by
+    have hs := congrArg Prod.snd hP
+    change (AC.proposal _ _ _ _).2 = _ at hs
+    unfold AC.proposal at hs
+    split at hs
+    · cases hs
+    have hd := congrArg (fun u => u.1.head) (Option.some.inj hs)
+    rw [← hd, AC.walk_head]
+    rcases AC.beacon_mem (params L) (eraseFrame L.node.fg.toFrame) _ with hm | hf
+    · exact hm
+    · rw [hf]
+      exact ⟨_, ⟨hF, .refl⟩, rfl⟩
+  obtain ⟨D, hD, hd⟩ := hm
+  refine ⟨D, hstore.symm ▸ hD, ?_, ?_, ?_⟩
+  · rw [hB]
+    change some (parentRoot ep.genesisRoot it.parent) = some D.root
+    rw [hpar, FGProjection.Calls.parentRoot_parentRef, ← hd]
+    rfl
+  · intro a ha
+    change a ∈ pre.proposalAttestations D at ha
+    rw [hstore] at ha
+    rw [hB]
+    change a ∈ it.atts
+    rw [hatts, ← hd]
+    exact proposalAttestations_subset_erase hD.1 (fun _ hx _ hy hr => hinj hx hy hr) _ ha
+  · intro pay hp
+    have hph : h.parentPayload = some pay := by
+      rw [hB] at hp
+      exact hpay.symm.trans hp
+    have hfi : Set.InjOn Goldilocks.Block.root L.node.fg.toFrame.tree :=
+      fun _ hX _ hY hr => hinj hX.1 hY.1 hr
+    obtain ⟨_, hr, hdigest⟩ := proposal_full_raw_parent_ready hfi hd hP hph
+    refine ⟨?_, hdigest⟩
+    unfold ReadyPayload State.holds State.sampled
+    rw [henv, hobs]
+    exact hr
 
 /-- FG viability is preserved along an accepted line: either the height reaches the
 maximum or the predecessor-height witness still holds at the descendant. -/
