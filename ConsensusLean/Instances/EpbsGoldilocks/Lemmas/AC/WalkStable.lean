@@ -397,6 +397,141 @@ theorem optimistic_fields (A : State sp.n) :
   split_ifs <;> split <;> (try split_ifs) <;>
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+/-- The walk's duty head is the beacon of its walk head. -/
+theorem walk_head_beacon (A : State sp.n) (Φ : Frame sp.n) (t : Time) (p : Bool) :
+    (walk sp A Φ t p).2.2.head = beacon sp Φ (walk sp A Φ t p).2.1 := by
+  unfold walk; rfl
+
+/-- Receiving an envelope or a sample adds at most that entry and changes nothing else. -/
+theorem receive_payload (A : State sp.n) (t : Time) (m : Message sp.n)
+    (hm : (∃ E, m = .envelope E) ∨ ∃ o, m = .observation o) :
+    let R := receive sp A t m
+    R.heads = A.heads ∧ R.declarations = A.declarations ∧ R.blocks = A.blocks ∧
+      R.proposalReceipts = A.proposalReceipts ∧ R.ptc = A.ptc ∧ R.locks = A.locks ∧
+      R.restartTime = A.restartTime ∧ R.voted = A.voted ∧ R.mayHead = A.mayHead ∧
+      (∃ es, R.envelopes = es ++ A.envelopes ∧ ∀ e ∈ es, ∃ E, m = .envelope E ∧ e.1 = E) ∧
+      (∃ os, R.observations = os ++ A.observations ∧
+        ∀ o ∈ os, ∃ x, m = .observation x ∧ o.1 = x) := by
+  classical
+  rcases hm with ⟨E, rfl⟩ | ⟨o, rfl⟩
+  · dsimp only [receive]
+    split
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨[], rfl, fun _ h => by cases h⟩,
+        ⟨[], rfl, fun _ h => by cases h⟩⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        ⟨[(E, t)], rfl, fun e h => ⟨E, rfl, by rw [List.mem_singleton.mp h]⟩⟩,
+        ⟨[], rfl, fun _ h => by cases h⟩⟩
+  · dsimp only [receive]
+    split
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨[], rfl, fun _ h => by cases h⟩,
+        ⟨[], rfl, fun _ h => by cases h⟩⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨[], rfl, fun _ h => by cases h⟩,
+        ⟨[(o, t)], rfl, fun x h => ⟨o, rfl, by rw [List.mem_singleton.mp h]⟩⟩⟩
+
+/-- **A payload message for a current-slot beacon on a settled state casts no HEAD.** Let the
+previous AC call have left `A₀ = optimistic R` with a HEAD attempt that emitted nothing. Receiving
+an envelope or sample of root `Xr` (every frame block of that root at least the slot), when no
+written or unlocked target and no walk head reaches `⟨Xr, FULL⟩`, gives a HEAD attempt that again
+emits nothing. -/
+theorem payload_message_quiet (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (hAnch : ∀ y : Node, (∃ B ∈ Φ.tree, B.root = y.root) → Extends Φ ⟨Φ.F.root, .pending⟩ y)
+    (hF : Φ.F ∈ Φ.tree) {R : State sp.n} (hR : LockChain Φ R) (self : Fin sp.n) {Xr : Nat}
+    (m : Message sp.n)
+    (hm : (∃ E : Envelope sp.n, m = .envelope E ∧ E.root = Xr) ∨
+      ∃ o : SampleObs, m = .observation o ∧ o.root = Xr)
+    (hX : ∀ C ∈ Φ.tree, C.root = Xr → sp.slot t ≤ C.slot)
+    (hz : ∀ l ∈ (optimistic sp R Φ t).locks, ¬ Extends Φ ⟨Xr, .full⟩ l.target)
+    (hzU : ∀ l ∈ (unlock sp (optimistic sp R Φ t) Φ t (views sp (optimistic sp R Φ t) Φ t false)
+      (sp.slot t - 1)).locks, ¬ Extends Φ ⟨Xr, .full⟩ l.target)
+    (hH : ∀ C ∈ Φ.tree, C.root = Xr →
+      ¬ Extends Φ ⟨C.root, .full⟩ (walk sp (optimistic sp R Φ t) Φ t false).2.1)
+    (hset : (tryHead sp (optimistic sp R Φ t) Φ t self).2 = []) :
+    (tryHead sp (optimistic sp (receive sp (optimistic sp R Φ t) t m) Φ t) Φ t self).2 = [] := by
+  classical
+  set A₀ := optimistic sp R Φ t with hA₀
+  set B₁ := receive sp A₀ t m with hB₁
+  set A₂ := optimistic sp B₁ Φ t with hA₂
+  obtain ⟨f0h, f0d, f0b, f0r, f0p, f0e, f0o, f0rt, f0v, f0m⟩ :=
+    optimistic_fields (Φ := Φ) (t := t) R
+  obtain ⟨f2h, f2d, f2b, f2r, f2p, f2e, f2o, f2rt, f2v, f2m⟩ :=
+    optimistic_fields (Φ := Φ) (t := t) B₁
+  have hm' : (∃ E, m = .envelope E) ∨ ∃ o, m = .observation o := by
+    rcases hm with ⟨E, h, -⟩ | ⟨o, h, -⟩
+    · exact Or.inl ⟨E, h⟩
+    · exact Or.inr ⟨o, h⟩
+  obtain ⟨rh, rd, rb, rr, rp, rl, rrt, rv, rm, ⟨es, hes, hesm⟩, ⟨os, hos, hosm⟩⟩ :=
+    receive_payload A₀ t m hm'
+  have hesX : ∀ e ∈ es, e.1.root = Xr := by
+    intro e he
+    obtain ⟨E, hmE, heE⟩ := hesm e he
+    rcases hm with ⟨E', h, hr⟩ | ⟨o, h, -⟩
+    · rw [hmE] at h; cases h; rw [heE]; exact hr
+    · rw [hmE] at h; cases h
+  have hosX : ∀ o ∈ os, o.1.root = Xr := by
+    intro o ho
+    obtain ⟨x, hmx, hox⟩ := hosm o ho
+    rcases hm with ⟨E, h, -⟩ | ⟨o', h, hr⟩
+    · rw [hmx] at h; cases h
+    · rw [hmx] at h; cases h; rw [hox]; exact hr
+  -- B₁ against R, for the optimistic re-run.
+  have hER : ∃ es, B₁.envelopes = es ++ R.envelopes ∧ ∀ e ∈ es, e.1.root = Xr :=
+    ⟨es, by rw [hes, f0e], hesX⟩
+  have hOR : ∃ os, B₁.observations = os ++ R.observations ∧ ∀ o ∈ os, o.1.root = Xr :=
+    ⟨os, by rw [hos, f0o], hosX⟩
+  have hdR : ∀ x, x ≠ ⟨Xr, .full⟩ →
+      (domain sp B₁ Φ Φ.tree x ↔ domain sp R Φ Φ.tree x) :=
+    fun x hx => domain_agree hER hOR _ x hx
+  have hVR : B₁.headView Φ (sp.slot t) ⊤ = R.headView Φ (sp.slot t) ⊤ :=
+    State.headView_congr (by rw [rh, f0h]) fun e _ hs =>
+      headStamp_agree hER (by rw [rb, f0b]) hX _ hs.le
+  have hlive : ∀ l, l ∈ live sp A₂ Φ t ↔ l ∈ live sp A₀ Φ t :=
+    optimistic_rerun hTree hRoot hAnch hR rl hdR hz (by rw [rrt, f0rt]) hVR
+  -- A₂ against A₀, for the walk.
+  have hE2 : ∃ es, A₂.envelopes = es ++ A₀.envelopes ∧ ∀ e ∈ es, e.1.root = Xr :=
+    ⟨es, by rw [f2e, hes], hesX⟩
+  have hO2 : ∃ os, A₂.observations = os ++ A₀.observations ∧ ∀ o ∈ os, o.1.root = Xr :=
+    ⟨os, by rw [f2o, hos], hosX⟩
+  have hwalk : (walk sp A₂ Φ t false).2.1 = (walk sp A₀ Φ t false).2.1 :=
+    walk_head_agree hE2 hO2 (by rw [f2b, rb]) (by rw [f2h, rh]) (by rw [f2d, rd])
+      (by rw [f2r, rr]) (by rw [f2p, rp]) hX hF hlive hzU
+  have hhead : (walk sp A₂ Φ t false).2.2.head = (walk sp A₀ Φ t false).2.2.head := by
+    rw [walk_head_beacon, walk_head_beacon, hwalk]
+  have hready : HeadReady A₂ Φ t (walk sp A₂ Φ t false).2.1 ↔
+      HeadReady A₀ Φ t (walk sp A₀ Φ t false).2.1 := by
+    rw [hwalk]
+    unfold HeadReady
+    refine forall_congr' fun C => forall_congr' fun hC => forall_congr' fun hext => ?_
+    have hCr : C.root ≠ Xr := fun h => hH C hC h hext
+    unfold ReadyPayload
+    refine exists_congr fun P => ?_
+    have obs : ∀ P : Envelope sp.n, P.root ≠ Xr →
+        ((∃ u < sp.ts (sp.slot t) + sp.Δ, (⟨P.slot, P.root, P.payload⟩, u) ∈ A₂.observations) ↔
+          ∃ u < sp.ts (sp.slot t) + sp.Δ, (⟨P.slot, P.root, P.payload⟩, u) ∈ A₀.observations) := by
+      intro P hP
+      obtain ⟨os', ho', hos'⟩ := hO2
+      rw [ho']
+      simp only [List.mem_append]
+      constructor
+      · rintro ⟨u, hu, h | h⟩
+        · exact (hP (hos' _ h)).elim
+        · exact ⟨u, hu, h⟩
+      · rintro ⟨u, hu, h⟩
+        exact ⟨u, hu, Or.inr h⟩
+    constructor
+    · rintro ⟨h1, h2, h3⟩
+      have hP : P.root ≠ Xr := h2.2.2.1 ▸ hCr
+      exact ⟨(holds_agree hE2 P hP).mp h1, h2, (obs P hP).mp h3⟩
+    · rintro ⟨h1, h2, h3⟩
+      have hP : P.root ≠ Xr := h2.2.2.1 ▸ hCr
+      exact ⟨(holds_agree hE2 P hP).mpr h1, h2, (obs P hP).mpr h3⟩
+  have hj : joined sp A₂ t ↔ joined sp A₀ t := by
+    unfold joined; rw [f2rt, rrt]
+  rw [tryHead_nil_iff] at hset ⊢
+  rw [hhead, f2v, rv, f2m, rm, hj]
+  rw [← hready] at hset
+  exact hset
+
 end Consensus.EpbsGoldilocks.AC
 
 end
