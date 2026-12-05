@@ -18,6 +18,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 
 /-! # The older viable-head FULL rival at run level
 
@@ -284,13 +287,153 @@ private theorem tally_block_honest {r : (epbsSystem ep V).Run} (hv : (epbsSystem
 private theorem readyPayload_erase {n : Nat} {B : Beacon n} {s t : Envelope n → Prop} :
     ReadyPayload (eraseBlock B) s t id ↔ ReadyPayload B s t id := Iff.rfl
 
+/-- **An honest FULL ballot's payload was sampled by its emission** (the source half of
+`hFullReady`, independent of who later reads the sample). Let `c`, emitted at event `jc` by a seat
+honest at the horizon, target a node extending `⟨B, FULL⟩` among the honest blocks (`B` itself at
+FULL, or a node above `B`'s FULL-binding child; any target age). Its voter was ready for `B` at
+the cut after its cast: by its own walk's ready check when `c` targets `⟨B, FULL⟩`
+(`tryHead_full_ready`), else by admission of the FULL-binding child of `B` on `c`'s line
+(`FullParentsReady`). That readiness is a payload sample of `B` (`SampleSound`), by any `T₀` at or
+after the cut. -/
+theorem payloadSample_of_emittedFull {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
+    (hSS : SampleSound r avail) {c : HeadVote (Fintype.card V)} {jc : Nat}
+    (hec : EmittedAt r c jc) (hck : r.2.point.HonestAt (r.2.key c.signer) r.2.horizon)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
+    (hext : RunExtends r ⟨B.root, .full⟩ c.target) {T₀ : Time}
+    (hT : r.2.cutTime (jc + 1) ≤ T₀) : PayloadSample r avail B T₀ := by
+  have hcoh := heldBlocks_coherent hv hnc
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    hcoh.1.mono honestBlocks_subset_held
+  set x := r.2.key c.signer with hxdef
+  have hjcl : jc < r.2.events.length := emittedAt_lt_length hv hec
+  have hjcH : r.2.cutTime (jc + 1) ≤ r.2.horizon := by
+    simp only [Model.Run.cutTime, List.getElem?_eq_getElem hjcl]
+    exact ((show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjcl)).2
+  have hxc : r.2.point.HonestAt x (r.2.cutTime (jc + 1)) :=
+    fun hf => hck (r.2.point.faultyAt_mono hjcH hf)
+  obtain ⟨q', hq', hq'c, -⟩ := emittedAt_iff.mp hec
+  obtain ⟨A', hA'⟩ := castState_of_tally hv hq' hq'c
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, ⟨self, e, he, hem⟩, -, hAE, hAO, -⟩ :=
+    castState_iff.mp hA'
+  -- the voter is ready for `B` at the cut after its cast
+  have hready : ReadyPayload B (Reads.atCut r x (jc + 1)).node.ac.holds
+      (Reads.atCut r x (jc + 1)).node.ac.sampled id := by
+    obtain ⟨F₀, -, hrunE⟩ := runExtends_iff.mp hext
+    rcases full_child_of_extends (Φ := ⟨HonestBlocks r, F₀, ∅⟩) hinj hB hrunE with
+      ht | ⟨D, hD, hBD, hDc⟩
+    · obtain ⟨B', hB', ht', -⟩ := tryHead_full_source _ A' q'.frame q'.time self e he hem
+        (by rw [ht])
+      obtain ⟨P, ⟨u, hu⟩, hPB, ⟨w, -, hw⟩⟩ :=
+        tryHead_full_ready _ A' q'.frame q'.time self e he hem hB' ht'
+      obtain ⟨B₀', -, hB₀', rfl⟩ := tally_block_honest hv hjcl hxc hq' hB'
+      have hr : B₀'.root = B.root := by
+        have h1 := congrArg Node.root (ht'.symm.trans ht)
+        exact h1
+      obtain rfl : B₀' = B := hinj hB₀' hB hr
+      exact ⟨P, ⟨u, hAE hu⟩, hPB, ⟨w, hAO hw⟩⟩
+    · obtain ⟨T, hT, hTr, hDT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F₀, ∅⟩) hinj hD hDc
+      obtain ⟨T', hT', hT'r⟩ := emitted_target_held hv hq' hq'c
+      have hT'H := store_subset_honestBlocks hv (Nat.succ_le_of_lt hjcl) hxc hT'
+      obtain rfl : T' = T := hinj hT'H hT (hT'r.trans hTr.symm)
+      have hBD₀ : Goldilocks.ParentIn (HonestBlocks r) B D := ⟨hB, hD, hBD.1⟩
+      have hDT' : Goldilocks.Anc (HonestBlocks r) D T' := hDT
+      have hBT : Goldilocks.Anc (HonestBlocks r) B T' := Relation.ReflTransGen.head hBD₀ hDT'
+      have hst := store_anc_of_held_anc hcoh (hBT.mono honestBlocks_subset_held) hT'
+      have hDst := store_anc_of_held_anc hcoh (hDT'.mono honestBlocks_subset_held) hT'
+      have memL : ∀ {X Y : Beacon (Fintype.card V)}, (Reads.atCut r x (jc + 1)).node.fg.Anc X Y →
+          Y ∈ (Reads.atCut r x (jc + 1)).node.fg.tree →
+          X ∈ (Reads.atCut r x (jc + 1)).node.fg.tree := fun {X Y} h hY => by
+        by_cases hXY : X = Y
+        · exact hXY ▸ hY
+        · exact (Goldilocks.Anc.mem h hXY).1
+      exact readyPayload_erase.mpr (FullParentsReady.ready_of_binding
+        (run_fullParentsReady r.2 (jc + 1) x) (memL hst hT') (memL hDst hT') hBD)
+  -- a payload sample by `T₀`
+  obtain ⟨P, ⟨u, hu⟩, hPB, ⟨w, hw⟩⟩ := hready
+  obtain ⟨i', hi', hsend, -⟩ := envelope_admitted_stamp hv x hu
+  have hcut : r.2.cutTime (jc + 1) = evtTime r jc := by
+    simp only [Model.Run.cutTime, evtTime, List.getElem?_eq_getElem hjcl]
+  have hi'jc : evtTime r i' ≤ evtTime r jc := Family.evtTime_le_evtTime hv (by omega) hjcl
+  have hwle := sample_time_le_cut r.2 (show r.2.ExecutionValid from hv) x
+    (Nat.succ_le_of_lt hjcl) hw
+  have hav := hSS x (jc + 1) (Nat.succ_le_of_lt hjcl) hxc _ w hw
+  have hid : (⟨P.slot, P.root, P.payload⟩ : PayloadId) = payloadId B := by
+    obtain ⟨-, h1, h2, h3⟩ := hPB
+    simp only [payloadId, h1, h2, ← h3, id]
+  rw [hid] at hav
+  refine payloadSample_iff.mpr ⟨P, x, i', w, hPB, hsend,
+    fun hf => hxc (r.2.point.faultyAt_mono ?_ hf), ?_, hav, hwle.trans hT⟩
+  · rw [hcut]; exact hi'jc
+  · rw [← hcut] at hi'jc; exact hi'jc.trans hT
+
+open Classical in
+/-- **A relayed envelope with an available payload is ready at a later honest cast's input**
+(the cast consumer of a payload sample). At an honest HEAD cast `a` (tally `q`, event `j`) with
+walk input `A` holding the pre-cast cut's envelopes and observations: let the caster hold an
+envelope `P` binding `B`, first received by `e`, with `B`'s payload available at `t`, the caster
+honest and awake on `[w, max (max t w) e + Δ]`, and that service deadline at most the cast time.
+Then `B`'s payload is ready in `tryHead`'s input form, its sample stamped before the cast slot's
+`ts + Δ` (ServiceR's sampling clause, `sample_before_max`). -/
+theorem castInput_ready_of_envelope {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) {v : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) {A : State (Fintype.card V)}
+    (hEnv : ∀ x ∈ (Reads.atCut r v j).node.ac.envelopes, x ∈ A.envelopes)
+    (hObs : ∀ x ∈ (Reads.atCut r v j).node.ac.observations, x ∈ A.observations)
+    {B : Beacon (Fintype.card V)} {P : Envelope (Fintype.card V)} (hP : P.Binds B id)
+    {t w e : Time} (ht : avail (payloadId B) t) (hw : 0 ≤ w)
+    (hheld : (P, e) ∈ (Reads.atCut r v r.2.events.length).node.ac.envelopes)
+    (hdl : max (max t w) e + r.1.ΔAC ≤ q.time) (hH : max (max t w) e + r.1.ΔAC ≤ r.2.horizon)
+    (hHon : r.2.point.HonestAt v (max (max t w) e + r.1.ΔAC))
+    (hAwake : r.2.point.AwakeOnClosed v w (max (max t w) e + r.1.ΔAC)) :
+    let sp := Family.params (Reads.atCut r v j)
+    ReadyPayload B A.holds (fun P => ∃ τ < sp.ts (sp.slot q.time) + sp.Δ,
+      (⟨P.slot, P.root, P.payload⟩, τ) ∈ A.observations) id := by
+  intro sp
+  have hΔ := r.1.ΔAC_pos
+  -- the first receipt of `P`
+  let Lf := (Reads.atCut r v r.2.events.length).node.ac.envelopes
+  let Fs := Lf.toFinset.filter (fun x : Envelope (Fintype.card V) × Time => x.1 = P)
+  obtain ⟨x, hx, hmin⟩ := Fs.exists_min_image Prod.snd
+    ⟨(P, e), Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hheld, rfl⟩⟩
+  obtain ⟨hxL, hxP⟩ := Finset.mem_filter.mp hx
+  obtain ⟨P', e₀⟩ := x
+  simp only at hxP
+  subst hxP
+  have hfirst : ∀ τ, (P', τ) ∈ Lf → e₀ ≤ τ := fun τ hτ =>
+    hmin (P', τ) (Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hτ, rfl⟩)
+  have he₀ : e₀ ≤ e := hfirst e hheld
+  have hle : max (max t w) e₀ + r.1.ΔAC ≤ max (max t w) e + r.1.ΔAC := by
+    have := max_le_max (le_refl (max t w)) he₀
+    linarith
+  obtain ⟨i, hi, -, hilt, hiP, u, hu, hsam⟩ := sample_before_max hS hP ht hw
+    (List.mem_toFinset.mp hxL) hfirst (hle.trans hH)
+    (fun hf => hHon (r.2.point.faultyAt_mono hle hf))
+    (fun τ h₁ h₂ => hAwake τ h₁ (h₂.trans hle))
+  -- the sampling cut precedes the cast
+  obtain ⟨-, hjl, -⟩ := (head_cast_sends hv hq ha).1
+  have htj : evtTime r j = q.time := (head_cast_sends hv hq ha).2.1
+  obtain ⟨A₀, -, -, -, htimeout, -⟩ := walkInput_of_head_cast_lower r hv hq ha
+  have hit : r.2.cutTime i < q.time := lt_of_lt_of_le hilt (hle.trans hdl)
+  have hij : i ≤ j := by
+    by_contra hn
+    have hmono : r.2.cutTime (j + 1) ≤ r.2.cutTime i := cutTime_le hv (by omega) hi
+    have : r.2.cutTime (j + 1) = evtTime r j := by
+      simp only [Model.Run.cutTime, evtTime, List.getElem?_eq_getElem hjl]
+    linarith
+  have hid : (⟨P'.slot, P'.root, P'.payload⟩ : PayloadId) = payloadId B := by
+    obtain ⟨-, h1, h2, h3⟩ := hP
+    simp only [payloadId, h1, h2, ← h3, id]
+  refine ⟨P', ⟨e₀, hEnv _ (envelope_mono r.2 hv v hij hjl.le hiP)⟩, hP, u, ?_, ?_⟩
+  · exact (hu.trans_lt hit).trans_le htimeout
+  · rw [hid]; exact hObs _ (samples_mono r.2 v hij hsam)
+
 /-- **An honest supported FULL voter's payload sample reaches the proposer** (`hFullReady` of
 `OlderHead.splitF_head_of_honest`). At an honest cast `a` of slot `k + 1` (event `j`, cast state
 `A`), let a ballot `c` held in the cast's views, of a seat honest at the horizon, extend
-`⟨B, FULL⟩` in the cast frame. Its voter emitted it by `ts k + Δ` and was then ready for `B`: by
-its own walk's ready check when `c` targets `⟨B, FULL⟩` (`tryHead_full_ready`), else by admission
-of the FULL-binding child of `B` on `c`'s line (`FullParentsReady`). That readiness is a payload
-sample of `B` by `ts k + Δ` (`SampleSound`), which is ready at the slot-`k+1` proposal's read
+`⟨B, FULL⟩` in the cast frame. Its voter emitted it by `ts k + Δ` and sampled `B`'s payload by
+then (`payloadSample_of_emittedFull`), which is ready at the slot-`k+1` proposal's read
 (`proposalRead_ready_sharp`). -/
 theorem honestFull_proposalReady {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
@@ -314,95 +457,23 @@ theorem honestFull_proposalReady {r : (epbsSystem ep V).Run} (hv : (epbsSystem e
     let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * (k + 1 : Nat))
     ReadyPayload B L.node.ac.holds L.node.ac.sampled id := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  have hcoh := heldBlocks_coherent hv hnc
-  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
-    hcoh.1.mono honestBlocks_subset_held
-  set x := r.2.key c.signer with hxdef
   have hjl : j < r.2.events.length := emittedAt_lt_length hv ha
-  obtain ⟨-, -, has, -, -, hRoot, -⟩ := castState_iff.mp hA
+  obtain ⟨-, -, has, -, -, -, -⟩ := castState_iff.mp hA
   have hcs : c.slot = k := by have := (views_held_pooled' hA hc).1; omega
   -- the caster is honest at the cut after its cast
   obtain ⟨q₀, hq₀, hq₀a, hq₀h⟩ := emittedAt_iff.mp ha
   have hcastH : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (j + 1)) :=
     (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hjl q₀ hq₀).1 ▸ hq₀h
-  have hjH : r.2.cutTime (j + 1) ≤ r.2.horizon := by
-    simp only [Model.Run.cutTime, List.getElem?_eq_getElem hjl]
-    exact ((show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjl)).2
-  -- the voter's emission and cast state
   obtain ⟨jc, hec⟩ := views_held_emitted' hv ha hA hc hck
-  have hjcl : jc < r.2.events.length := emittedAt_lt_length hv hec
-  obtain ⟨hcT₁, hcT₂⟩ := emittedAt_time hv hec
-  have hjcH : r.2.cutTime (jc + 1) ≤ r.2.horizon := by
-    simp only [Model.Run.cutTime, List.getElem?_eq_getElem hjcl]
-    exact ((show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjcl)).2
-  have hxc : r.2.point.HonestAt x (r.2.cutTime (jc + 1)) :=
-    fun hf => hck (r.2.point.faultyAt_mono hjcH hf)
-  obtain ⟨q', hq', hq'c, -⟩ := emittedAt_iff.mp hec
-  obtain ⟨A', hA'⟩ := castState_of_tally hv hq' hq'c
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, ⟨self, e, he, hem⟩, -, hAE, hAO, -⟩ :=
-    castState_iff.mp hA'
-  -- the voter is ready for `B` at the cut after its cast
-  have hready : ReadyPayload B (Reads.atCut r x (jc + 1)).node.ac.holds
-      (Reads.atCut r x (jc + 1)).node.ac.sampled id := by
-    obtain ⟨B₀, -, hB₀, rfl⟩ := tally_block_honest hv hjl
-      hcastH hq hB
-    rcases full_child_of_extends hRoot hB hext with ht | ⟨D, hD, hBD, hDc⟩
-    · obtain ⟨B', hB', ht', -⟩ := tryHead_full_source _ A' q'.frame q'.time self e he hem
-        (by rw [ht])
-      obtain ⟨P, ⟨u, hu⟩, hPB, ⟨w, -, hw⟩⟩ :=
-        tryHead_full_ready _ A' q'.frame q'.time self e he hem hB' ht'
-      obtain ⟨B₀', -, hB₀', rfl⟩ := tally_block_honest hv hjcl hxc hq' hB'
-      have hr : B₀'.root = B₀.root := by
-        have h1 := congrArg Node.root (ht'.symm.trans ht)
-        exact h1
-      obtain rfl : B₀' = B₀ := hinj hB₀' hB₀ hr
-      exact ⟨P, ⟨u, hAE hu⟩, hPB, ⟨w, hAO hw⟩⟩
-    · obtain ⟨D₀, -, hD₀, rfl⟩ := tally_block_honest hv hjl
-        hcastH hq hD
-      have hrun := runExtends_of_tally hv hjl
-        hcastH hq hDc
-      obtain ⟨F₀, -, hrun⟩ := runExtends_iff.mp hrun
-      obtain ⟨T, hT, hTr, hDT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F₀, ∅⟩) hinj hD₀ hrun
-      obtain ⟨T', hT', hT'r⟩ := emitted_target_held hv hq' hq'c
-      have hT'H := store_subset_honestBlocks hv (Nat.succ_le_of_lt hjcl) hxc hT'
-      obtain rfl : T' = T := hinj hT'H hT (hT'r.trans hTr.symm)
-      have hBD₀ : Goldilocks.ParentIn (HonestBlocks r) B₀ D₀ := ⟨hB₀, hD₀, hBD.1⟩
-      have hDT' : Goldilocks.Anc (HonestBlocks r) D₀ T' := hDT
-      have hBT : Goldilocks.Anc (HonestBlocks r) B₀ T' := Relation.ReflTransGen.head hBD₀ hDT'
-      have hst := store_anc_of_held_anc hcoh (hBT.mono honestBlocks_subset_held) hT'
-      have hDst := store_anc_of_held_anc hcoh (hDT'.mono honestBlocks_subset_held) hT'
-      have memL : ∀ {X Y : Beacon (Fintype.card V)}, (Reads.atCut r x (jc + 1)).node.fg.Anc X Y →
-          Y ∈ (Reads.atCut r x (jc + 1)).node.fg.tree →
-          X ∈ (Reads.atCut r x (jc + 1)).node.fg.tree := fun {X Y} h hY => by
-        by_cases hXY : X = Y
-        · exact hXY ▸ hY
-        · exact (Goldilocks.Anc.mem h hXY).1
-      exact readyPayload_erase.mpr (FullParentsReady.ready_of_binding
-        (run_fullParentsReady r.2 (jc + 1) x) (memL hst hT') (memL hDst hT') hBD)
-  -- a payload sample by `ts k + Δ`
-  have hsample : PayloadSample r avail B (4 * r.1.ΔAC * k + r.1.ΔAC) := by
-    obtain ⟨P, ⟨u, hu⟩, hPB, ⟨w, hw⟩⟩ := hready
-    obtain ⟨i', hi', hsend, -⟩ := envelope_admitted_stamp hv x hu
-    have hcut : r.2.cutTime (jc + 1) = evtTime r jc := by
-      simp only [Model.Run.cutTime, evtTime, List.getElem?_eq_getElem hjcl]
-    have hi'jc : evtTime r i' ≤ evtTime r jc := Family.evtTime_le_evtTime hv (by omega) hjcl
-    have hwle := sample_time_le_cut r.2 (show r.2.ExecutionValid from hv) x
-      (Nat.succ_le_of_lt hjcl) hw
-    have hav := hSS x (jc + 1) (Nat.succ_le_of_lt hjcl) hxc _ w hw
-    have hid : (⟨P.slot, P.root, P.payload⟩ : PayloadId) = payloadId B := by
-      obtain ⟨-, h1, h2, h3⟩ := hPB
-      simp only [payloadId, h1, h2, ← h3, id]
-    rw [hid] at hav
-    have hTk : r.2.cutTime (jc + 1) ≤ 4 * r.1.ΔAC * k + r.1.ΔAC := by rw [← hcs]; exact hcT₂
-    refine payloadSample_iff.mpr ⟨P, x, i', w, hPB, hsend,
-      fun hf => hxc (r.2.point.faultyAt_mono ?_ hf), ?_, hav,
-      hwle.trans hTk⟩
-    · rw [hcut]; exact hi'jc
-    · rw [← hcut] at hi'jc; exact hi'jc.trans hTk
+  obtain ⟨-, hcT₂⟩ := emittedAt_time hv hec
+  obtain ⟨B₀, -, hB₀, rfl⟩ := tally_block_honest hv hjl hcastH hq hB
+  have hsample := payloadSample_of_emittedFull hv hnc hSS hec hck hB₀
+    (runExtends_of_tally hv hjl hcastH hq hext) (T₀ := 4 * r.1.ΔAC * k + r.1.ΔAC)
+    (by rw [← hcs]; exact hcT₂)
   have hk0 : (0 : Time) ≤ 4 * r.1.ΔAC * k :=
     Int.mul_nonneg (Int.mul_nonneg (by decide) hΔ.le) (Int.natCast_nonneg _)
-  exact proposalRead_ready_sharp hv hS hnet hC hCs hy hz hk0 (by linarith)
-    (by push_cast; linarith) hg hrs hAwake hsample
+  exact readyPayload_erase.mpr (proposalRead_ready_sharp hv hS hnet hC hCs hy hz hk0
+    (by linarith) (by push_cast; linarith) hg hrs hAwake hsample)
 
 /-! ### `hReach` from next-slot ballot ancestry -/
 
