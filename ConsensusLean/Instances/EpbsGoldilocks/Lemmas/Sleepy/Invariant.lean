@@ -1790,18 +1790,28 @@ private theorem supporter_admitted_early (hv : (epbsSystem ep V).Valid r)
   have hh : r.2.point.HonestAt x (evtTime r k) := fun hf => hx (r.2.faultyAt_mono hkt hf)
   exact ⟨has, k, hak, hh, hk0, by rwa [hku, has]⟩
 
-/-- A regular or optimistic positive ballot is represented in the actual next-slot
-voter view, even when the confirmation itself occurs after that view was read. -/
-theorem supporter_relay_to_nextSlot (hv : (epbsSystem ep V).Valid r)
+/-- A read's positive name either has an exact frozen receipt in the actual voter
+pool or is backed by a conflicting pair in its view. -/
+theorem supporter_receipt_at_nextSlot (hv : (epbsSystem ep V).Valid r)
     (svc : ACServiceBefore r r.2.horizon) {x : V} {i j : Nat}
     {Q q : Tally (Fintype.card V)} {c a : HeadVote (Fintype.card V)}
     (hQ : Q ∈ Reads.talliesAt r x i) (hi : i < r.2.events.length)
     (hx : r.2.point.HonestAt x (evtTime r i)) (hk : Q.kind = .regular ∨ Q.kind = .optimistic)
     (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j) (hqc : q.emittedHead = some c)
     (hc : r.2.point.HonestAt (r.2.key c.signer) q.time) (hs : c.slot = Q.slot + 1)
-    (ha : a ∈ Q.heads.support) : HoldsOrEquivocates q.heads a := by
+    (ha : a ∈ Q.heads.support) :
+    let y := r.2.key c.signer
+    let sp := Family.params (Reads.atCut r y j)
+    ∃ W, q.heads = AC.views sp W q.frame q.time false ∧ a.slot = sp.slot q.time - 1 ∧
+      ((a ∈ q.heads.held ∧ (∃ t < Goldilocks.AC.freeze sp (sp.slot q.time), (a, t) ∈ W.heads) ∧
+        (Reads.atCut r y j).node.ac.blocks ⊆ W.blocks ∧
+        ∃ (p : Nat) (e : LogEntry sp) (ℓ : Goldilocks.ACLabel (epbsAC sp)),
+          (eventLog r y j)[p]? = some e ∧ e.cut = .ac ℓ ∧ q.frame = eraseFrame ℓ.frame ∧
+          AC.joined sp e.acPre (evtTime r j) ∧ q ∈ tallyDelta e ∧ e.acPre.envelopes ⊆ W.envelopes) ∨
+        ∃ b ∈ q.heads.held, ∃ d ∈ q.heads.held, b ≠ d ∧
+          b.signer = a.signer ∧ d.signer = a.signer ∧ b.slot = a.slot ∧ d.slot = a.slot) := by
   obtain ⟨has, k, hkSend, hkHon, hk0, hkEarly⟩ := supporter_admitted_early hv hx hQ hi hk ha
-  obtain ⟨W, hview, _, hret, _⟩ := nextSlot_voter_pool hv svc hq hqc hc
+  obtain ⟨W, hview, _, hret, hblocks, hentry⟩ := nextSlot_voter_pool hv svc hq hqc hc
   have hl : c.slot = a.slot + 1 := by omega
   obtain ⟨hqslot, hfreeze, _⟩ := cast_times hv hq hqc (by omega)
   let sp := Family.params (Reads.atCut r (r.2.key c.signer) j)
@@ -1829,14 +1839,31 @@ theorem supporter_relay_to_nextSlot (hv : (epbsSystem ep V).Valid r)
     simp only [hne, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
     exact (AC.merge_base _ _ _ _ _).1 hbase
   have hcounts := hret a x k hkSend hkHon hk0 hkEarly hl
-  apply holdsOrEquivocates_iff.mpr
+  refine ⟨W, hview, hprev.symm, ?_⟩
   rcases hcounts with h | ⟨b, hb, d, hd, hbd, hbs, hds, hbk, hdk⟩
-  · exact Or.inl (held rfl h)
+  · refine Or.inl ⟨held rfl h, ?_, hblocks, hentry⟩
+    obtain ⟨⟨v, t⟩, hpool, rfl⟩ := List.mem_map.mp h
+    obtain ⟨hpool, ht⟩ := List.mem_filter.mp hpool
+    exact ⟨t, hfreeze.symm ▸ of_decide_eq_true ht, hpool⟩
+  · exact Or.inr ⟨b, held hbs hb, d, held hds hd, hbd, hbk, hdk, hbs, hds⟩
+
+/-- A regular or optimistic positive ballot is represented in the actual next-slot
+voter view, even when the confirmation itself occurs after that view was read. -/
+theorem supporter_relay_to_nextSlot (hv : (epbsSystem ep V).Valid r)
+    (svc : ACServiceBefore r r.2.horizon) {x : V} {i j : Nat}
+    {Q q : Tally (Fintype.card V)} {c a : HeadVote (Fintype.card V)}
+    (hQ : Q ∈ Reads.talliesAt r x i) (hi : i < r.2.events.length)
+    (hx : r.2.point.HonestAt x (evtTime r i)) (hk : Q.kind = .regular ∨ Q.kind = .optimistic)
+    (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j) (hqc : q.emittedHead = some c)
+    (hc : r.2.point.HonestAt (r.2.key c.signer) q.time) (hs : c.slot = Q.slot + 1)
+    (ha : a ∈ Q.heads.support) : HoldsOrEquivocates q.heads a := by
+  obtain ⟨_, _, _, ⟨h, _⟩ | ⟨b, hb, d, hd, hbd, hbk, hdk, hbs, hds⟩⟩ :=
+    supporter_receipt_at_nextSlot hv svc hQ hi hx hk hq hqc hc hs ha
+  · exact holdsOrEquivocates_iff.mpr (Or.inl h)
+  apply holdsOrEquivocates_iff.mpr
   by_cases h : a ∈ q.heads.held
   · exact Or.inl h
-  have hb' := held hbs hb
-  have hd' := held hds hd
-  exact Or.inr ⟨b, hb', d, hd', hbd, fun e => h (e ▸ hb'), fun e => h (e ▸ hd'), hbk, hdk, hbs, hds⟩
+  exact Or.inr ⟨b, hb, d, hd, hbd, fun e => h (e ▸ hb), fun e => h (e ▸ hd), hbk, hdk, hbs, hds⟩
 
 /-- Every name held by the successor cast is represented in the regular view of
 its predecessor slot, including names backed by two distinct pool entries. -/

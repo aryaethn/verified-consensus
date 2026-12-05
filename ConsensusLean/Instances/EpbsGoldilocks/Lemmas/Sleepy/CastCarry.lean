@@ -9,9 +9,11 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotWalk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
@@ -471,6 +473,66 @@ theorem older_origin_view_certificate (sleepy : SleepyRun r) (svc : ACServiceBef
     obtain ⟨P, v, hP, hv, hbind⟩ := cast_predecessor_envelope_stamp sleepy svc hq hqa ha hc
       (by omega) hfull he hℓ hfr hjoin (tallyDelta_eq e ▸ hrow) hB hBr
     exact ⟨P, v, B, u, henv hP, hv, hbW, hBr, hbind⟩
+
+/-- Resolve a unique supporter using its exact frozen ballot receipt and the
+target receipts retained by the same voter-view replay. -/
+theorem nextSlot_support_of_receipts (hv : (epbsSystem ep V).Valid r)
+    (svc : ACServiceBefore r r.2.horizon) {w : V} {i j : Nat}
+    {Q q : Tally (Fintype.card V)} {a c : HeadVote (Fintype.card V)}
+    (hQ : Q ∈ Reads.talliesAt r w i) (hi : i < r.2.events.length)
+    (hw : r.2.point.HonestAt w (evtTime r i)) (hk : Q.kind = .regular ∨ Q.kind = .optimistic)
+    (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j) (hqa : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt (r.2.key a.signer) q.time) (hs : a.slot = Q.slot + 1)
+    (hc : c ∈ Q.heads.support) (uniq : ∀ d ∈ q.heads.held, d.signer = c.signer → d = c)
+    (root : ∃ B ∈ q.frame.tree, B.root = c.target.root ∧ B.slot ≤ c.slot ∧
+      (B.slot = c.slot → c.target.status = .pending))
+    (receipts : let y := r.2.key a.signer
+      let sp := Family.params (Reads.atCut r y j)
+      let freeze := Goldilocks.AC.freeze sp (sp.slot q.time)
+      ∀ (p : Nat) (e : LogEntry sp) (ℓ : Goldilocks.ACLabel (epbsAC sp)),
+        (eventLog r y j)[p]? = some e → e.cut = .ac ℓ → q.frame = eraseFrame ℓ.frame →
+        AC.joined sp e.acPre (evtTime r j) → q ∈ tallyDelta e →
+        ∃ B u, (B, u) ∈ (Reads.atCut r y j).node.ac.blocks ∧
+          B.root = c.target.root ∧ u < freeze ∧
+          (c.target.status = .full →
+            ∃ P t, (P, t) ∈ e.acPre.envelopes ∧ t < freeze ∧ P.Binds B id)) :
+    c ∈ q.heads.support := by
+  obtain ⟨W, hview, hslot, ⟨_, hVote, hBlocks, p, e, ℓ, he, hcut, hframe, hj, hq', hEnv⟩ |
+    ⟨b, hb, d, hd, hbd, hbk, hdk, _, _⟩⟩ :=
+    supporter_receipt_at_nextSlot hv svc hQ hi hw hk hq hqa hy hs hc
+  · have ⟨ha, _, _⟩ := cast_times hv hq hqa (by omega)
+    obtain ⟨B, u, hB, hBr, hu, hFull⟩ := receipts p e ℓ he hcut hframe hj hq'
+    rw [hview]
+    refine (AC.views_mem_of_pool (by omega) hslot hVote root ⟨B, u, hBlocks hB, hBr, hu⟩ ?_).2
+    intro hf
+    obtain ⟨P, t, hP, ht, hBind⟩ := hFull hf
+    exact ⟨P, t, B, u, hEnv hP, ht, hBlocks hB, hBr, hBind⟩
+  · exact (hbd ((uniq b hb hbk).trans (uniq d hd hdk).symm)).elim
+
+/-- Neither relay identifies held names with support. With resolution and ancestry
+for the unique scoring names, the two relays transfer the exact regular majority. -/
+theorem regular_origin_view_certificate (hv : (epbsSystem ep V).Valid r)
+    (svc : ACServiceBefore r r.2.horizon) {w : V} {i j s : Nat} {x : Node}
+    {Q q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hread : RegularRead r w i Q s x) (hs : a.slot = s + 1)
+    (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j) (hqa : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    (resolve : ∀ c ∈ Q.heads.support, Extends Q.frame x c.target →
+      (∀ d ∈ q.heads.held, d.signer = c.signer → d = c) →
+      c ∈ q.heads.support ∧ Extends q.frame x c.target) :
+    ∃ H ⊆ q.heads.participants, q.heads.participants.card < 2 * H.card ∧
+      ∀ k ∈ H, ∃ c ∈ q.heads.held, c.signer = k ∧ c ∈ q.heads.support ∧
+        Extends q.frame x c.target ∧ ∀ d ∈ q.heads.held, d.signer = k → d = c := by
+  obtain ⟨hi, hw, hQ, hk, hQs, hconf⟩ := regularRead_iff.mp hread
+  have hs' : a.slot = Q.slot + 1 := hQs.symm ▸ hs
+  have hscore := (Confirmation.deepest_spec hconf).1.2
+  obtain ⟨H, hmaj, hcover⟩ := regularMajority_successor_cover Q.heads q.heads
+    (Extends Q.frame x) (Extends q.frame x)
+    (fun c => supporter_relay_to_nextSlot hv svc hQ hi hw (Or.inl hk) hq hqa hy hs')
+    (fun c => nextSlot_held_relay_to_regular hv svc hQ hw hk hq hqa hy hs') resolve hscore
+  exact ⟨H, fun k hk => by
+    obtain ⟨c, hc, hck, _⟩ := hcover k hk
+    exact Finset.mem_image.mpr ⟨c, hc, hck⟩, hmaj, hcover⟩
 
 /-- Isolate the unfinished branch of the causal cast step: the exact origin is above the
 cast root, and the walk's locks are already compatible with it. -/
