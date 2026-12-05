@@ -12,7 +12,7 @@ namespace Consensus.ProtocolBlocks.Compose
 open Goldilocks Goldilocks.Compose
 
 /-- **Compose/AnyAC, the interface.** -/
-theorem compose_interface_statements (P : Params) (FGP : Type) (A : ACInterface P FGP)
+theorem compose_interface_statements (P : Goldilocks.Params) (FGP : Type) (A : ACInterface P FGP)
     (V : HeadViability P.n FGP A.Payload A.State A.Msg) : InterfaceStatements A V :=
   { tipsNested := tips_nested A
     proposalParentHeld := proposal_parent_held A
@@ -20,7 +20,7 @@ theorem compose_interface_statements (P : Params) (FGP : Type) (A : ACInterface 
     dutyHeadsHeld := duty_heads_held A }
 
 /-- **Compose/AnyAC, the node.** -/
-theorem compose_node_statements (P : Params) (A : NodeAC P) (proposer : Nat → Fin P.n)
+theorem compose_node_statements (P : Goldilocks.Params) (A : NodeAC P) (proposer : Nat → Fin P.n)
     (dg : Digest (List (FG.Att P.n)) A.Payload) (self : Fin P.n)
     (V : HeadViability P.n (List (FG.Att P.n)) A.Payload A.State A.Msg) :
     NodeStatements proposer dg self V :=

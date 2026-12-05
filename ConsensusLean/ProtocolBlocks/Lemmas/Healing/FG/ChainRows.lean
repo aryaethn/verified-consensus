@@ -16,7 +16,7 @@ section
 
 open Consensus.Goldilocks.Store
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
 
 /-- Attestations on a held chain are not above its height. Those at its current entry have
 set their progress bits. -/

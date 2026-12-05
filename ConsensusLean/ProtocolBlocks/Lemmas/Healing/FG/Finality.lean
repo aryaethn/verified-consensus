@@ -18,7 +18,7 @@ open Consensus.Goldilocks
 
 section
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
 
 /-- Along one block, the finalized pair and the pending pairs of the new state are old ones
 (pending, or the old finalized pair) or the old height's entry pair. -/
@@ -76,7 +76,7 @@ end
 
 /-- A retained justification at least as high as a replay-finalized target covers that
 target. At equal height the retained carrier supplies the common descendant and self-entries. -/
-theorem replay_finalized_below_justification {P : Params} {ACP : Type} {acp₀ : ACP}
+theorem replay_finalized_below_justification {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
     {H : Set (Fin P.n)} {U : Set (NodeBlock P ACP)} {tr : FGTrace P ACP}
     (hr : FGLocalRun acp₀ H U tr) (hH : Hᶜ.ncard < 2 * P.fg.q - P.n)
     {x y : Fin P.n} (hx : x ∈ H) (hy : y ∈ H) {i j : Nat} {B X Y J : NodeBlock P ACP}
@@ -123,7 +123,7 @@ theorem replay_finalized_below_justification {P : Params} {ACP : Type} {acp₀ :
 
 /-- Successful acceptance transfers replay finality into the actual cache when the old
 cache is below the target. The inserted store is used only through its actual post-state. -/
-theorem accepted_replay_finalized_cached {P : Params} {ACP : Type} {acp₀ : ACP}
+theorem accepted_replay_finalized_cached {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
     {H : Set (Fin P.n)} {U : Set (NodeBlock P ACP)} {tr : FGTrace P ACP}
     (hr : FGLocalRun acp₀ H U tr) (hH : Hᶜ.ncard < 2 * P.fg.q - P.n)
     {y : Fin P.n} (hy : y ∈ H) {k : Nat} {B X : NodeBlock P ACP}

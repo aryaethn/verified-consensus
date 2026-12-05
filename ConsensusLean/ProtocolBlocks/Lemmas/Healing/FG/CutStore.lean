@@ -25,7 +25,7 @@ open FG
 
 section
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
 
 private theorem mem_tree_update {st' : Store P ACP} {B Y : NodeBlock P ACP}
     (hb : st'.blocks = Function.update st.blocks B.root (some B)) :
@@ -253,7 +253,7 @@ end
 
 section Anc
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
 
 /-- **Entry-slot constancy:** while the height stays along ancestry, the entry slot stays. -/
 theorem ThSlot_eq_of_anc (hr : st.Reachable acp₀) {A W : NodeBlock P ACP} (h : st.Anc A W)

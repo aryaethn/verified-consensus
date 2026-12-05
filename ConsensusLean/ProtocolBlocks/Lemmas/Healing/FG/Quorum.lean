@@ -16,7 +16,7 @@ section
 
 section
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
 
 /-- The state of a held block is above its justification: `h_j < h`. -/
 theorem hj_lt_h (hr : st.Reachable acp₀) {B : NodeBlock P ACP} (hB : B ∈ st.tree) :

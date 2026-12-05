@@ -30,7 +30,7 @@ theorem slot_eq {t : Time} (ht : 0 ≤ t) : (sp.slot t : Int) = t / (4 * sp.Δ) 
   have hq : 0 ≤ t / (4 * sp.Δ) := Int.ediv_nonneg ht hd.le
   have hst : ∀ s : Nat, sp.toParams.slotTime s = 4 * sp.Δ * s := sp.slotTime_eq
   have key : sp.slot t = (t / (4 * sp.Δ)).toNat := by
-    simp only [ACParams.slot, Params.slotOf]
+    simp only [ACParams.slot, Goldilocks.Params.slotOf]
     rw [Nat.findGreatest_eq_iff]
     refine ⟨?_, fun _ => ?_, fun n hn hle => ?_⟩
     · have h1 : t / (4 * sp.Δ) ≤ t := Int.ediv_le_self _ ht

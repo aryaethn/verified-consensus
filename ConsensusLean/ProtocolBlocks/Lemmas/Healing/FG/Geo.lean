@@ -16,7 +16,7 @@ open Goldilocks.Healing (h_le_of_store_anc Th_eq_of_anc)
 
 section Stores
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
 
 /-- **The justification cache is maximal**: `Σ.h_j` is at least the justified height of every
 held state whose justification is a held block extending `Σ.F` (`update_finality` takes the

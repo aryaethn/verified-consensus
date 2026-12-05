@@ -77,7 +77,7 @@ private theorem named (gp : FG.FGParams) {c : List (FG.FGBlock gp.n)} {σ : FG.C
 
 /-- In an honest store, `Σ.J` and `Σ.F` are genesis or named by a quorum of attestations that
 blocks of the tree carry. -/
-theorem cache_quorum {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+theorem cache_quorum {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
     (hr : st.Reachable acp₀) :
     ∀ X ∈ ({st.J, st.F} : Set (NodeBlock P ACP)), X.root = P.genesisRoot ∨
       ∃ Q : Finset (Fin P.n), P.fg.q ≤ Q.card ∧ ∀ v ∈ Q,

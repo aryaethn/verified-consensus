@@ -27,7 +27,7 @@ section
 
 open Consensus.Goldilocks.Store
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
 
 /-- **Equal justified heights agree** (G1.1, G0.5 at the stores). Two justification quorums at
 one height with different `J` meet in `2q − n` validators with E2 pairs, one of them in `V`. -/
@@ -92,7 +92,8 @@ end
 
 section
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP} {H : Set (Fin P.n)} {U : Set (NodeBlock P ACP)}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
+  {H : Set (Fin P.n)} {U : Set (NodeBlock P ACP)}
   {tr : FGTrace P ACP}
 
 /-- An attestation on a block held by an honest store, with an honest signer, was signed before

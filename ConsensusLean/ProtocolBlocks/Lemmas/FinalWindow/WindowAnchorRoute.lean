@@ -28,7 +28,7 @@ section
 
 open Goldilocks.Store
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
 
 /-- Slots grow along a store ancestry. -/
 theorem slot_le_of_anc (hr : st.Reachable acp₀) {A Z : NodeBlock P ACP} (h : st.Anc A Z) :

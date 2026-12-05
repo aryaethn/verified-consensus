@@ -97,7 +97,7 @@ theorem onBlock_init (as : List (FG.Att sp2.toParams.n)) :
       · contradiction, ?_⟩
     simp only [Block.fgView, hf, FG.FGParams.heightEvents, FG.FGParams.finalizePrune,
       FG.FGParams.bestFinal, FG.FGParams.justifies, FG.FGParams.timesOut, FG.ChainState.init,
-      FG.FGParams.q, Params.fg, st0, Store.init, List.foldl_nil]
+      FG.FGParams.q, Goldilocks.Params.fg, st0, Store.init, List.foldl_nil]
     split_ifs with h1 h2
     · exact absurd h1.1 hq
     · exact absurd h2.1 hq

@@ -84,7 +84,7 @@ theorem justification_quorum (gp : FG.FGParams) {c : List (FG.FGBlock gp.n)}
   · exact ⟨by simp [FG.ChainState.advance], hq₀⟩
   · exact ⟨ht₀, hq₀⟩
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
 
 /-- **The chain of a held block.** A block `B` of a reachable store has a chain from genesis
 whose state is `B`'s, every block of which (and genesis) is at or below `B` in the store, and
@@ -149,7 +149,8 @@ theorem finalized_crossing {st₁ st₂ : Store P ACP} (hR₁ : st₁.Reachable 
     intro hmem
     rw [← hFr] at hmem
     obtain ⟨Y, hY, hYF⟩ : ∃ Y ∈ P.genesisBlock acp₀ :: c₂, Y.root = F.root := by
-      simpa [FG.FGParams.roots, Block.fgView, Params.fg, Params.genesisBlock, eq_comm] using hmem
+      simpa [FG.FGParams.roots, Block.fgView, Goldilocks.Params.fg,
+        Goldilocks.Params.genesisBlock, eq_comm] using hmem
     exact hoff Y (hc₂ Y hY).1 (hc₂ Y hY).2 hYF
   have hF1 : 1 ≤ (st₁.σ X.root).hF := by
     by_contra h0

@@ -93,7 +93,7 @@ section
 
 open Goldilocks.Store
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
 
 
 /-- **The store bridge with parent links.** `chain_states_of_anc`, and for every block `B` of

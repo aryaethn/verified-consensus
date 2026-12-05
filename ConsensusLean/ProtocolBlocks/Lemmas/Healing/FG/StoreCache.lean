@@ -14,7 +14,7 @@ open Consensus.Goldilocks
 
 section
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
 
 /-- **Equal cached `h_j` give equal `Σ.J`.** -/
 theorem J_eq_of_cache_hj_eq_of_safe {st₁ st₂ : Store P ACP} (hR₁ : st₁.Reachable acp₀)

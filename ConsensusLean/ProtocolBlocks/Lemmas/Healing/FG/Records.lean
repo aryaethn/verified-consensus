@@ -13,7 +13,7 @@ namespace Consensus.ProtocolBlocks
 open Consensus.Goldilocks
 
 /-- Two self-entries at the same height below one held carrier are the same block. -/
-theorem self_entries_eq {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+theorem self_entries_eq {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
     (hr : st.Reachable acp₀) {X J Y : NodeBlock P ACP}
     (hX : X ∈ st.tree) (hJ : J ∈ st.tree) (hXY : st.Anc X Y) (hJY : st.Anc J Y)
     (hh : (st.σ X.root).h = (st.σ J.root).h)
@@ -49,7 +49,7 @@ private theorem step_pending {gp : FG.FGParams} {σ σ' : FG.ChainState gp.n}
 /-- **The justification and the pending pairs of a held block name entries of its chain**
 (G0.2 (h)): the justification at `h_j ≥ 1`, and each pending pair `(j, T)`, is the root of an
 ancestor whose state has height `j` and itself as entry. -/
-theorem chain_pairs_entry {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+theorem chain_pairs_entry {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
     (hr : st.Reachable acp₀) {W : NodeBlock P ACP} (hW : W ∈ st.tree) :
     (1 ≤ (st.σ W.root).hj → ∃ Z ∈ st.tree, st.Anc Z W ∧ Z.root = (st.σ W.root).J ∧
       (st.σ Z.root).h = (st.σ W.root).hj ∧ (st.σ Z.root).Th = Z.root) ∧

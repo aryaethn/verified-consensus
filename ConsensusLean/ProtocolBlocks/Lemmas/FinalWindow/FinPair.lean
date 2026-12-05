@@ -57,7 +57,7 @@ private theorem step_J_of_h {gp : FG.FGParams} {σ σ' : FG.ChainState gp.n}
   · exact ⟨rfl, rfl⟩
 
 /-- **Along ancestry at one height, `J` and `h_j` stay.** -/
-theorem J_hj_eq_of_anc {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+theorem J_hj_eq_of_anc {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
     (hr : st.Reachable acp₀) {A W : NodeBlock P ACP} (h : st.Anc A W)
     (hh : (st.σ W.root).h = (st.σ A.root).h) :
     (st.σ W.root).J = (st.σ A.root).J ∧ (st.σ W.root).hj = (st.σ A.root).hj := by
@@ -73,7 +73,7 @@ theorem J_hj_eq_of_anc {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P AC
     · omega
 
 /-- **The entry block of a held block** has its height, entry, `J` and `h_j`. -/
-theorem entry_J_hj {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+theorem entry_J_hj {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
     (hr : st.Reachable acp₀) {W : NodeBlock P ACP} (hW : W ∈ st.tree) :
     ∃ E ∈ st.tree, E.root = (st.σ W.root).Th ∧ st.Anc E W ∧
       (st.σ E.root).h = (st.σ W.root).h ∧ (st.σ E.root).Th = (st.σ W.root).Th ∧

@@ -92,7 +92,7 @@ theorem d_times_out :
     (σB.bind fun σ => gp.stateTransition σ ⟨14, 15, (3 : Fin 4), []⟩).map summary =
       some (3, 14, 15, 0, 1, 1) := by decide
 
-variable {P : Params} {ACP : Type} (st : Store P ACP) (X : NodeBlock P ACP)
+variable {P : Goldilocks.Params} {ACP : Type} (st : Store P ACP) (X : NodeBlock P ACP)
 
 /-- After `Y′`: `hmax = 3`, the store's justification is `Y1` at height 2, and a height-2 block
 not extending it is not viable. -/

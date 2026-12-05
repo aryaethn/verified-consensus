@@ -16,7 +16,7 @@ section
 
 open Consensus.Goldilocks.Store
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
 
 /-- The cached justification is genesis at height zero, or its own entry at the cached height. -/
 theorem J_self_entry (hr : st.Reachable acp₀) :
@@ -32,7 +32,7 @@ end
 
 section
 
-variable {P : Params} {ACP : Type} {acp₀ : ACP}
+variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
 
 /-- `h_j < h_max` in a reachable store. -/
 theorem hj_lt_hmax_of_reachable {st : Store P ACP} (hR : st.Reachable acp₀) :
