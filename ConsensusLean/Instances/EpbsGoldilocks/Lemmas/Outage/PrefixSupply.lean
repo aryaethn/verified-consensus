@@ -4,6 +4,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadCoverage
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 import ConsensusLean.Lemmas.Model.Laws
 
 public section
@@ -53,6 +55,34 @@ theorem outage_floor_anchored (clean : CleanRun r) (hout : OutagePolicy r T b₀
       cases hnone
   · obtain ⟨w, k, p, hk, hkHon, hc⟩ := hc
     exact Or.inr ⟨c, ⟨w, k, p, hk.trans_le hj, hkHon, hc⟩, hEl.trans hlc⟩
+
+/-- Bound the confirmation behind a ready read by the query time, including when
+the read uses the finalized floor rather than its local confirmation record. -/
+theorem outage_read_origin (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
+    {v : V} {u : Time} (ready : ReadyRead ep r v u) :
+    let L := Reads.atCut r v (((epbsSystem ep V).trace r).endCut u)
+    let a := confirmedRead r v u
+    let f : Node := ⟨L.node.fg.F.root, .pending⟩
+    (∃ s x, OriginBy r u s x ∧ 4 * r.1.ΔAC * s ≤ u ∧ RunExtends r a x) ∨
+      (RunExtends r a f ∧ (f = ⟨ep.genesisRoot, .pending⟩ ∨
+        ∃ s x, OriginBy r u s x ∧ 4 * r.1.ΔAC * s ≤ u ∧ RunExtends r f x)) := by
+  let i := ((epbsSystem ep V).trace r).endCut u
+  have hi : HonestCut r v i := honestCut_endCut clean.1 ready.1 ready.2.2.1
+  have ht := cutTime_endCut_le clean.1 ready.1
+  let laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1
+  have pack {a x : Node} (hx : EventWithin r i x) (hax : RunExtends r a x) :
+      ∃ s x, OriginBy r u s x ∧ 4 * r.1.ΔAC * s ≤ u ∧ RunExtends r a x := by
+    obtain ⟨w, j, p, hj, hw, hc⟩ := hx
+    obtain ⟨s, hs⟩ := confirmedEvent_iff_exists_slot.mp hc
+    have htime := (laws.cutTime_mono (j + 1) i hj hi.1).trans ht
+    exact ⟨s, x, originBy_iff.mpr ⟨w, j, p, hj.trans_le hi.1, htime, hw, hs⟩,
+      (slottedConfirmation_time clean.1 hs).1.trans htime, hax⟩
+  rcases confirmed_read_below_floor_or_event clean.1 hi with hf | ⟨x, hx, ha⟩
+  · refine Or.inr ⟨hf, ?_⟩
+    rcases outage_floor_anchored clean hout hi with hg | ⟨x, hx, hfx⟩
+    · exact Or.inl hg
+    · exact Or.inr (pack hx hfx)
+  · exact Or.inl (pack hx ha)
 
 end Consensus.EpbsGoldilocks
 
