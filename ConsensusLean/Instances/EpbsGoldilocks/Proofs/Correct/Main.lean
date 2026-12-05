@@ -8,6 +8,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Nested
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.NonFraming
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Persists
 public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.Realizable
+public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.SleepySafe
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety
 
@@ -36,7 +37,7 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
   intro hfg htimeout
   exact correct_of_rows nonFraming finalMonotone finalAccountable
     (healthyLive_of_readPoint htimeout healing healthy localRead)
-    (sleepySafe_of_readPoint service sleepy localRead)
+    (sleepySafe_of (SleepyRowInputs.of_layer1 sleepy service))
     (sleepyLive_of_readPoint service sleepy localRead)
     (healedSafe_of_readPoint htimeout healing healthy localRead)
     (persists_of_outageReadPoint service outage (confirmed_ledger_prefix_at_times localRead))
