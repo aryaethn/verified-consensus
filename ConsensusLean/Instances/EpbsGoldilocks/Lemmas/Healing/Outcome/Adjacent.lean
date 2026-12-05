@@ -93,8 +93,6 @@ accepting floor, or a viable carrier comparable with the proposal anchor. -/
 theorem heal_after_reset_of_proposal_views {g a z : Time} {u : Nat}
     (hd : DrainedAt ep r g a u z) (hclean : CleanRun r) (hadm : ∃ avail, Admissible ep r avail)
     (transfer : ShortHorizonParentTransfer r g a z)
-    (proposalOwn : ∀ i B, HonestProposal r i B → u < B.slot →
-      slotStart r B.slot + 6 * r.1.ΔAC ≤ z → OwnBlockAt r (r.2.key B.proposer) i B)
     (headsTarget : ∀ i B, HonestProposal r i B → u ≤ B.slot →
       slotStart r B.slot + 6 * r.1.ΔAC ≤ z →
       ∀ b k, EmittedAt r b k → b.slot = B.slot →
@@ -114,7 +112,7 @@ theorem heal_after_reset_of_proposal_views {g a z : Time} {u : Nat}
               Tally.walkDomain = some (x, d) →
               Extends Φ ⟨B.root, .pending⟩ x ∨ Extends Φ x ⟨B.root, .pending⟩)) :
     HealedFrom r u z := by
-  apply heal_after_reset_of_short_horizon hd hclean hadm transfer proposalOwn
+  apply heal_after_reset_of_short_horizon hd hclean hadm transfer
   intro i j B C hB hC hu hslot hz p e he hc
   have hΔ := r.1.ΔAC_pos
   have hmono : slotStart r B.slot ≤ slotStart r C.slot :=

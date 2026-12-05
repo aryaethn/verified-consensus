@@ -25,7 +25,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
@@ -546,15 +546,14 @@ theorem opening_extends_from_optimistic_read (hv : (epbsSystem ep V).Valid r)
       hsigner (hbs.trans hs) ▸ hbq)).elim
   exact prior i hlt b hb (hbs.trans (hs.trans hQ))
     ((cutTime_le hv (Nat.succ_le_succ hij) (Nat.succ_le_of_lt hj)).trans hz) ▸ hxb
-set_option linter.unusedTactic false in
-set_option linter.unreachableTactic false in
+
 /-- Compare the opening and the post-unlock anchor through genuine sources. -/
 theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} (hD : DrainedAt ep r g aR u z)
     {S : Lock → Nat → Prop} (hC : RefinedCountedBefore r S) (hS : RefinedSameSlot r S)
     (hSg : ∀ l n, S l n → g ≤ slotStart r l.slot)
     (hA : AttSourcedByLock r S (resetHeight r g))
-    {σ : Nat} (_hHalf : CommitteeHonestHalf r σ) (_hJoint : ∀ l n, S l n → JointLock r σ l n)
+    {σ : Nat} (hHalf : CommitteeHonestHalf r σ) (hJoint : ∀ l n, S l n → JointLock r σ l n)
     (hSh : ∀ l n, S l n → HighAt r (resetHeight r g) l.target.root)
     (hK : LockCarryStep r (resetHeight r g) z S)
     (hSz : ∀ l n, S l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
@@ -603,15 +602,10 @@ theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
       extends_of_erase (Ψ := fg.toFrame) (fun _ h => hglobal ▸ hsub h.1) hx⟩
     obtain ⟨m, n, hm, hml⟩ := refinedSourceOf_iff.mp hl'
     have hb := refinedSourceOf_iff.mpr ⟨m, n, hm, runExtends_trans hxl hml⟩
-    have hcomp : RunExtends r b a ∨ RunExtends r a b := by
-      let cmp := runExtends_total_of_sources hv hnc hD hC hS hSg hA
-      first
-        | exact cmp (countedHonest_iff.mpr fun l n h =>
-            countedBallot_joint hv _hHalf (_hJoint l n h))
-            (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD S)
-            hSh hK hSz hSt hopening hb
-        | exact cmp (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD S)
-            hSh hK hSz hSt hopening hb
+    have hcomp := runExtends_total_of_sources hv hnc hD hC hS hSg hA
+      (countedHonest_iff.mpr fun l n h => countedBallot_joint hv hHalf (hJoint l n h))
+      (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD S)
+      hSh hK hSz hSt hopening hb
     have lift {x y : Node} (h : RunExtends r x y) : Extends (eraseFrame U) x y := by
       obtain ⟨B, hB, h⟩ := h
       induction h with
@@ -1331,8 +1325,6 @@ theorem heal_after_reset_of_transfers (hv : (epbsSystem ep V).Valid r)
 theorem heal_after_reset_of_short_horizon {g a : Time} (hd : DrainedAt ep r g a u z)
     (hclean : CleanRun r) (hadm : ∃ avail, Admissible ep r avail)
     (transfer : ShortHorizonParentTransfer r g a z)
-    (proposalOwn : ∀ i B, HonestProposal r i B → u < B.slot →
-      slotStart r B.slot + 6 * r.1.ΔAC ≤ z → OwnBlockAt r (r.2.key B.proposer) i B)
     (nextParent : ∀ i j B C, HonestProposal r i B → HonestProposal r j C → u ≤ B.slot →
       C.slot = B.slot + 1 → slotStart r C.slot + 6 * r.1.ΔAC ≤ z →
       ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r (r.2.key C.proposer) j))),
@@ -1340,9 +1332,7 @@ theorem heal_after_reset_of_short_horizon {g a : Time} (hd : DrainedAt ep r g a 
         ∃ P ∈ HonestBlocks r, C.parent = some P.root ∧ Anc (HonestBlocks r) B P) :
     HealedFrom r u z := by
   intro i j B C hB hC hu hBC hz
-  have hA := ownBlockAt_accepted hclean.1 (proposalOwn j C hC (hu.trans_lt hBC) hz)
-  obtain ⟨e, he, hc⟩ := hA.2
-  obtain ⟨p, hp⟩ := List.getElem?_of_mem he
+  obtain ⟨hA, p, e, _, hp, _, hc⟩ := proposal_own_accept hclean.1 hclean.2 hC (by omega)
   have hCH := honestBlocks_of_proposal_held hclean.1 hC (Family.accept_tree hclean.1 hA)
   by_cases hn : C.slot = B.slot + 1
   · obtain ⟨P, hP, hpar, hBP⟩ := nextParent i j B C hB hC hu hn hz p e hp hc
