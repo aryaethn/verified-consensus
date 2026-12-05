@@ -75,7 +75,8 @@ def StatusCast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
         (∀ a d, q.walkDomain = some (a, d) →
-          (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ Extends q.frame L.target a) ∧ d L.target) ∧
+          (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
+            Extends q.frame L.target a) ∧ d L.target) ∧
         (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
           (∀ i ∈ S, ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
             Extends q.frame L.target v.target) ∧
@@ -99,7 +100,8 @@ theorem statusCast_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCast r Q z
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
         (∀ a d, q.walkDomain = some (a, d) →
-          (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ Extends q.frame L.target a) ∧ d L.target) ∧
+          (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
+            Extends q.frame L.target a) ∧ d L.target) ∧
         (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
           (∀ i ∈ S, ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
             Extends q.frame L.target v.target) ∧
@@ -247,7 +249,7 @@ theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
   obtain rfl := (Option.some.inj hq').symm
   have hWalk : ∀ a d, (AC.walk _ A q.frame q.time false).1.tallies.head?.bind
       Tally.walkDomain = some (a, d) →
-      (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨
+      (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
         Extends q.frame ⟨B.root, if full then .full else .empty⟩ a) ∧
       d ⟨B.root, if full then .full else .empty⟩ := by
     intro a d h

@@ -27,7 +27,8 @@ def StatusWalkInput (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z :
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
         ∀ a d, q.walkDomain = some (a, d) →
-          (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ Extends q.frame L.target a) ∧ d L.target
+          (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
+            Extends q.frame L.target a) ∧ d L.target
 
 /-- **(b) The cover**: the recorded beacon votes carry a cover for `L.target`
 (`chooseStatus_of_carried_cover`). -/
@@ -70,8 +71,8 @@ theorem statusWalkInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusWalkI
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
         ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
           ∀ a d, q.walkDomain = some (a, d) →
-            (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ Extends q.frame L.target a) ∧
-              d L.target := Iff.rfl
+            (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
+              Extends q.frame L.target a) ∧ d L.target := Iff.rfl
 
 theorem statusCoverInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCoverInput r Q z ↔
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →

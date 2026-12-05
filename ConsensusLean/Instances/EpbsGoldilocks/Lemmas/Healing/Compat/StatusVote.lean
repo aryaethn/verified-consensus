@@ -12,8 +12,8 @@ analogue of `tryHead_target_extends` (NextComparable.lean) and of stock
 Goldilocks/Lemmas/Growing/Healing/Clean/FastVotes.lean:136-138. A voter of a slot at least two
 after `B` whose HEAD names a node above `⟨B, PENDING⟩` names a node above `⟨B, st⟩` when:
 
-* the walk's anchor is not above `⟨B, PENDING⟩`, or already above `⟨B, st⟩`, and `⟨B, st⟩` is in
-  the walk domain (the walk records both in its tally);
+* the walk's anchor is not above `⟨B, PENDING⟩`, is `⟨B, PENDING⟩`, or is already above `⟨B, st⟩`,
+  and `⟨B, st⟩` is in the walk domain (the walk records both in its tally);
 * the walk's beacon votes carry a cover for `st` (`chooseStatus_of_carried_cover`);
 * every FULL edge at or below `⟨B, st⟩` was sampled before the HEAD deadline, so the readiness
   retreat of `AC.tryHead` (Spec/AC.lean:289-295) stops at or above `⟨B, st⟩`.
@@ -81,7 +81,7 @@ theorem walk_status_extends (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) �
     (hF : Φ.F ∈ Φ.tree) {B : Beacon sp.n} (hB : B ∈ Φ.tree) (hs : B.slot + 2 ≤ sp.slot t)
     (full : Bool)
     (hWalk : ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
-      (¬ Extends Φ ⟨B.root, .pending⟩ a ∨
+      (¬ Extends Φ ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
         Extends Φ ⟨B.root, if full then .full else .empty⟩ a) ∧
       d ⟨B.root, if full then .full else .empty⟩)
     (S K : Finset (Fin sp.n)) (hSK : S ⊆ K)
@@ -101,15 +101,19 @@ theorem walk_status_extends (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) �
   obtain ⟨hX, hXr⟩ := AC.beacon_spec sp Φ (anchor_root (A := U) (t := t) hF)
   have ha : (⟨(beacon sp Φ (anchor sp U Φ t)).root, (anchor sp U Φ t).status⟩ : Node) =
       anchor sp U Φ t := by rw [hXr]
-  rcases hAnc with hbelow | habove
+  have key : ∀ dom : Node → Prop, dom ⟨B.root, if full then .full else .empty⟩ →
+      chooseStatus Φ (anchor sp U Φ t) (sp.slot t) B (views sp A Φ t false)
+        (splitCount sp A Φ (sp.slot t) false B) dom A.holds id (views sp A Φ t false) =
+        if full then .full else .empty := fun dom hd =>
+    chooseStatus_of_carried_cover hs full S K hSK hVK hCarry (extends_full_not_empty hRoot hB)
+      hd hMargin
+  rcases hAnc with hbelow | hat | habove
   · rw [← ha] at hbelow
-    have key : ∀ dom : Node → Prop, dom ⟨B.root, if full then .full else .empty⟩ →
-        chooseStatus Φ (anchor sp U Φ t) (sp.slot t) B (views sp A Φ t false)
-          (splitCount sp A Φ (sp.slot t) false B) dom A.holds id (views sp A Φ t false) =
-          if full then .full else .empty := fun dom hd =>
-      chooseStatus_of_carried_cover hs full S K hSK hVK hCarry (extends_full_not_empty hRoot hB)
-        hd hMargin
     exact headWalk_through_eq hRoot hB _ _ _ hX hbelow hpass (key _ hDom)
+  · have hb : beacon sp Φ (anchor sp U Φ t) = B := hRoot hX hB (hXr.trans (congrArg Node.root hat))
+    have hst : (anchor sp U Φ t).status = .pending := congrArg Node.status hat
+    rw [hb, hst]
+    exact headWalk_status_at hB (key _ hDom) _
   · refine habove.trans ((congrArg (fun y => Extends Φ y _) ha).mp ?_)
     exact headWalk_extends _ _ _ _ _ _ _ _ _ _ hX
 
@@ -120,7 +124,7 @@ theorem tryHead_target_status (hTree : Φ.tree.Finite)
     (hAnch : ∀ y : Node, (∃ B ∈ Φ.tree, B.root = y.root) → Extends Φ ⟨Φ.F.root, .pending⟩ y)
     {B : Beacon sp.n} (hB : B ∈ Φ.tree) (hs : B.slot + 2 ≤ sp.slot t) (full : Bool)
     (hWalk : ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
-      (¬ Extends Φ ⟨B.root, .pending⟩ a ∨
+      (¬ Extends Φ ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
         Extends Φ ⟨B.root, if full then .full else .empty⟩ a) ∧
       d ⟨B.root, if full then .full else .empty⟩)
     (S K : Finset (Fin sp.n)) (hSK : S ⊆ K)
