@@ -58,7 +58,7 @@ open Family Model
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-private theorem gap_cast_window_line {g b : Time} {s₀ N M : Nat} {top : Prop}
+theorem gap_cast_window_line {g b : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
@@ -70,7 +70,9 @@ private theorem gap_cast_window_line {g b : Time} {s₀ N M : Nat} {top : Prop}
       (∃ k ≤ j, B ∈ (Reads.atCut r v k).node.fg.tree ∧
         r.2.cutTime k < Goldilocks.AC.freeze (Family.params (Reads.atCut r v j))
           ((Family.params (Reads.atCut r v j)).slot q.time)) ∧
-      eraseBlock B ∈ q.frame.tree ∧ eraseBlock B ∈ q.frame.viableHeads := by
+      eraseBlock B ∈ q.frame.tree ∧ eraseBlock B ∈ q.frame.viableHeads ∧
+      ∃ m, q.frame = eraseFrame (fgBeforeCall r v j m).toFrame ∧
+        B ∈ (fgBeforeCall r v j m).toFrame.viableHeads := by
   have hv := hh.1.1
   have hΔ := r.1.ΔAC_pos
   have hmono {u v : Nat} (huv : u ≤ v) : slotStart r u ≤ slotStart r v :=
@@ -122,7 +124,10 @@ private theorem gap_cast_window_line {g b : Time} {s₀ N M : Nat} {top : Prop}
     (List.getElem?_eq_some_iff.mp hm).1 hy hilo hihi hjlo' hjhi' hpred hstrict hnet
     (hjhi'.trans hNb) hd
   exact ⟨hpost, ⟨k, hkj, hkB, hfreeze.symm ▸ hkt⟩,
-    hf.symm ▸ ⟨⟨B, ⟨hV.1, hV.2.1⟩, rfl⟩, ⟨B, hV, rfl⟩⟩⟩
+    (hf.symm ▸ ⟨⟨B, ⟨hV.1, hV.2.1⟩, rfl⟩, ⟨B, hV, rfl⟩⟩ :
+      eraseBlock B ∈ q.frame.tree ∧ eraseBlock B ∈ q.frame.viableHeads).1,
+    (hf.symm ▸ ⟨⟨B, ⟨hV.1, hV.2.1⟩, rfl⟩, ⟨B, hV, rfl⟩⟩ :
+      eraseBlock B ∈ q.frame.tree ∧ eraseBlock B ∈ q.frame.viableHeads).2, m, hf, hV⟩
 
 /-- **Honest HEADs stay above a warm honest proposal through the window** (adversarial checks
 §28, the frame-window form). Let `B` be an honest proposal of a warm-window slot all of whose own
@@ -212,7 +217,7 @@ theorem gapBallotsAbove_of_frameWindow {g b : Time} {s₀ N M : Nat} {top : Prop
     rcases Nat.lt_or_ge B.slot c.slot with h | h
     · exact ih jc hjc c hc hcH hseat h hhi
     · exact hOwnSlot c jc hc (by omega)
-  obtain ⟨hpost, ⟨k, hkj, hkB, hkf⟩, hBt, hV⟩ := gap_cast_window_line hh hnet hW hg hNb
+  obtain ⟨hpost, ⟨k, hkj, hkB, hkf⟩, hBt, hV, -⟩ := gap_cast_window_line hh hnet hW hg hNb
     hB hs hq hqa hBa haN hy
   have hBj := Family.fg_blocks_mono hv _ hkj hkB
   have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key a.signer) (j + 1))).1
