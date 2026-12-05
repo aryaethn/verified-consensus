@@ -1214,3 +1214,19 @@ The readiness follows from the caster's own fresh-edge gate, plus relay and `Ser
     the proposer.
 - **On point 1, OW's point stands:** `PtcHonestMajority` does not bound seats honest at read time.
   But point 1 is moot here.
+
+### Spec citation: the caster's own sample is required
+
+- **The status step.** In `chooseStatus` at the fresh edge (`EpbsGoldilocks/Spec/ForkChoice.lean:71-77`),
+  FULL is returned only under `if viable F ∧ FullHeld signed digest B`. The `directMajority` test
+  appears only inside that branch, as a tie-breaker.
+- **Which `viable` is used.** `AC.walk` calls `headWalk … inDomain …` (`Spec/AC.lean:219`), and
+  `headWalk` passes `inDomain` to `chooseStatus` as `viable`.
+- **`inDomain` requires the caster's own `ReadyPayload`.** It is `domain sp A Φ S x ∧ …`
+  (`Spec/AC.lean:215-218`). The FULL case of `domain` requires
+  `ReadyPayload B A.holds A.sampled id` (`Spec/AC.lean:130`), meaning the caster's own envelope
+  plus its own sample.
+- **For a voter, `freshFullReady` (`Spec/AC.lean:185-190`) adds stamps before the freeze** unless
+  `fullBound` holds.
+- **So a PTC direct majority alone never makes FULL eligible.** A caster without B's sample takes
+  EMPTY, or PENDING. No PTC premise is needed.
