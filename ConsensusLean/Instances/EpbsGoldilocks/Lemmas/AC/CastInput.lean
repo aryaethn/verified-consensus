@@ -2062,8 +2062,11 @@ theorem walkInput_of_head_cast_ptc_locks (hv : (epbsSystem ep V).Valid r) {v : V
           ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads := by
   intro sp L L'
   obtain ⟨A, ⟨l1, l2⟩, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, hK, hR, ⟨l3, l4⟩,
-    ⟨p1, p2⟩, hD, ⟨xs, hxs⟩, ⟨ys, hys, -⟩, hvot, hlm, -, hg, hpp⟩ :=
+    ⟨p1, p2⟩, hD, ⟨xs, hxs, -⟩, ⟨ys₀, hys₀, -⟩, hvot, hlm, -, hg, hpp⟩ :=
     (castInput_atCut r hv hq).1 h hh
+  have hys₁ : L'.tallies = ys₀ ++ List.cons (α := Tally sp.n) q A.tallies := hys₀
+  obtain ⟨ys, hys⟩ : ∃ ys, L'.tallies = ys ++ A.tallies :=
+    ⟨ys₀ ++ List.cons (α := Tally sp.n) q [], by rw [hys₁, List.append_assoc]; rfl⟩
   have hbc := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v (j+1))).2.1
   have hΨ : ∀ B t, (B, t) ∈ L'.blocks → ∃ B' ∈ (Reads.atCut r v (j+1)).node.fg.tree,
       eraseBlock B' = eraseBlock B := by
