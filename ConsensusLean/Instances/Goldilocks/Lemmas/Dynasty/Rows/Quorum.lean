@@ -36,6 +36,30 @@ theorem store_execution_chains (hr : Store.Reachable encode acp₀ st) :
 theorem store_execution_embed (hr : Store.Reachable encode acp₀ st) :
     (store_execution hr).embed = Store.blockView encode := by rfl
 
+/-- Full replay states at adjacent held blocks execute the actual dynasty step. -/
+theorem store_execution_step (hr : Store.Reachable encode acp₀ st)
+    {Y Z : NodeBlock P ACP} (hY : Y ∈ st.tree) (hZ : Z ∈ st.tree)
+    (hp : Z.parent = some Y.root) :
+    (FGExecution.dynasty { P.fg with registry := R }).step
+      ((store_execution hr).stateAt Y.root) ((store_execution hr).embed Z) =
+        some ((store_execution hr).stateAt Z.root) := by
+  have hz : Z ≠ P.genesisBlock acp₀ := by
+    intro he
+    rw [he] at hp
+    cases hp
+  obtain ⟨_, _, _, _, hc, _⟩ := store_local _ _ _ _ _ _ hr
+  obtain ⟨pr, hpr, hchain, _⟩ := (hc Z hZ).2.2.2.2.2 hz
+  have he : pr = Y.root := Option.some.inj (hpr.symm.trans hp)
+  subst pr
+  have hreplay := (hc Z hZ).2.2.2.1
+  dsimp only [Params.fg] at hreplay
+  rw [hchain, List.map_append, List.map_singleton] at hreplay
+  have hyreplay := (hc Y hY).2.2.2.1
+  dsimp only [Params.fg] at hyreplay
+  simp only [replay, List.foldl_append, List.foldl_cons, List.foldl_nil] at hreplay hyreplay
+  rw [hyreplay, Option.bind_some] at hreplay
+  exact hreplay
+
 /-- A dynasty cache witness retains the actual accepted step's installed snapshot pair. -/
 theorem held_cache_quorum (hr : Store.Reachable encode acp₀ st)
     {B : NodeBlock P ACP} (hB : B ∈ st.tree) {T : Nat}
