@@ -519,6 +519,24 @@ theorem slowLock_window_reads {ep : EpbsParams} {V : Type} [Fintype V] [Decidabl
   exact ⟨j, hj, q, x, regularRead_iff.mpr ⟨by omega, hHon', hRead, hk, hs, hc⟩,
     runExtends_of_local hsub (hsub hB) hp⟩
 
+/-- A slow source carries the regular reads of its entire creation window.
+Neither fast joint constructor can witness this source. -/
+theorem slowSource_window_reads {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {σ i : Nat} {l : Lock} (hl : SourceLock r σ l i) (hf : l.fast = false)
+    {s : Nat} (hlo : (l.slot : Int) - ep.k < s) (hhi : s ≤ l.slot) :
+    ∃ v, ∃ j < i, ∃ q x, RegularRead r v j q s x ∧ RunExtends r l.target x := by
+  rcases sourceLock_iff.mp hl with hj | ⟨hi, v, hHon, hLock, -⟩
+  · have hFast : l.fast = true := by
+      rcases jointLock_iff.mp hj with h | ⟨_, _, _, _, _, _, _, _, _, _, _, hFast, _⟩
+      · obtain ⟨_, _, _, _, hFast, _⟩ := honestFastLock_iff.mp h
+        exact hFast
+      · exact hFast
+    cases hf.symm.trans hFast
+  · obtain ⟨j, hj, q, x, hRead, hPath⟩ :=
+      slowLock_window_reads hv hi hHon hLock hf hlo hhi
+    exact ⟨v, j, hj, q, x, hRead, hPath⟩
+
 /-- At the first successor, every older lock still live is in the slow writer's
 saved window, provided its expiry is at most its label plus `k`. -/
 theorem firstSuccessor_olderLock_in_window {k s : Nat} {l : Lock}
@@ -830,6 +848,29 @@ theorem slowSource_prevSlot_after_gst {V : Type} [Fintype V] [DecidableEq V] {ep
   have h := slowSource_window_after_gst hD hσ hl (q := l.slot - 1) (by omega)
   exact ⟨by omega, h.2⟩
 
+/-- An older lock live at the first successor is comparable with the slow
+source by comparing the writer to the regular read saved for that label. -/
+theorem firstSuccessor_olderLock_comparable {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u σ : Nat}
+    (hD : DrainedAt ep r g aR u z) (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ)
+    {n m i j : Nat} {l old : Lock} {v : V} {q : Tally (Fintype.card V)} {x : Node}
+    (hl : SourceLock r σ l n) (hf : l.fast = false) (hw : WrittenBy r old m v i q x)
+    {b : HeadVote (Fintype.card V)} (hb : EmittedAt r b j) (hbs : b.slot = l.slot + 1)
+    (hjz : r.2.cutTime (j + 1) ≤ z)
+    (hOld : old.slot < l.slot) (hLive : b.slot ≤ old.expiry)
+    (hExpiry : old.expiry ≤ old.slot + ep.k) : NodesComparable r l.target old.target := by
+  obtain ⟨hlo, -⟩ := firstSuccessor_olderLock_in_window hOld (hbs ▸ hLive) hExpiry
+  obtain ⟨_, hg⟩ := slowSource_window_after_gst hD hσ hl hlo
+  obtain ⟨w, k, -, p, y, hr, hy⟩ := slowSource_window_reads hv hl hf hlo hOld.le
+  have hΔ := r.1.ΔAC_pos
+  have hGap : (old.slot : Int) + 1 ≤ b.slot := by omega
+  have htime := mul_le_mul_of_nonneg_left hGap (show 0 ≤ 4 * r.1.ΔAC by positivity)
+  have hz : 4 * r.1.ΔAC * old.slot + 3 * r.1.ΔAC ≤ z :=
+    (by linarith : 4 * r.1.ΔAC * old.slot + 3 * r.1.ΔAC ≤ 4 * r.1.ΔAC * b.slot).trans
+      ((emittedAt_time hv hb).1.trans hjz)
+  exact olderLock_comparable_of_savedRead hv hnc hD.2.2.2.1.1 hw hr hy hg hz
+
 open Classical in
 /-- The first-transfer walk needs a strict majority of its participants, not half of the
 committee, once the saved-window argument supplies compatibility of all live stored locks. -/
@@ -1069,15 +1110,15 @@ theorem live_comparable_in_cast {V : Type} [Fintype V] [DecidableEq V]
     (hj : j + 1 ≤ r.2.events.length) (hHon : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
     {x : Node} (hx : ∃ B ∈ Q.frame.tree, B.root = x.root)
     {A : State (Fintype.card V)}
-    (hLocks : ∀ l ∈ A.locks,
+    (hLocks : ∀ l ∈ A.locks, (Family.params (Reads.atCut r v j)).slot Q.time ≤ l.expiry →
       (∃ B ∈ Q.frame.tree, B.root = l.target.root) → NodesComparable r x l.target) :
     ∀ l ∈ AC.live (Family.params (Reads.atCut r v j)) A Q.frame Q.time,
       Extends Q.frame x l.target ∨ Extends Q.frame l.target x := by
   intro l hl
-  obtain ⟨k, hk, _, hRoot, _, _, _, _, hPath⟩ := AC.mem_live hl
+  obtain ⟨k, hk, hExpiry, hRoot, _, _, _, _, hPath⟩ := AC.mem_live hl
   obtain ⟨-, -, -, -, -, hFrame, -, -⟩ := castFrame_facts hv hQ hQb
   refine comparable_of_extends hFrame ?_ hPath
-  rcases nodesComparable_iff.mp (hLocks k hk hRoot) with h | h
+  rcases nodesComparable_iff.mp (hLocks k hk hExpiry hRoot) with h | h
   · exact Or.inl (runExtends_in_cast hv hnc hQ hQb hj hHon h hx hRoot)
   · exact Or.inr (runExtends_in_cast hv hnc hQ hQb hj hHon h hRoot hx)
 
