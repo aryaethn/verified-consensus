@@ -237,6 +237,45 @@ theorem confirmedReads_compatible_of_tipCovered (hv : (epbsSystem ep V).Valid r)
   resetSources_compatible hv hnc hD hAdm (tip_refinedSource hv hnc hD hT hyj hj hjz)
     (tip_refinedSource hv hnc hD hT hwk hk hkz)
 
+/-- **Named input: reset sources are comparable with the actual confirmation events after `d`.**
+Every confirmation output `x` (`ConfirmedEvent`: a successful optimistic selection, or any regular
+selection, vetoed or not) of a node honest at its event in `(d, z]` is refined-comparable with
+every reset source's target. A comparability statement only; it does not place `x` below a
+source. -/
+def SourceEventComparable (r : (epbsSystem ep V).Run) (g z d : Time) : Prop :=
+  ∀ v e p x, d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) →
+    ConfirmedEvent r v e p x → ∀ l n, ResetSources r g z l n → NodesComparable r l.target x
+
+theorem sourceEventComparable_iff {g z d : Time} : SourceEventComparable r g z d ↔
+    ∀ v e p x, d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) →
+      ConfirmedEvent r v e p x → ∀ l n, ResetSources r g z l n →
+        NodesComparable r l.target x := Iff.rfl
+
+/-- **The intervening-writes callback of `confirmed_forward_of_comparable_writes`.** For ready
+cuts `j ≤ k` of one reader with `d < cutTime j` and `cutTime k ≤ z`, every confirmation event of
+the reader at `j ≤ e < k` (vetoed regular selections included) is comparable with the earlier tip:
+the tip is below a reset source (`tip_refinedSource`, from `TipCovered`), which is comparable with
+the event's output (`SourceEventComparable`; the event is in `(d, z]` by monotone cut times, and
+the reader is honest at it, being honest at the later cut). -/
+theorem confirmedEvents_comparable_of_sources (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z d : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) (hT : TipCovered r g z d) (hSE : SourceEventComparable r g z d)
+    {v : V} {j k : Nat} (hjk : j ≤ k) (hvj : ReadyCut r v j) (hvk : ReadyCut r v k)
+    (hd : d < r.2.cutTime j) (hkz : r.2.cutTime k ≤ z) :
+    ∀ e, j ≤ e → e < k → ∀ p x, ConfirmedEvent r v e p x →
+      NodesComparable r (confirmedReadAtCut r v j) x := by
+  intro e hje hek p x hx
+  have hjz : r.2.cutTime j ≤ z := (cutTime_le hv hjk hvk.1).trans hkz
+  obtain ⟨l, n, hl, htl⟩ := refinedSourceOf_iff.mp (tip_refinedSource hv hnc hD hT hvj hd hjz)
+  have hek' : r.2.cutTime (e + 1) ≤ r.2.cutTime k := cutTime_le hv (by omega) hvk.1
+  have hde : d < evtTime r e := lt_of_lt_of_le hd
+    (cutTime_le hv (by omega) (Nat.succ_le_of_lt (hek.trans_le hvk.1)))
+  have hon : r.2.point.HonestAt v (evtTime r e) :=
+    fun hf => hvk.2.1 (r.2.point.faultyAt_mono hek' hf)
+  rcases nodesComparable_iff.mp (hSE v e p x hde (hek'.trans hkz) hon hx l n hl) with h | h
+  · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans htl h))
+  · exact nodesComparable_of_common hv hnc htl h
+
 end Consensus.EpbsGoldilocks
 
 end
