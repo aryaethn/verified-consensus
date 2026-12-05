@@ -1,8 +1,11 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -762,6 +765,66 @@ theorem relayedBlock_mem_castFrame {V : Type} [Fintype V] [DecidableEq V]
   exact hf ▸ ⟨B, ⟨hlo hB, hFB⟩, rfl⟩
 
 open Family in
+/-- A refined path between cast-frame blocks transports from the honest run to the
+cast. The cast store need not include all other descendants seen by the run. -/
+theorem runExtends_in_cast {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {v : V} {j : Nat} {Q : Tally (Fintype.card V)}
+    {a : HeadVote (Fintype.card V)} (hQ : Q ∈ Reads.talliesAt r v j) (hQa : Q.emittedHead = some a)
+    (hj : j + 1 ≤ r.2.events.length) (hHon : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
+    {x y : Node} (h : RunExtends r x y)
+    (hx : ∃ X ∈ Q.frame.tree, X.root = x.root) (hy : ∃ Y ∈ Q.frame.tree, Y.root = y.root) :
+    Extends Q.frame x y := by
+  obtain ⟨st, hr, -, hf, -, hhi, hanc, -⟩ := castStore_in_cut hQ hQa
+  rw [hf] at hx hy ⊢
+  obtain ⟨_, ⟨X, hX, rfl⟩, hx⟩ := hx
+  obtain ⟨_, ⟨Y, hY, rfl⟩, hy⟩ := hy
+  obtain ⟨C, hC, hxy⟩ := runExtends_iff.mp h
+  let Φ : Frame (Fintype.card V) := ⟨HonestBlocks r, C, ∅⟩
+  have hcoh := heldBlocks_coherent hv hnc
+  have hRoot : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) Φ.tree :=
+    hcoh.1.mono honestBlocks_subset_held
+  have hAnc {B D : Beacon (Fintype.card V)} (hD : D ∈ st.tree)
+      (hB : B ∈ st.tree) (h : Goldilocks.Anc (HonestBlocks r) B D) : st.Anc B D :=
+    hanc B hB D hD (store_anc_of_held_anc hcoh (h.mono honestBlocks_subset_held) (hhi hD))
+  have hsubH := store_subset_honestBlocks hv hj hHon
+  have hXH := hsubH (hhi hX.1)
+  have hYH := hsubH (hhi hY.1)
+  have hsub : {B ∈ Φ.tree | (Goldilocks.Anc (HonestBlocks r) X B) ∧
+      Goldilocks.Anc (HonestBlocks r) B Y} ⊆ st.toFrame.tree := by
+    intro Z hZ
+    have hZY := store_anc_of_held_anc hcoh (hZ.2.2.mono honestBlocks_subset_held) (hhi hY.1)
+    have hZst : Z ∈ st.tree := by
+      have hpost := (AC.nodeChain_iff.mp (nodeChain_atCut r v (j + 1))).1
+      have hz := Store.anc_of_sub hr hpost hhi hY.1 hZY
+      by_cases he : Z = Y
+      · exact he ▸ hY.1
+      · exact (Goldilocks.Anc.mem hz he).1
+    exact ⟨hZst, hX.2.trans (hAnc hZst hX.1 hZ.2.1)⟩
+  have hbetween : ∀ Z ∈ Φ.tree, ∀ status, Extends Φ x ⟨Z.root, status⟩ →
+      Extends Φ ⟨Z.root, status⟩ y → Z ∈ st.toFrame.tree := by
+    intro Z hZ status hXZ hZY
+    have hx' : x = ⟨X.root, x.status⟩ := by
+      cases x
+      simp only [Node.mk.injEq, and_true]
+      exact hx.symm
+    rw [hx'] at hXZ
+    obtain ⟨Z', hZ', hZr, hXZ⟩ := anc_of_extends hRoot hXH hXZ
+    obtain ⟨Y', hY', hYr, hZY⟩ := anc_of_extends hRoot hZ hZY
+    have hZe := hRoot hZ' hZ hZr
+    have hYe := hRoot hY' hYH (hYr.trans hy.symm)
+    exact hsub ⟨hZ, hZe ▸ hXZ, hYe ▸ hZY⟩
+  have erase {p q : Node} (h : Extends st.toFrame p q) : Extends (eraseFrame st.toFrame) p q := by
+    induction h with
+    | refl => exact .refl
+    | tail _ he ih =>
+      obtain ⟨B, hB, hBr, he | ⟨hp, D, hD, hDr, hBind⟩⟩ := he
+      · exact ih.tail ⟨eraseBlock B, ⟨B, hB, rfl⟩, hBr, Or.inl he⟩
+      · exact ih.tail ⟨eraseBlock B, ⟨B, hB, rfl⟩, hBr,
+          Or.inr ⟨hp, eraseBlock D, ⟨D, hD, rfl⟩, hDr, hBind⟩⟩
+  exact erase (extends_transport_between hbetween hxy)
+
+open Family in
 /-- A non-genesis early block receipt of the reader can be used at the successor cast.
 `hStamp` is the AC block-entry provenance: the stamp is the accepting event's time. -/
 theorem regularRead_relayed_block_in_cast {V : Type} [Fintype V] [DecidableEq V]
@@ -858,7 +921,8 @@ theorem regularSupport_in_successor {V : Type} [Fintype V] [DecidableEq V]
       ∀ F ∈ (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.tree,
         F.root = Q.frame.F.root → (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.Anc F B) :
     let sp := params (Reads.atCut r (r.2.key b.signer) j)
-    a ∈ (AC.views sp A Q.frame Q.time false).support := by
+    a ∈ (AC.views sp A Q.frame Q.time false).support ∧
+      ∃ B ∈ Q.frame.tree, B.root = a.target.root := by
   intro sp
   obtain ⟨has, hVote | ⟨c, d, hcd, hca, -, hck, -, hcs, -, hc, -⟩⟩ :=
     regularRead_pool_before_successor hv hnet hR hg hb hbs hjz haR
@@ -867,6 +931,7 @@ theorem regularSupport_in_successor {V : Type} [Fintype V] [DecidableEq V]
     obtain ⟨hPre, hCast⟩ := hLine B hB hBr
     obtain ⟨hFrame, -, hBlock⟩ := regularRead_relayed_block_in_cast hv hnet hR hg hb hbs hjz
       hQ hQb hEntry hu (hStamp B hB hBr u) hPre hCast
+    refine ⟨?_, eraseBlock B, hFrame, hBr⟩
     apply regularRead_support_of_cast_receipts hHeads hBlocks hEnv hKeyed hSlot hbs has
       hVote hFrame hBr hBs hStatus hBlock
     intro hf
@@ -936,6 +1001,69 @@ theorem regularMajority_successor_cover {n : Nat} {α : Type} (R M : Declaration
         (huniq c (Finset.mem_filter.mp hc).1 (Finset.mem_filter.mp hc).2).symm
   obtain ⟨hMa, hqa⟩ := hSupport a hSa hpa huniq
   exact ⟨a, haM, rfl, hMa, hqa, huniq⟩
+
+open Family in
+/-- The first successor inherits a strict majority above the confirmation. The line
+premise separates the geometry of the cast from the two pool relays. -/
+theorem regularMajority_in_successor {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {w : V} {i j s : Nat} {R Q : Tally (Fintype.card V)}
+    {b : HeadVote (Fintype.card V)} {x : Node} {A : State (Fintype.card V)}
+    (hR : RegularRead r w i R s x) (hiz : r.2.cutTime (i + 1) ≤ z)
+    (hg : g ≤ 4 * r.1.ΔAC * s) (hb : EmittedAt r b j) (hbs : b.slot = s + 1)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hQ : Q ∈ Reads.talliesAt r (r.2.key b.signer) j)
+    (hQb : Q.emittedHead = some b)
+    (hHeads : (Reads.atCut r (r.2.key b.signer) j).node.ac.heads ⊆ A.heads)
+    (hHeads' : A.heads ⊆ (Reads.atCut r (r.2.key b.signer) (j + 1)).node.ac.heads)
+    (hBlocks : ∀ e ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.blocks,
+      e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks)
+    (hEnv : (Reads.atCut r (r.2.key b.signer) j).node.ac.envelopes ⊆ A.envelopes)
+    (hKeyed : ∀ B t, (B, t) ∈ A.blocks → ∀ D ∈ Q.frame.tree, D.root = B.root → D = B)
+    (hSlot : b.slot = (params (Reads.atCut r (r.2.key b.signer) j)).slot Q.time)
+    (hEarly : let L := Reads.atCut r w i
+      let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+      R.heads.support ⊆ ((eraseState L.node.ac).headView Φ s
+        (.of (4 * r.1.ΔAC * s + 2 * r.1.ΔAC))).support)
+    (hStamp : ∀ a ∈ R.heads.support, Extends R.frame x a.target →
+      ∀ B ∈ (Reads.atCut r w i).node.fg.tree, B.root = a.target.root →
+      ∀ t, (eraseBlock B, t) ∈ (Reads.atCut r w i).node.ac.blocks →
+        ∃ e < i, AcceptAt r w e B ∧ evtTime r e = t)
+    (hLine : ∀ a ∈ R.heads.support, Extends R.frame x a.target →
+      ∀ B ∈ (Reads.atCut r w i).node.fg.tree, B.root = a.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key b.signer) j).node.fg.F B ∧
+      ∀ F ∈ (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.tree,
+        F.root = Q.frame.F.root → (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.Anc F B)
+    (hX : ∃ X ∈ Q.frame.tree, X.root = x.root) :
+    let M := AC.views (params (Reads.atCut r (r.2.key b.signer) j)) A Q.frame Q.time false
+    ∃ S : Finset (Fin (Fintype.card V)), M.participants.card < 2 * S.card ∧
+      ∀ k ∈ S, ∃ a ∈ M.held, a.signer = k ∧ a ∈ M.support ∧
+        Extends Q.frame ⟨x.root, .pending⟩ a.target ∧
+        ∀ c ∈ M.held, c.signer = k → c = a := by
+  intro M
+  have hnet := hD.2.2.2.1.1
+  obtain ⟨hi, hHon, hRead, -, -, hConfirm⟩ := regularRead_iff.mp hR
+  have hHon' : r.2.point.HonestAt (r.2.key b.signer) (r.2.cutTime (j + 1)) := by
+    obtain ⟨q, hq, hqb, hHon⟩ := emittedAt_iff.mp hb
+    obtain ⟨e, he, ht⟩ := cast_event r hv hq hqb
+    have hc : r.2.cutTime (j + 1) = q.time := by
+      simp only [Model.Run.cutTime, he]
+      exact ht
+    exact hc ▸ hHon
+  refine regularMajority_successor_cover R.heads M (Extends R.frame x)
+    (Extends Q.frame ⟨x.root, .pending⟩)
+    (regularRead_relayed_to_castView hv hnet hR hg hb hbs hjz hSlot hHeads)
+    (regularRead_holds_castView hv hD hR hiz hg hb hbs hSlot hHeads')
+    ?_ (Confirmation.deepest_spec hConfirm).1.2
+  intro a ha hx hu
+  obtain ⟨hSupport, hA⟩ := regularSupport_in_successor hv hnc hnet hR hg hb hbs hjz hQ hQb
+    hHeads hBlocks hEnv hKeyed hSlot ha (hEarly ha) hu (hStamp a ha hx) (hLine a ha hx)
+  have hPath := runExtends_in_cast hv hnc hQ hQb (emittedAt_lt_length hv hb) hHon'
+    (runExtends_of_tally hv hi hHon hRead hx) hX hA
+  obtain ⟨X, hX, hXr⟩ := hX
+  cases x
+  cases hXr
+  exact ⟨hSupport, (split_extends hX .pending _ (fun h => (h rfl).elim)).trans hPath⟩
 
 open Classical in
 /-- The first-transfer walk needs a strict majority of its participants, not half of the
