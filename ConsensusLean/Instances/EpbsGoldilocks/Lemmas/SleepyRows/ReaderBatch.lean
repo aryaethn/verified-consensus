@@ -268,16 +268,15 @@ theorem emitted_stamped (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horiz
     obtain ⟨jc, hjc⟩ := emitted c' tc (List.mem_filter.mp hcm).1 hck'
     exact hne (once b' c' jb jc hjb hjc (hbk.trans hck'.symm) (hbs.trans hcs.symm))
 
-/-- **A seated honest node joined before its HEAD deadline tick casts by then** (the C-AC
-lane's `seat_casts_by_deadline`, stated here until it lands; the regime-free engine step of
-stock `cast_of_awake_joined`). -/
+/-- **A seated honest node joined before its HEAD deadline tick casts by then.** Verbatim the
+C-AC lane's `seat_casts_by_deadline` (`Compat/CarryCast.lean`, work/epbs-m4-cac 2e01026d35),
+stated here until that lands. -/
 theorem seat_casts (hv : (epbsSystem ep V).Valid r) {v : V} {m k : Nat}
     (he : r.2.events[k]? = some (.tick v (4 * r.1.ΔAC * m + r.1.ΔAC)))
-    (hw : r.1.awake v (4 * r.1.ΔAC * m + r.1.ΔAC) = true)
-    (hk : r.2.ownKey v ∈ r.2.sel (.c1 m)) (hm : 1 ≤ m)
+    (hk : r.2.ownKey v ∈ r.2.sel (.c1 m))
     (hj : (Reads.atCut r v k).node.ac.restartTime ≤
-      ((4 * r.1.ΔAC * ((m - 1 : Nat) : Int) : Time) : WithBot Time))
-    (hh : r.2.point.HonestAt v (4 * r.1.ΔAC * m + r.1.ΔAC)) :
+      ((4 * r.1.ΔAC * ((m : Int) - 1) : Time) : WithBot Time))
+    (hon : r.2.point.HonestAt v (4 * r.1.ΔAC * m + r.1.ΔAC)) :
     ∃ a j, j ≤ k ∧ EmittedAt r a j ∧ a.signer = r.2.ownKey v ∧ a.slot = m := by
   sorry
 
@@ -387,18 +386,16 @@ theorem ready_seat_participates (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
   · sorry
   have hktl : kt < r.2.events.length := (List.getElem?_eq_some_iff.mp hkt).1
   have hjoinT : (Reads.atCut r v kt).node.ac.restartTime ≤
-      ((4 * r.1.ΔAC * ((m - 1 : Nat) : Int) : Time) : WithBot Time) := by
+      ((4 * r.1.ΔAC * ((m : Int) - 1) : Time) : WithBot Time) := by
     have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
     have hc := hl.cutTime_mono kt (kt + 1) (Nat.le_succ kt) hktl
     have hct : r.2.cutTime (kt + 1) = T := by simp only [Model.Run.cutTime, hkt]; rfl
     refine (ready_restartTime hv hrT hktl.le (hc.trans hct.le)).trans (WithBot.coe_le_coe.mpr ?_)
-    have : ((m - 1 : Nat) : Int) = (m : Int) - 1 := by omega
-    rw [this]
     have hm1' : (1 : Int) ≤ m := by exact_mod_cast hm1
     refine max_le (by nlinarith) ?_
     change 4 * r.1.ΔAC * m + r.1.ΔAC - 19 * r.1.ΔAC ≤ 4 * r.1.ΔAC * ((m : Int) - 1)
     linarith
-  obtain ⟨a, j, -, hE, hsg, ham⟩ := seat_casts hv hkt hawake (hkv ▸ hk') hm1 hjoinT hhon
+  obtain ⟨a, j, -, hE, hsg, ham⟩ := seat_casts hv hkt (hkv ▸ hk') hjoinT hhon
   rw [hkv] at hsg
   obtain ⟨t, ht, hmem⟩ := emitted_stamped hrun hsvc hk hy hdu hud hjoin hE ham (hsg ▸ hhd)
   refine Finset.mem_image.mpr ⟨a, ?_, hsg⟩
