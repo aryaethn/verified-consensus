@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
@@ -190,6 +191,64 @@ theorem confirmed_forward_of_nonfloor (hclean : CleanRun r) {y : V} {j k : Nat}
       ((blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2)
     exact Or.inl (floor_coverage_mono hclean hjk hk (h ▸ ⟨_, hF, .refl⟩))
   · exact live h
+
+/-- Assemble the healed reads at the opening's slot start `b` and its regular
+deadline `d`. The confirmation family covers events strictly after `b`; a
+record written at `b` is handled by the pre-base input. The final raw-head
+path and opening protection are independent of confirmation comparability. -/
+theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
+    {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
+    (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) {P : Node → Nat → Prop} :
+    let b := slotStart r B.slot
+    let d := b + 6 * r.1.ΔAC
+    ConfirmationCarried r g z d P → CarriedOn r g z b d P →
+    SameSlotConfirmationsComparable r b z P →
+    (∀ v e p x m, ConfirmedEventAt r v e p x m → b < evtTime r e → evtTime r e ≤ z →
+      r.2.point.HonestAt v (evtTime r e) → P x m) →
+    PreBaseTipCovered r g b z d P →
+    (∀ y j k, j ≤ k → d < r.2.cutTime j → r.2.cutTime k ≤ z →
+      ReadyCut r y j → ReadyCut r y k →
+      let L := Reads.atCut r y k
+      let Φ := Goldilocks.Node.frame L.node
+      let x := confirmedReadAtCut r y j
+      x ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
+      RunExtends r x ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x (headReadAtCut r y k)) →
+    (∀ y, ReadyRead ep r y d →
+      ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut d) ⟨B.root, .pending⟩) →
+    (∀ y t, d ≤ t → t ≤ z → ReadyRead ep r y t →
+      let tr := (epbsSystem ep V).trace r
+      ∀ k, tr.endCut d ≤ k → k < tr.endCut t → PrefixWriteCoverage r y k ⟨B.root, .pending⟩) →
+    (∀ y w j k, evtTime r i + 6 * r.1.ΔAC < r.2.cutTime j →
+      evtTime r i + 6 * r.1.ΔAC < r.2.cutTime k → r.2.cutTime j ≤ z → r.2.cutTime k ≤ z →
+      ReadyCut r y j → ReadyCut r w k →
+      CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k)) ∧
+    (∀ y j k, j ≤ k → evtTime r i + 6 * r.1.ΔAC < r.2.cutTime j → r.2.cutTime k ≤ z →
+      ReadyCut r y j → ReadyCut r y k → RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k)) ∧
+    ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
+      RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
+  intro b d carry early same premise pre head batch keep
+  letI : Nonempty V := ⟨r.2.key B.proposer⟩
+  have htime := proposed_evtTime hB.1
+  have hbd : b ≤ d := le_add_of_nonneg_right (mul_nonneg (by decide) r.1.ΔAC_pos.le)
+  refine ⟨?_, ?_, ?_⟩
+  · intro y w j k hj hk hjz hkz hy hw
+    rw [htime] at hj hk
+    exact confirmedReads_compatible_of_healedQ hclean.1 hclean.2 hD hAdm
+      carry early same premise pre hy hw hj hk hjz hkz
+  · intro y j k hjk hj hkz hy hk
+    rw [htime] at hj
+    have hon : HonestCut r y k := ⟨hk.1, hk.2.1⟩
+    by_cases hf : confirmedReadAtCut r y j = ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩
+    · apply source_extends_confirmed_of_honestCut hclean.1 hon
+      rw [hf]
+      exact Or.inl (finalized_pending_runExtends hclean.1 hclean.2 hjk hon)
+    exact confirmed_forward_of_comparable_writes hclean hjk hon
+      (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD hAdm
+        carry early same premise pre hbd hjk hy hk hj hkz) (head y j k hjk hj hkz hy hk hf)
+  · intro y t ht hz hy
+    exact proposal_read_of_lastWrite hclean.1 hB.1 hD ht hy (batch y)
+      (keep y t (htime ▸ ht) hz hy)
 
 end Consensus.EpbsGoldilocks
 
