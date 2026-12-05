@@ -1,0 +1,321 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticWindow
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockStep
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+
+/-! # Lock comparability in the honest tree
+
+Every lock of a node stays comparable with a node `x` of the honest tree, through every engine
+step before the regular confirmation, whether or not the node holds `x`'s beacon. One AC call
+keeps every rooted lock target in a set `C` of nodes closed under ancestors and holding the
+finalized tip (`AC.step_locksIn`): an unlock moves a target to an ancestor, and an optimistic
+lock is an ancestor of the target of a ballot outside the faulty set. At a node, `C` is
+comparability with `x` in the honest tree, which does not depend on the node's frame
+(`lockComparable_step`). -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+namespace AC
+
+open Goldilocks.AC (ACParams)
+
+variable {sp : ACParams} {A : State sp.n} {Φ : Frame sp.n} {t : Time}
+
+/-- Every lock target rooted in the frame is in `C`. -/
+def LocksIn (Φ : Frame sp.n) (C : Node → Prop) (A : State sp.n) : Prop :=
+  ∀ l ∈ A.locks, (∃ B ∈ Φ.tree, B.root = l.target.root) → C l.target
+
+theorem locksIn_iff {C : Node → Prop} : LocksIn Φ C A ↔
+    ∀ l ∈ A.locks, (∃ B ∈ Φ.tree, B.root = l.target.root) → C l.target := Iff.rfl
+
+theorem locksIn_of_locks_eq {C : Node → Prop} {B : State sp.n} (h : B.locks = A.locks)
+    (hA : LocksIn Φ C A) : LocksIn Φ C B := by
+  unfold LocksIn; rw [h]; exact hA
+
+section Closed
+
+variable {C : Node → Prop} (hC : ∀ z w, Extends Φ z w → C w → C z)
+  (hCF : C ⟨Φ.F.root, .pending⟩)
+include hC
+
+theorem live_in (hA : LocksIn Φ C A) {l : Lock} (hl : l ∈ live sp A Φ t) : C l.target := by
+  obtain ⟨l₀, h₀, -, hr, -, -, -, -, hx⟩ := mem_live hl
+  exact hC _ _ hx (hA l₀ h₀ hr)
+
+include hCF in
+theorem unlock_in (hA : LocksIn Φ C A) (V : Declaration sp.n Node) (batch : Nat) :
+    LocksIn Φ C (unlock sp A Φ t V batch) := by
+  intro l hl _
+  obtain ⟨l₀, h₀, -, -, -, hkeep, hmove⟩ := unlock_locks hl
+  by_cases hb : l₀.slot < batch
+  · rcases hmove hb with h | ⟨x, hx, -, hxl, -⟩
+    · rw [h]; exact hCF
+    · rw [hx]; exact hC _ _ hxl (live_in hC hA h₀)
+  · rw [hkeep (Nat.le_of_not_lt hb)]; exact live_in hC hA h₀
+
+theorem optimistic_in (hA : LocksIn Φ C A) (seats F : Finset (Fin sp.n))
+    (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
+    (hPool : ∀ e ∈ A.heads, e.1.slot = sp.slot t → e.1.signer ∈ seats ∧
+      (e.1.signer ∉ F → (∃ B ∈ Φ.tree, B.root = e.1.target.root) → C e.1.target)) :
+    LocksIn Φ C (optimistic sp A Φ t) := by
+  classical
+  intro l hl hr
+  rcases optimistic_locks hl with h | h | ⟨-, hx⟩
+  · exact hA l h hr
+  · exact live_in hC hA h
+  · obtain ⟨V, hV⟩ : ∃ V, V = A.headView Φ (sp.slot t) ⊤ := ⟨_, rfl⟩
+    rw [← hV] at hx
+    have hq := Confirmation.actual_quorum_of_optimisticSelect hx (Relation.ReflTransGen.refl)
+    by_contra hn
+    have hsub : Confirmation.actual Φ { V with held := V.support } l.target ⊆ seats ∩ F := by
+      intro k hk
+      obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk
+      obtain ⟨ha, hxa, hra⟩ := Finset.mem_filter.mp ha
+      rw [hV] at ha
+      obtain ⟨u, hu, has⟩ := mem_headView_held (A := A) (Φ := Φ) (cut := ⊤)
+        (s := sp.slot t) (Finset.mem_filter.mp ha).1
+      refine Finset.mem_inter.mpr ⟨(hPool (a, u) hu has).1, ?_⟩
+      by_contra hF
+      exact hn (hC _ _ hxa ((hPool (a, u) hu has).2 hF hra))
+    have := Finset.card_le_card hsub
+    omega
+
+include hCF in
+theorem tryHead_in (hA : LocksIn Φ C A) (seats F : Finset (Fin sp.n))
+    (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
+    (self : Fin sp.n)
+    (hPool : ∀ e ∈ (tryHead sp A Φ t self).1.heads, e.1.slot = sp.slot t → e.1.signer ∈ seats ∧
+      (e.1.signer ∉ F → (∃ B ∈ Φ.tree, B.root = e.1.target.root) → C e.1.target)) :
+    LocksIn Φ C (tryHead sp A Φ t self).1 := by
+  revert hPool
+  unfold tryHead
+  dsimp only
+  split
+  · exact fun _ => hA
+  have hw := walk_locks (sp := sp) (A := A) (Φ := Φ) (t := t) false false
+  generalize walk sp A Φ t false = w at hw
+  obtain ⟨U, H, d⟩ := w
+  simp only [Bool.false_eq_true, ↓reduceIte] at hw
+  have hU : LocksIn Φ C U := locksIn_of_locks_eq hw (unlock_in hC hCF hA _ _)
+  dsimp only
+  split
+  · exact fun _ => hA
+  split
+  · exact fun _ => locksIn_of_locks_eq (A := U) rfl hU
+  intro hPool
+  refine optimistic_in hC (locksIn_of_locks_eq ((receive_locks _).1.trans rfl)
+    (locksIn_of_locks_eq (A := U) rfl hU)) seats F hseats hFault fun e he => ?_
+  exact hPool e (by rw [optimistic_pool]; exact he)
+
+include hCF in
+/-- **One AC call keeps every rooted lock target in `C`** before the regular confirmation time,
+when the ballots of the slot it ends with are assigned and those outside `F` are in `C`. -/
+theorem step_locksIn {Ψ : Frame sp.n} (hΦ : Φ = eraseFrame Ψ) (hA : LocksIn Φ C A)
+    (seats F : Finset (Fin sp.n)) (hseats : seats.card = sp.committeeSize)
+    (hFault : 4 * (seats ∩ F).card < 3 * seats.card) (self : Fin sp.n)
+    (ht : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ) (c : (epbsAC sp).Call) (hc : c ≠ .restart)
+    (hPool : ∀ e ∈ ((epbsAC sp).step self A Ψ t c).1.heads, e.1.slot = sp.slot t →
+      e.1.signer ∈ seats ∧
+        (e.1.signer ∉ F → (∃ B ∈ Φ.tree, B.root = e.1.target.root) → C e.1.target)) :
+    LocksIn Φ C ((epbsAC sp).step self A Ψ t c).1 := by
+  subst hΦ
+  have hE : LocksIn (eraseFrame Ψ) C (eraseState A) := locksIn_of_locks_eq (A := A) rfl hA
+  have hmsg : ∀ A₁ : State sp.n, LocksIn (eraseFrame Ψ) C A₁ →
+      (∀ e ∈ (tryHead sp (optimistic sp A₁ (eraseFrame Ψ) t) (eraseFrame Ψ) t self).1.heads,
+        e.1.slot = sp.slot t → e.1.signer ∈ seats ∧ (e.1.signer ∉ F →
+          (∃ B ∈ (eraseFrame Ψ).tree, B.root = e.1.target.root) → C e.1.target)) →
+      LocksIn (eraseFrame Ψ) C
+        (tryHead sp (optimistic sp A₁ (eraseFrame Ψ) t) (eraseFrame Ψ) t self).1 :=
+    fun A₁ h₁ hP => tryHead_in hC hCF (optimistic_in hC h₁ seats F hseats hFault fun e he =>
+      hP e (tryHead_heads_sub self e (by rw [optimistic_pool]; exact he))) seats F hseats hFault
+      self hP
+  cases c with
+  | tick =>
+    revert hPool
+    change (∀ e ∈ (tick sp (eraseState A) (eraseFrame Ψ) t self).1.heads, _) →
+      LocksIn _ C (tick sp (eraseState A) (eraseFrame Ψ) t self).1
+    unfold tick
+    dsimp only
+    simp only [ht, ↓reduceIte]
+    split_ifs
+    all_goals first
+      | exact fun _ => hE
+      | exact tryHead_in hC hCF hE seats F hseats hFault self
+  | proposal =>
+    exact locksIn_of_locks_eq (proposal_locks (sp := sp) (A := eraseState A)) hE
+  | toFG => exact hE
+  | message m => exact hmsg _ (locksIn_of_locks_eq (receive_locks m).1 hE) hPool
+  | block B =>
+    refine hmsg _ ?_ hPool
+    split
+    · exact hE
+    · exact locksIn_of_locks_eq (A := eraseState A) rfl hE
+  | restart => exact absurd rfl hc
+
+end Closed
+
+end AC
+
+section Run
+
+variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
+
+/-- Comparability with `x` in the honest tree is closed under ancestors. -/
+theorem nodesComparable_of_extends
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    {x z w : Node} {B₀ : Beacon (Fintype.card V)} (hc : NodesComparable r x w)
+    (h : Extends ⟨HonestBlocks r, B₀, ∅⟩ z w) : NodesComparable r x z := by
+  have key : ∀ {B : Beacon (Fintype.card V)}, B ∈ HonestBlocks r →
+      (Extends ⟨HonestBlocks r, B, ∅⟩ x w ∨ Extends ⟨HonestBlocks r, B, ∅⟩ w x) →
+      NodesComparable r x z := fun {B} hB hw => by
+    rcases comparable_of_extends (Φ := ⟨HonestBlocks r, B, ∅⟩) hinj hw
+      (extends_mono subset_rfl h) with h' | h'
+    · exact nodesComparable_iff.mpr (Or.inl (runExtends_iff.mpr ⟨B, hB, h'⟩))
+    · exact nodesComparable_iff.mpr (Or.inr (runExtends_iff.mpr ⟨B, hB, h'⟩))
+  rcases nodesComparable_iff.mp hc with h₁ | h₁
+  · obtain ⟨B, hB, h₁⟩ := runExtends_iff.mp h₁
+    exact key hB (Or.inl h₁)
+  · obtain ⟨B, hB, h₁⟩ := runExtends_iff.mp h₁
+    exact key hB (Or.inr h₁)
+
+/-- In a node's bound store inside the honest tree, an ancestor's PENDING node is below a
+descendant's, in the honest tree. -/
+theorem pending_extends_of_anc {L : Family.Local ep (Model.pubOf r.1)} (hn : AC.NodeChain L.node)
+    (hHon : L.node.fg.tree ⊆ HonestBlocks r) {A B : Beacon (Fintype.card V)}
+    (hB : B ∈ L.node.fg.tree) (hAB : L.node.fg.Anc A B) (B₀ : Beacon (Fintype.card V)) :
+    Extends ⟨HonestBlocks r, B₀, ∅⟩ ⟨A.root, .pending⟩ ⟨B.root, .pending⟩ := by
+  obtain ⟨-, hb, -, -⟩ := AC.nodeChain_iff.mp hn
+  have h : Extends (⟨{Y | Y ∈ L.node.fg.tree ∧ L.node.fg.Anc A Y}, A, ∅⟩ : Frame _)
+      ⟨A.root, .pending⟩ ⟨B.root, .pending⟩ :=
+    anchored_of_bound (Φ := (⟨{Y | Y ∈ L.node.fg.tree ∧ L.node.fg.Anc A Y}, A, ∅⟩ : Frame _))
+      (fun C (hC : C ∈ L.node.fg.tree ∧ L.node.fg.Anc A C) =>
+        Goldilocks.Anc.restrict .refl hC.2)
+      (boundTree_iff.mpr fun C (hC : C ∈ L.node.fg.tree ∧ L.node.fg.Anc A C) Q
+        (hQ : Q ∈ L.node.fg.tree ∧ L.node.fg.Anc A Q) hp => boundTree_iff.mp hb C hC.1 Q hQ.1 hp)
+      ⟨B, ⟨hB, hAB⟩, rfl⟩
+  exact extends_mono (Φ := (⟨{Y | Y ∈ L.node.fg.tree ∧ L.node.fg.Anc A Y}, A, ∅⟩ : Frame _))
+    (Ψ := ⟨HonestBlocks r, B₀, ∅⟩)
+    (fun Y (hY : Y ∈ L.node.fg.tree ∧ L.node.fg.Anc A Y) => hHon hY.1) h
+
+/-- **Every lock of a node is comparable with `x` in the honest tree**, when its store lies in
+the honest tree, its finalized tip is comparable with `x` and the slot-`s` pool has the run-level
+facts. -/
+def LockComparable (r : (epbsSystem ep V).Run) (x : Node) (s : Nat)
+    (seats F : Finset (Fin (Fintype.card V))) (L : Family.Local ep (Model.pubOf r.1)) : Prop :=
+  L.node.fg.tree ⊆ HonestBlocks r → NodesComparable r x ⟨L.node.fg.F.root, .pending⟩ →
+    PoolRun r x s seats F L.node.ac.heads →
+    AC.LocksIn (eraseFrame (Goldilocks.Node.frame L.node)) (NodesComparable r x) L.node.ac
+
+theorem LockComparable.congr {x : Node} {s : Nat} {seats F : Finset (Fin (Fintype.card V))}
+    {L U : Family.Local ep (Model.pubOf r.1)} (h : LockComparable r x s seats F L)
+    (hn : U.node = L.node) : LockComparable r x s seats F U := by
+  intro hH hF hP
+  rw [hn] at hH hF hP ⊢
+  exact h hH hF hP
+
+/-- Comparability with `x` in the honest tree is closed under ancestors of a node's frame. -/
+theorem nodesComparable_closed
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    {L : Family.Local ep (Model.pubOf r.1)} (hHon : L.node.fg.tree ⊆ HonestBlocks r) {x : Node} :
+    ∀ z w, Extends (eraseFrame (Goldilocks.Node.frame L.node)) z w → NodesComparable r x w →
+      NodesComparable r x z := fun _ _ h hw =>
+  nodesComparable_of_extends hinj (B₀ := L.node.fg.F) hw
+    (extends_mono hHon (localExtends_iff.mp (LocalExtends.of_erase h)))
+
+/-- **One AC call of a node keeps its locks comparable with `x`** at a time of slot `s` before the
+regular confirmation. -/
+theorem lockComparable_acCall
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    {x : Node} {s : Nat} {seats F : Finset (Fin (Fintype.card V))}
+    (hFault : 4 * (seats ∩ F).card < 3 * seats.card) {L : Family.Local ep (Model.pubOf r.1)}
+    (hseats : seats.card = (Family.params L).committeeSize) (hn : AC.NodeChain L.node)
+    {τ : Time} (hslot : (Family.params L).slot τ = s)
+    (hτ : τ ≠ (Family.params L).ts s + 2 * (Family.params L).Δ)
+    (c : (epbsAC (Family.params L)).Call) (hc : c ≠ .restart)
+    (hq : LockComparable r x s seats F L) :
+    LockComparable r x s seats F {L with node := (Goldilocks.Node.acCall L.key L.node τ c).1} := by
+  intro hH hF hP
+  obtain ⟨hr, hb, -, -⟩ := AC.nodeChain_iff.mp hn
+  have hsub := (Compat.lockStep_iff.mp (Compat.lockStep_step (sp := Family.params L) (t := τ)
+    (AC.erase_anchored hb) rfl L.node.ac L.key c hc)).1
+  have hA := hq hH hF (hP.mono fun e he => hsub he)
+  subst hslot
+  exact AC.step_locksIn (sp := Family.params L) (Ψ := Goldilocks.Node.frame L.node)
+    (nodesComparable_closed hinj hH) hF rfl hA seats F hseats hFault L.key hτ c hc
+    fun e he hs => ⟨(poolRun_iff.mp hP e he hs).1, fun hk _ => (poolRun_iff.mp hP e he hs).2 hk⟩
+
+/-- **Every engine step keeps a node's locks comparable with `x`** at times of slot `s` before
+the regular confirmation, whether or not the node holds `x`'s beacon. -/
+theorem lockComparable_step
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    (x : Node) (s : Nat) (seats F : Finset (Fin (Fintype.card V)))
+    (hseats : ∀ L : Family.Local ep (Model.pubOf r.1), seats.card = (Family.params L).committeeSize)
+    (hFault : 4 * (seats ∩ F).card < 3 * seats.card) (ok : Wire.Object (Fintype.card V) → Prop) :
+    Family.NodeStepOn ok (fun τ => ∀ L : Family.Local ep (Model.pubOf r.1),
+      (Family.params L).slot τ = s ∧ τ ≠ (Family.params L).ts s + 2 * (Family.params L).Δ)
+      (LockComparable r x s seats F) := by
+  refine ⟨fun L U _ _ hq _ hn => hq.congr hn, ?_, ?_, ?_, ?_, ?_⟩
+  · rintro L U _ _ hq _ hf ⟨tal, dec, rcp, inp, blk, ha⟩ hH hF hP
+    rw [hf] at hH hF
+    have hP' : PoolRun r x s seats F L.node.ac.heads := by rw [ha] at hP; exact hP
+    have hA := hq hH hF hP'
+    change AC.LocksIn (eraseFrame U.node.fg.toFrame) _ U.node.ac
+    rw [hf]
+    exact AC.locksIn_of_locks_eq (by rw [ha]) hA
+  · intro L m hn _ hq hG _
+    exact (lockComparable_acCall hinj hFault (hseats L) hn (hG L).1 (hG L).2 (.message m) nofun
+      hq).congr rfl
+  · intro L B hn _ hq hG hbind
+    obtain ⟨hr, -, hheld, -⟩ := AC.nodeChain_iff.mp hn
+    unfold Goldilocks.Node.onBlock
+    split
+    · exact hq
+    split
+    · exact hq
+    rename_i fg' hfg
+    have hT : fg'.tree = insert B L.node.fg.tree :=
+      (Goldilocks.Store.tree_grows _ _ _ L.node.fg hr).1 B fg' hfg
+    have hFF := (Goldilocks.Store.finalized_monotone _ _ L.node.fg).1 B fg' hfg
+    let M : Family.Local ep (Model.pubOf r.1) := {L with node := {L.node with fg := fg'}}
+    have hnM : AC.NodeChain M.node := AC.nodeChain_fgBlock hn hfg hbind
+    have hr' := (AC.nodeChain_iff.mp hnM).1
+    have hsubT : L.node.fg.tree ⊆ fg'.tree := by rw [hT]; exact Set.subset_insert _ _
+    have hinj' := (Goldilocks.Store.accepted_tree _ _ _ fg' hr').2.1.1
+    refine lockComparable_acCall hinj hFault (hseats M) hnM (hG M).1 (hG M).2 (.block B) nofun ?_
+    intro hH hF hP
+    have hF' : NodesComparable r x ⟨L.node.fg.F.root, .pending⟩ :=
+      nodesComparable_of_extends hinj hF (pending_extends_of_anc (L := M) hnM hH
+        (Goldilocks.Store.cache_invariants _ _ _ fg' hr').1 hFF L.node.fg.F)
+    have hA := hq (fun _ h => hH (hsubT h)) hF' hP
+    intro l hl hrm
+    obtain ⟨_, ⟨Y, ⟨hY, hFY⟩, rfl⟩, hYr⟩ := hrm
+    obtain ⟨Z, hZ, hZr⟩ := hheld l hl
+    obtain rfl : Y = Z := hinj' hY (hsubT hZ) (hYr.trans hZr.symm)
+    exact hA l hl ⟨eraseBlock Y, ⟨Y, ⟨hZ, store_anc_of_anc hr hsubT hinj' (hFF.trans hFY) hZ⟩,
+      rfl⟩, hYr⟩
+  · intro L a hn _ hq _ hH hF hP
+    obtain ⟨hr, -, -, -⟩ := AC.nodeChain_iff.mp hn
+    have hT := (Goldilocks.Store.tree_grows _ _ _ L.node.fg hr).2 a
+    have hFe := (Goldilocks.Store.finalized_monotone _ _ L.node.fg).2 a
+    have hΦ := (Goldilocks.Store.accept_is_frame_step _ _ _ L.node.fg hr).2 a
+    change (L.node.fg.onAttestation a).tree ⊆ _ at hH
+    change NodesComparable r x ⟨(L.node.fg.onAttestation a).F.root, .pending⟩ at hF
+    rw [hT] at hH
+    rw [hFe] at hF
+    have hA := hq hH hF hP
+    change AC.LocksIn (eraseFrame (L.node.fg.onAttestation a).toFrame) _ L.node.ac
+    rw [hΦ]
+    exact hA
+  · intro L t hn _ hq hG
+    exact lockComparable_acCall hinj hFault (hseats L) hn (hG L).1 (hG L).2 .tick nofun hq
+
+end Run
+
+end Consensus.EpbsGoldilocks
+
+end
