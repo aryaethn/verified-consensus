@@ -41,13 +41,13 @@ def NextSlotFullMajority {n : Nat} (Φ : Frame n) (slot : Nat) (ptc : Beacon n �
     directMajority B (ptc B)
 
 /-- At an older beacon that the stock walk descends from through a FULL-binding child,
-the FULL edge must have a strict HEAD majority or the non-viable-parent waiver.
+the FULL edge must have a strict HEAD majority unless EMPTY is outside the walk domain.
 `carried_pending_walk_diverges` shows why a current-slot child's stock eligibility
 does not itself give this support. -/
 def FullDescentSupported {n : Nat} (Φ : Frame n) (slot : Nat) (V : Declaration n Node)
-    (fullDescentParents : Set (Beacon n)) : Prop :=
+    (D : Node → Prop) (fullDescentParents : Set (Beacon n)) : Prop :=
   ∀ B ∈ fullDescentParents, B.slot + 2 ≤ slot →
-    ¬ ForkChoice.parentViable Φ B ∨
+    ¬ D ⟨B.root,.empty⟩ ∨
       V.participants.card < 2 * V.score (Extends Φ ⟨B.root, .full⟩) true
 
 open Goldilocks.AC in
@@ -79,7 +79,7 @@ def HeadWalkBridge : Prop :=
   V.support ⊆ V.held →
   (∀ v ∈ V.held, v.slot = batch ∧ ∃ u, (v, u) ∈ A.heads) →
   StatusVotes Φ (↑V.held : Set (HeadVote sp.n)) → FullVotesHeld Φ A →
-  NextSlotFullMajority Φ slot ptc D → FullDescentSupported Φ slot V fullDescentParents →
+  NextSlotFullMajority Φ slot ptc D → FullDescentSupported Φ slot V D fullDescentParents →
   (headWalk Φ ⟨B.root, initial⟩ slot V ptc V D A.holds id Φ.tree.ncard B initial).root =
     (getHead sp stock Ψ t T W batch).root
 
