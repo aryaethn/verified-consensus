@@ -7,6 +7,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ClosePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
@@ -161,6 +162,75 @@ private theorem reportStore_honestBlocks (hv : (epbsSystem ep V).Valid r)
     (fgBeforeCall r y i p).tree ⊆ HonestBlocks r :=
   (fgBeforeCall_tree_bounds y i p).2.trans (postStore_honestBlocks hv hi hy)
 
+open Goldilocks FGProjection.RunCuts in
+/-- The predecessor-height witness stays viable at every honest call in the window
+that holds it. At a tight cut, the common justification must lie below it. -/
+theorem isViable_of_frameWindow {lo hi : Time} {M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hwindow : FrameWindow r lo hi M top J)
+    (hclean : CleanRun r) (hp : p < (eventLog r y i).length)
+    (hy : r.2.point.HonestAt y (evtTime r i)) (hl : lo ≤ evtTime r i) (hh : evtTime r i ≤ hi)
+    (hB : B ∈ (fgBeforeCall r y i p).tree) :
+    let st := fgBeforeCall r y i p
+    M - 1 ≤ (st.σ B.root).h →
+    (top → (st.σ B.root).h = M - 1 → Anc (HonestBlocks r) J B) → st.IsViable B := by
+  intro st hprev hJ
+  obtain ⟨hM, ht, hroot⟩ := hwindow y i p hp hy hl hh
+  change st.hmax = M at hM
+  have hr := reachable_fgBeforeCall (r := r) y i p
+  apply (Store.isViable_iff st B).2
+  rw [hM]
+  by_cases hb : M ≤ (st.σ B.root).h
+  · exact Or.inl hb
+  have hpred : (st.σ B.root).h = M - 1 := by omega
+  refine Or.inr ⟨by omega, ?_⟩
+  by_cases htop : top
+  · have hs := reportStore_honestBlocks (p := p) hclean.1 (isCall_of_log_index hp).1 hy
+    have hcoh := held_coherent r hclean.1 hclean.2
+      (S := HonestBlocks r) fun _ ⟨z, l, _, _, _, _, _, hz⟩ =>
+        mem_heldBlocks.mpr ⟨z, l, hz⟩
+    exact Or.inr ((hroot htop).symm ▸
+      ProtocolBlocks.anc_of_anc_universe hr hcoh hs (hJ htop hpred) hB)
+  · have hnot := mt ht.1 htop
+    have hj := ProtocolBlocks.hj_lt_hmax_of_reachable hr
+    change st.hmax ≠ st.hj + 1 at hnot
+    change st.hj < st.hmax at hj
+    exact Or.inl (by omega)
+
+open Goldilocks FGProjection.RunCuts in
+/-- A viable block from one call stays viable wherever it is held in the same
+window. The cached justification is the same at both tight cuts. -/
+theorem isViable_transfer_of_frameWindow {lo hi : Time} {M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hwindow : FrameWindow r lo hi M top J)
+    (hclean : CleanRun r) {x k q}
+    (hq : q < (eventLog r x k).length) (hp : p < (eventLog r y i).length)
+    (hx : r.2.point.HonestAt x (evtTime r k)) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hxl : lo ≤ evtTime r k) (hxh : evtTime r k ≤ hi)
+    (hyl : lo ≤ evtTime r i) (hyh : evtTime r i ≤ hi)
+    (hBx : B ∈ (fgBeforeCall r x k q).tree) (hBy : B ∈ (fgBeforeCall r y i p).tree)
+    (hV : (fgBeforeCall r x k q).IsViable B) : (fgBeforeCall r y i p).IsViable B := by
+  obtain ⟨hM, ht, hroot⟩ := hwindow x k q hq hx hxl hxh
+  have hrx := reachable_fgBeforeCall (r := r) x k q
+  have hry := reachable_fgBeforeCall (r := r) y i p
+  have hsx := reportStore_honestBlocks (p := q) hclean.1 (isCall_of_log_index hq).1 hx
+  have hsy := reportStore_honestBlocks (p := p) hclean.1 (isCall_of_log_index hp).1 hy
+  have hcoh := held_coherent r hclean.1 hclean.2
+    (S := HonestBlocks r) fun _ ⟨z, l, _, _, _, _, _, hz⟩ => mem_heldBlocks.mpr ⟨z, l, hz⟩
+  have he := congrArg Goldilocks.FG.ChainState.h
+    (ProtocolBlocks.σ_eq_of_mem hrx hry hcoh.1 hsx hsy hBx hBy)
+  refine isViable_of_frameWindow hwindow hclean hp hy hyl hyh hBy ?_ ?_
+  all_goals rcases (Store.isViable_iff (fgBeforeCall r x k q) B).1 hV with h | ⟨h, hg | ha⟩
+  · omega
+  · omega
+  · omega
+  · intro _ hpred
+    have hj := ProtocolBlocks.hj_lt_hmax_of_reachable hrx
+    omega
+  · intro htop _
+    have hT := ht.2 htop
+    omega
+  · intro htop _
+    exact hroot htop ▸ Anc.mono hsx ha
+
 /-- A viable anchor in the replayed store, with its stored PENDING fast lock still
 unexpired, supplies both the eligibility and report of the direct close branch. -/
 theorem report_entry_of_viable_stored
@@ -195,6 +265,51 @@ theorem report_entry_of_viable_stored
     exact fun _ hC => reportStore_honestBlocks hv hi hy hC.1
   obtain ⟨hd, hlock⟩ := pending_live_of_viable_stored hfin hkey hB hl hexp hslot
   exact ⟨hd, hlock, report_entry_extends_pending he hc ht hB.1 hfin hkey hU ⟨hj, hchain, hd, hlock⟩⟩
+
+open Goldilocks in
+/-- From the inputs at the actual midpoint cut, obtain a report by that reader.
+The fast lock is read at the regular update and transported to `.toFG`. -/
+theorem same_reader_report_of_close_inputs {g lo hi : Time} {s M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hwindow : FrameWindow r lo hi M top J)
+    (hh : HealthyRun r g) (hg : max g 0 ≤ slotStart r s)
+    (hz : slotStart r (s + 1) + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hy : r.2.point.HonestAt y (slotStart r (s + 1) + 2 * r.1.ΔAC))
+    (hlo : lo ≤ slotStart r (s + 1) + 2 * r.1.ΔAC)
+    (hhi : slotStart r (s + 1) + 2 * r.1.ΔAC ≤ hi)
+    (hclose : ∀ j q (e₀ e : LogEntry (Family.params (Reads.atCut r y j)))
+      (ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))),
+      r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)) →
+      (eventLog r y j)[0]? = some e₀ → (eventLog r y j)[q]? = some e →
+      e.cut = .ac ℓ → ℓ.call = .toFG →
+      let st := fgBeforeCall r y j q
+      let sp := Family.params (Reads.atCut r y j)
+      B ∈ st.toFrame.tree ∧ M - 1 ≤ (st.σ B.root).h ∧
+        (top → (st.σ B.root).h = M - 1 → Anc (HonestBlocks r) J B) ∧
+        AC.joined sp (eraseState e.acPre) (evtTime r j) ∧
+        AC.LockChain (eraseFrame ℓ.frame) e.acPre ∧
+        ∃ expiry,
+          (⟨⟨B.root, .pending⟩, s, true, expiry⟩ : Lock) ∈ e₀.acPost.locks ∧
+          sp.slot (evtTime r j) ≤ expiry ∧ sp.slot (evtTime r j) ≤ s + 2) :
+    ∃ j q Φ E R, ReportEntry r y j q Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+      R ∈ HonestBlocks r ∧ evtTime r j = slotStart r (s + 1) + 2 * r.1.ΔAC ∧
+      Anc (HonestBlocks r) B R := by
+  obtain ⟨j, q, e₀, e, ℓ, hj, h₀, he, -, hc, ht, hlocks, hf⟩ :=
+    CallLog.exists_healthy_close_attest hh hg hz hy
+  have htime : evtTime r j = slotStart r (s + 1) + 2 * r.1.ΔAC := by
+    simp only [evtTime, Model.Run.cutTime, hj, Model.Event.time]
+  have hy' := htime.symm ▸ hy
+  have hp := (List.getElem?_eq_some_iff.mp he).1
+  obtain ⟨hB, hpred, hJ, hjoin, hchain, expiry, hl, hle, hslot⟩ := hclose j q e₀ e ℓ hj h₀ he hc ht
+  have hV := isViable_of_frameWindow hwindow hh.1 hp hy' (htime.symm ▸ hlo) (htime.symm ▸ hhi)
+    hB.1 hpred hJ
+  have hBv : B ∈ ℓ.frame.viableTree ℓ.frame.tree := by
+    rw [hf]
+    exact ⟨hB, Anc.restrict .refl hB.2, B, hB, ⟨hB.1, hB.2, hV⟩, .refl⟩
+  obtain ⟨-, -, E, R, hrep, hR, hEr, hBR⟩ := report_entry_of_viable_stored he hc ht hf hh.1.1 hy'
+    hBv (hlocks.symm ▸ hl) hle hslot hjoin hchain
+  have hRt := (hf ▸ hR).1
+  exact ⟨j, q, ℓ.frame, E, R, hrep, hR, hEr,
+    reportStore_honestBlocks hh.1.1 (isCall_of_log_index hp).1 hy' hRt, htime, hBR⟩
 
 /-- A successful report in a rooted raw frame has a raw representative above its floor. -/
 theorem report_entry_in_rooted_frame (hΦ : ∀ R ∈ Φ.tree, Φ.Anc Φ.F R)
@@ -438,6 +553,55 @@ theorem report_in_frame : ReportInFrame r y i := by
   exact report_entry_in_rooted_frame
     (CallLog.rooted_eventLog r y i e (List.mem_of_getElem? he) ℓ hcut)
     ⟨e, he, ℓ, hcut, hcall, rfl, hsrc⟩
+
+/-- A successful proposal's erased head has a raw representative above the same
+call's finalized floor. This includes the walk's fallback to that floor. -/
+theorem proposal_head_in_frame {e : LogEntry (Family.params (Reads.atCut r y i))}
+    (he : e ∈ eventLog r y i)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (hc : e.cut = .ac ℓ) (hF : ℓ.frame.F ∈ ℓ.frame.tree) {d h}
+    (hd : ((epbsAC (Family.params (Reads.atCut r y i))).proposal
+        e.acPre ℓ.frame (evtTime r i)).2 = some (d, h)) :
+    ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ ℓ.frame.Anc ℓ.frame.F D := by
+  classical
+  change (AC.proposal _ (eraseState e.acPre) (eraseFrame ℓ.frame) (evtTime r i)).2 = _ at hd
+  unfold AC.proposal at hd
+  split at hd
+  · simp at hd
+  have hhead : d.head = AC.beacon _ (eraseFrame ℓ.frame)
+      (AC.walk _ (eraseState e.acPre) (eraseFrame ℓ.frame) (evtTime r i) true).2.1 :=
+    (congrArg (fun u => u.1.head) (Option.some.inj hd)).symm
+  rw [hhead]
+  unfold AC.beacon
+  split
+  · rename_i hroot
+    obtain ⟨D, hD, hEq⟩ := hroot.choose_spec.1
+    exact ⟨D, hD, hEq, CallLog.rooted_eventLog r y i e he ℓ hc D hD⟩
+  · exact ⟨ℓ.frame.F, hF, rfl, .refl⟩
+
+open Goldilocks in
+/-- Once a report source lies below a later call's finalized floor, the walk
+extends it regardless of the live lock or selected payload status. -/
+theorem proposal_head_of_report_below_floor (hv : (epbsSystem ep V).Valid r)
+    (hy : r.2.point.HonestAt y (evtTime r i))
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (he : (eventLog r y i)[p]? = some e) (hc : e.cut = .ac ℓ)
+    (hf : ℓ.frame = (fgBeforeCall r y i p).toFrame)
+    (hB : Anc (HonestBlocks r) B ℓ.frame.F) {d h}
+    (hd : ((epbsAC (Family.params (Reads.atCut r y i))).proposal
+        e.acPre ℓ.frame (evtTime r i)).2 = some (d, h)) :
+    ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧ Anc (HonestBlocks r) B D := by
+  have hr := reachable_fgBeforeCall (r := r) y i p
+  have hF : ℓ.frame.F ∈ ℓ.frame.tree := by
+    rw [hf]
+    exact ⟨(Store.cache_invariants _ _ _ _ hr).1, .refl⟩
+  obtain ⟨D, hD, hDe, hFD⟩ := proposal_head_in_frame (List.mem_of_getElem? he) hc hF hd
+  have hi := (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1
+  have hs : ℓ.frame.tree ⊆ HonestBlocks r := by
+    intro C hC
+    exact reportStore_honestBlocks hv hi hy (hf ▸ hC).1
+  exact ⟨D, hD, hDe, hs hD, hB.trans (Anc.mono hs hFD)⟩
 
 open Goldilocks in
 /-- When a tight frame's justified entry is comparable with the anchor, either
