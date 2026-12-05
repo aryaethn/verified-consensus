@@ -12,6 +12,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 
 /-! # The status carry step from the voter's cast (`StatusCarryStep`)
 
