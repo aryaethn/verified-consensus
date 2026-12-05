@@ -4,6 +4,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockMove
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockWrite
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
@@ -12,6 +15,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Lemmas.Model.Laws
 
 /-! # The previous slot's fast locks up to the cast, at root level
 
@@ -165,6 +169,50 @@ theorem no_prevSlot_slowLock (hv : (epbsSystem ep V).Valid r) {v : V} {n : Nat}
   have h := slowLock_late hv hn hl hf
   rw [hs] at h
   exact absurd hnb (not_lt.mpr h)
+
+open Classical in
+/-- **A lock of the proposal's slot held by the cast is on the proposal's line**, at root level,
+given that the honest HEADs of that slot emitted before the cut target the proposal (the deadline
+replay's conclusion at the earlier casts of the same instant). Up to `ts(C.slot) + Δ` such a lock
+is written by an optimistic read (a regular read of the slot is at the next slot's `+ 2Δ`), whose
+quorum has an honest supporter emitted no later than the read (`optimistic_supporter_emitted`,
+with fewer than half of the slot's seats faulty at the horizon); the lock's target is below the
+confirmed node, which is below that supporter's target. -/
+theorem sameSlotLock_roots (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {C : Beacon (Fintype.card V)} (hC : C ∈ HonestBlocks r)
+    (hHalf : 2 * ((r.2.sel (.c1 C.slot)).filter fun k =>
+      ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats)
+    {v : V} {n : Nat} (hn : n ≤ r.2.events.length) (hvn : r.2.point.HonestAt v (r.2.cutTime n))
+    (hb : r.2.cutTime n ≤ slotStart r C.slot + r.1.ΔAC)
+    (hcasts : ∀ a ja, EmittedAt r a ja → a.slot = C.slot → ja < n →
+      a.target = ⟨C.root, .pending⟩)
+    {l : Lock} (hl : l ∈ (Reads.atCut r v n).node.ac.locks) (hs : l.slot = C.slot) :
+    RootsComparable r l.target.root C.root := by
+  obtain ⟨v', j, q, x, hW, -, -⟩ := lock_writer_atCut_fast hv hn hvn hl
+  obtain ⟨hjn, hjl, hvj, hq, hqs, -, hc, hlx⟩ := writtenBy_iff.mp hW
+  have hk : q.kind = .optimistic := by
+    rcases Compat.confirms_iff.mp hc with ⟨hk, -⟩ | ⟨hk, -⟩
+    · exfalso
+      obtain ⟨-, -, -, hqt, A, hreg, -⟩ := Family.regular_event hv v' hq hk
+      have hT := (AC.regTally_iff.mp hreg).1
+      have hd : (Family.params (Reads.atCut r v' j)).Δ = r.1.ΔAC := rfl
+      simp only [Goldilocks.AC.ACParams.ts, hd, hqs, hs] at hT
+      have hle := cutTime_le hv (show j + 1 ≤ n by omega) hn
+      change q.time ≤ r.2.cutTime (j + 1) at hqt
+      change r.2.cutTime n ≤ 4 * r.1.ΔAC * (C.slot : Int) + r.1.ΔAC at hb
+      rw [hT] at hqt
+      have hΔ := r.1.ΔAC_pos
+      push_cast at hqt
+      linarith
+    · exact hk
+  obtain ⟨hS, hm⟩ := optimistic_quorum (r := r) hk hc
+  have hhor := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
+    (j + 1) hjl
+  obtain ⟨a, j', hj', ha, has, hxa, -, -⟩ := optimistic_supporter_emitted hv hjl hvj hq hk hhor
+    (by rw [hqs, hs]; exact hHalf) hS hm
+  have hat := hcasts a j' ha (has.trans (hqs.trans hs)) (by omega)
+  rw [hat] at hxa
+  exact roots_of_nodes hv hnc hC (nodesComparable_iff.mpr (Or.inr (runExtends_trans hlx hxa)))
 
 end Consensus.EpbsGoldilocks
 
