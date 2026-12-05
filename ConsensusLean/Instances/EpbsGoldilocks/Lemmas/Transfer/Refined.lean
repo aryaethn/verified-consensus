@@ -18,6 +18,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Carrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.HonestBallots
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
@@ -45,7 +46,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 
 /-! # Refined ancestry transport and pre-retreat walk replay -/
 
-set_option linter.style.longFile 2700
+set_option linter.style.longFile 2900
 
 public section
 
@@ -2145,6 +2146,40 @@ private theorem extends_proposer_tip_of_proposal {n k : Nat} {Φ Ψ : Frame n}
   have hz : z = ⟨B.root, st⟩ := (Node.mk.injEq ..).mpr ⟨hDz.symm, hst⟩
   exact proposer_prefix_of_cast_prefix hRoot hTree hB hBs (hz ▸ hxz) .refl
 
+/-- A resolved status cannot receive singleton HEAD support at its own slot. -/
+private theorem proposer_fresh_support_off_split {sp : Goldilocks.AC.ACParams} {P : State sp.n}
+    {p : Tally sp.n} (hP : WalkInput sp p true P) {k : Nat} (ht : sp.slot p.time = k + 1)
+    (hFin : p.frame.tree.Finite) (hRoot : Set.InjOn Goldilocks.Block.root p.frame.tree)
+    {B : Beacon sp.n} (hB : B ∈ p.frame.tree) (hs : B.slot = k) {s : Status}
+    (hne : s ≠ .pending) {v : HeadVote sp.n} (hv : v ∈ p.heads.support) :
+    ¬ Extends p.frame ⟨B.root, s⟩ v.target := by
+  classical
+  obtain ⟨D, hD, hDr, hDs⟩ := tally_proposer_support sp P hP ht v hv
+  have hViews : AC.views sp P p.frame p.time true = p.heads :=
+    congrArg Tally.heads (List.cons.inj hP).1
+  rw [← hViews] at hv
+  have hv : v ∈ (P.headView p.frame k ⊤).support := by simpa [AC.views, ht] using hv
+  obtain ⟨hheld, hstamp⟩ := Finset.mem_filter.mp hv
+  have vs : v.slot = k := by
+    simp only [List.mem_toFinset, List.mem_map, List.mem_filter, decide_eq_true_eq] at hheld
+    obtain ⟨⟨w, t⟩, ⟨_, hw, _⟩, rfl⟩ := hheld
+    exact hw
+  intro hpath
+  obtain ⟨E, hE, hEr, hBE⟩ := slot_le_of_extends hRoot hpath hB rfl
+  obtain rfl := hRoot hE hD (hEr.trans hDr.symm)
+  have heq : E.slot = k := le_antisymm hDs (hs ▸ hBE)
+  have hr := root_eq_of_extends_slot hRoot hB hpath hE hEr (hs.symm ▸ hDs)
+  unfold State.headStamp at hstamp
+  split at hstamp
+  · rename_i hshape
+    obtain ⟨X, hX, hXr, _, hXp⟩ := hshape
+    obtain rfl := hRoot hX hE (hXr.trans hEr.symm)
+    have hvEq : v.target = ⟨B.root, .pending⟩ :=
+      (Node.mk.injEq ..).mpr ⟨hr, hXp (heq.trans vs.symm)⟩
+    have hback := split_extends hB .pending s (fun h => (h rfl).elim)
+    exact hne (congrArg Node.status (extends_antisymm hFin hRoot (hvEq ▸ hpath) hback))
+  · exact (not_top_lt hstamp).elim
+
 /-- Shrinking the rival's domain preserves the chosen split when the chosen
 status stays eligible and the fresh PTC comparison moves toward that status. -/
 private theorem split_replay {n k : Nat} {Φ Ψ : Frame n} {B : Beacon n}
@@ -2152,12 +2187,15 @@ private theorem split_replay {n k : Nat} {Φ Ψ : Frame n} {B : Beacon n}
     {P A : State n} {st : Status} (hs : B.slot ≤ k) (hne : st ≠ .pending)
     (hChosen : chooseStatus Φ a (k + 1) B H p dp P.holds id = st)
     (hDomain : dq ⟨B.root, st⟩)
-    (hRivalF : st = .empty → dq ⟨B.root, .full⟩ → dp ⟨B.root, .full⟩)
+    (hRivalF : st = .empty → dq ⟨B.root, .full⟩ →
+      (B.slot = k → directMajority B q) → dp ⟨B.root, .full⟩)
     (hRivalE : st = .full → dq ⟨B.root, .empty⟩ → dp ⟨B.root, .empty⟩)
     (hQHeld : st = .full → FullHeld A.holds id B)
     (hPHeld : dp ⟨B.root, .full⟩ → FullHeld P.holds id B)
     (hScore : ∀ s, H.score (Extends Φ ⟨B.root, s⟩) true =
       J.score (Extends Ψ ⟨B.root, s⟩) true)
+    (hTie : B.slot = k → J.score (Extends Ψ ⟨B.root, .full⟩) true =
+      J.score (Extends Ψ ⟨B.root, .empty⟩) true)
     (hSeats : H.participants.card = J.participants.card)
     (hParent : B.slot < k → (ForkChoice.parentViable Φ B ↔ ForkChoice.parentViable Ψ B))
     (hLive : B.slot = k → st = .full → directMajority B p → directMajority B q)
@@ -2171,7 +2209,10 @@ private theorem split_replay {n k : Nat} {Φ Ψ : Frame n} {B : Beacon n}
     cases st with
     | pending => exact (hne rfl).elim
     | full => split_ifs at hChosen ⊢ <;> grind
-    | empty => split_ifs at hChosen ⊢ <;> grind
+    | empty =>
+      have hF (hd : dq ⟨B.root, .full⟩) (hm : directMajority B q) := hRivalF rfl hd (fun _ => hm)
+      have := hTie h
+      split_ifs at hChosen ⊢ <;> grind
   · have hlt' := lt_of_le_of_ne hs h
     have heq : k + 1 ≠ B.slot + 1 := by omega
     simp only [chooseStatus, hlt, heq, ite_false, ForkChoice.olderStatus, hScore,
@@ -2179,7 +2220,9 @@ private theorem split_replay {n k : Nat} {Φ Ψ : Frame n} {B : Beacon n}
     cases st with
     | pending => exact (hne rfl).elim
     | full => split_ifs at hChosen ⊢ <;> grind
-    | empty => split_ifs at hChosen ⊢ <;> grind
+    | empty =>
+      have hF (hd : dq ⟨B.root, .full⟩) := hRivalF rfl hd (fun he => (h he).elim)
+      split_ifs at hChosen ⊢ <;> grind
 
 /-- The recorded raw cast walk has already traversed the prefix before the proposer anchor.
 Only binding edges at or beyond that anchor need to replay the proposer comparison. -/
@@ -2226,7 +2269,9 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
     (hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨R.root, u⟩)
     (hSplitF : ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
       Extends q.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
-      dq ⟨B.root, .full⟩ → dp ⟨B.root, .full⟩)
+      dq ⟨B.root, .full⟩ →
+      (B.slot = k → directMajority B (AC.splitCount sp A q.frame (k + 1) false B)) →
+      dp ⟨B.root, .full⟩)
     (hSplitE : ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .full →
       Extends q.frame ap ⟨B.root, .full⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
       dq ⟨B.root, .empty⟩ → dp ⟨B.root, .empty⟩)
@@ -2342,9 +2387,28 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
       (fun he => hSplitF B C hB hC (he ▸ hBind) (he ▸ hProposer) hCQ)
       (fun he => hSplitE B C hB hC (he ▸ hBind) (he ▸ hProposer) hCQ)
       (fun he => ?_) hPHeld (fun s => score_eq_of_earlier_support hRoot hΦ.1 hTree hView hSupport _)
-      (congrArg Finset.card hView.1) (fun _ => hParent.symm) ?_ ?_
+      ?_ (congrArg Finset.card hView.1) (fun _ => hParent.symm) ?_ ?_
     · obtain ⟨E, hHeld, hBinds, -⟩ := hReady B hB (he ▸ hPath)
       exact ⟨E, hHeld, hBinds⟩
+    · intro hFresh
+      rw [← score_eq_of_earlier_support hRoot hΦ.1 hTree hView hSupport,
+        ← score_eq_of_earlier_support hRoot hΦ.1 hTree hView hSupport]
+      classical
+      unfold Declaration.score
+      congr 1
+      ext v
+      have hOff {s : Status} (hs : s ≠ .pending) :
+          ¬ ∃ a ∈ p.heads.support, a.signer = v ∧ Extends p.frame ⟨B.root, s⟩ a.target :=
+        fun ⟨a, ha, _, hpath⟩ => proposer_fresh_support_off_split hP hTime hPFin hRoot
+          (earlier B hB hBs) hFresh hs ha hpath
+      simp only [Finset.mem_filter]
+      split
+      · rfl
+      · refine and_congr_right (fun _ => ⟨?_, ?_⟩)
+        · rintro ⟨a, ha, hs, hpath⟩
+          exact (hOff (s := .full) (by decide) ⟨a, hs, ha.2, hpath⟩).elim
+        · rintro ⟨a, ha, hs, hpath⟩
+          exact (hOff (s := .empty) (by decide) ⟨a, hs, ha.2, hpath⟩).elim
     · intro hFresh he hm
       have hCslot : C.slot = k + 1 := by have := hBind.2.1; have := hSlots C hC; omega
       have hBound : AC.fullBound sp A q.frame (k + 1) B :=
@@ -2450,7 +2514,9 @@ abbrev DeadlineReplay {sp : Goldilocks.AC.ACParams} (P : State sp.n) (k : Nat)
       (∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
         Extends q.frame ap ⟨B.root, .empty⟩ →
         Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
-        dq ⟨B.root, .full⟩ → dp ⟨B.root, .full⟩) →
+        dq ⟨B.root, .full⟩ →
+        (B.slot = k → directMajority B (AC.splitCount sp A q.frame (k + 1) false B)) →
+        dp ⟨B.root, .full⟩) →
       (∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .full →
         Extends q.frame ap ⟨B.root, .full⟩ →
         Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
