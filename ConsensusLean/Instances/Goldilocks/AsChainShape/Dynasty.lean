@@ -1,0 +1,444 @@
+module
+public import ConsensusLean.Instances.Goldilocks.AsChainShape
+public import ConsensusLean.Spec.Shape.Valset
+
+@[expose] public section
+
+namespace Consensus.Goldilocks.Dynasty.AsChainShape
+
+open Blocks Shape Model
+open AC (ACParams Payload Vote)
+open Goldilocks.AsChainShape
+
+variable (sp : ACParams) (R : Registry sp.n) (binding : VoteBinding)
+
+/-- A consumed test retains its exact authenticated counting candidate and pre-state.
+The checkpoint is supplied only by the selected finality or justification arm. -/
+structure Receipt where
+  candidate : List (Dynasty.FGBlock sp.n)
+  preState : Dynasty.ChainState sp.n R.App
+  test : QuorumTest sp.n
+  checkpoint : Option Nat
+
+/-- The stock publication envelope with the registry-indexed FG state. The envelope's
+stock FG projection is synchronized on every node write; it owns no second replay. -/
+structure State where
+  envelope : Goldilocks.AsChainShape.State sp binding
+  fg : Dynasty.Store sp.toParams (Payload sp.n) R
+  consumed : List (Receipt sp R) := []
+
+variable {sp R binding}
+
+def State.node (st : State sp R binding) : Dynasty.NodeState (goldilocksNode sp) R :=
+  ⟨st.fg, st.envelope.node.ac, st.envelope.node.record⟩
+
+def State.setNode (st : State sp R binding) (node : Dynasty.NodeState (goldilocksNode sp) R) :
+    State sp R binding :=
+  ⟨{ st.envelope with node := ⟨node.fg.toStore, node.ac, node.record⟩ }, node.fg, st.consumed⟩
+
+/-- Reuse stock acceptance wrappers, vote evidence and publication queues verbatim. -/
+def apply (st : State sp R binding) (origin : Option (Wire sp.n binding))
+    (r : Dynasty.NodeState (goldilocksNode sp) R × List (Cut (goldilocksNode sp))) :
+    State sp R binding :=
+  ⟨Goldilocks.AsChainShape.apply st.envelope origin
+    (⟨r.1.fg.toStore, r.1.ac, r.1.record⟩, r.2), r.1.fg, st.consumed⟩
+
+/-- Canonical encoding of the AC payload; no transaction decoder is hidden here. -/
+def encodeAC (p : Payload sp.n) : Nat :=
+  Encodable.encode (p.1.map (WireVote.equiv ∘ encodeVote),
+    p.2.map (WireVote.equiv ∘ encodeVote))
+
+/-- Retain failed tests as well as successful certificates. A passing progress test
+alone authenticates no checkpoint; loose-BJ-barred target tests do not either. -/
+noncomputable def receipts (st : State sp R binding) (B : Blk sp) : List (Receipt sp R) :=
+  let pre := st.fg.chainState (B.parent.getD sp.genesisRoot)
+  let b := Dynasty.Store.blockView encodeAC B
+  let mid := countingState pre b
+  let post := finalizedCountingState pre.cfg mid
+  let selected := bestFinal pre.cfg mid
+  let candidate := (st.fg.chains (B.parent.getD sp.genesisRoot)).map
+    (Dynasty.Store.blockView encodeAC) ++ [b]
+  (Dynasty.Node.blockTests encodeAC st.node st.envelope.now B).zipIdx.map fun (test, i) =>
+    let checkpoint := if i < mid.pending.length then
+        selected.bind fun p => if mid.pending[i]? = some p then some p.2 else none
+      else if i = mid.pending.length ∧ JustificationGuard pre.cfg post then
+        some post.Th
+      else none
+    ⟨candidate, pre, test, checkpoint⟩
+
+/-- Root-chain prefix, with genesis implicit. A missing root is not silently mapped
+to the entire candidate: it has no authenticated prefix. -/
+def prefixThrough {n : Nat} (genesis root : Nat) (chain : List (Dynasty.FGBlock n)) :
+    List (Dynasty.FGBlock n) :=
+  if root = genesis then []
+  else match chain.findIdx? (fun b => b.root = root) with
+    | none => []
+    | some i => chain.take (i + 1)
+
+/-- Committed inputs are read from the same deterministic replay as the snapshots.
+No policy request or marker is reconstructed from the deduplicated output ledger. -/
+noncomputable def committedLog (base : FG.FGParams) (P : Valset.FGPolicy base.n)
+    (chain : List (Dynasty.FGBlock base.n)) : Valset.CommittedLog :=
+  ((replay { base with registry := policyRegistry P } chain).map
+    (fun s => s.cfg.app.log)).getD []
+
+/-- Both roles authenticate their own capture prefix on the counting candidate.
+P0 and the genesis-pre-captured P1 share the empty prefix, but not their indices. -/
+noncomputable def source (base : FG.FGParams) (P : Valset.FGPolicy base.n)
+    (chain : List (Dynasty.FGBlock base.n)) (p : Snapshot (Fin base.n)) :
+    Valset.Source (Fin base.n) :=
+  let pre := prefixThrough base.genesis p.captureRoot chain
+  ⟨p, chain.map (·.root), pre.map (·.root), committedLog base P pre⟩
+
+/-- Concrete key-indexed event, before the run's PKI reindexing. All authenticated
+tests are retained; the pass bit is not used to filter failed candidates. -/
+noncomputable def testEvent (sp : ACParams) (P : Valset.FGPolicy sp.n)
+    (r : Receipt sp (policyRegistry P)) : Valset.TestEvent (Fin sp.n) where
+  candidate := r.candidate.map (·.root)
+  preState := r.preState.cfg.app.log
+  previous := source sp.toParams.fg P r.candidate r.test.previous
+  current := source sp.toParams.fg P r.candidate r.test.current
+  signers := r.test.signers
+  passed := r.test.passed
+
+/-- Transport sources with the run's actual PKI, preserving root/log identity. -/
+def reindexSource {n : Nat} {V : Type} (key : Fin n ≃ V)
+    (s : Valset.Source (Fin n)) : Valset.Source V :=
+  ⟨s.snapshot.reindex key.symm, s.chain, s.ledger, s.log⟩
+
+/-- Signer sets and weight functions use inverse directions of the same bijection. -/
+def reindexEvent {n : Nat} {V : Type} [DecidableEq V] (key : Fin n ≃ V)
+    (e : Valset.TestEvent (Fin n)) : Valset.TestEvent V :=
+  ⟨e.candidate, e.preState, reindexSource key e.previous, reindexSource key e.current,
+    e.signers.map key.toEmbedding, e.passed⟩
+
+/-- Exact per-transition extraction, including failed tests and repeated tests of
+different candidates. No observation is manufactured at a no-op transition. -/
+noncomputable def events {V : Type} [DecidableEq V] (P : Valset.FGPolicy sp.n)
+    (key : Fin sp.n ≃ V) (pre st : State sp (policyRegistry P) binding) :
+    Set (Valset.TestEvent V) :=
+  {e | ∃ r ∈ st.consumed.drop pre.consumed.length, e = reindexEvent key (testEvent sp P r)}
+
+/-- Acceptance is the exact checkpoint selected by this transition, never an
+arbitrary prefix of a passing candidate. Failed tests cannot supply acceptance. -/
+noncomputable def accepted {V : Type} [DecidableEq V] (P : Valset.FGPolicy sp.n)
+    (key : Fin sp.n ≃ V) (pre st : State sp (policyRegistry P) binding)
+    (e : Valset.TestEvent V) : Option Ledger := by
+  classical
+  exact ((st.consumed.drop pre.consumed.length).findSome? fun r =>
+    if e = reindexEvent key (testEvent sp P r) ∧ r.test.passed = true then
+      r.checkpoint.map fun root =>
+        (prefixThrough sp.genesisRoot root r.candidate).map (·.root)
+    else none)
+
+/-- The shared codec is attached to dynasty node operations, not to the stock transition. -/
+noncomputable def adapter (sign release : Fin sp.n → Time → Bool) :
+    Dynasty.NodeAsChainShape.Adapter (goldilocksNode sp) R binding.Kind Info Body
+      (State sp R binding) where
+  self st := st.envelope.self
+  node := State.node
+  now st := st.envelope.now
+  setNode := State.setNode
+  setDue st due := { st with envelope := { st.envelope with fgDue := due } }
+  wake st self now := { st with envelope := { st.envelope with self, now } }
+  applyCuts := apply
+  relayIf st c _ o := { st with envelope := Goldilocks.AsChainShape.relayIf st.envelope c o }
+  attest st node a :=
+    if release st.envelope.self st.envelope.now then
+      let next := st.setNode (Dynasty.Node.onAttestation node a).1
+      { next with envelope := { next.envelope with
+          outbox := next.envelope.outbox ++ [.att (encodeAtt a)] } }
+    else
+      let next := st.setNode node
+      { next with envelope := { next.envelope with held := next.envelope.held ++ [a] } }
+  encodeAC := encodeAC
+  sign := sign
+  noteBlock st b :=
+    { st with consumed := st.consumed ++ receipts st b }
+
+noncomputable def process (st : State sp R binding) (o : Wire sp.n binding)
+    (hs : List (Header Info × Nat)) : State sp R binding :=
+  Dynasty.NodeAsChainShape.process (wireCodec sp binding st.envelope.voteIO)
+    (adapter (fun _ _ => true) (fun _ _ => true)) st o hs
+
+noncomputable def recordOwn (st : State sp R binding) (o : Wire sp.n binding)
+    (hs : List (Header Info × Nat)) : State sp R binding :=
+  match o with
+  | .mk .none (.data .relay) _ =>
+      { st with envelope := { st.envelope with relayBuf := [] } }
+  | .mk (.signed k (.proposer _)) (.item h) _ =>
+      Dynasty.NodeAsChainShape.recordBlock (wireCodec sp binding st.envelope.voteIO)
+        (adapter (fun _ _ => true) (fun _ _ => true)) st k h hs
+  | _ => st
+
+noncomputable def pollBatch (release : Fin sp.n → Time → Bool) (st : State sp R binding)
+    (_ : Time) : State sp R binding × List (Body × List (Wire sp.n binding)) :=
+  let e := st.envelope
+  let flush := release e.self e.now && e.ticked
+  let admitted := if flush then
+      let node := e.held.foldl (fun n a => (Dynasty.Node.onAttestation n a).1) st.node
+      let next := st.setNode node
+      { next with envelope := { next.envelope with held := [] } }
+    else st
+  let updated := if admitted.envelope.fgDue then
+      Dynasty.NodeAsChainShape.fgUpdate (adapter (fun _ _ => true) release) admitted
+    else admitted
+  let ordinary := updated.envelope.outbox.head?.map (fun b => (b, []))
+  let next := { updated with envelope := { updated.envelope with
+    outbox := updated.envelope.outbox.drop 1, forwards := [], voteForwards := [] } }
+  (next, ordinary.toList ++ (e.forwards.map fun p => (.forward p.1, p.2)) ++
+    (e.voteForwards.map fun p => (.voteForward p.1 (encodeVote p.2.1), [p.2.2])) ++
+    (if flush then e.held.map fun a => (.att (encodeAtt a), []) else []))
+
+variable (sp R binding) in
+/-- Concrete dynasty operations preserve the stock wire and publication semantics. -/
+noncomputable def nodeOps (sign release : Fin sp.n → Time → Bool) :
+    Goldilocks.NodeAsChainShape.Ops sp.n binding.Kind Info Body Out
+      (State sp R binding) Nat WireVote where
+  init k p io :=
+    let envelope := (Goldilocks.AsChainShape.nodeOps sp binding sign release).init k p io
+    ⟨envelope, Dynasty.Store.init (goldilocksNode sp).genesisPayload, []⟩
+  clock st t := { st with envelope := { st.envelope with now := t, ticked := false } }
+  propose st s := Dynasty.NodeAsChainShape.propose (wireCodec sp binding st.envelope.voteIO)
+    (adapter sign release) st s
+  pollPropose st _ :=
+    let next := Dynasty.NodeAsChainShape.nodeTick (adapter sign release) st
+    ({ next with envelope := { next.envelope with ticked := true } }, none)
+  poll st t :=
+    let r := pollBatch release st t
+    (r.1, r.2.head?)
+  pollBatch := pollBatch release
+  gossip st _ := match st.envelope.relayBuf with
+    | [] => []
+    | cs => [(.data .relay, cs)]
+  process := process
+  recordOwn := recordOwn
+  restore := Dynasty.NodeAsChainShape.restore (adapter sign release)
+  out g st := Goldilocks.AsChainShape.outOf
+    ⟨st.fg.toStore, st.envelope.node.ac, st.envelope.node.record⟩ st.envelope.now g
+
+/-- Certificate provenance on the actual returned chain, not the adopted tip or all caches.
+The seed is retained even on an empty read. -/
+def readSnapshots (st : State sp R binding) (g : Out) : Set (Snapshot (Fin sp.n)) :=
+  let stock : Goldilocks.NodeState (goldilocksNode sp) :=
+    ⟨st.fg.toStore, st.envelope.node.ac, st.envelope.node.record⟩
+  let tip := match g with
+    | .finalized => st.fg.F
+    | .confirmed => (goldilocksNode sp).confirmed stock.ac stock.fg.toFrame st.envelope.now
+  let gp : FGParams := { sp.toParams.fg with registry := R }
+  let chain := (st.fg.chains tip.root).map (Dynasty.Store.blockView encodeAC)
+  {p | p = (initial gp).cfg.previous ∨ ∃ j c votes candidate,
+    CountedAt gp chain j c votes candidate ∧ Uses c p}
+
+/-- Observations consume only receipts appended between these two states; repeated/no-op
+cuts and cut zero have empty consumption. Failed tests remain in the appended suffix. -/
+def observe (i : Nat) (pre st : State sp R binding) : Observations (Fin sp.n) Out where
+  readSnapshots := readSnapshots st
+  uses := if i = 0 then ∅ else
+    {pq | ∃ r ∈ st.consumed.drop pre.consumed.length,
+      pq = (r.test.previous, r.test.current)}
+
+/-- A fixed policy registry at every population. No arbitrary shape argument can replace
+the policy-built FG while retaining this family's name. -/
+noncomputable def goldilocks (S : Setup) (P : ∀ n, Valset.FGPolicy n) :
+    ChainShapeFamily schema Info := fun pub =>
+  { Goldilocks.NodeAsChainShape.shape (skeleton pub S.vote)
+    (Goldilocks.NodeAsChainShape.familyOps fun hn =>
+      nodeOps (S.params pub hn) (policyRegistry (P pub.n)) S.vote (S.sign pub) (S.release pub))
+    (voteClaim (binding := S.vote) pub.n) voteBody (presented (binding := S.vote))
+    (S.vote.candidateRole pub.n) (dependencies pub.n (binding := S.vote))
+    (conflicts (binding := S.vote)) (isFGAtt (binding := S.vote)) with
+    weights.observe i pre st := if hn : 1 ≤ pub.n then observe i (pre hn) (st hn)
+      else { readSnapshots := fun _ => ∅, uses := ∅ } }
+
+/-- Fixed engine readers use precisely the run's PKI and the participant's
+consecutive states. Zero populations have neither tests nor an adopted chain. -/
+noncomputable def engineReadouts (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (V : Type) [Fintype V] [DecidableEq V] :
+    Valset.EngineReadouts (goldilocks S P) V where
+  events _E key _ pre st :=
+    if hn : 1 ≤ Fintype.card V then
+      events (P _) key (pre.1 hn) (st.1 hn)
+    else ∅
+  accepted _E key _ pre st e :=
+    if hn : 1 ≤ Fintype.card V then
+      accepted (P _) key (pre.1 hn) (st.1 hn) e
+    else none
+  adopted E _ st :=
+    if hn : 1 ≤ Fintype.card V then
+      let node := st.1 hn
+      let head := (goldilocksNode (S.params (pubOf E) hn)).head
+        node.envelope.node.ac node.fg.toStore.toFrame node.envelope.now
+      (node.fg.chains head.root).map (·.root)
+    else []
+
+variable {V : Type} [Fintype V] [DecidableEq V]
+
+/-- Root-chain read from precisely the state used for the protocol's output.
+It excludes genesis, as do the node's stored parent-linked histories. -/
+noncomputable def readChain (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (r : (Shape.Sys (goldilocks S P) V).Run) (g : Out) (v : V) (i : Nat) : Ledger :=
+  if hn : 1 ≤ Fintype.card V then
+    let node := (r.2.stateBefore i v).st.1 hn
+    let stock := node.envelope.node
+    let tip := match g with
+      | .finalized => node.fg.F
+      | .confirmed => (goldilocksNode (S.params (pubOf r.1) hn)).confirmed
+          stock.ac node.fg.toStore.toFrame node.envelope.now
+    (node.fg.chains tip.root).map (·.root)
+  else []
+
+/-- A root lookup is drawn only from blocks actually accepted in this run.
+Collision-free execution makes the choice unique; no root is fabricated when absent. -/
+noncomputable def heldBlock (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (r : (Shape.Sys (goldilocks S P) V).Run) (hn : 1 ≤ Fintype.card V)
+    (root : Nat) : Option (Blk (S.params (pubOf r.1) hn)) := by
+  classical
+  let held := fun B : Blk (S.params (pubOf r.1) hn) =>
+    ∃ v i, i ≤ r.2.events.length ∧ ((r.2.stateBefore i v).st.1 hn).fg.blocks root = some B
+  exact if h : ∃ B, held B then some h.choose else none
+
+open Classical in
+/-- Root-indexed block metadata, extracted from accepted blocks. Replaying the
+candidate decides whether its last block actually appended a handoff marker. -/
+noncomputable def decoder (S : Setup) (P : ∀ n, PolicyConfig n)
+    (r : (Shape.Sys (goldilocks S (fun n => (P n).toFGPolicy)) V).Run) : Valset.Decoder where
+  input root := if hn : 1 ≤ Fintype.card V then
+    ((heldBlock S _ r hn root).map (·.input)).getD 0 else 0
+  parent root := if hn : 1 ≤ Fintype.card V then
+    ((heldBlock S _ r hn root).bind (·.parent)).getD S.genesisRoot else S.genesisRoot
+  slot root := if hn : 1 ≤ Fintype.card V then
+    ((heldBlock S _ r hn root).map (·.slot)).getD 0 else 0
+  epochOf := (P (Fintype.card V)).epochOf
+  marker root := if hn : 1 ≤ Fintype.card V then
+    let sp := S.params (pubOf r.1) hn
+    (heldBlock S _ r hn root).bind fun B =>
+      let held := fun v : V => ∃ i, i ≤ r.2.events.length ∧
+        ((r.2.stateBefore i v).st.1 hn).fg.blocks root = some B
+      if h : ∃ v, held v then
+        let v := h.choose
+        let i := (h.choose_spec).choose
+        let st := ((r.2.stateBefore i v).st.1 hn).fg
+        let chain := (st.chains root).map (Dynasty.Store.blockView encodeAC)
+        let gp : FGParams := { sp.toParams.fg with registry := policyRegistry (P _).toFGPolicy }
+        match replay gp chain.dropLast, replay gp chain with
+        | some pre, some post =>
+            if pre.cfg.dynasty < post.cfg.dynasty then
+              some (post.cfg.app.epoch, post.cfg.app.finalizedEpoch)
+            else none
+        | _, _ => none
+      else none
+    else none
+  decode := (P (Fintype.card V)).decode
+  approved := (P (Fintype.card V)).decode_approved
+
+/-- Resolve a root chain without dropping missing roots. The caller must establish
+actual-block authentication before using the successful replay as evidence. -/
+noncomputable def resolveChain (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (r : (Shape.Sys (goldilocks S P) V).Run) (hn : 1 ≤ Fintype.card V)
+    (roots : Ledger) : Option (List (Dynasty.FGBlock (Fintype.card V))) :=
+  roots.mapM fun root => (heldBlock S P r hn root).map (Dynasty.Store.blockView encodeAC)
+
+/-- The finality prefix is the finalized root of the candidate's actual replay,
+not the node's possibly newer finality cache. -/
+noncomputable def finalizedPrefix (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (r : (Shape.Sys (goldilocks S P) V).Run) (root : Nat) : Ledger := by
+  classical
+  exact if hn : 1 ≤ Fintype.card V then
+    let held := fun v : V => ∃ i, i ≤ r.2.events.length ∧
+      (((r.2.stateBefore i v).st.1 hn).fg.blocks root).isSome
+    if h : ∃ v, held v then
+      let v := h.choose
+      let i := h.choose_spec.choose
+      let st := ((r.2.stateBefore i v).st.1 hn).fg
+      let chain := (st.chains root).map (Dynasty.Store.blockView encodeAC)
+      match replay { (S.params (pubOf r.1) hn).toParams.fg with
+          registry := policyRegistry (P _) } chain with
+      | some state => (prefixThrough S.genesisRoot state.F chain).map (·.root)
+      | none => []
+    else []
+  else []
+
+/-- Block inclusion time is its public slot time; root lookup is run-fixed. -/
+noncomputable def blockTime (S : Setup) (P : ∀ n, PolicyConfig n)
+    (r : (Shape.Sys (goldilocks S (fun n => (P n).toFGPolicy)) V).Run) (root : Nat) : Time :=
+  if hn : 1 ≤ Fintype.card V then
+    (S.params (pubOf r.1) hn).toParams.slotTime ((decoder S P r).slot root)
+  else 0
+
+/-- Entry ownership preserves occurrences, including multiple requests and a
+handoff marker in the same block. It is not the deduplicated output ledger. -/
+def entryRoot (D : Valset.Decoder) (roots : Ledger) (j : Nat) (genesis : Nat) : Nat :=
+  (roots.flatMap fun root => List.replicate (D.entries root).length root).getD j genesis
+
+/-- Governing sources come from the adopted head's installed pair, never staged
+next or the certificate archive. Both roles retain their exact capture identities. -/
+noncomputable def governing (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (r : (Shape.Sys (goldilocks S P) V).Run) (v : V) (i : Nat) : Set (Valset.Source V) :=
+  if hn : 1 ≤ Fintype.card V then
+    let node := (r.2.stateBefore i v).st.1 hn
+    let sp := S.params (pubOf r.1) hn
+    let head := (goldilocksNode sp).head node.envelope.node.ac node.fg.toStore.toFrame
+      node.envelope.now
+    let chain := (node.fg.chains head.root).map (Dynasty.Store.blockView encodeAC)
+    let cfg := node.fg.cfg head.root
+    {s | ∃ p, Uses cfg p ∧ s = reindexSource r.2.key (source sp.toParams.fg (P _) chain p)}
+  else ∅
+
+/-- Exact read-path provenance. A later candidate certifying this read is retained
+only in events/acceptance; it does not enlarge this history. -/
+noncomputable def onReadPath (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (r : (Shape.Sys (goldilocks S P) V).Run) (g : Out) (v : V) (i : Nat)
+    (s : Valset.Source V) : Prop :=
+  if hn : 1 ≤ Fintype.card V then
+    let sp := S.params (pubOf r.1) hn
+    ∃ chain, resolveChain S P r hn (readChain S P r g v i) = some chain ∧
+      ∃ p, s = reindexSource r.2.key (source sp.toParams.fg (P _) chain p) ∧
+        (p = (initial { sp.toParams.fg with registry := policyRegistry (P _) }).cfg.previous ∨
+          ∃ j c votes candidate,
+            CountedAt { sp.toParams.fg with registry := policyRegistry (P _) }
+              chain j c votes candidate ∧ Uses c p)
+  else False
+
+/-- Source authenticity checks a held, parent-linked successfully replayed candidate
+and an actual seed/capture on it, not weight-vector equality alone. -/
+noncomputable def authentic (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (r : (Shape.Sys (goldilocks S P) V).Run) (s : Valset.Source V) : Prop :=
+  if hn : 1 ≤ Fintype.card V then
+    let sp := S.params (pubOf r.1) hn
+    let gp : FGParams := { sp.toParams.fg with registry := policyRegistry (P _) }
+    ∃ chain, resolveChain S P r hn s.chain = some chain ∧
+      ParentLinked S.genesisRoot chain ∧ (replay gp chain).isSome ∧
+      ∃ p, Captured gp chain p ∧ s = reindexSource r.2.key (source sp.toParams.fg (P _) chain p)
+  else False
+
+/-- Concrete C1 interface. The actual engine readers fix tests and adopted state;
+block metadata fixes extraction and all entry clocks independently of a proof. -/
+noncomputable def interface (S : Setup) (P : ∀ n, PolicyConfig n) :
+    Valset.Interface (Shape.Sys (goldilocks S (fun n => (P n).toFGPolicy)) V) where
+  governing := governing S (fun n => (P n).toFGPolicy)
+  tests r v i := (fun e => (e.previous, e.current)) ''
+    (engineReadouts S (fun n => (P n).toFGPolicy) V).consumed r v i
+  events := (engineReadouts S (fun n => (P n).toFGPolicy) V).consumed
+  adoptedChain r v i := (engineReadouts S (fun n => (P n).toFGPolicy) V).adopted
+    r.1 v (r.2.stateBefore i v).st
+  authentic := authentic S (fun n => (P n).toFGPolicy)
+  genesisRoot := S.genesisRoot
+  commitLog r roots := roots.flatMap (decoder S P r).entries
+  finalLog r g v i := (readChain S _ r g v i).flatMap (decoder S P r).entries
+  readChain := readChain S (fun n => (P n).toFGPolicy)
+  transactions r roots := roots.flatMap fun root =>
+    (decoder S P r).decode ((decoder S P r).input root)
+  entryTime r roots j := blockTime S P r (entryRoot (decoder S P r) roots j S.genesisRoot)
+  entryFinalizedEpoch r roots j :=
+    let D := decoder S P r
+    let root := entryRoot D roots j S.genesisRoot
+    D.epochOf (D.slot ((finalizedPrefix S _ r root).getLastD S.genesisRoot))
+  entryFinalizedTime r roots j := blockTime S P r
+    ((finalizedPrefix S _ r (entryRoot (decoder S P r) roots j S.genesisRoot)).getLastD
+      S.genesisRoot)
+  onReadPath := onReadPath S (fun n => (P n).toFGPolicy)
+
+end Consensus.Goldilocks.Dynasty.AsChainShape
+
+end

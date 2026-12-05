@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Spec.FG.State
 public import ConsensusLean.Instances.Goldilocks.Spec.Common.Block
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Block
+public import ConsensusLean.Instances.Goldilocks.AsChainShape.Dynasty
 
 @[expose] public section
 
@@ -35,6 +36,19 @@ theorem failed_finality_retained :
 
 theorem digest_type_eq (FGP ACP : Type) :
     Goldilocks.Dynasty.Digest FGP ACP = Goldilocks.Digest FGP ACP := by rfl
+
+/-- Unequal weights make an inverted or ignored PKI mapping observable. -/
+def keyedSource : Valset.Source (Fin 3) :=
+  ⟨⟨4, 17, fun k => k.val + 2⟩, [11, 17, 23], [11, 17], []⟩
+
+def keyedEvent : Valset.TestEvent (Fin 3) :=
+  ⟨[11, 17, 23], [], keyedSource, keyedSource, {0}, false⟩
+
+theorem event_uses_actual_pki :
+    let e := Dynasty.AsChainShape.reindexEvent (Equiv.swap (0 : Fin 3) 2) keyedEvent
+    e.signers = {2} ∧ e.previous.snapshot.weights 2 = 2 ∧
+      e.previous.snapshot.weights 0 = 4 ∧ e.previous.snapshot.captureRoot = 17 ∧
+      e.previous.chain = [11, 17, 23] ∧ e.passed = false := by decide
 
 end Consensus.Goldilocks.Test.Dynasty
 

@@ -2,6 +2,7 @@ module
 public import Mathlib.Data.Fintype.Card
 public import ConsensusLean.Spec.Problem.Basic
 public import ConsensusLean.Spec.Problem.Valset.Policy
+public import ConsensusLean.Spec.Blocks.Payload
 public import ConsensusLean.Init
 
 @[expose] public section
@@ -287,6 +288,47 @@ noncomputable def policyRegistry {n : Nat} (P : Valset.FGPolicy n) : Registry n 
       (P.policy.activate (P.policy.rotate a.state.1 a.epoch a.finalizedEpoch)
         a.epoch a.finalizedEpoch, a.state.2) }
 
+/-- Committed replay agrees at observable boundaries (not between pop and activation). -/
+def PolicyApp.Consistent {n : Nat} {P : Valset.FGPolicy n} (a : PolicyApp P) : Prop :=
+  a.state = P.policy.replay a.log
+
+theorem policyRegistry_seed_consistent {n : Nat} (P : Valset.FGPolicy n) :
+    PolicyApp.Consistent (P := P) (policyRegistry P).seed := by
+  rfl
+
+theorem policyRegistry_update_consistent {n : Nat} (P : Valset.FGPolicy n)
+    (a : PolicyApp P) (ha : a.Consistent) (B : FGBlock n) (s : FG.ChainState n) :
+    PolicyApp.Consistent (P := P) ((policyRegistry P).update a B s) := by
+  simpa [PolicyApp.Consistent, policyRegistry, Valset.Policy.replay, List.foldl_append]
+    using congrArg
+      (fun state => ((P.decode B.input).map
+        (fun x => Valset.Entry.request x (P.epochOf B.slot))).foldl P.policy.step state) ha
+
+theorem policyRegistry_handoff_consistent {n : Nat} (P : Valset.FGPolicy n)
+    (a : PolicyApp P) (ha : a.Consistent) (w : Weight (Fin n)) :
+    PolicyApp.Consistent (P := P) ((policyRegistry P).activate ((policyRegistry P).pop a) w) := by
+  simp only [PolicyApp.Consistent] at ha ⊢
+  simp only [Valset.Policy.replay] at ha
+  simp [policyRegistry, Valset.Policy.replay, List.foldl_append, Valset.Policy.step, ← ha]
+
+/-- Capture before activation agrees with the snapshot of the completed committed marker;
+the only semantic laws needed are the public microstep capture-preservation laws. -/
+theorem policyRegistry_capture_eq {n : Nat} (P : Valset.FGPolicy n)
+    (rotation : ∀ s h f, P.policy.captured (P.policy.rotate s h f) = P.policy.captured s)
+    (activation : ∀ s h f, P.policy.captured (P.policy.activate s h f) = P.policy.captured s)
+    (a : PolicyApp P) (ha : a.Consistent) :
+    (policyRegistry P).capture ((policyRegistry P).pop a) =
+      (P.policy.snapshot (a.log ++ [.handoff a.epoch a.finalizedEpoch])).2 := by
+  simp only [PolicyApp.Consistent] at ha
+  simp only [Valset.Policy.replay] at ha
+  simp [policyRegistry, Valset.Policy.snapshot, Valset.Policy.replay, List.foldl_append,
+    Valset.Policy.step, ← ha, activation, rotation]
+
+/-- The instance-level decoder join. FGPolicy remains the frozen generic interface;
+the concrete node's input decoder must be exactly the engine's transaction decoder. -/
+structure PolicyConfig (n : Nat) extends Valset.FGPolicy n where
+  decode_approved : ∀ input, decode input = Blocks.decodeTxs input
+
 /-- Zero-input contexts, including unsampled intermediate update and activation states. -/
 inductive ZeroPath {n : Nat} (R : Registry n) : R.App → Prop
   | seed : ZeroPath R R.seed
@@ -453,6 +495,46 @@ def initial (gp : FGParams) : ChainState gp.n gp.registry.App :=
 def replay (gp : FGParams) (blocks : List (FGBlock gp.n)) :
     Option (ChainState gp.n gp.registry.App) :=
   blocks.foldl (fun acc b => acc.bind (fun s => stateTransition gp s b)) (some (initial gp))
+
+/-- Every admitted block preserves committed-policy replay, including a rotating block. -/
+theorem stateTransition_policy_consistent (base : FG.FGParams) (P : Valset.FGPolicy base.n)
+    (s t : ChainState base.n (PolicyApp P)) (B : FGBlock base.n)
+    (hs : s.cfg.app.Consistent)
+    (ht : stateTransition ({ base with registry := policyRegistry P } : FGParams)
+      s B = some t) : t.cfg.app.Consistent := by
+  unfold stateTransition at ht
+  split at ht
+  · cases Option.some.inj ht
+    dsimp only
+    unfold rotate
+    split
+    · exact policyRegistry_handoff_consistent P _
+        (policyRegistry_update_consistent P _ hs _ _) s.cfg.next.weights
+    · exact policyRegistry_update_consistent P _ hs _ _
+  · cases ht
+
+/-- Successful chain replay computes the policy's committed-log replay by construction. -/
+theorem replay_policy_consistent (base : FG.FGParams) (P : Valset.FGPolicy base.n)
+    (blocks : List (FGBlock base.n)) (s : ChainState base.n (PolicyApp P))
+    (hs : replay ({ base with registry := policyRegistry P } : FGParams) blocks = some s) :
+    s.cfg.app.Consistent := by
+  let gp : FGParams := { base with registry := policyRegistry P }
+  change replay gp blocks = some s at hs
+  induction blocks using List.reverseRecOn generalizing s with
+  | nil =>
+      simp only [replay, List.foldl_nil] at hs
+      cases hs
+      exact policyRegistry_seed_consistent P
+  | append_singleton blocks B ih =>
+      have snoc : replay gp (blocks ++ [B]) =
+          (replay gp blocks).bind (fun t => stateTransition gp t B) := by
+        simp only [replay, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      rw [snoc] at hs
+      cases pre : replay gp blocks with
+      | none => simp [pre] at hs
+      | some t =>
+          simp only [pre, Option.bind_some] at hs
+          exact stateTransition_policy_consistent base P t s B (ih t pre) hs
 
 /-- Full outer parent linkage, beginning at genesis. -/
 def ParentLinked {n : Nat} : Nat → List (FGBlock n) → Prop

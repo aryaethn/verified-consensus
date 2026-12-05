@@ -2201,6 +2201,7 @@ trusted_paths = ["ConsensusLean/Init.lean", "ConsensusLean/Init", "ConsensusLean
                  "ConsensusLean/Instances/Goldilocks/Spec", "ConsensusLean/Instances/Goldilocks/Statements.lean",
                  "ConsensusLean/Instances/Goldilocks/Statements",
                  "ConsensusLean/Instances/Goldilocks/AsChainShape.lean",
+                 "ConsensusLean/Instances/Goldilocks/AsChainShape",
                  "ConsensusLean/Instances/Goldilocks/NodeAsChainShape.lean",
                  "ConsensusLean/Instances/EpbsGoldilocks/Spec.lean", "ConsensusLean/Instances/EpbsGoldilocks/Spec",
                  "ConsensusLean/Instances/EpbsGoldilocks/Statements.lean",
