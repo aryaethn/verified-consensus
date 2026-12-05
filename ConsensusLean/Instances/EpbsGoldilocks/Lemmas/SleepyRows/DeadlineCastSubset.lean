@@ -304,7 +304,6 @@ theorem deadlineCastInputsAt_of_parts (hv : (epbsSystem ep V).Valid r) {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B) (hpos : 0 < B.slot)
     {y : V} {j : Nat} {q : Tally (Fintype.card V)} {h : HeadVote (Fintype.card V)}
     (hq : q ∈ Reads.talliesAt r y j) (hh : q.emittedHead = some h) (hs : h.slot = B.slot)
-    (ht : q.time = slotStart r B.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
     (hparts :
       let sp := Family.params (Reads.atCut r y j)
       B ∈ q.frame.tree ∧
@@ -534,7 +533,7 @@ theorem deadlineCastInputsSubset_of_parts (hv : (epbsSystem ep V).Valid r) {i : 
           (∀ v t, (v, t) ∈ P.ptc → v.slot = k → A.ptc.counts v)) :
     DeadlineCastInputsSubset r i B :=
   fun y j q h hq hh hs ht hy =>
-    deadlineCastInputsAt_of_parts hv hB hpos hq hh hs ht hy (hparts y j q h hq hh hs ht hy)
+    deadlineCastInputsAt_of_parts hv hB hpos hq hh hs (hparts y j q h hq hh hs ht hy)
 
 /-- **A deadline HEAD of an honest proposal's slot targets its PENDING node, and the proposal
 is a block the caster holds after the cast**, given the subset-form replay inputs at this cast. -/
@@ -542,8 +541,7 @@ theorem deadline_cast_target_of_at (hv : (epbsSystem ep V).Valid r) {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
     {y : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
     {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hs : h.slot = B.slot)
-    (ht : q.time = slotStart r B.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
-    (hin : DeadlineCastInputsAt r i B y j q h) :
+    (ht : q.time = slotStart r B.slot + r.1.ΔAC) (hin : DeadlineCastInputsAt r i B y j q h) :
     h.target = ⟨B.root, .pending⟩ ∧
       ∃ T ∈ (Reads.atCut r y (j + 1)).node.fg.tree, T.root = B.root ∧ T.slot = B.slot := by
   obtain ⟨hMem, hCast, k, p, hBs, hp, hpk, hFP, hFQ, hSub, hExtra, hRootPQ, hViable, hParentV,
@@ -570,7 +568,7 @@ theorem deadline_cast_target_of_subset (hv : (epbsSystem ep V).Valid r) {i : Nat
     (ht : q.time = slotStart r B.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time) :
     h.target = ⟨B.root, .pending⟩ ∧
       ∃ T ∈ (Reads.atCut r y (j + 1)).node.fg.tree, T.root = B.root ∧ T.slot = B.slot :=
-  deadline_cast_target_of_at hv hB hq hh hs ht hy (hin y j q h hq hh hs ht hy)
+  deadline_cast_target_of_at hv hB hq hh hs ht (hin y j q h hq hh hs ht hy)
 
 /-- **The proposer's read frame holds honest blocks**: it is the erased store of the proposer,
 honest at the proposal. -/
