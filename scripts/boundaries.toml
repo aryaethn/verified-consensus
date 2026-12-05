@@ -388,7 +388,8 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "A strict FULL majority's readiness reaches the FULL voter's verified envelope and sample only through Transfer.OlderHeadRun (honestFull_proposalReady)."
 
 [[exception]]
-from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.EarlierFullReady"]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.EarlierFullReady",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head"]
 reason = "An earlier honest FULL ballot's readiness at a later cast reaches the FULL voter's verified envelope and sample only through Transfer.OlderHeadRun (payloadSample_of_emittedFull_honestCut)."
 

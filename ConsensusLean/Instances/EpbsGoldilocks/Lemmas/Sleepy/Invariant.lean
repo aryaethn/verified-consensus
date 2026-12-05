@@ -211,7 +211,8 @@ theorem optimisticCommitteeBudget_iff : OptimisticCommitteeBudget r ↔
     ∀ (s : Nat) (d : Time), 4 * r.1.ΔAC * s ≤ d → d ≤ r.2.horizon →
       d ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC → (r.2.sel (.c1 s)).Nonempty →
       2 * ((r.2.sel (.c1 s)).filter (fun k =>
-        ¬ r.2.point.HonestAt (r.2.key k) d)).card < min (Fintype.card V) ep.headSeats := by rfl
+        ¬ r.2.point.HonestAt (r.2.key k) d)).card < min (Fintype.card V) ep.headSeats := by
+  rfl
 
 open Classical in
 /-- The read's own time is a committee observation, even in a terminal partial slot. -/
@@ -3553,44 +3554,6 @@ private theorem recordOrF_mono_of_step (hv : (epbsSystem ep V).Valid r)
       exact step y j x hj (ih h hh)
     · have heq : i = j + 1 := by omega
       exact heq ▸ hx
-
-private theorem sleepyPrefixAtHorizon (sleepy : SleepyRun r)
-    (service : ACServiceBefore r r.2.horizon) (frames : AnchoredFrames r) :
-    PrefixKernel r r.2.horizon := by
-  refine prefixKernel_of_steps sleepy.1
-    (fun _ _ _ => origins_same_slot sleepy.1 service (sleepy_optimistic_committee_budget sleepy))
-    ?supporter ?carry ?readOrigin
-  case supporter =>
-    rintro _ _ ⟨y, j, p, _, ht, hy, hx⟩
-    obtain ⟨w, i, k, a, ha, _, hi, hs, hext⟩ :=
-      SlottedConfirmation.sleepy_supporter sleepy service hy ht hx
-    exact ⟨w, i, k, a, ha, hi.trans ht, hs, hext⟩
-  case readOrigin =>
-    intro y T _ ready
-    rcases confirmedRead_origin sleepy.1.1 frames ready with hg | h
-    · exact Or.inl hg
-    · exact Or.inr (Or.inl h)
-  case carry => sorry
-
-/-- Every later-slot honest HEAD extends the exact refined node selected by the earlier slot. -/
-theorem headExtends : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
-    ACServiceBefore r r.2.horizon → AnchoredFrames r →
-    ∀ y i p s x, r.2.point.HonestAt y (evtTime r i) → SlottedConfirmation r y i p s x →
-    ∀ w (j q : Nat) (e : LogEntry (Family.params (Reads.atCut r w j)))
-      (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r w j))))
-      (a : HeadVote (Fintype.card V)), r.2.point.HonestAt w (evtTime r j) →
-      (eventLog r w j)[q]? = some e → e.cut = .ac ℓ → (∃ em ∈ ℓ.emits, em.msg = .head a) →
-      s < a.slot → RunExtends r x a.target := by
-  intro r sleepy service anchored y i p s x hy hconf w j q e ℓ a hw he hcut hem hslot
-  have hi := hconf.event_lt_length
-  have hj : j < r.2.events.length := by
-    by_contra! h
-    simp [eventLog, List.getElem?_eq_none h] at he
-  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r sleepy.1.1
-  exact (sleepyPrefixAtHorizon sleepy service anchored).voteLine s x
-    ⟨y, i, p, hi, laws.cutTime_le_horizon (i + 1) hi, hy, hconf⟩ w j q a
-    (honestHeadAt_iff.mpr ⟨hj, hw, e, he, ℓ, hcut, hem⟩)
-    (laws.cutTime_le_horizon (j + 1) hj) hslot
 
 /-- The two consequences of the Sleepy invariant used by the row reductions. -/
 structure SleepyInvariant (r : (epbsSystem ep V).Run) : Prop where
