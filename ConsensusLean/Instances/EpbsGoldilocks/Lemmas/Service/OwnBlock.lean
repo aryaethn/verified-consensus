@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Delivery
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Transition
@@ -232,6 +234,63 @@ theorem ingestLog_block (L : Local ep p) (o : Object p.n) (ds) (origin : Origin 
         · simp [Goldilocks.Node.acCall] at h
   · simp at he
 
+/-- A block cut of an ingest is its first entry. -/
+theorem ingestLog_block_index (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n)
+    {q : Nat} {x} (hx : (ingestLog L o ds origin).2[q]? = some x) {B : Beacon p.n} {acc : Bool}
+    (hc : x.cut = .fg (.block B acc)) : q = 0 := by
+  classical
+  have key : ∀ {L' : Local ep p} {r : Goldilocks.NodeState (epbsAC (params L')) ×
+      List (Goldilocks.Cut (epbsAC (params L')))},
+      (entries L' origin r)[q]? = some x →
+      (∀ q' c, r.2[q']? = some c → ∀ B' acc', c = .fg (.block B' acc') → q' = 0) → q = 0 := by
+    intro L' r hq hr
+    unfold entries at hq
+    rw [List.getElem?_map] at hq
+    cases hc' : r.2[q]? with
+    | none => rw [hc'] at hq; cases hq
+    | some c =>
+      rw [hc'] at hq
+      simp only [Option.map_some, Option.some.injEq] at hq
+      subst hq
+      exact hr q c hc' B acc hc
+  have onBlock_ok : ∀ (key : Fin (params L).n) (nd : Goldilocks.NodeState (epbsAC (params L)))
+      (t : Time) (B' : Beacon p.n) q' c,
+      (Goldilocks.Node.onBlock key nd t B').2[q']? = some c →
+      ∀ B'' acc', c = .fg (.block B'' acc') → q' = 0 := by
+    intro key nd t B' q' c h B'' acc' hc'
+    subst hc'
+    unfold Goldilocks.Node.onBlock at h
+    split at h
+    · simp at h
+    split at h
+    · rcases q' with _ | q'
+      · rfl
+      · simp at h
+    · rcases q' with _ | _ | q'
+      · rfl
+      · simp [Goldilocks.Node.acCall] at h
+      · simp at h
+  have single_ac : ∀ (L' : Local ep p) (r : Goldilocks.NodeState (epbsAC (params L')) ×
+      Goldilocks.Cut (epbsAC (params L'))), (∀ B' acc', r.2 ≠ .fg (.block B' acc')) →
+      ∀ q' c, [r.2][q']? = some c → ∀ B' acc', c = .fg (.block B' acc') → q' = 0 := by
+    intro L' r hr q' c h B' acc' hc'
+    rcases q' with _ | q'
+    · rfl
+    · simp at h
+  unfold ingestLog at hx
+  repeat' split at hx
+  all_goals (try simp only [apply_ite Prod.snd] at hx)
+  all_goals (try split_ifs at hx)
+  all_goals first
+    | simp at hx
+    | exact key hx (onBlock_ok _ _ _ _)
+    | (refine key hx (fun q' c h B' acc' hc' => ?_)
+       rcases q' with _ | q'
+       · rfl
+       · first
+         | (unfold Goldilocks.Node.onMessage at h; simp at h)
+         | (unfold Goldilocks.Node.onAttestation at h; simp at h))
+
 open Classical in
 theorem ingestLog_refused (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n)
     {i : Item p.n} (hm : o.msg = .item i) {e} (he : e ∈ (ingestLog L o ds origin).2)
@@ -413,6 +472,99 @@ theorem dutyStepLog_propose_refused (y : V) (nd : EngineNode ep E) (s : Nat) {e}
     dutyStepLog_propose_block ρ y nd s he ho hc
   exact ⟨choice, h, by rw [hR], i, digest, k, h1, h2, h3, h4, h5, h6, h7 rfl⟩
 
+/-- Recording an item object logs its ingest, then retries. -/
+theorem recordOwnLog_item (L : Local ep p) (o : Object p.n) (ds) (d : Option Duty)
+    {i : Item p.n} (hm : o.msg = .item i) : ∃ k L',
+    (recordOwnLog L o ds d).2 = (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).2 ++
+      (retryLog k L').2 := by
+  unfold recordOwnLog
+  dsimp only
+  split
+  · rename_i h; rw [hm] at h; cases h
+  · exact ⟨_, _, rfl⟩
+
+theorem recordOwnLog_block_index {L : Local ep p} {o : Object p.n} {ds} {d : Option Duty}
+    {q : Nat} {e} (hq : (recordOwnLog L o ds d).2[q]? = some e) {i : Item p.n}
+    (hm : o.msg = .item i) {d' o'} (ho : e.origin = .own d' o' true) {B : Beacon p.n}
+    {acc : Bool} (hc : e.cut = .fg (.block B acc)) : q = 0 := by
+  obtain ⟨k, L', h2⟩ := recordOwnLog_item L o ds d hm
+  rw [h2] at hq
+  by_cases hlt : q < (ingestLog (noteProposals L [o] ds) o ds (.own d o true)).2.length
+  · rw [List.getElem?_append_left hlt] at hq
+    exact ingestLog_block_index _ _ _ _ hq hc
+  · rw [List.getElem?_append_right (by omega)] at hq
+    obtain ⟨_, hr⟩ := retryLog_origin k L' e (List.mem_of_getElem? hq)
+    rw [ho] at hr; cases hr
+
+theorem releaseAllLog_single_eq (y : V) (d : Option Duty) (nd : EngineNode ep E) (c) :
+    (releaseAllLog ρ y d nd [c]).2 = (recordOwnLog nd.st c (Model.digests ρ.hash c) d).2 ∨
+      (releaseAllLog ρ y d nd [c]).2 = [] := by
+  unfold releaseAllLog
+  dsimp only
+  split
+  · exact Or.inl (List.append_nil _)
+  · exact Or.inr rfl
+
+theorem releaseAllLog_signed_single_index (y : V) (d : Option Duty) (nd : EngineNode ep E)
+    (d' : Duty) (m cs) {q : Nat} {e}
+    (he : (releaseAllLog ρ y d nd (ρ.signedCandidate y d' [(m, cs)])).2[q]? = some e) :
+    (recordOwnLog nd.st (.mk (.signed (ρ.ownKey y)
+      ((Model.protoOf (epbsFamily ep) E).candidateRole d' m)) m cs)
+      (Model.digests ρ.hash (.mk (.signed (ρ.ownKey y)
+        ((Model.protoOf (epbsFamily ep) E).candidateRole d' m)) m cs)) d).2[q]? = some e := by
+  rcases signedCandidate_single ρ y d' m cs with h0 | h0 <;> rw [h0] at he
+  · simp [releaseAllLog] at he
+  · rcases releaseAllLog_single_eq ρ y d nd _ with h1 | h1 <;> rw [h1] at he
+    · exact he
+    · simp at he
+
+theorem actLog_propose_log (nd : EngineNode ep E) (s : Nat) :
+    (actLog nd.st (.propose s)).2 = entries nd.st (.duty (.propose s))
+      ((Goldilocks.Node.acProposal nd.st.node nd.st.time).1,
+        [(Goldilocks.Node.acProposal nd.st.node nd.st.time).2.1]) := by
+  simp only [actLog]
+  split <;> rfl
+
+/-- **The index of the own block entry of a propose duty**: right after the duty's AC proposal
+entry, which comes first. -/
+theorem dutyStepLog_propose_index (y : V) (nd : EngineNode ep E) (s : Nat) {q : Nat} {e}
+    (hq : (dutyStepLog ρ y nd (.propose s)).2[q]? = some e) {o}
+    (ho : e.origin = .own (some (.propose s)) o true) {B : Beacon (Model.pubOf E).n}
+    {acc : Bool} (hc : e.cut = .fg (.block B acc)) :
+    q = 1 ∧ ∃ e₀, (dutyStepLog ρ y nd (.propose s)).2[0]? = some e₀ ∧
+      e₀.origin = .duty (.propose s) ∧
+      e₀.cut = .ac ⟨.proposal, Goldilocks.Node.frame nd.st.node, []⟩ := by
+  classical
+  unfold dutyStepLog at hq ⊢
+  dsimp only at hq ⊢
+  split at hq
+  swap
+  · simp at hq
+  rename_i hsel
+  rw [ite_eq_left_of_eq_true _ _ (eq_true hsel)]
+  dsimp only at hq ⊢
+  rw [actLog_propose_log] at hq ⊢
+  have hlen : (entries nd.st (.duty (.propose s))
+      ((Goldilocks.Node.acProposal nd.st.node nd.st.time).1,
+        [(Goldilocks.Node.acProposal nd.st.node nd.st.time).2.1])).length = 1 := rfl
+  refine ⟨?_, _, by rw [List.getElem?_append_left (by omega)]; rfl, rfl, rfl⟩
+  rcases q with _ | q
+  · rw [List.getElem?_append_left (by omega)] at hq
+    simp only [entries, List.map_cons, List.map_nil, List.getElem?_cons_zero,
+      Option.some.injEq] at hq
+    subst hq; cases ho
+  rw [List.getElem?_append_right (by omega), hlen] at hq
+  simp only [Nat.add_sub_cancel] at hq
+  have hmem := List.mem_of_getElem? hq
+  simp only [actLog] at hq hmem
+  generalize hR : Goldilocks.Node.acProposal nd.st.node nd.st.time = R at hq hmem
+  obtain ⟨n₁, c₁, _ | ⟨choice, h⟩⟩ := R
+  · exact (releaseAllLog_signed_nil ρ y _ _ _ hmem).elim
+  dsimp only at hq hmem
+  have hq' := releaseAllLog_signed_single_index ρ y _ _ _ _ _ hq
+  have := recordOwnLog_block_index hq' rfl ho hc
+  omega
+
 private theorem foldLog_cons'' {α β γ : Type} (f : β → α → β × List γ)
     (b : β) (x : α) (xs : List α) :
     foldLog f b (x :: xs) =
@@ -488,6 +640,25 @@ theorem runDutiesLog_not_own_mem {y : V} {nd : EngineNode ep E} {ds : List Duty}
 end Engine
 
 end CallLog
+
+theorem duties_propose {ep : EpbsParams} {V : Type} [Fintype V] (E : Env V) {t : Time}
+    (ht0 : t > 0) (htm : t % (4 * E.ΔAC) = 0) :
+    ∃ rest, (Model.protoOf (epbsFamily ep) E).duties t =
+      .tick t :: .propose (t / (4 * E.ΔAC)).toNat :: rest ∧
+      ∀ s, Duty.propose s ∉ rest := by
+  refine ⟨(if t % (4 * E.ΔAC) = 2 * E.ΔAC then [.offer ((t / (4 * E.ΔAC)).toNat + 1)]
+      else []) ++ [.receive t, .release, .attest, .retry], ?_, ?_⟩
+  · unfold Model.protoOf epbsFamily
+    dsimp only
+    rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨ht0, htm⟩)]; rfl
+  · intro s h
+    rcases List.mem_append.mp h with h | h
+    · split_ifs at h
+      · rcases h with _ | ⟨_, h⟩
+        cases h
+      · cases h
+    · rcases h with _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, h⟩⟩⟩⟩
+      cases h
 
 section Event
 
@@ -577,6 +748,104 @@ theorem own_propose_block_entry {y : V} {k : Nat} {e} (he : e ∈ eventLog r y k
   have := CallLog.dutyStepLog_propose_block r.2 y _ s he' ho hc
   rw [hL] at this
   exact this
+
+/-- **The index form of the own block entry of a proposal**: the store replayed to the entry is
+the proposal read's store, and the entry right before it is the propose duty's AC proposal call,
+on that store's frame. -/
+theorem own_propose_index {y : V} {k p : Nat} {e} (hp : (eventLog r y k)[p]? = some e) {s o}
+    (ho : e.origin = .own (some (.propose s)) o true) {B : Beacon (Fintype.card V)}
+    {acc : Bool} (hc : e.cut = .fg (.block B acc)) :
+    fgBeforeCall r y k p = (proposalRead ep r k y (evtTime r k)).node.fg ∧
+      ∃ pp eₚ ℓ, pp + 1 = p ∧ (eventLog r y k)[pp]? = some eₚ ∧
+        eₚ.origin = .duty (.propose s) ∧ eₚ.cut = .ac ℓ ∧ ℓ.call = .proposal ∧
+        ℓ.frame = (proposalRead ep r k y (evtTime r k)).node.fg.toFrame := by
+  classical
+  obtain ⟨t, hev, ht0, htm, hs, -⟩ := eventLog_own_propose (List.mem_of_getElem? hp) ho
+  have hte : evtTime r k = t := by
+    simp [evtTime, Model.Run.cutTime, hev, Model.Event.time]
+  rw [hte]
+  obtain ⟨rest, hd, hnr⟩ := duties_propose (ep := ep) r.1 ht0 htm
+  rw [← hs] at hd
+  have haw : r.1.awake y t = true := by
+    by_contra haw
+    have : eventLog r y k = [] := by
+      unfold eventLog; rw [hev]; simp [CallLog.tickLog, haw]
+    rw [this] at hp; simp at hp
+  let start : CallLog.EngineNode ep r.1 :=
+    ⟨(Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore k y).st t
+      (Model.mempool r.2.inbox y t), (r.2.stateBefore k y).seen⟩
+  let A := CallLog.dutyStepLog r.2 y start (.tick t)
+  let P := CallLog.dutyStepLog r.2 y A.1.1 (.propose s)
+  obtain ⟨g, hgo, hg⟩ : ∃ g : List (LogEntry (params (r.2.stateBefore k y).st)),
+      (∀ x ∈ g, ∀ o b, x.origin ≠ .own (some (.propose s)) o b) ∧ eventLog r y k =
+      (CallLog.runDutiesLog r.2 y start ((Model.protoOf (epbsFamily ep) r.1).duties t)).2 ++ g := by
+    unfold eventLog
+    rw [hev]
+    simp only [ite_true]
+    unfold CallLog.tickLog
+    simp only [haw, ite_true]
+    refine ⟨_, ?_, rfl⟩
+    intro x hx o b hxo
+    exact absurd (CallLog.releaseAllLog_own_mem r.2 hx hxo) (by simp)
+  have hR : (CallLog.runDutiesLog r.2 y start ((Model.protoOf (epbsFamily ep) r.1).duties t)).2 =
+      A.2 ++ (P.2 ++ (CallLog.runDutiesLog r.2 y P.1.1 rest).2) := by
+    rw [hd]
+    exact (CallLog.runDutiesLog_cons' r.2 y start _ _).trans
+      (congrArg (A.2 ++ ·) (CallLog.runDutiesLog_cons' r.2 y A.1.1 _ _))
+  rw [hR] at hg
+  have hRo : ∀ x ∈ (CallLog.runDutiesLog r.2 y P.1.1 rest).2, ∀ o b,
+      x.origin ≠ .own (some (.propose s)) o b :=
+    fun x hx o b hxo => CallLog.runDutiesLog_not_own_mem r.2 hx (hnr s) hxo
+  rw [hg] at hp
+  -- the entry is in the propose duty's log, at its index 1
+  have hpA : A.2.length ≤ p := by
+    by_contra hlt
+    rw [List.append_assoc, List.getElem?_append_left (by omega)] at hp
+    cases CallLog.dutyStepLog_own_mem r.2 (List.mem_of_getElem? hp) ho
+  have hpP : (P.2 ++ ((CallLog.runDutiesLog r.2 y P.1.1 rest).2 ++ g))[p - A.2.length]? =
+      some e := by
+    rw [List.append_assoc, List.getElem?_append_right hpA, List.append_assoc] at hp
+    exact hp
+  have hqP : P.2[p - A.2.length]? = some e := by
+    by_cases hlt : p - A.2.length < P.2.length
+    · rwa [List.getElem?_append_left hlt] at hpP
+    · rw [List.getElem?_append_right (by omega)] at hpP
+      rcases List.mem_append.mp (List.mem_of_getElem? hpP) with hx | hx
+      · exact (hRo e hx o true ho).elim
+      · exact (hgo e hx o true ho).elim
+  obtain ⟨hq1, e₀, he₀, he₀o, he₀c⟩ := CallLog.dutyStepLog_propose_index r.2 y A.1.1 s hqP ho hc
+  have hL : A.1.1.st = proposalRead ep r k y t := by
+    change (CallLog.dutyStepLog r.2 y start (.tick t)).1.1.st = _
+    rw [CallLog.dutyStepLog_state]; rfl
+  obtain ⟨Pt, hPt⟩ : ∃ Pt, P.2 = e₀ :: Pt := by
+    cases hP : P.2 with
+    | nil => rw [hP] at he₀; cases he₀
+    | cons x Pt => rw [hP] at he₀; cases he₀; exact ⟨Pt, rfl⟩
+  refine ⟨?_, A.2.length, e₀, _, by omega, ?_, he₀o, he₀c, rfl, ?_⟩
+  · have hp' : p = A.2.length + 1 := by omega
+    have hrep := dutyStepLog_replay r.2 y start (.tick t)
+    rw [← hL]
+    unfold fgBeforeCall
+    rw [hg, hp', hPt, List.append_assoc, List.take_append,
+      List.take_of_length_le (by omega), Nat.add_sub_cancel_left, List.foldl_append]
+    simp only [List.cons_append, List.take_succ_cons, List.take_zero, List.foldl_cons,
+      List.foldl_nil, he₀c]
+    convert hrep using 2
+    case e'_4 => rfl
+    funext st x
+    rcases x with ⟨o', c, pre, post⟩
+    cases c with
+    | ac ℓ => rfl
+    | fg l =>
+      cases l with
+      | block B accepted => cases accepted <;> rfl
+      | attest B a => rfl
+      | attestation a => rfl
+  · rw [hg, List.append_assoc, List.getElem?_append_right le_rfl, Nat.sub_self,
+      List.append_assoc, List.getElem?_append_left (by rw [hPt]; simp)]
+    exact he₀
+  · change Goldilocks.Node.frame A.1.1.st.node = _
+    rw [hL]; rfl
 
 end Event
 
