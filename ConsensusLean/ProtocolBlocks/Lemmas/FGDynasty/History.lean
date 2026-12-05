@@ -79,6 +79,12 @@ theorem entryState_append (gp : FGParams) {c : List (FGBlock gp.n)} {j : Nat}
   rw [← he, List.find?_append]
   simp [h]
 
+theorem entryState_one (gp : FGParams) (c : List (FGBlock gp.n)) :
+    entryState gp c 1 = some (initial gp) := by
+  have hi : entryState gp [] 1 = some (initial gp) := by
+    simp [entryState, history_nil, initial, FG.ChainState.init]
+  exact entryState_append gp hi c
+
 theorem entryState_new (gp : FGParams) {c : List (FGBlock gp.n)}
     {s t : ChainState gp.n gp.registry.App} {B : FGBlock gp.n}
     (hc : replay gp c = some s) (ht : stateTransition gp s B = some t) (hh : s.h < t.h) :
@@ -334,6 +340,11 @@ theorem replay_current_origin (gp : FGParams) {c : List (FGBlock gp.n)}
     Origin gp c s.h s.Th := by
   obtain ⟨u, hu, hr, _⟩ := (replay_origins gp hc).1
   exact (origin_iff gp c s.h s.Th).mpr ⟨u, hu, hr⟩
+
+theorem origin_prefix (gp : FGParams) {c d : List (FGBlock gp.n)} {j root : Nat}
+    (ho : Origin gp c j root) (hp : c.IsPrefix d) : Origin gp d j root := by
+  obtain ⟨suf, rfl⟩ := hp
+  exact origin_append gp ho suf
 
 end Consensus.Goldilocks.Dynasty
 end

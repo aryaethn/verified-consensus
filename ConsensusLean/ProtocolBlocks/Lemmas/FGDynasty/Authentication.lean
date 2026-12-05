@@ -136,5 +136,32 @@ theorem shared_entryState (gp : FGParams) {c d : List (FGBlock gp.n)}
   simpa only [List.append_assoc, List.singleton_append, ← he] using
     entryState_append gp hentry suf
 
+theorem replay_opening_block (gp : FGParams) {c : List (FGBlock gp.n)}
+    {s : ChainState gp.n gp.registry.App} (hc : replay gp c = some s) :
+    (s.h = 1 ∧ s.Th = gp.genesis) ∨ ∃ B ∈ c, B.root = s.Th := by
+  apply replay_induction gp (P := fun c s =>
+    (s.h = 1 ∧ s.Th = gp.genesis) ∨ ∃ B ∈ c, B.root = s.Th) (Or.inl ⟨rfl, rfl⟩) ?_ hc
+  intro c s B t _ ih ht
+  rcases stateTransition_entry gp ht with ⟨hh, he, _⟩ | ⟨_, he⟩
+  · rw [hh, he]
+    exact ih.imp_right (fun ⟨C, hC, hr⟩ => ⟨C, List.mem_append_left _ hC, hr⟩)
+  · exact Or.inr ⟨B, by simp, he.symm⟩
+
+theorem origin_mem (gp : FGParams) {c : List (FGBlock gp.n)} {j root : Nat}
+    (ho : Origin gp c j root) (hj : 2 ≤ j) : ∃ B ∈ c, B.root = root := by
+  obtain ⟨u, hu, hr⟩ := (origin_iff gp c j root).mp ho
+  obtain ⟨pre, suf, he, hp, _⟩ := entryState_prefix gp hu
+  rcases replay_opening_block gp hp with ⟨hh, _⟩ | ⟨B, hb, heq⟩
+  · have := (entryState_mem gp hu).2; omega
+  · exact ⟨B, he ▸ List.mem_append_left suf hb, heq.trans hr⟩
+
+theorem countedAt_candidate (gp : FGParams) {c : List (FGBlock gp.n)} {j : Nat}
+    {cfg : Cfg gp.n gp.registry.App} {votes : Finset (Fin gp.n)} {candidate}
+    (hc : CountedAt gp c j cfg votes candidate) :
+    candidate.IsPrefix c ∧ ∃ t, replay gp candidate = some t := by
+  obtain ⟨pre, B, suf, s, t, rfl, rfl, hp, ht, _⟩ := hc
+  exact ⟨⟨suf, by simp only [List.append_assoc, List.singleton_append]⟩,
+    t, by rw [replay_append, hp]; exact ht⟩
+
 end Consensus.Goldilocks.Dynasty
 end
