@@ -1591,18 +1591,17 @@ theorem report_index_unique {y : V} {i q q' : Nat}
         · exact NoReport.nil.one
   exact hone q q' e e' ℓ ℓ' he hc ht he' hc' ht'
 
-/-- **The pre-call state of a report.** A logged report is in an awake tick of its node, and
-its AC pre-state is the node's AC state after the tick's duties before `attest`, run from the
-post-clock node (`Family.tickPre`). -/
-theorem report_acPre_tickPre {y : V} {i p : Nat} {Φ : Frame (Fintype.card V)}
-    {B : Beacon (Fintype.card V)} (h : ReportEntry r y i p Φ B) :
-    ∃ t pre e, r.2.events[i]? = some (.tick y t) ∧ r.1.awake y t = true ∧
+/-- **The pre-call state of a report call.** A logged `toFG` call is in an awake tick of its
+node, and its AC pre-state is the node's AC state after the tick's duties before `attest`, run
+from the post-clock node (`Family.tickPre`). -/
+theorem toFG_call_acPre_tickPre {y : V} {i p : Nat} {e ℓ} (he : (eventLog r y i)[p]? = some e)
+    (hc : e.cut = .ac ℓ) (hcall : ℓ.call = .toFG) :
+    ∃ t pre, r.2.events[i]? = some (.tick y t) ∧ r.1.awake y t = true ∧
       (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ [.attest, .retry] ∧
-      (∀ d ∈ pre, d ≠ .attest) ∧ (eventLog r y i)[p]? = some e ∧
+      (∀ d ∈ pre, d ≠ .attest) ∧
       e.acPre = (r.2.runDuties y ⟨(Model.protoOf (epbsFamily ep) r.1).clock
         (r.2.stateBefore i y).st t (Model.mempool r.2.inbox y t), (r.2.stateBefore i y).seen⟩
           pre).1.st.node.ac := by
-  obtain ⟨e, he, ℓ, hc, hcall, -⟩ := h
   have hmem := List.mem_of_getElem? he
   unfold eventLog at hmem
   cases hev : r.2.events[i]? with
@@ -1634,12 +1633,33 @@ theorem report_acPre_tickPre {y : V} {i p : Nat} {Φ : Frame (Fintype.card V)}
           unfold CallLog.tickLog at hmem
           simp only [hw] at hmem
           cases hmem
-        refine ⟨t, pre, e, rfl, hw, hsplit, fun d hd => (hpre d hd).1, he, ?_⟩
+        refine ⟨t, pre, rfl, hw, hsplit, fun d hd => (hpre d hd).1, ?_⟩
         have hP := tick_preAt r.2 (r.2.stateBefore i y) y t pre hsplit
           (fun d hd => (hpre d hd).1) e hmem ℓ hc hcall
         rw [hP]
         erw [CallLog.runDutiesLog_state]
       · cases hmem
+
+/-- **A report call happens at an awake tick of its node**, at the event's time. -/
+theorem toFG_call_tick {y : V} {i p : Nat} {e ℓ} (he : (eventLog r y i)[p]? = some e)
+    (hc : e.cut = .ac ℓ) (hcall : ℓ.call = .toFG) :
+    r.2.events[i]? = some (.tick y (evtTime r i)) ∧ r.1.awake y (evtTime r i) = true := by
+  obtain ⟨t, -, hev, hw, -⟩ := toFG_call_acPre_tickPre he hc hcall
+  have ht : evtTime r i = t := by simp [evtTime, Model.Run.cutTime, hev]; rfl
+  exact ht ▸ ⟨hev, hw⟩
+
+/-- **The pre-call state of a report**: `toFG_call_acPre_tickPre` for a `ReportEntry`. -/
+theorem report_acPre_tickPre {y : V} {i p : Nat} {Φ : Frame (Fintype.card V)}
+    {B : Beacon (Fintype.card V)} (h : ReportEntry r y i p Φ B) :
+    ∃ t pre e, r.2.events[i]? = some (.tick y t) ∧ r.1.awake y t = true ∧
+      (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ [.attest, .retry] ∧
+      (∀ d ∈ pre, d ≠ .attest) ∧ (eventLog r y i)[p]? = some e ∧
+      e.acPre = (r.2.runDuties y ⟨(Model.protoOf (epbsFamily ep) r.1).clock
+        (r.2.stateBefore i y).st t (Model.mempool r.2.inbox y t), (r.2.stateBefore i y).seen⟩
+          pre).1.st.node.ac := by
+  obtain ⟨e, he, ℓ, hc, hcall, -⟩ := h
+  obtain ⟨t, pre, h1, h2, h3, h4, h5⟩ := toFG_call_acPre_tickPre he hc hcall
+  exact ⟨t, pre, e, h1, h2, h3, h4, he, h5⟩
 
 /-- **The report behind a signature.** A logged signature is the FG attempt at `q + 1` paired
 with an actual report at `q` in the same event, and its height pair is the entry of the

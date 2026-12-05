@@ -165,17 +165,17 @@ end Engine
 
 variable {r : (epbsSystem ep V).Run}
 
-/-- **An honest attestation in a block of a node's store at cut `j + 1` was released by its
-signer at an event before `j`.** -/
-theorem held_att_released_before (hv : (epbsSystem ep V).Valid r) (hn : 0 < (pubOf r.1).n)
+/-- The core of `held_att_released_before`: honesty is needed only at the events before the
+cut. -/
+private theorem held_att_released_before_core (hv : (epbsSystem ep V).Valid r)
+    (hn : 0 < (pubOf r.1).n)
     {v : V} {j : Nat} {Y : Beacon (Fintype.card V)}
     (hY : Y ∈ (Reads.atCut r v (j + 1)).node.fg.tree) {a : Goldilocks.FG.Att (Fintype.card V)}
-    (ha : a ∈ Y.fgPayload) (hk : r.2.point.HonestAt (r.2.key a.val) r.2.horizon) :
+    (ha : a ∈ Y.fgPayload)
+    (hon : ∀ e, e < j + 1 → r.2.key a.val ∉ r.2.faultyAt (evTime r.2 e)) :
     ∃ j' < j, ∃ t x, r.2.SendsAt (r.2.key a.val) j' t ∧ x ∈ r.2.releasesAt j' ∧
       x.msg = .data (.fg a) := by
   have hv' : r.2.ExecutionValid := hv
-  have hon : ∀ e, r.2.key a.val ∉ r.2.faultyAt (evTime r.2 e) := fun e hf =>
-    hk (r.2.faultyAt_mono (evTime_le_horizon r.2 hv e) hf)
   -- a part communicated at an event before `j`
   have fin : ∀ {j0 : Nat} {τ : Time} {O : Wire.Object (pubOf r.1).n}, j0 < j →
       ((r.2.SendsAt v j0 τ ∧ O ∈ r.2.releasesAt j0) ∨
@@ -189,7 +189,8 @@ theorem held_att_released_before (hv : (epbsSystem ep V).Valid r) (hn : 0 < (pub
       rcases hc with ⟨hs, -⟩ | h
       · exact sendsAt_time r.2 hs
       · exact evTime_of h
-    obtain ⟨j', hj', t', hs', hx'⟩ := signed_part_released r.2 hv' hc hx hxa (hτ ▸ hon j0)
+    obtain ⟨j', hj', t', hs', hx'⟩ :=
+      signed_part_released r.2 hv' hc hx hxa (hτ ▸ hon j0 (by omega))
     exact ⟨j', by omega, t', x, hs', hx', hxm⟩
   obtain rfl | ⟨o, ho, i, hm, -, -, hatt⟩ :=
     prov_iff.mp ((treeFrom_stateBefore r.2 (hn' := hn) (j + 1) v).prov hY)
@@ -205,7 +206,7 @@ theorem held_att_released_before (hv : (epbsSystem ep V).Valid r) (hn : 0 < (pub
   rcases (src_iff r.2).mp hsrc with ⟨j0, hj0, O, τ, he, hoO⟩ | ⟨j0, hj0, τ, hs, hor⟩
   · have hτ : evTime r.2 j0 = τ := evTime_of he
     obtain ⟨j', t', hj', hs', hx'⟩ := hv'.unforgeable j0 v O τ he x
-      (Model.Obj.Contains.trans hoO hx) _ hsig (hτ ▸ hon j0)
+      (Model.Obj.Contains.trans hoO hx) _ hsig (hτ ▸ hon j0 hj0)
     exact ⟨j', by omega, t', x, hs', hx', hxm⟩
   rcases Nat.lt_succ_iff_lt_or_eq.mp hj0 with hj0 | rfl
   · exact fin hj0 (Or.inl ⟨hs, hor⟩) hx hxa hxm
@@ -217,6 +218,34 @@ theorem held_att_released_before (hv : (epbsSystem ep V).Valid r) (hn : 0 < (pub
     · exact fin hj1 (Or.inr he) hxO hxa hxm
     · exact fin hj1 (Or.inl ⟨hs, hxr⟩) (Model.Obj.Contains.refl x) hxa hxm
   · exact absurd hm (deliver_no_item r.2 he hor i)
+
+/-- **An honest attestation in a block of a node's store at cut `j + 1` was released by its
+signer at an event before `j`.** -/
+theorem held_att_released_before (hv : (epbsSystem ep V).Valid r) (hn : 0 < (pubOf r.1).n)
+    {v : V} {j : Nat} {Y : Beacon (Fintype.card V)}
+    (hY : Y ∈ (Reads.atCut r v (j + 1)).node.fg.tree) {a : Goldilocks.FG.Att (Fintype.card V)}
+    (ha : a ∈ Y.fgPayload) (hk : r.2.point.HonestAt (r.2.key a.val) r.2.horizon) :
+    ∃ j' < j, ∃ t x, r.2.SendsAt (r.2.key a.val) j' t ∧ x ∈ r.2.releasesAt j' ∧
+      x.msg = .data (.fg a) :=
+  held_att_released_before_core hv hn hY ha fun e _ hf =>
+    hk (r.2.faultyAt_mono (evTime_le_horizon r.2 hv e) hf)
+
+/-- **`held_att_released_before` with the signer honest only at the cut** `j + 1` (within the
+execution): every event the proof reads is before the cut. -/
+theorem held_att_released_before_of_cut (hv : (epbsSystem ep V).Valid r)
+    (hn : 0 < (pubOf r.1).n) {v : V} {j : Nat} (hj : j + 1 ≤ r.2.events.length)
+    {Y : Beacon (Fintype.card V)}
+    (hY : Y ∈ (Reads.atCut r v (j + 1)).node.fg.tree) {a : Goldilocks.FG.Att (Fintype.card V)}
+    (ha : a ∈ Y.fgPayload) (hk : r.2.point.HonestAt (r.2.key a.val) (r.2.cutTime (j + 1))) :
+    ∃ j' < j, ∃ t x, r.2.SendsAt (r.2.key a.val) j' t ∧ x ∈ r.2.releasesAt j' ∧
+      x.msg = .data (.fg a) := by
+  have hv' : r.2.ExecutionValid := hv
+  have hjl : j < r.2.events.length := by omega
+  have hcut : evTime r.2 j = r.2.cutTime (j + 1) := by
+    rw [evTime_of (List.getElem?_eq_getElem hjl)]
+    simp [Model.Run.cutTime, List.getElem?_eq_getElem hjl]
+  exact held_att_released_before_core hv hn hY ha fun e he hf =>
+    hk (r.2.faultyAt_mono (hcut ▸ evTime_mono r.2 hv' (by omega)) hf)
 
 end Consensus.EpbsGoldilocks
 
