@@ -1092,6 +1092,28 @@ theorem pendingOK_atCut {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Vali
         · simpa only [Model.Run.step, Function.update_of_ne hy] using
             (⟨ihok, fun j hj => ihb j (by omega)⟩ : _ ∧ _)
 
+/-- **A child whose parent is stored at an earlier slot, with its payload ready when the child
+binds it, is not queued** at any cut. -/
+theorem not_pending_of_ready {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (y : V) (k : Nat) {o : Object (Fintype.card V)} {ds : List (Item (Fintype.card V) × Nat)}
+    {i : Item (Fintype.card V)} (hm : o.msg = .item i) {P : Beacon (Fintype.card V)}
+    (hP : (Reads.atCut r y k).node.fg.blocks (parentRoot ep.genesisRoot i.parent) = some P)
+    (hslot : P.slot < i.slot)
+    (hready : i.header.parentPayload = some P.acPayload.bid.digest →
+      ReadyPayload P (Reads.atCut r y k).node.ac.holds (Reads.atCut r y k).node.ac.sampled id) :
+    (o, ds) ∉ (Reads.atCut r y k).pending := by
+  intro hq
+  rcases (pendingOK_atCut hv y k).1 _ hq with ⟨i', hi', hmiss⟩ | ⟨i', P', hi', hP', hle⟩
+  · rw [hm] at hi'
+    cases hi'
+    rw [hP] at hmiss
+    exact hmiss.2 (hready hmiss.1)
+  · rw [hm] at hi'
+    cases hi'
+    rw [hP] at hP'
+    cases hP'
+    omega
+
 end Run
 
 end Consensus.EpbsGoldilocks.Family
