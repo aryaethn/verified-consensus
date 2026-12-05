@@ -10,6 +10,7 @@ import ConsensusLean.Lemmas.Model.Credentials
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Entry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 
 /-! # The immediate parent split at an A1.1 cast
 
@@ -278,7 +279,7 @@ private theorem held_block_item (v : V) (e : Nat)
     push Not at hc
     obtain ⟨hp, hr⟩ := hc
     obtain ⟨hreach, -, -, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r v e)
-    obtain ⟨X, hX, hXE⟩ := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v e)).2 E u hE
+    obtain ⟨X, hX, hXE⟩ := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v e)).2.1 E u hE
     obtain ⟨-, ⟨hinj, -⟩, hg, -⟩ := Store.accepted_tree _ _ _ _ hreach
     have hXr : X.root = ep.genesisRoot := by
       rw [← hr, ← hXE]; rfl
