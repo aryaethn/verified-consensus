@@ -888,7 +888,8 @@ just a write to the stored locks or unanimity of that slot's HEADs. -/
 theorem warmLine_of_windowFastCarry {g b : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (carry : WindowFastCarry r g b s₀ N M top J)
     (hh : HealthyRun r g) (hn : NetService r g b) (hc : CatchRun r g (2 * r.1.ΔAC))
-    (hb : b ≤ r.2.horizon) (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hb : b ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
     {i k : Nat} {L Q : Beacon (Fintype.card V)} (hL : L ∈ HonestBlocks r)
     (hQ : HonestProposal r k Q) (hLwarm : s₀ + 2 * ep.k ≤ L.slot)
