@@ -321,6 +321,7 @@ Goldilocks/Lemmas/Growing/Healing/Kernel/VoteDomain.lean:32-226). For an honest 
 `z` at event `j` in a drained run, at a cast state `A` and cast store `st` holding `P` strictly
 above its finalized block, with `P` held early (by `ts l + Δ`, `l < a.slot`) and above the reset
 height `H`, the honest high attestations of `st`'s blocks sourced by locks of a family `Q₀`
+with honest counted ballots (`CountedBefore`, which give the early holders of their targets)
 whose lines are comparable with `P` up to cut `j`, each source of slot below the cast's (stock's
 row bound, `row_origin_label_lt_at`) or of the cast's slot with the attestation's target below a
 cast-slot block of `st` above `P` (a voter may cast as late as `ts s + Δ` and attestations are
@@ -346,7 +347,7 @@ def CastWalkDomain (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
     (∃ l < a.slot, ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
       P ∈ (Reads.atCut r x i).node.fg.tree ∧ r.2.cutTime i ≤ 4 * r.1.ΔAC * l + r.1.ΔAC) →
     HighAt r (resetHeight r g) P.root →
-    (∃ Q₀ : Lock → Nat → Prop,
+    (∃ Q₀ : Lock → Nat → Prop, CountedBefore r Q₀ ∧
       (∀ Y ∈ st.tree, ∀ att ∈ Y.fgPayload,
         r.2.point.HonestAt (r.2.key att.val) r.2.horizon → resetHeight r g < att.h →
         ∃ l' n', n' ≤ j ∧ Q₀ l' n' ∧ l'.slot ≤ a.slot ∧
