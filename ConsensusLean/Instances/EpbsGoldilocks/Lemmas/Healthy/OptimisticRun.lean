@@ -9,6 +9,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticPremises
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticReads
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -529,7 +530,8 @@ open Classical in
 named.** From the milestone's premises at `b` and `v` (valid, excuse-free run, a Healthy batch with
 denominator 4, a recovered drained start, `v` ready at `t + 2Δ` and awake and joined over the
 window): `b` is on `v`'s confirmed chain at an honest read of `[t, t + 2Δ)`. The open inputs:
-`b` an honest block (own-proposal acceptance), O1's fast part (`FastLocksComparable`, D1) and slow
+the honest proposer holding `b` right after its proposal (`hheld`, lane A; `b` is then an honest
+block by `proposal_mem_honestBlocks`), O1's fast part (`FastLocksComparable`, D1) and slow
 part (`hslow`, SC), and the post-reset line facts at the window's reads (`hline`: honest targets
 on `b`'s line, `b`'s height above the reset height and `b` above the finalized tip when held). -/
 theorem optimisticBeacon_of_parts (hv : (epbsSystem ep V).Valid r)
@@ -538,7 +540,9 @@ theorem optimisticBeacon_of_parts (hv : (epbsSystem ep V).Valid r)
     (hRD : RecoveredDrained ep r b.slot (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC)) (v : V)
     (hRR : ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
     (hAJ : Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
-    (hb : b ∈ HonestBlocks r) (hFLC : FastLocksComparable r b)
+    {i : Nat} (hP : HonestProposal r i b)
+    (hheld : b ∈ (Reads.atCut r (r.2.key b.proposer) (i + 1)).node.fg.tree)
+    (hFLC : FastLocksComparable r b)
     (hslow : ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
         (4 * r.1.ΔAC * b.slot - 1))).node.ac.locks, l.fast = false → b.slot ≤ l.expiry →
       NodesComparable r ⟨b.root, .pending⟩ l.target)
@@ -555,6 +559,7 @@ theorem optimisticBeacon_of_parts (hv : (epbsSystem ep V).Valid r)
   obtain ⟨-, hfb, hPH⟩ := hHB
   obtain ⟨g, a, hD, -⟩ := hRD
   have hinj := honestBlocks_rootInj hv hnc
+  have hb := proposal_mem_honestBlocks hv hP hheld
   have hτ : 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ≤ r.2.horizon := hRR.2.1
   set Hn := (r.2.sel (.c1 b.slot)).filter
     (fun k => r.2.point.HonestAt (r.2.key k) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC)) with hHn
