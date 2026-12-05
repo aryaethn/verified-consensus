@@ -168,7 +168,7 @@ private theorem finalized_of_anchor_steps {r : (epbsSystem ep V).Run} {g T : Tim
       S.prog (epbsProgress ep V) K .final X (S.ready K g r) r.2.horizon r)
     {s : Nat} (hs : 0 < s)
     (hpost : (epbsSystem ep V).heal (epbsContract ep) .final X g r < slotStart r s)
-    (hstart : max g 0 ≤ slotStart r s)
+    (hstart : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s)
     (duties : ∀ j ∈ [0, ep.fgSlots, 2 * ep.fgSlots, 3 * ep.fgSlots],
       Blocks.HonestReadyIn r.2.point r.2.key (fun u => r.2.sel (.proposer u))
         (s + j) ((epbsSystem ep V).cDur (epbsContract ep) r) (slotStart r (s + j)) r.1.ΔAC)
@@ -223,13 +223,19 @@ private theorem finalized_of_anchor_steps {r : (epbsSystem ep V).Run} {g T : Tim
     i₀ Q i A run hQdr hQ hQpos hQg ha hQA hclose haa
   have bound {u : Nat} (hu : u ≤ D.slot) : slotStart r u ≤ T :=
     (mono hu).trans (by linarith only [hDd, r.1.ΔAC_pos])
+  have ready {u : Nat} (hu : s ≤ u) : max g 0 + 4 * r.1.ΔAC ≤ slotStart r u :=
+    hstart.trans (mono hu)
   obtain ⟨h₁, hBs'⟩ := final_adjacent_step_of_suppliers r run hAdr (transfer a) proposal (rows a)
-    ha hb (by omega) haa (bound (by omega)) hseed heB hcB
+    ha hb (by omega) (ready (by omega)) haa (bound (by omega)) hseed heB hcB
   obtain ⟨h₂, hCs'⟩ := final_adjacent_step_of_suppliers r run (drained hAB.le)
-    (transfer a) proposal (rows a) hb hc (by omega) hba (bound (by omega)) hBs' heC hcC
+    (transfer a) proposal (rows a) hb hc (by omega) (ready (by omega))
+    hba (bound (by omega)) hBs' heC hcC
   obtain ⟨h₃, _⟩ := final_adjacent_step_of_suppliers r run (drained (by omega))
-    (transfer a) proposal (rows a) hc hd (by omega) hca (bound le_rfl) hCs' heD hcD
-  have hDstart := hstart.trans (mono (by omega : s ≤ D.slot))
+    (transfer a) proposal (rows a) hc hd (by omega) (ready (by omega))
+    hca (bound le_rfl) hCs' heD hcD
+  have hDstart : max g 0 ≤ slotStart r D.slot := by
+    have := ready (show s ≤ D.slot by omega)
+    linarith only [this, r.1.ΔAC_pos]
   have hrelay := hDstart.trans (le_add_of_nonneg_right r.1.ΔAC_pos.le)
   refine ⟨i, A, ha.1, hAs, final_anchor_ne_genesis (hAs ▸ hs) haa, hAs ▸ hAr, ?_⟩
   exact final_read_of_fixed_steps run
@@ -367,11 +373,13 @@ theorem healthyLive_of_anchor_steps (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
   intro r g X htimeout' run
   dsimp only
   intro hp s hs hpost duties T hT hhor
-  have hstart : max g 0 ≤ slotStart r s := by
+  have hstart : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s := by
     change max g 0 +
       (↑(40 * ep.k + 28 * ep.timeout + 44 * (X : Nat) + 75) : Time) * r.1.ΔAC <
         slotStart r s at hpost
-    exact (le_add_of_nonneg_right (mul_nonneg (Int.natCast_nonneg _) r.1.ΔAC_pos.le)).trans hpost.le
+    have hbudget : (4 : Time) ≤ ↑(40 * ep.k + 28 * ep.timeout + 44 * (X : Nat) + 75) := by
+      exact_mod_cast (show 4 ≤ 40 * ep.k + 28 * ep.timeout + 44 * (X : Nat) + 75 by omega)
+    exact (add_le_add_right (mul_le_mul_of_nonneg_right hbudget r.1.ΔAC_pos.le) _).trans hpost.le
   exact finalized_of_anchor_steps healing htimeout' run hp hs hpost hstart duties hT hhor
     (fun a => own r g a T) (fun a => seed r g a T) (fun a => transfer r g a T)
     (proposal r) (fun a => rows r g a T)
