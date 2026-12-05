@@ -211,7 +211,7 @@ private theorem optimistic_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
 
 private theorem receive_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
     (t : Time) (m : Message sp.n) : (receive sp A t m).saved = A.saved := by
-  cases m <;> simp only [receive] <;> first | rfl | (split <;> rfl)
+  cases m <;> simp only [receive] <;> (try split) <;> rfl
 
 private theorem tryHead_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
     (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
