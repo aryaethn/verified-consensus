@@ -7,14 +7,17 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Laws
@@ -27,8 +30,8 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 Confirmation witnesses keep the tally's slot and refined node. The same engine event can
 make more than one AC call, and a regular result can be vetoed without ceasing to be an event. -/
 
--- Keep call-level selection and frame provenance alongside their Sleepy invariant consumers.
-set_option linter.style.longFile 2400
+-- Keep call-level selection, read agreement, and frame provenance alongside their consumers.
+set_option linter.style.longFile 2600
 
 public section
 
@@ -1657,6 +1660,62 @@ private theorem sleepy_optimistic_support_input (hv : (epbsSystem ep V).Valid r)
   have hF := budget s (evtTime r j) (optimisticSlotStart hv hj hs) hh htime.le hne
   exact ⟨q, S, hj, hq, hk, hslot, hslot ▸ hF, hquorum,
     fun a ha => ⟨(Finset.mem_filter.mp ha).1, (Finset.mem_filter.mp ha).2.1⟩⟩
+
+/-- Every participant in the unrestricted held set of a native regular view has a seat. -/
+private theorem regular_participants_le (hv : (epbsSystem ep V).Valid r)
+    {w : V} {j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r w j) (hk : q.kind = .regular) :
+    q.heads.participants.card ≤ min (Fintype.card V) ep.headSeats := by
+  classical
+  obtain ⟨t, s, _, _, _, _, rfl⟩ := regularTally_native (y := w) (i := j)
+    ((mem_talliesAt_iff hv).trans (by simp only [tallyDelta_eq]))
+    (fun {e} he {ℓ} hℓ => eventLog_ac_step r hv he hℓ) hq hk
+  have hsub : ((eraseState (Reads.atCut r w j).node.ac).headView
+      (eraseFrame (Goldilocks.Node.frame (Reads.atCut r w j).node)) s ⊤).participants ⊆
+        r.2.sel (.c1 s) := by
+    intro k h
+    obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp h
+    obtain ⟨u, hu, hs⟩ := AC.mem_headView_held ha
+    have hseat := (Compat.seated_iff.mp (Compat.seated_atCut hv w j)).2 (a, u) hu
+    exact hs ▸ hseat
+  have hcard := (show r.2.ExecutionValid from hv).selValid (.c1 s)
+  change (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) at hcard
+  exact (Finset.card_le_card hsub).trans_eq (hcard.trans (min_comm ..))
+
+/-- Compare an exact optimistic call and a regular success of the same slot, including vetoed
+regular results. -/
+private theorem sleepy_mixed_calls_compatible (clean : CleanRun r) {b : Time}
+    (svc : ACServiceBefore r b) (budget : OptimisticCommitteeBudget r)
+    {v w : V} {i j p k s : Nat} {x z : Node} {Q : Tally (Fintype.card V)}
+    {e : LogEntry (Family.params (Reads.atCut r v i))} (he : (eventLog r v i)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v i)))} (hℓ : e.cut = .ac ℓ)
+    {U : State (Fintype.card V)} (hu : OptimisticInput e ℓ (evtTime r i) U)
+    (hs : s = (Family.params (Reads.atCut r v i)).slot (evtTime r i))
+    (hx : let sp := Family.params (Reads.atCut r v i)
+      let t := evtTime r i
+      let Φ := eraseFrame ℓ.frame
+      Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
+        (U.headView Φ (sp.slot t) ⊤) = some x)
+    {f : LogEntry (Family.params (Reads.atCut r w j))} (hf : (eventLog r w j)[k]? = some f)
+    (hQ : Q ∈ tallyDelta f) (hK : Q.kind = .regular) (hslot : Q.slot = s)
+    (hz : Confirmation.getConfirmation Q.frame Q.slot Q.heads = some z)
+    (hv : r.2.point.HonestAt v (evtTime r i)) (hw : r.2.point.HonestAt w (evtTime r j))
+    (ht : evtTime r j ≤ b) : CompatibleNodes r x z := by
+  have hj : j < r.2.events.length := by
+    by_contra! h
+    simp [eventLog, List.getElem?_eq_none h] at hf
+  obtain ⟨q, S, hi, hq, hk, hqs, _, hS, hmem⟩ :=
+    sleepy_optimistic_support_input clean.1 budget he hℓ hu hs hx
+  obtain ⟨m, hm⟩ := tallyDelta_ac hf hQ
+  have hr a ha := supporter_relay_at_regular_call clean.1 svc hv hw hq hi (Or.inr hk) hK
+    (hqs.trans hslot.symm) hf hm hQ ht (hmem a ha).1
+  have hQR := (mem_talliesAt_iff clean.1).mpr ⟨k, f, hf, hQ⟩
+  obtain ⟨a, _, hxa, hza⟩ := quorum_meets_majority Q.heads S _ _ _
+    (fun a ha => (hmem a ha).2) hr hS (regular_participants_le clean.1 hQR hK)
+    (Confirmation.deepest_spec hz).1.2
+  exact nodesComparable_iff.mp (nodesComparable_of_common clean.1 clean.2
+    (runExtends_of_tally clean.1 hi hv hq hxa)
+    (runExtends_of_tally clean.1 hj hw hQR hza))
 
 open Classical in
 /-- The optimistic supporter is an actual honest emitting call no later than its reader. -/

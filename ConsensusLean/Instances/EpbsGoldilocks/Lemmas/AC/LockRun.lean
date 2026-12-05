@@ -989,6 +989,14 @@ theorem tickPre_eq {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V)
       (r.2.stateBefore j v).st t (mempool r.2.inbox v t), (r.2.stateBefore j v).seen⟩ pre := by
   rfl
 
+/-- The node before a tick's duties is the node at the cut, with the clock's transaction input. -/
+theorem tickPre_nil {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V).Run)
+    (v : V) (j : Nat) (t : Time) :
+    (tickPre r v j t []).1.st.key = (Reads.atCut r v j).key ∧
+      ∃ inp, (tickPre r v j t []).1.st.node =
+        {(Reads.atCut r v j).node with ac := {(Reads.atCut r v j).node.ac with input := inp}} :=
+  ⟨rfl, _, rfl⟩
+
 /-- What a duty prefix of an awake tick, the rest of its duties and its gossip release, the tick
 releases. -/
 private theorem tickPre_releases {V : Type} [Fintype V] [DecidableEq V]
@@ -1091,6 +1099,47 @@ theorem nodeStepOn_tickPost {V : Type} [Fintype V] [DecidableEq V]
   have h0 := inv_tickPre r ((nodeLift_true _).on G).toStep v he hw hG hds
     ⟨⟨trivial, nodeChain_atCut r v j⟩, hS⟩
   exact (inv_tickPost r H v he hw hG hds ⟨⟨⟨hQ, h0.1.1.2⟩, h0.1.2⟩, h0.2⟩).1.1
+
+/-- **A step lift from the tick's own AC call to the end of the tick.** `Q` after the AC tick
+call on the post-clock node of `v`'s awake tick at event `j` (the first duty) holds at cut
+`j + 1`: the call's releases and the remaining duties are steps of the lift. -/
+theorem nodeStepOn_tickCall {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r) {G : Time → Prop}
+    {Q : Local ep (pubOf r.1) → Prop}
+    (H : NodeStepOn (fun x => ∃ w τ o, (r.2.releases w o τ ∨ r.2.receives w o τ) ∧ x ∈ o.parts)
+      G Q) (v : V) {j : Nat} {t : Time}
+    (he : r.2.events[j]? = some (.tick v t)) (hw : r.1.awake v t = true) (hG : G t)
+    (hQ : let L := (tickPre r v j t []).1.st
+      Q { L with node := (Goldilocks.Node.acCall L.key L.node t .tick).1 }) :
+    Q (Reads.atCut r v (j + 1)) := by
+  have H' := H.mono (G' := fun τ => G τ ∧ τ = t) fun _ h => h.1
+  obtain ⟨post, hds⟩ : ∃ post, (protoOf (epbsFamily ep) r.1).duties t = [.tick t] ++ post :=
+    ⟨_, rfl⟩
+  have hS := (inv_atCut r ((nodeLift_true _).on fun _ => True) v j
+    fun _ _ _ _ _ _ => ⟨trivial, trivial⟩).2
+  have h0 := inv_tickPre r ((nodeLift_true _).on G).toStep v he hw hG (pre := []) (post := _)
+    (by rw [hds]; rfl) ⟨⟨trivial, nodeChain_atCut r v j⟩, hS⟩
+  let L := (tickPre r v j t []).1.st
+  have h₁ : Inv0 Q {L with node := (Goldilocks.Node.acCall L.key L.node t .tick).1} :=
+    ⟨hQ, AC.nodeChain_acCall h0.1.1.2 _ _ _⟩
+  have hA : InvG (RunOk r) (fun τ => G τ ∧ τ = t) Q (Family.act L (.tick t)).1 :=
+    ⟨⟨invFrame H' (invFrame H' h₁ h0.1.2.1 rfl rfl) h0.1.2.1 rfl rfl, h0.1.2⟩,
+      h0.2.1, h0.2.2⟩
+  have hrel := (tickPre_releases r v he hw (pre := [.tick t]) hds).1
+  have hsel : r.2.ownKey v ∈ r.2.sel ((protoOf (epbsFamily ep) r.1).role (.tick t)) := by
+    change r.2.ownKey v ∈ r.2.sel .localDuty
+    have hv' : r.2.ExecutionValid := hv
+    rw [show r.2.sel .localDuty = Finset.univ from hv'.selValid .localDuty]
+    exact Finset.mem_univ _
+  have hpre : InvG (RunOk r) (fun τ => G τ ∧ τ = t) Q (tickPre r v j t [.tick t]).1.st := by
+    rw [tickPre_eq] at hrel ⊢
+    rw (config := {transparency := .default}) [r.2.runDuties_cons, r.2.dutyStep_eq,
+      ite_eq_left hsel] at hrel ⊢
+    exact releaseAll_invariant (P := protoOf (epbsFamily ep) r.1)
+      (InvG (RunOk r) (fun τ => G τ ∧ τ = t) Q) _ _ _ _
+      (fun s o _ ho hs => invRecordOwn H' hs o _ (fun x hx =>
+        ⟨v, t, o, Or.inl ⟨j, Or.inl he, hrel o (List.mem_append_left _ ho)⟩, hx⟩)) hA
+  exact (inv_tickPost r H v he hw hG hds hpre).1.1
 
 /-- **One node event under a step lift, guarded at the event's time only.** As
 `nodeStepOn_succ`, but `G` is required only at the time of event `i` (a tick or delivery of
