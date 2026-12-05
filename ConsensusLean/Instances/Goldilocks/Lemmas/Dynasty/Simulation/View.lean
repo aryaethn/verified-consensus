@@ -35,7 +35,7 @@ private theorem release_inventory (k : Fin (Fintype.card V))
       ⟨c, List.mem_append_right _ List.mem_cons_self, Model.Obj.Contains.refl _⟩
 
 omit [DecidableEq V] in
-private theorem candidate_canonical (v : V)
+theorem candidate_canonical (v : V)
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
     (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) o
     (ho : o ∈ rho.signedCandidate v d
