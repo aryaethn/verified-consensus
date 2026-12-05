@@ -235,16 +235,17 @@ theorem statusFirstCover_of_count {Q : Lock → Nat → Prop} {z : Time}
 honest seats of `HonestViewMajority` cover the source's status: each one's ballot is above the
 source's beacon (`hBA`, the beacon carry) and emitted before the cast, so extends the source
 (prior carry), in the cast frame too (`frame_extends_of_runExtends`); none equivocates. -/
-theorem statusCoverInput_of_views (hv : (epbsSystem ep V).Valid r)
+theorem statusCoverInput_of_views_by (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {g z : Time}
     (hM : HonestViewMajority r g z)
     (hFirst : StatusFirstCover r Q z) (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
     (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
     (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
       r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b)
-    (hFB : ∀ L n, Q L n → ∀ v j s, L.slot < s → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
-      ∀ a j', EmittedAt r a j' → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B) :
+    (hFB : ∀ L n, Q L n → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
+      L.slot + 1 < c.slot → ∀ a j', EmittedAt r a j' → a.slot = c.slot - 1 →
+      ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key c.signer) (j + 1)).node.fg.F B) :
     StatusCoverInput r Q z := by
   classical
   rw [statusCoverInput_iff]
@@ -282,7 +283,7 @@ theorem statusCoverInput_of_views (hv : (epbsSystem ep V).Valid r)
   have hg : g ≤ 4 * r.1.ΔAC * ((c.slot - 1 - 1 : Nat) : Int) :=
     (hQg L n hL).trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (by omega)) (by linarith))
   obtain ⟨H, hH, hHc, -, hHa⟩ := honestViewMajority_iff.mp hM _ j q (c.slot - 1) hi hvj hq hk hqs
-    (by omega) hg hz (hFB L n hL _ j _ (by omega) hvj)
+    (by omega) hg hz (hFB L n hL c j hc hjz hs)
     fun a j' ha _ => honestTargetSlot_iff.mp (honestTargetSlot_of_run hv hnc) a j' ha
   obtain ⟨st, hr, -, hsub, hfr⟩ :=
     castFrameStore_iff.mp (castFrameStore_of_run hv) _ j q c hq hqe hvj
@@ -308,6 +309,25 @@ theorem statusCoverInput_of_views (hv : (epbsSystem ep V).Valid r)
       omega
     rw [hempty, Finset.card_empty, Nat.add_zero]
     exact hHc
+
+/-- The view cover from finalized ancestry at all queried slots and cuts. -/
+theorem statusCoverInput_of_views (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {g z : Time}
+    (hM : HonestViewMajority r g z)
+    (hFirst : StatusFirstCover r Q z) (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
+    (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
+    (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
+      r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b)
+    (hFB : ∀ L n, Q L n → ∀ v j s, L.slot < s → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
+      ∀ a j', EmittedAt r a j' → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B) :
+    StatusCoverInput r Q z := by
+  refine statusCoverInput_of_views_by hv hnc hM hFirst hQg hQz hBA ?_
+  intro L n hL c j hc _ hs
+  obtain ⟨q, hq, -, hh⟩ := emittedAt_iff.mp hc
+  have ht := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j
+    (emittedAt_lt_length hv hc) q hq).1
+  exact hFB L n hL _ j _ (by omega) (ht ▸ hh)
 
 end Consensus.EpbsGoldilocks
 
