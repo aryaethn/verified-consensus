@@ -746,6 +746,20 @@ def LockCarryCoreNode (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat �
         CastLineReady r P a (r.2.key a.signer) j) →
       BallotAbove r l.target.root a
 
+theorem lockCarryCoreNode_iff {z : Time} {Q : Lock → Nat → Prop} :
+    LockCarryCoreNode r z Q ↔
+    ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+        (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+        (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+        (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+          RunExtends r l'.target b.target) →
+        RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+        RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+        (Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
+          CastLineReady r P a (r.2.key a.signer) j) →
+        BallotAbove r l.target.root a := Iff.rfl
+
 /-- **The node-level carry step from a majority cover** (`lockCarryCore_of_majorityCover_before`
 with the anchor from `ConfAnchorBeforeNode`). -/
 theorem lockCarryCoreNode_of_majorityCover_before (hv : (epbsSystem ep V).Valid r)
