@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlinePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineSameSlotCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.PreFloorLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes
@@ -518,7 +519,7 @@ theorem deadline_prefix_of_frameWindow {g : Time} {s₀ N M : Nat} {top : Prop}
     (hQV : Q ∈ q.frame.viableHeads)
     (hReady : ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
       ReadyPayload C A.holds (fun E => ∃ τ < q.time,
-        (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id)
+        (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id) :
     let sp := Family.params (Reads.atCut r y j)
     (∀ C D st, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D st →
       Extends q.frame aq ⟨C.root, st⟩ → Extends q.frame ⟨D.root, .pending⟩ ap →
@@ -545,7 +546,7 @@ theorem deadline_prefix_of_frameWindow {g : Time} {s₀ N M : Nat} {top : Prop}
     mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr huw) (by linarith only [hΔ])
   have hgk : g ≤ slotStart r k := by
     have h1 := hmono hBs₀
-    have h2 := hmono (show B.slot ≤ k by omega)
+    have h2 := hmono (show B.slot ≤ k by have := ep.two_le_k; omega)
     have := le_max_left g 0
     linarith only [h1, h2, hg, this, hΔ]
   have : Nonempty V := ⟨r.2.key Q.proposer⟩
