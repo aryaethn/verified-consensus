@@ -4,6 +4,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
@@ -425,6 +426,21 @@ private theorem regular_relay_at_call {x y : V} {i j p : Nat}
     exact Or.inr
       ⟨u, held hu (hus.trans hs), v, held hv (hvs.trans hs), hne, hua, hva, huk, hvk, hus, hvs⟩
 
+/-- A regular read occurs after the relay deadline for an early ballot if the
+reader's last restart was no later than the start of the ballot's slot. -/
+private theorem regular_relay_deadline {y : V} {j s : Nat} {sent : Time}
+    (hread : evtTime r j = 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC)
+    (hsent : sent < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC)
+    (hrst : ∀ i ≤ j, RestartAt r y i → evtTime r i ≤ 4 * r.1.ΔAC * s) :
+    deadline r y j sent r.1.ΔAC ≤ evtTime r j := by
+  have hΔ := r.1.ΔAC_pos
+  have hd := Family.deadline_le (τ := sent) (δ := r.1.ΔAC) hrst
+  have hm : max sent (4 * r.1.ΔAC * s) < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC :=
+    max_lt hsent (by linarith)
+  rw [hread]
+  push_cast
+  linarith
+
 private theorem optimisticSlotStart (hv : (epbsSystem ep V).Valid r) {y : V} {i s : Nat}
     (hi : i < r.2.events.length) (hs : s = (Family.params (Reads.atCut r y i)).slot (evtTime r i)) :
     4 * r.1.ΔAC * s ≤ evtTime r i := by
@@ -671,6 +687,53 @@ private theorem optimistic_tally_at_call (hv : (epbsSystem ep V).Valid r) {y : V
       rw [hp, ← List.singleton_append, List.length_append, Nat.add_sub_cancel, List.take_left] at hq
       obtain rfl := List.mem_singleton.mp hq
       exact (TallyKind.noConfusion (hpk.symm.trans hk))
+
+/-- Unlike the tally-based writer witness, this dichotomy keeps the actual successful
+selection after the emitted HEAD, or the pre-attempt ancestor of the lock. -/
+private theorem tryHead_lock_writer {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n)
+    (hF : ∀ x : Node, (∃ B ∈ Φ.tree, B.root = x.root) → Extends Φ ⟨Φ.F.root, .pending⟩ x)
+    {l : Lock} (hl : l ∈ (AC.tryHead sp A Φ t self).1.locks) :
+    (∃ k ∈ A.locks, Extends Φ l.target k.target) ∨
+      ∃ em ∈ (AC.tryHead sp A Φ t self).2, ∃ a, em.msg = .head a ∧
+        let U := AC.receive sp em.readPoint t em.msg
+        Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
+          (U.headView Φ (sp.slot t) ⊤) = some l.target := by
+  have hw (k : Lock) (hk : k ∈ (AC.walk sp A Φ t false).1.locks) :
+      ∃ k₀ ∈ A.locks, Extends Φ k.target k₀.target := by
+    rw [AC.walk_locks] at hk
+    obtain ⟨live, hlive, _, _, _, heq, hmove⟩ := AC.unlock_locks hk
+    obtain ⟨old, hold, _, _, _, _, _, _, hdown⟩ := AC.mem_live hlive
+    refine ⟨old, hold, Relation.ReflTransGen.trans ?_ hdown⟩
+    by_cases h : sp.slot t - 1 ≤ live.slot
+    · rw [heq h]
+    · rcases hmove (Nat.lt_of_not_ge h) with he | ⟨x, he, _, hx, _⟩
+      · rw [he]
+        exact hF _ (AC.live_root hlive)
+      · exact he.symm ▸ hx
+  revert hl
+  unfold AC.tryHead
+  dsimp only
+  split
+  · exact fun hl => Or.inl ⟨l, hl, .refl⟩
+  generalize AC.walk sp A Φ t false = w at hw ⊢
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hw ⊢
+  split
+  · exact fun hl => Or.inl ⟨l, hl, .refl⟩
+  split
+  · exact fun hl => Or.inl (hw l hl)
+  intro hl
+  have recv (R : State sp.n) (a : HeadVote sp.n) :
+      (AC.receive sp R t (.head a)).locks = R.locks := rfl
+  rcases AC.optimistic_locks hl with hl | hl | ⟨_, hsel⟩
+  · rw [recv] at hl
+    exact Or.inl (hw l hl)
+  · obtain ⟨k, hk, _, _, _, _, _, _, hkDown⟩ := AC.mem_live hl
+    rw [recv] at hk
+    obtain ⟨old, hold, hdown⟩ := hw k hk
+    exact Or.inl ⟨old, hold, hkDown.trans hdown⟩
+  · exact Or.inr ⟨_, List.mem_singleton_self _, _, rfl, hsel⟩
 
 private def frozenTree (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (s : Nat) : Set (Beacon sp.n) :=
