@@ -226,7 +226,7 @@ theorem update_adopts_of_heads (h : SleepyRowInputs ep V) (hr : SleepyReadInputs
       RunExtends r b (Reads.atCut r y (k + 1)).node.ac.latestConfirmed := by
   have hv := hrun.1.1
   obtain ⟨x, H, hx, hbx, hVotes, hMaj⟩ :=
-    reader_batch h hrun hsvc hk hy hdu hud hb hFb
+    reader_batch h hrun hsvc hk hy hdu hud hjoin hb hFb
       fun a ha ham => by
         obtain ⟨w, j, q, e, ℓ, hw, he, hc, hem⟩ := honestHead_iff.mp ha
         exact hheads w j q e ℓ a hw he hc hem ham

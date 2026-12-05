@@ -10,6 +10,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Proposal
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -147,16 +148,12 @@ theorem rooted_of_support {n : Nat} {A : State n} {Φ : Frame n} {s : Nat} {c : 
   · exact absurd h (not_lt.mpr le_top)
 
 /-- **A ready node restarted only before its awake window.** -/
-theorem ready_restart_le (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time}
-    (hy : ReadyRead ep r y u) {j : Nat} (hR : RestartAt r y j) (hju : evtTime r j ≤ u) :
-    evtTime r j ≤ max 0 (u - 19 * r.1.ΔAC) := by
+theorem ready_restart_event_le (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time}
+    (hy : ReadyRead ep r y u) {j : Nat} {w : Time} (hw : r.2.events[j]? = some (.restart y w))
+    (hwu : w ≤ u) : w ≤ max 0 (u - 19 * r.1.ΔAC) := by
   have hc : (epbsSystem ep V).cDur (epbsContract ep) r = 19 * r.1.ΔAC := rfl
   obtain ⟨-, -, -, hawk⟩ := hy
-  obtain ⟨w, hw⟩ := Family.restart_event hv hR
   obtain ⟨-, -, hsl⟩ := hv.restart_at_wake y w (List.mem_of_getElem? hw)
-  rw [Family.evtTime_of hw] at hju ⊢
-  change w ≤ u at hju
-  change w ≤ max 0 (u - 19 * r.1.ΔAC)
   by_contra hgt
   push Not at hgt
   have h0 := (le_max_left 0 (u - 19 * r.1.ΔAC)).trans_lt hgt
@@ -167,6 +164,30 @@ theorem ready_restart_le (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time}
   have h2 : r.1.awake y (w - 1) = true := hawk (w - 1) hlo (by linarith)
   rw [h2] at hsl
   exact Bool.noConfusion hsl
+
+theorem ready_restart_le (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time}
+    (hy : ReadyRead ep r y u) {j : Nat} (hR : RestartAt r y j) (hju : evtTime r j ≤ u) :
+    evtTime r j ≤ max 0 (u - 19 * r.1.ΔAC) := by
+  obtain ⟨w, hw⟩ := Family.restart_event hv hR
+  rw [Family.evtTime_of hw] at hju ⊢
+  exact ready_restart_event_le hv hy hw hju
+
+/-- **A ready node's restart time at a cut not after its readiness is before its awake
+window.** -/
+theorem ready_restartTime (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time}
+    (hy : ReadyRead ep r y u) {k : Nat} (hk : k ≤ r.2.events.length) (hku : r.2.cutTime k ≤ u) :
+    (Reads.atCut r y k).node.ac.restartTime ≤
+      ((max 0 (u - 19 * r.1.ΔAC) : Time) : WithBot Time) := by
+  rcases restartTime_atCut (r := r) y k with he | ⟨j, hj, w, hw, he⟩
+  · rw [he]; exact bot_le
+  rw [he, WithBot.coe_le_coe]
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hwk : w ≤ r.2.cutTime k := by
+    have := hl.cutTime_mono (j + 1) k hj hk
+    change r.2.cutTime (j + 1) ≤ _ at this
+    simp only [Model.Run.cutTime, hw] at this
+    exact this
+  exact ready_restart_event_le hv hy hw (hwk.trans hku)
 
 /-- **An honest slot-`m` HEAD is in the reader's pool, stamped before `t_m + 2Δ`.** The cast is
 in `[t_m, t_m + Δ]`; the reader's update tick consumes slot-`m` HEADs (`tick_consumes`) and
@@ -247,6 +268,19 @@ theorem emitted_stamped (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horiz
     obtain ⟨jc, hjc⟩ := emitted c' tc (List.mem_filter.mp hcm).1 hck'
     exact hne (once b' c' jb jc hjb hjc (hbk.trans hck'.symm) (hbs.trans hcs.symm))
 
+/-- **A seated honest node joined before its HEAD deadline tick casts by then** (the C-AC
+lane's `seat_casts_by_deadline`, stated here until it lands; the regime-free engine step of
+stock `cast_of_awake_joined`). -/
+theorem seat_casts (hv : (epbsSystem ep V).Valid r) {v : V} {m k : Nat}
+    (he : r.2.events[k]? = some (.tick v (4 * r.1.ΔAC * m + r.1.ΔAC)))
+    (hw : r.1.awake v (4 * r.1.ΔAC * m + r.1.ΔAC) = true)
+    (hk : r.2.ownKey v ∈ r.2.sel (.c1 m)) (hm : 1 ≤ m)
+    (hj : (Reads.atCut r v k).node.ac.restartTime ≤
+      ((4 * r.1.ΔAC * ((m - 1 : Nat) : Int) : Time) : WithBot Time))
+    (hh : r.2.point.HonestAt v (4 * r.1.ΔAC * m + r.1.ΔAC)) :
+    ∃ a j, j ≤ k ∧ EmittedAt r a j ∧ a.signer = r.2.ownKey v ∧ a.slot = m := by
+  sorry
+
 section Leaves
 
 variable (r)
@@ -271,6 +305,8 @@ theorem emitted_early (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
     (hsvc : ACServiceBefore r r.2.horizon) {y : V} {k m : Nat} {u : Time}
     (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
     (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hjoin : AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
+      (updateTime r m))
     {a : HeadVote (Fintype.card V)} {j : Nat} (hE : EmittedAt r a j) (ham : a.slot = m)
     (hhd : r.2.point.HonestAt (r.2.key a.signer) (updateTime r m))
     (hFt : RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ a.target) :
@@ -282,6 +318,8 @@ theorem honest_participant_vote (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
     (hsvc : ACServiceBefore r r.2.horizon) {y : V} {k m : Nat} {u : Time}
     (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
     (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hjoin : AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
+      (updateTime r m))
     (hFt : ∀ a, HonestHead r a → a.slot = m →
       RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ a.target) :
     ∀ k' ∈ (updateView r y k m).participants, r.2.point.HonestAt (r.2.key k') (updateTime r m) →
@@ -312,7 +350,7 @@ theorem honest_participant_vote (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
   obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk'
   obtain ⟨ham, j, hj⟩ := held a ha hhon
   have hH := honestHead_of_emitted hv hj
-  refine ⟨a, ha, rfl, ham, emitted_early r h hrun hsvc hk hy hdu hud hj ham hhon
+  refine ⟨a, ha, rfl, ham, emitted_early r h hrun hsvc hk hy hdu hud hjoin hj ham hhon
     (hFt a hH ham), fun a' ha' hs => ?_, hH⟩
   obtain ⟨ham', j', hj'⟩ := held a' ha' (hs ▸ hhon)
   exact (honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)) a' a j' j hj' hj hs
@@ -323,12 +361,53 @@ participates in the reader's view.** -/
 theorem ready_seat_participates (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
     (hsvc : ACServiceBefore r r.2.horizon) {y : V} {k m : Nat} {u : Time}
     (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
-    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC) :
+    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hjoin : AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
+      (updateTime r m)) :
     ∀ k' ∈ r.2.sel (.c1 m),
       r.2.point.Ready ((epbsSystem ep V).cDur (epbsContract ep) r) (r.2.key k')
         (4 * r.1.ΔAC * m + r.1.ΔAC) → r.2.point.HonestAt (r.2.key k') (updateTime r m) →
       k' ∈ (updateView r y k m).participants := by
-  sorry
+  classical
+  intro k' hk' hrd hhd
+  have hv := hrun.1.1
+  have hΔ := r.1.ΔAC_pos
+  let v := r.2.key k'
+  let T : Time := 4 * r.1.ΔAC * m + r.1.ΔAC
+  have hT0 : 0 ≤ T := by positivity
+  have hTd : T ≤ updateTime r m := by unfold updateTime; linarith
+  have hTh : T ≤ r.2.horizon := hTd.trans (hdu.trans hy.2.1)
+  have hrT : ReadyRead ep r v T := ⟨hT0, hTh, hrd⟩
+  have hhon : r.2.point.HonestAt v T := hrd.1
+  have hawake : r.1.awake v T = true := hrd.2 T (max_le hT0 (by
+    change T - 19 * r.1.ΔAC - 1 ≤ T; linarith)) le_rfl
+  obtain ⟨kt, hkt⟩ := List.mem_iff_getElem?.mp (hv.tick_total v T hT0 hTh hhon hawake)
+  have hkv : r.2.ownKey v = k' := r.2.key.symm_apply_apply k'
+  rcases Nat.eq_zero_or_pos m with hm0 | hm1
+  · sorry
+  have hktl : kt < r.2.events.length := (List.getElem?_eq_some_iff.mp hkt).1
+  have hjoinT : (Reads.atCut r v kt).node.ac.restartTime ≤
+      ((4 * r.1.ΔAC * ((m - 1 : Nat) : Int) : Time) : WithBot Time) := by
+    have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+    have hc := hl.cutTime_mono kt (kt + 1) (Nat.le_succ kt) hktl
+    have hct : r.2.cutTime (kt + 1) = T := by simp only [Model.Run.cutTime, hkt]; rfl
+    refine (ready_restartTime hv hrT hktl.le (hc.trans hct.le)).trans (WithBot.coe_le_coe.mpr ?_)
+    have : ((m - 1 : Nat) : Int) = (m : Int) - 1 := by omega
+    rw [this]
+    have hm1' : (1 : Int) ≤ m := by exact_mod_cast hm1
+    refine max_le (by nlinarith) ?_
+    change 4 * r.1.ΔAC * m + r.1.ΔAC - 19 * r.1.ΔAC ≤ 4 * r.1.ΔAC * ((m : Int) - 1)
+    linarith
+  obtain ⟨a, j, -, hE, hsg, ham⟩ := seat_casts hv hkt hawake (hkv ▸ hk') hm1 hjoinT hhon
+  rw [hkv] at hsg
+  obtain ⟨t, ht, hmem⟩ := emitted_stamped hrun hsvc hk hy hdu hud hjoin hE ham (hsg ▸ hhd)
+  refine Finset.mem_image.mpr ⟨a, ?_, hsg⟩
+  change a ∈ ((eraseState (Reads.atCut r y k).node.ac).heads.read m ⊤ _).held
+  unfold Pool.read
+  refine (@List.mem_dedup _ (@instDecidableEqBallot _ Node
+    (fun a b => Classical.propDecidable (a = b))) _ _).mpr ?_
+  exact List.mem_map.mpr ⟨(a, t), List.mem_filter.mpr ⟨hmem,
+    decide_eq_true ⟨ham, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_top _)⟩⟩, rfl⟩
 
 /-- **The reader's participants are committee seats.** -/
 theorem participants_seats (hrun : SleepyRun r) {y : V} {k m : Nat} :
@@ -353,7 +432,9 @@ participants. -/
 theorem reader_batch (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
     (hsvc : ACServiceBefore r r.2.horizon) {y : V} {k m : Nat} {u : Time}
     (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
-    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC) {b : Node}
+    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hjoin : AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
+      (updateTime r m)) {b : Node}
     (hb : b.status = .pending)
     (hFb : RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ b)
     (hheads : ∀ a, HonestHead r a → a.slot = m → RunExtends r b a.target) :
@@ -373,9 +454,9 @@ theorem reader_batch (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
   have hdh : d ≤ r.2.horizon := hdu.trans hy.2.1
   let D := updateView r y k m
   let H := D.participants.filter fun k' => r.2.point.HonestAt (r.2.key k') d
-  have hvote := honest_participant_vote r h hrun hsvc hk hy hdu hud
+  have hvote := honest_participant_vote r h hrun hsvc hk hy hdu hud hjoin
     fun a ha ham => RunExtends.trans hFb (hheads a ha ham)
-  have hready := ready_seat_participates r h hrun hsvc hk hy hdu hud
+  have hready := ready_seat_participates r h hrun hsvc hk hy hdu hud hjoin
   have hseats := participants_seats r hrun (y := y) (k := k) (m := m)
   -- counting
   let K := (r.2.sel (.c1 m)).map r.2.key.toEmbedding
