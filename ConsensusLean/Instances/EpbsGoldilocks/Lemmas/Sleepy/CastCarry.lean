@@ -11,9 +11,14 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 
 /-! # The Sleepy directed carry at one cast
@@ -251,6 +256,73 @@ theorem castT₀_of_supporter (clean : CleanRun r) {b₀ : Time} (hsvc : ACServi
     simpa only [Model.Run.cutTime, hev] using het
   exact cast_line_stored_svc hv hsvc hvh hq ha hb₀ (l := c.slot) (by omega)
     ⟨_, jc + 1, emittedAt_lt_length hv hc, hcut ▸ hqch, hT', (emittedAt_time hv hc).2⟩ hFb
+
+/-- A predecessor HEAD need not target a predecessor-slot block. If the cast root is below
+its target, that target is nevertheless in the cast frame and has a pre-freeze block entry
+at the cut before the emitting event. -/
+theorem cast_predecessor_target_stamp (sleepy : SleepyRun r)
+    (svc : ACServiceBefore r r.2.horizon) {a c : HeadVote (Fintype.card V)} {j i : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (ha : q.emittedHead = some a) (hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j))
+    (hc : EmittedAt r c i) (hs : c.slot + 1 = a.slot)
+    (hF : RunExtends r ⟨q.frame.F.root, .pending⟩ c.target)
+    (hFj : RunExtends r ⟨(Reads.atCut r (r.2.key a.signer) j).node.fg.F.root, .pending⟩
+      ⟨q.frame.F.root, .pending⟩) :
+    let y := r.2.key a.signer
+    let sp := Family.params (Reads.atCut r y j)
+    ∃ B ∈ q.frame.tree, B.root = c.target.root ∧ B.slot ≤ c.slot ∧
+      (B.slot = c.slot → c.target.status = .pending) ∧
+      ∃ u < Goldilocks.AC.freeze sp (sp.slot q.time),
+        (B, u) ∈ (Reads.atCut r y j).node.ac.blocks := by
+  intro y sp
+  have hv := sleepy.1.1
+  have hnc := sleepy.1.2
+  have hΔ := r.1.ΔAC_pos
+  have hj := (head_cast_sends hv hq ha).1.2.1
+  have hi := emittedAt_lt_length hv hc
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  obtain ⟨T, hT, hTr, hTs⟩ := emitted_target_slot_le hv hc
+  have hTh : T ∈ HonestBlocks r := by
+    obtain ⟨qc, hqc, hqa, hh⟩ := emittedAt_iff.mp hc
+    refine honestBlocks_of_cut hv ⟨hi, ?_⟩ hT
+    change r.2.point.HonestAt (r.2.key c.signer) (evtTime r i)
+    rwa [(head_cast_sends hv hqc hqa).2.1]
+  have hR := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
+  have hFmem := (Goldilocks.Store.cache_invariants _ _ _ _ hR).1
+  have hFh := store_subset_honestBlocks hv (k := j) hj.le
+    (fun hf => hy (r.2.point.faultyAt_mono (laws.cutTime_mono j (j + 1) (by omega) hj) hf)) hFmem
+  have hinj := (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  have hFb : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F T := by
+    obtain ⟨G, _, he⟩ := runExtends_iff.mp (runExtends_trans hFj hF)
+    obtain ⟨C, hC, hCr, hFC⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G, ∅⟩) hinj hFh he
+    obtain rfl : C = T := hinj hC hTh (hCr.trans hTr.symm)
+    exact hFC
+  have hbudget : 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 2 * r.1.ΔAC ≤ r.2.horizon := by
+    have ht := (head_cast_sends hv hq ha).2.2.1
+    have hJ := laws.cutTime_le_horizon (j + 1) hj
+    change evtTime r j ≤ r.2.horizon at hJ
+    have he : a.slot - 1 = c.slot := by omega
+    rw [he]
+    rw [← hs, Nat.cast_add, Nat.cast_one, mul_add, mul_one] at ht
+    linarith
+  obtain ⟨k, hkj, hTk, hkf⟩ := castT₀_of_supporter sleepy.1 svc hy hq ha hbudget hc hs hTh hTr hFb
+  obtain ⟨st, hr, _, hfr, hlo, hhi, _, hanc, _⟩ := Family.castStore_in_cut hq ha
+  have hTst := hlo (Family.fg_blocks_mono hv y hkj hTk)
+  have hFs := (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
+  have hFst : st.Anc st.F T := by
+    have h := hF
+    rw [hfr] at h
+    change RunExtends r ⟨st.F.root, .pending⟩ c.target at h
+    have he := extends_store_of_run_valid hv hnc ⟨hj, hy⟩ h ⟨T, hhi hTst, hTr⟩
+    have hR' := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).1
+    obtain ⟨D, hD, hDr, hFD⟩ := anc_of_extends
+      (Goldilocks.Store.accepted_tree _ _ _ _ hR').2.1.1 (hhi hFs) he
+    obtain rfl : D = T := hinj (store_subset_honestBlocks hv (Nat.succ_le_of_lt hj) hy hD) hTh
+      (hDr.trans hTr.symm)
+    exact hanc _ hFs _ hTst hFD
+  obtain ⟨u, hu, hBu⟩ := block_entry_of_early_cut hv hj hkj hTk
+  exact ⟨eraseBlock T, hfr ▸ ⟨T, ⟨hTst, hFst⟩, rfl⟩, hTr, hTs,
+    fun ht => emitted_target_pending hv hc hT hTr ht, u, hu.trans_lt hkf, hBu⟩
 
 end Consensus.EpbsGoldilocks
 
