@@ -455,6 +455,24 @@ private theorem LockTrace.writer {sp : Goldilocks.AC.ACParams} {R : Node → Nod
     · obtain ⟨f, hf, x, hx, hp⟩ := hw
       exact Or.inr ⟨f, List.mem_cons_of_mem _ hf, x, hx, hp⟩
 
+/-- Fold an indexed lock invariant forward along a trace, starting at index `q`. -/
+private theorem LockTrace.forward {sp : Goldilocks.AC.ACParams} {P : Nat → List Lock → Prop}
+    {a b} {es : List (LogEntry sp)} (h : LockTrace sp a es b) (q : Nat) (h0 : P q a.1)
+    (step : ∀ p e, es[p]? = some e → P (q + p) e.acPre.locks → P (q + p + 1) e.acPost.locks) :
+    P (q + es.length) b.1 ∧ ∀ p e, es[p]? = some e → P (q + p) e.acPre.locks := by
+  induction h generalizing q with
+  | nil => exact ⟨h0, fun _ _ he => nomatch he⟩
+  | @cons a e es ls hae _ _ ih =>
+    have hpre : P q e.acPre.locks := by subst hae; exact h0
+    have hq : ∀ p, q + 1 + p = q + (p + 1) := fun p => by omega
+    obtain ⟨hend, hall⟩ := ih (q + 1) (step 0 e rfl hpre) fun p e' he' hp => by
+      rw [hq p] at hp ⊢
+      exact step (p + 1) e' he' hp
+    refine ⟨by rw [List.length_cons, ← hq]; exact hend, fun p e' he' => ?_⟩
+    cases p with
+    | zero => cases he'; exact hpre
+    | succ p => rw [← hq]; exact hall p e' he'
+
 /-- FG entries preserve the AC lock list. -/
 theorem eventLog_fg_locks {y : V} {j : Nat} {e : LogEntry (Family.params (Reads.atCut r y j))}
     (he : e ∈ eventLog r y j) {f} (hf : e.cut = .fg f) : e.acPost.locks = e.acPre.locks :=
@@ -470,6 +488,19 @@ theorem eventLog_lock_writer {y : V} {j : Nat} {R : Node → Node → Prop}
     (∃ k ∈ (Reads.atCut r y j).node.ac.locks, R l.target k.target) ∨
       ∃ e ∈ eventLog r y j, ∃ x, wrote e x ∧ R l.target x :=
   (lockTrace_atCut y j).writer step refl trans hl
+
+/-- Fold an indexed lock invariant forward through an event's call log: it holds at the
+start of the event, before every entry, and at the end of the event. -/
+theorem eventLog_locks_forward {y : V} {j : Nat} {P : Nat → List Lock → Prop}
+    (h0 : P 0 (Reads.atCut r y j).node.ac.locks)
+    (step : ∀ p e, (eventLog r y j)[p]? = some e → P p e.acPre.locks →
+      P (p + 1) e.acPost.locks) :
+    P (eventLog r y j).length (Reads.atCut r y (j + 1)).node.ac.locks ∧
+      ∀ p e, (eventLog r y j)[p]? = some e → P p e.acPre.locks := by
+  obtain ⟨hend, hall⟩ := (lockTrace_atCut y j).forward (P := P) 0 h0
+    fun p e he hp => by rw [Nat.zero_add] at hp ⊢; exact step p e he hp
+  exact ⟨by rw [Nat.zero_add] at hend; exact hend,
+    fun p e he => by have := hall p e he; rwa [Nat.zero_add] at this⟩
 
 end Consensus.EpbsGoldilocks
 
