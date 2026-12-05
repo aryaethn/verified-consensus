@@ -18,6 +18,34 @@ Two facts of one accepted block that the liveness argument uses:
 
 namespace Consensus.Goldilocks.FG
 
+namespace QuorumStep
+
+variable {n : Nat} (Q : Finset (Fin n) → Prop) [DecidablePred Q]
+
+/-- A mature progress quorum crosses the height, irrespective of its measurement. -/
+theorem cross_of_progress (δt : Nat) (σ : ChainState n) (hq : Q σ.prog)
+    (hage : σ.ThSlot + δt ≤ σ.s) : (heightEvents Q δt σ).h = σ.h + 1 := by
+  obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := heightEvents_cases Q δt σ
+  rcases hcase with ⟨-, he⟩ | ⟨-, -, he⟩ | ⟨-, hto, -⟩
+  · rw [he]; rfl
+  · rw [he]; rfl
+  · rw [timesOut_iff] at hto
+    exact absurd ⟨hq, hage⟩ hto
+
+/-- Without a justified predecessor the loose-BJ gate needs only a target quorum. -/
+theorem justify_of_target_previousHeightNotJustified (δt : Nat) (σ : ChainState n)
+    (hq : Q σ.target) (hnb : ¬ σ.previousHeightJustified) :
+    (heightEvents Q δt σ).hj = σ.h ∧ (heightEvents Q δt σ).J = σ.Th := by
+  obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := heightEvents_cases Q δt σ
+  rcases hcase with ⟨-, he⟩ | ⟨hn, -, -⟩ | ⟨hn, -, -⟩
+  · rw [he]; exact ⟨rfl, rfl⟩
+  · rw [justifies_iff] at hn
+    exact absurd ⟨hq, Or.inl hnb⟩ hn
+  · rw [justifies_iff] at hn
+    exact absurd ⟨hq, Or.inl hnb⟩ hn
+
+end QuorumStep
+
 namespace FGParams
 
 variable (gp : FGParams)
@@ -89,12 +117,9 @@ theorem cross_of_progress {σ σ' : ChainState gp.n} {B : FGBlock gp.n}
   obtain ⟨-, he⟩ := gp.stateTransition_eq_some.1 h
   obtain ⟨f, p, t, hf⟩ := ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
   rw [hf] at he hq
-  obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := gp.heightEvents_cases
-    { σ with s := B.slot, fin := f, prog := p, target := t, L := B.root }
-  rcases hcase with ⟨-, he'⟩ | ⟨-, -, he'⟩ | ⟨-, hto, -⟩
-  · rw [he'] at he; subst he; rfl
-  · rw [he'] at he; subst he; rfl
-  · exact absurd ⟨hq, hage⟩ hto
+  rw [gp.heightEvents_quorumStep] at he
+  rw [← he]
+  exact QuorumStep.cross_of_progress (fun S => gp.q ≤ S.card) gp.δt _ hq hage
 
 /-- **An entry whose previous height is not justified justifies with a target quorum (window
 tables).** A block whose counted state has a target quorum, at a height whose previous height is not
@@ -106,12 +131,10 @@ theorem justify_of_target_previousHeightNotJustified {σ σ' : ChainState gp.n} 
   obtain ⟨-, he⟩ := gp.stateTransition_eq_some.1 h
   obtain ⟨f, p, t, hf⟩ := ChainState.foldl_processAtt_eq { σ with s := B.slot } B.atts
   rw [hf] at he hq
-  obtain ⟨F, hF, σ₁, rfl, -, hcase⟩ := gp.heightEvents_cases
-    { σ with s := B.slot, fin := f, prog := p, target := t, L := B.root }
-  rcases hcase with ⟨-, he'⟩ | ⟨hn, -, -⟩ | ⟨hn, -, -⟩
-  · rw [he'] at he; subst he; exact ⟨rfl, rfl⟩
-  · exact absurd ⟨hq, Or.inl (by simpa [ChainState.previousHeightJustified] using hnb)⟩ hn
-  · exact absurd ⟨hq, Or.inl (by simpa [ChainState.previousHeightJustified] using hnb)⟩ hn
+  rw [gp.heightEvents_quorumStep] at he
+  rw [← he]
+  exact QuorumStep.justify_of_target_previousHeightNotJustified (fun S => gp.q ≤ S.card)
+    gp.δt _ hq hnb
 
 /-- **An early crossing justifies.** A block that enters the next height
 at a slot before `ThSlot + δt` justifies the old height (it is no timeout, lemma T), and at a

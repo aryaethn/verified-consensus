@@ -201,12 +201,20 @@ def finalizePrune (σ : ChainState n) : ChainState n :=
 def justifies (σ : ChainState n) : Prop :=
   Q σ.target ∧ (¬ σ.previousHeightJustified ∨ σ.hF = σ.hj)
 
+omit [DecidablePred Q] in
+theorem justifies_iff (σ : ChainState n) :
+    justifies Q σ ↔ Q σ.target ∧ (¬ σ.previousHeightJustified ∨ σ.hF = σ.hj) := by rfl
+
 instance (σ : ChainState n) : Decidable (justifies Q σ) :=
   inferInstanceAs (Decidable (Q σ.target ∧ (¬ σ.previousHeightJustified ∨ σ.hF = σ.hj)))
 
 /-- A mature progress quorum permits a timeout. -/
 def timesOut (δt : Nat) (σ : ChainState n) : Prop :=
   Q σ.prog ∧ σ.ThSlot + δt ≤ σ.s
+
+omit [DecidablePred Q] in
+theorem timesOut_iff (δt : Nat) (σ : ChainState n) :
+    timesOut Q δt σ ↔ Q σ.prog ∧ σ.ThSlot + δt ≤ σ.s := by rfl
 
 instance (δt : Nat) (σ : ChainState n) : Decidable (timesOut Q δt σ) :=
   inferInstanceAs (Decidable (Q σ.prog ∧ σ.ThSlot + δt ≤ σ.s))
