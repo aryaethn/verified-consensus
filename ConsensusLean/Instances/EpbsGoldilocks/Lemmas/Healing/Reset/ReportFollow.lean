@@ -179,15 +179,19 @@ theorem proposalAcceptHeight_iff {B : Beacon (Fintype.card V)} : ProposalAcceptH
       (fgBeforeCall r (r.2.key B.proposer) k q).hj <
         ((fgBeforeCall r (r.2.key B.proposer) k (q + 1)).σ B.root).h := Iff.rfl
 
-/-- **Close viability from the proposal height** in a frame window of a healthy, served run
-(D2's `rooted_viable_at_close_of_signed_admission`). -/
-theorem closeViable_of_proposalHeight {g b : Time} {s₀ N M : Nat} {top : Prop}
+/-- **The proposal is a viable head at every call store of the close event** (D2's
+`rooted_viable_at_close_of_signed_admission`), in a frame window of a healthy, served run. At
+`p = 0` this roots `B` in the reader's store at the start of the close tick. -/
+theorem closeViable_at_of_proposalHeight {g b : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
     {i : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B) (hs : s₀ ≤ B.slot)
-    (hBN : B.slot + 1 ≤ N) (hph : ProposalAcceptHeight r B) : CloseViable r B := by
-  intro y j p e ℓ hj hy he hc ht
+    (hBN : B.slot + 1 ≤ N) (hph : ProposalAcceptHeight r B) {y : V} {j p : Nat}
+    (hj : r.2.events[j]? = some (.tick y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC)))
+    (hy : r.2.point.HonestAt y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC))
+    (hp : p < (eventLog r y j).length) :
+    B ∈ (fgBeforeCall r y j p).toFrame.viableHeads := by
   obtain ⟨k, q, e', hkt, he', hcut, hq, hpred, hstrict⟩ := hph
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hmono {u v : Nat} (huv : u ≤ v) : slotStart r u ≤ slotStart r v :=
@@ -201,7 +205,6 @@ theorem closeViable_of_proposalHeight {g b : Time} {s₀ N M : Nat} {top : Prop}
   have hx : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r k) := by
     refine fun hf => hB.2 (r.2.point.faultyAt_mono ?_ hf)
     rw [hkt]; linarith only [hΔ]
-  have hp : p < (eventLog r y j).length := (List.getElem?_eq_some_iff.mp he).1
   exact rooted_viable_at_close_of_signed_admission hW hh he' hcut hq hx hp (hjt ▸ hy)
     (by rw [hkt]; exact hsB) (by rw [hkt]; linarith only [hBN', hstep, hΔ])
     (by rw [hjt]; linarith only [hsB, hstep, hΔ]) (by rw [hjt]; linarith only [hBN'])
@@ -212,6 +215,27 @@ theorem closeViable_of_proposalHeight {g b : Time} {s₀ N M : Nat} {top : Prop}
         max_eq_left (by linarith only [hg, hsB, hΔ])
       rw [hm]
       linarith only [hstep, hΔ])
+
+/-- **Close viability from the proposal height** in a frame window of a healthy, served run. -/
+theorem closeViable_of_proposalHeight {g b : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B) (hs : s₀ ≤ B.slot)
+    (hBN : B.slot + 1 ≤ N) (hph : ProposalAcceptHeight r B) : CloseViable r B :=
+  fun _ _ _ _ _ hj hy he _ _ => closeViable_at_of_proposalHeight hh hnet hW hg hNb hB hs hBN hph
+    hj hy (List.getElem?_eq_some_iff.mp he).1
+
+/-- **The post-tick floor is below `B` while the event-end justification is below `B`'s height**
+(D2's `close_floor_anc_of_low_justification` at the event-end store, `CallReplayFull`). -/
+theorem closePostFloor_of_low_justification {g : Time} (hh : HealthyRun r g) {x : V} {k q : Nat}
+    {B : Beacon (Fintype.card V)} (hq : q < (eventLog r x k).length)
+    (hx : r.2.point.HonestAt x (evtTime r k)) (hB : B ∈ (fgBeforeCall r x k q).tree)
+    {y : V} {i : Nat} (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hlow : (Reads.atCut r y (i + 1)).node.fg.hj < ((fgBeforeCall r x k q).σ B.root).h) :
+    Anc (HonestBlocks r) (Reads.atCut r y (i + 1)).node.fg.F B := by
+  rw [← CallReplayFull (r := r) y i] at hlow ⊢
+  exact close_floor_anc_of_low_justification hh hq hx hB hi hy hlow
 
 end Consensus.EpbsGoldilocks
 
