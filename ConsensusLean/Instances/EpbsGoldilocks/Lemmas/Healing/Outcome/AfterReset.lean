@@ -557,7 +557,7 @@ theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} (hD : DrainedAt ep r g aR u z)
     {S : Lock → Nat → Prop} (hC : RefinedCountedBefore r S) (hS : RefinedSameSlot r S)
     (hSg : ∀ l n, S l n → g ≤ slotStart r l.slot)
-    (hA : AttSourcedByLock r S (resetHeight r g))
+    (hA : AttSourcedByLock r S (resetHeight r g)) (hCH : CountedHonest r S)
     (hSh : ∀ l n, S l n → HighAt r (resetHeight r g) l.target.root)
     (hK : LockCarryStep r (resetHeight r g) z S)
     (hSz : ∀ l n, S l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
@@ -606,7 +606,7 @@ theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
       extends_of_erase (Ψ := fg.toFrame) (fun _ h => hglobal ▸ hsub h.1) hx⟩
     obtain ⟨m, n, hm, hml⟩ := refinedSourceOf_iff.mp hl'
     have hb := refinedSourceOf_iff.mpr ⟨m, n, hm, runExtends_trans hxl hml⟩
-    have hcomp := runExtends_total_of_sources hv hnc hD hC hS hSg hA
+    have hcomp := runExtends_total_of_sources hv hnc hD hC hS hSg hA hCH
       (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD S)
       hSh hK hSz hSt hopening hb
     have lift {x y : Node} (h : RunExtends r x y) : Extends (eraseFrame U) x y := by
