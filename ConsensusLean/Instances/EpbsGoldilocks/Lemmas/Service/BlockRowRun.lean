@@ -100,6 +100,19 @@ theorem accepted_of_blockCall {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V
       rw [blockRefused r y i p e B he hc] at hon
       cases hon
 
+/-- **Step 3 at a logged call**: the parent of a logged block call is stored before it
+(`fgBeforeCall_parent_of_blockCall`), so only the finalized ancestry is needed. -/
+theorem accepted_of_logged_call {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {x : V} {i₀ p₀ : Nat} {e₀} {B : Beacon (Fintype.card V)}
+    (he₀ : (eventLog r x i₀)[p₀]? = some e₀) (hc₀ : e₀.cut = .fg (.block B true))
+    {y : V} {i p : Nat} {e} {acc : Bool}
+    (he : (eventLog r y i)[p]? = some e) (hc : e.cut = .fg (.block B acc))
+    (hF : Goldilocks.Anc (insert B (fgBeforeCall r y i p).tree) (fgBeforeCall r y i p).F B) :
+    B ∈ (Reads.atCut r y (i + 1)).node.fg.tree := by
+  obtain ⟨pr, hp, hpr⟩ := fgBeforeCall_parent_of_blockCall he hc
+  exact accepted_of_blockCall hv hnc he₀ hc₀ he hc hp hpr hF
+
 /-- **The wrapper map at every cut**: each entry is a signed `forward` wrapper of a block in the
 node's tree, carrying an item object naming the block and, for a non-genesis parent, a wrapper of
 the parent that is itself in the map. -/
