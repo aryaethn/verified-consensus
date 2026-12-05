@@ -13,12 +13,11 @@ source comparison (`statusLockNoSplit_of_sources`), the confirmation clause from
 supporter (`statusConfirmNoSplit_of_support`,
 `statusEventSupport_of_quorum`), and the readiness inputs from the drained run
 (`statusLineSampled_of_drained`, `statusFullRetained_of_drained`), and the final case from the
-attestations' sources (`statusFinalCase_of_prior`). The remaining named inputs:
-`StatusDomainInput`, `SlowFirstRead` and `StatusFirstCountFast` (the
-first-successor cover of slow and fast sources), `CastLockProvenance` (C-AC's
-requested form), `StatusCutSource` (discharged for the high source family
-by `statusCutSource_highSourceLock`), and the family's same-slot comparability, beacon carry and
-committee fault bound. -/
+attestations' sources (`statusFinalCase_of_prior`), and the anchor's lock provenance
+(`castLockProvenance_of_valid`). The remaining named inputs: `StatusDomainInput`,
+`SlowFirstRead` and `StatusFirstCountFast` (the first-successor cover of slow and fast sources),
+`StatusCutSource` (discharged for the high source family by `statusCutSource_highSourceLock`),
+and the family's same-slot comparability, beacon carry and committee fault bound. -/
 
 public section
 
@@ -31,11 +30,11 @@ theorem statusCarried_of_drained_admissible (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
-    (hS : RefinedSameSlot r Q) (hP : CastLockProvenance r)
+    (hS : RefinedSameSlot r Q)
     (hQc : StatusCutSource r Q) {σ : Nat} (hF : CommitteeHonestHalf r σ)
     (hσ : ∀ L n, Q L n → σ ≤ L.slot)
     {H : Nat} (hA : AttSourcedByLock r Q H)
-    (hQh : ∀ l n, Q l n → HighAt r H l.target.root) (hDom : StatusDomainInput r Q z)
+    (hQh : ∀ l n, Q l n → HighAt r H l.target.root) (hH1 : 1 ≤ H) (hDom : StatusDomainInput r Q z)
     (hSlow : SlowFirstRead r Q z) (hFast : StatusFirstCountFast r Q z)
     (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
     (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
@@ -46,13 +45,14 @@ theorem statusCarried_of_drained_admissible (hv : (epbsSystem ep V).Valid r)
         Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B) :
     StatusCarried r Q z :=
   statusCarried_of_drained_noSplit hv hnc hD hC
-    (statusFinalCase_of_prior hv hnc hD.2.2.1.2.1.1 hA hQh hC hS hQz hBA) hP
+    (statusFinalCase_of_prior hv hnc hD.2.2.1.2.1.1 hA hQh hC hS hQz hBA)
+    (castLockProvenance_of_valid hv)
     (statusLockNoSplit_of_sources hv hnc hC hS hQc hQz hBA
       (statusConfirmNoSplit_of_support hv hnc hC hQz hBA
         (statusEventSupport_of_quorum hv hF hσ (honestEmitsOnce_of_run hv)
           optimisticQuorum_of_run)))
     hDom
-    (statusFirstCover_of_count (statusFirstCount_of_parts hv hnc hD hQg hSlow hFast))
+    (statusFirstCover_of_count (statusFirstCount_of_parts hv hnc hD hQg hH1 hQh hSlow hFast))
     hQg hQz hBA hFB
     (statusLineSampled_of_drained hv hnc hD hC hQg hFB)
     (statusFullRetained_of_drained hv hnc hD hAdm hC hQg)
