@@ -331,6 +331,69 @@ theorem full_window_read (hv : (epbsSystem ep V).Valid r) {g a : Time} {u' : Nat
       hslot L st hst hT hx A' hR)
     ⟨b, hbk, rfl, hFb⟩ hJ hP hB hRu
 
+/-- **The FULL read from the next slot's batch**: `window_read_of_batch` for `⟨b, FULL⟩` in slot
+`b.slot + 1` with `R` the readiness of `b`'s payload, over a window `[t₀, t₁)` from which the
+payload is ready (`payload_ready_at_read`). The candidate and domain parts of the read premise
+come from root injectivity and `full_domain_of_line`; what remains at each time of the window is
+an honest store holding `b` above its finalized block, the premises of `viableHead_of_line`
+there, and the `P`-votes' targets above the finalized block. -/
+theorem full_read_of_batch (hv : (epbsSystem ep V).Valid r) {g a : Time} {u' : Nat} {z : Time}
+    (hD : DrainedAt ep r g a u' z)
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    (v : V) (b : Beacon (Fintype.card V)) (Hn : Finset (Fin (Fintype.card V)))
+    (hHs : Hn ⊆ r.2.sel (.c1 (b.slot + 1)))
+    (hFault : 4 * (r.2.sel (.c1 (b.slot + 1)) \ Hn).card < (r.2.sel (.c1 (b.slot + 1))).card)
+    (hseats : ∀ L : Family.Local ep (Model.pubOf r.1),
+      (r.2.sel (.c1 (b.slot + 1))).card = (Family.params L).committeeSize)
+    (hHn : ∀ k ∈ Hn,
+      r.2.point.HonestAt (r.2.key k) (4 * r.1.ΔAC * (b.slot + 1) + 2 * r.1.ΔAC))
+    (hHne : Hn.Nonempty) {full : Option (Beacon (Fintype.card V))}
+    (hPH : PromptHeads ep r (b.slot + 1) ⟨b.root, .full⟩ full)
+    (hAJ : Batch.AwakeJoined ep r v (4 * r.1.ΔAC * (b.slot + 1))
+      (4 * r.1.ΔAC * (b.slot + 1) + 2 * r.1.ΔAC))
+    {P : HeadVote (Fintype.card V) → Prop} {t₀ t₁ : Time}
+    (ht₀ : 4 * r.1.ΔAC * (b.slot + 1) ≤ t₀) (ht₁ : t₀ < t₁)
+    (ht₁' : t₁ ≤ 4 * r.1.ΔAC * (b.slot + 1) + 2 * r.1.ΔAC)
+    (harr : ∀ k ∈ Hn, ∃ a : HeadVote (Fintype.card V), a.signer = k ∧ P a ∧ ∃ z,
+      t₀ ≤ z ∧ z < t₁ ∧ a ∈ ((localAt ep r v z).node.ac.headView
+        (Goldilocks.Node.frame (localAt ep r v z).node) (b.slot + 1) ⊤).support)
+    (hfast : ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
+        (4 * r.1.ΔAC * (b.slot + 1) - 1))).node.ac.locks, l.fast = true →
+      b.slot + 1 - (Family.params (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
+        (4 * r.1.ΔAC * (b.slot + 1) - 1)))).k ≤ l.slot →
+        NodesComparable r ⟨b.root, .full⟩ l.target)
+    (hslow : ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
+        (4 * r.1.ΔAC * (b.slot + 1) - 1))).node.ac.locks, l.fast = false →
+      b.slot + 1 ≤ l.expiry → NodesComparable r ⟨b.root, .full⟩ l.target)
+    (hready : ∀ u, t₀ ≤ u → u < t₁ →
+      ReadyPayload b (localAt ep r v u).node.ac.holds (localAt ep r v u).node.ac.sampled id)
+    (hread : ∀ u, t₀ ≤ u → u < t₁ →
+      (localAt ep r v u).node.fg.tree ⊆ HonestBlocks r ∧
+      b ∈ (localAt ep r v u).node.fg.tree ∧
+      (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F b ∧
+      HonestTargetsOnLineBefore r (resetHeight r g) b (((epbsSystem ep V).trace r).endCut u) ∧
+      resetHeight r g + 1 ≤ ((localAt ep r v u).node.fg.σ b.root).h ∧
+      (∀ Y ∈ (localAt ep r v u).node.fg.tree, Y.slot ≤ b.slot + 1) ∧
+      (∀ a, P a → ∀ B ∈ (localAt ep r v u).node.fg.tree, B.root = a.target.root →
+        (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F B)) :
+    ∃ u, t₀ ≤ u ∧ u < t₁ ∧
+      AC.LocksLine (eraseFrame (Goldilocks.Node.frame (localAt ep r v u).node)) ⟨b.root, .full⟩
+        (b.slot + 1) (localAt ep r v u).node.ac ∧
+      LocalExtends (localAt ep r v u) ⟨b.root, .full⟩
+        (localAt ep r v u).node.ac.latestConfirmed ∧
+      ∃ l ∈ (localAt ep r v u).node.ac.locks, l.fast = true ∧ l.slot = b.slot + 1 ∧
+        b.slot + 1 ≤ l.expiry ∧ LocalExtends (localAt ep r v u) ⟨b.root, .full⟩ l.target := by
+  refine window_read_of_batch hv hinj v ⟨b.root, .full⟩ (Nat.succ_pos _) Hn
+    (fun A => ReadyPayload b A.holds A.sampled id)
+    (fun _ _ _ hg h => readyPayload_grows b hg h) hHs hFault hseats hHn hHne hPH hAJ ht₀ ht₁ ht₁'
+    harr hfast hslow fun u h₀ h₁ => ?_
+  obtain ⟨hHon, hbk, hFb, hTL, hh, hslot, hFB⟩ := hread u h₀ h₁
+  refine ⟨hHon, Or.inr fun X hX hXr => ?_, ⟨b, hbk, rfl, hFb⟩, hready u h₀ h₁, hFB,
+    fun L st hst hT hx A' hR => full_domain_of_line hv hD (Nat.findGreatest_le _) hTL hbk hh
+      hslot L st hst hT hx A' hR⟩
+  obtain rfl : X = b := hinj (hHon hX) (hHon hbk) hXr
+  omega
+
 end Consensus.EpbsGoldilocks
 
 end
