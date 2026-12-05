@@ -174,7 +174,8 @@ theorem tick_regular (hv : (epbsSystem ep V).Valid r) {y : V} {k m : Nat}
         exact List.mem_iff_getElem.mpr ⟨pre.length, by simp, by simp⟩
       · rw [AC.regularTally_frame, AC.regularTally_slot, AC.regularTally_heads]
         exact hc'
-    sorry
+    obtain ⟨e, he, ℓ, hℓ, q, hq, hkq, hsq, hx⟩ := hentry
+    exact ⟨0, SlottedConfirmation.of_regular he hℓ hq hkq hsq hx⟩
   · -- the record after the event is the regular update's record
     let X := (AC.regular sp A' Φ' d m).latestConfirmed
     let Q : Family.Local ep (pubOf r.1) → Prop := fun st => Family.stamp st = (X, d)
