@@ -71,7 +71,16 @@ full CI result. "Certified" is reserved for a full-tier certification: a passing
 Caching: `check` restores the Lake packages (with Mathlib's oleans from `lake exe cache get`) and the project build
 of this PR's previous push or of main's latest, and Lake rebuilds changed modules and dependents. The full tier
 builds the project from scratch; only the packages are cached. Both build the heaviest test modules one at a time
-first, to fit the 16 GB runner.
+first, to fit the 16 GB runner. After a passing push to `main`, the job `prune-build-cache` deletes all but main's two
+newest project-build caches: only the newest is ever restored, and the old ones filled the repository's 10 GB cache.
+
+Memory report (not a gate): on a pull request or a push to `main`, `check` elaborates each `ConsensusLean` and
+`ConsensusLeanTest` module the change adds or edits once more on its own (`scripts/time-modules.py --warn-gib 4`), puts
+the peak memory of each in the run summary and annotates every module above 4 GiB, since `check.sh` builds four
+modules at once on the runner. The step never fails the check.
+
+`gh workflow run ci.yml --ref <branch>` runs `check` on an unmerged branch (fast mode with the self-tests, since a
+dispatch has no base): a pre-commit check on a free runner when the local machine is busy (`AGENTS.md`).
 
 ## Running the checks locally
 

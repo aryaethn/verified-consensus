@@ -201,15 +201,8 @@ theorem longRun_sleepy :
     rw [readyAt_eq _ rfl (fun _ => rfl) (by decide) _ h0]
     have hK0 : (0 : V1) ∈ (Model.sysExternal epbsSchema (epbsFamily ep1) V1).selected env1
         (run1.key, run1.sel) t := by
-      unfold Model.sysExternal
-      dsimp only
-      split
-      · exact Finset.mem_univ _
-      · rename_i role hrole
-        change (if t % (4 * 1) = 1 then some (Role.c1 _) else none) = some role at hrole
-        split at hrole
-        · cases hrole; exact Finset.mem_map.2 ⟨⟨0, by decide⟩, Finset.mem_singleton_self _, rfl⟩
-        · cases hrole
+      change (0 : V1) ∈ ({⟨0, by decide⟩} : Finset _).map run1.key.toEmbedding
+      exact Finset.mem_map.2 ⟨_, Finset.mem_singleton_self _, rfl⟩
     have hK1 : (0 : V1) ∈ (epbsProgress ep1 V1).toExternal.selected
         ((epbsSystem ep1 V1).pt R1).env ((epbsProgress ep1 V1).toExternal.ext R1) t := hK0
     generalize (epbsProgress ep1 V1).toExternal.selected ((epbsSystem ep1 V1).pt R1).env
