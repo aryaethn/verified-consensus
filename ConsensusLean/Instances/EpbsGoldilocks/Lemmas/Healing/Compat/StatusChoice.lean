@@ -8,8 +8,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
 At an older split (walk slot at least `B.slot + 2`) `chooseStatus` is `olderStatus`
 (Spec/ForkChoice.lean:53-61, 67-80): a carried cover, a set of signers each with one resolved
 ballot extending `⟨B, st⟩` and enough of them to outweigh the committee's remainder and the
-cover's own equivocations, elects `st` (`chooseStatus_of_carried_cover`, from
-`selectsFull_of_carried_cover`, StatusSelection.lean). A walk that reaches `B` undecided and elects
+cover's own equivocations, elects `st` (`chooseStatus_of_carried_cover`, the form of
+`selectsFull_of_carried_cover`, StatusSelection.lean, in which an equivocating member need carry
+no ballot: an equivocation counts for every status). A walk that reaches `B` undecided and elects
 `st` there ends at or above `⟨B, st⟩` (`headWalk_status_at`), and a walk that starts below
 `⟨B, PENDING⟩` and ends above it reaches `B` undecided (`headWalk_through`). The fresh split
 (`s = B.slot + 1`, with the PTC tie-break) is not covered here. -/
@@ -20,13 +21,76 @@ namespace Consensus.EpbsGoldilocks
 
 variable {n : Nat} {Φ : Frame n}
 
+open Classical in
+/-- The scores of a cover whose members carry `p` or equivocate (an equivocation counts for
+every predicate in `Declaration.score`): `p` outscores an exclusive `q` and half the
+participants. The form of `score_of_cover` (StatusSelection.lean) with equivocators allowed to
+carry no ballot. -/
+private theorem score_of_count_cover (V : Declaration n Node) (p q : Node → Prop)
+    (S K : Finset (Fin n)) (hSK : S ⊆ K) (hVK : V.participants ⊆ K)
+    (hCarry : ∀ i ∈ S, 1 < (V.held.filter fun v => v.signer = i).card ∨
+      ∃ v ∈ V.held, v.signer = i ∧ v ∈ V.support ∧ p v.target)
+    (hExclusive : ∀ x, p x → ¬ q x)
+    (hMargin : K.card + (S.filter fun i => 1 < (V.held.filter fun v => v.signer = i).card).card <
+      2 * S.card) :
+    V.participants.card < 2 * V.score p true ∧ V.score q true < V.score p true := by
+  classical
+  let _ : DecidableEq Node := Classical.decEq _
+  let own (i : Fin n) := V.held.filter fun v => v.signer = i
+  let equiv := S.filter fun i => 1 < (own i).card
+  have hLower : S.card ≤ V.score p true := by
+    unfold Declaration.score
+    apply Finset.card_le_card
+    intro i hi
+    rw [@Finset.mem_filter _ _ _ _ _]
+    rcases hCarry i hi with hE | ⟨v, hv, hSign, hSup, hp⟩
+    · obtain ⟨v, hv⟩ := Finset.card_pos.mp (Nat.lt_of_succ_lt hE)
+      obtain ⟨hv, hSign⟩ := Finset.mem_filter.mp hv
+      refine ⟨Finset.mem_image.mpr ⟨v, hv, hSign⟩, ?_⟩
+      change (if 1 < (own i).card then true = true
+        else ∃ w ∈ own i, w ∈ V.support ∧ p w.target)
+      split
+      · rfl
+      · rename_i h
+        exact (h (by convert hE)).elim
+    · refine ⟨Finset.mem_image.mpr ⟨v, hv, hSign⟩, ?_⟩
+      change (if 1 < (own i).card then true = true
+        else ∃ w ∈ own i, w ∈ V.support ∧ p w.target)
+      split
+      · rfl
+      · exact ⟨v, Finset.mem_filter.mpr ⟨hv, hSign⟩, hSup, hp⟩
+  have hUpper : V.score q true ≤ ((K \ S) ∪ equiv).card := by
+    unfold Declaration.score
+    apply Finset.card_le_card
+    intro i hi
+    rw [@Finset.mem_filter _ _ _ _ _] at hi
+    obtain ⟨hiV, hq⟩ := hi
+    change (if 1 < (own i).card then true = true
+      else ∃ w ∈ own i, w ∈ V.support ∧ q w.target) at hq
+    by_cases hiS : i ∈ S
+    · refine Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hiS, by_contra fun h => ?_⟩)
+      simp only [ite_eq_right h] at hq
+      obtain ⟨w, hw, -, hqw⟩ := hq
+      rcases hCarry i hiS with hE | ⟨v, hv, hSign, -, hpv⟩
+      · exact h hE
+      have hEq := Finset.card_le_one.mp (Nat.le_of_not_gt h) v
+        (Finset.mem_filter.mpr ⟨hv, hSign⟩) w hw
+      exact hExclusive w.target (hEq ▸ hpv) hqw
+    · exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨hVK hiV, hiS⟩)
+  have hV := Finset.card_le_card hVK
+  have hUnion := hUpper.trans (Finset.card_union_le _ _)
+  have hDiff := Finset.card_sdiff_add_card_eq_card hSK
+  have hMargin' : K.card + equiv.card < 2 * S.card := hMargin
+  omega
+
 /-- **The older split elects the carried status.** -/
 theorem chooseStatus_of_carried_cover {a : Node} {s : Nat} {B : Beacon n}
     {H V : Declaration n Node} {ptc : PtcCount n} {dom : Node → Prop}
     {held : Envelope n → Prop} (hs : B.slot + 2 ≤ s) (full : Bool) (S K : Finset (Fin n))
     (hSK : S ⊆ K) (hVK : V.participants ⊆ K)
-    (hCarry : ∀ i ∈ S, ∃ v ∈ V.held, v.signer = i ∧ v ∈ V.support ∧
-      Extends Φ ⟨B.root, if full then .full else .empty⟩ v.target)
+    (hCarry : ∀ i ∈ S, 1 < (V.held.filter fun v => v.signer = i).card ∨
+      ∃ v ∈ V.held, v.signer = i ∧ v ∈ V.support ∧
+        Extends Φ ⟨B.root, if full then .full else .empty⟩ v.target)
     (hExclusive : ∀ x, Extends Φ ⟨B.root, .full⟩ x → ¬ Extends Φ ⟨B.root, .empty⟩ x)
     (hDom : dom ⟨B.root, if full then .full else .empty⟩)
     (hMargin : K.card + (S.filter fun i => 1 < (V.held.filter fun v => v.signer = i).card).card
@@ -35,7 +99,16 @@ theorem chooseStatus_of_carried_cover {a : Node} {s : Nat} {B : Beacon n}
   unfold chooseStatus
   rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega)),
     ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
-  exact selectsFull_of_carried_cover Φ B V dom full S K hSK hVK hCarry hExclusive hDom hMargin
+  cases full with
+  | true =>
+    have h := score_of_count_cover V _ _ S K hSK hVK hCarry hExclusive hMargin
+    simp only [↓reduceIte] at hDom h
+    simp [ForkChoice.olderStatus, hDom, h.1, Nat.le_of_lt h.2]
+  | false =>
+    have h := score_of_count_cover V _ _ S K hSK hVK hCarry (fun x he hf => hExclusive x hf he)
+      hMargin
+    simp only [Bool.false_eq_true, ite_false] at hDom h
+    simp [ForkChoice.olderStatus, hDom, Nat.not_le_of_lt h.2]
 
 /-- **A walk that elects `st` at `B` ends at or above `⟨B, st⟩`.** -/
 theorem headWalk_status_at {a : Node} {s : Nat} {H V : Declaration n Node}
@@ -91,7 +164,7 @@ private theorem pred_unique (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.t
 
 /-- A refined path either stays at its start's root, starting PENDING unless empty, or reaches
 a beacon of strictly larger slot. -/
-private theorem root_or_slot_lt (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree)
+theorem root_or_slot_lt (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree)
     {a b : Node} (h : Extends Φ a b) {A : Beacon n} (hA : A ∈ Φ.tree) (ha : A.root = a.root) :
     (b.root = a.root ∧ (a.status = .pending ∨ a = b)) ∨
       ∃ C ∈ Φ.tree, C.root = b.root ∧ A.slot < C.slot := by

@@ -196,6 +196,46 @@ theorem honestReadMajority_iff {g z : Time} : HonestReadMajority r g z ↔
           (∀ a' ∈ q.heads.held, a'.signer = k → a' = a) ∧ ∃ j ≤ i, EmittedAt r a j :=
   Iff.rfl
 
+/-- **An honest voter walk's views count an honest strict majority of their participants**: the
+voter-tally analogue of `HonestReadMajority`. A voter tally `q` of slot `s` is recorded by a walk
+of slot `s + 1` (emitting or not); its heads are the walk's views, the slot-`s` pool frozen at
+`ts(s) + 3Δ` merged with declared names. Under the same premises as `HonestReadMajority`, a set
+`H` of seats of slot `s`'s committee honest at the horizon, more than half of `q`'s
+participants, each has exactly one held ballot in `q`, of slot `s`, supported, whose target root
+names a block of `q`'s frame, emitted honestly at an event before `i`. -/
+def HonestViewMajority (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
+  ∀ (v : V) (i : Nat) (q : Tally (Fintype.card V)) (s : Nat), i < r.2.events.length →
+    r.2.point.HonestAt v (r.2.cutTime (i + 1)) → q ∈ Reads.talliesAt r v i →
+    q.kind = .voter → q.slot = s → 1 ≤ s → g ≤ 4 * r.1.ΔAC * (s - 1 : Nat) →
+    4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z →
+    (∀ a j, EmittedAt r a j → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (i + 1)).node.fg.F B) →
+    (∀ a j, EmittedAt r a j → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+      B.slot ≤ a.slot ∧ (B.slot = a.slot → a.target.status = .pending)) →
+    ∃ H ⊆ q.heads.participants, q.heads.participants.card < 2 * H.card ∧
+      (r.2.sel (.c1 s)).card < 2 * H.card ∧
+      ∀ k ∈ H, k ∈ r.2.sel (.c1 s) ∧ r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
+        ∃ a ∈ q.heads.held, a.signer = k ∧ a.slot = s ∧ a ∈ q.heads.support ∧
+          (∀ a' ∈ q.heads.held, a'.signer = k → a' = a) ∧
+          (∃ X ∈ q.frame.tree, X.root = a.target.root) ∧ ∃ j < i, EmittedAt r a j
+
+theorem honestViewMajority_iff {g z : Time} : HonestViewMajority r g z ↔
+    ∀ (v : V) (i : Nat) (q : Tally (Fintype.card V)) (s : Nat), i < r.2.events.length →
+      r.2.point.HonestAt v (r.2.cutTime (i + 1)) → q ∈ Reads.talliesAt r v i →
+      q.kind = .voter → q.slot = s → 1 ≤ s → g ≤ 4 * r.1.ΔAC * (s - 1 : Nat) →
+      4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z →
+      (∀ a j, EmittedAt r a j → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (i + 1)).node.fg.F B) →
+      (∀ a j, EmittedAt r a j → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        B.slot ≤ a.slot ∧ (B.slot = a.slot → a.target.status = .pending)) →
+      ∃ H ⊆ q.heads.participants, q.heads.participants.card < 2 * H.card ∧
+        (r.2.sel (.c1 s)).card < 2 * H.card ∧
+      ∀ k ∈ H, k ∈ r.2.sel (.c1 s) ∧ r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
+          ∃ a ∈ q.heads.held, a.signer = k ∧ a.slot = s ∧ a ∈ q.heads.support ∧
+            (∀ a' ∈ q.heads.held, a'.signer = k → a' = a) ∧
+            (∃ X ∈ q.frame.tree, X.root = a.target.root) ∧ ∃ j < i, EmittedAt r a j :=
+  Iff.rfl
+
 end Consensus.EpbsGoldilocks
 
 end

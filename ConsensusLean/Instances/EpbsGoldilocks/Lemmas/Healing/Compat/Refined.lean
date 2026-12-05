@@ -160,14 +160,16 @@ theorem refinedSameSlot_iff {Q : Lock → Nat → Prop} : RefinedSameSlot r Q �
 /-- **Named input: the status of an effective FULL or EMPTY source is carried by the counted
 ballots of a later source** that are already above its beacon. Not asked of other honest
 ballots, nor of a raw lock: a status split before the next child counts at PENDING. -/
-def StatusCarried (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop :=
+def StatusCarried (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
   ∀ L n L' n', Q L n → Q L' n' → L.slot < L'.slot → L.target.status ≠ .pending →
-    ∀ c j, EmittedAt r c j → c.slot = L'.slot → RunExtends r L'.target c.target →
+    ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z → c.slot = L'.slot →
+      RunExtends r L'.target c.target →
       BallotAbove r L.target.root c → RunExtends r L.target c.target
 
-theorem statusCarried_iff {Q : Lock → Nat → Prop} : StatusCarried r Q ↔
+theorem statusCarried_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCarried r Q z ↔
     ∀ L n L' n', Q L n → Q L' n' → L.slot < L'.slot → L.target.status ≠ .pending →
-      ∀ c j, EmittedAt r c j → c.slot = L'.slot → RunExtends r L'.target c.target →
+      ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z → c.slot = L'.slot →
+      RunExtends r L'.target c.target →
         BallotAbove r L.target.root c → RunExtends r L.target c.target := Iff.rfl
 
 /-- `HonestChildBinds` holds in every clean run (ChildBinds.lean: item admission checks the
@@ -243,15 +245,15 @@ theorem nodesComparable_of_sources (hv : (epbsSystem ep V).Valid r)
     (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q)
     (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
     (hA : AttSourcedByLock r Q (resetHeight r g)) (hRR : ResolvedRelay r g z)
-    (hLS : LockLineSampled r g z Q) (hFl : VoterFinalizedOnLine r (resetHeight r g) z Q)
+    (hLS : LockLineSampled r g z Q)
     (hQh : ∀ l n, Q l n → HighAt r (resetHeight r g) l.target.root)
-    (hK : LockCarryStep r (resetHeight r g) Q)
+    (hK : LockCarryStep r (resetHeight r g) z Q)
     (hQz : ∀ l n, Q l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
-    (hSt : StatusCarried r Q) :
+    (hSt : StatusCarried r Q z) :
     ∀ L n L' n', Q L n → Q L' n' → NodesComparable r L.target L'.target := by
   have hCB := honestChildBinds hv hnc
   have carry := ballotAbove_of_joint hv hnc hD (countedBefore_of_refined hv hnc hC) hQg
-    (sameSlotComparable_of_refined hv hnc hC hS z) hA hRR hLS hFl hQh hK
+    (sameSlotComparable_of_refined hv hnc hC hS z) hA hRR hLS hQh hK
   -- the earlier source is below a counted ballot of the later one
   have lower : ∀ L n L' n', Q L n → Q L' n' → L.slot < L'.slot →
       NodesComparable r L.target L'.target := by
@@ -267,7 +269,7 @@ theorem nodesComparable_of_sources (hv : (epbsSystem ep V).Valid r)
       · obtain ⟨R, hR, hRr, T, -, hTr, hRT⟩ := ballotAbove_iff.mp hab
         have h := runExtends_pending_of_anc hCB hR hRT c.target.status
         rwa [hRr, hTr, ← hp] at h
-      · exact hSt L n L' n' hL hL' hlt hp c j hc hcs hL'c hab
+      · exact hSt L n L' n' hL hL' hlt hp c j hc hjz hcs hL'c hab
     exact nodesComparable_of_common hv hnc hLc hL'c
   intro L n L' n' hL hL'
   rcases lt_trichotomy L.slot L'.slot with hlt | heq | hgt
@@ -292,16 +294,16 @@ theorem runExtends_total_of_sources (hv : (epbsSystem ep V).Valid r)
     (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q)
     (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
     (hA : AttSourcedByLock r Q (resetHeight r g)) (hRR : ResolvedRelay r g z)
-    (hLS : LockLineSampled r g z Q) (hFl : VoterFinalizedOnLine r (resetHeight r g) z Q)
+    (hLS : LockLineSampled r g z Q)
     (hQh : ∀ l n, Q l n → HighAt r (resetHeight r g) l.target.root)
-    (hK : LockCarryStep r (resetHeight r g) Q)
+    (hK : LockCarryStep r (resetHeight r g) z Q)
     (hQz : ∀ l n, Q l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
-    (hSt : StatusCarried r Q) {a b : Node}
+    (hSt : StatusCarried r Q z) {a b : Node}
     (ha : RefinedSourceOf r Q a) (hb : RefinedSourceOf r Q b) :
     RunExtends r a b ∨ RunExtends r b a := by
   obtain ⟨L, n, hL, haL⟩ := ha
   obtain ⟨L', n', hL', hbL'⟩ := hb
-  rcases nodesComparable_of_sources hv hnc hD hC hS hQg hA hRR hLS hFl hQh hK hQz
+  rcases nodesComparable_of_sources hv hnc hD hC hS hQg hA hRR hLS hQh hK hQz
     hSt L n L' n' hL hL'
     with h | h
   · exact nodesComparable_of_common hv hnc (runExtends_trans haL h) hbL'
@@ -314,16 +316,16 @@ theorem exists_common_of_sources (hv : (epbsSystem ep V).Valid r)
     (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q)
     (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
     (hA : AttSourcedByLock r Q (resetHeight r g)) (hRR : ResolvedRelay r g z)
-    (hLS : LockLineSampled r g z Q) (hFl : VoterFinalizedOnLine r (resetHeight r g) z Q)
+    (hLS : LockLineSampled r g z Q)
     (hQh : ∀ l n, Q l n → HighAt r (resetHeight r g) l.target.root)
-    (hK : LockCarryStep r (resetHeight r g) Q)
+    (hK : LockCarryStep r (resetHeight r g) z Q)
     (hQz : ∀ l n, Q l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
-    (hSt : StatusCarried r Q) {a b : Node}
+    (hSt : StatusCarried r Q z) {a b : Node}
     (ha : RefinedSourceOf r Q a) (hb : RefinedSourceOf r Q b) :
     ∃ d, RunExtends r a d ∧ RunExtends r b d := by
   have hrefl : ∀ {x y : Node}, RunExtends r x y → RunExtends r y y :=
     fun ⟨B, hB, _⟩ => ⟨B, hB, .refl⟩
-  rcases runExtends_total_of_sources hv hnc hD hC hS hQg hA hRR hLS hFl hQh hK hQz
+  rcases runExtends_total_of_sources hv hnc hD hC hS hQg hA hRR hLS hQh hK hQz
     hSt ha hb with h | h
   · exact ⟨b, h, hrefl h⟩
   · exact ⟨a, hrefl h, h⟩

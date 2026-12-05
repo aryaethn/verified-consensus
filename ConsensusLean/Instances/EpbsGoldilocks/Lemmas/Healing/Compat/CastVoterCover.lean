@@ -553,8 +553,11 @@ private theorem optSupporter_relayed (hv : (epbsSystem ep V).Valid r) {g z : Tim
 theorem castVoterCover_holds (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {σ : Nat} {g z : Time} : CastVoterCover r σ g z := by
   refine castVoterCover_iff.mpr ?_
-  intro hCH hH hgσ hzH hnet l n hl P hP hPr a j ha hjz hlt hprior hRH hRR q hq hqa hqh A hA sp Φ t
-    b hb hbr hFb
+  intro aR u hD hCH hgσ l n hl hnl hnz P hP hPr a j ha hjz hlt hprior hRH hRR q hq hqa hqh A hA sp
+    Φ t b hb hbr hFb
+  have hH := hD.2.2.1
+  have hzH : z ≤ r.2.horizon := hD.2.2.2.2.2
+  have hnet : NetService r g z := hD.2.2.2.1.1
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hσl := jointLock_slot_ge hl
   by_cases hnext : l.slot + 1 < a.slot
