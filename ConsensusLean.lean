@@ -157,6 +157,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockS
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockWrite
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.MajorityThrough
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotDrained
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotRoots
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastBeacon
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastStatus
@@ -332,6 +333,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeConsiste
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeWrapped
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WrapLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HeadEmitted
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HonestHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SelectionTally
@@ -340,6 +342,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Adopt
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.AnchorCompare
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Beacon
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.CastRoot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastSubset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadReach

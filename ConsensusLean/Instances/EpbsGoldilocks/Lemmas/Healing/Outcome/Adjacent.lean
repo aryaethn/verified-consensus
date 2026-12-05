@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.HeadsTarget
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadsTargetSupply
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -93,12 +95,8 @@ accepting floor, or a viable carrier comparable with the proposal anchor. -/
 theorem heal_after_reset_of_proposal_views {g a z : Time} {u : Nat}
     (hd : DrainedAt ep r g a u z) (hclean : CleanRun r) (hadm : ∃ avail, Admissible ep r avail)
     (transfer : ShortHorizonParentTransfer r g a z)
-    (proposalOwn : ∀ i B, HonestProposal r i B → u < B.slot →
-      slotStart r B.slot + 6 * r.1.ΔAC ≤ z → OwnBlockAt r (r.2.key B.proposer) i B)
-    (headsTarget : ∀ i B, HonestProposal r i B → u ≤ B.slot →
-      slotStart r B.slot + 6 * r.1.ΔAC ≤ z →
-      ∀ b k, EmittedAt r b k → b.slot = B.slot →
-        r.2.point.HonestAt (r.2.key b.signer) r.2.horizon → b.target = ⟨B.root, .pending⟩)
+    (deadlineTarget : ∀ i B, HonestProposal r i B → u ≤ B.slot →
+      slotStart r B.slot + 6 * r.1.ΔAC ≤ z → DeadlineCastsTarget r B)
     (adjacentViews : ∀ i j B C, HonestProposal r i B → HonestProposal r j C → u ≤ B.slot →
       C.slot = B.slot + 1 → slotStart r C.slot + 6 * r.1.ΔAC ≤ z →
       ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r (r.2.key C.proposer) j))),
@@ -114,13 +112,19 @@ theorem heal_after_reset_of_proposal_views {g a z : Time} {u : Nat}
               Tally.walkDomain = some (x, d) →
               Extends Φ ⟨B.root, .pending⟩ x ∨ Extends Φ x ⟨B.root, .pending⟩)) :
     HealedFrom r u z := by
-  apply heal_after_reset_of_short_horizon hd hclean hadm transfer proposalOwn
+  apply heal_after_reset_of_short_horizon hd hclean hadm transfer
   intro i j B C hB hC hu hslot hz p e he hc
   have hΔ := r.1.ΔAC_pos
   have hmono : slotStart r B.slot ≤ slotStart r C.slot :=
     mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by omega)) (by linarith)
+  have hpos : 0 < B.slot := by
+    have h := hd.2.2.2.2.1.trans hu
+    unfold drainTime at h
+    omega
+  have hheads := headsTargetProposal_iff.mp (honest_heads_target_proposal_of_deadline hclean.1 hB
+    hpos (deadlineTarget i B hB hu (by linarith)))
   obtain ⟨P, hP, hpar, hBP, _⟩ := adjacent_parent_of_heads_target hclean hd hC hslot hu
-    (by linarith) (headsTarget i B hB hu (by linarith)) he hc
+    (by linarith) (fun b k hb hs _ => hheads b k hb hs) he hc
     (adjacentViews i j B C hB hC hu hslot hz p e he hc)
   exact ⟨P, hP, hpar, hBP⟩
 
