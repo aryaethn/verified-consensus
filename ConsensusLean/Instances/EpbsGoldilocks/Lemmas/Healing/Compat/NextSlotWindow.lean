@@ -312,30 +312,37 @@ theorem windowLockLine_iff {i : Nat} {Q : Beacon (Fintype.card V)} :
 
 open Classical in
 set_option backward.isDefEq.respectTransparency false in
-/-- **The proposer-frame line of a previous-slot fast lock, inside a frame window, from the seed**
-(`WindowLockLine` holds). The seed proposal `B` is held and viable at the proposer's store
-(`held_at_close_of_served_block`; `proposal_lineHeight` with `isViable_of_frameWindow`), and the
-lock's target and `⟨B, PENDING⟩` are both below an honest supporter's target, so comparable. If the
-target is at or above `⟨B, PENDING⟩`, its block `R` is above `B`, hence viable (heights grow along
-the store's ancestry, and a tight cut's justification below `B` is below `R`). Otherwise `R` is
-below `B`, so in the viable tree, and for a FULL or EMPTY target the first edge from it goes to a
-child binding the target's status that is below `B`, hence in the viable tree too. -/
-theorem windowLockLine_of_seed {g b : Time} {s₀ N M : Nat} {top : Prop}
+/-- **The proposer-frame line of a node below an honest ballot after the seed, inside a frame
+window.** At the honest proposal `Q` of slot `s + 1`, for a node `x` run-below the target of a
+horizon-honest seated ballot `a` of slot in `[B.slot, N]` (`B` the seed), and every block `R` of
+`x`'s root held above the proposer's finalized block, `R` is in the viable tree of the proposer's
+erased read frame, and for a FULL or EMPTY `x` it is a viable head or has a viable-tree child
+binding `x`'s status: `x` and `⟨B, PENDING⟩` are both below `a`'s target, so comparable
+(`seed_below_ballot`), and `windowLockLine_of_seed`'s argument applies. -/
+theorem lockLine_viable_of_ballot {g b : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
     (hb : b ≤ r.2.horizon)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
     {i s : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hs : Q.slot = s + 1)
     (hQN : Q.slot ≤ N)
-    (hHalf : 2 * ((r.2.sel (.c1 s)).filter fun k =>
-      ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats)
     {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B) (hBs₀ : s₀ ≤ B.slot)
-    (hBs : B.slot ≤ s) (hcasts : HeadsTargetProposal r B) :
-    WindowLockLine r i Q := by
-  rw [windowLockLine_iff]
+    (hBs : B.slot ≤ s) (hcasts : HeadsTargetProposal r B)
+    {a : HeadVote (Fintype.card V)} {ja : Nat} (hae : EmittedAt r a ja)
+    (hah : r.2.point.HonestAt (r.2.key a.signer) r.2.horizon)
+    (hseat : a.signer ∈ r.2.sel (.c1 a.slot)) (hBa' : B.slot ≤ a.slot) (haN : a.slot ≤ N)
+    {x : Node} (hla : RunExtends r x a.target) :
+    ∀ R ∈ (Reads.atCut r (r.2.key Q.proposer) i).node.fg.tree, R.root = x.root →
+      (Reads.atCut r (r.2.key Q.proposer) i).node.fg.Anc
+        (Reads.atCut r (r.2.key Q.proposer) i).node.fg.F R →
+      let Φ := eraseFrame (Goldilocks.Node.frame
+        (proposalRead ep r i (r.2.key Q.proposer) (4 * r.1.ΔAC * Q.slot)).node)
+      eraseBlock R ∈ Φ.viableTree Φ.tree ∧ (x.status ≠ .pending →
+        eraseBlock R ∈ Φ.viableHeads ∨ ∃ C ∈ Φ.viableTree Φ.tree,
+          ChildBinds (eraseBlock R) C x.status) := by
   set y := r.2.key Q.proposer
   set S := (Reads.atCut r y i).node.fg with hSdef
-  intro w n l hn hwn hnt hl _ hls R hR hRr hFR
+  intro R hR hRr hFR
   have hv := hh.1.1
   have hnc := hh.1.2
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
@@ -349,12 +356,8 @@ theorem windowLockLine_of_seed {g b : Time} {s₀ N M : Nat} {top : Prop}
     have h1 := hsm hBs₀
     have h2 : slotStart r B.slot = 0 := by simp [hz, slotStart]
     linarith only [h1, h2, hg, le_max_right g 0, hΔ]
-  -- the honest supporter extends the target and `⟨B, PENDING⟩`
-  obtain ⟨a, ja, hae, has, hah, hseat, hla⟩ :=
-    prevSlotLock_supporter hv hHalf hn hwn (hs ▸ hnt) hl (by omega)
   have hBa : RunExtends r ⟨B.root, .pending⟩ a.target :=
-    seed_below_ballot hh hnet hb hW hg hNb hB hBs₀ hcasts hae hah (has ▸ hseat) (by omega)
-      (by omega)
+    seed_below_ballot hh hnet hb hW hg hNb hB hBs₀ hcasts hae hah hseat hBa' haN
   -- the proposer's store at its proposal
   obtain ⟨pp, e, he, -⟩ := proposal_call_logged hQ.1 hpos
   have hpp := (List.getElem?_eq_some_iff.mp he).1
@@ -433,8 +436,8 @@ theorem windowLockLine_of_seed {g b : Time} {s₀ N M : Nat} {top : Prop}
       anc_erase (frame_anc hFX hXW)⟩
   have hRH : R ∈ HonestBlocks r := hsubS hR
   have hBH : B ∈ HonestBlocks r := hsubS hBS
-  have hte : l.target = ⟨R.root, l.target.status⟩ := by
-    cases hlt : l.target; rw [hlt] at hRr; simp only [Node.mk.injEq, and_true]; exact hRr.symm
+  have hte : x = ⟨R.root, x.status⟩ := by
+    cases hxt : x; rw [hxt] at hRr; simp only [Node.mk.injEq, and_true]; exact hRr.symm
   rcases nodesComparable_iff.mp (nodesComparable_of_common hv hnc hBa hla) with hBl | hlB
   · -- the target is at or above `⟨B, PENDING⟩`: `R` is above `B`, hence viable
     obtain ⟨R', hR', hR'r, hBR'⟩ := honest_anc_of_runExtends hv hnc hBH rfl hBl
@@ -467,6 +470,50 @@ theorem windowLockLine_of_seed {g b : Time} {s₀ N M : Nat} {top : Prop}
     have hCS : C ∈ S.tree := anc_mem_left hCBS hBS
     have hRC : S.Anc R C := (show S.Anc R R from .refl).tail ⟨hR, hCS, hbind.1⟩
     exact ⟨eraseBlock C, inVT hCS (hFR.trans hRC) hBS hCBS hBv, hbind⟩
+
+open Classical in
+set_option backward.isDefEq.respectTransparency false in
+/-- **The proposer-frame line of a previous-slot fast lock, inside a frame window, from the seed**
+(`WindowLockLine` holds). The seed proposal `B` is held and viable at the proposer's store
+(`held_at_close_of_served_block`; `proposal_lineHeight` with `isViable_of_frameWindow`), and the
+lock's target and `⟨B, PENDING⟩` are both below an honest supporter's target, so comparable. If the
+target is at or above `⟨B, PENDING⟩`, its block `R` is above `B`, hence viable (heights grow along
+the store's ancestry, and a tight cut's justification below `B` is below `R`). Otherwise `R` is
+below `B`, so in the viable tree, and for a FULL or EMPTY target the first edge from it goes to a
+child binding the target's status that is below `B`, hence in the viable tree too. -/
+theorem windowLockLine_of_seed {g b : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
+    (hb : b ≤ r.2.horizon)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
+    {i s : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hs : Q.slot = s + 1)
+    (hQN : Q.slot ≤ N)
+    (hHalf : 2 * ((r.2.sel (.c1 s)).filter fun k =>
+      ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats)
+    {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B) (hBs₀ : s₀ ≤ B.slot)
+    (hBs : B.slot ≤ s) (hcasts : HeadsTargetProposal r B) :
+    WindowLockLine r i Q := by
+  rw [windowLockLine_iff]
+  set y := r.2.key Q.proposer
+  set S := (Reads.atCut r y i).node.fg with hSdef
+  intro w n l hn hwn hnt hl _ hls R hR hRr hFR
+  have hv := hh.1.1
+  have hnc := hh.1.2
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  have hsm {u v : Nat} (huv : u ≤ v) : slotStart r u ≤ slotStart r v :=
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr huv) (by linarith only [hΔ])
+  have hpos : 0 < Q.slot := by omega
+  have hBpos : 0 < B.slot := by
+    by_contra! h0
+    have hz : B.slot = 0 := by omega
+    have h1 := hsm hBs₀
+    have h2 : slotStart r B.slot = 0 := by simp [hz, slotStart]
+    linarith only [h1, h2, hg, le_max_right g 0, hΔ]
+  obtain ⟨a, ja, hae, has, hah, hseat, hla⟩ :=
+    prevSlotLock_supporter hv hHalf hn hwn (hs ▸ hnt) hl (by omega)
+  exact lockLine_viable_of_ballot hh hnet hb hW hg hNb hQ hs hQN hB hBs₀ hBs hcasts hae hah
+    (has ▸ hseat) (by omega) (by omega) hla R hR hRr hFR
 
 open Classical in
 set_option backward.isDefEq.respectTransparency false in
