@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.AnchorFloor
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
@@ -96,6 +97,15 @@ theorem oldOriginBelowUnanimousAt_iff (g a z : Time) : OldOriginBelowUnanimousAt
         Goldilocks.Anc (HonestBlocks r) O Q ∧
         ∀ y j, HonestCut r y j → r.2.cutTime j ≤ z → Q ∈ (Reads.atCut r y j).node.fg.tree →
           resetHeight r g + 1 ≤ ((Reads.atCut r y j).node.fg.σ Q.root).h := Iff.rfl
+
+theorem oldOriginBelowUnanimousAt_of_joint {g a z : Time}
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g) :
+    OldOriginBelowUnanimousAt r g a z := by
+  apply (oldOriginBelowUnanimousAt_iff r g a z).mpr
+  intro i Q hrun hdr hQ hQm hun
+  exact oldOriginBelowUnanimous_of_joint hF hK i Q hrun hdr hQ hQm
+    ((openingHeadUnanimous_iff r Q z).mp hun)
 
 end Seed
 
