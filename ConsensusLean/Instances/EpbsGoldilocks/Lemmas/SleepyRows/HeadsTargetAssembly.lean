@@ -65,7 +65,12 @@ theorem heads_target_proposal_of_window {g z lo hi : Time} {M : Nat} {top : Prop
         p ∈ Reads.talliesAt r (r.2.key Q.proposer) i → p.kind = .proposer →
         (∀ X ∈ p.frame.tree, X.slot ≤ k → X ∈ q.frame.viableHeads → X ∈ p.frame.viableHeads) ∧
         (∀ R ∈ q.frame.tree, Q.parent = some R.root → R ∈ q.frame.viableHeads) ∧
-        ScoreViewAgree p.heads q.heads ∧
+        p.heads.participants.card = q.heads.participants.card ∧
+        (∀ Y ∈ p.frame.tree, Y.slot ≤ k →
+          (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F Y) →
+          (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F Y) → ∀ s : Status,
+            p.heads.score (Extends p.frame ⟨Y.root, s⟩) true =
+              q.heads.score (Extends q.frame ⟨Y.root, s⟩) true) ∧
         Q ∈ q.frame.viableHeads ∧
         let P := eraseState (proposalRead ep r i (r.2.key Q.proposer)
           (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
@@ -118,13 +123,13 @@ theorem heads_target_proposal_of_window {g z lo hi : Time} {M : Nat} {top : Prop
     (hfloor y j q h hq hh' hs ht hy)
   refine ⟨hMem, castWitness_of_ready hv hQ hq hh' hs ht hy hMem (hReady y j q h hq hh' hs ht hy),
     fun k p hk hp hpk => ?_⟩
-  obtain ⟨h5a, h5b, hView, hBV, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
+  obtain ⟨h5a, h5b, hCard, hScore, hBV, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
   exact ⟨deadline_sub_cast_of_served hh hnet hQ hk hg0 hp hpk hq hh' hs ht hy hz hMem,
     extraOld_late hh hQ hk hgQ hp hpk hq hh' ht hy,
     fun _ => deadline_frames_root_inj hh.1 hQ hk hp hpk hq hh' hy, h5a, h5b,
     viableAncestor_mem hh hQ hk hgQ hp hpk hq hh' ht hy,
     fun C hC _ _ _ hpv => Or.inl (deadline_older_of_frameWindow hh.1 hwindow hmargin hQ hk hp hpk
-      hq hh' ht hy hlo hhi C hC hpv), hView,
+      hq hh' ht hy hlo hhi C hC hpv), hCard, hScore,
     deadline_proposer_resolved_or_empty hh hQ hk hp hpk (y := y) (j := j), hBV, hImp⟩
 
 end Consensus.EpbsGoldilocks
