@@ -312,6 +312,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OffersBacked
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHigh
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PayloadReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Pending
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PendingRun
