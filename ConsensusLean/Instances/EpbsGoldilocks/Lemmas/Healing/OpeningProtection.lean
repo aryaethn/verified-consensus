@@ -29,6 +29,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.FinalitySlot
 
 /-! # Opening protection on the healed path
 
@@ -343,6 +344,97 @@ theorem openingFloorBelow_iff {B : Beacon (Fintype.card V)} {z : Time} :
     ∀ y j, j ≤ r.2.events.length → r.2.cutTime j = slotStart r (B.slot + 1) + 6 * r.1.ΔAC →
       r.2.cutTime j ≤ z → ReadyRead ep r y (r.2.cutTime j) →
       Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B := Iff.rfl
+
+/-- At the next regular call, directional second-slot HEADs suffice to bound the reader's floor.
+All counted ballots before that cut are in the opening, its first two successors, or an earlier
+slot handled by joint carry. A strict descendant of the opening cannot yet have finalized. -/
+theorem openingFloorBelow_of_second {g aR z : Time} {i : Nat}
+    (hclean : CleanRun r) {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
+    (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
+    (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
+    (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
+    (second : ∀ b j, EmittedAt r b j → b.slot = B.slot + 2 → r.2.cutTime (j + 1) ≤ z →
+      RunExtends r ⟨B.root, .pending⟩ b.target) : OpeningFloorBelow r B z := by
+  refine openingFloorBelow_iff.mpr fun y j hj ht hjz ready => ?_
+  have hv := hclean.1
+  have hΔ := r.1.ΔAC_pos
+  have hh : HealthyRun r g := ⟨hclean, ⟨avail, hAdm⟩, hD.2.2.1⟩
+  have htime := proposed_evtTime hB.1
+  have hg₀ : max g 0 ≤ slotStart r B.slot := by linarith only [margin, htime, hΔ]
+  have hs := proposed_slot_pos hB.1
+  have hBH := honestProposal_mem_honestBlocks hv hclean.2 hB hs
+  have hminus : slotStart r (B.slot - 1) = slotStart r B.slot - 4 * r.1.ΔAC := by
+    have hc : ((B.slot - 1 : Nat) : Int) = (B.slot : Int) - 1 := by omega
+    simp only [slotStart, hc, mul_sub, mul_one]
+  have hg : g ≤ slotStart r (B.slot - 1) :=
+    by linarith only [margin, htime, hminus, le_max_left g 0]
+  have hf : slotStart r B.slot + 3 * r.1.ΔAC ≤ z :=
+    by linarith only [htime, deadline, hΔ]
+  have hcasts c k (hc : EmittedAt r c k) (hcs : c.slot = B.slot) :
+      c.target = ⟨B.root, .pending⟩ :=
+    final_anchor_casts_of_logged_casts hv (by linarith only [hf, hΔ])
+      ((openingHeadUnanimous_iff r B z).mp unanimous) hc hcs
+  let _ : Nonempty V := ⟨y⟩
+  have hF := committeeHonestHalf_of_healthy_gst hv hh.2.2
+    (g_le_floor g _ (by linarith only [hΔ]))
+  have hK := jointCarryStep_of_rowSources hv hclean.2 (g := g)
+    (fun _ _ _ hdr _ => castRowSources_of_drained hv hclean.2 hdr)
+  obtain ⟨c, k, hk, hcs, hct, hkt, hvoted⟩ := final_anchor_seed_cast hh hD hBH hs hg hg₀ hf hcasts
+  have hkz : evtTime r k ≤ z := by linarith only [hkt, hf, hΔ]
+  obtain ⟨q, hq, he, hHon⟩ := emittedAt_iff.mp hk
+  obtain ⟨T, hT, hTr⟩ := emitted_target_held hv hq he
+  have coh := heldBlocks_coherent hv hclean.2
+  have hTB : T = B := coh.1 (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, _, hT⟩)
+    (honestBlocks_subset_held hBH) (hTr.trans (congrArg Node.root hct))
+  subst T
+  have hx : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (k + 1)) := by
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hq he
+    have : r.2.cutTime (k + 1) = q.time := by simpa only [Model.Run.cutTime, hev] using het
+    exact this ▸ hHon
+  have hHigh := hHigh_of_drained hv hclean.2 hD hF hK hk hkz hcs.ge hBH (congrArg Node.root hct) hT
+  have hBefore : r.2.cutTime j < slotStart r (B.slot + 3) := by
+    simp only [slotStart, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one, mul_add, mul_one] at ht ⊢
+    linarith only [ht, hΔ]
+  have hEvents k (hk : k < j) : evtTime r k < slotStart r (B.slot + 3) :=
+    (cutTime_le hv (show k + 1 ≤ j by omega) hj).trans_lt hBefore
+  have hlines l n (hn : n ≤ j)
+      (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n) :
+      RootsComparable r l.target.root B.root := by
+    refine rootsComparable_high hv hclean.2 hD hBH hF hK hvoted hl (hn.trans hj)
+      ((cutTime_le hv hn hj).trans hjz) fun b j' hb _ hj'n hbs X hX hXr => ?_
+    have hj' : j' < j := hj'n.trans_le hn
+    have hhi : b.slot ≤ B.slot + 2 := emittedAt_slot_le hv hb (hEvents j' hj')
+    have hbz := (cutTime_le hv (show j' + 1 ≤ j by omega) hj).trans hjz
+    have hbB : RunExtends r ⟨B.root, .pending⟩ b.target := by
+      rcases (by omega : b.slot = B.slot ∨ b.slot = B.slot + 1 ∨ b.slot = B.slot + 2) with h | h | h
+      · rw [hcasts b j' hb h]; exact ⟨B, hBH, .refl⟩
+      · exact opening_heads_next hclean hB margin deadline hD hAdm unanimous b j' hb h hbz
+      · exact second b j' hb h hbz
+    obtain ⟨W, -, hW⟩ := hbB
+    have hinj := coh.1.mono (honestBlocks_subset_held (r := r))
+    obtain ⟨X', hX', hX'r, hBX'⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, W, ∅⟩) hinj hBH hW
+    exact Or.inr (hinj hX' hX (hX'r.trans hXr.symm) ▸ hBX')
+  have hA := attSourcedByLock_high hv hclean.2 (resetCut_le_horizon hD)
+    (highSourceFloor_of hv hclean.2 hD hF)
+  have hy : r.2.point.HonestAt y (r.2.cutTime j) := ready.2.2.1
+  rcases voterFinalized_comparable hv hclean.2 hD hA (emittedAt_lt_length hv hk) hx hT hHigh
+      hj hy hlines with habove | hbelow
+  · obtain ⟨hr, hbd, -, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)
+    have hFm := (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
+    have hstore := store_anc_of_held_anc coh (habove.mono honestBlocks_subset_held) hFm
+    rcases AC.slot_lt_of_store_anc hbd hstore with heq | hlt
+    · rw [← heq]; exact .refl
+    have hslot := (AC.lockSlot_iff.mp (Family.lockSlot_atCut r hv y hj (B.slot + 2)
+      fun k hk e he _ _ => by rw [← Family.evtTime_of he]; exact hEvents k hk)).1
+    rcases store_F_slot hr with hgen | ⟨Y, hY, hFY⟩
+    · have htrees := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2
+      have heq := htrees.1.1 hFm htrees.2.1 hgen
+      rw [heq] at hlt
+      exact (Nat.not_lt_zero _ hlt).elim
+    · have := hslot Y hY
+      omega
+  · exact hbelow
 
 /-- **The opening is carried to every later honest HEAD.** Every honest HEAD of a slot after
 the opening's, emitted by `z`, extends `⟨B, PENDING⟩`. The next two slots are
