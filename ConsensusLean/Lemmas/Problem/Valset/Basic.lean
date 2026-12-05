@@ -1,0 +1,157 @@
+module
+public import ConsensusLean.Spec.Shape.Valset
+public import ConsensusLean.Statements.Review
+
+public section
+namespace Consensus.Valset
+noncomputable section
+local instance : DecidablePred (fun p : Prop => p) := Classical.propDecidable
+variable {V : Type} [Fintype V] [DecidableEq V]
+variable {S : System V}
+
+theorem ordered_through (pre : CommittedLog) (x t : Nat)
+    (h : LogOrdered (pre ++ [.request x t])) : EpochsThrough pre t := by
+  have hp := List.pairwise_append.mp h
+  intro e he
+  exact hp.2.2 e he (.request x t) (by simp)
+
+theorem ordered_request_prefix (before rest : CommittedLog) (y ty : Nat)
+    (h : LogOrdered (before ++ .request y ty :: rest)) :
+    LogOrdered (before ++ [.request y ty]) := by
+  have hp : before ++ [.request y ty] <+: before ++ .request y ty :: rest :=
+    ⟨rest, by simp⟩
+  exact h.sublist hp.sublist
+theorem event_observed {M : Policy V} {I : Interface S}
+    (B : ExecutionBinding S M I) (r : S.Run) (v : V) (i : Nat)
+    (e : TestEvent V) (h : B.eligibleTest r v i e) : e ∈ I.events r v i :=
+  (B.eventsExact r v i e).2 h
+
+theorem observed_event {M : Policy V} {I : Interface S}
+    (B : ExecutionBinding S M I) (r : S.Run) (v : V) (i : Nat)
+    (e : TestEvent V) (h : e ∈ I.events r v i) : B.eligibleTest r v i e :=
+  (B.eventsExact r v i e).1 h
+
+omit [Fintype V] [DecidableEq V] in
+/-- Saturated take cannot invent a counting candidate after the last block,
+even when the full divergent path installs the proposed source. -/
+theorem accountability_end_not_candidate (M : Policy V) (I : Interface S)
+    (r : S.Run) (path other : Ledger) (source : CommittedLog) :
+    ¬ ∃ k, k = path.length ∧ k < path.length ∧
+      ¬ path.take (k + 1) <+: other ∧ source ∈ M.installed (I.commitLog r (path.take k)) := by
+  rintro ⟨k, rfl, h, _⟩
+  exact (Nat.lt_irrefl _ h)
+
+/-- Full-epoch slack covers a request included anywhere in its stamped epoch.
+This converts clocks only; finality recurrence is a separate obligation. -/
+theorem epoch_clock (t due E : Nat) (Δ stable : Time) (ht : t ≤ due)
+    (hs : (t * E : Nat) * Δ ≤ stable) :
+    ((due + 1) * E : Nat) * Δ ≤ stable + ((due - t) * E + E : Nat) * Δ := by
+  have hn : (due + 1) * E = t * E + ((due - t) * E + E) := by
+    have he := congrArg (fun n => n * E) (Nat.sub_add_cancel ht)
+    simp only [Nat.add_mul] at he ⊢
+    omega
+  rw [hn, Nat.cast_add, add_mul]
+  exact add_le_add hs (le_refl _)
+omit [Fintype V] in
+theorem entrant_not_at_capture (P : Policy V) (Q : P.Serves) (C : CommittedLog) :
+    ¬ InstalledLater Q C C := by
+  rintro ⟨mid, h, f, suffix, he, _⟩
+  have := congrArg List.length he
+  simp only [List.length_append, List.length_singleton] at this
+  omega
+
+omit [Fintype V] in
+theorem entrant_after_install (P : Policy V) (Q : P.Serves) (pre L : CommittedLog)
+    (x t h f : Nat) (hx : ¬ P.departure x) (hc : ExactCapture P Q pre x t L)
+    (effect : Q.reflects x (P.snapshot L).2)
+    (hi : Q.installation L L h f) : Processed P Q pre x t L (L ++ [.handoff h f]) := by
+  rw [Processed, ite_eq_right hx]
+  exact ⟨L, [], hc, by simp, ⟨[], h, f, [], by simp, by simpa using hi⟩, fun _ => effect⟩
+
+omit [Fintype V] in
+/-- Structural processing has semantic force; removing a handoff or replacing
+reflection by an arbitrary reported table cannot establish this lemma. -/
+theorem processed_effect (P : Policy V) (Q : P.Serves) (pre : CommittedLog)
+    (x : Tx) (t : Nat) (mid : CommittedLog) (h f : Nat) (suffix : CommittedLog)
+    (departure : P.departure x)
+    (fresh : Fresh P pre x) (due : Q.due pre x t ≤ h) (gate : Q.finalizedGate x t ≤ f)
+    (assigned : Q.assigned (pre ++ [.request x t] ++ mid) x h f)
+    (first : ∀ before h' f' after, mid = before ++ .handoff h' f' :: after →
+      ¬ Q.assigned (pre ++ [.request x t] ++ before) x h' f')
+    (before : ¬ Q.superseded (pre ++ [.request x t]) x mid)
+    (after : ¬ Q.superseded (pre ++ [.request x t] ++ mid ++ [.handoff h f]) x suffix) :
+    Q.reflects x (P.snapshot
+      ((pre ++ [.request x t] ++ mid ++ [.handoff h f]) ++ suffix)).2 :=
+  Q.persists _ x suffix
+    (Q.effect pre x t mid h f departure fresh due gate assigned first before) after
+
+omit [Fintype V] in
+/-- Reflection starts at the exact entrant capture and persists through later
+governing sources, including sources produced after that capture retires. -/
+theorem entrant_effect_persists (P : Policy V) (Q : P.Serves) (pre pending mid tail : CommittedLog)
+    (x t hc fc h f : Nat) (entrant : ¬ P.departure x) (fresh : Fresh P pre x)
+    (due : Q.due pre x t ≤ hc) (gate : Q.finalizedGate x t ≤ fc)
+    (assigned : Q.assigned (pre ++ [.request x t] ++ pending) x hc fc)
+    (first : ∀ before h' f' after, pending = before ++ .handoff h' f' :: after →
+      ¬ Q.assigned (pre ++ [.request x t] ++ before) x h' f')
+    (before : ¬ Q.superseded (pre ++ [.request x t]) x pending)
+    (between : ¬ Q.superseded (pre ++ [.request x t] ++ pending ++ [.handoff hc fc]) x mid)
+    (installed : Q.installation (pre ++ [.request x t] ++ pending ++ [.handoff hc fc])
+      (pre ++ [.request x t] ++ pending ++ [.handoff hc fc] ++ mid) h f)
+    (after : ¬ Q.superseded (pre ++ [.request x t] ++ pending ++ [.handoff hc fc]) x tail) :
+    Q.reflects x (P.snapshot
+      ((pre ++ [.request x t] ++ pending ++ [.handoff hc fc]) ++ tail)).2 :=
+  Q.persists _ x tail
+    (Q.entrantEffect pre x t pending hc fc mid h f entrant fresh due gate assigned first
+      before between installed) after
+
+theorem EngineReadouts.consumed_zero {O : OutputSchema} {Info : Type}
+    [DecidableEq Info] [Countable Info] {F : Shape.ChainShapeFamily O Info}
+    (R : EngineReadouts F V) (r : (Shape.Sys F V).Run) (v : V) :
+    R.consumed r v 0 = ∅ := rfl
+
+theorem EngineReadouts.consumed_unrelated {O : OutputSchema} {Info : Type}
+    [DecidableEq Info] [Countable Info] {F : Shape.ChainShapeFamily O Info}
+    (R : EngineReadouts F V) (r : (Shape.Sys F V).Run) (v : V) (i : Nat)
+    (e : Model.Event V (Model.protoOf (Shape.compiled F) r.1).Object)
+    (event : r.2.events[i]? = some e) (other : e.node ≠ v) :
+    R.consumed r v (i + 1) = ∅ := by
+  simp [EngineReadouts.consumed, event, other]
+
+/-- Realizability is a separate weighted obligation: stock fit/tolerance alone
+cannot imply it for arbitrary policies (a single weighted whale may preclude a
+faulty-and-honest clean witness). Do not advertise such a sufficiency theorem. -/
+theorem dynamic_regimes_of_obligations {O : OutputSchema} {Info : Type}
+    [DecidableEq Info] [Countable Info] (C : Advertisement V)
+    (F : DynamicShapeAdapter O Info V C) (K : CapabilityContract Blocks.ProgressReq)
+    (h : DynamicShapeObligations C F K) : Review.DynamicRegimesRealizable C F K.base := h.active
+
+omit [Fintype V] in
+theorem unauthorized_inert (P : Policy V) (s : P.State × List (Option V × Nat)) (x t : Nat)
+    (h : ¬ P.authorized x) : P.step s (.request x t) = s := by
+  simp [Policy.step, h]
+
+omit [Fintype V] in
+theorem replay_inert (P : Policy V) (s : P.State × List (Option V × Nat)) (x t : Nat)
+    (h : P.replayKey x ∈ s.2) : P.step s (.request x t) = s := by
+  simp [Policy.step, h]
+
+def Policy.unit (V : Type) : Policy V where
+  State := Unit
+  init := ()
+  request _ _ _ := ()
+  handoff _ _ _ := ()
+  captured _ := Consensus.unit
+  authorized _ := False
+  owner _ := none
+  nonce := id
+  installedPair _ := ⟨[], []⟩
+
+omit [Fintype V] in
+theorem unit_snapshot (L : CommittedLog) : (Policy.unit V).snapshot L = (markers L + 1, unit) := by
+  rfl
+
+
+end
+end Consensus.Valset
+end
