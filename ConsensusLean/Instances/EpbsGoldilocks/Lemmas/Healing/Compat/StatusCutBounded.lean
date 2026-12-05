@@ -3,9 +3,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Statu
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularSource
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
@@ -167,6 +169,55 @@ theorem statusCutSourceBy_resetHigh (hv : (epbsSystem ep V).Valid r)
   have hHigh := highAt_of_runExtends hv hnc hLhigh hLine hj.le hvpre ⟨B, hB, hBr⟩
   exact Or.inl (boundedHighSource_of_sibling_at_cast hv hnc hLhigh hc hjz hl₀
     (highHeldLock_slot_floor hv hnc hj.le hvpre hvreset hl₀ hHigh) hLine)
+
+/-- High attestation provenance restricted to releases by the carry horizon. Later
+releases are not used in the induction. -/
+def AttSourcedByLockBy (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (H : Nat)
+    (z : Time) : Prop :=
+  ∀ j w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+    r.2.cutTime (j + 1) ≤ z → r.2.point.HonestAt w r.2.horizon →
+    ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → H < a.h →
+      ∃ l, Q l (j + 1) ∧ ∃ T ∈ FGProjection.RunCuts.HeldBlocks r, T.root = a.T ∧
+        ∃ L ∈ FGProjection.RunCuts.HeldBlocks r, L.root = l.target.root ∧
+          Goldilocks.Anc (FGProjection.RunCuts.HeldBlocks r) T L
+
+theorem attSourcedByLockBy_iff {Q : Lock → Nat → Prop} {H : Nat} {z : Time} :
+    AttSourcedByLockBy r Q H z ↔
+      ∀ j w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+        r.2.cutTime (j + 1) ≤ z → r.2.point.HonestAt w r.2.horizon →
+        ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → H < a.h →
+          ∃ l, Q l (j + 1) ∧ ∃ T ∈ FGProjection.RunCuts.HeldBlocks r, T.root = a.T ∧
+            ∃ L ∈ FGProjection.RunCuts.HeldBlocks r, L.root = l.target.root ∧
+              Goldilocks.Anc (FGProjection.RunCuts.HeldBlocks r) T L := Iff.rfl
+
+theorem AttSourcedByLock.byTime {Q : Lock → Nat → Prop} {H : Nat} {z : Time}
+    (h : AttSourcedByLock r Q H) : AttSourcedByLockBy r Q H z :=
+  fun i w t o hs ho _ => attSourcedByLock_iff.mp h i w t o hs ho
+
+/-- Every high attestation released by `z` comes from a fast member of the bounded
+mixed family. Attestation provenance uses the attest-time state, not the post-tick store. -/
+theorem attSourcedByLockBy_resetHigh (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3)) :
+    AttSourcedByLockBy r (fun L n =>
+      HighSourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) (resetHeight r g) L n ∧
+        n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) (resetHeight r g) z := by
+  intro j w t o hs ho hjz hh a hm hH
+  obtain ⟨l, hl, hLine⟩ := attSourcedByLock_iff.mp (attSourcedByLock_high hv hnc
+    (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF)) j w t o hs ho hh a hm hH
+  have hσ : (g / (4 * r.1.ΔAC)).toNat + 2 ≤ (g / (4 * r.1.ΔAC)).toNat + 3 := by omega
+  have hsrc := highLock_iff.mp hl
+  have hj : j < r.2.events.length := (sendsAt_time hs).2
+  rcases jointLock_iff.mp hsrc.1 with h | h
+  · obtain ⟨hn, v, hv, hl, -, hf⟩ := honestFastLock_iff.mp h
+    exact ⟨l, ⟨highSourceLock_iff.mpr ⟨sourceLock_iff.mpr
+      (Or.inr ⟨hn, v, hv, hl, hσ.trans hf⟩), hsrc.2⟩, hj, hjz⟩, hLine⟩
+  · obtain ⟨v, i, t', pre, post, hji, he, hw, hds, hh', hlock, hf, hfl⟩ := h
+    exact ⟨l, ⟨highSourceLock_iff.mpr ⟨sourceLock_iff.mpr
+      (Or.inl (jointLock_iff.mpr (Or.inr
+        ⟨v, i, t', pre, post, hji, he, hw, hds, hh', hlock, hf, hσ.trans hfl⟩))),
+      hsrc.2⟩, hj, hjz⟩, hLine⟩
 
 /-- Source comparison only uses closure at the current cast. The older-anchor case invokes
 the induction hypothesis at the source's earlier counted ballot, not at the current cast. -/
