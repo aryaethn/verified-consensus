@@ -111,6 +111,27 @@ theorem healedHeadCovers_iff {y : V} {k : Nat} {x : Node} : HealedHeadCovers r y
     let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
     RunExtends r x ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x (headReadAtCut r y k) := Iff.rfl
 
+/-- Split the raw-head obligation at the time of the writer, not the time of the
+earlier read. A write exactly at the deadline belongs to the pre-base case. -/
+theorem healedHeadCovers_of_writer_cases (hv : (epbsSystem ep V).Valid r)
+    {d : Time} {y : V} {j k : Nat} (hj : HonestCut r y j)
+    (pre : (∀ e < j, ∀ p m,
+      ConfirmedEventAt r y e p (Reads.atCut r y j).node.ac.latestConfirmed m →
+        evtTime r e ≤ d) → HealedHeadCovers r y k (confirmedReadAtCut r y j))
+    (post : ∀ e < j, ∀ p m, d < evtTime r e → r.2.point.HonestAt y (evtTime r e) →
+      ConfirmedEventAt r y e p (Reads.atCut r y j).node.ac.latestConfirmed m →
+      HealedHeadCovers r y k (confirmedReadAtCut r y j)) :
+    HealedHeadCovers r y k (confirmedReadAtCut r y j) := by
+  classical
+  by_cases h : ∃ e < j, ∃ p m, d < evtTime r e ∧
+      ConfirmedEventAt r y e p (Reads.atCut r y j).node.ac.latestConfirmed m
+  · obtain ⟨e, hej, p, m, he, hw⟩ := h
+    have ht : evtTime r e ≤ r.2.cutTime j := cutTime_le hv (by omega) hj.1
+    exact post e hej p m he (fun hf => hj.2 (r.2.point.faultyAt_mono ht hf)) hw
+  · apply pre
+    intro e hej p m hw
+    exact le_of_not_gt fun he => h ⟨e, hej, p, m, he, hw⟩
+
 /-- A prefix of the raw head need not lie below the anchor. Comparability of
 the intervening writes preserves the record independently of that head path. -/
 theorem node_forward_of_comparable_writes (hclean : CleanRun r) {y : V} {j k : Nat} {x : Node}
