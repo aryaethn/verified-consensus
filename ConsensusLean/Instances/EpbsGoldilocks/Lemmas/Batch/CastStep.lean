@@ -50,6 +50,24 @@ def CastReady (sp : ACParams) (st : Goldilocks.Store sp.toParams (Header sp.n)) 
     ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
       (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id
 
+theorem castReady_iff {sp : ACParams} {st : Goldilocks.Store sp.toParams (Header sp.n)}
+    {A : State sp.n} {t : Time} {b : Beacon sp.n} : CastReady sp st A t b ↔
+  (let Φ := eraseFrame st.toFrame
+    let S := {B ∈ Φ.tree | A.targetStamp ⟨B.root, .pending⟩ <
+      ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+        ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Φ.Anc B C}
+    eraseBlock b ∈ S ∧ ∀ B ∈ st.tree, st.Anc st.F B → st.Anc B b → eraseBlock B ∈ S) ∧
+  (let Φ := eraseFrame st.toFrame
+    ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ ⟨b.root, .pending⟩ →
+    ReadyPayload B A.holds A.sampled id ∧
+    (A.targetStamp ⟨B.root, .full⟩ < ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+      ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Extends Φ ⟨B.root, .full⟩ ⟨C.root, .pending⟩) ∧
+    AC.freshFullReady sp A Φ (sp.slot t) ⟨B.root, .full⟩) ∧
+  ∀ C ∈ (eraseFrame st.toFrame).tree,
+    Extends (eraseFrame st.toFrame) ⟨C.root, .full⟩ ⟨b.root, .pending⟩ →
+    ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
+      (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id := Iff.rfl
+
 /-- **An honest next-slot cast is at or above the candidate.** Let `v`, honest after event `j`,
 emit the HEAD `a` with the tally `q` at `j`, with `b` held before the event, below the cast
 store's finalized block, and of an earlier slot. Given the FG reset obligations at every store
