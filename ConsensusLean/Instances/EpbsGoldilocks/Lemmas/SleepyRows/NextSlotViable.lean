@@ -4,12 +4,15 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refin
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
@@ -23,10 +26,11 @@ Sleepy participation at the horizon makes the ready validators more than the com
 there, so fewer than half the validators are faulty at the horizon (`sleepy_faults_half`), hence
 fewer than an FG quorum `⌈2n/3⌉`. At an honest cut whose events are all compatible with a PENDING
 node `b` above genesis, the finalized block is comparable with `b` (`finalized_comparable`): it
-is genesis or below such an event (`AnchoredFrames`). Every horizon-honest FG row held at such a
-cut names a block comparable with `b` (`honest_row_comparable`), given that every lock of an
-honest attest-time state is anchored: the row's entry is below a fast lock target of its
-attest-time state (`attest_source_lock`), which is genesis or below an earlier event. Then a
+is genesis or below such an event (`AnchoredFrames`). Every FG row released before such a cut by
+a horizon-honest signer names a block comparable with `b` (`released_row_comparable`), given
+that every lock of an honest attest-time state is anchored: the row's entry is below a fast lock
+target of its attest-time state (`attest_source_lock`), which is genesis or below an earlier
+event. Then a
 block stored early by a next-slot caster and above its cast frame's root has a viable head of the
 whole cast frame above it (`cast_proposal_viable`, `ProtocolBlocks.mem_viableTree_of_line` at
 height `0`). -/
@@ -89,9 +93,10 @@ theorem finalized_comparable (hrun : SleepyRun r) (hfr : AnchoredFrames r) {v : 
     · exact nodesComparable_of_common hrun.1.1 hrun.1.2 hFx hbx
 
 open Goldilocks in
-/-- **A horizon-honest FG row held at a cut names a block comparable with `b`**, when every event
-up to `N` is compatible with `b` and every lock of an honest attest-time state is anchored. -/
-theorem honest_row_comparable (hrun : SleepyRun r) {b : Node} {N : Nat}
+/-- **An FG row released by a horizon-honest signer at an event before `N` names a block
+comparable with `b`**, when every event before `N` is compatible with `b` and every lock of an
+honest attest-time state is anchored. -/
+theorem released_row_comparable (hrun : SleepyRun r) {b : Node} {N : Nat}
     (hP : ∀ x, EventWithin r N x → CompatibleNodes r x b)
     (hgb : RunExtends r ⟨ep.genesisRoot, .pending⟩ b)
     (hLock : ∀ (w : V) (j : Nat) (t : Time) (pre post : List Duty),
@@ -99,14 +104,12 @@ theorem honest_row_comparable (hrun : SleepyRun r) {b : Node} {N : Nat}
       (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
       r.2.point.HonestAt w t →
       ∀ l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks, Anchored r (j + 1) l.target)
-    {v : V} {k : Nat} (hkN : k ≤ N) {Y : Beacon (Fintype.card V)}
-    (hY : Y ∈ (Reads.atCut r v k).node.fg.tree) {a : FG.Att (Fintype.card V)}
-    (ha : a ∈ Y.fgPayload) (haH : r.2.point.HonestAt (r.2.key a.val) r.2.horizon)
+    {w : V} {j : Nat} {t : Time} {o : (Model.protoOf (epbsFamily ep) r.1).Object}
+    (hs : r.2.SendsAt w j t) (ho : o ∈ r.2.releasesAt j) {a : FG.Att (Fintype.card V)}
+    (hom : o.msg = .data (.fg a)) (hjN : j < N) (haH : r.2.point.HonestAt w r.2.horizon)
     {E : Beacon (Fintype.card V)} (hEr : E.root = a.T) :
     NodesComparable r ⟨E.root, .pending⟩ b := by
   have hv := hrun.1.1
-  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
-  obtain ⟨j, hj, t, o, hs, ho, hom⟩ := held_att_released hv hn hY ha haH
   obtain ⟨pre, post, hds, he, hw, l, hl, -, -, E', hE', hE'r, -, X, hX, hXr, hE'X⟩ :=
     attest_source_lock r hs ho hom
   have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
@@ -115,10 +118,10 @@ theorem honest_row_comparable (hrun : SleepyRun r) {b : Node} {N : Nat}
   have hth : t ≤ r.2.horizon := by
     have h : r.2.cutTime (j + 1) ≤ r.2.horizon := hlaws.cutTime_le_horizon (j + 1) hjl
     rwa [hct] at h
-  have hwt : r.2.point.HonestAt (r.2.key a.val) t :=
+  have hwt : r.2.point.HonestAt w t :=
     fun hf => haH (r.2.point.faultyAt_mono hth hf)
-  have hcut : HonestCut r (r.2.key a.val) (j + 1) := ⟨hjl, by rw [hct]; exact hwt⟩
-  have hsub : (Family.tickPre r (r.2.key a.val) j t pre).1.st.node.fg.tree ⊆ HonestBlocks r :=
+  have hcut : HonestCut r w (j + 1) := ⟨hjl, by rw [hct]; exact hwt⟩
+  have hsub : (Family.tickPre r w j t pre).1.st.node.fg.tree ⊆ HonestBlocks r :=
     fun _ h => honestBlocks_of_cut hv hcut (tickPre_store_sub hv he hw hds h)
   have hEl : RunExtends r ⟨E'.root, .pending⟩ l.target := by
     have h := runExtends_pending_of_anc
@@ -136,7 +139,7 @@ theorem honest_row_comparable (hrun : SleepyRun r) {b : Node} {N : Nat}
     · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans hEx hxb))
     · exact nodesComparable_of_common hv hrun.1.2 hEx hbx
 
-/-- **The lock premise of `honest_row_comparable` and `cast_proposal_viable` holds in every
+/-- **The lock premise of `released_row_comparable` and `cast_proposal_viable` holds in every
 valid run** (the Sleepy invariant lane's `tickPre_locks_anchored`). -/
 theorem attest_locks_anchored (hv : (epbsSystem ep V).Valid r) :
     ∀ (w : V) (j : Nat) (t : Time) (pre post : List Duty),
@@ -151,15 +154,15 @@ theorem attest_locks_anchored (hv : (epbsSystem ep V).Valid r) :
 
 open Goldilocks in
 /-- **The viable-head witness at a next-slot cast** (premise (i) of `nextSlot_walkDomain`). Let
-`B₀` be stored by the caster at a cut `k ≤ j`, above the cast frame's root, every event up to
-`j + 1` be compatible with `⟨B₀, PENDING⟩`. Then the cast frame holds `B₀`'s copy and a viable
-head of the whole frame above it. -/
+`B₀` be stored by the caster at a cut `k ≤ j`, above the cast frame's root, every event before
+the cast's event `j` be compatible with `⟨B₀, PENDING⟩`. Then the cast frame holds `B₀`'s copy
+and a viable head of the whole frame above it. -/
 theorem cast_proposal_viable (hrun : SleepyRun r) {v : V} {j : Nat}
     (hjl : j < r.2.events.length) (hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
     {B₀ : Beacon (Fintype.card V)}
-    (hP : ∀ x, EventWithin r (j + 1) x → CompatibleNodes r x ⟨B₀.root, .pending⟩)
+    (hP : ∀ x, EventWithin r j x → CompatibleNodes r x ⟨B₀.root, .pending⟩)
     (hgb : RunExtends r ⟨ep.genesisRoot, .pending⟩ ⟨B₀.root, .pending⟩)
     {k : Nat} (hkj : k ≤ j) (hB₀k : B₀ ∈ (Reads.atCut r v k).node.fg.tree)
     (hFB₀ : RunExtends r ⟨q.frame.F.root, .pending⟩ ⟨B₀.root, .pending⟩) :
@@ -208,8 +211,10 @@ theorem cast_proposal_viable (hrun : SleepyRun r) {v : V} {j : Nat}
     omega
   have hV := ProtocolBlocks.mem_viableTree_of_line hr hq' 0 (Pb := B₀)
     (fun Y hY a ha haH _ E hE hEr => by
-      rcases nodesComparable_iff.mp (honest_row_comparable hrun hP hgb (attest_locks_anchored hv)
-        le_rfl (hhi hY) ha haH hEr) with h | h
+      obtain ⟨j', hj', t, o, hs, ho, hom⟩ := held_att_released_before hv
+        (Fintype.card_pos_iff.mpr ⟨v⟩) (hhi hY) ha haH
+      rcases nodesComparable_iff.mp (released_row_comparable hrun hP hgb (attest_locks_anchored hv)
+        hs ho hom hj' haH hEr) with h | h
       · exact Or.inl (conv hE hB₀st h)
       · exact Or.inr (conv hB₀st hE h))
     hB₀st hFst .refl (by have := ProtocolBlocks.hj_lt_h hr hB₀st; omega)
@@ -217,6 +222,37 @@ theorem cast_proposal_viable (hrun : SleepyRun r) {v : V} {j : Nat}
   rw [hf]
   exact ⟨⟨B₀, ⟨hB₀st, hFst⟩, rfl⟩, eraseBlock W, ⟨W, ⟨hWv.1, hWv.2.1⟩, rfl⟩,
     ⟨W, hWv, rfl⟩, anc_erase (Φ := st.toFrame) hBW⟩
+
+/-- **Run ancestry between nodes of a cast frame is cast-frame ancestry**: the cast store is
+root-keyed and parent-closed (`extends_of_run_in_store`), and a store path from a block above the
+frame root stays above it. -/
+theorem castFrame_extends_of_run (hrun : SleepyRun r) {v : V} {j : Nat}
+    (hjl : j < r.2.events.length) (hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) {x y : Node}
+    (hx : ∃ X ∈ q.frame.tree, X.root = x.root) (hy : ∃ Y ∈ q.frame.tree, Y.root = y.root)
+    (h : RunExtends r x y) : Extends q.frame x y := by
+  have hv := hrun.1.1
+  obtain ⟨st, hr, -, hf, -, hhi, -, -, -⟩ := Family.castStore_in_cut hq ha
+  have hsub : st.tree ⊆ HonestBlocks r := fun _ hB =>
+    honestBlocks_of_cut hv ⟨hjl, hvh⟩ (hhi hB)
+  have hacc := Goldilocks.Store.accepted_tree _ _ _ _ hr
+  have hok : Compat.StoreOk st := by
+    refine Compat.storeOk_iff.mpr ⟨fun ρ X hX => Goldilocks.Store.Reachable.blocks_root hr hX,
+      fun C hC pr hp => ?_⟩
+    rcases (hacc.2.2.2 C hC).cases_tail with hg | ⟨P, _, hP⟩
+    · subst hg
+      simp [Goldilocks.Params.genesisBlock] at hp
+    · exact ⟨P, hP.1, Option.some.inj (hP.2.2.symm.trans hp)⟩
+  rw [hf] at hx hy ⊢
+  obtain ⟨-, ⟨X, hX, rfl⟩, hXr⟩ := hx
+  obtain ⟨-, ⟨Y, hY, rfl⟩, hYr⟩ := hy
+  have hst := extends_of_run_in_store hv hrun.1.2 hok hsub h ⟨Y, hY.1, hYr⟩
+  refine extends_erase (extends_transport (Ψ := st.toFrame) ?_ ?_ ⟨X, hX, hXr⟩ hst).1
+  · intro B hB C hC he
+    exact hacc.2.1.1 hB hC.1 he
+  · intro B hB C hC hp
+    exact ⟨hC, hB.2.tail ⟨hB.1, hC, hp⟩⟩
 
 end Consensus.EpbsGoldilocks
 
