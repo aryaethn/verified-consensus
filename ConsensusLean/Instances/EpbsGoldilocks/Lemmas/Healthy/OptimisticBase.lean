@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticWindow
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.LockComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockStep
 
@@ -532,6 +532,172 @@ theorem base_acCall
     hpool hB
   obtain ⟨l, hl, hf, hs, he, hxl⟩ := AC.lockAbove_iff.mp hlock
   exact ⟨LocalExtends.of_erase hlat, l, hl, hf, hs, he, LocalExtends.of_erase hxl⟩
+
+/-- **The base of the optimistic window is carried by every engine step**, together with the
+comparability of the node's locks with `x`, at times of slot `s` before the regular confirmation.
+-/
+theorem baseWin_step
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    (x : Node) (s : Nat) (seats Hn F : Finset (Fin (Fintype.card V)))
+    (T : Set (Beacon (Fintype.card V))) (hTH : T ⊆ HonestBlocks r)
+    (hxs : x.status = .pending ∨ ∀ X ∈ T, X.root = x.root → X.slot < s) (h0 : 0 < s)
+    (R : State (Fintype.card V) → Prop)
+    (hR : ∀ (L : Family.Local ep (Model.pubOf r.1)) (A B : State (Fintype.card V)),
+      AC.GrowsPayload (sp := Family.params L) A B → R A → R B)
+    (hHs : Hn ⊆ seats) (hFault : 4 * (seats \ Hn).card < seats.card)
+    (hFault' : 4 * (seats ∩ F).card < 3 * seats.card)
+    (hseats : ∀ L : Family.Local ep (Model.pubOf r.1), seats.card = (Family.params L).committeeSize)
+    (hDom : ∀ (L : Family.Local ep (Model.pubOf r.1))
+      (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V))),
+      st.Reachable (epbsAC (Family.params L)).genesisPayload → st.tree ⊆ T →
+      (∃ X ∈ st.tree, X.root = x.root ∧ st.Anc st.F X) → ∀ A' : State (Fintype.card V), R A' →
+        AC.domain (Family.params L) A' (eraseFrame st.toFrame) (eraseFrame st.toFrame).tree x)
+    (ok : Wire.Object (Fintype.card V) → Prop) :
+    Family.NodeStepOn ok (fun τ => ∀ L : Family.Local ep (Model.pubOf r.1),
+      (Family.params L).slot τ = s ∧ τ < (Family.params L).ts s + 2 * (Family.params L).Δ)
+      (fun L => LockComparable r x s seats F L ∧ BaseWin r x s seats Hn F T R L) := by
+  have H1 := (lockComparable_step hinj x s seats F hseats hFault' ok).mono
+    fun τ (h : ∀ L : Family.Local ep (Model.pubOf r.1), (Family.params L).slot τ = s ∧
+      τ < (Family.params L).ts s + 2 * (Family.params L).Δ) L => ⟨(h L).1, ne_of_lt (h L).2⟩
+  have hlkOf : ∀ L : Family.Local ep (Model.pubOf r.1), AC.NodeChain L.node →
+      LockComparable r x s seats F L → BaseAnte r x s seats Hn F T L
+        (AC.LocksOnLine (eraseFrame (Goldilocks.Node.frame L.node)) x 0 L.node.ac) := by
+    intro L hn hc hT hX _ hP
+    obtain ⟨X, hX, hXr, hFX⟩ := hX
+    have hHon : L.node.fg.tree ⊆ HonestBlocks r := fun _ h => hTH (hT h)
+    exact locksOnLine_of_comparable (AC.nodeChain_iff.mp hn).1 hHon hinj hX hXr hFX
+      (lockComparable_iff.mp hc hHon (finalized_comparable_of_anchored hn hHon ⟨X, hX, hXr, hFX⟩)
+        hP.1)
+  have hcall : ∀ (L : Family.Local ep (Model.pubOf r.1)) (τ : Time)
+      (c : (epbsAC (Family.params L)).Call), c ≠ .restart → (∀ B, c ≠ .block B) →
+      AC.NodeChain L.node →
+      LockComparable r x s seats F L ∧ BaseWin r x s seats Hn F T R L →
+      ((Family.params L).slot τ = s ∧ τ < (Family.params L).ts s + 2 * (Family.params L).Δ) →
+      LockComparable r x s seats F {L with node := (Goldilocks.Node.acCall L.key L.node τ c).1} ∧
+        BaseWin r x s seats Hn F T R
+          {L with node := (Goldilocks.Node.acCall L.key L.node τ c).1} :=
+    fun L τ c hc hb hn hq hg =>
+      ⟨lockComparable_acCall hinj hFault' (hseats L) hn hg.1 (ne_of_lt hg.2) c hc hq.1,
+        base_acCall hinj hTH hxs h0 hHs hFault hFault' (hR L) (hseats L) (hDom L) hn hg.1 hg.2 c
+          hc (hlkOf L hn hq.1) fun _ hT hX hJ hP => (hq.2 hT hX hJ hP).2⟩
+  refine ⟨fun L U hn hs hq hk hnn => ⟨H1.frame L U hn hs hq.1 hk hnn, hq.2.congr hnn⟩,
+    ?_, ?_, ?_, ?_, ?_⟩
+  · rintro L U hn hs hq hk hf ⟨tal, dec, rcp, inp, blk, ha⟩
+    refine ⟨H1.keep L U hn hs hq.1 hk hf ⟨tal, dec, rcp, inp, blk, ha⟩, ?_⟩
+    intro hT hX hJ hP
+    rw [hf] at hT hX
+    have hrt : U.node.ac.restartTime = L.node.ac.restartTime := by rw [ha]
+    have hh : U.node.ac.heads = L.node.ac.heads := by rw [ha]
+    have hlk : U.node.ac.locks = L.node.ac.locks := by rw [ha]
+    have hlat : U.node.ac.latestConfirmed = L.node.ac.latestConfirmed := by rw [ha]
+    have he : U.node.ac.envelopes = L.node.ac.envelopes := by rw [ha]
+    have ho : U.node.ac.observations = L.node.ac.observations := by rw [ha]
+    have hbk : U.node.ac.blocks = blk.1 := by rw [ha]
+    rw [hrt] at hJ
+    rw [hh] at hP
+    obtain ⟨hl, hw⟩ := hq.2 hT hX hJ hP
+    have hfr : Goldilocks.Node.frame U.node = Goldilocks.Node.frame L.node := by
+      change U.node.fg.toFrame = L.node.fg.toFrame
+      rw [hf]
+    refine ⟨by rw [hfr]; exact AC.locksOnLine_of_locks_eq hlk hl, fun hB => ?_⟩
+    rw [hfr] at hB
+    have hBL : AC.FullBatch (eraseFrame (Goldilocks.Node.frame L.node)) s Hn L.node.ac := by
+      rcases blk.2 with h | h
+      · exact hB.1.congr hh.symm (hbk.trans h).symm he.symm
+      · exact AC.FullBatch.erase.mp (hB.1.congr hh.symm (hbk.trans h).symm he.symm)
+    have hRL : R L.node.ac := hR L _ _ (AC.growsPayload_iff.mpr
+      ⟨fun _ h => he ▸ h, fun _ h => ho ▸ h⟩) hB.2
+    obtain ⟨h3, l, hl', hrest⟩ := hw ⟨hBL, hRL⟩
+    refine ⟨?_, l, hlk ▸ hl', hrest.1, hrest.2.1, hrest.2.2.1,
+      LocalExtends.congr hf hrest.2.2.2⟩
+    rw [hlat]
+    exact LocalExtends.congr hf h3
+  · intro L m hn hs hq hG hc
+    exact (hcall L L.time (.message m) nofun nofun hn hq (hG L)).elim fun h1 h2 =>
+      ⟨h1.congr rfl, h2.congr rfl⟩
+  · intro L B hn hs hq hG hbind
+    unfold Goldilocks.Node.onBlock
+    split
+    · exact hq
+    split
+    · exact hq
+    rename_i fg' hfg
+    have hnM := AC.nodeChain_fgBlock hn hfg hbind
+    have hcM := lockComparable_fgBlock hinj hn hfg hbind hq.1
+    exact ⟨lockComparable_acCall (L := {L with node := {L.node with fg := fg'}}) hinj hFault'
+        (hseats _) hnM (hG _).1 (ne_of_lt (hG _).2) (.block B) nofun hcM,
+      base_acCall (L := {L with node := {L.node with fg := fg'}}) hinj hTH hxs h0 hHs hFault
+        hFault' (hR _) (hseats _) (hDom _) hnM (hG _).1 (hG _).2 (.block B) nofun
+        (hlkOf _ hnM hcM) fun h => absurd rfl (h B)⟩
+  · intro L a hn hs hq hG
+    refine ⟨H1.attestation L a hn hs hq.1 hG, ?_⟩
+    obtain ⟨hr, -, -, -⟩ := AC.nodeChain_iff.mp hn
+    have hT := (Goldilocks.Store.tree_grows _ _ _ L.node.fg hr).2 a
+    have hFe := (Goldilocks.Store.finalized_monotone _ _ L.node.fg).2 a
+    have hΦ := (Goldilocks.Store.accept_is_frame_step _ _ _ L.node.fg hr).2 a
+    intro hTT hX hJ hP
+    change (L.node.fg.onAttestation a).tree ⊆ _ at hTT
+    change ∃ X ∈ (L.node.fg.onAttestation a).tree, X.root = x.root ∧
+      Goldilocks.Anc (L.node.fg.onAttestation a).tree (L.node.fg.onAttestation a).F X at hX
+    rw [hT] at hTT
+    rw [hT, hFe] at hX
+    obtain ⟨hl, hw⟩ := hq.2 hTT hX hJ hP
+    have key : ∀ y, LocalExtends L x y →
+        LocalExtends {L with node := (Goldilocks.Node.onAttestation L.node a).1} x y :=
+      fun y h => by
+        rw [localExtends_iff] at h ⊢
+        change Extends ⟨(L.node.fg.onAttestation a).tree, (L.node.fg.onAttestation a).F, ∅⟩ x y
+        rw [hT, hFe]
+        exact h
+    refine ⟨?_, fun hB => ?_⟩
+    · change AC.LocksOnLine (eraseFrame (L.node.fg.onAttestation a).toFrame) x 0 L.node.ac
+      rw [hΦ]
+      exact hl
+    · change AC.FullBatch (eraseFrame (L.node.fg.onAttestation a).toFrame) s Hn L.node.ac ∧
+        R L.node.ac at hB
+      rw [hΦ] at hB
+      obtain ⟨h3, l, hl', hrest⟩ := hw hB
+      exact ⟨key _ h3, l, hl', hrest.1, hrest.2.1, hrest.2.2.1, key _ hrest.2.2.2⟩
+  · intro L t hn hs hq hG
+    exact hcall L t .tick nofun nofun hn hq (hG L)
+
+/-- The end-of-time cut is monotone in the time. -/
+theorem endCut_mono {t t' : Time} (h : t ≤ t') :
+    ((epbsSystem ep V).trace r).endCut t ≤ ((epbsSystem ep V).trace r).endCut t' :=
+  Nat.findGreatest_mono_left (P := fun i => ((epbsSystem ep V).trace r).cutTime i ≤ t)
+    (fun _ hi => le_trans hi h) _
+
+/-- **Collecting the votes.** When every seat of `Hn` has a vote satisfying `P` in a reader's
+full slot view at some time of `[t₀, t₁)`, all of them are in the view at one such time, the
+latest arrival, provided the reader does not restart in between and the votes' target blocks it
+holds stay above its finalized tip. -/
+theorem collect_votes (hv : (epbsSystem ep V).Valid r) (v : V) {s : Nat}
+    {Hn : Finset (Fin (Fintype.card V))} {P : HeadVote (Fintype.card V) → Prop} {t₀ t₁ : Time}
+    (ht : t₀ < t₁)
+    (harr : ∀ k ∈ Hn, ∃ a : HeadVote (Fintype.card V), a.signer = k ∧ P a ∧ ∃ z, t₀ ≤ z ∧ z < t₁ ∧
+      a ∈ ((localAt ep r v z).node.ac.headView (Goldilocks.Node.frame (localAt ep r v z).node) s
+        ⊤).support)
+    (hno : ∀ j, ((epbsSystem ep V).trace r).endCut t₀ ≤ j →
+      j < ((epbsSystem ep V).trace r).endCut t₁ → ∀ w, r.2.events[j]? ≠ some (.restart v w))
+    (hFB : ∀ u, t₀ ≤ u → u < t₁ → ∀ a, P a → ∀ B ∈ (localAt ep r v u).node.fg.tree,
+      B.root = a.target.root → (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F B) :
+    ∃ u, t₀ ≤ u ∧ u < t₁ ∧ ∀ k ∈ Hn, ∃ a : HeadVote (Fintype.card V), a.signer = k ∧ P a ∧
+      a ∈ ((localAt ep r v u).node.ac.headView (Goldilocks.Node.frame (localAt ep r v u).node) s
+        ⊤).support := by
+  rcases Hn.eq_empty_or_nonempty with rfl | hne
+  · exact ⟨t₀, le_rfl, ht, fun k hk => absurd hk (Finset.notMem_empty k)⟩
+  classical
+  choose a hsig hP z hz₀ hz₁ hmem using harr
+  let z' : Fin (Fintype.card V) → Time := fun k => if hk : k ∈ Hn then z k hk else t₀
+  have hz' : ∀ k (hk : k ∈ Hn), z' k = z k hk := fun k hk => dite_eq_left hk
+  obtain ⟨k₀, hk₀, hmax⟩ := Finset.exists_max_image Hn z' hne
+  rw [hz' k₀ hk₀] at hmax
+  refine ⟨z k₀ hk₀, hz₀ k₀ hk₀, hz₁ k₀ hk₀, fun k hk => ⟨a k hk, hsig k hk, hP k hk, ?_⟩⟩
+  have hle := endCut_mono (r := r) ((hz' k hk).symm.trans_le (hmax k hk))
+  have hu := endCut_mono (r := r) (hz₁ k₀ hk₀).le
+  exact headSupport_persist_full hv v hle (Nat.findGreatest_le _)
+    (fun j h₁ h₂ => hno j ((endCut_mono (hz₀ k hk)).trans h₁) (lt_of_lt_of_le h₂ hu))
+    (hmem k hk) (hFB _ (hz₀ k₀ hk₀) (hz₁ k₀ hk₀) _ (hP k hk))
 
 end Run
 
