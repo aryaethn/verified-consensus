@@ -6,9 +6,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfir
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.RestrictedViable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.EarlierFullReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.VoterDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotViable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotWalk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotCast
@@ -55,19 +57,14 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 
 /-! # The Sleepy directed carry at one cast
 
-The single-cast step of `prefixKernel_of_steps`' `carry`, for an origin `x` of any status below a
-previous-slot block `T₀` the caster stored before the freeze (`sleepy_cast_extends`): every HEAD
-the honest caster emits is at or above `x` in the honest refined tree. It composes
-* the walk-input locks compatible with `x` (`castLocks_compatible`), hence the recorded anchor
-  comparable with `x` in the cast frame (`walk_anchor_comparable`);
-* a viable head of the whole frame above `T₀` (`cast_proposal_viable`);
-* C-rows' status cast lemma `nextSlot_cast_above_status` and its run form.
-The honest majority of the cast view voting at or above `x` (`hVotes`) is a hypothesis: C-inv's
-`nextSlot_view_certificate` supplies it at the assembly. So are the strict-cut event safety
-(`hEv`, `hP`), the same-event writers (`hSame`) and the cast frame's root below `T₀` (`hFB₀`,
-PSP's `castRoot_comparable`). -/
+Strict event-index induction (`sleepy_votesBefore`) carries the exact refined origin to
+every honest later-slot HEAD. If the origin is below the cast root, the cast already extends it.
+Otherwise the walk needs compatible locks, restricted viability and pre-freeze receipts on the
+origin line, and enough predecessor votes to carry that line through the walk. The predecessor
+cover comes from the strict-cut induction for older origins and from receipt transport for
+adjacent regular or optimistic origins. -/
 
-set_option linter.style.longFile 1900
+set_option linter.style.longFile 2100
 
 public section
 
@@ -1272,6 +1269,57 @@ theorem origin_full_ready_of_distinct_root (sleepy : SleepyRun r)
     hEnv hObs hC hPath
   exact ⟨P, ⟨u, hu⟩, hP, τ, hτle.trans_lt (hkf.trans (cast_times hv hq hqa ha).2.2), hτ⟩
 
+open Classical in
+/-- The origin's honest supporting cast supplies all three strict pre-freeze receipts
+for every FULL node on the exact origin line. -/
+private theorem origin_full_receipts (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
+    {a : HeadVote (Fintype.card V)} {j s : Nat} {x : Node}
+    (hx : OriginBy r r.2.horizon s x) (hs : s < a.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (ha : q.emittedHead = some a) (hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j))
+    (hF : RunExtends r ⟨q.frame.F.root, .pending⟩ x) {A : State (Fintype.card V)}
+    (hKeep : ∀ e ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.blocks,
+      e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks)
+    (hEnv : ∀ e ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.envelopes, e ∈ A.envelopes)
+    (hObs : ∀ e ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.observations, e ∈ A.observations) :
+    let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+    let f := Goldilocks.AC.freeze sp (sp.slot q.time)
+    ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ x →
+      (∃ w < f, (B, w) ∈ A.blocks) ∧
+      ∃ (P : Envelope (Fintype.card V)) (u τ : Time), P.Binds B id ∧
+        (P, u) ∈ A.envelopes ∧ u < f ∧
+        (⟨P.slot, P.root, P.payload⟩, τ) ∈ A.observations ∧ τ < f := by
+  intro sp f B hB hBx
+  have hv := sleepy.1.1
+  have hj := (head_cast_sends hv hq ha).1.2.1
+  obtain ⟨c, i, k, hc, hcs, hkj, hkf, C, hC, hCr, _, hCq, hxc⟩ :=
+    origin_supporter_early_cut sleepy svc hx hs hq ha hy hF
+  have hBc := hBx.trans hxc
+  have hentry {D : Beacon (Fintype.card V)}
+      (hD : D ∈ (Reads.atCut r (r.2.key a.signer) k).node.fg.tree) :
+      ∃ w < f, (eraseBlock D, w) ∈ A.blocks := by
+    obtain ⟨w, hwt, hw⟩ := block_entry_of_early_cut hv hj hkj hD
+    refine ⟨w, hwt.trans_lt hkf, ?_⟩
+    rcases hKeep _ hw with h | h
+    · exact h
+    · exact h
+  by_cases he : B.root = C.root
+  · obtain ⟨st, hr, _, hfr, hlo, hhi, _, _, _⟩ := Family.castStore_in_cut hq ha
+    have hRoot := hfr ▸ AC.erase_injOn hr
+    have hBC : B = eraseBlock C := hRoot hB hCq he
+    subst B
+    have hCh := store_subset_honestBlocks hv (Nat.succ_le_of_lt hj) hy
+      (hhi (hlo (Family.fg_blocks_mono hv _ hkj hC)))
+    obtain ⟨P, hP, ⟨u, hut, hu⟩, τ, hτt, hτ⟩ := earlier_full_receipts_before_freeze
+      sleepy svc hq ha hy hc (hcs ▸ hs) hCh (runExtends_of_tally hv hj hy hq hBc) hEnv hObs
+    exact ⟨hentry hC, P, u, τ, hP, hu, hut, hτ, hτt⟩
+  · have hp : Extends q.frame ⟨B.root, .full⟩ ⟨C.root, .pending⟩ := by
+      have h := extends_pending_of_root hBc (he ∘ (·.trans hCr.symm))
+      simpa only [← hCr] using h
+    obtain ⟨_, ⟨D, hD, rfl⟩, P, u, τ, hb, hu, hut, hτ, hτt⟩ :=
+      full_line_observations hv hj hkj hq hC hEnv hObs hB hp
+    exact ⟨hentry hD, P, u, τ, hb, hu, hut.trans_lt hkf, hτ, hτt.trans_lt hkf⟩
+
 /-- Above the origin, the older-slot induction supplies the line of every honest predecessor
 ballot. Service makes those ballots countable in the successor's actual voter view. -/
 theorem older_origin_view_certificate (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
@@ -1877,6 +1925,66 @@ theorem sleepy_cast_step_of_above_root (sleepy : SleepyRun r) (svc : ACServiceBe
       (fun _ _ _ _ hQi hqi hlt hc => compatible_of_tally_at_cast sleepy svc votes hx hy
         hQi hqa hs hqi hlt hc)
     exact above votes hx hs hy hq hqa h hEv hInput
+
+open Classical in
+/-- Strict event-index induction: every honest later-slot cast carries the exact origin. -/
+theorem sleepy_votesBefore (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
+    (frames : AnchoredFrames r) : ∀ j, VotesBefore r j := by
+  apply votesBefore_of_cast_step sleepy svc
+  intro j hvotes _
+  apply sleepy_cast_step_of_above_root sleepy svc frames ?_ j hvotes
+  intro y k s x q a hVotes hx hs hy hq ha hF hEv hInput
+  have hv := sleepy.1.1
+  have hkey := emitted_signer_key hv hq ha
+  rw [← hkey] at hy hq hInput
+  obtain ⟨A, hA, hem, hlocks, hKeep, hEnv, hObs⟩ := hInput
+  have hRec := origin_full_receipts sleepy svc hx hs hq ha hy hF hKeep hEnv hObs
+  obtain ⟨st, hr, _, hfr, _, _, _, _, _⟩ := Family.castStore_in_cut hq ha
+  have hRoot := hfr ▸ AC.erase_injOn hr
+  refine cast_above_origin_of_domain sleepy svc hVotes hx hs hq ha hy hF hA hem hlocks
+    (origin_domain_of_full_checks sleepy svc hx hs hq ha hy hF hEv hKeep hA ?_) ?_
+  · intro B hB hBx
+    obtain ⟨⟨w, hwt, hw⟩, P, u, τ, hP, hu, hut, hτ, hτt⟩ := hRec B hB hBx
+    refine ⟨⟨P, ⟨u, hu⟩, hP, τ, hτ⟩, Or.inl ?_, ?_⟩
+    · simp only [State.targetStamp, ↓reduceIte, max_lt_iff]
+      exact ⟨stamp_lt_of_entry hw rfl hwt,
+        stamp_lt_of_entry hu ⟨B, w, hw, rfl, hP⟩ hut⟩
+    · intro D hD _ he
+      have hDB := hRoot hD hB (congrArg Node.root he).symm
+      subst D
+      exact Or.inr ⟨⟨(B, w), hw, rfl, hwt⟩, (P, u), hu, hP, hut,
+        (⟨P.slot, P.root, P.payload⟩, τ), hτ,
+        (envelopePayload_eq P).symm.trans (payloadId_of_binds hP).symm, hτt⟩
+  · intro sp B hB hBx
+    obtain ⟨_, P, u, τ, hP, hu, _, hτ, hτt⟩ := hRec B hB hBx
+    exact ⟨P, ⟨u, hu⟩, hP, τ, hτt.trans (cast_times hv hq ha (by omega)).2.2, hτ⟩
+
+/-- Any two honest confirmation events already observed at a cut are compatible. -/
+theorem sleepy_eventSafety (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
+    (frames : AnchoredFrames r) :
+    ∀ i x y, i ≤ r.2.events.length →
+      EventWithin r i x → EventWithin r i y → CompatibleNodes r x y :=
+  fun i _ _ _ => eventSafety_of_votesBefore sleepy svc (sleepy_votesBefore sleepy svc frames i)
+
+/-- Every later-slot honest HEAD extends the exact refined node selected by the earlier slot. -/
+theorem headExtends : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+    ACServiceBefore r r.2.horizon → AnchoredFrames r →
+    ∀ y i p s x, r.2.point.HonestAt y (evtTime r i) → SlottedConfirmation r y i p s x →
+    ∀ w (j q : Nat) (e : LogEntry (Family.params (Reads.atCut r w j)))
+      (ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r w j))))
+      (a : HeadVote (Fintype.card V)), r.2.point.HonestAt w (evtTime r j) →
+      (eventLog r w j)[q]? = some e → e.cut = .ac ℓ → (∃ em ∈ ℓ.emits, em.msg = .head a) →
+      s < a.slot → RunExtends r x a.target := by
+  intro r sleepy svc frames y i p s x hy hconf w j q e ℓ a hw he hcut hem hslot
+  have hi := hconf.event_lt_length
+  have hj : j < r.2.events.length := by
+    by_contra! h
+    simp [eventLog, List.getElem?_eq_none h] at he
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r sleepy.1.1
+  exact (sleepy_votesBefore sleepy svc frames (j + 1)).extends
+    (originBy_iff.mpr ⟨y, i, p, hi, laws.cutTime_le_horizon (i + 1) hi, hy, hconf⟩)
+    (Nat.lt_succ_self j)
+    (honestHeadAt_iff.mpr ⟨hj, hw, e, he, ℓ, hcut, hem⟩) hslot
 
 end Consensus.EpbsGoldilocks
 
