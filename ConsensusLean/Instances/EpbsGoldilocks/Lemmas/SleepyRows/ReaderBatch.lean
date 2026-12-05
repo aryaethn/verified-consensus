@@ -4,6 +4,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -173,7 +174,15 @@ theorem ready_seat_participates (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
 /-- **The reader's participants are committee seats.** -/
 theorem participants_seats (hrun : SleepyRun r) {y : V} {k m : Nat} :
     (updateView r y k m).participants ⊆ r.2.sel (.c1 m) := by
-  sorry
+  classical
+  intro k' hk'
+  obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk'
+  change a ∈ ((eraseState (Reads.atCut r y k).node.ac).heads.read m ⊤ _).held at ha
+  unfold Pool.read at ha
+  simp only [List.mem_toFinset, List.mem_map, List.mem_filter, decide_eq_true_eq] at ha
+  obtain ⟨⟨a', u⟩, ⟨he, hs, -⟩, rfl⟩ := ha
+  have := (Compat.seated_iff.mp (Compat.seated_atCut hrun.1.1 y k)).2 (a', u) he
+  rwa [hs] at this
 
 end Leaves
 
