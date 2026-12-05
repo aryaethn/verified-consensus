@@ -646,17 +646,28 @@ private theorem tick_castLog (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : 
     · exact ⟨.of_noneExt h₀.1, h₀.2⟩
   · exact ⟨.of_noneExt (.of_eq rfl), rfl⟩
 
-/-- The regular tally of the tick at `ts(s+1) + 2Δ` on `A`: it reads all of `A`'s slot-`s`
-pool, and supports only entries stamped before the early cut `ts s + 2Δ`; `A` is joined then. -/
+/-- The regular tally of the tick at `ts(s+1) + 2Δ` on `A`: it reads exactly `A`'s slot-`s`
+pool, and supports exactly the entries stamped before the early cut `ts s + 2Δ` whose target is
+resolved before it; `A` is joined then. -/
 def RegTally (A : State sp.n) (q : Tally sp.n) : Prop :=
   q.time = sp.ts (q.slot + 1 : Nat) + 2 * sp.Δ ∧ joined sp A q.time ∧
     (∀ a u, (a, u) ∈ A.heads → a.slot = q.slot → a ∈ q.heads.held) ∧
-    ∀ a ∈ q.heads.support, ∃ u < sp.ts q.slot + 2 * sp.Δ, (a, u) ∈ A.heads ∧ a.slot = q.slot
+    (∀ a ∈ q.heads.support, ∃ u < sp.ts q.slot + 2 * sp.Δ,
+      (a, u) ∈ A.heads ∧ a.slot = q.slot) ∧
+    (∀ a ∈ q.heads.held, ∃ u, (a, u) ∈ A.heads ∧ a.slot = q.slot) ∧
+    ∀ a u, (a, u) ∈ A.heads → a.slot = q.slot → u < sp.ts q.slot + 2 * sp.Δ →
+      (eraseState A).headStamp q.frame a < Goldilocks.AC.ETime.of (sp.ts q.slot + 2 * sp.Δ) →
+      a ∈ q.heads.support
 
 theorem regTally_iff {A : State sp.n} {q : Tally sp.n} :
     RegTally A q ↔ q.time = sp.ts (q.slot + 1 : Nat) + 2 * sp.Δ ∧ joined sp A q.time ∧
-    (∀ a u, (a, u) ∈ A.heads → a.slot = q.slot → a ∈ q.heads.held) ∧
-    ∀ a ∈ q.heads.support, ∃ u < sp.ts q.slot + 2 * sp.Δ, (a, u) ∈ A.heads ∧ a.slot = q.slot :=
+      (∀ a u, (a, u) ∈ A.heads → a.slot = q.slot → a ∈ q.heads.held) ∧
+      (∀ a ∈ q.heads.support, ∃ u < sp.ts q.slot + 2 * sp.Δ,
+        (a, u) ∈ A.heads ∧ a.slot = q.slot) ∧
+      (∀ a ∈ q.heads.held, ∃ u, (a, u) ∈ A.heads ∧ a.slot = q.slot) ∧
+      ∀ a u, (a, u) ∈ A.heads → a.slot = q.slot → u < sp.ts q.slot + 2 * sp.Δ →
+        (eraseState A).headStamp q.frame a < Goldilocks.AC.ETime.of (sp.ts q.slot + 2 * sp.Δ) →
+        a ∈ q.heads.support :=
   Iff.rfl
 
 /-- New tallies on top of `A`'s, none regular. -/
@@ -736,13 +747,14 @@ private theorem regular_tallies_eq (A : State sp.n) (Φ : Frame sp.n) (t : Time)
 private theorem regTally_of (A : State sp.n) (Φ : Frame sp.n) (t : Time)
     (hj : joined sp A t) (ht : t = sp.ts (sp.slot t) + 2 * sp.Δ) (h0 : sp.slot t ≠ 0) :
     RegTally (sp := sp) A ⟨.regular, Φ, t, sp.slot t - 1,
-      {A.headView Φ (sp.slot t - 1) ⊤ with support :=
-        (A.headView Φ (sp.slot t - 1)
+      {(eraseState A).headView Φ (sp.slot t - 1) ⊤ with support :=
+        ((eraseState A).headView Φ (sp.slot t - 1)
           (Goldilocks.AC.ETime.of (sp.ts (sp.slot t - 1 : Nat) + 2 * sp.Δ))).support},
       none, none, none⟩ := by
   classical
   have hs : sp.slot t - 1 + 1 = sp.slot t := by omega
-  refine ⟨by dsimp only; rw [hs]; exact ht, hj, fun a u hu ha => ?_, fun a ha => ?_⟩
+  refine ⟨by dsimp only; rw [hs]; exact ht, hj, fun a u hu ha => ?_, fun a ha => ?_,
+    fun a ha => ?_, fun a u hu ha hut hst => ?_⟩
   · dsimp only
     unfold State.headView Pool.read
     simp only [List.mem_toFinset, List.mem_map, List.mem_filter]
@@ -754,6 +766,16 @@ private theorem regTally_of (A : State sp.n) (Φ : Frame sp.n) (t : Time)
     obtain ⟨⟨⟨a', u⟩, ⟨hm, hc⟩, rfl⟩, -⟩ := ha
     obtain ⟨hsl, hlt⟩ := of_decide_eq_true hc
     exact ⟨u, WithTop.coe_lt_coe.mp (WithBot.coe_lt_coe.mp hlt), hm, hsl⟩
+  · dsimp only at ha
+    unfold State.headView Pool.read at ha
+    simp only [List.mem_toFinset, List.mem_map, List.mem_filter] at ha
+    obtain ⟨⟨a', u⟩, ⟨hm, hc⟩, rfl⟩ := ha
+    exact ⟨u, hm, (of_decide_eq_true hc).1⟩
+  · dsimp only
+    unfold State.headView Pool.read
+    simp only [Finset.mem_filter, List.mem_toFinset, List.mem_map, List.mem_filter]
+    refine ⟨⟨(a, u), ⟨hu, decide_eq_true ⟨ha, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_coe.mpr
+      hut)⟩⟩, rfl⟩, hst⟩
 
 /-- **The regular tallies of an AC call** are its tick's at `ts(s+1) + 2Δ`, read from the
 pre-call pool (`RegTally`). -/
@@ -797,7 +819,7 @@ theorem regular_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n
             (regular sp (eraseState A) (eraseFrame Φ) t (sp.slot t - 1)).tallies =
               qr :: A.tallies ∧ RegTally (sp := sp) A qr ∧ qr.time = t :=
           ⟨_, regular_tallies_eq (eraseState A) (eraseFrame Φ) t (sp.slot t - 1),
-            regTally_of (eraseState A) (eraseFrame Φ) t (not_not.mp hj) ht h0, rfl⟩
+            regTally_of A (eraseFrame Φ) t (not_not.mp hj) ht h0, rfl⟩
         split
         · obtain ⟨xs, hx, hxs⟩ := walk_noReg
             (regular sp (eraseState A) (eraseFrame Φ) t (sp.slot t - 1)) (eraseFrame Φ) t false true
