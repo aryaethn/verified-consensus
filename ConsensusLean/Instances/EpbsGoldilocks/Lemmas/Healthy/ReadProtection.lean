@@ -1011,17 +1011,18 @@ theorem confirmedReads_compatible_of_sources {d z : Time} {Q : Node → Prop}
   · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc hya (runExtends_trans hwb hba))
 
 /-- Source coverage is needed only for a finalized floor, the genesis record,
-or the record of an actual indexed write by the reader. -/
+or the record of an actual indexed confirmation by the reader. Its slot is
+the regular tally's slot or the optimistic call's slot, and its writer is
+honest at the write, even if the corresponding lock is no longer live. -/
 theorem confirmedReads_compatible_of_recordWriters {d z : Time} {Q : Node → Prop}
     (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     (floor : ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z →
       Q ⟨(Reads.atCut r v i).node.fg.F.root, .pending⟩)
     (genesis : Q ⟨ep.genesisRoot, .pending⟩)
     (write : ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z →
-      ∀ j < i, ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r v j))),
-        (eventLog r v j)[p]? = some e → ∀ ℓ, e.cut = .ac ℓ →
-          Compat.RecordWrite e ℓ (evtTime r j) (Reads.atCut r v i).node.ac.latestConfirmed →
-          Q (Reads.atCut r v i).node.ac.latestConfirmed)
+      ∀ j < i, r.2.point.HonestAt v (evtTime r j) → evtTime r j ≤ z →
+        ∀ p m, ConfirmationAtSlot r v j p m (Reads.atCut r v i).node.ac.latestConfirmed →
+        Q (Reads.atCut r v i).node.ac.latestConfirmed)
     (compare : ∀ {a b : Node}, Q a → Q b → CompatibleNodes r a b)
     {y w : V} {j k : Nat} (yj : ReadyCut r y j) (wk : ReadyCut r w k)
     (hj : d < r.2.cutTime j) (hk : d < r.2.cutTime k)
@@ -1034,7 +1035,17 @@ theorem confirmedReads_compatible_of_recordWriters {d z : Time} {Q : Node → Pr
       ⟨ready.1, ready.2.1⟩ path⟩⟩
   rcases Compat.latestConfirmed_writer r hv v i with eq | ⟨a, hai, p, e, he, ℓ, hc, hw⟩
   · exact eq.symm ▸ genesis
-  · exact write v i ready after before a hai p e he ℓ hc hw
+  · have time : evtTime r a ≤ r.2.cutTime i :=
+      ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+        (a + 1) i hai ready.1
+    have hon : r.2.point.HonestAt v (evtTime r a) :=
+      fun bad => ready.2.1 (r.2.faultyAt_mono time bad)
+    have origin := (Compat.recordWrite_iff.mp hw).2
+    rcases origin with ⟨U, hU, selected, _⟩ | ⟨q, hq, kind, _, selected, _, _⟩
+    · exact write v i ready after before a hai hon (time.trans before) p _
+        ⟨e, he, ℓ, hc, Or.inr ⟨rfl, U, hU, selected⟩⟩
+    · exact write v i ready after before a hai hon (time.trans before) p _
+        ⟨e, he, ℓ, hc, Or.inl ⟨q, hq, kind, rfl, selected⟩⟩
 
 /-- Carry a fixed refined prefix through an interval. An advanced floor covers it
 without needing the old record locally. Otherwise the record must survive
