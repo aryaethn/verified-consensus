@@ -1617,6 +1617,9 @@ about = "ePBS proof support: counts, merged split, status selection, available p
 name = "Instances.EpbsGoldilocks.Lemmas.FG"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalReadLocks",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerLocks",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextReset",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ChainReads",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
