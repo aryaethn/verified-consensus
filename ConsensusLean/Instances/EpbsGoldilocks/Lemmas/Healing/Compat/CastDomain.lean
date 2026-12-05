@@ -11,13 +11,16 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.TreeFrom
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
@@ -737,6 +740,108 @@ theorem deadline_tick_row_carrier (hv : (epbsSystem ep V).Valid r)
   have hk' : evtTime r k ≤ 4 * r.1.ΔAC * a.slot := by rw [hk, hstart, hEq]
   exact deadline_cast_carrier hv hnc hnet hq ha hvh hjz hj hg hr hlo hhi hP hFP hTO hO
     (hOr.symm ▸ hLines L (i + 1) hij hL) hc (hcL.trans hEq) hk' (hOr.symm ▸ hcO)
+
+private theorem guard_step (T : Time) (s : Nat)
+    (hslot : ∀ L : Local ep (Model.pubOf r.1), (params L).slot T = s)
+    (ok : Wire.Object (Fintype.card V) → Prop) :
+    NodeStepOn ok (fun τ => τ = T)
+      (fun L : Local ep (Model.pubOf r.1) => (s : Int) ≤ L.node.ac.voted) := by
+  have acStep (L : Local ep (Model.pubOf r.1)) (nd : Goldilocks.NodeState (epbsAC (params L)))
+      (c : (epbsAC (params L)).Call) (hc : c ≠ .restart) (h : (s : Int) ≤ nd.ac.voted) :
+      (s : Int) ≤ (Goldilocks.Node.acCall L.key nd T c).1.ac.voted := by
+    change (s : Int) ≤ ((epbsAC (params L)).step L.key nd.ac _ T c).1.voted
+    rcases Compat.step_voted (sp := params L) nd.ac (Goldilocks.Node.frame nd) T L.key c hc
+      with he | he <;> rw [he]
+    · exact h
+    · rw [hslot L]
+  refine ⟨fun L U _ _ h _ he => ?_, fun L U _ _ h _ _ hac => ?_,
+    fun L m _ _ h ht _ => ?_, fun L B _ _ h ht _ => ?_, fun _ _ _ _ h _ => h,
+    fun L t _ _ h ht => ?_⟩
+  · rw [he]; exact h
+  · obtain ⟨_, _, _, _, _, ha⟩ := hac
+    rw [ha]; exact h
+  · rw [ht]; exact acStep L L.node (.message m) nofun h
+  · rw [ht]
+    rcases Compat.onBlock_ac L.key L.node T B with he | ⟨fg, he⟩
+    · rw [he]; exact h
+    · rw [he]; exact acStep L {L.node with fg := fg} (.block B) nofun h
+  · rw [ht]; exact acStep L L.node .tick nofun h
+
+/-- At its deadline an honest, joined HEAD cast is on the tick, not on a later delivery. -/
+theorem deadline_cast_is_tick (hv : (epbsSystem ep V).Valid r)
+    {g : Time} (hHealthy : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal
+      (epbsContract ep) g r) {v : V} {j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r v j) {a : HeadVote (Fintype.card V)}
+    (ha : q.emittedHead = some a)
+    (hg : g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat))
+    (hs : 0 < a.slot)
+    (hj : evtTime r j = 4 * r.1.ΔAC * a.slot + r.1.ΔAC) :
+    r.2.events[j]? = some (.tick v (4 * r.1.ΔAC * a.slot + r.1.ΔAC)) := by
+  let T : Time := 4 * r.1.ΔAC * a.slot + r.1.ΔAC
+  have hΔ := r.1.ΔAC_pos
+  have hslot (L : Family.Local ep (Model.pubOf r.1)) : (params L).slot T = a.slot := by
+    refine ProtocolBlocks.slot_of_mem _ a.slot ?_ ?_
+    · change 4 * r.1.ΔAC * (a.slot : Int) ≤ T
+      dsimp [T]; linarith
+    · change T < 4 * r.1.ΔAC * ((a.slot + 1 : Nat) : Int)
+      dsimp [T]; linarith
+  obtain ⟨⟨e, he, l, hl, em, hem, hm⟩, -⟩ := mem_talliesAt hv hq ha
+  obtain ⟨t, htick | ⟨o, hdel⟩⟩ := sends_iff.mp (sends_of_entry he (fun h => h.head a
+    (headEntry_iff.mpr ⟨l, hl, Or.inr ⟨em, hem, hm⟩⟩)))
+  · have ht : t = T := by simpa only [evtTime, Model.Run.cutTime, htick, Model.Event.time] using hj
+    change r.2.events[j]? = some (.tick v T)
+    rwa [ht] at htick
+  have ht : t = T := by simpa only [evtTime, Model.Run.cutTime, hdel, Model.Event.time] using hj
+  subst t
+  have hmem := List.mem_of_getElem? hdel
+  have hT := hv.in_horizon _ hmem
+  have hH := hv.honest_only _ hmem
+  have hA := hv.deliver_awake _ _ _ hmem
+  obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp (hv.tick_total v T hT.1 hT.2 hH hA)
+  have hB : max g 0 ≤ 4 * r.1.ΔAC * ((a.slot : Int) - 1) := by
+    rw [show (a.slot : Int) - 1 = ((a.slot - 1 : Nat) : Int) by omega]
+    exact max_le hg (by positivity)
+  obtain ⟨-, -, -, hR⟩ := Compat.castReady_iff.mp (castReady_atCut hv v (max g 0 : Time)
+    (fun _ _ h => WithBot.coe_le_coe.mpr (restart_event_le_gst_of_healthy hv hHealthy
+      (List.mem_of_getElem? h))) k)
+  have hGuard := voted_at_deadline hv hk (hR.trans (WithBot.coe_le_coe.mpr hB))
+  have keyLe {i l : Nat} {A B} (hi : r.2.events[i]? = some A) (hl : r.2.events[l]? = some B)
+      (hil : i < l) : Model.Event.keyLe A B := by
+    have h1 := (List.getElem?_eq_some_iff.mp hi).1
+    have h2 := (List.getElem?_eq_some_iff.mp hl).1
+    rw [← (List.getElem?_eq_some_iff.mp hi).2, ← (List.getElem?_eq_some_iff.mp hl).2]
+    exact List.pairwise_iff_getElem.mp hv.sorted i l h1 h2 hil
+  have hkj : k < j := by
+    rcases lt_trichotomy k j with h | rfl | h
+    · exact h
+    · rw [hk] at hdel; cases hdel
+    · rcases keyLe hdel hk h with h | ⟨-, h⟩
+      · exact (lt_irrefl _ h).elim
+      · exact (by decide : ¬ (2 : Nat) ≤ 1) h |>.elim
+  have hpres : ∀ i, k + 1 ≤ i → i ≤ j → (a.slot : Int) ≤ (Reads.atCut r v i).node.ac.voted := by
+    intro i
+    induction i with
+    | zero => omega
+    | succ i ih =>
+      intro hki hij
+      by_cases heq : i = k
+      · subst i; exact hGuard.ge
+      have hki' : k < i := by omega
+      refine Family.nodeStepOn_succ_exact r hv (guard_step T a.slot hslot _) v i ?_ ?_
+        (ih (by omega) (by omega))
+      · intro ev hev _
+        exact le_antisymm ((keyLe hev hdel (by omega)).elim le_of_lt (fun h => h.1.le))
+          ((keyLe hk hev hki').elim le_of_lt (fun h => h.1.le))
+      · intro w hw
+        have hwt : w = T := le_antisymm ((keyLe hw hdel (by omega)).elim le_of_lt (fun h => h.1.le))
+          ((keyLe hk hw hki').elim le_of_lt (fun h => h.1.le))
+        rcases keyLe hk hw hki' with h | ⟨-, h⟩
+        · exact (not_lt_of_ge hwt.le) h
+        · exact (by decide : ¬ (1 : Nat) ≤ 0) h
+  obtain ⟨A, hCast, hlo, hhi, -⟩ := walkInput_of_head_cast_fresh r hv hq ha
+  obtain ⟨-, -, hsl, -, -, -, -, -, -, -, -, -, -, -, -, -, hne, -, -⟩ := hCast
+  rw [← hsl] at hhi hne
+  exact (hne (le_antisymm hhi ((hpres j (by omega) le_rfl).trans hlo))).elim
 
 /-- **The frozen line input to the joint carry.** The row family supplies the same-slot
 carriers; rows from earlier slots instead get their carriers by relay. -/

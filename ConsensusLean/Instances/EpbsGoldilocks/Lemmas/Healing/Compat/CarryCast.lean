@@ -520,18 +520,14 @@ private theorem cutTime_nonneg' (hv : (epbsSystem ep V).Valid r) {i : Nat}
     simp only [Model.Run.cutTime, List.getElem?_eq_getElem hj]
     exact (hv'.in_horizon _ (List.getElem_mem hj)).1
 
-/-- **A seat casts by its deadline** (no regime premise). A node `v` whose key is a seat of the
-slot-`m` committee, ticking at the HEAD deadline `ts m + Δ` at event `k`, joined there (restart
-time at most `ts(m-1)`) and honest then, has emitted a HEAD of slot `m` signed by its key at an
-event `j ≤ k`: that tick's `tryHead` casts, unless the guard was already at `m`, which records
-an earlier cast. -/
-theorem seat_casts_by_deadline (hv : (epbsSystem ep V).Valid r) {v : V} {m k : Nat}
+/-- **The guard reaches the slot at its deadline.** A node `v` ticking at the HEAD deadline
+`ts m + Δ` at event `k`, joined there (restart time at most `ts(m-1)`), has its voting guard at
+`m` right after that tick: the tick's `tryHead` sets it unless it was already there. -/
+theorem voted_at_deadline (hv : (epbsSystem ep V).Valid r) {v : V} {m k : Nat}
     (he : r.2.events[k]? = some (.tick v (4 * r.1.ΔAC * m + r.1.ΔAC)))
-    (hk : r.2.ownKey v ∈ r.2.sel (.c1 m))
     (hj : (Reads.atCut r v k).node.ac.restartTime ≤
-      ((4 * r.1.ΔAC * ((m : Int) - 1) : Time) : WithBot Time))
-    (hon : r.2.point.HonestAt v (4 * r.1.ΔAC * m + r.1.ΔAC)) :
-    ∃ a j, j ≤ k ∧ EmittedAt r a j ∧ a.signer = r.2.ownKey v ∧ a.slot = m := by
+      ((4 * r.1.ΔAC * ((m : Int) - 1) : Time) : WithBot Time)) :
+    (Reads.atCut r v (k + 1)).node.ac.voted = (m : Int) := by
   set T : Time := 4 * r.1.ΔAC * m + r.1.ΔAC with hTdef
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
@@ -575,10 +571,29 @@ theorem seat_casts_by_deadline (hv : (epbsSystem ep V).Valid r) {v : V} {m k : N
   have hpost := Family.nodeStepOn_tickCall r hv (Compat.votedUp_step T _) v he hw rfl hQ
   have hle := (Compat.emitOnce_iff.mp (emitOnce_atCut hv v (k + 1) hkl)).1
   rw [hcut1] at hle
-  have hvoted : (Reads.atCut r v (k + 1)).node.ac.voted = (m : Int) := by
-    have := hpost.2
-    rw [hslot] at this hle
-    omega
+  have := hpost.2
+  rw [hslot] at this hle
+  omega
+
+/-- **A seat casts by its deadline** (no regime premise). A node `v` whose key is a seat of the
+slot-`m` committee, ticking at the HEAD deadline `ts m + Δ` at event `k`, joined there (restart
+time at most `ts(m-1)`) and honest then, has emitted a HEAD of slot `m` signed by its key at an
+event `j ≤ k`: that tick's `tryHead` casts, unless the guard was already at `m`, which records
+an earlier cast. -/
+theorem seat_casts_by_deadline (hv : (epbsSystem ep V).Valid r) {v : V} {m k : Nat}
+    (he : r.2.events[k]? = some (.tick v (4 * r.1.ΔAC * m + r.1.ΔAC)))
+    (hk : r.2.ownKey v ∈ r.2.sel (.c1 m))
+    (hj : (Reads.atCut r v k).node.ac.restartTime ≤
+      ((4 * r.1.ΔAC * ((m : Int) - 1) : Time) : WithBot Time))
+    (hon : r.2.point.HonestAt v (4 * r.1.ΔAC * m + r.1.ΔAC)) :
+    ∃ a j, j ≤ k ∧ EmittedAt r a j ∧ a.signer = r.2.ownKey v ∧ a.slot = m := by
+  set T : Time := 4 * r.1.ΔAC * m + r.1.ΔAC with hTdef
+  have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hcut1 : r.2.cutTime (k + 1) = T := by simp only [Model.Run.cutTime, he]; rfl
+  have mono : ∀ a b, a ≤ b → b ≤ r.2.events.length → r.2.cutTime a ≤ r.2.cutTime b :=
+    fun a b hab hb => ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+      a b hab hb
+  have hvoted : (Reads.atCut r v (k + 1)).node.ac.voted = (m : Int) := voted_at_deadline hv he hj
   have hv' : r.2.ExecutionValid := hv
   obtain ⟨hkey, hmay, hve, -⟩ := castReady_atCut hv v ((r.2.horizon : Time) : WithBot Time)
     (fun _ _ h => WithBot.coe_le_coe.mpr (hv'.in_horizon _ (List.mem_of_getElem? h)).2) (k + 1)
