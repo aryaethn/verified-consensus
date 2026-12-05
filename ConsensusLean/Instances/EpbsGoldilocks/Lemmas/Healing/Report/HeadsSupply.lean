@@ -241,21 +241,16 @@ theorem olderReady_of_warm {g z : Time} {s₀ N M : Nat} {top : Prop}
       exact ⟨L, honestProposal_mem_honestBlocks hv hnc hL (by omega), .refl⟩
   exact NextBallotsAbove.of_anc hv hnc hC₀ hCL hLnext
 
-/-- **Named input `WarmSeed`: an honest proposal `k` slots back for every warm one.** Every warm
-honest proposal `B` of the window has an honest proposal `L` of the window at least `k` slots
-earlier (`s₀ ≤ L.slot`, `L.slot + k ≤ B.slot`) whose own slot's honest HEADs all target it when it
-is before the warm slots (from the warm slots on, the induction supplies that). Its open parts are
-the first warm proposals' line (adversarial checks §29) and an honest proposal in every `k` slots.
--/
-def WarmSeed (r : (epbsSystem ep V).Run) (s₀ N : Nat) : Prop :=
-  ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
-    ∃ iL L, HonestProposal r iL L ∧ s₀ ≤ L.slot ∧ L.slot + ep.k ≤ B.slot ∧
-      (L.slot < s₀ + 2 * ep.k → HeadsTargetProposal r L)
+/-- **Named input `EarlySeed`: one unanimous honest proposal near the window start.** Some honest
+proposal `B` of the window's first `k` slots (`s₀ ≤ B.slot ≤ s₀ + k`) has all of its own slot's
+honest HEADs targeting it. Open (adversarial checks §29): nothing in the window premises forces the
+first warm proposals onto one line. -/
+def EarlySeed (r : (epbsSystem ep V).Run) (s₀ : Nat) : Prop :=
+  ∃ i B, HonestProposal r i B ∧ HeadsTargetProposal r B ∧ s₀ ≤ B.slot ∧ B.slot ≤ s₀ + ep.k
 
-theorem warmSeed_iff {s₀ N : Nat} : WarmSeed r s₀ N ↔
-    ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
-      ∃ iL L, HonestProposal r iL L ∧ s₀ ≤ L.slot ∧ L.slot + ep.k ≤ B.slot ∧
-        (L.slot < s₀ + 2 * ep.k → HeadsTargetProposal r L) := Iff.rfl
+theorem earlySeed_iff {s₀ : Nat} : EarlySeed r s₀ ↔
+    ∃ i B, HonestProposal r i B ∧ HeadsTargetProposal r B ∧ s₀ ≤ B.slot ∧
+      B.slot ≤ s₀ + ep.k := Iff.rfl
 
 /-- **Named input `WarmLine`: a later honest proposal of the window builds on an earlier one whose
 own slot's honest HEADs all target it.** Part (i), two or more slots later, is the window
@@ -272,18 +267,16 @@ theorem warmLine_iff {s₀ N : Nat} : WarmLine r s₀ N ↔
       Goldilocks.Anc (HonestBlocks r) L Q := Iff.rfl
 
 /-- **report_follow's heads supplier** (the `heads` input of `acHealing_report_follow`, for one run
-and window): every warm honest proposal's honest HEADs target it. Strong induction on the
-proposal's slot through `heads_target_proposal_of_window`, whose older FULL readiness is
-`olderReady_of_warm` with an earlier honest proposal from `WarmSeed`, carrying
-`HeadsTargetProposal` by the induction when warm, and `WarmLine`. The assembler's other per-cast
-inputs are the named premise `hrest`, without the older readiness.
--/
+and window): every warm honest proposal's honest HEADs target it, through
+`heads_target_proposal_of_window`, whose older FULL readiness is `olderReady_of_warm` with the
+`EarlySeed` proposal and `WarmLine`. The assembler's other per-cast inputs are the named premise
+`hrest`, without the older readiness. -/
 theorem headsTargetProposal_of_window_supply {g b : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
     (hb : b ≤ r.2.horizon)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
-    (hSeed : WarmSeed r s₀ N) (hLine : WarmLine r s₀ N)
+    (hSeed : EarlySeed r s₀) (hLine : WarmLine r s₀ N)
     (hrest : ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
       ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
       q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = B.slot →
@@ -338,18 +331,9 @@ theorem headsTargetProposal_of_window_supply {g b : Time} {s₀ N M : Nat} {top 
   have hΔ := r.1.ΔAC_pos
   have hmono {u w : Nat} (huw : u ≤ w) : slotStart r u ≤ slotStart r w :=
     mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr huw) (by linarith only [hΔ])
-  suffices key : ∀ n i B, B.slot = n → HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot →
-      B.slot + 1 ≤ N → HeadsTargetProposal r B from fun i B => key _ i B rfl
-  intro n
-  induction n using Nat.strong_induction_on with
-  | _ n ih =>
-  intro i B hn hB hwarm hBN
-  obtain ⟨iL, L, hL, hsL, hLBk, hLHT⟩ := hSeed i B hB hwarm hBN
+  intro i B hB hwarm hBN
+  obtain ⟨iL, L, hL, hHT, hsL, hLs⟩ := hSeed
   have hLB : L.slot < B.slot := by have := ep.two_le_k; omega
-  have hHT : HeadsTargetProposal r L := by
-    rcases Nat.lt_or_ge L.slot (s₀ + 2 * ep.k) with h | h
-    · exact hLHT h
-    · exact ih L.slot (by omega) iL L rfl hL h (by omega)
   have hpos : 0 < B.slot := by omega
   have hsB := hmono (show s₀ ≤ B.slot by omega)
   have hBN' := hmono (show B.slot ≤ N by omega)
@@ -364,21 +348,15 @@ theorem headsTargetProposal_of_window_supply {g b : Time} {s₀ N M : Nat} {top 
   exact olderReady_of_warm hh hnet hb hW hg hNb hB hk (by omega) hL hHT hsL (by omega)
     (hLine i B iL L hB hL hsL hLB (by omega) hHT) hq hh' hs hy hCS C D hC hD hCD hDQ hCk hG
 
-/-- **The common window seed**: from `WarmSeed` and the supplier's conclusion, every warm honest
-proposal `Q` has an honest proposal `B` of the window, at least `k` slots earlier, whose own slot's
-honest HEADs all target it. -/
-theorem headsTargetSeed_of_warmSeed {s₀ N : Nat} (hSeed : WarmSeed r s₀ N)
-    (hHT : ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
-      HeadsTargetProposal r B)
-    {i : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
-    (hwarm : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N) :
+/-- **The common window seed for a warm proposal** from `EarlySeed`: every warm `Q`
+(`s₀ + 2k ≤ Q.slot`) has an honest proposal `B` of the window, at least `k` slots earlier, whose own
+slot's honest HEADs all target it. -/
+theorem headsTargetSeed_of_earlySeed {s₀ : Nat} (hSeed : EarlySeed r s₀)
+    {Q : Beacon (Fintype.card V)} (hwarm : s₀ + 2 * ep.k ≤ Q.slot) :
     ∃ iB B, HonestProposal r iB B ∧ HeadsTargetProposal r B ∧ s₀ ≤ B.slot ∧
       B.slot + ep.k ≤ Q.slot := by
-  obtain ⟨iL, L, hL, hsL, hLQ, hLHT⟩ := hSeed i Q hQ hwarm hQN
-  refine ⟨iL, L, hL, ?_, hsL, hLQ⟩
-  rcases Nat.lt_or_ge L.slot (s₀ + 2 * ep.k) with h | h
-  · exact hLHT h
-  · exact hHT iL L hL h (by omega)
+  obtain ⟨iB, B, hB, hHT, hs, hk⟩ := hSeed
+  exact ⟨iB, B, hB, hHT, hs, by omega⟩
 
 end Consensus.EpbsGoldilocks
 
