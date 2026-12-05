@@ -108,7 +108,13 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
 theorem optimisticBeacon
     (hs0 : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → 0 < b.slot)
     (hFLC : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
-      FastLocksComparable r b)
+      CommitteeHonestHalf r (b.slot - ep.k) ∧ NextSlotFastCarry r b ∧
+      ∃ H, SeedCarry r H (b.slot - ep.k) b ∧
+        ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+          r.2.cutTime n < slotStart r b.slot →
+          ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+            b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+            HighAt r H l.target.root → RunExtends r l.target ⟨b.root, .pending⟩)
     (hslow : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → ∀ v,
       ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
       Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
