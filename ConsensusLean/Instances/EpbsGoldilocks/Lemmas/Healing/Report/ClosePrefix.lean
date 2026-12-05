@@ -1,8 +1,12 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularClose
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
+import ConsensusLean.Lemmas.Model.Candidates
+import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -384,6 +388,82 @@ theorem eventLog_regular_head {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsP
   change ((tickLog r.2 (r.2.stateBefore j y) y t).2)[0]? = some e
   erw [hp, hlog]
   rfl
+
+private theorem healthy_restart_time_atCut {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g : Time}
+    (hh : HealthyRun r g) (y : V) (i : Nat) :
+    (Reads.atCut r y i).node.ac.restartTime ≤ (↑(max g 0) : WithBot Time) := by
+  let Q := fun L : Local ep (Model.pubOf r.1) => L.node.ac.restartTime ≤ (↑(max g 0) : WithBot Time)
+  change Q (r.2.stateBefore i y).st
+  have ha (L : Local ep (Model.pubOf r.1)) d (h : Q L) : Q (act L d).1 := by
+    unfold Q at h ⊢
+    rwa [act_restartTime]
+  have hr (L : Local ep (Model.pubOf r.1)) o ds (h : Q L) : Q (recordOwn L o ds) := by
+    unfold Q at h ⊢
+    rwa [recordOwn_restartTime]
+  induction i with
+  | zero => exact bot_le
+  | succ i ih =>
+    cases he : r.2.events[i]? with
+    | none =>
+      have hlen := List.getElem?_eq_none_iff.mp he
+      unfold Model.Run.stateBefore at ih ⊢
+      rwa [List.take_of_length_le (hlen.trans (Nat.le_succ i)), ← List.take_of_length_le hlen]
+    | some e =>
+      rw [r.2.stateBefore_succ he]
+      by_cases hw : e.node = y
+      · cases e with
+        | tick w t =>
+          change w = y at hw
+          subst w
+          rw [Model.Run.step, Function.update_self]
+          exact r.2.tick_invariant Q _ y t (fun L d _ => ha L d) (fun L o ds _ => hr L o ds) ih
+        | deliver w o t =>
+          change w = y at hw
+          subst w
+          rw [Model.Run.step, Function.update_self]
+          exact r.2.deliver_invariant Q _ y o t (fun L d _ => ha L d) (fun L x ds _ => hr L x ds) ih
+        | restart w t =>
+          change w = y at hw
+          subst w
+          rw [Model.Run.step, Function.update_self]
+          exact WithBot.coe_le_coe.mpr (restart_event_le_gst_of_healthy hh.1.1 hh.2.2
+            (List.mem_iff_getElem?.mpr ⟨i, he⟩))
+      · cases e <;> simp only [Model.Event.node] at hw <;>
+        rw [Model.Run.step, Function.update_of_ne (Ne.symm hw)] <;> exact ih
+
+/-- The first call at the healthy closing tick performs the joined regular
+update for the previous slot in the reader's pre-event frame. -/
+theorem eventLog_healthy_regular_close {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g : Time} {s j : Nat} {y : V}
+    (hh : HealthyRun r g) (hg : max g 0 ≤ slotStart r s)
+    (he : r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC))) :
+    let t := slotStart r (s + 1) + 2 * r.1.ΔAC
+    let L := (Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore j y).st t
+      (Model.mempool r.2.inbox y t)
+    (params L).slot t = s + 1 ∧ ∃ e, (eventLog r y j)[0]? = some e ∧
+      e.acPre = L.node.ac ∧
+      e.acPost.locks = (AC.regular (params L) (eraseState L.node.ac)
+        (eraseFrame L.node.fg.toFrame) t s).locks := by
+  let t := slotStart r (s + 1) + 2 * r.1.ΔAC
+  let L := (Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore j y).st t
+    (Model.mempool r.2.inbox y t)
+  have hΔ := r.1.ΔAC_pos
+  have hlo : slotStart r (s + 1) ≤ t := le_add_of_nonneg_right (by positivity)
+  have hhi : t < slotStart r (s + 1 + 1) := by
+    dsimp only [t, slotStart]
+    simp only [Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+    linarith only [hΔ]
+  have hs : (params L).slot t = s + 1 := ProtocolBlocks.slot_of_mem (params L) (s + 1) hlo hhi
+  have ht : t = (params L).ts ((params L).slot t) + 2 * (params L).Δ := by rw [hs]; rfl
+  have hj : AC.joined (params L) (eraseState L.node.ac) t := by
+    unfold AC.joined
+    rw [hs, show ((s + 1 : Nat) : Int) - 1 = s by omega]
+    exact (healthy_restart_time_atCut hh y j).trans (WithBot.coe_le_coe.mpr hg)
+  have hmem := List.mem_iff_getElem?.mpr ⟨j, he⟩
+  have ha := hh.1.1.tick_awake y t hmem
+  obtain ⟨e, hlog, -, hpre, hpost⟩ := eventLog_regular_head r y he ha hh.1.1 hj hs ht
+  exact ⟨hs, e, hlog, hpre, hpost⟩
 
 /-- At an awake regular-close tick, a scheduled FG member's actual `.toFG` duty starts
 with the exact locks installed by the first logged call, even if the frame has changed. -/
