@@ -28,6 +28,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
@@ -1374,6 +1375,62 @@ theorem final_window_onChain (hn : 0 < (pubOf r.1).n) (hv : (epbsSystem ep V).Va
       | some t => exact add_le_add_left (le_max_left _ _) _
   exact final_window_onChain_of_replay hn hv run net source hx hg call hz hT ht normalized
     ready faults nonGenesis (F := F) hF
+
+open Goldilocks Model FGProjection.RunCuts in
+/-- Full participation supplies the relay call at the fourth anchor's one-delay deadline,
+and rules out a restart that would postpone processing past that call. -/
+theorem final_window_onChain_of_healthy (hn : 0 < (pubOf r.1).n) {g T : Time}
+    (healthy : HealthyRun r g) (svc : RegimeService ep V)
+    (run : Growing.FGLocalRun (epbsAC (sp ep r.1 hn)).genesisPayload (honestAt r.2)
+      ((runTrace r.2 hn).HonestBlocksAt (honestAt r.2)) (runTrace r.2 hn).projFG)
+    {x y : V} {i s : Nat} (P : Fin 4 → Beacon (Fintype.card V))
+    (source : AcceptAt r x i (P 3)) (hx : r.2.point.HonestAt x (evtTime r i))
+    (hg : max g 0 ≤ evtTime r i)
+    (hT : evtTime r i + r.1.ΔAC ≤ T)
+    (catchStart : max g 0 ≤ max 0 (evtTime r i + r.1.ΔAC -
+      (epbsSystem ep V).cDur (epbsContract ep) r - 1))
+    (ready : ReadyRead ep r y T)
+    (nonGenesis : (P 3).root ≠ ep.genesisRoot) (hspan : 3 * ep.fgSlots ≤ ep.timeout)
+    (hslot : ∀ k, (P k).slot = s + (k : Nat) * ep.fgSlots)
+    (ancestry : (Reads.atCut r x (i + 1)).node.fg.Anc (P 0) (P 3))
+    (height : let st := (Reads.atCut r x (i + 1)).node.fg
+      ∀ k : Fin 3, (st.σ (P k.castSucc).root).h < (st.σ (P k.succ).root).h) :
+    ∃ status, OnChain ep r .finalized y T (eraseBlock (P 0)) status := by
+  have hv := healthy.1.1
+  have hd : 0 ≤ evtTime r i + r.1.ΔAC :=
+    add_nonneg ((le_max_right g 0).trans hg) r.1.ΔAC_pos.le
+  have readyDeadline := readyRead_earlier_of_healthy healthy.2.2 hd hT ready catchStart
+  obtain ⟨j, call, ht⟩ := readyDeadline.exists_call_at hv
+  have hji := ht.trans_le hT
+  have net := svc.healthy r g healthy.1.1 healthy.1.2 healthy.2.1 healthy.2.2
+  have restarts k (_ : k ≤ j) (h : RestartAt r y k) : evtTime r k ≤ evtTime r i := by
+    obtain ⟨u, hu⟩ := Family.restart_event hv h
+    have hbound := restart_event_le_gst_of_healthy hv healthy.2.2 (List.mem_of_getElem? hu)
+    rw [Family.evtTime_of hu]
+    exact hbound.trans hg
+  have hobs : max (evtTime r i) T ≤ r.2.horizon :=
+    max_le ((le_add_of_nonneg_right r.1.ΔAC_pos.le).trans (hT.trans ready.2.1)) ready.2.1
+  have eq : (honestAt r.2 (max (evtTime r i) T))ᶜ =
+      r.2.key ⁻¹' (↑(r.2.point.faultyAt (max (evtTime r i) T)) : Set V) := by
+    ext k
+    simp only [Set.mem_compl_iff, mem_honestAt, Set.mem_preimage, Finset.mem_coe, not_not]
+    rfl
+  have hf : 3 * r.2.point.faultCount r.2.horizon < Fintype.card V := by
+    have h := healthy.2.2.2.1.1
+    change (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V at h
+    exact_mod_cast (show (3 : ℚ) * r.2.point.faultCount r.2.horizon < Fintype.card V by
+      linarith only [h])
+  have faults : (honestAt r.2 (max (evtTime r i) T))ᶜ.ncard <
+      2 * (sp ep r.1 hn).toParams.fg.q - Fintype.card V := by
+    rw [eq, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
+    · have hcard := Finset.card_le_card (r.2.point.faultyAt_mono hobs)
+      change (r.2.point.faultyAt _).card < 2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V
+      change 3 * (r.2.point.faultyAt r.2.horizon).card < Fintype.card V at hf
+      omega
+    · rw [r.2.key.surjective.range_eq]
+      exact Set.subset_univ _
+  exact final_window_onChain hn hv run P net source hx ((le_max_left g 0).trans hg) call
+    (hji.trans ready.2.1) hji ht restarts ready faults nonGenesis hspan hslot ancestry height
 
 end Consensus.EpbsGoldilocks
 
