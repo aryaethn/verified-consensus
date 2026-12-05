@@ -2180,6 +2180,12 @@ private theorem proposer_fresh_support_off_split {sp : Goldilocks.AC.ACParams} {
     exact hne (congrArg Node.status (extends_antisymm hFin hRoot (hvEq ▸ hpath) hback))
   · exact (not_top_lt hstamp).elim
 
+/-- The score gate for a viable older FULL rival against a viable EMPTY binding. -/
+def OlderFullWins {n : Nat} (Φ : Frame n) (J : Declaration n Node) (B : Beacon n) : Prop :=
+  let f := J.score (Extends Φ ⟨B.root, .full⟩) true
+  let e := J.score (Extends Φ ⟨B.root, .empty⟩) true
+  (¬ ForkChoice.parentViable Φ B ∨ J.participants.card < 2 * f) ∧ e ≤ f
+
 /-- Shrinking the rival's domain preserves the chosen split when the chosen
 status stays eligible and the fresh PTC comparison moves toward that status. -/
 private theorem split_replay {n k : Nat} {Φ Ψ : Frame n} {B : Beacon n}
@@ -2188,7 +2194,7 @@ private theorem split_replay {n k : Nat} {Φ Ψ : Frame n} {B : Beacon n}
     (hChosen : chooseStatus Φ a (k + 1) B H p dp P.holds id = st)
     (hDomain : dq ⟨B.root, st⟩)
     (hRivalF : st = .empty → dq ⟨B.root, .full⟩ →
-      (B.slot = k → directMajority B q) → dp ⟨B.root, .full⟩)
+      (B.slot = k ∧ directMajority B q ∨ B.slot < k ∧ OlderFullWins Ψ J B) → dp ⟨B.root, .full⟩)
     (hRivalE : st = .full → dq ⟨B.root, .empty⟩ → dp ⟨B.root, .empty⟩)
     (hQHeld : st = .full → FullHeld A.holds id B)
     (hPHeld : dp ⟨B.root, .full⟩ → FullHeld P.holds id B)
@@ -2210,7 +2216,7 @@ private theorem split_replay {n k : Nat} {Φ Ψ : Frame n} {B : Beacon n}
     | pending => exact (hne rfl).elim
     | full => split_ifs at hChosen ⊢ <;> grind
     | empty =>
-      have hF (hd : dq ⟨B.root, .full⟩) (hm : directMajority B q) := hRivalF rfl hd (fun _ => hm)
+      have hF (hd : dq ⟨B.root, .full⟩) (hm : directMajority B q) := hRivalF rfl hd (.inl ⟨h, hm⟩)
       have := hTie h
       split_ifs at hChosen ⊢ <;> grind
   · have hlt' := lt_of_le_of_ne hs h
@@ -2221,7 +2227,12 @@ private theorem split_replay {n k : Nat} {Φ Ψ : Frame n} {B : Beacon n}
     | pending => exact (hne rfl).elim
     | full => split_ifs at hChosen ⊢ <;> grind
     | empty =>
-      have hF (hd : dq ⟨B.root, .full⟩) := hRivalF rfl hd (fun he => (h he).elim)
+      have hF (hd : dq ⟨B.root, .full⟩)
+          (hg : ¬ ForkChoice.parentViable Ψ B ∨
+            J.participants.card < 2 * J.score (Extends Ψ ⟨B.root, .full⟩) true)
+          (he : J.score (Extends Ψ ⟨B.root, .empty⟩) true ≤
+            J.score (Extends Ψ ⟨B.root, .full⟩) true) :=
+        hRivalF rfl hd (.inr ⟨hlt', show OlderFullWins Ψ J B from ⟨hg, he⟩⟩)
       split_ifs at hChosen ⊢ <;> grind
 
 /-- The recorded raw cast walk has already traversed the prefix before the proposer anchor.
@@ -2270,7 +2281,8 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
     (hSplitF : ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
       Extends q.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
       dq ⟨B.root, .full⟩ →
-      (B.slot = k → directMajority B (AC.splitCount sp A q.frame (k + 1) false B)) →
+      (B.slot = k ∧ directMajority B (AC.splitCount sp A q.frame (k + 1) false B) ∨ B.slot < k ∧
+        OlderFullWins q.frame q.heads B) →
       dp ⟨B.root, .full⟩)
     (hSplitE : ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .full →
       Extends q.frame ap ⟨B.root, .full⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
@@ -2515,7 +2527,8 @@ abbrev DeadlineReplay {sp : Goldilocks.AC.ACParams} (P : State sp.n) (k : Nat)
         Extends q.frame ap ⟨B.root, .empty⟩ →
         Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
         dq ⟨B.root, .full⟩ →
-        (B.slot = k → directMajority B (AC.splitCount sp A q.frame (k + 1) false B)) →
+        (B.slot = k ∧ directMajority B (AC.splitCount sp A q.frame (k + 1) false B) ∨ B.slot < k ∧
+          OlderFullWins q.frame q.heads B) →
         dp ⟨B.root, .full⟩) →
       (∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .full →
         Extends q.frame ap ⟨B.root, .full⟩ →
