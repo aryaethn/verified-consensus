@@ -711,6 +711,38 @@ theorem head_extends_of_preCut (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat
   · exact hobs (samples_mono r.2 y hkj hu)
 
 open Classical in
+/-- A durable receipt before the outage deadline lets sample service produce an
+actual earlier cut with FULL readiness, independently of the cast's call index. -/
+theorem full_ready_cut_of_early_envelope {avail : PayloadId → Time → Prop}
+    (hS : ServiceR r avail) {y : V} {T w e : Time}
+    {B : Beacon (Fintype.card V)} {P : Envelope (Fintype.card V)}
+    (binds : P.Binds B id) (available : avail (payloadId B) T) (hw : 0 ≤ w)
+    (held : (P, e) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes)
+    (early : e < max T w + r.1.ΔAC) (horizon : max T w + r.1.ΔAC ≤ r.2.horizon)
+    (honest : r.2.point.HonestAt y (max T w + r.1.ΔAC))
+    (awake : r.2.point.AwakeOnClosed y w (max T w + r.1.ΔAC)) :
+    ∃ k ≤ r.2.events.length, r.2.cutTime k < max T w + r.1.ΔAC ∧
+      ReadyPayload B (Reads.atCut r y k).node.ac.holds (Reads.atCut r y k).node.ac.sampled id := by
+  let es := (Reads.atCut r y r.2.events.length).node.ac.envelopes.toFinset.filter
+    fun p : Envelope (Fintype.card V) × Time => p.1 = P
+  have emem : (P, e) ∈ es := Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr held, rfl⟩
+  obtain ⟨⟨P', e₀⟩, hmem, hmin⟩ := es.exists_min_image Prod.snd ⟨_, emem⟩
+  obtain ⟨hheld, hEq⟩ := Finset.mem_filter.mp hmem
+  change P' = P at hEq
+  subst P'
+  have hfirst : ∀ u, (P, u) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes → e₀ ≤ u :=
+    fun u hu => hmin (P, u) (Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hu, rfl⟩)
+  have he₀ : e₀ ≤ max T w + r.1.ΔAC - 1 := by
+    have hlt := (hfirst e held).trans_lt early
+    unfold Time at *
+    omega
+  obtain ⟨k, hk, _, hlt, hP, u, _, hu⟩ := sample_before_of_service hS binds available hw
+    (List.mem_toFinset.mp hheld) hfirst he₀ horizon honest awake
+  refine ⟨k, hk, hlt, P, ⟨e₀, hP⟩, binds, u, ?_⟩
+  rw [← envelopePayload_eq, ← payloadId_of_binds binds]
+  exact hu
+
+open Classical in
 /-- A pre-stop relay deadline at most `max T w + Δ` gives the early sample
 branch. This leaves even a one-delay window sufficient, without needing slack
 for a second full delay after the envelope arrives. -/
@@ -739,28 +771,18 @@ theorem full_ready_pre_tick_of_service {avail : PayloadId → Time → Prop}
       exact ⟨u, hu.trans_le (Family.deadline_mono hv hkj _ _), hmem⟩)
   have hPj := (tick_first_payload_state hv he haw huse).1 ▸ hP
   have hPf := envelope_mono r.2 hv y hj.le le_rfl hPj
-  let es := (Reads.atCut r y r.2.events.length).node.ac.envelopes.toFinset.filter
-    fun p : Envelope (Fintype.card V) × Time => p.1 = P
-  have emem : (P, e) ∈ es := Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hPf, rfl⟩
-  obtain ⟨⟨P', e₀⟩, hmem, hmin⟩ := es.exists_min_image Prod.snd ⟨_, emem⟩
-  obtain ⟨hheld, hEq⟩ := Finset.mem_filter.mp hmem
-  change P' = P at hEq
-  subst P'
-  have hfirst : ∀ u, (P, u) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes → e₀ ≤ u :=
-    fun u hu => hmin (P, u) (Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hu, rfl⟩)
-  have he₀ : e₀ ≤ max T w + r.1.ΔAC - 1 := by
-    have hlt := (hfirst e hPf).trans_lt hearly
-    unfold Time at *
-    omega
   have htime : evtTime r j = t := by simp only [evtTime, Run.cutTime, he, Event.time]
   have hhorizon := (hv.in_horizon _ (List.mem_of_getElem? he)).2
-  obtain ⟨k, hk, _, hlt, _, u, hu, hs⟩ := sample_before_of_service hS binds available hw
-    (List.mem_toFinset.mp hheld) hfirst (he₀) (call.trans (htime ▸ hhorizon))
+  obtain ⟨k, hk, hlt, P', ⟨e', hP'⟩, hb, u, hu⟩ :=
+    full_ready_cut_of_early_envelope hS binds available hw hPf hearly
+    (call.trans (htime ▸ hhorizon))
     (fun hf => hh (r.2.point.faultyAt_mono call hf))
     (fun z hz hw' => awake z hz (hw'.trans call))
-  refine ⟨P, ⟨e, hP⟩, binds, u, (hu.trans_lt hlt).trans_le call, ?_⟩
-  rw [← envelopePayload_eq, ← payloadId_of_binds binds]
-  exact sample_pre_tick hv he haw huse hk (hlt.trans_le call) hs
+  have hkj := preCut_of_strict_time hv hk (hlt.trans_le call)
+  refine ⟨P', ⟨e', ?_⟩, hb, u, ?_, sample_pre_tick hv he haw huse hk (hlt.trans_le call) hu⟩
+  · rw [(tick_first_payload_state hv he haw huse).1]
+    exact envelope_mono r.2 hv y hkj hj.le hP'
+  · exact ((sample_time_le_cut r.2 hv y hk hu).trans_lt hlt).trans_le call
 
 /-- A binding envelope and sample retained after an old honest event supply
 both the pre-stop envelope admission and availability at the source time. -/
