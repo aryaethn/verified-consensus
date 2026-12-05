@@ -165,6 +165,28 @@ private theorem RowsBacked.of {L U : Local ep p} (h : RowsBacked L)
   obtain ⟨o, ho, hw⟩ := h X (ht hX) a ha
   exact ⟨o, hs ho, hw⟩
 
+/-- Every AC call of the fragment reads the frame of the store replayed to its index. -/
+private def ACFramed {sp : Goldilocks.AC.ACParams} (fg₀ : Store sp.toParams (epbsAC sp).Payload)
+    (log : List (LogEntry sp)) : Prop :=
+  ∀ q e ℓ, log[q]? = some e → e.cut = .ac ℓ →
+    ℓ.frame = ((log.take q).foldl replayStep fg₀).toFrame
+
+private theorem acFramed_of_none {sp : Goldilocks.AC.ACParams}
+    {fg₀ : Store sp.toParams (epbsAC sp).Payload} {log : List (LogEntry sp)}
+    (h : ∀ e ∈ log, ∀ ℓ, e.cut ≠ .ac ℓ) : ACFramed fg₀ log :=
+  fun _ e ℓ he hc => absurd hc (h e (List.mem_of_getElem? he) ℓ)
+
+private theorem acFramed_head {sp : Goldilocks.AC.ACParams}
+    {fg₀ : Store sp.toParams (epbsAC sp).Payload} {e : LogEntry sp} {rest : List (LogEntry sp)}
+    (h₀ : ∀ ℓ, e.cut = .ac ℓ → ℓ.frame = fg₀.toFrame) (hrest : ∀ e' ∈ rest, ∀ ℓ, e'.cut ≠ .ac ℓ) :
+    ACFramed fg₀ (e :: rest) := by
+  intro q e' ℓ he hc
+  cases q with
+  | zero =>
+    obtain rfl := Option.some.inj he
+    exact h₀ ℓ hc
+  | succ q => exact absurd hc (hrest e' (List.mem_of_getElem? he) ℓ)
+
 /-- A logged fragment replays the FG store and, from a reachable store, bounds
 every signature by the store at the end of the fragment. Its signed entries are still
 held there with the same chain states. -/
@@ -183,6 +205,7 @@ private structure ShareFrame (L U : Local ep p) (log : List (LogEntry (params L)
   blocks : ∀ q e B acc, log[q]? = some e → e.cut = .fg (.block B acc) →
     (acc = false → ((log.take q).foldl replayStep L.node.fg).onBlock B = none) ∧
       ∃ pr, B.parent = some pr ∧ (((log.take q).foldl replayStep L.node.fg).blocks pr).isSome
+  acFrame : ACFramed L.node.fg log
 
 private theorem blocks_of_none {L : Local ep p} {log : List (LogEntry (params L))}
     (h : ∀ e ∈ log, ∀ B acc, e.cut ≠ .fg (.block B acc)) :
@@ -196,14 +219,15 @@ private theorem ShareFrame.empty {L U : Local ep p} (h : L.node.fg = U.node.fg)
     ShareFrame L U [] := by
   exact ⟨h, fun hr => h ▸ hr,
     fun X hX => ⟨h ▸ hX, congrArg (fun st => st.σ X.root) h.symm⟩,
-    fun hb => hb.of (fun _ hx => h.symm ▸ hx) hs, by simp, by simp [h], by simp [h], by simp⟩
+    fun hb => hb.of (fun _ hx => h.symm ▸ hx) hs, by simp, by simp [h], by simp [h], by simp,
+    acFramed_of_none (by simp)⟩
 
 private theorem ShareFrame.append {L U W : Local ep p} {pre : List (LogEntry (params L))}
     {post : List (LogEntry (params U))} (h : ShareFrame L U pre) (k : ShareFrame U W post) :
     ShareFrame L W (pre ++ post) := by
   refine ⟨by rw [List.foldl_append, h.replay, k.replay],
     fun hr => k.reach (h.reach hr), ?_, k.backed ∘ h.backed, ?_, ?_, by
-      rw [List.foldlM_append, h.checked]; exact k.checked, ?_⟩
+      rw [List.foldlM_append, h.checked]; exact k.checked, ?_, ?_⟩
   · intro X hX
     obtain ⟨hU, hσ⟩ := h.held X hX
     obtain ⟨hW, hσ'⟩ := k.held X hU
@@ -226,13 +250,22 @@ private theorem ShareFrame.append {L U W : Local ep p} {pre : List (LogEntry (pa
       rw [List.getElem?_append_right hq] at he
       rw [List.take_append, List.take_of_length_le hq, List.foldl_append, h.replay]
       exact k.blocks (q - pre.length) e B acc he hc
+  · intro q e ℓ he hc
+    by_cases hq : q < pre.length
+    · rw [List.getElem?_append_left hq] at he
+      rw [List.take_append_of_le_length hq.le]
+      exact h.acFrame q e ℓ he hc
+    · rw [not_lt] at hq
+      rw [List.getElem?_append_right hq] at he
+      rw [List.take_append, List.take_of_length_le hq, List.foldl_append, h.replay]
+      exact k.acFrame (q - pre.length) e ℓ he hc
 
 /-- The frame reads only the FG store and the seen objects of its end state. -/
 private theorem ShareFrame.congr {L U W : Local ep p} {log : List (LogEntry (params L))}
     (h : ShareFrame L U log) (hn : W.node = U.node) (hs : W.seen = U.seen) :
     ShareFrame L W log := by
-  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈⟩ := h
-  refine ⟨hn ▸ h₁, hn ▸ h₂, hn ▸ h₃, fun hb => ?_, hn ▸ h₅, hn ▸ h₆, hn ▸ h₇, h₈⟩
+  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉⟩ := h
+  refine ⟨hn ▸ h₁, hn ▸ h₂, hn ▸ h₃, fun hb => ?_, hn ▸ h₅, hn ▸ h₆, hn ▸ h₇, h₈, h₉⟩
   intro X hX a ha
   rw [hn] at hX
   rw [hs]
@@ -251,7 +284,8 @@ private theorem ShareFrame.block (L M : Local ep p) (hfg : M.node.fg = L.node.fg
   · split
     · rename_i hnone
       refine ⟨?_, ?_, ?_, fun h => h.of (fun _ hx => hfg ▸ hx) hs, by simp [CallLog.entries], ?_, by
-        simp [CallLog.entries, checkedStep, replayStep, hfg, transition], ?_⟩
+        simp [CallLog.entries, checkedStep, replayStep, hfg, transition], ?_,
+        acFramed_of_none (by simp [CallLog.entries])⟩
       · exact hfg.symm
       · intro hr
         exact hfg.symm ▸ hr
@@ -274,7 +308,8 @@ private theorem ShareFrame.block (L M : Local ep p) (hfg : M.node.fg = L.node.fg
           exact ⟨fun _ => by simpa [← hfg] using hnone, by simpa using hpar⟩
     · rename_i st hst
       refine ⟨?_, ?_, ?_, ?_, by simp [CallLog.entries, Node.acCall], ?_, by
-        simp [CallLog.entries, Node.acCall, checkedStep, replayStep, ← hfg, hst, transition], ?_⟩
+        simp [CallLog.entries, Node.acCall, checkedStep, replayStep, ← hfg, hst, transition], ?_,
+        ?_⟩
       · simp [CallLog.entries, Node.acCall, replayStep, ← hfg, hst, transition]
       · intro hr
         change st.Reachable (epbsAC (params L)).genesisPayload
@@ -329,6 +364,20 @@ private theorem ShareFrame.block (L M : Local ep p) (hfg : M.node.fg = L.node.fg
             List.getElem?_cons_zero, Option.some.injEq] at he
           subst he
           simp [Node.acCall] at hc
+      · intro q e ℓ he hc
+        match q, he with
+        | 0, he =>
+          simp only [CallLog.entries, List.map_cons, List.getElem?_cons_zero,
+            Option.some.injEq] at he
+          subst he
+          simp at hc
+        | 1, he =>
+          simp only [CallLog.entries, List.map_cons, List.map_nil, List.getElem?_cons_succ,
+            List.getElem?_cons_zero, Option.some.injEq] at he
+          subst he
+          simp only [Node.acCall, Cut.ac.injEq] at hc
+          subst hc
+          simp [CallLog.entries, replayStep, ← hfg, hst, Node.frame]
 
 private theorem ShareFrame.ingest (L : Local ep p) (o : Wire.Object p.n) (ds) (origin) :
     ShareFrame L (CallLog.ingestLog L o ds origin).1 (CallLog.ingestLog L o ds origin).2 := by
@@ -349,7 +398,8 @@ private theorem ShareFrame.ingest (L : Local ep p) (o : Wire.Object p.n) (ds) (o
       refine ⟨rfl, id, fun _ hX => ⟨hX, rfl⟩,
         fun h => h.of (fun _ hx => hx) (fun _ hm => List.mem_cons_of_mem _ hm), ?_, ?_, by
           simp [CallLog.entries, Node.onMessage, Node.acCall, checkedStep, replayStep, transition],
-        blocks_of_none (by simp [CallLog.entries, Node.onMessage, Node.acCall])⟩
+        blocks_of_none (by simp [CallLog.entries, Node.onMessage, Node.acCall]),
+        (acFramed_head (fun ℓ hc => by cases hc; rfl) (by simp))⟩
       · simp [CallLog.entries, Node.onMessage, Node.acCall]
       · simp [CallLog.entries, Node.onMessage, Node.acCall]
         intro B
@@ -358,7 +408,8 @@ private theorem ShareFrame.ingest (L : Local ep p) (o : Wire.Object p.n) (ds) (o
   · split
     · rename_i a _ _
       refine ⟨rfl, fun hr => hr.tail (Or.inr ⟨a, rfl⟩),
-        ?_, ?_, ?_, ?_, rfl, blocks_of_none (by simp [CallLog.entries, Node.onAttestation])⟩
+        ?_, ?_, ?_, ?_, rfl, blocks_of_none (by simp [CallLog.entries, Node.onAttestation]),
+        acFramed_of_none (by simp [CallLog.entries, Node.onAttestation])⟩
       · intro X hX
         change (L.node.fg.onAttestation a).blocks X.root = some X ∧ _
         obtain ⟨hb, hσ, _⟩ := Store.onAttestation_fields L.node.fg a
@@ -397,7 +448,7 @@ private theorem ShareFrame.ingest (L : Local ep p) (o : Wire.Object p.n) (ds) (o
       change ShareFrame L U (CallLog.entries M origin result) at h
       by_cases hc : U.node.fg.blocks B.root = some B
       · repeat erw [ite_eq_left hc]
-        exact ⟨h.replay, h.reach, h.held, h.backed, h.sign, h.tree, h.checked, h.blocks⟩
+        exact ⟨h.replay, h.reach, h.held, h.backed, h.sign, h.tree, h.checked, h.blocks, h.acFrame⟩
       · repeat erw [ite_eq_right hc]
         exact h
     · exact ShareFrame.empty rfl (fun _ hm => List.mem_cons_of_mem _ hm)
@@ -462,7 +513,7 @@ private theorem ShareFrame.process (L : Local ep p) (o : Wire.Object p.n) (ds) (
     simpa only [List.nil_append] using (ShareFrame.ingest U x ds origin).append
       ((ShareFrame.release a.1).append (ShareFrame.retry b.pending.length b))
   have h := ShareFrame.fold id M f hf o.parts.reverse
-  exact ⟨h.replay, h.reach, h.held, h.backed, h.sign, h.tree, h.checked, h.blocks⟩
+  exact ⟨h.replay, h.reach, h.held, h.backed, h.sign, h.tree, h.checked, h.blocks, h.acFrame⟩
 
 private theorem ShareFrame.recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds) (d) :
     ShareFrame L (CallLog.recordOwnLog L o ds d).1 (CallLog.recordOwnLog L o ds d).2 := by
@@ -493,7 +544,9 @@ private theorem ShareFrame.recordOwn (L : Local ep p) (o : Wire.Object p.n) (ds)
           rfl, by
             simp [result, CallLog.entries, Node.onMessage, Node.acCall, checkedStep, replayStep]
             rfl, blocks_of_none (by simp [result, CallLog.entries, Node.onMessage,
-              Node.acCall])⟩ rfl rfl
+              Node.acCall]), by
+          dsimp only [result]
+          exact (acFramed_head (fun ℓ hc => by cases hc; rfl) (by simp))⟩ rfl rfl
     simpa only [List.append_assoc] using (h.append hs).append
       (ShareFrame.retry (if L.atTick then 0 else U.pending.length) U)
   · repeat erw [ite_eq_right he]
@@ -516,7 +569,7 @@ private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
       CallLog.processLog U x.1 x.2 (.duty (.receive t))
     have h := (ShareFrame.empty (L := L) (U := M) rfl).append
       (ShareFrame.fold id M f (fun U x => ShareFrame.process U x.1 x.2 _) L.inbox)
-    refine ⟨h.replay, h.reach, h.held, h.backed, ?_, ?_, h.checked, ?_⟩
+    refine ⟨h.replay, h.reach, h.held, h.backed, ?_, ?_, h.checked, ?_, ?_⟩
     · intro hr e hm B a ha
       exact h.sign hr e (List.mem_append_right [] hm) B a ha
     · intro B
@@ -525,6 +578,8 @@ private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
       exact hB
     · intro q e B acc he hc
       simpa using h.blocks q e B acc (by simpa using he) hc
+    · intro q e ℓ he hc
+      simpa using h.acFrame q e ℓ (by simpa using he) hc
   | tick t =>
     let c := Node.acCall L.key L.node t .tick
     refine ShareFrame.congr (U := transition L (c.1, [c.2])) ⟨rfl, id, fun _ hX => ⟨hX, rfl⟩, id,
@@ -535,11 +590,12 @@ private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
         rfl, by
           simp [CallLog.actLog, CallLog.entries, Node.acCall, checkedStep, replayStep,
             transition, c],
-        blocks_of_none (by simp [CallLog.actLog, CallLog.entries, Node.acCall])⟩ rfl rfl
+        blocks_of_none (by simp [CallLog.actLog, CallLog.entries, Node.acCall]),
+        (acFramed_head (fun ℓ hc => by cases hc; rfl) (by simp))⟩ rfl rfl
   | release =>
     have h := ShareFrame.release L
     exact ⟨h.replay, h.reach, h.held, h.backed, by simp [CallLog.actLog], h.tree, h.checked,
-      h.blocks⟩
+      h.blocks, h.acFrame⟩
   | offer s =>
     simp only [CallLog.actLog, Family.act]
     by_cases h : ep.bidValue L.key.val ≤ ep.collateral L.key.val
@@ -553,7 +609,8 @@ private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
     split <;> exact ⟨rfl, id, fun _ hX => ⟨hX, rfl⟩, id,
       by simp [CallLog.entries, Node.acProposal], by simp [CallLog.entries, Node.acProposal], by
         simp [CallLog.entries, Node.acProposal, checkedStep, replayStep],
-      blocks_of_none (by simp [CallLog.entries, Node.acProposal])⟩
+      blocks_of_none (by simp [CallLog.entries, Node.acProposal]),
+        acFramed_head (fun ℓ hc => by cases hc; rfl) (by simp)⟩
   | attest =>
     unfold CallLog.actLog
     by_cases hp : ¬ (params L).toParams.IsPublic L.time
@@ -565,7 +622,8 @@ private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
       · exact ⟨rfl, id, fun _ hX => ⟨hX, rfl⟩, id, by simp [CallLog.entries, Node.acToFG],
           by simp [CallLog.entries, Node.acToFG], by
             simp [CallLog.entries, Node.acToFG, checkedStep, replayStep],
-            blocks_of_none (by simp [CallLog.entries, Node.acToFG])⟩
+            blocks_of_none (by simp [CallLog.entries, Node.acToFG]),
+              acFramed_head (fun ℓ hc => by cases hc; rfl) (by simp)⟩
       · have hf : (Node.acToFG L.node L.time).1.fg = L.node.fg := rfl
         have hk : (Node.acToFG L.node L.time).1.record = L.node.record := rfl
         simp only [hf, hk]
@@ -575,14 +633,16 @@ private theorem ShareFrame.act (L : Local ep p) (d : Duty) :
             id, fun _ hX => ⟨hX, rfl⟩, id, ?_,
             by simp [CallLog.entries, Node.acToFG, hn], by
               simp [CallLog.entries, Node.acToFG, checkedStep, replayStep, hn],
-            blocks_of_none (by simp [CallLog.entries, Node.acToFG])⟩
+            blocks_of_none (by simp [CallLog.entries, Node.acToFG]),
+              acFramed_head (fun ℓ hc => by cases hc; rfl) (by simp)⟩
           simp [CallLog.entries, Node.acToFG, hn]
         · rename_i a R he
           refine ⟨by simp [CallLog.entries, Node.acToFG, replayStep, he],
             id, fun _ hX => ⟨hX, rfl⟩, id, ?_,
             by simp [CallLog.entries, Node.acToFG, he], by
               simp [CallLog.entries, Node.acToFG, checkedStep, replayStep, he],
-            blocks_of_none (by simp [CallLog.entries, Node.acToFG])⟩
+            blocks_of_none (by simp [CallLog.entries, Node.acToFG]),
+              acFramed_head (fun ℓ hc => by cases hc; rfl) (by simp)⟩
           intro hr e hm B' a' ha
           simp [CallLog.entries, Node.acToFG, he] at hm
           rcases hm with rfl | rfl
@@ -672,7 +732,7 @@ private theorem ShareFrame.tick (y : W) (nd : CallLog.EngineNode ep E) (t : Time
     let a := CallLog.runDutiesLog ρ y start (P.duties t)
     have h := (ShareFrame.runDuties ρ y start (P.duties t)).append
       (ShareFrame.releaseAll ρ y none a.1.1 (gossipCandidates P a.1.1.st t))
-    exact ⟨h.replay, h.reach, h.held, h.backed, h.sign, h.tree, h.checked, h.blocks⟩
+    exact ⟨h.replay, h.reach, h.held, h.backed, h.sign, h.tree, h.checked, h.blocks, h.acFrame⟩
   · exact ShareFrame.empty rfl
 
 private theorem ShareFrame.deliver (y : W) (nd : CallLog.EngineNode ep E)
@@ -683,7 +743,7 @@ private theorem ShareFrame.deliver (y : W) (nd : CallLog.EngineNode ep E)
   let a := CallLog.runDutiesLog ρ y start (P.deliverDuties t)
   have h := (ShareFrame.runDuties ρ y start (P.deliverDuties t)).append
     (ShareFrame.releaseAll ρ y none a.1.1 (gossipCandidates P a.1.1.st t))
-  exact ⟨h.replay, h.reach, h.held, h.backed, h.sign, h.tree, h.checked, h.blocks⟩
+  exact ⟨h.replay, h.reach, h.held, h.backed, h.sign, h.tree, h.checked, h.blocks, h.acFrame⟩
 
 /-- The logged calls of one duty step replay its FG store, with the store fold of
 `fgBeforeCall`. -/
@@ -761,7 +821,7 @@ private theorem ShareFrame.event (y : V) (i : Nat) :
               simp [CallLog.restartLog, CallLog.entries, Node.restart, Node.acCall, checkedStep,
                 replayStep]
               rfl, blocks_of_none (by simp [CallLog.restartLog, CallLog.entries, Node.restart,
-                Node.acCall])⟩
+                Node.acCall]), (acFramed_head (fun ℓ hc => by cases hc; rfl) (by simp))⟩
     · cases e <;> simp only [Event.node] at hw <;>
         simpa only [Run.step, Function.update_of_ne (Ne.symm hw), Ne.symm hw, ite_false] using
           (ShareFrame.empty (L := (r.2.stateBefore i y).st) rfl)
@@ -805,6 +865,14 @@ theorem CallReplayFull (y : V) (i : Nat) :
     fgBeforeCall r y i (eventLog r y i).length = (Reads.atCut r y (i + 1)).node.fg := by
   rw [fgBeforeCall_eq_replay, List.take_length]
   exact (ShareFrame.event (r := r) y i).replay
+
+/-- **Every logged AC call reads the replayed frame**: its label's frame is the frame of the FG
+store replayed to its log index. -/
+theorem acCall_frame_eq_replay {y : V} {i q : Nat} {e : LogEntry (params (Reads.atCut r y i))}
+    {ℓ : ACLabel (epbsAC (params (Reads.atCut r y i)))} (he : (eventLog r y i)[q]? = some e)
+    (hc : e.cut = .ac ℓ) : ℓ.frame = (fgBeforeCall r y i q).toFrame := by
+  rw [fgBeforeCall_eq_replay]
+  exact (ShareFrame.event (r := r) y i).acFrame q e ℓ he hc
 
 /-- A logged refused block call is refused by the store before it: the FG store replayed to
 its log index does not accept the block. -/

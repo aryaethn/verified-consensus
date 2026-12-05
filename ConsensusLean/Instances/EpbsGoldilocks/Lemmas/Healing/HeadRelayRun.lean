@@ -350,7 +350,8 @@ theorem tallies_event (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
       ∀ q ∈ qs, ∀ h, q.emittedHead = some h →
         (∃ e ∈ eventLog r y i, ∃ ℓ, e.cut = .ac ℓ ∧ ∃ em ∈ ℓ.emits, em.msg = .head h) ∧
           AC.joined (params (Reads.atCut r y i)) (Reads.atCut r y i).node.ac q.time ∧
-            AC.FullReady q h (Reads.atCut r y (i + 1)).node.ac := by
+            AC.FullReady q h (Reads.atCut r y (i + 1)).node.ac ∧
+            FrameAbove (Reads.atCut r y i) (Reads.atCut r y (i + 1)) q := by
   cases hev : r.2.events[i]? with
   | none =>
     obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hev] at h)
@@ -362,11 +363,17 @@ theorem tallies_event (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
       | tick w t =>
         have hn' : w = y := hn
         rw [hn'] at hev
-        exact tallyLog_iff.mp (HeadFrame.event (t := t) y ht0 (Or.inl hev)).tal
+        obtain ⟨qs, hqs, hall⟩ :=
+          tallyLog_iff.mp (HeadFrame.event (t := t) y ht0 (Or.inl hev)).tal
+        exact ⟨qs, hqs, fun q hq h hh => let ⟨⟨e, he, ℓ, hc, hm, _⟩, hr⟩ := hall q hq h hh
+          ⟨⟨e, he, ℓ, hc, hm⟩, hr⟩⟩
       | deliver w o t =>
         have hn' : w = y := hn
         rw [hn'] at hev
-        exact tallyLog_iff.mp (HeadFrame.event (t := t) y ht0 (Or.inr ⟨o, hev⟩)).tal
+        obtain ⟨qs, hqs, hall⟩ :=
+          tallyLog_iff.mp (HeadFrame.event (t := t) y ht0 (Or.inr ⟨o, hev⟩)).tal
+        exact ⟨qs, hqs, fun q hq h hh => let ⟨⟨e, he, ℓ, hc, hm, _⟩, hr⟩ := hall q hq h hh
+          ⟨⟨e, he, ℓ, hc, hm⟩, hr⟩⟩
       | restart w t =>
         have hn' : w = y := hn
         rw [hn'] at hev
@@ -380,8 +387,57 @@ theorem mem_talliesAt (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
     (hh : q.emittedHead = some h) :
     (∃ e ∈ eventLog r y i, ∃ ℓ, e.cut = .ac ℓ ∧ ∃ em ∈ ℓ.emits, em.msg = .head h) ∧
       AC.joined (params (Reads.atCut r y i)) (Reads.atCut r y i).node.ac q.time ∧
-        AC.FullReady q h (Reads.atCut r y (i + 1)).node.ac := by
+        AC.FullReady q h (Reads.atCut r y (i + 1)).node.ac ∧
+        FrameAbove (Reads.atCut r y i) (Reads.atCut r y (i + 1)) q := by
   obtain ⟨qs, hqs, hall⟩ := tallies_event hv y i
+  simp only [Reads.talliesAt, hqs, List.length_append, Nat.add_sub_cancel, List.take_append,
+    List.take_length, Nat.sub_self, List.take_zero, List.append_nil] at hq
+  exact hall q (List.mem_reverse.mp hq) h hh
+
+/-- The new tallies of an event with an emitted HEAD read the erased frame of the logged AC
+call that emits it. -/
+theorem tallies_event_frame (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
+    ∃ qs, (Reads.atCut r y (i + 1)).node.ac.tallies = qs ++ (Reads.atCut r y i).node.ac.tallies ∧
+      ∀ q ∈ qs, ∀ h, q.emittedHead = some h →
+        ∃ e ∈ eventLog r y i, ∃ ℓ, e.cut = .ac ℓ ∧ (∃ em ∈ ℓ.emits, em.msg = .head h) ∧
+          q.frame = eraseFrame ℓ.frame := by
+  cases hev : r.2.events[i]? with
+  | none =>
+    obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hev] at h)
+    exact ⟨[], by rw [h1]; rfl, by simp⟩
+  | some ev =>
+    have ht0 : 0 ≤ ev.time := (hv.in_horizon ev (List.mem_of_getElem? hev)).1
+    by_cases hn : ev.node = y
+    · cases ev with
+      | tick w t =>
+        have hn' : w = y := hn
+        rw [hn'] at hev
+        obtain ⟨qs, hqs, hall⟩ :=
+          tallyLog_iff.mp (HeadFrame.event (t := t) y ht0 (Or.inl hev)).tal
+        exact ⟨qs, hqs, fun q hq h hh => (hall q hq h hh).1⟩
+      | deliver w o t =>
+        have hn' : w = y := hn
+        rw [hn'] at hev
+        obtain ⟨qs, hqs, hall⟩ :=
+          tallyLog_iff.mp (HeadFrame.event (t := t) y ht0 (Or.inr ⟨o, hev⟩)).tal
+        exact ⟨qs, hqs, fun q hq h hh => (hall q hq h hh).1⟩
+      | restart w t =>
+        have hn' : w = y := hn
+        rw [hn'] at hev
+        exact ⟨[], atCut_succ_restart_tallies y hev, by simp⟩
+    · obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i)
+        (fun ev' h => by rw [hev] at h; cases h; exact hn)
+      exact ⟨[], by rw [h1]; rfl, by simp⟩
+
+/-- **A recorded emission reads its emitting call's erased frame**: a tally of event `i` with an
+emitted HEAD was recorded by a logged AC call of the event that emits it, on that call's erased
+frame. -/
+theorem mem_talliesAt_frame (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y i) {h : HeadVote (Fintype.card V)}
+    (hh : q.emittedHead = some h) :
+    ∃ e ∈ eventLog r y i, ∃ ℓ, e.cut = .ac ℓ ∧ (∃ em ∈ ℓ.emits, em.msg = .head h) ∧
+      q.frame = eraseFrame ℓ.frame := by
+  obtain ⟨qs, hqs, hall⟩ := tallies_event_frame hv y i
   simp only [Reads.talliesAt, hqs, List.length_append, Nat.add_sub_cancel, List.take_append,
     List.take_length, Nat.sub_self, List.take_zero, List.append_nil] at hq
   exact hall q (List.mem_reverse.mp hq) h hh
@@ -587,7 +643,8 @@ theorem regular_event (hv : (epbsSystem ep V).Valid r) (y : V) {i : Nat}
         AC.RegTally (sp := params (Reads.atCut r y i)) A q ∧
         (∀ x ∈ (Reads.atCut r y i).node.ac.heads, x ∈ A.heads) ∧
         (∀ x ∈ A.heads, x ∈ (Reads.atCut r y (i + 1)).node.ac.heads) ∧
-        A.restartTime = (Reads.atCut r y i).node.ac.restartTime := by
+        A.restartTime = (Reads.atCut r y i).node.ac.restartTime ∧
+        RegFrame (Reads.atCut r y i) (Reads.atCut r y (i + 1)) A q := by
   cases hev : r.2.events[i]? with
   | none =>
     obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hev] at h)
@@ -605,12 +662,68 @@ theorem regular_event (hv : (epbsSystem ep V).Valid r) (y : V) {i : Nat}
           ∃ A : State (Fintype.card V), AC.RegTally (sp := params (Reads.atCut r y i)) A q ∧
             (∀ x ∈ (Reads.atCut r y i).node.ac.heads, x ∈ A.heads) ∧
             (∀ x ∈ A.heads, x ∈ (Reads.atCut r y (i + 1)).node.ac.heads) ∧
-            A.restartTime = (Reads.atCut r y i).node.ac.restartTime := by
+            A.restartTime = (Reads.atCut r y i).node.ac.restartTime ∧
+            RegFrame (Reads.atCut r y i) (Reads.atCut r y (i + 1)) A q := by
         obtain ⟨qs, hqs, hall⟩ := regLog_iff.mp hF.reg
         simp only [Reads.talliesAt, hqs, List.length_append, Nat.add_sub_cancel, List.take_append,
           List.take_length, Nat.sub_self, List.take_zero, List.append_nil] at hq
-        obtain ⟨e, he, ℓ, -, -, hR, h1, h2, h3, h4⟩ := hall q (List.mem_reverse.mp hq) hk
-        exact ⟨hil, List.ne_nil_of_mem he, hnr, hT ▸ h4 (hT ▸ hb), e.acPre, hR, h1, h2, h3⟩
+        obtain ⟨e, he, ℓ, -, -, hR, h1, h2, h3, h4, h5⟩ := hall q (List.mem_reverse.mp hq) hk
+        exact ⟨hil, List.ne_nil_of_mem he, hnr, hT ▸ h4 (hT ▸ hb), e.acPre, hR, h1, h2, h3, h5⟩
+      cases ev with
+      | tick w t =>
+        obtain rfl : w = y := hn
+        have := main (HeadFrame.event (t := t) w ht0 (Or.inl hev)) fun w' h => by
+          rw [hev] at h; cases h
+        simpa only [hev] using this
+      | deliver w o t =>
+        obtain rfl : w = y := hn
+        have := main (HeadFrame.event (t := t) w ht0 (Or.inr ⟨o, hev⟩)) fun w' h => by
+          rw [hev] at h; cases h
+        simpa only [hev] using this
+      | restart w t =>
+        have hn' : w = y := hn
+        rw [hn'] at hev
+        exact (talliesAt_nil (atCut_succ_restart_tallies y hev) hq).elim
+    · obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i)
+        (fun ev' h => by rw [hev] at h; cases h; exact hn)
+      exact (talliesAt_nil (by rw [h1]) hq).elim
+
+/-- **A voter tally of an event** is read by a walk of an AC call of the event on a state `A`
+whose pool lies between the cuts around it, with the cut's restart time, at a time at most the
+event's. -/
+theorem voter_event (hv : (epbsSystem ep V).Valid r) (y : V) {i : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y i) (hk : q.kind = .voter) :
+    i < r.2.events.length ∧ eventLog r y i ≠ [] ∧ (∀ w, r.2.events[i]? ≠ some (.restart y w)) ∧
+      q.time ≤ evtTime r i ∧ ∃ A : State (Fintype.card V),
+        AC.VoterTally (sp := params (Reads.atCut r y i)) A q ∧
+        (∀ x ∈ (Reads.atCut r y i).node.ac.heads, x ∈ A.heads) ∧
+        (∀ x ∈ A.heads, x ∈ (Reads.atCut r y (i + 1)).node.ac.heads) ∧
+        A.restartTime = (Reads.atCut r y i).node.ac.restartTime ∧
+        RegFrame (Reads.atCut r y i) (Reads.atCut r y (i + 1)) A q := by
+  cases hev : r.2.events[i]? with
+  | none =>
+    obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hev] at h)
+    exact (talliesAt_nil (by rw [h1]) hq).elim
+  | some ev =>
+    have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
+    have ht0 : 0 ≤ ev.time := (hv.in_horizon ev (List.mem_of_getElem? hev)).1
+    have hT : evtTime r i = ev.time := evtTime_of hev
+    have hb := poolBound_atCut hv y hil (poolInv hv y i)
+    by_cases hn : ev.node = y
+    · have main (hF : HeadFrame ev.time (Reads.atCut r y i) (Reads.atCut r y (i + 1))
+          (eventLog r y i)) (hnr : ∀ w, r.2.events[i]? ≠ some (.restart y w)) :
+          i < r.2.events.length ∧ eventLog r y i ≠ [] ∧
+          (∀ w, r.2.events[i]? ≠ some (.restart y w)) ∧ q.time ≤ evtTime r i ∧
+          ∃ A : State (Fintype.card V), AC.VoterTally (sp := params (Reads.atCut r y i)) A q ∧
+            (∀ x ∈ (Reads.atCut r y i).node.ac.heads, x ∈ A.heads) ∧
+            (∀ x ∈ A.heads, x ∈ (Reads.atCut r y (i + 1)).node.ac.heads) ∧
+            A.restartTime = (Reads.atCut r y i).node.ac.restartTime ∧
+            RegFrame (Reads.atCut r y i) (Reads.atCut r y (i + 1)) A q := by
+        obtain ⟨qs, hqs, hall⟩ := voterLog_iff.mp hF.voter
+        simp only [Reads.talliesAt, hqs, List.length_append, Nat.add_sub_cancel, List.take_append,
+          List.take_length, Nat.sub_self, List.take_zero, List.append_nil] at hq
+        obtain ⟨⟨e, he, -⟩, W, hV, h3, h1, h2, h4, h5⟩ := hall q (List.mem_reverse.mp hq) hk
+        exact ⟨hil, List.ne_nil_of_mem he, hnr, hT ▸ h4 (hT ▸ hb), W, hV, h1, h2, h3, h5⟩
       cases ev with
       | tick w t =>
         obtain rfl : w = y := hn
@@ -680,6 +793,50 @@ theorem fg_blocks_mono (hv : (epbsSystem ep V).Valid r) (y : V) {i m : Nat} (h :
   induction m, h using Nat.le_induction with
   | base => exact hX
   | succ m _ ih => exact (storeLog_iff.mp (storeLog_event hv y m)).1 ρ X ih
+
+/-- **The finalized block only advances**: across one event, the new finalized block descends
+from the old one in the new store (a restart keeps the store). -/
+theorem F_anc_succ (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
+    Goldilocks.Anc (Reads.atCut r y (i + 1)).node.fg.tree (Reads.atCut r y i).node.fg.F
+      (Reads.atCut r y (i + 1)).node.fg.F := by
+  cases hev : r.2.events[i]? with
+  | none =>
+    obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hev] at h)
+    rw [h1]; exact .refl
+  | some ev =>
+    have ht0 : 0 ≤ ev.time := (hv.in_horizon ev (List.mem_of_getElem? hev)).1
+    by_cases hn : ev.node = y
+    · cases ev with
+      | tick w t =>
+        obtain rfl : w = y := hn
+        exact (HeadFrame.event (t := t) w ht0 (Or.inl hev)).fmono
+      | deliver w o t =>
+        obtain rfl : w = y := hn
+        exact (HeadFrame.event (t := t) w ht0 (Or.inr ⟨o, hev⟩)).fmono
+      | restart w t =>
+        have hn' : w = y := hn
+        rw [hn'] at hev
+        have hst : Reads.atCut r y (i + 1) =
+            (CallLog.restartLog r.2 (r.2.stateBefore i y) y t).1.st := by
+          unfold Reads.atCut
+          rw [r.2.stateBefore_succ hev]
+          simp only [Model.Run.step]
+          rw [Function.update_self]
+          rfl
+        rw [hst]
+        exact .refl
+    · obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i)
+        (fun ev' h => by rw [hev] at h; cases h; exact hn)
+      rw [h1]; exact .refl
+
+/-- `F_anc_succ` across cuts `i ≤ m`. -/
+theorem F_anc_le (hv : (epbsSystem ep V).Valid r) (y : V) {i m : Nat} (h : i ≤ m) :
+    Goldilocks.Anc (Reads.atCut r y m).node.fg.tree (Reads.atCut r y i).node.fg.F
+      (Reads.atCut r y m).node.fg.F := by
+  induction m, h using Nat.le_induction with
+  | base => exact .refl
+  | succ m _ ih =>
+    exact (ih.mono fun X hX => fg_blocks_mono hv y (Nat.le_succ m) hX).trans (F_anc_succ hv y m)
 
 theorem tree_first (y : V) {m : Nat} {D : Beacon (Fintype.card V)}
     (hD : D ∈ (Reads.atCut r y m).node.fg.tree) :
@@ -780,6 +937,11 @@ private theorem blocks_inv (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
       obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hnone] at h)
       rw [h1]
       exact fun x hx => ⟨(ih x hx).1, fun k hk hkl => (ih x hx).2 k (by omega) hkl⟩
+
+/-- AC block entries are erased. -/
+theorem blocks_erased (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
+    ∀ x ∈ (Reads.atCut r y i).node.ac.blocks, eraseBlock x.1 = x.1 :=
+  fun x hx => (blocks_inv hv y i x hx).1
 
 /-- AC block entries persist. -/
 theorem blocks_persist (hv : (epbsSystem ep V).Valid r) (y : V) {m m' : Nat}
