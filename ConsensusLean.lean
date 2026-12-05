@@ -397,6 +397,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFra
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineHeads
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.EarlierHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.FullParentReady
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.MajorityFullReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.ProposerHeadBacking
