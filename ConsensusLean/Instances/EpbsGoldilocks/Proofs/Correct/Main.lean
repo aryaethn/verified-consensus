@@ -27,6 +27,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHal
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotDrained
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotRoots
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OpeningLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowProposalCarry
@@ -34,6 +36,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ProposalHeight
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularRead
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FinalOpening
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OldOrigin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
@@ -144,11 +147,9 @@ variable (nonFraming : NonFraming ep V) (finalMonotone : FinalMonotone ep V)
       CleanRun r → (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z)
     (cross : ∀ (r : (epbsSystem ep V).Run) g a z, FinalCrossedParent r g a z)
     (unan : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningHeads r g a z)
-    (origin : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningOrigin r g a z)
-    (line : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningLine r g a z)
 
 include nonFraming finalMonotone finalAccountable service localRead sleepy sleepyRead healthy outage
-  reportFollow healAfterReset cross unan origin line
+  reportFollow healAfterReset cross unan
 
 private theorem correct_of_readPoints_transfer
     (transfer : ∀ (r : (epbsSystem ep V).Run) g a z, ShortHorizonParentTransfer r g a z) :
@@ -156,12 +157,13 @@ private theorem correct_of_readPoints_transfer
   intro hfg htimeout
   have reset := resetHealBudgetSupply_of_rise acHealing_proposal_height reportFollow
     (healthyService_of_regime service)
+  have line (r : (epbsSystem ep V).Run) g a z := finalOpeningLine_of_heads (unan r g a z)
   have seed (r : (epbsSystem ep V).Run) g a z : FinalAnchorSeed r g a z := by
     rw [finalAnchorSeed_iff]
     intro j Q i B run
     have hs := finalAnchorSeed_of_suppliers
       (finalAnchorReportCover_of_drained g a z) (cross r g a z)
-      (unan r g a z).supply (origin r g a z).supply
+      (unan r g a z).supply (finalOpeningOrigin r g a z).supply
       (fun u dr => healAfterReset r g a u z run.1 run.2.1 dr) (line r g a z).supply
     exact (finalAnchorSeed_iff r g a z).mp hs j Q i B run
   exact correct_of_rows nonFraming finalMonotone finalAccountable
@@ -181,7 +183,7 @@ theorem correct_of_readPoints
     (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
     EpbsGoldilocksCorrect (V := V) ep :=
   correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
-    sleepyRead healthy outage reportFollow healAfterReset cross unan origin line
+    sleepyRead healthy outage reportFollow healAfterReset cross unan
     (fun r g a z => finalParentTransfer_of_line r (gapTwo r g a z) (parentLine r g a z))
 
 /-- Assemble the five AC rows using the held parent at the exact gap-two accepting call. -/
@@ -190,7 +192,7 @@ theorem correct_of_readPoints_gapTwoParent
     (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
     EpbsGoldilocksCorrect (V := V) ep :=
   correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
-    sleepyRead healthy outage reportFollow healAfterReset cross unan origin line
+    sleepyRead healthy outage reportFollow healAfterReset cross unan
     (fun r g a z => finalParentTransfer_of_gapTwoParent r (gapTwo r g a z) (parentLine r g a z))
 
 end ReadPoints
@@ -399,17 +401,9 @@ private theorem seedCarry_of_openingBallot {r : (epbsSystem ep V).Run}
     exact h
 
 /-- The early optimistic beacon read is independent of the five correctness rows. -/
-theorem optimisticBeacon
-    (hslow : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → ∀ v,
-      ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
-      Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
-      ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
-        (4 * r.1.ΔAC * b.slot - 1))).node.ac.locks, l.fast = false → b.slot ≤ l.expiry →
-        l.slot + 1 = b.slot → NodesComparable r ⟨b.root, .pending⟩ l.target) :
-    Batch.OptimisticBeacon (V := V) ep := by
+theorem optimisticBeacon : Batch.OptimisticBeacon (V := V) ep := by
   classical
   intro r avail hv hnc hadm i b hP _ _ _ hB hRD hprop v hRR hAJ
-  have ctx : OptCtx ep r avail i b := (optCtx_iff ep).mpr ⟨hv, hnc, hadm, hP, hB, hRD, hprop⟩
   obtain ⟨g, aR, hD, -⟩ := hRD
   have : Nonempty V := ⟨v⟩
   have hΔ := r.1.ΔAC_pos
@@ -466,7 +460,7 @@ theorem optimisticBeacon
       exact nodesComparable_iff.mpr (Or.inr (slowLock_runExtends_proposal_of_ballotCarry
         hv hnc ⟨hP, hprop⟩ hD hsrc (hmC.le.trans hz) hf (by omega) hgap hadm
         (hti.symm ▸ hz) hmC hseed))
-    · exact hslow r avail i b ctx v hRR hAJ l hl hf he (by omega)
+    · exact (no_prevSlot_slowLock hv hm (hmC.trans_le hz) hl hf (by omega)).elim
   obtain ⟨-, hfb, hPH⟩ := hB
   let Hn := (r.2.sel (.c1 b.slot)).filter
     (fun k => r.2.point.HonestAt (r.2.key k) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
