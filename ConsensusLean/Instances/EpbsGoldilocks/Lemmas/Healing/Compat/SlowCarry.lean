@@ -98,6 +98,52 @@ theorem firstSuccessor_olderLock_in_window {k s : Nat} {l : Lock}
     (hl : l.slot < s) (hLive : s + 1 ≤ l.expiry) (hExpiry : l.expiry ≤ l.slot + k) :
     (s : Int) - k < l.slot ∧ (l.slot : Int) < s := by omega
 
+open Family in
+/-- A nonempty saved row of positive label has a unique earlier gate. The preservation input
+is `saved_eq_between_cuts` from the saved-row timing layer. Unlike awake-window gate existence,
+this implication only needs the presence of the saved row. -/
+theorem savedRead_gate_of_some {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {v : V} {s n : Nat}
+    {x : Node} (hs : 0 < s) (hn : n ≤ r.2.events.length)
+    (hPreserve : ∀ a b, a ≤ b → b ≤ r.2.events.length →
+      (∀ i, a ≤ i → i < b → ∀ t, r.2.events[i]? = some (.tick v t) →
+        let sp := params (Reads.atCut r v i)
+        t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ (s : Int)) →
+      (Reads.atCut r v b).node.ac.saved s = (Reads.atCut r v a).node.ac.saved s)
+    (hx : (Reads.atCut r v n).node.ac.saved s = some x) :
+    ∃ i < n, r.2.events[i]? = some (.tick v (4 * r.1.ΔAC * s + 6 * r.1.ΔAC)) ∧
+      (Reads.atCut r v (i + 1)).node.ac.saved s = some x := by
+  have phase {i : Nat} {t : Time}
+      (ht : t = (params (Reads.atCut r v i)).ts ((params (Reads.atCut r v i)).slot t) +
+        2 * (params (Reads.atCut r v i)).Δ)
+      (he : ↑((params (Reads.atCut r v i)).slot t - 1) = (s : Int)) :
+      t = 4 * r.1.ΔAC * s + 6 * r.1.ΔAC := by
+    have h : (params (Reads.atCut r v i)).slot t = s + 1 := by
+      have h' : (params (Reads.atCut r v i)).slot t - 1 = s := by exact_mod_cast he
+      omega
+    rw [h] at ht
+    change t = 4 * r.1.ΔAC * ↑(s + 1 : Nat) + 2 * r.1.ΔAC at ht
+    rw [ht]
+    push_cast
+    ring
+  classical
+  by_cases hex : ∃ i < n, r.2.events[i]? = some (.tick v (4 * r.1.ΔAC * s + 6 * r.1.ΔAC))
+  · obtain ⟨i, hi, he⟩ := hex
+    refine ⟨i, hi, he, ?_⟩
+    rw [← hPreserve (i + 1) n hi hn ?_]
+    · exact hx
+    · intro j hij _ t hj _ ht hslot
+      rw [phase ht hslot] at hj
+      obtain ⟨hil, hie⟩ := List.getElem?_eq_some_iff.mp he
+      obtain ⟨hjl, hje⟩ := List.getElem?_eq_some_iff.mp hj
+      have := (List.Nodup.getElem_inj_iff hv.nodup (hi := hil) (hj := hjl)).mp (hie.trans hje.symm)
+      omega
+  · have hInit := hPreserve 0 n (Nat.zero_le n) hn (by
+      intro i _ hi t he sp ht hslot
+      exact hex ⟨i, hi, phase ht hslot ▸ he⟩)
+    rw [hInit] at hx
+    cases hx
+
 /-- A slow source lies below the confirmation of its honest regular writer. An optimistic
 write cannot account for it, even if its target has since moved to an ancestor. -/
 theorem slowSource_regularRead {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
@@ -391,6 +437,54 @@ theorem slowSource_prevSlot_after_gst {V : Type} [Fintype V] [DecidableEq V] {ep
   refine ⟨by omega, (g_le_floor g d hd).trans ?_⟩
   apply mul_le_mul_of_nonneg_left _ hd.le
   exact_mod_cast (show (g / d).toNat + 3 ≤ l.slot - 1 by omega)
+
+open Family Model in
+/-- A regular supporter, regardless of its signer, reaches the first successor's
+frozen pool as itself or as a capped equivocation. Target resolution is separate. -/
+theorem regularRead_pool_before_successor {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {g z : Time} (hnet : NetService r g z) {w : V} {i j : Nat} {s : Nat}
+    {R : Tally (Fintype.card V)} {a b : HeadVote (Fintype.card V)} {x : Node}
+    (hR : RegularRead r w i R s x) (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hb : EmittedAt r b j) (hbs : b.slot = s + 1) (hjz : r.2.cutTime (j + 1) ≤ z)
+    (ha : a ∈ R.heads.support) :
+    let F := 4 * r.1.ΔAC * s + 3 * r.1.ΔAC
+    let H := (Reads.atCut r (r.2.key b.signer) j).node.ac.heads
+    a.slot = s ∧ ((∃ u < F, (a, u) ∈ H) ∨ ∃ a₁ a₂ : HeadVote (Fintype.card V),
+      a₁ ≠ a₂ ∧ a₁ ≠ a ∧ a₂ ≠ a ∧ a₁.signer = a.signer ∧ a₂.signer = a.signer ∧
+      a₁.slot = s ∧ a₂.slot = s ∧ (∃ u < F, (a₁, u) ∈ H) ∧ ∃ u < F, (a₂, u) ∈ H) := by
+  intro F H
+  obtain ⟨hil, hi, hq, hk, hqs, -⟩ := regularRead_iff.mp hR
+  obtain ⟨-, -, -, -, A, hReg, -, hPool, -, -⟩ := regular_event hv w hq hk
+  obtain ⟨u, hu, hau, has⟩ := (AC.regTally_iff.mp hReg).2.2.2.1 a ha
+  rw [hqs] at hu has
+  obtain ⟨e, he, hsend, heu⟩ := pool_head_admitted hv (hPool _ hau)
+  have hw : r.2.point.HonestAt w (evtTime r e) :=
+    fun hf => hi (r.2.point.faultyAt_mono (evtTime_le_evtTime hv (by omega) hil) hf)
+  obtain ⟨Q, hQ, hQb, hHon⟩ := emittedAt_iff.mp hb
+  obtain ⟨⟨-, hjl, c, hc, -⟩, ht, hlow, -⟩ := head_cast_sends hv hQ hQb
+  have hCall : IsCall r (r.2.key b.signer) j := ⟨hjl, List.ne_nil_of_mem hc⟩
+  have hrs := head_cast_restarts hv hQ hQb
+  have hprev : b.slot - 1 = a.slot := by omega
+  rw [hprev] at hrs
+  have hΔ := r.1.ΔAC_pos
+  have hEarly : max (evtTime r e) g < 4 * r.1.ΔAC * a.slot + 2 * r.1.ΔAC := by
+    rw [has, heu]
+    exact max_lt hu (by linarith)
+  have hdead := deadline_le (r := r) (y := r.2.key b.signer) (k := j)
+    (τ := max (evtTime r e) g) (δ := r.1.ΔAC) hrs
+  have hFreeze : 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC ≤ evtTime r j := by
+    rw [hbs] at hlow
+    push_cast at hlow
+    rw [has]
+    linarith
+  obtain h | ⟨a₁, a₂, h12, h1, h2, hk1, hk2, hs1, hs2, hu1, hu2⟩ :=
+    head_held_before_freeze_of_max hv hnet hw hsend hEarly (ht ▸ hHon) hCall hjz
+      (by have := max_lt hEarly (show 4 * r.1.ΔAC * a.slot < _ by linarith); linarith)
+      hFreeze hrs
+  · exact ⟨has, Or.inl (by simpa only [has, F, H] using h)⟩
+  · exact ⟨has, Or.inr ⟨a₁, a₂, h12, h1, h2, hk1, hk2, hs1.trans has, hs2.trans has,
+      by simpa only [has, F, H] using hu1, by simpa only [has, F, H] using hu2⟩⟩
 
 open Classical in
 /-- The supporters of a regular majority give a strict majority of unique supporters in
