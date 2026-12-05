@@ -4,14 +4,13 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 
 @[expose] public section
 
-/-! # A pre-GST camp split survives the post-GST window under a slow high source
+/-! # A pre-GST camp split inside the post-GST window, with no high source against it
 
-The (C)-AC item-4 window lemma claimed that at honest casts of slot `≤ slot(max g 0) + k`, every
-live lock with a pre-GST label is comparable with every high source or trimmed by `unlock`. This
-file pins a counterexample for slow (regular) high sources, at the counting level of the Spec's
-`AC.unlock`, `Confirmation.getConfirmation` and `Confirmation.actual`. It also pins why route (C)
-survives it: from `W = slot(max g 0) + k + 2` on, the pre-GST lock has expired and camp Y has
-formed no new lock.
+The (C)-AC item-4 window question: at honest casts of slot `≤ slot(max g 0) + k`, can a live
+lock with a pre-GST label stay untrimmed and incomparable with a high source? This file pins the
+camp split at the counting level of the Spec's `AC.unlock`, `AC.regular` and
+`Confirmation.actual`, and why it produces no high source lock below
+`W = slot(max g 0) + k + 2`.
 
 Ten seats, committee size 10, three of them faulty (`2·3 < 10`, and `3·3 < 10` of all
 validators). Honest seats `0..3` are camp X and `4..6` are camp Y. Blocks `X` and `Y` are siblings
@@ -21,19 +20,23 @@ on genesis.
   (`pre_fast_x`); camp X writes a fast lock `L_X`. Slot `q' > q`: honest `2..6` and the faulty
   seats vote `Y`, again a ¾ quorum (`pre_fast_y`); camp Y writes `L_Y`, which conflicts with `X`.
 * After GST, at batch slot `s − 1`: camp X votes `X`, camp Y votes `Y`, and the faulty seats
-  abstain. The participants are seven; four extend `X`, a strict majority (`x_regular_majority`),
-  so every honest reader writes a regular lock on `X`. Camp X and the faulty validators make 7 of
-  10 FG attestations, `≥ 2/3` (`fg_x_supermajority`), which can justify an `X`-line checkpoint
-  above the reset height: the regular lock on `X` is a high slow source.
-* At a camp-Y cast of slot `s`, `unlock` keeps `L_Y`: only the four `X` voters conflict with
-  `Y` (`conflict_yP`), and `2·4 < 10` (`camp_y_lock_kept`). `L_Y` is live, untrimmed and
-  incomparable with the high source. No fast lock forms after GST, even with every faulty seat on
-  `X` (`no_fast_x`), so the fast family is empty here.
-* Route (C): `L_Y` expires by `q' + k < W` (`fastExpiry_le`), so it is not live at a cast of slot
-  `≥ W` (`expired_not_live`). Camp Y writes no new lock after GST: no ¾ quorum
-  (`no_fast_y`) and no strict majority (`y_no_regular_majority`), while every honest reader holds
-  the regular `X` lock (`x_regular_majority`). So from `W` on camp Y's live locks are on `X`'s
-  line and its anchor is at or above `X` (`AC.extends_anchor`). -/
+  abstain. At a camp-Y cast of slot `s`, `unlock` keeps `L_Y`: only the four `X` voters conflict
+  with `Y` (`conflict_yP`), and `2·4 < 10` (`camp_y_lock_kept`). The split persists.
+* **No high source lock forms against `L_Y`.** Four of seven participants extend `X`, a strict
+  majority (`x_regular_majority`), so every honest reader's regular read confirms `X`. It writes
+  `saved` and `record`, not a lock:
+  - no regular-fast (f) lock: `AC.regular` writes one only when `c ≤ 2·score`, and `2·4 < 10`
+    (`no_regular_fast_x`). An f lock's supporters would be at least `c/2` conflicts at camp Y's
+    next unlock, which trims `L_Y` (`fastLock_trims`);
+  - no slow (z) lock that is high: a z lock at label `q` needs saved confirmations extending its
+    target at every `j ∈ (q − k, q)`. A high target is a post-reset block, so those saved reads are
+    after the reset, which forces `q ≥ slot(max g 0) + k + 1` (adversarial checks §18d);
+  - no optimistic fast lock, even with every faulty seat on `X` (`no_fast_x`).
+  FG can still justify an `X`-line checkpoint (`fg_x_supermajority`), but no lock source names it
+  below `W`.
+* From `W` on, `L_Y` has expired (`expired_not_live`; it was written at a pre-GST label with
+  expiry at most label `+ k`), and camp Y has formed no new lock: no ¾ quorum (`no_fast_y`) and no
+  strict majority (`y_no_regular_majority`). -/
 
 namespace Consensus.EpbsGoldilocks.Test.G4aRejection.SlowWindow
 
@@ -191,10 +194,14 @@ theorem pre_fast_x : 3 * 10 ≤ 4 * (Confirmation.actual Φ ⟨preX, preX⟩ xP)
 theorem pre_fast_y : 3 * 10 ≤ 4 * (Confirmation.actual Φ ⟨preY, preY⟩ yP).card := by
   rw [actual_eq sub_preY yP (Or.inr rfl)]; decide
 
-/-! ### After GST: the high slow source on `X` and camp Y's surviving lock -/
+/-! ### After GST: camp Y's surviving lock, and no lock source on `X` -/
 
 /-- Four of seven participants extend `X`: a strict regular majority. -/
 theorem x_regular_majority : V.participants.card < 2 * V.score (Extends Φ xP) := by
+  rw [show V = ⟨post, post⟩ from rfl, score_eq sub_post xP (Or.inl rfl)]; decide
+
+/-- The regular read writes no regular-fast lock on `X`: `c ≤ 2·score` fails (`2·4 < 10`). -/
+theorem no_regular_fast_x : ¬ 10 ≤ 2 * V.score (Extends Φ xP) := by
   rw [show V = ⟨post, post⟩ from rfl, score_eq sub_post xP (Or.inl rfl)]; decide
 
 /-- Camp X and the faulty validators make 7 of 10 FG attestations, at least two thirds. -/
