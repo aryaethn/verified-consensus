@@ -1647,3 +1647,23 @@ The question: `ballotAbove_of_high_slow` needs `g ≤ ts(L.slot + 1 − k)`. Und
   comparison. The SeedCarry-based cover in §16 (b) and the addendum is withdrawn as unnecessary.
 - **Remaining check.** Every consumer's root lock really has slot `≥ b.slot − k`. This holds for
   `FastLocksComparable`. Confirm it for the other roots of the status carry.
+
+### Seed dominance is false; the §16 correction replaces it
+
+- **(i) is false.** The claim was that every live low lock held after `resetCut` is ⪯ S.
+  - Healthy bounds committees only from `max g 0`, so before GST a committee can be mostly faulty.
+  - **Trace:**
+    1. In some slot `s ≤ slot(max g 0) − 1`, a faulty proposer releases two siblings X and Y.
+    2. The faulty seats vote for both. Honest camp A optimistically confirms X; camp B confirms Y.
+       Each confirmation needs ¾ actual signatures, and the faulty majority supplies them.
+    3. The regular call at `ts(s+1) + 2Δ` (still pre-GST) can write slow locks with expiry `s + k`,
+       X at A and Y at B, from each camp's saved rows. Pre-GST views differ.
+    4. With `s + k ≥ slot(max g 0) + 3`, both locks are live after `resetCut`, held by honest nodes,
+       with low targets.
+  - X and Y are incompatible, so no S satisfies `X ⪯ S` and `Y ⪯ S`.
+- **(ii) is unproved.** "Every high node extends S" is lock coherence after the reset, i.e. (C).
+  It is not a consequence of `IsReset` or ResetSource alone.
+- **Replacement for §16(b): nothing is needed.** Per the §16 correction, consumers only meet locks of
+  slot `≥ slot(max g 0) + 9`, so every label is post-GST, and SC's saved-read comparison covers
+  them. Low pre-GST locks like X and Y have expired, at `s + k ≤ slot(max g 0) + k − 1`, before any
+  cast the carry considers (slot `> L₀.slot ≥ slot(max g 0) + k + 8`).
