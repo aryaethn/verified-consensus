@@ -247,6 +247,24 @@ def LockCarryStep (r : (epbsSystem ep V).Run) (H : Nat) (Q : Lock → Nat → Pr
         Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P) →
       BallotAbove r l.target.root a
 
+theorem lockCarryStep_iff {r : (epbsSystem ep V).Run} {H : Nat} {Q : Lock → Nat → Prop} :
+    LockCarryStep r H Q ↔
+    ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → l.slot < a.slot →
+        (∀ v, r.2.point.HonestAt v (r.2.cutTime j) →
+          let st := (Reads.atCut r v j).node.fg
+          ∀ W ∈ st.tree, st.Anc st.F W → st.Anc W P → H + 1 ≤ (st.σ W.root).h →
+            W ∈ st.toFrame.viableTree st.tree) →
+        (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+        RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+        RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+        (Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P →
+          LineSampled r P a.slot (r.2.key a.signer) j) →
+        (Goldilocks.Anc (HonestBlocks r) P (Reads.atCut r (r.2.key a.signer) j).node.fg.F ∨
+          Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F P) →
+        BallotAbove r l.target.root a :=
+  Iff.rfl
+
 /-- A block with root `ρ` above height `H` in the store of a node honest at a cut. -/
 def HighAt (r : (epbsSystem ep V).Run) (H : Nat) (ρ : Nat) : Prop :=
   ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
