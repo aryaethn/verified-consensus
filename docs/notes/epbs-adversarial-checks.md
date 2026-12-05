@@ -1950,3 +1950,7 @@ younger lock is fast.
   cross-node fact: the carry of a historical source L at some later honest cast, of slot
   `> L.slot` (fast) or `≥ W` (slow). §18 and §18b supply it, the optimistic-fast case conditional
   on decision 1.
+
+**Update.** Decision 1's (a′) is approved and on main (1e788c7d3a): optimism counts only resolved
+votes. The optimistic-fast case of §18b (1) therefore holds, and route (C) is unconditional.
+Option (B) stays shelved.
