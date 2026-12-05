@@ -2415,6 +2415,14 @@ private theorem HeadFrame.runDuties {t : Time} (y : W) (nd : CallLog.EngineNode 
   exact HeadFrame.fold (fun u => u.1.st) (nd, []) f ds
     (fun u d hd => HeadFrame.dutyStep ρ y u.1 d (hds d hd))
 
+/-- **A tick duty keeps the HEAD pool.** -/
+theorem dutyStep_tick_heads {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.EngineNode ep E) :
+    ∀ x ∈ nd.st.node.ac.heads, x ∈ (ρ.dutyStep y nd (.tick t)).1.st.node.ac.heads := by
+  have h := (HeadFrame.dutyStep (t := t) ρ y nd (.tick t) fun u hu => by
+    rcases hu with h | h <;> cases h; exact ⟨ht, le_rfl⟩).grow
+  rw [CallLog.dutyStepLog_state] at h
+  exact h
+
 /-- The tick and delivery duties at `t` carry no other time. -/
 private theorem duty_time {t : Time} {d : Duty}
     (hd : d ∈ (protoOf (epbsFamily ep) E).duties t ∨
