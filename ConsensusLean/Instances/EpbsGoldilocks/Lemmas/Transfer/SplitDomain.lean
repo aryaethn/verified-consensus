@@ -269,6 +269,35 @@ theorem splitF_of_full_child {sp : Goldilocks.AC.ACParams} {p q : Tally sp.n}
   have hC'p : C' ∈ p.frame.tree := (hTree.ge ⟨hC', hC's⟩).1
   exact hChildReady B C' hBp hC'p hBC'
 
+/-- **The older rival-FULL edge, modulo the viable-head case.** `splitF_of_full_child` when `B` is
+not a viable head of the cast frame; the named premise `hHead` (guarded by the edge hypotheses
+and the gate `G`, such as `OlderFullWins`) when it is. -/
+theorem splitF_older_of_head {sp : Goldilocks.AC.ACParams} {p q : Tally sp.n}
+    {P A : State sp.n} (hP : WalkInput sp p true P) (hA : WalkInput sp q false A)
+    {ap aq : Node} {dp dq : Node → Prop} (hp : p.walkDomain = some (ap, dp))
+    (hq : q.walkDomain = some (aq, dq)) {k : Nat} {Q : Beacon sp.n} (hQ : Q ∈ q.frame.tree)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) q.frame.tree)
+    (hCastBound : BoundTree q.frame.tree)
+    (hRooted : ∀ X ∈ p.frame.tree, p.frame.Anc p.frame.F X)
+    (hTree : {X ∈ p.frame.tree | X.slot ≤ k} = {X ∈ q.frame.tree | X.slot ≤ k})
+    (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
+    (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
+    (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
+    (hChildReady : ∀ B C', B ∈ p.frame.tree → C' ∈ p.frame.tree → ChildBinds B C' .full →
+      ReadyPayload B P.holds P.sampled id) (G : Beacon sp.n → Prop)
+    (hHead : ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → B ∈ q.frame.viableHeads →
+      ChildBinds B C .empty → Extends q.frame ap ⟨B.root, .empty⟩ →
+      Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ → dq ⟨B.root, .full⟩ →
+      B.slot < k → G B → dp ⟨B.root, .full⟩) :
+    ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
+      Extends q.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      dq ⟨B.root, .full⟩ → B.slot < k → G B → dp ⟨B.root, .full⟩ := by
+  intro B C hB hC hBC hap hCQ hd hBs hG
+  by_cases hh : B ∈ q.frame.viableHeads
+  · exact hHead B C hB hC hh hBC hap hCQ hd hBs hG
+  · exact splitF_of_full_child hP hA hp hq hQ hRoot hCastBound hRooted hTree hViable hSlots
+      hUnique hChildReady B C hB hC hBC hap hCQ hd hh
+
 end Consensus.EpbsGoldilocks
 
 end
