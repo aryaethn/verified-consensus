@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderOld
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.RestartBound
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
@@ -54,21 +56,21 @@ theorem events_before_tick (hv : (epbsSystem ep V).Valid r) {v : V} {i : Nat} {t
       exact (Nat.ne_of_lt hj) ((hv.nodup.getElem_inj_iff).mp (hj'.trans hi'.symm))
 
 /-- **The reader's locks at its regular tick are on the candidate's line.** Under Healthy from
-`g` with GST before the start of slot `b.slot + 1`, let the reader `v`, honest at its regular tick
-`jT` at `ts(b.slot + 1) + 2Δ`, have its deadline tick `kD` at `ts(b.slot + 1) + Δ` raising its
-guard to `b.slot + 1` (`hGuard`). Given that the seated horizon-honest ballots of slots `b.slot`
-and `b.slot + 1` are above `⟨b, PENDING⟩` (`hNext`, `nextSlotBallot_above`) and the unlock input of
-the reader's voter tallies of slot `b.slot` (`hUnl`, `unlock_of_view`), every lock of the reader
-before its regular tick is comparable with `⟨b, PENDING⟩`. -/
+`g` with GST at or before `ts(b.slot)`, let the reader `v`, honest at its regular tick `jT` at
+`ts(b.slot + 1) + 2Δ`, have its deadline tick `kD` at `ts(b.slot + 1) + Δ`, which raises its guard
+to `b.slot + 1` (`voted_at_deadline`; restarts are by GST, `restartTime_le_gst`). Given that the
+seated horizon-honest ballots of slots `b.slot` and `b.slot + 1` are above `⟨b, PENDING⟩`
+(`hNext`, `nextSlotBallot_above`) and the unlock input of the reader's voter tallies of slot
+`b.slot` (`hUnl`, `unlock_of_view`), every lock of the reader before its regular tick is
+comparable with `⟨b, PENDING⟩`. -/
 theorem readerLocks_at_tick (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     {g : Time} (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     {b : Beacon (Fintype.card V)} (hbH : b ∈ HonestBlocks r) (hF : CommitteeHonestHalf r b.slot)
-    (hgs : max g 0 < 4 * r.1.ΔAC * (b.slot + 1 : Nat))
+    (hgs : max g 0 ≤ 4 * r.1.ΔAC * (b.slot : Nat))
     {v : V} {kD jT : Nat}
     (hkD : r.2.events[kD]? = some (.tick v (4 * r.1.ΔAC * (b.slot + 1 : Nat) + r.1.ΔAC)))
     (hjT : r.2.events[jT]? = some (.tick v (4 * r.1.ΔAC * (b.slot + 1 : Nat) + 2 * r.1.ΔAC)))
     (hvT : r.2.point.HonestAt v (4 * r.1.ΔAC * (b.slot + 1 : Nat) + 2 * r.1.ΔAC))
-    (hGuard : ((b.slot + 1 : Nat) : Int) ≤ (Reads.atCut r v (kD + 1)).node.ac.voted)
     (hNext : ∀ a j, EmittedAt r a j → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
       a.signer ∈ r.2.sel (.c1 a.slot) → b.slot ≤ a.slot → a.slot ≤ b.slot + 1 →
       RunExtends r ⟨b.root, .pending⟩ a.target)
@@ -85,6 +87,14 @@ theorem readerLocks_at_tick (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyst
             c.target = ⟨b.root, .pending⟩) :
     ∀ l ∈ (Reads.atCut r v jT).node.ac.locks, NodesComparable r ⟨b.root, .pending⟩ l.target := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  -- the deadline tick raises the guard to `b.slot + 1` (restarts are by GST)
+  have hGuard : ((b.slot + 1 : Nat) : Int) ≤ (Reads.atCut r v (kD + 1)).node.ac.voted := by
+    have hj : (Reads.atCut r v kD).node.ac.restartTime ≤
+        ((4 * r.1.ΔAC * (((b.slot + 1 : Nat) : Int) - 1) : Time) : WithBot Time) := by
+      refine (restartTime_le_gst hv hH v kD).trans (WithBot.coe_le_coe.mpr ?_)
+      push_cast
+      simpa using hgs
+    exact (voted_at_deadline hv hkD hj).ge
   set Tm : Time := 4 * r.1.ΔAC * (b.slot + 1 : Nat) with hTm
   have hTm' : Tm = 4 * r.1.ΔAC * (b.slot : Int) + 4 * r.1.ΔAC := by
     rw [hTm]; push_cast; rw [mul_add, mul_one]
@@ -127,6 +137,7 @@ theorem readerLocks_at_tick (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyst
     have h1 := hafter k hk (hkj'.trans hjl)
     have h2 : r.2.cutTime (k + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
     have h3 := restart_event_le_gst_of_healthy hv hH (List.mem_of_getElem? he)
+    have : (4 * r.1.ΔAC * (b.slot : Nat) : Time) < Tm := by rw [hTm']; push_cast; linarith
     linarith
   have hwin : ∀ k, i0 ≤ k → k < (i0 + (kD + 1 - i0)) + (jT - (kD + 1)) →
       (∀ e, r.2.events[k]? = some e → e.node = v →
