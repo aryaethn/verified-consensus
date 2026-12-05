@@ -10,6 +10,17 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHal
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadCoverage
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordHeld
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarryPrior
@@ -433,6 +444,126 @@ theorem opening_confirmations_comparable (hclean : CleanRun r) {g aR z : Time} {
     exact Or.inr (ht ▸ hxc)
   · exact nodesComparable_iff.mp
       (nodesComparable_of_common hv hnc (hcarry c j hc (hcs ▸ hgt) hjz) hxc)
+
+/-! ### The opening in later confirmed reads, through the raw head -/
+
+/-- **A node below the record or floor stays below the confirmed read** (the argument of
+`confirmed_forward_of_comparable_writes` for an arbitrary node `x`): if `x` is below the record
+or the floor at cut `j`, every confirmation of the reader in `[j, k)` is comparable with `x`, and
+`x` is below the floor or the raw head at `k`, then `x` is below the confirmed read at `k`. -/
+theorem node_forward_of_comparable_writes (hclean : CleanRun r) {y : V} {j k : Nat}
+    (hjk : j ≤ k) (hk : HonestCut r y k) {x : Node}
+    (hs : RunExtends r x (Reads.atCut r y j).node.ac.latestConfirmed ∨
+      RunExtends r x ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
+    (hcmp : ∀ i, j ≤ i → i < k → ∀ p w, ConfirmedEvent r y i p w → NodesComparable r x w)
+    (head : let L := Reads.atCut r y k
+      let Φ := Goldilocks.Node.frame L.node
+      RunExtends r x ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x (headReadAtCut r y k)) :
+    RunExtends r x (confirmedReadAtCut r y k) := by
+  let L := Reads.atCut r y k
+  let Φ := Goldilocks.Node.frame L.node
+  let F : Node := ⟨Φ.F.root, .pending⟩
+  have hsub : Φ.tree ⊆ HonestBlocks r :=
+    fun _ h => store_subset_honestBlocks hclean.1 hk.1 hk.2 h.1
+  have hF : Φ.F ∈ Φ.tree :=
+    ⟨(blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2, .refl⟩
+  have lift {a b : Node} (h : Extends Φ a b) : RunExtends r a b :=
+    ⟨Φ.F, hsub hF, extends_mono hsub h⟩
+  have floor (h : RunExtends r x F) : RunExtends r x (confirmedReadAtCut r y k) :=
+    source_extends_confirmed_of_honestCut hclean.1 hk (Or.inl h)
+  rcases head with h | hhead
+  · exact floor h
+  rcases recordOrF_mono_of_compat hclean.1 hclean.2 hjk hk hs hcmp with hrec | hfin
+  · have hheadPath : Extends Φ (AC.anchor (Family.params L) L.node.ac Φ L.time)
+        (headReadAtCut r y k) := outputHead_extends_anchor hF
+    obtain ⟨A, hA, hAr⟩ := AC.anchor_root (sp := Family.params L) (A := L.node.ac) (t := L.time) hF
+    have hb := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y k)).2.1
+    have hFh : Extends Φ F (headReadAtCut r y k) :=
+      (anchored_of_bound (Φ := Φ) (fun C hC => Goldilocks.Anc.restrict .refl hC.2)
+        (boundTree_iff.mpr fun C hC P hP => boundTree_iff.mp hb C hC.1 P hP.1)
+        ⟨A, hA, hAr⟩).trans hheadPath
+    rcases recordCover_frame hclean.1 hclean.2 hk (Or.inr hrec)
+        (nodesComparable_of_common hclean.1 hclean.2 (lift hhead) (lift hFh))
+        (record_held_atCut hclean.1 y k) with h | ⟨hxF, hxrec⟩
+    · exact floor h
+    classical
+    have held := Family.frame_header_retained r y k
+    let retained := (L.node.ac.blocks.map Prod.fst).toFinset
+    have finite : Φ.tree.Finite := (Finset.finite_toSet retained).subset
+      (fun C hC => List.mem_toFinset.mpr (held C hC))
+    have root : Set.InjOn (fun C => C.root) Φ.tree := fun C hC D hD h =>
+      (Family.retained_headers r y k).2 C (held C hC) D (held D hD) h
+    let good := fun n => Extends Φ F n ∧ Extends Φ n L.node.ac.latestConfirmed ∧
+      Extends Φ n (headReadAtCut r y k)
+    have hx : good x := ⟨hxF, hxrec, hhead⟩
+    obtain ⟨m, hm⟩ := Confirmation.deepest_exists finite hx
+      (fun _ h => root_of_extends ⟨Φ.F, hF, rfl⟩ h.1)
+    have heq : confirmedReadAtCut r y k = m := by
+      change (Confirmation.deepest Φ good).getD F = m
+      rw [hm]; rfl
+    rw [heq]
+    exact lift (Confirmation.extends_deepest finite root hm hx
+      (extends_total root hhead (Confirmation.deepest_spec hm).1.2.2))
+  · exact floor hfin
+
+/-- **The opening is in every later confirmed read** (the third conjunct of
+`healed_read_of_healedQ`): a reader ready at `t` with `evtTime i + 6Δ ≤ t ≤ z` confirms above
+`⟨B, PENDING⟩`. The reader is ready at `d` (`readyRead_batch_of_drained`), where the opening is
+below its record or floor (`healed_opening_batch`); every later confirmation is comparable with
+the opening (`opening_confirmations_comparable`); and `head` covers the opening at the read cut
+(the shared head-cover input). -/
+theorem healed_opening_read (hclean : CleanRun r) {g aR z : Time} {i : Nat}
+    {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
+    (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
+    (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
+    (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
+    (floor : OpeningFloorBelow r B z)
+    (input : ∀ y, ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC) →
+      OpeningBatchInput r g z B y)
+    (head : ∀ y t, slotStart r B.slot + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
+      let k := ((epbsSystem ep V).trace r).endCut t
+      let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
+      RunExtends r ⟨B.root, .pending⟩ ⟨Φ.F.root, .pending⟩ ∨
+        Extends Φ ⟨B.root, .pending⟩ (headReadAtCut r y k)) :
+    ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
+      RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
+  intro y t ht htz ready
+  have hv := hclean.1
+  have htime := proposed_evtTime hB.1
+  have hdt : slotStart r B.slot + 6 * r.1.ΔAC ≤ t := by simpa only [htime] using ht
+  let d := slotStart r B.slot + 6 * r.1.ΔAC
+  let tr := (epbsSystem ep V).trace r
+  have readyD := readyRead_batch_of_drained hD hdt ready
+  have prot := healed_opening_batch hclean hB margin deadline hD unanimous input y readyD
+  obtain ⟨-, hkr⟩ := ready.readyCut_endCut hv
+  obtain ⟨-, hjr⟩ := readyD.readyCut_endCut hv
+  have hk : HonestCut r y (tr.endCut t) := ⟨hkr.1, hkr.2.1⟩
+  have hj : HonestCut r y (tr.endCut d) := ⟨hjr.1, hjr.2.1⟩
+  have hjk : tr.endCut d ≤ tr.endCut t := read_endCut_le hdt
+  have hs : RunExtends r ⟨B.root, .pending⟩
+        (Reads.atCut r y (tr.endCut d)).node.ac.latestConfirmed ∨ RunExtends r ⟨B.root, .pending⟩
+        ⟨(Reads.atCut r y (tr.endCut d)).node.fg.F.root, .pending⟩ := by
+    have hread := prot.runExtends_read_of_honest hv hj
+    obtain ⟨-, atFloor | belowRecord⟩ := confirmedReadAtCut_record_or_floor r y (tr.endCut d)
+    · exact Or.inr (atFloor ▸ hread)
+    · exact Or.inl (runExtends_trans hread (runExtends_of_honestCut hv hj belowRecord))
+  have hcmp : ∀ e, tr.endCut d ≤ e → e < tr.endCut t → ∀ p w, ConfirmedEvent r y e p w →
+      NodesComparable r ⟨B.root, .pending⟩ w := by
+    intro e hde het p w hw
+    obtain ⟨m, hm⟩ := hw.at
+    have hel : e < r.2.events.length := het.trans_le hk.1
+    have hdlt : d < evtTime r e := by
+      by_contra hn
+      exact absurd (event_lt_endCut hel (not_lt.mp hn)) (not_lt.mpr hde)
+    have het' : evtTime r e ≤ t := by
+      have h1 := cutTime_le hv (show e + 1 ≤ tr.endCut t by omega) hk.1
+      exact h1.trans (le_of_eq (ready.readyCut_endCut hv).1)
+    have hon : r.2.point.HonestAt y (evtTime r e) := fun hf =>
+      hk.2 (r.2.point.faultyAt_mono (het'.trans (ready.readyCut_endCut hv).1.symm.le) hf)
+    exact nodesComparable_iff.mpr (opening_confirmations_comparable hclean hB margin deadline
+      hD hAdm unanimous floor y e p w m hm hdlt (het'.trans htz) hon)
+  exact node_forward_of_comparable_writes hclean hjk hk hs hcmp (head y t hdt htz ready)
 
 end Consensus.EpbsGoldilocks
 
