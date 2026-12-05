@@ -2392,10 +2392,7 @@ abbrev DeadlineReplay {sp : Goldilocks.AC.ACParams} (P : State sp.n) (k : Nat)
     (p q : Tally sp.n) (Q : Beacon sp.n) (h : HeadVote sp.n) : Prop :=
     ∃ A ap aq dp dq, WalkInput sp q false A ∧
       p.walkDomain = some (ap, dp) ∧ q.walkDomain = some (aq, dq) ∧
-      ((∃ W ∈ q.frame.viableHeads, W ∈ q.frame.tree ∧ q.frame.Anc Q W ∧
-        (A.targetStamp ⟨W.root, .pending⟩ < Goldilocks.AC.ETime.of
-          (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
-          ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ q.frame.Anc W C)) →
+      (Q ∈ q.frame.viableHeads →
       (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
         (∃ B ∈ q.frame.tree, B.root = l.target.root) →
         Extends q.frame l.target ⟨Q.root, .pending⟩) →
@@ -2475,7 +2472,7 @@ theorem deadline_walk_of_proposer_replay_of_ready {V : Type} [Fintype V] [Decida
     have hRoot : (eraseBlock D).root = Q.root := congrArg Goldilocks.Block.root hEq
     exact hFrameQ.coherent.1 hD hMem hRoot
   refine ⟨A, ap, aq, dp, dq, hA, hPd, hQd,
-    fun hFrozenViable hLocks hPrefixStatus hPrefixChild hPrefixEnd
+    fun hQViable hLocks hPrefixStatus hPrefixChild hPrefixEnd
       hSplitF hSplitE hFrozenPtc hLivePtc => ?_⟩
   have hWalk := walk_eq_pending_of_proposer_comparisons hP hA hPd hQd hMem hQs hpSlot
     (hTime.trans hQs) hFrameQ.coherent hFrameQ.finite hFrameQ.rooted.1 hFrameP.rooted.1
@@ -2486,7 +2483,8 @@ theorem deadline_walk_of_proposer_replay_of_ready {V : Type} [Fintype V] [Decida
     (fun B hB hp => by
       obtain ⟨E, hHeld, hBinds, t, -, hObs⟩ := hReady B hB hp
       exact ⟨E, hHeld, hBinds, t, hObs⟩)
-    hFrozenViable hPrefixStatus hPrefixChild hPrefixEnd hR hBind hTip
+    ⟨Q, hQViable, hMem, .refl, Or.inr ⟨Q, hMem, hTime.symm, .refl⟩⟩
+    hPrefixStatus hPrefixChild hPrefixEnd hR hBind hTip
     hSplitF hSplitE hFrozenPtc hLivePtc
   refine ⟨hWalk, tryHead_target_of_ready_walk hFrameQ.coherent.1 hMem hTime.symm hWalk ?_ he hem⟩
   intro B hB hp
