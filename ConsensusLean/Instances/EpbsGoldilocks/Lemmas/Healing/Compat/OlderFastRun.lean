@@ -241,7 +241,8 @@ when FULL or EMPTY): the holder stores a block of the target root (`NodeChain`),
 `C.slot` and below `s` when FULL or EMPTY (`lockSlot_atCut`); a horizon-honest seat's cast has its
 target in the proposer's frame (`proposer_view_supports_honest_cast`) above `l`'s target, so the
 target block is in the proposer's store above its finalized block (`reachable_anc_of_honest_anc`).
-The domain stays named. -/
+The domain stays named, asked at a block of the target root in the proposer's store above
+its finalized block. -/
 theorem proposerLockInputs_of_carry (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z) {i s : Nat}
     {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hs : C.slot = s + 1)
@@ -266,7 +267,10 @@ theorem proposerLockInputs_of_carry (hv : (epbsSystem ep V).Valid r)
       Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F R)
     (habove : ∀ a j, EmittedAt r a j → C.slot - 1 ≤ a.slot →
       r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * C.slot → RunExtends r l.target a.target)
-    (hDom : ∀ y, Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i
+    (hDom : ∀ b ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree, b.root = l.target.root →
+      (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
+        (Reads.atCut r (r.2.key C.proposer) i).node.fg.F b →
+      ∀ y, Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i
         (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node)) y l.target →
       AC.domain (Family.params (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)))
         (eraseState (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node.ac)
@@ -369,7 +373,7 @@ theorem proposerLockInputs_of_carry (hv : (epbsSystem ep V).Valid r)
     · exact hW.1
   have hFX := reachable_anc_of_honest_anc hinj hr hsub (hlF X hXH hXr) hXin
   rw [proposerLockInputs_iff]
-  refine ⟨?_, habove, hDom⟩
+  refine ⟨?_, habove, hDom X hXin hXr hFX⟩
   change ∃ B ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i y
     (4 * r.1.ΔAC * C.slot)).node)).tree, _
   rw [hΦ]
@@ -877,7 +881,7 @@ theorem fastLocksComparable_of_drained_high (hv : (epbsSystem ep V).Valid r) [No
     obtain rfl : R = P := hinj hR hPH (hRr.trans hPr.symm)
     exact hFP
   have hLI := proposerLockInputs_of_carry hv hnc hnet hC hs hy hcall hz hrs hg hFs hcast hFB
-    hShape hn hvn hts hl hlF hcarry hdom
+    hShape hn hvn hts hl hlF hcarry (fun _ _ _ _ => hdom)
   obtain ⟨hx, habove, hDom⟩ := proposerLockInputs_iff.mp hLI
   exact runExtends_of_proposerStatusCover hv hnc hC hpos hCH hcut
     (proposerStatusCover_of_casts hv hnc hnet hC hs hy hcall hz hrs hg hFs hcast hFB hShape hx
@@ -919,7 +923,10 @@ theorem fastLocksComparable_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempt
           r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * C.slot → RunExtends r l.target a.target) ∧
         (∀ P ∈ HonestBlocks r, P.root = l.target.root →
           (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root)) ∧
-        (∀ y, Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i
+        (∀ b ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree, b.root = l.target.root →
+          (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
+            (Reads.atCut r (r.2.key C.proposer) i).node.fg.F b →
+          ∀ y, Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i
             (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node)) y l.target →
           AC.domain (Family.params (proposalRead ep r i (r.2.key C.proposer)
               (4 * r.1.ΔAC * C.slot)))
@@ -1096,7 +1103,10 @@ theorem fastLocksComparable_of_drained_reset (hv : (epbsSystem ep V).Valid r) [N
         HighAt r (resetHeight r g) l.target.root →
         (∀ a j, EmittedAt r a j → C.slot - 1 ≤ a.slot →
           r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * C.slot → RunExtends r l.target a.target) ∧
-        (∀ y, Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i
+        (∀ b ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree, b.root = l.target.root →
+          (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
+            (Reads.atCut r (r.2.key C.proposer) i).node.fg.F b →
+          ∀ y, Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i
             (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node)) y l.target →
           AC.domain (Family.params (proposalRead ep r i (r.2.key C.proposer)
               (4 * r.1.ΔAC * C.slot)))
