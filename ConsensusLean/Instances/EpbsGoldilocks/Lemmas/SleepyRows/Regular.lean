@@ -22,6 +22,12 @@ open Classical in
 noncomputable def regularView (A : State sp.n) (Φ : Frame sp.n) (s : Nat) : Declaration sp.n Node :=
   {A.headView Φ s ⊤ with support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support}
 
+theorem regularView_eq (A : State sp.n) (Φ : Frame sp.n) (s : Nat) :
+    regularView A Φ s =
+      {A.headView Φ s ⊤ with
+        support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support} := by
+  rfl
+
 /-- **A regular update confirms at or above the honest common ancestor.** Each signer of `H`
 has a unique held vote, early-resolved, at or above `x`, and they outnumber the other
 participants. Then the update's result exists and is at or above `x`. -/

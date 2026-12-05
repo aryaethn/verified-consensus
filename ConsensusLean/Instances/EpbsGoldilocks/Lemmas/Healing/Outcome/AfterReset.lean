@@ -466,7 +466,10 @@ theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} (hD : DrainedAt ep r g aR u z)
     {S : Lock → Nat → Prop} (hC : RefinedCountedBefore r S) (hS : RefinedSameSlot r S)
     (hSg : ∀ l n, S l n → g ≤ slotStart r l.slot)
-    (hA : AttSourcedByLock r S (resetHeight r g)) (hK : LockCarryStep r (resetHeight r g) S)
+    (hA : AttSourcedByLock r S (resetHeight r g))
+    (hFl : VoterFinalizedOnLine r (resetHeight r g) z S)
+    (hSh : ∀ l n, S l n → HighAt r (resetHeight r g) l.target.root)
+    (hK : LockCarryStep r (resetHeight r g) S)
     (hSz : ∀ l n, S l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
     (hSt : StatusCarried r S) {hn : 0 < Fintype.card V}
     {fg : Goldilocks.Store (clock ep (Model.pubOf r.1) hn).toParams (Header (Fintype.card V))}
@@ -515,7 +518,7 @@ theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
     have hb := refinedSourceOf_iff.mpr ⟨m, n, hm, runExtends_trans hxl hml⟩
     have hcomp := runExtends_total_of_sources hv hnc hD hC hS hSg hA
       (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD S)
-      hK hSz hSt hopening hb
+      hFl hSh hK hSz hSt hopening hb
     have lift {x y : Node} (h : RunExtends r x y) : Extends (eraseFrame U) x y := by
       obtain ⟨B, hB, h⟩ := h
       induction h with

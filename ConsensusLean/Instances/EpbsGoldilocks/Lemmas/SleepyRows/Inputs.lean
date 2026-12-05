@@ -1,13 +1,15 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 
 /-! # What the sleepy rows take from other lanes
 
 `SleepyRowInputs` collects frozen fields verbatim: the anchored frames, the two fields of
-the Sleepy invariant and the sleepy service. `SleepyReadInputs` states the two read facts
-that inclusion needs beyond the invariant: an honest node's record or finalized root keeps
-covering a node it covered, and a ready reader's confirmed read is at or above its record
-unless the record is at or below its finalized root. -/
+the Sleepy invariant and the sleepy service. `SleepyReadInputs` states the facts that
+inclusion needs beyond the invariant: an honest node's record or finalized root keeps
+covering a node it covered, a ready reader's confirmed read is at or above its record
+unless the record is at or below its finalized root, HEAD extension above a confirmation,
+lock provenance, and the next-slot carry of a held proposal. -/
 
 public section
 
@@ -75,6 +77,17 @@ structure SleepyReadInputs : Prop where
   locksAnchored : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
     ACServiceBefore r r.2.horizon → AnchoredFrames r → ∀ y i, HonestCut r y i →
     ∀ l ∈ (Reads.atCut r y i).node.ac.locks, Anchored r i l.target
+  /-- **Next-slot carry of a held proposal**: when every honest HEAD of a ready, held
+  proposal's slot extends it, and there is one, every honest HEAD of the next slot extends it
+  (the Sleepy invariant lane's proposal-shaped carry, as agreed with that lane). -/
+  nextSlotCarry : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+    ACServiceBefore r r.2.horizon → AnchoredFrames r →
+    ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
+    ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
+    r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
+    (∀ a j, EmittedAt r a j → a.slot = B.slot → RunExtends r ⟨B.root, .pending⟩ a.target) →
+    (∃ a j, EmittedAt r a j ∧ a.slot = B.slot) →
+    ∀ b k, EmittedAt r b k → b.slot = B.slot + 1 → RunExtends r ⟨B.root, .pending⟩ b.target
 
 /-- The HEAD extension input is the Sleepy invariant lane's `headExtends`. -/
 theorem SleepyReadInputs.of_record
@@ -91,9 +104,18 @@ theorem SleepyReadInputs.of_record
           ⟨(localAt ep r y u).node.fg.F.root, .pending⟩)
     (locks : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
       ACServiceBefore r r.2.horizon → AnchoredFrames r → ∀ y i, HonestCut r y i →
-      ∀ l ∈ (Reads.atCut r y i).node.ac.locks, Anchored r i l.target) :
+      ∀ l ∈ (Reads.atCut r y i).node.ac.locks, Anchored r i l.target)
+    (carry : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+      ACServiceBefore r r.2.horizon → AnchoredFrames r →
+      ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
+      ReadyRead ep r (r.2.key B.proposer) (evtTime r i) →
+      r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
+      (∀ a j, EmittedAt r a j → a.slot = B.slot → RunExtends r ⟨B.root, .pending⟩ a.target) →
+      (∃ a j, EmittedAt r a j ∧ a.slot = B.slot) →
+      ∀ b k, EmittedAt r b k → b.slot = B.slot + 1 →
+        RunExtends r ⟨B.root, .pending⟩ b.target) :
     SleepyReadInputs ep V :=
-  ⟨mono, read, _root_.Consensus.EpbsGoldilocks.headExtends, locks⟩
+  ⟨mono, read, _root_.Consensus.EpbsGoldilocks.headExtends, locks, carry⟩
 
 end Consensus.EpbsGoldilocks
 
