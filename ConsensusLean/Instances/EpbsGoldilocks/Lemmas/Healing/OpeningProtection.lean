@@ -783,7 +783,7 @@ theorem opening_confirmations_comparable (hclean : CleanRun r) {g aR z : Time} {
 /-- **The opening is in every later confirmed read** (the third conjunct of
 `healed_read_of_healedQ`): a reader ready at `t` with `evtTime i + 6Δ ≤ t ≤ z` confirms above
 `⟨B, PENDING⟩`. The reader is ready at `d` (`readyRead_batch_of_drained`), where the opening is
-below its record or floor (`healed_opening_batch`); every later confirmation is comparable with
+below its record or floor (the `batch` protection); every later confirmation is comparable with
 the opening (`opening_confirmations_comparable`); and `head` covers the opening at the read cut
 (the shared head-cover input). -/
 theorem healed_opening_read (hclean : CleanRun r) {g aR z : Time} {i : Nat}
@@ -792,8 +792,9 @@ theorem healed_opening_read (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z)
-    (input : ∀ y, ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC) →
-      OpeningBatchInput r g z B y)
+    (batch : ∀ y, ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC) →
+      ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut
+        (slotStart r B.slot + 6 * r.1.ΔAC)) ⟨B.root, .pending⟩)
     (head : ∀ y t, slotStart r B.slot + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
       HealedHeadCovers r y (((epbsSystem ep V).trace r).endCut t) ⟨B.root, .pending⟩) :
     ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
@@ -805,7 +806,7 @@ theorem healed_opening_read (hclean : CleanRun r) {g aR z : Time} {i : Nat}
   let d := slotStart r B.slot + 6 * r.1.ΔAC
   let tr := (epbsSystem ep V).trace r
   have readyD := readyRead_batch_of_drained hD hdt ready
-  have prot := healed_opening_batch hclean hB margin deadline hD unanimous input y readyD
+  have prot := batch y readyD
   obtain ⟨-, hkr⟩ := ready.readyCut_endCut hv
   obtain ⟨-, hjr⟩ := readyD.readyCut_endCut hv
   have hk : HonestCut r y (tr.endCut t) := ⟨hkr.1, hkr.2.1⟩
