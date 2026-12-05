@@ -1085,17 +1085,21 @@ theorem honestTargetsOnLineBefore_of_lines (hcoh : Goldilocks.Coherent (HeldBloc
   · exact Or.inl (store_anc_of_held_anc hcoh h hY)
   · exact Or.inr (store_anc_of_held_anc hcoh h hX)
 
-/-- **Head relay holds in a drained run** (`heads_relayed_at_cast`, from `NetService`). -/
-theorem headRelay_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time} {u : Nat}
-    {z : Time} (hD : DrainedAt ep r g aR u z) : HeadRelay r g z := by
+/-- **Head relay from network service** (`heads_relayed_at_cast`). -/
+theorem headRelay_of_netService (hv : (epbsSystem ep V).Valid r) {g z : Time}
+    (hnet : NetService r g z) : HeadRelay r g z := by
   intro a j ha h1 hg hz c jc hc hcs
   obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
   obtain ⟨qc, hqc, hqcc, hqch⟩ := emittedAt_iff.mp hc
-  exact heads_relayed_at_cast hv hD.2.2.2.1.1 hq hqa hqh h1 hg hz _ c jc qc hqc hqcc hqch hcs
+  exact heads_relayed_at_cast hv hnet hq hqa hqh h1 hg hz _ c jc qc hqc hqcc hqch hcs
 
-/-- **Line sampling holds in a drained run** (`line_sampled_of_relay`, from `NetService`). -/
-theorem lockLineSampled_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time} {u : Nat}
-    {z : Time} (hD : DrainedAt ep r g aR u z) (Q : Lock → Nat → Prop) :
+theorem headRelay_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time} {u : Nat}
+    {z : Time} (hD : DrainedAt ep r g aR u z) : HeadRelay r g z :=
+  headRelay_of_netService hv hD.2.2.2.1.1
+
+/-- **Line sampling from network service** (`line_stored_before_cast_freeze`). -/
+theorem lockLineSampled_of_netService (hv : (epbsSystem ep V).Valid r) {g z : Time}
+    (hnet : NetService r g z) (Q : Lock → Nat → Prop) :
     LockLineSampled r g z Q := by
   intro l n _ P _ _ a j ha hl hg hz hx hanc
   obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
@@ -1105,8 +1109,7 @@ theorem lockLineSampled_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time
     simp only [Model.Run.cutTime, hev]; exact het
   have hvh : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) := by
     change r.2.point.HonestAt _ (r.2.cutTime (j + 1)); rw [hcut]; exact hqh
-  obtain ⟨k, hkj, hPk, -⟩ := line_stored_before_cast_freeze hv hD.2.2.2.1.1 hvh hz hq hqa hg hl hx
-    hanc
+  obtain ⟨k, hkj, hPk, -⟩ := line_stored_before_cast_freeze hv hnet hvh hz hq hqa hg hl hx hanc
   refine castLineReady_iff.mpr ⟨?_, ?_, fun q' hq' hq'a A hE hO => ?_⟩
   · -- `P` is held by `ts l + Δ`, before slot `l + 1` starts
     obtain ⟨x, i, hi, -, hPx, hit⟩ := hx
@@ -1128,13 +1131,18 @@ theorem lockLineSampled_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time
         store_tree_mono_atCut r _ (lt_of_lt_of_le (show k + m < j by omega) hjl.le) (ih (by omega))
     have := hmono (j - k) (by omega)
     rwa [show k + (j - k) = j by omega] at this
-  · exact cast_full_line_ready_of_relay hv hD.2.2.2.1.1 hvh hz hq' hq'a hg hl hx hanc hE hO
+  · exact cast_full_line_ready_of_relay hv hnet hvh hz hq' hq'a hg hl hx hanc hE hO
 
-/-- **Resolution relay holds in a drained run** (`resolved_relayed`, from `NetService`): the
+theorem lockLineSampled_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time} {u : Nat}
+    {z : Time} (hD : DrainedAt ep r g aR u z) (Q : Lock → Nat → Prop) :
+    LockLineSampled r g z Q :=
+  lockLineSampled_of_netService hv hD.2.2.2.1.1 Q
+
+/-- **Resolution relay from network service** (`resolved_relayed`): the
 relayed ballot's target block is the one its caster held at its cast (`emitted_target_held`). -/
-theorem resolvedRelay_of_drained (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
-    (hD : DrainedAt ep r g aR u z) : ResolvedRelay r g z := by
+theorem resolvedRelay_of_netService (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hnet : NetService r g z) : ResolvedRelay r g z := by
   intro a j ha h1 hg hz c jc hc hcs Bc hBcH hBr hanc
   obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
   obtain ⟨qc, hqc, hqcc, hqch⟩ := emittedAt_iff.mp hc
@@ -1142,7 +1150,12 @@ theorem resolvedRelay_of_drained (hv : (epbsSystem ep V).Valid r)
   have hcoh := heldBlocks_coherent hv hnc
   obtain rfl : Bc = T' := hcoh.1 (honestBlocks_subset_held hBcH)
     (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, _, hT'⟩) (hBr.trans hT'r.symm)
-  exact resolved_relayed hv hD.2.2.2.1.1 hq hqa hqh h1 hg hz hqc hqcc hqch hcs hT' hBr hanc
+  exact resolved_relayed hv hnet hq hqa hqh h1 hg hz hqc hqcc hqch hcs hT' hBr hanc
+
+theorem resolvedRelay_of_drained (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) : ResolvedRelay r g z :=
+  resolvedRelay_of_netService hv hnc hD.2.2.2.1.1
 
 /-! ### The joint induction -/
 

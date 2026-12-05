@@ -85,7 +85,12 @@ def DeadlineCastInputsSubset (r : (epbsSystem ep V).Run) (i : Nat) (B : Beacon (
           q.heads.participants.card < 2 * q.heads.score (Extends q.frame ⟨C.root, .full⟩) true ∨
           q.heads.score (Extends q.frame ⟨C.root, .full⟩) true <
             q.heads.score (Extends q.frame ⟨C.root, .empty⟩) true) ∧
-      ScoreViewAgree p.heads q.heads ∧
+      p.heads.participants.card = q.heads.participants.card ∧
+      (∀ Y ∈ p.frame.tree, Y.slot ≤ k →
+        (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F Y) →
+        (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F Y) → ∀ s : Status,
+          p.heads.score (Extends p.frame ⟨Y.root, s⟩) true =
+            q.heads.score (Extends q.frame ⟨Y.root, s⟩) true) ∧
       (∃ (R : Beacon (Fintype.card V)) (u : Status), R ∈ q.frame.tree ∧ ChildBinds R B u) ∧
       ((AC.walk sp (eraseState (proposalRead ep r i (r.2.key B.proposer)
         (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending ∨
@@ -218,7 +223,12 @@ theorem deadlineCastInputsSubset_of_parts (hv : (epbsSystem ep V).Valid r) {i : 
             q.heads.participants.card < 2 * q.heads.score (Extends q.frame ⟨C.root, .full⟩) true ∨
             q.heads.score (Extends q.frame ⟨C.root, .full⟩) true <
               q.heads.score (Extends q.frame ⟨C.root, .empty⟩) true) ∧
-        ScoreViewAgree p.heads q.heads ∧
+        p.heads.participants.card = q.heads.participants.card ∧
+        (∀ Y ∈ p.frame.tree, Y.slot ≤ k →
+          (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F Y) →
+          (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F Y) → ∀ s : Status,
+            p.heads.score (Extends p.frame ⟨Y.root, s⟩) true =
+              q.heads.score (Extends q.frame ⟨Y.root, s⟩) true) ∧
         ((AC.walk sp (eraseState (proposalRead ep r i (r.2.key B.proposer)
           (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending ∨
           (∀ R ∈ p.frame.tree, ChildBinds R B .empty → R ∈ p.frame.viableHeads ∨
@@ -270,7 +280,8 @@ theorem deadlineCastInputsSubset_of_parts (hv : (epbsSystem ep V).Valid r) {i : 
   obtain ⟨L, -, p, hp, hpk, -⟩ := proposed_parent_status r hB.1 hpos
   have hFP := deadline_proposer_frame_ok hk hB hp hpk
   have hFQ := deadline_cast_frame_ok hv hq hh
-  obtain ⟨hSub, hExtra, hRootPQ, hViable, hParentV, hParV, hOlder, hView, hResolved, hBV, hImp⟩ :=
+  obtain ⟨hSub, hExtra, hRootPQ, hViable, hParentV, hParV, hOlder, hCard, hScore, hResolved, hBV,
+    hImp⟩ :=
     hrest k p hk hp hpk
   obtain ⟨ev, hev, -⟩ := cast_event r hv hq hh
   have hj := (List.getElem?_eq_some_iff.mp hev).1
@@ -306,7 +317,7 @@ theorem deadlineCastInputsSubset_of_parts (hv : (epbsSystem ep V).Valid r) {i : 
       obtain ⟨u, hBind⟩ := boundTree_iff.mp hCastBound B hMem R hR hPar
       exact ⟨R, hR, u, hBind⟩
   exact ⟨hMem, hReady, k, p, hk, hp, hpk, hFP, hFQ, hSub, hExtra, hRootPQ, hViable, hParentV,
-    hParV, hOlder, hView, ⟨R, u, hR, hBind⟩, hResolved, hBV, hImp⟩
+    hParV, hOlder, hCard, hScore, ⟨R, u, hR, hBind⟩, hResolved, hBV, hImp⟩
 
 
 /-- **A deadline HEAD of an honest proposal's slot targets its PENDING node, and the proposal
@@ -319,11 +330,12 @@ theorem deadline_cast_target_of_subset (hv : (epbsSystem ep V).Valid r) {i : Nat
     h.target = ⟨B.root, .pending⟩ ∧
       ∃ T ∈ (Reads.atCut r y (j + 1)).node.fg.tree, T.root = B.root ∧ T.slot = B.slot := by
   obtain ⟨hMem, hCast, k, p, hBs, hp, hpk, hFP, hFQ, hSub, hExtra, hRootPQ, hViable, hParentV,
-    hParV, hOlder, hView, ⟨R, u, hR, hBind⟩, hResolved, hBV, hImp⟩ := hin y j q h hq hh hs ht hy
+    hParV, hOlder, hCard, hScore, ⟨R, u, hR, hBind⟩, hResolved, hBV, hImp⟩ :=
+      hin y j q h hq hh hs ht hy
   obtain ⟨A', hA', hCS, hPL, hCast⟩ := hCast
   obtain ⟨ap, aq, dp, dq, -, hPd, hQd, -, hRes⟩ :=
     deadline_walk_of_proposer_replay_of_subset hv hB hBs hp hpk hq hh hs ht hMem
-      ⟨hA', hCast⟩ hFP hFQ hSub hExtra hRootPQ hViable hParentV hParV hOlder hView hR hBind
+      ⟨hA', hCast⟩ hFP hFQ hSub hExtra hRootPQ hViable hParentV hParV hOlder hCard hScore hR hBind
       hResolved
   obtain ⟨h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := hImp A' ap aq dp dq hA' hCS hPL hPd hQd
   refine ⟨(hRes hBV h2 h3 h4 h5 h6 h7 h8 h9 h10).2, ?_⟩
