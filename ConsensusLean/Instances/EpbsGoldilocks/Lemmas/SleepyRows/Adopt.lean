@@ -20,7 +20,11 @@ A reader ready at `u ≥ t + 6Δ` ticks at the regular update `d = t_m + 6Δ ≤
 `m = slot(u − 6Δ) ≥ slot(B)`. Right after that tick its record extends the PENDING node of a
 proposal `B` whose proposer was ready at `t` and honest through `t + Δ`.
 
-Mirrors stock `later_update_adopts_at` (`Goldilocks/Lemmas/Growing/Sleepy/Service/Later.lean:289`):
+Mirrors stock `later_update_adopts_at` (`Goldilocks/Lemmas/Growing/Sleepy/Service/Later.lean:289`).
+The reader's finalized root `F` is at or below the proposal in its own slot (`pivot_F`, stock
+`updater_F_anc_proposal_at`, `Service/Held.lean:303`) and comparable with it later (it is
+anchored, and events agree); when the proposal is at or below `F`, `F` covers it (stock
+`update_adopts_origin_at`, `Service/Later.lean:209`). Otherwise:
 * the update reads a strict honest majority above the proposal (`reader_batch`, stock
   `proposal_majority_at_update_from`, `Service/Adopt.lean:101`), so its result is above it
   (`AC.regular_result_above`);
@@ -117,6 +121,18 @@ theorem pivot_heads (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
     HeadsAbove r B.slot ⟨B.root, .pending⟩ := by
   sorry
 
+/-- **At the update of the proposal's slot an honest reader's finalized root is at or below
+the proposal** (stock `updater_F_anc_proposal_at`, `Service/Held.lean:303`). -/
+theorem pivot_F (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
+    (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
+    (hready : ReadyRead ep r (r.2.key B.proposer) (evtTime r i))
+    (hhold : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC))
+    {y : V} {k : Nat} (hk : r.2.events[k]? = some (.tick y (updateTime r B.slot)))
+    (hy : r.2.point.HonestAt y (updateTime r B.slot)) :
+    RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ ⟨B.root, .pending⟩ := by
+  sorry
+
 end Leaves
 
 variable {r : (epbsSystem ep V).Run}
@@ -200,15 +216,17 @@ theorem exists_ready (hrun : SleepyRun r) {t : Time} (ht0 : 0 ≤ t) (hth : t �
 theorem update_adopts_of_heads (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
     (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
     {y : V} {u : Time} {m : Nat} (hy : ReadyRead ep r y u) (hdu : updateTime r m ≤ u)
-    (hud : u < updateTime r m + 4 * r.1.ΔAC) {b : Node} (hb : b.status = .pending)
+    (hud : u < updateTime r m + 4 * r.1.ΔAC) {k : Nat}
+    (hk : r.2.events[k]? = some (.tick y (updateTime r m)))
+    (hjoin : AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
+      (updateTime r m)) {b : Node} (hb : b.status = .pending)
+    (hFb : RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ b)
     (hheads : HeadsAbove r m b) :
-    ∃ k, r.2.events[k]? = some (.tick y (updateTime r m)) ∧
-      (∃ p c, SlottedConfirmation r y k p m c ∧ RunExtends r b c) ∧
+    (∃ p c, SlottedConfirmation r y k p m c ∧ RunExtends r b c) ∧
       RunExtends r b (Reads.atCut r y (k + 1)).node.ac.latestConfirmed := by
   have hv := hrun.1.1
-  obtain ⟨k, hk, hjoin⟩ := update_tick hv hy hdu hud
   obtain ⟨x, H, hx, hbx, hVotes, hMaj⟩ :=
-    reader_batch h hrun hsvc hk hy hdu hud hb
+    reader_batch h hrun hsvc hk hy hdu hud hb hFb
       fun a ha ham => by
         obtain ⟨w, j, q, e, ℓ, hw, he, hc, hem⟩ := honestHead_iff.mp ha
         exact hheads w j q e ℓ a hw he hc hem ham
@@ -229,7 +247,7 @@ theorem update_adopts_of_heads (h : SleepyRowInputs ep V) (hr : SleepyReadInputs
     obtain ⟨X, hX, -⟩ := hx
     exact ⟨X, hhon X hX, extends_mono (Ψ := ⟨HonestBlocks r, X, ∅⟩) hhon hxc⟩
   have hbc := RunExtends.trans hbx hxcR
-  refine ⟨k, hk, ⟨p, c, hp, hbc⟩, RunExtends.trans hbc (hrec ?_)⟩
+  refine ⟨⟨p, c, hp, hbc⟩, RunExtends.trans hbc (hrec ?_)⟩
   have hcΦ := root_of_extends (by obtain ⟨X, hX, -, hXr, -⟩ := hx; exact ⟨X, hX, hXr⟩) hxc
   have := regular_not_vetoed r h hr hrun hsvc hfr hyk hp hcΦ
   rwa [time_of_tick hk] at this
@@ -244,35 +262,86 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
     {y : V} {u : Time} (hy : ReadyRead ep r y u) {m : Nat} (hsm : B.slot ≤ m)
     (hmu : updateTime r m ≤ u) (hum : u < updateTime r m + 4 * r.1.ΔAC) :
     ∃ k ≤ ((epbsSystem ep V).trace r).endCut u,
-      RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r y k).node.ac.latestConfirmed := by
+      RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r y k).node.ac.latestConfirmed ∨
+        RunExtends r ⟨B.root, .pending⟩ ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ := by
   have hv := hrun.1.1
   have hΔ := r.1.ΔAC_pos
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   have hpivot := pivot_heads r h hrun hsvc hfr hB hready hhold
-  have hheads : HeadsAbove r m ⟨B.root, .pending⟩ := by
-    rcases hsm.lt_or_eq with hlt | rfl
-    · -- a witness ready at the proposal slot's update confirms above the proposal
-      obtain ⟨w, hw⟩ : ∃ w, ReadyRead ep r w (updateTime r B.slot) := by
-        refine exists_ready hrun (by unfold updateTime; positivity) (le_trans ?_ hy.2.1)
-        have := (Nat.cast_le (α := Time)).mpr (Nat.succ_le_of_lt hlt)
-        unfold updateTime at hmu ⊢
-        push_cast at this
-        nlinarith
-      obtain ⟨kw, hkw, ⟨pw, cw, hcw, hbcw⟩, -⟩ := update_adopts_of_heads h hr hrun hsvc hfr hw
-        le_rfl (by linarith) rfl hpivot
-      have hwk : r.2.point.HonestAt w (evtTime r kw) := by
-        rw [time_of_tick hkw]; exact hw.2.2.1
-      intro w' j q e ℓ a hw' he hcut hem hslot
-      exact RunExtends.trans hbcw
-        (hr.headExtends r hrun hsvc hfr w kw pw B.slot cw hwk hcw w' j q e ℓ a hw' he hcut hem
-          (hslot ▸ hlt))
-    · exact hpivot
-  obtain ⟨k, hk, -, hrec⟩ := update_adopts_of_heads h hr hrun hsvc hfr hy hmu hum rfl hheads
-  refine ⟨k + 1, ?_, hrec⟩
+  obtain ⟨k, hk, hjoin⟩ := update_tick hv hy hmu hum
   have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hk).1
-  refine Nat.le_findGreatest (m := k + 1) hkl ?_
-  change r.2.cutTime (k + 1) ≤ u
-  simp only [Model.Run.cutTime, hk]
-  exact hmu
+  have hyd : r.2.point.HonestAt y (updateTime r m) :=
+    fun hf => hy.2.2.1 (r.2.faultyAt_mono hmu hf)
+  have hcut : HonestCut r y k := by
+    refine ⟨hkl.le, fun hf => hyd (r.2.faultyAt_mono ?_ hf)⟩
+    rw [← time_of_tick hk]
+    exact hl.cutTime_mono k (k + 1) (Nat.le_succ k) hkl
+  have hk1 : k + 1 ≤ ((epbsSystem ep V).trace r).endCut u := by
+    refine Nat.le_findGreatest (m := k + 1) hkl ?_
+    change r.2.cutTime (k + 1) ≤ u
+    simp only [Model.Run.cutTime, hk]
+    exact hmu
+  -- with the reader's finalized root at or below the proposal, the update adopts it
+  have adopt : HeadsAbove r m ⟨B.root, .pending⟩ →
+      RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ ⟨B.root, .pending⟩ →
+      ∃ k ≤ ((epbsSystem ep V).trace r).endCut u,
+        RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r y k).node.ac.latestConfirmed ∨
+          RunExtends r ⟨B.root, .pending⟩ ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ :=
+    fun hh hF => ⟨k + 1, hk1, Or.inl
+      (update_adopts_of_heads h hr hrun hsvc hfr hy hmu hum hk hjoin rfl hF hh).2⟩
+  rcases hsm.lt_or_eq with hlt | rfl
+  · -- a witness ready at the proposal slot's update confirms above the proposal
+    obtain ⟨w, hw⟩ : ∃ w, ReadyRead ep r w (updateTime r B.slot) := by
+      refine exists_ready hrun (by unfold updateTime; positivity) (le_trans ?_ hy.2.1)
+      have := (Nat.cast_le (α := Time)).mpr (Nat.succ_le_of_lt hlt)
+      unfold updateTime at hmu ⊢
+      push_cast at this
+      nlinarith
+    obtain ⟨kw, hkw, hjw⟩ := update_tick hv hw le_rfl (by linarith)
+    have hwd : r.2.point.HonestAt w (updateTime r B.slot) := hw.2.2.1
+    have hFw := pivot_F r h hrun hsvc hfr hB hready hhold hkw hwd
+    obtain ⟨⟨pw, cw, hcw, hbcw⟩, -⟩ := update_adopts_of_heads h hr hrun hsvc hfr hw
+      le_rfl (by linarith) hkw hjw rfl hFw hpivot
+    have hwk : r.2.point.HonestAt w (evtTime r kw) := by
+      rw [time_of_tick hkw]; exact hwd
+    have hheads : HeadsAbove r m ⟨B.root, .pending⟩ := by
+      intro w' j q e ℓ a hw' he hc hem hslot
+      exact RunExtends.trans hbcw
+        (hr.headExtends r hrun hsvc hfr w kw pw B.slot cw hwk hcw w' j q e ℓ a hw' he hc hem
+          (hslot ▸ hlt))
+    -- the reader's finalized root is comparable with the proposal
+    have hcmp : CompatibleNodes r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩
+        ⟨B.root, .pending⟩ := by
+      rcases (hfr y k hcut).1 with hg | ⟨x', hx', hFx'⟩
+      · -- genesis is below the witness's finalized root, hence below the proposal
+        have hwcut : HonestCut r w kw := by
+          have hkwl : kw < r.2.events.length := (List.getElem?_eq_some_iff.mp hkw).1
+          refine ⟨hkwl.le, fun hf => hwk (r.2.faultyAt_mono ?_ hf)⟩
+          exact hl.cutTime_mono kw (kw + 1) (Nat.le_succ kw) hkwl
+        have hFmem : (Reads.atCut r w kw).node.fg.F ∈ (Reads.atCut r w kw).node.fg.tree := by
+          obtain ⟨hr', -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r w kw)
+          exact (Goldilocks.Store.cache_invariants _ _ _ _ hr').1
+        left
+        rw [hg]
+        exact RunExtends.trans (genesis_le_store hv hwcut hFmem) hFw
+      · have hkwk : kw < k := by
+          by_contra hge
+          have hle := hl.cutTime_mono (k + 1) (kw + 1) (by omega)
+            ((List.getElem?_eq_some_iff.mp hkw).1)
+          change evtTime r k ≤ evtTime r kw at hle
+          rw [time_of_tick hk, time_of_tick hkw] at hle
+          have := (Nat.cast_lt (α := Time)).mpr hlt
+          unfold updateTime at hle
+          nlinarith
+        have hcwE : EventWithin r k cw :=
+          ⟨w, kw, pw, hkwk, hwk, confirmedEvent_iff_exists_slot.mpr ⟨B.slot, hcw⟩⟩
+        rcases h.EventSafety r hrun hsvc hfr k x' cw hkl.le hx' hcwE with hxc | hcx
+        · exact run_extends_total hrun.1 (RunExtends.trans hFx' hxc) hbcw
+        · exact run_extends_total hrun.1 hFx' (RunExtends.trans hbcw hcx)
+    rcases hcmp with hFB | hBF
+    · exact adopt hheads hFB
+    · exact ⟨k, by omega, Or.inr hBF⟩
+  · exact adopt hpivot (pivot_F r h hrun hsvc hfr hB hready hhold hk hyd)
 
 /-- **The slot-`m` regular update adopts the proposal.** -/
 theorem slot_update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
@@ -306,9 +375,8 @@ theorem slot_update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep 
     by_contra hc
     have : (m : Int) + 1 ≤ B.slot := by exact_mod_cast Nat.lt_of_not_le hc
     nlinarith
-  obtain ⟨k, hk, hrec⟩ := update_adopts h hr hrun hsvc hfr hB hready hhold hy hsm
+  exact update_adopts h hr hrun hsvc hfr hB hready hhold hy hsm
     (by unfold updateTime; linarith) (by unfold updateTime; linarith)
-  exact ⟨k, hk, Or.inl hrec⟩
 
 end Consensus.EpbsGoldilocks
 

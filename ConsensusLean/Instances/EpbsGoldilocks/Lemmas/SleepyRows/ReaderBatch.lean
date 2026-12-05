@@ -149,7 +149,9 @@ noncomputable abbrev updateEarly (y : V) (k m : Nat) :=
 theorem honest_participant_vote (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
     (hsvc : ACServiceBefore r r.2.horizon) {y : V} {k m : Nat} {u : Time}
     (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
-    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC) :
+    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hFt : ∀ a, HonestHead r a → a.slot = m →
+      RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ a.target) :
     ∀ k' ∈ (updateView r y k m).participants, r.2.point.HonestAt (r.2.key k') (updateTime r m) →
       ∃ a ∈ (updateView r y k m).held, a.signer = k' ∧ a.slot = m ∧
         a ∈ (updateEarly r y k m).support ∧
@@ -185,6 +187,7 @@ theorem reader_batch (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
     (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
     (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC) {b : Node}
     (hb : b.status = .pending)
+    (hFb : RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ b)
     (hheads : ∀ a, HonestHead r a → a.slot = m → RunExtends r b a.target) :
     let L := Reads.atCut r y k
     let A := eraseState L.node.ac
@@ -203,6 +206,7 @@ theorem reader_batch (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
   let D := updateView r y k m
   let H := D.participants.filter fun k' => r.2.point.HonestAt (r.2.key k') d
   have hvote := honest_participant_vote r h hrun hsvc hk hy hdu hud
+    fun a ha ham => RunExtends.trans hFb (hheads a ha ham)
   have hready := ready_seat_participates r h hrun hsvc hk hy hdu hud
   have hseats := participants_seats r hrun (y := y) (k := k) (m := m)
   -- counting
@@ -273,20 +277,13 @@ theorem reader_batch (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
     obtain ⟨Bt, hBt, hBtr⟩ := rooted_of_support has
     exact ⟨a, ha, hsg, has,
       extends_frame_of_run hclean hcut hxr ⟨Bt, hBt, hBtr⟩ (hxa a has hah ham), hu⟩
-  have hf0 : ∀ a, a ∈ (updateEarly r y k m).support → RunExtends r f a.target := by
-    intro a has
-    obtain ⟨Bt, hBt, hBtr⟩ := rooted_of_support has
-    exact hlift (hanch _ ⟨Bt, hBt, hBtr⟩)
   obtain ⟨B0, hB0, hB0r⟩ := rooted_of_support ha0s
-  rcases run_extends_total hclean (hheads a0 ha0h ha0m) (hf0 a0 ha0s) with hbf | hfb
-  · refine finish f ⟨Φ.F, hFm, hrootF _ hFm, rfl, Or.inl rfl⟩ hbf hFroot ?_
-    exact fun a has _ _ => hf0 a has
-  · obtain ⟨-, X, hX, hXr⟩ := extends_store_of_run hclean hcut ⟨B0, hΦS _ hB0, hB0r⟩
-      (hheads a0 ha0h ha0m)
-    obtain ⟨hfb', -⟩ := extends_store_of_run hclean hcut ⟨X, hX, hXr⟩ hfb
-    obtain ⟨-, Z, hZ, hZr⟩ := extends_frame_of_store hclean hcut hFroot hfb'
-    exact finish b ⟨Z, hZ, hrootF _ hZ, hZr, Or.inl hb⟩ ⟨Φ.F, hFh, .refl⟩ ⟨Z, hZ, hZr⟩
-      (fun a _ hah ham => hheads a hah ham)
+  obtain ⟨-, X, hX, hXr⟩ := extends_store_of_run hclean hcut ⟨B0, hΦS _ hB0, hB0r⟩
+    (hheads a0 ha0h ha0m)
+  obtain ⟨hfb', -⟩ := extends_store_of_run hclean hcut ⟨X, hX, hXr⟩ hFb
+  obtain ⟨-, Z, hZ, hZr⟩ := extends_frame_of_store hclean hcut hFroot hfb'
+  exact finish b ⟨Z, hZ, hrootF _ hZ, hZr, Or.inl hb⟩ ⟨Φ.F, hFh, .refl⟩ ⟨Z, hZ, hZr⟩
+    (fun a _ hah ham => hheads a hah ham)
 
 end Consensus.EpbsGoldilocks
 
