@@ -59,8 +59,10 @@ def DeadlineCastInputsSubset (r : (epbsSystem ep V).Run) (i : Nat) (B : Beacon (
       (∀ X ∈ q.frame.viableHeads, X.slot ≤ k → q.frame.Anc X B → X ∈ p.frame.tree) ∧
       ScoreViewAgree p.heads q.heads ∧
       (∃ (R : Beacon (Fintype.card V)) (u : Status), R ∈ q.frame.tree ∧ ChildBinds R B u) ∧
-      (AC.walk sp (eraseState (proposalRead ep r i (r.2.key B.proposer)
-        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending ∧
+      ((AC.walk sp (eraseState (proposalRead ep r i (r.2.key B.proposer)
+        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending ∨
+        (∀ R ∈ p.frame.tree, ChildBinds R B .empty → R ∈ p.frame.viableHeads ∨
+          ∃ C ∈ p.frame.viableTree p.frame.tree, ChildBinds R C .empty)) ∧
       B ∈ q.frame.viableHeads ∧
       let P := eraseState (proposalRead ep r i (r.2.key B.proposer)
         (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
@@ -85,7 +87,10 @@ def DeadlineCastInputsSubset (r : (epbsSystem ep V).Run) (i : Nat) (B : Beacon (
         (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .empty →
           Extends q.frame ap ⟨C.root, .empty⟩ →
           Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
-          dq ⟨C.root, .full⟩ → dp ⟨C.root, .full⟩) ∧
+          dq ⟨C.root, .full⟩ →
+          (C.slot = k ∧ directMajority C (AC.splitCount sp A q.frame (k + 1) false C) ∨
+            C.slot < k ∧ OlderFullWins q.frame q.heads C) →
+          dp ⟨C.root, .full⟩) ∧
         (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .full →
           Extends q.frame ap ⟨C.root, .full⟩ →
           Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
@@ -167,8 +172,10 @@ theorem deadlineCastInputsSubset_of_parts (hv : (epbsSystem ep V).Valid r) {i : 
           (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads)) ∧
         (∀ X ∈ q.frame.viableHeads, X.slot ≤ k → q.frame.Anc X B → X ∈ p.frame.tree) ∧
         ScoreViewAgree p.heads q.heads ∧
-        (AC.walk sp (eraseState (proposalRead ep r i (r.2.key B.proposer)
-          (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending ∧
+        ((AC.walk sp (eraseState (proposalRead ep r i (r.2.key B.proposer)
+          (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending ∨
+          (∀ R ∈ p.frame.tree, ChildBinds R B .empty → R ∈ p.frame.viableHeads ∨
+            ∃ C ∈ p.frame.viableTree p.frame.tree, ChildBinds R C .empty)) ∧
         B ∈ q.frame.viableHeads ∧
         let P := eraseState (proposalRead ep r i (r.2.key B.proposer)
           (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
@@ -193,7 +200,10 @@ theorem deadlineCastInputsSubset_of_parts (hv : (epbsSystem ep V).Valid r) {i : 
           (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .empty →
             Extends q.frame ap ⟨C.root, .empty⟩ →
             Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →
-            dq ⟨C.root, .full⟩ → dp ⟨C.root, .full⟩) ∧
+            dq ⟨C.root, .full⟩ →
+            (C.slot = k ∧ directMajority C (AC.splitCount sp A q.frame (k + 1) false C) ∨
+              C.slot < k ∧ OlderFullWins q.frame q.heads C) →
+            dp ⟨C.root, .full⟩) ∧
           (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .full →
             Extends q.frame ap ⟨C.root, .full⟩ →
             Extends q.frame ⟨D.root, .pending⟩ ⟨B.root, .pending⟩ →

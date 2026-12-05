@@ -691,7 +691,8 @@ theorem walk_eq_pending_of_proposer_comparisons_subset {sp : Goldilocks.AC.ACPar
 
 
 /-- **The deadline replay, the proposer's old tree included in the caster's**: as
-`deadline_walk_of_proposer_replay_of_ready`, with tree equality replaced by inclusion and the
+`deadline_walk_of_proposer_replay_of_ready_with_empty` (resolved tip or EMPTY eligibility,
+rival-gated FULL transport), with tree equality replaced by inclusion and the
 freeze condition on the caster's extra old blocks. -/
 theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
@@ -727,8 +728,10 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
     {R : Beacon (Fintype.card V)} {u : Status} (hR : R ∈ q.frame.tree) (hBind : ChildBinds R Q u)
     (hResolved : (AC.walk (Family.params (Reads.atCut r y j))
       (eraseState (proposalRead ep r i (r.2.key Q.proposer)
-        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending) :
-    DeadlineReplay (sp := Family.params (Reads.atCut r y j))
+        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending ∨
+      (∀ R ∈ p.frame.tree, ChildBinds R Q .empty → R ∈ p.frame.viableHeads ∨
+        ∃ C ∈ p.frame.viableTree p.frame.tree, ChildBinds R C .empty)) :
+    DeadlineReplayWithRivalGate (sp := Family.params (Reads.atCut r y j))
       (eraseState (proposalRead ep r i (r.2.key Q.proposer)
         (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) k p q Q h (Reads.atCut r y (j + 1)).node.ac := by
   classical
@@ -773,7 +776,8 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
       (Option.some.inj (hParent.symm.trans hBind.1))
     exact hS
   have hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨R.root, u⟩ :=
-    recorded_proposer_tip_of_binding hQs hQ.1 hp hpk hFrameP hRp hBind (Or.inl hResolved)
+    recorded_proposer_tip_of_binding hQs hQ.1 hp hpk hFrameP hRp hBind
+      (hResolved.imp_right fun hEmpty he => hEmpty R hRp (he ▸ hBind))
   obtain ⟨A, hA, ⟨self, e, he, hem⟩, hTime, hProposal, hPtc, hKeep, hReady⟩ := hCast
   have hRawS : ∀ X ∈ q.frame.tree, X.slot ≤ k → q.frame.Anc p.frame.F X →
       X ∈ castWalkSet A q → X ∈ p.frame.tree := by
@@ -804,8 +808,7 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
       exact ⟨E, hHeld, hBinds, t, hObs⟩)
     ⟨Q, hQViable, hMem, .refl, Or.inr ⟨Q, hMem, hTime.symm, .refl⟩⟩
     hPrefixStatus hPrefixChild hPrefixEnd hR hBind hTip
-    (fun B C hB hC hBC hStart hEnd hD _ => hSplitF B C hB hC hBC hStart hEnd hD)
-    hSplitE hFrozenPtc hLivePtc
+    hSplitF hSplitE hFrozenPtc hLivePtc
   refine ⟨hWalk, tryHead_target_of_ready_walk hFrameQ.coherent.1 hMem hTime.symm hWalk ?_ he hem⟩
   intro B hB hp
   have hd : q.time = sp.ts (sp.slot q.time) + sp.Δ := by rw [hTime]; exact ht
