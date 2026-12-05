@@ -2,11 +2,15 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastFinalized
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTally
@@ -282,6 +286,63 @@ theorem slowCarry_block_stamp {V : Type} [Fintype V] [DecidableEq V]
       (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, e + 1, accept_tree hv hA⟩)
       (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, i, hB⟩) (congrArg (·.root) hD)
     exact ⟨e, he, hEq ▸ hA, ht.symm⟩
+
+open Family in
+/-- Support extending a non-genesis confirmation cannot resolve to genesis.
+Consequently its stored block stamps have acceptance provenance. -/
+theorem slowCarry_support_stamp {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {w : V} {i s : Nat}
+    {R : Tally (Fintype.card V)} {x : Node} (hR : RegularRead r w i R s x)
+    {X : Beacon (Fintype.card V)} (hX : X ∈ HonestBlocks r) (hXr : X.root = x.root)
+    (hxg : x.root ≠ ep.genesisRoot) {a : HeadVote (Fintype.card V)}
+    (ha : Extends R.frame x a.target)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ (Reads.atCut r w i).node.fg.tree)
+    (hBr : B.root = a.target.root) {t : Time}
+    (ht : (eraseBlock B, t) ∈ (Reads.atCut r w i).node.ac.blocks) :
+    ∃ e < i, AcceptAt r w e B ∧ evtTime r e = t := by
+  obtain ⟨hi, hHon, hRead, -, -, -⟩ := regularRead_iff.mp hR
+  obtain ⟨C, -, hPath⟩ := runExtends_of_tally hv hi hHon hRead ha
+  have hinj := (heldBlocks_coherent hv hnc).1.mono (honestBlocks_subset_held (r := r))
+  have hPath' : Extends ⟨HonestBlocks r, C, ∅⟩ ⟨X.root, x.status⟩ a.target := by
+    cases x
+    cases hXr
+    exact hPath
+  obtain ⟨D, hD, hDr, hXD⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, C, ∅⟩) hinj hX hPath'
+  have hBH := store_subset_honestBlocks hv hi hHon (fg_blocks_mono hv w (Nat.le_succ i) hB)
+  have hDB : D = B := hinj hD hBH (hDr.trans hBr.symm)
+  subst D
+  apply slowCarry_block_stamp hv hnc hB _ ht
+  intro hBg
+  obtain ⟨-, -, hG, _⟩ := Goldilocks.Store.accepted_tree _ _ _ _
+    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w i)).1
+  have hEq := (heldBlocks_coherent hv hnc).1
+    (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, i, hB⟩)
+    (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, i, hG⟩) hBg
+  have hParent : B.parent = none := by rw [hEq]; rfl
+  rcases Relation.ReflTransGen.cases_tail hXD with h | ⟨_, -, hEdge⟩
+  · exact hxg (hXr.symm.trans ((congrArg (·.root) h.symm).trans hBg))
+  · have h := hParent.symm.trans hEdge.2.2
+    cases h
+
+open Family in
+/-- The genesis case needs no receipt relay: every honest cast is above its
+reachable store's finalized block, which is itself above genesis. -/
+theorem ballotAbove_genesis {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {b : HeadVote (Fintype.card V)} {j : Nat} (hb : EmittedAt r b j) :
+    BallotAbove r ep.genesisRoot b := by
+  obtain ⟨Q, hQ, hQb, hHon⟩ := emittedAt_iff.mp hb
+  obtain ⟨e, he, ht⟩ := cast_event r hv hQ hQb
+  have hcut : r.2.cutTime (j + 1) = Q.time := by
+    simp only [Model.Run.cutTime, he]
+    exact ht
+  have hsub := store_subset_honestBlocks hv (emittedAt_lt_length hv hb) (hcut ▸ hHon)
+  obtain ⟨st, hr, -, hst, -, hStore, -⟩ := castStore_of_cast hQ hQb
+  obtain ⟨-, -, hG, hAnc⟩ := Goldilocks.Store.accepted_tree _ _ _ _ hr
+  have hF := (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
+  exact ballotAbove_of_le_castF hv hQ hQb hHon hst hStore (hsub (hStore hG))
+    (Goldilocks.Anc.mono (fun _ h => hsub (hStore h)) (hAnc st.F hF))
 
 /-- The slot preceding a clean slow source's slot starts after GST. The first reset
 signature must be after the reset cut: before then its height would be in the snapshot. -/
