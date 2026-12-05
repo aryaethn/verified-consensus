@@ -28,6 +28,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
+import ConsensusLean.Lemmas.Model.Laws
 
 /-! # The deadline cast of a held proposal's slot, the proposer's old tree included
 
@@ -283,7 +284,8 @@ theorem castWitness_of_ready (hv : (epbsSystem ep V).Valid r) {i : Nat}
   have hcut : r.2.cutTime (j + 1) = q.time := by simpa only [Run.cutTime, he] using het
   have hProposal := uniqueProposal_of_castReceipts (j := j + 1) hv hB hj (hcut.symm ▸ hy)
     (hcut.trans ht).le hRec hMem
-  exact ⟨A, hA, hCS, hpp, castLocks_iff.mpr ⟨hOwn, hLocks⟩, hEmit, hslot.symm.trans hs, hProposal, hPtc, hKeep,
+  exact ⟨A, hA, hCS, hpp, castLocks_iff.mpr ⟨hOwn, hLocks⟩, hEmit, hslot.symm.trans hs, hProposal,
+    hPtc, hKeep,
     hReady A hLower.2.2.1 hLower.2.2.2⟩
 
 /-- **The deadline replay inputs from their non-routine parts.** The proposer's tally comes
