@@ -17,6 +17,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 
 /-! # The source of a logged healing report
 
@@ -230,6 +231,108 @@ theorem isViable_transfer_of_frameWindow {lo hi : Time} {M : Nat} {top : Prop}
     omega
   · intro htop _
     exact hroot htop ▸ Anc.mono hsx ha
+
+open Goldilocks FGProjection.RunCuts in
+/-- A viable witness in the window lies above the other call's floor, without
+assuming that the other reader has received the witness yet. -/
+theorem floor_anc_of_frameWindow {lo hi : Time} {M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hwindow : FrameWindow r lo hi M top J)
+    (hclean : CleanRun r) {x k q}
+    (hq : q < (eventLog r x k).length) (hp : p < (eventLog r y i).length)
+    (hx : r.2.point.HonestAt x (evtTime r k)) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hxl : lo ≤ evtTime r k) (hxh : evtTime r k ≤ hi)
+    (hyl : lo ≤ evtTime r i) (hyh : evtTime r i ≤ hi)
+    (hB : B ∈ (fgBeforeCall r x k q).tree) (hV : (fgBeforeCall r x k q).IsViable B)
+    (hmargin :
+      ({v | r.2.point.HonestAt (r.2.key v) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
+        2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V) :
+    Anc (HonestBlocks r) (fgBeforeCall r y i p).F B := by
+  obtain ⟨hMx, htx, hJx⟩ := hwindow x k q hq hx hxl hxh
+  obtain ⟨hMy, hty, hJy⟩ := hwindow y i p hp hy hyl hyh
+  have hrx := reachable_fgBeforeCall (r := r) x k q
+  have hry := reachable_fgBeforeCall (r := r) y i p
+  have hsx := reportStore_honestBlocks (p := q) hclean.1 (isCall_of_log_index hq).1 hx
+  have hsy := reportStore_honestBlocks (p := p) hclean.1 (isCall_of_log_index hp).1 hy
+  have hsub : HonestBlocks r ⊆ HeldBlocks r :=
+    fun _ ⟨z, l, _, _, _, _, _, hz⟩ => mem_heldBlocks.mpr ⟨z, l, hz⟩
+  have hcoh := held_coherent r hclean.1 hclean.2 hsub
+  by_cases hlt : (fgBeforeCall r y i p).hj < ((fgBeforeCall r x k q).σ B.root).h
+  · have ha := ProtocolBlocks.F_anc_of_hj_lt_of_safe hry hrx hcoh hsy hsx hmargin
+      (fun a b ⟨C, hC, ha⟩ ⟨D, hD, hb⟩ hv =>
+        held_atts_not_slashable r hclean.1 hsub ⟨C, hsy hC, ha⟩ ⟨D, hsx hD, hb⟩ hv) hB hlt
+    exact Anc.mono hsx ha
+  have hyJ := ProtocolBlocks.hj_lt_hmax_of_reachable hry
+  rcases (Store.isViable_iff (fgBeforeCall r x k q) B).1 hV with h | ⟨h, hg | ha⟩
+  · omega
+  · have htop : top := hty.1 (by omega)
+    have := htx.2 htop
+    omega
+  · have htop : top := hty.1 (by omega)
+    have hFJ := (Store.cache_invariants _ _ _ _ hry).2.2.1
+    exact (hJy htop ▸ Anc.mono hsy hFJ).trans (hJx htop ▸ Anc.mono hsx ha)
+
+/-- Service strictly before the reader's event makes the anchor available at
+every logged cut in that event, even before its first duty processes anything. -/
+theorem held_at_close_of_served_block {g z : Time} {x k}
+    (hnet : NetService r g z) (hx : r.2.point.HonestAt x (evtTime r k))
+    (hB : AcceptAt r x k B ∨ OwnBlockAt r x k B)
+    (hy : r.2.point.HonestAt y (evtTime r i)) (hp : p < (eventLog r y i).length)
+    (hz : evtTime r i ≤ z)
+    (hdeadline : deadline r y i (max (evtTime r k) g) r.1.ΔAC ≤ evtTime r i)
+    (hfloor : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y i).node.fg.F B) :
+    B ∈ (fgBeforeCall r y i p).tree := by
+  obtain ⟨j, hji, ha, ht⟩ :=
+    hnet.block x k B hx hB y i hy (isCall_of_log_index hp) hz hdeadline hfloor
+  have hj : j < i := lt_of_le_of_ne hji fun h => (not_lt_of_ge hdeadline) (h ▸ ht)
+  exact (fgBeforeCall_tree_bounds y i p).1 (held_atCut_mono y hj (accepted_mem_post ha))
+
+private theorem healthy_horizon_below_intersection {g : Time} (hh : HealthyRun r g) :
+    ({v | r.2.point.HonestAt (r.2.key v) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
+      2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V := by
+  have he : ({v | r.2.point.HonestAt (r.2.key v) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ =
+      r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
+    ext v
+    simp [EnvPoint.HonestAt]
+  rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
+  · have hf : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V :=
+      hh.2.2.2.1.1
+    have hb : 3 * r.2.point.faultCount r.2.horizon < Fintype.card V := by
+      exact_mod_cast (show (3 : ℚ) * r.2.point.faultCount r.2.horizon < Fintype.card V by
+        linarith only [hf])
+    change r.2.point.faultCount r.2.horizon < _
+    omega
+  · rw [r.2.key.surjective.range_eq]
+    exact Set.subset_univ _
+
+open Goldilocks in
+/-- Use the window's first indexed cut for the service test and its consuming
+cut for the rooted, viable witness. The two cuts need not have the same floor. -/
+theorem rooted_viable_at_close_of_service {g z lo hi : Time} {M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hwindow : FrameWindow r lo hi M top J)
+    (hh : HealthyRun r g) {x k q a u}
+    (hq : q < (eventLog r x k).length) (hp : p < (eventLog r y i).length)
+    (hx : r.2.point.HonestAt x (evtTime r k)) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hxl : lo ≤ evtTime r k) (hxh : evtTime r k ≤ hi)
+    (hyl : lo ≤ evtTime r i) (hyh : evtTime r i ≤ hi)
+    (hB : B ∈ (fgBeforeCall r x k q).tree) (hV : (fgBeforeCall r x k q).IsViable B)
+    (hnet : NetService r g z) (hu : r.2.point.HonestAt u (evtTime r a))
+    (ha : AcceptAt r u a B ∨ OwnBlockAt r u a B) (hz : evtTime r i ≤ z)
+    (hd : deadline r y i (max (evtTime r a) g) r.1.ΔAC ≤ evtTime r i) :
+    B ∈ (fgBeforeCall r y i p).toFrame.viableHeads := by
+  have hclean := hh.1
+  have hmargin := healthy_horizon_below_intersection hh
+  have hpre : Anc (HonestBlocks r) (Reads.atCut r y i).node.fg.F B :=
+    floor_anc_of_frameWindow hwindow hclean hq (show 0 < (eventLog r y i).length by omega)
+      hx hy hxl hxh hyl hyh hB hV hmargin
+  have hheld := held_at_close_of_served_block hnet hu ha hy hp hz hd hpre
+  have hfloor := floor_anc_of_frameWindow hwindow hclean hq hp hx hy hxl hxh hyl hyh hB hV hmargin
+  have hr := reachable_fgBeforeCall (r := r) y i p
+  have hs := reportStore_honestBlocks (p := p) hclean.1 (isCall_of_log_index hp).1 hy
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2
+    (S := HonestBlocks r) fun _ ⟨v, l, _, _, _, _, _, hv⟩ =>
+      FGProjection.RunCuts.mem_heldBlocks.mpr ⟨v, l, hv⟩
+  exact ⟨hheld, ProtocolBlocks.anc_of_anc_universe hr hcoh hs hfloor hheld,
+    isViable_transfer_of_frameWindow hwindow hclean hq hp hx hy hxl hxh hyl hyh hB hheld hV⟩
 
 /-- A viable anchor in the replayed store, with its stored PENDING fast lock still
 unexpired, supplies both the eligibility and report of the direct close branch. -/
