@@ -32,58 +32,57 @@ namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
+/-- **The timing of a recorded read**: a regular read of slot `s` is at `ts(s+1) + 2Δ`, with its
+ballots pooled after the event; an optimistic one is in `[ts(s), ts(s) + 2Δ)`. -/
+theorem tallyRead_timing (hv : (epbsSystem ep V).Valid r) {v : V} {i : Nat}
+    (hi : i < r.2.events.length) {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v i) :
+    (q.kind = .regular →
+      evtTime r i = 4 * r.1.ΔAC * q.slot + 6 * r.1.ΔAC ∧ ReadPooled r v i q) ∧
+    (q.kind = .optimistic →
+      4 * r.1.ΔAC * q.slot ≤ evtTime r i ∧ evtTime r i < 4 * r.1.ΔAC * q.slot + 2 * r.1.ΔAC) := by
+  have hqt : q.time = evtTime r i := (tally_frame_retained r.2 hv v i hi q hq).1
+  refine ⟨fun hk => ?_, fun hk => ?_⟩
+  · obtain ⟨-, -, -, -, A, hReg, -, hPool, -, -⟩ := Family.regular_event hv v hq hk
+    obtain ⟨htime, -, -, hSupport, hHeld, -⟩ := AC.regTally_iff.mp hReg
+    refine ⟨?_, readPooled_iff.mpr fun a ha => ?_⟩
+    · change q.time = 4 * r.1.ΔAC * ((q.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC at htime
+      push_cast at htime
+      linarith
+    · rcases Finset.mem_union.mp ha with ha | ha
+      · obtain ⟨t, ht, hs⟩ := hHeld a ha
+        exact ⟨hs, t, hPool _ ht⟩
+      · obtain ⟨t, -, ht, hs⟩ := hSupport a ha
+        exact ⟨hs, t, hPool _ ht⟩
+  · obtain ⟨hslot, hlt, -⟩ := AC.optTally_iff.mp (Family.optimistic_event hv v hq hk)
+    have ht0 : 0 ≤ evtTime r i := by
+      rw [Family.evtTime_of (List.getElem?_eq_getElem hi)]
+      exact (hv.in_horizon _ (List.getElem_mem hi)).1
+    rw [hqt] at hslot hlt
+    have hle := (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r v i)) ht0
+      (q.slot : Int)).mpr (by exact_mod_cast hslot.le)
+    exact ⟨hle, hlt⟩
+
 /-- **A confirmation event is a recorded read of its slot**: a tally of slot `m` at the event,
-confirming the output, regular at `ts(m+1) + 2Δ` with its ballots pooled, or optimistic in
-`[ts(m), ts(m) + 2Δ)`. -/
-private theorem confirmedEventAt_read (hv : (epbsSystem ep V).Valid r) {v : V} {i p m : Nat}
+confirming the output (`tallyRead_timing` gives its time). -/
+theorem ConfirmedEventAt.read (hv : (epbsSystem ep V).Valid r) {v : V} {i p m : Nat}
     {x : Node} (h : ConfirmedEventAt r v i p x m) :
     i < r.2.events.length ∧ ∃ q ∈ Reads.talliesAt r v i, q.slot = m ∧
-      Compat.Confirms (Family.params (Reads.atCut r v i)) q x ∧
-      ((q.kind = .regular ∧ evtTime r i = 4 * r.1.ΔAC * m + 6 * r.1.ΔAC ∧ ReadPooled r v i q) ∨
-        (q.kind = .optimistic ∧ 4 * r.1.ΔAC * m ≤ evtTime r i ∧
-          evtTime r i < 4 * r.1.ΔAC * m + 2 * r.1.ΔAC)) := by
+      Compat.Confirms (Family.params (Reads.atCut r v i)) q x := by
   obtain ⟨en, he, ℓ, hc, hcase⟩ := confirmedEventAt_iff.mp h
   have hi : i < r.2.events.length := by
     by_contra! h
     simp [eventLog, List.getElem?_eq_none h] at he
   rcases hcase with hreg | ⟨hm, U, hU, hsel⟩
   · obtain ⟨q, hq, hk, hqm, hx⟩ := hreg
-    have hqR : q ∈ Reads.talliesAt r v i :=
-      (mem_talliesAt_iff hv).mpr ⟨p, en, he, by rw [tallyDelta_eq]; exact hq⟩
-    obtain ⟨-, -, -, -, A, hReg, -, hPool, -, -⟩ := Family.regular_event hv v hqR hk
-    obtain ⟨htime, -, -, hSupport, hHeld, -⟩ := AC.regTally_iff.mp hReg
-    have hqt := (tally_frame_retained r.2 hv v i hi q hqR).1
-    refine ⟨hi, q, hqR, hqm, Compat.confirms_iff.mpr (Or.inl ⟨hk, hx⟩), Or.inl ⟨hk, ?_, ?_⟩⟩
-    · change q.time = 4 * r.1.ΔAC * ((q.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC at htime
-      change evtTime r i = _
-      rw [← hqm]
-      have : r.2.cutTime (i + 1) = evtTime r i := rfl
-      push_cast at htime
-      linarith
-    · refine readPooled_iff.mpr fun a ha => ?_
-      rcases Finset.mem_union.mp ha with ha | ha
-      · obtain ⟨t, ht, hs⟩ := hHeld a ha
-        exact ⟨hs, t, hPool _ ht⟩
-      · obtain ⟨t, -, ht, hs⟩ := hSupport a ha
-        exact ⟨hs, t, hPool _ ht⟩
+    exact ⟨hi, q, (mem_talliesAt_iff hv).mpr ⟨p, en, he, by rw [tallyDelta_eq]; exact hq⟩, hqm,
+      Compat.confirms_iff.mpr (Or.inl ⟨hk, hx⟩)⟩
   · have hw := selection_tally_at_call hv he hc hU hsel
     dsimp only at hw
-    have hwR := (mem_talliesAt_iff hv).mpr ⟨p, en, he, by rw [tallyDelta_eq]; exact hw⟩
-    obtain ⟨-, hlt, -⟩ := AC.optTally_iff.mp (Family.optimistic_event hv v hwR rfl)
-    have ht0 : 0 ≤ evtTime r i := by
-      rw [Family.evtTime_of (List.getElem?_eq_getElem hi)]
-      exact (hv.in_horizon _ (List.getElem_mem hi)).1
-    have hle := (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r v i)) ht0
-      (m : Int)).mpr (by exact_mod_cast hm.ge)
-    refine ⟨hi, _, hwR, hm, Compat.confirms_iff.mpr (Or.inr ⟨rfl, _, _, hsel⟩),
-      Or.inr ⟨rfl, hle, ?_⟩⟩
-    change evtTime r i < 4 * r.1.ΔAC * (((Family.params (Reads.atCut r v i)).slot
-      (evtTime r i) : Nat) : Int) + 2 * r.1.ΔAC at hlt
-    rw [hm] at hlt
-    exact hlt
+    exact ⟨hi, _, (mem_talliesAt_iff hv).mpr ⟨p, en, he, by rw [tallyDelta_eq]; exact hw⟩, hm,
+      Compat.confirms_iff.mpr (Or.inr ⟨rfl, _, _, hsel⟩)⟩
 
 /-- The output of a regular read confirmation, as `RegularRead`. -/
-private theorem regularRead_of_confirms {v : V} {i : Nat} (hi : i < r.2.events.length)
+theorem regularRead_of_confirms {v : V} {i : Nat} (hi : i < r.2.events.length)
     (hon : r.2.point.HonestAt v (evtTime r i)) {q : Tally (Fintype.card V)}
     (hq : q ∈ Reads.talliesAt r v i) (hk : q.kind = .regular) {m : Nat} (hqm : q.slot = m)
     {x : Node} (hc : Compat.Confirms (Family.params (Reads.atCut r v i)) q x) :
@@ -198,36 +197,76 @@ private theorem optimistic_optimistic_confirmations (hv : (epbsSystem ep V).Vali
     (runExtends_of_tally hv hi₂ hon₂ hq₂ hb₂)
 
 set_option backward.isDefEq.respectTransparency false in
+/-- **Two honest reads of one slot `m ≥ ts⁻¹(g)` by `z` confirm comparable nodes.** Each read is a
+recorded tally of slot `m` at an event by `z` of a node honest at it; a regular one is at
+`ts(m+1) + 2Δ ≤ z`, after the relay deadline `ts(m) + 3Δ`, and an optimistic one at or after
+`ts(m)`, before the horizon. -/
+theorem sameSlotReads_comparable (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {m : Nat} (hg : g ≤ 4 * r.1.ΔAC * m)
+    {v₁ v₂ : V} {i₁ i₂ : Nat} {q₁ q₂ : Tally (Fintype.card V)} {x₁ x₂ : Node}
+    (hi₁ : i₁ < r.2.events.length) (hon₁ : r.2.point.HonestAt v₁ (evtTime r i₁))
+    (hq₁ : q₁ ∈ Reads.talliesAt r v₁ i₁) (hqm₁ : q₁.slot = m)
+    (hc₁ : Compat.Confirms (Family.params (Reads.atCut r v₁ i₁)) q₁ x₁)
+    (hz₁ : evtTime r i₁ ≤ z)
+    (hi₂ : i₂ < r.2.events.length) (hon₂ : r.2.point.HonestAt v₂ (evtTime r i₂))
+    (hq₂ : q₂ ∈ Reads.talliesAt r v₂ i₂) (hqm₂ : q₂.slot = m)
+    (hc₂ : Compat.Confirms (Family.params (Reads.atCut r v₂ i₂)) q₂ x₂)
+    (hz₂ : evtTime r i₂ ≤ z) :
+    NodesComparable r x₁ x₂ := by
+  have hΔ := r.1.ΔAC_pos
+  have hnet : NetService r g z := hD.2.2.2.1.1
+  have hzH : z ≤ r.2.horizon := hD.2.2.2.2.2
+  have hO := optimisticRelayed_of_netService hv hnet
+  have kind : ∀ {L : Family.Local ep (Model.pubOf r.1)} {q : Tally (Fintype.card V)} {x : Node},
+      Compat.Confirms (Family.params L) q x → q.kind = .regular ∨ q.kind = .optimistic := by
+    intro L q x hc
+    rcases Compat.confirms_iff.mp hc with ⟨h, -⟩ | ⟨h, -⟩
+    · exact Or.inl h
+    · exact Or.inr h
+  have T₁ := tallyRead_timing hv hi₁ hq₁
+  have T₂ := tallyRead_timing hv hi₂ hq₂
+  rw [hqm₁] at T₁
+  rw [hqm₂] at T₂
+  rcases kind hc₁ with hk₁ | hk₁ <;> rcases kind hc₂ with hk₂ | hk₂
+  · obtain ⟨ht₁, -⟩ := T₁.1 hk₁
+    exact regularReads_comparable_of_relayed hv hnc (regularRelayed_of_netService hv hnet)
+      (regularRead_of_confirms hi₁ hon₁ hq₁ hk₁ hqm₁ hc₁)
+      (regularRead_of_confirms hi₂ hon₂ hq₂ hk₂ hqm₂ hc₂) hg (by linarith)
+  · obtain ⟨ht₁, hp₁⟩ := T₁.1 hk₁
+    exact nodesComparable_iff.mpr (nodesComparable_iff.mp (optimistic_regular_confirmations hv
+      hnc hO hi₂ hon₂ hq₂ hqm₂ hk₂ hc₂ hi₁ hon₁ hq₁ hqm₁ hk₁ hp₁ hc₁ hg (by linarith))).symm
+  · obtain ⟨ht₂, hp₂⟩ := T₂.1 hk₂
+    exact optimistic_regular_confirmations hv hnc hO hi₁ hon₁ hq₁ hqm₁ hk₁ hc₁ hi₂ hon₂ hq₂
+      hqm₂ hk₂ hp₂ hc₂ hg (by linarith)
+  · obtain ⟨hl₁, -⟩ := T₁.2 hk₁
+    exact optimistic_optimistic_confirmations hv hnc
+      (committeeHonestHalf_of_healthy_gst hv hD.2.2.1 hg) (by linarith) hi₁ hon₁ hq₁ hqm₁ hk₁
+      hc₁ hi₂ hon₂ hq₂ hqm₂ hk₂ hc₂
+
+/-- A confirmation event after `g + 6Δ` is of a slot `m` with `g ≤ ts(m)`. -/
+theorem ConfirmedEventAt.gst_le (hv : (epbsSystem ep V).Valid r) {g b : Time}
+    (hb : g + 6 * r.1.ΔAC ≤ b) {v : V} {i p m : Nat} {x : Node}
+    (h : ConfirmedEventAt r v i p x m) (hbi : b < evtTime r i) : g ≤ 4 * r.1.ΔAC * m := by
+  obtain ⟨hi, q, hq, hqm, hc⟩ := h.read hv
+  have T := tallyRead_timing hv hi hq
+  rw [hqm] at T
+  rcases Compat.confirms_iff.mp hc with ⟨hk, -⟩ | ⟨hk, -⟩
+  · linarith [(T.1 hk).1]
+  · linarith [(T.2 hk).2, r.1.ΔAC_pos]
+
 /-- **Confirmations of one slot after `g + 6Δ` are comparable under `DrainedAt`**, for any
-premise `P` (it is not used). Each confirmation is a recorded read of its slot `m` with
-`g ≤ ts(m)`; a regular one is at `ts(m+1) + 2Δ ≤ z`, after the relay deadline `ts(m) + 3Δ`, and an
-optimistic one at or after `ts(m)`, before the horizon. -/
+premise `P` (it is not used): `sameSlotReads_comparable` on their recorded reads. -/
 theorem sameSlotConfirmationsComparable_of_drained (hv : (epbsSystem ep V).Valid r)
     [Nonempty V] (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) (hb : g + 6 * r.1.ΔAC ≤ b) (P : Node → Nat → Prop) :
     SameSlotConfirmationsComparable r b z P := by
   refine sameSlotConfirmationsComparable_iff.mpr
-    fun v₁ i₁ p₁ x₁ v₂ i₂ p₂ x₂ m h₁ h₂ hb₁ hz₁ hon₁ _ hb₂ hz₂ hon₂ _ => ?_
-  have hΔ := r.1.ΔAC_pos
-  have hnet : NetService r g z := hD.2.2.2.1.1
-  have hzH : z ≤ r.2.horizon := hD.2.2.2.2.2
-  obtain ⟨hi₁, q₁, hq₁, hqm₁, hc₁, hr₁⟩ := confirmedEventAt_read hv h₁
-  obtain ⟨hi₂, q₂, hq₂, hqm₂, hc₂, hr₂⟩ := confirmedEventAt_read hv h₂
-  have hg : g ≤ 4 * r.1.ΔAC * m := by
-    rcases hr₁ with ⟨-, ht, -⟩ | ⟨-, -, ht⟩ <;> linarith
-  have hO := optimisticRelayed_of_netService hv hnet
-  rcases hr₁ with ⟨hk₁, ht₁, hp₁⟩ | ⟨hk₁, hl₁, ht₁⟩ <;>
-    rcases hr₂ with ⟨hk₂, ht₂, hp₂⟩ | ⟨hk₂, hl₂, ht₂⟩
-  · exact regularReads_comparable_of_relayed hv hnc (regularRelayed_of_netService hv hnet)
-      (regularRead_of_confirms hi₁ hon₁ hq₁ hk₁ hqm₁ hc₁)
-      (regularRead_of_confirms hi₂ hon₂ hq₂ hk₂ hqm₂ hc₂) hg (by linarith)
-  · exact nodesComparable_iff.mpr (nodesComparable_iff.mp (optimistic_regular_confirmations hv
-      hnc hO hi₂ hon₂ hq₂ hqm₂ hk₂ hc₂ hi₁ hon₁ hq₁ hqm₁ hk₁ hp₁ hc₁ hg (by linarith))).symm
-  · exact optimistic_regular_confirmations hv hnc hO hi₁ hon₁ hq₁ hqm₁ hk₁ hc₁ hi₂ hon₂ hq₂
-      hqm₂ hk₂ hp₂ hc₂ hg (by linarith)
-  · exact optimistic_optimistic_confirmations hv hnc
-      (committeeHonestHalf_of_healthy_gst hv hD.2.2.1 hg) (by linarith) hi₁ hon₁ hq₁ hqm₁ hk₁
-      hc₁ hi₂ hon₂ hq₂ hqm₂ hk₂ hc₂
+    fun v₁ i₁ p₁ x₁ v₂ i₂ p₂ x₂ m h₁ h₂ hb₁ hz₁ hon₁ _ _ hz₂ hon₂ _ => ?_
+  obtain ⟨hi₁, q₁, hq₁, hqm₁, hc₁⟩ := h₁.read hv
+  obtain ⟨hi₂, q₂, hq₂, hqm₂, hc₂⟩ := h₂.read hv
+  exact sameSlotReads_comparable hv hnc hD (h₁.gst_le hv hb hb₁) hi₁ hon₁ hq₁ hqm₁ hc₁ hz₁
+    hi₂ hon₂ hq₂ hqm₂ hc₂ hz₂
 
 end Consensus.EpbsGoldilocks
 
