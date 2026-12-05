@@ -158,7 +158,7 @@ private def CastInput (pre post : State sp.n) (q : Tally sp.n) : Prop :=
     (∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ A.blocks) ∧
     (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
     (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
-    BlocksKept sp A post ∧ A.proposalReceipts ⊆ post.proposalReceipts
+    BlocksKept sp A post ∧ A.proposalReceipts ⊆ post.proposalReceipts ∧ EvidKept sp A post
 
 private theorem castInput_none {A U : State sp.n} {q : Tally sp.n} (h : q.emittedHead = none) :
     CastInput sp A U q := by
@@ -494,9 +494,9 @@ private theorem CastAppend.trans {A U W : State sp.n} {t : Time}
     exact ⟨S,⟨List.Subset.trans hAH hlH,hAK.trans sp hlK,hAE.trans sp hlE⟩,rest⟩
   · refine ⟨?_,(hxs q hq).2⟩
     intro h hh
-    obtain ⟨S,hl,hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,he,hK,hR⟩ := (hxs q hq).1 h hh
+    obtain ⟨S,hl,hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,he,hK,hR,hE⟩ := (hxs q hq).1 h hh
     exact ⟨S,hl,hk,hs,ht,hj,hr,hF,hw,List.Subset.trans hH hUH,List.Subset.trans hP hUP,hB,hT,
-      he,hK.trans sp hUK,List.Subset.trans hR hUR⟩
+      he,hK.trans sp hUK,List.Subset.trans hR hUR,hE.trans sp hUE⟩
 
 private theorem CastAppend.tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n)
     (hr : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree)
@@ -513,9 +513,10 @@ private theorem CastAppend.tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time)
   intro q hq
   refine ⟨?_,?_⟩
   · intro h hh
+    have hE := tryHead_evid sp A Φ t k
     obtain ⟨hk,rfl,rfl,hs,ht,hj,hw,e,he,hm⟩ := hcast q hq h hh
     exact ⟨A,⟨List.Subset.refl _,BlocksKept.of_sub sp (List.Subset.refl _),EvidKept.refl _ _⟩,
-      hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,⟨k,e,he,hm⟩,hK,hR⟩
+      hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,⟨k,e,he,hm⟩,hK,hR,hE⟩
   · intro hem
     cases hh : q.emittedHead with
     | none => exact (hem hh).elim
@@ -3619,7 +3620,7 @@ theorem walkInput_of_head_cast (hv : (epbsSystem ep V).Valid r)
       (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
       (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
       A.proposalReceipts ⊆ (Reads.atCut r v (j+1)).node.ac.proposalReceipts :=
-  let ⟨A, _, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, _, hR⟩ :=
+  let ⟨A, _, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, _, hR, _⟩ :=
     (castInput_atCut r hv hq).1 h hh
   ⟨A, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, hR⟩
 
@@ -3643,9 +3644,23 @@ theorem walkInput_of_head_cast_lower (hv : (epbsSystem ep V).Valid r)
       (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
       (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
       A.proposalReceipts ⊆ (Reads.atCut r v (j+1)).node.ac.proposalReceipts :=
-  let ⟨A, ⟨l1, l2, l3, l4⟩, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, _, hR⟩ :=
+  let ⟨A, ⟨l1, l2, l3, l4⟩, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, _, hR, _⟩ :=
     (castInput_atCut r hv hq).1 h hh
   ⟨A, ⟨l1, l2, l3, l4⟩, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, hR⟩
+
+/-- The envelope and sample pools used by the actual HEAD survive its event. -/
+theorem head_cast_payload_at_next_cut (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r v j) {h : HeadVote (Fintype.card V)}
+    (hh : q.emittedHead = some h) :
+    let sp := Family.params (Reads.atCut r v j)
+    ∃ (A : State sp.n) (self : Fin sp.n) (e : AC.Em sp),
+      e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h ∧
+      A.envelopes ⊆ (Reads.atCut r v (j + 1)).node.ac.envelopes ∧
+      A.observations ⊆ (Reads.atCut r v (j + 1)).node.ac.observations :=
+  let ⟨A, _, _, _, _, _, _, _, _, _, _, _, _, ⟨self, e, he, hm⟩, _, _, hE⟩ :=
+    (castInput_atCut r hv hq).1 h hh
+  ⟨A, self, e, he, hm, hE⟩
 
 /-- **A cast frame holds its root.** The frame of an emitted HEAD's tally is the erased frame
 of the voter's store at the call, which holds its finalized block. -/
