@@ -5,12 +5,20 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
+import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
 
 public section
 
@@ -19,6 +27,143 @@ namespace Consensus.EpbsGoldilocks.Correct
 open Goldilocks
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+
+open Classical in
+/-- A declaration backed by the actual pool counts only holders or opponents in the
+outage band. For a non-opponent, every held name is its honest cast: the alternative
+pair backing would contradict uniqueness of honest emissions. -/
+private theorem outage_declaration_signers {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) {y : V} {i s : Nat}
+    (hi : i ≤ r.2.events.length) {D : Declaration (Fintype.card V) Node}
+    (backed : ∀ a ∈ D.held, a.slot = s ∧ (Reads.atCut r y i).node.ac.heads.counts a) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let w := ProtocolBlocks.outageWinStart sp b₀ r.2.horizon
+    let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain z).readyAt c z
+    let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
+    let K := r.2.sel (.c1 s)
+    let H := K.filter fun k => r.2.key k ∈ R
+    let B := K.filter fun k => r.2.key k ∈ O
+    w ≤ sp.ts s → r.2.cutTime i ≤ z →
+    D.participants ⊆ H ∪ B ∧ ∀ a ∈ D.held, a.signer ∉ B → ∃ j < i, EmittedAt r a j := by
+  intro sp w z η c R O K H B hws hiz
+  let pool := (Reads.atCut r y i).node.ac.heads
+  have emit {a : HeadVote (Fintype.card V)} {u : Time} (ha : (a, u) ∈ pool)
+      (honest : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime i)) :
+      ∃ j < i, EmittedAt r a j := pool_ballot_emitted hv hi ha honest
+  have seats {a : HeadVote (Fintype.card V)} {u : Time} (ha : (a, u) ∈ pool)
+      (hs : a.slot = s) : a.signer ∈ K := by
+    change a.signer ∈ r.2.sel (.c1 s)
+    rw [← hs]
+    exact (Compat.seated_iff.mp (Compat.seated_atCut hv y i)).2 _ ha
+  have classify {a : HeadVote (Fintype.card V)} {u : Time} (ha : (a, u) ∈ pool)
+      (hs : a.slot = s) : a.signer ∈ H ∪ B := by
+    have hseat := seats ha hs
+    by_cases hf : r.2.key a.signer ∈ r.2.point.faultyAt z
+    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hseat, Finset.mem_union_right _ hf⟩)
+    obtain ⟨j, hji, hj⟩ := emit ha (fun h => hf (r.2.point.faultyAt_mono hiz h))
+    obtain ⟨q, hq, hqa, _⟩ := emittedAt_iff.mp hj
+    have ht := (head_cast_sends hv hq hqa).2.2.1
+    have hcast : Family.Sends r (r.2.key a.signer) j := by
+      obtain ⟨qs, hqs, hqs'⟩ := Family.tallies_event hv (r.2.key a.signer) j
+      unfold Reads.talliesAt at hq
+      simp only [hqs, List.length_append, Nat.add_sub_cancel, List.take_left,
+        List.mem_reverse] at hq
+      obtain ⟨⟨e, he, ℓ, hℓ, em, hem, hmsg⟩, _⟩ := hqs' q hq a hqa
+      exact Family.sends_of_entry he fun h =>
+        Family.Silent.head h a (Family.headEntry_iff.mpr ⟨ℓ, hℓ, Or.inr ⟨em, hem, hmsg⟩⟩)
+    have haw : r.1.awake (r.2.key a.signer) (evtTime r j) = true := by
+      obtain ⟨t, h | ⟨o, h⟩⟩ := Family.sends_iff.mp hcast
+      · rw [Family.evtTime_of h]
+        exact hv.tick_awake _ _ (List.mem_of_getElem? h)
+      · rw [Family.evtTime_of h]
+        exact hv.deliver_awake _ _ _ (List.mem_of_getElem? h)
+    have hm := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+    have hjz : evtTime r j ≤ z := (hm.cutTime_mono (j + 1) i (by omega) hi).trans hiz
+    have hwj : w ≤ evtTime r j := hws.trans (hs ▸ ht)
+    have hcls := outage_caster_classified hout hn hv.horizon_nonneg hwj hjz haw
+    rcases Finset.mem_union.mp hcls with hh | hb
+    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hseat, hh⟩)
+    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hseat, hb⟩)
+  have witness {a : HeadVote (Fintype.card V)} (ha : a ∈ pool.map Prod.fst) :
+      ∃ u, (a, u) ∈ pool := by
+    obtain ⟨⟨_, u⟩, hu, rfl⟩ := List.mem_map.mp ha
+    exact ⟨u, hu⟩
+  have parts : D.participants ⊆ H ∪ B := by
+    intro k hk
+    obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk
+    obtain ⟨hs, hc⟩ := backed a ha
+    rcases hc with h | ⟨_, h, _, _, _, hvs, _, hvk, _⟩
+    · obtain ⟨_, hu⟩ := witness h
+      exact classify hu hs
+    · obtain ⟨_, hu⟩ := witness h
+      exact hvk ▸ classify hu (hvs.trans hs)
+  refine ⟨parts, fun a ha hB => ?_⟩
+  have hin := (Finset.mem_union.mp (parts (Finset.mem_image_of_mem _ ha))).resolve_right hB
+  have hwake := outage_holder_window hout hn hv.horizon_nonneg (Finset.mem_filter.mp hin).2
+  have honest := hwake.2 _ hiz
+  rcases (backed a ha).2 with h | ⟨v, hb, v', hb', hne, hvs, hvs', hvk, hvk'⟩
+  · obtain ⟨_, hu⟩ := witness h
+    exact emit hu honest
+  · obtain ⟨_, hu⟩ := witness hb
+    obtain ⟨_, hu'⟩ := witness hb'
+    obtain ⟨j, _, hj⟩ := emit hu (hvk.symm ▸ honest)
+    obtain ⟨j', _, hj'⟩ := emit hu' (hvk'.symm ▸ honest)
+    exact (hne ((honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)) v v' j j' hj hj'
+      (hvk.trans hvk'.symm) (hvs.trans hvs'.symm))).elim
+
+open Classical in
+/-- A sub-half unlock count at a real pool cut follows from compatibility of the
+resolved non-opponent casts. No non-equivocation premise on the declaration is needed. -/
+private theorem outage_unlock_count {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) {y : V} {i s : Nat}
+    (hi : i ≤ r.2.events.length) {D : Declaration (Fintype.card V) Node}
+    {Φ : Frame (Fintype.card V)} {a : Node}
+    (backed : ∀ v ∈ D.held, v.slot = s ∧ (Reads.atCut r y i).node.ac.heads.counts v)
+    (support : D.support ⊆ D.held) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let w := ProtocolBlocks.outageWinStart sp b₀ r.2.horizon
+    let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain z).readyAt c z
+    let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
+    let B := (r.2.sel (.c1 s)).filter fun k => r.2.key k ∈ O
+    w ≤ sp.ts s → sp.ts s + sp.Δ ≤ z → r.2.cutTime i ≤ z →
+    (∀ v ∈ D.support, v.signer ∉ B → ∀ j < i, EmittedAt r v j →
+      Extends Φ a v.target ∨ Extends Φ v.target a) →
+    2 * (D.participants.filter fun k =>
+      1 < (D.held.filter fun v => v.signer = k).card ∨ ∃ v ∈ D.support, v.signer = k ∧
+        ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card < sp.committeeSize := by
+  intro sp w z η c R O B hws hvz hiz hcompat
+  have hcard := hv.selValid (.c1 s)
+  change (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) at hcard
+  have hne : (r.2.sel (.c1 s)).Nonempty := Finset.card_pos.mp (hcard ▸
+    lt_min ep.headSeats_pos hn)
+  have hl : max 0 (z - η) ≤ w :=
+    (outage_window_start_le (r := r) hout hn hv.horizon_nonneg)
+  have hΔ : sp.Δ ≥ 0 := r.1.ΔAC_pos.le
+  have hvw : max 0 (z - η) ≤ sp.ts s + sp.Δ :=
+    (hl.trans hws).trans (le_add_of_nonneg_right hΔ)
+  have hc := (outage_vote_signer_counts hout s z
+    (ProtocolBlocks.outageWinEnd_le_horizon sp b₁ r.2.horizon) hne ⟨hvw, hvz⟩).2
+  have emit := (outage_declaration_signers hv hout hn hi backed hws hiz).2
+  refine AC.unlock_count_lt_of_holders (sp := sp) (opponents := B) ?_ ?_ ?_
+  · change 2 * B.card < min (Fintype.card V) ep.headSeats
+    rw [min_comm, ← hcard]
+    exact hc
+  · intro k _ hB v hv' v' hv'' hk hk'
+    obtain ⟨j, _, hj⟩ := emit v hv' (hk ▸ hB)
+    obtain ⟨j', _, hj'⟩ := emit v' hv'' (hk' ▸ hB)
+    exact (honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)) v v' j j' hj hj'
+      (hk.trans hk'.symm) ((backed v hv').1.trans (backed v' hv'').1.symm)
+  · intro k _ hB v hs hk
+    obtain ⟨j, hji, hj⟩ := emit v (support hs) (hk ▸ hB)
+    exact hcompat v hs (hk ▸ hB) j hji hj
 
 private theorem confirmed_path_atCut (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
     let L := Reads.atCut r v i

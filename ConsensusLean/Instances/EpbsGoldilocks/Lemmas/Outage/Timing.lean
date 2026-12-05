@@ -82,6 +82,15 @@ theorem outage_source_deadline (h : OutagePolicy r T b₀ b₁)
   refine ⟨hw.1, le_sub_iff_add_le.mp hwb, fun s hs => ?_⟩
   exact add_le_add_left (hw.2.1.trans ((ts_le_iff sp).2 hs)) _
 
+/-- The retained look-back covers the entire arming window. -/
+theorem outage_window_start_le (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    (horizon : 0 ≤ r.2.horizon) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let z := outageWinEnd sp b₁ r.2.horizon
+    max 0 (z - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ outageWinStart sp b₀ r.2.horizon := by
+  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
+  exact (outage_window_numbers hT hlag hstop hbud horizon).2.2
+
 /-- A holder counted at the end of the arming window was honest and awake
 throughout that window, with the same widened catch-up used in the count. -/
 theorem outage_holder_window (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
@@ -95,8 +104,7 @@ theorem outage_holder_window (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.p
     r.2.point.AwakeOnClosed y w z ∧ ∀ u ≤ z, r.2.point.HonestAt y u := by
   classical
   intro sp w z η c hy
-  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
-  have hw : max 0 (z - η) ≤ w := (outage_window_numbers (sp := sp) hT hlag hstop hbud horizon).2.2
+  have hw : max 0 (z - η) ≤ w := outage_window_start_le h hn horizon
   have hready : (r.2.point.retain z).Ready c y z := (Finset.mem_filter.mp hy).2
   have hc : η - 1 ≤ c := le_max_right _ _
   have hleft : max 0 (z - c - 1) ≤ w := (max_le_max le_rfl (by linarith)).trans hw
@@ -122,8 +130,7 @@ theorem outage_caster_classified (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Mod
   apply Finset.mem_union_right
   by_cases hF : y ∈ r.2.point.faultyAt z
   · exact Finset.mem_union_right _ hF
-  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
-  have hw : max 0 (z - η) ≤ w := (outage_window_numbers (sp := sp) hT hlag hstop hbud horizon).2.2
+  have hw : max 0 (z - η) ≤ w := outage_window_start_le h hn horizon
   exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr
     ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, u, hw.trans hwu, huz, hF, haw⟩, hR⟩)
 
