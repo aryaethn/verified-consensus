@@ -1,0 +1,129 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRelay
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Tracked
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Delivery
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+
+public section
+
+/-! # NetService block row from Healthy: assembly
+
+Plan of the block row for an honest acceptance (or own block) `B` at event `i` of `x`, read by an
+honest `y` at a call `j` past `D = max τ g + Δ` with `B` above `y`'s finalized block:
+
+1. **Publication** (`block_publication`): `x` releases at event `i` its signed forward wrapper of
+   `B`, which nests its wrappers of every non-genesis ancestor, so its parts hold the accepted
+   item object of each ancestor. Open.
+2. **Holding**: under Healthy the wrapper is held by `y` by `D − 1` (`held_of_healthy`), with no
+   restart of `y` after its receipt.
+3. **Acceptance at the call** (`accepted_of_blockCall`, proved here from the named premise
+   `BlockRefused`): a block call of `y` on `B` at a store that holds `B`'s parent with `B` above
+   the finalized block puts `B` in `y`'s tree, since an honest store accepted `B`.
+4. **Retry** (`Lemmas/Service/Tracked`): the received item stays seen or queued; once the parent
+   is stored and its payload ready (`reader_sample_before`), it is seen (`seen_of_tracked_ready`),
+   so its ingest made the block call of step 3. Induction on the parent, as stock
+   `block_service_psync_at` (Goldilocks Lemmas/Growing/Obligations/Network/PSync.lean:355).
+
+`BlockRefused` is the refusal half of the call-store replay (`fgBeforeCall`): a logged refused
+block call is refused by the replayed store before it. It is to be supplied by the call-store
+replay in `Lemmas/Healing/Reset/CallStore.lean`. -/
+
+namespace Consensus.EpbsGoldilocks
+
+open Family Wire
+
+variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+
+/-- Every logged refused block call is refused by the replayed store before it. -/
+def BlockRefused (r : (epbsSystem ep V).Run) : Prop :=
+  ∀ y i p e (B : Beacon (Fintype.card V)), (eventLog r y i)[p]? = some e →
+    e.cut = .fg (.block B false) → (fgBeforeCall r y i p).onBlock B = none
+
+theorem blockRefused_iff (r : (epbsSystem ep V).Run) : BlockRefused r ↔
+    ∀ y i p e (B : Beacon (Fintype.card V)), (eventLog r y i)[p]? = some e →
+      e.cut = .fg (.block B false) → (fgBeforeCall r y i p).onBlock B = none := Iff.rfl
+
+/-- **Step 3: a block call on an accepted block, at a store holding its parent below the
+finalized block, leaves the block in the caller's tree.** Another store accepted `B` at its own
+call; both stores are reachable and hold only coherent blocks, so `y`'s store accepts too
+(ProtocolBlocks `onBlock_accepts_of_accepted`), and a refused logged call would contradict
+`BlockRefused`. -/
+theorem accepted_of_blockCall {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) (href : BlockRefused r)
+    {x : V} {i₀ p₀ : Nat} {e₀} {B : Beacon (Fintype.card V)}
+    (he₀ : (eventLog r x i₀)[p₀]? = some e₀) (hc₀ : e₀.cut = .fg (.block B true))
+    {y : V} {i p : Nat} {e} {acc : Bool}
+    (he : (eventLog r y i)[p]? = some e) (hc : e.cut = .fg (.block B acc))
+    {pr : Nat} (hp : B.parent = some pr) (hpr : ((fgBeforeCall r y i p).blocks pr).isSome)
+    (hF : Goldilocks.Anc (insert B (fgBeforeCall r y i p).tree) (fgBeforeCall r y i p).F B) :
+    B ∈ (Reads.atCut r y (i + 1)).node.fg.tree := by
+  have hil : i < r.2.events.length := lt_length_of_mem_eventLog (List.mem_of_getElem? he)
+  have hi₀l : i₀ < r.2.events.length := lt_length_of_mem_eventLog (List.mem_of_getElem? he₀)
+  have hA₀ : AcceptAt r x i₀ B := ⟨hi₀l, e₀, List.mem_of_getElem? he₀, hc₀⟩
+  have hBx : B ∈ (Reads.atCut r x (i₀ + 1)).node.fg.tree := accept_tree hv hA₀
+  have hinj := (FGProjection.RunCuts.held_coherent r hv hnc
+    (S := FGProjection.RunCuts.HeldBlocks r) (fun _ h => h)).1
+  have hbound := (fgBeforeCall_tree_bounds (r := r) y i p).2
+  have held : ∀ {w k} {X : Beacon (Fintype.card V)}, X ∈ (Reads.atCut r w k).node.fg.tree →
+      X ∈ FGProjection.RunCuts.HeldBlocks r :=
+    fun h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, _, h⟩
+  cases hnew : (fgBeforeCall r y i p).blocks B.root with
+  | some X =>
+    have hXr := Goldilocks.Store.Reachable.blocks_root (reachable_fgBeforeCall y i p) hnew
+    have hXt : X ∈ (fgBeforeCall r y i p).tree := by
+      change (fgBeforeCall r y i p).blocks X.root = some X
+      rw [hXr]; exact hnew
+    have hXB : X = B := hinj (held (hbound hXt)) (held hBx) hXr
+    exact hXB ▸ hbound hXt
+  | none =>
+    have hbound₀ := (fgBeforeCall_tree_bounds (r := r) x i₀ p₀).2
+    have hacc : ((fgBeforeCall r x i₀ p₀).onBlock B).isSome := by
+      rw [fgBeforeCall_of_accepted_block he₀ hc₀]; rfl
+    have hon : ((fgBeforeCall r y i p).onBlock B).isSome :=
+      Goldilocks.Store.onBlock_accepts_of_accepted (reachable_fgBeforeCall y i p)
+        (reachable_fgBeforeCall x i₀ p₀)
+        (fun X hX Y hY hXY => hinj (held (hbound hX)) (held (hbound₀ hY)) hXY)
+        hp hpr hnew hF hacc
+    cases acc with
+    | true => exact accept_tree hv ⟨hil, e, List.mem_of_getElem? he, hc⟩
+    | false =>
+      rw [href y i p e B he hc] at hon
+      cases hon
+
+/-- **Step 1: publication.** An honest acceptance or own block releases, at the same event, a
+non-attestation object whose parts hold, for every non-genesis ancestor `A` of `B` in the
+acceptor's tree, the item object it accepted for `A`. Open: the wrapper-chain invariant (every
+accepted non-genesis block has a signed wrapper nesting its parent's) and same-event release (a
+record accepts only the node's own proposal, whose forward the next duty of the tick drains). -/
+theorem block_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {x : V} {i : Nat} {B : Beacon (Fintype.card V)}
+    (hx : r.2.point.HonestAt x (evtTime r i)) (hB : AcceptAt r x i B ∨ OwnBlockAt r x i B) :
+    ∃ O : (Model.protoOf (epbsFamily ep) r.1).Object, O ∈ r.2.releasesAt i ∧
+      r.2.SendsAt x i (evtTime r i) ∧ ¬ (Model.protoOf (epbsFamily ep) r.1).isFGAtt O ∧
+      ∀ A ∈ (Reads.atCut r x (i + 1)).node.fg.tree,
+        Goldilocks.Anc (Reads.atCut r x (i + 1)).node.fg.tree A B → A.parent.isSome →
+        ∃ o ∈ O.parts, ∃ it key s, o.msg = .item it ∧ o.auth = .signed key (.proposer s) ∧
+          it.beacon ep.genesisRoot (r.2.hash it) key = A := by
+  sorry
+
+/-- **Block row of NetService from Healthy**, given `NoEarlyCopy` and `BlockRefused`. Open:
+the assembly of steps 1–4 above. -/
+theorem netService_block {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
+    (hadm : Admissible ep r avail) {g : Time}
+    (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hne : NoEarlyCopy r) (href : BlockRefused r) {z : Time} (hz : z ≤ r.2.horizon) :
+    ∀ x i B, r.2.point.HonestAt x (evtTime r i) → (AcceptAt r x i B ∨ OwnBlockAt r x i B) →
+    ∀ y j, r.2.point.HonestAt y (evtTime r j) → IsCall r y j → evtTime r j ≤ z →
+      deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B →
+      ∃ k ≤ j, AcceptAt r y k B ∧ evtTime r k < deadline r y k (max (evtTime r i) g) r.1.ΔAC := by
+  sorry
+
+end Consensus.EpbsGoldilocks
+
+end

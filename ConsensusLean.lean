@@ -92,6 +92,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRelay
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRowRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Carried
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Emit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
