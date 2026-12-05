@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Tracked
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WrapLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeWrapped
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -19,7 +20,7 @@ honest `y` at a call `j` past `D = max τ g + Δ` with `B` above `y`'s finalized
 
 1. **Publication** (`block_publication`): `x` releases at event `i` its signed forward wrapper of
    `B`, which nests its wrappers of every non-genesis ancestor, so its parts hold the accepted
-   item object of each ancestor. Open only for an own block refused by its own store.
+   item object of each ancestor.
 2. **Holding**: under Healthy the wrapper is held by `y` by `D − 1` (`held_of_healthy`), with no
    restart of `y` after its receipt.
 3. **Acceptance at the call** (`accepted_of_blockCall`): a block call of `y` on `B` at a store
@@ -207,8 +208,8 @@ theorem acceptance_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep 
   · rw [hWe, atCut_key]; rfl
   · rw [hWe]; exact ho
 
-/-- **Step 1: publication** for an acceptance or own block. Open: an own block call that its own
-store refuses (its release is the proposal object itself, recorded with an `.own` origin). -/
+/-- **Step 1: publication** for an acceptance or own block (an own block is accepted at its call,
+`ownBlockAt_accepted`). -/
 theorem block_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     (hnw : NewWrapperReleased r) {x : V} {i : Nat} {B : Beacon (Fintype.card V)}
     (hx : r.2.point.HonestAt x (evtTime r i)) (hB : AcceptAt r x i B ∨ OwnBlockAt r x i B) :
@@ -221,11 +222,9 @@ theorem block_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Va
       ∃ o ∈ O.parts, CallLog.ItemOf (ep := ep) r.2.hash o B := fun hA => by
     obtain ⟨O, hO, hs, hnf, -, o, ho, hio⟩ := acceptance_publication hv hnw hx hA
     exact ⟨O, hO, hs, hnf, o, Model.Obj.Contains.step ho (Model.Obj.Contains.refl o), hio⟩
-  rcases hB with hA | ⟨hil, e, he, o, it, s, acc, -, -, -, hc⟩
+  rcases hB with hA | hO
   · exact pub hA
-  · cases acc with
-    | true => exact pub ⟨hil, e, he, hc⟩
-    | false => sorry
+  · exact pub (ownBlockAt_accepted hv hO)
 
 end Consensus.EpbsGoldilocks
 

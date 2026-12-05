@@ -10,6 +10,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OwnCarriedRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WrapRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Delivery
@@ -377,8 +378,8 @@ theorem served_ancestor (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem e
 `OwnPartsNow`, `SeenNotFuture` and `ReleaseCarriedSeen` are discharged from `Valid`. With
 `D = max τ g + Δ` and `m` the first
 event at or after `D`, `B` is in the reader's tree at `m` (`served_ancestor`), so it was accepted
-at an event before `m`, hence before `D`. Open: an honest node's own block call refused by its own
-store. -/
+at an event before `m`, hence before `D`. An own block is accepted at its call
+(`ownBlockAt_accepted`). -/
 theorem netService_block (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
     (hadm : Admissible ep r avail) {g : Time}
@@ -391,12 +392,7 @@ theorem netService_block (hv : (epbsSystem ep V).Valid r)
       ∃ k ≤ j, AcceptAt r y k B ∧ evtTime r k < deadline r y k (max (evtTime r i) g) r.1.ΔAC := by
   classical
   intro x i B hx hB y j hy hc hzj hdl hF
-  have hA : AcceptAt r x i B := by
-    rcases hB with hA | ⟨hil, e, he, o, it, s, acc, -, -, -, hcut⟩
-    · exact hA
-    · cases acc with
-      | true => exact ⟨hil, e, he, hcut⟩
-      | false => sorry
+  have hA : AcceptAt r x i B := hB.elim id (ownBlockAt_accepted hv)
   have hil : i < r.2.events.length := hA.1
   have hτ0 := evtTime_nonneg hv i
   have hga : max g 0 ≤ max (evtTime r i) g :=

@@ -1,9 +1,14 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
+public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Delivery
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Transition
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.ProposalReady
+import ConsensusLean.Lemmas.Tactic.Linarith
+import Mathlib.Tactic.Linarith
 
 public section
 
@@ -65,7 +70,6 @@ theorem ingestLog_origin (L : Local ep p) (o : Object p.n) (ds) (origin : Origin
   all_goals first
     | exact absurd he List.not_mem_nil
     | (obtain ⟨c, -, rfl⟩ := List.mem_map.mp he; rfl)
-    | (dsimp only at he; obtain ⟨c, -, rfl⟩ := List.mem_map.mp he; rfl)
 
 theorem ingestLog_ownFor (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n)
     (d : Option Duty) (h : ∀ d' o' b, origin = .own d' o' b → d' = d) :
@@ -335,7 +339,8 @@ theorem dutyStepLog_propose_refused (y : V) (nd : EngineNode ep E) (s : Nat) {e}
     (ho : e.origin = .own (some (.propose s)) o true) {B : Beacon (Model.pubOf E).n}
     (hc : e.cut = .fg (.block B false)) :
     ∃ choice h, (Goldilocks.Node.acProposal nd.st.node nd.st.time).2.2 = some (choice, h) ∧
-      ∃ i : Item (Model.pubOf E).n, ∃ digest k, i.parent = parentRef ep.genesisRoot choice.head.root ∧
+      ∃ i : Item (Model.pubOf E).n, ∃ digest k,
+        i.parent = parentRef ep.genesisRoot choice.head.root ∧
         i.slot = s ∧ i.atts = nd.st.node.fg.proposalAttestations choice.head ∧
         B = i.beacon ep.genesisRoot digest k ∧ (nd.st.node.fg.blocks B.root).isNone ∧
         (∀ a ∈ i.atts, a.WellFormed) ∧
@@ -443,11 +448,6 @@ section Event
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
 
-theorem duties_eq (t : Time) : (Model.protoOf (epbsFamily ep) r.1).duties t =
-    .tick t :: ((if t > 0 ∧ t % (4 * r.1.ΔAC) = 0 then [.propose (t / (4 * r.1.ΔAC)).toNat]
-      else []) ++ (if t % (4 * r.1.ΔAC) = 2 * r.1.ΔAC then [.offer ((t / (4 * r.1.ΔAC)).toNat + 1)]
-      else []) ++ [.receive t, .release, .attest, .retry]) := rfl
-
 /-- **A direct own entry of a propose duty** is logged at a slot-start tick, inside the propose
 duty run on the node after the tick duty. -/
 theorem eventLog_own_propose {y : V} {k : Nat} {e} (he : e ∈ eventLog r y k) {s o}
@@ -543,6 +543,97 @@ theorem onBlock_isSome_of_proposal {st : Store P ACP} (hr : st.Reachable acp₀)
   rw [h]; rfl
 
 end Store
+
+section Own
+
+variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
+
+open Goldilocks in
+/-- **An honest node's own block call is never refused.** The call is the propose duty's item
+block, on the store the duty read at a slot start: its parent is the proposal head, held above
+the finalized tip; every held block has a lower slot; its payload is the store's attestations
+valid for the parent; and the ingest found it new. So `onBlock` accepts. -/
+theorem own_call_not_refused (hv : (epbsSystem ep V).Valid r) {y : V} {k : Nat} {e}
+    (he : e ∈ eventLog r y k) {s o} (ho : e.origin = .own (some (.propose s)) o true)
+    {B : Beacon (Fintype.card V)} (hc : e.cut = .fg (.block B false)) : False := by
+  classical
+  obtain ⟨t, hev, ht0, htm, hs, he'⟩ := eventLog_own_propose he ho
+  obtain ⟨choice, h, hprop, i, digest, key, hpar, hislot, hatts, hB, hnone, hwf, hon⟩ :=
+    CallLog.dutyStepLog_propose_refused r.2 y _ s he' ho hc
+  -- the slot and the proposal read
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hm : t % (4 * r.1.ΔAC) = 0 := htm
+  have hs' : s = (t / (4 * r.1.ΔAC)).toNat := hs
+  have h4 : (0 : Int) < 4 * r.1.ΔAC := by linarith
+  have hq : (0 : Int) < t / (4 * r.1.ΔAC) :=
+    Int.ediv_pos_of_pos_of_dvd ht0 h4.le (Int.dvd_of_emod_eq_zero hm)
+  have hs'' : (s : Int) = t / (4 * r.1.ΔAC) := by rw [hs']; exact Int.toNat_of_nonneg hq.le
+  obtain ⟨s', rfl⟩ : ∃ s', s = s' + 1 := ⟨s - 1, by omega⟩
+  have ht : t = 4 * r.1.ΔAC * ((s' + 1 : Nat) : Int) := by
+    have h1 : t / (4 * r.1.ΔAC) * (4 * r.1.ΔAC) = t :=
+      Int.ediv_mul_cancel (Int.dvd_of_emod_eq_zero hm)
+    rw [hs'']; linarith
+  have hL : (CallLog.dutyStepLog r.2 y ⟨(Model.protoOf (epbsFamily ep) r.1).clock
+      (r.2.stateBefore k y).st t (Model.mempool r.2.inbox y t), (r.2.stateBefore k y).seen⟩
+      (.tick t)).1.1.st = proposalRead ep r k y t := by
+    rw [CallLog.dutyStepLog_state]; rfl
+  obtain ⟨hLS, hNC⟩ := Family.lockSlot_proposalRead r hv (s := s') ht hev
+  rw [← hL] at hLS hNC
+  clear hL he' he
+  generalize (CallLog.dutyStepLog r.2 y ⟨(Model.protoOf (epbsFamily ep) r.1).clock
+      (r.2.stateBefore k y).st t (Model.mempool r.2.inbox y t), (r.2.stateBefore k y).seen⟩
+      (.tick t)).1.1.st = L at hprop hatts hnone hwf hon hLS hNC
+  obtain ⟨hr, -, -, -⟩ := AC.nodeChain_iff.mp hNC
+  obtain ⟨hT, -⟩ := AC.lockSlot_iff.mp hLS
+  -- the proposal head is a stored block above the finalized tip
+  let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+  have hinj : ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, B.root = C.root → B = C := by
+    rintro _ ⟨B, hB, rfl⟩ _ ⟨C, hC, rfl⟩ he
+    have hB' : L.node.fg.blocks B.root = some B := hB.1
+    have hC' : L.node.fg.blocks C.root = some C := hC.1
+    change B.root = C.root at he
+    rw [he, hC'] at hB'
+    rw [Option.some.inj hB']
+  have hprop' : (AC.proposal (params L) (eraseState L.node.ac) Φ L.time).2 =
+      some (choice, h) := hprop
+  obtain ⟨-, -, hhead, -⟩ := AC.proposal_parent_ready (params L) _ _ _ hinj (Prod.ext rfl hprop')
+  obtain ⟨Pr, hPr, hFPr, hPe⟩ : ∃ Pr ∈ L.node.fg.tree, L.node.fg.Anc L.node.fg.F Pr ∧
+      eraseBlock Pr = choice.head := by
+    rcases hhead with ⟨Pr, hPr, h⟩ | he
+    · exact ⟨Pr, hPr.1, hPr.2, h⟩
+    · exact ⟨L.node.fg.F, (Store.cache_invariants _ _ _ _ hr).1, .refl, he.symm⟩
+  have hPr_root : Pr.root = choice.head.root := by rw [← hPe]; rfl
+  -- the refused block is accepted
+  have hpar' : B.parent = some Pr.root := by
+    rw [hB, hPr_root]
+    change some (parentRoot ep.genesisRoot i.parent) = _
+    rw [hpar, FGProjection.Calls.parentRoot_parentRef]
+  have hslot' : Pr.slot < B.slot := by
+    have := hT Pr hPr
+    rw [hB]; change Pr.slot < i.slot; omega
+  have hatts' : ∀ a ∈ B.fgPayload, a.WellFormed ∧ (L.node.fg.σ Pr.root).validAtt a := by
+    intro a ha
+    rw [hB] at ha
+    change a ∈ i.atts at ha
+    refine ⟨hwf a ha, ?_⟩
+    rw [hatts] at ha
+    have := (List.mem_filter.mp ha).2
+    simp only [decide_eq_true_eq] at this
+    rw [hPr_root]; exact this.1
+  have hsome := onBlock_isSome_of_proposal hr hPr hpar' hFPr hslot'
+    (Option.isNone_iff_eq_none.mp hnone) hatts'
+  rw [hon] at hsome
+  cases hsome
+
+/-- **An honest node's own block is accepted at its call**: `OwnBlockAt` is `AcceptAt`. -/
+theorem ownBlockAt_accepted (hv : (epbsSystem ep V).Valid r) {y : V} {k : Nat}
+    {B : Beacon (Fintype.card V)} (h : OwnBlockAt r y k B) : AcceptAt r y k B := by
+  obtain ⟨hk, e, he, o, i, s, acc, ho, -, -, hc⟩ := h
+  cases acc with
+  | true => exact ⟨hk, e, he, hc⟩
+  | false => exact (own_call_not_refused hv he ho hc).elim
+
+end Own
 
 end Consensus.EpbsGoldilocks
 
