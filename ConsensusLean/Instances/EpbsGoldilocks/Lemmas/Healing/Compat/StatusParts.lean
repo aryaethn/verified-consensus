@@ -1,5 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 
 /-! # The three parts of `StatusCast`
 
@@ -109,6 +112,89 @@ theorem statusCast_of_parts {Q : Lock → Nat → Prop} {z : Time} (hW : StatusW
   obtain ⟨B, hB, hBr, hw⟩ := hW L n hL hst c j hc hjz hlt hab hprior q hq hqe
   exact ⟨B, hB, hBr, hw, hC L n hL hst c j hc hjz hlt hab hprior q hq hqe,
     hR L n hL hst c j hc hjz hlt hab q hq hqe⟩
+
+/-! ### The two halves of the walk part -/
+
+/-- **(a1) The anchor**: `L`'s beacon is in the cast frame, and the recorded anchor sits below
+some node `y` of the frame comparable with `L.target` (the anchor's lock, or the frame's root).
+Its discharge is the comparability of the anchor's lock, a source of a lower slot, with `L`. -/
+def StatusAnchorInput (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+    r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+    ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) ∧
+      ∀ a d, q.walkDomain = some (a, d) → ∃ y, Extends q.frame a y ∧
+        (Extends q.frame y L.target ∨ Extends q.frame L.target y)
+
+/-- **(a2) The domain**: `L.target` is in the recorded walk domain. -/
+def StatusDomainInput (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+    r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+    ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      ∀ a d, q.walkDomain = some (a, d) → d L.target
+
+theorem statusAnchorInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusAnchorInput r Q z ↔
+    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+      r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+      ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+        (∃ B ∈ q.frame.tree, B.root = L.target.root) ∧
+        ∀ a d, q.walkDomain = some (a, d) → ∃ y, Extends q.frame a y ∧
+          (Extends q.frame y L.target ∨ Extends q.frame L.target y) := Iff.rfl
+
+theorem statusDomainInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusDomainInput r Q z ↔
+    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+      r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+      ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+        ∀ a d, q.walkDomain = some (a, d) → d L.target := Iff.rfl
+
+/-- A node below a node comparable with a refined node `⟨B, st⟩` is not above `⟨B, PENDING⟩`,
+is `⟨B, PENDING⟩`, or is above `⟨B, st⟩`. -/
+theorem anchor_good_of_below {n : Nat} {Φ : Frame n}
+    (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree) {B : Beacon n} (hB : B ∈ Φ.tree)
+    {st : Status} {a y : Node} (hay : Extends Φ a y)
+    (hy : Extends Φ y ⟨B.root, st⟩ ∨ Extends Φ ⟨B.root, st⟩ y) :
+    ¬ Extends Φ ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨ Extends Φ ⟨B.root, st⟩ a := by
+  by_cases hBa : Extends Φ ⟨B.root, .pending⟩ a
+  · right
+    -- `a` between `⟨B, PENDING⟩` and `⟨B, st⟩`, or comparable with `⟨B, st⟩` below `y`
+    have hcmp : Extends Φ a ⟨B.root, st⟩ ∨ Extends Φ ⟨B.root, st⟩ a := by
+      rcases hy with hy | hy
+      · exact Or.inl (hay.trans hy)
+      · exact extends_total hRoot hay hy
+    rcases hcmp with h | h
+    · -- `⟨B, PENDING⟩ ≤ a ≤ ⟨B, st⟩`: `a` has root `B`
+      rcases root_or_slot_lt hRoot hBa hB rfl with ⟨hr, -⟩ | ⟨C, hC, hCr, hlt⟩
+      · by_cases hp : a.status = .pending
+        · left
+          cases a; simp only [Node.mk.injEq] at hr hp ⊢; exact ⟨hr, hp⟩
+        · have hae : a = ⟨B.root, a.status⟩ := by cases a; simp only at hr; rw [hr]
+          rw [hae] at h
+          rcases root_or_slot_lt hRoot h hB rfl with ⟨-, hp' | he⟩ | ⟨C, hC, hCr, hlt⟩
+          · exact (hp hp').elim
+          · rw [hae, he]; exact Or.inr .refl
+          · obtain rfl := hRoot hC hB hCr
+            exact (lt_irrefl _ hlt).elim
+      · obtain ⟨D, hD, hDr, hCD⟩ := slot_le_of_extends hRoot h hC hCr
+        obtain rfl := hRoot hD hB hDr
+        exact absurd hlt (not_lt.mpr hCD)
+    · exact Or.inr h
+  · exact Or.inl hBa
+
+/-- **The walk part from its two halves.** -/
+theorem statusWalkInput_of_parts (hv : (epbsSystem ep V).Valid r) {Q : Lock → Nat → Prop}
+    {z : Time} (hA : StatusAnchorInput r Q z) (hD : StatusDomainInput r Q z) :
+    StatusWalkInput r Q z := by
+  rw [statusWalkInput_iff]
+  intro L n hL hst c j hc hjz hlt hab hprior q hq hqe
+  obtain ⟨⟨B, hB, hBr⟩, hanc⟩ := statusAnchorInput_iff.mp hA L n hL hst c j hc hjz hlt hab q hq hqe
+  obtain ⟨-, -, -, -, -, hinj, -⟩ := walkInput_of_head_cast r hv hq hqe
+  have hLt : L.target = ⟨B.root, L.target.status⟩ := by
+    cases hT : L.target; rw [hT] at hBr; simp only [Node.mk.injEq, and_true]; exact hBr.symm
+  refine ⟨B, hB, hBr, fun a d had => ⟨?_, statusDomainInput_iff.mp hD L n hL hst c j hc hjz hlt
+    hab q hq hqe a d had⟩⟩
+  obtain ⟨y, hay, hy⟩ := hanc a d had
+  rw [hLt] at hy ⊢
+  exact anchor_good_of_below hinj hB hay hy
 
 end Consensus.EpbsGoldilocks
 
