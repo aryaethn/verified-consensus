@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularClose
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
@@ -441,7 +442,13 @@ theorem eventLog_healthy_regular_close {V : Type} [Fintype V] [DecidableEq V]
     let t := slotStart r (s + 1) + 2 * r.1.ΔAC
     let L := (Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore j y).st t
       (Model.mempool r.2.inbox y t)
-    (params L).slot t = s + 1 ∧ ∃ e, (eventLog r y j)[0]? = some e ∧
+    let A := eraseState L.node.ac
+    let Φ := eraseFrame L.node.fg.toFrame
+    let D := {A.headView Φ s ⊤ with support :=
+      (A.headView Φ s (Goldilocks.AC.ETime.of ((params L).ts s + 2 * (params L).Δ))).support}
+    (params L).slot t = s + 1 ∧
+    (⟨.regular, Φ, t, s, D, none, none, none⟩ : Tally _) ∈ Reads.talliesAt r y j ∧
+    ∃ e, (eventLog r y j)[0]? = some e ∧
       e.acPre = L.node.ac ∧
       e.acPost.locks = (AC.regular (params L) (eraseState L.node.ac)
         (eraseFrame L.node.fg.toFrame) t s).locks := by
@@ -463,7 +470,50 @@ theorem eventLog_healthy_regular_close {V : Type} [Fintype V] [DecidableEq V]
   have hmem := List.mem_iff_getElem?.mpr ⟨j, he⟩
   have ha := hh.1.1.tick_awake y t hmem
   obtain ⟨e, hlog, -, hpre, hpost⟩ := eventLog_regular_head r y he ha hh.1.1 hj hs ht
-  exact ⟨hs, e, hlog, hpre, hpost⟩
+  let A := eraseState L.node.ac
+  let Φ := eraseFrame L.node.fg.toFrame
+  let D := {A.headView Φ s ⊤ with support :=
+    (A.headView Φ s (Goldilocks.AC.ETime.of ((params L).ts s + 2 * (params L).Δ))).support}
+  let q : Tally _ := ⟨.regular, Φ, t, s, D, none, none, none⟩
+  let U : Local ep (Model.pubOf r.1) := { L with
+    node := (Goldilocks.Node.acCall L.key L.node t .tick).1 }
+  have hreg : (AC.regular (params L) A Φ t s).tallies = q :: L.node.ac.tallies := by
+    classical
+    unfold AC.regular
+    dsimp only
+    split
+    · rfl
+    · simp only [AC.record]
+      split_ifs <;> rfl
+  have hU : ∃ qs, U.node.ac.tallies = qs ++ q :: L.node.ac.tallies := by
+    have hhead : t ≠ (params L).ts ((params L).slot t) + (params L).Δ := by
+      intro heq
+      have hΔ' : 0 < (params L).Δ := hΔ
+      linarith only [ht, heq, hΔ']
+    change ∃ qs, (AC.tick (params L) A Φ t L.key).1.tallies = _
+    unfold AC.tick
+    rw [ite_eq_right (not_not_intro hj), ite_eq_right hhead, ite_eq_left ht, hs]
+    simp only [Nat.succ_ne_zero, ite_false, Nat.add_sub_cancel]
+    split
+    · exact ⟨[_], congrArg (List.cons _) hreg⟩
+    · exact ⟨[], hreg⟩
+  obtain ⟨pre, hpre'⟩ := hU
+  have hmoved := nodeStepOn_tickCall r hh.1.1
+    (Compat.wMoved_step r U _ (fun _ => True)) y he ha trivial (by
+      have hstart : (tickPre r y j t []).1.st = L := by
+        rw [tickPre_eq]
+        rfl
+      change Compat.WMoved r U { (tickPre r y j t []).1.st with
+        node := (Goldilocks.Node.acCall (tickPre r y j t []).1.st.key
+          (tickPre r y j t []).1.st.node t .tick).1 }
+      rw [hstart]
+      exact Compat.wMoved_refl (r := r) (P0 := U))
+  obtain ⟨post, hpost', -⟩ := Compat.wMoved_iff.mp hmoved
+  refine ⟨hs, (mem_talliesAt_of_append (qs := post ++ pre ++ [q]) ?_).mpr ?_, e, hlog, hpre, hpost⟩
+  · rw [hpost', hpre']
+    simp only [List.append_assoc, List.singleton_append]
+    rfl
+  · exact List.mem_append_right _ (List.mem_singleton_self q)
 
 /-- At an awake regular-close tick, a scheduled FG member's actual `.toFG` duty starts
 with the exact locks installed by the first logged call, even if the frame has changed. -/
