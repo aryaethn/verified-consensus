@@ -614,6 +614,36 @@ theorem splitF_fresh (hv : (epbsSystem ep V).Valid r)
   subst hPread
   exact h
 
+private theorem proposalRead_eq_tickPre' (v : V) (i : Nat) (t : Time) :
+    proposalRead ep r i v t = (Family.tickPre r v i t [.tick t]).1.st := by
+  rw [Family.tickPre_eq]
+  rw (config := {transparency := .default}) [r.2.runDuties_cons]
+  rfl
+
+/-- **The proposer's read keeps no envelope receipt that the rest of its tick drops**: the read
+state's envelopes are in the cut after the tick. -/
+theorem proposalRead_sub_envelopes (hv : (epbsSystem ep V).Valid r) {v : V} {i : Nat} {t : Time}
+    (he : r.2.events[i]? = some (.tick v t)) :
+    ∀ x ∈ (proposalRead ep r i v t).node.ac.envelopes,
+      x ∈ (Reads.atCut r v (i + 1)).node.ac.envelopes := by
+  have hw := hv.tick_awake v t (List.mem_of_getElem? he)
+  obtain ⟨post, hds⟩ : ∃ post, (Model.protoOf (epbsFamily ep) r.1).duties t =
+      [.tick t] ++ post := ⟨_, rfl⟩
+  rw [proposalRead_eq_tickPre']
+  exact (Family.nodeStepOn_tickPost r
+    (envKept_step (Family.tickPre r v i t [.tick t]).1.st t _) v he hw rfl hds
+    ⟨fun _ h => h, fun _ h => Or.inl h⟩).1
+
+/-- **Every envelope receipt of the proposal's read state was admitted by the proposer** at an
+event up to its proposal tick `i`. -/
+theorem proposalRead_envelope_admitted (hv : (epbsSystem ep V).Valid r) {v : V} {i : Nat}
+    {t : Time} (he : r.2.events[i]? = some (.tick v t)) {E : Envelope (Fintype.card V)} {u : Time}
+    (hE : (E, u) ∈ (eraseState (proposalRead ep r i v t).node.ac).envelopes) :
+    ∃ k ≤ i, SendOrAdmitAt r v k (.envelope E) := by
+  obtain ⟨k, hk, hs⟩ :=
+    envelope_admitted hv v (m := i + 1) ⟨u, proposalRead_sub_envelopes hv he _ hE⟩
+  exact ⟨k, by omega, hs⟩
+
 end EnvRun
 
 end Consensus.EpbsGoldilocks
