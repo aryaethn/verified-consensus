@@ -151,7 +151,7 @@ theorem optimistic_locks_eq (A : State sp.n) :
   classical
   unfold optimistic record
   dsimp only
-  split_ifs <;> split <;> rename_i h <;> erw [h] <;> rfl
+  split_ifs <;> split <;> rename_i h <;> (erw [h]; try rfl)
 
 omit hTree hRoot in
 /-- An optimistic step keeps the held envelopes and samples. -/
