@@ -363,11 +363,17 @@ theorem tallies_event (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
       | tick w t =>
         have hn' : w = y := hn
         rw [hn'] at hev
-        exact tallyLog_iff.mp (HeadFrame.event (t := t) y ht0 (Or.inl hev)).tal
+        obtain ⟨qs, hqs, hall⟩ :=
+          tallyLog_iff.mp (HeadFrame.event (t := t) y ht0 (Or.inl hev)).tal
+        exact ⟨qs, hqs, fun q hq h hh => let ⟨⟨e, he, ℓ, hc, hm, _⟩, hr⟩ := hall q hq h hh
+          ⟨⟨e, he, ℓ, hc, hm⟩, hr⟩⟩
       | deliver w o t =>
         have hn' : w = y := hn
         rw [hn'] at hev
-        exact tallyLog_iff.mp (HeadFrame.event (t := t) y ht0 (Or.inr ⟨o, hev⟩)).tal
+        obtain ⟨qs, hqs, hall⟩ :=
+          tallyLog_iff.mp (HeadFrame.event (t := t) y ht0 (Or.inr ⟨o, hev⟩)).tal
+        exact ⟨qs, hqs, fun q hq h hh => let ⟨⟨e, he, ℓ, hc, hm, _⟩, hr⟩ := hall q hq h hh
+          ⟨⟨e, he, ℓ, hc, hm⟩, hr⟩⟩
       | restart w t =>
         have hn' : w = y := hn
         rw [hn'] at hev
@@ -384,6 +390,54 @@ theorem mem_talliesAt (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
         AC.FullReady q h (Reads.atCut r y (i + 1)).node.ac ∧
         FrameAbove (Reads.atCut r y i) (Reads.atCut r y (i + 1)) q := by
   obtain ⟨qs, hqs, hall⟩ := tallies_event hv y i
+  simp only [Reads.talliesAt, hqs, List.length_append, Nat.add_sub_cancel, List.take_append,
+    List.take_length, Nat.sub_self, List.take_zero, List.append_nil] at hq
+  exact hall q (List.mem_reverse.mp hq) h hh
+
+/-- The new tallies of an event with an emitted HEAD read the erased frame of the logged AC
+call that emits it. -/
+theorem tallies_event_frame (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
+    ∃ qs, (Reads.atCut r y (i + 1)).node.ac.tallies = qs ++ (Reads.atCut r y i).node.ac.tallies ∧
+      ∀ q ∈ qs, ∀ h, q.emittedHead = some h →
+        ∃ e ∈ eventLog r y i, ∃ ℓ, e.cut = .ac ℓ ∧ (∃ em ∈ ℓ.emits, em.msg = .head h) ∧
+          q.frame = eraseFrame ℓ.frame := by
+  cases hev : r.2.events[i]? with
+  | none =>
+    obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hev] at h)
+    exact ⟨[], by rw [h1]; rfl, by simp⟩
+  | some ev =>
+    have ht0 : 0 ≤ ev.time := (hv.in_horizon ev (List.mem_of_getElem? hev)).1
+    by_cases hn : ev.node = y
+    · cases ev with
+      | tick w t =>
+        have hn' : w = y := hn
+        rw [hn'] at hev
+        obtain ⟨qs, hqs, hall⟩ :=
+          tallyLog_iff.mp (HeadFrame.event (t := t) y ht0 (Or.inl hev)).tal
+        exact ⟨qs, hqs, fun q hq h hh => (hall q hq h hh).1⟩
+      | deliver w o t =>
+        have hn' : w = y := hn
+        rw [hn'] at hev
+        obtain ⟨qs, hqs, hall⟩ :=
+          tallyLog_iff.mp (HeadFrame.event (t := t) y ht0 (Or.inr ⟨o, hev⟩)).tal
+        exact ⟨qs, hqs, fun q hq h hh => (hall q hq h hh).1⟩
+      | restart w t =>
+        have hn' : w = y := hn
+        rw [hn'] at hev
+        exact ⟨[], atCut_succ_restart_tallies y hev, by simp⟩
+    · obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i)
+        (fun ev' h => by rw [hev] at h; cases h; exact hn)
+      exact ⟨[], by rw [h1]; rfl, by simp⟩
+
+/-- **A recorded emission reads its emitting call's erased frame**: a tally of event `i` with an
+emitted HEAD was recorded by a logged AC call of the event that emits it, on that call's erased
+frame. -/
+theorem mem_talliesAt_frame (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y i) {h : HeadVote (Fintype.card V)}
+    (hh : q.emittedHead = some h) :
+    ∃ e ∈ eventLog r y i, ∃ ℓ, e.cut = .ac ℓ ∧ (∃ em ∈ ℓ.emits, em.msg = .head h) ∧
+      q.frame = eraseFrame ℓ.frame := by
+  obtain ⟨qs, hqs, hall⟩ := tallies_event_frame hv y i
   simp only [Reads.talliesAt, hqs, List.length_append, Nat.add_sub_cancel, List.take_append,
     List.take_length, Nat.sub_self, List.take_zero, List.append_nil] at hq
   exact hall q (List.mem_reverse.mp hq) h hh
