@@ -68,7 +68,9 @@ theorem walk_through_of_majority {q : Tally sp.n} {A : State sp.n}
     refine chooseStatus_of_carried_cover hs (decide (st = .full)) H K hHK hPK
       (fun i hi => ?_) (fun y hF hE => ?_) hd (by rw [hNoEq]; omega)
     · obtain ⟨a, ha, hai, hs, hxa, -⟩ := hVotes i hi
-      exact ⟨a, ha, hai, hs, hBx.trans hxa⟩
+      first
+        | exact ⟨a, ha, hai, hs, hBx.trans hxa⟩
+        | exact Or.inr ⟨a, ha, hai, hs, hBx.trans hxa⟩
     · exact absurd (split_exclusive hRoot hB (by simp) hF hE (by simp)) (by simp)
   refine walk_through hA hq hTree hRoot hb hxb hax ?_ ?_ ?_
   · intro B C st hB hC hBind haB hCx
