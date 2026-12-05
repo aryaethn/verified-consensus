@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.PreFloorLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.HeadsTarget
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotWindow
@@ -344,42 +345,6 @@ ballot, which is above the lock's root (the earlier-ballot premise). A read of t
 optimistic (a regular read's clock is off the cast's), of the cast's slot; an honest supporter
 other than the caster's own ballot is an earlier ballot above the lock's root. -/
 
-/-- **Named input: a recorded anchor from a caster lock below the floor is comparable with the
-lock's PENDING node**, under the hypotheses of `ConfAnchorPendingNode`: at a cast of a later slot,
-a recorded walk anchor below (in the run) a lock of the caster at the event's cut of slot below `σ`
-and unexpired at the cast's slot is comparable in the cast frame with `⟨l.target.root, PENDING⟩`. -/
-def PreFloorCasterLocks (r : (epbsSystem ep V).Run) (σ : Nat) (z : Time)
-    (Q : Lock → Nat → Prop) : Prop :=
-  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
-    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
-      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
-      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
-      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
-        RunExtends r l'.target b.target) →
-      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
-        Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩ →
-        ∀ aq dq, q.walkDomain = some (aq, dq) →
-        ∀ L ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.locks, L.slot < σ →
-          a.slot ≤ L.expiry → RunExtends r aq L.target →
-          Extends q.frame aq ⟨l.target.root, .pending⟩ ∨
-            Extends q.frame ⟨l.target.root, .pending⟩ aq
-
-theorem preFloorCasterLocks_iff {σ : Nat} {z : Time} {Q : Lock → Nat → Prop} :
-    PreFloorCasterLocks r σ z Q ↔ ∀ l n, Q l n → ∀ P ∈ HonestBlocks r,
-      P.root = l.target.root → ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z →
-      l.slot < a.slot →
-      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
-      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
-      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
-        RunExtends r l'.target b.target) →
-      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
-        Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩ →
-        ∀ aq dq, q.walkDomain = some (aq, dq) →
-        ∀ L ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.locks, L.slot < σ →
-          a.slot ≤ L.expiry → RunExtends r aq L.target →
-          Extends q.frame aq ⟨l.target.root, .pending⟩ ∨
-            Extends q.frame ⟨l.target.root, .pending⟩ aq := Iff.rfl
-
 open Classical in
 /-- **An earlier honest supporter of an optimistic read in a cast event**: three quarters of the
 slot's committee support the confirmed node, fewer than half of its seats are faulty, and the
@@ -437,38 +402,6 @@ private theorem cast_optimistic_supporter (hv : (epbsSystem ep V).Valid r) {s : 
       (hcsl.trans (hqs.trans has.symm))
     exact hnotA u (hca ▸ hu)
   exact ⟨c, jc, by omega, he, hcsl.trans hqs, (mem_optimisticSupporters.mp hcS).2.1⟩
-
-/-- **Named input: a recorded anchor from a caster lock below the floor is comparable with the
-lock's target** (`PreFloorCasterLocks` at `l.target` instead of its PENDING node). -/
-def PreFloorCasterLocksNode (r : (epbsSystem ep V).Run) (σ : Nat) (z : Time)
-    (Q : Lock → Nat → Prop) : Prop :=
-  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
-    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
-      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
-      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
-      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
-        RunExtends r l'.target b.target) →
-      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
-        Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩ →
-        ∀ aq dq, q.walkDomain = some (aq, dq) →
-        ∀ L ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.locks, L.slot < σ →
-          a.slot ≤ L.expiry → RunExtends r aq L.target →
-          Extends q.frame aq l.target ∨ Extends q.frame l.target aq
-
-theorem preFloorCasterLocksNode_iff {σ : Nat} {z : Time} {Q : Lock → Nat → Prop} :
-    PreFloorCasterLocksNode r σ z Q ↔ ∀ l n, Q l n → ∀ P ∈ HonestBlocks r,
-      P.root = l.target.root → ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z →
-      l.slot < a.slot →
-      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
-      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
-      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
-        RunExtends r l'.target b.target) →
-      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
-        Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩ →
-        ∀ aq dq, q.walkDomain = some (aq, dq) →
-        ∀ L ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.locks, L.slot < σ →
-          a.slot ≤ L.expiry → RunExtends r aq L.target →
-          Extends q.frame aq l.target ∨ Extends q.frame l.target aq := Iff.rfl
 
 /-- **Named input: the status anchor, under the joint induction at earlier events**
 (`StatusAnchorInput` with the hypotheses of `ConfAnchorPendingNode` at the cast's cut and the
@@ -675,7 +608,8 @@ theorem confAnchorPendingNode_writtenAny {g z : Time} {σ : Nat} (hh : HealthyRu
   refine anchor_comparable_of_sources hh hCH hzH ha hjz (by omega) hq hqa hd
     (root_of_extends_right ⟨q.frame.F, hFmem, rfl⟩ hFR) (fun l₀ hl₀ hσ₀ hl₀W => ?_)
     (fun c' jc hjc hc' hc's => above c' jc hjc hc' (by omega))
-    (hpre l n hl P hP hPr a j ha hjz hlt hroots hprior hnode q hq hqa hFR aq dq hd)
+    (preFloorCasterLocks_iff.mp hpre l n hl P hP hPr a j ha hjz hlt hroots hprior hnode q hq hqa
+      hFR aq dq hd)
   rcases lt_trichotomy l₀.slot l.slot with hlt₀ | heq₀ | hgt₀
   · exact common (hnode l₀ j le_rfl hl₀W c ic hicj hc (by omega)) (runExtends_trans hRT hlc)
   · rcases nodesComparable_iff.mp
@@ -725,7 +659,8 @@ theorem statusAnchorInput_writtenAny {g z : Time} {σ : Nat} (hh : HealthyRun r 
   have hcmp : Extends q.frame aq l.target ∨ Extends q.frame l.target aq := by
     refine anchor_comparable_of_sources hh hCH hzH ha hjz (by omega) hq hqa hd hTroot
       (fun l₀ hl₀ hσ₀ hl₀W => ?_) (fun c' jc hjc hc' hc's => above c' jc hjc hc' (by omega))
-      (hpre l n hl P hP hPr a j ha hjz hlt hroots hprior hnode q hq hqa hFR aq dq hd)
+      (preFloorCasterLocksNode_iff.mp hpre l n hl P hP hPr a j ha hjz hlt hroots hprior hnode q hq
+        hqa hFR aq dq hd)
     rcases lt_trichotomy l₀.slot l.slot with hlt₀ | heq₀ | hgt₀
     · exact common (hnode l₀ j le_rfl hl₀W c ic hicj hc (by omega)) hlc
     · exact writtenAny_sameSlot_nodes hv hnc hnet hzH hCH hgσ' l n l₀ j hl hl₀W heq₀.symm hsz
