@@ -5,6 +5,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastReady
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastLocksLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -14,8 +16,8 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 G4(b) conjunct 1's ballot step (`nextSlotBallot_above`), by strong induction on the event index:
 a seated, horizon-honest ballot of slot `b.slot` is above `⟨b, PENDING⟩` (`healthyBallot_above`);
 one of slot `b.slot + 1` is (`nextCast_above`), given the lines of the high joint locks
-(`linesStep_of_line`) and of the pre-cast locks (`hRunStep`), which follow from the claim for the
-earlier events. -/
+(`linesStep_of_line`) and of the pre-cast locks (`castLocks_comparable`), which follow from the
+claim for the earlier events. -/
 
 public section
 
@@ -79,15 +81,52 @@ theorem linesStep_of_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem
   exact Or.inr hbC
 
 
+open Classical in
+/-- **The pre-cast locks of an honest next-slot cast are on the candidate's line**
+(`castLocks_comparable_gen` with the claim for the earlier events, `NextLineBefore`). -/
+theorem castLocks_comparable (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {b : Beacon (Fintype.card V)} (hF : CommitteeHonestHalf r b.slot)
+    {v : V} {j : Nat} (hjl : j < r.2.events.length)
+    (hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hhs : h.slot = b.slot + 1)
+    (hsig : r.2.key h.signer = v) (IH : NextLineBefore r b j)
+    (hOpt : ∀ q' ∈ Reads.talliesAt r v j, q'.kind = .optimistic → b.slot ≤ q'.slot →
+      2 * ((r.2.sel (.c1 q'.slot)).filter
+        (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)).card <
+        min (Fintype.card V) ep.headSeats)
+    {A : State (Fintype.card V)}
+    (hlocks : ∀ l ∈ A.locks,
+      (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧
+        l₀.expiry = l.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target) ∨
+      ∃ q' ∈ Reads.talliesAt r v j, q'.slot = l.slot ∧ (q'.kind = .optimistic → l.fast = true) ∧
+        (∃ x, Compat.Confirms (Family.params (Reads.atCut r v j)) q' x ∧
+          LocalExtends (Reads.atCut r v (j + 1)) l.target x) ∧
+        (∀ B ∈ q'.frame.tree, ∃ D ∈ (Reads.atCut r v (j + 1)).node.fg.tree,
+          eraseBlock D = eraseBlock B) ∧
+        ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads)
+    (hOwn : ∀ u, (h, u) ∉ A.heads) :
+    ∀ l ∈ A.locks, b.slot ≤ l.slot → NodesComparable r ⟨b.root, .pending⟩ l.target := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  obtain ⟨-, -, -, hhi⟩ := head_cast_sends hv hq hh
+  rw [hhs] at hhi
+  push_cast at hhi
+  have hjt : evtTime r j < 4 * r.1.ΔAC * (b.slot + 2 : Nat) := by push_cast; linarith
+  refine castLocks_comparable_gen hv hnc hF hjl hvh hq hh hhs hsig ?_ hOpt hlocks hOwn
+  exact fun a jc hjc ha hah hs hb => nodesComparable_iff.mpr (Or.inl (nextLineBefore_iff.mp IH a jc
+    hjc ha hah hs hb
+    (emittedAt_slot_le hv ha ((Family.evtTime_le_evtTime hv hjc.le hjl).trans_lt hjt))))
+
 /-- **Seated, horizon-honest ballots of the candidate's slot and the next are above it.** In a
 drained run with the Healthy batch premise for `⟨b, PENDING⟩`, an honest block `b` of slot at
 least one, a seated-slot seed ballot naming `b` and `b`'s line voted by `z` (the drain at or after
-`ts(b.slot) + 5Δ`), given, from the claim for the earlier events, the line of the locks of a
-walk input (`hRunStep`). Horizon-honest slot-`b.slot` ballots name `⟨b, PENDING⟩`
-(`healthyBallot_root`, `emitted_target_pending`). At an honest next-slot cast, the voter's
-finalized block is below `b` (`finalized_anc_candidate_run`, with the high joint locks from the
-earlier events, `linesStep_of_line`), so it holds `b` (`nextCast_holds_candidate`) and is ready
-(`nextCast_ready`). -/
+`ts(b.slot) + 5Δ`), and the committee bound at `b.slot` (`hFs`). The pre-cast locks of a cast
+are on `b`'s line from the earlier events (`castLocks_comparable`, with the cast fresh in its
+pre-cast pool, `walkInput_of_head_cast_locks_own`). Horizon-honest slot-`b.slot` ballots name
+`⟨b, PENDING⟩` (`healthyBallot_root`, `emitted_target_pending`). At an honest next-slot cast,
+the voter's finalized block is below `b` (`finalized_anc_candidate_run`, with the high joint locks
+from the earlier events, `linesStep_of_line`), so it holds `b` (`nextCast_holds_candidate`) and is
+ready (`nextCast_ready`). -/
 theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z)
@@ -109,14 +148,7 @@ theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
     (ha₀z : r.2.cutTime (j₀ + 1) ≤ z) (ha₀u : u ≤ a₀.slot) (ha₀s : a₀.slot = b.slot)
     (ha₀b : a₀.target.root = b.root) (hz5 : 4 * r.1.ΔAC * b.slot + 5 * r.1.ΔAC ≤ z)
     (hVoted : LineVotedBy r b z)
-    (hRunStep : ∀ (v : V) j (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
-      j < r.2.events.length → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
-      q ∈ Reads.talliesAt r v j → q.emittedHead = some a → a.slot = b.slot + 1 →
-      NextLineBefore r b j →
-      ∃ A : State (Fintype.card V), WalkInput (Family.params (Reads.atCut r v j)) q false A ∧
-        ∀ l ∈ A.locks, (Family.params (Reads.atCut r v j)).slot q.time - 1 ≤ l.slot →
-          (∃ B ∈ q.frame.tree, B.root = l.target.root) →
-          NodesComparable r ⟨b.root, .pending⟩ l.target) :
+    (hFs : CommitteeHonestHalf r b.slot) :
     ∀ a j, EmittedAt r a j → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
       a.signer ∈ r.2.sel (.c1 a.slot) → b.slot ≤ a.slot → a.slot ≤ b.slot + 1 →
       RunExtends r ⟨b.root, .pending⟩ a.target := by
@@ -181,11 +213,32 @@ theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
   have hg4 : g ≤ 4 * r.1.ΔAC * b.slot := hg.trans
     (mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.sub_le b.slot 1) (by linarith))
   have hbj := nextCast_holds_candidate hv hnc hD hbH hg4 ha₀ ha₀s ha₀b hvE hjz hq hem has hFb
+  -- the pre-cast locks (`castLocks_comparable`, with the own-ballot freshness)
+  have hzH : z ≤ r.2.horizon := hD.2.2.2.2.2
+  have hRun : ∃ A : State (Fintype.card V),
+      WalkInput (Family.params (Reads.atCut r (r.2.key a.signer) j)) q false A ∧
+      ∀ l ∈ A.locks, (Family.params (Reads.atCut r (r.2.key a.signer) j)).slot q.time - 1 ≤
+          l.slot → (∃ B ∈ q.frame.tree, B.root = l.target.root) →
+        NodesComparable r ⟨b.root, .pending⟩ l.target := by
+    obtain ⟨A, hOwn, -, -, hsl, -, -, -, hWI, -, -, -, -, -, -, -, -, -, -, hlocks, -⟩ :=
+      walkInput_of_head_cast_locks_own hv hq hem hvh
+    refine ⟨A, hWI, fun l hl hls _ => ?_⟩
+    have hst : (Family.params (Reads.atCut r (r.2.key a.signer) j)).slot q.time = b.slot + 1 :=
+      hsl.symm.trans has
+    refine castLocks_comparable hv hnc hFs hjl hvh hq hem has (emitted_signer_key hv hq hem) IH
+      (fun q' hq' hk hlo => ?_) hlocks hOwn l hl (by omega)
+    have hq'l := optimistic_slot_le_cast hv hq hem hq' hk
+    refine (committeeHonestHalf_iff.mp hFs) q'.slot hlo ?_
+    have hle : ((q'.slot : Nat) : Int) ≤ ((b.slot + 1 : Nat) : Int) := by
+      exact_mod_cast (by omega : q'.slot ≤ b.slot + 1)
+    have := mul_le_mul_of_nonneg_left hle (by linarith : (0 : Int) ≤ 4 * r.1.ΔAC)
+    push_cast at this hz5
+    linarith
   exact nextCast_above hv hnc hD hF hK hbH hs1 hg hbz ha₀ ha₀z ha₀u ha₀b
     (fun c jc hc hch hcs hcsl => healthyBallot_root hv hB hH hFrame hc hch hcs hcsl)
     hjl hvh hq hem has hbj hlines hS2
     (fun hbF => nextCast_ready hv hnc hD hbH hg4 ha₀ ha₀s ha₀b hvE hjz hq hem has hFb hbj hbF)
-    (hRunStep _ j q a hjl hvh hq hem has IH)
+    hRun
 
 end Consensus.EpbsGoldilocks
 

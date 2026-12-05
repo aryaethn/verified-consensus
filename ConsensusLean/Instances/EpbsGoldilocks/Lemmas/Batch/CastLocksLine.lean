@@ -1,5 +1,10 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextSlot
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockWrite
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+public import ConsensusLean.Instances.EpbsGoldilocks.Spec.Reads
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
@@ -172,42 +177,6 @@ theorem castLocks_comparable_gen (hv : (epbsSystem ep V).Valid r)
         (r.2.key.injective (hka.trans hsig.symm)) hsl
       exact hOwn u (hah' ▸ hu)
 
-
-open Classical in
-/-- **The pre-cast locks of an honest next-slot cast are on the candidate's line**
-(`castLocks_comparable_gen` with the claim for the earlier events, `NextLineBefore`). -/
-theorem castLocks_comparable (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {b : Beacon (Fintype.card V)} (hF : CommitteeHonestHalf r b.slot)
-    {v : V} {j : Nat} (hjl : j < r.2.events.length)
-    (hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
-    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
-    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hhs : h.slot = b.slot + 1)
-    (hsig : r.2.key h.signer = v) (IH : NextLineBefore r b j)
-    (hOpt : ∀ q' ∈ Reads.talliesAt r v j, q'.kind = .optimistic → b.slot ≤ q'.slot →
-      2 * ((r.2.sel (.c1 q'.slot)).filter
-        (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)).card <
-        min (Fintype.card V) ep.headSeats)
-    {A : State (Fintype.card V)}
-    (hlocks : ∀ l ∈ A.locks,
-      (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧
-        l₀.expiry = l.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target) ∨
-      ∃ q' ∈ Reads.talliesAt r v j, q'.slot = l.slot ∧ (q'.kind = .optimistic → l.fast = true) ∧
-        (∃ x, Compat.Confirms (Family.params (Reads.atCut r v j)) q' x ∧
-          LocalExtends (Reads.atCut r v (j + 1)) l.target x) ∧
-        (∀ B ∈ q'.frame.tree, ∃ D ∈ (Reads.atCut r v (j + 1)).node.fg.tree,
-          eraseBlock D = eraseBlock B) ∧
-        ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads)
-    (hOwn : ∀ u, (h, u) ∉ A.heads) :
-    ∀ l ∈ A.locks, b.slot ≤ l.slot → NodesComparable r ⟨b.root, .pending⟩ l.target := by
-  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  obtain ⟨-, -, -, hhi⟩ := head_cast_sends hv hq hh
-  rw [hhs] at hhi
-  push_cast at hhi
-  have hjt : evtTime r j < 4 * r.1.ΔAC * (b.slot + 2 : Nat) := by push_cast; linarith
-  refine castLocks_comparable_gen hv hnc hF hjl hvh hq hh hhs hsig ?_ hOpt hlocks hOwn
-  exact fun a jc hjc ha hah hs hb => nodesComparable_iff.mpr (Or.inl (nextLineBefore_iff.mp IH a jc
-    hjc ha hah hs hb
-    (emittedAt_slot_le hv ha ((Family.evtTime_le_evtTime hv hjc.le hjl).trans_lt hjt))))
 
 end Consensus.EpbsGoldilocks
 

@@ -135,7 +135,7 @@ theorem oldStep_optimistic (A : State sp.n) (hlo : lo ≤ sp.slot t) :
   · omega
 
 /-- The voter walk's tally: its views, its frame and the read slot `slot t - 1`. -/
-theorem walk_tally (A : State sp.n) :
+theorem walk_voterTally (A : State sp.n) :
     ∃ q, (walk sp A Φ t false).1.tallies = q :: A.tallies ∧ q.kind = .voter ∧
       q.slot = sp.slot t - 1 ∧ q.frame = Φ ∧ q.heads = views sp A Φ t false :=
   ⟨_, rfl, rfl, rfl, rfl, rfl⟩
@@ -180,7 +180,7 @@ theorem oldStep_tryHead (A : State sp.n) (self : Fin sp.n) (hlo : lo ≤ sp.slot
   dsimp only
   split
   · exact .refl _
-  obtain ⟨q, hqt, -, hs, hf, hV⟩ := walk_tally (Φ := Φ) (t := t) A
+  obtain ⟨q, hqt, -, hs, hf, hV⟩ := walk_voterTally (Φ := Φ) (t := t) A
   have hwl := walk_locks (sp := sp) (A := A) (Φ := Φ) (t := t) false false
   simp only [Bool.false_eq_true, ↓reduceIte] at hwl
   generalize walk sp A Φ t false = w at hqt hwl
@@ -298,7 +298,7 @@ theorem votedRise_tryHead (A : State sp.n) (self : Fin sp.n) :
   dsimp only
   split
   · exact .of_eq (qs := []) rfl rfl
-  obtain ⟨q, hqt, hk, hs, -, -⟩ := walk_tally (Φ := Φ) (t := t) A
+  obtain ⟨q, hqt, hk, hs, -, -⟩ := walk_voterTally (Φ := Φ) (t := t) A
   generalize walk sp A Φ t false = w at hqt
   obtain ⟨U, H, d⟩ := w
   dsimp only at hqt ⊢
