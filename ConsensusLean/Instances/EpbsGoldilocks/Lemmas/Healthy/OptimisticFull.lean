@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The optimistic FULL read: the payload side
@@ -106,6 +107,16 @@ theorem payload_ready_of_release (hv : (epbsSystem ep V).Valid r)
     simp only [payloadId, h1, h2, ← h3, id]
   rw [hid]
   exact hsam
+
+/-- **A ready payload stays ready** at every later cut within the execution: envelopes and
+samples persist, restarts included (`envelope_mono`, `samples_mono`). -/
+theorem readyPayload_persist (hv : (epbsSystem ep V).Valid r) {b : Beacon (Fintype.card V)}
+    {y : V} {j m : Nat} (hjm : j ≤ m) (hm : m ≤ r.2.events.length)
+    (h : ReadyPayload b (Reads.atCut r y j).node.ac.holds (Reads.atCut r y j).node.ac.sampled
+      id) :
+    ReadyPayload b (Reads.atCut r y m).node.ac.holds (Reads.atCut r y m).node.ac.sampled id := by
+  obtain ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := h
+  exact ⟨P, ⟨u, envelope_mono r.2 hv y hjm hm hu⟩, hb, ⟨w, samples_mono r.2 y hjm hw⟩⟩
 
 end Consensus.EpbsGoldilocks
 
