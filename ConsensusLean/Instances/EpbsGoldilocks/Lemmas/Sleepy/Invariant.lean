@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HonestHead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -89,13 +90,6 @@ theorem OriginBy.mono {T b : Time} {s : Nat} {P : Node}
     (h : OriginBy r T s P) (hTb : T ≤ b) : OriginBy r b s P := by
   obtain ⟨y, i, p, hi, ht, hy, hx⟩ := h
   exact ⟨y, i, p, hi, ht.trans hTb, hy, hx⟩
-
-/-- The exact AC call emits the HEAD; seeing it received is not a cast witness. -/
-def HonestHeadAt (r : (epbsSystem ep V).Run) (y : V) (i p : Nat)
-    (v : HeadVote (Fintype.card V)) : Prop :=
-  i < r.2.events.length ∧ r.2.point.HonestAt y (evtTime r i) ∧
-    ∃ e, (eventLog r y i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
-      ∃ m ∈ ℓ.emits, m.msg = .head v
 
 private def OriginsThrough (b : Time) (s : Nat) : Prop :=
   ∀ k l x z, k ≤ s → l ≤ s → OriginBy r b k x → OriginBy r b l z → CompatibleNodes r x z
