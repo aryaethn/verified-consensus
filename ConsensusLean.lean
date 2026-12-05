@@ -201,6 +201,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Adja
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.OutageCallDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadCoverage
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PtcRelayFrame
