@@ -36,7 +36,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.Lemmas.Tactic.Linarith
 
-set_option linter.style.longFile 2400
+set_option linter.style.longFile 2600
 
 public section
 
@@ -1215,7 +1215,7 @@ theorem head_in_early_view_of_post_stop_service (hv : (epbsSystem ep V).Valid r)
     (full : v.target.status = .full → ∃ w m P, P.Binds B id ∧
       r.2.point.HonestAt w (evtTime r m) ∧ SendOrAdmitAt r w m (.envelope P) ∧
       deadline r y j (max (evtTime r m) b₁) r.1.ΔAC ≤ c) :
-    B ∈ (Reads.atCut r y j).node.fg.tree ∧
+    B ∈ (Reads.atCut r y j).node.fg.tree ∧ B ∈ ℓ.frame.tree ∧
       v ∈ ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s
         (Goldilocks.AC.ETime.of c)).support := by
   have stored : B ∈ (Reads.atCut r y j).node.fg.tree ∧
@@ -1233,7 +1233,7 @@ theorem head_in_early_view_of_post_stop_service (hv : (epbsSystem ep V).Valid r)
     hsigner huse honest hheads consumeHead (hdVote.trans call)
   have hblock : (eraseBlock B, u) ∈ (eraseState use.acPre).blocks :=
     List.mem_map.mpr ⟨(eraseBlock B, u), hblocks.symm ▸ hb, rfl⟩
-  refine ⟨hheld, honest_votes_in_early_view (A := eraseState use.acPre) hs
+  refine ⟨hheld, hB, honest_votes_in_early_view (A := eraseState use.acPre) hs
     ⟨u', hu'.trans_le hdVote, hballot⟩ ?_ ⟨eraseBlock B, u, hblock, hroot, hu⟩ ?_⟩
   · exact ⟨eraseBlock B, ⟨B, hB, rfl⟩, hroot, hs ▸ hslot, fun h => hpending (h.trans hs)⟩
   · intro hf
@@ -2004,10 +2004,6 @@ theorem restored_gate_cover_or_result_of_holder_casts {avail : PayloadId → Tim
     (huse : (eventLog r y j)[0]? = some use) (hcut : use.cut = .ac ℓ)
     (hy : HonestCut r y j) (honest : r.2.point.HonestAt y (evtTime r j))
     (compare : CompatibleNodes r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
-    (hTree : (eraseFrame ℓ.frame).tree.Finite)
-    (hRoot : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (eraseFrame ℓ.frame).tree)
-    (candidate : RunExtends r ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ a →
-      Confirmation.Candidate (eraseFrame ℓ.frame) s a)
     (hcount : O.card < H.card)
     (holders : ∀ k ∈ H, r.2.point.HonestAt (r.2.key k) (r.2.cutTime j))
     (participants : ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s ⊤).participants ⊆ H ∪ O)
@@ -2042,8 +2038,58 @@ theorem restored_gate_cover_or_result_of_holder_casts {avail : PayloadId → Tim
   have htime := Family.evtTime_of he
   have hd {sent : Time} (ht : sent ≤ 4 * r.1.ΔAC * s + r.1.ΔAC) :=
     restored_regular_deadline hv he haw hrestore ht
-  refine Or.inr (regular_gate_result_of_resolved_holders hv he haw' huse hTree hRoot
-    (candidate hFa) hcount holders participants ?_)
+  have hFrame : ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y j).node := by
+    have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
+      rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+      exact Finset.mem_univ _
+    have hlog := eventLog_tick_first r y j t he haw' hsel
+    rw [List.head?_eq_getElem?, huse] at hlog
+    rw [Option.some.inj hlog] at hcut
+    cases hcut
+    rfl
+  have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
+  have hTree : (eraseFrame ℓ.frame).tree.Finite := hFrame ▸ AC.erase_finite hreach
+  have hRoot : Set.InjOn (fun B => B.root) (eraseFrame ℓ.frame).tree :=
+    hFrame ▸ AC.erase_injOn hreach
+  suffices resolved : ∀ k ∈ H, ∃ v, v.signer = k ∧
+      v ∈ ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s (ETime.of c)).support ∧
+      Extends (eraseFrame ℓ.frame) a v.target ∧ ∃ B ∈ ℓ.frame.tree, B.root = v.target.root ∧
+        B.slot ≤ s ∧ (B.slot = s → v.target.status = .pending) by
+    have hne : H.Nonempty := Finset.card_pos.mp (Nat.zero_le O.card |>.trans_lt hcount)
+    obtain ⟨k, hk⟩ := hne
+    obtain ⟨v, _, _, hav, B, hB, hBr, hBs, hpend⟩ := resolved k hk
+    obtain ⟨C, hC, hCr⟩ := root_of_extends_left (Φ := eraseFrame ℓ.frame)
+      ⟨eraseBlock B, ⟨B, hB, rfl⟩, hBr⟩ hav
+    obtain ⟨D, hD, rfl⟩ := hC
+    have slotBound {z : Node} (path : Extends (eraseFrame ℓ.frame) a z)
+        {Y : Beacon (Fintype.card V)} (hY : Y ∈ (eraseFrame ℓ.frame).tree) (hYr : Y.root = z.root)
+        (hYs : Y.slot ≤ s) (hYp : Y.slot = s → z.status = .pending) :
+        a.status = .pending ∨ D.slot < s := by
+      induction path generalizing Y with
+      | refl =>
+        have hDe : eraseBlock D ∈ (eraseFrame ℓ.frame).tree := ⟨D, hD, rfl⟩
+        have hDY := hRoot hDe hY (hCr.trans hYr.symm)
+        subst Y
+        rcases lt_or_eq_of_le hYs with hlt | heq
+        · exact Or.inr hlt
+        · exact Or.inl (hYp heq)
+      | tail _ edge ih =>
+        obtain ⟨P, hP, hPr, split | ⟨_, X, hX, hXr, bind⟩⟩ := edge
+        · obtain rfl := hRoot hY hP (hYr.trans split.2.1)
+          exact ih hP hPr hYs (fun _ => split.1)
+        · obtain rfl := hRoot hY hX (hYr.trans hXr.symm)
+          have hlt := bind.2.1.trans_le hYs
+          exact ih hP hPr hlt.le (fun eq => (hlt.ne eq).elim)
+    have hDslot := slotBound hav (Y := eraseBlock B) ⟨B, hB, rfl⟩ hBr hBs hpend
+    rw [hFrame] at hD
+    have candidate : Confirmation.Candidate (eraseFrame ℓ.frame) s a := by
+      rw [hFrame]
+      exact ⟨eraseBlock D, ⟨D, hD, rfl⟩,
+        anc_erase (Goldilocks.Anc.restrict .refl hD.2), hCr, hDslot⟩
+    exact Or.inr (regular_gate_result_of_resolved_holders hv he haw' huse hTree hRoot
+      candidate hcount holders participants fun k hk => by
+        obtain ⟨v, hv, hs, ha, _⟩ := resolved k hk
+        exact ⟨v, hv, hs, ha⟩)
   intro k hk
   obtain ⟨i, v, q, hvk, hvs, hq, hvq, hx, hav, hslot, hpend⟩ := casts k hk
   obtain ⟨hsend, _, _, hi⟩ := head_cast_sends hv hq hvq
@@ -2070,12 +2116,14 @@ theorem restored_gate_cover_or_result_of_holder_casts {avail : PayloadId → Tim
       full_source_of_head_tally hv clean adm hq hvq hx le_rfl hih hB (ht ▸ .refl)
     exact ⟨_, m, P, hp, hm, hP, hd (hmi.trans hi)⟩
   have ha := htargets B v.target.status hB (by rw [hBr]; exact hav)
-  obtain ⟨hheld, hsup⟩ := head_in_early_view_of_post_stop_service hv clean post he haw' huse hcut
-    honest (hct.trans htime.symm.le) hx hsend (hd hi) hsrc' ha hvs hBr
-    (hvs ▸ hBD.symm ▸ hDs) (fun h => hpend B hBheld hBr (h.trans hvs.symm))
+  have hBs : B.slot ≤ s := hvs ▸ hBD.symm ▸ hDs
+  have hBp (h : B.slot = s) : v.target.status = .pending :=
+    hpend B hBheld hBr (h.trans hvs.symm)
+  obtain ⟨hheld, hframe, hsup⟩ := head_in_early_view_of_post_stop_service hv clean post he haw'
+    huse hcut honest (hct.trans htime.symm.le) hx hsend (hd hi) hsrc' ha hvs hBr hBs hBp
     (hvk.symm ▸ holders k hk) (headCall v hvs) (fun P h => consume B h P) hfull
   exact ⟨v, hvk, hsup, run_extends_in_tick_frame hv clean he haw' huse hcut hy htargets hav
-    ⟨B, hheld, hBr⟩⟩
+    ⟨B, hheld, hBr⟩, B, hframe, hBr, hBs, hBp⟩
 
 /-- Apply prefix safety to the logged emission of the same tally used to source
 the FULL binding. The read can be a strict ancestor of its prefix origin. -/
