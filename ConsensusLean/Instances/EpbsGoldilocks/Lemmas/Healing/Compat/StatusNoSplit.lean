@@ -1,0 +1,155 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusAnchor
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+
+/-! # No sibling status above the voter's live locks (`StatusLockNoSplit`, lock clause)
+
+A live lock `l₀` of the voter at the cut before a later honest cast `c`, above a sibling
+`⟨B, st'⟩` of a FULL or EMPTY source `L = ⟨B, st⟩`, is a source of `Q` too (a high lock above the
+floor: `StatusCutSource`). Two sources are then compared as in `nodesComparable_of_sources`
+(Refined.lean), with the carry restricted to the ballots emitted before the cast
+(`StatusPrior`), which is what the induction over the emission index provides:
+
+* same slot: `RefinedSameSlot`;
+* `L.slot < l₀.slot`: `l₀`'s counted ballot is emitted before `l₀`'s cut, so before the cast, and
+  the carry of `L` reaches it;
+* `l₀.slot < L.slot`: `L`'s counted ballot is of a slot below the cast's, so emitted before it
+  (`emittedAt_time_lt`), and the carry of `l₀` (or, for a PENDING `l₀`, its beacon ancestry)
+  reaches it.
+
+Either way one node lies above both `⟨B, st⟩` and `⟨B, st'⟩`, which the refined tree forbids. A
+current-slot lock is the second case: its counted ballot precedes the cast. This mirrors stock's
+comparison of an authenticated record source with the anchor's lock
+(Goldilocks/Lemmas/Growing/Obligations/Healthy/CurrentSources.lean:126-150); the status clause is
+the one ePBS adds. The confirmations of the cast's event remain a named input
+(`StatusConfirmNoSplit`). -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- Two refined nodes of one beacon, the lower FULL or EMPTY, are equal. -/
+theorem status_eq_of_extends_same {n : Nat} {Φ : Frame n}
+    (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree) {B : Beacon n} (hB : B ∈ Φ.tree)
+    {s₁ s₂ : Status} (hs₁ : s₁ ≠ .pending) (h : Extends Φ ⟨B.root, s₁⟩ ⟨B.root, s₂⟩) :
+    s₁ = s₂ := by
+  rcases root_or_slot_lt hRoot h hB rfl with ⟨-, hp | he⟩ | ⟨C, hC, hCr, hlt⟩
+  · exact (hs₁ hp).elim
+  · exact (Node.mk.inj he).2
+  · obtain rfl := hRoot hC hB hCr
+    exact (lt_irrefl _ hlt).elim
+
+/-- **No honest refined node is above two sibling statuses.** -/
+theorem not_runExtends_siblings (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
+    {st st' : Status} (hst : st ≠ .pending) (hst' : st' ≠ .pending) (hne : st' ≠ st) {y : Node}
+    (h₁ : RunExtends r ⟨B.root, st⟩ y) (h₂ : RunExtends r ⟨B.root, st'⟩ y) : False := by
+  have hinj := (heldBlocks_coherent hv hnc).1.mono (honestBlocks_subset_held (r := r))
+  rcases nodesComparable_iff.mp (nodesComparable_of_common hv hnc h₁ h₂) with h | h <;>
+    obtain ⟨F, -, h⟩ := runExtends_iff.mp h
+  · exact hne (status_eq_of_extends_same (Φ := ⟨HonestBlocks r, F, ∅⟩) hinj hB hst h).symm
+  · exact hne (status_eq_of_extends_same (Φ := ⟨HonestBlocks r, F, ∅⟩) hinj hB hst' h)
+
+/-- **Named input: a live lock above a sibling status is a source.** A lock held at cut `j` by a
+node honest after event `j`, of a slot above `L.slot - k`, with its target above a status node of
+`L`'s beacon, belongs to `Q` at `j`. For the high source family: the slot clears the floor
+(`σ + k ≤ L.slot`) and the target is above `L`'s high beacon. -/
+def StatusCutSource (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ v j, j < r.2.events.length →
+    r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
+    ∀ l₀ ∈ (Reads.atCut r v j).node.ac.locks,
+      L.slot < l₀.slot + (Family.params (Reads.atCut r v j)).k + 1 →
+      ∀ st', RunExtends r ⟨L.target.root, st'⟩ l₀.target → Q l₀ j
+
+theorem statusCutSource_iff {Q : Lock → Nat → Prop} : StatusCutSource r Q ↔
+    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ v j, j < r.2.events.length →
+      r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
+      ∀ l₀ ∈ (Reads.atCut r v j).node.ac.locks,
+        L.slot < l₀.slot + (Family.params (Reads.atCut r v j)).k + 1 →
+        ∀ st', RunExtends r ⟨L.target.root, st'⟩ l₀.target → Q l₀ j := Iff.rfl
+
+/-- **Named input: no sibling status above the cast event's confirmations** (the confirmation
+clause of `StatusLockNoSplit`). -/
+def StatusConfirmNoSplit (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+    r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+    StatusPrior r Q z j → ∀ st', st' ≠ .pending → st' ≠ L.target.status →
+      ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, ∀ x,
+        Compat.Confirms (Family.params (Reads.atCut r (r.2.key c.signer) j)) q' x →
+        ¬ RunExtends r ⟨L.target.root, st'⟩ x
+
+theorem statusConfirmNoSplit_iff {Q : Lock → Nat → Prop} {z : Time} :
+    StatusConfirmNoSplit r Q z ↔
+    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+      r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+      StatusPrior r Q z j → ∀ st', st' ≠ .pending → st' ≠ L.target.status →
+        ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, ∀ x,
+          Compat.Confirms (Family.params (Reads.atCut r (r.2.key c.signer) j)) q' x →
+          ¬ RunExtends r ⟨L.target.root, st'⟩ x := Iff.rfl
+
+/-- **`StatusLockNoSplit` from the source comparison.** The lock clause holds for a family with
+counted provenance, same-slot comparability, the beacon carry and the floor `σ + k ≤ L.slot`
+(through `StatusCutSource`), given the carry before the cast; the confirmation clause is
+`StatusConfirmNoSplit`. -/
+theorem statusLockNoSplit_of_sources (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
+    (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q) (hQc : StatusCutSource r Q)
+    (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
+    (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
+      r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b)
+    (hX : StatusConfirmNoSplit r Q z) : StatusLockNoSplit r Q z := by
+  rw [statusLockNoSplit_iff]
+  intro L n hL hst c j hc hjz hlt hab hprior st' hst' hne
+  refine ⟨fun l₀ hl₀ hfl hl₀B => ?_,
+    statusConfirmNoSplit_iff.mp hX L n hL hst c j hc hjz hlt hab hprior st' hst' hne⟩
+  have hCB := honestChildBinds hv hnc
+  obtain ⟨q₀, hq₀, -, hhon⟩ := emittedAt_iff.mp hc
+  have hi : j < r.2.events.length := emittedAt_lt_length hv hc
+  have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q₀ hq₀).1
+  have hvh : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (j + 1)) := hqt ▸ hhon
+  have hQ₀ : Q l₀ j := statusCutSource_iff.mp hQc L n hL hst _ j hi hvh l₀ hl₀ (by omega) st'
+    hl₀B
+  have hjz' : r.2.cutTime j ≤ z := (cutTime_le hv (by omega) hi).trans hjz
+  obtain ⟨⟨B, hB, hBr⟩, aL, jL, hjLn, haL, haLs, hLaL⟩ := refinedCountedBefore_iff.mp hC L n hL
+  have hLt : L.target = ⟨B.root, L.target.status⟩ := by
+    cases hT : L.target; rw [hT] at hBr; simp only [Node.mk.injEq, and_true]; exact hBr.symm
+  -- a node above `L.target` and `l₀.target` contradicts the sibling
+  have key : ∀ y, RunExtends r L.target y → RunExtends r l₀.target y → False := fun y h₁ h₂ =>
+    not_runExtends_siblings hv hnc hB hst hst' hne (hLt ▸ h₁)
+      (hBr ▸ runExtends_trans hl₀B h₂)
+  rcases lt_trichotomy L.slot l₀.slot with hs | hs | hs
+  · -- `l₀`'s counted ballot precedes the cast; the carry of `L` reaches it
+    obtain ⟨-, a, ja, hja, ha, has, hl₀a⟩ := refinedCountedBefore_iff.mp hC l₀ j hQ₀
+    have hjaz : r.2.cutTime (ja + 1) ≤ z := (cutTime_le hv hja (by omega)).trans hjz'
+    have hLa := statusPrior_iff.mp hprior L n hL hst a ja (by omega) ha hjaz (by omega)
+      (hBA L n hL (hQz L n hL) a ja ha hjaz (by omega))
+    exact key a.target hLa hl₀a
+  · rcases nodesComparable_iff.mp (refinedSameSlot_iff.mp hS L n l₀ j hL hQ₀ hs) with h | h
+    · exact key l₀.target h ⟨B, hB, .refl⟩
+    · exact key L.target ⟨B, hB, .refl⟩ h
+  · -- `L`'s counted ballot is of a slot below the cast's, so it precedes the cast
+    have hjL : jL < j := by
+      have hlt' := emittedAt_time_lt hv haL hc (haLs ▸ hlt)
+      by_contra hle
+      have := cutTime_le hv (a := j + 1) (b := jL + 1) (by omega)
+        (emittedAt_lt_length hv haL)
+      exact absurd hlt' (not_lt.mpr this)
+    have hjLz : r.2.cutTime (jL + 1) ≤ z := 
+      (cutTime_le hv (a := jL + 1) (b := j + 1) (by omega) hi).trans hjz
+    have hab₀ := hBA l₀ j hQ₀ (hQz l₀ j hQ₀) aL jL haL hjLz (by omega)
+    have hl₀a : RunExtends r l₀.target aL.target := by
+      by_cases hp : l₀.target.status = .pending
+      · obtain ⟨R, hR, hRr, T, -, hTr, hRT⟩ := ballotAbove_iff.mp hab₀
+        have h := runExtends_pending_of_anc hCB hR hRT aL.target.status
+        rwa [hRr, hTr, ← hp] at h
+      · exact statusPrior_iff.mp hprior l₀ j hQ₀ hp aL jL hjL haL hjLz (by omega) hab₀
+    exact key aL.target hLaL hl₀a
+
+end Consensus.EpbsGoldilocks
+
+end

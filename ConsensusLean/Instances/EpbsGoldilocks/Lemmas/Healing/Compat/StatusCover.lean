@@ -178,7 +178,8 @@ theorem statusCoverInput_of_views (hv : (epbsSystem ep V).Valid r)
   · obtain ⟨-, -, a, ha, hak, has, hsup, -, ⟨X, hX, hXr⟩, j', hj', hem⟩ := hHa k hk'
     have htime : r.2.cutTime (j' + 1) ≤ z := (hmono (j' + 1) (j + 1) (by omega) hi).trans hjz
     have hla : L.slot < a.slot := by omega
-    have hrun := hprior a j' hj' hem htime hla (hBA L n hL (hQz L n hL) a j' hem htime hla)
+    have hrun := statusPrior_iff.mp hprior L n hL hst a j' hj' hem htime hla
+      (hBA L n hL (hQz L n hL) a j' hem htime hla)
     refine ⟨a, ha, hak, hsup, ?_⟩
     rw [hfr] at hB hX ⊢
     exact frame_extends_of_runExtends hinj hr hsub ⟨B, hB, hBr⟩ ⟨X, hX, hXr⟩ hrun

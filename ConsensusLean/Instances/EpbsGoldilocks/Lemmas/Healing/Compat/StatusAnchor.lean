@@ -69,6 +69,7 @@ anchor is not above `⟨B, PENDING⟩`, is `⟨B, PENDING⟩`, or is above `L.ta
 def StatusAnchorGood (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
     r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+    StatusPrior r Q z j →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∀ a d, q.walkDomain = some (a, d) →
@@ -78,6 +79,7 @@ def StatusAnchorGood (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z 
 theorem statusAnchorGood_iff {Q : Lock → Nat → Prop} {z : Time} : StatusAnchorGood r Q z ↔
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
       r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+      StatusPrior r Q z j →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
         (∃ B ∈ q.frame.tree, B.root = L.target.root) →
         ∀ a d, q.walkDomain = some (a, d) →
@@ -88,7 +90,7 @@ theorem statusAnchorGood_iff {Q : Lock → Nat → Prop} {z : Time} : StatusAnch
 theorem statusAnchorGood_of_input (hv : (epbsSystem ep V).Valid r) {Q : Lock → Nat → Prop}
     {z : Time} (hA : StatusAnchorInput r Q z) : StatusAnchorGood r Q z := by
   rw [statusAnchorGood_iff]
-  intro L n hL hst c j hc hjz hlt hab q hq hqe hBf a d had
+  intro L n hL hst c j hc hjz hlt hab _ q hq hqe hBf a d had
   obtain ⟨B, hB, hBr⟩ := hBf
   obtain ⟨-, -, -, -, -, hinj, -⟩ := walkInput_of_head_cast r hv hq hqe
   obtain ⟨y, hay, hy⟩ :=
@@ -108,7 +110,7 @@ theorem statusWalkInput_of_good {Q : Lock → Nat → Prop}
   obtain ⟨B, hB, hBr⟩ := hBf
   refine ⟨B, hB, hBr, fun a d had => ⟨?_, statusDomainInput_iff.mp hD L n hL hst c j hc hjz hlt
     hab q hq hqe ⟨B, hB, hBr⟩ a d had⟩⟩
-  simpa only [hBr] using statusAnchorGood_iff.mp hG L n hL hst c j hc hjz hlt hab q hq hqe
+  simpa only [hBr] using statusAnchorGood_iff.mp hG L n hL hst c j hc hjz hlt hab hprior q hq hqe
     ⟨B, hB, hBr⟩ a d had
 
 /-! ### The anchor from the voter's locks at the cut -/
@@ -122,7 +124,7 @@ the discharge is the refined comparability of high sources with `L`. -/
 def StatusLockNoSplit (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
     r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
-    ∀ st', st' ≠ .pending → st' ≠ L.target.status →
+    StatusPrior r Q z j → ∀ st', st' ≠ .pending → st' ≠ L.target.status →
       (∀ l₀ ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.locks,
         c.slot ≤ l₀.slot + (Family.params (Reads.atCut r (r.2.key c.signer) j)).k →
         ¬ RunExtends r ⟨L.target.root, st'⟩ l₀.target) ∧
@@ -133,7 +135,7 @@ def StatusLockNoSplit (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z
 theorem statusLockNoSplit_iff {Q : Lock → Nat → Prop} {z : Time} : StatusLockNoSplit r Q z ↔
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
       r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
-      ∀ st', st' ≠ .pending → st' ≠ L.target.status →
+      StatusPrior r Q z j → ∀ st', st' ≠ .pending → st' ≠ L.target.status →
         (∀ l₀ ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.locks,
           c.slot ≤ l₀.slot + (Family.params (Reads.atCut r (r.2.key c.signer) j)).k →
           ¬ RunExtends r ⟨L.target.root, st'⟩ l₀.target) ∧
@@ -149,7 +151,7 @@ neither above a sibling status (`StatusLockNoSplit`). -/
 theorem statusAnchorGood_of_locks (hv : (epbsSystem ep V).Valid r) {Q : Lock → Nat → Prop}
     {z : Time} (hN : StatusLockNoSplit r Q z) : StatusAnchorGood r Q z := by
   rw [statusAnchorGood_iff]
-  intro L n hL hst c j hc hjz hlt hab q hq hqe hBf a d had
+  intro L n hL hst c j hc hjz hlt hab hprior q hq hqe hBf a d had
   obtain ⟨B, hB, hBr⟩ := hBf
   obtain ⟨q₀, hq₀, -, hhon⟩ := emittedAt_iff.mp hc
   have hi : j < r.2.events.length := emittedAt_lt_length hv hc
@@ -188,7 +190,8 @@ theorem statusAnchorGood_of_locks (hv : (epbsSystem ep V).Valid r) {Q : Lock →
       (AC.nodeChain_iff.mp (Family.nodeChain_atCut r _ (j + 1))).1).1
   have hrun : RunExtends r ⟨L.target.root, st'⟩ l.target := by
     rw [← hBr]; exact runExtends_of_tally hv hi hvh hq hy
-  obtain ⟨hN₁, hN₂⟩ := statusLockNoSplit_iff.mp hN L n hL hst c j hc hjz hlt hab st' hst' hne
+  obtain ⟨hN₁, hN₂⟩ := statusLockNoSplit_iff.mp hN L n hL hst c j hc hjz hlt hab hprior st' hst'
+    hne
   rcases hlocks l hl with ⟨l₀, hl₀, hsl, -, hex, hext⟩ | ⟨q', hq', -, -, ⟨x, hx, hext⟩, -⟩
   · have hk := Family.lockExpiry_atCut r _ j l₀ hl₀
     refine hN₁ l₀ hl₀ ?_ (runExtends_trans hrun (runExtends_of_local hsub hR hext))

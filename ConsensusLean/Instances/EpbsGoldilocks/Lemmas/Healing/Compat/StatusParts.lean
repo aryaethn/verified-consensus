@@ -24,9 +24,7 @@ def StatusWalkInput (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z :
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
     L.slot < c.slot →
     BallotAbove r L.target.root c →
-    (∀ b j', j' < j → EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z →
-      L.slot < b.slot → BallotAbove r L.target.root b →
-      RunExtends r L.target b.target) →
+    StatusPrior r Q z j →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
@@ -40,9 +38,7 @@ def StatusCoverInput (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z 
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
     L.slot < c.slot →
     BallotAbove r L.target.root c →
-    (∀ b j', j' < j → EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z →
-      L.slot < b.slot → BallotAbove r L.target.root b →
-      RunExtends r L.target b.target) →
+    StatusPrior r Q z j →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       (∃ B ∈ q.frame.tree, B.root = L.target.root) →
       ∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
@@ -71,9 +67,7 @@ theorem statusWalkInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusWalkI
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
       L.slot < c.slot →
       BallotAbove r L.target.root c →
-      (∀ b j', j' < j → EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z →
-        L.slot < b.slot → BallotAbove r L.target.root b →
-        RunExtends r L.target b.target) →
+      StatusPrior r Q z j →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
         (∃ B ∈ q.frame.tree, B.root = L.target.root) →
         ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
@@ -85,9 +79,7 @@ theorem statusCoverInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCove
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
       L.slot < c.slot →
       BallotAbove r L.target.root c →
-      (∀ b j', j' < j → EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z →
-        L.slot < b.slot → BallotAbove r L.target.root b →
-        RunExtends r L.target b.target) →
+      StatusPrior r Q z j →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
         (∃ B ∈ q.frame.tree, B.root = L.target.root) →
         ∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
