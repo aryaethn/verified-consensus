@@ -571,27 +571,18 @@ theorem honest_participant_vote (hrun : SleepyRun r)
   exact (honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)) a' a j' j hj' hj hs
     (ham'.trans ham.symm)
 
-/-- **Every committee member ready at the HEAD duty and honest through the update
-participates in the reader's view.** -/
-theorem ready_seat_participates (hrun : SleepyRun r)
-    (hsvc : ACServiceBefore r r.2.horizon) {y : V} {k m : Nat} {u : Time}
-    (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
-    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
-    (hjoin : AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
-      (updateTime r m)) :
-    ∀ k' ∈ r.2.sel (.c1 m),
-      r.2.point.Ready ((epbsSystem ep V).cDur (epbsContract ep) r) (r.2.key k')
-        (4 * r.1.ΔAC * m + r.1.ΔAC) → r.2.point.HonestAt (r.2.key k') (updateTime r m) →
-      k' ∈ (updateView r y k m).participants := by
-  classical
-  intro k' hk' hrd hhd
-  have hv := hrun.1.1
+/-- **A committee member ready at the HEAD duty casts a recorded HEAD of the slot.** -/
+theorem ready_seat_casts (hv : (epbsSystem ep V).Valid r) {m : Nat} {k' : Fin (Fintype.card V)}
+    (hk' : k' ∈ r.2.sel (.c1 m))
+    (hrd : r.2.point.Ready ((epbsSystem ep V).cDur (epbsContract ep) r) (r.2.key k')
+      (4 * r.1.ΔAC * m + r.1.ΔAC))
+    (hTh : 4 * r.1.ΔAC * m + r.1.ΔAC ≤ r.2.horizon) :
+    ∃ (a : HeadVote (Fintype.card V)) (j : Nat), EmittedAt r a j ∧ a.signer = k' ∧
+      a.slot = m := by
   have hΔ := r.1.ΔAC_pos
   let v := r.2.key k'
   let T : Time := 4 * r.1.ΔAC * m + r.1.ΔAC
   have hT0 : 0 ≤ T := by positivity
-  have hTd : T ≤ updateTime r m := by unfold updateTime; linarith
-  have hTh : T ≤ r.2.horizon := hTd.trans (hdu.trans hy.2.1)
   have hrT : ReadyRead ep r v T := ⟨hT0, hTh, hrd⟩
   have hhon : r.2.point.HonestAt v T := hrd.1
   have hawake : r.1.awake v T = true := hrd.2 T (max_le hT0 (by
@@ -627,6 +618,28 @@ theorem ready_seat_participates (hrun : SleepyRun r)
     linarith
   obtain ⟨a, j, -, hE, hsg, ham⟩ := seat_casts_by_deadline hv hkt (hkv ▸ hk') hjoinT hhon
   rw [hkv] at hsg
+  exact ⟨a, j, hE, hsg, ham⟩
+
+/-- **Every committee member ready at the HEAD duty and honest through the update
+participates in the reader's view.** -/
+theorem ready_seat_participates (hrun : SleepyRun r)
+    (hsvc : ACServiceBefore r r.2.horizon) {y : V} {k m : Nat} {u : Time}
+    (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
+    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    (hjoin : AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
+      (updateTime r m)) :
+    ∀ k' ∈ r.2.sel (.c1 m),
+      r.2.point.Ready ((epbsSystem ep V).cDur (epbsContract ep) r) (r.2.key k')
+        (4 * r.1.ΔAC * m + r.1.ΔAC) → r.2.point.HonestAt (r.2.key k') (updateTime r m) →
+      k' ∈ (updateView r y k m).participants := by
+  classical
+  intro k' hk' hrd hhd
+  have hv := hrun.1.1
+  have hΔ := r.1.ΔAC_pos
+  have hTh : 4 * r.1.ΔAC * m + r.1.ΔAC ≤ r.2.horizon := by
+    refine le_trans ?_ (hdu.trans hy.2.1)
+    unfold updateTime; linarith
+  obtain ⟨a, j, hE, hsg, ham⟩ := ready_seat_casts r hv hk' hrd hTh
   obtain ⟨t, ht, hmem⟩ := emitted_stamped hrun hsvc hk hy hdu hud hjoin hE ham (hsg ▸ hhd)
   refine Finset.mem_image.mpr ⟨a, ?_, hsg⟩
   change a ∈ ((eraseState (Reads.atCut r y k).node.ac).heads.read m ⊤ _).held

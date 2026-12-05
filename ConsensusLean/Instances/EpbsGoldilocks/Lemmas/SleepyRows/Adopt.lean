@@ -21,6 +21,9 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 
 /-! # A later regular update adopts a held proposal
 
@@ -210,15 +213,67 @@ theorem pivot_heads (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
   rw [h1]
   exact h2
 
-/-- **Some honest HEAD of a positive slot is recorded**: a committee member ready at the HEAD
-duty and honest through the update (`committee_bound`) casts one. -/
-theorem honest_head_exists (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon)
-    {s : Nat} (hs : 0 < s) (hd : updateTime r s ≤ r.2.horizon) :
+/-- **Some honest HEAD of a slot is recorded** when its update is before the horizon: a
+committee member ready at the HEAD duty (`committee_bound`) casts one (`ready_seat_casts`). -/
+theorem honest_head_exists (hrun : SleepyRun r) (y : V) {s : Nat}
+    (hd : updateTime r s ≤ r.2.horizon) :
     ∃ (a : HeadVote (Fintype.card V)) (j : Nat), EmittedAt r a j ∧ a.slot = s := by
-  sorry
+  classical
+  have hΔ := r.1.ΔAC_pos
+  have hc := committee_bound hrun y s hd
+  obtain ⟨v, hv'⟩ := Finset.card_pos.mp (lt_of_le_of_lt (Nat.zero_le _) hc)
+  obtain ⟨hvK, hrd, -⟩ := Finset.mem_filter.mp hv'
+  obtain ⟨k', hk', rfl⟩ := Finset.mem_map.mp hvK
+  obtain ⟨a, j, hE, -, ham⟩ := ready_seat_casts r hrun.1.1 hk' hrd
+    (le_trans (by unfold updateTime; linarith) hd)
+  exact ⟨a, j, hE, ham⟩
 
-/-- **The label of a confirmation event is at most its slot**: an optimistic read is of the
-current slot, a regular read of the slot whose update it is. -/
+/-- **The label of a confirmation event is at most its slot**, on the unfolded body of
+`SlottedConfirmation`: an optimistic read is of the current slot, a regular read is the update
+tick's read of the previous slot (`regularTally_native`). -/
+theorem event_label_le_of (hv : (epbsSystem ep V).Valid r) {y : V} {j p ℓ : Nat} {x : Node}
+    (hx : ∃ e, (eventLog r y j)[p]? = some e ∧ ∃ ℓ', e.cut = .ac ℓ' ∧
+      ((∃ q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length),
+        q.kind = .regular ∧ q.slot = ℓ ∧
+          Confirmation.getConfirmation q.frame q.slot q.heads = some x) ∨
+      let sp := Family.params (Reads.atCut r y j)
+      let t := evtTime r j
+      let Φ := eraseFrame ℓ'.frame
+      ℓ = sp.slot t ∧ ∃ U, OptimisticInput e ℓ' t U ∧ Confirmation.optimisticSelect sp Φ t
+        (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some x)) :
+    4 * r.1.ΔAC * ℓ ≤ evtTime r j := by
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hΔ := r.1.ΔAC_pos
+  obtain ⟨e, he, ℓ', -, ⟨q, hq, hk, hs, -⟩ | ⟨hs, -⟩⟩ := hx
+  · -- a regular read is the tick's update of the previous slot
+    have hqi : q ∈ Reads.talliesAt r y j :=
+      (mem_talliesAt_iff hv).mpr ⟨p, e, he, (tallyDelta_eq e).symm ▸ hq⟩
+    obtain ⟨t, s', hev, -, hst, ht, hqe⟩ := regularTally_native
+      (by simpa only [tallyDelta_eq] using (mem_talliesAt_iff hv (q := q)))
+      (fun he' _ hc => eventLog_ac_step r hv he' hc) hqi hk
+    have hqs : q.slot = s' := by rw [hqe]
+    have htj : evtTime r j = t := by
+      simp only [evtTime, Model.Run.cutTime, hev]
+      rfl
+    have hts : (Family.params (Reads.atCut r y j)).ts ((s' + 1 : Nat) : Int) =
+        4 * r.1.ΔAC * ((s' + 1 : Nat) : Int) := rfl
+    have hD : (Family.params (Reads.atCut r y j)).Δ = r.1.ΔAC := rfl
+    rw [hst, hts, hD] at ht
+    rw [htj, ← hs, hqs, ht]
+    push_cast
+    nlinarith
+  · -- an optimistic read is of the current slot
+    have hlen : j < r.2.events.length := by
+      by_contra! hi
+      simp [eventLog, List.getElem?_eq_none hi] at he
+    have hj0 : 0 ≤ evtTime r j :=
+      hl.cutTime_mono 0 (j + 1) (Nat.zero_le _) (Nat.succ_le_of_lt hlen)
+    rw [hs]
+    exact (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y j)) hj0
+      ((Family.params (Reads.atCut r y j)).slot (evtTime r j))).mpr le_rfl
+
+/-- **The label of a confirmation event is at most its slot.** Waits on a characterising lemma
+of `SlottedConfirmation` from the Sleepy invariant lane; then it is `event_label_le_of`. -/
 theorem event_label_le (hv : (epbsSystem ep V).Valid r) {y : V} {j p ℓ : Nat} {x : Node}
     (hx : SlottedConfirmation r y j p ℓ x) : 4 * r.1.ΔAC * ℓ ≤ evtTime r j := by
   sorry
@@ -250,7 +305,7 @@ theorem pivot_event (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
     (hx : SlottedConfirmation r y j p ℓ x) (hj : evtTime r j ≤ updateTime r B.slot) :
     CompatibleNodes r x ⟨B.root, .pending⟩ := by
   rcases Nat.lt_or_ge ℓ B.slot with hlt | hge
-  · obtain ⟨a, j', hE, ham⟩ := honest_head_exists r hrun hsvc hB.slot_pos hd
+  · obtain ⟨a, j', hE, ham⟩ := honest_head_exists r hrun (r.2.key B.proposer) hd
     obtain ⟨htgt, -, -⟩ := pivot_head_eq r h hrun hsvc hfr hB hready hhold hE ham
     obtain ⟨w', j'', q, e, ℓ', hw', he, hc, hem⟩ :=
       honestLogHead_iff.mp (honestLogHead_of_emitted hrun.1.1 hE)
@@ -414,7 +469,7 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
     unfold updateTime
     nlinarith
   have hgB : RunExtends r ⟨ep.genesisRoot, .pending⟩ ⟨B.root, .pending⟩ := by
-    obtain ⟨a, j, hE, ham⟩ := honest_head_exists r hrun hsvc hB.slot_pos hdh
+    obtain ⟨a, j, hE, ham⟩ := honest_head_exists r hrun (r.2.key B.proposer) hdh
     exact (pivot_head_eq r h hrun hsvc hfr hB hready hhold hE ham).2.2
   -- events before the cut `i` of a tick at the proposal slot's update are comparable with it
   have hcmpAt : ∀ {x' : V} {i : Nat}, r.2.events[i]? = some (.tick x' (updateTime r B.slot)) →
@@ -504,7 +559,7 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
             (hslot ▸ hℓm))
       · have hm1 : m = B.slot + 1 := by omega
         exact hr.nextSlotCarry r hrun hsvc hfr hB hready hhold hpivot
-          (honest_head_exists r hrun hsvc hB.slot_pos hdh) a j' hE (hslot.trans hm1)
+          (honest_head_exists r hrun (r.2.key B.proposer) hdh) a j' hE (hslot.trans hm1)
     -- the reader's events are comparable with the proposal, through the event above it
     refine cover (fun x hx => ?_) hheads
     have hzE : EventWithin r k z :=
