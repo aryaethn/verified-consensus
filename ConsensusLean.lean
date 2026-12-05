@@ -121,6 +121,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastS
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastThrough
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CoverThrough
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CoverThroughRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
