@@ -7,8 +7,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
@@ -389,6 +391,43 @@ private theorem batch_root_of_support {n s : Nat} {A : State n} {Φ : Frame n}
     exact ⟨B, hB, hr⟩
   · exact (not_top_lt ht).elim
 
+/-- Restrict a refined run path to an honest cut whose frame holds both endpoints.
+Only blocks between the endpoints must be recovered from the native store. -/
+private theorem runPath_in_erasedFrame (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {y : V} {j : Nat} (hon : HonestCut r y j)
+    {x w : Node} {B C : Beacon (Fintype.card V)}
+    (hB : B ∈ (Goldilocks.Node.frame (Reads.atCut r y j).node).tree)
+    (hC : C ∈ (Goldilocks.Node.frame (Reads.atCut r y j).node).tree)
+    (hx : B.root = x.root) (hw : C.root = w.root) (path : RunExtends r x w) :
+    Extends (eraseFrame (Goldilocks.Node.frame (Reads.atCut r y j).node)) x w := by
+  obtain ⟨F, _, path⟩ := path
+  have coh := FGProjection.RunCuts.held_coherent r hv hnc (S := HonestBlocks r)
+    honestBlocks_subset_held
+  have sub := store_subset_honestBlocks hv hon.1 hon.2
+  have localPath : Extends (Goldilocks.Node.frame (Reads.atCut r y j).node) x w := by
+    apply extends_transport_between (h := path)
+    intro D hD s hxD hDw
+    have hxx : x = ⟨B.root, x.status⟩ := by cases x; simp [hx]
+    rw [hxx] at hxD
+    obtain ⟨E, hE, hEr, hBE⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F, ∅⟩) coh.1 (sub hB.1) hxD
+    rw [coh.1 hE hD hEr] at hBE
+    obtain ⟨Z, hZ, hZr, hDZ⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F, ∅⟩) coh.1 hD hDw
+    rw [coh.1 hZ (sub hC.1) (hZr.trans hw.symm)] at hDZ
+    have hDC := store_anc_of_honest_anc coh sub hDZ hC.1
+    have hDt : D ∈ (Reads.atCut r y j).node.fg.tree := by
+      by_cases h : D = C
+      · exact h ▸ hC.1
+      · exact (hDC.mem h).1
+    exact ⟨hDt, hB.2.trans (store_anc_of_honest_anc coh sub hBE hDt)⟩
+  clear hw path
+  induction localPath with
+  | refl => exact .refl
+  | tail _ step ih =>
+    obtain ⟨A, hA, hr, h | ⟨hp, D, hD, hDr, hb⟩⟩ := step
+    · exact ih.tail ⟨eraseBlock A, ⟨A, hA, rfl⟩, hr, Or.inl h⟩
+    · exact ih.tail ⟨eraseBlock A, ⟨A, hA, rfl⟩, hr,
+        Or.inr ⟨hp, eraseBlock D, ⟨D, hD, rfl⟩, hDr, hb⟩⟩
+
 /-- Initialize protection from the regular batch of an opening. The votes and
 old locks are checked in the logged frame; the fresh lock is made live in the
 read frame. An already advanced floor requires neither local witness. -/
@@ -413,7 +452,7 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
         let sp := Family.params (Reads.atCut r y j)
         let A := eraseState e.acPre
         let Φ := eraseFrame ℓ.frame
-        (Extends Φ x (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) x) ∧
+        (RunExtends r x (AC.anchor sp A Φ t) ∨ RunExtends r (AC.anchor sp A Φ t) x) ∧
         (B ∈ Ψ.tree ∧ ∀ C ∈ L.node.fg.tree, Ψ.Anc Ψ.F C → Ψ.Anc C B →
           C ∈ Ψ.viableTree L.node.fg.tree)))
     {z : Time} (net : NetService r g z) (deadline : slotStart r B.slot + 6 * r.1.ΔAC ≤ z)
@@ -510,10 +549,19 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
     rw [hpre]
     exact joined
   obtain ⟨locks, record⟩ := fields joinedPre
-  obtain ⟨finite, root, _, _, _⟩ := Family.frame_wellFormed_atCut r y j
+  obtain ⟨finite, root, floorMem, _, _⟩ := Family.frame_wellFormed_atCut r y j
   rw [hpre, hframe] at anchor locks record
+  have htime := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+    j (j + 1) (Nat.le_succ j) (List.getElem?_eq_some_iff.mp hev).1
+  have hjhon : HonestCut r y j := ⟨hjk.le.trans hk, fun hf =>
+    ready.2.2.1 (r.2.point.faultyAt_mono (htime.trans hj.le) hf)⟩
+  rw [← hpre] at anchor
+  obtain ⟨_, ⟨D, hD, rfl⟩, hDr⟩ := AC.anchor_root (A := eraseState e.acPre) (t := t) floorMem
+  have hcomp := anchor.imp (runPath_in_erasedFrame hv hnc hjhon hC hD rfl hDr)
+    (runPath_in_erasedFrame hv hnc hjhon hD hC hDr rfl)
+  rw [hpre] at hcomp
   obtain ⟨written, lock⟩ :=
-    regular_confirms_of_majority finite root candidate hgen anchor subset size faults
+    regular_confirms_of_majority finite root candidate hgen hcomp subset size faults
       participants supporters
   have hr := batchFrame_transport hv hnc hjk.le hk written held
   have hslot := (batch_regularPhase (r := r) y k s).1
