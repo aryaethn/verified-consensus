@@ -33,6 +33,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Laws
@@ -684,7 +685,7 @@ theorem opening_extends_adjacent_cast (hv : (epbsSystem ep V).Valid r)
   · obtain ⟨b, hb, rfl, hbs, finite, hFb, seats, H, sub, faults, part, votes, walk', ready⟩ :=
       step A walk
     exact lift (AC.tryHead_target_extends finite inj floor hb (by rw [← clock, slot]; omega)
-      hFb seats H sub faults part votes walk' rooted ready self e he a msg)
+      hFb seats H sub (by omega) part votes walk' rooted ready self e he a msg)
 
 /-- Inputs for comparing an opening with a particular indexed lock origin. The
 replay is the supplier's exact AC step, not an assumption about the lock's age. -/
@@ -1737,8 +1738,8 @@ private theorem accepted_anchor_step (hv : (epbsSystem ep V).Valid r)
     omega
 
 open Goldilocks Model FGProjection.RunCuts in
-/-- The final-window reader conclusion from actual own acceptance, parent lines and
-mature progress evidence. Slot spacing by itself does not imply a height rise. -/
+/-- Own acceptance is recovered at each selected proposal. The parent and progress
+supplier sees the indexed accepting calls: slot spacing alone gives no height rise. -/
 theorem final_window_of_anchor_parents (hn : 0 < (pubOf r.1).n) {g T : Time} {X : ℕ+}
     (healthy : HealthyRun r g) (svc : RegimeService ep V)
     (run : Growing.FGLocalRun (epbsAC (sp ep r.1 hn)).genesisPayload (honestAt r.2)
@@ -1749,10 +1750,13 @@ theorem final_window_of_anchor_parents (hn : 0 < (pubOf r.1).n) {g T : Time} {X 
       Blocks.HonestReadyIn r.2.point r.2.key (fun u => r.2.sel (.proposer u))
         (s + j) ((epbsSystem ep V).cDur (epbsContract ep) r) (slotStart r (s + j)) r.1.ΔAC)
     (hT : slotStart r (s + 3 * ep.fgSlots) + r.1.ΔAC ≤ T) (horizon : T ≤ r.2.horizon)
-    (steps : ∀ (I : Fin 4 → Nat) (P : Fin 4 → Beacon (Fintype.card V)),
+    (parents : ∀ (I : Fin 4 → Nat) (P : Fin 4 → Beacon (Fintype.card V)),
       (∀ j, HonestProposal r (I j) (P j)) →
       (∀ j : Fin 4, (P j).slot = s + (j : Nat) * ep.fgSlots) →
-      (∀ j, AcceptAt r (r.2.key (P j).proposer) (I j) (P j)) ∧
+      (∀ j, let y := r.2.key (P j).proposer
+        ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y (I j))))
+          (o : Wire.Object (Fintype.card V)), (eventLog r y (I j))[p]? = some e ∧
+            e.origin = .own (some (.propose (P j).slot)) o true ∧ e.cut = .fg (.block (P j) true)) →
       ∀ j : Fin 3,
         let B := P j.castSucc
         let C := P j.succ
@@ -1770,7 +1774,10 @@ theorem final_window_of_anchor_parents (hn : 0 < (pubOf r.1).n) {g T : Time} {X 
       ∀ y, ReadyRead ep r y T → ∃ status, OnChain ep r .finalized y T (eraseBlock B) status := by
   obtain ⟨I, P, proposals⟩ := final_window_proposals healthy.1.1 hs (hT.trans horizon) duties
   have slots (j : Fin 4) := (proposals j).2.1
-  obtain ⟨accepted, parents⟩ := steps I P (fun j => (proposals j).1) slots
+  have own (j : Fin 4) := proposal_own_accept healthy.1.1 healthy.1.2
+    (proposals j).1 (by rw [slots j]; omega)
+  have accepted (j : Fin 4) := (own j).1
+  have lines := parents I P (fun j => (proposals j).1) slots (fun j => (own j).2)
   have honest (j : Fin 4) : r.2.point.HonestAt (r.2.key (P j).proposer) (evtTime r (I j)) := by
     rw [(proposals j).1.1.evtTime_eq_slotStart]
     exact fun bad => (proposals j).1.2
@@ -1780,7 +1787,7 @@ theorem final_window_of_anchor_parents (hn : 0 < (pubOf r.1).n) {g T : Time} {X 
         (P j.castSucc).root).h <
       ((Reads.atCut r (r.2.key (P j.succ).proposer) (I j.succ + 1)).node.fg.σ
         (P j.succ).root).h := by
-    obtain ⟨_, parent, line, rows⟩ := parents j
+    obtain ⟨_, parent, line, rows⟩ := lines j
     exact accepted_anchor_step healthy.1.1 healthy.1.2
       (accepted j.castSucc) (accepted j.succ) (honest j.castSucc) (honest j.succ) parent line rows
   have bound j := store_subset_honestBlocks healthy.1.1
