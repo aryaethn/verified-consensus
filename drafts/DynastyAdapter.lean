@@ -45,9 +45,10 @@ noncomputable def dynamicAdapter (S : Setup) (cfg : AdapterConfig V)
   execution M := execution S cfg M
 
 /-- This pin proves reader identity only. ExecutionBinding, including both-source
-Bound, remains a separate proof obligation. Signer binding belongs solely to the
-explicit ConsentedSubmitted run premise, with owners mapped through runKey; it is
-neither an all-runs interface law nor a consequence of protocol Unforgeable. -/
+Bound, remains a separate proof obligation. The unchanged ConsentedSubmitted run
+premise supplies the mapped-owner submission convention; RequestIntegrity retains
+the fixed slot verifier. No signerBinding field or extra run conjunct is added,
+and neither convention is derived from protocol Unforgeable. -/
 theorem engine_pinned (S : Setup) (cfg : AdapterConfig V)
     (M : Valset.Policy (Valset.Slot V)) :
     (engineReadouts S (fun n => (cfg.policies M n).toFGPolicy) V).Pinned
