@@ -799,6 +799,113 @@ theorem regularSupport_in_successor {V : Type} [Fintype V] [DecidableEq V]
         (hF.symm ▸ ht) (hHeads hc)
     exact (hca (hUnique c hHeld hck)).elim
 
+open Family in
+/-- **The genesis case of `regularRead_relayed_block_in_cast`**: a block of the genesis root is the
+genesis block, in every store from cut `0` with AC entry time `0`, so it is in the cast store
+before the freeze, and in the cast frame when the frame's finalized block is below it. -/
+theorem regularRead_genesis_block_in_cast {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {w : V} {i j s : Nat}
+    {Q : Tally (Fintype.card V)} {b : HeadVote (Fintype.card V)}
+    (hQ : Q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hQb : Q.emittedHead = some b)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ (Reads.atCut r w i).node.fg.tree)
+    (hBg : B.root = (Family.params (Reads.atCut r w i)).toParams.genesisRoot)
+    (hAbove : let L := Reads.atCut r (r.2.key b.signer) (j + 1)
+      B ∈ L.node.fg.tree → ∀ F ∈ L.node.fg.tree, F.root = Q.frame.F.root → L.node.fg.Anc F B) :
+    eraseBlock B ∈ Q.frame.tree ∧
+    (∃ k ≤ j, B ∈ (Reads.atCut r (r.2.key b.signer) k).node.fg.tree ∧
+      r.2.cutTime k < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) ∧
+    ∃ t < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC,
+      (eraseBlock B, t) ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.blocks := by
+  have hΔ := r.1.ΔAC_pos
+  have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key b.signer) 0)).1
+  obtain ⟨-, -, hG, -⟩ := Goldilocks.Store.accepted_tree _ _ _ _ hreach
+  have hcoh := heldBlocks_coherent hv hnc
+  have hGB : ∀ G ∈ (Reads.atCut r (r.2.key b.signer) 0).node.fg.tree,
+      G.root = (Family.params (Reads.atCut r w i)).toParams.genesisRoot → G = B :=
+    fun G hG' hr => hcoh.1 (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, 0, hG'⟩)
+      (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, i, hB⟩) (hr.trans hBg.symm)
+  obtain rfl := hGB _ hG rfl
+  have hc0 : r.2.cutTime 0 ≤ 0 := by simp [Model.Run.cutTime]
+  have hs0 : (0 : Time) ≤ 4 * r.1.ΔAC * s := by positivity
+  have hBj := fg_blocks_mono hv _ (Nat.zero_le j) hG
+  have hBpost := fg_blocks_mono hv _ (Nat.le_succ j) hBj
+  refine ⟨relayedBlock_mem_castFrame hQ hQb hBj (hAbove hBpost),
+    ⟨0, Nat.zero_le j, hG, by linarith⟩,
+    0, by linarith, blocks_persist hv _ (Nat.zero_le j) ?_⟩
+  change _ ∈ [((Family.params (Reads.atCut r (r.2.key b.signer) 0)).toParams.genesisBlock
+      (epbsAC (Family.params (Reads.atCut r (r.2.key b.signer) 0))).genesisPayload, (0 : Time))]
+  exact List.mem_singleton.mpr rfl
+
+open Family in
+/-- **`regularSupport_in_successor` for any target root**: acceptance provenance is needed only
+for a target off genesis; a genesis-root target is the genesis block, stored from cut `0`
+(`regularRead_genesis_block_in_cast`). -/
+theorem regularSupport_in_successor_any {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    {w : V} {i j s : Nat} {R Q : Tally (Fintype.card V)}
+    {a b : HeadVote (Fintype.card V)} {x : Node} {A : State (Fintype.card V)}
+    (hR : RegularRead r w i R s x) (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hb : EmittedAt r b j) (hbs : b.slot = s + 1) (hjz : r.2.cutTime (j + 1) ≤ z)
+    (hQ : Q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hQb : Q.emittedHead = some b)
+    (hHeads : (Reads.atCut r (r.2.key b.signer) j).node.ac.heads ⊆ A.heads)
+    (hBlocks : ∀ e ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.blocks,
+      e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks)
+    (hEnv : (Reads.atCut r (r.2.key b.signer) j).node.ac.envelopes ⊆ A.envelopes)
+    (hKeyed : ∀ B t, (B, t) ∈ A.blocks → ∀ D ∈ Q.frame.tree, D.root = B.root → D = B)
+    (hSlot : b.slot = (params (Reads.atCut r (r.2.key b.signer) j)).slot Q.time)
+    (haR : a ∈ R.heads.support)
+    (haEarly : let L := Reads.atCut r w i
+      a ∈ ((eraseState L.node.ac).headView (eraseFrame (Goldilocks.Node.frame L.node)) s
+        (.of (4 * r.1.ΔAC * s + 2 * r.1.ΔAC))).support)
+    (hUnique : let sp := params (Reads.atCut r (r.2.key b.signer) j)
+      ∀ c ∈ (AC.views sp A Q.frame Q.time false).held, c.signer = a.signer → c = a)
+    (hStamp : ∀ B ∈ (Reads.atCut r w i).node.fg.tree, B.root = a.target.root →
+      B.root ≠ (Family.params (Reads.atCut r w i)).toParams.genesisRoot →
+      ∀ u, (eraseBlock B, u) ∈ (Reads.atCut r w i).node.ac.blocks →
+        ∃ e < i, AcceptAt r w e B ∧ evtTime r e = u)
+    (hLine : ∀ B ∈ (Reads.atCut r w i).node.fg.tree, B.root = a.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key b.signer) j).node.fg.F B ∧
+      (B ∈ (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.tree →
+        ∀ F ∈ (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.tree,
+          F.root = Q.frame.F.root → (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.Anc F B)) :
+    let sp := params (Reads.atCut r (r.2.key b.signer) j)
+    a ∈ (AC.views sp A Q.frame Q.time false).support ∧
+      ∃ B ∈ Q.frame.tree, B.root = a.target.root := by
+  intro sp
+  obtain ⟨has, hVote | ⟨c, d, hcd, hca, -, hck, -, hcs, -, hc, -⟩⟩ :=
+    regularRead_pool_before_successor hv hnet hR hg hb hbs hjz haR
+  · obtain ⟨B, hB, hBr, hBs, hStatus, ⟨u, hu, hEntry⟩, hFull⟩ :=
+      regularSupport_early_receipts hv hnc haEarly
+    obtain ⟨hPre, hCast⟩ := hLine B hB hBr
+    obtain ⟨hFrame, -, hBlock⟩ : eraseBlock B ∈ Q.frame.tree ∧ _ ∧
+        ∃ t < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC,
+          (eraseBlock B, t) ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.blocks := by
+      by_cases hBg : B.root = (Family.params (Reads.atCut r w i)).toParams.genesisRoot
+      · exact regularRead_genesis_block_in_cast hv hnc hQ hQb hB hBg hCast
+      · exact regularRead_relayed_block_in_cast hv hnet hR hg hb hbs hjz
+          hQ hQb hEntry hu (hStamp B hB hBr hBg u) hPre hCast
+    refine ⟨?_, eraseBlock B, hFrame, hBr⟩
+    apply regularRead_support_of_cast_receipts hHeads hBlocks hEnv hKeyed hSlot hbs has
+      hVote hFrame hBr hBs hStatus hBlock
+    intro hf
+    obtain ⟨P, t, hP, ht, hBind⟩ := hFull hf
+    obtain ⟨hil, hi, -⟩ := regularRead_iff.mp hR
+    obtain ⟨t', ht', hP'⟩ := readEnvelope_before_successor hv hnet hil hi hg hb hbs hjz hP ht
+    exact ⟨P, t', hP', ht', hBind⟩
+  · have hs : sp.slot Q.time = s + 1 := hSlot.symm.trans hbs
+    have hF : Goldilocks.AC.freeze sp (sp.slot Q.time) = 4 * r.1.ΔAC * s + 3 * r.1.ΔAC := by
+      rw [hs]
+      unfold Goldilocks.AC.freeze
+      rw [show ((s + 1 : Nat) : Int) - 1 = s by omega]
+      rfl
+    obtain ⟨t, ht, hc⟩ := hc
+    have hHeld : c ∈ (AC.views sp A Q.frame Q.time false).held :=
+      AC.views_held_of_frozen (hs ▸ Nat.succ_ne_zero s) (by rwa [hs, Nat.add_sub_cancel])
+        (hF.symm ▸ ht) (hHeads hc)
+    exact (hca (hUnique c hHeld hck)).elim
+
 open Classical in
 /-- The supporters of a regular majority give a strict majority of unique supporters in
 the successor view. The backward relay accounts for all held names, including merged ones.

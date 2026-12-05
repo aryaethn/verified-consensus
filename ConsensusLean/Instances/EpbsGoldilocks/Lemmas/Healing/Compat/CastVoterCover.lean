@@ -38,6 +38,8 @@ Goldilocks' transfers supply it: the next transfer from the previous slot's hone
   supported in the cast's views (`honest_votes_in_early_view`); honest seats emit once, and every
   held ballot of an honest seat was emitted, so none equivocates; every participant is a seat. -/
 
+set_option linter.style.longFile 1600
+
 public section
 
 namespace Consensus.EpbsGoldilocks
@@ -956,15 +958,15 @@ private theorem extends_pending_target {n : Nat} {Φ : Frame n} {b : Beacon n} (
   · exact Relation.ReflTransGen.single ⟨b, hb, rfl, Or.inl ⟨rfl, hy.symm, hs⟩⟩
 
 /-- The regular read's majority above `f` transfers to the next cast, preserving any
-refined prefix `y` below `f`. No half-committee lower bound on the score is needed. -/
-theorem regular_score_cover_at (hv : (epbsSystem ep V).Valid r)
+refined prefix `y` below `f`. No half-committee lower bound on the score is needed, and `f` may
+be of the genesis root (`regularSupport_in_successor_any`). -/
+theorem regular_score_cover_at_any (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
     {v₀ : V} {j' s : Nat} {q' : Tally (Fintype.card V)} {x' : Node}
     (hRR : RegularRead r v₀ j' q' s x') (hj'z : evtTime r j' ≤ z)
     (hg : g ≤ 4 * r.1.ΔAC * s)
     (hrs : ∀ k ≤ j', RestartAt r v₀ k → evtTime r k ≤ 4 * r.1.ΔAC * s)
     {f y : Node} (hfx : Extends q'.frame f x')
-    (hFB : ∃ B ∈ q'.frame.tree, B.root = f.root) (hfg : f.root ≠ ep.genesisRoot)
     (hyf : RunExtends r y f) {P : Beacon (Fintype.card V)}
     (hP : P ∈ HonestBlocks r) (hPr : P.root = y.root)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
@@ -980,7 +982,6 @@ theorem regular_score_cover_at (hv : (epbsSystem ep V).Valid r)
         ∀ d ∈ M.held, d.signer = k → d = c := by
   intro M
   obtain ⟨hj'l, hv₀, hq', hkreg, hq's, hgc⟩ := regularRead_iff.mp hRR
-  obtain ⟨Bf, hBf, hBfr⟩ := hFB
   obtain ⟨⟨hLH, hLB, hLE, -⟩, -, has, -, -, -, -, hAH, -, -, hKeyed, -⟩ := castState_iff.mp hA
   have hjl1 : j + 1 ≤ r.2.events.length := emittedAt_lt_length hv ha
   have hcut : r.2.cutTime (j + 1) = q.time := by
@@ -1002,7 +1003,6 @@ theorem regular_score_cover_at (hv : (epbsSystem ep V).Valid r)
       (score_mono _ fun _ hy => hfx.trans hy))
   apply regular_score_cover q'.heads M (Extends q'.frame f) (Extends q.frame y) hRM hMR _ hscore
   intro c hc hfc huniq
-  have hcoff := target_off_genesis hv hq' hkreg hfc hBf hBfr hfg
   have hyc := runExtends_trans hyf (runExtends_of_tally hv hj'l hv₀ hq' hfc)
   have hearly := (regular_early hv hq' hkreg).2 hc
   rw [hq's] at hearly
@@ -1024,10 +1024,35 @@ theorem regular_score_cover_at (hv : (epbsSystem ep V).Valid r)
     obtain rfl : F = st.F := hinj hFH hstF hFr'
     exact store_anc_of_held_anc hcoh
       (Goldilocks.Anc.mono honestBlocks_subset_held ((hFP.mono hstH).trans hPB)) hBpost
-  obtain ⟨hsu, hy⟩ := regularSupport_in_successor hv hnc hnet hRR hg ha hbs hjz hq hqa
+  obtain ⟨hsu, hy⟩ := regularSupport_in_successor_any hv hnc hnet hRR hg ha hbs hjz hq hqa
     hLH hLB hLE hKeyed has hc hearly huniq
-    (fun B hB hBr u hu => stamp_of_block_entry hv hnc hB (hBr ▸ hcoff) hu) hline
+    (fun B hB _ hBg u hu => stamp_of_block_entry hv hnc hB hBg hu) hline
   exact ⟨hsu, runExtends_in_cast hv hnc hq hqa hjl1 hvh hyc ⟨b, hb, hbr.trans hPr⟩ hy⟩
+
+/-- `regular_score_cover_at_any` under its original off-genesis premises. -/
+theorem regular_score_cover_at (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    {v₀ : V} {j' s : Nat} {q' : Tally (Fintype.card V)} {x' : Node}
+    (hRR : RegularRead r v₀ j' q' s x') (hj'z : evtTime r j' ≤ z)
+    (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hrs : ∀ k ≤ j', RestartAt r v₀ k → evtTime r k ≤ 4 * r.1.ΔAC * s)
+    {f y : Node} (hfx : Extends q'.frame f x')
+    (_hFB : ∃ B ∈ q'.frame.tree, B.root = f.root) (_hfg : f.root ≠ ep.genesisRoot)
+    (hyf : RunExtends r y f) {P : Beacon (Fintype.card V)}
+    (hP : P ∈ HonestBlocks r) (hPr : P.root = y.root)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hbs : a.slot = s + 1)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A)
+    {b : Beacon (Fintype.card V)} (hb : b ∈ q.frame.tree) (hbr : b.root = P.root) :
+    let M := AC.views (params (Reads.atCut r (r.2.key a.signer) j)) A q.frame q.time false
+    ∃ S : Finset (Fin (Fintype.card V)), M.participants.card < 2 * S.card ∧
+      q'.heads.score (Extends q'.frame f) ≤ S.card ∧
+      ∀ k ∈ S, ∃ c ∈ M.held, c.signer = k ∧ c ∈ M.support ∧ Extends q.frame y c.target ∧
+        ∀ d ∈ M.held, d.signer = k → d = c :=
+  regular_score_cover_at_any hv hnc hnet hRR hj'z hg hrs hfx hyf hP hPr ha hjz hbs hq hqa hqh hA
+    hb hbr
 
 /-- **The first transfer's cover at the cast.** For a fast lock `l` written by an honest read
 `q'` of slot `l.slot` (`WrittenBy`, `FastWriter`), held at a cut `n` by `z`, an honest block `P`
