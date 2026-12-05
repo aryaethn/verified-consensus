@@ -2844,8 +2844,8 @@ theorem cast_full_line_ready_of_accepted_of_ready {V : Type} [Fintype V] [Decida
     cast_full_line_ready_with_relay hv hQ hq hh hs ht hy hMem hReady
   exact ⟨A, hA, hEmit, hSlot, hUnique, hPtc, hHeads, hFull⟩
 
-/-- Supply the replay's FULL-rival premise from the actual cast receipts in the fresh case.
-Only the older rival on the replayed edge needs a separate transport proof. -/
+/-- Supply the replay's FULL-rival premise from the fresh cast receipts or a ready FULL child.
+Only an older rival that is itself a viable head needs separate transport. -/
 theorem deadline_splitF_of_relay {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
@@ -2867,7 +2867,11 @@ theorem deadline_splitF_of_relay {V : Type} [Fintype V] [DecidableEq V]
     (hAE : A.envelopes ⊆ (Reads.atCut r y (j + 1)).node.ac.envelopes)
     (hAO : A.observations ⊆ (Reads.atCut r y (j + 1)).node.ac.observations)
     {ap aq dp dq} (hPd : p.walkDomain = some (ap, dp)) (hQd : q.walkDomain = some (aq, dq))
-    (hOlder : ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
+    (hChildReady : let P := eraseState (proposalRead ep r i (r.2.key Q.proposer)
+      (slotStart r (k + 1))).node.ac
+      ∀ B D, B ∈ p.frame.tree → D ∈ p.frame.tree → ChildBinds B D .full →
+        ReadyPayload B P.holds P.sampled id)
+    (hOlderHead : ∀ B C, B ∈ q.frame.viableHeads → C ∈ q.frame.tree → ChildBinds B C .empty →
       Extends q.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
       dq ⟨B.root, .full⟩ → B.slot < k → OlderFullWins q.frame q.heads B → dp ⟨B.root, .full⟩) :
     ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
@@ -2897,15 +2901,23 @@ theorem deadline_splitF_of_relay {V : Type} [Fintype V] [DecidableEq V]
   have hqSlot : (Family.params (Reads.atCut r y j)).slot q.time = k + 1 := by
     obtain ⟨_, -, hslot, -⟩ := walkInput_of_head_cast r hv hq hh
     exact hslot.symm.trans (hs.trans hQs)
+  let P := eraseState (proposalRead ep r i (r.2.key Q.proposer) (slotStart r (k + 1))).node.ac
+  have hP : WalkInput (Family.params (Reads.atCut r y j)) p true P :=
+    proposed_read_walkInput r hQs hQ.1 hp hpk
+  have hSlots B (hB : B ∈ q.frame.tree) : B.slot ≤ k + 1 :=
+    (cast_frame_slot_le hv hq hh B hB).trans_eq (hs.trans hQs)
   have hFresh := splitF_fresh hv hS hSS hnet hQ.1 hQs hyi hz hg hrs hAwake hj hyj rfl hAE hAO hqSlot
-    (proposed_read_walkInput r hQs hQ.1 hp hpk) hA hPd hQd hMem hFrameQ.coherent.1 hCastBound
-    hFrameP.rooted.2 hTree hViable
-    (fun B hB => (cast_frame_slot_le hv hq hh B hB).trans_eq (hs.trans hQs)) hUnique
-    (fun B => B.slot = k) (fun _ _ hBs => Or.inl hBs)
+    hP hA hPd hQd hMem hFrameQ.coherent.1 hCastBound hFrameP.rooted.2 hTree hViable hSlots
+    hUnique (fun B => B.slot = k) (fun _ _ hBs => Or.inl hBs)
+  have hChild := splitF_of_full_child hP hA hPd hQd hMem hFrameQ.coherent.1 hCastBound
+    hFrameP.rooted.2 hTree hViable hSlots hUnique hChildReady
   intro B C hB hC hBind hStart hEnd hD hGate
   rcases hGate with ⟨hBs, _⟩ | ⟨hBs, hWin⟩
   · exact hFresh B C hB hC hBind hStart hEnd hD hBs
-  · exact hOlder B C hB hC hBind hStart hEnd hD hBs hWin
+  · classical
+    by_cases hHead : B ∈ q.frame.viableHeads
+    · exact hOlderHead B C hHead hC hBind hStart hEnd hD hBs hWin
+    · exact hChild B C hB hC hBind hStart hEnd hD hHead
 
 /-- Supply both PTC comparisons on the same recorded cast input, using the pool before
 the cast for live relay and the retained pool after the cast for frozen relay. -/
