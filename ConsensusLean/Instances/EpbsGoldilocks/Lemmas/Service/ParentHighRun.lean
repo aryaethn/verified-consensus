@@ -15,6 +15,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeat
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.CatchUp
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.FinalitySlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalParent
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
@@ -911,6 +915,119 @@ theorem highLock_rootsComparable_of_drained_heads [Nonempty V] (hv : (epbsSystem
       (hcoh.1.mono hsubH) hR hE
     exact ballotAbove_iff.mpr ⟨R, hR, hRr, T, hT, hTr, hRT⟩
   exact rootsComparable_of_common_ballot hcoh hab hCc
+
+open Goldilocks Family in
+/-- **The gap-two inputs of the final parent transfer from HEAD unanimity.** For every instance
+of `FinalGapTwoInputs` whose earlier proposal `C` has HEAD unanimity at its slot
+(`HeadsTargetProposal`), take `B = C`: `C` is high (`highAt_proposal_of_drained`), every high
+joint lock before `D`'s proposal is on `C`'s line (`highLock_rootsComparable_of_drained_heads`),
+the honest HEADs of `C.slot` and `C.slot + 1` extend `⟨C, PENDING⟩` (`slotBallotsAbove_of_heads`,
+`nextBallotsAbove_of_drained_heads`), so `C` is below the accepting floor or viable at the proposal
+read (`final_seed_viable_or_below_floor_of_lines`), and in the viable case the proposer's anchor
+is comparable with `C` (`proposer_anchor_of_directional_votes`, as in
+`final_gap_two_parent_of_next_ballots`). -/
+theorem finalGapTwoInputs_of_heads {g a z : Time}
+    (heads : ∀ u i (C : Beacon (Fintype.card V)), HealthyRun r g → DrainedAt ep r g a u z →
+      HonestProposal r i C → u ≤ C.slot → slotStart r C.slot + 6 * r.1.ΔAC ≤ z →
+      HeadsTargetProposal r C) :
+    FinalGapTwoInputs r g a z := by
+  refine ⟨fun u i j C D healthy drained hC proposed hu gap hCz hz p e he hc => ?_⟩
+  intro s y U L raw Φ A
+  classical
+  obtain ⟨⟨hv, hnc⟩, ⟨avail, hAdm⟩, -⟩ := id healthy
+  have : Nonempty V := ⟨y⟩
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hk2 := ep.two_le_k
+  have hgk := gstSlot_add_le_of_drained drained
+  have hpos : 0 < C.slot := by omega
+  have hHT := heads u i C healthy drained hC hu hCz
+  have hCH := honestProposal_mem_honestBlocks hv hnc hC hpos
+  have hs : D.slot = s + 1 := gap
+  have hstepC : slotStart r (C.slot + 1) = slotStart r C.slot + 4 * r.1.ΔAC := by
+    simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+  have hstepD : slotStart r D.slot = slotStart r (C.slot + 1) + 4 * r.1.ΔAC := by
+    rw [gap]; simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+    push_cast; linarith only []
+  have hclose : slotStart r (C.slot + 1) + 2 * r.1.ΔAC ≤ z := by linarith
+  have hg : g ≤ slotStart r s := (gst_le_of_drained drained).trans
+    (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by omega))
+      (Int.mul_nonneg (by decide) hΔ.le))
+  -- the honest HEADs of `C.slot` and `C.slot + 1`
+  have hsb := slotBallotsAbove_of_heads hv hnc hC hpos hHT
+  have hnext := nextBallotsAbove_of_drained_heads hv hnc drained hAdm hC hu hHT
+    (s := C.slot + 1) (Nat.lt_succ_self _) hclose
+  have high := highAt_proposal_of_drained hv hnc drained hAdm hC hu (by linarith)
+  have hj := (List.getElem?_eq_some_iff.mp proposed.1.1).1
+  have htime := proposed_evtTime proposed.1
+  have lines : ∀ l n, n ≤ j →
+      HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
+      RootsComparable r l.target.root C.root := fun l n hn hl =>
+    highLock_rootsComparable_of_drained_heads hv hnc drained hAdm hC hu hHT hclose hl
+      (by omega) ((cutTime_le hv (by omega) (Nat.succ_le_of_lt hj)).trans
+        (by change evtTime r j ≤ z; rw [htime]; exact hz))
+  obtain ⟨hfg, half, emits⟩ := final_gap_two_predecessor (j := j) ⟨⟨hv, hnc⟩, ⟨avail, hAdm⟩,
+    drained.2.2.1⟩ drained hu gap hz
+  -- an honest seat's HEAD of slot `s`
+  have hsy : slotStart r s ≤ r.2.horizon := by
+    have := drained.2.2.2.2.2; linarith
+  have bad := committeeHonestHalf_iff.mp half s le_rfl hsy
+  let seats := r.2.sel (.c1 s)
+  let honest := fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon
+  let H := seats.filter honest
+  have size := hv.selValid (.c1 s)
+  change seats.card = min ep.headSeats (Fintype.card V) at size
+  have hcard := Finset.card_filter_add_card_filter_not (s := seats) honest
+  have majority : seats.card < 2 * H.card := by
+    change 2 * (seats.filter fun k => ¬ honest k).card < min (Fintype.card V) ep.headSeats at bad
+    rw [Nat.min_comm, ← size] at bad
+    change seats.card < 2 * (seats.filter honest).card
+    omega
+  have casts : ∀ k ∈ H, honest k ∧ ∃ b i, b.signer = k ∧ b.slot = s ∧ EmittedAt r b i ∧
+      RunExtends r ⟨C.root, .pending⟩ b.target := by
+    intro k hk
+    obtain ⟨hseat, hh⟩ := Finset.mem_filter.mp hk
+    obtain ⟨b, i, hb, hkey, bs⟩ := emits k hseat hh
+    exact ⟨hh, b, i, hkey, bs, hb, nextBallotsAbove_iff.mp hnext b i hb
+      (hkey.symm ▸ hh) (hkey.symm ▸ hseat) bs⟩
+  obtain ⟨k, hk⟩ := Finset.card_pos.mp (show 0 < H.card by omega)
+  obtain ⟨-, b, ib, -, hbs, hb, hdir⟩ := casts k hk
+  rcases final_seed_viable_or_below_floor_of_lines ⟨⟨hv, hnc⟩, ⟨avail, hAdm⟩, drained.2.2.1⟩
+      drained hCH high proposed hs hg hz hb hbs hdir lines he with hfloor | viable
+  · exact Or.inl hfloor
+  -- the viable case: `B = C`
+  have hcall := isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1
+  have votes := proposal_votes_of_emitted_casts ⟨hv, hnc⟩ drained proposed hs hg hz hcall H
+    hfg viable casts
+  have hΦ : Φ = eraseFrame (Node.frame (Reads.atCut r y j).node) := by
+    change eraseFrame L.node.fg.toFrame = _
+    rw [hfg]
+    rfl
+  obtain ⟨_, hR, _, hF, _⟩ := frame_wellFormed_atCut r y j
+  have hroots : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) Φ.tree := by
+    rw [hΦ]; exact hR
+  have floor : Extends Φ ⟨Φ.F.root, .pending⟩ ⟨C.root, .pending⟩ := by
+    rw [hΦ]
+    exact hF _ ⟨eraseBlock C, hΦ ▸ ⟨C, viable.1, rfl⟩, rfl⟩
+  have hmajority : (params L).committeeSize ≤ 2 * H.card := by
+    change min (Fintype.card V) ep.headSeats ≤ 2 * H.card
+    rw [Nat.min_comm, ← size]
+    exact majority.le
+  have hslot : (params L).slot (slotStart r D.slot) = s + 1 :=
+    congrArg (slotStart r) hs ▸ Consensus.EpbsGoldilocks.Family.slot_slotStart L s
+  have recent := final_recent_lock_comparable_of_next_ballots ⟨hv, hnc⟩ proposed hs half
+    (fun b i hb hh hseat hbs => nextBallotsAbove_iff.mp hnext b i hb hh hseat hbs) viable.1
+  refine Or.inr ⟨hfg, C, viable, .refl, by omega, ?_, half, Nat.le_succ _, le_rfl, emits, ?_⟩
+  · refine proposer_anchor_of_directional_votes hroots floor H hmajority (fun k hk => ?_) ?_
+    · obtain ⟨b, held, key, support, path, _⟩ := votes k hk
+      exact ⟨b, support, held, key, path⟩
+    · intro l hl hls
+      change (params L).slot (slotStart r D.slot) - 1 ≤ l.slot at hls
+      rw [hslot, Nat.add_sub_cancel] at hls
+      exact recent l hl hls
+  · intro c jc hc hh hseat hlo hhi
+    rcases (by omega : c.slot = C.slot ∨ c.slot = C.slot + 1) with h | h
+    · exact nextBallotsAbove_iff.mp hsb c jc hc hh (h ▸ hseat) h
+    · exact nextBallotsAbove_iff.mp hnext c jc hc hh (h ▸ hseat) h
 
 end Consensus.EpbsGoldilocks
 
