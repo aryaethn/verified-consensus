@@ -305,6 +305,102 @@ private theorem native_entry {y : V} {i : Nat} {e : LogEntry (params (Reads.atCu
     · cases he
   · cases he
 
+private def Shape {sp : Goldilocks.AC.ACParams} (es : List (LogEntry sp)) : Prop :=
+  ∃ tl, NoTick tl ∧ (es = tl ∨ ∃ x, es = x :: tl)
+
+private theorem Shape.of {sp : Goldilocks.AC.ACParams} {es : List (LogEntry sp)}
+    (h : NoTick es) : Shape es :=
+  ⟨es, h, .inl rfl⟩
+
+private theorem Shape.append {sp : Goldilocks.AC.ACParams} {a b : List (LogEntry sp)}
+    (ha : Shape a) (hb : NoTick b) : Shape (a ++ b) := by
+  obtain ⟨tl, h, hs | ⟨x, hs⟩⟩ := ha
+  · exact ⟨tl ++ b, h.append hb, .inl (by rw [hs])⟩
+  · exact ⟨tl ++ b, h.append hb, .inr ⟨x, by rw [hs, List.cons_append]⟩⟩
+
+/-- An event log is a tick-free list, possibly after one leading entry (the tick duty's). -/
+private theorem eventLog_shape (y : V) (i : Nat) : Shape (eventLog r y i) := by
+  classical
+  unfold eventLog
+  split
+  · rename_i v t hev
+    split
+    · rename_i hy
+      subst v
+      let nd := r.2.stateBefore i y
+      let P := Model.protoOf (epbsFamily ep) r.1
+      let start : EngineNode ep r.1 := ⟨P.clock nd.st t (Model.mempool r.2.inbox y t), nd.seen⟩
+      let ds := (P.duties t).tail
+      have hds : P.duties t = .tick t :: ds := rfl
+      have htail : ∀ d ∈ ds, ∀ u, d ≠ .tick u := by
+        intro d hd u hu
+        subst d
+        change .tick u ∈ ((if t > 0 ∧ t % (4 * r.1.ΔAC) = 0 then
+          [.propose (t / (4 * r.1.ΔAC)).toNat] else []) ++
+          (if t % (4 * r.1.ΔAC) = 2 * r.1.ΔAC then
+            [.offer ((t / (4 * r.1.ΔAC)).toNat + 1)] else []) ++
+          [.receive t, .release, .attest, .retry] : List Duty) at hd
+        split_ifs at hd <;> simp at hd
+      unfold tickLog
+      dsimp only
+      split
+      · refine Shape.append ?_ (release_noTick (r := r) _ _ _ _)
+        change Shape (runDutiesLog r.2 y start (P.duties t)).2
+        rw [hds]
+        rw (config := {transparency := .default}) [duties_cons (r := r) y start (.tick t) ds]
+        refine Shape.append ?_ (duties_noTick (r := r) _ _ _ htail)
+        unfold dutyStepLog
+        dsimp only
+        split
+        · refine Shape.append ?_ (release_noTick (r := r) _ _ _ _)
+          have hsingle : (actLog start.st (.tick t)).2 = [_] := rfl
+          rw [hsingle]
+          exact ⟨[], NoTick.nil, .inr ⟨_, rfl⟩⟩
+        · exact Shape.of NoTick.nil
+      · exact Shape.of NoTick.nil
+    · exact Shape.of NoTick.nil
+  · rename_i v o t hdel
+    split
+    · unfold deliverLog
+      dsimp only
+      have hd : ∀ d ∈ (Model.protoOf (epbsFamily ep) r.1).deliverDuties t,
+          ∀ u, d ≠ .tick u := by
+        intro d hd u hu
+        subst d
+        change .tick u ∈ ([.receive t, .release] : List Duty) at hd
+        simp at hd
+      exact Shape.of ((duties_noTick (r := r) _ _ _ hd).append (release_noTick (r := r) _ _ _ _))
+    · exact Shape.of NoTick.nil
+  · split
+    · exact Shape.of
+        (entries_noTick _ _ _ (by simp [Goldilocks.Node.restart, Goldilocks.Node.acCall]))
+    · exact Shape.of NoTick.nil
+  · exact Shape.of NoTick.nil
+
+/-- **The native logged tick sits at index 0.** An AC tick entry of an event's log is the
+log's first entry, and the event is that validator's tick. -/
+theorem eventLog_tick_index {y : V} {j p : Nat} {e : LogEntry (params (Reads.atCut r y j))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (params (Reads.atCut r y j)))}
+    (hp : (eventLog r y j)[p]? = some e) (hc : e.cut = .ac ℓ) (ht : ℓ.call = .tick) :
+    p = 0 ∧ ∃ t, r.2.events[j]? = some (.tick y t) := by
+  have hn := native_entry (List.mem_of_getElem? hp)
+  rw [hc] at hn
+  refine ⟨?_, (hn ht).imp fun _ h => h.1⟩
+  have notick {tl : List (LogEntry (params (Reads.atCut r y j)))} (h : NoTick tl)
+      (hm : e ∈ tl) : False := by
+    have h' := h e hm
+    rw [hc] at h'
+    exact h' ht
+  obtain ⟨tl, htl, hs | ⟨x, hs⟩⟩ := eventLog_shape (r := r) y j
+  · rw [hs] at hp
+    exact (notick htl (List.mem_of_getElem? hp)).elim
+  · rw [hs] at hp
+    cases p with
+    | zero => rfl
+    | succ p =>
+      rw [List.getElem?_cons_succ] at hp
+      exact (notick htl (List.mem_of_getElem? hp)).elim
+
 set_option maxHeartbeats 1000000 in
 -- Specializing the logged AC step and normalizing both PTC branches exceed the default budget.
 /-- Every regular tally is the single regular tally from the event's native tick.
