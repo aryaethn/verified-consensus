@@ -73,6 +73,65 @@ theorem jointLock_writer (hv : (epbsSystem ep V).Valid r) {σ : Nat} {l : Lock} 
       (cutTime_mono' hv (by omega) hj) hf'), hq, hqs, hse, hc,
       runExtends_of_local hsub (hsub hR) hx⟩, hko⟩
 
+/-- **The fast threshold of a regular writer** (stock's counted supporters at the first
+transfer, `hfast.half_fastCounted`, Goldilocks/Lemmas/Growing/AC/Transfer.lean:154-158): a
+fast lock written by a regular read lies, in the honest tree, below a node `f` of the read's
+frame that is below the read's confirmation `x'` there, with at least half the committee in the
+read's score at `f`. -/
+def FastWriter (r : (epbsSystem ep V).Run) (l : Lock) (v : V) (j : Nat)
+    (q : Tally (Fintype.card V)) : Prop :=
+  q.kind = .regular → l.fast = true → ∃ f x', RunExtends r l.target f ∧ Extends q.frame f x' ∧
+    Compat.Confirms (Family.params (Reads.atCut r v j)) q x' ∧
+    (Family.params (Reads.atCut r v j)).committeeSize ≤ 2 * q.heads.score (Extends q.frame f) ∧
+    (∃ B ∈ q.frame.tree, B.root = f.root) ∧
+    f.root ≠ (Family.params (Reads.atCut r v j)).genesisRoot
+
+theorem fastWriter_iff {l : Lock} {v : V} {j : Nat} {q : Tally (Fintype.card V)} :
+    FastWriter r l v j q ↔ (q.kind = .regular → l.fast = true → ∃ f x',
+      RunExtends r l.target f ∧ Extends q.frame f x' ∧
+      Compat.Confirms (Family.params (Reads.atCut r v j)) q x' ∧
+      (Family.params (Reads.atCut r v j)).committeeSize ≤
+        2 * q.heads.score (Extends q.frame f) ∧
+      (∃ B ∈ q.frame.tree, B.root = f.root) ∧
+      f.root ≠ (Family.params (Reads.atCut r v j)).genesisRoot) := Iff.rfl
+
+/-- `lock_writer_atCut` with the fast threshold of a regular writer (`FastWriter`). -/
+theorem lock_writer_atCut_fast (hv : (epbsSystem ep V).Valid r) {l : Lock} {n : Nat} {v : V}
+    (hn : n ≤ r.2.events.length) (hvn : r.2.point.HonestAt v (r.2.cutTime n))
+    (hl : l ∈ (Reads.atCut r v n).node.ac.locks) :
+    ∃ v j q x, WrittenBy r l n v j q x ∧ (q.kind = .optimistic → l.fast = true) ∧
+      FastWriter r l v j q := by
+  obtain ⟨j, hj, q, hq, hqs, hse, hko, ⟨x, hc, hx⟩, hfw⟩ := writer_atCut_fast v n l hl
+  have hsub := store_subset_honestBlocks hv hn hvn
+  obtain ⟨R, hR, -⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v n)).2.2.1 l hl
+  refine ⟨v, j, q, x, ⟨hj, by omega, fun hf' => hvn (r.2.faultyAt_mono
+    (cutTime_mono' hv (by omega) hn) hf'), hq, hqs, hse, hc,
+    runExtends_of_local hsub (hsub hR) hx⟩, hko, fun hk hf => ?_⟩
+  obtain ⟨f, x', hf', hfx, hc', hsc, hfB, hfg⟩ := hfw hk hf
+  exact ⟨f, x', runExtends_of_local hsub (hsub hR) hf', hfx, hc', hsc, hfB, hfg⟩
+
+/-- **Every joint lock has a writing read**, with the fast threshold of a regular writer. -/
+theorem jointLock_writer_fast (hv : (epbsSystem ep V).Valid r) {σ : Nat} {l : Lock} {n : Nat}
+    (h : JointLock r σ l n) :
+    ∃ v j q x, WrittenBy r l n v j q x ∧ (q.kind = .optimistic → l.fast = true) ∧
+      FastWriter r l v j q := by
+  rcases jointLock_iff.mp h with h | ⟨v, j, t, pre, post, rfl, he, hw, hds, hvH, hl, -, -⟩
+  · obtain ⟨hn, v, hvn, hl, -, -⟩ := honestFastLock_iff.mp h
+    exact lock_writer_atCut_fast hv hn hvn hl
+  · have hj : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+    obtain ⟨j', hj', q, hq, hqs, hse, hko, ⟨x, hc, hx⟩, hfw⟩ := writer_tickPre_fast v he hw hds l hl
+    have hte : r.2.cutTime (j + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
+    have hvt : r.2.point.HonestAt v (r.2.cutTime (j + 1)) := hte ▸ hvH
+    have hsub := (tickPre_store_sub hv he hw hds).trans (store_subset_honestBlocks hv hj hvt)
+    have hc' := (Family.nodeStepOn_tickPre r (Compat.grows_step _ _ fun _ => True) v he hw trivial
+      hds (Compat.grows_refl _)).2.1
+    obtain ⟨R, hR, -⟩ := (AC.nodeChain_iff.mp hc').2.2.1 l hl
+    refine ⟨v, j', q, x, ⟨hj', by omega, fun hf' => hvt (r.2.faultyAt_mono
+      (cutTime_mono' hv (by omega) hj) hf'), hq, hqs, hse, hc,
+      runExtends_of_local hsub (hsub hR) hx⟩, hko, fun hk hf => ?_⟩
+    obtain ⟨f, x', hf', hfx, hc'', hsc, hfB, hfg⟩ := hfw hk hf
+    exact ⟨f, x', runExtends_of_local hsub (hsub hR) hf', hfx, hc'', hsc, hfB, hfg⟩
+
 /-- **The source family**: the joint locks, and every lock (fast or slow) of slot at least `σ`
 held at a cut by a node honest at the cut. `AC.anchor` ranges over all live locks, slow ones
 included. -/
