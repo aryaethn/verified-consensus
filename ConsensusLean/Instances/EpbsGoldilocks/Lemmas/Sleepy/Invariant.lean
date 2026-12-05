@@ -11,6 +11,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
@@ -1716,6 +1717,93 @@ private theorem sleepy_mixed_calls_compatible (clean : CleanRun r) {b : Time}
   exact nodesComparable_iff.mp (nodesComparable_of_common clean.1 clean.2
     (runExtends_of_tally clean.1 hi hv hq hxa)
     (runExtends_of_tally clean.1 hj hw hQR hza))
+
+open Classical in
+/-- Two optimistic quorums agree when fewer than half the seats are faulty at the
+later read. Both support sets then contain a ballot of the same honest signer. -/
+private theorem sleepy_optimistic_reads_compatible (clean : CleanRun r)
+    {v w : V} {i j : Nat} {s : Nat} {x z : Node} {q Q : Tally (Fintype.card V)}
+    {S T : Finset (HeadVote (Fintype.card V))} (hi : i < r.2.events.length)
+    (hj : j < r.2.events.length) (hv : r.2.point.HonestAt v (evtTime r i))
+    (hw : r.2.point.HonestAt w (evtTime r j))
+    (hq : q ∈ Reads.talliesAt r v i) (hQ : Q ∈ Reads.talliesAt r w j)
+    (hk : q.kind = .optimistic) (hK : Q.kind = .optimistic) (hs : q.slot = s) (hS : Q.slot = s)
+    (hX : 3 * min (Fintype.card V) ep.headSeats ≤ 4 * (S.image Ballot.signer).card)
+    (hY : 3 * min (Fintype.card V) ep.headSeats ≤ 4 * (T.image Ballot.signer).card)
+    (hSm : ∀ a ∈ S, a ∈ q.heads.support ∧ Extends q.frame x a.target)
+    (hTm : ∀ a ∈ T, a ∈ Q.heads.support ∧ Extends Q.frame z a.target)
+    (hF : 2 * ((r.2.sel (.c1 s)).filter (fun k => ¬ r.2.point.HonestAt (r.2.key k)
+      (max (evtTime r i) (evtTime r j)))).card < min (Fintype.card V) ep.headSeats) :
+    CompatibleNodes r x z := by
+  classical
+  let C := r.2.sel (.c1 s)
+  let d := max (evtTime r i) (evtTime r j)
+  let F := C.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) d
+  have pool {u : V} {k : Nat} {p : Tally (Fintype.card V)}
+      (hp : p ∈ Reads.talliesAt r u k) (hk : p.kind = .optimistic) (hs : p.slot = s)
+      {a : HeadVote (Fintype.card V)} (ha : a ∈ p.heads.support) :
+      ∃ τ, (a, τ) ∈ (Reads.atCut r u (k + 1)).node.ac.heads ∧ a.slot = s ∧ a.signer ∈ C := by
+    obtain ⟨_, _, hpool⟩ := AC.optTally_iff.mp (Family.optimistic_event clean.1 u hp hk)
+    obtain ⟨τ, hτ, has⟩ := hpool a ha
+    have hseat := (Compat.seated_iff.mp (Compat.seated_atCut clean.1 u (k + 1))).2 (a, τ) hτ
+    refine ⟨τ, hτ, has.trans hs, ?_⟩
+    change a.signer ∈ r.2.sel (.c1 a.slot) at hseat
+    rwa [has, hs] at hseat
+  have hcard := (show r.2.ExecutionValid from clean.1).selValid (.c1 s)
+  change C.card = min ep.headSeats (Fintype.card V) at hcard
+  obtain ⟨a, hxa, hza⟩ := quorums_share_ballot S T (Extends q.frame x) (Extends Q.frame z) C F _
+    (fun a ha => (hSm a ha).2) (fun a ha => (hTm a ha).2)
+    (fun _ h => by
+      obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp h
+      exact (pool hq hk hs (hSm a ha).1).choose_spec.2.2)
+    (fun _ h => by
+      obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp h
+      exact (pool hQ hK hS (hTm a ha).1).choose_spec.2.2)
+    (by rw [hcard, min_comm]) (by
+      rw [Finset.inter_eq_right.mpr (Finset.filter_subset _ _)]
+      exact hF)
+    hX hY (fun a ha b hb hab haF => by
+      obtain ⟨_, hau, has, haC⟩ := pool hq hk hs (hSm a ha).1
+      obtain ⟨_, hbu, hbs, _⟩ := pool hQ hK hS (hTm b hb).1
+      have haH : r.2.point.HonestAt (r.2.key a.signer) d := by
+        by_contra h
+        exact haF (Finset.mem_filter.mpr ⟨haC, h⟩)
+      have hbH : r.2.point.HonestAt (r.2.key b.signer) d := hab ▸ haH
+      obtain ⟨ia, _, hea⟩ := pool_ballot_emitted clean.1 (Nat.succ_le_of_lt hi) hau
+        (fun hf => haH (r.2.faultyAt_mono (le_max_left (evtTime r i) (evtTime r j)) hf))
+      obtain ⟨ib, _, heb⟩ := pool_ballot_emitted clean.1 (Nat.succ_le_of_lt hj) hbu
+        (fun hf => hbH (r.2.faultyAt_mono (le_max_right (evtTime r i) (evtTime r j)) hf))
+      exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run clean.1) a b ia ib hea heb hab
+        (has.trans hbs.symm))
+  exact nodesComparable_iff.mp (nodesComparable_of_common clean.1 clean.2
+    (runExtends_of_tally clean.1 hi hv hq hxa) (runExtends_of_tally clean.1 hj hw hQ hza))
+
+/-- All same-slot selections agree at their actual calls. -/
+private theorem sleepy_same_slot (clean : CleanRun r) {b : Time}
+    (svc : ACServiceBefore r b) (budget : OptimisticCommitteeBudget r)
+    {s : Nat} {x z : Node} (hx : OriginBy r b s x) (hz : OriginBy r b s z) :
+    CompatibleNodes r x z := by
+  obtain ⟨v, i, p, _, ti, hv, e, he, ℓ, hℓ, hx⟩ := hx
+  obtain ⟨w, j, k, _, tj, hw, f, hf, m, hm, hz⟩ := hz
+  rcases hx with ⟨q, hq, hk, hs, hx⟩ | ⟨hs, U, hu, hx⟩ <;>
+    rcases hz with ⟨Q, hQ, hK, hS, hz⟩ | ⟨hS, W, hW, hz⟩
+  · exact sleepy_regular_calls_compatible clean svc he hf ((tallyDelta_eq e).symm ▸ hq)
+      ((tallyDelta_eq f).symm ▸ hQ) hk hK hs hS (hs ▸ hx) (hS ▸ hz) hv hw ti tj
+  · exact Or.symm (sleepy_mixed_calls_compatible clean svc budget hf hm hW hS hz he
+      ((tallyDelta_eq e).symm ▸ hq) hk hs hx hw hv ti)
+  · exact sleepy_mixed_calls_compatible clean svc budget he hℓ hu hs hx hf
+      ((tallyDelta_eq f).symm ▸ hQ) hK hS hz hv hw tj
+  · obtain ⟨q, X, hi, hq, hk, hqs, hF, hX, hXm⟩ :=
+      sleepy_optimistic_support_input clean.1 budget he hℓ hu hs hx
+    obtain ⟨Q, Y, hj, hQ, hK, hQs, hG, hY, hYm⟩ :=
+      sleepy_optimistic_support_input clean.1 budget hf hm hW hS hz
+    refine sleepy_optimistic_reads_compatible clean hi hj hv hw hq hQ hk hK hqs hQs
+      hX hY hXm hYm ?_
+    rcases le_total (evtTime r i) (evtTime r j) with hij | hji
+    · rw [max_eq_right hij, ← hQs]
+      exact hG
+    · rw [max_eq_left hji, ← hqs]
+      exact hF
 
 open Classical in
 /-- The optimistic supporter is an actual honest emitting call no later than its reader. -/

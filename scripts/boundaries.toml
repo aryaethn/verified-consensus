@@ -260,9 +260,10 @@ reason = "Sleepy optimistic confirmation reuses the shared honest supporter extr
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative"]
-reason = "Sleepy same-slot agreement uses shared vote counting and seats the native regular view."
+reason = "Sleepy same-slot agreement uses shared vote counting, seating, and emission uniqueness."
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant",
