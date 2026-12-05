@@ -34,7 +34,7 @@ open Family
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
 /-- Fewer than `q` validators are faulty at the horizon of a drained run. -/
-private theorem faulty_lt_q {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g a u z)
+theorem drained_faulty_lt_q {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g a u z)
     (L : Family.Local ep (Model.pubOf r.1)) :
     ({x | r.2.point.HonestAt (r.2.key x) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
       (Family.params L).toParams.fg.q := by
@@ -166,7 +166,7 @@ theorem viable_line_at_read (hv : (epbsSystem ep V).Valid r)
       S.Anc B W → S.IsViable W → B ∈ Ψ.viableTree Ψ.tree := fun hB hFB hW hBW hWv =>
     ⟨⟨hB, hFB⟩, frame_anc .refl hFB, _, ⟨hW, hFB.trans hBW⟩, ⟨hW, hFB.trans hBW, hWv⟩,
       frame_anc hFB hBW⟩
-  rcases viable_or_child hrK (faulty_lt_q hD L) (resetHeight r g)
+  rcases viable_or_child hrK (drained_faulty_lt_q hD L) (resetHeight r g)
       (Hs := ({x | r.2.point.HonestAt (r.2.key x) r.2.horizon} : Set (Fin (Fintype.card V))))
       (fun Y hY a ha haH hH E hE hEr =>
         let ⟨j, hj, t, o, hs, ho, hom⟩ := held_att_released hv hn hY ha haH
@@ -327,7 +327,7 @@ theorem viable_line_substore_closed (hv : (epbsSystem ep V).Valid r)
       eraseBlock B ∈ Φ.viableTree S := fun {B W} hB hFB hW hBW hWv hBS hWS =>
     ⟨hBS, anc_erase (frame_anc .refl hFB), eraseBlock W, hWS,
       ⟨W, ⟨hW, hFB.trans hBW, hWv⟩, rfl⟩, anc_erase (frame_anc hFB hBW)⟩
-  rcases viable_or_child hst (faulty_lt_q hD L) (resetHeight r g) hTst hbk hh with
+  rcases viable_or_child hst (drained_faulty_lt_q hD L) (resetHeight r g) hTst hbk hh with
     hbv | ⟨C, hCk, hCB, W, hW, hCW, -, hWv⟩
   · have hbS := (hS b hbk b hbk .refl .refl hbv).1
     exact ⟨inVT hbk hFb hbk .refl hbv hbS hbS, Or.inl ⟨b, ⟨hbk, hFb, hbv⟩, rfl⟩⟩
@@ -437,7 +437,7 @@ theorem viable_line_substore (hv : (epbsSystem ep V).Valid r)
       eraseBlock B ∈ Φ.viableTree S := fun {B W} hB hFB hW hBW hWv hBS hWS =>
     ⟨hBS, anc_erase (frame_anc .refl hFB), eraseBlock W, hWS,
       ⟨W, ⟨hW, hFB.trans hBW, hWv⟩, rfl⟩, anc_erase (frame_anc hFB hBW)⟩
-  rcases viable_or_child hst (faulty_lt_q hD L) (resetHeight r g) hTst hbk hh with
+  rcases viable_or_child hst (drained_faulty_lt_q hD L) (resetHeight r g) hTst hbk hh with
     hbv | ⟨C, hCk, hCB, W, hW, hCW, hWa, hWv⟩
   · have hbS := hSb hbv
     exact ⟨inVT hbk hFb hbk .refl hbv hbS hbS, Or.inl ⟨b, ⟨hbk, hFb, hbv⟩, rfl⟩⟩
