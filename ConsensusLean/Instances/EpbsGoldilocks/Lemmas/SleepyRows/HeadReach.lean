@@ -345,7 +345,8 @@ theorem walkSteps_of_majority (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ
     (hslot : ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st →
       Extends Φ ⟨C.root, .pending⟩ b → B.slot + 1 < s)
     (hdom : ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st →
-      Extends Φ ⟨C.root, .pending⟩ b → dom ⟨B.root, st⟩ ∧ dom ⟨C.root, .pending⟩)
+      Extends Φ ⟨C.root, .pending⟩ b → Extends Φ a ⟨B.root, st⟩ →
+      dom ⟨B.root, st⟩ ∧ dom ⟨C.root, .pending⟩)
     (Hs : Finset (Fin n)) (hHs : Hs ⊆ W.participants)
     (hmaj : (W.participants \ Hs).card < Hs.card)
     (hvote : ∀ i ∈ Hs, ∃ v ∈ W.held, v.signer = i ∧ (∀ v' ∈ W.held, v'.signer = i → v' = v) ∧
@@ -371,9 +372,11 @@ theorem walkSteps_of_majority (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ
   have off {x : Node} (hx : ∀ y, Extends Φ b y → ¬ Extends Φ x y) :
       W.score (Extends Φ x) true ≤ (W.participants \ Hs).card :=
     score_le hv hx
-  refine ⟨fun B hB C hC st hbind hCb _ => ?_, fun B hB C hC st hbind hCb _ => ?_⟩
+  refine ⟨fun B hB C hC st hbind hCb haB => ?_, fun B hB C hC st hbind hCb haB => ?_⟩
   · have hs := hslot B hB C hC st hbind hCb
+    have hst : st ≠ .pending := fun h => by rw [h] at hbind; exact hbind.2.2
     obtain ⟨hdB, -⟩ := hdom B hB C hC st hbind hCb
+      (haB.tail ⟨B, hB, rfl, Or.inl ⟨rfl, rfl, hst⟩⟩)
     have hBC : Extends Φ ⟨B.root, st⟩ b :=
       Relation.ReflTransGen.head ⟨B, hB, rfl, Or.inr ⟨rfl, C, hC, rfl, hbind⟩⟩ hCb
     unfold chooseStatus
@@ -392,7 +395,7 @@ theorem walkSteps_of_majority (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ
         splits_disjoint hRoot hB hy (hBC.trans hby)
       rw [ite_eq_right (fun h => h.2.elim (fun hn => hn hdB) (fun _ => by omega)),
         ite_eq_left hdB]
-  · obtain ⟨-, hdC⟩ := hdom B hB C hC st hbind hCb
+  · obtain ⟨-, hdC⟩ := hdom B hB C hC st hbind hCb haB
     have hc := above hCb
     refine ⟨hdC, Or.inr (Or.inr (by omega)), fun D hD hne _ hDb _ => ?_⟩
     have hd := off (x := ⟨D.root, .pending⟩) fun y hby hy =>
