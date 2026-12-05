@@ -8,6 +8,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.AnchorFloor
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DeclCorrespondence
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DomainLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LiveStable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
