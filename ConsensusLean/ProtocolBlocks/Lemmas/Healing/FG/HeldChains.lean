@@ -161,6 +161,31 @@ theorem justification_quorums_cross {ι : Type} {gp : FG.FGParams}
 
 variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
 
+/-- Actual outer linkage lifts replay roots and attestations to held ancestors,
+independently of the quorum family used by the full execution. -/
+theorem FGStoreExecution.held_chain {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} {st : Store P ACP} (C : FGStoreExecution E acp₀ st)
+    (hg : P.genesisBlock acp₀ ∈ st.tree) {B : NodeBlock P ACP} (hB : B ∈ st.tree) :
+    (∀ X ∈ P.genesisBlock acp₀ :: C.chains B.root, X ∈ st.tree ∧ st.Anc X B) ∧
+      ∀ a ∈ P.fg.chainAtts (((C.chains B.root).map C.embed).map E.block),
+        ∃ Y ∈ st.tree, st.Anc Y B ∧ a ∈ Y.fgPayload := by
+  have hc := C.held B hB
+  have hanc := anc_of_linked (C.chains B.root) _ hg hc (C.linked B hB) B (by
+    rcases C.terminal B hB with ⟨he, rfl⟩ | he
+    · simp [he]
+    · simp [List.getLast?_cons, he])
+  refine ⟨fun X hX => ⟨?_, hanc X hX⟩, fun a ha => ?_⟩
+  · rcases List.mem_cons.1 hX with rfl | h
+    exacts [hg, hc _ h]
+  · change a ∈ ((((C.chains B.root).map C.embed).map E.block).flatMap FG.FGBlock.atts) at ha
+    obtain ⟨_, hX, haX⟩ := List.mem_flatMap.1 ha
+    obtain ⟨eb, heb, he⟩ := List.mem_map.1 hX
+    rw [← he] at haX
+    obtain ⟨X, hXc, heX⟩ := List.mem_map.1 heb
+    rw [← heX] at haX
+    rw [C.block_view] at haX
+    exact ⟨X, hc X hXc, hanc X (List.mem_cons_of_mem _ hXc), haX⟩
+
 /-- **The chain of a held block.** A block `B` of a reachable store has a chain from genesis
 whose state is `B`'s, every block of which (and genesis) is at or below `B` in the store, and
 whose attestations are on blocks at or below `B`. -/
@@ -169,18 +194,115 @@ theorem held_chain {st : Store P ACP} (hR : st.Reachable acp₀) {B : NodeBlock 
     ∃ c : List (NodeBlock P ACP), P.fg.chainState (c.map Block.fgView) = some (st.σ B.root) ∧
       (∀ X ∈ P.genesisBlock acp₀ :: c, X ∈ st.tree ∧ st.Anc X B) ∧
       ∀ a ∈ P.fg.chainAtts (c.map Block.fgView), ∃ Y ∈ st.tree, st.Anc Y B ∧ a ∈ Y.fgPayload := by
-  obtain ⟨c, hc, hl, hlast, hσ⟩ := chain_state_of_chain P ACP acp₀ _ hR B hB
   obtain ⟨-, -, hg, -⟩ := accepted_tree P ACP acp₀ _ hR
-  have hanc := anc_of_linked c _ hg hc hl B (by
-    rcases hlast with ⟨rfl, rfl⟩ | h
-    · rfl
-    · simp [List.getLast?_cons, h])
-  refine ⟨c, hσ, fun X hX => ⟨?_, hanc X hX⟩, fun a ha => ?_⟩
-  · rcases List.mem_cons.1 hX with rfl | h
-    exacts [hg, hc _ h]
-  · obtain ⟨_, hX, haX⟩ := List.mem_flatMap.1 ha
-    obtain ⟨X, hXc, rfl⟩ := List.mem_map.1 hX
-    exact ⟨X, hc X hXc, hanc X (List.mem_cons_of_mem _ hXc), haX⟩
+  let C := FGStoreExecution.stock hR
+  have he : C.embed = Block.fgView := funext C.block_view
+  have hs : C.stateAt B.root = st.σ B.root := C.view_stateAt B.root
+  have hc := C.replay B hB
+  rw [FGExecution.stock_replay, he, hs] at hc
+  refine ⟨C.chains B.root, hc, ?_⟩
+  have hl := C.held_chain hg hB
+  have hb : (FGExecution.stock P.fg).block = id := rfl
+  rw [hb, List.map_id, he] at hl
+  exact hl
+
+/-- Conflicting held justifications expose their accepted quorum indices and payloads.
+Intersection and cross-configuration compatibility are left to the consumer. -/
+theorem FGStoreExecution.justified_crossing {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} {st₁ st₂ : Store P ACP}
+    (C₁ : FGStoreExecution E acp₀ st₁) (C₂ : FGStoreExecution E acp₀ st₂)
+    (hg₁ : P.genesisBlock acp₀ ∈ st₁.tree) (hg₂ : P.genesisBlock acp₀ ∈ st₂.tree)
+    {B B' : NodeBlock P ACP} (hB : B ∈ st₁.tree) (hB' : B' ∈ st₂.tree)
+    (he : (st₁.σ B.root).hj = (st₂.σ B'.root).hj)
+    (hne : (st₁.σ B.root).J ≠ (st₂.σ B'.root).J) :
+    ∃ i j Q₁ Q₂,
+      E.CountedQuorum ((C₁.chains B.root).map C₁.embed) i Q₁ ∧
+      E.CountedQuorum ((C₂.chains B'.root).map C₂.embed) j Q₂ ∧
+      ∀ v ∈ Q₁ ∩ Q₂,
+        ∃ a, (∃ Y ∈ st₁.tree, st₁.Anc Y B ∧ a ∈ Y.fgPayload) ∧
+          ∃ b, (∃ Y ∈ st₂.tree, st₂.Anc Y B' ∧ b ∈ Y.fgPayload) ∧
+            a.val = v ∧ FG.slashable a b := by
+  have hr₁ := C₁.replay B hB
+  have hr₂ := C₂.replay B' hB'
+  have hh₁ := C₁.view_stateAt B.root
+  have hh₂ := C₂.view_stateAt B'.root
+  have h0 : 1 ≤ (st₁.σ B.root).hj := by
+    by_contra h0
+    have h₁ := (E.invariant hr₁).J_eq
+    have h₂ := (E.invariant hr₂).J_eq
+    rw [hh₁] at h₁
+    rw [hh₂] at h₂
+    exact hne ((h₁ (by omega)).trans (h₂ (by omega)).symm)
+  have hq₁ := (replay_justification_quorum E hr₁).2
+  have hq₂ := (replay_justification_quorum E hr₂).2
+  rw [hh₁] at hq₁
+  rw [hh₂] at hq₂
+  obtain ⟨pre₁, X₁, suf₁, s₁, t₁, Q₁, hc₁, hs₁, ht₁, -, -, -, hQ₁, hv₁⟩ := hq₁ h0
+  obtain ⟨pre₂, X₂, suf₂, s₂, t₂, Q₂, hc₂, hs₂, ht₂, -, -, -, hQ₂, hv₂⟩ :=
+    hq₂ (he ▸ h0)
+  refine ⟨E.index s₁, E.index s₂, Q₁, Q₂,
+    (E.countedQuorum_iff _ _ _).2
+      ⟨pre₁, X₁, suf₁, s₁, t₁, hc₁, hs₁, ht₁, rfl, hQ₁⟩,
+    (E.countedQuorum_iff _ _ _).2
+      ⟨pre₂, X₂, suf₂, s₂, t₂, hc₂, hs₂, ht₂, rfl, hQ₂⟩, fun v hv => ?_⟩
+  obtain ⟨a, ha, rfl, hah, haT, hat⟩ := hv₁ v (Finset.mem_inter.1 hv).1
+  obtain ⟨b, hb, hbv, hbh, hbT, hbt⟩ := hv₂ a.val (Finset.mem_inter.1 hv).2
+  exact ⟨a, (C₁.held_chain hg₁ hB).2 a ha, b, (C₂.held_chain hg₂ hB').2 b hb, rfl,
+    hbv.symm, Or.inr (Or.inr ⟨by rw [hah, hbh, he], hat, hbt,
+      by rw [haT, hbT]; exact hne⟩)⟩
+
+/-- An off-chain held finalization exposes the selected finality and crossing quorums,
+with signed witnesses on actual ancestors of the two readers. -/
+theorem FGStoreExecution.finalized_crossing {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} {st₁ st₂ : Store P ACP}
+    (C₁ : FGStoreExecution E acp₀ st₁) (C₂ : FGStoreExecution E acp₀ st₂)
+    (hg₁ : P.genesisBlock acp₀ ∈ st₁.tree) (hg₂ : P.genesisBlock acp₀ ∈ st₂.tree)
+    {X F W : NodeBlock P ACP} (hX : X ∈ st₁.tree)
+    (hFr : F.root = (st₁.σ X.root).F) (hW : W ∈ st₂.tree)
+    (hlt : (st₁.σ X.root).hF < (st₂.σ W.root).h)
+    (hoff : ∀ Y ∈ st₂.tree, st₂.Anc Y W → Y.root ≠ F.root) :
+    ∃ i j Q₁ Q₂,
+      E.CountedQuorum ((C₁.chains X.root).map C₁.embed) i Q₁ ∧
+      E.CountedQuorum ((C₂.chains W.root).map C₂.embed) j Q₂ ∧
+      ∀ v ∈ Q₁ ∩ Q₂,
+        ∃ a, (∃ Y ∈ st₁.tree, st₁.Anc Y X ∧ a ∈ Y.fgPayload) ∧
+          ∃ b, (∃ Y ∈ st₂.tree, st₂.Anc Y W ∧ b ∈ Y.fgPayload) ∧
+            a.val = v ∧ FG.slashable a b := by
+  have hr₁ := C₁.replay X hX
+  have hr₂ := C₂.replay W hW
+  have hh₁ := C₁.view_stateAt X.root
+  have hh₂ := C₂.view_stateAt W.root
+  have hroots : P.fg.roots (((C₂.chains W.root).map C₂.embed).map E.block) =
+      P.genesisRoot :: (C₂.chains W.root).map Block.root := by
+    simp only [FG.FGParams.roots, List.map_map]
+    congr 1
+    apply List.map_congr_left
+    intro Y _
+    exact congrArg FG.FGBlock.root (C₂.block_view Y)
+  have hnot : (st₁.σ X.root).F ∉
+      P.fg.roots (((C₂.chains W.root).map C₂.embed).map E.block) := by
+    rw [hroots, ← hFr]
+    intro hmem
+    obtain ⟨Y, hY, hYr⟩ : ∃ Y ∈ P.genesisBlock acp₀ :: C₂.chains W.root,
+        Y.root = F.root := by
+      rcases List.mem_cons.1 hmem with he | hm
+      · exact ⟨P.genesisBlock acp₀, List.mem_cons_self, he.symm⟩
+      · obtain ⟨Y, hY, he⟩ := List.mem_map.1 hm
+        exact ⟨Y, List.mem_cons_of_mem _ hY, he⟩
+    exact hoff Y ((C₂.held_chain hg₂ hW).1 Y hY).1
+      ((C₂.held_chain hg₂ hW).1 Y hY).2 hYr
+  have hpos : 1 ≤ (E.view (C₁.stateAt X.root)).hF := by
+    by_contra h0
+    have hf := (E.invariant hr₁).F_eq (by omega)
+    rw [hh₁] at hf
+    exact hnot (by rw [hf, hroots]; exact List.mem_cons_self)
+  have hlt' : (E.view (C₁.stateAt X.root)).hF < (E.view (C₂.stateAt W.root)).h := by
+    simpa only [hh₁, hh₂] using hlt
+  obtain ⟨i, j, Q₁, Q₂, hQ₁, hQ₂, hv⟩ :=
+    E.finalization_meets_crossing hr₁ hr₂ hpos hlt' (by simpa only [hh₁] using hnot)
+  refine ⟨i, j, Q₁, Q₂, hQ₁, hQ₂, fun v hv' => ?_⟩
+  obtain ⟨a, ha, b, hb, hav, hab⟩ := hv v hv'
+  exact ⟨a, (C₁.held_chain hg₁ hX).2 a ha, b, (C₂.held_chain hg₂ hW).2 b hb, hav, hab⟩
 
 /-- **Two justifications at one height cross.** Held blocks of two reachable stores with the
 same `h_j` and different `J` give at least `2q − n` validators, each with an E2 pair among the
@@ -191,19 +313,17 @@ theorem justified_crossing {st₁ st₂ : Store P ACP} (hR₁ : st₁.Reachable 
     ∃ W : Finset (Fin P.n), 2 * P.fg.q - P.n ≤ W.card ∧ ∀ v ∈ W,
       ∃ a, (∃ Y ∈ st₁.tree, st₁.Anc Y B ∧ a ∈ Y.fgPayload) ∧
         ∃ b, (∃ Y ∈ st₂.tree, st₂.Anc Y B' ∧ b ∈ Y.fgPayload) ∧ a.val = v ∧ FG.slashable a b := by
-  obtain ⟨c₁, h₁, -, ha₁⟩ := held_chain hR₁ hB
-  obtain ⟨c₂, h₂, -, ha₂⟩ := held_chain hR₂ hB'
-  have h0 : 1 ≤ (st₁.σ B.root).hj := by
-    by_contra h0
-    exact hne ((FG.chain_invariants P.fg _ _ h₁).2.2.2.1 (by omega) |>.trans
-      ((FG.chain_invariants P.fg _ _ h₂).2.2.2.1 (by omega)).symm)
-  obtain ⟨Q₁, hQ₁, hv₁⟩ := (justification_quorum P.fg h₁).2 h0
-  obtain ⟨Q₂, hQ₂, hv₂⟩ := (justification_quorum P.fg h₂).2 (he ▸ h0)
-  refine ⟨Q₁ ∩ Q₂, (FG.quorum_intersection P.fg Q₁ Q₂ hQ₁ hQ₂).1, fun v hv => ?_⟩
-  obtain ⟨a, ha, rfl, hah, haT, hat⟩ := hv₁ v (Finset.mem_inter.1 hv).1
-  obtain ⟨b, hb, hvb, hbh, hbT, hbt⟩ := hv₂ a.val (Finset.mem_inter.1 hv).2
-  exact ⟨a, ha₁ a ha, b, ha₂ b hb, rfl,
-    ⟨hvb.symm, Or.inr (Or.inr ⟨by rw [hah, hbh, he], hat, hbt, by rw [haT, hbT]; exact hne⟩)⟩⟩
+  obtain ⟨-, -, hg₁, -⟩ := accepted_tree P ACP acp₀ _ hR₁
+  obtain ⟨-, -, hg₂, -⟩ := accepted_tree P ACP acp₀ _ hR₂
+  obtain ⟨i, j, Q₁, Q₂, hQ₁, hQ₂, hv⟩ :=
+    (FGStoreExecution.stock hR₁).justified_crossing
+      (FGStoreExecution.stock hR₂) hg₁ hg₂ hB hB' he hne
+  obtain ⟨-, -, -, -, -, -, -, -, -, hq₁⟩ :=
+    ((FGExecution.stock P.fg).countedQuorum_iff _ _ _).1 hQ₁
+  obtain ⟨-, -, -, -, -, -, -, -, -, hq₂⟩ :=
+    ((FGExecution.stock P.fg).countedQuorum_iff _ _ _).1 hQ₂
+  rw [QuorumFamily.stock_model, QuorumModel.stock_quorum] at hq₁ hq₂
+  exact ⟨Q₁ ∩ Q₂, (FG.quorum_intersection P.fg Q₁ Q₂ hq₁ hq₂).1, hv⟩
 
 /-- **A finalization off a higher chain crosses it** (G1.2 at chain level). A block `F`
 finalized by the state of a held `X` of one reachable store, whose root is not the root of any
@@ -218,24 +338,17 @@ theorem finalized_crossing {st₁ st₂ : Store P ACP} (hR₁ : st₁.Reachable 
     ∃ S : Finset (Fin P.n), 2 * P.fg.q - P.n ≤ S.card ∧ ∀ v ∈ S,
       ∃ a, (∃ Y ∈ st₁.tree, st₁.Anc Y X ∧ a ∈ Y.fgPayload) ∧
         ∃ b, (∃ Y ∈ st₂.tree, st₂.Anc Y W ∧ b ∈ Y.fgPayload) ∧ a.val = v ∧ FG.slashable a b := by
-  obtain ⟨c₁, hσ₁, -, ha₁⟩ := held_chain hR₁ hX
-  obtain ⟨c₂, hσ₂, hc₂, ha₂⟩ := held_chain hR₂ hW
-  have hnot : (st₁.σ X.root).F ∉ P.fg.roots (c₂.map Block.fgView) := by
-    intro hmem
-    rw [← hFr] at hmem
-    obtain ⟨Y, hY, hYF⟩ : ∃ Y ∈ P.genesisBlock acp₀ :: c₂, Y.root = F.root := by
-      simpa [FG.FGParams.roots, Block.fgView, Goldilocks.Params.fg,
-        Goldilocks.Params.genesisBlock, eq_comm] using hmem
-    exact hoff Y (hc₂ Y hY).1 (hc₂ Y hY).2 hYF
-  have hF1 : 1 ≤ (st₁.σ X.root).hF := by
-    by_contra h0
-    apply hnot
-    rw [(FG.chain_invariants P.fg _ _ hσ₁).2.2.2.2.1 (by omega)]
-    exact List.mem_cons_self
-  obtain ⟨S, hS, hSv⟩ := P.fg.finalization_meets_crossing hσ₁ hσ₂ hF1 hlt hnot
-  refine ⟨S, hS, fun v hv => ?_⟩
-  obtain ⟨a, ha, b, hb, hav, hab⟩ := hSv v hv
-  exact ⟨a, ha₁ a ha, b, ha₂ b hb, hav, hab⟩
+  obtain ⟨-, -, hg₁, -⟩ := accepted_tree P ACP acp₀ _ hR₁
+  obtain ⟨-, -, hg₂, -⟩ := accepted_tree P ACP acp₀ _ hR₂
+  obtain ⟨i, j, Q₁, Q₂, hQ₁, hQ₂, hv⟩ :=
+    (FGStoreExecution.stock hR₁).finalized_crossing
+      (FGStoreExecution.stock hR₂) hg₁ hg₂ hX hFr hW hlt hoff
+  obtain ⟨-, -, -, -, -, -, -, -, -, hq₁⟩ :=
+    ((FGExecution.stock P.fg).countedQuorum_iff _ _ _).1 hQ₁
+  obtain ⟨-, -, -, -, -, -, -, -, -, hq₂⟩ :=
+    ((FGExecution.stock P.fg).countedQuorum_iff _ _ _).1 hQ₂
+  rw [QuorumFamily.stock_model, QuorumModel.stock_quorum] at hq₁ hq₂
+  exact ⟨Q₁ ∩ Q₂, (FG.quorum_intersection P.fg Q₁ Q₂ hq₁ hq₂).1, hv⟩
 
 end
 
