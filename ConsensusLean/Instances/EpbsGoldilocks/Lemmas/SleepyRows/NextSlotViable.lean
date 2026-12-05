@@ -10,6 +10,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
@@ -217,6 +219,37 @@ theorem cast_proposal_viable (hrun : SleepyRun r) {v : V} {j : Nat}
   rw [hf]
   exact ⟨⟨B₀, ⟨hB₀st, hFst⟩, rfl⟩, eraseBlock W, ⟨W, ⟨hWv.1, hWv.2.1⟩, rfl⟩,
     ⟨W, hWv, rfl⟩, anc_erase (Φ := st.toFrame) hBW⟩
+
+/-- **Run ancestry between nodes of a cast frame is cast-frame ancestry**: the cast store is
+root-keyed and parent-closed (`extends_of_run_in_store`), and a store path from a block above the
+frame root stays above it. -/
+theorem castFrame_extends_of_run (hrun : SleepyRun r) {v : V} {j : Nat}
+    (hjl : j < r.2.events.length) (hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) {x y : Node}
+    (hx : ∃ X ∈ q.frame.tree, X.root = x.root) (hy : ∃ Y ∈ q.frame.tree, Y.root = y.root)
+    (h : RunExtends r x y) : Extends q.frame x y := by
+  have hv := hrun.1.1
+  obtain ⟨st, hr, -, hf, -, hhi, -, -, -⟩ := Family.castStore_in_cut hq ha
+  have hsub : st.tree ⊆ HonestBlocks r := fun _ hB =>
+    honestBlocks_of_cut hv ⟨hjl, hvh⟩ (hhi hB)
+  have hacc := Goldilocks.Store.accepted_tree _ _ _ _ hr
+  have hok : Compat.StoreOk st := by
+    refine Compat.storeOk_iff.mpr ⟨fun ρ X hX => Goldilocks.Store.Reachable.blocks_root hr hX,
+      fun C hC pr hp => ?_⟩
+    rcases (hacc.2.2.2 C hC).cases_tail with hg | ⟨P, _, hP⟩
+    · subst hg
+      simp [Goldilocks.Params.genesisBlock] at hp
+    · exact ⟨P, hP.1, Option.some.inj (hP.2.2.symm.trans hp)⟩
+  rw [hf] at hx hy ⊢
+  obtain ⟨-, ⟨X, hX, rfl⟩, hXr⟩ := hx
+  obtain ⟨-, ⟨Y, hY, rfl⟩, hYr⟩ := hy
+  have hst := extends_of_run_in_store hv hrun.1.2 hok hsub h ⟨Y, hY.1, hYr⟩
+  refine extends_erase (extends_transport (Ψ := st.toFrame) ?_ ?_ ⟨X, hX, hXr⟩ hst).1
+  · intro B hB C hC he
+    exact hacc.2.1.1 hB hC.1 he
+  · intro B hB C hC hp
+    exact ⟨hC, hB.2.tail ⟨hB.1, hC, hp⟩⟩
 
 end Consensus.EpbsGoldilocks
 
