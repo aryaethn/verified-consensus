@@ -42,60 +42,31 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
   {r : (epbsSystem ep V).Run}
 
 open Classical in
-/-- The slot committee is observed at the HEAD deadline and charged through the
-regular tally time, clamped to the run horizon. -/
-theorem sleepy_committee_budget (sleepy : SleepyRun r) (s : Nat)
-    (ht : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon)
+/-- Observe the selected committee at `t`, charging faults through the Sleepy lookahead. -/
+private theorem sleepy_budget_at (sleepy : SleepyRun r) (s : Nat) (t : Time)
+    (ht0 : 0 ≤ t) (ht : t ≤ r.2.horizon)
+    (hp : (Model.protoOf (epbsFamily ep) r.1).participationRole t = some (Role.c1 s))
     (hne : (r.2.sel (.c1 s)).Nonempty) :
-    let t := 4 * r.1.ΔAC * s + r.1.ΔAC
-    let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+    let d := r.2.point.lookAhead (5 * r.1.ΔAC) t
     let K := (r.2.sel (.c1 s)).map r.2.key.toEmbedding
     let J := (r.2.point.retain d).readyAt (19 * r.1.ΔAC) t ∩ K
     let F := r.2.point.faultyAt d ∩ K
     F.card < J.card ∧ 2 * F.card < K.card := by
   classical
-  let t := 4 * r.1.ΔAC * s + r.1.ΔAC
-  let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+  let d := r.2.point.lookAhead (5 * r.1.ΔAC) t
   let K := (r.2.sel (.c1 s)).map r.2.key.toEmbedding
-  have hΔ := r.1.ΔAC_pos
-  have ht0 : 0 ≤ t := add_nonneg (mul_nonneg (by linarith) (Int.natCast_nonneg s)) hΔ.le
-  have hm : t % (4 * r.1.ΔAC) = r.1.ΔAC := by
-    dsimp only [t]
-    rw [add_comm, Int.add_mul_emod_self_left]
-    exact Int.emod_eq_of_lt hΔ.le (by linarith)
-  have hd : (t / (4 * r.1.ΔAC)).toNat = s := by
-    dsimp only [t]
-    rw [add_comm, Int.add_mul_ediv_left _ _ (by linarith),
-      Int.ediv_eq_zero_of_lt hΔ.le (by linarith)]
-    simp
   have hsel : (epbsProgress ep V).selected ((epbsSystem ep V).pt r).env
       ((epbsProgress ep V).ext r) t = K := by
     change (Model.sysExternal epbsSchema (epbsFamily ep) V).selected r.1 (r.2.key, r.2.sel) t = K
     simp only [Model.sysExternal]
-    have hp : (Model.protoOf (epbsFamily ep) r.1).participationRole t = some (Role.c1 s) := by
-      change (if t % (4 * r.1.ΔAC) = r.1.ΔAC then
-        some (Role.c1 (t / (4 * r.1.ΔAC)).toNat) else none) = _
-      rw [ite_eq_left hm, hd]
     rw [hp]
   have hb := sleepy.2.2.2.2 t ht0 ht
   rw [hsel] at hb
   specialize hb hne.map
-  have hlook : r.2.point.lookAhead (5 * r.1.ΔAC) t = d := by
-    unfold EnvPoint.lookAhead
-    dsimp only [t, d]
-    congr 1
-    ring
   rw [ite_eq_left (le_refl (0 : Time))] at hb
   let J := (r.2.point.retain d).readyAt (19 * r.1.ΔAC) t ∩ K
   let F := r.2.point.faultyAt d ∩ K
-  let retained := r.2.point.retain (r.2.point.lookAhead (5 * r.1.ΔAC) t)
-  let J₀ := retained.readyAt (19 * r.1.ΔAC) t ∩ K
-  let F₀ := retained.faultyAt t ∩ K
-  change (1 / 2 : ℚ) * ((J₀.card + F₀.card : Nat) : ℚ) < (J₀.card : ℚ) at hb
-  have hr : retained = r.2.point.retain d := congrArg r.2.point.retain hlook
-  have hJ : J₀ = J := by dsimp only [J₀, J]; rw [hr]
-  have hF : F₀ = F := by dsimp only [F₀]; rw [hr]; rfl
-  rw [hJ, hF] at hb
+  change (1 / 2 : ℚ) * ((J.card + F.card : Nat) : ℚ) < (J.card : ℚ) at hb
   have hJF : (F.card : ℚ) < J.card := by push_cast at hb; linarith
   have hdis : Disjoint J F := by
     rw [Finset.disjoint_left]
@@ -111,15 +82,43 @@ theorem sleepy_committee_budget (sleepy : SleepyRun r) (s : Nat)
   exact ⟨hlt, by omega⟩
 
 open Classical in
-/-- The same slot-local fault bound in the signers' key space. -/
-theorem sleepy_committee_faults (sleepy : SleepyRun r) (s : Nat)
+/-- The slot committee is observed at the HEAD deadline and charged through the
+regular tally time, clamped to the run horizon. -/
+theorem sleepy_committee_budget (sleepy : SleepyRun r) (s : Nat)
     (ht : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon)
     (hne : (r.2.sel (.c1 s)).Nonempty) :
+    let t := 4 * r.1.ΔAC * s + r.1.ΔAC
     let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+    let K := (r.2.sel (.c1 s)).map r.2.key.toEmbedding
+    let J := (r.2.point.retain d).readyAt (19 * r.1.ΔAC) t ∩ K
+    let F := r.2.point.faultyAt d ∩ K
+    F.card < J.card ∧ 2 * F.card < K.card := by
+  let t := 4 * r.1.ΔAC * s + r.1.ΔAC
+  let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+  have hΔ := r.1.ΔAC_pos
+  have ht0 : 0 ≤ t := add_nonneg (mul_nonneg (by linarith) (Int.natCast_nonneg s)) hΔ.le
+  have hd : (t / (4 * r.1.ΔAC)).toNat = s := by
+    dsimp only [t]
+    rw [add_comm, Int.add_mul_ediv_left _ _ (by linarith),
+      Int.ediv_eq_zero_of_lt hΔ.le (by linarith)]
+    simp
+  have hp : (Model.protoOf (epbsFamily ep) r.1).participationRole t = some (Role.c1 s) := by
+    change some (Role.c1 (t / (4 * r.1.ΔAC)).toNat) = _
+    rw [hd]
+  have hlook : r.2.point.lookAhead (5 * r.1.ΔAC) t = d := by
+    unfold EnvPoint.lookAhead
+    dsimp only [t, d]
+    congr 1
+    ring
+  simpa only [hlook] using sleepy_budget_at sleepy s t ht0 ht hp hne
+
+open Classical in
+private theorem committee_faults_keys (hv : (epbsSystem ep V).Valid r) (s : Nat) (d : Time)
+    (h : 2 * (r.2.point.faultyAt d ∩ (r.2.sel (.c1 s)).map r.2.key.toEmbedding).card <
+      ((r.2.sel (.c1 s)).map r.2.key.toEmbedding).card) :
     2 * ((r.2.sel (.c1 s)).filter (fun k => ¬ r.2.point.HonestAt (r.2.key k) d)).card <
       min (Fintype.card V) ep.headSeats := by
   classical
-  let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
   let K := (r.2.sel (.c1 s)).map r.2.key.toEmbedding
   have hcard : (r.2.point.faultyAt d ∩ K).card =
       ((r.2.sel (.c1 s)).filter (fun k => ¬ r.2.point.HonestAt (r.2.key k) d)).card := by
@@ -129,11 +128,20 @@ theorem sleepy_committee_faults (sleepy : SleepyRun r) (s : Nat)
     apply Finset.filter_congr
     intro k _
     simp [EnvPoint.HonestAt]
-  have hsel := (show r.2.ExecutionValid from sleepy.1.1).selValid (.c1 s)
+  have hsel := (show r.2.ExecutionValid from hv).selValid (.c1 s)
   change (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) at hsel
-  have h := (sleepy_committee_budget sleepy s ht hne).2
   change 2 * (r.2.point.faultyAt d ∩ K).card < K.card at h
   simpa only [hcard, K, Finset.card_map, hsel, min_comm ep.headSeats] using h
+
+open Classical in
+/-- The slot-local fault bound at the regular tally in the signers' key space. -/
+theorem sleepy_committee_faults (sleepy : SleepyRun r) (s : Nat)
+    (ht : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon)
+    (hne : (r.2.sel (.c1 s)).Nonempty) :
+    let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+    2 * ((r.2.sel (.c1 s)).filter (fun k => ¬ r.2.point.HonestAt (r.2.key k) d)).card <
+      min (Fintype.card V) ep.headSeats :=
+  committee_faults_keys sleepy.1.1 s _ (sleepy_committee_budget sleepy s ht hne).2
 
 open Classical in
 /-- The two-Δ committee bound, including slots cut off before their HEAD deadline. -/
@@ -142,6 +150,26 @@ def OptimisticCommitteeBudget (r : (epbsSystem ep V).Run) : Prop :=
     d ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC → (r.2.sel (.c1 s)).Nonempty →
     2 * ((r.2.sel (.c1 s)).filter (fun k =>
       ¬ r.2.point.HonestAt (r.2.key k) d)).card < min (Fintype.card V) ep.headSeats
+
+open Classical in
+/-- The read's own time is a committee observation, even in a terminal partial slot. -/
+theorem sleepy_optimistic_committee_budget (sleepy : SleepyRun r) :
+    OptimisticCommitteeBudget r := by
+  intro s d hlo hh hhi hne
+  have hΔ := r.1.ΔAC_pos
+  have hd0 : 0 ≤ d := (mul_nonneg (by linarith) (Int.natCast_nonneg s)).trans hlo
+  have hquot : d / (4 * r.1.ΔAC) = (s : Int) :=
+    (Int.ediv_eq_iff_of_pos (by linarith)).mpr ⟨by linarith, by linarith⟩
+  have hp : (Model.protoOf (epbsFamily ep) r.1).participationRole d = some (.c1 s) := by
+    have hs := (congrArg Int.toNat hquot).trans (Int.toNat_natCast s)
+    exact congrArg (fun n => some (Role.c1 n)) hs
+  let e := r.2.point.lookAhead (5 * r.1.ΔAC) d
+  have hde : d ≤ e := le_min (by linarith) hh
+  have hF := (sleepy_budget_at sleepy s d hd0 hh hp hne).2
+  apply committee_faults_keys sleepy.1.1 s d
+  have hcard := Finset.card_le_card (Finset.inter_subset_inter (r.2.point.faultyAt_mono hde)
+    (Finset.Subset.refl ((r.2.sel (.c1 s)).map r.2.key.toEmbedding)))
+  exact lt_of_le_of_lt (Nat.mul_le_mul_left 2 hcard) hF
 
 /-- Both kinds of event select an actual refined candidate in their own call frame.
 The regular case supplies strict resolved support; the optimistic case supplies actual votes. -/
@@ -1643,6 +1671,34 @@ private theorem regular_participants_seated (hv : (epbsSystem ep V).Valid r)
   have hseat := (Compat.seated_iff.mp (Compat.seated_atCut hv w j)).2 (a, u) hu
   exact hs ▸ hseat
 
+open Classical in
+/-- Extract the emitting call once the regular tally's honest participation margin is known. -/
+private theorem regular_supporter_of_margin (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {x : Node}
+    (hj : j < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r j))
+    (hq : q ∈ Reads.talliesAt r y j) (hk : q.kind = .regular)
+    (hx : Confirmation.getConfirmation q.frame q.slot q.heads = some x)
+    (hResolved : ∀ a ∈ q.heads.support, ∃ B ∈ q.frame.tree, B.root = a.target.root)
+    (margin : let F := Finset.univ.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) (evtTime r j)
+      ((r.2.sel (.c1 q.slot)) ∩ F).card < (q.heads.participants \ F).card) :
+    ∃ w i p a, HonestHeadAt r w i p a ∧ evtTime r i ≤ evtTime r j ∧
+      a.slot = q.slot ∧ RunExtends r x a.target := by
+  classical
+  obtain ⟨a, ha, hF, hax, _⟩ :=
+    regular_honest_supporter hx (regular_participants_seated hv hq hk) hResolved margin
+  have hhonest : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) := by
+    by_contra hf
+    exact hF (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hf⟩)
+  obtain ⟨u, hu, hslot⟩ := regular_held_pooled hv hq hk ha
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have htime := laws.cutTime_mono j (j + 1) (Nat.le_succ j) hj
+  obtain ⟨i, hi, hem⟩ := pool_ballot_emitted hv hj.le hu
+    (fun hf => hhonest (r.2.point.faultyAt_mono htime hf))
+  obtain ⟨Q, hQ, ha', hw⟩ := emittedAt_iff.mp hem
+  obtain ⟨p, hp⟩ := honestHeadAt_of_recorded hv hQ ha' hw
+  exact ⟨_, i, p, a, hp, laws.cutTime_mono (i + 1) (j + 1) (by omega) hj, hslot,
+    runExtends_of_tally hv hj hy hq hax⟩
+
 /-- Compare an exact optimistic call and a regular success of the same slot, including vetoed
 regular results. -/
 private theorem sleepy_mixed_calls_compatible (clean : CleanRun r) {b : Time}
@@ -1743,10 +1799,12 @@ private theorem sleepy_optimistic_reads_compatible (clean : CleanRun r)
     (runExtends_of_tally clean.1 hi hv hq hxa) (runExtends_of_tally clean.1 hj hw hQ hza))
 
 /-- All same-slot selections agree at their actual calls. -/
-private theorem sleepy_same_slot (clean : CleanRun r) {b : Time}
-    (svc : ACServiceBefore r b) (budget : OptimisticCommitteeBudget r)
+private theorem sleepy_same_slot (sleepy : SleepyRun r) {b : Time}
+    (svc : ACServiceBefore r b)
     {s : Nat} {x z : Node} (hx : OriginBy r b s x) (hz : OriginBy r b s z) :
     CompatibleNodes r x z := by
+  have clean := sleepy.1
+  have budget := sleepy_optimistic_committee_budget sleepy
   obtain ⟨v, i, p, _, ti, hv, hx⟩ := hx
   obtain ⟨w, j, k, _, tj, hw, hz⟩ := hz
   obtain ⟨e, he, ℓ, hℓ, hx⟩ := slottedConfirmation_iff.mp hx
@@ -1773,8 +1831,7 @@ private theorem sleepy_same_slot (clean : CleanRun r) {b : Time}
 
 open Classical in
 /-- The optimistic supporter is an actual honest emitting call no later than its reader. -/
-theorem sleepy_optimistic_supporter (hv : (epbsSystem ep V).Valid r)
-    (budget : OptimisticCommitteeBudget r)
+theorem sleepy_optimistic_supporter (sleepy : SleepyRun r)
     {y : V} {j p s : Nat} {x : Node} (hy : r.2.point.HonestAt y (evtTime r j))
     {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
@@ -1787,8 +1844,9 @@ theorem sleepy_optimistic_supporter (hv : (epbsSystem ep V).Valid r)
         (U.headView Φ (sp.slot t) ⊤) = some x) :
     ∃ w i k a, HonestHeadAt r w i k a ∧ evtTime r i ≤ evtTime r j ∧
       a.slot = s ∧ RunExtends r x a.target := by
+  have hv := sleepy.1.1
   obtain ⟨q, S, hj, hq, hk, hslot, hF, hS, hm⟩ :=
-    sleepy_optimistic_support_input hv budget he hℓ hu hs hx
+    sleepy_optimistic_support_input hv (sleepy_optimistic_committee_budget sleepy) he hℓ hu hs hx
   obtain ⟨a, i, hij, hem, has, hax, _, _⟩ :=
     optimistic_supporter_emitted hv hj hy hq hk (d := evtTime r j) le_rfl hF (S := S) hS hm
   obtain ⟨q', hq', ha', hw⟩ := emittedAt_iff.mp hem
