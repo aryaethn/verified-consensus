@@ -25,6 +25,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Beacon
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Carrier
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStep
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ChainReads
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Delivery
