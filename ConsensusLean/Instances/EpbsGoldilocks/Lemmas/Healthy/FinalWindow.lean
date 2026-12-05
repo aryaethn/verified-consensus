@@ -147,6 +147,25 @@ theorem finalRelay_at_deadline {g z : Time} {x y : V} {i j : Nat}
   rw [normalized k hk] at htime
   exact ⟨k, lt_of_le_of_ne hk (fun he => (lt_irrefl _ (he ▸ htime))), hB, ht ▸ htime⟩
 
+/-- Restrict Healthy service to the consuming deadline. Catch-up is separate from
+post-GST service, and the reset must already have happened by that deadline. -/
+theorem resetPremisesUpTo_of_healthy {g a d : Time} (svc : RegimeService ep V)
+    (healthy : HealthyRun r g) (hd : d ≤ r.2.horizon)
+    (reset : IsReset r g a) (ha : a ≤ d)
+    (snapshot : ∃ k < r.2.events.length, resetCut r g < evtTime r k ∧ evtTime r k ≤ d)
+    (catchup : CatchRun r g (2 * r.1.ΔAC))
+    (noRestart : ∀ y k, r.2.point.HonestAt y (evtTime r k) → RestartAt r y k →
+      evtTime r k ≤ d → evtTime r k ≤ max g 0) :
+    ResetPremisesUpTo ep r g a d := by
+  have net := svc.healthy r g healthy.1.1 healthy.1.2 healthy.2.1 healthy.2.2
+  refine ⟨⟨net.deltaF, ?_, ?_, ?_⟩, reset, ha, snapshot, catchup, noRestart⟩
+  · intro x i m hx hm y j hy hc hj hdeadline
+    exact net.message x i m hx hm y j hy hc (hj.trans hd) hdeadline
+  · intro x i B hx hB y j hy hc hj hdeadline hfloor
+    exact net.block x i B hx hB y j hy hc (hj.trans hd) hdeadline hfloor
+  · intro x i row hx hrow y j hy hc hj hdeadline
+    exact net.signedRow x i row hx hrow y j hy hc (hj.trans hd) hdeadline
+
 /-- The first final query leaves room for the reset budget extended by the
 ProtocolBlocks horizon reserve of `12 * fgSlots - 2` delays. -/
 theorem final_reset_horizon_fit (X : ℕ+) (g : Time) (hspan : 3 * ep.fgSlots ≤ ep.timeout) :
