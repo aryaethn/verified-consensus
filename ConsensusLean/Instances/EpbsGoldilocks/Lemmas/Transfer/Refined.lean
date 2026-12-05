@@ -40,6 +40,7 @@ import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Model.Protection
 import ConsensusLean.Lemmas.Model.View
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
@@ -2464,6 +2465,18 @@ private theorem recorded_domain_exists {sp : Goldilocks.AC.ACParams} {q : Tally 
   have hd := congrArg Tally.walkDomain (List.cons.inj h).1
   exact ⟨_, _, hd.symm⟩
 
+private theorem erased_frame_ok {n : Nat} {Φ : Frame n} (hΦ : Goldilocks.FrameOK Φ) :
+    Goldilocks.FrameOK (eraseFrame Φ) := by
+  refine ⟨hΦ.finite.image _, ⟨?_, ?_⟩, ⟨⟨_, hΦ.rooted.1, rfl⟩, ?_⟩, ?_⟩
+  · rintro _ ⟨B, hB, rfl⟩ _ ⟨C, hC, rfl⟩ he
+    exact congrArg eraseBlock (hΦ.coherent.1 hB hC he)
+  · rintro _ ⟨B, hB, rfl⟩ _ ⟨C, hC, rfl⟩ he
+    exact hΦ.coherent.2 B hB C hC he
+  · rintro _ ⟨C, hC, rfl⟩
+    exact anc_erase (hΦ.rooted.2 C hC)
+  · rintro _ ⟨C, hC, rfl⟩
+    exact ⟨C, hΦ.viableHeads_subset hC, rfl⟩
+
 /-- A FULL header resolves the tip directly; an EMPTY header also needs EMPTY eligibility. -/
 private theorem recorded_proposer_tip_of_binding {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} {i k : Nat}
@@ -2596,7 +2609,7 @@ theorem deadline_walk_of_proposer_replay_of_ready {V : Type} [Fintype V] [Decida
         ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ ⟨Q.root, .pending⟩ →
           ReadyPayload B A.holds (fun E => ∃ τ < q.time,
             (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id)
-    (hFrameP : Goldilocks.FrameOK p.frame) (hFrameQ : Goldilocks.FrameOK q.frame)
+    (hFrameQ : Goldilocks.FrameOK q.frame)
     (hTree : {X ∈ p.frame.tree | X.slot ≤ k} = {X ∈ q.frame.tree | X.slot ≤ k})
     (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
     (hView : ScoreViewAgree p.heads q.heads)
@@ -2617,6 +2630,13 @@ theorem deadline_walk_of_proposer_replay_of_ready {V : Type} [Fintype V] [Decida
     exact boundTree_iff.mpr fun C hC B hB => boundTree_iff.mp hBound C (hKeep hC) B (hKeep hB)
   have hP : WalkInput sp p true P := proposed_read_walkInput r hQs hQ.1 hp hpk
   obtain ⟨-, hpFrame, hpTime, -, -, -⟩ := proposed_read_walk r hQs hQ.1 hp hpk
+  have hFrameP : Goldilocks.FrameOK p.frame := by
+    rw [hpFrame]
+    change Goldilocks.FrameOK (eraseFrame
+      (proposalRead ep r i (r.2.key Q.proposer) (slotStart r (k + 1))).node.fg.toFrame)
+    rw [proposalRead_fg_eq_atCut]
+    exact erased_frame_ok (Goldilocks.Store.frame_realization _ _ _ _
+      (reachable_atCut (r := r) (r.2.key Q.proposer) i))
   have hpSlot : sp.slot p.time = k + 1 := hpTime ▸ slot_at_start r _ (k + 1)
   have hTick : r.2.events[i]? = some (Model.Event.tick (r.2.key Q.proposer)
       (4 * r.1.ΔAC * (k + 1 : Nat))) := by simpa only [hQs] using hQ.1.1
@@ -2713,7 +2733,7 @@ theorem deadline_walk_of_proposer_replay {V : Type} [Fintype V] [DecidableEq V]
     (ha : AcceptAt r y a Q) (hat : evtTime r a < q.time) (hMem : Q ∈ q.frame.tree)
     {w : Time} (hw : 0 ≤ w) (hwt : w ≤ slotStart r Q.slot)
     (hAwake : r.2.point.AwakeOnClosed y w q.time)
-    (hFrameP : Goldilocks.FrameOK p.frame) (hFrameQ : Goldilocks.FrameOK q.frame)
+    (hFrameQ : Goldilocks.FrameOK q.frame)
     (hTree : {X ∈ p.frame.tree | X.slot ≤ k} = {X ∈ q.frame.tree | X.slot ≤ k})
     (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
     (hView : ScoreViewAgree p.heads q.heads)
@@ -2732,7 +2752,7 @@ theorem deadline_walk_of_proposer_replay {V : Type} [Fintype V] [DecidableEq V]
         cast_full_line_ready_of_accepted hr hQ (by omega) hp hpk ha (ht ▸ hat) hq hh hs ht
           hMem hOld hw hwt hy hAwake
       exact ⟨A, hA, hEmit, hTime, hProposal, hPtc, hReady⟩)
-    hFrameP hFrameQ hTree hViable hView hEmpty
+    hFrameQ hTree hViable hView hEmpty
 
 /-- A strict majority of singleton resolved votes above the chosen child
 supplies the comparison even if the proposer skipped the edge. -/
