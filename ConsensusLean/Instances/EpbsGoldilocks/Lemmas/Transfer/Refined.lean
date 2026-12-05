@@ -2380,6 +2380,12 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
         (score_eq_of_earlier_support hRoot hΦ.1 hTree hView hSupport ⟨D.root, .pending⟩).symm)
       hCd
 
+private theorem recorded_domain_exists {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+    {A : State sp.n} {proposer : Bool} (h : WalkInput sp q proposer A) :
+    ∃ a d, q.walkDomain = some (a, d) := by
+  have hd := congrArg Tally.walkDomain (List.cons.inj h).1
+  exact ⟨_, _, hd.symm⟩
+
 /-- **Deadline replay in a healthy run.** The actual proposer read and the actual cast
 that retained the accepted proposal are the two replay endpoints. The cast hypotheses
 are checked on that same pre-call input and its recorded post-unlock domain. The walk
@@ -2401,7 +2407,6 @@ theorem deadline_walk_of_proposer_replay {V : Type} [Fintype V] [DecidableEq V]
     (hTree : {X ∈ p.frame.tree | X.slot ≤ k} = {X ∈ q.frame.tree | X.slot ≤ k})
     (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
     (hView : ScoreViewAgree p.heads q.heads)
-    {ap aq dp dq} (hPd : p.walkDomain = some (ap, dp)) (hQd : q.walkDomain = some (aq, dq))
     {R : Beacon (Fintype.card V)} {u : Status} (hR : R ∈ q.frame.tree) (hBind : ChildBinds R Q u)
     (hTip : (AC.walk (Family.params (Reads.atCut r y j))
       (eraseState (proposalRead ep r i (r.2.key Q.proposer)
@@ -2409,7 +2414,8 @@ theorem deadline_walk_of_proposer_replay {V : Type} [Fintype V] [DecidableEq V]
     let sp := Family.params (Reads.atCut r y j)
     let P := eraseState (proposalRead ep r i (r.2.key Q.proposer)
       (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
-    ∃ A, WalkInput sp q false A ∧
+    ∃ A ap aq dp dq, WalkInput sp q false A ∧
+      p.walkDomain = some (ap, dp) ∧ q.walkDomain = some (aq, dq) ∧
       ((∃ W ∈ q.frame.viableHeads, W ∈ q.frame.tree ∧ q.frame.Anc Q W ∧
         (A.targetStamp ⟨W.root, .pending⟩ < Goldilocks.AC.ETime.of
           (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
@@ -2455,12 +2461,15 @@ theorem deadline_walk_of_proposer_replay {V : Type} [Fintype V] [DecidableEq V]
   obtain ⟨A, hA, ⟨self, e, he, hem⟩, hTime, hProposal, hReady, -⟩ :=
     cast_full_line_ready_of_accepted hr hQ (by omega) hp hpk ha (ht ▸ hat) hq hh hs ht
       hMem hOld hw hwt hy hAwake
+  obtain ⟨ap, dp, hPd⟩ := recorded_domain_exists hP
+  obtain ⟨aq, dq, hQd⟩ := recorded_domain_exists hA
   have hUnique D (hD : D ∈ q.frame.tree) (hDs : D.slot = k + 1) : D = Q := by
     have hEq := slot_succ_tree_unique r hv hQs hQ.1 hq hh (ht.symm ▸ hQ.2) D hD hDs
     have hRoot : (eraseBlock D).root = Q.root := congrArg Goldilocks.Block.root hEq
     exact hFrameQ.coherent.1 hD hMem hRoot
-  refine ⟨A, hA, fun hFrozenViable hLocks hPrefixStatus hPrefixChild hPrefixEnd
-    hSplitF hSplitE hFrozenPtc hLivePtc => ?_⟩
+  refine ⟨A, ap, aq, dp, dq, hA, hPd, hQd,
+    fun hFrozenViable hLocks hPrefixStatus hPrefixChild hPrefixEnd
+      hSplitF hSplitE hFrozenPtc hLivePtc => ?_⟩
   have hWalk := walk_eq_pending_of_proposer_comparisons hP hA hPd hQd hMem hQs hpSlot
     (hTime.trans hQs) hFrameQ.coherent hFrameQ.finite hFrameQ.rooted.1 hFrameP.rooted.1
     hFrameP.coherent hFrameP.finite hFrameP.rooted.2 hTree hViable hFrameQ.viableHeads_subset
