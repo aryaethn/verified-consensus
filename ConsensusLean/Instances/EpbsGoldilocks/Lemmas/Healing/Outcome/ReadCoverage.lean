@@ -14,12 +14,51 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordHeld
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 
 public section
 
 namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- At an honest read, the finalized floor or a specific earlier confirmation
+event covers the exposed node. An unwritten genesis record is already below the
+floor; it is not a confirmation event. -/
+theorem confirmed_read_below_floor_or_event (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} (hj : HonestCut r y j) :
+    let x := confirmedReadAtCut r y j
+    let f : Node := ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩
+    RunExtends r x f ∨ ∃ c, EventWithin r j c ∧ RunExtends r x c := by
+  intro x f
+  obtain ⟨hfx, hx | hx⟩ := confirmedReadAtCut_record_or_floor r y j
+  · exact Or.inl (runExtends_of_honestCut hv hj (by
+      change Extends _ (confirmedReadAtCut r y j) f
+      rw [hx]; exact .refl))
+  have hr := runExtends_of_honestCut hv hj hx
+  rcases confirmed_record_eventWithin hv le_rfl hj with hgen | hwrite
+  · -- The path to genesis must start at genesis: genesis has no parent.
+    have hF := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2
+    have hf : (Goldilocks.Node.frame (Reads.atCut r y j).node).F ∈
+        (Goldilocks.Node.frame (Reads.atCut r y j).node).tree := ⟨hF, .refl⟩
+    obtain ⟨G, hG, hGr⟩ := root_of_extends ⟨_, hf, rfl⟩ (hfx.trans hx)
+    have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
+    have hstore := Goldilocks.Store.accepted_tree _ _ _ _ hreach
+    have heq : G = (Family.params (Reads.atCut r y j)).toParams.genesisBlock
+        (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload := by
+      apply hstore.2.1.1 hG.1 hstore.2.2.1
+      exact hGr.trans (congrArg Node.root hgen)
+    have hparent : G.parent = none := by rw [heq]; rfl
+    have hFG := hG.2
+    have hFeq : (Reads.atCut r y j).node.fg.F = G := by
+      rcases hFG.cases_tail with h | ⟨P, _, hPG⟩
+      · exact h.symm
+      · exact absurd (hparent.symm.trans hPG.2.2) (by simp)
+    have hgf : f = (Reads.atCut r y j).node.ac.latestConfirmed := by
+      change (⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ : Node) = _
+      rw [hFeq, hGr, hgen]
+    exact Or.inl (hgf.symm ▸ hr)
+  · exact Or.inr ⟨_, hwrite, hr⟩
 
 /-- A prefix of the raw head need not lie below the anchor. Comparability of
 the intervening writes preserves the record independently of that head path. -/
@@ -151,28 +190,6 @@ theorem confirmed_forward_of_nonfloor (hclean : CleanRun r) {y : V} {j k : Nat}
       ((blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2)
     exact Or.inl (floor_coverage_mono hclean hjk hk (h ▸ ⟨_, hF, .refl⟩))
   · exact live h
-
-/-- Carry protection of the exact refined read node, not just its root.
-Only effective record writes need a record-coverage witness; if the record is
-unchanged, its old path is transported into the new frame. -/
-theorem confirmed_forward_of_anchor_and_writes (hclean : CleanRun r) {y : V} {j k : Nat}
-    (hjk : j ≤ k) (hk : HonestCut r y k)
-    (initial : ProtectedPrefixAt r y j (confirmedReadAtCut r y j))
-    (advance : ∀ i, j ≤ i → i < k →
-      let L := Reads.atCut r y i
-      let U := Reads.atCut r y (i + 1)
-      let Ψ := Goldilocks.Node.frame U.node
-      let x := confirmedReadAtCut r y j
-      RunExtends r x ⟨Ψ.F.root, .pending⟩ ∨
-        (Extends Ψ x (AC.anchor (Family.params U) U.node.ac Ψ U.time) ∧
-          ∀ (p : Nat) (e : LogEntry (Family.params L))
-            (ℓ : Goldilocks.ACLabel (epbsAC (Family.params L))),
-            (eventLog r y i)[p]? = some e → e.cut = .ac ℓ →
-            Compat.RecordWrite e ℓ (evtTime r i) U.node.ac.latestConfirmed →
-            Extends Ψ x U.node.ac.latestConfirmed)) :
-    RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k) :=
-  ProtectedPrefixAt.runExtends_read_of_honest hclean.1 hk
-    (ProtectedPrefixAt.interval_of_lastWrite hclean.1 hjk hk.1 hk.2 initial advance)
 
 end Consensus.EpbsGoldilocks
 
