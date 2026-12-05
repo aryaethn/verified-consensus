@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
@@ -221,6 +222,95 @@ private theorem deepest_mem {Φ : Frame sp.n} {p : Node → Prop} {x : Node}
     exact (Option.some.inj hx) ▸ h.choose_spec.1
   · cases hx
 
+private theorem beacon_congr_root {Φ : Frame sp.n} {x y : Node} (h : x.root = y.root) :
+    AC.beacon sp Φ x = AC.beacon sp Φ y := by
+  obtain ⟨xr, xs⟩ := x
+  obtain ⟨yr, ys⟩ := y
+  dsimp only at h
+  subst h
+  rfl
+
+/-- **A HEAD whose target beacon is of its slot names a PENDING target**, when the walk's anchor
+is PENDING if of the current slot (as in `tryHead_early_target`; `anchor_pending_at_origin`
+gives it from the locks) and every frame block is of the current slot or earlier. The target is
+the walk tip, a ready refined ancestor of it, or the root's PENDING node, kept as is when its
+beacon is of the slot (`present`); a non-PENDING node of the current slot has no child in the
+frame, so it is not a strict ancestor of the tip. -/
+theorem tryHead_target_pending (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n)
+    (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree)
+    (hAnchor : let a := AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t false)) Φ t
+      (AC.beacon sp Φ a).slot = sp.slot t → a.status = .pending)
+    (hslots : ∀ C ∈ Φ.tree, C.slot ≤ sp.slot t) :
+    ∀ e ∈ (AC.tryHead sp A Φ t self).2, ∀ v, e.msg = .head v →
+      (AC.beacon sp Φ v.target).slot = v.slot → v.target.status = .pending := by
+  classical
+  intro e he v hv hs
+  let a := AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t false)) Φ t
+  have hStart : AC.beacon sp Φ a ∈ Φ.tree := by
+    unfold AC.beacon
+    split
+    · rename_i h
+      exact h.choose_spec.1
+    · exact hF
+  have hWalk : let w := AC.walk sp A Φ t false
+      ∃ B ∈ Φ.tree, B.root = w.2.1.root ∧ (B.slot = sp.slot t → w.2.1.status = .pending) := by
+    unfold AC.walk
+    dsimp only [Bool.false_eq_true, ite_false]
+    exact headWalk_tip sp Φ a _ _ _ _ _ _ _ _ _ hStart hAnchor
+  -- a current-slot node with a pending status, or of an earlier slot, before the tip
+  have key : ∀ y, Extends Φ y (AC.walk sp A Φ t false).2.1 →
+      (AC.beacon sp Φ y).slot = sp.slot t → y.status = .pending := by
+    intro y hy hys
+    obtain ⟨B, hB, hBr, hBs⟩ := hWalk
+    rcases hy.cases_head with h | ⟨z, hyz, -⟩
+    · rw [h]
+      exact hBs (by rw [← beacon_of_root sp hroot hB hBr, ← h]; exact hys)
+    · by_contra hp
+      obtain ⟨C, hC, hCy, hE | ⟨-, D, hD, -, hChild⟩⟩ := hyz
+      · exact hp hE.1
+      · have hCb : AC.beacon sp Φ y = C := beacon_of_root sp hroot hC hCy
+        have := hChild.2.1
+        have := hslots D hD
+        rw [hCb] at hys
+        omega
+  unfold AC.tryHead at he
+  dsimp only at he
+  split at he
+  · cases he
+  generalize hw : AC.walk sp A Φ t false = w at he key
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at he key
+  split at he
+  · cases he
+  split at he
+  · cases he
+  rw [List.mem_singleton] at he
+  subst he
+  cases hv
+  dsimp only at hs ⊢
+  have fin : ∀ x : Node, (AC.beacon sp Φ x).slot = sp.slot t → x.status = .pending →
+      (AC.present x ((AC.beacon sp Φ x).slot == sp.slot t)).status = .pending := by
+    intro x hxs hxp
+    unfold AC.present
+    simp [hxp, hxs]
+  have hbx : ∀ x : Node, AC.beacon sp Φ (AC.present x ((AC.beacon sp Φ x).slot == sp.slot t)) =
+      AC.beacon sp Φ x := fun x => beacon_congr_root sp rfl
+  rw [hbx] at hs
+  refine fin _ hs ?_
+  split
+  · rename_i hr
+    rw [ite_eq_left hr] at hs
+    exact key H .refl hs
+  · rename_i hr
+    rw [ite_eq_right hr] at hs
+    revert hs
+    cases hd : Confirmation.deepest Φ _ with
+    | none => intro _; rfl
+    | some y =>
+      intro hs
+      obtain ⟨-, hyH, -⟩ := deepest_mem sp hd
+      exact key y hyH hs
+
 /-- Moving to a refined ancestor cannot turn an old lock (or a current PENDING
 lock) into a current-slot status child. -/
 private theorem ancestor_before_status {Φ : Frame sp.n} {a b : Node} {s : Nat}
@@ -242,7 +332,7 @@ private theorem ancestor_before_status {Φ : Frame sp.n} {a b : Node} {s : Nat}
         subst D
         exact ih hC hCx (Or.inl (hChild.2.1.trans_le (hbs.elim LT.lt.le fun h => h.1.le)))
 
-private theorem anchor_pending_at_origin (A : State sp.n) (Φ : Frame sp.n) (t : Time)
+theorem anchor_pending_at_origin (A : State sp.n) (Φ : Frame sp.n) (t : Time)
     (hroot : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree)
     (hFslot : Φ.F.slot ≤ sp.slot t)
     (hLocks : ∀ l ∈ A.locks, ∀ B ∈ Φ.tree, B.root = l.target.root →
