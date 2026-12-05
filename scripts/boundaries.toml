@@ -1636,6 +1636,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusVote",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularSource",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun"]
