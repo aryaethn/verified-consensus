@@ -250,6 +250,70 @@ theorem tick_latest_onLine (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ
     | exact fun _ => hA
     | exact tryHead_latest_onLine hRoot hA seats F hseats hFault self
 
+/-- A HEAD attempt only adds to the pool. -/
+theorem tryHead_heads_sub (self : Fin sp.n) :
+    ∀ e ∈ A.heads, e ∈ (tryHead sp A Φ t self).1.heads := by
+  intro e he
+  unfold tryHead
+  dsimp only
+  split
+  · exact he
+  have hw : (walk sp A Φ t false).1.heads = A.heads := rfl
+  generalize walk sp A Φ t false = w at hw
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hw ⊢
+  split
+  · exact he
+  split
+  · exact hw ▸ he
+  have hrec : ∀ (pool : Pool sp.n Node) τ (ok : HeadVote sp.n → Prop) v, ∀ e ∈ pool,
+      e ∈ pool.receive sp τ ok v := by
+    intro pool τ ok v e he
+    unfold Pool.receive
+    dsimp only
+    split
+    · exact List.mem_cons_of_mem _ he
+    · exact he
+  rw [optimistic_pool]
+  unfold receive
+  dsimp only
+  exact hrec _ _ _ _ e (hw ▸ he)
+
+/-- **One AC call keeps the confirmation at or above `x`** before the regular confirmation time,
+when the pool the call ends with is on `x`'s line. -/
+theorem step_latest_onLine {Ψ : Frame sp.n}
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) (eraseFrame Ψ).tree) {x : Node}
+    (hA : Extends (eraseFrame Ψ) x A.latestConfirmed) (seats F : Finset (Fin sp.n))
+    (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
+    (self : Fin sp.n) (ht : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ) (c : (epbsAC sp).Call)
+    (hPool : PoolOnLine (eraseFrame Ψ) x (sp.slot t) seats F
+      ((epbsAC sp).step self A Ψ t c).1.heads) :
+    Extends (eraseFrame Ψ) x ((epbsAC sp).step self A Ψ t c).1.latestConfirmed := by
+  have hsub : ∀ {B : State sp.n}
+      (hBC : ∀ e ∈ B.heads, e ∈ ((epbsAC sp).step self A Ψ t c).1.heads),
+      PoolOnLine (eraseFrame Ψ) x (sp.slot t) seats F B.heads := fun hBC =>
+    poolOnLine_iff.mpr fun e he => poolOnLine_iff.mp hPool e (hBC e he)
+  have hE : Extends (eraseFrame Ψ) x (eraseState A).latestConfirmed := hA
+  cases c with
+  | tick => exact tick_latest_onLine hRoot hE seats F hseats hFault self ht hPool
+  | proposal =>
+    change Extends _ x (AC.proposal sp (eraseState A) (eraseFrame Ψ) t).1.latestConfirmed
+    unfold AC.proposal
+    dsimp only
+    split <;> exact hE
+  | toFG => exact hE
+  | message m =>
+    refine tryHead_latest_onLine hRoot (optimistic_latest_onLine hRoot ?_ seats F hseats hFault
+      (hsub fun e he => ?_)) seats F hseats hFault self hPool
+    · rw [(receive_locks m).2]; exact hE
+    · exact tryHead_heads_sub self e (by rw [optimistic_pool]; exact he)
+  | block B =>
+    refine tryHead_latest_onLine hRoot (optimistic_latest_onLine hRoot ?_ seats F hseats hFault
+      (hsub fun e he => ?_)) seats F hseats hFault self hPool
+    · split <;> exact hE
+    · exact tryHead_heads_sub self e (by rw [optimistic_pool]; exact he)
+  | restart => exact hE
+
 end AC
 
 end Consensus.EpbsGoldilocks
