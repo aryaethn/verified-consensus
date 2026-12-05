@@ -94,7 +94,7 @@ theorem highCarry_of_drained (hv : (epbsSystem ep V).Valid r)
     (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD _)
     (fun l n hl => (highLock_iff.mp hl).2)
     (lockCarryStep_mono (fun l n hl => (highLock_iff.mp hl).1)
-      (jointCarryStep_iff.mp hK hF hD.2.2.1 (g_le_floor g _ (by linarith))))
+      (jointCarryStep_iff.mp hK aR u z hD hF (g_le_floor g _ (by linarith))))
 
 /-- **A high joint lock is comparable with `P`**, from its counted ballot when it is not older
 than `P` (on `P`'s line), and from a later vote for `P`, which carries it, otherwise. -/

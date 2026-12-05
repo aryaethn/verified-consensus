@@ -397,9 +397,10 @@ cast store `st` (`castStore_of_cast`) that holds `P` strictly above its finalize
 `P`'s line FG-viable in it: `P` is older than the cast, `tryHead_carry`'s cover holds at the
 erased `P`, every unexpired lock of the batch slot or later is on its line, and the walk domain
 contains its line. -/
-def CastCover (r : (epbsSystem ep V).Run) (H : Nat) (Q : Lock → Nat → Prop) : Prop :=
+def CastCover (r : (epbsSystem ep V).Run) (H : Nat) (z : Time) (Q : Lock → Nat → Prop) :
+    Prop :=
   ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
-    ∀ a j, EmittedAt r a j → l.slot < a.slot →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
       (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
       RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
       RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
@@ -448,9 +449,9 @@ def CastCover (r : (epbsSystem ep V).Run) (H : Nat) (Q : Lock → Nat → Prop) 
 theorem lockCarryStep_of_castCover (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r)
     (hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V) {H : Nat}
-    {Q : Lock → Nat → Prop} (hC : CastCover r H Q) : LockCarryStep r H Q := by
+    {z : Time} {Q : Lock → Nat → Prop} (hC : CastCover r H z Q) : LockCarryStep r H z Q := by
   refine lockCarryStep_iff.mpr ?_
-  intro l n hl P hP hPr a j ha hlt hT ⟨Q₀, hA, hlines⟩ hPh hprior hRH hRR hLR
+  intro l n hl P hP hPr a j ha hjz hlt hT ⟨Q₀, hA, hlines⟩ hPh hprior hRH hRR hLR
   rw [← hPr]
   set v := r.2.key a.signer
   have hcoh := heldBlocks_coherent hv hnc
@@ -485,7 +486,7 @@ theorem lockCarryStep_of_castCover (hv : (epbsSystem ep V).Valid r)
   obtain ⟨-, -, -, -, hTree, hRoot, hF, hAnch⟩ := castFrame_facts hv hq hqa
   have hb : eraseBlock P ∈ q.frame.tree := by rw [hfr]; exact ⟨P, ⟨hPst, hFPst⟩, rfl⟩
   have hFb := hAnch ⟨(eraseBlock P).root, .pending⟩ ⟨_, hb, rfl⟩
-  obtain ⟨hbs, ⟨S, hc, hS, hCount⟩, hLocks, hWalk⟩ := hC l n hl P hP hPr a j ha hlt hprior hRH
+  obtain ⟨hbs, ⟨S, hc, hS, hCount⟩, hLocks, hWalk⟩ := hC l n hl P hP hPr a j ha hjz hlt hprior hRH
     hRR q hq hqa hqh A hA' st hst hfr hlo hhi (castLine_viable hv hnc hf hjl hT hst hhi) hPst
     hFPst hnPF
   refine ballotAbove_of_cast hv hnc hq hqa hqh hP hb rfl ?_
@@ -493,15 +494,14 @@ theorem lockCarryStep_of_castCover (hv : (epbsSystem ep V).Valid r)
     (hready q hq hqa A hE hO) self e he a hm
 
 /-- **`JointCarryStep` from the cast premises** of the joint locks under the fault bounds: the
-healthy regime bounds the faults at the horizon below a third. -/
+drain's healthy regime bounds the faults at the horizon below a third. -/
 theorem jointCarryStep_of_castCover (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {H σ : Nat} {g : Time}
-    (hC : CommitteeHonestHalf r σ →
-      (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
-      g ≤ 4 * r.1.ΔAC * σ → CastCover r H (JointLock r σ)) :
+    (hC : ∀ aR u z, DrainedAt ep r g aR u z → CommitteeHonestHalf r σ →
+      g ≤ 4 * r.1.ΔAC * σ → CastCover r H z (JointLock r σ)) :
     JointCarryStep r H σ g :=
-  jointCarryStep_iff.mpr fun hF hH hg =>
-    lockCarryStep_of_castCover hv hnc hH.2.1.1 (hC hF hH hg)
+  jointCarryStep_iff.mpr fun aR u z hD hF hg =>
+    lockCarryStep_of_castCover hv hnc hD.2.2.1.2.1.1 (hC aR u z hD hF hg)
 
 end Consensus.EpbsGoldilocks
 
