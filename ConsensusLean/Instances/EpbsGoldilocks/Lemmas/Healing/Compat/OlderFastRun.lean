@@ -100,6 +100,38 @@ theorem fastLocksComparable_of_casts (hv : (epbsSystem ep V).Valid r)
         fun v n hn hvn hts l hl hf hk h2 _ hH => cover v n hn hvn hts l hl hf hk h2 hH))
     hnext
 
+/-- **The carry part of `ProposerLockInputs` from the status carry.** Let `l` be a source of a
+family `Q` whose FULL or EMPTY sources are carried to every later honest ballot above their beacon
+emitted by `z` (`statusCarry_all`'s conclusion, e.g. `statusCarry_all_of_drained_writers`), and
+let every honest ballot emitted by `z` of a later slot than `l` be above `l`'s beacon. Then for a
+proposal `C` with `l.slot + 2 ≤ C.slot` and `ts(C.slot) ≤ z`, every honest ballot of slot at least
+`C.slot - 1` emitted by the proposal extends `l`'s target: by the carry when FULL or EMPTY, and by
+the beacon ancestry alone when PENDING (`runExtends_pending_of_anc`). -/
+theorem lockCarry_of_statusCarry (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
+    (hcarry : ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+      r.2.cutTime (j + 1) ≤ z → L.slot < c.slot →
+      BallotAbove r L.target.root c → RunExtends r L.target c.target)
+    {l : Lock} {n : Nat} (hl : Q l n)
+    (hBA : ∀ b j', EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z → l.slot < b.slot →
+      BallotAbove r l.target.root b)
+    {C : Beacon (Fintype.card V)} (h2 : l.slot + 2 ≤ C.slot) (hz : 4 * r.1.ΔAC * C.slot ≤ z) :
+    ∀ a j, EmittedAt r a j → C.slot - 1 ≤ a.slot →
+      r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * C.slot → RunExtends r l.target a.target := by
+  intro a j ha has hjt
+  have hjz := hjt.trans hz
+  have hlt : l.slot < a.slot := by omega
+  have hab := hBA a j ha hjz hlt
+  by_cases hst : l.target.status = .pending
+  · obtain ⟨R, hR, hRr, T, -, hTr, hRT⟩ := ballotAbove_iff.mp hab
+    have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT a.target.status
+    have hx : l.target = ⟨R.root, .pending⟩ := by
+      cases hlt' : l.target; rw [hlt'] at hRr hst; simp only [Node.mk.injEq]; exact ⟨hRr.symm, hst⟩
+    have ha' : a.target = ⟨T.root, a.target.status⟩ := by
+      cases hat : a.target; rw [hat] at hTr; simp only [Node.mk.injEq, and_true]; exact hTr.symm
+    rw [hx, ha']; exact h
+  · exact hcarry l n hl hst a j ha hjz hlt hab
+
 end Consensus.EpbsGoldilocks
 
 end
