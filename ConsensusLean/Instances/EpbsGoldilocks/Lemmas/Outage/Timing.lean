@@ -6,6 +6,8 @@ import ConsensusLean.Lemmas.Problem.Facts.Regimes
 import ConsensusLean.Lemmas.Tactic.Linarith
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PendingRun
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Laws
 import Mathlib.Tactic.Ring
@@ -219,6 +221,29 @@ theorem outage_after_writer_not_regular_tick (hv : (epbsSystem ep V).Valid r)
   have htime : evtTime r j = t := by simp only [evtTime, Model.Run.cutTime, ht, Model.Event.time]
   rw [htime]
   exact outage_later_tick_not_writer_phase hv hij hi ht hu
+
+/-- From the regular writer onward, no call is still in the lock's own slot.
+Equality of event times is allowed, including for entries after the writer. -/
+theorem outage_writer_slot_lt (hv : (epbsSystem ep V).Valid r)
+    {y : V} {i j s : Nat} {u : Time} (hi : r.2.events[i]? = some (.tick y u))
+    (hu : u = 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC)
+    (hij : i ≤ j) (hj : j < r.2.events.length) :
+    s < (Family.params (Reads.atCut r y j)).slot (evtTime r j) := by
+  let sp := Family.params (Reads.atCut r y j)
+  have hphase : u = sp.ts ↑(s + 1) + 2 * sp.Δ := hu
+  have hΔ := sp.toParams.hΔ
+  have hslot : sp.slot u = s + 1 := by
+    apply ProtocolBlocks.slot_of_mem sp (s + 1) <;> rw [hphase]
+    · linarith
+    · simp only [Goldilocks.AC.ACParams.ts]
+      push_cast
+      linarith
+  have htime : evtTime r i = u := by simp only [evtTime, Model.Run.cutTime, hi, Model.Event.time]
+  have hbefore : u ≤ evtTime r j := htime ▸ evtTime_mono hv hij hj
+  have ht : sp.slot u ≤ sp.slot (evtTime r j) :=
+    Family.clock_slot_mono (L := Reads.atCut r y j) hbefore
+  rw [hslot] at ht
+  exact (Nat.lt_succ_self s).trans_le ht
 
 /-- Shortening the pre-service interval restricts the recipient deadlines, not
 the times of the later consuming calls. -/
