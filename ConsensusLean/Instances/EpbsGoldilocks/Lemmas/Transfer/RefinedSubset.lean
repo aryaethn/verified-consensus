@@ -412,29 +412,6 @@ abbrev ViableBack {n : Nat} (p q : Tally n) (k : Nat) (G : Beacon n) : Prop :=
     X ∈ p.frame.viableHeads
 
 open Classical in
-/-- The replay floor is the caster's finalized block if it is in the proposer frame, and the
-proposer's finalized block otherwise. A block named on the proposer path and present at the
-caster lies above this floor. -/
-theorem deadline_split_floor {n k : Nat} {p q : Tally n}
-    (hp : Goldilocks.FrameOK p.frame) (hq : Goldilocks.FrameOK q.frame)
-    (hSlots : ∀ X ∈ p.frame.tree, X.slot ≤ k)
-    (hSub : ∀ X ∈ p.frame.tree, X.slot ≤ k →
-      (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F X) → X ∈ q.frame.tree)
-    {a : Node} (ha : ∃ X ∈ p.frame.tree, X.root = a.root)
-    {B : Beacon n} (hB : B ∈ q.frame.tree) {st : Status}
-    (hPath : Extends p.frame a ⟨B.root, st⟩) :
-    q.frame.Anc (if q.frame.F ∈ p.frame.tree then q.frame.F else p.frame.F) B := by
-  classical
-  split
-  · exact hq.rooted.2 B hB
-  · rename_i hNot
-    obtain ⟨X, hX, hXr⟩ := root_of_extends ha hPath
-    have hAll Y (hY : Y ∈ p.frame.tree) (hYs : Y.slot ≤ k) : Y ∈ q.frame.tree :=
-      hSub Y hY hYs fun h => (hNot h).elim
-    obtain rfl := hq.coherent.1 (hAll X hX (hSlots X hX)) hB hXr
-    exact anc_transport_of_sub hp.coherent hAll (hp.rooted.2 X hX) (hSlots X hX)
-
-open Classical in
 /-- Frame inclusion and root agreement give shared ancestry and scores at the replay floor. -/
 theorem deadline_shared_above {n k : Nat} {p q : Tally n}
     (hp : Goldilocks.FrameOK p.frame) (hq : Goldilocks.FrameOK q.frame)
