@@ -676,8 +676,8 @@ theorem collect_votes (hv : (epbsSystem ep V).Valid r) (v : V) {s : Nat}
     (harr : ∀ k ∈ Hn, ∃ a : HeadVote (Fintype.card V), a.signer = k ∧ P a ∧ ∃ z, t₀ ≤ z ∧ z < t₁ ∧
       a ∈ ((localAt ep r v z).node.ac.headView (Goldilocks.Node.frame (localAt ep r v z).node) s
         ⊤).support)
-    (hno : ∀ j, ((epbsSystem ep V).trace r).endCut t₀ ≤ j →
-      j < ((epbsSystem ep V).trace r).endCut t₁ → ∀ w, r.2.events[j]? ≠ some (.restart v w))
+    (hno : ∀ u, t₀ ≤ u → u < t₁ → ∀ j, ((epbsSystem ep V).trace r).endCut t₀ ≤ j →
+      j < ((epbsSystem ep V).trace r).endCut u → ∀ w, r.2.events[j]? ≠ some (.restart v w))
     (hFB : ∀ u, t₀ ≤ u → u < t₁ → ∀ a, P a → ∀ B ∈ (localAt ep r v u).node.fg.tree,
       B.root = a.target.root → (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F B) :
     ∃ u, t₀ ≤ u ∧ u < t₁ ∧ ∀ k ∈ Hn, ∃ a : HeadVote (Fintype.card V), a.signer = k ∧ P a ∧
@@ -693,9 +693,8 @@ theorem collect_votes (hv : (epbsSystem ep V).Valid r) (v : V) {s : Nat}
   rw [hz' k₀ hk₀] at hmax
   refine ⟨z k₀ hk₀, hz₀ k₀ hk₀, hz₁ k₀ hk₀, fun k hk => ⟨a k hk, hsig k hk, hP k hk, ?_⟩⟩
   have hle := endCut_mono (r := r) ((hz' k hk).symm.trans_le (hmax k hk))
-  have hu := endCut_mono (r := r) (hz₁ k₀ hk₀).le
   exact headSupport_persist_full hv v hle (Nat.findGreatest_le _)
-    (fun j h₁ h₂ => hno j ((endCut_mono (hz₀ k hk)).trans h₁) (lt_of_lt_of_le h₂ hu))
+    (fun j h₁ h₂ => hno _ (hz₀ k₀ hk₀) (hz₁ k₀ hk₀) j ((endCut_mono (hz₀ k hk)).trans h₁) h₂)
     (hmem k hk) (hFB _ (hz₀ k₀ hk₀) (hz₁ k₀ hk₀) _ (hP k hk))
 
 end Run
