@@ -12,8 +12,7 @@ import ConsensusLean.Lemmas.Model.Laws
 The joint induction (`ballotAbove_of_joint`) over the high joint locks (`HighLock`, targets above
 the reset height, as stock's high origins), with same-slot comparability from `NetService`
 (`jointLocks_sameSlot_of_netService`). The remaining named inputs are the AC carry step under the
-fault bounds (`JointCarryStep`); that later voters' finalized blocks are on the lock's line is
-`voterFinalizedOnLine_of_drained`. -/
+fault bounds (`JointCarryStep`). -/
 
 public section
 
@@ -93,7 +92,6 @@ theorem highCarry_of_drained (hv : (epbsSystem ep V).Valid r)
   exact ballotAbove_of_joint hv hnc hD (countedBefore_high hv hF) hQg hS
     (attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF))
     (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD _)
-    (voterFinalizedOnLine_of_drained hv hnc hD _)
     (fun l n hl => (highLock_iff.mp hl).2)
     (lockCarryStep_mono (fun l n hl => (highLock_iff.mp hl).1)
       (jointCarryStep_iff.mp hK hF hD.2.2.1 (g_le_floor g _ (by linarith))))
