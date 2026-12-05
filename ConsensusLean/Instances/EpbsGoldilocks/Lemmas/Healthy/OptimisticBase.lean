@@ -661,6 +661,44 @@ theorem baseWin_step
   · intro L t hn hs hq hG
     exact hcall L t .tick nofun nofun hn hq (hG L)
 
+/-- The end-of-time cut is monotone in the time. -/
+theorem endCut_mono {t t' : Time} (h : t ≤ t') :
+    ((epbsSystem ep V).trace r).endCut t ≤ ((epbsSystem ep V).trace r).endCut t' :=
+  Nat.findGreatest_mono_left (P := fun i => ((epbsSystem ep V).trace r).cutTime i ≤ t)
+    (fun _ hi => le_trans hi h) _
+
+/-- **Collecting the votes.** When every seat of `Hn` has a vote satisfying `P` in a reader's
+full slot view at some time of `[t₀, t₁)`, all of them are in the view at one such time, the
+latest arrival, provided the reader does not restart in between and the votes' target blocks it
+holds stay above its finalized tip. -/
+theorem collect_votes (hv : (epbsSystem ep V).Valid r) (v : V) {s : Nat}
+    {Hn : Finset (Fin (Fintype.card V))} {P : HeadVote (Fintype.card V) → Prop} {t₀ t₁ : Time}
+    (ht : t₀ < t₁)
+    (harr : ∀ k ∈ Hn, ∃ a : HeadVote (Fintype.card V), a.signer = k ∧ P a ∧ ∃ z, t₀ ≤ z ∧ z < t₁ ∧
+      a ∈ ((localAt ep r v z).node.ac.headView (Goldilocks.Node.frame (localAt ep r v z).node) s
+        ⊤).support)
+    (hno : ∀ j, ((epbsSystem ep V).trace r).endCut t₀ ≤ j →
+      j < ((epbsSystem ep V).trace r).endCut t₁ → ∀ w, r.2.events[j]? ≠ some (.restart v w))
+    (hFB : ∀ u, t₀ ≤ u → u < t₁ → ∀ a, P a → ∀ B ∈ (localAt ep r v u).node.fg.tree,
+      B.root = a.target.root → (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F B) :
+    ∃ u, t₀ ≤ u ∧ u < t₁ ∧ ∀ k ∈ Hn, ∃ a : HeadVote (Fintype.card V), a.signer = k ∧ P a ∧
+      a ∈ ((localAt ep r v u).node.ac.headView (Goldilocks.Node.frame (localAt ep r v u).node) s
+        ⊤).support := by
+  rcases Hn.eq_empty_or_nonempty with rfl | hne
+  · exact ⟨t₀, le_rfl, ht, fun k hk => absurd hk (Finset.notMem_empty k)⟩
+  classical
+  choose a hsig hP z hz₀ hz₁ hmem using harr
+  let z' : Fin (Fintype.card V) → Time := fun k => if hk : k ∈ Hn then z k hk else t₀
+  have hz' : ∀ k (hk : k ∈ Hn), z' k = z k hk := fun k hk => dite_eq_left hk
+  obtain ⟨k₀, hk₀, hmax⟩ := Finset.exists_max_image Hn z' hne
+  rw [hz' k₀ hk₀] at hmax
+  refine ⟨z k₀ hk₀, hz₀ k₀ hk₀, hz₁ k₀ hk₀, fun k hk => ⟨a k hk, hsig k hk, hP k hk, ?_⟩⟩
+  have hle := endCut_mono (r := r) ((hz' k hk).symm.trans_le (hmax k hk))
+  have hu := endCut_mono (r := r) (hz₁ k₀ hk₀).le
+  exact headSupport_persist_full hv v hle (Nat.findGreatest_le _)
+    (fun j h₁ h₂ => hno j ((endCut_mono (hz₀ k hk)).trans h₁) (lt_of_lt_of_le h₂ hu))
+    (hmem k hk) (hFB _ (hz₀ k₀ hk₀) (hz₁ k₀ hk₀) _ (hP k hk))
+
 end Run
 
 end Consensus.EpbsGoldilocks
