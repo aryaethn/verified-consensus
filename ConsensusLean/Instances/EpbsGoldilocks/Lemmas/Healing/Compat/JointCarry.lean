@@ -1,5 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DeclCorrespondence
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
@@ -51,6 +53,25 @@ def CastState (r : (epbsSystem ep V).Run) (v : V) (j : Nat) (q : Tally (Fintype.
     A.proposalReceipts ⊆ L'.proposalReceipts ∧
     A.envelopes ⊆ L'.envelopes ∧ A.observations ⊆ L'.observations ∧
     ∀ B ∈ q.frame.tree, A.declarations B.root = declOf B
+
+theorem castState_iff {v : V} {j : Nat} {q : Tally (Fintype.card V)}
+    {a : HeadVote (Fintype.card V)} {A : State (Fintype.card V)} :
+    CastState r v j q a A ↔
+      let sp := Family.params (Reads.atCut r v j)
+      let L := (Reads.atCut r v j).node.ac
+      let L' := (Reads.atCut r v (j+1)).node.ac
+      (L.heads ⊆ A.heads ∧ (∀ e ∈ L.blocks, e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) ∧
+        (∀ x ∈ L.envelopes, x ∈ A.envelopes) ∧ ∀ x ∈ L.observations, x ∈ A.observations) ∧
+        q.kind = .voter ∧ a.slot = sp.slot q.time ∧
+        q.time ≤ sp.ts (sp.slot q.time) + sp.Δ ∧ AC.joined sp A q.time ∧
+        Set.InjOn Goldilocks.Block.root q.frame.tree ∧
+        WalkInput sp q false A ∧ A.heads ⊆ L'.heads ∧ A.ptc ⊆ L'.ptc ∧
+        (∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ A.blocks) ∧
+        (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
+        (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head a) ∧
+        A.proposalReceipts ⊆ L'.proposalReceipts ∧
+        A.envelopes ⊆ L'.envelopes ∧ A.observations ⊆ L'.observations ∧
+        ∀ B ∈ q.frame.tree, A.declarations B.root = declOf B := Iff.rfl
 
 /-- Every emitted HEAD has a cast state. -/
 theorem castState_of_tally (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
@@ -200,6 +221,34 @@ def CastVoterCover (r : (epbsSystem ep V).Run) (σ : Nat) (g z : Time) : Prop :=
             ((AC.views sp A Φ t false).participants.filter fun k => k ∉ S ∨
               1 < ((AC.views sp A Φ t false).held.filter
                 fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card
+
+theorem castVoterCover_iff {σ : Nat} {g z : Time} : CastVoterCover r σ g z ↔
+    CommitteeHonestHalf r σ →
+    (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
+    g ≤ 4 * r.1.ΔAC * σ → z ≤ r.2.horizon →
+    ∀ l n, JointLock r σ l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+        (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+        RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+        RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+        ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+          r.2.point.HonestAt (r.2.key a.signer) q.time →
+        ∀ A, CastState r (r.2.key a.signer) j q a A →
+          let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+          let Φ := q.frame
+          let t := q.time
+          ∀ b ∈ Φ.tree, b.root = P.root →
+            Extends Φ ⟨Φ.F.root, .pending⟩ ⟨b.root, .pending⟩ →
+            ∃ S : Finset (Fin sp.n), sp.committeeSize ≤ 2 * S.card ∧
+              (∀ k ∈ S, k ∈ (AC.views sp A Φ t false).participants ∧
+                (1 < ((AC.views sp A Φ t false).held.filter
+                    fun (v : HeadVote sp.n) => v.signer = k).card ∨
+                  ∃ c ∈ (AC.views sp A Φ t false).held, c.signer = k ∧
+                    c ∈ (AC.views sp A Φ t false).support ∧
+                    Extends Φ ⟨b.root, .pending⟩ c.target)) ∧
+              ((AC.views sp A Φ t false).participants.filter fun k => k ∉ S ∨
+                1 < ((AC.views sp A Φ t false).held.filter
+                  fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card := Iff.rfl
 
 /-- **The carry step from the cast premises.** `LockCarryStep` for `Q` follows from
 `CastCover`: below the voter's finalized block at the cut the ballot is above `P`
