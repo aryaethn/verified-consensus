@@ -493,7 +493,8 @@ theorem proposal_carries_fullAncestor {V : Type} [Fintype V] [DecidableEq V]
     (hext : Extends q.frame ⟨B.root, .full⟩ ⟨C.parent.getD ep.genesisRoot,
       if C.acPayload.parentPayload.isSome then .full else .empty⟩) :
     ∃ o ∈ r.2.releasesAt i, SignedProposal ep r o C ∧
-      ∃ E, Wire.backed o.parts (.envelope E) ∧ E.Binds B id := by
+      ∃ E, Wire.backed o.parts (.envelope E) ∧ E.Binds B id ∧
+        (proposalRead ep r i (r.2.key C.proposer) (slotStart r C.slot)).node.ac.holds E := by
   let L := proposalRead ep r i (r.2.key C.proposer) (slotStart r C.slot)
   obtain ⟨_, q', _, hwalk, _, huniq, hparent, hheader, _, hreach⟩ := proposed_walk_read hC hpos
   let w := AC.walk (Family.params L) (eraseState L.node.ac)
@@ -510,7 +511,7 @@ theorem proposal_carries_fullAncestor {V : Type} [Fintype V] [DecidableEq V]
   refine ⟨o, ho, hs, ?_⟩
   suffices h : ∃ E, L.node.ac.holds E ∧ E.Binds B id by
     obtain ⟨E, hE, hbind⟩ := h
-    exact ⟨E, hback E hE, hbind⟩
+    exact ⟨E, hback E hE, hbind, hE⟩
   rcases hext.cases_head with heq | ⟨c, hedge, -⟩
   · have hroot := congrArg Node.root heq
     have hstat := congrArg Node.status heq
@@ -705,6 +706,106 @@ theorem carried_envelope_at_cut {V : Type} [Fintype V] [DecidableEq V]
   change r.2.cutTime m = u at hmu
   exact ⟨u, hmu ▸ hmono.trans hjt', envelope_mono r.2 hv y hjk hk.le hu⟩
 
+set_option backward.isDefEq.respectTransparency false in
+/-- The envelope a proposer holds at its proposal duty persists to the next event cut. -/
+private theorem proposal_envelope_at_postCut {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {i : Nat} {Q : Beacon (Fintype.card V)} (hQ : Proposed ep r i Q)
+    {P : Envelope (Fintype.card V)} {u : Time}
+    (hP : (P, u) ∈ (proposalRead ep r i (r.2.key Q.proposer)
+      (slotStart r Q.slot)).node.ac.envelopes) :
+    (P, u) ∈ (Reads.atCut r (r.2.key Q.proposer) (i + 1)).node.ac.envelopes := by
+  let v := r.2.key Q.proposer
+  let t := slotStart r Q.slot
+  let nd := r.2.stateBefore i v
+  let pre : Model.Node (RunProto r) :=
+    ⟨(RunProto r).clock nd.st t (mempool r.2.inbox v t), nd.seen⟩
+  let keep (L : Family.Local ep (pubOf r.1)) := (P, u) ∈ L.node.ac.envelopes
+  have he : r.2.events[i]? = some (.tick v t) := hQ.1
+  have haw := hv.tick_awake v t (List.mem_of_getElem? he)
+  have hds : ∃ rest, (RunProto r).duties t = .tick t :: rest := ⟨_, rfl⟩
+  obtain ⟨rest, hrest⟩ := hds
+  change keep (r.2.stateBefore (i + 1) v).st
+  rw [r.2.stateBefore_succ he, Run.step, Function.update_self]
+  rw (config := {transparency := .default}) [r.2.tick_of_awake nd v t haw, hrest,
+    r.2.runDuties_cons v pre (.tick t) rest]
+  refine releaseAll_invariant (P := RunProto r) keep _ _ _ _
+    (fun L o ds _ hL => recordOwn_envelopes_subset L o ds hL) ?_
+  exact r.2.runDuties_invariant keep v rest _
+    (fun L d _ hL => act_envelopes_subset L d hL)
+    (fun L o ds _ hL => recordOwn_envelopes_subset L o ds hL) hP
+
+set_option backward.isDefEq.respectTransparency false in
+/-- An own release of the signed proposal is the proposer's tick, not a received packet.
+Its backing envelope was held at the proposal duty and remains stamped before the cast. -/
+theorem own_proposal_envelope_at_cut {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {i k : Nat} {y : V} {Q : Beacon (Fintype.card V)} (hQ : Proposed ep r i Q)
+    {o : Wire.Object (Fintype.card V)} (hs : SignedProposal ep r o Q)
+    {τ : Time} (hrel : r.2.releases y o τ) (hkt : τ < evtTime r k)
+    (hk : k < r.2.events.length) {P : Envelope (Fintype.card V)}
+    (hP : (proposalRead ep r i (r.2.key Q.proposer) (slotStart r Q.slot)).node.ac.holds P) :
+    ∃ u ≤ τ, (P, u) ∈ (Reads.atCut r y k).node.ac.envelopes := by
+  obtain ⟨it, hm, ha, -⟩ := hs
+  obtain ⟨hs, rfl, j, hj, ho⟩ := released_proposer_item_tick hrel hm ha
+  obtain ⟨-, ⟨args, -, hobj⟩, -⟩ := released_item_propose_read hs hj ho hm
+  have hkey : r.2.ownKey y = Q.proposer := by
+    rw [hobj] at ha
+    exact (Auth.signed.inj ha).1
+  have hy : y = r.2.key Q.proposer := by
+    rw [← hkey, Run.ownKey, Equiv.apply_symm_apply]
+  subst y
+  have hi := (List.getElem?_eq_some_iff.mp hQ.1).1
+  have hit : evtTime r i = slotStart r Q.slot := by
+    simp only [evtTime, Run.cutTime, hQ.1, Event.time, slotStart]
+  have hik : i + 1 ≤ k := by
+    by_contra hn
+    have hki : k + 1 ≤ i + 1 := by omega
+    have hmono := ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+      (k + 1) (i + 1) hki (Nat.succ_le_of_lt hi)
+    exact hkt.not_ge (hmono.trans_eq hit)
+  obtain ⟨v, hvP⟩ := hP
+  have hp := proposal_envelope_at_postCut hv hQ hvP
+  obtain ⟨m, hm, hu, -⟩ := envelope_receipt_cut r.2 hv (r.2.key Q.proposer)
+    (Nat.succ_le_of_lt hi) hp
+  have hmono := ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+    m (i + 1) hm (Nat.succ_le_of_lt hi)
+  change r.2.cutTime m = v at hu
+  exact ⟨v, hu ▸ hmono.trans_eq hit, envelope_mono r.2 hv _ hik hk.le hp⟩
+
+private theorem cast_fullAncestor_ready_of_held {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g : Time} (hr : HealthyRun r g)
+    {i k : Nat} {B Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    (hkind : p.kind = .proposer) (hB : B ∈ p.frame.tree)
+    (hpath : Extends p.frame ⟨B.root, .full⟩ ⟨Q.parent.getD ep.genesisRoot,
+      if Q.acPayload.parentPayload.isSome then .full else .empty⟩)
+    {y : V} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y k)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
+    (ht : q.time = slotStart r Q.slot + r.1.ΔAC)
+    {P : Envelope (Fintype.card V)} (hP : P.Binds B id)
+    (hheld : ∃ u < q.time, (P, u) ∈ (Reads.atCut r y k).node.ac.envelopes)
+    {w : Time} (hw : 0 ≤ w)
+    (hwT : w ≤ slotStart r Q.slot) (hy : r.2.point.HonestAt y q.time)
+    (hAwake : r.2.point.AwakeOnClosed y w q.time) :
+    let sp := Family.params (Reads.atCut r y k)
+    ∃ A, WalkInput sp q false A ∧
+      (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
+      ReadyPayload B A.holds (fun E => ∃ τ < q.time,
+        (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
+  have hv := hr.1.1
+  obtain ⟨e, he, het⟩ := cast_event r hv hq hh
+  have hlen := (List.getElem?_eq_some_iff.mp he).1
+  have htime : evtTime r k = q.time := by simpa only [evtTime, Run.cutTime, he] using het
+  have hH := (hv.in_horizon e (List.mem_of_getElem? he)).2
+  obtain ⟨u, hut, hu⟩ := hheld
+  obtain ⟨E, ⟨v, hvE⟩, hb, τ, hτ, hobs⟩ := fullAncestor_ready_before_deadline hr hQ hpos hp
+    hkind hB hpath hP hw hwT hlen (htime.trans ht) (htime.symm ▸ hut) hu
+    ((het.trans ht) ▸ hH) (ht ▸ hy) (ht ▸ hAwake)
+  obtain ⟨A, -, -, -, -, -, hW, -, -, -, -, hemit, -, hEnv, hObs⟩ :=
+    walkInput_of_head_cast_retains_payload r hv hq hh
+  exact ⟨A, hW, hemit, E, ⟨v, hEnv hvE⟩, hb, τ, htime ▸ hτ, hObs hobs⟩
+
 /-- Carriage followed by a strictly earlier receipt and sampling supplies readiness in
 the actual deadline-cast input. Acceptance of the enclosing proposal is not needed. -/
 theorem cast_fullAncestor_ready_of_carried {V : Type} [Fintype V] [DecidableEq V]
@@ -727,22 +828,16 @@ theorem cast_fullAncestor_ready_of_carried {V : Type} [Fintype V] [DecidableEq V
       (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
       ReadyPayload B A.holds (fun E => ∃ τ < q.time,
         (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
-  have hv := hr.1.1
-  obtain ⟨e, he, het⟩ := cast_event r hv hq hh
-  have hlen := (List.getElem?_eq_some_iff.mp he).1
+  obtain ⟨e, he, het⟩ := cast_event r hr.1.1 hq hh
   have htime : evtTime r k = q.time := by simpa only [evtTime, Run.cutTime, he] using het
-  have hH := (hv.in_horizon e (List.mem_of_getElem? he)).2
-  obtain ⟨u, hut, hu⟩ := carried_envelope_at_cut hv hrecv hpart hlen (htime.symm ▸ hlt)
-  obtain ⟨E, ⟨v, hvE⟩, hb, τ, hτ, hobs⟩ := fullAncestor_ready_before_deadline hr hQ hpos hp
-    hkind hB hpath hP hw hwT hlen (htime.trans ht) (hut.trans_lt (htime.symm ▸ hlt)) hu
-    ((het.trans ht) ▸ hH) (ht ▸ hy) (ht ▸ hAwake)
-  obtain ⟨A, -, -, -, -, -, hW, -, -, -, -, hemit, -, hEnv, hObs⟩ :=
-    walkInput_of_head_cast_retains_payload r hv hq hh
-  exact ⟨A, hW, hemit, E, ⟨v, hEnv hvE⟩, hb, τ, htime ▸ hτ, hObs hobs⟩
+  obtain ⟨u, hut, hu⟩ := carried_envelope_at_cut hr.1.1 hrecv hpart
+    (List.getElem?_eq_some_iff.mp he).1 (htime.symm ▸ hlt)
+  exact cast_fullAncestor_ready_of_held hr hQ hpos hp hkind hB hpath hq hh ht hP
+    ⟨u, hut.trans_lt hlt, hu⟩ hw hwT hy hAwake
 
-/-- Acceptance by the deadline cast supplies the proposer’s FULL ancestor to the actual
-walk input via a strict network receipt, or identifies a release by the reader itself. -/
-theorem cast_fullAncestor_ready_or_own_release {V : Type} [Fintype V] [DecidableEq V]
+/-- Strictly earlier acceptance supplies FULL readiness in the actual deadline HEAD input,
+whether the proposal reached the reader by network receipt or its own proposal duty. -/
+theorem cast_fullAncestor_ready_of_accepted {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g : Time} (hr : HealthyRun r g)
     {i k a : Nat} {B Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
     {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
@@ -755,21 +850,23 @@ theorem cast_fullAncestor_ready_or_own_release {V : Type} [Fintype V] [Decidable
     (ht : q.time = slotStart r Q.slot + r.1.ΔAC)
     {w : Time} (hw : 0 ≤ w) (hwT : w ≤ slotStart r Q.slot)
     (hy : r.2.point.HonestAt y q.time) (hAwake : r.2.point.AwakeOnClosed y w q.time) :
-    (let sp := Family.params (Reads.atCut r y k)
-     ∃ A, WalkInput sp q false A ∧
-       (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
-       ReadyPayload B A.holds (fun E => ∃ τ < q.time,
-         (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id) ∨
-    ∃ o ∈ r.2.releasesAt i, SignedProposal ep r o Q ∧
-      (∃ P, Wire.backed o.parts (.envelope P) ∧ P.Binds B id) ∧
-      ∃ τ < q.time, r.2.releases y o τ := by
-  obtain ⟨o, ho, hs, P, hpart, hP⟩ := proposal_carries_fullAncestor hr.1.1 hQ.1 hpos
+    let sp := Family.params (Reads.atCut r y k)
+    ∃ A, WalkInput sp q false A ∧
+      (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
+      ReadyPayload B A.holds (fun E => ∃ τ < q.time,
+        (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
+  obtain ⟨o, ho, hs, P, hpart, hP, hheld⟩ := proposal_carries_fullAncestor hr.1.1 hQ.1 hpos
     hp hkind hB hpath
   rcases proposal_envelope_before_deadline hr.1.1 hQ ha hat ho hs hpart with
     ⟨O, τ, hrecv, hτ, hback⟩ | ⟨τ, hτ, hrel⟩
-  · exact Or.inl (cast_fullAncestor_ready_of_carried hr hQ hpos hp hkind hB hpath hq hh ht
-      hrecv (ht.symm ▸ hτ) hP hback hw hwT hy hAwake)
-  · exact Or.inr ⟨o, ho, hs, ⟨P, hpart, hP⟩, τ, ht.symm ▸ hτ, hrel⟩
+  · exact cast_fullAncestor_ready_of_carried hr hQ hpos hp hkind hB hpath hq hh ht
+      hrecv (ht.symm ▸ hτ) hP hback hw hwT hy hAwake
+  · obtain ⟨e, he, het⟩ := cast_event r hr.1.1 hq hh
+    have htime : evtTime r k = q.time := by simpa only [evtTime, Run.cutTime, he] using het
+    obtain ⟨u, hu, hcut⟩ := own_proposal_envelope_at_cut hr.1.1 hQ.1 hs hrel
+      ((htime.trans ht).symm ▸ hτ) (List.getElem?_eq_some_iff.mp he).1 hheld
+    exact cast_fullAncestor_ready_of_held hr hQ hpos hp hkind hB hpath hq hh ht hP
+      ⟨u, hu.trans_lt (ht.symm ▸ hτ), hcut⟩ hw hwT hy hAwake
 
 /-- No beacon in the actual frame of an emitted HEAD is from a later slot. The frame
 blocks survive at the post-event cut, whose store contains no later-slot block. -/
