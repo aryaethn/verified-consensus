@@ -1350,7 +1350,7 @@ theorem final_window_onChain (hn : 0 < (pubOf r.1).n) (hv : (epbsSystem ep V).Va
     (hx : r.2.point.HonestAt x (evtTime r i)) (hg : g ≤ evtTime r i)
     (call : IsCall r y j) (hz : evtTime r j ≤ z) (hT : evtTime r j ≤ T)
     (ht : evtTime r j = evtTime r i + r.1.ΔAC)
-    (normalized : ∀ k ≤ j, deadline r y k (max (evtTime r i) g) r.1.ΔAC = evtTime r j)
+    (restarts : ∀ k ≤ j, RestartAt r y k → evtTime r k ≤ evtTime r i)
     (ready : ReadyRead ep r y T)
     (faults : ((honestAt r.2 (max (evtTime r i) T))ᶜ : Set (Fin (Fintype.card V))).ncard <
       2 * (sp ep r.1 hn).toParams.fg.q - Fintype.card V)
@@ -1362,6 +1362,16 @@ theorem final_window_onChain (hn : 0 < (pubOf r.1).n) (hv : (epbsSystem ep V).Va
     ∃ status, OnChain ep r .finalized y T (eraseBlock (P 0)) status := by
   obtain ⟨F, hF⟩ :=
     final_window_replay_covers P hspan hslot (accepted_mem_post source) ancestry height
+  have normalized k (hk : k ≤ j) :
+      deadline r y k (max (evtTime r i) g) r.1.ΔAC = evtTime r j := by
+    rw [ht, max_eq_left hg]
+    apply le_antisymm
+    · simpa only [max_self] using Family.deadline_le (r := r) (y := y) (k := k)
+        (τ := evtTime r i) (δ := r.1.ΔAC) (fun l hl => restarts l (hl.trans hk))
+    · unfold deadline
+      cases lastRestart r y k with
+      | none => exact le_rfl
+      | some t => exact add_le_add_left (le_max_left _ _) _
   exact final_window_onChain_of_replay hn hv run net source hx hg call hz hT ht normalized
     ready faults nonGenesis (F := F) hF
 
