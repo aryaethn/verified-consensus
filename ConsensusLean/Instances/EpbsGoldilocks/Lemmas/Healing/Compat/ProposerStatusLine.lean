@@ -1189,6 +1189,49 @@ theorem fastLocksComparable_of_drained_lockSlot (hv : (epbsSystem ep V).Valid r)
   fastLocksComparable_of_drained_admissible hv hnc hD hAdm hC hs hij hCH hcut hy hz
     (seatTarget_above_F_of_drained hv hnc hD hC hs hy hz hLs) hseed hnext
 
+set_option backward.isDefEq.respectTransparency false in
+/-- **The reset seed's carry at an honest proposal** (`SeedCarry` at the floor `C.slot − k`). The
+seed is the target of the reset's high joint lock `l` (`highSeed_of_drained_held`, of slot at most
+`slot(aR)`, at least `2k + 5` below the drained slot `C.slot`): it is high, it refines
+`⟨C, PENDING⟩` (`runExtends_proposal_of_highLock` with `seatTarget_above_F`), and every honest
+ballot of a later slot cast by `ts(C.slot)` extends it (R's status carry when FULL or EMPTY, the
+beacon carry `highCarry_at` when PENDING). -/
+theorem seedCarry_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i j s : Nat}
+    {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
+    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hC : Proposed ep r i C) (hs : C.slot = s + 1) (hij : i = j + 1)
+    (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z) :
+    SeedCarry r (resetHeight r g) (C.slot - ep.k) C := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hti : evtTime r i = 4 * r.1.ΔAC * C.slot := Proposed.evtTime_eq_slotStart hC
+  have hF3 := committeeHonestHalf_of_healthy_gst hv hD.2.2.1
+    (g_le_floor g (4 * r.1.ΔAC) (by positivity))
+  obtain ⟨l, n, hl, hn, hnz, hla, -⟩ := highSeed_of_drained_held hv hnc hD hF3
+  have hdr : drainTime ep r aR ≤ C.slot := hD.2.2.2.2.1
+  unfold drainTime at hdr
+  have hk2 := ep.two_le_k
+  refine seedCarry_iff.mpr ⟨l.target, (highLock_iff.mp hl).2,
+    runExtends_proposal_of_highLock hv hnc hD hAdm hC hs hij hCH hcut hy hz
+      (seatTarget_above_F hv hnc hD hC hs hy hz) hl hn hnz (by omega),
+    fun a ja ha _ _ has hjt => ?_⟩
+  have hjz : r.2.cutTime (ja + 1) ≤ z := by
+    have h : r.2.cutTime (ja + 1) < 4 * r.1.ΔAC * C.slot := hjt
+    linarith
+  have hlt : l.slot < a.slot := by omega
+  have hab := highCarry_at hv hnc hD hF3 (by omega) le_rfl l n hl hn hnz a ja ha hjz hlt
+  by_cases hst : l.target.status = .pending
+  · obtain ⟨R, hR, hRr, T, -, hTr, hRT⟩ := ballotAbove_iff.mp hab
+    have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT a.target.status
+    have hx : l.target = ⟨R.root, .pending⟩ := by
+      cases hlt' : l.target; rw [hlt'] at hRr hst; simp only [Node.mk.injEq]; exact ⟨hRr.symm, hst⟩
+    have ha' : a.target = ⟨T.root, a.target.status⟩ := by
+      cases hat : a.target; rw [hat] at hTr; simp only [Node.mk.injEq, and_true]; exact hTr.symm
+    rw [hx, ha']; exact h
+  · exact statusCarry_all (statusCarryStep_of_drained_resetHigh hv hnc hD hAdm) l n
+      ⟨(hl.mono (by omega)).highSource, hn, hnz⟩ hst a ja ha hjz hlt hab
+
 end Consensus.EpbsGoldilocks
 
 end
