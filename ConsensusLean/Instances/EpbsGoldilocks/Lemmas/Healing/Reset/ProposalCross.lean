@@ -23,7 +23,7 @@ public section
 
 Store-level, for any reachable FG store (stock
 `Goldilocks/Lemmas/Growing/Healing/Window/ProposalViable.lean`, section `Store`). A block whose
-attestations are the store's `proposalAttestations` for a held parent `W` at the justified
+attestations include the store's `proposalAttestations` for a held parent `W` at the justified
 height above `J` enters a height above the justified one: it counts `J`'s justification quorum
 and, when the previous height is justified, the predecessor's finality quorum
 (`proposal_crosses`). With a viable parent the child is above `hj` and at least `hmax - 1`
@@ -106,13 +106,13 @@ private theorem hj_eq_of_anc {A W : NodeBlock P ACP} (hW : W ∈ st.tree) (h : s
   · omega
 
 /-- **The proposal on a height-`h_j` block above `J` crosses.** In a reachable store,
-a block `B` on a held `W` with `σ[W].h = h_j` and `J ⪯ W` that carries the store's
+a block `B` on a held `W` with `σ[W].h = h_j` and `J ⪯ W` that carries every row of the store's
 `proposal_attestations` for `W` enters a height above `h_j`: it counts `J`'s justification
 quorum and, at an entry whose previous height is justified, the predecessor's finality
 quorum, both on the chain of a held justification of `J`. -/
 theorem proposal_crosses {W : NodeBlock P ACP} (hW : W ∈ st.tree)
     (hh : (st.σ W.root).h = st.hj) (hJW : st.Anc st.J W)
-    {B : FGBlock P.n} (hB : B.atts = st.proposalAttestations W) {σ' : ChainState P.n}
+    {B : FGBlock P.n} (hB : ∀ a ∈ st.proposalAttestations W, a ∈ B.atts) {σ' : ChainState P.n}
     (hσ : P.fg.stateTransition (st.σ W.root) B = some σ') : st.hj < σ'.h := by
   classical
   have hcoh := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.1
@@ -144,7 +144,7 @@ theorem proposal_crosses {W : NodeBlock P ACP} (hW : W ∈ st.tree)
       · omega
       · exact ⟨fun h' => bt (ht h'), fun pr hpr hm => bf _ (hf pr hpr hm)⟩
     · have haB : a ∈ B.atts := by
-        rw [hB]
+        refine hB a ?_
         unfold Store.proposalAttestations
         refine List.mem_filter.2 ⟨ha, ?_⟩
         simp only [decide_eq_true_eq]
@@ -266,7 +266,7 @@ theorem hmax_pred_le_of_isViable {D : NodeBlock P ACP} (hv : st.IsViable D)
 
 /-- A proposal on a viable parent crosses the store's justified height. -/
 theorem hj_lt_of_isViable {D : NodeBlock P ACP} (hD : D ∈ st.tree) (hv : st.IsViable D)
-    {B : FGBlock P.n} (hB : B.atts = st.proposalAttestations D) {σ' : ChainState P.n}
+    {B : FGBlock P.n} (hB : ∀ a ∈ st.proposalAttestations D, a ∈ B.atts) {σ' : ChainState P.n}
     (hσ : P.fg.stateTransition (st.σ D.root) B = some σ') : st.hj < σ'.h := by
   have hj := ProtocolBlocks.hj_lt_hmax_of_reachable hr
   have hmono : (st.σ D.root).h ≤ σ'.h := by
@@ -291,14 +291,14 @@ open Goldilocks
 /-- **A proposal accepted on a viable parent is at least `hmax - 1` and above `hj`** (the math
 leaf of the proposal height, stock `hj_lt_of_isViable` and `hmax_pred_le_of_isViable`). At a
 logged accepted block cut whose block `B` has a parent `D` held and viable in the store before
-the cut, and carries that store's `proposalAttestations` for `D`, the store after the cut puts
-`B` at height at least `hmax - 1` and above `hj` of the store before. -/
+the cut, and carries every row of that store's `proposalAttestations` for `D`, the store after
+the cut puts `B` at height at least `hmax - 1` and above `hj` of the store before. -/
 theorem accepted_proposal_height {y : V} {i p : Nat}
     {e : LogEntry (Family.params (Reads.atCut r y i))} (he : (eventLog r y i)[p]? = some e)
     {B D : Beacon (Fintype.card V)} (hc : e.cut = .fg (.block B true))
     (hp : B.parent = some D.root) (hD : D ∈ (fgBeforeCall r y i p).tree)
     (hv : (fgBeforeCall r y i p).IsViable D)
-    (hatts : B.fgPayload = (fgBeforeCall r y i p).proposalAttestations D) :
+    (hatts : ∀ a ∈ (fgBeforeCall r y i p).proposalAttestations D, a ∈ B.fgPayload) :
     let pre := fgBeforeCall r y i p
     let post := fgBeforeCall r y i (p + 1)
     pre.hmax - 1 ≤ (post.σ B.root).h ∧ pre.hj < (post.σ B.root).h := by
