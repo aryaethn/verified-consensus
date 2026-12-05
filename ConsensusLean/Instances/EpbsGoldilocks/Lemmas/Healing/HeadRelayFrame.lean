@@ -778,9 +778,8 @@ private theorem regTally_of (A : State sp.n) (Φ : Frame sp.n) (t : Time)
     refine ⟨⟨(a, u), ⟨hu, decide_eq_true ⟨ha, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_coe.mpr
       hut)⟩⟩, rfl⟩, hst⟩
 
-/-- **The regular tallies of an AC call** are its tick's at `ts(s+1) + 2Δ`, read from the
-pre-call pool (`RegTally`). -/
-theorem regular_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n)
+/-- A regular tally added by an AC call reads the pre-call pool and records the call's frame. -/
+theorem regular_step_with_frame (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n)
     (call : (epbsAC sp).Call) (hc : call ≠ .restart) :
     ∃ qs, ((epbsAC sp).step i A Φ t call).1.tallies = qs ++ A.tallies ∧
       ∀ q ∈ qs, q.kind = .regular → call = .tick ∧ q.time = t ∧ RegTally (sp := sp) A q ∧
@@ -855,6 +854,17 @@ theorem regular_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n
         A.tallies := by split <;> rfl
     exact ofNo (((NoReg.of_eq hU).trans (optimistic_noReg _ _ _)).trans (tryHead_noReg _ _ _ _))
   | restart => exact absurd rfl hc
+
+/-- **The regular tallies of an AC call** are its tick's at `ts(s+1) + 2Δ`, read from the
+pre-call pool (`RegTally`). -/
+theorem regular_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n)
+    (call : (epbsAC sp).Call) (hc : call ≠ .restart) :
+    ∃ qs, ((epbsAC sp).step i A Φ t call).1.tallies = qs ++ A.tallies ∧
+      ∀ q ∈ qs, q.kind = .regular → call = .tick ∧ q.time = t ∧ RegTally (sp := sp) A q := by
+  obtain ⟨qs, hqs, hreg⟩ := regular_step_with_frame A Φ t i call hc
+  refine ⟨qs, hqs, fun q hm hk => ?_⟩
+  obtain ⟨hcall, ht, hq, -⟩ := hreg q hm hk
+  exact ⟨hcall, ht, hq⟩
 
 /-- An optimistic tally read in its slot before `ts s + 2Δ`, whose supporters are pooled in
 `P`. -/
@@ -1599,17 +1609,20 @@ theorem frameAbove_iff {L U : Local ep p} {q : Tally (params L).n} : FrameAbove 
         (∀ ρ X, L.node.fg.blocks ρ = some X → st.blocks ρ = some X) ∧
         ∀ g, L.node.fg.Reachable g → st.Reachable g := Iff.rfl
 
-/-- New tallies from `L` to `U`, each with an emitted HEAD emitted by a logged AC call, at a
-time where `L` is joined, ready when FULL, on a frame above `L`'s finalized block. -/
+/-- New tallies from `L` to `U`, each with an emitted HEAD emitted by a logged AC call on whose
+erased frame it reads, at a time where `L` is joined, ready when FULL, on a frame above `L`'s
+finalized block. -/
 def TallyLog (L U : Local ep p) (log : List (LogEntry (params L))) : Prop :=
   ∃ qs, U.node.ac.tallies = qs ++ L.node.ac.tallies ∧ ∀ q ∈ qs, ∀ h, q.emittedHead = some h →
-    (∃ e ∈ log, ∃ ℓ, e.cut = .ac ℓ ∧ ∃ em ∈ ℓ.emits, em.msg = .head h) ∧
+    (∃ e ∈ log, ∃ ℓ, e.cut = .ac ℓ ∧ (∃ em ∈ ℓ.emits, em.msg = .head h) ∧
+      q.frame = eraseFrame ℓ.frame) ∧
       AC.joined (params L) L.node.ac q.time ∧ AC.FullReady q h U.node.ac ∧ FrameAbove L U q
 
 theorem tallyLog_iff {L U : Local ep p} {log : List (LogEntry (params L))} :
     TallyLog L U log ↔
       ∃ qs, U.node.ac.tallies = qs ++ L.node.ac.tallies ∧ ∀ q ∈ qs, ∀ h, q.emittedHead = some h →
-    (∃ e ∈ log, ∃ ℓ, e.cut = .ac ℓ ∧ ∃ em ∈ ℓ.emits, em.msg = .head h) ∧
+    (∃ e ∈ log, ∃ ℓ, e.cut = .ac ℓ ∧ (∃ em ∈ ℓ.emits, em.msg = .head h) ∧
+      q.frame = eraseFrame ℓ.frame) ∧
     AC.joined (params L) L.node.ac q.time ∧ AC.FullReady q h U.node.ac ∧ FrameAbove L U q :=
   Iff.rfl
 
@@ -2138,8 +2151,8 @@ private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.
   · obtain ⟨qs, hq, hqs⟩ := hT.2
     refine ⟨qs, by rw [hac]; exact hq, fun q hm a ha => ?_⟩
     obtain ⟨⟨em, hem, hm'⟩, hj, hr, hΦ⟩ := hqs q hm a ha
-    refine ⟨⟨_, hmem, _, rfl, em, ?_, hm'⟩, hj, hac ▸ hr, nd.fg, hΦ, fun X hX => hX, hFanc,
-      hfg, hreach⟩
+    refine ⟨⟨_, hmem, _, rfl, ⟨em, ?_, hm'⟩, hΦ⟩, hj, hac ▸ hr, nd.fg, hΦ, fun X hX => hX,
+      hFanc, hfg, hreach⟩
     change em ∈ ((epbsAC (params L)).step L.key nd.ac (Goldilocks.Node.frame nd) τ c).2
     rw [hnd]; exact hem
   · intro hn x hx hxL
@@ -2162,7 +2175,8 @@ private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.
     · refine Or.inl ⟨em, ?_, hm⟩
       change em ∈ ((epbsAC (params L)).step L.key nd.ac (Goldilocks.Node.frame nd) τ c).2
       rw [hnd]; exact hem
-  · have hR := AC.regular_step (sp := params L) nd.ac (Goldilocks.Node.frame nd) τ L.key c hc
+  · have hR := AC.regular_step_with_frame (sp := params L) nd.ac (Goldilocks.Node.frame nd) τ
+      L.key c hc
     rw [hnd] at hR
     obtain ⟨qs, hq, hqs⟩ := hR
     refine ⟨qs, by rw [hac]; exact hq, fun q hm hk => ?_⟩
@@ -2699,6 +2713,14 @@ private theorem HeadFrame.runDuties {t : Time} (y : W) (nd : CallLog.EngineNode 
     ((a.1.1, u.2 ++ a.1.2), a.2)
   exact HeadFrame.fold (fun u => u.1.st) (nd, []) f ds
     (fun u d hd => HeadFrame.dutyStep ρ y u.1 d (hds d hd))
+
+/-- **A tick duty keeps the HEAD pool.** -/
+theorem dutyStep_tick_heads {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.EngineNode ep E) :
+    ∀ x ∈ nd.st.node.ac.heads, x ∈ (ρ.dutyStep y nd (.tick t)).1.st.node.ac.heads := by
+  have h := (HeadFrame.dutyStep (t := t) ρ y nd (.tick t) fun u hu => by
+    rcases hu with h | h <;> cases h; exact ⟨ht, le_rfl⟩).grow
+  rw [CallLog.dutyStepLog_state] at h
+  exact h
 
 /-- The tick and delivery duties at `t` carry no other time. -/
 private theorem duty_time {t : Time} {d : Duty}
