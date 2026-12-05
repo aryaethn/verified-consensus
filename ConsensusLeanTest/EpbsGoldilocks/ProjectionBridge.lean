@@ -212,9 +212,8 @@ private theorem score_view (x : Node) :
   split <;> simp
 
 private theorem older_b_empty : ForkChoice.olderStatus frame view b domain = .empty := by
-  have hp : ForkChoice.parentViable frame b := ⟨p, by simp [frame], rfl⟩
   have hb : b ∈ frame.tree := by simp [frame]
-  simp [ForkChoice.olderStatus, hp, in_domain hb, participants_view, score_view, not_full_b]
+  simp [ForkChoice.olderStatus, in_domain hb, participants_view, score_view, not_full_b]
 
 private theorem frame_card : frame.tree.ncard = 3 := by
   have h : p ∉ ({b, c} : Set (Beacon 1)) := by
@@ -231,7 +230,6 @@ private theorem epbs_walk :
   classical
   have hp : p ∈ frame.tree := by simp [frame]
   have hb : b ∈ frame.tree := by simp [frame]
-  have hno : ¬ ForkChoice.parentViable frame p := by simp [ForkChoice.parentViable, beacon]
   have pp : Extends frame ⟨p.root, .full⟩ vote.target :=
     .single ⟨p, hp, rfl, .inr ⟨rfl, b, hb, rfl, rfl, by decide, rfl⟩⟩
   have pe : ¬ Extends frame ⟨p.root, .empty⟩ vote.target := by
@@ -245,7 +243,7 @@ private theorem epbs_walk :
   have splitP : chooseStatus frame ⟨0, .pending⟩ 3 p view (emptyCount p) domain
       state.holds id view = .full := by
     rw [chooseStatus_of_two_le (by decide)]
-    simp [ForkChoice.olderStatus, hno, in_domain hp, score_view, pp, pe]
+    simp [ForkChoice.olderStatus, in_domain hp, participants_view, score_view, pp, pe]
   have splitB : chooseStatus frame ⟨0, .pending⟩ 3 b view (emptyCount b) domain
       state.holds id view = .empty :=
     (chooseStatus_of_two_le (by decide)).trans older_b_empty
@@ -633,7 +631,6 @@ private theorem carried_epbs_walk :
       frame.tree.ncard b .pending = ⟨1, .empty⟩ := by
   classical
   have hb : b ∈ frame.tree := by simp [frame]
-  have hp : ForkChoice.parentViable frame b := ⟨p, by simp [frame], rfl⟩
   have hd : carriedDomain ⟨b.root, .empty⟩ :=
     ⟨b, ⟨hb, frame_ok.rooted.2 b hb, b, hb, hb, .refl⟩, rfl,
       .inr ⟨by simp, .inl hb⟩⟩
@@ -643,7 +640,7 @@ private theorem carried_epbs_walk :
   have hs : chooseStatus frame ⟨1, .pending⟩ 3 b V (emptyCount b) carriedDomain
       carriedState.holds id = .empty := by
     rw [chooseStatus_of_two_le (by decide), hV]
-    simp [ForkChoice.olderStatus, hp, hd, Declaration.participants, Declaration.score]
+    simp [ForkChoice.olderStatus, hd, Declaration.participants, Declaration.score]
   change headWalk frame ⟨1, .pending⟩ 3 V emptyCount V carriedDomain carriedState.holds id
     frame.tree.ncard b .pending = _
   rw [frame_card, headWalk]

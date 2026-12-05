@@ -106,7 +106,7 @@ theorem older_defaults_empty_26_25_49 (ptc : PtcCount 100) (signed : Envelope 10
   intro V
   have h : ForkChoice.olderStatus parentFrame V B1 (fun _ => True) = .empty := by
     simp only [ForkChoice.olderStatus, parentFrame_status .full (by decide),
-      parentFrame_status .empty (by decide), parentViable_B1, V,
+      parentFrame_status .empty (by decide), V,
       castDecl_score_dec, castDecl_participants, ↓reduceIte]
     decide
   refine ⟨h, ?_⟩
@@ -126,7 +126,7 @@ theorem older_defaults_empty_30_40_30 (ptc : PtcCount 100) (signed : Envelope 10
   intro V
   have h : ForkChoice.olderStatus parentFrame V B1 (fun _ => True) = .empty := by
     simp only [ForkChoice.olderStatus, parentFrame_status .full (by decide),
-      parentFrame_status .empty (by decide), parentViable_B1, V,
+      parentFrame_status .empty (by decide), V,
       castDecl_score_dec, castDecl_participants, ↓reduceIte]
     decide
   refine ⟨?_, h, by simp [chooseStatus, h, B1_slot]⟩
@@ -158,7 +158,7 @@ theorem older_uses_selected_batch :
       (fun _ => True) (fun _ => True) id votes
     pick F = .full ∧ pick E = .empty := by
   dsimp only
-  simp only [chooseStatus, B1_slot, ForkChoice.olderStatus, parentViable_B1,
+  simp only [chooseStatus, B1_slot, ForkChoice.olderStatus,
     parentFrame_status .full (by decide), parentFrame_status .empty (by decide),
     castDecl_participants, castDecl_score_dec, ↓reduceIte]
   decide
@@ -170,6 +170,7 @@ theorem sole_unsupported_full_selects_full :
     walk .empty = ⟨1,.empty⟩ ∧ walk .full = ⟨1,.full⟩ ∧
       AC.present (walk .full) = ⟨1,.full⟩ ∧ AC.present (walk .full) true = walk .full := by
   simp [headWalk, chooseStatus, B1_slot, ForkChoice.olderStatus, AC.present]
+  rfl
 
 /-- The current-slot child of an older `B`, binding `(B, EMPTY)`. -/
 abbrev C2 : Beacon 100 := beacon 100 2 3 0 0 0 (parent := some 1)
@@ -219,7 +220,6 @@ theorem older_split_descends_to_current_child :
     headWalk orphanFrame ⟨1, .pending⟩ 3 V emptyCount V (fun _ => True) (fun _ => True) id 2 B1
       .pending = ⟨C2.root, .pending⟩ := by
   intro V
-  have hpv : ForkChoice.parentViable orphanFrame B1 := ⟨parent0, by simp [orphanFrame], rfl⟩
   have score (s : Status) (hs : s ≠ .pending) :
       V.score (Extends orphanFrame ⟨B1.root, s⟩) true = (univ.filter fun i : Fin 100 =>
         if i.val < 2 then s = .full else i.val < 4 ∧ s = .empty).card := by
@@ -231,7 +231,7 @@ theorem older_split_descends_to_current_child :
   have hStatus : chooseStatus orphanFrame ⟨1, .pending⟩ 3 B1 V (emptyCount B1) (fun _ => True)
       (fun _ => True) id = .empty := by
     rw [chooseStatus_of_two_le (by decide)]
-    simp only [ForkChoice.olderStatus, score .full (by decide), score .empty (by decide), hpv,
+    simp only [ForkChoice.olderStatus, score .full (by decide), score .empty (by decide),
       V, castDecl_participants, ↓reduceIte]
     decide
   have only {D : Beacon 100} (hD : D ∈ orphanFrame.tree) (hb : ChildBinds B1 D .empty) :

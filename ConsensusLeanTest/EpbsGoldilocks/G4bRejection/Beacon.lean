@@ -360,8 +360,9 @@ theorem headWalk_P_full (a : Node) (heads votes : Declaration sp.n Node)
       ite_eq_right (show ¬ 11 = (P sp).slot + 1 by simp [P])]
     unfold ForkChoice.olderStatus
     dsimp only
-    rw [ite_eq_left ⟨⟨hF, Or.inr (by rw [score_pair hv hne rfl];
-      simp [Declaration.participants, hv, vA, vA'])⟩,
+    have hcard : votes.participants.card = 1 := by
+      simp [Declaration.participants, hv, vA, vA']
+    rw [ite_eq_left ⟨⟨hF, Or.inr (by rw [hcard, score_pair hv hne rfl]; decide)⟩,
       Or.inr (by rw [score_pair hv hne rfl, score_pair hv hne rfl])⟩]
   cases fuel with
   | zero => rw [headWalk]; simp only [↓reduceIte, hst]; rfl
