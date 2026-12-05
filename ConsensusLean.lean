@@ -19,6 +19,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.QuietRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledCore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledFinal
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledRecord
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledStep
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WalkCongr
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WalkStable
