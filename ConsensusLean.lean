@@ -131,6 +131,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Roles
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SeenCall
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SeenLog
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SlotStartOwn
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Tracked
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeConsistent
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeWrapped
