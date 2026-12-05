@@ -80,7 +80,7 @@ theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
       (∀ x ∈ (Reads.atCut r v j).node.ac.observations, x ∈ A.observations) →
       WalkInput (Family.params (Reads.atCut r v j)) q false A →
       CastReady (Family.params (Reads.atCut r v j)) st A q.time b)
-    (hLinesStep : ∀ j, j < r.2.events.length → NextLineBefore r b j → ∀ l n, n ≤ j + 1 →
+    (hLinesStep : ∀ j, j < r.2.events.length → NextLineBefore r b j → ∀ l n, n ≤ j →
       HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
       RootsComparable r l.target.root b.root)
     (hRunStep : ∀ (v : V) j (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),

@@ -12,12 +12,13 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 /-! # An honest next-slot cast in a drained run
 
 `castBallot_above` instantiated in a drained run (`nextCast_above`): the FG reset obligations at
-the cast's store come from `castStore_lineReset` (the honest targets on `b`'s line from the high
-joint locks comparable with `b`, and `b`'s state above the reset height from a seed ballot naming
-`b`, `hHigh_of_drained`), the voter's finalized block is below `b` (`finalized_anc_candidate`), the
-seat votes are the honest view majority of the slot-`b.slot` views (`honestViewMajority_of_drained`)
-naming `⟨b, PENDING⟩`, and the recorded walk anchor is on `b`'s line (`castAnchor_comparable`).
-The state readiness at the cast and the line of the pre-cast locks stay inputs. -/
+the cast's store come from `castStore_lineReset_before` (the honest targets on `b`'s line before
+the event, from the high joint locks held by cut `j` comparable with `b`, and `b`'s state above
+the reset height from a seed ballot naming `b`, `hHigh_of_drained`); the voter's finalized block
+is below `b` (`finalized_anc_candidate_before`); the seat votes are the honest view majority of
+the slot-`b.slot` views (`honestViewMajority_of_drained`) naming `⟨b, PENDING⟩`; and the recorded
+walk anchor is on `b`'s line (`castAnchor_comparable`). The state readiness at the cast and the
+line of the pre-cast locks stay inputs. -/
 
 public section
 
@@ -59,7 +60,7 @@ theorem castCut_slot_le (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
 /-- **An honest next-slot cast in a drained run is at or above the candidate.** Let `v`, honest
 after event `j`, emit the slot-`(b.slot + 1)` HEAD `a` with the tally `q`, with the honest block
 `b` in its store before the event, and a seed ballot naming `b` of slot at least `u`. Given that
-every high joint lock held by cut `j + 1` is comparable with `b`, that horizon-honest
+every high joint lock held by cut `j` is comparable with `b`, that horizon-honest
 seated slot-`b.slot` ballots name `b`'s root, the shape premises of the honest view majority at the
 cast, the state readiness at the cast (`hReady`), and a walk input of the cast whose locks of
 slot `b.slot` or later are comparable with `b` (`hRun`), `a`'s target is at or above
@@ -80,7 +81,7 @@ theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) (has : a.slot = b.slot + 1)
     (hbj : b ∈ (Reads.atCut r v j).node.fg.tree)
-    (hlines : ∀ l n, n ≤ j + 1 →
+    (hlines : ∀ l n, n ≤ j →
       HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
       RootsComparable r l.target.root b.root)
     (hS1 : ∀ c jc, EmittedAt r c jc → c.slot = b.slot → ∀ B ∈ HonestBlocks r,
@@ -113,10 +114,10 @@ theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
     Family.fg_blocks_mono hv v (Nat.le_succ j) hbj
   -- `b`'s state above the reset height, the honest targets on its line, the finalized tip below it
   have hHigh := hHigh_of_drained hv hnc hD hF hK ha₀ ha₀z ha₀u hbH ha₀b hbj1
-  have hT : HonestTargetsOnLineBefore r (resetHeight r g) b (j + 1) :=
+  have hT : HonestTargetsOnLineBefore r (resetHeight r g) b j :=
     honestTargetsOnLineBefore_of_lines hcoh hA hlines
   have hbF : (Reads.atCut r v (j + 1)).node.fg.Anc (Reads.atCut r v (j + 1)).node.fg.F b :=
-    finalized_anc_candidate hv hnc hD hA hj1 hvh hbj1 hHigh hj1 hvh hlines hbj1 hcut
+    finalized_anc_candidate_before hv hnc hD hA hj1 hvh hbj1 hHigh hj1 hvh hlines hbj1 hcut
   -- the cast's slot and the views' slot
   obtain ⟨-, hkind, hslot, -⟩ := walkInput_of_head_cast r hv hq ha
   obtain ⟨A, hWI, hRunA⟩ := hRun
@@ -153,7 +154,7 @@ theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
   refine castBallot_above hv hjl hvh hq ha hbj hbF (by omega) ?_ hReady q.heads.participants H hHP
     (by omega) subset_rfl hvote ?_
   · intro st hr hB _ hsub hanc hσ hb
-    exact ⟨resetHeight r g, castStore_lineReset hv hD hj1 hT hHigh hcut hr hB hsub hanc
+    exact ⟨resetHeight r g, castStore_lineReset_before hv hD hj1 hT hHigh hcut hr hB hsub hanc
       (hσ b hb) hb⟩
   · exact castAnchor_comparable hv hnc hjl hvh hq ha hbj hbF hWI H hcs
       (fun k hk => by
