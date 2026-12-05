@@ -210,9 +210,8 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (hAdm : Admissible ep r avail) :
     let d := slotStart r B.slot + 6 * r.1.ΔAC
     let Q := ConfLock r d z (fun _ _ => True)
-    ∀ (hFG : FGAtCast r z Q) (hDom : ConfWalkDomain r z Q) (hAnc : ConfAnchor r z Q)
-      (hFin : StatusFinalCase r Q z)
-      (hgen : ∀ l n, Q l n → l.target.status ≠ .pending → l.target.root ≠ ep.genesisRoot),
+    FGAtCast r z Q → ConfWalkDomain r z Q → ConfAnchor r z Q → StatusFinalCase r Q z →
+    (∀ l n, Q l n → l.target.status ≠ .pending → l.target.root ≠ ep.genesisRoot) →
     PreBaseTipCovered r g d z d (fun _ _ => True) →
     (∀ y j k, j ≤ k → d < r.2.cutTime j → r.2.cutTime k ≤ z →
       ReadyCut r y j → ReadyCut r y k →
