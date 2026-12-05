@@ -12,8 +12,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTally
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
@@ -229,6 +231,27 @@ theorem slowSource_regularRead_by {V : Type} [Fintype V] [DecidableEq V] {ep : E
     · exact hn
   obtain ⟨v, j, q, x, hj, hq, hx⟩ := slowSource_regularRead hv hl hf
   exact ⟨v, j, q, x, (cutTime_le hv (by omega) hn).trans hnz, hq, hx⟩
+
+open Family in
+/-- The source writer's early support is the pre-cut view, not an arbitrary
+subset of the support visible after the event. -/
+theorem regularRead_exact_support {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {v : V} {i s : Nat}
+    {q : Tally (Fintype.card V)} {x : Node} (hR : RegularRead r v i q s x)
+    (indexedTallies : q ∈ Reads.talliesAt r v i ↔
+      ∃ (p : Nat) (e : LogEntry (params (Reads.atCut r v i))),
+        (eventLog r v i)[p]? = some e ∧
+        q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length)) :
+    let L := Reads.atCut r v i
+    q.heads.support = ((eraseState L.node.ac).headView (eraseFrame (Goldilocks.Node.frame L.node)) s
+      (.of (4 * r.1.ΔAC * s + 2 * r.1.ΔAC))).support := by
+  obtain ⟨-, -, hq, hk, hs, -⟩ := regularRead_iff.mp hR
+  obtain ⟨t, k, -, -, -, -, he⟩ :=
+    regularTally_native indexedTallies (eventLog_ac_step r hv) hq hk
+  have hks : k = s := (congrArg Tally.slot he).symm.trans hs
+  rw [he, ← hks]
+  rfl
 
 /-- Compare an older lock against a slow source through the source writer's saved result.
 The saved result need not have written a lock, and the other lock's writer may be optimistic. -/
