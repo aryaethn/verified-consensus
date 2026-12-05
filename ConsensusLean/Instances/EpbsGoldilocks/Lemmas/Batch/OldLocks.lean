@@ -64,19 +64,20 @@ theorem unlockOk_comparable {Φ : Frame sp.n}
 
 /-- **Older locks across a step** from `A` to `A'` in `Φ`: tallies are prepended; every lock of
 slot below `lo` after is a lock of that slot before, moved down; and when a prepended voter tally
-reads slot `lo`, every such lock is below an admissible unlock destination against its views. -/
+reads slot `lo` or later, every such lock is below an admissible unlock destination against its
+views. -/
 def OldStep (lo : Nat) (Φ : Frame sp.n) (A A' : State sp.n) : Prop :=
   ∃ qs, A'.tallies = qs ++ A.tallies ∧
     (∀ l' ∈ A'.locks, l'.slot < lo →
       ∃ l ∈ A.locks, l.slot = l'.slot ∧ Extends Φ l'.target l.target) ∧
-    ∀ q ∈ qs, q.kind = .voter → q.slot = lo → ∀ l' ∈ A'.locks, l'.slot < lo →
+    ∀ q ∈ qs, q.kind = .voter → lo ≤ q.slot → ∀ l' ∈ A'.locks, l'.slot < lo →
       ∃ x, Extends Φ l'.target x ∧ q.frame = Φ ∧ UnlockOk Φ q.heads x
 
 theorem oldStep_iff {lo : Nat} {Φ : Frame sp.n} {A A' : State sp.n} : OldStep lo Φ A A' ↔
     ∃ qs, A'.tallies = qs ++ A.tallies ∧
       (∀ l' ∈ A'.locks, l'.slot < lo →
         ∃ l ∈ A.locks, l.slot = l'.slot ∧ Extends Φ l'.target l.target) ∧
-      ∀ q ∈ qs, q.kind = .voter → q.slot = lo → ∀ l' ∈ A'.locks, l'.slot < lo →
+      ∀ q ∈ qs, q.kind = .voter → lo ≤ q.slot → ∀ l' ∈ A'.locks, l'.slot < lo →
         ∃ x, Extends Φ l'.target x ∧ q.frame = Φ ∧ UnlockOk Φ q.heads x := Iff.rfl
 
 variable {lo : Nat} {Φ : Frame sp.n} {t : Time}
@@ -134,7 +135,7 @@ theorem oldStep_optimistic (A : State sp.n) (hlo : lo ≤ sp.slot t) :
   · omega
 
 /-- The voter walk's tally: its views, its frame and the read slot `slot t - 1`. -/
-theorem walk_tally (A : State sp.n) :
+theorem walk_voterTally (A : State sp.n) :
     ∃ q, (walk sp A Φ t false).1.tallies = q :: A.tallies ∧ q.kind = .voter ∧
       q.slot = sp.slot t - 1 ∧ q.frame = Φ ∧ q.heads = views sp A Φ t false :=
   ⟨_, rfl, rfl, rfl, rfl, rfl⟩
@@ -179,7 +180,7 @@ theorem oldStep_tryHead (A : State sp.n) (self : Fin sp.n) (hlo : lo ≤ sp.slot
   dsimp only
   split
   · exact .refl _
-  obtain ⟨q, hqt, -, hs, hf, hV⟩ := walk_tally (Φ := Φ) (t := t) A
+  obtain ⟨q, hqt, -, hs, hf, hV⟩ := walk_voterTally (Φ := Φ) (t := t) A
   have hwl := walk_locks (sp := sp) (A := A) (Φ := Φ) (t := t) false false
   simp only [Bool.false_eq_true, ↓reduceIte] at hwl
   generalize walk sp A Φ t false = w at hqt hwl
@@ -244,6 +245,155 @@ theorem oldStep_step {Ψ : Frame sp.n} (hΨ : Φ = eraseFrame Ψ) (A : State sp.
     · exact .refl _
     · exact .of_eq rfl (qs := []) rfl (fun _ h => by cases h)
   | restart => exact absurd rfl hc
+
+omit hanch in
+/-- **The voting guard rises only through a voter walk**: tallies are prepended, and when the
+guard passes a value `k`, a prepended voter tally reads a slot at least `k - 1`. -/
+def VotedRise (A A' : State sp.n) : Prop :=
+  ∃ qs, A'.tallies = qs ++ A.tallies ∧
+    ∀ k : Int, A.voted < k → k ≤ A'.voted → ∃ q ∈ qs, q.kind = .voter ∧ k ≤ (q.slot : Int) + 1
+
+omit hanch in
+theorem votedRise_iff {A A' : State sp.n} : VotedRise A A' ↔
+    ∃ qs, A'.tallies = qs ++ A.tallies ∧
+      ∀ k : Int, A.voted < k → k ≤ A'.voted → ∃ q ∈ qs, q.kind = .voter ∧
+        k ≤ (q.slot : Int) + 1 := Iff.rfl
+
+omit hanch in
+theorem VotedRise.of_eq {A A' : State sp.n} {qs : List (Tally sp.n)}
+    (ht : A'.tallies = qs ++ A.tallies) (hv : A'.voted = A.voted) : VotedRise A A' :=
+  ⟨qs, ht, fun _ h₁ h₂ => absurd (lt_of_lt_of_le h₁ (hv ▸ h₂)) (lt_irrefl _)⟩
+
+omit hanch in
+theorem VotedRise.trans {A B C : State sp.n} (h₁ : VotedRise A B) (h₂ : VotedRise B C) :
+    VotedRise A C := by
+  obtain ⟨qs₁, ht₁, hr₁⟩ := h₁
+  obtain ⟨qs₂, ht₂, hr₂⟩ := h₂
+  refine ⟨qs₂ ++ qs₁, by rw [ht₂, ht₁, List.append_assoc], fun k hA hC => ?_⟩
+  by_cases hB : k ≤ B.voted
+  · obtain ⟨q, hq, hk, hs⟩ := hr₁ k hA hB
+    exact ⟨q, List.mem_append_right _ hq, hk, hs⟩
+  · obtain ⟨q, hq, hk, hs⟩ := hr₂ k (lt_of_not_ge hB) hC
+    exact ⟨q, List.mem_append_left _ hq, hk, hs⟩
+
+omit hanch in
+theorem votedRise_receive (A : State sp.n) (m : Message sp.n) :
+    VotedRise A (receive sp A t m) := by
+  refine .of_eq (qs := []) ?_ ?_ <;>
+    (cases m <;> dsimp only [receive] <;> (try split_ifs) <;> rfl)
+
+omit hanch in
+theorem votedRise_optimistic (A : State sp.n) : VotedRise A (optimistic sp A Φ t) := by
+  obtain ⟨qs, hqs, -⟩ := optimistic_tallies' (Φ := Φ) (t := t) A
+  refine .of_eq hqs ?_
+  classical
+  unfold optimistic record
+  dsimp only
+  split_ifs <;> (try split) <;> (try split_ifs) <;> rfl
+
+omit hanch in
+theorem votedRise_tryHead (A : State sp.n) (self : Fin sp.n) :
+    VotedRise A (tryHead sp A Φ t self).1 := by
+  unfold tryHead
+  dsimp only
+  split
+  · exact .of_eq (qs := []) rfl rfl
+  obtain ⟨q, hqt, hk, hs, -, -⟩ := walk_voterTally (Φ := Φ) (t := t) A
+  generalize walk sp A Φ t false = w at hqt
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hqt ⊢
+  have hrise : ∀ {U' : State sp.n}, U'.voted = (sp.slot t : Int) →
+      (∃ q', U'.tallies = q' :: A.tallies ∧ q'.kind = .voter ∧ q'.slot = q.slot) →
+      VotedRise A U' := by
+    rintro U' hv ⟨q', ht, hk', hs'⟩
+    refine ⟨[q'], ht, fun k _ hk2 => ⟨q', List.mem_singleton_self _, hk', ?_⟩⟩
+    rw [hv] at hk2
+    rw [hs', hs]
+    omega
+  split
+  · exact .of_eq (qs := []) rfl rfl
+  split
+  · exact hrise rfl ⟨q, hqt, hk, rfl⟩
+  · refine VotedRise.trans ?_ ((votedRise_receive _ _).trans (votedRise_optimistic _))
+    refine hrise rfl ⟨?q', ?ht, ?hk, ?hs⟩
+    case ht =>
+      change (U.tallies.modifyHead _) = _
+      rw [hqt]
+      rfl
+    case hk => exact hk
+    case hs => rfl
+
+omit hanch in
+theorem votedRise_tick (A : State sp.n) (self : Fin sp.n)
+    (ht : t < sp.ts (sp.slot t) + 2 * sp.Δ) : VotedRise A (tick sp A Φ t self).1 := by
+  unfold tick
+  dsimp only
+  split
+  · exact .of_eq (qs := []) rfl rfl
+  split
+  · exact votedRise_tryHead A self
+  split
+  · rename_i h; exact absurd h (ne_of_lt ht)
+  · exact .of_eq (qs := []) rfl rfl
+
+omit hanch in
+/-- **Every AC call but a restart, before its support cutoff,** raises the guard only through a
+voter walk. -/
+theorem votedRise_step {Ψ : Frame sp.n} (A : State sp.n) (self : Fin sp.n)
+    (c : (epbsAC sp).Call) (hc : c ≠ .restart) (ht : t < sp.ts (sp.slot t) + 2 * sp.Δ) :
+    VotedRise A ((epbsAC sp).step self A Ψ t c).1 := by
+  have hE : VotedRise A (eraseState A) := .of_eq (qs := []) rfl rfl
+  cases c with
+  | tick => exact hE.trans (votedRise_tick _ self ht)
+  | proposal =>
+    change VotedRise A (AC.proposal sp (eraseState A) (eraseFrame Ψ) t).1
+    unfold AC.proposal
+    dsimp only
+    split
+    · exact hE
+    · exact hE.trans (.of_eq (qs := [_]) rfl rfl)
+  | toFG => exact hE
+  | message m =>
+    exact hE.trans (((votedRise_receive _ m).trans (votedRise_optimistic _)).trans
+      (votedRise_tryHead _ self))
+  | block B =>
+    refine hE.trans (VotedRise.trans ?_ (votedRise_tryHead _ self))
+    refine VotedRise.trans ?_ (votedRise_optimistic _)
+    split
+    · exact .of_eq (qs := []) rfl rfl
+    · exact .of_eq (qs := []) rfl rfl
+  | restart => exact absurd rfl hc
+
+omit hanch in
+/-- **The voter walk's anchor is on a supported candidate's line.** At a walk whose views hold a
+half-committee batch supporting `b`, and whose state's locks of the read slot and later are on
+`b`'s line, the recorded anchor (the anchor after the unlock) is on `b`'s line. -/
+theorem walk_anchor_comparable (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (A : State sp.n) {b : Node} (hFb : Extends Φ ⟨Φ.F.root, .pending⟩ b) (H : Finset (Fin sp.n))
+    (hH : sp.committeeSize ≤ 2 * H.card)
+    (hVotes : ∀ k ∈ H, ∃ v ∈ (views sp A Φ t false).support, v ∈ (views sp A Φ t false).held ∧
+      v.signer = k ∧ Extends Φ b v.target)
+    (hRecent : ∀ l ∈ A.locks, sp.slot t - 1 ≤ l.slot →
+      (∃ B ∈ Φ.tree, B.root = l.target.root) → Extends Φ b l.target ∨ Extends Φ l.target b) :
+    ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+      Extends Φ b a ∨ Extends Φ a b := by
+  intro a d hd
+  obtain ⟨d', hd'⟩ : ∃ d', (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain =
+      some (anchor sp (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ t, d') :=
+    ⟨_, rfl⟩
+  obtain rfl : a = _ := congrArg Prod.fst (Option.some.inj (hd.symm.trans hd'))
+  refine anchor_comparable hFb fun l hl => ?_
+  obtain ⟨l₀, h₀, -, -, -, -, -, -, hx₀⟩ := mem_live hl
+  refine comparable_of_extends hRoot ?_ hx₀
+  obtain ⟨l₁, h₁, hs₁, -, -, hkeep, hmove⟩ := unlock_locks h₀
+  by_cases hb : sp.slot t - 1 ≤ l₁.slot
+  · rw [hkeep hb]
+    obtain ⟨l₂, h₂, -, hr₂, hs₂, -, -, -, hx₂⟩ := mem_live h₁
+    exact comparable_of_extends hRoot (hRecent l₂ h₂ (hs₂ ▸ hb) hr₂) hx₂
+  · rcases hmove (Nat.lt_of_not_le hb) with h | ⟨x, hxe, -, -, hc⟩
+    · rw [h]; exact Or.inr hFb
+    · rw [hxe]
+      exact unlockOk_comparable hRoot hFb H hH hVotes (Or.inr hc)
 
 end Consensus.EpbsGoldilocks.AC
 
