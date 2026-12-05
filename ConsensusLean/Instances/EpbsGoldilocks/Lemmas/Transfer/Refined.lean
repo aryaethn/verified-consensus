@@ -2173,6 +2173,25 @@ theorem skipped_comparison_of_directional_votes {V : Type} [Fintype V] [Decidabl
   refine ⟨Or.inr (Or.inr hg), fun D hD hBD _ _ => ?_⟩
   exact (eq_or_ne D C).elim (fun e => e ▸ Or.inr ⟨rfl, le_rfl⟩) (fun h => Or.inl (hb D hD hBD h))
 
+/-- A cast score may count wildcards toward the majority gate. At a skipped edge
+the rival comparison is separate: wildcards also count for each sibling. -/
+theorem skipped_comparison_of_cast_scores {n k : Nat} {q : Tally n}
+    {dq : Node → Prop} {B C : Beacon n} {st : Status}
+    (hMajority : q.heads.participants.card <
+      2 * q.heads.score (Extends q.frame ⟨C.root, .pending⟩) true)
+    (hRivals : ∀ D ∈ q.frame.tree, ChildBinds B D st → dq ⟨D.root, .pending⟩ → D ≠ C →
+      let score (X : Beacon n) := q.heads.score (Extends q.frame ⟨X.root, .pending⟩) true
+      (B ∉ q.frame.viableHeads ∨ D.slot = k + 1 ∨ q.heads.participants.card < 2 * score D) →
+      score D < score C ∨ (score D = score C ∧ C.root ≤ D.root)) :
+    let score (D : Beacon n) := q.heads.score (Extends q.frame ⟨D.root, .pending⟩) true
+    let gate (D : Beacon n) := B ∉ q.frame.viableHeads ∨ D.slot = k + 1 ∨
+      q.heads.participants.card < 2 * score D
+    gate C ∧ ∀ D ∈ q.frame.tree, ChildBinds B D st → dq ⟨D.root, .pending⟩ → gate D →
+      score D < score C ∨ (score D = score C ∧ C.root ≤ D.root) := by
+  refine ⟨Or.inr (Or.inr hMajority), fun D hD hBind hDom hGate => ?_⟩
+  exact (eq_or_ne D C).elim (fun e => e ▸ Or.inr ⟨rfl, le_rfl⟩)
+    (fun h => hRivals D hD hBind hDom h hGate)
+
 end Consensus.EpbsGoldilocks
 
 end
