@@ -116,7 +116,12 @@ structure ExecutionData (S : System V) where
   by an honest node whose mapped owner is independently honest implies
   SubmittedToSome. This is not a cryptographic signer ↔ person iff, nor a proof
   that the owner submitted it: SubmittedToSome names an honest awake recipient.
-  Unforgeable covers only delivered Obj signatures. -/
+  Request authentication is not modelled: Tx is opaque, the engine has no
+  request verifier, and Pinned does not pin signed. RequestIntegrity is a policy
+  classification; no safety row consumes ConsentedSubmitted or assumes request
+  unforgeability. Budgets charge the actual sets. Unforgeable covers only
+  delivered Obj signatures. At L0 runKey is unpinned like the rest of I; the
+  headline uses the L2 Pinned fidelity pin to the actual run key. -/
   signed : Tx → Option (Slot V) → Nat → Prop
 
 def ExecutionData.restrict (E : ExecutionData S) (P : S.Run → Prop) :
@@ -140,8 +145,8 @@ def ExecutionData.atRun (E : ExecutionData S) (r : S.Run) : ExecutionData (S.atR
   acceptedCheckpoint := E.acceptedCheckpoint
   signed := E.signed
 
-/-- Explicit environment convention standing in for request-signature
-unforgeability in the transaction-only model; not a protocol obligation. -/
+/-- Explicit environment convention in the opaque-transaction model, consumed
+only by the integrity row, not by safety. Request authentication is not modelled. -/
 def ConsentedSubmitted (S : System V) (M : Policy (Slot V)) (I : Interface S)
     (r : S.Run) : Prop :=
   ∀ g v i x, i ≤ (S.trace r).cuts →

@@ -212,12 +212,17 @@ structure Adequate (S : System V) {Prog : Type} (X : Progress S Prog) (I : Inter
 
 /-- Dynamic correctness at one problem policy. Bind and integrity have no collision
 escape. Accountability is unconditional on regimes, with the original Holds excuse.
-Cryptographic authentication soundness and test extraction remain instance obligations. -/
+Source authentication and test extraction remain instance obligations;
+request authentication is not modelled. -/
 structure DynamicBehaviour (S : System V) {Prog : Type} (X : Progress S Prog) (K : Contract Prog)
     (M : Policy (Slot V)) (Q : M.Serves) (I : Interface S) (D : Service)
     (E : ExecutionData S) : Prop where
   final : (S.schema.output .final).isSome
   execution : ∃ B : ExecutionBinding S M I, B.toExecutionData = E
+  /-- RequestIntegrity is a run-independent policy classification, not request
+  authentication. ConsentedSubmitted is an environment convention no safety row
+  consumes; budgets charge actual sets without assuming unforgeable requests.
+  Tx is opaque, there is no engine request verifier, and signed is not Pinned. -/
   integrity : S.Holds (ConsentedSubmitted S M I) (fun _ => RequestIntegrity M E)
   reads : S.HoldsAlways (ReadBinding S I)
   paths : S.HoldsAlways (PathBinding S I)
