@@ -16,6 +16,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotDrained
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotTick
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -205,14 +207,14 @@ theorem youngLockLines_of_parts (hv : (epbsSystem ep V).Valid r)
 every honest deadline cast of its slot, from `parentViable_of_cast_parentHigh` with
 `AttSourcedByLock` from `attSourcedByLock_of_drained` and the lock lines from
 `lockLines_of_drained` and `youngLockLines_of_parts`, with `NextSlotFastCarry` from
-`nextSlotFastCarry_of_drained` and `ProposalParentHigh` from `proposalParentHigh_of_drained`, for
-a run drained at a slot before the proposal's, `htick` from `tickPre_prevSlot_roots_early`, and
+`nextSlotFastCarry_of_drained` and the parent's height from `parent_highAnchor_of_drained`, for
+a run drained at the proposal's slot or before, `htick` from `tickPre_prevSlot_roots_early`, and
 `hsame` from `sameSlotJointLock_roots`. Named input: `hcasts`, every honest ballot of the
 proposal's slot emitted before this cast targets the proposal (the replay's conclusion at
 earlier casts). -/
 theorem parentViable_of_cast_drained [Nonempty V] {g aR z : Time} (hH : HealthyRun r g)
     {i₀ s u : Nat} {B : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR u z)
-    (hu : u + 1 ≤ B.slot)
+    (hu : u ≤ B.slot)
     {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
     (hB : HonestProposal r (i₀ + 1) B) (hs : B.slot = s + 1) (hBH : B ∈ HonestBlocks r)
     (hcut : HonestCut r (r.2.key B.proposer) (i₀ + 1))
@@ -237,7 +239,6 @@ theorem parentViable_of_cast_drained [Nonempty V] {g aR z : Time} (hH : HealthyR
     linarith [r.1.ΔAC_pos]
   have hnextC := nextSlotFastCarry_of_drained hv hnc hDB hAdm hB.1 hs rfl hBH hcut hpy hz
   have htick := tickPre_prevSlot_roots_early hv hnc hDB hAdm hB.1 hs rfl hBH hcut hpy hz
-  have hPH := proposalParentHigh_of_drained hv hnc hD hAdm
   obtain ⟨ev, hevj, hevt⟩ := cast_event r hv hq hh
   have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hevj).1
   have hcutj : r.2.cutTime (j + 1) = q.time := by
@@ -254,8 +255,23 @@ theorem parentViable_of_cast_drained [Nonempty V] {g aR z : Time} (hH : HealthyR
       hn hnt (fun a ja ha has hja => hcasts a ja ha has (by omega)) hls
   have hlines := lockLines_of_drained hv hnc hDB hAdm hB.1 hs rfl hBH hcut hpy hz hcz
     (youngLockLines_of_parts hv hnc hBH hnextC htick hsame)
-  refine parentViable_of_cast_parentHigh hH (attSourcedByLock_of_drained hv hnc hDB) hPH hB hBH
-    hu hcz hq hh hhs hy hBq fun k hk l hl => hlines l (k + 1) hl (by omega) (by omega) ?_
+  intro R hRq hpar
+  obtain ⟨R0, hR0, rfl⟩ := (tally_frame_retained r.2 hv y j hjl q hq).2 hRq
+  have hR0e : eraseBlock R0 = R0 := by
+    obtain ⟨e', he', rfl⟩ := List.mem_map.mp ((Family.store_header_retained r y (j + 1) R0).mp hR0)
+    have h' := ((Family.headers_iff _).mp (Family.headers_atCut r y (j + 1)) e' he').2.1
+    obtain ⟨⟨_, _, _, _, _, _, ⟨_, _, _, ev'⟩⟩, _⟩ := e'
+    change ev' = [] at h'
+    subst h'
+    rfl
+  rw [hR0e] at hRq hpar ⊢
+  have hR0H : R0 ∈ HonestBlocks r :=
+    store_subset_honestBlocks hv hjl (hcutj ▸ hy) hR0
+  obtain ⟨X, hXH, hXh, hXR⟩ :=
+    parent_highAnchor_of_drained hv hnc hD hAdm hB hu (by linarith [r.1.ΔAC_pos]) hR0H hpar
+  refine parentViable_of_cast_lockLines hH (attSourcedByLock_of_drained hv hnc hDB) hBH hq hh hhs
+    hy hBq (fun k hk l hl => hlines l (k + 1) hl (by omega) (by omega) ?_) R0 hRq hpar
+    (height_lt_of_highAnchor hv hnc hXH hXh hXR hR0)
   rw [← ht, ← hcutj]
   exact cutTime_le hv (by omega) (by omega)
 
