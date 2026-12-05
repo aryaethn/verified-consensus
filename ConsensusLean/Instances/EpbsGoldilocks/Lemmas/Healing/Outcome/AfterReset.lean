@@ -21,6 +21,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
@@ -1320,6 +1321,48 @@ theorem heal_after_reset_of_transfers (hv : (epbsSystem ep V).Valid r)
     openingReport i j B C hB hC hu (by omega) hCz
   obtain ⟨P, hP, hp, hRP⟩ := reportParent (by linarith only [ht, hnext, hCtime, hΔ])
   exact (hBR.trans hRP).tail ⟨hP, hCm, hp⟩
+
+/-- A carried prefix reaching the proposed beacon also reaches its exact accepting parent.
+Project away statuses, then match the last ancestry edge with the replayed parent by root. -/
+theorem held_parent_of_runExtends_proposal (hclean : CleanRun r)
+    {i p : Nat} {C D : Beacon (Fintype.card V)} (hD : HonestProposal r i D)
+    (hCD : C.slot < D.slot) (hC : C ∈ HonestBlocks r)
+    (carry : RunExtends r ⟨C.root, .pending⟩ ⟨D.root, .pending⟩)
+    {e : LogEntry (Family.params (Reads.atCut r (r.2.key D.proposer) i))}
+    (he : (eventLog r (r.2.key D.proposer) i)[p]? = some e) (hc : e.cut = .fg (.block D true)) :
+    ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧ Anc (HonestBlocks r) C P ∧
+      P ∈ (fgBeforeCall r (r.2.key D.proposer) i p).tree := by
+  let y := r.2.key D.proposer
+  have hstep := fgBeforeCall_of_accepted_block he hc
+  have hsub q := (fgBeforeCall_tree_bounds (r := r) y i q).2
+  obtain ⟨P, hP, hp, hheld⟩ := held_parent_of_accept_replay hclean.1 hD hstep
+    (reachable_fgBeforeCall (r := r) y i p) (hsub p)
+  obtain ⟨_, _, _, _, _, _, hblocks, _, _⟩ := Goldilocks.Store.onBlock_fields hstep
+  have hDmem := honestBlocks_of_proposal_held hclean.1 hD
+    (hsub (p + 1) ((congrFun hblocks D.root).trans (Function.update_self ..)))
+  obtain ⟨F, _, hpath⟩ := runExtends_iff.mp carry
+  have hroot := (heldBlocks_coherent hclean.1 hclean.2).1.mono honestBlocks_subset_held
+  obtain ⟨D', hD', hr, hanc⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F, ∅⟩) hroot hC hpath
+  have hEq : D' = D := hroot hD' hDmem hr
+  subst D'
+  rcases Relation.ReflTransGen.cases_tail hanc with h | ⟨Q, hCQ, hQD⟩
+  · exact (hCD.ne (congrArg Goldilocks.Block.slot h.symm)).elim
+  · have hQP : Q = P := hroot hQD.1 hP (Option.some.inj (hQD.2.2.symm.trans hp))
+    exact ⟨P, hP, hp, hQP ▸ hCQ, hheld⟩
+
+/-- A carried prefix from the closing proposal to the destination supplies the
+indexed parent transfer, without requiring the closing proposal's HEAD unanimity. -/
+theorem shortHorizonParentTransfer_of_carried_prefix {g a : Time}
+    (source : ∀ u i j (C D : Beacon (Fintype.card V)), HealthyRun r g → DrainedAt ep r g a u z →
+      HonestProposal r i C → HonestProposal r j D → u ≤ C.slot → C.slot + 2 ≤ D.slot →
+      slotStart r C.slot + 6 * r.1.ΔAC ≤ z → slotStart r D.slot ≤ z →
+      RunExtends r ⟨C.root, .pending⟩ ⟨D.root, .pending⟩) :
+    ShortHorizonParentTransfer r g a z := by
+  apply (shortHorizonParentTransfer_iff r g a z).mpr
+  intro u i j C D run hd hC hD hu hgap hclose hz p e he hc
+  exact held_parent_of_runExtends_proposal run.1 hD (by omega)
+    (honestProposal_mem_honestBlocks run.1.1 run.1.2 hC (proposed_slot_pos hC.1))
+    (source u i j C D run hd hC hD hu hgap hclose hz) he hc
 
 /-- Own acceptance supplies the indexed call to both parent transfers. -/
 theorem heal_after_reset_of_short_horizon {g a : Time} (hd : DrainedAt ep r g a u z)
