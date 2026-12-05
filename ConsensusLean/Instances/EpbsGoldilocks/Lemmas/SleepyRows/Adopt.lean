@@ -491,17 +491,19 @@ theorem exists_ready (hrun : SleepyRun r) {t : Time} (ht0 : 0 ≤ t) (hth : t �
   linarith
 
 /-- **The update's cover of `b` for a read at `u`**: at a cut up to the read, `b` is below the
-finalized root, or below the record and an honest event and, at the read, under the head. -/
+finalized root, or below the record and an honest event with the read's walk taking its branch. -/
 def AdoptCover (r : (epbsSystem ep V).Run) (y : V) (u : Time) (b : Node) : Prop :=
   ∃ k ≤ ((epbsSystem ep V).trace r).endCut u,
     (RunExtends r b (Reads.atCut r y k).node.ac.latestConfirmed ∧
-      (∃ z, EventWithin r k z ∧ RunExtends r b z) ∧ HeadCover r y u b) ∨
+      (∃ z, EventWithin r k z ∧ RunExtends r b z) ∧
+      WalkSteps r y (((epbsSystem ep V).trace r).endCut u) b) ∨
     RunExtends r b ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩
 
 theorem adoptCover_iff {r : (epbsSystem ep V).Run} {y : V} {u : Time} {b : Node} :
     AdoptCover r y u b ↔ ∃ k ≤ ((epbsSystem ep V).trace r).endCut u,
       (RunExtends r b (Reads.atCut r y k).node.ac.latestConfirmed ∧
-        (∃ z, EventWithin r k z ∧ RunExtends r b z) ∧ HeadCover r y u b) ∨
+        (∃ z, EventWithin r k z ∧ RunExtends r b z) ∧
+      WalkSteps r y (((epbsSystem ep V).trace r).endCut u) b) ∨
       RunExtends r b ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ := Iff.rfl
 
 /-- **The reader's update adopts every node all of whose slot's honest HEADs extend it.** -/
@@ -601,7 +603,7 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
         update_adopts_of_heads h hrun hsvc hfr hy hmu hum hk hjoin rfl hF hh
       refine ⟨k + 1, hk1, Or.inl ⟨hrec, ⟨c, ⟨y, k, p, Nat.lt_succ_self k, hyk,
         confirmedEvent_iff_exists_slot.mpr ⟨m, hc⟩⟩, hbc⟩, ?_⟩⟩
-      exact hr.headCover r hrun hsvc hfr hk hjoin hy hmu hum rfl hF
+      exact hr.walkSteps r hrun hsvc hfr hk hjoin hy hmu hum rfl hF
         fun a j hE hs => hs.elim (hh a j hE) (hh1 a j hE)
     rcases (hfr y k hcut).1 with hg | ⟨x', hx', hFx'⟩
     · exact adopt (hg ▸ hgB)

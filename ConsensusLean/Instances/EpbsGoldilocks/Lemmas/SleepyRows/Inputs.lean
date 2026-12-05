@@ -7,8 +7,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineC
 
 `SleepyRowInputs` collects frozen fields verbatim: the anchored frames, the two fields of
 the Sleepy invariant and the sleepy service. `SleepyReadInputs` states the facts that
-inclusion needs beyond the invariant: the reader's output head is above a held proposal at
-the read, HEAD extension above a confirmation, the next-slot carry of a held proposal,
+inclusion needs beyond the invariant: the reader's head walk takes a held proposal's branch
+at the read, HEAD extension above a confirmation, the next-slot carry of a held proposal,
 and the deadline replay inputs. -/
 
 public section
@@ -44,29 +44,76 @@ theorem SleepyRowInputs.of_layer1 (h : SleepyLayer1 ep V) (s : RegimeService ep 
     SleepyRowInputs ep V :=
   ⟨h.frames, s.sleepy, h.EventSafety, h.Extension, h.OutputProvenance⟩
 
-/-- At the cut ending a read at `u`, `b` is below the finalized root, or lies in the frame
-between the finalized root and the output head. -/
-def HeadCover (r : (epbsSystem ep V).Run) (y : V) (u : Time) (b : Node) : Prop :=
-  let L := Reads.atCut r y (((epbsSystem ep V).trace r).endCut u)
-  let Φ := Goldilocks.Node.frame L.node
-  RunExtends r b ⟨Φ.F.root, .pending⟩ ∨ (Extends Φ ⟨Φ.F.root, .pending⟩ b ∧
-    Extends Φ b (AC.outputHead (Family.params L) L.node.ac Φ L.time))
+/-- **The reader's head walk takes `b`'s branch at the cut `k`** (`headCover_of_walk`): along the
+path from the anchor to `b`, the walk chooses the status `b`'s path leaves each beacon with, and
+`b`'s child is eligible and strictly outscores every other eligible child in the walk's view. -/
+def WalkSteps (r : (epbsSystem ep V).Run) (y : V) (k : Nat) (b : Node) : Prop :=
+  (let L := Reads.atCut r y k
+    let sp := Family.params L
+    let A := L.node.ac
+    let Φ := Goldilocks.Node.frame L.node
+    let t := L.time
+    ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st →
+    Extends Φ ⟨C.root, .pending⟩ b → Extends Φ (AC.anchor sp A Φ t) ⟨B.root, .pending⟩ →
+    chooseStatus Φ (AC.anchor sp A Φ t) (sp.slot t) B (AC.views sp A Φ t false)
+      (AC.splitCount sp A Φ (sp.slot t) false B) (AC.domain sp A Φ Φ.tree) A.holds id
+      (if sp.ts (sp.slot t) + 2 * sp.Δ ≤ t then A.headView Φ (sp.slot t) ⊤
+        else AC.views sp A Φ t true) = st) ∧
+  (let L := Reads.atCut r y k
+    let sp := Family.params L
+    let A := L.node.ac
+    let Φ := Goldilocks.Node.frame L.node
+    let t := L.time
+    let W := if sp.ts (sp.slot t) + 2 * sp.Δ ≤ t then A.headView Φ (sp.slot t) ⊤
+      else AC.views sp A Φ t true
+    ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st →
+    Extends Φ ⟨C.root, .pending⟩ b → Extends Φ (AC.anchor sp A Φ t) ⟨B.root, st⟩ →
+    AC.domain sp A Φ Φ.tree ⟨C.root, .pending⟩ ∧ (B ∉ Φ.viableHeads ∨ C.slot = sp.slot t ∨
+      W.participants.card < 2 * W.score (Extends Φ ⟨C.root, .pending⟩) true) ∧
+    ∀ D ∈ Φ.tree, D ≠ C → AC.domain sp A Φ Φ.tree ⟨D.root, .pending⟩ → ChildBinds B D st →
+      (B ∉ Φ.viableHeads ∨ D.slot = sp.slot t ∨
+        W.participants.card < 2 * W.score (Extends Φ ⟨D.root, .pending⟩) true) →
+      W.score (Extends Φ ⟨D.root, .pending⟩) true <
+        W.score (Extends Φ ⟨C.root, .pending⟩) true)
 
-theorem headCover_iff {r : (epbsSystem ep V).Run} {y : V} {u : Time} {b : Node} :
-    HeadCover r y u b ↔
-      let L := Reads.atCut r y (((epbsSystem ep V).trace r).endCut u)
+theorem walkSteps_iff {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {b : Node} :
+    WalkSteps r y k b ↔
+    (let L := Reads.atCut r y k
+      let sp := Family.params L
+      let A := L.node.ac
       let Φ := Goldilocks.Node.frame L.node
-      RunExtends r b ⟨Φ.F.root, .pending⟩ ∨ (Extends Φ ⟨Φ.F.root, .pending⟩ b ∧
-        Extends Φ b (AC.outputHead (Family.params L) L.node.ac Φ L.time)) := Iff.rfl
+      let t := L.time
+      ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st →
+      Extends Φ ⟨C.root, .pending⟩ b → Extends Φ (AC.anchor sp A Φ t) ⟨B.root, .pending⟩ →
+      chooseStatus Φ (AC.anchor sp A Φ t) (sp.slot t) B (AC.views sp A Φ t false)
+        (AC.splitCount sp A Φ (sp.slot t) false B) (AC.domain sp A Φ Φ.tree) A.holds id
+        (if sp.ts (sp.slot t) + 2 * sp.Δ ≤ t then A.headView Φ (sp.slot t) ⊤
+          else AC.views sp A Φ t true) = st) ∧
+    (let L := Reads.atCut r y k
+      let sp := Family.params L
+      let A := L.node.ac
+      let Φ := Goldilocks.Node.frame L.node
+      let t := L.time
+      let W := if sp.ts (sp.slot t) + 2 * sp.Δ ≤ t then A.headView Φ (sp.slot t) ⊤
+        else AC.views sp A Φ t true
+      ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st →
+      Extends Φ ⟨C.root, .pending⟩ b → Extends Φ (AC.anchor sp A Φ t) ⟨B.root, st⟩ →
+      AC.domain sp A Φ Φ.tree ⟨C.root, .pending⟩ ∧ (B ∉ Φ.viableHeads ∨ C.slot = sp.slot t ∨
+        W.participants.card < 2 * W.score (Extends Φ ⟨C.root, .pending⟩) true) ∧
+      ∀ D ∈ Φ.tree, D ≠ C → AC.domain sp A Φ Φ.tree ⟨D.root, .pending⟩ → ChildBinds B D st →
+        (B ∉ Φ.viableHeads ∨ D.slot = sp.slot t ∨
+          W.participants.card < 2 * W.score (Extends Φ ⟨D.root, .pending⟩) true) →
+        W.score (Extends Φ ⟨D.root, .pending⟩) true <
+          W.score (Extends Φ ⟨C.root, .pending⟩) true) := Iff.rfl
 
 variable (ep V) in
 /-- The read facts of inclusion, for the Sleepy invariant lane. -/
 structure SleepyReadInputs : Prop where
-  /-- **The reader's output head is above the proposal at the read** (the head walk): at a
-  ready read within four delays after the regular update tick `g` of slot `m`, a PENDING node
-  above the tick's finalized root that every honest HEAD of slots `m` and `m + 1` extends is
-  covered by the read cut's head (`HeadCover`). -/
-  headCover : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+  /-- **The reader's head walk takes the proposal's branch at the read**: at a ready read within
+  four delays after the regular update tick `g` of slot `m`, a PENDING node above the tick's
+  finalized root that every honest HEAD of slots `m` and `m + 1` extends satisfies the walk's
+  per-step conditions at the read cut (`WalkSteps`). -/
+  walkSteps : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
     ACServiceBefore r r.2.horizon → AnchoredFrames r →
     ∀ {y : V} {g m : Nat} {u : Time} {b : Node},
     r.2.events[g]? = some (.tick y (4 * r.1.ΔAC * m + 6 * r.1.ΔAC)) →
@@ -78,7 +125,7 @@ structure SleepyReadInputs : Prop where
     RunExtends r ⟨(Reads.atCut r y g).node.fg.F.root, .pending⟩ b →
     (∀ (a : HeadVote (Fintype.card V)) (j : Nat), EmittedAt r a j → (a.slot = m ∨ a.slot = m + 1) →
       RunExtends r b a.target) →
-    HeadCover r y u b
+    WalkSteps r y (((epbsSystem ep V).trace r).endCut u) b
   /-- Every honest HEAD of a slot after a confirmation's batch slot extends the confirmed
   node (stock S2, `SleepyInvariantUpTo.vote_extends`). -/
   headExtends : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
@@ -125,7 +172,7 @@ theorem SleepyReadInputs.of_record
       RunExtends r ⟨(Reads.atCut r y g).node.fg.F.root, .pending⟩ b →
       (∀ (a : HeadVote (Fintype.card V)) (j : Nat), EmittedAt r a j →
         (a.slot = m ∨ a.slot = m + 1) → RunExtends r b a.target) →
-      HeadCover r y u b)
+      WalkSteps r y (((epbsSystem ep V).trace r).endCut u) b)
     (carry : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
       ACServiceBefore r r.2.horizon → AnchoredFrames r →
       ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
