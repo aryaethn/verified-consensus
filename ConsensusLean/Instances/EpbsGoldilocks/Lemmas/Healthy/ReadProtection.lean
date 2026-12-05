@@ -953,24 +953,28 @@ theorem ProtectedPrefixAt.interval {y : V} {i j : Nat} {x : Node} (hij : i ≤ j
       · exact Or.inl (trans hF hFG)
       · exact Or.inr ⟨hG, hR hRec, hA⟩
 
+/-- Post-event evidence for carrying a prefix: either the floor covers it, or
+the live anchor and any actual last write both cover it. -/
+def PrefixWriteCoverage (r : (epbsSystem ep V).Run) (y : V) (k : Nat) (x : Node) : Prop :=
+  let L := Reads.atCut r y k
+  let U := Reads.atCut r y (k + 1)
+  let Ψ := Goldilocks.Node.frame U.node
+  RunExtends r x ⟨Ψ.F.root, .pending⟩ ∨
+    (Extends Ψ x (AC.anchor (Family.params U) U.node.ac Ψ U.time) ∧
+      (∀ (p : Nat) (e : LogEntry (Family.params L))
+        (ℓ : Goldilocks.ACLabel (epbsAC (Family.params L))),
+        (eventLog r y k)[p]? = some e → e.cut = .ac ℓ →
+        Compat.RecordWrite e ℓ (evtTime r k) U.node.ac.latestConfirmed →
+        Extends Ψ x U.node.ac.latestConfirmed))
+
 /-- Transport a prefix through local record writes. If the record is unchanged, replay the
 old refined path in the new frame as long as that frame still holds the prefix. -/
 theorem ProtectedPrefixAt.interval_of_lastWrite (hv : (epbsSystem ep V).Valid r)
     {y : V} {i j : Nat} {x : Node} (hij : i ≤ j) (hj : j ≤ r.2.events.length)
     (honest : r.2.point.HonestAt y (r.2.cutTime j))
     (initial : ProtectedPrefixAt r y i x)
-    (advance : ∀ k, i ≤ k → k < j →
-      let L := Reads.atCut r y k
-      let U := Reads.atCut r y (k + 1)
-      let Ψ := Goldilocks.Node.frame U.node
-      let G : Node := ⟨Ψ.F.root, .pending⟩
-      RunExtends r x G ∨
-        (Extends Ψ x (AC.anchor (Family.params U) U.node.ac Ψ U.time) ∧
-          (∀ (p : Nat) (e : LogEntry (Family.params L))
-            (ℓ : Goldilocks.ACLabel (epbsAC (Family.params L))),
-            (eventLog r y k)[p]? = some e → e.cut = .ac ℓ →
-            Compat.RecordWrite e ℓ (evtTime r k) U.node.ac.latestConfirmed →
-            Extends Ψ x U.node.ac.latestConfirmed))) : ProtectedPrefixAt r y j x := by
+    (advance : ∀ k, i ≤ k → k < j → PrefixWriteCoverage r y k x) :
+    ProtectedPrefixAt r y j x := by
   refine ProtectedPrefixAt.interval hij initial ?_
   intro k hik hkj
   have hs : k + 1 ≤ j := hkj
@@ -1061,18 +1065,7 @@ theorem confirmedReads_mono_of_lastWrite {y : V} {j k : Nat}
       let Φ := Goldilocks.Node.frame L.node
       let x := confirmedReadAtCut r y j
       x ≠ ⟨Φ.F.root, .pending⟩ → Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time))
-    (keep : ∀ i, j ≤ i → i < k →
-      let x := confirmedReadAtCut r y j
-      let L := Reads.atCut r y i
-      let U := Reads.atCut r y (i + 1)
-      let Φ := Goldilocks.Node.frame U.node
-      RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
-        (Extends Φ x (AC.anchor (Family.params U) U.node.ac Φ U.time) ∧
-          (∀ (p : Nat) (e : LogEntry (Family.params L))
-            (ℓ : Goldilocks.ACLabel (epbsAC (Family.params L))),
-            (eventLog r y i)[p]? = some e → e.cut = .ac ℓ →
-            Compat.RecordWrite e ℓ (evtTime r i) U.node.ac.latestConfirmed →
-            Extends Φ x U.node.ac.latestConfirmed))) :
+    (keep : ∀ i, j ≤ i → i < k → PrefixWriteCoverage r y i (confirmedReadAtCut r y j)) :
     RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k) := by
   have hon : HonestCut r y k := ⟨ready.1, ready.2.1⟩
   have time := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
@@ -1193,6 +1186,26 @@ theorem proposal_read_of_protection {g a z t : Time} {y : V} {i : Nat}
   rw [proposed.evtTime_eq_slotStart] at ht
   exact ProtectedPrefixAt.read_later ht hv ready
     (atDeadline (readyRead_batch_of_drained drained ht ready)) keep
+
+/-- Proposal inclusion through the reader's actual logged writes. The batch
+supplier establishes the opening at the deadline; the post-batch supplier is
+needed only for the precise floor/anchor and indexed record-write obligations. -/
+theorem proposal_read_of_lastWrite {g a z t : Time} {y : V} {i : Nat}
+    {B : Beacon (Fintype.card V)} (hv : (epbsSystem ep V).Valid r) (proposed : Proposed ep r i B)
+    (drained : DrainedAt ep r g a B.slot z)
+    (ht : evtTime r i + 6 * r.1.ΔAC ≤ t) (ready : ReadyRead ep r y t)
+    (batch : let d := slotStart r B.slot + 6 * r.1.ΔAC
+      ReadyRead ep r y d →
+      ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut d) ⟨B.root, .pending⟩)
+    (keep : let tr := (epbsSystem ep V).trace r
+      let d := slotStart r B.slot + 6 * r.1.ΔAC
+      ∀ k, tr.endCut d ≤ k → k < tr.endCut t →
+        PrefixWriteCoverage r y k ⟨B.root, .pending⟩) :
+    RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
+  obtain ⟨_, length, honest, _⟩ := ready.readyCut_endCut hv
+  exact proposal_read_of_protection hv proposed drained ht ready batch
+    (fun order initial =>
+      ProtectedPrefixAt.interval_of_lastWrite hv order length honest initial keep)
 
 open Goldilocks in
 private theorem projected_cache_grows {P : Goldilocks.Params} {ACP : Type} {genesis : ACP}
