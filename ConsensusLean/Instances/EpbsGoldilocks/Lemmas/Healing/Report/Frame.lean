@@ -719,6 +719,66 @@ theorem proposal_head_of_report_below_floor (hv : (epbsSystem ep V).Valid r)
   exact ⟨D, hD, hDe, hs hD, hB.trans (Anc.mono hs hFD)⟩
 
 open Goldilocks in
+/-- When a held report source is below the anchor after the proposer's unlock,
+the actual proposal preserves it, regardless of the scored walk's endpoint. -/
+theorem proposal_head_of_report_below_unlocked_anchor (hv : (epbsSystem ep V).Valid r)
+    (hy : r.2.point.HonestAt y (evtTime r i))
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (he : (eventLog r y i)[p]? = some e)
+    (hf : ℓ.frame = (fgBeforeCall r y i p).toFrame)
+    (hB : B ∈ ℓ.frame.tree) {d h}
+    (hd : ((epbsAC (Family.params (Reads.atCut r y i))).proposal
+        e.acPre ℓ.frame (evtTime r i)).2 = some (d, h))
+    (hAnchor :
+      let sp := Family.params (Reads.atCut r y i)
+      let Φ := eraseFrame ℓ.frame
+      let A := eraseState e.acPre
+      let t := evtTime r i
+      let U := AC.unlock sp A Φ t (AC.views sp A Φ t true) (sp.slot t - 1)
+      Extends Φ ⟨B.root, .pending⟩ (AC.anchor sp U Φ t)) :
+    ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧ Anc (HonestBlocks r) B D := by
+  classical
+  let sp := Family.params (Reads.atCut r y i)
+  let Φ := eraseFrame ℓ.frame
+  let A := eraseState e.acPre
+  let t := evtTime r i
+  let U := AC.unlock sp A Φ t (AC.views sp A Φ t true) (sp.slot t - 1)
+  let a := AC.anchor sp U Φ t
+  let x := (AC.walk sp A Φ t true).2.1
+  have hr := reachable_fgBeforeCall (r := r) y i p
+  have hF : Φ.F ∈ Φ.tree := by
+    change (eraseFrame ℓ.frame).F ∈ (eraseFrame ℓ.frame).tree
+    rw [hf]
+    exact AC.erase_F_mem hr
+  obtain ⟨ha, har⟩ := AC.beacon_spec (sp := sp) (Φ := Φ) (AC.anchor_root (A := U) (t := t) hF)
+  have hw : Extends Φ a x := by
+    rw [← show (⟨(AC.beacon sp Φ a).root, a.status⟩ : Node) = a by rw [har]]
+    exact headWalk_extends a (sp.slot t) (AC.views sp A Φ t true) (AC.views sp A Φ t true)
+      (AC.splitCount sp A Φ (sp.slot t) true) _ A.holds Φ.tree.ncard (AC.beacon sp Φ a) a.status ha
+  have hinj : Set.InjOn (fun C : Beacon sp.n => C.root) Φ.tree := by
+    change Set.InjOn (fun C : Beacon sp.n => C.root) (eraseFrame ℓ.frame).tree
+    rw [hf]
+    exact AC.erase_injOn hr
+  obtain ⟨E, hE, hEx, hBE⟩ := anc_of_extends hinj (B := eraseBlock B) ⟨B, hB, rfl⟩
+    (hAnchor.trans hw)
+  have hhead : d.head = AC.beacon sp Φ x := by
+    change (AC.proposal sp A Φ t).2 = _ at hd
+    unfold AC.proposal at hd
+    split at hd
+    · simp at hd
+    · exact (congrArg (fun u => u.1.head) (Option.some.inj hd)).symm
+  have hraw : Set.InjOn (fun C : Beacon sp.n => C.root) ℓ.frame.tree := by
+    rw [hf]
+    exact (Store.accepted_tree _ _ _ _ hr).2.1.1.mono fun _ h => h.1
+  obtain ⟨D, hD, hDE, hBD⟩ := anc_of_anc_erase hraw hB hBE
+  obtain ⟨hEd, hrEd⟩ := AC.beacon_spec (sp := sp) (Φ := Φ) ⟨E, hE, hEx⟩
+  have hs : ℓ.frame.tree ⊆ HonestBlocks r := fun C hC => reportStore_honestBlocks hv
+    (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1 hy (hf ▸ hC).1
+  exact ⟨D, hD, hDE.trans ((hinj hEd hE (hrEd.trans hEx.symm)).symm.trans hhead.symm), hs hD,
+    Anc.mono hs hBD⟩
+
+open Goldilocks in
 /-- When a tight frame's justified entry is comparable with the anchor, either
 the anchor is viable (possibly below a viable `J`) or the store crossed its next height. -/
 private theorem close_viable_or_crossed {P : Goldilocks.Params} {ACP : Type} {genesis : ACP}
