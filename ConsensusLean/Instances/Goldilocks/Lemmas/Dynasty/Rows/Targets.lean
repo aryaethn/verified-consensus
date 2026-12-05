@@ -23,7 +23,9 @@ theorem nested : Nested S V cfg C := by
   · exact Simulation.engine_nested S _ r.2
 
 theorem final_monotone : FinalMonotone S V cfg C := by
-  sorry
+  intro M _ g hg r _
+  cases g <;> simp_all [Goldilocks.AsChainShape.schema]
+  exact Simulation.engine_final_monotone S _ r.2
 
 theorem healthy_live : HealthyLive S A V cfg C K := by
   sorry
