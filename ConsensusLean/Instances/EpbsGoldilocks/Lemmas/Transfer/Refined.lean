@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
@@ -1239,6 +1240,128 @@ theorem old_child_gate_false_of_proposer_tip {sp : Goldilocks.AC.ACParams}
   · exact hn hBv
   · exact hCs.ne hs
   · exact hStop (Or.inr (Or.inr (hCount ▸ hScore ▸ hMajority)))
+
+/-- At the final descent, current-slot admission gives the proposal its gate;
+older siblings cannot tie or outrank it because none passes the gate. -/
+theorem proposal_child_best_of_old_ineligible {n : Nat} {Φ : Frame n} {s : Nat}
+    {Q B : Beacon n} {st : Status} {d : Node → Prop} {V : Declaration n Node}
+    (hs : Q.slot = s) (hSlots : ∀ C ∈ Φ.tree, C.slot ≤ s)
+    (hUnique : ∀ C ∈ Φ.tree, C.slot = s → C = Q)
+    (hDomain : d ⟨Q.root, .pending⟩)
+    (hOld : ∀ C ∈ Φ.tree, C.slot < s → ChildBinds B C st → d ⟨C.root, .pending⟩ →
+      ¬ (B ∉ Φ.viableHeads ∨ C.slot = s ∨
+        V.participants.card < 2 * V.score (Extends Φ ⟨C.root, .pending⟩) true)) :
+    let score (C : Beacon n) := V.score (Extends Φ ⟨C.root, .pending⟩) true
+    let gate (C : Beacon n) := B ∉ Φ.viableHeads ∨ C.slot = s ∨ V.participants.card < 2 * score C
+    (d ⟨Q.root, .pending⟩ ∧ gate Q) ∧
+      ∀ C ∈ Φ.tree, ChildBinds B C st → d ⟨C.root, .pending⟩ → gate C →
+        score C < score Q ∨ (score C = score Q ∧ Q.root ≤ C.root) := by
+  refine ⟨⟨hDomain, Or.inr (Or.inl hs)⟩, ?_⟩
+  intro C hC hBind hDom hGate
+  rcases (hSlots C hC).lt_or_eq with hLt | hEq
+  · exact (hOld C hC hLt hBind hDom hGate).elim
+  · obtain rfl := hUnique C hC hEq
+    exact Or.inr ⟨rfl, le_rfl⟩
+
+/-- Resolved support from the previous slot is scored on the common prefix.
+Current-slot beacons need not agree between the two frames. -/
+theorem score_eq_of_earlier_support {n s : Nat} {Φ Ψ : Frame n}
+    (hΦ : Set.InjOn Goldilocks.Block.root Φ.tree) (hΨ : Set.InjOn Goldilocks.Block.root Ψ.tree)
+    (hTree : {B ∈ Φ.tree | B.slot ≤ s} = {B ∈ Ψ.tree | B.slot ≤ s})
+    {d e : Declaration n Node} (hView : ScoreViewAgree d e)
+    (hSupport : ∀ v ∈ d.support, ∃ B ∈ Φ.tree, B.root = v.target.root ∧ B.slot ≤ s)
+    (a : Node) : d.score (Extends Φ a) true = e.score (Extends Ψ a) true := by
+  classical
+  have transport {F G : Frame n} (hF : Set.InjOn Goldilocks.Block.root F.tree)
+      (hFG : {B ∈ F.tree | B.slot ≤ s} ⊆ {B ∈ G.tree | B.slot ≤ s})
+      {b : Node} {B : Beacon n} (hB : B ∈ F.tree) (hBr : B.root = b.root) (hBs : B.slot ≤ s)
+      (hab : Extends F a b) : Extends G a b := by
+    refine extends_transport_between (fun C hC _ _ hCb => ?_) hab
+    obtain ⟨D, hD, hDr, hCD⟩ := slot_le_of_extends hF hCb hC rfl
+    obtain rfl := hF hD hB (hDr.trans hBr.symm)
+    exact (hFG ⟨hC, hCD.trans hBs⟩).1
+  have hGeo (v) (hv : v ∈ d.support) : Extends Φ a v.target ↔ Extends Ψ a v.target := by
+    obtain ⟨B, hB, hBr, hBs⟩ := hSupport v hv
+    have hB' : B ∈ Ψ.tree := (show B ∈ {C ∈ Ψ.tree | C.slot ≤ s} from hTree ▸ ⟨hB, hBs⟩).1
+    exact ⟨transport hΦ hTree.le hB hBr hBs, transport hΨ hTree.ge hB' hBr hBs⟩
+  unfold Declaration.score
+  congr 1
+  ext k
+  simp only [Finset.mem_filter]
+  by_cases hk : k ∈ d.participants
+  · have hk' : k ∈ e.participants := hView.1 ▸ hk
+    obtain ⟨hEquiv, hSingle⟩ := hView.2 k hk
+    by_cases hw : 1 < (d.held.filter fun b => b.signer = k).card
+    · simp [hk, hk', hw, hEquiv.mp hw]
+    · simp only [hk, hk', true_and, ite_eq_right hw, ite_eq_right (not_congr hEquiv |>.mp hw)]
+      let D := (d.held.filter fun b => b.signer = k) ∩ d.support
+      let E := (e.held.filter fun b => b.signer = k) ∩ e.support
+      have hDE : D = E := by
+        ext v
+        have hv := Finset.ext_iff.mp (hSingle (Nat.le_of_not_gt hw)) v
+        simpa only [D, E, Finset.mem_filter, Finset.mem_inter] using hv
+      have h : (∃ v, v ∈ D ∧ Extends Φ a v.target) ↔ (∃ v, v ∈ E ∧ Extends Ψ a v.target) := by
+        rw [← hDE]
+        exact exists_congr fun v => and_congr_right (fun hv => hGeo v (Finset.mem_inter.mp hv).2)
+      simpa only [D, E, Finset.mem_inter, Finset.mem_filter, and_assoc] using h
+  · simp [hk, ← hView.1]
+
+/-- Carried ballots give the reverse held inclusion. A frozen ballot missing from
+the proposer can only add to an already equivocal seat, where support is immaterial. -/
+private theorem scoreViewAgree_of_carried {n : Nat} {d e : Declaration n Node}
+    (hBack : d.held ⊆ e.held) (hResolved : d.support ⊆ e.support)
+    (hHeld : ∀ v ∈ e.held, v ∈ d.held ∨
+      1 < (d.held.filter fun w => w.signer = v.signer).card)
+    (hSupport : ∀ v ∈ e.support, v ∈ d.held → v ∈ d.support) : ScoreViewAgree d e := by
+  classical
+  constructor
+  · unfold Declaration.participants
+    apply Finset.Subset.antisymm (Finset.image_subset_image hBack)
+    intro k hk
+    obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hk
+    rcases hHeld v hv with hd | heq
+    · exact Finset.mem_image_of_mem Ballot.signer hd
+    · obtain ⟨w, hw⟩ := Finset.card_pos.mp (Nat.zero_lt_one.trans heq)
+      obtain ⟨hd, hs⟩ := Finset.mem_filter.mp hw
+      exact Finset.mem_image.mpr ⟨w, hd, hs⟩
+  · intro k _
+    dsimp only
+    have hsub : (d.held.filter fun v => v.signer = k) ⊆ e.held.filter (fun v => v.signer = k) := by
+      intro v hv
+      obtain ⟨hd, hs⟩ := Finset.mem_filter.mp hv
+      exact Finset.mem_filter.mpr ⟨hBack hd, hs⟩
+    have rev (hle : (d.held.filter fun v => v.signer = k).card ≤ 1) :
+        (e.held.filter fun v => v.signer = k) ⊆ d.held.filter (fun v => v.signer = k) := by
+      intro v hv
+      obtain ⟨he, hs⟩ := Finset.mem_filter.mp hv
+      rcases hHeld v he with hd | heq
+      · exact Finset.mem_filter.mpr ⟨hd, hs⟩
+      · exact (Nat.not_lt_of_ge hle (hs ▸ heq)).elim
+    refine ⟨⟨fun h => h.trans_le (Finset.card_le_card hsub), fun h => ?_⟩, fun hle => ?_⟩
+    · by_contra! hle
+      exact (Nat.not_lt_of_ge (Finset.card_le_card (rev hle) |>.trans hle)) h
+    · ext v
+      simp only [Finset.mem_inter]
+      exact ⟨fun ⟨hv, hs⟩ => ⟨hsub hv, hResolved hs⟩,
+        fun ⟨hv, hs⟩ => ⟨rev hle hv, hSupport v hs (Finset.mem_filter.mp (rev hle hv)).1⟩⟩
+
+/-- Separate the obligations of the frozen local view and the proposal carrier.
+Only the latter needs complete backward admission and resolution at the cast. -/
+theorem scoreViewAgree_of_merge {n s : Nat} {frozen declared : Declaration n Node}
+    {verified resolved : HeadVote n → Prop}
+    (hBack : ∀ v ∈ declared.held, v.slot = s ∧ verified v)
+    (hResolved : ∀ v ∈ declared.support, v ∈ declared.held ∧ resolved v)
+    (hHeld : ∀ v ∈ frozen.held, v ∈ declared.held ∨
+      1 < (declared.held.filter fun w => w.signer = v.signer).card)
+    (hSupport : ∀ v ∈ frozen.support, v ∈ declared.held → v ∈ declared.support) :
+    ScoreViewAgree declared (frozen.merge s [declared] verified resolved) := by
+  have hm := views_merge_declared frozen declared s verified resolved
+  refine scoreViewAgree_of_carried (fun v hv => (hm.1 v).mpr (Or.inr ⟨hv, hBack v hv⟩))
+    (fun v hv => ?_) (fun v hv => ?_) (fun v hv hd => ?_)
+  · obtain ⟨hvh, hr⟩ := hResolved v hv
+    exact (hm.2 v).mpr (Or.inr ⟨⟨hvh, hBack v hvh⟩, hv, hr⟩)
+  · exact ((hm.1 v).mp hv).elim (hHeld v) (fun h => Or.inl h.1)
+  · exact ((hm.2 v).mp hv).elim (fun h => hSupport v h hd) (fun h => h.2.1)
 
 end Consensus.EpbsGoldilocks
 
