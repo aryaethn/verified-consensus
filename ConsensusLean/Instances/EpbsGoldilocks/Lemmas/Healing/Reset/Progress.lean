@@ -547,7 +547,7 @@ theorem exists_ready_proposer_slot_of_nonfinal_prog {cap : Capability}
     simpa only [Nat.add_zero, Nat.cast_one, one_mul, TimeGrid.slotTime, slotStart,
       mul_comm (s : Time), HonestReadyIn, hΔ] using hsel 0 (List.mem_singleton_self 0)
 
-private theorem slotStart_drain_bounds {a : Time} (ha : 0 ≤ a) :
+theorem slotStart_drain_bounds {a : Time} (ha : 0 ≤ a) :
     a < slotStart r (drainTime ep r a) ∧
       slotStart r (drainTime ep r a) ≤ a + (8 * ep.k + 20 : Nat) * r.1.ΔAC := by
   let Δ := r.1.ΔAC
