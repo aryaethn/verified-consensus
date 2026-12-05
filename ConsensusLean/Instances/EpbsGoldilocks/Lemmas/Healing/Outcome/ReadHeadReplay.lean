@@ -287,7 +287,8 @@ theorem headView_top_of_drained_cast (hclean : CleanRun r) {g z : Time}
     exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) b a l j hbE he hb hs
   obtain ⟨t, ht, hm⟩ : ∃ t < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC,
       (a, t) ∈ (Reads.atCut r y i).node.ac.heads := by
-    rcases head_held_before_of_max hv hnet (htime ▸ hhon) hSend (by linarith) le_rfl hy hc hiz hdl hi hrsi with
+    rcases head_held_before_of_max hv hnet (htime ▸ hhon) hSend (by linarith) le_rfl
+      hy hc hiz hdl hi hrsi with
       h | ⟨b, c, hbc, -, -, hb, hc', hs, hs', ⟨_, -, hm⟩, _, -, hm'⟩
     · exact h
     · exact (hbc ((heq b hb hs hm).trans (heq c hc' hs' hm').symm)).elim
@@ -322,7 +323,8 @@ theorem headView_top_of_drained_cast (hclean : CleanRun r) {g z : Time}
   have hsupport := honest_votes_in_early_view (A := L.node.ac) (Φ := Φ) rfl ⟨t, ht, hmk⟩
     ⟨D, hDΦ, hDr, hs⟩ ⟨eraseBlock D, tb, hbk, hDr, by linarith⟩ (fun hf => by
       obtain ⟨E, p, hp, hE, hBind⟩ := henv hf
-      exact ⟨E, p, eraseBlock D, tb, envelope_mono r.2 hv y hik.le hk.1 hE, by linarith, hbk, hDr, hBind⟩)
+      exact ⟨E, p, eraseBlock D, tb, envelope_mono r.2 hv y hik.le hk.1 hE,
+        by linarith, hbk, hDr, hBind⟩)
   exact ⟨held_top_iff.mpr ⟨t, hmk, rfl⟩, support_top hsupport, D, hDΦ, hDr⟩
 
 open Family Classical in
