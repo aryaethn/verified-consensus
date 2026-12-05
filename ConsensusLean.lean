@@ -101,6 +101,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Tick
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
