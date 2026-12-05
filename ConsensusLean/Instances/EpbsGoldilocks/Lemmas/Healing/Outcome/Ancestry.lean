@@ -1,11 +1,15 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Raw ancestry for healed proposals
 
@@ -79,7 +83,8 @@ theorem report_entry_ancestor_of_lock {y : V} {i p : Nat} {Φ : Frame (Fintype.c
   obtain ⟨e, he, -, -, -, -, x, l, rfl, hdom, hl, hf, -, -, ⟨D, hD, hDr⟩, hxl⟩ :=
     report_entry_source hreport
   obtain ⟨X, hX, hXr, _⟩ := hdom
-  obtain ⟨hE, hEr⟩ := AC.beacon_spec (sp := Family.params (Reads.atCut r y i)) ⟨X, hX.1, hXr⟩
+  obtain ⟨hE, hEr⟩ := AC.beacon_spec (sp := Family.params (Reads.atCut r y i))
+    (Φ := eraseFrame Φ) ⟨X, hX.1, hXr⟩
   obtain ⟨R, hR, hRE⟩ := hE
   obtain ⟨T, hT, hTD⟩ := hD
   have hRr : R.root = x.root := (congrArg Goldilocks.Block.root hRE).trans hEr
@@ -175,6 +180,114 @@ theorem shortHorizonParentTransfer_iff (r : (epbsSystem ep V).Run) (g a z : Time
         ∀ p e, (eventLog r (r.2.key D.proposer) j)[p]? = some e → e.cut = .fg (.block D true) →
         ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧ Anc (HonestBlocks r) C P ∧
           P ∈ (fgBeforeCall r (r.2.key D.proposer) j p).tree := Iff.rfl
+
+/-- Read the signed parent from the store that actually accepts the proposal.
+Only the replay of the accepting call and its prefix are needed. -/
+theorem held_parent_of_accept_replay (hv : (epbsSystem ep V).Valid r)
+    {i p : Nat} {D : Beacon (Fintype.card V)} (hD : HonestProposal r i D)
+    (hstep : (fgBeforeCall r (r.2.key D.proposer) i p).onBlock D =
+      some (fgBeforeCall r (r.2.key D.proposer) i (p + 1)))
+    (hpre : (fgBeforeCall r (r.2.key D.proposer) i p).Reachable
+      (epbsAC (Family.params (Reads.atCut r (r.2.key D.proposer) i))).genesisPayload)
+    (hsub : (fgBeforeCall r (r.2.key D.proposer) i p).tree ⊆
+      (Reads.atCut r (r.2.key D.proposer) (i + 1)).node.fg.tree) :
+    ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧
+      P ∈ (fgBeforeCall r (r.2.key D.proposer) i p).tree := by
+  obtain ⟨pr, _, _, hpr, hpar, _, _, _, _⟩ := Goldilocks.Store.onBlock_fields hstep
+  obtain ⟨P, hP⟩ := Option.isSome_iff_exists.mp hpr
+  have hr := Goldilocks.Store.Reachable.blocks_root hpre hP
+  have hm : P ∈ (fgBeforeCall r (r.2.key D.proposer) i p).tree := by
+    change (fgBeforeCall r (r.2.key D.proposer) i p).blocks P.root = some P
+    rw [hr]
+    exact hP
+  have hi := (List.getElem?_eq_some_iff.mp hD.1.1).1
+  have ht := proposed_evtTime hD.1
+  have hnonneg : 0 ≤ evtTime r i := ht.symm ▸ (hv.in_horizon _ (List.mem_of_getElem? hD.1.1)).1
+  have htime : evtTime r i ≤ slotStart r D.slot + r.1.ΔAC :=
+    ht.symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le
+  refine ⟨P, ⟨r.2.key D.proposer, i + 1, evtTime r i, hi, hnonneg, ?_,
+    fun hf => hD.2 (r.2.faultyAt_mono htime hf), hsub hm⟩, hr ▸ hpar, hm⟩
+  intro k hk
+  exact ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+    (k + 1) (i + 1) (by omega) hi
+
+/-- Unlike the voter walk, the proposal walk uses the unfrozen previous-slot
+view, with no merge from a current proposal. A majority at a viable carrier
+and a comparable post-unlock anchor keep the signed parent on its line. -/
+theorem proposer_walk_extends_carrier {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree)
+    {B : Beacon sp.n} (hB : B ∈ Φ.tree) (hBs : B.slot < sp.slot t)
+    (seats honest : Finset (Fin sp.n)) (hHonest : honest ⊆ seats)
+    (hFault : 3 * (seats \ honest).card < seats.card)
+    (hPart : (AC.views sp A Φ t true).participants ⊆ seats)
+    (hVotes : ∀ k ∈ honest, ∃ v ∈ (AC.views sp A Φ t true).held,
+      v.signer = k ∧ v ∈ (AC.views sp A Φ t true).support ∧
+      v.target = ⟨B.root, .pending⟩ ∧
+      ∀ w ∈ (AC.views sp A Φ t true).held, w.signer = k → w = v)
+    (hWalk : ∀ a d, (AC.walk sp A Φ t true).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+      (Extends Φ ⟨B.root, .pending⟩ a ∨ Extends Φ a ⟨B.root, .pending⟩) ∧
+      ∀ x, Extends Φ x ⟨B.root, .pending⟩ → d x) :
+    (AC.walk sp A Φ t true).2.2.head ∈ Φ.tree ∧
+      Extends Φ ⟨B.root, .pending⟩ ⟨(AC.walk sp A Φ t true).2.2.head.root,
+        (AC.walk sp A Φ t true).2.1.status⟩ := by
+  classical
+  have hExt : Extends Φ ⟨B.root, .pending⟩ (AC.walk sp A Φ t true).2.1 := by
+    unfold AC.walk at hWalk ⊢
+    dsimp only at hWalk ⊢
+    obtain ⟨hAnchor, hDom⟩ := hWalk _ _ rfl
+    generalize AC.unlock sp A Φ t _ _ = U at hAnchor hDom ⊢
+    exact AC.headWalk_of_comparable hTree hRoot (AC.anchor_root hF) hB hBs seats honest
+      hHonest hFault hPart hVotes hAnchor hDom
+  obtain ⟨hmem, hroot⟩ := AC.beacon_spec (sp := sp) (Φ := Φ) (root_of_extends ⟨B, hB, rfl⟩ hExt)
+  change AC.beacon sp Φ (AC.walk sp A Φ t true).2.1 ∈ Φ.tree ∧ _
+  refine ⟨hmem, ?_⟩
+  change Extends Φ ⟨B.root, .pending⟩ ⟨(AC.beacon sp Φ (AC.walk sp A Φ t true).2.1).root,
+    (AC.walk sp A Φ t true).2.1.status⟩
+  rw [hroot]
+  exact hExt
+
+/-- Even at gap two, the earlier close has a full relay delay before the
+later proposer runs. Nothing is required after that proposal's start. -/
+theorem close_relay_le_proposal_start {s w : Nat} (hgap : s + 2 ≤ w) :
+    slotStart r s + 6 * r.1.ΔAC + r.1.ΔAC ≤ slotStart r w := by
+  have h := mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hgap)
+    (Int.mul_nonneg (by decide : (0 : Int) ≤ 4) r.1.ΔAC_pos.le)
+  unfold slotStart
+  push_cast at h
+  linarith only [h, r.1.ΔAC_pos]
+
+/-- The protocol output is the raw parent in the accepting store, not merely
+the erased beacon selected earlier by AC. Match the two by the signed root. -/
+theorem held_parent_of_proposer_line (hclean : CleanRun r)
+    {i p : Nat} {C D : Beacon (Fintype.card V)} (hD : HonestProposal r i D)
+    (hstep : (fgBeforeCall r (r.2.key D.proposer) i p).onBlock D =
+      some (fgBeforeCall r (r.2.key D.proposer) i (p + 1)))
+    (hpre : (fgBeforeCall r (r.2.key D.proposer) i p).Reachable
+      (epbsAC (Family.params (Reads.atCut r (r.2.key D.proposer) i))).genesisPayload)
+    (hsub : (fgBeforeCall r (r.2.key D.proposer) i p).tree ⊆
+      (Reads.atCut r (r.2.key D.proposer) (i + 1)).node.fg.tree)
+    (hline : ∀ L : Family.Local ep (Model.pubOf r.1),
+      let Φ := Goldilocks.Node.frame L.node
+      let A := eraseState L.node.ac
+      let w := AC.walk (Family.params L) A (eraseFrame Φ) (slotStart r D.slot) true
+      ∀ q ∈ Reads.talliesAt r (r.2.key D.proposer) i, q.kind = .proposer →
+        w.1.tallies = q :: A.tallies →
+        ∃ B ∈ Φ.tree, Φ.tree ⊆ HonestBlocks r ∧ Anc (HonestBlocks r) C B ∧
+          w.2.2.head ∈ (eraseFrame Φ).tree ∧ Extends (eraseFrame Φ) ⟨B.root, .pending⟩
+            ⟨w.2.2.head.root, w.2.1.status⟩) :
+    ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧ Anc (HonestBlocks r) C P ∧
+      P ∈ (fgBeforeCall r (r.2.key D.proposer) i p).tree := by
+  obtain ⟨P, hP, hp, hheld⟩ := held_parent_of_accept_replay hclean.1 hD hstep hpre hsub
+  obtain ⟨L, _, q, hq, hw, hk, _, hparent, _⟩ := proposed_walk hD.1 (proposed_slot_pos hD.1)
+  obtain ⟨B, hB, hΦ, hCB, ⟨P', hP', hErase⟩, hExt⟩ := hline L q hq hk hw
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2 (S := HonestBlocks r)
+    (fun _ ⟨x, j, _, _, _, _, _, h⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨x, j, h⟩)
+  have hroot := congrArg Goldilocks.Block.root hErase
+  have hP'P := hcoh.1 (hΦ hP') hP (hroot.trans (Option.some.inj (hparent.symm.trans hp)))
+  have hBP' := anc_of_erased_extends (a := ⟨B.root, .pending⟩) (hcoh.1.mono hΦ) hB hP' rfl
+    (by exact hroot) hExt
+  exact ⟨P, hP, hp, hCB.trans (hP'P ▸ hBP'.mono hΦ), hheld⟩
 
 end Consensus.EpbsGoldilocks
 
