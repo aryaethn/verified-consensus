@@ -247,7 +247,7 @@ theorem nodesComparable_of_sources (hv : (epbsSystem ep V).Valid r)
     (hA : AttSourcedByLock r Q (resetHeight r g)) (hRR : ResolvedRelay r g z)
     (hLS : LockLineSampled r g z Q)
     (hQh : ∀ l n, Q l n → HighAt r (resetHeight r g) l.target.root)
-    (hK : LockCarryStep r (resetHeight r g) Q)
+    (hK : LockCarryStep r (resetHeight r g) z Q)
     (hQz : ∀ l n, Q l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
     (hSt : StatusCarried r Q z) :
     ∀ L n L' n', Q L n → Q L' n' → NodesComparable r L.target L'.target := by
@@ -296,7 +296,7 @@ theorem runExtends_total_of_sources (hv : (epbsSystem ep V).Valid r)
     (hA : AttSourcedByLock r Q (resetHeight r g)) (hRR : ResolvedRelay r g z)
     (hLS : LockLineSampled r g z Q)
     (hQh : ∀ l n, Q l n → HighAt r (resetHeight r g) l.target.root)
-    (hK : LockCarryStep r (resetHeight r g) Q)
+    (hK : LockCarryStep r (resetHeight r g) z Q)
     (hQz : ∀ l n, Q l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
     (hSt : StatusCarried r Q z) {a b : Node}
     (ha : RefinedSourceOf r Q a) (hb : RefinedSourceOf r Q b) :
@@ -318,7 +318,7 @@ theorem exists_common_of_sources (hv : (epbsSystem ep V).Valid r)
     (hA : AttSourcedByLock r Q (resetHeight r g)) (hRR : ResolvedRelay r g z)
     (hLS : LockLineSampled r g z Q)
     (hQh : ∀ l n, Q l n → HighAt r (resetHeight r g) l.target.root)
-    (hK : LockCarryStep r (resetHeight r g) Q)
+    (hK : LockCarryStep r (resetHeight r g) z Q)
     (hQz : ∀ l n, Q l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
     (hSt : StatusCarried r Q z) {a b : Node}
     (ha : RefinedSourceOf r Q a) (hb : RefinedSourceOf r Q b) :
