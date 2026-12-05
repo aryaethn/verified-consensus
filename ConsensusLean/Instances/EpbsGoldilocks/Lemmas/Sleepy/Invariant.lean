@@ -24,11 +24,14 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PtcRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
@@ -2247,6 +2250,35 @@ theorem sleepy_optimistic_supporter_before_cast (sleepy : SleepyRun r)
   have hba := honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) b a j j hb ha
     (r.2.key.injective hkey) (hRs.trans hQs.symm)
   exact hOwn rfl (hba ▸ hsup)
+
+/-- The current cast's honest ballot cannot enter its pre-emission support via any
+of the three replay sources. The cut's voted bound uses retained tallies, so it
+also rules out a prior emission when a restart intervenes. -/
+theorem own_head_absent_before_cast (hv : (epbsSystem ep V).Valid r)
+    {j : Nat} (hj : j < r.2.events.length) {a : HeadVote (Fintype.card V)}
+    (hon : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j)) {guard : Int}
+    (hcut : (Reads.atCut r (r.2.key a.signer) j).node.ac.voted ≤ guard)
+    (hguard : guard < (a.slot : Int))
+    (hsource : (∃ t, (a, t) ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.heads) ∨
+      (∃ o x, r.2.events[j]? = some (.deliver (r.2.key a.signer) o (evtTime r j)) ∧ x ∈ o.parts ∧
+        x.msg = .data (.ac (.head a)) ∧ Wire.authentic x (.head a)) ∨
+      (a.slot : Int) ≤ guard) : False := by
+  obtain ⟨i, hij, ha⟩ := pre_cast_supporter_emitted_earlier hv hj hon hguard hsource
+  obtain ⟨q, hq, hqa, _⟩ := emittedAt_iff.mp ha
+  have hmem : q ∈ (Reads.atCut r (r.2.key a.signer) (i + 1)).node.ac.tallies := by
+    unfold Reads.talliesAt at hq
+    exact List.mem_of_mem_take (List.mem_reverse.mp hq)
+  have persist : ∀ k, i + 1 ≤ k → q ∈ (Reads.atCut r (r.2.key a.signer) k).node.ac.tallies := by
+    intro k hk
+    induction k, hk using Nat.le_induction with
+    | base => exact hmem
+    | succ k _ ih =>
+      obtain ⟨qs, hqs, _⟩ := Compat.wMoved_iff.mp
+        (wMoved_atCut_succ (r := r) (r.2.key a.signer) (j := k))
+      rw [hqs]
+      exact List.mem_append_right qs ih
+  have hprior := (Compat.emitOnce_iff.mp (emitOnce_atCut hv _ j hj.le)).2.1 q (persist j hij) a hqa
+  exact (not_le_of_gt hguard) (hprior.trans hcut)
 
 /-- A selection's honest supporting cast is in the event prefix of the selection. -/
 theorem SlottedConfirmation.sleepy_supporter_index (sleepy : SleepyRun r) {b : Time}
