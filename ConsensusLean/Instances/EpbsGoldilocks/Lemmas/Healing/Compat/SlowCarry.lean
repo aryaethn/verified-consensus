@@ -11,6 +11,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -36,12 +37,16 @@ theorem AC.slow_regular_saved {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {s : Nat} {l : Lock}
     (hl : l ∈ (regular sp A Φ t s).locks) (hf : l.fast = false) :
     l ∈ A.locks ∨ l ∈ live sp A Φ t ∨ l.slot = s ∧ l.expiry = s + sp.k ∧
-      ∀ j : Int, (s : Int) - sp.k < j → j < s →
-        ∃ w, A.saved j = some w ∧ Extends Φ l.target w := by
+      let V := { A.headView Φ s ⊤ with support :=
+        (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support }
+      (∃ x, Confirmation.getConfirmation Φ s V = some x ∧ Extends Φ l.target x) ∧
+        ∀ j : Int, (s : Int) - sp.k < j → j < s →
+          ∃ w, A.saved j = some w ∧ Extends Φ l.target w := by
   unfold regular at hl
   dsimp only at hl
   split at hl
   · exact Or.inl hl
+  rename_i x hx
   rcases List.mem_append.mp hl with hl | hl
   · rcases List.mem_append.mp hl with hl | hl
     · simp only [Option.mem_toList, Option.map_eq_some_iff] at hl
@@ -49,8 +54,9 @@ theorem AC.slow_regular_saved {sp : Goldilocks.AC.ACParams} {A : State sp.n}
       cases hf
     · simp only [Option.mem_toList, Option.map_eq_some_iff] at hl
       obtain ⟨y, hy, rfl⟩ := hl
-      refine Or.inr (Or.inr ⟨rfl, rfl, fun j h₁ h₂ => ?_⟩)
-      have h := (Confirmation.deepest_spec hy).1.2 j h₁ h₂
+      have hDeep := (Confirmation.deepest_spec hy).1
+      refine Or.inr (Or.inr ⟨rfl, rfl, ⟨x, hx, hDeep.1.2.2.1⟩, fun j h₁ h₂ => ?_⟩)
+      have h := hDeep.2 j h₁ h₂
       rw [Function.update_of_ne (ne_of_lt h₂)] at h
       exact h
   · exact Or.inr (Or.inl hl)
@@ -95,6 +101,154 @@ private theorem AC.tryHead_saved_eq {sp : Goldilocks.AC.ACParams} (A : State sp.
   dsimp only
   split_ifs
   all_goals first | rfl | (rw [optimistic_saved_eq, receive_saved_eq]; rfl)
+
+open Classical in
+/-- Only a joined regular gate can write a saved row; the PTC walk at that gate
+does not undo the write. -/
+private theorem AC.tick_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
+    (tick sp A Φ t self).1.saved =
+      if joined sp A t ∧ 0 < sp.slot t ∧ t = sp.ts (sp.slot t) + 2 * sp.Δ then
+        (regular sp A Φ t (sp.slot t - 1)).saved
+      else A.saved := by
+  classical
+  have hΔ : 0 < sp.Δ := sp.toParams.hΔ
+  have hhead (h : t = sp.ts (sp.slot t) + sp.Δ) :
+      t ≠ sp.ts (sp.slot t) + 2 * sp.Δ := by
+    intro ht
+    linarith only [h, ht, hΔ]
+  unfold tick
+  dsimp only
+  by_cases hj : joined sp A t
+  · rw [ite_eq_right (not_not_intro hj)]
+    by_cases hh : t = sp.ts (sp.slot t) + sp.Δ
+    · rw [ite_eq_left hh, ite_eq_right (fun h => hhead hh h.2.2), tryHead_saved_eq]
+    · rw [ite_eq_right hh]
+      by_cases ht : t = sp.ts (sp.slot t) + 2 * sp.Δ
+      · rw [ite_eq_left ht]
+        by_cases hs : sp.slot t = 0
+        · have hn : ¬(joined sp A t ∧ 0 < sp.slot t ∧ t = sp.ts (sp.slot t) + 2 * sp.Δ) :=
+            fun h => (Nat.ne_of_gt h.2.1) hs
+          rw [ite_eq_right hn, ite_eq_left hs]
+          split <;> rfl
+        · have hy : joined sp A t ∧ 0 < sp.slot t ∧ t = sp.ts (sp.slot t) + 2 * sp.Δ :=
+            ⟨hj, Nat.pos_of_ne_zero hs, ht⟩
+          rw [ite_eq_left hy, ite_eq_right hs]
+          split <;> rfl
+      · rw [ite_eq_right ht, ite_eq_right (fun h => ht h.2.2)]
+  · rw [ite_eq_left hj, ite_eq_right (fun h => hj h.1)]
+
+open Classical in
+/-- No AC call other than the joined regular tick can change a saved row. -/
+private theorem AC.step_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) (c : (epbsAC sp).Call) :
+    ((epbsAC sp).step self A Φ t c).1.saved =
+      if c = .tick ∧ joined sp (eraseState A) t ∧ 0 < sp.slot t ∧
+          t = sp.ts (sp.slot t) + 2 * sp.Δ then
+        (regular sp (eraseState A) (eraseFrame Φ) t (sp.slot t - 1)).saved
+      else A.saved := by
+  cases c <;> simp only [reduceCtorEq, false_and, ite_false, true_and]
+  case tick => exact tick_saved (eraseState A) (eraseFrame Φ) t self
+  case toFG => rfl
+  case restart => rfl
+  case proposal =>
+    change (proposal sp (eraseState A) (eraseFrame Φ) t).1.saved = A.saved
+    unfold proposal
+    split <;> rfl
+  case message m =>
+    change Message sp.n at m
+    change (tryHead sp (optimistic sp (receive sp (eraseState A) t m) (eraseFrame Φ) t)
+      (eraseFrame Φ) t self).1.saved = A.saved
+    rw [tryHead_saved_eq, optimistic_saved_eq, receive_saved_eq (eraseState A) t m]
+    rfl
+  case block B =>
+    let U := if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧ C.root = B.root then eraseState A else
+        {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks}
+    change (tryHead sp (optimistic sp U (eraseFrame Φ) t) (eraseFrame Φ) t self).1.saved = A.saved
+    rw [tryHead_saved_eq, optimistic_saved_eq]
+    unfold U
+    split <;> rfl
+
+open Family in
+/-- A nonempty saved row has its regular confirmation tally in the append-only read history. -/
+theorem savedRow_regularTally_atCut {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) (v : V) (i s : Nat) {x : Node}
+    (hx : (Reads.atCut r v i).node.ac.saved s = some x) :
+    ∃ q ∈ (Reads.atCut r v i).node.ac.tallies, q.kind = .regular ∧ q.slot = s ∧
+      Confirmation.getConfirmation q.frame s q.heads = some x := by
+  let Q : Local ep (Model.pubOf r.1) → Prop := fun L => L.node.ac.saved s = some x →
+    ∃ q ∈ L.node.ac.tallies, q.kind = .regular ∧ q.slot = s ∧
+      Confirmation.getConfirmation q.frame s q.heads = some x
+  have acStep (L : Local ep (Model.pubOf r.1)) (t : Time) (c : (epbsAC (params L)).Call)
+      (hc : c ≠ .restart) (h : Q L) :
+      Q {L with node := (Goldilocks.Node.acCall L.key L.node t c).1} := by
+    let sp := params L
+    let A := L.node.ac
+    let Φ := Goldilocks.Node.frame L.node
+    intro hx'
+    change ((epbsAC sp).step L.key A Φ t c).1.saved s = some x at hx'
+    change ∃ q ∈ ((epbsAC sp).step L.key A Φ t c).1.tallies, q.kind = .regular ∧ q.slot = s ∧
+      Confirmation.getConfirmation q.frame s q.heads = some x
+    obtain ⟨qs, hqs, -⟩ := AC.regular_step (sp := sp) A Φ t L.key c hc
+    have old (hs : A.saved s = some x) : ∃ q ∈ ((epbsAC sp).step L.key A Φ t c).1.tallies,
+        q.kind = .regular ∧ q.slot = s ∧
+          Confirmation.getConfirmation q.frame s q.heads = some x := by
+      obtain ⟨q, hq, hk, hs', hconf⟩ := h hs
+      exact ⟨q, hqs ▸ List.mem_append_right _ hq, hk, hs', hconf⟩
+    rw [AC.step_saved (sp := sp) A Φ t L.key c] at hx'
+    split at hx'
+    · rename_i hreg
+      rw [AC.regular_saved_tally] at hx'
+      by_cases hs : sp.slot t - 1 = s
+      · rw [hs, Function.update_self] at hx'
+        have hsl : sp.slot t = s + 1 := by have := hreg.2.2.1; omega
+        obtain ⟨_, hnew⟩ := AC.tick_regular_tally (sp := sp) (A := eraseState A)
+          (Φ := eraseFrame Φ) L.key hreg.2.1 hsl hreg.2.2.2
+        rcases hreg.1 with rfl
+        exact ⟨_, hnew ▸ List.mem_append_right _ (List.mem_cons_self ..), rfl, rfl, hx'⟩
+      · rw [Function.update_of_ne (by exact_mod_cast Ne.symm hs)] at hx'
+        exact old hx'
+    · exact old hx'
+  have lift : NodeLiftOn (ep := ep)
+      (fun a => ∃ w τ o, (r.2.releases w o τ ∨ r.2.receives w o τ) ∧ a ∈ o.parts)
+      (fun _ => True) Q := by
+    refine ⟨?_, fun L U _ _ h _ he => ?_,
+      fun L U _ _ h _ _ ⟨_, _, _, _, _, he⟩ => ?_,
+      fun L m _ _ h _ _ => acStep L L.time (.message m) nofun h,
+      fun L B _ _ h _ _ => ?_, fun _ _ _ _ h _ => h,
+      fun L t _ _ h _ => acStep L t .tick nofun h, fun _ _ _ _ _ h => h⟩
+    · intro _ _ h
+      change (none : Option Node) = some x at h
+      cases h
+    · intro hx'
+      change U.node.ac.saved s = some x at hx'
+      rw [he] at hx'
+      simpa only [Q, he] using (h hx')
+    · intro hx'
+      change U.node.ac.saved s = some x at hx'
+      rw [he] at hx'
+      obtain ⟨q, hq, hk, hs, hconf⟩ := h hx'
+      exact ⟨q, by rw [he]; exact List.mem_append_right _ hq, hk, hs, hconf⟩
+    · unfold Goldilocks.Node.onBlock
+      split
+      · exact h
+      split
+      · exact h
+      rename_i fg' _
+      exact acStep {L with node := {L.node with fg := fg'}} L.time (.block B) nofun h
+  exact (nodeLiftOn_atCut r lift v i (fun _ _ _ _ _ _ => ⟨trivial, trivial⟩)).1 hx
+
+/-- A nonempty saved row of an honest holder comes from an earlier honest regular read. -/
+theorem regularRead_of_savedRow {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) {v : V} {i s : Nat}
+    (hi : i ≤ r.2.events.length) (hHon : r.2.point.HonestAt v (r.2.cutTime i))
+    {x : Node} (hx : (Reads.atCut r v i).node.ac.saved s = some x) :
+    ∃ j < i, ∃ q, RegularRead r v j q s x := by
+  obtain ⟨q, hq, hk, hs, hc⟩ := savedRow_regularTally_atCut r v i s hx
+  obtain ⟨j, hj, hRead⟩ := exists_talliesAt_of_mem v i q hq
+  have hHon' : r.2.point.HonestAt v (r.2.cutTime (j + 1)) :=
+    fun hf => hHon (r.2.point.faultyAt_mono (cutTime_le hv (by omega) hi) hf)
+  exact ⟨j, hj, q, regularRead_iff.mpr ⟨by omega, hHon', hRead, hk, hs, hc⟩⟩
 
 /-- At the first successor, every older lock still live is in the slow writer's
 saved window, provided its expiry is at most its label plus `k`. -/
