@@ -455,7 +455,9 @@ theorem opening_directional_majority {V : Type} [Fintype V] [DecidableEq V]
     {g a z : Time} {u : Nat} (hd : DrainedAt ep r g a u z)
     {Q : Beacon (Fintype.card V)} (hQ : Q ∈ HonestBlocks r)
     (hs : 1 ≤ Q.slot) (hg : g ≤ slotStart r (Q.slot - 1))
-    (hz : slotStart r Q.slot + r.1.ΔAC ≤ z) (hun : OpeningHeadUnanimous r Q z) :
+    (hz : slotStart r Q.slot + r.1.ΔAC ≤ z)
+    (headsTargetProposal : ∀ b i, EmittedAt r b i → b.slot = Q.slot →
+      r.2.point.HonestAt (r.2.key b.signer) r.2.horizon → b.target = ⟨Q.root, .pending⟩) :
     ∃ H ⊆ r.2.sel (.c1 Q.slot), (r.2.sel (.c1 Q.slot)).card < 2 * H.card ∧
       ∀ k ∈ H, r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
         ∃ b i, b.signer = k ∧ b.slot = Q.slot ∧ EmittedAt r b i ∧
@@ -485,9 +487,9 @@ theorem opening_directional_majority {V : Type} [Fintype V] [DecidableEq V]
     omega
   · intro k hk
     obtain ⟨hks, hHon⟩ := Finset.mem_filter.mp hk
-    obtain ⟨b, i, hem, hkey, hb, hi⟩ := honest_seat_casts_by hclean.1 hH.2.1.2 hs hg hT hks hHon
+    obtain ⟨b, i, hem, hkey, hb, _⟩ := honest_seat_casts_by hclean.1 hH.2.1.2 hs hg hT hks hHon
     refine ⟨hHon, b, i, hkey, hb, hem, ?_⟩
-    rw [emitted_opening_target hclean.1 hun hem hb (hi.trans hz)]
+    rw [headsTargetProposal b i hem hb (hkey ▸ hHon)]
     exact ⟨Q, hQ, .refl⟩
 
 /-- If a consumer holds a descendant of the designated carrier, the carrier and
