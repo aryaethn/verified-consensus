@@ -27,11 +27,14 @@ private def NoReport {sp : Goldilocks.AC.ACParams} (log : List (LogEntry sp)) : 
   ∀ e ∈ log, (∀ ℓ, e.cut = .ac ℓ → ℓ.call ≠ .toFG) ∧ ∀ B opt, e.cut ≠ .fg (.attest B opt)
 
 /-- Each report that returns a beacon when replayed at `t` is followed by the FG attempt
-on that beacon. -/
+on that beacon, and each FG attempt is preceded by such a report. -/
 private def Paired {sp : Goldilocks.AC.ACParams} (t : Time) (log : List (LogEntry sp)) : Prop :=
-  ∀ q e ℓ B, log[q]? = some e → e.cut = .ac ℓ → ℓ.call = .toFG →
+  (∀ q e ℓ B, log[q]? = some e → e.cut = .ac ℓ → ℓ.call = .toFG →
     ((epbsAC sp).toFG e.acPre ℓ.frame t).2 = some B →
-    ∃ e' opt, log[q+1]? = some e' ∧ e'.cut = .fg (.attest B opt)
+    ∃ e' opt, log[q+1]? = some e' ∧ e'.cut = .fg (.attest B opt)) ∧
+  ∀ m e B opt, log[m]? = some e → e.cut = .fg (.attest B opt) →
+    ∃ q e' ℓ, m = q + 1 ∧ log[q]? = some e' ∧ e'.cut = .ac ℓ ∧ ℓ.call = .toFG ∧
+      ((epbsAC sp).toFG e'.acPre ℓ.frame t).2 = some B
 
 private theorem NoReport.nil {sp : Goldilocks.AC.ACParams} : NoReport ([] : List (LogEntry sp)) :=
   fun _ h => (List.not_mem_nil h).elim
@@ -42,12 +45,26 @@ private theorem NoReport.append {sp : Goldilocks.AC.ACParams} {a b : List (LogEn
 
 private theorem NoReport.paired {sp : Goldilocks.AC.ACParams} {log : List (LogEntry sp)}
     (h : NoReport log) (t : Time) : Paired t log := by
-  intro q e ℓ B he hc ht _
-  exact ((h e (List.mem_of_getElem? he)).1 ℓ hc ht).elim
+  refine ⟨fun q e ℓ B he hc ht _ => ((h e (List.mem_of_getElem? he)).1 ℓ hc ht).elim,
+    fun m e B opt he hc => ((h e (List.mem_of_getElem? he)).2 B opt hc).elim⟩
 
 private theorem Paired.append {sp : Goldilocks.AC.ACParams} {t : Time} {a b : List (LogEntry sp)}
     (ha : Paired t a) (hb : Paired t b) : Paired t (a ++ b) := by
+  refine ⟨?_, ?_⟩
+  swap
+  · intro m e B opt he hc
+    by_cases hm : m < a.length
+    · rw [List.getElem?_append_left hm] at he
+      obtain ⟨q, e', ℓ, rfl, he', hrest⟩ := ha.2 m e B opt he hc
+      exact ⟨q, e', ℓ, rfl, by rw [List.getElem?_append_left (by omega)]; exact he', hrest⟩
+    · rw [List.getElem?_append_right (by omega)] at he
+      obtain ⟨q, e', ℓ, hq, he', hrest⟩ := hb.2 _ e B opt he hc
+      refine ⟨q + a.length, e', ℓ, by omega, ?_, hrest⟩
+      rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel]
+      exact he'
   intro q e ℓ B he hc ht hB
+  replace ha := ha.1
+  replace hb := hb.1
   by_cases hq : q < a.length
   · rw [List.getElem?_append_left hq] at he
     obtain ⟨e', opt, he', hc'⟩ := ha q e ℓ B he hc ht hB
@@ -58,6 +75,45 @@ private theorem Paired.append {sp : Goldilocks.AC.ACParams} {t : Time} {a b : Li
     refine ⟨e', opt, ?_, hc'⟩
     rw [List.getElem?_append_right (by omega)]
     rwa [show q + 1 - a.length = q - a.length + 1 by omega]
+
+/-- At most one `ac_to_fg` report in the fragment. -/
+private def OneReport {sp : Goldilocks.AC.ACParams} (log : List (LogEntry sp)) : Prop :=
+  ∀ (q q' : Nat) (e e' : LogEntry sp) (ℓ ℓ' : Goldilocks.ACLabel (epbsAC sp)),
+    log[q]? = some e → e.cut = .ac ℓ → ℓ.call = .toFG →
+    log[q']? = some e' → e'.cut = .ac ℓ' → ℓ'.call = .toFG → q = q'
+
+private theorem NoReport.one {sp : Goldilocks.AC.ACParams} {log : List (LogEntry sp)}
+    (h : NoReport log) : OneReport log := by
+  intro q q' e e' ℓ ℓ' he hc ht _ _ _
+  exact ((h e (List.mem_of_getElem? he)).1 ℓ hc ht).elim
+
+private theorem OneReport.append_noReport {sp : Goldilocks.AC.ACParams}
+    {a b : List (LogEntry sp)} (ha : OneReport a) (hb : NoReport b) : OneReport (a ++ b) := by
+  intro q q' e e' ℓ ℓ' he hc ht he' hc' ht'
+  have hin {m : Nat} {g : LogEntry sp} {l : Goldilocks.ACLabel (epbsAC sp)}
+      (hg : (a ++ b)[m]? = some g) (hgc : g.cut = .ac l) (hl : l.call = .toFG) :
+      a[m]? = some g := by
+    by_cases hm : m < a.length
+    · rwa [List.getElem?_append_left hm] at hg
+    · rw [List.getElem?_append_right (by omega)] at hg
+      exact ((hb g (List.mem_of_getElem? hg)).1 l hgc hl).elim
+  exact ha q q' e e' ℓ ℓ' (hin he hc ht) hc ht (hin he' hc' ht') hc' ht'
+
+private theorem OneReport.noReport_append {sp : Goldilocks.AC.ACParams}
+    {a b : List (LogEntry sp)} (ha : NoReport a) (hb : OneReport b) : OneReport (a ++ b) := by
+  intro q q' e e' ℓ ℓ' he hc ht he' hc' ht'
+  have hin {m : Nat} {g : LogEntry sp} {l : Goldilocks.ACLabel (epbsAC sp)}
+      (hg : (a ++ b)[m]? = some g) (hgc : g.cut = .ac l) (hl : l.call = .toFG) :
+      a.length ≤ m ∧ b[m - a.length]? = some g := by
+    by_cases hm : m < a.length
+    · rw [List.getElem?_append_left hm] at hg
+      exact ((ha g (List.mem_of_getElem? hg)).1 l hgc hl).elim
+    · rw [List.getElem?_append_right (by omega)] at hg
+      exact ⟨by omega, hg⟩
+  obtain ⟨h1, h2⟩ := hin he hc ht
+  obtain ⟨h1', h2'⟩ := hin he' hc' ht'
+  have := hb _ _ e e' ℓ ℓ' h2 hc ht h2' hc' ht'
+  omega
 
 private theorem foldl_log_acc {α β γ : Type} (f : β → α → β × List γ) (xs : List α) (b : β)
     (acc : List γ) :
@@ -251,8 +307,18 @@ private theorem act_noReport (L : Local ep p) {d : Duty} (hd : d ≠ .attest) :
   | attest => exact (hd rfl).elim
 
 private theorem paired_one {sp : Goldilocks.AC.ACParams} {t : Time} (e₀ : LogEntry sp)
-    (h₀ : ∀ ℓ, e₀.cut = .ac ℓ → ((epbsAC sp).toFG e₀.acPre ℓ.frame t).2 = none) :
+    (h₀ : ∀ ℓ, e₀.cut = .ac ℓ → ((epbsAC sp).toFG e₀.acPre ℓ.frame t).2 = none)
+    (h₁ : ∃ ℓ, e₀.cut = .ac ℓ) :
     Paired t [e₀] := by
+  refine ⟨?_, fun m e B opt he hc => ?_⟩
+  swap
+  · obtain ⟨ℓ, hl⟩ := h₁
+    cases m with
+    | zero =>
+      obtain rfl := Option.some.inj he
+      rw [hl] at hc
+      cases hc
+    | succ m => simp at he
   intro q e ℓ B he hc _ hB
   cases q with
   | zero =>
@@ -264,7 +330,23 @@ private theorem paired_one {sp : Goldilocks.AC.ACParams} {t : Time} (e₀ : LogE
 private theorem paired_two {sp : Goldilocks.AC.ACParams} {t : Time} (e₀ e₁ : LogEntry sp)
     (R : Beacon sp.n) (opt : Option (FG.Att sp.n))
     (h₀ : ∀ ℓ, e₀.cut = .ac ℓ → ((epbsAC sp).toFG e₀.acPre ℓ.frame t).2 = some R)
-    (h₁ : e₁.cut = .fg (.attest R opt)) : Paired t [e₀, e₁] := by
+    (h₁ : e₁.cut = .fg (.attest R opt)) (h₂ : ∃ ℓ, e₀.cut = .ac ℓ ∧ ℓ.call = .toFG) :
+    Paired t [e₀, e₁] := by
+  refine ⟨?_, fun m e B opt' he hc => ?_⟩
+  swap
+  · obtain ⟨ℓ, hl, hcall⟩ := h₂
+    match m with
+    | 0 =>
+      obtain rfl := Option.some.inj he
+      rw [hl] at hc
+      cases hc
+    | 1 =>
+      obtain rfl := Option.some.inj he
+      rw [h₁] at hc
+      simp only [Cut.fg.injEq] at hc
+      obtain ⟨rfl, -⟩ := hc
+      exact ⟨0, e₀, ℓ, rfl, rfl, hl, hcall, h₀ ℓ hl⟩
+    | m + 2 => simp at he
   intro q e ℓ B he hc _ hB
   match q with
   | 0 =>
@@ -290,10 +372,48 @@ private theorem act_paired (L : Local ep p) (d : Duty) :
       dsimp only
       split
       · rename_i hn
-        exact paired_one _ (fun ℓ hc => by cases hc; exact hn)
+        exact paired_one _ (fun ℓ hc => by cases hc; exact hn) ⟨_, rfl⟩
       · rename_i R hR
-        split <;> exact paired_two _ _ R _ (fun ℓ hc => by cases hc; exact hR) rfl
+        split <;> exact paired_two _ _ R _ (fun ℓ hc => by cases hc; exact hR) rfl ⟨_, rfl, rfl⟩
   · exact (act_noReport L hd).paired _
+
+private theorem oneReport_pair {sp : Goldilocks.AC.ACParams} (e₀ e₁ : LogEntry sp)
+    (h : ∀ l, e₁.cut ≠ .ac l) : OneReport [e₀, e₁] := by
+  have h0 : ∀ (m : Nat) (g : LogEntry sp) l, [e₀, e₁][m]? = some g → g.cut = .ac l → m = 0 := by
+    intro m g l hg hgc
+    match m with
+    | 0 => rfl
+    | 1 =>
+      obtain rfl := Option.some.inj hg
+      exact (h l hgc).elim
+    | m + 2 => simp at hg
+  intro q q' e e' ℓ ℓ' he hc _ he' hc' _
+  rw [h0 q e ℓ he hc, h0 q' e' ℓ' he' hc']
+
+private theorem oneReport_single {sp : Goldilocks.AC.ACParams} (e₀ : LogEntry sp) :
+    OneReport [e₀] := by
+  intro q q' e e' ℓ ℓ' he _ _ he' _ _
+  cases q with
+  | succ q => simp at he
+  | zero =>
+    cases q' with
+    | succ q' => simp at he'
+    | zero => rfl
+
+private theorem act_one (L : Local ep p) (d : Duty) : OneReport (CallLog.actLog L d).2 := by
+  classical
+  by_cases hd : d = .attest
+  · subst d
+    unfold CallLog.actLog
+    by_cases hp : ¬ (params L).toParams.IsPublic L.time
+    · rw [ite_eq_left hp]
+      exact NoReport.nil.one
+    · rw [ite_eq_right hp]
+      dsimp only
+      split
+      · exact oneReport_single _
+      · split <;> exact oneReport_pair _ _ (fun l h => by cases h)
+  · exact (act_noReport L hd).one
 
 private theorem act_attestOK (L : Local ep p) :
     AttestOK L.node.fg L.node.record L.key (CallLog.actLog L .attest).2 := by
@@ -702,6 +822,163 @@ private theorem tick_record (nd : CallLog.EngineNode ep E) (y : W) (t : Time) :
         rfl
   · exact Or.inl rfl
 
+private theorem act_attest_candidate (L : Local ep (pubOf E)) {e : LogEntry (params L)} {B}
+    {a : FG.Att (pubOf E).n}
+    (he : e ∈ (CallLog.actLog L .attest).2) (hc : e.cut = .fg (.attest B (some a))) :
+    ((.data (.fg a) : Model.Msg (Item (pubOf E).n) (Body (pubOf E).n)), ([] : List (Object _))) ∈
+      (CallLog.actLog L .attest).1.2 := by
+  classical
+  by_cases hp : (params L).toParams.IsPublic L.time
+  · cases hR : (Node.acToFG L.node L.time).2.2 with
+    | none =>
+      simp [CallLog.actLog, hp, hR, CallLog.entries] at he
+      rw [he] at hc
+      simp [Node.acToFG] at hc
+    | some R =>
+      cases hA : (Node.acToFG L.node L.time).1.fg.attest (Node.acToFG L.node L.time).1.record
+          L.key R with
+      | none =>
+        simp [CallLog.actLog, hp, hR, hA, CallLog.entries] at he
+        rcases he with rfl | rfl <;> simp [Node.acToFG] at hc
+      | some x =>
+        obtain ⟨att, rec⟩ := x
+        simp [CallLog.actLog, hp, hR, hA, CallLog.entries] at he ⊢
+        rcases he with rfl | rfl
+        · simp [Node.acToFG] at hc
+        · simp at hc
+          obtain ⟨-, h2⟩ := hc
+          cases Option.some.inj h2
+          rfl
+  · simp [CallLog.actLog, hp] at he
+
+private theorem mem_releaseAll_of_bare (k : Key (pubOf E)) {c : (protoOf (epbsFamily ep) E).Object}
+    (hc : c.carried = []) :
+    ∀ (nd : CallLog.EngineNode ep E) (cs : List (protoOf (epbsFamily ep) E).Object), c ∈ cs →
+      c ∈ (releaseAll (protoOf (epbsFamily ep) E) ρ.hash k nd cs).2 := by
+  intro nd cs hm
+  induction cs generalizing nd with
+  | nil => cases hm
+  | cons d cs ih =>
+    unfold releaseAll
+    rcases List.mem_cons.mp hm with rfl | hm
+    · have hr : releasable nd.seen c = true := by simp [releasable, hc]
+      have hd : (protoOf (epbsFamily ep) E).dependencies.ready (closure nd.seen) c = true := rfl
+      simp only [hr, hd, Bool.true_and, ite_true]
+      exact List.mem_cons_self
+    · split
+      · exact List.mem_cons_of_mem _ (ih _ hm)
+      · exact ih _ hm
+
+private theorem dutyStep_attest_released (y : W) (nd : CallLog.EngineNode ep E)
+    {e : LogEntry (params nd.st)} {B} {a : FG.Att (pubOf E).n}
+    (he : e ∈ (CallLog.dutyStepLog ρ y nd .attest).2) (hc : e.cut = .fg (.attest B (some a))) :
+    ∃ o ∈ (CallLog.dutyStepLog ρ y nd .attest).1.2, o.msg = .data (.fg a) := by
+  classical
+  unfold CallLog.dutyStepLog at he ⊢
+  dsimp only at he ⊢
+  split at he
+  · rename_i hsel
+    rcases List.mem_append.mp he with he | he
+    · have hm := act_attest_candidate nd.st he hc
+      refine ⟨.mk (.signed (ρ.ownKey y) .fg) (.data (.fg a)) [], ?_, rfl⟩
+      simp only [hsel, ↓reduceIte]
+      rw [CallLog.releaseAllLog_state]
+      refine mem_releaseAll_of_bare ρ _
+        (c := .mk (.signed (ρ.ownKey y) .fg) (.data (.fg a)) []) rfl _ _ ?_
+      unfold Model.Run.signedCandidate
+      simp only [hsel, ↓reduceIte]
+      refine List.mem_filterMap.mpr ⟨_, hm, ?_⟩
+      have hr : (protoOf (epbsFamily ep) E).candidateRole Duty.attest (Msg.data (Body.fg a)) =
+          (protoOf (epbsFamily ep) E).role Duty.attest := rfl
+      dsimp only
+      split
+      · rfl
+      · rename_i hn
+        exact (hn (hr ▸ hsel)).elim
+    · exact ((NoReport.releaseAll ρ y (some .attest) ⟨(CallLog.actLog nd.st .attest).1.1, nd.seen⟩
+        (ρ.signedCandidate y .attest (CallLog.actLog nd.st .attest).1.2) e he).2 B (some a)
+        hc).elim
+  · cases he
+
+private theorem tick_attest_released (nd : CallLog.EngineNode ep E) (y : W) (t : Time)
+    {e : LogEntry (params nd.st)} {B} {a : FG.Att (pubOf E).n}
+    (he : e ∈ (CallLog.tickLog ρ nd y t).2) (hc : e.cut = .fg (.attest B (some a))) :
+    ∃ o ∈ (CallLog.tickLog ρ nd y t).1.2, o.msg = .data (.fg a) := by
+  unfold CallLog.tickLog at he ⊢
+  dsimp only at he ⊢
+  split at he
+  · rename_i hw
+    simp only [hw, ↓reduceIte]
+    have hn : 0 < (pubOf E).n := Nat.zero_lt_of_lt nd.st.key.isLt
+    obtain ⟨pre, hsplit, hpre⟩ := FGProjection.Calls.duties_split (E := E) (ep := ep) hn t
+    let P := protoOf (epbsFamily ep) E
+    let start : CallLog.EngineNode ep E := ⟨P.clock nd.st t (mempool ρ.inbox y t), nd.seen⟩
+    let mid := (CallLog.runDutiesLog ρ y start pre).1.1
+    let A := (CallLog.dutyStepLog ρ y mid .attest)
+    have hrun : CallLog.runDutiesLog ρ y start (P.duties t) =
+        (((CallLog.dutyStepLog ρ y A.1.1 .retry).1.1,
+          (CallLog.runDutiesLog ρ y start pre).1.2 ++ A.1.2 ++
+            (CallLog.dutyStepLog ρ y A.1.1 .retry).1.2),
+          (CallLog.runDutiesLog ρ y start pre).2 ++
+            (A.2 ++ ((CallLog.dutyStepLog ρ y A.1.1 .retry).2 ++ []))) := by
+      unfold CallLog.runDutiesLog
+      rw [show P.duties t = pre ++ [.attest, .retry] from hsplit]
+      erw [foldLog_append, foldLog_cons, foldLog_cons]
+      rfl
+    rw [hrun] at he ⊢
+    dsimp only at he ⊢
+    rcases List.mem_append.mp he with he | he
+    · rcases List.mem_append.mp he with he | he
+      · exact ((runDuties_noReport ρ y pre (fun d hd => (hpre d hd).1) start e he).2 B
+          (some a) hc).elim
+      · rcases List.mem_append.mp he with he | he
+        · obtain ⟨o, ho, hm⟩ := dutyStep_attest_released ρ y mid he hc
+          exact ⟨o, List.mem_append_left _ (List.mem_append_left _
+            (List.mem_append_right _ ho)), hm⟩
+        · rw [List.append_nil] at he
+          exact ((dutyStep_noReport ρ y A.1.1 (d := .retry) (by intro h; cases h) e he).2 B
+            (some a) hc).elim
+    · exact ((NoReport.releaseAll ρ y none (CallLog.dutyStepLog ρ y A.1.1 .retry).1.1
+        (gossipCandidates P (CallLog.dutyStepLog ρ y A.1.1 .retry).1.1.st t) e he).2 B
+        (some a) hc).elim
+  · cases he
+
+private theorem tick_one (nd : CallLog.EngineNode ep E) (y : W) (t : Time) :
+    OneReport (CallLog.tickLog ρ nd y t).2 := by
+  unfold CallLog.tickLog
+  dsimp only
+  split
+  · have hn : 0 < (pubOf E).n := Nat.zero_lt_of_lt nd.st.key.isLt
+    obtain ⟨pre, hsplit, hpre⟩ := FGProjection.Calls.duties_split (E := E) (ep := ep) hn t
+    let P := protoOf (epbsFamily ep) E
+    let start : CallLog.EngineNode ep E := ⟨P.clock nd.st t (mempool ρ.inbox y t), nd.seen⟩
+    let mid := (CallLog.runDutiesLog ρ y start pre).1.1
+    let A := (CallLog.dutyStepLog ρ y mid .attest)
+    have hrun : CallLog.runDutiesLog ρ y start (P.duties t) =
+        (((CallLog.dutyStepLog ρ y A.1.1 .retry).1.1,
+          (CallLog.runDutiesLog ρ y start pre).1.2 ++ A.1.2 ++
+            (CallLog.dutyStepLog ρ y A.1.1 .retry).1.2),
+          (CallLog.runDutiesLog ρ y start pre).2 ++
+            (A.2 ++ ((CallLog.dutyStepLog ρ y A.1.1 .retry).2 ++ []))) := by
+      unfold CallLog.runDutiesLog
+      rw [show P.duties t = pre ++ [.attest, .retry] from hsplit]
+      erw [foldLog_append, foldLog_cons, foldLog_cons]
+      rfl
+    rw [hrun]
+    dsimp only
+    have hA : OneReport A.2 := by
+      change OneReport (CallLog.dutyStepLog ρ y mid .attest).2
+      unfold CallLog.dutyStepLog
+      dsimp only
+      split
+      · exact (act_one mid.st .attest).append_noReport (NoReport.releaseAll ρ y _ _ _)
+      · exact NoReport.nil.one
+    refine OneReport.append_noReport (OneReport.noReport_append
+      (runDuties_noReport ρ y pre (fun d hd => (hpre d hd).1) start)
+      (hA.append_noReport ((dutyStep_noReport ρ y A.1.1 (d := .retry)
+        (by intro h; cases h)).append NoReport.nil))) (NoReport.releaseAll ρ y _ _ _)
+  · exact NoReport.nil.one
+
 private theorem deliver_record (nd : CallLog.EngineNode ep E) (y : W) (o) (t : Time) :
     recOf (CallLog.deliverLog ρ nd y o t).1.1.st = recOf nd.st := by
   unfold CallLog.deliverLog
@@ -756,7 +1033,7 @@ theorem report_attest_pair {y : V} {i p : Nat} {Φ : Frame (Fintype.card V)}
       fgBeforeCall r y i (p+1) = fgBeforeCall r y i p ∧
       fgBeforeCall r y i (p+2) = fgBeforeCall r y i p := by
   obtain ⟨e, he, ℓ, hc, hcall, rfl, hE⟩ := h
-  obtain ⟨e', opt, he', hc'⟩ := eventLog_paired y i p e ℓ E he hc hcall hE
+  obtain ⟨e', opt, he', hc'⟩ := (eventLog_paired y i).1 p e ℓ E he hc hcall hE
   refine ⟨e', opt, he', hc', ?_, ?_⟩
   · unfold fgBeforeCall
     rw [List.take_add_one, he, Option.toList_some, List.foldl_append]
@@ -878,7 +1155,7 @@ private theorem record_signed (y : V) (i : Nat) :
         T ∈ (recOf (Reads.atCut r y i)).timeout h) →
       ∃ k < i, ∃ a, SignAt r y k a ∧ a.h = h ∧ a.T = T) ∧
     ∀ h T, (recOf (Reads.atCut r y i)).lock h = some T →
-      ∃ k < i, ∃ a, SignAt r y k a ∧ h < a.h := by
+      ∃ k < i, ∃ a, SignAt r y k a ∧ a.fin = some (h, T) ∧ h < a.h := by
   induction i with
   | zero =>
     have h0 : recOf (Reads.atCut r y 0) = FG.Record.empty := rfl
@@ -920,7 +1197,9 @@ private theorem record_signed (y : V) (i : Nat) :
         rw [hf] at hT
         by_cases hh : h = p.1
         · subst hh
-          exact ⟨i, by omega, a, hsign, hfin p (by simp [hf])⟩
+          have hpT : p.2 = T := by simpa using hT
+          refine ⟨i, by omega, a, hsign, ?_, hfin p (by simp [hf])⟩
+          rw [hf, ← hpT]
         · have hT' : (recOf (Reads.atCut r y i)).lock h = some T := by
             simpa only [Function.update_of_ne hh] using hT
           exact (ih.2 h T hT').imp fun k ⟨hk, hs⟩ => ⟨by omega, hs⟩
@@ -934,7 +1213,7 @@ theorem attest_row_or_higher {y : V} {i q : Nat}
     let fg := fgBeforeCall r y i q
     let σe := fg.σ (fg.σ B.root).Th
     (∃ k ≤ i, ∃ a, SignAt r y k a ∧ a.h = σe.h ∧ a.T = σe.Th) ∨
-      ∃ k < i, ∃ a, SignAt r y k a ∧ σe.h < a.h := by
+      ∃ T, T ≠ σe.Th ∧ ∃ k < i, ∃ a, SignAt r y k a ∧ a.fin = some (σe.h, T) ∧ σe.h < a.h := by
   intro fg σe
   have hi : i < r.2.events.length :=
     (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1
@@ -951,23 +1230,122 @@ theorem attest_row_or_higher {y : V} {i q : Nat}
   | none =>
     rcases FG.Record.createAtt_eq_none.mp hx with ⟨hl, hne⟩ | ht | ht
     · obtain ⟨T, hT⟩ := Option.ne_none_iff_exists'.mp hl
-      exact Or.inr (hlock _ T hT)
+      exact Or.inr ⟨T, fun h => hne (h ▸ hT), hlock _ T hT⟩
     · obtain ⟨k, hk, a, hs, h1, h2⟩ := hent _ _ (Or.inl ht)
       exact Or.inl ⟨k, hk.le, a, hs, h1, h2⟩
     · obtain ⟨k, hk, a, hs, h1, h2⟩ := hent _ _ (Or.inr ht)
       exact Or.inl ⟨k, hk.le, a, hs, h1, h2⟩
 
 /-- A logged report leads its reporter to sign its source's entry, now or earlier, unless it
-had already signed a strictly higher row. Read at the report's own store. -/
+holds a lock elsewhere at that height, written by its own earlier strictly higher row with that
+finality pair. Read at the report's own store. -/
 theorem report_row_or_higher {y : V} {i p : Nat} {Φ : Frame (Fintype.card V)}
     {E : Beacon (Fintype.card V)} (h : ReportEntry r y i p Φ E) :
     let fg := fgBeforeCall r y i p
     let σe := fg.σ (fg.σ E.root).Th
     (∃ k ≤ i, ∃ a, SignAt r y k a ∧ a.h = σe.h ∧ a.T = σe.Th) ∨
-      ∃ k < i, ∃ a, SignAt r y k a ∧ σe.h < a.h := by
+      ∃ T, T ≠ σe.Th ∧ ∃ k < i, ∃ a, SignAt r y k a ∧ a.fin = some (σe.h, T) ∧ σe.h < a.h := by
   obtain ⟨e, opt, he, hc, hfg, -⟩ := report_attest_pair h
   have := attest_row_or_higher he hc
   rwa [hfg] at this
+
+/-- A logged signature is released at its own tick event, as the signer's FG object. -/
+theorem signAt_released {y : V} {k : Nat} {a : FG.Att (Fintype.card V)} (hs : SignAt r y k a) :
+    ∃ t o, r.2.SendsAt y k t ∧ o ∈ r.2.releasesAt k ∧ o.msg = .data (.fg a) := by
+  obtain ⟨B, hk, e, he, hc⟩ := hs
+  unfold eventLog at he
+  cases hev : r.2.events[k]? with
+  | none => simp [hev] at he
+  | some ev =>
+    rw [hev] at he
+    cases ev with
+    | tick v t =>
+      dsimp only at he
+      split at he
+      · rename_i hv
+        subst hv
+        obtain ⟨o, ho, hm⟩ := tick_attest_released r.2 _ y t he hc
+        refine ⟨t, o, Or.inl hev, ?_, hm⟩
+        unfold Model.Run.releasesAt
+        rw [hev]
+        change o ∈ (r.2.tick (r.2.stateBefore k y) y t).2
+        rw [← CallLog.tickLog_state]
+        exact ho
+      · cases he
+    | deliver v o t =>
+      dsimp only at he
+      split at he
+      · exact ((deliver_noReport r.2 _ y o t e he).2 B (some _) hc).elim
+      · cases he
+    | restart v t =>
+      dsimp only at he
+      split at he
+      · exact ((NoReport.entries _ _ _ (by simp [Node.restart, Node.acCall]) e he).2 B
+          (some _) hc).elim
+      · cases he
+
+/-- An engine event logs at most one `ac_to_fg` report per validator: only the tick's attest
+duty calls it, once. -/
+theorem report_index_unique {y : V} {i q q' : Nat}
+    {e e' : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ ℓ' : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (he : (eventLog r y i)[q]? = some e) (hc : e.cut = .ac ℓ) (ht : ℓ.call = .toFG)
+    (he' : (eventLog r y i)[q']? = some e') (hc' : e'.cut = .ac ℓ') (ht' : ℓ'.call = .toFG) :
+    q = q' := by
+  have hone : OneReport (eventLog r y i) := by
+    unfold eventLog
+    cases hev : r.2.events[i]? with
+    | none => exact NoReport.nil.one
+    | some ev =>
+      cases ev with
+      | tick v t =>
+        dsimp only
+        split
+        · rename_i hv
+          subst hv
+          exact tick_one r.2 _ y t
+        · exact NoReport.nil.one
+      | deliver v o t =>
+        dsimp only
+        split
+        · exact (deliver_noReport r.2 _ y o t).one
+        · exact NoReport.nil.one
+      | restart v t =>
+        dsimp only
+        split
+        · exact (NoReport.entries _ _ _ (by simp [Node.restart, Node.acCall])).one
+        · exact NoReport.nil.one
+  exact hone q q' e e' ℓ ℓ' he hc ht he' hc' ht'
+
+/-- **The report behind a signature.** A logged signature is the FG attempt at `q + 1` paired
+with an actual report at `q` in the same event, and its height pair is the entry of the
+report's source in the store before the report (which the attempt does not change). -/
+theorem signAt_report {x : V} {k : Nat} {a : FG.Att (Fintype.card V)} (hs : SignAt r x k a) :
+    ∃ q Φ E, ReportEntry r x k q Φ E ∧
+      (∃ e, (eventLog r x k)[q+1]? = some e ∧ e.cut = .fg (.attest E (some a))) ∧
+      fgBeforeCall r x k (q+1) = fgBeforeCall r x k q ∧
+      let fg := fgBeforeCall r x k q
+      a.h = (fg.σ (fg.σ E.root).Th).h ∧ a.T = (fg.σ (fg.σ E.root).Th).Th := by
+  obtain ⟨B, -, e, he, hc⟩ := hs
+  obtain ⟨m, hm⟩ := List.mem_iff_getElem?.mp he
+  obtain ⟨q, e', ℓ, rfl, he', hc', hcall, hret⟩ := (eventLog_paired x k).2 m e B (some a) hm hc
+  have hrep : ReportEntry r x k q ℓ.frame B := ⟨e', he', ℓ, hc', hcall, rfl, hret⟩
+  obtain ⟨-, -, -, -, hfg, -⟩ := report_attest_pair hrep
+  refine ⟨q, ℓ.frame, B, hrep, ⟨e, hm, hc⟩, hfg, ?_⟩
+  have hans := attest_entry_answer hm hc
+  rw [hfg] at hans
+  obtain ⟨Λ', hatt⟩ : ∃ Λ', (fgBeforeCall r x k q).attest (Reads.atCut r x k).node.record
+      (Reads.atCut r x k).key B = some (a, Λ') := by
+    cases hx : (fgBeforeCall r x k q).attest (Reads.atCut r x k).node.record
+      (Reads.atCut r x k).key B with
+    | none => rw [hx] at hans; cases hans
+    | some z =>
+      rw [hx] at hans
+      obtain ⟨a', Λ'⟩ := z
+      cases Option.some.inj hans
+      exact ⟨Λ', rfl⟩
+  obtain ⟨-, -, hah, haT, -⟩ := FG.Record.createAtt_some hatt
+  exact ⟨hah, haT⟩
 
 end Consensus.EpbsGoldilocks
 
