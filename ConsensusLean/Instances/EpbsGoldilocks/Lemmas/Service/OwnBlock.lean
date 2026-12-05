@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Delivery
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Transition
@@ -539,7 +541,7 @@ theorem dutyStepLog_propose_index (y : V) (nd : EngineNode ep E) (s : Nat) {q : 
   swap
   · simp at hq
   rename_i hsel
-  rw [if_pos hsel]
+  rw [ite_eq_left_of_eq_true _ _ (eq_true hsel)]
   dsimp only at hq ⊢
   rw [actLog_propose_log] at hq ⊢
   have hlen : (entries nd.st (.duty (.propose s))
@@ -639,6 +641,25 @@ end Engine
 
 end CallLog
 
+theorem duties_propose {ep : EpbsParams} {V : Type} [Fintype V] (E : Env V) {t : Time}
+    (ht0 : t > 0) (htm : t % (4 * E.ΔAC) = 0) :
+    ∃ rest, (Model.protoOf (epbsFamily ep) E).duties t =
+      .tick t :: .propose (t / (4 * E.ΔAC)).toNat :: rest ∧
+      ∀ s, Duty.propose s ∉ rest := by
+  refine ⟨(if t % (4 * E.ΔAC) = 2 * E.ΔAC then [.offer ((t / (4 * E.ΔAC)).toNat + 1)]
+      else []) ++ [.receive t, .release, .attest, .retry], ?_, ?_⟩
+  · unfold Model.protoOf epbsFamily
+    dsimp only
+    rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨ht0, htm⟩)]; rfl
+  · intro s h
+    rcases List.mem_append.mp h with h | h
+    · split_ifs at h
+      · rcases h with _ | ⟨_, h⟩
+        cases h
+      · cases h
+    · rcases h with _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, h⟩⟩⟩⟩
+      cases h
+
 section Event
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
@@ -727,6 +748,104 @@ theorem own_propose_block_entry {y : V} {k : Nat} {e} (he : e ∈ eventLog r y k
   have := CallLog.dutyStepLog_propose_block r.2 y _ s he' ho hc
   rw [hL] at this
   exact this
+
+/-- **The index form of the own block entry of a proposal**: the store replayed to the entry is
+the proposal read's store, and the entry right before it is the propose duty's AC proposal call,
+on that store's frame. -/
+theorem own_propose_index {y : V} {k p : Nat} {e} (hp : (eventLog r y k)[p]? = some e) {s o}
+    (ho : e.origin = .own (some (.propose s)) o true) {B : Beacon (Fintype.card V)}
+    {acc : Bool} (hc : e.cut = .fg (.block B acc)) :
+    fgBeforeCall r y k p = (proposalRead ep r k y (evtTime r k)).node.fg ∧
+      ∃ pp eₚ ℓ, pp + 1 = p ∧ (eventLog r y k)[pp]? = some eₚ ∧
+        eₚ.origin = .duty (.propose s) ∧ eₚ.cut = .ac ℓ ∧ ℓ.call = .proposal ∧
+        ℓ.frame = (proposalRead ep r k y (evtTime r k)).node.fg.toFrame := by
+  classical
+  obtain ⟨t, hev, ht0, htm, hs, -⟩ := eventLog_own_propose (List.mem_of_getElem? hp) ho
+  have hte : evtTime r k = t := by
+    simp [evtTime, Model.Run.cutTime, hev, Model.Event.time]
+  rw [hte]
+  obtain ⟨rest, hd, hnr⟩ := duties_propose (ep := ep) r.1 ht0 htm
+  rw [← hs] at hd
+  have haw : r.1.awake y t = true := by
+    by_contra haw
+    have : eventLog r y k = [] := by
+      unfold eventLog; rw [hev]; simp [CallLog.tickLog, haw]
+    rw [this] at hp; simp at hp
+  let start : CallLog.EngineNode ep r.1 :=
+    ⟨(Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore k y).st t
+      (Model.mempool r.2.inbox y t), (r.2.stateBefore k y).seen⟩
+  let A := CallLog.dutyStepLog r.2 y start (.tick t)
+  let P := CallLog.dutyStepLog r.2 y A.1.1 (.propose s)
+  obtain ⟨g, hgo, hg⟩ : ∃ g : List (LogEntry (params (r.2.stateBefore k y).st)),
+      (∀ x ∈ g, ∀ o b, x.origin ≠ .own (some (.propose s)) o b) ∧ eventLog r y k =
+      (CallLog.runDutiesLog r.2 y start ((Model.protoOf (epbsFamily ep) r.1).duties t)).2 ++ g := by
+    unfold eventLog
+    rw [hev]
+    simp only [ite_true]
+    unfold CallLog.tickLog
+    simp only [haw, ite_true]
+    refine ⟨_, ?_, rfl⟩
+    intro x hx o b hxo
+    exact absurd (CallLog.releaseAllLog_own_mem r.2 hx hxo) (by simp)
+  have hR : (CallLog.runDutiesLog r.2 y start ((Model.protoOf (epbsFamily ep) r.1).duties t)).2 =
+      A.2 ++ (P.2 ++ (CallLog.runDutiesLog r.2 y P.1.1 rest).2) := by
+    rw [hd]
+    exact (CallLog.runDutiesLog_cons' r.2 y start _ _).trans
+      (congrArg (A.2 ++ ·) (CallLog.runDutiesLog_cons' r.2 y A.1.1 _ _))
+  rw [hR] at hg
+  have hRo : ∀ x ∈ (CallLog.runDutiesLog r.2 y P.1.1 rest).2, ∀ o b,
+      x.origin ≠ .own (some (.propose s)) o b :=
+    fun x hx o b hxo => CallLog.runDutiesLog_not_own_mem r.2 hx (hnr s) hxo
+  rw [hg] at hp
+  -- the entry is in the propose duty's log, at its index 1
+  have hpA : A.2.length ≤ p := by
+    by_contra hlt
+    rw [List.append_assoc, List.getElem?_append_left (by omega)] at hp
+    cases CallLog.dutyStepLog_own_mem r.2 (List.mem_of_getElem? hp) ho
+  have hpP : (P.2 ++ ((CallLog.runDutiesLog r.2 y P.1.1 rest).2 ++ g))[p - A.2.length]? =
+      some e := by
+    rw [List.append_assoc, List.getElem?_append_right hpA, List.append_assoc] at hp
+    exact hp
+  have hqP : P.2[p - A.2.length]? = some e := by
+    by_cases hlt : p - A.2.length < P.2.length
+    · rwa [List.getElem?_append_left hlt] at hpP
+    · rw [List.getElem?_append_right (by omega)] at hpP
+      rcases List.mem_append.mp (List.mem_of_getElem? hpP) with hx | hx
+      · exact (hRo e hx o true ho).elim
+      · exact (hgo e hx o true ho).elim
+  obtain ⟨hq1, e₀, he₀, he₀o, he₀c⟩ := CallLog.dutyStepLog_propose_index r.2 y A.1.1 s hqP ho hc
+  have hL : A.1.1.st = proposalRead ep r k y t := by
+    change (CallLog.dutyStepLog r.2 y start (.tick t)).1.1.st = _
+    rw [CallLog.dutyStepLog_state]; rfl
+  obtain ⟨Pt, hPt⟩ : ∃ Pt, P.2 = e₀ :: Pt := by
+    cases hP : P.2 with
+    | nil => rw [hP] at he₀; cases he₀
+    | cons x Pt => rw [hP] at he₀; cases he₀; exact ⟨Pt, rfl⟩
+  refine ⟨?_, A.2.length, e₀, _, by omega, ?_, he₀o, he₀c, rfl, ?_⟩
+  · have hp' : p = A.2.length + 1 := by omega
+    have hrep := dutyStepLog_replay r.2 y start (.tick t)
+    rw [← hL]
+    unfold fgBeforeCall
+    rw [hg, hp', hPt, List.append_assoc, List.take_append,
+      List.take_of_length_le (by omega), Nat.add_sub_cancel_left, List.foldl_append]
+    simp only [List.cons_append, List.take_succ_cons, List.take_zero, List.foldl_cons,
+      List.foldl_nil, he₀c]
+    convert hrep using 2
+    case e'_4 => rfl
+    funext st x
+    rcases x with ⟨o', c, pre, post⟩
+    cases c with
+    | ac ℓ => rfl
+    | fg l =>
+      cases l with
+      | block B accepted => cases accepted <;> rfl
+      | attest B a => rfl
+      | attestation a => rfl
+  · rw [hg, List.append_assoc, List.getElem?_append_right le_rfl, Nat.sub_self,
+      List.append_assoc, List.getElem?_append_left (by rw [hPt]; simp)]
+    exact he₀
+  · change Goldilocks.Node.frame A.1.1.st.node = _
+    rw [hL]; rfl
 
 end Event
 
