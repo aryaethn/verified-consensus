@@ -38,8 +38,8 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSyst
 /-- The regular update's record is the old one or its unvetoed confirmation `b`. -/
 private theorem regular_lc_cases {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {s : Nat} {b : Node}
-    (hc : Confirmation.getConfirmation Φ s {A.headView Φ s ⊤ with support :=
-      (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support} = some b) :
+    (hc : Confirmation.getConfirmation Φ s { A.headView Φ s ⊤ with support :=
+      (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support } = some b) :
     (AC.regular sp A Φ t s).latestConfirmed = A.latestConfirmed ∨
       (¬ AC.veto sp A Φ t b ∧ (AC.regular sp A Φ t s).latestConfirmed = b) := by
   classical
@@ -124,8 +124,8 @@ private theorem regular_write_held (hv : (epbsSystem ep V).Valid r) {v : V} {a p
     (hmaj : ∀ t s, r.2.events[a]? = some (.tick v t) →
       (Family.params (Reads.atCut r v a)).slot t = s + 1 →
       lo ≤ s ∧ RegularMajority (Family.params (Reads.atCut r v a))
-        (eraseState {(Reads.atCut r v a).node.ac with
-          input := Blocks.encodeTxs (Model.mempool r.2.inbox v t)})
+        (eraseState { (Reads.atCut r v a).node.ac with
+          input := Blocks.encodeTxs (Model.mempool r.2.inbox v t) })
         (eraseFrame (Goldilocks.Node.frame (Reads.atCut r v a).node)) s b) :
     x = b ∧ a < r.2.events.length ∧ ∃ s e, lo ≤ s ∧
       (⟨b, s, true, e⟩ : Lock) ∈ (Reads.atCut r v (a + 1)).node.ac.locks := by
@@ -182,14 +182,14 @@ private theorem regular_write_held (hv : (epbsSystem ep V).Valid r) {v : V} {a p
   obtain ⟨-, hL, -⟩ := tick_regularPhase_read_fields v (r.2.stateBefore a v) t hawake hs hphase
   rw [step, hL]
   have hT := AC.tick_regular_read_fields
-    (A := eraseState {(Reads.atCut r v a).node.ac with
-      input := Blocks.encodeTxs (Model.mempool r.2.inbox v t)})
+    (A := eraseState { (Reads.atCut r v a).node.ac with
+      input := Blocks.encodeTxs (Model.mempool r.2.inbox v t) })
     (Φ := eraseFrame (Goldilocks.Node.frame (Reads.atCut r v a).node))
     (Reads.atCut r v a).key (hpre ▸ hjoin') hslot hphase
   have hact : (Family.act ((Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore a v).st t
       (Model.mempool r.2.inbox v t)) (Duty.tick t)).1.node.ac.locks =
-      (AC.tick sp (eraseState {(Reads.atCut r v a).node.ac with
-        input := Blocks.encodeTxs (Model.mempool r.2.inbox v t)})
+      (AC.tick sp (eraseState { (Reads.atCut r v a).node.ac with
+        input := Blocks.encodeTxs (Model.mempool r.2.inbox v t) })
         (eraseFrame (Goldilocks.Node.frame (Reads.atCut r v a).node)) t
         (Reads.atCut r v a).key).1.locks := rfl
   rw [hact, hT.1, ← hpre, ← hfr]
@@ -405,8 +405,8 @@ def RegularWriteMajority (r : (epbsSystem ep V).Run) (B : Beacon (Fintype.card V
     (Family.params (Reads.atCut r v a)).slot t = s + 1 →
     RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r v (a + 1)).node.ac.latestConfirmed →
     B.slot ≤ s ∧ RegularMajority (Family.params (Reads.atCut r v a))
-      (eraseState {(Reads.atCut r v a).node.ac with
-        input := Blocks.encodeTxs (Model.mempool r.2.inbox v t)})
+      (eraseState { (Reads.atCut r v a).node.ac with
+        input := Blocks.encodeTxs (Model.mempool r.2.inbox v t) })
       (eraseFrame (Goldilocks.Node.frame (Reads.atCut r v a).node)) s ⟨B.root, .pending⟩
 
 theorem regularWriteMajority_iff {B : Beacon (Fintype.card V)} {d : Time} :
@@ -415,8 +415,8 @@ theorem regularWriteMajority_iff {B : Beacon (Fintype.card V)} {d : Time} :
       (Family.params (Reads.atCut r v a)).slot t = s + 1 →
       RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r v (a + 1)).node.ac.latestConfirmed →
       B.slot ≤ s ∧ RegularMajority (Family.params (Reads.atCut r v a))
-        (eraseState {(Reads.atCut r v a).node.ac with
-          input := Blocks.encodeTxs (Model.mempool r.2.inbox v t)})
+        (eraseState { (Reads.atCut r v a).node.ac with
+          input := Blocks.encodeTxs (Model.mempool r.2.inbox v t) })
         (eraseFrame (Goldilocks.Node.frame (Reads.atCut r v a).node)) s ⟨B.root, .pending⟩ :=
   Iff.rfl
 
