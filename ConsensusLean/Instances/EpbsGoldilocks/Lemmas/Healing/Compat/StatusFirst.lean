@@ -124,11 +124,24 @@ def SlowFirstRead (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : T
         RegularRead r w i R L.slot x ∧ r.2.cutTime (i + 1) ≤ z ∧ RunExtends r L.target x ∧
         X ∈ HonestBlocks r ∧ X.root = x.root
 
+theorem slowFirstRead_iff {Q : Lock → Nat → Prop} {z : Time} : SlowFirstRead r Q z ↔
+    ∀ L n, Q L n → L.fast = false → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+      r.2.cutTime (j + 1) ≤ z → c.slot = L.slot + 1 → BallotAbove r L.target.root c →
+      ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+        ∃ (w : V) (i : Nat) (R : Tally (Fintype.card V)) (x : Node)
+          (X : Beacon (Fintype.card V)),
+          RegularRead r w i R L.slot x ∧ r.2.cutTime (i + 1) ≤ z ∧ RunExtends r L.target x ∧
+          X ∈ HonestBlocks r ∧ X.root = x.root := Iff.rfl
+
 /-- **Named input: the first-successor cover of a fast source** (`StatusFirstCount` for fast
 `L`; the optimistic first transfer). -/
 def StatusFirstCountFast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) :
     Prop :=
   StatusFirstCount r (fun L n => Q L n ∧ L.fast = true) z
+
+theorem statusFirstCountFast_iff {Q : Lock → Nat → Prop} {z : Time} :
+    StatusFirstCountFast r Q z ↔ StatusFirstCount r (fun L n => Q L n ∧ L.fast = true) z :=
+  Iff.rfl
 
 /-- **`StatusFirstCount` from the slow sources' confirming reads and the fast sources' cover.**
 A slow source's first successor inherits a strict majority of unique supporters

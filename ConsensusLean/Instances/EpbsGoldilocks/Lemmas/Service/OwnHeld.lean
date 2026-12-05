@@ -346,12 +346,17 @@ theorem released_item_dutyStep {i : Nat} {v : V} {s : Nat} (hpos : 0 < s)
           (fun d hd s' h => hn s' (h ▸ hd)) _ hO₃ o ho' it hm).elim
   · exact (FGProjection.Calls.gossip_items r.2 _ _ t o ho' it hm).elim
 
-/-- **An honest proposer holds its own block after the proposal tick.** The block `B` proposed
-at event `i`, of slot `s > 0`, is in its proposer's tree at the cut after the event. -/
-theorem proposal_held_after (hv : (epbsSystem ep V).Valid r)
+/-- **An honest proposer accepts its own block at the proposal tick.** The block `B` proposed
+at event `i`, of slot `s > 0`, is accepted by its proposer at event `i`, by an own block call of
+the propose duty of `s`, at index `p` of the event's log. -/
+theorem proposal_own_accept (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {i : Nat} {B : Beacon (Fintype.card V)}
     (hB : HonestProposal r i B) (hs0 : 0 < B.slot) :
-    B ∈ (Reads.atCut r (r.2.key B.proposer) (i + 1)).node.fg.tree := by
+    let y := r.2.key B.proposer
+    AcceptAt r y i B ∧ ∃ (p : Nat) (e : LogEntry (params (r.2.stateBefore i y).st))
+      (o : Object (Fintype.card V)), (eventLog r y i)[p]? = some e ∧
+      e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) := by
+  intro y
   classical
   obtain ⟨⟨htick, o, ho, it, hm, ha, hBeq⟩, -⟩ := hB
   set v := r.2.key B.proposer with hv'
@@ -460,7 +465,17 @@ theorem proposal_held_after (hv : (epbsSystem ep V).Valid r)
     have horig := CallLog.ingestLog_origin _ _ _ _ e he
     cases acc with
     | false => exact (own_call_not_refused hv he₂ horig hc).elim
-    | true => exact Family.accept_tree hv ⟨hil, e, he₂, hc⟩
+    | true =>
+      obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he₂
+      exact ⟨⟨hil, e, he₂, hc⟩, p, e, _, hp, horig, hc⟩
+
+/-- **An honest proposer holds its own block after the proposal tick.** The block `B` proposed
+at event `i`, of slot `s > 0`, is in its proposer's tree at the cut after the event. -/
+theorem proposal_held_after (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hB : HonestProposal r i B) (hs0 : 0 < B.slot) :
+    B ∈ (Reads.atCut r (r.2.key B.proposer) (i + 1)).node.fg.tree :=
+  Family.accept_tree hv (proposal_own_accept hv hnc hB hs0).1
 
 end Event
 
