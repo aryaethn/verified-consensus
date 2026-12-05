@@ -39,7 +39,6 @@ Goldilocks' transfers supply it: the next transfer from the previous slot's hone
   supported in the cast's views (`honest_votes_in_early_view`); honest seats emit once, and every
   held ballot of an honest seat was emitted, so none equivocates; every participant is a seat. -/
 
-set_option linter.style.longFile 1600
 
 public section
 
