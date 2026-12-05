@@ -153,6 +153,57 @@ noncomputable def nativeTrace :
   awake y t := E.awake (rho.key y) t = true ∧ 0 ≤ t ∧ t ≤ rho.horizon
   observationHorizon := some rho.horizon
 
+theorem nativeTrace_init_eq (y : Fin (Fintype.card V)) :
+    (nativeTrace S P rho hn).init y = (stateAt S P rho hn (rho.key y) 0).node := by rfl
+
+theorem nativeTrace_node_eq (k : Nat) :
+    (nativeTrace S P rho hn).node k =
+      (match (nativeAddresses S P rho hn rho.events.length)[k]? with
+      | none => ⟨0, hn⟩
+      | some (i, _) => match rho.events[i]? with
+        | none => ⟨0, hn⟩
+        | some e => rho.ownKey e.node) := by rfl
+
+theorem nativeTrace_time_eq (k : Nat) :
+    (nativeTrace S P rho hn).time k =
+      (match (nativeAddresses S P rho hn rho.events.length)[k]? with
+      | none => rho.horizon + 1
+      | some (i, j) => match rho.events[i]? with
+        | none => rho.horizon + 1
+        | some e => ((timedCutsAt S P rho hn e.node i)[j]?).map Prod.fst
+          |>.getD (rho.horizon + 1)) := by rfl
+
+theorem nativeTrace_event_eq (k : Nat) :
+    (nativeTrace S P rho hn).event k =
+      (((nativeAddresses S P rho hn rho.events.length)[k]?).map Prod.fst).getD
+        rho.events.length := by rfl
+
+theorem nativeTrace_pos_eq (k : Nat) :
+    (nativeTrace S P rho hn).pos k =
+      (((nativeAddresses S P rho hn rho.events.length)[k]?).map Prod.snd).getD 0 := by rfl
+
+theorem nativeTrace_post_eq (k : Nat) :
+    (nativeTrace S P rho hn).post k =
+      (match (nativeAddresses S P rho hn rho.events.length)[k]? with
+      | none => (stateAt S P rho hn (rho.key ⟨0, hn⟩) rho.events.length).node
+      | some (i, j) => match rho.events[i]? with
+        | none => (stateAt S P rho hn (rho.key ⟨0, hn⟩) rho.events.length).node
+        | some e => timedMicroState S P rho hn e.node i (j + 1)) := by rfl
+
+theorem nativeTrace_label_eq (k : Nat) :
+    (nativeTrace S P rho hn).label k =
+      ((nativeAddresses S P rho hn rho.events.length)[k]? >>= fun (i, j) =>
+        rho.events[i]? >>= fun e => ((timedCutsAt S P rho hn e.node i)[j]?).map Prod.snd) := by
+  rfl
+
+theorem nativeTrace_awake_iff (y : Fin (Fintype.card V)) (t : Time) :
+    (nativeTrace S P rho hn).awake y t ↔
+      E.awake (rho.key y) t = true ∧ 0 ≤ t ∧ t ≤ rho.horizon := by
+  rfl
+
+theorem nativeTrace_observationHorizon_eq :
+    (nativeTrace S P rho hn).observationHorizon = some rho.horizon := by rfl
+
 /-- Both component projections use exactly the native trace's call indices. -/
 noncomputable def nativeACTrace : ACTrace (goldilocksNode (S.params (pubOf E) hn)) where
   init y := (nativeTrace S P rho hn).init y |>.ac
@@ -166,6 +217,51 @@ noncomputable def nativeACTrace : ACTrace (goldilocksNode (S.params (pubOf E) hn
   post k := (nativeTrace S P rho hn).post k |>.ac
   awake := (nativeTrace S P rho hn).awake
   observationHorizon := some rho.horizon
+
+theorem nativeACTrace_init_eq (y : Fin (Fintype.card V)) :
+    (nativeACTrace S P rho hn).init y = ((nativeTrace S P rho hn).init y).ac := by rfl
+
+theorem nativeACTrace_post_eq (k : Nat) :
+    (nativeACTrace S P rho hn).post k = ((nativeTrace S P rho hn).post k).ac := by rfl
+
+theorem nativeACTrace_node_eq (k : Nat) :
+    (nativeACTrace S P rho hn).node k = (nativeTrace S P rho hn).node k := by rfl
+
+theorem nativeACTrace_time_eq (k : Nat) :
+    (nativeACTrace S P rho hn).time k = (nativeTrace S P rho hn).time k := by rfl
+
+theorem nativeACTrace_event_eq (k : Nat) :
+    (nativeACTrace S P rho hn).event k = (nativeTrace S P rho hn).event k := by rfl
+
+theorem nativeACTrace_pos_eq (k : Nat) :
+    (nativeACTrace S P rho hn).pos k = (nativeTrace S P rho hn).pos k := by rfl
+
+theorem nativeACTrace_label_eq (k : Nat) :
+    (nativeACTrace S P rho hn).label k =
+      ((nativeTrace S P rho hn).label k >>= fun c => match c with
+        | .ac l => some l
+        | .fg _ => none) := by rfl
+
+theorem nativeACTrace_label_some_iff (k : Nat)
+    (l : ACLabel (goldilocksNode (S.params (pubOf E) hn))) :
+    (nativeACTrace S P rho hn).label k = some l ↔
+      (nativeTrace S P rho hn).label k = some (.ac l) := by
+  rw [nativeACTrace_label_eq]
+  cases h : (nativeTrace S P rho hn).label k with
+  | none => simp
+  | some c => cases c <;> simp
+
+theorem nativeACTrace_awake_iff (y : Fin (Fintype.card V)) (t : Time) :
+    (nativeACTrace S P rho hn).awake y t ↔ (nativeTrace S P rho hn).awake y t := by rfl
+
+theorem nativeACTrace_observationHorizon_eq :
+    (nativeACTrace S P rho hn).observationHorizon = some rho.horizon := by rfl
+
+theorem nativeACTrace_restartAt_iff (y : Fin (Fintype.card V)) (k : Nat) :
+    (nativeACTrace S P rho hn).RestartAt y k ↔
+      ∃ l, (nativeTrace S P rho hn).CallAt y k (.ac l) ∧ l.call = .restart := by
+  simp only [ACTrace.RestartAt, Trace.CallAt, nativeACTrace_node_eq,
+    nativeACTrace_label_some_iff S P rho hn]
 
 noncomputable def nativeFGTrace :
     FGTrace (S.params (pubOf E) hn).toParams (AC.Payload (Fintype.card V)) where
