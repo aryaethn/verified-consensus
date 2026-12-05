@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
 public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
@@ -1581,17 +1582,22 @@ private theorem mute_ac {sp : Goldilocks.AC.ACParams} {e : LogEntry sp}
   ⟨silent_ac he hc hm, fun ℓ' hℓ' => by rw [he] at hℓ'; cases hℓ'; exact hr,
     fun D h => by rw [he] at h; cases h⟩
 
-/-- The tally `q` reads the erased frame of a store whose blocks `U` holds and whose finalized
-block descends, in `U`'s store, from `L`'s. -/
+/-- The tally `q` reads the erased frame of a store whose blocks `U` holds, whose finalized
+block descends, in `U`'s store, from `L`'s, whose block map extends `L`'s, and which is
+reachable when `L`'s store is. -/
 def FrameAbove (L U : Local ep p) (q : Tally (params L).n) : Prop :=
   ∃ st : Goldilocks.Store (params L).toParams (epbsAC (params L)).Payload,
     q.frame = eraseFrame st.toFrame ∧ (∀ X ∈ st.tree, X ∈ U.node.fg.tree) ∧
-      Goldilocks.Anc U.node.fg.tree L.node.fg.F st.F
+      Goldilocks.Anc U.node.fg.tree L.node.fg.F st.F ∧
+      (∀ ρ X, L.node.fg.blocks ρ = some X → st.blocks ρ = some X) ∧
+      ∀ g, L.node.fg.Reachable g → st.Reachable g
 
 theorem frameAbove_iff {L U : Local ep p} {q : Tally (params L).n} : FrameAbove L U q ↔
     ∃ st : Goldilocks.Store (params L).toParams (epbsAC (params L)).Payload,
       q.frame = eraseFrame st.toFrame ∧ (∀ X ∈ st.tree, X ∈ U.node.fg.tree) ∧
-        Goldilocks.Anc U.node.fg.tree L.node.fg.F st.F := Iff.rfl
+        Goldilocks.Anc U.node.fg.tree L.node.fg.F st.F ∧
+        (∀ ρ X, L.node.fg.blocks ρ = some X → st.blocks ρ = some X) ∧
+        ∀ g, L.node.fg.Reachable g → st.Reachable g := Iff.rfl
 
 /-- New tallies from `L` to `U`, each with an emitted HEAD emitted by a logged AC call, at a
 time where `L` is joined, ready when FULL, on a frame above `L`'s finalized block. -/
@@ -1776,6 +1782,7 @@ structure HeadFrame (t : Time) (L U : Local ep p) (log : List (LogEntry (params 
   asrc : ∀ D, (∃ e ∈ log, e.cut = .fg (.block D true)) → ∃ x ∈ U.seen, AcceptSource ep D x
   fmono : Goldilocks.Anc U.node.fg.tree L.node.fg.F U.node.fg.F
   voter : VoterLog t L U log
+  reach : ∀ g, L.node.fg.Reachable g → U.node.fg.Reachable g
 
 private theorem HeadFrame.empty {t : Time} {L U : Local ep p}
     (h : U.node.ac.heads = L.node.ac.heads) (ht : U.time = L.time)
@@ -1789,7 +1796,11 @@ private theorem HeadFrame.empty {t : Time} {L U : Local ep p}
     (hsg : ∀ z ∈ L.seen, z ∈ U.seen := by
       intro z hz; first | exact hz | exact List.mem_cons_of_mem _ hz | (rw [seen_rel]; exact hz))
     (hF : U.node.fg.F = L.node.fg.F := by
-      first | rfl | (rw [(FGProjection.Calls.release_node _).1])) :
+      first | rfl | (rw [(FGProjection.Calls.release_node _).1]))
+    (hreach : ∀ g, L.node.fg.Reachable g → U.node.fg.Reachable g := by
+      first
+      | exact fun _ h => h
+      | (rw [(FGProjection.Calls.release_node _).1]; exact fun _ h => h)) :
     HeadFrame t L U [] :=
   ⟨fun x hx => h ▸ hx, fun hb => ⟨ht ▸ hb.1, ht ▸ hb.2.1, fun x hx => hb.2.2 x (h ▸ hx)⟩,
     fun _ hs x hx => hs x (h ▸ hx), fun hn => by unfold HeadsNodup at hn ⊢; rw [h]; exact hn,
@@ -1797,7 +1808,7 @@ private theorem HeadFrame.empty {t : Time} {L U : Local ep p}
     fun _ he => (nomatch he), .of_noneExt htl.1, fun _ _ hx hn => absurd (h ▸ hx) hn,
     .of_noReg htl.2.1, .of_noKind htl.2.2.1, .of_eq hfg hob hbl fun _ he => (nomatch he),
     fun _ hP hn => absurd (by unfold State.holds at hP ⊢; rw [hev] at hP; exact hP) hn, hsg,
-    fun _ ⟨_, he, _⟩ => (nomatch he), hF ▸ Relation.ReflTransGen.refl, .of_noKind htl.2.2.2⟩
+    fun _ ⟨_, he, _⟩ => (nomatch he), hF ▸ Relation.ReflTransGen.refl, .of_noKind htl.2.2.2, hreach⟩
 
 theorem HeadFrame.treeSub {t : Time} {L U : Local ep p} {log : List (LogEntry (params L))}
     (h : HeadFrame t L U log) : ∀ X ∈ L.node.fg.tree, X ∈ U.node.fg.tree :=
@@ -1841,13 +1852,14 @@ private theorem HeadFrame.append {t : Time} {L U W : Local ep p}
     let ⟨ys, hy, hys⟩ := k.tal
     ⟨ys ++ xs, by rw [hy, hx, List.append_assoc], fun q hq a ha =>
       (List.mem_append.mp hq).elim
-        (fun hq => let ⟨⟨e, he, hE⟩, hj, hr, st, hst, hT, hA⟩ := hys q hq a ha
+        (fun hq => let ⟨⟨e, he, hE⟩, hj, hr, st, hst, hT, hA, hσ, hρ⟩ := hys q hq a ha
           ⟨⟨e, List.mem_append_right _ he, hE⟩, AC.joined_congr h.rst hj, hr, st, hst, hT,
-            (h.fmono.mono fun X hX => HeadFrame.treeSub k X hX).trans hA⟩)
-        (fun hq => let ⟨⟨e, he, hE⟩, hj, hr, st, hst, hT, hA⟩ := hxs q hq a ha
+            (h.fmono.mono fun X hX => HeadFrame.treeSub k X hX).trans hA,
+            fun ρ X hX => hσ ρ X (h.store.1 ρ X hX), fun g hg => hρ g (h.reach g hg)⟩)
+        (fun hq => let ⟨⟨e, he, hE⟩, hj, hr, st, hst, hT, hA, hσ, hρ⟩ := hxs q hq a ha
           ⟨⟨e, List.mem_append_left _ he, hE⟩, hj, hr.mono k.egrow, st, hst,
             fun X hX => HeadFrame.treeSub k X (hT X hX),
-            hA.mono fun X hX => HeadFrame.treeSub k X hX⟩)⟩,
+            hA.mono fun X hX => HeadFrame.treeSub k X hX, hσ, hρ⟩)⟩,
     fun hn x hx hxL => by
       by_cases hxU : x ∈ U.node.ac.heads
       · obtain ⟨e, he, hE⟩ := h.admit hn x hxU hxL
@@ -1901,7 +1913,8 @@ private theorem HeadFrame.append {t : Time} {L U W : Local ep p}
           let ⟨st, f3, f4, f5⟩ := f
           ⟨⟨e, List.mem_append_left _ he, hE⟩, W, hV, h1, h2, fun x hx => k.grow x (h3 x hx), h4,
             f1, f2, st, f3, f4,
-            (f5.mono fun X hX => HeadFrame.treeSub k X hX).trans k.fmono⟩)⟩⟩
+            (f5.mono fun X hX => HeadFrame.treeSub k X hX).trans k.fmono⟩)⟩,
+    fun g hg => k.reach g (h.reach g hg)⟩
 
 /-- A fragment whose log receives or emits no HEAD and whose pool and clock are unchanged. -/
 private theorem HeadFrame.quiet {t : Time} {L U : Local ep p} {log : List (LogEntry (params L))}
@@ -1916,15 +1929,16 @@ private theorem HeadFrame.quiet {t : Time} {L U : Local ep p} {log : List (LogEn
     (hsg : ∀ z ∈ L.seen, z ∈ U.seen := by
       intro z hz; first | exact hz | exact List.mem_cons_of_mem _ hz | (rw [seen_rel]; exact hz))
     (hF : U.node.fg.F = L.node.fg.F := by
-      first | rfl | (rw [(FGProjection.Calls.release_node _).1])) :
+      first | rfl | (rw [(FGProjection.Calls.release_node _).1]))
+    (hreach : ∀ g, L.node.fg.Reachable g → U.node.fg.Reachable g := by exact fun _ h => h) :
     HeadFrame t L U log :=
-  have h0 := HeadFrame.empty (t := t) h ht he htl hrt hfg hob hbl hsg hF
+  have h0 := HeadFrame.empty (t := t) h ht he htl hrt hfg hob hbl hsg hF hreach
   ⟨h0.grow, h0.bound, h0.slot, h0.nodup, fun _ _ a _ e he hE => ((hlog e he).1.head a hE).elim,
     h0.egrow, fun P e he hE => ((hlog e he).1.env P hE).elim, hrt,
     fun e he => (hlog e he).2.1, .of_noneExt htl.1, fun _ _ hx hn => absurd (h ▸ hx) hn,
     .of_noReg htl.2.1, .of_noKind htl.2.2.1, .of_eq hfg hob hbl fun e he => (hlog e he).2.2,
     fun P hP hn => absurd (by unfold State.holds at hP ⊢; rw [he] at hP; exact hP) hn, hsg,
-    fun D ⟨e, he, hc⟩ => absurd hc ((hlog e he).2.2 D), h0.fmono, .of_noKind htl.2.2.2⟩
+    fun D ⟨e, he, hc⟩ => absurd hc ((hlog e he).2.2 D), h0.fmono, .of_noKind htl.2.2.2, hreach⟩
 
 /-- A fragment ends at any state with its end's node and clock, such as `publish` of the same
 call result. -/
@@ -1941,8 +1955,8 @@ private theorem HeadFrame.congr {t : Time} {L U U' : Local ep p} {log : List (Lo
     fun hb' hs' => hs.2 (h.slot hb' hs'), fun hn' => hd.2 (h.nodup hn'),
     fun hb' hn' a ha e he hE => hn ▸ h.hit hb' hn' a ha e he hE,
     fun x hx => hn ▸ h.egrow x hx, fun P e he hE => hn ▸ h.ehit P e he hE, hn ▸ h.rst, h.nores,
-    ⟨xs, hn ▸ hx, fun q hq a ha => let ⟨h1, h2, h3, st, hs, hT, hA⟩ := hxs q hq a ha
-      ⟨h1, h2, hn ▸ h3, st, hs, fun X hX => hn ▸ hT X hX, hn ▸ hA⟩⟩,
+    ⟨xs, hn ▸ hx, fun q hq a ha => let ⟨h1, h2, h3, st, hs, hT, hA, hσ, hρ⟩ := hxs q hq a ha
+      ⟨h1, h2, hn ▸ h3, st, hs, fun X hX => hn ▸ hT X hX, hn ▸ hA, hσ, hρ⟩⟩,
     fun hd' x hx' hxL => h.admit hd' x (hn ▸ hx') hxL,
     let ⟨ys, hy, hys⟩ := h.reg
     ⟨ys, hn ▸ hy, fun q hq hk =>
@@ -1958,7 +1972,8 @@ private theorem HeadFrame.congr {t : Time} {L U U' : Local ep p} {log : List (Lo
     ⟨ys, hn ▸ hy, fun q hq hk =>
       let ⟨hE, W, hV, h1, h2, h3, h4, f1, f2, f⟩ := hys q hq hk
       let ⟨st, f3, f4, f5⟩ := f
-      ⟨hE, W, hV, h1, h2, fun x hx => hn ▸ h3 x hx, h4, f1, f2, st, f3, f4, hn ▸ f5⟩⟩⟩
+      ⟨hE, W, hV, h1, h2, fun x hx => hn ▸ h3 x hx, h4, f1, f2, st, f3, f4, hn ▸ f5⟩⟩,
+    fun g hg => hn ▸ h.reach g hg⟩
 
 /-- An AC call at time `τ ∈ [0, t]`, other than a restart, on a node with `L`'s AC state, after
 FG cuts `cs`. -/
@@ -1978,7 +1993,8 @@ private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.
       exact fun _ h => by simp at h)
     (hsrc : ∀ D, .fg (.block D true) ∈ cs → ∃ x ∈ L.seen, AcceptSource ep D x := by
       exact fun _ h => by simp at h)
-    (hFanc : Goldilocks.Anc nd.fg.tree L.node.fg.F nd.fg.F := by exact Relation.ReflTransGen.refl) :
+    (hFanc : Goldilocks.Anc nd.fg.tree L.node.fg.F nd.fg.F := by exact Relation.ReflTransGen.refl)
+    (hreach : ∀ g, L.node.fg.Reachable g → nd.fg.Reachable g := by exact fun _ h => h) :
     HeadFrame t L (transition L ((Goldilocks.Node.acCall L.key nd τ c).1,
       cs ++ [(Goldilocks.Node.acCall L.key nd τ c).2]))
       (CallLog.entries L origin ((Goldilocks.Node.acCall L.key nd τ c).1,
@@ -2010,7 +2026,7 @@ private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.
       rcases he with he | rfl
       · obtain ⟨x, hx, rfl⟩ := List.mem_map.mp he
         rw [← hce]; exact hx
-      · simp only [Goldilocks.Node.acCall] at hce; cases hce), hFanc, ?voter⟩
+      · simp only [Goldilocks.Node.acCall] at hce; cases hce), hFanc, ?voter, hreach⟩
   case voter =>
     have hW := AC.voter_step (sp := params L) nd.ac (Goldilocks.Node.frame nd) τ L.key c hc
     rw [hnd] at hW
@@ -2122,7 +2138,8 @@ private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.
   · obtain ⟨qs, hq, hqs⟩ := hT.2
     refine ⟨qs, by rw [hac]; exact hq, fun q hm a ha => ?_⟩
     obtain ⟨⟨em, hem, hm'⟩, hj, hr, hΦ⟩ := hqs q hm a ha
-    refine ⟨⟨_, hmem, _, rfl, em, ?_, hm'⟩, hj, hac ▸ hr, nd.fg, hΦ, fun X hX => hX, hFanc⟩
+    refine ⟨⟨_, hmem, _, rfl, em, ?_, hm'⟩, hj, hac ▸ hr, nd.fg, hΦ, fun X hX => hX, hFanc,
+      hfg, hreach⟩
     change em ∈ ((epbsAC (params L)).step L.key nd.ac (Goldilocks.Node.frame nd) τ c).2
     rw [hnd]; exact hem
   · intro hn x hx hxL
@@ -2233,7 +2250,7 @@ private theorem HeadFrame.onBlock {t : Time} (L : Local ep p) (origin : Origin p
       (.block B) (by intro h; cases h) (by intro a h; cases h) [.fg (.block B true)]
       (by simp only [List.mem_singleton]; rintro x rfl ℓ; exact fg_ne_ac _ ℓ)
       (fun ρ Y hY => ?_) (fun D hD hn => ?_) (fun D hD => ?_) (fun D hD => ?_)
-      (onBlock_F_anc hfg')
+      (onBlock_F_anc hfg') (fun _ hg => hg.tail (Or.inl ⟨B, hfg'⟩))
     · change fg'.blocks ρ = some Y
       rw [hbl]
       have : ρ ≠ B.root := fun h => by rw [h, hnone] at hY; cases hY
@@ -2280,9 +2297,14 @@ private theorem HeadFrame.pre {t : Time} {L M U : Local ep p}
     (hsg : ∀ z ∈ L.seen, z ∈ M.seen := by
       intro z hz; first | exact hz | exact List.mem_cons_of_mem _ hz | (rw [seen_rel]; exact hz))
     (hF : M.node.fg.F = L.node.fg.F := by
-      first | rfl | (rw [(FGProjection.Calls.release_node _).1])) :
+      first | rfl | (rw [(FGProjection.Calls.release_node _).1]))
+    (hreach : ∀ g, L.node.fg.Reachable g → M.node.fg.Reachable g := by
+      first
+      | exact fun _ h => h
+      | (rw [(FGProjection.Calls.release_node _).1]; exact fun _ h => h)) :
     HeadFrame t L U log := by
-  have h := (HeadFrame.empty (t := t) (L := L) (U := M) hh ht he htl hrt hfg hob hbl hsg hF).append
+  have h := (HeadFrame.empty (t := t) (L := L) (U := M) hh ht he htl hrt hfg hob hbl hsg hF
+    hreach).append
     k
   exact h
 
@@ -2320,6 +2342,7 @@ private theorem HeadFrame.ingest {t : Time} (L : Local ep p) (o : Object p.n) (d
         (hF := by
           change (Goldilocks.Store.onAttestation _ _).F = _
           unfold Goldilocks.Store.onAttestation; split <;> rfl)
+        (hreach := fun _ hg => hg.tail (Or.inr ⟨_, rfl⟩))
       simp only [CallLog.entries, Goldilocks.Node.onAttestation, List.map_cons, List.map_nil,
         List.mem_singleton]
       rintro e rfl
@@ -2360,7 +2383,7 @@ private theorem HeadFrame.ingest {t : Time} (L : Local ep p) (o : Object p.n) (d
           B.root = some B
       · repeat erw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
         exact ⟨h.grow, h.bound, h.slot, h.nodup, h.hit, h.egrow, h.ehit, h.rst, h.nores, h.tal,
-          h.admit, h.reg, h.opt, h.store, h.eadm, h.sgrow, h.asrc, h.fmono, h.voter⟩
+          h.admit, h.reg, h.opt, h.store, h.eadm, h.sgrow, h.asrc, h.fmono, h.voter, h.reach⟩
       · repeat erw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
         exact h
     · exact HeadFrame.empty rfl rfl rfl
@@ -2534,7 +2557,7 @@ private theorem HeadFrame.act {t : Time} (L : Local ep p) (d : Duty)
   | retry =>
     have h := HeadFrame.retry (t := t) L.pending.length L
     exact ⟨h.grow, h.bound, h.slot, h.nodup, h.hit, h.egrow, h.ehit, h.rst, h.nores, h.tal,
-      h.admit, h.reg, h.opt, h.store, h.eadm, h.sgrow, h.asrc, h.fmono, h.voter⟩
+      h.admit, h.reg, h.opt, h.store, h.eadm, h.sgrow, h.asrc, h.fmono, h.voter, h.reach⟩
   | receive u =>
     obtain ⟨hu0, hut⟩ := hd u (Or.inl rfl)
     let M := {L with time := u, inbox := []}
@@ -2548,17 +2571,17 @@ private theorem HeadFrame.act {t : Time} (L : Local ep p) (d : Duty)
         .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩,
         .of_eq (fun _ => rfl) rfl (fun _ => rfl) fun _ he => (nomatch he),
         fun _ hP hn => absurd hP hn, fun _ hz => hz, fun _ ⟨_, he, _⟩ => (nomatch he),
-        Relation.ReflTransGen.refl, .of_noKind ⟨[], rfl, by simp⟩⟩
+        Relation.ReflTransGen.refl, .of_noKind ⟨[], rfl, by simp⟩, fun _ h => h⟩
     have h1 := h0.append h
     exact ⟨h1.grow, h1.bound, h1.slot, h1.nodup, h1.hit, h1.egrow, h1.ehit, h1.rst, h1.nores,
       h1.tal, h1.admit, h1.reg, h1.opt, h1.store, h1.eadm, h1.sgrow,
-      h1.asrc, h1.fmono, h1.voter⟩
+      h1.asrc, h1.fmono, h1.voter, h1.reach⟩
   | tick u =>
     obtain ⟨hu0, hut⟩ := hd u (Or.inr rfl)
     have h := HeadFrame.acCall (t := t) L (.duty (.tick u)) L.node rfl u (fun _ _ => ⟨hu0, hut⟩)
       .tick (by intro h; cases h) (by intro a h; cases h) [] (by simp)
     exact ⟨h.grow, h.bound, h.slot, h.nodup, h.hit, h.egrow, h.ehit, h.rst, h.nores, h.tal,
-      h.admit, h.reg, h.opt, h.store, h.eadm, h.sgrow, h.asrc, h.fmono, h.voter⟩
+      h.admit, h.reg, h.opt, h.store, h.eadm, h.sgrow, h.asrc, h.fmono, h.voter, h.reach⟩
   | propose s =>
     unfold CallLog.actLog
     dsimp only
@@ -2584,6 +2607,9 @@ private theorem HeadFrame.act {t : Time} (L : Local ep p) (d : Duty)
       (hF := by
         change (Family.release L).node.fg.F = L.node.fg.F
         rw [(FGProjection.Calls.release_node L).1])
+      (hreach := fun g hg => by
+        change (Family.release L).node.fg.Reachable g
+        rw [(FGProjection.Calls.release_node L).1]; exact hg)
       (he := by
         change (Family.release L).node.ac.envelopes = L.node.ac.envelopes
         rw [(FGProjection.Calls.release_node L).1])
@@ -2703,7 +2729,7 @@ theorem HeadFrame.tick {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.EngineNod
         .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩,
         .of_eq (fun _ => rfl) rfl (fun _ => rfl) fun _ he => (nomatch he),
         fun _ hP hn => absurd hP hn, fun _ hz => hz, fun _ ⟨_, he, _⟩ => (nomatch he),
-        Relation.ReflTransGen.refl, .of_noKind ⟨[], rfl, by simp⟩⟩
+        Relation.ReflTransGen.refl, .of_noKind ⟨[], rfl, by simp⟩, fun _ h => h⟩
     have hrun := HeadFrame.runDuties ρ y start (P.duties t) fun d hd u hu => by
       obtain rfl := duty_time (Or.inl hd) hu; exact ⟨ht, le_rfl⟩
     exact (h0.append hrun).append
@@ -2714,7 +2740,7 @@ theorem HeadFrame.tick {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.EngineNod
         .of_noReg (.of_eq rfl), .of_noKind ⟨[], rfl, by simp⟩,
         .of_eq (fun _ => rfl) rfl (fun _ => rfl) fun _ he => (nomatch he),
         fun _ hP hn => absurd hP hn, fun _ hz => hz, fun _ ⟨_, he, _⟩ => (nomatch he),
-        Relation.ReflTransGen.refl, .of_noKind ⟨[], rfl, by simp⟩⟩
+        Relation.ReflTransGen.refl, .of_noKind ⟨[], rfl, by simp⟩, fun _ h => h⟩
 
 theorem HeadFrame.deliver {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.EngineNode ep E)
     (o : (protoOf (epbsFamily ep) E).Object) :

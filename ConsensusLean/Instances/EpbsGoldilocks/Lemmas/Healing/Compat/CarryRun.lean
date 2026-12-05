@@ -34,7 +34,7 @@ theorem ballotAbove_of_le_F (hv : (epbsSystem ep V).Valid r) {a : HeadVote (Fint
     BallotAbove r P.root a := by
   obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp ha
   obtain ⟨-, -, -, hfa⟩ := mem_talliesAt hv hq hqa
-  obtain ⟨st, hst, hT, hA⟩ := frameAbove_iff.mp hfa
+  obtain ⟨st, hst, hT, hA, -⟩ := frameAbove_iff.mp hfa
   have hF := cast_frame_F_mem r hv hq hqa
   obtain ⟨A, -, -, -, -, -, -, -, -, -, -, ⟨self, e, he, hm⟩, -⟩ :=
     walkInput_of_head_cast r hv hq hqa
