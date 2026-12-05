@@ -65,10 +65,12 @@ recorded anchor is not above `⟨B, PENDING⟩` or is above `L.target`, and `L.t
 recorded domain; the recorded beacon votes carry a cover for `L.target`
 (`chooseStatus_of_carried_cover`); and every FULL edge at or below `L.target` was sampled before
 `c`'s deadline (FULL-domain retention). -/
-def StatusCast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop :=
-  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → L.slot < c.slot →
+def StatusCast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
+    L.slot < c.slot →
     BallotAbove r L.target.root c →
-    (∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot → BallotAbove r L.target.root b →
+    (∀ b j', j' < j → EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z →
+      L.slot < b.slot → BallotAbove r L.target.root b →
       RunExtends r L.target b.target) →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
@@ -87,10 +89,12 @@ def StatusCast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop :=
               (⟨p.slot, p.root, p.payload⟩, u) ∈
                 (Reads.atCut r (r.2.key c.signer) j).node.ac.observations) id
 
-theorem statusCast_iff {Q : Lock → Nat → Prop} : StatusCast r Q ↔
-  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → L.slot < c.slot →
+theorem statusCast_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCast r Q z ↔
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
+    L.slot < c.slot →
     BallotAbove r L.target.root c →
-    (∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot → BallotAbove r L.target.root b →
+    (∀ b j', j' < j → EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z →
+      L.slot < b.slot → BallotAbove r L.target.root b →
       RunExtends r L.target b.target) →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
@@ -188,15 +192,16 @@ theorem walk_head_heads {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Fra
 
 /-- **The status carry step from the voter's cast.** -/
 theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} (hFS : CastFrameStore r)
-    (hC : RefinedCountedBefore r Q) (hTS : HonestTargetSlot r) (hSC : StatusCast r Q) :
-    StatusCarryStep r Q := by
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
+    (hFS : CastFrameStore r) (hC : RefinedCountedBefore r Q) (hTS : HonestTargetSlot r)
+    (hSC : StatusCast r Q z) :
+    StatusCarryStep r Q z := by
   classical
   rw [statusCarryStep_iff]
-  intro L n hL hst c j hc hlt hab hprior
+  intro L n hL hst c j hc hjz hlt hab hprior
   obtain ⟨q, hq, hqe, hhon⟩ := emittedAt_iff.mp hc
   obtain ⟨B, hB, hBr, hW, ⟨S, K, hSK, hVK, hCarry, hMargin⟩, hReady⟩ :=
-    hSC L n hL hst c j hc hlt hab hprior q hq hqe
+    hSC L n hL hst c j hc hjz hlt hab hprior q hq hqe
   obtain ⟨ev, hev, -⟩ := cast_event r hv hq hqe
   have hi : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
   have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q hq).1
@@ -272,9 +277,10 @@ theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
 
 /-- **`StatusCarried` from the voter's casts.** -/
 theorem statusCarried_of_cast (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} (hFS : CastFrameStore r)
-    (hC : RefinedCountedBefore r Q) (hTS : HonestTargetSlot r) (hSC : StatusCast r Q) :
-    StatusCarried r Q :=
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
+    (hFS : CastFrameStore r) (hC : RefinedCountedBefore r Q) (hTS : HonestTargetSlot r)
+    (hSC : StatusCast r Q z) :
+    StatusCarried r Q z :=
   statusCarried_of_step (statusCarryStep_of_cast hv hnc hFS hC hTS hSC)
 
 end Consensus.EpbsGoldilocks

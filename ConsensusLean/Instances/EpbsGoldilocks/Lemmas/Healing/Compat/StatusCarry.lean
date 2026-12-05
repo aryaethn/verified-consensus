@@ -28,38 +28,43 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSyst
 slot than a FULL or EMPTY source `L` of `Q` and above `L`'s beacon, extends `L`'s target, given
 that every honest ballot emitted before `j`, of a later slot than `L` and above `L`'s beacon,
 does. -/
-def StatusCarryStep (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop :=
-  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → L.slot < c.slot →
+def StatusCarryStep (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
+    L.slot < c.slot →
     BallotAbove r L.target.root c →
-    (∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot → BallotAbove r L.target.root b →
+    (∀ b j', j' < j → EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z →
+      L.slot < b.slot → BallotAbove r L.target.root b →
       RunExtends r L.target b.target) →
     RunExtends r L.target c.target
 
-theorem statusCarryStep_iff {Q : Lock → Nat → Prop} : StatusCarryStep r Q ↔
-    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → L.slot < c.slot →
+theorem statusCarryStep_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCarryStep r Q z ↔
+    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
+      L.slot < c.slot →
       BallotAbove r L.target.root c →
-      (∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot → BallotAbove r L.target.root b →
+      (∀ b j', j' < j → EmittedAt r b j' → r.2.cutTime (j' + 1) ≤ z →
+        L.slot < b.slot → BallotAbove r L.target.root b →
         RunExtends r L.target b.target) →
       RunExtends r L.target c.target := Iff.rfl
 
 /-- **Every later honest ballot above a FULL or EMPTY source's beacon extends the source**, by
 strong induction on the ballot's emission index. -/
-theorem statusCarry_all {Q : Lock → Nat → Prop} (h : StatusCarryStep r Q) :
-    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → L.slot < c.slot →
+theorem statusCarry_all {Q : Lock → Nat → Prop} {z : Time} (h : StatusCarryStep r Q z) :
+    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+      r.2.cutTime (j + 1) ≤ z → L.slot < c.slot →
       BallotAbove r L.target.root c → RunExtends r L.target c.target := by
   intro L n hL hst c j
   induction j using Nat.strong_induction_on generalizing c with
   | _ j ih =>
-    intro hc hlt hab
-    exact statusCarryStep_iff.mp h L n hL hst c j hc hlt hab
-      fun b j' hj' hb hbl hbab => ih j' hj' b hb hbl hbab
+    intro hc hjz hlt hab
+    exact statusCarryStep_iff.mp h L n hL hst c j hc hjz hlt hab
+      fun b j' hj' hb hbz hbl hbab => ih j' hj' b hb hbz hbl hbab
 
 /-- **`StatusCarried` from the status carry step.** -/
-theorem statusCarried_of_step {Q : Lock → Nat → Prop} (h : StatusCarryStep r Q) :
-    StatusCarried r Q := by
+theorem statusCarried_of_step {Q : Lock → Nat → Prop} {z : Time} (h : StatusCarryStep r Q z) :
+    StatusCarried r Q z := by
   rw [statusCarried_iff]
-  intro L n L' n' hL _ hlt hst c j hc hcs _ hab
-  exact statusCarry_all h L n hL hst c j hc (hcs ▸ hlt) hab
+  intro L n L' n' hL _ hlt hst c j hc hjz hcs _ hab
+  exact statusCarry_all h L n hL hst c j hc hjz (hcs ▸ hlt) hab
 
 end Consensus.EpbsGoldilocks
 

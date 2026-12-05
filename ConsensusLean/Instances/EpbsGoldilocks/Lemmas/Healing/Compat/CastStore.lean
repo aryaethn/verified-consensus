@@ -242,8 +242,8 @@ theorem castFrameStore_of_run (hv : (epbsSystem ep V).Valid r) : CastFrameStore 
 
 /-- **`StatusCarried` from `StatusCast` alone.** -/
 theorem statusCarried_of_statusCast (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop}
-    (hC : RefinedCountedBefore r Q) (hSC : StatusCast r Q) : StatusCarried r Q :=
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
+    (hC : RefinedCountedBefore r Q) (hSC : StatusCast r Q z) : StatusCarried r Q z :=
   statusCarried_of_cast hv hnc (castFrameStore_of_run hv) hC (honestTargetSlot_of_run hv hnc) hSC
 
 end Consensus.EpbsGoldilocks
