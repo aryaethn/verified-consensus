@@ -9,6 +9,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Carrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -25,6 +26,7 @@ import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Model.Protection
 import ConsensusLean.Lemmas.Model.View
+import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
 
 /-! # Refined ancestry transport and pre-retreat walk replay -/
 
@@ -773,7 +775,7 @@ theorem own_proposal_envelope_at_cut {V : Type} [Fintype V] [DecidableEq V]
   change r.2.cutTime m = v at hu
   exact ⟨v, hu ▸ hmono.trans_eq hit, envelope_mono r.2 hv _ hik hk.le hp⟩
 
-private theorem cast_fullAncestor_ready_of_held {V : Type} [Fintype V] [DecidableEq V]
+private theorem preCut_fullAncestor_ready_of_held {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g : Time} (hr : HealthyRun r g)
     {i k : Nat} {B Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
     {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
@@ -788,10 +790,8 @@ private theorem cast_fullAncestor_ready_of_held {V : Type} [Fintype V] [Decidabl
     {w : Time} (hw : 0 ≤ w)
     (hwT : w ≤ slotStart r Q.slot) (hy : r.2.point.HonestAt y q.time)
     (hAwake : r.2.point.AwakeOnClosed y w q.time) :
-    let sp := Family.params (Reads.atCut r y k)
-    ∃ A, WalkInput sp q false A ∧
-      (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
-      ReadyPayload B A.holds (fun E => ∃ τ < q.time,
+    let A := (Reads.atCut r y k).node.ac
+    ReadyPayload B A.holds (fun E => ∃ τ < q.time,
         (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
   have hv := hr.1.1
   obtain ⟨e, he, het⟩ := cast_event r hv hq hh
@@ -802,9 +802,16 @@ private theorem cast_fullAncestor_ready_of_held {V : Type} [Fintype V] [Decidabl
   obtain ⟨E, ⟨v, hvE⟩, hb, τ, hτ, hobs⟩ := fullAncestor_ready_before_deadline hr hQ hpos hp
     hkind hB hpath hP hw hwT hlen (htime.trans ht) (htime.symm ▸ hut) hu
     ((het.trans ht) ▸ hH) (ht ▸ hy) (ht ▸ hAwake)
-  obtain ⟨A, -, -, -, -, -, hW, -, -, -, -, hemit, -, hEnv, hObs⟩ :=
-    walkInput_of_head_cast_retains_payload r hv hq hh
-  exact ⟨A, hW, hemit, E, ⟨v, hEnv hvE⟩, hb, τ, htime ▸ hτ, hObs hobs⟩
+  exact ⟨E, ⟨v, hvE⟩, hb, τ, htime ▸ hτ, hobs⟩
+
+private theorem ready_of_payload_subset {n : Nat} {B : Beacon n} {P A : State n} {t : Time}
+    (hEnv : P.envelopes ⊆ A.envelopes) (hObs : P.observations ⊆ A.observations)
+    (h : ReadyPayload B P.holds (fun E => ∃ τ < t,
+      (⟨E.slot, E.root, E.payload⟩, τ) ∈ P.observations) id) :
+    ReadyPayload B A.holds (fun E => ∃ τ < t,
+      (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
+  obtain ⟨E, ⟨u, hu⟩, hb, τ, hτ, ho⟩ := h
+  exact ⟨E, ⟨u, hEnv hu⟩, hb, τ, hτ, hObs ho⟩
 
 /-- Carriage followed by a strictly earlier receipt and sampling supplies readiness in
 the actual deadline-cast input. Acceptance of the enclosing proposal is not needed. -/
@@ -832,8 +839,41 @@ theorem cast_fullAncestor_ready_of_carried {V : Type} [Fintype V] [DecidableEq V
   have htime : evtTime r k = q.time := by simpa only [evtTime, Run.cutTime, he] using het
   obtain ⟨u, hut, hu⟩ := carried_envelope_at_cut hr.1.1 hrecv hpart
     (List.getElem?_eq_some_iff.mp he).1 (htime.symm ▸ hlt)
-  exact cast_fullAncestor_ready_of_held hr hQ hpos hp hkind hB hpath hq hh ht hP
-    ⟨u, hut.trans_lt hlt, hu⟩ hw hwT hy hAwake
+  obtain ⟨A, -, -, -, -, -, hW, -, -, -, -, hemit, -, hEnv, hObs⟩ :=
+    walkInput_of_head_cast_retains_payload r hr.1.1 hq hh
+  exact ⟨A, hW, hemit, ready_of_payload_subset hEnv hObs (preCut_fullAncestor_ready_of_held
+    hr hQ hpos hp hkind hB hpath hq hh ht hP
+    ⟨u, hut.trans_lt hlt, hu⟩ hw hwT hy hAwake)⟩
+
+/-- Strictly earlier acceptance supplies a binding envelope at the pre-cast event cut,
+whether the proposal reached the reader by network receipt or its own proposal duty. -/
+private theorem proposal_fullAncestor_held_of_accepted {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g : Time} (hr : HealthyRun r g)
+    {i k a : Nat} {B Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    (hkind : p.kind = .proposer) (hB : B ∈ p.frame.tree)
+    (hpath : Extends p.frame ⟨B.root, .full⟩ ⟨Q.parent.getD ep.genesisRoot,
+      if Q.acPayload.parentPayload.isSome then .full else .empty⟩)
+    {y : V} (ha : AcceptAt r y a Q) (hat : evtTime r a < slotStart r Q.slot + r.1.ΔAC)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y k)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
+    (ht : q.time = slotStart r Q.slot + r.1.ΔAC) :
+    ∃ P : Envelope (Fintype.card V), P.Binds B id ∧
+      ∃ u < q.time, (P, u) ∈ (Reads.atCut r y k).node.ac.envelopes := by
+  obtain ⟨o, ho, hs, P, hpart, hP, hheld⟩ := proposal_carries_fullAncestor hr.1.1 hQ.1 hpos
+    hp hkind hB hpath
+  obtain ⟨e, he, het⟩ := cast_event r hr.1.1 hq hh
+  have htime : evtTime r k = q.time := by simpa only [evtTime, Run.cutTime, he] using het
+  have hlen := (List.getElem?_eq_some_iff.mp he).1
+  refine ⟨P, hP, ?_⟩
+  rcases proposal_envelope_before_deadline hr.1.1 hQ ha hat ho hs hpart with
+    ⟨O, τ, hrecv, hτ, hback⟩ | ⟨τ, hτ, hrel⟩
+  · obtain ⟨u, hu, hcut⟩ := carried_envelope_at_cut hr.1.1 hrecv hback hlen
+      ((htime.trans ht).symm ▸ hτ)
+    exact ⟨u, hu.trans_lt (ht.symm ▸ hτ), hcut⟩
+  · obtain ⟨u, hu, hcut⟩ := own_proposal_envelope_at_cut hr.1.1 hQ.1 hs hrel
+      ((htime.trans ht).symm ▸ hτ) hlen hheld
+    exact ⟨u, hu.trans_lt (ht.symm ▸ hτ), hcut⟩
 
 /-- Strictly earlier acceptance supplies FULL readiness in the actual deadline HEAD input,
 whether the proposal reached the reader by network receipt or its own proposal duty. -/
@@ -855,18 +895,12 @@ theorem cast_fullAncestor_ready_of_accepted {V : Type} [Fintype V] [DecidableEq 
       (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
       ReadyPayload B A.holds (fun E => ∃ τ < q.time,
         (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
-  obtain ⟨o, ho, hs, P, hpart, hP, hheld⟩ := proposal_carries_fullAncestor hr.1.1 hQ.1 hpos
-    hp hkind hB hpath
-  rcases proposal_envelope_before_deadline hr.1.1 hQ ha hat ho hs hpart with
-    ⟨O, τ, hrecv, hτ, hback⟩ | ⟨τ, hτ, hrel⟩
-  · exact cast_fullAncestor_ready_of_carried hr hQ hpos hp hkind hB hpath hq hh ht
-      hrecv (ht.symm ▸ hτ) hP hback hw hwT hy hAwake
-  · obtain ⟨e, he, het⟩ := cast_event r hr.1.1 hq hh
-    have htime : evtTime r k = q.time := by simpa only [evtTime, Run.cutTime, he] using het
-    obtain ⟨u, hu, hcut⟩ := own_proposal_envelope_at_cut hr.1.1 hQ.1 hs hrel
-      ((htime.trans ht).symm ▸ hτ) (List.getElem?_eq_some_iff.mp he).1 hheld
-    exact cast_fullAncestor_ready_of_held hr hQ hpos hp hkind hB hpath hq hh ht hP
-      ⟨u, hu.trans_lt (ht.symm ▸ hτ), hcut⟩ hw hwT hy hAwake
+  obtain ⟨P, hP, hHeld⟩ := proposal_fullAncestor_held_of_accepted hr hQ hpos
+    hp hkind hB hpath ha hat hq hh ht
+  obtain ⟨A, -, -, -, -, -, hW, -, -, -, -, hEmit, -, hEnv, hObs⟩ :=
+    walkInput_of_head_cast_retains_payload r hr.1.1 hq hh
+  exact ⟨A, hW, hEmit, ready_of_payload_subset hEnv hObs (preCut_fullAncestor_ready_of_held
+    hr hQ hpos hp hkind hB hpath hq hh ht hP hHeld hw hwT hy hAwake)⟩
 
 /-- No beacon in the actual frame of an emitted HEAD is from a later slot. The frame
 blocks survive at the post-event cut, whose store contains no later-slot block. -/
@@ -974,6 +1008,110 @@ theorem walkInput_uniqueProposal_of_head_cast {V : Type} [Fintype V] [DecidableE
     exact hd
   exact ⟨A, hA, uniqueProposal_of_castReceipts (j := j + 1) hv hQ hj (hcut.symm ▸ hy)
     hdeadline hReceipts hMem⟩
+
+/-- Strip the proposal binding from a FULL ancestor's path; every block on the
+remaining path is older than the proposal and can move to the proposer frame. -/
+private theorem proposal_parent_path_of_full_line {n : Nat} {Φ Ψ : Frame n}
+    (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree)
+    {Q B : Beacon n} (hQ : Q ∈ Φ.tree) (hB : B ∈ Φ.tree)
+    (hOld : ∀ D ∈ Φ.tree, D.slot < Q.slot → ∀ s,
+      Extends Φ ⟨D.root, s⟩ ⟨Q.root, .pending⟩ → D ∈ Ψ.tree)
+    (hpath : Extends Φ ⟨B.root, .full⟩ ⟨Q.root, .pending⟩) (genesis : Nat) :
+    B ∈ Ψ.tree ∧ Extends Ψ ⟨B.root, .full⟩ ⟨Q.parent.getD genesis,
+      if Q.acPayload.parentPayload.isSome then .full else .empty⟩ := by
+  classical
+  rcases hpath.cases_tail with heq | ⟨x, hpre, hedge⟩
+  · cases (congrArg Node.status heq)
+  obtain ⟨P, hP, hPr, hedge | ⟨-, C, hC, hCr, hbind⟩⟩ := hedge
+  · exact (hedge.2.2 rfl).elim
+  have hCQ : C = Q := hRoot hC hQ hCr
+  subst C
+  have hOlder (Z : Beacon n) (hZ : Z ∈ Φ.tree) (s : Status)
+      (hz : Extends Φ ⟨Z.root, s⟩ x) : Z ∈ Ψ.tree := by
+    obtain ⟨Y, hY, hYr, hZY⟩ := slot_le_of_extends hRoot hz hZ rfl
+    have hYP : Y = P := hRoot hY hP (hYr.trans hPr.symm)
+    exact hOld Z hZ ((hYP ▸ hZY).trans_lt hbind.2.1) s
+      (hz.tail ⟨P, hP, hPr, Or.inr ⟨rfl, Q, hQ, rfl, hbind⟩⟩)
+  refine ⟨hOlder B hB .full hpre, ?_⟩
+  have hx : x = ⟨Q.parent.getD genesis,
+      if Q.acPayload.parentPayload.isSome then .full else .empty⟩ := by
+    apply (Node.mk.injEq ..).mpr
+    refine ⟨by rw [hbind.1]; exact hPr.symm, ?_⟩
+    cases hs : x.status with
+    | pending => exact False.elim (by simpa only [hs] using hbind.2.2)
+    | full =>
+      have hp : Q.acPayload.parentPayload = some P.acPayload.bid.digest := by
+        simpa only [hs] using hbind.2.2
+      simp [hp]
+    | empty =>
+      have hp : Q.acPayload.parentPayload = none := by simpa only [hs] using hbind.2.2
+      simp [hp]
+  rw [← hx]
+  exact extends_transport_between (fun Z hZ s _ hz => hOlder Z hZ s hz) hpre
+
+/-- With the older cast path reflected in the proposer frame, earlier acceptance supplies
+readiness for every FULL ancestor of the unique proposal in a single actual HEAD input. -/
+theorem cast_full_line_ready_of_accepted {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g : Time} (hr : HealthyRun r g)
+    {i k a : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    (hkind : p.kind = .proposer)
+    {y : V} (ha : AcceptAt r y a Q) (hat : evtTime r a < slotStart r Q.slot + r.1.ΔAC)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y k)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
+    (hs : h.slot = Q.slot) (ht : q.time = slotStart r Q.slot + r.1.ΔAC)
+    (hMem : Q ∈ q.frame.tree)
+    (hOld : ∀ D ∈ q.frame.tree, D.slot < Q.slot → ∀ s,
+      Extends q.frame ⟨D.root, s⟩ ⟨Q.root, .pending⟩ → D ∈ p.frame.tree)
+    {w : Time} (hw : 0 ≤ w) (hwT : w ≤ slotStart r Q.slot)
+    (hy : r.2.point.HonestAt y q.time) (hAwake : r.2.point.AwakeOnClosed y w q.time) :
+    let sp := Family.params (Reads.atCut r y k)
+    ∃ A, WalkInput sp q false A ∧
+      (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
+      sp.slot q.time = Q.slot ∧ AC.uniqueProposal sp A q.frame Q.slot Q ∧
+      (∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ ⟨Q.root, .pending⟩ →
+        ReadyPayload B A.holds (fun E => ∃ τ < q.time,
+          (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id) ∧
+      (q.frame.tree.Finite → (∃ W ∈ q.frame.viableHeads, W ∈ q.frame.tree ∧ q.frame.Anc Q W ∧
+        (A.targetStamp ⟨W.root, .pending⟩ < Goldilocks.AC.ETime.of
+          (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
+          ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ q.frame.Anc W C)) →
+        ∀ a d, q.walkDomain = some (a, d) → ∀ x,
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ x →
+          Extends q.frame x ⟨Q.root, .pending⟩ → d x) := by
+  have hv := hr.1.1
+  obtain ⟨A, -, hslot, -, -, hRoot, hW, -, -, -, -, hEmit, hRec, hEnv, hObs⟩ :=
+    walkInput_of_head_cast_retains_payload r hv hq hh
+  obtain ⟨e, he, het⟩ := cast_event r hv hq hh
+  have hj : k + 1 ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hcut : r.2.cutTime (k + 1) = q.time := by simpa only [Run.cutTime, he] using het
+  have hUnique := uniqueProposal_of_castReceipts (j := k + 1) hv hQ hj (hcut.symm ▸ hy)
+    (hcut.trans ht).le hRec hMem
+  have hqs := hslot.symm.trans hs
+  have hReady (B) (hB : B ∈ q.frame.tree)
+      (hpath : Extends q.frame ⟨B.root, .full⟩ ⟨Q.root, .pending⟩) :
+      ReadyPayload B A.holds (fun E => ∃ τ < q.time,
+        (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
+    obtain ⟨hBp, hPre⟩ := proposal_parent_path_of_full_line hRoot hMem hB hOld hpath ep.genesisRoot
+    obtain ⟨P, hP, hHeld⟩ := proposal_fullAncestor_held_of_accepted hr hQ hpos
+      hp hkind hBp hPre ha hat hq hh ht
+    exact ready_of_payload_subset hEnv hObs (preCut_fullAncestor_ready_of_held hr hQ hpos
+      hp hkind hBp hPre hq hh ht hP hHeld hw hwT hy hAwake)
+  refine ⟨A, hW, hEmit, hqs, hUnique, hReady, ?_⟩
+  intro hTree hViable a d hd
+  obtain ⟨W, hWViable, hWmem, hQW, hWstamp⟩ := hViable
+  refine AC.walkDomain_of_line (sp := Family.params (Reads.atCut r y k)) (A := A)
+    (Φ := q.frame) (t := q.time) (b := Q) hTree hRoot (cast_frame_F_mem r hv hq hh) hMem ?_ ?_ a d ?_
+  · intro B hB hFB hBQ
+    exact Goldilocks.Frame.mem_viableTree_iff.mpr
+      ⟨⟨hB, Or.inr ⟨Q, hMem, hqs.symm, hBQ⟩⟩, hFB,
+        W, ⟨hWmem, hWstamp⟩, hWViable, hBQ.trans hQW⟩
+  · intro B hB hpath
+    obtain ⟨E, hHeld, hBinds, τ, -, hObs⟩ := hReady B hB hpath
+    exact ⟨⟨E, hHeld, hBinds, τ, hObs⟩, Or.inr ⟨Q, hMem, hqs.symm, hpath⟩,
+      hqs.symm ▸ freshFullReady_of_uniqueProposal_line hRoot hB hUnique hpath⟩
+  · unfold WalkInput at hW
+    simpa only [hW, List.head?_cons, Option.bind_some] using hd
 
 end Consensus.EpbsGoldilocks
 
