@@ -13,6 +13,59 @@ open ProtocolBlocks
 variable {P : Params} {ACP : Type} {R : Registry P.n}
   {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
 
+/-- A successful generic test is one of the native transition's recorded tests.
+The progress branch retains failure of the complete loose-BJ guard. -/
+theorem tested_transitionTests (gp : FGParams)
+    {s t : ChainState gp.n gp.registry.App} {B : FGBlock gp.n}
+    (ht : stateTransition gp s B = some t) {Q : Finset (Fin gp.n)}
+    (hpost : FG.QuorumStep.finalizePrune (dualQuorum s.cfg) (countingState s B) =
+      finalizedCountingState s.cfg (countingState s B))
+    (hq : FG.QuorumStep.Tested (dualQuorum s.cfg) (countingState s B) Q) :
+    ∃ e ∈ transitionTests gp s B,
+      e.previous = s.cfg.previous ∧ e.current = s.cfg.current ∧
+        e.signers = Q ∧ e.passed = true := by
+  have hadmit := ((stateTransition_eq_some gp).mp ht).1
+  have hbits : (finalizedCountingState s.cfg (countingState s B)).target =
+      (countingState s B).target ∧
+      (finalizedCountingState s.cfg (countingState s B)).prog =
+        (countingState s B).prog := by
+    rw [← hpost]
+    exact FG.QuorumStep.finalizePrune_bits _ _
+  simp only [transitionTests, ite_eq_left hadmit]
+  rw [FG.QuorumStep.tested_iff] at hq
+  rcases hq with ⟨p, hp, rfl, hQ⟩ | ⟨rfl, hQ⟩ | ⟨hn, rfl, hQ⟩
+  · refine ⟨_, List.mem_append_left _ (List.mem_append_left _
+      (List.mem_map.mpr ⟨p, hp, rfl⟩)), rfl, rfl, rfl, ?_⟩
+    exact decide_eq_true hQ
+  · refine ⟨_, List.mem_append_left _ (List.mem_append_right _
+      (List.mem_singleton_self _)), rfl, rfl, hbits.1, ?_⟩
+    simpa only [hbits.1] using decide_eq_true hQ
+  · have hn' : ¬ JustificationGuard s.cfg
+        (finalizedCountingState s.cfg (countingState s B)) := by
+      simpa only [hpost, FG.QuorumStep.justifies_iff, JustificationGuard] using hn
+    refine ⟨⟨(finalizedCountingState s.cfg (countingState s B)).h,
+      s.cfg.previous, s.cfg.current,
+      (finalizedCountingState s.cfg (countingState s B)).prog,
+      decide (dualQuorum s.cfg (finalizedCountingState s.cfg (countingState s B)).prog)⟩,
+      List.mem_append_right _ ?_, rfl, rfl, hbits.2, ?_⟩
+    · rw [ite_eq_right hn']
+      exact List.mem_singleton_self _
+    · simpa only [hbits.2] using decide_eq_true hQ
+
+/-- Successful store admission records exactly the tests of the accepted native step. -/
+theorem accepted_blockTests {st' : Store P ACP R} {B : NodeBlock P ACP}
+    (ht : Store.onBlock encode st B = some st') :
+    ∃ pr, B.parent = some pr ∧
+      Store.blockTests encode st B =
+        transitionTests { P.fg with registry := R } (st.chainState pr)
+          (Store.blockView encode B) := by
+  classical
+  obtain ⟨pr, t, hp, hn, hpr, ha, _, _⟩ := Store.onBlock_eq_some ht
+  refine ⟨pr, hp, ?_⟩
+  obtain ⟨parent, hparent⟩ := Option.isSome_iff_exists.mp hpr
+  simp [Store.blockTests, hp, hn, hparent, ha]
+  rfl
+
 /-- Actual held ancestry and replay instantiate the quorum-family execution interface. -/
 noncomputable def store_execution (hr : Store.Reachable encode acp₀ st) :
     FGStoreExecution (FGExecution.dynasty { P.fg with registry := R }) acp₀ st.toStore := by
@@ -59,6 +112,31 @@ theorem store_execution_step (hr : Store.Reachable encode acp₀ st)
   simp only [replay, List.foldl_append, List.foldl_cons, List.foldl_nil] at hreplay hyreplay
   rw [hyreplay, Option.bind_some] at hreplay
   exact hreplay
+
+/-- A successful test at an actual held parent step is archived on its child,
+with the parent's installed snapshots even when the child rotates the configuration. -/
+theorem held_tested_receipt (hr : Store.Reachable encode acp₀ st)
+    {Y Z : NodeBlock P ACP} (hY : Y ∈ st.tree) (hZ : Z ∈ st.tree)
+    (hp : Z.parent = some Y.root) {Q : Finset (Fin P.n)}
+    (hpost : FG.QuorumStep.finalizePrune (dualQuorum (st.chainState Y.root).cfg)
+        (countingState (st.chainState Y.root) (Store.blockView encode Z)) =
+      finalizedCountingState (st.chainState Y.root).cfg
+        (countingState (st.chainState Y.root) (Store.blockView encode Z)))
+    (hq : FG.QuorumStep.Tested (dualQuorum (st.chainState Y.root).cfg)
+      (countingState (st.chainState Y.root) (Store.blockView encode Z)) Q) :
+    ∃ e ∈ st.tests Z.root,
+      e.previous = (st.chainState Y.root).cfg.previous ∧
+      e.current = (st.chainState Y.root).cfg.current ∧ e.signers = Q ∧ e.passed = true := by
+  have hz : Z ≠ P.genesisBlock acp₀ := by
+    intro he
+    rw [he] at hp
+    cases hp
+  obtain ⟨pr, hpr, _, htests⟩ := (Store.chain_local hr hZ).2.2.2.2.2 hz
+  have he : pr = Y.root := Option.some.inj (hpr.symm.trans hp)
+  subst pr
+  rw [htests]
+  exact tested_transitionTests { P.fg with registry := R }
+    (store_execution_step hr hY hZ hp) hpost hq
 
 /-- A dynasty cache witness retains the actual accepted step's installed snapshot pair. -/
 theorem held_cache_quorum (hr : Store.Reachable encode acp₀ st)
