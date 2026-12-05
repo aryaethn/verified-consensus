@@ -725,6 +725,96 @@ theorem final_close_served_by_next_anchor {g : Time} {s : Nat} (run : HealthyRun
   linarith only [hdelay]
 
 open Goldilocks FGProjection.RunCuts in
+/-- Carry the seed and the strict step between their exact stores. The older
+anchor's state is immutable across holders and across the accepting call. -/
+theorem final_step_seed_at_cuts {g : Time} {x y i j p e} {A B Pr : Beacon (Fintype.card V)}
+    (clean : CleanRun r) (ha : AcceptAt r x i A)
+    (he : (eventLog r y j)[p]? = some e) (hcut : e.cut = .fg (.block B true))
+    (hPr : Pr ∈ (fgBeforeCall r y j p).tree) (hAP : Goldilocks.Anc (HonestBlocks r) A Pr)
+    (seed : resetHeight r g + 2 ≤ ((Reads.atCut r x (i+1)).node.fg.σ A.root).h) :
+    let pre := fgBeforeCall r y j p
+    let post := fgBeforeCall r y j (p+1)
+    (resetHeight r g + 2 ≤ (pre.σ A.root).h) ∧
+    ((pre.σ A.root).h < (post.σ B.root).h → (post.σ A.root).h < (post.σ B.root).h ∧
+      resetHeight r g + 2 ≤ ((Reads.atCut r y (j+1)).node.fg.σ B.root).h) := by
+  intro pre post
+  have hr := reachable_fgBeforeCall (r := r) y j p
+  have coh := held_coherent r clean.1 clean.2 (S := HeldBlocks r) subset_rfl
+  have hsub : HonestBlocks r ⊆ HeldBlocks r := by
+    rintro E ⟨v, l, _, _, _, _, _, hE⟩
+    exact mem_heldBlocks.mpr ⟨v, l, hE⟩
+  have sub (q : Nat) : (fgBeforeCall r y j q).tree ⊆ HeldBlocks r :=
+    fun _ h => mem_heldBlocks.mpr ⟨y, j+1, (fgBeforeCall_tree_bounds y j q).2 h⟩
+  have hA : A ∈ pre.tree := by
+    have h := ProtocolBlocks.anc_of_anc_universe hr coh (sub p) (hAP.mono hsub) hPr
+    by_cases hEq : A = Pr
+    · exact hEq ▸ hPr
+    · exact (Anc.mem h hEq).1
+  have hσ := ProtocolBlocks.σ_eq_of_mem (reachable_atCut (r := r) x (i+1)) hr coh.1
+    (fun _ h => mem_heldBlocks.mpr ⟨x, i+1, h⟩) (sub p) (accepted_mem_post ha) hA
+  have hs : resetHeight r g + 2 ≤ (pre.σ A.root).h := by rwa [← hσ]
+  refine ⟨hs, fun step => ?_⟩
+  obtain ⟨_, _, hfree, _, _, _, hblocks, hwrite, _⟩ :=
+    Store.onBlock_fields (fgBeforeCall_of_accepted_block he hcut)
+  have hne : A.root ≠ B.root := by
+    intro eq
+    change pre.blocks A.root = some A at hA
+    rw [eq, hfree] at hA
+    cases hA
+  have hAσ : post.σ A.root = pre.σ A.root :=
+    (congrFun hwrite A.root).trans (Function.update_of_ne hne _ _)
+  have hB : B ∈ post.tree :=
+    (congrFun hblocks B.root).trans (Function.update_self _ _ _)
+  have ⟨_, transfer⟩ := fgBeforeCall_sub_atCut (r := r) (y := y) (q := p+1) (Nat.lt_succ_self j)
+  exact ⟨by rwa [hAσ], by rw [transfer B hB]; exact hs.trans step.le⟩
+
+open Goldilocks in
+/-- Turn normalized close evidence into the exact comparison used by the
+four-anchor assembly. The payload is checked at the accepting call, not at a
+later post-event cut. -/
+theorem final_adjacent_step {g a z : Time} {i j p K : Nat} {A B Pr : Beacon (Fintype.card V)}
+    {e : LogEntry (Family.params (Reads.atCut r (r.2.key B.proposer) j))}
+    (run : HealthyRun r g) (dr : DrainedAt ep r g a A.slot z)
+    (cover : HighTargetsOnLine r (resetHeight r g) A K)
+    (ha : AcceptAt r (r.2.key A.proposer) i A) (hb : HonestProposal r j B)
+    (hgap : B.slot = A.slot + ep.fgSlots) (hbz : slotStart r B.slot ≤ z)
+    (he : (eventLog r (r.2.key B.proposer) j)[p]? = some e) (hcut : e.cut = .fg (.block B true))
+    (hPr : Pr ∈ (fgBeforeCall r (r.2.key B.proposer) j p).tree) (hparent : B.parent = some Pr.root)
+    (hAP : Goldilocks.Anc (HonestBlocks r) A Pr)
+    (hpayload : B.fgPayload = (fgBeforeCall r (r.2.key B.proposer) j p).proposalAttestations Pr)
+    (seed : resetHeight r g + 2 ≤ ((Reads.atCut r (r.2.key A.proposer) (i + 1)).node.fg.σ A.root).h) :
+    let pre := fgBeforeCall r (r.2.key B.proposer) j p
+    let post := fgBeforeCall r (r.2.key B.proposer) j (p + 1)
+    let h := (pre.σ A.root).h
+    (∀ k, let x := r.2.key k
+      r.2.point.HonestAt x r.2.horizon →
+      (∃ l q Φ S R, l < K ∧ evtTime r l ≤ slotStart r (A.slot + 1) + 2 * r.1.ΔAC ∧
+        ReportEntry r x l q Φ S ∧ R ∈ (fgBeforeCall r x l q).tree ∧ eraseBlock R = S ∧
+        Goldilocks.Anc (HonestBlocks r) A R ∧ ((fgBeforeCall r x l q).σ R.root).h = h) ∨
+      h < (post.σ B.root).h) →
+    (post.σ A.root).h < (post.σ B.root).h ∧
+      resetHeight r g + 2 ≤ ((Reads.atCut r (r.2.key B.proposer) (j + 1)).node.fg.σ B.root).h := by
+  intro pre post h reports
+  have ht : evtTime r j = slotStart r B.slot := proposed_time hb.1
+  have hy : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r j) :=
+    fun bad => hb.2 (r.2.faultyAt_mono (by linarith only [ht, r.1.ΔAC_pos]) bad)
+  have hτ : max g 0 ≤ slotStart r (A.slot + 1) + 2 * r.1.ΔAC := by
+    have hd : g ≤ slotStart r A.slot - r.1.ΔAC := dr.2.1
+    have hmono : slotStart r A.slot ≤ slotStart r (A.slot + 1) :=
+      mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (Nat.le_succ _))
+        (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)
+    have hzero : 0 ≤ slotStart r A.slot :=
+      mul_nonneg (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le) (Int.natCast_nonneg _)
+    exact max_le (by linarith only [hd, hmono, r.1.ΔAC_pos])
+      (by linarith only [hzero, hmono, r.1.ΔAC_pos])
+  have hserve : slotStart r (A.slot + 1) + 2 * r.1.ΔAC + r.1.ΔFG ≤ evtTime r j := by
+    rw [ht, hgap]
+    exact final_close_served_by_next_anchor r run
+  obtain ⟨hs, finish⟩ := final_step_seed_at_cuts r run.1 ha he hcut hPr hAP seed
+  exact finish (final_step_of_close_reports r dr run cover he hcut hPr hparent hAP hy
+    (ht ▸ hbz) hpayload hτ hserve hs reports)
+
+open Goldilocks FGProjection.RunCuts in
 /-- Move the three strict height steps from their accepting calls into the
 fourth anchor's post-event store. The first anchor is not reselected. -/
 theorem final_window_advance_of_steps (clean : CleanRun r) {x y w : V} {i j k p q s : Nat}
