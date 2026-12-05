@@ -262,10 +262,17 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Publi
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reachability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.View
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Caches
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Certificates
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Chains
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Entry
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Fields
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Frame
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Handlers
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Keys
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Replay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Targets
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Tree
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyPolicy
 public import ConsensusLean.Instances.Goldilocks.Lemmas.FGChain.DynastyUnit
