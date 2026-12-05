@@ -18,9 +18,7 @@ designated publication (`Designated`, as stock Goldilocks's `VotePublication`) o
 delivered before the release has its part saying the message dropped as of a future slot.
 Without it the message row fails (a faulty ballot relayed in an unsigned wrapper that the
 scheduler delivered earlier, in the slot before the ballot's). Only the designated publication
-is constrained; signed forwarding is meant to supply one.
-
-Open obligations are stated as lemmas with `sorry` and listed in the module's sorry report. -/
+is constrained; signed forwarding is meant to supply one. -/
 
 namespace Consensus.EpbsGoldilocks
 
@@ -120,18 +118,44 @@ theorem held_of_healthy {r : (epbsSystem ep V).Run} {g : Time}
       exact max_le ((le_max_right τ g).trans hu) (hτ.trans ((le_max_left τ g).trans hu)))
   rwa [max_eq_left (le_max_right τ g)] at this
 
-/-- An honest send or admission leaves the node in a released object at the same event: an
-emission in its own signed object, an admission in the relay wrapper of the event's gossip.
+/-- An honest send or admission is at a tick or delivery of the node: a restart's only call is
+the restart call, which emits nothing. -/
+theorem released_of_sendOrAdmit {r : (epbsSystem ep V).Run} {x : V} {i : Nat}
+    {m : Message (Fintype.card V)} (hs : SendOrAdmitAt r x i m) :
+    r.2.SendsAt x i (evtTime r i) := by
+  obtain ⟨-, -, e, he, ℓ, hc, hcase⟩ := hs
+  unfold eventLog at he
+  cases hev : r.2.events[i]? with
+  | none => rw [hev] at he; cases he
+  | some ev =>
+    rw [hev] at he
+    have ht : evtTime r i = ev.time := evtTime_of_getElem hev
+    cases ev with
+    | tick v t =>
+      dsimp only at he
+      split_ifs at he with hxv
+      · subst hxv; rw [ht]; exact Or.inl hev
+      · cases he
+    | deliver v o t =>
+      dsimp only at he
+      split_ifs at he with hxv
+      · subst hxv; rw [ht]; exact Or.inr ⟨o, hev⟩
+      · cases he
+    | restart v t =>
+      dsimp only at he
+      split_ifs at he with hxv
+      · exfalso
+        simp only [CallLog.restartLog, CallLog.entries, Goldilocks.Node.restart, List.map_cons,
+          List.map_nil, List.mem_singleton] at he
+        subst he
+        cases hc
+        rcases hcase with ⟨em, hem, -⟩ | ⟨hne, -⟩
+        · simp only [Goldilocks.ACInterface.step, epbsAC] at hem
+          exact List.not_mem_nil hem
+        · exact hne rfl
+      · cases he
 
-Open. Its engine step will take lane H's `final_recordOwn_outbox_stable` (a final `recordOwn`
-of an event leaves the outbox unchanged) as a named hypothesis. -/
-theorem released_of_sendOrAdmit {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {x : V} {i : Nat} {m : Message (Fintype.card V)} (hx : r.2.point.HonestAt x (evtTime r i))
-    (hs : SendOrAdmitAt r x i m) :
-    r.2.SendsAt x i (evtTime r i) ∧ ∃ O o, Designated r x i m O o := by
-  sorry
-
-/-- A released object is signed by its releaser or unsigned (gossip). Open. -/
+/-- A released object is signed by its releaser or unsigned (gossip). -/
 theorem release_signer {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {t : Time}
     (hs : r.2.SendsAt y k t) {O : (Model.protoOf (epbsFamily ep) r.1).Object}
     (hO : O ∈ r.2.releasesAt k) : O.signer? = none ∨ O.signer? = some (r.2.ownKey y) := by
@@ -298,7 +322,7 @@ theorem netService_message {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).V
         (Reads.atCut r y k).node.ac m) ∧
         evtTime r k < deadline r y k (max (evtTime r i) g) r.1.ΔAC := by
   intro x i m hx hsa y j hy hc hzj hd
-  have hsend := (released_of_sendOrAdmit hv hx hsa).1
+  have hsend := released_of_sendOrAdmit hsa
   obtain ⟨O, o, ⟨hO, hnf, ho, hm, ha, hnfut, hcase⟩, hearly⟩ :=
     (noEarlyCopy_iff r).mp hne x i m hx hsa
   have hi := (sendsAt_time hsend).2
