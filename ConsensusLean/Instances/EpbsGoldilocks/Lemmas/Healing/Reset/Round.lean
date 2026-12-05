@@ -380,7 +380,7 @@ theorem rise_signs {g z : Time} (hrun : HealthyRun r g) (hnet : NetService r g z
     (hra : max ready 0 ≤ a) (hhis : hi ≤ stop) (hhiz : hi ≤ z) {s₀ n H : Nat}
     (hs₀ : a ≤ slotStart r s₀)
     (hbud : slotStart r (s₀ + 2 * ep.k + X + n * (ep.timeout + X) + 1) + 2 * r.1.ΔAC ≤ hi)
-    (hMn : H + 2 ≤ M + n) (htop : top → H + 1 ≤ M + n) :
+    (hMn : ¬ top → H + 2 ≤ M + n) (htop : top → H + 1 ≤ M + n) :
     ∃ y j att, r.2.point.HonestAt y r.2.horizon ∧ SignAt r y j att ∧ H < att.h ∧
       evtTime r j ≤ hi := by
   have hclean := hrun.1
@@ -611,7 +611,225 @@ theorem rise_signs {g z : Time} (hrun : HealthyRun r g) (hnet : NetService r g z
     · have := htB.mpr ht
       have := htop ht
       omega
-    · omega
+    · have := hMn ht
+      omega
+
+/-- The snapshot cut is at most three slots after GST. -/
+theorem resetCut_bounds (g : Time) :
+    max g 0 ≤ resetCut r g ∧ resetCut r g ≤ max g 0 + 12 * r.1.ΔAC := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hL : (0 : Time) < 4 * r.1.ΔAC := by linarith only [hΔ]
+  have hq : 0 ≤ max g 0 / (4 * r.1.ΔAC) := Int.ediv_nonneg (le_max_right g 0) hL.le
+  have hmod := Int.emod_lt_of_pos (max g 0) hL
+  have hmod₀ := Int.emod_nonneg (max g 0) hL.ne'
+  have hdiv := Int.emod_add_mul_ediv (max g 0) (4 * r.1.ΔAC)
+  change max g 0 ≤ 4 * r.1.ΔAC * (((max g 0 / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Time) ∧
+    4 * r.1.ΔAC * (((max g 0 / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Time) ≤
+      max g 0 + 12 * r.1.ΔAC
+  push_cast
+  rw [Int.toNat_of_nonneg hq]
+  constructor <;> nlinarith only [hΔ, hmod, hmod₀, hdiv]
+
+/-- **The bounded reset from progress through heal.** On a healthy run with nonfinal
+progress through heal and service through the horizon, an honest signature above the
+snapshot height, hence a reset strictly after the snapshot, occurs within the reset
+coefficient (stock `HealingEdges.lean:exists_reset_within`, `PreparationReset.lean:204–220`).
+D2's `proposal_height` and `report_follow` are the `ACHealing` fields. -/
+theorem reset_within_of_rise
+    (hph : ∀ (r : (epbsSystem ep V).Run), CleanRun r → ∀ lo hi M top J,
+      FrameWindow r lo hi M top J → ∀ i B, Proposed ep r i B →
+      lo ≤ evtTime r i → evtTime r i ≤ hi →
+      let y := r.2.key B.proposer
+      r.2.point.HonestAt y (evtTime r i) →
+      (r.2.point.faultyAt (evtTime r i)).card <
+        2 * (Family.params (Reads.atCut r y i)).toParams.fg.q - Fintype.card V →
+      ∃ p e o, (eventLog r y i)[p]? = some e ∧
+        e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) ∧
+        let pre := fgBeforeCall r y i p
+        let post := fgBeforeCall r y i (p + 1)
+        pre.hmax - 1 ≤ (post.σ B.root).h ∧ pre.hj < (post.σ B.root).h)
+    (hrf : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
+      CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
+      FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+      ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
+      ∀ y, r.2.point.HonestAt y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC) →
+      ∃ j p Φ E R, ReportEntry r y j p Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+        R ∈ HonestBlocks r ∧ slotStart r B.slot ≤ evtTime r j ∧
+        evtTime r j ≤ slotStart r (B.slot + 1) + 2 * r.1.ΔAC ∧
+        Goldilocks.Anc (HonestBlocks r) B R ∧
+        ∀ w k, r.2.point.HonestAt w (evtTime r k) → ∀ e ∈ eventLog r w k, ∀ ℓ, e.cut = .ac ℓ →
+        ℓ.call = .proposal → ∀ d h, ((epbsAC (Family.params (Reads.atCut r w k))).proposal
+          e.acPre ℓ.frame (evtTime r k)).2 = some (d, h) →
+        slotStart r (B.slot + 3) ≤ evtTime r k → evtTime r k ≤ slotStart r N →
+        ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧
+          Goldilocks.Anc (HonestBlocks r) R D)
+    (hservice : ∀ (r : (epbsSystem ep V).Run) g z, HealthyRun r g → z ≤ r.2.horizon →
+      NetService r g z ∧ CatchRun r g (2 * r.1.ΔAC) ∧
+        ∀ y i, r.2.point.HonestAt y (evtTime r i) → RestartAt r y i → evtTime r i ≤ z →
+          evtTime r i ≤ max g 0) :
+    ∀ (r : (epbsSystem ep V).Run) g cap (X : ℕ+),
+      (cap = .available ∨ cap = .stable) → 3 * ep.fgSlots ≤ ep.timeout → HealthyRun r g →
+      let S := epbsSystem ep V
+      let K := epbsContract ep
+      let heal := S.heal K cap X g r
+      S.prog (epbsProgress ep V) K cap X (S.ready K g r) heal r → heal ≤ r.2.horizon →
+      ∃ a, IsReset r g a ∧ resetCut r g < a ∧
+        a ≤ S.ready K g r + (resetCoeff ep X : Time) * r.1.ΔAC := by
+  intro r g cap X hc h3fg hrun S K heal hp hzh
+  have hclean := hrun.1
+  have hv := hclean.1
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hΔ1 : (1 : Time) ≤ r.1.ΔAC := hΔ
+  have hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V :=
+    hrun.2.2.2.1.1
+  have hfg2 := ep.two_le_fgSlots
+  have hready : S.ready K g r = max g 0 + 19 * r.1.ΔAC + 1 := rfl
+  have hheal : heal = max g 0 + ((epbsContract ep).params.heal cap X : Time) * r.1.ΔAC := rfl
+  have hfit : ((19 + (resetCoeff ep X + 8 * ep.k + 4 * (X : Nat) + 34) + 3 : Nat) : Time) ≤
+      ((epbsContract ep).params.heal cap X : Time) := by
+    exact_mod_cast resetCoeff_fits ep X cap h3fg
+  push_cast at hfit
+  have hk0 : (0 : Time) ≤ (ep.k : Time) * r.1.ΔAC := mul_nonneg (Nat.cast_nonneg _) hΔ.le
+  have hX0 : (0 : Time) ≤ ((X : Nat) : Time) * r.1.ΔAC := mul_nonneg (Nat.cast_nonneg _) hΔ.le
+  have hR0 : (0 : Time) ≤ (resetCoeff ep X : Time) * r.1.ΔAC :=
+    mul_nonneg (Nat.cast_nonneg _) hΔ.le
+  have hTh : S.ready K g r + (resetCoeff ep X : Time) * r.1.ΔAC ≤ heal := by
+    rw [hready, hheal]
+    nlinarith only [mul_le_mul_of_nonneg_right hfit hΔ.le, hk0, hX0, hΔ1]
+  set T := S.ready K g r + (resetCoeff ep X : Time) * r.1.ΔAC with hT
+  have hTz : T ≤ r.2.horizon := hTh.trans hzh
+  obtain ⟨hnet, hcatch, hrest⟩ := hservice r g T hrun hTz
+  obtain ⟨hcut, hcut2⟩ := resetCut_bounds (r := r) g
+  have hczT : resetCut r g ≤ T := by linarith only [hcut2, hready, hR0, hΔ]
+  have hczh : resetCut r g ≤ r.2.horizon := hczT.trans hTz
+  suffices hs : ∃ y j att, r.2.point.HonestAt y (max (resetCut r g) (evtTime r j)) ∧
+      SignAt r y j att ∧ resetHeight r g < att.h ∧ evtTime r j ≤ T from
+    exists_after_snapshot_reset_of_high hv hfault hczh hs
+  by_cases hn : ∃ a, IsReset r g a ∧ a ≤ T
+  · obtain ⟨a, ⟨⟨y, j, att, hy, hs, hh', hj⟩, -⟩, haT⟩ := hn
+    exact ⟨y, j, att, hy, hs, by omega, hj ▸ haT⟩
+  -- otherwise the frame is constant on one of four key windows
+  set base := resetHeight r g with hbase
+  let ρ : Nat := ep.timeout + X
+  let L0 : Nat := 2 * ep.k + X + 2
+  let nr : Nat → Nat := fun key =>
+    if key = 2 * base then 2 else if key = 2 * base + 3 then 0 else 1
+  let len : Nat → Time := fun key => 4 * r.1.ΔAC * ((L0 + nr key * ρ : Nat) : Time) +
+    2 * r.1.ΔAC
+  have hlen : ∀ key, 0 ≤ len key := fun key =>
+    add_nonneg (mul_nonneg (by linarith only [hΔ]) (Nat.cast_nonneg _)) (by linarith only [hΔ])
+  have hrest' : ∀ y i, r.2.point.HonestAt y (evtTime r i) → IsCall r y i → evtTime r i ≤ T →
+      ∀ w, lastRestart r y i = some w → w ≤ max g 0 := by
+    intro y i hy hi hiz w hw
+    obtain ⟨j, hj, hres, rfl⟩ := lastRestart_spec hw
+    have hji : evtTime r j ≤ evtTime r i := laws.cutTime_mono (j + 1) (i + 1) (by omega) hi.1
+    exact hrest y j (fun hf => hy (r.2.faultyAt_mono hji hf)) hres (hji.trans hiz)
+  have hsum : S.ready K g r + ∑ j ∈ Finset.range 4, (len (2 * base + j) + r.1.ΔAC) < T := by
+    have h0 : nr (2 * base + 0) = 2 := by simp [nr]
+    have h1 : nr (2 * base + 1) = 1 := by simp [nr]
+    have h2 : nr (2 * base + 2) = 1 := by simp [nr]
+    have h3' : nr (2 * base + 3) = 0 := by simp [nr]
+    simp only [Finset.sum_range_succ, Finset.sum_range_zero, len, h0, h1, h2, h3']
+    have hρ : (6 : Time) ≤ ρ := by
+      have : 6 ≤ ρ := by simp only [ρ]; omega
+      exact_mod_cast this
+    have hcoef : (resetCoeff ep X : Time) =
+        16 * (2 * (ep.k : Time) + (X : Nat)) + 24 * ((ep.timeout : Time) + (X : Nat)) + 40 := by
+      unfold resetCoeff; push_cast; ring
+    have hρd : (ρ : Time) = (ep.timeout : Time) + (X : Nat) := by simp only [ρ]; push_cast; ring
+    rw [hT, hcoef]
+    simp only [L0]
+    push_cast
+    rw [hρd] at hρ ⊢
+    nlinarith only [hΔ1, mul_le_mul_of_nonneg_right hρ hΔ.le]
+  have hrz : max g 0 + 2 * r.1.ΔAC ≤ S.ready K g r := by linarith only [hready, hΔ]
+  have hrc : resetCut r g + r.1.ΔAC ≤ S.ready K g r := by linarith only [hready, hcut2, hΔ]
+  obtain ⟨key, hk1, hk2, a, ha, hak, J, hW⟩ := exists_frameWindow_of_no_reset hclean hfault
+    hnet hcatch hcut hczh hn hrz hrc hrest' len hlen hsum
+  have hpart : ∑ j ∈ Finset.range (key - 2 * base + 1), (len (2 * base + j) + r.1.ΔAC) ≤
+      ∑ j ∈ Finset.range 4, (len (2 * base + j) + r.1.ΔAC) :=
+    Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_mono (by omega))
+      (fun j _ _ => add_nonneg (hlen _) hΔ.le)
+  have hhiT : a + len key < T := by linarith only [hak, hpart, hsum]
+  -- the first slot of the window
+  have ha0 : 0 ≤ a := by linarith only [ha, hready, le_max_right g 0, hΔ]
+  have hL : (0 : Time) < 4 * r.1.ΔAC := by linarith only [hΔ]
+  have hq : 0 ≤ a / (4 * r.1.ΔAC) := Int.ediv_nonneg ha0 hL.le
+  have hmod := Int.emod_lt_of_pos a hL
+  have hmod₀ := Int.emod_nonneg a hL.ne'
+  have hdiv := Int.emod_add_mul_ediv a (4 * r.1.ΔAC)
+  set s₀ := (a / (4 * r.1.ΔAC)).toNat + 1 with hs₀
+  have hs₀a : a < slotStart r s₀ ∧ slotStart r s₀ ≤ a + 4 * r.1.ΔAC := by
+    change a < 4 * r.1.ΔAC * (((a / (4 * r.1.ΔAC)).toNat + 1 : Nat) : Time) ∧
+      4 * r.1.ΔAC * (((a / (4 * r.1.ΔAC)).toNat + 1 : Nat) : Time) ≤ a + 4 * r.1.ΔAC
+    push_cast
+    rw [Int.toNat_of_nonneg hq]
+    constructor <;> nlinarith only [hmod, hmod₀, hdiv]
+  have hbud : slotStart r (s₀ + 2 * ep.k + X + nr key * (ep.timeout + X) + 1) +
+      2 * r.1.ΔAC ≤ a + len key := by
+    have he : slotStart r (s₀ + 2 * ep.k + X + nr key * (ep.timeout + X) + 1) =
+        slotStart r s₀ + 4 * r.1.ΔAC * ((2 * ep.k + X + nr key * (ep.timeout + X) + 1 : Nat) :
+          Time) := by
+      simp only [slotStart]; push_cast; ring
+    rw [he]
+    simp only [len, L0, ρ]
+    push_cast
+    nlinarith only [hs₀a.2]
+  obtain ⟨y, j, att, hy, hs, hlt, hj⟩ := rise_signs hrun hnet hrest hTz (by omega) (by omega)
+    (hph r hclean) (hrf r g T hrun hnet hcatch hTz) hc hp hW
+    (by linarith only [ha, hready, hΔ])
+    (by
+      have hr0 : 0 ≤ S.ready K g r := by linarith only [hready, le_max_right g 0, hΔ]
+      rw [max_eq_left hr0]
+      linarith only [ha, hΔ])
+    (by linarith only [hhiT, hTh])
+    hhiT.le (n := nr key) (H := base) hs₀a.1.le hbud
+    (by intro ht; simp only [nr]; split_ifs <;> omega)
+    (by intro ht; simp only [nr]; split_ifs <;> omega)
+  have hjT : evtTime r j ≤ T := hj.trans hhiT.le
+  exact ⟨y, j, att, fun hf => hy (r.2.faultyAt_mono (max_le hczh (hjT.trans hTz)) hf), hs, hlt,
+    hjT⟩
+
+/-- **The drain budget from D2's suppliers and service.** `ResetHealBudgetSupply` from the
+`proposal_height` and `report_follow` fields of `ACHealing` and network service through the
+horizon. -/
+theorem resetHealBudgetSupply_of_rise
+    (hph : ∀ (r : (epbsSystem ep V).Run), CleanRun r → ∀ lo hi M top J,
+      FrameWindow r lo hi M top J → ∀ i B, Proposed ep r i B →
+      lo ≤ evtTime r i → evtTime r i ≤ hi →
+      let y := r.2.key B.proposer
+      r.2.point.HonestAt y (evtTime r i) →
+      (r.2.point.faultyAt (evtTime r i)).card <
+        2 * (Family.params (Reads.atCut r y i)).toParams.fg.q - Fintype.card V →
+      ∃ p e o, (eventLog r y i)[p]? = some e ∧
+        e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) ∧
+        let pre := fgBeforeCall r y i p
+        let post := fgBeforeCall r y i (p + 1)
+        pre.hmax - 1 ≤ (post.σ B.root).h ∧ pre.hj < (post.σ B.root).h)
+    (hrf : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
+      CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
+      FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+      ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
+      ∀ y, r.2.point.HonestAt y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC) →
+      ∃ j p Φ E R, ReportEntry r y j p Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+        R ∈ HonestBlocks r ∧ slotStart r B.slot ≤ evtTime r j ∧
+        evtTime r j ≤ slotStart r (B.slot + 1) + 2 * r.1.ΔAC ∧
+        Goldilocks.Anc (HonestBlocks r) B R ∧
+        ∀ w k, r.2.point.HonestAt w (evtTime r k) → ∀ e ∈ eventLog r w k, ∀ ℓ, e.cut = .ac ℓ →
+        ℓ.call = .proposal → ∀ d h, ((epbsAC (Family.params (Reads.atCut r w k))).proposal
+          e.acPre ℓ.frame (evtTime r k)).2 = some (d, h) →
+        slotStart r (B.slot + 3) ≤ evtTime r k → evtTime r k ≤ slotStart r N →
+        ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧
+          Goldilocks.Anc (HonestBlocks r) R D)
+    (hservice : ∀ (r : (epbsSystem ep V).Run) g z, HealthyRun r g → z ≤ r.2.horizon →
+      NetService r g z ∧ CatchRun r g (2 * r.1.ΔAC) ∧
+        ∀ y i, r.2.point.HonestAt y (evtTime r i) → RestartAt r y i → evtTime r i ≤ z →
+          evtTime r i ≤ max g 0) :
+    ResetHealBudgetSupply ep V :=
+  resetHealBudgetSupply_of_observed_reset (reset_within_of_rise hph hrf hservice) hservice
 
 end Consensus.EpbsGoldilocks
 
