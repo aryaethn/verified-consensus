@@ -1,11 +1,11 @@
 module
-public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Invariants
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Accountability
 
 public section
 namespace Consensus.Goldilocks.Dynasty
 
 theorem chain_accountability : ChainAccountabilityAll := by
-  sorry
+  exact chainAccountability
 
 end Consensus.Goldilocks.Dynasty
 end
