@@ -5,6 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCross
@@ -60,6 +61,35 @@ theorem lineHeight_iff {lo hi : Time} {M : Nat} {top : Prop} {J P : Beacon (Fint
       M - 1 ≤ ((fgBeforeCall r y i p).σ P.root).h ∧
         (top → ((fgBeforeCall r y i p).σ P.root).h = M - 1 → Anc (HonestBlocks r) J P) :=
   Iff.rfl
+
+/-- A viable block at one honest call in the window supplies its line height throughout
+that window. The cached justification is common to the tight calls. -/
+theorem lineHeight_of_viable {lo hi : Time} {M : Nat} {top : Prop}
+    {J P : Beacon (Fintype.card V)} (hW : FrameWindow r lo hi M top J) (hclean : CleanRun r)
+    {x : V} {k q : Nat} (hq : q < (eventLog r x k).length)
+    (hx : r.2.point.HonestAt x (evtTime r k)) (hl : lo ≤ evtTime r k) (hh : evtTime r k ≤ hi)
+    (hP : P ∈ (fgBeforeCall r x k q).tree) (hV : (fgBeforeCall r x k q).IsViable P) :
+    LineHeight r lo hi M top J P := by
+  obtain ⟨hM, ht, hJ⟩ := hW x k q hq hx hl hh
+  have hr := reachable_fgBeforeCall (r := r) x k q
+  have hsub := fgBeforeCall_honestBlocks hclean.1 (isCall_of_log_index hq).1 hx (p := q)
+  have hcoh := held_coherent r hclean.1 hclean.2
+    (S := HonestBlocks r) fun _ ⟨z, l, _, _, _, _, _, hz⟩ => mem_heldBlocks.mpr ⟨z, l, hz⟩
+  refine lineHeight_iff.mpr fun y i p hp hy _ _ hPy => ?_
+  have hσ := ProtocolBlocks.σ_eq_of_mem (reachable_fgBeforeCall (r := r) y i p) hr hcoh.1
+    (fgBeforeCall_honestBlocks hclean.1 (isCall_of_log_index hp).1 hy) hsub hPy hP
+  rw [hσ]
+  change (fgBeforeCall r x k q).hmax = M at hM
+  rcases (Store.isViable_iff (fgBeforeCall r x k q) P).mp hV with h | ⟨h, hfree | hanc⟩
+  · have := ProtocolBlocks.hj_lt_hmax_of_reachable hr
+    refine ⟨by omega, fun _ hEq => ?_⟩
+    exfalso
+    omega
+  · refine ⟨by omega, fun htop _ => ?_⟩
+    have := ht.mpr htop
+    change (fgBeforeCall r x k q).hj + 1 < (fgBeforeCall r x k q).hmax at hfree
+    omega
+  · exact ⟨by omega, fun htop _ => hJ htop ▸ Anc.mono hsub hanc⟩
 
 /-- **The line height of a proposal accepted on a viable parent** (`LineHeight` from the math
 leaf `accepted_proposal_height`). When an honest node's logged cut in the window accepts `B` on
