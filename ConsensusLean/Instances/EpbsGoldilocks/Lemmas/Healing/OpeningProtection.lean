@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 
@@ -102,6 +104,69 @@ theorem healed_opening_batch (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (openingBatchInput_iff.mp (input y ready)) hD.2.2.2.1.1 hdz hD.2.2.2.2.2 hB.1 hP
     ((openingHeadUnanimous_iff r B z).mp unanimous)
 
+/-- **A regular confirmation above an honest majority's common ancestor.** If a strict majority
+`H` of the seats are signers whose only held vote is resolved and extends the candidate `b`,
+the regular confirmation exists and extends `b`. -/
+theorem getConfirmation_extends_of_votes {n : Nat} {Φ : Frame n} (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree) {s : Nat} {b : Node}
+    {D : Declaration n Node} (hb : Confirmation.Candidate Φ s b)
+    (seats H : Finset (Fin n)) (hHs : H ⊆ seats) (hFault : 2 * (seats \ H).card < seats.card)
+    (hPart : D.participants ⊆ seats)
+    (hVotes : ∀ k ∈ H, ∃ a ∈ D.held, a.signer = k ∧ a ∈ D.support ∧ Extends Φ b a.target ∧
+      ∀ a' ∈ D.held, a'.signer = k → a' = a) :
+    ∃ w, Confirmation.getConfirmation Φ s D = some w ∧ Extends Φ b w := by
+  classical
+  let _ : DecidableEq Node := Classical.decEq _
+  have hown {k} (hk : k ∈ H) : ∃ a ∈ D.held, a.signer = k ∧ a ∈ D.support ∧
+      Extends Φ b a.target ∧ D.held.filter (fun v => v.signer = k) = {a} := by
+    obtain ⟨a, ha, hka, hs, hb, hu⟩ := hVotes k hk
+    refine ⟨a, ha, hka, hs, hb, ?_⟩
+    ext v
+    simp only [Finset.mem_filter, Finset.mem_singleton]
+    exact ⟨fun h => hu v h.1 h.2, fun h => h ▸ ⟨ha, hka⟩⟩
+  have hHp : H ⊆ D.participants := by
+    intro k hk
+    obtain ⟨a, ha, rfl, -⟩ := hVotes k hk
+    exact Finset.mem_image.mpr ⟨a, ha, rfl⟩
+  have hsd := Finset.card_sdiff_add_card_inter seats H
+  rw [Finset.inter_eq_right.mpr hHs] at hsd
+  have hpS := Finset.card_le_card hPart
+  have hscore : H.card ≤ D.score (Extends Φ b) := by
+    apply Finset.card_le_card
+    intro k hk
+    obtain ⟨a, ha, rfl, hs, hab, he⟩ := hown hk
+    refine Finset.mem_filter.mpr ⟨hHp hk, ?_⟩
+    rw [he]
+    simp only [Finset.card_singleton, lt_irrefl, ite_false, Finset.mem_singleton,
+      exists_eq_left]
+    exact ⟨hs, hab⟩
+  let p := fun x => Confirmation.Candidate Φ s x ∧ D.participants.card < 2 * D.score (Extends Φ x)
+  have hbp : p b := ⟨hb, by omega⟩
+  have hroots : ∀ y, p y → ∃ B ∈ Φ.tree, B.root = y.root := by
+    rintro y ⟨⟨B, hB, -, hr, -⟩, -⟩
+    exact ⟨B, hB, hr⟩
+  obtain ⟨m, hm⟩ := Confirmation.deepest_exists hTree hbp hroots
+  have hmp := (Confirmation.deepest_spec hm).1
+  -- the majorities for `m` and `b` share an honest signer
+  have hcomp : Extends Φ b m ∨ Extends Φ m b := by
+    obtain ⟨-, hmaj⟩ := hmp
+    let Sm := D.participants.filter fun i =>
+      let own := D.held.filter fun v => v.signer = i
+      if 1 < own.card then false = true
+      else ∃ v ∈ own, v ∈ D.support ∧ Extends Φ m v.target
+    have hSm : D.score (Extends Φ m) = Sm.card := rfl
+    have hu := Finset.card_union_add_card_inter Sm H
+    have hun : (Sm ∪ H).card ≤ D.participants.card :=
+      Finset.card_le_card (Finset.union_subset (Finset.filter_subset _ _) hHp)
+    obtain ⟨k, hk⟩ : (Sm ∩ H).Nonempty := Finset.card_pos.mp (by omega)
+    obtain ⟨hkS, hkH⟩ := Finset.mem_inter.mp hk
+    obtain ⟨a, -, rfl, -, hab, he⟩ := hown hkH
+    have hk' := (Finset.mem_filter.mp hkS).2
+    simp only [he, Finset.card_singleton, lt_irrefl, ite_false, Finset.mem_singleton,
+      exists_eq_left] at hk'
+    exact extends_total hRoot hab hk'.2
+  exact ⟨m, hm, Confirmation.extends_deepest hTree hRoot hm hbp hcomp⟩
+
 /-! ### The opening's carry to later honest HEADs
 
 `keep` needs every honest HEAD after the opening slot to extend the opening. The HEADs of the
@@ -132,6 +197,21 @@ theorem opening_heads_second (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
     ∀ b j, EmittedAt r b j → b.slot = B.slot + 2 → r.2.cutTime (j + 1) ≤ z →
+      RunExtends r ⟨B.root, .pending⟩ b.target := by
+  sorry
+
+/-- **The opening is carried to every later honest HEAD.** Every honest HEAD of a slot after
+the opening's, emitted by `z`, extends `⟨B, PENDING⟩`. The next two slots are
+`opening_heads_next` and `opening_heads_second`; later slots are carried
+(`carriedOn_confLock_drained`, base `d`) from a regular confirmation at `d + 4Δ` of the
+next slot's HEADs, which extends the opening by `getConfirmation_extends_of_votes`. -/
+theorem opening_carried (hclean : CleanRun r) {g aR z : Time} {i : Nat}
+    {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
+    (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
+    (deadline : evtTime r i + 6 * r.1.ΔAC ≤ z)
+    (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) (unanimous : OpeningHeadUnanimous r B z) :
+    ∀ b j, EmittedAt r b j → B.slot < b.slot → r.2.cutTime (j + 1) ≤ z →
       RunExtends r ⟨B.root, .pending⟩ b.target := by
   sorry
 
