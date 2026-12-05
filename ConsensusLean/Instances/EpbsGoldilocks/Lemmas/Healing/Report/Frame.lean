@@ -8,6 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
@@ -476,17 +477,16 @@ theorem report_of_higher_sign {x : V} {k : Nat} {a : Goldilocks.FG.Att (Fintype.
     (hy : r.2.point.HonestAt y (evtTime r i)) (hi : i < r.2.events.length)
     (hB : B ∈ (fgBeforeCall r y i p).tree) (hhigh : ((fgBeforeCall r y i p).σ B.root).h < a.h)
     (hs : SignAt r x k a)
-    (hindex : SignAt r x k a → ∃ q Φ E,
-      ReportEntry r x k q Φ E ∧ Φ = (fgBeforeCall r x k q).toFrame ∧
-      let st := fgBeforeCall r x k q
-      a.h = (st.σ (st.σ E.root).Th).h ∧ a.T = (st.σ (st.σ E.root).Th).Th)
     (hcmp : ∀ T ∈ HonestBlocks r, T.root = a.T → Goldilocks.Compatible (HonestBlocks r) B T) :
     ∃ q Φ E R, ReportEntry r x k q Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
       B ∈ (fgBeforeCall r x k q).tree ∧ R ∈ (fgBeforeCall r x k q).tree ∧
       Goldilocks.Anc (HonestBlocks r) B R ∧
       ((fgBeforeCall r x k q).σ B.root).h < ((fgBeforeCall r x k q).σ R.root).h := by
-  obtain ⟨q, Φ, E, hrep, hf, hh, hT⟩ := hindex hs
-  obtain ⟨R, hR, hRe, _⟩ := report_in_frame q Φ E hrep
+  obtain ⟨q, Φ, E, hrep, -, -, hh, hT⟩ := signAt_report hs
+  obtain ⟨e, he, ℓ, hc, hcall, rfl, hsrc⟩ := hrep
+  have hf := report_frame_eq_replay he hc hcall
+  have hrep : ReportEntry r x k q ℓ.frame E := ⟨e, he, ℓ, hc, hcall, rfl, hsrc⟩
+  obtain ⟨R, hR, hRe, _⟩ := report_in_frame q ℓ.frame E hrep
   let st := fgBeforeCall r x k q
   have hr := reachable_fgBeforeCall (r := r) x k q
   have hRt : R ∈ st.tree := (hf ▸ hR).1
@@ -513,7 +513,7 @@ theorem report_of_higher_sign {x : V} {k : Nat} {a : Goldilocks.FG.Att (Fintype.
   · have hb := (Anc.mem (ProtocolBlocks.anc_of_anc_universe hr hcoh hU hBT hTs) hne).1
     have hEq := ProtocolBlocks.σ_eq_of_mem hr' hr hcoh.1 hV hU hB hb
     have hBR : (st.σ B.root).h < (st.σ R.root).h := by rwa [← hTh, ← haH, ← hEq]
-    exact ⟨q, Φ, E, R, hrep, hR, hRe, hb, hRt, hBT.trans (Anc.mono hU hTR), hBR⟩
+    exact ⟨q, ℓ.frame, E, R, hrep, hR, hRe, hb, hRt, hBT.trans (Anc.mono hU hTR), hBR⟩
   · have hTB' := ProtocolBlocks.anc_of_anc_universe hr' hcoh hV hTB hB
     have hTt := (Anc.mem hTB' hne.symm).1
     have hEq := ProtocolBlocks.σ_eq_of_mem hr' hr hcoh.1 hV hU hTt hTs
@@ -534,10 +534,6 @@ theorem close_viable_or_higher_report {g a : Time} (hreset : IsReset r g a)
     (hJ : let st := fgBeforeCall r y i p
       st.hmax = st.hj + 1 → (st.σ B.root).h + 1 = st.hmax →
       Goldilocks.Compatible st.tree st.J B)
-    (hindex : ∀ {x k row}, SignAt r x k row → ∃ q Φ E,
-      ReportEntry r x k q Φ E ∧ Φ = (fgBeforeCall r x k q).toFrame ∧
-      let st := fgBeforeCall r x k q
-      row.h = (st.σ (st.σ E.root).Th).h ∧ row.T = (st.σ (st.σ E.root).Th).Th)
     (hcmp : ∀ {x k row}, r.2.point.HonestAt x r.2.horizon → a ≤ evtTime r k →
       SignAt r x k row → row.h = ((fgBeforeCall r y i p).σ B.root).h + 1 →
       ∀ T ∈ HonestBlocks r, T.root = row.T → Goldilocks.Compatible (HonestBlocks r) B T) :
@@ -564,7 +560,7 @@ theorem close_viable_or_higher_report {g a : Time} (hreset : IsReset r g a)
     fun hf => hx (r.2.faultyAt_mono hktime hf)
   have hlt : ((fgBeforeCall r y i p).σ B.root).h < row.h := by omega
   obtain ⟨q, Φ, E, R, hrep, hR, hRe, hBt, hRt, hAnc, hHeight⟩ :=
-    report_of_higher_sign hclean hxk hy hi hB.1 hlt hs hindex (hcmp hx hka hs hh)
+    report_of_higher_sign hclean hxk hy hi hB.1 hlt hs (hcmp hx hka hs hh)
   exact Or.inr ⟨_, k, q, Φ, E, R, hk, hxmax, hrep, hR, hRe, hBt, hRt, hAnc, hHeight⟩
 
 end Consensus.EpbsGoldilocks
