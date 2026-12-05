@@ -3,6 +3,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Local
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockStep
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 
 /-! # The optimistic window: paths of the store above the finalized tip
 
@@ -104,6 +107,53 @@ theorem poolOnLine_of_run {L : Family.Local ep (Model.pubOf r.1)}
       hX hXr hFX)
   · exact Or.inr (extends_erase_of_local hr (localExtends_of_extends hr hHon hinj h ⟨X, hX, hXr⟩)
       hB hBr hFB)
+
+/-- Ancestry in a larger tree, down to a block of a reachable store, is store ancestry. -/
+theorem store_anc_of_anc {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
+    {st : Goldilocks.Store P ACP} (hr : st.Reachable acp₀) {T : Set (Goldilocks.NodeBlock P ACP)}
+    (hsub : st.tree ⊆ T) (hinj : Set.InjOn Goldilocks.Block.root T)
+    {A Y : Goldilocks.NodeBlock P ACP} (h : Goldilocks.Anc T A Y)
+    (hY : Y ∈ st.tree) : st.Anc A Y := by
+  induction h with
+  | refl => exact .refl
+  | @tail Z Y _ he ih =>
+    obtain ⟨hZ, hYT, hp⟩ := he
+    obtain ⟨Q, hQ, hQr⟩ := Store.parent_held hr hY hp
+    obtain rfl : Q = Z := hinj (hsub hQ) hZ hQr
+    exact (ih hQ).tail ⟨hQ, hY, hp⟩
+
+/-- The window invariant of the confirmation: the store holds `x`'s beacon, and when the store
+is honest, the slot-`s` pool is on `x`'s line and `x`'s beacon is above the finalized tip, the
+confirmation is a store path above `x`. -/
+def LatestWin (r : (epbsSystem ep V).Run) (x : Node) (s : Nat)
+    (seats Fs : Finset (Fin (Fintype.card V))) (L : Family.Local ep (Model.pubOf r.1)) : Prop :=
+  (∃ X ∈ L.node.fg.tree, X.root = x.root) ∧
+    (L.node.fg.tree ⊆ HonestBlocks r → PoolRun r x s seats Fs L.node.ac.heads →
+      (∃ X ∈ L.node.fg.tree, X.root = x.root ∧ L.node.fg.Anc L.node.fg.F X) →
+        LocalExtends L x L.node.ac.latestConfirmed)
+
+/-- One AC call of a node keeps the confirmation a store path above `x`. -/
+theorem latest_acCall
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    {x : Node} {s : Nat} {seats Fs : Finset (Fin (Fintype.card V))}
+    {L : Family.Local ep (Model.pubOf r.1)}
+    (hr : L.node.fg.Reachable (epbsAC (Family.params L)).genesisPayload)
+    (hseats : seats.card = (Family.params L).committeeSize)
+    (hFault : 4 * (seats ∩ Fs).card < 3 * seats.card)
+    (hHon : L.node.fg.tree ⊆ HonestBlocks r) {X : Beacon (Fintype.card V)}
+    (hX : X ∈ L.node.fg.tree) (hXr : X.root = x.root) (hFX : L.node.fg.Anc L.node.fg.F X)
+    (hlat : LocalExtends L x L.node.ac.latestConfirmed) {τ : Time}
+    (hslot : (Family.params L).slot τ = s)
+    (hτ : τ ≠ (Family.params L).ts ((Family.params L).slot τ) + 2 * (Family.params L).Δ)
+    (c : (epbsAC (Family.params L)).Call)
+    (hP : PoolRun r x s seats Fs (Goldilocks.Node.acCall L.key L.node τ c).1.ac.heads) :
+    LocalExtends {L with node := (Goldilocks.Node.acCall L.key L.node τ c).1} x
+      (Goldilocks.Node.acCall L.key L.node τ c).1.ac.latestConfirmed := by
+  have hΦ := extends_erase_of_local hr hlat hX hXr hFX
+  have hpool := poolOnLine_of_run hr hHon hinj hX hXr hFX hP
+  rw [← hslot] at hpool
+  exact LocalExtends.of_erase (AC.step_latest_onLine (Ψ := Goldilocks.Node.frame L.node)
+    (AC.erase_injOn hr) hΦ seats Fs hseats hFault L.key hτ c hpool)
 
 end Run
 
