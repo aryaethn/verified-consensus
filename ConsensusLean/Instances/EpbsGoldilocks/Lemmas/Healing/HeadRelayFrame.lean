@@ -1354,17 +1354,19 @@ private theorem mute_ac {sp : Goldilocks.AC.ACParams} {e : LogEntry sp}
   ⟨silent_ac he hc hm, fun ℓ' hℓ' => by rw [he] at hℓ'; cases hℓ'; exact hr,
     fun D h => by rw [he] at h; cases h⟩
 
-/-- The tally `q` reads the erased frame of a store whose blocks `U` holds and whose finalized
-block descends, in `U`'s store, from `L`'s. -/
+/-- The tally `q` reads the erased frame of a store whose blocks `U` holds, whose finalized
+block descends, in `U`'s store, from `L`'s, and whose block map extends `L`'s. -/
 def FrameAbove (L U : Local ep p) (q : Tally (params L).n) : Prop :=
   ∃ st : Goldilocks.Store (params L).toParams (epbsAC (params L)).Payload,
     q.frame = eraseFrame st.toFrame ∧ (∀ X ∈ st.tree, X ∈ U.node.fg.tree) ∧
-      Goldilocks.Anc U.node.fg.tree L.node.fg.F st.F
+      Goldilocks.Anc U.node.fg.tree L.node.fg.F st.F ∧
+      ∀ ρ X, L.node.fg.blocks ρ = some X → st.blocks ρ = some X
 
 theorem frameAbove_iff {L U : Local ep p} {q : Tally (params L).n} : FrameAbove L U q ↔
     ∃ st : Goldilocks.Store (params L).toParams (epbsAC (params L)).Payload,
       q.frame = eraseFrame st.toFrame ∧ (∀ X ∈ st.tree, X ∈ U.node.fg.tree) ∧
-        Goldilocks.Anc U.node.fg.tree L.node.fg.F st.F := Iff.rfl
+        Goldilocks.Anc U.node.fg.tree L.node.fg.F st.F ∧
+        ∀ ρ X, L.node.fg.blocks ρ = some X → st.blocks ρ = some X := Iff.rfl
 
 /-- New tallies from `L` to `U`, each with an emitted HEAD emitted by a logged AC call, at a
 time where `L` is joined, ready when FULL, on a frame above `L`'s finalized block. -/
@@ -1590,13 +1592,14 @@ private theorem HeadFrame.append {t : Time} {L U W : Local ep p}
     let ⟨ys, hy, hys⟩ := k.tal
     ⟨ys ++ xs, by rw [hy, hx, List.append_assoc], fun q hq a ha =>
       (List.mem_append.mp hq).elim
-        (fun hq => let ⟨⟨e, he, hE⟩, hj, hr, st, hst, hT, hA⟩ := hys q hq a ha
+        (fun hq => let ⟨⟨e, he, hE⟩, hj, hr, st, hst, hT, hA, hσ⟩ := hys q hq a ha
           ⟨⟨e, List.mem_append_right _ he, hE⟩, AC.joined_congr h.rst hj, hr, st, hst, hT,
-            (h.fmono.mono fun X hX => HeadFrame.treeSub k X hX).trans hA⟩)
-        (fun hq => let ⟨⟨e, he, hE⟩, hj, hr, st, hst, hT, hA⟩ := hxs q hq a ha
+            (h.fmono.mono fun X hX => HeadFrame.treeSub k X hX).trans hA,
+            fun ρ X hX => hσ ρ X (h.store.1 ρ X hX)⟩)
+        (fun hq => let ⟨⟨e, he, hE⟩, hj, hr, st, hst, hT, hA, hσ⟩ := hxs q hq a ha
           ⟨⟨e, List.mem_append_left _ he, hE⟩, hj, hr.mono k.egrow, st, hst,
             fun X hX => HeadFrame.treeSub k X (hT X hX),
-            hA.mono fun X hX => HeadFrame.treeSub k X hX⟩)⟩,
+            hA.mono fun X hX => HeadFrame.treeSub k X hX, hσ⟩)⟩,
     fun hn x hx hxL => by
       by_cases hxU : x ∈ U.node.ac.heads
       · obtain ⟨e, he, hE⟩ := h.admit hn x hxU hxL
@@ -1674,8 +1677,8 @@ private theorem HeadFrame.congr {t : Time} {L U U' : Local ep p} {log : List (Lo
     fun hb' hs' => hs.2 (h.slot hb' hs'), fun hn' => hd.2 (h.nodup hn'),
     fun hb' hn' a ha e he hE => hn ▸ h.hit hb' hn' a ha e he hE,
     fun x hx => hn ▸ h.egrow x hx, fun P e he hE => hn ▸ h.ehit P e he hE, hn ▸ h.rst, h.nores,
-    ⟨xs, hn ▸ hx, fun q hq a ha => let ⟨h1, h2, h3, st, hs, hT, hA⟩ := hxs q hq a ha
-      ⟨h1, h2, hn ▸ h3, st, hs, fun X hX => hn ▸ hT X hX, hn ▸ hA⟩⟩,
+    ⟨xs, hn ▸ hx, fun q hq a ha => let ⟨h1, h2, h3, st, hs, hT, hA, hσ⟩ := hxs q hq a ha
+      ⟨h1, h2, hn ▸ h3, st, hs, fun X hX => hn ▸ hT X hX, hn ▸ hA, hσ⟩⟩,
     fun hd' x hx' hxL => h.admit hd' x (hn ▸ hx') hxL,
     let ⟨ys, hy, hys⟩ := h.reg
     ⟨ys, hn ▸ hy, fun q hq hk =>
@@ -1839,7 +1842,8 @@ private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.
   · obtain ⟨qs, hq, hqs⟩ := hT.2
     refine ⟨qs, by rw [hac]; exact hq, fun q hm a ha => ?_⟩
     obtain ⟨⟨em, hem, hm'⟩, hj, hr, hΦ⟩ := hqs q hm a ha
-    refine ⟨⟨_, hmem, _, rfl, em, ?_, hm'⟩, hj, hac ▸ hr, nd.fg, hΦ, fun X hX => hX, hFanc⟩
+    refine ⟨⟨_, hmem, _, rfl, em, ?_, hm'⟩, hj, hac ▸ hr, nd.fg, hΦ, fun X hX => hX, hFanc,
+      hfg⟩
     change em ∈ ((epbsAC (params L)).step L.key nd.ac (Goldilocks.Node.frame nd) τ c).2
     rw [hnd]; exact hem
   · intro hn x hx hxL
