@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposerWalk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 
 /-! # The status of an older fast lock is carried to an honest proposal
 
@@ -81,6 +82,32 @@ theorem olderFastStatusCarry_of_proposer (hv : (epbsSystem ep V).Valid r)
   intro v n hn hvn hts l hl hf hk h2 hst
   exact runExtends_of_proposerStatusCover hv hnc hb hpos hbH hcut
     (hcover v n hn hvn hts l hl hf hk h2 hst)
+
+/-! ### The cover from the proposer's honest seats -/
+
+/-- **The proposer walk's cover from a half-committee of honest seats** (frame level). A set `H`
+of at least half the committee, each a participant of the proposer's views that equivocates or
+holds a supporting ballot above `x`, outnumbering the participants outside it or equivocating,
+is both the cover and the unlock's opposition (`unlock_anchor_comparable`): with the recent
+stored locks comparable with `x`, the anchor after the unlock is comparable with `x`. -/
+theorem AC.proposerCover_of_seats {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    {x : Node} (hFx : Extends Φ ⟨Φ.F.root, .pending⟩ x) (H : Finset (Fin sp.n))
+    (hH : sp.committeeSize ≤ 2 * H.card)
+    (hSeats : ∀ k ∈ H, k ∈ (AC.views sp A Φ t true).participants ∧
+      (1 < ((AC.views sp A Φ t true).held.filter fun (v : HeadVote sp.n) => v.signer = k).card ∨
+        ∃ a ∈ (AC.views sp A Φ t true).held, a.signer = k ∧
+          a ∈ (AC.views sp A Φ t true).support ∧ Extends Φ x a.target))
+    (hLocks : ∀ l ∈ A.locks, sp.slot t - 1 ≤ l.slot → sp.slot t ≤ l.expiry →
+      (∃ B ∈ Φ.tree, B.root = l.target.root) → Extends Φ x l.target ∨ Extends Φ l.target x) :
+    Extends Φ x (AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t true) (sp.slot t - 1))
+        Φ t) ∨
+      Extends Φ (AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t true) (sp.slot t - 1))
+        Φ t) x := by
+  refine AC.unlock_anchor_comparable hRoot hFx H hH (fun k hk => ⟨(hSeats k hk).1, ?_⟩) hLocks
+  rcases (hSeats k hk).2 with h | ⟨a, -, hak, has, hx⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨a, has, hak, hx⟩
 
 end Consensus.EpbsGoldilocks
 
