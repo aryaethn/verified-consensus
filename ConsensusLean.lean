@@ -109,9 +109,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.AnchorSource
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastAnchorBelow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastFinalized
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastFrameAnchor
@@ -119,6 +121,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastL
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastStore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastThrough
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastThroughRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
@@ -127,6 +130,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Cover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DrainedCovers
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HonestCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointLocks
