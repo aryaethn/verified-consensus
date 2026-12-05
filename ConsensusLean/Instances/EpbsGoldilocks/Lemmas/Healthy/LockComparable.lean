@@ -183,24 +183,56 @@ theorem nodesComparable_of_extends
   · obtain ⟨B, hB, h₁⟩ := runExtends_iff.mp h₁
     exact key hB (Or.inr h₁)
 
-/-- In a node's bound store inside the honest tree, an ancestor's PENDING node is below a
-descendant's, in the honest tree. -/
-theorem pending_extends_of_anc {L : Family.Local ep (Model.pubOf r.1)} (hn : AC.NodeChain L.node)
-    (hHon : L.node.fg.tree ⊆ HonestBlocks r) {A B : Beacon (Fintype.card V)}
-    (hB : B ∈ L.node.fg.tree) (hAB : L.node.fg.Anc A B) (B₀ : Beacon (Fintype.card V)) :
-    Extends ⟨HonestBlocks r, B₀, ∅⟩ ⟨A.root, .pending⟩ ⟨B.root, .pending⟩ := by
+/-- In a node's bound store inside the honest tree, a node rooted at a descendant of `A` extends
+`A`'s PENDING node, in the honest tree. -/
+theorem honest_extends_of_anc {L : Family.Local ep (Model.pubOf r.1)} (hn : AC.NodeChain L.node)
+    (hHon : L.node.fg.tree ⊆ HonestBlocks r) {A : Beacon (Fintype.card V)} {y : Node}
+    (hy : ∃ Y ∈ L.node.fg.tree, Y.root = y.root ∧ L.node.fg.Anc A Y)
+    (B₀ : Beacon (Fintype.card V)) : Extends ⟨HonestBlocks r, B₀, ∅⟩ ⟨A.root, .pending⟩ y := by
   obtain ⟨-, hb, -, -⟩ := AC.nodeChain_iff.mp hn
+  obtain ⟨Y, hY, hYr, hAY⟩ := hy
   have h : Extends (⟨{Y | Y ∈ L.node.fg.tree ∧ L.node.fg.Anc A Y}, A, ∅⟩ : Frame _)
-      ⟨A.root, .pending⟩ ⟨B.root, .pending⟩ :=
+      ⟨A.root, .pending⟩ y :=
     anchored_of_bound (Φ := (⟨{Y | Y ∈ L.node.fg.tree ∧ L.node.fg.Anc A Y}, A, ∅⟩ : Frame _))
       (fun C (hC : C ∈ L.node.fg.tree ∧ L.node.fg.Anc A C) =>
         Goldilocks.Anc.restrict .refl hC.2)
       (boundTree_iff.mpr fun C (hC : C ∈ L.node.fg.tree ∧ L.node.fg.Anc A C) Q
         (hQ : Q ∈ L.node.fg.tree ∧ L.node.fg.Anc A Q) hp => boundTree_iff.mp hb C hC.1 Q hQ.1 hp)
-      ⟨B, ⟨hB, hAB⟩, rfl⟩
+      ⟨Y, ⟨hY, hAY⟩, hYr⟩
   exact extends_mono (Φ := (⟨{Y | Y ∈ L.node.fg.tree ∧ L.node.fg.Anc A Y}, A, ∅⟩ : Frame _))
     (Ψ := ⟨HonestBlocks r, B₀, ∅⟩)
     (fun Y (hY : Y ∈ L.node.fg.tree ∧ L.node.fg.Anc A Y) => hHon hY.1) h
+
+/-- **A node's finalized tip is below `x`** in the honest tree when the node's store holds `x`'s
+beacon above it. -/
+theorem finalized_comparable_of_anchored {L : Family.Local ep (Model.pubOf r.1)}
+    (hn : AC.NodeChain L.node) (hHon : L.node.fg.tree ⊆ HonestBlocks r) {x : Node}
+    (hx : ∃ X ∈ L.node.fg.tree, X.root = x.root ∧ L.node.fg.Anc L.node.fg.F X) :
+    NodesComparable r x ⟨L.node.fg.F.root, .pending⟩ := by
+  have hF := (Goldilocks.Store.cache_invariants _ _ _ L.node.fg (AC.nodeChain_iff.mp hn).1).1
+  exact nodesComparable_iff.mpr (Or.inr (runExtends_iff.mpr
+    ⟨L.node.fg.F, hHon hF, honest_extends_of_anc hn hHon hx L.node.fg.F⟩))
+
+/-- **Locks comparable with `x` in the honest tree are on `x`'s line in the node's frame** when
+the store holds `x`'s beacon above its finalized tip. -/
+theorem locksOnLine_of_comparable {L : Family.Local ep (Model.pubOf r.1)}
+    (hr : L.node.fg.Reachable (epbsAC (Family.params L)).genesisPayload)
+    (hHon : L.node.fg.tree ⊆ HonestBlocks r)
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    {x : Node} {X : Beacon (Fintype.card V)} (hX : X ∈ L.node.fg.tree) (hXr : X.root = x.root)
+    (hFX : L.node.fg.Anc L.node.fg.F X)
+    (h : AC.LocksIn (eraseFrame (Goldilocks.Node.frame L.node)) (NodesComparable r x) L.node.ac) :
+    AC.LocksOnLine (eraseFrame (Goldilocks.Node.frame L.node)) x 0 L.node.ac := by
+  refine AC.locksOnLine_iff.mpr fun l hl _ hroot => ?_
+  have hc := AC.locksIn_iff.mp h l hl hroot
+  obtain ⟨_, ⟨B, ⟨hB, hFB⟩, rfl⟩, hBr⟩ := hroot
+  rcases nodesComparable_iff.mp hc with h₁ | h₁
+  · obtain ⟨B₀, -, h₁⟩ := runExtends_iff.mp h₁
+    exact Or.inl (extends_erase_of_local hr (localExtends_of_extends hr hHon hinj h₁
+      ⟨B, hB, hBr⟩) hX hXr hFX)
+  · obtain ⟨B₀, -, h₁⟩ := runExtends_iff.mp h₁
+    exact Or.inr (extends_erase_of_local hr (localExtends_of_extends hr hHon hinj h₁
+      ⟨X, hX, hXr⟩) hB hBr hFB)
 
 /-- **Every lock of a node is comparable with `x` in the honest tree**, when its store lies in
 the honest tree, its finalized tip is comparable with `x` and the slot-`s` pool has the run-level
@@ -210,6 +242,13 @@ def LockComparable (r : (epbsSystem ep V).Run) (x : Node) (s : Nat)
   L.node.fg.tree ⊆ HonestBlocks r → NodesComparable r x ⟨L.node.fg.F.root, .pending⟩ →
     PoolRun r x s seats F L.node.ac.heads →
     AC.LocksIn (eraseFrame (Goldilocks.Node.frame L.node)) (NodesComparable r x) L.node.ac
+
+theorem lockComparable_iff {x : Node} {s : Nat} {seats F : Finset (Fin (Fintype.card V))}
+    {L : Family.Local ep (Model.pubOf r.1)} : LockComparable r x s seats F L ↔
+      (L.node.fg.tree ⊆ HonestBlocks r → NodesComparable r x ⟨L.node.fg.F.root, .pending⟩ →
+        PoolRun r x s seats F L.node.ac.heads →
+        AC.LocksIn (eraseFrame (Goldilocks.Node.frame L.node)) (NodesComparable r x) L.node.ac) :=
+  Iff.rfl
 
 theorem LockComparable.congr {x : Node} {s : Nat} {seats F : Finset (Fin (Fintype.card V))}
     {L U : Family.Local ep (Model.pubOf r.1)} (h : LockComparable r x s seats F L)
@@ -249,6 +288,39 @@ theorem lockComparable_acCall
     (nodesComparable_closed hinj hH) hF rfl hA seats F hseats hFault L.key hτ c hc
     fun e he hs => ⟨(poolRun_iff.mp hP e he hs).1, fun hk _ => (poolRun_iff.mp hP e he hs).2 hk⟩
 
+/-- **Accepting a block keeps a node's locks comparable with `x`**: a lock target rooted in the
+new frame was held, and rooted, before. -/
+theorem lockComparable_fgBlock
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    {x : Node} {s : Nat} {seats F : Finset (Fin (Fintype.card V))}
+    {L : Family.Local ep (Model.pubOf r.1)} (hn : AC.NodeChain L.node) {B : Beacon (Fintype.card V)}
+    {fg' : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V))}
+    (hfg : L.node.fg.onBlock B = some fg')
+    (hbind : ∀ Q ∈ L.node.fg.tree, B.parent = some Q.root →
+      B.acPayload.parentPayload = none ∨ B.acPayload.parentPayload = some Q.acPayload.bid.digest)
+    (hq : LockComparable r x s seats F L) :
+    LockComparable r x s seats F {L with node := {L.node with fg := fg'}} := by
+  obtain ⟨hr, -, hheld, -⟩ := AC.nodeChain_iff.mp hn
+  have hT : fg'.tree = insert B L.node.fg.tree :=
+    (Goldilocks.Store.tree_grows _ _ _ L.node.fg hr).1 B fg' hfg
+  have hFF := (Goldilocks.Store.finalized_monotone _ _ L.node.fg).1 B fg' hfg
+  have hnM := AC.nodeChain_fgBlock hn hfg hbind
+  have hr' := (AC.nodeChain_iff.mp hnM).1
+  have hsubT : L.node.fg.tree ⊆ fg'.tree := by rw [hT]; exact Set.subset_insert _ _
+  have hinj' := (Goldilocks.Store.accepted_tree _ _ _ fg' hr').2.1.1
+  intro hH hF hP
+  have hF' : NodesComparable r x ⟨L.node.fg.F.root, .pending⟩ :=
+    nodesComparable_of_extends hinj hF (honest_extends_of_anc
+      (L := {L with node := {L.node with fg := fg'}}) hnM hH
+      ⟨fg'.F, (Goldilocks.Store.cache_invariants _ _ _ fg' hr').1, rfl, hFF⟩ L.node.fg.F)
+  have hA := hq (fun _ h => hH (hsubT h)) hF' hP
+  intro l hl hrm
+  obtain ⟨_, ⟨Y, ⟨hY, hFY⟩, rfl⟩, hYr⟩ := hrm
+  obtain ⟨Z, hZ, hZr⟩ := hheld l hl
+  obtain rfl : Y = Z := hinj' hY (hsubT hZ) (hYr.trans hZr.symm)
+  exact hA l hl ⟨eraseBlock Y, ⟨Y, ⟨hZ, store_anc_of_anc hr hsubT hinj' (hFF.trans hFY) hZ⟩,
+    rfl⟩, hYr⟩
+
 /-- **Every engine step keeps a node's locks comparable with `x`** at times of slot `s` before
 the regular confirmation, whether or not the node holds `x`'s beacon. -/
 theorem lockComparable_step
@@ -271,33 +343,15 @@ theorem lockComparable_step
     exact (lockComparable_acCall hinj hFault (hseats L) hn (hG L).1 (hG L).2 (.message m) nofun
       hq).congr rfl
   · intro L B hn _ hq hG hbind
-    obtain ⟨hr, -, hheld, -⟩ := AC.nodeChain_iff.mp hn
     unfold Goldilocks.Node.onBlock
     split
     · exact hq
     split
     · exact hq
     rename_i fg' hfg
-    have hT : fg'.tree = insert B L.node.fg.tree :=
-      (Goldilocks.Store.tree_grows _ _ _ L.node.fg hr).1 B fg' hfg
-    have hFF := (Goldilocks.Store.finalized_monotone _ _ L.node.fg).1 B fg' hfg
-    let M : Family.Local ep (Model.pubOf r.1) := {L with node := {L.node with fg := fg'}}
-    have hnM : AC.NodeChain M.node := AC.nodeChain_fgBlock hn hfg hbind
-    have hr' := (AC.nodeChain_iff.mp hnM).1
-    have hsubT : L.node.fg.tree ⊆ fg'.tree := by rw [hT]; exact Set.subset_insert _ _
-    have hinj' := (Goldilocks.Store.accepted_tree _ _ _ fg' hr').2.1.1
-    refine lockComparable_acCall hinj hFault (hseats M) hnM (hG M).1 (hG M).2 (.block B) nofun ?_
-    intro hH hF hP
-    have hF' : NodesComparable r x ⟨L.node.fg.F.root, .pending⟩ :=
-      nodesComparable_of_extends hinj hF (pending_extends_of_anc (L := M) hnM hH
-        (Goldilocks.Store.cache_invariants _ _ _ fg' hr').1 hFF L.node.fg.F)
-    have hA := hq (fun _ h => hH (hsubT h)) hF' hP
-    intro l hl hrm
-    obtain ⟨_, ⟨Y, ⟨hY, hFY⟩, rfl⟩, hYr⟩ := hrm
-    obtain ⟨Z, hZ, hZr⟩ := hheld l hl
-    obtain rfl : Y = Z := hinj' hY (hsubT hZ) (hYr.trans hZr.symm)
-    exact hA l hl ⟨eraseBlock Y, ⟨Y, ⟨hZ, store_anc_of_anc hr hsubT hinj' (hFF.trans hFY) hZ⟩,
-      rfl⟩, hYr⟩
+    exact lockComparable_acCall (L := {L with node := {L.node with fg := fg'}}) hinj hFault
+      (hseats _) (AC.nodeChain_fgBlock hn hfg hbind)
+      (hG _).1 (hG _).2 (.block B) nofun (lockComparable_fgBlock hinj hn hfg hbind hq)
   · intro L a hn _ hq _ hH hF hP
     obtain ⟨hr, -, -, -⟩ := AC.nodeChain_iff.mp hn
     have hT := (Goldilocks.Store.tree_grows _ _ _ L.node.fg hr).2 a
