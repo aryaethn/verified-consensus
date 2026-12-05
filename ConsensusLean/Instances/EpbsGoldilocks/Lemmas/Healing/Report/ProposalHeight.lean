@@ -504,6 +504,85 @@ theorem proposal_read_walk_parent_viable {ep : EpbsParams} {V : Type} [Fintype V
   exact hW
 
 open Family Wire in
+/-- A successful item ingest writes the FG block and then makes its AC block call. -/
+private theorem accepted_ingest_pair {ep : EpbsParams} {p : Model.Public}
+    (L : Local ep p) (o : Object p.n) (ds) (origin : Origin p.n)
+    {it : Item p.n} (hm : o.msg = .item it) {e}
+    (he : e ∈ (CallLog.ingestLog L o ds origin).2)
+    {B : Beacon p.n} (hc : e.cut = .fg (.block B true)) :
+    ∃ e', (CallLog.ingestLog L o ds origin).2 = [e, e'] := by
+  classical
+  obtain ⟨dg, k, s, hlook, hauth, rfl, -, -, -, -, -, hacc, -, -⟩ :=
+    CallLog.ingestLog_block L o ds origin hm he hc
+  obtain ⟨f, hf⟩ := Option.isSome_iff_exists.mp (hacc rfl)
+  generalize hl : (CallLog.ingestLog L o ds origin).2 = l at he ⊢
+  unfold CallLog.ingestLog at hl
+  by_cases fwd : Forwarding o
+  · simp [fwd, ← hl] at he
+  by_cases seen : o ∈ L.seen
+  · simp [fwd, seen, ← hl] at he
+  by_cases fut : futureSlot L o
+  · simp [fwd, seen, fut, ← hl] at he
+  by_cases dep : missingDependency L o
+  · simp [fwd, seen, fut, dep, ← hl] at he
+  simp only [fwd, seen, fut, dep, ite_false, hm, hauth, hlook] at hl
+  split at hl
+  swap
+  · rw [← hl] at he; cases he
+  split at hl <;>
+    (rw [← hl] at he ⊢
+     unfold CallLog.entries Goldilocks.Node.onBlock at he ⊢
+     split at he
+     · cases he
+     rename_i hslot
+     simp only [hslot, ite_false] at *
+     simp only [hf, List.map_cons, List.map_nil] at he ⊢
+     rcases List.mem_cons.mp he with h | h
+     · subst e; exact ⟨_, rfl⟩
+     · rw [List.mem_singleton] at h
+       subst e
+       simp [Goldilocks.Node.acCall] at hc)
+
+open Family Wire in
+/-- The own ingest is a prefix of the propose duty's release log. -/
+private theorem propose_release_log_prefix {ep : EpbsParams} {V : Type} [Fintype V]
+    {E : Env V} (ρ : Model.Run (epbsFamily ep) E) (y : V) (nd : CallLog.EngineNode ep E)
+    (s : Nat) {o} (ho : o ∈ (ρ.dutyStep y nd (.propose s)).2) :
+    ∃ rest, (CallLog.dutyStepLog ρ y nd (.propose s)).2 = (CallLog.actLog nd.st (.propose s)).2 ++
+      ((CallLog.recordOwnLog (act nd.st (.propose s)).1 o (Model.digests ρ.hash o)
+        (some (.propose s))).2 ++ rest) := by
+  classical
+  rw (config := {transparency := .default}) [ρ.dutyStep_eq] at ho
+  unfold CallLog.dutyStepLog
+  dsimp only at ho ⊢
+  split at ho
+  swap
+  · cases ho
+  rename_i hsel
+  rw [ite_eq_left_of_eq_true _ _ (eq_true hsel)]
+  dsimp only
+  erw [CallLog.actLog_state]
+  change o ∈ (Model.releaseAll _ ρ.hash (ρ.ownKey y) ⟨(act nd.st (.propose s)).1, nd.seen⟩
+    (ρ.signedCandidate y (.propose s) (act nd.st (.propose s)).2)).2 at ho
+  have hlen : (ρ.signedCandidate y (.propose s) (act nd.st (.propose s)).2).length ≤ 1 := by
+    unfold Model.Run.signedCandidate
+    split <;> exact (List.length_filterMap_le _ _).trans
+      (FGProjection.Calls.act_propose_length nd.st s)
+  generalize hC : ρ.signedCandidate y (.propose s) (act nd.st (.propose s)).2 = C at ho hlen ⊢
+  match C, hlen with
+  | [], _ => cases ho
+  | [c], _ =>
+    unfold Model.releaseAll at ho
+    unfold CallLog.releaseAllLog
+    split at ho
+    · rename_i hseen
+      rw [ite_eq_left_of_eq_true _ _ (eq_true hseen)]
+      have hoc : o = c := by simpa [Model.releaseAll] using ho
+      subst o
+      exact ⟨_, rfl⟩
+    · cases ho
+
+open Family Wire in
 /-- The protocol records its own release independent of how long the proposer stays honest. -/
 private theorem proposed_own_accept_at_cut {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
     {r : (epbsSystem ep V).Run} (hclean : CleanRun r) {i : Nat} {B : Beacon (Fintype.card V)}
@@ -511,7 +590,8 @@ private theorem proposed_own_accept_at_cut {ep : EpbsParams} {V : Type} [Fintype
     let y := r.2.key B.proposer
     ∃ (p : Nat) (e : LogEntry (params (Reads.atCut r y i))) (o : Object (Fintype.card V)),
       (eventLog r y i)[p]? = some e ∧
-      e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) := by
+      e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) ∧
+      p + 1 < (eventLog r y i).length := by
   classical
   intro y
   obtain ⟨htick, o, ho, it, hm, ha, hBeq⟩ := hB
@@ -584,7 +664,7 @@ private theorem proposed_own_accept_at_cut {ep : EpbsParams} {V : Type} [Fintype
       rw [heq] at hXs
       omega
   · rw [hbeacon] at hc
-    obtain ⟨_, _, hrec⟩ := CallLog.recordOwnLog_item (act L (.propose B.slot)).1 O
+    obtain ⟨n, U, hrec⟩ := CallLog.recordOwnLog_item (act L (.propose B.slot)).1 O
       (Model.digests r.2.hash O) (some (.propose B.slot)) hm
     have hmem' : e ∈ (CallLog.recordOwnLog (act L (.propose B.slot)).1 O
         (Model.digests r.2.hash O) (some (.propose B.slot))).2 := by
@@ -600,8 +680,28 @@ private theorem proposed_own_accept_at_cut {ep : EpbsParams} {V : Type} [Fintype
     cases acc with
     | false => exact (own_call_not_refused hclean.1 he₂ horig hc).elim
     | true =>
-      obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he₂
-      exact ⟨p, e, O, hp, horig, hc⟩
+      obtain ⟨e', hpair⟩ := accepted_ingest_pair _ _ _ _ hm he hc
+      change (CallLog.ingestLog (noteProposals (act L (.propose B.slot)).1 [O]
+        (Model.digests r.2.hash O)) O (Model.digests r.2.hash O)
+        (.own (some (.propose B.slot)) O true)).2 = [e, e'] at hpair
+      obtain ⟨tail, hP⟩ := propose_release_log_prefix r.2 y mid B.slot hrel
+      change (CallLog.dutyStepLog r.2 y mid (.propose B.slot)).2 =
+        (CallLog.actLog mid.st (.propose B.slot)).2 ++
+          ((CallLog.recordOwnLog (act L (.propose B.slot)).1 O (Model.digests r.2.hash O)
+            (some (.propose B.slot))).2 ++ tail) at hP
+      rw [hrec, hpair] at hP
+      rw [CallLog.dutyStepLog_state] at hg
+      rw [hP] at hg
+      let A := (CallLog.dutyStepLog r.2 y start (.tick t)).2
+      let a := (CallLog.actLog mid.st (.propose B.slot)).2
+      obtain ⟨pre, post, hlog⟩ : ∃ pre post, eventLog r y i = pre ++ e :: e' :: post := by
+        rw [hg]
+        refine ⟨A ++ a, (CallLog.retryLog n U).2 ++ tail ++ g, ?_⟩
+        simp only [a, List.append_assoc, List.cons_append, List.nil_append]
+        rfl
+      refine ⟨pre.length, e, O, ?_, horig, hc, ?_⟩
+      · rw [hlog, List.getElem?_append_right le_rfl, Nat.sub_self]; rfl
+      · rw [hlog, List.length_append, List.length_cons, List.length_cons]; omega
 
 open Family in
 /-- The accepted cut of a positive-slot proposal in a clean run has
@@ -615,6 +715,7 @@ theorem own_proposal_height {ep : EpbsParams} {V : Type} [Fintype V] [DecidableE
     let y := r.2.key B.proposer
     ∃ p e o, (eventLog r y i)[p]? = some e ∧
       e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) ∧
+      p + 1 < (eventLog r y i).length ∧
       let pre := fgBeforeCall r y i p
       let post := fgBeforeCall r y i (p + 1)
       pre.hmax - 1 ≤ (post.σ B.root).h ∧ pre.hj < (post.σ B.root).h := by
@@ -622,7 +723,7 @@ theorem own_proposal_height {ep : EpbsParams} {V : Type} [Fintype V] [DecidableE
   have hs : 0 < B.slot := by
     obtain ⟨htick, o, ho, it, hm, ha, _⟩ := hB
     exact (released_proposer_item_tick ⟨i, Or.inl htick, ho⟩ hm ha).1
-  obtain ⟨p, e, o, he, ho, hc⟩ := proposed_own_accept_at_cut hclean hB hs
+  obtain ⟨p, e, o, he, ho, hc, hnext⟩ := proposed_own_accept_at_cut hclean hB hs
   obtain ⟨D, hD, hpar, hrows, -⟩ := own_accept_parent_inputs he ho hc
   have hstore := (own_propose_index he ho hc).1
   have htime : evtTime r i = slotStart r B.slot := by
@@ -646,7 +747,7 @@ theorem own_proposal_height {ep : EpbsParams} {V : Type} [Fintype V] [DecidableE
   change L.node.fg.blocks D.root = some D at hDb
   rw [hXD, hDb] at hX
   obtain rfl : D = X := Option.some.inj hX
-  exact ⟨p, e, o, he, ho, hc,
+  exact ⟨p, e, o, he, ho, hc, hnext,
     accepted_proposal_height he hc hpar (hstore.symm ▸ hD'.1) (hstore.symm ▸ hXV) hrows⟩
 
 /-- The frozen proposal-height field, with safety measured at the proposal cut. -/
@@ -666,7 +767,39 @@ theorem acHealing_proposal_height {ep : EpbsParams} {V : Type} [Fintype V] [Deci
         let post := fgBeforeCall r y i (p + 1)
         pre.hmax - 1 ≤ (post.σ B.root).h ∧ pre.hj < (post.σ B.root).h := by
   intro r hclean lo hi M top J hw i B hB hlo hhi y hy hfault
-  exact own_proposal_height hclean hB hfault
+  obtain ⟨p, e, o, he, ho, hc, -, hh⟩ := own_proposal_height hclean hB hfault
+  exact ⟨p, e, o, he, ho, hc, hh⟩
+
+open Family in
+/-- A healthy proposal supplies its indexed acceptance and the following AC cut. -/
+theorem own_proposal_height_index_of_healthy {ep : EpbsParams} {V : Type}
+    [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run} {g : Time} (hh : HealthyRun r g)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B) :
+    let y := r.2.key B.proposer
+    ∃ (q : Nat) (e : LogEntry (params (Reads.atCut r y i))),
+      evtTime r i = slotStart r B.slot ∧ (eventLog r y i)[q]? = some e ∧
+      e.cut = .fg (.block B true) ∧ q + 1 < (eventLog r y i).length ∧
+      (fgBeforeCall r y i q).hmax - 1 ≤ ((fgBeforeCall r y i (q + 1)).σ B.root).h ∧
+      (fgBeforeCall r y i q).hj < ((fgBeforeCall r y i (q + 1)).σ B.root).h := by
+  intro y
+  have ht : evtTime r i = slotStart r B.slot := by
+    simp only [evtTime, Model.Run.cutTime, hB.1.1, Model.Event.time, slotStart]
+  have hti := hh.1.1.in_horizon _ (List.mem_of_getElem? hB.1.1)
+  have hle : evtTime r i ≤ r.2.horizon := by
+    simpa only [evtTime, Model.Run.cutTime, hB.1.1] using hti.2
+  have hf := Finset.card_le_card (r.2.faultyAt_mono hle)
+  have hhf := horizon_faults_below_intersection hh.2.2.2.1.1
+  have heq : ({k | r.2.point.HonestAt (r.2.key k) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ =
+      r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
+    ext k
+    simp [EnvPoint.HonestAt]
+  have hrange : (↑(r.2.point.faultyAt r.2.horizon) : Set V) ⊆ Set.range r.2.key := by
+    rw [r.2.key.surjective.range_eq]
+    exact Set.subset_univ _
+  rw [heq, Set.ncard_preimage_of_injective_subset_range r.2.key.injective hrange,
+    Set.ncard_coe_finset] at hhf
+  obtain ⟨q, e, -, hq, -, hc, hn, hheight⟩ := own_proposal_height hh.1 hB.1 (hf.trans_lt hhf)
+  exact ⟨q, e, ht, hq, hc, hn, hheight⟩
 
 /-- The proposal return and the direct acceptance of its signed release, with the
 same FG store at both cuts and the store write replayed at the acceptance. -/
