@@ -106,22 +106,6 @@ theorem out_confirmed_eq (v : V) (j : Nat) :
   out_eq_canonical r v j .confirmed (confirmedReadAtCut r v j) rfl
     fun _ hB ht => confirmed_full_envelope v j hB ht
 
-/-- A block in an honest node's store is honest and equals its erasure. -/
-private theorem store_honest_erased (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
-    (hj : HonestCut r v j) {Q : Beacon (Fintype.card V)}
-    (hQ : Q ∈ (Reads.atCut r v j).node.fg.tree) :
-    eraseBlock Q ∈ HonestBlocks r ∧ eraseBlock Q = Q := by
-  have hh := honestBlocks_of_cut hv hj hQ
-  obtain ⟨e, he, hee⟩ := List.mem_map.mp ((Family.store_header_retained r v j Q).mp hQ)
-  have h := ((Family.headers_iff _).mp (Family.headers_atCut r v j) e he).2.1
-  have hQe : eraseBlock Q = Q := by
-    subst hee
-    obtain ⟨⟨_, _, _, _, _, _, ⟨_, _, _, ev⟩⟩, _⟩ := e
-    change ev = [] at h
-    subst h
-    rfl
-  exact ⟨hQe ▸ hh, hQe⟩
-
 /-- **Run ancestry of confirmed tips is a ledger prefix**, between honest cuts. -/
 theorem confirmed_prefix_of_runExtends (hclean : CleanRun r) {v w : V} {i k : Nat}
     (hi : HonestCut r v i) (hk : HonestCut r w k)
