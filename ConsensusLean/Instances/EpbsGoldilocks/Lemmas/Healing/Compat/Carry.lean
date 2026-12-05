@@ -19,9 +19,10 @@ and child choices:
   so with them on `b`'s line the anchor is on `b`'s line (`unlock_anchor_comparable`). A lock of
   the batch slot itself (the first successor of the lock's slot) is not unlocked: it carries
   through `live`.
-* A walk from an anchor on `b`'s line, under more than half of the seats voting at or above an
-  older `b`, ends at or above `b` (`headWalk_half`, from the base `headWalk_reaches`): every
-  split towards `b` is an older split, so no PTC count is read.
+* A walk from an anchor on `b`'s line, under a cover of an older `b` (signers each equivocating
+  or voting at or above `b`, outnumbering the participants outside the cover or equivocating),
+  ends at or above `b` (`headWalk_cover`, from the base `headWalk_reaches`): every split towards
+  `b` is an older split, so no PTC count is read.
 * The cast target stays at or above `b` after the readiness retreat, given that every FULL
   ancestor of `b` was sampled before the deadline (`tryHead_target_of_walk`).
 * `tryHead_carry` composes the three. -/
@@ -70,73 +71,91 @@ theorem rank_pending_le (hTree : Φ.tree.Finite) (B : Beacon sp.n) :
   omega
 
 open Classical in
-/-- Scores under unique resolved votes above `b`: a node below `b` collects every such signer,
-a node off `b`'s line none of them. -/
-theorem score_bounds_above (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
-    {D : Declaration sp.n Node} {b x : Node} (seats H : Finset (Fin sp.n))
-    (hPart : D.participants ⊆ seats)
-    (hVotes : ∀ k ∈ H, ∃ a ∈ D.held, a.signer = k ∧ a ∈ D.support ∧ Extends Φ b a.target ∧
-      ∀ a' ∈ D.held, a'.signer = k → a' = a) (w : Bool := false) :
-    (Extends Φ x b → H.card ≤ D.score (Extends Φ x) w) ∧
-      (¬ Extends Φ x b → ¬ Extends Φ b x → D.score (Extends Φ x) w ≤ (seats \ H).card) := by
+/-- **Scores under a cover of `b`.** Let every signer of `S` be a participant that either
+equivocates in `D` or holds a resolved vote at or above `b`. A node below `b` scores at least
+`|S|` (an equivocator counts as a wildcard); a node off `b`'s line scores at most the number of
+participants outside `S` or equivocating. -/
+theorem score_bounds_cover (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    {D : Declaration sp.n Node} {b x : Node} (S : Finset (Fin sp.n))
+    (hS : ∀ k ∈ S, k ∈ D.participants ∧
+      (1 < (D.held.filter fun (v : HeadVote sp.n) => v.signer = k).card ∨
+        ∃ a ∈ D.held, a.signer = k ∧ a ∈ D.support ∧ Extends Φ b a.target)) :
+    (Extends Φ x b → S.card ≤ D.score (Extends Φ x) true) ∧
+      (¬ Extends Φ x b → ¬ Extends Φ b x → D.score (Extends Φ x) true ≤
+        (D.participants.filter fun k => k ∉ S ∨
+          1 < (D.held.filter fun (v : HeadVote sp.n) => v.signer = k).card).card) := by
   classical
   let _ : DecidableEq Node := Classical.decEq _
-  have hown {k} (hk : k ∈ H) : ∃ a ∈ D.held, a.signer = k ∧ a ∈ D.support ∧
-      Extends Φ b a.target ∧ D.held.filter (fun v => v.signer = k) = {a} := by
-    obtain ⟨a, ha, hka, hs, hb, hu⟩ := hVotes k hk
-    refine ⟨a, ha, hka, hs, hb, ?_⟩
-    ext v
-    simp only [Finset.mem_filter, Finset.mem_singleton]
-    exact ⟨fun h => hu v h.1 h.2, fun h => h ▸ ⟨ha, hka⟩⟩
   constructor
   · intro hxb
     apply Finset.card_le_card
     intro k hk
-    obtain ⟨a, ha, rfl, hs, hb, he⟩ := hown hk
-    refine Finset.mem_filter.mpr ⟨Finset.mem_image.mpr ⟨a, ha, rfl⟩, ?_⟩
-    rw [he]
-    simp only [Finset.card_singleton, lt_irrefl, ite_false, Finset.mem_singleton,
-      exists_eq_left]
-    exact ⟨hs, hxb.trans hb⟩
+    obtain ⟨hp, he | ⟨a, ha, hka, hs, hb⟩⟩ := hS k hk
+    · refine Finset.mem_filter.mpr ⟨hp, ?_⟩
+      dsimp only
+      rw [ite_eq_left_of_eq_true _ _ (eq_true he)]
+    · refine Finset.mem_filter.mpr ⟨hp, ?_⟩
+      dsimp only
+      split
+      · rfl
+      · exact ⟨a, Finset.mem_filter.mpr ⟨ha, hka⟩, hs, hxb.trans hb⟩
   · intro hxb hbx
     apply Finset.card_le_card
     intro k hk
     obtain ⟨hp, hk⟩ := Finset.mem_filter.mp hk
-    refine Finset.mem_sdiff.mpr ⟨hPart hp, fun hkH => ?_⟩
-    obtain ⟨a, -, -, -, hb, he⟩ := hown hkH
-    rw [he] at hk
-    simp only [Finset.card_singleton, lt_irrefl, ite_false, Finset.mem_singleton,
-      exists_eq_left] at hk
-    exact (incomparable_of_extends hRoot ⟨hbx, hxb⟩ hb).1 hk.2
+    refine Finset.mem_filter.mpr ⟨hp, ?_⟩
+    dsimp only at hk
+    split at hk
+    · exact Or.inr ‹_›
+    rename_i hne
+    obtain ⟨v, hv, -, hxv⟩ := hk
+    refine Or.inl fun hkS => ?_
+    obtain ⟨-, he | ⟨a, ha, hka, -, hb⟩⟩ := hS k hkS
+    · exact hne he
+    have hva : v = a := Finset.card_le_one.mp (not_lt.mp hne) v hv a
+      (Finset.mem_filter.mpr ⟨ha, hka⟩)
+    subst hva
+    exact (incomparable_of_extends hRoot ⟨hbx, hxb⟩ hb).1 hxv
 
 open Classical in
-/-- **A walk under a strict majority above `b` reaches `b`.** More than half of the seats are
-signers whose only held vote is a resolved vote at or above `b`'s PENDING node, every node on
-`b`'s line is in the walk domain, and `b` is older than the walk's slot, so every split towards
-`b` is an older split (no PTC read). This is `headWalk_majority` with votes above `b` instead
-of at `b`, and a strict majority instead of two thirds. -/
-theorem headWalk_half (hTree : Φ.tree.Finite)
+/-- **A walk under a cover of an older `b` reaches `b`.** Every signer of `S` equivocates in the
+walk's vote view or holds a resolved vote there at or above `b`'s PENDING node, fewer
+participants are outside `S` or equivocating than `S` has members, every node on `b`'s line is
+in the walk domain, and `b` is older than the walk's slot, so every split towards `b` is an older
+split (no PTC count is read). This is `headWalk_majority` with a cover of `b`, stock's
+`isBest_of_cover` (Goldilocks/Lemmas/Growing/AC/Optimistic.lean), instead of two thirds of the
+seats voting exactly `b`. -/
+theorem headWalk_cover (hTree : Φ.tree.Finite)
     (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) {a : Node} {s : Nat}
     {H V : Declaration sp.n Node} {P : Beacon sp.n → PtcCount sp.n} {dom : Node → Prop}
     {held : Envelope sp.n → Prop} {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < s)
-    (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hHalf : seats.card < 2 * Hn.card)
-    (hPart : V.participants ⊆ seats)
-    (hVotes : ∀ k ∈ Hn, ∃ a ∈ V.held, a.signer = k ∧ a ∈ V.support ∧
-      Extends Φ ⟨b.root, .pending⟩ a.target ∧ ∀ a' ∈ V.held, a'.signer = k → a' = a)
+    (S : Finset (Fin sp.n))
+    (hS : ∀ k ∈ S, k ∈ V.participants ∧
+      (1 < (V.held.filter fun (v : HeadVote sp.n) => v.signer = k).card ∨
+        ∃ a ∈ V.held, a.signer = k ∧ a ∈ V.support ∧ Extends Φ ⟨b.root, .pending⟩ a.target))
+    (hCount : (V.participants.filter fun k => k ∉ S ∨
+      1 < (V.held.filter fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card)
     (hDom : ∀ x, Extends Φ x ⟨b.root, .pending⟩ → dom x)
     {B : Beacon sp.n} {i : Status} (hB : B ∈ Φ.tree)
     (hpath : Extends Φ ⟨B.root, i⟩ ⟨b.root, .pending⟩) :
     Extends Φ ⟨b.root, .pending⟩ (headWalk Φ a s H P V dom held id Φ.tree.ncard B i) := by
-  have hsd := Finset.card_sdiff_add_card_inter seats Hn
-  rw [Finset.inter_eq_right.mpr hHs] at hsd
-  have hpS := Finset.card_le_card hPart
+  classical
+  have hpart : V.participants.card < 2 * S.card := by
+    have hsub : V.participants ⊆ (V.participants.filter fun k => k ∉ S ∨
+        1 < (V.held.filter fun (v : HeadVote sp.n) => v.signer = k).card) ∪ S := by
+      intro k hk
+      by_cases hkS : k ∈ S
+      · exact Finset.mem_union_right _ hkS
+      · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hk, Or.inl hkS⟩)
+    have := (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+    omega
   have up {x : Node} (hx : Extends Φ x ⟨b.root, .pending⟩) :
-      Hn.card ≤ V.score (Extends Φ x) true :=
-    (score_bounds_above hRoot seats Hn hPart hVotes true).1 hx
+      S.card ≤ V.score (Extends Φ x) true :=
+    (score_bounds_cover hRoot S hS).1 hx
   have down {x : Node} (hx : ¬ Extends Φ x ⟨b.root, .pending⟩)
       (hx' : ¬ Extends Φ ⟨b.root, .pending⟩ x) :
-      V.score (Extends Φ x) true ≤ (seats \ Hn).card :=
-    (score_bounds_above hRoot seats Hn hPart hVotes true).2 hx hx'
+      V.score (Extends Φ x) true < S.card :=
+    lt_of_le_of_lt ((score_bounds_cover hRoot S hS).2 hx hx') hCount
   -- a node of a beacon strictly older than `b` is not above `b`
   have below {X : Beacon sp.n} (hX : X ∈ Φ.tree) (hXb : X.slot < b.slot) (u : Status) :
       ¬ Extends Φ ⟨b.root, .pending⟩ ⟨X.root, u⟩ := fun h => by
@@ -225,24 +244,30 @@ theorem tryHead_target_of_walk (hTree : Φ.tree.Finite)
   exact hx.trans (extends_present (root_of_extends ⟨b, hb, rfl⟩ hx) _)
 
 /-- **The carry at the cast (state level).** In the voter's frame at a cast of slot `sp.slot t`,
-let `b` be an older beacon on the finalized line, and let more than half of the batch seats be
-signers whose only held vote in the voter's merged view of slot `sp.slot t - 1` is a resolved
-vote at or above `b`. If every unexpired lock of the batch slot or later is on `b`'s line, the
-walk domain recorded for the cast contains `b`'s line, and every FULL ancestor of `b` was sampled
+let `b` be an older beacon on the finalized line, and let `S` be a cover of `b` in the voter's
+merged view of slot `sp.slot t - 1`: at least half of the committee, each an equivocator or
+holding a resolved vote at or above `b`, outnumbering the participants outside `S` or
+equivocating. If every unexpired lock of the batch slot or later is on `b`'s line, the walk
+domain recorded for the cast contains `b`'s line, and every FULL ancestor of `b` was sampled
 before the deadline, then every HEAD ballot the voter emits is at or above `b`.
 
-The majority does both jobs: it moves every older lock onto `b`'s line at the unlock, and it
-drives every split and descent of the walk towards `b`. -/
+The cover does both jobs: it moves every older lock onto `b`'s line at the unlock, and it drives
+every split and descent of the walk towards `b`. Its three run-level sources are stock's: the
+honest seats of the batch committee (next transfer, `next_transfer_from`), an optimistic lock's
+three-quarter quorum (`optimistic_transfer_stored`) and a regular lock's counted supporters
+(`first_transfer_stored`). -/
 theorem tryHead_carry (hTree : Φ.tree.Finite)
     (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree)
     {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < sp.slot t)
     (hFb : Extends Φ ⟨Φ.F.root, .pending⟩ ⟨b.root, .pending⟩)
-    (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hseats : seats.card = sp.committeeSize)
-    (hHalf : seats.card < 2 * Hn.card)
-    (hPart : (views sp A Φ t false).participants ⊆ seats)
-    (hVotes : ∀ k ∈ Hn, ∃ a ∈ (views sp A Φ t false).held, a.signer = k ∧
-      a ∈ (views sp A Φ t false).support ∧ Extends Φ ⟨b.root, .pending⟩ a.target ∧
-      ∀ a' ∈ (views sp A Φ t false).held, a'.signer = k → a' = a)
+    (S : Finset (Fin sp.n)) (hc : sp.committeeSize ≤ 2 * S.card)
+    (hS : ∀ k ∈ S, k ∈ (views sp A Φ t false).participants ∧
+      (1 < ((views sp A Φ t false).held.filter fun (v : HeadVote sp.n) => v.signer = k).card ∨
+        ∃ a ∈ (views sp A Φ t false).held, a.signer = k ∧ a ∈ (views sp A Φ t false).support ∧
+          Extends Φ ⟨b.root, .pending⟩ a.target))
+    (hCount : ((views sp A Φ t false).participants.filter fun k => k ∉ S ∨
+      1 < ((views sp A Φ t false).held.filter fun (v : HeadVote sp.n) => v.signer = k).card).card <
+        S.card)
     (hLocks : ∀ l ∈ A.locks, sp.slot t - 1 ≤ l.slot → sp.slot t ≤ l.expiry →
       (∃ B ∈ Φ.tree, B.root = l.target.root) →
         Extends Φ ⟨b.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨b.root, .pending⟩)
@@ -256,10 +281,9 @@ theorem tryHead_carry (hTree : Φ.tree.Finite)
     ∀ e ∈ (tryHead sp A Φ t self).2, ∀ a, e.msg = .head a →
       Extends Φ ⟨b.root, .pending⟩ a.target := by
   classical
-  have hAnchor := unlock_anchor_comparable (A := A) (t := t) hRoot hFb Hn (by omega)
-    (fun k hk => by
-      obtain ⟨a, ha, rfl, hs, hab, -⟩ := hVotes k hk
-      exact ⟨Finset.mem_image.mpr ⟨a, ha, rfl⟩, Or.inr ⟨a, hs, rfl, hab⟩⟩) hLocks
+  have hAnchor := unlock_anchor_comparable (A := A) (t := t) hRoot hFb S hc
+    (fun k hk => (hS k hk).imp_right fun h => h.imp_right fun ⟨a, _, hka, hs, hab⟩ =>
+      ⟨a, hs, hka, hab⟩) hLocks
   have hH : Extends Φ ⟨b.root, .pending⟩ (walk sp A Φ t false).2.1 := by
     unfold walk at hWalk ⊢
     dsimp only at hWalk hAnchor ⊢
@@ -277,7 +301,7 @@ theorem tryHead_carry (hTree : Φ.tree.Finite)
       nth_rewrite 1 [← ha]
       exact headWalk_extends _ _ _ _ _ _ _ _ _ _ hB
     · rw [← ha] at h
-      exact headWalk_half hTree hRoot hb hbs seats Hn hHs hHalf hPart hVotes hDom hB h
+      exact headWalk_cover hTree hRoot hb hbs S hS hCount hDom hB h
   exact tryHead_target_of_walk hTree hRoot hF hb hFb hH hReady self
 
 end Consensus.EpbsGoldilocks.AC
