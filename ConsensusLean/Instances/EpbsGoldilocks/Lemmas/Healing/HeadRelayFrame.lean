@@ -2722,6 +2722,18 @@ theorem dutyStep_tick_heads {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.Engi
   rw [CallLog.dutyStepLog_state] at h
   exact h
 
+/-- **A tick duty keeps erased AC block entries and envelope receipts.** -/
+theorem dutyStep_tick_receipts {t : Time} (ht : 0 ≤ t) (y : W) (nd : CallLog.EngineNode ep E)
+    (hE : ∀ x ∈ nd.st.node.ac.blocks, eraseBlock x.1 = x.1) :
+    (∀ x ∈ nd.st.node.ac.blocks, x ∈ (ρ.dutyStep y nd (.tick t)).1.st.node.ac.blocks) ∧
+      ∀ x ∈ nd.st.node.ac.envelopes, x ∈ (ρ.dutyStep y nd (.tick t)).1.st.node.ac.envelopes := by
+  have h := HeadFrame.dutyStep (t := t) ρ y nd (.tick t) fun u hu => by
+    rcases hu with h | h <;> cases h; exact ⟨ht, le_rfl⟩
+  have hb := (h.store.2.2.2.2 hE).1
+  have he := h.egrow
+  rw [CallLog.dutyStepLog_state] at hb he
+  exact ⟨hb, he⟩
+
 /-- The tick and delivery duties at `t` carry no other time. -/
 private theorem duty_time {t : Time} {d : Duty}
     (hd : d ∈ (protoOf (epbsFamily ep) E).duties t ∨
