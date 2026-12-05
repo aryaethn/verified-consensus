@@ -285,7 +285,7 @@ private theorem headWalk_reaches_best {n : Nat} {Φ : Frame n} (hTree : Φ.tree.
     rw [hXC]
     exact next
 
-private theorem walk_eq_pending_of_checkpoint {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+theorem walk_eq_pending_of_checkpoint {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} (hTree : Φ.tree.Finite)
     (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree)
     {Q : Beacon sp.n} (hQ : Q ∈ Φ.tree) (hs : Q.slot = sp.slot t)
@@ -328,7 +328,7 @@ private theorem walk_eq_pending_of_checkpoint {sp : Goldilocks.AC.ACParams} {A :
     simp only [Confirmation.rank, ↓reduceIte] at hc ⊢
     omega
 
-private theorem recorded_anchor_extends {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+theorem recorded_anchor_extends {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {mode : Bool} (hF : Φ.F ∈ Φ.tree) {a d}
     (hd : (AC.walk sp A Φ t mode).1.tallies.head?.bind Tally.walkDomain = some (a, d)) :
     Extends Φ a (AC.walk sp A Φ t mode).2.1 := by
@@ -2117,7 +2117,7 @@ theorem walk_eq_pending_of_tally_line {sp : Goldilocks.AC.ACParams} {q : Tally s
     rw [hViews]
     exact hStep
 
-private theorem child_binding_unique {n : Nat} {B Q : Beacon n} {u v : Status}
+theorem child_binding_unique {n : Nat} {B Q : Beacon n} {u v : Status}
     (hu : ChildBinds B Q u) (hv : ChildBinds B Q v) : u = v := by
   have hU := hu.2.2
   have hV := hv.2.2
@@ -2147,7 +2147,7 @@ private theorem extends_proposer_tip_of_proposal {n k : Nat} {Φ Ψ : Frame n}
 
 /-- Shrinking the rival's domain preserves the chosen split when the chosen
 status stays eligible and the fresh PTC comparison moves toward that status. -/
-private theorem split_replay {n k : Nat} {Φ Ψ : Frame n} {B : Beacon n}
+theorem split_replay {n k : Nat} {Φ Ψ : Frame n} {B : Beacon n}
     {a b : Node} {H J : Declaration n Node} {p q : PtcCount n} {dp dq : Node → Prop}
     {P A : State n} {st : Status} (hs : B.slot ≤ k) (hne : st ≠ .pending)
     (hChosen : chooseStatus Φ a (k + 1) B H p dp P.holds id = st)
@@ -2382,14 +2382,14 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
         (score_eq_of_earlier_support hRoot hΦ.1 hTree hView hSupport ⟨D.root, .pending⟩).symm)
       hCd
 
-private theorem recorded_domain_exists {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+theorem recorded_domain_exists {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
     {A : State sp.n} {proposer : Bool} (h : WalkInput sp q proposer A) :
     ∃ a d, q.walkDomain = some (a, d) := by
   have hd := congrArg Tally.walkDomain (List.cons.inj h).1
   exact ⟨_, _, hd.symm⟩
 
 /-- An EMPTY header determines an EMPTY tip only if the walk tip is resolved. -/
-private theorem recorded_proposer_tip_of_binding {V : Type} [Fintype V] [DecidableEq V]
+theorem recorded_proposer_tip_of_binding {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} {i k : Nat}
     {Q R : Beacon (Fintype.card V)} (hQs : Q.slot = k + 1) (hQ : Proposed ep r i Q)
     {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
