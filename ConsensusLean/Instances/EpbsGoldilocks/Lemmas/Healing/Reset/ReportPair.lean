@@ -10,6 +10,9 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Invariants
 import ConsensusLean.Lemmas.Model.Objects
 
+-- The log-fragment invariants share the private duty decomposition of one tick.
+set_option linter.style.longFile 1700
+
 public section
 
 /-! # The FG attempt paired with a logged report
@@ -187,6 +190,39 @@ private theorem AttestOK.clean_right {sp : Goldilocks.AC.ACParams}
     rw [ha q e B opt he hce, List.take_append_of_le_length hq.le]
   · rw [List.getElem?_append_right (by omega)] at he
     exact ((hc e (List.mem_of_getElem? he)).2 B opt hce).elim
+
+/-- Every report of the fragment reads the frame of the store replayed to its index. -/
+private def FrameOK {sp : Goldilocks.AC.ACParams} (fg₀ : Store sp.toParams (epbsAC sp).Payload)
+    (log : List (LogEntry sp)) : Prop :=
+  ∀ (q : Nat) (e : LogEntry sp) (ℓ : Goldilocks.ACLabel (epbsAC sp)), log[q]? = some e →
+    e.cut = .ac ℓ → ℓ.call = .toFG → ℓ.frame = ((log.take q).foldl fgStep fg₀).toFrame
+
+private theorem NoReport.frameOK {sp : Goldilocks.AC.ACParams} {log : List (LogEntry sp)}
+    (h : NoReport log) (fg₀ : Store sp.toParams (epbsAC sp).Payload) : FrameOK fg₀ log := by
+  intro q e ℓ he hc ht
+  exact ((h e (List.mem_of_getElem? he)).1 ℓ hc ht).elim
+
+private theorem FrameOK.clean_left {sp : Goldilocks.AC.ACParams}
+    {fg₀ : Store sp.toParams (epbsAC sp).Payload} {a c : List (LogEntry sp)} (ha : NoReport a)
+    (hc : FrameOK (a.foldl fgStep fg₀) c) : FrameOK fg₀ (a ++ c) := by
+  intro q e ℓ he hce ht
+  by_cases hq : q < a.length
+  · rw [List.getElem?_append_left hq] at he
+    exact ((ha e (List.mem_of_getElem? he)).1 ℓ hce ht).elim
+  · rw [List.getElem?_append_right (by omega)] at he
+    have hT : (a ++ c).take q = a ++ c.take (q - a.length) := by
+      rw [List.take_append, List.take_of_length_le (Nat.le_of_not_lt hq)]
+    rw [hc _ e ℓ he hce ht, hT, List.foldl_append]
+
+private theorem FrameOK.clean_right {sp : Goldilocks.AC.ACParams}
+    {fg₀ : Store sp.toParams (epbsAC sp).Payload} {a c : List (LogEntry sp)}
+    (ha : FrameOK fg₀ a) (hc : NoReport c) : FrameOK fg₀ (a ++ c) := by
+  intro q e ℓ he hce ht
+  by_cases hq : q < a.length
+  · rw [List.getElem?_append_left hq] at he
+    rw [ha q e ℓ he hce ht, List.take_append_of_le_length hq.le]
+  · rw [List.getElem?_append_right (by omega)] at he
+    exact ((hc e (List.mem_of_getElem? he)).1 ℓ hce ht).elim
 
 private theorem NoReport.foldLog {α β : Type} {sp : Goldilocks.AC.ACParams}
     (f : β → α → β × List (LogEntry sp)) (hf : ∀ b a, NoReport (f b a).2) (b : β)
@@ -414,6 +450,37 @@ private theorem act_one (L : Local ep p) (d : Duty) : OneReport (CallLog.actLog 
       · exact oneReport_single _
       · split <;> exact oneReport_pair _ _ (fun l h => by cases h)
   · exact (act_noReport L hd).one
+
+private theorem act_frameOK (L : Local ep p) (d : Duty) :
+    FrameOK L.node.fg (CallLog.actLog L d).2 := by
+  classical
+  by_cases hd : d = .attest
+  · subst d
+    unfold CallLog.actLog
+    by_cases hp : ¬ (params L).toParams.IsPublic L.time
+    · rw [ite_eq_left hp]
+      exact NoReport.nil.frameOK _
+    · rw [ite_eq_right hp]
+      dsimp only
+      have key : ∀ (e₀ : LogEntry (params L)), e₀.cut = (Node.acToFG L.node L.time).2.1 →
+          ∀ (rest : List (LogEntry (params L))), (∀ g ∈ rest, ∀ l, g.cut ≠ .ac l) →
+          FrameOK L.node.fg (e₀ :: rest) := by
+        intro e₀ he₀ rest hrest q e ℓ he hc _
+        cases q with
+        | zero =>
+          obtain rfl := Option.some.inj he
+          rw [he₀] at hc
+          simp only [Node.acToFG] at hc
+          cases hc
+          rfl
+        | succ q =>
+          exact (hrest e (List.mem_of_getElem? he) ℓ hc).elim
+      split
+      · exact key _ rfl [] (by simp)
+      · split
+        · exact key _ rfl [_] (by simp)
+        · exact key _ rfl [_] (by simp)
+  · exact (act_noReport L hd).frameOK _
 
 private theorem act_attestOK (L : Local ep p) :
     AttestOK L.node.fg L.node.record L.key (CallLog.actLog L .attest).2 := by
@@ -763,6 +830,59 @@ private theorem tick_attestOK (nd : CallLog.EngineNode ep E) (y : W) (t : Time) 
     exact (AttestOK.clean_left (runDuties_noReport ρ y _ (fun d hd => (hpre d hd).1) _)
       hrest).clean_right (NoReport.releaseAll ρ y _ _ _)
   · exact NoReport.nil.attestOK _ _ _
+
+private theorem tick_frameOK (nd : CallLog.EngineNode ep E) (y : W) (t : Time) :
+    FrameOK nd.st.node.fg (CallLog.tickLog ρ nd y t).2 := by
+  unfold CallLog.tickLog
+  dsimp only
+  split
+  · have hn : 0 < (pubOf E).n := Nat.zero_lt_of_lt nd.st.key.isLt
+    obtain ⟨pre, hsplit, hpre⟩ := FGProjection.Calls.duties_split (E := E) (ep := ep) hn t
+    let P := protoOf (epbsFamily ep) E
+    let start : CallLog.EngineNode ep E := ⟨P.clock nd.st t (mempool ρ.inbox y t), nd.seen⟩
+    have hlog : (CallLog.runDutiesLog ρ y start (P.duties t)).2 =
+        (CallLog.runDutiesLog ρ y start pre).2 ++
+          ((CallLog.dutyStepLog ρ y (CallLog.runDutiesLog ρ y start pre).1.1 .attest).2 ++
+            ((CallLog.dutyStepLog ρ y
+              (CallLog.dutyStepLog ρ y (CallLog.runDutiesLog ρ y start pre).1.1 .attest).1.1
+              .retry).2 ++ [])) := by
+      unfold CallLog.runDutiesLog
+      rw [show P.duties t = pre ++ [.attest, .retry] from hsplit]
+      erw [foldLog_append, foldLog_cons, foldLog_cons]
+      rfl
+    let mid := (CallLog.runDutiesLog ρ y start pre).1.1
+    have hfg : (CallLog.runDutiesLog ρ y start pre).2.foldl fgStep start.st.node.fg =
+        mid.st.node.fg := by
+      rw [← runDutiesLog_replay ρ y start pre]
+      congr 1
+      funext st e
+      cases h : e.cut with
+      | ac ℓ => simp [fgStep, h]
+      | fg l =>
+        cases l with
+        | block B accepted => cases accepted <;> simp [fgStep, h]
+        | attest B a => simp [fgStep, h]
+        | attestation a => simp [fgStep, h]
+    have hA : FrameOK mid.st.node.fg (CallLog.dutyStepLog ρ y mid .attest).2 := by
+      unfold CallLog.dutyStepLog
+      dsimp only
+      split
+      · exact (act_frameOK mid.st .attest).clean_right (NoReport.releaseAll ρ y _ _ _)
+      · exact NoReport.nil.frameOK _
+    have hrest : FrameOK ((CallLog.runDutiesLog ρ y start pre).2.foldl fgStep nd.st.node.fg)
+        ((CallLog.dutyStepLog ρ y mid .attest).2 ++
+          ((CallLog.dutyStepLog ρ y (CallLog.dutyStepLog ρ y mid .attest).1.1 .retry).2 ++
+            [])) := by
+      have h := hA.clean_right
+        ((dutyStep_noReport ρ y (CallLog.dutyStepLog ρ y mid .attest).1.1 (d := .retry)
+          (by intro h; cases h)).append NoReport.nil)
+      change FrameOK ((CallLog.runDutiesLog ρ y start pre).2.foldl fgStep start.st.node.fg) _
+      rw [hfg]
+      exact h
+    rw [hlog]
+    exact (FrameOK.clean_left (runDuties_noReport ρ y _ (fun d hd => (hpre d hd).1) _)
+      hrest).clean_right (NoReport.releaseAll ρ y _ _ _)
+  · exact NoReport.nil.frameOK _
 
 private theorem dutyStep_attest_record (y : W) (nd : CallLog.EngineNode ep E) :
     recOf (CallLog.dutyStepLog ρ y nd .attest).1.1.st = recOf nd.st ∨
@@ -1426,6 +1546,51 @@ theorem signAt_report {x : V} {k : Nat} {a : FG.Att (Fintype.card V)} (hs : Sign
       exact ⟨Λ', rfl⟩
   obtain ⟨-, -, hah, haT, -⟩ := FG.Record.createAtt_some hatt
   exact ⟨hah, haT⟩
+
+/-- **The frame a report reads.** A logged `ac_to_fg` call reads the frame of the FG store
+replayed to its log index. -/
+theorem report_frame_eq_replay {y : V} {i q : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (he : (eventLog r y i)[q]? = some e) (hc : e.cut = .ac ℓ) (ht : ℓ.call = .toFG) :
+    ℓ.frame = (fgBeforeCall r y i q).toFrame := by
+  have hok : FrameOK (Reads.atCut r y i).node.fg (eventLog r y i) := by
+    unfold eventLog Reads.atCut
+    cases hev : r.2.events[i]? with
+    | none => exact NoReport.nil.frameOK _
+    | some ev =>
+      cases ev with
+      | tick v t =>
+        dsimp only
+        split
+        · rename_i hv
+          subst hv
+          exact tick_frameOK r.2 _ y t
+        · exact NoReport.nil.frameOK _
+      | deliver v o t =>
+        dsimp only
+        split
+        · exact (deliver_noReport r.2 _ y o t).frameOK _
+        · exact NoReport.nil.frameOK _
+      | restart v t =>
+        dsimp only
+        split
+        · exact (NoReport.entries _ _ _ (by simp [Node.restart, Node.acCall])).frameOK _
+        · exact NoReport.nil.frameOK _
+  have hfb : fgBeforeCall r y i q =
+      ((eventLog r y i).take q).foldl fgStep (Reads.atCut r y i).node.fg := by
+    unfold fgBeforeCall
+    congr 1
+    funext st e
+    cases h : e.cut with
+    | ac ℓ => simp [fgStep, h]
+    | fg l =>
+      cases l with
+      | block B accepted => cases accepted <;> simp [fgStep, h]
+      | attest B a => simp [fgStep, h]
+      | attestation a => simp [fgStep, h]
+  rw [hfb]
+  exact hok q e ℓ he hc ht
 
 end Consensus.EpbsGoldilocks
 

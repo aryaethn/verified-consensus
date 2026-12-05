@@ -162,8 +162,9 @@ open Goldilocks in
 /-- Native assembly of the finalized read from four fixed proposals and their
 adjacent close/acceptance evidence. -/
 private theorem finalized_of_anchor_steps {r : (epbsSystem ep V).Run} {g T : Time} {X : ℕ+}
-    (healing : ACHealing ep V) (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
+    (reset : ResetHealBudgetSupply ep V) (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
     (run : HealthyRun r g)
+    (healAfterReset : ∀ a u, DrainedAt ep r g a u T → HealedFrom r u T)
     (hp : let S := epbsSystem ep V; let K := epbsContract ep
       S.prog (epbsProgress ep V) K .final X (S.ready K g r) r.2.horizon r)
     {s : Nat} (hs : 0 < s)
@@ -200,7 +201,7 @@ private theorem finalized_of_anchor_steps {r : (epbsSystem ep V).Run} {g T : Tim
   have hAd : slotStart r (A.slot + 3 * ep.fgSlots) + r.1.ΔAC ≤ T := hAs ▸ hT
   have hDd : slotStart r D.slot + r.1.ΔAC ≤ T := hDs ▸ hT
   obtain ⟨a, i₀, Q, hQ, hQpos, hQg, hQA, hQdr, hAdr⟩ :=
-    final_opening_before_anchor r healing htimeout run hp hpost hT hhor
+    final_opening_before_anchor r reset htimeout run hp hpost hT hhor
   rw [← hAs] at hQA hAdr
   have drained {u : Nat} (hu : A.slot ≤ u) : DrainedAt ep r g a u T :=
     ⟨hAdr.1, le_trans hAdr.2.1 (sub_le_sub_right (mono hu) _), hAdr.2.2.1,
@@ -239,14 +240,14 @@ private theorem finalized_of_anchor_steps {r : (epbsSystem ep V).Run} {g T : Tim
   have hrelay := hDstart.trans (le_add_of_nonneg_right r.1.ΔAC_pos.le)
   refine ⟨i, A, ha.1, hAs, final_anchor_ne_genesis (hAs ▸ hs) haa, hAs ▸ hAr, ?_⟩
   exact final_read_of_fixed_steps run
-    (healing.heal_after_reset r g a A.slot T run.1 run.2.1 hAdr) hAdr (transfer a)
+    (healAfterReset a A.slot hAdr) hAdr (transfer a)
     ha hb hc hd hAB hBC hCD hDstart (by omega) hda
     heB heC heD hcB hcC hcD h₁ h₂ h₃ hDd hDd
     (fun _ hr => final_relay_call run hrelay hDd hr)
 
 set_option backward.isDefEq.respectTransparency false in
 theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
-    (healing : ACHealing ep V) (healthy : HealthyReadPoint ep V)
+    (reset : ResetHealBudgetSupply ep V) (healthy : HealthyReadPoint ep V)
     (localRead : LocalReadPoint ep V) :
     HealthyLive ep V := by
   intro cap out hout X g r hv ⟨hs, hp⟩
@@ -339,7 +340,7 @@ theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
     have hprogress : S.prog (epbsProgress ep V) K cap X (S.ready K g r) heal r :=
       (epbsProgress ep V).mono le_rfl hh' hp
     obtain ⟨a, _, _, _, hdrained, _, j, C, hC, hCs, _, _, hCb⟩ :=
-      healing.reset r g cap X hcap htimeout run hprogress hh'
+      reset r g cap X hcap htimeout run hprogress hh'
     obtain ⟨i, B, hB, hpos, ht, hready, hmargin, hinput⟩ :=
       nonfinal_proposal_window r hcap X hv.1 hp
         (hfirst.trans (le_add_of_nonneg_right hΔ.le)) hd hh
@@ -363,13 +364,16 @@ theorem healthyLive_of_readPoint (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
 /-- Assemble healthy liveness without assuming the finalized reader field.
 Only the nonfinal proposal field of `healthy` is used. -/
 theorem healthyLive_of_anchor_steps (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
-    (healing : ACHealing ep V) (healthy : HealthyReadPoint ep V) (localRead : LocalReadPoint ep V)
+    (reset : ResetHealBudgetSupply ep V)
+    (healAfterReset : ∀ (r : (epbsSystem ep V).Run) g a u z,
+      CleanRun r → (∃ avail, Admissible ep r avail) → DrainedAt ep r g a u z → HealedFrom r u z)
+    (healthy : HealthyReadPoint ep V) (localRead : LocalReadPoint ep V)
     (own : ∀ (r : (epbsSystem ep V).Run) g a z, FinalAnchorOwnAccept r g a z)
     (seed : ∀ (r : (epbsSystem ep V).Run) g a z, FinalAnchorSeed r g a z)
     (transfer : ∀ (r : (epbsSystem ep V).Run) g a z, ShortHorizonParentTransfer r g a z)
     (proposal : ∀ (r : (epbsSystem ep V).Run), FinalProposalRows r)
     (rows : ∀ (r : (epbsSystem ep V).Run) g a z, FinalCloseRows r g a z) : HealthyLive ep V := by
-  refine healthyLive_of_readPoint htimeout healing { healthy with finalized := ?_ } localRead
+  refine healthyLive_of_readPoint htimeout reset { healthy with finalized := ?_ } localRead
   intro r g X htimeout' run
   dsimp only
   intro hp s hs hpost duties T hT hhor
@@ -380,7 +384,8 @@ theorem healthyLive_of_anchor_steps (htimeout : 3 * ep.fgSlots ≤ ep.timeout)
     have hbudget : (4 : Time) ≤ ↑(40 * ep.k + 28 * ep.timeout + 44 * (X : Nat) + 75) := by
       exact_mod_cast (show 4 ≤ 40 * ep.k + 28 * ep.timeout + 44 * (X : Nat) + 75 by omega)
     exact (add_le_add_right (mul_le_mul_of_nonneg_right hbudget r.1.ΔAC_pos.le) _).trans hpost.le
-  exact finalized_of_anchor_steps healing htimeout' run hp hs hpost hstart duties hT hhor
+  exact finalized_of_anchor_steps reset htimeout' run
+    (fun a u => healAfterReset r g a u T run.1 run.2.1) hp hs hpost hstart duties hT hhor
     (fun a => own r g a T) (fun a => seed r g a T) (fun a => transfer r g a T)
     (proposal r) (fun a => rows r g a T)
 

@@ -149,7 +149,8 @@ theorem finalAnchorSeed_iff (g a z : Time) : FinalAnchorSeed r g a z ↔
 open Blocks in
 /-- The heal budget places an actual drained opening a full FG timeout before
 the already selected first anchor. The final window itself is not reselected. -/
-theorem final_opening_before_anchor (healing : ACHealing ep V) {X : ℕ+} {g z : Time} {s : Nat}
+theorem final_opening_before_anchor (reset : ResetHealBudgetSupply ep V) {X : ℕ+}
+    {g z : Time} {s : Nat}
     (htimeout : 3 * ep.fgSlots ≤ ep.timeout) (run : HealthyRun r g)
     (hp : let S := epbsSystem ep V; let K := epbsContract ep
       S.prog (epbsProgress ep V) K .final X (S.ready K g r) r.2.horizon r)
@@ -174,7 +175,7 @@ theorem final_opening_before_anchor (healing : ACHealing ep V) {X : ℕ+} {g z :
   have hzh : heal ≤ r.2.horizon := by linarith only [hs', hsz, hz, hΔ]
   have hprog := finalProg_to_available hp hs (hlast.trans hz)
   obtain ⟨a, ha, hab, _, hdr, _⟩ :=
-    healing.reset r g .available X (Or.inl rfl) htimeout run hprog hzh
+    reset r g .available X (Or.inl rfl) htimeout run hprog hzh
   have ha0 : 0 ≤ a := by
     obtain ⟨⟨_, i, _, _, ⟨_, hi, _⟩, _, rfl⟩, _⟩ := ha
     exact ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r run.1.1).cutTime_mono
@@ -252,7 +253,7 @@ theorem final_opening_before_anchor (healing : ACHealing ep V) {X : ℕ+} {g z :
 
 /-- Seed the actual first anchor of the selected final window and retain its
 drained reset for the later height-advance steps. -/
-theorem final_anchor_seed_of_heal (healing : ACHealing ep V) {X : ℕ+} {g z : Time} {i B}
+theorem final_anchor_seed_of_heal (reset : ResetHealBudgetSupply ep V) {X : ℕ+} {g z : Time} {i B}
     (htimeout : 3 * ep.fgSlots ≤ ep.timeout) (run : HealthyRun r g)
     (hp : let S := epbsSystem ep V; let K := epbsContract ep
       S.prog (epbsProgress ep V) K .final X (S.ready K g r) r.2.horizon r)
@@ -263,7 +264,7 @@ theorem final_anchor_seed_of_heal (healing : ACHealing ep V) {X : ℕ+} {g z : T
     ∃ a, DrainedAt ep r g a B.slot z ∧
       resetHeight r g + 2 ≤ ((Reads.atCut r (r.2.key B.proposer) (i + 1)).node.fg.σ B.root).h := by
   obtain ⟨a, j, Q, hQ, hpos, hready, hgap, hQdr, hBdr⟩ :=
-    final_opening_before_anchor r healing htimeout run hp hs hlast hz
+    final_opening_before_anchor r reset htimeout run hp hs hlast hz
   have hle : slotStart r (B.slot + 2) ≤ slotStart r (B.slot + 3 * ep.fgSlots) :=
     mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by have := ep.two_le_fgSlots; omega))
       (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)
