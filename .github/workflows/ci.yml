@@ -7,7 +7,9 @@
 # the challenge or scripts/, and the rebuild canary (step 14, a report) when it touches the build configuration.
 # Docs-only PRs use --changed <base>: cheap global checks, without Mathlib/project build caches.
 # Kernel replay, `lake check` and `lake comparator --paranoid` run in full.yml (nightly, manual, tags).
-# Pushes to work/* branches without a PR run nothing here: iterate locally (scripts/check-changed.sh).
+# Pushes to work/* branches without a PR run nothing here: iterate locally (scripts/check-changed.sh), or dispatch
+# this workflow on the branch (`gh workflow run ci.yml --ref <branch>`, AGENTS.md) when the local machine is busy.
+# Also a memory report of the changed modules (warnings only) and, after a push to main, a cache prune.
 # Plus the review boundary (every trusted-surface commit carries a `Trusted-surface:` line). Action SHAs as in
 # verified-consensus verify.yml. Event `pull_request` only, never `pull_request_target`: a PR's code runs with a
 # read-only token and no secrets. Sized for the standard public runner (4 vCPU, 16 GB): the heaviest test modules
@@ -219,6 +221,32 @@ jobs:
           grep -q "^check.sh: PASSED ($mode mode" "$RUNNER_TEMP/check.log"
           test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
 
+      # Report only (as EthLib's ci.yml does): each ConsensusLean/ConsensusLeanTest module the change adds or edits,
+      # elaborated once more on its own; a warning annotation above 4 GiB, since check.sh builds four modules at once
+      # on this 16 GB runner. The witness library is not built here, so it is left out.
+      - name: Peak memory of the changed modules (warnings only)
+        if: steps.docs.outputs.docs_only != 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')
+        continue-on-error: true
+        env:
+          BASE: ${{ steps.docs.outputs.base }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "no usable base ('$BASE'): nothing to measure"; exit 0
+          fi
+          mapfile -t mods < <(git diff --no-renames --diff-filter=AM --name-only "$BASE" HEAD -- \
+            'ConsensusLean/*.lean' 'ConsensusLeanTest/*.lean' | sed 's/\.lean$//; s#/#.#g')
+          ((${#mods[@]})) || { echo "no changed module"; exit 0; }
+          rc=0
+          python3 -I scripts/time-modules.py -j 2 --warn-gib 4 -o "$RUNNER_TEMP/module-memory.tsv" "${mods[@]}" 2>&1 || rc=$?
+          {
+            echo '### Peak memory of the changed modules (each elaborated alone; warning above 4 GiB)'
+            echo '| Module | Wall (s) | Peak RSS (GiB) |'
+            echo '| --- | --- | --- |'
+            awk -F'\t' 'NR > 2 { printf "| `%s` | %s | %.2f |\n", $1, $2, $4 / 1024 }' "$RUNNER_TEMP/module-memory.tsv"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
       # The project build of main's green heads, for development environments that start from an older snapshot:
       # .agents/setup restores the newest one at or below its commit (scripts/restore-build.sh), so a fresh
       # environment rebuilds only what changed since. After the clean-tree step, so only a passing build is
@@ -267,3 +295,29 @@ jobs:
           name: check-log
           path: ${{ runner.temp }}/check.log
           retention-days: 30
+
+  # actions/cache never replaces an entry: each push to main saves a new lake-build-<sha> (~0.7 GB) and only the newest
+  # is restored (restore-keys picks the newest prefix match), so the old ones filled the repository's 10 GB cache.
+  # Keep main's two newest (an older run may finish after a newer one) and delete the rest. A job of its own, without
+  # a checkout, so only it holds a token that can delete caches.
+  prune-build-cache:
+    name: Prune main's older project build caches
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.check.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete all but the two newest lake-build caches of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh cache list -R "$GITHUB_REPOSITORY" --ref refs/heads/main --key lake-build- --sort created_at --order desc \
+            --limit 100 --json id,key --jq '.[2:][] | "\(.id) \(.key)"' > "$RUNNER_TEMP/stale"
+          while read -r id key; do
+            echo "delete $key ($id)"
+            gh cache delete -R "$GITHUB_REPOSITORY" "$id" || echo "  already gone (a concurrent prune)"
+          done < "$RUNNER_TEMP/stale"
+          echo "$(wc -l < "$RUNNER_TEMP/stale") stale caches handled"
