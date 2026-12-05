@@ -15,6 +15,27 @@ namespace Consensus.EpbsGoldilocks
 
 open Goldilocks
 
+/-- The proposal uses the erased parent. It still includes all rows selected for
+the raw parent: any row already on the erased parent's chain was already on the
+raw parent's chain. The converse need not follow from the common root, because
+ancestry inside the raw store has a reflexive case. -/
+theorem proposalAttestations_subset_erase {P : Goldilocks.Params} {st : Store P (Header P.n)}
+    {D : NodeBlock P (Header P.n)} (hD : D ∈ st.tree)
+    (hinj : ∀ X ∈ st.tree, ∀ Y ∈ st.tree, X.root = Y.root → X = Y) :
+    ∀ a ∈ st.proposalAttestations D, a ∈ st.proposalAttestations (eraseBlock D) := by
+  classical
+  intro a ha
+  unfold Store.proposalAttestations at ha ⊢
+  simp only [List.mem_filter, decide_eq_true_eq] at ha ⊢
+  refine ⟨ha.1, ha.2.1, ?_⟩
+  rintro ⟨X, hX, hXD, hrow⟩
+  have hE : eraseBlock D ∈ st.tree := by
+    by_cases h : X = eraseBlock D
+    · exact h ▸ hX
+    · exact (Goldilocks.Anc.mem hXD h).2
+  obtain hED : eraseBlock D = D := hinj _ hE _ hD rfl
+  exact ha.2.2 ⟨X, hX, hED ▸ hXD, hrow⟩
+
 /-- FG viability is preserved along an accepted line: either the height reaches the
 maximum or the predecessor-height witness still holds at the descendant. -/
 private theorem viable_of_store_anc {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
