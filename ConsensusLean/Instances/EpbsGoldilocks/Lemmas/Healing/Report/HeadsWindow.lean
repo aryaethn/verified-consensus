@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.HeadsSupply
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowProposerSupply
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularRead
 
 /-! # HEAD targets of a warm proposal in report_follow's window
 
@@ -31,6 +32,44 @@ theorem heads_target_proposal_of_frameWindow {g : Time} {s₀ N M : Nat} {top : 
   exact heads_target_proposal_of_window hh hnet hbH hW hg hB hcastsB hBs₀ hBk hQ hmarg hQN
     (olderFastBeaconCarry_of_earlySeed hh hnet hbH hW hg le_rfl hseed hSD hQ hmarg (by omega))
     (olderSplitReady_of_window hh hnet hbH hW hg hB hcastsB hBs₀ hBk hQ hmarg hQN)
+
+/-- `NetService` up to `z` gives it up to any earlier `z'`. -/
+private theorem netService_mono {g z z' : Time} (h : NetService r g z) (hz : z' ≤ z) :
+    NetService r g z' :=
+  ⟨h.deltaF, fun x i m hx hm y j hy hc hj hd => h.message x i m hx hm y j hy hc (hj.trans hz) hd,
+    fun x i B hx hB y j hy hc hj hd hF => h.block x i B hx hB y j hy hc (hj.trans hz) hd hF,
+    fun x i a hx ha y j hy hc hj hd => h.signedRow x i a hx ha y j hy hc (hj.trans hz) hd⟩
+
+/-- **Main's healing report input from the early seed and the later fast-lock carry**
+(`acHealing_report_follow` with its HEAD targets from `heads_target_proposal_of_frameWindow`).
+Named inputs: the early seed of each window (`seed`) and the window fast-lock carry (`carry`). -/
+theorem acHealing_report_follow_of_earlySeed
+    (seed : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
+      CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
+      FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+      EarlySeed r s₀)
+    (carry : ∀ (r : (epbsSystem ep V).Run) g b s₀ N M top J,
+      WindowFastCarry r g b s₀ N M top J) :
+    ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
+      CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
+      FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+      ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
+      ∀ y, r.2.point.HonestAt y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC) →
+      ∃ j p Φ E R, ReportEntry r y j p Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+        R ∈ HonestBlocks r ∧ slotStart r B.slot ≤ evtTime r j ∧
+        evtTime r j ≤ slotStart r (B.slot + 1) + 2 * r.1.ΔAC ∧
+        Goldilocks.Anc (HonestBlocks r) B R ∧
+        ∀ w k, r.2.point.HonestAt w (evtTime r k) → ∀ e ∈ eventLog r w k, ∀ ℓ, e.cut = .ac ℓ →
+        ℓ.call = .proposal → ∀ d h, ((epbsAC (Family.params (Reads.atCut r w k))).proposal
+          e.acPre ℓ.frame (evtTime r k)).2 = some (d, h) →
+        slotStart r (B.slot + 3) ≤ evtTime r k → evtTime r k ≤ slotStart r N →
+        ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧
+          Goldilocks.Anc (HonestBlocks r) R D :=
+  acHealing_report_follow (fun r g b hh hnet hcatch hb s₀ N M top J hW hg hNb _ _ hB hwarm hBN =>
+    heads_target_proposal_of_frameWindow hh (netService_mono hnet hNb) (hNb.trans hb) hW hg
+      (seed r g b hh hnet hcatch hb s₀ N M top J hW hg hNb) hB hwarm hBN) carry
 
 end Consensus.EpbsGoldilocks
 
