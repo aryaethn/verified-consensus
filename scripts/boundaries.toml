@@ -116,7 +116,7 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common"
 name = "Instances.Goldilocks.Lemmas.Dynasty"
 prefixes = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty"]
 sorry = true
-allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Instances.Goldilocks.Spec.Common",
+allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Instances.Goldilocks.Spec.Common",
          "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
          "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
          "Instances.Goldilocks.Spec.Run", "Instances.Goldilocks.AsChainShape",
@@ -138,6 +138,12 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Instances.Goldilock
          "Instances.Goldilocks.Milestones.Spec.FG", "Instances.Goldilocks.Milestones.Spec.FGStore",
          "Instances.Goldilocks.Milestones.Spec.Trace",
          "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore",
+         "Instances.Goldilocks.Lemmas.Simulation",
+         "Instances.Goldilocks.Lemmas.AC", "Instances.Goldilocks.Lemmas.Common",
+         "Instances.Goldilocks.Lemmas.Compose", "Instances.Goldilocks.Lemmas.FGChain",
+         "Instances.Goldilocks.Lemmas.FGStore", "Instances.Goldilocks.Lemmas.Healing",
+         "Instances.Goldilocks.Milestones.Statements.FGStore",
+         "ProtocolBlocks.Lemmas.AC", "ProtocolBlocks.Lemmas.Compose", "ProtocolBlocks.Lemmas.ComposeRun",
          "ProtocolBlocks.Milestones.Statements.FGDynasty",
          "Instances.Goldilocks.Milestones.Statements.Dynasty"]
 
