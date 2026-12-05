@@ -932,6 +932,30 @@ theorem ProtectedPrefixAt.read_later {y : V} {d t : Time} {x : Node} (hdt : d �
     RunExtends r x (confirmedRead r y t) :=
   (keep (read_endCut_le hdt) initial).runExtends_read hF lift
 
+/-- Proposal inclusion separates the actual regular deadline from persistence
+after it. The opening supplier applies to the ready reader at that deadline,
+not to a hypothetical batch in the later reader's frame. -/
+theorem proposal_read_of_protection {g a z t : Time} {y : V} {i : Nat}
+    {B : Beacon (Fintype.card V)} (proposed : Proposed ep r i B)
+    (drained : DrainedAt ep r g a B.slot z) (ha : resetCut r g ≤ a)
+    (ht : evtTime r i + 6 * r.1.ΔAC ≤ t) (ready : ReadyRead ep r y t)
+    (atDeadline : let d := slotStart r B.slot + 6 * r.1.ΔAC
+      ReadyRead ep r y d →
+      ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut d) ⟨B.root, .pending⟩)
+    (keep : let tr := (epbsSystem ep V).trace r
+      let d := slotStart r B.slot + 6 * r.1.ΔAC
+      tr.endCut d ≤ tr.endCut t →
+      ProtectedPrefixAt r y (tr.endCut d) ⟨B.root, .pending⟩ →
+      ProtectedPrefixAt r y (tr.endCut t) ⟨B.root, .pending⟩)
+    (hF : let Φ := Goldilocks.Node.frame (Reads.atCut r y
+      (((epbsSystem ep V).trace r).endCut t)).node; Φ.F ∈ Φ.tree)
+    (lift : ∀ {x w : Node}, Extends (Goldilocks.Node.frame (Reads.atCut r y
+      (((epbsSystem ep V).trace r).endCut t)).node) x w → RunExtends r x w) :
+    RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
+  rw [proposed.evtTime_eq_slotStart] at ht
+  exact ProtectedPrefixAt.read_later ht
+    (atDeadline (readyRead_batch_of_drained drained ha ht ready)) keep hF lift
+
 end Consensus.EpbsGoldilocks
 
 end
