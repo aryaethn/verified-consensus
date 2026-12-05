@@ -1486,3 +1486,66 @@ it as a named open premise rather than assume it. **Status:** argued, not mechan
 - **Verdict.** This case is also excluded under Healthy, relay and (C). Together with §14b, the
   older disjunct needs no open premise beyond (C) once `hTree` is in place. The "after-freeze W"
   subcase of §14b is exactly H2's `hTree` exclusion. **Status:** argued, not mechanised.
+
+## 15. The slot floor for high source locks
+
+The question: the high-lock status carry asks for `σ + k ≤ L.slot` (`statusCutSource_highSourceLock`,
+`Compat/StatusNoSplit.lean` on lane B). Is that margin closed under re-inserted anchors?
+
+### Stock comparison (Goldilocks)
+
+- **Stock floors high sources by the snapshot, not by a slot margin.** The reset is after the
+  snapshot (`cutZ_lt_reset_of_snapshot_at`,
+  `ConsensusLean/Instances/Goldilocks/Lemmas/Growing/Healing/Kernel/ResetSource.lean:41`). So a
+  source above the reset height was first held after `cutZ`.
+- **ePBS can mirror this unchanged.** The argument is about FG heights and lock-writing times, so
+  block/payload separation plays no part.
+
+### Verdict
+
+- **The uniform margin does erode. It is the wrong invariant, and is not needed.**
+  - Take L of slot `σ + k`. A live lock `l₀` at a cut in that slot has slot ≥ `σ` only
+    (`expiry ≤ slot + k`).
+  - At its next step, `l₀` gives `l₁` with slot ≥ `σ − k`, and so on.
+  - So `σ + k ≤ L.slot` is not preserved.
+- **A separate absolute floor holds instead.** It comes from highness alone, and it is closed under
+  re-insertion.
+
+### The invariant
+
+`Q L n` holds when:
+- L is in the lock store of v at the honest cut n;
+- `resetCut g ≤ cutTime n`, or more generally v is honest at `resetCut`;
+- `HighAt r H L.target.root`, with `H = resetHeight g`.
+
+### The floor lemma
+
+The claim: every L with `Q L n` has `slot(max g 0) + 2 ≤ L.slot`.
+- **The original target was high.** Locks are v's own AC state. Unlock and `live` only move a
+  target to an ancestor, and FG heights grow along ancestry. So if the current target is high, the
+  target L was written with was high too: its block B has `h(B) > H`.
+- **L was written after `resetCut`.** v wrote L at some time `τ`, holding B there. If `τ ≤ resetCut`,
+  then v (honest at `resetCut`, by the cut clause) still holds B at `resetCut`, because the FG store
+  is durable, including across restarts. Then `hmax_v(resetCut) ≥ h(B) > H = resetHeight`, a
+  contradiction. So `τ > resetCut = ts(slot(max g 0) + 3)`.
+- **That bounds the slot.**
+  - An optimistic lock of slot s is written in slot s, so `s ≥ slot(max g 0) + 3`.
+  - A regular lock of slot s is written at `ts(s+1) + 2Δ`, so `s ≥ slot(max g 0) + 2`.
+  - Unlock keeps the slot.
+
+### Why the invariant is closed
+
+- **The high clause.** A re-inserted anchor or live lock `l₀` above a status node of L's high beacon
+  is high, by `highAt_of_runExtends`.
+- **The cut clause.** It is held at a later cut, so it still holds.
+- **So `l₀` satisfies `Q`, and the floor lemma gives its slot.** No `σ + k` margin is needed.
+
+### What this gives R
+
+- **The premise to replace.** Replace `hfl : σ + k ≤ L.slot` with the floor lemma above, and take
+  `σ := slot(max g 0) + 2`.
+- **`hgσ : g ≤ ts σ`** holds by construction.
+- **The committee bound** at slots ≥ σ follows from Healthy (§13).
+- **The caveat to state explicitly.** Restrict the family to cuts at or after `resetCut`, or holders
+  honest at `resetCut`. Before that, a node later compromised can hold a block above H.
+- **Status:** argued, not mechanised.
