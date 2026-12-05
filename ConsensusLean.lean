@@ -7,7 +7,9 @@ public import ConsensusLean.Init
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DeclCorrespondence
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
@@ -27,6 +29,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Beacon
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Carrier
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastLocksLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStep
@@ -85,6 +88,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockM
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockStep
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockWrite
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OwnEmission
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PostReset
