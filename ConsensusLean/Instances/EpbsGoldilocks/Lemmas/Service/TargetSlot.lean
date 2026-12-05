@@ -5,6 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Tick
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
@@ -279,6 +280,292 @@ theorem lockPost_step {sp : ACParams} {A : State sp.n} {Φ : Frame sp.n} {t : Ti
     have h2 := h1.trans (lockPost_optimistic hRoot hS h1.good)
     exact h2.trans (lockPost_tryHead hRoot hS h2.good self)
   | restart => exact base.trans (lockPost_of_locks_eq rfl hE)
+
+end AC
+
+
+/-! ### Emitted HEADs are PENDING on a block of their slot -/
+
+/-- `y` is PENDING whenever a frame block of its root is of slot `s`. -/
+def PendingAt {n : Nat} (Φ : Frame n) (s : Nat) (y : Node) : Prop :=
+  ∀ X ∈ Φ.tree, X.root = y.root → X.slot = s → y.status = .pending
+
+theorem pendingAt_iff {n : Nat} {Φ : Frame n} {s : Nat} {y : Node} : PendingAt Φ s y ↔
+    ∀ X ∈ Φ.tree, X.root = y.root → X.slot = s → y.status = .pending := Iff.rfl
+
+namespace AC
+
+open Goldilocks.AC (ACParams)
+
+/-- A tally's emitted HEAD, if any, is PENDING on a block of the tally's slot. -/
+def TallyOK (sp : ACParams) (q : Tally sp.n) : Prop :=
+  ∀ a, q.emittedHead = some a → PendingAt q.frame (sp.slot q.time) a.target
+
+theorem tallyOK_iff {sp : ACParams} {q : Tally sp.n} : TallyOK sp q ↔
+    ∀ a, q.emittedHead = some a → PendingAt q.frame (sp.slot q.time) a.target := Iff.rfl
+
+/-- Every tally of `B` is a tally of `A` or OK. -/
+def TallyStep (sp : ACParams) (A B : State sp.n) : Prop :=
+  ∀ q ∈ B.tallies, q ∈ A.tallies ∨ TallyOK sp q
+
+theorem tallyStep_iff {sp : ACParams} {A B : State sp.n} : TallyStep sp A B ↔
+    ∀ q ∈ B.tallies, q ∈ A.tallies ∨ TallyOK sp q := Iff.rfl
+
+section Tally
+
+variable {sp : ACParams}
+
+theorem TallyStep.trans {A B C : State sp.n} (h₁ : TallyStep sp A B) (h₂ : TallyStep sp B C) :
+    TallyStep sp A C := fun q hq => (h₂ q hq).elim (h₁ q) Or.inr
+
+theorem tallyStep_prefix {A B : State sp.n} {qs : List (Tally sp.n)}
+    (h : B.tallies = qs ++ A.tallies) (hn : ∀ q ∈ qs, q.emittedHead = none) : TallyStep sp A B := by
+  intro q hq
+  rw [h] at hq
+  rcases List.mem_append.mp hq with hq | hq
+  · exact Or.inr fun a ha => by rw [hn q hq] at ha; cases ha
+  · exact Or.inl hq
+
+theorem tallyStep_of_eq {A B : State sp.n} (h : B.tallies = A.tallies) : TallyStep sp A B :=
+  tallyStep_prefix (qs := []) h (by simp)
+
+theorem tallyStep_optimistic (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
+    TallyStep sp A (optimistic sp A Φ t) := by
+  classical
+  have record (U : State sp.n) (x : Node) : (record sp U Φ x).tallies = U.tallies := by
+    unfold record
+    split <;> rfl
+  unfold optimistic
+  dsimp only
+  split <;> split_ifs <;> first
+    | exact tallyStep_prefix (qs := []) rfl (by simp)
+    | exact tallyStep_prefix (qs := [_]) rfl (by simp)
+    | (simp only [record]; first
+        | exact tallyStep_prefix (qs := []) rfl (by simp)
+        | exact tallyStep_prefix (qs := [_]) rfl (by simp))
+
+/-- The walk's tally: of the frame and time, with no emitted HEAD. -/
+theorem walk_tally (A : State sp.n) (Φ : Frame sp.n) (t : Time) (proposer atPtc : Bool) :
+    ∃ q, (walk sp A Φ t proposer atPtc).1.tallies = q :: A.tallies ∧ q.emittedHead = none ∧
+      q.frame = Φ ∧ q.time = t := by
+  classical
+  unfold walk
+  exact ⟨_, rfl, rfl, rfl, rfl⟩
+
+variable {Φ : Frame sp.n} {t : Time}
+
+/-- A node presented at a HEAD is PENDING on a block of the slot when it is good. -/
+theorem present_pendingAt (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    {x : Node} (hx : GoodTarget Φ (sp.slot t) x) :
+    PendingAt Φ (sp.slot t) (present x ((beacon sp Φ x).slot == sp.slot t)) := by
+  classical
+  intro X hX hXr hXs
+  have hrt : ∃ B ∈ Φ.tree, B.root = x.root := ⟨X, hX, hXr⟩
+  have hb : beacon sp Φ x = X := by
+    unfold beacon
+    simp only [hrt, ↓reduceDIte]
+    exact hRoot hrt.choose_spec.1 hX (hrt.choose_spec.2.trans hXr.symm)
+  have hk : ((beacon sp Φ x).slot == sp.slot t) = true := by rw [hb, hXs]; exact beq_self_eq_true _
+  unfold present
+  rw [hk]
+  simp only [Bool.not_true, Bool.false_eq_true, and_false, ↓reduceIte]
+  by_contra hne
+  exact absurd hXs (hx hne X hX hXr).ne
+
+private theorem dite_good {c : Prop} [Decidable c] {s : Nat} {a : c → Node} {b : Node}
+    (ha : ∀ h, GoodTarget Φ s (a h)) (hb : GoodTarget Φ s b) :
+    GoodTarget Φ s (if h : c then a h else b) := by
+  split
+  · exact ha _
+  · exact hb
+
+private theorem ite_good {c : Prop} [Decidable c] {s : Nat} {a b : Node}
+    (ha : GoodTarget Φ s a) (hb : GoodTarget Φ s b) : GoodTarget Φ s (if c then a else b) := by
+  split <;> assumption
+
+variable (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+  (hS : ∀ X ∈ Φ.tree, X.slot ≤ sp.slot t) (hFt : Φ.F ∈ Φ.tree)
+include hRoot
+
+/-- **The fork-choice walk from a good beacon keeps the current slot's blocks PENDING.** -/
+theorem headWalk_good {anc : Node} {heads bv : Declaration sp.n Node}
+    {ptc : Beacon sp.n → PtcCount sp.n} {dom : Node → Prop} {signed : Envelope sp.n → Prop}
+    {dig : Nat → Nat} {s : Nat} : ∀ (fuel : Nat) (B : Beacon sp.n) (init : Status), B ∈ Φ.tree →
+      (init ≠ .pending → B.slot < s) →
+      GoodTarget Φ s (headWalk Φ anc s heads ptc bv dom signed dig fuel B init) := by
+  classical
+  have here : ∀ (B : Beacon sp.n) (init : Status), B ∈ Φ.tree → (init ≠ .pending → B.slot < s) →
+      GoodTarget Φ s ⟨B.root, if init = .pending then
+        chooseStatus Φ anc s B heads (ptc B) dom signed dig bv else init⟩ := by
+    intro B init hB hinit hst X hX hXr
+    obtain rfl : X = B := hRoot hX hB hXr
+    dsimp only at hst
+    split at hst
+    · unfold chooseStatus at hst
+      split at hst
+      · exact absurd rfl hst
+      · omega
+    · exact hinit hst
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro B init hB hinit
+    unfold headWalk
+    exact here B init hB hinit
+  | succ k ih =>
+    intro B init hB hinit
+    unfold headWalk
+    dsimp only
+    exact dite_good (fun h => ih _ _ h.choose_spec.1.1 (fun h => absurd rfl h))
+      (here B init hB hinit)
+
+include hS hFt in
+/-- **The walk's head is good**, from good lock targets. -/
+theorem walk_head_good {A : State sp.n}
+    (hA : ∀ l ∈ A.locks, GoodTarget Φ (sp.slot t) l.target) :
+    GoodTarget Φ (sp.slot t) (walk sp A Φ t false).2.1 := by
+  classical
+  let U := unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)
+  have hU : ∀ l ∈ U.locks, GoodTarget Φ (sp.slot t) l.target :=
+    (lockPost_unlock hRoot hS hA _ _).good
+  have ha : GoodTarget Φ (sp.slot t) (anchor sp U Φ t) ∧
+      ((anchor sp U Φ t).status ≠ .pending → ∃ X ∈ Φ.tree, X.root = (anchor sp U Φ t).root) := by
+    unfold anchor
+    cases hd : Confirmation.deepest Φ (fun x => ∃ l ∈ live sp U Φ t, l.target = x) with
+    | none => exact ⟨fun h => absurd rfl h, fun h => absurd rfl h⟩
+    | some x =>
+      obtain ⟨l, hl, rfl⟩ := (Confirmation.deepest_spec hd).1
+      obtain ⟨l₀, h₀, -, -, -, -, -, -, hext⟩ := mem_live hl
+      exact ⟨goodTarget_down hRoot hS hext (hU l₀ h₀), fun _ => live_root hl⟩
+  have hbm : beacon sp Φ (anchor sp U Φ t) ∈ Φ.tree := by
+    unfold beacon
+    split
+    · rename_i h; exact h.choose_spec.1
+    · exact hFt
+  have hbs : (anchor sp U Φ t).status ≠ .pending →
+      (beacon sp Φ (anchor sp U Φ t)).slot < sp.slot t := by
+    intro hst
+    obtain hrt := ha.2 hst
+    have hb := hbm
+    unfold beacon at hb ⊢
+    simp only [hrt, ↓reduceDIte] at hb ⊢
+    exact ha.1 hst _ hb hrt.choose_spec.2
+  unfold walk
+  dsimp only
+  exact headWalk_good hRoot _ _ _ hbm hbs
+
+include hS hFt in
+/-- **A HEAD attempt records only OK emitted HEADs**, from good lock targets. -/
+theorem tallyStep_tryHead {A : State sp.n}
+    (hA : ∀ l ∈ A.locks, GoodTarget Φ (sp.slot t) l.target) (self : Fin sp.n) :
+    TallyStep sp A (tryHead sp A Φ t self).1 := by
+  classical
+  have hH := walk_head_good hRoot hS hFt hA
+  obtain ⟨q₀, hq₀, hqn, hqf, hqt⟩ := walk_tally A Φ t false false
+  unfold tryHead
+  dsimp only
+  split
+  · exact tallyStep_of_eq rfl
+  generalize hw : walk sp A Φ t false = w at hH hq₀
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hH hq₀ ⊢
+  split
+  · exact tallyStep_of_eq rfl
+  split
+  · exact tallyStep_prefix (qs := [q₀]) hq₀ (by simp [hqn])
+  refine TallyStep.trans ?_ (tallyStep_optimistic _ Φ t)
+  intro q hq
+  rw [receive_tallies] at hq
+  change q ∈ U.tallies.modifyHead _ at hq
+  rw [hq₀] at hq
+  rcases List.mem_cons.mp hq with rfl | hq
+  · refine Or.inr fun a ha => ?_
+    simp only [Option.some.injEq] at ha
+    subst ha
+    change PendingAt q₀.frame (sp.slot q₀.time) _
+    rw [hqf, hqt]
+    refine present_pendingAt hRoot (ite_good hH ?_)
+    cases hd : Confirmation.deepest Φ _ with
+    | none => exact fun h => absurd rfl h
+    | some y => exact goodTarget_down hRoot hS (Confirmation.deepest_spec hd).1.2.1 hH
+  · exact Or.inl hq
+
+include hS hFt in
+/-- **A tick records only OK emitted HEADs.** -/
+theorem tallyStep_tick {A : State sp.n}
+    (hA : ∀ l ∈ A.locks, GoodTarget Φ (sp.slot t) l.target) (self : Fin sp.n) :
+    TallyStep sp A (tick sp A Φ t self).1 := by
+  classical
+  unfold tick
+  dsimp only
+  split
+  · exact tallyStep_of_eq rfl
+  split
+  · exact tallyStep_tryHead hRoot hS hFt hA self
+  split
+  · have hU : TallyStep sp A (if sp.slot t = 0 then A else regular sp A Φ t (sp.slot t - 1)) := by
+      split
+      · exact tallyStep_of_eq rfl
+      · exact tallyStep_prefix (qs := [_]) (regular_tallies _) (by simp [regularTally_emittedHead])
+    generalize (if sp.slot t = 0 then A else regular sp A Φ t (sp.slot t - 1)) = U at hU
+    split
+    · obtain ⟨q, hq, hqn, -⟩ := walk_tally U Φ t false true
+      refine hU.trans (tallyStep_prefix (qs := [q]) ?_ (by simp [hqn]))
+      change (walk sp U Φ t false true).1.tallies = _
+      rw [hq]; rfl
+    · exact hU
+  · exact tallyStep_of_eq rfl
+
+end Tally
+
+/-- **Every AC call records only OK emitted HEADs**, from good lock targets in a frame of blocks
+of slot at most the clock's. -/
+theorem tallyStep_step {sp : ACParams} {A : State sp.n} {Φ : Frame sp.n} {t : Time}
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) (eraseFrame Φ).tree)
+    (hS : ∀ X ∈ (eraseFrame Φ).tree, X.slot ≤ sp.slot t)
+    (hFt : (eraseFrame Φ).F ∈ (eraseFrame Φ).tree)
+    (hA : ∀ l ∈ A.locks, GoodTarget (eraseFrame Φ) (sp.slot t) l.target) (self : Fin sp.n)
+    (c : (epbsAC sp).Call) :
+    TallyStep sp A ((epbsAC sp).step self A Φ t c).1 := by
+  classical
+  have hE : ∀ l ∈ (eraseState A).locks, GoodTarget (eraseFrame Φ) (sp.slot t) l.target := hA
+  have base : TallyStep sp A (eraseState A) := tallyStep_of_eq rfl
+  cases c with
+  | tick => exact base.trans (tallyStep_tick hRoot hS hFt hE self)
+  | proposal =>
+    refine base.trans ?_
+    change TallyStep sp (eraseState A) (proposal sp (eraseState A) (eraseFrame Φ) t).1
+    obtain ⟨q, hq, hqn, -⟩ := walk_tally (eraseState A) (eraseFrame Φ) t true false
+    unfold proposal
+    dsimp only
+    split
+    · exact tallyStep_of_eq rfl
+    · generalize hw : walk sp (eraseState A) (eraseFrame Φ) t true = w at hq
+      obtain ⟨sc, _, _⟩ := w
+      exact tallyStep_prefix (qs := [q]) hq (by simp [hqn])
+  | toFG => exact base
+  | message m =>
+    have h1 : LockPost (eraseFrame Φ) t A (receive sp (eraseState A) t m) :=
+      (lockPost_of_locks_eq rfl hA).trans
+        (lockPost_of_locks_eq (receive_locks (sp := sp) (A := eraseState A) (t := t) m).1 hE)
+    have h2 := h1.trans (lockPost_optimistic hRoot hS h1.good)
+    exact ((base.trans (tallyStep_of_eq (receive_tallies m))).trans
+      (tallyStep_optimistic _ _ t)).trans (tallyStep_tryHead hRoot hS hFt h2.good self)
+  | block B =>
+    have h1 : LockPost (eraseFrame Φ) t A
+        (if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧ C.root = (eraseBlock B).root then eraseState A
+          else {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks}) := by
+      split
+      · exact lockPost_of_locks_eq rfl hA
+      · exact lockPost_of_locks_eq rfl hA
+    have t1 : TallyStep sp A
+        (if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧ C.root = (eraseBlock B).root then eraseState A
+          else {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks}) := by
+      split <;> exact tallyStep_of_eq rfl
+    have h2 := h1.trans (lockPost_optimistic hRoot hS h1.good)
+    exact (t1.trans (tallyStep_optimistic _ _ t)).trans
+      (tallyStep_tryHead hRoot hS hFt h2.good self)
+  | restart => exact base.trans (tallyStep_of_eq rfl)
 
 end AC
 
