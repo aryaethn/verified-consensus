@@ -10,6 +10,7 @@ import ConsensusLean.Lemmas.Model.Credentials
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Model.Protection
 import ConsensusLean.Lemmas.Model.SysLog
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DeclCorrespondence
 
 /-! # The pre-cast state of an emitted HEAD
 
@@ -102,7 +103,7 @@ private def CastInput (pre post : State sp.n) (q : Tally sp.n) : Prop :=
     (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
     (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
     BlocksKept sp A post ∧ A.proposalReceipts ⊆ post.proposalReceipts ∧ PayloadKept pre A ∧
-    PayloadKept A post
+    PayloadKept A post ∧ ∀ B ∈ q.frame.tree, A.declarations B.root = declOf B
 
 private theorem castInput_none {A U : State sp.n} {q : Tally sp.n} (h : q.emittedHead = none) :
     CastInput sp A U q := by
@@ -272,14 +273,15 @@ private theorem CastAppend.trans {A U W : State sp.n} {t : Time}
   rcases List.mem_append.mp hq with hq | hq
   · refine ⟨?_,(hys q hq).2⟩
     intro h hh
-    obtain ⟨S,⟨hlH,hlK⟩,hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,he,hK,hR,hS,hE⟩ := (hys q hq).1 h hh
+    obtain ⟨S,⟨hlH,hlK⟩,hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,he,hK,hR,hS,hE,hD⟩ :=
+      (hys q hq).1 h hh
     exact ⟨S,⟨List.Subset.trans hAH hlH,hAK.trans sp hlK⟩,hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,he,
-      hK,hR,hAS.trans hS,hE⟩
+      hK,hR,hAS.trans hS,hE,hD⟩
   · refine ⟨?_,(hxs q hq).2⟩
     intro h hh
-    obtain ⟨S,hl,hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,he,hK,hR,hS,hE⟩ := (hxs q hq).1 h hh
+    obtain ⟨S,hl,hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,he,hK,hR,hS,hE,hD⟩ := (hxs q hq).1 h hh
     exact ⟨S,hl,hk,hs,ht,hj,hr,hF,hw,List.Subset.trans hH hUH,List.Subset.trans hP hUP,hB,hT,he,
-      hK.trans sp hUK,List.Subset.trans hR hUR,hS,hE.trans hUS⟩
+      hK.trans sp hUK,List.Subset.trans hR hUR,hS,hE.trans hUS,hD⟩
 
 private theorem optimistic_payload (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
     PayloadKept A (AC.optimistic sp A Φ t) := by
@@ -306,7 +308,8 @@ private theorem tryHead_payload (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k
 private theorem CastAppend.tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n)
     (hr : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree)
     (hB : ∀ B ∈ Φ.tree, ∃ u, (B, u) ∈ A.blocks)
-    (hT : ∀ B u, (B, u) ∈ A.blocks → ∀ D ∈ Φ.tree, D.root = B.root → D = B) :
+    (hT : ∀ B u, (B, u) ∈ A.blocks → ∀ D ∈ Φ.tree, D.root = B.root → D = B)
+    (hD : ∀ B ∈ Φ.tree, A.declarations B.root = declOf B) :
     CastAppend sp A (AC.tryHead sp A Φ t k).1 t := by
   obtain ⟨qs, hqs, hcast⟩ := tryHead_cast sp A Φ t k
   obtain ⟨hH,hP⟩ := tryHead_pools sp A Φ t k
@@ -321,7 +324,7 @@ private theorem CastAppend.tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time)
     have hE := tryHead_payload sp A Φ t k
     obtain ⟨hk,rfl,rfl,hs,ht,hj,hw,e,he,hm⟩ := hcast q hq h hh
     exact ⟨A,⟨List.Subset.refl _,BlocksKept.of_sub sp (List.Subset.refl _)⟩,
-      hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,⟨k,e,he,hm⟩,hK,hR,PayloadKept.refl A,hE⟩
+      hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,⟨k,e,he,hm⟩,hK,hR,PayloadKept.refl A,hE,hD⟩
   · intro hem
     cases hh : q.emittedHead with
     | none => exact (hem hh).elim
@@ -356,7 +359,8 @@ private theorem CastAppend.regular (A : State sp.n) (Φ : Frame sp.n) (t u : Tim
 private theorem CastAppend.tick (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n)
     (hr : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree)
     (hB : ∀ B ∈ Φ.tree, ∃ u, (B, u) ∈ A.blocks)
-    (hT : ∀ B u, (B, u) ∈ A.blocks → ∀ D ∈ Φ.tree, D.root = B.root → D = B) :
+    (hT : ∀ B u, (B, u) ∈ A.blocks → ∀ D ∈ Φ.tree, D.root = B.root → D = B)
+    (hD : ∀ B ∈ Φ.tree, A.declarations B.root = declOf B) :
     CastAppend sp A (AC.tick sp A Φ t k).1 t := by
   classical
   unfold AC.tick
@@ -364,7 +368,7 @@ private theorem CastAppend.tick (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k
   split
   · exact .of_eq _ rfl
   split
-  · exact .tryHead _ _ _ _ _ hr hF hB hT
+  · exact .tryHead _ _ _ _ _ hr hF hB hT hD
   split
   · generalize hU : (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)) = U
     have h₀ : CastAppend sp A U t := by
@@ -398,8 +402,42 @@ private theorem bc_congr {L U : Local ep p} (h : BlockCorrespondence L)
   rw [hf, hb]
   exact h
 
+/-- The block and declaration correspondences together. -/
+private def Corr (L : Local ep p) : Prop := BlockCorrespondence L ∧ DeclCorrespondence L
+
+private theorem corr_congr {L U : Local ep p} (h : Corr L)
+    (hf : U.node.fg = L.node.fg := by rfl) (hb : U.node.ac.blocks = L.node.ac.blocks := by rfl)
+    (hd : U.node.ac.declarations = L.node.ac.declarations := by rfl) : Corr U :=
+  ⟨bc_congr h.1 hf hb, h.2.keep (by rw [hf]) hd⟩
+
+private theorem Corr.ingest {L : Local ep p} (h : Corr L) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : Corr (Family.ingest L o ds) :=
+  ⟨h.1.ingest o ds, h.2.ingest o ds⟩
+
+private theorem Corr.release {L : Local ep p} (h : Corr L) : Corr (Family.release L) :=
+  ⟨h.1.release, h.2.release⟩
+
+private theorem Corr.retry {L : Local ep p} (h : Corr L) (k : Nat) : Corr (Family.retry k L) :=
+  ⟨h.1.retry k, h.2.retry k⟩
+
+private theorem Corr.process {L : Local ep p} (h : Corr L) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : Corr (Family.process L o ds) :=
+  ⟨h.1.process o ds, h.2.process o ds⟩
+
+private theorem Corr.onMessage {L : Local ep p} {origin : Option (Wire.Object p.n)} (h : Corr L)
+    (m : Message p.n) :
+    Corr (Family.publish L origin (Goldilocks.Node.onMessage L.key L.node L.time m)) :=
+  ⟨h.1.onMessage m, h.2.onMessage m⟩
+
+private theorem Corr.act {L : Local ep p} (h : Corr L) (d : Duty) : Corr (Family.act L d).1 :=
+  ⟨h.1.act d, h.2.act d⟩
+
+private theorem Corr.recordOwn {L : Local ep p} (h : Corr L) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : Corr (Family.recordOwn L o ds) :=
+  ⟨h.1.recordOwn o ds, h.2.recordOwn o ds⟩
+
 private theorem CastAppend.onMessage (L : Local ep p) (m : Message p.n)
-    (hb : BlockCorrespondence L) :
+    (hb : Corr L) :
     CastAppend (params L) L.node.ac
       (Goldilocks.Node.onMessage L.key L.node L.time m).1.ac L.time := by
   let sp := params L
@@ -414,19 +452,23 @@ private theorem CastAppend.onMessage (L : Local ep p) (m : Message p.n)
       receive_payload sp (eraseState L.node.ac) L.time m,[],receive_tallies sp _ _ _,by simp⟩
   exact (hr.trans sp
     (.optimistic sp A Φ L.time L.time)).trans sp
-      (.tryHead sp _ Φ L.time L.key (erased_frame_root_unique L) hb.F_mem
+      (.tryHead sp _ Φ L.time L.key (erased_frame_root_unique L) hb.1.F_mem
         (fun B hB => by
           rw (config := {transparency := .default}) [optimistic_blocks]
           change ∃ t, (B,t) ∈ (AC.receive sp (eraseState L.node.ac) L.time m).blocks
-          rw (config := {transparency := .default}) [receive_blocks, hb.erase]
-          exact hb.frame hB)
-        fun B u hB D hD hroot => by
+          rw (config := {transparency := .default}) [receive_blocks, hb.1.erase]
+          exact hb.1.frame hB)
+        (fun B u hB D hD hroot => by
           rw (config := {transparency := .default})
-            [optimistic_blocks, receive_blocks, hb.erase] at hB
-          exact hb.frame_eq hB hD hroot)
+            [optimistic_blocks, receive_blocks, hb.1.erase] at hB
+          exact hb.1.frame_eq hB hD hroot)
+        fun B hB => by
+          rw (config := {transparency := .default})
+            [optimistic_declarations, receive_declarations]
+          exact hb.2.frame hB)
 
 private theorem CastAppend.onBlock (L : Local ep p) (B : Beacon p.n)
-    (hb : BlockCorrespondence L) :
+    (hb : Corr L) (hB : L.node.ac.declarations B.root = declOf B) :
     CastAppend (params L) L.node.ac
       (Goldilocks.Node.onBlock L.key L.node L.time B).1.ac L.time := by
   classical
@@ -450,11 +492,16 @@ private theorem CastAppend.onBlock (L : Local ep p) (B : Beacon p.n)
       · exact .of_eq _ rfl
       · exact .of_eq _ rfl (hb := fun e he => Or.inr (List.mem_cons_of_mem _
           (List.mem_map_of_mem (f := Prod.map eraseBlock id) he)))
-    have hpost := hb.onBlock B
+    have hpost := hb.1.onBlock B
     unfold Goldilocks.Node.onBlock at hpost
     rw [ite_eq_right (by assumption), hfg] at hpost
     change BlockCorrespondence {L with node := (Goldilocks.Node.acCall L.key
       {L.node with fg := fg} L.time (.block B)).1} at hpost
+    have hpostD := hb.2.onBlock B hB
+    unfold Goldilocks.Node.onBlock at hpostD
+    rw [ite_eq_right (by assumption), hfg] at hpostD
+    change DeclCorrespondence {L with node := (Goldilocks.Node.acCall L.key
+      {L.node with fg := fg} L.time (.block B)).1} at hpostD
     exact (hU.trans sp (.optimistic sp U Φ L.time L.time)).trans sp
       (.tryHead sp _ Φ L.time L.key (erased_frame_root_unique {L with node := {L.node with fg}})
         hpost.F_mem
@@ -463,16 +510,24 @@ private theorem CastAppend.onBlock (L : Local ep p) (B : Beacon p.n)
           change (D,u) ∈ (AC.tryHead sp (AC.optimistic sp U Φ L.time) Φ L.time L.key).1.blocks at hu
           rw (config := {transparency := .default}) [tryHead_blocks] at hu
           exact ⟨u,hu⟩)
-        fun D u hD E hE hr => by
+        (fun D u hD E hE hr => by
           have hd : (D,u) ∈
               (AC.tryHead sp (AC.optimistic sp U Φ L.time) Φ L.time L.key).1.blocks := by
             rw (config := {transparency := .default}) [tryHead_blocks]
             exact hD
           exact hpost.frame_eq hd hE hr)
+        fun D hD => by
+          have h := hpostD.frame hD
+          rw [show (Goldilocks.Node.acCall L.key {L.node with fg := fg} L.time
+            (.block B)).1.ac.declarations = L.node.ac.declarations from
+            step_declarations (sp := params L) _ _ _ _ _] at h
+          rw (config := {transparency := .default}) [optimistic_declarations]
+          dsimp only [U]
+          split <;> exact h)
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem CastAppend.ingest (L : Local ep p) (o : Wire.Object p.n)
-    (ds : List (Wire.Item p.n × Nat)) (hb : BlockCorrespondence L) :
+    (ds : List (Wire.Item p.n × Nat)) (hb : Corr L) :
     CastAppend (params L) L.node.ac (Family.ingest L o ds).node.ac L.time := by
   classical
   let sp := params L
@@ -546,7 +601,14 @@ private theorem CastAppend.ingest (L : Local ep p) (o : Wire.Object p.n)
             let U : Local ep p := {L with node := {L.node with ac := {L.node.ac with
               declarations := Function.update L.node.ac.declarations B.root
                 (⟨held, i.header.heads.support ∩ held⟩ : Declaration p.n Node)}}}
-            exact CastAppend.onBlock U B (bc_congr hb)
+            refine CastAppend.onBlock U B ⟨bc_congr hb.1, hb.2.update
+              (Option.isNone_iff_eq_none.mp h.1) _ rfl rfl⟩ ?_
+            change Function.update L.node.ac.declarations B.root _ B.root = declOf B
+            rw [Function.update_self, declOf_eq]
+            change _ = (⟨i.header.heads.held.filter fun v => v.slot + 1 = i.slot,
+              i.header.heads.support ∩ i.header.heads.held.filter fun v => v.slot + 1 = i.slot⟩ :
+                Declaration p.n Node)
+            rw [h.2.1]
           · rw [ite_eq_right h]
             exact .of_eq _ rfl
     | _ => exact .of_eq _ rfl
@@ -564,7 +626,7 @@ private theorem CastAppend.release (L : Local ep p) :
   simp only [Family.release]
   split <;> exact .of_eq _ rfl
 
-private theorem CastAppend.retry (L : Local ep p) (k : Nat) (hb : BlockCorrespondence L) :
+private theorem CastAppend.retry (L : Local ep p) (k : Nat) (hb : Corr L) :
     CastAppend (params L) L.node.ac (retry k L).node.ac L.time ∧ (retry k L).time = L.time := by
   classical
   induction k generalizing L with
@@ -578,18 +640,18 @@ private theorem CastAppend.retry (L : Local ep p) (k : Nat) (hb : BlockCorrespon
       let W := Family.ingest U e.1 e.2
       have hW : W.time = L.time := ingest_time U _ _
       have hZ : (Family.release W).time = L.time := (release_time W).trans hW
-      have hZb : BlockCorrespondence (Family.release W) :=
-        (BlockCorrespondence.ingest (L := U) (bc_congr hb) _ _).release
+      have hZb : Corr (Family.release W) :=
+        ((corr_congr hb : Corr U).ingest _ _).release
       have hR := (ih (Family.release W) hZb).1
       rw [hZ] at hR
-      exact ⟨((CastAppend.ingest U e.1 e.2 (bc_congr hb)).trans _
+      exact ⟨((CastAppend.ingest U e.1 e.2 (corr_congr hb)).trans _
           (hW ▸ CastAppend.release W)).trans _ hR, (ih (Family.release W) hZb).2.trans hZ⟩
 
 private theorem CastAppend.foldl {α : Type} (L : Local ep p) (xs : List α)
     (f : Local ep p → α → Local ep p)
-    (hb : BlockCorrespondence L)
-    (h : ∀ L x, BlockCorrespondence L → CastAppend (params L) L.node.ac (f L x).node.ac L.time ∧
-      (f L x).time = L.time ∧ BlockCorrespondence (f L x)) :
+    (hb : Corr L)
+    (h : ∀ L x, Corr L → CastAppend (params L) L.node.ac (f L x).node.ac L.time ∧
+      (f L x).time = L.time ∧ Corr (f L x)) :
     CastAppend (params L) L.node.ac (xs.foldl f L).node.ac L.time ∧
       (xs.foldl f L).time = L.time := by
   induction xs generalizing L with
@@ -611,11 +673,11 @@ private theorem noteProposals_receipts (L : Local ep p) (os : List (Wire.Object 
     all_goals first | exact h | exact List.Subset.trans h (List.subset_insert _ _)
 
 private theorem CastAppend.process (L : Local ep p) (o : Wire.Object p.n)
-    (ds : List (Wire.Item p.n × Nat)) (hb : BlockCorrespondence L) :
+    (ds : List (Wire.Item p.n × Nat)) (hb : Corr L) :
     CastAppend (params L) L.node.ac (process L o ds).node.ac L.time ∧
       (process L o ds).time = L.time := by
   let R := Family.noteProposals L o.parts ds
-  have hr : BlockCorrespondence R := bc_congr hb
+  have hr : Corr R := corr_congr hb
   have hbase : CastAppend (params L) L.node.ac R.node.ac L.time :=
     .of_eq _ rfl (hr := noteProposals_receipts L o.parts ds)
   have h := foldl R o.parts.reverse (fun U x =>
@@ -625,7 +687,7 @@ private theorem CastAppend.process (L : Local ep p) (o : Wire.Object p.n)
     let Z := Family.release W
     have hW : W.time = U.time := ingest_time U _ _
     have hZ : Z.time = U.time := (release_time W).trans hW
-    have hZb : BlockCorrespondence Z := (hu.ingest x ds).release
+    have hZb : Corr Z := (hu.ingest x ds).release
     have hR := retry Z Z.pending.length hZb
     exact ⟨((ingest U x ds hu).trans _ (hW ▸ release W)).trans _ (hZ ▸ hR.1),
       hR.2.trans hZ, hZb.retry _⟩
@@ -633,17 +695,17 @@ private theorem CastAppend.process (L : Local ep p) (o : Wire.Object p.n)
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem CastAppend.recordOwn (L : Local ep p) (o : Wire.Object p.n)
-    (ds : List (Wire.Item p.n × Nat)) (hb : BlockCorrespondence L) :
+    (ds : List (Wire.Item p.n × Nat)) (hb : Corr L) :
     CastAppend (params L) L.node.ac (Family.recordOwn L o ds).node.ac L.time := by
   let R := Family.noteProposals L [o] ds
-  have hr : BlockCorrespondence R := bc_congr hb
+  have hr : Corr R := corr_congr hb
   have hbase : CastAppend (params L) L.node.ac R.node.ac L.time :=
     .of_eq _ rfl (hr := noteProposals_receipts L [o] ds)
   let W := Family.ingest R o ds
   let Z := Family.release W
   have hW : W.time = L.time := ingest_time R _ _
   have hZ : Z.time = L.time := (release_time W).trans hW
-  have hZb : BlockCorrespondence Z := (hr.ingest o ds).release
+  have hZb : Corr Z := (hr.ingest o ds).release
   have hp : CastAppend (params L) L.node.ac
       (Family.retry (if L.atTick then 0 else Z.pending.length) Z).node.ac L.time :=
     ((hbase.trans _ (ingest R o ds hr)).trans _ (hW ▸ release W)).trans _
@@ -664,7 +726,7 @@ private theorem CastAppend.recordOwn (L : Local ep p) (o : Wire.Object p.n)
         · rw [ite_eq_left he]
           let m : Message p.n := Message.observation ⟨e.slot,e.root,e.payload⟩
           let T := Family.publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
-          have hUb : BlockCorrespondence U := hZb.retry _
+          have hUb : Corr U := hZb.retry _
           have hU : U.time = L.time :=
             (retry Z (if L.atTick then 0 else Z.pending.length) hZb).2.trans hZ
           have hT : T.time = L.time := hU
@@ -677,7 +739,7 @@ private theorem CastAppend.recordOwn (L : Local ep p) (o : Wire.Object p.n)
 set_option maxHeartbeats 800000 in
 -- The duty cases reduce both the AC adapter and the dependent node projections.
 set_option backward.isDefEq.respectTransparency false in
-private theorem CastAppend.act (L : Local ep p) (d : Duty) (hb : BlockCorrespondence L) :
+private theorem CastAppend.act (L : Local ep p) (d : Duty) (hb : Corr L) :
     CastAppend (params L) L.node.ac (Family.act L d).1.node.ac
       (match d with | .receive t | .tick t => t | _ => L.time) := by
   cases d with
@@ -703,12 +765,13 @@ private theorem CastAppend.act (L : Local ep p) (d : Duty) (hb : BlockCorrespond
       exact (CastAppend.of_eq _ (U := eraseState L.node.ac) (A := L.node.ac) (t := t) rfl
         (hb := BlocksKept.erase _ (List.Subset.refl _))).trans _
         (CastAppend.tick (params L) (eraseState L.node.ac)
-        (eraseFrame (Goldilocks.Node.frame L.node)) t L.key (erased_frame_root_unique L) hb.F_mem
-          (fun B hB => hb.erase.symm ▸ hb.frame hB)
-          (fun _ _ hB _ hD hr => hb.frame_eq (hb.erase ▸ hB) hD hr))
+        (eraseFrame (Goldilocks.Node.frame L.node)) t L.key (erased_frame_root_unique L) hb.1.F_mem
+          (fun B hB => hb.1.erase.symm ▸ hb.1.frame hB)
+          (fun _ _ hB _ hD hr => hb.1.frame_eq (hb.1.erase ▸ hB) hD hr)
+          (fun B hB => hb.2.frame hB))
   | receive t =>
       let U := {L with time := t, inbox := []}
-      exact (foldl U L.inbox (fun W (o, ds) => Family.process W o ds) (bc_congr hb)
+      exact (foldl U L.inbox (fun W (o, ds) => Family.process W o ds) (corr_congr hb)
         (fun W (o, ds) h => ⟨(process W o ds h).1, (process W o ds h).2,h.process o ds⟩)).1
   | retry => exact (CastAppend.retry L _ hb).1
   | release => exact CastAppend.release _
@@ -742,12 +805,12 @@ variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 variable (r : (epbsSystem ep V).Run)
 
 private theorem castAppend_tick (nd : Model.Node (RunProto r)) (v : V) (t : Time)
-    (hb : BlockCorrespondence nd.st) :
+    (hb : Corr nd.st) :
     CastAppend (Family.params nd.st) nd.st.node.ac (r.2.tick nd v t).1.st.node.ac t := by
   suffices hh : CastAppend (Family.params nd.st) nd.st.node.ac (r.2.tick nd v t).1.st.node.ac t ∧
-      (r.2.tick nd v t).1.st.time = t ∧ BlockCorrespondence (r.2.tick nd v t).1.st from hh.1
+      (r.2.tick nd v t).1.st.time = t ∧ Corr (r.2.tick nd v t).1.st from hh.1
   apply r.2.tick_invariant (fun U =>
-    CastAppend (Family.params nd.st) nd.st.node.ac U.node.ac t ∧ U.time = t ∧ BlockCorrespondence U)
+    CastAppend (Family.params nd.st) nd.st.node.ac U.node.ac t ∧ U.time = t ∧ Corr U)
   · intro U d hd h
     have ht : ∀ u, (d = .tick u ∨ d = .receive u) → u = t := by
       intro u he
@@ -770,11 +833,11 @@ private theorem castAppend_tick (nd : Model.Node (RunProto r)) (v : V) (t : Time
   · intro U o ds _ h
     exact ⟨h.1.trans _ (h.2.1 ▸ CastAppend.recordOwn U o ds h.2.2),
       (congrArg Prod.snd (Family.recordOwn_key_time U o ds)).trans h.2.1,h.2.2.recordOwn o ds⟩
-  · exact ⟨.of_eq _ rfl,rfl,bc_congr hb⟩
+  · exact ⟨.of_eq _ rfl,rfl,corr_congr hb⟩
 
 private theorem castAppend_deliver (hv : (epbsSystem ep V).Valid r)
     (nd : Model.Node (RunProto r)) (v : V)
-    (o : Wire.Object (Fintype.card V)) (t : Time) (hb : BlockCorrespondence nd.st) :
+    (o : Wire.Object (Fintype.card V)) (t : Time) (hb : Corr nd.st) :
     CastAppend (Family.params nd.st) nd.st.node.ac (r.2.deliver nd v o t).1.st.node.ac t := by
   -- The only change of clock in this event is the first duty, before it processes the packet.
   let wire : (RunProto r).Object := o
@@ -786,7 +849,7 @@ private theorem castAppend_deliver (hv : (epbsSystem ep V).Valid r)
     inbox := nd.st.inbox ++ [(part,ds)]}, nd.seen ++ [wire]⟩
   let mid := (r.2.dutyStep v pre (.receive t)).1
   let Q := fun U : Family.Local ep (pubOf r.1) =>
-    CastAppend (Family.params nd.st) nd.st.node.ac U.node.ac t ∧ U.time = t ∧ BlockCorrespondence U
+    CastAppend (Family.params nd.st) nd.st.node.ac U.node.ac t ∧ U.time = t ∧ Corr U
   have hr : ∀ U x ds, Q U → Q (Family.recordOwn U x ds) := fun U x ds h =>
     ⟨h.1.trans _ (h.2.1 ▸ CastAppend.recordOwn U x ds h.2.2),
       (congrArg Prod.snd (Family.recordOwn_key_time U x ds)).trans h.2.1,h.2.2.recordOwn x ds⟩
@@ -799,9 +862,9 @@ private theorem castAppend_deliver (hv : (epbsSystem ep V).Valid r)
     rw (config := {transparency := .default}) [r.2.dutyStep_eq]
     rw [ite_eq_left hsel]
     apply releaseAll_invariant (P := RunProto r) Q _ _ _ _ (fun U x ds _ => hr U x ds)
-    exact ⟨CastAppend.act pre.st (.receive t) (bc_congr hb),
+    exact ⟨CastAppend.act pre.st (.receive t) (corr_congr hb),
       congrArg Prod.snd (Family.act_key_time pre.st (.receive t)),
-      BlockCorrespondence.act (L := pre.st) (bc_congr hb) (.receive t)⟩
+      Corr.act (L := pre.st) (corr_congr hb) (.receive t)⟩
   have hpost : Q (r.2.deliver nd v o t).1.st := by
     change Q (releaseAll (RunProto r) r.2.hash (r.2.ownKey v)
       (r.2.runDuties v pre [.receive t,.release]).1 _).1.st
@@ -841,7 +904,7 @@ private theorem castAppend_cut (hv : (epbsSystem ep V).Valid r) (v : V) (j : Nat
       · subst w
         rw [Run.step, Function.update_self]
         exact (castAppend_tick r (r.2.stateBefore j v) v t
-          (blockCorrespondence_atCut r v j)).2.2.2.2.2
+          ⟨blockCorrespondence_atCut r v j, declCorrespondence_atCut r v j⟩).2.2.2.2.2
       · refine ⟨[],?_,by simp⟩
         rw [Run.step, Function.update_of_ne (Ne.symm hw)]
         rfl
@@ -850,7 +913,7 @@ private theorem castAppend_cut (hv : (epbsSystem ep V).Valid r) (v : V) (j : Nat
       · subst w
         rw [Run.step, Function.update_self]
         exact (castAppend_deliver r hv (r.2.stateBefore j v) v o t
-          (blockCorrespondence_atCut r v j)).2.2.2.2.2
+          ⟨blockCorrespondence_atCut r v j, declCorrespondence_atCut r v j⟩).2.2.2.2.2
       · refine ⟨[],?_,by simp⟩
         rw [Run.step, Function.update_of_ne (Ne.symm hw)]
         rfl
@@ -913,7 +976,7 @@ theorem walkInput_of_head_cast_retains_payload (hv : (epbsSystem ep V).Valid r)
       A.proposalReceipts ⊆ (Reads.atCut r v (j+1)).node.ac.proposalReceipts ∧
       (Reads.atCut r v j).node.ac.envelopes ⊆ A.envelopes ∧
       (Reads.atCut r v j).node.ac.observations ⊆ A.observations :=
-  let ⟨A, _, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, _, hR, hS, _⟩ :=
+  let ⟨A, _, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, _, hR, hS, _, _⟩ :=
     (castInput_atCut r hv hq).1 h hh
   ⟨A, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, hR, hS⟩
 
@@ -957,7 +1020,7 @@ theorem walkInput_of_head_cast_lower (hv : (epbsSystem ep V).Valid r)
       (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
       (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
       A.proposalReceipts ⊆ (Reads.atCut r v (j+1)).node.ac.proposalReceipts :=
-  let ⟨A, ⟨l1, l2⟩, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, _, hR, ⟨l3, l4⟩, _⟩ :=
+  let ⟨A, ⟨l1, l2⟩, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, _, hR, ⟨l3, l4⟩, _, _⟩ :=
     (castInput_atCut r hv hq).1 h hh
   ⟨A, ⟨l1, l2, fun _ hx => l3 hx, fun _ hx => l4 hx⟩, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10,
     h11, hR⟩
@@ -972,9 +1035,38 @@ theorem head_cast_payload_at_next_cut (hv : (epbsSystem ep V).Valid r)
       e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h ∧
       A.envelopes ⊆ (Reads.atCut r v (j + 1)).node.ac.envelopes ∧
       A.observations ⊆ (Reads.atCut r v (j + 1)).node.ac.observations :=
-  let ⟨A, _, _, _, _, _, _, _, _, _, _, _, _, ⟨self, e, he, hm⟩, _, _, _, hE⟩ :=
+  let ⟨A, _, _, _, _, _, _, _, _, _, _, _, _, ⟨self, e, he, hm⟩, _, _, _, hE, _⟩ :=
     (castInput_atCut r hv hq).1 h hh
   ⟨A, self, e, he, hm, hE⟩
+
+/-- **The whole pre-cast witness.** For an emitted HEAD's tally, one state `A` that its
+`tryHead` reads: `walkInput_of_head_cast_lower`'s facts, the payload evidence kept from the cut
+before the event into `A` and from `A` into the next cut, and at the root of every block of the
+cast frame the declaration that block's proposal header carries (`declOf`,
+`DeclCorrespondence`). -/
+theorem walkInput_of_head_cast_decl (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r v j) {h : HeadVote (Fintype.card V)}
+    (hh : q.emittedHead = some h) :
+    let sp := Family.params (Reads.atCut r v j)
+    let L := (Reads.atCut r v j).node.ac
+    let L' := (Reads.atCut r v (j+1)).node.ac
+    ∃ A, (L.heads ⊆ A.heads ∧ (∀ e ∈ L.blocks, e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) ∧
+      (∀ x ∈ L.envelopes, x ∈ A.envelopes) ∧ ∀ x ∈ L.observations, x ∈ A.observations) ∧
+      q.kind = .voter ∧ h.slot = sp.slot q.time ∧
+      q.time ≤ sp.ts (sp.slot q.time) + sp.Δ ∧ AC.joined sp A q.time ∧
+      Set.InjOn Goldilocks.Block.root q.frame.tree ∧
+      WalkInput sp q false A ∧ A.heads ⊆ L'.heads ∧ A.ptc ⊆ L'.ptc ∧
+      (∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ A.blocks) ∧
+      (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
+      (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
+      A.proposalReceipts ⊆ L'.proposalReceipts ∧
+      A.envelopes ⊆ L'.envelopes ∧ A.observations ⊆ L'.observations ∧
+      ∀ B ∈ q.frame.tree, A.declarations B.root = declOf B :=
+  let ⟨A, ⟨l1, l2⟩, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, _, hR, ⟨l3, l4⟩,
+    ⟨p1, p2⟩, hD⟩ := (castInput_atCut r hv hq).1 h hh
+  ⟨A, ⟨l1, l2, fun _ hx => l3 hx, fun _ hx => l4 hx⟩, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10,
+    h11, hR, p1, p2, hD⟩
 
 /-- **A cast frame holds its root.** The frame of an emitted HEAD's tally is the erased frame
 of the voter's store at the call, which holds its finalized block. -/
@@ -994,7 +1086,7 @@ theorem cast_frame_blocks (hv : (epbsSystem ep V).Valid r)
     ∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ (Reads.atCut r v (j+1)).node.ac.blocks ∨
       (eraseBlock B,t) ∈ (Reads.atCut r v (j+1)).node.ac.blocks := by
   intro B hB
-  obtain ⟨A, -, -, -, -, -, -, -, -, -, -, hBl, -, -, hK, -, -, -⟩ :=
+  obtain ⟨A, -, -, -, -, -, -, -, -, -, -, hBl, -, -, hK, -, -, -, -⟩ :=
     (castInput_atCut r hv hq).1 h hh
   obtain ⟨t, ht⟩ := hBl B hB
   exact ⟨t, hK _ ht⟩
