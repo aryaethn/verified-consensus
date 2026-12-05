@@ -310,7 +310,8 @@ This reduction does not require the read to equal the effective record. -/
 private theorem confirmedReadAtCut_record_or_F {y : V} {i : Nat} :
     let L := Reads.atCut r y i
     confirmedReadAtCut r y i = ⟨L.node.fg.F.root, .pending⟩ ∨
-      Extends (Goldilocks.Node.frame L.node) (confirmedReadAtCut r y i) L.node.ac.latestConfirmed := by
+      Extends (Goldilocks.Node.frame L.node) (confirmedReadAtCut r y i)
+        L.node.ac.latestConfirmed := by
   let L := Reads.atCut r y i
   let Φ := Goldilocks.Node.frame L.node
   let f : Node := ⟨Φ.F.root, .pending⟩
@@ -352,9 +353,7 @@ private theorem confirmedReadAtCut_anchored (hv : (epbsSystem ep V).Valid r)
       · exact Or.inl h.symm
       · exact (he.2.2 rfl).elim
       · have ht := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2
-        have hgen : (Family.params L).toParams.genesisBlock (epbsAC (Family.params L)).genesisPayload ∈
-            L.node.fg.tree := ht.2.1
-        have heq := ht.1.1 hC.1 hgen hCr
+        have heq := ht.1.1 hC.1 ht.2.1 hCr
         rw [heq] at hc
         have hnone : none = some B.root := hc.1
         cases hnone
@@ -393,13 +392,8 @@ private theorem optimisticSlotStart (hv : (epbsSystem ep V).Valid r) {y : V} {i 
   subst s
   exact (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y i)) ht _).mpr le_rfl
 
-/-- Move a cut origin to a ready query. Only the slot-start bound of the logged
-regular tally is needed beyond the untimed read provenance. -/
+/-- Move a cut origin to a ready query, retaining the exact originating slot. -/
 private theorem confirmedRead_origin (hv : (epbsSystem ep V).Valid r) (frames : AnchoredFrames r)
-    (regularStart : ∀ {y : V} {i p : Nat} {e : LogEntry (Family.params (Reads.atCut r y i))},
-      (eventLog r y i)[p]? = some e → ∀ (q : Tally (Fintype.card V))
-        (_ : q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length)),
-        q.kind = .regular → 4 * r.1.ΔAC * q.slot ≤ evtTime r i)
     {y : V} {T : Time} (ready : ReadyRead ep r y T) :
     confirmedRead r y T = ⟨ep.genesisRoot, .pending⟩ ∨
       ∃ s x, OriginBy r T s x ∧ 4 * r.1.ΔAC * s ≤ T ∧ RunExtends r (confirmedRead r y T) x := by
@@ -415,9 +409,14 @@ private theorem confirmedRead_origin (hv : (epbsSystem ep V).Valid r) (frames : 
   · obtain ⟨s, hs⟩ := confirmedEvent_iff_exists_slot.mp he
     have htime := (laws.cutTime_mono (j + 1) i hj hi).trans ht
     have hstart : 4 * r.1.ΔAC * s ≤ evtTime r j := by
-      obtain ⟨e, he, _, _, h | h⟩ := hs
+      obtain ⟨e, he, ℓ, hℓ, h | h⟩ := hs
       · obtain ⟨q, hq, hk, rfl, _⟩ := h
-        exact regularStart he q hq hk
+        obtain ⟨_, hcallTime, hreg⟩ := regular_tally_at_call hv he hℓ hq hk
+        have hqtime := hcallTime.symm.trans (AC.regTally_iff.mp hreg).1
+        change evtTime r j = 4 * r.1.ΔAC * (q.slot + 1 : Nat) + 2 * r.1.ΔAC at hqtime
+        rw [hqtime]
+        push_cast
+        nlinarith [r.1.ΔAC_pos]
       · exact optimisticSlotStart hv (hj.trans_le hi) h.1
     exact Or.inr ⟨s, x, ⟨v, j, p, hj.trans_le hi, htime, hvj, hs⟩, hstart.trans htime, hax⟩
 
