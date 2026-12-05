@@ -137,7 +137,7 @@ theorem readerLocks_at_tick (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyst
     have h1 := hafter k hk (hkj'.trans hjl)
     have h2 : r.2.cutTime (k + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
     have h3 := restart_event_le_gst_of_healthy hv hH (List.mem_of_getElem? he)
-    have : (4 * r.1.ΔAC * (b.slot : Nat) : Time) < Tm := by rw [hTm']; push_cast; linarith
+    have : (4 * r.1.ΔAC * (b.slot : Nat) : Time) < Tm := by rw [hTm']; linarith
     linarith
   have hwin : ∀ k, i0 ≤ k → k < (i0 + (kD + 1 - i0)) + (jT - (kD + 1)) →
       (∀ e, r.2.events[k]? = some e → e.node = v →
