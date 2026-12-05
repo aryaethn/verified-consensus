@@ -19,7 +19,7 @@ honest `y` at a call `j` past `D = max τ g + Δ` with `B` above `y`'s finalized
 
 1. **Publication** (`block_publication`): `x` releases at event `i` its signed forward wrapper of
    `B`, which nests its wrappers of every non-genesis ancestor, so its parts hold the accepted
-   item object of each ancestor. Open.
+   item object of each ancestor. Open only for an own block refused by its own store.
 2. **Holding**: under Healthy the wrapper is held by `y` by `D − 1` (`held_of_healthy`), with no
    restart of `y` after its receipt.
 3. **Acceptance at the call** (`accepted_of_blockCall`): a block call of `y` on `B` at a store
@@ -29,6 +29,8 @@ honest `y` at a call `j` past `D = max τ g + Δ` with `B` above `y`'s finalized
    is stored and its payload ready (`reader_sample_before`), it is seen (`seen_of_tracked_ready`),
    so its ingest made the block call of step 3. Induction on the parent, as stock
    `block_service_psync_at` (Goldilocks Lemmas/Growing/Obligations/Network/PSync.lean:355).
+
+The assembly is `netService_block` in `Lemmas/Service/BlockService.lean`.
 
 `BlockRefused` is the refusal half of the call-store replay (`fgBeforeCall`): a logged refused
 block call is refused by the replayed store before it (`fgBeforeCall_of_refused_block` in
@@ -174,7 +176,8 @@ theorem acceptance_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep 
     (hx : r.2.point.HonestAt x (evtTime r i)) (hA : AcceptAt r x i B) :
     ∃ O : (Model.protoOf (epbsFamily ep) r.1).Object, O ∈ r.2.releasesAt i ∧
       r.2.SendsAt x i (evtTime r i) ∧ ¬ (Model.protoOf (epbsFamily ep) r.1).isFGAtt O ∧
-      ∃ o ∈ O.parts, CallLog.ItemOf (ep := ep) r.2.hash o B := by
+      O.signer? = some (r.2.ownKey x) ∧
+      ∃ o ∈ O.carried, CallLog.ItemOf (ep := ep) r.2.hash o B := by
   have hB1 : (Reads.atCut r x (i + 1)).node.fg.blocks B.root = some B := accept_tree hv hA
   have hg : B.root ≠ ep.genesisRoot := by
     intro hg
@@ -197,12 +200,12 @@ theorem acceptance_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep 
   simp only at hr hWe
   rw [hr, hB1] at hA1'
   obtain rfl : B = A := Option.some.inj hA1'
-  refine ⟨W, hrel, hs, ?_, o, ?_, hio⟩
+  refine ⟨W, hrel, hs, ?_, ?_, o, ?_, hio⟩
   · rintro ⟨a, ha, -⟩
     rw [hWe] at ha
     cases ha
-  · rw [hWe]
-    exact Model.Obj.Contains.step ho (Model.Obj.Contains.refl o)
+  · rw [hWe, atCut_key]; rfl
+  · rw [hWe]; exact ho
 
 /-- **Step 1: publication** for an acceptance or own block. Open: an own block call that its own
 store refuses (its release is the proposal object itself, recorded with an `.own` origin). -/
@@ -212,38 +215,17 @@ theorem block_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Va
     ∃ O : (Model.protoOf (epbsFamily ep) r.1).Object, O ∈ r.2.releasesAt i ∧
       r.2.SendsAt x i (evtTime r i) ∧ ¬ (Model.protoOf (epbsFamily ep) r.1).isFGAtt O ∧
       ∃ o ∈ O.parts, CallLog.ItemOf (ep := ep) r.2.hash o B := by
+  have pub : AcceptAt r x i B → ∃ O : (Model.protoOf (epbsFamily ep) r.1).Object,
+      O ∈ r.2.releasesAt i ∧ r.2.SendsAt x i (evtTime r i) ∧
+      ¬ (Model.protoOf (epbsFamily ep) r.1).isFGAtt O ∧
+      ∃ o ∈ O.parts, CallLog.ItemOf (ep := ep) r.2.hash o B := fun hA => by
+    obtain ⟨O, hO, hs, hnf, -, o, ho, hio⟩ := acceptance_publication hv hnw hx hA
+    exact ⟨O, hO, hs, hnf, o, Model.Obj.Contains.step ho (Model.Obj.Contains.refl o), hio⟩
   rcases hB with hA | ⟨hil, e, he, o, it, s, acc, -, -, -, hc⟩
-  · exact acceptance_publication hv hnw hx hA
+  · exact pub hA
   · cases acc with
-    | true => exact acceptance_publication hv hnw hx ⟨hil, e, he, hc⟩
+    | true => exact pub ⟨hil, e, he, hc⟩
     | false => sorry
-
-/-- **Block row of NetService from Healthy**, given `NoEarlyCopy` and `NewWrapperReleased`. Open:
-the assembly. Plan, with `D = max τ g + Δ` (`deadline_eq_of_healthy`) and `m` the first event
-index at or after `D` (so `m ≤ j` and every event before `m` is before `D`): show `B` in `y`'s
-tree at `m` by strong induction on the slot, over blocks `C` with an honest acceptance no later
-than `τ` and above `y`'s finalized block at `m`; then `tree_first` and `new_block` give the
-acceptance before `D`. For `C` with parent `P` (in `y`'s tree at `m` by induction, or genesis):
-`acceptance_publication`; `held_of_healthy`; the receipt is `y`'s own release (then `y` is the
-acceptor) or a delivery at `k₀ < m`, where the item is not future (`not_futureSlot_of_released`)
-and so tracked (`tracked_of_deliver`); no restart of `y` in `(k₀, m)` (`Valid` orders restarts
-first at a time, a restart is a wake, Healthy puts restarts at or before `g`, and Held excludes
-wakes after the receipt up to `max τ' g + Δ − 1 ≥ g`), so it stays tracked (`tracked_persist`);
-the parent's payload is ready at `m` (`reader_sample_before_msg`), so the item is seen
-(`seen_of_tracked_ready`); the event that first saw it logged a block call on its beacon or found
-it stored (`eventLog_itemLogged`), and the call accepts (`accepted_of_logged_call`); the item's
-digest is the run's hash at both nodes (`ItemOf r.2.hash`), so the beacons agree. -/
-theorem netService_block {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
-    (hadm : Admissible ep r avail) {g : Time}
-    (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    (hne : NoEarlyCopy r) (hnw : NewWrapperReleased r) {z : Time} (hz : z ≤ r.2.horizon) :
-    ∀ x i B, r.2.point.HonestAt x (evtTime r i) → (AcceptAt r x i B ∨ OwnBlockAt r x i B) →
-    ∀ y j, r.2.point.HonestAt y (evtTime r j) → IsCall r y j → evtTime r j ≤ z →
-      deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j →
-      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B →
-      ∃ k ≤ j, AcceptAt r y k B ∧ evtTime r k < deadline r y k (max (evtTime r i) g) r.1.ΔAC := by
-  sorry
 
 end Consensus.EpbsGoldilocks
 
