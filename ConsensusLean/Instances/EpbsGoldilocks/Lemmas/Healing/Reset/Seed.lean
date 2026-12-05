@@ -284,29 +284,25 @@ theorem served_row_processed {g z : Time} (hnet : NetService r g z) {x y : V} {j
   obtain ⟨k, hki, hproc, htime⟩ := hnet.signedRow x j row hx hs y i hy hi hiz hd
   exact ⟨k, lt_of_le_of_ne hki fun h => (h ▸ htime).not_ge hd, hproc⟩
 
-/-- **High targets lie on the carrier's line** (supplier interface, not a correctness
-premise). Every signature through `t` by a horizon-honest node at a height above the reset
-height targets the entry at that height of the carrier `Q`'s line, measured in any honest
-store through `z` that holds that entry below `Q`. -/
-def HighRecordsOnLine (r : (epbsSystem ep V).Run) (g : Time) (Q : Beacon (Fintype.card V))
-    (t z : Time) : Prop :=
-  ∀ x k (a : Goldilocks.FG.Att (Fintype.card V)),
-    r.2.point.HonestAt x r.2.horizon → SignAt r x k a → evtTime r k ≤ t →
-    resetHeight r g + 1 ≤ a.h →
-    ∀ y j E, HonestCut r y j → r.2.cutTime j ≤ z → E ∈ (Reads.atCut r y j).node.fg.tree →
-      Goldilocks.Anc (HonestBlocks r) E Q →
-      ((Reads.atCut r y j).node.fg.σ E.root).h = a.h →
-      ((Reads.atCut r y j).node.fg.σ E.root).Th = E.root → a.T = E.root
+/-- **High targets are comparable with the carrier** (supplier interface, not a
+correctness premise; definitionally the Joint lane's `HonestTargetsOnLineBefore`). Every FG
+attestation released before event `k` by a horizon-honest sender at a height above `H`
+targets a block comparable with `P` in every store holding both. -/
+def HighTargetsOnLine (r : (epbsSystem ep V).Run) (H : Nat) (P : Beacon (Fintype.card V))
+    (k : Nat) : Prop :=
+  ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+    r.2.point.HonestAt w r.2.horizon →
+    ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → H < a.h →
+      ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
+        ∀ X ∈ st.tree, X.root = a.T → ∀ Y ∈ st.tree, Y.root = P.root → st.Anc X Y ∨ st.Anc Y X
 
-theorem highRecordsOnLine_iff (r : (epbsSystem ep V).Run) (g : Time)
-    (Q : Beacon (Fintype.card V)) (t z : Time) :
-    HighRecordsOnLine r g Q t z ↔
-      ∀ x k (a : Goldilocks.FG.Att (Fintype.card V)),
-        r.2.point.HonestAt x r.2.horizon → SignAt r x k a → evtTime r k ≤ t →
-        resetHeight r g + 1 ≤ a.h →
-        ∀ y j E, HonestCut r y j → r.2.cutTime j ≤ z → E ∈ (Reads.atCut r y j).node.fg.tree →
-          Goldilocks.Anc (HonestBlocks r) E Q →
-          ((Reads.atCut r y j).node.fg.σ E.root).h = a.h →
-          ((Reads.atCut r y j).node.fg.σ E.root).Th = E.root → a.T = E.root := Iff.rfl
+theorem highTargetsOnLine_iff (r : (epbsSystem ep V).Run) (H : Nat)
+    (P : Beacon (Fintype.card V)) (k : Nat) : HighTargetsOnLine r H P k ↔
+      ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+        r.2.point.HonestAt w r.2.horizon →
+        ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → H < a.h →
+          ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
+            ∀ X ∈ st.tree, X.root = a.T → ∀ Y ∈ st.tree, Y.root = P.root →
+              st.Anc X Y ∨ st.Anc Y X := Iff.rfl
 
 end Consensus.EpbsGoldilocks
