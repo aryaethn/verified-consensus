@@ -198,13 +198,14 @@ theorem trOf_localRun (B : NodeBlock P₁ Unit) (st : Store P₁ Unit) (hr : B.r
   exec i ℓ h _ := by
     obtain ⟨h0, h1, h2, -⟩ := trOf_state B st w₀
     rcases trOf_label B st i ℓ h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · change FGLabel.Step w₀ ((trOf B st).state w₀ 0) _ (Store.init (), Λ₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₁ Unit) w₀
+        ((trOf B st).state w₀ 0) _ (Store.init (), Λ₀)
       rw [h0]
       exact ⟨rfl, by rw [attest_init]; exact ⟨rfl, rfl⟩⟩
-    · change FGLabel.Step w₀ ((trOf B st).state w₀ 1) _ (stA, Λ₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₁ Unit) w₀ ((trOf B st).state w₀ 1) _ (stA, Λ₀)
       rw [h1]
       rfl
-    · change FGLabel.Step w₀ ((trOf B st).state w₀ 2) _ (st, Λ₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₁ Unit) w₀ ((trOf B st).state w₀ 2) _ (st, Λ₀)
       rw [h2]
       exact Or.inl ⟨rfl, hon, rfl⟩
   tree_subset y _ i := by

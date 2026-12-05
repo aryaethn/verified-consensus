@@ -202,13 +202,14 @@ theorem trS₀_localRun : FGLocalRun () {w₀} {g₀, Bs} trS₀ where
   exec i ℓ h _ := by
     obtain ⟨h0, h1, h2, -⟩ := trS₀_state w₀
     rcases trS₀_label i ℓ h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · change FGLabel.Step w₀ (trS₀.state w₀ 0) _ (Store.init (), Λ₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₀ Unit) w₀
+        (trS₀.state w₀ 0) _ (Store.init (), Λ₀)
       rw [h0]
       exact ⟨rfl, by rw [attest_init]; exact ⟨rfl, rfl⟩⟩
-    · change FGLabel.Step w₀ (trS₀.state w₀ 1) _ (stA, Λ₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₀ Unit) w₀ (trS₀.state w₀ 1) _ (stA, Λ₀)
       rw [h1]
       rfl
-    · change FGLabel.Step w₀ (trS₀.state w₀ 2) _ (stBs, Λ₀)
+    · change FGLabel.StepWith (OnBlockLaw.stock P₀ Unit) w₀ (trS₀.state w₀ 2) _ (stBs, Λ₀)
       rw [h2]
       exact Or.inl ⟨rfl, onBlock_stA_Bs, rfl⟩
   tree_subset y _ i := by
