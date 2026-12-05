@@ -132,7 +132,7 @@ theorem statusFirstCount_of_parts (hv : (epbsSystem ep V).Valid r)
     intro k hk
     obtain ⟨a, ha, rfl, -⟩ := hSm k hk
     exact Finset.mem_image.mpr ⟨a, ha, rfl⟩
-  refine ⟨S, fun k hk => ⟨hSP hk, ?_⟩, count_of_unique _ _ _ hSP (fun k hk hlt => ?_) hS⟩
+  refine Or.inl ⟨S, fun k hk => ⟨hSP hk, ?_⟩, count_of_unique _ _ _ hSP (fun k hk hlt => ?_) hS⟩
   · obtain ⟨a, ha, hak, has, hext, -⟩ := hSm k hk
     exact Or.inr ⟨a, ha, hak, has, hext⟩
   · obtain ⟨a, -, -, -, -, huniq⟩ := hSm k hk

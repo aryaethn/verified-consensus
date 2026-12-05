@@ -77,12 +77,12 @@ def StatusCast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time
         (∀ a d, q.walkDomain = some (a, d) →
           (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
             Extends q.frame L.target a) ∧ d L.target) ∧
-        (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+        ((∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
           (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
           ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
             Extends q.frame L.target v.target) ∧
           K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
-            2 * S.card) ∧
+            2 * S.card) ∨ RunExtends r L.target ⟨q.frame.F.root, .pending⟩) ∧
         ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ L.target →
           ReadyPayload C
             (fun p => ∃ u, (p, u) ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.envelopes)
@@ -102,12 +102,12 @@ theorem statusCast_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCast r Q z
         (∀ a d, q.walkDomain = some (a, d) →
           (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ a = ⟨B.root, .pending⟩ ∨
             Extends q.frame L.target a) ∧ d L.target) ∧
-        (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+        ((∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
           (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
           ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
             Extends q.frame L.target v.target) ∧
           K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
-            2 * S.card) ∧
+            2 * S.card) ∨ RunExtends r L.target ⟨q.frame.F.root, .pending⟩) ∧
         ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ L.target →
           ReadyPayload C
             (fun p => ∃ u, (p, u) ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.envelopes)
@@ -239,8 +239,12 @@ theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
   · -- the voter's finalized block is above the source, with its status
     exact runExtends_trans hfin (runExtends_of_tally hv hi (hqt ▸ hhon) hq
       (hAnch _ (tryHead_target_root A q.frame q.time self hF e he c hem)))
-  obtain ⟨B, hB, hBr, hW, ⟨S, K, hSK, hVK, hCarry, hMargin⟩, hReady⟩ :=
-    hSC L n hL hst c j hc hjz hlt hab hprior q hq hqe hBf
+  obtain ⟨B, hB, hBr, hW, hcov, hReady⟩ := hSC L n hL hst c j hc hjz hlt hab hprior q hq hqe hBf
+  rcases hcov with ⟨S, K, hSK, hVK, hCarry, hMargin⟩ | hfin
+  swap
+  · -- the voter's finalized block is above the source, with its status
+    exact runExtends_trans hfin (runExtends_of_tally hv hi (hqt ▸ hhon) hq
+      (hAnch _ (tryHead_target_root A q.frame q.time self hF e he c hem)))
   -- the cast frame
   -- the source's beacon is below the source's slot
   have hBs : B.slot + 2 ≤ c.slot := by

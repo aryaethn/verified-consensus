@@ -41,12 +41,12 @@ def StatusCoverInput (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z 
     StatusPrior r Q z j →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       (∃ B ∈ q.frame.tree, B.root = L.target.root) →
-      ∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+      (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
         (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
           ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
           Extends q.frame L.target v.target) ∧
         K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
-          2 * S.card
+          2 * S.card) ∨ RunExtends r L.target ⟨q.frame.F.root, .pending⟩
 
 /-- **(c) Readiness**: every FULL edge at or below `L.target` in the cast frame was sampled
 before `c`'s deadline, in the voter's state before the event. -/
@@ -83,12 +83,12 @@ theorem statusCoverInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusCove
       StatusPrior r Q z j →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
         (∃ B ∈ q.frame.tree, B.root = L.target.root) →
-        ∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+        (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
           (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
           ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
             Extends q.frame L.target v.target) ∧
           K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
-            2 * S.card := Iff.rfl
+            2 * S.card) ∨ RunExtends r L.target ⟨q.frame.F.root, .pending⟩ := Iff.rfl
 
 theorem statusReadyInput_iff {Q : Lock → Nat → Prop} {z : Time} : StatusReadyInput r Q z ↔
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
