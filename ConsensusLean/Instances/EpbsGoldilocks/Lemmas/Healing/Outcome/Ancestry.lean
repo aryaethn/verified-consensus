@@ -6,6 +6,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Lemmas.Model.Laws
@@ -211,8 +212,115 @@ theorem held_parent_of_accept_replay (hv : (epbsSystem ep V).Valid r)
   exact ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
     (k + 1) (i + 1) (by omega) hi
 
+open Classical in
+/-- The proposer needs agreement on the carrier's prefix, not equality of the
+resolved targets. Incompatible branches can score at most the other seats. -/
+private theorem headWalk_of_descendant_votes {sp : Goldilocks.AC.ACParams} {Φ : Frame sp.n}
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree)
+    {a : Node} (ha : ∃ B ∈ Φ.tree, B.root = a.root) {s : Nat}
+    {V : Declaration sp.n Node} {P : Beacon sp.n → PtcCount sp.n} {dom : Node → Prop}
+    {held : Envelope sp.n → Prop} {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < s)
+    (seats H : Finset (Fin sp.n)) (hHs : H ⊆ seats) (hFault : 3 * (seats \ H).card < seats.card)
+    (hPart : V.participants ⊆ seats)
+    (hVotes : ∀ k ∈ H, ∃ v ∈ V.held, v.signer = k ∧ v ∈ V.support ∧
+      Extends Φ ⟨b.root, .pending⟩ v.target ∧ ∀ w ∈ V.held, w.signer = k → w = v)
+    (hAnchor : Extends Φ ⟨b.root, .pending⟩ a ∨ Extends Φ a ⟨b.root, .pending⟩)
+    (hDom : ∀ x, Extends Φ x ⟨b.root, .pending⟩ → dom x) :
+    Extends Φ ⟨b.root, .pending⟩
+      (headWalk Φ a s V P V dom held id Φ.tree.ncard (AC.beacon sp Φ a) a.status) := by
+  classical
+  let _ : DecidableEq Node := Classical.decEq _
+  obtain ⟨hB, hBr⟩ := AC.beacon_spec (sp := sp) (Φ := Φ) ha
+  have hae : (⟨(AC.beacon sp Φ a).root, a.status⟩ : Node) = a := by rw [hBr]
+  rcases hAnchor with h | h
+  · have hw := headWalk_extends a s V V P dom held Φ.tree.ncard _ a.status hB
+    rw [hae] at hw
+    exact h.trans hw
+  rw [← hae] at h
+  have hsd := Finset.card_sdiff_add_card_inter seats H
+  rw [Finset.inter_eq_right.mpr hHs] at hsd
+  have hp := Finset.card_le_card hPart
+  have vote {k} (hk : k ∈ H) : ∃ v ∈ V.held, v.signer = k ∧ v ∈ V.support ∧
+      Extends Φ ⟨b.root, .pending⟩ v.target ∧ V.held.filter (fun w => w.signer = k) = {v} := by
+    obtain ⟨v, hv, hkey, hs, he, hu⟩ := hVotes k hk
+    refine ⟨v, hv, hkey, hs, he, ?_⟩
+    ext w
+    simp only [Finset.mem_filter, Finset.mem_singleton]
+    exact ⟨fun hw => hu w hw.1 hw.2, fun hw => hw.symm ▸ ⟨hv, hkey⟩⟩
+  have up {x : Node} (hx : Extends Φ x ⟨b.root, .pending⟩) :
+      H.card ≤ V.score (Extends Φ x) true := by
+    apply Finset.card_le_card
+    intro k hk
+    obtain ⟨v, hv, rfl, hs, he, hu⟩ := vote hk
+    refine Finset.mem_filter.mpr ⟨Finset.mem_image.mpr ⟨v, hv, rfl⟩, ?_⟩
+    rw [hu]
+    simpa only [Finset.card_singleton, lt_irrefl, ite_false, Finset.mem_singleton, exists_eq_left]
+      using And.intro hs (hx.trans he)
+  have down {x : Node} (hx : ¬ (Extends Φ x ⟨b.root, .pending⟩ ∨
+      Extends Φ ⟨b.root, .pending⟩ x)) : V.score (Extends Φ x) true ≤ (seats \ H).card := by
+    apply Finset.card_le_card
+    intro k hk
+    obtain ⟨hpart, hpos⟩ := Finset.mem_filter.mp hk
+    refine Finset.mem_sdiff.mpr ⟨hPart hpart, fun hh => ?_⟩
+    obtain ⟨v, _, _, _, he, hu⟩ := vote hh
+    rw [hu] at hpos
+    simp only [Finset.card_singleton, lt_irrefl, ite_false, Finset.mem_singleton,
+      exists_eq_left] at hpos
+    exact hx (extends_total hRoot hpos.2 he)
+  refine headWalk_reaches hTree hRoot hb ?_ ?_ _ _ _ hB h ?_
+  · intro B C st hB hC hbind hCb
+    have hle : C.slot ≤ b.slot := by
+      obtain ⟨X, hX, hXr, hle⟩ := slot_le_of_extends hRoot hCb hC rfl
+      exact hRoot hX hb hXr ▸ hle
+    have hBs : B.slot + 1 < s := by have := hbind.2.1; omega
+    have hst : st ≠ .pending := fun h => by rw [h] at hbind; exact hbind.2.2
+    have hline : Extends Φ ⟨B.root, st⟩ ⟨b.root, .pending⟩ :=
+      (Relation.ReflTransGen.single ⟨B, hB, rfl, Or.inr ⟨rfl, C, hC, rfl, hbind⟩⟩).trans hCb
+    have off {u : Status} (hu : u ≠ .pending) (hne : u ≠ st) :
+        ¬ (Extends Φ ⟨B.root, u⟩ ⟨b.root, .pending⟩ ∨
+          Extends Φ ⟨b.root, .pending⟩ ⟨B.root, u⟩) := by
+      rintro (he | he)
+      · exact hne (split_exclusive hRoot hB hu he hline hst)
+      · exact hne (split_exclusive hRoot hB hu .refl (hline.trans he) hst)
+    unfold chooseStatus
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega)),
+      ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
+    unfold ForkChoice.olderStatus
+    dsimp only
+    cases st with
+    | pending => exact (hst rfl).elim
+    | full =>
+      have hf := up hline
+      have he := down (off (u := .empty) (by decide) (by decide))
+      rw [ite_eq_left_of_eq_true _ _
+        (eq_true ⟨⟨hDom _ hline, Or.inr (by omega)⟩, Or.inr (by omega)⟩)]
+    | empty =>
+      have he := up hline
+      have hf := down (off (u := .full) (by decide) (by decide))
+      rw [ite_eq_right_of_eq_false _ _ (eq_false ?_),
+        ite_eq_left_of_eq_true _ _ (eq_true (hDom _ hline))]
+      rintro ⟨-, h | h⟩
+      · exact h (hDom _ hline)
+      · omega
+  · intro B C st hB hC hbind hCb
+    have hc := up hCb
+    refine ⟨⟨hDom _ hCb, Or.inr (Or.inr (by omega))⟩, fun D hD hbD hne => ?_⟩
+    have hoff : ¬ (Extends Φ ⟨D.root, .pending⟩ ⟨b.root, .pending⟩ ∨
+        Extends Φ ⟨b.root, .pending⟩ ⟨D.root, .pending⟩) := by
+      rintro (hd | hd)
+      · exact hne (child_unique hRoot hB hD hC hbD hbind hd hCb)
+      · exact hne (child_unique hRoot hB hD hC hbD hbind .refl (hCb.trans hd))
+    have := down hoff
+    omega
+  · have hsub : {D ∈ Φ.tree | Extends Φ ⟨D.root, .pending⟩ ⟨b.root, .pending⟩} ⊆ Φ.tree :=
+      fun _ h => h.1
+    have := Set.ncard_le_ncard hsub hTree
+    unfold Confirmation.rank
+    simp only [ite_true]
+    omega
+
 /-- Unlike the voter walk, the proposal walk uses the unfrozen previous-slot
-view, with no merge from a current proposal. A majority at a viable carrier
+view, with no merge from a current proposal. A majority above a viable carrier
 and a comparable post-unlock anchor keep the signed parent on its line. -/
 theorem proposer_walk_extends_carrier {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} (hTree : Φ.tree.Finite)
@@ -223,7 +331,7 @@ theorem proposer_walk_extends_carrier {sp : Goldilocks.AC.ACParams} {A : State s
     (hPart : (AC.views sp A Φ t true).participants ⊆ seats)
     (hVotes : ∀ k ∈ honest, ∃ v ∈ (AC.views sp A Φ t true).held,
       v.signer = k ∧ v ∈ (AC.views sp A Φ t true).support ∧
-      v.target = ⟨B.root, .pending⟩ ∧
+      Extends Φ ⟨B.root, .pending⟩ v.target ∧
       ∀ w ∈ (AC.views sp A Φ t true).held, w.signer = k → w = v)
     (hWalk : ∀ a d, (AC.walk sp A Φ t true).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
       (Extends Φ ⟨B.root, .pending⟩ a ∨ Extends Φ a ⟨B.root, .pending⟩) ∧
@@ -237,7 +345,7 @@ theorem proposer_walk_extends_carrier {sp : Goldilocks.AC.ACParams} {A : State s
     dsimp only at hWalk ⊢
     obtain ⟨hAnchor, hDom⟩ := hWalk _ _ rfl
     generalize AC.unlock sp A Φ t _ _ = U at hAnchor hDom ⊢
-    exact AC.headWalk_of_comparable hTree hRoot (AC.anchor_root hF) hB hBs seats honest
+    exact headWalk_of_descendant_votes hTree hRoot (AC.anchor_root hF) hB hBs seats honest
       hHonest hFault hPart hVotes hAnchor hDom
   obtain ⟨hmem, hroot⟩ := AC.beacon_spec (sp := sp) (Φ := Φ) (root_of_extends ⟨B, hB, rfl⟩ hExt)
   change AC.beacon sp Φ (AC.walk sp A Φ t true).2.1 ∈ Φ.tree ∧ _

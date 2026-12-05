@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
@@ -33,6 +34,69 @@ private theorem slotStart_mono : Monotone (slotStart r) := by
 private theorem slotStart_add (s k : Nat) :
     slotStart r (s + k) = slotStart r s + slotStart r k := by
   simp only [slotStart, Nat.cast_add, Int.mul_add]
+
+/-- A drained proposer has each previous-slot honest cast in its pre-event
+pool before freeze, or already holds two distinct votes by that signer. -/
+theorem head_relayed_before_drained_proposal (hv : (epbsSystem ep V).Valid r)
+    {g a : Time} {i j s : Nat} (hd : DrainedAt ep r g a u z)
+    {D : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
+    (hslot : D.slot = s + 1) (hu : u ≤ s) (hz : slotStart r D.slot ≤ z)
+    (hcall : IsCall r (r.2.key D.proposer) j)
+    {x : V} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r x i)
+    {b : HeadVote (Fintype.card V)} (hb : q.emittedHead = some b)
+    (hHon : r.2.point.HonestAt x q.time) (hs : b.slot = s) :
+    let H := (Reads.atCut r (r.2.key D.proposer) j).node.ac.heads
+    let f := slotStart r s + 3 * r.1.ΔAC
+    (∃ t < f, (b, t) ∈ H) ∨ ∃ b₁ b₂ : HeadVote (Fintype.card V), b₁ ≠ b₂ ∧
+      b₁.signer = b.signer ∧ b₂.signer = b.signer ∧ b₁.slot = s ∧ b₂.slot = s ∧
+      (∃ t < f, (b₁, t) ∈ H) ∧ ∃ t < f, (b₂, t) ∈ H := by
+  intro H f
+  classical
+  have hΔ := r.1.ΔAC_pos
+  have hg : g ≤ slotStart r s := by
+    have hgu := hd.2.1
+    have hmono := slotStart_mono (r := r) hu
+    unfold slotStart at hmono ⊢
+    linarith only [hgu, hmono, hΔ]
+  have htime := proposed_evtTime hD.1
+  have hstart : evtTime r j = (4 * r.1.ΔAC * s : Time) + 4 * r.1.ΔAC := by
+    rw [htime, hslot, slotStart_add]
+    simp only [slotStart, Nat.cast_one, mul_one]
+  have honestAt {t : Time} (ht : t ≤ evtTime r j) :
+      r.2.point.HonestAt (r.2.key D.proposer) t := fun hf =>
+    hD.2 (r.2.faultyAt_mono (ht.trans (htime.symm ▸ le_add_of_nonneg_right hΔ.le)) hf)
+  have hr := hd.2.2.2.1
+  have hzs := htime.trans_le hz
+  have hrs k (hk : k ≤ j) (hR : RestartAt r (r.2.key D.proposer) k) :
+      evtTime r k ≤ slotStart r s := by
+    have ht : evtTime r k ≤ evtTime r j :=
+      ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+        (k + 1) (j + 1) (by omega) hcall.1
+    exact (hr.2.2.2.2.2 _ _ (honestAt ht) hR (ht.trans hzs)).trans
+      (max_le hg (mul_nonneg (Int.mul_nonneg (by decide) hΔ.le) (Int.natCast_nonneg s)))
+  obtain ⟨hbSend, ht, hlo, hhi⟩ := head_cast_sends hv hq hb
+  rw [hs] at hlo hhi
+  have hmax : max (evtTime r i) (slotStart r s) ≤ slotStart r s + r.1.ΔAC :=
+    max_le hhi (le_add_of_nonneg_right hΔ.le)
+  have hdeadline : deadline r (r.2.key D.proposer) j (evtTime r i) r.1.ΔAC ≤
+      max (evtTime r i) (slotStart r s) + r.1.ΔAC := by
+    unfold deadline
+    cases hl : lastRestart r (r.2.key D.proposer) j with
+    | none => exact add_le_add_left (le_max_left (evtTime r i) (slotStart r s)) _
+    | some w =>
+      unfold lastRestart at hl
+      obtain ⟨k, hk, rfl⟩ := Option.map_eq_some_iff.mp hl
+      obtain ⟨hk₁, hk₂⟩ := List.mem_filter.mp (List.mem_of_getLast? hk)
+      exact add_le_add_left (max_le_max (le_refl (evtTime r i))
+        (hrs k (Nat.lt_succ_iff.mp (List.mem_range.mp hk₁)) (of_decide_eq_true hk₂))) _
+  have hrelay := head_held_before_freeze hv hr.1 (ht ▸ hHon) hbSend (hg.trans hlo)
+    (by rw [hs]; linarith) (honestAt le_rfl) hcall hzs
+    (by rw [hs]; change _ ≤ f; dsimp only [f, slotStart] at *; linarith only [hdeadline, hmax, hΔ])
+    (by rw [hs, hstart]; linarith) (by rwa [hs])
+  rw [hs] at hrelay
+  rcases hrelay with h | ⟨b₁, b₂, hne, _, _, h₁, h₂, hs₁, hs₂, h₁t, h₂t⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨b₁, b₂, hne, h₁, h₂, hs₁, hs₂, h₁t, h₂t⟩
 
 /-- Restrict the source family by its label's relay deadline, not its hold time.
 This gives the same-slot premise for both fast and slow sources. -/
