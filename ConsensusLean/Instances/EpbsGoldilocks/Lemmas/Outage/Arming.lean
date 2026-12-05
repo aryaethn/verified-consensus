@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
@@ -706,9 +707,9 @@ theorem head_extends_of_preCut (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat
   intro B hB hpath
   obtain ⟨k, hk, hkt, P, ⟨e, he⟩, hb, u, hu⟩ := ready B hB hpath
   have hkj := preCut_of_strict_time hv hk hkt
-  refine ⟨P, ⟨e, henv (envelope_mono r.2 hv y hkj hj.le he)⟩, hb, u, ?_, ?_⟩
+  refine ⟨P, ⟨e, henv _ (envelope_mono r.2 hv y hkj hj.le he)⟩, hb, u, ?_, ?_⟩
   · exact (((sample_time_le_cut r.2 hv y hk hu).trans_lt hkt).trans_eq htime).trans_le htimeout
-  · exact hobs (samples_mono r.2 y hkj hu)
+  · exact hobs _ (samples_mono r.2 y hkj hu)
 
 open Classical in
 /-- A durable receipt before the outage deadline lets sample service produce an
@@ -921,6 +922,27 @@ theorem full_source_of_supporting_head {avail : PayloadId → Time → Prop}
       ⟨A, Φ, self, e, he, hvote, hDC ▸ hB, henv, hobs⟩
   · exact full_source_of_strict_ancestor hv clean adm hlen hnonneg hx hbefore hiT hT
       hC hstored hpath (Ne.symm heq)
+
+/-- Source a FULL ancestor from an actual sender tally. The sender's next cut
+retains both the tally frame and the input to the HEAD readiness check. -/
+theorem full_source_of_head_tally {avail : PayloadId → Time → Prop}
+    (hv : (epbsSystem ep V).Valid r) (clean : ¬ (epbsSystem ep V).Excuse r)
+    (adm : Admissible ep r avail) {x : V} {i : Nat} {T : Time}
+    {C : Beacon (Fintype.card V)} {v : HeadVote (Fintype.card V)}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r x i)
+    (hvq : q.emittedHead = some v) (hx : r.2.point.HonestAt x (evtTime r i))
+    (hiT : evtTime r i ≤ T) (hT : T ≤ r.2.horizon) (hC : C ∈ HonestBlocks r)
+    (hpath : Extends q.frame ⟨C.root, .full⟩ v.target) :
+    ∃ P j, P.Binds C id ∧ avail (payloadId C) T ∧
+      r.2.point.HonestAt x (evtTime r j) ∧ SendOrAdmitAt r x j (.envelope P) ∧
+      0 ≤ evtTime r j ∧ evtTime r j ≤ T := by
+  obtain ⟨ev, hev, _⟩ := cast_event r hv hq hvq
+  have hi := (List.getElem?_eq_some_iff.mp hev).1
+  obtain ⟨ht, hstored⟩ := tally_frame_retained r.2 hv x i hi q hq
+  change q.time = evtTime r i at ht
+  obtain ⟨A, self, em, hem, hm, henv, hobs⟩ := head_cast_payload_at_next_cut r hv hq hvq
+  exact full_source_of_supporting_head hv clean adm hi hx hiT hT
+    hC ⟨A, q.frame, self, em, ht ▸ hem, hm, hstored, hpath, henv, hobs⟩
 
 private theorem tryHead_readPoint_payload {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {em : AC.Em sp}
