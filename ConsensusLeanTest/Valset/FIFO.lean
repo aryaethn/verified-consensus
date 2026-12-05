@@ -69,11 +69,7 @@ theorem captures_split (pre suffix : CommittedLog) :
     cases e <;> simp [List.map_append, List.append_assoc]
 
 theorem captures_length (L : CommittedLog) : (captures L).length = markers L := by
-  induction L using List.reverseRecOn with
-  | nil => rfl
-  | append_singleton L e ih =>
-    rw [captures_append]
-    cases e <;> simp [markers, List.filter_append, ih]
+  exact markerPrefixes_length L
 
 theorem captures_source (L C : CommittedLog) (mem : C ∈ captures L) :
     C <+: L ∧ ∃ before h f, C = before ++ [.handoff h f] := by
@@ -107,6 +103,46 @@ def policy : Policy (Fin 3) where
   -- The last two captures strictly before the tip are the installed roles.
   installedPair L :=
     ⟨(captures L).reverse[2]?.getD [], (captures L).reverse[1]?.getD []⟩
+
+theorem installed_pair_exact (L : CommittedLog) : policy.installedPair L = markerPair L := by
+  have capture (n : Nat) : (captures L).reverse[n]?.getD [] =
+      markerCapture L (markers L - n) := by
+    by_cases hn : n < (captures L).length
+    · rw [List.getElem?_reverse hn]
+      simp only [markerCapture, ← captures_length]
+      rw [ite_eq_right (by omega)]
+      simp only [List.getD_eq_getElem?_getD]
+      congr 2
+      omega
+    · have hzero : markers L - n = 0 := by rw [← captures_length]; omega
+      rw [List.getElem?_eq_none (by simpa using Nat.le_of_not_gt hn)]
+      simp [hzero, markerCapture]
+  change InstalledPair.mk _ _ = InstalledPair.mk _ _
+  rw [capture 2, capture 1]
+
+/-- Swapping roles preserves every membership-based installation law. -/
+def swappedPolicy : Policy (Fin 3) :=
+  { policy with installedPair := fun L =>
+      ⟨(policy.installedPair L).current, (policy.installedPair L).previous⟩ }
+
+theorem swapped_installed_membership (L C : CommittedLog) :
+    C ∈ swappedPolicy.installed L ↔ C ∈ policy.installed L := by
+  simp [Policy.installed, InstalledPair.logs, swappedPolicy, or_comm]
+
+theorem swapped_pair_rejected :
+    ¬ (∀ L, swappedPolicy.installedPair L = markerPair L) := by
+  intro exactPair
+  have h := congrArg InstalledPair.previous (exactPair [.handoff 1 0, .handoff 2 0])
+  simp [swappedPolicy, policy, captures, markerPair, markerCapture, markerPrefixes,
+    markers, List.range_succ] at h
+
+theorem marker_schedule_boundaries :
+    markerPair [] = ⟨[], []⟩ ∧
+    markerPair [.handoff 1 0] = ⟨[], []⟩ ∧
+    markerPair [.handoff 1 0, .handoff 2 0] = ⟨[], [.handoff 1 0]⟩ ∧
+    markerPair [.handoff 1 0, .handoff 2 0, .handoff 3 0] =
+      ⟨[.handoff 1 0], [.handoff 1 0, .handoff 2 0]⟩ := by
+  simp [markerPair, markerCapture, markerPrefixes, markers, List.range_succ]
 
 theorem two_request_fifo :
     let L := [.request 2 4, .request 1 4]
@@ -639,6 +675,7 @@ def service : Service ℕ+ :=
 def binding {Idx : Type} (D : Service Idx)
     (hD : ∀ idx, D.handoffInterval idx ≤ D.epochsPerChurnUnit idx * D.epochDuration) :
     ServiceBinding policy serves D where
+  installedPairExact := installed_pair_exact
   operationEffect := reflects
   operationConflict := policy.conflicts
   queue := State.queue
@@ -713,6 +750,35 @@ def binding {Idx : Type} (D : Service Idx)
   popEffect := by intros; contradiction
   departureWeight := by intros; contradiction
   popOrder := by intros; exact pop_order _ _
+
+def swappedServes : swappedPolicy.Serves := { serves with }
+
+/-- Every old service law survives the swap: only the new exact-role field
+must be supplied. The exactPair hypothesis is false by swapped_pair_rejected:
+this is structure-level evidence that no other field needed changing, not an
+inhabitant of the swapped policy's service binding. -/
+def swapped_binding_other_laws {Idx : Type} (D : Service Idx)
+    (hD : ∀ idx, D.handoffInterval idx ≤ D.epochsPerChurnUnit idx * D.epochDuration)
+    (exactPair : ∀ L, swappedPolicy.installedPair L = markerPair L) :
+    ServiceBinding swappedPolicy swappedServes D :=
+  { binding D hD with
+    installedPairExact := exactPair
+    installationSource := by
+      intro capture pre h f hi
+      obtain ⟨hp, hs, hm⟩ := (binding D hD).installationSource capture pre h f hi
+      exact ⟨hp, hs, (swapped_installed_membership _ _).mpr hm⟩
+    selectedAfterInstall := by
+      intro L capture hm hn
+      exact (binding D hD).selectedAfterInstall L capture
+        ((swapped_installed_membership _ _).mp hm) hn
+    retire := by
+      intro pre hc fc suffix C hn hm
+      exact (binding D hD).retire pre hc fc suffix hn
+        ((swapped_installed_membership _ _).mp hm)
+    noGenesisAfterThree := by
+      intro L hn hm
+      exact (binding D hD).noGenesisAfterThree L hn
+        ((swapped_installed_membership _ _).mp hm) }
 
 theorem two_request_inhabited {Idx : Type} (D : Service Idx)
     (hD : ∀ idx, D.handoffInterval idx ≤ D.epochsPerChurnUnit idx * D.epochDuration) :
