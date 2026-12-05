@@ -566,6 +566,38 @@ theorem regularConfirmation_before_successor {V : Type} [Fintype V] [DecidableEq
   exact slowCarry_ancestor_before_freeze hv hnc (hinj hD hBH (hDr.trans hBr.symm) ▸ hXD) hBefore
 
 open Family in
+/-- The confirmation beacon is retained at the honest read, and a resolved
+supporter's slot bounds it even when the confirmation selects PENDING. -/
+theorem regularRead_beacon {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {w : V} {i s : Nat}
+    {R : Tally (Fintype.card V)} {x : Node} (hR : RegularRead r w i R s x) :
+    ∃ X ∈ (Reads.atCut r w (i + 1)).node.fg.tree, X.root = x.root ∧ X.slot ≤ s := by
+  obtain ⟨hi, hih, hRead, hKind, hSlot, hx⟩ := regularRead_iff.mp hR
+  obtain ⟨D, hD, -, hDr, -⟩ := (Confirmation.deepest_spec hx).1.1
+  obtain ⟨-, hRet⟩ := tally_frame_retained r.2 hv w i hi R hRead
+  obtain ⟨X, hX, rfl⟩ := hRet hD
+  refine ⟨X, hX, hDr, ?_⟩
+  obtain ⟨S, hSc, -, hS⟩ := Compat.exists_score_set (D := R.heads) (P := Extends R.frame x)
+  have hpos : 0 < S.card := by
+    have := (Confirmation.deepest_spec hx).1.2
+    omega
+  obtain ⟨a, -, -, ha, hxa, -⟩ := hS _ (Finset.card_pos.mp hpos).choose_spec
+  obtain ⟨-, -, -, -, _, hReg, -⟩ := regular_event hv w hRead hKind
+  obtain ⟨_, -, -, haSlot⟩ := (AC.regTally_iff.mp hReg).2.2.2.1 a ha
+  have haEarly := regularRead_exact_support hv hR ▸ ha
+  obtain ⟨B, hB, hBr, hBs, -⟩ := regularSupport_early_receipts hv hnc haEarly
+  have hSub := store_subset_honestBlocks hv hi hih
+  have hBH := hSub (fg_blocks_mono hv w (Nat.le_succ i) hB)
+  have hXH := hSub hX
+  obtain ⟨C, -, hPath⟩ := runExtends_of_tally hv hi hih hRead hxa
+  have hinj := (heldBlocks_coherent hv hnc).1.mono (honestBlocks_subset_held (r := r))
+  obtain ⟨Y, hY, hYr, hXY⟩ := slot_le_of_extends (Φ := ⟨HonestBlocks r, C, ∅⟩)
+    hinj hPath hXH hDr
+  rw [hinj hY hBH (hYr.trans hBr.symm)] at hXY
+  exact hXY.trans (hBs.trans (haSlot.trans hSlot).le)
+
+open Family in
 /-- Once finalization is below the confirmation, the first successor carries its
 requested ancestor using the strict regular majority and the pre-freeze FULL line. -/
 theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [DecidableEq V]
