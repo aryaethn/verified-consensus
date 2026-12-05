@@ -288,6 +288,81 @@ theorem dutyStepLog_ownFor (y : V) (nd : EngineNode ep E) (d : Duty) :
   · exact (actLog_ownFor _ _ _).append (releaseAllLog_ownFor ρ y _ _ _)
   · exact OwnFor.nil _
 
+theorem releaseAllLog_nil (y : V) (d : Option Duty) (nd : EngineNode ep E) :
+    (releaseAllLog ρ y d nd []).2 = [] := rfl
+
+theorem releaseAllLog_single (y : V) (d : Option Duty) (nd : EngineNode ep E) (c) {e}
+    (he : e ∈ (releaseAllLog ρ y d nd [c]).2) :
+    e ∈ (recordOwnLog nd.st c (Model.digests ρ.hash c) d).2 := by
+  unfold releaseAllLog at he
+  dsimp only at he
+  split at he
+  · rcases List.mem_append.mp he with h | h
+    · exact h
+    · cases h
+  · cases he
+
+theorem signedCandidate_single (y : V) (d : Duty) (m cs) :
+    ρ.signedCandidate y d [(m, cs)] = [] ∨
+      ρ.signedCandidate y d [(m, cs)] = [.mk (.signed (ρ.ownKey y)
+        ((Model.protoOf (epbsFamily ep) E).candidateRole d m)) m cs] := by
+  unfold Model.Run.signedCandidate
+  split_ifs
+  · simp only [List.filterMap_cons, List.filterMap_nil]
+    split_ifs <;> simp
+  · exact Or.inl rfl
+
+theorem releaseAllLog_signed_single (y : V) (d : Option Duty) (nd : EngineNode ep E) (d' : Duty)
+    (m cs) {e} (he : e ∈ (releaseAllLog ρ y d nd (ρ.signedCandidate y d' [(m, cs)])).2) :
+    e ∈ (recordOwnLog nd.st (.mk (.signed (ρ.ownKey y)
+      ((Model.protoOf (epbsFamily ep) E).candidateRole d' m)) m cs)
+      (Model.digests ρ.hash (.mk (.signed (ρ.ownKey y)
+        ((Model.protoOf (epbsFamily ep) E).candidateRole d' m)) m cs)) d).2 := by
+  rcases signedCandidate_single ρ y d' m cs with h0 | h0 <;> rw [h0] at he
+  · cases he
+  · exact releaseAllLog_single ρ y d nd _ he
+
+theorem releaseAllLog_signed_nil (y : V) (d : Option Duty) (nd : EngineNode ep E) (d' : Duty)
+    {e} (he : e ∈ (releaseAllLog ρ y d nd (ρ.signedCandidate y d' [])).2) : False := by
+  have h0 : ρ.signedCandidate y d' [] = [] := by
+    unfold Model.Run.signedCandidate; split_ifs <;> rfl
+  rw [h0] at he; cases he
+
+/-- **A refused direct own call of the propose duty** is the call on the duty's item block,
+refused by the store the duty read. -/
+theorem dutyStepLog_propose_refused (y : V) (nd : EngineNode ep E) (s : Nat) {e}
+    (he : e ∈ (dutyStepLog ρ y nd (.propose s)).2) {o}
+    (ho : e.origin = .own (some (.propose s)) o true) {B : Beacon (Model.pubOf E).n}
+    (hc : e.cut = .fg (.block B false)) :
+    ∃ choice h, (Goldilocks.Node.acProposal nd.st.node nd.st.time).2.2 = some (choice, h) ∧
+      ∃ i : Item (Model.pubOf E).n, ∃ digest k, i.parent = parentRef ep.genesisRoot choice.head.root ∧
+        i.slot = s ∧ i.atts = nd.st.node.fg.proposalAttestations choice.head ∧
+        B = i.beacon ep.genesisRoot digest k ∧ (nd.st.node.fg.blocks B.root).isNone ∧
+        (∀ a ∈ i.atts, a.WellFormed) ∧
+        nd.st.node.fg.onBlock B = none := by
+  classical
+  have hno : ∀ {l : List (LogEntry (params nd.st))}, (∀ d₀, OwnFor d₀ l) → e ∈ l → False := by
+    intro l h hl
+    cases h none e hl _ _ _ ho
+  unfold dutyStepLog at he
+  dsimp only at he
+  split at he
+  swap
+  · cases he
+  rcases List.mem_append.mp he with he | he
+  · exact (hno (fun d₀ => actLog_ownFor _ _ d₀) he).elim
+  simp only [actLog] at he
+  generalize hR : Goldilocks.Node.acProposal nd.st.node nd.st.time = R at he
+  obtain ⟨n₁, c₁, _ | ⟨choice, h⟩⟩ := R
+  · exact (releaseAllLog_signed_nil ρ y _ _ _ he).elim
+  dsimp only at he
+  have hi := recordOwnLog_direct _ _ _ _ (releaseAllLog_signed_single ρ y _ _ _ _ _ he) ho
+  obtain ⟨digest, k, s', -, -, hB, hnone, -, hwf, hon⟩ := ingestLog_refused _ _ _ _ rfl hi hc
+  have hn₁ : n₁.fg = nd.st.node.fg := (congrArg (fun x => x.1.fg) hR).symm
+  refine ⟨choice, h, rfl, _, digest, k, rfl, rfl, rfl, hB, ?_, hwf, ?_⟩
+  · rw [← hn₁]; exact hnone
+  · rw [← hn₁]; exact hon
+
 end Engine
 
 end CallLog
