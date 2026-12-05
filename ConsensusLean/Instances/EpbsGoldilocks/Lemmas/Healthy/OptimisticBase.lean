@@ -210,13 +210,13 @@ variable (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.r
 include hTree hRoot hFb hx h0 hlt hHs hseats hFault in
 /-- **An optimistic step on a full batch confirms and fast-locks at or above `x`**, with every
 lock on `x`'s line. -/
-theorem optimistic_base (hj : joined sp A t) (hlocks : LocksOnLine Φ x 0 A)
+theorem optimistic_base (hj : joined sp A t) (hlocks : LocksLine Φ x (sp.slot t) A)
     (hP : PoolAbove Φ x (sp.slot t) seats Hn F A.heads) (hB : FullBatch Φ (sp.slot t) Hn A) :
     Extends Φ x (optimistic sp A Φ t).latestConfirmed ∧
       LockAbove Φ x (sp.slot t) (optimistic sp A Φ t) := by
   have hveto : ¬ veto sp A Φ t x := fun hv =>
     (anchor_comparable hFb fun l hl => live_comparable hRoot
-      (fun l hl _ hr => locksOnLine_iff.mp hlocks l hl (Nat.zero_le _) hr) hl).elim hv.1 hv.2
+      (fun l hl he hr => locksIn_iff.mp hlocks l hl he hr) hl).elim hv.1 hv.2
   refine optimistic_establish hTree hRoot ⟨hj, h0, hlt⟩ hx hveto seats Hn hHs hseats hFault
     (fun a ha => ?_) (fun a ha hk => ?_) (fun k hk => ?_)
   · obtain ⟨⟨u, hu, hs⟩, -⟩ := mem_headView_top_support.mp ha
@@ -229,7 +229,7 @@ theorem optimistic_base (hj : joined sp A t) (hlocks : LocksOnLine Φ x 0 A)
 include hTree hRoot hFb hx h0 hlt hHs hseats hFault hR in
 /-- **A HEAD attempt that completes a full batch confirms and fast-locks at or above `x`.** The
 attempt's own vote is the last one received, and the attempt's optimistic step reads it. -/
-theorem tryHead_base (self : Fin sp.n) (hj : joined sp A t) (hlocks : LocksOnLine Φ x 0 A)
+theorem tryHead_base (self : Fin sp.n) (hj : joined sp A t) (hlocks : LocksLine Φ x (sp.slot t) A)
     (hP : PoolAbove Φ x (sp.slot t) seats Hn F (tryHead sp A Φ t self).1.heads)
     (hno : ¬ (FullBatch Φ (sp.slot t) Hn A ∧ R A)) :
     FullBatch Φ (sp.slot t) Hn (tryHead sp A Φ t self).1 ∧ R (tryHead sp A Φ t self).1 →
@@ -263,15 +263,15 @@ theorem tryHead_base (self : Fin sp.n) (hj : joined sp A t) (hlocks : LocksOnLin
     (hB.congr optimistic_pool.symm hob.symm hoe.symm)
   · unfold joined at hj ⊢
     exact hrt ▸ hj
-  · exact locksOnLine_of_locks_eq ((receive_locks _).1.trans hw)
-      (onLine_unlock hRoot hFb hlocks _ _)
+  · exact locksIn_of_locks_eq ((receive_locks _).1.trans hw)
+      (unlock_in (fun _ _ h hw => comparable_of_extends hRoot hw h) (Or.inr hFb) hlocks _ _)
   · rw [← optimistic_pool (Φ := Φ) (t := t)]
     exact hP
 
 include hTree hRoot hxT hFb hx h0 hlt hHs hseats hFault hFault' hR in
 /-- **A receive followed by an optimistic step and a HEAD attempt carries the base**: when the
 call ends with a full batch, its confirmation and a fast lock of the slot are at or above `x`. -/
-theorem receive_base (self : Fin sp.n) (hj : joined sp A t) (hlocks : LocksOnLine Φ x 0 A)
+theorem receive_base (self : Fin sp.n) (hj : joined sp A t) (hlocks : LocksLine Φ x (sp.slot t) A)
     (hDom : ∀ A' : State sp.n, GrowsPayload A A' → R A' → domain sp A' Φ Φ.tree x)
     (hP : PoolAbove Φ x (sp.slot t) seats Hn F
       (tryHead sp (optimistic sp A Φ t) Φ t self).1.heads) :
@@ -296,8 +296,9 @@ theorem receive_base (self : Fin sp.n) (hj : joined sp A t) (hlocks : LocksOnLin
     · unfold joined at hj ⊢
       rw [hort]
       exact hj
-    · exact onLine_optimistic hRoot hlocks seats F hseats hFault'
-        fun _ => (hP.mono hsub).1
+    · exact optimistic_in (fun _ _ h hw => comparable_of_extends hRoot hw h) hlocks seats F hseats
+        hFault' fun e he hs => ⟨(poolOnLine_iff.mp (hP.mono hsub).1 e he hs).1,
+          (poolOnLine_iff.mp (hP.mono hsub).1 e he hs).2⟩
 
 private theorem receive_restartTime (m : Message sp.n) :
     (receive sp A t m).restartTime = A.restartTime := by
@@ -309,7 +310,7 @@ regular confirmation: when the call ends with a full batch and `R`, its confirma
 lock of the slot are at or above `x`. Either the call starts with them, and keeps them, or its
 receive or its own HEAD completes the batch, and the optimistic step that follows confirms. -/
 theorem step_base {Ψ : Frame sp.n} (hΦ : Φ = eraseFrame Ψ) (self : Fin sp.n)
-    (hj : joined sp A t) (hlocks : LocksOnLine Φ x 0 A)
+    (hj : joined sp A t) (hlocks : LocksLine Φ x (sp.slot t) A)
     (hDom : ∀ A' : State sp.n, GrowsPayload A A' → R A' → domain sp A' Φ Φ.tree x)
     (c : (epbsAC sp).Call) (hc : c ≠ .restart)
     (hW : (∀ B, c ≠ .block B) → FullBatch Φ (sp.slot t) Hn A ∧ R A →
@@ -334,8 +335,8 @@ theorem step_base {Ψ : Frame sp.n} (hΦ : Φ = eraseFrame Ψ) (self : Fin sp.n)
   have hDomE : ∀ A' : State sp.n, GrowsPayload (eraseState A) A' → R A' →
       domain sp A' (eraseFrame Ψ) (eraseFrame Ψ).tree x :=
     fun A' h => hDom A' (growsPayload_iff.mpr ((growsPayload_iff (A := eraseState A)).mp h))
-  have hlocksE : LocksOnLine (eraseFrame Ψ) x 0 (eraseState A) :=
-    locksOnLine_of_locks_eq (B := eraseState A) (A := A) rfl hlocks
+  have hlocksE : LocksLine (eraseFrame Ψ) x (sp.slot t) (eraseState A) :=
+    locksIn_of_locks_eq (B := eraseState A) (A := A) rfl hlocks
   cases c with
   | tick =>
     replace hE := hE nofun
@@ -372,7 +373,7 @@ theorem step_base {Ψ : Frame sp.n} (hΦ : Φ = eraseFrame Ψ) (self : Fin sp.n)
     exact receive_base hTree hRoot hxT hFb hx h0 hlt seats Hn F hHs hseats hFault hFault' R hR
       self (A := receive sp (eraseState A) t m)
       (by unfold joined at hj ⊢; exact (receive_restartTime m).trans_le hj)
-      (locksOnLine_of_locks_eq (receive_locks (A := eraseState A) m).1 hlocksE)
+      (locksIn_of_locks_eq (receive_locks (A := eraseState A) m).1 hlocksE)
       (fun A' h' => hDomE A' ((receive_growsPayload (A := eraseState A) m).trans h')) hP
   | block B =>
     have hg : GrowsPayload (eraseState A) (if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧
@@ -383,12 +384,12 @@ theorem step_base {Ψ : Frame sp.n} (hΦ : Φ = eraseFrame Ψ) (self : Fin sp.n)
         C.root = (eraseBlock B).root then eraseState A else
         {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks}) t := by
       split <;> exact hj
-    have hl' : LocksOnLine (eraseFrame Ψ) x 0 (if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧
+    have hl' : LocksLine (eraseFrame Ψ) x (sp.slot t) (if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧
         C.root = (eraseBlock B).root then eraseState A else
         {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks}) := by
       split
       · exact hlocksE
-      · exact locksOnLine_of_locks_eq (A := eraseState A) rfl hlocksE
+      · exact locksIn_of_locks_eq (A := eraseState A) rfl hlocksE
     exact receive_base hTree hRoot hxT hFb hx h0 hlt seats Hn F hHs hseats hFault hFault' R hR
       self hj' hl' (fun A' h' => hDomE A' (hg.trans h')) hP
   | restart => exact absurd rfl hc
@@ -444,10 +445,9 @@ def BaseWin (r : (epbsSystem ep V).Run) (x : Node) (s : Nat)
   L.node.fg.tree ⊆ T → (∃ X ∈ L.node.fg.tree, X.root = x.root ∧ L.node.fg.Anc L.node.fg.F X) →
     L.node.ac.restartTime ≤ (((Family.params L).ts ((s : Int) - 1) : Time) : WithBot Time) →
     PoolAboveRun r x s seats Hn F L.node.ac.heads →
-    AC.LocksOnLine (eraseFrame (Goldilocks.Node.frame L.node)) x 0 L.node.ac ∧
-      (AC.FullBatch (eraseFrame (Goldilocks.Node.frame L.node)) s Hn L.node.ac ∧ R L.node.ac →
-        LocalExtends L x L.node.ac.latestConfirmed ∧ ∃ l ∈ L.node.ac.locks, l.fast = true ∧
-          l.slot = s ∧ s ≤ l.expiry ∧ LocalExtends L x l.target)
+    AC.FullBatch (eraseFrame (Goldilocks.Node.frame L.node)) s Hn L.node.ac → R L.node.ac →
+      LocalExtends L x L.node.ac.latestConfirmed ∧ ∃ l ∈ L.node.ac.locks, l.fast = true ∧
+        l.slot = s ∧ s ≤ l.expiry ∧ LocalExtends L x l.target
 
 /-- The antecedents of the base at a node. -/
 abbrev BaseAnte (r : (epbsSystem ep V).Run) (x : Node) (s : Nat)
@@ -461,10 +461,9 @@ theorem baseWin_iff {x : Node} {s : Nat} {seats Hn F : Finset (Fin (Fintype.card
     {T : Set (Beacon (Fintype.card V))} {R : State (Fintype.card V) → Prop}
     {L : Family.Local ep (Model.pubOf r.1)} : BaseWin r x s seats Hn F T R L ↔
       BaseAnte r x s seats Hn F T L
-        (AC.LocksOnLine (eraseFrame (Goldilocks.Node.frame L.node)) x 0 L.node.ac ∧
-          (AC.FullBatch (eraseFrame (Goldilocks.Node.frame L.node)) s Hn L.node.ac ∧ R L.node.ac →
-            LocalExtends L x L.node.ac.latestConfirmed ∧ ∃ l ∈ L.node.ac.locks, l.fast = true ∧
-              l.slot = s ∧ s ≤ l.expiry ∧ LocalExtends L x l.target)) := Iff.rfl
+        (AC.FullBatch (eraseFrame (Goldilocks.Node.frame L.node)) s Hn L.node.ac → R L.node.ac →
+          LocalExtends L x L.node.ac.latestConfirmed ∧ ∃ l ∈ L.node.ac.locks, l.fast = true ∧
+            l.slot = s ∧ s ≤ l.expiry ∧ LocalExtends L x l.target) := Iff.rfl
 
 theorem BaseWin.congr {x : Node} {s : Nat} {seats Hn F : Finset (Fin (Fintype.card V))}
     {T : Set (Beacon (Fintype.card V))} {R : State (Fintype.card V) → Prop}
@@ -472,10 +471,9 @@ theorem BaseWin.congr {x : Node} {s : Nat} {seats Hn F : Finset (Fin (Fintype.ca
     (hn : U.node = L.node) : BaseWin r x s seats Hn F T R U := by
   intro hT hX hJ hP
   rw [hn] at hT hX hJ hP
-  obtain ⟨h1, h2⟩ := h hT hX hJ hP
-  refine ⟨by rw [hn]; exact h1, fun hB => ?_⟩
-  rw [hn] at hB
-  obtain ⟨h3, l, hl, hrest⟩ := h2 hB
+  intro hB hRL
+  rw [hn] at hB hRL
+  obtain ⟨h3, l, hl, hrest⟩ := h hT hX hJ hP hB hRL
   refine ⟨by rw [hn]; exact LocalExtends.congr (by rw [hn]) h3, l, by rw [hn]; exact hl,
     hrest.1, hrest.2.1, hrest.2.2.1, LocalExtends.congr (by rw [hn]) hrest.2.2.2⟩
 
@@ -501,9 +499,9 @@ theorem base_acCall
     (hτ : τ < (Family.params L).ts s + 2 * (Family.params L).Δ)
     (c : (epbsAC (Family.params L)).Call) (hc : c ≠ .restart)
     (hlk : BaseAnte r x s seats Hn F T L
-      (AC.LocksOnLine (eraseFrame (Goldilocks.Node.frame L.node)) x 0 L.node.ac))
+      (AC.LocksLine (eraseFrame (Goldilocks.Node.frame L.node)) x s L.node.ac))
     (hW : (∀ B, c ≠ .block B) → BaseAnte r x s seats Hn F T L
-      (AC.FullBatch (eraseFrame (Goldilocks.Node.frame L.node)) s Hn L.node.ac ∧ R L.node.ac →
+      (AC.FullBatch (eraseFrame (Goldilocks.Node.frame L.node)) s Hn L.node.ac → R L.node.ac →
         LocalExtends L x L.node.ac.latestConfirmed ∧ ∃ l ∈ L.node.ac.locks, l.fast = true ∧
           l.slot = s ∧ s ≤ l.expiry ∧ LocalExtends L x l.target)) :
     BaseWin r x s seats Hn F T R
@@ -528,17 +526,15 @@ theorem base_acCall
       anc_erase (Φ := L.node.fg.toFrame) (Goldilocks.Anc.restrict .refl hFX), hXr,
       hxs.imp id fun h => h X (hT hX) hXr⟩
   subst hslot
-  refine ⟨AC.step_onLine_eq (sp := Family.params L) (Ψ := Goldilocks.Node.frame L.node)
-    (AC.erase_injOn hr) hFb seats F hseats hFault' rfl hlocks L.key (ne_of_lt hτ) c hpool.1,
-    fun hB => ?_⟩
+  intro hB hRB
   obtain ⟨hlat, hlock⟩ := AC.step_base (sp := Family.params L) (AC.erase_finite hr)
     (AC.erase_injOn hr) hxT hFb hx h0 hτ seats Hn F hHs hseats hFault hFault' R hR rfl L.key hJL
     hlocks (fun A' _ hRA => hDom L.node.fg hr hT ⟨X, hX, hXr, hFX⟩ A' hRA) c hc
     (fun hc' hB' => by
-      obtain ⟨h1, l, hl, hf, hs, he, hxl⟩ := hW hc' hT ⟨X, hX, hXr, hFX⟩ hJL hPL hB'
+      obtain ⟨h1, l, hl, hf, hs, he, hxl⟩ := hW hc' hT ⟨X, hX, hXr, hFX⟩ hJL hPL hB'.1 hB'.2
       exact ⟨extends_erase_of_local hr h1 hX hXr hFX,
         AC.lockAbove_iff.mpr ⟨l, hl, hf, hs, he, extends_erase_of_local hr hxl hX hXr hFX⟩⟩)
-    hpool hB
+    hpool ⟨hB, hRB⟩
   obtain ⟨l, hl, hf, hs, he, hxl⟩ := AC.lockAbove_iff.mp hlock
   exact ⟨LocalExtends.of_erase hlat, l, hl, hf, hs, he, LocalExtends.of_erase hxl⟩
 
@@ -570,11 +566,11 @@ theorem baseWin_step
       τ < (Family.params L).ts s + 2 * (Family.params L).Δ) L => ⟨(h L).1, ne_of_lt (h L).2⟩
   have hlkOf : ∀ L : Family.Local ep (Model.pubOf r.1), AC.NodeChain L.node →
       LockComparable r x s seats F L → BaseAnte r x s seats Hn F T L
-        (AC.LocksOnLine (eraseFrame (Goldilocks.Node.frame L.node)) x 0 L.node.ac) := by
+        (AC.LocksLine (eraseFrame (Goldilocks.Node.frame L.node)) x s L.node.ac) := by
     intro L hn hc hT hX _ hP
     obtain ⟨X, hX, hXr, hFX⟩ := hX
     have hHon : L.node.fg.tree ⊆ HonestBlocks r := fun _ h => hTH (hT h)
-    exact locksOnLine_of_comparable (AC.nodeChain_iff.mp hn).1 hHon hinj hX hXr hFX
+    exact locksLine_of_comparable (AC.nodeChain_iff.mp hn).1 hHon hinj hX hXr hFX
       (lockComparable_iff.mp hc hHon (finalized_comparable_of_anchored hn hHon ⟨X, hX, hXr, hFX⟩)
         hP.1)
   have hcall : ∀ (L : Family.Local ep (Model.pubOf r.1)) (τ : Time)
@@ -588,7 +584,7 @@ theorem baseWin_step
     fun L τ c hc hb hn hq hg =>
       ⟨lockComparable_acCall hinj hFault' (hseats L) hn hg.1 (ne_of_lt hg.2) c hc hq.1,
         base_acCall hinj hTH hxs h0 hHs hFault hFault' (hR L) (hseats L) (hDom L) hn hg.1 hg.2 c
-          hc (hlkOf L hn hq.1) fun _ hT hX hJ hP => (hq.2 hT hX hJ hP).2⟩
+          hc (hlkOf L hn hq.1) fun _ => baseWin_iff.mp hq.2⟩
   refine ⟨fun L U hn hs hq hk hnn => ⟨H1.frame L U hn hs hq.1 hk hnn, hq.2.congr hnn⟩,
     ?_, ?_, ?_, ?_, ?_⟩
   · rintro L U hn hs hq hk hf ⟨tal, dec, rcp, inp, blk, ha⟩
@@ -604,19 +600,18 @@ theorem baseWin_step
     have hbk : U.node.ac.blocks = blk.1 := by rw [ha]
     rw [hrt] at hJ
     rw [hh] at hP
-    obtain ⟨hl, hw⟩ := hq.2 hT hX hJ hP
     have hfr : Goldilocks.Node.frame U.node = Goldilocks.Node.frame L.node := by
       change U.node.fg.toFrame = L.node.fg.toFrame
       rw [hf]
-    refine ⟨by rw [hfr]; exact AC.locksOnLine_of_locks_eq hlk hl, fun hB => ?_⟩
+    intro hB hRU
     rw [hfr] at hB
     have hBL : AC.FullBatch (eraseFrame (Goldilocks.Node.frame L.node)) s Hn L.node.ac := by
       rcases blk.2 with h | h
-      · exact hB.1.congr hh.symm (hbk.trans h).symm he.symm
-      · exact AC.FullBatch.erase.mp (hB.1.congr hh.symm (hbk.trans h).symm he.symm)
+      · exact hB.congr hh.symm (hbk.trans h).symm he.symm
+      · exact AC.FullBatch.erase.mp (hB.congr hh.symm (hbk.trans h).symm he.symm)
     have hRL : R L.node.ac := hR L _ _ (AC.growsPayload_iff.mpr
-      ⟨fun _ h => he ▸ h, fun _ h => ho ▸ h⟩) hB.2
-    obtain ⟨h3, l, hl', hrest⟩ := hw ⟨hBL, hRL⟩
+      ⟨fun _ h => he ▸ h, fun _ h => ho ▸ h⟩) hRU
+    obtain ⟨h3, l, hl', hrest⟩ := hq.2 hT hX hJ hP hBL hRL
     refine ⟨?_, l, hlk ▸ hl', hrest.1, hrest.2.1, hrest.2.2.1,
       LocalExtends.congr hf hrest.2.2.2⟩
     rw [hlat]
@@ -650,7 +645,6 @@ theorem baseWin_step
       Goldilocks.Anc (L.node.fg.onAttestation a).tree (L.node.fg.onAttestation a).F X at hX
     rw [hT] at hTT
     rw [hT, hFe] at hX
-    obtain ⟨hl, hw⟩ := hq.2 hTT hX hJ hP
     have key : ∀ y, LocalExtends L x y →
         LocalExtends {L with node := (Goldilocks.Node.onAttestation L.node a).1} x y :=
       fun y h => by
@@ -658,15 +652,11 @@ theorem baseWin_step
         change Extends ⟨(L.node.fg.onAttestation a).tree, (L.node.fg.onAttestation a).F, ∅⟩ x y
         rw [hT, hFe]
         exact h
-    refine ⟨?_, fun hB => ?_⟩
-    · change AC.LocksOnLine (eraseFrame (L.node.fg.onAttestation a).toFrame) x 0 L.node.ac
-      rw [hΦ]
-      exact hl
-    · change AC.FullBatch (eraseFrame (L.node.fg.onAttestation a).toFrame) s Hn L.node.ac ∧
-        R L.node.ac at hB
-      rw [hΦ] at hB
-      obtain ⟨h3, l, hl', hrest⟩ := hw hB
-      exact ⟨key _ h3, l, hl', hrest.1, hrest.2.1, hrest.2.2.1, key _ hrest.2.2.2⟩
+    intro hB hRB
+    change AC.FullBatch (eraseFrame (L.node.fg.onAttestation a).toFrame) s Hn L.node.ac at hB
+    rw [hΦ] at hB
+    obtain ⟨h3, l, hl', hrest⟩ := hq.2 hTT hX hJ hP hB hRB
+    exact ⟨key _ h3, l, hl', hrest.1, hrest.2.1, hrest.2.2.1, key _ hrest.2.2.2⟩
   · intro L t hn hs hq hG
     exact hcall L t .tick nofun nofun hn hq (hG L)
 
