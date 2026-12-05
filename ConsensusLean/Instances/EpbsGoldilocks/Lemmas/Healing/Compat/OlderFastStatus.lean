@@ -1,0 +1,87 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposerWalk
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
+
+/-! # The status of an older fast lock is carried to an honest proposal
+
+`OlderFastStatusCarry` (D1's FastLocks.lean; stock `Clean/FastVotes.lean:136-138`, extended from
+ballots to proposals): for an honest proposal `b` and a FULL or EMPTY fast lock `l` of slot at
+most `b.slot - 2` held at an honest cut before `ts(b.slot)`, `⟨b, PENDING⟩` refines `l.target`.
+
+The proposer's walk (`AC.walk … true`, views of the whole previous slot, unrestricted domain)
+ends at or above `l.target` under a cover of `l.target` in its views, an anchor comparable with
+`l.target` and `l.target`'s line in its domain (`AC.walk_proposer_cover`); the proposal then
+extends the walk head (`proposed_runExtends_of_walk`). The frame-level inputs at the proposal
+read are the named input `ProposerStatusCover`; its discharge is the honest previous-slot
+ballots held at the proposal (each extending `l.target` by the status carry), the proposal's
+lock provenance (for the anchor) and the line's viability and FULL readiness. -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- **Named input: the proposer walk's cover of a node.** At the read of the proposal `C` made at
+event `i` (frame `Φ`, state `A`, time `t = ts(C.slot)`), the node `x` with beacon `B` in `Φ`
+satisfies `AC.walk_proposer_cover`'s premises: the frame's shape, the slot gaps, a cover of `x`
+in the proposer's views, the anchor after the unlock comparable with `x`, and `x`'s line in the
+unrestricted domain. -/
+def ProposerStatusCover (r : (epbsSystem ep V).Run) (i : Nat) (C : Beacon (Fintype.card V))
+    (x : Node) : Prop :=
+  let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
+  let sp := Family.params L
+  let A := eraseState L.node.ac
+  let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+  let t : Time := 4 * r.1.ΔAC * C.slot
+  Φ.tree.Finite ∧ Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree ∧ Φ.F ∈ Φ.tree ∧
+    ∃ B ∈ Φ.tree, B.root = x.root ∧ B.slot < sp.slot t ∧
+      (x.status ≠ .pending → B.slot + 1 < sp.slot t) ∧
+      (∃ S : Finset (Fin sp.n), (∀ k ∈ S, k ∈ (AC.views sp A Φ t true).participants ∧
+        (1 < ((AC.views sp A Φ t true).held.filter fun (v : HeadVote sp.n) =>
+          v.signer = k).card ∨
+          ∃ a ∈ (AC.views sp A Φ t true).held, a.signer = k ∧
+            a ∈ (AC.views sp A Φ t true).support ∧ Extends Φ x a.target)) ∧
+        ((AC.views sp A Φ t true).participants.filter fun k => k ∉ S ∨
+          1 < ((AC.views sp A Φ t true).held.filter fun (v : HeadVote sp.n) =>
+            v.signer = k).card).card < S.card) ∧
+      (Extends Φ x (AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t true) (sp.slot t - 1))
+          Φ t) ∨
+        Extends Φ (AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t true) (sp.slot t - 1))
+          Φ t) x) ∧
+      ∀ y, Extends Φ y x → AC.domain sp A Φ Φ.tree y
+
+/-- **An honest proposal refines every node its proposer's walk covers.** -/
+theorem runExtends_of_proposerStatusCover (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hC : Proposed ep r i C) (hpos : 0 < C.slot) (hCH : C ∈ HonestBlocks r)
+    (hcut : HonestCut r (r.2.key C.proposer) i) {x : Node}
+    (hP : ProposerStatusCover r i C x) : RunExtends r x ⟨C.root, .pending⟩ := by
+  obtain ⟨hTree, hRoot, hF, B, hB, hBr, hBs, hst, ⟨S, hS, hCount⟩, hAnchor, hDom⟩ := hP
+  have hx : x = ⟨B.root, x.status⟩ := by cases x; simp only at hBr ⊢; rw [hBr]
+  refine proposed_runExtends_of_walk hv hnc hC hpos hCH hcut ⟨B, hB, hBr⟩ ?_
+  rw [hx] at hS hAnchor hDom ⊢
+  exact AC.walk_proposer_cover hTree hRoot hF hB hBs hst S hS hCount hAnchor hDom
+
+/-- **`OlderFastStatusCarry` from the proposer walk's covers.** For an honest proposal `b` made at
+event `i`, if the proposer's walk covers the target of every older FULL or EMPTY fast lock
+`OlderFastStatusCarry` ranges over (`ProposerStatusCover`), then `⟨b, PENDING⟩` refines each. -/
+theorem olderFastStatusCarry_of_proposer (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {i : Nat} {b : Beacon (Fintype.card V)}
+    (hb : Proposed ep r i b) (hpos : 0 < b.slot) (hbH : b ∈ HonestBlocks r)
+    (hcut : HonestCut r (r.2.key b.proposer) i)
+    (hcover : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r b.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+        b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+        l.target.status ≠ .pending → ProposerStatusCover r i b l.target) :
+    OlderFastStatusCarry r b := by
+  rw [olderFastStatusCarry_iff]
+  intro v n hn hvn hts l hl hf hk h2 hst
+  exact runExtends_of_proposerStatusCover hv hnc hb hpos hbH hcut
+    (hcover v n hn hvn hts l hl hf hk h2 hst)
+
+end Consensus.EpbsGoldilocks
+
+end
