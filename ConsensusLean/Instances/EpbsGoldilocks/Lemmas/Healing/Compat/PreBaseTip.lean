@@ -161,28 +161,49 @@ theorem preBaseTipCovered_of_parts (hclean : CleanRun r) {g d z : Time}
     exact hx
   · exact ⟨_, healedQ_iff.mpr (Or.inr hconf), hx⟩
 
-/-- **Named input (G4): a record write at or before `d` above the opening leaves a source lock on
-it.** A confirmation write of a record `x` extending `⟨B, PENDING⟩`, by a node honest then, at an
-event at or before `d`, has a source lock of slot at least `slot(g) + 2` with target `x` held at a
-cut by `z`: the fast lock the optimistic write installs on `x`, or the regular write's fast lock
-(`x = ⟨B, PENDING⟩` under HEAD unanimity), surviving the rest of its event. -/
+/-- **Named input (G4): the last record write at or before `d` above the opening leaves a source
+lock on it.** A confirmation write of a record `x` extending `⟨B, PENDING⟩`, by a node honest
+then, at an event at or before `d`, whose value is the node's record at the end of the event, has
+a source lock of slot at least `slot(g) + 2` held at a cut by `z` whose target extends `x`: the
+fast lock the optimistic write pushes on `x` (re-pushed by every later selection in the event),
+or the regular write's fast lock. -/
 def WrittenLockHeld (r : (epbsSystem ep V).Run) (g : Time) (B : Beacon (Fintype.card V))
     (d z : Time) : Prop :=
   ∀ v a (p : Nat) (en : LogEntry (Family.params (Reads.atCut r v a))) ℓ x,
     (eventLog r v a)[p]? = some en → en.cut = .ac ℓ → r.2.point.HonestAt v (evtTime r a) →
     evtTime r a ≤ d → Compat.RecordWrite en ℓ (evtTime r a) x →
-    RunExtends r ⟨B.root, .pending⟩ x →
+    (Reads.atCut r v (a + 1)).node.ac.latestConfirmed = x → RunExtends r ⟨B.root, .pending⟩ x →
     ∃ l n, SourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) l n ∧ n ≤ r.2.events.length ∧
-      r.2.cutTime n ≤ z ∧ l.target = x
+      r.2.cutTime n ≤ z ∧ RunExtends r x l.target
 
 theorem writtenLockHeld_iff {g : Time} {B : Beacon (Fintype.card V)} {d z : Time} :
     WrittenLockHeld r g B d z ↔
       ∀ v a (p : Nat) (en : LogEntry (Family.params (Reads.atCut r v a))) ℓ x,
       (eventLog r v a)[p]? = some en → en.cut = .ac ℓ → r.2.point.HonestAt v (evtTime r a) →
       evtTime r a ≤ d → Compat.RecordWrite en ℓ (evtTime r a) x →
+      (Reads.atCut r v (a + 1)).node.ac.latestConfirmed = x →
       RunExtends r ⟨B.root, .pending⟩ x →
       ∃ l n, SourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) l n ∧ n ≤ r.2.events.length ∧
-        r.2.cutTime n ≤ z ∧ l.target = x := Iff.rfl
+        r.2.cutTime n ≤ z ∧ RunExtends r x l.target := Iff.rfl
+
+/-- The writer of the record at a cut, with the record unchanged from the end of its event. -/
+private theorem latestConfirmed_lastWriter (hv : (epbsSystem ep V).Valid r) (y : V) :
+    ∀ i, (Reads.atCut r y i).node.ac.latestConfirmed = ⟨ep.genesisRoot, .pending⟩ ∨
+      ∃ j < i, (Reads.atCut r y (j + 1)).node.ac.latestConfirmed =
+          (Reads.atCut r y i).node.ac.latestConfirmed ∧
+        ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
+          (eventLog r y j)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
+            Compat.RecordWrite e ℓ (evtTime r j) (Reads.atCut r y i).node.ac.latestConfirmed := by
+  intro i
+  induction i with
+  | zero => exact Or.inl rfl
+  | succ j ih =>
+    rcases Compat.lastWrite_atCut r hv y j with h | ⟨p, e, he, ℓ, hℓ, hw⟩
+    · rw [h]
+      rcases ih with h' | ⟨j', hj', hl, p, e, he, ℓ, hℓ, hw⟩
+      · exact Or.inl h'
+      · exact Or.inr ⟨j', by omega, hl, p, e, he, ℓ, hℓ, hw⟩
+    · exact Or.inr ⟨j, Nat.lt_succ_self j, rfl, p, e, he, ℓ, hℓ, hw⟩
 
 /-- An honest block is at an honest cut. -/
 private theorem honestBlock_highCut {T : Beacon (Fintype.card V)} (hT : T ∈ HonestBlocks r) :
@@ -215,7 +236,7 @@ theorem belowResetSource_of_writtenLock [Nonempty V] (hv : (epbsSystem ep V).Val
   -- the record's block, above the opening
   obtain ⟨G0, -, hext⟩ := id hBx
   obtain ⟨T, hT, hTr, hBT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G0, ∅⟩) hinj hBH hext
-  rcases Compat.latestConfirmed_writer r hv v N with hg | ⟨a, haN, p, en, he, ℓ, hc, hw⟩
+  rcases latestConfirmed_lastWriter hv v N with hg | ⟨a, haN, hlast, p, en, he, ℓ, hc, hw⟩
   · -- the genesis record: its block is the genesis block, with no parent
     exfalso
     obtain ⟨w, k, hk, hwk, hTk⟩ := honestBlock_highCut hT
@@ -236,15 +257,18 @@ theorem belowResetSource_of_writtenLock [Nonempty V] (hv : (epbsSystem ep V).Val
   have hva : r.2.point.HonestAt v (evtTime r a) :=
     fun hf => hN.2 (r.2.point.faultyAt_mono hNle hf)
   obtain ⟨l, n, hl, hn, hnz, hlx⟩ :=
-    writtenLockHeld_iff.mp hW v a p en ℓ _ he hc hva (hle a haN) hw hBx
-  obtain ⟨w, k, hk, hwk, hTk⟩ := honestBlock_highCut hT
+    writtenLockHeld_iff.mp hW v a p en ℓ _ he hc hva (hle a haN) hw hlast hBx
+  obtain ⟨G1, -, hext'⟩ := id hlx
+  have hext'' : Extends ⟨HonestBlocks r, G1, ∅⟩
+      ⟨T.root, (Reads.atCut r v N).node.ac.latestConfirmed.status⟩ l.target := by
+    rw [hTr]; exact hext'
+  obtain ⟨T', hT', hT'r, hTT'⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G1, ∅⟩) hinj hT hext''
+  obtain ⟨w, k, hk, hwk, hTk⟩ := honestBlock_highCut hT'
   have hhigh : HighAt r (resetHeight r g) l.target.root :=
-    highAt_iff.mpr ⟨w, k, hk, hwk, T, hTk, by rw [hlx, hTr],
-      height_lt_of_highAnchor hv hnc hXH hXh (hXB.trans hBT) hTk⟩
-  refine refinedSourceOf_iff.mpr
-    ⟨l, n, resetSources_iff.mpr ⟨highSourceLock_iff.mpr ⟨hl, hhigh⟩, hn, hnz⟩, ?_⟩
-  rw [hlx]
-  exact ⟨T, hT, .refl⟩
+    highAt_iff.mpr ⟨w, k, hk, hwk, T', hTk, hT'r,
+      height_lt_of_highAnchor hv hnc hXH hXh ((hXB.trans hBT).trans hTT') hTk⟩
+  exact refinedSourceOf_iff.mpr
+    ⟨l, n, resetSources_iff.mpr ⟨highSourceLock_iff.mpr ⟨hl, hhigh⟩, hn, hnz⟩, hlx⟩
 
 end Consensus.EpbsGoldilocks
 
