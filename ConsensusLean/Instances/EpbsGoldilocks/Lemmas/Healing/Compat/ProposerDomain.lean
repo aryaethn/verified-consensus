@@ -45,7 +45,7 @@ theorem proposerRead_domain_on_line (hv : (epbsSystem ep V).Valid r)
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z k, k ≤ r.2.events.length → let st := (Reads.atCut r z k).node.fg
-          ∀ X ∈ st.tree, X.root = a.T →
+          ∀ X ∈ st.tree, X.root = a.T → b ∈ st.tree →
             st.Anc X b ∨ ∃ D ∈ st.tree, ChildBinds b D x.status ∧ st.Anc D X)
     (hbk : b ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree)
     (hFb : (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
@@ -201,7 +201,7 @@ theorem nextSlotFastCarry_of_read (hv : (epbsSystem ep V).Valid r)
             ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) →
               resetHeight r g < a.h →
               ∀ z k, k ≤ r.2.events.length → let st := (Reads.atCut r z k).node.fg
-                ∀ X ∈ st.tree, X.root = a.T →
+                ∀ X ∈ st.tree, X.root = a.T → R ∈ st.tree →
                   st.Anc X R ∨ ∃ D ∈ st.tree, ChildBinds R D l.target.status ∧ st.Anc D X) ∨
           (l.target.status = .pending ∧ HonestTargetsOnLineBefore r (resetHeight r g) R i))) :
     NextSlotFastCarry r C := by
