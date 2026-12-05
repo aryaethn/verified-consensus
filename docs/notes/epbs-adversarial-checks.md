@@ -2791,3 +2791,88 @@ other three slot-m ballots are compatible with it.
 **(P2) Viability.** x is a `Candidate` in the reader's frame, not necessarily viable. Each voter
 needs x's line in `viableTree S`. In a drained run this is §17(4)/§19's (C): post-reset heights
 above H come only from honest rows below honest high fast locks. It is not derived here.
+
+### §29b: the §29 run against the frozen ACHealing.report_follow — FAILS (argued)
+
+**The conclusion that fails** (`Milestones/Statements/Healing.lean:81-95`): for an honest proposal B
+with `s₀ + 2k ≤ B.slot`, `B.slot + 1 ≤ N`, and every y honest at `ts(B.slot+1)+2Δ`:
+`∃ j p Φ E R, ReportEntry r y j p Φ E ∧ … ∧ Goldilocks.Anc (HonestBlocks r) B R ∧ ∀ w k …,
+ℓ.call = .proposal → … → slotStart r (B.slot+3) ≤ evtTime r k → evtTime r k ≤ slotStart r N →
+∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧ Goldilocks.Anc (HonestBlocks r) R D`.
+
+**Why it fails in §29's run, extended to N = b+3.**
+- **Everyone locks ⟨X,FULL⟩ in slot b.** All 7 honest and 3 faulty slot-b ballots are ⟨X,FULL⟩, so
+  every honest node takes an optimistic slot-b lock on ⟨X,FULL⟩ (`AC.lean:236-243`: actual 10 ≥
+  7.5; X.slot < b, so ⟨X,FULL⟩ is a Candidate; no veto, since the anchor is ⪯ X).
+- **Every later honest proposal stays on ⟨X,FULL⟩.** From b+1 on, honest ballots extend ⟨X,FULL⟩.
+  Unlock never trims the lock: all honest ballots extend it, so its conflicts are ≤ faulty < c/2.
+  So every honest proposal call in [ts(b+3), ts N] walks from anchor ⪰ ⟨X,FULL⟩, and its
+  `d.head` is X or a block binding FULL at X.
+- **The required R cannot exist.** R ⪰ B, and B binds ⟨X,EMPTY⟩, so `Anc R D` needs D ⪰ B. D is
+  X itself (and B ≻ X strictly) or lies on X's FULL side. **The conclusion is false for any
+  ReportEntry R.** It does not matter whether a report R ⪰ B exists at y: the ∃ fails either way.
+- **Is B eligible?** report_follow quantifies over every HonestProposal B with
+  `s₀+2k ≤ B.slot`, not over first warm proposals. Take s₀ = b−2k with
+  `max g 0 + 4Δ ≤ ts s₀`, and an honest proposer at N = b+3. The 2k warm-up excludes nothing:
+  the run uses only slots b−2..b+3, and earlier slots can be any healthy history consistent with
+  the FG stall below.
+
+**FrameWindow over [ts s₀, ts N + 2Δ].** It needs constant hmax = M, top false, and hj ≤ M−2
+throughout. FG stalls as follows:
+- **No target quorum on X's line.** Honest validators spent their height-(M−1) targets on another
+  entry T''. M itself was reached by a timeout at M−1, not a justification, so top is false. Later
+  honest rows naming X's entry at M−1 can only be timeouts (`heightPair`, `FG/Client.lean:63-67`).
+- **No timeout fires in the window.** `timesOut` needs `ThSlot + δt ≤ s` with δt = ep.timeout
+  (`Family.lean:36`, `FG/State.lean:205-206`). Choose ep.timeout > N+1 − X.slot (report_follow
+  places no bound on timeout).
+- **X's arrival changes nothing pinned.** It enters M−1 via old honest rows for Y0's entry at M−2.
+  That can raise hj to M−2, which leaves top false, and J is pinned only when top holds.
+- **K and the slot-b view split** are as in §29: all honest relays are within Δ, so HealthyRun,
+  NetService and CatchRun hold.
+
+**Status: argued, not mechanised.** The FG-stall history before s₀ is described, not constructed
+event by event. **This is a frozen-row failure:** report_follow is false unless FrameWindow
+plus the warm-up somehow excluded an older viable head with ¬parentViable, and they do not.
+
+### §30b: ConfirmationCarried (regular and optimistic)
+
+**Clause 1** (every honest ballot of a later slot cast by z extends the confirmation output x).
+- **Regular x:** as §30. The core holds with P2 (viability) and P1 (anchor compatibility for
+  **slow z locks only**). Later slots follow from the core.
+- **Optimistic x** (`optimisticSelect`, `Confirmation.lean:146-152`: ¾·c actual signers, equivocators
+  included; x is not a status child of a slot-m block): **HOLDS-WITH-PREMISE P2. P1 is not needed.**
+  - **Relay.** The confirmer held every actual ballot before `ts m + 2Δ`, so it reaches every
+    voter before `freeze(m+1)`.
+  - **Scores.** Honest actual signers are single. Equivocators are held twice at the voter and
+    get wildcard credit on every side (`Ballots.lean:120-125`). So the x-side wildcard score is
+    ≥ ¾·c > participants/2 at each beacon edge and each status split below x.
+  - **Anchor.** Conflicts with any lock incompatible with x include every actual signer, honest
+    (incomparable target) or equivocator (`1 < own.card`). That is ≥ ¾·c ≥ c/2, so unlock trims
+    the lock.
+  - **Untrimmed slot-m optimistic locks** at a voter share an honest single signer with x
+    (¾c + ¾c − c > faulty), so they are comparable.
+  - **FULL readiness.** An honest actual signer exists (¾c − faulty > c/4), so samples relay
+    as in §30.
+- **Refined's re-clipping concern.** Clause 1 never uses the confirmer's lock; `AC.live` can clip
+  it below x and nothing changes. The argument uses only the relayed ballots.
+
+**Clause 2** (x comparable with every reset source of slot ≤ m). I read "reset source" as an
+honest `toFG` source: the deepest domain ancestor of a live **fast** lock with
+`slot t ≤ l.slot + 2` (`AC.lean:401-407`). Slow locks never source. **HOLDS-WITH-PREMISE P2.**
+- **Sources are post-GST strong locks.** After the reset, source locks have slot ≥ slot(a)−2 ≥
+  slot(g)+1, so they are post-GST strong locks: regular fast (`c ≤ 2·score`) or optimistic (¾·c).
+- **Strong carry.** A strong lock y of slot j has ≥ c/2 single supporters or ¾·c actual signers.
+  These meet the unlock threshold, so every lock incompatible with y is trimmed at slot j+1.
+  Every honest slot-(j+1) ballot extends y (beacon and status majorities, readiness by relay,
+  P2), and honest unanimity then carries y forever.
+- **Slot j < m.** x has an honest supporter (regular: honest > participants/2) or an honest actual
+  signer (optimistic), so x ⪰ y ⪰ source.
+- **Slot j = m (same slot): no same_slot_impossible lemma beyond this is needed.** Any two of
+  {regular confirmation, regular fast lock, optimistic confirmation or lock} of slot m share a
+  signer whose single ballot extends both. Every ballot a confirmer counted is relayed to every
+  honest reader before `ts m + 3Δ`. So a signer single at one reader has the same single ballot
+  at the other, and the counts overlap: > part/2 + > part/2, or ≥ c/2 + ¾c, or ¾c + ¾c.
+- **If "reset source" also covers the reset signature's own source:** it is a toFG source too,
+  so the same argument applies.
+- **Weak regular confirmations of slot < m** never source FG, so the P1 gap does not reach
+  clause 2.
