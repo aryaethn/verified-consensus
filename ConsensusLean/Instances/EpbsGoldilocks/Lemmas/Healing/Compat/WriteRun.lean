@@ -75,7 +75,7 @@ theorem WMoved.writeStep {L U : Local ep (Model.pubOf r.1)} (h : WMoved r P0 L)
       LocalExtends U x y := fun hxy => (LocalExtends.of_erase hxy).congr hf
   have back : ∀ {x y : Node}, LocalExtends L x y → LocalExtends U x y := fun hxy => hxy.congr hf
   refine ⟨qs' ++ qs, by rw [hqs', hqs, List.append_assoc], fun l hl => ?_⟩
-  rcases hstep l hl with ⟨l₁, h₁, hf₁, hs₁, hx₁⟩ | ⟨q, hq, hqΦ, hqs₁, hko, hw, hheld⟩
+  rcases hstep l hl with ⟨l₁, h₁, hf₁, hs₁, hx₁, -⟩ | ⟨q, hq, hqΦ, hqs₁, hko, hw, hheld⟩
   · rcases hS l₁ h₁ with ⟨l₀, h₀, hf₀, hs₀, hx₀⟩ | ⟨q, hq, hqs₀, hko, ⟨x, hc, hx⟩, hheld⟩
     · exact Or.inl ⟨l₀, h₀, hf₀.trans hf₁, hs₀.trans hs₁, (conv hx₁).trans (back hx₀)⟩
     · refine Or.inr ⟨q, List.mem_append_right _ hq, hqs₀.trans hs₁,
