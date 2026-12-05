@@ -43,7 +43,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.State
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Finality
 
 -- Keep the final-window assembly beside the native reader relay it invokes.
-set_option linter.style.longFile 1700
+set_option linter.style.longFile 1900
 
 public section
 
@@ -636,6 +636,53 @@ private theorem opening_comparable_of_older_confirmation (hv : (epbsSystem ep V)
   · obtain ⟨_, lo, above⟩ := lowCarry high
     exact Or.inr (runExtends_trans lo above)
 
+/-- Evidence at the actual next-slot cast: either the finalized floor covers
+the opening, or the walk has majority support, domain, and samples for it. -/
+def OpeningCastCover (r : (epbsSystem ep V).Run) (s k : Nat) (x : Node)
+    (a : HeadVote (Fintype.card V)) : Prop :=
+    ∀ (q : Tally (Fintype.card V)),
+      q ∈ Reads.talliesAt r (r.2.key a.signer) k → q.emittedHead = some a →
+      let sp := Family.params (Reads.atCut r (r.2.key a.signer) k)
+      (∀ w : Node, (∃ B ∈ q.frame.tree, B.root = w.root) →
+        Extends q.frame ⟨q.frame.F.root, .pending⟩ w) ∧
+      (RunExtends r x ⟨q.frame.F.root, .pending⟩ ∨
+        ∀ A, WalkInput sp q false A →
+          ∃ b ∈ q.frame.tree, x = ⟨b.root, .pending⟩ ∧ b.slot ≤ s ∧ q.frame.tree.Finite ∧
+            Extends q.frame ⟨q.frame.F.root, .pending⟩ x ∧
+            ∃ (seats H : Finset (Fin sp.n)), H ⊆ seats ∧ 3 * (seats \ H).card < seats.card ∧
+              (AC.views sp A q.frame q.time false).participants ⊆ seats ∧
+              (∀ m ∈ H, ∃ c ∈ (AC.views sp A q.frame q.time false).held, c.signer = m ∧
+                c ∈ (AC.views sp A q.frame q.time false).support ∧ c.target = x ∧
+                ∀ c' ∈ (AC.views sp A q.frame q.time false).held, c'.signer = m → c' = c) ∧
+              (∀ v d, (AC.walk sp A q.frame q.time false).1.tallies.head?.bind Tally.walkDomain =
+                some (v, d) → (Extends q.frame x v ∨ Extends q.frame v x) ∧
+                  ∀ w, Extends q.frame ⟨q.frame.F.root, .pending⟩ w → Extends q.frame w x → d w) ∧
+              ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ x →
+                ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
+                  (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
+
+/-- Transfer the opening through the actual HEAD counted by the adjacent optimistic read. -/
+theorem opening_extends_adjacent_cast (hv : (epbsSystem ep V).Valid r)
+    {s k : Nat} {x : Node} {a : HeadVote (Fintype.card V)} (cast : EmittedAt r a k)
+    (slot : a.slot = s + 1) (cover : OpeningCastCover r s k x a) : RunExtends r x a.target := by
+  obtain ⟨q, hq, head, honest⟩ := emittedAt_iff.mp cast
+  obtain ⟨A, -, clock, -, -, inj, walk, -, -, -, -, ⟨self, e, he, msg⟩, -⟩ :=
+    walkInput_of_head_cast r hv hq head
+  have floor := cast_frame_F_mem r hv hq head
+  have hi := emittedAt_lt_length hv cast
+  have cut : r.2.cutTime (k + 1) = q.time := by
+    obtain ⟨ev, hev, ht⟩ := cast_event r hv hq head
+    exact (Family.evtTime_of hev).trans ht
+  have lift {u v : Node} (path : Extends q.frame u v) : RunExtends r u v :=
+    runExtends_of_tally hv hi (cut.symm ▸ honest) hq path
+  obtain ⟨rooted, below | step⟩ := cover q hq head
+  · exact runExtends_trans below (lift (rooted _ (tryHead_target_root A q.frame q.time
+      self floor e he a msg)))
+  · obtain ⟨b, hb, rfl, hbs, finite, hFb, seats, H, sub, faults, part, votes, walk', ready⟩ :=
+      step A walk
+    exact lift (AC.tryHead_target_extends finite inj floor hb (by rw [← clock, slot]; omega)
+      hFb seats H sub faults part votes walk' rooted ready self e he a msg)
+
 /-- Inputs for comparing an opening with a particular indexed lock origin. The
 replay is the supplier's exact AC step, not an assumption about the lock's age. -/
 structure BatchOriginRules (r : (epbsSystem ep V).Run)
@@ -667,7 +714,7 @@ structure BatchOriginRules (r : (epbsSystem ep V).Run)
         (∃ q ∈ Reads.talliesAt r v i, q.kind = .optimistic ∧ q.slot = m ∧ q.frame = Φ ∧
           q.heads = U.headView Φ m ⊤) ∧
         (m = s + 1 → ∀ k a, EmittedAt r a k → a.slot = m → evtTime r k < evtTime r j →
-          RunExtends r x a.target)
+          OpeningCastCover r s k x a)
 
 private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {y : V} {j s : Nat} {x w : Node}
@@ -722,7 +769,8 @@ private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
     · obtain ⟨k, a, emitted, sent, slot, below⟩ :=
         supporter (by dsimp only [m]; rw [h]; exact fault (s + 1) (Nat.le_succ s) le_rfl)
       exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc
-        (next h k a emitted slot (sent.trans_lt before)) below)
+        (opening_extends_adjacent_cast hv emitted (slot.trans h)
+          (next h k a emitted slot (sent.trans_lt before))) below)
 
 /-- Compare the opening with the actual regular-call anchor by following a live lock back
 to the stored lock and then to its indexed confirmation. The floor needs no origin. -/
