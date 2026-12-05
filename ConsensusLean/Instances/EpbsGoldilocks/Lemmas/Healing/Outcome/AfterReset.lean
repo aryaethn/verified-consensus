@@ -578,18 +578,15 @@ theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
 /- A FULL edge on the prefix to a held PENDING node comes from a held child
 that binds FULL. Admission supplies the sample independently of the walk. -/
 theorem sampled_full_prefix_of_proposal {j : Nat} {B D : Beacon (Fintype.card V)}
-    (hD : Proposed ep r j D) :
+    (hv : (epbsSystem ep V).Valid r) (hD : Proposed ep r j D) :
     let y := r.2.key D.proposer
     let L := proposalRead ep r j y (slotStart r D.slot)
     let A := eraseState L.node.ac
     let Φ := eraseFrame (Goldilocks.Node.frame L.node)
     L.node.fg = (Reads.atCut r y j).node.fg →
-    (∀ N M : Beacon (Fintype.card V), (Reads.atCut r y j).node.fg.blocks N.root = some N →
-      (Reads.atCut r y j).node.fg.blocks M.root = some M → ChildBinds N M .full →
-      ∃ E, (Reads.atCut r y j).node.ac.holds E ∧ E.Binds N id) →
     ∀ X ∈ Φ.tree, Extends Φ ⟨X.root, .full⟩ ⟨B.root, .pending⟩ →
       ReadyPayload X A.holds A.sampled id := by
-  intro y L A Φ hfg envelopeOfBinding X hX he
+  intro y L A Φ hfg X hX he
   rcases he.cases_head with h | ⟨_, ⟨X', hX', hroot, hstep⟩, _⟩
   · cases congrArg Node.status h
   have hr := Family.frame_wellFormed_atCut r y j
@@ -605,7 +602,8 @@ theorem sampled_full_prefix_of_proposal {j : Nat} {B D : Beacon (Fintype.card V)
   obtain ⟨M, ⟨hM, -⟩, rfl⟩ := hC
   have hN' : (Reads.atCut r y j).node.fg.blocks N.root = some N := hfg ▸ hN
   have hM' : (Reads.atCut r y j).node.fg.blocks M.root = some M := hfg ▸ hM
-  obtain ⟨E, ⟨t, ht⟩, hE⟩ := envelopeOfBinding N M hN' hM' hbind
+  have hj := (List.getElem?_eq_some_iff.mp hD.1).1.le
+  obtain ⟨E, ⟨t, ht⟩, hE, _⟩ := full_parent_ready hv hj hM' hbind.1 hN' hbind.2.2
   obtain ⟨_, _, _, _, _, _, _, _, _, hreach⟩ := proposed_walk_read hD (proposed_slot_pos hD)
   have hhold : A.holds E := hreach (fun U => U.node.ac.holds E)
     (fun U d ⟨t, ht⟩ => ⟨t, act_envelopes_subset U d ht⟩)
@@ -1038,9 +1036,6 @@ theorem held_parent_of_drained_accept (hclean : CleanRun r)
     let A := eraseState L.node.ac
     (Anc (HonestBlocks r) C pre.F ∨
       (L.node.fg = (Reads.atCut r y j).node.fg ∧
-        (∀ N M : Beacon (Fintype.card V), (Reads.atCut r y j).node.fg.blocks N.root = some N →
-          (Reads.atCut r y j).node.fg.blocks M.root = some M → ChildBinds N M .full →
-          ∃ E, (Reads.atCut r y j).node.ac.holds E ∧ E.Binds N id) ∧
         ∃ B ∈ raw.viableTree raw.tree, Anc (HonestBlocks r) C B ∧ B.slot < D.slot ∧
         (∀ x d, (AC.walk (Family.params L) A Φ (slotStart r D.slot) true).1.tallies.head?.bind
           Tally.walkDomain = some (x, d) →
@@ -1055,7 +1050,7 @@ theorem held_parent_of_drained_accept (hclean : CleanRun r)
     fgBeforeCall_of_accepted_block he hc
   have hpre := reachable_fgBeforeCall (r := r) y j p
   have held (q : Nat) := (fgBeforeCall_tree_bounds (r := r) y j q).2
-  rcases hcase with hfinal | ⟨hfg, hEnvelope, B, hB, hCB, hBs, hAnchor, H, hH, hMajority, hCasts⟩
+  rcases hcase with hfinal | ⟨hfg, B, hB, hCB, hBs, hAnchor, H, hH, hMajority, hCasts⟩
   · exact held_parent_of_finalized_at_accept hclean hD hstep hpre (held p) (held (p + 1)) hfinal
   classical
   have hj := (List.getElem?_eq_some_iff.mp hD.1.1).1
@@ -1074,7 +1069,7 @@ theorem held_parent_of_drained_accept (hclean : CleanRun r)
   have hdiff := Finset.card_sdiff_add_card_inter (r.2.sel (.c1 s)) H
   rw [Finset.inter_eq_right.mpr hH] at hdiff
   refine held_parent_of_drained_proposal_line hclean hD hs hstep hpre (held p) hCB H hH
-    (by omega) hfg hB hBs (sampled_full_prefix_of_proposal (B := B) hD.1 hfg hEnvelope) hAnchor ?_
+    (by omega) hfg hB hBs (sampled_full_prefix_of_proposal (B := B) hclean.1 hD.1 hfg) hAnchor ?_
   refine proposal_votes_of_directional_casts hclean.1 hd hD hs hg hz hcall H ?_
   intro k hk
   obtain ⟨hHon, b, i, hkey, hb, hem, hcast⟩ := hCasts k hk
@@ -1112,9 +1107,6 @@ theorem opening_height_of_seed_and_votes (hclean : CleanRun r) {g : Time}
     pre.tree ⊆ cut.tree → post.tree ⊆ cut.tree →
     (Anc (HonestBlocks r) B pre.F ∨
       (L.node.fg = (Reads.atCut r y j).node.fg ∧ B ∈ raw.viableTree raw.tree ∧ B.slot < D.slot ∧
-        (∀ N M : Beacon (Fintype.card V), (Reads.atCut r y j).node.fg.blocks N.root = some N →
-          (Reads.atCut r y j).node.fg.blocks M.root = some M → ChildBinds N M .full →
-          ∃ E, (Reads.atCut r y j).node.ac.holds E ∧ E.Binds N id) ∧
         (∀ l ∈ AC.live sp A Φ t, s ≤ l.slot →
           Extends Φ ⟨B.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨B.root, .pending⟩) ∧
         ∃ H ⊆ r.2.sel (.c1 s), (r.2.sel (.c1 s)).card < 2 * H.card ∧
@@ -1126,7 +1118,7 @@ theorem opening_height_of_seed_and_votes (hclean : CleanRun r) {g : Time}
   have hj := (List.getElem?_eq_some_iff.mp hD.1.1).1
   have hparent : ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧
       Anc (HonestBlocks r) B P ∧ P ∈ pre.tree := by
-    rcases hcase with hfinal | ⟨hfg, hBV, hBD, henv, hrecent, H, hH, hmaj, hVotes⟩
+    rcases hcase with hfinal | ⟨hfg, hBV, hBD, hrecent, H, hH, hmaj, hVotes⟩
     · exact held_parent_of_finalized_at_accept hclean hD hstep hpre hsub hpost hfinal
     classical
     have hΦ : Φ = eraseFrame (Goldilocks.Node.frame (Reads.atCut r y j).node) := by
@@ -1149,7 +1141,7 @@ theorem opening_height_of_seed_and_votes (hclean : CleanRun r) {g : Time}
     have hdiff := Finset.card_sdiff_add_card_inter (r.2.sel (.c1 s)) H
     rw [Finset.inter_eq_right.mpr hH] at hdiff
     refine held_parent_of_drained_proposal_line hclean hD hs hstep hpre hsub (B := B) .refl H hH
-      (by omega) hfg hBV hBD (sampled_full_prefix_of_proposal (B := B) hD.1 hfg henv) ?_ hVotes
+      (by omega) hfg hBV hBD (sampled_full_prefix_of_proposal (B := B) hclean.1 hD.1 hfg) ?_ hVotes
     have hroot : Set.InjOn Goldilocks.Block.root Φ.tree := by rw [hΦ]; exact hR
     have hmajority : sp.committeeSize ≤ 2 * H.card := by rw [← hsize']; exact hmaj.le
     intro a d hd
