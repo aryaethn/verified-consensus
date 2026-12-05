@@ -13,6 +13,8 @@ inside a regular confirmation of the tick that is not vetoed; the selection does
 record it replaces. `RecordWrite` states this at a logged AC entry, with the exact view, frame
 and input. -/
 
+set_option linter.style.longFile 1700
+
 public section
 
 namespace Consensus.EpbsGoldilocks.Compat
@@ -293,6 +295,169 @@ theorem lc_step (A : State sp.n) (Ψ : Frame sp.n) (t : Time) (self : Fin sp.n)
         · exact Or.inl h
         · exact Or.inr (Or.inr ⟨q, by rw [take_diff hqs]; exact hq, hk, hf, hg, hv, he⟩)
     · exact Or.inl rfl
+
+open Classical in
+/-- The selections of one AC call: an optimistic selection on an exact input (after an own HEAD,
+an inbound message or a block), or a regular confirmation in a tally the call appended.
+Every record write of the call writes one of them (`good_step`). -/
+def ACSelect (A : State sp.n) (Ψ : Frame sp.n) (t : Time) (c : (epbsAC sp).Call)
+    (es : List (AC.Em sp)) (A' : State sp.n) (x : Node) : Prop :=
+  (∃ U, ((∃ h ∈ es, ∃ v, h.msg = .head v ∧ U = AC.receive sp h.readPoint t h.msg) ∨
+      (∃ m, c = .message m ∧ U = AC.receive sp (eraseState A) t m) ∨
+      (∃ B, c = .block B ∧
+        U = (if ∃ D u, (D, u) ∈ (eraseState A).blocks ∧ D.root = (eraseBlock B).root then
+          eraseState A else
+          {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks}))) ∧
+    Confirmation.optimisticSelect sp (eraseFrame Ψ) t (AC.joined sp U t)
+      (AC.veto sp U (eraseFrame Ψ) t) (U.headView (eraseFrame Ψ) (sp.slot t) ⊤) = some x) ∨
+  (∃ q ∈ A'.tallies.take (A'.tallies.length - A.tallies.length), q.kind = .regular ∧
+    q.frame = eraseFrame Ψ ∧ Confirmation.getConfirmation q.frame q.slot q.heads = some x)
+
+private theorem record_good (Good : Node → Prop) (U : State sp.n) (Φ : Frame sp.n) (x : Node)
+    (hU : Good U.latestConfirmed) (hx : ¬ Extends Φ x U.latestConfirmed → Good x) :
+    Good (AC.record sp U Φ x).latestConfirmed := by
+  rcases record_lc U Φ x with h | ⟨h1, h2⟩
+  · rw [h]; exact hU
+  · rw [h1]; exact hx h2
+
+private theorem optimistic_good (Good : Node → Prop) (U : State sp.n) (Φ : Frame sp.n) (t : Time)
+    (hU : Good U.latestConfirmed)
+    (hx : ∀ x, Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
+      (U.headView Φ (sp.slot t) ⊤) = some x → ¬ Extends Φ x U.latestConfirmed → Good x) :
+    Good (AC.optimistic sp U Φ t).latestConfirmed := by
+  rcases optimistic_lc U Φ t with h | ⟨hs, he⟩
+  · rw [h]; exact hU
+  · exact hx _ hs he
+
+private theorem tryHead_good (Good : Node → Prop) (B : State sp.n) (Φ : Frame sp.n) (t : Time)
+    (self : Fin sp.n) (hB : Good B.latestConfirmed)
+    (hx : ∀ h ∈ (AC.tryHead sp B Φ t self).2, ∀ v, h.msg = .head v → ∀ x,
+      Confirmation.optimisticSelect sp Φ t (AC.joined sp (AC.receive sp h.readPoint t h.msg) t)
+        (AC.veto sp (AC.receive sp h.readPoint t h.msg) Φ t)
+        ((AC.receive sp h.readPoint t h.msg).headView Φ (sp.slot t) ⊤) = some x →
+      ∀ cur, Good cur → ¬ Extends Φ x cur → Good x) :
+    Good (AC.tryHead sp B Φ t self).1.latestConfirmed := by
+  rcases headWrite_tryHead B Φ t self with h | ⟨h, hh, v, hv, hsel, hext⟩
+  · rw [h]; exact hB
+  · -- the readPoint's record is `B`'s: the walk and the vote keep it
+    have hR : (AC.receive sp h.readPoint t h.msg).latestConfirmed = B.latestConfirmed := by
+      revert hh
+      unfold AC.tryHead
+      dsimp only
+      split
+      · intro hh; cases hh
+      have hl : (AC.walk sp B Φ t false).1.latestConfirmed = B.latestConfirmed := rfl
+      generalize AC.walk sp B Φ t false = w at hl
+      obtain ⟨U, H, d⟩ := w
+      dsimp only at hl ⊢
+      split
+      · intro hh; cases hh
+      split
+      · intro hh; cases hh
+      · intro hh
+        obtain rfl := List.mem_singleton.mp hh
+        rw [(AC.receive_locks _).2]
+        exact hl
+    exact hx h hh v hv _ hsel _ (hR ▸ hB) (hR ▸ hext)
+
+/-- **Every record write of an AC call writes a selection of the call, against the record just
+before it.** If a property of nodes holds of the record before the call, and every selection of
+the call that does not extend a record with the property has the property, it holds of the
+record after the call. Restarts excluded. -/
+theorem good_step (Good : Node → Prop) (A : State sp.n) (Ψ : Frame sp.n) (t : Time)
+    (self : Fin sp.n) (c : (epbsAC sp).Call) (hc : c ≠ .restart)
+    (hsel : ∀ x, ACSelect A Ψ t c ((epbsAC sp).step self A Ψ t c).2
+      ((epbsAC sp).step self A Ψ t c).1 x →
+      ∀ cur, Good cur → ¬ Extends (eraseFrame Ψ) x cur → Good x)
+    (hA : Good A.latestConfirmed) :
+    Good ((epbsAC sp).step self A Ψ t c).1.latestConfirmed := by
+  classical
+  cases c with
+  | restart => exact absurd rfl hc
+  | toFG => exact hA
+  | proposal =>
+    change Good (AC.proposal sp (eraseState A) (eraseFrame Ψ) t).1.latestConfirmed
+    unfold AC.proposal
+    dsimp only
+    split <;> exact hA
+  | message m =>
+    refine tryHead_good Good (AC.optimistic sp (AC.receive sp (eraseState A) t m)
+      (eraseFrame Ψ) t) (eraseFrame Ψ) t self ?_ fun h hh v hv x hx =>
+        hsel x (Or.inl ⟨_, Or.inl ⟨h, hh, v, hv, rfl⟩, hx⟩)
+    have hU : Good (AC.receive sp (eraseState A) t m).latestConfirmed := by
+      rw [(AC.receive_locks m).2]; exact hA
+    refine optimistic_good Good _ _ t hU fun x hx hn =>
+      hsel x (Or.inl ⟨_, Or.inr (Or.inl ⟨m, rfl, rfl⟩), hx⟩) _ hU hn
+  | block B =>
+    have hU : (if ∃ D u, (D, u) ∈ (eraseState A).blocks ∧ D.root = (eraseBlock B).root then
+        eraseState A else
+        {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks}).latestConfirmed
+          = A.latestConfirmed := by
+      split <;> rfl
+    refine tryHead_good Good (AC.optimistic sp (if ∃ D u, (D, u) ∈ (eraseState A).blocks ∧
+        D.root = (eraseBlock B).root then eraseState A else
+        {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks})
+      (eraseFrame Ψ) t) (eraseFrame Ψ) t self ?_ fun h hh v hv x hx =>
+        hsel x (Or.inl ⟨_, Or.inl ⟨h, hh, v, hv, rfl⟩, hx⟩)
+    refine optimistic_good Good _ _ t (hU ▸ hA) fun x hx hn =>
+      hsel x (Or.inl ⟨_, Or.inr (Or.inr ⟨B, rfl, rfl⟩), hx⟩) _ (hU ▸ hA) hn
+  | tick =>
+    change Good (AC.tick sp (eraseState A) (eraseFrame Ψ) t self).1.latestConfirmed
+    have hsel' : ∀ x, ACSelect A Ψ t .tick (AC.tick sp (eraseState A) (eraseFrame Ψ) t self).2
+        (AC.tick sp (eraseState A) (eraseFrame Ψ) t self).1 x →
+        ∀ cur, Good cur → ¬ Extends (eraseFrame Ψ) x cur → Good x := hsel
+    revert hsel'
+    unfold AC.tick
+    dsimp only
+    split
+    · intro _; exact hA
+    split
+    · intro hsel'
+      exact tryHead_good Good (eraseState A) (eraseFrame Ψ) t self hA fun h hh v hv x hx =>
+        hsel' x (Or.inl ⟨_, Or.inl ⟨h, hh, v, hv, rfl⟩, hx⟩)
+    split
+    · intro hsel'
+      -- the regular update, then (maybe) a PTC walk that keeps the record
+      have hreg : ∃ qs, (if sp.slot t = 0 then eraseState A else
+          AC.regular sp (eraseState A) (eraseFrame Ψ) t (sp.slot t - 1)).tallies =
+            qs ++ A.tallies ∧
+          ((if sp.slot t = 0 then eraseState A else
+            AC.regular sp (eraseState A) (eraseFrame Ψ) t (sp.slot t - 1)).latestConfirmed =
+              A.latestConfirmed ∨
+          ∃ q ∈ qs, q.kind = .regular ∧ q.frame = eraseFrame Ψ ∧
+            Confirmation.getConfirmation q.frame q.slot q.heads =
+              some (if sp.slot t = 0 then eraseState A else
+                AC.regular sp (eraseState A) (eraseFrame Ψ) t (sp.slot t - 1)).latestConfirmed ∧
+            ¬ Extends (eraseFrame Ψ) (if sp.slot t = 0 then eraseState A else
+                AC.regular sp (eraseState A) (eraseFrame Ψ) t (sp.slot t - 1)).latestConfirmed
+              A.latestConfirmed) := by
+        split
+        · exact ⟨[], rfl, Or.inl rfl⟩
+        · obtain ⟨q₀, hq₀⟩ := regular_tallies (eraseState A) (eraseFrame Ψ) t (sp.slot t - 1)
+          rcases regular_lc (eraseState A) (eraseFrame Ψ) t (sp.slot t - 1) with h |
+            ⟨q, hq, hk, hf, hg, -, he⟩
+          · exact ⟨[q₀], hq₀, Or.inl h⟩
+          · exact ⟨[q], hq, Or.inr ⟨q, List.mem_singleton_self _, hk, hf, hg, he⟩⟩
+      revert hsel'
+      generalize (if sp.slot t = 0 then eraseState A else
+        AC.regular sp (eraseState A) (eraseFrame Ψ) t (sp.slot t - 1)) = U at hreg
+      obtain ⟨qs, hqs, hU⟩ := hreg
+      split
+      · intro hsel'
+        obtain ⟨q', hq'⟩ : ∃ q', (AC.walk sp U (eraseFrame Ψ) t false true).1.tallies =
+            q' :: U.tallies := ⟨_, rfl⟩
+        rcases hU with h | ⟨q, hq, hk, hf, hg, he⟩
+        · change Good U.latestConfirmed; rw [h]; exact hA
+        · refine hsel' _ (Or.inr ⟨q, ?_, hk, hf, hg⟩) _ hA he
+          rw [take_diff (qs := q' :: qs) (by
+            change (AC.walk sp U (eraseFrame Ψ) t false true).1.tallies = _
+            rw [hq', hqs]; rfl)]
+          exact List.mem_cons_of_mem _ hq
+      · intro hsel'
+        rcases hU with h | ⟨q, hq, hk, hf, hg, he⟩
+        · rw [h]; exact hA
+        · exact hsel' _ (Or.inr ⟨q, by rw [take_diff hqs]; exact hq, hk, hf, hg⟩) _ hA he
+    · intro _; exact hA
 
 end AC
 
