@@ -186,3 +186,5 @@ public import ConsensusLeanTest.Shape.Leaks
 public import ConsensusLeanTest.Shape.Realizable
 public import ConsensusLeanTest.Shape.Vacuity
 public import ConsensusLeanTest.Tactic.LinarithFrontEnd
+public import ConsensusLeanTest.Valset.Controls
+public import ConsensusLeanTest.Valset.FIFO
