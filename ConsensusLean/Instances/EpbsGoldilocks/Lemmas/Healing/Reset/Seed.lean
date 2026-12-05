@@ -290,7 +290,9 @@ theorem proposal_call_logged {i : Nat} {B : Beacon (Fintype.card V)} (hB : Propo
 set_option backward.isDefEq.respectTransparency false in
 /-- **The parent of an honest proposal is the head of its logged proposal call**: the
 proposing event logs a `.proposal` call returning a duty head, and the proposal's parent is a
-block of the store before that call whose erasure is the head. -/
+block of the store before that call whose erasure is the head. The FG payload is that store's
+proposal attestations for the head as the walk returns it (erased), which can differ from those
+for the stored parent in the on-chain filter. -/
 theorem proposal_parent_logged {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
     (hpos : 0 < B.slot) :
     let y := r.2.key B.proposer
@@ -299,18 +301,22 @@ theorem proposal_parent_logged {i : Nat} {B : Beacon (Fintype.card V)} (hB : Pro
       ((epbsAC (Family.params (Reads.atCut r y i))).proposal e.acPre ℓ.frame
         (evtTime r i)).2 = some (choice, h) ∧
       Pr ∈ (fgBeforeCall r y i pp).tree ∧ eraseBlock Pr = choice.head ∧
-      B.parent = some Pr.root := by
+      B.parent = some Pr.root ∧
+      B.fgPayload = (fgBeforeCall r y i pp).proposalAttestations (eraseBlock Pr) := by
   intro y
   obtain ⟨pp, e, he, hc, hpre, hfg⟩ := proposal_call_logged hB hpos
   have hreach := reachable_fgBeforeCall (r := r) y i pp
   have hF := (Store.cache_invariants _ _ _ _ hreach).1
   rw [hfg] at hF
-  obtain ⟨choice, h, Pr, hch, hPr, hd, hparent, -⟩ := proposed_parent_payload_at_read hB hpos hF
+  obtain ⟨choice, h, Pr, hch, hPr, hd, hparent, hpay⟩ :=
+    proposed_parent_payload_at_read hB hpos hF
   have hti : evtTime r i = slotStart r B.slot := by
     simp [evtTime, Model.Run.cutTime, hB.1, Model.Event.time, slotStart]
-  refine ⟨pp, e, _, choice, h, Pr, he, hc, rfl, ?_, hfg ▸ hPr, hd, hparent⟩
-  rw [hpre, hti]
-  exact hch
+  refine ⟨pp, e, _, choice, h, Pr, he, hc, rfl, ?_, hfg ▸ hPr, hd, hparent, ?_⟩
+  · rw [hpre, hti]
+    exact hch
+  · rw [hfg, hd]
+    exact hpay
 
 private theorem onChain_erase_store {sp : Goldilocks.AC.ACParams}
     {st : Store sp.toParams (epbsAC sp).Payload} {Pr : Beacon sp.n} {row}
@@ -324,6 +330,22 @@ private theorem onChain_erase_store {sp : Goldilocks.AC.ACParams}
     change st.blocks Pr.root = some Pr at hPr
     rw [hPr] at hh
     exact ⟨X, hX, (Option.some.inj hh) ▸ hanc, ha⟩
+
+open Goldilocks in
+/-- An erased head that is not itself the held block carries nothing on its chain: the store
+holds the raw block at that root, so the erased block is not in the tree. -/
+theorem not_onChain_erase_of_ne {sp : Goldilocks.AC.ACParams}
+    {st : Store sp.toParams (epbsAC sp).Payload} {Pr : Beacon sp.n} {row}
+    (hPr : Pr ∈ st.tree) (hne : eraseBlock Pr ≠ Pr) : ¬ st.OnChain (eraseBlock Pr) row := by
+  rintro ⟨X, hX, hanc, -⟩
+  have hmem : eraseBlock Pr ∈ st.tree := by
+    by_cases he : X = eraseBlock Pr
+    · exact he ▸ hX
+    · exact (Anc.mem hanc he).2
+  change st.blocks Pr.root = some (eraseBlock Pr) at hmem
+  change st.blocks Pr.root = some Pr at hPr
+  rw [hPr] at hmem
+  exact hne (Option.some.inj hmem).symm
 
 private theorem root_injOn {P : Goldilocks.Params} {ACP : Type} (st : Store P ACP) :
     Set.InjOn Block.root st.tree := by
