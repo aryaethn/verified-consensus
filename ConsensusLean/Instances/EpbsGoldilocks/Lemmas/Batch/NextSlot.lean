@@ -174,7 +174,8 @@ theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
   exact nextCast_above hv hnc hD hF hK hbH hs1 hg hbz ha₀ ha₀z ha₀u ha₀b
     (fun c jc hc hch hcs hcsl => healthyBallot_root hv hB hH hFrame hc hch hcs hcsl)
     hjl hvh hq hem has hbj hlines hS2
-    (fun hbF => nextCast_ready hv hnc hD hbH hg4 ha₀ ha₀s ha₀b hvE hjz hq hem has hFb hbj hbF)
+    (fun hbF => nextCast_ready hv hnc hD hbH hg4 ha₀ ha₀s ha₀b hvE hjz hq hem has hFb hbj
+      (castStore_anc_of_cut hv hq hem hbj hbF))
     (hRunStep _ j q a hjl hvh hq hem has IH)
 
 end Consensus.EpbsGoldilocks

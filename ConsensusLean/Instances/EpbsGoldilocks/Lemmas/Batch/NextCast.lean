@@ -57,6 +57,38 @@ theorem castCut_slot_le (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
     exact hle.trans_lt hnext
   exact (AC.lockSlot_iff.mp hb).1
 
+/-- **`b` below the finalized block of every store a cast can have read.** When `b` is in the
+voter's store before the event and below its finalized block after it, `b` is below the finalized
+block of every store between the cuts whose erased frame is the cast frame: the cast store holds
+`b` in its frame (`Family.castStore_in_cut`), so any such store holds a block of `b`'s root above
+its finalized block, which is `b` (roots are unique in the cut store). -/
+theorem castStore_anc_of_cut (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    {b : Beacon (Fintype.card V)} (hbj : b ∈ (Reads.atCut r v j).node.fg.tree)
+    (hbF : (Reads.atCut r v (j + 1)).node.fg.Anc (Reads.atCut r v (j + 1)).node.fg.F b) :
+    ∀ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams (Header (Fintype.card V)),
+      q.frame = eraseFrame st.toFrame → (Reads.atCut r v j).node.fg.tree ⊆ st.tree →
+      st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree → st.Anc st.F b := by
+  intro st hf _ hhi
+  obtain ⟨st₀, hr₀, -, hf₀, hlo₀, -, hFF, hanc, -⟩ := Family.castStore_in_cut hq ha
+  have hb₀ := hlo₀ hbj
+  have hmem : eraseBlock b ∈ q.frame.tree := by
+    rw [hf₀]
+    exact ⟨b, ⟨hb₀, hanc _ (Goldilocks.Store.cache_invariants _ _ _ st₀ hr₀).1 _ hb₀
+      (hFF.trans hbF)⟩, rfl⟩
+  rw [hf] at hmem
+  obtain ⟨B, ⟨hB, hFB⟩, hBe⟩ := hmem
+  have hroot : B.root = b.root := by
+    have := congrArg Goldilocks.Block.root hBe
+    exact this
+  have hR := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v (j + 1))).1
+  have hcoh := (Goldilocks.Store.accepted_tree _ _ _ _ hR).2.1
+  have hbj1 : b ∈ (Reads.atCut r v (j + 1)).node.fg.tree :=
+    Family.fg_blocks_mono hv v (Nat.le_succ j) hbj
+  obtain rfl : B = b := hcoh.1 (hhi hB) hbj1 hroot
+  exact hFB
+
 /-- **An honest next-slot cast in a drained run is at or above the candidate.** Let `v`, honest
 after event `j`, emit the slot-`(b.slot + 1)` HEAD `a` with the tally `q`, with the honest block
 `b` in its store before the event, and a seed ballot naming `b` of slot at least `u`. Given that
