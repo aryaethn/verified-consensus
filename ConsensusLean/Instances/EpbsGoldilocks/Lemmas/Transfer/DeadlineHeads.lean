@@ -107,4 +107,27 @@ theorem deadline_heads_agree {V : Type} [Fintype V] [DecidableEq V]
     simpa only [Finset.mem_filter, and_assoc] using
       (hAgree.2 s hs).2 hle _ _ hFwd hFrozen hRev v
 
+/-- The two deadline PTC comparisons use the same cast input as the HEAD comparison.
+The recorded cast retains its PTC pool in the next cut; the separate lower pool bound
+comes from the same witness construction. -/
+theorem deadline_ptc_of_castState {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g z : Time}
+    (hHealthy : HealthyRun r g) (hnet : NetService r g z)
+    {i j k : Nat} {y : V} {Q : Beacon (Fintype.card V)}
+    (hQ : HonestProposal r i Q) (hQs : Q.slot = k + 1)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hs : h.slot = Q.slot)
+    (ht : q.time = slotStart r Q.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time)
+    (hz : q.time ≤ z) (hg : g ≤ slotStart r k)
+    {A : State (Fintype.card V)} (hCS : CastState r y j q h A)
+    (hpre : (Reads.atCut r y j).node.ac.ptc ⊆ A.ptc) :
+    let P := eraseState (proposalRead ep r i (r.2.key Q.proposer) (slotStart r (k + 1))).node.ac
+    (∀ w t, (w, t) ∈ A.ptc → w.slot = k →
+      t < Goldilocks.AC.freeze (Family.params (Reads.atCut r y j)) (k + 1) → P.ptc.counts w) ∧
+    (∀ w t, (w, t) ∈ P.ptc → w.slot = k → A.ptc.counts w) := by
+  have hRestart := restarts_le_of_healthy hHealthy.1.1 hHealthy.2.2 hg
+  obtain ⟨-, -, -, -, -, -, -, -, hpost, -⟩ := castState_iff.mp hCS
+  exact deadline_ptc_of_relay hHealthy hnet hQ hQs hq hh hs ht hy hz hg
+    (hRestart _ _) (hRestart _ _) hpre hpost
+
 end Consensus.EpbsGoldilocks
