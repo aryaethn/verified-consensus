@@ -1258,8 +1258,7 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
         let A := eraseState e.acPre
         let Φ := eraseFrame ℓ.frame
         (Extends Φ x (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) x) ∧
-        Goldilocks.Anc (HonestBlocks r) L.node.fg.F B ∧
-        AC.domain (Family.params L) L.node.ac Ψ Ψ.tree x))
+        B ∈ Ψ.viableTree Ψ.tree))
     {z : Time} (net : NetService r g z) (deadline : slotStart r B.slot + 6 * r.1.ΔAC ≤ z)
     (proposed : Proposed ep r i B) (opening : B ∈ HonestBlocks r)
     (cast : ∀ k ∈ r.2.sel (.c1 B.slot), r.2.point.HonestAt (r.2.key k) r.2.horizon →
@@ -1279,7 +1278,8 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
   have hk : k ≤ r.2.events.length := Nat.findGreatest_le _
   have hon := (ready.readyCut_endCut hv).2.2.1
   have joined := batch_joined_of_healthy hv healthy hg ready hev
-  obtain ⟨anchor, endFloor, dom⟩ := evidence j e ℓ hev hpre hframe hj he hc htick
+  obtain ⟨anchor, viable⟩ := evidence j e ℓ hev hpre hframe hj he hc htick
+  have endFloor := viable.2.1.mono fun _ h => store_subset_honestBlocks hv hk hon h.1
   have hFB := ((Family.F_anc_le hv y (show j + 1 ≤ k by omega)).mono
     (store_subset_honestBlocks hv hk hon)).trans endFloor
   let Δ := r.1.ΔAC
@@ -1321,10 +1321,7 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
     unfold Wire.taggedRoot
     split <;> omega
   let Ψ := Goldilocks.Node.frame L.node
-  have hBend := Family.fg_blocks_mono hv y hjk.le hC.1
-  have hBΨ : B ∈ Ψ.tree := ⟨hBend, store_anc_of_held_anc (heldBlocks_coherent hv hnc)
-    (endFloor.mono honestBlocks_subset_held) hBend⟩
-  have held : ∃ C ∈ Ψ.tree, C.root = B.root := ⟨B, hBΨ, rfl⟩
+  have held : ∃ C ∈ Ψ.tree, C.root = B.root := ⟨B, viable.1, rfl⟩
   have above : Extends Ψ ⟨Ψ.F.root, .pending⟩ ⟨B.root, .pending⟩ := by
     have hb := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y k)).2.1
     apply anchored_of_bound _ _ held
@@ -1346,7 +1343,7 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
     (Φ := eraseFrame (Goldilocks.Node.frame (Reads.atCut r y j).node)) (t := t) (s := s) (by
       rw [(batch_regularPhase (r := r) y j s).1]; omega)
   rw [hpre] at hexp
-  refine protectedPrefixAt_of_lock ⟨above, record.symm ▸ hr, dom,
+  refine protectedPrefixAt_of_lock ⟨above, record.symm ▸ hr, ⟨B, viable, rfl, Or.inl rfl⟩,
     locks.symm ▸ lock, ?_, .refl, held⟩
   change (Family.params L).slot L.time ≤ _
   rw [ht, hslot]
@@ -1432,7 +1429,6 @@ theorem ProtectedPrefixAt.interval_of_lastWrite (hv : (epbsSystem ep V).Valid r)
       let G : Node := ⟨Ψ.F.root, .pending⟩
       RunExtends r x G ∨
         (Extends Ψ x (AC.anchor (Family.params U) U.node.ac Ψ U.time) ∧
-          (∃ X ∈ Ψ.tree, X.root = x.root) ∧
           (∀ (p : Nat) (e : LogEntry (Family.params L))
             (ℓ : Goldilocks.ACLabel (epbsAC (Family.params L))),
             (eventLog r y k)[p]? = some e → e.cut = .ac ℓ →
@@ -1447,8 +1443,21 @@ theorem ProtectedPrefixAt.interval_of_lastWrite (hv : (epbsSystem ep V).Valid r)
   have hf := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y (k + 1))).2.2.2
   have hb := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (k + 1))).2.1
   have floor := runExtends_of_floor_advance hv hon hb hf (Family.F_anc_succ hv y k)
-  rcases advance k hik hkj with h | ⟨hanchor, hx, write⟩
+  rcases advance k hik hkj with h | ⟨hanchor, write⟩
   · exact ⟨floor, Or.inl h⟩
+  let U := Reads.atCut r y (k + 1)
+  let Ψ := Goldilocks.Node.frame U.node
+  have hx : ∃ X ∈ Ψ.tree, X.root = x.root := by
+    by_cases h : x = AC.anchor (Family.params U) U.node.ac Ψ U.time
+    · rw [h]
+      rcases AC.anchor_cases (sp := Family.params U) (A := U.node.ac) (Φ := Ψ) (t := U.time) with
+        ha | ⟨l, hl, ha⟩
+      · exact ⟨Ψ.F, ⟨hf, .refl⟩, (congrArg Node.root ha).symm⟩
+      · rw [← ha]
+        exact AC.live_root hl
+    · rcases hanchor.cases_head with eq | ⟨X, ⟨B, hB, hBr, _⟩, _⟩
+      · exact (h eq).elim
+      · exact ⟨B, hB, hBr⟩
   have hbelow : let Ψ := Goldilocks.Node.frame (Reads.atCut r y (k + 1)).node
       Extends Ψ ⟨Ψ.F.root, .pending⟩ x := by
     intro Ψ
