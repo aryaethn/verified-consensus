@@ -192,7 +192,7 @@ theorem emitted_target_shape (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSys
 store `st` of honest blocks that extends the voter's store at the cut, and a frame block `b` with
 the root of an honest block `P` is `P`'s erasure, with `P` in `st` above its root; so the voter's
 finalized block at the cut is an honest ancestor of `P`. -/
-private theorem castStore_facts (hv : (epbsSystem ep V).Valid r)
+theorem castStore_facts (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {a : HeadVote (Fintype.card V)} {j : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
     (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
@@ -234,7 +234,7 @@ target names an honest block `T` above the lock's block `P` (of `c`'s slot or ea
 when equal) with its block entry (and envelope, when FULL) received before the freeze, is held
 and supported in the cast's views, and its target extends the lock's block `b` in the cast
 frame. -/
-private theorem ballot_cover (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+theorem ballot_cover (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
     (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
