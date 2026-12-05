@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 
 /-! # Honest proposals extend older slow locks (frame-window form)
 
@@ -30,6 +31,21 @@ theorem olderSlowCarry_iff {b : Beacon (Fintype.card V)} : OlderSlowCarry r b �
       ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = false →
         b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
         RunExtends r l.target ⟨b.root, .pending⟩ := Iff.rfl
+
+/-- **A held slow lock is below a regular confirmation of its slot** (step A of the slow carry,
+stock `lock_selection_candidate_provenance`): an honest writer, honest after its event `j`
+before the cut, appended a regular tally of the lock's slot confirming `x`, and the lock's target
+is refined-below `x` (`lock_writer_atCut`; an optimistic read writes only fast locks). -/
+theorem slowLock_regular_writer (hv : (epbsSystem ep V).Valid r) {l : Lock} {n : Nat} {v : V}
+    (hn : n ≤ r.2.events.length) (hvn : r.2.point.HonestAt v (r.2.cutTime n))
+    (hl : l ∈ (Reads.atCut r v n).node.ac.locks) (hslow : l.fast = false) :
+    ∃ w j q x, WrittenBy r l n w j q x ∧ q.kind = .regular ∧
+      Confirmation.getConfirmation q.frame q.slot q.heads = some x := by
+  obtain ⟨w, j, q, x, hW, hko⟩ := lock_writer_atCut hv hn hvn hl
+  obtain ⟨-, -, -, -, -, -, hc, -⟩ := writtenBy_iff.mp hW
+  rcases Compat.confirms_iff.mp hc with ⟨hk, hx⟩ | ⟨hk, -⟩
+  · exact ⟨w, j, q, x, hW, hk, hx⟩
+  · exact absurd (hko hk) (by rw [hslow]; decide)
 
 end Consensus.EpbsGoldilocks
 
