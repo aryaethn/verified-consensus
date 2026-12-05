@@ -33,6 +33,14 @@ def OldLift (lo : Nat) (P0 L : Local ep p) : Prop :=
       ∃ q ∈ qs, q.kind = .voter ∧ lo ≤ q.slot ∧ ∀ l ∈ L.node.ac.locks, l.slot < lo →
         ∃ x, LocalExtends L l.target x ∧ AC.UnlockOk q.frame q.heads x)
 
+theorem oldLift_iff {lo : Nat} {P0 L : Local ep p} : OldLift lo P0 L ↔
+    ∃ qs, L.node.ac.tallies = qs ++ P0.node.ac.tallies ∧
+      (∀ l ∈ L.node.ac.locks, l.slot < lo →
+        ∃ l₀ ∈ P0.node.ac.locks, l₀.slot = l.slot ∧ LocalExtends L l.target l₀.target) ∧
+      (P0.node.ac.voted < ((lo + 1 : Nat) : Int) → ((lo + 1 : Nat) : Int) ≤ L.node.ac.voted →
+        ∃ q ∈ qs, q.kind = .voter ∧ lo ≤ q.slot ∧ ∀ l ∈ L.node.ac.locks, l.slot < lo →
+          ∃ x, LocalExtends L l.target x ∧ AC.UnlockOk q.frame q.heads x) := Iff.rfl
+
 theorem oldLift_refl (lo : Nat) (P0 : Local ep p) : OldLift lo P0 P0 :=
   ⟨[], rfl, fun l hl _ => ⟨l, hl, rfl, LocalExtends.refl _⟩,
     fun h₁ h₂ => absurd (lt_of_lt_of_le h₁ h₂) (lt_irrefl _)⟩
