@@ -1457,3 +1457,32 @@ three cases.
 **Net.** The older disjunct follows from cases 1–3 under Healthy, relay and (C), except subcase
 3-after-freeze. That subcase is exactly where the optional sample cut would apply. B should state
 it as a named open premise rather than assume it. **Status:** argued, not mechanised.
+
+### 14c. The remaining case: B a viable head, no FULL child, frames equal up to slot k
+
+- **Why this is the only case left.** As H2 notes, `hTree` plus admission readiness
+  (`missingDependency`) rules out a FULL-binding child in the caster's frame but not in the
+  proposer's. So the caster's FULL rests on `B ∈ viableHeads` with no FULL child.
+- **The caster still needs `fullEligible` with `f = 0`, hence `¬parentViable Φ B`.** The frames
+  agree up to slot k, so this holds at the proposer too. Both B viable and its parent P non-viable
+  must hold in the same store.
+- **Heights.**
+  - `IsViable` (`Spec/FG/Store/View.lean:19-21`) with `h(B) = h(P)` cannot separate B from P.
+    - If `hmax ≤ h(P)`, both are viable.
+    - If `hmax = h(P) + 1`, B's viability needs `J ⪯ B` (or `hj + 1 < hmax`, which also makes P
+      viable). J is an entry at height `h(P)`, and the entry of that height on B's chain is P's
+      entry, which is `⪯ P`. So P is viable too.
+  - So `h(B) = h(P) + 1` with `hmax = h(P) + 2`. Some block W at `h(P) + 2` is in the shared
+    frame.
+- **Where W can be.**
+  - **On B's line through an EMPTY child.** W justifies B's entry, which needs a quorum of rows
+    naming B. So honest FG sources at B, so honest fast locks at or above `⟨B, pending⟩`, which
+    come from early optimistic origin votes.
+    - Relay then gives every later seat B before its freeze.
+    - With P non-viable (W is in the seat frames once the honest rows exist), B is eligible as
+      P's child, and honest slot-k walks reach B.
+    - Without the sample they choose EMPTY. `e > 0` gives `e > f`, so the caster chooses EMPTY.
+  - **Off-line, or on another branch.** This is (C), or an honest sibling that outscores B at P.
+- **Verdict.** This case is also excluded under Healthy, relay and (C). Together with §14b, the
+  older disjunct needs no open premise beyond (C) once `hTree` is in place. The "after-freeze W"
+  subcase of §14b is exactly H2's `hTree` exclusion. **Status:** argued, not mechanised.
