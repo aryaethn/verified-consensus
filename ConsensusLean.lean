@@ -156,6 +156,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
