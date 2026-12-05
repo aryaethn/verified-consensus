@@ -693,6 +693,54 @@ theorem regularRead_block_before_successor {V : Type} [Fintype V] [DecidableEq V
   obtain ⟨t, hB, htime⟩ := stored_block_entry hv _ hkB.1 hk (accept_tree hv hkB)
   exact ⟨t, htime.trans_lt hkt', hB⟩
 
+open Family in
+/-- The two target receipts and the ballot stamp survive the successor's actual walk.
+Frame membership is separate: a block in the AC pool need not belong to the walk frame. -/
+theorem regularRead_support_of_cast_receipts {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {j s : Nat}
+    {Q : Tally (Fintype.card V)} {a b : HeadVote (Fintype.card V)}
+    {A : State (Fintype.card V)}
+    (hHeads : (Reads.atCut r (r.2.key b.signer) j).node.ac.heads ⊆ A.heads)
+    (hBlocks : ∀ e ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.blocks,
+      e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks)
+    (hEnv : (Reads.atCut r (r.2.key b.signer) j).node.ac.envelopes ⊆ A.envelopes)
+    (hKeyed : ∀ B t, (B, t) ∈ A.blocks → ∀ D ∈ Q.frame.tree, D.root = B.root → D = B)
+    (hSlot : b.slot = (params (Reads.atCut r (r.2.key b.signer) j)).slot Q.time)
+    (hbs : b.slot = s + 1) (has : a.slot = s)
+    (hVote : ∃ t < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC,
+      (a, t) ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.heads)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ Q.frame.tree) (hBr : B.root = a.target.root)
+    (hBslot : B.slot ≤ a.slot) (hStatus : B.slot = a.slot → a.target.status = .pending)
+    (hBlock : ∃ t < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC,
+      (B, t) ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.blocks)
+    (hFull : a.target.status = .full → ∃ P t,
+      (P, t) ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.envelopes ∧
+      t < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ P.Binds B id) :
+    let sp := params (Reads.atCut r (r.2.key b.signer) j)
+    a ∈ (AC.views sp A Q.frame Q.time false).support := by
+  intro sp
+  have hs : sp.slot Q.time = s + 1 := hSlot.symm.trans hbs
+  have hF : Goldilocks.AC.freeze sp (sp.slot Q.time) = 4 * r.1.ΔAC * s + 3 * r.1.ΔAC := by
+    rw [hs]
+    unfold Goldilocks.AC.freeze
+    rw [show ((s + 1 : Nat) : Int) - 1 = s by omega]
+    rfl
+  obtain ⟨t, ht, hBt⟩ := hBlock
+  have hBtA : (B, t) ∈ A.blocks := by
+    rcases hBlocks _ hBt with h | h
+    · exact h
+    · change (eraseBlock B, t) ∈ A.blocks at h
+      have hEq : B = eraseBlock B := hKeyed _ _ h _ hB rfl
+      rwa [← hEq] at h
+  refine (AC.views_mem_of_pool (hs ▸ Nat.succ_ne_zero s) ?_ ?_ ⟨B, hB, hBr, hBslot, hStatus⟩
+    ⟨B, t, hBtA, hBr, hF.symm ▸ ht⟩ ?_).2
+  · rw [hs, Nat.add_sub_cancel]; exact has
+  · obtain ⟨u, hu, ha⟩ := hVote
+    exact ⟨u, hF.symm ▸ hu, hHeads ha⟩
+  · intro hf
+    obtain ⟨P, u, hP, hu, hPB⟩ := hFull hf
+    exact ⟨P, u, B, t, hEnv hP, hF.symm ▸ hu, hBtA, hBr, hPB⟩
+
 open Classical in
 /-- The supporters of a regular majority give a strict majority of unique supporters in
 the successor view. The backward relay accounts for all held names, including merged ones.
