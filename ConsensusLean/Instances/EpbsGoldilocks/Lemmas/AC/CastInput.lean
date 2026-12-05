@@ -30,7 +30,7 @@ tallies (`CastAppend`), so every emitted HEAD of an event has its pre-cast state
 `walkInput_of_head_cast_retains_payload`, `head_cast_payload_at_next_cut`). -/
 
 -- The cast exports share the private `castInput_atCut` destructuring.
-set_option linter.style.longFile 2400
+set_option linter.style.longFile 2600
 
 public section
 
