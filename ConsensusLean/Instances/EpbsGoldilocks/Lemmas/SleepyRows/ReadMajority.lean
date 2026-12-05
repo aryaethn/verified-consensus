@@ -331,6 +331,7 @@ theorem next_head_pooled (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.hori
   have hcast := head_held_of_row hv (headRelayRow_of_service hv hsvc) (hjt ▸ hhon) hsend
     (hm0.trans hlo) (T := updateTime r m)
     (by
+      rw [max_eq_left (hm0.trans hlo)]
       have hmx : max (evtTime r j) (4 * r.1.ΔAC * a.slot) ≤
           4 * r.1.ΔAC * a.slot + r.1.ΔAC := max_le hhi (by linarith)
       rw [ham] at hmx ⊢; unfold updateTime; push_cast at hmx ⊢; linarith)
