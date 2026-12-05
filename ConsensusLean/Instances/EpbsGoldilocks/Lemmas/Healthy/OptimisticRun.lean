@@ -381,6 +381,43 @@ theorem window_read_of_batch (hv : (epbsSystem ep V).Valid r)
     (lockComparable_of_parts v x s _ _ _ hfast hslow) hDom hX hJ hP
     (fullBatch_of_votes fun k hk => (hvotes k hk).elim fun a ha => ⟨a, ha.1, ha.2.2⟩) hRu⟩
 
+/-- **The slot's HEAD committee has `committeeSize` seats** on a valid run (the selection is
+admitted, `selection`'s `.sized headSeats`). -/
+theorem sel_c1_card (hv : (epbsSystem ep V).Valid r) (s : Nat)
+    (L : Family.Local ep (Model.pubOf r.1)) :
+    (r.2.sel (.c1 s)).card = (Family.params L).committeeSize := by
+  have h : (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) :=
+    (hv : r.2.ExecutionValid).selValid (.c1 s)
+  rw [h, min_comm]
+  rfl
+
+open Classical in
+/-- **Fewer than a quarter of the slot's seats are faulty at `τ`** under the Healthy batch's
+fault bound at the horizon, for `τ` up to the horizon. -/
+theorem honestSeats_fault {s : Nat} (hfb : HeadFaultBound ep r s 4 r.2.horizon) {τ : Time}
+    (hτ : τ ≤ r.2.horizon) :
+    4 * (r.2.sel (.c1 s) \ (r.2.sel (.c1 s)).filter
+      (fun k => r.2.point.HonestAt (r.2.key k) τ)).card < (r.2.sel (.c1 s)).card := by
+  classical
+  have hsub : (r.2.sel (.c1 s) \ (r.2.sel (.c1 s)).filter
+      (fun k => r.2.point.HonestAt (r.2.key k) τ)).map r.2.key.toEmbedding ⊆
+      (r.2.sel (.c1 s)).map r.2.key.toEmbedding ∩ r.2.point.faultyAt r.2.horizon := by
+    intro y hy
+    obtain ⟨k, hk, rfl⟩ := Finset.mem_map.mp hy
+    obtain ⟨hks, hkh⟩ := Finset.mem_sdiff.mp hk
+    refine Finset.mem_inter.mpr ⟨Finset.mem_map_of_mem _ hks, ?_⟩
+    have hf : r.2.key k ∈ r.2.point.faultyAt τ := by
+      by_contra h
+      exact hkh (Finset.mem_filter.mpr ⟨hks, h⟩)
+    exact r.2.point.faultyAt_mono hτ hf
+  have hle := Finset.card_le_card hsub
+  rw [Finset.card_map] at hle
+  have hfb' : 4 * ((r.2.sel (.c1 s)).map r.2.key.toEmbedding ∩
+      r.2.point.faultyAt r.2.horizon).card < ((r.2.sel (.c1 s)).map r.2.key.toEmbedding).card :=
+    hfb
+  rw [Finset.card_map] at hfb'
+  omega
+
 /-- A vote in the full view names a target rooted in the frame. -/
 theorem root_of_support {n : Nat} {A : State n} {Φ : Frame n} {s : Nat} {a : HeadVote n}
     (ha : a ∈ (A.headView Φ s ⊤).support) : ∃ B ∈ Φ.tree, B.root = a.target.root := by
