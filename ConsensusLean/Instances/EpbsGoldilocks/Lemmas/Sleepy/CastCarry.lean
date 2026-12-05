@@ -380,6 +380,61 @@ theorem cast_predecessor_envelope_stamp (sleepy : SleepyRun r)
   rw [hs, Nat.add_sub_cancel] at hfreeze
   exact ⟨P, u, hum, hfreeze.symm ▸ hu, hbind⟩
 
+/-- A prior-slot emission extends the origin by the strict-event induction whenever
+its slot is strictly newer than the origin's. Same-label votes need separate counting. -/
+theorem predecessor_extends_of_votesBefore (hv : (epbsSystem ep V).Valid r)
+    {a c : HeadVote (Fintype.card V)} {i j s : Nat} {x : Node}
+    (votes : VotesBefore r j) (hx : OriginBy r r.2.horizon s x)
+    (ha : EmittedAt r a j) (hc : EmittedAt r c i) (hca : c.slot + 1 = a.slot) (hs : s < c.slot) :
+    RunExtends r x c.target := by
+  obtain ⟨Q, hQ, hQa, _⟩ := emittedAt_iff.mp ha
+  obtain ⟨C, hC, hCc, hCh⟩ := emittedAt_iff.mp hc
+  have hlo := (head_cast_sends hv hQ hQa).2.2.1
+  have hhi := (head_cast_sends hv hC hCc).2.2.2
+  rw [← hca, Nat.cast_add, Nat.cast_one, mul_add, mul_one] at hlo
+  have hlt : evtTime r i < evtTime r j := by linarith [r.1.ΔAC_pos]
+  have hij : i < j := by
+    by_contra! hji
+    exact (not_lt_of_ge (Family.evtTime_le_evtTime hv hji (emittedAt_lt_length hv hc))) hlt
+  obtain ⟨p, hp⟩ := honestHeadAt_of_recorded hv hC hCc hCh
+  exact votes.extends hx hij hp hs
+
+/-- Above the origin, the older-slot induction supplies the line of every honest predecessor
+ballot. Service makes those ballots countable in the successor's actual voter view. -/
+theorem older_origin_view_certificate (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
+    {a : HeadVote (Fintype.card V)} {j s : Nat} {x : Node} (votes : VotesBefore r j)
+    (hx : OriginBy r r.2.horizon s x) (hs : s < a.slot - 1)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hy : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j))
+    (hF : RunExtends r ⟨q.frame.F.root, .pending⟩ x)
+    (hFj : RunExtends r ⟨(Reads.atCut r (r.2.key a.signer) j).node.fg.F.root, .pending⟩
+      ⟨q.frame.F.root, .pending⟩)
+    (hxΦ : ∃ X ∈ q.frame.tree, X.root = x.root) (hne : (r.2.sel (.c1 (a.slot - 1))).Nonempty) :
+    ∃ H ⊆ q.heads.participants, q.heads.participants.card < 2 * H.card ∧
+      ∀ k ∈ H, ∃ c ∈ q.heads.held, c.signer = k ∧ c ∈ q.heads.support ∧
+        Extends q.frame x c.target ∧ ∀ b ∈ q.heads.held, b.signer = k → b = c := by
+  have hv := sleepy.1.1
+  obtain ⟨hsend, htime, _, _⟩ := head_cast_sends hv hq hqa
+  have ha := emittedAt_iff.mpr ⟨q, hq, hqa, htime.symm ▸ hy⟩
+  have onLine {c i} (hc : EmittedAt r c i) (hcs : c.slot = a.slot - 1) :
+      RunExtends r x c.target :=
+    predecessor_extends_of_votesBefore hv votes hx ha hc (by omega) (by omega)
+  have target {c i} (hc : EmittedAt r c i) (hcs : c.slot = a.slot - 1) :=
+    cast_predecessor_target_stamp sleepy svc hq hqa hy hc (by omega)
+      (runExtends_trans hF (onLine hc hcs)) hFj
+  apply nextSlot_view_certificate sleepy svc (show a.slot = (a.slot - 1) + 1 by omega)
+    hq hqa (htime.symm ▸ hy) hne
+  · intro c i hc hcs _
+    obtain ⟨B, hB, hBr, _⟩ := target hc hcs
+    exact castFrame_extends_of_run sleepy hsend.2.1 hy hq hqa hxΦ ⟨B, hB, hBr⟩ (onLine hc hcs)
+  · intro _ _ W hblocks p e ℓ he hℓ hfr hjoin hrow henv c i hc hcs _
+    obtain ⟨B, hB, hBr, hBs, hpending, u, hu, hb⟩ := target hc hcs
+    have hbW := hblocks hb
+    refine ⟨⟨B, hB, hBr, hBs, hpending⟩, ⟨B, u, hbW, hBr, hu⟩, fun hfull => ?_⟩
+    obtain ⟨P, v, hP, hv, hbind⟩ := cast_predecessor_envelope_stamp sleepy svc hq hqa ha hc
+      (by omega) hfull he hℓ hfr hjoin (tallyDelta_eq e ▸ hrow) hB hBr
+    exact ⟨P, v, B, u, henv hP, hv, hbW, hBr, hbind⟩
+
 /-- Isolate the unfinished branch of the causal cast step: the exact origin is above the
 cast root, and the walk's locks are already compatible with it. -/
 theorem sleepy_cast_step_of_above_root (sleepy : SleepyRun r) (svc : ACServiceBefore r r.2.horizon)
