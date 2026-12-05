@@ -7,6 +7,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCount
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DomainLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalServiceWindow
 import Mathlib.Tactic.Ring
@@ -527,6 +528,27 @@ theorem proposerTop_viable (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyste
   have hFW : st.toFrame.Anc st.toFrame.F W := hFB₀'.trans hB₀W
   have hWt : W ∈ st.toFrame.tree := ⟨hW, Goldilocks.Anc.mono (fun _ h => h.1) hFW⟩
   exact ⟨hB₀, hFB₀', W, ⟨hWt, ⟨W, hWt, rfl⟩⟩, hWv, hB₀W⟩
+
+/-- **A high honest block is above or below the proposer's finalized block** (beacon level).
+At the cut `j + 1` before the proposal, the proposer's store's finalized block `F` and a block `P`
+held above `H` by an honest node are comparable in the honest tree (Joint's
+`castFinalized_comparable`, applied to the proposer's store). When `F` is below `P`, `P`'s target
+nodes are in the proposer's frame (`proposerLockInputs_of_carry`'s `hlF`); when `F` is above `P`,
+a PENDING node of `P` is below `⟨F, PENDING⟩`, and a FULL or EMPTY node needs `F`'s chain to take
+its status. -/
+theorem proposerF_comparable_high (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    (hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V) {H : Nat}
+    {Q : Lock → Nat → Prop} (hA : AttSourcedByLock r Q H) {P : Beacon (Fintype.card V)}
+    {x : V} {k : Nat} (hk : k ≤ r.2.events.length) (hx : r.2.point.HonestAt x (r.2.cutTime k))
+    (hPx : P ∈ (Reads.atCut r x k).node.fg.tree)
+    (hPh : H < ((Reads.atCut r x k).node.fg.σ P.root).h) {y : V} {j : Nat}
+    (hj : j < r.2.events.length) (hyh : r.2.point.HonestAt y (r.2.cutTime (j + 1)))
+    (hlines : ∀ l n, n ≤ j → Q l n → RootsComparable r l.target.root P.root) :
+    Goldilocks.Anc (HonestBlocks r) P (Reads.atCut r y (j + 1)).node.fg.F ∨
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y (j + 1)).node.fg.F P :=
+  castFinalized_comparable hv hnc hf hA hk hx hPx hPh hj hyh
+    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).1 (fun _ h => h) hlines
 
 end Consensus.EpbsGoldilocks
 
