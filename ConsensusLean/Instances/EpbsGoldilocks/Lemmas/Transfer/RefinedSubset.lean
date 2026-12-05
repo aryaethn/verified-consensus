@@ -230,6 +230,43 @@ theorem reflect_of_root_inj {n : Nat} {Φ Ψ : Frame n} (hΦ : Goldilocks.Cohere
       obtain ⟨hX, hXZ'⟩ := ih hZ'Y.1
       exact ⟨hX, hXZ'.tail hZ'Y⟩
 
+/-- A proposer-supported target scores the same shared node in both frames above
+the effective floor, even when the caster has extra old blocks. -/
+theorem extends_iff_above_deadline_floor {n k : Nat} {Φ Ψ : Frame n}
+    (hΦ : Goldilocks.Coherent Φ.tree) (hΨ : Goldilocks.Coherent Ψ.tree)
+    (hRp : ∀ X ∈ Φ.tree, Φ.Anc Φ.F X)
+    (hRq : ∀ X ∈ Ψ.tree, Ψ.Anc Ψ.F X)
+    (hSub : ∀ X ∈ Φ.tree, X.slot ≤ k → (Ψ.F ∈ Φ.tree → Φ.Anc Ψ.F X) → X ∈ Ψ.tree)
+    (hRoot : Ψ.F ∈ Φ.tree → ∀ X ∈ Φ.tree, ∀ T ∈ Ψ.tree, X.root = T.root → X = T)
+    {Y B : Beacon n} (hY : Y ∈ Φ.tree) (hYs : Y.slot ≤ k)
+    (hAbove : Ψ.F ∈ Φ.tree → Φ.Anc Ψ.F Y)
+    (hB : B ∈ Φ.tree) (hBs : B.slot ≤ k) {z : Node} (hBr : B.root = z.root)
+    (st : Status) : Extends Φ ⟨Y.root, st⟩ z ↔ Extends Ψ ⟨Y.root, st⟩ z := by
+  by_cases hm : Ψ.F ∈ Φ.tree ∧ Ψ.F ≠ Φ.F
+  · obtain ⟨hFq, hNe⟩ := hm
+    have hLT := (Goldilocks.Anc.slot_le hΦ (hRp Ψ.F hFq)).2 hNe.symm
+    constructor
+    · intro h
+      refine extends_transport_between (fun X hX j hYX hXz => ?_) h
+      obtain ⟨X', hX', hXr, hYX'⟩ := anc_of_extends hΦ.1 hY hYX
+      obtain rfl := hΦ.1 hX' hX hXr
+      obtain ⟨D, hD, hDr, hXD⟩ := slot_le_of_extends hΦ.1 hXz hX' rfl
+      obtain rfl := hΦ.1 hD hB (hDr.trans hBr.symm)
+      exact hSub X' hX' (hXD.trans hBs) (fun _ => (hAbove hFq).trans hYX')
+    · intro h
+      refine extends_transport_between (fun X hX j _ hXz => ?_) h
+      obtain ⟨D, hD, hDr, hXD⟩ := anc_of_extends hΨ.1 hX hXz
+      obtain rfl := hRoot hFq B hB D hD (hBr.trans hDr.symm)
+      exact (reflect_of_root_inj hΨ hRp (hRoot hFq) hLT (hRq X hX) hB hXD).1
+  · have hFull X (hX : X ∈ Φ.tree) (hXs : X.slot ≤ k) : X ∈ Ψ.tree := by
+      apply hSub X hX hXs
+      intro hFq
+      have hEq : Ψ.F = Φ.F := by by_contra hn; exact hm ⟨hFq, hn⟩
+      rw [hEq]
+      exact hRp X hX
+    exact ⟨extends_transport_of_sub hΦ.1 hFull hB hBr hBs,
+      extends_reflect_of_shared hΦ hΨ hRp hFull hY hYs hB hBs hBr⟩
+
 /-- **A refined path passes the PENDING node of every block strictly between its ends.** -/
 theorem extends_split_at_pending {n : Nat} {Φ : Frame n}
     (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) (hΦ : Goldilocks.Coherent Φ.tree)
@@ -1019,9 +1056,9 @@ theorem walk_eq_pending_of_proposer_checkpoint {sp : Goldilocks.AC.ACParams}
 `DeadlineReplayWithRivalGate`, with the FULL and EMPTY rival transports guarded by the
 proposer's walk from its anchor (`Extends p.frame ap`) instead of the caster's frame, so that
 they also reach splits above a finalized block of the caster newer than the proposer's. -/
-abbrev DeadlineReplaySubset {sp : Goldilocks.AC.ACParams} (P : State sp.n) (k : Nat)
+abbrev DeadlineReplaySubsetFor {sp : Goldilocks.AC.ACParams} (P A : State sp.n) (k : Nat)
     (p q : Tally sp.n) (Q : Beacon sp.n) (h : HeadVote sp.n) (post : State sp.n) : Prop :=
-  ∃ A ap aq dp dq, WalkInput sp q false A ∧
+  ∃ ap aq dp dq, WalkInput sp q false A ∧
     p.walkDomain = some (ap, dp) ∧ q.walkDomain = some (aq, dq) ∧ A.ptc ⊆ post.ptc ∧
     (Q ∈ q.frame.viableHeads →
     (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
@@ -1059,6 +1096,11 @@ abbrev DeadlineReplaySubset {sp : Goldilocks.AC.ACParams} (P : State sp.n) (k : 
     (AC.walk sp A q.frame q.time false).2.1 = ⟨Q.root, .pending⟩ ∧
     h.target = ⟨Q.root, .pending⟩)
 
+/-- The deadline replay result for some cast walk input (`DeadlineReplaySubsetFor`). -/
+abbrev DeadlineReplaySubset {sp : Goldilocks.AC.ACParams} (P : State sp.n) (k : Nat)
+    (p q : Tally sp.n) (Q : Beacon sp.n) (h : HeadVote sp.n) (post : State sp.n) : Prop :=
+  ∃ A, DeadlineReplaySubsetFor P A k p q Q h post
+
 /-- **The deadline replay, the proposer's old tree included in the caster's above both finalized
 blocks.** As `deadline_walk_of_proposer_replay_of_ready_with_empty`, with tree equality
 replaced by inclusion and the freeze condition on the caster's extra old blocks. When the caster
@@ -1075,8 +1117,9 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
     (hq : q ∈ Reads.talliesAt r y j) {h : HeadVote (Fintype.card V)}
     (hh : q.emittedHead = some h) (hs : h.slot = Q.slot)
     (ht : q.time = slotStart r Q.slot + r.1.ΔAC) (hMem : Q ∈ q.frame.tree)
+    {A : State (Family.params (Reads.atCut r y j)).n}
     (hCast : let sp := Family.params (Reads.atCut r y j)
-      ∃ A, WalkInput sp q false A ∧
+      WalkInput sp q false A ∧
         (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
         sp.slot q.time = Q.slot ∧ AC.uniqueProposal sp A q.frame Q.slot Q ∧
         A.ptc ⊆ (Reads.atCut r y (j + 1)).node.ac.ptc ∧
@@ -1115,9 +1158,9 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
         (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending ∨
       (∀ R ∈ p.frame.tree, ChildBinds R Q .empty → R ∈ p.frame.viableHeads ∨
         ∃ C ∈ p.frame.viableTree p.frame.tree, ChildBinds R C .empty)) :
-    DeadlineReplaySubset (sp := Family.params (Reads.atCut r y j))
+    DeadlineReplaySubsetFor (sp := Family.params (Reads.atCut r y j))
       (eraseState (proposalRead ep r i (r.2.key Q.proposer)
-        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) k p q Q h (Reads.atCut r y (j + 1)).node.ac := by
+        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) A k p q Q h (Reads.atCut r y (j + 1)).node.ac := by
   classical
   let sp := Family.params (Reads.atCut r y j)
   let P := eraseState (proposalRead ep r i (r.2.key Q.proposer)
@@ -1175,7 +1218,7 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
   have hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨R.root, u⟩ :=
     recorded_proposer_tip_of_binding hQs hQ.1 hp hpk hFrameP hRp hBind
       (hResolved.imp_right fun hEmpty he => hEmpty R hRp (he ▸ hBind))
-  obtain ⟨A, hA, ⟨self, e, he, hem⟩, hTime, hProposal, hPtc, hKeep, hReady⟩ := hCast
+  obtain ⟨hA, ⟨self, e, he, hem⟩, hTime, hProposal, hPtc, hKeep, hReady⟩ := hCast
   have hRawS : ∀ X ∈ q.frame.tree, X.slot ≤ k →
       (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F X) →
       X ∈ castWalkSet A q → X ∈ p.frame.tree := by
@@ -1207,7 +1250,7 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
     exact ⟨E, hHeld, hBinds, t, hObs⟩
   have hSlotsQ : ∀ B ∈ q.frame.tree, B.slot ≤ k + 1 :=
     fun B hB => (cast_frame_slot_le hv hq hh B hB).trans_eq (hs.trans hQs)
-  refine ⟨A, ap, aq, dp, dq, hA, hPd, hQd, hPtc,
+  refine ⟨ap, aq, dp, dq, hA, hPd, hQd, hPtc,
     fun hQViable hLocks hPrefixStatus hPrefixChild hPrefixEnd
       hSplitF hSplitOlder hSplitE hFrozenPtc hLivePtc => ?_⟩
   have hFrozenViable : ∃ W ∈ q.frame.viableHeads, W ∈ q.frame.tree ∧ q.frame.Anc Q W ∧
