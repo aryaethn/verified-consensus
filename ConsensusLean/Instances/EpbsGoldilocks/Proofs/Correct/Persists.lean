@@ -1157,13 +1157,11 @@ private theorem outage_lock_carry_to_cut {r : (epbsSystem ep V).Run} {T b₀ b�
     (hi : r.2.events[i]? = some (.tick y u))
     (hu : u = 4 * r.1.ΔAC * (seed.slot + 1 : Nat) + 2 * r.1.ΔAC)
     (genesis : RunExtends r ⟨ep.genesisRoot, .pending⟩ a)
-    (inputs : ∀ j, i ≤ j → j < m →
-      let sp := Family.params (Reads.atCut r y j)
-      let s := sp.slot (evtTime r j) - 1
-      sp.slot (evtTime r j) ≤ seed.expiry ∧ OutageLiveFastCompatible r a j ∧
-      ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts s ∧
-      evtTime r j ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon ∧
-      OutageCarryCasts r b₁ a y j)
+    (window : let sp := Family.params (Reads.atCut r y m)
+      ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts seed.slot ∧
+      r.2.cutTime m ≤ ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon ∧
+      sp.slot (r.2.cutTime m) ≤ seed.expiry)
+    (inputs : ∀ j, i ≤ j → j < m → OutageLiveFastCompatible r a j ∧ OutageCarryCasts r b₁ a y j)
     {e : LogEntry (Family.params (Reads.atCut r y i))} (he : (eventLog r y i)[0]? = some e)
     (armed : ∃ x, RunExtends r a x ∧ { seed with target := x } ∈ e.acPost.locks)
     (ready : ∀ l ∈ e.acPost.locks, l.slot = seed.slot →
@@ -1180,9 +1178,20 @@ private theorem outage_lock_carry_to_cut {r : (epbsSystem ep V).Run} {T b₀ b�
       ∀ l ∈ L.node.ac.locks, l.slot = seed.slot →
         FullReadyIn (eraseFrame L.node.fg.toFrame) L.node.ac l.target
   have carry (j : Nat) (hij : i ≤ j) (hjm : j < m) := by
-    obtain ⟨live, locks, hw, hz, casts⟩ := inputs j hij hjm
+    let sp := Family.params (Reads.atCut r y j)
+    let s := sp.slot (evtTime r j) - 1
+    have ht : evtTime r j ≤ r.2.cutTime m :=
+      ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1).cutTime_mono
+        (j + 1) m (by omega) hy.1
+    have live : sp.slot (evtTime r j) ≤ seed.expiry :=
+      (Family.clock_slot_mono (L := Reads.atCut r y j) ht).trans window.2.2
+    have hw' : ProtocolBlocks.outageWinStart sp b₀ r.2.horizon ≤ sp.ts s := by
+      have h := outage_writer_slot_lt clean.1 hi hu hij (hjm.trans_le hy.1)
+      have hs : seed.slot ≤ s := Nat.le_sub_one_of_lt h
+      exact window.1.trans ((ProtocolBlocks.ts_le_iff sp).2 (by exact_mod_cast hs))
+    obtain ⟨locks, casts⟩ := inputs j hij hjm
     exact outage_event_lock_carry clean hout (honestCut_of_le clean.1 (by omega) hy)
-      (seed := seed) live genesis locks hw hz casts hi hij hu
+      (seed := seed) live genesis locks hw' (ht.trans window.2.1) casts hi hij hu
   suffices hall : ∀ k, i < k → k ≤ m → protectedAt k from hall m him le_rfl
   intro k
   induction k with
