@@ -34,15 +34,6 @@ open Family Wire Goldilocks
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
-/-- The full replay of an event's call log is the store after the event. To be supplied by the
-call-store replay (`Lemmas/Healing/Reset/CallStore.lean`, its `ShareFrame.replay`). -/
-def CallReplayFull (r : (epbsSystem ep V).Run) : Prop :=
-  ∀ y i, fgBeforeCall r y i (eventLog r y i).length = (Reads.atCut r y (i + 1)).node.fg
-
-theorem callReplayFull_iff (r : (epbsSystem ep V).Run) : CallReplayFull r ↔
-    ∀ y i, fgBeforeCall r y i (eventLog r y i).length = (Reads.atCut r y (i + 1)).node.fg :=
-  Iff.rfl
-
 /-- A property false at `0` and true at `m` first becomes true at some step before `m`. -/
 theorem exists_first_step {P : Nat → Prop} (h0 : ¬ P 0) {m : Nat} (hm : P m) :
     ∃ l < m, ¬ P l ∧ P (l + 1) := by
@@ -135,14 +126,14 @@ theorem fgBeforeCall_mono (y : V) (i : Nat) {p q : Nat} (h : p ≤ q) :
         | attest B sg => exact ih
 
 /-- **The finalized block moves down the tree**: from a call's store at event `l` to the store at
-any later cut `j`. -/
-theorem fgBeforeCall_F_anc (hrf : CallReplayFull r) (y : V) {l : Nat} (p : Nat) {j : Nat}
+any later cut `j` (the full replay of an event's log is the store after it, `CallReplayFull`). -/
+theorem fgBeforeCall_F_anc (y : V) {l : Nat} (p : Nat) {j : Nat}
     (hlj : l < j) :
     (fgBeforeCall r y l p).tree ⊆ (Reads.atCut r y j).node.fg.tree ∧
       (Reads.atCut r y j).node.fg.Anc (fgBeforeCall r y l p).F (Reads.atCut r y j).node.fg.F := by
   induction j, hlj using Nat.le_induction with
   | base =>
-    rw [← (callReplayFull_iff r).mp hrf y l]
+    rw [← CallReplayFull y l]
     by_cases hp : p ≤ (eventLog r y l).length
     · exact fgBeforeCall_mono y l hp
     · have : fgBeforeCall r y l p = fgBeforeCall r y l (eventLog r y l).length := by
@@ -154,7 +145,7 @@ theorem fgBeforeCall_F_anc (hrf : CallReplayFull r) (y : V) {l : Nat} (p : Nat) 
     have h0 : fgBeforeCall r y j 0 = (Reads.atCut r y j).node.fg := by
       simp [fgBeforeCall]
     have hstep := fgBeforeCall_mono (r := r) y j (Nat.zero_le (eventLog r y j).length)
-    rw [h0, (callReplayFull_iff r).mp hrf y j] at hstep
+    rw [h0, CallReplayFull y j] at hstep
     exact ⟨ih.1.trans hstep.1, (Anc.mono hstep.1 ih.2).trans hstep.2⟩
 
 /-- **A logged block call on an ancestor of a block above the reader's later finalized block
@@ -163,7 +154,7 @@ leaves it in the reader's tree.** The call store's finalized block is below the 
 call accepts (`accepted_of_logged_call`, the parent being stored before the call); above it, the
 ancestor is already stored. -/
 theorem tree_of_logged_call (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
-    (hrf : CallReplayFull r) {x : V} {i₀ p₀ : Nat} {e₀} {C : Beacon (Fintype.card V)}
+    {x : V} {i₀ p₀ : Nat} {e₀} {C : Beacon (Fintype.card V)}
     (he₀ : (eventLog r x i₀)[p₀]? = some e₀) (hc₀ : e₀.cut = .fg (.block C true))
     {y : V} {l p : Nat} {e} {acc : Bool}
     (he : (eventLog r y l)[p]? = some e) (hc : e.cut = .fg (.block C acc))
@@ -182,7 +173,7 @@ theorem tree_of_logged_call (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyst
   have hr := reachable_fgBeforeCall (r := r) y l p
   have hFm : (fgBeforeCall r y l p).F ∈ (fgBeforeCall r y l p).tree :=
     (Store.cache_invariants _ _ _ _ hr).1
-  obtain ⟨-, hFF⟩ := fgBeforeCall_F_anc hrf y p hlj
+  obtain ⟨-, hFF⟩ := fgBeforeCall_F_anc y p hlj
   have hF'B := (Anc.mono (fun _ h => held h) hFF).trans hFB
   rcases Anc.total hU hF'B hCB with hle | hle
   · by_cases hCs : C ∈ (fgBeforeCall r y l p).tree
@@ -216,7 +207,7 @@ theorem served_ancestor (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem e
     {avail : PayloadId → Time → Prop} (hadm : Admissible ep r avail) {g : Time}
     (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hne : NoEarlyCopy r) (hnw : NewWrapperReleased r) (hop : OwnPartsNow r)
-    (hsn : SeenNotFuture r) (hrf : CallReplayFull r) {z : Time} (hz : z ≤ r.2.horizon)
+    (hsn : SeenNotFuture r) {z : Time} (hz : z ≤ r.2.horizon)
     {x : V} {i : Nat} (hx : r.2.point.HonestAt x (evtTime r i)) (hil : i < r.2.events.length)
     {B : Beacon (Fintype.card V)}
     {y : V} {j : Nat} (hy : r.2.point.HonestAt y (evtTime r j)) (hc : IsCall r y j)
@@ -377,11 +368,11 @@ theorem served_ancestor (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem e
     · obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he
       obtain ⟨-, e₀, he₀, hc₀⟩ := hAC
       obtain ⟨p₀, hp₀⟩ := List.mem_iff_getElem?.mp he₀
-      exact tree_of_logged_call hv hnc hrf hp₀ hc₀ hp hce (by omega) hCB hFB
+      exact tree_of_logged_call hv hnc hp₀ hc₀ hp hce (by omega) hCB hFB
   exact held_atCut_mono y (by omega) hCl
 
 /-- **Block row of NetService from Healthy**, given `NoEarlyCopy`, `NewWrapperReleased`,
-`OwnPartsNow`, `SeenNotFuture` and `CallReplayFull`. With `D = max τ g + Δ` and `m` the first
+`OwnPartsNow` and `SeenNotFuture`. With `D = max τ g + Δ` and `m` the first
 event at or after `D`, `B` is in the reader's tree at `m` (`served_ancestor`), so it was accepted
 at an event before `m`, hence before `D`. Open: an honest node's own block call refused by its own
 store. -/
@@ -390,7 +381,7 @@ theorem netService_block (hv : (epbsSystem ep V).Valid r)
     (hadm : Admissible ep r avail) {g : Time}
     (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hne : NoEarlyCopy r) (hnw : NewWrapperReleased r) (hop : OwnPartsNow r)
-    (hsn : SeenNotFuture r) (hrf : CallReplayFull r) {z : Time} (hz : z ≤ r.2.horizon) :
+    (hsn : SeenNotFuture r) {z : Time} (hz : z ≤ r.2.horizon) :
     ∀ x i B, r.2.point.HonestAt x (evtTime r i) → (AcceptAt r x i B ∨ OwnBlockAt r x i B) →
     ∀ y j, r.2.point.HonestAt y (evtTime r j) → IsCall r y j → evtTime r j ≤ z →
       deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j →
@@ -419,7 +410,7 @@ theorem netService_block (hv : (epbsSystem ep V).Valid r)
     Anc.mono (fun X (hX : X ∈ HonestBlocks r) => by
       obtain ⟨w, k, _, _, _, _, _, hX⟩ := hX
       exact FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, k, hX⟩) hF
-  have hBm := served_ancestor hv hnc hadm hh hne hnw hop hsn hrf hz hx hil hy hc hzj hdl hFB
+  have hBm := served_ancestor hv hnc hadm hh hne hnw hop hsn hz hx hil hy hc hzj hdl hFB
     hmj hm B.slot B rfl (accept_tree hv hA) .refl
   rcases tree_first y hBm with hB0 | ⟨k, hkm, h1, h2⟩
   · exfalso
