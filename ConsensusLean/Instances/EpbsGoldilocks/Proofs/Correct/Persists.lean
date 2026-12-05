@@ -14,6 +14,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
@@ -843,6 +844,52 @@ theorem restored_gate_record_extends {r : (epbsSystem ep V).Run}
     Extends (eraseFrame ℓ.frame) a l.target → Extends (eraseFrame ℓ.frame) a e.acPre.latestConfirmed
   rw [hlocks, hrecord, hframe]
   exact recordCovers_atCut (r := r) (v := y) (k := i) (x := a)
+
+/-- A protected restored record reaches the actual read if subsequent writes
+are comparable and the reader's head covers the prefix unless finality does. -/
+private theorem outage_read_of_restored_record {r : (epbsSystem ep V).Run}
+    (clean : CleanRun r) {y : V} {g j : Nat} {t : Time}
+    (he : r.2.events[g]? = some (.tick y t)) (haw : r.1.awake y t = true)
+    {e : LogEntry (Family.params (Reads.atCut r y g))} (he0 : (eventLog r y g)[0]? = some e)
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y g)))} (hℓ : e.cut = .ac ℓ)
+    (hframe : ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y g).node) {a : Node}
+    (ha : ∃ B ∈ (eraseFrame ℓ.frame).tree, B.root = a.root)
+    (hseed : Extends (eraseFrame ℓ.frame) a e.acPost.latestConfirmed)
+    (hgj : g < j) (hy : HonestCut r y j)
+    (hcmp : ∀ k p x, g ≤ k → k < j → (k = g → 0 < p) →
+      ConfirmedEvent r y k p x → NodesComparable r a x)
+    (hF : NodesComparable r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
+    (hhead : let Φ := Goldilocks.Node.frame (Reads.atCut r y j).node
+      Extends Φ ⟨Φ.F.root, .pending⟩ a → Extends Φ a (headReadAtCut r y j)) :
+    RunExtends r a (confirmedReadAtCut r y j) := by
+  have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
+    rw [show r.2.sel .localDuty = Finset.univ from clean.1.selValid .localDuty]
+    exact Finset.mem_univ _
+  let L := Reads.atCut r y j
+  let Φ := Goldilocks.Node.frame L.node
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
+  have hFmem : Φ.F ∈ Φ.tree := ⟨(Store.cache_invariants _ _ _ _ hr).1, .refl⟩
+  have sub : Φ.tree ⊆ HonestBlocks r := fun _ hB => honestBlocks_of_cut clean.1 hy hB.1
+  have lift {u v : Node} (h : Extends Φ u v) : RunExtends r u v :=
+    ⟨Φ.F, sub hFmem, extends_mono (Ψ := ⟨HonestBlocks r, Φ.F, ∅⟩) sub h⟩
+  rcases recordTransport_compat clean.1 clean.2 he haw hsel he0 hℓ hframe ha hseed hgj hy
+    (fun p hp x hx => hcmp g p x le_rfl hgj (fun _ => hp) hx)
+    (fun k hg hk p x hx => hcmp k p x hg.le hk (fun eq => (hg.ne eq.symm).elim) hx)
+    hF with h | ⟨hFa, hrecord⟩
+  · exact runExtends_trans h (lift (confirmed_path_atCut r y j).1)
+  have ht := Store.accepted_tree _ _ _ _ hr
+  have hTree : Φ.tree.Finite := ht.1.subset fun _ hb => hb.1
+  have hRoot : Set.InjOn (fun B => B.root) Φ.tree := fun _ hB _ hC eq => ht.2.1.1 hB.1 hC.1 eq
+  let f : Node := ⟨Φ.F.root, .pending⟩
+  let good := fun z => Extends Φ f z ∧ Extends Φ z L.node.ac.latestConfirmed ∧
+    Extends Φ z (headReadAtCut r y j)
+  have hgood : good a := ⟨hFa, hrecord, hhead hFa⟩
+  obtain ⟨m, hm⟩ := Confirmation.deepest_exists hTree hgood
+    (fun _ hz => root_of_extends ⟨Φ.F, hFmem, rfl⟩ hz.1)
+  change RunExtends r a ((Confirmation.deepest Φ good).getD f)
+  rw [hm]
+  exact lift (Confirmation.extends_deepest hTree hRoot hm hgood
+    (extends_total hRoot hrecord (Confirmation.deepest_spec hm).1.2.1))
 
 private theorem honest_endCut {r : (epbsSystem ep V).Run} {v : V} {t : Time}
     (h : ReadyRead ep r v t) : HonestCut r v (((epbsSystem ep V).trace r).endCut t) := by
