@@ -181,6 +181,15 @@ def LineSampled (r : (epbsSystem ep V).Run) (P : Beacon (Fintype.card V)) (s : N
       e.Binds C id ∧ ∃ u', u' < 4 * r.1.ΔAC * s + r.1.ΔAC ∧
         (⟨e.slot, e.root, e.payload⟩, u') ∈ (Reads.atCut r y k).node.ac.observations
 
+theorem lineSampled_iff {r : (epbsSystem ep V).Run} {P : Beacon (Fintype.card V)} {s : Nat}
+    {y : V} {k : Nat} : LineSampled r P s y k ↔
+  let st := (Reads.atCut r y k).node.fg
+  ∀ C ∈ st.tree, ∀ D ∈ st.tree, D.parent = some C.root →
+    D.acPayload.parentPayload = some C.acPayload.bid.digest → st.Anc D P →
+    ∃ e : Envelope (Fintype.card V), (∃ u, (e, u) ∈ (Reads.atCut r y k).node.ac.envelopes) ∧
+      e.Binds C id ∧ ∃ u', u' < 4 * r.1.ΔAC * s + r.1.ΔAC ∧
+        (⟨e.slot, e.root, e.payload⟩, u') ∈ (Reads.atCut r y k).node.ac.observations := Iff.rfl
+
 /-- **Line sampling** (the sample half of the relay timing; `lockLineSampled_of_drained`). For a
 fast lock of `Q` with beacon `P`, every later honest ballot of a slot whose previous slot starts
 after `g`, emitted by `z`, is cast by a node that sampled `P`'s line before its deadline
