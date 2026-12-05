@@ -13,6 +13,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.CatchUp
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.FinalitySlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
@@ -455,6 +457,39 @@ theorem floorNotPast_iff {C : Beacon (Fintype.card V)} : FloorNotPast r C ↔
       Goldilocks.Anc (HonestBlocks r) C (Reads.atCut r v k).node.fg.F →
       (Reads.atCut r v k).node.fg.F = C := Iff.rfl
 
+/-- **Nothing strictly above a block `C` is finalized by `ts(C.slot + 1) + 2Δ`.** A
+finalized block other than genesis is two slots below a block of its store (`store_F_slot`);
+a store at a cut before `ts(C.slot + 2)` holds blocks of slot at most `C.slot + 1`
+(`lockSlot_atCut`); a block strictly above `C` has a larger slot, and genesis is below `C`. -/
+theorem floorNotPast_of_run (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) (C : Beacon (Fintype.card V)) : FloorNotPast r C := by
+  refine floorNotPast_iff.mpr fun v k hk hvk hkt hCF => ?_
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hcoh := heldBlocks_coherent hv hnc
+  have hsubH := honestBlocks_subset_held (r := r)
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v k)).1
+  have hsub := store_subset_honestBlocks hv hk hvk
+  obtain ⟨hFm, -⟩ := Goldilocks.Store.cache_invariants _ _ _ _ hr
+  by_contra hne
+  have hlt : C.slot < (Reads.atCut r v k).node.fg.F.slot :=
+    ((hCF.mono hsubH).slot_le hcoh).2 (fun h => hne h.symm)
+  rcases store_F_slot hr with hg | ⟨Y, hY, hYs⟩
+  · obtain ⟨-, hcohS, hgm, -⟩ := Goldilocks.Store.accepted_tree _ _ _ _ hr
+    have hFg := hcohS.1 hFm hgm hg
+    rw [hFg] at hlt
+    exact absurd hlt (Nat.not_lt_zero _)
+  · have hT : ∀ j < k, ∀ e, r.2.events[j]? = some e → e.node = v → e.phase ≠ 0 →
+        e.time < 4 * r.1.ΔAC * ((C.slot + 1 + 1 : Nat) : Int) := by
+      intro j hj e he _ _
+      rw [← Family.evtTime_of he]
+      have h1 : evtTime r j ≤ r.2.cutTime k := cutTime_le hv (by omega) hk
+      have h2 : slotStart r (C.slot + 1 + 1) = slotStart r (C.slot + 1) + 4 * r.1.ΔAC := by
+        simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+      change evtTime r j < slotStart r (C.slot + 1 + 1)
+      linarith
+    have hYl := (AC.lockSlot_iff.mp (Family.lockSlot_atCut r hv v hk (C.slot + 1) hT)).1 Y hY
+    omega
+
 /-- **The next casters' line of a post-drain proposal from `SlotBallotsAbove`.** At an honest HEAD
 cast of slot `C.slot + 1` whose earlier such casts extend `⟨C, PENDING⟩`, the high joint locks
 held before the cast are on `C`'s line (`highLock_rootsComparable_of_slotBallots` up to `C`'s
@@ -751,24 +786,24 @@ theorem closeReady_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
   · change max g 0 + 19 * r.1.ΔAC + 1 ≤ t
     exact hmax
 
-/-- **The honest ballots after a unanimous post-drain proposal extend it, given only the floor
-bound.** `nextBallotsAbove_of_drained` with its line inputs discharged: `SlotBallotsAbove` from the
+/-- **The honest ballots after a unanimous post-drain proposal extend it, all inputs discharged.**
+`nextBallotsAbove_of_drained` with its line inputs discharged: `SlotBallotsAbove` from the
 unanimity (`slotBallotsAbove_of_heads`), the next casters' line (`nextCastLine_of_slotBallots`),
 the next slot's ballots (`nextBallots_of_castLine`), the close readers' line
-(`closeLine_of_slotBallots`) and the ready reader (`closeReady_of_drained`). The named input left
-is `FloorNotPast`: nothing strictly above `C` is finalized by `C`'s regular close. -/
+(`closeLine_of_slotBallots`), the ready reader (`closeReady_of_drained`) and the floor bound
+(`floorNotPast_of_run`). -/
 theorem nextBallotsAbove_of_drained_heads [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
     (hC : HonestProposal r i C) (hu : u ≤ C.slot) (heads : HeadsTargetProposal r C)
-    (floor : FloorNotPast r C)
     {s : Nat} (hs : C.slot < s) (hsz : slotStart r s + 2 * r.1.ΔAC ≤ z) :
     NextBallotsAbove r C.root s := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hk2 := ep.two_le_k
   have hgk := gstSlot_add_le_of_drained hD
   have hpos : 0 < C.slot := by omega
+  have floor := floorNotPast_of_run hv hnc C
   have hmono {a b : Nat} (hab : a ≤ b) : slotStart r a ≤ slotStart r b :=
     mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hab) (by linarith only [hΔ])
   have hstep : slotStart r (C.slot + 1) = slotStart r C.slot + 4 * r.1.ΔAC := by
