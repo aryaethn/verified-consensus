@@ -322,6 +322,9 @@ def RecordCover (r : (epbsSystem ep V).Run) (a : Node) (S : Set (Beacon (Fintype
     (c : Node) : Prop :=
   RunExtends r a c ∧ ∃ C ∈ S, C.root = c.root
 
+theorem recordCover_iff {a : Node} {S : Set (Beacon (Fintype.card V))} {c : Node} :
+    RecordCover r a S c ↔ RunExtends r a c ∧ ∃ C ∈ S, C.root = c.root := Iff.rfl
+
 /-- **A comparable write keeps the covered record.** At a write of `x` into a record `cur`
 covered above `a`, in a root-keyed, parent-closed store of honest blocks whose frame holds `x`
 as a candidate: if `x` is comparable with `a` and does not extend `cur` in the erased frame, `x`

@@ -10,6 +10,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.SplitReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
@@ -711,7 +712,8 @@ theorem earlierHeadTransport_of_service (hv : (epbsSystem ep V).Valid r) {b : Ti
 
 /-- **Earlier HEAD transport at a deadline cast, all three fields from the AC service**: the
 proposer's tally reads the proposal's read state over a tree shared with the cast frame below
-the slot; `resolvedAtProposal` from `resolvedAtProposal_of_service`. -/
+the slot; `resolvedAtProposal` from `resolvedAtProposal_of_service`; the proposer's envelopes
+were admitted by its proposal (`proposalRead_envelope_admitted`). -/
 theorem earlierHeadTransport_of_service_read (hv : (epbsSystem ep V).Valid r) {b : Time}
     (hsvc : ACServiceBefore r b)
     {s i j : Nat} {Q : Beacon (Fintype.card V)} (hQ : Proposed ep r i Q) (hs : Q.slot = s + 1)
@@ -738,11 +740,15 @@ theorem earlierHeadTransport_of_service_read (hv : (epbsSystem ep V).Valid r) {b
       B.root = v.target.root → ∀ C ∈ Φ.tree, C.root = v.target.root → C = B)
     (hPblocks : ∀ B ∈ Φ.tree, ∃ t, (B, t) ∈ (eraseState (proposalRead ep r i
       (r.2.key Q.proposer) (4 * r.1.ΔAC * (s + 1 : Nat))).node.ac).blocks)
-    (hPenv : ∀ E u, (E, u) ∈ (eraseState (proposalRead ep r i (r.2.key Q.proposer)
-      (4 * r.1.ΔAC * (s + 1 : Nat))).node.ac).envelopes →
-      ∃ k ≤ i, SendOrAdmitAt r (r.2.key Q.proposer) k (.envelope E))
     {F : Time} (hF : F ≤ 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) :
     EarlierHeadTransport p q A s (Goldilocks.AC.ETime.of F) := by
+  have hPenv : ∀ E u, (E, u) ∈ (eraseState (proposalRead ep r i (r.2.key Q.proposer)
+      (4 * r.1.ΔAC * (s + 1 : Nat))).node.ac).envelopes →
+      ∃ k ≤ i, SendOrAdmitAt r (r.2.key Q.proposer) k (.envelope E) := by
+    intro E u hE
+    have he : r.2.events[i]? = some (.tick (r.2.key Q.proposer) (4 * r.1.ΔAC * (s + 1 : Nat))) := by
+      rw [← hs]; exact hQ.1
+    exact proposalRead_envelope_admitted hv he hE
   have hbi : evtTime r i ≤ b := by
     have hit : evtTime r i = 4 * r.1.ΔAC * Q.slot := by
       simp only [evtTime, Model.Run.cutTime, hQ.1]

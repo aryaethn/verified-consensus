@@ -490,6 +490,20 @@ theorem exists_ready (hrun : SleepyRun r) {t : Time} (ht0 : 0 ≤ t) (hth : t �
     positivity
   linarith
 
+/-- **The update's cover of `b` for a read at `u`**: at a cut up to the read, `b` is below the
+finalized root, or below the record and an honest event and, at the read, under the head. -/
+def AdoptCover (r : (epbsSystem ep V).Run) (y : V) (u : Time) (b : Node) : Prop :=
+  ∃ k ≤ ((epbsSystem ep V).trace r).endCut u,
+    (RunExtends r b (Reads.atCut r y k).node.ac.latestConfirmed ∧
+      (∃ z, EventWithin r k z ∧ RunExtends r b z) ∧ HeadCover r y u b) ∨
+    RunExtends r b ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩
+
+theorem adoptCover_iff {r : (epbsSystem ep V).Run} {y : V} {u : Time} {b : Node} :
+    AdoptCover r y u b ↔ ∃ k ≤ ((epbsSystem ep V).trace r).endCut u,
+      (RunExtends r b (Reads.atCut r y k).node.ac.latestConfirmed ∧
+        (∃ z, EventWithin r k z ∧ RunExtends r b z) ∧ HeadCover r y u b) ∨
+      RunExtends r b ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ := Iff.rfl
+
 /-- **The reader's update adopts every node all of whose slot's honest HEADs extend it.** -/
 theorem update_adopts_of_heads (h : SleepyRowInputs ep V)
     (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
@@ -539,9 +553,7 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
     (hhold : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC))
     {y : V} {u : Time} (hy : ReadyRead ep r y u) {m : Nat} (hsm : B.slot ≤ m)
     (hmu : updateTime r m ≤ u) (hum : u < updateTime r m + 4 * r.1.ΔAC) :
-    ∃ k ≤ ((epbsSystem ep V).trace r).endCut u,
-      RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r y k).node.ac.latestConfirmed ∨
-        RunExtends r ⟨B.root, .pending⟩ ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ := by
+    AdoptCover r y u ⟨B.root, .pending⟩ := by
   have hv := hrun.1.1
   have hΔ := r.1.ΔAC_pos
   have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
@@ -577,18 +589,20 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
     change evtTime r j ≤ evtTime r i at hle
     rwa [time_of_tick hi] at hle
   -- the reader's update adopts the proposal or its finalized root covers it, given the HEADs
+  have hyk : r.2.point.HonestAt y (evtTime r k) := by rw [time_of_tick hk]; exact hyd
   have cover : (∀ x, EventWithin r k x → CompatibleNodes r x ⟨B.root, .pending⟩) →
-      HeadsAbove r m ⟨B.root, .pending⟩ →
-      ∃ k ≤ ((epbsSystem ep V).trace r).endCut u,
-        RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r y k).node.ac.latestConfirmed ∨
-          RunExtends r ⟨B.root, .pending⟩ ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ := by
-    intro hcmp hh
+      HeadsAbove r m ⟨B.root, .pending⟩ → HeadsAbove r (m + 1) ⟨B.root, .pending⟩ →
+      AdoptCover r y u ⟨B.root, .pending⟩ := by
+    intro hcmp hh hh1
     have adopt : RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩
-        ⟨B.root, .pending⟩ → ∃ k ≤ ((epbsSystem ep V).trace r).endCut u,
-          RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r y k).node.ac.latestConfirmed ∨
-            RunExtends r ⟨B.root, .pending⟩ ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ :=
-      fun hF => ⟨k + 1, hk1, Or.inl
-        (update_adopts_of_heads h hrun hsvc hfr hy hmu hum hk hjoin rfl hF hh).2⟩
+        ⟨B.root, .pending⟩ → AdoptCover r y u ⟨B.root, .pending⟩ := by
+      intro hF
+      obtain ⟨⟨p, c, hc, hbc⟩, hrec⟩ :=
+        update_adopts_of_heads h hrun hsvc hfr hy hmu hum hk hjoin rfl hF hh
+      refine ⟨k + 1, hk1, Or.inl ⟨hrec, ⟨c, ⟨y, k, p, Nat.lt_succ_self k, hyk,
+        confirmedEvent_iff_exists_slot.mpr ⟨m, hc⟩⟩, hbc⟩, ?_⟩⟩
+      exact hr.headCover r hrun hsvc hfr hk hjoin hy hmu hum rfl hF
+        fun a j hE hs => hs.elim (hh a j hE) (hh1 a j hE)
     rcases (hfr y k hcut).1 with hg | ⟨x', hx', hFx'⟩
     · exact adopt (hg ▸ hgB)
     · rcases hcmp x' hx' with hxB | hBx
@@ -656,14 +670,24 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
       · have hm1 : m = B.slot + 1 := by omega
         exact hr.nextSlotCarry r hrun hsvc hfr hB hready hhold hpivot
           (honest_head_exists r hrun (r.2.key B.proposer) hdh) a j' hE (hslot.trans hm1)
+    -- and every honest HEAD of slot `m + 1`: the event's label is below it
+    have hheads1 : HeadsAbove r (m + 1) ⟨B.root, .pending⟩ := by
+      intro a j' hE hslot
+      obtain ⟨w', j'', q, e, ℓ', hw', he, hc, hem⟩ :=
+        honestLogHead_iff.mp (honestLogHead_of_emitted hv hE)
+      exact RunExtends.trans hBz
+        (hr.headExtends r hrun hsvc hfr y' j p ℓ z hy' hz w' j'' q e ℓ' a hw' he hc hem
+          (by omega))
     -- the reader's events are comparable with the proposal, through the event above it
-    refine cover (fun x hx => ?_) hheads
+    refine cover (fun x hx => ?_) hheads hheads1
     have hzE : EventWithin r k z :=
       ⟨y', j, p, by omega, hy', confirmedEvent_iff_exists_slot.mpr ⟨ℓ, hz⟩⟩
     rcases h.EventSafety r hrun hsvc hfr k x z hkl.le hx hzE with hxz | hzx
     · exact run_extends_total hrun.1 hxz hBz
     · exact Or.inr (RunExtends.trans hBz hzx)
-  · exact cover (hcmpAt hk) hpivot
+  · exact cover (hcmpAt hk) hpivot fun a j hE hs =>
+      hr.nextSlotCarry r hrun hsvc hfr hB hready hhold hpivot
+        (honest_head_exists r hrun (r.2.key B.proposer) hdh) a j hE hs
 
 /-- **The slot-`m` regular update adopts the proposal.** -/
 theorem slot_update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
@@ -673,9 +697,7 @@ theorem slot_update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep 
     (hready : ReadyRead ep r (r.2.key B.proposer) (evtTime r i))
     (hhold : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC))
     {y : V} {u : Time} (hu : evtTime r i + 6 * r.1.ΔAC ≤ u) (hy : ReadyRead ep r y u) :
-    ∃ k ≤ ((epbsSystem ep V).trace r).endCut u,
-      RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r y k).node.ac.latestConfirmed ∨
-        RunExtends r ⟨B.root, .pending⟩ ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ := by
+    AdoptCover r y u ⟨B.root, .pending⟩ := by
   have hΔ := r.1.ΔAC_pos
   have h4 : 0 < 4 * r.1.ΔAC := by linarith
   rw [hB.evtTime_eq] at hu
