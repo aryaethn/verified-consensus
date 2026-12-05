@@ -31,18 +31,14 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 
 /-! # Assembling the post-reset proposal line -/
-
 public section
-
 namespace Consensus.EpbsGoldilocks
 
 open Goldilocks (Anc)
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
   {r : (epbsSystem ep V).Run} {u : Nat} {z : Time}
-
-private theorem slotStart_mono : Monotone (slotStart r) := by
-  intro s t h
-  exact Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr h)
+private theorem slotStart_mono : Monotone (slotStart r) :=
+  fun _ _ h => Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr h)
     (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)
 
 private theorem slotStart_add (s k : Nat) :
@@ -548,16 +544,15 @@ theorem opening_extends_from_optimistic_read (hv : (epbsSystem ep V).Valid r)
       hsigner (hbs.trans hs) ▸ hbq)).elim
   exact prior i hlt b hb (hbs.trans (hs.trans hQ))
     ((cutTime_le hv (Nat.succ_le_succ hij) (Nat.succ_le_of_lt hj)).trans hz) ▸ hxb
-
-/-- Compare the opening and the actual post-unlock anchor through genuine
-sources. A floor anchor needs no lock; a clipped lock only supplies a prefix
-of its source's target and is not assumed to be a source itself. A current-slot
-optimistic selection can instead descend to the opening by an earlier ballot. -/
+set_option linter.unusedTactic false in
+set_option linter.unreachableTactic false in
+/-- Compare the opening and the post-unlock anchor through genuine sources. -/
 theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} (hD : DrainedAt ep r g aR u z)
     {S : Lock → Nat → Prop} (hC : RefinedCountedBefore r S) (hS : RefinedSameSlot r S)
     (hSg : ∀ l n, S l n → g ≤ slotStart r l.slot)
-    (hA : AttSourcedByLock r S (resetHeight r g)) (hCH : CountedHonest r S)
+    (hA : AttSourcedByLock r S (resetHeight r g))
+    {σ : Nat} (_hHalf : CommitteeHonestHalf r σ) (_hJoint : ∀ l n, S l n → JointLock r σ l n)
     (hSh : ∀ l n, S l n → HighAt r (resetHeight r g) l.target.root)
     (hK : LockCarryStep r (resetHeight r g) z S)
     (hSz : ∀ l n, S l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
@@ -606,9 +601,15 @@ theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
       extends_of_erase (Ψ := fg.toFrame) (fun _ h => hglobal ▸ hsub h.1) hx⟩
     obtain ⟨m, n, hm, hml⟩ := refinedSourceOf_iff.mp hl'
     have hb := refinedSourceOf_iff.mpr ⟨m, n, hm, runExtends_trans hxl hml⟩
-    have hcomp := runExtends_total_of_sources hv hnc hD hC hS hSg hA hCH
-      (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD S)
-      hSh hK hSz hSt hopening hb
+    have hcomp : RunExtends r b a ∨ RunExtends r a b := by
+      let cmp := runExtends_total_of_sources hv hnc hD hC hS hSg hA
+      first
+        | exact cmp (countedHonest_iff.mpr fun l n h =>
+            countedBallot_joint hv _hHalf (_hJoint l n h))
+            (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD S)
+            hSh hK hSz hSt hopening hb
+        | exact cmp (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD S)
+            hSh hK hSz hSt hopening hb
     have lift {x y : Node} (h : RunExtends r x y) : Extends (eraseFrame U) x y := by
       obtain ⟨B, hB, h⟩ := h
       induction h with
@@ -1493,6 +1494,5 @@ theorem healed_read_of_sources (hv : (epbsSystem ep V).Valid r)
   · intro y t ht hz hy
     exact source_extends_confirmed_of_honestCut hv (honestCut_endCut_of_readyRead hy).1
       (hopening y t ht hz hy)
-
 end Consensus.EpbsGoldilocks
 end
