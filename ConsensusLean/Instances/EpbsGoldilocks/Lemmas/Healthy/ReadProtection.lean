@@ -1017,6 +1017,72 @@ theorem ProtectedPrefixAt.interval_of_lastWrite (hv : (epbsSystem ep V).Valid r)
       exact ⟨hc, hB.2.tail ⟨hB.1, hc, hp⟩⟩
   · exact write p e ℓ he hcut hw
 
+open Family in
+/-- Initialize protection for the actual refined read. Only a non-floor read
+needs evidence that the live anchor is above it. -/
+theorem protectedPrefixAt_read {y : V} {j : Nat} (hv : (epbsSystem ep V).Valid r)
+    (hon : HonestCut r y j)
+    (anchor : let L := Reads.atCut r y j
+      let Φ := Goldilocks.Node.frame L.node
+      let x := confirmedReadAtCut r y j
+      x ≠ ⟨Φ.F.root, .pending⟩ → Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time)) :
+    ProtectedPrefixAt r y j (confirmedReadAtCut r y j) := by
+  let Φ := Goldilocks.Node.frame (Reads.atCut r y j).node
+  have hF := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2
+  obtain ⟨above, floor | record⟩ := confirmedReadAtCut_record_or_floor r y j
+  · exact Or.inl ⟨Φ.F, store_subset_honestBlocks hv hon.1 hon.2 hF, floor ▸ .refl⟩
+  · by_cases eq : confirmedReadAtCut r y j = ⟨Φ.F.root, .pending⟩
+    · exact Or.inl ⟨Φ.F, store_subset_honestBlocks hv hon.1 hon.2 hF, eq ▸ .refl⟩
+    · exact Or.inr ⟨above, record, anchor eq⟩
+
+open Model in
+/-- The strict post-deadline read condition orders cuts even in a batch of
+equal-time events at the deadline. -/
+theorem batch_endCut_le_of_later {d : Time} {j : Nat}
+    (hv : (epbsSystem ep V).Valid r) (later : d < r.2.cutTime j) :
+    ((epbsSystem ep V).trace r).endCut d ≤ j := by
+  let k := ((epbsSystem ep V).trace r).endCut d
+  change k ≤ j
+  by_contra! order
+  have hk : k ≤ r.2.events.length := Nat.findGreatest_le _
+  have timed : r.2.cutTime k ≤ d := by
+    have pos : 0 < k := (Nat.zero_le j).trans_lt order
+    obtain ⟨i, _, hi, ht⟩ := Nat.findGreatest_pos.mp
+      (show 0 < Nat.findGreatest (fun i => r.2.cutTime i ≤ d) r.2.events.length from pos)
+    exact Nat.findGreatest_spec (P := fun i => r.2.cutTime i ≤ d) hi ht
+  have mono := ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  exact (not_le_of_gt later) ((mono j k order.le hk).trans timed)
+
+/-- Same-reader monotonicity follows by protecting the first read's full refined
+node. A floor read starts protected without any live-lock premise. -/
+theorem confirmedReads_mono_of_lastWrite {y : V} {j k : Nat}
+    (hv : (epbsSystem ep V).Valid r) (order : j ≤ k) (ready : ReadyCut r y k)
+    (anchor : let L := Reads.atCut r y j
+      let Φ := Goldilocks.Node.frame L.node
+      let x := confirmedReadAtCut r y j
+      x ≠ ⟨Φ.F.root, .pending⟩ → Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time))
+    (keep : ∀ i, j ≤ i → i < k →
+      let x := confirmedReadAtCut r y j
+      let L := Reads.atCut r y i
+      let U := Reads.atCut r y (i + 1)
+      let Φ := Goldilocks.Node.frame U.node
+      RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
+        (Extends Φ x (AC.anchor (Family.params U) U.node.ac Φ U.time) ∧
+          (∀ (p : Nat) (e : LogEntry (Family.params L))
+            (ℓ : Goldilocks.ACLabel (epbsAC (Family.params L))),
+            (eventLog r y i)[p]? = some e → e.cut = .ac ℓ →
+            Compat.RecordWrite e ℓ (evtTime r i) U.node.ac.latestConfirmed →
+            Extends Φ x U.node.ac.latestConfirmed))) :
+    RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k) := by
+  have hon : HonestCut r y k := ⟨ready.1, ready.2.1⟩
+  have time := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+    j k order hon.1
+  have earlier : HonestCut r y j := ⟨order.trans hon.1, fun f =>
+    hon.2 (r.2.point.faultyAt_mono time f)⟩
+  exact ProtectedPrefixAt.runExtends_read_of_honest hv hon
+    (ProtectedPrefixAt.interval_of_lastWrite hv order hon.1 hon.2
+      (protectedPrefixAt_read hv earlier anchor) keep)
+
 /-- Full participation makes an honest later reader ready at an earlier represented
 deadline, provided the earlier catch-up window is itself after GST. -/
 theorem readyRead_earlier_of_healthy {g d t : Time} {y : V}
