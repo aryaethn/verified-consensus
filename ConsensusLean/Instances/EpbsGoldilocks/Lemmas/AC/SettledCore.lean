@@ -393,6 +393,33 @@ theorem tryHead_quiet_fields (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self
   · exact fun _ => hU
   · intro h; exact absurd h (List.cons_ne_nil _ _)
 
+/-- **A tick leaves the state unchanged or an idle HEAD attempt.** -/
+theorem tick_cases (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
+    (tick sp A Φ t self).1 = A ∨ HeadIdle (tick sp A Φ t self).1 t := by
+  classical
+  unfold tick
+  dsimp only
+  split
+  · exact Or.inl rfl
+  split
+  · rename_i _ ht
+    rcases tryHead_cases A Φ t self with h | ⟨h, -⟩
+    · rw [h]; exact Or.inl rfl
+    · exact Or.inr (Or.inr (Or.inl h))
+  split
+  · rename_i _ _ ht
+    right; right; right
+    have := sp.toParams.hΔ
+    change sp.ts (sp.slot t) + sp.toParams.Δ < t
+    change t = sp.ts (sp.slot t) + 2 * sp.toParams.Δ at ht
+    have h1 : sp.toParams.Δ < 2 * sp.toParams.Δ := by
+      rw [two_mul]; exact lt_add_of_pos_left _ this
+    have h2 : sp.ts (sp.slot t) + sp.toParams.Δ < sp.ts (sp.slot t) + 2 * sp.toParams.Δ :=
+      add_lt_add_right h1 _
+    rw [← ht] at h2
+    exact h2
+  · exact Or.inl rfl
+
 end Consensus.EpbsGoldilocks.AC
 
 end
