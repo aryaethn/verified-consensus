@@ -256,6 +256,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Engin
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Envelope
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.History
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Operations
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Outputs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Projection
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Publication
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reachability
@@ -1069,6 +1070,8 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Live
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Quorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.QuorumMargin
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Transition
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.History
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Invariants
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Replay
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Targets
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.CutBase
@@ -1124,6 +1127,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Records
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
+public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Strict
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.UpdateFinality
 public import ConsensusLean.ProtocolBlocks.Lemmas.Model.InjectGST
