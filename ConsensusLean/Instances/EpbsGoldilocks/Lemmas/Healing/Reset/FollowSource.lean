@@ -24,6 +24,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCount
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowDescendant
@@ -874,15 +875,27 @@ def WindowProposerCover {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Fra
     Extends Φ ⟨P.root, .pending⟩ a.target ∧
     ∀ c ∈ (AC.views sp A Φ t true).held, c.signer = k → c = a) ∧
   (∀ l ∈ AC.live sp A Φ t, sp.slot t - 1 ≤ l.slot →
-    Extends Φ ⟨P.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨P.root, .pending⟩) ∧
-  (∀ X ∈ Φ.tree, Extends Φ ⟨X.root, .full⟩ ⟨P.root, .pending⟩ →
-    ReadyPayload X A.holds A.sampled id)
+    Extends Φ ⟨P.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨P.root, .pending⟩)
+
+/-- Every FULL ancestor of a PENDING prefix is ready in the logged pre-state:
+its first edge is a held FULL-binding child. No terminal FULL case is needed. -/
+private theorem call_pendingPrefix_fullReady (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j p : Nat} {e : LogEntry (Family.params (Reads.atCut r y j))}
+    (he : (eventLog r y j)[p]? = some e)
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ)
+    (root : Nat) :
+    ∀ X ∈ (eraseFrame ℓ.frame).tree, Extends (eraseFrame ℓ.frame) ⟨X.root, .full⟩ ⟨root, .pending⟩ →
+      ReadyPayload X (eraseState e.acPre).holds (eraseState e.acPre).sampled id :=
+  armed_call_ready hv he hc (a := ⟨root, .pending⟩) (by
+    dsimp only
+    intro h
+    cases h)
 
 private theorem proposal_head_of_viable_prefix (hv : (epbsSystem ep V).Valid r)
     {w : V} {k q : Nat} (hw : r.2.point.HonestAt w (evtTime r k))
     {e : LogEntry (Family.params (Reads.atCut r w k))} (he : (eventLog r w k)[q]? = some e)
     {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r w k)))}
-    (hfr : ℓ.frame = (fgBeforeCall r w k q).toFrame)
+    (hc : e.cut = .ac ℓ) (hfr : ℓ.frame = (fgBeforeCall r w k q).toFrame)
     {P : Beacon (Fintype.card V)} (hP : P ∈ ℓ.frame.viableTree ℓ.frame.tree) {d h}
     (hd : ((epbsAC (Family.params (Reads.atCut r w k))).proposal
       e.acPre ℓ.frame (evtTime r k)).2 = some (d, h))
@@ -912,7 +925,8 @@ private theorem proposal_head_of_viable_prefix (hv : (epbsSystem ep V).Valid r)
   obtain ⟨hPm, hFP, B, hB, hBV, hPB⟩ := hP
   have hPv : eraseBlock P ∈ Φ.viableTree Φ.tree :=
     ⟨⟨P, hPm, rfl⟩, anc_erase hFP, eraseBlock B, ⟨B, hB, rfl⟩, ⟨B, hBV, rfl⟩, anc_erase hPB⟩
-  obtain ⟨hslot, hsub, hmaj, hcommittee, hpart, hvotes, hlocks, hfull⟩ := hcover
+  obtain ⟨hslot, hsub, hmaj, hcommittee, hpart, hvotes, hlocks⟩ := hcover
+  have hfull := call_pendingPrefix_fullReady hv he hc (eraseBlock P).root
   have hAnchor := proposer_anchor_of_directional_votes (sp := sp) (A := A) (t := t) hRoot
     (hfloor _ ⟨eraseBlock P, hPv.1, rfl⟩) honest hcommittee
     (fun s hs => by
@@ -981,7 +995,7 @@ theorem olderFastBeaconCarry_of_proposerCover {g b : Time} {s₀ N M : Nat} {top
     have hV' : P ∈ ℓ.frame.viableTree ℓ.frame.tree := hframe.symm ▸ hV
     obtain ⟨seats, honest, hcover⟩ := cover v n hn hvn hbefore l hl hf hrecent hgap P hP hPrt
       q e ℓ he hcut hcall hframe hfloor hV'
-    exact proposal_head_of_viable_prefix hv hw he hframe hV' hd hcover
+    exact proposal_head_of_viable_prefix hv hw he hcut hframe hV' hd hcover
   obtain ⟨D, _, hDd, hDH, hPD⟩ := hhead
   have hPrH := fgBeforeCall_honestBlocks hv (isCall_of_log_index hq).1 hw hPr
   have hcoh := FGProjection.RunCuts.held_coherent r hv hh.1.2 honestBlocks_subset_held
@@ -1046,7 +1060,7 @@ theorem windowFastCarry_of_proposerCover {g b : Time} {s₀ N M : Nat} {top : Pr
   have hv' : P ∈ ℓ.frame.viableTree ℓ.frame.tree := hfr.symm ▸ hv
   obtain ⟨seats, honest, hcover⟩ := cover hh hn hc hb hW hg hNb y j p e hy he hjw hjhi l hl hf hs
     P hP hPr w k q e' ℓ hw he' hcut hcall hfr d h hd hk hkN hfloor hv'
-  exact proposal_head_of_viable_prefix hh.1.1 hw he' hfr hv' hd hcover
+  exact proposal_head_of_viable_prefix hh.1.1 hw he' hcut hfr hv' hd hcover
 
 /-- A logged same-slot live fast lock on `L` carries its line to any honest
 proposal at least two slots later. The witness is a pre-call live lock, not
