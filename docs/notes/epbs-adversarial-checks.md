@@ -2197,3 +2197,68 @@ Status: argued, not mechanised.
 - F's justification can come from much older rows.
 - `AttSourcedByLock` bounds the source lock's slot only from below, through `HighSourceFloor`.
 - What would be needed instead is a source lock of slot ≥ L.slot+1. Such a lock carries L above it, giving L.target ⪯ l.target as nodes.
+
+### §21: OH's slot-k-lock trace against hHead (older viable-head FULL)
+
+**Stock comparison.**
+- Stock gates a candidate child X of a beacon on the head viability of X's own parent (`Goldilocks/Spec/AC/ForkChoice.lean:32`).
+- ePBS's older status choice at B gates ⟨B,FULL⟩ on the viability of B's *parent* P (`EpbsGoldilocks/Spec/ForkChoice.lean:44-63`: `parentViable` is described as "the waiver looks up the beacon's parent root").
+- So the waiver for a choice made at B reads a node one level further down than stock does. §17 (4b) protects B's head viability across stores. Nothing protects P's.
+
+**Verdict: the trace is valid at run level (argued, not decide-checked).** It refutes hHead/hReach, and with them the replay inputs `hTree` and `hViable`, and `DeadlineCastsTarget`. It does not refute `ProposalReads` (G4(b)), whose HealthyBatch assumes PromptHeads at Q's slot. Whether a frozen Correct row fails depends on the reset route: `HeadsTargetProposal` → `SameReaderReport` → `report_follow`. Not yet traced to a row.
+
+**Trace.** n = 10 validators, 3 faulty (< n/3), FG q = 7.
+- Slot k−1: faulty proposer, block B. B enters height h(P)+1 by including a quorum at h(P) for P's entry. B is released late. 3 honest seats vote B and 4 vote P.
+- Faulty slot-(k−1) votes for B reach 3 honest nodes before the freeze ("crossers") and are relayed to the other 4 after it.
+- Slot k: faulty proposer.
+  - The 3 crossers see a majority for B and vote ⟨B,EMPTY⟩. They lack the envelope, because B's builder is faulty.
+  - The 4 others stop at P, which is a viable head for them.
+  - The faulty seats vote ⟨B,FULL⟩.
+  - Faulty votes are also sent to 4 honest nodes before ts(k)+2Δ. Those nodes see the B-subtree at 6/10 ≥ c/2 and take regular fast locks on B. Their FG sources become B, so they target (h(P)+1, B).
+- The faulty slot-k proposer builds W (slot k, child of B) carrying 4 honest and 3 faulty rows: a quorum of 7 justifying B's entry.
+  - W reaches every honest slot-(k+1) caster q just after ts(k+1). It is outside AlignedStart's t−1 window.
+  - W reaches the honest proposer p only after p's read.
+  - The builder releases the envelope and data to the casters in time.
+- At q: hmax = h(P)+2 and J = B. B is a viable head and P is not.
+  - `olderStatus`: f = 3 (faulty), e = 3 (crossers), so the FULL waiver plus `e ≤ f` gives FULL.
+  - The walk stops at ⟨B,FULL⟩ (W has no majority).
+- At p (no W): P is viable, and FULL needs 10 < 2·3, which fails. So p takes EMPTY *whether or not it is ready*, and Q binds B EMPTY.
+- Every honest slot-(k+1) caster votes ⟨B,FULL⟩, so Q gets no honest HEADs.
+
+**(a) The FG quorum is met** with 4 honest crossers-or-lockers plus 3 faulty. Honest rows naming B need only honest fast locks on B, which faulty votes delivered before 2Δ create.
+
+**(b) The split views are reachable after GST.** They need a faulty proposer at k−1, a faulty proposer at k (so no honest view merge), and selective timing of faulty votes around the freeze. Drained, Healthy and Q.slot ≥ u+1 exclude none of these. The replay hypothesis "honest heads ⪯ R" also holds, because P and B are both on the line.
+
+**Correction to §17 (4).** I closed the older split under a non-viable line node with "honest votes cross the status". That is hReach, and this trace breaks it.
+
+**Fix options.**
+- (iii), the readiness cut: does not help, because p's choice does not depend on readiness.
+- (ii), H > 3F: rules out the slot-k lockers (they need e + f ≥ c/2 with e ≤ f, so f ≥ c/4). Slot-(k−1) locks on B can still source the rows. Not shown sufficient.
+- (iv) / premise: parent-viability agreement for line beacons, as `split_replay`'s `hParent` already assumes. As a run-level premise it is unnatural.
+- (v), Spec change: key the older FULL waiver on B's own head viability (`¬ B ∈ Φ.viableHeads`), mirroring stock. §17 (4b) then gives agreement: B is a viable head at q under hT relative to Q. This is a protocol change, so it goes to A3 and fradamt. The docstring calls the parent lookup deliberate, and I don't know its reason.
+
+### §22: Refined's witness hW for `fastLocksComparable_of_drained`
+
+**Stock comparison.** Stock's `hdomain` (`Goldilocks/Lemmas/Growing/Healing/Kernel/VoteDomain.lean:33-185`) splits on the voter's justified height:
+- high: the justification row is lock-sourced, and the lock is on the line;
+- low: F is finalized at most at H, so it lies below every high block (`LowFinalized.lean:136`).
+
+ePBS already has the same split in `voterFinalized_comparable` (`Compat/CarryRun.lean:71`). hW follows that pattern, and nothing ePBS-specific (payload status, PTC, envelopes) enters.
+
+**Verdict: HOLDS (argued).** Witness construction, with p the proposer of C at event i and s = C.slot−1:
+- **Low case** (`hj_p ≤ H`): F_p ⪯ every held block of height > H (G1.2, `F_anc_of_hj_lt_h_of_safe`).
+  - Take any horizon-honest seat ballot a of slot s (`honest_seat_casts`). Its target Z is high, since post-drain line heights are ≥ H+1.
+  - a is cast by ts(s)+Δ, so p holds Z by ts(s)+2Δ ≤ ts(C.slot) (NetService).
+  - This also excludes a pre-reset withheld finalized fork: FG safety puts it below every high block.
+- **High case** (`hj_p > H`): the justification of J_p has an honest row above H. That row is sourced by a lock l ∈ Q with J_p ⪯ l.target (`AttSourcedByLock`), and l is written before p's read, so l.slot ≤ s.
+  - l.slot = s: `CountedHonest` gives a horizon-honest slot-s ballot above l.target, emitted before l's write. So F_p ⪯ J_p ⪯ l.target ⪯ Z.
+  - l.slot < s: the joint carry (`hlock`'s first clause for C.slot−k ≤ l.slot ≤ C.slot−2; Joint/BallotAboveFrom for older high locks) puts every honest slot-s ballot above l.target.
+- **F leading the ballot** (Z ≺ F_p strictly) is impossible: in both cases F_p ⪯ Z. Directly, finalizing a block of slot s needs a descendant of slot ≥ C.slot, which future-slot gating keeps out of p's store.
+
+**The candidates the manager raised:**
+- F finalized from an older justification: covered by the low case, or by the high case's carry.
+- The target missing from the proposer's store: excluded by relay (cast by ts(s)+Δ).
+- F lagging the lock: harmless, since F ⪯ J ⪯ l.target.
+- A slot other than C.slot−1: hW only needs ≥ C.slot−1, so take slot s itself.
+
+**Simplification:** Refined's ¾ / quorum-intersection step is unnecessary. `CountedHonest` supplies the slot-s ballot directly.
