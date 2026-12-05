@@ -22,7 +22,7 @@ import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 
-set_option linter.style.longFile 2400
+set_option linter.style.longFile 2600
 
 public section
 
