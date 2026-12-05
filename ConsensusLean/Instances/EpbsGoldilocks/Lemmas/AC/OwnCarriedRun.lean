@@ -6,6 +6,7 @@ import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.Lemmas.Model.Laws
 
 /-! # What a node releases carries AC messages it has seen
 
@@ -578,6 +579,112 @@ theorem deliver_jq (hv : (epbsSystem ep V).Valid r) (nd : Model.Node (protoOf (e
   exact ⟨h3.congR (by rw [List.nil_append]), by rw [h4, h2, List.append_assoc]⟩
 
 end Events
+
+section Cut
+
+variable (r : (epbsSystem ep V).Run) (v : V)
+
+/-- What a node keeps between events: its permissions only for its seats, wrappers that are not
+AC messages, forwards carrying only seen AC messages, and no seen object of a future slot. -/
+def OCut (L : Local ep (pubOf r.1)) : Prop :=
+  (∀ s, L.node.ac.mayHead s = true → SelH r v s) ∧ (∀ s, L.node.ac.mayPtc s = true → SelP r v s) ∧
+    (∀ e ∈ L.wrappers, ¬ IsAC e.2) ∧ (∀ f ∈ L.forwards, ∀ x ∈ f.2.2, IsAC x → x ∈ L.seen) ∧
+    ∀ o ∈ L.seen, ¬ futureSlot L o
+
+theorem oCut_iff {L : Local ep (pubOf r.1)} : OCut r v L ↔
+    (∀ s, L.node.ac.mayHead s = true → SelH r v s) ∧ (∀ s, L.node.ac.mayPtc s = true → SelP r v s) ∧
+      (∀ e ∈ L.wrappers, ¬ IsAC e.2) ∧ (∀ f ∈ L.forwards, ∀ x ∈ f.2.2, IsAC x → x ∈ L.seen) ∧
+      ∀ o ∈ L.seen, ¬ futureSlot L o := Iff.rfl
+
+variable {r v}
+
+/-- The carried-objects invariant at the start of an event, from a cut state. -/
+theorem cq_start {L U : Local ep (pubOf r.1)} (hO : OCut r v L) (hk : L.key = r.2.ownKey v)
+    (hob : L.outbox = []) (hkU : U.key = L.key) (hm : SameMay L.node.ac U.node.ac)
+    (hs : U.seen = L.seen) (ht : L.time ≤ U.time) (ho : U.outbox = L.outbox)
+    (hr : U.relay = []) (hw : U.wrappers = L.wrappers) (hf : U.forwards = L.forwards) :
+    CQ (r.2.ownKey v) (SelH r v) (SelP r v) [] [] U := by
+  obtain ⟨h1, h2, h3, h4, h5⟩ := (oCut_iff r v).mp hO
+  exact {
+    key := hkU.trans hk
+    mayH := fun s h => h1 s (by rw [(sameMay_iff.mp hm).1] at h; exact h)
+    mayP := fun s h => h2 s (by rw [(sameMay_iff.mp hm).2] at h; exact h)
+    out := fun c hc => by rw [ho, hob] at hc; cases hc
+    relay := fun x hx => by rw [hr] at hx; cases hx
+    wrap := fun e he => h3 e (hw ▸ he)
+    fly := fun f hf' => by cases hf'
+    fwd := fun f hf' x hx ha => Or.inl (hs ▸ h4 f (hf ▸ hf') x hx ha)
+    fut := fun o hoU => not_future_mono (h5 o (hs ▸ hoU)) ht
+    now := fun c hc => by rw [ho, hob] at hc; cases hc }
+
+/-- The cut state after an event, from the joint invariant at its end. -/
+theorem oCut_end {W0 : List (Nat × Object (pubOf r.1).n)}
+    {Rev S : List (protoOf (epbsFamily ep) r.1).Object} {L : Local ep (pubOf r.1)}
+    (h : JQ r v W0 Rev S [] [] L) (hob : L.outbox = []) : OCut r v L :=
+  (oCut_iff r v).mpr ⟨h.cq.mayH, h.cq.mayP, h.cq.wrap, fun f hf x hx ha =>
+    (h.cq.fwd f hf x hx ha).elim id (fun h' => by
+      obtain ⟨m, cs, -, h2, -⟩ := pend_iff.mp h'
+      rw [hob] at h2; cases h2), h.cq.fut⟩
+
+/-- **The joint invariant at the end of a node's tick or delivery**, from the cut before it. -/
+theorem event_jq (hv : (epbsSystem ep V).Valid r) {i : Nat}
+    {ev : Model.Event V (protoOf (epbsFamily ep) r.1).Object} (he : r.2.events[i]? = some ev)
+    (hw : ev.node = v) (hnr : ∀ w u, ev ≠ .restart w u)
+    (hO : OCut r v (r.2.stateBefore i v).st) :
+    ∃ S, JQ r v (r.2.stateBefore i v).st.wrappers (r.2.releasesAt i)
+      S [] [] (r.2.stateBefore (i + 1) v).st := by
+  have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  obtain ⟨hk, -, hle, -⟩ := key_time_queuedHeads r hv v hil.le
+  have hcut : r.2.cutTime (i + 1) = ev.time := by simp only [Model.Run.cutTime, he]
+  have hev : r.2.cutTime i ≤ ev.time := hcut ▸
+    ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono i (i + 1) (by omega) hil
+  have hW := wcut_atCut r hv v i
+  have hm0 := forwards_msg_atCut r hv v i
+  have hob := outbox_nil_atCut r hv v i
+  unfold Reads.atCut at hW hm0 hob
+  have hWQ := wq_of_cut hW hk hm0
+  rw [r.2.stateBefore_succ he]
+  set nd := r.2.stateBefore i v
+  cases ev with
+  | tick w t =>
+    change w = v at hw
+    subst w
+    simp only [Model.Run.step, Function.update_self]
+    have hrel : r.2.releasesAt i = (r.2.tick nd v t).2 := by
+      simp only [Model.Run.releasesAt, he]; rfl
+    have ht0 : 0 ≤ t := (hv.in_horizon _ (List.mem_of_getElem? he)).1
+    have h0 : JQ r v nd.st.wrappers [] nd.seen [] []
+        ((protoOf (epbsFamily ep) r.1).clock nd.st t (mempool r.2.inbox v t)) :=
+      ⟨hWQ.same rfl rfl rfl rfl rfl rfl,
+        cq_start hO hk hob rfl (sameMay_iff.mpr ⟨rfl, rfl⟩) rfl (hle.trans hev) rfl rfl rfl rfl,
+        fun O hO' => by cases hO'⟩
+    rw [hrel]
+    exact ⟨_, (tick_jq hv nd t ht0 h0).1⟩
+  | deliver w o t =>
+    change w = v at hw
+    subst w
+    simp only [Model.Run.step, Function.update_self]
+    have hrel : r.2.releasesAt i = (r.2.deliver nd v o t).2 := by
+      simp only [Model.Run.releasesAt, he]; rfl
+    have ho : InCl (nd.seen ++ [o]) o := InCl.of_mem (List.mem_append_right _ List.mem_cons_self)
+    have hWQ' : WQ (r.2.ownKey v) nd.st.wrappers [] (nd.seen ++ [o]) []
+        ((protoOf (epbsFamily ep) r.1).process nd.st o (digests r.2.hash o)) := by
+      refine (hWQ.monoS (List.subset_append_left _ _)).keep rfl (fun z hz => Or.inl hz)
+        (fun e he' => ?_) rfl rfl
+      rcases List.mem_append.mp he' with he' | he'
+      · exact Or.inl (List.mem_append_left _ he')
+      rcases List.mem_append.mp he' with he' | he'
+      · exact Or.inl (List.mem_append_right _ he')
+      · rw [List.mem_singleton.mp he']; exact Or.inr ho
+    have h0 : JQ r v nd.st.wrappers [] (nd.seen ++ [o]) [] []
+        ((protoOf (epbsFamily ep) r.1).process nd.st o (digests r.2.hash o)) :=
+      ⟨hWQ', cq_start hO hk hob rfl (SameMay.refl _) rfl le_rfl rfl rfl rfl rfl,
+        fun O hO' => by cases hO'⟩
+    rw [hrel]
+    exact ⟨_, (deliver_jq hv nd o t (hle.trans hev) h0).1⟩
+  | restart w u => exact absurd rfl (hnr w u)
+
+end Cut
 
 end Consensus.EpbsGoldilocks.Family
 
