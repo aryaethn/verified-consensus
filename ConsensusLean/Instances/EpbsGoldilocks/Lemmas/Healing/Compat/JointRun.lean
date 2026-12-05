@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.Laws
 
@@ -68,7 +70,7 @@ theorem highCarry_of_drained (hv : (epbsSystem ep V).Valid r)
       (sameSlotComparable_iff.mpr (jointLocks_sameSlot_of_netService hv hnc hD.2.2.2.1.1 hF
         (g_le_floor g _ (by linarith))))
   exact ballotAbove_of_joint hv hnc hD (countedBefore_high hv hF) hQg hS
-    (attSourcedByLock_high hv hnc (highSourceFloor_of hv hnc hD hF))
+    (attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF))
     (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD _)
     (voterFinalizedOnLine_of_drained hv hnc hD _)
     (fun l n hl => (highLock_iff.mp hl).2)
@@ -116,7 +118,8 @@ theorem honestTargetsOnLine_of_drained (hv : (epbsSystem ep V).Valid r)
     (hk : k ≤ r.2.events.length) (hkz : r.2.cutTime k ≤ z) :
     HonestTargetsOnLineBefore r (resetHeight r g) P k := by
   refine honestTargetsOnLineBefore_of_lines (heldBlocks_coherent hv hnc)
-    (attSourcedByLock_high hv hnc (highSourceFloor_of hv hnc hD hF)) fun l n hn hl => ?_
+    (attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF))
+    fun l n hn hl => ?_
   refine rootsComparable_high hv hnc hD hP hF hK hVoted hl fun c jc hc hjc hcs => ?_
   exact hLine c jc hc ((cutTime_le hv (by omega) (hn.trans hk)).trans
     ((cutTime_le hv hn hk).trans hkz)) hcs
@@ -214,6 +217,59 @@ theorem postResetHighFastOnCarrier_of_drained (hv : (epbsSystem ep V).Valid r)
   rcases rootsComparable_iff.mp hc X (hheld hX) hXr Y (hheld hY) hYr with h | h
   · exact Or.inl (store_anc_of_held_anc hcoh h hY)
   · exact Or.inr (store_anc_of_held_anc hcoh h hX)
+
+/-! ### The seed: a high joint lock before the drain slot -/
+
+/-- **A high joint lock of slot below the drain slot** (the seed of H's reduction). The reset
+names an honest signature at height `H + 1` at time `a`, its signer honest at the later of the
+reset cut and `a` (`IsReset`). It is released at its tick (`signAt_released`) and sourced by a high
+joint lock of the attest-time state (`highLock_of_release`). That lock is held at a time before
+the start of slot `slot(a) + 1` (`lockSlot_lift`), and `slot(a) < drainTime a ≤ u`. -/
+theorem highSeed_of_drained (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3)) :
+    ∃ l n, HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n ∧ l.slot < u := by
+  obtain ⟨y, k, att, hy, hs, hah, hka⟩ := hD.2.2.2.1.2.1.1
+  obtain ⟨t, o, hsend, ho, hm⟩ := signAt_released hs
+  have hkt {t' : Time} (he : r.2.events[k]? = some (.tick y t')) : evtTime r k = t' := by
+    change r.2.cutTime (k + 1) = t'
+    simp only [Model.Run.cutTime, he]; rfl
+  obtain ⟨pre, post, hds, he, hw, l, hl, hQ, -⟩ :=
+    highLock_of_release hv hnc (highSourceFloor_of hv hnc hD hF) hsend ho hm (by omega)
+      fun he => hkt he ▸ hy
+  refine ⟨l, k + 1, hQ, ?_⟩
+  have hta : t = aR := (hkt he).symm.trans hka
+  have hjl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hev : r.2.events[k] = .tick y t :=
+    Option.some.inj ((List.getElem?_eq_getElem hjl).symm.trans he)
+  have h0 : 0 ≤ t := by
+    have h := (show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjl)
+    rw [hev] at h
+    exact h.1
+  have hd : (0 : Int) < 4 * r.1.ΔAC := Int.mul_pos (by decide) r.1.ΔAC_pos
+  have hts : t < 4 * r.1.ΔAC * ((aR / (4 * r.1.ΔAC)).toNat + 1 : Nat) := by
+    have h1 := Int.lt_ediv_add_one_mul_self aR hd
+    have h2 := Int.toNat_of_nonneg (Int.ediv_nonneg (hta ▸ h0) hd.le)
+    push_cast
+    rw [h2, hta]
+    linarith
+  -- every earlier event of `y` is no later than its tick at `t`
+  have hT : ∀ j < k, ∀ e, r.2.events[j]? = some e → e.node = y → e.phase ≠ 0 →
+      e.time < 4 * r.1.ΔAC * ((aR / (4 * r.1.ΔAC)).toNat + 1 : Nat) := by
+    intro j hj e hje _ _
+    have hv' : r.2.ExecutionValid := hv
+    have hjl' : j < r.2.events.length := hj.trans hjl
+    have hk := List.pairwise_iff_getElem.mp hv'.sorted j k hjl' hjl hj
+    rw [Option.some.inj ((List.getElem?_eq_getElem hjl').symm.trans hje), hev] at hk
+    rcases hk with hlt | ⟨heq, -⟩
+    · exact lt_trans hlt hts
+    · exact heq ▸ hts
+  have hLS := (Family.nodeStepOn_tickPre r (Family.lockSlot_lift _ _).toStep y he hw hts hds
+    (Family.lockSlot_atCut r hv y hjl.le _ hT)).1
+  have hls := ((AC.lockSlot_iff.mp hLS).2 l hl).1
+  have hdr : drainTime ep r aR ≤ u := hD.2.2.2.2.1
+  unfold drainTime at hdr
+  omega
 
 end Consensus.EpbsGoldilocks
 

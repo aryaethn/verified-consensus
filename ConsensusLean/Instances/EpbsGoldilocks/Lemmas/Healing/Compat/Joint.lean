@@ -570,16 +570,16 @@ theorem sameSlotComparable_mono {z : Time} {Q Q' : Lock → Nat → Prop}
   fun l₁ n₁ l₂ n₂ h₁ h₂ => h l₁ n₁ l₂ n₂ (hQ _ _ h₁) (hQ _ _ h₂)
 
 /-- **Named input: the slot floor of high sources.** A fast lock of the attest-time state of a
-node honest through the horizon whose target names a held block above the reset height is of
-slot at least `σ = slot(g) + 3`. Its written target is at least as high, so the node, honest at
-`resetCut g`, wrote it after `resetCut g = ts σ` (`resetCut_lt_of_high`): an optimistic lock
-then has slot at least `σ`, a regular one batch at least `σ − 1`, and a regular lock of batch
-`σ − 1` needs an honest-at-horizon supporter holding the target by `ts (σ − 1) + Δ`, which the
-same bound excludes. -/
+node honest at the later of the reset cut and the tick time, whose target names a held block
+above the reset height, is of slot at least `σ = slot(g) + 3`. Its written target is at least
+as high, so the node, honest at `resetCut g`, wrote it after `resetCut g = ts σ`
+(`resetCut_lt_of_high`): an optimistic lock then has slot at least `σ`, a regular one batch at
+least `σ − 1`, and a regular lock of batch `σ − 1` needs an honest-at-horizon supporter holding
+the target by `ts (σ − 1) + Δ`, which the same bound excludes. -/
 def HighSourceFloor (r : (epbsSystem ep V).Run) (g : Time) : Prop :=
   ∀ v j t pre post, r.2.events[j]? = some (.tick v t) → r.1.awake v t = true →
     (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post →
-    r.2.point.HonestAt v r.2.horizon →
+    r.2.point.HonestAt v (max (resetCut r g) t) →
     let L := (Family.tickPre r v j t pre).1.st
     ∀ l ∈ L.node.ac.locks, l.fast = true → (Family.params L).slot t ≤ l.slot + 2 →
       ∀ X ∈ L.node.fg.tree, X.root = l.target.root →
@@ -601,13 +601,22 @@ theorem countedBefore_high (hv : (epbsSystem ep V).Valid r) {σ H : Nat}
     (hF : CommitteeHonestHalf r σ) : CountedBefore r (HighLock r σ H) :=
   fun l n hl => countedBefore_joint hv hF l n hl.1
 
-/-- **`AttSourcedByLock` for the high joint locks**, from the attest-time provenance
+/-- **A high release is sourced by a high joint lock of its attest-time state**, when the
+signer is honest at the later of the reset cut and the tick time: the provenance
 (`attest_source_lock`), store growth (`tickPre_store_sub`) and the slot floor. -/
-theorem attSourcedByLock_high (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g : Time} (hfloor : HighSourceFloor r g) :
-    AttSourcedByLock r (HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g))
-      (resetHeight r g) := by
-  intro j w t o hs ho hwH a hm hH
+theorem highLock_of_release (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g : Time} (hfloor : HighSourceFloor r g)
+    {j : Nat} {w : V} {t : Time} (hs : r.2.SendsAt w j t)
+    {o : (Model.protoOf (epbsFamily ep) r.1).Object} (ho : o ∈ r.2.releasesAt j)
+    {a : Goldilocks.FG.Att (Fintype.card V)} (hm : o.msg = .data (.fg a))
+    (hH : resetHeight r g < a.h)
+    (hwm : r.2.events[j]? = some (.tick w t) → r.2.point.HonestAt w (max (resetCut r g) t)) :
+    ∃ pre post, (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ .attest :: post ∧
+      r.2.events[j]? = some (.tick w t) ∧ r.1.awake w t = true ∧
+      ∃ l ∈ (Family.tickPre r w j t pre).1.st.node.ac.locks,
+        HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l (j + 1) ∧
+        ∃ T ∈ HeldBlocks r, T.root = a.T ∧
+          ∃ L ∈ HeldBlocks r, L.root = l.target.root ∧ Goldilocks.Anc (HeldBlocks r) T L := by
   obtain ⟨pre, post, hds, he, hw, l, hl, hf, hls, E, hE, hEr, hEh, X, hX, hXr, hEX⟩ :=
     attest_source_lock r hs ho hm
   have hr := (AC.nodeChain_iff.mp (Family.nodeStepOn_tickPre r
@@ -621,18 +630,33 @@ theorem attSourcedByLock_high (hv : (epbsSystem ep V).Valid r)
     (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w (j + 1))).1 (heldBlocks_coherent hv hnc).1
     hsub (fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, j + 1, h⟩) hX hXj
   have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
-  have hwt : r.2.point.HonestAt w t := by
-    have h := (show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjl)
-    rw [show r.2.events[j] = .tick w t from Option.some.inj
-      ((List.getElem?_eq_getElem hjl).symm.trans he)] at h
-    exact fun hft => hwH (r.2.point.faultyAt_mono h.2 hft)
+  have hwm := hwm he
+  have hwt : r.2.point.HonestAt w t :=
+    fun hft => hwm (r.2.point.faultyAt_mono (le_max_right _ _) hft)
   have hwj : r.2.point.HonestAt w (r.2.cutTime (j + 1)) := by
     have hc : r.2.cutTime (j + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
     rw [hc]; exact hwt
-  exact ⟨l, ⟨Or.inr ⟨w, j, t, pre, post, rfl, he, hw, hds, hwt, hl, hf,
-    hfloor w j t pre post he hw hds hwH l hl hf hls X hX hXr hXh⟩,
+  exact ⟨pre, post, hds, he, hw, l, hl, ⟨Or.inr ⟨w, j, t, pre, post, rfl, he, hw, hds, hwt, hl, hf,
+    hfloor w j t pre post he hw hds hwm l hl hf hls X hX hXr hXh⟩,
     w, j + 1, hjl, hwj, X, hXj, hXr, hσ ▸ hXh⟩, E, hsub hE, hEr, X, hsub hX, hXr,
     Goldilocks.Anc.mono hsub hEX⟩
+
+/-- **`AttSourcedByLock` for the high joint locks** (`highLock_of_release`): a signer honest
+through the horizon is honest at the reset cut and at its tick. -/
+theorem attSourcedByLock_high (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g : Time} (hRC : resetCut r g ≤ r.2.horizon)
+    (hfloor : HighSourceFloor r g) :
+    AttSourcedByLock r (HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g))
+      (resetHeight r g) := by
+  intro j w t o hs ho hwH a hm hH
+  obtain ⟨-, -, -, -, -, l, -, hl, hT⟩ := highLock_of_release hv hnc hfloor hs ho hm hH
+    fun he hft => hwH (r.2.point.faultyAt_mono (max_le hRC (by
+      have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+      have h := (show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjl)
+      rw [show r.2.events[j] = .tick w t from Option.some.inj
+        ((List.getElem?_eq_getElem hjl).symm.trans he)] at h
+      exact h.2)) hft)
+  exact ⟨l, hl, hT⟩
 
 /-! ### Emission times -/
 
@@ -839,7 +863,8 @@ theorem highSourceFloor_of (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyste
     ((List.getElem?_eq_getElem hj).symm.trans he)] at hin
   have htj : r.2.cutTime (j + 1) = t := by
     simp only [Model.Run.cutTime, he]; rfl
-  have hvt : r.2.point.HonestAt v t := fun hft => hvH (r.2.point.faultyAt_mono hin.2 hft)
+  have hvt : r.2.point.HonestAt v t :=
+    fun hft => hvH (r.2.point.faultyAt_mono (le_max_right _ _) hft)
   have hRC := resetCut_le_horizon hD
   have honestRC {w : V} (hw : r.2.point.HonestAt w r.2.horizon) :
       r.2.point.HonestAt w (resetCut r g) := fun hft => hw (r.2.point.faultyAt_mono hRC hft)
@@ -855,7 +880,8 @@ theorem highSourceFloor_of (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyste
       (fun _ h => hheld v (j + 1) (hsub h)) (hheld v (j + 1)) hX hXj]
     exact hH
   -- the attestation is signed after the reset cut, so its source lock is of slot at least `σ − 2`
-  have hτ := resetCut_lt_of_high hv hnc (honestRC hvH) (by omega) hXj hHj
+  have hτ := resetCut_lt_of_high hv hnc
+    (fun hft => hvH (r.2.point.faultyAt_mono (le_max_left _ _) hft)) (by omega) hXj hHj
   rw [htj, resetCut_eq] at hτ
   have hσt : (g / (4 * r.1.ΔAC)).toNat + 3 ≤ (Family.params L).slot t := by
     have h := (ProtocolBlocks.ts_le_iff_le_slot (Family.params L) hin.1
