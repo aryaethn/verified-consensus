@@ -1,9 +1,11 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalParent
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
@@ -205,6 +207,66 @@ theorem finalParentLine_of_next_ballots {g a z : Time}
   exact proposal_walk_line_of_next_ballots healthy drained hD hu
     (show D.slot = (D.slot - 1) + 1 by omega) (by omega) hz
     (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1) next viable
+
+open Goldilocks Family in
+/-- **`FinalParentLine` from next-slot ballots, a high source and its lock lines.** At gaps of
+at least three it suffices that the slot-`(D.slot - 1)` honest ballots lie above
+`⟨C, PENDING⟩` (`NextBallotsAbove`, unfolded), that `C` is high above the reset height, and
+that every reset-family high lock written at an event `n ≤ j` (up to `D`'s proposal tick) has a
+target root comparable with `C`'s. Viability of `C` in the proposal frame, or `C` below the
+accepting floor, then follows from `final_seed_viable_or_below_floor_of_lines`. -/
+theorem finalParentLine_of_lines {g a z : Time}
+    (inputs : ∀ u i j (C D : Beacon (Fintype.card V)), HealthyRun r g →
+      DrainedAt ep r g a u z → HonestProposal r i C → HonestProposal r j D → u ≤ C.slot →
+      C.slot + 3 ≤ D.slot → slotStart r C.slot + 6 * r.1.ΔAC ≤ z → slotStart r D.slot ≤ z →
+      (∀ c jc, EmittedAt r c jc → r.2.point.HonestAt (r.2.key c.signer) r.2.horizon →
+        c.signer ∈ r.2.sel (.c1 (D.slot - 1)) → c.slot = D.slot - 1 →
+        RunExtends r ⟨C.root, .pending⟩ c.target) ∧
+      HighAt r (resetHeight r g) C.root ∧
+      (∀ l n, n ≤ j → HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
+        RootsComparable r l.target.root C.root)) :
+    FinalParentLine r g a z := by
+  refine finalParentLine_of_next_ballots
+    fun u i j C D healthy drained hC hD hu hgap hclose hz p e he hc => ?_
+  obtain ⟨next, high, lines⟩ := inputs u i j C D healthy drained hC hD hu hgap hclose hz
+  refine ⟨next, ?_⟩
+  classical
+  let s := D.slot - 1
+  have hs : D.slot = s + 1 := by omega
+  have hv := healthy.1.1
+  have : Nonempty V := ⟨r.2.key D.proposer⟩
+  have hΔ := r.1.ΔAC_pos
+  have mono : Monotone (slotStart r) := fun _ _ h =>
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr h) (Int.mul_nonneg (by decide) hΔ.le)
+  have hg₀ : g ≤ slotStart r (s - 1) := (gst_le_of_drained drained).trans (mono (by omega))
+  have hg : g ≤ slotStart r s := hg₀.trans (mono (Nat.sub_le _ _))
+  have hdeadline : slotStart r s + 3 * r.1.ΔAC ≤ z := by
+    have hstart : slotStart r D.slot = slotStart r s + 4 * r.1.ΔAC := by
+      rw [hs, slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one, slotStart]
+    linarith only [hz, hstart, hΔ]
+  have hsy : slotStart r s ≤ r.2.horizon :=
+    (mono (show s ≤ D.slot by omega)).trans (hz.trans drained.2.2.2.2.2)
+  have half : CommitteeHonestHalf r s := committeeHonestHalf_of_healthy_gst hv healthy.2.2 hg
+  have bad := committeeHonestHalf_iff.mp half s le_rfl hsy
+  have emits := honest_seat_casts hv drained.2.2.2.2.2 healthy.2.2.2.1.2 s (by omega) hg₀
+    hdeadline
+  -- some seat of committee `s` is honest at the horizon
+  obtain ⟨k, hk⟩ : ((r.2.sel (.c1 s)).filter
+      fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon).Nonempty := by
+    rw [← Finset.card_pos]
+    have size := hv.selValid (.c1 s)
+    change (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) at size
+    have hcard := Finset.card_filter_add_card_filter_not (s := r.2.sel (.c1 s))
+      fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon
+    change 2 * ((r.2.sel (.c1 s)).filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card
+      < min (Fintype.card V) ep.headSeats at bad
+    rw [Nat.min_comm] at bad
+    omega
+  obtain ⟨hseat, hh⟩ := Finset.mem_filter.mp hk
+  obtain ⟨b, ib, hb, hkey, hbs⟩ := emits k hseat hh
+  have held := honestProposal_mem_honestBlocks hv healthy.1.2 hC (proposed_slot_pos hC.1)
+  exact final_seed_viable_or_below_floor_of_lines healthy drained held high hD hs hg hz hb hbs
+    (next b ib hb (hkey.symm ▸ hh) (hkey.symm ▸ hseat) hbs) lines he
 
 end Consensus.EpbsGoldilocks
 
