@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularClose
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -279,13 +280,11 @@ private noncomputable def closeReplay {sp : Goldilocks.AC.ACParams}
   | .fg (.attestation a) => fg.onAttestation a
   | _ => fg
 
-private theorem dutyStepLog_replay {V : Type} [Fintype V] {ep : EpbsParams} {E : Env V}
+private theorem closeReplay_duty {V : Type} [Fintype V] {ep : EpbsParams} {E : Env V}
     (ρ : Model.Run (epbsFamily ep) E) (nd : EngineNode ep E) (y : V) (d : Duty) :
     (dutyStepLog ρ y nd d).2.foldl closeReplay nd.st.node.fg =
       (dutyStepLog ρ y nd d).1.1.st.node.fg := by
-  have h := runDutiesLog_replay ρ y nd [d]
-  simp only [runDutiesLog, foldLog, List.foldl_cons, List.foldl_nil, List.nil_append] at h
-  rw [← h]
+  rw [← dutyStepLog_replay ρ y nd d]
   congr 1
   funext fg e
   cases he : e.cut with
@@ -330,7 +329,7 @@ private theorem attest_suffix_locks {V : Type} [Fintype V] {ep : EpbsParams} {E 
     · rw [List.cons_append, runDutiesLog_cons]
       change (dutyStepLog ρ y nd d).2 ++ (runDutiesLog ρ y next (ds ++ .attest :: tail)).2 = _
       rw [hlog, List.append_assoc]
-    · rw [List.foldl_append, dutyStepLog_replay]
+    · rw [List.foldl_append, closeReplay_duty]
       exact hf
 
 private theorem tickLog_act_prefix {V : Type} [Fintype V] {ep : EpbsParams} {E : Env V}
@@ -476,7 +475,7 @@ theorem eventLog_regular_attest_locks {V : Type} [Fintype V] [DecidableEq V] {ep
     rw [← List.foldl_append]
     have h : ℓ.frame = ((first ++ pre).foldl closeReplay nd.st.node.fg).toFrame := by
       rw [List.foldl_append, show first = (dutyStepLog r.2 y nd (.tick t)).2 from rfl]
-      erw [dutyStepLog_replay r.2 nd y (.tick t)]
+      erw [closeReplay_duty r.2 nd y (.tick t)]
       exact hf
     rw [h]
     congr 2
@@ -562,12 +561,11 @@ theorem regular_close_at_attest_index {V : Type} [Fintype V] [DecidableEq V] {ep
     (htick : r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)))
     (hawake : r.1.awake y (slotStart r (s + 1) + 2 * r.1.ΔAC))
     (he : (eventLog r y j)[q]? = some e) (hc : e.cut = .ac ℓ)
-    (hunique : ∀ q' e' ℓ', (eventLog r y j)[q']? = some e' →
-      e'.cut = .ac ℓ' → ℓ'.call = .toFG → q' = q) :
+    (ht : ℓ.call = .toFG) :
     ∃ e₀, (eventLog r y j)[0]? = some e₀ ∧
       e.acPre.locks = e₀.acPost.locks ∧ ℓ.frame = (fgBeforeCall r y j q).toFrame := by
   obtain ⟨q', e₀, e', ℓ', h₀, hq, _, hc', hcall, hlock, hf⟩ := close_attest_at_tick hv htick hawake
-  obtain rfl : q' = q := hunique q' e' ℓ' hq hc' hcall
+  obtain rfl : q' = q := report_index_unique hq hc' hcall he hc ht
   obtain rfl : e' = e := Option.some.inj (hq.symm.trans he)
   obtain rfl : ℓ' = ℓ := Goldilocks.Cut.ac.inj (hc'.symm.trans hc)
   exact ⟨e₀, h₀, hlock, hf⟩
