@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -134,6 +136,80 @@ theorem lock_slot_lt_of_cut (hv : (epbsSystem ep V).Valid r) {v : V} {n s : Nat}
     exact lt_of_le_of_lt ht hts
   have := ((AC.lockSlot_iff.mp (Family.lockSlot_atCut r hv v hn (s - 1) hT)).2 l hl).1
   omega
+
+
+/-! ### Fast locks below the reset height
+
+A fast lock whose target is not high (`HighAt`: held by an honest node above the reset height)
+is still comparable with the proposal, through the reset seed (stock
+`clean_source_proposal_domain_before_at`, Clean/Domain.lean, which compares every clean source
+with the reset seed). A high node `S` that every honest ballot of the window and the proposal
+extend (`SeedCarry`) lies above the lock's counted honest ballot target, so it is comparable
+with the lock's target; it cannot be below the target (the target would be high,
+`highAt_of_runExtends`), so the target is below `S`, hence below `⟨b, PENDING⟩`. -/
+
+/-- **Named input: the reset seed's carry.** A node `S`, high above `H`, extended by
+`⟨b, PENDING⟩` and by every ballot of slot at least `σ` emitted before `ts(b.slot)` by a seat of
+its slot honest at the horizon. Supplied by the high-lock carry applied to the reset seed lock
+(`highSeed_of_drained_le`, a `HighLock` of slot below the window). -/
+def SeedCarry (r : (epbsSystem ep V).Run) (H σ : Nat) (b : Beacon (Fintype.card V)) : Prop :=
+  ∃ S : Node, HighAt r H S.root ∧ RunExtends r S ⟨b.root, .pending⟩ ∧
+    ∀ a j, EmittedAt r a j → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      a.signer ∈ r.2.sel (.c1 a.slot) → σ ≤ a.slot → r.2.cutTime (j + 1) < slotStart r b.slot →
+      RunExtends r S a.target
+
+theorem seedCarry_iff {H σ : Nat} {b : Beacon (Fintype.card V)} : SeedCarry r H σ b ↔
+    ∃ S : Node, HighAt r H S.root ∧ RunExtends r S ⟨b.root, .pending⟩ ∧
+      ∀ a j, EmittedAt r a j → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+        a.signer ∈ r.2.sel (.c1 a.slot) → σ ≤ a.slot →
+        r.2.cutTime (j + 1) < slotStart r b.slot → RunExtends r S a.target := Iff.rfl
+
+/-- **A recent fast lock that is not high is comparable with the proposal** (through the reset
+seed). -/
+theorem fastLock_comparable_of_seed (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {H : Nat} {b : Beacon (Fintype.card V)}
+    (hF : CommitteeHonestHalf r (b.slot - ep.k)) (hseed : SeedCarry r H (b.slot - ep.k) b)
+    {v : V} {n : Nat} (hn : n ≤ r.2.events.length) (hvn : r.2.point.HonestAt v (r.2.cutTime n))
+    (hts : r.2.cutTime n < slotStart r b.slot)
+    {l : Lock} (hl : l ∈ (Reads.atCut r v n).node.ac.locks) (hf : l.fast = true)
+    (hk : b.slot - ep.k ≤ l.slot) (hlow : ¬ HighAt r H l.target.root) :
+    NodesComparable r ⟨b.root, .pending⟩ l.target := by
+  obtain ⟨S, hSH, hSb, hSa⟩ := hseed
+  have hJ : JointLock r (b.slot - ep.k) l n :=
+    jointLock_iff.mpr (Or.inl (honestFastLock_iff.mpr ⟨hn, v, hvn, hl, hf, hk⟩))
+  obtain ⟨⟨R, hR, hRr⟩, a, j, hj, ha, has, hext, hah, hseat⟩ :=
+    refinedCountedBefore_of_run_horizon hv hF l n hJ
+  have hjn : r.2.cutTime (j + 1) ≤ r.2.cutTime n :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono (j + 1) n
+      (by omega) hn
+  have hSa' := hSa a j ha hah (has ▸ hseat) (has ▸ hk) (lt_of_le_of_lt hjn hts)
+  rcases nodesComparable_iff.mp (nodesComparable_of_common hv hnc hext hSa') with h | h
+  · exact nodesComparable_iff.mpr (Or.inr (runExtends_trans h hSb))
+  · exfalso
+    obtain ⟨y, i, t, hi, ht0, hit, hyt, hRy⟩ := hR
+    have hyi : r.2.point.HonestAt y (r.2.cutTime i) := by
+      refine fun hfy => hyt (r.2.faultyAt_mono ?_ hfy)
+      cases i with
+      | zero => exact ht0
+      | succ i' => exact hit i' (Nat.lt_succ_self i')
+    exact hlow (highAt_of_runExtends hv hnc hSH (s := S.status) h hi hyi ⟨R, hRy, hRr⟩)
+
+/-- **Only high fast locks need a carry.** `FastLocksComparable` from the comparability of its
+high locks (above `H`) and the reset seed's carry, which handles the rest
+(`fastLock_comparable_of_seed`). -/
+theorem fastLocksComparable_of_high (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {H : Nat} {b : Beacon (Fintype.card V)}
+    (hF : CommitteeHonestHalf r (b.slot - ep.k)) (hseed : SeedCarry r H (b.slot - ep.k) b)
+    (hhigh : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r b.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+        b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → HighAt r H l.target.root →
+        NodesComparable r ⟨b.root, .pending⟩ l.target) :
+    FastLocksComparable r b := by
+  intro v n hn hvn hts l hl hf hk
+  by_cases hH : HighAt r H l.target.root
+  · exact hhigh v n hn hvn hts l hl hf hk hH
+  · exact fastLock_comparable_of_seed hv hnc hF hseed hn hvn hts hl hf hk hH
 
 /-- **Honest proposals extend recent fast locks** (`FastLocksComparable`), from stock's carry for
 locks two or more slots old (beacon level, with the status carried for FULL and EMPTY targets)
