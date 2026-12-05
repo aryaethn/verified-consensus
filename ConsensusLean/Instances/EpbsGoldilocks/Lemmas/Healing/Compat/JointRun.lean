@@ -256,11 +256,14 @@ theorem postResetHighFastOnCarrier_of_drained (hv : (epbsSystem ep V).Valid r)
 names an honest signature at height `H + 1` at time `a`, its signer honest at the later of the
 reset cut and `a` (`IsReset`). It is released at its tick (`signAt_released`) and sourced by a high
 joint lock of the attest-time state (`highLock_of_release`). That lock is held at a time before
-the start of slot `slot(a) + 1` (`lockSlot_lift`), and `slot(a) < drainTime a ≤ u`. -/
-theorem highSeed_of_drained (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+the start of slot `slot(a) + 1` (`lockSlot_lift`), so its slot is at most `slot(a)`, and
+`slot(a) < drainTime a ≤ u`. -/
+theorem highSeed_of_drained_le (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
     {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
     (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3)) :
-    ∃ l n, HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n ∧ l.slot < u := by
+    ∃ l n, HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n ∧
+      l.slot ≤ (aR / (4 * r.1.ΔAC)).toNat ∧ l.slot < u := by
   obtain ⟨y, k, att, hy, hs, hah, hka⟩ := hD.2.2.2.1.2.1.1
   obtain ⟨t, o, hsend, ho, hm⟩ := signAt_released hs
   have hkt {t' : Time} (he : r.2.events[k]? = some (.tick y t')) : evtTime r k = t' := by
@@ -270,6 +273,10 @@ theorem highSeed_of_drained (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyst
     highLock_of_release hv hnc (highSourceFloor_of hv hnc hD hF) hsend ho hm (by omega)
       fun he => hkt he ▸ hy
   refine ⟨l, k + 1, hQ, ?_⟩
+  suffices h : l.slot ≤ (aR / (4 * r.1.ΔAC)).toNat by
+    have hdr : drainTime ep r aR ≤ u := hD.2.2.2.2.1
+    unfold drainTime at hdr
+    exact ⟨h, by omega⟩
   have hta : t = aR := (hkt he).symm.trans hka
   have hjl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
   have hev : r.2.events[k] = .tick y t :=
@@ -298,10 +305,15 @@ theorem highSeed_of_drained (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyst
     · exact heq ▸ hts
   have hLS := (Family.nodeStepOn_tickPre r (Family.lockSlot_lift _ _).toStep y he hw hts hds
     (Family.lockSlot_atCut r hv y hjl.le _ hT)).1
-  have hls := ((AC.lockSlot_iff.mp hLS).2 l hl).1
-  have hdr : drainTime ep r aR ≤ u := hD.2.2.2.2.1
-  unfold drainTime at hdr
-  omega
+  exact ((AC.lockSlot_iff.mp hLS).2 l hl).1
+
+/-- `highSeed_of_drained_le` without the slot bound at the signature. -/
+theorem highSeed_of_drained (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3)) :
+    ∃ l n, HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n ∧ l.slot < u :=
+  let ⟨l, n, hl, _, hu⟩ := highSeed_of_drained_le hv hnc hD hF
+  ⟨l, n, hl, hu⟩
 
 end Consensus.EpbsGoldilocks
 
