@@ -106,6 +106,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadTransport
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
