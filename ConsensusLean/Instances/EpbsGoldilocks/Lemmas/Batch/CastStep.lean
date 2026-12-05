@@ -85,7 +85,7 @@ theorem castBallot_above (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
       WalkInput (Family.params (Reads.atCut r v j)) q false A →
       CastReady (Family.params (Reads.atCut r v j)) st A q.time b)
     (seats Hn : Finset (Fin (Fintype.card V))) (hHs : Hn ⊆ seats)
-    (hFault : 3 * (seats \ Hn).card < seats.card)
+    (hFault : 2 * (seats \ Hn).card < seats.card)
     (hPart : q.heads.participants ⊆ seats)
     (hVotes : ∀ k ∈ Hn, ∃ c ∈ q.heads.held, c.signer = k ∧ c ∈ q.heads.support ∧
       c.target = ⟨b.root, .pending⟩ ∧ ∀ c' ∈ q.heads.held, c'.signer = k → c' = c)
