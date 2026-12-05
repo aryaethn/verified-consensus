@@ -2118,6 +2118,30 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
         (score_eq_of_earlier_support hRoot hΦ.1 hTree hView hSupport ⟨D.root, .pending⟩).symm)
       hCd
 
+/-- A strict majority of singleton resolved votes for a node on the chosen
+child's line supplies the comparison even if the proposer skipped the edge. -/
+theorem skipped_child_best_of_majority {sp : Goldilocks.AC.ACParams} {Φ : Frame sp.n}
+    (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) {B C : Beacon sp.n} {st : Status}
+    (hB : B ∈ Φ.tree) (hC : C ∈ Φ.tree) (hBind : ChildBinds B C st)
+    {x : Node} (hCx : Extends Φ ⟨C.root, .pending⟩ x) {V : Declaration sp.n Node}
+    (H : Finset (Fin sp.n)) (hH : H ⊆ V.participants) (hMaj : V.participants.card < 2 * H.card)
+    (hVotes : ∀ k ∈ H, ∃ a ∈ V.held, a.signer = k ∧ a ∈ V.support ∧ a.target = x ∧
+      ∀ a' ∈ V.held, a'.signer = k → a' = a) :
+    let score (D : Beacon sp.n) := V.score (Extends Φ ⟨D.root, .pending⟩) true
+    V.participants.card < 2 * score C ∧
+      ∀ D ∈ Φ.tree, ChildBinds B D st → D ≠ C → score D < score C := by
+  dsimp only
+  have hCscore := (AC.score_bounds V.participants H (D := V) (x := ⟨C.root, .pending⟩)
+    (fun _ h => h) hVotes true).1 hCx
+  have hcards := Finset.card_sdiff_add_card_inter V.participants H
+  rw [Finset.inter_eq_right.mpr hH] at hcards
+  refine ⟨by omega, fun D hD hBD hDC => ?_⟩
+  have hOff : ¬ Extends Φ ⟨D.root, .pending⟩ x := fun h =>
+    hDC (child_unique hRoot hB hD hC hBD hBind h hCx)
+  have hDscore := (AC.score_bounds V.participants H (D := V) (x := ⟨D.root, .pending⟩)
+    (fun _ h => h) hVotes true).2 hOff
+  omega
+
 end Consensus.EpbsGoldilocks
 
 end
