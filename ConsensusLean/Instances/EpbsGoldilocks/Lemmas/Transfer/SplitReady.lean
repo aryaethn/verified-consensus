@@ -542,6 +542,49 @@ theorem proposalRead_ready_sharp (hv : (epbsSystem ep V).Valid r)
   rw [hcast']
   exact h
 
+/-- Fresh FULL readiness from the recorded cast receipts, independent of how its walk
+domain is reflected into the proposer frame. -/
+theorem freshFull_proposalReady (hv : (epbsSystem ep V).Valid r)
+    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {g z : Time} (hnet : NetService r g z) {i k : Nat} {Cp : Beacon (Fintype.card V)}
+    (hC : Proposed ep r i Cp) (hCs : Cp.slot = k + 1)
+    (hy : r.2.point.HonestAt (r.2.key Cp.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
+    (hg : g ≤ 4 * r.1.ΔAC * k + 3 * r.1.ΔAC)
+    (hrs : ∀ l ≤ i, RestartAt r (r.2.key Cp.proposer) l →
+      evtTime r l ≤ 4 * r.1.ΔAC * k + 3 * r.1.ΔAC)
+    (hAwake : r.2.point.AwakeOnClosed (r.2.key Cp.proposer) (4 * r.1.ΔAC * k)
+      (4 * r.1.ΔAC * (k + 1 : Nat)))
+    {y : V} {j : Nat} (hjl : j < r.2.events.length) (hyj : r.2.point.HonestAt y (evtTime r j))
+    {q : Tally (Family.params (Reads.atCut r y j)).n}
+    {A : State (Family.params (Reads.atCut r y j)).n}
+    (hAE : A.envelopes ⊆ (Reads.atCut r y (j + 1)).node.ac.envelopes)
+    (hAO : A.observations ⊆ (Reads.atCut r y (j + 1)).node.ac.observations)
+    (hqs : (Family.params (Reads.atCut r y j)).slot q.time = k + 1)
+    (hA : WalkInput (Family.params (Reads.atCut r y j)) q false A)
+    {aq dq} (hq : q.walkDomain = some (aq, dq)) {Q B C : Beacon (Fintype.card V)}
+    (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
+    (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
+    (hB : B ∈ q.frame.tree) (hBc : B.slot = k) (hCt : C ∈ q.frame.tree)
+    (hBC : ChildBinds B C .empty) (hd : dq ⟨B.root, .full⟩) :
+    let P := eraseState (proposalRead ep r i (r.2.key Cp.proposer)
+      (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
+    ReadyPayload B P.holds P.sampled id := by
+  have hfr := freshFullReady_of_walkInput hA hq hd B hB (by rw [hqs, hBc]) rfl
+  rw [hqs] at hfr
+  rcases hfr with hfb | ⟨-, E, hE, hEb, hEt, o, ho, hoid, hot⟩
+  · exact absurd hfb (not_fullBound_of_empty_child hBc hCt hBC hSlots hUnique)
+  have hfz := Family.freeze_succ (Reads.atCut r y j) k
+  rw [hfz] at hEt hot
+  have hsam := payloadSample_of_receipts hv hSS hjl hyj ⟨E, hAE hE, hEb, hEt⟩
+    ⟨o, hAO ho, hoid, hot⟩
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hk0 : (0 : Time) ≤ 4 * r.1.ΔAC * k :=
+    Int.mul_nonneg (Int.mul_nonneg (by decide) hΔ.le) (Int.natCast_nonneg _)
+  have hT : 4 * r.1.ΔAC * k + 3 * r.1.ΔAC + r.1.ΔAC = 4 * r.1.ΔAC * (k + 1 : Nat) := by
+    push_cast; ring
+  exact proposalRead_ready_sharp hv hS hnet hC hCs hy hz hk0 (by linarith) hT.le hg hrs
+    (by rw [hT]; exact hAwake) hsam
+
 /-- **`hSplitF`, fresh case, with no PTC premise.** A cast-domain FULL rival `⟨B, FULL⟩` of slot
 `k` (on `Q`'s line, bound EMPTY by `C`) passes the voter's fresh-FULL gate
 (`freshFullReady_of_walkInput`); no proposal binds it FULL (`not_fullBound_of_empty_child`), so
@@ -595,16 +638,10 @@ theorem splitF_fresh (hv : (epbsSystem ep V).Valid r)
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   refine splitF_of_frames_gated hP hA hp hq hQ hRoot hCastBound hRooted hTree hViable hSlots
     hUnique G fun B Cc hB hCc hBC _ hd hGB => ?_
-  have hsam : PayloadSample r avail B (4 * r.1.ΔAC * k + 3 * r.1.ΔAC) := by
-    rcases hG B hB hGB with hBs | hsam
-    · have hfr := freshFullReady_of_walkInput hA hq hd B hB (by rw [hqs, hBs]) rfl
-      rw [hqs] at hfr
-      rcases hfr with hfb | ⟨-, E, hE, hEb, hEt, o, ho, hoid, hot⟩
-      · exact absurd hfb (not_fullBound_of_empty_child hBs hCc hBC hSlots hUnique)
-      have hfz := Family.freeze_succ (Reads.atCut r y j) k
-      rw [hfz] at hEt hot
-      exact payloadSample_of_receipts hv hSS hjl hyj ⟨E, hAE hE, hEb, hEt⟩ ⟨o, hAO ho, hoid, hot⟩
-    · exact hsam
+  rcases hG B hB hGB with hBs | hsam
+  · subst P
+    exact freshFull_proposalReady hv hS hSS hnet hC hCs hy hz hg hrs hAwake hjl hyj hAE hAO hqs
+      hA hq hSlots hUnique hB hBs hCc hBC hd
   have hk0 : (0 : Time) ≤ 4 * r.1.ΔAC * k :=
     Int.mul_nonneg (Int.mul_nonneg (by decide) hΔ.le) (Int.natCast_nonneg _)
   have hT : 4 * r.1.ΔAC * k + 3 * r.1.ΔAC + r.1.ΔAC = 4 * r.1.ΔAC * (k + 1 : Nat) := by

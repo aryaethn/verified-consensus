@@ -24,6 +24,10 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadMajority
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadClock
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.WalkDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
 
 /-! # A later regular update adopts a held proposal
 
@@ -491,19 +495,24 @@ theorem exists_ready (hrun : SleepyRun r) {t : Time} (ht0 : 0 ≤ t) (hth : t �
   linarith
 
 /-- **The update's cover of `b` for a read at `u`**: at a cut up to the read, `b` is below the
-finalized root, or below the record and an honest event with the read's walk taking its branch. -/
+finalized root, or below the record and an honest event with the read's walk taking its branch
+once it is in the read frame. -/
 def AdoptCover (r : (epbsSystem ep V).Run) (y : V) (u : Time) (b : Node) : Prop :=
   ∃ k ≤ ((epbsSystem ep V).trace r).endCut u,
     (RunExtends r b (Reads.atCut r y k).node.ac.latestConfirmed ∧
       (∃ z, EventWithin r k z ∧ RunExtends r b z) ∧
-      WalkSteps r y (((epbsSystem ep V).trace r).endCut u) b) ∨
+      ((∃ X ∈ (Goldilocks.Node.frame
+          (Reads.atCut r y (((epbsSystem ep V).trace r).endCut u)).node).tree, X.root = b.root) →
+        WalkSteps r y (((epbsSystem ep V).trace r).endCut u) b)) ∨
     RunExtends r b ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩
 
 theorem adoptCover_iff {r : (epbsSystem ep V).Run} {y : V} {u : Time} {b : Node} :
     AdoptCover r y u b ↔ ∃ k ≤ ((epbsSystem ep V).trace r).endCut u,
       (RunExtends r b (Reads.atCut r y k).node.ac.latestConfirmed ∧
         (∃ z, EventWithin r k z ∧ RunExtends r b z) ∧
-      WalkSteps r y (((epbsSystem ep V).trace r).endCut u) b) ∨
+      ((∃ X ∈ (Goldilocks.Node.frame
+          (Reads.atCut r y (((epbsSystem ep V).trace r).endCut u)).node).tree, X.root = b.root) →
+        WalkSteps r y (((epbsSystem ep V).trace r).endCut u) b)) ∨
       RunExtends r b ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ := Iff.rfl
 
 /-- **The reader's update adopts every node all of whose slot's honest HEADs extend it.** -/
@@ -603,8 +612,32 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
         update_adopts_of_heads h hrun hsvc hfr hy hmu hum hk hjoin rfl hF hh
       refine ⟨k + 1, hk1, Or.inl ⟨hrec, ⟨c, ⟨y, k, p, Nat.lt_succ_self k, hyk,
         confirmedEvent_iff_exists_slot.mpr ⟨m, hc⟩⟩, hbc⟩, ?_⟩⟩
-      exact hr.walkSteps r hrun hsvc hfr hk hjoin hy hmu hum rfl hF
-        fun a j hE hs => hs.elim (hh a j hE) (hh1 a j hE)
+      intro hbΦ
+      have hu0 : 0 ≤ u := hy.1
+      have hKl : ((epbsSystem ep V).trace r).endCut u ≤ r.2.events.length := Nat.findGreatest_le _
+      have hjK := honestCut_endCut hv hu0 hy.2.2.1
+      have hzE : EventWithin r (((epbsSystem ep V).trace r).endCut u) c :=
+        ⟨y, k, p, by omega, hyk, confirmedEvent_iff_exists_slot.mpr ⟨m, hc⟩⟩
+      -- the proposal's block in the read frame is the proposal itself, of slot at most `m`
+      have hbm : ∀ X ∈ (Goldilocks.Node.frame
+          (Reads.atCut r y (((epbsSystem ep V).trace r).endCut u)).node).tree,
+          X.root = B.root → X.slot ≤ m := by
+        intro X hX hXr
+        have hHP : HonestProposal r i B := by
+          refine ⟨hB, ?_⟩
+          change r.2.point.HonestAt _ (4 * r.1.ΔAC * B.slot + r.1.ΔAC)
+          rw [← hB.evtTime_eq]
+          exact hhold
+        have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp hB.1).1
+        have hPcut : HonestCut r (r.2.key B.proposer) (i + 1) :=
+          ⟨hil, fun hf => hhold (r.2.faultyAt_mono (show evtTime r i ≤ evtTime r i + r.1.ΔAC by
+            linarith) hf)⟩
+        have hBh := honestBlocks_of_cut hv hPcut (proposal_held_after hv hrun.1.2 hHP hB.slot_pos)
+        rw [honestBlocks_root_inj hrun.1 (honestBlocks_of_cut hv hjK hX.1) hBh hXr]
+        exact hsm
+      exact walkSteps_iff.mpr (walkSteps_at_read hrun hsvc hk hy hmu hum hjoin (by omega) hKl
+        (cutTime_endCut_le hv hu0) hF hbΦ hh1 (readClock hv hk hmu hum) hbm
+        (walkPath_domain hrun hfr (h.EventSafety r hrun hsvc hfr) hjK hzE hbc _))
     rcases (hfr y k hcut).1 with hg | ⟨x', hx', hFx'⟩
     · exact adopt (hg ▸ hgB)
     · rcases hcmp x' hx' with hxB | hBx

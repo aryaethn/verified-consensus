@@ -786,6 +786,45 @@ private theorem storeLog_event (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat
       rw [h1, h2]
       exact .of_eq (fun _ => rfl) rfl (fun _ => rfl) fun _ he => (nomatch he)
 
+/-- **Readiness at acceptance across an event, per entry**: every block new in a node's store
+over event `i` is accepted by an entry of the event's log, and a FULL-binding parent's payload is
+ready in that entry's own pre-state (`AcceptLog`). -/
+theorem acceptLog_event (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
+    AcceptLog (Reads.atCut r y i) (Reads.atCut r y (i + 1)) (eventLog r y i) := by
+  cases hev : r.2.events[i]? with
+  | none =>
+    obtain ⟨h1, h2⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hev] at h)
+    rw [h1, h2]
+    exact .of_eq fun _ => rfl
+  | some ev =>
+    have ht0 : 0 ≤ ev.time := (hv.in_horizon ev (List.mem_of_getElem? hev)).1
+    by_cases hn : ev.node = y
+    · cases ev with
+      | tick w t =>
+        obtain rfl : w = y := hn
+        exact (HeadFrame.event (t := t) w ht0 (Or.inl hev)).accept
+      | deliver w o t =>
+        obtain rfl : w = y := hn
+        exact (HeadFrame.event (t := t) w ht0 (Or.inr ⟨o, hev⟩)).accept
+      | restart w t =>
+        have hn' : w = y := hn
+        rw [hn'] at hev
+        have hlog : eventLog r y i = (CallLog.restartLog r.2 (r.2.stateBefore i y) y t).2 := by
+          simp [eventLog, hev]
+        have hst : Reads.atCut r y (i + 1) =
+            (CallLog.restartLog r.2 (r.2.stateBefore i y) y t).1.st := by
+          unfold Reads.atCut
+          rw [r.2.stateBefore_succ hev]
+          simp only [Model.Run.step]
+          rw [Function.update_self]
+          rfl
+        rw [hlog, hst]
+        exact .of_eq fun _ => rfl
+    · obtain ⟨h1, h2⟩ := atCut_succ_other (r := r) y (i := i)
+        (fun ev' h => by rw [hev] at h; cases h; exact hn)
+      rw [h1, h2]
+      exact .of_eq fun _ => rfl
+
 theorem fg_blocks_mono (hv : (epbsSystem ep V).Valid r) (y : V) {i m : Nat} (h : i ≤ m)
     {ρ : Nat} {X : Beacon (Fintype.card V)}
     (hX : (Reads.atCut r y i).node.fg.blocks ρ = some X) :

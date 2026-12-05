@@ -12,6 +12,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Live
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window
@@ -99,32 +100,6 @@ theorem finalAnchorReportCover_iff (g a z : Time) : FinalAnchorReportCover r g a
         B ∈ (fgBeforeCall r x k p).tree ∧ C ∈ (fgBeforeCall r x k p).tree ∧
         Goldilocks.Anc (HonestBlocks r) B C ∧
         ((fgBeforeCall r x k p).σ B.root).h < ((fgBeforeCall r x k p).σ C.root).h := by
-  exact Iff.rfl
-
-/-- Own acceptance at the proposal event, not acceptance by a later relay or
-retry. For FULL, the parent and its binding envelope and sample must be present
-at this acceptance call. EMPTY does not add a sample condition. -/
-def FinalAnchorOwnAccept (g a z : Time) : Prop :=
-  ∀ i B, HealthyRun r g → HonestProposal r i B → 0 < B.slot →
-    ReadyRead ep r (r.2.key B.proposer) (slotStart r B.slot) →
-    DrainedAt ep r g a B.slot z → slotStart r B.slot ≤ z →
-    let y := r.2.key B.proposer
-    AcceptAt r y i B ∧ ∃ p e o, (eventLog r y i)[p]? = some e ∧
-      e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) ∧
-      (B.acPayload.parentPayload ≠ none → ∃ P ∈ (fgBeforeCall r y i p).tree,
-        ChildBinds P B .full ∧
-        ReadyPayload P e.acPre.holds e.acPre.sampled id)
-
-theorem finalAnchorOwnAccept_iff (g a z : Time) : FinalAnchorOwnAccept r g a z ↔
-  ∀ i B, HealthyRun r g → HonestProposal r i B → 0 < B.slot →
-    ReadyRead ep r (r.2.key B.proposer) (slotStart r B.slot) →
-    DrainedAt ep r g a B.slot z → slotStart r B.slot ≤ z →
-    let y := r.2.key B.proposer
-    AcceptAt r y i B ∧ ∃ p e o, (eventLog r y i)[p]? = some e ∧
-      e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) ∧
-      (B.acPayload.parentPayload ≠ none → ∃ P ∈ (fgBeforeCall r y i p).tree,
-        ChildBinds P B .full ∧
-        ReadyPayload P e.acPre.holds e.acPre.sampled id) := by
   exact Iff.rfl
 
 /-- The post-drain opening seeds the fixed first anchor at the reset height plus
@@ -330,8 +305,9 @@ structure FinalOpeningOrigin (g a z : Time) : Prop where
 /-- The opening line covers high targets through the indexed horizon. -/
 structure FinalOpeningLine (g a z : Time) : Prop where
   supply : ∀ j Q, HealthyRun r g → DrainedAt ep r g a Q.slot z → HonestProposal r j Q →
-    max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot →
-    ∀ K ≤ r.2.events.length, r.2.cutTime K ≤ z → HighTargetsOnLine r (resetHeight r g) Q K
+    max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot → slotStart r Q.slot + 6 * r.1.ΔAC ≤ z →
+    ∀ K ≤ r.2.events.length, r.2.cutTime K ≤ slotStart r Q.slot + 6 * r.1.ΔAC →
+      HighTargetsOnLine r (resetHeight r g) Q K
 
 open Goldilocks in
 /-- A same-height report yields a signature for the carrier's entry. A refusal
@@ -971,14 +947,15 @@ theorem finalCloseRows_of_report_cover {g a z : Time} (cover : FinalAnchorReport
     simp only [t, slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]; ring
   have hAz : slotStart r A.slot ≤ z := by linarith only [relay, hbz, hΔ]
   have htz : t ≤ z := by linarith only [ht, relay, hbz, hΔ]
-  have hz0 : 0 ≤ z := by linarith only [hAz, hready, hΔ, le_max_right g 0]
-  let K := ((epbsSystem ep V).trace r).endCut z
+  have ht0 : 0 ≤ t := by linarith only [ht, hready, hΔ, le_max_right g 0]
+  let K := ((epbsSystem ep V).trace r).endCut t
   have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   have hzero : r.2.cutTime 0 = 0 := laws.cutTime_zero
-  have hK : r.2.cutTime K ≤ z :=
-    Nat.findGreatest_spec (P := fun k => r.2.cutTime k ≤ z) (Nat.zero_le _)
-      (hzero.symm ▸ hz0)
-  refine ⟨K, line.supply i A run dr hA hready K (Nat.findGreatest_le _) hK, ?_⟩
+  have hK : r.2.cutTime K ≤ t :=
+    Nat.findGreatest_spec (P := fun k => r.2.cutTime k ≤ t) (Nat.zero_le _)
+      (hzero.symm ▸ ht0)
+  refine ⟨K, line.supply i A run dr hA hready (by linarith only [ht, htz]) K
+    (Nat.findGreatest_le _) (hK.trans_eq ht), ?_⟩
   intro k x hx
   have hx_t : r.2.point.HonestAt x t := fun hf => hx (r.2.faultyAt_mono (htz.trans hzh) hf)
   obtain ⟨l, q, -, f, ℓ, hev, -, hf, ho, hc, hcall, -, hfr, -, -⟩ :=
@@ -1031,7 +1008,7 @@ theorem finalCloseRows_of_report_cover {g a z : Time} (cover : FinalAnchorReport
       · exact (Anc.mem hAR' eq).1
     have hle := Healing.h_le_of_store_anc hr hAR'
     by_cases eq : ((fgBeforeCall r x l q).σ R.root).h = h
-    · exact Or.inl ⟨l, q, ℓ.frame, E, R, event_lt_endCut hl (hlt ▸ htz), hlt.le,
+    · exact Or.inl ⟨l, q, ℓ.frame, E, R, event_lt_endCut hl hlt.le, hlt.le,
         rep, hR', hRE, hAR, eq⟩
     · exact Or.inr (crossed hxl rep hR hRE hR' hA' hl hlt.le (by have := same hA'; omega))
   · obtain ⟨v, m, n, Φ, E, C, hml, hv', rep, hC, hCE, hA', hC', -, higher⟩ := hear
@@ -1144,15 +1121,14 @@ theorem final_window_advance_of_steps (clean : CleanRun r) {x y w : V} {i j k p 
   exact ⟨ProtocolBlocks.anc_of_anc_universe hr coh cutSub (hAD.mono honestSub) hD', by omega⟩
 
 open Goldilocks in
-/-- Compose the fixed anchors using healed ancestry for the anchors whose
-closes fit in the window. At the fourth anchor only the actual parent must
-extend the third anchor: the final deadline can precede the fourth close. -/
+/-- Compose the fixed anchors from parent transfer at each actual accepting call.
+Only the earlier anchor of each pair needs to close before the deadline. -/
 theorem final_window_of_own_accepts {g a z : Time} {u i j k l p q s : Nat}
-    {A B C D : Beacon (Fintype.card V)} (run : HealthyRun r g) (heal : HealedFrom r u z)
+    {A B C D : Beacon (Fintype.card V)} (run : HealthyRun r g)
     (dr : DrainedAt ep r g a u z) (transfer : ShortHorizonParentTransfer r g a z)
     (hA : HonestProposal r i A) (hB : HonestProposal r j B)
     (hC : HonestProposal r k C) (hD : HonestProposal r l D)
-    (hu : u ≤ A.slot) (hAB : A.slot < B.slot) (hBC : B.slot < C.slot)
+    (hu : u ≤ A.slot) (hAB : A.slot + 2 ≤ B.slot) (hBC : B.slot + 2 ≤ C.slot)
     (hgap : C.slot + 2 ≤ D.slot) (hz : slotStart r D.slot ≤ z)
     {eB eC eD}
     (heB : (eventLog r (r.2.key B.proposer) j)[p]? = some eB)
@@ -1168,33 +1144,31 @@ theorem final_window_of_own_accepts {g a z : Time} {u i j k l p q s : Nat}
     let st := (Reads.atCut r (r.2.key D.proposer) (l+1)).node.fg
     st.Anc A D ∧ (st.σ A.root).h + 3 ≤ (st.σ D.root).h := by
   intro b c d h₁ h₂ h₃ st
-  have close {v : Nat} (h : v ≤ C.slot) : slotStart r v + 6 * r.1.ΔAC ≤ z := by
-    have hle : slotStart r (v+2) ≤ slotStart r D.slot :=
-      mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr ((Nat.add_le_add_right h 2).trans hgap))
-        (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)
-    unfold slotStart at hle hz ⊢
-    push_cast at hle
-    linarith only [hle, hz, r.1.ΔAC_pos]
-  obtain ⟨P, hP, hparent, hCP, _⟩ := (shortHorizonParentTransfer_iff r g a z).mp transfer
-    u k l C D run dr hC hD (hu.trans (hAB.trans hBC).le) hgap (close le_rfl) hz s eD heD hcD
+  have pair {v w m : Nat} {X Y : Beacon (Fintype.card V)}
+      (hX : HonestProposal r v X) (hY : HonestProposal r w Y)
+      (huX : u ≤ X.slot) (hXY : X.slot + 2 ≤ Y.slot) (hYD : Y.slot ≤ D.slot)
+      {e} (he : (eventLog r (r.2.key Y.proposer) w)[m]? = some e)
+      (hc : e.cut = .fg (.block Y true)) : Anc (HonestBlocks r) X Y := by
+    have hYz : slotStart r Y.slot ≤ z := (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hYD)
+      (Int.mul_nonneg (by decide : (0 : Int) ≤ 4) r.1.ΔAC_pos.le)).trans hz
+    have hclose : slotStart r X.slot + 6 * r.1.ΔAC ≤ z := by
+      linarith only [close_relay_le_proposal_start (r := r) hXY, hYz, r.1.ΔAC_pos]
+    obtain ⟨P, hP, hparent, hXP, _⟩ := (shortHorizonParentTransfer_iff r g a z).mp transfer
+      u v w X Y run dr hX hY huX hXY hclose hYz m e he hc
+    have ha : AcceptAt r (r.2.key Y.proposer) w Y :=
+      ⟨(isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1, e, List.mem_of_getElem? he, hc⟩
+    have hYH := honestBlocks_of_proposal_held run.1.1 hY (Family.accept_tree run.1.1 ha)
+    exact hXP.tail ⟨hP, hYH, hparent⟩
   have held {y j p e X} (he : (eventLog r y j)[p]? = some e)
       (hc : e.cut = .fg (.block X true)) : X ∈ (fgBeforeCall r y j (p+1)).tree := by
     obtain ⟨_, _, _, _, _, _, hw, _, _⟩ :=
       Store.onBlock_fields (fgBeforeCall_of_accepted_block he hc)
     exact congrFun hw X.root |>.trans (Function.update_self _ _ _)
-  have hDm := held heD hcD
-  have hl := (isCall_of_log_index (r := r) (List.getElem?_eq_some_iff.mp heD).1).1
-  have ht : evtTime r l = slotStart r D.slot := proposed_time hD.1
-  have hy : r.2.point.HonestAt (r.2.key D.proposer) (evtTime r l) :=
-    fun hf => hD.2 (r.2.faultyAt_mono (by linarith only [ht, r.1.ΔAC_pos]) hf)
-  have hm := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r run.1.1).cutTime_mono
-  have hDH : D ∈ HonestBlocks r := ⟨r.2.key D.proposer, l+1, evtTime r l,
-    hl, hm 0 (l+1) (Nat.zero_le _) hl, fun n hn => hm (n+1) (l+1) hn hl,
-    hy, (fgBeforeCall_tree_bounds (r.2.key D.proposer) l (s+1)).2 hDm⟩
   exact final_window_advance_of_steps r run.1
-    (heal i j A B hA hB hu hAB (close hBC.le))
-    (heal j k B C hB hC (hu.trans hAB.le) hBC (close le_rfl)) (hCP.tail ⟨hP, hDH, hparent⟩)
-    (held heB hcB) (held heC hcC) hDm h₁ h₂ h₃
+    (pair hA hB hu hAB (by omega) heB hcB)
+    (pair hB hC (by omega) hBC (by omega) heC hcC)
+    (pair hC hD (by omega) hgap le_rfl heD hcD)
+    (held heB hcB) (held heC hcC) (held heD hcD) h₁ h₂ h₃
 
 end Consensus.EpbsGoldilocks
 
