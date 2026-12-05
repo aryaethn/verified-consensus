@@ -532,8 +532,9 @@ named.** From the milestone's premises at `b` and `v` (valid, excuse-free run, a
 denominator 4, a recovered drained start, `v` ready at `t + 2Δ` and awake and joined over the
 window): `b` is on `v`'s confirmed chain at an honest read of `[t, t + 2Δ)`. `b` is an honest
 block since its proposer holds it right after proposing (`proposal_held_after`). The open inputs:
-O1's fast part (`FastLocksComparable`, D1) and slow part (`hslow`, SC), and the post-reset line facts at the window's reads (`hline`: honest targets
-on `b`'s line, `b`'s height above the reset height and `b` above the finalized tip when held). -/
+O1's fast part (`FastLocksComparable`, D1) and slow part (`hslow`, SC), and the post-reset line
+facts at the window's reads (`hline`: honest targets on `b`'s line, `b`'s height above the reset
+height and `b` above the finalized tip when held). -/
 theorem optimisticBeacon_of_parts (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {b : Beacon (Fintype.card V)} (hs0 : 0 < b.slot)
     (hHB : HealthyBatch ep r b.slot 4 ⟨b.root, .pending⟩)
