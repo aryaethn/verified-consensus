@@ -1203,6 +1203,7 @@ theorem cast_full_line_ready_of_accepted {V : Type} [Fintype V] [DecidableEq V]
     ∃ A, WalkInput sp q false A ∧
       (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
       sp.slot q.time = Q.slot ∧ AC.uniqueProposal sp A q.frame Q.slot Q ∧
+      A.ptc ⊆ (Reads.atCut r y (k + 1)).node.ac.ptc ∧
       (∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ ⟨Q.root, .pending⟩ →
         ReadyPayload B A.holds (fun E => ∃ τ < q.time,
           (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id) ∧
@@ -1214,7 +1215,7 @@ theorem cast_full_line_ready_of_accepted {V : Type} [Fintype V] [DecidableEq V]
           Extends q.frame ⟨q.frame.F.root, .pending⟩ x →
           Extends q.frame x ⟨Q.root, .pending⟩ → d x) := by
   have hv := hr.1.1
-  obtain ⟨A, -, hslot, -, -, hRoot, hW, -, -, -, -, hEmit, hRec, hEnv, hObs⟩ :=
+  obtain ⟨A, -, hslot, -, -, hRoot, hW, -, hPtc, -, -, hEmit, hRec, hEnv, hObs⟩ :=
     walkInput_of_head_cast_retains_payload r hv hq hh
   obtain ⟨e, he, het⟩ := cast_event r hv hq hh
   have hj : k + 1 ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
@@ -1231,7 +1232,7 @@ theorem cast_full_line_ready_of_accepted {V : Type} [Fintype V] [DecidableEq V]
       hp hkind hBp hPre ha hat hq hh ht
     exact ready_of_payload_subset hEnv hObs (preCut_fullAncestor_ready_of_held hr hQ hpos
       hp hkind hBp hPre hq hh ht hP hHeld hw hwT hy hAwake)
-  refine ⟨A, hW, hEmit, hqs, hUnique, hReady, ?_⟩
+  refine ⟨A, hW, hEmit, hqs, hUnique, hPtc, hReady, ?_⟩
   intro hTree hViable a d hd
   refine cast_domain_of_proposal_line hW hd hTree hRoot (cast_frame_F_mem r hv hq hh)
     (hqs.symm ▸ hUnique) ?_ hViable
@@ -2387,15 +2388,49 @@ private theorem recorded_domain_exists {sp : Goldilocks.AC.ACParams} {q : Tally 
   have hd := congrArg Tally.walkDomain (List.cons.inj h).1
   exact ⟨_, _, hd.symm⟩
 
+/-- An EMPTY header determines an EMPTY tip only if the walk tip is resolved. -/
+private theorem recorded_proposer_tip_of_binding {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {i k : Nat}
+    {Q R : Beacon (Fintype.card V)} (hQs : Q.slot = k + 1) (hQ : Proposed ep r i Q)
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    (hpk : p.kind = .proposer) (hFrame : Goldilocks.FrameOK p.frame)
+    (hR : R ∈ p.frame.tree) {u : Status} (hBind : ChildBinds R Q u) :
+    let sp := Family.params (Reads.atCut r (r.2.key Q.proposer) i)
+    let P := eraseState (proposalRead ep r i (r.2.key Q.proposer)
+      (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
+    let x := (AC.walk sp P p.frame p.time true).2.1
+    x.status ≠ .pending → x = ⟨R.root, u⟩ := by
+  intro sp P x hx
+  obtain ⟨-, hFrameEq, ht, hNone, hPar, hPay⟩ := proposed_read_walk r hQs hQ hp hpk
+  have hP : WalkInput sp p true P := proposed_read_walkInput r hQs hQ hp hpk
+  have he : {p with emittedHead := none} = p := by cases p; simp_all
+  have hw := hP.trans (congrArg (· :: P.tallies) he)
+  have hParent : Q.parent = some (AC.walk sp P p.frame p.time true).2.2.head.root := by
+    simpa only [ht, hFrameEq] using hPar
+  have hPayload : Q.acPayload.parentPayload = (if x.status = .full then
+      some (AC.walk sp P p.frame p.time true).2.2.head.acPayload.bid.digest else none) := by
+    simpa only [x, ht, hFrameEq] using hPay
+  obtain ⟨a, d, hd⟩ := recorded_domain_exists hP
+  obtain ⟨B, hB, hHead, hRoot, -⟩ :=
+    proposer_walk_tip_status sp P p.frame p.time hFrame.coherent.1 hFrame.rooted.1 hw hd
+  rw [hHead] at hParent
+  obtain rfl := hFrame.coherent.1 hR hB (Option.some.inj (hBind.1.symm.trans hParent))
+  change x.root = R.root at hRoot
+  refine (Node.mk.injEq ..).mpr ⟨hRoot, ?_⟩
+  rw [hHead] at hPayload
+  have hStatus := hBind.2.2
+  change x.status = u
+  generalize x.status = s at hx hPayload ⊢
+  cases u <;> cases s <;> first | rfl | exact (hx rfl).elim | simp at hStatus hPayload
+  all_goals have h := hStatus.symm.trans hPayload; contradiction
+
 /-- The recorded walk reaches the proposal given its prefix, rival-domain, and PTC inputs. -/
 abbrev DeadlineReplay {sp : Goldilocks.AC.ACParams} (P : State sp.n) (k : Nat)
-    (p q : Tally sp.n) (Q : Beacon sp.n) (h : HeadVote sp.n) : Prop :=
+    (p q : Tally sp.n) (Q : Beacon sp.n) (h : HeadVote sp.n) (post : State sp.n) : Prop :=
     ∃ A ap aq dp dq, WalkInput sp q false A ∧
       p.walkDomain = some (ap, dp) ∧ q.walkDomain = some (aq, dq) ∧
-      ((∃ W ∈ q.frame.viableHeads, W ∈ q.frame.tree ∧ q.frame.Anc Q W ∧
-        (A.targetStamp ⟨W.root, .pending⟩ < Goldilocks.AC.ETime.of
-          (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
-          ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ q.frame.Anc W C)) →
+      A.ptc ⊆ post.ptc ∧
+      (Q ∈ q.frame.viableHeads →
       (∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
         (∃ B ∈ q.frame.tree, B.root = l.target.root) →
         Extends q.frame l.target ⟨Q.root, .pending⟩) →
@@ -2440,6 +2475,7 @@ theorem deadline_walk_of_proposer_replay_of_ready {V : Type} [Fintype V] [Decida
       ∃ A, WalkInput sp q false A ∧
         (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
         sp.slot q.time = Q.slot ∧ AC.uniqueProposal sp A q.frame Q.slot Q ∧
+        A.ptc ⊆ (Reads.atCut r y (j + 1)).node.ac.ptc ∧
         ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ ⟨Q.root, .pending⟩ →
           ReadyPayload B A.holds (fun E => ∃ τ < q.time,
             (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id)
@@ -2448,12 +2484,12 @@ theorem deadline_walk_of_proposer_replay_of_ready {V : Type} [Fintype V] [Decida
     (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
     (hView : ScoreViewAgree p.heads q.heads)
     {R : Beacon (Fintype.card V)} {u : Status} (hR : R ∈ q.frame.tree) (hBind : ChildBinds R Q u)
-    (hTip : (AC.walk (Family.params (Reads.atCut r y j))
+    (hResolved : (AC.walk (Family.params (Reads.atCut r y j))
       (eraseState (proposalRead ep r i (r.2.key Q.proposer)
-        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1 = ⟨R.root, u⟩) :
+        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending) :
     DeadlineReplay (sp := Family.params (Reads.atCut r y j))
       (eraseState (proposalRead ep r i (r.2.key Q.proposer)
-        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) k p q Q h := by
+        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) k p q Q h (Reads.atCut r y (j + 1)).node.ac := by
   let sp := Family.params (Reads.atCut r y j)
   let P := eraseState (proposalRead ep r i (r.2.key Q.proposer)
     (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
@@ -2467,15 +2503,18 @@ theorem deadline_walk_of_proposer_replay_of_ready {V : Type} [Fintype V] [Decida
   have hP : WalkInput sp p true P := proposed_read_walkInput r hQs hQ.1 hp hpk
   obtain ⟨-, -, hpTime, -, -, -⟩ := proposed_read_walk r hQs hQ.1 hp hpk
   have hpSlot : sp.slot p.time = k + 1 := hpTime ▸ slot_at_start r _ (k + 1)
-  obtain ⟨A, hA, ⟨self, e, he, hem⟩, hTime, hProposal, hReady⟩ := hCast
+  have hRp : R ∈ p.frame.tree := (hTree.ge ⟨hR, Nat.lt_succ_iff.mp (hBind.2.1.trans_eq hQs)⟩).1
+  have hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨R.root, u⟩ :=
+    recorded_proposer_tip_of_binding hQs hQ.1 hp hpk hFrameP hRp hBind hResolved
+  obtain ⟨A, hA, ⟨self, e, he, hem⟩, hTime, hProposal, hPtc, hReady⟩ := hCast
   obtain ⟨ap, dp, hPd⟩ := recorded_domain_exists hP
   obtain ⟨aq, dq, hQd⟩ := recorded_domain_exists hA
   have hUnique D (hD : D ∈ q.frame.tree) (hDs : D.slot = k + 1) : D = Q := by
     have hEq := slot_succ_tree_unique r hv hQs hQ.1 hq hh (ht.symm ▸ hQ.2) D hD hDs
     have hRoot : (eraseBlock D).root = Q.root := congrArg Goldilocks.Block.root hEq
     exact hFrameQ.coherent.1 hD hMem hRoot
-  refine ⟨A, ap, aq, dp, dq, hA, hPd, hQd,
-    fun hFrozenViable hLocks hPrefixStatus hPrefixChild hPrefixEnd
+  refine ⟨A, ap, aq, dp, dq, hA, hPd, hQd, hPtc,
+    fun hQViable hLocks hPrefixStatus hPrefixChild hPrefixEnd
       hSplitF hSplitE hFrozenPtc hLivePtc => ?_⟩
   have hWalk := walk_eq_pending_of_proposer_comparisons hP hA hPd hQd hMem hQs hpSlot
     (hTime.trans hQs) hFrameQ.coherent hFrameQ.finite hFrameQ.rooted.1 hFrameP.rooted.1
@@ -2486,7 +2525,8 @@ theorem deadline_walk_of_proposer_replay_of_ready {V : Type} [Fintype V] [Decida
     (fun B hB hp => by
       obtain ⟨E, hHeld, hBinds, t, -, hObs⟩ := hReady B hB hp
       exact ⟨E, hHeld, hBinds, t, hObs⟩)
-    hFrozenViable hPrefixStatus hPrefixChild hPrefixEnd hR hBind hTip
+    ⟨Q, hQViable, hMem, .refl, Or.inr ⟨Q, hMem, hTime.symm, .refl⟩⟩
+    hPrefixStatus hPrefixChild hPrefixEnd hR hBind hTip
     hSplitF hSplitE hFrozenPtc hLivePtc
   refine ⟨hWalk, tryHead_target_of_ready_walk hFrameQ.coherent.1 hMem hTime.symm hWalk ?_ he hem⟩
   intro B hB hp
@@ -2512,18 +2552,19 @@ theorem cast_full_line_ready_of_accepted_of_ready {V : Type} [Fintype V] [Decida
     ∃ A, WalkInput sp q false A ∧
       (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
       sp.slot q.time = Q.slot ∧ AC.uniqueProposal sp A q.frame Q.slot Q ∧
+      A.ptc ⊆ (Reads.atCut r y (j + 1)).node.ac.ptc ∧
       (Reads.atCut r y j).node.ac.heads ⊆ A.heads ∧
       ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ ⟨Q.root, .pending⟩ →
         ReadyPayload B A.holds (fun E => ∃ τ < q.time,
           (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id := by
-  obtain ⟨A, hLower, -, hslot, -, -, -, hA, -, -, -, -, hEmit, hRec, -, -, -, -, -⟩ :=
+  obtain ⟨A, hLower, -, hslot, -, -, -, hA, -, hPtc, -, -, hEmit, hRec, -, -, -, -, -⟩ :=
     walkInput_of_head_cast_locks r hv hq hh
   obtain ⟨e, he, het⟩ := cast_event r hv hq hh
   have hj : j + 1 ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
   have hcut : r.2.cutTime (j + 1) = q.time := by simpa only [Run.cutTime, he] using het
   have hProposal := uniqueProposal_of_castReceipts hv hQ hj (hcut.symm ▸ hy)
     (hcut.trans ht).le hRec hMem
-  exact ⟨A, hA, hEmit, hslot.symm.trans hs, hProposal, hLower.1,
+  exact ⟨A, hA, hEmit, hslot.symm.trans hs, hProposal, hPtc, hLower.1,
     hReady A hLower.2.2.1 hLower.2.2.2⟩
 
 /-- In a healthy run, acceptance and service supply strict readiness on the recorded cast. -/
@@ -2543,23 +2584,23 @@ theorem deadline_walk_of_proposer_replay {V : Type} [Fintype V] [DecidableEq V]
     (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
     (hView : ScoreViewAgree p.heads q.heads)
     {R : Beacon (Fintype.card V)} {u : Status} (hR : R ∈ q.frame.tree) (hBind : ChildBinds R Q u)
-    (hTip : (AC.walk (Family.params (Reads.atCut r y j))
+    (hResolved : (AC.walk (Family.params (Reads.atCut r y j))
       (eraseState (proposalRead ep r i (r.2.key Q.proposer)
-        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1 = ⟨R.root, u⟩) :
+        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) p.frame p.time true).2.1.status ≠ .pending) :
     DeadlineReplay (sp := Family.params (Reads.atCut r y j))
       (eraseState (proposalRead ep r i (r.2.key Q.proposer)
-        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) k p q Q h :=
+        (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac) k p q Q h (Reads.atCut r y (j + 1)).node.ac :=
   deadline_walk_of_proposer_replay_of_ready hr.1.1 hQ hQs hp hpk hq hh hs ht hMem
     (by
       have hOld : ∀ D ∈ q.frame.tree, D.slot < Q.slot → ∀ st,
           Extends q.frame ⟨D.root, st⟩ ⟨Q.root, .pending⟩ → D ∈ p.frame.tree := by
         intro D hD hDs _ _
         exact (hTree.ge ⟨hD, by omega⟩).1
-      obtain ⟨A, hA, hEmit, hTime, hProposal, hReady, -⟩ :=
+      obtain ⟨A, hA, hEmit, hTime, hProposal, hPtc, hReady, -⟩ :=
         cast_full_line_ready_of_accepted hr hQ (by omega) hp hpk ha (ht ▸ hat) hq hh hs ht
           hMem hOld hw hwt hy hAwake
-      exact ⟨A, hA, hEmit, hTime, hProposal, hReady⟩)
-    hFrameP hFrameQ hTree hViable hView hR hBind hTip
+      exact ⟨A, hA, hEmit, hTime, hProposal, hPtc, hReady⟩)
+    hFrameP hFrameQ hTree hViable hView hR hBind hResolved
 
 /-- A strict majority of singleton resolved votes above the chosen child
 supplies the comparison even if the proposer skipped the edge. -/
