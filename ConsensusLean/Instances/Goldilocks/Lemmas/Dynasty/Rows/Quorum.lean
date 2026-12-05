@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Chains
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.CountedReceipts
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CacheQuorum
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -220,6 +221,151 @@ theorem tested_consumed {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
     (engine_heldReceipts S P rho hn v i) Z.root e he
   obtain ⟨k, hk, hkr⟩ := consumed_at_transition S P rho hn v i r hr
   exact ⟨k, hk, r, hkr, hc, ht ▸ hep, ht ▸ hec, ht ▸ heq, ht ▸ hepass⟩
+
+/-- A selected generic certificate on a held linked chain is charged to its
+actual consumed transition, not to an arbitrary quorum on the same snapshots. -/
+theorem countedQuorum_consumed {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat)
+    {chain : List (FGBlock (Fintype.card V))} {idx : InstalledPair (Fintype.card V)}
+    {Q : Finset (Fin (Fintype.card V))}
+    (hq : (FGExecution.dynasty { (S.params (pubOf E) hn).toParams.fg with
+      registry := policyRegistry (P (Fintype.card V)) }).CountedQuorum chain idx Q)
+    (hl : ParentLinked (S.params (pubOf E) hn).genesisRoot chain)
+    (hm : ∀ b ∈ chain, ∃ B ∈ (stateAt S P rho hn v i).fg.tree,
+      Store.blockView AsChainShape.encodeAC B = b) :
+    ∃ k, k < i ∧ ∃ r ∈ (stateAt S P rho hn v (k + 1)).consumed.drop
+      (stateAt S P rho hn v k).consumed.length,
+      r.test.previous = idx.1 ∧ r.test.current = idx.2 ∧
+      r.test.signers = Q ∧ r.test.passed = true := by
+  classical
+  let gp : FGParams := { (S.params (pubOf E) hn).toParams.fg with
+    registry := policyRegistry (P (Fintype.card V)) }
+  obtain ⟨pre, b, suf, s, t, he, hp, ht, hi, htest, _⟩ :=
+    (FGExecution.countedQuorum_iff _ _ _ _).mp hq
+  rw [FGExecution.dynasty_replay] at hp
+  change stateTransition gp s b = some t at ht
+  change (s.cfg.previous, s.cfg.current) = idx at hi
+  subst idx
+  rw [QuorumFamily.installed_quorum] at htest
+  have hnative : FG.QuorumStep.Tested (dualQuorum s.cfg) (countingState s b) Q := by
+    apply (FG.QuorumStep.tested_decidable_iff _ _ _ _ _).mp htest
+  obtain ⟨test, htest, hprev, hcur, hsign, hpass⟩ := tested_transitionTests gp ht hnative
+  obtain ⟨B, hB, hview⟩ := hm b (by
+    rw [he]
+    exact List.mem_append_right _ List.mem_cons_self)
+  have hprefix : (pre ++ [b]).IsPrefix chain :=
+    ⟨suf, by rw [he, List.append_assoc]; rfl⟩
+  have hlinked : ParentLinked gp.genesis (pre ++ [b]) := by
+    apply ((parentLinked_append gp.genesis (pre ++ [b]) suf).mp _).1
+    rw [List.append_assoc]
+    exact he ▸ hl
+  have hrep : replay gp (pre ++ [b]) = some t := by
+    rw [replay_append, hp, Option.bind_some, ht]
+  have hs := engine_reachable S P rho hn v i
+  have hcan := AsChainShape.held_replay_ancestry hs hrep hlinked
+    (fun x hx => hm x (hprefix.subset hx))
+  have hlast : t.L = B.root := (stateTransition_latest gp ht).1.trans
+    (by rw [← hview]; rfl)
+  rw [hlast] at hcan
+  rcases Store.block_origin hs hB with ⟨hg, _⟩ | ⟨pr, hpar, _, hchain, htests⟩
+  · have hslot : b.slot = 0 := by rw [← hview, hg]; rfl
+    have hpos := (Store.stateTransition_slot ht).2.2
+    omega
+  · have eq : pre ++ [b] =
+        ((stateAt S P rho hn v i).fg.chains pr).map
+          (Store.blockView AsChainShape.encodeAC) ++ [Store.blockView AsChainShape.encodeAC B] := by
+      exact hcan.trans (by rw [hchain, List.map_append, List.map_singleton])
+    obtain ⟨hpre, hblock⟩ := List.append_inj' eq (by rfl)
+    have hstate : s = (stateAt S P rho hn v i).fg.chainState pr := by
+      have replay := Store.chains_replay hs pr
+      rw [hpre] at hp
+      exact Option.some.inj (hp.symm.trans replay)
+    have harch : test ∈ (stateAt S P rho hn v i).fg.tests B.root := by
+      rw [htests]
+      rw [hstate, List.singleton_inj.mp hblock] at htest
+      exact htest
+    obtain ⟨r, hr, _, hrt⟩ := (AsChainShape.heldReceipts_iff _).mp
+      (engine_heldReceipts S P rho hn v i) B.root test harch
+    obtain ⟨k, hk, hkr⟩ := consumed_at_transition S P rho hn v i r hr
+    exact ⟨k, hk, r, hkr, hrt ▸ hprev, hrt ▸ hcur, hrt ▸ hsign, hrt ▸ hpass⟩
+
+/-- Horizon budgets charge a selected generic certificate at the actual earlier
+reader transition where it was consumed. -/
+theorem countedQuorum_observation_budget {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat)
+    (hi : i ≤ run.2.events.length)
+    (hh : ∀ j, j ≤ i → run.2.point.HonestAt v (run.2.cutTime j))
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    {chain : List (FGBlock (Fintype.card V))} {idx : InstalledPair (Fintype.card V)}
+    {Q : Finset (Fin (Fintype.card V))}
+    (hq : (FGExecution.dynasty { (S.params (pubOf run.1) hn).toParams.fg with
+      registry := policyRegistry (P (Fintype.card V)).toFGPolicy }).CountedQuorum chain idx Q)
+    (hl : ParentLinked (S.params (pubOf run.1) hn).genesisRoot chain)
+    (hm : ∀ b ∈ chain, ∃ B ∈
+      (stateAt S (fun n => (P n).toFGPolicy) run.2 hn v i).fg.tree,
+      Store.blockView AsChainShape.encodeAC B = b) :
+    Valset.Below (idx.1.reindex run.2.key.symm).weights
+      (run.2.faultyAt run.2.horizon) (1 / 3) ∧
+    Valset.Below (idx.2.reindex run.2.key.symm).weights
+      (run.2.faultyAt run.2.horizon) (1 / 3) := by
+  obtain ⟨k, hk, r, hr, hp, hc, _, _⟩ :=
+    countedQuorum_consumed S (fun n => (P n).toFGPolicy) run.2 hn v i hq hl hm
+  have he := receipt_engine_event S (fun n => (P n).toFGPolicy) run hn v k r hr
+  have hpair :
+      ((AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _).toFGPolicy r)).previous,
+        (AsChainShape.reindexEvent run.2.key
+          (AsChainShape.testEvent _ (P _).toFGPolicy r)).current) ∈
+      (AsChainShape.interface S P).tests run v (k + 1) := ⟨_, he, rfl⟩
+  have hbound := hb v (k + 1) (by change k + 1 ≤ run.2.events.length; omega)
+    (hh (k + 1) (by omega)) _ _ hpair
+  change Valset.Below _ (run.2.faultyAt run.2.horizon) (1 / 3) ∧
+    Valset.Below _ (run.2.faultyAt run.2.horizon) (1 / 3) at hbound
+  simpa only [AsChainShape.reindexEvent, AsChainShape.testEvent,
+    AsChainShape.reindexSource, AsChainShape.source, hp, hc] using hbound
+
+/-- Sleepy budgets retain the actual consumption index: their faulty set is
+looked ahead from that cut, not from the later reader's current cache. -/
+theorem countedQuorum_pair_budget {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat) (ahead : Time)
+    (hi : i ≤ run.2.events.length)
+    (hh : ∀ j, j ≤ i → run.2.point.HonestAt v (run.2.cutTime j))
+    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    {chain : List (FGBlock (Fintype.card V))} {idx : InstalledPair (Fintype.card V)}
+    {Q : Finset (Fin (Fintype.card V))}
+    (hq : (FGExecution.dynasty { (S.params (pubOf run.1) hn).toParams.fg with
+      registry := policyRegistry (P (Fintype.card V)).toFGPolicy }).CountedQuorum chain idx Q)
+    (hl : ParentLinked (S.params (pubOf run.1) hn).genesisRoot chain)
+    (hm : ∀ b ∈ chain, ∃ B ∈
+      (stateAt S (fun n => (P n).toFGPolicy) run.2 hn v i).fg.tree,
+      Store.blockView AsChainShape.encodeAC B = b) :
+    ∃ k, k < i ∧
+      (Valset.Below (idx.1.reindex run.2.key.symm).weights
+        (run.2.faultyAt (run.2.point.lookAhead ahead (run.2.cutTime (k + 1)))) (2 / 3) ∨
+      Valset.Below (idx.2.reindex run.2.key.symm).weights
+        (run.2.faultyAt (run.2.point.lookAhead ahead (run.2.cutTime (k + 1)))) (2 / 3)) := by
+  obtain ⟨k, hk, r, hr, hp, hc, _, _⟩ :=
+    countedQuorum_consumed S (fun n => (P n).toFGPolicy) run.2 hn v i hq hl hm
+  have he := receipt_engine_event S (fun n => (P n).toFGPolicy) run hn v k r hr
+  have hpair :
+      ((AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _).toFGPolicy r)).previous,
+        (AsChainShape.reindexEvent run.2.key
+          (AsChainShape.testEvent _ (P _).toFGPolicy r)).current) ∈
+      (AsChainShape.interface S P).tests run v (k + 1) := ⟨_, he, rfl⟩
+  have hbound := hb v (k + 1) (by change k + 1 ≤ run.2.events.length; omega)
+    (hh (k + 1) (by omega)) _ _ hpair
+  change Valset.Below _
+    (run.2.faultyAt (run.2.point.lookAhead ahead (run.2.cutTime (k + 1)))) (2 / 3) ∨
+    Valset.Below _
+    (run.2.faultyAt (run.2.point.lookAhead ahead (run.2.cutTime (k + 1)))) (2 / 3) at hbound
+  refine ⟨k, hk, ?_⟩
+  simpa only [AsChainShape.reindexEvent, AsChainShape.testEvent,
+    AsChainShape.reindexSource, AsChainShape.source, hp, hc] using hbound
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
