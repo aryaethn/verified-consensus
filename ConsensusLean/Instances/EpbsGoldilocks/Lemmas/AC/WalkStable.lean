@@ -62,7 +62,7 @@ theorem unlock_mem_congr {A B : State sp.n} (h : ∀ l, l ∈ live sp B Φ t ↔
   exact ⟨fun ⟨a, ha, he⟩ => ⟨a, (h a).mp ha, he⟩, fun ⟨a, ha, he⟩ => ⟨a, (h a).mpr ha, he⟩⟩
 
 /-- Unlock keeps the held envelopes and samples. -/
-theorem unlock_holds (A : State sp.n) (V : Declaration sp.n Node) (batch : Nat) :
+theorem unlock_holds_sampled (A : State sp.n) (V : Declaration sp.n Node) (batch : Nat) :
     (unlock sp A Φ t V batch).holds = A.holds ∧ (unlock sp A Φ t V batch).sampled = A.sampled := by
   unfold unlock
   exact ⟨rfl, rfl⟩
@@ -274,7 +274,7 @@ theorem freshFullReady_agree (hblk : B.blocks = A.blocks)
 end Payload
 
 /-- The beacon a node names is in the frame, or is the finalized root. -/
-theorem beacon_mem (hF : Φ.F ∈ Φ.tree) (x : Node) : beacon sp Φ x ∈ Φ.tree := by
+theorem beacon_mem_of_F (hF : Φ.F ∈ Φ.tree) (x : Node) : beacon sp Φ x ∈ Φ.tree := by
   classical
   unfold beacon
   split
@@ -305,10 +305,10 @@ theorem walk_head_agree {A B : State sp.n} {Xr : Nat}
     intro x hx
     have h1 : domain sp (unlock sp B Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ Φ.tree =
         domain sp B Φ Φ.tree := by
-      funext y; unfold domain; rw [(unlock_holds B _ _).1, (unlock_holds B _ _).2]
+      funext y; unfold domain; rw [(unlock_holds_sampled B _ _).1, (unlock_holds_sampled B _ _).2]
     have h2 : domain sp (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ Φ.tree =
         domain sp A Φ Φ.tree := by
-      funext y; unfold domain; rw [(unlock_holds A _ _).1, (unlock_holds A _ _).2]
+      funext y; unfold domain; rw [(unlock_holds_sampled A _ _).1, (unlock_holds_sampled A _ _).2]
     rw [h1, h2]
     exact domain_agree hE hO _ x hx
   have ha : anchor sp (unlock sp B Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ t =
@@ -342,7 +342,7 @@ theorem walk_head_agree {A B : State sp.n} {Xr : Nat}
     · rintro ⟨h1, h2⟩
       exact ⟨(holds_agree hE P (h2.2.2.1 ▸ hC)).mpr h1, h2⟩
   · intro hr
-    exact hX _ (beacon_mem hF _) hr
+    exact hX _ (beacon_mem_of_F hF _) hr
 
 /-- Readiness of a walk head for an early HEAD: every FULL ancestor sampled before the deadline. -/
 def HeadReady (A : State sp.n) (Φ : Frame sp.n) (t : Time) (H : Node) : Prop :=
