@@ -247,6 +247,35 @@ theorem finalized_anc_candidate (hv : (epbsSystem ep V).Valid r)
       omega
   · exact store_anc_of_held_anc hcoh (h.mono honestBlocks_subset_held) hbj
 
+/-- **D in the honest tree, before the candidate is stored.** As `finalized_anc_candidate`, without
+`b` in the cut store: the finalized tip of an honest cut whose blocks have slot at most
+`b.slot + 1` is an honest ancestor of `b`. -/
+theorem finalized_anc_candidate_run (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
+    (hA : AttSourcedByLock r Q (resetHeight r g)) {b : Beacon (Fintype.card V)} {x : V}
+    {i : Nat} (hi : i ≤ r.2.events.length) (hx : r.2.point.HonestAt x (r.2.cutTime i))
+    (hbx : b ∈ (Reads.atCut r x i).node.fg.tree)
+    (hbh : resetHeight r g < ((Reads.atCut r x i).node.fg.σ b.root).h) {y : V} {j : Nat}
+    (hj : j ≤ r.2.events.length) (hy : r.2.point.HonestAt y (r.2.cutTime j))
+    (hlines : ∀ l n, n ≤ j → Q l n → RootsComparable r l.target.root b.root)
+    (hslot : ∀ B ∈ (Reads.atCut r y j).node.fg.tree, B.slot ≤ b.slot + 1) :
+    Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F b := by
+  have hcoh := heldBlocks_coherent hv hnc
+  obtain ⟨hR, hBd, -, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)
+  have hH := store_subset_honestBlocks hv hj hy
+  have hFm := (Goldilocks.Store.cache_invariants _ _ _ _ hR).1
+  rcases voterFinalized_comparable hv hnc hD hA hi hx hbx hbh hj hy hlines with h | h
+  · have hbF := store_anc_of_held_anc hcoh (h.mono honestBlocks_subset_held) hFm
+    rcases AC.slot_lt_of_store_anc hBd hbF with rfl | hlt
+    · exact .refl
+    rcases store_F_genesis_or_lt' hR with hg | ⟨W, hW, hFW⟩
+    · rw [hg] at hlt
+      exact absurd hlt (by simp [Goldilocks.Params.genesisBlock])
+    · have := hslot W hW
+      omega
+  · exact h
+
 /-- **(H1) in a drained run** (`hHigh_of_seed` with Joint's `highSeed_of_drained`): an honest
 ballot of slot at least `u` emitted by `z` and naming the honest block `b` puts `b`'s state above
 the reset height in every node's store holding `b`. -/

@@ -247,51 +247,61 @@ theorem latestWin_step
   · intro L t hn _ hq hG
     exact hacc L t .tick nofun hn hq (hG L)
 
-/-- The window invariant of the lock: the store holds `x`'s beacon, and when the store lies in
-`T` with `x`'s beacon above the finalized tip, a fast lock of slot `s`, unexpired at `s`, is a
-store path above `x`. -/
+/-- The window invariant of the lock: a fact `R` about the AC state (for a FULL candidate, its
+payload held), the store holds `x`'s beacon, and when the store lies in `T` with `x`'s beacon
+above the finalized tip, a fast lock of slot `s`, unexpired at `s`, is a store path above `x`. -/
 def LockWin (r : (epbsSystem ep V).Run) (x : Node) (s : Nat) (T : Set (Beacon (Fintype.card V)))
-    (L : Family.Local ep (Model.pubOf r.1)) : Prop :=
-  (∃ X ∈ L.node.fg.tree, X.root = x.root) ∧
+    (R : State (Fintype.card V) → Prop) (L : Family.Local ep (Model.pubOf r.1)) : Prop :=
+  R L.node.ac ∧ (∃ X ∈ L.node.fg.tree, X.root = x.root) ∧
     (L.node.fg.tree ⊆ T → (∃ X ∈ L.node.fg.tree, X.root = x.root ∧ L.node.fg.Anc L.node.fg.F X) →
       ∃ l ∈ L.node.ac.locks, l.fast = true ∧ l.slot = s ∧ s ≤ l.expiry ∧ LocalExtends L x l.target)
 
 theorem LockWin.congr {x : Node} {s : Nat} {T : Set (Beacon (Fintype.card V))}
-    {L U : Family.Local ep (Model.pubOf r.1)} (h : LockWin r x s T L) (hn : U.node = L.node) :
-    LockWin r x s T U := by
-  obtain ⟨h1, h2⟩ := h
-  refine ⟨hn ▸ h1, fun hT hF => ?_⟩
+    {R : State (Fintype.card V) → Prop} {L U : Family.Local ep (Model.pubOf r.1)}
+    (h : LockWin r x s T R L) (hn : U.node = L.node) : LockWin r x s T R U := by
+  obtain ⟨h0, h1, h2⟩ := h
+  refine ⟨hn ▸ h0, hn ▸ h1, fun hT hF => ?_⟩
   rw [hn] at hT hF
   obtain ⟨l, hl, hrest⟩ := h2 hT hF
   rw [hn]
   exact ⟨l, hl, hrest.1, hrest.2.1, hrest.2.2.1, LocalExtends.congr (by rw [hn]) hrest.2.2.2⟩
 
 /-- **The lock window is carried by every engine step** at times of slot `s` before the regular
-confirmation, when every reachable store inside `T` holding `x`'s beacon above its finalized tip
-has `x` in the domain of its erased frame, for every AC state growing the node's envelopes and
-observations. -/
+confirmation, when `R` is carried by every engine step and every reachable store inside `T`
+holding `x`'s beacon above its finalized tip has `x` in the domain of its erased frame, for every
+AC state growing the envelopes and observations of a node state satisfying `R`. -/
 theorem lockWin_step (x : Node) (s : Nat) (T : Set (Beacon (Fintype.card V)))
+    (R : State (Fintype.card V) → Prop) (ok : Wire.Object (Fintype.card V) → Prop)
+    (hR : Family.NodeStepOn ok (fun τ => ∀ L : Family.Local ep (Model.pubOf r.1),
+      (Family.params L).slot τ = s ∧
+        τ ≠ (Family.params L).ts ((Family.params L).slot τ) + 2 * (Family.params L).Δ)
+      (fun L : Family.Local ep (Model.pubOf r.1) => R L.node.ac))
     (hDom : ∀ (L : Family.Local ep (Model.pubOf r.1))
       (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V))),
-      st.Reachable (epbsAC (Family.params L)).genesisPayload → st.tree ⊆ T →
+      R L.node.ac → st.Reachable (epbsAC (Family.params L)).genesisPayload → st.tree ⊆ T →
       (∃ X ∈ st.tree, X.root = x.root ∧ st.Anc st.F X) →
       ∀ A' : State (Fintype.card V), AC.GrowsPayload L.node.ac A' →
-        AC.domain (Family.params L) A' (eraseFrame st.toFrame) (eraseFrame st.toFrame).tree x)
-    (ok : Wire.Object (Fintype.card V) → Prop) :
+        AC.domain (Family.params L) A' (eraseFrame st.toFrame) (eraseFrame st.toFrame).tree x) :
     Family.NodeStepOn ok (fun τ => ∀ L : Family.Local ep (Model.pubOf r.1),
       (Family.params L).slot τ = s ∧
         τ ≠ (Family.params L).ts ((Family.params L).slot τ) + 2 * (Family.params L).Δ)
-      (LockWin r x s T) := by
+      (LockWin r x s T R) := by
   have hacc : ∀ (L : Family.Local ep (Model.pubOf r.1)) (τ : Time)
-      (c : (epbsAC (Family.params L)).Call), AC.NodeChain L.node →
-      LockWin r x s T L → ((Family.params L).slot τ = s ∧
+      (c : (epbsAC (Family.params L)).Call), AC.NodeChain L.node → R L.node.ac →
+      (L.node.fg.tree ⊆ T → (∃ X ∈ L.node.fg.tree, X.root = x.root ∧
+        L.node.fg.Anc L.node.fg.F X) → ∃ l ∈ L.node.ac.locks, l.fast = true ∧ l.slot = s ∧
+          s ≤ l.expiry ∧ LocalExtends L x l.target) →
+      ((Family.params L).slot τ = s ∧
         τ ≠ (Family.params L).ts ((Family.params L).slot τ) + 2 * (Family.params L).Δ) →
-      LockWin r x s T {L with node := (Goldilocks.Node.acCall L.key L.node τ c).1} := by
-    intro L τ c hn hq hg
+      let U : Family.Local ep (Model.pubOf r.1) :=
+        {L with node := (Goldilocks.Node.acCall L.key L.node τ c).1}
+      U.node.fg.tree ⊆ T → (∃ X ∈ U.node.fg.tree, X.root = x.root ∧
+        U.node.fg.Anc U.node.fg.F X) → ∃ l ∈ U.node.ac.locks, l.fast = true ∧ l.slot = s ∧
+          s ≤ l.expiry ∧ LocalExtends U x l.target := by
+    intro L τ c hn hRL hq hg U hT hF
     obtain ⟨hr, -, -, -⟩ := AC.nodeChain_iff.mp hn
-    refine ⟨hq.1, fun hT hF => ?_⟩
     obtain ⟨X, hX, hXr, hFX⟩ := hF
-    obtain ⟨l, hl, hf, hs, he, hxl⟩ := hq.2 hT ⟨X, hX, hXr, hFX⟩
+    obtain ⟨l, hl, hf, hs, he, hxl⟩ := hq hT ⟨X, hX, hXr, hFX⟩
     have hA : AC.LockAbove (eraseFrame (Goldilocks.Node.frame L.node)) x
         ((Family.params L).slot τ) L.node.ac :=
       AC.lockAbove_iff.mpr
@@ -299,26 +309,33 @@ theorem lockWin_step (x : Node) (s : Nat) (T : Set (Beacon (Fintype.card V)))
     obtain ⟨l', hl', hf', hs', he', hxl'⟩ := AC.lockAbove_iff.mp <|
       AC.step_lockAbove (Ψ := Goldilocks.Node.frame L.node) (AC.erase_finite hr)
         (AC.erase_injOn hr) ⟨eraseBlock X, ⟨X, ⟨hX, hFX⟩, rfl⟩, hXr⟩
-      (hDom L L.node.fg hr hT ⟨X, hX, hXr, hFX⟩) hA L.key hg.2 c
+        (hDom L L.node.fg hRL hr hT ⟨X, hX, hXr, hFX⟩) hA L.key hg.2 c
     exact ⟨l', hl', hf', hg.1 ▸ hs', hg.1 ▸ he', LocalExtends.of_erase hxl'⟩
-  refine ⟨fun L U _ _ hq _ hn => hq.congr hn, ?_, ?_, ?_, ?_, ?_⟩
-  · rintro L U _ _ hq _ hf ⟨tal, dec, rcp, inp, blk, ha⟩
-    obtain ⟨h1, h2⟩ := hq
-    refine ⟨hf ▸ h1, fun hT hF => ?_⟩
+  refine ⟨fun L U hn hs hq hk hnn => hq.congr hnn, ?_, ?_, ?_, ?_, ?_⟩
+  · rintro L U hn hs hq hk hf ⟨tal, dec, rcp, inp, blk, ha⟩
+    obtain ⟨h0, h1, h2⟩ := hq
+    refine ⟨hR.keep L U hn hs h0 hk hf ⟨tal, dec, rcp, inp, blk, ha⟩, hf ▸ h1, fun hT hF => ?_⟩
     rw [hf] at hT hF
     obtain ⟨l, hl, hrest⟩ := h2 hT hF
     refine ⟨l, by rw [ha]; exact hl, hrest.1, hrest.2.1, hrest.2.2.1, ?_⟩
     exact LocalExtends.congr hf hrest.2.2.2
-  · intro L m hn _ hq hG _
-    exact (hacc L L.time (.message m) hn hq (hG L)).congr rfl
-  · intro L B hn _ hq hG hbind
+  · intro L m hn hs hq hG hc
+    exact (show LockWin r x s T R {L with node := (Goldilocks.Node.acCall L.key L.node L.time
+      (.message m)).1} from ⟨hR.message L m hn hs hq.1 hG hc, hq.2.1,
+        hacc L L.time (.message m) hn hq.1 hq.2.2 (hG L)⟩).congr rfl
+  · intro L B hn hs hq hG hbind
+    have hR' := hR.block L B hn hs hq.1 hG hbind
     obtain ⟨hr, -, -, -⟩ := AC.nodeChain_iff.mp hn
-    unfold Goldilocks.Node.onBlock
+    unfold Goldilocks.Node.onBlock at hR' ⊢
     split
     · exact hq
+    next hfut =>
     split
     · exact hq
-    rename_i fg' hfg
+    next fg' hfg =>
+    have hR'' :
+        R (Goldilocks.Node.acCall L.key {L.node with fg := fg'} L.time (.block B)).1.ac := by
+      simpa only [hfut, hfg, ↓reduceIte] using hR'
     have hT : fg'.tree = insert B L.node.fg.tree :=
       (Goldilocks.Store.tree_grows _ _ _ L.node.fg hr).1 B fg' hfg
     have hFF := (Goldilocks.Store.finalized_monotone _ _ L.node.fg).1 B fg' hfg
@@ -327,9 +344,11 @@ theorem lockWin_step (x : Node) (s : Nat) (T : Set (Beacon (Fintype.card V)))
     have hr' := (AC.nodeChain_iff.mp hnM).1
     have hsubT : L.node.fg.tree ⊆ fg'.tree := by rw [hT]; exact Set.subset_insert _ _
     have hinj' := (Goldilocks.Store.accepted_tree _ _ _ fg' hr').2.1.1
-    have hM : LockWin r x s T M := by
-      obtain ⟨⟨X, hX, hXr⟩, h2⟩ := hq
-      refine ⟨⟨X, hsubT hX, hXr⟩, fun hTT hF => ?_⟩
+    obtain ⟨h0, ⟨X, hX, hXr⟩, h2⟩ := hq
+    have hM : M.node.fg.tree ⊆ T → (∃ X ∈ M.node.fg.tree, X.root = x.root ∧
+        M.node.fg.Anc M.node.fg.F X) → ∃ l ∈ M.node.ac.locks, l.fast = true ∧ l.slot = s ∧
+          s ≤ l.expiry ∧ LocalExtends M x l.target := by
+      intro hTT hF
       obtain ⟨X', hX', hX'r, hFX'⟩ := hF
       obtain rfl : X' = X := hinj' hX' (hsubT hX) (hX'r.trans hXr.symm)
       have hFX : L.node.fg.Anc L.node.fg.F X' :=
@@ -337,13 +356,15 @@ theorem lockWin_step (x : Node) (s : Nat) (T : Set (Beacon (Fintype.card V)))
       obtain ⟨l, hl, hrest⟩ := h2 (fun _ h => hTT (hsubT h)) ⟨X', hX, hX'r, hFX⟩
       exact ⟨l, hl, hrest.1, hrest.2.1, hrest.2.2.1,
         LocalExtends.mono (L := L) (U := M) hsubT hrest.2.2.2⟩
-    exact (hacc M L.time (.block B) hnM hM (hG M)).congr rfl
-  · intro L a hn _ hq _
+    exact ⟨hR'', ⟨X, by
+      change X ∈ fg'.tree; exact hsubT hX, hXr⟩, hacc M L.time (.block B) hnM h0 hM (hG M)⟩
+  · intro L a hn hs hq hG
+    have hR' := hR.attestation L a hn hs hq.1 hG
     obtain ⟨hr, -, -, -⟩ := AC.nodeChain_iff.mp hn
     have hT := (Goldilocks.Store.tree_grows _ _ _ L.node.fg hr).2 a
     have hF := (Goldilocks.Store.finalized_monotone _ _ L.node.fg).2 a
-    obtain ⟨h1, h2⟩ := hq
-    refine ⟨by change ∃ X ∈ (L.node.fg.onAttestation a).tree, _; rw [hT]; exact h1,
+    obtain ⟨h0, h1, h2⟩ := hq
+    refine ⟨hR', by change ∃ X ∈ (L.node.fg.onAttestation a).tree, _; rw [hT]; exact h1,
       fun hTT hF' => ?_⟩
     change (L.node.fg.onAttestation a).tree ⊆ _ at hTT
     change ∃ X ∈ (L.node.fg.onAttestation a).tree, X.root = x.root ∧
@@ -357,8 +378,8 @@ theorem lockWin_step (x : Node) (s : Nat) (T : Set (Beacon (Fintype.card V)))
     change Extends ⟨(L.node.fg.onAttestation a).tree, (L.node.fg.onAttestation a).F, ∅⟩ x _
     rw [hT, hF]
     exact this
-  · intro L t hn _ hq hG
-    exact hacc L t .tick hn hq (hG L)
+  · intro L t hn hs hq hG
+    exact ⟨hR.tick L t hn hs hq.1 hG, hq.2.1, hacc L t .tick hn hq.1 hq.2.2 (hG L)⟩
 
 end Run
 
