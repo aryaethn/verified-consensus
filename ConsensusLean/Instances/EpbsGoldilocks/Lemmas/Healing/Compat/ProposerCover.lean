@@ -13,6 +13,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 import ConsensusLean.Lemmas.Model.Laws
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Positivity
@@ -190,6 +191,98 @@ theorem proposalRead_entry_block (hv : (epbsSystem ep V).Valid r)
     have hFD := store_anc_of_held_anc hcoh ((hF D hDH hDr).mono honestBlocks_subset_held) hDi
     refine ⟨D, hfg ▸ hDi, ?_, hDr, hDH, u, (proposalRead_receipts hv y i ht0).1 _ hu⟩
     rw [hfg]; exact hFD
+
+/-- **An optimistic writer's supporter resolves in the proposal's read state.** Let `q` be an
+optimistic tally of slot `s` recorded by `v₁` at event `j₁`, `v₁` honest after it, and `b` a
+ballot `q` supports. With the GST by `ts(s)`, at the proposal `C` of slot `s + 1` (its proposer
+honest and calling at the proposal event within the service horizon, its restarts by `ts(s)`),
+and every honest block of `b`'s target root above the proposer's finalized block, `b`'s stamp in
+the proposer's erased read frame is finite: its target block, and for a FULL target an envelope
+binding it, reached the proposer (`optimistic_tally_receipts`, `proposalRead_entry_block`,
+`proposalRead_envelope`). -/
+theorem supporter_resolved_at_proposal (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hnet : NetService r g z) {i s : Nat} {C : Beacon (Fintype.card V)}
+    (hC : Proposed ep r i C) (hs : C.slot = s + 1)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
+    (hcall : IsCall r (r.2.key C.proposer) i) (hz : evtTime r i ≤ z)
+    (hrs : ∀ k ≤ i, RestartAt r (r.2.key C.proposer) k → evtTime r k ≤ 4 * r.1.ΔAC * s)
+    (hg : g ≤ 4 * r.1.ΔAC * s) {v₁ : V} {j₁ : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r v₁ j₁) (hk : q.kind = .optimistic) (hqs : q.slot = s)
+    (hj₁ : j₁ < r.2.events.length) (hh₁ : r.2.point.HonestAt v₁ (r.2.cutTime (j₁ + 1)))
+    {b : HeadVote (Fintype.card V)} (hb : b ∈ q.heads.support)
+    (hF : ∀ D ∈ HonestBlocks r, D.root = b.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D) :
+    let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
+    (eraseState L.node.ac).headStamp (eraseFrame (Goldilocks.Node.frame L.node)) b < ⊤ := by
+  intro L
+  classical
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  set y := r.2.key C.proposer
+  -- the read is before `ts(s) + 2Δ`
+  obtain ⟨-, hlt, -⟩ := AC.optTally_iff.mp (optimistic_event hv v₁ hq hk)
+  have hqt : q.time = evtTime r j₁ := (tally_frame_retained r.2 hv v₁ j₁ hj₁ q hq).1
+  have hearly : evtTime r j₁ < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC := by
+    rw [← hqt, ← hqs]; exact hlt
+  obtain ⟨⟨B₁, hB₁, hB₁r, hB₁s, hB₁p⟩, ⟨Bx, ux, hx, hBxr⟩, hfull⟩ :=
+    (optReceipts_iff _ _ _).mp (optimistic_tally_receipts r hv hq) hk b hb
+  -- the target block, stored by the proposer above its finalized block
+  have hentry : ∃ e ∈ (Reads.atCut r v₁ (j₁ + 1)).node.ac.blocks, e.1.root = b.target.root := by
+    rcases hx with hx | hx
+    · exact ⟨_, hx, hBxr⟩
+    · exact ⟨_, hx, hBxr⟩
+  obtain ⟨e, he, her⟩ := hentry
+  obtain ⟨D, hDL, hFD, hDr, hDH, u, hu⟩ := proposalRead_entry_block hv hnc hnet hC hs hy hcall hz
+    hrs hg hj₁ hh₁ hearly he (fun D hD hDr => hF D hD (hDr.trans her))
+  rw [her] at hDr
+  -- the writer's frame block of the target is `D` up to erasure
+  have hcoh := heldBlocks_coherent hv hnc
+  obtain ⟨X, hX, rfl⟩ := (tally_frame_retained r.2 hv v₁ j₁ hj₁ q hq).2 hB₁
+  have hXD : X = D := hcoh.1 (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, _, hX⟩)
+    (honestBlocks_subset_held hDH) (hB₁r.trans hDr.symm)
+  subst hXD
+  have hblk : State.stamp (eraseState L.node.ac).blocks (fun B => B.root = b.target.root) < ⊤ :=
+    lt_of_lt_of_le (stamp_lt_of_entry (d := u + 1) (e := (eraseBlock (eraseBlock X), u))
+      (List.mem_map.mpr ⟨_, hu, rfl⟩) hDr (by linarith)) le_top
+  unfold State.headStamp
+  rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨eraseBlock X, ⟨X, ⟨hDL, hFD⟩, rfl⟩, hDr, hB₁s, hB₁p⟩)]
+  unfold State.targetStamp
+  dsimp only
+  split
+  · rename_i hfs
+    obtain ⟨E, uE, hE, Bf, w, hBf, hBfr, hEB⟩ := hfull hfs
+    obtain ⟨jE, hjE, hsE⟩ := envelope_admitted hv v₁ ⟨uE, hE⟩
+    have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+    have hjEh : r.2.point.HonestAt v₁ (evtTime r jE) := fun hf => hh₁
+      (r.2.point.faultyAt_mono (hmono (jE + 1) (j₁ + 1) (by omega)
+        (by change j₁ + 1 ≤ r.2.events.length; omega)) hf)
+    have hjEt : evtTime r jE < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC :=
+      lt_of_le_of_lt (evtTime_le_evtTime hv (by omega) hj₁) hearly
+    obtain ⟨uE', -, hE'⟩ := proposalRead_envelope hv hnet hC hs hy hcall hz hrs hg hjEh hsE hjEt
+    -- `E` binds the stored block: the writer's entry is `X` up to erasure
+    have hEX : E.Binds (eraseBlock (eraseBlock X)) id := by
+      obtain ⟨D', hD', hD'e⟩ : ∃ D' ∈ (Reads.atCut r v₁ (j₁ + 1)).node.fg.tree,
+          eraseBlock D' = eraseBlock Bf := by
+        rcases hBf with hBf | hBf
+        · obtain ⟨D', hD', h⟩ := (blockCorrespondence_iff.mp
+            (blockCorrespondence_atCut r v₁ (j₁ + 1))).2.1 _ _ hBf
+          exact ⟨D', hD', by rw [h, blocks_erased hv v₁ (j₁ + 1) _ hBf]⟩
+        · obtain ⟨D', hD', h⟩ := (blockCorrespondence_iff.mp
+            (blockCorrespondence_atCut r v₁ (j₁ + 1))).2.1 _ _ hBf
+          exact ⟨D', hD', h⟩
+      have hD'r : D'.root = X.root := by
+        have := congrArg Goldilocks.Block.root hD'e
+        exact this.trans (hBfr.trans hDr.symm)
+      have hD'X : D' = X := hcoh.1 (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, _, hD'⟩)
+        (honestBlocks_subset_held hDH) hD'r
+      subst hD'X
+      have : eraseBlock (eraseBlock D') = eraseBlock Bf := (eraseBlock_idem D').trans hD'e
+      rw [this]
+      exact hEB
+    exact max_lt hblk (lt_of_lt_of_le (stamp_lt_of_entry (d := uE' + 1) (e := (E, uE'))
+      hE' ⟨eraseBlock (eraseBlock X), u, List.mem_map.mpr ⟨_, hu, rfl⟩, hDr, hEX⟩
+      (by linarith)) le_top)
+  · exact hblk
 
 end Consensus.EpbsGoldilocks
 
