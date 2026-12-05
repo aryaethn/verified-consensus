@@ -136,6 +136,64 @@ theorem AC.proposerCover_of_seats {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   · exact Or.inl h
   · exact Or.inr ⟨a, has, hak, hx⟩
 
+/-- **The proposer walk's cover from non-equivocating seats** (frame level). A set `H` of
+participants of the proposer's views, each holding exactly its one ballot, supporting and above
+`x`, inside a seat set of which `H` is a strict majority, is the walk's cover of `x`
+(`walk_proposer_cover`'s count: the participants outside `H` are seats outside `H`); with the
+recent stored locks comparable with `x` it also gives the anchor comparable with `x`
+(`AC.proposerCover_of_seats`). The conclusion is `ProposerStatusCover`'s body. -/
+theorem AC.proposerStatusCover_of_seats {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree)
+    {x : Node} {B : Beacon sp.n} (hB : B ∈ Φ.tree) (hBr : B.root = x.root)
+    (hBs : B.slot < sp.slot t) (hst : x.status ≠ .pending → B.slot + 1 < sp.slot t)
+    (hFx : Extends Φ ⟨Φ.F.root, .pending⟩ x) (H seats : Finset (Fin sp.n))
+    (hPart : (AC.views sp A Φ t true).participants ⊆ seats) (hHs : H ⊆ seats)
+    (hlt : seats.card < 2 * H.card) (hH : sp.committeeSize ≤ 2 * H.card)
+    (hSeats : ∀ k ∈ H, k ∈ (AC.views sp A Φ t true).participants ∧
+      ((AC.views sp A Φ t true).held.filter fun (v : HeadVote sp.n) => v.signer = k).card ≤ 1 ∧
+      ∃ a ∈ (AC.views sp A Φ t true).held, a.signer = k ∧
+        a ∈ (AC.views sp A Φ t true).support ∧ Extends Φ x a.target)
+    (hLocks : ∀ l ∈ A.locks, sp.slot t - 1 ≤ l.slot → sp.slot t ≤ l.expiry →
+      (∃ B ∈ Φ.tree, B.root = l.target.root) → Extends Φ x l.target ∨ Extends Φ l.target x)
+    (hDom : ∀ y, Extends Φ y x → AC.domain sp A Φ Φ.tree y) :
+    Φ.tree.Finite ∧ Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree ∧ Φ.F ∈ Φ.tree ∧
+    ∃ B ∈ Φ.tree, B.root = x.root ∧ B.slot < sp.slot t ∧
+      (x.status ≠ .pending → B.slot + 1 < sp.slot t) ∧
+      (∃ S : Finset (Fin sp.n), (∀ k ∈ S, k ∈ (AC.views sp A Φ t true).participants ∧
+        (1 < ((AC.views sp A Φ t true).held.filter fun (v : HeadVote sp.n) =>
+          v.signer = k).card ∨
+          ∃ a ∈ (AC.views sp A Φ t true).held, a.signer = k ∧
+            a ∈ (AC.views sp A Φ t true).support ∧ Extends Φ x a.target)) ∧
+        ((AC.views sp A Φ t true).participants.filter fun k => k ∉ S ∨
+          1 < ((AC.views sp A Φ t true).held.filter fun (v : HeadVote sp.n) =>
+            v.signer = k).card).card < S.card) ∧
+      (Extends Φ x (AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t true) (sp.slot t - 1))
+          Φ t) ∨
+        Extends Φ (AC.anchor sp (AC.unlock sp A Φ t (AC.views sp A Φ t true) (sp.slot t - 1))
+          Φ t) x) ∧
+      ∀ y, Extends Φ y x → AC.domain sp A Φ Φ.tree y := by
+  classical
+  have hS' : ∀ k ∈ H, k ∈ (AC.views sp A Φ t true).participants ∧
+      (1 < ((AC.views sp A Φ t true).held.filter fun (v : HeadVote sp.n) =>
+        v.signer = k).card ∨
+        ∃ a ∈ (AC.views sp A Φ t true).held, a.signer = k ∧
+          a ∈ (AC.views sp A Φ t true).support ∧ Extends Φ x a.target) :=
+    fun k hk => ⟨(hSeats k hk).1, Or.inr (hSeats k hk).2.2⟩
+  have hsub : ((AC.views sp A Φ t true).participants.filter fun k => k ∉ H ∨
+      1 < ((AC.views sp A Φ t true).held.filter fun (v : HeadVote sp.n) =>
+        v.signer = k).card) ⊆ seats \ H := by
+    intro k hk
+    obtain ⟨hkp, hk'⟩ := Finset.mem_filter.mp hk
+    refine Finset.mem_sdiff.mpr ⟨hPart hkp, fun hkH => ?_⟩
+    rcases hk' with h | h
+    · exact h hkH
+    · exact absurd h (not_lt.mpr (hSeats k hkH).2.1)
+  have hcard := Finset.card_le_card hsub
+  rw [Finset.card_sdiff_of_subset hHs] at hcard
+  refine ⟨hTree, hRoot, hF, B, hB, hBr, hBs, hst, ⟨H, hS', by omega⟩, ?_, hDom⟩
+  exact AC.proposerCover_of_seats hRoot hFx H hH (fun k hk => hS' k hk) hLocks
+
 /-! ### FULL edges from a counted honest ballot -/
 
 /-- **The FULL edges below an honest ballot's target are honestly admitted and available** by
