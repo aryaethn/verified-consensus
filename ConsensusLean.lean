@@ -8,6 +8,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.AnchorFloor
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DeclCorrespondence
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DomainLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LiveStable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
@@ -163,6 +164,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Propo
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PtcSeats
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ReadMajority
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordTransport
@@ -173,6 +175,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Regul
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarry
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarryLater
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCastLocks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowProposalCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusAnchor
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusAssembly
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCarry
@@ -232,6 +237,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viabil
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.CatchUp
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FullDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.LockComparable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticBase
@@ -322,6 +328,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFra
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.EarlierHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.SplitDomain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.SplitReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Batch
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Correct

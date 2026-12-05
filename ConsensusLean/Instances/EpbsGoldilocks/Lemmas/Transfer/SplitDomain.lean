@@ -190,6 +190,36 @@ theorem splitF_of_frames {sp : Goldilocks.AC.ACParams} {p q : Tally sp.n} {P A :
   exact dp_of_domain hP hp
     ⟨B, hvt, rfl, Or.inr ⟨(fun _ => hReadyP B C hB hC hBC hCQ hd), hcase⟩⟩
 
+/-- **`splitF_of_frames` under a gate.** For any gate `G` on rival beacons (such as the
+direct-majority or older-FULL premise of the replay), the proposer's readiness of `B` is needed
+only for rivals that pass `G`, and then a cast-domain FULL rival is a proposer-domain one. -/
+theorem splitF_of_frames_gated {sp : Goldilocks.AC.ACParams} {p q : Tally sp.n}
+    {P A : State sp.n} (hP : WalkInput sp p true P) (hA : WalkInput sp q false A)
+    {ap aq : Node} {dp dq : Node → Prop} (hp : p.walkDomain = some (ap, dp))
+    (hq : q.walkDomain = some (aq, dq)) {k : Nat} {Q : Beacon sp.n} (hQ : Q ∈ q.frame.tree)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) q.frame.tree)
+    (hCastBound : BoundTree q.frame.tree)
+    (hRooted : ∀ X ∈ p.frame.tree, p.frame.Anc p.frame.F X)
+    (hTree : {X ∈ p.frame.tree | X.slot ≤ k} = {X ∈ q.frame.tree | X.slot ≤ k})
+    (hViable : ∀ X ∈ q.frame.tree, X.slot ≤ k → (X ∈ q.frame.viableHeads ↔ X ∈ p.frame.viableHeads))
+    (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
+    (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q) (G : Beacon sp.n → Prop)
+    (hReadyP : ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
+      Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ → dq ⟨B.root, .full⟩ → G B →
+      ReadyPayload B P.holds P.sampled id) :
+    ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
+      Extends q.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      dq ⟨B.root, .full⟩ → G B → dp ⟨B.root, .full⟩ := by
+  intro B C hB hC hBC _ hCQ hd hG
+  obtain ⟨S, hS, B', hB', hr, hst⟩ := domain_of_walkInput hA hq hd
+  rcases hst with hpend | ⟨-, hrest⟩
+  · cases hpend
+  have hBs : B.slot ≤ k := Nat.lt_succ_iff.mp (hBC.2.1.trans_le (hSlots C hC))
+  obtain ⟨hvt, hcase⟩ := rivalViable_of_cast hRoot hCastBound hTree hViable hRooted hS hSlots
+    hUnique hB hBs hBC (anc_of_line hRoot hC hQ hCQ) (fun h => by cases h) ⟨B', hB', hr, hrest⟩
+  exact dp_of_domain hP hp
+    ⟨B, hvt, rfl, Or.inr ⟨(fun _ => hReadyP B C hB hC hBC hCQ hd hG), hcase⟩⟩
+
 end Consensus.EpbsGoldilocks
 
 end

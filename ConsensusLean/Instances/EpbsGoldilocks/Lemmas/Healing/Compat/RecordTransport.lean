@@ -76,7 +76,7 @@ theorem recordCover_run (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem e
 /-- **Run ancestry into an honest cut's store**: a run path ending at a node whose block the store
 holds is a path in the store's whole tree (the store holds every parent, and honest blocks of one
 root are equal). -/
-theorem extends_store_of_run (hv : (epbsSystem ep V).Valid r)
+theorem extends_store_of_run_valid (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {y : V} {j : Nat} (hy : HonestCut r y j) {x b : Node}
     (h : RunExtends r x b) (hb : ∃ B ∈ (Reads.atCut r y j).node.fg.tree, B.root = b.root) :
     Extends ⟨(Reads.atCut r y j).node.fg.tree, (Reads.atCut r y j).node.fg.F, ∅⟩ x b := by
@@ -141,9 +141,9 @@ theorem recordCover_frame (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem
   have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) st.tree :=
     (Goldilocks.Store.accepted_tree _ _ _ _ hR).2.1.1
   have hP2 : Extends Ψ a (Reads.atCut r y j).node.ac.latestConfirmed :=
-    extends_store_of_run hv hnc hy har hHeld
+    extends_store_of_run_valid hv hnc hy har hHeld
   have hP1 : Extends Ψ ⟨st.F.root, .pending⟩ a :=
-    extends_store_of_run hv hnc hy hfa (root_of_extends_left hHeld hP2)
+    extends_store_of_run_valid hv hnc hy hfa (root_of_extends_left hHeld hP2)
   -- a block on a path from the finalized block's PENDING node descends from the finalized block
   have above : ∀ Z ∈ Ψ.tree, ∀ i, Extends Ψ ⟨st.F.root, .pending⟩ ⟨Z.root, i⟩ → Z ∈ Φ.tree := by
     intro Z hZ i hZp
