@@ -104,5 +104,68 @@ theorem chains_linked {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
     Goldilocks.Store.LinkedFromGenesis P ACP (st.chains r) :=
   (chains_good hs).1 r
 
+/-- The stored ancestry ends at its lookup block, with genesis implicit for an empty list. -/
+theorem chains_last {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
+    (hs : Reachable encode acp₀ st) {r : Nat} {B : NodeBlock P ACP}
+    (hb : st.blocks r = some B) :
+    ((st.chains r).getLast?).getD (P.genesisBlock acp₀) = B :=
+  (chains_good hs).2 r B hb
+
+/-- Every block recorded in any stored ancestry is still held by the store. -/
+theorem chains_mem {encode : ACP → Nat} {acp₀ : ACP} {st : Store P ACP R}
+    (hs : Reachable encode acp₀ st) (r : Nat) :
+    ∀ X ∈ st.chains r, X ∈ st.toStore.tree := by
+  classical
+  induction hs generalizing r with
+  | refl => simp [init]
+  | @tail pre post hr step ih =>
+      rcases step with ⟨B, hb⟩ | ⟨a, rfl⟩
+      · have htree := onBlock_tree hb
+        obtain ⟨pr, next, _, _, _, _, _, hout⟩ := onBlock_eq_some hb
+        intro X hx
+        rw [htree]
+        rw [hout] at hx
+        change X ∈ Function.update pre.chains B.root (pre.chains pr ++ [B]) r at hx
+        rw [Function.update_apply] at hx
+        split_ifs at hx with h
+        · rcases List.mem_append.mp hx with hx | hx
+          · exact Or.inr (ih pr X hx)
+          · exact Or.inl (List.mem_singleton.mp hx)
+        · exact Or.inr (ih r X hx)
+      · intro X hx
+        obtain ⟨atts, he⟩ := Goldilocks.Store.onAttestation_eq pre.toStore a
+        rw [he]
+        exact ih r X hx
+
+/-- Outer linkage gives an ancestry path from genesis (or any chain member) to the tip. -/
+theorem linked_anc {acp₀ : ACP} {st : Store P ACP R}
+    (hg : P.genesisBlock acp₀ ∈ st.toStore.tree) {c : List (NodeBlock P ACP)}
+    (hc : ∀ X ∈ c, X ∈ st.toStore.tree)
+    (hl : Goldilocks.Store.LinkedFromGenesis P ACP c)
+    {X : NodeBlock P ACP} (hX : X = P.genesisBlock acp₀ ∨ X ∈ c) :
+    st.toStore.Anc X ((c.getLast?).getD (P.genesisBlock acp₀)) := by
+  induction c using List.reverseRecOn with
+  | nil =>
+      rcases hX with rfl | hX
+      · exact Relation.ReflTransGen.refl
+      · cases hX
+  | append_singleton c B ih =>
+      obtain ⟨hl', hp⟩ := linked_append.mp hl
+      rw [lastRoot_eq acp₀] at hp
+      have hc' : ∀ Y ∈ c, Y ∈ st.toStore.tree :=
+        fun Y hY => hc Y (List.mem_append_left _ hY)
+      have hlast : (c.getLast?).getD (P.genesisBlock acp₀) ∈ st.toStore.tree := by
+        cases he : c.getLast? with
+        | none => exact hg
+        | some Y => exact hc' Y (List.mem_of_getLast? he)
+      simp only [List.getLast?_concat, Option.getD_some]
+      rcases hX with rfl | hX
+      · exact (ih hc' hl' (Or.inl rfl)).tail ⟨hlast, hc B (by simp), hp⟩
+      · rcases List.mem_append.mp hX with hX | hX
+        · exact (ih hc' hl' (Or.inr hX)).tail ⟨hlast, hc B (by simp), hp⟩
+        · simp only [List.mem_singleton] at hX
+          subst X
+          exact Relation.ReflTransGen.refl
+
 end Consensus.Goldilocks.Dynasty.Store
 end
