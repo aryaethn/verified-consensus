@@ -1118,6 +1118,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Population
 public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.PopulationCounts
 public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.RetainedCount
 public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
+public import ConsensusLean.ProtocolBlocks.Lemmas.Quorum.Execution
 public import ConsensusLean.ProtocolBlocks.Lemmas.Quorum.Interface
 public import ConsensusLean.ProtocolBlocks.Milestones.Statements.Compose.Interface
 public import ConsensusLean.ProtocolBlocks.Milestones.Statements.Compose.Node
