@@ -355,6 +355,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Beacon
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.CastRoot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineCastSubset
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.GapCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadReach
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.HeadsTargetSupply
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Inclusion
