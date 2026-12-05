@@ -26,6 +26,8 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 Confirmation witnesses keep the tally's slot and refined node. The same engine event can
 make more than one AC call, and a regular result can be vetoed without ceasing to be an event. -/
 
+set_option linter.style.longFile 2900
+
 public section
 
 namespace Consensus.EpbsGoldilocks
