@@ -22,6 +22,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastFrameAnchor
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
@@ -1749,6 +1750,37 @@ private theorem accepted_anchor_step (hv : (epbsSystem ep V).Valid r)
   · have cross := ProtocolBlocks.cross_of_rows hr hC hP parent S quorum rows age
     have prior := Healing.h_le_of_store_anc hr bp
     omega
+
+/-- At gap two the later proposal reads the pre-event FG store. Its predecessor
+committee has an honest majority, and its honest seats have already cast by `z`.
+This does not say which line those casts follow. -/
+theorem final_gap_two_predecessor {g a z : Time} {u j : Nat}
+    {C D : Beacon (Fintype.card V)} (healthy : HealthyRun r g) (drained : DrainedAt ep r g a u z)
+    (hu : u ≤ C.slot) (gap : D.slot = C.slot + 2) (hz : slotStart r D.slot ≤ z) :
+    let s := C.slot + 1
+    let y := r.2.key D.proposer
+    (proposalRead ep r j y (slotStart r D.slot)).node.fg = (Reads.atCut r y j).node.fg ∧
+      CommitteeHonestHalf r s ∧
+      ∀ k ∈ r.2.sel (.c1 s), r.2.point.HonestAt (r.2.key k) r.2.horizon →
+        ∃ b i, EmittedAt r b i ∧ b.signer = k ∧ b.slot = s := by
+  intro s y
+  have : Nonempty V := ⟨y⟩
+  have hΔ := r.1.ΔAC_pos
+  have mono : Monotone (slotStart r) := fun _ _ h =>
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr h) (Int.mul_nonneg (by decide) hΔ.le)
+  have hg : g ≤ slotStart r C.slot := (gst_le_of_drained drained).trans
+    (mono ((Nat.sub_le _ _).trans hu))
+  have hdeadline : slotStart r s + 3 * r.1.ΔAC ≤ z := by
+    have hstart : slotStart r D.slot = slotStart r s + 4 * r.1.ΔAC := by
+      have hslot : D.slot = s + 1 := gap
+      rw [hslot, slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one, slotStart]
+    linarith only [hz, hstart, hΔ]
+  refine ⟨?_, committeeHonestHalf_of_healthy_gst healthy.1.1 healthy.2.2
+    (hg.trans (mono (Nat.le_succ _))), ?_⟩
+  · rw [gap]
+    exact proposalRead_fg_eq_atCut r y j s
+  · exact honest_seat_casts healthy.1.1 drained.2.2.2.2.2 healthy.2.2.2.1.2 s
+      (Nat.succ_pos _) (by simpa only [slotStart, s, Nat.add_sub_cancel] using hg) hdeadline
 
 open Goldilocks Model FGProjection.RunCuts in
 /-- Own acceptance is recovered at each selected proposal. The parent and progress

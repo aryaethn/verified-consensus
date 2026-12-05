@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotWalk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -11,6 +12,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -23,7 +28,8 @@ honest at an AC call at or after `4Δs + 3Δ`, with no restart after `4Δs`, at 
 such a block was then sampled before the voting deadline, in the state the cast reads
 (`cast_full_line_ready_svc`). The recorded cast walk's domain then covers the line, given a
 viable head of the whole frame above the block (`nextSlot_walkDomain`, the `hDom` premise of
-`walk_through_of_majority`). -/
+`walk_through_of_majority`). Composed with the majority and the anchor comparability, the
+emitted HEAD is at or above the block (`nextSlot_cast_above`). -/
 
 public section
 
@@ -234,6 +240,75 @@ theorem nextSlot_walkDomain (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
   have hBC := hbind.2.1
   rw [hst]
   rcases hAncSlot C D hCD with rfl | h <;> omega
+
+/-- **An honest next-slot HEAD cast is at or above an early-stored previous-slot block**
+(pieces (4) and (5) composed). Inputs beyond the cast: the block `B₀` stored by the caster at a
+cut before the freeze with its frame copy `Bx`; the recorded anchor comparable with
+`⟨B₀, PENDING⟩`; the majority interface of `walk_through_of_majority` for `⟨B₀, PENDING⟩`; a
+viable head of the whole cast frame above `Bx`. -/
+theorem nextSlot_cast_above (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    {aq : Node} {dq : Node → Prop} (hqd : q.walkDomain = some (aq, dq))
+    {k : Nat} (hkj : k ≤ j) {B₀ : Beacon (Fintype.card V)}
+    (hB₀k : B₀ ∈ (Reads.atCut r v k).node.fg.tree)
+    (hkf : r.2.cutTime k < Goldilocks.AC.freeze (Family.params (Reads.atCut r v j))
+      ((Family.params (Reads.atCut r v j)).slot q.time))
+    {Bx : Beacon (Fintype.card V)} (hBx : Bx ∈ q.frame.tree) (hBxr : Bx.root = B₀.root)
+    (hBs : Bx.slot + 1 = a.slot) (hB₀s : B₀.slot < a.slot)
+    (hcmp : Extends q.frame aq ⟨B₀.root, .pending⟩ ∨ Extends q.frame ⟨B₀.root, .pending⟩ aq)
+    (H K : Finset (Fin (Fintype.card V))) (hHK : H ⊆ K) (hPK : q.heads.participants ⊆ K)
+    (hMaj : K.card < 2 * H.card)
+    (hVotes : ∀ k ∈ H, ∃ c ∈ q.heads.held, c.signer = k ∧ c ∈ q.heads.support ∧
+      Extends q.frame ⟨B₀.root, .pending⟩ c.target ∧ ∀ c' ∈ q.heads.held, c'.signer = k → c' = c)
+    {W : Beacon (Fintype.card V)} (hW : W ∈ q.frame.tree) (hWv : W ∈ q.frame.viableHeads)
+    (hBW : q.frame.Anc Bx W) :
+    Extends q.frame ⟨B₀.root, .pending⟩ a.target := by
+  obtain ⟨A, ⟨-, hKeep, hEnv, hObs⟩, -, -, -, -, hinj, hWI, -, -, -, -, ⟨self, e, he, hem⟩, -⟩ :=
+    walkInput_of_head_cast_lower r hv hq ha
+  obtain ⟨st, hr, hbt, hf, -, -, -, -, -⟩ := Family.castStore_in_cut hq ha
+  have hTree : q.frame.tree.Finite := hf ▸ AC.erase_finite hr
+  have hF : q.frame.F ∈ q.frame.tree := hf ▸ AC.erase_F_mem hr
+  have hx : (⟨B₀.root, .pending⟩ : Node) = ⟨Bx.root, .pending⟩ := by rw [hBxr]
+  have hFx : Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨Bx.root, .pending⟩ := by
+    rw [hf]
+    exact AC.erase_anchored hbt _ (hf ▸ ⟨Bx, hBx, rfl⟩)
+  have hDom := nextSlot_walkDomain hv hq ha hWI hKeep hEnv hObs hqd hinj hkj hB₀k hkf hBx hBxr
+    hBs hB₀s hW hWv hBW
+  have hH := walk_extends_of_comparable hWI hqd hTree hinj hF hBx hBxr.symm hcmp H K hHK hPK
+    hMaj hVotes hDom (fun h => (h rfl).elim)
+  -- every FULL ancestor of the block was sampled before the deadline
+  have hjl := (head_cast_sends hv hq ha).1.2.1
+  obtain ⟨-, -, hdl⟩ := cast_times hv hq ha (by omega)
+  have hReady : ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ ⟨Bx.root, .pending⟩ →
+      ReadyPayload C A.holds (fun p => ∃ u < (Family.params (Reads.atCut r v j)).ts
+        ((Family.params (Reads.atCut r v j)).slot q.time) + (Family.params (Reads.atCut r v j)).Δ,
+        (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id := by
+    intro C hC hp
+    rw [← hx] at hp
+    obtain ⟨-, -, P, u, τ, hP, hu, -, hτ, hτle⟩ :=
+      full_line_observations hv hjl hkj hq hB₀k hEnv hObs hC hp
+    exact ⟨P, ⟨u, hu⟩, hP, τ, hτle.trans_lt (hkf.trans hdl), hτ⟩
+  rw [hx] at hH ⊢
+  exact AC.tryHead_target_of_walk hTree hinj hF hBx hFx hH hReady self e he a hem
+
+/-- **The run form of `nextSlot_cast_above`**: for a caster honest after its event, the emitted
+HEAD's target is at or above `⟨B₀, PENDING⟩` in the honest refined tree. -/
+theorem nextSlot_cast_above_run (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
+    (hjl : j < r.2.events.length) (hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a) {x : Node}
+    (hx : ∃ X ∈ q.frame.tree, X.root = x.root) (h : Extends q.frame x a.target) :
+    RunExtends r x a.target := by
+  obtain ⟨st, -, -, hf, -, hhi, -, -, -⟩ := Family.castStore_in_cut hq ha
+  have hsub := store_subset_honestBlocks hv (by omega : j + 1 ≤ r.2.events.length) hvh
+  rw [hf] at h hx
+  obtain ⟨-, ⟨X, hX, rfl⟩, -⟩ := hx
+  have hloc : LocalExtends (Reads.atCut r v (j + 1)) x a.target :=
+    localExtends_iff.mpr (extends_of_erase (Ψ := st.toFrame)
+      (Φ := ⟨(Reads.atCut r v (j + 1)).node.fg.tree, (Reads.atCut r v (j + 1)).node.fg.F, ∅⟩)
+      (fun Y hY => hhi hY.1) h)
+  exact runExtends_of_local hsub (hsub (hhi hX.1)) hloc
 
 end Consensus.EpbsGoldilocks
 
