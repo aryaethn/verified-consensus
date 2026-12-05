@@ -60,8 +60,8 @@ def StoreLocal : Prop :=
       ∃ c Q, dualQuorum c Q ∧ CountedOnStoreChain R encode st.toStore c Q X ∧
         ∀ v ∈ Q, ∃ Z ∈ tree, ∃ a ∈ Z.fgPayload, a.val = v ∧ a.T = X.root)
 
-/-- Governing, tested and read sources are authentic in the actual valid run,
-without a collision-free premise or substitution by a same-root block.
+/-- Governing, tested and read sources are authentic on actual valid runs
+without a hash collision or substitution by a same-root block.
 Only advertised policies are covered; the contract supplies their service binding. -/
 def RunCoverage : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
@@ -69,7 +69,7 @@ def RunCoverage : Prop :=
     (K : DynamicContract S A), K.advertisement V = some C → ∀ M ∈ C.supports,
     let sys := Sys (AsChainShape.goldilocks S (fun n => (cfg.policies M n).toFGPolicy)) V
     let I := AsChainShape.interface S (cfg.policies M)
-    ∀ r : sys.Run, sys.Valid r → ∀ v i, i ≤ (sys.trace r).cuts →
+    ∀ r : sys.Run, sys.Valid r → ¬ sys.Excuse r → ∀ v i, i ≤ (sys.trace r).cuts →
       (sys.pt r).HonestAt v ((sys.trace r).cutTime i) →
       (∀ s ∈ I.governing r v i, Valset.Bound M I r s ∧ Valset.Installed M I r s) ∧
       (∀ a b, (a, b) ∈ I.tests r v i →

@@ -4,6 +4,89 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Targets
 public section
 namespace Consensus.Goldilocks.Dynasty
 
+/-- A selected finality event retains a successful candidate replay whose
+final checkpoint and height are exactly the pair authenticated by the event. -/
+theorem finalityEvent_candidate (gp : FGParams)
+    {chain candidate : List (FGBlock gp.n)} {j root : Nat}
+    {s : ChainState gp.n gp.registry.App} {votes : Finset (Fin gp.n)}
+    (hf : FinalityEvent gp chain j root s votes candidate) :
+    ∃ t, replay gp candidate = some t ∧ t.hF = j ∧ t.F = root := by
+  obtain ⟨pre, B, suf, t, _, rfl, hp, ht, hb, _⟩ :=
+    (finalityEvent_iff gp chain j root s votes candidate).mp hf
+  refine ⟨t, by rw [replay_append, hp]; exact ht, ?_⟩
+  obtain ⟨_, rfl⟩ := (stateTransition_eq_some gp).mp ht
+  unfold heightEvents
+  dsimp only
+  split_ifs <;> simp only [FG.ChainState.advance, finalizedCountingState, hb] <;>
+    exact ⟨True.intro, True.intro⟩
+
+/-- A successful prefix containing the opening root reaches its height. This
+lets an accepted checkpoint prefix bound the conflict height independently of
+the later certifying candidate's tip height. -/
+theorem origin_prefix_height (gp : FGParams)
+    {chain pre other : List (FGBlock gp.n)}
+    {s t : ChainState gp.n gp.registry.App} {j root : Nat}
+    (hc : replay gp chain = some s) (hp : replay gp pre = some t)
+    (ha : OuterAuthenticated gp chain other) (hpre : pre.IsPrefix chain)
+    (ho : Origin gp chain j root) (hm : ∃ B ∈ pre, B.root = root) : j ≤ t.h := by
+  obtain ⟨u, hu, hur⟩ := (origin_iff gp chain j root).mp ho
+  have self : OuterAuthenticated gp chain chain := by
+    refine ⟨ha.1, ha.1, ?_, ?_⟩
+    · intro B hB
+      exact ha.2.2.1 B (List.mem_append_left _ ((List.mem_append.mp hB).elim id id))
+    · intro B hB C hC eq
+      exact ha.2.2.2 B (List.mem_append_left _ ((List.mem_append.mp hB).elim id id))
+        C (List.mem_append_left _ ((List.mem_append.mp hC).elim id id)) eq
+  have entry := shared_entryState gp hc hp
+    (outerAuthenticated_prefix gp self List.prefix_rfl hpre) hu (by simpa [hur] using hm)
+  have bound := (history_le_tip gp hp u (entryState_mem gp entry).1).1
+  exact (entryState_mem gp entry).2.symm.trans_le bound
+
+/-- A root occurring on an authenticated history identifies its entire replayed
+prefix. This prevents a final read's tip from occurring beyond the opposite read
+without making the reads compatible. -/
+theorem replay_prefix_of_tip_mem (gp : FGParams)
+    {c d : List (FGBlock gp.n)} {s t : ChainState gp.n gp.registry.App}
+    (hc : replay gp c = some s) (hd : replay gp d = some t)
+    (ha : OuterAuthenticated gp c d) (hm : ∃ B ∈ d, B.root = s.L) : c.IsPrefix d := by
+  obtain ⟨B, hb, hr⟩ := hm
+  obtain ⟨pre, suf, he⟩ := List.mem_iff_append.mp hb
+  have hp : (pre ++ [B]).IsPrefix d := ⟨suf, by simp [he, List.append_assoc]⟩
+  obtain ⟨u, hu⟩ := replay_prefix_success gp hd hp
+  have last : u.L = B.root := by
+    rw [replay_append, Option.bind_eq_some_iff] at hu
+    obtain ⟨v, _, ht⟩ := hu
+    exact (stateTransition_latest gp ht).1
+  obtain ⟨eq, _⟩ := replay_same_tip gp hc hu
+    (outerAuthenticated_prefix gp ha List.prefix_rfl hp) (hr.symm.trans last.symm)
+  exact eq ▸ hp
+
+/-- Incompatible read prefixes have tips absent from the opposite certifying
+history, not merely absent from the opposite read. -/
+theorem read_prefix_conflict (gp : FGParams)
+    {c d left right : List (FGBlock gp.n)} {s t : ChainState gp.n gp.registry.App}
+    {l r : ChainState gp.n gp.registry.App}
+    (hc : replay gp c = some s) (hd : replay gp d = some t)
+    (hl : replay gp left = some l) (hr : replay gp right = some r)
+    (ha : OuterAuthenticated gp c d) (pl : left.IsPrefix c) (pr : right.IsPrefix d)
+    (fl : s.F = l.L) (fr : t.F = r.L)
+    (ml : ∃ B ∈ left, B.root = l.L) (mr : ∃ B ∈ right, B.root = r.L)
+    (incompatible : ¬ Compatible left right) : Conflict c d s.F t.F := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · obtain ⟨B, hb, he⟩ := ml
+    exact ⟨B, pl.subset hb, he.trans fl.symm⟩
+  · obtain ⟨B, hb, he⟩ := mr
+    exact ⟨B, pr.subset hb, he.trans fr.symm⟩
+  · intro B hb he
+    have lp := replay_prefix_of_tip_mem gp hl hd
+      (outerAuthenticated_prefix gp ha pl List.prefix_rfl) ⟨B, hb, he.trans fl⟩
+    exact incompatible (List.prefix_or_prefix_of_prefix lp pr)
+  · intro B hb he
+    have rp := replay_prefix_of_tip_mem gp hr hc
+      (outerAuthenticated_prefix gp (outerAuthenticated_symm gp ha) pr List.prefix_rfl)
+      ⟨B, hb, he.trans fr⟩
+    exact incompatible ((List.prefix_or_prefix_of_prefix pl rp).imp id id)
+
 /-- The block opening a non-genesis height carries a passing crossing test at
 the previous height, and its counting snapshots are that height's frozen pair. -/
 theorem opening_counted (gp : FGParams) {c : List (FGBlock gp.n)}

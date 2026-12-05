@@ -255,11 +255,13 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Reads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.RoleLogs
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Source
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Targets
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Accountable
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.BatchConsumed
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.BatchHistory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.BatchInvariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Conviction
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.CountedReceipts
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.FinalReads
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Headlines
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.HeldReceipts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.PathSnapshots
@@ -272,6 +274,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Realizable.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Quorum
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Targets
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Run.Coverage
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Run.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.AttInventory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Authentication
