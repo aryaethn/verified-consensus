@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 
@@ -11,8 +12,9 @@ At an honest cut `j`, every beacon edge `B → C` of the frame on the path to a 
 an honest event within `j` is in the viable tree at both ends (`walkPath_viable`): `C` and every
 event are comparable, so the anchored frames place `C` in the viable tree (it cannot be at or
 below the finalized block, which is at or below its parent `B`), and `B` is on the frame path to
-`C`. The walk's domain then holds `⟨C, PENDING⟩` and `⟨B, st⟩`, given the reader's payload for
-`B` on FULL edges at or above the walk's start `a` (`walkPath_domain`). -/
+`C`. The walk's domain then holds `⟨C, PENDING⟩` and `⟨B, st⟩` (`walkPath_domain`): on a FULL edge
+the reader holds `B`'s envelope and sample, which admitting `C` into its store required
+(`regular_full_line_ready`). -/
 
 public section
 
@@ -74,18 +76,13 @@ theorem walkPath_viable (hrun : SleepyRun r) (hfr : AnchoredFrames r)
   subst hPB
   exact ⟨⟨hB, hFP, W, hW, hWv, hCW.head ⟨hB, hC, hbind.1⟩⟩, ⟨hC, hFC, W, hW, hWv, hCW⟩⟩
 
-/-- **The reader's domain on the path from `a`**, given its payload for the parent of every FULL
-edge at or above `a`. -/
+/-- **The reader's domain on the path to `b`** (the `hdom` premise of `walkSteps_of_majority`). -/
 theorem walkPath_domain (hrun : SleepyRun r) (hfr : AnchoredFrames r)
     (hsafe : ∀ i x y, i ≤ r.2.events.length → EventWithin r i x → EventWithin r i y →
       CompatibleNodes r x y)
     {y : V} {j : Nat} (hj : HonestCut r y j) {b z : Node} (hzE : EventWithin r j z)
     (hbz : RunExtends r b z)
-    (a : Node)
-    (hready : let L := Reads.atCut r y j
-      let Φ := Goldilocks.Node.frame L.node
-      ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ChildBinds B C .full → Extends Φ ⟨C.root, .pending⟩ b →
-        Extends Φ a ⟨B.root, .full⟩ → ReadyPayload B L.node.ac.holds L.node.ac.sampled id) :
+    (a : Node) :
     let L := Reads.atCut r y j
     let Φ := Goldilocks.Node.frame L.node
     ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st → Extends Φ ⟨C.root, .pending⟩ b →
@@ -96,7 +93,8 @@ theorem walkPath_domain (hrun : SleepyRun r) (hfr : AnchoredFrames r)
   refine ⟨⟨B, hBv, rfl, Or.inr ⟨fun hf => ?_, Or.inr ⟨C, hCv, hbind⟩⟩⟩, ⟨C, hCv, rfl, Or.inl rfl⟩⟩
   change st = .full at hf
   subst hf
-  exact hready B hB C hC hbind hCb haB
+  exact regular_full_line_ready hrun.1.1 hj.1 C B hB
+    (Relation.ReflTransGen.single ⟨B, hB, rfl, Or.inr ⟨rfl, C, hC, rfl, hbind⟩⟩)
 
 end Consensus.EpbsGoldilocks
 
