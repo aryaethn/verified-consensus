@@ -30,6 +30,26 @@ noncomputable def actCuts
   | .poll _ => pollCuts (S.release (pubOf E)) (st.1 hn)
 
 omit [DecidableEq V] in
+theorem actCuts_propose
+    (st : (protoOf (compiled (AsChainShape.goldilocks S P)) E).State)
+    (s hs) : actCuts S P hn st (.propose s hs) = proposalCuts (st.1 hn) := by rfl
+
+omit [DecidableEq V] in
+theorem actCuts_act
+    (st : (protoOf (compiled (AsChainShape.goldilocks S P)) E).State)
+    (s k) : actCuts S P hn st (.act s k) = [] := by rfl
+
+omit [DecidableEq V] in
+theorem actCuts_pollPropose
+    (st : (protoOf (compiled (AsChainShape.goldilocks S P)) E).State)
+    (t) : actCuts S P hn st (.pollPropose t) = tickCuts (st.1 hn) := by rfl
+
+omit [DecidableEq V] in
+theorem actCuts_poll
+    (st : (protoOf (compiled (AsChainShape.goldilocks S P)) E).State)
+    (t) : actCuts S P hn st (.poll t) = pollCuts (S.release (pubOf E)) (st.1 hn) := by rfl
+
+omit [DecidableEq V] in
 theorem foldl_actCuts
     (st : (protoOf (compiled (AsChainShape.goldilocks S P)) E).State)
     (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
@@ -71,6 +91,25 @@ noncomputable def releaseCuts (k : Model.Key (pubOf E)) :
         recordOwnCuts (nd.st.1 hn) c hs ++
           releaseCuts k ⟨pr.recordOwn nd.st c hs, nd.seen ++ [c]⟩ cs
       else releaseCuts k nd cs
+
+omit [DecidableEq V] in
+theorem releaseCuts_nil (k : Model.Key (pubOf E))
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) :
+    releaseCuts S P rho hn k nd [] = [] := by rfl
+
+omit [DecidableEq V] in
+theorem releaseCuts_cons (k : Model.Key (pubOf E))
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (c : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object) (cs) :
+    releaseCuts S P rho hn k nd (c :: cs) =
+      if Model.releasable nd.seen c &&
+          (protoOf (compiled (AsChainShape.goldilocks S P)) E).dependencies.ready
+            (Model.closure nd.seen) c then
+        recordOwnCuts (nd.st.1 hn) c (Model.digests rho.hash c) ++
+          releaseCuts S P rho hn k
+            ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).recordOwn nd.st c
+              (Model.digests rho.hash c), nd.seen ++ [c]⟩ cs
+      else releaseCuts S P rho hn k nd cs := by rfl
 
 omit [DecidableEq V] in
 theorem foldl_releaseCuts (k : Model.Key (pubOf E))
@@ -139,6 +178,17 @@ noncomputable def dutyCuts (v : V)
   else []
 
 omit [DecidableEq V] in
+theorem dutyCuts_eq (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
+    dutyCuts S P rho hn v nd d =
+      if rho.ownKey v ∈ rho.sel ((protoOf (compiled (AsChainShape.goldilocks S P)) E).role d) then
+        let a := (protoOf (compiled (AsChainShape.goldilocks S P)) E).act nd.st d
+        actCuts S P hn nd.st d ++
+          releaseCuts S P rho hn (rho.ownKey v) ⟨a.1, nd.seen⟩ (rho.signedCandidate v d a.2)
+      else [] := by rfl
+
+omit [DecidableEq V] in
 theorem foldl_dutyCuts (v : V)
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
     (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
@@ -188,6 +238,18 @@ noncomputable def dutiesCuts (v : V) :
       dutiesCuts v (rho.dutyStep v nd d).1 ds
 
 omit [DecidableEq V] in
+theorem dutiesCuts_nil (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) :
+    dutiesCuts S P rho hn v nd [] = [] := by rfl
+
+omit [DecidableEq V] in
+theorem dutiesCuts_cons (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) (ds) :
+    dutiesCuts S P rho hn v nd (d :: ds) = dutyCuts S P rho hn v nd d ++
+      dutiesCuts S P rho hn v (rho.dutyStep v nd d).1 ds := by rfl
+
+omit [DecidableEq V] in
 theorem foldl_dutiesCuts (v : V)
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
     (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
@@ -227,6 +289,16 @@ noncomputable def dutiesGossipCuts (v : V) (t : Time)
     (Model.gossipCandidates (protoOf (compiled (AsChainShape.goldilocks S P)) E) post.st t)
 
 omit [DecidableEq V] in
+theorem dutiesGossipCuts_eq (v : V) (t : Time)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
+    dutiesGossipCuts S P rho hn v t nd ds =
+      let post := (rho.runDuties v nd ds).1
+      dutiesCuts S P rho hn v nd ds ++ releaseCuts S P rho hn (rho.ownKey v) post
+        (Model.gossipCandidates (protoOf (compiled (AsChainShape.goldilocks S P)) E) post.st t) :=
+  by rfl
+
+omit [DecidableEq V] in
 theorem foldl_dutiesGossipCuts (v : V) (t : Time)
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
     (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
@@ -254,6 +326,17 @@ noncomputable def engineTickCuts (v : V) (t : Time)
   if E.awake v t then dutiesGossipCuts S P rho hn v t clocked (pr.duties t) else []
 
 omit [DecidableEq V] in
+theorem engineTickCuts_eq (v : V) (t : Time)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) :
+    engineTickCuts S P rho hn v t nd =
+      if E.awake v t then
+        dutiesGossipCuts S P rho hn v t
+          ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock nd.st t
+            (Model.mempool rho.inbox v t), nd.seen⟩
+          ((protoOf (compiled (AsChainShape.goldilocks S P)) E).duties t)
+      else [] := by rfl
+
+omit [DecidableEq V] in
 theorem foldl_engineTickCuts (v : V) (t : Time)
     (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) :
     (engineTickCuts S P rho hn v t nd).foldl
@@ -276,6 +359,17 @@ noncomputable def engineDeliveryCuts (v : V) (t : Time)
   visitCuts (nd.st.1 hn).envelope.voteIO hs (nd.st.1 hn) o ++
     dutiesGossipCuts S P rho hn v t ⟨pr.process nd.st o hs, nd.seen ++ [o]⟩
       (pr.deliverDuties t)
+
+omit [DecidableEq V] in
+theorem engineDeliveryCuts_eq (v : V) (t : Time)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (o : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object) :
+    engineDeliveryCuts S P rho hn v t nd o =
+      visitCuts (nd.st.1 hn).envelope.voteIO (Model.digests rho.hash o) (nd.st.1 hn) o ++
+        dutiesGossipCuts S P rho hn v t
+          ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).process nd.st o
+            (Model.digests rho.hash o), nd.seen ++ [o]⟩
+          ((protoOf (compiled (AsChainShape.goldilocks S P)) E).deliverDuties t) := by rfl
 
 omit [DecidableEq V] in
 theorem foldl_engineDeliveryCuts (v : V) (t : Time)
@@ -305,6 +399,22 @@ noncomputable def engineEventCuts (v : V)
   | .tick u t => if u = v then engineTickCuts S P rho hn v t (w v) else []
   | .deliver u o t => if u = v then engineDeliveryCuts S P rho hn v t (w v) o else []
   | .restart u t => if u = v then restartCuts ((w v).st.1 hn) (rho.ownKey v) t else []
+
+theorem engineEventCuts_tick (v u : V) (t : Time)
+    (w : V → Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) :
+    engineEventCuts S P rho hn v w (.tick u t) =
+      if u = v then engineTickCuts S P rho hn v t (w v) else [] := by rfl
+
+theorem engineEventCuts_deliver (v u : V) (t : Time)
+    (w : V → Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (o : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object) :
+    engineEventCuts S P rho hn v w (.deliver u o t) =
+      if u = v then engineDeliveryCuts S P rho hn v t (w v) o else [] := by rfl
+
+theorem engineEventCuts_restart (v u : V) (t : Time)
+    (w : V → Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) :
+    engineEventCuts S P rho hn v w (.restart u t) =
+      if u = v then restartCuts ((w v).st.1 hn) (rho.ownKey v) t else [] := by rfl
 
 /-- A tick or restart supplies a new cut clock; receipt processing uses the stored clock. -/
 def engineEventClock (v : V)
@@ -356,6 +466,40 @@ noncomputable def timedCutsAt (v : V) (i : Nat) :
   | none => []
   | some e => (engineEventCuts S P rho hn v (rho.stateBefore i) e).map
       fun c => (engineEventClock S P hn v (rho.stateBefore i) e, c)
+
+theorem timedCutsAt_tick (v : V) (i : Nat) (t : Time)
+    (he : rho.events[i]? = some (.tick v t)) :
+    timedCutsAt S P rho hn v i =
+      (engineTickCuts S P rho hn v t (rho.stateBefore i v)).map (fun c => (t, c)) := by
+  simp only [timedCutsAt, he, engineEventCuts, engineEventClock, ite_true]
+
+theorem timedCutsAt_deliver (v : V) (i : Nat) (t : Time)
+    (o : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object)
+    (he : rho.events[i]? = some (.deliver v o t)) :
+    timedCutsAt S P rho hn v i =
+      (visitCuts (stateAt S P rho hn v i).envelope.voteIO (Model.digests rho.hash o)
+          (stateAt S P rho hn v i) o ++
+        dutiesGossipCuts S P rho hn v t
+          ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).process
+            (rho.stateBefore i v).st o (Model.digests rho.hash o),
+            (rho.stateBefore i v).seen ++ [o]⟩
+          ((protoOf (compiled (AsChainShape.goldilocks S P)) E).deliverDuties t)).map
+        (fun c => ((stateAt S P rho hn v i).envelope.now, c)) := by
+  simp only [timedCutsAt, he, engineEventCuts, engineEventClock, ite_true,
+    engineDeliveryCuts_eq]
+
+theorem timedCutsAt_restart (v : V) (i : Nat) (t : Time)
+    (he : rho.events[i]? = some (.restart v t)) :
+    timedCutsAt S P rho hn v i =
+      (restartCuts (stateAt S P rho hn v i) (rho.ownKey v) t).map (fun c => (t, c)) := by
+  simp only [timedCutsAt, he, engineEventCuts, engineEventClock, ite_true]
+
+theorem timedCutsAt_other (v u : V) (i : Nat)
+    (e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object)
+    (he : rho.events[i]? = some e) (hnode : e.node = u) (hne : u ≠ v) :
+    timedCutsAt S P rho hn v i = [] := by
+  cases e <;> simp only [Model.Event.node] at hnode <;> subst u <;>
+    simp only [timedCutsAt, he, engineEventCuts, ite_eq_right hne, List.map_nil]
 
 noncomputable def timedNativeState (v : V) : Nat →
     NodeState (goldilocksNode (S.params (pubOf E) hn)) (policyRegistry (P (Fintype.card V)))
