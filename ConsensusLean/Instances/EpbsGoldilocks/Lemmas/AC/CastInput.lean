@@ -311,7 +311,7 @@ private theorem LockMoved.of_writeStep {A A' : State sp.n} {Φ : Frame sp.n}
     (hK : BlocksKept sp A A') : LockMoved sp A A' := by
   obtain ⟨-, qs, hqs, hS⟩ := Compat.writeStep_iff.mp hW
   intro l hl
-  rcases hS l hl with ⟨l₀, hl₀, hf, hs, hx, he⟩ | ⟨q, hq, hqΦ, hqs₁, hko, hw, hp⟩
+  rcases hS l hl with ⟨l₀, hl₀, hf, hs, hx, he⟩ | ⟨q, hq, hqΦ, hqs₁, hko, hw, -, hp⟩
   · exact Or.inl ⟨l₀, hl₀, hs, hf, (BExt.of_extends sp hΦ hx).mono sp hK, he⟩
   · obtain ⟨x, hx, hc⟩ := Compat.writes_iff.mp hw
     exact Or.inr ⟨qs, hqs, q, hq, hqs₁, hko,
