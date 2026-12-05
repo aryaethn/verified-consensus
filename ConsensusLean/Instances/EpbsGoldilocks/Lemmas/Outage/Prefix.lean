@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -99,6 +101,75 @@ theorem PrefixKernel.compatible_below_origins {b : Time} (kernel : PrefixKernel 
   rcases kernel.origins s l P Q hP hQ with hPQ | hQP
   · exact run_extends_total clean (ha.trans hPQ) hu
   · exact run_extends_total clean ha (hu.trans hQP)
+
+/-- OB-L at the actual FG-source call: a recent live fast target is comparable
+with the protected refined node. This is about the domain projection of a lock,
+not just its stored beacon or its stored target. -/
+def OutageLiveFastCompatible (r : (epbsSystem ep V).Run) (a : Node) (cut : Nat) : Prop :=
+  ∀ y i, i < cut → r.2.point.HonestAt y (evtTime r i) → ∀ e ∈ eventLog r y i,
+    ∀ ℓ, e.cut = .ac ℓ → ℓ.call = .toFG →
+    let sp := Family.params (Reads.atCut r y i)
+    let t := evtTime r i
+    ∀ l ∈ AC.live sp (eraseState e.acPre) (eraseFrame ℓ.frame) t,
+      l.fast → sp.slot t ≤ l.slot + 2 → CompatibleNodes r a l.target
+
+private theorem run_extends_of_frame_subset {Φ : Frame (Fintype.card V)}
+    (htree : Φ.tree ⊆ HonestBlocks r) {D : Beacon (Fintype.card V)} (hD : D ∈ Φ.tree)
+    {x z : Node} (hxz : Extends Φ x z) : RunExtends r x z := by
+  refine ⟨D, htree hD, Relation.ReflTransGen.mono ?_ _ _ hxz⟩
+  rintro u v ⟨C, hC, hr, hedge | ⟨hp, E, hE, hEr, hbind⟩⟩
+  · exact ⟨C, htree hC, hr, Or.inl hedge⟩
+  · exact ⟨C, htree hC, hr, Or.inr ⟨hp, E, htree hE, hEr, hbind⟩⟩
+
+/-- A domain projection is an ancestor of its stored fast target. For compatibility
+alone, no envelope or sample durability is needed in this step. Those inputs and
+FULL-line viability are needed to keep the projection *above* the protected node. -/
+theorem outageLiveFastCompatible_of_stored (clean : CleanRun r) {a : Node} {cut : Nat}
+    (stored : ∀ y i, i < cut → r.2.point.HonestAt y (evtTime r i) → ∀ e ∈ eventLog r y i,
+      ∀ ℓ, e.cut = .ac ℓ → ℓ.call = .toFG →
+      (eraseFrame ℓ.frame).tree ⊆ HonestBlocks r ∧
+      ∀ l ∈ (eraseState e.acPre).locks, l.fast →
+        (Family.params (Reads.atCut r y i)).slot (evtTime r i) ≤ l.slot + 2 →
+        CompatibleNodes r a l.target) :
+    OutageLiveFastCompatible r a cut := by
+  intro y i hi hy e he ℓ hℓ hc sp t l hl hf hs
+  obtain ⟨htree, hstored⟩ := stored y i hi hy e he ℓ hℓ hc
+  obtain ⟨m, hm, _, ⟨D, hD, _⟩, hslot, hfast, _, _, hbelow⟩ := AC.mem_live hl
+  have hlm := run_extends_of_frame_subset htree hD hbelow
+  rcases hstored m hm (hfast ▸ hf) (hslot ▸ hs) with ham | hma
+  · exact run_extends_total clean ham hlm
+  · exact Or.inr (hlm.trans hma)
+
+open Classical in
+/-- The source selected by `toFG` is below a recent live fast target. Its own
+refined status is retained here; mapping the source to a beacon in the FG call
+does not identify the two statuses at that root. -/
+theorem outage_toFG_source_compatible (clean : CleanRun r) {a : Node} {cut : Nat}
+    (locks : OutageLiveFastCompatible r a cut) {y : V} {i : Nat} (hi : i < cut)
+    (hy : r.2.point.HonestAt y (evtTime r i)) {e : LogEntry (Family.params (Reads.atCut r y i))}
+    (he : e ∈ eventLog r y i) {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (hℓ : e.cut = .ac ℓ) (hc : ℓ.call = .toFG) (htree : (eraseFrame ℓ.frame).tree ⊆ HonestBlocks r)
+    {B : Beacon (Fintype.card V)}
+    (hB : ((epbsAC (Family.params (Reads.atCut r y i))).toFG e.acPre ℓ.frame (evtTime r i)).2 =
+      some B) :
+    ∃ x, AC.beacon (Family.params (Reads.atCut r y i)) (eraseFrame ℓ.frame) x = B ∧
+      CompatibleNodes r a x := by
+  let sp := Family.params (Reads.atCut r y i)
+  let Φ := eraseFrame ℓ.frame
+  let A := eraseState e.acPre
+  let t := evtTime r i
+  change (if AC.joined sp A t then _ else none) = some B at hB
+  by_cases hj : AC.joined sp A t
+  · rw (config := {transparency := .default}) [ite_eq_left hj] at hB
+    obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hB
+    obtain ⟨⟨D, hD, _, _⟩, l, hl, hf, hs, hxl⟩ := (Confirmation.deepest_spec hx).1
+    have hrun := run_extends_of_frame_subset htree hD.1 hxl
+    refine ⟨x, rfl, ?_⟩
+    rcases locks y i hi hy e he ℓ hℓ hc l hl hf hs with hal | hla
+    · exact run_extends_total clean hal hrun
+    · exact Or.inr (hrun.trans hla)
+  · rw (config := {transparency := .default}) [ite_eq_right hj] at hB
+    cases hB
 
 end Consensus.EpbsGoldilocks
 
