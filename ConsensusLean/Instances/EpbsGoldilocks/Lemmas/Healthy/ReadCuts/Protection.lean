@@ -19,11 +19,13 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Protection
@@ -428,6 +430,31 @@ private theorem runPath_in_erasedFrame (hv : (epbsSystem ep V).Valid r)
     · exact ih.tail ⟨eraseBlock A, ⟨A, hA, rfl⟩, hr,
         Or.inr ⟨hp, eraseBlock D, ⟨D, hD, rfl⟩, hDr, hb⟩⟩
 
+/-- Compare the opening with the actual regular-call anchor by following a live lock back
+to the stored lock and then to its indexed confirmation. The floor needs no origin. -/
+private theorem batchAnchor_comparable_of_origins (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {y : V} {j : Nat} {t : Time} {x : Node}
+    (hon : HonestCut r y j) (floor : RunExtends r ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ x)
+    {A : State (Fintype.card V)} (origins : ∀ l ∈ A.locks,
+      ∃ w, EventWithin r j w ∧ RunExtends r l.target w)
+    (compare : ∀ l ∈ A.locks, ∀ w, EventWithin r j w → RunExtends r l.target w →
+      CompatibleNodes r x w) :
+    let L := Reads.atCut r y j
+    CompatibleNodes r x (AC.anchor (Family.params L) A
+      (eraseFrame (Goldilocks.Node.frame L.node)) t) := by
+  intro L
+  rcases AC.anchor_cases (sp := Family.params L) (A := A)
+      (Φ := eraseFrame (Goldilocks.Node.frame L.node)) (t := t) with ha | ⟨l, hl, ha⟩
+  · rw [ha]; exact Or.inr floor
+  rw [← ha]
+  obtain ⟨l₀, h₀, _, _, _, _, _, _, hbelow⟩ := AC.mem_live hl
+  have hr := runExtends_of_honestCut hv hon (extends_of_erase (fun _ h => h) hbelow)
+  obtain ⟨w, hw, hLw⟩ := origins l₀ h₀
+  have hlw := runExtends_trans hr hLw
+  rcases compare l₀ h₀ w hw hLw with hxw | hwx
+  · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc hxw hlw)
+  · exact Or.inr (runExtends_trans hlw hwx)
+
 /-- Initialize protection from the regular batch of an opening. The votes and
 old locks are checked in the logged frame; the fresh lock is made live in the
 read frame. An already advanced floor requires neither local witness. -/
@@ -449,10 +476,10 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
         ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y j).node →
         evtTime r j = t → (eventLog r y j)[0]? = some e →
         e.cut = .ac ℓ → ℓ.call = .tick →
-        let sp := Family.params (Reads.atCut r y j)
-        let A := eraseState e.acPre
-        let Φ := eraseFrame ℓ.frame
-        (RunExtends r x (AC.anchor sp A Φ t) ∨ RunExtends r (AC.anchor sp A Φ t) x) ∧
+        (∀ l ∈ (Reads.atCut r y j).node.ac.locks,
+          ∃ w, EventWithin r j w ∧ RunExtends r l.target w) ∧
+        (∀ l ∈ (Reads.atCut r y j).node.ac.locks, ∀ w, EventWithin r j w →
+          RunExtends r l.target w → CompatibleNodes r x w) ∧
         (B ∈ Ψ.tree ∧ ∀ C ∈ L.node.fg.tree, Ψ.Anc Ψ.F C → Ψ.Anc C B →
           C ∈ Ψ.viableTree L.node.fg.tree)))
     {z : Time} (net : NetService r g z) (deadline : slotStart r B.slot + 6 * r.1.ΔAC ≤ z)
@@ -478,7 +505,7 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
   have hΔ : 0 < Δ := r.1.ΔAC_pos
   have hg' : max g 0 ≤ slotStart r s := by linarith only [hg, hΔ]
   have joined := batch_joined_of_healthy hv healthy hg' ready hev
-  obtain ⟨anchor, hB, lineViable⟩ := evidence j e ℓ hev hpre hframe hj he hc htick
+  obtain ⟨origins, compare, hB, lineViable⟩ := evidence j e ℓ hev hpre hframe hj he hc htick
   let Ψ := Goldilocks.Node.frame L.node
   have viable : B ∈ Ψ.viableTree Ψ.tree := by
     obtain ⟨_, hFB, W, _, hW, hBW⟩ :=
@@ -549,26 +576,29 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
     rw [hpre]
     exact joined
   obtain ⟨locks, record⟩ := fields joinedPre
-  obtain ⟨finite, root, floorMem, _, _⟩ := Family.frame_wellFormed_atCut r y j
-  rw [hpre, hframe] at anchor locks record
+  obtain ⟨finite, root, floorMem, anchored, _⟩ := Family.frame_wellFormed_atCut r y j
+  rw [hframe] at locks record
   have htime := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
     j (j + 1) (Nat.le_succ j) (List.getElem?_eq_some_iff.mp hev).1
   have hjhon : HonestCut r y j := ⟨hjk.le.trans hk, fun hf =>
     ready.2.2.1 (r.2.point.faultyAt_mono (htime.trans hj.le) hf)⟩
-  rw [← hpre] at anchor
-  obtain ⟨_, ⟨D, hD, rfl⟩, hDr⟩ := AC.anchor_root (A := eraseState e.acPre) (t := t) floorMem
+  have preFloor := anchored ⟨B.root, .pending⟩ ⟨eraseBlock B, ⟨B, hC, rfl⟩, rfl⟩
+  have anchor := batchAnchor_comparable_of_origins (t := t) hv hnc hjhon
+    (runExtends_of_honestCut hv hjhon (extends_of_erase (fun _ h => h) preFloor))
+    (A := eraseState e.acPre) (fun l hl => origins l (by rw [hpre] at hl; exact hl))
+    (fun l hl => compare l (by rw [hpre] at hl; exact hl))
+  obtain ⟨_, ⟨D, hD, rfl⟩, hDr⟩ :=
+    AC.anchor_root (A := eraseState e.acPre) (t := t) floorMem
   have hcomp := anchor.imp (runPath_in_erasedFrame hv hnc hjhon hC hD rfl hDr)
     (runPath_in_erasedFrame hv hnc hjhon hD hC hDr rfl)
-  rw [hpre] at hcomp
   obtain ⟨written, lock⟩ :=
     regular_confirms_of_majority finite root candidate hgen hcomp subset size faults
-      participants supporters
+      (by rw [hpre]; exact participants) (by rw [hpre]; exact supporters)
   have hr := batchFrame_transport hv hnc hjk.le hk written held
   have hslot := (batch_regularPhase (r := r) y k s).1
   have hexp := AC.slot_le_fastExpiry (sp := sp) (A := eraseState e.acPre)
     (Φ := eraseFrame (Goldilocks.Node.frame (Reads.atCut r y j).node)) (t := t) (s := s) (by
       rw [(batch_regularPhase (r := r) y j s).1]; omega)
-  rw [hpre] at hexp
   refine protectedPrefixAt_of_lock ⟨above, record.symm ▸ hr, ⟨B, viable, rfl, Or.inl rfl⟩,
     locks.symm ▸ lock, ?_, .refl, held⟩
   change (Family.params L).slot L.time ≤ _
