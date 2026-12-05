@@ -4,7 +4,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Statu
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReadinessRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusFirst
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusFinal
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCoverLater
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastViewCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.DrainedCovers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastStore
@@ -123,21 +125,16 @@ private theorem boundedSource_sameSlot (hv : (epbsSystem ep V).Valid r)
   exact optimistic_optimistic_comparable hv hnc hF (honestEmitsOnce_of_run hv) hW hW' ho ho' hs
     hL.slot_ge (jointLock_slot_le_horizon hv (hL.joint_of_fast (hOpt ho)))
 
-/-- Status carry for the bounded reset family. The later-slot cover still needs its previous-slot
-ballots to be above the reader's finalized block; readiness uses the current cast's own frame. -/
-theorem statusCarried_of_drained_resetHigh (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+/-- Status carry step for the bounded reset family in a drained admissible run. -/
+theorem statusCarryStep_of_drained_resetHigh (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) :
     let Q := fun L n =>
       HighSourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) (resetHeight r g) L n ∧
         n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z
-    (∀ L n, Q L n → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
-      L.slot + 1 < c.slot → ∀ a i, EmittedAt r a i → a.slot = c.slot - 1 →
-      ∀ B ∈ HonestBlocks r, B.root = a.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key c.signer) (j + 1)).node.fg.F B) →
-    StatusCarried r Q z := by
-  intro Q hCoverFB
+    StatusCarryStep r Q z := by
+  intro Q
   have hSrc (L n) (hL : Q L n) := (highSourceLock_iff.mp hL.1).1
   have hσ (L n) (hL : Q L n) := (hSrc L n hL).slot_ge
   have hQh (L n) (hL : Q L n) := (highSourceLock_iff.mp hL.1).2
@@ -187,6 +184,7 @@ theorem statusCarried_of_drained_resetHigh (hv : (epbsSystem ep V).Valid r) [Non
       (hmax_at_resetCut_le_resetHeight hy'))
   have hFirst := statusFirstCover_of_count
     (statusFirstCount_of_parts hv hnc hD hg hH1 hQh hSlow hFast)
+  have hLater := statusCoverLater_iff.mpr (statusCoverLater_of_drained hv hnc hD hg hQz hBA)
   have hFin := statusFinalCase_of_resetFast_carry hv hnc hD hD.2.2.1.2.1.1 hF hQh
     (fun _ _ => boundedHighSource_of_resetFast) hC hS hQz hBA
   have hConf := statusConfirmNoSplit_of_support hv hnc hC hQz hBA
@@ -201,13 +199,24 @@ theorem statusCarried_of_drained_resetHigh (hv : (epbsSystem ep V).Valid r) [Non
         · have hiz :=
             (cutTime_le hv (Nat.succ_le_succ hi.le) (emittedAt_lt_length hv hc)).trans hjz
           exact Or.inr (hBA l j h₀ (hQz l j h₀) a i ha hiz (has ▸ hs))) hConf
-  exact statusCarried_of_statusCast hv hnc hC hFin (statusCast_of_parts
+  refine statusCarryStep_of_cast hv hnc (castFrameStore_of_run hv) hC
+    (honestTargetSlot_of_run hv hnc) hFin (statusCast_of_parts
     (statusWalkInput_of_good
       (statusAnchorGood_of_locks hv (castLockProvenance_of_valid hv) hN) hDom)
-    (statusCoverInput_of_views_by hv hnc (honestViewMajority_of_drained hv hnc hD) hFirst hg hQz hBA
-      hCoverFB)
+    (statusCoverInput_of_first_later hFirst hLater)
     (statusReadyInput_of_lineSampled (statusLineSampled_of_drained_cast hv hnc hD hC hg)
       (statusFullRetained_of_drained hv hnc hD hAdm hC hg)))
+
+/-- Pairwise status carry for the bounded reset family. -/
+theorem statusCarried_of_drained_resetHigh (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) :
+    let Q := fun L n =>
+      HighSourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) (resetHeight r g) L n ∧
+        n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z
+    StatusCarried r Q z :=
+  statusCarried_of_step (statusCarryStep_of_drained_resetHigh hv hnc hD hAdm)
 
 /-- **`StatusCarried` in a drained admissible run** from the remaining named inputs. -/
 theorem statusCarried_of_drained_admissible (hv : (epbsSystem ep V).Valid r)
