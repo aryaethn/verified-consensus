@@ -107,8 +107,6 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
 /-- The early optimistic beacon read is independent of the five correctness rows. -/
 theorem optimisticBeacon
     (hs0 : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → 0 < b.slot)
-    (hheld : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
-      b ∈ (Reads.atCut r (r.2.key b.proposer) (i + 1)).node.fg.tree)
     (hFLC : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
       FastLocksComparable r b)
     (hslow : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → ∀ v,
@@ -128,7 +126,7 @@ theorem optimisticBeacon
       (b ∈ (localAt ep r v u).node.fg.tree →
         (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F b)) :
     Batch.OptimisticBeacon (V := V) ep :=
-  optimisticBeacon_of_inputs ep hs0 hheld hFLC hslow hline
+  optimisticBeacon_of_inputs ep hs0 hFLC hslow hline
 
 end Consensus.EpbsGoldilocks.Correct
 

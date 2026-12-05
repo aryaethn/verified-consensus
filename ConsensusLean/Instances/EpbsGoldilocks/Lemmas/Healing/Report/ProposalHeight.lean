@@ -4,9 +4,13 @@ public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.ProposalReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PayloadReady
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
@@ -132,6 +136,39 @@ theorem own_accept_parent_inputs {ep : EpbsParams} {V : Type} [Fintype V] [Decid
     unfold ReadyPayload State.holds State.sampled
     rw [henv, hobs]
     exact hr
+
+open Family in
+/-- A binding FULL child already in the proposal frame witnesses local parent
+readiness. Its original admission required the exact sample, and readiness
+persists to the proposal read; no pre-freeze availability is needed. -/
+theorem proposal_read_ready_of_bound_child {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+    {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {i : Nat} {B D C : Beacon (Fintype.card V)} (hB : Proposed ep r i B) (hs : 0 < B.slot)
+    (hi : i ≤ r.2.events.length) :
+    let L := proposalRead ep r i (r.2.key B.proposer) (slotStart r B.slot)
+    D ∈ L.node.fg.tree → C ∈ L.node.fg.tree → ChildBinds D C .full →
+    ReadyPayload D L.node.ac.holds L.node.ac.sampled id := by
+  intro L hD hC hbind
+  let y := r.2.key B.proposer
+  have hfg : L.node.fg = (Reads.atCut r y i).node.fg := by
+    have hslot : B.slot - 1 + 1 = B.slot := by omega
+    change (proposalRead ep r i y (slotStart r B.slot)).node.fg = _
+    rw [← hslot, proposalRead_fg_eq_atCut]
+  rw [hfg] at hD hC
+  rcases tree_first y hC with hinit | ⟨j, hji, hbefore, hafter⟩
+  · have hnone : (none : Option Nat) = some D.root := (tree_zero_parent hinit).symm.trans hbind.1
+    cases hnone
+  obtain ⟨-, ρ, X, hρ, hX, hr⟩ := new_block hv y hbefore hafter
+  obtain rfl : ρ = D.root := Option.some.inj (hρ.symm.trans hbind.1)
+  have hroot : X.root = D.root :=
+    Store.Reachable.blocks_root (AC.nodeChain_iff.mp (nodeChain_atCut r y (j + 1))).1 hX
+  have hXi := fg_blocks_mono hv y (show j + 1 ≤ i by omega)
+    (show (Reads.atCut r y (j + 1)).node.fg.blocks X.root = some X from hroot.symm ▸ hX)
+  change (Reads.atCut r y i).node.fg.blocks X.root = some X at hXi
+  change (Reads.atCut r y i).node.fg.blocks D.root = some D at hD
+  rw [hroot, hD] at hXi
+  obtain rfl := Option.some.inj hXi
+  exact proposalRead_readyPayload hB hs (readyPayload_persist hv (by omega) hi (hr hbind.2.2))
 
 /-- FG viability is preserved along an accepted line: either the height reaches the
 maximum or the predecessor-height witness still holds at the descendant. -/
