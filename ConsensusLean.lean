@@ -66,6 +66,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RegularFullVot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RegularVotes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.SlowLocks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.SplitConfirm
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.TallyFrames
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
