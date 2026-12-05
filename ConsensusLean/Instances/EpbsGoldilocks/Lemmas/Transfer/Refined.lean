@@ -17,8 +17,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Credentials
@@ -620,8 +620,8 @@ theorem proposal_accepted_before_deadline {V : Type} [Fintype V] [DecidableEq V]
     intro hf
     apply hQ.2
     exact r.2.point.faultyAt_mono (hstart ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le) hf
-  have hdeadline (a : Nat) (hal : a ≤ k) :
-      deadline r y a (max (evtTime r i) g) r.1.ΔAC = slotStart r Q.slot + r.1.ΔAC := by
+  have hdeadline (a : Nat) : deadline r y a (max (evtTime r i) g) r.1.ΔAC =
+      slotStart r Q.slot + r.1.ΔAC := by
     rw [hstart, max_eq_left ((le_max_left g 0).trans hg)]
     unfold deadline
     cases hlast : lastRestart r y a with
@@ -629,21 +629,15 @@ theorem proposal_accepted_before_deadline {V : Type} [Fintype V] [DecidableEq V]
     | some w =>
       unfold lastRestart at hlast
       obtain ⟨j, hj, rfl⟩ := Option.map_eq_some_iff.mp hlast
-      obtain ⟨hj', hjr⟩ := List.mem_filter.mp (List.mem_of_getLast? hj)
-      have hja : j ≤ a := by have := List.mem_range.mp hj'; omega
+      have hjr := (List.mem_filter.mp (List.mem_of_getLast? hj)).2
       obtain ⟨u, hu⟩ := Family.restart_event hr.1.1 (of_decide_eq_true hjr)
       have htime : evtTime r j = u := by simp only [evtTime, Run.cutTime, hu, Event.time]
-      have hle : evtTime r j ≤ evtTime r k :=
-        ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hr.1.1).cutTime_mono
-          (j + 1) (k + 1) (Nat.succ_le_succ (hja.trans hal)) hc.1
-      have huHon : r.2.point.HonestAt y u :=
-        fun hf => hy (r.2.point.faultyAt_mono (htime ▸ hle) hf)
-      have huG := restart_le_of_healthy hr.1.1 hr.2.2 (List.mem_of_getElem? hu) huHon
+      have huG := restart_event_le_gst_of_healthy hr.1.1 hr.2.2 (List.mem_of_getElem? hu)
       have hjt : evtTime r j ≤ slotStart r Q.slot := htime.symm ▸ (huG.trans hg)
       simp only [Option.elim_some, max_eq_left hjt]
   obtain ⟨a, hak, hA, hat⟩ := hnet.block _ i Q hhonest hLocal y k hy hc hz
-    (by rw [hdeadline k le_rfl]; exact ht) ha
-  exact ⟨a, hak, hA, (hdeadline a hak) ▸ hat⟩
+    (by rw [hdeadline k]; exact ht) ha
+  exact ⟨a, hak, hA, (hdeadline a) ▸ hat⟩
 
 /-- A binding envelope in the accepted proposal either really arrived before the
 deadline or was carried in a local release before the deadline. The latter is not
