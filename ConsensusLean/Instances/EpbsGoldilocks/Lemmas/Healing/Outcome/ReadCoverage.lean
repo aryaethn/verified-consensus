@@ -101,18 +101,24 @@ theorem confirmed_read_writer (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
   obtain ⟨m, hm⟩ := hevent.at
   exact ⟨a, ha, p, m, hon, hm, runExtends_of_honestCut hv hj hrec⟩
 
+/-- A prefix is covered at the read cut if it is already finalized or the raw
+head extends it in the current frame. The first case also allows pruning. -/
+def HealedHeadCovers (r : (epbsSystem ep V).Run) (y : V) (k : Nat) (x : Node) : Prop :=
+  let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
+  RunExtends r x ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x (headReadAtCut r y k)
+
+theorem healedHeadCovers_iff {y : V} {k : Nat} {x : Node} : HealedHeadCovers r y k x ↔
+    let Φ := Goldilocks.Node.frame (Reads.atCut r y k).node
+    RunExtends r x ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x (headReadAtCut r y k) := Iff.rfl
+
 /-- A prefix of the raw head need not lie below the anchor. Comparability of
 the intervening writes preserves the record independently of that head path. -/
-theorem confirmed_forward_of_comparable_writes (hclean : CleanRun r) {y : V} {j k : Nat}
+theorem node_forward_of_comparable_writes (hclean : CleanRun r) {y : V} {j k : Nat} {x : Node}
     (hjk : j ≤ k) (hk : HonestCut r y k)
-    (hcmp : ∀ i, j ≤ i → i < k → ∀ p x, ConfirmedEvent r y i p x →
-      NodesComparable r (confirmedReadAtCut r y j) x)
-    (head : let L := Reads.atCut r y k
-      let Φ := Goldilocks.Node.frame L.node
-      let x := confirmedReadAtCut r y j
-      RunExtends r x ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x (headReadAtCut r y k)) :
-    RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k) := by
-  let x := confirmedReadAtCut r y j
+    (seed : RunExtends r x (Reads.atCut r y j).node.ac.latestConfirmed ∨
+      RunExtends r x ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
+    (hcmp : ∀ i, j ≤ i → i < k → ∀ p a, ConfirmedEvent r y i p a → NodesComparable r x a)
+    (head : HealedHeadCovers r y k x) : RunExtends r x (confirmedReadAtCut r y k) := by
   let L := Reads.atCut r y k
   let Φ := Goldilocks.Node.frame L.node
   let F : Node := ⟨Φ.F.root, .pending⟩
@@ -124,20 +130,9 @@ theorem confirmed_forward_of_comparable_writes (hclean : CleanRun r) {y : V} {j 
     ⟨Φ.F, hsub hF, extends_mono hsub h⟩
   have floor (h : RunExtends r x F) : RunExtends r x (confirmedReadAtCut r y k) :=
     source_extends_confirmed_of_honestCut hclean.1 hk (Or.inl h)
-  rcases head with h | hhead
+  rcases healedHeadCovers_iff.mp head with h | hhead
   · exact floor h
-  have hj := honestCut_of_le hclean.1 hjk hk
-  have hs : RunExtends r x (Reads.atCut r y j).node.ac.latestConfirmed ∨
-      RunExtends r x ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ := by
-    let Ψ := Goldilocks.Node.frame (Reads.atCut r y j).node
-    have hsubj : Ψ.tree ⊆ HonestBlocks r :=
-      fun _ h => store_subset_honestBlocks hclean.1 hj.1 hj.2 h.1
-    have hFj := store_subset_honestBlocks hclean.1 hj.1 hj.2
-      ((blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2)
-    rcases (confirmedReadAtCut_record_or_floor r y j).2 with h | h
-    · exact Or.inr ⟨_, hFj, h ▸ .refl⟩
-    · exact Or.inl ⟨_, hFj, extends_mono hsubj h⟩
-  rcases recordOrF_mono_of_compat hclean.1 hclean.2 hjk hk hs hcmp with hrec | hfin
+  rcases recordOrF_mono_of_compat hclean.1 hclean.2 hjk hk seed hcmp with hrec | hfin
   · have hheadPath : Extends Φ (AC.anchor (Family.params L) L.node.ac Φ L.time)
         (headReadAtCut r y k) := outputHead_extends_anchor hF
     obtain ⟨A, hA, hAr⟩ := AC.anchor_root (sp := Family.params L) (A := L.node.ac) (t := L.time) hF
@@ -169,6 +164,19 @@ theorem confirmed_forward_of_comparable_writes (hclean : CleanRun r) {y : V} {j 
     exact lift (Confirmation.extends_deepest finite root hm hx
       (extends_total root hhead (Confirmation.deepest_spec hm).1.2.2))
   · exact floor hfin
+
+/-- Forward transport seeded by the earlier confirmed read's record or floor. -/
+theorem confirmed_forward_of_comparable_writes (hclean : CleanRun r) {y : V} {j k : Nat}
+    (hjk : j ≤ k) (hk : HonestCut r y k)
+    (hcmp : ∀ i, j ≤ i → i < k → ∀ p x, ConfirmedEvent r y i p x →
+      NodesComparable r (confirmedReadAtCut r y j) x)
+    (head : HealedHeadCovers r y k (confirmedReadAtCut r y j)) :
+    RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k) := by
+  have hj := honestCut_of_le hclean.1 hjk hk
+  refine node_forward_of_comparable_writes hclean hjk hk ?_ hcmp head
+  rcases (confirmedReadAtCut_record_or_floor r y j).2 with h | h
+  · exact Or.inr (runExtends_of_honestCut hclean.1 hj (h ▸ .refl))
+  · exact Or.inl (runExtends_of_honestCut hclean.1 hj h)
 
 /-- The finalized floor can only advance for one reader. A source already
 covered by that floor stays covered, without a new record or live lock. -/
@@ -234,8 +242,8 @@ theorem confirmed_forward_of_nonfloor (hclean : CleanRun r) {y : V} {j k : Nat}
 
 /-- The three conclusions of `HealthyReadPoint.healed`, using the opening's regular deadline
 `d` as the base of the confirmation family. A record written at or before `d` uses the
-pre-base input. The final raw-head path and opening protection are independent of
-confirmation comparability. -/
+pre-base input. The same raw-head coverage condition serves both forward reads and
+the opening prefix; opening confirmation transport is supplied separately. -/
 theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
     (margin : max g 0 + 4 * r.1.ΔAC ≤ evtTime r i)
@@ -244,18 +252,15 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (hAdm : Admissible ep r avail) :
     let d := slotStart r B.slot + 6 * r.1.ΔAC
     PreBaseTipCovered r g d z d (fun _ _ => True) →
-    (∀ y j k, j ≤ k → d < r.2.cutTime j → r.2.cutTime k ≤ z →
+    ((∀ y j k, j ≤ k → d < r.2.cutTime j → r.2.cutTime k ≤ z →
       ReadyCut r y j → ReadyCut r y k →
-      let L := Reads.atCut r y k
-      let Φ := Goldilocks.Node.frame L.node
-      let x := confirmedReadAtCut r y j
-      x ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
-      RunExtends r x ⟨Φ.F.root, .pending⟩ ∨ Extends Φ x (headReadAtCut r y k)) →
-    (∀ y, ReadyRead ep r y d →
-      ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut d) ⟨B.root, .pending⟩) →
+      confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
+      HealedHeadCovers r y k (confirmedReadAtCut r y j)) ∧
+      (∀ y t, d ≤ t → t ≤ z → ReadyRead ep r y t →
+        HealedHeadCovers r y (((epbsSystem ep V).trace r).endCut t) ⟨B.root, .pending⟩)) →
     (∀ y t, d ≤ t → t ≤ z → ReadyRead ep r y t →
-      let tr := (epbsSystem ep V).trace r
-      ∀ k, tr.endCut d ≤ k → k < tr.endCut t → PrefixWriteCoverage r y k ⟨B.root, .pending⟩) →
+      HealedHeadCovers r y (((epbsSystem ep V).trace r).endCut t) ⟨B.root, .pending⟩ →
+      RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t)) →
     (∀ y w j k, evtTime r i + 6 * r.1.ΔAC < r.2.cutTime j →
       evtTime r i + 6 * r.1.ΔAC < r.2.cutTime k → r.2.cutTime j ≤ z → r.2.cutTime k ≤ z →
       ReadyCut r y j → ReadyCut r w k →
@@ -265,7 +270,7 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
       RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k)) ∧
     ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
       RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
-  intro d pre head batch keep
+  intro d pre head opening
   have : Nonempty V := ⟨r.2.key B.proposer⟩
   have htime := proposed_evtTime hB.1
   have hslotMargin : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot := by
@@ -297,11 +302,10 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
       (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD hAdm
         (confirmationCarried_iff.mpr carried) (carried.mono le_rfl hdz) same
         (fun _ _ _ _ _ _ _ _ _ => trivial) pre le_rfl hjk hy hk hj hkz)
-      (head y j k hjk hj hkz hy hk hf)
+      (head.1 y j k hjk hj hkz hy hk hf)
   · intro y t ht hz hy
     have hdt : d ≤ t := by simpa only [htime] using ht
-    exact proposal_read_of_lastWrite hclean.1 hB.1 hD ht hy (batch y)
-      (keep y t hdt hz hy)
+    exact opening y t hdt hz hy (head.2 y t hdt hz hy)
 
 end Consensus.EpbsGoldilocks
 
