@@ -612,3 +612,43 @@ The question: can an EMPTY child of `b` be the only viable witness at the read, 
   off-line justification at or above `h(b)` at the read) as a hypothesis, instantiated by (C).
 - There is no separate conjunct-3 premise.
 - No new fixture: the residual run is the H4 run.
+
+### Review of the direct argument (b itself viable at the read)
+
+The argument has three steps:
+
+1. no block of slot > s+1 is held;
+2. `hmax ≤ h(b) + 1`, because the floor entry at `hmax − 1` is honestly attested and on `b`'s line;
+3. `IsViable b`, through `hj < h(b)` or `J ⪯ b`.
+
+**Each step is sound given its line hypothesis.**
+
+- **Honest attestation.** Justification needs a target quorum naming the entry, and timeout needs
+  a progress quorum, both through `validAtt` (`a.T = σ.Th`). Healthy has fewer than `n/3` faults
+  at the horizon and `q = ⌈2n/3⌉`, so each quorum has a row signed by a validator that stays
+  honest.
+- **Step 2's slot count.** An entry above `h(b)` on `b`'s line is a strict descendant of `b`, so
+  its slot is ≥ s+1. The `hmax` carrier is strictly above it, so its slot is ≥ s+2, which step 1
+  excludes. An entry at or below `b` gives `hmax − 1 ≤ h(b)`.
+- **Step 3's `J` case.** The store's `J` is the `σ₁.Th` of a justifying state, so it is an entry
+  (`heightEvents`, `Spec/FG/State.lean:213-221`). Along one chain the entry at a given height is
+  unique. A height-`h(b)` entry on `b`'s line is therefore `σ(b).Th ⪯ b`: a descendant of `b`
+  cannot enter a height `b`'s chain has already entered. Also `hj < hmax` gives `hj ≤ h(b)`, so
+  the cases are complete.
+
+**What the line hypothesis must cover.**
+
+- Step 2 needs every honest row at heights `> h(b)` to name an entry on `b`'s line.
+- Step 3 also needs this at height exactly `h(b)`, including rows signed before GST.
+- Under the drain this follows only from two facts together:
+  - **`h(b) ≥ H_z + 1`.** Then all such rows are after the reset (F1: no honest signature above
+    `H_z` before the reset signature).
+  - **(C).** Honest sources after the reset are coherent and on `b`'s line.
+- If `h(b) = H_z` is possible, step 3 fails by the re-indexed `FGWithhold.x_not_viable` run:
+  - pre-GST honest rows at `H_z` for a sibling entry, completed by a withheld faulty share;
+  - `J` off-line at `H_z = h(b)` with `hmax = H_z + 1`;
+  - `b` not viable, and only an EMPTY child at `H_z + 1` as a witness.
+- That run needs the reset source at `H_z + 1` off `b`'s line, while `b`'s line carries honest
+  support. That means incompatible honest fast locks after the reset, which is a failure of (C).
+- So the direct argument and the reduction above agree: conjunct 3's FULL domain stands or falls
+  with `h(b) ≥ H_z + 1` plus (C).
