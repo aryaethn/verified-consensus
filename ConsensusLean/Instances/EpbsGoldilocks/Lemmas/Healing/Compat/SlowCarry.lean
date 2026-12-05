@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastF
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
@@ -901,6 +902,44 @@ theorem castLock_writtenBy {V : Type} [Fintype V] [DecidableEq V]
     exact ⟨i, q, x, writtenBy_iff.mpr ⟨by omega, by omega, hih, hq, hqs.trans hs, hPool, hc,
       runExtends_trans (toRun hp) (runExtends_of_local hsub₀ (hsub₀ hR) hx)⟩⟩
   · exact ⟨j, q, x, writtenBy_iff.mpr ⟨Nat.lt_succ_self j, hj, hh, hq, hs, hPool, hc, toRun hp⟩⟩
+
+open Family in
+/-- An older lock in the actual pre-cast state cannot have been written in
+the cast event: the optimistic read is of the cast slot, and a regular read
+of an older label has its gate before the cast slot starts. -/
+theorem olderCastLock_from_cut {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {b : HeadVote (Fintype.card V)} (hb : q.emittedHead = some b)
+    {l : Lock} (hOld : l.slot + 1 < b.slot)
+    (hOrigin :
+      (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧
+        l₀.expiry = l.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target) ∨
+      ∃ q' ∈ Reads.talliesAt r v j, q'.slot = l.slot ∧
+        ∃ x, Compat.Confirms (params (Reads.atCut r v j)) q' x) :
+    ∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧
+      l₀.expiry = l.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target := by
+  rcases hOrigin with h | ⟨q', hq', hs, x, hx⟩
+  · exact h
+  exfalso
+  obtain ⟨e, he, ht⟩ := cast_event r hv hq hb
+  have hj : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hcut : r.2.cutTime (j + 1) = q.time := by
+    simpa only [Model.Run.cutTime, he] using ht
+  have htime := (tally_frame_retained r.2 hv v j hj q' hq').1.trans hcut
+  rcases Compat.confirms_iff.mp hx with ⟨hReg, -⟩ | ⟨hOpt, -⟩
+  · obtain ⟨-, -, -, -, A, hA, -⟩ := regular_event hv v hq' hReg
+    have hgate := (AC.regTally_iff.mp hA).1
+    change q'.time = 4 * r.1.ΔAC * ((q'.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC at hgate
+    obtain ⟨-, htev, hlo, -⟩ := head_cast_sends hv hq hb
+    have hGap : ((q'.slot + 1 : Nat) : Int) + 1 ≤ b.slot := by omega
+    have hΔ := r.1.ΔAC_pos
+    have hmul := mul_le_mul_of_nonneg_left hGap (show 0 ≤ 4 * r.1.ΔAC by positivity)
+    linarith
+  · obtain ⟨A, -, hSlot, -, -⟩ := walkInput_of_head_cast r hv hq hb
+    have hOptSlot := (AC.optTally_iff.mp (optimistic_event hv v hq' hOpt)).1
+    rw [htime, ← hSlot, hs] at hOptSlot
+    omega
 
 open Classical in
 /-- The first-transfer walk needs a strict majority of its participants, not half of the
