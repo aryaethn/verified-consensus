@@ -13,6 +13,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.CastLockLines
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineHeads
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalLockLines
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotDrained
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
@@ -88,10 +89,11 @@ private theorem emitted_target_of_deadline_at (hv : (epbsSystem ep V).Valid r) {
 /-- **Honest HEADs of a post-drain honest proposal's slot target it.** Supplied here:
 membership, the cast witness, inclusion, the extra old blocks late, root injectivity, viable
 ancestors, the proposer tip's resolution, the cast floors below the proposal, payload readiness for
-the cast witness, the proposal viable at the caster and the cast witness's lock lines; the earlier
+the cast witness, the proposal viable at the caster, the proposal's parent viable at the caster
+(5b, `parentViable_of_cast_drained`) and the cast witness's lock lines; the earlier
 same-slot casts by strong induction over cast events. Named inputs: the older slow carry
 (`hSlow`, as in `castLockLines`), and per honest deadline cast (`hrest`) caster-to-proposer
-viability on old blocks (5a), the proposal's parent viable at the caster (5b), the older-split
+viability on old blocks (5a), the older-split
 condition, the score views, and the cast's prefix and split inputs (item 10); the PTC inputs
 from `deadline_ptc_of_castState`. -/
 theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
@@ -111,7 +113,6 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
       ∀ (k : Nat) (p : Tally (Fintype.card V)), Q.slot = k + 1 →
         p ∈ Reads.talliesAt r (r.2.key Q.proposer) i → p.kind = .proposer →
         (∀ X ∈ p.frame.tree, X.slot ≤ k → X ∈ q.frame.viableHeads → X ∈ p.frame.viableHeads) ∧
-        (∀ R ∈ q.frame.tree, Q.parent = some R.root → R ∈ q.frame.viableHeads) ∧
         (∀ C ∈ q.frame.tree, C.slot < k → q.frame.Anc C Q →
           (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F C) →
           ForkChoice.parentViable p.frame C → ForkChoice.parentViable q.frame C ∨
@@ -210,8 +211,10 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
     refine ⟨hMem, castWitness_of_ready hv hQ hq hh' hs ht hy hMem
       (cast_fullLine_ready_of_floor_at hh hnet hQ hpos hg0 hzQ hq hh' hs ht hy
         (fun p _ => floor p)), fun k p hk hp hpk => ?_⟩
+    have h5b := parentViable_of_cast_drained hh hD hu hAdm (hi₀ ▸ hQ) hs1 hQH (hi₀ ▸ hcut)
+      (hi₀ ▸ hpy) hzQ hcasts hq hh' hs ht hy hMem
     have hBV := proposal_mem_viableHeads_of_drained hv hnc hD hAdm hQ hu hq hh' ht hy hz hEarlier
-    obtain ⟨h5a, h5b, hOld, hCard, hScore, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
+    obtain ⟨h5a, hOld, hCard, hScore, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
     have hgk : g ≤ slotStart r k := (gst_le_of_drained hD).trans (mul_le_mul_of_nonneg_left
       (by exact_mod_cast (show u - ep.k ≤ k by omega)) hL.le)
     exact ⟨deadline_sub_cast_of_served hh hnet hQ hk hg0 hp hpk hq hh' hs ht hy hz hMem,
