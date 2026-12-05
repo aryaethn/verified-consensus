@@ -19,6 +19,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarryLater
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusFirst
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCarry
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -664,6 +665,207 @@ theorem ballotAbove_writtenAny (hv : (epbsSystem ep V).Valid r)
     (resolvedRelay_of_netService hv hnc hnet) (lockLineSampled_of_netService hv hnet _)
     (lockCarryCore_of_majorityCover_before hv hnc hFG hDom hAnc
       (majorityCastCover_writtenAny hv hnc hnet hzH hH hCH hgσ'))
+
+/-! ### The combined beacon and status induction -/
+
+/-- The node-level carry of a lock from its beacon carry: a PENDING target by the binding of honest
+children (`runExtends_pending_of_anc`), a FULL or EMPTY target by the status carry
+(`statusCarry_all`). -/
+private theorem runExtends_of_ballotAbove (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {z : Time} {Q : Lock → Nat → Prop}
+    (hSt : StatusCarryStep r Q z) {l : Lock} {n : Nat} (hl : Q l n)
+    {b : HeadVote (Fintype.card V)} {j : Nat} (hb : EmittedAt r b j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hlt : l.slot < b.slot) (hab : BallotAbove r l.target.root b) :
+    RunExtends r l.target b.target := by
+  by_cases hst : l.target.status = .pending
+  · obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp hab
+    have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT b.target.status
+    have hl' : l.target = ⟨R.root, .pending⟩ := by rw [hRr, ← hst]
+    have hb' : (⟨T.root, b.target.status⟩ : Node) = b.target := by rw [hTr]
+    rw [hl', ← hb']
+    exact h
+  · exact statusCarry_all hSt l n hl hst b j hb hjz hlt hab
+
+/-- **The combined beacon and status induction**: every lock of `Q` is run-below every later
+honest ballot emitted by `z`. By strong induction on the ballot's emission index, beacon first
+(`LockCarryCoreNode`, whose node-level hypothesis comes from strictly earlier events), then
+status (`StatusCarryStep`, consuming the beacon carry). The same inputs as
+`ballotAbove_of_joint_sources` otherwise. -/
+theorem runExtends_of_joint_sources (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hR : HeadRelay r g z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
+    (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
+    (hS : SameSlotComparable r Q z)
+    (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q) (hK : LockCarryCoreNode r z Q)
+    (hSt : StatusCarryStep r Q z) :
+    ∀ l n, Q l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
+      BallotAbove r l.target.root b ∧ RunExtends r l.target b.target := by
+  have hcoh := heldBlocks_coherent hv hnc
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  suffices h : ∀ j, ∀ L i, Q L i → ∀ b, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z →
+      L.slot < b.slot → BallotAbove r L.target.root b by
+    intro l n hl b j hb hjz hlt
+    have hab := h j l n hl b hb hjz hlt
+    exact ⟨hab, runExtends_of_ballotAbove hv hnc hSt hl hb hjz hlt hab⟩
+  intro j
+  induction j using Nat.strong_induction_on with
+  | _ j ihj =>
+  intro L i hL b hb hbz hsb
+  have hjl := emittedAt_lt_length hv hb
+  have hbefore {j' : Nat} (hj' : j' < j) : r.2.cutTime (j' + 1) ≤ z :=
+    (cutTime_le hv (by omega) hjl).trans hbz
+  have hbg : g ≤ 4 * r.1.ΔAC * (b.slot - 1 : Nat) := (hQg L i hL).trans (by
+    have h : ((L.slot : Nat) : Int) ≤ ((b.slot - 1 : Nat) : Int) := by exact_mod_cast (by omega)
+    exact mul_le_mul_of_nonneg_left h (by linarith))
+  obtain ⟨c, jc, -, hc, hcs, hcL⟩ := countedBefore_iff.mp hC L i hL
+  obtain ⟨P, hP, hPr⟩ := exists_of_ballotAbove hcL
+  have hjcj : jc < j := by
+    have h := emittedAt_time_lt hv hc hb (by omega)
+    by_contra hge
+    exact absurd (cutTime_le hv (by omega) (emittedAt_lt_length hv hc)) (not_le.mpr h)
+  have hPheld : ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
+      P ∈ (Reads.atCut r x i).node.fg.tree ∧
+      r.2.cutTime i ≤ 4 * r.1.ΔAC * L.slot + r.1.ΔAC := by
+    obtain ⟨q, hq, hqe, hqh⟩ := emittedAt_iff.mp hc
+    obtain ⟨T', hT', hT'r⟩ := emitted_target_held hv hq hqe
+    obtain ⟨e, hev, het⟩ := cast_event r hv hq hqe
+    have hcut : r.2.cutTime (jc + 1) = q.time := by
+      simp only [Model.Run.cutTime, hev]; exact het
+    obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp hcL
+    have hsubH := honestBlocks_subset_held (r := r)
+    have hheld' : (Reads.atCut r (r.2.key c.signer) (jc + 1)).node.fg.tree ⊆
+        FGProjection.RunCuts.HeldBlocks r :=
+      fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, _, h⟩
+    obtain rfl : T = T' := hcoh.1 (hsubH hT) (hheld' hT') (hTr.trans hT'r.symm)
+    obtain rfl : R = P := hcoh.1 (hsubH hR) (hsubH hP) (hRr.trans hPr.symm)
+    have hanc := store_anc_of_held_anc hcoh (hRT.mono hsubH) hT'
+    refine ⟨r.2.key c.signer, jc + 1, emittedAt_lt_length hv hc, hcut ▸ hqh, ?_, ?_⟩
+    · by_cases hRT' : R = T
+      · exact hRT' ▸ hT'
+      · exact (Goldilocks.Anc.mem hanc hRT').1
+    · have := (emittedAt_time hv hc).2
+      rw [hcs] at this
+      exact this
+  have hlines : ∀ l' j', j' ≤ j → Q l' j' → RootsComparable r l'.target.root P.root := by
+    intro l' j' hj' hl'
+    rw [hPr]
+    rcases lt_trichotomy l'.slot L.slot with hlt | heq | hgt
+    · exact rootsComparable_of_common_ballot hcoh
+        (ihj jc hjcj l' j' hl' c hc (hbefore hjcj) (by omega)) hcL
+    · refine sameSlotComparable_iff.mp hS l' j' L i hl' hL heq ?_
+      have h1 := (emittedAt_time hv hb).1
+      have h2 : ((l'.slot : Nat) : Int) + 1 ≤ (b.slot : Int) := by exact_mod_cast (by omega)
+      have h3 := mul_le_mul_of_nonneg_left h2 (show (0 : Int) ≤ 4 * r.1.ΔAC by linarith)
+      linarith
+    · obtain ⟨c', jc', hjc', hc', hcs', hc'l⟩ := countedBefore_iff.mp hC l' j' hl'
+      exact rootsComparable_of_common_ballot hcoh hc'l
+        (ihj jc' (lt_of_lt_of_le hjc' hj') L i hL c' hc' (hbefore (lt_of_lt_of_le hjc' hj'))
+          (by omega))
+  exact lockCarryCoreNode_iff.mp hK L i hL P hP hPr b j hb hbz hsb hlines
+    (fun b' j' hj' hb' hs' => ihj j' hj' L i hL b' hb' (hbefore hj') hs')
+    (fun l' n' _ hl' b' j' hj' hb' hs' => runExtends_of_ballotAbove hv hnc hSt hl' hb'
+      (hbefore hj') hs' (ihj j' hj' l' n' hl' b' hb' (hbefore hj') hs'))
+    (headRelay_iff.mp hR b j hb (by omega) hbg hbz)
+    (resolvedRelay_iff.mp hRR b j hb (by omega) hbg hbz)
+    (lockLineSampled_iff.mp hLS L i hL P hP hPr b j hb hsb hbg hbz hPheld)
+
+open Goldilocks in
+/-- **The FG fact at the cast for the written locks of any kind, in a frame window**
+(`fgAtCast_writtenLock` with `writtenAny_counted`). In a clean run with a
+frame window `[lo, hi]` from `ts σ` and the FG margin, every later honest cast by `z ≤ hi` of a
+written lock's successor has its frame's finalized block comparable with the lock's beacon `P`.
+The lock's counted ballot, cast inside the window, has a viable descendant `W` of `P` in its cast
+store (`emitted_target_viable_descendant`); the window puts every honest call's finalized block
+below `W` without the caster holding `W` (`floor_anc_of_frameWindow`); so the finalized block and
+`P` are two ancestors of `W`. Uses no induction fact. -/
+theorem fgAtCast_writtenAny (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {lo hi : Time} {M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hW : FrameWindow r lo hi M top J) (hclean : CleanRun r)
+    (hmargin :
+      ({v | r.2.point.HonestAt (r.2.key v) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
+        2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V)
+    {σ : Nat} {g z : Time} (hnet : NetService r g z) (hzH : z ≤ r.2.horizon)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ) (hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat))
+    (hlo : lo ≤ 4 * r.1.ΔAC * σ) (hzhi : z ≤ hi) : FGAtCast r z (WrittenAny r σ z) := by
+  refine fgAtCast_iff.mpr ?_
+  intro l n hl P hP hPr a j ha hjz hlt _ _ q hq hqa hqh
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hcoh := heldBlocks_coherent hv hnc
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    hcoh.1.mono honestBlocks_subset_held
+  have hσl := hl.2.1
+  have hn := hl.2.2.1
+  have hnz := hl.2.2.2
+  -- the counted ballot and its viable descendant
+  obtain ⟨-, c, i, hin, hc, hcs, -, hcab, hcH⟩ :=
+    writtenAny_counted hv hnc hnet hzH hH hCH hσ1 hgσ hl
+  have hil := emittedAt_lt_length hv hc
+  have hci : evtTime r i ≤ z := (cutTime_le hv (by omega) hn).trans hnz
+  have hcih : r.2.point.HonestAt (r.2.key c.signer) (evtTime r i) :=
+    fun hf => hcH (r.2.point.faultyAt_mono (hci.trans hzH) hf)
+  have hσts (m : Nat) (hm : σ ≤ m) : lo ≤ 4 * r.1.ΔAC * m :=
+    hlo.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hm) (by linarith))
+  have hcl : lo ≤ evtTime r i := (hσts c.slot (hcs ▸ hσl)).trans (emittedAt_time hv hc).1
+  obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp hcab
+  obtain rfl : R = P := hinj hR hP (hRr.trans hPr.symm)
+  obtain ⟨p, hp, Wb, hWb, hWV, hTW⟩ := emitted_target_viable_descendant hW hclean hc hcih hcl
+    (hci.trans hzhi) hmargin hT hTr
+  -- the cast's store and its finalized block
+  have hjz' : evtTime r j ≤ z := hjz
+  have hcut : r.2.cutTime (j + 1) = q.time := by
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqa
+    simp only [Model.Run.cutTime, hev]; exact het
+  have hvj : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) := by
+    change r.2.point.HonestAt _ (r.2.cutTime (j + 1)); rw [hcut]; exact hqh
+  have hjl : lo ≤ evtTime r j :=
+    (hσts a.slot (by omega)).trans (emittedAt_time hv ha).1
+  obtain ⟨p', hp', hframe, -⟩ := fgAtCast_of_frameWindow hv hW hclean
+    (lineHeight_of_viable hW hclean hp hcih hcl (hci.trans hzhi) hWb hWV) hmargin hq hqa hvj
+    hjl (hjz'.trans hzhi)
+  have hFW := floor_anc_of_frameWindow hW hclean hp hp' hcih hvj hcl (hci.trans hzhi) hjl
+    (hjz'.trans hzhi) hWb hWV hmargin
+  have hjlen := emittedAt_lt_length hv ha
+  have hr := reachable_fgBeforeCall (r := r) (r.2.key a.signer) j p'
+  have hXH : (fgBeforeCall r (r.2.key a.signer) j p').F ∈ HonestBlocks r :=
+    fgBeforeCall_honestBlocks hv hjlen hvj (Store.cache_invariants _ _ _ _ hr).1
+  refine ⟨_, hXH, by rw [hframe]; rfl, ?_⟩
+  exact anc_comparable_of_common hinj (hRT.trans hTW) hFW
+
+/-- **Written locks of any kind are run-below every later honest vote**, without a drain: the
+combined induction (`runExtends_of_joint_sources`) over `WrittenAny`, with the carry step from
+the PENDING-line inputs (`lockCarryCoreNode_of_majorityCover_pending`). Named inputs: the FG fact
+at the cast (`fgAtCast_writtenAny` in a frame window), the walk domain up to the lock's PENDING
+node, the anchor under the node-level hypothesis, and the status step. -/
+theorem runExtends_writtenAny (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    (hzH : z ≤ r.2.horizon)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ)
+    (hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat))
+    (hFG : FGAtCast r z (WrittenAny r σ z))
+    (hDom : ConfWalkDomainPending r z (WrittenAny r σ z))
+    (hAnc : ConfAnchorPendingNode r z (WrittenAny r σ z))
+    (hSt : StatusCarryStep r (WrittenAny r σ z) z) :
+    ∀ l n, WrittenAny r σ z l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z →
+      l.slot < b.slot → BallotAbove r l.target.root b ∧ RunExtends r l.target b.target := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hgσ' : g ≤ 4 * r.1.ΔAC * σ :=
+    hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (show σ - 1 ≤ σ by omega))
+      (by linarith))
+  have hQg : ∀ l n, WrittenAny r σ z l n → g ≤ 4 * r.1.ΔAC * l.slot :=
+    fun l n hl => hgσ'.trans (mul_le_mul_of_nonneg_left
+      (by exact_mod_cast hl.2.1) (by linarith))
+  exact runExtends_of_joint_sources hv hnc (headRelay_of_netService hv hnet)
+    (countedBefore_iff.mpr fun l n hl => by
+      obtain ⟨-, a, j, hj, ha, has, -, hab, -⟩ :=
+        writtenAny_counted hv hnc hnet hzH hH hCH hσ1 hgσ hl
+      exact ⟨a, j, hj, ha, has, hab⟩)
+    hQg (writtenAny_sameSlot hv hnc hnet hzH hH hCH hσ1 hgσ)
+    (resolvedRelay_of_netService hv hnc hnet) (lockLineSampled_of_netService hv hnet _)
+    (lockCarryCoreNode_of_majorityCover_pending hv hnc hFG hDom hAnc
+      (majorityCastCover_writtenAny hv hnc hnet hzH hH hCH hgσ'))
+    hSt
 
 end Consensus.EpbsGoldilocks
 
