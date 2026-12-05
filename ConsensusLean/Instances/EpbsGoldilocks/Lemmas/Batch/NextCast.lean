@@ -62,7 +62,8 @@ after event `j`, emit the slot-`(b.slot + 1)` HEAD `a` with the tally `q`, with 
 `b` in its store before the event, and a seed ballot naming `b` of slot at least `u`. Given that
 every high joint lock held by cut `j` is comparable with `b`, that horizon-honest
 seated slot-`b.slot` ballots name `b`'s root, the shape premises of the honest view majority at the
-cast, the state readiness at the cast (`hReady`), and a walk input of the cast whose locks of
+cast, the state readiness at the cast given `b` below the finalized block after it (`hReady`),
+and a walk input of the cast whose locks of
 slot `b.slot` or later are comparable with `b` (`hRun`), `a`'s target is at or above
 `⟨b, PENDING⟩`. -/
 theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
@@ -89,7 +90,8 @@ theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
       Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B)
     (hS2 : ∀ c jc, EmittedAt r c jc → c.slot = b.slot → ∀ B ∈ HonestBlocks r,
       B.root = c.target.root → B.slot ≤ c.slot ∧ (B.slot = c.slot → c.target.status = .pending))
-    (hReady : ∀ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams
+    (hReady : (Reads.atCut r v (j + 1)).node.fg.Anc (Reads.atCut r v (j + 1)).node.fg.F b →
+      ∀ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams
         (Header (Fintype.card V)),
       q.frame = eraseFrame st.toFrame → (Reads.atCut r v j).node.fg.tree ⊆ st.tree →
       st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree → ∀ A : State (Fintype.card V),
@@ -151,7 +153,8 @@ theorem nextCast_above (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
     change min (Fintype.card V) ep.headSeats ≤ 2 * H.card
     rw [min_comm, ← h]
     exact hcC.le
-  refine castBallot_above hv hjl hvh hq ha hbj hbF (by omega) ?_ hReady q.heads.participants H hHP
+  refine castBallot_above hv hjl hvh hq ha hbj hbF (by omega) ?_ (hReady hbF) q.heads.participants
+    H hHP
     (by omega) subset_rfl hvote ?_
   · intro st hr hB _ hsub hanc hσ hb
     exact ⟨resetHeight r g, castStore_lineReset_before hv hD hj1 hT hHigh hcut hr hB hsub hanc
