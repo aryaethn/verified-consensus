@@ -24,6 +24,55 @@ noncomputable def processOneCuts (io : VoteAuth sp.n binding)
   | some (.attestation a) => (Node.onAttestation st.node a).2
   | _ => []
 
+theorem processOneCuts_block (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (b : NodeBlock sp.toParams (AC.Payload sp.n))
+    (he : Goldilocks.NodeAsChainShape.canonEvent (wireCodec sp binding io) hs o =
+      some (.block b)) :
+    processOneCuts io hs st o =
+      (Node.onBlock AsChainShape.encodeAC st.envelope.self st.node st.envelope.now b).2 := by
+  simp only [processOneCuts, he]
+
+theorem processOneCuts_message (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (m : AC.Vote sp.n)
+    (he : Goldilocks.NodeAsChainShape.canonEvent (wireCodec sp binding io) hs o =
+      some (.message m)) :
+    processOneCuts io hs st o =
+      (Node.onMessage st.envelope.self st.node st.envelope.now m).2 := by
+  simp only [processOneCuts, he]
+
+theorem processOneCuts_attestation (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (a : FG.Att sp.n)
+    (he : Goldilocks.NodeAsChainShape.canonEvent (wireCodec sp binding io) hs o =
+      some (.attestation a)) :
+    processOneCuts io hs st o = (Node.onAttestation st.node a).2 := by
+  simp only [processOneCuts, he]
+
+theorem processOneCuts_none (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding)
+    (he : Goldilocks.NodeAsChainShape.canonEvent (wireCodec sp binding io) hs o = none) :
+    processOneCuts io hs st o = [] := by
+  simp only [processOneCuts, he]
+
+theorem processOneCuts_tick (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (x : Fin sp.n) (due : Bool)
+    (he : Goldilocks.NodeAsChainShape.canonEvent (wireCodec sp binding io) hs o =
+      some (.tick x due)) :
+    processOneCuts io hs st o = [] := by
+  simp only [processOneCuts, he]
+
+theorem processOneCuts_restart (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding)
+    (he : Goldilocks.NodeAsChainShape.canonEvent (wireCodec sp binding io) hs o =
+      some .restart) :
+    processOneCuts io hs st o = [] := by
+  simp only [processOneCuts, he]
+
 /-- Receipt bookkeeping and relay publication do not insert hidden node steps. -/
 theorem foldl_processOneCuts (io : VoteAuth sp.n binding)
     (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
@@ -74,6 +123,32 @@ noncomputable def visitListCuts (io : VoteAuth sp.n binding)
       visitListCuts io hs (NodeAsChainShape.visit (wireCodec sp binding io)
         (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) hs st o) os
 end
+
+open Classical in
+theorem visitCuts_mk (io : VoteAuth sp.n binding) (hs : List (Blocks.Header Info × Nat))
+    (st : AsChainShape.State sp R binding) (a m cs) :
+    visitCuts io hs st (.mk a m cs) =
+      let o : Wire sp.n binding := .mk a m cs
+      let D := AsChainShape.adapter (R := R) (binding := binding)
+        (fun _ _ => true) (fun _ _ => true)
+      if NodeAsChainShape.Refuses (wireCodec sp binding io) D hs st o then
+        processOneCuts io hs st o
+      else processOneCuts io hs st o ++
+        visitListCuts io hs
+          (NodeAsChainShape.processOne (wireCodec sp binding io) D hs st o) cs := by
+  rw [visitCuts]
+
+theorem visitListCuts_nil (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding) :
+    visitListCuts io hs st [] = [] := by rfl
+
+theorem visitListCuts_cons (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (os : List (Wire sp.n binding)) :
+    visitListCuts io hs st (o :: os) = visitCuts io hs st o ++
+      visitListCuts io hs (NodeAsChainShape.visit (wireCodec sp binding io)
+        (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) hs st o) os := by
+  rw [visitListCuts]
 
 mutual
 theorem foldl_visitCuts (io : VoteAuth sp.n binding) (hs : List (Blocks.Header Info × Nat))
