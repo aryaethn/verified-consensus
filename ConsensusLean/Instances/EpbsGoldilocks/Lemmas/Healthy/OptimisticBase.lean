@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockStep
 
 /-! # The base of the optimistic window
 
@@ -153,6 +154,10 @@ theorem FullBatch.erase {σ : Nat} {Hn : Finset (Fin sp.n)} :
   unfold FullBatch
   rw [headView_eraseState]
 
+private theorem growsPayload_of_eq {B : State sp.n} (he : A.envelopes = B.envelopes)
+    (ho : A.observations = B.observations) : GrowsPayload A B :=
+  growsPayload_iff.mpr ⟨fun _ h => he ▸ h, fun _ h => ho ▸ h⟩
+
 private theorem cast_of_support {σ : Nat} {a : HeadVote sp.n}
     (ha : a ∈ (A.headView Φ σ ⊤).support) : ∃ B ∈ Φ.tree, B.root = a.target.root := by
   classical
@@ -176,13 +181,13 @@ private theorem optimistic_fields : (optimistic sp A Φ t).blocks = A.blocks ∧
 above `x` and the ones outside `F` on `x`'s line. -/
 def PoolAbove (Φ : Frame sp.n) (x : Node) (σ : Nat) (seats Hn F : Finset (Fin sp.n))
     (pool : Pool sp.n Node) : Prop :=
-  PoolOnLine Φ x σ seats F pool ∧
-    ∀ e ∈ pool, e.1.slot = σ → e.1.signer ∈ Hn → Extends Φ x e.1.target
+  PoolOnLine Φ x σ seats F pool ∧ ∀ e ∈ pool, e.1.slot = σ → e.1.signer ∈ Hn →
+    (∃ B ∈ Φ.tree, B.root = e.1.target.root) → Extends Φ x e.1.target
 
 theorem poolAbove_iff {x : Node} {σ : Nat} {seats Hn F : Finset (Fin sp.n)}
     {pool : Pool sp.n Node} : PoolAbove Φ x σ seats Hn F pool ↔
-    PoolOnLine Φ x σ seats F pool ∧
-      ∀ e ∈ pool, e.1.slot = σ → e.1.signer ∈ Hn → Extends Φ x e.1.target := Iff.rfl
+    PoolOnLine Φ x σ seats F pool ∧ ∀ e ∈ pool, e.1.slot = σ → e.1.signer ∈ Hn →
+      (∃ B ∈ Φ.tree, B.root = e.1.target.root) → Extends Φ x e.1.target := Iff.rfl
 
 theorem PoolAbove.mono {x : Node} {σ : Nat} {seats Hn F : Finset (Fin sp.n)}
     {pool pool' : Pool sp.n Node}
@@ -200,8 +205,7 @@ variable (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.r
   (seats Hn F : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hseats : seats.card = sp.committeeSize)
   (hFault : 4 * (seats \ Hn).card < seats.card) (hFault' : 4 * (seats ∩ F).card < 3 * seats.card)
   (R : State sp.n → Prop)
-  (hR : ∀ A B : State sp.n, B.envelopes = A.envelopes → B.observations = A.observations →
-    R A → R B)
+  (hR : ∀ A B : State sp.n, GrowsPayload A B → R A → R B)
 
 include hTree hRoot hFb hx h0 hlt hHs hseats hFault in
 /-- **An optimistic step on a full batch confirms and fast-locks at or above `x`**, with every
@@ -218,7 +222,7 @@ theorem optimistic_base (hj : joined sp A t) (hlocks : LocksOnLine Φ x 0 A)
   · obtain ⟨⟨u, hu, hs⟩, -⟩ := mem_headView_top_support.mp ha
     exact (poolOnLine_iff.mp hP.1 (a, u) hu hs).1
   · obtain ⟨⟨u, hu, hs⟩, -⟩ := mem_headView_top_support.mp ha
-    exact hP.2 (a, u) hu hs hk
+    exact hP.2 (a, u) hu hs hk (cast_of_support ha)
   · obtain ⟨a, ha, rfl⟩ := hB k hk
     exact ⟨a, ha, rfl, cast_of_support ha⟩
 
@@ -250,7 +254,7 @@ theorem tryHead_base (self : Fin sp.n) (hj : joined sp A t) (hlocks : LocksOnLin
   · exact fun _ h => absurd h hno
   split
   · exact fun _ h => absurd ⟨h.1.congr hh.symm hb.symm he.symm,
-      hR _ _ (by exact he.symm) (by exact ho.symm) h.2⟩ hno
+      hR _ _ (growsPayload_of_eq (by exact he) (by exact ho)) h.2⟩ hno
   intro hP ⟨hB, hRo⟩
   obtain ⟨hob, hoe, -, -⟩ := optimistic_fields (sp := sp) (Φ := Φ) (t := t)
     (A := receive sp {U with voted := (sp.slot t : Int), tallies := U.tallies.modifyHead _} t
@@ -268,7 +272,7 @@ include hTree hRoot hxT hFb hx h0 hlt hHs hseats hFault hFault' hR in
 /-- **A receive followed by an optimistic step and a HEAD attempt carries the base**: when the
 call ends with a full batch, its confirmation and a fast lock of the slot are at or above `x`. -/
 theorem receive_base (self : Fin sp.n) (hj : joined sp A t) (hlocks : LocksOnLine Φ x 0 A)
-    (hDom : ∀ A' : State sp.n, GrowsPayload A A' → domain sp A' Φ Φ.tree x)
+    (hDom : ∀ A' : State sp.n, GrowsPayload A A' → R A' → domain sp A' Φ Φ.tree x)
     (hP : PoolAbove Φ x (sp.slot t) seats Hn F
       (tryHead sp (optimistic sp A Φ t) Φ t self).1.heads) :
     FullBatch Φ (sp.slot t) Hn (tryHead sp (optimistic sp A Φ t) Φ t self).1 ∧
@@ -284,10 +288,11 @@ theorem receive_base (self : Fin sp.n) (hj : joined sp A t) (hlocks : LocksOnLin
       hFault hj hlocks (hP.mono hsub) hA.1
     exact ⟨tryHead_latest_onLine hRoot hlat seats F hseats hFault' self hP.1,
       tryHead_lockAbove hTree hRoot hxT
-        (fun A' h' => hDom A' (optimistic_growsPayload.trans h')) hlock self⟩
+        (fun A' h' => hDom A' (optimistic_growsPayload.trans h')
+          (hR _ _ (optimistic_growsPayload.trans h') hA.2)) hlock self⟩
   · refine tryHead_base hTree hRoot hFb hx h0 hlt seats Hn F hHs hseats hFault R hR self ?_ ?_
       hP fun h => hA ⟨h.1.congr optimistic_pool.symm hob.symm hoe.symm,
-        hR _ _ hoe.symm hoo.symm h.2⟩
+        hR _ _ (growsPayload_of_eq hoe hoo) h.2⟩
     · unfold joined at hj ⊢
       rw [hort]
       exact hj
@@ -305,10 +310,10 @@ lock of the slot are at or above `x`. Either the call starts with them, and keep
 receive or its own HEAD completes the batch, and the optimistic step that follows confirms. -/
 theorem step_base {Ψ : Frame sp.n} (hΦ : Φ = eraseFrame Ψ) (self : Fin sp.n)
     (hj : joined sp A t) (hlocks : LocksOnLine Φ x 0 A)
-    (hDom : ∀ A' : State sp.n, GrowsPayload A A' → domain sp A' Φ Φ.tree x)
-    (hW : FullBatch Φ (sp.slot t) Hn A ∧ R A →
-      Extends Φ x A.latestConfirmed ∧ LockAbove Φ x (sp.slot t) A)
+    (hDom : ∀ A' : State sp.n, GrowsPayload A A' → R A' → domain sp A' Φ Φ.tree x)
     (c : (epbsAC sp).Call) (hc : c ≠ .restart)
+    (hW : (∀ B, c ≠ .block B) → FullBatch Φ (sp.slot t) Hn A ∧ R A →
+      Extends Φ x A.latestConfirmed ∧ LockAbove Φ x (sp.slot t) A)
     (hP : PoolAbove Φ x (sp.slot t) seats Hn F ((epbsAC sp).step self A Ψ t c).1.heads) :
     FullBatch Φ (sp.slot t) Hn ((epbsAC sp).step self A Ψ t c).1 ∧
         R ((epbsAC sp).step self A Ψ t c).1 →
@@ -317,20 +322,23 @@ theorem step_base {Ψ : Frame sp.n} (hΦ : Φ = eraseFrame Ψ) (self : Fin sp.n)
   classical
   subst hΦ
   have ht : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ := ne_of_lt hlt
-  by_cases hA : FullBatch (eraseFrame Ψ) (sp.slot t) Hn A ∧ R A
+  by_cases hA : (∀ B, c ≠ .block B) ∧ FullBatch (eraseFrame Ψ) (sp.slot t) Hn A ∧ R A
   · intro _
-    obtain ⟨hlat, hlock⟩ := hW hA
+    obtain ⟨hlat, hlock⟩ := hW hA.1 hA.2
     exact ⟨step_latest_onLine hRoot hlat seats F hseats hFault' self ht c hP.1,
-      step_lockAbove hTree hRoot hxT hDom hlock self ht c⟩
-  have hE : ¬ (FullBatch (eraseFrame Ψ) (sp.slot t) Hn (eraseState A) ∧ R (eraseState A)) :=
-    fun h => hA ⟨FullBatch.erase.mp h.1, hR (eraseState A) A rfl rfl h.2⟩
-  have hDomE : ∀ A' : State sp.n, GrowsPayload (eraseState A) A' →
+      step_lockAbove hTree hRoot hxT (fun A' h' => hDom A' h' (hR _ _ h' hA.2.2)) hlock self ht c⟩
+  have hE : (∀ B, c ≠ .block B) →
+      ¬ (FullBatch (eraseFrame Ψ) (sp.slot t) Hn (eraseState A) ∧ R (eraseState A)) :=
+    fun hc h => hA ⟨hc, FullBatch.erase.mp h.1,
+      hR (eraseState A) A (growsPayload_of_eq rfl rfl) h.2⟩
+  have hDomE : ∀ A' : State sp.n, GrowsPayload (eraseState A) A' → R A' →
       domain sp A' (eraseFrame Ψ) (eraseFrame Ψ).tree x :=
     fun A' h => hDom A' (growsPayload_iff.mpr ((growsPayload_iff (A := eraseState A)).mp h))
   have hlocksE : LocksOnLine (eraseFrame Ψ) x 0 (eraseState A) :=
     locksOnLine_of_locks_eq (B := eraseState A) (A := A) rfl hlocks
   cases c with
   | tick =>
+    replace hE := hE nofun
     revert hP
     change PoolAbove _ x _ seats Hn F (tick sp (eraseState A) (eraseFrame Ψ) t self).1.heads →
       FullBatch _ _ Hn (tick sp (eraseState A) (eraseFrame Ψ) t self).1 ∧
@@ -346,6 +354,7 @@ theorem step_base {Ψ : Frame sp.n} (hΦ : Φ = eraseFrame Ψ) (self : Fin sp.n)
       | exact fun hP => tryHead_base (A := eraseState A) hTree hRoot hFb hx h0 hlt seats Hn F hHs
           hseats hFault R hR self hj hlocksE hP hE
   | proposal =>
+    replace hE := hE nofun
     revert hP
     change PoolAbove _ x _ seats Hn F (AC.proposal sp (eraseState A) (eraseFrame Ψ) t).1.heads →
       FullBatch _ _ Hn (AC.proposal sp (eraseState A) (eraseFrame Ψ) t).1 ∧
@@ -357,8 +366,8 @@ theorem step_base {Ψ : Frame sp.n} (hΦ : Φ = eraseFrame Ψ) (self : Fin sp.n)
     split
     · exact fun _ h => absurd h hE
     · exact fun _ h => absurd ⟨h.1.congr rfl rfl rfl,
-        hR _ (eraseState A) (by exact rfl) (by exact rfl) h.2⟩ hE
-  | toFG => exact fun h => absurd h hE
+        hR _ (eraseState A) (growsPayload_of_eq (by exact rfl) (by exact rfl)) h.2⟩ hE
+  | toFG => exact fun h => absurd h (hE nofun)
   | message m =>
     exact receive_base hTree hRoot hxT hFb hx h0 hlt seats Hn F hHs hseats hFault hFault' R hR
       self (A := receive sp (eraseState A) t m)
@@ -387,6 +396,144 @@ theorem step_base {Ψ : Frame sp.n} (hΦ : Φ = eraseFrame Ψ) (self : Fin sp.n)
 end Base
 
 end AC
+
+section Run
+
+variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
+
+/-- The ballots of slot `s` in a pool are assigned to `seats`, those of signers outside `F` are
+comparable with `x` and those of signers in `Hn` are at or above `x`, in the honest tree. -/
+def PoolAboveRun (r : (epbsSystem ep V).Run) (x : Node) (s : Nat)
+    (seats Hn F : Finset (Fin (Fintype.card V))) (pool : Pool (Fintype.card V) Node) : Prop :=
+  PoolRun r x s seats F pool ∧
+    ∀ e ∈ pool, e.1.slot = s → e.1.signer ∈ Hn → RunExtends r x e.1.target
+
+theorem poolAboveRun_iff {x : Node} {s : Nat} {seats Hn F : Finset (Fin (Fintype.card V))}
+    {pool : Pool (Fintype.card V) Node} : PoolAboveRun r x s seats Hn F pool ↔
+      PoolRun r x s seats F pool ∧
+        ∀ e ∈ pool, e.1.slot = s → e.1.signer ∈ Hn → RunExtends r x e.1.target := Iff.rfl
+
+theorem PoolAboveRun.mono {x : Node} {s : Nat} {seats Hn F : Finset (Fin (Fintype.card V))}
+    {pool pool' : Pool (Fintype.card V) Node} (h : PoolAboveRun r x s seats Hn F pool')
+    (hsub : ∀ e ∈ pool, e ∈ pool') : PoolAboveRun r x s seats Hn F pool :=
+  ⟨h.1.mono hsub, fun e he => h.2 e (hsub e he)⟩
+
+/-- **The run-level pool facts in a call's frame**, at a node whose store lies in the honest
+tree and holds `x`'s beacon above its finalized tip. -/
+theorem poolAbove_of_run {L : Family.Local ep (Model.pubOf r.1)}
+    (hr : L.node.fg.Reachable (epbsAC (Family.params L)).genesisPayload)
+    (hHon : L.node.fg.tree ⊆ HonestBlocks r)
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    {x : Node} {X : Beacon (Fintype.card V)} (hX : X ∈ L.node.fg.tree) (hXr : X.root = x.root)
+    (hFX : L.node.fg.Anc L.node.fg.F X) {s : Nat} {seats Hn F : Finset (Fin (Fintype.card V))}
+    {pool : Pool (Fintype.card V) Node} (hP : PoolAboveRun r x s seats Hn F pool) :
+    AC.PoolAbove (eraseFrame (Goldilocks.Node.frame L.node)) x s seats Hn F pool := by
+  refine AC.poolAbove_iff.mpr ⟨poolOnLine_of_run hr hHon hinj hX hXr hFX hP.1,
+    fun e he hs hk hB => ?_⟩
+  obtain ⟨_, ⟨B, ⟨hB, -⟩, rfl⟩, hBr⟩ := hB
+  obtain ⟨B₀, -, h⟩ := runExtends_iff.mp (hP.2 e he hs hk)
+  exact extends_erase_of_local hr (localExtends_of_extends hr hHon hinj h ⟨B, hB, hBr⟩) hX hXr hFX
+
+/-- **The base of the optimistic window at a node.** When the store lies in `T` and holds `x`'s
+beacon above its finalized tip, the node joined before slot `s - 1` and the slot-`s` pool has the
+run-level facts: every lock is on `x`'s line, and on a full batch with `R` the confirmation and a
+fast lock of slot `s` are store paths above `x`. -/
+def BaseWin (r : (epbsSystem ep V).Run) (x : Node) (s : Nat)
+    (seats Hn F : Finset (Fin (Fintype.card V))) (T : Set (Beacon (Fintype.card V)))
+    (R : State (Fintype.card V) → Prop) (L : Family.Local ep (Model.pubOf r.1)) : Prop :=
+  L.node.fg.tree ⊆ T → (∃ X ∈ L.node.fg.tree, X.root = x.root ∧ L.node.fg.Anc L.node.fg.F X) →
+    L.node.ac.restartTime ≤ (((Family.params L).ts ((s : Int) - 1) : Time) : WithBot Time) →
+    PoolAboveRun r x s seats Hn F L.node.ac.heads →
+    AC.LocksOnLine (eraseFrame (Goldilocks.Node.frame L.node)) x 0 L.node.ac ∧
+      (AC.FullBatch (eraseFrame (Goldilocks.Node.frame L.node)) s Hn L.node.ac ∧ R L.node.ac →
+        LocalExtends L x L.node.ac.latestConfirmed ∧ ∃ l ∈ L.node.ac.locks, l.fast = true ∧
+          l.slot = s ∧ s ≤ l.expiry ∧ LocalExtends L x l.target)
+
+theorem BaseWin.congr {x : Node} {s : Nat} {seats Hn F : Finset (Fin (Fintype.card V))}
+    {T : Set (Beacon (Fintype.card V))} {R : State (Fintype.card V) → Prop}
+    {L U : Family.Local ep (Model.pubOf r.1)} (h : BaseWin r x s seats Hn F T R L)
+    (hn : U.node = L.node) : BaseWin r x s seats Hn F T R U := by
+  intro hT hX hJ hP
+  rw [hn] at hT hX hJ hP
+  obtain ⟨h1, h2⟩ := h hT hX hJ hP
+  refine ⟨by rw [hn]; exact h1, fun hB => ?_⟩
+  rw [hn] at hB
+  obtain ⟨h3, l, hl, hrest⟩ := h2 hB
+  refine ⟨by rw [hn]; exact LocalExtends.congr (by rw [hn]) h3, l, by rw [hn]; exact hl,
+    hrest.1, hrest.2.1, hrest.2.2.1, LocalExtends.congr (by rw [hn]) hrest.2.2.2⟩
+
+/-- The antecedents of the base at a node. -/
+abbrev BaseAnte (r : (epbsSystem ep V).Run) (x : Node) (s : Nat)
+    (seats Hn F : Finset (Fin (Fintype.card V))) (T : Set (Beacon (Fintype.card V)))
+    (L : Family.Local ep (Model.pubOf r.1)) (P : Prop) : Prop :=
+  L.node.fg.tree ⊆ T → (∃ X ∈ L.node.fg.tree, X.root = x.root ∧ L.node.fg.Anc L.node.fg.F X) →
+    L.node.ac.restartTime ≤ (((Family.params L).ts ((s : Int) - 1) : Time) : WithBot Time) →
+    PoolAboveRun r x s seats Hn F L.node.ac.heads → P
+
+/-- **One AC call of a node carries the base** at a time of slot `s` before the regular
+confirmation, from the locks on `x`'s line before the call and, unless the call is a block call,
+the base's confirmation clause before the call. -/
+theorem base_acCall
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    {x : Node} {s : Nat} {seats Hn F : Finset (Fin (Fintype.card V))}
+    {T : Set (Beacon (Fintype.card V))} (hTH : T ⊆ HonestBlocks r)
+    (hxs : x.status = .pending ∨ ∀ X ∈ T, X.root = x.root → X.slot < s) (h0 : 0 < s)
+    {R : State (Fintype.card V) → Prop}
+    (hHs : Hn ⊆ seats) (hFault : 4 * (seats \ Hn).card < seats.card)
+    (hFault' : 4 * (seats ∩ F).card < 3 * seats.card) {L : Family.Local ep (Model.pubOf r.1)}
+    (hR : ∀ A B : State (Fintype.card V), AC.GrowsPayload (sp := Family.params L) A B →
+      R A → R B)
+    (hseats : seats.card = (Family.params L).committeeSize)
+    (hDom : ∀ st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)),
+      st.Reachable (epbsAC (Family.params L)).genesisPayload → st.tree ⊆ T →
+      (∃ X ∈ st.tree, X.root = x.root ∧ st.Anc st.F X) → ∀ A' : State (Fintype.card V), R A' →
+        AC.domain (Family.params L) A' (eraseFrame st.toFrame) (eraseFrame st.toFrame).tree x)
+    (hn : AC.NodeChain L.node) {τ : Time} (hslot : (Family.params L).slot τ = s)
+    (hτ : τ < (Family.params L).ts s + 2 * (Family.params L).Δ)
+    (c : (epbsAC (Family.params L)).Call) (hc : c ≠ .restart)
+    (hlk : BaseAnte r x s seats Hn F T L
+      (AC.LocksOnLine (eraseFrame (Goldilocks.Node.frame L.node)) x 0 L.node.ac))
+    (hW : (∀ B, c ≠ .block B) → BaseAnte r x s seats Hn F T L
+      (AC.FullBatch (eraseFrame (Goldilocks.Node.frame L.node)) s Hn L.node.ac ∧ R L.node.ac →
+        LocalExtends L x L.node.ac.latestConfirmed ∧ ∃ l ∈ L.node.ac.locks, l.fast = true ∧
+          l.slot = s ∧ s ≤ l.expiry ∧ LocalExtends L x l.target)) :
+    BaseWin r x s seats Hn F T R
+      {L with node := (Goldilocks.Node.acCall L.key L.node τ c).1} := by
+  intro hT hX hJ hP
+  obtain ⟨hr, hb, -, -⟩ := AC.nodeChain_iff.mp hn
+  have hJL : L.node.ac.restartTime ≤
+      (((Family.params L).ts ((s : Int) - 1) : Time) : WithBot Time) :=
+    (AC.step_restartTime (sp := Family.params L) L.key L.node.ac (Goldilocks.Node.frame L.node) τ
+      c hc).symm.trans_le hJ
+  have hsub := (Compat.lockStep_iff.mp (Compat.lockStep_step (sp := Family.params L) (t := τ)
+    (AC.erase_anchored hb) rfl L.node.ac L.key c hc)).1
+  have hPL : PoolAboveRun r x s seats Hn F L.node.ac.heads := hP.mono fun e he => hsub he
+  obtain ⟨X, hX, hXr, hFX⟩ := hX
+  have hpool := poolAbove_of_run hr (fun _ h => hTH (hT h)) hinj hX hXr hFX hP
+  have hlocks := hlk hT ⟨X, hX, hXr, hFX⟩ hJL hPL
+  have hxT : ∃ B ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree, B.root = x.root :=
+    ⟨eraseBlock X, ⟨X, ⟨hX, hFX⟩, rfl⟩, hXr⟩
+  have hFb := AC.erase_anchored hb x hxT
+  have hx : Confirmation.Candidate (eraseFrame (Goldilocks.Node.frame L.node)) s x :=
+    ⟨eraseBlock X, ⟨X, ⟨hX, hFX⟩, rfl⟩,
+      anc_erase (Φ := L.node.fg.toFrame) (Goldilocks.Anc.restrict .refl hFX), hXr,
+      hxs.imp id fun h => h X (hT hX) hXr⟩
+  subst hslot
+  refine ⟨AC.step_onLine_eq (sp := Family.params L) (Ψ := Goldilocks.Node.frame L.node)
+    (AC.erase_injOn hr) hFb seats F hseats hFault' rfl hlocks L.key (ne_of_lt hτ) c hpool.1,
+    fun hB => ?_⟩
+  obtain ⟨hlat, hlock⟩ := AC.step_base (sp := Family.params L) (AC.erase_finite hr)
+    (AC.erase_injOn hr) hxT hFb hx h0 hτ seats Hn F hHs hseats hFault hFault' R hR rfl L.key hJL
+    hlocks (fun A' _ hRA => hDom L.node.fg hr hT ⟨X, hX, hXr, hFX⟩ A' hRA) c hc
+    (fun hc' hB' => by
+      obtain ⟨h1, l, hl, hf, hs, he, hxl⟩ := hW hc' hT ⟨X, hX, hXr, hFX⟩ hJL hPL hB'
+      exact ⟨extends_erase_of_local hr h1 hX hXr hFX,
+        AC.lockAbove_iff.mpr ⟨l, hl, hf, hs, he, extends_erase_of_local hr hxl hX hXr hFX⟩⟩)
+    hpool hB
+  obtain ⟨l, hl, hf, hs, he, hxl⟩ := AC.lockAbove_iff.mp hlock
+  exact ⟨LocalExtends.of_erase hlat, l, hl, hf, hs, he, LocalExtends.of_erase hxl⟩
+
+end Run
 
 end Consensus.EpbsGoldilocks
 
