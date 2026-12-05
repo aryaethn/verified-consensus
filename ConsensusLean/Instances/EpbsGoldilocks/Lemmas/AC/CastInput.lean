@@ -167,7 +167,8 @@ private theorem InLog.mono {A A' : State sp.n} (hK : BlocksKept sp A A') {Φ : F
 confirmation of a regular or optimistic read appended since `pre` whose ballots are pooled. -/
 private def LockMoved (pre post : State sp.n) : Prop :=
   ∀ l ∈ post.locks,
-    (∃ l₀ ∈ pre.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧ BExt sp post l.target l₀.target) ∨
+    (∃ l₀ ∈ pre.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧ BExt sp post l.target l₀.target ∧
+      l₀.expiry = l.expiry) ∨
     ∃ qs, post.tallies = qs ++ pre.tallies ∧ ∃ q ∈ qs, q.slot = l.slot ∧
       (q.kind = .optimistic → l.fast = true) ∧
       (∃ x, Compat.Confirms sp q x ∧ BExt sp post l.target x) ∧ InLog sp post q.frame ∧
@@ -175,7 +176,7 @@ private def LockMoved (pre post : State sp.n) : Prop :=
 
 private theorem LockMoved.of_locks {A U : State sp.n} (hl : U.locks = A.locks) :
     LockMoved sp A U := fun l hlU =>
-  Or.inl ⟨l, hl ▸ hlU, rfl, rfl, BExt.refl sp U _⟩
+  Or.inl ⟨l, hl ▸ hlU, rfl, rfl, BExt.refl sp U _, rfl⟩
 
 private theorem LockMoved.trans {A U W : State sp.n} (h₁ : LockMoved sp A U)
     (h₂ : LockMoved sp U W) (hK : BlocksKept sp U W) (hH : U.heads ⊆ W.heads)
@@ -184,10 +185,11 @@ private theorem LockMoved.trans {A U W : State sp.n} (h₁ : LockMoved sp A U)
   obtain ⟨qs₁, hqs₁⟩ := htal₁
   obtain ⟨qs₂, hqs₂⟩ := htal₂
   intro l hl
-  rcases h₂ l hl with ⟨l₁, hl₁, hs₁, hf₁, hx₁⟩ | ⟨ys, hys, q, hq, hqs, hko, hcx, hlog, hp⟩
+  rcases h₂ l hl with ⟨l₁, hl₁, hs₁, hf₁, hx₁, he₁⟩ | ⟨ys, hys, q, hq, hqs, hko, hcx, hlog, hp⟩
   · rcases h₁ l₁ hl₁ with
-      ⟨l₀, hl₀, hs₀, hf₀, hx₀⟩ | ⟨xs, hxs, q, hq, hqs, hko, ⟨x, hc, hx⟩, hlog, hp⟩
-    · exact Or.inl ⟨l₀, hl₀, hs₀.trans hs₁, hf₀.trans hf₁, hx₁.trans sp (hx₀.mono sp hK)⟩
+      ⟨l₀, hl₀, hs₀, hf₀, hx₀, he₀⟩ | ⟨xs, hxs, q, hq, hqs, hko, ⟨x, hc, hx⟩, hlog, hp⟩
+    · exact Or.inl ⟨l₀, hl₀, hs₀.trans hs₁, hf₀.trans hf₁, hx₁.trans sp (hx₀.mono sp hK),
+        he₀.trans he₁⟩
     · refine Or.inr ⟨qs₂ ++ xs, by rw [hqs₂, hxs, List.append_assoc], q,
         List.mem_append_right _ hq, hqs.trans hs₁, fun hk => hf₁ ▸ hko hk,
         ⟨x, hc, hx₁.trans sp (hx.mono sp hK)⟩, hlog.mono sp hK, fun c hc' => ?_⟩
@@ -205,8 +207,8 @@ private theorem LockMoved.of_writeStep {A A' : State sp.n} {Φ : Frame sp.n}
     (hK : BlocksKept sp A A') : LockMoved sp A A' := by
   obtain ⟨-, qs, hqs, hS⟩ := Compat.writeStep_iff.mp hW
   intro l hl
-  rcases hS l hl with ⟨l₀, hl₀, hf, hs, hx⟩ | ⟨q, hq, hqΦ, hqs₁, hko, hw, hp⟩
-  · exact Or.inl ⟨l₀, hl₀, hs, hf, (BExt.of_extends sp hΦ hx).mono sp hK⟩
+  rcases hS l hl with ⟨l₀, hl₀, hf, hs, hx, he⟩ | ⟨q, hq, hqΦ, hqs₁, hko, hw, hp⟩
+  · exact Or.inl ⟨l₀, hl₀, hs, hf, (BExt.of_extends sp hΦ hx).mono sp hK, he⟩
   · obtain ⟨x, hx, hc⟩ := Compat.writes_iff.mp hw
     exact Or.inr ⟨qs, hqs, q, hq, hqs₁, hko,
       ⟨x, hc, (BExt.of_extends sp hΦ (hqΦ ▸ hx)).mono sp hK⟩,
@@ -1259,7 +1261,7 @@ theorem walkInput_of_head_cast_decl (hv : (epbsSystem ep V).Valid r)
 
 /-- **The pre-cast locks.** `walkInput_of_head_cast_decl`'s witness `A` has not yet voted in
 the cast's slot, and each of its locks is a lock of the voter at the cut before the event moved
-down in the store at the next cut (same slot and kind), or lies in that store below a
+down in the store at the next cut (same slot, kind and expiry), or lies in that store below a
 confirmation of a regular or optimistic read appended in this event, whose frame's blocks the
 store at the next cut holds (up to payment evidence) and whose counted ballots `A` pools. -/
 theorem walkInput_of_head_cast_locks (hv : (epbsSystem ep V).Valid r)
@@ -1283,7 +1285,7 @@ theorem walkInput_of_head_cast_locks (hv : (epbsSystem ep V).Valid r)
       (∀ B ∈ q.frame.tree, A.declarations B.root = declOf B) ∧
       A.voted ≠ (sp.slot q.time : Int) ∧
       ∀ l ∈ A.locks,
-        (∃ l₀ ∈ L.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧
+        (∃ l₀ ∈ L.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧ l₀.expiry = l.expiry ∧
           LocalExtends (Reads.atCut r v (j+1)) l.target l₀.target) ∨
         ∃ q' ∈ Reads.talliesAt r v j, q'.slot = l.slot ∧ (q'.kind = .optimistic → l.fast = true) ∧
           (∃ x, Compat.Confirms sp q' x ∧
@@ -1305,8 +1307,9 @@ theorem walkInput_of_head_cast_locks (hv : (epbsSystem ep V).Valid r)
     localExtends_iff.mpr ((hx.mono sp hK) ⟨_, _, ∅⟩ hΨ)
   refine ⟨A, ⟨l1, l2, fun _ hx => l3 hx, fun _ hx => l4 hx⟩, h1, h2, h3, h4, h5, h6, h7, h8,
     h9, h10, h11, hR, p1, p2, hD, hvot, fun l hl => ?_⟩
-  rcases hlm l hl with ⟨l₀, hl₀, hs, hf, hx⟩ | ⟨zs, hzs, q', hq', hs, hko, ⟨x, hc, hx⟩, hlog, hp⟩
-  · exact Or.inl ⟨l₀, hl₀, hs, hf, hloc hx⟩
+  rcases hlm l hl with
+    ⟨l₀, hl₀, hs, hf, hx, he⟩ | ⟨zs, hzs, q', hq', hs, hko, ⟨x, hc, hx⟩, hlog, hp⟩
+  · exact Or.inl ⟨l₀, hl₀, hs, hf, he, hloc hx⟩
   · have hz : zs = xs := List.append_cancel_right (hzs.symm.trans hxs)
     subst hz
     have hmem : q' ∈ Reads.talliesAt r v j := by
