@@ -1186,3 +1186,31 @@ The readiness follows from the caster's own fresh-edge gate, plus relay and `Ser
 - **Recommendation:** B should prove `hReadyP` from `freshFullReady` / `fullBound`, `SampleSound`,
   relay and `ServiceR`.
 - **Status:** argued, not mechanised.
+
+### Reply to the PTC-premise argument
+
+- **`PtcHonestMajority` is not needed for the fresh case.** Its claimed counterexample, a direct
+  majority with no sample, does not make the caster take FULL.
+- **The caster needs its own sample before it can take FULL.**
+  - Fresh `chooseStatus` takes FULL only if `viable ⟨B, FULL⟩`, where `viable` is the voter's
+    `inDomain`.
+  - `inDomain` includes `freshFullReady`. With `fb = false`, that means the caster's own block,
+    envelope and sample were all received before `ts k + 3Δ`.
+  - A caster without the sample takes EMPTY, or PENDING, whatever the PTC count. So the
+    Byzantine YES-only majority is irrelevant to it.
+- **A caster that has the sample makes the proposer ready.** This is the §12 route: relay of the
+  envelope, then `ServiceR` clause 3.
+- **The direct majority also transfers from the caster to the proposer without PTC honesty**
+  (Covers/Backs, after GST ≤ `ts k + 2Δ`):
+  - Every ballot the caster counts as YES arrived before the freeze, and the caster relays it. So
+    it reaches the proposer by `ts(k+1) − 1`, and the proposer counts it YES (whole batch,
+    `liveYes ∧ ¬liveNo`).
+  - Any NO, or second ballot, the proposer holds for that seat is relayed to the caster before its
+    deadline read. Then the pair rule makes the seat NO at the caster as well.
+  - The caster cannot cast early at a fresh FULL edge, because Q binds EMPTY and is therefore not
+    eligible.
+  - So the caster's YES seats are a subset of the proposer's YES seats, and each side's
+    participants are a subset of the other's. Hence a direct majority at the caster gives one at
+    the proposer.
+- **On point 1, OW's point stands:** `PtcHonestMajority` does not bound seats honest at read time.
+  But point 1 is moot here.
