@@ -72,6 +72,51 @@ theorem proposerRead_domain_on_line (hv : (epbsSystem ep V).Valid r)
   exact anc_erase (Goldilocks.Anc.restrict .refl hFB)
 
 
+/-- **The proposer walk's domain below `x` after a reset, with the line condition read in the
+proposer's store** (as `proposerRead_domain_on_line`). Let the proposal `C` of slot `s + 1`
+be read at the proposer's cut `i`, `x`'s block `b` be held there above the finalized block at
+state height above the reset height, every honest attestation since the reset name a block at
+or below `b` or at or above a child of `b` binding `x`'s status (`hCst`), and the FULL edges of
+`x`'s line be ready in the erased read state (`hReady`). Then every node at or below `x` is in the
+proposer walk's domain over the erased read frame. -/
+theorem proposerRead_domain_on_store (hv : (epbsSystem ep V).Valid r)
+    {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g a u z)
+    {i s : Nat} {C : Beacon (Fintype.card V)} (hs : C.slot = s + 1)
+    {x : Node} {b : Beacon (Fintype.card V)}
+    (hbx : b.root = x.root)
+    (hCst : ∀ j < i, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+      r.2.point.HonestAt w r.2.horizon →
+      ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
+        let st := (Reads.atCut r (r.2.key C.proposer) i).node.fg
+        ∀ X ∈ st.tree, X.root = a.T →
+          st.Anc X b ∨ ∃ D ∈ st.tree, ChildBinds b D x.status ∧ st.Anc D X)
+    (hbk : b ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree)
+    (hFb : (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
+      (Reads.atCut r (r.2.key C.proposer) i).node.fg.F b)
+    (hh : resetHeight r g + 1 ≤ ((Reads.atCut r (r.2.key C.proposer) i).node.fg.σ b.root).h)
+    (hReady : let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
+      ∀ B ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree,
+        Extends (eraseFrame (Goldilocks.Node.frame L.node)) ⟨B.root, .full⟩ x →
+        ReadyPayload B (eraseState L.node.ac).holds (eraseState L.node.ac).sampled id) :
+    let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
+    ∀ y, Extends (eraseFrame (Goldilocks.Node.frame L.node)) y x →
+      AC.domain (Family.params L) (eraseState L.node.ac)
+        (eraseFrame (Goldilocks.Node.frame L.node)) (eraseFrame (Goldilocks.Node.frame L.node)).tree
+        y := by
+  intro L
+  have hfg : L.node.fg = (Reads.atCut r (r.2.key C.proposer) i).node.fg := by
+    have h := proposalRead_fg_eq_atCut r (r.2.key C.proposer) i s
+    rw [show slotStart r (s + 1) = 4 * r.1.ΔAC * C.slot by rw [hs]; rfl] at h
+    exact h
+  have hrL : L.node.fg.Reachable
+      (epbsAC (Family.params (Reads.atCut r (r.2.key C.proposer) i))).genesisPayload := by
+    rw [hfg]; exact (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key C.proposer) i)).1
+  obtain ⟨hbV, hTop⟩ := viable_line_at_store_erase hv hD hCst hbk hFb hh hfg
+  refine AC.domain_on_line_tree (AC.erase_injOn hrL) ?_ hbV hbx.symm hReady fun _ => hTop
+  rintro _ ⟨B, ⟨-, hFB⟩, rfl⟩
+  exact anc_erase (Goldilocks.Anc.restrict .refl hFB)
+
+
 open Classical in
 /-- **An honest supporter of an optimistic writer's quorum emitted its ballot.** The quorum is
 three quarters of the slot's committee and fewer than half of the seats are faulty by the
