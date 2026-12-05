@@ -508,6 +508,23 @@ theorem outage_holder_timeout_logged (hv : (epbsSystem ep V).Valid r) {y : V} {s
   simp only [AC.tick, hslot, ite_eq_right (not_not_intro hjoin), ite_eq_left hphase]
 
 open Classical in
+/-- At the joined timeout, a permitted seat either used its slot already or emits
+a HEAD. Sampling can change the target at this phase, not suppress emission. -/
+theorem AC.timeout_voted_or_emits {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} (self : Fin sp.n) (joined : AC.joined sp A t)
+    (timeout : t = sp.ts (sp.slot t) + sp.Δ) (seat : A.mayHead (sp.slot t) = true) :
+    A.voted = (sp.slot t : Int) ∨ ∃ e ∈ (AC.tryHead sp A Φ t self).2,
+      ∃ v : HeadVote sp.n, e.msg = .head v ∧ v.slot = sp.slot t ∧ v.signer = self := by
+  by_cases hv : A.voted = (sp.slot t : Int)
+  · exact Or.inl hv
+  right
+  have ht : ¬t < sp.ts (sp.slot t) + sp.Δ := not_lt.mpr timeout.ge
+  have hd : ¬sp.ts (sp.slot t) + sp.Δ < t := not_lt.mpr timeout.le
+  unfold AC.tryHead
+  simp only [joined, hv, hd, ht, seat, not_true_eq_false, false_or, false_and, ite_false]
+  exact ⟨_, List.mem_singleton_self _, _, rfl, rfl, rfl⟩
+
+open Classical in
 /-- A gate within the horizon is an actual first AC call, not just a time. Its
 post-state keeps the regular update of label `s`; later calls are not covered. -/
 theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {t : Time}
