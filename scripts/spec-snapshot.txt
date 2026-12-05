@@ -2630,34 +2630,32 @@ def Consensus.Valset.EpochsThrough : Consensus.Valset.CommittedLog → Nat → P
   #2766578738/2051072370
 induct Consensus.Valset.FGPolicy : Nat → Type 1
   #888224850/-
-def Consensus.Valset.FGPolicy._sizeOf_1 #1099483764/2751461713
+def Consensus.Valset.FGPolicy._sizeOf_1 #1099483764/583368125
 def Consensus.Valset.FGPolicy._sizeOf_inst #2597096945/345418155
-theorem Consensus.Valset.FGPolicy.admissible : ∀ {n : Nat} (self : Consensus.Valset.FGPolicy n), self.policy.Admissible
-  #284146866/-
-def Consensus.Valset.FGPolicy.casesOn : {n : Nat} → {motive : Consensus.Valset.FGPolicy n → Sort u} → (t : Consensus.Valset.FGPolicy n) → ((policy : Consensus.Valset.Policy (Fin n)) → (decode : Nat → List.{0} Consensus.Tx) → (epochOf : Nat → Nat) → (admissible : policy.Admissible) → motive { policy := policy, decode := decode, epochOf := epochOf, admissible := admissible }) → motive t := fun {n} {motive} t mk => Consensus.Valset.FGPolicy.rec.{u} (fun policy decode epochOf admissible => mk policy decode epochOf admissible) t
-  #1538186904/4258324523
+def Consensus.Valset.FGPolicy.casesOn : {n : Nat} → {motive : Consensus.Valset.FGPolicy n → Sort u} → (t : Consensus.Valset.FGPolicy n) → ((policy : Consensus.Valset.Policy (Fin n)) → (decode : Nat → List.{0} Consensus.Tx) → (epochOf : Nat → Nat) → motive { policy := policy, decode := decode, epochOf := epochOf }) → motive t := fun {n} {motive} t mk => Consensus.Valset.FGPolicy.rec.{u} (fun policy decode epochOf => mk policy decode epochOf) t
+  #3781761241/2293302134
 def Consensus.Valset.FGPolicy.ctorIdx #1099483764/1285835978
 def Consensus.Valset.FGPolicy.decode : {n : Nat} → Consensus.Valset.FGPolicy n → Nat → List.{0} Consensus.Tx := fun n self => self.2
   #2319476740/1739471512
 def Consensus.Valset.FGPolicy.epochOf : {n : Nat} → Consensus.Valset.FGPolicy n → Nat → Nat := fun n self => self.3
   #607356258/537219078
-ctor Consensus.Valset.FGPolicy.mk : {n : Nat} → (policy : Consensus.Valset.Policy (Fin n)) → (Nat → List.{0} Consensus.Tx) → (Nat → Nat) → policy.Admissible → Consensus.Valset.FGPolicy n
-  #1078784885/-
-def Consensus.Valset.FGPolicy.mk._flat_ctor #1078784885/562721565
-theorem Consensus.Valset.FGPolicy.mk.inj #2700240188/-
-theorem Consensus.Valset.FGPolicy.mk.injEq #1545897304/-
-def Consensus.Valset.FGPolicy.mk.noConfusion : {n : Nat} → {P : Sort u} → {policy : Consensus.Valset.Policy (Fin n)} → {decode : Nat → List.{0} Consensus.Tx} → {epochOf : Nat → Nat} → {admissible : policy.Admissible} → {policy' : Consensus.Valset.Policy (Fin n)} → {decode' : Nat → List.{0} Consensus.Tx} → {epochOf' : Nat → Nat} → {admissible' : policy'.Admissible} → Eq.{2} { policy := policy, decode := decode, epochOf := epochOf, admissible := admissible } { policy := policy', decode := decode', epochOf := epochOf', admissible := admissible' } → (HEq.{2} policy policy' → Eq.{1} decode decode' → Eq.{1} epochOf epochOf' → P) → P := fun {n} {P} {policy} {decode} {epochOf} {admissible} {policy'} {decode'} {epochOf'} {admissible'} eq k => id.{u} (Consensus.Valset.FGPolicy.noConfusion.{u} ⋯ ⋯ k)
-  #4284286651/631553598
-theorem Consensus.Valset.FGPolicy.mk.sizeOf_spec #4177322200/-
-def Consensus.Valset.FGPolicy.noConfusion : {P : Sort u} → {n : Nat} → {t : Consensus.Valset.FGPolicy n} → {n' : Nat} → {t' : Consensus.Valset.FGPolicy n'} → Eq.{1} n n' → HEq.{2} t t' → Consensus.Valset.FGPolicy.noConfusionType.{u} P t t' := fun {P} {n} {t} {n'} {t'} eq_1 eq_2 => Eq.ndrec.{imax 2 u, 1} (motive := fun {n'} => {t' : Consensus.Valset.FGPolicy n'} → HEq.{2} t t' → Consensus.Valset.FGPolicy.noConfusionType.{u} P t t') (fun {t'} eq_2 => Eq.ndrec.{u, 2} (Consensus.Valset.FGPolicy.casesOn.{u} t fun policy decode epochOf admissible k => k ⋯ ⋯ ⋯) ⋯) eq_1 eq_2
-  #2965445454/3362777600
-def Consensus.Valset.FGPolicy.noConfusionType #2047806949/4105602871
+ctor Consensus.Valset.FGPolicy.mk : {n : Nat} → Consensus.Valset.Policy (Fin n) → (Nat → List.{0} Consensus.Tx) → (Nat → Nat) → Consensus.Valset.FGPolicy n
+  #3480051035/-
+def Consensus.Valset.FGPolicy.mk._flat_ctor #3480051035/1808653726
+theorem Consensus.Valset.FGPolicy.mk.inj #4150342769/-
+theorem Consensus.Valset.FGPolicy.mk.injEq #297699904/-
+def Consensus.Valset.FGPolicy.mk.noConfusion : {n : Nat} → {P : Sort u} → {policy : Consensus.Valset.Policy (Fin n)} → {decode : Nat → List.{0} Consensus.Tx} → {epochOf : Nat → Nat} → {policy' : Consensus.Valset.Policy (Fin n)} → {decode' : Nat → List.{0} Consensus.Tx} → {epochOf' : Nat → Nat} → Eq.{2} { policy := policy, decode := decode, epochOf := epochOf } { policy := policy', decode := decode', epochOf := epochOf' } → (HEq.{2} policy policy' → Eq.{1} decode decode' → Eq.{1} epochOf epochOf' → P) → P := fun {n} {P} {policy} {decode} {epochOf} {policy'} {decode'} {epochOf'} eq k => id.{u} (Consensus.Valset.FGPolicy.noConfusion.{u} ⋯ ⋯ k)
+  #125895267/2573393884
+theorem Consensus.Valset.FGPolicy.mk.sizeOf_spec #3094312095/-
+def Consensus.Valset.FGPolicy.noConfusion : {P : Sort u} → {n : Nat} → {t : Consensus.Valset.FGPolicy n} → {n' : Nat} → {t' : Consensus.Valset.FGPolicy n'} → Eq.{1} n n' → HEq.{2} t t' → Consensus.Valset.FGPolicy.noConfusionType.{u} P t t' := fun {P} {n} {t} {n'} {t'} eq_1 eq_2 => Eq.ndrec.{imax 2 u, 1} (motive := fun {n'} => {t' : Consensus.Valset.FGPolicy n'} → HEq.{2} t t' → Consensus.Valset.FGPolicy.noConfusionType.{u} P t t') (fun {t'} eq_2 => Eq.ndrec.{u, 2} (Consensus.Valset.FGPolicy.casesOn.{u} t fun policy decode epochOf k => k ⋯ ⋯ ⋯) ⋯) eq_1 eq_2
+  #2965445454/2078351638
+def Consensus.Valset.FGPolicy.noConfusionType #2047806949/1363339664
 def Consensus.Valset.FGPolicy.policy : {n : Nat} → Consensus.Valset.FGPolicy n → Consensus.Valset.Policy (Fin n) := fun n self => self.1
   #1292122912/925553847
-recursor Consensus.Valset.FGPolicy.rec : {n : Nat} → {motive : Consensus.Valset.FGPolicy n → Sort u} → ((policy : Consensus.Valset.Policy (Fin n)) → (decode : Nat → List.{0} Consensus.Tx) → (epochOf : Nat → Nat) → (admissible : policy.Admissible) → motive { policy := policy, decode := decode, epochOf := epochOf, admissible := admissible }) → (t : Consensus.Valset.FGPolicy n) → motive t
-  #1106852965/-
-def Consensus.Valset.FGPolicy.recOn : {n : Nat} → {motive : Consensus.Valset.FGPolicy n → Sort u} → (t : Consensus.Valset.FGPolicy n) → ((policy : Consensus.Valset.Policy (Fin n)) → (decode : Nat → List.{0} Consensus.Tx) → (epochOf : Nat → Nat) → (admissible : policy.Admissible) → motive { policy := policy, decode := decode, epochOf := epochOf, admissible := admissible }) → motive t := fun {n} {motive} t mk => Consensus.Valset.FGPolicy.rec.{u} mk t
-  #1538186904/1046161523
+recursor Consensus.Valset.FGPolicy.rec : {n : Nat} → {motive : Consensus.Valset.FGPolicy n → Sort u} → ((policy : Consensus.Valset.Policy (Fin n)) → (decode : Nat → List.{0} Consensus.Tx) → (epochOf : Nat → Nat) → motive { policy := policy, decode := decode, epochOf := epochOf }) → (t : Consensus.Valset.FGPolicy n) → motive t
+  #2272316970/-
+def Consensus.Valset.FGPolicy.recOn : {n : Nat} → {motive : Consensus.Valset.FGPolicy n → Sort u} → (t : Consensus.Valset.FGPolicy n) → ((policy : Consensus.Valset.Policy (Fin n)) → (decode : Nat → List.{0} Consensus.Tx) → (epochOf : Nat → Nat) → motive { policy := policy, decode := decode, epochOf := epochOf }) → motive t := fun {n} {motive} t mk => Consensus.Valset.FGPolicy.rec.{u} mk t
+  #3781761241/3254858554
 def Consensus.Valset.Fresh : {V : Type} → [DecidableEq.{1} V] → Consensus.Valset.Policy V → Consensus.Valset.CommittedLog → Consensus.Tx → Prop := fun {V} [DecidableEq.{1} V] P pre x => And (P.authorized x) (Not (Membership.mem.{0, 0} (Prod.snd.{0, 0} (P.replay pre)) (P.replayKey x)))
   #1474350017/3718676755
 induct Consensus.Valset.InstalledPair : Type

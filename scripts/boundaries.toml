@@ -425,6 +425,18 @@ protected = true
 about = "the concrete Goldilocks obligations endpoint (simulation vocabulary is proof-side)"
 
 [[layer]]
+name = "Instances.Goldilocks.Statements.Dynasty"
+prefixes = ["ConsensusLean.Instances.Goldilocks.Statements.Dynasty"]
+expose = true
+allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "Instances.Goldilocks.Spec.Run", "Instances.Goldilocks.AsChainShape",
+         "Instances.Goldilocks.Statements.Obligations"]
+protected = true
+about = "pending dynasty headlines, outside the certified obligations endpoint until proved"
+
+[[layer]]
 name = "Instances.Goldilocks.Milestones.Spec.Common"
 prefixes = ["ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common"]
 expose = true
@@ -1994,7 +2006,8 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
          "Instances.Goldilocks.Spec.FGStore", "Instances.Goldilocks.Spec.AC",
          "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
          "Instances.Goldilocks.Spec.Run", "Instances.Goldilocks.AsChainShape",
-         "Instances.Goldilocks.Statements.Obligations", "Instances.Goldilocks.Milestones.Spec.Continuation",
+         "Instances.Goldilocks.Statements.Obligations", "Instances.Goldilocks.Statements.Dynasty",
+         "Instances.Goldilocks.Milestones.Spec.Continuation",
          "Instances.Goldilocks.Milestones.Statements.Continuation",
          "Instances.Goldilocks.Milestones.Spec.Common", "Instances.Goldilocks.Milestones.Spec.FG",
          "Instances.Goldilocks.Milestones.Spec.Frame", "Instances.Goldilocks.Milestones.Spec.Trace",
@@ -2055,7 +2068,8 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Be
          "Instances.Goldilocks.Spec.FGStore", "Instances.Goldilocks.Spec.AC",
          "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
          "Instances.Goldilocks.Spec.Run", "Instances.Goldilocks.AsChainShape",
-         "Instances.Goldilocks.Statements.Obligations", "Instances.Goldilocks.Milestones.Spec.Continuation",
+         "Instances.Goldilocks.Statements.Obligations", "Instances.Goldilocks.Statements.Dynasty",
+         "Instances.Goldilocks.Milestones.Spec.Continuation",
          "Instances.Goldilocks.Milestones.Statements.Continuation",
          "Instances.Goldilocks.Milestones.Spec.Common", "Instances.Goldilocks.Milestones.Spec.FG",
          "Instances.Goldilocks.Milestones.Spec.Frame", "Instances.Goldilocks.Milestones.Spec.Trace",

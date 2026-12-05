@@ -851,6 +851,10 @@ are the intended ones.
 
 ### Goldilocks
 
+`Instances/Goldilocks/Statements/Dynasty` contains the pending dynamic contract, premises,
+headlines and premise-realizability target. It is trusted and protected by the instance snapshot,
+but is not part of the Challenge/Solution endpoint. Promotion waits for proofs and review.
+
 The Goldilocks obligations endpoint is `Instances/Goldilocks/Statements/Obligations` (trusted surface,
 protected snapshot), stated over the Spec it reaches (`Instances/Goldilocks/Spec/`, `AsChainShape.lean`). The
 other milestone statements, and the Spec vocabulary only they use (traces, run premises, frame laws, the AC
