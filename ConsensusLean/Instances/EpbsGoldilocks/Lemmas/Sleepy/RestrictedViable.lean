@@ -30,8 +30,9 @@ variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSyst
 frame is the erased cast store `st`, a candidate `P` above the finalized tip, whose line is in
 the frozen set `S` (`hLine`), has a frozen viable descendant `W` in `S`, provided every honest
 row of positive height whose target entry is not below `P` names a target below a frozen
-descendant of `P` (`hRow`); and every frame block on `P`'s line is in the viable tree
-restricted to `S`. The horizon fault bound gives the honest rows (`cast_left_entry_row`). -/
+descendant of `P` satisfying `good` (`hRow`; `good P` holds), the witness satisfies `good`;
+and every frame block on `P`'s line is in the viable tree restricted to `S`. The horizon fault bound
+gives the honest rows (`cast_left_entry_row`). -/
 theorem sleepy_restricted_viable_line (sleepy : SleepyRun r) {v : V} {j : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
@@ -40,13 +41,14 @@ theorem sleepy_restricted_viable_line (sleepy : SleepyRun r) {v : V} {j : Nat}
     (hr : st.Reachable (epbsAC (Family.params (Reads.atCut r v (j + 1)))).genesisPayload)
     (hf : q.frame = eraseFrame st.toFrame)
     {P : Beacon (Fintype.card V)} (hP : P ∈ st.tree) (hFP : st.Anc st.F P)
+    {good : Beacon (Fintype.card V) → Prop} (hGood : good P)
     {S : Set (Beacon (Fintype.card V))}
     (hLine : ∀ B ∈ st.tree, st.Anc st.F B → st.Anc B P → eraseBlock B ∈ S)
     (hRow : ∀ Y ∈ st.tree, ∀ att ∈ Y.fgPayload,
       r.2.point.HonestAt (r.2.key att.val) r.2.horizon → 0 < att.h →
       ∀ E ∈ st.tree, E.root = att.T → ¬ st.Anc E P →
-        ∃ W ∈ st.tree, eraseBlock W ∈ S ∧ st.Anc P W ∧ st.Anc E W) :
-    ∃ W ∈ st.tree, eraseBlock W ∈ S ∧ st.Anc P W ∧
+        ∃ W ∈ st.tree, eraseBlock W ∈ S ∧ good W ∧ st.Anc P W ∧ st.Anc E W) :
+    ∃ W ∈ st.tree, eraseBlock W ∈ S ∧ good W ∧ st.Anc P W ∧
       eraseBlock W ∈ q.frame.viableHeads ∧
       ∀ B ∈ q.frame.tree, q.frame.Anc q.frame.F B →
         q.frame.Anc B (eraseBlock P) → B ∈ q.frame.viableTree S := by
@@ -77,14 +79,13 @@ theorem sleepy_restricted_viable_line (sleepy : SleepyRun r) {v : V} {j : Nat}
   have hPh : 0 + 1 ≤ (st.σ P.root).h := by
     have := ProtocolBlocks.hj_lt_h hr hP
     omega
-  obtain ⟨W, hW, hWS, -, hPW, hWv⟩ := castWalkDomain hr hP hFP (hLine P hP hFP .refl) hPh
-    (good := fun _ => True) trivial fun E hE C hC hET hEh hEC hlt => by
+  obtain ⟨W, hW, hWS, hgW, hPW, hWv⟩ := castWalkDomain hr hP hFP (hLine P hP hFP .refl) hPh
+    hGood fun E hE C hC hET hEh hEC hlt => by
       obtain ⟨Y, hY, att, hatt, hattH, hah, haT⟩ := cast_left_entry_row hr hq' hC hET hEh hEC hlt
       by_cases hEP : st.Anc E P
       · exact Or.inl hEP
-      · obtain ⟨W, hW, hWS, hPW, hEW⟩ := hRow Y hY att hatt hattH (by omega) E hE haT.symm hEP
-        exact Or.inr ⟨W, hW, hWS, trivial, hPW, hEW⟩
-  refine ⟨W, hW, hWS, hPW, hf ▸ hWv, ?_⟩
+      · exact Or.inr (hRow Y hY att hatt hattH (by omega) E hE haT.symm hEP)
+  refine ⟨W, hW, hWS, hgW, hPW, hf ▸ hWv, ?_⟩
   rw [hf]
   exact cast_frozen_line hr hP hFP hPW hWS hWv hLine
 
