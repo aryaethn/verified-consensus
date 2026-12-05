@@ -182,11 +182,13 @@ theorem dutyStep_wq (r : (epbsSystem ep V).Run) {k : Fin (pubOf r.1).n}
   rw (config := {transparency := .default}) [r.2.dutyStep_eq]
   by_cases hs : r.2.ownKey v ∈ r.2.sel ((protoOf (epbsFamily ep) r.1).role d)
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hs)]
-    obtain ⟨A, Fs, hA, hU⟩ := h.act d
+    have hU := h.act d
+    set A := (actSplit nd.st d).1
+    set Fs := (actSplit nd.st d).2
     have hc : r.2.signedCandidate v d ((protoOf (epbsFamily ep) r.1).act nd.st d).2 =
         r.2.signedCandidate v d A ++ Fs.map (sgnFwd r v) := by
       change r.2.signedCandidate v d (Family.act nd.st d).2 = _
-      rw [hA]
+      refine (congrArg (r.2.signedCandidate v d) (act_split nd.st d)).trans ?_
       unfold Model.Run.signedCandidate
       rw [ite_eq_left_of_eq_true _ _ (eq_true hs), ite_eq_left_of_eq_true _ _ (eq_true hs)]
       refine (List.filterMap_append ..).trans (congrArg (_ ++ ·) (filterMap_fwds r v _ ?_ Fs))

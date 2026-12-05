@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OwnEmit
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WrapStep
 import ConsensusLean.Lemmas.Model.Objects
 
 /-! # Carried AC messages along the node's own steps
@@ -319,6 +320,248 @@ theorem CQ.publish {L : Local ep p} (h : CQ k sH sP C F L) (origin : Option (Obj
           refine List.mem_append_right _ (List.mem_flatMap.mpr ⟨.ac l, hc, ?_⟩)
           exact List.mem_map.mpr ⟨e, he, rfl⟩
     · exact Or.inl (ho _ ho')
+
+theorem CQ.relays {U : Local ep p} (h : CQ k sH sP C F U) (rl : List (Object p.n))
+    (hr : ∀ x ∈ rl, x ∈ U.relay ∨ x ∈ U.seen) (b : List (Nat × PaymentEvidence p.n))
+    (c : List (Bid p.n × Nat)) :
+    CQ k sH sP C F {U with relay := rl, certificates := b, reservations := c} :=
+  h.step rfl (SameMay.refl _) (fun _ h => h) le_rfl (fun _ h => h) (fun _ hc => Or.inl hc)
+    hr (fun _ he => Or.inl he) (fun _ hf => Or.inl hf) (fun _ ho => Or.inl ho)
+    (fun _ hc => Or.inl hc)
+
+theorem CQ.ingest {L : Local ep p} (h : CQ k sH sP C F L) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) : CQ k sH sP C F (Family.ingest L o ds) := by
+  classical
+  unfold Family.ingest
+  split; · exact h
+  split; · exact h
+  split; · exact h
+  rename_i hfut
+  split; · exact h.same rfl (SameMay.refl _) rfl rfl rfl rfl rfl rfl
+  have hL' : CQ k sH sP C F {L with seen := o :: L.seen} :=
+    h.step rfl (SameMay.refl _) (fun _ h => List.mem_cons_of_mem _ h) le_rfl (fun _ h => h)
+      (fun _ hc => Or.inl hc) (fun _ hx => Or.inl hx) (fun _ he => Or.inl he)
+      (fun _ hf => Or.inl hf) (fun x hx => by
+        rcases List.mem_cons.mp hx with rfl | hx
+        · exact Or.inr hfut
+        · exact Or.inl hx) (fun _ hc => Or.inl hc)
+  have ho : o ∈ ({L with seen := o :: L.seen} : Local ep p).seen := List.mem_cons_self
+  dsimp only
+  split
+  · split
+    · refine CQ.publish ?_ (some o) (fun o' h' => Option.some.inj h' ▸ ho) _
+        (emitOK_onMessage _ _ _ _)
+      refine hL'.relays _ (fun x hx => ?_) _ _
+      split at hx
+      · rcases List.mem_cons.mp hx with rfl | hx
+        · exact Or.inr ho
+        · exact Or.inl hx
+      · exact Or.inl hx
+    · exact hL'
+  · split
+    · have hR := hL'.relays (o :: L.relay) (fun x hx => by
+        rcases List.mem_cons.mp hx with rfl | hx
+        · exact Or.inr ho
+        · exact Or.inl hx) L.certificates L.reservations
+      refine hR.step rfl (SameMay.refl _) (fun _ h => h) le_rfl
+        (fun _ h => List.mem_append_left _ h) (fun c hc => Or.inl ?_) (fun _ hx => Or.inl hx)
+        (fun _ he => Or.inl he) (fun _ hf => Or.inl hf) (fun _ ho => Or.inl ho)
+        (fun c hc => Or.inl ?_)
+      all_goals
+        change c ∈ _ ++ _ at hc
+        simpa [Goldilocks.Node.onAttestation] using hc
+    · exact hL'
+  · exact hL'
+  · split
+    · split
+      · split
+        · refine CQ.relays (CQ.publish ?_ (some o) (fun o' h' => Option.some.inj h' ▸ ho) _
+            (emitOK_onBlock _ _ _ _)) _ (fun x hx => ?_) _ _
+          · exact hL'.same rfl (sameMay_iff.mpr ⟨rfl, rfl⟩) rfl rfl rfl rfl rfl rfl
+          · rcases List.mem_cons.mp hx with rfl | hx
+            · exact Or.inr ho
+            · exact Or.inl hx
+        · refine CQ.publish ?_ (some o) (fun o' h' => Option.some.inj h' ▸ ho) _
+            (emitOK_onBlock _ _ _ _)
+          exact hL'.same rfl (sameMay_iff.mpr ⟨rfl, rfl⟩) rfl rfl rfl rfl rfl rfl
+      · exact hL'
+    · exact hL'
+
+theorem CQ.release {L : Local ep p} (h : CQ k sH sP C F L) :
+    CQ k sH sP C F (Family.release L) := by
+  classical
+  unfold Family.release
+  dsimp only
+  split
+  · exact h.same rfl (SameMay.refl _) rfl rfl rfl rfl rfl rfl
+  · refine h.step rfl (SameMay.refl _) (fun _ h => h) le_rfl (fun _ h => List.mem_append_left _ h)
+      (fun c hc => ?_) (fun _ hx => Or.inl hx) (fun _ he => Or.inl he) (fun _ hf => Or.inl hf)
+      (fun _ ho => Or.inl ho) (fun c hc => ?_)
+    · rcases List.mem_append.mp hc with hc | hc
+      · exact Or.inl hc
+      · obtain rfl := List.mem_singleton.mp hc
+        exact Or.inr fun x hx => (List.mem_filter.mp hx).1
+    · rcases List.mem_append.mp hc with hc | hc
+      · exact Or.inl hc
+      · obtain rfl := List.mem_singleton.mp hc
+        refine Or.inr fun au cs hf => ?_
+        unfold futureSlot at hf
+        rcases hf with ⟨v, hv, -⟩ | ⟨v, hv, -⟩ | ⟨i, hv, -⟩ <;> cases hv
+
+theorem CQ.retry {L : Local ep p} (h : CQ k sH sP C F L) (n : Nat) :
+    CQ k sH sP C F (Family.retry n L) := by
+  classical
+  induction n generalizing L with
+  | zero => exact h
+  | succ n ih =>
+    simp only [Family.retry]
+    split
+    · exact h
+    · rename_i e _
+      exact ih ((CQ.ingest (h.same (U := {L with pending := L.pending.erase e}) rfl
+        (SameMay.refl _) rfl rfl rfl rfl rfl rfl) e.1 e.2).release)
+
+theorem CQ.noteProposals {L : Local ep p} (h : CQ k sH sP C F L) (os : List (Object p.n))
+    (ds : List (Item p.n × Nat)) : CQ k sH sP C F (Family.noteProposals L os ds) :=
+  h.same rfl (sameMay_iff.mpr ⟨rfl, rfl⟩) rfl rfl rfl rfl rfl rfl
+
+theorem CQ.process {L : Local ep p} (h : CQ k sH sP C F L) (o : Object p.n)
+    (ds : List (Item p.n × Nat)) : CQ k sH sP C F (Family.process L o ds) := by
+  unfold Family.process
+  refine List.foldlRecOn (motive := CQ k sH sP C F) _ _ (h.noteProposals _ ds) ?_
+  intro U hU x _
+  exact ((hU.ingest x ds).release).retry _
+
+theorem CQ.recordOwn {L : Local ep p} (h : CQ k sH sP C F L) (c : Object p.n)
+    (ds : List (Item p.n × Nat)) : CQ k sH sP C F (Family.recordOwn L c ds) := by
+  have hu := (((h.noteProposals [c] ds).ingest c ds).release).retry
+    (if L.atTick then 0 else
+      (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)).pending.length)
+  unfold Family.recordOwn
+  dsimp only
+  generalize Family.retry (if L.atTick then 0 else
+    (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)).pending.length)
+    (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)) = U at hu ⊢
+  split
+  · split
+    · exact (hu.publish none (fun _ h => by cases h) _ (emitOK_onMessage _ _ _ _)).retry _
+    · exact hu
+  · exact hu
+
+/-- The output of a draining act: its candidates and forwards move in flight. -/
+theorem CQ.drain {U : Local ep p} (h : CQ k sH sP [] [] U) :
+    CQ k sH sP U.outbox U.forwards {U with outbox := [], forwards := []} where
+  key := h.key
+  mayH := h.mayH
+  mayP := h.mayP
+  out c hc := h.out c (by simpa using hc)
+  relay := h.relay
+  wrap := h.wrap
+  fly f hf x hx ha := (h.fwd f hf x hx ha).imp_right fun h' =>
+    h'.mono (fun y hy => by simpa using hy) le_rfl
+  fwd f hf := by cases hf
+  fut := h.fut
+  now c hc := h.now c (by simpa using hc)
+
+/-- Own candidates carrying parts of `seen`, not of a future slot, move in flight. -/
+theorem CQ.cands {L : Local ep p} (h : CQ k sH sP [] [] L) (A : List (Candidate p.n))
+    (hA : ∀ c ∈ A, (∀ x ∈ c.2, x ∈ L.seen) ∧ MsgNow L c.1) : CQ k sH sP A [] L where
+  key := h.key
+  mayH := h.mayH
+  mayP := h.mayP
+  out c hc x hx := by
+    rcases List.mem_append.mp hc with hc | hc
+    · exact (hA c hc).1 x hx
+    · exact h.out c (by simpa using hc) x hx
+  relay := h.relay
+  wrap := h.wrap
+  fly f hf := by cases hf
+  fwd f hf x hx ha := (h.fwd f hf x hx ha).imp_right fun h' =>
+    h'.mono (fun y hy => List.mem_append_right _ (by simpa using hy)) le_rfl
+  fut := h.fut
+  now c hc := by
+    rcases List.mem_append.mp hc with hc | hc
+    · exact (hA c hc).2
+    · exact h.now c (by simpa using hc)
+
+private theorem msgNow_data (L : Local ep p) (b : Body p.n) (hb : ∀ m, b ≠ .ac m) :
+    MsgNow L (.data b) := fun au cs hf => by
+  unfold futureSlot at hf
+  rcases hf with ⟨v, hv, -⟩ | ⟨v, hv, -⟩ | ⟨i, hv, -⟩ <;> cases hv
+  all_goals exact hb _ rfl
+
+/-- **An act** keeps the invariant, its candidates and forwards in flight. -/
+theorem CQ.act {L : Local ep p} (h : CQ k sH sP [] [] L) (d : Duty)
+    (htick : ∀ t, d = .tick t → t = L.time) (hrec : ∀ t, d = .receive t → L.time ≤ t)
+    (hprop : ∀ s, d = .propose s → s ≤ (params L).slot L.time) :
+    CQ k sH sP (actSplit L d).1 (actSplit L d).2 (Family.act L d).1 := by
+  classical
+  cases d with
+  | receive t =>
+    have h0 : CQ k sH sP [] [] ({L with time := t, inbox := []} : Local ep p) :=
+      h.step rfl (SameMay.refl _) (fun _ h => h) (hrec t rfl) (fun _ h => h)
+        (fun _ hc => Or.inl hc) (fun _ hx => Or.inl hx) (fun _ he => Or.inl he)
+        (fun _ hf => Or.inl hf) (fun _ ho => Or.inl ho) (fun _ hc => Or.inl hc)
+    have hU : CQ k sH sP [] [] (L.inbox.foldl (fun u e => Family.process u e.1 e.2)
+        {L with time := t, inbox := []}) := by
+      refine List.foldlRecOn (motive := CQ k sH sP [] []) _ _ h0 ?_
+      intro U hU e _
+      exact hU.process e.1 e.2
+    rw [actSplit_receive]
+    exact hU.drain
+  | tick t =>
+    obtain rfl := htick t rfl
+    rw [actSplit_tick]
+    exact (h.publish none (fun _ h => by cases h) _
+      (emitOK_acCall L.key L.node L.time .tick (fun h => nomatch h))).drain
+  | release => rw [actSplit_release]; exact h.release.drain
+  | retry => rw [actSplit_retry]; exact (h.retry _).drain
+  | propose s =>
+    rw [actSplit_propose]
+    have hm := (step_emits L.node.ac (Goldilocks.Node.frame L.node) L.time L.key .proposal
+      (fun h => nomatch h)).1
+    simp only [Family.act]
+    split
+    · refine CQ.cands ?_ [] (fun c hc => by cases hc)
+      exact h.same rfl hm rfl rfl rfl rfl rfl rfl
+    · refine CQ.cands ?_ _ fun c hc => ?_
+      · exact h.same rfl hm rfl rfl rfl rfl rfl rfl
+      obtain rfl := List.mem_singleton.mp hc
+      refine ⟨fun x hx => (List.mem_filter.mp hx).1, fun au cs hf => ?_⟩
+      unfold futureSlot at hf
+      rcases hf with ⟨v, hv, -⟩ | ⟨v, hv, -⟩ | ⟨i, hv, hlt⟩
+      · cases hv
+      · cases hv
+      · cases hv
+        exact absurd (hprop s rfl) (not_le.mpr hlt)
+  | offer s =>
+    rw [actSplit_offer]
+    simp only [Family.act]
+    split
+    · refine CQ.cands ?_ _ fun c hc => ?_
+      · exact h.same rfl (SameMay.refl _) rfl rfl rfl rfl rfl rfl
+      obtain rfl := List.mem_singleton.mp hc
+      refine ⟨(fun x hx => by cases hx), fun au cs hf => ?_⟩
+      unfold futureSlot at hf
+      rcases hf with ⟨v, hv, -⟩ | ⟨v, hv, -⟩ | ⟨i, hv, -⟩ <;> cases hv
+    · exact h.cands [] (fun c hc => by cases hc)
+  | attest =>
+    rw [actSplit_attest]
+    have hm := (step_emits L.node.ac (Goldilocks.Node.frame L.node) L.time L.key .toFG
+      (fun h => nomatch h)).1
+    simp only [Family.act]
+    split
+    · exact h.cands [] (fun c hc => by cases hc)
+    split
+    · refine CQ.cands ?_ [] (fun c hc => by cases hc)
+      exact h.same rfl hm rfl rfl rfl rfl rfl rfl
+    split
+    · refine CQ.cands ?_ [] (fun c hc => by cases hc)
+      exact h.same rfl hm rfl rfl rfl rfl rfl rfl
+    · refine CQ.cands ?_ _ fun c hc => ?_
+      · exact h.same rfl hm rfl rfl rfl rfl rfl rfl
+      obtain rfl := List.mem_singleton.mp hc
+      exact ⟨(fun x hx => by cases hx), msgNow_data _ _ fun m hm => by cases hm⟩
 
 end Consensus.EpbsGoldilocks.Family
 

@@ -359,14 +359,57 @@ theorem WQ.drain {U : Local ep p} (h : WQ k W0 R S [] U) :
   wrap e he := by simpa using h.wrap e he
   ord := by simpa using h.ord
 
+/-- The candidates of an act split into its own candidates and its drained forwards. -/
+noncomputable def actSplit (L : Local ep p) : Duty → List (Candidate p.n) × List (Forward p.n)
+  | .receive t =>
+    let U := L.inbox.foldl (fun u e => Family.process u e.1 e.2) {L with time := t, inbox := []}
+    (U.outbox, U.forwards)
+  | .tick t =>
+    let U := Family.publish L none (let r := Goldilocks.Node.acCall L.key L.node t .tick;
+      (r.1, [r.2]))
+    (U.outbox, U.forwards)
+  | .release => ((Family.release L).outbox, (Family.release L).forwards)
+  | .retry =>
+    let U := Family.retry L.pending.length L
+    (U.outbox, U.forwards)
+  | d => ((act L d).2, [])
+
+theorem actSplit_receive (L : Local ep p) (t : Time) : actSplit L (.receive t) =
+    ((L.inbox.foldl (fun u e => Family.process u e.1 e.2)
+        {L with time := t, inbox := []}).outbox,
+      (L.inbox.foldl (fun u e => Family.process u e.1 e.2)
+        {L with time := t, inbox := []}).forwards) := by rfl
+
+theorem actSplit_tick (L : Local ep p) (t : Time) : actSplit L (.tick t) =
+    ((Family.publish L none ((Goldilocks.Node.acCall L.key L.node t .tick).1,
+        [(Goldilocks.Node.acCall L.key L.node t .tick).2])).outbox,
+      (Family.publish L none ((Goldilocks.Node.acCall L.key L.node t .tick).1,
+        [(Goldilocks.Node.acCall L.key L.node t .tick).2])).forwards) := by rfl
+
+theorem actSplit_release (L : Local ep p) :
+    actSplit L .release = ((Family.release L).outbox, (Family.release L).forwards) := by rfl
+
+theorem actSplit_retry (L : Local ep p) : actSplit L .retry =
+    ((Family.retry L.pending.length L).outbox, (Family.retry L.pending.length L).forwards) :=
+  by rfl
+
+theorem actSplit_propose (L : Local ep p) (s : Nat) :
+    actSplit L (.propose s) = ((act L (.propose s)).2, []) := by rfl
+
+theorem actSplit_offer (L : Local ep p) (s : Nat) :
+    actSplit L (.offer s) = ((act L (.offer s)).2, []) := by rfl
+
+theorem actSplit_attest (L : Local ep p) : actSplit L .attest = ((act L .attest).2, []) := by rfl
+
+theorem act_split (L : Local ep p) (d : Duty) :
+    (act L d).2 = (actSplit L d).1 ++ (actSplit L d).2.map forwardCandidate := by
+  cases d <;> first | rfl | simp [actSplit]
+
 /-- **An act** queues its candidates: the protocol's candidates, then its block and message
 forwards, in flight. -/
 theorem WQ.act {L : Local ep p} (h : WQ k W0 R S [] L) (d : Duty) :
-    ∃ A Fs, (act L d).2 = A ++ Fs.map forwardCandidate ∧ WQ k W0 R S Fs (act L d).1 := by
+    WQ k W0 R S (actSplit L d).2 (act L d).1 := by
   classical
-  have nodrain : ∀ (U : Local ep p) (A : List (Candidate p.n)), WQ k W0 R S [] U →
-      ∃ A' Fs, A = A' ++ Fs.map forwardCandidate ∧ WQ k W0 R S Fs U :=
-    fun U A hU => ⟨A, [], by simp, hU⟩
   cases d with
   | receive t =>
     let S0 : Local ep p := {L with time := t, inbox := []}
@@ -376,30 +419,32 @@ theorem WQ.act {L : Local ep p} (h : WQ k W0 R S [] L) (d : Duty) :
       refine List.foldlRecOn (motive := WQ k W0 R S []) _ _ h0 ?_
       intro U hU e he
       exact hU.process (h.queue e (List.mem_append_right _ he)) e.2
-    exact ⟨_, _, rfl, hU.drain⟩
-  | tick t =>
-    exact ⟨_, _, rfl, (h.publish none (fun _ h => by cases h) _).drain⟩
-  | release => exact ⟨_, _, rfl, h.release.drain⟩
-  | retry => exact ⟨_, _, rfl, (h.retry _).drain⟩
+    exact hU.drain
+  | tick t => exact (h.publish none (fun _ h => by cases h) _).drain
+  | release => exact h.release.drain
+  | retry => exact (h.retry _).drain
   | propose s =>
+    change WQ k W0 R S [] _
     simp only [Family.act]
     split
-    · exact nodrain _ _ (h.same rfl rfl rfl rfl rfl rfl)
-    · exact nodrain _ _ (h.same rfl rfl rfl rfl rfl rfl)
+    · exact h.same rfl rfl rfl rfl rfl rfl
+    · exact h.same rfl rfl rfl rfl rfl rfl
   | offer s =>
+    change WQ k W0 R S [] _
     simp only [Family.act]
     split
-    · exact nodrain _ _ (h.same rfl rfl rfl rfl rfl rfl)
-    · exact nodrain _ _ h
+    · exact h.same rfl rfl rfl rfl rfl rfl
+    · exact h
   | attest =>
+    change WQ k W0 R S [] _
     simp only [Family.act]
     split
-    · exact nodrain _ _ h
+    · exact h
     split
-    · exact nodrain _ _ (h.same rfl rfl rfl rfl rfl rfl)
+    · exact h.same rfl rfl rfl rfl rfl rfl
     split
-    · exact nodrain _ _ (h.same rfl rfl rfl rfl rfl rfl)
-    · exact nodrain _ _ (h.same rfl rfl rfl rfl rfl rfl)
+    · exact h.same rfl rfl rfl rfl rfl rfl
+    · exact h.same rfl rfl rfl rfl rfl rfl
 
 end Consensus.EpbsGoldilocks.Family
 
