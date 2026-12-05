@@ -240,7 +240,8 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
           exact uniqueProposal_of_castReceipts (j := j + 1) hv hQ hjc1 (hcut1.symm ▸ hy)
             (hcut1.trans ht).le hRecA hMem
         obtain ⟨hSt', hCh, hEnd⟩ := deadline_prefix_of_frameWindow hh hnet hbH hwindow hg hB hBs₀
-          hcastsB hSD hSR hQ hk (by omega) hBQ hq hh' hs hy hp hpk hA hCS hPd hQd hFQ hBound hQuA hBV
+          hcastsB hSD hSR hQ hk (by omega) hBQ hq hh' hs hy hp hpk hA hCS hPd hQd hFQ hBound hQuA
+          hBV
           (cast_fullLine_ready hwindow hh hnet hQ hpos hg0 hlo hhi hzQ y j q h hq hh' hs ht hy A
             hLower.2.2.1 hLower.2.2.2)
         obtain ⟨hFresh, hEmpty⟩ := deadline_split_callbacks hv hAdm.2.2.1 hAdm.2.2.2 hnet hQ hk hks
