@@ -1,0 +1,437 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Statements.NetService
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Lemmas.Model.Objects
+
+/-! # The HEAD pool along a node's call log
+
+The chronological call log of an event links the HEAD pools of consecutive entries, from the
+cut before the event to the cut after it (`HeadTrace`, the log replay of `Sleepy/TallyIndex`
+for the pool). Every entry other than a restart only grows the pool (`AC.headStep_step`), and a
+restart is its event's only entry, so the pool after any logged entry is contained in the pool
+after its event (`entry_heads_cut`). -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+  {r : (epbsSystem ep V).Run}
+
+private def headList {n : Nat} (a : State n) := a.heads
+
+/-- A chronological log fragment tracks the HEAD pool: unlogged changes to other AC fields,
+such as installing a block's declaration, do not break a link. -/
+private inductive HeadTrace (sp : Goldilocks.AC.ACParams) :
+    Pool sp.n Node → List (LogEntry sp) → Pool sp.n Node → Prop
+  | nil (ls) : HeadTrace sp ls [] ls
+  | cons {a e es ls} : a = headList e.acPre →
+      (∀ f, e.cut = .fg f → headList e.acPost = headList e.acPre) →
+      HeadTrace sp (headList e.acPost) es ls →
+      HeadTrace sp a (e :: es) ls
+
+private theorem HeadTrace.append {sp : Goldilocks.AC.ACParams}
+    {a b c} {es fs : List (LogEntry sp)}
+    (left : HeadTrace sp a es b) (right : HeadTrace sp b fs c) :
+    HeadTrace sp a (es ++ fs) c := by
+  induction left with
+  | nil => exact right
+  | cons he hfg _ ih => exact .cons he hfg (ih right)
+
+section HeadTrace
+
+open Family CallLog
+
+variable {pub : Model.Public}
+
+private theorem HeadTrace.call (L : Local ep pub) (o : Origin pub.n)
+    (nd : Goldilocks.NodeState (epbsAC (params L)))
+    (t : Time) (c : (epbsAC (params L)).Call) :
+    let a := Goldilocks.Node.acCall L.key nd t c
+    HeadTrace (params L) (headList L.node.ac) (entries L o (a.1, [a.2])) (headList a.1.ac) := by
+  dsimp only [Goldilocks.Node.acCall, entries, List.map]
+  exact .cons rfl (fun _ h => nomatch h) (.nil _)
+
+private theorem HeadTrace.release (L : Local ep pub) :
+    HeadTrace (params L) (headList L.node.ac) [] (headList (Family.release L).node.ac) := by
+  unfold Family.release
+  dsimp only
+  split <;> exact .nil _
+
+private theorem HeadTrace.fold {α β : Type} (state : β → Local ep pub) (start : β)
+    (f : β → α → β × List (LogEntry (params (state start)))) (xs : List α)
+    (hf : ∀ b a, HeadTrace (params (state start)) (headList (state b).node.ac) (f b a).2
+      (headList (state (f b a).1).node.ac)) :
+    HeadTrace (params (state start)) (headList (state start).node.ac) (foldLog f start xs).2
+      (headList (state (foldLog f start xs).1).node.ac) := by
+  unfold foldLog
+  suffices ∀ (u : β × List (LogEntry (params (state start)))),
+      HeadTrace (params (state start)) (headList (state start).node.ac) u.2
+        (headList (state u.1).node.ac) →
+      let out := xs.foldl (fun u a => let v := f u.1 a; (v.1, u.2 ++ v.2)) u
+      HeadTrace (params (state start)) (headList (state start).node.ac) out.2
+        (headList (state out.1).node.ac)
+    from this _ (.nil _)
+  induction xs with
+  | nil => exact fun _ h => h
+  | cons a xs ih =>
+    intro u hu
+    rw [List.foldl_cons]
+    exact ih _ (hu.append (hf u.1 a))
+
+private theorem HeadTrace.ingest (L : Local ep pub) (o : Wire.Object pub.n)
+    (ds : List (Wire.Item pub.n × Nat)) (origin : Origin pub.n) :
+    HeadTrace (params L) (headList L.node.ac) (ingestLog L o ds origin).2
+      (headList (ingestLog L o ds origin).1.node.ac) := by
+  classical
+  let trace (u : Local ep pub × List (LogEntry (params L))) :=
+    HeadTrace (params L) (headList L.node.ac) u.2 (headList u.1.node.ac)
+  change trace (ingestLog L o ds origin)
+  unfold ingestLog
+  dsimp only
+  split
+  · exact .nil _
+  split
+  · exact .nil _
+  split
+  · exact .nil _
+  split
+  · exact .nil _
+  split
+  · split
+    · dsimp [trace, Goldilocks.Node.onMessage, entries]
+      exact .cons rfl (fun _ h => nomatch h) (.nil _)
+    · exact .nil _
+  · split
+    · dsimp [trace, Goldilocks.Node.onAttestation, entries]
+      exact .cons rfl (fun _ _ => rfl) (.nil _)
+    · exact .nil _
+  · exact .nil _
+  · rename_i i _
+    split
+    · rename_i k s dg _ _
+      split
+      · let B := i.beacon ep.genesisRoot dg k
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = s
+        let decl : Declaration pub.n Node := ⟨held, i.header.heads.support ∩ held⟩
+        let A := {L.node.ac with declarations := Function.update L.node.ac.declarations B.root decl}
+        let S : Local ep pub := {L with seen := o :: L.seen, node := {L.node with ac := A}}
+        let a := Goldilocks.Node.onBlock S.key S.node S.time B
+        have h : HeadTrace (params S) (headList S.node.ac) (entries S origin a)
+            (headList a.1.ac) := by
+          dsimp only [a]
+          unfold Goldilocks.Node.onBlock
+          split
+          · exact .nil _
+          · split
+            · exact .cons rfl (fun _ _ => rfl) (.nil _)
+            · dsimp only [entries, Goldilocks.Node.acCall, List.map]
+              apply HeadTrace.cons
+              · rfl
+              · intro; exact fun _ => rfl
+              · exact .cons rfl (fun _ h => nomatch h) (.nil _)
+        split <;> exact h
+      · exact .nil _
+    · exact .nil _
+
+private theorem HeadTrace.retry (n : Nat) (L : Local ep pub) :
+    HeadTrace (params L) (headList L.node.ac) (retryLog n L).2
+      (headList (retryLog n L).1.node.ac) := by
+  classical
+  induction n generalizing L with
+  | zero => exact .nil _
+  | succ n ih =>
+    rw [retryLog]
+    split
+    · exact .nil _
+    · rename_i x _
+      let S := {L with pending := L.pending.erase x}
+      let A := ingestLog S x.1 x.2 (.retry x.1)
+      exact (HeadTrace.ingest S x.1 x.2 _).append
+        ((HeadTrace.release A.1).append (ih (Family.release A.1)))
+
+private theorem HeadTrace.process (L : Local ep pub) (o : Wire.Object pub.n)
+    (ds : List (Wire.Item pub.n × Nat)) (origin : Origin pub.n) :
+    HeadTrace (params L) (headList L.node.ac) (processLog L o ds origin).2
+      (headList (processLog L o ds origin).1.node.ac) := by
+  unfold processLog
+  exact HeadTrace.fold id (noteProposals L o.parts ds) _ o.parts.reverse fun U x =>
+    let A := ingestLog U x ds origin
+    let R := Family.release A.1
+    (HeadTrace.ingest U x ds origin).append
+      ((HeadTrace.release A.1).append (HeadTrace.retry R.pending.length R))
+
+private theorem HeadTrace.own (L : Local ep pub) (o : Wire.Object pub.n)
+    (ds : List (Wire.Item pub.n × Nat)) (d : Option Duty) :
+    HeadTrace (params L) (headList L.node.ac) (recordOwnLog L o ds d).2
+      (headList (recordOwnLog L o ds d).1.node.ac) := by
+  classical
+  let A := ingestLog (noteProposals L [o] ds) o ds (.own d o true)
+  let R := Family.release A.1
+  let B := retryLog (if L.atTick then 0 else R.pending.length) R
+  have h : HeadTrace (params L) (headList L.node.ac) (A.2 ++ B.2) (headList B.1.node.ac) :=
+    (HeadTrace.ingest (noteProposals L [o] ds) o ds _).append
+      ((HeadTrace.release A.1).append (HeadTrace.retry _ R))
+  let trace (u : Local ep pub × List (LogEntry (params L))) :=
+    HeadTrace (params L) (headList L.node.ac) u.2 (headList u.1.node.ac)
+  change trace (recordOwnLog L o ds d)
+  unfold recordOwnLog
+  dsimp only
+  split
+  · rename_i P _
+    by_cases hcond : P.signer = L.key ∧ Wire.authentic o (.envelope P) ∧
+      (∃ Y u, (Y, u) ∈ B.1.node.ac.blocks ∧ P.Binds Y id)
+    · let c : (epbsAC (params L)).Call :=
+        .message (.observation ⟨P.slot, P.root, P.payload⟩)
+      let a := Goldilocks.Node.acCall B.1.key B.1.node B.1.time c
+      let U := publish B.1 none (a.1, [a.2])
+      dsimp only [B, R, A] at hcond
+      simp only [hcond]
+      exact (h.append (HeadTrace.call B.1 (.own d o false) _ _ c)).append
+        (HeadTrace.retry (if L.atTick then 0 else U.pending.length) U)
+    · dsimp only [B, R, A] at hcond
+      simp only [hcond, ite_false]
+      exact h
+  · exact h
+
+private theorem HeadTrace.act (L : Local ep pub) (d : Duty) :
+    HeadTrace (params L) (headList L.node.ac) (actLog L d).2
+      (headList (actLog L d).1.1.node.ac) := by
+  classical
+  cases d with
+  | retry => exact HeadTrace.retry _ L
+  | receive t =>
+    exact HeadTrace.fold id {L with time := t, inbox := []} _ L.inbox
+      (fun U x => HeadTrace.process U x.1 x.2 (.duty (.receive t)))
+  | tick t => exact HeadTrace.call L (.duty (.tick t)) _ t .tick
+  | release => exact HeadTrace.release L
+  | offer s =>
+    let trace (u : Local ep pub × List (Family.Candidate pub.n)) :=
+      HeadTrace (params L) (headList L.node.ac) [] (headList u.1.node.ac)
+    change trace (Family.act L (.offer s))
+    unfold Family.act
+    dsimp only
+    split <;> exact .nil _
+  | propose s =>
+    simp only [actLog]
+    split <;> dsimp [entries, Goldilocks.Node.acProposal, List.map] <;>
+      exact .cons rfl (fun _ h => nomatch h) (.nil _)
+  | attest =>
+    let trace (u : (Local ep pub × List (Family.Candidate pub.n)) × List (LogEntry (params L))) :=
+      HeadTrace (params L) (headList L.node.ac) u.2 (headList u.1.1.node.ac)
+    change trace (actLog L .attest)
+    unfold actLog
+    dsimp only
+    split
+    · exact .nil _
+    · split
+      · dsimp [trace, entries, Goldilocks.Node.acToFG, List.map]
+        exact .cons rfl (fun _ h => nomatch h) (.nil _)
+      · split <;> dsimp [trace, entries, Goldilocks.Node.acToFG, List.map] <;>
+          exact .cons rfl (fun _ h => nomatch h) (.cons rfl (fun _ _ => rfl) (.nil _))
+
+set_option linter.unusedSectionVars false in
+private theorem HeadTrace.releaseAll (y : V) (d : Option Duty)
+    (nd : EngineNode ep r.1) (cs : List (Model.protoOf (epbsFamily ep) r.1).Object) :
+    HeadTrace (params nd.st) (headList nd.st.node.ac) (releaseAllLog r.2 y d nd cs).2
+      (headList (releaseAllLog r.2 y d nd cs).1.1.st.node.ac) := by
+  induction cs generalizing nd with
+  | nil => exact .nil _
+  | cons c cs ih =>
+    let trace (u : (EngineNode ep r.1 × List (Model.protoOf (epbsFamily ep) r.1).Object) ×
+        List (LogEntry (params nd.st))) :=
+      HeadTrace (params nd.st) (headList nd.st.node.ac) u.2 (headList u.1.1.st.node.ac)
+    change trace (releaseAllLog r.2 y d nd (c :: cs))
+    rw [releaseAllLog]
+    by_cases h : Model.releasable (P := Model.protoOf (epbsFamily ep) r.1) nd.seen c &&
+      (Model.protoOf (epbsFamily ep) r.1).dependencies.ready (Model.closure nd.seen) c
+    · simp only [h, ite_true]
+      exact (HeadTrace.own nd.st c _ d).append
+        (ih ⟨(recordOwnLog nd.st c (Model.digests r.2.hash c) d).1, nd.seen ++ [c]⟩)
+    · simp only [h, Bool.false_eq_true, ite_false]
+      exact ih nd
+
+private theorem HeadTrace.duty (y : V) (nd : EngineNode ep r.1) (d : Duty) :
+    HeadTrace (params nd.st) (headList nd.st.node.ac) (dutyStepLog r.2 y nd d).2
+      (headList (dutyStepLog r.2 y nd d).1.1.st.node.ac) := by
+  let trace (u : (EngineNode ep r.1 × List (Model.protoOf (epbsFamily ep) r.1).Object) ×
+      List (LogEntry (params nd.st))) :=
+    HeadTrace (params nd.st) (headList nd.st.node.ac) u.2 (headList u.1.1.st.node.ac)
+  change trace (dutyStepLog r.2 y nd d)
+  unfold dutyStepLog
+  dsimp only
+  split
+  · exact (HeadTrace.act nd.st d).append (HeadTrace.releaseAll (r := r) y (some d)
+      ⟨(actLog nd.st d).1.1, nd.seen⟩ _)
+  · exact .nil _
+
+private theorem HeadTrace.duties (y : V) (nd : EngineNode ep r.1) (ds : List Duty) :
+    HeadTrace (params nd.st) (headList nd.st.node.ac) (runDutiesLog r.2 y nd ds).2
+      (headList (runDutiesLog r.2 y nd ds).1.1.st.node.ac) :=
+  HeadTrace.fold (fun b : EngineNode ep r.1 × List _ => b.1.st) (nd, []) _ ds
+    (fun b d => HeadTrace.duty y b.1 d)
+
+private theorem HeadTrace.tick (y : V) (nd : EngineNode ep r.1) (t : Time) :
+    HeadTrace (params nd.st) (headList nd.st.node.ac) (tickLog r.2 nd y t).2
+      (headList (tickLog r.2 nd y t).1.1.st.node.ac) := by
+  let trace (u : (EngineNode ep r.1 × List (Model.protoOf (epbsFamily ep) r.1).Object) ×
+      List (LogEntry (params nd.st))) :=
+    HeadTrace (params nd.st) (headList nd.st.node.ac) u.2 (headList u.1.1.st.node.ac)
+  change trace (tickLog r.2 nd y t)
+  unfold tickLog
+  dsimp only
+  split
+  · let P := Model.protoOf (epbsFamily ep) r.1
+    let start : EngineNode ep r.1 := ⟨P.clock nd.st t (Model.mempool r.2.inbox y t), nd.seen⟩
+    let out := (runDutiesLog r.2 y start (P.duties t)).1.1
+    exact (HeadTrace.duties (r := r) y start (P.duties t)).append
+      (HeadTrace.releaseAll (r := r) y none out (Model.gossipCandidates P out.st t))
+  · exact .nil _
+
+private theorem HeadTrace.deliver (y : V) (nd : EngineNode ep r.1)
+    (o : (Model.protoOf (epbsFamily ep) r.1).Object) (t : Time) :
+    HeadTrace (params nd.st) (headList nd.st.node.ac) (deliverLog r.2 nd y o t).2
+      (headList (deliverLog r.2 nd y o t).1.1.st.node.ac) := by
+  let P := Model.protoOf (epbsFamily ep) r.1
+  let start : EngineNode ep r.1 := ⟨P.process nd.st o (Model.digests r.2.hash o), nd.seen ++ [o]⟩
+  let out := (runDutiesLog r.2 y start (P.deliverDuties t)).1.1
+  exact (HeadTrace.duties (r := r) y start (P.deliverDuties t)).append
+    (HeadTrace.releaseAll (r := r) y none out (Model.gossipCandidates P out.st t))
+
+private theorem headTrace_atCut (y : V) (j : Nat) :
+    HeadTrace (params (Reads.atCut r y j)) (headList (Reads.atCut r y j).node.ac)
+      (eventLog r y j) (headList (Reads.atCut r y (j + 1)).node.ac) := by
+  unfold Reads.atCut eventLog
+  cases hev : r.2.events[j]? with
+  | none =>
+    have hlen := List.getElem?_eq_none_iff.mp hev
+    have hst : r.2.stateBefore (j + 1) = r.2.stateBefore j := by
+      unfold Model.Run.stateBefore
+      rw [List.take_of_length_le hlen, List.take_of_length_le (hlen.trans (Nat.le_succ j))]
+    rw [hst]
+    exact .nil _
+  | some ev =>
+    rw [r.2.stateBefore_succ hev]
+    cases ev with
+    | tick v t =>
+      by_cases hw : y = v
+      · subst v
+        simp only [Model.Run.step, ↓reduceIte]
+        rw [Function.update_self, ← tickLog_state]
+        exact HeadTrace.tick (r := r) y _ t
+      · simp only [Model.Run.step, hw, ↓reduceIte]
+        rw [Function.update_of_ne hw]
+        exact .nil _
+    | deliver v o t =>
+      by_cases hw : y = v
+      · subst v
+        simp only [Model.Run.step, ↓reduceIte]
+        rw [Function.update_self, ← deliverLog_state]
+        exact HeadTrace.deliver (r := r) y _ o t
+      · simp only [Model.Run.step, hw, ↓reduceIte]
+        rw [Function.update_of_ne hw]
+        exact .nil _
+    | restart v t =>
+      by_cases hw : y = v
+      · subst v
+        simp only [Model.Run.step, ↓reduceIte]
+        rw [Function.update_self, ← restartLog_state]
+        dsimp [restartLog, entries, Goldilocks.Node.restart, List.map]
+        exact .cons rfl (fun _ h => nomatch h) (.nil _)
+      · simp only [Model.Run.step, hw, ↓reduceIte]
+        rw [Function.update_of_ne hw]
+        exact .nil _
+
+end HeadTrace
+private theorem HeadTrace.fg_eq {sp : Goldilocks.AC.ACParams}
+    {a b} {es : List (LogEntry sp)} (h : HeadTrace sp a es b)
+    {e : LogEntry sp} (he : e ∈ es) {f} (hf : e.cut = .fg f) :
+    e.acPre.heads = e.acPost.heads := by
+  induction h with
+  | nil => cases he
+  | cons _ hfg _ ih =>
+    rcases List.mem_cons.mp he with rfl | he
+    · exact (hfg _ hf).symm
+    · exact ih he
+
+private theorem HeadTrace.sub {sp : Goldilocks.AC.ACParams} {a b} {es : List (LogEntry sp)}
+    (h : HeadTrace sp a es b) (hmono : ∀ e ∈ es, ∀ x ∈ e.acPre.heads, x ∈ e.acPost.heads) :
+    (∀ e ∈ es, ∀ x ∈ e.acPost.heads, x ∈ b) ∧ ∀ x ∈ a, x ∈ b := by
+  induction h with
+  | nil => exact ⟨fun _ h => (nomatch h), fun _ h => h⟩
+  | @cons a e es ls ha _ _ ih =>
+    obtain ⟨ih1, ih2⟩ := ih fun e' he' => hmono e' (List.mem_cons_of_mem _ he')
+    refine ⟨fun e' he' x hx => ?_, fun x hx => ?_⟩
+    · rcases List.mem_cons.mp he' with rfl | he'
+      · exact ih2 x hx
+      · exact ih1 e' he' x hx
+    · rw [ha] at hx
+      exact ih2 x (hmono e List.mem_cons_self x hx)
+
+private theorem HeadTrace.single {sp : Goldilocks.AC.ACParams} {a b} {e : LogEntry sp}
+    (h : HeadTrace sp a [e] b) : e.acPost.heads = b := by
+  cases h with
+  | cons _ _ t => cases t; rfl
+
+open Family in
+/-- **The pool after a logged entry is in the pool after its event.** -/
+theorem entry_heads_cut (hv : (epbsSystem ep V).Valid r) (y : V) {k : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y k))} (he : e ∈ eventLog r y k) :
+    ∀ x ∈ e.acPost.heads, x ∈ (Reads.atCut r y (k + 1)).node.ac.heads := by
+  have tr := headTrace_atCut (r := r) y k
+  have other : (∀ ev, r.2.events[k]? = some ev → ev.node ≠ y) → False := fun h => by
+    obtain ⟨-, h2⟩ := atCut_succ_other (r := r) y (i := k) h
+    rw [h2] at he
+    cases he
+  have mono (hres : ∀ e ∈ eventLog r y k, ∀ ℓ, e.cut = .ac ℓ → ℓ.call ≠ .restart) :
+      ∀ e ∈ eventLog r y k, ∀ x ∈ e.acPre.heads, x ∈ e.acPost.heads := by
+    intro e' he' x hx
+    cases hc : e'.cut with
+    | fg f => exact (tr.fg_eq he' hc) ▸ hx
+    | ac ℓ =>
+      obtain ⟨self, hstep⟩ := eventLog_ac_step r hv he' hc
+      have hs := (AC.headStep_step e'.acPre ℓ.frame (evtTime r k) self ℓ.call
+        (hres e' he' ℓ hc)).1
+      rw [hstep] at hs
+      exact (AC.headStep_iff.mp hs).1 x hx
+  cases hev : r.2.events[k]? with
+  | none => exact (other fun ev h => by simp [hev] at h).elim
+  | some ev =>
+    have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
+    have ht0 : 0 ≤ ev.time := by
+      have := (hv.in_horizon _ (List.getElem_mem hkl)).1
+      rwa [(List.getElem?_eq_some_iff.mp hev).2] at this
+    by_cases hn : ev.node = y
+    · cases ev with
+      | tick w t =>
+        have hn' : w = y := hn
+        subst hn'
+        have hF := HeadFrame.event w ht0 (Or.inl hev)
+        exact (tr.sub (mono hF.nores)).1 e he
+      | deliver w o t =>
+        have hn' : w = y := hn
+        subst hn'
+        have hF := HeadFrame.event w ht0 (Or.inr ⟨o, hev⟩)
+        exact (tr.sub (mono hF.nores)).1 e he
+      | restart w t =>
+        have hn' : w = y := hn
+        subst hn'
+        have hlog : eventLog r w k =
+            (CallLog.restartLog r.2 (r.2.stateBefore k w) w t).2 := by
+          simp [eventLog, hev]
+        rw [hlog] at tr he
+        simp only [CallLog.restartLog, CallLog.entries, Goldilocks.Node.restart, List.map_cons,
+          List.map_nil] at tr he
+        rw [List.mem_singleton] at he
+        subst he
+        intro x hx
+        rw [tr.single] at hx
+        exact hx
+    · exact (other fun ev' h => by rw [hev] at h; cases h; exact hn).elim
+
+end Consensus.EpbsGoldilocks
+
+end

@@ -355,23 +355,42 @@ theorem event_label_le (hv : (epbsSystem ep V).Valid r) {y : V} {j p ℓ : Nat} 
   event_label_le_of r hv (slottedConfirmation_iff.mp hx)
 
 /-- **An honest confirmation event of the proposal's slot or later, before that slot's update,
-is comparable with the proposal**: an honest HEAD of its batch slot supports it, and those
-HEADs extend the proposal (`pivot_heads`, and the next-slot carry for slot `s + 1`). -/
-theorem pivot_event_late (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
+is comparable with the proposal**: its label is the slot or the next (`event_label_le`), an
+honest HEAD of its label supports it (`SleepyReadInputs.supporter`), and those HEADs extend the
+proposal (`pivot_heads`, and the next-slot carry for slot `s + 1`). -/
+theorem pivot_event_late (hr : SleepyReadInputs ep V)
     (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
     {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
     (hready : ReadyRead ep r (r.2.key B.proposer) (evtTime r i))
     (hhold : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC))
+    (hd : updateTime r B.slot ≤ r.2.horizon)
     {y : V} {j p ℓ : Nat} {x : Node} (hy : r.2.point.HonestAt y (evtTime r j))
     (hx : SlottedConfirmation r y j p ℓ x) (hℓ : B.slot ≤ ℓ)
     (hj : evtTime r j ≤ updateTime r B.slot) :
     CompatibleNodes r x ⟨B.root, .pending⟩ := by
-  sorry
+  have hv := hrun.1.1
+  have hΔ := r.1.ΔAC_pos
+  obtain ⟨a, k, hE, haℓ, hxa⟩ := hr.supporter r hrun hsvc hy (hj.trans hd) hx
+  have hpivot := pivot_heads r hr hrun hsvc hfr hB hready hhold
+  -- the label is the proposal's slot or the next
+  have hℓ1 : ℓ ≤ B.slot + 1 := by
+    have h1 := event_label_le r hv hx
+    by_contra hc
+    have : ((B.slot + 2 : Nat) : Time) ≤ ℓ := Nat.cast_le.mpr (by omega)
+    push_cast at this
+    unfold updateTime at hj
+    nlinarith
+  have hBa : RunExtends r ⟨B.root, .pending⟩ a.target := by
+    rcases hℓ.lt_or_eq with hlt | heq
+    · exact hr.nextSlotCarry r hrun hsvc hfr hB hready hhold hpivot
+        (honest_head_exists r hrun (r.2.key B.proposer) hd) a k hE (by omega)
+    · exact hpivot a k hE (haℓ.trans heq.symm)
+  exact run_extends_total hrun.1 hxa hBa
 
 /-- **Every honest confirmation event before the update of the proposal's slot is comparable
 with the proposal.** Events of an earlier batch slot are below every honest HEAD of the
 proposal's slot (`headExtends`), which targets the proposal (`pivot_head_eq`). -/
-theorem pivot_event (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
+theorem pivot_event (hr : SleepyReadInputs ep V)
     (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
     {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
     (hready : ReadyRead ep r (r.2.key B.proposer) (evtTime r i))
@@ -389,7 +408,7 @@ theorem pivot_event (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
       (ham ▸ hlt)
     rw [htgt] at this
     exact Or.inl this
-  · exact pivot_event_late r h hr hrun hsvc hfr hB hready hhold hy hx hge hj
+  · exact pivot_event_late r hr hrun hsvc hfr hB hready hhold hd hy hx hge hj
 
 end Leaves
 
@@ -552,7 +571,7 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
       ∀ x, EventWithin r i x → CompatibleNodes r x ⟨B.root, .pending⟩ := by
     intro x' i hi x ⟨y', j, p, hj, hy', hc⟩
     obtain ⟨ℓ, hc⟩ := confirmedEvent_iff_exists_slot.mp hc
-    refine pivot_event r h hr hrun hsvc hfr hB hready hhold hdh hy' hc ?_
+    refine pivot_event r hr hrun hsvc hfr hB hready hhold hdh hy' hc ?_
     have hle := hl.cutTime_mono (j + 1) (i + 1) (by omega) (List.getElem?_eq_some_iff.mp hi).1
     change evtTime r j ≤ evtTime r i at hle
     rwa [time_of_tick hi] at hle

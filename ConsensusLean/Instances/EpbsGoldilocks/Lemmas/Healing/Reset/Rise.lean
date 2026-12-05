@@ -121,8 +121,8 @@ theorem fin_le_hj_of_signAt (hclean : CleanRun r)
     (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V)
     {y : V} {k : Nat} {a : FG.Att (Fintype.card V)} (hs : SignAt r y k a)
     (hy : r.2.point.HonestAt y (evtTime r k)) {h T : Nat} (hfin : a.fin = some (h, T)) :
-    ∃ q, h ≤ (fgBeforeCall r y k q).hj := by
-  obtain ⟨q, B, Λ', hatt⟩ := signAt_attest hs
+    ∃ q < (eventLog r y k).length, h ≤ (fgBeforeCall r y k q).hj := by
+  obtain ⟨q, hql, B, Λ', hatt⟩ := signAt_attest hs
   have hk : k < r.2.events.length := by obtain ⟨_, hk, _⟩ := hs; exact hk
   have hreach := reachable_fgBeforeCall (r := r) y k q
   obtain ⟨X, hX, hXr, -⟩ := ProtocolBlocks.source_entry hreach B
@@ -131,7 +131,7 @@ theorem fin_le_hj_of_signAt (hclean : CleanRun r)
   obtain ⟨-, -, -, -, hfp, -⟩ := FG.Record.createAtt_some hatt
   rw [hfp] at hfin
   obtain ⟨C, hC, hCj, -⟩ := finalityPair_justified hreach hX hfin
-  refine ⟨q, ?_⟩
+  refine ⟨q, hql, ?_⟩
   refine le_trans (le_of_eq hCj.symm) (hj_le_cache_of_safe hreach (V :=
     {k | r.2.point.HonestAt (r.2.key k) r.2.horizon}) ?_ ?_ hC)
   · change _ < 2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V
@@ -199,7 +199,7 @@ theorem report_row_of_above_hj (hclean : CleanRun r)
     have hkj : evtTime r k ≤ evtTime r j :=
       ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hclean.1).cutTime_mono (k + 1)
         (j + 1) (by omega) hj
-    obtain ⟨q, hq⟩ := fin_le_hj_of_signAt hclean hfault hs
+    obtain ⟨q, -, hq⟩ := fin_le_hj_of_signAt hclean hfault hs
       (fun hf => hy (r.2.faultyAt_mono hkj hf)) hfin
     have := hj_le_fgBeforeCall_of_lt (r := r) y hk q p
     omega
