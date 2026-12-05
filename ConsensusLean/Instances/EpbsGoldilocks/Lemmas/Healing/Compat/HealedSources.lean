@@ -297,18 +297,24 @@ theorem ConfirmedEvent.at {y : V} {i p : Nat} {x : Node} (h : ConfirmedEvent r y
     exact ⟨q.slot, e, he, ℓ, hc, Or.inl ⟨q, hq, hk, rfl, hx⟩⟩
   · exact ⟨_, e, he, ℓ, hc, Or.inr ⟨rfl, h⟩⟩
 
-/-- **Named input: confirmations are carried.** A confirmation output `x` of slot `m`
-(`ConfirmedEventAt`) by a reader honest at its event in `(d, z]` is below every honest ballot of a
-later slot cast by `z`, and comparable with every reset source of slot at most `m`. -/
-def ConfirmationCarried (r : (epbsSystem ep V).Run) (g z d : Time) : Prop :=
+/-- **Named input: confirmations are carried, under a per-confirmation premise `P`.** A
+confirmation output `x` of slot `m` (`ConfirmedEventAt`) by a reader honest at its event in
+`(d, z]`, with `P x m`, is below every honest ballot of a later slot cast by `z`, and comparable
+with every reset source of slot at most `m`. The adversarial check (§30/§30b) finds both clauses
+true with `P x m` = x's line FG-viable in each later voter's restricted walk set (P2), and, for a
+regular `x` whose next-slot voters hold slow (z) locks from weak saved confirmations, the anchor
+compatibility of those locks with `x` (P1). `P` is left abstract here; its supplier fixes it. -/
+def ConfirmationCarried (r : (epbsSystem ep V).Run) (g z d : Time) (P : Node → Nat → Prop) :
+    Prop :=
   ∀ v e p x m, ConfirmedEventAt r v e p x m →
-    d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) →
+    d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) → P x m →
     (∀ c j, EmittedAt r c j → m < c.slot → r.2.cutTime (j + 1) ≤ z → RunExtends r x c.target) ∧
     (∀ l n, ResetSources r g z l n → l.slot ≤ m → NodesComparable r l.target x)
 
-theorem confirmationCarried_iff {g z d : Time} : ConfirmationCarried r g z d ↔
+theorem confirmationCarried_iff {g z d : Time} {P : Node → Nat → Prop} :
+    ConfirmationCarried r g z d P ↔
     ∀ v e p x m, ConfirmedEventAt r v e p x m →
-      d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) →
+      d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) → P x m →
       (∀ c j, EmittedAt r c j → m < c.slot → r.2.cutTime (j + 1) ≤ z →
         RunExtends r x c.target) ∧
       (∀ l n, ResetSources r g z l n → l.slot ≤ m → NodesComparable r l.target x) := Iff.rfl
@@ -316,28 +322,32 @@ theorem confirmationCarried_iff {g z d : Time} : ConfirmationCarried r g z d ↔
 /-- **The regular special case of `ConfirmationCarried`'s carry clause**: a regular confirmation
 of slot `m` by a reader honest at its event in `(d, z]` is below every honest ballot of a later
 slot cast by `z`. -/
-def RegularConfirmationCarried (r : (epbsSystem ep V).Run) (d z : Time) : Prop :=
+def RegularConfirmationCarried (r : (epbsSystem ep V).Run) (d z : Time)
+    (P : Node → Nat → Prop) : Prop :=
   ∀ (v : V) (e p : Nat) (en : LogEntry (Family.params (Reads.atCut r v e))) ℓ,
     (eventLog r v e)[p]? = some en → en.cut = .ac ℓ →
     ∀ q ∈ en.acPost.tallies.take (en.acPost.tallies.length - en.acPre.tallies.length),
       q.kind = .regular → ∀ x, Confirmation.getConfirmation q.frame q.slot q.heads = some x →
-      d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) →
+      d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) → P x q.slot →
       ∀ c j, EmittedAt r c j → q.slot < c.slot → r.2.cutTime (j + 1) ≤ z →
         RunExtends r x c.target
 
-theorem ConfirmationCarried.regular {g z d : Time} (h : ConfirmationCarried r g z d) :
-    RegularConfirmationCarried r d z :=
-  fun v e p en ℓ he hc q hq hk x hx hd hz hon =>
-    (h v e p x q.slot ⟨en, he, ℓ, hc, Or.inl ⟨q, hq, hk, rfl, hx⟩⟩ hd hz hon).1
+theorem ConfirmationCarried.regular {g z d : Time} {P : Node → Nat → Prop}
+    (h : ConfirmationCarried r g z d P) : RegularConfirmationCarried r d z P :=
+  fun v e p en ℓ he hc q hq hk x hx hd hz hon hP =>
+    (h v e p x q.slot ⟨en, he, ℓ, hc, Or.inl ⟨q, hq, hk, rfl, hx⟩⟩ hd hz hon hP).1
 
 set_option backward.isDefEq.respectTransparency false in
-/-- **`SourceEventComparable` from `ConfirmationCarried`.** A reset source of slot at most the
-confirmation's slot by the comparison clause; a later one through its counted honest ballot
+/-- **`SourceEventComparable` from `ConfirmationCarried`**, given its premise `P` at every
+confirmation of a reader honest at its event in `(d, z]` (`hP`). A reset source of slot at most
+the confirmation's slot by the comparison clause; a later one through its counted honest ballot
 (`boundedHighSource_counted`), above both the source's target and, by the carry clause, the
 confirmation's output. -/
 theorem sourceEventComparable_of_carried (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z d : Time} {u : Nat}
-    (hD : DrainedAt ep r g aR u z) (hCC : ConfirmationCarried r g z d) :
+    (hD : DrainedAt ep r g aR u z) {P : Node → Nat → Prop} (hCC : ConfirmationCarried r g z d P)
+    (hP : ∀ v e p x m, ConfirmedEventAt r v e p x m → d < evtTime r e → evtTime r e ≤ z →
+      r.2.point.HonestAt v (evtTime r e) → P x m) :
     SourceEventComparable r g z d := by
   have hΔ := r.1.ΔAC_pos
   have hgσ : g ≤ 4 * r.1.ΔAC * ((g / (4 * r.1.ΔAC)).toNat + 2 : Nat) :=
@@ -346,7 +356,7 @@ theorem sourceEventComparable_of_carried (hv : (epbsSystem ep V).Valid r) [Nonem
   have hF₂ := committeeHonestHalf_of_healthy_gst hv hD.2.2.1 hgσ
   intro v e p x hd hz hon hx l n hl
   obtain ⟨m, hxm⟩ := hx.at
-  obtain ⟨hcarry, hcmp⟩ := hCC v e p x m hxm hd hz hon
+  obtain ⟨hcarry, hcmp⟩ := hCC v e p x m hxm hd hz hon (hP v e p x m hxm hd hz hon)
   by_cases hlm : l.slot ≤ m
   · exact hcmp l n hl hlm
   obtain ⟨-, c, j, hjn, hc, hcs, hlc, -⟩ :=
