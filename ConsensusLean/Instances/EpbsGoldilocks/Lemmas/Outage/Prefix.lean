@@ -13,6 +13,28 @@ open Consensus.ProtocolBlocks
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
   {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
 
+open Classical in
+/-- A retained HEAD from a non-equivocating seat is the exact stamped ballot,
+not an equivocation pair. Target resolution is separate. -/
+theorem AC.stamped_head_of_retained {n : Nat} {A : State n} {v : HeadVote n} {d : Time}
+    (hret : RetainedBefore A (.head v) d)
+    (huniq : ∀ a u b w, (a, u) ∈ A.heads → (b, w) ∈ A.heads →
+      a.slot = v.slot → b.slot = v.slot → a.signer = v.signer → b.signer = v.signer → a = b) :
+    ∃ u < d, (v, u) ∈ A.heads := by
+  have pair {a : HeadVote n}
+      (ha : a ∈ (A.heads.filter fun e => e.2 < d).map Prod.fst) :
+      ∃ u < d, (a, u) ∈ A.heads := by
+    obtain ⟨⟨b, u⟩, hb, rfl⟩ := List.mem_map.mp ha
+    obtain ⟨hbu, hu⟩ := List.mem_filter.mp hb
+    exact ⟨u, of_decide_eq_true hu, hbu⟩
+  change Pool.counts (A.heads.filter fun e => e.2 < d) v at hret
+  unfold Pool.counts at hret
+  rcases hret with h | ⟨a, ha, b, hb, hne, has, hbs, hak, hbk⟩
+  · exact pair h
+  · obtain ⟨u, _, hau⟩ := pair ha
+    obtain ⟨w, _, hbw⟩ := pair hb
+    exact (hne (huniq a u b w hau hbw has hbs hak hbk)).elim
+
 /-- Supply the restricted kernel on the original run; no all-run Sleepy premise. -/
 def OutagePrefixSupply (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
   ∀ (r : (epbsSystem ep V).Run) avail T b₀ b₁, CleanRun r → Admissible ep r avail →

@@ -14,6 +14,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Trace
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -32,28 +33,6 @@ public section
 namespace Consensus.EpbsGoldilocks.AC
 
 open Goldilocks.AC (ETime)
-
-open Classical in
-/-- A retained HEAD from a non-equivocating seat is the exact stamped ballot,
-not an equivocation pair. Target resolution is separate. -/
-theorem stamped_head_of_retained {n : Nat} {A : State n} {v : HeadVote n} {d : Time}
-    (hret : RetainedBefore A (.head v) d)
-    (huniq : ∀ a u b w, (a, u) ∈ A.heads → (b, w) ∈ A.heads →
-      a.slot = v.slot → b.slot = v.slot → a.signer = v.signer → b.signer = v.signer → a = b) :
-    ∃ u < d, (v, u) ∈ A.heads := by
-  have pair {a : HeadVote n}
-      (ha : a ∈ (A.heads.filter fun e => e.2 < d).map Prod.fst) :
-      ∃ u < d, (a, u) ∈ A.heads := by
-    obtain ⟨⟨b, u⟩, hb, rfl⟩ := List.mem_map.mp ha
-    obtain ⟨hbu, hu⟩ := List.mem_filter.mp hb
-    exact ⟨u, of_decide_eq_true hu, hbu⟩
-  change Pool.counts (A.heads.filter fun e => e.2 < d) v at hret
-  unfold Pool.counts at hret
-  rcases hret with h | ⟨a, ha, b, hb, hne, has, hbs, hak, hbk⟩
-  · exact pair h
-  · obtain ⟨u, _, hau⟩ := pair ha
-    obtain ⟨w, _, hbw⟩ := pair hb
-    exact (hne (huniq a u b w hau hbw has hbs hak hbk)).elim
 
 open Classical in
 /-- Only opponents can contribute to the unlock count if each holder's held votes are
@@ -481,7 +460,9 @@ theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {
       AC.joined sp A g ∧ sp.slot g = s + 1 ∧
         e.acPost.locks = (AC.regular sp A Φ g s).locks ∧
         e.acPost.saved = (AC.regular sp A Φ g s).saved ∧
-        ∀ v : HeadVote (Fintype.card V), v.slot = s → Consumes e g (.head v) := by
+        (∀ v : HeadVote (Fintype.card V), v.slot = s → Consumes e g (.head v)) ∧
+        (∀ B ∈ ℓ.frame.tree, ∀ P : Envelope (Fintype.card V), P.Binds B id →
+          Consumes e g (.envelope P)) := by
   let a : Time := 4 * r.1.ΔAC * s
   let g : Time := a + 6 * r.1.ΔAC
   have hΔ := r.1.ΔAC_pos
@@ -524,10 +505,12 @@ theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {
     rw [hslot, show ((s + 1 : Nat) : Int) - 1 = s by omega]
     exact restart_le_of_awake_tick hv hi (fun u hu hg' => awake u hu (hg'.trans ht))
   obtain ⟨hl, hs⟩ := AC.tick_keeps_regular L.key hjoin hslot hphase (Φ := eraseFrame f)
-  refine ⟨i, _, _, hic, htick, hi, hlog, rfl, rfl, hjoin, hslot, hl, hs, ?_⟩
-  intro v hvslot
   obtain ⟨q, hq, hqs⟩ := AC.tick_reads_regular_head L.key hjoin hslot hphase (Φ := eraseFrame f)
-  exact ⟨_, rfl, hjoin, Or.inl ⟨q, hq, hqs.trans hvslot.symm⟩⟩
+  refine ⟨i, _, _, hic, htick, hi, hlog, rfl, rfl, hjoin, hslot, hl, hs, ?_, ?_⟩
+  · intro v hvslot
+    exact ⟨_, rfl, hjoin, Or.inl ⟨q, hq, hqs.trans hvslot.symm⟩⟩
+  · intro B hB P hP
+    exact ⟨_, rfl, hjoin, Or.inl (List.ne_nil_of_mem hq), B, hB, hP⟩
 
 /-- Pre-stop service supplies retained ballots in the gate's actual input.
 The gate itself can occur after the stop; the delivery deadline cannot. -/
@@ -633,7 +616,7 @@ theorem regular_gate_arms (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) (a 
       let Φ := eraseFrame ℓ.frame
       RunExtends r a ⟨Φ.F.root, .pending⟩ ∨
         ∃ x, Extends Φ a x ∧ (⟨x, s, false, s + ep.k⟩ : Lock) ∈ e.acPost.locks := by
-  obtain ⟨i, e, ℓ, _, ht, _, he, hc, hk, _, _, hLocks, _, _⟩ :=
+  obtain ⟨i, e, ℓ, _, ht, _, he, hc, hk, _, _, hLocks, _, _, _⟩ :=
     regular_gate_logged hv s le_rfl horizon honest awake
   refine ⟨i, e, ℓ, ht, he, hc, hk, ?_⟩
   rcases coverOrRows i e ℓ ht he hc hk with hF | ⟨hTree, hRoot, hcan, hn, hVeto, hresult, hrows⟩
@@ -643,36 +626,34 @@ theorem regular_gate_arms (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) (a 
   obtain ⟨w, haw, _, hw⟩ := AC.regular_arms_slow_lock hTree hRoot hx hcan hn hax hVeto hrows
   exact Or.inr ⟨w, haw, hLocks.symm ▸ hw⟩
 
-/-- Apply pre-stop service to the logged admission, using the deadline at the
-chosen call. The exact-call transport input is specific to envelopes and does
-not assume that the service tick consumes the envelope. -/
+/-- Apply pre-stop service to an envelope consumed by the chosen call. -/
 theorem oldEnvelope_retained_before_deadline {x y : V} {i j q : Nat} {b₀ T w : Time}
     {P : Envelope (Fintype.card V)} {use : LogEntry (Family.params (Reads.atCut r y j))}
-    (pre : ACServiceBefore r b₀)
+    (hv : (epbsSystem ep V).Valid r) (pre : ACServiceBefore r b₀)
     (source : r.2.point.HonestAt x (evtTime r i) ∧ SendOrAdmitAt r x i (.envelope P) ∧
       0 ≤ evtTime r i ∧ evtTime r i ≤ T)
-    (huse : (eventLog r y j)[q]? = some use) (hcut : ∃ ℓ, use.cut = .ac ℓ)
+    (huse : (eventLog r y j)[q]? = some use) (consumes : Consumes use (evtTime r j) (.envelope P))
     (honest : r.2.point.HonestAt y (evtTime r j))
     (restart : ∀ u, lastRestart r y j = some u → u ≤ w)
-    (hstop : max T w + r.1.ΔAC ≤ b₀) (hcall : max T w + r.1.ΔAC ≤ evtTime r j)
-    (envelopePre : ServedBy r y j q (evtTime r i) (evtTime r i) (.envelope P) →
-      ∃ e₀ < deadline r y j (evtTime r i) r.1.ΔAC, (P, e₀) ∈ use.acPre.envelopes) :
+    (hstop : max T w + r.1.ΔAC ≤ b₀) (hcall : max T w + r.1.ΔAC ≤ evtTime r j) :
     ∃ e₀ < max T w + r.1.ΔAC, (P, e₀) ∈ use.acPre.envelopes := by
   obtain ⟨hx, hsrc, hi, hiT⟩ := source
-  obtain ⟨ℓ, hℓ⟩ := hcut
   have hd : deadline r y j (evtTime r i) r.1.ΔAC ≤ max T w + r.1.ΔAC := by
     unfold deadline
     cases h : lastRestart r y j with
     | none => exact add_le_add_left (hiT.trans (le_max_left ..)) _
     | some u => exact add_le_add_left (max_le_max hiT (restart u h)) _
-  obtain ⟨e₀, he₀, hP⟩ := envelopePre
-    (pre.message x i (.envelope P) hx hsrc hi y j q use ℓ honest huse hℓ
-      (hd.trans hstop) (hd.trans hcall))
-  exact ⟨e₀, he₀.trans_le hd, hP⟩
+  obtain ⟨use', hu', k, _, _, hk, _, _, _, hretain⟩ := pre.message x i (.envelope P) hx hsrc hi
+    y j q use consumes.choose honest huse consumes.choose_spec.1 (hd.trans hstop) (hd.trans hcall)
+  obtain rfl : use' = use := Option.some.inj (hu'.symm.trans huse)
+  obtain ⟨u, hu, hmem⟩ := hretain consumes
+  have hkj : k ≤ j := hk.elim Nat.le_of_lt (fun h => h.1.le)
+  exact ⟨u, hu.trans_le ((Family.deadline_mono hv hkj _ _).trans hd), hmem⟩
 
 /-- At the first call, pre-stop block relay uses the actual pre-event finalized
 tip. A deadline no later than the call puts the accepting event at a strictly
-earlier time, not just at an earlier position of the same event. -/
+earlier time, not just at an earlier position of the same event, and leaves
+the corresponding stamped AC block entry at the gate. -/
 theorem oldBlock_accepted_before_first_call (hv : (epbsSystem ep V).Valid r)
     {x y : V} {i j : Nat} {b₀ T w : Time} {B : Beacon (Fintype.card V)}
     {use : LogEntry (Family.params (Reads.atCut r y j))} (pre : ACServiceBefore r b₀)
@@ -682,7 +663,8 @@ theorem oldBlock_accepted_before_first_call (hv : (epbsSystem ep V).Valid r)
     (restart : ∀ u, lastRestart r y j = some u → u ≤ w)
     (hstop : max T w + r.1.ΔAC ≤ b₀) (hcall : max T w + r.1.ΔAC ≤ evtTime r j)
     (ha : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B) :
-    ∃ k < j, AcceptAt r y k B ∧ evtTime r k < max T w + r.1.ΔAC := by
+    ∃ k < j, AcceptAt r y k B ∧ evtTime r k < max T w + r.1.ΔAC ∧
+      ∃ u < max T w + r.1.ΔAC, (eraseBlock B, u) ∈ (Reads.atCut r y j).node.ac.blocks := by
   obtain ⟨hx, hA, hi, hiT⟩ := source
   have hd : deadline r y j (evtTime r i) r.1.ΔAC ≤ max T w + r.1.ΔAC := by
     unfold deadline
@@ -699,7 +681,9 @@ theorem oldBlock_accepted_before_first_call (hv : (epbsSystem ep V).Valid r)
     by_contra! h
     simp [eventLog, List.getElem?_eq_none h] at hlog
   have hlt := htime.trans_le ((Family.deadline_mono hv (Nat.le_of_lt hkj) _ _).trans hd)
-  exact ⟨k, hkj, ⟨hke, a, List.mem_of_getElem? hlog, hcut⟩, hlt⟩
+  have hA : AcceptAt r y k B := ⟨hke, a, List.mem_of_getElem? hlog, hcut⟩
+  obtain ⟨u, hu, hut⟩ := Family.stored_block_entry hv y hke hkj (Family.accept_tree hv hA)
+  exact ⟨k, hkj, hA, hlt, u, hut.trans_lt hlt, hu⟩
 
 open Classical in
 /-- A binding envelope retained before the service deadline gives the strict
@@ -778,21 +762,57 @@ theorem outage_cast_extends_of_service {avail : PayloadId → Time → Prop} (hS
   exact oldEnvelope_ready_of_service hS hb hav hw he' hf hH hh haw hc ht
     fun k hk ht u => samplePre k hk ht _ u
 
-/-- The first call of an honest awake tick sees the previous engine cut's
-envelopes and observations; clocking only changes the AC input. -/
+/-- The first call of an awake tick retains the previous engine cut's
+envelopes, observations, and block entries. -/
 theorem tick_first_payload_state (hv : (epbsSystem ep V).Valid r)
     {y : V} {j : Nat} {t : Time} {use : LogEntry (Family.params (Reads.atCut r y j))}
     (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
     (huse : (eventLog r y j)[0]? = some use) :
     use.acPre.envelopes = (Reads.atCut r y j).node.ac.envelopes ∧
-    use.acPre.observations = (Reads.atCut r y j).node.ac.observations := by
+    use.acPre.observations = (Reads.atCut r y j).node.ac.observations ∧
+    use.acPre.blocks = (Reads.atCut r y j).node.ac.blocks := by
   have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
     rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
     exact Finset.mem_univ _
   have hlog := eventLog_tick_first r y j t he haw hsel
   rw [List.head?_eq_getElem?, huse] at hlog
   cases Option.some.inj hlog
-  exact ⟨rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- Resolve a retained honest ballot at an explicitly earlier cutoff than the
+logged call. Pre-stop relay must deliver the block and any FULL envelope by that cutoff. -/
+theorem head_in_early_view_of_outage_service (hv : (epbsSystem ep V).Valid r)
+    {b₀ : Time} (pre : ACServiceBefore r b₀) {x y : V} {i j s : Nat} {t w c T : Time}
+    {B : Beacon (Fintype.card V)} {v : HeadVote (Fintype.card V)}
+    {use : LogEntry (Family.params (Reads.atCut r y j))} {f : Frame (Fintype.card V)}
+    (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
+    (huse : (eventLog r y j)[0]? = some use) (honest : r.2.point.HonestAt y (evtTime r j))
+    (restart : ∀ u, lastRestart r y j = some u → u ≤ w)
+    (stop : max T w + r.1.ΔAC ≤ b₀) (early : max T w + r.1.ΔAC ≤ c) (call : c ≤ evtTime r j)
+    (source : r.2.point.HonestAt x (evtTime r i) ∧ AcceptAt r x i B ∧
+      0 ≤ evtTime r i ∧ evtTime r i ≤ T)
+    (ha : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B)
+    (hs : v.slot = s) (hB : B ∈ f.tree) (hroot : B.root = v.target.root)
+    (hslot : B.slot ≤ s) (hpending : B.slot = s → v.target.status = .pending)
+    (hvote : ∃ u < c, (v, u) ∈ use.acPre.heads)
+    (full : v.target.status = .full → ∃ z k P, P.Binds B id ∧
+      Consumes use (evtTime r j) (.envelope P) ∧
+      r.2.point.HonestAt z (evtTime r k) ∧ SendOrAdmitAt r z k (.envelope P) ∧
+      0 ≤ evtTime r k ∧ evtTime r k ≤ T) :
+    v ∈ ((eraseState use.acPre).headView (eraseFrame f) s (Goldilocks.AC.ETime.of c)).support := by
+  obtain ⟨_, _, _, _, u, hu, hb⟩ := oldBlock_accepted_before_first_call hv pre source huse honest
+    restart stop (early.trans call) ha
+  rw [← (tick_first_payload_state hv he haw huse).2.2] at hb
+  have hblock : (eraseBlock B, u) ∈ (eraseState use.acPre).blocks :=
+    List.mem_map.mpr ⟨(eraseBlock B, u), hb, rfl⟩
+  refine honest_votes_in_early_view (A := eraseState use.acPre) hs hvote ?_ ?_ ?_
+  · exact ⟨eraseBlock B, ⟨B, hB, rfl⟩, hroot, hs ▸ hslot, fun h => hpending (h.trans hs)⟩
+  · exact ⟨eraseBlock B, u, hblock, hroot, hu.trans_le early⟩
+  · intro hf
+    obtain ⟨z, k, P, hb, hc, hsrc⟩ := full hf
+    obtain ⟨p, hp, hP⟩ := oldEnvelope_retained_before_deadline hv pre hsrc huse hc honest
+      restart stop (early.trans call)
+    exact ⟨P, p, eraseBlock B, u, hP, hp.trans_le early, hblock, hroot, hb⟩
 
 private theorem preCut_of_strict_time (hv : (epbsSystem ep V).Valid r)
     {j k : Nat} (hk : k ≤ r.2.events.length) (hkt : r.2.cutTime k < evtTime r j) : k ≤ j := by
@@ -808,7 +828,7 @@ theorem sample_pre_tick (hv : (epbsSystem ep V).Valid r)
     (huse : (eventLog r y j)[0]? = some use)
     (hk : k ≤ r.2.events.length) (hkt : r.2.cutTime k < evtTime r j) :
     Reads.samples (Reads.atCut r y k).node.ac ⊆ use.acPre.observations := by
-  rw [(tick_first_payload_state hv he haw huse).2]
+  rw [(tick_first_payload_state hv he haw huse).2.1]
   exact samples_mono r.2 y (preCut_of_strict_time hv hk hkt)
 
 /-- A binding envelope and sample retained strictly before a cast event are
@@ -890,13 +910,8 @@ theorem full_ready_pre_tick_of_service {avail : PayloadId → Time → Prop}
     ReadyPayload B use.acPre.holds (fun p => ∃ u < evtTime r j,
       (⟨p.slot, p.root, p.payload⟩, u) ∈ use.acPre.observations) id := by
   have hj := (List.getElem?_eq_some_iff.mp he).1
-  obtain ⟨e, hearly, hP⟩ := oldEnvelope_retained_before_deadline pre source huse
-    ⟨_, consumes.choose_spec.1⟩ hh restart stop call (fun h => by
-      obtain ⟨use', hu', k, p, a, hk, _, _, _, hretain⟩ := h
-      obtain rfl : use' = use := Option.some.inj (hu'.symm.trans huse)
-      obtain ⟨u, hu, hmem⟩ := hretain consumes
-      have hkj : k ≤ j := hk.elim Nat.le_of_lt (fun h' => h'.1.le)
-      exact ⟨u, hu.trans_le (Family.deadline_mono hv hkj _ _), hmem⟩)
+  obtain ⟨e, hearly, hP⟩ :=
+    oldEnvelope_retained_before_deadline hv pre source huse consumes hh restart stop call
   have hPj := (tick_first_payload_state hv he haw huse).1 ▸ hP
   have hPf := envelope_mono r.2 hv y hj.le le_rfl hPj
   have htime : evtTime r j = t := by simp only [evtTime, Run.cutTime, he, Event.time]
@@ -1294,7 +1309,7 @@ theorem full_parent_ready_pre_tick_of_relay (hv : (epbsSystem ep V).Valid r)
     (hf : D.acPayload.parentPayload = some C.acPayload.bid.digest) :
     ReadyPayload C use.acPre.holds (fun p => ∃ u < evtTime r j,
       (⟨p.slot, p.root, p.payload⟩, u) ∈ use.acPre.observations) id := by
-  obtain ⟨k, hkj, hA, ht⟩ :=
+  obtain ⟨k, hkj, hA, ht, _⟩ :=
     oldBlock_accepted_before_first_call hv pre source huse honest restart stop call ha
   have hD := Family.accept_tree hv hA
   rcases Family.tree_first y hD with h0 | ⟨a, hak, hnot, hnew⟩
@@ -1419,7 +1434,7 @@ theorem full_source_of_timeout_head {avail : PayloadId → Time → Prop}
     exact envelope_mono r.2 hv x (Nat.le_succ i) (Nat.succ_le_of_lt hi) hp
   · intro p hp
     change p ∈ use.acPre.observations at hp
-    rw [hstate.2] at hp
+    rw [hstate.2.1] at hp
     exact samples_mono r.2 x (Nat.le_succ i) hp
 
 /-- An actual timeout HEAD preserves the protected walk prefix if each FULL
