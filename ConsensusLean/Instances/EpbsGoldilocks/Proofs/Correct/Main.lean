@@ -159,7 +159,7 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
       (fun u dr => healAfterReset r g a u z run.1 run.2.1 dr) (line r g a z).supply
     exact (finalAnchorSeed_iff r g a z).mp hs j Q i B run
   exact correct_of_rows nonFraming finalMonotone finalAccountable
-    (healthyLive_of_anchor_steps htimeout reset healAfterReset healthy localRead seed
+    (healthyLive_of_anchor_steps htimeout reset healthy localRead seed
       (fun r g a z => finalParentTransfer_of_line r (gapTwo r g a z) (parentLine r g a z))
       finalProposalRows (fun r g a z =>
         finalCloseRows_of_report_cover r (finalAnchorReportCover_of_drained g a z) (cross r g a z)
