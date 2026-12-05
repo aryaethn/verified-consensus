@@ -7,6 +7,7 @@ import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 
 /-! # Every AC block entry is of a slot at most its stamp's
@@ -520,7 +521,13 @@ theorem blocks_event (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r
       e ∈ (Reads.atCut r v j).node.ac.blocks ∨
         (e.2 = evtTime r j ∧ ∀ f ∈ (Reads.atCut r v j).node.ac.blocks, f.1.root ≠ e.1.root) := by
   let S := (Reads.atCut r v j).node.ac.blocks
-  have hS : ∀ f ∈ S, eraseBlock f.1 = f.1 := Family.blocks_erased hv v j
+  have hS : ∀ f ∈ S, eraseBlock f.1 = f.1 := by
+    intro f hf
+    have hp := ((Family.headers_iff _).mp (Family.headers_atCut r v j) f hf).2.1
+    obtain ⟨⟨_, _, _, _, _, _, ⟨_, _, _, ev⟩⟩, _⟩ := f
+    change ev = [] at hp
+    subst hp
+    rfl
   have refl : ∀ L : Local ep (pubOf r.1), L.node.ac.blocks = S → ∀ T, NewAt S T L :=
     fun L hL T => ⟨fun f hf => hL ▸ hf, fun e he => Or.inl (hL ▸ he)⟩
   suffices h : NewAt S (evtTime r j) (Reads.atCut r v (j + 1)) from h.2
