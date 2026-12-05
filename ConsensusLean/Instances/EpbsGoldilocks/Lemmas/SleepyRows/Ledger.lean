@@ -175,6 +175,68 @@ theorem F_le_confirmedRead (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time} (
     extends_mono (Ψ := ⟨HonestBlocks r, Z, ∅⟩)
       (fun X (hX : X ∈ Φ.tree) => store_honest hv hu hy hX.1) hloc⟩
 
+/-- Genesis is below every block an honest node holds, in the run. -/
+theorem genesis_le_store (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
+    (hj : HonestCut r v j) {B : Beacon (Fintype.card V)}
+    (hB : B ∈ (Reads.atCut r v j).node.fg.tree) :
+    RunExtends r ⟨ep.genesisRoot, .pending⟩ ⟨B.root, .pending⟩ := by
+  let S := (Reads.atCut r v j).node.fg
+  obtain ⟨hr, hb, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r v j)
+  have hacc := Goldilocks.Store.accepted_tree _ _ _ _ hr
+  have hmem : ∀ X ∈ S.tree, X ∈ HonestBlocks r := fun X hX => honestBlocks_of_cut hv hj hX
+  have hg := hacc.2.2.1
+  refine ⟨_, hmem _ hg, ?_⟩
+  have h := hacc.2.2.2 B hB
+  clear hB
+  induction h with
+  | refl => exact .refl
+  | tail _ edge ih =>
+    obtain ⟨hP, hC, hpar⟩ := edge
+    obtain ⟨s, hs⟩ := boundTree_iff.mp hb _ hC _ hP hpar
+    have hn : s ≠ .pending := by rintro rfl; exact hs.2.2
+    have e₁ : RefinedEdge ⟨HonestBlocks r, S.F, ∅⟩ ⟨_, .pending⟩ ⟨_, s⟩ :=
+      ⟨_, hmem _ hP, rfl, Or.inl ⟨rfl, rfl, hn⟩⟩
+    have e₂ : RefinedEdge ⟨HonestBlocks r, S.F, ∅⟩ ⟨_, s⟩ ⟨_, .pending⟩ :=
+      ⟨_, hmem _ hP, rfl, Or.inr ⟨rfl, _, hmem _ hC, rfl, hs⟩⟩
+    exact (ih.tail e₁).tail e₂
+
+/-- **Run ancestry between two nodes of an honest frame is ancestry in that frame.** -/
+theorem extends_frame_of_run (hclean : CleanRun r) {v : V} {j : Nat} (hj : HonestCut r v j)
+    {x z : Node}
+    (hx : ∃ X ∈ (eraseFrame (Goldilocks.Node.frame (Reads.atCut r v j).node)).tree, X.root = x.root)
+    (hz : ∃ Z ∈ (eraseFrame (Goldilocks.Node.frame (Reads.atCut r v j).node)).tree, Z.root = z.root)
+    (h : RunExtends r x z) :
+    Extends (eraseFrame (Goldilocks.Node.frame (Reads.atCut r v j).node)) x z := by
+  have hv := hclean.1
+  have hinj := honestBlocks_root_inj hclean
+  let S := (Reads.atCut r v j).node.fg
+  let Φ := eraseFrame (Goldilocks.Node.frame (Reads.atCut r v j).node)
+  let Ψ : Frame (Fintype.card V) := ⟨eraseBlock '' S.tree, eraseBlock S.F, ∅⟩
+  have hΨ : ∀ X ∈ Ψ.tree, X ∈ HonestBlocks r := by
+    rintro _ ⟨Q, hQ, rfl⟩
+    exact (store_honest_erased hv hj hQ).1
+  have hΦΨ : ∀ X ∈ Φ.tree, X ∈ Ψ.tree := by
+    rintro _ ⟨Q, hQ, rfl⟩
+    exact ⟨Q, hQ.1, rfl⟩
+  have hSame : ∀ X ∈ HonestBlocks r, ∀ Y ∈ Ψ.tree, X.root = Y.root → X = Y :=
+    fun X hX Y hY he => hinj hX (hΨ Y hY) he
+  obtain ⟨hr, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r v j)
+  have hParent : ∀ Y ∈ Ψ.tree, ∀ X ∈ HonestBlocks r, Y.parent = some X.root → X ∈ Ψ.tree := by
+    rintro _ ⟨Q, hQ, rfl⟩ X hX hp
+    obtain ⟨C, hC, hCr⟩ := Store.parent_held hr hQ hp
+    have hC' := store_honest_erased hv hj hC
+    have hXC : X = eraseBlock C := hinj hX hC'.1 (show X.root = (eraseBlock C).root from hCr.symm)
+    exact ⟨C, hC, hXC.symm⟩
+  obtain ⟨Z, hZ, hZr⟩ := hz
+  obtain ⟨C, hC, hext⟩ := h
+  obtain ⟨hΨe, -⟩ := extends_pullback (Φ := ⟨HonestBlocks r, C, ∅⟩) hSame hParent
+    ⟨Z, hΦΨ Z hZ, hZr⟩ hext
+  refine (extends_transport (Φ := Ψ) (Ψ := Φ) ?_ ?_ hx hΨe).1
+  · intro X hX Y hY he
+    exact hinj (hΨ X hX) (hΨ Y (hΦΨ Y hY)) he
+  · rintro _ ⟨QB, hQB, rfl⟩ _ ⟨QC, hQC, rfl⟩ hp
+    refine ⟨QC, ⟨hQC, hQB.2.tail ⟨hQB.1, hQC, hp⟩⟩, rfl⟩
+
 /-- **Pending ancestry gives the exact proposal on the confirmed chain.** -/
 theorem onChain_of_runExtends (hclean : CleanRun r) {i : Nat} {B : Beacon (Fintype.card V)}
     (hB : Proposed ep r i B) {v : V} {u : Time} (hu : ReadyRead ep r v u)

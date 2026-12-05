@@ -159,31 +159,6 @@ theorem confirmed_prefix_of_runExtends (hclean : CleanRun r) {v w : V} {i k : Na
   rw [out_confirmed_eq, out_confirmed_eq]
   exact compare_retained_ledgers r v w i k hxv hxw hXr common he
 
-/-- Genesis is below every block an honest node holds, in the run. -/
-private theorem genesis_le_store (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
-    (hj : HonestCut r v j) {B : Beacon (Fintype.card V)}
-    (hB : B ∈ (Reads.atCut r v j).node.fg.tree) :
-    RunExtends r ⟨ep.genesisRoot, .pending⟩ ⟨B.root, .pending⟩ := by
-  let S := (Reads.atCut r v j).node.fg
-  obtain ⟨hr, hb, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r v j)
-  have hacc := Goldilocks.Store.accepted_tree _ _ _ _ hr
-  have hmem : ∀ X ∈ S.tree, X ∈ HonestBlocks r := fun X hX => honestBlocks_of_cut hv hj hX
-  have hg := hacc.2.2.1
-  refine ⟨_, hmem _ hg, ?_⟩
-  have h := hacc.2.2.2 B hB
-  clear hB
-  induction h with
-  | refl => exact .refl
-  | tail _ edge ih =>
-    obtain ⟨hP, hC, hpar⟩ := edge
-    obtain ⟨s, hs⟩ := boundTree_iff.mp hb _ hC _ hP hpar
-    have hn : s ≠ .pending := by rintro rfl; exact hs.2.2
-    have e₁ : RefinedEdge ⟨HonestBlocks r, S.F, ∅⟩ ⟨_, .pending⟩ ⟨_, s⟩ :=
-      ⟨_, hmem _ hP, rfl, Or.inl ⟨rfl, rfl, hn⟩⟩
-    have e₂ : RefinedEdge ⟨HonestBlocks r, S.F, ∅⟩ ⟨_, s⟩ ⟨_, .pending⟩ :=
-      ⟨_, hmem _ hP, rfl, Or.inr ⟨rfl, _, hmem _ hC, rfl, hs⟩⟩
-    exact (ih.tail e₁).tail e₂
-
 /-- **Genesis is below every confirmed read at an honest cut.** -/
 theorem genesis_le_confirmed (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
     (hj : HonestCut r v j) :

@@ -70,6 +70,11 @@ structure SleepyReadInputs : Prop where
       (a : HeadVote (Fintype.card V)), r.2.point.HonestAt w (evtTime r j) →
       (eventLog r w j)[q]? = some e → e.cut = .ac ℓ → (∃ em ∈ ℓ.emits, em.msg = .head a) →
       s < a.slot → RunExtends r x a.target
+  /-- Every stored lock target is genesis or below an earlier honest confirmation event
+  (stock `SleepyInvariantUpTo.locks`, `Node/Defs.lean:157`). -/
+  locksAnchored : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+    ACServiceBefore r r.2.horizon → AnchoredFrames r → ∀ y i, HonestCut r y i →
+    ∀ l ∈ (Reads.atCut r y i).node.ac.locks, Anchored r i l.target
 
 /-- The HEAD extension input is the Sleepy invariant lane's `headExtends`. -/
 theorem SleepyReadInputs.of_record
@@ -83,9 +88,12 @@ theorem SleepyReadInputs.of_record
       ACServiceBefore r r.2.horizon → AnchoredFrames r → ∀ y u, ReadyRead ep r y u →
       RunExtends r (localAt ep r y u).node.ac.latestConfirmed (confirmedRead r y u) ∨
         RunExtends r (localAt ep r y u).node.ac.latestConfirmed
-          ⟨(localAt ep r y u).node.fg.F.root, .pending⟩) :
+          ⟨(localAt ep r y u).node.fg.F.root, .pending⟩)
+    (locks : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
+      ACServiceBefore r r.2.horizon → AnchoredFrames r → ∀ y i, HonestCut r y i →
+      ∀ l ∈ (Reads.atCut r y i).node.ac.locks, Anchored r i l.target) :
     SleepyReadInputs ep V :=
-  ⟨mono, read, _root_.Consensus.EpbsGoldilocks.headExtends⟩
+  ⟨mono, read, _root_.Consensus.EpbsGoldilocks.headExtends, locks⟩
 
 end Consensus.EpbsGoldilocks
 

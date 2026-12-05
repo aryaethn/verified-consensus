@@ -5,6 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Proposal
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Lemmas.Model.Laws
@@ -93,7 +94,54 @@ theorem regular_not_vetoed (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep 
       (eraseFrame (Goldilocks.Node.frame (Reads.atCut r y k).node)).tree, X.root = c.root) :
     ¬ AC.veto (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
       (eraseFrame (Goldilocks.Node.frame (Reads.atCut r y k).node)) (evtTime r k) c := by
-  sorry
+  have hv := hrun.1.1
+  have hkl := hc.event_lt_length
+  have hcut : HonestCut r y k := by
+    refine ⟨hkl.le, fun hf => hy (r.2.faultyAt_mono ?_ hf)⟩
+    have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+    exact hl.cutTime_mono k (k + 1) (Nat.le_succ k) hkl
+  obtain ⟨hT, hR, hFmem, hanch, -⟩ := Family.frame_wellFormed_atCut r y k
+  have hcE : EventWithin r (k + 1) c :=
+    ⟨y, k, p, Nat.lt_succ_self k, hy, confirmedEvent_iff_exists_slot.mpr ⟨m, hc⟩⟩
+  have hFc := hanch c hcΦ
+  -- every stored lock target in the frame is comparable with the result
+  have hlocks : ∀ l ∈ (eraseState (Reads.atCut r y k).node.ac).locks,
+      (Family.params (Reads.atCut r y k)).slot (evtTime r k) ≤ l.expiry →
+      (∃ B ∈ (eraseFrame (Goldilocks.Node.frame (Reads.atCut r y k).node)).tree,
+        B.root = l.target.root) →
+      Extends (eraseFrame (Goldilocks.Node.frame (Reads.atCut r y k).node)) c l.target ∨
+        Extends (eraseFrame (Goldilocks.Node.frame (Reads.atCut r y k).node)) l.target c := by
+    intro l hl _ hlΦ
+    have hla := hr.locksAnchored r hrun hsvc hfr y k hcut l hl
+    have hrun_cmp : CompatibleNodes r c l.target := by
+      rcases hla with hg | ⟨x, hx, hlx⟩
+      · -- the target is genesis, below every node of the frame
+        right
+        obtain ⟨QZ, hQZ, hZe⟩ := hFmem
+        have hg' := genesis_le_store hv hcut hQZ.1
+        rw [hg]
+        refine RunExtends.trans hg' ⟨eraseBlock QZ, frame_honest hv hcut _ ⟨QZ, hQZ, rfl⟩, ?_⟩
+        refine extends_mono (Ψ := ⟨HonestBlocks r, eraseBlock QZ, ∅⟩) (frame_honest hv hcut) ?_
+        have hzr : (eraseBlock QZ).root =
+            (eraseFrame (Goldilocks.Node.frame (Reads.atCut r y k).node)).F.root :=
+          congrArg Goldilocks.Block.root hZe
+        rw [show (⟨QZ.root, .pending⟩ : Node) = ⟨(eraseFrame (Goldilocks.Node.frame
+          (Reads.atCut r y k).node)).F.root, .pending⟩ from by
+            rw [← hzr]; rfl]
+        exact hFc
+      · have hx' : EventWithin r (k + 1) x := by
+          obtain ⟨y', j, p', hj, hy', hc'⟩ := hx
+          exact ⟨y', j, p', by omega, hy', hc'⟩
+        rcases h.EventSafety r hrun hsvc hfr (k + 1) x c hkl hx' hcE with hxc | hcx
+        · exact Or.inr (RunExtends.trans hlx hxc)
+        · exact run_extends_total hrun.1 hcx hlx
+    rcases hrun_cmp with h1 | h1
+    · exact Or.inl (extends_frame_of_run hrun.1 hcut hcΦ hlΦ h1)
+    · exact Or.inr (extends_frame_of_run hrun.1 hcut hlΦ hcΦ h1)
+  have hcmp := AC.anchor_comparable (sp := Family.params (Reads.atCut r y k))
+    (A := eraseState (Reads.atCut r y k).node.ac) (t := evtTime r k) hFc
+    (fun l hl => AC.live_comparable hR hlocks hl)
+  exact fun hv' => hcmp.elim hv'.1 hv'.2
 
 /-- **In the proposal's slot every honest HEAD extends it**, the proposer ready at its slot
 start and honest one delay later. -/
