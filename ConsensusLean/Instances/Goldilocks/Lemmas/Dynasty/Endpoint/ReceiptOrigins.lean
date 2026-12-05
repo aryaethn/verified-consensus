@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Receipts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Engine
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.History
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Chains
 
 public section
 namespace Consensus.Goldilocks.Dynasty.AsChainShape
@@ -19,10 +21,59 @@ theorem receiptOrigin_iff {sp : AC.ACParams} {R : Registry sp.n} {binding : Vote
       Store.Reachable encodeAC (goldilocksNode sp).genesisPayload st.fg ∧ r ∈ receipts st B := by
   rfl
 
+private theorem block_tree_grows {sp : AC.ACParams} {R : Registry sp.n}
+    {binding : VoteBinding} (st : State sp R binding) (B : Blk sp) :
+    st.fg.toStore.tree ⊆
+      (Node.onBlock encodeAC st.envelope.self st.node st.envelope.now B).1.fg.toStore.tree := by
+  classical
+  unfold Node.onBlock
+  split
+  · exact Set.Subset.rfl
+  · split
+    · exact Set.Subset.rfl
+    · rename_i next hn
+      change st.fg.toStore.tree ⊆ next.toStore.tree
+      rw [Store.onBlock_tree hn]
+      exact Set.subset_insert _ _
+
+private theorem recorded_candidate_held {sp : AC.ACParams} {R : Registry sp.n}
+    {binding : VoteBinding} (st : State sp R binding) (B : Blk sp)
+    (hs : Store.Reachable encodeAC (goldilocksNode sp).genesisPayload st.fg)
+    {r : Receipt sp R} (hr : r ∈ receipts st B) :
+    ∀ b ∈ r.candidate, ∃ X ∈
+      (Node.onBlock encodeAC st.envelope.self st.node st.envelope.now B).1.fg.toStore.tree,
+      Store.blockView encodeAC X = b := by
+  classical
+  obtain ⟨hcan, _, htest⟩ := mem_receipts st B hr
+  obtain ⟨next, hn⟩ := test_admission st B htest
+  have timely : ¬ sp.toParams.slotOf st.envelope.now < B.slot := by
+    intro h
+    unfold Node.blockTests at htest
+    rw [ite_eq_left h] at htest
+    cases htest
+  have hreach := hs.tail (Or.inl ⟨B, hn⟩)
+  obtain ⟨pr, t, hp, _, _, _, _, he⟩ := Store.onBlock_eq_some hn
+  have hc : r.candidate = (next.chains B.root).map (Store.blockView encodeAC) := by
+    rw [he]
+    dsimp only [Params.fg]
+    rw [Function.update_self]
+    simpa only [hp, Option.getD_some, List.map_append, List.map_singleton] using hcan
+  intro b hb
+  rw [hc] at hb
+  obtain ⟨X, hX, rfl⟩ := List.mem_map.mp hb
+  refine ⟨X, ?_, rfl⟩
+  have hm := Store.chains_mem hreach B.root X hX
+  unfold Node.onBlock
+  rw [ite_eq_right timely]
+  dsimp only [State.node]
+  rw [hn]
+  exact hm
+
 private def Origins {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
     (st : State sp R binding) : Prop :=
   Store.Reachable encodeAC (goldilocksNode sp).genesisPayload st.fg ∧
-    ∀ r ∈ st.consumed, ReceiptOrigin (binding := binding) r
+    ∀ r ∈ st.consumed, ReceiptOrigin (binding := binding) r ∧
+      ∀ b ∈ r.candidate, ∃ X ∈ st.fg.toStore.tree, Store.blockView encodeAC X = b
 
 private theorem block_origins {sp : AC.ACParams} {R : Registry sp.n}
     {binding : VoteBinding} (st : State sp R binding) (B : Blk sp) (h : Origins st) :
@@ -40,8 +91,11 @@ private theorem block_origins {sp : AC.ACParams} {R : Registry sp.n}
   · intro r hr
     change r ∈ st.consumed ++ receipts st B at hr
     rcases List.mem_append.mp hr with hr | hr
-    · exact h.2 r hr
-    · exact ⟨st, B, h.1, hr⟩
+    · refine ⟨(h.2 r hr).1, ?_⟩
+      intro b hb
+      obtain ⟨X, hX, he⟩ := (h.2 r hr).2 b hb
+      exact ⟨X, block_tree_grows st B hX, he⟩
+    · exact ⟨⟨st, B, h.1, hr⟩, recorded_candidate_held st B h.1 hr⟩
 
 private theorem one_origins {sp : AC.ACParams} {R : Registry sp.n}
     {binding : VoteBinding} (io : VoteAuth sp.n binding) (st : State sp R binding)
@@ -53,7 +107,11 @@ private theorem one_origins {sp : AC.ACParams} {R : Registry sp.n}
   split
   · exact block_origins st _ h
   · exact h
-  · exact ⟨h.1.tail (Or.inr ⟨_, rfl⟩), h.2⟩
+  · refine ⟨h.1.tail (Or.inr ⟨_, rfl⟩), ?_⟩
+    obtain ⟨atts, he⟩ := Goldilocks.Store.onAttestation_eq st.fg.toStore ‹_›
+    dsimp only [adapter, apply, relayIf, State.node, Node.onAttestation]
+    rw [he]
+    exact h.2
   · exact h
 
 mutual
@@ -106,7 +164,17 @@ private theorem poll_origins {sp : AC.ACParams} {R : Registry sp.n}
     Origins (pollBatch release st t).1 := by
   refine ⟨Simulation.pollBatch_reachable _ _ _ t h.1, ?_⟩
   rw [pollBatch_consumed]
-  exact h.2
+  intro r hr
+  refine ⟨(h.2 r hr).1, ?_⟩
+  intro b hb
+  obtain ⟨X, hX, he⟩ := (h.2 r hr).2 b hb
+  have kept := Simulation.pollBatch_keeps
+    (fun fg : Store sp.toParams (AC.Payload sp.n) R => X ∈ fg.toStore.tree)
+    (fun fg a h => by
+      obtain ⟨atts, he⟩ := Goldilocks.Store.onAttestation_eq fg.toStore a
+      change X ∈ (fg.toStore.onAttestation a).tree
+      rw [he]; exact h) st release t hX
+  exact ⟨X, kept, he⟩
 
 end Consensus.Goldilocks.Dynasty.AsChainShape
 
@@ -153,12 +221,8 @@ private theorem act_origins
     rw [dite_eq_left hn]
     exact AsChainShape.poll_origins _ _ (t : Time) h
 
-/-- All consumed tests originate at a reachable pre-handler state, including failed tests. -/
-theorem consumed_origin (v : V) (i : Nat)
-    (r : AsChainShape.Receipt (S.params (pubOf E) hn)
-      (policyRegistry (P (Fintype.card V))))
-    (hr : r ∈ (stateAt S P rho hn v i).consumed) :
-    AsChainShape.ReceiptOrigin (binding := S.vote) r := by
+private theorem engine_origins (v : V) (i : Nat) :
+    AsChainShape.Origins (stateAt S P rho hn v i) := by
   have step : ∀ w, (∀ v, HasOrigins S P hn (w v).st) →
       ∀ e v, HasOrigins S P hn (rho.step w e v).st := by
     intro w hw e v
@@ -205,7 +269,36 @@ theorem consumed_origin (v : V) (i : Nat)
     induction es with
     | nil => exact fun _ h => h
     | cons e es ih => exact fun w h => ih _ (step w h e)
-  exact (fold (rho.events.take i) rho.initWorld init v).2 r hr
+  exact fold (rho.events.take i) rho.initWorld init v
+
+/-- All consumed tests originate at a reachable pre-handler state, including failed tests. -/
+theorem consumed_origin (v : V) (i : Nat)
+    (r : AsChainShape.Receipt (S.params (pubOf E) hn)
+      (policyRegistry (P (Fintype.card V))))
+    (hr : r ∈ (stateAt S P rho hn v i).consumed) :
+    AsChainShape.ReceiptOrigin (binding := S.vote) r := by
+  exact ((engine_origins S P rho hn v i).2 r hr).1
+
+/-- Every consumed candidate, including a failed test, consists of actual held
+blocks in this reader's store at the given engine cut. -/
+theorem consumed_candidate_held (v : V) (i : Nat)
+    (r : AsChainShape.Receipt (S.params (pubOf E) hn)
+      (policyRegistry (P (Fintype.card V))))
+    (hr : r ∈ (stateAt S P rho hn v i).consumed) :
+    ∀ b ∈ r.candidate, ∃ X ∈ (stateAt S P rho hn v i).fg.toStore.tree,
+      Store.blockView AsChainShape.encodeAC X = b := by
+  exact ((engine_origins S P rho hn v i).2 r hr).2
+
+/-- A newly consumed receipt's whole candidate is held in the post-event reader
+store. This also covers failed tests and needs no honesty premise. -/
+theorem new_consumed_candidate_held (v : V) (i : Nat)
+    (r : AsChainShape.Receipt (S.params (pubOf E) hn)
+      (policyRegistry (P (Fintype.card V))))
+    (hr : r ∈ (stateAt S P rho hn v (i + 1)).consumed.drop
+      (stateAt S P rho hn v i).consumed.length) :
+    ∀ b ∈ r.candidate, ∃ X ∈ (stateAt S P rho hn v (i + 1)).fg.toStore.tree,
+      Store.blockView AsChainShape.encodeAC X = b := by
+  exact consumed_candidate_held S P rho hn v (i + 1) r (List.mem_of_mem_drop hr)
 
 end Consensus.Goldilocks.Dynasty.Simulation
 end
