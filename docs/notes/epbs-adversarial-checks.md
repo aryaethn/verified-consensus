@@ -2329,3 +2329,190 @@ ePBS already has the same split in `voterFinalized_comparable` (`Compat/CarryRun
   - Honest confirmations from slot s on are compatible with B, because their majorities contain honest slot-s ballots ⪰ B, or slot-(s+1) early casts on slot-(s+1) blocks ⪰ B.
   - Earlier confirmations need the vote carry: slot-s ballots ⪰ x and ⪰ B makes x comparable with B.
 - **Without the premise:** an honest node that confirmed a block x off B's line before slot s, with an honest slot-s majority not extending x, would break `hT`. That contradicts Sleepy AC safety, so the premise is the Sleepy safety core, not a new assumption.
+
+### §21c: §21b repaired within faulty < n/3 (adv3)
+
+**A3's objection to §21b stands.** At `ts k + 2Δ`, `regular (k−1)` reads every held slot-(k−1)
+ballot as a participant (`Spec/AC.lean:247-249`); only support is cut at `ts(k−1)+2Δ`. f3's two
+ballots are both held by then (relayed), so participants = 10, f3 drops out of the
+non-wildcard score (`Ballots.lean:120-125`), and B has 5: `10 < 2·5` fails. `getConfirmation`
+then returns P's line, and the lock test at `AC.lean:259` ranges over ancestors of that
+confirmation, so B is not locked. The f3 equivocation cannot be kept: any slot-(k−1) ballot a
+stopper holds before `freeze k = ts(k−1)+3Δ` reaches every locker by `ts k < ts k + 2Δ`.
+
+**Why the crossers/stoppers split cannot be repaired.** A node that locks B at `regular (k−1)`
+also crosses to B at its slot-k walk (its walk view holds a superset of the early support, gives
+wildcard credit, and has no more participants). So lockers ⊆ crossers. The FG quorum needs
+≥ q − F = 7 − 3 = 4 honest lockers, so ≥ 4 honest crossers voting ⟨B,EMPTY⟩, while `e ≤ f`
+at the caster needs e ≤ 3 faulty FULL votes. In general it needs q ≤ 2F < 2n/3, which is false.
+
+**Repair: split the slot-k crossers by status, not by beacon.** n = 10, faulty f1–f3, honest
+h1–h7, head committee = all 10, FG q = 7 (`FG/State.lean:42`). X = {h1,h2}, Y = {h3..h7}.
+- **Slot k−1 (faulty proposer, faulty builder).** B = child of P, height h(P)+1, h(P) ≥ H+2.
+  B reaches all honest before `ts(k−1)+Δ`; all 10 vote ⟨B,PENDING⟩ (the faulty ones once,
+  before `ts(k−1)+2Δ`). The builder gives X the envelope at `ts(k−1)+2Δ−ε` and X's samples
+  arrive just after; PTC seats ⊆ X ∪ faulty (or a faulty PTC majority, which
+  `OracleBoundedPtcImmunity` allows), so the PTC count is a direct YES majority.
+- **Locks.** `regular (k−1)` at `ts k + 2Δ`: 10 single held ballots, 10 early ballots on B:
+  `getConfirmation = ⟨B,PENDING⟩`, `10 ≤ 2·10`, fast lock on ⟨B,PENDING⟩ at all 7 honest
+  (6 early B ballots would already do: `10 < 12`). FG updates run at every public time
+  (`Family.lean:323-326`), after `acTick` in the same tick, so from `ts k + 2Δ` every honest
+  FG source is B (`AC.lean:401-407`) and the 7 honest rows justify B's entry.
+- **Slot k (faulty proposer, no block).** Fresh split at B (`ForkChoice.lean:72-79`): slot-(k−1)
+  ballots are PENDING origin votes, so e = f = 0 and the PTC decides.
+  - X: block, envelope and sample before `freeze k` → `freshFullReady`, FULL in the domain,
+    `directMajority` → ⟨B,FULL⟩.
+  - Y: envelope relayed from X arrives at `e₀ ∈ (ts(k−1)+2Δ, ts(k−1)+3Δ)`; ServiceR allows the
+    sample up to `e₀+Δ` (`Statements/Protocol.lean:77-86`), so it arrives after `freeze k`.
+    Observations are local duties, never relayed (`Family.lean:82`). `freshFullReady` fails,
+    FULL is not in the domain → ⟨B,EMPTY⟩.
+  - f1–f3 vote ⟨B,FULL⟩, delivered before `freeze(k+1)` to everyone.
+  - Slot-k votes: f = 5 (2 honest + 3 faulty), e = 5, 10 participants.
+- **Slot k+1, honest proposer p.** p's read has no Q: hmax = h(P)+1, P viable, `parentViable B`.
+  Older split at B (`ForkChoice.lean:53-61`): FULL needs `10 < 2·5`, false → EMPTY. Q binds
+  ⟨B,EMPTY⟩ and carries the 7 rows (`proposalAttestations`), so Q justifies B and has height
+  h(P)+2 (decided in `scratch/adv2/OlderWaiver.lean`).
+- **Every honest slot-(k+1) caster, p included,** holds Q: hmax = h(P)+2, P not viable, B viable
+  with J = B. The anchor is ⟨B,PENDING⟩ (the slot-(k−1) lock; nothing conflicts with it). Older
+  split at B: waiver applies, Y's samples are in by `ts k`, `targetStamp ⟨B,FULL⟩ < freeze(k+1)`
+  (`AC.lean:215-216`), e ≤ f → FULL. No child binds FULL, so the HEAD is ⟨B,FULL⟩.
+- **Delays.** Every honest send and relay is delivered within Δ, so GST can be ≤ ts(k−1)−Δ.
+  Heights after the reset climb normally; h(P) ≥ H+2 keeps every honest row above F1's signature.
+
+**Fixture:** `scratch/adv3/Repair21b.lean` (`older_split_55`, `fresh_split_X`, `fresh_split_Y`,
+`regular_counts`, plus the decided FG states of `OlderWaiver`).
+
+**Generic shape.** Nothing here is exotic: in a healthy slot the honest proposal Q normally
+justifies its parent's entry and raises hmax by one, so Q's grandparent is viable at Q's
+proposer and not at Q's casters. Any older split at Q's parent with e ≤ f ≤ participants/2 then
+splits them. The faulty builder's sample timing is what produces e ≤ f ≤ c/2 without a beacon split.
+
+### §24: ACHealing.heal_after_reset — FAILS (§21c run)
+
+The guards: `DrainedAt ep r g a u z → HealedFrom r u z` (`Milestones/Statements/Healing.lean:97-98`;
+`HealedFrom` at 28-30), no FrameWindow, no HealthyBatch. Take u = drainTime ≤ k−1, Q (slot k+1),
+and C = the honest slot-(k+2) proposal, z ≥ slotStart(k+2)+6Δ.
+- All 7 honest slot-(k+1) ballots and the 3 faulty ones are ⟨B,FULL⟩. C's proposer (unrestricted)
+  sees FULL with a strict majority (`10 < 2·10`), so FULL is eligible whatever `parentViable`
+  says, and e = 0 ≤ f. C binds ⟨B,FULL⟩ under B. Also every honest node optimistically locks
+  ⟨B,FULL⟩ in slot k+1 (actual 10 ≥ ¾·10), so later anchors sit on ⟨B,FULL⟩ and Q stays orphaned.
+- Q ⋠ C with u ≤ Q.slot < C.slot. **`heal_after_reset` is false as stated.**
+
+### §25: dropped
+
+Refined closed NextSlotFastCarry without needing every next-slot target to be high.
+
+### §27: FinalOpeningHeads — FAILS (§21c run)
+
+`FinalOpeningHeads` (`Lemmas/Reductions/FinalHeight.lean:281`): under HealthyRun and
+`DrainedAt … Q.slot z`, every honest slot-Q.slot HEAD targets ⟨Q,PENDING⟩.
+- In §21c every honest slot-(k+1) HEAD, Q's proposer's own included, is ⟨B,FULL⟩.
+- Premises: HealthyRun (GST ≤ ts(k−1)−Δ, 3 < 10/3), DrainedAt at Q.slot = k+1 (drainTime ≤ k+1),
+  `max g 0 + 4Δ ≤ slotStart(k+1) ≤ z`. All met.
+- **The opening case does not help.** Make Q the first honest proposal at or after drainTime
+  (drainTime = k−1, slots k−1 and k faulty). Only h(P) ≥ H+2 is used, which the 2k+5 post-reset
+  slots provide. Requiring Q to be the opening does not exclude the run.
+- What would exclude it: a premise that pins hmax across Q's arrival (FrameWindow, which fails
+  here by construction), PromptHeads at Q's slot (G4(b)'s route), or a Spec change keying the
+  older FULL waiver on B's own head viability (§21 option (v)), under which p and q agree
+  (B is a viable head at both).
+
+### §26: Sleepy slot-(s+1) restricted walk set keeps the honest slot-s line
+
+**Question.** At an honest slot-(s+1) cast, S = blocks stamped before `freeze(s+1) = ts s + 3Δ`
+or below a slot-(s+1) block (`AC.lean:211-214`). x = ⟨X,st⟩ or X, a line every honest slot-s
+ballot extends, with no slot-s block on it. Can `viableTree S ≠ ∅` exclude x's line because the
+only viable head above it is a late old-slot block?
+
+**Verdict: HOLDS-WITH-PREMISE** (argued). The premise is §23's hT at status level: every honest
+FG row signed before the cast names an entry compatible with x as a node. This is the Sleepy
+vote carry: an honest fast lock target lies below an honest confirmation, and honest slot-s
+ballots extend it.
+
+**Argument.**
+- **X ∈ S.** Honest slot-s voters held X by `ts s + Δ`; relay gives it to the caster by
+  `ts s + 2Δ < freeze(s+1)`.
+- **What makes a block viable is honest-named.** `IsViable` (`FG/Store/View.lean:19-21`) depends on
+  hmax, hj and J. With quorum q > faulty, the top entry E at height hmax−1 (if `hj+1 < hmax`) or
+  J (if `hj+1 = hmax`) is named by an honest row (target or timeout, §19), and E is viable.
+- **E ∈ S.** The signer held E. If it signed before `ts s + 2Δ`, relay puts E in S. If it signed
+  later, its source lies below a live fast lock with `l.slot+2 ≥` the current slot. That lock is
+  optimistic for slot ≤ s or `regular (s−1)` (`regular s` runs after the cast). Either way it is
+  extended by an honest slot-j ballot with j ≤ s (faulty < ½ of participants), whose voter held
+  E by `ts s + Δ`. Blocks are accepted after their parents, so ancestors of E are stamped no later.
+- **Case split on hT.**
+  - E ⪰ x: E ∈ S is viable, and the child of X on E's line is in S, so x is in the domain
+    (`AC.lean:128-131`).
+  - E ⪯ X: then h(X) ≥ hmax−1 and J ⪯ X or `hj+1 < hmax`, so X is itself a viable head in S.
+  - The status-level premise excludes E on the sibling status ⟨X,st'⟩.
+- **A late old-slot block D** can raise hmax only through a justified entry E named by honest
+  rows, which is in S by the above. D itself need not be in S.
+
+**Residual (same-instant boundary).** A row signed at exactly `ts(s+1)+Δ` from an optimistic
+slot-(s+1) lock, carried in a faulty block delivered at that instant before the caster's tick.
+Its entry lies below a slot-(s+1) block C, but C need not be in the caster's tree. This closes
+if same-time deliveries are processed after the cast tick, or with a zero-delay exclusion.
+Not traced further.
+
+**Without the status-level premise** an honest slot-(s−1) lock on ⟨X,st'⟩ would make E sit on
+the sibling status: S keeps E and drops ⟨X,st⟩. That is a carry failure, not a late-block issue.
+
+### §28: report_follow's induction (OH) under FrameWindow with a faulty slot-(k−1) proposer
+
+**Question.** Is every horizon-honest slot-k seat ballot above L (target RunExtends
+⟨L.root,.pending⟩), where L is the last warm honest proposal, given that the slot-(k−1) ballots are?
+
+**Verdict: HOLDS-WITH-PREMISE** (argued). The premise is (ii)'s threshold: honest seats whose
+slot-(k−1) ballot is held *and resolved* at the caster before `freeze k` number more than
+committeeSize/2, not just more than the other participants.
+
+**(i) Cover.** Honest slot-(k−1) ballots are cast by `ts(k−1)+Δ` with their target held, so
+ballot and target reach the caster before `freeze k`. A FULL target also needs the envelope
+stamp (`targetStamp`, `AC.lean:95-98`). That needs envelope relay, or the ServiceR bound with the
+voter's own receipt.
+
+**(ii) Unlock (`AC.lean:144-152`).** Only locks with `l.slot < k−1` are trimmed. dest is the
+deepest x ⪯ l.target with `2·|conflict(x)| < committeeSize`. Honest ballots above L conflict with
+every x incomparable with L. So an incompatible lock is trimmed to the meet iff
+2·(honest resolved seats) ≥ committeeSize: **the denominator is committeeSize, not participants.**
+CommitteeHonestHalf in the "outnumber the other participants" form is not enough. Example:
+c = 10, 4 honest and 3 others present: an incompatible lock survives, the anchor can be off L's
+line, and the walk starts there. HeadFaultBound (3F < c) with every honest seat horizon-honest
+gives it. Points ⪯ meet survive because faulty conflicts < c/2.
+- **Untrimmed slot-(k−1) locks** are optimistic (`regular (k−1)` runs after the cast). They need
+  ¾·c actual extenders, so at least one honest ballot above L extends the target, and the target
+  is comparable with L.
+- **So the anchor is comparable with L.** If the anchor is above L, done.
+
+**(iii) Cast-through (`ForkChoice.lean:86-105`)** from anchor ⪯ L.
+- **Beacon edges.** The L-line child has > participants/2 (wildcards add equivocators to every
+  child equally), so it passes the gate and strictly beats every sibling. That includes a faulty
+  slot-k block, which bypasses the gate via `C.slot = slot` but scores only equivocators.
+- **Older splits on L's line.**
+  - If L's line takes FULL: f > part/2 makes FULL eligible whatever `parentViable` says, and
+    e < f.
+  - If EMPTY: e > f, so FULL wins only if ⟨A,EMPTY⟩ is not in the domain.
+  - **The parent-viability waiver never decides against an honest majority.** It only matters
+    when f ≤ part/2. F7/§21 needs the honest votes split across statuses, which the IH excludes.
+  - FrameWindow is used only for the domain (L's line in `viableTree S`, with hmax and J pinned),
+    not for the waiver.
+- **The domain needs L's FULL ancestors' payloads at the caster:** ReadyPayload, and for the
+  restricted walk `targetStamp ⟨A,FULL⟩ < freeze k`. Without them FULL drops out of the domain
+  and EMPTY wins against the honest majority. L's proposer held them (SampleSound gives avail by
+  ts(L.slot)), and ServiceR delivers the sample within Δ of envelope receipt. The envelope stamp
+  before `freeze k` needs envelope relay, as in (i).
+- **The fresh split** is at the slot-(k−1) block only. If that block is above L, every status is
+  above L. Otherwise the walk never reaches it.
+- **tryHead's `ready` retreat** (`AC.lean:291-297`) stays above L for the same payload reason
+  (samples before `ts k + Δ`).
+
+**Same-slot earlier casts.** An early slot-k cast happens only when the walk ends at a slot-k
+block. The walk passes L's line first, so the cast is above L. Earlier same-slot casts do not
+change the slot-(k−1) view, which is frozen at `freeze k`. Only the merged declarations of a
+unique slot-k proposal can add slot-(k−1) names, and those add only faulty participants, which
+the c/2 margin covers. Per-event induction is needed only to carry the IH's cover; the walk
+itself reads no slot-k ballot.
+
+**Supply list:** honest resolved seats > c/2 (HeadFaultBound plus horizon honesty), envelope
+relay or ServiceR before `freeze k` for FULL targets and L's FULL ancestors, FrameWindow for
+L-line viability, and the IH at slot k−1.
