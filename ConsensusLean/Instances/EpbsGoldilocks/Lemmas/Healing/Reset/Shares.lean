@@ -269,7 +269,11 @@ private theorem held_fgBeforeCall_of_relay (hv : (epbsSystem ep V).Valid r)
   exact held_atCut_of_served_accept hnet hcatch hxk ha hkt hy hj hjz hcj hd (fun _ hl => hF hl)
 
 open Goldilocks FGProjection.RunCuts in
+<<<<<<< HEAD
 private theorem fgBeforeCall_honestBlocks (hv : (epbsSystem ep V).Valid r)
+=======
+theorem fgBeforeCall_honestBlocks (hv : (epbsSystem ep V).Valid r)
+>>>>>>> e82cdf2818
     {y i p} (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i)) :
     (fgBeforeCall r y i p).tree ⊆ HonestBlocks r := by
   intro B hB
