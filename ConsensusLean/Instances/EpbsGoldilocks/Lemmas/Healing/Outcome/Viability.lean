@@ -354,6 +354,47 @@ theorem opening_height_of_accept_above_seed (hclean : CleanRun r)
     hcoh.1 (hsub'.trans hcut) hcut hD (hsub' hD)
   exact ⟨hsub' hD, hEq ▸ hDh⟩
 
+open Goldilocks FGProjection.RunCuts in
+/-- Use the ancestry conclusion of high-lock carry on a ballot of an older
+slot. The signed parent must be comparable with the ballot target and not
+older than it: comparability alone can put the seed above the signed parent. -/
+theorem opening_height_of_carried_ballot (hclean : CleanRun r)
+    {H ρ j p : Nat} {b : HeadVote (Fintype.card V)} {D : Beacon (Fintype.card V)}
+    (hD : HonestProposal r j D)
+    (seed : ∃ x i, i ≤ r.2.events.length ∧ ∃ R ∈ (Reads.atCut r x i).node.fg.tree,
+      R.root = ρ ∧ H < ((Reads.atCut r x i).node.fg.σ R.root).h)
+    (carry : ∃ R ∈ HonestBlocks r, R.root = ρ ∧ ∃ T ∈ HonestBlocks r,
+      T.root = b.target.root ∧ Anc (HonestBlocks r) R T) :
+    let y := r.2.key D.proposer
+    let pre := fgBeforeCall r y j p
+    let post := fgBeforeCall r y j (p + 1)
+    let cut := (Reads.atCut r y (j + 1)).node.fg
+    pre.onBlock D = some post →
+    pre.Reachable (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload →
+    pre.tree ⊆ cut.tree → post.tree ⊆ cut.tree →
+    (∀ P ∈ pre.tree, D.parent = some P.root → ∀ T ∈ HonestBlocks r, T.root = b.target.root →
+      T.slot ≤ P.slot ∧ (Anc (HonestBlocks r) T P ∨ Anc (HonestBlocks r) P T)) →
+    D ∈ cut.tree ∧ H < (cut.σ D.root).h := by
+  intro y pre post cut hstep hpre hsub hpost hline
+  obtain ⟨P, _, hparent, hP⟩ := held_parent_of_accept_replay hclean.1 hD hstep hpre hsub
+  obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := carry
+  have hS : HonestBlocks r ⊆ HeldBlocks r := by
+    rintro B ⟨v, k, _, _, _, _, _, hb⟩
+    exact mem_heldBlocks.mpr ⟨v, k, hb⟩
+  have hcoh := held_coherent r hclean.1 hclean.2 hS
+  have hTP : Anc (HonestBlocks r) T P := by
+    obtain ⟨hslot, hTP | hPT⟩ := hline P hP hparent T hT hTr
+    · exact hTP
+    by_cases h : P = T
+    · subst P; exact .refl
+    · exact (not_lt_of_ge hslot ((hPT.slot_le hcoh).2 h)).elim
+  obtain ⟨x, i, hi, R', hR', hR'r, hR'h⟩ := seed
+  have hU := held_coherent r hclean.1 hclean.2 (S := HeldBlocks r) subset_rfl
+  have hEq := hU.1 (mem_heldBlocks.mpr ⟨x, i, hR'⟩) (hS hR) (hR'r.trans hRr.symm)
+  subst R'
+  exact opening_height_of_accept_above_seed hclean hi (List.getElem?_eq_some_iff.mp hD.1.1).1
+    hR' hR'h (hRT.trans hTP) hparent hpre hsub hpost hP hstep
+
 open FGProjection.RunCuts in
 /-- The report's strict height bound passes to an honest holder of its descendant.
 Only the report store needs an internal-call replay; the holder is at an engine cut. -/
