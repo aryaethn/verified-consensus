@@ -281,6 +281,39 @@ theorem confWalkDomainPending_writtenLock {g z : Time} {σ s₀ N M : Nat} {top 
     obtain ⟨-, c, ic, -, hc, hcs, hlc, -, hch⟩ := writtenLock_counted hh.1.1 hh.1.2 hzH hCH hl
     exact ⟨hl.2.2.1, c, ic, hc, hcs, hlc, hch⟩) hW hg hzN hseed
 
+/-- **The walk domain up to a written lock's PENDING node, fast or slow, in a frame window**
+(`confWalkDomainPending_of_counted` with `writtenAny_counted`; the window start bounds `g` below
+`ts(σ - 1)`). -/
+theorem confWalkDomainPending_writtenAny {g z : Time} {σ s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g z)
+    (hzH : z ≤ r.2.horizon) (hCH : CommitteeHonestHalf r σ)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hzN : z ≤ slotStart r N + 2 * r.1.ΔAC)
+    (hseed : ∃ i B, HonestProposal r i B ∧ HeadsTargetProposal r B ∧ s₀ ≤ B.slot ∧
+      B.slot ≤ σ) :
+    ConfWalkDomainPending r z (WrittenAny r σ z) := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  obtain ⟨i, B, hB, hcasts, hBs₀, hBσ⟩ := hseed
+  have hsσ : s₀ ≤ σ := hBs₀.trans hBσ
+  have hσ1 : 1 ≤ σ := by
+    by_contra! h0
+    have h : s₀ = 0 := by omega
+    simp only [h, slotStart, Nat.cast_zero, mul_zero] at hg
+    linarith only [hg, le_max_right g 0, hΔ]
+  have hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat) := by
+    have hs : (σ : Time) = ((σ - 1 : Nat) : Time) + 1 := by
+      exact_mod_cast (show σ = (σ - 1) + 1 by omega)
+    have h1 : slotStart r s₀ ≤ slotStart r σ :=
+      mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hsσ) (by linarith only [hΔ])
+    change 4 * r.1.ΔAC * (s₀ : Time) ≤ 4 * r.1.ΔAC * (σ : Time) at h1
+    change max g 0 + 4 * r.1.ΔAC ≤ 4 * r.1.ΔAC * (s₀ : Time) at hg
+    rw [hs, mul_add, mul_one] at h1
+    linarith only [h1, hg, le_max_left g 0]
+  exact confWalkDomainPending_of_counted hh hnet hzH (fun l n hl => by
+    obtain ⟨-, c, ic, -, hc, hcs, hlc, -, hch⟩ :=
+      writtenAny_counted hh.1.1 hh.1.2 hnet hzH hh.2.2 hCH hσ1 hgσ hl
+    exact ⟨hl.2.1, c, ic, hc, hcs, hlc, hch⟩) hW hg hzN ⟨i, B, hB, hcasts, hBs₀, hBσ⟩
+
 end Consensus.EpbsGoldilocks
 
 end
