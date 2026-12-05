@@ -234,7 +234,7 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     simpa only [htime] using margin
   have hg : g ≤ slotStart r B.slot := (le_max_left g 0).trans
     ((le_add_of_nonneg_right (mul_nonneg (by decide) r.1.ΔAC_pos.le)).trans hslotMargin)
-  have hmargin : g + 6 * r.1.ΔAC ≤ d := add_le_add_right hg _
+  have hmargin : g + 6 * r.1.ΔAC ≤ d := add_le_add_left hg _
   have same := sameSlotConfirmationsComparable_of_drained hclean.1 hclean.2 hD hmargin P
   have early : CarriedOn r g z d d P := carriedOn_iff.mpr
     (fun _ _ _ _ _ _ hlo hhi => (not_lt_of_ge hhi hlo).elim)
