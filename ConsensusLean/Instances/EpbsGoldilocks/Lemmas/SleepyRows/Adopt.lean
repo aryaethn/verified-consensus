@@ -5,6 +5,7 @@ import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Proposal
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReaderBatch
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
@@ -47,26 +48,6 @@ def HeadsAbove (r : (epbsSystem ep V).Run) (m : Nat) (b : Node) : Prop :=
 section Leaves
 
 variable (r : (epbsSystem ep V).Run)
-
-/-- **The update reads a strict honest majority above `b`.** Every honest HEAD of slot `m`
-extends `b`; the reader is ready within four delays after its update. Then a node `x` above
-`b` (`b` itself, or the reader's finalized root when `b` is below it) is a candidate with an
-early, unique vote from each signer of a set `H` that outnumbers the other participants. -/
-theorem reader_batch (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
-    (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r) {y : V} {k m : Nat} {u : Time}
-    (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
-    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC) {b : Node}
-    (hheads : HeadsAbove r m b) :
-    let L := Reads.atCut r y k
-    let A := eraseState L.node.ac
-    let Φ := eraseFrame (Goldilocks.Node.frame L.node)
-    ∃ x H, Confirmation.Candidate Φ m x ∧ RunExtends r b x ∧
-      (∀ k ∈ H, ∃ a ∈ (A.headView Φ m ⊤).held, a.signer = k ∧
-        a ∈ (A.headView Φ m (Goldilocks.AC.ETime.of
-          ((Family.params L).ts m + 2 * (Family.params L).Δ))).support ∧ Extends Φ x a.target ∧
-        ∀ a' ∈ (A.headView Φ m ⊤).held, a'.signer = k → a' = a) ∧
-      ((A.headView Φ m ⊤).participants \ H).card < H.card := by
-  sorry
 
 /-- **An honest regular result is not vetoed**: every stored lock target is below genesis or an
 earlier event (stock `SleepyInvariantUpTo.locks`, `Node/Defs.lean:157`), and events agree. -/
@@ -219,14 +200,18 @@ theorem exists_ready (hrun : SleepyRun r) {t : Time} (ht0 : 0 ≤ t) (hth : t �
 theorem update_adopts_of_heads (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
     (hrun : SleepyRun r) (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
     {y : V} {u : Time} {m : Nat} (hy : ReadyRead ep r y u) (hdu : updateTime r m ≤ u)
-    (hud : u < updateTime r m + 4 * r.1.ΔAC) {b : Node} (hheads : HeadsAbove r m b) :
+    (hud : u < updateTime r m + 4 * r.1.ΔAC) {b : Node} (hb : b.status = .pending)
+    (hheads : HeadsAbove r m b) :
     ∃ k, r.2.events[k]? = some (.tick y (updateTime r m)) ∧
       (∃ p c, SlottedConfirmation r y k p m c ∧ RunExtends r b c) ∧
       RunExtends r b (Reads.atCut r y (k + 1)).node.ac.latestConfirmed := by
   have hv := hrun.1.1
   obtain ⟨k, hk, hjoin⟩ := update_tick hv hy hdu hud
   obtain ⟨x, H, hx, hbx, hVotes, hMaj⟩ :=
-    reader_batch r h hrun hsvc hfr hk hy hdu hud hheads
+    reader_batch h hrun hsvc hk hy hdu hud hb
+      fun a ha ham => by
+        obtain ⟨w, j, q, e, ℓ, hw, he, hc, hem⟩ := honestHead_iff.mp ha
+        exact hheads w j q e ℓ a hw he hc hem ham
   obtain ⟨hT, hR, -, -, -⟩ := Family.frame_wellFormed_atCut r y k
   obtain ⟨c, hc, hxc⟩ := AC.regular_result_above hT hR hx H hVotes hMaj
   obtain ⟨⟨p, hp⟩, hrec⟩ := tick_regular r hv hk hjoin hc
@@ -273,7 +258,7 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
         push_cast at this
         nlinarith
       obtain ⟨kw, hkw, ⟨pw, cw, hcw, hbcw⟩, -⟩ := update_adopts_of_heads h hr hrun hsvc hfr hw
-        le_rfl (by linarith) hpivot
+        le_rfl (by linarith) rfl hpivot
       have hwk : r.2.point.HonestAt w (evtTime r kw) := by
         rw [time_of_tick hkw]; exact hw.2.2.1
       intro w' j q e ℓ a hw' he hcut hem hslot
@@ -281,7 +266,7 @@ theorem update_adopts (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep V)
         (hr.headExtends r hrun hsvc hfr w kw pw B.slot cw hwk hcw w' j q e ℓ a hw' he hcut hem
           (hslot ▸ hlt))
     · exact hpivot
-  obtain ⟨k, hk, -, hrec⟩ := update_adopts_of_heads h hr hrun hsvc hfr hy hmu hum hheads
+  obtain ⟨k, hk, -, hrec⟩ := update_adopts_of_heads h hr hrun hsvc hfr hy hmu hum rfl hheads
   refine ⟨k + 1, ?_, hrec⟩
   have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hk).1
   refine Nat.le_findGreatest (m := k + 1) hkl ?_
