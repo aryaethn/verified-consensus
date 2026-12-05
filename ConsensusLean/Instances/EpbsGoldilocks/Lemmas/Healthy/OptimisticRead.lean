@@ -422,6 +422,28 @@ theorem step_lockAbove {Ψ : Frame sp.n} (hTree : (eraseFrame Ψ).tree.Finite)
     split <;> exact hE
   | restart => exact hE
 
+open Classical in
+/-- **An optimistic step on a full batch confirms and fast-locks at or above `x`.** With more
+than three quarters of the seats honest, every honest seat holding a resolved vote at or above
+`x` in the slot's view, `x` a candidate of the slot not vetoed, the confirmation and a fresh fast
+lock of the slot are at or above `x`. -/
+theorem optimistic_establish (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) {x : Node}
+    (hgate : joined sp A t ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ)
+    (hx : Confirmation.Candidate Φ (sp.slot t) x) (hveto : ¬ veto sp A Φ t x)
+    (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hseats : seats.card = sp.committeeSize)
+    (hFault : 4 * (seats \ Hn).card < seats.card)
+    (hAssigned : ∀ a ∈ (A.headView Φ (sp.slot t) ⊤).support, a.signer ∈ seats)
+    (hHonest : ∀ a ∈ (A.headView Φ (sp.slot t) ⊤).support, a.signer ∈ Hn → Extends Φ x a.target)
+    (hCast : ∀ k ∈ Hn, ∃ a ∈ (A.headView Φ (sp.slot t) ⊤).support, a.signer = k ∧
+      ∃ B ∈ Φ.tree, B.root = a.target.root) :
+    Extends Φ x (optimistic sp A Φ t).latestConfirmed ∧
+      LockAbove Φ x (sp.slot t) (optimistic sp A Φ t) := by
+  obtain ⟨y, hy, hxy⟩ := optimisticSelect_extends hTree hRoot hgate hx hveto seats Hn hHs hseats
+    hFault hAssigned hHonest hCast
+  obtain ⟨hlat, hlock⟩ := optimistic_confirms hgate hy
+  exact ⟨hxy.trans hlat, _, hlock, rfl, rfl, slot_le_fastExpiry (by omega), hxy⟩
+
 end AC
 
 end Consensus.EpbsGoldilocks
