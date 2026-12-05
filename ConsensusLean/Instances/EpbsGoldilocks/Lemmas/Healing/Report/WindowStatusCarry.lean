@@ -1,7 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastRows
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
@@ -18,11 +18,18 @@ open Goldilocks Goldilocks.AC
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-/-- A left row at a later honest cast is at or below the source beacon, or runs through a
-child binding the source's status that is itself in the frozen domain. Its continuation in
-that domain is a common descendant of the source and the row entry. -/
+/-- A left entry named by an honest attestation released in the window before the cast. -/
+def WindowLeftEntry (r : (epbsSystem ep V).Run) (lo : Time) (j : Nat)
+    (root height : Nat) : Prop :=
+  ∃ (a : Goldilocks.FG.Att (Fintype.card V)) (i : Nat), i < j ∧ lo ≤ evtTime r i ∧
+    r.2.point.HonestAt (r.2.key a.val) (evtTime r i) ∧ a.T = root ∧ a.h = height ∧
+    ∃ t o, r.2.SendsAt (r.2.key a.val) i t ∧ o ∈ r.2.releasesAt i ∧ o.msg = .data (.fg a)
+
+/-- A left entry with an honest window row is at or below the source beacon, or runs through
+a child binding the source's status in the frozen domain. The continuation in that domain is
+a common descendant of the source and the row entry. -/
 def WindowStatusLeftRows (r : (epbsSystem ep V).Run) (sources : Lock → Nat → Prop)
-    (z : Time) : Prop :=
+    (lo z : Time) : Prop :=
   ∀ L n, sources L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
     r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
     StatusPrior r sources z j →
@@ -37,28 +44,78 @@ def WindowStatusLeftRows (r : (epbsSystem ep V).Run) (sources : Lock → Nat →
       ∀ P ∈ st.tree, P.root = L.target.root → st.Anc st.F P → eraseBlock P ∈ S →
         ∀ E ∈ st.tree, ∀ Y ∈ st.tree, (st.σ E.root).Th = E.root →
           1 ≤ (st.σ E.root).h → st.Anc E Y → (st.σ E.root).h < (st.σ Y.root).h →
+          WindowLeftEntry r lo j E.root (st.σ E.root).h →
           st.Anc E P ∨ ∃ C ∈ st.tree, st.Anc st.F C ∧ ChildBinds P C L.target.status ∧
             st.Anc C E ∧ eraseBlock C ∈ S ∧
             ∃ W ∈ st.tree, st.Anc E W ∧ eraseBlock W ∈ S
 
+/-- Supply the callback to `castWalkDomain` from R1 and a release witness for each entry
+the callback is asked to inspect. The release time is not inferred from store membership. -/
+theorem windowStatus_frozenDescendant {sources : Lock → Nat → Prop} {lo z : Time}
+    (hRows : WindowStatusLeftRows r sources lo z) {L n c j} (hL : sources L n)
+    (hst : L.target.status ≠ .pending) (hc : EmittedAt r c j) (hjz : r.2.cutTime (j + 1) ≤ z)
+    (hlt : L.slot < c.slot) (hab : BallotAbove r L.target.root c) (hp : StatusPrior r sources z j)
+    {q} (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j) (hqe : q.emittedHead = some c)
+    {A} (hA : CastState r (r.2.key c.signer) j q c A) :
+    let sp := Family.params (Reads.atCut r (r.2.key c.signer) (j + 1))
+    ∀ st : Goldilocks.Store sp.toParams (Header sp.n),
+      st.Reachable (epbsAC sp).genesisPayload → q.frame = eraseFrame st.toFrame →
+      let S := {X ∈ q.frame.tree | A.targetStamp ⟨X.root, .pending⟩ <
+        ETime.of (freeze sp (sp.slot q.time)) ∨
+        ∃ Y ∈ q.frame.tree, Y.slot = sp.slot q.time ∧ q.frame.Anc X Y}
+      ∀ P ∈ st.tree, P.root = L.target.root → st.Anc st.F P → eraseBlock P ∈ S →
+        1 ≤ (st.σ P.root).h →
+        (∀ E ∈ st.tree, ∀ Y ∈ st.tree, (st.σ E.root).Th = E.root →
+          1 ≤ (st.σ E.root).h → st.Anc E Y → (st.σ E.root).h < (st.σ Y.root).h →
+          ¬ st.Anc E P → WindowLeftEntry r lo j E.root (st.σ E.root).h) →
+        ∃ W ∈ st.tree, eraseBlock W ∈ S ∧ st.Anc P W ∧
+          eraseBlock W ∈ (eraseFrame st.toFrame).viableHeads ∧
+          (W = P ∨ ∃ C ∈ st.tree, st.Anc st.F C ∧ ChildBinds P C L.target.status ∧
+            st.Anc C W ∧ eraseBlock C ∈ S) := by
+  intro sp st hr hfr S P hP hPr hFP hPS hPh hEntry
+  let good := fun W => W = P ∨ ∃ C ∈ st.tree, st.Anc st.F C ∧
+    ChildBinds P C L.target.status ∧ st.Anc C W ∧ eraseBlock C ∈ S
+  obtain ⟨W, hW, hWS, hg, hPW, hWV⟩ := castWalkDomain hr hP hFP hPS
+    (H := 0) hPh (good := good) (Or.inl rfl) (by
+      intro E hE Y hY hET hEh hEY hltEY
+      by_cases hEP : st.Anc E P
+      · exact Or.inl hEP
+      rcases hRows L n hL hst c j hc hjz hlt hab hp q hq hqe A hA st hr hfr P hP hPr hFP hPS
+          E hE Y hY hET hEh hEY hltEY (hEntry E hE Y hY hET hEh hEY hltEY hEP) with h | h
+      · exact (hEP h).elim
+      obtain ⟨C, hC, hFC, hBind, hCE, hCS, W, hW, hEW, hWS⟩ := h
+      have hPC : st.Anc P C := .tail .refl ⟨hP, hC, hBind.1⟩
+      exact Or.inr ⟨W, hW, hWS, Or.inr ⟨C, hC, hFC, hBind, hCE.trans hEW, hCS⟩,
+        hPC.trans (hCE.trans hEW), hEW⟩)
+  exact ⟨W, hW, hWS, hPW, hWV, hg⟩
+
 /-- If the source beacon is absent from a later cast's erased frame, the finalized floor
-of that frame already extends the source's FULL or EMPTY node. -/
+of that frame already extends the source's FULL or EMPTY node. Both the cast and the
+source's counted honest ballot must be inside the window. -/
 def WindowStatusFinalizedPast (r : (epbsSystem ep V).Run) (sources : Lock → Nat → Prop)
-    (z : Time) : Prop :=
-  ∀ L n, sources L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
-    r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+    (lo z : Time) : Prop :=
+  ∀ L n, sources L n → L.target.status ≠ .pending →
+    (∃ a i, i < n ∧ EmittedAt r a i ∧ a.slot = L.slot ∧ lo ≤ evtTime r i ∧
+      r.2.cutTime (i + 1) ≤ z ∧ RunExtends r L.target a.target) →
+    ∀ c j, EmittedAt r c j → lo ≤ evtTime r j → r.2.cutTime (j + 1) ≤ z →
+    L.slot < c.slot → BallotAbove r L.target.root c →
     StatusPrior r sources z j →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       (¬ ∃ B ∈ q.frame.tree, B.root = L.target.root) →
       RunExtends r L.target ⟨q.frame.F.root, .pending⟩
 
 /-- The missing-root residual supplies the finalized branch of the status carry step. -/
-theorem statusFinalCase_of_windowStatusFinalizedPast {sources : Lock → Nat → Prop} {z : Time}
-    (h : WindowStatusFinalizedPast r sources z) : StatusFinalCase r sources z := by
+theorem statusFinalCase_of_windowStatusFinalizedPast {sources : Lock → Nat → Prop} {lo z : Time}
+    (h : WindowStatusFinalizedPast r sources lo z)
+    (hCount : ∀ L n, sources L n → ∃ a i, i < n ∧ EmittedAt r a i ∧ a.slot = L.slot ∧
+      lo ≤ evtTime r i ∧ r.2.cutTime (i + 1) ≤ z ∧ RunExtends r L.target a.target)
+    (hCast : ∀ L n, sources L n → ∀ c j, EmittedAt r c j → L.slot < c.slot → lo ≤ evtTime r j) :
+    StatusFinalCase r sources z := by
   refine statusFinalCase_iff.mpr fun L n hL hst c j hc hjz hlt hab hp q hq hqe => ?_
   by_cases hB : ∃ B ∈ q.frame.tree, B.root = L.target.root
   · exact Or.inl hB
-  · exact Or.inr (h L n hL hst c j hc hjz hlt hab hp q hq hqe hB)
+  · exact Or.inr (h L n hL hst (hCount L n hL) c j hc (hCast L n hL c j hc hlt)
+      hjz hlt hab hp q hq hqe hB)
 
 /-- A recent fast lock at an honest cut before a warm proposal has a counted, horizon-honest
 ballot inside the window. Keep the refined path out of the lock, not just beacon ancestry. -/
