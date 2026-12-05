@@ -660,6 +660,30 @@ private theorem outage_writer_cover_or_ready {r : (epbsSystem ep V).Run}
   · exact Or.inr ⟨⟨x, hx, hax⟩, outage_arming_ready clean adm pre he haw hlog hcut honest hw
       restart stop (early.trans call) awake consume hv hiT hwrite hx hxv⟩
 
+/-- Pool growth carries a FULL target's readiness from its held beacon to the
+same root in a later honest call frame. The beacon need not be viable. -/
+private theorem outage_ready_in_call {r : (epbsSystem ep V).Run} (clean : CleanRun r)
+    {y : V} {j p : Nat} (hj : HonestCut r y (j + 1))
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ)
+    {A : State (Fintype.card V)} {Ψ : Frame (Fintype.card V)} {a : Node}
+    (hready : FullReadyIn (sp := Family.params (Reads.atCut r y j)) Ψ A a)
+    (held : ∀ B ∈ Ψ.tree, ∃ C ∈ HonestBlocks r, eraseBlock C = B)
+    (root : ∃ B ∈ Ψ.tree, B.root = a.root)
+    (henv : ∀ x ∈ A.envelopes, x ∈ e.acPre.envelopes)
+    (hobs : ∀ x ∈ A.observations, x ∈ e.acPre.observations) :
+    FullReadyIn (eraseFrame ℓ.frame) e.acPre a := by
+  rw [fullReadyIn_iff]
+  intro hs _ hD hDr
+  obtain ⟨B, hB, hBr⟩ := root
+  obtain ⟨C, hC, rfl⟩ := held B hB
+  obtain ⟨D, hDt, rfl⟩ := hD
+  have hD' : D ∈ HonestBlocks r := by
+    rw [acCall_frame_eq_replay he hc] at hDt
+    exact honestBlocks_of_cut clean.1 hj ((fgBeforeCall_tree_bounds y j p).2 hDt.1)
+  obtain rfl : C = D := honestBlocks_root_inj clean hC hD' (hBr.trans hDr.symm)
+  exact fullReadyIn_iff.mp (hready.mono henv hobs) hs _ hB hBr
+
 /-- Finality lies below a justified target. If that target is not genesis,
 an honest FG row in the replay supplies its comparability with the prefix. -/
 private theorem outage_finalized_compatible {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
