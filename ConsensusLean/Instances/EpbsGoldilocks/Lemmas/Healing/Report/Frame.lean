@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
@@ -11,6 +12,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ClosePrefix
@@ -18,6 +20,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
@@ -31,7 +34,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 
-set_option linter.style.longFile 2000
+set_option linter.style.longFile 2100
 
 /-! # The source of a logged healing report
 
@@ -497,12 +500,12 @@ theorem close_justification_of_high_line {g : Time} (hh : HealthyRun r g)
   exact hcmp.imp (fun h => ProtocolBlocks.anc_of_anc_universe hr hcoh hs (h.mono hs') hB)
     (fun h => ProtocolBlocks.anc_of_anc_universe hr hcoh hs (h.mono hs') hJt)
 
-/-- The final seed is at least reset height plus two. If it is on the tight
+/-- The final seed is strictly above reset height. If it is on the tight
 frame's predecessor rung, that rung is the justified height and hence high. -/
 theorem close_tight_justification_of_high_line {g : Time} (hh : HealthyRun r g)
     (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i))
     (hB : B ∈ (fgBeforeCall r y i p).tree)
-    (hseed : resetHeight r g + 2 ≤ ((fgBeforeCall r y i p).σ B.root).h)
+    (hseed : resetHeight r g + 1 ≤ ((fgBeforeCall r y i p).σ B.root).h)
     (hrelease : ∀ Y ∈ (fgBeforeCall r y i p).tree, ∀ a : Goldilocks.FG.Att (Fintype.card V),
       a ∈ Y.fgPayload → r.2.point.HonestAt (r.2.key a.val) r.2.horizon →
       ∃ j < i, ∃ t o, r.2.SendsAt (r.2.key a.val) j t ∧ o ∈ r.2.releasesAt j ∧
@@ -512,7 +515,7 @@ theorem close_tight_justification_of_high_line {g : Time} (hh : HealthyRun r g)
     st.hmax = st.hj + 1 → (st.σ B.root).h + 1 = st.hmax →
       Goldilocks.Compatible st.tree st.J B := by
   intro st htight hpred
-  change resetHeight r g + 2 ≤ (st.σ B.root).h at hseed
+  change resetHeight r g + 1 ≤ (st.σ B.root).h at hseed
   have hhigh : resetHeight r g < st.hj := by omega
   exact close_justification_of_high_line hh hi hy hB hhigh hrelease hline
 
@@ -1401,24 +1404,66 @@ private theorem carried_release_before_attest {t : Time} {pre post : List Duty}
   · exact findRelease hj (Or.inl ⟨hs, ho'⟩) (Model.Obj.Contains.refl o)
 
 open Goldilocks Model in
-/-- The exact close-report store only carries honest signatures released before the tick. -/
-theorem close_carried_release_before_attest {s : Nat}
+/-- Every indexed close store, including the end-of-event replay, carries only
+previously released honest signatures in its blocks. -/
+theorem close_carried_release_before_attest
     (hv : (epbsSystem ep V).Valid r)
-    (he : r.2.events[i]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)))
-    (hawake : r.1.awake y (slotStart r (s + 1) + 2 * r.1.ΔAC))
-    {e : LogEntry (Family.params (Reads.atCut r y i))}
-    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
-    (hp : (eventLog r y i)[p]? = some e) (hc : e.cut = .ac ℓ) (ht : ℓ.call = .toFG)
     {C : Beacon (Fintype.card V)} {row : FG.Att (Fintype.card V)}
     (hC : C ∈ (fgBeforeCall r y i p).tree) (hrow : row ∈ C.fgPayload)
     (hh : r.2.point.HonestAt (r.2.key row.val) r.2.horizon) :
     ∃ k < i, ∃ t o, r.2.SendsAt (r.2.key row.val) k t ∧ o ∈ r.2.releasesAt k ∧
       o.msg = .data (.fg row) := by
-  obtain ⟨q, _, _, _, _, hq, _, hc', ht', _, _, pre, tail, hds, _, hfg⟩ :=
-    CallLog.close_attest_at_tick hv he hawake
-  obtain rfl : q = p := report_index_unique hq hc' ht' hp hc ht
-  rw [hfg, Family.tickPre_eq] at hC
-  exact carried_release_before_attest hv hds hC hrow hh
+  have hn : 0 < (pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨y⟩
+  exact held_att_released_before hv hn ((fgBeforeCall_tree_bounds y i p).2 hC) hrow hh
+
+open Goldilocks Model Family FGProjection.Calls FGProjection.RunCuts in
+/-- Even after the closing tick's retry, an honest row in a seen carrier item
+was released earlier: the midpoint tick could not release that item. -/
+theorem close_release_before_tick_of_carrier {s : Nat}
+    (hv : (epbsSystem ep V).Valid r)
+    (he : r.2.events[i]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)))
+    {O o : Wire.Object (Fintype.card V)} {it : Wire.Item (Fintype.card V)}
+    {k₀ : Fin (Fintype.card V)} {s₀ : Nat} {row : FG.Att (Fintype.card V)}
+    (hO : O ∈ (r.2.stateBefore (i + 1) y).st.seen) (hm : O.msg = .item it)
+    (ha : O.auth = .signed k₀ (.proposer s₀)) (ho : o ∈ O.parts)
+    (hoa : o.auth = .signed row.val .fg) (hom : o.msg = .data (.fg row))
+    (hh : r.2.point.HonestAt (r.2.key row.val) r.2.horizon) :
+    ∃ k < i, ∃ t o, r.2.SendsAt (r.2.key row.val) k t ∧ o ∈ r.2.releasesAt k ∧
+      o.msg = .data (.fg row) := by
+  have findRelease {j t O'} (hj : j < i)
+      (hc : (r.2.SendsAt y j t ∧ O' ∈ r.2.releasesAt j) ∨
+        r.2.events[j]? = some (.deliver y O' t)) (hp : o ∈ O'.parts) :
+      ∃ k < i, ∃ t o, r.2.SendsAt (r.2.key row.val) k t ∧ o ∈ r.2.releasesAt k ∧
+        o.msg = .data (.fg row) := by
+    have ht : evTime r.2 j = t := hc.elim (fun h => sendsAt_time _ h.1) evTime_of
+    have hlim := ht ▸ evTime_le_horizon r.2 hv j
+    obtain ⟨k, hk, t', hs', ho'⟩ := signed_part_released r.2 hv hc hp hoa
+      (fun hf => hh (r.2.faultyAt_mono hlim hf))
+    exact ⟨k, hk.trans_lt hj, t', o, hs', ho', hom⟩
+  have hsrc := ((held_iff.mp (held_stateBefore r.2 (i + 1) y)).1 O hO).self
+  rw [src_iff] at hsrc
+  rcases hsrc with ⟨j, hj, O', t, hd, hp⟩ | ⟨j, hj, t, hs, hr⟩
+  · have hji : j < i := by
+      by_contra! hji
+      obtain rfl : j = i := by omega
+      rw [he] at hd
+      cases hd
+    exact findRelease hji (Or.inr hd) (Model.Obj.Contains.trans hp ho)
+  · have hji : j < i := by
+      by_contra! hji
+      have hji' : j = i := by omega
+      rw [hji'] at hs hr
+      obtain ⟨_, ht, _⟩ := released_proposer_item_tick (r := r) ⟨i, hs, hr⟩ hm ha
+      have htime := (sendsAt_time r.2 hs).symm.trans (evTime_of he)
+      have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+      have hne : 2 * r.1.ΔAC ≠ 0 := by positivity
+      have hmod := congrArg (· % (4 * r.1.ΔAC)) (htime.symm.trans ht)
+      change (4 * r.1.ΔAC * ((s + 1 : Nat) : Int) + 2 * r.1.ΔAC) % (4 * r.1.ΔAC) =
+        (4 * r.1.ΔAC * (s₀ : Int)) % (4 * r.1.ΔAC) at hmod
+      rw [Int.add_emod, Int.mul_emod_right, Int.mul_emod_right, zero_add, Int.emod_emod,
+        Int.emod_eq_of_lt (by positivity) (by linarith only [hΔ])] at hmod
+      exact hne hmod
+    exact findRelease hji (Or.inl ⟨hs, hr⟩) ho
 
 open Goldilocks FGProjection.RunCuts in
 /-- The high-frame fallback uses the row at successor height, not an arbitrary
@@ -1574,6 +1619,116 @@ theorem earlier_report_of_high_finalized {g : Time} (hh : HealthyRun r g)
   exact ⟨_, k, a, Φ, E, R, hk, hxmax, hrep, hR, hRe, hBt, hRt, hAnc, hHeight⟩
 
 open Goldilocks in
+/-- The indexed finalized floor is below the anchor, or a carried finality row
+leads to an earlier higher report. This works at the full replay length too. -/
+theorem close_floor_or_earlier_report {g : Time} (hh : HealthyRun r g)
+    {u : V} {j q : Nat} (hq : q < (eventLog r u j).length)
+    (hu : r.2.point.HonestAt u (evtTime r j))
+    (hB : B ∈ (fgBeforeCall r u j q).tree) (hpos : 1 ≤ ((fgBeforeCall r u j q).σ B.root).h)
+    (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hcut : resetCut r g ≤ r.2.horizon)
+    (hsource : ∀ C ∈ (fgBeforeCall r y i p).tree, ∀ row : FG.Att (Fintype.card V),
+      row ∈ C.fgPayload → r.2.point.HonestAt (r.2.key row.val) r.2.horizon →
+      ((fgBeforeCall r u j q).σ B.root).h < row.h →
+      ∃ k < i, SignAt r (r.2.key row.val) k row ∧
+        ∀ T ∈ HonestBlocks r, T.root = row.T → Goldilocks.Compatible (HonestBlocks r) B T) :
+    Anc (HonestBlocks r) (fgBeforeCall r y i p).F B ∨
+    ∃ x k a Φ E R, k < i ∧ r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) ∧
+      ReportEntry r x k a Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+      B ∈ (fgBeforeCall r x k a).tree ∧ R ∈ (fgBeforeCall r x k a).tree ∧
+      Anc (HonestBlocks r) B R ∧
+      ((fgBeforeCall r x k a).σ B.root).h < ((fgBeforeCall r x k a).σ R.root).h := by
+  obtain ⟨-, -, -, -, -, -, X, hX, hF⟩ :=
+    Store.cache_invariants _ _ _ _ (reachable_fgBeforeCall (r := r) y i p)
+  by_cases hlt : ((fgBeforeCall r y i p).σ X.root).hF < ((fgBeforeCall r u j q).σ B.root).h
+  · exact Or.inl (close_floor_anc_of_low_finalized hh hq hu hB hi hy hX hF hlt)
+  · have hle := Nat.le_of_not_gt hlt
+    exact Or.inr (earlier_report_of_high_finalized hh (isCall_of_log_index hq).1 hu hB hcut hX hF
+      (hpos.trans hle) hle hsource)
+
+open Goldilocks FGProjection.RunCuts in
+/-- Compare a high signed target to an anchor in a different store. The proof
+does not need the anchor and target to be held together before service. -/
+theorem close_signed_target_comparable (hclean : CleanRun r) {Q : Lock → Nat → Prop} {H : Nat}
+    (hA : AttSourcedByLock r Q H) (hB : B ∈ HonestBlocks r)
+    {k : Nat} {w : V} {t : Time} {o : Wire.Object (Fintype.card V)}
+    {row : FG.Att (Fintype.card V)} (hs : r.2.SendsAt w k t) (ho : o ∈ r.2.releasesAt k)
+    (hw : r.2.point.HonestAt w r.2.horizon) (hm : o.msg = .data (.fg row)) (hH : H < row.h)
+    (hlines : ∀ l, Q l (k + 1) → RootsComparable r l.target.root B.root) :
+    ∀ T ∈ HonestBlocks r, T.root = row.T → Goldilocks.Compatible (HonestBlocks r) B T := by
+  intro T hT hTr
+  obtain ⟨l, hl, X, hX, hXr, L, hL, hLr, hXL⟩ :=
+    attSourcedByLock_iff.mp hA k w t o hs ho hw row hm hH
+  have hcoh := heldBlocks_coherent hclean.1 hclean.2
+  have hTh := honestBlocks_subset_held hT
+  have hBh := honestBlocks_subset_held hB
+  obtain rfl : X = T := hcoh.1 hX hTh (hXr.trans hTr.symm)
+  have hcmp := comparable_of_anc_comparable hcoh.1 hXL
+    (rootsComparable_iff.mp (hlines l hl) L hL hLr B hBh rfl)
+  obtain ⟨v, j, s, hj, hs₀, hsj, hv, hBv⟩ := hB
+  obtain ⟨v', j', s', hj', hs₀', hsj', hv', hTv⟩ := hT
+  rcases hcmp with h | h
+  · exact Or.inr ((store_anc_of_held_anc hcoh h hBv).mono
+      (fun _ hC => ⟨v, j, s, hj, hs₀, hsj, hv, hC⟩))
+  · exact Or.inl ((store_anc_of_held_anc hcoh h hTv).mono
+      (fun _ hC => ⟨v', j', s', hj', hs₀', hsj', hv', hC⟩))
+
+open Goldilocks Model in
+/-- Split the close floor from the comparison of the source locks of its
+carried rows. Strict release chronology holds even in the full replay. -/
+theorem close_floor_or_report_of_lock_sources {g : Time} (hh : HealthyRun r g)
+    {Q : Lock → Nat → Prop} (hA : AttSourcedByLock r Q (resetHeight r g))
+    {u : V} {j q : Nat} (hq : q < (eventLog r u j).length)
+    (hu : r.2.point.HonestAt u (evtTime r j)) (hB : B ∈ (fgBeforeCall r u j q).tree)
+    (hhigh : resetHeight r g < ((fgBeforeCall r u j q).σ B.root).h)
+    (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hcut : resetCut r g ≤ r.2.horizon)
+    (hlines : ∀ k < i, ∀ l, Q l (k + 1) → RootsComparable r l.target.root B.root) :
+    Anc (HonestBlocks r) (fgBeforeCall r y i p).F B ∨
+    ∃ x k a Φ E R, k < i ∧ r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) ∧
+      ReportEntry r x k a Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+      B ∈ (fgBeforeCall r x k a).tree ∧ R ∈ (fgBeforeCall r x k a).tree ∧
+      Anc (HonestBlocks r) B R ∧
+      ((fgBeforeCall r x k a).σ B.root).h < ((fgBeforeCall r x k a).σ R.root).h := by
+  refine close_floor_or_earlier_report hh hq hu hB (by omega) hi hy hcut ?_
+  intro C hC row hrow hhon hheight
+  obtain ⟨k, hk, t, o, hs, ho, hm⟩ := close_carried_release_before_attest hh.1.1 hC hrow hhon
+  exact ⟨k, hk, (release_report hs ho hm).1,
+    close_signed_target_comparable hh.1 hA (reportStore_honestBlocks hh.1.1
+      (isCall_of_log_index hq).1 hu hB) hs ho hhon hm (hhigh.trans hheight) (hlines k hk)⟩
+
+open Goldilocks in
+/-- The drained source-lock comparison supplies the floor split at any index of
+the close event: use zero for service, the report index for viability, and the
+length of the log for the post-event floor. -/
+theorem close_floor_or_report_of_drained {g a z : Time} (hh : HealthyRun r g)
+    (hD : DrainedAt ep r g a B.slot z) (hBh : B ∈ HonestBlocks r)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    (hvoted : LineVotedBy r B z) (hkept : LineKeptByHonest r B z)
+    {u : V} {j q : Nat} (hq : q < (eventLog r u j).length)
+    (hu : r.2.point.HonestAt u (evtTime r j)) (hB : B ∈ (fgBeforeCall r u j q).tree)
+    (hhigh : resetHeight r g < ((fgBeforeCall r u j q).σ B.root).h)
+    (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hz : evtTime r i ≤ z) :
+    Anc (HonestBlocks r) (fgBeforeCall r y i p).F B ∨
+    ∃ x k a Φ E R, k < i ∧ r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) ∧
+      ReportEntry r x k a Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+      B ∈ (fgBeforeCall r x k a).tree ∧ R ∈ (fgBeforeCall r x k a).tree ∧
+      Anc (HonestBlocks r) B R ∧
+      ((fgBeforeCall r x k a).σ B.root).h < ((fgBeforeCall r x k a).σ R.root).h := by
+  have hr := resetCut_le_horizon hD
+  have hA := attSourcedByLock_high hh.1.1 hh.1.2 hr (highSourceFloor_of hh.1.1 hh.1.2 hD hF)
+  apply close_floor_or_report_of_lock_sources hh hA hq hu hB hhigh hi hy hr
+  intro k hk l hl
+  have hkl : k + 1 ≤ r.2.events.length := by omega
+  have hkz := (cutTime_le hh.1.1 (show k + 1 ≤ i + 1 by omega) (by omega)).trans hz
+  refine rootsComparable_high hh.1.1 hh.1.2 hD hBh hF hK hvoted hl hkl hkz ?_
+  intro c jc hc hcH hjc hcs
+  exact (lineKeptByHonest_iff.mp hkept) c jc hc hcH
+    ((cutTime_le hh.1.1 (by omega) hkl).trans hkz) hcs
+
+open Goldilocks in
 /-- At the specified close cut, use the regular fast lock if the anchor is
 viable. If the frame has crossed its next height, retain the earlier report. -/
 theorem final_anchor_report_at_close {g a : Time} (hh : HealthyRun r g) (hreset : IsReset r g a)
@@ -1584,7 +1739,7 @@ theorem final_anchor_report_at_close {g a : Time} (hh : HealthyRun r g) (hreset 
     {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
     (he : (eventLog r y i)[p]? = some e) (hc : e.cut = .ac ℓ) (ht : ℓ.call = .toFG)
     (hB : B ∈ (fgBeforeCall r y i p).toFrame.tree)
-    (hseed : resetHeight r g + 2 ≤ ((fgBeforeCall r y i p).σ B.root).h)
+    (hseed : resetHeight r g + 1 ≤ ((fgBeforeCall r y i p).σ B.root).h)
     (hline : HonestTargetsOnLineBefore r (resetHeight r g) B i)
     (hlock : B ∈ (fgBeforeCall r y i p).toFrame.viableTree (fgBeforeCall r y i p).toFrame.tree →
       ∃ e₀ expiry, (eventLog r y i)[0]? = some e₀ ∧
@@ -1608,13 +1763,8 @@ theorem final_anchor_report_at_close {g a : Time} (hh : HealthyRun r g) (hreset 
   have htime : evtTime r i = slotStart r (B.slot + 1) + 2 * r.1.ΔAC :=
     Family.evtTime_of htick
   have hz := (hh.1.1.in_horizon _ (List.mem_of_getElem? htick)).2
-  have hgt : max g 0 ≤ slotStart r (B.slot + 1) + 2 * r.1.ΔAC := by
-    simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one] at hg ⊢
-    linarith [r.1.ΔAC_pos]
-  have hawake := hh.2.2.2.1.2 y _ hgt hz (htime ▸ hy)
   have hJ := close_tight_justification_of_high_line hh hi hy hB.1 hseed
-    (fun _ hC _ hrow hh' => close_carried_release_before_attest hh.1.1 htick hawake he hc ht
-      hC hrow hh') hline
+    (fun _ hC _ hrow hh' => close_carried_release_before_attest hh.1.1 hC hrow hh') hline
   have hhigh : resetHeight r g < ((fgBeforeCall r y i p).σ B.root).h + 1 := by omega
   rcases close_viable_or_higher_report hreset hh.1 hh.2.2.2.1.1 hcut hi hy he hc ht hB hhigh hJ
       (honestTargetsOnLineBefore_iff.mp hline) with hv | hprev
@@ -1801,6 +1951,72 @@ theorem final_anchor_regular_lock {g z : Time} (hh : HealthyRun r g) (hn : NetSe
   have hclosed : slotStart r B.slot + r.1.ΔAC ≤ z := by linarith [r.1.ΔAC_pos]
   exact final_anchor_regular_lock_of_emitted hh hn hz hs hg hg₀ hf htick hy hgen hB hpostFloor
     (fun _ _ ha has => final_anchor_casts_of_logged_casts hh.1.1 hclosed hcasts ha has) hlocks
+
+open Goldilocks in
+/-- At any of the three close cuts, a crossed floor supplies an earlier report.
+Otherwise serve the anchor, install its regular lock, and read the actual report. -/
+theorem final_anchor_report_of_drained {g a z : Time} (hh : HealthyRun r g)
+    (hD : DrainedAt ep r g a B.slot z) (hBh : B ∈ HonestBlocks r)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    (hvoted : LineVotedBy r B z) (hkept : LineKeptByHonest r B z)
+    (hs : 0 < B.slot) (hg : g ≤ slotStart r (B.slot - 1)) (hg₀ : max g 0 ≤ slotStart r B.slot)
+    (hf : slotStart r B.slot + 3 * r.1.ΔAC ≤ z) (hgen : B.root ≠ ep.genesisRoot)
+    {u : V} {j q : Nat} (hq : q < (eventLog r u j).length)
+    (hu : r.2.point.HonestAt u (evtTime r j)) (hB : B ∈ (fgBeforeCall r u j q).tree)
+    (hseed : resetHeight r g + 1 ≤ ((fgBeforeCall r u j q).σ B.root).h)
+    (ha : AcceptAt r u j B ∨ OwnBlockAt r u j B)
+    (htick : r.2.events[i]? = some (.tick y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC)))
+    (hy : r.2.point.HonestAt y (evtTime r i)) (hiz : evtTime r i ≤ z)
+    (hd : max (evtTime r j) (max g 0) + r.1.ΔAC ≤ evtTime r i)
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (he : (eventLog r y i)[p]? = some e) (hc : e.cut = .ac ℓ) (ht : ℓ.call = .toFG)
+    (hcasts : ∀ v k, EmittedAt r v k → v.slot = B.slot → v.target = ⟨B.root, .pending⟩)
+    (hlocks : let L := Reads.atCut r y i
+      ∀ l ∈ L.node.ac.locks, (Family.params L).slot (evtTime r i) ≤ l.expiry →
+        (∃ X ∈ (eraseFrame L.node.fg.toFrame).tree, X.root = l.target.root) →
+        NodesComparable r ⟨B.root, .pending⟩ l.target) :
+    (let sp := Family.params (Reads.atCut r y i)
+     let Φ := eraseFrame ℓ.frame
+     let A := eraseState e.acPre
+     let t := evtTime r i
+     let b : Node := ⟨B.root, .pending⟩
+     AC.domain sp A Φ Φ.tree b ∧
+       (∃ l ∈ AC.live sp A Φ t, l.fast ∧ sp.slot t ≤ l.slot + 2 ∧ Extends Φ b l.target) ∧
+       ∃ E R, ReportEntry r y i p ℓ.frame E ∧ R ∈ ℓ.frame.tree ∧ eraseBlock R = E ∧
+         Anc (HonestBlocks r) B R) ∨
+    ∃ x k q Φ E R, k < i ∧ r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) ∧
+      ReportEntry r x k q Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+      B ∈ (fgBeforeCall r x k q).tree ∧ R ∈ (fgBeforeCall r x k q).tree ∧
+      Anc (HonestBlocks r) B R ∧
+      ((fgBeforeCall r x k q).σ B.root).h < ((fgBeforeCall r x k q).σ R.root).h := by
+  have hp := (List.getElem?_eq_some_iff.mp he).1
+  have hi := (List.getElem?_eq_some_iff.mp htick).1
+  have hn := hD.2.2.2.1.1
+  have hz := hD.2.2.2.2.2
+  have hreset := hD.2.2.2.1.2.1
+  have hcut := resetCut_le_horizon hD
+  have hline := honestTargetsOnLine_of_drained' hh.1.1 hh.1.2 hD hBh hF hK hvoted hkept hi.le
+    ((cutTime_le hh.1.1 (show i ≤ i + 1 by omega) (by omega)).trans hiz)
+  have floors (q' : Nat) :=
+    close_floor_or_report_of_drained (p := q') hh hD hBh hF hK hvoted hkept hq hu hB
+      (by omega) hi hy hiz
+  rcases (floors 0).symm with hreport | hstart
+  · exact Or.inr hreport
+  rcases (floors p).symm with hreport | hframe
+  · exact Or.inr hreport
+  rcases (floors (eventLog r y i).length).symm with hreport | hpost
+  · exact Or.inr hreport
+  rw [CallReplayFull] at hpost
+  have hstart' : Anc (HonestBlocks r) (Reads.atCut r y i).node.fg.F B := by
+    simpa [fgBeforeCall] using hstart
+  obtain ⟨hB₀, hBp, hheight⟩ :=
+    rooted_high_at_close_of_service hh hq hu hB hseed ha hp hy hn hiz hd hstart' hframe
+  have hl := final_anchor_regular_lock_of_emitted hh hn hz hs hg hg₀ hf htick hy hgen hB₀ hpost
+    hcasts (close_stored_locks_of_nodesComparable hh.1 hi hy hB₀ hlocks)
+  exact final_anchor_report_at_close hh hreset hcut hg₀ htick hy he hc ht hBp hheight hline
+    (fun _ => hl)
 
 end Consensus.EpbsGoldilocks
 
