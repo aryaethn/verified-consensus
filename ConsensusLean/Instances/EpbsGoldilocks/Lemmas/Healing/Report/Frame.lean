@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
@@ -23,6 +24,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Handlers
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
@@ -325,11 +327,11 @@ open Goldilocks FGProjection.RunCuts in
 /-- Serve the fixed anchor before the close and transfer its seed height to the
 indexed call. The floor tests are separate from service: the event-start floor
 controls delivery, and the consuming frame's floor controls candidacy. -/
-theorem rooted_high_at_close_of_service {g z : Time} {x k q}
+theorem rooted_high_at_close_of_service {g z : Time} {x : V} {k q height : Nat}
     (hh : HealthyRun r g) (hq : q < (eventLog r x k).length)
     (hx : r.2.point.HonestAt x (evtTime r k))
     (hB : B ∈ (fgBeforeCall r x k q).tree)
-    (hhigh : resetHeight r g < ((fgBeforeCall r x k q).σ B.root).h + 1)
+    (hhigh : height ≤ ((fgBeforeCall r x k q).σ B.root).h)
     (ha : AcceptAt r x k B ∨ OwnBlockAt r x k B)
     (hp : p < (eventLog r y i).length) (hy : r.2.point.HonestAt y (evtTime r i))
     (hn : NetService r g z) (hz : evtTime r i ≤ z)
@@ -338,7 +340,7 @@ theorem rooted_high_at_close_of_service {g z : Time} {x k q}
     (hframe : Anc (HonestBlocks r) (fgBeforeCall r y i p).F B) :
     B ∈ (Reads.atCut r y i).node.fg.toFrame.tree ∧
       B ∈ (fgBeforeCall r y i p).toFrame.tree ∧
-      resetHeight r g < ((fgBeforeCall r y i p).σ B.root).h + 1 := by
+      height ≤ ((fgBeforeCall r y i p).σ B.root).h := by
   obtain ⟨j, hji, haccept, htime⟩ :=
     hn.block x k B hx ha y i hy (isCall_of_log_index hp) hz
       ((healthy_deadline_le hh).trans hd) hstart
@@ -356,6 +358,52 @@ theorem rooted_high_at_close_of_service {g z : Time} {x k q}
     hcoh.1 hsx hs hB hby
   exact ⟨⟨hb₀, ProtocolBlocks.anc_of_anc_universe (reachable_atCut y i) hcoh hs₀ hstart hb₀⟩,
     ⟨hby, ProtocolBlocks.anc_of_anc_universe hry hcoh hs hframe hby⟩, hσ ▸ hhigh⟩
+
+open Goldilocks FGProjection.RunCuts in
+/-- A high cached justification at the close is comparable with the anchor
+if its witnessing signed row has already been put on the high-signature line. -/
+theorem close_justification_of_high_line {g : Time} (hh : HealthyRun r g)
+    (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hB : B ∈ (fgBeforeCall r y i p).tree)
+    (hJ : resetHeight r g < (fgBeforeCall r y i p).hj)
+    (hline : HonestTargetsOnLineBefore r (resetHeight r g) B (i + 1)) :
+    Goldilocks.Compatible (fgBeforeCall r y i p).tree (fgBeforeCall r y i p).J B := by
+  let st := fgBeforeCall r y i p
+  let H : Set (Fin (Fintype.card V)) := {k | r.2.point.HonestAt (r.2.key k) r.2.horizon}
+  have hmargin := healthy_horizon_below_intersection hh
+  have hq : Hᶜ.ncard < (Family.params (Reads.atCut r y i)).toParams.fg.q := by
+    change Hᶜ.ncard < (2 * Fintype.card V + 2) / 3
+    change Hᶜ.ncard < 2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V at hmargin
+    omega
+  have hr := reachable_fgBeforeCall (r := r) y i p
+  obtain ⟨Y, hY, a, ha, haH, hah, hat⟩ := ProtocolBlocks.J_honest_att hr hq hJ
+  have hsub := (fgBeforeCall_tree_bounds (r := r) y i p).2
+  have hn : 0 < Fintype.card V := Fintype.card_pos_iff.mpr ⟨y⟩
+  obtain ⟨j, hj, t, o, hsend, ho, hm⟩ := held_att_released hh.1.1 hn (hsub hY) ha haH
+  have hJt : st.J ∈ st.tree := (Store.cache_invariants _ _ _ _ hr).2.1
+  have hcmp := (honestTargetsOnLineBefore_iff.mp hline) j hj _ t o hsend ho haH a hm hah
+    y (i + 1) (by omega) st.J (hsub hJt) hat.symm B (hsub hB) rfl
+  have hs : st.tree ⊆ HonestBlocks r := reportStore_honestBlocks hh.1.1 hi hy
+  have hs' := postStore_honestBlocks hh.1.1 hi hy
+  have hcoh := held_coherent r hh.1.1 hh.1.2 (S := HonestBlocks r)
+    fun _ ⟨v, l, _, _, _, _, _, hv⟩ => mem_heldBlocks.mpr ⟨v, l, hv⟩
+  exact hcmp.imp (fun h => ProtocolBlocks.anc_of_anc_universe hr hcoh hs (h.mono hs') hB)
+    (fun h => ProtocolBlocks.anc_of_anc_universe hr hcoh hs (h.mono hs') hJt)
+
+/-- The final seed is at least reset height plus two. If it is on the tight
+frame's predecessor rung, that rung is the justified height and hence high. -/
+theorem close_tight_justification_of_high_line {g : Time} (hh : HealthyRun r g)
+    (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hB : B ∈ (fgBeforeCall r y i p).tree)
+    (hseed : resetHeight r g + 2 ≤ ((fgBeforeCall r y i p).σ B.root).h)
+    (hline : HonestTargetsOnLineBefore r (resetHeight r g) B (i + 1)) :
+    let st := fgBeforeCall r y i p
+    st.hmax = st.hj + 1 → (st.σ B.root).h + 1 = st.hmax →
+      Goldilocks.Compatible st.tree st.J B := by
+  intro st htight hpred
+  change resetHeight r g + 2 ≤ (st.σ B.root).h at hseed
+  have hhigh : resetHeight r g < st.hj := by omega
+  exact close_justification_of_high_line hh hi hy hB hhigh hline
 
 open Goldilocks in
 /-- Use the window's first indexed cut for the service test and its consuming
