@@ -548,8 +548,8 @@ theorem signAt_self_entry {x : V} {k : Nat} {a : FG.Att (Fintype.card V)} (hs : 
 open Goldilocks in
 /-- A logged signature is the client's answer on the store before its attempt. -/
 theorem signAt_attest {x : V} {k : Nat} {a : FG.Att (Fintype.card V)} (hs : SignAt r x k a) :
-    ∃ q B Λ', (fgBeforeCall r x k q).attest (Reads.atCut r x k).node.record
-      (Reads.atCut r x k).key B = some (a, Λ') := by
+    ∃ q < (eventLog r x k).length, ∃ B Λ', (fgBeforeCall r x k q).attest
+      (Reads.atCut r x k).node.record (Reads.atCut r x k).key B = some (a, Λ') := by
   obtain ⟨q, Φ, E, -, ⟨e, he, hc⟩, hfg, -⟩ := signAt_report hs
   have hans := attest_entry_answer he hc
   rw [hfg] at hans
@@ -561,7 +561,7 @@ theorem signAt_attest {x : V} {k : Nat} {a : FG.Att (Fintype.card V)} (hs : Sign
     obtain ⟨a', Λ'⟩ := z
     simp only [Option.map_some] at hans
     obtain rfl := Option.some.inj hans
-    exact ⟨q, E, Λ', hx⟩
+    exact ⟨q, by have := (List.getElem?_eq_some_iff.mp he).1; omega, E, Λ', hx⟩
 
 open Goldilocks in
 /-- The finality pair of a logged signature names a self-entry below the signed entry, in the
@@ -679,7 +679,7 @@ theorem signAt_normal {H : Nat} {Q : Beacon (Fintype.card V)} {K : Nat}
   intro σe
   let st := (Reads.atCut r x c').node.fg
   have hr := reachable_atCut (r := r) x c'
-  obtain ⟨q, B, Λ', hatt⟩ := signAt_attest hs
+  obtain ⟨q, -, B, Λ', hatt⟩ := signAt_attest hs
   obtain ⟨hsub, hσ⟩ := fgBeforeCall_sub_atCut (r := r) (y := x) (q := q) hkc
   have hfr := reachable_fgBeforeCall (r := r) x k q
   obtain ⟨X, hX, hXr, hXs⟩ := ProtocolBlocks.source_entry hfr B
