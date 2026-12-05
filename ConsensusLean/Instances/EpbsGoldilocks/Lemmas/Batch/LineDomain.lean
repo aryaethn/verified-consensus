@@ -3,7 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Spec.AC
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.ProposalViability
 
 /-! # A viable beacon line is in the voter's walk domain
@@ -193,6 +193,38 @@ theorem walkDomain_of_reset {st : Goldilocks.Store sp.toParams (Header sp.n)}
   have hBS := hLineS B₁ hB₁.1 hB₁.2 (Goldilocks.Anc.mono (fun _ h => h.1) hBb₁)
   rw [hB₁e] at hBS
   exact viableTree_erase hRoot₀ hFt hbt hFG ⟨B₀, hB₀, rfl⟩ hBS hFB hBb
+
+/-- Store ancestry in a bound tree raises the slot, strictly unless it is trivial. -/
+theorem slot_lt_of_store_anc {st : Goldilocks.Store sp.toParams (Header sp.n)}
+    (hB : BoundTree st.tree) {X Y : Beacon sp.n} (h : st.Anc X Y) :
+    X = Y ∨ X.slot < Y.slot := by
+  induction h with
+  | refl => exact Or.inl rfl
+  | tail _ he ih =>
+    obtain ⟨st', hbind⟩ := boundTree_iff.mp hB _ he.2.1 _ he.1 he.2.2
+    rcases ih with rfl | h
+    · exact Or.inr hbind.2.1
+    · exact Or.inr (h.trans hbind.2.1)
+
+/-- **(H2) at a store one slot past the line witness.** In a bound tree whose blocks have slots
+at most `c ≤ W.slot + 1`, every high left entry comparable with `W` is below `W`: a block
+strictly above `W` has no strict descendant. -/
+theorem highEntriesBelow_of_slots {st : Goldilocks.Store sp.toParams (Header sp.n)}
+    (hB : BoundTree st.tree) {c : Nat} (hc : ∀ B ∈ st.tree, B.slot ≤ c) {W : Beacon sp.n}
+    (hWc : c ≤ W.slot + 1) {hz : Nat}
+    (hcmp : ∀ E ∈ st.tree, ∀ C, (st.σ E.root).Th = E.root → hz + 1 ≤ (st.σ E.root).h →
+      st.Anc E C → (st.σ E.root).h < (st.σ C.root).h → st.Anc E W ∨ st.Anc W E) :
+    Goldilocks.Store.Growing.HighEntriesBelow st hz W := by
+  refine Goldilocks.Store.Growing.highEntriesBelow_of_comparable hcmp fun E C hWE hEW hEC => ?_
+  rcases slot_lt_of_store_anc hB hEC with h | h
+  · exact h.symm
+  have hC : C ∈ st.tree := by
+    rcases Relation.ReflTransGen.cases_tail hEC with he | ⟨_, _, hp⟩
+    · subst he; exact absurd h (lt_irrefl _)
+    · exact hp.2.1
+  have := (slot_lt_of_store_anc hB hWE).resolve_left (Ne.symm hEW)
+  have := hc C hC
+  omega
 
 end AC
 
