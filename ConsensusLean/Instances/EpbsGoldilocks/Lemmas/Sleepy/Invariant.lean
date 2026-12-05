@@ -1217,7 +1217,7 @@ private theorem optimistic_tally_at_call (hv : (epbsSystem ep V).Valid r) {y : V
 
 /-- A successful optimistic input has its exact view in the tally delta of the same call,
 including when the same selection was already recorded. -/
-private theorem selection_tally_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+theorem selection_tally_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
     {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
     {U : State (Fintype.card V)} {x : Node} (hu : OptimisticInput e ℓ (evtTime r j) U)
