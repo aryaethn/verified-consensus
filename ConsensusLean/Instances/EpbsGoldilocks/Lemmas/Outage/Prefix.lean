@@ -8,6 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.TreeFrom
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
@@ -16,6 +17,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -116,6 +118,28 @@ theorem PrefixKernel.compatible_below_origins {b : Time} (kernel : PrefixKernel 
   rcases kernel.origins s l P Q hP hQ with hPQ | hQP
   · exact run_extends_total clean (ha.trans hPQ) hu
   · exact run_extends_total clean ha (hu.trans hQP)
+
+/-- A holder already covered by finality at event start needs no lock to cast
+above the protected node. Replay may advance the cast's finalized root further. -/
+theorem outage_cast_of_finalized_at_cut (clean : CleanRun r) {i : Nat}
+    {v : HeadVote (Fintype.card V)} (hem : EmittedAt r v i) {a : Node}
+    (cover : RunExtends r a ⟨(Reads.atCut r (r.2.key v.signer) i).node.fg.F.root, .pending⟩) :
+    RunExtends r a v.target := by
+  obtain ⟨q, hq, hv, hh⟩ := emittedAt_iff.mp hem
+  have hi := emittedAt_lt_length clean.1 hem
+  have hy : r.2.point.HonestAt (r.2.key v.signer) (evtTime r i) :=
+    (head_cast_sends clean.1 hq hv).2.1.symm ▸ hh
+  obtain ⟨e, he, ℓ, hc, _, hf⟩ := Family.mem_talliesAt_frame clean.1 hq hv
+  obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he
+  have hanc := finalized_anc_fgBeforeCall (List.getElem?_eq_some_iff.mp hp).1.le
+    (fun k _ => fgBeforeCall_honestBlocks clean.1 hi hy (p := k))
+  have hr := reachable_fgBeforeCall (r := r) (r.2.key v.signer) i 0
+  have hF := fgBeforeCall_honestBlocks clean.1 hi hy (p := 0)
+    (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
+  have hpath := runExtends_pending_of_anc (honestChildBinds clean.1 clean.2) hF hanc .pending
+  apply cast_extends_below_root clean.1 hi hy hq hv
+  rw [hf, acCall_frame_eq_replay hp hc]
+  exact cover.trans hpath
 
 /-- OB-L at the actual FG-source call: a recent live fast target is comparable
 with the protected refined node. This is about the domain projection of a lock,
