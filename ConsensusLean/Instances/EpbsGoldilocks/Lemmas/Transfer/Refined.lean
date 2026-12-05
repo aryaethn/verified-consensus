@@ -1142,6 +1142,104 @@ theorem tryHead_target_of_ready_walk {sp : Goldilocks.AC.ACParams} {A : State sp
   cases hh
   simp [AC.present, hBeacon, hs]
 
+/-- A finite proposer walk cannot stop at a beacon whose bound child passes its
+domain and score gates. The claim is about the final status, including a refined anchor. -/
+theorem headWalk_tip_has_no_eligible_child {n : Nat} {Φ : Frame n} (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) {a : Node} {s : Nat}
+    {V : Declaration n Node} {P : Beacon n → PtcCount n} {dom : Node → Prop}
+    {held : Envelope n → Prop} {B : Beacon n} (hB : B ∈ Φ.tree) {i : Status}
+    {fuel : Nat} (hf : {D ∈ Φ.tree | B.slot ≤ D.slot}.ncard ≤ fuel)
+    {X C : Beacon n} (hX : X ∈ Φ.tree) (hC : C ∈ Φ.tree)
+    (hTip : (headWalk Φ a s V P V dom held id fuel B i).root = X.root)
+    (hBind : ChildBinds X C (headWalk Φ a s V P V dom held id fuel B i).status)
+    (hDom : dom ⟨C.root, .pending⟩) :
+    ¬ (X ∉ Φ.viableHeads ∨ C.slot = s ∨
+      V.participants.card < 2 * V.score (Extends Φ ⟨C.root, .pending⟩) true) := by
+  classical
+  have hFin (b : Beacon n) : {D ∈ Φ.tree | b.slot ≤ D.slot}.Finite :=
+    hTree.subset (fun _ h => h.1)
+  induction fuel generalizing B i with
+  | zero =>
+    have hpos := (Set.ncard_pos (hFin B)).2 ⟨B, hB, le_rfl⟩
+    omega
+  | succ k ih =>
+    let st := if i = .pending then chooseStatus Φ a s B V (P B) dom held id V else i
+    let score (D : Beacon n) := V.score (Extends Φ ⟨D.root, .pending⟩) true
+    let ok (D : Beacon n) := D ∈ Φ.tree ∧ dom ⟨D.root, .pending⟩ ∧ ChildBinds B D st ∧
+      (B ∉ Φ.viableHeads ∨ D.slot = s ∨ V.participants.card < 2 * score D)
+    let Best := ∃ D, ok D ∧ ∀ E, ok E → score E < score D ∨
+      (score E = score D ∧ D.root ≤ E.root)
+    let tip := if h : Best then headWalk Φ a s V P V dom held id k h.choose .pending
+      else (⟨B.root, st⟩ : Node)
+    change tip.root = X.root at hTip
+    change ChildBinds X C tip.status at hBind
+    by_cases h : Best
+    · have hD := h.choose_spec.1
+      have hlt : {D ∈ Φ.tree | h.choose.slot ≤ D.slot}.ncard <
+          {D ∈ Φ.tree | B.slot ≤ D.slot}.ncard := by
+        apply Set.ncard_lt_ncard _ (hFin B)
+        refine lt_of_le_not_ge (fun _ h' => ⟨h'.1, hD.2.2.1.2.1.le.trans h'.2⟩) ?_
+        exact fun hsub => hD.2.2.1.2.1.not_ge (hsub ⟨hB, le_rfl⟩).2
+      simp only [tip, dite_eq_left h] at hTip hBind
+      exact ih hD.1 (by omega) hTip hBind
+    · simp only [tip, dite_eq_right h] at hTip hBind
+      obtain rfl : B = X := hRoot hB hX hTip
+      intro hGate
+      let S := hTree.toFinset.filter ok
+      have hS (D : Beacon n) : D ∈ S ↔ ok D := by
+        simp only [S, Finset.mem_filter, Set.Finite.mem_toFinset]
+        exact ⟨And.right, fun hD => ⟨hD.1, hD⟩⟩
+      obtain ⟨D, hD, hMax⟩ := Finset.exists_max_image S score
+        ⟨C, (hS C).mpr ⟨hC, hDom, hBind, hGate⟩⟩
+      let T := S.filter fun E => score E = score D
+      obtain ⟨E, hE, hMin⟩ := Finset.exists_min_image T Goldilocks.Block.root
+        ⟨D, Finset.mem_filter.mpr ⟨hD, rfl⟩⟩
+      obtain ⟨hES, hEq⟩ := Finset.mem_filter.mp hE
+      refine h ⟨E, (hS E).mp hES, fun F hF => ?_⟩
+      rcases (hMax F ((hS F).mpr hF)).lt_or_eq with hLt | hTie
+      · exact Or.inl (hLt.trans_eq hEq.symm)
+      · exact Or.inr ⟨hTie.trans hEq.symm, hMin F (Finset.mem_filter.mpr ⟨(hS F).mpr hF, hTie⟩)⟩
+
+/-- An eligible older child cannot be reflected into the domain of a proposer that
+stopped at its binding parent, with unchanged previous-slot scores and no voter waiver. -/
+theorem old_child_gate_false_of_proposer_tip {sp : Goldilocks.AC.ACParams}
+    {p : Tally sp.n} {P : State sp.n} (hP : WalkInput sp p true P)
+    (hTree : p.frame.tree.Finite) (hRoot : Set.InjOn Goldilocks.Block.root p.frame.tree)
+    (hF : p.frame.F ∈ p.frame.tree) {a d} (hd : p.walkDomain = some (a, d))
+    {B C : Beacon sp.n} (hB : B ∈ p.frame.tree) (hC : C ∈ p.frame.tree)
+    (hTip : (AC.walk sp P p.frame p.time true).2.1.root = B.root)
+    (hBind : ChildBinds B C (AC.walk sp P p.frame p.time true).2.1.status)
+    (hDom : d ⟨C.root, .pending⟩) {Ψ : Frame sp.n} {s : Nat} {V : Declaration sp.n Node}
+    (hBv : B ∈ Ψ.viableHeads) (hCs : C.slot < s)
+    (hCount : V.participants.card = p.heads.participants.card)
+    (hScore : V.score (Extends Ψ ⟨C.root, .pending⟩) true =
+      p.heads.score (Extends p.frame ⟨C.root, .pending⟩) true) :
+    ¬ (B ∉ Ψ.viableHeads ∨ C.slot = s ∨
+      V.participants.card < 2 * V.score (Extends Ψ ⟨C.root, .pending⟩) true) := by
+  classical
+  unfold WalkInput at hP
+  have hT := (List.cons.inj hP).1
+  have hD := congrArg Tally.walkDomain hT
+  have hHeads := congrArg Tally.heads hT
+  unfold AC.walk at hTip hBind
+  dsimp only at hTip hBind
+  change some _ = p.walkDomain at hD
+  rw [hd] at hD
+  obtain ⟨ha, hdom⟩ := Prod.mk.inj (Option.some.inj hD)
+  change AC.views sp P p.frame p.time true = p.heads at hHeads
+  rw [ha, hdom, hHeads] at hTip hBind
+  simp only [Bool.false_eq_true, ite_false] at hTip hBind
+  have ⟨hStart, _⟩ := AC.beacon_spec (sp := sp) (AC.anchor_root (A :=
+    AC.unlock sp P p.frame p.time (AC.views sp P p.frame p.time true)) (t := p.time) hF)
+  have hStart' : AC.beacon sp p.frame a ∈ p.frame.tree := ha ▸ hStart
+  have hf : {D ∈ p.frame.tree | (AC.beacon sp p.frame a).slot ≤ D.slot}.ncard ≤
+      p.frame.tree.ncard := Set.ncard_le_ncard Set.inter_subset_left hTree
+  have hStop := headWalk_tip_has_no_eligible_child hTree hRoot hStart' hf hB hC hTip hBind hDom
+  rintro (hn | hs | hMajority)
+  · exact hn hBv
+  · exact hCs.ne hs
+  · exact hStop (Or.inr (Or.inr (hCount ▸ hScore ▸ hMajority)))
+
 end Consensus.EpbsGoldilocks
 
 end
