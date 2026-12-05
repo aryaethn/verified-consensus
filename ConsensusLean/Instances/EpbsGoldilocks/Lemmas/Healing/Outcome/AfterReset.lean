@@ -667,6 +667,29 @@ theorem live_lock_comparable_of_counted_seed (hclean : CleanRun r)
   · exact Or.inl (runExtends_in_proposal_frame hclean rfl hr hreach hsub hB hX h)
   · exact Or.inr (runExtends_in_proposal_frame hclean hr rfl hreach hsub hX hB h)
 
+/-- Restrict the high carried line to the opening's actual proposal frame.
+`readLine` is the cut-level conclusion of `readLine_viable`. The height
+premise belongs to the held descendant, not the seed being transferred. -/
+theorem opening_seed_viable_of_readLine {j : Nat} {y : V} {t : Time} {H : Nat}
+    {B W : Beacon (Fintype.card V)} :
+    let st := (Reads.atCut r y j).node.fg
+    let L := proposalRead ep r j y t
+    L.node.fg = st → st.Reachable (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload →
+    B ∈ st.tree → st.Anc B W → st.Anc st.F W → H + 1 ≤ (st.σ W.root).h →
+    (H + 1 ≤ (st.σ W.root).h → ∀ C ∈ st.tree, st.toFrame.Anc st.F C →
+      st.toFrame.Anc C W → C ∈ st.toFrame.viableTree st.tree) →
+    st.Anc B st.F ∨
+      B ∈ (Goldilocks.Node.frame L.node).viableTree (Goldilocks.Node.frame L.node).tree := by
+  intro st L hfg hreach hB hBW hFW hHigh readLine
+  rcases hBW.total (Goldilocks.Store.accepted_tree _ _ _ _ hreach).2.1 hFW with hBF | hFB
+  · exact Or.inl hBF
+  right
+  change B ∈ L.node.fg.toFrame.viableTree L.node.fg.toFrame.tree
+  rw [hfg]
+  obtain ⟨_, hF, X, _, hhead, hBX⟩ :=
+    readLine hHigh B hB (Anc.restrict .refl hFB) (Anc.restrict hFB hBW)
+  exact ⟨⟨hB, hFB⟩, hF, X, ⟨hhead.1, hFB.trans (hBX.mono fun _ h => h.1)⟩, hhead, hBX⟩
+
 private theorem proposal_target_of_relay (hclean : CleanRun r) {j : Nat}
     {B D X : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
     {a : HeadVote (Fintype.card V)}
