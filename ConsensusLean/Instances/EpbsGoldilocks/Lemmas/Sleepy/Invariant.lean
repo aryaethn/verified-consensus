@@ -8,6 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 
 /-! # The ePBS Sleepy invariant at engine cuts
@@ -348,6 +349,43 @@ private theorem confirmedReadAtCut_anchored (hv : (epbsSystem ep V).Valid r)
     · have hF : Φ.F ∈ Φ.tree := ⟨(Goldilocks.Store.cache_invariants _ _ _ _ hr).1, .refl⟩
       have hsub : Φ.tree ⊆ HonestBlocks r := fun _ hB => honestBlocks_of_cut hv hy hB.1
       exact Or.inr ⟨_, he, runExtends_of_frame hsub hF h⟩
+
+private theorem optimisticSlotStart (hv : (epbsSystem ep V).Valid r) {y : V} {i s : Nat}
+    (hi : i < r.2.events.length) (hs : s = (Family.params (Reads.atCut r y i)).slot (evtTime r i)) :
+    4 * r.1.ΔAC * s ≤ evtTime r i := by
+  have ht : 0 ≤ evtTime r i := by
+    have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+    exact laws.cutTime_zero ▸ laws.cutTime_mono 0 (i + 1) (Nat.zero_le _) hi
+  subst s
+  exact (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y i)) ht _).mpr le_rfl
+
+/-- Move a cut origin to a ready query. Only the slot-start bound of the logged
+regular tally is needed beyond the untimed read provenance. -/
+private theorem confirmedRead_origin (hv : (epbsSystem ep V).Valid r) (frames : AnchoredFrames r)
+    (regularStart : ∀ {y : V} {i p : Nat} {e : LogEntry (Family.params (Reads.atCut r y i))},
+      (eventLog r y i)[p]? = some e → ∀ (q : Tally (Fintype.card V))
+        (_ : q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length)),
+        q.kind = .regular → 4 * r.1.ΔAC * q.slot ≤ evtTime r i)
+    {y : V} {T : Time} (ready : ReadyRead ep r y T) :
+    confirmedRead r y T = ⟨ep.genesisRoot, .pending⟩ ∨
+      ∃ s x, OriginBy r T s x ∧ 4 * r.1.ΔAC * s ≤ T ∧ RunExtends r (confirmedRead r y T) x := by
+  let i := ((epbsSystem ep V).trace r).endCut T
+  let laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hi : i ≤ r.2.events.length := Nat.findGreatest_le _
+  have ht : r.2.cutTime i ≤ T :=
+    Nat.findGreatest_spec (P := fun k => r.2.cutTime k ≤ T) (Nat.zero_le _)
+      (by simpa [Model.Run.cutTime] using ready.1)
+  have hy : HonestCut r y i := ⟨hi, fun hf => ready.2.2.1 (r.2.point.faultyAt_mono ht hf)⟩
+  rcases confirmedReadAtCut_anchored hv frames hy with hg | ⟨x, ⟨v, j, p, hj, hvj, he⟩, hax⟩
+  · exact Or.inl hg
+  · obtain ⟨s, hs⟩ := confirmedEvent_iff_exists_slot.mp he
+    have htime := (laws.cutTime_mono (j + 1) i hj hi).trans ht
+    have hstart : 4 * r.1.ΔAC * s ≤ evtTime r j := by
+      obtain ⟨e, he, _, _, h | h⟩ := hs
+      · obtain ⟨q, hq, hk, rfl, _⟩ := h
+        exact regularStart he q hq hk
+      · exact optimisticSlotStart hv (hj.trans_le hi) h.1
+    exact Or.inr ⟨s, x, ⟨v, j, p, hj.trans_le hi, htime, hvj, hs⟩, hstart.trans htime, hax⟩
 
 private def frozenTree (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (s : Nat) : Set (Beacon sp.n) :=
