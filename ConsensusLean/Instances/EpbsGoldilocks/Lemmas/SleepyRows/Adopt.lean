@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Inputs
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Regular
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
+import ConsensusLean.Lemmas.Model.Candidates
+import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Proposal
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
@@ -34,9 +36,6 @@ namespace Consensus.EpbsGoldilocks
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
-/-- The time of the regular update of slot `m`: `t_m + 6Δ = t_{m+1} + 2Δ`. -/
-abbrev updateTime (r : (epbsSystem ep V).Run) (m : Nat) : Time := 4 * r.1.ΔAC * m + 6 * r.1.ΔAC
-
 /-- Every honest HEAD of slot `m`, as its exact emission, extends `b` in the run. -/
 def HeadsAbove (r : (epbsSystem ep V).Run) (m : Nat) (b : Node) : Prop :=
   ∀ (w : V) (j q : Nat) (e : LogEntry (Family.params (Reads.atCut r w j)))
@@ -48,22 +47,6 @@ def HeadsAbove (r : (epbsSystem ep V).Run) (m : Nat) (b : Node) : Prop :=
 section Leaves
 
 variable (r : (epbsSystem ep V).Run)
-
-/-- **The update tick runs the regular update of slot `m` on the pre-tick state.** Its result
-is a slotted confirmation of `y` at the tick, and if not vetoed it is below the record after
-the tick. -/
-theorem tick_regular {y : V} {k m : Nat}
-    (hk : r.2.events[k]? = some (.tick y (updateTime r m)))
-    (hjoin : AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
-      (updateTime r m)) {c : Node}
-    (hc : Confirmation.getConfirmation (eraseFrame (Goldilocks.Node.frame (Reads.atCut r y k).node))
-      m (AC.regularView (eraseState (Reads.atCut r y k).node.ac)
-        (eraseFrame (Goldilocks.Node.frame (Reads.atCut r y k).node)) m) = some c) :
-    (∃ p, SlottedConfirmation r y k p m c) ∧
-      (¬ AC.veto (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
-          (eraseFrame (Goldilocks.Node.frame (Reads.atCut r y k).node)) (updateTime r m) c →
-        RunExtends r c (Reads.atCut r y (k + 1)).node.ac.latestConfirmed) := by
-  sorry
 
 /-- **The update reads a strict honest majority above `b`.** Every honest HEAD of slot `m`
 extends `b`; the reader is ready within four delays after its update. Then a node `x` above
@@ -162,21 +145,6 @@ private theorem time_of_tick {k : Nat} {y : V} {d : Time} (hk : r.2.events[k]? =
   simp only [evtTime, Model.Run.cutTime, hk]
   rfl
 
-/-- The slot of an update time. -/
-private theorem slot_updateTime (L : Family.Local ep (Model.pubOf r.1)) (m : Nat) :
-    (Family.params L).slot (updateTime r m) = m + 1 := by
-  have hΔ := r.1.ΔAC_pos
-  have h0 : 0 ≤ updateTime r m := by unfold updateTime; positivity
-  have h := ProtocolBlocks.slot_eq (Family.params L) h0
-  have hq : updateTime r m / (4 * (Family.params L).Δ) = (m + 1 : Nat) := by
-    change (4 * r.1.ΔAC * m + 6 * r.1.ΔAC) / (4 * r.1.ΔAC) = _
-    rw [show 4 * r.1.ΔAC * m + 6 * r.1.ΔAC = 2 * r.1.ΔAC + 4 * r.1.ΔAC * ((m + 1 : Nat) : Int) by
-      push_cast; ring]
-    rw [Int.add_mul_ediv_left _ _ (by positivity : (4 * r.1.ΔAC) ≠ 0)]
-    rw [Int.ediv_eq_zero_of_lt (by positivity) (by linarith), zero_add]
-  rw [hq] at h
-  exact_mod_cast h
-
 /-- **A reader ready within four delays after an update time ticks there and has joined.** -/
 theorem update_tick (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time} {m : Nat}
     (hy : ReadyRead ep r y u) (hdu : updateTime r m ≤ u)
@@ -261,7 +229,7 @@ theorem update_adopts_of_heads (h : SleepyRowInputs ep V) (hr : SleepyReadInputs
     reader_batch r h hrun hsvc hfr hk hy hdu hud hheads
   obtain ⟨hT, hR, -, -, -⟩ := Family.frame_wellFormed_atCut r y k
   obtain ⟨c, hc, hxc⟩ := AC.regular_result_above hT hR hx H hVotes hMaj
-  obtain ⟨⟨p, hp⟩, hrec⟩ := tick_regular r hk hjoin hc
+  obtain ⟨⟨p, hp⟩, hrec⟩ := tick_regular r hv hk hjoin hc
   -- the frame of the pre-tick state holds only honest blocks
   have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hk).1
   have hyk : r.2.point.HonestAt y (evtTime r k) := by
