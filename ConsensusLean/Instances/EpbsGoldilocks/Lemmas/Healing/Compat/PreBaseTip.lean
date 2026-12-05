@@ -4,6 +4,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RegularSource
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 
 /-! # Confirmed tips whose record predates the opening's regular read
 
@@ -101,6 +105,91 @@ theorem preBaseTipCovered_of_parts (hv : (epbsSystem ep V).Valid r) {g d z : Tim
     rw [← heq]
     exact hx
   · exact ⟨_, healedQ_iff.mpr (Or.inr hconf), hx⟩
+
+/-- **Named input (G4): a record write at or before `d` above the opening leaves a source lock on
+it.** A confirmation write of a record `x` extending `⟨B, PENDING⟩`, by a node honest then, at an
+event at or before `d`, has a source lock of slot at least `slot(g) + 2` with target `x` held at a
+cut by `z`: the fast lock the optimistic write installs on `x`, or the regular write's fast lock
+(`x = ⟨B, PENDING⟩` under HEAD unanimity), surviving the rest of its event. -/
+def WrittenLockHeld (r : (epbsSystem ep V).Run) (g : Time) (B : Beacon (Fintype.card V))
+    (d z : Time) : Prop :=
+  ∀ v a (p : Nat) (en : LogEntry (Family.params (Reads.atCut r v a))) ℓ x,
+    (eventLog r v a)[p]? = some en → en.cut = .ac ℓ → r.2.point.HonestAt v (evtTime r a) →
+    evtTime r a ≤ d → Compat.RecordWrite en ℓ (evtTime r a) x →
+    RunExtends r ⟨B.root, .pending⟩ x →
+    ∃ l n, SourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) l n ∧ n ≤ r.2.events.length ∧
+      r.2.cutTime n ≤ z ∧ l.target = x
+
+theorem writtenLockHeld_iff {g : Time} {B : Beacon (Fintype.card V)} {d z : Time} :
+    WrittenLockHeld r g B d z ↔
+      ∀ v a (p : Nat) (en : LogEntry (Family.params (Reads.atCut r v a))) ℓ x,
+      (eventLog r v a)[p]? = some en → en.cut = .ac ℓ → r.2.point.HonestAt v (evtTime r a) →
+      evtTime r a ≤ d → Compat.RecordWrite en ℓ (evtTime r a) x →
+      RunExtends r ⟨B.root, .pending⟩ x →
+      ∃ l n, SourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) l n ∧ n ≤ r.2.events.length ∧
+        r.2.cutTime n ≤ z ∧ l.target = x := Iff.rfl
+
+/-- An honest block is at an honest cut. -/
+private theorem honestBlock_highCut {T : Beacon (Fintype.card V)} (hT : T ∈ HonestBlocks r) :
+    ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
+      T ∈ (Reads.atCut r x i).node.fg.tree := by
+  obtain ⟨x, i, t, hi, ht0, hle, hx, hT⟩ := hT
+  refine ⟨x, i, hi, fun hf => hx (r.2.point.faultyAt_mono ?_ hf), hT⟩
+  rcases i with _ | i
+  · exact ht0
+  · exact hle i (Nat.lt_succ_self i)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **`BelowResetSource` in a drained run** from `WrittenLockHeld`: the record extending the
+opening is not the genesis record (the reset seed is strictly below the opening,
+`seed_below_proposal_of_drained`), so it was written at an event at or before `d`
+(`latestConfirmed_writer`), and its source lock is high: the record's block is above the seed
+(`height_lt_of_highAnchor`). -/
+theorem belowResetSource_of_writtenLock [Nonempty V] (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z d : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hB : HonestProposal r i B) (hu : u ≤ B.slot) (hBz : slotStart r B.slot ≤ z)
+    (hBH : B ∈ HonestBlocks r) (hW : WrittenLockHeld r g B d z) :
+    BelowResetSource r g B d z := by
+  intro v N hN hle hBx
+  have hcoh := heldBlocks_coherent hv hnc
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    hcoh.1.mono honestBlocks_subset_held
+  obtain ⟨X, hXH, hXh, hXB, hXne⟩ := seed_below_proposal_of_drained hv hnc hD hAdm hB hu hBz
+  -- the record's block, above the opening
+  obtain ⟨G0, -, hext⟩ := id hBx
+  obtain ⟨T, hT, hTr, hBT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, G0, ∅⟩) hinj hBH hext
+  rcases Compat.latestConfirmed_writer r hv v N with hg | ⟨a, haN, p, en, he, ℓ, hc, hw⟩
+  · -- the genesis record: its block is the genesis block, with no parent
+    exfalso
+    obtain ⟨w, k, hk, hwk, hTk⟩ := honestBlock_highCut hT
+    have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w k)).1
+    have hstore := Goldilocks.Store.accepted_tree _ _ _ _ hreach
+    have hTg : T = (Family.params (Reads.atCut r w k)).toParams.genesisBlock
+        (epbsAC (Family.params (Reads.atCut r w k))).genesisPayload :=
+      hstore.2.1.1 hTk hstore.2.2.1 (hTr.trans (by rw [hg]; rfl))
+    have hpar : T.parent = none := by rw [hTg]; rfl
+    have hroot : ∀ {Y : Beacon (Fintype.card V)},
+        Goldilocks.Anc (HonestBlocks r) Y T → Y = T := by
+      intro Y hY
+      rcases hY.cases_tail with h | ⟨P, -, hPT⟩
+      · exact h.symm
+      · exact absurd (hpar.symm.trans hPT.2.2) (by simp)
+    exact hXne ((hroot (hXB.trans hBT)).trans (hroot hBT).symm)
+  have hNle : r.2.cutTime (a + 1) ≤ r.2.cutTime N := cutTime_le hv (by omega) hN.1
+  have hva : r.2.point.HonestAt v (evtTime r a) :=
+    fun hf => hN.2 (r.2.point.faultyAt_mono hNle hf)
+  obtain ⟨l, n, hl, hn, hnz, hlx⟩ :=
+    writtenLockHeld_iff.mp hW v a p en ℓ _ he hc hva (hle a haN) hw hBx
+  obtain ⟨w, k, hk, hwk, hTk⟩ := honestBlock_highCut hT
+  have hhigh : HighAt r (resetHeight r g) l.target.root :=
+    highAt_iff.mpr ⟨w, k, hk, hwk, T, hTk, by rw [hlx, hTr],
+      height_lt_of_highAnchor hv hnc hXH hXh (hXB.trans hBT) hTk⟩
+  refine refinedSourceOf_iff.mpr
+    ⟨l, n, resetSources_iff.mpr ⟨highSourceLock_iff.mpr ⟨hl, hhigh⟩, hn, hnz⟩, ?_⟩
+  rw [hlx]
+  exact ⟨T, hT, .refl⟩
 
 end Consensus.EpbsGoldilocks
 
