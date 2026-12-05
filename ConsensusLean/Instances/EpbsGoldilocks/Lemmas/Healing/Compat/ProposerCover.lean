@@ -25,6 +25,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
 import ConsensusLean.Lemmas.Model.Laws
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Positivity
@@ -574,6 +576,54 @@ theorem proposal_extends_prevSlot_lock (hv : (epbsSystem ep V).Valid r)
     (hmono i (i + 1) (Nat.le_succ i) hil) hf)⟩
   exact nodesComparable_iff.mpr (Or.inr (proposed_runExtends_of_walk hv hnc hC hpos hCH hcut
     ⟨b, hb, rfl⟩ hw))
+
+/-- **The proposal event is a call of its proposer** (its logged `.proposal` call,
+`proposal_call_logged`). -/
+theorem proposal_isCall {i : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C)
+    (hpos : 0 < C.slot) : IsCall r (r.2.key C.proposer) i := by
+  obtain ⟨pp, e, he, -⟩ := proposal_call_logged hC hpos
+  exact isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1
+
+open Classical in
+/-- **`NextSlotFastCarry` from the proposer-walk cover.** For the honest proposal `C` of slot
+`s + 1`, every lock of slot `s` held at an honest cut before `ts(s + 1)` is comparable with
+`⟨C, PENDING⟩` (`proposal_extends_prevSlot_lock`), given, for each such lock, its target's
+beacon in the proposer's erased read frame with the slot bounds, the anchor after the unlock on
+the target's line and the line in the proposer's domain (`hlock`), with the run conditions of
+`proposal_extends_prevSlot_lock`. -/
+theorem nextSlotFastCarry_of_cover (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hnet : NetService r g z) {i s : Nat} {C : Beacon (Fintype.card V)}
+    (hC : Proposed ep r i C) (hs : C.slot = s + 1)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
+    (hrs : ∀ k ≤ i, RestartAt r (r.2.key C.proposer) k → evtTime r k ≤ 4 * r.1.ΔAC * s)
+    (hg : g ≤ 4 * r.1.ΔAC * s) (hE : HonestEmitsOnce r)
+    (hHalf : 2 * ((r.2.sel (.c1 s)).filter fun k =>
+      ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats)
+    (hCH : C ∈ HonestBlocks r)
+    (hF : ∀ (q : Tally (Fintype.card V)) (v₁ : V) (j₁ : Nat), q ∈ Reads.talliesAt r v₁ j₁ →
+      q.slot = s → ∀ a ∈ q.heads.support, ∀ D ∈ HonestBlocks r, D.root = a.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D)
+    (hlock : ∀ (w : V) (n : Nat) (l : Lock), n ≤ r.2.events.length →
+      r.2.point.HonestAt w (r.2.cutTime n) → r.2.cutTime n < slotStart r C.slot →
+      l ∈ (Reads.atCut r w n).node.ac.locks → l.slot + 1 = C.slot →
+      let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
+      let sp := Family.params L
+      let A := eraseState L.node.ac
+      let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+      let a := AC.anchor sp (AC.unlock sp A Φ (4 * r.1.ΔAC * C.slot)
+        (AC.views sp A Φ (4 * r.1.ΔAC * C.slot) true) (sp.slot (4 * r.1.ΔAC * C.slot) - 1)) Φ
+        (4 * r.1.ΔAC * C.slot)
+      ∃ (b : Beacon (Fintype.card V)) (st : Status), l.target = ⟨b.root, st⟩ ∧ b ∈ Φ.tree ∧
+        b.slot < C.slot ∧ (st ≠ .pending → b.slot + 1 < C.slot) ∧
+        (Extends Φ ⟨b.root, st⟩ a ∨ Extends Φ a ⟨b.root, st⟩) ∧
+        ∀ x, Extends Φ x ⟨b.root, st⟩ → AC.domain sp A Φ Φ.tree x) :
+    NextSlotFastCarry r C := by
+  refine nextSlotFastCarry_iff.mpr fun w n hn hwn hnt l hl _ hls => ?_
+  have hpos : 0 < C.slot := by omega
+  obtain ⟨b, st, hlt, hb, hbs, hst, hA, hD⟩ := hlock w n l hn hwn hnt hl hls
+  exact proposal_extends_prevSlot_lock hv hnc hnet hC hs hy (proposal_isCall hC hpos) hz hrs hg
+    hE hHalf hCH hn hwn hnt hl (by omega) hlt hb hbs hst hA hD hF
 
 end Consensus.EpbsGoldilocks
 
