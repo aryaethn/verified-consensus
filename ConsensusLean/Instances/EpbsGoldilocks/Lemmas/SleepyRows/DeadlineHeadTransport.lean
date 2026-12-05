@@ -9,23 +9,20 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 import ConsensusLean.Lemmas.Tactic.Linarith
 
-/-! # The resolution fields of earlier HEAD transport at a deadline cast, with unequal floors
+/-! # The resolution fields of earlier HEAD transport at a deadline cast, per vote above the floor
 
 The two resolution fields of `EarlierHeadTransport` between an honest proposal's proposer tally
 `p` (slot `k + 1`) and an honest deadline cast `q` of that slot, on the cast's actual input `A`,
-without assuming that the two frames share their tree below the slot. Each needs the target
-block on the other side, which the frames' floors decide:
+for one vote at a time whose target block is above the effective floor `G` of the two frames (the
+caster's floor when it is in the proposer's tree, else the proposer's), without assuming that the
+frames share their tree below the slot. A vote whose target is below `G` extends no node above
+`G` in either frame, so score comparisons above `G` never need it.
 
-* `resolvedAtCast_of_floor`: a name the proposer supports has its target block in the cast frame
-  (`deadline_sub_cast_of_served`), given that block above the caster's floor when that floor is in
-  the proposer's tree (the target-local guard `hFloor`);
-* `resolvedAtProposal_of_floor`: a name in the cast input's frozen support that the proposer holds
-  has its target block in the proposer's frame, else the block is an extra old block of the
-  caster, stamped no earlier than the freeze (`extraOld_late`), given that block above the
-  proposer's floor when the caster's floor is not in the proposer's tree (the guard `hFloor`).
-
-The guards are the floor conditions the existing transports need, per target: equal floors
-supply both. -/
+* `resolvedAtCast_of_floor`: a name the proposer supports, its target above `G`, has its target
+  block in the cast frame (`deadline_sub_cast_of_served`) and is resolved there;
+* `resolvedAtProposal_of_floor`: a name in the cast input's frozen support that the proposer
+  holds, its target above `G`, has its target block in the proposer's frame, else that block is
+  an extra old block of the caster, stamped no earlier than the freeze (`extraOld_late`). -/
 
 public section
 
@@ -52,10 +49,10 @@ theorem proposer_heads_eq_read {i k : Nat} {Q : Beacon (Fintype.card V)}
     ite_true]
   rfl
 
-/-- **`resolvedAtCast` at an honest deadline cast with unequal floors.** Every name the proposer
-supports is resolved in the cast frame at the cast input `A`, when each supported target's block
-of the proposer's frame is above the caster's floor whenever that floor is in the proposer's
-tree (`hFloor`). The block is then in the cast frame (`deadline_sub_cast_of_served`), `A` holds
+/-- **`resolvedAtCast` at an honest deadline cast, for a vote above the floor.** A name the
+proposer supports is resolved in the cast frame at the cast input `A` when its target's block of
+the proposer's frame is above the caster's floor whenever that floor is in the proposer's tree
+(`hAbove`). The block is then in the cast frame (`deadline_sub_cast_of_served`), `A` holds
 the cast frame's blocks, and a FULL target's envelope, admitted by the proposer by its proposal,
 reached the caster (`transport_envelopes`). -/
 theorem resolvedAtCast_of_floor {g z b : Time} (hh : HealthyRun r g) (hnet : NetService r g z)
@@ -72,24 +69,25 @@ theorem resolvedAtCast_of_floor {g z b : Time} (hh : HealthyRun r g) (hnet : Net
     (hroot : ∀ v ∈ p.heads.support, ∀ B u, (B, u) ∈ (eraseState (proposalRead ep r i
       (r.2.key Q.proposer) (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac).blocks →
       B.root = v.target.root → ∀ C ∈ p.frame.tree, C.root = v.target.root → C = B)
-    (hFloor : q.frame.F ∈ p.frame.tree → ∀ v ∈ p.heads.support, ∀ X ∈ p.frame.tree,
-      X.root = v.target.root → p.frame.Anc q.frame.F X) :
-    ∀ v ∈ p.heads.support, A.headStamp q.frame v < ⊤ := by
+    {v : HeadVote (Fintype.card V)} (hvS : v ∈ p.heads.support)
+    (hAbove : ∀ X ∈ p.frame.tree, X.root = v.target.root → q.frame.F ∈ p.frame.tree →
+      p.frame.Anc q.frame.F X) :
+    A.headStamp q.frame v < ⊤ := by
   have hv := hh.1.1
   have hsub := deadline_sub_cast_of_served hh hnet hQ hk hg hp hpk hq hh' hs ht hy hz hMem
   have hhon : r.2.point.HonestAt (r.2.key Q.proposer) q.time := ht ▸ hQ.2
   have hdl : q.time = 4 * r.1.ΔAC * (k + 1 : Nat) + r.1.ΔAC := by rw [ht, hk]; rfl
   have he : r.2.events[i]? = some (.tick (r.2.key Q.proposer) (4 * r.1.ΔAC * (k + 1 : Nat))) := by
     rw [← hk]; exact hQ.1.1
-  exact resolvedAtCast_of_shared (proposer_heads_eq_read hQ.1 hk hp hpk)
-    (fun v hv' X hX hXr hXs => hsub X hX hXs fun hF => hFloor hF v hv' X hX hXr) hroot hAblocks
+  exact resolvedAtCast_of_shared (proposer_heads_eq_read hQ.1 hk hp hpk) hvS
+    (fun X hX hXr hXs => hsub X hX hXs (hAbove X hX hXr)) hroot hAblocks
     fun _ _ _ E _ hE => transport_envelopes hv hsvc hQ.1 hk
       (proposalRead_envelope_admitted hv he hE) hq hh' (hs.trans hk) hy hhon hdl hb hAenv
 
-/-- **`resolvedAtProposal` at an honest deadline cast with unequal floors.** Every name in the
-cast input's frozen slot-`k` support that the proposer holds is supported by the proposer, when
-each such target's block of the cast frame is above the proposer's floor whenever the caster's
-floor is not in the proposer's tree (`hFloor`). The block is in the proposer's frame: else it is
+/-- **`resolvedAtProposal` at an honest deadline cast, for a vote above the floor.** A name in
+the cast input's frozen slot-`k` support that the proposer holds is supported by the proposer
+when its target's block of the cast frame is above the proposer's floor whenever the caster's
+floor is not in the proposer's tree (`hAbove`). The block is in the proposer's frame: else it is
 an extra old block of the caster, stamped no earlier than the freeze in the cast input
 (`extraOld_late`), against the frozen support. The rest is `resolvedAtProposal_of_service`. -/
 theorem resolvedAtProposal_of_floor {g b : Time} (hh : HealthyRun r g)
@@ -111,10 +109,11 @@ theorem resolvedAtProposal_of_floor {g b : Time} (hh : HealthyRun r g)
       (r.2.key Q.proposer) (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac).blocks) :
     let sp := Family.params (Reads.atCut r y j)
     let F := Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (k + 1))
-    (q.frame.F ∉ p.frame.tree → ∀ v ∈ (A.headView q.frame k F).support, ∀ X ∈ q.frame.tree,
-      X.root = v.target.root → q.frame.Anc p.frame.F X) →
-    ∀ v ∈ (A.headView q.frame k F).support, v ∈ p.heads.held → v ∈ p.heads.support := by
-  intro sp F hFloor
+    ∀ v ∈ (A.headView q.frame k F).support, v ∈ p.heads.held →
+      (∀ X ∈ q.frame.tree, X.root = v.target.root → q.frame.F ∉ p.frame.tree →
+        q.frame.Anc p.frame.F X) →
+      v ∈ p.heads.support := by
+  intro sp F v hv' hheld hAbove
   have hv := hh.1.1
   have hFreeze : Goldilocks.AC.freeze sp (k + 1) = 4 * r.1.ΔAC * k + 3 * r.1.ΔAC := by
     unfold Goldilocks.AC.freeze Goldilocks.AC.ACParams.ts
@@ -125,11 +124,11 @@ theorem resolvedAtProposal_of_floor {g b : Time} (hh : HealthyRun r g)
     have hΔ := r.1.ΔAC_pos
     rw [hit]; rw [ht] at hb; linarith
   refine resolvedAtProposal_of_service hv hsvc hQ.1 hk hready hbi hp hq hh' hy hAenv' hAroot
-    (proposer_heads_eq_read hQ.1 hk hp hpk) ?_ hPblocks hFreeze.le
-  intro v hv' X hX hXr hXs
+    (proposer_heads_eq_read hQ.1 hk hp hpk) hv' hheld ?_ hPblocks hFreeze.le
+  intro X hX hXr hXs
   by_contra hXp
   have hlate := (extraOld_late hh hQ hk hgQ hp hpk hq hh' ht hy X hX hXs hXp
-    fun hF => hFloor hF v hv' X hX hXr).1 A hW hAup
+    (hAbove X hX hXr)).1 A hW hAup
   obtain ⟨-, ⟨B, u, hBu, hBr, hu⟩, -⟩ := headStamp_lt_iff_parts.mp (Finset.mem_filter.mp hv').2
   have hlt : A.targetStamp ⟨X.root, .pending⟩ < Goldilocks.AC.ETime.of
       (Goldilocks.AC.freeze sp (k + 1)) := by

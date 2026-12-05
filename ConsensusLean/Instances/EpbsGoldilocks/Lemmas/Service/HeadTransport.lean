@@ -561,19 +561,18 @@ theorem headStamp_transport {A U : State n} {Φ Ψ : Frame n} {s : Nat} {v : Hea
 unbounded slot-`s` view; each supported name whose target block is in the cast frame stays
 resolved at the cast input. -/
 theorem resolvedAtCast_of_shared {P U : State n} {Φ Ψ : Frame n} {s : Nat}
-    {d : Declaration n Node} (hd : d = P.headView Φ s ⊤)
-    (hmem : ∀ v ∈ d.support, ∀ B ∈ Φ.tree, B.root = v.target.root → B.slot ≤ s → B ∈ Ψ.tree)
+    {d : Declaration n Node} (hd : d = P.headView Φ s ⊤) {v : HeadVote n} (hv : v ∈ d.support)
+    (hmem : ∀ B ∈ Φ.tree, B.root = v.target.root → B.slot ≤ s → B ∈ Ψ.tree)
     (hroot : ∀ v ∈ d.support, ∀ B u, (B, u) ∈ P.blocks → B.root = v.target.root →
       ∀ C ∈ Φ.tree, C.root = v.target.root → C = B)
     (hBlocks : ∀ B ∈ Ψ.tree, ∃ t, (B, t) ∈ U.blocks)
     (hEnvelope : ∀ v ∈ d.support, v.target.status = .full → ∀ E u, (E, u) ∈ P.envelopes →
-      U.holds E) : ∀ v ∈ d.support, U.headStamp Ψ v < ⊤ := by
-  intro v hv
+      U.holds E) : U.headStamp Ψ v < ⊤ := by
   have hv' := hv
   rw [hd] at hv'
   obtain ⟨hheld, hst⟩ := read_support_iff.mp hv'
   obtain ⟨-, -, hvs, -⟩ := read_held_iff.mp hheld
-  exact headStamp_transport_of_mem hvs hst (hmem v hv) (hroot v hv) hBlocks
+  exact headStamp_transport_of_mem hvs hst hmem (hroot v hv) hBlocks
     (fun hf E u he _ => hEnvelope v hv hf E u he)
 
 /-- **`resolvedAtProposal` from the frozen targets' blocks.** A name in the cast input's frozen
@@ -582,19 +581,18 @@ supported in the proposer's unbounded view, once the proposer holds its frame's 
 FULL target, the envelope stamped before the freeze. -/
 theorem resolvedAtProposal_of_shared {P U : State n} {Φ Ψ : Frame n} {s : Nat}
     {d : Declaration n Node} {freeze : Goldilocks.AC.ETime} (hd : d = P.headView Φ s ⊤)
-    (hmem : ∀ v ∈ (U.headView Ψ s freeze).support, ∀ B ∈ Ψ.tree, B.root = v.target.root →
-      B.slot ≤ s → B ∈ Φ.tree)
+    {v : HeadVote n} (hv : v ∈ (U.headView Ψ s freeze).support) (hheld : v ∈ d.held)
+    (hmem : ∀ B ∈ Ψ.tree, B.root = v.target.root → B.slot ≤ s → B ∈ Φ.tree)
     (hroot : ∀ v ∈ (U.headView Ψ s freeze).support, ∀ B u, (B, u) ∈ U.blocks →
       B.root = v.target.root → ∀ C ∈ Ψ.tree, C.root = v.target.root → C = B)
     (hBlocks : ∀ B ∈ Φ.tree, ∃ t, (B, t) ∈ P.blocks)
     (hEnvelope : ∀ v ∈ (U.headView Ψ s freeze).support, v.target.status = .full →
       ∀ E u, (E, u) ∈ U.envelopes → Goldilocks.AC.ETime.of u < freeze → P.holds E) :
-    ∀ v ∈ (U.headView Ψ s freeze).support, v ∈ d.held → v ∈ d.support := by
-  intro v hv hheld
+    v ∈ d.support := by
   obtain ⟨hUheld, hst⟩ := read_support_iff.mp hv
   obtain ⟨-, -, hvs, -⟩ := read_held_iff.mp hUheld
   rw [hd] at hheld ⊢
-  exact read_support_iff.mpr ⟨hheld, headStamp_transport_of_mem hvs hst (hmem v hv) (hroot v hv)
+  exact read_support_iff.mpr ⟨hheld, headStamp_transport_of_mem hvs hst hmem (hroot v hv)
     hBlocks (hEnvelope v hv)⟩
 
 end Resolve
@@ -645,14 +643,13 @@ theorem resolvedAtProposal_of_service (hv : (epbsSystem ep V).Valid r) {b : Time
     {Φ : Frame (Fintype.card V)}
     (hd : p.heads = (eraseState (proposalRead ep r i (r.2.key Q.proposer)
       (4 * r.1.ΔAC * (s + 1 : Nat))).node.ac).headView Φ s ⊤)
-    {F : Time}
-    (hmem : ∀ v ∈ (A.headView q.frame s (Goldilocks.AC.ETime.of F)).support, ∀ B ∈ q.frame.tree,
-      B.root = v.target.root → B.slot ≤ s → B ∈ Φ.tree)
+    {F : Time} {v : HeadVote (Fintype.card V)}
+    (hv' : v ∈ (A.headView q.frame s (Goldilocks.AC.ETime.of F)).support)
+    (hheld : v ∈ p.heads.held)
+    (hmem : ∀ B ∈ q.frame.tree, B.root = v.target.root → B.slot ≤ s → B ∈ Φ.tree)
     (hBlocks : ∀ B ∈ Φ.tree, ∃ t, (B, t) ∈ (eraseState (proposalRead ep r i (r.2.key Q.proposer)
       (4 * r.1.ΔAC * (s + 1 : Nat))).node.ac).blocks)
-    (hF : F ≤ 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) :
-    ∀ v ∈ (A.headView q.frame s (Goldilocks.AC.ETime.of F)).support, v ∈ p.heads.held →
-      v ∈ p.heads.support := by
+    (hF : F ≤ 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) : v ∈ p.heads.support := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp hQ.1).1
@@ -675,9 +672,9 @@ theorem resolvedAtProposal_of_service (hv : (epbsSystem ep V).Valid r) {b : Time
       evtTime r k ≤ max 0 (evtTime r i - 19 * r.1.ΔAC) := fun k hk hR =>
     ready_restart_le hv hready hR (evtTime_le_evtTime hv hk hil)
   have hP0 : (0 : Time) ≤ 4 * r.1.ΔAC * (s + 1 : Nat) := by positivity
-  refine resolvedAtProposal_of_shared hd hmem
+  refine resolvedAtProposal_of_shared hd hv' hheld hmem
     (fun v _ B u hB hBr C hC hCr => hroot B u hB C hC (hCr.trans hBr.symm)) hBlocks ?_
-  intro v _ _ E u hEu hu
+  intro _ _ _ E u hEu hu
   have hu' : u < F := by
     simpa [Goldilocks.AC.ETime.of] using hu
   obtain ⟨k, hk, hsend, hku⟩ := envelope_admitted_stamped hv y (hAenv _ hEu)
@@ -732,8 +729,8 @@ theorem earlierHeadTransport_of_service (hv : (epbsSystem ep V).Valid r) {b : Ti
   earlierHeadTransport_of_deadline hv (headRelayRow_of_service hv hsvc)
     (by have := r.1.ΔAC_pos; positivity) hQ hs
     hrecv hq hh hhs hy hhon hdl hb hA
-    (resolvedAtCast_of_shared hd (fun _ _ _ hB _ hs => mem_of_earlier_tree_eq hTree hB hs) hroot
-      hAblocks fun _ _ _ E u hE =>
+    (fun _ hvs => resolvedAtCast_of_shared hd hvs
+      (fun _ hB _ hs => mem_of_earlier_tree_eq hTree hB hs) hroot hAblocks fun _ _ _ E u hE =>
       transport_envelopes hv hsvc hQ hs (hPenv E u hE) hq hh hhs hy hhon hdl hb hAenv)
     hprop
 
@@ -784,8 +781,8 @@ theorem earlierHeadTransport_of_service_read (hv : (epbsSystem ep V).Valid r) {b
     rw [hit, hs]; rw [hdl] at hb; push_cast at hb ⊢; linarith
   exact earlierHeadTransport_of_service hv hsvc hQ hs hrecv hq hh hhs hy hhon hdl hb hA hAenv
     hAblocks hd hTree hroot hPenv
-    (resolvedAtProposal_of_service hv hsvc hQ hs hready hbi hp hq hh hy hAenv' hAroot hd
-      (fun _ _ _ hB _ hs => mem_of_earlier_tree_eq hTree.symm hB hs) hPblocks hF)
+    (fun v hv' hheld => resolvedAtProposal_of_service hv hsvc hQ hs hready hbi hp hq hh hy hAenv'
+      hAroot hd hv' hheld (fun _ hB _ hs => mem_of_earlier_tree_eq hTree.symm hB hs) hPblocks hF)
 
 end Consensus.EpbsGoldilocks
 
