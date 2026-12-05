@@ -656,3 +656,91 @@ The argument has three steps:
 **Update.** `h(b) ≥ H_z + 1` is proved: `hHigh_of_drained` (`Lemmas/Healthy/NextSlotLine.lean`, through
 `highSeed_of_drained`) gives `resetHeight + 1 ≤ h(σ b)` in a drained run, from an honest ballot of
 slot ≥ u naming `b`. Conjunct 3's FULL domain therefore reduces to (C) alone.
+
+## 7. The Sleepy committee bound in a terminal slot
+
+The question: does the ePBS Sleepy regime constrain the slot-s HEAD committee during
+`[ts s, ts s + Δ)` when the horizon ends inside that interval?
+
+### Stock comparison (Goldilocks)
+
+- **The regime text is shared and identical.** `System.Sleepy` (`ConsensusLean/Spec/Problem/Regimes.lean`) has a committee clause:
+  `CommitteeSleepyOn (X.selected …) θ 0 cDur committeeAheadDur 0 horizon`, checked at every run
+  time `t ∈ [0, horizon]` (`Regimes.lean:169-177`).
+- **The difference is the selection the clause reads.** `selected E x t` is the selection of the
+  protocol's `participationRole t`, or the whole population when the role is `none`
+  (`Spec/Model/System.lean:84-86`).
+- **Stock observes the slot's committee at every time.**
+  - The compiled shape sets
+    `participationRole t := S.skel.participationKind.map fun k => ShapeRole.duty (S.skel.grid.slotOf t) k`
+    (`Spec/Shape/Compile.lean:112-113`).
+  - The committee binding has `participationKind := some .vote`
+    (`Instances/Goldilocks/AsChainShape.lean:243`).
+  - So the clause bounds the slot-s committee at every `t` in slot s, including `[ts s, ts s + Δ)`.
+  - The proofs read this as `CommitteeBoundsFrom.twoK`
+    (`Instances/Goldilocks/Lemmas/Growing/Sleepy/Node/Defs.lean:132-133`): fewer than half the
+    committee is faulty at every `d ∈ [ts s, ts s + 2Δ]` up to the horizon.
+- **ePBS observes it only at one instant.** It sets
+  `participationRole := fun t => if t % (4*p.ΔAC) = p.ΔAC then some (.c1 (slot t)) else none`
+  (`Instances/EpbsGoldilocks/Spec/Family.lean:367`). Committee `c1 s` is constrained only at
+  `ts s + Δ`, and only when `ts s + Δ ≤ horizon`. At every other time the clause reads the whole
+  population.
+- **No ePBS mechanism needs the difference.** Block/payload separation, the PTC and envelopes all
+  leave the HEAD committee's role unchanged.
+
+### Verdict
+
+- **(1) Yes, ePBS lacks stock's coverage, through the selection schedule, not the milestone text.**
+  When `ts s + Δ ≤ horizon`, the single observation suffices. Faults only grow, so the slot's
+  faulty set at any `d ≤ ts s + 2Δ` is inside the set charged at `ts s + Δ` with the look-ahead.
+  When `horizon < ts s + Δ`, slot s's committee is unconstrained.
+- **(2) Yes, there is a run (argued, not built).** In it `SleepyLayer1.EventSafety` fails and, as
+  far as I can see, so does the frozen `Correct.SleepySafe`.
+
+### The run (argued, not built)
+
+- **Setup.** n = 5, with keys 3 and 4 faulty and 0, 1, 2 honest, awake and ready from 0.
+  `headSeats = 2`.
+  - Selection: `c1 s = {3, 4}` and `proposer(s) = 3`. Earlier committees are honest.
+  - Δ is large (say Δ = 10), and the horizon is `ts s + 2`, below `ts s + Δ`.
+- **Sleepy holds.**
+  - The population clause has 3 ready against 2 faulty at every time.
+  - Every committee observation of an earlier slot is honest.
+  - Slot s is never observed.
+  - `PSync 0` and `ACServiceBefore horizon` impose nothing before `ts s + 2`, because relays are
+    due by `t + Δ − 1`.
+- **Two slot-s siblings.** At `ts s`, key 3 signs two slot-s proposals, C and C′, on the same
+  parent. Keys 3 and 4 sign HEAD votes `⟨C, pending⟩` and `⟨C′, pending⟩`.
+- **Each honest node confirms a different sibling.**
+  - At `ts s + 1`, honest 0 receives C and the two C votes; honest 1 receives C′ and the two C′
+    votes.
+  - Each HEAD admission runs `optimistic` (`Spec/AC.lean:391`).
+  - `optimisticSelect` needs `t < ts s + 2Δ`, joined, a candidate, no veto, and
+    `3 · committeeSize ≤ 4 · |actual|`, that is `6 ≤ 8`.
+  - So 0 confirms ⟨C, pending⟩ and 1 confirms ⟨C′, pending⟩.
+- **The conclusion fails.**
+  - Two `EventWithin` events on distinct same-slot siblings are incompatible, so
+    `SleepyLayer1.EventSafety` fails.
+  - Each reader's `refinedTip` is its own sibling: the record is the sibling, and the head walk
+    takes the current-slot child. So the two ready reads at `ts s + 2` are not prefix-compatible.
+- **Under stock** the same run violates `twoK` at `d = ts s + 1`, because the committee is all
+  faulty.
+- **Not checked:** the full engine run, `Admissible` (no FULL targets are involved), and the
+  proposer's credentials for two siblings (`.sized 1` admits it).
+
+### Fix (copies stock; the call is ours after a second model agrees)
+
+- **The change.** In `Instances/EpbsGoldilocks/Spec/Family.lean:367`, replace
+  `participationRole := fun t => if t % (4*p.ΔAC) = p.ΔAC then some (.c1 (slot t)) else none`
+  with
+  `participationRole := fun t => some (.c1 (slot t))`.
+  This is the stock schedule: the slot's vote committee observed at every time of the slot.
+- **Side effects, same as stock:**
+  - Healthy's βK clause and Outage's look-back committee clause now read `c1 (slot t)` at every
+    `t`.
+  - Realizability witnesses must satisfy the committee clause at every time. The Healthy kit
+    seats both honest keys everywhere, so it is unaffected.
+- **Not covered by either schedule:** the PTC committee. A PTC bound would be ePBS-specific and is
+  a separate question.
+- **Process.** This is a trusted-surface Spec change: `Trusted-surface:` line, snapshot
+  regeneration and fidelity read-back.
