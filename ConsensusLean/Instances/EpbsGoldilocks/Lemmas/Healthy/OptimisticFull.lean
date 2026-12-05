@@ -342,12 +342,13 @@ theorem full_read_of_batch (hv : (epbsSystem ep V).Valid r) {g a : Time} {u' : N
         (localAt ep r v u).node.ac.latestConfirmed ∧
       ∃ l ∈ (localAt ep r v u).node.ac.locks, l.fast = true ∧ l.slot = b.slot + 1 ∧
         b.slot + 1 ≤ l.expiry ∧ LocalExtends (localAt ep r v u) ⟨b.root, .full⟩ l.target := by
-  refine window_read_of_batch hv hinj v ⟨b.root, .full⟩ (Nat.succ_pos _) Hn
+  refine Exists.imp (fun _ ⟨h₀, h₁, _, hrest⟩ => ⟨h₀, h₁, hrest⟩)
+    (window_read_of_batch hv hinj v ⟨b.root, .full⟩ (Nat.succ_pos _) Hn
     (fun A => ReadyPayload b A.holds A.sampled id)
     (fun _ _ _ hg h => readyPayload_grows b hg h) hHs hFault hseats hHn hHne hPH hAJ ht₀ ht₁ ht₁'
-    harr hfast hslow fun u h₀ h₁ => ?_
-  obtain ⟨hHon, hbk, hFb, hTL, hh, hslot, hFB⟩ := hread u h₀ h₁
-  refine ⟨hHon, Or.inr fun X hX hXr => ?_, ⟨b, hbk, rfl, hFb⟩, hready u h₀ h₁, hFB,
+    harr hfast hslow (fun u h₀ h₁ => (hread u h₀ h₁).2.2.2.2.2.2) fun u h₀ h₁ _ => ?_)
+  obtain ⟨hHon, hbk, hFb, hTL, hh, hslot, -⟩ := hread u h₀ h₁
+  refine ⟨hHon, Or.inr fun X hX hXr => ?_, ⟨b, hbk, rfl, hFb⟩, hready u h₀ h₁,
     fun L st hst hT hx A' hR => full_domain_of_line hv hD (Nat.findGreatest_le _) hTL hbk hh
       hslot L st hst hT hx A' hR⟩
   obtain rfl : X = b := hinj (hHon hX) (hHon hbk) hXr
