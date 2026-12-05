@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
@@ -152,8 +153,7 @@ theorem outage_toFG_source_compatible (clean : CleanRun r) {a : Node} {cut : Nat
     {B : Beacon (Fintype.card V)}
     (hB : ((epbsAC (Family.params (Reads.atCut r y i))).toFG e.acPre ℓ.frame (evtTime r i)).2 =
       some B) :
-    ∃ x, AC.beacon (Family.params (Reads.atCut r y i)) (eraseFrame ℓ.frame) x = B ∧
-      CompatibleNodes r a x := by
+    ∃ x : Node, B.root = x.root ∧ CompatibleNodes r a x := by
   let sp := Family.params (Reads.atCut r y i)
   let Φ := eraseFrame ℓ.frame
   let A := eraseState e.acPre
@@ -162,14 +162,59 @@ theorem outage_toFG_source_compatible (clean : CleanRun r) {a : Node} {cut : Nat
   by_cases hj : AC.joined sp A t
   · rw (config := {transparency := .default}) [ite_eq_left hj] at hB
     obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hB
-    obtain ⟨⟨D, hD, _, _⟩, l, hl, hf, hs, hxl⟩ := (Confirmation.deepest_spec hx).1
+    obtain ⟨⟨D, hD, hDr, _⟩, l, hl, hf, hs, hxl⟩ := (Confirmation.deepest_spec hx).1
     have hrun := run_extends_of_frame_subset htree hD.1 hxl
-    refine ⟨x, rfl, ?_⟩
+    refine ⟨x, (AC.beacon_spec (sp := sp) (Φ := Φ) ⟨D, hD.1, hDr⟩).2, ?_⟩
     rcases locks y i hi hy e he ℓ hℓ hc l hl hf hs with hal | hla
     · exact run_extends_total clean hal hrun
     · exact Or.inr (hrun.trans hla)
   · rw (config := {transparency := .default}) [ite_eq_right hj] at hB
     cases hB
+
+/-- A row sourced by this actual call is comparable at PENDING once its refined
+entry ancestry is supplied. Lifting a beacon path to that ancestry requires
+the committed child bindings, not an identification of FULL and EMPTY. -/
+theorem outage_pending_compatible_of_source (clean : CleanRun r) {a : Node} {cut : Nat}
+    (locks : OutageLiveFastCompatible r a cut) {y : V} {i : Nat} (hi : i < cut)
+    (hy : r.2.point.HonestAt y (evtTime r i)) {e : LogEntry (Family.params (Reads.atCut r y i))}
+    (he : e ∈ eventLog r y i) {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (hℓ : e.cut = .ac ℓ) (hc : ℓ.call = .toFG) (htree : (eraseFrame ℓ.frame).tree ⊆ HonestBlocks r)
+    {E B : Beacon (Fintype.card V)}
+    (hB : ((epbsAC (Family.params (Reads.atCut r y i))).toFG e.acPre ℓ.frame (evtTime r i)).2 =
+      some B)
+    (entry : ∀ st, RunExtends r ⟨E.root, .pending⟩ ⟨B.root, st⟩)
+    : CompatibleNodes r a ⟨E.root, .pending⟩ := by
+  obtain ⟨x, hBr, source⟩ := outage_toFG_source_compatible clean locks hi hy he hℓ hc htree hB
+  have hEx : RunExtends r ⟨E.root, .pending⟩ x := by
+    rw [show x = ⟨B.root, x.status⟩ by rw [hBr]]
+    exact entry x.status
+  rcases source with hax | hxa
+  · exact run_extends_total clean hax hEx
+  · exact Or.inr (hEx.trans hxa)
+
+/-- Restart clears the short-lived vote pools, not the matching envelope and
+positive observation used by FULL domain membership. -/
+theorem outage_readyPayload_after_restart {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {k : Fin sp.n} {B : Beacon sp.n}
+    (ready : ReadyPayload B A.holds A.sampled id) :
+    let U := ((epbsAC sp).step k A Φ t .restart).1
+    ReadyPayload B U.holds U.sampled id := ready
+
+open Classical in
+/-- Directional lock protection is stronger than OB-L. If the protected node
+is still in the domain below the stored target, the live projection cannot
+regress beneath it. For FULL, the domain premise needs both viable FG ancestry
+and a retained matching envelope and observation. -/
+theorem outage_live_fast_covers {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {a : Node} {m : Lock}
+    (finite : Φ.tree.Finite) (roots : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (stored : m ∈ A.locks) (expiry : sp.slot t ≤ m.expiry) (fast : m.fast)
+    (recent : sp.slot t ≤ m.slot + 2) (rooted : ∃ B ∈ Φ.tree, B.root = m.target.root)
+    (domain : AC.domain sp A Φ Φ.tree a) (covers : Extends Φ a m.target) :
+    ∃ l ∈ AC.live sp A Φ t, l.fast ∧ sp.slot t ≤ l.slot + 2 ∧ Extends Φ a l.target := by
+  obtain ⟨l, hl, hslot, hfast, _, hcover⟩ :=
+    AC.exists_live finite roots stored expiry rooted domain covers
+  exact ⟨l, hl, hfast.symm ▸ fast, hslot.symm ▸ recent, hcover⟩
 
 end Consensus.EpbsGoldilocks
 
