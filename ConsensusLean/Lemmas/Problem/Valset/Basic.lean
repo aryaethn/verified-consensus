@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.Spec.Shape.Valset
-public import ConsensusLean.Statements.Review
+public import ConsensusLean.Statements.Valset
 
 public section
 namespace Consensus.Valset

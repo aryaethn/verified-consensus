@@ -1139,3 +1139,4 @@ public import ConsensusLean.Spec.Shape.Run
 public import ConsensusLean.Spec.Shape.Shape
 public import ConsensusLean.Spec.Shape.Valset
 public import ConsensusLean.Statements.Review
+public import ConsensusLean.Statements.Valset

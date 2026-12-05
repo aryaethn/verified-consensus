@@ -16,10 +16,12 @@ adapter. No validity predicate or event result is chosen by a proof witness. -/
 structure EngineReadouts {O : OutputSchema} {Info : Type}
     [DecidableEq Info] [Countable Info] (F : Shape.ChainShapeFamily O Info)
     (V : Type) [Fintype V] [DecidableEq V] where
-  events : (E : Env V) → Model.Event V (Model.protoOf (Shape.compiled F) E).Object →
+  events : (E : Env V) → (key : Fin (Fintype.card V) ≃ V) →
+    Model.Event V (Model.protoOf (Shape.compiled F) E).Object →
     (Model.protoOf (Shape.compiled F) E).State →
     (Model.protoOf (Shape.compiled F) E).State → Set (TestEvent V)
-  accepted : (E : Env V) → Model.Event V (Model.protoOf (Shape.compiled F) E).Object →
+  accepted : (E : Env V) → (key : Fin (Fintype.card V) ≃ V) →
+    Model.Event V (Model.protoOf (Shape.compiled F) E).Object →
     (Model.protoOf (Shape.compiled F) E).State →
     (Model.protoOf (Shape.compiled F) E).State → TestEvent V → Option Ledger
   adopted : (E : Env V) → V → (Model.protoOf (Shape.compiled F) E).State → Ledger
@@ -31,7 +33,7 @@ def EngineReadouts.consumed {O : OutputSchema} {Info : Type}
   | i + 1 => match r.2.events[i]? with
     | none => ∅
     | some e => if e.node = v then
-        R.events r.1 e (r.2.stateBefore i v).st (r.2.stateBefore (i + 1) v).st
+        R.events r.1 r.2.key e (r.2.stateBefore i v).st (r.2.stateBefore (i + 1) v).st
       else ∅
 
 def EngineReadouts.acceptance {O : OutputSchema} {Info : Type}
@@ -42,7 +44,7 @@ def EngineReadouts.acceptance {O : OutputSchema} {Info : Type}
   | i + 1, test => match r.2.events[i]? with
     | none => none
     | some e => if e.node = v then
-        R.accepted r.1 e (r.2.stateBefore i v).st (r.2.stateBefore (i + 1) v).st test
+        R.accepted r.1 r.2.key e (r.2.stateBefore i v).st (r.2.stateBefore (i + 1) v).st test
       else none
 
 def EngineReadouts.Pinned {O : OutputSchema} {Info : Type}

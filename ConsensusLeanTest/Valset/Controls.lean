@@ -9,7 +9,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Statements.Protocol
 @[expose] public section
 namespace Consensus.Valset
 noncomputable section
-local instance : DecidablePred (fun p : Prop => p) := Classical.propDecidable
+local instance controlsDecidable : DecidablePred (fun p : Prop => p) := Classical.propDecidable
 
 namespace Control
 
