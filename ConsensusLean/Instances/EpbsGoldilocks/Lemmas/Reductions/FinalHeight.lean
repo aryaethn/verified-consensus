@@ -12,6 +12,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Live
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Window
@@ -1118,15 +1119,14 @@ theorem final_window_advance_of_steps (clean : CleanRun r) {x y w : V} {i j k p 
   exact ⟨ProtocolBlocks.anc_of_anc_universe hr coh cutSub (hAD.mono honestSub) hD', by omega⟩
 
 open Goldilocks in
-/-- Compose the fixed anchors using healed ancestry for the anchors whose
-closes fit in the window. At the fourth anchor only the actual parent must
-extend the third anchor: the final deadline can precede the fourth close. -/
+/-- Compose the fixed anchors from parent transfer at each actual accepting call.
+Only the earlier anchor of each pair needs to close before the deadline. -/
 theorem final_window_of_own_accepts {g a z : Time} {u i j k l p q s : Nat}
-    {A B C D : Beacon (Fintype.card V)} (run : HealthyRun r g) (heal : HealedFrom r u z)
+    {A B C D : Beacon (Fintype.card V)} (run : HealthyRun r g)
     (dr : DrainedAt ep r g a u z) (transfer : ShortHorizonParentTransfer r g a z)
     (hA : HonestProposal r i A) (hB : HonestProposal r j B)
     (hC : HonestProposal r k C) (hD : HonestProposal r l D)
-    (hu : u ≤ A.slot) (hAB : A.slot < B.slot) (hBC : B.slot < C.slot)
+    (hu : u ≤ A.slot) (hAB : A.slot + 2 ≤ B.slot) (hBC : B.slot + 2 ≤ C.slot)
     (hgap : C.slot + 2 ≤ D.slot) (hz : slotStart r D.slot ≤ z)
     {eB eC eD}
     (heB : (eventLog r (r.2.key B.proposer) j)[p]? = some eB)
@@ -1142,33 +1142,31 @@ theorem final_window_of_own_accepts {g a z : Time} {u i j k l p q s : Nat}
     let st := (Reads.atCut r (r.2.key D.proposer) (l+1)).node.fg
     st.Anc A D ∧ (st.σ A.root).h + 3 ≤ (st.σ D.root).h := by
   intro b c d h₁ h₂ h₃ st
-  have close {v : Nat} (h : v ≤ C.slot) : slotStart r v + 6 * r.1.ΔAC ≤ z := by
-    have hle : slotStart r (v+2) ≤ slotStart r D.slot :=
-      mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr ((Nat.add_le_add_right h 2).trans hgap))
-        (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)
-    unfold slotStart at hle hz ⊢
-    push_cast at hle
-    linarith only [hle, hz, r.1.ΔAC_pos]
-  obtain ⟨P, hP, hparent, hCP, _⟩ := (shortHorizonParentTransfer_iff r g a z).mp transfer
-    u k l C D run dr hC hD (hu.trans (hAB.trans hBC).le) hgap (close le_rfl) hz s eD heD hcD
+  have pair {v w m : Nat} {X Y : Beacon (Fintype.card V)}
+      (hX : HonestProposal r v X) (hY : HonestProposal r w Y)
+      (huX : u ≤ X.slot) (hXY : X.slot + 2 ≤ Y.slot) (hYD : Y.slot ≤ D.slot)
+      {e} (he : (eventLog r (r.2.key Y.proposer) w)[m]? = some e)
+      (hc : e.cut = .fg (.block Y true)) : Anc (HonestBlocks r) X Y := by
+    have hYz : slotStart r Y.slot ≤ z := (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hYD)
+      (Int.mul_nonneg (by decide : (0 : Int) ≤ 4) r.1.ΔAC_pos.le)).trans hz
+    have hclose : slotStart r X.slot + 6 * r.1.ΔAC ≤ z := by
+      linarith only [close_relay_le_proposal_start (r := r) hXY, hYz, r.1.ΔAC_pos]
+    obtain ⟨P, hP, hparent, hXP, _⟩ := (shortHorizonParentTransfer_iff r g a z).mp transfer
+      u v w X Y run dr hX hY huX hXY hclose hYz m e he hc
+    have ha : AcceptAt r (r.2.key Y.proposer) w Y :=
+      ⟨(isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1, e, List.mem_of_getElem? he, hc⟩
+    have hYH := honestBlocks_of_proposal_held run.1.1 hY (Family.accept_tree run.1.1 ha)
+    exact hXP.tail ⟨hP, hYH, hparent⟩
   have held {y j p e X} (he : (eventLog r y j)[p]? = some e)
       (hc : e.cut = .fg (.block X true)) : X ∈ (fgBeforeCall r y j (p+1)).tree := by
     obtain ⟨_, _, _, _, _, _, hw, _, _⟩ :=
       Store.onBlock_fields (fgBeforeCall_of_accepted_block he hc)
     exact congrFun hw X.root |>.trans (Function.update_self _ _ _)
-  have hDm := held heD hcD
-  have hl := (isCall_of_log_index (r := r) (List.getElem?_eq_some_iff.mp heD).1).1
-  have ht : evtTime r l = slotStart r D.slot := proposed_time hD.1
-  have hy : r.2.point.HonestAt (r.2.key D.proposer) (evtTime r l) :=
-    fun hf => hD.2 (r.2.faultyAt_mono (by linarith only [ht, r.1.ΔAC_pos]) hf)
-  have hm := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r run.1.1).cutTime_mono
-  have hDH : D ∈ HonestBlocks r := ⟨r.2.key D.proposer, l+1, evtTime r l,
-    hl, hm 0 (l+1) (Nat.zero_le _) hl, fun n hn => hm (n+1) (l+1) hn hl,
-    hy, (fgBeforeCall_tree_bounds (r.2.key D.proposer) l (s+1)).2 hDm⟩
   exact final_window_advance_of_steps r run.1
-    (heal i j A B hA hB hu hAB (close hBC.le))
-    (heal j k B C hB hC (hu.trans hAB.le) hBC (close le_rfl)) (hCP.tail ⟨hP, hDH, hparent⟩)
-    (held heB hcB) (held heC hcC) hDm h₁ h₂ h₃
+    (pair hA hB hu hAB (by omega) heB hcB)
+    (pair hB hC (by omega) hBC (by omega) heC hcC)
+    (pair hC hD (by omega) hgap le_rfl heD hcD)
+    (held heB hcB) (held heC hcC) (held heD hcD) h₁ h₂ h₃
 
 end Consensus.EpbsGoldilocks
 
