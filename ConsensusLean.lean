@@ -233,6 +233,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viabil
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.CatchUp
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.Finalized
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FullDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.LockComparable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticBase
