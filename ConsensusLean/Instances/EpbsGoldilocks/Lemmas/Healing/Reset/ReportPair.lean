@@ -31,7 +31,7 @@ on that beacon, and each FG attempt is preceded by such a report. -/
 private def Paired {sp : Goldilocks.AC.ACParams} (t : Time) (log : List (LogEntry sp)) : Prop :=
   (∀ q e ℓ B, log[q]? = some e → e.cut = .ac ℓ → ℓ.call = .toFG →
     ((epbsAC sp).toFG e.acPre ℓ.frame t).2 = some B →
-    ∃ e' opt, log[q+1]? = some e' ∧ e'.cut = .fg (.attest B opt)) ∧
+    ∃ e' opt, log[q + 1]? = some e' ∧ e'.cut = .fg (.attest B opt)) ∧
   ∀ m e B opt, log[m]? = some e → e.cut = .fg (.attest B opt) →
     ∃ q e' ℓ, m = q + 1 ∧ log[q]? = some e' ∧ e'.cut = .ac ℓ ∧ ℓ.call = .toFG ∧
       ((epbsAC sp).toFG e'.acPre ℓ.frame t).2 = some B
@@ -1204,6 +1204,86 @@ private theorem record_signed (y : V) (i : Nat) :
             simpa only [Function.update_of_ne hh] using hT
           exact (ih.2 h T hT').imp fun k ⟨hk, hs⟩ => ⟨by omega, hs⟩
 
+/-- A recorded first target at a height is kept at every later cut. -/
+theorem record_target_mono (y : V) {i j : Nat} (hij : i ≤ j) {h T : Nat}
+    (hT : (Reads.atCut r y i).node.record.target h = some T) :
+    (Reads.atCut r y j).node.record.target h = some T := by
+  induction hij with
+  | refl => exact hT
+  | @step j _ ih =>
+    change (recOf (Reads.atCut r y (j+1))).target h = some T
+    rcases event_record y j with hr | ⟨e, -, B, a, -, hr⟩
+    · rw [hr]; exact ih
+    · rw [hr]
+      change (recOf (Reads.atCut r y j)).target h = some T at ih
+      simp only [FG.Record.recordAtt]
+      split
+      · rename_i hc
+        by_cases hh : h = a.h
+        · subst hh
+          rw [ih] at hc
+          simp at hc
+        · rw [Function.update_of_ne hh]; exact ih
+      · exact ih
+
+/-- A recorded timeout was written by an own timeout signature with that height pair, made
+while a different first target was already recorded at that height. -/
+theorem record_timeout_provenance (y : V) (i : Nat) {h T : Nat}
+    (hT : T ∈ (Reads.atCut r y i).node.record.timeout h) :
+    ∃ k < i, ∃ a, SignAt r y k a ∧ a.h = h ∧ a.T = T ∧
+      ∃ T', (Reads.atCut r y k).node.record.target h = some T' ∧ T' ≠ T := by
+  induction i with
+  | zero => simp [Reads.atCut] at hT; exact absurd hT (by
+      change T ∉ (FG.Record.empty).timeout h; simp [FG.Record.empty])
+  | succ i ih =>
+    change T ∈ (recOf (Reads.atCut r y (i+1))).timeout h at hT
+    rcases event_record y i with hr | ⟨e, he, B, a, hc, hr⟩
+    · rw [hr] at hT
+      exact (ih hT).imp fun k ⟨hk, hs⟩ => ⟨by omega, hs⟩
+    rw [hr] at hT
+    obtain ⟨q, hqe⟩ := List.mem_iff_getElem?.mp he
+    have hq := (List.getElem?_eq_some_iff.mp hqe).1
+    have hi : i < r.2.events.length := (isCall_of_log_index hq).1
+    have hsign : SignAt r y i a := ⟨B, hi, e, he, hc⟩
+    have hans := attest_entry_answer hqe hc
+    obtain ⟨Λ', hatt⟩ : ∃ Λ', (fgBeforeCall r y i q).attest (Reads.atCut r y i).node.record
+        (Reads.atCut r y i).key B = some (a, Λ') := by
+      cases hx : (fgBeforeCall r y i q).attest (Reads.atCut r y i).node.record
+        (Reads.atCut r y i).key B with
+      | none => rw [hx] at hans; cases hans
+      | some x =>
+        rw [hx] at hans
+        obtain ⟨a', Λ'⟩ := x
+        cases Option.some.inj hans
+        exact ⟨Λ', rfl⟩
+    obtain ⟨-, -, -, -, -, -, hne, -, htimeout⟩ := FG.Record.createAtt_some hatt
+    simp only [FG.Record.recordAtt] at hT
+    split at hT
+    · rename_i hto
+      by_cases hh : h = a.h
+      · subst hh
+        rw [Function.update_self] at hT
+        rcases Finset.mem_insert.mp hT with rfl | hold
+        · have hnone : (Reads.atCut r y i).node.record.target a.h ≠ none := by
+            intro hn; exact absurd (htimeout.mpr hn) (by simp [hto])
+          obtain ⟨T', hT'⟩ := Option.ne_none_iff_exists'.mp hnone
+          exact ⟨i, by omega, a, hsign, rfl, rfl, T', hT', fun h => hne (h ▸ hT')⟩
+        · exact (ih hold).imp fun k ⟨hk, hs⟩ => ⟨by omega, hs⟩
+      · rw [Function.update_of_ne hh] at hT
+        exact (ih hT).imp fun k ⟨hk, hs⟩ => ⟨by omega, hs⟩
+    · exact (ih hT).imp fun k ⟨hk, hs⟩ => ⟨by omega, hs⟩
+
+/-- **Record provenance.** Every recorded target or timeout at a cut was written by an actual
+earlier own signature with that height pair, and every lock by an earlier own signature with
+that finality pair, strictly above the locked height. -/
+theorem record_provenance (y : V) (i : Nat) :
+    (∀ h T, ((Reads.atCut r y i).node.record.target h = some T ∨
+        T ∈ (Reads.atCut r y i).node.record.timeout h) →
+      ∃ k < i, ∃ a, SignAt r y k a ∧ a.h = h ∧ a.T = T) ∧
+    ∀ h T, (Reads.atCut r y i).node.record.lock h = some T →
+      ∃ k < i, ∃ a, SignAt r y k a ∧ a.fin = some (h, T) ∧ h < a.h :=
+  record_signed y i
+
 /-- An FG attempt either signs (or has already signed) its source's entry, or the signer
 already signed a strictly higher row: a refusal is a repeated entry or a lock, and a lock
 was written by a higher signature. -/
@@ -1322,7 +1402,7 @@ with an actual report at `q` in the same event, and its height pair is the entry
 report's source in the store before the report (which the attempt does not change). -/
 theorem signAt_report {x : V} {k : Nat} {a : FG.Att (Fintype.card V)} (hs : SignAt r x k a) :
     ∃ q Φ E, ReportEntry r x k q Φ E ∧
-      (∃ e, (eventLog r x k)[q+1]? = some e ∧ e.cut = .fg (.attest E (some a))) ∧
+      (∃ e, (eventLog r x k)[q + 1]? = some e ∧ e.cut = .fg (.attest E (some a))) ∧
       fgBeforeCall r x k (q+1) = fgBeforeCall r x k q ∧
       let fg := fgBeforeCall r x k q
       a.h = (fg.σ (fg.σ E.root).Th).h ∧ a.T = (fg.σ (fg.σ E.root).Th).Th := by
