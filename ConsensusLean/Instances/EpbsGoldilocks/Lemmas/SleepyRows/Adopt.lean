@@ -340,11 +340,10 @@ theorem event_label_le_of (hv : (epbsSystem ep V).Valid r) {y : V} {j p ℓ : Na
     exact (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y j)) hj0
       ((Family.params (Reads.atCut r y j)).slot (evtTime r j))).mpr le_rfl
 
-/-- **The label of a confirmation event is at most its slot.** Waits on a characterising lemma
-of `SlottedConfirmation` from the Sleepy invariant lane; then it is `event_label_le_of`. -/
+/-- **The label of a confirmation event is at most its slot** (`event_label_le_of`). -/
 theorem event_label_le (hv : (epbsSystem ep V).Valid r) {y : V} {j p ℓ : Nat} {x : Node}
-    (hx : SlottedConfirmation r y j p ℓ x) : 4 * r.1.ΔAC * ℓ ≤ evtTime r j := by
-  sorry
+    (hx : SlottedConfirmation r y j p ℓ x) : 4 * r.1.ΔAC * ℓ ≤ evtTime r j :=
+  event_label_le_of r hv (slottedConfirmation_iff.mp hx)
 
 /-- **An honest confirmation event of the proposal's slot or later, before that slot's update,
 is comparable with the proposal**: an honest HEAD of its batch slot supports it, and those
