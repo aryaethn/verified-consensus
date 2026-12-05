@@ -8,6 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The AC carry step for the joint locks, at the cast
@@ -246,6 +247,81 @@ theorem castLine_viable (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem e
   rcases hU with h | h
   · exact Or.inl (storeAnc_of_held_anc hcoh hst hheld (hmono h) hPt)
   · exact Or.inr (storeAnc_of_held_anc hcoh hst hheld (hmono h) hE)
+
+/-- **The cast store's finalized block is on a high lock's line** (`voterFinalized_comparable`,
+CarryRun.lean, at a reachable store `st` below the next cut store of a node honest there; stock's
+`hdomain` at the cast frame, Goldilocks/Lemmas/Growing/Healing/Kernel/VoteDomain.lean:33-185).
+Honest attestations of `st`'s blocks were released before event `j`
+(`held_att_released_before`), so the lines of the locks up to cut `j` suffice. -/
+theorem castFinalized_comparable (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
+    (hA : AttSourcedByLock r Q (resetHeight r g)) {P : Beacon (Fintype.card V)} {x : V}
+    {i : Nat} (hi : i ≤ r.2.events.length) (hx : r.2.point.HonestAt x (r.2.cutTime i))
+    (hPx : P ∈ (Reads.atCut r x i).node.fg.tree)
+    (hPh : resetHeight r g < ((Reads.atCut r x i).node.fg.σ P.root).h) {v : V} {j : Nat}
+    (hj : j < r.2.events.length) (hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
+    {st : Goldilocks.Store (Family.params (Reads.atCut r v (j + 1))).toParams
+      (Header (Fintype.card V))}
+    (hst : st.Reachable (epbsAC (Family.params (Reads.atCut r v (j + 1)))).genesisPayload)
+    (hsub : st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree)
+    (hlines : ∀ l n, n ≤ j → Q l n → RootsComparable r l.target.root P.root) :
+    Goldilocks.Anc (HonestBlocks r) P st.F ∨ Goldilocks.Anc (HonestBlocks r) st.F P := by
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
+  have hcoh := heldBlocks_coherent hv hnc
+  have hR₂ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r x i)).1
+  have hheld : ∀ (w : V) (k : Nat), (Reads.atCut r w k).node.fg.tree ⊆ HeldBlocks r :=
+    fun w k _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, k, h⟩
+  have hheldS : st.tree ⊆ HeldBlocks r := fun _ h => hheld v (j + 1) (hsub h)
+  have hH₁ : st.tree ⊆ HonestBlocks r :=
+    fun _ h => store_subset_honestBlocks hv hj hvh (hsub h)
+  have hH₂ := store_subset_honestBlocks hv hi hx
+  have hFm : st.F ∈ st.tree := (Goldilocks.Store.cache_invariants _ _ _ _ hst).1
+  let Hs : Set (Fin (Fintype.card V)) := {k | r.2.point.HonestAt (r.2.key k) r.2.horizon}
+  have hf' : 3 * r.2.point.faultCount r.2.horizon < Fintype.card V := by
+    have hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V :=
+      hD.2.2.1.2.1.1
+    exact_mod_cast (show (3 : ℚ) * r.2.point.faultCount r.2.horizon < Fintype.card V by
+      linarith only [hf])
+  have hc : Hsᶜ.ncard = r.2.point.faultCount r.2.horizon := by
+    have he : Hsᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
+      ext k
+      simp [Hs, EnvPoint.HonestAt]
+    rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective,
+      Set.ncard_coe_finset]
+    · rfl
+    · rw [r.2.key.surjective.range_eq]
+      exact Set.subset_univ _
+  have hV : Hsᶜ.ncard < 2 * (Family.params (Reads.atCut r v (j + 1))).toParams.fg.q -
+      (Family.params (Reads.atCut r v (j + 1))).toParams.n := by
+    rw [hc]
+    change r.2.point.faultCount r.2.horizon <
+      2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V
+    omega
+  have hq : Hsᶜ.ncard < (Family.params (Reads.atCut r v (j + 1))).toParams.fg.q := by
+    rw [hc]
+    change r.2.point.faultCount r.2.horizon < (2 * Fintype.card V + 2) / 3
+    omega
+  by_cases hhigh : resetHeight r g + 1 ≤ st.hj
+  · obtain ⟨Y, hY, a, ha, haH, hah, haT⟩ := ProtocolBlocks.J_honest_att hst hq hhigh
+    obtain ⟨j', hj', t, o, hs, ho, hom⟩ := held_att_released_before hv hn (hsub hY) ha haH
+    obtain ⟨l, hl, T, hT, hTr, L, hL, hLr, hTL⟩ :=
+      attSourcedByLock_iff.mp hA j' _ t o hs ho haH a hom hah
+    have hJm : st.J ∈ st.tree := (Goldilocks.Store.cache_invariants _ _ _ _ hst).2.1
+    obtain rfl : T = st.J := hcoh.1 hT (hheldS hJm) (hTr.trans haT)
+    have hJP := comparable_of_anc_comparable hcoh.1 hTL
+      (rootsComparable_iff.mp (hlines l (j' + 1) hj' hl) L hL hLr P
+        (honestBlocks_subset_held (hH₂ hPx)) rfl)
+    have hFJ : Goldilocks.Anc (HeldBlocks r) st.F st.J :=
+      Goldilocks.Anc.mono hheldS (Goldilocks.Store.cache_invariants _ _ _ _ hst).2.2.1
+    rcases comparable_of_anc_comparable hcoh.1 hFJ hJP with h | h
+    · exact Or.inr (Goldilocks.Anc.mono hH₂ (store_anc_of_held_anc hcoh h hPx))
+    · exact Or.inl (Goldilocks.Anc.mono hH₁ (storeAnc_of_held_anc hcoh hst hheldS h hFm))
+  · refine Or.inr (Goldilocks.Anc.mono hH₂ ?_)
+    exact ProtocolBlocks.F_anc_of_hj_lt_h_of_safe hst hR₂ hcoh hheldS (hheld x i) hV
+      (fun a b ha hb hav => FGProjection.RunCuts.held_atts_not_slashable r hv (S := HeldBlocks r)
+        (fun _ h => h) (let ⟨Y, hY, h⟩ := ha; ⟨Y, hheldS hY, h⟩)
+        (let ⟨Y, hY, h⟩ := hb; ⟨Y, hheld x i hY, h⟩) hav) hPx (by omega)
 
 /-- **Named input (C-AC): the voter cover at the cast** for the joint locks of slot at least
 `σ` (stock's three cover sources: the honest seats of the batch committee, `next_transfer_from`;
