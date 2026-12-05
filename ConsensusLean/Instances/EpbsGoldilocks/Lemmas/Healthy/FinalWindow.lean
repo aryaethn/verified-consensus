@@ -5,6 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.FinalHealHorizon
 import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
@@ -260,6 +261,47 @@ theorem final_window_replay_covers {s : Nat} {y : V} {k : Nat}
   rw [hslot 3, hslot 0]
   change s + 3 * ep.fgSlots ≤ s + 0 * ep.fgSlots + ep.timeout
   omega
+
+open Goldilocks in
+/-- The accepted height rises pass to the fourth store: each shared block has
+the same replay state there as at its original acceptance. -/
+theorem final_anchor_steps_at_last
+    (I : Fin 4 → Nat) (P : Fin 4 → Beacon (Fintype.card V))
+    (accepted : ∀ j, AcceptAt r (r.2.key (P j).proposer) (I j) (P j))
+    {U : Set (Beacon (Fintype.card V))} (coherent : Set.InjOn Block.root U)
+    (bound : ∀ j, (Reads.atCut r (r.2.key (P j).proposer) (I j + 1)).node.fg.tree ⊆ U)
+    (restrict : ∀ B, Anc U B (P 3) →
+      (Reads.atCut r (r.2.key (P 3).proposer) (I 3 + 1)).node.fg.Anc B (P 3))
+    (line : ∀ j : Fin 3, Anc U (P j.castSucc) (P j.succ))
+    (height : ∀ j : Fin 3,
+      ((Reads.atCut r (r.2.key (P j.castSucc).proposer) (I j.castSucc + 1)).node.fg.σ
+        (P j.castSucc).root).h <
+      ((Reads.atCut r (r.2.key (P j.succ).proposer) (I j.succ + 1)).node.fg.σ
+        (P j.succ).root).h) :
+    let st := (Reads.atCut r (r.2.key (P 3).proposer) (I 3 + 1)).node.fg
+    st.Anc (P 0) (P 3) ∧
+      ∀ j : Fin 3, (st.σ (P j.castSucc).root).h < (st.σ (P j.succ).root).h := by
+  intro st
+  let localStore (j : Fin 4) := (Reads.atCut r (r.2.key (P j).proposer) (I j + 1)).node.fg
+  have localMem (j : Fin 4) : P j ∈ (localStore j).tree := accepted_mem_post (accepted j)
+  have toLast (j : Fin 4) : Anc U (P j) (P 3) := by
+    fin_cases j
+    · exact (line 0).trans ((line 1).trans (line 2))
+    · exact (line 1).trans (line 2)
+    · exact line 2
+    · exact .refl
+  have stored (j : Fin 4) : st.Anc (P j) (P 3) := restrict _ (toLast j)
+  have state (j : Fin 4) : (localStore j).σ (P j).root = st.σ (P j).root := by
+    have lastMem : P j ∈ st.tree := by
+      rcases (stored j).cases_head with he | ⟨_, step, _⟩
+      · exact he.symm ▸ localMem 3
+      · exact step.1
+    exact ProtocolBlocks.σ_eq_of_mem (reachable_atCut (r.2.key (P j).proposer) (I j + 1))
+      (reachable_atCut (r.2.key (P 3).proposer) (I 3 + 1)) coherent
+      (bound j) (bound 3) (localMem j) lastMem
+  refine ⟨stored 0, fun j => ?_⟩
+  rw [← state j.castSucc, ← state j.succ]
+  exact height j
 
 end Consensus.EpbsGoldilocks
 
