@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadP
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
@@ -1219,16 +1220,19 @@ theorem full_source_of_head_tally_run {avail : PayloadId → Time → Prop}
 the FULL binding. The read can be a strict ancestor of its prefix origin. -/
 theorem full_source_of_prefix_head {avail : PayloadId → Time → Prop} {b T : Time}
     (clean : CleanRun r) (adm : Admissible ep r avail) (kernel : PrefixKernel r b)
-    {s : Nat} {a : Node} (origin : OriginBy r b s a) {x : V} {i p : Nat}
+    {s : Nat} {a : Node} (origin : OriginBy r b s a) {x : V} {i : Nat}
     {C : Beacon (Fintype.card V)} {v : HeadVote (Fintype.card V)}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r x i)
     (hvq : q.emittedHead = some v) (hx : r.2.point.HonestAt x (evtTime r i))
-    (hh : HonestHeadAt r x i p v)
     (hib : evtTime r i ≤ b) (hiT : evtTime r i ≤ T) (hT : T ≤ r.2.horizon) (hslot : s < v.slot)
     (hC : C ∈ HonestBlocks r) (ha : RunExtends r ⟨C.root, .full⟩ a) :
     ∃ P j, P.Binds C id ∧ avail (payloadId C) T ∧
       r.2.point.HonestAt x (evtTime r j) ∧ SendOrAdmitAt r x j (.envelope P) ∧
       0 ≤ evtTime r j ∧ evtTime r j ≤ T := by
+  obtain ⟨⟨e, he, ℓ, hc, hm⟩, _, _⟩ := Family.mem_talliesAt clean.1 hq hvq
+  obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he
+  obtain ⟨_, hev, _⟩ := cast_event r clean.1 hq hvq
+  have hh := honestHeadAt_iff.mpr ⟨(List.getElem?_eq_some_iff.mp hev).1, hx, e, hp, ℓ, hc, hm⟩
   exact full_source_of_head_tally_run clean.1 clean.2 adm hq hvq hx hiT hT hC
     (ha.trans (kernel.voteLine s a origin x i p v hh hib hslot))
 

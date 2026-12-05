@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -34,6 +35,20 @@ theorem AC.stamped_head_of_retained {n : Nat} {A : State n} {v : HeadVote n} {d 
   · obtain ⟨u, _, hau⟩ := pair ha
     obtain ⟨w, _, hbw⟩ := pair hb
     exact (hne (huniq a u b w hau hbw has hbs hak hbk)).elim
+
+/-- Pool provenance rules out two ballots of an honest signer in one slot,
+so equivocation cannot stand in for the retained ballot at this cut. -/
+theorem stamped_head_atCut_of_honest (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} {v : HeadVote (Fintype.card V)} {d : Time}
+    (hj : j ≤ r.2.events.length) (honest : r.2.point.HonestAt (r.2.key v.signer) (r.2.cutTime j))
+    (hret : RetainedBefore (Reads.atCut r y j).node.ac (.head v) d) :
+    ∃ u < d, (v, u) ∈ (Reads.atCut r y j).node.ac.heads := by
+  apply AC.stamped_head_of_retained hret
+  intro a u b w ha hb has hbs hak hbk
+  obtain ⟨i, _, hi⟩ := pool_ballot_emitted hv hj ha (hak.symm ▸ honest)
+  obtain ⟨k, _, hk⟩ := pool_ballot_emitted hv hj hb (hbk.symm ▸ honest)
+  exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) a b i k hi hk
+    (hak.trans hbk.symm) (has.trans hbs.symm)
 
 /-- Supply the restricted kernel on the original run; no all-run Sleepy premise. -/
 def OutagePrefixSupply (ep : EpbsParams) (V : Type) [Fintype V] [DecidableEq V] : Prop :=
