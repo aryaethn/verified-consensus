@@ -412,7 +412,8 @@ theorem AC.tryHead_carry_of_live_comparable {sp : Goldilocks.AC.ACParams} {A : S
     (hLocks : ∀ l ∈ live sp A Φ t,
       Extends Φ ⟨b.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨b.root, .pending⟩)
     (hWalk : ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
-      ∀ x, Extends Φ x ⟨b.root, .pending⟩ → d x)
+      ∀ x, Extends Φ ⟨Φ.F.root, .pending⟩ x → Extends Φ x ⟨b.root, .pending⟩ → d x)
+    (hAnch : ∀ x, (∃ B ∈ Φ.tree, B.root = x.root) → Extends Φ ⟨Φ.F.root, .pending⟩ x)
     (hReady : ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ ⟨b.root, .pending⟩ →
       ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
         (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
@@ -461,6 +462,8 @@ theorem AC.tryHead_carry_of_live_comparable {sp : Goldilocks.AC.ACParams} {A : S
   dsimp only at hWalk ⊢
   have hDom := hWalk _ _ rfl
   simp only [Bool.false_eq_true, ↓reduceIte] at hDom ⊢
+  have hLine x (hx : Extends Φ x ⟨b.root, .pending⟩) :=
+    hDom x (hAnch x (root_of_extends_left ⟨b, hb, rfl⟩ hx)) hx
   have hroot := anchor_root (sp := sp) (A := U) (t := t) hF
   generalize anchor sp (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ t = a
     at hanchor hroot ⊢
@@ -473,7 +476,7 @@ theorem AC.tryHead_carry_of_live_comparable {sp : Goldilocks.AC.ACParams} {A : S
   · rw [← ha] at h
     exact headWalk_cover hTree hRoot hb hbs S
       (fun k hk => ⟨hpart hk, Or.inr ((hS k hk).imp fun _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩)⟩)
-      hcount hDom hB h
+      hcount hLine hB h
 
 open Family Goldilocks.AC in
 /-- The first-successor relay only needs the block before freeze; the samples
@@ -564,7 +567,7 @@ theorem regularConfirmation_before_successor {V : Type} [Fintype V] [DecidableEq
 
 open Family in
 /-- Once finalization is below the confirmation, the first successor carries its
-beacon using the strict regular majority and the pre-freeze FULL line. -/
+requested ancestor using the strict regular majority and the pre-freeze FULL line. -/
 theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
@@ -579,56 +582,53 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
         (eraseFrame (Goldilocks.Node.frame L.node)) s
         (.of (4 * r.1.ΔAC * s + 2 * r.1.ΔAC))).support)
     {X : Beacon (Fintype.card V)} (hX : X ∈ HonestBlocks r) (hXr : X.root = x.root)
-    (hXs : X.slot ≤ s) (hxg : x.root ≠ ep.genesisRoot)
-    (hF : ∀ F ∈ (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.tree,
-      F.root = Q.frame.F.root → Goldilocks.Anc (HonestBlocks r) F X)
+    (hxg : x.root ≠ ep.genesisRoot)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPs : P.slot ≤ s)
+    (hPX : Goldilocks.Anc (HonestBlocks r) P X)
+    (hExt : RunExtends r ⟨P.root, .pending⟩ x)
+    (hFP : ∀ F ∈ (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.tree,
+      F.root = Q.frame.F.root → Goldilocks.Anc (HonestBlocks r) F P)
     (hCarry : ∀ A, WalkInput (params (Reads.atCut r (r.2.key b.signer) j)) Q false A →
       let sp := params (Reads.atCut r (r.2.key b.signer) j)
-      eraseBlock X ∈ Q.frame.tree →
+      eraseBlock P ∈ Q.frame.tree →
       (∀ l ∈ AC.live sp A Q.frame Q.time,
-        Extends Q.frame ⟨X.root, .pending⟩ l.target ∨ Extends Q.frame l.target ⟨X.root, .pending⟩) ∧
+        Extends Q.frame ⟨P.root, .pending⟩ l.target ∨ Extends Q.frame l.target ⟨P.root, .pending⟩) ∧
       (∀ a d,
         (AC.walk sp A Q.frame Q.time false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
-          ∀ y, Extends Q.frame y ⟨X.root, .pending⟩ → d y)) : BallotAbove r X.root b := by
+          ∀ y, Extends Q.frame ⟨Q.frame.F.root, .pending⟩ y →
+            Extends Q.frame y ⟨P.root, .pending⟩ → d y)) : BallotAbove r P.root b := by
   have hb : EmittedAt r b j := emittedAt_iff.mpr ⟨Q, hQ, hQb, hHon⟩
   have hcut : r.2.cutTime (j + 1) = Q.time := by
     obtain ⟨e, he, ht⟩ := cast_event r hv hQ hQb
     simp only [Model.Run.cutTime, he]; exact ht
   have hHon' := hcut ▸ hHon
   have hnet := hD.2.2.2.1.1
-  obtain ⟨k, hkj, hXk, hk⟩ := regularConfirmation_before_successor hv hnc hnet hR hg hb hbs hjz
+  have hF := fun F hFm hFr => (hFP F hFm hFr).trans hPX
+  have hXbefore := regularConfirmation_before_successor hv hnc hnet hR hg hb hbs hjz
     hQ hQb hHon' hEarly hX hXr hxg hF
-  have hXj := fg_blocks_mono hv _ hkj hXk
-  have hXB := relayedBlock_mem_castFrame hQ hQb hXj (fun F hFm hFr =>
+  obtain ⟨k, hkj, hPk, hk⟩ := slowCarry_ancestor_before_freeze hv hnc hPX hXbefore
+  have hPj := fg_blocks_mono hv _ hkj hPk
+  have hPB := relayedBlock_mem_castFrame hQ hQb hPj (fun F hFm hFr =>
     store_anc_of_held_anc (heldBlocks_coherent hv hnc)
-      ((hF F hFm hFr).mono honestBlocks_subset_held) (fg_blocks_mono hv _ (Nat.le_succ j) hXj))
-  obtain ⟨hi, hih, hRead, -, -, hx⟩ := regularRead_iff.mp hR
-  obtain ⟨D, hD', -, hDr, -⟩ := (Confirmation.deepest_spec hx).1.1
-  obtain ⟨E, hE, hDE⟩ :=
-    runExtends_of_tally hv hi hih hRead (split_extends hD' .pending x.status (by simp))
-  have hExt : RunExtends r ⟨X.root, .pending⟩ x := by
-    refine ⟨E, hE, ?_⟩
-    cases x
-    rw [hXr]
-    simpa only [hDr] using hDE
+      ((hFP F hFm hFr).mono honestBlocks_subset_held) (fg_blocks_mono hv _ (Nat.le_succ j) hPj))
   obtain ⟨A, ⟨hHeads, hBlocks, hEnv, hObs⟩, -, hSlot, -, -, -, hIn, hHeads', -, -, hKeyed,
     ⟨self, e, he, hm⟩, -⟩ := walkInput_of_head_cast_decl r hv hQ hQb
   obtain ⟨S, hCount, hS⟩ := regularMajority_in_successor hv hnc hD hR hiz hg hb hbs hjz hQ hQb
     hHeads hHeads' hBlocks hEnv hKeyed hSlot hEarly
     (fun _ _ h _ hB hBr _ hEntry => slowCarry_support_stamp hv hnc hR hX hXr hxg h hB hBr hEntry)
-    hX hXr hF hExt ⟨_, hXB, rfl⟩
+    hX hXr hF hExt ⟨_, hPB, rfl⟩
   obtain ⟨-, -, -, -, hTree, hRoot, hFmem, hAnch⟩ := castFrame_facts hv hQ hQb
-  obtain ⟨hLocks, hWalk⟩ := hCarry A hIn hXB
+  obtain ⟨hLocks, hWalk⟩ := hCarry A hIn hPB
   let sp := params (Reads.atCut r (r.2.key b.signer) j)
-  have hSlot' : (eraseBlock X).slot < sp.slot Q.time := by
-    change X.slot < (params (Reads.atCut r (r.2.key b.signer) j)).slot Q.time
+  have hSlot' : (eraseBlock P).slot < sp.slot Q.time := by
+    change P.slot < (params (Reads.atCut r (r.2.key b.signer) j)).slot Q.time
     omega
-  exact ballotAbove_of_cast hv hnc hQ hQb hHon hX hXB rfl
+  exact ballotAbove_of_cast hv hnc hQ hQb hHon hP hPB rfl
     (AC.tryHead_carry_of_live_comparable (sp := sp) (A := A) (Φ := Q.frame) (t := Q.time)
-      (b := eraseBlock X) hTree hRoot hFmem hXB hSlot'
-      (hAnch _ ⟨_, hXB, rfl⟩)
-      S hCount hS hLocks hWalk
-      (slowCarry_full_line_ready hv hQ hQb hHon (by omega) hkj hXk
+      (b := eraseBlock P) hTree hRoot hFmem hPB hSlot'
+      (hAnch _ ⟨_, hPB, rfl⟩)
+      S hCount hS hLocks hWalk hAnch
+      (slowCarry_full_line_ready hv hQ hQb hHon (by omega) hkj hPk
         (by rwa [hbs, Nat.add_sub_cancel]) hEnv hObs) self e he b hm)
 
 end Consensus.EpbsGoldilocks
