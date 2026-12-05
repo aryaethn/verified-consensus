@@ -94,14 +94,19 @@ locks, for a node outside the slot's committee; or an optimistic step on the sta
 emitted HEAD. -/
 theorem tryHead_lock_cases (self : Fin sp.n) :
     (tryHead sp A Φ t self).1.locks = A.locks ∨
-      (¬ A.mayHead (sp.slot t) ∧ (tryHead sp A Φ t self).1.locks =
-        (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)).locks) ∨
+      (¬ A.mayHead (sp.slot t) ∧ t ≤ sp.ts (sp.slot t) + sp.Δ ∧ A.voted ≠ sp.slot t ∧
+        (tryHead sp A Φ t self).1.locks =
+          (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)).locks) ∨
       ∃ h ∈ (tryHead sp A Φ t self).2, ∃ b, h.msg = .head b ∧
         (tryHead sp A Φ t self).1 = optimistic sp (receive sp h.readPoint t h.msg) Φ t := by
   unfold tryHead
   dsimp only
   split
   · exact Or.inl rfl
+  rename_i hpre
+  have hdl : t ≤ sp.ts (sp.slot t) + sp.Δ := by
+    by_contra h; exact hpre (Or.inr (Or.inr (lt_of_not_ge h)))
+  have hvo : A.voted ≠ sp.slot t := fun h => hpre (Or.inr (Or.inl h))
   have hw := walk_locks (sp := sp) (A := A) (Φ := Φ) (t := t) false false
   generalize walk sp A Φ t false = w at hw
   obtain ⟨U, H, d⟩ := w
@@ -111,7 +116,7 @@ theorem tryHead_lock_cases (self : Fin sp.n) :
   · exact Or.inl rfl
   split
   · rename_i hm
-    exact Or.inr (Or.inl ⟨hm, hw⟩)
+    exact Or.inr (Or.inl ⟨hm, hdl, hvo, hw⟩)
   · exact Or.inr (Or.inr ⟨_, List.mem_singleton_self _, _, rfl, rfl⟩)
 
 /-- **A HEAD attempt keeps a fast lock on `x`** when its emitted HEAD re-selects `x` and, for a
@@ -123,12 +128,13 @@ theorem lockX_tryHead {x : Node} (hTree : Φ.tree.Finite)
       let U := receive sp e.readPoint t e.msg
       Confirmation.optimisticSelect sp Φ t (joined sp U t) (veto sp U Φ t)
         (U.headView Φ (sp.slot t) ⊤) = some x)
-    (hdom : ¬ A.mayHead (sp.slot t) → domain sp A Φ Φ.tree x) :
+    (hdom : ¬ A.mayHead (sp.slot t) → t ≤ sp.ts (sp.slot t) + sp.Δ → A.voted ≠ sp.slot t →
+      domain sp A Φ Φ.tree x) :
     LockX x (sp.slot t) (tryHead sp A Φ t self).1.locks := by
-  rcases tryHead_lock_cases (A := A) (Φ := Φ) (t := t) self with hl | ⟨hm, hl⟩ |
+  rcases tryHead_lock_cases (A := A) (Φ := Φ) (t := t) self with hl | ⟨hm, hdl, hvo, hl⟩ |
       ⟨e, he, b, hb, hR⟩
   · exact hl ▸ h
-  · exact hl ▸ lockX_unlock (lockX_live hTree hRoot (hdom hm) h) _
+  · exact hl ▸ lockX_unlock (lockX_live hTree hRoot (hdom hm hdl hvo) h) _
   · rw [hR]
     exact lockX_optimistic_of_select (hsel e he b hb)
 
@@ -140,6 +146,16 @@ theorem optimistic_mayHead (U : State sp.n) : (optimistic sp U Φ t).mayHead = U
 
 theorem receive_mayHead (U : State sp.n) (m : Message sp.n) :
     (receive sp U t m).mayHead = U.mayHead := by
+  cases m <;> simp only [receive] <;> (try split_ifs) <;> rfl
+
+theorem optimistic_voted (U : State sp.n) : (optimistic sp U Φ t).voted = U.voted := by
+  classical
+  unfold optimistic record
+  dsimp only
+  split_ifs <;> split <;> (try split_ifs) <;> rfl
+
+theorem receive_voted (U : State sp.n) (m : Message sp.n) :
+    (receive sp U t m).voted = U.voted := by
   cases m <;> simp only [receive] <;> (try split_ifs) <;> rfl
 
 theorem tick_eq_tryHead (self : Fin sp.n) (hj : joined sp A t)
@@ -177,8 +193,9 @@ theorem lockX_step {Ψ : Frame sp.n} {x : Node} (hTree : (eraseFrame Ψ).tree.Fi
       let U := receive sp e.readPoint t e.msg
       Confirmation.optimisticSelect sp (eraseFrame Ψ) t (joined sp U t)
         (veto sp U (eraseFrame Ψ) t) (U.headView (eraseFrame Ψ) (sp.slot t) ⊤) = some x)
-    (hdom : ¬ A.mayHead (sp.slot t) → ∀ A' : State sp.n, GrowsPayload (eraseState A) A' →
-      domain sp A' (eraseFrame Ψ) (eraseFrame Ψ).tree x) :
+    (hdom : ¬ A.mayHead (sp.slot t) → t ≤ sp.ts (sp.slot t) + sp.Δ → A.voted ≠ sp.slot t →
+      ∀ A' : State sp.n, GrowsPayload (eraseState A) A' →
+        domain sp A' (eraseFrame Ψ) (eraseFrame Ψ).tree x) :
     LockX x (sp.slot t) ((epbsAC sp).step self A Ψ t c).1.locks := by
   classical
   have hE : LockX x (sp.slot t) (eraseState A).locks := h
@@ -191,7 +208,7 @@ theorem lockX_step {Ψ : Frame sp.n} {x : Node} (hTree : (eraseFrame Ψ).tree.Fi
     · by_cases hh : t = sp.ts (sp.slot t) + sp.Δ
       · rw [tick_eq_tryHead self hj hh] at hsel2 ⊢
         exact lockX_tryHead hTree hRoot self hE hsel2
-          fun hm => hdom hm _ (GrowsPayload.refl _)
+          fun hm hdl hvo => hdom hm hdl hvo _ (GrowsPayload.refl _)
       · rw [tick_eq_self self (Or.inr ⟨hh, hne⟩)]
         exact hE
     · rw [tick_eq_self self (Or.inl hj)]
@@ -210,8 +227,10 @@ theorem lockX_step {Ψ : Frame sp.n} {x : Node} (hTree : (eraseFrame Ψ).tree.Fi
         (hsel1 _ (Or.inl ⟨m, rfl, rfl⟩))
     have hmA : (optimistic sp (receive sp (eraseState A) t m) (eraseFrame Ψ) t).mayHead =
         A.mayHead := (optimistic_mayHead _).trans (receive_mayHead _ m)
+    have hvA : (optimistic sp (receive sp (eraseState A) t m) (eraseFrame Ψ) t).voted =
+        A.voted := (optimistic_voted _).trans (receive_voted _ m)
     exact lockX_tryHead hTree hRoot self hO hsel2
-      fun hm => hdom (hmA ▸ hm) _ (hg.trans optimistic_growsPayload)
+      fun hm hdl hvo => hdom (hmA ▸ hm) hdl (hvA ▸ hvo) _ (hg.trans optimistic_growsPayload)
   | block B =>
     have hg : GrowsPayload (eraseState A) (if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧
         C.root = (eraseBlock B).root then eraseState A else
@@ -227,8 +246,13 @@ theorem lockX_step {Ψ : Frame sp.n} {x : Node} (hTree : (eraseFrame Ψ).tree.Fi
         {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks})
         (eraseFrame Ψ) t).mayHead = A.mayHead :=
       (optimistic_mayHead _).trans (by split <;> rfl)
+    have hvA : (optimistic sp (if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧
+        C.root = (eraseBlock B).root then eraseState A else
+        {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks})
+        (eraseFrame Ψ) t).voted = A.voted :=
+      (optimistic_voted _).trans (by split <;> rfl)
     exact lockX_tryHead hTree hRoot self hO hsel2
-      fun hm => hdom (hmA ▸ hm) _ (hg.trans optimistic_growsPayload)
+      fun hm hdl hvo => hdom (hmA ▸ hm) hdl (hvA ▸ hvo) _ (hg.trans optimistic_growsPayload)
   | restart => exact hE
 
 /-- A HEAD attempt that emits ends with the optimistic step on its emission's state. -/
@@ -292,15 +316,18 @@ theorem lockX_step_inbound {Ψ : Frame sp.n} {x : Node} (hTree : (eraseFrame Ψ)
       let U := receive sp e.readPoint t e.msg
       Confirmation.optimisticSelect sp (eraseFrame Ψ) t (joined sp U t)
         (veto sp U (eraseFrame Ψ) t) (U.headView (eraseFrame Ψ) (sp.slot t) ⊤) = some x)
-    (hdom : ¬ A.mayHead (sp.slot t) → ∀ A' : State sp.n, GrowsPayload (eraseState A) A' →
-      domain sp A' (eraseFrame Ψ) (eraseFrame Ψ).tree x) :
+    (hdom : ¬ A.mayHead (sp.slot t) → t ≤ sp.ts (sp.slot t) + sp.Δ → A.voted ≠ sp.slot t →
+      ∀ A' : State sp.n, GrowsPayload (eraseState A) A' →
+        domain sp A' (eraseFrame Ψ) (eraseFrame Ψ).tree x) :
     LockX x (sp.slot t) ((epbsAC sp).step self A Ψ t c).1.locks := by
   rcases hU with ⟨m, rfl, rfl⟩ | ⟨B, rfl, rfl⟩
   · have hg := receive_growsPayload (sp := sp) (A := eraseState A) (t := t) m
     have hmA : (optimistic sp (receive sp (eraseState A) t m) (eraseFrame Ψ) t).mayHead =
         A.mayHead := (optimistic_mayHead _).trans (receive_mayHead _ m)
+    have hvA : (optimistic sp (receive sp (eraseState A) t m) (eraseFrame Ψ) t).voted =
+        A.voted := (optimistic_voted _).trans (receive_voted _ m)
     exact lockX_tryHead hTree hRoot self (lockX_optimistic_of_select hsel) hsel2
-      fun hm => hdom (hmA ▸ hm) _ (hg.trans optimistic_growsPayload)
+      fun hm hdl hvo => hdom (hmA ▸ hm) hdl (hvA ▸ hvo) _ (hg.trans optimistic_growsPayload)
   · have hg : GrowsPayload (eraseState A) (if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧
         C.root = (eraseBlock B).root then eraseState A else
         {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks}) := by
@@ -310,8 +337,13 @@ theorem lockX_step_inbound {Ψ : Frame sp.n} {x : Node} (hTree : (eraseFrame Ψ)
         {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks})
         (eraseFrame Ψ) t).mayHead = A.mayHead :=
       (optimistic_mayHead _).trans (by split <;> rfl)
+    have hvA : (optimistic sp (if ∃ C u, (C, u) ∈ (eraseState A).blocks ∧
+        C.root = (eraseBlock B).root then eraseState A else
+        {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks})
+        (eraseFrame Ψ) t).voted = A.voted :=
+      (optimistic_voted _).trans (by split <;> rfl)
     exact lockX_tryHead hTree hRoot self (lockX_optimistic_of_select hsel) hsel2
-      fun hm => hdom (hmA ▸ hm) _ (hg.trans optimistic_growsPayload)
+      fun hm hdl hvo => hdom (hmA ▸ hm) hdl (hvA ▸ hvo) _ (hg.trans optimistic_growsPayload)
 
 end Consensus.EpbsGoldilocks.AC
 
@@ -350,12 +382,17 @@ theorem selectionStable_iff {v : V} {a p : Nat} {x : Node} : SelectionStable r v
   Iff.rfl
 
 /-- **Named input (P2): the write's node outside the slot's committee keeps `x` in its domain.**
-In `v`'s event `a`, from the AC entry `p` on, an entry whose node may not HEAD in the slot has
-`x` in the domain of its erased frame for every state growing its payload. -/
+In `v`'s event `a`, from the AC entry `p` on, an entry at or before the slot's HEAD deadline whose
+node may not HEAD in the slot and has not voted in it has `x` in the domain of its erased frame
+for every state growing its payload. -/
 def WriteDomain (r : (epbsSystem ep V).Run) (v : V) (a p : Nat) (x : Node) : Prop :=
   ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
     (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
     ¬ e'.acPre.mayHead ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) →
+    evtTime r a ≤ (Family.params (Reads.atCut r v a)).ts
+      ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) +
+      (Family.params (Reads.atCut r v a)).Δ →
+    e'.acPre.voted ≠ (Family.params (Reads.atCut r v a)).slot (evtTime r a) →
     ∀ A', AC.GrowsPayload (eraseState e'.acPre) A' →
       AC.domain (Family.params (Reads.atCut r v a)) A' (eraseFrame ℓ'.frame)
         (eraseFrame ℓ'.frame).tree x
@@ -364,6 +401,10 @@ theorem writeDomain_iff {v : V} {a p : Nat} {x : Node} : WriteDomain r v a p x �
     ∀ p' (e' : LogEntry (Family.params (Reads.atCut r v a))) ℓ', p ≤ p' →
       (eventLog r v a)[p']? = some e' → e'.cut = .ac ℓ' →
       ¬ e'.acPre.mayHead ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) →
+      evtTime r a ≤ (Family.params (Reads.atCut r v a)).ts
+        ((Family.params (Reads.atCut r v a)).slot (evtTime r a)) +
+        (Family.params (Reads.atCut r v a)).Δ →
+      e'.acPre.voted ≠ (Family.params (Reads.atCut r v a)).slot (evtTime r a) →
       ∀ A', AC.GrowsPayload (eraseState e'.acPre) A' →
         AC.domain (Family.params (Reads.atCut r v a)) A' (eraseFrame ℓ'.frame)
           (eraseFrame ℓ'.frame).tree x :=
@@ -425,7 +466,7 @@ theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r) {v : V} {a p : N
               · exact Or.inr (Or.inl ⟨m, hm, rfl⟩)
               · exact Or.inr (Or.inr ⟨B, hB, rfl⟩)) y hy)
             (by rw [hstep]; exact hS2)
-            (fun hm => hD q e ℓ' hpq.le he' hce hm)
+            (fun hm hdl hvo => hD q e ℓ' hpq.le he' hce hm hdl hvo)
           rw [hstep] at hpost
           exact hpost
       · -- the selecting entry
@@ -443,12 +484,12 @@ theorem optimistic_select_held (hv : (epbsSystem ep V).Valid r) {v : V} {a p : N
           exact AC.lockX_optimistic_of_select hsel
         · have hpost := AC.lockX_step_inbound (A := e.acPre) (t := t) hT hR self ℓ.call _
             (Or.inl ⟨m, hm, rfl⟩) hsel (by rw [hstep]; exact hS2)
-            (fun hm' => hD p e ℓ le_rfl he hc hm')
+            (fun hm' hdl hvo => hD p e ℓ le_rfl he hc hm' hdl hvo)
           rw [hstep] at hpost
           exact hpost
         · have hpost := AC.lockX_step_inbound (A := e.acPre) (t := t) hT hR self ℓ.call _
             (Or.inr ⟨B, hB, rfl⟩) hsel (by rw [hstep]; exact hS2)
-            (fun hm' => hD p e ℓ le_rfl he hc hm')
+            (fun hm' hdl hvo => hD p e ℓ le_rfl he hc hm' hdl hvo)
           rw [hstep] at hpost
           exact hpost)
   exact hend hp
