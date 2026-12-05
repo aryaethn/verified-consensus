@@ -1,5 +1,6 @@
 module
 public import Mathlib.Data.Fintype.Card
+public import ConsensusLean.Spec.Problem.Basic
 public import ConsensusLean.Init
 
 @[expose] public section
@@ -441,6 +442,73 @@ def Counted (gp : FGParams) (chain : List (FGBlock gp.n)) (j : Nat)
 /-- All three frozen vectors are unit; their indices and capture roots may rotate. -/
 def UnitCfg {n : Nat} {App : Type} (c : Cfg n App) : Prop :=
   c.previous.weights = unit ∧ c.current.weights = unit ∧ c.next.weights = unit
+
+/-- Zero inputs keep the seed capture throughout the admitted witness contexts. -/
+theorem Registry.zeroPath_capture {n : Nat} (R : Registry n) (hn : R.WitnessNoop)
+    {a : R.App} (h : ZeroPath R a) : R.capture a = R.capture R.seed := by
+  induction h with
+  | seed => rfl
+  | update h B s hz ih => exact ((hn _ h B s Consensus.unit hz).1).trans ih
+  | cycle h B s w hz ih => exact ((hn _ h B s w hz).2.2).trans ih
+
+/-- Unit registry operations satisfy the stronger pending witness law. -/
+theorem Registry.unit_witnessNoop (n : Nat) : (Registry.unit n).WitnessNoop :=
+  fun _ _ _ _ _ _ => ⟨rfl, rfl, rfl⟩
+
+/-- All-one registry family, with positivity only at nonempty populations. -/
+def unitRegistries : Registries where
+  registry := Registry.unit
+  admissible n hn _ := by simpa [Registry.unit, total_unit] using hn
+  witnessNoop := Registry.unit_witnessNoop
+
+/-- Exact rounded unit threshold, including the zero-population corner. -/
+theorem unit_quorum_all_n (n k : Nat) :
+    (0 < n ∧ 2 * n ≤ 3 * k) ↔ (0 < n ∧ (2 * n + 2) / 3 ≤ k) := by omega
+
+/-- Dual quorum agrees with the stock q-test under unit weights and nonempty population. -/
+theorem dualQuorum_unit {n : Nat} {App : Type} (c : Cfg n App) (hc : UnitCfg c)
+    (hn : 0 < n) (A : Finset (Fin n)) :
+    dualQuorum c A ↔ (2 * n + 2) / 3 ≤ A.card := by
+  simp only [dualQuorum, quorum, hc.1, hc.2.1, total_unit, mass_unit, Fintype.card_fin]
+  omega
+
+/-- Unit rotations preserve vectors, without collapsing their provenance. -/
+theorem rotate_unit {n : Nat} (s : ChainState n Unit) (hs : UnitCfg s.cfg)
+    (t : FG.ChainState n) (B : FGBlock n) (slots : Nat → Nat) :
+    UnitCfg (rotate (Registry.unit n) s t B slots) := by
+  unfold rotate
+  split
+  · exact ⟨hs.2.1, hs.2.2, rfl⟩
+  · exact hs
+
+/-- Unit finality selection is the actual stock finality fold. -/
+theorem bestFinal_unit {App : Type} (gp : FG.FGParams)
+    (c : Cfg gp.n App) (hc : UnitCfg c)
+    (s : FG.ChainState gp.n) : bestFinal c s = gp.bestFinal s := by
+  unfold bestFinal FG.FGParams.bestFinal
+  simp_rw [dualQuorum_unit c hc (by have := gp.hn; omega)]
+  rfl
+
+/-- Unit height events agree with stock, including loose BJ and the timeout fallback. -/
+theorem heightEvents_unit {App : Type} (gp : FG.FGParams)
+    (c : Cfg gp.n App) (hc : UnitCfg c)
+    (s : FG.ChainState gp.n) : heightEvents gp c s = gp.heightEvents s := by
+  unfold heightEvents finalizedCountingState JustificationGuard
+    FG.FGParams.heightEvents FG.FGParams.finalizePrune
+  rw [bestFinal_unit gp c hc]
+  simp_rw [dualQuorum_unit c hc (by have := gp.hn; omega)]
+  rfl
+
+/-- Projection of the extended unit transition equals the actual stock transition. -/
+theorem stateTransition_unit (gp : FGParams) (s : ChainState gp.n gp.registry.App)
+    (hc : UnitCfg s.cfg) (B : FGBlock gp.n) :
+    (stateTransition gp s B).map ChainState.toChainState =
+      gp.toFGParams.stateTransition s.toChainState B.toFGBlock := by
+  unfold stateTransition FG.FGParams.stateTransition
+  split
+  · simp only [Option.map_some]
+    exact congrArg some (heightEvents_unit gp.toFGParams s.cfg hc _)
+  · rfl
 
 end Consensus.Goldilocks.Dynasty
 

@@ -84,6 +84,32 @@ def init (acp₀ : ACP) : Store P ACP where
 
 end Store
 
+namespace Dynasty
+
+/-- A cache certificate comes from a successfully replayed parent-linked chain of held
+outer blocks. Its cfg is exactly the replayed pre-cfg. The selected finality pair or the
+successful justification names X; a timeout alone never certifies a cache target.
+This predicate requires no observation or top-level correctness interface. The store lane
+must prove its reachable caches satisfy it; the predicate itself assumes no such theorem. -/
+def CountedOnStoreChain {P : Params} {ACP : Type}
+    (R : Registry P.n) (encode : ACP → Nat) (st : Store P ACP)
+    (c : Cfg P.n R.App) (Q : Finset (Fin P.n)) (X : NodeBlock P ACP) : Prop :=
+  let gp : FGParams := { P.fg with registry := R }
+  ∃ chain : List (NodeBlock P ACP),
+    (∀ B ∈ chain, B ∈ st.tree) ∧
+    (let blocks := chain.map (fun B =>
+       (⟨B.fgView, B.parent.getD P.genesisRoot, B.input, encode B.acPayload⟩ : FGBlock P.n))
+     ParentLinked P.genesisRoot blocks ∧
+       (∃ out, replay gp blocks = some out) ∧
+       ∃ pre B suf s t j, blocks = pre ++ B :: suf ∧ replay gp pre = some s ∧
+         stateTransition gp s B = some t ∧ c = s.cfg ∧ Counted gp blocks j c Q ∧
+         ((∃ p, bestFinal c (countingState s B) = some p ∧ p.1 = j ∧
+             p.2 = X.root ∧ Q = (countingState s B).fin j) ∨
+           (let post := finalizedCountingState c (countingState s B)
+            JustificationGuard c post ∧ j = post.h ∧ post.Th = X.root ∧ Q = post.target)))
+
+end Dynasty
+
 end Consensus.Goldilocks
 
 end
