@@ -8,6 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
@@ -422,16 +423,18 @@ theorem fg_release_time_eq_slot_start {v : V} {i s : Nat} {t : Time}
 /-- A source indexed by its row's release has a slot-start counted ballot no later than its
 attest tick if the release precedes the source slot's HEAD deadline. The counted ballot also
 rules out a release before slot start. -/
-theorem counted_at_slot_start_of_release_event (hv : (epbsSystem ep V).Valid r)
-    {Q : Lock → Nat → Prop} (hC : CountedBefore r Q) {L : Lock}
+private theorem counted_at_slot_start_of_release_event (hv : (epbsSystem ep V).Valid r)
+    {Q : Lock → Nat → Prop} {R : HeadVote (Fintype.card V) → Prop}
+    (hC : ∀ L n, Q L n → ∃ c j, j < n ∧ EmittedAt r c j ∧ c.slot = L.slot ∧
+      BallotAbove r L.target.root c ∧ R c) {L : Lock}
     {v : V} {i : Nat} {t : Time} (hs : r.2.SendsAt v i t)
     {o : (Model.protoOf (epbsFamily ep) r.1).Object} (ho : o ∈ r.2.releasesAt i)
     {att : Goldilocks.FG.Att (Fintype.card V)} (hm : o.msg = .data (.fg att))
     (hL : Q L (i + 1)) (hhi : t < 4 * r.1.ΔAC * L.slot + r.1.ΔAC) :
     t = 4 * r.1.ΔAC * L.slot ∧ r.2.events[i]? = some (.tick v t) ∧
       ∃ c j, j ≤ i ∧ EmittedAt r c j ∧ c.slot = L.slot ∧
-        BallotAbove r L.target.root c ∧ evtTime r j = t := by
-  obtain ⟨c, j, hj, hc, hcS, hAbove⟩ := countedBefore_iff.mp hC L (i + 1) hL
+        BallotAbove r L.target.root c ∧ evtTime r j = t ∧ R c := by
+  obtain ⟨c, j, hj, hc, hcS, hAbove, hR⟩ := hC L (i + 1) hL
   obtain ⟨he, -, -, -, -⟩ := FGProjection.RunCuts.released_fg_attest r.2 hs ho hm
   have hi := (List.getElem?_eq_some_iff.mp he).1
   have ht : r.2.cutTime (i + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
@@ -440,7 +443,7 @@ theorem counted_at_slot_start_of_release_event (hv : (epbsSystem ep V).Valid r)
   have hlo := (emittedAt_time hv hc).1
   rw [hcS] at hlo
   have hstart := fg_release_time_eq_slot_start hs ho hm (hlo.trans hjt) hhi
-  exact ⟨hstart, he, c, j, by omega, hc, hcS, hAbove, le_antisymm hjt (hstart.symm ▸ hlo)⟩
+  exact ⟨hstart, he, c, j, by omega, hc, hcS, hAbove, le_antisymm hjt (hstart.symm ▸ hlo), hR⟩
 
 /-- The slot-start timing of the release and its counted ballot. -/
 theorem counted_at_slot_start_of_release (hv : (epbsSystem ep V).Valid r)
@@ -451,8 +454,10 @@ theorem counted_at_slot_start_of_release (hv : (epbsSystem ep V).Valid r)
     (hL : Q L (i + 1)) (hhi : t < 4 * r.1.ΔAC * L.slot + r.1.ΔAC) :
     t = 4 * r.1.ΔAC * L.slot ∧ ∃ c j, EmittedAt r c j ∧ c.slot = L.slot ∧
       BallotAbove r L.target.root c ∧ evtTime r j = t := by
-  obtain ⟨hstart, -, c, j, -, hc, hcS, hAbove, hjt⟩ :=
-    counted_at_slot_start_of_release_event hv hC hs ho hm hL hhi
+  obtain ⟨hstart, -, c, j, -, hc, hcS, hAbove, hjt, -⟩ :=
+    counted_at_slot_start_of_release_event hv (R := fun _ => True) (fun L n h => by
+      obtain ⟨c, j, hj, hc, hcs, ha⟩ := countedBefore_iff.mp hC L n h
+      exact ⟨c, j, hj, hc, hcs, ha, trivial⟩) hs ho hm hL hhi
   exact ⟨hstart, c, j, hc, hcS, hAbove, hjt⟩
 
 open FGProjection.Calls in
@@ -562,13 +567,17 @@ theorem early_cast_row_source (hv : (epbsSystem ep V).Valid r)
     {Y : Beacon (Fintype.card V)} (hY : Y ∈ (Reads.atCut r v (j + 1)).node.fg.tree)
     {att : Goldilocks.FG.Att (Fintype.card V)} (hatt : att ∈ Y.fgPayload)
     (hh : r.2.point.HonestAt (r.2.key att.val) r.2.horizon)
-    {Q : Lock → Nat → Prop} (hC : CountedBefore r Q) {H : Nat} (hA : AttSourcedByLock r Q H)
+    {Q : Lock → Nat → Prop}
+    (hC : ∀ L n, Q L n → ∃ c k, k < n ∧ EmittedAt r c k ∧ c.slot = L.slot ∧
+      BallotAbove r L.target.root c ∧ r.2.point.HonestAt (r.2.key c.signer) r.2.horizon)
+    {H : Nat} (hA : AttSourcedByLock r Q H)
     (hH : H < att.h) :
     ∃ L i, i < j ∧ Q L (i + 1) ∧
       (L.slot < s ∨ L.slot = s ∧
         r.2.events[i]? = some (.tick (r.2.key att.val) (4 * r.1.ΔAC * s)) ∧
         ∃ c k, k ≤ i ∧ EmittedAt r c k ∧ c.slot = s ∧
-          BallotAbove r L.target.root c ∧ evtTime r k = 4 * r.1.ΔAC * s) ∧
+          BallotAbove r L.target.root c ∧ evtTime r k = 4 * r.1.ΔAC * s ∧
+          r.2.point.HonestAt (r.2.key c.signer) r.2.horizon) ∧
       ∃ T ∈ HeldBlocks r, T.root = att.T ∧
         ∃ O ∈ HeldBlocks r, O.root = L.target.root ∧ Goldilocks.Anc (HeldBlocks r) T O := by
   have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
@@ -583,7 +592,7 @@ theorem early_cast_row_source (hv : (epbsSystem ep V).Valid r)
   obtain ⟨hit, -, -, -, -⟩ := FGProjection.RunCuts.released_fg_attest r.2 hs ho hm
   have hitime : r.2.cutTime (i + 1) = t := by simp only [Model.Run.cutTime, hit]; rfl
   have htj : t ≤ evtTime r j := hitime ▸ cutTime_le hv (Nat.succ_le_succ hij.le) hj
-  obtain ⟨hstart, he, c, k, hki, hc, hcs, hAbove, hct⟩ :=
+  obtain ⟨hstart, he, c, k, hki, hc, hcs, hAbove, hct, hHon⟩ :=
     counted_at_slot_start_of_release_event hv hC hs ho hm hL (by linarith [hmono s L.slot hge])
   have hEq : L.slot = s := by
     by_contra hne
@@ -591,7 +600,41 @@ theorem early_cast_row_source (hv : (epbsSystem ep V).Valid r)
     push_cast at hgap
     linarith
   rw [hEq] at hstart hcs
-  exact Or.inr ⟨hEq, hstart ▸ he, c, k, hki, hc, hcs, hAbove, hct.trans hstart⟩
+  exact Or.inr ⟨hEq, hstart ▸ he, c, k, hki, hc, hcs, hAbove, hct.trans hstart, hHon⟩
+
+/-- **Same-slot carrier at an early cast.** The receiver already has a current-slot block
+in its cast frame. When the source's line extends to the honest proposal of that slot,
+this local block is the proposal and carries the line without waiting for relay. -/
+theorem early_cast_carrier_of_proposed (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    (ht : q.time < 4 * r.1.ΔAC * a.slot + r.1.ΔAC) (hs : 0 < a.slot)
+    {st : Store (params (Reads.atCut r v j)).toParams (Header (Fintype.card V))}
+    (hr : st.Reachable (epbsAC (params (Reads.atCut r v j))).genesisPayload)
+    (hf : q.frame = eraseFrame st.toFrame)
+    (hhi : st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree)
+    {P E O W W' : Beacon (Fintype.card V)} (hP : P ∈ st.tree)
+    (hEO : Goldilocks.Anc (HeldBlocks r) E O) (hO : O ∈ HeldBlocks r)
+    (hOP : RootsComparable r O.root P.root) (hOW : Goldilocks.Anc (HeldBlocks r) O W')
+    (hW : W' ∈ HeldBlocks r) (hWr : W'.root = W.root) (hWs : W.slot = a.slot)
+    {i : Nat} (hPr : Proposed ep r i W)
+    (hh : r.2.point.HonestAt (r.2.key W.proposer) q.time) :
+    st.Anc E P ∨ ∃ C ∈ st.tree, C.slot = a.slot ∧ st.Anc E C ∧ st.Anc P C := by
+  have hcoh := heldBlocks_coherent hv hnc
+  have hsub : st.tree ⊆ HeldBlocks r := fun _ h => mem_heldBlocks.mpr ⟨_, _, hhi h⟩
+  rcases rootsComparable_iff.mp hOP O hO rfl P (hsub hP) rfl with h | hPO
+  · exact Or.inl (storeAnc_of_held_anc hcoh hr hsub (hEO.trans h) hP)
+  obtain ⟨B, hB, -, hBs⟩ := early_cast_target_slot hv hq ha ht
+  have hWslot : W.slot = (a.slot - 1) + 1 := by omega
+  have hBslot : B.slot = (a.slot - 1) + 1 := by omega
+  have hBW := slot_succ_tree_unique r hv hWslot hPr hq ha hh B hB hBslot
+  rw [hf] at hB
+  obtain ⟨C, hC, rfl⟩ := hB
+  have hCr := congrArg (fun B : Beacon (Fintype.card V) => B.root) hBW
+  obtain rfl : C = W' := hcoh.1 (hsub hC.1) hW (hCr.trans hWr.symm)
+  exact Or.inr ⟨C, hC.1, hBs, storeAnc_of_held_anc hcoh hr hsub (hEO.trans hOW) hC.1,
+    storeAnc_of_held_anc hcoh hr hsub (hPO.trans hOW) hC.1⟩
 
 /-- **Slot-start relay by the HEAD deadline.** A block held by an honest node at slot start
 reaches a joined voter strictly before its deadline cast, when above its pre-event finalized
@@ -712,20 +755,17 @@ theorem deadline_tick_row_carrier (hv : (epbsSystem ep V).Valid r)
     {Q : Lock → Nat → Prop} (hC : CountedBefore r Q) {H : Nat} (hA : AttSourcedByLock r Q H)
     (hLines : ∀ L n, n ≤ j → Q L n → RootsComparable r L.target.root P.root)
     {att : Goldilocks.FG.Att (Fintype.card V)} (hatt : att ∈ Y.fgPayload)
-    (hh : r.2.point.HonestAt (r.2.key att.val) r.2.horizon) (hH : H < att.h)
-    {E : Beacon (Fintype.card V)} (hE : E ∈ st.tree) (hEr : E.root = att.T) :
-    ∃ L n, n ≤ j ∧ Q L n ∧
-      (L.slot < a.slot ∨ st.Anc E P ∨ ∃ W ∈ st.tree, W.slot = a.slot ∧ st.Anc E W ∧ st.Anc P W) ∧
-      ∃ O ∈ HeldBlocks r, O.root = L.target.root ∧ Goldilocks.Anc (HeldBlocks r) E O := by
+    (hh : r.2.point.HonestAt (r.2.key att.val) r.2.horizon) (hH : H < att.h) :
+    ∃ L n, n ≤ j ∧ Q L n ∧ L.slot ≤ a.slot ∧
+      ∃ E ∈ HeldBlocks r, E.root = att.T ∧
+        (L.slot < a.slot ∨ st.Anc E P ∨ ∃ W ∈ st.tree, W.slot = a.slot ∧ st.Anc E W ∧ st.Anc P W) ∧
+        ∃ O ∈ HeldBlocks r, O.root = L.target.root ∧ Goldilocks.Anc (HeldBlocks r) E O := by
   obtain ⟨i, hij, t, o, ht, hs, ho, hm⟩ :=
     held_row_released_before_deadline_tick hv he (hhi hY) hatt hh
   obtain ⟨L, hL, T, hT, hTr, O, hO, hOr, hTO⟩ :=
     attSourcedByLock_iff.mp hA i _ t o hs ho hh att hm hH
-  obtain rfl : T = E := (heldBlocks_coherent hv hnc).1 hT
-    (mem_heldBlocks.mpr ⟨_, _, hhi hE⟩) (hTr.trans hEr.symm)
-  refine ⟨L, i + 1, hij, hL, ?_, O, hO, hOr, hTO⟩
   rcases lt_or_ge L.slot a.slot with hlt | hge
-  · exact Or.inl hlt
+  · exact ⟨L, i + 1, hij, hL, hlt.le, T, hT, hTr, Or.inl hlt, O, hO, hOr, hTO⟩
   have hΔ := r.1.ΔAC_pos
   have hTs : 4 * r.1.ΔAC * (a.slot : Time) ≤ 4 * r.1.ΔAC * L.slot :=
     mul_le_mul_of_nonneg_left (by exact_mod_cast hge) (by linarith)
@@ -738,7 +778,7 @@ theorem deadline_tick_row_carrier (hv : (epbsSystem ep V).Valid r)
     have hgap := mul_le_mul_of_nonneg_left hlt (show 0 ≤ 4 * r.1.ΔAC by linarith)
     rw [mul_add, mul_one] at hgap
     linarith
-  right
+  refine ⟨L, i + 1, hij, hL, hEq.le, T, hT, hTr, Or.inr ?_, O, hO, hOr, hTO⟩
   have hj : evtTime r j = 4 * r.1.ΔAC * a.slot + r.1.ΔAC := by
     simp only [evtTime, Model.Run.cutTime, he]; rfl
   have hk' : evtTime r k ≤ 4 * r.1.ΔAC * a.slot := by rw [hk, hstart, hEq]
@@ -846,6 +886,126 @@ theorem deadline_cast_is_tick (hv : (epbsSystem ep V).Valid r)
   obtain ⟨-, -, hsl, -, -, -, -, -, -, -, -, -, -, -, -, -, hne, -, -⟩ := hCast
   rw [← hsl] at hhi hne
   exact (hne (le_antisymm hhi ((hpres j (by omega) le_rfl).trans hlo))).elim
+
+/-- **The counted slot-start HEAD is on its signer's tick.** At the same time no delivery
+can precede the attest tick, and a restart cannot emit a HEAD. -/
+theorem head_at_slot_start_before_attest_tick (hv : (epbsSystem ep V).Valid r)
+    {c : HeadVote (Fintype.card V)} {k i : Nat} {w : V} (hc : EmittedAt r c k)
+    (ht : evtTime r k = 4 * r.1.ΔAC * c.slot) (hki : k ≤ i)
+    (hi : r.2.events[i]? = some (.tick w (4 * r.1.ΔAC * c.slot))) :
+    r.2.events[k]? = some (.tick (r.2.key c.signer) (4 * r.1.ΔAC * c.slot)) := by
+  obtain ⟨q, hq, hqc, -⟩ := emittedAt_iff.mp hc
+  obtain ⟨⟨e, he, l, hl, em, hem, hm⟩, -⟩ := mem_talliesAt hv hq hqc
+  have hS := sends_of_entry he fun hs =>
+    hs.head c (headEntry_iff.mpr ⟨l, hl, Or.inr ⟨em, hem, hm⟩⟩)
+  obtain ⟨t, hTick | ⟨o, hDel⟩⟩ := sends_iff.mp hS
+  · have ht' : t = 4 * r.1.ΔAC * c.slot := by
+      simpa only [evtTime, Model.Run.cutTime, hTick, Model.Event.time] using ht
+    rwa [ht'] at hTick
+  have ht' : t = 4 * r.1.ΔAC * c.slot := by
+    simpa only [evtTime, Model.Run.cutTime, hDel, Model.Event.time] using ht
+  subst t
+  have hk : k < i := by
+    refine lt_of_le_of_ne hki ?_
+    rintro rfl
+    rw [hi] at hDel
+    cases hDel
+  have hkl := (List.getElem?_eq_some_iff.mp hDel).1
+  have hil := (List.getElem?_eq_some_iff.mp hi).1
+  have horder := List.pairwise_iff_getElem.mp hv.sorted k i hkl hil hk
+  rw [(List.getElem?_eq_some_iff.mp hDel).2, (List.getElem?_eq_some_iff.mp hi).2] at horder
+  rcases horder with h | ⟨-, h⟩
+  · exact (lt_irrefl _ h).elim
+  · exact ((by decide : ¬ (2 : Nat) ≤ 1) h).elim
+
+/-- **Cast row sources.** Earlier sources need no same-slot carrier. At the deadline the
+counted head's target relays in time; at an early cast the receiver already has the proposal
+targeted by the slot-start counted ballot, using honest-proposal uniqueness. -/
+theorem cast_rows_of_slot_start_proposal (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z)
+    (hOwn : ∀ {c : HeadVote (Fintype.card V)} {k : Nat}, EmittedAt r c k → 0 < c.slot →
+      r.2.events[k]? = some (.tick (r.2.key c.signer) (4 * r.1.ΔAC * c.slot)) →
+      ∃ W, Proposed ep r k W ∧ W.proposer = c.signer ∧ W.root = c.target.root)
+    {Q : Lock → Nat → Prop}
+    (hCH : ∀ L n, Q L n → ∃ c k, k < n ∧ EmittedAt r c k ∧ c.slot = L.slot ∧
+      BallotAbove r L.target.root c ∧ r.2.point.HonestAt (r.2.key c.signer) r.2.horizon)
+    {H : Nat} (hA : AttSourcedByLock r Q H)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    (hvh : r.2.point.HonestAt v q.time) (hjz : evtTime r j ≤ z) (hs : 0 < a.slot)
+    (hg : g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat))
+    {st : Store (params (Reads.atCut r v (j + 1))).toParams (Header (Fintype.card V))}
+    (hr : st.Reachable (epbsAC (params (Reads.atCut r v (j + 1)))).genesisPayload)
+    (hf : q.frame = eraseFrame st.toFrame)
+    (hlo : (Reads.atCut r v j).node.fg.tree ⊆ st.tree)
+    (hhi : st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ st.tree) (hFP : st.Anc st.F P)
+    (hLines : ∀ L n, n ≤ j → Q L n → RootsComparable r L.target.root P.root) :
+    ∀ Y ∈ st.tree, ∀ att ∈ Y.fgPayload,
+      r.2.point.HonestAt (r.2.key att.val) r.2.horizon → H < att.h →
+      ∃ L n, n ≤ j ∧ Q L n ∧ L.slot ≤ a.slot ∧
+        (L.slot < a.slot ∨ ∃ T ∈ st.tree, T.root = att.T ∧ (st.Anc T P ∨
+          ∃ W ∈ st.tree, W.slot = a.slot ∧ st.Anc T W ∧ st.Anc P W)) ∧
+        ∃ T ∈ HeldBlocks r, T.root = att.T ∧
+          ∃ O ∈ HeldBlocks r, O.root = L.target.root ∧ Goldilocks.Anc (HeldBlocks r) T O := by
+  intro Y hY att hatt hh hhH
+  obtain ⟨⟨-, hj, -⟩, htime, -, hdl⟩ := head_cast_sends hv hq ha
+  have hvj : r.2.point.HonestAt v (evtTime r j) := htime.symm ▸ hvh
+  have hAnc : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v j).node.fg.F P :=
+    Goldilocks.Anc.mono (store_subset_honestBlocks hv hj hvj)
+      ((cast_pre_finalized_anc hv hq ha (st := st) hr hf hhi).trans (hFP.mono hhi))
+  have local_row {E : Beacon (Fintype.card V)} (hEr : E.root = att.T)
+      (h : st.Anc E P ∨ ∃ W ∈ st.tree, W.slot = a.slot ∧ st.Anc E W ∧ st.Anc P W) :
+      ∃ T ∈ st.tree, T.root = att.T ∧ (st.Anc T P ∨
+        ∃ W ∈ st.tree, W.slot = a.slot ∧ st.Anc T W ∧ st.Anc P W) := by
+    have mem {W : Beacon (Fintype.card V)} (hW : W ∈ st.tree) (hEW : st.Anc E W) :
+        E ∈ st.tree := by
+      by_cases he : E = W
+      · exact he.symm ▸ hW
+      · exact (hEW.mem he).1
+    have hE : E ∈ st.tree := by
+      rcases h with hEP | ⟨W, hW, -, hEW, -⟩
+      · exact mem hP hEP
+      · exact mem hW hEW
+    exact ⟨E, hE, hEr, h⟩
+  rcases hdl.lt_or_eq with hEarly | hdl
+  · obtain ⟨L, i, hij, hL, hcase, T, hT, hTr, O, hO, hOr, hTO⟩ :=
+      early_cast_row_source hv hj hEarly (hhi hY) hatt hh hCH hA hhH
+    refine ⟨L, i + 1, by omega, hL, ?_, ?_, T, hT, hTr, O, hO, hOr, hTO⟩
+    · exact hcase.elim Nat.le_of_lt (fun h => h.1.le)
+    rcases hcase with hlt | ⟨-, htick, c, k, hk, hc, hcs, hcO, hct, hcH⟩
+    · exact Or.inl hlt
+    refine Or.inr (local_row hTr ?_)
+    have hTick := head_at_slot_start_before_attest_tick hv hc (hcs.symm ▸ hct) hk (hcs.symm ▸ htick)
+    obtain ⟨W, hPr, hWp, hWr⟩ := hOwn hc (hcs.symm ▸ hs) hTick
+    obtain ⟨R, hR, hRr, W', hW', hWr', hRW⟩ := ballotAbove_iff.mp hcO
+    have hcoh := heldBlocks_coherent hv hnc
+    have hRO : R = O := hcoh.1 (honestBlocks_subset_held hR) hO (hRr.trans hOr.symm)
+    have hWs : W.slot = a.slot := by
+      have h : evtTime r k = 4 * r.1.ΔAC * W.slot := by
+        simp only [evtTime, Model.Run.cutTime, hPr.1, Model.Event.time]
+      rw [hct] at h
+      have hΔ : 4 * r.1.ΔAC ≠ 0 := mul_ne_zero (by decide) r.1.ΔAC_pos.ne'
+      exact_mod_cast mul_left_cancel₀ hΔ h.symm
+    have hWH : r.2.point.HonestAt (r.2.key W.proposer) q.time := by
+      rw [hWp]
+      exact fun h => hcH (r.2.point.faultyAt_mono (htime ▸ hjz.trans hD.2.2.2.2.2) h)
+    exact early_cast_carrier_of_proposed hv hnc hq ha (htime.symm ▸ hEarly) hs hr hf hhi hP hTO hO
+      (hOr.symm ▸ hLines L (i + 1) (by omega) hL)
+      (hRO ▸ Goldilocks.Anc.mono honestBlocks_subset_held hRW) (honestBlocks_subset_held hW')
+      (hWr'.trans hWr.symm) hWs hPr hWH
+  · have he := deadline_cast_is_tick hv hD.2.2.1 hq ha hg hs hdl
+    have hC : CountedBefore r Q := countedBefore_iff.mpr fun L n hL => by
+      obtain ⟨c, k, hk, hc, hcs, hAbove, -⟩ := hCH L n hL
+      exact ⟨c, k, hk, hc, hcs, hAbove⟩
+    have hΔ := r.1.ΔAC_pos
+    have hg' : g ≤ 4 * r.1.ΔAC * a.slot := hg.trans
+      (mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.sub_le a.slot 1) (by positivity))
+    obtain ⟨L, n, hn, hL, hLs, T, hT, hTr, hcase, O, hO, hOr, hTO⟩ :=
+      deadline_tick_row_carrier hv hnc hD.2.2.2.1.1 hq ha hvj hjz he hg' hr hlo hhi hP hY hAnc
+        hC hA hLines hatt hh hhH
+    exact ⟨L, n, hn, hL, hLs, hcase.imp id (local_row hTr), T, hT, hTr, O, hO, hOr, hTO⟩
 
 /-- **The frozen line input to the joint carry.** The row family supplies the same-slot
 carriers; rows from earlier slots instead get their carriers by relay. -/

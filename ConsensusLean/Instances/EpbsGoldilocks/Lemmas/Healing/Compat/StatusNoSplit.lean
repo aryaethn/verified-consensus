@@ -364,6 +364,54 @@ theorem statusEventSupport_of_quorum (hv : (epbsSystem ep V).Valid r)
       r.2.key.injective ((talliesAt_node hqb ev hev).symm.trans (talliesAt_node hq' ev hev))
     exact hcq (honestEmitsOnce_iff.mp hE b c j' j' hbe hc hsig (hbs.trans hqs) ▸ hbq)
 
+/-! ### Sources compared before an event -/
+
+/-- **Two sources are comparable given the carry before an event** (the comparison of
+`statusLockNoSplit_of_sources` with a source `L'` held by the event's cut): for a FULL or EMPTY
+source `L` below a cast `c` at event `j` and a source `L'` held at a cut `n' ≤ j`, the targets
+are comparable: by same-slot comparability, by the carry of `L` to `L'`'s counted ballot (emitted
+before `n'`), or by the carry of `L'` (or its beacon ancestry) to `L`'s counted ballot (of a slot
+below `c`'s, so emitted before `j`). The form of `nodesComparable_of_sources` (Refined.lean)
+inside the induction. -/
+theorem sourcesComparable_before (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
+    (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q)
+    (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
+    (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
+      r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b)
+    {L : Lock} {n : Nat} (hL : Q L n) (hst : L.target.status ≠ .pending)
+    {c : HeadVote (Fintype.card V)} {j : Nat} (hc : EmittedAt r c j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hlt : L.slot < c.slot) (hprior : StatusPrior r Q z j)
+    {L' : Lock} {n' : Nat} (hL' : Q L' n') (hn' : n' ≤ j) :
+    NodesComparable r L.target L'.target := by
+  have hCB := honestChildBinds hv hnc
+  have hi : j < r.2.events.length := emittedAt_lt_length hv hc
+  obtain ⟨-, aL, jL, hjLn, haL, haLs, hLaL⟩ := refinedCountedBefore_iff.mp hC L n hL
+  rcases lt_trichotomy L.slot L'.slot with hs | hs | hs
+  · obtain ⟨-, a, ja, hja, ha, has, hl₀a⟩ := refinedCountedBefore_iff.mp hC L' n' hL'
+    have hjaz : r.2.cutTime (ja + 1) ≤ z := (cutTime_le hv (by omega) hi).trans hjz
+    have hLa := statusPrior_iff.mp hprior L n hL hst a ja (by omega) ha hjaz (by omega)
+      (hBA L n hL (hQz L n hL) a ja ha hjaz (by omega))
+    exact nodesComparable_of_common hv hnc hLa hl₀a
+  · exact refinedSameSlot_iff.mp hS L n L' n' hL hL' hs
+  · have hjL : jL < j := by
+      have hlt' := emittedAt_time_lt hv haL hc (haLs ▸ hlt)
+      by_contra hle
+      have := cutTime_le hv (a := j + 1) (b := jL + 1) (by omega)
+        (emittedAt_lt_length hv haL)
+      exact absurd hlt' (not_lt.mpr this)
+    have hjLz : r.2.cutTime (jL + 1) ≤ z :=
+      (cutTime_le hv (a := jL + 1) (b := j + 1) (by omega) hi).trans hjz
+    have hn'z : r.2.cutTime n' ≤ z := hQz L' n' hL'
+    have hab₀ := hBA L' n' hL' hn'z aL jL haL hjLz (by omega)
+    have hl₀a : RunExtends r L'.target aL.target := by
+      by_cases hp : L'.target.status = .pending
+      · obtain ⟨R, hR, hRr, T, -, hTr, hRT⟩ := ballotAbove_iff.mp hab₀
+        have h := runExtends_pending_of_anc hCB hR hRT aL.target.status
+        rwa [hRr, hTr, ← hp] at h
+      · exact statusPrior_iff.mp hprior L' n' hL' hp aL jL hjL haL hjLz (by omega) hab₀
+    exact nodesComparable_of_common hv hnc hLaL hl₀a
+
 end Consensus.EpbsGoldilocks
 
 end

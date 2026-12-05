@@ -6,6 +6,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
+import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
@@ -452,6 +454,70 @@ theorem hHigh_of_drained (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem 
     resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ b.root).h := by
   obtain ⟨l, n, hl, hn, hnz, hlu⟩ := highSeed_of_drained_held hv hnc hD hF
   exact hHigh_of_seed hv hnc hD hF hK hl hn hnz ha haz (by omega) hb hab hbk
+
+/-- **(H1) from an honest ballot above `b`, possibly through a child** (`hHigh_of_drained` with
+the ballot's target only extending `⟨b, ·⟩`). The seed lock's target `R` is below the ballot's
+target (`highCarry_of_drained`), and so is `b`; `R`'s slot is at most the seed's slot, below `u`,
+as `R` is below the target of the seed's counted ballot (`countedBallot_joint`,
+`emitted_target_slot_le`). With `u ≤ b.slot + 1`, `R` is not strictly above `b`, so `R` is
+below `b` and `b`'s state is above the reset height wherever `b` is held. -/
+theorem hHigh_of_drained_ext (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    (haz : r.2.cutTime (j + 1) ≤ z) (hau : u ≤ a.slot) {b : Beacon (Fintype.card V)}
+    (hb : b ∈ HonestBlocks r) {st : Status} (hab : RunExtends r ⟨b.root, st⟩ a.target)
+    (hbu : u ≤ b.slot + 1) {v : V} {k : Nat} (hbk : b ∈ (Reads.atCut r v k).node.fg.tree) :
+    resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ b.root).h := by
+  have hcoh := heldBlocks_coherent hv hnc
+  have hsub := honestBlocks_subset_held (r := r)
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    hcoh.1.mono hsub
+  have hreach (w : V) (m : Nat) := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w m)).1
+  have hheld (w : V) (m : Nat) :
+      (Reads.atCut r w m).node.fg.tree ⊆ FGProjection.RunCuts.HeldBlocks r :=
+    fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, m, h⟩
+  obtain ⟨l, n, hl, hn, hnz, -, hlu⟩ := highSeed_of_drained_held hv hnc hD hF
+  obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ :=
+    ballotAbove_iff.mp (highCarry_of_drained hv hnc hD hF hK l n hl hn hnz a j ha haz (by omega))
+  -- `b` is below the ballot's target
+  obtain ⟨B₀, -, hext⟩ := runExtends_iff.mp hab
+  obtain ⟨C, hC, hCr, hbC⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B₀, ∅⟩) hinj hb hext
+  obtain rfl : C = T := hinj hC hT (hCr.trans hTr.symm)
+  -- the seed's target is of a slot below `u`
+  obtain ⟨c, jc, -, hc, hcs, hcab, -⟩ := countedBallot_joint hv hF (highLock_iff.mp hl).1
+  obtain ⟨R', hR', hR'r, T', hT', hT'r, hR'T'⟩ := ballotAbove_iff.mp hcab
+  obtain rfl : R' = R := hinj hR' hR (hR'r.trans hRr.symm)
+  obtain ⟨T₀, hT₀, hT₀r, hT₀s⟩ := emitted_target_slot_le hv hc
+  obtain rfl : T' = T₀ := hcoh.1 (hsub hT') (hheld _ _ hT₀) (hT'r.trans hT₀r.symm)
+  have hRT₀ := store_anc_of_held_anc hcoh (hR'T'.mono hsub) hT₀
+  have hRs : R' ∈ (Reads.atCut r (r.2.key c.signer) (jc + 1)).node.fg.tree := by
+    by_cases h : R' = T'
+    · exact h ▸ hT₀
+    · exact (Goldilocks.Anc.mem hRT₀ h).1
+  have hRslot := ProtocolBlocks.slot_le_of_anc (hreach _ _) hRT₀
+  -- so the seed's target is below `b`
+  have hRb : Goldilocks.Anc (HonestBlocks r) R' b := by
+    rcases anc_comparable_of_common hinj hRT hbC with h | h
+    · exact h
+    · obtain ⟨-, hBd, -, -⟩ := AC.nodeChain_iff.mp
+        (Family.nodeChain_atCut r (r.2.key c.signer) (jc + 1))
+      rcases AC.slot_lt_of_store_anc hBd (store_anc_of_held_anc hcoh (h.mono hsub) hRs) with
+        he | hlt
+      · exact he ▸ .refl
+      · omega
+  have hRbk := store_anc_of_held_anc hcoh (hRb.mono hsub) hbk
+  have hRk : R' ∈ (Reads.atCut r v k).node.fg.tree := by
+    rcases Relation.ReflTransGen.cases_head hRbk with rfl | ⟨_, hp, _⟩
+    · exact hbk
+    · exact hp.1
+  obtain ⟨x, i, -, -, X, hX, hXr, hXh⟩ := highAt_iff.mp (highLock_iff.mp hl).2
+  obtain rfl : X = R' := hcoh.1 (hheld x i hX) (hsub hR') (hXr.trans hR'r.symm)
+  rw [ProtocolBlocks.σ_eq_of_mem (hreach x i) (hreach v k) hcoh.1 (hheld x i) (hheld v k) hX
+    hRk] at hXh
+  exact hXh.trans_le (Goldilocks.Healing.h_le_of_store_anc (hreach v k) hRbk)
 
 end Consensus.EpbsGoldilocks
 
