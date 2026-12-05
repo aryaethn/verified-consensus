@@ -25,12 +25,22 @@ noncomputable def voterSet (sp : ACParams) (A : State sp.n) (Φ : Frame sp.n) (t
   {B ∈ Φ.tree | A.targetStamp ⟨B.root, .pending⟩ < ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
     ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Φ.Anc B C}
 
+theorem voterSet_iff {A : State sp.n} {Φ : Frame sp.n} {t : Time} {B : Beacon sp.n} :
+    B ∈ voterSet sp A Φ t ↔ B ∈ Φ.tree ∧
+      (A.targetStamp ⟨B.root, .pending⟩ < ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+        ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Φ.Anc B C) := Iff.rfl
+
 open Classical in
 /-- The voter walk's domain set: the restricted set, or the whole tree when it has no viable
 part. -/
 noncomputable def voterDomainSet (sp : ACParams) (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
     Set (Beacon sp.n) :=
   if Φ.viableTree (voterSet sp A Φ t) = ∅ then Φ.tree else voterSet sp A Φ t
+
+open Classical in
+theorem voterDomainSet_eq {A : State sp.n} {Φ : Frame sp.n} {t : Time} :
+    voterDomainSet sp A Φ t =
+      if Φ.viableTree (voterSet sp A Φ t) = ∅ then Φ.tree else voterSet sp A Φ t := by rfl
 
 open Classical in
 /-- **The recorded voter domain.** -/
