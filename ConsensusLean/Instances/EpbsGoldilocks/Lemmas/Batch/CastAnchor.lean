@@ -24,7 +24,7 @@ open Goldilocks
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
 /-- Refined comparability in the honest tree carries into a cast's frame. -/
-private theorem comparable_into_frame (hv : (epbsSystem ep V).Valid r)
+theorem comparable_into_frame (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {L : Family.Local ep (Model.pubOf r.1)}
     {st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V))}
     {acp₀ : Header (Fintype.card V)} (hr : st.Reachable acp₀) (hsub : st.tree ⊆ HonestBlocks r)

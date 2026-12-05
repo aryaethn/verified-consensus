@@ -5,6 +5,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastAnchor
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -201,6 +203,32 @@ theorem readerLocks_at_tick (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSyst
   have key := readerLocks_comparable_mid hv hnc hF hbH hlen hvm hvn hT' hwin hlo hG hLine hUnlock
   rw [e2] at key
   exact key
+
+/-- **The anchor of a reader's state is on the candidate's line.** At an honest cut `k` of `v`
+whose store holds `b` above its finalized block, when every lock is comparable with
+`⟨b, PENDING⟩` in the honest tree, the anchor of the AC state in the erased cut frame at any time is
+comparable with `⟨b, PENDING⟩` there (`AC.anchor_comparable`, the locks carried into the frame by
+`comparable_into_frame`). -/
+theorem readerAnchor_comparable (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {b : Beacon (Fintype.card V)} {v : V} {k : Nat}
+    (hk : k ≤ r.2.events.length) (hvk : r.2.point.HonestAt v (r.2.cutTime k))
+    (hbk : b ∈ (Reads.atCut r v k).node.fg.tree)
+    (hbF : (Reads.atCut r v k).node.fg.Anc (Reads.atCut r v k).node.fg.F b)
+    (hlocks : ∀ l ∈ (Reads.atCut r v k).node.ac.locks,
+      NodesComparable r ⟨b.root, .pending⟩ l.target) (t : Time) :
+    let Φ := eraseFrame (Reads.atCut r v k).node.fg.toFrame
+    Extends Φ ⟨b.root, .pending⟩
+        (AC.anchor (Family.params (Reads.atCut r v k)) (Reads.atCut r v k).node.ac Φ t) ∨
+      Extends Φ (AC.anchor (Family.params (Reads.atCut r v k)) (Reads.atCut r v k).node.ac Φ t)
+        ⟨b.root, .pending⟩ := by
+  intro Φ
+  obtain ⟨hr, hB, -, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r v k)
+  have hsub := store_subset_honestBlocks hv hk hvk
+  have hbΦ : ∃ B ∈ Φ.tree, B.root = (⟨b.root, .pending⟩ : Node).root :=
+    ⟨eraseBlock b, ⟨b, ⟨hbk, hbF⟩, rfl⟩, rfl⟩
+  refine AC.anchor_comparable (AC.erase_anchored hB _ hbΦ) fun l hl => ?_
+  refine AC.live_comparable (AC.erase_injOn hr) (fun l₀ h₀ _ hr₀ => ?_) hl
+  exact comparable_into_frame hv hnc hr hsub hbΦ hr₀ (hlocks l₀ h₀)
 
 end Consensus.EpbsGoldilocks
 
