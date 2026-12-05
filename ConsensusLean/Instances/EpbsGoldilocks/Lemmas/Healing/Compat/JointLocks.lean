@@ -61,6 +61,32 @@ def FirstTransferLocks (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat 
             ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads) →
         ∀ l' ∈ A.locks, l'.slot = l.slot → NodesComparable r ⟨P.root, .pending⟩ l'.target
 
+theorem firstTransferLocks_iff {z : Time} {Q : Lock → Nat → Prop} :
+    FirstTransferLocks r z Q ↔
+  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → a.slot = l.slot + 1 →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+      RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        r.2.point.HonestAt (r.2.key a.signer) q.time →
+      ∀ A : State (Fintype.card V), (∀ u, (a, u) ∉ A.heads) →
+        A.voted ≠ ((Family.params (Reads.atCut r (r.2.key a.signer) j)).slot q.time : Int) →
+        (∀ l ∈ A.locks,
+          (∃ l₀ ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.locks, l₀.slot = l.slot ∧
+            l₀.fast = l.fast ∧ l₀.expiry = l.expiry ∧
+            LocalExtends (Reads.atCut r (r.2.key a.signer) (j + 1)) l.target l₀.target) ∨
+          ∃ q' ∈ Reads.talliesAt r (r.2.key a.signer) j, q'.slot = l.slot ∧
+            (q'.kind = .optimistic → l.fast = true) ∧
+            (∃ x, Compat.Confirms (Family.params (Reads.atCut r (r.2.key a.signer) j)) q' x ∧
+              LocalExtends (Reads.atCut r (r.2.key a.signer) (j + 1)) l.target x) ∧
+            (∀ B ∈ q'.frame.tree, ∃ D ∈ (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.tree,
+              eraseBlock D = eraseBlock B) ∧
+            ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads) →
+        ∀ l' ∈ A.locks, l'.slot = l.slot → NodesComparable r ⟨P.root, .pending⟩ l'.target :=
+  Iff.rfl
+
 open Classical in
 /-- **`CastLockLine` from the first transfer's same-slot locks.** For a lock family of slots at
 least `σ`, under the committee bound from `σ`: a pre-cast lock of a slot above the carried

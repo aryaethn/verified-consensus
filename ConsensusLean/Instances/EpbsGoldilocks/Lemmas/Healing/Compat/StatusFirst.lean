@@ -130,6 +130,10 @@ def StatusFirstCountFast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop)
     Prop :=
   StatusFirstCount r (fun L n => Q L n ∧ L.fast = true) z
 
+theorem statusFirstCountFast_iff {Q : Lock → Nat → Prop} {z : Time} :
+    StatusFirstCountFast r Q z ↔ StatusFirstCount r (fun L n => Q L n ∧ L.fast = true) z :=
+  Iff.rfl
+
 /-- **`StatusFirstCount` from the slow sources' confirming reads and the fast sources' cover.**
 A slow source's first successor inherits a strict majority of unique supporters
 (`regularMajority_in_successor`), a cover in count form (`count_of_unique`); the cast's views are
