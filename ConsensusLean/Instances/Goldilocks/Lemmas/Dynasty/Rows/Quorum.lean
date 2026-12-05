@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Chains
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.CountedReceipts
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CacheQuorum
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -51,20 +52,6 @@ theorem tested_transitionTests (gp : FGParams)
     · rw [ite_eq_right hn']
       exact List.mem_singleton_self _
     · simpa only [hbits.2] using decide_eq_true hQ
-
-/-- Successful store admission records exactly the tests of the accepted native step. -/
-theorem accepted_blockTests {st' : Store P ACP R} {B : NodeBlock P ACP}
-    (ht : Store.onBlock encode st B = some st') :
-    ∃ pr, B.parent = some pr ∧
-      Store.blockTests encode st B =
-        transitionTests { P.fg with registry := R } (st.chainState pr)
-          (Store.blockView encode B) := by
-  classical
-  obtain ⟨pr, t, hp, hn, hpr, ha, _, _⟩ := Store.onBlock_eq_some ht
-  refine ⟨pr, hp, ?_⟩
-  obtain ⟨parent, hparent⟩ := Option.isSome_iff_exists.mp hpr
-  simp [Store.blockTests, hp, hn, hparent, ha]
-  rfl
 
 /-- Actual held ancestry and replay instantiate the quorum-family execution interface. -/
 noncomputable def store_execution (hr : Store.Reachable encode acp₀ st) :
@@ -199,5 +186,41 @@ theorem cache_has_nonfaulty (hr : Store.Reachable encode acp₀ st)
   exact Or.inr ⟨Z, hZ, a, ha, hav ▸ hvF, haT⟩
 
 end Consensus.Goldilocks.Dynasty
+
+namespace Consensus.Goldilocks.Dynasty.Simulation
+
+open Shape
+open Goldilocks.AsChainShape
+open Model (pubOf)
+
+/-- A successful generic test at a held parent step has an actual earlier consumed
+receipt, preserving the pre-rotation snapshots and exactly the tested signer set. -/
+theorem tested_consumed {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+    (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat)
+    {Y Z : AsChainShape.Blk (S.params (pubOf E) hn)}
+    (hY : Y ∈ (stateAt S P rho hn v i).fg.tree)
+    (hZ : Z ∈ (stateAt S P rho hn v i).fg.tree)
+    (hp : Z.parent = some Y.root) {Q : Finset (Fin (Fintype.card V))}
+    (hq : FG.QuorumStep.Tested
+      (dualQuorum ((stateAt S P rho hn v i).fg.chainState Y.root).cfg)
+      (countingState ((stateAt S P rho hn v i).fg.chainState Y.root)
+        (Store.blockView AsChainShape.encodeAC Z)) Q) :
+    ∃ k, k < i ∧ ∃ r ∈ (stateAt S P rho hn v (k + 1)).consumed.drop
+      (stateAt S P rho hn v k).consumed.length,
+      r.candidate = ((stateAt S P rho hn v i).fg.chains Z.root).map
+        (Store.blockView AsChainShape.encodeAC) ∧
+      r.test.previous = ((stateAt S P rho hn v i).fg.chainState Y.root).cfg.previous ∧
+      r.test.current = ((stateAt S P rho hn v i).fg.chainState Y.root).cfg.current ∧
+      r.test.signers = Q ∧ r.test.passed = true := by
+  obtain ⟨e, he, hep, hec, heq, hepass⟩ :=
+    held_tested_receipt (engine_reachable S P rho hn v i) hY hZ hp hq
+  obtain ⟨r, hr, hc, ht⟩ := (AsChainShape.heldReceipts_iff _).mp
+    (engine_heldReceipts S P rho hn v i) Z.root e he
+  obtain ⟨k, hk, hkr⟩ := consumed_at_transition S P rho hn v i r hr
+  exact ⟨k, hk, r, hkr, hc, ht ▸ hep, ht ▸ hec, ht ▸ heq, ht ▸ hepass⟩
+
+end Consensus.Goldilocks.Dynasty.Simulation
 
 end
