@@ -2850,7 +2850,41 @@ theorem cast_full_line_ready_of_accepted_of_ready {V : Type} [Fintype V] [Decida
   exact ⟨A, hA, hEmit, hSlot, hUnique, hPtc, hHeads, hFull⟩
 
 /-- Supply both PTC comparisons on the same recorded cast input, using the pool before
-the cast for live relay and the retained pool after the cast for frozen relay. -/
+the cast for live relay and the retained pool after it for frozen relay. Only the two
+ticks, not full participation throughout the run, are required. -/
+theorem deadline_ptc_of_tick {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g z : Time}
+    (hv : (epbsSystem ep V).Valid r) (hnet : NetService r g z)
+    {i j k : Nat} {y : V} {Q : Beacon (Fintype.card V)}
+    (hQ : HonestProposal r i Q) (hQs : Q.slot = k + 1)
+    (hj : r.2.events[j]? = some (.tick y (slotStart r (k + 1) + r.1.ΔAC)))
+    (hy : r.2.point.HonestAt y (slotStart r (k + 1) + r.1.ΔAC))
+    (hz : slotStart r (k + 1) + r.1.ΔAC ≤ z) (hg : g ≤ slotStart r k)
+    (hri : ∀ l ≤ i, RestartAt r (r.2.key Q.proposer) l → evtTime r l ≤ slotStart r k)
+    (hrj : ∀ l ≤ j, RestartAt r y l → evtTime r l ≤ slotStart r k)
+    {A : State (Fintype.card V)} (hpre : (Reads.atCut r y j).node.ac.ptc ⊆ A.ptc)
+    (hpost : A.ptc ⊆ (Reads.atCut r y (j + 1)).node.ac.ptc) :
+    let P := eraseState (proposalRead ep r i (r.2.key Q.proposer) (slotStart r (k + 1))).node.ac
+    (∀ w t, (w, t) ∈ A.ptc → w.slot = k →
+      t < Goldilocks.AC.freeze (Family.params (Reads.atCut r y j)) (k + 1) → P.ptc.counts w) ∧
+    (∀ w t, (w, t) ∈ P.ptc → w.slot = k → A.ptc.counts w) := by
+  have hjl := (List.getElem?_eq_some_iff.mp hj).1
+  have hjt : evtTime r j = slotStart r (k + 1) + r.1.ΔAC := by
+    simp only [evtTime, Run.cutTime, hj, Event.time]
+  have hi : r.2.events[i]? = some (.tick (r.2.key Q.proposer) (slotStart r (k + 1))) := hQs ▸ hQ.1.1
+  have hΔ := r.1.ΔAC_pos
+  have hyi : r.2.point.HonestAt (r.2.key Q.proposer) (slotStart r (k + 1)) :=
+    fun hf => hQ.2 (r.2.point.faultyAt_mono
+      (by rw [hQs]; exact Int.le_add_of_nonneg_right hΔ.le) hf)
+  have hz' : slotStart r (k + 1) ≤ z := (Int.le_add_of_nonneg_right hΔ.le).trans hz
+  have hgF : g ≤ 4 * r.1.ΔAC * k + 3 * r.1.ΔAC :=
+    hg.trans (Int.le_add_of_nonneg_right (by positivity))
+  have hgL : g ≤ slotStart r (k + 1) := hg.trans
+    (Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (Nat.le_succ k)) (by positivity))
+  exact ⟨Family.frozenPtc_premise hv hnet hjl (hjt.symm ▸ hy) hpost hi hyi hz' hgF hri,
+    Family.livePtc_premise hv hnet hi hyi hj hy hz hgL hrj hpre⟩
+
+/-- In a healthy run the deadline cast comes from the scheduled tick. -/
 theorem deadline_ptc_of_relay {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g z : Time} (hr : HealthyRun r g)
     (hnet : NetService r g z) {i j k : Nat} {y : V} {Q : Beacon (Fintype.card V)}
@@ -2869,28 +2903,13 @@ theorem deadline_ptc_of_relay {V : Type} [Fintype V] [DecidableEq V]
     (∀ w t, (w, t) ∈ P.ptc → w.slot = k → A.ptc.counts w) := by
   have hv := hr.1.1
   obtain ⟨ev, hev, het⟩ := cast_event r hv hq hh
-  have hjl := (List.getElem?_eq_some_iff.mp hev).1
   have hjt : evtTime r j = q.time := by simp only [evtTime, Run.cutTime, hev, het]
   have hhSlot : h.slot = k + 1 := hs.trans hQs
+  have hdl : evtTime r j = slotStart r h.slot + r.1.ΔAC := hjt.trans (hs ▸ ht)
+  have hg' : g ≤ 4 * r.1.ΔAC * (h.slot - 1 : Nat) := by simpa [hhSlot, slotStart] using hg
   have hj : r.2.events[j]? = some (.tick y (slotStart r (k + 1) + r.1.ΔAC)) := by
-    have hdl : evtTime r j = slotStart r h.slot + r.1.ΔAC := hjt.trans (hs ▸ ht)
-    have hg' : g ≤ 4 * r.1.ΔAC * (h.slot - 1 : Nat) := by simpa [hhSlot, slotStart] using hg
-    have hj' := deadline_cast_is_tick hv hr.2.2 hq hh hg' (by omega) hdl
-    simpa only [hhSlot, slotStart] using hj'
-  have hi : r.2.events[i]? = some (.tick (r.2.key Q.proposer) (slotStart r (k + 1))) := hQs ▸ hQ.1.1
-  have hΔ := r.1.ΔAC_pos
-  have hyi : r.2.point.HonestAt (r.2.key Q.proposer) (slotStart r (k + 1)) :=
-    fun hf => hQ.2 (r.2.point.faultyAt_mono
-      (by rw [hQs]; exact Int.le_add_of_nonneg_right hΔ.le) hf)
-  have hyj : r.2.point.HonestAt y (slotStart r (k + 1) + r.1.ΔAC) := by rwa [← hQs, ← ht]
-  have hzj : slotStart r (k + 1) + r.1.ΔAC ≤ z := by rwa [← hQs, ← ht]
-  have hz' : slotStart r (k + 1) ≤ z := (Int.le_add_of_nonneg_right hΔ.le).trans hzj
-  have hgF : g ≤ 4 * r.1.ΔAC * k + 3 * r.1.ΔAC :=
-    hg.trans (Int.le_add_of_nonneg_right (by positivity))
-  have hgL : g ≤ slotStart r (k + 1) := hg.trans
-    (Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (Nat.le_succ k)) (by positivity))
-  exact ⟨Family.frozenPtc_premise hv hnet hjl (hjt.symm ▸ hy) hpost hi hyi hz' hgF hri,
-    Family.livePtc_premise hv hnet hi hyi hj hyj hzj hgL hrj hpre⟩
+    simpa only [hhSlot, slotStart] using deadline_cast_is_tick hv hr.2.2 hq hh hg' (by omega) hdl
+  exact deadline_ptc_of_tick hv hnet hQ hQs hj (hQs ▸ ht ▸ hy) (hQs ▸ ht ▸ hz) hg hri hrj hpre hpost
 
 /-- Replay on the same recorded input used for FULL-rival readiness and both PTC relays.
 The caller supplies the remaining comparisons for that input. -/
