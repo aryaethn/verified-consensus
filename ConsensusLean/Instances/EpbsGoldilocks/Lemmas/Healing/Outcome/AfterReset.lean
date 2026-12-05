@@ -3,9 +3,13 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Engine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Lemmas.Model.Laws
@@ -97,6 +101,171 @@ theorem head_relayed_before_drained_proposal (hv : (epbsSystem ep V).Valid r)
   rcases hrelay with h | ⟨b₁, b₂, hne, _, _, h₁, h₂, hs₁, hs₂, h₁t, h₂t⟩
   · exact Or.inl h
   · exact Or.inr ⟨b₁, b₂, hne, h₁, h₂, hs₁, hs₂, h₁t, h₂t⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Replay from the pre-cut through the `.tick` duty and from that exact
+proposal input through the remaining duties and gossip. Neither half restarts. -/
+theorem proposalRead_grows (hv : (epbsSystem ep V).Valid r)
+    {j : Nat} {D : Beacon (Fintype.card V)} (hD : Proposed ep r j D) :
+    let y := r.2.key D.proposer
+    let L := proposalRead ep r j y (slotStart r D.slot)
+    Compat.Grows (Reads.atCut r y j) L ∧ Compat.Grows L (Reads.atCut r y (j + 1)) := by
+  intro y L
+  let t := slotStart r D.slot
+  have he : r.2.events[j]? = some (.tick y t) := hD.1
+  have hw := hv.tick_awake y t (List.mem_of_getElem? he)
+  obtain ⟨P, R, hds, _, _⟩ := FGProjection.Calls.duties_shape (ep := ep) (E := r.1)
+    (Fintype.card_pos_iff.mpr ⟨y⟩) t
+  have hds' : (Model.protoOf (epbsFamily ep) r.1).duties t = [.tick t] ++ (P ++ R) := hds
+  have hL : (Family.tickPre r y j t [.tick t]).1.st = L := by
+    rw [Family.tickPre_eq, r.2.runDuties_cons, r.2.runDuties_nil]
+    rfl
+  refine ⟨hL ▸ (Family.nodeStepOn_tickPre r
+    (Compat.grows_step (Reads.atCut r y j) _ (fun _ => True)) y he hw trivial hds'
+    (Compat.grows_refl _)).1, ?_⟩
+  exact Family.nodeStepOn_tickPost r (Compat.grows_step L _ (fun _ => True)) y he hw
+    trivial hds' (hL.symm ▸ Compat.grows_refl L)
+
+set_option backward.isDefEq.respectTransparency false in
+/-- A target held in the proposer frame resolves once its slot is admissible
+and, for FULL only, its binding envelope is held. No freeze applies. -/
+theorem proposalRead_headStamp {j : Nat} {D : Beacon (Fintype.card V)}
+    (hD : Proposed ep r j D) (b : HeadVote (Fintype.card V)) :
+    let L := proposalRead ep r j (r.2.key D.proposer) (slotStart r D.slot)
+    let A := eraseState L.node.ac
+    let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+    ∀ B ∈ Φ.tree, B.root = b.target.root → B.slot ≤ b.slot →
+      (B.slot = b.slot → b.target.status = .pending) →
+      (b.target.status = .full → ∃ E, A.holds E ∧ E.Binds B id) → A.headStamp Φ b < ⊤ := by
+  intro L A Φ B hB hroot hs heq hfull
+  classical
+  obtain ⟨_, _, _, _, _, _, _, _, _, hreach⟩ := proposed_walk_read hD (proposed_slot_pos hD)
+  have hC : BlockCorrespondence L := hreach BlockCorrespondence
+    (fun _ d h => h.act d) (fun _ o ds h => h.recordOwn o ds) (fun _ t tx h => h.clock r t tx)
+    (blockCorrespondence_atCut r _ j)
+  obtain ⟨u, hu⟩ := hC.frame hB
+  have hu' : (B, u) ∈ A.blocks := hC.erase.symm ▸ hu
+  have stamp {α : Type} {l : List (α × Time)} {ok : α → Prop} {p : α × Time}
+      (hp : p ∈ l) (hok : ok p.1) : State.stamp l ok < ⊤ := by
+    have go (l : List (α × Time)) (t : Goldilocks.AC.ETime) :
+        (t < ⊤ ∨ p ∈ l) →
+        l.foldl (fun u x => if ok x.1 then min u (Goldilocks.AC.ETime.of x.2) else u) t < ⊤ := by
+      induction l generalizing t with
+      | nil => simp
+      | cons x l ih =>
+        intro hx
+        apply ih
+        dsimp only
+        rcases hx with ht | hmem
+        · left
+          split
+          · exact (min_le_left _ _).trans_lt ht
+          · exact ht
+        · rcases List.mem_cons.mp hmem with rfl | hp'
+          · left
+            rw [ite_eq_left hok]
+            exact (min_le_right _ _).trans_lt (WithBot.coe_lt_coe.mpr (WithTop.coe_lt_top _))
+          · exact Or.inr hp'
+    exact go l ⊤ (Or.inr hp)
+  unfold State.headStamp State.targetStamp
+  rw [ite_eq_left ⟨B, hB, hroot, hs, heq⟩]
+  have hb := stamp (ok := fun C => C.root = b.target.root) hu' hroot
+  split
+  · rename_i h
+    obtain ⟨E, ⟨w, hw⟩, hbind⟩ := hfull h
+    exact max_lt hb (stamp (ok := fun e => ∃ C w, (C, w) ∈ A.blocks ∧
+      C.root = b.target.root ∧ e.Binds C id) hw ⟨B, u, hu', hroot, hbind⟩)
+  · exact hb
+
+set_option backward.isDefEq.respectTransparency false in
+/-- Both sides of the actual proposer read matter: the relayed ballot survives
+from the pre-cut, and every competing same-seat ballot persists to the post-cut
+where signed provenance rules it out. Late admissions need not be absent. -/
+theorem unique_drained_proposer_support (hv : (epbsSystem ep V).Valid r)
+    {g a : Time} {i j s : Nat} (hd : DrainedAt ep r g a u z)
+    {D : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
+    (hslot : D.slot = s + 1) (hu : u ≤ s) (hz : slotStart r D.slot ≤ z)
+    (hcall : IsCall r (r.2.key D.proposer) j)
+    {x : V} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r x i)
+    {b : HeadVote (Fintype.card V)} (hb : q.emittedHead = some b)
+    (hHon : r.2.point.HonestAt x q.time) (hs : b.slot = s)
+    (hHon' : r.2.point.HonestAt (r.2.key b.signer) (r.2.cutTime (j + 1)))
+    (hEmit : EmittedAt r b i) :
+    let y := r.2.key D.proposer
+    let L := proposalRead ep r j y (slotStart r D.slot)
+    let A := eraseState L.node.ac
+    let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+    A.headStamp Φ b < ⊤ →
+    b ∈ (A.headView Φ s ⊤).held ∧ b ∈ (A.headView Φ s ⊤).support ∧
+      ∀ c ∈ (A.headView Φ s ⊤).held, c.signer = b.signer → c = b := by
+  intro y L A Φ hStamp
+  classical
+  obtain ⟨hlo, hhi⟩ := proposalRead_grows hv hD.1
+  have hlo : (Reads.atCut r y j).node.ac.heads ⊆ A.heads := (Compat.grows_iff.mp hlo).1
+  have hhi : A.heads ⊆ (Reads.atCut r y (j + 1)).node.ac.heads := (Compat.grows_iff.mp hhi).1
+  have unique {c : HeadVote (Fintype.card V)} {t : Time}
+      (hc : (c, t) ∈ A.heads) (hk : c.signer = b.signer) (hcs : c.slot = s) : c = b := by
+    obtain ⟨j', _, he⟩ := pool_ballot_emitted hv hcall.1 (hhi hc) (hk ▸ hHon')
+    exact (honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)) c b j' i he hEmit hk
+      (hcs.trans hs.symm)
+  obtain ⟨t, ht⟩ : ∃ t, (b, t) ∈ A.heads := by
+    rcases head_relayed_before_drained_proposal hv hd hD hslot hu hz hcall hq hb hHon hs with
+      ⟨t, _, ht⟩ | ⟨b₁, b₂, hne, h₁, h₂, hs₁, hs₂, ⟨t₁, _, ht₁⟩, ⟨t₂, _, ht₂⟩⟩
+    · exact ⟨t, hlo ht⟩
+    · exact (hne ((unique (hlo ht₁) h₁ hs₁).trans (unique (hlo ht₂) h₂ hs₂).symm)).elim
+  have mem_held (c : HeadVote (Fintype.card V)) : c ∈ (A.headView Φ s ⊤).held ↔
+      ∃ w, (c, w) ∈ A.heads ∧ c.slot = s := by
+    unfold State.headView Pool.read
+    simp only [List.mem_toFinset, List.mem_map]
+    constructor
+    · rintro ⟨⟨d, w⟩, hw, rfl⟩
+      obtain ⟨hw, hpos⟩ := List.mem_filter.mp hw
+      exact ⟨w, hw, (of_decide_eq_true hpos).1⟩
+    · rintro ⟨w, hw, hcs⟩
+      exact ⟨(c, w), List.mem_filter.mpr
+        ⟨hw, decide_eq_true ⟨hcs, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_top w)⟩⟩, rfl⟩
+  have hheld := (mem_held b).mpr ⟨t, ht, hs⟩
+  refine ⟨hheld, ?_, ?_⟩
+  · simpa only [State.headView, Pool.read, Finset.mem_filter] using And.intro hheld hStamp
+  · intro c hc hk
+    obtain ⟨w, hw, hcs⟩ := (mem_held c).mp hc
+    exact unique hw hk hcs
+
+/-- Unlike the voter, the proposer needs only the viable prefix and its sampled FULL
+ancestors. The viability witness must be supplied in the actual proposal frame. -/
+theorem proposer_walk_extends_sampled_viable_carrier {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree)
+    {B : Beacon sp.n} (hB : B ∈ Φ.viableTree Φ.tree) (hBs : B.slot < sp.slot t)
+    (hFloor : ∀ x : Node, (∃ X ∈ Φ.tree, X.root = x.root) →
+      Extends Φ ⟨Φ.F.root, .pending⟩ x)
+    (hFull : ∀ X ∈ Φ.tree, Extends Φ ⟨X.root, .full⟩ ⟨B.root, .pending⟩ →
+      ReadyPayload X A.holds A.sampled id)
+    (seats honest : Finset (Fin sp.n)) (hHonest : honest ⊆ seats)
+    (hFault : 3 * (seats \ honest).card < seats.card)
+    (hPart : (AC.views sp A Φ t true).participants ⊆ seats)
+    (hVotes : ∀ k ∈ honest, ∃ v ∈ (AC.views sp A Φ t true).held,
+      v.signer = k ∧ v ∈ (AC.views sp A Φ t true).support ∧
+      Extends Φ ⟨B.root, .pending⟩ v.target ∧
+      ∀ w ∈ (AC.views sp A Φ t true).held, w.signer = k → w = v)
+    (hAnchor : ∀ a d,
+      (AC.walk sp A Φ t true).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+        Extends Φ ⟨B.root, .pending⟩ a ∨ Extends Φ a ⟨B.root, .pending⟩) :
+    (AC.walk sp A Φ t true).2.2.head ∈ Φ.tree ∧
+      Extends Φ ⟨B.root, .pending⟩ ⟨(AC.walk sp A Φ t true).2.2.head.root,
+        (AC.walk sp A Φ t true).2.1.status⟩ := by
+  classical
+  refine proposer_walk_extends_carrier hTree hRoot hF hB.1 hBs seats honest hHonest hFault hPart
+    hVotes (fun a d hd => ⟨hAnchor a d hd, fun x hx => ?_⟩)
+  have hline : ∀ X ∈ Φ.tree, Φ.Anc Φ.F X → Φ.Anc X B → X ∈ Φ.viableTree Φ.tree := by
+    intro X hX hFX hXB
+    obtain ⟨_, _, W, hW, hv, hBW⟩ := hB
+    exact ⟨hX, hFX, W, hW, hv, hXB.trans hBW⟩
+  unfold AC.walk at hd
+  simp only [List.head?_cons, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at hd
+  obtain ⟨-, rfl⟩ := hd
+  exact ⟨AC.domain_of_line hTree hRoot hF hB.1 hline hFull
+    (hFloor x (root_of_extends_left ⟨B, hB.1, rfl⟩ hx)) hx, Or.inl (Or.inl trivial), Or.inl trivial⟩
 
 /-- Restrict the source family by its label's relay deadline, not its hold time.
 This gives the same-slot premise for both fast and slow sources. -/

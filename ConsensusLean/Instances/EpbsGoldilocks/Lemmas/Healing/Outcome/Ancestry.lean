@@ -375,20 +375,18 @@ theorem held_parent_of_proposer_line (hclean : CleanRun r)
       (epbsAC (Family.params (Reads.atCut r (r.2.key D.proposer) i))).genesisPayload)
     (hsub : (fgBeforeCall r (r.2.key D.proposer) i p).tree ⊆
       (Reads.atCut r (r.2.key D.proposer) (i + 1)).node.fg.tree)
-    (hline : ∀ L : Family.Local ep (Model.pubOf r.1),
+    (hline : let L := proposalRead ep r i (r.2.key D.proposer) (slotStart r D.slot)
       let Φ := Goldilocks.Node.frame L.node
       let A := eraseState L.node.ac
       let w := AC.walk (Family.params L) A (eraseFrame Φ) (slotStart r D.slot) true
-      ∀ q ∈ Reads.talliesAt r (r.2.key D.proposer) i, q.kind = .proposer →
-        w.1.tallies = q :: A.tallies →
-        ∃ B ∈ Φ.tree, Φ.tree ⊆ HonestBlocks r ∧ Anc (HonestBlocks r) C B ∧
-          w.2.2.head ∈ (eraseFrame Φ).tree ∧ Extends (eraseFrame Φ) ⟨B.root, .pending⟩
-            ⟨w.2.2.head.root, w.2.1.status⟩) :
+      ∃ B ∈ Φ.tree, Φ.tree ⊆ HonestBlocks r ∧ Anc (HonestBlocks r) C B ∧
+        w.2.2.head ∈ (eraseFrame Φ).tree ∧ Extends (eraseFrame Φ) ⟨B.root, .pending⟩
+          ⟨w.2.2.head.root, w.2.1.status⟩) :
     ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧ Anc (HonestBlocks r) C P ∧
       P ∈ (fgBeforeCall r (r.2.key D.proposer) i p).tree := by
   obtain ⟨P, hP, hp, hheld⟩ := held_parent_of_accept_replay hclean.1 hD hstep hpre hsub
-  obtain ⟨L, _, q, hq, hw, hk, _, hparent, _⟩ := proposed_walk hD.1 (proposed_slot_pos hD.1)
-  obtain ⟨B, hB, hΦ, hCB, ⟨P', hP', hErase⟩, hExt⟩ := hline L q hq hk hw
+  obtain ⟨_, _, _, _, _, _, hparent, _, _, _⟩ := proposed_walk_read hD.1 (proposed_slot_pos hD.1)
+  obtain ⟨B, hB, hΦ, hCB, ⟨P', hP', hErase⟩, hExt⟩ := hline
   have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2 (S := HonestBlocks r)
     (fun _ ⟨x, j, _, _, _, _, _, h⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨x, j, h⟩)
   have hroot := congrArg Goldilocks.Block.root hErase
