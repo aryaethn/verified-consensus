@@ -100,24 +100,24 @@ def StatusFirstCover (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z 
     r.2.cutTime (j + 1) ≤ z → c.slot = L.slot + 1 → BallotAbove r L.target.root c →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       (∃ B ∈ q.frame.tree, B.root = L.target.root) →
-      ∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+      (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
         (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
           ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
           Extends q.frame L.target v.target) ∧
         K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
-          2 * S.card
+          2 * S.card) ∨ RunExtends r L.target ⟨q.frame.F.root, .pending⟩
 
 theorem statusFirstCover_iff {Q : Lock → Nat → Prop} {z : Time} : StatusFirstCover r Q z ↔
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
       r.2.cutTime (j + 1) ≤ z → c.slot = L.slot + 1 → BallotAbove r L.target.root c →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
         (∃ B ∈ q.frame.tree, B.root = L.target.root) →
-        ∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+        (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
           (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
           ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
             Extends q.frame L.target v.target) ∧
           K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
-            2 * S.card := Iff.rfl
+            2 * S.card) ∨ RunExtends r L.target ⟨q.frame.F.root, .pending⟩ := Iff.rfl
 
 /-- **Named input: a majority of unique supporters at the first successor**, the form of
 `regularMajority_successor_cover` (SlowCarry.lean) at the status target: for a cast of the slot
@@ -151,7 +151,7 @@ theorem statusFirstCover_of_majority {Q : Lock → Nat → Prop} {z : Time}
   rw [statusFirstCover_iff]
   intro L n hL hst c j hc hjz h1 hab q hq hqe hBf
   obtain ⟨S, hS, hSm⟩ := statusFirstMajority_iff.mp h L n hL hst c j hc hjz h1 hab q hq hqe hBf
-  refine ⟨S, q.heads.participants, fun k hk => ?_, fun _ h => h, fun k hk => ?_, ?_⟩
+  refine Or.inl ⟨S, q.heads.participants, fun k hk => ?_, fun _ h => h, fun k hk => ?_, ?_⟩
   · obtain ⟨a, ha, rfl, -⟩ := hSm k hk
     exact Finset.mem_image.mpr ⟨a, ha, rfl⟩
   · obtain ⟨a, ha, hak, has, hext, -⟩ := hSm k hk
@@ -178,26 +178,28 @@ def StatusFirstCount (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z 
     r.2.cutTime (j + 1) ≤ z → c.slot = L.slot + 1 → BallotAbove r L.target.root c →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       (∃ B ∈ q.frame.tree, B.root = L.target.root) →
-      ∃ S : Finset (Fin (Fintype.card V)),
+      (∃ S : Finset (Fin (Fintype.card V)),
         (∀ k ∈ S, k ∈ q.heads.participants ∧
           (1 < (q.heads.held.filter fun v => v.signer = k).card ∨
             ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
               Extends q.frame L.target a.target)) ∧
         (q.heads.participants.filter fun k =>
-          k ∉ S ∨ 1 < (q.heads.held.filter fun v => v.signer = k).card).card < S.card
+          k ∉ S ∨ 1 < (q.heads.held.filter fun v => v.signer = k).card).card < S.card) ∨
+        RunExtends r L.target ⟨q.frame.F.root, .pending⟩
 
 theorem statusFirstCount_iff {Q : Lock → Nat → Prop} {z : Time} : StatusFirstCount r Q z ↔
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
       r.2.cutTime (j + 1) ≤ z → c.slot = L.slot + 1 → BallotAbove r L.target.root c →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
         (∃ B ∈ q.frame.tree, B.root = L.target.root) →
-        ∃ S : Finset (Fin (Fintype.card V)),
+        (∃ S : Finset (Fin (Fintype.card V)),
           (∀ k ∈ S, k ∈ q.heads.participants ∧
             (1 < (q.heads.held.filter fun v => v.signer = k).card ∨
               ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
                 Extends q.frame L.target a.target)) ∧
           (q.heads.participants.filter fun k =>
-            k ∉ S ∨ 1 < (q.heads.held.filter fun v => v.signer = k).card).card < S.card :=
+            k ∉ S ∨ 1 < (q.heads.held.filter fun v => v.signer = k).card).card < S.card) ∨
+          RunExtends r L.target ⟨q.frame.F.root, .pending⟩ :=
   Iff.rfl
 
 /-- The count margin: a cover `S` of participants `P` outnumbering the participants outside it
@@ -223,10 +225,11 @@ theorem statusFirstCover_of_count {Q : Lock → Nat → Prop} {z : Time}
     (h : StatusFirstCount r Q z) : StatusFirstCover r Q z := by
   rw [statusFirstCover_iff]
   intro L n hL hst c j hc hjz h1 hab q hq hqe hBf
-  obtain ⟨S, hSm, hS⟩ := statusFirstCount_iff.mp h L n hL hst c j hc hjz h1 hab q hq hqe hBf
-  refine ⟨S, q.heads.participants, fun k hk => (hSm k hk).1, fun _ h => h,
-    fun k hk => (hSm k hk).2, ?_⟩
-  exact count_margin _ _ _ hS
+  rcases statusFirstCount_iff.mp h L n hL hst c j hc hjz h1 hab q hq hqe hBf with
+    ⟨S, hSm, hS⟩ | hfin
+  · exact Or.inl ⟨S, q.heads.participants, fun k hk => (hSm k hk).1, fun _ h => h,
+      fun k hk => (hSm k hk).2, count_margin _ _ _ hS⟩
+  · exact Or.inr hfin
 
 /-- **The cover from the honest majority of the cast's view.** After the first successor, the
 honest seats of `HonestViewMajority` cover the source's status: each one's ballot is above the
@@ -285,7 +288,7 @@ theorem statusCoverInput_of_views (hv : (epbsSystem ep V).Valid r)
     castFrameStore_iff.mp (castFrameStore_of_run hv) _ j q c hq hqe hvj
   obtain ⟨B, hB, hBr⟩ := hBf
   have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
-  refine ⟨H, q.heads.participants, hH, fun _ h => h, fun k hk' => ?_, ?_⟩
+  refine Or.inl ⟨H, q.heads.participants, hH, fun _ h => h, fun k hk' => ?_, ?_⟩
   · obtain ⟨-, -, a, ha, hak, has, hsup, -, ⟨X, hX, hXr⟩, j', hj', hem⟩ := hHa k hk'
     have htime : r.2.cutTime (j' + 1) ≤ z := (hmono (j' + 1) (j + 1) (by omega) hi).trans hjz
     have hla : L.slot < a.slot := by omega

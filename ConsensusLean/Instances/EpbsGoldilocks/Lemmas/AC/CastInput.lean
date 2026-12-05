@@ -39,7 +39,7 @@ variable (sp : Goldilocks.AC.ACParams)
 
 private theorem optimistic_tallies (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
     ∃ qs, (AC.optimistic sp A Φ t).tallies = qs ++ A.tallies ∧
-      ∀ q ∈ qs, q.emittedHead = none := by
+      ∀ q ∈ qs, q.emittedHead = none ∧ q.frame = Φ ∧ q.heads = A.headView Φ (sp.slot t) ⊤ := by
   classical
   have record (U : State sp.n) (x : Node) : (AC.record sp U Φ x).tallies = U.tallies := by
     unfold AC.record
@@ -57,7 +57,7 @@ private theorem receive_tallies (A : State sp.n) (t : Time) (m : Message sp.n) :
 
 private theorem regular_tallies (A : State sp.n) (Φ : Frame sp.n) (t : Time) (s : Nat) :
     ∃ qs, (AC.regular sp A Φ t s).tallies = qs ++ A.tallies ∧
-      ∀ q ∈ qs, q.emittedHead = none := by
+      ∀ q ∈ qs, q.emittedHead = none ∧ q.kind = .regular := by
   unfold AC.regular
   dsimp only
   split
@@ -105,6 +105,105 @@ private theorem eraseBlock_idem {n : Nat} (B : Beacon n) :
 
 private theorem eraseBlock_root {n : Nat} (B : Beacon n) : (eraseBlock B).root = B.root := by
   cases B; rfl
+
+/-- **The receipts behind an optimistic read.** For an optimistic tally `q`, each ballot its
+read supports has: a block of `q`'s frame at its target root, of slot at most the ballot's (and
+below it unless the target is PENDING); a block of `P`'s log at that root, possibly with its
+payment evidence erased; and, for a FULL target, an envelope of `P` binding such a block. These
+are the `headStamp < ⊤` conditions of the unbounded read, kept as the log grows. -/
+def OptReceipts (P : State sp.n) (q : Tally sp.n) : Prop :=
+  q.kind = .optimistic → ∀ a ∈ q.heads.support,
+    (∃ B ∈ q.frame.tree, B.root = a.target.root ∧ B.slot ≤ a.slot ∧
+      (B.slot = a.slot → a.target.status = .pending)) ∧
+    (∃ B u, ((B, u) ∈ P.blocks ∨ (eraseBlock B, u) ∈ P.blocks) ∧ B.root = a.target.root) ∧
+    (a.target.status = .full → ∃ E u, (E, u) ∈ P.envelopes ∧ ∃ B w,
+      ((B, w) ∈ P.blocks ∨ (eraseBlock B, w) ∈ P.blocks) ∧ B.root = a.target.root ∧
+        E.Binds B id)
+
+theorem optReceipts_iff (P : State sp.n) (q : Tally sp.n) : OptReceipts sp P q ↔
+    (q.kind = .optimistic → ∀ a ∈ q.heads.support,
+      (∃ B ∈ q.frame.tree, B.root = a.target.root ∧ B.slot ≤ a.slot ∧
+        (B.slot = a.slot → a.target.status = .pending)) ∧
+      (∃ B u, ((B, u) ∈ P.blocks ∨ (eraseBlock B, u) ∈ P.blocks) ∧ B.root = a.target.root) ∧
+      (a.target.status = .full → ∃ E u, (E, u) ∈ P.envelopes ∧ ∃ B w,
+        ((B, w) ∈ P.blocks ∨ (eraseBlock B, w) ∈ P.blocks) ∧ B.root = a.target.root ∧
+          E.Binds B id)) := Iff.rfl
+
+private theorem OptReceipts.of_kind {P : State sp.n} {q : Tally sp.n}
+    (h : q.kind ≠ .optimistic) : OptReceipts sp P q := fun hk => (h hk).elim
+
+private theorem stamp_lt_iff {α : Type} {entries : List (α × Time)} {ok : α → Prop}
+    {cut : Goldilocks.AC.ETime} :
+    State.stamp entries ok < cut ↔ ∃ e ∈ entries, ok e.1 ∧ Goldilocks.AC.ETime.of e.2 < cut := by
+  classical
+  have fold (u : Goldilocks.AC.ETime) :
+      entries.foldl (fun u e => if ok e.1 then min u (Goldilocks.AC.ETime.of e.2) else u) u < cut ↔
+        u < cut ∨ ∃ e ∈ entries, ok e.1 ∧ Goldilocks.AC.ETime.of e.2 < cut := by
+    induction entries generalizing u with
+    | nil => simp
+    | cons e es ih =>
+      simp only [List.foldl_cons, ih, List.mem_cons, exists_eq_or_imp]
+      by_cases h : ok e.1
+      · simp [h, min_lt_iff, or_assoc]
+      · simp [h]
+  simpa only [State.stamp, not_top_lt, false_or] using fold ⊤
+
+/-- A ballot supported by an unbounded HEAD read has its receipts in the reading state. -/
+private theorem headView_receipts (A : State sp.n) (Φ : Frame sp.n) (s : Nat) (a : HeadVote sp.n)
+    (ha : a ∈ (A.headView Φ s ⊤).support) :
+    (∃ B ∈ Φ.tree, B.root = a.target.root ∧ B.slot ≤ a.slot ∧
+      (B.slot = a.slot → a.target.status = .pending)) ∧
+    (∃ B u, (B, u) ∈ A.blocks ∧ B.root = a.target.root) ∧
+    (a.target.status = .full → ∃ E u, (E, u) ∈ A.envelopes ∧ ∃ B w,
+      (B, w) ∈ A.blocks ∧ B.root = a.target.root ∧ E.Binds B id) := by
+  classical
+  have h : A.headStamp Φ a < ⊤ := by
+    unfold State.headView Pool.read at ha
+    exact (Finset.mem_filter.mp ha).2
+  unfold State.headStamp State.targetStamp at h
+  split at h
+  · rename_i hshape
+    refine ⟨hshape, ?_, ?_⟩
+    · split_ifs at h with hs
+      · obtain ⟨⟨B, u⟩, hB, hr, -⟩ := stamp_lt_iff.mp (max_lt_iff.mp h).1
+        exact ⟨B, u, hB, hr⟩
+      · obtain ⟨⟨B, u⟩, hB, hr, -⟩ := stamp_lt_iff.mp h
+        exact ⟨B, u, hB, hr⟩
+    · intro hf
+      rw [ite_eq_left hf] at h
+      obtain ⟨⟨E, u⟩, hE, ⟨B, w, hB, hr, hb⟩, -⟩ := stamp_lt_iff.mp (max_lt_iff.mp h).2
+      exact ⟨E, u, hE, B, w, hB, hr, hb⟩
+  · exact absurd h (lt_irrefl _)
+
+private theorem OptReceipts.mono {P P' : State sp.n} {q : Tally sp.n}
+    (hK : ∀ e ∈ P.blocks, e ∈ P'.blocks ∨ (eraseBlock e.1, e.2) ∈ P'.blocks)
+    (hE : P.envelopes ⊆ P'.envelopes) (h : OptReceipts sp P q) : OptReceipts sp P' q := by
+  have lift : ∀ {B : Beacon sp.n} {u : Time}, ((B, u) ∈ P.blocks ∨ (eraseBlock B, u) ∈ P.blocks) →
+      (B, u) ∈ P'.blocks ∨ (eraseBlock B, u) ∈ P'.blocks := by
+    intro B u hB
+    rcases hB with hB | hB
+    · exact hK _ hB
+    · rcases hK _ hB with h' | h'
+      · exact Or.inr h'
+      · exact Or.inr (by cases B; exact h')
+  intro hk a ha
+  obtain ⟨h1, ⟨B, u, hB, hr⟩, h3⟩ := h hk a ha
+  refine ⟨h1, ⟨B, u, lift hB, hr⟩, fun hf => ?_⟩
+  obtain ⟨E, u, hE', B, w, hB, hr, hb⟩ := h3 hf
+  exact ⟨E, u, hE hE', B, w, lift hB, hr, hb⟩
+
+/-- An optimistic read of `A`, after which the log keeps `A`'s blocks and envelopes. -/
+private theorem OptReceipts.of_view {A P : State sp.n} {q : Tally sp.n} {s : Nat}
+    (hq : q.heads = A.headView q.frame s ⊤)
+    (hK : ∀ e ∈ A.blocks, e ∈ P.blocks ∨ (eraseBlock e.1, e.2) ∈ P.blocks)
+    (hE : A.envelopes ⊆ P.envelopes) : OptReceipts sp P q := by
+  refine OptReceipts.mono sp hK hE ?_
+  intro _ a ha
+  rw [hq] at ha
+  obtain ⟨h1, ⟨B, u, hB, hr⟩, h3⟩ := headView_receipts sp A q.frame s a ha
+  refine ⟨h1, ⟨B, u, Or.inl hB, hr⟩, fun hf => ?_⟩
+  obtain ⟨E, u, hE', B, w, hB, hr, hb⟩ := h3 hf
+  exact ⟨E, u, hE', B, w, Or.inl hB, hr, hb⟩
 
 /-- Refinement transports to any frame holding, for each block, a block of the same erasure. -/
 private theorem extends_of_erase_equiv {n : Nat} {Φ Ψ : Frame n}
@@ -280,7 +379,8 @@ private def CastAppend (M : HeadVote sp.n → Prop) (pre post : State sp.n) (t :
     pre.proposalReceipts ⊆ post.proposalReceipts ∧ PayloadKept pre post ∧
     post.mayHead = pre.mayHead ∧ LockMoved sp pre post ∧ Guard sp M pre post t ∧
     ∃ qs, post.tallies = qs ++ pre.tallies ∧
-      ∀ q ∈ qs, CastInput sp M pre post q ∧ (q.emittedHead ≠ none → q.time = t)
+      ∀ q ∈ qs, CastInput sp M pre post q ∧ (q.emittedHead ≠ none → q.time = t) ∧
+        OptReceipts sp post q
 
 private theorem CastAppend.of_eq {M : HeadVote sp.n → Prop} {A U : State sp.n} {t : Time}
     (h : U.tallies = A.tallies)
@@ -465,15 +565,15 @@ private theorem CastAppend.trans {M : HeadVote sp.n → Prop} {A U W : State sp.
     ys ++ xs, by rw [hy,hx,List.append_assoc], ?_⟩
   intro q hq
   rcases List.mem_append.mp hq with hq | hq
-  · refine ⟨?_,(hys q hq).2⟩
+  · refine ⟨?_,(hys q hq).2.1,(hys q hq).2.2⟩
     intro h hh
-    have ht : q.time = t := (hys q hq).2 (by simp [hh])
+    have ht : q.time = t := (hys q hq).2.1 (by simp [hh])
     obtain ⟨S,⟨hlH,hlK⟩,hk,hs,ht',hj,hr,hF,hw,hH,hP,hB,hT,he,hK,hR,hS,hE,hD,⟨zs,hz⟩,hpost,hv,
       hlm,hmh,hg⟩ := (hys q hq).1 h hh
     exact ⟨S,⟨List.Subset.trans hAH hlH,hAK.trans sp hlK⟩,hk,hs,ht',hj,hr,hF,hw,hH,hP,hB,hT,he,
       hK,hR,hAS.trans hS,hE,hD,⟨zs ++ xs, by rw [hz,hx,List.append_assoc]⟩,hpost,hv,
       hAL.trans sp hlm hlK hlH ⟨xs,hx⟩ ⟨zs,hz⟩,hmh.trans hAM,(ht ▸ hAG).trans sp hg⟩
-  · refine ⟨?_,(hxs q hq).2⟩
+  · refine ⟨?_,(hxs q hq).2.1,OptReceipts.mono sp hUK hUS.1 (hxs q hq).2.2⟩
     intro h hh
     obtain ⟨S,hl,hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,he,hK,hR,hS,hE,hD,hpre,⟨zs,hz⟩,hv,hlm,hmh,
       hg⟩ := (hxs q hq).1 h hh
@@ -561,6 +661,53 @@ private theorem tryHead_guard (M : HeadVote sp.n → Prop) (A : State sp.n) (Φ 
   exact ⟨h1, h2, fun x hx =>
     (tryHead_heads sp A Φ t k x hx).elim Or.inl (fun h => Or.inr (Or.inr h))⟩
 
+/-- An optimistic read on a state whose newest tally is not optimistic. -/
+private theorem optimistic_cons_receipts (X : State sp.n) (Φ : Frame sp.n) (t : Time)
+    (q₀ : Tally sp.n) (R : List (Tally sp.n)) (hX : X.tallies = q₀ :: R)
+    (hk : q₀.kind ≠ .optimistic) :
+    ∃ qs, (AC.optimistic sp X Φ t).tallies = qs ++ R ∧
+      ∀ q ∈ qs, OptReceipts sp (AC.optimistic sp X Φ t) q := by
+  obtain ⟨qs, hqs, hopt⟩ := optimistic_tallies sp X Φ t
+  refine ⟨qs ++ [q₀], by rw [hqs, hX, List.append_assoc]; rfl, fun q hq => ?_⟩
+  rcases List.mem_append.mp hq with hq | hq
+  · obtain ⟨-, hf, hv⟩ := hopt q hq
+    exact OptReceipts.of_view sp (s := sp.slot t) (hf ▸ hv)
+      (fun e he => Or.inl (optimistic_blocks sp X Φ t ▸ he)) (optimistic_payload sp X Φ t).1
+  · obtain rfl := List.mem_singleton.mp hq
+    exact OptReceipts.of_kind sp hk
+
+/-- The optimistic reads a HEAD attempt appends have their receipts. -/
+private theorem tryHead_optReceipts (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
+    ∃ qs, (AC.tryHead sp A Φ t k).1.tallies = qs ++ A.tallies ∧
+      ∀ q ∈ qs, OptReceipts sp (AC.tryHead sp A Φ t k).1 q := by
+  classical
+  unfold AC.tryHead
+  dsimp only
+  split
+  · exact ⟨[], rfl, by simp⟩
+  generalize hw : AC.walk sp A Φ t false = w
+  obtain ⟨U, H, d⟩ := w
+  dsimp only
+  have hT := congrArg (fun w : State sp.n × Node × _ => w.1.tallies) hw
+  have hshape : ∃ q, U.tallies = q :: A.tallies ∧ q.kind = .voter := by
+    rw [← hT]
+    exact ⟨_, rfl, rfl⟩
+  obtain ⟨q₀, hU, hk⟩ := hshape
+  have hk' : q₀.kind ≠ .optimistic := by rw [hk]; decide
+  split
+  · exact ⟨[], rfl, by simp⟩
+  split
+  · exact ⟨[q₀], hU, fun q hq => by
+      obtain rfl := List.mem_singleton.mp hq
+      exact OptReceipts.of_kind sp hk'⟩
+  · refine optimistic_cons_receipts sp _ Φ t ?q A.tallies ?hX ?hk
+    case hX =>
+      rw [receive_tallies]
+      change List.modifyHead _ U.tallies = _
+      rw [hU]
+      rfl
+    case hk => exact hk'
+
 private theorem CastAppend.tryHead {M : HeadVote sp.n → Prop} (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (k : Fin sp.n)
     (hanch : ∀ y : Node, (∃ B ∈ Φ.tree, B.root = y.root) → Extends Φ ⟨Φ.F.root, .pending⟩ y)
@@ -578,8 +725,10 @@ private theorem CastAppend.tryHead {M : HeadVote sp.n → Prop} (A : State sp.n)
   refine ⟨hK,hH,hP,hR,tryHead_payload sp A Φ t k,Compat.tryHead_mayHead A Φ t k,
     LockMoved.of_writeStep sp (Compat.writeStep_tryHead hanch A k) hB hK,
     tryHead_guard sp M A Φ t k,qs,hqs,?_⟩
+  obtain ⟨zs, hzs, hopt⟩ := tryHead_optReceipts sp A Φ t k
+  have hz : zs = qs := List.append_cancel_right (hzs.symm.trans hqs)
   intro q hq
-  refine ⟨?_,?_⟩
+  refine ⟨?_,?_,hopt q (hz ▸ hq)⟩
   · intro h hh
     have hE := tryHead_payload sp A Φ t k
     obtain ⟨hk,rfl,rfl,hs,ht,hj,hw,e,he,hm⟩ := hcast q hq h hh
@@ -603,7 +752,9 @@ private theorem CastAppend.optimistic {M : HeadVote sp.n → Prop} (A : State sp
     Compat.optimistic_mayHead A Φ t,
     LockMoved.of_writeStep sp (Compat.writeStep_optimistic (t := t) A) hB hK,
     Guard.of_eq sp (optimistic_voted' sp A Φ t) (hh ▸ List.Subset.refl _),qs,hqs,
-    fun q hq => ⟨castInput_none sp (hnone q hq), fun h => (h (hnone q hq)).elim⟩⟩
+    fun q hq => ⟨castInput_none sp (hnone q hq).1, fun h => (h (hnone q hq).1).elim,
+      OptReceipts.of_view sp (s := sp.slot t) ((hnone q hq).2.1 ▸ (hnone q hq).2.2)
+        (fun e he => Or.inl (optimistic_blocks sp A Φ t ▸ he)) (optimistic_payload sp A Φ t).1⟩⟩
 
 private theorem CastAppend.regular {M : HeadVote sp.n → Prop} (A : State sp.n)
     (Φ : Frame sp.n) (t u : Time) (s : Nat) (hs : s = sp.slot t - 1)
@@ -638,7 +789,8 @@ private theorem CastAppend.regular {M : HeadVote sp.n → Prop} (A : State sp.n)
   exact ⟨hK, hh ▸ List.Subset.refl _,hp ▸ List.Subset.refl _,
     regular_receipts sp A Φ t s ▸ List.Subset.refl _,hPayload,hmh,
     LockMoved.of_writeStep sp hW hB hK,Guard.of_eq sp hv (hh ▸ List.Subset.refl _),qs,hqs,
-    fun q hq => ⟨castInput_none sp (hnone q hq), fun h => (h (hnone q hq)).elim⟩⟩
+    fun q hq => ⟨castInput_none sp (hnone q hq).1, fun h => (h (hnone q hq).1).elim,
+      OptReceipts.of_kind sp (by rw [(hnone q hq).2]; decide)⟩⟩
 
 private theorem CastAppend.tick {M : HeadVote sp.n → Prop} (A : State sp.n) (Φ : Frame sp.n)
     (t : Time) (k : Fin sp.n)
@@ -674,7 +826,7 @@ private theorem CastAppend.tick {M : HeadVote sp.n → Prop} (A : State sp.n) (�
         Guard.of_eq sp rfl (List.Subset.refl _),[_],rfl,?_⟩
       intro q hq
       obtain rfl := List.mem_singleton.mp hq
-      exact ⟨castInput_none sp rfl, fun hn => (hn rfl).elim⟩
+      exact ⟨castInput_none sp rfl, fun hn => (hn rfl).elim, OptReceipts.of_kind sp (by simp)⟩
     · exact .of_eq _ rfl
   · exact .of_eq _ rfl
 
@@ -1117,7 +1269,7 @@ private theorem CastAppend.act (L : Local ep p) (d : Duty) (hb : Corr L)
             LockMoved.of_locks _ rfl,Guard.of_eq _ rfl (List.Subset.refl _),[_],rfl,?_⟩
           intro q hq
           obtain rfl := List.mem_singleton.mp hq
-          exact ⟨castInput_none _ rfl,fun hn => (hn rfl).elim⟩
+          exact ⟨castInput_none _ rfl,fun hn => (hn rfl).elim,OptReceipts.of_kind _ (by simp)⟩
       simp only [Family.act]
       split <;> exact h
   | tick t =>
@@ -1387,12 +1539,14 @@ private theorem castAppend_cut (hv : (epbsSystem ep V).Valid r) (v : V) (j : Nat
       ∀ q ∈ qs,
         CastInput (Family.params (Reads.atCut r v j)) (EventHeads r v j (r.2.cutTime (j+1)))
           (Reads.atCut r v j).node.ac (Reads.atCut r v (j+1)).node.ac q ∧
-          (q.emittedHead ≠ none → q.time = r.2.cutTime (j+1)) := by
+          (q.emittedHead ≠ none → q.time = r.2.cutTime (j+1)) ∧
+          OptReceipts (Family.params (Reads.atCut r v j)) (Reads.atCut r v (j+1)).node.ac q := by
   change ∃ qs, (r.2.stateBefore (j+1) v).st.node.ac.tallies =
       qs ++ (r.2.stateBefore j v).st.node.ac.tallies ∧ ∀ q ∈ qs,
       CastInput (Family.params (r.2.stateBefore j v).st) (EventHeads r v j (r.2.cutTime (j+1)))
         (r.2.stateBefore j v).st.node.ac (r.2.stateBefore (j+1) v).st.node.ac q ∧
-        (q.emittedHead ≠ none → q.time = r.2.cutTime (j+1))
+        (q.emittedHead ≠ none → q.time = r.2.cutTime (j+1)) ∧
+        OptReceipts (Family.params (r.2.stateBefore j v).st) (r.2.stateBefore (j+1) v).st.node.ac q
   cases he : r.2.events[j]? with
   | none =>
     have hlen : r.2.events.length ≤ j := List.getElem?_eq_none_iff.mp he
@@ -1437,7 +1591,19 @@ private theorem castInput_atCut (hv : (epbsSystem ep V).Valid r)
   obtain ⟨qs, hqs, hcast⟩ := castAppend_cut r hv v j
   simp only [Reads.talliesAt, hqs, List.length_append, Nat.add_sub_cancel, List.take_append,
     List.take_length, Nat.sub_self, List.take_zero, List.append_nil] at hq
-  exact hcast q (List.mem_reverse.mp hq)
+  exact ⟨(hcast q (List.mem_reverse.mp hq)).1, (hcast q (List.mem_reverse.mp hq)).2.1⟩
+
+/-- **An optimistic read's receipts.** Every optimistic tally appended in event `j` has, for each
+ballot its read supports, a frame block at its target root of the right shape, a block at that
+root in the voter's AC log at the next cut (possibly with payment evidence erased), and for a
+FULL target an envelope there binding such a block (`OptReceipts`). -/
+theorem optimistic_tally_receipts (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j) :
+    OptReceipts (Family.params (Reads.atCut r v j)) (Reads.atCut r v (j+1)).node.ac q := by
+  obtain ⟨qs, hqs, hcast⟩ := castAppend_cut r hv v j
+  simp only [Reads.talliesAt, hqs, List.length_append, Nat.add_sub_cancel, List.take_append,
+    List.take_length, Nat.sub_self, List.take_zero, List.append_nil] at hq
+  exact (hcast q (List.mem_reverse.mp hq)).2.2
 
 theorem cast_event (hv : (epbsSystem ep V).Valid r)
     {v : V} {j : Nat} {q : Tally (Fintype.card V)}
