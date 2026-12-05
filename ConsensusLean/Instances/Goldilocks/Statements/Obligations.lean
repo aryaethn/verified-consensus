@@ -283,19 +283,37 @@ noncomputable section
 open Blocks Shape
 open Goldilocks.AsChainShape (Setup schema)
 
+/-- The dynamic extension chooses only service and advertisement data. The stock
+Goldilocks base, including its admitted deep indices, is fixed definitionally. -/
+structure DynamicContract (S : Setup) (A : ContractAssumptions S) where
+  service : Valset.Service (goldilocksContract A (contract_coefficients S A)).Idx
+  advertisement : (V : Type) → [Fintype V] → [DecidableEq V] →
+    Option (Valset.Advertisement V) := fun _ => none
+  serviceBinding : ∀ (V : Type) [Fintype V] [DecidableEq V] (C : Valset.Advertisement V),
+    advertisement V = some C → ∀ M (h : M ∈ C.supports),
+      Nonempty (Valset.ServiceBinding M (C.serves M h) service)
+
+/-- Assemble the capability contract without an equality premise or index cast. -/
+abbrev DynamicContract.toCapabilityContract {S : Setup} {A : ContractAssumptions S}
+    (K : DynamicContract S A) : Valset.CapabilityContract ProgressReq where
+  base := goldilocksContract A (contract_coefficients S A)
+  service := K.service
+  advertisement := K.advertisement
+  serviceBinding := K.serviceBinding
+
 /-- Local prototype: four final-latency intervals with their reserves, in ΔAC units.
 Indexed by the same outer proposer gap as final progress. The conservative bound
 still needs its handoff proof and owner approval before freezing. -/
-def handoffBound (S : Setup) (A : ContractAssumptions S) (idx : ℕ+) : Nat :=
-  4 * (contract_latency S A .final idx + 1)
+def handoffBound (S : Setup) (A : ContractAssumptions S)
+    (idx : {X : ℕ+ // DeepAdmits S A X}) : Nat :=
+  4 * (contract_latency S A .final idx.val + 1)
 
 /-- Local prototype premises. The service binding supplies the actual per-prefix,
 unit-aware gateAndDrainBound law, not a scalar comparison to a proposition.
 HandoffLive and Adoption remain conclusions of the dynamic claims. -/
 structure DynamicPremises (S : Setup) (A : ContractAssumptions S)
     (V : Type) [Fintype V] [DecidableEq V] (cfg : AsChainShape.AdapterConfig V)
-    (C : Valset.Advertisement V) (K : Valset.CapabilityContract ProgressReq) : Prop where
-  base : K.base = goldilocksContract A (contract_coefficients S A)
+    (C : Valset.Advertisement V) (K : DynamicContract S A) : Prop where
   advertisement : K.advertisement V = some C
   adoptionHandoffs : K.service.adoptionHandoffs = 3
   handoff : ∀ idx, handoffBound S A idx ≤ K.service.handoffInterval idx
@@ -310,27 +328,29 @@ structure DynamicPremises (S : Setup) (A : ContractAssumptions S)
 correctness is asserted. Unsupported policies still build the same total shape. -/
 def DynamicMeetsObligationsAt (S : Setup) (A : ContractAssumptions S)
     (V : Type) [Fintype V] [DecidableEq V] (cfg : AsChainShape.AdapterConfig V)
-    (C : Valset.Advertisement V) (K : Valset.CapabilityContract ProgressReq) : Prop :=
-  Valset.DynamicShapeObligations C (AsChainShape.dynamicAdapter S cfg C) K
+    (C : Valset.Advertisement V) (K : DynamicContract S A) : Prop :=
+  Valset.DynamicShapeObligations C (AsChainShape.dynamicAdapter S cfg C) K.toCapabilityContract
 
 /-- Concrete optional headline: fixed class, policy-built shape, progress and
 service; arbitrary validator types and per-run PKIs remain quantified by the system. -/
 def DynamicGoldilocksCorrectAt (S : Setup) (A : ContractAssumptions S)
     (V : Type) [Fintype V] [DecidableEq V] (cfg : AsChainShape.AdapterConfig V)
-    (C : Valset.Advertisement V) (K : Valset.CapabilityContract ProgressReq) : Prop :=
+    (C : Valset.Advertisement V) (D : DynamicContract S A) : Prop :=
+  let K := D.toCapabilityContract
   Valset.DynamicExtractionFaithful C (AsChainShape.dynamicAdapter S cfg C) ∧
-  (goldilocksContract A (contract_coefficients S A)).params.OptimalFaultTolerance ∧
+  K.base.params.OptimalFaultTolerance ∧
   ∀ M, ∀ h : M ∈ C.supports,
     let F := AsChainShape.dynamicAdapter S cfg C
     Valset.DynamicCorrect (Shape.Sys (F.shape M) V) (shapeProgress (F.shape M) V)
-      (goldilocksContract A (contract_coefficients S A)) M (C.serves M h)
+      K.base M (C.serves M h)
       (F.interface M) K.service (F.execution M)
 
 /-- Actual compiled structural validity and binding failure only. Extraction,
 global laws, adequacy and clean realizability are not hidden by the disjunction. -/
 def DynamicGoldilocksCorrectWithExcusesAt (S : Setup) (A : ContractAssumptions S)
     (V : Type) [Fintype V] [DecidableEq V] (cfg : AsChainShape.AdapterConfig V)
-    (C : Valset.Advertisement V) (K : Valset.CapabilityContract ProgressReq) : Prop :=
+    (C : Valset.Advertisement V) (D : DynamicContract S A) : Prop :=
+  let K := D.toCapabilityContract
   Valset.DynamicExtractionFaithful C (AsChainShape.dynamicAdapter S cfg C) ∧
   ∀ M, ∀ h : M ∈ C.supports,
     let F := AsChainShape.dynamicAdapter S cfg C
@@ -350,21 +370,21 @@ def DynamicGoldilocksCorrectWithExcusesAt (S : Setup) (A : ContractAssumptions S
 def DynamicMeetsObligations : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
     (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : Valset.CapabilityContract ProgressReq),
+    (K : DynamicContract S A),
     DynamicPremises S A V cfg C K → DynamicMeetsObligationsAt S A V cfg C K
 
 /-- All implementations meeting the explicit premises, not an existential choice. -/
 def DynamicGoldilocksCorrect : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
     (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : Valset.CapabilityContract ProgressReq),
+    (K : DynamicContract S A),
     DynamicPremises S A V cfg C K → DynamicGoldilocksCorrectAt S A V cfg C K
 
 /-- The universal closure retains actual structural validity and binding excuses. -/
 def DynamicGoldilocksCorrectWithExcuses : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
     (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-    (K : Valset.CapabilityContract ProgressReq),
+    (K : DynamicContract S A),
     DynamicPremises S A V cfg C K → DynamicGoldilocksCorrectWithExcusesAt S A V cfg C K
 
 /-- Non-vacuity of the premise class, separate from protocol correctness. The
@@ -374,7 +394,7 @@ def DynamicPremisesRealizable : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V],
     0 < Fintype.card V →
     ∃ (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
-      (K : Valset.CapabilityContract ProgressReq),
+      (K : DynamicContract S A),
       DynamicPremises S A V cfg C K ∧
       ∃ (M : Valset.Policy (Valset.Slot V)) (h : M ∈ C.supports),
         ∃ pre x t mid epoch finalizedEpoch,
