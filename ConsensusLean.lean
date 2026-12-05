@@ -245,6 +245,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Cros
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.OutageArmedCall
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.OutageCallDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadCoverage
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadReplay
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PtcRelayFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PtcRelayRun
@@ -383,6 +384,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeConsiste
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeWrapped
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WrapLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Assembly
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.CastLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.EarlierFullReady
@@ -415,6 +417,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotV
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.NextSlotWalk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Proposal
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadClock
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadExtension
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReadMajority
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.ReaderBatch
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Regular
@@ -424,6 +427,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeenKnown
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Tick
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.WalkDomain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.WalkSpanDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.CastAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
