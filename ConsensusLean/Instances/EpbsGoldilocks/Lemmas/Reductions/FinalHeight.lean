@@ -112,18 +112,19 @@ theorem finalAnchorOwnAccept_iff (g a z : Time) : FinalAnchorOwnAccept r g a z �
 
 /-- The post-drain opening seeds the fixed first anchor at the reset height plus
 two. The gap allows the opening height to mature under the FG timeout; the
-height is read after the anchor's own proposal event. -/
+height is read after the anchor's own proposal event. The horizon covers the
+anchor's close so healed ancestry applies from the opening to the anchor. -/
 def FinalAnchorSeed (g a z : Time) : Prop :=
   ∀ j Q i B, HealthyRun r g → DrainedAt ep r g a Q.slot z →
     HonestProposal r j Q → 0 < Q.slot → max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot →
-    HonestProposal r i B → Q.slot + ep.timeout ≤ B.slot → slotStart r B.slot ≤ z →
+    HonestProposal r i B → Q.slot + ep.timeout ≤ B.slot → slotStart r B.slot + 6 * r.1.ΔAC ≤ z →
     let y := r.2.key B.proposer
     AcceptAt r y i B → resetHeight r g + 2 ≤ ((Reads.atCut r y (i + 1)).node.fg.σ B.root).h
 
 theorem finalAnchorSeed_iff (g a z : Time) : FinalAnchorSeed r g a z ↔
   ∀ j Q i B, HealthyRun r g → DrainedAt ep r g a Q.slot z →
     HonestProposal r j Q → 0 < Q.slot → max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot →
-    HonestProposal r i B → Q.slot + ep.timeout ≤ B.slot → slotStart r B.slot ≤ z →
+    HonestProposal r i B → Q.slot + ep.timeout ≤ B.slot → slotStart r B.slot + 6 * r.1.ΔAC ≤ z →
     let y := r.2.key B.proposer
     AcceptAt r y i B → resetHeight r g + 2 ≤ ((Reads.atCut r y (i + 1)).node.fg.σ B.root).h := by
   exact Iff.rfl
@@ -246,10 +247,13 @@ theorem final_anchor_seed_of_heal (healing : ACHealing ep V) {X : ℕ+} {g z : T
       resetHeight r g + 2 ≤ ((Reads.atCut r (r.2.key B.proposer) (i + 1)).node.fg.σ B.root).h := by
   obtain ⟨a, j, Q, hQ, hpos, hready, hgap, hQdr, hBdr⟩ :=
     final_opening_before_anchor r healing htimeout run hp hs hlast hz
-  have hle : slotStart r B.slot ≤ slotStart r (B.slot + 3 * ep.fgSlots) :=
-    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (Nat.le_add_right _ _))
+  have hle : slotStart r (B.slot + 2) ≤ slotStart r (B.slot + 3 * ep.fgSlots) :=
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by have := ep.two_le_fgSlots; omega))
       (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le)
-  have hBz : slotStart r B.slot ≤ z := by linarith only [hle, hlast, r.1.ΔAC_pos]
+  have hBz : slotStart r B.slot + 6 * r.1.ΔAC ≤ z := by
+    unfold slotStart at hle hlast ⊢
+    push_cast at hle hlast
+    linarith only [hle, hlast, r.1.ΔAC_pos]
   exact ⟨a, hBdr, (finalAnchorSeed_iff r g a z).mp (seed a)
     j Q i B run hQdr hQ hpos hready hB hgap hBz haccept⟩
 
