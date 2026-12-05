@@ -1,15 +1,28 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
+import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 
 /-! # Exact raw head coverage at a read cut
 
@@ -86,7 +99,7 @@ theorem headReadAtCut_extends_of_majority {y : V} {k : Nat} {x : Node}
   · exact hxa.trans (outputHead_extends_anchor hF)
   have ha := AC.anchor_root (sp := sp) (A := L.node.ac) (t := L.time) hF
   obtain ⟨b, hb, hbx⟩ := root_of_extends ha hax
-  obtain ⟨hA, hAr⟩ := AC.beacon_spec (sp := sp) ha
+  obtain ⟨hA, hAr⟩ := AC.beacon_spec (sp := sp) Φ (x := a) ha
   have hAn : (⟨(AC.beacon sp Φ a).root, a.status⟩ : Node) = a := by rw [hAr]
   have hCover : ∀ v ∈ S, v ∈ W.participants ∧
       (1 < (W.held.filter fun c => c.signer = v).card ∨
@@ -174,5 +187,252 @@ theorem headReadAtCut_extends_of_majority {y : V} {k : Nat} {x : Node}
     have hx : (⟨b.root, x.status⟩ : Node) = x := by rw [hbx]
     exact pick b hb x.status hs (hx.symm ▸ hax) (hx.symm ▸ .refl)
   · exact (AC.rank_pending_le (sp := sp) (Φ := Φ) hTree b).trans (Nat.le_add_left _ _)
+
+private theorem held_top_iff {n : Nat} {A : State n} {Φ : Frame n} {s : Nat} {a : HeadVote n} :
+    a ∈ (A.headView Φ s ⊤).held ↔ ∃ t, (a, t) ∈ A.heads ∧ a.slot = s := by
+  classical
+  unfold State.headView Pool.read
+  simp only [List.mem_toFinset, List.mem_map, List.mem_filter, decide_eq_true_eq]
+  constructor
+  · rintro ⟨⟨a', t⟩, ⟨hm, hs, -⟩, rfl⟩
+    exact ⟨t, hm, hs⟩
+  · rintro ⟨t, hm, hs⟩
+    exact ⟨(a, t), ⟨hm, hs, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_top _)⟩, rfl⟩
+
+private theorem support_top {n : Nat} {A : State n} {Φ : Frame n} {s : Nat} {c : Time}
+    {a : HeadVote n} (h : a ∈ (A.headView Φ s (Goldilocks.AC.ETime.of c)).support) :
+    a ∈ (A.headView Φ s ⊤).support := by
+  classical
+  unfold State.headView Pool.read at h ⊢
+  simp only [Finset.mem_filter, List.mem_toFinset, List.mem_map, List.mem_filter,
+    decide_eq_true_eq] at h ⊢
+  obtain ⟨⟨p, ⟨hp, hs, -⟩, rfl⟩, hres⟩ := h
+  exact ⟨⟨p, ⟨hp, hs, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_top _)⟩, rfl⟩, hres.trans_le le_top⟩
+
+private theorem raw_of_erased {n : Nat} {Φ : Frame n} {x y : Node}
+    (h : Extends (eraseFrame Φ) x y) : Extends Φ x y := by
+  induction h with
+  | refl => exact .refl
+  | tail _ he ih =>
+    obtain ⟨_, ⟨B, hB, rfl⟩, hr, hc⟩ := he
+    refine ih.tail ⟨B, hB, hr, ?_⟩
+    rcases hc with hc | ⟨hp, _, ⟨C, hC, rfl⟩, hCr, hbind⟩
+    · exact Or.inl hc
+    · exact Or.inr ⟨hp, C, hC, hCr, hbind⟩
+
+open Family in
+/-- From a serviced call at or after the freeze, a horizon-honest cast remains held and
+supported at a later honest cut with no intervening restart. The reader's finalized root
+must still be at or below the target, independent of delivery. -/
+theorem headView_top_of_drained_cast (hclean : CleanRun r) {g z : Time}
+    (hnet : NetService r g z) {y : V} {i k : Nat} (hc : IsCall r y i) (hik : i < k)
+    (hk : HonestCut r y k) (hkH : r.2.cutTime k ≤ r.2.horizon)
+    (hiz : evtTime r i ≤ z) {a : HeadVote (Fintype.card V)} {j : Nat}
+    (he : EmittedAt r a j) (haH : r.2.point.HonestAt (r.2.key a.signer) r.2.horizon)
+    (hg : g ≤ 4 * r.1.ΔAC * a.slot) (hi : 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC ≤ evtTime r i)
+    (hrs : ∀ l < k, RestartAt r y l → evtTime r l ≤ 4 * r.1.ΔAC * a.slot)
+    (hF : RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ a.target) :
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    let W := L.node.ac.headView Φ a.slot ⊤
+    a ∈ W.held ∧ a ∈ W.support ∧ ∃ D ∈ Φ.tree, D.root = a.target.root := by
+  classical
+  intro L Φ W
+  have hv := hclean.1
+  have hΔ := r.1.ΔAC_pos
+  obtain ⟨q, hq, hqa, hhon⟩ := emittedAt_iff.mp he
+  obtain ⟨hSend, htime, -, hsend⟩ := head_cast_sends hv hq hqa
+  have hiK : evtTime r i ≤ r.2.cutTime k := cutTime_le hv hik hk.1
+  have hy : r.2.point.HonestAt y (evtTime r i) := fun hf => hk.2 (r.2.point.faultyAt_mono hiK hf)
+  have hrsi : ∀ l ≤ i, RestartAt r y l → evtTime r l ≤ 4 * r.1.ΔAC * a.slot :=
+    fun l hl => hrs l (hl.trans_lt hik)
+  have hmax : max (max (evtTime r j) g) (4 * r.1.ΔAC * a.slot) ≤
+      4 * r.1.ΔAC * a.slot + r.1.ΔAC :=
+    max_le (max_le hsend (by linarith)) (by linarith)
+  have hdl : deadline r y i (max (evtTime r j) g) r.1.ΔAC ≤
+      4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC := by
+    have := deadline_le (r := r) (y := y) (k := i) (τ := max (evtTime r j) g)
+      (δ := r.1.ΔAC) hrsi
+    linarith
+  have heq (b : HeadVote (Fintype.card V)) (hb : b.signer = a.signer) (hs : b.slot = a.slot)
+      {t : Time} (hm : (b, t) ∈ (Reads.atCut r y i).node.ac.heads) : b = a := by
+    obtain ⟨l, -, hbE⟩ := pool_ballot_emitted hv hc.1.le hm (hb ▸ fun hf =>
+      haH (r.2.point.faultyAt_mono ((cutTime_le hv hik.le hk.1).trans hkH) hf))
+    exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) b a l j hbE he hb hs
+  obtain ⟨t, ht, hm⟩ : ∃ t < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC,
+      (a, t) ∈ (Reads.atCut r y i).node.ac.heads := by
+    rcases head_held_before_of_max hv hnet (htime ▸ hhon) hSend (by linarith) le_rfl hy hc hiz hdl hi hrsi with
+      h | ⟨b, c, hbc, -, -, hb, hc', hs, hs', ⟨_, -, hm⟩, _, -, hm'⟩
+    · exact h
+    · exact (hbc ((heq b hb hs hm).trans (heq c hc' hs' hm').symm)).elim
+  have hmk := heads_persist hv y hik.le (fun l hli hlk w hw => by
+    have h := hrs l hlk (atCut_succ_restart (r := r) y hw).2.1
+    have := evtTime_le_evtTime hv hli (hlk.trans_le hk.1)
+    linarith) _ hm
+  have hcut : HonestCut r (r.2.key a.signer) (j + 1) :=
+    ⟨hSend.2.1, show r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) from htime ▸ hhon⟩
+  have hstore := store_subset_honestBlocks hv hk.1 hk.2
+  have hcaster := store_subset_honestBlocks hv hcut.1 hcut.2
+  have hFk := Goldilocks.Anc.mono hstore (F_anc_le hv y hik.le)
+  have hanc (D : Beacon (Fintype.card V)) (hD : D ∈ HonestBlocks r) (hDr : D.root = a.target.root) :
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y k).node.fg.F D := by
+    have hInj := (heldBlocks_coherent hv hclean.2).1.mono (honestBlocks_subset_held (r := r))
+    obtain ⟨R, -, h⟩ := runExtends_iff.mp hF
+    have hFkH := hstore (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2
+    obtain ⟨T, hT, hTr, hFT⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, R, ∅⟩) hInj hFkH h
+    rwa [hInj hT hD (hTr.trans hDr.symm)] at hFT
+  obtain ⟨D, hD, hDr, hDi, ⟨tb, htb, hb⟩, henv⟩ :=
+    cast_target_relayed_early hv hnet hq hqa hhon rfl hg hy hc hiz (by linarith) hrsi
+      (fun D hD hDr => hFk.trans (hanc D (hcaster hD) hDr))
+  have hDk := fg_blocks_mono hv y hik.le hDi
+  obtain ⟨hInj, hOrder⟩ := heldBlocks_coherent hv hclean.2
+  have hCoherent : Goldilocks.Coherent (HonestBlocks r) :=
+    ⟨hInj.mono honestBlocks_subset_held,
+      fun B hB C hC => hOrder B (honestBlocks_subset_held hB) C (honestBlocks_subset_held hC)⟩
+  have hDΦ : D ∈ Φ.tree :=
+    ⟨hDk, store_anc_of_honest_anc hCoherent hstore (hanc D (hcaster hD) hDr) hDk⟩
+  have hs := emitted_target_shape hv hclean.2 he (hcaster hD) hDr
+  have hbk := blocks_persist hv y hik.le hb
+  have hsupport := honest_votes_in_early_view (A := L.node.ac) (Φ := Φ) rfl ⟨t, ht, hmk⟩
+    ⟨D, hDΦ, hDr, hs⟩ ⟨eraseBlock D, tb, hbk, hDr, by linarith⟩ (fun hf => by
+      obtain ⟨E, p, hp, hE, hBind⟩ := henv hf
+      exact ⟨E, p, eraseBlock D, tb, envelope_mono r.2 hv y hik.le hk.1 hE, by linarith, hbk, hDr, hBind⟩)
+  exact ⟨held_top_iff.mpr ⟨t, hmk, rfl⟩, support_top hsupport, D, hDΦ, hDr⟩
+
+open Family Classical in
+/-- After the freeze tick is in the read's prefix, the top-cutoff view has a strict
+majority of unique resolved casts above `x`. The explicit floor premise keeps `x` and
+the casts above the reader's current FG root; network delivery alone does not ensure this. -/
+theorem headView_top_majority_of_drained (hclean : CleanRun r) {g b z : Time} {u : Nat}
+    (hD : DrainedAt ep r g b u z) {y : V} {i k s : Nat} {x : Node}
+    (hs : 1 ≤ s) (hg : g ≤ 4 * r.1.ΔAC * (s - 1 : Nat))
+    (htick : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * s + 3 * r.1.ΔAC))) (hik : i < k)
+    (hk : HonestCut r y k) (hkz : r.2.cutTime k ≤ z)
+    (hFx : RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ x)
+    (hx : ∃ X ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).tree, X.root = x.root)
+    (hcasts : ∀ a j, EmittedAt r a j → a.slot = s →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → RunExtends r x a.target) :
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    let W := L.node.ac.headView Φ s ⊤
+    ∃ S : Finset (Fin (Fintype.card V)), S ⊆ W.participants ∧ W.participants.card < 2 * S.card ∧
+      ∀ v ∈ S, ∃ a ∈ W.held, a.signer = v ∧ a ∈ W.support ∧ Extends Φ x a.target ∧
+        ∀ c ∈ W.held, c.signer = v → c = a := by
+  intro L Φ W
+  have hv := hclean.1
+  have hΔ := r.1.ΔAC_pos
+  have hstart : g ≤ 4 * r.1.ΔAC * s := hg.trans
+    (mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.sub_le s 1) (by positivity))
+  have hi : evtTime r i = 4 * r.1.ΔAC * s + 3 * r.1.ΔAC := evtTime_of htick
+  have hiz := (cutTime_le hv hik hk.1).trans hkz
+  have hsz : 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z := hi ▸ hiz
+  have hkH := hkz.trans hD.2.2.2.2.2
+  let S := (r.2.sel (.c1 s)).filter fun v => r.2.point.HonestAt (r.2.key v) r.2.horizon
+  have seat : ∀ v ∈ S, ∃ a ∈ W.held, a.signer = v ∧ a ∈ W.support ∧ Extends Φ x a.target ∧
+      ∀ c ∈ W.held, c.signer = v → c = a := by
+    intro v hmem
+    obtain ⟨hsel, hHon⟩ := Finset.mem_filter.mp hmem
+    obtain ⟨a, j, he, hav, has⟩ := honest_seat_casts hv hD.2.2.2.2.2 hD.2.2.1.2.1.2
+      s hs hg hsz v hsel hHon
+    have haH := hav ▸ hHon
+    have hxv := hcasts a j he has haH
+    obtain ⟨hh, hsup, hroot⟩ := headView_top_of_drained_cast hclean hD.2.2.2.1.1
+      (tick_isCall hv htick) hik hk hkH hiz he haH (by rwa [has]) (by rw [has, hi])
+      (fun l hl hr => by
+        have hlk : evtTime r l ≤ r.2.cutTime k := cutTime_le hv hl hk.1
+        have hRestart := hD.2.2.2.1.2.2.2.2.2 y l
+          (fun hf => hk.2 (r.2.point.faultyAt_mono hlk hf)) hr (hlk.trans hkz)
+        rw [has]
+        exact hRestart.trans (max_le hstart (by positivity))) (runExtends_trans hFx hxv)
+    rw [has] at hh hsup
+    have reach := (AC.nodeChain_iff.mp (nodeChain_atCut r y k)).1
+    refine ⟨a, hh, hav, hsup,
+      raw_of_erased (runExtends_to_frame hv hclean.2 reach
+        (store_subset_honestBlocks hv hk.1 hk.2) hx hroot hxv), ?_⟩
+    intro c hch hcv
+    obtain ⟨t, hpool, hcs⟩ := held_top_iff.mp hch
+    obtain ⟨l, -, hc⟩ := pool_ballot_emitted hv hk.1 hpool
+      (hcv ▸ fun hf => hHon (r.2.point.faultyAt_mono hkH hf))
+    exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) c a l j hc he
+      (hcv.trans hav.symm) (hcs.trans has.symm)
+  refine ⟨S, fun v hv => ?_, ?_, seat⟩
+  · obtain ⟨a, ha, hav, -⟩ := seat v hv
+    exact Finset.mem_image.mpr ⟨a, ha, hav⟩
+  have hsub : W.participants ⊆ r.2.sel (.c1 s) := by
+    intro v hv'
+    obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hv'
+    obtain ⟨t, hpool, has⟩ := held_top_iff.mp ha
+    exact has ▸ (Compat.seated_iff.mp (Compat.seated_atCut hv y k)).2 (a, t) hpool
+  have hcard : (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) :=
+    (show r.2.ExecutionValid from hv).selValid (.c1 s)
+  have hne : (r.2.sel (.c1 s)).Nonempty := Finset.card_pos.mp (by
+    rw [hcard]; exact lt_min ep.headSeats_pos (Fintype.card_pos_iff.mpr ⟨y⟩))
+  have hzH := hD.2.2.2.2.2
+  have hSM := seatHonestMajority_iff.mp (seatHonestMajority_of_healthy hD.2.2.1 (s := s)
+    (max_le (by linarith) (by positivity)) (by linarith)) hne
+  let bad := ((r.2.sel (.c1 s)).filter fun v => ¬ r.2.point.HonestAt (r.2.key v) r.2.horizon).card
+  have hsplit : S.card + bad = (r.2.sel (.c1 s)).card := Finset.card_filter_add_card_filter_not
+    (s := r.2.sel (.c1 s)) (fun v => r.2.point.HonestAt (r.2.key v) r.2.horizon)
+  refine (Finset.card_le_card hsub).trans_lt ?_
+  change 2 * bad < (r.2.sel (.c1 s)).card at hSM
+  rw [← hsplit] at hSM
+  exact hsplit.symm.trans_lt (show S.card + bad < 2 * S.card by omega)
+
+private theorem score_view_window {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Frame sp.n)
+    {t : Time} {m : Nat} (ht₀ : sp.ts ((m + 1 : Nat) : Int) + 2 * sp.Δ ≤ t)
+    (ht₁ : t < sp.ts ((m + 2 : Nat) : Int) + 2 * sp.Δ) :
+    (if sp.ts (sp.slot t) + 2 * sp.Δ ≤ t then A.headView Φ (sp.slot t) ⊤
+      else AC.views sp A Φ t true) = A.headView Φ (m + 1) ⊤ := by
+  have hd := ProtocolBlocks.four_delta_pos sp
+  have hΔ : 0 < sp.Δ := by linarith
+  have hts : ∀ a : Int, sp.ts a = 4 * sp.Δ * a := fun _ => rfl
+  rw [hts] at ht₀ ht₁
+  push_cast at ht₀ ht₁
+  have hn : 0 ≤ t := le_trans (by positivity) ht₀
+  have hlo : ((m + 1 : Nat) : Int) ≤ sp.slot t :=
+    (ProtocolBlocks.ts_le_iff_le_slot sp hn _).mp (by rw [hts]; push_cast; linarith)
+  have hhi : ¬ ((m + 3 : Nat) : Int) ≤ sp.slot t := fun h => by
+    have := (ProtocolBlocks.ts_le_iff_le_slot sp hn _).mpr h
+    rw [hts] at this; push_cast at this; linarith
+  by_cases h₁ : sp.slot t = m + 1
+  · rw [h₁, ite_eq_left (by rw [hts]; push_cast; linarith)]
+  · have h₂ : sp.slot t = m + 2 := by omega
+    rw [h₂, ite_eq_right (by rw [hts]; push_cast; intro h; linarith)]
+    unfold AC.views
+    simp only [h₂, show m + 2 ≠ 0 by omega, show m + 2 - 1 = m + 1 by omega, dite_false,
+      dite_true, ite_true]
+
+open Family in
+/-- Complete-window raw replay. The freeze tick supplies receipt evidence, and the stored
+clock selects the score slot (including the early part of the next slot). Neither premise
+is inferred from the end-cut clock alone. -/
+theorem headReadAtCut_extends_of_drained_window (hclean : CleanRun r) {g b z : Time} {u : Nat}
+    (hD : DrainedAt ep r g b u z) {y : V} {i k m : Nat} {x : Node}
+    (hg : g ≤ 4 * r.1.ΔAC * m)
+    (htick : r.2.events[i]? = some (.tick y (4 * r.1.ΔAC * (m + 1 : Nat) + 3 * r.1.ΔAC)))
+    (hik : i < k) (hk : HonestCut r y k) (hkz : r.2.cutTime k ≤ z)
+    (hFx : RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ x)
+    (hx : ∃ X ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).tree, X.root = x.root)
+    (hcasts : ∀ a j, EmittedAt r a j → a.slot = m + 1 →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → RunExtends r x a.target)
+    (hwalk : let L := Reads.atCut r y k
+      let sp := params L
+      let Φ := Goldilocks.Node.frame L.node
+      let t := L.time
+      let a := AC.anchor sp L.node.ac Φ t
+      sp.ts ((m + 1 : Nat) : Int) + 2 * sp.Δ ≤ t ∧ t < sp.ts ((m + 2 : Nat) : Int) + 2 * sp.Δ ∧
+        (Extends Φ x a ∨ Extends Φ a x) ∧
+        (∀ w, Extends Φ a w → Extends Φ w x → AC.domain sp L.node.ac Φ Φ.tree w) ∧
+        (∀ C ∈ Φ.tree, ∀ st, st ≠ .pending → Extends Φ a ⟨C.root, st⟩ →
+          Extends Φ ⟨C.root, st⟩ x → C.slot < sp.slot t ∧
+          (sp.slot t = C.slot + 1 → st = .full → FullHeld L.node.ac.holds id C))) :
+    Extends (Goldilocks.Node.frame (Reads.atCut r y k).node) x (headReadAtCut r y k) := by
+  obtain ⟨ht₀, ht₁, hcmp, hdom, hsplit⟩ := hwalk
+  have hview := score_view_window (sp := params (Reads.atCut r y k))
+    (Reads.atCut r y k).node.ac (Goldilocks.Node.frame (Reads.atCut r y k).node) ht₀ ht₁
+  refine headReadAtCut_extends_of_majority ⟨hcmp, hdom, hsplit, ?_⟩
+  rw [hview]
+  exact headView_top_majority_of_drained hclean hD (by omega) (by rwa [Nat.add_sub_cancel])
+    htick hik hk hkz hFx hx hcasts
 
 end Consensus.EpbsGoldilocks
