@@ -6,6 +6,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ViableLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -282,6 +283,24 @@ theorem lockComparable_of_parts (v : V) (x : Node) (s : Nat)
     have := Family.lockExpiry_atCut r v i l hl
     exact hfast l hl hf (by omega)
   | false => exact hslow l hl hf he
+
+/-- **O1 at a cut**: the reader's locks unexpired at slot `s` are comparable with `x`, from the
+honest ballots of slots `s - k` and later emitted before the cut being comparable with `x`
+(`hLine`) with the committee fault bound from `s - k` (`fastLock_comparable`, S4), and the slow
+locks unexpired at `s` (`hslow`, SC's part). -/
+theorem lockComparable_of_line (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) (v : V) (x : Node) (s : Nat)
+    (seats F : Finset (Fin (Fintype.card V))) {i : Nat} (hi : i ≤ r.2.events.length)
+    (hvi : r.2.point.HonestAt v (r.2.cutTime i))
+    (hF : CommitteeHonestHalf r (s - (Family.params (Reads.atCut r v i)).k))
+    (hLine : ∀ a j, j < i → EmittedAt r a j →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → a.signer ∈ r.2.sel (.c1 a.slot) →
+      s - (Family.params (Reads.atCut r v i)).k ≤ a.slot → NodesComparable r x a.target)
+    (hslow : ∀ l ∈ (Reads.atCut r v i).node.ac.locks, l.fast = false → s ≤ l.expiry →
+      NodesComparable r x l.target) :
+    LockComparable r x s seats F (Reads.atCut r v i) :=
+  lockComparable_of_parts v x s seats F i
+    (fun _ hl hf hs => fastLock_comparable hv hnc hF hLine hi hvi hl hf hs) hslow
 
 end Run
 
