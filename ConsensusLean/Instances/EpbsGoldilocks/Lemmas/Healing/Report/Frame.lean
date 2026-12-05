@@ -29,6 +29,8 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 
+set_option linter.style.longFile 1600
+
 /-! # The source of a logged healing report
 
 The AC chooses in the payment-erased frame. The report contract names a
@@ -1478,6 +1480,63 @@ theorem final_anchor_casts_of_logged_casts (hv : (epbsSystem ep V).Valid r) {z :
     rwa [Family.evtTime_of hev, htime]
   exact hcasts _ k e ℓ em v hon he hc hem hm hs
     ((emittedAt_time hv hemit).2.trans (by simpa only [slotStart, hs] using hz))
+
+open Goldilocks in
+/-- Install the fixed anchor's regular lock in the actual close frame.
+Only rooted, unexpired stored targets require a comparison; clipping and the
+choice of live anchor are handled by the AC lock lemmas. -/
+theorem final_anchor_regular_lock {g z : Time} (hh : HealthyRun r g) (hn : NetService r g z)
+    (hz : z ≤ r.2.horizon) (hs : 0 < B.slot) (hg : g ≤ slotStart r (B.slot - 1))
+    (hg₀ : max g 0 ≤ slotStart r B.slot) (hf : slotStart r B.slot + 3 * r.1.ΔAC ≤ z)
+    (htick : r.2.events[i]? = some (.tick y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC)))
+    (hy : r.2.point.HonestAt y (evtTime r i)) (hgen : B.root ≠ ep.genesisRoot)
+    (hB : B ∈ (Reads.atCut r y i).node.fg.toFrame.tree)
+    (hpostFloor : Anc (HonestBlocks r) (Reads.atCut r y (i + 1)).node.fg.F B)
+    (hcasts : ∀ x k e ℓ em v, r.2.point.HonestAt x (evtTime r k) →
+      e ∈ eventLog r x k → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head v →
+      v.slot = B.slot → evtTime r k ≤ z → v.target = ⟨B.root, .pending⟩)
+    (hlocks : let L := Reads.atCut r y i
+      let sp := Family.params L
+      let Φ := eraseFrame L.node.fg.toFrame
+      let b : Node := ⟨B.root, .pending⟩
+      ∀ l ∈ L.node.ac.locks, sp.slot (evtTime r i) ≤ l.expiry →
+        (∃ X ∈ Φ.tree, X.root = l.target.root) →
+        Extends Φ b l.target ∨ Extends Φ l.target b) :
+    ∃ e expiry, (eventLog r y i)[0]? = some e ∧
+      (⟨⟨B.root, .pending⟩, B.slot, true, expiry⟩ : Lock) ∈ e.acPost.locks ∧
+      B.slot + 1 ≤ expiry := by
+  have hi := (List.getElem?_eq_some_iff.mp htick).1
+  have hBhon := postStore_honestBlocks hh.1.1 hi hy ((fgBeforeCall_tree_bounds y i 0).2 hB.1)
+  have hcoh := FGProjection.RunCuts.held_coherent r hh.1.1 hh.1.2 (S := HonestBlocks r)
+    fun _ ⟨v, l, _, _, _, _, _, hv⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨v, l, hv⟩
+  obtain ⟨hfin, hinj, _, hrooted, _⟩ := Family.frame_wellFormed_atCut r y i
+  have hclosed : slotStart r B.slot + r.1.ΔAC ≤ z := by linarith [r.1.ΔAC_pos]
+  have htime := Family.evtTime_of htick
+  let t := slotStart r (B.slot + 1) + 2 * r.1.ΔAC
+  let Φ := eraseFrame (Reads.atCut r y i).node.fg.toFrame
+  let b : Node := ⟨B.root, .pending⟩
+  have hmem : eraseBlock B ∈ Φ.tree := ⟨B, hB, rfl⟩
+  have hroot : Extends Φ ⟨Φ.F.root, .pending⟩ b := hrooted b ⟨_, hmem, rfl⟩
+  have hc : Confirmation.Candidate Φ B.slot b :=
+    ⟨eraseBlock B, hmem, anc_erase (Anc.restrict .refl hB.2), rfl, Or.inl rfl⟩
+  have hcmp : let L := Reads.atCut r y i
+    let sp := Family.params L
+    let A := eraseState L.node.ac
+    Extends Φ b (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) b := by
+    dsimp only
+    apply AC.anchor_comparable hroot
+    intro l hl
+    apply AC.live_comparable hinj _ hl
+    intro l₀ hm hexp hr
+    exact hlocks l₀ hm (htime.symm ▸ hexp) hr
+  obtain ⟨e, expiry, he, hl, hle, _⟩ := CallLog.healthy_close_fast_lock (b := b) hh hn hz hs hg
+    hg₀ hf htick hy
+    (fun a k ha has _ => final_anchor_casts_of_logged_casts hh.1.1 hclosed hcasts ha has)
+    (fun X hX hr => by
+      obtain rfl : X = B := hcoh.1 hX hBhon hr
+      exact ⟨hpostFloor, le_rfl, fun _ => rfl⟩) hfin hinj hc hgen hcmp
+  have hslot := (CallLog.eventLog_healthy_regular_close hh hg₀ htick).1
+  exact ⟨e, expiry, he, hl, hslot ▸ hle⟩
 
 end Consensus.EpbsGoldilocks
 
