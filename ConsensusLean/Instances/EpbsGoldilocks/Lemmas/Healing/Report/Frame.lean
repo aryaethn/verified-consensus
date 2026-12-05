@@ -442,13 +442,10 @@ theorem report_entry_of_viable_stored
 open Goldilocks in
 /-- From the inputs at the actual midpoint cut, obtain a report by that reader.
 The fast lock is read at the regular update and transported to `.toFG`. -/
-theorem same_reader_report_of_close_inputs {g lo hi : Time} {s M : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (hwindow : FrameWindow r lo hi M top J)
+theorem same_reader_report_of_close_inputs {g : Time} {s : Nat}
     (hh : HealthyRun r g) (hg : max g 0 ≤ slotStart r s)
     (hz : slotStart r (s + 1) + 2 * r.1.ΔAC ≤ r.2.horizon)
     (hy : r.2.point.HonestAt y (slotStart r (s + 1) + 2 * r.1.ΔAC))
-    (hlo : lo ≤ slotStart r (s + 1) + 2 * r.1.ΔAC)
-    (hhi : slotStart r (s + 1) + 2 * r.1.ΔAC ≤ hi)
     (hclose : ∀ j q (e₀ e : LogEntry (Family.params (Reads.atCut r y j)))
       (ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))),
       r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)) →
@@ -456,33 +453,35 @@ theorem same_reader_report_of_close_inputs {g lo hi : Time} {s M : Nat} {top : P
       e.cut = .ac ℓ → ℓ.call = .toFG →
       let st := fgBeforeCall r y j q
       let sp := Family.params (Reads.atCut r y j)
-      B ∈ st.toFrame.tree ∧ M - 1 ≤ (st.σ B.root).h ∧
-        (top → (st.σ B.root).h = M - 1 → Anc (HonestBlocks r) J B) ∧
-        AC.joined sp (eraseState e.acPre) (evtTime r j) ∧
-        AC.LockChain (eraseFrame ℓ.frame) e.acPre ∧
+      B ∈ st.toFrame.viableHeads ∧
         ∃ expiry,
           (⟨⟨B.root, .pending⟩, s, true, expiry⟩ : Lock) ∈ e₀.acPost.locks ∧
           sp.slot (evtTime r j) ≤ expiry ∧ sp.slot (evtTime r j) ≤ s + 2) :
     ∃ j q Φ E R, ReportEntry r y j q Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
       R ∈ HonestBlocks r ∧ evtTime r j = slotStart r (s + 1) + 2 * r.1.ΔAC ∧
-      Anc (HonestBlocks r) B R := by
-  obtain ⟨j, q, e₀, e, ℓ, hj, h₀, he, -, hc, ht, hlocks, hf⟩ :=
+      Anc (HonestBlocks r) B R ∧
+      ∃ e expiry, (eventLog r y j)[q]? = some e ∧
+        (⟨⟨B.root, .pending⟩, s, true, expiry⟩ : Lock) ∈ e.acPre.locks ∧ s + 1 ≤ expiry := by
+  obtain ⟨j, q, e₀, e, ℓ, hj, h₀, he, -, hc, ht, hlocks, hf, hjoin, hchain⟩ :=
     CallLog.exists_healthy_close_attest hh hg hz hy
   have htime : evtTime r j = slotStart r (s + 1) + 2 * r.1.ΔAC := by
     simp only [evtTime, Model.Run.cutTime, hj, Model.Event.time]
   have hy' := htime.symm ▸ hy
   have hp := (List.getElem?_eq_some_iff.mp he).1
-  obtain ⟨hB, hpred, hJ, hjoin, hchain, expiry, hl, hle, hslot⟩ := hclose j q e₀ e ℓ hj h₀ he hc ht
-  have hV := isViable_of_frameWindow hwindow hh.1 hp hy' (htime.symm ▸ hlo) (htime.symm ▸ hhi)
-    hB.1 hpred hJ
+  obtain ⟨hV, expiry, hl, hle, hslot⟩ := hclose j q e₀ e ℓ hj h₀ he hc ht
+  have hB : B ∈ (fgBeforeCall r y j q).toFrame.tree := ⟨hV.1, hV.2.1⟩
   have hBv : B ∈ ℓ.frame.viableTree ℓ.frame.tree := by
     rw [hf]
-    exact ⟨hB, Anc.restrict .refl hB.2, B, hB, ⟨hB.1, hB.2, hV⟩, .refl⟩
+    exact ⟨hB, Anc.restrict .refl hB.2, B, hB, hV, .refl⟩
+  have hl' := hlocks.symm ▸ hl
   obtain ⟨-, -, E, R, hrep, hR, hEr, hBR⟩ := report_entry_of_viable_stored he hc ht hf hh.1.1 hy'
-    hBv (hlocks.symm ▸ hl) hle hslot hjoin hchain
+    hBv hl' hle hslot hjoin hchain
   have hRt := (hf ▸ hR).1
+  have hmid := (CallLog.eventLog_healthy_regular_close hh hg hj).1
+  rw [htime] at hle
   exact ⟨j, q, ℓ.frame, E, R, hrep, hR, hEr,
-    reportStore_honestBlocks hh.1.1 (isCall_of_log_index hp).1 hy' hRt, htime, hBR⟩
+    reportStore_honestBlocks hh.1.1 (isCall_of_log_index hp).1 hy' hRt, htime, hBR, e, expiry,
+    he, hl', hmid ▸ hle⟩
 
 /-- A successful report in a rooted raw frame has a raw representative above its floor. -/
 theorem report_entry_in_rooted_frame (hΦ : ∀ R ∈ Φ.tree, Φ.Anc Φ.F R)
