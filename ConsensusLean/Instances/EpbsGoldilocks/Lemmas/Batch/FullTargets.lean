@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Honest attestation targets on a FULL candidate's line
 
@@ -60,6 +62,59 @@ theorem honestTargetsFull_of_lines (hcoh : Goldilocks.Coherent (HeldBlocks r))
         · exact hX
         · exact hY.1
       exact Or.inr ⟨C, hCst, hbind, hCX⟩
+
+omit [DecidableEq V] in
+/-- A block below a block on `⟨b, FULL⟩`'s line is on it too. -/
+private theorem fullLine_of_anc {S : Set (Beacon (Fintype.card V))}
+    (hS : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) S) {b R T : Beacon (Fintype.card V)}
+    (hb : b ∈ S) (hRT : Goldilocks.Anc S R T)
+    (hT : Goldilocks.Anc S T b ∨ ∃ C ∈ S, ChildBinds b C .full ∧ Goldilocks.Anc S C T) :
+    Goldilocks.Anc S R b ∨ ∃ C ∈ S, ChildBinds b C .full ∧ Goldilocks.Anc S C R := by
+  rcases hT with hTb | ⟨C, hC, hbind, hCT⟩
+  · exact Or.inl (hRT.trans hTb)
+  · rcases comparable_of_anc_comparable hS hRT (Or.inr hCT) with hRC | hCR
+    · rcases anc_child_cases hS hb hbind.1 hRC with rfl | hRb
+      · exact Or.inr ⟨R, hC, hbind, .refl⟩
+      · exact Or.inl hRb
+    · exact Or.inr ⟨C, hC, hbind, hCR⟩
+
+/-- **A high joint lock's target is on `⟨b, FULL⟩`'s line, from the ballots after `b`'s slot.**
+`rootsComparable_high_next` at node level: a lock of a slot after `b`'s is below its counted
+ballot, kept on the line (`hkept`); an older lock is carried by a later ballot on the line
+(`hVoted`, `highCarry_of_drained`). -/
+theorem highLock_fullLine (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {b : Beacon (Fintype.card V)} (hb : b ∈ HonestBlocks r)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    (hVoted : ∃ a j, EmittedAt r a j ∧ r.2.cutTime (j + 1) ≤ z ∧ b.slot + 1 ≤ a.slot ∧
+      ∀ T ∈ HonestBlocks r, T.root = a.target.root →
+        ∃ C ∈ HonestBlocks r, ChildBinds b C .full ∧ Goldilocks.Anc (HonestBlocks r) C T)
+    {l : Lock} {n : Nat}
+    (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
+    (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z)
+    (hkept : ∀ c jc, EmittedAt r c jc → r.2.point.HonestAt (r.2.key c.signer) r.2.horizon →
+      jc < n → b.slot + 1 ≤ c.slot →
+      ∀ T ∈ HonestBlocks r, T.root = c.target.root →
+        Goldilocks.Anc (HonestBlocks r) T b ∨
+          ∃ C ∈ HonestBlocks r, ChildBinds b C .full ∧ Goldilocks.Anc (HonestBlocks r) C T) :
+    ∀ L ∈ HonestBlocks r, L.root = l.target.root →
+      Goldilocks.Anc (HonestBlocks r) L b ∨
+        ∃ C ∈ HonestBlocks r, ChildBinds b C .full ∧ Goldilocks.Anc (HonestBlocks r) C L := by
+  intro L hL hLr
+  have hcoh := heldBlocks_coherent hv hnc
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    hcoh.1.mono honestBlocks_subset_held
+  obtain ⟨c, jc, hjc, hc, hcs, hcl, hcH⟩ := countedBallot_joint hv hF (highLock_iff.mp hl).1
+  by_cases hs : b.slot + 1 ≤ l.slot
+  · obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp hcl
+    obtain rfl : R = L := hinj hR hL (hRr.trans hLr.symm)
+    exact fullLine_of_anc hinj hb hRT (hkept c jc hc hcH hjc (hcs ▸ hs) T hT hTr)
+  · obtain ⟨a, ja, ha, haz, haP, haA⟩ := hVoted
+    obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp
+      (highCarry_of_drained hv hnc hD hF hK l n hl hn hnz a ja ha haz (by omega))
+    obtain rfl : R = L := hinj hR hL (hRr.trans hLr.symm)
+    exact fullLine_of_anc hinj hb hRT (Or.inr (haA T hT hTr))
 
 end Consensus.EpbsGoldilocks
 
