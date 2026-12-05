@@ -215,24 +215,19 @@ theorem slowLock_runExtends_proposal_of_seed
       hj hvj ⟨P, hP, hPr⟩)).elim
 
 /-- A slow source is below the honest proposal through the seed when non-high. For a high
-source, split by the proposer's finality, using one held ballot target and deriving the status
-line of earlier high attestations at the proposal read. -/
+source, split by the proposer's finality, obtaining a held ballot target from the proposal-slot
+drain and deriving the status line of earlier high attestations at the proposal read. -/
 theorem slowLock_runExtends_proposal_of_ballotCarry
     (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     {i : Nat} {C : Beacon (Fintype.card V)} (hHonestProposal : HonestProposal r i C)
-    {g aR z : Time} {u σ m : Nat} {l : Lock}
-    (hd : DrainedAt ep r g aR u z) (hl : SourceLock r σ l m)
+    {g aR z : Time} {σ m : Nat} {l : Lock}
+    (hd : DrainedAt ep r g aR C.slot z) (hl : SourceLock r σ l m)
     (hm : r.2.cutTime m ≤ z) (hf : l.fast = false)
     (hσ : (aR / (4 * r.1.ΔAC)).toNat + ep.k + 5 ≤ σ) (hgap : l.slot + 2 ≤ C.slot)
     {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
     (hz : evtTime r i ≤ z)
     (hmC : r.2.cutTime m < slotStart r C.slot)
-    (hseed : SeedCarry r (resetHeight r g) σ C)
-    (hW : HighAt r (resetHeight r g) l.target.root →
-        ∃ b k, EmittedAt r b k ∧ C.slot - 1 ≤ b.slot ∧ r.2.cutTime (k + 1) ≤ slotStart r C.slot ∧
-          ∃ T ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree,
-            (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
-              (Reads.atCut r (r.2.key C.proposer) i).node.fg.F T ∧ T.root = b.target.root) :
+    (hseed : SeedCarry r (resetHeight r g) σ C) :
     RunExtends r l.target ⟨C.root, .pending⟩ := by
   let t := slotStart r C.slot
   let L := proposalRead ep r i (r.2.key C.proposer) t
@@ -322,7 +317,8 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
     by_cases hHigh : HighAt r (resetHeight r g) l.target.root
     · obtain ⟨w, n, hn, hw, P, hPw, hPr, hPh⟩ := highAt_iff.mp hHigh
       have hPH := store_subset_honestBlocks hv hn hw hPw
-      obtain ⟨a, k, ha, has, hat, T, hT, hFT, hTr⟩ := hW hHigh
+      obtain ⟨a, k, ha, has, hat, T, hT, hFT, hTr⟩ :=
+        seatTarget_above_F hv hnc hd hC hPrev hy hz
       have hbi : jb < i := by
         by_contra! hle
         exact (not_le_of_gt hbt) (htime ▸ hti ▸ cutTime_le hv (by omega) (by
