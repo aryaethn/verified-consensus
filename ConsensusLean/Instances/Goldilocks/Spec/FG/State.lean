@@ -458,7 +458,7 @@ theorem Registry.unit_witnessNoop (n : Nat) : (Registry.unit n).WitnessNoop :=
 /-- All-one registry family, with positivity only at nonempty populations. -/
 def unitRegistries : Registries where
   registry := Registry.unit
-  admissible n hn _ := by simpa [Registry.unit, total_unit] using hn
+  admissible n hn _ := by simpa [Registry.unit, total, mass, Consensus.unit] using hn
   witnessNoop := Registry.unit_witnessNoop
 
 /-- Exact rounded unit threshold, including the zero-population corner. -/
@@ -469,7 +469,7 @@ theorem unit_quorum_all_n (n k : Nat) :
 theorem dualQuorum_unit {n : Nat} {App : Type} (c : Cfg n App) (hc : UnitCfg c)
     (hn : 0 < n) (A : Finset (Fin n)) :
     dualQuorum c A ↔ (2 * n + 2) / 3 ≤ A.card := by
-  simp only [dualQuorum, quorum, hc.1, hc.2.1, total_unit, mass_unit, Fintype.card_fin]
+  simp [dualQuorum, quorum, hc.1, hc.2.1, total, mass, Consensus.unit]
   omega
 
 /-- Unit rotations preserve vectors, without collapsing their provenance. -/

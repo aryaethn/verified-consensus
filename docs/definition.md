@@ -694,6 +694,11 @@ The generated library root only collects imports.
 25. `ConsensusLean/Spec/Shape/Obligations.lean`: The obligations premise `ShapeObligations`: protocol claims, admissible numbers, service, progress fit and tolerance; its profile-labelled form `ShapeObligationsAs`.
 26. `ConsensusLean/Spec/Shape/OnRuns.lean`: The obligations on a class of runs (`ShapeClaimsOnAt`, `ShapeObligationsOn`, `ShapeObligationsOnAs`): each claim restricted to the runs whose point satisfies a predicate, at constant faults the static adversary.
 27. `ConsensusLean/Statements/Review.lean`: The five review statements as `Prop` definitions: `ObligationsSufficient`, `ObligationsSufficientOn`, `RegimesRealizable`, `LogFaithful`, `HeldIffServed`.
+28. `ConsensusLean/Spec/Problem/Valset/Policy.lean`: Committed policy replay, admission, request integrity, FIFO service, and optional capability contracts, with service intervals indexed by the base contract's healing index.
+29. `ConsensusLean/Spec/Problem/Valset/Binding.lean`: Policy-to-execution binding, authenticated reads and test coverage, installed sources, and actual-set fault budgets.
+30. `ConsensusLean/Spec/Problem/Valset/Correctness.lean`: Dynamic adoption deadlines, handoff recurrence, same-run change witnesses, and optional static/dynamic correctness.
+31. `ConsensusLean/Spec/Shape/Valset.lean`: Engine-owned readouts, run-key pinning, and the dynamic shape adapter and obligations.
+32. `ConsensusLean/Statements/Valset.lean`: The optional validator-set sufficiency and realizability review statements.
 
 <!-- /spec-files -->
 

@@ -3,6 +3,17 @@ public import ConsensusLean.Spec.Shape.Valset
 public import ConsensusLean.Statements.Valset
 
 public section
+
+namespace Consensus
+
+theorem mass_unit {V : Type} (A : Finset V) : mass unit A = A.card := by
+  simp [mass, unit]
+
+theorem total_unit {V : Type} [Fintype V] : total (unit : Weight V) = Fintype.card V := by
+  simp [total, mass_unit]
+
+end Consensus
+
 namespace Consensus.Valset
 noncomputable section
 local instance : DecidablePred (fun p : Prop => p) := Classical.propDecidable

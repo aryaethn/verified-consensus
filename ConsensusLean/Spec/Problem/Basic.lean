@@ -255,12 +255,6 @@ def total {V : Type} [Fintype V] (w : Weight V) : Nat := mass w Finset.univ
 /-- The stock one-key-one-vote weights. -/
 def unit {V : Type} : Weight V := fun _ => 1
 
-theorem mass_unit {V : Type} (A : Finset V) : mass unit A = A.card := by
-  simp [mass, unit]
-
-theorem total_unit {V : Type} [Fintype V] : total (unit : Weight V) = Fintype.card V := by
-  simp [total, mass_unit]
-
 /-- A fork-local capture identity, not merely a vector of stake. -/
 structure Snapshot (V : Type) where
   index : Nat
@@ -276,7 +270,7 @@ old uses are not cumulatively charged after validators exit.
 Pending owner decision: snapshot scope and charge times. -/
 structure Observations (V Id : Type) where
   readSnapshots : Id → Set (Snapshot V) := fun _ => {unitSnapshot V}
-  uses : Set (Snapshot V × Snapshot V) := {(unitSnapshot V, unitSnapshot V)}
+  uses : Set (Snapshot V × Snapshot V) := ∅
 
 /-- Reindex stake without losing the index or capture root. -/
 def Snapshot.reindex {V W : Type} (e : W → V) (p : Snapshot V) : Snapshot W :=
