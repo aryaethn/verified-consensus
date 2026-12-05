@@ -999,6 +999,18 @@ theorem fastLocksComparable_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempt
     (proposerStatusCover_of_casts hv hnc hnet hC hs hy hcall hz hrs hg hFs hcast hFB hShape hx
       (fun a j ha has hjt => habove a j ha (by omega) hjt) hDom)
 
+/-- **`AttSourcedByLock` for the high joint locks in a drained run** (`attSourcedByLock_high`
+with the high-source floor from `highSourceFloor_of` and the committee bound at `slot(g) + 3`
+from Healthy, `committeeHonestHalf_of_healthy_gst`). -/
+theorem attSourcedByLock_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) :
+    AttSourcedByLock r (HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g))
+      (resetHeight r g) :=
+  attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD
+    (committeeHonestHalf_of_healthy_gst hv hD.2.2.1
+      (g_le_floor g _ (by have := r.1.ΔAC_pos; positivity))))
+
 end Consensus.EpbsGoldilocks
 
 end
