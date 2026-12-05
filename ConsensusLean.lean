@@ -7,6 +7,7 @@ public import ConsensusLean.Init
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LiveStable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
