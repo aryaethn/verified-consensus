@@ -219,7 +219,7 @@ theorem statusFinalCase_of_sources (hv : (epbsSystem ep V).Valid r)
     (hcmp : ∀ L n L' n', Q L n → Q L' n' → NodesComparable r L.target L'.target) :
     StatusFinalCase r Q z := by
   rw [statusFinalCase_iff]
-  intro L n hL _ c j hc _ _ hab q hq hqe
+  intro L n hL _ c j hc _ _ hab _ q hq hqe
   exact statusFinal_at_cast hv hnc hf hA hQh hL hc hab (fun L' n' hL' _ => hcmp L n L' n' hL hL')
     hq hqe
 
