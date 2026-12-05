@@ -2,6 +2,10 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SharedViable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.NextSlotLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
+import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
@@ -247,6 +251,84 @@ theorem nextBallotsAbove_of_lock [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     cases hc' : c.target; rw [hc'] at hTr; simp only [Node.mk.injEq, and_true]; exact hTr.symm
   rw [hct]
   exact h
+
+/-- **The honest ballots after a unanimous post-drain proposal extend it.** In an admissible run
+drained at `u`, for an honest proposal `C` with `u ≤ C.slot` whose slot's honest HEADs all target
+`⟨C, PENDING⟩` (`HeadsTargetProposal`), every horizon-honest seat's HEAD of a later slot `s` with
+`ts(s) + 2Δ ≤ z` extends `⟨C, PENDING⟩`. The named inputs are the proposal on the next casters'
+lines (`NextCastLine`) and on the close readers' lines (`CloseLine`), and a reader ready at `C`'s
+regular close `ts(C.slot) + 6Δ`. The close installs the fast lock on `⟨C, PENDING⟩`
+(`final_anchor_regular_lock_of_emitted`, with the reader's locks comparable by
+`closeStoredLocks_of_lines`), read at the close's end cut (`regularCall_at_endCut`); then
+`nextBallotsAbove_of_lock`. -/
+theorem nextBallotsAbove_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
+    (hAdm : Admissible ep r avail) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hC : HonestProposal r i C) (hu : u ≤ C.slot) (heads : HeadsTargetProposal r C)
+    (castLine : NextCastLine r C) (closeLine : CloseLine r C)
+    (ready : ∃ y, ReadyRead ep r y (slotStart r C.slot + 6 * r.1.ΔAC))
+    {s : Nat} (hs : C.slot < s) (hsz : slotStart r s + 2 * r.1.ΔAC ≤ z) :
+    NextBallotsAbove r C.root s := by
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hh : HealthyRun r g := ⟨⟨hv, hnc⟩, ⟨avail, hAdm⟩, hD.2.2.1⟩
+  have hnet : NetService r g z := hD.2.2.2.1.1
+  have hzH : z ≤ r.2.horizon := hD.2.2.2.2.2
+  have hk2 := ep.two_le_k
+  have hgk := gstSlot_add_le_of_drained hD
+  have hpos : 0 < C.slot := by omega
+  have hmono {a b : Nat} (hab : a ≤ b) : slotStart r a ≤ slotStart r b :=
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hab) (by linarith only [hΔ])
+  have hstep : slotStart r (C.slot + 1) = slotStart r C.slot + 4 * r.1.ΔAC := by
+    simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+  have hprev : slotStart r C.slot = slotStart r (C.slot - 1) + 4 * r.1.ΔAC := by
+    conv_lhs => rw [show C.slot = (C.slot - 1) + 1 by omega]
+    simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+  have hg' : g ≤ slotStart r (C.slot - 1) :=
+    (gst_le_of_drained hD).trans (hmono (by omega))
+  have h0 : (0 : Time) ≤ slotStart r (C.slot - 1) :=
+    Int.mul_nonneg (Int.mul_nonneg (by decide) hΔ.le) (Int.natCast_nonneg _)
+  have hGST : max g 0 ≤ slotStart r C.slot :=
+    max_le (by linarith only [hg', hprev, hΔ]) (by linarith only [h0, hprev, hΔ])
+  have hclose : slotStart r (C.slot + 1) + 2 * r.1.ΔAC ≤ z := by
+    linarith only [hmono (show C.slot + 1 ≤ s by omega), hsz]
+  have h6 : slotStart r (C.slot + 1) + 2 * r.1.ΔAC = slotStart r C.slot + 6 * r.1.ΔAC := by
+    rw [hstep]; linarith only []
+  have hlocks := closeStoredLocks_of_lines hh hnet hzH hC hpos hg' hclose heads castLine
+    closeLine
+  -- the close's fast lock, read at the close's end cut
+  obtain ⟨y, hready⟩ := ready
+  obtain ⟨j, e, ℓ, hj, he, -, -, -, -, hev, -, -, -, hl, -⟩ :=
+    regularCall_at_endCut hv hready (fun j => (batch_regularPhase (r := r) y j C.slot).2)
+  have htick : r.2.events[j]? = some (.tick y (slotStart r (C.slot + 1) + 2 * r.1.ΔAC)) := by
+    rw [h6]; exact hev
+  have hyt : r.2.point.HonestAt y (slotStart r C.slot + 6 * r.1.ΔAC) := hready.2.2.1
+  have hy : r.2.point.HonestAt y (evtTime r j) := hj ▸ hyt
+  have hy' : r.2.point.HonestAt y (slotStart r (C.slot + 1) + 2 * r.1.ΔAC) := h6 ▸ hyt
+  have hgen : C.root ≠ ep.genesisRoot := by
+    obtain ⟨-, o, -, item, -, -, hCi⟩ := hC.1
+    rw [hCi]
+    change Wire.taggedRoot ep.genesisRoot (r.2.hash item) ≠ _
+    unfold Wire.taggedRoot
+    split <;> omega
+  obtain ⟨hmem, hpost⟩ := closeLine_iff.mp closeLine y j htick hy'
+  obtain ⟨e', expiry, he', hle, -⟩ := final_anchor_regular_lock_of_emitted hh hnet hzH hpos hg'
+    hGST (by linarith only [hclose, hstep, hΔ]) htick hy hgen hmem hpost
+    (headsTargetProposal_iff.mp heads) (closeStoredLocks_iff.mp hlocks y j htick hy')
+  obtain rfl : e' = e := Option.some.inj (he'.symm.trans he)
+  have h6pos : (0 : Time) ≤ slotStart r C.slot + 6 * r.1.ΔAC := by
+    linarith only [h0, hprev, hΔ]
+  have hl' := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  set n := ((epbsSystem ep V).trace r).endCut (slotStart r C.slot + 6 * r.1.ΔAC)
+  have hnt : r.2.cutTime n ≤ slotStart r C.slot + 6 * r.1.ΔAC :=
+    Nat.findGreatest_spec (P := fun i => ((epbsSystem ep V).trace r).cutTime i ≤ _)
+      (Nat.zero_le _) (by rw [hl'.cutTime_zero]; exact h6pos)
+  have hcut : n ≤ r.2.events.length ∧ r.2.point.HonestAt y (r.2.cutTime n) :=
+    ⟨Nat.findGreatest_le _, fun hf => hyt (r.2.faultyAt_mono hnt hf)⟩
+  refine nextBallotsAbove_of_lock hv hnc hD hAdm hC hu
+    ⟨_, _, honestFastLock_iff.mpr ⟨hcut.1, y, hcut.2, hl ▸ hle, rfl, le_rfl⟩, rfl, rfl,
+      hnt.trans (by linarith only [hclose, h6])⟩ hs
+    (by linarith only [hsz, hΔ])
 
 end Consensus.EpbsGoldilocks
 
