@@ -16,6 +16,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 
 /-! # The armed node at an actual AC call of the outage
@@ -30,8 +34,10 @@ The finalized root of the call frame is comparable with `a` (a narrow input). Wh
 target's block is held by the replayed store (`entry_lock_held`) and above its root, so `a`'s
 block lies between them. Viability on that line comes from the honest FG rows being comparable
 with `a` (`outage_fg_viable_at_call`, the outage fault bound). Two inputs of the domain stay
-named premises: the call's own readiness of the FULL nodes at or below `a`, and, for a
-non-PENDING `a`, its stopping witness (a viable head, or a viable child binding `a`'s status). -/
+named premises: the payload readiness of a FULL `a` that is itself the lock target (the FULL
+nodes strictly below the target leave by FULL edges of the replayed store, ready in the call's
+pre-state, `precall_full_ready`), and, for a non-PENDING `a`, its stopping witness (a viable head,
+or a viable child binding `a`'s status). -/
 
 public section
 
@@ -79,6 +85,123 @@ theorem entry_lock_held (hv : (epbsSystem ep V).Valid r) (y : V) (j : Nat) :
         (fun l hl => let ⟨X, hX, hXr⟩ := hpre l hl; ⟨X, hmono hX, hXr⟩) self ℓ.call
       rw [hstep] at h
       exact h l hl
+
+private theorem readyPayload_mono {n : Nat} {C : Beacon n} {A B : State n}
+    (h : ReadyPayload C A.holds A.sampled id) (he : ∀ x ∈ A.envelopes, x ∈ B.envelopes)
+    (ho : ∀ x ∈ A.observations, x ∈ B.observations) : ReadyPayload C B.holds B.sampled id :=
+  let ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := h
+  ⟨P, ⟨u, he _ hu⟩, hb, ⟨w, ho _ hw⟩⟩
+
+/-- **A FULL edge of the store replayed to a logged call has its payload ready in the call's
+pre-state.** A child stored at the start of the event had its parent's payload ready there
+(`full_parent_ready`); a child accepted earlier in the event had it ready at its accepting
+entry (`acceptLog_event`); either way the payload pools are kept to the call
+(`payload_before_entry`, `payload_entry_mono`). -/
+theorem precall_full_ready (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+    {e : LogEntry (params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {B C : Beacon (Fintype.card V)} (hB : B ∈ (fgBeforeCall r y j p).tree)
+    (hC : C ∈ (fgBeforeCall r y j p).tree) (hp : C.parent = some B.root)
+    (hf : C.acPayload.parentPayload = some B.acPayload.bid.digest) :
+    ReadyPayload B e.acPre.holds e.acPre.sampled id := by
+  have hjl : j < r.2.events.length := by
+    by_contra hn
+    have : eventLog r y j = [] := by
+      simp [eventLog, List.getElem?_eq_none_iff.mpr (show r.2.events.length ≤ j by omega)]
+    rw [this] at he; cases he
+  obtain ⟨hsubj1, -⟩ := fgBeforeCall_F_anc (r := r) y p (Nat.lt_succ_self j)
+  have hr1 := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).1
+  have hinj1 := (Goldilocks.Store.accepted_tree _ _ _ _ hr1).2.1.1
+  by_cases hCj : C ∈ (Reads.atCut r y j).node.fg.tree
+  · -- stored at the start of the event
+    have hrj := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
+    obtain ⟨X, hX, hXr⟩ := Store.parent_held hrj hCj hp
+    have hXB : X = B :=
+      hinj1 (hsubj1 ((fgBeforeCall_tree_bounds (r := r) y j p).1 hX)) (hsubj1 hB) hXr
+    subst hXB
+    have hready := full_parent_ready hv hjl.le hCj hp hX hf
+    obtain ⟨h1, h2⟩ := payload_before_entry hv y j p e he
+    exact readyPayload_mono hready h1 h2
+  · -- accepted earlier in the event
+    obtain ⟨e', he', hc', ρ, C0, hp0, hC0, hr0⟩ :=
+      Family.acceptLog_iff.mp (Family.acceptLog_event hv y j) C (hsubj1 hC) hCj
+    have hρ : ρ = B.root := Option.some.inj (hp0.symm.trans hp)
+    subst hρ
+    have hC0B : C0 = B := Option.some.inj (hC0.symm.trans (hsubj1 hB))
+    subst hC0B
+    obtain ⟨p', hp'⟩ := List.mem_iff_getElem?.mp he'
+    have hle : p' ≤ p := by
+      by_contra hlt
+      have hacc := fgBeforeCall_of_accepted_block hp' hc'
+      obtain ⟨-, -, hnone, -⟩ := Goldilocks.Store.onBlock_fields hacc
+      have hCp' := (fgBeforeCall_mono (r := r) y j (show p ≤ p' by omega)).1 hC
+      have : (fgBeforeCall r y j p').blocks C.root = some C := hCp'
+      rw [hnone] at this; cases this
+    obtain ⟨h1, h2⟩ := payload_entry_mono hv y j hp' p e he hle
+    exact readyPayload_mono (hr0 hf) h1 h2
+
+private theorem readyPayload_erase {n : Nat} {B : Beacon n} {A : State n}
+    (h : ReadyPayload B A.holds A.sampled id) :
+    ReadyPayload (eraseBlock B) (eraseState A).holds (eraseState A).sampled id := by
+  obtain ⟨P, h1, ⟨b1, b2, b3, b4⟩, h3⟩ := h
+  exact ⟨P, h1, ⟨b1, b2, b3.trans (eraseBlock_root_eq B).symm, b4⟩, h3⟩
+
+/-- A FULL node of the call frame with a refined descendant leaves by a FULL edge of the
+replayed store, so its payload is ready in the call's pre-state (`precall_full_ready`). -/
+private theorem full_edge_ready (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+    {e : LogEntry (params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : ACLabel (epbsAC (params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ (eraseFrame ℓ.frame).tree) {z : Node}
+    (hpath : Extends (eraseFrame ℓ.frame) ⟨B.root, .full⟩ z) (hne : (⟨B.root, .full⟩ : Node) ≠ z) :
+    ReadyPayload B (eraseState e.acPre).holds (eraseState e.acPre).sampled id := by
+  have hr := reachable_fgBeforeCall (r := r) y j p
+  have hf : ℓ.frame = (fgBeforeCall r y j p).toFrame := acCall_frame_eq_replay he hc
+  have hΦ : eraseFrame ℓ.frame = eraseFrame (fgBeforeCall r y j p).toFrame := congrArg eraseFrame hf
+  have hRoot : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (eraseFrame ℓ.frame).tree := by
+    rw [hΦ]; exact AC.erase_injOn hr
+  rcases Relation.ReflTransGen.cases_head hpath with heq | ⟨w, edge, -⟩
+  · exact absurd heq hne
+  obtain ⟨B', hB', hB'r, e1 | ⟨-, C, hC, -, hbind⟩⟩ := edge
+  · exact absurd e1.1 (by simp)
+  obtain rfl : B' = B := hRoot hB' hB hB'r
+  obtain ⟨Bs, hBs, rfl⟩ : ∃ Bs ∈ (fgBeforeCall r y j p).toFrame.tree, eraseBlock Bs = B' := by
+    rw [hΦ] at hB'; exact hB'
+  obtain ⟨Cs, hCs, rfl⟩ : ∃ Cs ∈ (fgBeforeCall r y j p).toFrame.tree, eraseBlock Cs = C := by
+    rw [hΦ] at hC; exact hC
+  have hbind' : ChildBinds Bs Cs .full := hbind
+  exact readyPayload_erase (precall_full_ready hv he hBs.1 hCs.1 hbind'.1 hbind'.2.2)
+
+/-- **The call's readiness of the FULL nodes at or below a node `a`**, given the readiness of a
+terminal FULL `a` alone (`hTop`): every strict FULL ancestor of `a` in the call frame leaves by
+a FULL edge of the replayed store (`precall_full_ready`). -/
+theorem armed_call_ready (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+    {e : LogEntry (params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : ACLabel (epbsAC (params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ) {a : Node}
+    (hTop : let Φ := eraseFrame ℓ.frame
+      a.status = .full → ∀ B ∈ Φ.tree, B.root = a.root →
+        ReadyPayload B (eraseState e.acPre).holds (eraseState e.acPre).sampled id) :
+    let Φ := eraseFrame ℓ.frame
+    ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ a →
+      ReadyPayload B (eraseState e.acPre).holds (eraseState e.acPre).sampled id := by
+  intro Φ B hB hpath
+  by_cases heq : (⟨B.root, .full⟩ : Node) = a
+  · exact hTop (by rw [← heq]) B hB (by rw [← heq])
+  · exact full_edge_ready hv he hc hB hpath heq
+
+/-- **No readiness premise below a strictly higher node**: when `a` has a refined descendant
+`x ≠ a` in the call frame (such as the held lock target), every FULL node at or below `a`,
+`a` included, leaves by a FULL edge of the replayed store. -/
+theorem armed_call_ready_below (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+    {e : LogEntry (params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : ACLabel (epbsAC (params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ) {a x : Node}
+    (hax : Extends (eraseFrame ℓ.frame) a x) (hne : a ≠ x) :
+    let Φ := eraseFrame ℓ.frame
+    ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ a →
+      ReadyPayload B (eraseState e.acPre).holds (eraseState e.acPre).sampled id := by
+  intro Φ B hB hpath
+  by_cases heq : (⟨B.root, .full⟩ : Node) = a
+  · subst heq
+    exact full_edge_ready hv he hc hB hax hne
+  · exact full_edge_ready hv he hc hB hpath heq
 
 /-- Run ancestry restricted to a replayed call frame (the argument of the outage lock carry's
 call extension): a path to a node rooted in the frame, from a node rooted there or from the
@@ -132,8 +255,9 @@ open Classical in
 `a`, or `a` is above the call frame's finalized root (in the run and in the frame), in the
 call's AC domain, and `x` is rooted in the frame. Inputs beyond the run: the honest FG rows of
 the replayed store are comparable with `a` (`hrows`, supplied by the outer lock induction), the
-call frame's finalized root is comparable with `a` (`hF`), the call's readiness of the FULL
-nodes at or below `a` (`hReady`), and the stopping witness of a non-PENDING `a` (`hTop`). -/
+call frame's finalized root is comparable with `a` (`hF`), the readiness of a FULL `a` that is
+itself the lock target (`hReady`; below a strictly higher target the replayed store supplies it,
+`armed_call_ready_below`), and the stopping witness of a non-PENDING `a` (`hTop`). -/
 theorem outage_armed_call (clean : CleanRun r) {T b₀ b₁ : Time}
     (hout : OutagePolicy r T b₀ b₁) {y : V} {j : Nat} (hj : HonestCut r y (j + 1))
     {a : Node} {seed : Lock} (p : Nat) (e : LogEntry (params (Reads.atCut r y j)))
@@ -145,7 +269,7 @@ theorem outage_armed_call (clean : CleanRun r) {T b₀ b₁ : Time}
       CompatibleNodes r a ⟨row.T, .pending⟩)
     (hF : CompatibleNodes r a ⟨ℓ.frame.F.root, .pending⟩)
     (hReady : let Φ := eraseFrame ℓ.frame
-      ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ a →
+      a = x → a.status = .full → ∀ B ∈ Φ.tree, B.root = a.root →
         ReadyPayload B (eraseState e.acPre).holds (eraseState e.acPre).sampled id)
     (hTop : let Φ := eraseFrame ℓ.frame
       a.status ≠ .pending → ∀ B ∈ Φ.tree, B.root = a.root →
@@ -234,8 +358,14 @@ theorem outage_armed_call (clean : CleanRun r) {T b₀ b₁ : Time}
   have hbx : eraseBlock Ta ∈ Φ.viableTree Φ.tree :=
     outage_fg_viable_at_call clean hout he hc hj hTast hTar hTast hFTa' .refl hrows
   have hxb : a.root = (eraseBlock Ta).root := ((eraseBlock_root_eq Ta).trans hTar).symm
+  have hReady' : ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ a →
+      ReadyPayload B (eraseState e.acPre).holds (eraseState e.acPre).sampled id := by
+    by_cases hxa : a = x
+    · exact armed_call_ready clean.1 he hc (hReady hxa)
+    · exact armed_call_ready_below clean.1 he hc
+        (call_extends clean he hc hj hxΦ ⟨G'', hG'', hax'⟩ (Or.inl haΦ)) hxa
   have hDom := AC.domain_on_line_tree (sp := sp) (A := eraseState e.acPre) hRoot hRooted hbx hxb
-    hReady (fun hs => hTop hs _ hbx.1 hxb.symm) a .refl
+    hReady' (fun hs => hTop hs _ hbx.1 hxb.symm) a .refl
   exact ⟨hFa_run, hLocal, hDom, hxΦ⟩
 
 end Consensus.EpbsGoldilocks
