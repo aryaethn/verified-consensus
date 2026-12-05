@@ -1,208 +1,84 @@
-# Optional validator-set capability: C1 review draft
+# Optional validator-set correctness contract
 
-**WIP revision — NOT FOR REVIEW.** The current Lean file is ahead of the read-back
-below; the latter still describes the first delivered draft. The review revision
-is not complete and must not be frozen. Current additions cover installed-source
-Bind, owner-scoped replay, request projection/submission integrity, structural
-processing, actual marker timing, three handoffs plus epoch slack, and the
-contract-owned Service headline. Genuine weighted L2/fidelity targets,
-handoff-assigned FIFO deadlines, timing derivation, and the full per-review map
-are still in progress. No trusted/library files are modified.
+**WIP revision: NOT FOR REVIEW or promotion.** The draft is outside every library and generated root. No trusted declarations, snapshots, stock statements or implementations change. The review map below deliberately distinguishes implemented definitions from unresolved certification targets. Run `python3 drafts/check-valset.py` after building the imports.
 
-Status: **proposal, not trusted or certified**. `drafts/ValsetContract.lean`, namespace
-`Consensus.Draft.Valset`, is outside all libraries and generated roots. No existing statement,
-protocol, snapshot or Challenge target changes. Check it with `python3 drafts/check-valset.py`
-after building its imports. There are no axioms or unfinished proof terms in this draft.
+## Read-back
 
-## Read-back and definition choices
+`Claim` is a sum: static system/progress, or a supported policy class with its implementation. `CorrectProtocol` uses a problem-owned `CapabilityContract`, containing the stock contract and public service timing. The static branch is exactly `UnitWeights ∧ Consensus.CorrectProtocol`; constant nonuniform weights do not count as static. A dynamic claim quantifies over each policy in the fixed, nonempty advertised class. A policy's authorized-request-sensitive nonconstancy witness excludes an empty authorized alphabet and clock-only changes.
 
-1. **Advertisement is optional and fixed before execution.** `CorrectProtocol` takes
-   `Option (Advertisement V)`. Absence is `UnitWeights S ∧ Consensus.CorrectProtocol S X K`:
-   all-one observations and the entire stock contract, not constant nonuniform stake.
-   Presence quantifies over every policy in a nonempty supported class. Each policy must
-   have a positive-total admissibility proof, finite service, shared-capacity accounting,
-   and a request-sensitive nonconstancy witness. The protocol does not choose its policy
-   after seeing a run. `Implementation` is an explicit parameter, not a purported node.
-2. **Committed logs, not the plain request projection, determine membership.** A log has
-   epoch-stamped requests and `handoff(epoch, finalizedEpoch)` entries. Replay folds a
-   problem-fixed state machine; the snapshot index is the marker count plus one. Full
-   block-root chains are distinct from transaction ledgers, so sibling handoffs cannot
-   be identified just because their request projections agree. This is the refinement
-   hook: `FGPolicy` supplies policy, block-input decoder and slot-to-epoch map. Before
-   integration, prove the concrete registry is exactly this replay, including the popped
-   handoff state's relevant inputs. If more inputs are required, add committed entries,
-   not an unconstrained full-state callback. Source-finalized-before-installed is a
-   separate lemma target, not an extra Bind premise.
-3. **Transactions and integrity.** Requests use the existing `Tx = Nat` alphabet. A policy's
-   `authorized` means owner-verifiable authorization for exits/debits, and backing or
-   authorization for deposits; relays are permitted. Globally scoped nonces encode
-   owner/nonce/operation domain. `Policy.step` rejects unauthorized and replayed requests
-   before calling the policy; invalid inclusions do not burn a nonce. Authorization
-   soundness is an instance obligation, not established by naming this predicate.
-   Existing transaction liveness still promises inclusion only, not request validity or
-   processing. A dynamic policy has an actual authorized request witness, ruling out an
-   empty authorized alphabet and clock-only nonconstancy.
-4. **Positive total, not positive weight for every potential validator.** Zero individual
-   weights represent nonmembers. Every authenticated observed table has positive total;
-   policy admissibility requires this for nonempty populations. The empty type remains
-   legal for the static headline; a dynamic advertisement on it cannot satisfy the
-   request-sensitive nonconstancy requirement. No no-whale hypothesis is added.
-5. **Two observables.** `Interface.governing` means current tables controlling the adopted
-   chain, not every archived certificate and not staged-next. `Interface.tests` means
-   actual safety-relevant quorum-test pairs at this cut, pass or fail, including old
-   certificates re-verified during catch-up. Arbitrary probes are excluded. Bind equates
-   this pair projection with S-L0 `uses`; it does not cumulatively charge exited tables
-   at subsequent cuts. Nonempty governing observations prevent adoption vacuity when
-   testing stops. Concrete transition extraction must establish completeness; an opaque
-   L0 field cannot prove that an implementation did not omit a test.
-6. **Exact Bind without own-read ancestry.** Every tested source is authenticated, its
-   source chain is a prefix of the candidate chain under validation, its committed log
-   is exactly that source's extraction, and index/weights equal policy replay. Snapshot
-   identity retains the capture root. Authentication must verify that root/index against
-   the actual certificate. Failed candidates need not be ancestors of the node's final
-   read. There is no coordinate hull or protocol-reported-table escape.
-7. **Adoption is universal and independent of tests.** One honest final read containing a
-   fresh request starts `Due`; it does not wait for all readers to agree. Under counted
-   Healthy, the horizon budget, and named final progress, every current governing source
-   of every ready reader must contain and reflect it by the public deadline. The clock
-   starts at the maximum of that inclusion cut and healing; readiness accounts for
-   catch-up and a further catch-up duration is in the deadline. The delay is
-   `(dueEpoch − requestEpoch)·epochDuration + 2·handoffInterval`, in AC delay units,
-   plus catch-up. `HandoffLive` and faithful stamps are additional obligations, not
-   claimed consequences of transaction inclusion. A finalized-epoch gate must be no
-   later than the due epoch. No archived table is asked to change.
-8. **Service and supersession.** `Serves.fair` gives finite backlog-indexed service;
-   `SharedCapacity` bounds all fresh unit-cost requests assigned an epoch by one shared
-   churn allowance. `effect` requires reflection at the first eligible handoff and
-   `persists` retains it unless a later conflicting owner request supersedes it.
-   Supersession witnesses a fresh authorized occurrence in the suffix after the owed
-   request, with the same owner and a different nonce; an earlier request or replay
-   cannot excuse adoption. A production policy must establish its actual queue rank,
-   ordering and the relation between reflection and requested state changes. The unit
-   capacity interface is not yet a variable-balance churn model.
-9. **Fault budgets.** Healthy adds `< 1/3` faulty weight, charged using faults at the
-   horizon in both members of every honest historical tested pair, including pre-GST.
-   This is deliberately stronger than a pointwise-at-test proposal. Sleepy and Outage
-   add `< 2/3` in at least one pair member at consumption with `aheadDur` look-ahead.
-   Counted AC population/committee predicates, thresholds and progress windows remain.
-   The look-ahead is a contract coefficient justified by the consuming proof, not a new
-   arbitrary protocol choice; zero gives consumption-cut charging.
-10. **Accountability has no regime premise.** For conflicting honest reads, one positive,
-    authenticated, indexed snapshot must be tied to certificates on both read paths,
-    possibly via an earlier trigger. Equal vectors are insufficient: full snapshots
-    agree, including root/index. Evidence is the union of views at the two read cuts.
-    `PathBinding` identifies this provenance with S-L0 `readSnapshots`, not governing
-    tables. The stock collision exception inside `Holds` remains; there is no Healthy,
-    Sleepy or fault-budget escape. Non-framing remains unconditional.
-11. **Same-witness realizability.** All seven stock activity clauses are retained in
-    `WitnessRows`, adding the relevant weighted budget on that very run. `Changes`
-    additionally demands a clean Healthy/final-progress run with an actual finalized
-    authorized request and changed governing weights. Policy nonconstancy by itself is
-    not enough. Dynamic adequacy preserves all observations, logs, evidence and selection
-    on one prefix witness. No synthetic second witness may replace inconvenient data.
-12. **No default churn/decay slack.** Reserved extension: a future profile must provide
-    balance-cost accounting, conservation/budget, queue order and proved slack for
-    decaying safety. Rewards, leak, ejections and exact per-epoch deposit admission are
-    not represented by this handoff-only policy interface. A credit-model policy with
-    handoff-time deposits is a possible instance, not a claim about the full economics.
+Membership is a problem-fixed replay of **committed inputs**, not merely the plain request ledger. Entries are requests with inclusion epochs and handoffs with current/finalized epochs. Requests precede their block's handoff. This addresses the refinement counterexample in which sibling handoffs with the same request ledger capture different weights. `FGPolicy` is a list-valued decoder interface; the implementation must prove that policy-built registry update/pop/capture/activate is exactly the committed-input replay. Additional necessary inputs must become committed entries, not an arbitrary state callback.
 
-## S-L0 reuse and changes
+`Policy.step` keys replay protection by `(owner, nonce)`, where owner is `Option V`. Unauthorized/replayed requests leave state and replay protection unchanged. `ExecutionBinding` requires consent for debits and backing or consent for deposits; relays are permitted. Its honest-owner row requires `SubmittedToSome` by actual inclusion time on actual blocks of valid runs, not on arbitrary syntactic decoder inputs. `ExecutionData` fixes the concrete model readers separately; `DynamicExtractionFaithful` certifies those very readers. These predicates need instance soundness proofs: calling a predicate `authorized` does not prove a signature valid. Ordinary transaction liveness still gives inclusion only.
 
-Unchanged: `Weight`, `mass`, `total`, `Snapshot`, reindexing, `Observations`, `StateWeights`,
-`System.weights`, `UnitWeights`, counted regimes, and the stock static correctness/bridges.
-`uses` continues to mean exact per-cut pairs. `readSnapshots` continues to mean certificate
-provenance and may include earlier triggers; **it is not renamed to governing tables**.
-The new interface supplies a separate governing projection and authenticated committed-log
-sources for both observables. The stock default has a shared unit seed; no corresponding
-arbitrary seed is introduced for dynamic accountability. Pending-decision comments in the
-S-L0 source are superseded by this proposal's explicit scopes, but are not edited here.
+`Source.chain` is the candidate certified/validated, `ledger` its capture-source block prefix, and `log` the exact committed extraction of that prefix. `Bound` authenticates the source, root, index, weights and positive total. `Policy.installed` determines which source logs govern a candidate; `Installed` rejects an old table attached cosmetically to a newer candidate. Bind requires tested sources to be installed for their common candidate, **not ancestors of the node's own final read**. An actual old certificate on an incompatible candidate remains testable.
 
-## Headline forms
+Governing tables are current installed tables, not staged-next or archived certificate history. They are nonempty, tied to the read chain, and their log projection is exactly the policy's installed list. Tested pairs are all eligible safety-relevant quorum checks, pass or fail, including catch-up re-verification. S-L0 `uses` is exactly their snapshot projection. Eligible checks exclude failures before authentication, not failed authenticated quorums. `DynamicExtractionFaithful` is the new model-level certification target. Its current abstract eligible-test predicate still needs concrete engine identification; an engine quorum-test primitive is the stronger alternative, not implemented here.
 
-`DynamicBehaviour` contains read/path binding, stamp faithfulness, Bind, the complete row
-table, handoff recurrence and adoption. `DynamicCorrect` adds adequacy, the seven weighted
-witness rows and changing adoption. `CorrectProtocol` dispatches on the optional capability.
-`CorrectProtocolOn` restricts only behaviour to the chosen environment class; clean adequacy
-and witnesses remain global. `CorrectProtocolWithExcuses` asks for the entire dynamic
-behaviour on a structural run or a named binding failure, keeping clean global witnesses.
-These are typechecked definitions. `Family.correct_of_obligations` proves component-level
-sufficiency by packaging the supplied rows and witnesses; it is **not** the stock L2→L0
-derivation from chain claims. The typed Goldilocks frontend is an implementation parameter,
-not an actual instantiated family or proved endpoint.
+Adoption is universal and independent of tests. One honest final read containing a fresh request starts the clock. Every governing source of a ready honest reader after the deadline must contain the request, even if a later request supersedes its effect. Unsuperseded requests additionally satisfy structural `Processed`: the source log contains the request and a first assigned handoff with the required current/finalized epoch gates. `processed_effect` derives semantic reflection, with explicit no-supersession premises before and after that handoff. Supersession witnesses a fresh, conflicting, same-owner request with a distinct nonce in the actual suffix.
+
+`ServiceBinding` describes a unit-cost no-accrual FIFO queue: empty initially, fresh requests appended, only an ordered prefix popped at handoff, the queue shortened by exactly that prefix, and one shared capacity bound per actual pop. Backlog equals the pending queue length, whose entries are fresh occurrences of earlier requests. Assignment is tied to actual pop membership, not a reservation at inclusion. Work conservation uses the eligible queue prefix; eligibility is required once the request gates hold. Variable-balance churn, rewards, leak, ejections and per-epoch deposit admission are **not** implemented: this is a Lite profile, not full EIP economics.
+
+The public deadline starts at max(inclusion cut, healing cut), includes a whole epoch for epoch-clock rounding, `(backlog + churn) / churn` handoff intervals for FIFO service, at least three further handoffs for capture/install/retirement of `{previous,current}`, and catch-up. `epoch_clock` proves the rounding conversion. `HandoffLive` requires actual marker time at or after the named cut, exact committed finalized epoch, and finalized-epoch progress by the interval. **The complete deadline derivation from queue and turnover is still open**, not hidden in a proof claim. In particular, head-of-line gates for earlier pending requests need a bound relative to the target request; queue order and capacity alone do not supply it. The immediate `popEffect` service profile also needs refinement for a policy that stages a table before activation. These are definition-level integration questions, not just missing Lean tactics. No archived table is asked to change.
+
+Healthy charges `< 1/3` faulty weight at the horizon in both members of every historical honest tested pair, including failed/pre-GST tests. This is stronger than pointwise charging. `FGObservationBudget` additionally covers governing/read-path snapshots at cuts with no tests, closing that agreement gap. The threshold is explicitly FG-specific, not an alleged generic `K.params.β` theorem. Sleepy/Outage charge `< 2/3` in one pair member at consumption with contract look-ahead. All counted AC rows remain: suitable for FG-only dynasties, too strong as a claimed generic weighted-AC churn contract.
+
+Accountability is unconditional on regimes. Conflicting honest reads require one common full positive authenticated indexed snapshot, the same capture ledger, provenance on both exact read chains, and evidence in the views at the two read cuts. Equal vectors alone do not suffice. Earlier triggers are permitted. Stage-zero rotation captures at the trigger block and rotates previous/current/next, but does **not yet establish** a certificate for a non-shared block on both read paths. That stronger non-shared-certificate provenance remains an explicit integration limitation.
+
+All seven activity/growth witness rows keep their weighted budgets on the very same run. `Changes` orders before/inclusion/after cuts and requires counterfactual request-caused weight change when that request is removed from replay. `DynamicActive` adds same-run L2 progress activity and a budget-bearing bad-proposer witness. Full all-environment dynamic non-vacuity is still open; the finite controls below are not a correct dynamic implementation.
+
+## S-L0 disposition
+
+Reuse unchanged: `Weight`, `mass`, `total`, `Snapshot`, all reindexing, `Observations`, `StateWeights`, `System.weights`, `UnitWeights`, counted regimes and static bridges. `uses` remains exact per-cut pairs. `readSnapshots` remains certificate provenance, **not governing tables**. New authenticated source/extraction and governing fields sit alongside them. No coordinate hull, arbitrary dynamic accountability seed or default churn/decay slack is added. A future decaying-safety profile needs conservation/budget, queue order and proved slack.
 
 ## Exact old → new Challenge inventory
 
-All eight certified declarations are covered below. This is a migration specification,
-not an edit of `Challenge.lean`. Keep all old setup, timing, profile, finite-type and
-optimality quantifiers unless the replacement explicitly adds one. Let `A` be a
-problem-fixed optional advertisement at each validator type, and `F` its implementation.
-`CP`, `CPOn`, `CPExc` below mean the three C1 definitions, including their static branch.
+The absent-capability branch preserves **all eight stock statement types verbatim** through aliases below. No quantifier, activity clause, profile or engine failure is replaced by packaging. Optional correctness adds a dynamic branch; separate dynamic targets supplement rather than weaken the static statements.
 
-| Challenge statement | Old → proposed new |
+| Existing Challenge statement | Absent: exact old → new | Additional dynamic target |
+|---|---|---|
+| `Review.obligationsSufficient` | `Review.ObligationsSufficient` → same type | `DynamicObligationsSufficient C F K`: named weighted proposal-level claims/fit/tolerance/guard, binding/fidelity/service/adoption/activity obligations imply dynamic correctness of that compiled shape. Proof remains open. |
+| `Review.obligationsSufficientOn` | `Review.ObligationsSufficientOn` → same type | `DynamicObligationsSufficientOn C F K R`: restricts chain claims to `R`; concludes `DynamicCorrectOn`, keeping clean witnesses and adequacy global. Its binding/service obligations are deliberately stronger, global premises. Proof remains open. |
+| `Review.regimesRealizable` | `Review.RegimesRealizable` → same type | `DynamicRegimesRealizable` separately requires `DynamicActive`, including budget-bearing bad proposer on the same run. It is not asserted to follow from stock fit/tolerance alone; `dynamic_regimes_of_obligations` projects the explicitly required activity. |
+| `Review.logFaithful` | `Review.LogFaithful` → same type | `DynamicExtractionFaithful`: committed requests/handoffs, roots, stamps and actual eligible tests. Concrete model identification remains open. |
+| `Review.heldIffServed` | `Review.HeldIffServed` → same type | No change; neither authentication nor adoption is inferred from held/served. |
+| `Goldilocks.meetsObligations` | `Goldilocks.MeetsObligations` → same type | `DynamicShapeObligations` is the proposed obligation record; a concrete policy-built Goldilocks `Meets` endpoint/profile identification is still missing. |
+| `Goldilocks.goldilocksCorrect` | `Goldilocks.GoldilocksCorrect` → same type | `DynamicGoldilocksCorrect` fixes class, shape/progress and public Service in the type, with the original optimality conjunct; identification with the actual policy-built FG family remains unfinished. |
+| `Goldilocks.goldilocksCorrectWithExcuses` | `Goldilocks.GoldilocksCorrectWithExcuses` → same type | `DynamicGoldilocksCorrectWithExcuses` uses actual compiled `StructuralValid`/`BindingFailure`, never caller-supplied `True`, and retains global laws; concrete policy identity still needs completion. |
+
+`PackagingExperiment` is retained only to make the earlier experiment inspectable and preserve its static controls. Its packaging/projection lemmas are **not** L2 sufficiency or new Challenge statements. Its implementation-owned Service and freely supplied failure predicates are not the current headline contract.
+
+## Per-review map
+
+Status means implemented definition/control, **not** protocol proof or reviewer approval.
+
+| Review item | Implementation and remaining issue |
 |---|---|
-| `Review.obligationsSufficient` | `ShapeObligations family K → ∀ V, Consensus.CorrectProtocol S X K` → draft `ObligationsSufficient`: `∀ F K, F.Obligations K → F.correct K`. The draft explicitly supplies L0 components; the genuine L2 replacement must retain progress fit/tolerance, output validity and guard-idle and derive those components from concrete chain claims/extraction. |
-| `Review.regimesRealizable` | Stock admissibility + progress fit + tolerance imply `RealizableActive` → draft `RegimesRealizable`: `∀ F K, F.Obligations K → F.Witnesses K`. This only projects supplied witnesses. The future L2 theorem must also retain same-witness progress activity/bad-proposer clauses. No generic weighted witness construction from fit/tolerance alone is claimed. |
-| `Review.logFaithful` | **Identical statement**, binder for binder. Observation extensions do not change sent/received/inbox or environment tagging. New policy-log fidelity is an additional obligation, not a weakening of communication fidelity. |
-| `Review.heldIffServed` | **Identical statement**, binder for binder. Honest deadline, horizon and execution-validity hypotheses remain. Neither adoption nor authorization is inferred from this theorem. |
-| `Review.obligationsSufficientOn` | `ShapeObligationsOn family K R → ∀ V, Consensus.CorrectProtocolOn S X K (R V)` → draft `ObligationsSufficientOn`: `∀ F K R, F.ObligationsOn K R → F.correctOn K R`. Restrict dynamic behaviour only; keep adequacy and all clean witnesses unrestricted. Component-level packaging, not an L2 derivation. |
-| `Goldilocks.meetsObligations` | `∀ setup assumptions, ShapeObligationsAs .ebbAndFlow (goldilocks setup) K` → draft `MeetsObligations I`: `∀ setup assumptions, (I.family setup).Obligations K`. `I : GoldilocksImplementation` must ultimately identify the actual policy-built FG/AC family, stock at absence. This component frontend does not yet assert the exact .ebbAndFlow profile or L2 validity/fit/tolerance/guard obligations: those remain required before certification. |
-| `Goldilocks.goldilocksCorrect` | `∀ setup assumptions V, Consensus.CorrectProtocol S X K ∧ K.params.OptimalFaultTolerance` → draft `GoldilocksCorrect I`: `∀ setup assumptions, (I.family setup).correct K ∧ K.params.OptimalFaultTolerance`. Fractions and timing assumptions are unchanged; the family fixes advertisement/implementation before runs. Replace C0's arbitrary positive/WitnessNoop registry quantifier with problem-fixed policies. |
-| `Goldilocks.goldilocksCorrectWithExcuses` | Stock `CorrectProtocolWithExcuses S X K StructuralValid BindingFailure` → draft `GoldilocksCorrectWithExcuses I`: `∀ setup assumptions V, CPExc ((I.family setup).system V) ((I.family setup).progress V) K ((I.family setup).advertisement V) ((I.family setup).implementation V) (I.structural setup V) (I.failure setup V) (I.policyStructural setup V) (I.policyFailure setup V)`. Concrete instantiation must use the actual engine predicates. Retain the single-run disjunction, global monotone laws, and clean global witnesses. |
+| Astra 1 | At least three handoffs, full-epoch slack, actual marker inclusion/finalized stamps; `epoch_clock` proved. Full queue/turnover deadline derivation open. |
+| Astra 2 | Unconditional prefix, semantic conflicts, actual suffix, queue append/pop/rank/capacity/work conservation, ordered causal Changes, structural Processed. Concrete FIFO policy inhabitant and deadline proof open. |
+| Astra 3 | Approved list decoder (root lookup depends on the run's fixed hash), same-block ordering, parent-linked candidate/read blocks, exact entry time/finality, same candidate test pair, P0/P1 provenance alternatives, prefix extraction scoped to retained chains. Concrete engine extraction and precise P0/P1 capture-index mapping open. |
+| Astra 4 | Owner consent/backing and owner/nonce scope; unauthorized/replay no-op; eligible authenticated tests include failures. Concrete soundness/model test identification open. |
+| Astra 5 | Explicit FG thresholds, named class, compiled shape/progress and stock aliases, separate weighted L2 targets; Lite economics only. Actual policy-built Goldilocks endpoint still open. |
+| Neon 1 | Backlog tied to queue length, queue generated by fresh earlier requests and only shortened by ordered pops. Full queue inhabitant open. |
+| Neon 2 | Both accountability source chains equal exact `readChain`s; `PathBinding` has the same tie. |
+| Neon 3 | Governing exact installed-log image and extra horizon budget on governing/read-path sources; tests share candidate and exact `uses`. Model extraction prevents poisoned/empty tests only after concrete certification. |
+| Neon 4 | `FGPolicy.decode : Nat → List Tx`. |
+| Neon 5 | Explicit handoff count ≥3 and epoch slack; actual marker-time/finality row. Complete timing proof open. |
+| Neon 6 | Sum `Claim` removes unused static/dynamic branch arguments; static eight aliases unchanged; Service belongs to `CapabilityContract`. Historical packaging isolated. |
+| Opus F1 | `Policy.installed`, `Installed`, Bind source selection, governing exactness, removed free `adopted`; `Control.stale_not_installed` rejects cosmetic genesis; failed-fork control retained. Concrete policy selection proof open. |
+| Opus F2 | Exact `requestProjection` plus decoder/read binding. Erasing included requests now violates execution binding. |
+| Opus F3 | Queue-defined rank through exact init/append/drop equations and fresh occurrence provenance; Adoption/Changes use structural Processed, with semantic `processed_effect`. Concrete FIFO instance open. |
+| Opus F4 | Request prefix unconditional; supersession excuses only processing/effect. |
+| Opus F5 | `owner : Tx → Option V`, replay key `(owner,nonce)`, honest-owner `SubmittedToSome`; `Control.cross_owner_fresh` disproves cross-owner burning. |
+| Opus F6 | Separate `DynamicExtractionFaithful` certification target. Engine primitive documented alternative. Abstract eligible-test/source predicates still need concrete model definitions before certification. |
+| Opus F7 | Eight stock types unchanged; contract Service, named class/compiled progress, genuine proposal-level weighted targets including On, actual engine excuses, optimality and global laws. Actual dynamic FG identification and sufficiency proofs remain incomplete. |
+| Opus F8 | Same source ledger, full snapshot equality, root equals capture-prefix last block. Stage-zero capture supports trigger identity, not yet non-shared certified-block provenance; documented limitation. |
+| Opus F9 | Actual marker-time/finalized epoch; full epoch clock allowance; assignment tied to handoff pop, not inclusion reservation; FIFO backlog wait uses handoff intervals. Full gate/turnover proof open. |
+| Opus F10 | `CapabilityContract.service`, not implementation timing, governs current headline/targets. Counted-AC scope explicitly FG-only. Historical packaging not a replacement. |
 
-All eight draft statement forms are typechecked (the two unchanged communication forms
-are aliases). `obligationsSufficient`, `obligationsSufficientOn` and `regimesRealizable`
-prove only the stated component packaging/projection. **The L2 adapter is still missing:**
-replacing a genuine chain-shape sufficiency theorem by packaging L0 components loses a
-substantial result. These are reviewable headline shapes, not certification-ready
-replacements. The implementation record also needs concrete identification with the
-policy-built Goldilocks node and exact profile before promotion.
+## Proved controls and validation
 
-## Proofs and controls
-
-- `static_iff`, `static_on_iff`, `static_excuses_iff`: under `UnitWeights`, the absent
-  capability reduces exactly to the corresponding stock definition for **any** system.
-  `goldilocks_unitWeights`, `epbs_unitWeights` instantiate the actual compiled/default
-  observations; `goldilocks_static`, `epbs_static` prove concrete stock correctness
-  reductions. Neither asserts a proof of the underlying stock correctness proposition.
-- `unauthorized_inert`, `replay_inert`, `unit_snapshot`: generic replay checks.
-- `Control.admissible`, `serves`, `capacity`, `advertised`: a genuine nonconstant policy
-  belongs to a nonempty advertised class. Only backed transaction 7 activates key 1;
-  malformed 8 is inert. Weights change from `(1,0)` to `(1,1)` at a handoff.
-- `Control.bind`, `reads`, `paths`, `horizon_budget`, `pair_budget`: exact-source binding
-  and budgets hold in the finite control. `governing_adoption` proves all observations
-  after cut 1 contain and reflect the request, independent of any testing antecedent.
-- `Control.rejected_fork`: a safety-relevant test of incompatible chain `[8]` fails its
-  empty-signer quorum, while Bind and both budgets hold. Requiring own-final-read
-  ancestry would wrongly reject this control. `changing_adoption` also checks invalid
-  inclusions and replay do not change the result.
-
-The finite control is **not** an inhabitant of `DynamicCorrect`: it does not cover every
-environment/delay, all seven clean witness families, or prove the full universal adoption
-and handoff rows. It is not a correct dynamic protocol implementation. That larger
-non-vacuity theorem remains open; there is no proof stub disguised as a theorem.
-
-## Review blockers before promotion
-
-1. Define and prove concrete extraction/authentication, including failed/catch-up tests,
-   source-root identity, committed handoff fidelity and stamp monotonicity. L0 cannot
-   establish these operational meanings for arbitrary opaque observations.
-2. Review policy service strength: `persists` assumes no unrelated administrative change
-   erases a reflected request. It suits the simple credit policy, not arbitrary future
-   balance drift. Shared capacity currently counts unit requests, not weighted amounts.
-3. Prove HandoffLive and adoption for the actual FG/AC composition; the stated deadline
-   is a required bound, **not yet derived** from the policy service fields and recurrence.
-   In particular finalized-epoch progress must pay the gate and handoff wait.
-4. Supply L2 obligations and actual dynamic family identification. Keep the L2
-   bad-proposer activity requirement, not just the seven L0 witness rows.
-5. Construct a full dynamic non-vacuity family, including unbounded delays and growth
-   witnesses, before treating the optional capability as ready for a trusted statement.
-
-## Validation
-
-The draft is checked separately with warnings treated as errors by
-`python3 drafts/check-valset.py`. Its imports were built through memory-limited heavy
-jobs. `python3 -I scripts/check-boundaries.py` passes. The repository changed-mode gate
-against `d90944272c` passes; it deliberately skips the library build, declaration audit
-and trusted snapshots because only isolated drafts/notes changed. Consequently that
-gate does **not** substitute for the direct draft typecheck. Full certification and
-comparator replay are not run or claimed for this proposal.
+- New-headline `static_iff`, `static_on_iff`, `goldilocks_static`, `epbs_static`: actual stock systems reduce under unit observations. Historical `PackagingExperiment` also contains the old generic On/excuses controls, not proofs of stock correctness itself.
+- Generic `unauthorized_inert`, `replay_inert`, `unit_snapshot`, `epoch_clock`, `processed_effect`; `dynamic_regimes_of_obligations` is explicitly only a projection, not a witness construction.
+- Finite controls: admitted nonconstant policy `(1,0) → (1,1)`, exact Bind/read/path, budgets, every later governing source contains and reflects the request, incompatible failed-fork test, invalid/replayed requests inert, stale-source rejection and cross-owner freshness.
+- These controls do not establish full `DynamicCorrect`, service binding or all weighted activity families. No `sorry` or axiom is used to conceal the open targets.
+- Changed-mode gate against `d90944272c` passed with 35 skipped steps and an incomplete report-only sorry inventory (its target was not built). It builds no library module for this isolated draft. No CI checks ran for the WIP checkpoint; full certification has not run. The isolated draft must always be checked directly; library changed-mode checks deliberately skip it.
