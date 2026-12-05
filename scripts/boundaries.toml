@@ -263,9 +263,10 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot"]
 reason = "Sleepy same-slot event agreement reuses the shared regular-majority comparison."
 
 [[exception]]
-from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant"]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay"]
-reason = "Sleepy timing reuses the ePBS regular tally classification of an AC step."
+reason = "Sleepy timing and tally indexing reuse the ePBS tally classification of an AC step."
 
 [[layer]]
 name = "Init"
@@ -1584,6 +1585,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HonestHead",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Prefix",
