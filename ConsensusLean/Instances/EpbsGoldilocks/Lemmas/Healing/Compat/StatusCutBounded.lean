@@ -1,9 +1,14 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 
 /-! # Source comparison at a bounded cast
 
@@ -16,6 +21,67 @@ public section
 namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- A stored high lock at a node honest at reset has an absolute floor. Its writing read
+confirmed a descendant of its present target, so the node already held a high block then.
+A regular write can label the previous slot; an optimistic write cannot. -/
+theorem highHeldLock_slot_floor (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g : Time} {v : V} {n : Nat} {l : Lock}
+    (hn : n ≤ r.2.events.length) (hvn : r.2.point.HonestAt v (r.2.cutTime n))
+    (hvr : r.2.point.HonestAt v (resetCut r g))
+    (hl : l ∈ (Reads.atCut r v n).node.ac.locks) (hH : HighAt r (resetHeight r g) l.target.root) :
+    (g / (4 * r.1.ΔAC)).toNat + 2 ≤ l.slot := by
+  obtain ⟨j, hjn, q, hq, hqs, -, -, x, hx, hPath⟩ := writer_atCut v n l hl
+  have hj : j < r.2.events.length := hjn.trans_le hn
+  have hvj : r.2.point.HonestAt v (r.2.cutTime (j + 1)) :=
+    fun hf => hvn (r.2.point.faultyAt_mono (cutTime_le hv (by omega) hn) hf)
+  obtain ⟨hqt, hRet⟩ := tally_frame_retained r.2 (show r.2.ExecutionValid from hv) v j hj q hq
+  have hc : Compat.Confirms (Family.params (Reads.atCut r v j)) q x := hx
+  have hxB : ∃ B ∈ q.frame.tree, B.root = x.root := by
+    rcases Compat.confirms_iff.mp hc with ⟨-, h⟩ | ⟨-, _, _, h⟩
+    · obtain ⟨B, hB, -, hBr, -⟩ := (Confirmation.deepest_spec h).1.1
+      exact ⟨B, hB, hBr⟩
+    · unfold Confirmation.optimisticSelect at h
+      dsimp only at h
+      split at h <;> try contradiction
+      obtain ⟨B, hB, -, hBr, -⟩ := (Confirmation.deepest_spec h).1.1
+      exact ⟨B, hB, hBr⟩
+  obtain ⟨B, hB, hBr⟩ := hxB
+  obtain ⟨X, hX, rfl⟩ := hRet hB
+  obtain ⟨F, hF, -⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v n)).2.2.1 l hl
+  have hsub := store_subset_honestBlocks hv hn hvn
+  have hExt : RunExtends r ⟨l.target.root, l.target.status⟩ x :=
+    runExtends_of_local hsub (hsub hF) hPath
+  obtain ⟨w, k, _, _, Y, hY, hYr, hYH⟩ := highAt_iff.mp
+    (highAt_of_runExtends hv hnc hH hExt (Nat.succ_le_of_lt hj) hvj ⟨X, hX, hBr⟩)
+  have hcoh := (heldBlocks_coherent hv hnc).1
+  have held {u : V} {i : Nat} {D : Beacon (Fintype.card V)}
+      (h : D ∈ (Reads.atCut r u i).node.fg.tree) : D ∈ FGProjection.RunCuts.HeldBlocks r :=
+    FGProjection.RunCuts.mem_heldBlocks.mpr ⟨u, i, h⟩
+  obtain rfl : Y = X := hcoh (held hY) (held hX) (hYr.trans hBr.symm)
+  have hr (u : V) (i : Nat) := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r u i)).1
+  rw [ProtocolBlocks.σ_eq_of_mem (hr w k) (hr v (j + 1)) hcoh
+    (fun _ h => held h) (fun _ h => held h) hY hX] at hYH
+  have ht := resetCut_lt_of_high hv hnc hvr (Nat.succ_le_of_lt hj) hX hYH
+  rw [resetCut_eq, ← hqt] at ht
+  by_contra hf
+  have hΔ := r.1.ΔAC_pos
+  have hs : ((l.slot + 1 : Nat) : Time) + 1 ≤
+      (((g / (4 * r.1.ΔAC)).toNat + 3 : Nat) : Time) := by exact_mod_cast (by omega)
+  have hmul := mul_le_mul_of_nonneg_left hs (show 0 ≤ 4 * r.1.ΔAC by positivity)
+  rcases Compat.confirms_iff.mp hc with ⟨hreg, -⟩ | ⟨hopt, -⟩
+  · obtain ⟨-, -, -, -, A, hA, -⟩ := Family.regular_event hv v hq hreg
+    have h := (AC.regTally_iff.mp hA).1
+    change q.time = 4 * r.1.ΔAC * (q.slot + 1 : Nat) + 2 * r.1.ΔAC at h
+    rw [hqs] at h
+    rw [mul_add, mul_one] at hmul
+    linarith
+  · have h := (AC.optTally_iff.mp (Family.optimistic_event hv v hq hopt)).2.1
+    change q.time < 4 * r.1.ΔAC * q.slot + 2 * r.1.ΔAC at h
+    rw [hqs] at h
+    push_cast at hmul ht
+    simp only [mul_add, mul_one] at hmul ht
+    nlinarith
 
 /-- A live lock above a sibling at a cast by `z` is an induction source, unless it is
 strictly older and can be carried directly to the source slot's earlier counted ballot.
@@ -70,6 +136,37 @@ theorem statusCutSourceBy_bounded_highSource (hv : (epbsSystem ep V).Valid r)
   · have hLσ := (highSourceLock_iff.mp hSrc).1.slot_ge
     exact Or.inr ⟨by omega,
       hEarly L n hSrc hn hnz hst c j hc hjz hlt st' hst' hne l₀ hl₀ hLive (by omega) hLine⟩
+
+/-- At the reset floor, no boundary carry is needed. A later cast is at or after reset,
+so its honest caster was honest at reset. Every sibling-line lock in its store then clears
+the same absolute floor, even if it is older than the source. -/
+theorem statusCutSourceBy_resetHigh (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} :
+    StatusCutSourceBy r (fun L n =>
+      HighSourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) (resetHeight r g) L n ∧
+        n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) z := by
+  intro L n hL _ c j hc hjz hlt st' _ _ l₀ hl₀ _ hLine
+  have hLslot := (highSourceLock_iff.mp hL.1).1.slot_ge
+  have hLhigh := (highSourceLock_iff.mp hL.1).2
+  have hj := emittedAt_lt_length hv hc
+  obtain ⟨q, hq, -, hHon⟩ := emittedAt_iff.mp hc
+  have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hj q hq).1
+  have hvj : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (j + 1)) := hqt ▸ hHon
+  have hvpre : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime j) :=
+    fun hf => hvj (r.2.point.faultyAt_mono (cutTime_le hv (Nat.le_succ j) hj) hf)
+  have hslot : (g / (4 * r.1.ΔAC)).toNat + 3 ≤ c.slot := by omega
+  have hreset : resetCut r g ≤ r.2.cutTime (j + 1) := by
+    rw [resetCut_eq]
+    exact (mul_le_mul_of_nonneg_left (by exact_mod_cast hslot)
+      (show 0 ≤ 4 * r.1.ΔAC by linarith [r.1.ΔAC_pos])).trans
+      (emittedAt_time hv hc).1
+  have hvreset : r.2.point.HonestAt (r.2.key c.signer) (resetCut r g) :=
+    fun hf => hvj (r.2.point.faultyAt_mono hreset hf)
+  obtain ⟨B, hB, hBr⟩ :=
+    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key c.signer) j)).2.2.1 l₀ hl₀
+  have hHigh := highAt_of_runExtends hv hnc hLhigh hLine hj.le hvpre ⟨B, hB, hBr⟩
+  exact Or.inl (boundedHighSource_of_sibling_at_cast hv hnc hLhigh hc hjz hl₀
+    (highHeldLock_slot_floor hv hnc hj.le hvpre hvreset hl₀ hHigh) hLine)
 
 /-- Source comparison only uses closure at the current cast. The older-anchor case invokes
 the induction hypothesis at the source's earlier counted ballot, not at the current cast. -/
