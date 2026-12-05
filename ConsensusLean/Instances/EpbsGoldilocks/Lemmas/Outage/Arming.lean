@@ -176,14 +176,50 @@ theorem regular_arms_slow_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   exact List.mem_append_left _ (List.mem_append_right _ (List.mem_singleton_self _))
 
 open Classical in
-/-- A joined regular tick keeps the locks and saved rows of the regular update.
+/-- A restored result above `a` covers the regular record even if it is vetoed.
+In that case the anchor must be above `a` and backed by a rooted stored lock. -/
+theorem regular_record_extends_of_cover {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {s : Nat} {a x : Node}
+    (hresult : Confirmation.getConfirmation Φ s
+      { A.headView Φ s ⊤ with
+        support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support } = some x)
+    (hax : Extends Φ a x) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
+    (hAnchor : Extends Φ a (anchor sp A Φ t) ∨ Extends Φ (anchor sp A Φ t) a)
+    (recordCovers_atCut : ∀ l ∈ A.locks, (∃ B ∈ Φ.tree, B.root = l.target.root) →
+      Extends Φ a l.target → Extends Φ a A.latestConfirmed) :
+    Extends Φ a (regular sp A Φ t s).latestConfirmed := by
+  unfold regular
+  dsimp only
+  rw [hresult]
+  dsimp only
+  by_cases hv : veto sp A Φ t x
+  · simp only [hv, ↓reduceIte]
+    have ha := hAnchor.resolve_right fun h => hv.2 (h.trans hax)
+    have hlock : ∃ l ∈ live sp A Φ t, l.target = anchor sp A Φ t := by
+      unfold anchor
+      cases h : Confirmation.deepest Φ (fun z => ∃ l ∈ live sp A Φ t, l.target = z) with
+      | some z => exact (Confirmation.deepest_spec h).1
+      | none =>
+        have he : anchor sp A Φ t = ⟨Φ.F.root, .pending⟩ := by unfold anchor; rw [h]; rfl
+        exact (hv.2 (he.symm ▸ hFa.trans hax)).elim
+    obtain ⟨l, hl, hla⟩ := hlock
+    obtain ⟨m, hm, _, hr, _, _, _, _, hlm⟩ := mem_live hl
+    exact recordCovers_atCut m hm hr ((hla ▸ ha).trans hlm)
+  · simp only [hv, ↓reduceIte, record]
+    split
+    · exact hax.trans (by assumption)
+    · exact hax
+
+open Classical in
+/-- A joined regular tick keeps the locks, saved rows and confirmation record of the update.
 The subsequent PTC walk supplies a tally and a duty head, not a persistent unlock. -/
 theorem tick_keeps_regular {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     {Φ : Frame sp.n} {t : Time} {s : Nat} (self : Fin sp.n)
     (hjoin : joined sp A t) (hslot : sp.slot t = s + 1)
     (ht : t = sp.ts ↑(s + 1) + 2 * sp.Δ) :
     (tick sp A Φ t self).1.locks = (regular sp A Φ t s).locks ∧
-      (tick sp A Φ t self).1.saved = (regular sp A Φ t s).saved := by
+      (tick sp A Φ t self).1.saved = (regular sp A Φ t s).saved ∧
+      (tick sp A Φ t self).1.latestConfirmed = (regular sp A Φ t s).latestConfirmed := by
   have hnot : t ≠ sp.ts ↑(s + 1) + sp.Δ := by
     rw [ht]
     have hΔ := sp.toParams.hΔ
@@ -193,7 +229,7 @@ theorem tick_keeps_regular {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   dsimp only
   rw [ite_eq_right (not_not_intro hjoin), hslot, ite_eq_right hnot, ite_eq_left ht,
     ite_eq_right (Nat.succ_ne_zero s), Nat.add_sub_cancel]
-  split <;> exact ⟨rfl, rfl⟩
+  split <;> exact ⟨rfl, rfl, rfl⟩
 
 open Classical in
 /-- The regular tally is present among the new rows even when the tick also
@@ -620,7 +656,11 @@ theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {
         e.acPost.saved = (AC.regular sp A Φ g s).saved ∧
         (∀ v : HeadVote (Fintype.card V), v.slot = s → Consumes e g (.head v)) ∧
         (∀ B ∈ ℓ.frame.tree, ∀ P : Envelope (Fintype.card V), P.Binds B id →
-          Consumes e g (.envelope P)) := by
+          Consumes e g (.envelope P)) ∧
+        e.acPost.latestConfirmed = (AC.regular sp A Φ g s).latestConfirmed ∧
+        e.acPre.locks = (Reads.atCut r y i).node.ac.locks ∧
+        e.acPre.latestConfirmed = (Reads.atCut r y i).node.ac.latestConfirmed ∧
+        ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y i).node := by
   let a : Time := 4 * r.1.ΔAC * s
   let g : Time := a + 6 * r.1.ΔAC
   have hΔ := r.1.ΔAC_pos
@@ -662,9 +702,9 @@ theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {
     unfold AC.joined
     rw [hslot, show ((s + 1 : Nat) : Int) - 1 = s by omega]
     exact restart_le_of_awake_tick hv hi (fun u hu hg' => awake u hu (hg'.trans ht))
-  obtain ⟨hl, hs⟩ := AC.tick_keeps_regular L.key hjoin hslot hphase (Φ := eraseFrame f)
+  obtain ⟨hl, hs, hr⟩ := AC.tick_keeps_regular L.key hjoin hslot hphase (Φ := eraseFrame f)
   obtain ⟨q, hq, hqs⟩ := AC.tick_reads_regular_head L.key hjoin hslot hphase (Φ := eraseFrame f)
-  refine ⟨i, _, _, hic, htick, hi, hlog, rfl, rfl, hjoin, hslot, hl, hs, ?_, ?_⟩
+  refine ⟨i, _, _, hic, htick, hi, hlog, rfl, rfl, hjoin, hslot, hl, hs, ?_, ?_, hr, rfl, rfl, rfl⟩
   · intro v hvslot
     exact ⟨_, rfl, hjoin, Or.inl ⟨q, hq, hqs.trans hvslot.symm⟩⟩
   · intro B hB P hP
@@ -774,7 +814,7 @@ theorem regular_gate_arms (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) (a 
       let Φ := eraseFrame ℓ.frame
       RunExtends r a ⟨Φ.F.root, .pending⟩ ∨
         ∃ x, Extends Φ a x ∧ (⟨x, s, false, s + ep.k⟩ : Lock) ∈ e.acPost.locks := by
-  obtain ⟨i, e, ℓ, _, ht, _, he, hc, hk, _, _, hLocks, _, _, _⟩ :=
+  obtain ⟨i, e, ℓ, _, ht, _, he, hc, hk, _, _, hLocks, _, _, _, _, _, _, _⟩ :=
     regular_gate_logged hv s le_rfl horizon honest awake
   refine ⟨i, e, ℓ, ht, he, hc, hk, ?_⟩
   rcases coverOrRows i e ℓ ht he hc hk with hF | ⟨hTree, hRoot, hcan, hn, hVeto, hresult, hrows⟩
