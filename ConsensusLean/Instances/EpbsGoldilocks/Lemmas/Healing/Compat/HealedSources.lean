@@ -276,6 +276,84 @@ theorem confirmedEvents_comparable_of_sources (hv : (epbsSystem ep V).Valid r) [
   · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans htl h))
   · exact nodesComparable_of_common hv hnc htl h
 
+/-- `ConfirmedEvent` with the slot `m` of the confirmation exposed: the regular tally's slot for a
+regular result (vetoed or not), the call's slot for a successful optimistic selection. -/
+def ConfirmedEventAt (r : (epbsSystem ep V).Run) (y : V) (i p : Nat) (x : Node) (m : Nat) :
+    Prop :=
+  ∃ e, (eventLog r y i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
+  ((∃ q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length),
+    q.kind = .regular ∧ q.slot = m ∧ Confirmation.getConfirmation q.frame q.slot q.heads = some x) ∨
+    let sp := Family.params (Reads.atCut r y i)
+    let t := evtTime r i
+    let Φ := eraseFrame ℓ.frame
+    sp.slot t = m ∧ ∃ U, OptimisticInput e ℓ t U ∧ Confirmation.optimisticSelect sp Φ t
+      (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some x)
+
+/-- Every confirmation event has its slot. -/
+theorem ConfirmedEvent.at {y : V} {i p : Nat} {x : Node} (h : ConfirmedEvent r y i p x) :
+    ∃ m, ConfirmedEventAt r y i p x m := by
+  obtain ⟨e, he, ℓ, hc, h | h⟩ := h
+  · obtain ⟨q, hq, hk, hx⟩ := h
+    exact ⟨q.slot, e, he, ℓ, hc, Or.inl ⟨q, hq, hk, rfl, hx⟩⟩
+  · exact ⟨_, e, he, ℓ, hc, Or.inr ⟨rfl, h⟩⟩
+
+/-- **Named input: confirmations are carried.** A confirmation output `x` of slot `m`
+(`ConfirmedEventAt`) by a reader honest at its event in `(d, z]` is below every honest ballot of a
+later slot cast by `z`, and comparable with every reset source of slot at most `m`. -/
+def ConfirmationCarried (r : (epbsSystem ep V).Run) (g z d : Time) : Prop :=
+  ∀ v e p x m, ConfirmedEventAt r v e p x m →
+    d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) →
+    (∀ c j, EmittedAt r c j → m < c.slot → r.2.cutTime (j + 1) ≤ z → RunExtends r x c.target) ∧
+    (∀ l n, ResetSources r g z l n → l.slot ≤ m → NodesComparable r l.target x)
+
+theorem confirmationCarried_iff {g z d : Time} : ConfirmationCarried r g z d ↔
+    ∀ v e p x m, ConfirmedEventAt r v e p x m →
+      d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) →
+      (∀ c j, EmittedAt r c j → m < c.slot → r.2.cutTime (j + 1) ≤ z →
+        RunExtends r x c.target) ∧
+      (∀ l n, ResetSources r g z l n → l.slot ≤ m → NodesComparable r l.target x) := Iff.rfl
+
+/-- **The regular special case of `ConfirmationCarried`'s carry clause**: a regular confirmation
+of slot `m` by a reader honest at its event in `(d, z]` is below every honest ballot of a later
+slot cast by `z`. -/
+def RegularConfirmationCarried (r : (epbsSystem ep V).Run) (d z : Time) : Prop :=
+  ∀ (v : V) (e p : Nat) (en : LogEntry (Family.params (Reads.atCut r v e))) ℓ,
+    (eventLog r v e)[p]? = some en → en.cut = .ac ℓ →
+    ∀ q ∈ en.acPost.tallies.take (en.acPost.tallies.length - en.acPre.tallies.length),
+      q.kind = .regular → ∀ x, Confirmation.getConfirmation q.frame q.slot q.heads = some x →
+      d < evtTime r e → evtTime r e ≤ z → r.2.point.HonestAt v (evtTime r e) →
+      ∀ c j, EmittedAt r c j → q.slot < c.slot → r.2.cutTime (j + 1) ≤ z →
+        RunExtends r x c.target
+
+theorem ConfirmationCarried.regular {g z d : Time} (h : ConfirmationCarried r g z d) :
+    RegularConfirmationCarried r d z :=
+  fun v e p en ℓ he hc q hq hk x hx hd hz hon =>
+    (h v e p x q.slot ⟨en, he, ℓ, hc, Or.inl ⟨q, hq, hk, rfl, hx⟩⟩ hd hz hon).1
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **`SourceEventComparable` from `ConfirmationCarried`.** A reset source of slot at most the
+confirmation's slot by the comparison clause; a later one through its counted honest ballot
+(`boundedHighSource_counted`), above both the source's target and, by the carry clause, the
+confirmation's output. -/
+theorem sourceEventComparable_of_carried (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z d : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) (hCC : ConfirmationCarried r g z d) :
+    SourceEventComparable r g z d := by
+  have hΔ := r.1.ΔAC_pos
+  have hgσ : g ≤ 4 * r.1.ΔAC * ((g / (4 * r.1.ΔAC)).toNat + 2 : Nat) :=
+    (g_lt_slot_start g _ (by positivity)).le.trans
+      (mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.le_succ _) (by positivity))
+  have hF₂ := committeeHonestHalf_of_healthy_gst hv hD.2.2.1 hgσ
+  intro v e p x hd hz hon hx l n hl
+  obtain ⟨m, hxm⟩ := hx.at
+  obtain ⟨hcarry, hcmp⟩ := hCC v e p x m hxm hd hz hon
+  by_cases hlm : l.slot ≤ m
+  · exact hcmp l n hl hlm
+  obtain ⟨-, c, j, hjn, hc, hcs, hlc, -⟩ :=
+    boundedHighSource_counted hv hnc hD hF₂ hl.1 hl.2.1 hl.2.2
+  have hjz : r.2.cutTime (j + 1) ≤ z := (cutTime_le hv (by omega) hl.2.1).trans hl.2.2
+  exact nodesComparable_of_common hv hnc hlc (hcarry c j hc (by omega) hjz)
+
 end Consensus.EpbsGoldilocks
 
 end
