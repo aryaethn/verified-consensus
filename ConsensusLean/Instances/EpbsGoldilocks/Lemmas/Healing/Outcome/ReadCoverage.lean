@@ -26,6 +26,35 @@ namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
+private theorem confirmed_read_below_floor_of_genesis_record {y : V} {j : Nat}
+    (hgen : (Reads.atCut r y j).node.ac.latestConfirmed = ⟨ep.genesisRoot, .pending⟩) :
+    Extends (Goldilocks.Node.frame (Reads.atCut r y j).node)
+      (confirmedReadAtCut r y j) ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ := by
+  obtain ⟨hfx, hx | hx⟩ := confirmedReadAtCut_record_or_floor r y j
+  · rw [hx]
+    exact .refl
+  -- The path to genesis must start at genesis: genesis has no parent.
+  have hF := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2
+  have hf : (Goldilocks.Node.frame (Reads.atCut r y j).node).F ∈
+      (Goldilocks.Node.frame (Reads.atCut r y j).node).tree := ⟨hF, .refl⟩
+  obtain ⟨G, hG, hGr⟩ := root_of_extends ⟨_, hf, rfl⟩ (hfx.trans hx)
+  have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
+  have hstore := Goldilocks.Store.accepted_tree _ _ _ _ hreach
+  have heq : G = (Family.params (Reads.atCut r y j)).toParams.genesisBlock
+      (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload := by
+    apply hstore.2.1.1 hG.1 hstore.2.2.1
+    exact hGr.trans (congrArg Node.root hgen)
+  have hparent : G.parent = none := by rw [heq]; rfl
+  have hFG := hG.2
+  have hFeq : (Reads.atCut r y j).node.fg.F = G := by
+    rcases hFG.cases_tail with h | ⟨P, _, hPG⟩
+    · exact h.symm
+    · exact absurd (hparent.symm.trans hPG.2.2) (by simp)
+  have hgf : (⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ : Node) =
+      (Reads.atCut r y j).node.ac.latestConfirmed := by rw [hFeq, hGr, hgen]
+  rw [hgf]
+  exact hx
+
 /-- At an honest read, the finalized floor or a specific earlier confirmation
 event covers the exposed node. An unwritten genesis record is already below the
 floor; it is not a confirmation event. -/
@@ -35,34 +64,42 @@ theorem confirmed_read_below_floor_or_event (hv : (epbsSystem ep V).Valid r)
     let f : Node := ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩
     RunExtends r x f ∨ ∃ c, EventWithin r j c ∧ RunExtends r x c := by
   intro x f
-  obtain ⟨hfx, hx | hx⟩ := confirmedReadAtCut_record_or_floor r y j
+  obtain ⟨_, hx | hx⟩ := confirmedReadAtCut_record_or_floor r y j
   · exact Or.inl (runExtends_of_honestCut hv hj (by
       change Extends _ (confirmedReadAtCut r y j) f
       rw [hx]; exact .refl))
-  have hr := runExtends_of_honestCut hv hj hx
   rcases confirmed_record_eventWithin hv le_rfl hj with hgen | hwrite
-  · -- The path to genesis must start at genesis: genesis has no parent.
-    have hF := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2
-    have hf : (Goldilocks.Node.frame (Reads.atCut r y j).node).F ∈
-        (Goldilocks.Node.frame (Reads.atCut r y j).node).tree := ⟨hF, .refl⟩
-    obtain ⟨G, hG, hGr⟩ := root_of_extends ⟨_, hf, rfl⟩ (hfx.trans hx)
-    have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
-    have hstore := Goldilocks.Store.accepted_tree _ _ _ _ hreach
-    have heq : G = (Family.params (Reads.atCut r y j)).toParams.genesisBlock
-        (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload := by
-      apply hstore.2.1.1 hG.1 hstore.2.2.1
-      exact hGr.trans (congrArg Node.root hgen)
-    have hparent : G.parent = none := by rw [heq]; rfl
-    have hFG := hG.2
-    have hFeq : (Reads.atCut r y j).node.fg.F = G := by
-      rcases hFG.cases_tail with h | ⟨P, _, hPG⟩
-      · exact h.symm
-      · exact absurd (hparent.symm.trans hPG.2.2) (by simp)
-    have hgf : f = (Reads.atCut r y j).node.ac.latestConfirmed := by
-      change (⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ : Node) = _
-      rw [hFeq, hGr, hgen]
-    exact Or.inl (hgf.symm ▸ hr)
-  · exact Or.inr ⟨_, hwrite, hr⟩
+  · exact Or.inl (runExtends_of_honestCut hv hj (confirmed_read_below_floor_of_genesis_record hgen))
+  · exact Or.inr ⟨_, hwrite, runExtends_of_honestCut hv hj hx⟩
+
+/-- Every exposed read other than the floor is below the result of an honest,
+slot-indexed confirmation that wrote its record strictly before the read cut. -/
+theorem confirmed_read_writer (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    (hj : HonestCut r y j)
+    (hne : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩) :
+    ∃ a < j, ∃ p m, r.2.point.HonestAt y (evtTime r a) ∧
+      ConfirmedEventAt r y a p (Reads.atCut r y j).node.ac.latestConfirmed m ∧
+      RunExtends r (confirmedReadAtCut r y j) (Reads.atCut r y j).node.ac.latestConfirmed := by
+  obtain ⟨hF, h | hrec⟩ := confirmedReadAtCut_record_or_floor r y j
+  · exact (hne h).elim
+  rcases Compat.latestConfirmed_writer r hv y j with hgen | ⟨a, ha, p, e, he, ℓ, hc, hw⟩
+  · exfalso
+    have ⟨hr, _⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)
+    have hs := Goldilocks.Store.accepted_tree _ _ _ _ hr
+    exact hne (extends_antisymm (Φ := Goldilocks.Node.frame (Reads.atCut r y j).node)
+      (hs.1.subset (fun _ h => h.1))
+      (fun _ hx _ hy he => hs.2.1.1 hx.1 hy.1 he)
+      (confirmed_read_below_floor_of_genesis_record hgen) hF)
+  have ht : evtTime r a ≤ r.2.cutTime j := cutTime_le hv (by omega) hj.1
+  have hon : r.2.point.HonestAt y (evtTime r a) :=
+    fun hf => hj.2 (r.2.point.faultyAt_mono ht hf)
+  have hevent : ConfirmedEvent r y a p (Reads.atCut r y j).node.ac.latestConfirmed := by
+    refine ⟨e, he, ℓ, hc, ?_⟩
+    rcases (Compat.recordWrite_iff.mp hw).2 with ⟨U, hU, hsel, -⟩ | ⟨q, hq, hk, -, hsel, -, -⟩
+    · exact Or.inr ⟨U, hU, hsel⟩
+    · exact Or.inl ⟨q, hq, hk, hsel⟩
+  obtain ⟨m, hm⟩ := hevent.at
+  exact ⟨a, ha, p, m, hon, hm, runExtends_of_honestCut hv hj hrec⟩
 
 /-- A prefix of the raw head need not lie below the anchor. Comparability of
 the intervening writes preserves the record independently of that head path. -/
