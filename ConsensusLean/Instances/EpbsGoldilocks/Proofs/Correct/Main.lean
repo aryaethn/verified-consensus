@@ -13,12 +13,14 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Proofs.Correct.SleepySafe
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalParent
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.HeadsTarget
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RegularBeacon
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentLineRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticReads
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
@@ -49,6 +51,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Liveness
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Safety
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ParentHighRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 
@@ -178,14 +181,16 @@ private theorem correct_of_readPoints_transfer
     (persists_of_outageReadPoint service outage)
     hfg htimeout
 
-/-- Assemble the five AC rows using the predecessor-seat inputs at gap two. -/
+/-- Assemble the five AC rows using source HEAD unanimity for both parent-transfer gaps. -/
 theorem correct_of_readPoints
-    (gapTwo : ∀ (r : (epbsSystem ep V).Run) g a z, FinalGapTwoInputs r g a z)
-    (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
+    (heads : ∀ (r : (epbsSystem ep V).Run) g a z u i (C : Beacon (Fintype.card V)),
+      HealthyRun r g → DrainedAt ep r g a u z → HonestProposal r i C → u ≤ C.slot →
+      slotStart r C.slot + 6 * r.1.ΔAC ≤ z → HeadsTargetProposal r C) :
     EpbsGoldilocksCorrect (V := V) ep :=
   correct_of_readPoints_transfer nonFraming finalMonotone finalAccountable service localRead sleepy
     sleepyRead healthy outage reportFollow healAfterReset unan
-    (fun r g a z => finalParentTransfer_of_line r (gapTwo r g a z) (parentLine r g a z))
+    (fun r g a z => finalParentTransfer_of_line r
+      (finalGapTwoInputs_of_heads (heads r g a z)) (finalParentLine_of_heads (heads r g a z)))
 
 /-- Assemble the five AC rows using the held parent at the exact gap-two accepting call. -/
 theorem correct_of_readPoints_gapTwoParent

@@ -18,12 +18,13 @@ namespace Consensus.EpbsGoldilocks
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
   {r : (epbsSystem ep V).Run}
 
-private def logLists {n : Nat} (a : State n) := (a.locks, a.tallies)
+private def logLists {n : Nat} (a : State n) := (a.locks, a.tallies, a.blocks)
 
-/-- A chronological log fragment tracks the lock and tally lists: unlogged changes to other
+/-- A chronological log fragment tracks locks, tallies, and erased blocks: unlogged changes to other
 AC fields, such as installing a block's declaration, do not break a link. -/
 private inductive LockTrace (sp : Goldilocks.AC.ACParams) :
-    (List Lock × List (Tally sp.n)) → List (LogEntry sp) → (List Lock × List (Tally sp.n)) → Prop
+    (List Lock × List (Tally sp.n) × List (Beacon sp.n × Time)) → List (LogEntry sp) →
+    (List Lock × List (Tally sp.n) × List (Beacon sp.n × Time)) → Prop
   | nil (ls) : LockTrace sp ls [] ls
   | cons {a e es ls} : a = logLists e.acPre →
       (∀ f, e.cut = .fg f → logLists e.acPost = logLists e.acPre) →
@@ -355,6 +356,49 @@ private theorem LockTrace.fg_lists {sp : Goldilocks.AC.ACParams}
     · exact hfg _ hf
     · exact ih he
 
+private theorem LockTrace.blocks_before {sp : Goldilocks.AC.ACParams}
+    {a b} {es : List (LogEntry sp)} (h : LockTrace sp a es b)
+    (step : ∀ e ∈ es, (∀ x ∈ e.acPre.blocks, eraseBlock x.1 = x.1) →
+      e.acPre.blocks ⊆ e.acPost.blocks ∧ ∀ x ∈ e.acPost.blocks, eraseBlock x.1 = x.1)
+    (ha : ∀ x ∈ a.2.2, eraseBlock x.1 = x.1) {e : LogEntry sp} (he : e ∈ es) :
+    a.2.2 ⊆ e.acPre.blocks ∧ ∀ x ∈ e.acPre.blocks, eraseBlock x.1 = x.1 := by
+  induction h with
+  | nil => cases he
+  | @cons a f es ls hf _ _ ih =>
+    have hb : a.2.2 = f.acPre.blocks := congrArg (fun z => z.2.2) hf
+    rw [hb] at ha ⊢
+    rcases List.mem_cons.mp he with rfl | he
+    · exact ⟨List.Subset.refl _, ha⟩
+    · obtain ⟨hkeep, hpost⟩ := step f (List.mem_cons_self ..) ha
+      obtain ⟨hsub, hpre⟩ := ih (fun g hg => step g (List.mem_cons_of_mem _ hg)) hpost he
+      exact ⟨fun _ hx => hsub (hkeep hx), hpre⟩
+
+/-- The event-start AC block receipts survive into each logged call with their original stamps. -/
+theorem blocks_before_entry (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : e ∈ eventLog r y j) :
+    (Reads.atCut r y j).node.ac.blocks ⊆ (eraseState e.acPre).blocks := by
+  let tr := lockTrace_atCut (r := r) y j
+  obtain ⟨hsub, herased⟩ := tr.blocks_before (fun f hf hpre => by
+    cases hc : f.cut with
+    | fg g =>
+      have hb : f.acPost.blocks = f.acPre.blocks :=
+        congrArg (fun z => z.2.2) (tr.fg_lists hf hc)
+      rw [hb]
+      exact ⟨List.Subset.refl _, hpre⟩
+    | ac ℓ =>
+      obtain ⟨self, hr⟩ := eventLog_ac_step r hv hf hc
+      by_cases hnr : ℓ.call ≠ .restart
+      · obtain ⟨_, hkeep, hpost⟩ := AC.ob_step f.acPre ℓ.frame (evtTime r j) self ℓ.call hnr hpre
+        rw [hr] at hkeep hpost
+        exact ⟨fun _ hx => hkeep _ hx, fun x hx => (hpost x hx).1⟩
+      · rw [not_ne_iff.mp hnr] at hr
+        have hb : f.acPost.blocks = (eraseState f.acPre).blocks :=
+          (congrArg (fun z => z.1.blocks) hr).symm
+        rw [hb, AC.eraseState_blocks hpre]
+        exact ⟨List.Subset.refl _, hpre⟩) (Family.blocks_erased hv y j) he
+  rw [AC.eraseState_blocks herased]
+  exact hsub
+
 /-- Tallies prepended by a log entry, in the AC state's reverse chronological order. -/
 def tallyDelta {sp : Goldilocks.AC.ACParams} (e : LogEntry sp) : List (Tally sp.n) :=
   e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length)
@@ -366,7 +410,7 @@ theorem tallyDelta_eq {sp : Goldilocks.AC.ACParams} (e : LogEntry sp) :
 private theorem LockTrace.tallies {sp : Goldilocks.AC.ACParams}
     {a b} {es : List (LogEntry sp)} (h : LockTrace sp a es b)
     (step : ∀ e ∈ es, e.acPost.tallies = tallyDelta e ++ e.acPre.tallies) :
-    b.2 = (es.reverse.flatMap tallyDelta) ++ a.2 := by
+    b.2.1 = (es.reverse.flatMap tallyDelta) ++ a.2.1 := by
   induction h with
   | nil => rfl
   | @cons a e es ls he _ _ ih =>
@@ -374,7 +418,7 @@ private theorem LockTrace.tallies {sp : Goldilocks.AC.ACParams}
       List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
       List.append_assoc]
     change es.reverse.flatMap tallyDelta ++ e.acPost.tallies = _
-    rw [step e (List.mem_cons_self ..), congrArg Prod.snd he]
+    rw [step e (List.mem_cons_self ..), congrArg (fun z => z.2.1) he]
     rfl
 
 /-- Read every entry's newly prepended tallies in chronological order, both within and
@@ -389,7 +433,7 @@ theorem talliesAt_eq_eventLog (hv : (epbsSystem ep V).Valid r) (y : V) (j : Nat)
       unfold tallyDelta
       rw [h, List.length_append, Nat.add_sub_cancel, List.take_left]
     cases hc : e.cut with
-    | fg f => exact ⟨[], congrArg Prod.snd (tr.fg_lists he hc)⟩
+    | fg f => exact ⟨[], congrArg (fun z => z.2.1) (tr.fg_lists he hc)⟩
     | ac ℓ =>
       obtain ⟨self, hr⟩ := eventLog_ac_step r hv he hc
       by_cases hn : ℓ.call = .restart
@@ -432,7 +476,7 @@ theorem tallyDelta_ac {y : V} {j p : Nat}
   | ac ℓ => exact ⟨ℓ, rfl⟩
   | fg f =>
     have h : e.acPost.tallies = e.acPre.tallies :=
-      congrArg Prod.snd ((lockTrace_atCut y j).fg_lists (List.mem_of_getElem? he) hc)
+      congrArg (fun z => z.2.1) ((lockTrace_atCut y j).fg_lists (List.mem_of_getElem? he) hc)
     rw [tallyDelta_eq, h, Nat.sub_self, List.take_zero] at hq
     cases hq
 
