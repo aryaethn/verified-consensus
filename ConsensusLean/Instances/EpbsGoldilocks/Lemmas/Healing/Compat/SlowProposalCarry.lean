@@ -3,10 +3,14 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Propo
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastLockOrigin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -29,6 +33,35 @@ public section
 namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- The honest proposal extends the finalized beacon of its pre-event store. In particular,
+a source already carried into finality need not still be in the proposer's erased frame. -/
+theorem finalized_runExtends_proposal (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hC : Proposed ep r i C) (hpos : 0 < C.slot) (hCH : C ∈ HonestBlocks r)
+    (hcut : HonestCut r (r.2.key C.proposer) i) :
+    RunExtends r ⟨(Reads.atCut r (r.2.key C.proposer) i).node.fg.F.root, .pending⟩
+      ⟨C.root, .pending⟩ := by
+  let t := slotStart r C.slot
+  let L := proposalRead ep r i (r.2.key C.proposer) t
+  let st := (Reads.atCut r (r.2.key C.proposer) i).node.fg
+  have hfg : L.node.fg = st := by
+    have h := proposalRead_fg_eq_atCut r (r.2.key C.proposer) i (C.slot - 1)
+    rw [show C.slot - 1 + 1 = C.slot by omega] at h
+    exact h
+  let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+  have hΦ : Φ = eraseFrame st.toFrame := by
+    change eraseFrame L.node.fg.toFrame = _
+    rw [hfg]
+  obtain ⟨hr, hb, -, -⟩ := AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key C.proposer) i)
+  have hF : Φ.F ∈ Φ.tree := hΦ ▸ AC.erase_F_mem hr
+  have hFr : Φ.F.root = st.F.root := by rw [hΦ]; rfl
+  let w := (AC.walk (Family.params L) (eraseState L.node.ac) Φ t true).2.1
+  have hw : ∃ B ∈ Φ.tree, B.root = w.root := walk_root_mem _ _ _ hF true
+  apply proposed_runExtends_of_walk hv hnc hC hpos hCH hcut ⟨Φ.F, hF, hFr⟩
+  change Extends Φ ⟨st.F.root, .pending⟩ w
+  rw [← hFr, hΦ] at ⊢
+  exact AC.erase_anchored hb w (hΦ ▸ hw)
 
 /-- An older slow lock in the cast input is below an indexed slow source before the cast slot
 opens. The slot label survives lock movement, but the lock itself need not be unchanged. -/
@@ -65,8 +98,7 @@ theorem olderSlowCastLock_source (hv : (epbsSystem ep V).Valid r)
 proposal slot is below the honest proposal, provided its target is in the proposer walk's domain. -/
 theorem slowLock_runExtends_proposal_of_ballotCarry
     (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
-    {i : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C)
-    (hCH : C ∈ HonestBlocks r)
+    {i : Nat} {C : Beacon (Fintype.card V)} (hHonestProposal : HonestProposal r i C)
     {g aR z : Time} {u σ m : Nat} {l : Lock}
     (hd : DrainedAt ep r g aR u z) (hl : SourceLock r σ l m)
     (hm : r.2.cutTime m ≤ z) (hf : l.fast = false)
@@ -78,7 +110,7 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
     (hStatusCarry : l.target.status ≠ .pending → ∀ b j, EmittedAt r b j →
       r.2.cutTime (j + 1) ≤ z → l.slot < b.slot → BallotAbove r l.target.root b →
         RunExtends r l.target b.target)
-    (hz : evtTime r i ≤ z) (hg : g ≤ slotStart r (C.slot - 2))
+    (hz : evtTime r i ≤ z)
     (hFB : ∀ b j, EmittedAt r b j → b.slot = C.slot - 1 →
       r.2.point.HonestAt (r.2.key b.signer) r.2.horizon →
       ∀ B ∈ HonestBlocks r, B.root = b.target.root →
@@ -92,11 +124,14 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
     RunExtends r l.target ⟨C.root, .pending⟩ := by
   intro t L A Φ hTarget hDom
   have hpos : 0 < C.slot := by omega
+  have hC := hHonestProposal.1
+  have hCH := honestProposal_mem_honestBlocks hv hnc hHonestProposal hpos
   have hPrev : C.slot = C.slot - 1 + 1 := by omega
   have htime : evtTime r i = t := Proposed.evtTime_eq_slotStart hC
   have hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i) := by
-    rw [Family.evtTime_of hC.1]
-    exact hv.honest_only _ (List.mem_of_getElem? hC.1)
+    intro h
+    exact hHonestProposal.2 (r.2.point.faultyAt_mono
+      (htime.trans_le (le_add_of_nonneg_right r.1.ΔAC_pos.le)) h)
   have hi := (List.getElem?_eq_some_iff.mp hC.1).1
   have hti : r.2.cutTime (i + 1) = evtTime r i := by
     rw [Family.evtTime_of hC.1]
@@ -111,6 +146,10 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
     nth_rw 1 [hPrev]
     simp only [slotStart, Nat.cast_add, Nat.cast_one]
     ring
+  have hg : g ≤ slotStart r (C.slot - 2) :=
+    (slowSource_window_after_gst hd hσ hl (q := C.slot - 2) (by
+      have := ep.two_le_k
+      omega)).2
   have hg' : g ≤ slotStart r (C.slot - 1) := hg.trans
     (mul_le_mul_of_nonneg_left (by exact_mod_cast (show C.slot - 2 ≤ C.slot - 1 by omega))
       (by linarith))
