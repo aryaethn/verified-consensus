@@ -3,7 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Local
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockStep
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
@@ -268,14 +268,15 @@ theorem LockWin.congr {x : Node} {s : Nat} {T : Set (Beacon (Fintype.card V))}
 
 /-- **The lock window is carried by every engine step** at times of slot `s` before the regular
 confirmation, when every reachable store inside `T` holding `x`'s beacon above its finalized tip
-has `x` in the domain of its erased frame. -/
+has `x` in the domain of its erased frame, for every AC state growing the node's envelopes and
+observations. -/
 theorem lockWin_step (x : Node) (s : Nat) (T : Set (Beacon (Fintype.card V)))
     (hDom : ∀ (L : Family.Local ep (Model.pubOf r.1))
       (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V))),
       st.Reachable (epbsAC (Family.params L)).genesisPayload → st.tree ⊆ T →
       (∃ X ∈ st.tree, X.root = x.root ∧ st.Anc st.F X) →
-      ∀ A' : State (Fintype.card V), AC.domain (Family.params L) A' (eraseFrame st.toFrame)
-        (eraseFrame st.toFrame).tree x)
+      ∀ A' : State (Fintype.card V), AC.GrowsPayload L.node.ac A' →
+        AC.domain (Family.params L) A' (eraseFrame st.toFrame) (eraseFrame st.toFrame).tree x)
     (ok : Wire.Object (Fintype.card V) → Prop) :
     Family.NodeStepOn ok (fun τ => ∀ L : Family.Local ep (Model.pubOf r.1),
       (Family.params L).slot τ = s ∧
