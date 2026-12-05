@@ -3232,17 +3232,15 @@ theorem tickPre_locks_anchored (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat
   exact anchored_of_lock_origin hv hh ((hpre l hl).imp id fun ⟨q, _, x, hx, hext⟩ =>
     ⟨q, x, hx, hext⟩)
 
-/-- An attestation released before the cast names a PENDING node comparable with
-the exact origin status. The release index, not its timestamp, puts every lock
-writer of the attest-time state in the strict cast prefix. -/
-theorem compatible_of_attestation_before_cast (clean : CleanRun r) {x : Node} {N j : Nat}
-    (hP : ∀ c, EventWithin r N c → CompatibleNodes r x c)
-    (hg : RunExtends r ⟨ep.genesisRoot, .pending⟩ x)
+/-- An honest row names an entry below genesis or below a confirmation in the prefix
+ending with the release event. Keep the confirmation witness for relaying the line. -/
+theorem attestation_source_at_release (clean : CleanRun r) {j : Nat}
     {w : V} {t : Time} {o : (Model.protoOf (epbsFamily ep) r.1).Object}
     (hs : r.2.SendsAt w j t) (ho : o ∈ r.2.releasesAt j)
     {a : Goldilocks.FG.Att (Fintype.card V)} (hm : o.msg = .data (.fg a))
-    (hjN : j < N) (hh : r.2.point.HonestAt w r.2.horizon) :
-    CompatibleNodes r x ⟨a.T, .pending⟩ := by
+    (hh : r.2.point.HonestAt w r.2.horizon) :
+    RunExtends r ⟨a.T, .pending⟩ ⟨ep.genesisRoot, .pending⟩ ∨
+      ∃ c, EventWithin r (j + 1) c ∧ RunExtends r ⟨a.T, .pending⟩ c := by
   have hv := clean.1
   obtain ⟨pre, post, hds, he, hw, l, hl, -, -, E, hE, hEr, -, X, -, hXr, hEX⟩ :=
     attest_source_lock r hs ho hm
@@ -3258,10 +3256,24 @@ theorem compatible_of_attestation_before_cast (clean : CleanRun r) {x : Node} {N
   have hrow : RunExtends r ⟨a.T, .pending⟩ l.target := by
     rw [hEr, hXr] at hEl
     exact hEl
-  rcases tickPre_locks_anchored hv hcut he hw hds hl with hlG | ⟨c, hc, hlc⟩
-  · exact Or.inr (runExtends_trans (hlG ▸ hrow) hg)
+  rcases tickPre_locks_anchored hv hcut he hw hds hl with hg | ⟨c, hc, hlc⟩
+  · exact Or.inl (hg ▸ hrow)
+  · exact Or.inr ⟨c, hc, runExtends_trans hrow hlc⟩
+
+/-- An attestation released before the cast names a PENDING node comparable with
+the exact origin status. The release index, not its timestamp, puts every lock
+writer of the attest-time state in the strict cast prefix. -/
+theorem compatible_of_attestation_before_cast (clean : CleanRun r) {x : Node} {N j : Nat}
+    (hP : ∀ c, EventWithin r N c → CompatibleNodes r x c)
+    (hg : RunExtends r ⟨ep.genesisRoot, .pending⟩ x)
+    {w : V} {t : Time} {o : (Model.protoOf (epbsFamily ep) r.1).Object}
+    (hs : r.2.SendsAt w j t) (ho : o ∈ r.2.releasesAt j)
+    {a : Goldilocks.FG.Att (Fintype.card V)} (hm : o.msg = .data (.fg a))
+    (hjN : j < N) (hh : r.2.point.HonestAt w r.2.horizon) :
+    CompatibleNodes r x ⟨a.T, .pending⟩ := by
+  rcases attestation_source_at_release clean hs ho hm hh with hg' | ⟨c, hc, hrc⟩
+  · exact Or.inr (runExtends_trans hg' hg)
   · obtain ⟨u, n, p, hn, hu, hc⟩ := hc
-    have hrc := runExtends_trans hrow hlc
     rcases hP c ⟨u, n, p, by omega, hu, hc⟩ with hxc | hcx
     · exact run_extends_total clean hxc hrc
     · exact Or.inr (runExtends_trans hrc hcx)
