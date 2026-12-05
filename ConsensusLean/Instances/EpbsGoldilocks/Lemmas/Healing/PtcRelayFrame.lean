@@ -172,16 +172,37 @@ admitted by a logged call. -/
 structure PtcFrame (L U : Local ep p) (log : List (LogEntry (params L))) : Prop where
   pgrow : ∀ x ∈ L.node.ac.ptc, x ∈ U.node.ac.ptc
   padmit : ∀ x ∈ U.node.ac.ptc, x ∉ L.node.ac.ptc → ∃ e ∈ log, PtcAdmit x.1 e
+  ppost : ∀ e ∈ log, ∀ x ∈ e.acPost.ptc, x ∈ U.node.ac.ptc
 
-/-- A change that keeps the PTC pool is a frame with any log. -/
+/-- The entries of a handler result whose AC state keeps the PTC pool post no new PTC entry. -/
+theorem entries_post {L : Local ep p} {origin : Origin p.n}
+    {r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L)))}
+    (hU : r.1.ac.ptc = L.node.ac.ptc) :
+    ∀ e ∈ CallLog.entries L origin r, ∀ x ∈ e.acPost.ptc, x ∈ L.node.ac.ptc := by
+  intro e he x hx
+  obtain ⟨c, -, rfl⟩ := List.mem_map.mp he
+  cases c with
+  | fg _ => exact hx
+  | ac _ => exact hU ▸ hx
+
+/-- A change that keeps the PTC pool is a frame with any log posting no new PTC entry. -/
 theorem PtcFrame.of_eq {L U : Local ep p} {log : List (LogEntry (params L))}
-    (h : U.node.ac.ptc = L.node.ac.ptc) : PtcFrame L U log :=
-  ⟨fun _ hx => h ▸ hx, fun _ hx hn => absurd (h ▸ hx) hn⟩
+    (h : U.node.ac.ptc = L.node.ac.ptc)
+    (hlog : ∀ e ∈ log, ∀ x ∈ e.acPost.ptc, x ∈ L.node.ac.ptc := by
+      first
+      | exact entries_post rfl
+      | exact entries_post ‹_›
+      | (intro e he; cases he; done)) : PtcFrame L U log :=
+  ⟨fun _ hx => h ▸ hx, fun _ hx hn => absurd (h ▸ hx) hn, fun e he x hx => h ▸ hlog e he x hx⟩
 
 theorem PtcFrame.append {L U W : Local ep p} {pre : List (LogEntry (params L))}
     {post : List (LogEntry (params U))} (h : PtcFrame L U pre) (k : PtcFrame U W post) :
     PtcFrame L W (pre ++ post) := by
-  refine ⟨fun x hx => k.pgrow x (h.pgrow x hx), fun x hx hn => ?_⟩
+  refine ⟨fun x hx => k.pgrow x (h.pgrow x hx), fun x hx hn => ?_, fun e he x hx => ?_⟩
+  swap
+  · rcases List.mem_append.mp he with he | he
+    · exact k.pgrow x (h.ppost e he x hx)
+    · exact k.ppost e he x hx
   by_cases hU : x ∈ U.node.ac.ptc
   · obtain ⟨e, he, hE⟩ := h.padmit x hU hn
     exact ⟨e, List.mem_append_left _ he, hE⟩
@@ -190,11 +211,12 @@ theorem PtcFrame.append {L U W : Local ep p} {pre : List (LogEntry (params L))}
 
 theorem PtcFrame.congr {L U U' : Local ep p} {log : List (LogEntry (params L))}
     (h : PtcFrame L U log) (hn : U'.node = U.node) : PtcFrame L U' log :=
-  ⟨fun x hx => hn ▸ h.pgrow x hx, fun x hx hxn => h.padmit x (hn ▸ hx) hxn⟩
+  ⟨fun x hx => hn ▸ h.pgrow x hx, fun x hx hxn => h.padmit x (hn ▸ hx) hxn,
+    fun e he x hx => hn ▸ h.ppost e he x hx⟩
 
 theorem PtcFrame.pre {L M U : Local ep p} (hh : M.node.ac.ptc = L.node.ac.ptc)
     {log : List (LogEntry (params M))} (k : PtcFrame M U log) : PtcFrame L U log :=
-  ⟨fun x hx => k.pgrow x (hh ▸ hx), fun x hx hn => k.padmit x hx (hh ▸ hn)⟩
+  ⟨fun x hx => k.pgrow x (hh ▸ hx), fun x hx hn => k.padmit x hx (hh ▸ hn), k.ppost⟩
 
 /-- An AC call other than a restart, after FG cuts `cs`. -/
 theorem PtcFrame.acCall (L : Local ep p) (origin : Origin p.n)
@@ -217,7 +239,16 @@ theorem PtcFrame.acCall (L : Local ep p) (origin : Origin p.n)
         cs ++ [(Goldilocks.Node.acCall L.key nd τ c).2]) := by
     simp only [CallLog.entries, List.map_append, List.map_cons, List.map_nil]
     exact List.mem_append_right _ (List.mem_singleton_self _)
-  refine ⟨fun x hx => hac ▸ hg x hx, fun x hx hxL => ?_⟩
+  refine ⟨fun x hx => hac ▸ hg x hx, fun x hx hxL => ?_, fun e he x hx => ?_⟩
+  swap
+  · simp only [CallLog.entries, List.map_append, List.map_cons, List.map_nil, List.mem_append,
+      List.mem_singleton] at he
+    rcases he with he | rfl
+    · obtain ⟨y, -, rfl⟩ := List.mem_map.mp he
+      cases y with
+      | fg _ => exact hac ▸ hg x hx
+      | ac _ => exact hx
+    · exact hx
   have hx0 := hx
   rw [hac] at hx
   obtain ⟨-, hnu, hcase⟩ := hn x hx hxL
@@ -267,7 +298,11 @@ private theorem PtcFrame.ingest (L : Local ep p) (o : Object p.n) (ds) (origin :
       exact PtcFrame.pre (L := L) (M := M) rfl ((PtcFrame.onMessage M origin m).congr rfl)
     · exact PtcFrame.of_eq rfl
   · split
-    · exact PtcFrame.of_eq rfl
+    · refine PtcFrame.of_eq rfl fun e he x hx => ?_
+      obtain ⟨c, -, rfl⟩ := List.mem_map.mp he
+      cases c with
+      | fg _ => exact hx
+      | ac _ => exact hx
     · exact PtcFrame.of_eq rfl
   · exact PtcFrame.of_eq rfl
   · split <;> try exact PtcFrame.of_eq rfl
@@ -286,7 +321,7 @@ private theorem PtcFrame.ingest (L : Local ep p) (o : Object p.n) (ds) (origin :
           (Goldilocks.Node.onBlock M.key M.node M.time B)).node.fg.blocks
           B.root = some B
       · repeat erw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
-        exact ⟨h.pgrow, h.padmit⟩
+        exact ⟨h.pgrow, h.padmit, h.ppost⟩
       · repeat erw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
         exact h
     · exact PtcFrame.of_eq rfl
@@ -383,21 +418,21 @@ private theorem PtcFrame.act (L : Local ep p) (d : Duty) :
   cases d with
   | retry =>
     have h := PtcFrame.retry L.pending.length L
-    exact ⟨h.pgrow, h.padmit⟩
+    exact ⟨h.pgrow, h.padmit, h.ppost⟩
   | receive u =>
     let M := {L with time := u, inbox := []}
     let f := fun (U : Local ep p) (x : Object p.n × List (Item p.n × Nat)) =>
       CallLog.processLog U x.1 x.2 (.duty (.receive u))
     have h := PtcFrame.fold id M f L.inbox fun U x _ => PtcFrame.process U x.1 x.2 _
     have h1 := (PtcFrame.of_eq (L := L) (U := M) (log := []) rfl).append h
-    exact ⟨h1.pgrow, h1.padmit⟩
+    exact ⟨h1.pgrow, h1.padmit, h1.ppost⟩
   | tick u =>
     have h := PtcFrame.acCall L (.duty (.tick u)) L.node rfl u .tick (by intro h; cases h) []
-    exact ⟨h.pgrow, h.padmit⟩
+    exact ⟨h.pgrow, h.padmit, h.ppost⟩
   | propose s =>
     unfold CallLog.actLog
     dsimp only
-    split <;> exact PtcFrame.of_eq (proposal_ptc _ _ _)
+    split <;> exact PtcFrame.of_eq (proposal_ptc _ _ _) (entries_post (proposal_ptc _ _ _))
   | offer s =>
     simp only [CallLog.actLog, Family.act]
     split <;> exact PtcFrame.of_eq rfl
@@ -414,7 +449,11 @@ private theorem PtcFrame.act (L : Local ep p) (d : Duty) :
       dsimp only
       split
       · exact PtcFrame.of_eq rfl
-      · split <;> exact PtcFrame.of_eq rfl
+      · split <;> refine PtcFrame.of_eq rfl fun e he => ?_ <;>
+          rcases List.mem_append.mp he with he | he
+        all_goals first
+          | exact entries_post rfl e he
+          | (obtain rfl := List.mem_singleton.mp he; exact fun x hx => hx)
 
 section Engine
 
