@@ -2188,3 +2188,12 @@ Why "compatible with R" is not enough:
 - This needs honest heads on D's side at some slot in (R.slot, k]. The replay hypothesis excludes that.
 
 Status: argued, not mechanised.
+
+### §20: cross-caster status cover, case B = L's beacon (moot)
+
+**Closed as moot.** `StatusCoverInput` assumes L's beacon is in the cast frame. That frame sits above the cast-store F, so B is never strictly below F. The fix is to restate `hFB` relative to the cast store.
+
+**Side remark, recorded in case the witness comes back.** The candidate witness was a fast lock of slot ≥ c.slot−1 that sources F's justification. It is not guaranteed to exist:
+- F's justification can come from much older rows.
+- `AttSourcedByLock` bounds the source lock's slot only from below, through `HighSourceFloor`.
+- What would be needed instead is a source lock of slot ≥ L.slot+1. Such a lock carries L above it, giving L.target ⪯ l.target as nodes.
