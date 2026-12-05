@@ -1,7 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWindow
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
@@ -11,7 +12,6 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
@@ -20,8 +20,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowDescendant
@@ -687,6 +689,27 @@ private theorem genesis_anc_call_floor (hv : (epbsSystem ep V).Valid r) {x y : V
   exact ((Store.accepted_tree _ _ _ _ hr).2.2.2 _ hF).mono
     (fgBeforeCall_honestBlocks hv (isCall_of_log_index hq).1 hy)
 
+/-- Relay the counted HEAD's viable witness from its own acceptance, not from
+the lock writer. The consuming call can be in the slot after a regular writer. -/
+theorem countedHead_floor_or_held_descendant {g b : Time} {s₀ N M : Nat} {top : Prop}
+    {J P W : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
+    (hwindow : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
+    {a : HeadVote (Fintype.card V)} {i p : Nat} (ha : EmittedAt r a i) (haw : s₀ ≤ a.slot)
+    (hah : r.2.point.HonestAt (r.2.key a.signer) (evtTime r i))
+    (hp : p < (eventLog r (r.2.key a.signer) i).length)
+    (hW : W ∈ (fgBeforeCall r (r.2.key a.signer) i p).tree)
+    (hV : (fgBeforeCall r (r.2.key a.signer) i p).IsViable W) (hPW : Anc (HonestBlocks r) P W)
+    {w : V} {k q : Nat} (hq : q < (eventLog r w k).length) (hw : r.2.point.HonestAt w (evtTime r k))
+    (hk : slotStart r (a.slot + 2) ≤ evtTime r k) (hkN : evtTime r k ≤ slotStart r N) :
+    Anc (HonestBlocks r) P (fgBeforeCall r w k q).F ∨
+      ∃ D ∈ (fgBeforeCall r w k q).tree, Anc (HonestBlocks r) P D ∧
+        LineHeight r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J D := by
+  rcases callStore_accept_source hh.1.1 hp hah hW with hgen | ⟨j, hj, hacc, hj'i⟩
+  · exact Or.inl ((hgen ▸ hPW).trans (genesis_anc_call_floor hh.1.1 hq hw))
+  exact Or.inr (held_lineHeight_descendant_of_window hh hnet hwindow hg hNb ha haw hp hW hV hPW
+    ⟨_, j, hj, Or.inl hacc, hj'i⟩ hq hw hk hkN)
+
 /-- At the later call, either the floor already covers the fast lock's beacon,
 or the store holds a descendant carrying the window's line-height bound. -/
 theorem windowFastLock_floor_or_held_descendant {g b : Time} {s₀ N M : Nat} {top : Prop}
@@ -710,14 +733,12 @@ theorem windowFastLock_floor_or_held_descendant {g b : Time} {s₀ N M : Nat} {t
   have hmargin := horizon_faults_below_intersection (r := r) hh.2.2.2.1.1
   obtain ⟨a, i, p', W, ha, haw, has, hah, hp', hW, hV, hPW⟩ :=
     windowFastLock_viable_descendant hh hg₀ hwindow le_rfl hmargin hy he hjw hjhi hl hf hs hP hPr
-  rcases callStore_accept_source hh.1.1 hp' hah hW with hgen | ⟨j', hj', hacc, hj'i⟩
-  · exact Or.inl ((hgen ▸ hPW).trans (genesis_anc_call_floor hh.1.1 hq hw))
   have hka : slotStart r (a.slot + 2) ≤ evtTime r k := by
     refine le_trans ?_ hk
     exact Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by omega))
       (by linarith only [r.1.ΔAC_pos])
-  exact Or.inr (held_lineHeight_descendant_of_window hh hnet hwindow hg hNb ha haw hp' hW hV hPW
-    ⟨_, j', hj', Or.inl hacc, hj'i⟩ hq hw hka hkN)
+  exact countedHead_floor_or_held_descendant hh hnet hwindow hg hNb ha haw hah hp' hW hV hPW
+    hq hw hka hkN
 
 /-- A timely viable descendant puts the lock beacon itself in the proposer
 domain's viable tree, unless the floor already covers the beacon. The witness
@@ -748,6 +769,52 @@ theorem call_floor_or_viable_prefix {lo hi : Time} {M : Nat} {top : Prop}
   have hP : P ∈ st.tree := anc_mem_left hPD' hD
   have hFP : st.Anc st.F P := ProtocolBlocks.anc_of_anc_universe hr hcoh hsub h hP
   exact Or.inr (hDom st.toFrame.tree ⟨hD, hFD'⟩ P ⟨hP, hFP⟩ hFP hPD')
+
+/-- A stored fast lock at an honest cut supplies a viable proposer prefix (or
+lies below the proposer floor). The gap is from the lock's slot, regardless of
+when it is written or observed. -/
+theorem olderFastLock_floor_or_viable_prefix {g b : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
+    (hb : b ≤ r.2.horizon)
+    (hwindow : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
+    {l : Lock} {n : Nat} (hl : HonestFastLock r s₀ l n)
+    {w : V} {k q : Nat} (hq : q < (eventLog r w k).length) (hw : r.2.point.HonestAt w (evtTime r k))
+    (hbefore : r.2.cutTime n < evtTime r k)
+    (hk : slotStart r (l.slot + 2) ≤ evtTime r k) (hkN : evtTime r k ≤ slotStart r N) :
+    ∃ P ∈ HonestBlocks r, P.root = l.target.root ∧
+      let st := fgBeforeCall r w k q
+      Anc (HonestBlocks r) P st.F ∨ P ∈ st.toFrame.viableTree st.toFrame.tree := by
+  let _ : Nonempty V := ⟨w⟩
+  have hv := hh.1.1
+  have hΔ := r.1.ΔAC_pos
+  have hg₀ : g ≤ slotStart r s₀ := by linarith only [hg, le_max_left g 0, hΔ]
+  have hF := committeeHonestHalf_of_healthy_gst hv hh.2.2 hg₀
+  obtain ⟨⟨P, hP, hPr⟩, a, i, hin, ha, has, hla, hah, _⟩ :=
+    refinedCountedBefore_of_run_horizon hv hF l n (jointLock_iff.mpr (Or.inl hl))
+  have hmono : Monotone (slotStart r) := fun _ _ hab =>
+    Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hab) (by linarith only [hΔ])
+  obtain ⟨hn, _, _, _, _, hls⟩ := honestFastLock_iff.mp hl
+  have haw := has.symm ▸ hls
+  have hiN : evtTime r i ≤ slotStart r N :=
+    (((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+      (i + 1) n (by omega) hn).trans (hbefore.le.trans hkN)
+  have hia : r.2.point.HonestAt (r.2.key a.signer) (evtTime r i) :=
+    fun hf => hah (r.2.point.faultyAt_mono (hiN.trans (by linarith only [hNb, hb, hΔ])) hf)
+  obtain ⟨F, _, hpath⟩ := runExtends_iff.mp hla
+  have htarget : l.target = ⟨P.root, l.target.status⟩ := by rw [hPr]
+  rw [htarget] at hpath
+  obtain ⟨B, hB, hBr, hPB⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F, ∅⟩)
+    (FGProjection.RunCuts.held_coherent r hv hh.1.2 honestBlocks_subset_held).1 hP hpath
+  have hm := horizon_faults_below_intersection (r := r) hh.2.2.2.1.1
+  obtain ⟨p, hp, W, hW, hWV, hBW⟩ := emitted_target_viable_descendant hwindow hh.1 ha hia
+    ((hmono haw).trans (emittedAt_time hv ha).1) (by linarith only [hiN, hΔ]) hm hB hBr
+  refine ⟨P, hP, hPr, ?_⟩
+  rcases countedHead_floor_or_held_descendant hh hnet hwindow hg hNb ha haw hia hp hW hWV
+    (hPB.trans hBW) hq hw (has.symm ▸ hk) hkN with hFloor | ⟨D, hD, hPD, hline⟩
+  · exact Or.inl hFloor
+  exact call_floor_or_viable_prefix hwindow hh.1 hq hw
+    ((hmono (show s₀ ≤ l.slot + 2 by omega)).trans hk) (by linarith only [hkN, hΔ]) hm hD hPD hline
 
 /-- The successful proposal returns the raw parent on the proposer's walked
 line. It suffices that the walk passed the lock's PENDING beacon; its final
@@ -859,6 +926,68 @@ private theorem proposal_head_of_viable_prefix (hv : (epbsSystem ep V).Valid r)
     ⟨(AC.beacon sp Φ (AC.walk sp A Φ t true).2.1).root, (AC.walk sp A Φ t true).2.1.status⟩ at hpath
   rw [hxroot] at hpath
   exact proposal_head_of_walk_prefix hv hw he hfr hPm hd hpath
+
+/-- Directional cover in the viable, non-finalized case of D1's older-lock
+input. This uses the lock-slot gap, not the report carry's source-call gap. -/
+def OlderFastProposerCover (r : (epbsSystem ep V).Run) (k : Nat)
+    (Q : Beacon (Fintype.card V)) : Prop :=
+  let w := r.2.key Q.proposer
+  ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+    r.2.cutTime n < slotStart r Q.slot →
+    ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+    Q.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ Q.slot →
+    ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ (q : Nat) (e : LogEntry (Family.params (Reads.atCut r w k))) ℓ,
+      (eventLog r w k)[q]? = some e → e.cut = .ac ℓ → ℓ.call = .proposal →
+      ℓ.frame = (fgBeforeCall r w k q).toFrame →
+      ¬ Anc (HonestBlocks r) P ℓ.frame.F → P ∈ ℓ.frame.viableTree ℓ.frame.tree →
+      ∃ seats honest, WindowProposerCover (sp := Family.params (Reads.atCut r w k))
+        (eraseState e.acPre) (eraseFrame ℓ.frame) (evtTime r k) (eraseBlock P) seats honest
+
+/-- D1's exact beacon carry, conditional only on cover for a viable prefix
+not already below the floor. No condition on the slot of the holding cut. -/
+theorem olderFastBeaconCarry_of_proposerCover {g b : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
+    (hb : b ≤ r.2.horizon)
+    (hwindow : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
+    {k : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r k Q)
+    (hwarm : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot ≤ N)
+    (cover : OlderFastProposerCover r k Q) : OlderFastBeaconCarry r Q := by
+  rw [olderFastBeaconCarry_iff]
+  intro v n hn hvn hbefore l hl hf hrecent hgap
+  have hv := hh.1.1
+  have hpos : 0 < Q.slot := by omega
+  obtain ⟨q, e, ℓ, d, h, Pr, he, hcut, hcall, hd, hPr, hPrd, hparent, _⟩ :=
+    proposal_parent_logged hQ.1 hpos
+  have hk : evtTime r k = slotStart r Q.slot := by
+    simp [evtTime, Model.Run.cutTime, hQ.1.1, Model.Event.time, slotStart]
+  have hw : r.2.point.HonestAt (r.2.key Q.proposer) (evtTime r k) := fun hfault =>
+    hQ.2 (r.2.faultyAt_mono (by rw [hk]; linarith only [r.1.ΔAC_pos]) hfault)
+  have hmono : Monotone (slotStart r) := fun _ _ hab =>
+    Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hab) (by linarith only [r.1.ΔAC_pos])
+  change Q.slot - ep.k ≤ l.slot at hrecent
+  have hlock := honestFastLock_iff.mpr ⟨hn, v, hvn, hl, hf, show s₀ ≤ l.slot by omega⟩
+  have hq := (List.getElem?_eq_some_iff.mp he).1
+  have hframe := acCall_frame_eq_replay he hcut
+  obtain ⟨P, hP, hPrt, hside⟩ := olderFastLock_floor_or_viable_prefix hh hnet hb hwindow hg hNb
+    hlock hq hw (hk.symm ▸ hbefore) (hk.symm ▸ hmono hgap) (hk.trans_le (hmono hQN))
+  have hhead : ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧
+      Anc (HonestBlocks r) P D := by
+    by_cases hfloor : Anc (HonestBlocks r) P ℓ.frame.F
+    · exact proposal_head_of_report_below_floor hv hw he hcut hframe hfloor hd
+    rcases hside with hF | hV
+    · exact (hfloor (hframe.symm ▸ hF)).elim
+    have hV' : P ∈ ℓ.frame.viableTree ℓ.frame.tree := hframe.symm ▸ hV
+    obtain ⟨seats, honest, hcover⟩ := cover v n hn hvn hbefore l hl hf hrecent hgap P hP hPrt
+      q e ℓ he hcut hcall hframe hfloor hV'
+    exact proposal_head_of_viable_prefix hv hw he hframe hV' hd hcover
+  obtain ⟨D, _, hDd, hDH, hPD⟩ := hhead
+  have hPrH := fgBeforeCall_honestBlocks hv (isCall_of_log_index hq).1 hw hPr
+  have hcoh := FGProjection.RunCuts.held_coherent r hv hh.1.2 honestBlocks_subset_held
+  have hDPr := hcoh.1 hDH hPrH (congrArg (·.root) (hDd.trans hPrd.symm))
+  exact ⟨P, hP, hPrt,
+    hPD.tail ⟨hDH, honestProposal_mem_honestBlocks hv hh.1.2 hQ hpos, hDPr ▸ hparent⟩⟩
 
 /-- Run-level supplier still needed for the non-finalized case. Its source is
 an arbitrary warm stored fast lock, not necessarily below a unanimous honest proposal. -/

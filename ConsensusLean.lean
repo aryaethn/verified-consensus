@@ -28,6 +28,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposalReadLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposerWalk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.QuietRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ScoreRestricted
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledCore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledCut
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledEvent
@@ -148,6 +149,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.First
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedStatusFinal
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HonestCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
@@ -395,6 +397,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.EarlierHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.FullParentReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHeadRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.ProposerHeadBacking
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.RefinedSubset
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.SplitDomain
