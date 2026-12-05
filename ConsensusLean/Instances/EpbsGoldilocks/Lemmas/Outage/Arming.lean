@@ -699,8 +699,8 @@ theorem head_extends_of_preCut (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat
   obtain ⟨ev, hev, het⟩ := cast_event r hv hq hvq
   have hj := (List.getElem?_eq_some_iff.mp hev).1
   have htime := (Family.evtTime_of hev).trans het
-  obtain ⟨A, -, -, htimeout, -, hRoot, hW, -, -, -, -, ⟨self, em, hem, hvote⟩, -, henv, hobs⟩ :=
-    walkInput_of_head_cast_retains_payload r hv hq hvq
+  obtain ⟨A, ⟨-, -, henv, hobs⟩, -, -, htimeout, -, hRoot, hW, -, -, -, -,
+    ⟨self, em, hem, hvote⟩, -⟩ := walkInput_of_head_cast_lower r hv hq hvq
   refine AC.tryHead_extends_of_full_prefix_ready hTree hRoot (cast_frame_F_mem r hv hq hvq)
     hFa (walk A hW) (Or.inr ?_) hem hvote
   intro B hB hpath
