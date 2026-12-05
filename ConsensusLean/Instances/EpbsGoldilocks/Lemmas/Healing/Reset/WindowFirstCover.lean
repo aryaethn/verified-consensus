@@ -71,7 +71,7 @@ theorem statusFirstCover_writtenAny (hv : (epbsSystem ep V).Valid r)
     · exact (hf (hko hk)).elim
   have hRR := regularRead_of_confirms hkl hwh hR hk hRs hconf
   have hkz : evtTime r k ≤ z := (cutTime_le hv (Nat.succ_le_of_lt hkn) hn).trans hnz
-  obtain ⟨S, hPart, -, hSm⟩ := regular_score_cover_at_including_genesis hv hnc hnet hRR hkz
+  obtain ⟨S, hPart, -, hSm⟩ := regular_score_cover_at_any hv hnc hnet hRR hkz
     hgL hrs (f := x) .refl hLx hP hPr hc hjz h1 hq hqe hqh hA hB (hBr.trans hPr.symm)
   rw [← hM] at hPart hSm
   have hSsub : S ⊆ q.heads.participants := fun k hk =>

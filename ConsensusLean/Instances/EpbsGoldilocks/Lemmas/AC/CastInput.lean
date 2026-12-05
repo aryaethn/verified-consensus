@@ -30,7 +30,7 @@ tallies (`CastAppend`), so every emitted HEAD of an event has its pre-cast state
 `walkInput_of_head_cast_retains_payload`, `head_cast_payload_at_next_cut`). -/
 
 -- The cast exports share the private `castInput_atCut` destructuring.
-set_option linter.style.longFile 2400
+set_option linter.style.longFile 2600
 
 public section
 
@@ -2201,8 +2201,9 @@ of a tally `q'` appended earlier in the same event (position `i' < i`), whose fr
 store holds (up to payment evidence) and whose counted ballots `A` pools. Every optimistic tally
 before position `i` has its support pooled in `A`. `A`'s guard is at least the cut's and below
 the cast's slot, and each HEAD pool entry of `A` is in the cut's pool, is an authentic HEAD part
-of a packet this event delivers to the voter, or names a slot at most `A`'s guard. -/
-theorem walkInput_of_head_cast_emit_order (hv : (epbsSystem ep V).Valid r)
+of a packet this event delivers to the voter, or names a slot at most `A`'s guard. The same `A`
+retains the cut's blocks (possibly erased), envelopes and observations. -/
+theorem walkInput_of_head_cast_emit_order_retained (hv : (epbsSystem ep V).Valid r)
     {v : V} {j : Nat} {q : Tally (Fintype.card V)}
     (hq : q ∈ Reads.talliesAt r v j) {h : HeadVote (Fintype.card V)}
     (hh : q.emittedHead = some h) :
@@ -2227,13 +2228,15 @@ theorem walkInput_of_head_cast_emit_order (hv : (epbsSystem ep V).Valid r)
       (∀ (i' : Nat) (q' : Tally (Fintype.card V)), (Reads.talliesAt r v j)[i']? = some q' →
         i' < i → q'.kind = .optimistic → ∀ c ∈ q'.heads.support, ∃ u, (c, u) ∈ A.heads) ∧
       L.voted ≤ A.voted ∧ A.voted < (sp.slot q.time : Int) ∧
-      ∀ x ∈ A.heads, x ∈ L.heads ∨
+      (∀ x ∈ A.heads, x ∈ L.heads ∨
         (∃ o x', r.2.events[j]? = some (.deliver v o q.time) ∧ x' ∈ o.parts ∧
           x'.msg = .data (.ac (.head x.1)) ∧ Wire.authentic x' (.head x.1)) ∨
-        (x.1.slot : Int) ≤ A.voted := by
+        (x.1.slot : Int) ≤ A.voted) ∧
+      (∀ e ∈ L.blocks, e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) ∧
+      (∀ x ∈ L.envelopes, x ∈ A.envelopes) ∧ ∀ x ∈ L.observations, x ∈ A.observations := by
   intro sp L
-  obtain ⟨A, -, -, -, -, -, -, -, h6, -, -, -, -, h11, hK, -, -, -, -, ⟨xs, hxs, hxn⟩,
-    ⟨ys, hys, hyn⟩, hvot, hlm, -, hg, -⟩ := (castInput_atCut r hv hq).1 h hh
+  obtain ⟨A, ⟨_, hblocks⟩, -, -, -, -, -, -, h6, -, -, -, -, h11, hK, _, ⟨henv, hobs⟩,
+    -, -, ⟨xs, hxs, hxn⟩, ⟨ys, hys, hyn⟩, hvot, hlm, -, hg, -⟩ := (castInput_atCut r hv hq).1 h hh
   let L' := (Reads.atCut r v (j+1)).node.ac
   have hbc := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v (j+1))).2.1
   have hΨ : ∀ B t, (B, t) ∈ L'.blocks → ∃ B' ∈ (Reads.atCut r v (j+1)).node.fg.tree,
@@ -2266,7 +2269,7 @@ theorem walkInput_of_head_cast_emit_order (hv : (epbsSystem ep V).Valid r)
   obtain ⟨g1, g2, g3⟩ := hg (hvs.trans (Int.ofNat_le.mpr hslot))
   refine ⟨A, xs.length, ?_, h6, h11, fun l hl => ?_, fun i' q' hi' hne => ?_,
     fun i' q' hi' hlt hk c hc => (hxn q' (hbefore hi' hlt)).2 hk c hc, g1,
-    lt_of_le_of_ne g2 hvot, fun x hx => ?_⟩
+    lt_of_le_of_ne g2 hvot, (fun x hx => ?_), hblocks, (fun _ hx => henv hx), fun _ hx => hobs hx⟩
   · rw [hT, List.getElem?_append_right (by simp)]
     simp only [List.length_reverse, Nat.sub_self]
     rfl
@@ -2297,6 +2300,40 @@ theorem walkInput_of_head_cast_emit_order (hv : (epbsSystem ep V).Valid r)
     · exact Or.inl hx
     · exact Or.inr (Or.inl ⟨o, x', ho, hx', hm, ha⟩)
     · exact Or.inr (Or.inr hs)
+
+/-- The emitting input, its event-ordered lock origins and its HEAD sources. -/
+theorem walkInput_of_head_cast_emit_order (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r v j) {h : HeadVote (Fintype.card V)}
+    (hh : q.emittedHead = some h) :
+    let sp := Family.params (Reads.atCut r v j)
+    let L := (Reads.atCut r v j).node.ac
+    ∃ A, ∃ i : Nat, (Reads.talliesAt r v j)[i]? = some q ∧ WalkInput sp q false A ∧
+      (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
+      (∀ l ∈ A.locks,
+        (∃ l₀ ∈ L.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧ l₀.expiry = l.expiry ∧
+          LocalExtends (Reads.atCut r v (j+1)) l.target l₀.target) ∨
+        ∃ (i' : Nat) (q' : Tally (Fintype.card V)),
+          (Reads.talliesAt r v j)[i']? = some q' ∧ i' < i ∧
+          q'.slot = l.slot ∧
+          (q'.kind = .optimistic → l.fast = true) ∧
+          (∃ x, Compat.Confirms sp q' x ∧
+            LocalExtends (Reads.atCut r v (j+1)) l.target x) ∧
+          (∀ B ∈ q'.frame.tree, ∃ D ∈ (Reads.atCut r v (j+1)).node.fg.tree,
+            eraseBlock D = eraseBlock B) ∧
+          ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads) ∧
+      (∀ (i' : Nat) (q' : Tally (Fintype.card V)), (Reads.talliesAt r v j)[i']? = some q' →
+        q'.emittedHead ≠ none → i' = i) ∧
+      (∀ (i' : Nat) (q' : Tally (Fintype.card V)), (Reads.talliesAt r v j)[i']? = some q' →
+        i' < i → q'.kind = .optimistic → ∀ c ∈ q'.heads.support, ∃ u, (c, u) ∈ A.heads) ∧
+      L.voted ≤ A.voted ∧ A.voted < (sp.slot q.time : Int) ∧
+      ∀ x ∈ A.heads, x ∈ L.heads ∨
+        (∃ o x', r.2.events[j]? = some (.deliver v o q.time) ∧ x' ∈ o.parts ∧
+          x'.msg = .data (.ac (.head x.1)) ∧ Wire.authentic x' (.head x.1)) ∨
+        (x.1.slot : Int) ≤ A.voted :=
+  let ⟨A, i, hi, hW, hEm, hLock, hUnique, hOpt, hLo, hHi, hHead, _⟩ :=
+    walkInput_of_head_cast_emit_order_retained r hv hq hh
+  ⟨A, i, hi, hW, hEm, hLock, hUnique, hOpt, hLo, hHi, hHead⟩
 
 /-- **The pre-cast locks in event order.** `walkInput_of_head_cast_emit_order` without the
 emission uniqueness, the pooled optimistic supports and the guard: for a HEAD cast from tally
