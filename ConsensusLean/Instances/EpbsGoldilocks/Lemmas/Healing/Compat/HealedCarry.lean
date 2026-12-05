@@ -1,0 +1,352 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarryLater
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Lemmas.Tactic.Linarith
+
+/-! # The supplier of `CarriedOn`: honest supporters and reset sources
+
+`CarriedOn` (HealedSources) asks three things of a confirmation output `x` of slot `m` by a
+reader honest at its event in `(b, z]`. This file proves two of them under `DrainedAt`, for a base
+with `max g 0 + 10Δ ≤ b`, and assembles `CarriedOn` from the third (the carry to later-slot
+honest ballots, `LaterCarry`).
+
+* **Clause 0, an honest supporter** (`confirmation_honestSupporter`): a regular confirmation
+  counts a horizon-honest signer (`slowCarry_regularSupporter`), an optimistic three-quarter
+  quorum contains one (`optimistic_supporter_emitted`); the supporter's ballot, cast by the
+  event, is above `x`. Stock: the counted supporter of a confirmation,
+  Goldilocks/Lemmas/Growing/AC/Transfer.lean:154-158.
+* **Clause 2, reset sources of slot at most `m`** (`confirmation_resetSource_comparable`): an
+  earlier source is below every later honest ballot with its status (`resetSource_below_ballot`:
+  `ballotAbove_of_boundedHighSource` and R's status carry), so below `x`'s supporter; a source of
+  slot `m` lies below its writing read, a read of slot `m` comparable with `x`'s
+  (`sameSlotReads_comparable`). Stock compares authenticated record sources the same way,
+  Goldilocks/Lemmas/Growing/Obligations/Healthy/CurrentSources.lean:126-150.
+
+The base `max g 0 + 10Δ ≤ b` makes every confirmation after it of a slot `m ≥ 1` with
+`g ≤ ts(m-1)`, where the honest committee of slot `m` casts (`slowCarry_regularSupporter`). The
+healed read point's `d = evtTime i + 6Δ` satisfies it (`max g 0 + 4Δ ≤ evtTime i`). -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **Clause 0: a confirmation after the base has an honest supporter of its slot**, cast by the
+event, with a target above the output. -/
+theorem confirmation_honestSupporter (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    {g aR z b : Time} {u : Nat} (hD : DrainedAt ep r g aR u z)
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) {v : V} {e p m : Nat} {x : Node}
+    (hx : ConfirmedEventAt r v e p x m) (hbe : b < evtTime r e) (hez : evtTime r e ≤ z)
+    (hon : r.2.point.HonestAt v (evtTime r e)) :
+    ∃ c j, j ≤ e ∧ EmittedAt r c j ∧ c.slot = m ∧ r.2.cutTime (j + 1) ≤ evtTime r e ∧
+      RunExtends r x c.target := by
+  have hΔ := r.1.ΔAC_pos
+  have hg0 := le_max_left g 0
+  have h00 := le_max_right g 0
+  obtain ⟨hi, q, hq, hqm, hc⟩ := hx.read hv
+  have T := tallyRead_timing hv hi hq
+  rw [hqm] at T
+  have hcut : ∀ {j}, j ≤ e → r.2.cutTime (j + 1) ≤ evtTime r e := fun hj =>
+    cutTime_le hv (by omega) (Nat.succ_le_of_lt hi)
+  rcases Compat.confirms_iff.mp hc with ⟨hk, -⟩ | ⟨hk, -⟩
+  · obtain ⟨ht, -⟩ := T.1 hk
+    have hm1 : 1 ≤ m := by
+      by_contra! h
+      have : m = 0 := by omega
+      subst this
+      push_cast at ht
+      linarith
+    have hg : g ≤ 4 * r.1.ΔAC * (m - 1 : Nat) := by
+      rw [Nat.cast_sub hm1]
+      push_cast
+      linarith
+    obtain ⟨a, -, j, hji, hjE, has, -, hax⟩ :=
+      slowCarry_regularSupporter hv hD (regularRead_of_confirms hi hon hq hk hqm hc) hez hm1 hg
+    exact ⟨a, j, hji, hjE, has, hcut hji, runExtends_of_tally hv hi hon hq hax⟩
+  · obtain ⟨hl, ht⟩ := T.2 hk
+    have hg : g ≤ 4 * r.1.ΔAC * m := by linarith
+    have hH : 4 * r.1.ΔAC * m ≤ r.2.horizon := hl.trans (hez.trans hD.2.2.2.2.2)
+    have hF := committeeHonestHalf_iff.mp (committeeHonestHalf_of_healthy_gst hv hD.2.2.1 hg) m
+      le_rfl hH
+    rw [← hqm] at hF
+    obtain ⟨hX, hXs⟩ := optimistic_quorum hk hc
+    obtain ⟨a, j, hji, hjE, has, hxa, -, -⟩ := optimistic_supporter_emitted hv hi hon hq hk
+      (hez.trans hD.2.2.2.2.2) hF hX hXs
+    exact ⟨a, j, hji, hjE, has.trans hqm, hcut hji, hxa⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **A reset source is below every later honest ballot by `z`, with its status**: above its beacon
+(`ballotAbove_of_boundedHighSource`), at its FULL or EMPTY status by R's status carry
+(`statusCarry_all`, `statusCarryStep_of_drained_resetHigh`), at PENDING since the honest blocks
+bind their parents (`runExtends_pending_of_anc`). -/
+theorem resetSource_below_ballot (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {l : Lock} {n : Nat} (hl : ResetSources r g z l n) {c : HeadVote (Fintype.card V)} {j : Nat}
+    (hc : EmittedAt r c j) (hjz : r.2.cutTime (j + 1) ≤ z) (hlt : l.slot < c.slot) :
+    RunExtends r l.target c.target := by
+  have hl' := resetSources_iff.mp hl
+  have hab := ballotAbove_of_boundedHighSource hv hnc hD l n hl' hl'.2.2 c j hc hjz hlt
+  by_cases hp : l.target.status = .pending
+  · obtain ⟨R, hR, hRr, T, -, hTr, hRT⟩ := ballotAbove_iff.mp hab
+    have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT c.target.status
+    rwa [hRr, hTr, ← hp] at h
+  · exact statusCarry_all (statusCarryStep_of_drained_resetHigh hv hnc hD hAdm) l n hl' hp c j hc
+      hjz hlt hab
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **Clause 2: a confirmation after the base is comparable with every reset source of slot at
+most its own.** An earlier source is below the confirmation's honest supporter
+(`confirmation_honestSupporter`, `resetSource_below_ballot`); a source of the same slot is below
+the confirmation of its writing read (`sourceLock_writer`), comparable with the confirmation
+(`sameSlotReads_comparable`). -/
+theorem confirmation_resetSource_comparable (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) {v : V} {e p m : Nat} {x : Node}
+    (hx : ConfirmedEventAt r v e p x m) (hbe : b < evtTime r e) (hez : evtTime r e ≤ z)
+    (hon : r.2.point.HonestAt v (evtTime r e)) {l : Lock} {n : Nat}
+    (hl : ResetSources r g z l n) (hlm : l.slot ≤ m) : NodesComparable r l.target x := by
+  rcases hlm.lt_or_eq with hlt | heq
+  · obtain ⟨c, j, -, hc, hcs, hje, hxc⟩ := confirmation_honestSupporter hv hD hb hx hbe hez hon
+    exact nodesComparable_of_common hv hnc
+      (resetSource_below_ballot hv hnc hD hAdm hl hc (hje.trans hez) (hcs ▸ hlt)) hxc
+  · have hl' := resetSources_iff.mp hl
+    obtain ⟨v', j', q', x', hw, -⟩ := sourceLock_writer hv (highSourceLock_iff.mp hl'.1).1
+    obtain ⟨hjn, hj', hon', hq', hqs', -, hc', hlx'⟩ := writtenBy_iff.mp hw
+    obtain ⟨hi, q, hq, hqm, hc⟩ := hx.read hv
+    have hg : g ≤ 4 * r.1.ΔAC * m :=
+      hx.gst_le hv (by linarith [le_max_left g 0, r.1.ΔAC_pos]) hbe
+    have hj'z : evtTime r j' ≤ z :=
+      (cutTime_le hv (Nat.succ_le_of_lt hjn) hl'.2.1).trans hl'.2.2
+    rcases nodesComparable_iff.mp (sameSlotReads_comparable hv hnc hD hg hj' hon' hq'
+        (hqs'.trans heq) hc' hj'z hi hon hq hqm hc hez) with h | h
+    · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans hlx' h))
+    · exact nodesComparable_of_common hv hnc hlx' h
+
+/-- **Clause 1, the remaining input: confirmations after the base are below later-slot honest
+ballots by `z`**, under the premise `P`. -/
+def LaterCarry (r : (epbsSystem ep V).Run) (b z : Time) (P : Node → Nat → Prop) : Prop :=
+  ∀ v e p x m, ConfirmedEventAt r v e p x m → b < evtTime r e → evtTime r e ≤ z →
+    r.2.point.HonestAt v (evtTime r e) → P x m →
+    ∀ c j, EmittedAt r c j → m < c.slot → r.2.cutTime (j + 1) ≤ z → RunExtends r x c.target
+
+theorem laterCarry_iff {b z : Time} {P : Node → Nat → Prop} : LaterCarry r b z P ↔
+    ∀ v e p x m, ConfirmedEventAt r v e p x m → b < evtTime r e → evtTime r e ≤ z →
+      r.2.point.HonestAt v (evtTime r e) → P x m →
+      ∀ c j, EmittedAt r c j → m < c.slot → r.2.cutTime (j + 1) ≤ z →
+        RunExtends r x c.target := Iff.rfl
+
+/-- **`CarriedOn` from the carry clause** (`LaterCarry`), with clauses 0 and 2 proved
+(`confirmation_honestSupporter`, `confirmation_resetSource_comparable`). Taking `lo := b` and
+`hi := z` gives both of the read point's windows (`CarriedOn.append`'s inputs are restrictions
+of it). -/
+theorem carriedOn_of_laterCarry (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) {P : Node → Nat → Prop} (hL : LaterCarry r b z P) :
+    CarriedOn r g z b z P :=
+  carriedOn_iff.mpr fun v e p x m hx hbe hez hon hP =>
+    ⟨let ⟨c, j, _, h⟩ := confirmation_honestSupporter hv hD hb hx hbe hez hon; ⟨c, j, h⟩,
+      hL v e p x m hx hbe hez hon hP,
+      fun _ _ hl hlm => confirmation_resetSource_comparable hv hnc hD hAdm hb hx hbe hez hon hl hlm⟩
+
+/-! ### Clause 1 through the joint induction
+
+A confirmation event is a pseudo-lock (`ConfLock`): its output at its slot, held from the cut after
+the event. The joint induction (`ballotAbove_of_joint_sources`, Joint.lean) carries any family
+with a counted honest ballot of its slot (clause 0), same-slot comparability
+(`sameSlotConfirmationsComparable_of_drained`), and the induction step `LockCarryCore`; the status
+then follows from the status step `StatusCarryStep` (`statusCarry_all`). Stock's latest-result
+induction takes its step inputs the same way (`late_result_prefix_votes_before_at`,
+Goldilocks/Lemmas/Growing/Healing/Kernel/ResultPrefix.lean:55-75: the domain input `hdomain`, P2,
+and the stored-lock input `hstored`, P1). -/
+
+/-- **Confirmation events as pseudo-locks**: the output `l.target` of a confirmation of slot
+`l.slot`, by a node honest at its event `e` in `(b, z]`, with `P`, held from cut `n = e + 1`. -/
+def ConfLock (r : (epbsSystem ep V).Run) (b z : Time) (P : Node → Nat → Prop) (l : Lock)
+    (n : Nat) : Prop :=
+  ∃ v e p, n = e + 1 ∧ ConfirmedEventAt r v e p l.target l.slot ∧ b < evtTime r e ∧
+    evtTime r e ≤ z ∧ r.2.point.HonestAt v (evtTime r e) ∧ P l.target l.slot
+
+theorem confLock_iff {b z : Time} {P : Node → Nat → Prop} {l : Lock} {n : Nat} :
+    ConfLock r b z P l n ↔ ∃ v e p, n = e + 1 ∧ ConfirmedEventAt r v e p l.target l.slot ∧
+      b < evtTime r e ∧ evtTime r e ≤ z ∧ r.2.point.HonestAt v (evtTime r e) ∧
+        P l.target l.slot := Iff.rfl
+
+/-- An emitted ballot's target root is an honest block. -/
+private theorem emitted_target_honest (hv : (epbsSystem ep V).Valid r)
+    {c : HeadVote (Fintype.card V)} {j : Nat} (hc : EmittedAt r c j) :
+    ∃ T ∈ HonestBlocks r, T.root = c.target.root := by
+  obtain ⟨q, hq, hqa, hqh⟩ := emittedAt_iff.mp hc
+  obtain ⟨T, hT, hTr⟩ := emitted_target_held hv hq hqa
+  have hcut : r.2.cutTime (j + 1) = q.time := by
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqa
+    simp only [Model.Run.cutTime, hev]; exact het
+  exact ⟨T, store_subset_honestBlocks hv (emittedAt_lt_length hv hc) (hcut ▸ hqh) hT, hTr⟩
+
+/-- A node below an emitted ballot's target, at the beacon level. -/
+private theorem ballotAbove_of_runExtends (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {c : HeadVote (Fintype.card V)} {j : Nat}
+    (hc : EmittedAt r c j) {x : Node} (h : RunExtends r x c.target) :
+    (∃ X ∈ HonestBlocks r, X.root = x.root) ∧ BallotAbove r x.root c := by
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  obtain ⟨B0, -, hE⟩ := runExtends_iff.mp h
+  obtain ⟨X, hX, hXr⟩ := root_of_extends_left (Φ := ⟨HonestBlocks r, B0, ∅⟩)
+    (emitted_target_honest hv hc) hE
+  have hxe : x = ⟨X.root, x.status⟩ := by
+    cases x; simp only [Node.mk.injEq, and_true]; exact hXr.symm
+  rw [hxe] at hE
+  obtain ⟨Y, hY, hYr, hXY⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B0, ∅⟩) hinj hX hE
+  exact ⟨⟨X, hX, hXr⟩, ballotAbove_iff.mpr ⟨X, hX, hXr, Y, hY, hYr, hXY⟩⟩
+
+/-- **Clause 1 from the joint induction, without a drain.** For the confirmation pseudo-locks,
+`LaterCarry` follows from the joint induction's inputs (`ballotAbove_of_joint_sources`: the relays,
+the line sampling, the counted ballot, the GST floor, same-slot comparability and the carry step)
+and the status step (`statusCarry_all`); a PENDING output by its beacon
+(`runExtends_pending_of_anc`).
+The frame-window carry consumes this form. -/
+theorem laterCarry_of_carry (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {g z b : Time} {P : Node → Nat → Prop} (hRH : HeadRelay r g z) (hRR : ResolvedRelay r g z)
+    (hLS : LockLineSampled r g z (ConfLock r b z P)) (hC : CountedBefore r (ConfLock r b z P))
+    (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot)
+    (hS : SameSlotComparable r (ConfLock r b z P) z)
+    (hK : LockCarryCore r z (ConfLock r b z P)) (hSt : StatusCarryStep r (ConfLock r b z P) z) :
+    LaterCarry r b z P := by
+  have hBA := ballotAbove_of_joint_sources hv hnc hRH hC hQg hS hRR hLS hK
+  refine laterCarry_iff.mpr fun v e p x m hx hbe hez hon hP c j hc hm hjz => ?_
+  let l : Lock := ⟨x, m, true, 0⟩
+  have hl : ConfLock r b z P l (e + 1) := ⟨v, e, p, rfl, hx, hbe, hez, hon, hP⟩
+  have hab := hBA l (e + 1) hl c j hc hjz hm
+  by_cases hp : x.status = .pending
+  · obtain ⟨R, hR, hRr, T, -, hTr, hRT⟩ := ballotAbove_iff.mp hab
+    have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT c.target.status
+    have hx' : x = ⟨x.root, .pending⟩ := by cases x; simp_all
+    rw [hx']
+    rwa [hRr, hTr] at h
+  · exact statusCarry_all hSt l (e + 1) hl hp c j hc hjz hm hab
+
+/-- **Clause 1 in a drained run, from the two step inputs** (`laterCarry_of_carry`): the relays and
+line sampling from `DrainedAt`, the counted ballot by clause 0, the GST floor by
+`ConfirmedEventAt.gst_le`, same-slot comparability by
+`sameSlotConfirmationsComparable_of_drained`. -/
+theorem laterCarry_of_steps (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) (hb : max g 0 + 10 * r.1.ΔAC ≤ b) {P : Node → Nat → Prop}
+    (hK : LockCarryCore r z (ConfLock r b z P)) (hSt : StatusCarryStep r (ConfLock r b z P) z) :
+    LaterCarry r b z P := by
+  have hb6 : g + 6 * r.1.ΔAC ≤ b := by linarith [le_max_left g 0, r.1.ΔAC_pos]
+  have sup : ∀ {l n}, ConfLock r b z P l n → ∃ c j, j < n ∧ EmittedAt r c j ∧ c.slot = l.slot ∧
+      (∃ X ∈ HonestBlocks r, X.root = l.target.root) ∧ BallotAbove r l.target.root c := by
+    intro l n hl
+    obtain ⟨v, e, p, rfl, hx, hbe, hez, hon, -⟩ := hl
+    obtain ⟨c, j, hje, hc, hcs, -, hxc⟩ := confirmation_honestSupporter hv hD hb hx hbe hez hon
+    exact ⟨c, j, by omega, hc, hcs, ballotAbove_of_runExtends hv hnc hc hxc⟩
+  have hC : CountedBefore r (ConfLock r b z P) := countedBefore_iff.mpr fun l n hl =>
+    let ⟨c, j, hjn, hc, hcs, _, hab⟩ := sup hl
+    ⟨c, j, hjn, hc, hcs, hab⟩
+  have hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot := by
+    intro l n hl
+    obtain ⟨v, e, p, -, hx, hbe, -⟩ := hl
+    exact hx.gst_le hv hb6 hbe
+  have hS : SameSlotComparable r (ConfLock r b z P) z := by
+    refine sameSlotComparable_iff.mpr fun l₁ n₁ l₂ n₂ h₁ h₂ hs _ => ?_
+    obtain ⟨-, -, -, -, -, hr₁, -⟩ := sup h₁
+    obtain ⟨-, -, -, -, -, hr₂, -⟩ := sup h₂
+    obtain ⟨v₁, e₁, p₁, -, hx₁, hb₁, hz₁, hon₁, hP₁⟩ := h₁
+    obtain ⟨v₂, e₂, p₂, -, hx₂, hb₂, hz₂, hon₂, hP₂⟩ := h₂
+    rw [hs] at hx₁ hP₁
+    exact rootsComparable_of_nodesComparable hv hnc hr₁ hr₂
+      (sameSlotConfirmationsComparable_iff.mp (sameSlotConfirmationsComparable_of_drained hv hnc
+        hD hb6 P) v₁ e₁ p₁ l₁.target v₂ e₂ p₂ l₂.target l₂.slot hx₁ hx₂ hb₁ hz₁ hon₁ hP₁ hb₂ hz₂
+        hon₂ hP₂)
+  exact laterCarry_of_carry hv hnc (headRelay_of_drained hv hD) (resolvedRelay_of_drained hv hnc hD)
+    (lockLineSampled_of_drained hv hD _) hC hQg hS hK hSt
+
+/-! ### The two step inputs for the confirmation pseudo-locks
+
+Stated with explicit premises and no drain: the network service and the Healthy regime from the
+GST `g`, the committee bound from a floor `σ`, the GST floor, and the two per-cast inputs of the
+walk, as stock's latest-result induction takes `hdomain` and `hstored`
+(Goldilocks/Lemmas/Growing/Healing/Kernel/ResultPrefix.lean:63-72):
+* `ConfWalkDomain` (P2): the recorded walk domain of every later honest cast contains the line
+  from its frame's finalized node up to the output;
+* `ConfAnchor` (P1): the recorded walk anchor of every later honest cast is comparable with the
+  output in its frame.
+The first successor passes the output by the confirming read's relayed majority
+(`walk_through_of_majority`; for an optimistic read its quorum, `cast_through_quorum_run`); later
+successors by the previous slot's honest ballots, all above the output by the induction. -/
+
+/-- **Named input (P2): the walk domain covers the output's line.** For a pseudo-lock of `Q` and
+an honest HEAD `a` of a later slot cast by `z` through tally `q` with recorded walk domain
+`(aq, dq)`, every node of `q`'s frame between its finalized node and the output is in `dq`. -/
+def ConfWalkDomain (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+    ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+      ∀ aq dq, q.walkDomain = some (aq, dq) → ∀ x,
+        Extends q.frame ⟨q.frame.F.root, .pending⟩ x → Extends q.frame x l.target → dq x
+
+theorem confWalkDomain_iff {z : Time} {Q : Lock → Nat → Prop} : ConfWalkDomain r z Q ↔
+    ∀ l n, Q l n → ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) → ∀ x,
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ x → Extends q.frame x l.target → dq x :=
+  Iff.rfl
+
+/-- **Named input (P1): the walk anchor is comparable with the output.** For a pseudo-lock of `Q`
+and an honest HEAD `a` of a later slot cast by `z` through tally `q` with recorded walk domain
+`(aq, dq)`, the anchor `aq` is comparable with the output in `q`'s frame. -/
+def ConfAnchor (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+    ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+      ∀ aq dq, q.walkDomain = some (aq, dq) →
+        Extends q.frame aq l.target ∨ Extends q.frame l.target aq
+
+theorem confAnchor_iff {z : Time} {Q : Lock → Nat → Prop} : ConfAnchor r z Q ↔
+    ∀ l n, Q l n → ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) →
+          Extends q.frame aq l.target ∨ Extends q.frame l.target aq := Iff.rfl
+
+/-- **The carry step for the confirmation pseudo-locks.** Proof open: the first successor by
+the confirming read's relayed majority, later successors by the previous slot's honest ballots. -/
+theorem lockCarryCore_confLock (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z b : Time} {P : Node → Nat → Prop} {σ : Nat}
+    (hnet : NetService r g z)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hF : CommitteeHonestHalf r σ) (hσ : ∀ l n, ConfLock r b z P l n → σ ≤ l.slot)
+    (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot)
+    (hDom : ConfWalkDomain r z (ConfLock r b z P)) (hAnc : ConfAnchor r z (ConfLock r b z P)) :
+    LockCarryCore r z (ConfLock r b z P) := by
+  sorry
+
+/-- **The status step for the confirmation pseudo-locks.** Proof open: at an older split the
+relayed majority elects the output's status (`chooseStatus_of_carried_cover`); every FULL or EMPTY
+output's beacon is at least two slots before the cast, since slot-`m` ballots name their own
+slot's blocks PENDING. -/
+theorem statusCarryStep_confLock (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z b : Time} {P : Node → Nat → Prop} {σ : Nat}
+    (hnet : NetService r g z)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hF : CommitteeHonestHalf r σ) (hσ : ∀ l n, ConfLock r b z P l n → σ ≤ l.slot)
+    (hQg : ∀ l n, ConfLock r b z P l n → g ≤ 4 * r.1.ΔAC * l.slot)
+    (hDom : ConfWalkDomain r z (ConfLock r b z P)) (hAnc : ConfAnchor r z (ConfLock r b z P)) :
+    StatusCarryStep r (ConfLock r b z P) z := by
+  sorry
+
+end Consensus.EpbsGoldilocks
+
+end

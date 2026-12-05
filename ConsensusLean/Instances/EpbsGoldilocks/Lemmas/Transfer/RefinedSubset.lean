@@ -558,7 +558,8 @@ theorem earlier_child_best_of_proposer_subset {sp : Goldilocks.AC.ACParams} {p q
     (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
     (hTime : sp.slot p.time = k + 1) (hPrefix : Extends p.frame ap ⟨B.root, st⟩)
     (hTip : Extends p.frame ⟨C.root, .pending⟩ (AC.walk sp P p.frame p.time true).2.1)
-    (hView : ScoreViewAgree p.heads q.heads) (hDom : dq ⟨C.root, .pending⟩) :
+    (hCard : p.heads.participants.card = q.heads.participants.card)
+    (hDom : dq ⟨C.root, .pending⟩) :
     let score (D : Beacon sp.n) := q.heads.score (Extends q.frame ⟨D.root, .pending⟩) true
     let gate (D : Beacon sp.n) := B ∉ q.frame.viableHeads ∨ D.slot = k + 1 ∨
       q.heads.participants.card < 2 * score D
@@ -572,7 +573,7 @@ theorem earlier_child_best_of_proposer_subset {sp : Goldilocks.AC.ACParams} {p q
   have hcScore {Y : Beacon sp.n} (hY : Y ∈ p.frame.tree) (hYs : Y.slot ≤ k)
       (hYG : q.frame.Anc G Y) := hShare.score Y hY hYs hYG .pending
   have hCG : q.frame.Anc G C := hBfl.tail ⟨hB, hC, hBind.1⟩
-  have hCount := congrArg Finset.card hView.1
+  have hCount := hCard
   obtain ⟨_, ⟨_, hGate⟩, hBest⟩ := proposer_edge_best hP hp hΨ.1 hF hBp hCp hBind hPrefix hTip
   refine ⟨⟨hDom, ?_⟩, ?_⟩
   · rcases hGate with hn | hs | hm
@@ -630,7 +631,8 @@ theorem final_child_best_of_proposer_tip_subset {sp : Goldilocks.AC.ACParams}
     (hViable : ViableBack p q k G) (hBV : B ∈ q.frame.viableHeads)
     (hNe : (q.frame.viableTree (castWalkSet A q)).Nonempty) (hBfl : q.frame.Anc G B)
     (hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨B.root, st⟩)
-    (hView : ScoreViewAgree p.heads q.heads) (hDom : dq ⟨Q.root, .pending⟩) :
+    (hCard : p.heads.participants.card = q.heads.participants.card)
+    (hDom : dq ⟨Q.root, .pending⟩) :
     let score (D : Beacon sp.n) := q.heads.score (Extends q.frame ⟨D.root, .pending⟩) true
     let gate (D : Beacon sp.n) := B ∉ q.frame.viableHeads ∨ D.slot = k + 1 ∨
       q.heads.participants.card < 2 * score D
@@ -646,7 +648,7 @@ theorem final_child_best_of_proposer_tip_subset {sp : Goldilocks.AC.ACParams}
   have hDs' := Nat.lt_succ_iff.mp hDs
   exact old_child_gate_false_of_proposer_tip hP hTree hΨ.1 hF hp hBp hDp
     (congrArg Node.root hTip) (by rw [hTip]; exact hBD) hDdom' (fun _ => hBV) hDs
-    (congrArg Finset.card hView.1.symm)
+    hCard.symm
     (hShare.score D hDp hDs' (hBfl.tail ⟨hB, hD, hBD.1⟩) .pending).symm
 
 /-- A nontrivial path to the proposal's PENDING node ends at its unique binding edge; with
@@ -753,7 +755,7 @@ theorem walk_eq_pending_of_proposer_checkpoint {sp : Goldilocks.AC.ACParams}
     (hViable : ViableBack p q k G)
     (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
     (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
-    (hView : ScoreViewAgree p.heads q.heads)
+    (hCard : p.heads.participants.card = q.heads.participants.card)
     (hCastRooted : ∀ X ∈ q.frame.tree, q.frame.Anc q.frame.F X)
     (hCastBound : BoundTree q.frame.tree)
     (hLocks : ∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
@@ -961,7 +963,7 @@ theorem walk_eq_pending_of_proposer_checkpoint {sp : Goldilocks.AC.ACParams}
         (fun h => olderDp he hd h.1 h.2))
       (fun he => hSplitE B C hB hC (he ▸ hBind) (he ▸ hPrefixP) hCQ)
       (fun he => ?_) hPHeld (fun s => hShare.score B hBp hBs' hBfl s)
-      ?_ (congrArg Finset.card hView.1)
+      ?_ hCard
       (fun hlt => (hParentOK B C st hB hC hBind hProposer hCQ hlt).1)
       (fun hlt => (hParentOK B C st hB hC hBind hProposer hCQ hlt).2) ?_ ?_
     · obtain ⟨E, hHeld, hBinds, -⟩ := hReady B hB (he ▸ hPath)
@@ -1008,12 +1010,12 @@ theorem walk_eq_pending_of_proposer_checkpoint {sp : Goldilocks.AC.ACParams}
       exact hCs.ne (he' ▸ hQs)
     exact earlier_child_best_of_proposer_subset hP hA hp hq hΦ hΨ hFp hRooted hShare hRawS
       hViable hNe hB hC hQ hBp (hLine C hC hCs' hCfl hCQa) hBfl hBind hCs' hCQ hSlots hUnique
-      hTime hPrefixP hEarlierTip hView hCd
+      hTime hPrefixP hEarlierTip hCard hCd
   · obtain rfl := hUnique C hC hCs
     obtain rfl := hΦ.1 hB hR (Option.some.inj (hBind.1.symm.trans hBindQ.1))
     have hst' := child_binding_unique hBind hBindQ
     exact final_child_best_of_proposer_tip_subset hP hA hp hq hΦ hΨ hB hRp hQ hQs hBind hSlots
-      hUnique hPFin hFp hRooted hShare hRawS hViable hRV hNe hBfl (hst'.symm ▸ hTip) hView hCd
+      hUnique hPFin hFp hRooted hShare hRawS hViable hRV hNe hBfl (hst'.symm ▸ hTip) hCard hCd
 
 /-- **The deadline replay result, the split inputs read on the proposer's line**: as
 `DeadlineReplayWithRivalGate`, with the FULL and EMPTY rival transports guarded by the
@@ -1114,7 +1116,12 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
         q.heads.participants.card < 2 * q.heads.score (Extends q.frame ⟨B.root, .full⟩) true ∨
         q.heads.score (Extends q.frame ⟨B.root, .full⟩) true <
           q.heads.score (Extends q.frame ⟨B.root, .empty⟩) true)
-    (hView : ScoreViewAgree p.heads q.heads)
+    (hCard : p.heads.participants.card = q.heads.participants.card)
+    (hScore : ∀ Y ∈ p.frame.tree, Y.slot ≤ k →
+      (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F Y) →
+      (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F Y) → ∀ s : Status,
+        p.heads.score (Extends p.frame ⟨Y.root, s⟩) true =
+          q.heads.score (Extends q.frame ⟨Y.root, s⟩) true)
     {R : Beacon (Fintype.card V)} {u : Status} (hR : R ∈ q.frame.tree) (hBind : ChildBinds R Q u)
     (hResolved : (AC.walk (Family.params (Reads.atCut r y j))
       (eraseState (proposalRead ep r i (r.2.key Q.proposer)
@@ -1252,7 +1259,7 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
       hFrameP.finite hFrameP.rooted.2 hShare
       (fun X hX hXs hXG => hLine X hX hXs (hguard X hX hXG))
       (fun X hX hXs hXG => hRawS X hX hXs (hguard X hX hXG))
-      (fun X hX hXs _ hXv => hViable X hX hXs hXv) hSlotsQ hUnique hView hFrameQ.rooted.2
+      (fun X hX hXs _ hXv => hViable X hX hXs hXv) hSlotsQ hUnique hCard hFrameQ.rooted.2
       hCastBound hLocks hProposalQ hReadyQ hFrozenViable hPrefixEnd hcQ hcReach hcG hcP
       ?_ hR hRp (hParentV R hR hBind.1) hBind hTip hSplitF hSplitOlder hSplitE hFrozenPtc hLivePtc
     intro B C st hB hC hBindBC hcB hCQ hBs
@@ -1289,16 +1296,7 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
         exact hSubT hZ' (hTY.trans hYZ')
       have hShare : SharedAbove p q k q.frame.F := by
         refine ⟨fun X _ Y hY _ hXG hXY => hRefl hXG hY hXY, fun Y hY hYs hYG s => ?_⟩
-        refine score_eq_of_geo hView fun v hv => ?_
-        obtain ⟨Bv, hBv, hBvr, -⟩ := tally_proposer_support sp P hP hpSlot v hv
-        have hTY := hpT hY (hSubT hY (hpT hY (hSubT hY (hRefl .refl hY hYG).2)))
-        refine ⟨hUp hY hTY, fun hz => ?_⟩
-        refine extends_transport_between (fun Z hZ j hYZ hZt => ?_) hz
-        obtain ⟨Bq, hBq, hBqr, hZBq⟩ := anc_of_extends hΦ.1 hZ hZt
-        obtain rfl := hInj Bv hBv Bq hBq (hBvr.trans hBqr.symm)
-        obtain ⟨Z', hZ', hZ'r, hYZ'⟩ := anc_of_extends hΦ.1 (hSubT hY hTY) hYZ
-        obtain rfl := hΦ.1 hZ' hZ hZ'r
-        exact (hRefl (hYG.trans hYZ') hBv hZBq).1
+        exact hScore Y hY hYs (fun _ => (hRefl .refl hY hYG).2) (fun h => (h hTp).elim) s
       have hguard : ∀ X ∈ q.frame.tree, q.frame.Anc q.frame.F X →
           q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F X := fun _ _ _ h => (h hTp).elim
       have hcG : ∀ c, ∀ Z ∈ q.frame.tree, ∀ i, Extends q.frame c ⟨Z.root, i⟩ →
@@ -1349,9 +1347,10 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
         obtain rfl := hΦ.1 hZ' hZ hZ'r
         exact hFA₀.trans hAZ
       have hShare : SharedAbove p q k p.frame.F := by
-        refine ⟨fun X hX Y hY hYs hXG hXY => ?_, fun Y hY hYs _ s =>
-          score_eq_of_shared_support hΨ hΦ hFrameP.rooted.2 hSubF hView
-            (tally_proposer_support sp P hP hpSlot) hY hYs s⟩
+        refine ⟨fun X hX Y hY hYs hXG hXY => ?_, fun Y hY hYs hYG s => hScore Y hY hYs
+          (fun hF => by
+            rw [show q.frame.F = p.frame.F from not_not.mp (not_and.mp hm hF)]
+            exact hFrameP.rooted.2 Y hY) (fun _ => hYG) s⟩
         have hXp := mem_of_between_shared hΨ hΦ hFrameP.rooted.2 hSubF hFrameP.rooted.1 hXG hY
           hYs hXY
         exact ⟨hXp, anc_reflect_of_shared hΨ hΦ hFrameP.rooted.2 hSubF hXp hY hYs hXY⟩

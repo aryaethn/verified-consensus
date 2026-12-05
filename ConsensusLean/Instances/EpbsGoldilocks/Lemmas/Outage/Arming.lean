@@ -6,6 +6,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LiveStable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
@@ -36,7 +37,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.Lemmas.Tactic.Linarith
 
-set_option linter.style.longFile 2400
+set_option linter.style.longFile 2600
 
 public section
 
@@ -303,6 +304,186 @@ theorem unlock_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     change {l with target := (Confirmation.deepest Φ allowed).getD ⟨Φ.F.root, .pending⟩} = _
     rw [hy, Option.getD_some]
   · exact ⟨l.target, hap, List.mem_map.mpr ⟨l, hl, ite_eq_right hbatch⟩⟩
+
+open Classical in
+/-- A new optimistic lock cannot evict the projection of an unexpired lock
+whose protected prefix still belongs to the domain. -/
+theorem optimistic_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {a : Node} {l : Lock}
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (hr : ∃ B ∈ Φ.tree, B.root = a.root) (hDomain : domain sp A Φ Φ.tree a)
+    (hl : l ∈ A.locks) (hExpiry : sp.slot t ≤ l.expiry) (hal : Extends Φ a l.target) :
+    ∃ x, Extends Φ a x ∧ {l with target := x} ∈ (optimistic sp A Φ t).locks := by
+  rw [optimistic_locks_eq]
+  split
+  · exact ⟨l.target, hal, by simpa using hl⟩
+  · obtain ⟨m, hm, hs, hf, he, ham⟩ :=
+      exists_live hTree hRoot hl hExpiry (root_of_extends hr hal) hDomain hal
+    refine ⟨m.target, ham, List.mem_cons_of_mem _ ?_⟩
+    have eq : {l with target := m.target} = m := by
+      cases m; cases l; exact Lock.mk.injEq .. |>.mpr ⟨rfl, hs.symm, hf.symm, he.symm⟩
+    exact eq.symm ▸ hm
+
+open Classical in
+/-- The post-cast optimistic update preserves an armed lock's label, kind and
+expiry. If it writes a new lock, the old one is reprojected in the same frame;
+the protected node's domain membership holds after pooling the local HEAD. -/
+theorem tryHead_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {a : Node} {l : Lock}
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (hF : Φ.F ∈ Φ.tree) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
+    (hDomain : domain sp A Φ Φ.tree a)
+    (hl : l ∈ A.locks) (hExpiry : sp.slot t ≤ l.expiry) (hal : Extends Φ a l.target)
+    (hcount : 2 * ((views sp A Φ t false).participants.filter fun i =>
+      1 < ((views sp A Φ t false).held.filter fun v => v.signer = i).card ∨
+        ∃ v ∈ (views sp A Φ t false).support, v.signer = i ∧
+        ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card < sp.committeeSize)
+    (self : Fin sp.n) :
+    ∃ x, Extends Φ a x ∧ {l with target := x} ∈ (tryHead sp A Φ t self).1.locks := by
+  have ha := root_of_extends ⟨Φ.F, hF, rfl⟩ hFa
+  obtain ⟨m, hm, hs, hf, he, ham⟩ :=
+    exists_live hTree hRoot hl hExpiry (root_of_extends ha hal) hDomain hal
+  obtain ⟨x, hax, hx⟩ := unlock_keeps_armed_lock (batch := sp.slot t - 1)
+    hTree hRoot hm hF hFa ham hcount
+  have hmx : {m with target := x} = {l with target := x} := by
+    cases m; cases l; exact Lock.mk.injEq .. |>.mpr ⟨rfl, hs, hf, he⟩
+  rw [hmx] at hx
+  have hw : {l with target := x} ∈ (walk sp A Φ t false).1.locks := hx
+  have hd : domain sp (walk sp A Φ t false).1 Φ Φ.tree a := hDomain
+  unfold tryHead
+  dsimp only
+  split
+  · exact ⟨l.target, hal, by simpa using hl⟩
+  generalize walk sp A Φ t false = w at hw hd ⊢
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hw hd ⊢
+  split
+  · exact ⟨l.target, hal, by simpa using hl⟩
+  split
+  · exact ⟨x, hax, hw⟩
+  · exact optimistic_keeps_armed_lock (l := {l with target := x}) hTree hRoot ha hd hw hExpiry hax
+
+open Classical in
+/-- The regular gate either leaves the lock alone or retains its live
+projection alongside the new locks. No claim about the gate's result is needed. -/
+theorem regular_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {a : Node} {l : Lock} (s : Nat)
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (hF : Φ.F ∈ Φ.tree) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
+    (hDomain : domain sp A Φ Φ.tree a)
+    (hl : l ∈ A.locks) (hExpiry : sp.slot t ≤ l.expiry) (hal : Extends Φ a l.target) :
+    ∃ x, Extends Φ a x ∧ {l with target := x} ∈ (regular sp A Φ t s).locks := by
+  have hr := root_of_extends (root_of_extends ⟨Φ.F, hF, rfl⟩ hFa) hal
+  obtain ⟨m, hm, hs, hf, he, ham⟩ := exists_live hTree hRoot hl hExpiry hr hDomain hal
+  have hml : {l with target := m.target} = m := by
+    cases m; cases l; exact Lock.mk.injEq .. |>.mpr ⟨rfl, hs.symm, hf.symm, he.symm⟩
+  unfold regular
+  dsimp only
+  split
+  · exact ⟨l.target, hal, by simpa using hl⟩
+  · exact ⟨m.target, ham, List.mem_append_right _ (hml.symm ▸ hm)⟩
+
+open Classical in
+/-- Only the HEAD timeout branch of a tick needs the unlock bound. The PTC
+walk following the regular gate does not persist its scratch locks. -/
+theorem tick_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {a : Node} {l : Lock}
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (hF : Φ.F ∈ Φ.tree) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
+    (hDomain : domain sp A Φ Φ.tree a)
+    (hl : l ∈ A.locks) (hExpiry : sp.slot t ≤ l.expiry) (hal : Extends Φ a l.target)
+    (hcount : t = sp.ts (sp.slot t) + sp.Δ →
+      2 * ((views sp A Φ t false).participants.filter fun i =>
+        1 < ((views sp A Φ t false).held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ (views sp A Φ t false).support, v.signer = i ∧
+          ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card < sp.committeeSize)
+    (self : Fin sp.n) :
+    ∃ x, Extends Φ a x ∧ {l with target := x} ∈ (tick sp A Φ t self).1.locks := by
+  have unchanged : ∃ x, Extends Φ a x ∧ {l with target := x} ∈ A.locks :=
+    ⟨l.target, hal, by simpa using hl⟩
+  unfold tick
+  dsimp only
+  split
+  · exact unchanged
+  split
+  · rename_i ht
+    exact tryHead_keeps_armed_lock hTree hRoot hF hFa hDomain hl hExpiry hal (hcount ht) self
+  split
+  · generalize he : (if sp.slot t = 0 then A else regular sp A Φ t (sp.slot t - 1)) = U
+    have hU : ∃ x, Extends Φ a x ∧ {l with target := x} ∈ U.locks := by
+      rw [← he]
+      split
+      · exact unchanged
+      · exact regular_keeps_armed_lock _ hTree hRoot hF hFa hDomain hl hExpiry hal
+    split <;> exact hU
+  · exact unchanged
+
+open Classical in
+/-- Carry an armed lock through one real AC step. The unlock test is on the
+prepared voter state for inbound messages and blocks, and on the raw input
+for a timeout tick. The two states can have different HEAD pools. -/
+theorem step_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {pre : State sp.n}
+    {Ψ : Frame sp.n} {t : Time} {a : Node} {l : Lock}
+    (self : Fin sp.n) (c : (epbsAC sp).Call) :
+    let Φ := eraseFrame Ψ
+    let A := eraseState pre
+    let out := (epbsAC sp).step self pre Ψ t c
+    Φ.tree.Finite → Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree →
+    Φ.F ∈ Φ.tree → Extends Φ ⟨Φ.F.root, .pending⟩ a → domain sp A Φ Φ.tree a →
+    l ∈ pre.locks → sp.slot t ≤ l.expiry → Extends Φ a l.target →
+    (∀ U, ((U = A ∧ c = .tick ∧ t = sp.ts (sp.slot t) + sp.Δ) ∨
+        AC.tryHead sp U Φ t self = out) →
+      let D := views sp U Φ t false
+      2 * (D.participants.filter fun i => 1 < (D.held.filter fun v => v.signer = i).card ∨
+        ∃ v ∈ D.support, v.signer = i ∧ ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card <
+          sp.committeeSize) →
+    ∃ x, Extends Φ a x ∧ {l with target := x} ∈ out.1.locks := by
+  intro Φ A out hTree hRoot hF hFa hDomain hl hExpiry hal hcount
+  have ha := root_of_extends ⟨Φ.F, hF, rfl⟩ hFa
+  have inbound (U : State sp.n) (hL : U.locks = pre.locks)
+      (hD : domain sp U Φ Φ.tree a) (h : AC.tryHead sp (optimistic sp U Φ t) Φ t self = out) :
+      ∃ x, Extends Φ a x ∧ {l with target := x} ∈ out.1.locks := by
+    let O := optimistic sp U Φ t
+    obtain ⟨x, hax, hx⟩ := optimistic_keeps_armed_lock hTree hRoot ha hD (hL.symm ▸ hl) hExpiry hal
+    have hO : domain sp O Φ Φ.tree a := by
+      unfold O domain
+      rw [(optimistic_holds U).1, (optimistic_holds U).2]
+      exact hD
+    rw [← h]
+    obtain ⟨y, hay, hy⟩ := tryHead_keeps_armed_lock hTree hRoot hF hFa hO hx hExpiry hax
+      (hcount O (Or.inr h)) self
+    exact ⟨y, hay, hy⟩
+  have unchanged (h : out.1.locks = pre.locks) :
+      ∃ x, Extends Φ a x ∧ {l with target := x} ∈ out.1.locks :=
+    ⟨l.target, hal, h.symm ▸ hl⟩
+  cases c with
+  | message m =>
+    apply inbound (receive sp A t m) (receive_locks m).1 _ rfl
+    obtain ⟨B, hB, hBr, ht⟩ := hDomain
+    refine ⟨B, hB, hBr, ht.imp id (fun ⟨hr, hh⟩ => ⟨fun hs => ?_, hh⟩)⟩
+    obtain ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := hr hs
+    refine ⟨P, ⟨u, ?_⟩, hb, ⟨w, ?_⟩⟩
+    · cases m <;> simp only [receive] <;> (try split) <;> first | exact hu |
+        exact List.mem_cons_of_mem _ hu
+    · cases m <;> simp only [receive] <;> (try split) <;> first | exact hw |
+        exact List.mem_cons_of_mem _ hw
+  | block B =>
+    let C := eraseBlock B
+    let U := if ∃ D u, (D,u) ∈ A.blocks ∧ D.root = C.root then A else
+        {A with blocks := (C,t) :: A.blocks}
+    apply inbound U _ _ rfl
+    · unfold U; split <;> rfl
+    · unfold U; split <;> exact hDomain
+  | tick =>
+    exact tick_keeps_armed_lock hTree hRoot hF hFa hDomain hl hExpiry hal
+      (fun ht => hcount A (Or.inl ⟨rfl, rfl, ht⟩)) self
+  | proposal =>
+    apply unchanged
+    change (proposal sp A Φ t).1.locks = pre.locks
+    unfold proposal
+    dsimp only
+    split <;> rfl
+  | toFG | restart => exact unchanged rfl
 
 /-- A stored, unexpired lock above a protected node carries that node through the
 output walk, provided the node is still in the live domain and the confirmation
@@ -1215,7 +1396,7 @@ theorem head_in_early_view_of_post_stop_service (hv : (epbsSystem ep V).Valid r)
     (full : v.target.status = .full → ∃ w m P, P.Binds B id ∧
       r.2.point.HonestAt w (evtTime r m) ∧ SendOrAdmitAt r w m (.envelope P) ∧
       deadline r y j (max (evtTime r m) b₁) r.1.ΔAC ≤ c) :
-    B ∈ (Reads.atCut r y j).node.fg.tree ∧
+    B ∈ (Reads.atCut r y j).node.fg.tree ∧ B ∈ ℓ.frame.tree ∧
       v ∈ ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s
         (Goldilocks.AC.ETime.of c)).support := by
   have stored : B ∈ (Reads.atCut r y j).node.fg.tree ∧
@@ -1233,7 +1414,7 @@ theorem head_in_early_view_of_post_stop_service (hv : (epbsSystem ep V).Valid r)
     hsigner huse honest hheads consumeHead (hdVote.trans call)
   have hblock : (eraseBlock B, u) ∈ (eraseState use.acPre).blocks :=
     List.mem_map.mpr ⟨(eraseBlock B, u), hblocks.symm ▸ hb, rfl⟩
-  refine ⟨hheld, honest_votes_in_early_view (A := eraseState use.acPre) hs
+  refine ⟨hheld, hB, honest_votes_in_early_view (A := eraseState use.acPre) hs
     ⟨u', hu'.trans_le hdVote, hballot⟩ ?_ ⟨eraseBlock B, u, hblock, hroot, hu⟩ ?_⟩
   · exact ⟨eraseBlock B, ⟨B, hB, rfl⟩, hroot, hs ▸ hslot, fun h => hpending (h.trans hs)⟩
   · intro hf
@@ -1903,7 +2084,8 @@ theorem regular_gate_result_of_resolved_holders (hv : (epbsSystem ep V).Valid r)
     ∃ x, Confirmation.getConfirmation Φ s
       { (eraseState use.acPre).headView Φ s ⊤ with
         support := ((eraseState use.acPre).headView Φ s (ETime.of c)).support } = some x ∧
-      Extends Φ a x := by
+      Extends Φ a x ∧ ∃ v i, v.signer ∈ H ∧ v.slot = s ∧ EmittedAt r v i ∧
+        Extends Φ x v.target := by
   let A := eraseState use.acPre
   let D := { A.headView Φ s ⊤ with support := (A.headView Φ s (ETime.of c)).support }
   have hj := (List.getElem?_eq_some_iff.mp he).1.le
@@ -1930,9 +2112,11 @@ theorem regular_gate_result_of_resolved_holders (hv : (epbsSystem ep V).Valid r)
     obtain ⟨i', _, hi'⟩ := pool_ballot_emitted hv hj hu' (hvk.symm ▸ honest k hk)
     exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) w v i i' hi hi'
       (hwk.trans hvk.symm) (hws.trans hvs'.symm)
-  obtain ⟨x, hx, hax, _⟩ :=
+  obtain ⟨x, hx, hax, v, hv', hvH, _, hxv⟩ :=
     AC.regular_result_above_of_holders (D := D) hTree hRoot ha hcover hcount hVotes
-  exact ⟨x, hx, hax⟩
+  obtain ⟨u, hu, hs⟩ := pool v hv'
+  obtain ⟨i, _, hi⟩ := pool_ballot_emitted hv hj hu (honest _ hvH)
+  exact ⟨x, hx, hax, v, i, hvH, hs, hi, hxv⟩
 
 open Goldilocks.AC (ETime) in
 open Classical in
@@ -1973,20 +2157,30 @@ theorem regular_gate_cover_or_result_of_holder_casts {avail : PayloadId → Time
       ∃ x, Confirmation.getConfirmation (eraseFrame ℓ.frame) s
         { (eraseState use.acPre).headView (eraseFrame ℓ.frame) s ⊤ with
           support := ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s (ETime.of c)).support }
-          = some x ∧ Extends (eraseFrame ℓ.frame) a x := by
+          = some x ∧ Extends (eraseFrame ℓ.frame) a x ∧
+        ∃ v i, EmittedAt r v i ∧ evtTime r i ≤ T ∧ Extends (eraseFrame ℓ.frame) x v.target := by
   rcases compare with hf | hFa
   · exact Or.inl hf
   rcases finalized_cover_or_target_ancestor hv clean hy (Or.inr hFa) with hf | htargets
   · exact Or.inl hf
-  refine Or.inr (regular_gate_result_of_resolved_holders hv he haw huse hTree hRoot
-    (candidate hFa) hcount holders participants ?_)
-  intro k hk
-  obtain ⟨i, v, q, hvk, hvs, hq, hvq, hx, hiT, hav, hslot, hpend⟩ := casts k hk
-  obtain ⟨hb, hsup⟩ := head_tally_in_early_view_of_outage_service hv clean adm pre hq hvq hx hiT hT
-    he haw huse hcut honest restart hw stop early call
-    (fun B hB _ hr => htargets B v.target.status hB (by rw [hr]; exact hav))
-    hslot hpend (hvk.symm ▸ holders k hk) (headCall v hvs) consume
-  exact ⟨v, hvk, hvs ▸ hsup, run_extends_in_tick_frame hv clean he haw huse hcut hy htargets hav hb⟩
+  have votes : ∀ k ∈ H, ∃ v, v.signer = k ∧
+      v ∈ ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s (ETime.of c)).support ∧
+        Extends (eraseFrame ℓ.frame) a v.target := by
+    intro k hk
+    obtain ⟨i, v, q, hvk, hvs, hq, hvq, hx, hiT, hav, hslot, hpend⟩ := casts k hk
+    obtain ⟨hb, hsup⟩ := head_tally_in_early_view_of_outage_service hv clean adm pre
+      hq hvq hx hiT hT he haw huse hcut honest restart hw stop early call
+      (fun B hB _ hr => htargets B v.target.status hB (hr.symm ▸ hav)) hslot hpend
+      (hvk.symm ▸ holders k hk) (headCall v hvs) consume
+    exact ⟨v, hvk, hvs ▸ hsup,
+      run_extends_in_tick_frame hv clean he haw huse hcut hy htargets hav hb⟩
+  obtain ⟨x, hx, hax, v, i, hvH, hvs, hEm, hxv⟩ := regular_gate_result_of_resolved_holders hv he
+    haw huse hTree hRoot (candidate hFa) hcount holders participants votes
+  obtain ⟨i', v', q, hv'k, hv's, hq, hqv, ho, hiT, _, _, _⟩ := casts v.signer hvH
+  obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqv
+  have hv' := emittedAt_iff.mpr ⟨q, hq, hqv, (Family.evtTime_of hev).trans het ▸ ho⟩
+  exact Or.inr ⟨x, hx, hax, v', i', hv', hiT, (honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)
+    v v' i i' hEm hv' hv'k.symm (hvs.trans hv's.symm)) ▸ hxv⟩
 
 open Goldilocks.AC (ETime) in
 open Classical in
@@ -2004,10 +2198,6 @@ theorem restored_gate_cover_or_result_of_holder_casts {avail : PayloadId → Tim
     (huse : (eventLog r y j)[0]? = some use) (hcut : use.cut = .ac ℓ)
     (hy : HonestCut r y j) (honest : r.2.point.HonestAt y (evtTime r j))
     (compare : CompatibleNodes r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩)
-    (hTree : (eraseFrame ℓ.frame).tree.Finite)
-    (hRoot : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (eraseFrame ℓ.frame).tree)
-    (candidate : RunExtends r ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ a →
-      Confirmation.Candidate (eraseFrame ℓ.frame) s a)
     (hcount : O.card < H.card)
     (holders : ∀ k ∈ H, r.2.point.HonestAt (r.2.key k) (r.2.cutTime j))
     (participants : ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s ⊤).participants ⊆ H ∪ O)
@@ -2042,8 +2232,59 @@ theorem restored_gate_cover_or_result_of_holder_casts {avail : PayloadId → Tim
   have htime := Family.evtTime_of he
   have hd {sent : Time} (ht : sent ≤ 4 * r.1.ΔAC * s + r.1.ΔAC) :=
     restored_regular_deadline hv he haw hrestore ht
-  refine Or.inr (regular_gate_result_of_resolved_holders hv he haw' huse hTree hRoot
-    (candidate hFa) hcount holders participants ?_)
+  have hFrame : ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y j).node := by
+    have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
+      rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+      exact Finset.mem_univ _
+    have hlog := eventLog_tick_first r y j t he haw' hsel
+    rw [List.head?_eq_getElem?, huse] at hlog
+    rw [Option.some.inj hlog] at hcut
+    cases hcut
+    rfl
+  have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
+  have hTree : (eraseFrame ℓ.frame).tree.Finite := hFrame ▸ AC.erase_finite hreach
+  have hRoot : Set.InjOn (fun B => B.root) (eraseFrame ℓ.frame).tree :=
+    hFrame ▸ AC.erase_injOn hreach
+  suffices resolved : ∀ k ∈ H, ∃ v, v.signer = k ∧
+      v ∈ ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s (ETime.of c)).support ∧
+      Extends (eraseFrame ℓ.frame) a v.target ∧ ∃ B ∈ ℓ.frame.tree, B.root = v.target.root ∧
+        B.slot ≤ s ∧ (B.slot = s → v.target.status = .pending) by
+    have hne : H.Nonempty := Finset.card_pos.mp (Nat.zero_le O.card |>.trans_lt hcount)
+    obtain ⟨k, hk⟩ := hne
+    obtain ⟨v, _, _, hav, B, hB, hBr, hBs, hpend⟩ := resolved k hk
+    obtain ⟨C, hC, hCr⟩ := root_of_extends_left (Φ := eraseFrame ℓ.frame)
+      ⟨eraseBlock B, ⟨B, hB, rfl⟩, hBr⟩ hav
+    obtain ⟨D, hD, rfl⟩ := hC
+    have slotBound {z : Node} (path : Extends (eraseFrame ℓ.frame) a z)
+        {Y : Beacon (Fintype.card V)} (hY : Y ∈ (eraseFrame ℓ.frame).tree) (hYr : Y.root = z.root)
+        (hYs : Y.slot ≤ s) (hYp : Y.slot = s → z.status = .pending) :
+        a.status = .pending ∨ D.slot < s := by
+      induction path generalizing Y with
+      | refl =>
+        have hDe : eraseBlock D ∈ (eraseFrame ℓ.frame).tree := ⟨D, hD, rfl⟩
+        have hDY := hRoot hDe hY (hCr.trans hYr.symm)
+        subst Y
+        rcases lt_or_eq_of_le hYs with hlt | heq
+        · exact Or.inr hlt
+        · exact Or.inl (hYp heq)
+      | tail _ edge ih =>
+        obtain ⟨P, hP, hPr, split | ⟨_, X, hX, hXr, bind⟩⟩ := edge
+        · obtain rfl := hRoot hY hP (hYr.trans split.2.1)
+          exact ih hP hPr hYs (fun _ => split.1)
+        · obtain rfl := hRoot hY hX (hYr.trans hXr.symm)
+          have hlt := bind.2.1.trans_le hYs
+          exact ih hP hPr hlt.le (fun eq => (hlt.ne eq).elim)
+    have hDslot := slotBound hav (Y := eraseBlock B) ⟨B, hB, rfl⟩ hBr hBs hpend
+    rw [hFrame] at hD
+    have candidate : Confirmation.Candidate (eraseFrame ℓ.frame) s a := by
+      rw [hFrame]
+      exact ⟨eraseBlock D, ⟨D, hD, rfl⟩,
+        anc_erase (Goldilocks.Anc.restrict .refl hD.2), hCr, hDslot⟩
+    obtain ⟨x, hx, hax, _⟩ := regular_gate_result_of_resolved_holders hv he haw' huse hTree hRoot
+      candidate hcount holders participants fun k hk => by
+        obtain ⟨v, hv, hs, ha, _⟩ := resolved k hk
+        exact ⟨v, hv, hs, ha⟩
+    exact Or.inr ⟨x, hx, hax⟩
   intro k hk
   obtain ⟨i, v, q, hvk, hvs, hq, hvq, hx, hav, hslot, hpend⟩ := casts k hk
   obtain ⟨hsend, _, _, hi⟩ := head_cast_sends hv hq hvq
@@ -2070,12 +2311,14 @@ theorem restored_gate_cover_or_result_of_holder_casts {avail : PayloadId → Tim
       full_source_of_head_tally hv clean adm hq hvq hx le_rfl hih hB (ht ▸ .refl)
     exact ⟨_, m, P, hp, hm, hP, hd (hmi.trans hi)⟩
   have ha := htargets B v.target.status hB (by rw [hBr]; exact hav)
-  obtain ⟨hheld, hsup⟩ := head_in_early_view_of_post_stop_service hv clean post he haw' huse hcut
-    honest (hct.trans htime.symm.le) hx hsend (hd hi) hsrc' ha hvs hBr
-    (hvs ▸ hBD.symm ▸ hDs) (fun h => hpend B hBheld hBr (h.trans hvs.symm))
+  have hBs : B.slot ≤ s := hvs ▸ hBD.symm ▸ hDs
+  have hBp (h : B.slot = s) : v.target.status = .pending :=
+    hpend B hBheld hBr (h.trans hvs.symm)
+  obtain ⟨hheld, hframe, hsup⟩ := head_in_early_view_of_post_stop_service hv clean post he haw'
+    huse hcut honest (hct.trans htime.symm.le) hx hsend (hd hi) hsrc' ha hvs hBr hBs hBp
     (hvk.symm ▸ holders k hk) (headCall v hvs) (fun P h => consume B h P) hfull
   exact ⟨v, hvk, hsup, run_extends_in_tick_frame hv clean he haw' huse hcut hy htargets hav
-    ⟨B, hheld, hBr⟩⟩
+    ⟨B, hheld, hBr⟩, B, hframe, hBr, hBs, hBp⟩
 
 /-- Apply prefix safety to the logged emission of the same tally used to source
 the FULL binding. The read can be a strict ancestor of its prefix origin. -/
