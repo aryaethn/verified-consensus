@@ -140,6 +140,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree

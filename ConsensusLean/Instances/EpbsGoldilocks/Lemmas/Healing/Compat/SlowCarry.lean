@@ -19,6 +19,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 
@@ -240,17 +241,15 @@ subset of the support visible after the event. -/
 theorem regularRead_exact_support {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     {v : V} {i s : Nat}
-    {q : Tally (Fintype.card V)} {x : Node} (hR : RegularRead r v i q s x)
-    (indexedTallies : q ∈ Reads.talliesAt r v i ↔
-      ∃ (p : Nat) (e : LogEntry (params (Reads.atCut r v i))),
-        (eventLog r v i)[p]? = some e ∧
-        q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length)) :
+    {q : Tally (Fintype.card V)} {x : Node} (hR : RegularRead r v i q s x) :
     let L := Reads.atCut r v i
     q.heads.support = ((eraseState L.node.ac).headView (eraseFrame (Goldilocks.Node.frame L.node)) s
       (.of (4 * r.1.ΔAC * s + 2 * r.1.ΔAC))).support := by
   obtain ⟨-, -, hq, hk, hs, -⟩ := regularRead_iff.mp hR
+  have hIndex := mem_talliesAt_iff hv (y := v) (j := i) (q := q)
   obtain ⟨t, k, -, -, -, -, he⟩ :=
-    regularTally_native indexedTallies (eventLog_ac_step r hv) hq hk
+    regularTally_native (by simpa only [tallyDelta_eq] using hIndex)
+      (eventLog_ac_step r hv) hq hk
   have hks : k = s := (congrArg Tally.slot he).symm.trans hs
   rw [he, ← hks]
   rfl
@@ -532,7 +531,8 @@ theorem regularConfirmation_before_successor {V : Type} [Fintype V] [DecidableEq
     (hQb : Q.emittedHead = some b)
     (hHon : r.2.point.HonestAt (r.2.key b.signer) (r.2.cutTime (j + 1)))
     (hEarly : let L := Reads.atCut r w i
-      R.heads.support ⊆ ((eraseState L.node.ac).headView (eraseFrame (Goldilocks.Node.frame L.node)) s
+      R.heads.support ⊆ ((eraseState L.node.ac).headView
+        (eraseFrame (Goldilocks.Node.frame L.node)) s
         (.of (4 * r.1.ΔAC * s + 2 * r.1.ΔAC))).support)
     {X : Beacon (Fintype.card V)} (hX : X ∈ HonestBlocks r) (hXr : X.root = x.root)
     (hxg : x.root ≠ ep.genesisRoot)
@@ -551,7 +551,8 @@ theorem regularConfirmation_before_successor {V : Type} [Fintype V] [DecidableEq
   obtain ⟨hPre, _⟩ := regularSupport_above_castFinalized hv hnc hR hQ hQb
     (emittedAt_lt_length hv hb) hHon hX hXr hBH hBr hxa hF
   obtain ⟨e, he, hAcc, heq⟩ := slowCarry_support_stamp hv hnc hR hX hXr hxg hxa hB hBr hEntry
-  obtain ⟨hBefore, _⟩ := readBlock_before_successor hv hnet hi hih hg hb hbs hjz he hAcc (heq ▸ ht) hPre
+  obtain ⟨hBefore, _⟩ :=
+    readBlock_before_successor hv hnet hi hih hg hb hbs hjz he hAcc (heq ▸ ht) hPre
   obtain ⟨C, -, hPath⟩ := runExtends_of_tally hv hi hih hRead hxa
   have hinj := (heldBlocks_coherent hv hnc).1.mono (honestBlocks_subset_held (r := r))
   have hPath' : Extends ⟨HonestBlocks r, C, ∅⟩ ⟨X.root, x.status⟩ a.target := by
@@ -560,6 +561,75 @@ theorem regularConfirmation_before_successor {V : Type} [Fintype V] [DecidableEq
     exact hPath
   obtain ⟨D, hD, hDr, hXD⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, C, ∅⟩) hinj hX hPath'
   exact slowCarry_ancestor_before_freeze hv hnc (hinj hD hBH (hDr.trans hBr.symm) ▸ hXD) hBefore
+
+open Family in
+/-- Once finalization is below the confirmation, the first successor carries its
+beacon using the strict regular majority and the pre-freeze FULL line. -/
+theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {w : V} {i j s : Nat} {R Q : Tally (Fintype.card V)}
+    {b : HeadVote (Fintype.card V)} {x : Node}
+    (hR : RegularRead r w i R s x) (hiz : r.2.cutTime (i + 1) ≤ z)
+    (hg : g ≤ 4 * r.1.ΔAC * s) (hbs : b.slot = s + 1) (hjz : r.2.cutTime (j + 1) ≤ z)
+    (hQ : Q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hQb : Q.emittedHead = some b)
+    (hHon : r.2.point.HonestAt (r.2.key b.signer) Q.time)
+    (hEarly : let L := Reads.atCut r w i
+      R.heads.support ⊆ ((eraseState L.node.ac).headView
+        (eraseFrame (Goldilocks.Node.frame L.node)) s
+        (.of (4 * r.1.ΔAC * s + 2 * r.1.ΔAC))).support)
+    {X : Beacon (Fintype.card V)} (hX : X ∈ HonestBlocks r) (hXr : X.root = x.root)
+    (hXs : X.slot ≤ s) (hxg : x.root ≠ ep.genesisRoot)
+    (hF : ∀ F ∈ (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.tree,
+      F.root = Q.frame.F.root → Goldilocks.Anc (HonestBlocks r) F X)
+    (hCarry : ∀ A, WalkInput (params (Reads.atCut r (r.2.key b.signer) j)) Q false A →
+      let sp := params (Reads.atCut r (r.2.key b.signer) j)
+      eraseBlock X ∈ Q.frame.tree →
+      (∀ l ∈ AC.live sp A Q.frame Q.time,
+        Extends Q.frame ⟨X.root, .pending⟩ l.target ∨ Extends Q.frame l.target ⟨X.root, .pending⟩) ∧
+      (∀ a d,
+        (AC.walk sp A Q.frame Q.time false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+          ∀ y, Extends Q.frame y ⟨X.root, .pending⟩ → d y)) : BallotAbove r X.root b := by
+  have hb : EmittedAt r b j := emittedAt_iff.mpr ⟨Q, hQ, hQb, hHon⟩
+  have hcut : r.2.cutTime (j + 1) = Q.time := by
+    obtain ⟨e, he, ht⟩ := cast_event r hv hQ hQb
+    simp only [Model.Run.cutTime, he]; exact ht
+  have hHon' := hcut ▸ hHon
+  have hnet := hD.2.2.2.1.1
+  obtain ⟨k, hkj, hXk, hk⟩ := regularConfirmation_before_successor hv hnc hnet hR hg hb hbs hjz
+    hQ hQb hHon' hEarly hX hXr hxg hF
+  have hXj := fg_blocks_mono hv _ hkj hXk
+  have hXB := relayedBlock_mem_castFrame hQ hQb hXj (fun F hFm hFr =>
+    store_anc_of_held_anc (heldBlocks_coherent hv hnc)
+      ((hF F hFm hFr).mono honestBlocks_subset_held) (fg_blocks_mono hv _ (Nat.le_succ j) hXj))
+  obtain ⟨hi, hih, hRead, -, -, hx⟩ := regularRead_iff.mp hR
+  obtain ⟨D, hD', -, hDr, -⟩ := (Confirmation.deepest_spec hx).1.1
+  obtain ⟨E, hE, hDE⟩ :=
+    runExtends_of_tally hv hi hih hRead (split_extends hD' .pending x.status (by simp))
+  have hExt : RunExtends r ⟨X.root, .pending⟩ x := by
+    refine ⟨E, hE, ?_⟩
+    cases x
+    rw [hXr]
+    simpa only [hDr] using hDE
+  obtain ⟨A, ⟨hHeads, hBlocks, hEnv, hObs⟩, -, hSlot, -, -, -, hIn, hHeads', -, -, hKeyed,
+    ⟨self, e, he, hm⟩, -⟩ := walkInput_of_head_cast_decl r hv hQ hQb
+  obtain ⟨S, hCount, hS⟩ := regularMajority_in_successor hv hnc hD hR hiz hg hb hbs hjz hQ hQb
+    hHeads hHeads' hBlocks hEnv hKeyed hSlot hEarly
+    (fun _ _ h _ hB hBr _ hEntry => slowCarry_support_stamp hv hnc hR hX hXr hxg h hB hBr hEntry)
+    hX hXr hF hExt ⟨_, hXB, rfl⟩
+  obtain ⟨-, -, -, -, hTree, hRoot, hFmem, hAnch⟩ := castFrame_facts hv hQ hQb
+  obtain ⟨hLocks, hWalk⟩ := hCarry A hIn hXB
+  let sp := params (Reads.atCut r (r.2.key b.signer) j)
+  have hSlot' : (eraseBlock X).slot < sp.slot Q.time := by
+    change X.slot < (params (Reads.atCut r (r.2.key b.signer) j)).slot Q.time
+    omega
+  exact ballotAbove_of_cast hv hnc hQ hQb hHon hX hXB rfl
+    (AC.tryHead_carry_of_live_comparable (sp := sp) (A := A) (Φ := Q.frame) (t := Q.time)
+      (b := eraseBlock X) hTree hRoot hFmem hXB hSlot'
+      (hAnch _ ⟨_, hXB, rfl⟩)
+      S hCount hS hLocks hWalk
+      (slowCarry_full_line_ready hv hQ hQb hHon (by omega) hkj hXk
+        (by rwa [hbs, Nat.add_sub_cancel]) hEnv hObs) self e he b hm)
 
 end Consensus.EpbsGoldilocks
 
