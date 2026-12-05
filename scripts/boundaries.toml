@@ -1872,7 +1872,7 @@ prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant",
-            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix"]
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerCover"]
 sorry = true
 allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
