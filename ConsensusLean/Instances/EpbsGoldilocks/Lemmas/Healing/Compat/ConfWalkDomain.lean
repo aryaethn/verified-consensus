@@ -741,6 +741,18 @@ theorem statusDomainInput_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
   · rw [hfr, ← hPB]; exact hBind
   · rw [hWI]; exact hd
 
+/-- **`ConfWalkDomainPending` for the confirmation pseudo-locks in a drained run**
+(`confLineDomain_confLock_of_prior`, ignoring the lines clause). -/
+theorem confWalkDomainPending_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hb : max g 0 + 10 * r.1.ΔAC ≤ b) (hbu : 4 * r.1.ΔAC * u ≤ b) :
+    ConfWalkDomainPending r z (ConfLock r b z fun _ _ => True) := by
+  refine confWalkDomainPending_iff.mpr ?_
+  intro _ _ hl _ _ _ _ _ ha hjz hlt _ hprior _ hq hqa _ _ hqd _ hFx hxl
+  exact confLineDomain_confLock_of_prior hv hnc hD hAdm hb hbu hl ha hjz hlt hprior hq hqa hqd
+    hFx hxl
+
 end Consensus.EpbsGoldilocks
 
 end
