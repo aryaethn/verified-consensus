@@ -191,6 +191,88 @@ theorem views_agree (hh : B.heads = A.heads) (hdec : B.declarations = A.declarat
 
 end Agree
 
+section Payload
+
+variable {A B : State sp.n} {Xr : Nat}
+  (hE : ∃ es, B.envelopes = es ++ A.envelopes ∧ ∀ e ∈ es, e.1.root = Xr)
+  (hO : ∃ os, B.observations = os ++ A.observations ∧ ∀ o ∈ os, o.1.root = Xr)
+
+include hO in
+/-- Samples agree away from root `Xr`. -/
+theorem sampled_agree (P : Envelope sp.n) (hP : P.root ≠ Xr) : B.sampled P ↔ A.sampled P := by
+  obtain ⟨os, ho, hos⟩ := hO
+  unfold State.sampled
+  rw [ho]
+  simp only [List.mem_append]
+  constructor
+  · rintro ⟨u, h | h⟩
+    · exact (hP (hos _ h)).elim
+    · exact ⟨u, h⟩
+  · rintro ⟨u, h⟩
+    exact ⟨u, Or.inr h⟩
+
+include hE hO in
+/-- Payload readiness agrees for beacons of another root. -/
+theorem ready_agree (C : Beacon sp.n) (hC : C.root ≠ Xr) :
+    ReadyPayload C B.holds B.sampled id ↔ ReadyPayload C A.holds A.sampled id := by
+  unfold ReadyPayload
+  refine exists_congr fun P => ?_
+  constructor
+  · rintro ⟨h1, h2, h3⟩
+    have hP : P.root ≠ Xr := h2.2.2.1 ▸ hC
+    exact ⟨(holds_agree hE P hP).mp h1, h2, (sampled_agree hO P hP).mp h3⟩
+  · rintro ⟨h1, h2, h3⟩
+    have hP : P.root ≠ Xr := h2.2.2.1 ▸ hC
+    exact ⟨(holds_agree hE P hP).mpr h1, h2, (sampled_agree hO P hP).mpr h3⟩
+
+include hE hO in
+/-- **The walk domain agrees away from `⟨Xr, FULL⟩`.** -/
+theorem domain_agree (S : Set (Beacon sp.n)) (x : Node) (hx : x ≠ ⟨Xr, .full⟩) :
+    domain sp B Φ S x ↔ domain sp A Φ S x := by
+  have hr : ∀ C : Beacon sp.n, C.root = x.root → x.status = .full → C.root ≠ Xr := by
+    intro C hC hf he
+    apply hx
+    cases x
+    simp_all
+  unfold domain
+  constructor
+  · rintro ⟨C, hC, hrC, h | ⟨h1, h2⟩⟩
+    · exact ⟨C, hC, hrC, Or.inl h⟩
+    · exact ⟨C, hC, hrC, Or.inr ⟨fun hf => (ready_agree hE hO C (hr C hrC hf)).mp (h1 hf), h2⟩⟩
+  · rintro ⟨C, hC, hrC, h | ⟨h1, h2⟩⟩
+    · exact ⟨C, hC, hrC, Or.inl h⟩
+    · exact ⟨C, hC, hrC, Or.inr ⟨fun hf => (ready_agree hE hO C (hr C hrC hf)).mpr (h1 hf), h2⟩⟩
+
+include hE hO in
+/-- Fresh FULL readiness agrees away from `⟨Xr, FULL⟩`. -/
+theorem freshFullReady_agree (hblk : B.blocks = A.blocks)
+    (hrc : B.proposalReceipts = A.proposalReceipts) (s : Nat) (x : Node)
+    (hx : x ≠ ⟨Xr, .full⟩) : freshFullReady sp B Φ s x ↔ freshFullReady sp A Φ s x := by
+  obtain ⟨es, he, hes⟩ := hE
+  obtain ⟨os, ho, hos⟩ := hO
+  have hfb : ∀ C, fullBound sp B Φ s C ↔ fullBound sp A Φ s C := by
+    intro C; unfold fullBound uniqueProposal; rw [hrc]
+  unfold freshFullReady
+  refine forall_congr' fun C => forall_congr' fun _ => forall_congr' fun _ =>
+    forall_congr' fun hxC => ?_
+  have hC : C.root ≠ Xr := by
+    intro h; apply hx; rw [hxC, h]
+  rw [hfb, hblk, he, ho]
+  refine or_congr_right (and_congr_right fun _ => ?_)
+  constructor
+  · rintro ⟨e, hem, hb, hlt, o, hom, hpo, hlo⟩
+    rcases List.mem_append.mp hem with hem | hem
+    · exact (hC (hb.2.2.1 ▸ hes e hem)).elim
+    rcases List.mem_append.mp hom with hom | hom
+    · have := hos o hom
+      rw [hpo] at this
+      exact (hC this).elim
+    exact ⟨e, hem, hb, hlt, o, hom, hpo, hlo⟩
+  · rintro ⟨e, hem, hb, hlt, o, hom, hpo, hlo⟩
+    exact ⟨e, List.mem_append_right _ hem, hb, hlt, o, List.mem_append_right _ hom, hpo, hlo⟩
+
+end Payload
+
 end Consensus.EpbsGoldilocks.AC
 
 end
