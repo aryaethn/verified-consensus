@@ -1,5 +1,10 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -16,6 +21,82 @@ does not suffice. -/
 public section
 
 namespace Consensus.EpbsGoldilocks
+
+open Classical in
+/-- A regular call either retains an old slow lock through `live`, or writes one whose
+target is below each successful saved result in the open confirmation window. -/
+theorem AC.slow_regular_saved {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {s : Nat} {l : Lock}
+    (hl : l ∈ (regular sp A Φ t s).locks) (hf : l.fast = false) :
+    l ∈ A.locks ∨ l ∈ live sp A Φ t ∨ l.slot = s ∧ l.expiry = s + sp.k ∧
+      ∀ j : Int, (s : Int) - sp.k < j → j < s →
+        ∃ w, A.saved j = some w ∧ Extends Φ l.target w := by
+  unfold regular at hl
+  dsimp only at hl
+  split at hl
+  · exact Or.inl hl
+  rcases List.mem_append.mp hl with hl | hl
+  · rcases List.mem_append.mp hl with hl | hl
+    · simp only [Option.mem_toList, Option.map_eq_some_iff] at hl
+      obtain ⟨_, _, rfl⟩ := hl
+      cases hf
+    · simp only [Option.mem_toList, Option.map_eq_some_iff] at hl
+      obtain ⟨y, hy, rfl⟩ := hl
+      refine Or.inr (Or.inr ⟨rfl, rfl, fun j h₁ h₂ => ?_⟩)
+      have h := (Confirmation.deepest_spec hy).1.2 j h₁ h₂
+      rw [Function.update_of_ne (ne_of_lt h₂)] at h
+      exact h
+  · exact Or.inr (Or.inl hl)
+
+open Classical in
+/-- A regular update records its saved confirmation in the same tally it appends,
+including when the veto prevents it updating `latestConfirmed`. -/
+private theorem AC.regular_saved_tally {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (s : Nat) :
+    ∃ q, q.kind = .regular ∧ q.slot = s ∧
+      (regular sp A Φ t s).tallies = q :: A.tallies ∧
+      (regular sp A Φ t s).saved = Function.update A.saved (s : Int)
+        (Confirmation.getConfirmation q.frame q.slot q.heads) := by
+  refine ⟨⟨.regular, Φ, t, s, {A.headView Φ s ⊤ with support :=
+    (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support},
+    none, none, none⟩, rfl, rfl, ?_⟩
+  unfold regular
+  dsimp only
+  split
+  · exact ⟨rfl, rfl⟩
+  · simp only [record]
+    split_ifs <;> exact ⟨rfl, rfl⟩
+
+private theorem AC.optimistic_saved_eq {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) : (optimistic sp A Φ t).saved = A.saved := by
+  classical
+  unfold optimistic
+  dsimp only
+  generalize hU : (if joined sp A t ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ then
+    {A with tallies := ⟨.optimistic, Φ, t, sp.slot t, A.headView Φ (sp.slot t) ⊤,
+      none, none, none⟩ :: A.tallies} else A) = U
+  have h : U.saved = A.saved := by rw [← hU]; split <;> rfl
+  split
+  · exact h
+  · unfold record
+    split <;> exact h
+
+private theorem AC.receive_saved_eq {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (t : Time) (m : Message sp.n) : (receive sp A t m).saved = A.saved := by
+  cases m <;> simp only [receive] <;> try (split <;> rfl)
+
+private theorem AC.tryHead_saved_eq {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) : (tryHead sp A Φ t self).1.saved = A.saved := by
+  unfold tryHead
+  dsimp only
+  split_ifs
+  all_goals first | rfl | (rw [optimistic_saved_eq, receive_saved_eq]; rfl)
+
+/-- At the first successor, every older lock still live is in the slow writer's
+saved window, provided its expiry is at most its label plus `k`. -/
+theorem firstSuccessor_olderLock_in_window {k s : Nat} {l : Lock}
+    (hl : l.slot < s) (hLive : s + 1 ≤ l.expiry) (hExpiry : l.expiry ≤ l.slot + k) :
+    (s : Int) - k < l.slot ∧ (l.slot : Int) < s := by omega
 
 /-- A slow source lies below the confirmation of its honest regular writer. An optimistic
 write cannot account for it, even if its target has since moved to an ancestor. -/
@@ -46,6 +127,42 @@ theorem slowSource_regularRead_by {V : Type} [Fintype V] [DecidableEq V] {ep : E
   obtain ⟨v, j, q, x, hj, hq, hx⟩ := slowSource_regularRead hv hl hf
   exact ⟨v, j, q, x, (cutTime_le hv (by omega) hn).trans hnz, hq, hx⟩
 
+/-- Compare an older lock against a slow source through the source writer's saved result.
+The saved result need not have written a lock, and the other lock's writer may be optimistic. -/
+theorem olderLock_comparable_of_savedRead {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    {l : Lock} {n i j : Nat} {v w : V} {q p : Tally (Fintype.card V)} {x y b : Node}
+    (hl : WrittenBy r l n v i q x) (hRead : RegularRead r w j p l.slot y)
+    (hb : RunExtends r b y) (hg : g ≤ 4 * r.1.ΔAC * l.slot)
+    (hz : 4 * r.1.ΔAC * l.slot + 3 * r.1.ΔAC ≤ z) : NodesComparable r b l.target := by
+  obtain ⟨-, hi, hvi, hq, hqs, -, hc, hlx⟩ := writtenBy_iff.mp hl
+  rcases Compat.confirms_iff.mp hc with ⟨hk, hconf⟩ | ⟨hk, _⟩
+  · have hRead' : RegularRead r v i q l.slot x :=
+      regularRead_iff.mpr ⟨hi, hvi, hq, hk, hqs, hqs ▸ hconf⟩
+    rcases nodesComparable_iff.mp
+      (regularReads_comparable_of_relayed hv hnc (regularRelayed_of_netService hv hnet)
+        hRead hRead' hg hz) with h | h
+    · exact nodesComparable_of_common hv hnc (runExtends_trans hb h) hlx
+    · exact nodesComparable_of_common hv hnc hb (runExtends_trans hlx h)
+  · obtain ⟨hj, hwj, hp', hk', hps, hy⟩ := regularRead_iff.mp hRead
+    obtain ⟨-, -, -, -, _, hReg, -, hPool, -, -⟩ := Family.regular_event hv w hp' hk'
+    obtain ⟨-, -, -, hSupport, hHeld, -⟩ := AC.regTally_iff.mp hReg
+    have hPooled : ReadPooled r w j p := readPooled_iff.mpr fun a ha => by
+      rcases Finset.mem_union.mp ha with ha | ha
+      · obtain ⟨t, ht, hs⟩ := hHeld a ha
+        exact ⟨hs, t, hPool _ ht⟩
+      · obtain ⟨t, -, ht, hs⟩ := hSupport a ha
+        exact ⟨hs, t, hPool _ ht⟩
+    let l' : Lock := ⟨b, l.slot, false, l.slot⟩
+    have hWrite : WrittenBy r l' (j + 1) w j p y := writtenBy_iff.mpr
+      ⟨Nat.lt_succ_self j, hj, hwj, hp', hps, hPooled,
+        Compat.confirms_iff.mpr (Or.inl ⟨hk', hps.symm ▸ hy⟩), hb⟩
+    rcases nodesComparable_iff.mp (optimistic_regular_comparable hv hnc
+      (optimisticRelayed_of_netService hv hnet) hl hWrite hk hk' rfl hg hz) with h | h
+    · exact nodesComparable_iff.mpr (Or.inr h)
+    · exact nodesComparable_iff.mpr (Or.inl h)
+
 open Family Model in
 /-- A ballot pooled by an honest successor by its cast reaches a bounded regular read as
 itself or a capped equivocation. The ordinary freeze relay does not cover these late names. -/
@@ -60,7 +177,7 @@ theorem regularRead_holds_of_admitted_by_successor {V : Type} [Fintype V] [Decid
     (ht : evtTime r i ≤ 4 * r.1.ΔAC * a.slot + 5 * r.1.ΔAC) :
     HoldsOrEquivocates q.heads a := by
   obtain ⟨-, hj, hq, hk, hslot, -⟩ := regularRead_iff.mp hR
-  obtain ⟨hjl, hjcall, -, hqt, A, hreg, hpool, -, -⟩ := regular_event hv v hq hk
+  obtain ⟨hjl, hjcall, -, hqt, A, hreg, hpool, -, -, -⟩ := regular_event hv v hq hk
   obtain ⟨hqtime, -, hheld, -⟩ := AC.regTally_iff.mp hreg
   have hΔ := r.1.ΔAC_pos
   have h6 : 4 * r.1.ΔAC * a.slot + 6 * r.1.ΔAC ≤ evtTime r j := by
@@ -221,6 +338,31 @@ theorem regularRead_holds_of_successor {V : Type} [Fintype V] [DecidableEq V]
   have hr := hrestart v k hh hk (hle.trans hjz)
   exact hr.trans (max_le hg (by positivity))
 
+open Family in
+/-- Reverse relay for the actual merged view of a first-successor cast. -/
+theorem regularRead_holds_castView {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {g aR z : Time} {u : Nat} (hD : DrainedAt ep r g aR u z)
+    {v : V} {i j s : Nat} {q w : Tally (Fintype.card V)} {b : HeadVote (Fintype.card V)}
+    {x : Node} {A : State (Fintype.card V)}
+    (hR : RegularRead r v j q s x) (hjz : evtTime r j ≤ z)
+    (hg : g ≤ 4 * r.1.ΔAC * s) (hb : EmittedAt r b i) (hbs : b.slot = s + 1)
+    (has : b.slot = (params (Reads.atCut r (r.2.key b.signer) i)).slot w.time)
+    (hsub : A.heads ⊆ (Reads.atCut r (r.2.key b.signer) (i + 1)).node.ac.heads) :
+    ∀ a ∈ (AC.views (params (Reads.atCut r (r.2.key b.signer) i)) A w.frame w.time false).held,
+      HoldsOrEquivocates q.heads a := by
+  intro a ha
+  obtain ⟨haSlot, haPool⟩ := AC.views_held_counts ha
+  rw [← has, hbs, Nat.add_sub_cancel] at haSlot
+  have hmap : A.heads.map Prod.fst ⊆
+      (Reads.atCut r (r.2.key b.signer) (i + 1)).node.ac.heads.map Prod.fst :=
+    List.map_subset _ hsub
+  apply regularRead_holds_of_successor hv hD (haSlot.symm ▸ hR) hjz (haSlot.symm ▸ hg) hb
+    (haSlot.symm ▸ hbs)
+  rcases haPool with h | ⟨c, hc, d, hd, rest⟩
+  · exact Or.inl (hmap h)
+  · exact Or.inr ⟨c, hmap hc, d, hmap hd, rest⟩
+
 /-- The slot preceding a clean slow source's slot starts after GST. The first reset
 signature must be after the reset cut: before then its height would be in the snapshot. -/
 theorem slowSource_prevSlot_after_gst {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
@@ -300,6 +442,84 @@ theorem regularMajority_successor_cover {n : Nat} {α : Type} (R M : Declaration
         (huniq c (Finset.mem_filter.mp hc).1 (Finset.mem_filter.mp hc).2).symm
   obtain ⟨hMa, hqa⟩ := hSupport a hSa hpa haM
   exact ⟨a, haM, rfl, hMa, hqa, huniq⟩
+
+open Classical in
+/-- The first-transfer walk needs a strict majority of its participants, not half of the
+committee, once the saved-window argument supplies compatibility of all live stored locks. -/
+theorem AC.tryHead_carry_of_live_comparable {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) (hF : Φ.F ∈ Φ.tree)
+    {b : Beacon sp.n} (hb : b ∈ Φ.tree) (hbs : b.slot < sp.slot t)
+    (hFb : Extends Φ ⟨Φ.F.root, .pending⟩ ⟨b.root, .pending⟩)
+    (S : Finset (Fin sp.n)) (hCount : (views sp A Φ t false).participants.card < 2 * S.card)
+    (hS : ∀ k ∈ S, ∃ a ∈ (views sp A Φ t false).held, a.signer = k ∧
+      a ∈ (views sp A Φ t false).support ∧ Extends Φ ⟨b.root, .pending⟩ a.target ∧
+      ∀ c ∈ (views sp A Φ t false).held, c.signer = k → c = a)
+    (hLocks : ∀ l ∈ live sp A Φ t,
+      Extends Φ ⟨b.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨b.root, .pending⟩)
+    (hWalk : ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+      ∀ x, Extends Φ x ⟨b.root, .pending⟩ → d x)
+    (hReady : ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ ⟨b.root, .pending⟩ →
+      ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
+        (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
+    (self : Fin sp.n) :
+    ∀ e ∈ (tryHead sp A Φ t self).2, ∀ a, e.msg = .head a →
+      Extends Φ ⟨b.root, .pending⟩ a.target := by
+  let V := views sp A Φ t false
+  let U := unlock sp A Φ t V (sp.slot t - 1)
+  have hpart : S ⊆ V.participants := by
+    intro k hk
+    obtain ⟨a, ha, hak, -⟩ := hS k hk
+    exact Finset.mem_image.mpr ⟨a, ha, hak⟩
+  have hcount : (V.participants.filter fun k => k ∉ S ∨
+      1 < (V.held.filter fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card := by
+    have hsub : (V.participants.filter fun k => k ∉ S ∨
+        1 < (V.held.filter fun (v : HeadVote sp.n) => v.signer = k).card) ⊆
+        V.participants \ S := by
+      intro k hk
+      obtain ⟨hp, h | h⟩ := Finset.mem_filter.mp hk
+      · exact Finset.mem_sdiff.mpr ⟨hp, h⟩
+      · refine Finset.mem_sdiff.mpr ⟨hp, fun hkS => ?_⟩
+        obtain ⟨a, -, -, -, -, hu⟩ := hS k hkS
+        exact (not_le_of_gt h) (Finset.card_le_one.mpr fun c hc d hd =>
+          (hu c (Finset.mem_filter.mp hc).1 (Finset.mem_filter.mp hc).2).trans
+            (hu d (Finset.mem_filter.mp hd).1 (Finset.mem_filter.mp hd).2).symm)
+    have hle := Finset.card_le_card hsub
+    rw [Finset.card_sdiff_of_subset hpart] at hle
+    change V.participants.card < 2 * S.card at hCount
+    omega
+  have hanchor : Extends Φ ⟨b.root, .pending⟩ (anchor sp U Φ t) ∨
+      Extends Φ (anchor sp U Φ t) ⟨b.root, .pending⟩ := by
+    apply anchor_comparable hFb
+    intro l hl
+    obtain ⟨l₁, hl₁, -, -, -, -, -, -, hx⟩ := mem_live hl
+    obtain ⟨l₀, hl₀, -, -, -, hkeep, hmove⟩ := unlock_locks hl₁
+    apply comparable_of_extends hRoot _ hx
+    by_cases h : sp.slot t - 1 ≤ l₀.slot
+    · rw [hkeep h]
+      exact hLocks l₀ hl₀
+    · rcases hmove (Nat.lt_of_not_ge h) with hF' | ⟨x, htarget, -, hxl, -⟩
+      · exact Or.inr (hF'.symm ▸ hFb)
+      · rw [htarget]
+        exact comparable_of_extends hRoot (hLocks l₀ hl₀) hxl
+  apply tryHead_target_of_walk hTree hRoot hF hb hFb _ hReady self
+  unfold walk at hWalk ⊢
+  dsimp only at hWalk ⊢
+  have hDom := hWalk _ _ rfl
+  simp only [Bool.false_eq_true, ↓reduceIte] at hDom ⊢
+  have hroot := anchor_root (sp := sp) (A := U) (t := t) hF
+  generalize anchor sp (unlock sp A Φ t (views sp A Φ t false) (sp.slot t - 1)) Φ t = a
+    at hanchor hroot ⊢
+  obtain ⟨hB, hBr⟩ := beacon_spec (sp := sp) hroot
+  have ha : (⟨(beacon sp Φ a).root, a.status⟩ : Node) = a := by rw [hBr]
+  rcases hanchor with h | h
+  · refine h.trans ?_
+    nth_rewrite 1 [← ha]
+    exact headWalk_extends _ _ _ _ _ _ _ _ _ _ hB
+  · rw [← ha] at h
+    exact headWalk_cover hTree hRoot hb hbs S
+      (fun k hk => ⟨hpart hk, Or.inr ((hS k hk).imp fun _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩)⟩)
+      hcount hDom hB h
 
 end Consensus.EpbsGoldilocks
 
