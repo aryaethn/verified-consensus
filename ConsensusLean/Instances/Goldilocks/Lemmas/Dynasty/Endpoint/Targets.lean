@@ -9,12 +9,19 @@ open Goldilocks.AsChainShape (Setup)
 variable (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
   (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V) (K : DynamicContract S A)
 
+/-- The remaining assembly facts admissible, progressTolerant, serves and final
+are supplied by the stock contract and output schema. -/
+theorem progress_fits :
+    ∀ M ∈ C.supports, Shape.ProgressFits K.toCapabilityContract.base
+      ((AsChainShape.dynamicAdapter S cfg C).shape M) := by
+  sorry
+
 theorem accountable : Accountable S A V cfg C K := by
   sorry
 
 theorem chain_claims
-    (hv : OutputValid S A V cfg C K) (hn : Nested S A V cfg C K)
-    (hm : FinalMonotone S A V cfg C K) (ha : Accountable S A V cfg C K)
+    (hv : OutputValid S V cfg C) (hn : Nested S V cfg C)
+    (hm : FinalMonotone S V cfg C) (ha : Accountable S A V cfg C K)
     (hh : HealthyLive S A V cfg C K) (hs : SleepySafe S A V cfg C K)
     (hl : SleepyLive S A V cfg C K) (he : HealedSafe S A V cfg C K)
     (hp : Persists S A V cfg C K) : ChainClaims S A V cfg C K := by

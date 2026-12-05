@@ -9,13 +9,13 @@ open Goldilocks.AsChainShape (Setup)
 variable (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
   (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V) (K : DynamicContract S A)
 
-theorem output_valid : OutputValid S A V cfg C K := by
+theorem output_valid : OutputValid S V cfg C := by
   sorry
 
-theorem nested : Nested S A V cfg C K := by
+theorem nested : Nested S V cfg C := by
   sorry
 
-theorem final_monotone : FinalMonotone S A V cfg C K := by
+theorem final_monotone : FinalMonotone S V cfg C := by
   sorry
 
 theorem healthy_live : HealthyLive S A V cfg C K := by

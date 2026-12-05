@@ -20,20 +20,20 @@ def ChainClaims : Prop :=
 
 def OutputValid : Prop :=
   let F := AsChainShape.dynamicAdapter S cfg C
-  DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
+  ∀ M ∈ C.supports,
     (Sys (F.shape M) V).HoldsAlways fun r =>
       ∀ cap g, schema.output cap = some g → Shape.OutputValid r.2 g
 
 def Nested : Prop :=
   let F := AsChainShape.dynamicAdapter S cfg C
-  DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
+  ∀ M ∈ C.supports,
     ∀ c₁ c₂ g₁ g₂, c₁.rank < c₂.rank → schema.output c₁ = some g₁ →
       schema.output c₂ = some g₂ → (Sys (F.shape M) V).HoldsAlways fun r =>
         (chainTrace r.2).Nested g₁ g₂
 
 def FinalMonotone : Prop :=
   let F := AsChainShape.dynamicAdapter S cfg C
-  DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
+  ∀ M ∈ C.supports,
     ∀ g, schema.output .final = some g → (Sys (F.shape M) V).HoldsAlways fun r =>
       (chainTrace r.2).Monotone g 0
 
@@ -41,7 +41,7 @@ def FinalMonotone : Prop :=
 def Accountable : Prop :=
   let F := AsChainShape.dynamicAdapter S cfg C
   let base := K.toCapabilityContract.base
-  DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
+  ∀ M ∈ C.supports,
     ∀ g, schema.output .final = some g → (Sys (F.shape M) V).Holds (fun _ => True)
       (fun r => Valset.AccountablySafe _ M (F.interface M) r base.params.α g)
 
@@ -61,7 +61,7 @@ def HealthyLive : Prop :=
 def SleepySafe : Prop :=
   let F := AsChainShape.dynamicAdapter S cfg C
   let base := K.toCapabilityContract.base
-  DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
+  ∀ M ∈ C.supports,
     let sys := Sys (F.shape M) V
     ∀ cap g, (cap = .available ∨ cap = .stable) → schema.output cap = some g → sys.Holds
       (fun r => sys.Sleepy (shapeProgress (F.shape M) V).toExternal base r ∧
@@ -71,7 +71,7 @@ def SleepySafe : Prop :=
 def SleepyLive : Prop :=
   let F := AsChainShape.dynamicAdapter S cfg C
   let base := K.toCapabilityContract.base
-  DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
+  ∀ M ∈ C.supports,
     let sys := Sys (F.shape M) V
     ∀ cap g, (cap = .available ∨ cap = .stable) → schema.output cap = some g →
       ∀ idx, sys.Holds
@@ -96,7 +96,7 @@ def HealedSafe : Prop :=
 def Persists : Prop :=
   let F := AsChainShape.dynamicAdapter S cfg C
   let base := K.toCapabilityContract.base
-  DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
+  ∀ M ∈ C.supports,
     let sys := Sys (F.shape M) V
     ∀ g, schema.output .stable = some g → ∀ T b₀ b₁, sys.Holds
       (fun r => sys.Outage (shapeProgress (F.shape M) V).toExternal base T b₀ b₁ r ∧

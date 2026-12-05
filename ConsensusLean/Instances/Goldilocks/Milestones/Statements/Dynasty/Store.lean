@@ -57,7 +57,8 @@ def StoreLocal : Prop :=
       (∃ X ∈ tree, X.root = (st.σ B.root).F ∧ st.toStore.Anc X B) ∧
       (∃ X ∈ tree, X.root = (st.σ B.root).J ∧ st.toStore.Anc X B)) ∧
     (∀ X, (X = st.F ∨ X = st.J) → X ≠ P.genesisBlock acp₀ →
-      ∃ c Q, dualQuorum c Q ∧ CountedOnStoreChain R encode st.toStore c Q X)
+      ∃ c Q, dualQuorum c Q ∧ CountedOnStoreChain R encode st.toStore c Q X ∧
+        ∀ v ∈ Q, ∃ Z ∈ tree, ∃ a ∈ Z.fgPayload, a.val = v ∧ a.T = X.root)
 
 /-- Governing, tested and read sources are authentic in the actual valid run,
 without a collision-free premise or substitution by a same-root block. -/
@@ -88,6 +89,13 @@ def ValsetBindings : Prop :=
       sys.HoldsAlways (Valset.ReadBinding sys (F.interface M)) ∧
       sys.HoldsAlways (Valset.PathBinding sys (F.interface M)) ∧
       Valset.Adequate sys (shapeProgress (F.shape M) V) (F.interface M)
+
+/-- Idle guards are a concrete engine obligation, independent of service timing. -/
+def GuardIdle : Prop :=
+  ∀ (S : Setup) (V : Type) [Fintype V] [DecidableEq V]
+    (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V),
+    let F := AsChainShape.dynamicAdapter S cfg C
+    ∀ M ∈ C.supports, Shape.GuardIdleAlways (F.shape M)
 
 end
 end Consensus.Goldilocks.Dynasty
