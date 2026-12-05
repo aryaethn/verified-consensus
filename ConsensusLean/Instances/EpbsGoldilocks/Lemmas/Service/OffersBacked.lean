@@ -51,7 +51,6 @@ theorem offers_receive (A : State sp.n) (t : Time) (m : Message sp.n) :
   classical
   cases m <;> simp only [AC.receive]
   all_goals first
-    | exact ⟨fun b hb => Or.inl hb, rfl⟩
     | exact ⟨fun b hb => Or.inl hb, trivial⟩
     | (split
        · exact ⟨fun b hb => Or.inl hb, rfl⟩
