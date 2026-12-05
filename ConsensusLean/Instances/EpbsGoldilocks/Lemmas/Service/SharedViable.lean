@@ -30,6 +30,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ProposalHeight
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 
 /-! # Viability of a shared block passes from a later store to an earlier one
@@ -583,6 +584,39 @@ theorem parentViable_of_cast_frameWindow (hclean : CleanRun r) {lo hi : Time} {M
     isViable_transfer_of_frameWindow hW hclean (x := v) (k := i) (q := 0) h0 hcl hvy hyj hil hih
       (htq ▸ hjl) (htq ▸ hjh) hW0.1 hR0.1 hW0.2.2
   exact ⟨R0, ⟨hR0.1, hR0.2, hV'⟩, erase_of_tree (hSU hR0.1)⟩
+
+/-- **Item 5b in a frame window, for an honest proposal with slot-based window bounds**:
+`parentViable_of_cast_frameWindow` with the proposal's fault bound from Healthy's horizon bound
+and the cast at `ts(B.slot) + Δ`. -/
+theorem parentViable_of_cast_frameWindow_slot {g : Time} (hH : HealthyRun r g) {lo hi : Time}
+    {M : Nat} {top : Prop} {J : Beacon (Fintype.card V)} (hW : FrameWindow r lo hi M top J)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B) (hs : 0 < B.slot)
+    (hlo : lo ≤ slotStart r B.slot) (hhi : slotStart r B.slot + r.1.ΔAC ≤ hi)
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {h : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hh : q.emittedHead = some h)
+    (ht : q.time = slotStart r B.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time) :
+    ∀ R ∈ q.frame.tree, B.parent = some R.root → R ∈ q.frame.viableHeads := by
+  have hv := hH.1.1
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hti : evtTime r i = slotStart r B.slot := Proposed.evtTime_eq_slotStart hB.1
+  have hle : evtTime r i ≤ r.2.horizon := by
+    have := hv.in_horizon _ (List.mem_of_getElem? hB.1.1)
+    simpa only [evtTime, Model.Run.cutTime, hB.1.1] using this.2
+  have hf := Finset.card_le_card (r.2.faultyAt_mono hle)
+  have hhf := horizon_faults_below_intersection hH.2.2.2.1.1
+  have heq : ({k | r.2.point.HonestAt (r.2.key k) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ =
+      r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
+    ext k
+    simp [EnvPoint.HonestAt]
+  have hrange : (↑(r.2.point.faultyAt r.2.horizon) : Set V) ⊆ Set.range r.2.key := by
+    rw [r.2.key.surjective.range_eq]
+    exact Set.subset_univ _
+  rw [heq, Set.ncard_preimage_of_injective_subset_range r.2.key.injective hrange,
+    Set.ncard_coe_finset] at hhf
+  have hvy : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i) :=
+    honestAt_of_le (by rw [hti]; linarith) hB.2
+  exact parentViable_of_cast_frameWindow hH.1 hW hB.1 hs (hf.trans_lt hhf) hvy (hti ▸ hlo)
+    (by rw [hti]; linarith) hq hh hy (by rw [ht]; linarith) (ht ▸ hhi)
 
 end Consensus.EpbsGoldilocks
 
