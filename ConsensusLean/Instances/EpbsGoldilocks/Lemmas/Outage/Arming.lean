@@ -20,6 +20,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Trace
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Candidates
@@ -28,6 +29,8 @@ import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Lemmas.Tactic.Linarith
+
+set_option linter.style.longFile 1700
 
 public section
 
@@ -763,25 +766,24 @@ theorem outage_cast_extends_of_service {avail : PayloadId → Time → Prop} (hS
   exact oldEnvelope_ready_of_service hS hb hav hw he' hf hH hh haw hc ht
     fun k hk ht u => samplePre k hk ht _ u
 
-/-- The first call of an awake tick retains the previous engine cut's
-envelopes, observations, and block entries. -/
+/-- The first awake tick call retains the previous cut's stamped input pools. -/
 theorem tick_first_payload_state (hv : (epbsSystem ep V).Valid r)
     {y : V} {j : Nat} {t : Time} {use : LogEntry (Family.params (Reads.atCut r y j))}
     (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
     (huse : (eventLog r y j)[0]? = some use) :
     use.acPre.envelopes = (Reads.atCut r y j).node.ac.envelopes ∧
     use.acPre.observations = (Reads.atCut r y j).node.ac.observations ∧
-    use.acPre.blocks = (Reads.atCut r y j).node.ac.blocks := by
+    use.acPre.blocks = (Reads.atCut r y j).node.ac.blocks ∧
+    use.acPre.heads = (Reads.atCut r y j).node.ac.heads := by
   have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
     rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
     exact Finset.mem_univ _
   have hlog := eventLog_tick_first r y j t he haw hsel
   rw [List.head?_eq_getElem?, huse] at hlog
   cases Option.some.inj hlog
-  exact ⟨rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
-/-- Resolve a retained honest ballot at an explicitly earlier cutoff than the
-logged call. Pre-stop relay must deliver the block and any FULL envelope by that cutoff. -/
+/-- Resolve a retained honest ballot at the early cutoff of a later call. -/
 theorem head_in_early_view_of_outage_service (hv : (epbsSystem ep V).Valid r)
     {b₀ : Time} (pre : ACServiceBefore r b₀) {x y : V} {i j s : Nat} {t w c T : Time}
     {B : Beacon (Fintype.card V)} {v : HeadVote (Fintype.card V)}
@@ -795,7 +797,8 @@ theorem head_in_early_view_of_outage_service (hv : (epbsSystem ep V).Valid r)
     (ha : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B)
     (hs : v.slot = s) (hB : B ∈ f.tree) (hroot : B.root = v.target.root)
     (hslot : B.slot ≤ s) (hpending : B.slot = s → v.target.status = .pending)
-    (hvote : ∃ u < c, (v, u) ∈ use.acPre.heads)
+    (hsigner : r.2.point.HonestAt (r.2.key v.signer) (r.2.cutTime j))
+    (hvote : ∃ d ≤ c, RetainedBefore use.acPre (.head v) d)
     (full : v.target.status = .full → ∃ z k P, P.Binds B id ∧
       Consumes use (evtTime r j) (.envelope P) ∧
       r.2.point.HonestAt z (evtTime r k) ∧ SendOrAdmitAt r z k (.envelope P) ∧
@@ -803,10 +806,16 @@ theorem head_in_early_view_of_outage_service (hv : (epbsSystem ep V).Valid r)
     v ∈ ((eraseState use.acPre).headView (eraseFrame f) s (Goldilocks.AC.ETime.of c)).support := by
   obtain ⟨_, _, _, _, u, hu, hb⟩ := oldBlock_accepted_before_first_call hv pre source huse honest
     restart stop (early.trans call) ha
-  rw [← (tick_first_payload_state hv he haw huse).2.2] at hb
+  obtain ⟨_, _, hblocks, hheads⟩ := tick_first_payload_state hv he haw huse
+  rw [← hblocks] at hb
   have hblock : (eraseBlock B, u) ∈ (eraseState use.acPre).blocks :=
     List.mem_map.mpr ⟨(eraseBlock B, u), hb, rfl⟩
-  refine honest_votes_in_early_view (A := eraseState use.acPre) hs hvote ?_ ?_ ?_
+  obtain ⟨d, hdc, hret⟩ := hvote
+  obtain ⟨u', hu', hballot⟩ := stamped_head_atCut_of_honest hv
+    (List.getElem?_eq_some_iff.mp he).1.le hsigner
+    (by simpa only [RetainedBefore, hheads] using hret)
+  refine honest_votes_in_early_view (A := eraseState use.acPre) hs
+    ⟨u', hu'.trans_le hdc, hheads.symm ▸ hballot⟩ ?_ ?_ ?_
   · exact ⟨eraseBlock B, ⟨B, hB, rfl⟩, hroot, hs ▸ hslot, fun h => hpending (h.trans hs)⟩
   · exact ⟨eraseBlock B, u, hblock, hroot, hu.trans_le early⟩
   · intro hf

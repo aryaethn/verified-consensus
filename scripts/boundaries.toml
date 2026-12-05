@@ -257,7 +257,8 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
 reason = "Outage sampling uses the FULL-vote and FULL-parent readiness and envelope admission facts."
 
 [[exception]]
-from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix"]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce"]
 reason = "Outage HEAD retention uses pool provenance and one emission per signer and slot."
 
