@@ -306,7 +306,8 @@ structure FinalOpeningOrigin (g a z : Time) : Prop where
 structure FinalOpeningLine (g a z : Time) : Prop where
   supply : ∀ j Q, HealthyRun r g → DrainedAt ep r g a Q.slot z → HonestProposal r j Q →
     max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot → slotStart r Q.slot + 6 * r.1.ΔAC ≤ z →
-    ∀ K ≤ r.2.events.length, r.2.cutTime K ≤ z → HighTargetsOnLine r (resetHeight r g) Q K
+    ∀ K ≤ r.2.events.length, r.2.cutTime K ≤ slotStart r Q.slot + 6 * r.1.ΔAC →
+      HighTargetsOnLine r (resetHeight r g) Q K
 
 open Goldilocks in
 /-- A same-height report yields a signature for the carrier's entry. A refusal
@@ -946,15 +947,15 @@ theorem finalCloseRows_of_report_cover {g a z : Time} (cover : FinalAnchorReport
     simp only [t, slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]; ring
   have hAz : slotStart r A.slot ≤ z := by linarith only [relay, hbz, hΔ]
   have htz : t ≤ z := by linarith only [ht, relay, hbz, hΔ]
-  have hz0 : 0 ≤ z := by linarith only [hAz, hready, hΔ, le_max_right g 0]
-  let K := ((epbsSystem ep V).trace r).endCut z
+  have ht0 : 0 ≤ t := by linarith only [ht, hready, hΔ, le_max_right g 0]
+  let K := ((epbsSystem ep V).trace r).endCut t
   have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   have hzero : r.2.cutTime 0 = 0 := laws.cutTime_zero
-  have hK : r.2.cutTime K ≤ z :=
-    Nat.findGreatest_spec (P := fun k => r.2.cutTime k ≤ z) (Nat.zero_le _)
-      (hzero.symm ▸ hz0)
+  have hK : r.2.cutTime K ≤ t :=
+    Nat.findGreatest_spec (P := fun k => r.2.cutTime k ≤ t) (Nat.zero_le _)
+      (hzero.symm ▸ ht0)
   refine ⟨K, line.supply i A run dr hA hready (by linarith only [ht, htz]) K
-    (Nat.findGreatest_le _) hK, ?_⟩
+    (Nat.findGreatest_le _) (hK.trans_eq ht), ?_⟩
   intro k x hx
   have hx_t : r.2.point.HonestAt x t := fun hf => hx (r.2.faultyAt_mono (htz.trans hzh) hf)
   obtain ⟨l, q, -, f, ℓ, hev, -, hf, ho, hc, hcall, -, hfr, -, -⟩ :=
@@ -1007,7 +1008,7 @@ theorem finalCloseRows_of_report_cover {g a z : Time} (cover : FinalAnchorReport
       · exact (Anc.mem hAR' eq).1
     have hle := Healing.h_le_of_store_anc hr hAR'
     by_cases eq : ((fgBeforeCall r x l q).σ R.root).h = h
-    · exact Or.inl ⟨l, q, ℓ.frame, E, R, event_lt_endCut hl (hlt ▸ htz), hlt.le,
+    · exact Or.inl ⟨l, q, ℓ.frame, E, R, event_lt_endCut hl hlt.le, hlt.le,
         rep, hR', hRE, hAR, eq⟩
     · exact Or.inr (crossed hxl rep hR hRE hR' hA' hl hlt.le (by have := same hA'; omega))
   · obtain ⟨v, m, n, Φ, E, C, hml, hv', rep, hC, hCE, hA', hC', -, higher⟩ := hear
