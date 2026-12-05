@@ -243,6 +243,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Timing
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transfer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Bind
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.ClientHistory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Decoder
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Events
