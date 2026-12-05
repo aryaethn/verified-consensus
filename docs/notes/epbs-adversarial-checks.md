@@ -2350,9 +2350,15 @@ at the caster needs e ≤ 3 faulty FULL votes. In general it needs q ≤ 2F < 2n
 h1–h7, head committee = all 10, FG q = 7 (`FG/State.lean:42`). X = {h1,h2}, Y = {h3..h7}.
 - **Slot k−1 (faulty proposer, faulty builder).** B = child of P, height h(P)+1, h(P) ≥ H+2.
   B reaches all honest before `ts(k−1)+Δ`; all 10 vote ⟨B,PENDING⟩ (the faulty ones once,
-  before `ts(k−1)+2Δ`). The builder gives X the envelope at `ts(k−1)+2Δ−ε` and X's samples
-  arrive just after; PTC seats ⊆ X ∪ faulty (or a faulty PTC majority, which
-  `OracleBoundedPtcImmunity` allows), so the PTC count is a direct YES majority.
+  before `ts(k−1)+2Δ`). **PTC timing (A3's correction):** an honest PTC YES at `+2Δ` needs a sample
+  by `+2Δ`; SampleSound then makes the payload available by `+2Δ`, and ServiceR forces Y's sample
+  before `+3Δ = freeze k`. So no honest YES: the PTC has a faulty majority among its
+  participants (admissible: `Statements/Protocol.lean:294`; Healthy's committee bound covers only
+  the head committee, `participationRole` at `Family.lean:367`). With Δ = 10 and `ts(k−1) = 0`:
+  X envelope 19, faulty YES at 20 (honest PTC members vote NO at 20), first availability 22,
+  X samples 22, Y envelope 27 (relayed from X, within Δ), Y samples 31. ServiceR for Y:
+  a = 22, e₀ = 27 < a+Δ, so d = 32 and 31 < d is allowed; freeze k = 30. PTC seats e.g.
+  {f1, f2, h3}: 2 YES of 3 participants is a direct majority.
 - **Locks.** `regular (k−1)` at `ts k + 2Δ`: 10 single held ballots, 10 early ballots on B:
   `getConfirmation = ⟨B,PENDING⟩`, `10 ≤ 2·10`, fast lock on ⟨B,PENDING⟩ at all 7 honest
   (6 early B ballots would already do: `10 < 12`). FG updates run at every public time
@@ -2362,10 +2368,8 @@ h1–h7, head committee = all 10, FG q = 7 (`FG/State.lean:42`). X = {h1,h2}, Y 
   ballots are PENDING origin votes, so e = f = 0 and the PTC decides.
   - X: block, envelope and sample before `freeze k` → `freshFullReady`, FULL in the domain,
     `directMajority` → ⟨B,FULL⟩.
-  - Y: envelope relayed from X arrives at `e₀ ∈ (ts(k−1)+2Δ, ts(k−1)+3Δ)`; ServiceR allows the
-    sample up to `e₀+Δ` (`Statements/Protocol.lean:77-86`), so it arrives after `freeze k`.
-    Observations are local duties, never relayed (`Family.lean:82`). `freshFullReady` fails,
-    FULL is not in the domain → ⟨B,EMPTY⟩.
+  - Y: sample at 31 > freeze k = 30 (timing above). Observations are local duties, never
+    relayed (`Family.lean:82`). `freshFullReady` fails, FULL is not in the domain → ⟨B,EMPTY⟩.
   - f1–f3 vote ⟨B,FULL⟩, delivered before `freeze(k+1)` to everyone.
   - Slot-k votes: f = 5 (2 honest + 3 faulty), e = 5, 10 participants.
 - **Slot k+1, honest proposer p.** p's read has no Q: hmax = h(P)+1, P viable, `parentViable B`.
@@ -2530,3 +2534,179 @@ itself reads no slot-k ballot.
 **Supply list:** honest resolved seats > c/2 (HeadFaultBound plus horizon honesty), envelope
 relay or ServiceR before `freeze k` for FULL targets and L's FULL ancestors, FrameWindow for
 L-line viability, and the IH at slot k−1.
+
+### §24a: §21c / §24 / §27 at run level (for A3)
+
+This answers A3's list for §21c. Times are relative, with Δ = ΔAC = ΔFG = 10 (allowed:
+`ΔFG ≤ (4·fgSlots−6)·ΔAC`, Regimes.lean:279) and ts(k−1) = 0. So ts(k) = 40,
+freeze k = 30, ts(k+1) = 80, freeze(k+1) = 70, and ts(k+2) = 120.
+
+**(1) The prefix and DrainedAt.**
+- **Baseline: synchronous and honest-behaving from time 0.** g = 0, the three faulty validators
+  follow the protocol until slot k−2, every proposer up to k−2 behaves honestly, all nodes are
+  awake, and nobody restarts. Every message is delivered within Δ.
+- **Heights rise one per slot.** In each slot every honest validator votes the proposal, which
+  gives an optimistic ¾ lock in its own slot (`AC.lean:236-243`). So the FG source of every
+  honest validator is that block from the next public time on (`AC.lean:401-407`,
+  `Family.lean:323-333`). Each validator signs one target row for the block's entry
+  (`heightPair`, `FG/Client.lean:63-67`). The next proposal includes those rows
+  (`proposalAttestations`, `Family.lean:312`), justifies its parent's entry, and enters the next
+  height (`heightEvents`, `FG/State.lean:226-235`). The finality pair is the parent's (hj, J)
+  (`finalityPair`, `FG/Client.lean:49-53`), so `justifies`'s `hF = hj` guard
+  (`FG/State.lean:198-200`) holds after `finalizePrune`.
+- **The reset exists.** H = resetHeight (the maximum honest hmax at resetCut = ts(3)). Heights
+  keep rising, so some honest validator signs at H+1 at a finite time. a = the earliest such
+  signature (`IsReset`, `NetService.lean:99-104`).
+- **Choose k with k−1 ≥ drainTime a = slot(a)+2k+5** (`Protocol.lean:196-197`). Take u = drainTime
+  and z = horizon ≥ ts(k+2)+6Δ. Then:
+  - `fgSlots ≤ timeout` is a parameter choice;
+  - `g ≤ ts u − Δ` holds;
+  - Healthy holds: 3 < 10/3, and the head committee has 3/10 < ½ faulty (`βK` covers only `c1`,
+    `participationRole`, `Family.lean:367`);
+  - NetService holds because every honest-admitted object is delivered to every honest node
+    within Δ (checked below);
+  - CatchRun is vacuous, since nothing is accepted before g = 0;
+  - there are no restarts, `a ≤ z`, and some event lies in (resetCut, z].
+
+  So `DrainedAt ep r 0 a u z` holds (`Protocol.lean:208-211`). With slot k−1 ≥ slot(a)+2k+4,
+  h(P) ≥ H+2.
+- **P** is the honest slot-(k−2) proposal. Its honest builder released promptly, and the honest
+  PTC voted YES, so all honest take ⟨P,FULL⟩ at slot k−1.
+
+**(2) Locks are compatible; no veto.**
+- **Slot k−1.** The faulty proposer releases B = child of P binding ⟨P,FULL⟩, carrying the honest
+  rows naming P's entry, so h(B) = h(P)+1. All 10 vote ⟨B,PENDING⟩ by 10. The optimistic slot-(k−1)
+  lock is on ⟨B,PENDING⟩ (actual 10 ≥ 7.5). Every live lock target is ⪯ ⟨B,PENDING⟩.
+- **`regular (k−1)` at 60** (`AC.lean:245-264`).
+  - V.held has 10 single ballots; the early support (stamp < 20) is all 10 on ⟨B,PENDING⟩.
+  - `getConfirmation = ⟨B,PENDING⟩`.
+  - The anchor is ⪯ ⟨B,PENDING⟩, so ⟨B,PENDING⟩ is not vetoed (`veto`, `AC.lean:142`).
+  - The fast lock is ⟨⟨B,PENDING⟩, k−1, true, e⟩ with e ≥ k+1. Its first term is (k−1)+k ≥ k+1.
+    Older live fast locks have expiry ≥ k, so their term is ≥ k+2.
+- **Slot k.** The optimistic lock is ⟨B,PENDING⟩ (actual 10; ⟨B,FULL⟩ and ⟨B,EMPTY⟩ have 5 each).
+- **Slot k+1, before the cast.** Unlock with batch k trims only locks of slot < k. No slot-k ballot
+  conflicts with ⟨B,PENDING⟩, so dest = ⟨B,PENDING⟩ (`AC.lean:144-152`). Anchor = ⟨B,PENDING⟩ at
+  p and at every caster.
+
+**(3) The honest rows are signed and carried by Q.**
+- From about 20 (the optimistic slot-(k−1) lock), or at the latest 60 (`regular (k−1)`; `acTick`
+  precedes `.attest` in the same tick, `Family.lean:368-371`), every honest FG source is B.
+- `createAtt` with σe = σ[B]: `heightPair (h(B), B)` signs a fresh target. There is no record at
+  h(B), and the lock at h(B) is none. The finality pair is (h(P), P). Each honest validator signs
+  exactly one such row (these are `a3` of `OlderWaiver.lean`).
+- Rows reach p within ΔFG = 10 (`NetService.signedRow`).
+- At 80 p's `.propose` runs `AC.proposal` (`AC.lean:331-341`) with head ⟨B,EMPTY⟩, then builds
+  the item with `parentPayload = none` and `proposalAttestations d.head`. All 7 rows are valid
+  against σ[B] (`validAtt`: a.h = h(B), a.T = Th = B) and are not on B's chain.
+- Q's transition (`FG/State.lean:242-248`):
+  - the finality bits for (h(P), P) reach 7 ≥ q, so F := P and hF = h(P) = hj;
+  - the target quorum then justifies B;
+  - Q enters h(B)+1.
+
+  This is decided in `W_state` on the 3-block chain, and the same counts apply at the run's
+  heights.
+- **Admissibility.** avail(B's payload) from 22, everything else at release.
+  - PtcOracle: the only honest tally with a PTC majority on B is X's voter tally at 50 ≥ 22.
+    PTC walk tallies at 20 do not cross B, and Y's `recordedPtc` is none because
+    `freshFullReady` fails.
+  - HeadOracle: before 22 no honest tally has a FULL actual majority on B (5/10 at slot k+1
+    casters; 10/10 only at C's proposer at 120).
+  - SampleSound: samples at 22 and 31, both ≥ 22.
+  - ServiceR: X d = 32 > 22, Y d = 32 > 31.
+  - NetService for non-honest objects:
+    - B: accepted by ~5, everywhere by < 15;
+    - envelope: X admits at 19, Y holds it at 27 < 29;
+    - faulty votes: delivered to all at once;
+    - an observation, if it counts as a message: X at 22, Y holds one at 31 < 32.
+
+**(4) The Q and C events.**
+- **Q.** Its proposer is honest at 80 and 90 (`HonestProposal`, Healing.lean:14-15), and the
+  release has its dependencies held.
+- **Slot-(k+1) casters at 90.** Their restricted S contains B. The HEAD is ⟨B,FULL⟩ (§21c). No
+  early vote happens, because the walk's beacon is B, of slot k−1 (`AC.lean:292`).
+  Ballots arrive at every honest node before 100.
+- **Optimistic slot-(k+1) lock** at receipt time < 100 (`AC.lean:238`).
+  - ⟨B,FULL⟩ is a Candidate (B.slot = k−1 < k+1).
+  - It is not vetoed: the anchor is ⟨B,PENDING⟩ ⪯ ⟨B,FULL⟩.
+  - Actual = 10: all held, B ∈ tree, ⟨B,FULL⟩ ⪯ target.
+  - So the lock ⟨⟨B,FULL⟩, k+1, true, ·⟩ holds at all honest. The deeper candidates
+    (Q-line, slot k+1) have actual 0.
+- **C at 120.** The anchor is ⟨B,FULL⟩.
+  - It is live: domain ⟨B,FULL⟩ holds because ReadyPayload holds, and B is a viable head with
+    hmax = h(B)+1, J = B.
+  - It is not trimmed: its slot k+1 is not < batch k+1.
+  - `headWalk` starts with initial status FULL (`ForkChoice.lean:91-93`). No child binds FULL, so
+    the head is ⟨B,FULL⟩, and C's item has parent B and parentPayload = digest(B).
+- C is honest at 130, and slotStart(k+2)+6Δ = 180 ≤ z.
+- C's ancestors are B, P, … and do not include Q, so `Anc (HonestBlocks r) Q C` fails.
+  **`HealedFrom r u z` fails.**
+- For **§27**: the honest HEAD events at 90 are ⟨B,FULL⟩ ≠ ⟨Q,PENDING⟩, at times ≤ z.
+
+**What is still by hand:** the baseline's per-slot height growth, at the level above. The FG
+transition at the run's actual heights is argued from `W_state`'s counts, not decided.
+
+### §29: first warm proposal without a seed (report_follow's heads supplier) — FAILS
+
+**Question.** Under report_follow's premises (FrameWindow pins hmax, top and J), for the first
+warm honest proposal B, can a caster take FULL at an older viable head X on B's line while B's
+proposer, lacking X's sample, binds EMPTY? Equivalently: is HeadsTargetProposal r B true with
+no seed?
+
+**Two facts that shape the run.**
+- **Viability is upward-closed along a chain** (`IsViable`, `FG/Store/View.lean:19-21`: heights
+  are monotone and J ⪯ B ⪯ C). So ¬parentViable X makes every ancestor of X non-viable, and X is
+  the lowest viable block on its line. Every beacon gate below X is open
+  (`ForkChoice.lean:100`).
+- **A non-origin stopped tip is presented as EMPTY** (`AC.lean:123-124, 298`). So any honest
+  ballot that reaches X's beacon counts in e or f. e = f = 0 is impossible with honest ballots
+  on X's line: an honest ballot that stops below X would have to be at a node in its domain, and
+  that forces a viable eligible child in S, which it would have entered.
+
+**Constraint from sampling.** If any honest slot-(b−1) ballot extends ⟨X,FULL⟩, its voter
+observed X's sample before `ts(b−1)+Δ`. SampleSound then gives availability, and relay gives
+the envelope to B's proposer by `ts(b−1)+2Δ`. ServiceR then gives the proposer's sample by
+`ts(b−1)+3Δ < ts b`, and both sides take the same status: parentViable agrees, and the views
+agree after merge. **So the failing run has every honest crosser at ⟨X,EMPTY⟩, with e ≤ faulty f.**
+
+**Run.** Committee 10, 3 faulty, Δ = 10, ts(b) = 100, so freeze(b−1) = 50 and freeze b = 90.
+- **Branches.**
+  - X is an old-slot block, a viable head at height M−1 with top false, under a non-viable
+    parent Y0 at height ≤ M−2. X entered M−1 by including old honest rows for Y0's entry
+    (§19: they stay valid). Its arrival changes neither hmax nor anything pinned.
+  - K is another viable branch, forking below Y0. Every fork below Y0 has an open gate.
+- **X is withheld until 49.** It reaches the crossers h1–h3 at 49, before freeze(b−1), and the other
+  four honest by relay at 51, after it. Their restricted S at slot b−1 then lacks X
+  (`AC.lean:211-214`), and the X line has no other viable block in S, so they walk K.
+- **Crossers.** S contains X. With slot-(b−2) scores tied or favouring the X line, they reach X
+  through the open gates. FULL is not in their domain (no envelope yet), so they vote ⟨X,EMPTY⟩.
+- **Faulty validators** vote ⟨X,FULL⟩ for slot b−1.
+- **Envelope and samples.**
+  - Casters get the envelope at 85, before freeze b, and avail starts at 85.
+  - Caster samples arrive at 92: ServiceR d = 95, and 92 > freeze b, which the voter's
+    `ReadyPayload` does not need.
+  - B's proposer gets the envelope by relay at 94; its d is 104.
+  - If observations are relayed, NetService requires the proposer to hold one by 102. Its sample
+    arrives at 101.
+- **Slot b** reads the slot-(b−1) ballots: the X line scores 6 (3 EMPTY + 3 FULL) against K's 4.
+  The gates are open, so every walk reaches X. At X (older split), e = 3 and f = 3, and
+  ¬parentViable holds at both.
+  - **Casters:** FULL is in the domain (ReadyPayload; `targetStamp ⟨X,FULL⟩ = 85 < 90`), and
+    e ≤ f, so FULL. They vote ⟨X,FULL⟩.
+  - **Proposer at 100:** no sample, so ⟨X,FULL⟩ is not in its domain, so EMPTY. B binds
+    ⟨X,EMPTY⟩.
+- No honest slot-b HEAD targets ⟨B,PENDING⟩. **HeadsTargetProposal r B fails for a first warm B
+  without a seed.**
+- **Timing checks (A3's points).**
+  - The older split does not read the PTC.
+  - ServiceR and SampleSound are checked for both sides above.
+  - The proposer's late envelope (94 > ts b − Δ) is forced by relay from the casters' 85.
+  - All honest relays are within Δ, so this is post-GST.
+
+**With a seed it holds.** If every honest slot-(b−1) ballot lies above an earlier warm honest L
+with X ⪯ L, all honest ballots extend ⟨X, st_L⟩.
+- If st_L = FULL: honest FULL voters exist, so by the constraint above the proposer has the
+  sample, and both sides take FULL.
+- If st_L = EMPTY: e ≥ honest > f, so both sides take EMPTY.
+
+So report_follow's base case needs the seed (§28's induction starting from an earlier warm
+proposal), not HeadsTargetProposal of the first warm proposal alone.
