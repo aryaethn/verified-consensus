@@ -2157,3 +2157,34 @@ heights along an adversarial line `B → … → W` instead, while the honest vo
 
   Per-node p ⇒ q viability is not needed.
 - **Status:** argued, not mechanised.
+
+### §17 (4b): head viability of the proposer's tip R at the caster
+
+Stock comparison:
+- `viableHeads` is stock: `Goldilocks/Spec/FG/Store/View.lean:19-32` (`IsViable` reads `hmax`, `hj` and `J` over all held blocks).
+- Stock reads only block viability (`Goldilocks/Spec/AC/ForkChoice.lean:32`).
+- ePBS reads `B ∉ Φ.viableHeads` in the old-child gate (`EpbsGoldilocks/Spec/ForkChoice.lean:100`). That gate is where the head form matters.
+
+Correction to §17 (4): the last edge at R needs `R ∈ q.viableHeads`, as D1 says. The strict-majority remark covers earlier edges only.
+
+Claim: `R ∈ q.viableHeads` holds, under these premises:
+- `R ∈ q.tree`;
+- `q.F ⪯ R`;
+- `h(R) ≥ H+1`;
+- fewer than `q` faulty validators;
+- honest attestations above H, in blocks q holds, name entries compatible with Q.
+
+The last premise follows from the replay hypothesis "honest heads at slots ≤ k are line nodes ⪯ R". It covers slot-(k+1) attestations because an attestation naming Q counts only in a descendant of Q, which q cannot hold, since future slots are ignored (`Family.lean:243`). The proof does not use p-viability.
+
+Route:
+- If `R.slot = k`, apply `mem_viableHeads_of_line_top` (`ProtocolBlocks/.../LineViableHead.lean:32`) at R. Its `hslot` holds because held blocks have slot ≤ k+1.
+- If `R.slot < k` (slot k skipped), apply it at Q. This gives `hmax_q ≤ h(Q)+1`. Then step down to R:
+  - `h(Q)=h(R)`: R and Q have the same `IsViable`. `J_q = Q` is impossible, because Q entered no height.
+  - `h(Q)=h(R)+1`: the top entry at `hmax_q − 1` is honestly targeted and compatible with Q, at height `h(R)+1`. So it is Q. But a quorum naming Q lies in a descendant of Q, which q does not hold. So `hmax_q ≤ h(R)+1`. A justification at `h(R)` is likewise `Th_R ⪯ R`, or else `hj_q + 1 < hmax_q`.
+
+Why "compatible with R" is not enough:
+- Take a rival side above R (old D with entry E ⪰ R at height `h(R)+1`) carrying honest attestations naming E.
+- A withheld extra block X then completes a quorum at `h(R)+1` and is released only to q. X ∉ S, but `hmax` reads every held block, so `hmax_q = h(R)+2`. Then R is not a viable head at q, and if X justified E, Q is not either.
+- This needs honest heads on D's side at some slot in (R.slot, k]. The replay hypothesis excludes that.
+
+Status: argued, not mechanised.
