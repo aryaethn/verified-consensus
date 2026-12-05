@@ -12,6 +12,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FullDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
@@ -52,8 +53,8 @@ So `T` is at or below `P`, or at or above `P` (when `st` is PENDING), or at or a
 (Goldilocks/Lemmas/Growing/Obligations/Healthy/CurrentSources.lean:126-150), where ePBS asks the
 status of the child because the PTC and envelope observations can split FULL and EMPTY below the
 next block. At the proposer's read this puts `P` on a viable line with a child binding `st`
-(`viable_line_local`, the store-level argument of `Healthy/FullDomain.lean` with the attestation
-premise asked of the read store only), and the line is in the walk domain
+(`viable_line_local`, `Healthy/FullDomain.lean`'s `viable_or_child` with the attestation premise
+asked of the read store only), and the line is in the walk domain
 (`proposerDomain_of_viable`). -/
 
 public section
@@ -91,80 +92,12 @@ theorem heldStatusLine_iff {H : Nat} {b : Beacon (Fintype.card V)} {st : Status}
 
 /-! ### The store-level viable line -/
 
-/-- Fewer than `q` validators are faulty at the horizon of a drained run. -/
-private theorem faulty_lt_q {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g a u z)
-    (L : Family.Local ep (Model.pubOf r.1)) :
-    ({x | r.2.point.HonestAt (r.2.key x) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
-      (Family.params L).toParams.fg.q := by
-  let Hs : Set (Fin (Fintype.card V)) := {x | r.2.point.HonestAt (r.2.key x) r.2.horizon}
-  have he : Hsᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt r.2.horizon) : Set V) := by
-    ext x
-    simp [Hs, EnvPoint.HonestAt]
-  have hc : Hsᶜ.ncard = r.2.point.faultCount r.2.horizon := by
-    rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective,
-      Set.ncard_coe_finset]
-    · rfl
-    · rw [r.2.key.surjective.range_eq]
-      exact Set.subset_univ _
-  have hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V :=
-    hD.2.2.1.2.1.1
-  have hf' : 3 * r.2.point.faultCount r.2.horizon < Fintype.card V := by
-    exact_mod_cast (show (3 : ℚ) * r.2.point.faultCount r.2.horizon < Fintype.card V by
-      linarith only [hf])
-  change Hsᶜ.ncard < (2 * Fintype.card V + 2) / 3
-  rw [hc]
-  omega
-
-/-- The store-level case split of `Healthy/FullDomain.lean` (`viable_or_child`, private there):
-in a reachable store with fewer than `q` faulty validators, where every honest attestation above
-`H` names a block at or below `b` or at or above a child of `b` binding `st₀`, a held `b` at state
-height above `H` is viable or has a held child binding `st₀` with a viable descendant. -/
-private theorem viable_or_child {sp : Goldilocks.AC.ACParams}
-    {st : Goldilocks.Store sp.toParams (Header sp.n)} {acp₀ : Header sp.n}
-    (hr : st.Reachable acp₀) {Hs : Set (Fin sp.n)} (hq : Hsᶜ.ncard < sp.toParams.fg.q) (H : Nat)
-    {b : Beacon sp.n} {st₀ : Status}
-    (hT : ∀ Y ∈ st.tree, ∀ a ∈ Y.fgPayload, a.val ∈ Hs → H < a.h → ∀ E ∈ st.tree,
-      E.root = a.T → st.Anc E b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C E)
-    (hh : H + 1 ≤ (st.σ b.root).h) :
-    st.IsViable b ∨
-      ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ ∃ W ∈ st.tree, st.Anc C W ∧ st.IsViable W := by
-  have hcoh := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.1
-  obtain ⟨-, hJt, -, ⟨KJ, hKJt, hKJ, hKj⟩, -, ⟨X, hX, hXh⟩, -⟩ :=
-    Goldilocks.Store.cache_invariants _ _ _ st hr
-  by_cases hm : st.hmax ≤ (st.σ b.root).h
-  · exact Or.inl (Or.inl hm)
-  push Not at hm
-  obtain ⟨Z, -, hZX, hZh, Y, hY, a, ha, haH, hah, haT⟩ :=
-    ProtocolBlocks.entry_att_of_lt hr hq hX (st.hmax - 1) (by omega) (by omega)
-  obtain ⟨E, hE, hEX, hEh, hET⟩ :=
-    ProtocolBlocks.entry_at_height hr hX (h := st.hmax - 1) (by omega) (by omega)
-  have hZT : (st.σ Z.root).Th = E.root := by
-    rcases Goldilocks.Anc.total hcoh hZX hEX with h | h
-    · exact (Goldilocks.Healing.Th_eq_of_anc hr h (hZh.trans hEh.symm).symm).symm.trans hET
-    · exact (Goldilocks.Healing.Th_eq_of_anc hr h (hZh.trans hEh.symm)).trans hET
-  rcases hT Y hY a ha haH (by omega) E hE (hZT ▸ haT).symm with hEb | ⟨C, hCk, hCB, hCE⟩
-  swap
-  · exact Or.inr ⟨C, hCk, hCB, X, hX, hCE.trans hEX, Or.inl hXh.ge⟩
-  have hbh : (st.σ b.root).h + 1 = st.hmax := by
-    have := Goldilocks.Healing.h_le_of_store_anc hr hEb
-    omega
-  by_cases hj : st.hj + 1 < st.hmax
-  · exact Or.inl (Or.inr ⟨hbh, Or.inl hj⟩)
-  have hjm := ProtocolBlocks.hj_lt_hmax_of_reachable hr
-  obtain ⟨Y', hY', a', ha', haH', hah', haT'⟩ :=
-    ProtocolBlocks.J_honest_att hr hq (H := H) (by omega)
-  rcases hT Y' hY' a' ha' haH' hah' st.J hJt haT'.symm with hJb | ⟨C, hCk, hCB, hCJ⟩
-  · exact Or.inl (Or.inr ⟨hbh, Or.inr hJb⟩)
-  obtain ⟨J', hJ', hJr, hJK, -⟩ := Goldilocks.Store.J_entry_hj _ _ hr hKJt
-  obtain rfl : J' = st.J := hcoh.1 hJ' hJt (hJr.trans hKJ)
-  have hKh := ProtocolBlocks.hj_lt_h hr hKJt
-  exact Or.inr ⟨C, hCk, hCB, KJ, hKJt, hCJ.trans hJK, Or.inl (by omega)⟩
-
 /-- **`b` on a viable line at an honest read, in an erased frame of the read store**, with the
 attestation premise asked of the read store only (`Healthy/FullDomain.lean`'s
 `viable_line_at_read_erase` asks it of every store, which fails at stores not holding `b`):
 `b` is in the viable tree, and it is a viable head or has a child binding `st₀` in the viable tree
-when `st₀` is FULL or EMPTY. From `HeldStatusLine` at the cut. -/
+when `st₀` is FULL or EMPTY. From `HeldStatusLine` at the cut, by `Healthy/FullDomain`'s
+`viable_or_child` (FULL or EMPTY) and `mem_viableTree_of_line` (PENDING). -/
 theorem viable_line_local (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g a u z)
     {b : Beacon (Fintype.card V)} {v : V} {k : Nat} {st₀ : Status}
@@ -222,7 +155,8 @@ theorem viable_line_local (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem
     exact ⟨⟨B, hB, rfl⟩, anc_erase hFB, eraseBlock W, ⟨W, hW, rfl⟩, ⟨W, hWv, rfl⟩, anc_erase hBW⟩
   by_cases hp : st₀ = .pending
   · -- PENDING: every honest target is comparable with `b`
-    have hvt := ProtocolBlocks.mem_viableTree_of_line hrK (faulty_lt_q hD (Reads.atCut r v k))
+    have hvt := ProtocolBlocks.mem_viableTree_of_line hrK
+      (drained_faulty_lt_q hD (Reads.atCut r v k))
       (resetHeight r g) (Pb := b) (fun Y hY a ha haH hH E hE hEr => by
         rcases hT Y hY a ha haH hH E hE hEr with h | ⟨-, h⟩ | ⟨C, -, hCB, -⟩
         · exact Or.inl h
@@ -230,13 +164,13 @@ theorem viable_line_local (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem
         · rw [hp] at hCB; exact hCB.2.2.elim) hbk hFb .refl hh
     obtain ⟨-, hFB, W, hW, hWv, hBW⟩ := hvt
     exact ⟨erase_vt ⟨⟨hbk, hFb⟩, hFB, W, ⟨hW, hWv.2.1⟩, hWv, hBW⟩, fun h => (h hp).elim⟩
-  · rcases viable_or_child hrK (faulty_lt_q hD (Reads.atCut r v k)) (resetHeight r g)
+  · rcases viable_or_child hrK (drained_faulty_lt_q hD (Reads.atCut r v k)) (resetHeight r g)
         (st₀ := st₀) (fun Y hY a ha haH hH E hE hEr => by
           rcases hT Y hY a ha haH hH E hE hEr with h | ⟨h, -⟩ | h
           · exact Or.inl h
           · exact (hp h).elim
-          · exact Or.inr h) hh with
-      hbv | ⟨C, hCk, hCB, W, hW, hCW, hWv⟩
+          · exact Or.inr h) hbk hh with
+      hbv | ⟨C, hCk, hCB, W, hW, hCW, -, hWv, -⟩
     · have h := inVT hbk hFb hbk .refl hbv
       exact ⟨erase_vt h, fun _ => Or.inl ⟨b, ⟨hbk, hFb, hbv⟩, rfl⟩⟩
     · have hbC : S.Anc b C := (show S.Anc b b from .refl).tail ⟨hbk, hCk, hCB.1⟩
