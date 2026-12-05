@@ -13,6 +13,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 
 /-! # Confirmed tips whose record predates the opening's regular read
 
@@ -30,6 +34,191 @@ public section
 namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- The regular update's record is the old one or its unvetoed confirmation `b`. -/
+private theorem regular_lc_cases {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {s : Nat} {b : Node}
+    (hc : Confirmation.getConfirmation Φ s {A.headView Φ s ⊤ with support :=
+      (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support} = some b) :
+    (AC.regular sp A Φ t s).latestConfirmed = A.latestConfirmed ∨
+      (¬ AC.veto sp A Φ t b ∧ (AC.regular sp A Φ t s).latestConfirmed = b) := by
+  classical
+  unfold AC.regular
+  dsimp only
+  rw [hc]
+  dsimp only
+  by_cases hveto : AC.veto sp A Φ t b
+  · simp [hveto]
+  · simp only [hveto, ↓reduceIte, not_false_eq_true, true_and]
+    unfold AC.record
+    split
+    · exact Or.inl rfl
+    · exact Or.inr rfl
+
+/-- **A regular write with an honest-majority early support on `b`** writes `b` and installs the
+fast lock `⟨b, s, fast⟩`. -/
+private theorem regular_write_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {s : Nat} {t : Time} {b x : Node} (finite : Φ.tree.Finite)
+    (root : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (candidate : Confirmation.Candidate Φ s b) (hgen : b.root ≠ sp.genesisRoot)
+    {seats H : Finset (Fin sp.n)} (sub : H ⊆ seats) (size : seats.card = sp.committeeSize)
+    (majority : 2 * (seats \ H).card < seats.card)
+    (part : (A.headView Φ s ⊤).participants ⊆ seats)
+    (support : ∀ k ∈ H, ∃ a ∈ (A.headView Φ s ⊤).held, a.signer = k ∧
+      a ∈ (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support ∧
+      a.target = b ∧ ∀ a' ∈ (A.headView Φ s ⊤).held, a'.signer = k → a' = a)
+    (hx : (AC.regular sp A Φ t s).latestConfirmed = x)
+    (hnx : ¬ Extends Φ x A.latestConfirmed) :
+    x = b ∧ ∃ e, (⟨b, s, true, e⟩ : Lock) ∈ (AC.regular sp A Φ t s).locks := by
+  classical
+  obtain ⟨hc, hlock⟩ := regularLock_of_majority (t := t) finite root candidate hgen sub size
+    majority part support
+  rcases regular_lc_cases (t := t) hc with h | ⟨hv, h⟩
+  · exact absurd (h ▸ hx ▸ Relation.ReflTransGen.refl) hnx
+  · have hcmp : Extends Φ b (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) b := by
+      by_contra hn
+      exact hv ⟨fun h => hn (Or.inl h), fun h => hn (Or.inr h)⟩
+    exact ⟨hx.symm.trans h, _, (hlock hcmp).2⟩
+
+/-- The premises of `regularLock_of_majority` for the regular update of slot `s` from `A` in
+frame `Φ` on `b`: a finite rooted frame, `b` a non-genesis candidate, and an honest strict
+majority of the seats with a unique early supporting HEAD for `b`. -/
+def RegularMajority (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n) (s : Nat)
+    (b : Node) : Prop :=
+  Φ.tree.Finite ∧ Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree ∧
+    Confirmation.Candidate Φ s b ∧ b.root ≠ sp.genesisRoot ∧
+    ∃ seats H : Finset (Fin sp.n), H ⊆ seats ∧ seats.card = sp.committeeSize ∧
+      2 * (seats \ H).card < seats.card ∧ (A.headView Φ s ⊤).participants ⊆ seats ∧
+      ∀ k ∈ H, ∃ a ∈ (A.headView Φ s ⊤).held, a.signer = k ∧
+        a ∈ (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support ∧
+        a.target = b ∧ ∀ a' ∈ (A.headView Φ s ⊤).held, a'.signer = k → a' = a
+
+theorem regularMajority_iff {sp : Goldilocks.AC.ACParams} {A : State sp.n} {Φ : Frame sp.n}
+    {s : Nat} {b : Node} : RegularMajority sp A Φ s b ↔
+    Φ.tree.Finite ∧ Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree ∧
+      Confirmation.Candidate Φ s b ∧ b.root ≠ sp.genesisRoot ∧
+      ∃ seats H : Finset (Fin sp.n), H ⊆ seats ∧ seats.card = sp.committeeSize ∧
+        2 * (seats \ H).card < seats.card ∧ (A.headView Φ s ⊤).participants ⊆ seats ∧
+        ∀ k ∈ H, ∃ a ∈ (A.headView Φ s ⊤).held, a.signer = k ∧
+          a ∈ (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support ∧
+          a.target = b ∧ ∀ a' ∈ (A.headView Φ s ⊤).held, a'.signer = k → a' = a :=
+  Iff.rfl
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **A logged regular write leaves its fast lock at the end of its event.** A record write of
+`x` by the regular disjunct of `RecordWrite` at entry `p` of `v`'s event `a` is the event's
+native tick at a regular phase, slot `s + 1`; when the regular update of slot `s` from the
+node's state at the cut has an honest majority on `b`, then `x = b` and `⟨b, s, fast⟩` is among
+`v`'s locks at cut `a + 1`. -/
+private theorem regular_write_held (hv : (epbsSystem ep V).Valid r) {v : V} {a p : Nat}
+    {en : LogEntry (Family.params (Reads.atCut r v a))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))} {x b : Node}
+    {lo : Nat} (he : (eventLog r v a)[p]? = some en) (hc : en.cut = .ac ℓ)
+    (hq : ∃ q ∈ en.acPost.tallies.take (en.acPost.tallies.length - en.acPre.tallies.length),
+      q.kind = .regular ∧ q.frame = eraseFrame ℓ.frame ∧
+      Confirmation.getConfirmation q.frame q.slot q.heads = some x ∧
+      ¬ AC.veto (Family.params (Reads.atCut r v a)) (eraseState en.acPre) (eraseFrame ℓ.frame)
+        (evtTime r a) x ∧
+      ¬ Extends (eraseFrame ℓ.frame) x en.acPre.latestConfirmed)
+    (hx : en.acPost.latestConfirmed = x)
+    (hmaj : ∀ t s, r.2.events[a]? = some (.tick v t) →
+      (Family.params (Reads.atCut r v a)).slot t = s + 1 →
+      lo ≤ s ∧ RegularMajority (Family.params (Reads.atCut r v a))
+        (eraseState {(Reads.atCut r v a).node.ac with
+          input := Blocks.encodeTxs (Model.mempool r.2.inbox v t)})
+        (eraseFrame (Goldilocks.Node.frame (Reads.atCut r v a).node)) s b) :
+    x = b ∧ a < r.2.events.length ∧ ∃ s e, lo ≤ s ∧
+      (⟨b, s, true, e⟩ : Lock) ∈ (Reads.atCut r v (a + 1)).node.ac.locks := by
+  classical
+  let sp := Family.params (Reads.atCut r v a)
+  obtain ⟨q, hqm, hk, -, -, -, hnx⟩ := hq
+  have hmem := List.mem_of_getElem? he
+  obtain ⟨self, hstep⟩ := eventLog_ac_step r hv hmem hc
+  have hnr : ℓ.call ≠ .restart := by
+    intro hr
+    rw [hr] at hstep
+    have h : en.acPost.tallies = en.acPre.tallies :=
+      (congrArg (fun z => z.1.tallies) hstep).symm
+    rw [h, Nat.sub_self, List.take_zero] at hqm
+    cases hqm
+  obtain ⟨qs, hqs, hreg⟩ := AC.regular_step_with_frame en.acPre ℓ.frame (evtTime r a) self
+    ℓ.call hnr
+  rw [congrArg Prod.fst hstep] at hqs
+  rw [hqs, List.length_append, Nat.add_sub_cancel, List.take_left] at hqm
+  obtain ⟨hcall, hqt, hRT, -⟩ := hreg q hqm hk
+  obtain ⟨t, hev, hpre, hfr⟩ := tick_entry_native hmem hc hcall
+  have hta : evtTime r a = t := by simp [evtTime, Model.Run.cutTime, hev, Model.Event.time]
+  obtain ⟨hqtime, hjoin, -⟩ := AC.regTally_iff.mp hRT
+  have hph : t = sp.ts (q.slot + 1 : Nat) + 2 * sp.Δ := by rw [← hta, ← hqt]; exact hqtime
+  have hd : 0 < sp.Δ := sp.toParams.hΔ
+  have hslot : sp.slot t = q.slot + 1 := by
+    refine ProtocolBlocks.slot_of_mem sp (q.slot + 1) ?_ ?_
+    · rw [hph]; exact le_add_of_nonneg_right (Int.mul_nonneg (by decide) hd.le)
+    · rw [hph]
+      simp only [Goldilocks.AC.ACParams.ts, Nat.cast_add, Nat.cast_one]
+      linarith only [hd]
+  have hphase : t = sp.ts (sp.slot t) + 2 * sp.Δ := by rw [hslot]; exact hph
+  have hjoin' : AC.joined sp (eraseState en.acPre) t := by rw [← hta, ← hqt]; exact hjoin
+  have hpost : en.acPost = (AC.tick sp (eraseState en.acPre) (eraseFrame ℓ.frame) t self).1 := by
+    rw [hcall, hta] at hstep
+    exact (congrArg Prod.fst hstep).symm
+  have hRL := AC.tick_regular_read_fields (Φ := eraseFrame ℓ.frame) self hjoin' hslot hphase
+  rw [← hpost] at hRL
+  have hM := hmaj t q.slot hev hslot
+  rw [← hpre, ← hfr] at hM
+  obtain ⟨hlo, hfin, hroot, hcand, hgen, seats, H, hsub, hsize, hmajor, hpart, hsupp⟩ := hM
+  obtain ⟨hxb, e, hlock⟩ := regular_write_lock (t := t) hfin hroot hcand hgen hsub hsize hmajor
+    hpart hsupp (hRL.2.symm.trans hx) hnx
+  refine ⟨hxb, (List.getElem?_eq_some_iff.mp hev).1, q.slot, e, hlo, ?_⟩
+  -- the end of the event: the regular phase keeps the tick's locks
+  have hawake : r.1.awake v t = true := hv.tick_awake v t (List.mem_of_getElem? hev)
+  have hs : r.2.ownKey v ∈ r.2.sel (.localDuty : Role) := by
+    rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+    exact Finset.mem_univ _
+  have step : Reads.atCut r v (a + 1) = (r.2.tick (r.2.stateBefore a v) v t).1.st := by
+    change (r.2.stateBefore (a + 1) v).st = _
+    rw (config := {transparency := .default}) [r.2.stateBefore_succ hev]
+    rw [Model.Run.step, Function.update_self]
+  obtain ⟨-, hL, -⟩ := tick_regularPhase_read_fields v (r.2.stateBefore a v) t hawake hs hphase
+  rw [step, hL]
+  have hT := AC.tick_regular_read_fields
+    (A := eraseState {(Reads.atCut r v a).node.ac with
+      input := Blocks.encodeTxs (Model.mempool r.2.inbox v t)})
+    (Φ := eraseFrame (Goldilocks.Node.frame (Reads.atCut r v a).node))
+    (Reads.atCut r v a).key (hpre ▸ hjoin') hslot hphase
+  have hact : (Family.act ((Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore a v).st t
+      (Model.mempool r.2.inbox v t)) (Duty.tick t)).1.node.ac.locks =
+      (AC.tick sp (eraseState {(Reads.atCut r v a).node.ac with
+        input := Blocks.encodeTxs (Model.mempool r.2.inbox v t)})
+        (eraseFrame (Goldilocks.Node.frame (Reads.atCut r v a).node)) t
+        (Reads.atCut r v a).key).1.locks := rfl
+  rw [hact, hT.1, ← hpre, ← hfr]
+  exact hlock
+
+/-- The reset family's source slot is at most a drained slot. -/
+private theorem resetSlot_le_of_drained {g aR z : Time} {u : Nat} (hD : DrainedAt ep r g aR u z) :
+    (g / (4 * r.1.ΔAC)).toNat + 2 ≤ u := by
+  have hL : (0 : Time) < 4 * r.1.ΔAC := Int.mul_pos (by decide) r.1.ΔAC_pos
+  have ha : resetCut r g ≤ aR := by
+    obtain ⟨y, i, att, hy, signed, height, time⟩ := hD.2.2.2.1.2.1.1
+    by_contra! hle
+    have ht := time ▸ hle
+    rw [max_eq_left ht.le] at hy
+    have hh := signed_height_le_at_resetCut hy signed ht.le
+    omega
+  have hs : drainTime ep r aR ≤ u := hD.2.2.2.2.1
+  unfold resetCut at ha
+  unfold drainTime at hs
+  have hq : 0 ≤ max g 0 / (4 * r.1.ΔAC) := Int.ediv_nonneg (le_max_right g 0) hL.le
+  have hdiv : ((max g 0 / (4 * r.1.ΔAC)).toNat + 3 : Nat) ≤ aR / (4 * r.1.ΔAC) :=
+    (Int.le_ediv_iff_mul_le hL).2 (by rw [mul_comm]; exact ha)
+  have hgG : g / (4 * r.1.ΔAC) ≤ max g 0 / (4 * r.1.ΔAC) :=
+    Int.ediv_le_ediv hL (le_max_left g 0)
+  have h1 := Int.toNat_le_toNat hgG
+  have h2 : (max g 0 / (4 * r.1.ΔAC)).toNat + 3 ≤ (aR / (4 * r.1.ΔAC)).toNat := by
+    have := Int.toNat_le_toNat hdiv
+    rwa [Int.toNat_natCast] at this
+  omega
 
 /-- **Named input (G1): a ready reader after the opening's regular read was ready at it.** -/
 def ReadyAtOpening (r : (epbsSystem ep V).Run) (d z : Time) : Prop :=
@@ -204,6 +393,64 @@ private theorem latestConfirmed_lastWriter (hv : (epbsSystem ep V).Valid r) (y :
       · exact Or.inl h'
       · exact Or.inr ⟨j', by omega, hl, p, e, he, ℓ, hℓ, hw⟩
     · exact Or.inr ⟨j, Nat.lt_succ_self j, rfl, p, e, he, ℓ, hℓ, hw⟩
+
+/-- **Named input (G4, regular writes): an honest majority for the opening at a regular
+update above it.** At an honest node's tick at or before `d` that runs the regular update of
+slot `s` and ends with a record extending `⟨B, PENDING⟩`, `B.slot ≤ s` and the update has an
+honest strict majority with early support on `⟨B, PENDING⟩` (`RegularMajority`, the premises of
+`regularLock_of_majority`; `regularInput_supporters` supplies the seats from the early HEADs). -/
+def RegularWriteMajority (r : (epbsSystem ep V).Run) (B : Beacon (Fintype.card V)) (d : Time) :
+    Prop :=
+  ∀ v a t s, r.2.events[a]? = some (.tick v t) → r.2.point.HonestAt v t → t ≤ d →
+    (Family.params (Reads.atCut r v a)).slot t = s + 1 →
+    RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r v (a + 1)).node.ac.latestConfirmed →
+    B.slot ≤ s ∧ RegularMajority (Family.params (Reads.atCut r v a))
+      (eraseState {(Reads.atCut r v a).node.ac with
+        input := Blocks.encodeTxs (Model.mempool r.2.inbox v t)})
+      (eraseFrame (Goldilocks.Node.frame (Reads.atCut r v a).node)) s ⟨B.root, .pending⟩
+
+theorem regularWriteMajority_iff {B : Beacon (Fintype.card V)} {d : Time} :
+    RegularWriteMajority r B d ↔
+    ∀ v a t s, r.2.events[a]? = some (.tick v t) → r.2.point.HonestAt v t → t ≤ d →
+      (Family.params (Reads.atCut r v a)).slot t = s + 1 →
+      RunExtends r ⟨B.root, .pending⟩ (Reads.atCut r v (a + 1)).node.ac.latestConfirmed →
+      B.slot ≤ s ∧ RegularMajority (Family.params (Reads.atCut r v a))
+        (eraseState {(Reads.atCut r v a).node.ac with
+          input := Blocks.encodeTxs (Model.mempool r.2.inbox v t)})
+        (eraseFrame (Goldilocks.Node.frame (Reads.atCut r v a).node)) s ⟨B.root, .pending⟩ :=
+  Iff.rfl
+
+/-- **G4 for a regular write.** The last record write of `x ⪰ ⟨B, PENDING⟩` in an event at or
+before `d`, by the regular disjunct of `RecordWrite`, leaves the fast lock `⟨x, s, fast⟩` at the
+end of the event (`regular_write_held`), a source lock of the reset family (`s ≥ B.slot ≥ u`,
+above the reset slot in a drained run). -/
+theorem regularWrite_lockHeld (hv : (epbsSystem ep V).Valid r) {g aR z d : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {B : Beacon (Fintype.card V)} (hu : u ≤ B.slot)
+    (hdz : d ≤ z) (hM : RegularWriteMajority r B d) {v : V} {a p : Nat}
+    {en : LogEntry (Family.params (Reads.atCut r v a))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r v a)))} {x : Node}
+    (he : (eventLog r v a)[p]? = some en) (hc : en.cut = .ac ℓ)
+    (hva : r.2.point.HonestAt v (evtTime r a)) (had : evtTime r a ≤ d)
+    (hreg : ∃ q ∈ en.acPost.tallies.take (en.acPost.tallies.length - en.acPre.tallies.length),
+      q.kind = .regular ∧ q.frame = eraseFrame ℓ.frame ∧
+      Confirmation.getConfirmation q.frame q.slot q.heads = some x ∧
+      ¬ AC.veto (Family.params (Reads.atCut r v a)) (eraseState en.acPre) (eraseFrame ℓ.frame)
+        (evtTime r a) x ∧
+      ¬ Extends (eraseFrame ℓ.frame) x en.acPre.latestConfirmed)
+    (hx : en.acPost.latestConfirmed = x)
+    (hlast : (Reads.atCut r v (a + 1)).node.ac.latestConfirmed = x)
+    (hBx : RunExtends r ⟨B.root, .pending⟩ x) :
+    ∃ l n, SourceLock r ((g / (4 * r.1.ΔAC)).toNat + 2) l n ∧ n ≤ r.2.events.length ∧
+      r.2.cutTime n ≤ z ∧ RunExtends r x l.target := by
+  obtain ⟨hxb, hal, s, e, hlo, hl⟩ := regular_write_held (b := ⟨B.root, .pending⟩) (lo := B.slot)
+    hv he hc hreg hx fun t s hev hs => by
+      have hta : evtTime r a = t := by simp [evtTime, Model.Run.cutTime, hev, Model.Event.time]
+      exact hM v a t s hev (hta ▸ hva) (hta ▸ had) hs (hlast ▸ hBx)
+  have hσ := resetSlot_le_of_drained hD
+  refine ⟨⟨⟨B.root, .pending⟩, s, true, e⟩, a + 1,
+    sourceLock_iff.mpr (Or.inr ⟨hal, v, hva, hl, hσ.trans (hu.trans hlo)⟩), hal, had.trans hdz, ?_⟩
+  obtain ⟨G0, hG0, -⟩ := hBx
+  exact hxb ▸ ⟨G0, hG0, .refl⟩
 
 /-- An honest block is at an honest cut. -/
 private theorem honestBlock_highCut {T : Beacon (Fintype.card V)} (hT : T ∈ HonestBlocks r) :
