@@ -18,7 +18,10 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Recor
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
@@ -512,9 +515,11 @@ theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} (hD : DrainedAt ep r g aR u z)
     {S : Lock → Nat → Prop} (hC : RefinedCountedBefore r S) (hS : RefinedSameSlot r S)
     (hSg : ∀ l n, S l n → g ≤ slotStart r l.slot)
-    (hA : AttSourcedByLock r S (resetHeight r g)) (hK : LockCarryStep r (resetHeight r g) S)
+    (hA : AttSourcedByLock r S (resetHeight r g))
+    (hSh : ∀ l n, S l n → HighAt r (resetHeight r g) l.target.root)
+    (hK : LockCarryStep r (resetHeight r g) z S)
     (hSz : ∀ l n, S l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)
-    (hSt : StatusCarried r S) {hn : 0 < Fintype.card V}
+    (hSt : StatusCarried r S z) {hn : 0 < Fintype.card V}
     {fg : Goldilocks.Store (clock ep (Model.pubOf r.1) hn).toParams (Header (Fintype.card V))}
     {A : State (Fintype.card V)} {t : Time}
     {Q : Beacon (Fintype.card V)} {U : Frame (Fintype.card V)}
@@ -561,7 +566,7 @@ theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
     have hb := refinedSourceOf_iff.mpr ⟨m, n, hm, runExtends_trans hxl hml⟩
     have hcomp := runExtends_total_of_sources hv hnc hD hC hS hSg hA
       (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD S)
-      hK hSz hSt hopening hb
+      hSh hK hSz hSt hopening hb
     have lift {x y : Node} (h : RunExtends r x y) : Extends (eraseFrame U) x y := by
       obtain ⟨B, hB, h⟩ := h
       induction h with
@@ -959,22 +964,20 @@ theorem recent_counted_ballot_of_writer (hv : (epbsSystem ep V).Valid r)
     exact ⟨b, i, he, (cutTime_le hv (Nat.succ_le_succ hij) (Nat.succ_le_of_lt hjl)).trans
       (hj.trans hz), hbs.trans hslot, runExtends_trans hmx hxb⟩
 
-/-- Supply the counted witness for every recent stored lock from the actual
-proposal's pre-cut write. The timing and supporter inputs refer to that
-indexed write, not to an arbitrary confirmation of the same slot. -/
+open Classical in
+/-- Resolve a recent lock through the writing tally's actual clock and support.
+Only the optimistic case needs an honest signer at the comparison horizon. -/
 theorem recent_counted_ballots_at_proposal (hv : (epbsSystem ep V).Valid r)
     {j s : Nat} {D : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
-    (hs : D.slot = s + 1) (hz : slotStart r D.slot ≤ z) :
+    (hs : D.slot = s + 1) (hz : slotStart r D.slot ≤ z)
+    (hhalf : ∀ t, s ≤ t → 2 * ((r.2.sel (.c1 t)).filter
+      (fun k => ¬ r.2.point.HonestAt (r.2.key k) z)).card < min (Fintype.card V) ep.headSeats) :
     let y := r.2.key D.proposer
     let A := eraseState (proposalRead ep r j y (slotStart r D.slot)).node.ac
     (A.locks = (Reads.atCut r y j).node.ac.locks) →
-    (∀ m v i q x, WrittenBy r m j v i q x → q.kind = .regular →
-      slotStart r (q.slot + 1) + 2 * r.1.ΔAC ≤ r.2.cutTime (i + 1)) →
-    (∀ m v i q x, WrittenBy r m j v i q x → q.kind = .optimistic →
-      ∃ b k, k ≤ i ∧ EmittedAt r b k ∧ b.slot = q.slot ∧ RunExtends r x b.target) →
     ∀ m ∈ A.locks, s ≤ m.slot → ∃ b i, EmittedAt r b i ∧ r.2.cutTime (i + 1) ≤ z ∧
       b.slot = m.slot ∧ RunExtends r m.target b.target := by
-  intro y A hlocks regularTime optimisticSupporter m hm hRecent
+  intro y A hlocks m hm hRecent
   have hj := (List.getElem?_eq_some_iff.mp hD.1.1).1
   have htime := proposed_evtTime hD.1
   have hy : r.2.point.HonestAt y (r.2.cutTime j) := by
@@ -982,12 +985,37 @@ theorem recent_counted_ballots_at_proposal (hv : (epbsSystem ep V).Valid r)
     exact hD.2 (r.2.point.faultyAt_mono ((cutTime_le hv (Nat.le_succ j) hj).trans
       (htime.symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le)) hf)
   obtain ⟨v, i, q, x, hw, _⟩ := lock_writer_atCut hv hj.le hy (hlocks ▸ hm)
-  have hi := (writtenBy_iff.mp hw).1
+  obtain ⟨hi, hil, hvh, hq, hqs, _, hconf, _⟩ := writtenBy_iff.mp hw
   have hit : r.2.cutTime (i + 1) ≤ slotStart r (s + 1) := by
     rw [← hs, ← htime]
     exact cutTime_le hv (Nat.succ_le_succ hi.le) (Nat.succ_le_of_lt hj)
-  exact recent_counted_ballot_of_writer hv hw hRecent hit (hs ▸ hz)
-    (regularTime m v i q x hw) (optimisticSupporter m v i q x hw)
+  refine recent_counted_ballot_of_writer hv hw hRecent hit (hs ▸ hz) ?_ ?_
+  · intro hk
+    obtain ⟨_, _, _, hqt, _, hreg, _⟩ := Family.regular_event hv v hq hk
+    have hclock : q.time = slotStart r (q.slot + 1) + 2 * r.1.ΔAC :=
+      (AC.regTally_iff.mp hreg).1
+    exact hclock ▸ hqt
+  · intro hk
+    obtain ⟨hcard, hsupport⟩ := optimistic_quorum hk hconf
+    obtain ⟨b, k, hki, hb, hbs, hbx, _⟩ := optimistic_supporter_emitted hv hil hvh hq hk
+      (hit.trans (hs ▸ hz)) (hhalf q.slot (hqs.symm ▸ hRecent)) hcard hsupport
+    exact ⟨b, k, hki, hb, hbs, hbx⟩
+
+/-- A seed below the proposer cut's finalized block is also below the floor at
+its accepting call, even if a prior call in that event advanced finality. -/
+theorem seed_below_accepting_floor (hv : (epbsSystem ep V).Valid r)
+    {j p : Nat} {B D : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
+    {e : LogEntry (Family.params (Reads.atCut r (r.2.key D.proposer) j))}
+    (he : (eventLog r (r.2.key D.proposer) j)[p]? = some e)
+    (hB : Anc (HonestBlocks r) B (Reads.atCut r (r.2.key D.proposer) j).node.fg.F) :
+    Anc (HonestBlocks r) B (fgBeforeCall r (r.2.key D.proposer) j p).F := by
+  have hj := (List.getElem?_eq_some_iff.mp hD.1.1).1
+  have hy : r.2.point.HonestAt (r.2.key D.proposer) (r.2.cutTime (j + 1)) :=
+    fun hf => hD.2 (r.2.point.faultyAt_mono
+      ((proposed_evtTime hD.1).symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le) hf)
+  exact hB.trans (finalized_anc_fgBeforeCall (List.getElem?_eq_some_iff.mp he).1.le
+    (fun q _ => (fgBeforeCall_tree_bounds (r := r) (r.2.key D.proposer) j q).2.trans
+      (store_subset_honestBlocks hv hj hy)))
 
 /-- A recent source's indexed counted ballot and the older seed's carry share
 the same target. This reduces proposer-read anchor comparison to write
