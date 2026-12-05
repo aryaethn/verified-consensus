@@ -6,6 +6,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OutboxShape
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
@@ -29,8 +30,11 @@ import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Lemmas.Model.Protection
 import ConsensusLean.Lemmas.Model.View
 import ConsensusLean.ProtocolBlocks.Lemmas.Frame.Viability
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 
 /-! # Refined ancestry transport and pre-retreat walk replay -/
+
+set_option linter.style.longFile 1600
 
 public section
 
@@ -1363,6 +1367,186 @@ theorem scoreViewAgree_of_merge {n s : Nat} {frozen declared : Declaration n Nod
     exact (hm.2 v).mpr (Or.inr ⟨⟨hvh, hBack v hvh⟩, hv, hr⟩)
   · exact ((hm.1 v).mp hv).elim (hHeld v) (fun h => Or.inl h.1)
   · exact ((hm.2 v).mp hv).elim (fun h => hSupport v h hd) (fun h => h.2.1)
+
+/-- Bridge the score-merge premises to the declaration recorded by the actual HEAD
+walk. Repeated receipts of the same screened proposal do not change the merge. -/
+theorem scoreViewAgree_of_castInput {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) {s : Nat} (hs : sp.slot q.time = s + 1)
+    {Q : Beacon sp.n} (hQ : AC.uniqueProposal sp A q.frame (s + 1) Q)
+    (hBlock : Q ∈ A.blocks.map Prod.fst)
+    (hUnique : ∀ C ∈ q.frame.tree, C.slot = s + 1 → C = Q)
+    {decl : Declaration sp.n Node} (hDecl : A.declarations Q.root = decl)
+    (hBack : ∀ v ∈ decl.held, v.slot = s ∧ A.heads.counts v)
+    (hResolved : ∀ v ∈ decl.support, v ∈ decl.held ∧ A.headStamp q.frame v < ⊤)
+    (hHeld : ∀ v ∈ (A.headView q.frame s
+        (Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (s + 1)))).held,
+      v ∈ decl.held ∨ 1 < (decl.held.filter fun w => w.signer = v.signer).card)
+    (hSupport : ∀ v ∈ (A.headView q.frame s
+        (Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (s + 1)))).support,
+      v ∈ decl.held → v ∈ decl.support) : ScoreViewAgree decl q.heads := by
+  classical
+  let screen (C : Beacon sp.n) : Bool := decide (AC.uniqueProposal sp A q.frame (s + 1) C)
+  let xs := (A.blocks.map Prod.fst).filter screen
+  let resolved (v : HeadVote sp.n) := A.headStamp q.frame v < ⊤
+  have hAll (C) (hC : C ∈ xs) : A.declarations C.root = decl := by
+    have hc := of_decide_eq_true (List.mem_filter.mp hC).2
+    obtain rfl := hUnique C hc.1 hc.2.1
+    exact hDecl
+  have hNonempty : Q ∈ xs := List.mem_filter.mpr ⟨hBlock, decide_eq_true hQ⟩
+  have merge_eq (base : Declaration sp.n Node) : ∀ ys : List (Beacon sp.n),
+      (∀ C ∈ ys, A.declarations C.root = decl) → ys ≠ [] →
+      base.merge s (ys.map fun C => A.declarations C.root) A.heads.counts resolved =
+        base.merge s [decl] A.heads.counts resolved := by
+    intro ys
+    induction ys generalizing base with
+    | nil => simp
+    | cons C ys ih =>
+      intro hall _
+      rw [List.map_cons, hall C List.mem_cons_self]
+      by_cases h : ys = []
+      · simp only [h, List.map_nil]
+      change (base.merge s [decl] A.heads.counts resolved).merge s
+        (ys.map fun C => A.declarations C.root) A.heads.counts resolved = _
+      rw [ih _ (fun D hD => hall D (List.mem_cons_of_mem _ hD)) h]
+      simp only [Declaration.merge, List.foldl_cons, List.foldl_nil, Finset.union_assoc,
+        Finset.union_idempotent]
+  unfold WalkInput at hA
+  have hHeads : AC.views sp A q.frame q.time false = q.heads :=
+    congrArg Tally.heads (List.cons.inj hA).1
+  rw [← hHeads]
+  let frozen := A.headView q.frame s (Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (s + 1)))
+  have hm := merge_eq frozen xs hAll (List.ne_nil_of_mem hNonempty)
+  simp only [AC.views, hs, Nat.succ_ne_zero, ite_false, dite_false, Bool.false_eq_true,
+    Nat.add_sub_cancel]
+  change ScoreViewAgree decl ((A.headView q.frame s _).merge s
+    (xs.map fun C => A.declarations C.root) A.heads.counts resolved)
+  rw [hm]
+  exact scoreViewAgree_of_merge hBack hResolved hHeld hSupport
+
+/-- Admission's slot and support filters leave the recorded proposer view unchanged. -/
+theorem proposer_heads_admission_eq {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+    {P : State sp.n} (hP : WalkInput sp q true P) {s : Nat} (hs : sp.slot q.time = s + 1) :
+    let held := q.heads.held.filter fun v => v.slot + 1 = s + 1
+    (⟨held, q.heads.support ∩ held⟩ : Declaration sp.n Node) = q.heads := by
+  classical
+  unfold WalkInput at hP
+  have hHeads : AC.views sp P q.frame q.time true = q.heads :=
+    congrArg Tally.heads (List.cons.inj hP).1
+  have hRead : q.heads = P.headView q.frame s ⊤ := by
+    rw [← hHeads]
+    simp only [AC.views, hs, Nat.succ_ne_zero, dite_false, Nat.add_sub_cancel, dite_true, ite_true]
+  rw [hRead]
+  have hSlot (v) (hv : v ∈ (P.headView q.frame s ⊤).held) : v.slot = s := by
+    simp only [State.headView, Pool.read, List.mem_toFinset, List.mem_map, List.mem_filter,
+      decide_eq_true_eq] at hv
+    obtain ⟨⟨b, u⟩, ⟨_, hb, _⟩, rfl⟩ := hv
+    exact hb
+  have hFilter : ((P.headView q.frame s ⊤).held.filter fun v => v.slot + 1 = s + 1) =
+      (P.headView q.frame s ⊤).held := Finset.filter_eq_self.mpr fun v hv => by rw [hSlot v hv]
+  dsimp only
+  rw [hFilter]
+  have hSub : (P.headView q.frame s ⊤).support ⊆ (P.headView q.frame s ⊤).held :=
+    Finset.filter_subset _ _
+  rw [Finset.inter_eq_left.mpr hSub]
+
+/-- Identify the carrier used by the same cast input that supplies the pool bounds.
+The remaining score premises concern only admission and target resolution. -/
+theorem cast_score_carrier_of_honestProposal {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {s i j : Nat} {y : V} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q)
+    (hs : Q.slot = s + 1) {p q : Tally (Fintype.card V)}
+    (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i) (hpk : p.kind = .proposer)
+    (hq : q ∈ Reads.talliesAt r y j) {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
+    (hhs : h.slot = Q.slot) (hy : r.2.point.HonestAt y q.time) (hMem : Q ∈ q.frame.tree)
+    (hSync : AdmissionSync ep r s State.heads p.heads) :
+    let sp := Family.params (Reads.atCut r y j)
+    ∃ A, WalkInput sp q false A ∧ A.declarations Q.root = p.heads ∧ Q.acPayload.heads = p.heads ∧
+      (Reads.atCut r y j).node.ac.heads ⊆ A.heads ∧
+      A.heads ⊆ (Reads.atCut r y (j+1)).node.ac.heads ∧
+      let frozen := A.headView q.frame s (Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (s+1)))
+      (∀ v ∈ p.heads.held, v.slot = s ∧ A.heads.counts v) →
+      (∀ v ∈ p.heads.support, v ∈ p.heads.held ∧ A.headStamp q.frame v < ⊤) →
+      (∀ v ∈ frozen.support, v ∈ p.heads.held → v ∈ p.heads.support) →
+      ScoreViewAgree p.heads q.heads := by
+  obtain ⟨A, hLower, -, hslot, hd, -, hRoot, hA, hUpper, -, hBlocks, -, -, hRec, -, -, hDecl⟩ :=
+    walkInput_of_head_cast_decl r hv hq hh
+  obtain ⟨e, he, ht⟩ := cast_event r hv hq hh
+  have hj : j + 1 ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  have hcut : r.2.cutTime (j + 1) = q.time := by simpa only [Run.cutTime, he] using ht
+  have hDeadline : q.time ≤ slotStart r Q.slot + r.1.ΔAC := by rw [← hslot, hhs] at hd; exact hd
+  have hHon : r.2.point.HonestAt (r.2.key Q.proposer) q.time :=
+    fun hf => hQ.2 (r.2.point.faultyAt_mono hDeadline hf)
+  have hUnique D (hD : D ∈ q.frame.tree) (hDs : D.slot = s + 1) : D = Q := by
+    have heq := slot_succ_tree_unique r hv hs hQ.1 hq hh hHon D hD hDs
+    have hr : (eraseBlock D).root = Q.root := congrArg Goldilocks.Block.root heq
+    exact hRoot hD hMem hr
+  have hScreen := uniqueProposal_of_castReceipts hv hQ hj (hcut.symm ▸ hy)
+    (hcut.trans_le hDeadline) hRec hMem
+  obtain ⟨_, _, _, hHeads⟩ := proposed_carrier_views r hQ.1 (by omega) hp hpk
+  obtain ⟨_, _, hpTime, _, _, _⟩ := proposed_read_walk r hs hQ.1 hp hpk
+  have hpSlot : (Family.params (Reads.atCut r (r.2.key Q.proposer) i)).slot p.time = s + 1 :=
+    hpTime ▸ slot_at_start r _ (s + 1)
+  have hCarrier : A.declarations Q.root = p.heads := by
+    rw [hDecl Q hMem, declOf_eq, hs, hHeads]
+    exact proposer_heads_admission_eq (proposed_read_walkInput r hs hQ.1 hp hpk) hpSlot
+  obtain ⟨u, hu⟩ := hBlocks Q hMem
+  refine ⟨A, hA, hCarrier, hHeads, hLower.1, hUpper, ?_⟩
+  intro frozen hBack hResolved hSupport
+  let sp := Family.params (Reads.atCut r y j)
+  have hFreeze : Goldilocks.AC.freeze sp (s + 1) = 4 * r.1.ΔAC * s + 3 * r.1.ΔAC := by
+    unfold Goldilocks.AC.freeze Goldilocks.AC.ACParams.ts
+    rw [show ((s + 1 : Nat) : Int) - 1 = s by omega]
+    rfl
+  obtain ⟨-, htv, hStart, -⟩ := head_cast_sends hv hq hh
+  rw [htv, hhs, hs, Nat.cast_add, Nat.cast_one, mul_add, mul_one] at hStart
+  have hHeld : ∀ v ∈ frozen.held, v ∈ p.heads.held ∨
+      1 < (p.heads.held.filter fun w => w.signer = v.signer).card := by
+    intro v hv'
+    change v ∈ (A.headView q.frame s
+      (Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (s + 1)))).held at hv'
+    rw [hFreeze] at hv'
+    have hΔ := r.1.ΔAC_pos
+    refine admissionSync_frozen hSync hj (fun _ _ hmem => hUpper hmem) ?_ _ hv'
+    intro u hu hf
+    have hGap : 3 * r.1.ΔAC ≤ 4 * r.1.ΔAC :=
+      Int.mul_le_mul_of_nonneg_right (by decide) hΔ.le
+    have hle : u ≤ q.time := hu.le.trans ((Int.add_le_add_left hGap _).trans hStart)
+    exact hy (r.2.point.faultyAt_mono hle hf)
+  rw [hs] at hScreen
+  exact scoreViewAgree_of_castInput hA (hslot.symm.trans (hhs.trans hs)) hScreen
+    (List.mem_map.mpr ⟨(Q,u), hu, rfl⟩) hUnique hCarrier hBack hResolved hHeld hSupport
+
+/-- In a constant window, a common block above both finalized floors has the
+same viability on both sides. On the top branch the justified ancestor must
+be present on both sides; a common numeric height alone does not suffice. -/
+theorem viableHead_iff_of_window {gp : Goldilocks.Params} {ACP : Type}
+    {P Y : Goldilocks.Store gp ACP} {B : Goldilocks.NodeBlock gp ACP}
+    (hBP : B ∈ P.toFrame.tree) (hBY : B ∈ Y.toFrame.tree)
+    (hMax : P.hmax = Y.hmax) (hHeight : (P.σ B.root).h = (Y.σ B.root).h)
+    (hTop : P.hj + 1 < P.hmax ↔ Y.hj + 1 < Y.hmax)
+    (hJustified : P.Anc P.J B ↔ Y.Anc Y.J B) :
+    B ∈ P.toFrame.viableHeads ↔ B ∈ Y.toFrame.viableHeads := by
+  rw [Goldilocks.Store.toFrame_tree] at hBP hBY
+  rw [Goldilocks.Store.toFrame_viableHeads, Goldilocks.Store.toFrame_viableHeads]
+  simp only [Set.mem_ofPred_eq, hBP.1, hBP.2, hBY.1, hBY.2, true_and,
+    Goldilocks.Store.isViable_iff, hTop, hJustified]
+  rw [hMax, hHeight]
+
+/-- Unlike FULL and EMPTY, a PENDING competitor that is itself viable needs no
+payload or binding witness to enter the unrestricted proposer domain. -/
+theorem proposer_pending_domain_of_viableHead {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+    {P : State sp.n} (hP : WalkInput sp q true P) {a d} (hd : q.walkDomain = some (a, d))
+    {C : Beacon sp.n} (hC : C ∈ q.frame.tree) (hFC : q.frame.Anc q.frame.F C)
+    (hV : C ∈ q.frame.viableHeads) : d ⟨C.root, .pending⟩ := by
+  unfold WalkInput at hP
+  have hD := congrArg Tally.walkDomain (List.cons.inj hP).1
+  change some _ = q.walkDomain at hD
+  rw [hd] at hD
+  obtain ⟨_, hdom⟩ := Prod.mk.inj (Option.some.inj hD)
+  rw [← hdom]
+  simp only [true_or, ite_true, and_true]
+  exact ⟨C, Goldilocks.Frame.mem_viableTree_iff.mpr ⟨hC, hFC, C, hC, hV, .refl⟩,
+    rfl, Or.inl rfl⟩
 
 end Consensus.EpbsGoldilocks
 
