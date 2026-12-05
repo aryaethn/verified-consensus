@@ -227,6 +227,46 @@ theorem reset_of_high_report (hv : (epbsSystem ep V).Valid r) {g : Time}
   exact exists_after_snapshot_reset_of_high hv hfault hcut
     ⟨y, k, a, fun hf => hy (r.2.faultyAt_mono (max_le_max le_rfl hkj) hf), hs, by omega, hkj⟩
 
+/-- **Exact pairing of a report.** For an arbitrary logged report entry returning `E` and any
+raw block `R` of its frame with `eraseBlock R = E`, compared by root in the store the report
+reads: the next log entry is the attest call on `E`, and the reporter has signed the row
+`(h, T_h)` of `R`'s state now or earlier, or it refused under a lock at that height naming
+another target, written by its own earlier strictly higher signature with that finality
+pair. -/
+theorem report_pair_at_held {y : V} {j p : Nat} {Φ : Frame (Fintype.card V)}
+    {E : Beacon (Fintype.card V)} (hrep : ReportEntry r y j p Φ E)
+    {R : NodeBlock (Family.params (Reads.atCut r y j)).toParams
+      (epbsAC (Family.params (Reads.atCut r y j))).Payload}
+    (hR : R ∈ Φ.tree) (hRE : eraseBlock R = E) :
+    let st := fgBeforeCall r y j p
+    R ∈ st.tree ∧ Φ = st.toFrame ∧
+    (∃ e opt, (eventLog r y j)[p + 1]? = some e ∧ e.cut = .fg (.attest E opt)) ∧
+    ((∃ k ≤ j, ∃ a, SignAt r y k a ∧ a.h = (st.σ R.root).h ∧ a.T = (st.σ R.root).Th) ∨
+      ∃ T, T ≠ (st.σ R.root).Th ∧ ∃ k < j, ∃ a, SignAt r y k a ∧
+        a.fin = some ((st.σ R.root).h, T) ∧ (st.σ R.root).h < a.h) := by
+  intro st
+  have hreach := reachable_fgBeforeCall (r := r) y j p
+  have hrep' := hrep
+  obtain ⟨e₀, he₀, ℓ, hc₀, hcall, hΦ, -⟩ := hrep'
+  have hΦst : Φ = st.toFrame := hΦ.symm.trans (report_frame_eq_replay he₀ hc₀ hcall)
+  have hRst : R ∈ st.tree := by
+    rw [hΦst, Store.toFrame_tree] at hR
+    exact hR.1
+  obtain ⟨e, opt, he, hc, -⟩ := report_attest_pair hrep
+  obtain ⟨⟨X, -, hXr, -, hXh, hXT⟩, -⟩ := Store.entry_state_of_source _ _ _ _ hreach R hRst
+  have hσe : st.σ (st.σ E.root).Th = st.σ X.root := by
+    rw [← hRE, hXr]; rfl
+  have hEh : (st.σ (st.σ E.root).Th).h = (st.σ R.root).h := by rw [hσe, hXh]
+  have hET : (st.σ (st.σ E.root).Th).Th = (st.σ R.root).Th := by rw [hσe, hXT]
+  refine ⟨hRst, hΦst, ⟨e, opt, he, hc⟩, ?_⟩
+  have hpair := report_row_or_higher hrep
+  change (∃ k ≤ j, ∃ a, SignAt r y k a ∧ a.h = (st.σ (st.σ E.root).Th).h ∧
+      a.T = (st.σ (st.σ E.root).Th).Th) ∨
+    ∃ T, T ≠ (st.σ (st.σ E.root).Th).Th ∧ ∃ k < j, ∃ a, SignAt r y k a ∧
+      a.fin = some ((st.σ (st.σ E.root).Th).h, T) ∧ (st.σ (st.σ E.root).Th).h < a.h at hpair
+  rw [hEh, hET] at hpair
+  exact hpair
+
 end Consensus.EpbsGoldilocks
 
 end
