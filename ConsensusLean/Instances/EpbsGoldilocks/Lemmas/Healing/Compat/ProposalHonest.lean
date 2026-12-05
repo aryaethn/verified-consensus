@@ -1,13 +1,14 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
 
 /-! # An honest proposal is an honest block
 
 An honest proposal held by its proposer after the proposing event is in `HonestBlocks`
 (D3's `honestBlocks_of_proposal_held`, Outcome/Ancestry.lean, in a leaf). The held premise is
-lane A's composite of the proposer's own block call being accepted (`ownBlockAt_accepted`) and
-logged at the proposal event (`ownBlockAt_of_proposal`). -/
+lane A's `proposal_held_after` (Service/OwnHeld.lean), which `honestProposal_mem_honestBlocks`
+applies for a proposal of positive slot. -/
 
 public section
 
@@ -32,6 +33,12 @@ theorem proposal_mem_honestBlocks (hv : (epbsSystem ep V).Valid r)
   intro k hk
   exact ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
     (k + 1) (i + 1) (by omega) hi
+
+/-- **An honest proposal of positive slot is an honest block** (`proposal_held_after`). -/
+theorem honestProposal_mem_honestBlocks (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hB : HonestProposal r i B) (hs0 : 0 < B.slot) : B ∈ HonestBlocks r :=
+  proposal_mem_honestBlocks hv hB (proposal_held_after hv hnc hB hs0)
 
 end Consensus.EpbsGoldilocks
 
