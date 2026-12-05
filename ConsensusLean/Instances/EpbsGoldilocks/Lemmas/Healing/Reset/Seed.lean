@@ -503,26 +503,26 @@ theorem record_on_line {H : Nat} {Q : Beacon (Fintype.card V)} {K : Nat}
 
 open Goldilocks in
 /-- **Normalization of a high signature on the carrier's line.** A horizon-honest signature
-above `H` whose target is the entry `E ⪯ Q` held after the signing event is a target vote by
+above `H` whose target is the entry `E`, held with `E ⪯ Q` at any later cut `c'` of the signer,
+is a target vote by
 the signer's key, and when that entry's previous height is justified above `H` it carries
 the finality pair `(hj, J)`. -/
 theorem signAt_normal {H : Nat} {Q : Beacon (Fintype.card V)} {K : Nat}
     (hT : HighTargetsOnLine r H Q K) {x : V} (hx : r.2.point.HonestAt x r.2.horizon)
     {k : Nat} {a : FG.Att (Fintype.card V)} (hs : SignAt r x k a) (hkK : k ≤ K)
-    {E : Beacon (Fintype.card V)}
-    (hQ : Q ∈ (Reads.atCut r x (k + 1)).node.fg.tree)
-    (hE : E ∈ (Reads.atCut r x (k + 1)).node.fg.tree)
-    (hEQ : (Reads.atCut r x (k + 1)).node.fg.Anc E Q) (hEr : E.root = a.T)
+    {c' : Nat} (hkc : k < c') (hc' : c' ≤ r.2.events.length) {E : Beacon (Fintype.card V)}
+    (hQ : Q ∈ (Reads.atCut r x c').node.fg.tree)
+    (hE : E ∈ (Reads.atCut r x c').node.fg.tree)
+    (hEQ : (Reads.atCut r x c').node.fg.Anc E Q) (hEr : E.root = a.T)
     (hH : H < a.h) :
-    let σe := (Reads.atCut r x (k + 1)).node.fg.σ E.root
+    let σe := (Reads.atCut r x c').node.fg.σ E.root
     a.val = (Reads.atCut r x k).key ∧ a.timeout = false ∧
       (σe.previousHeightJustified → H < σe.hj → a.fin = some (σe.hj, σe.J)) := by
   intro σe
-  let st := (Reads.atCut r x (k + 1)).node.fg
-  have hr := reachable_atCut (r := r) x (k + 1)
-  have hk1 : k + 1 ≤ r.2.events.length := by obtain ⟨-, hk, -⟩ := hs; omega
+  let st := (Reads.atCut r x c').node.fg
+  have hr := reachable_atCut (r := r) x c'
   obtain ⟨q, B, Λ', hatt⟩ := signAt_attest hs
-  obtain ⟨hsub, hσ⟩ := fgBeforeCall_sub_atCut (r := r) (y := x) (q := q) (Nat.lt_succ_self k)
+  obtain ⟨hsub, hσ⟩ := fgBeforeCall_sub_atCut (r := r) (y := x) (q := q) hkc
   have hfr := reachable_fgBeforeCall (r := r) x k q
   obtain ⟨X, hX, hXr, hXs⟩ := ProtocolBlocks.source_entry hfr B
   have hatt' := hatt
@@ -539,7 +539,7 @@ theorem signAt_normal {H : Nat} {Q : Beacon (Fintype.card V)} {K : Nat}
   have hah' : a.h = (st.σ X.root).h := hah.trans (congrArg FG.ChainState.h hσX).symm
   have hon := fun {E'} (hE' : E' ∈ st.tree) (hE'Q : st.Anc E' Q)
       (hE's : (st.σ E'.root).Th = E'.root) (hHE' : H < (st.σ E'.root).h) =>
-    record_on_line (r := r) hT hx (Nat.le_succ k) hk1 hkK hQ hE' hE'Q hE's hHE'
+    record_on_line (r := r) hT hx hkc.le hc' hkK hQ hE' hE'Q hE's hHE'
   refine ⟨hval, ?_, fun hb hhj => ?_⟩
   · rw [← Bool.not_eq_true]
     intro hto
