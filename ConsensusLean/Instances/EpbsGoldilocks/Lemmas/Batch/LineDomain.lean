@@ -5,6 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 public import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.ProposalViability
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 
 /-! # A viable beacon line is in the voter's walk domain
 
@@ -225,6 +226,48 @@ theorem highEntriesBelow_of_slots {st : Goldilocks.Store sp.toParams (Header sp.
   have := (slot_lt_of_store_anc hB hWE).resolve_left (Ne.symm hEW)
   have := hc C hC
   omega
+
+/-- **High left entries on the line, from honest targets.** At a reachable store with fewer than
+`q` faulty validators, if every honest attestation of a held block above height `H` names a
+block comparable with `Pb`, then every held entry of height at least `H + 1` that a held
+descendant has left is comparable with `Pb`: leaving it took a quorum naming it, with an honest
+member (`ProtocolBlocks.entry_att_of_lt`). -/
+theorem highEntries_comparable_of_line {st : Goldilocks.Store sp.toParams (Header sp.n)}
+    {acp₀ : Header sp.n} (hr : st.Reachable acp₀) {Hs : Set (Fin sp.toParams.n)}
+    (hq : Hsᶜ.ncard < sp.toParams.fg.q) (H : Nat) {Pb : Beacon sp.n}
+    (hT : ∀ Y ∈ st.tree, ∀ a ∈ Y.fgPayload, a.val ∈ Hs → H < a.h →
+      ∀ E ∈ st.tree, E.root = a.T → st.Anc E Pb ∨ st.Anc Pb E) :
+    ∀ E ∈ st.tree, ∀ C, (st.σ E.root).Th = E.root → H + 1 ≤ (st.σ E.root).h →
+      st.Anc E C → (st.σ E.root).h < (st.σ C.root).h → st.Anc E Pb ∨ st.Anc Pb E := by
+  intro E hE C hET hEh hEC hlt
+  have hC : C ∈ st.tree := by
+    rcases Relation.ReflTransGen.cases_tail hEC with he | ⟨_, _, hp⟩
+    · subst he; exact absurd hlt (lt_irrefl _)
+    · exact hp.2.1
+  obtain ⟨Z, -, hZC, hZh, Y, hY, a, ha, haH, hah, haT⟩ :=
+    ProtocolBlocks.entry_att_of_lt hr hq hC _ (by omega) hlt
+  have hZT : (st.σ Z.root).Th = E.root := by
+    have hcoh := (Goldilocks.Store.accepted_tree _ _ acp₀ _ hr).2.1
+    rcases Goldilocks.Anc.total hcoh hZC hEC with h | h
+    · exact (Goldilocks.Healing.Th_eq_of_anc hr h hZh.symm).symm.trans hET
+    · exact (Goldilocks.Healing.Th_eq_of_anc hr h hZh).trans hET
+  exact hT Y hY a ha haH (by omega) E hE (haT.trans hZT).symm
+
+/-- **(H1) and (H2) for the candidate at a voter's store** (the per-cast V2 core, `W = b`). In a
+bound reachable store whose blocks have slots at most `c ≤ b.slot + 1`, with fewer than `q`
+faulty validators, honest attestations above `hz` naming blocks comparable with `b`, and `b`'s
+state above `hz`, both reset obligations of `tryHead_target_extends_of_reset` hold. -/
+theorem lineReset_of_store {st : Goldilocks.Store sp.toParams (Header sp.n)} {acp₀ : Header sp.n}
+    (hr : st.Reachable acp₀) (hB : BoundTree st.tree) {c : Nat} (hc : ∀ B ∈ st.tree, B.slot ≤ c)
+    {b : Beacon sp.n} (hbc : c ≤ b.slot + 1) {Hs : Set (Fin sp.toParams.n)}
+    (hq : Hsᶜ.ncard < sp.toParams.fg.q) {hz : Nat}
+    (hT : ∀ Y ∈ st.tree, ∀ a ∈ Y.fgPayload, a.val ∈ Hs → hz < a.h →
+      ∀ E ∈ st.tree, E.root = a.T → st.Anc E b ∨ st.Anc b E)
+    (hh : hz + 1 ≤ (st.σ b.root).h) :
+    Goldilocks.Store.Growing.LineAboveReset st hz b ∧
+      Goldilocks.Store.Growing.HighEntriesBelow st hz b :=
+  ⟨Goldilocks.Store.Growing.lineAboveReset_iff.mpr hh,
+    highEntriesBelow_of_slots hB hc hbc (highEntries_comparable_of_line hr hq hz hT)⟩
 
 end AC
 
