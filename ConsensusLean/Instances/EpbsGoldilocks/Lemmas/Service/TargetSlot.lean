@@ -5,7 +5,6 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Tick
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LockMove
@@ -348,8 +347,22 @@ theorem tallyStep_optimistic (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
         | exact tallyStep_prefix (qs := []) rfl (by simp)
         | exact tallyStep_prefix (qs := [_]) rfl (by simp))
 
+theorem receive_tallies_none (A : State sp.n) (t : Time) (m : Message sp.n) :
+    (receive sp A t m).tallies = A.tallies := by
+  cases m <;> simp only [receive] <;> (try split) <;> rfl
+
+theorem regular_tally_none (A : State sp.n) (Φ : Frame sp.n) (t : Time) (s : Nat) :
+    ∃ q, (regular sp A Φ t s).tallies = q :: A.tallies ∧ q.emittedHead = none := by
+  classical
+  unfold regular
+  dsimp only
+  split
+  · exact ⟨_, rfl, rfl⟩
+  · dsimp only
+    split <;> (try unfold record) <;> (try split) <;> exact ⟨_, rfl, rfl⟩
+
 /-- The walk's tally: of the frame and time, with no emitted HEAD. -/
-theorem walk_tally (A : State sp.n) (Φ : Frame sp.n) (t : Time) (proposer atPtc : Bool) :
+theorem walk_tally_none (A : State sp.n) (Φ : Frame sp.n) (t : Time) (proposer atPtc : Bool) :
     ∃ q, (walk sp A Φ t proposer atPtc).1.tallies = q :: A.tallies ∧ q.emittedHead = none ∧
       q.frame = Φ ∧ q.time = t := by
   classical
@@ -465,7 +478,7 @@ theorem tallyStep_tryHead {A : State sp.n}
     TallyStep sp A (tryHead sp A Φ t self).1 := by
   classical
   have hH := walk_head_good hRoot hS hFt hA
-  obtain ⟨q₀, hq₀, hqn, hqf, hqt⟩ := walk_tally A Φ t false false
+  obtain ⟨q₀, hq₀, hqn, hqf, hqt⟩ := walk_tally_none A Φ t false false
   unfold tryHead
   dsimp only
   split
@@ -479,7 +492,7 @@ theorem tallyStep_tryHead {A : State sp.n}
   · exact tallyStep_prefix (qs := [q₀]) hq₀ (by simp [hqn])
   refine TallyStep.trans ?_ (tallyStep_optimistic _ Φ t)
   intro q hq
-  rw [receive_tallies] at hq
+  rw [receive_tallies_none] at hq
   change q ∈ U.tallies.modifyHead _ at hq
   rw [hq₀] at hq
   rcases List.mem_cons.mp hq with rfl | hq
@@ -510,10 +523,11 @@ theorem tallyStep_tick {A : State sp.n}
   · have hU : TallyStep sp A (if sp.slot t = 0 then A else regular sp A Φ t (sp.slot t - 1)) := by
       split
       · exact tallyStep_of_eq rfl
-      · exact tallyStep_prefix (qs := [_]) (regular_tallies _) (by simp [regularTally_emittedHead])
+      · obtain ⟨q, hq, hqn⟩ := regular_tally_none A Φ t (sp.slot t - 1)
+        exact tallyStep_prefix (qs := [q]) hq (by simp [hqn])
     generalize (if sp.slot t = 0 then A else regular sp A Φ t (sp.slot t - 1)) = U at hU
     split
-    · obtain ⟨q, hq, hqn, -⟩ := walk_tally U Φ t false true
+    · obtain ⟨q, hq, hqn, -⟩ := walk_tally_none U Φ t false true
       refine hU.trans (tallyStep_prefix (qs := [q]) ?_ (by simp [hqn]))
       change (walk sp U Φ t false true).1.tallies = _
       rw [hq]; rfl
@@ -539,7 +553,7 @@ theorem tallyStep_step {sp : ACParams} {A : State sp.n} {Φ : Frame sp.n} {t : T
   | proposal =>
     refine base.trans ?_
     change TallyStep sp (eraseState A) (proposal sp (eraseState A) (eraseFrame Φ) t).1
-    obtain ⟨q, hq, hqn, -⟩ := walk_tally (eraseState A) (eraseFrame Φ) t true false
+    obtain ⟨q, hq, hqn, -⟩ := walk_tally_none (eraseState A) (eraseFrame Φ) t true false
     unfold proposal
     dsimp only
     split
@@ -553,7 +567,7 @@ theorem tallyStep_step {sp : ACParams} {A : State sp.n} {Φ : Frame sp.n} {t : T
       (lockPost_of_locks_eq rfl hA).trans
         (lockPost_of_locks_eq (receive_locks (sp := sp) (A := eraseState A) (t := t) m).1 hE)
     have h2 := h1.trans (lockPost_optimistic hRoot hS h1.good)
-    exact ((base.trans (tallyStep_of_eq (receive_tallies m))).trans
+    exact ((base.trans (tallyStep_of_eq (receive_tallies_none _ t m))).trans
       (tallyStep_optimistic _ _ t)).trans (tallyStep_tryHead hRoot hS hFt h2.good self)
   | block B =>
     have h1 : LockPost (eraseFrame Φ) t A

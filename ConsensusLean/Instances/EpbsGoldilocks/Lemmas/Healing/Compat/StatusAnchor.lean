@@ -5,6 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.AnchorFloor
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
@@ -163,6 +164,16 @@ def CastLockProvenance (r : (epbsSystem ep V).Run) : Prop :=
           (∃ x, Compat.Confirms (Family.params (Reads.atCut r v j)) q' x ∧
             LocalExtends (Reads.atCut r v (j+1)) l.target x) ∧
           ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads
+
+/-- `CastLockProvenance` holds in every run (`walkInput_of_head_cast_locks_own`). -/
+theorem castLockProvenance_of_valid (hv : (epbsSystem ep V).Valid r) : CastLockProvenance r := by
+  intro v j q h hq hh hon
+  obtain ⟨A, hOwn, -, -, hs, -, -, hinj, hWI, -, -, -, -, -, -, -, -, -, -, hlocks, -⟩ :=
+    walkInput_of_head_cast_locks_own hv hq hh hon
+  refine ⟨A, hs, hinj, hWI, hOwn, fun l hl => ?_⟩
+  rcases hlocks l hl with hOld | ⟨q', hq', hs', -, hc, -, hp⟩
+  · exact Or.inl hOld
+  · exact Or.inr ⟨q', hq', hs', hc, hp⟩
 
 /-- **The anchor from the voter's locks.** The recorded anchor is the frame's root or below the
 target of a lock of the pre-cast state (`opening_anchor_floor_or_source`); that lock extends to a

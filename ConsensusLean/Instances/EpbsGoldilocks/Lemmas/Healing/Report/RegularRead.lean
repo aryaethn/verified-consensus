@@ -1,0 +1,528 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ClosePrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.RestartBound
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
+import ConsensusLean.Lemmas.Model.Candidates
+import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.Lemmas.Tactic.Linarith
+
+/-! # The node read after a regular close -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+open Family Model
+
+variable {ep : EpbsParams} {p : Public}
+
+private abbrev closeFields (L : Local ep p) : List Lock × Consensus.EpbsGoldilocks.Node × Time :=
+  (L.node.ac.locks, L.node.ac.latestConfirmed, L.time)
+
+private theorem late_head_record {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (k : Fin sp.n) {t : Time}
+    (ht : sp.ts (sp.slot t) + 2 * sp.Δ ≤ t) :
+    (AC.tryHead sp (AC.optimistic sp A Φ t) Φ t k).1.latestConfirmed = A.latestConfirmed := by
+  have hΔ := sp.toParams.hΔ
+  have hhead : sp.ts (sp.slot t) + sp.Δ < t := by linarith
+  have hopt : ¬ t < sp.ts (sp.slot t) + 2 * sp.Δ := not_lt.mpr ht
+  simp [AC.tryHead, AC.optimistic, Confirmation.optimisticSelect, hhead, hopt]
+
+private theorem late_message_record {sp : Goldilocks.AC.ACParams}
+    (nd : Goldilocks.NodeState (epbsAC sp)) (k : Fin sp.n) (m : Message sp.n)
+    {t : Time} (ht : sp.ts (sp.slot t) + 2 * sp.Δ ≤ t) :
+    (Goldilocks.Node.onMessage k nd t m).1.ac.latestConfirmed = nd.ac.latestConfirmed := by
+  let Φ := eraseFrame (Goldilocks.Node.frame nd)
+  change (AC.tryHead sp (AC.optimistic sp (AC.receive sp (eraseState nd.ac) t m) Φ t)
+    Φ t k).1.latestConfirmed = _
+  rw [late_head_record _ _ _ ht]
+  exact (AC.receive_locks m).2
+
+private theorem late_block_record {sp : Goldilocks.AC.ACParams}
+    (nd : Goldilocks.NodeState (epbsAC sp)) (k : Fin sp.n) (B : Beacon sp.n)
+    {t : Time} (ht : sp.ts (sp.slot t) + 2 * sp.Δ ≤ t) :
+    (Goldilocks.Node.onBlock k nd t B).1.ac.latestConfirmed = nd.ac.latestConfirmed := by
+  classical
+  unfold Goldilocks.Node.onBlock
+  split
+  · rfl
+  split
+  · rfl
+  rename_i fg hfg
+  let Φ := eraseFrame (Goldilocks.Node.frame {nd with fg := fg})
+  let A := eraseState nd.ac
+  let C := eraseBlock B
+  let U := if ∃ D u, (D,u) ∈ A.blocks ∧ D.root = C.root then A else
+    {A with blocks := (C,t) :: A.blocks}
+  change (AC.tryHead sp (AC.optimistic sp U Φ t) Φ t k).1.latestConfirmed = _
+  rw [late_head_record _ _ _ ht]
+  unfold U
+  split <;> rfl
+
+private theorem late_ingest_fields (L : Local ep p) (o : Wire.Object p.n) (ds)
+    (ht : (params L).ts ((params L).slot L.time) + 2 * (params L).Δ ≤ L.time) :
+    closeFields (ingest L o ds) = closeFields L := by
+  classical
+  unfold ingest
+  dsimp only
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · rename_i m _
+    split
+    · exact Prod.ext (CallLog.late_message_locks L.node L.key m ht)
+        (Prod.ext (late_message_record L.node L.key m ht) rfl)
+    · rfl
+  · split <;> rfl
+  · rfl
+  · rename_i i _
+    split
+    · rename_i k s dg _ _
+      split
+      · let B := i.beacon ep.genesisRoot dg k
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = s
+        let decl : Declaration p.n Consensus.EpbsGoldilocks.Node :=
+          ⟨held, i.header.heads.support ∩ held⟩
+        let A := {L.node.ac with declarations := Function.update L.node.ac.declarations B.root decl}
+        let nd := {L.node with ac := A}
+        split <;> exact Prod.ext (CallLog.late_block_locks nd L.key B ht)
+          (Prod.ext (late_block_record nd L.key B ht) rfl)
+      · rfl
+    · rfl
+
+private theorem release_fields (L : Local ep p) : closeFields (release L) = closeFields L := by
+  unfold release
+  dsimp only
+  split <;> rfl
+
+private theorem late_retry_fields (n : Nat) (L : Local ep p)
+    (ht : (params L).ts ((params L).slot L.time) + 2 * (params L).Δ ≤ L.time) :
+    closeFields (retry n L) = closeFields L := by
+  classical
+  induction n generalizing L with
+  | zero => rfl
+  | succ n ih =>
+    unfold retry
+    split
+    · rfl
+    · rename_i e _
+      let S : Local ep p := {L with pending := L.pending.erase e}
+      let U := release (ingest S e.1 e.2)
+      have h : closeFields U = closeFields L :=
+        (release_fields _).trans (late_ingest_fields S e.1 e.2 ht)
+      exact (ih U (by rwa [show U.time = L.time from congrArg (Prod.snd ∘ Prod.snd) h])).trans h
+
+private theorem late_ingest_release_fields (L : Local ep p) (o : Wire.Object p.n) (ds) (n : Nat)
+    (ht : (params L).ts ((params L).slot L.time) + 2 * (params L).Δ ≤ L.time) :
+    closeFields (retry n (release (ingest L o ds))) = closeFields L := by
+  let U := release (ingest L o ds)
+  have h : closeFields U = closeFields L :=
+    (release_fields _).trans (late_ingest_fields L o ds ht)
+  exact (late_retry_fields n U
+    (by rwa [show U.time = L.time from congrArg (Prod.snd ∘ Prod.snd) h])).trans h
+
+private theorem late_process_fields (L : Local ep p) (o : Wire.Object p.n) (ds)
+    (ht : (params L).ts ((params L).slot L.time) + 2 * (params L).Δ ≤ L.time) :
+    closeFields (process L o ds) = closeFields L := by
+  unfold process
+  refine List.foldlRecOn (motive := fun U => closeFields U = closeFields L) _ _ rfl ?_
+  intro U h x _
+  exact (late_ingest_release_fields U x ds _ (by rwa [show U.time = L.time from
+    congrArg (Prod.snd ∘ Prod.snd) h])).trans h
+
+private theorem late_recordOwn_fields (L : Local ep p) (o : Wire.Object p.n) (ds)
+    (ht : (params L).ts ((params L).slot L.time) + 2 * (params L).Δ ≤ L.time) :
+    closeFields (recordOwn L o ds) = closeFields L := by
+  classical
+  unfold recordOwn
+  let S := noteProposals L [o] ds
+  let U := retry (if L.atTick then 0 else (release (ingest S o ds)).pending.length)
+    (release (ingest S o ds))
+  have h : closeFields U = closeFields L := late_ingest_release_fields S o ds _ ht
+  have hu : U.time = L.time := congrArg (Prod.snd ∘ Prod.snd) h
+  change closeFields (match o.msg with
+    | .data (.ac (.envelope e)) =>
+      if e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
+          (∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id) then
+        let W := publish U none (Goldilocks.Node.onMessage U.key U.node U.time
+          (.observation ⟨e.slot,e.root,e.payload⟩))
+        retry (if L.atTick then 0 else W.pending.length) W else U
+    | _ => U) = closeFields L
+  split
+  · rename_i e _
+    split
+    · let m : Message p.n := .observation ⟨e.slot, e.root, e.payload⟩
+      let W := publish U none (Goldilocks.Node.onMessage U.key U.node U.time m)
+      have hlate : (params U).ts ((params U).slot U.time) + 2 * (params U).Δ ≤ U.time := by
+        rwa [hu]
+      have hw : closeFields W = closeFields U :=
+        Prod.ext (CallLog.late_message_locks U.node U.key m hlate)
+          (Prod.ext (late_message_record U.node U.key m hlate) rfl)
+      have hW : W.time = L.time := hu
+      exact (late_retry_fields _ W (by rwa [hW])).trans (hw.trans h)
+    · exact h
+  · exact h
+
+private theorem late_act_fields (L : Local ep p) (d : Duty)
+    (hd : (∀ t, d ≠ .tick t) ∧ (∀ t, d = .receive t → t = L.time))
+    (ht : (params L).ts ((params L).slot L.time) + 2 * (params L).Δ ≤ L.time) :
+    closeFields (act L d).1 = closeFields L := by
+  classical
+  cases d with
+  | tick t => exact (hd.1 t rfl).elim
+  | retry => exact late_retry_fields _ L ht
+  | release => exact release_fields L
+  | offer s => unfold act; dsimp only; split <;> rfl
+  | propose s =>
+    unfold act
+    dsimp only
+    split <;> (
+      change ((AC.proposal (params L) (eraseState L.node.ac)
+        (eraseFrame (Goldilocks.Node.frame L.node)) L.time).1.locks,
+        (AC.proposal (params L) (eraseState L.node.ac)
+        (eraseFrame (Goldilocks.Node.frame L.node)) L.time).1.latestConfirmed, L.time) = _
+      unfold AC.proposal
+      dsimp only
+      split <;> rfl)
+  | attest =>
+    unfold act
+    dsimp only
+    split
+    · rfl
+    · split
+      · rfl
+      · split <;> rfl
+  | receive t =>
+    obtain rfl := hd.2 t rfl
+    let S : Local ep p := {L with inbox := []}
+    let step := fun (U : Local ep p) (x : Wire.Object p.n × List (Wire.Item p.n × Nat)) =>
+      process U x.1 x.2
+    have h : closeFields (L.inbox.foldl step S) = closeFields L := by
+      refine List.foldlRecOn (motive := fun U => closeFields U = closeFields L) _ _ rfl ?_
+      intro U hU x _
+      exact (late_process_fields U x.1 x.2 (by rwa [show U.time = L.time from
+        congrArg (Prod.snd ∘ Prod.snd) hU])).trans hU
+    exact h
+
+private theorem tick_regular_tally {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Frame sp.n)
+    {t : Time} {s : Nat} (self : Fin sp.n) (hjoin : AC.joined sp A t)
+    (hslot : sp.slot t = s + 1) (ht : t = sp.ts (sp.slot t) + 2 * sp.Δ) :
+    let D := {A.headView Φ s ⊤ with support := (A.headView Φ s
+      (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support}
+    let q : Tally sp.n := ⟨.regular, Φ, t, s, D, none, none, none⟩
+    ∃ qs, (AC.tick sp A Φ t self).1.tallies = qs ++ A.tallies ∧ q ∈ qs := by
+  classical
+  intro D q
+  have hr : (AC.regular sp A Φ t s).tallies = q :: A.tallies := by
+    unfold AC.regular
+    dsimp only
+    split
+    · rfl
+    · split
+      · rfl
+      · unfold AC.record
+        dsimp only
+        split <;> rfl
+  have hΔ := sp.toParams.hΔ
+  have hhead : t ≠ sp.ts (sp.slot t) + sp.Δ := by intro e; linarith
+  unfold AC.tick
+  rw [ite_eq_right (not_not_intro hjoin), ite_eq_right hhead, ite_eq_left ht, hslot]
+  simp only [Nat.succ_ne_zero, ite_false, Nat.add_sub_cancel]
+  split
+  · obtain ⟨q', hq'⟩ : ∃ q', (AC.walk sp (AC.regular sp A Φ t s) Φ t false true).1.tallies =
+        q' :: (AC.regular sp A Φ t s).tallies := ⟨_, rfl⟩
+    refine ⟨[q', q], ?_, by simp⟩
+    change (AC.walk sp (AC.regular sp A Φ t s) Φ t false true).1.tallies = _
+    rw [hq', hr]; rfl
+  · exact ⟨[q], hr, by simp⟩
+
+private theorem headView_input {n : Nat} (A : State n) (Φ : Frame n) (s : Nat)
+    (u : Goldilocks.AC.ETime) (input : _) :
+    ({A with input := input} : State n).headView Φ s u = A.headView Φ s u := by
+  unfold State.headView State.headStamp State.targetStamp
+  rfl
+
+private theorem regular_input_fields {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (s : Nat) (input : _) :
+    let R := AC.regular sp {A with input := input} Φ t s
+    let R₀ := AC.regular sp A Φ t s
+    (R.locks, R.latestConfirmed) = (R₀.locks, R₀.latestConfirmed) := by
+  classical
+  have hl : AC.live sp {A with input := input} Φ t = AC.live sp A Φ t := by
+    unfold AC.live AC.domain State.holds State.sampled
+    rfl
+  have hv (x : Consensus.EpbsGoldilocks.Node) :
+      AC.veto sp {A with input := input} Φ t x = AC.veto sp A Φ t x := by
+    unfold AC.veto AC.anchor
+    rw [hl]
+  have hf : AC.fastExpiry sp {A with input := input} Φ t s = AC.fastExpiry sp A Φ t s := by
+    unfold AC.fastExpiry
+    rw [hl]
+  simp only [AC.regular, headView_input, hv, hl, hf]
+  split
+  · rfl
+  · simp only [AC.record]
+    split <;> (try split) <;> rfl
+
+variable {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
+
+set_option linter.unusedSectionVars false in
+private theorem close_releaseAll (v : V) (nd : CallLog.EngineNode ep r.1) cs
+    {t : Time} {fs : List Lock × Consensus.EpbsGoldilocks.Node × Time}
+    (h : closeFields nd.st = fs) (hf : fs.2.2 = t)
+    (ht : (params nd.st).ts ((params nd.st).slot t) + 2 * (params nd.st).Δ ≤ t) :
+    closeFields (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd cs).1.st =
+      fs := by
+  refine releaseAll_invariant (P := protoOf (epbsFamily ep) r.1)
+    (fun L => closeFields L = fs) _ _ _ _ ?_ h
+  intro L o ds _ hL
+  have htime : L.time = t := (congrArg (Prod.snd ∘ Prod.snd) hL).trans hf
+  exact (late_recordOwn_fields L o ds (by rwa [htime])).trans hL
+
+set_option linter.unusedSectionVars false in
+private theorem close_duties (v : V) (nd : CallLog.EngineNode ep r.1) (ds : List Duty)
+    {t : Time} {fs : List Lock × Consensus.EpbsGoldilocks.Node × Time}
+    (h : closeFields nd.st = fs) (hf : fs.2.2 = t)
+    (ht : (params nd.st).ts ((params nd.st).slot t) + 2 * (params nd.st).Δ ≤ t)
+    (hd : ∀ d ∈ ds, (∀ u, d ≠ .tick u) ∧ (∀ u, d = .receive u → u = t)) :
+    closeFields (r.2.runDuties v nd ds).1.st = fs := by
+  refine r.2.runDuties_invariant (fun L => closeFields L = fs) v ds nd ?_ ?_ h
+  · intro L d hm hL
+    have htime : L.time = t := (congrArg (Prod.snd ∘ Prod.snd) hL).trans hf
+    obtain ⟨hn, hu⟩ := hd d hm
+    exact (late_act_fields L d ⟨hn, by simpa only [htime] using hu⟩ (by rwa [htime])).trans hL
+  · intro L o deps _ hL
+    have htime : L.time = t := (congrArg (Prod.snd ∘ Prod.snd) hL).trans hf
+    exact (late_recordOwn_fields L o deps (by rwa [htime])).trans hL
+
+private theorem close_deliver (hv : r.2.ExecutionValid) (v : V)
+    (nd : CallLog.EngineNode ep r.1) (o : (protoOf (epbsFamily ep) r.1).Object) {t : Time}
+    (ht : (params nd.st).ts ((params nd.st).slot t) + 2 * (params nd.st).Δ ≤ t) :
+    closeFields (r.2.deliver nd v o t).1.st =
+      (nd.st.node.ac.locks, nd.st.node.ac.latestConfirmed, t) := by
+  let P := protoOf (epbsFamily ep) r.1
+  let start : CallLog.EngineNode ep r.1 := ⟨P.process nd.st o (digests r.2.hash o), nd.seen ++ [o]⟩
+  let fs := (nd.st.node.ac.locks, nd.st.node.ac.latestConfirmed, t)
+  have hsel : r.2.ownKey v ∈ r.2.sel (P.role (.receive t)) := by
+    change r.2.ownKey v ∈ r.2.sel .localDuty
+    rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+    exact Finset.mem_univ _
+  have hact : closeFields (P.act start.st (.receive t)).1 = fs := by
+    let L : Local ep (pubOf r.1) := {start.st with time := t}
+    change closeFields (act L (.receive t)).1 = closeFields L
+    exact late_act_fields L _ ⟨by simp, by simp [L]⟩ ht
+  have hstart : closeFields (r.2.dutyStep v start (.receive t)).1.st = fs := by
+    rw (config := {transparency := .default}) [r.2.dutyStep_eq, ite_eq_left hsel]
+    exact close_releaseAll (r := r) v _ _ hact rfl ht
+  have hrest := close_duties (r := r) v _ [.release] hstart rfl ht (by simp)
+  rw (config := {transparency := .default}) [r.2.deliver_eq]
+  change closeFields (releaseAll P r.2.hash (r.2.ownKey v)
+    (r.2.runDuties v start [.receive t, .release]).1 _).1.st = fs
+  rw (config := {transparency := .default}) [r.2.runDuties_cons]
+  exact close_releaseAll (r := r) v _ _ hrest rfl ht
+
+private theorem close_tick (hv : r.2.ExecutionValid) (v : V) {j : Nat} {t : Time}
+    (he : r.2.events[j]? = some (.tick v t)) (hw : r.1.awake v t = true)
+    (ht : (params (Reads.atCut r v j)).ts ((params (Reads.atCut r v j)).slot t) +
+      2 * (params (Reads.atCut r v j)).Δ ≤ t) :
+    let L := (protoOf (epbsFamily ep) r.1).clock (Reads.atCut r v j) t (mempool r.2.inbox v t)
+    closeFields (Reads.atCut r v (j + 1)) = closeFields (act L (.tick t)).1 := by
+  intro L
+  let P := protoOf (epbsFamily ep) r.1
+  let nd := r.2.stateBefore j v
+  let start : CallLog.EngineNode ep r.1 := ⟨P.clock nd.st t (mempool r.2.inbox v t), nd.seen⟩
+  let rest := (P.duties t).tail
+  have hd : P.duties t = .tick t :: rest := rfl
+  have hL : start.st = L := rfl
+  let fs := closeFields (act L (.tick t)).1
+  have hf : fs.2.2 = t := rfl
+  have hsel : r.2.ownKey v ∈ r.2.sel (P.role (.tick t)) := by
+    change r.2.ownKey v ∈ r.2.sel .localDuty
+    rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+    exact Finset.mem_univ _
+  have hfirst : closeFields (r.2.dutyStep v start (.tick t)).1.st = fs := by
+    rw (config := {transparency := .default}) [r.2.dutyStep_eq, ite_eq_left hsel]
+    have hact : closeFields (act start.st (.tick t)).1 = fs := by rw [hL]
+    exact close_releaseAll (r := r) v _ _ hact hf ht
+  have hrest := close_duties (r := r) v _ rest hfirst hf ht (by
+    intro d hm
+    change d ∈ (if t > 0 ∧ t % (4 * r.1.ΔAC) = 0 then [_] else []) ++
+      (if t % (4 * r.1.ΔAC) = 2 * r.1.ΔAC then [_] else []) ++
+      [Duty.receive t, .release, .attest, .retry] at hm
+    split at hm <;> split at hm <;> simp_all <;> aesop)
+  unfold Reads.atCut
+  rw [r.2.stateBefore_succ he]
+  simp only [Run.step, Function.update_self]
+  rw (config := {transparency := .default}) [r.2.tick_of_awake _ v t hw, hd, r.2.runDuties_cons]
+  exact close_releaseAll (r := r) v _ _ hrest hf ht
+
+set_option maxHeartbeats 800000 in
+-- The event induction elaborates dependent protocol objects at each event kind.
+/-- At the next-slot midpoint, the reader still has the regular tick's locks and
+record at the end of the timestamp. Headers agree across the pre-tick and read
+frames, and pre-tick children of retained parents remain in the read frame.
+The tick records the exact regular declaration before any delivery. -/
+theorem regularClose_read (hv : (epbsSystem ep V).Valid r) {g : Time} {s jT : Nat} {v : V}
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hgs : max g 0 ≤ slotStart r s)
+    (hjT : r.2.events[jT]? = some (.tick v (slotStart r (s + 1) + 2 * r.1.ΔAC)))
+    (hvT : r.2.point.HonestAt v (slotStart r (s + 1) + 2 * r.1.ΔAC)) :
+    let T := slotStart r (s + 1) + 2 * r.1.ΔAC
+    let P := Reads.atCut r v jT
+    let L := localAt ep r v T
+    let A := eraseState P.node.ac
+    let Φ := eraseFrame (Goldilocks.Node.frame P.node)
+    let Ψ := Goldilocks.Node.frame L.node
+    let sp := params L
+    L.time = T ∧ sp.slot T = s + 1 ∧
+      L.node.ac.locks = (AC.regular sp A Φ T s).locks ∧
+      L.node.ac.latestConfirmed = (AC.regular sp A Φ T s).latestConfirmed ∧
+      (∀ C ∈ Φ.tree, ∀ D ∈ Ψ.tree, C.root = D.root → C = D) ∧
+      (∀ C ∈ Ψ.tree, ∀ D ∈ Φ.tree, D.parent = some C.root → D ∈ Ψ.tree) ∧
+      ∃ q ∈ Reads.talliesAt r v jT, q.kind = .regular ∧ q.slot = s ∧ q.frame = Φ ∧
+        q.heads = {A.headView Φ s ⊤ with support := (A.headView Φ s
+          (Goldilocks.AC.ETime.of ((params P).ts s + 2 * (params P).Δ))).support} := by
+  intro T P L A Φ Ψ sp
+  have hv' : r.2.ExecutionValid := hv
+  have hΔ := r.1.ΔAC_pos
+  have hstep : slotStart r (s + 1) = slotStart r s + 4 * r.1.ΔAC := by
+    simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+  have hgT : max g 0 < T := by dsimp only [T]; linarith
+  have hz : T ≤ r.2.horizon := (hv'.in_horizon _ (List.mem_of_getElem? hjT)).2
+  have hw : r.1.awake v T := hH.2.1.2 v T hgT.le hz hvT
+  have hslot : sp.slot T = s + 1 := by
+    apply ProtocolBlocks.slot_of_mem
+    · change slotStart r (s + 1) ≤ T
+      dsimp only [T]
+      linarith
+    · change T < slotStart r (s + 1 + 1)
+      dsimp only [T, slotStart]
+      simp only [Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+      linarith
+  have hmid : T = sp.ts (sp.slot T) + 2 * sp.Δ := by rw [hslot]; rfl
+  have hjoin : AC.joined sp A T := by
+    unfold AC.joined
+    rw [hslot]
+    simp only [Nat.cast_add, Nat.cast_one, add_sub_cancel_right]
+    exact (restartTime_le_gst hv hH v jT).trans (WithBot.coe_le_coe.mpr hgs)
+  let k := ((epbsSystem ep V).trace r).endCut T
+  have hk : k ≤ r.2.events.length := Nat.findGreatest_le _
+  have hj : jT < r.2.events.length := (List.getElem?_eq_some_iff.mp hjT).1
+  have hstamp : r.2.cutTime (jT + 1) = T := by simp [Run.cutTime, hjT, Event.time, T]
+  have hjk : jT + 1 ≤ k := Nat.le_findGreatest (Nat.succ_le_of_lt hj) hstamp.le
+  have hktop : r.2.cutTime k ≤ T := Nat.findGreatest_spec (P := fun i => r.2.cutTime i ≤ T)
+    (Nat.succ_le_of_lt hj) hstamp.le
+  have hmono : ∀ i j, i ≤ j → j ≤ r.2.events.length → r.2.cutTime i ≤ r.2.cutTime j :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  let fs := ((AC.regular sp A Φ T s).locks, (AC.regular sp A Φ T s).latestConfirmed, T)
+  have h₀ : closeFields (Reads.atCut r v (jT + 1)) = fs := by
+    rw [close_tick hv' v hjT hw hmid.ge]
+    let U := (protoOf (epbsFamily ep) r.1).clock P T (mempool r.2.inbox v T)
+    let AU := eraseState U.node.ac
+    let ticked := (AC.tick sp AU Φ T U.key).1
+    let regular := AC.regular sp AU Φ T s
+    have hjoin' : AC.joined sp AU T := hjoin
+    have h : ticked.locks = regular.locks ∧ ticked.latestConfirmed = regular.latestConfirmed :=
+      AC.tick_regular_read_fields (Φ := Φ) U.key hjoin' hslot hmid
+    change (ticked.locks, ticked.latestConfirmed, T) = fs
+    rw [h.1, h.2]
+    exact congrArg (fun z : List Lock × Consensus.EpbsGoldilocks.Node => (z.1, z.2, T))
+      (regular_input_fields A Φ T s U.node.ac.input)
+  have hend : closeFields L = fs := by
+    change closeFields (Reads.atCut r v k) = fs
+    suffices h : ∀ i, jT + 1 ≤ i → i ≤ k → closeFields (Reads.atCut r v i) = fs by
+      exact h k hjk le_rfl
+    intro i hlo hhi
+    induction i, hlo using Nat.le_induction with
+    | base => exact h₀
+    | succ i hlow ih =>
+      have hi : i < r.2.events.length := by omega
+      obtain ⟨e, he⟩ : ∃ e, r.2.events[i]? = some e :=
+        ⟨r.2.events[i], List.getElem?_eq_getElem hi⟩
+      have ht : r.2.cutTime (i + 1) = e.time := by simp only [Run.cutTime, he]
+      have ht' : e.time = T := le_antisymm (ht ▸ (hmono _ _ hhi hk).trans hktop) (by
+        rw [← ht, ← hstamp]
+        exact hmono _ _ (by omega) (by omega))
+      have ih := ih (by omega)
+      change closeFields (r.2.stateBefore i v).st = fs at ih
+      unfold Reads.atCut
+      rw [r.2.stateBefore_succ he]
+      by_cases hwv : e.node = v
+      · cases e with
+        | tick w t =>
+          change w = v at hwv
+          change t = T at ht'
+          subst w t
+          have hsame : r.2.events[jT] = r.2.events[i] := Option.some.inj
+            ((List.getElem?_eq_getElem hj).symm.trans
+              (hjT.trans (he.symm.trans (List.getElem?_eq_getElem hi))))
+          exact (Nat.ne_of_lt hlow ((hv'.nodup.getElem_inj_iff).mp hsame)).elim
+        | restart w t =>
+          change w = v at hwv
+          change t = T at ht'
+          subst w t
+          have hr := restart_event_le_gst_of_healthy hv hH (List.mem_of_getElem? he)
+          exact (not_le_of_gt hgT hr).elim
+        | deliver w o t =>
+          change w = v at hwv
+          change t = T at ht'
+          subst w t
+          simp only [Run.step, Function.update_self]
+          rw [close_deliver hv' v (r.2.stateBefore i v) o hmid.ge]
+          exact congrArg (fun z : List Lock × Consensus.EpbsGoldilocks.Node × Time =>
+            (z.1, z.2.1, T)) ih
+      · cases e <;> simp only [Event.node] at hwv <;>
+          simpa only [Run.step, Function.update_of_ne (Ne.symm hwv)] using ih
+  have hsub : Φ.tree ⊆ L.node.fg.tree := by
+    rintro C ⟨B, hB, rfl⟩
+    obtain ⟨⟨D,u⟩, hdu, hDB⟩ := List.mem_map.mp (Family.frame_header_retained r v jT B hB)
+    change D = B at hDB
+    have hErase : eraseBlock B = B := hDB ▸ blocks_erased hv v jT (D,u) hdu
+    rw [hErase]
+    have hheld : B ∈ P.node.fg.tree := hB.1
+    exact store_tree_mono_le (r := r) (v := v) (i := jT) (m := k) (by omega) hk hheld
+  have hroot := (Goldilocks.Store.accepted_tree _ _ _ L.node.fg
+    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v k)).1).2.1.1
+  refine ⟨congrArg (Prod.snd ∘ Prod.snd) hend, hslot, congrArg Prod.fst hend,
+    congrArg (Prod.fst ∘ Prod.snd) hend,
+    fun _ hC _ hD h => hroot (hsub hC) hD.1 h,
+    fun _ hC _ hD hp => ⟨hsub hD, hC.2.tail ⟨hC.1, hsub hD, hp⟩⟩, ?_⟩
+  let q : Tally sp.n := ⟨.regular, Φ, T, s, {A.headView Φ s ⊤ with support :=
+    (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support}, none, none, none⟩
+  let U := (protoOf (epbsFamily ep) r.1).clock P T (mempool r.2.inbox v T)
+  let U' : Local ep (pubOf r.1) :=
+    {U with node := (Goldilocks.Node.acCall U.key U.node T .tick).1}
+  have hjoin' : AC.joined sp (eraseState U.node.ac) T := hjoin
+  obtain ⟨qs, hqs, hq⟩ := tick_regular_tally (eraseState U.node.ac) Φ U.key hjoin' hslot hmid
+  have hmove : Compat.WMoved r U' (Reads.atCut r v (jT + 1)) :=
+    Family.nodeStepOn_tickCall r hv (Compat.wMoved_step r U' _ (fun _ => True)) v hjT hw
+      trivial (by rw [Family.tickPre_eq]; exact Compat.wMoved_refl)
+  obtain ⟨pre, hpre, -⟩ := Compat.wMoved_iff.mp hmove
+  have happ : (Reads.atCut r v (jT + 1)).node.ac.tallies = (pre ++ qs) ++ P.node.ac.tallies := by
+    rw [hpre, List.append_assoc]
+    exact congrArg (pre ++ ·) hqs
+  refine ⟨_, (mem_talliesAt_of_append happ).mpr (List.mem_append_right _ hq), rfl, rfl, rfl, ?_⟩
+  let AU : State sp.n := {A with input := U.node.ac.input}
+  change {AU.headView Φ s ⊤ with
+    support := (AU.headView Φ s
+      (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support } = q.heads
+  dsimp only [AU]
+  rw [headView_input, headView_input]
+  rfl
+
+end Consensus.EpbsGoldilocks
+
+end
