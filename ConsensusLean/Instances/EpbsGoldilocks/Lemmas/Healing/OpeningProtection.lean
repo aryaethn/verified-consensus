@@ -316,19 +316,20 @@ theorem opening_heads_second (hclean : CleanRun r) {g aR z : Time} {i : Nat}
       RunExtends r ⟨B.root, .pending⟩ b.target := by
   sorry
 
-/-- **Named input: readers' floors stay below the opening.** At every cut from the opening's
-deadline `d = ts(B.slot) + 6Δ` through `z`, a reader ready at that cut's time has its finalized
-block below `B` (or at it). Used where a later regular tally must count honest HEADs extending
-the opening (`regular_read_supports_honest_cast`). -/
+/-- **Named input: a reader's floor at the next regular deadline is below the opening.** At a
+cut at time `T = ts(B.slot + 1) + 6Δ = ts(B.slot + 2) + 2Δ` (the regular call confirming the
+slot after the opening's, within `z`), a reader ready at `T` has its finalized block below `B`
+(or at it). The opening carry uses it so that this call's tally counts the honest HEADs
+extending the opening (`regular_read_supports_honest_cast`). -/
 def OpeningFloorBelow (r : (epbsSystem ep V).Run) (B : Beacon (Fintype.card V)) (z : Time) :
     Prop :=
-  ∀ y j, j ≤ r.2.events.length → slotStart r B.slot + 6 * r.1.ΔAC ≤ r.2.cutTime j →
+  ∀ y j, j ≤ r.2.events.length → r.2.cutTime j = slotStart r (B.slot + 1) + 6 * r.1.ΔAC →
     r.2.cutTime j ≤ z → ReadyRead ep r y (r.2.cutTime j) →
     Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B
 
 theorem openingFloorBelow_iff {B : Beacon (Fintype.card V)} {z : Time} :
     OpeningFloorBelow r B z ↔
-    ∀ y j, j ≤ r.2.events.length → slotStart r B.slot + 6 * r.1.ΔAC ≤ r.2.cutTime j →
+    ∀ y j, j ≤ r.2.events.length → r.2.cutTime j = slotStart r (B.slot + 1) + 6 * r.1.ΔAC →
       r.2.cutTime j ≤ z → ReadyRead ep r y (r.2.cutTime j) →
       Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B := Iff.rfl
 
