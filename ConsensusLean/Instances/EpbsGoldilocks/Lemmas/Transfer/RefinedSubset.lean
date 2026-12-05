@@ -29,6 +29,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.SplitDomain
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Credentials
 import ConsensusLean.Lemmas.Model.Laws
@@ -369,6 +370,172 @@ abbrev castWalkSet {sp : Goldilocks.AC.ACParams} (A : State sp.n) (q : Tally sp.
     Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
     ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ q.frame.Anc B C}
 
+/-- When the restricted walk set has a viable tree, it is the set used by the recorded
+voter domain, including for resolved rival nodes. -/
+private theorem cast_domain_of_restricted {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) {aq dq} (hQd : q.walkDomain = some (aq, dq))
+    (hNe : (q.frame.viableTree (castWalkSet A q)).Nonempty) {x : Node} (hx : dq x) :
+    AC.domain sp A q.frame (castWalkSet A q) x := by
+  have hD := congrArg Tally.walkDomain (List.cons.inj hA).1
+  change some _ = q.walkDomain at hD
+  rw [hQd] at hD
+  obtain ⟨_, hdom⟩ := Prod.mk.inj (Option.some.inj hD)
+  rw [← hdom] at hx
+  have hd := hx.1
+  split at hd
+  · rename_i h
+    simp only [Bool.false_eq_true, false_or] at h
+    exact (hNe.ne_empty h).elim
+  · exact hd
+
+/-- Transfer a resolved rival at a binding edge on the proposal's line. The witness in the
+caster's restricted walk is old: a current-slot witness would be the proposal and would
+descend through the opposite binding. Only that old witness must be reflected. -/
+theorem split_rival_of_subset {sp : Goldilocks.AC.ACParams} {p q : Tally sp.n}
+    {P A : State sp.n} (hP : WalkInput sp p true P) (hA : WalkInput sp q false A)
+    {ap aq dp dq} (hPd : p.walkDomain = some (ap, dp)) (hQd : q.walkDomain = some (aq, dq))
+    {k : Nat} {G B C Q : Beacon sp.n} {st σ : Status}
+    (hΦ : Goldilocks.Coherent q.frame.tree) (hRooted : ∀ X ∈ p.frame.tree, p.frame.Anc p.frame.F X)
+    (hShare : SharedAbove p q k G) (hViable : ViableBack p q k G)
+    (hRawS : ∀ X ∈ castWalkSet A q, X.slot ≤ k → q.frame.Anc G X → X ∈ p.frame.tree)
+    (hNe : (q.frame.viableTree (castWalkSet A q)).Nonempty)
+    (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
+    (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
+    (hB : B ∈ q.frame.tree) (hC : C ∈ q.frame.tree) (hBQ : q.frame.Anc G B)
+    (hBind : ChildBinds B C st) (hCQ : q.frame.Anc C Q)
+    (hσ : σ ≠ st) (hn : σ ≠ .pending) (hd : dq ⟨B.root, σ⟩)
+    (hReady : B ∈ p.frame.tree →
+      (B ∈ q.frame.viableHeads ∨ ∃ D ∈ p.frame.tree, ChildBinds B D σ) →
+      σ = .full → ReadyPayload B P.holds P.sampled id) : dp ⟨B.root, σ⟩ := by
+  obtain ⟨B', hB', hr, hs⟩ := cast_domain_of_restricted hA hQd hNe hd
+  have he : B' = B := hΦ.1 (Goldilocks.Frame.viableTree_subset hB').1 hB hr
+  subst B'
+  rcases hs with he | ⟨-, hcase⟩
+  · exact (hn he).elim
+  have toVT (X W : Beacon sp.n) (hX : X ∈ q.frame.tree) (hGX : q.frame.Anc G X)
+      (hWS : W ∈ castWalkSet A q) (hWv : W ∈ q.frame.viableHeads) (hWs : W.slot ≤ k)
+      (hXW : q.frame.Anc X W) : X ∈ p.frame.viableTree p.frame.tree := by
+    have hGW := hGX.trans hXW
+    have hWp := hRawS W hWS hWs hGW
+    obtain ⟨hXp, hXWp⟩ := hShare.reflect X hX W hWp hWs hGX hXW
+    exact Goldilocks.Frame.mem_viableTree_iff.mpr
+      ⟨hXp, hRooted X hXp, W, hWp, hViable W hWp hWs hGW hWv, hXWp⟩
+  have emit (hBp : B ∈ p.frame.viableTree p.frame.tree)
+      (hp : B ∈ p.frame.viableHeads ∨ ∃ D ∈ p.frame.viableTree p.frame.tree, ChildBinds B D σ)
+      (hq : B ∈ q.frame.viableHeads ∨ ∃ D ∈ p.frame.tree, ChildBinds B D σ) :
+      dp ⟨B.root, σ⟩ :=
+    dp_of_domain hP hPd
+      ⟨B, hBp, rfl, Or.inr ⟨hReady (Goldilocks.Frame.viableTree_subset hBp) hq, hp⟩⟩
+  rcases hcase with hHead | ⟨D, hD, hBD⟩
+  · have hBs := Nat.lt_succ_iff.mp (hBind.2.1.trans_le (hSlots C hC))
+    have hBS := Goldilocks.Frame.viableTree_subset hB'
+    exact emit (toVT B B hB hBQ hBS hHead hBs .refl)
+      (Or.inl (hViable B (hRawS B hBS hBs hBQ) hBs hBQ hHead)) (Or.inl hHead)
+  · obtain ⟨hDS, -, W, hWS, hWv, hDW⟩ := Goldilocks.Frame.mem_viableTree_iff.mp hD
+    have hBDa : q.frame.Anc B D := .single ⟨hB, hDS.1, hBD.1⟩
+    have hWs := Nat.lt_succ_iff.mp (rival_witness_earlier hΦ hB hC hDS.1 hWS.1
+      (fun he => hσ (child_binding_unique (he ▸ hBD) hBind)) hBind.1 hBD.1 hCQ hDW
+      hSlots hUnique)
+    have hDp := toVT D W hDS.1 (hBQ.trans hBDa) hWS hWv hWs hDW
+    exact emit (toVT B W hB hBQ hWS hWv hWs (hBDa.trans hDW)) (Or.inr ⟨D, hDp, hBD⟩)
+      (Or.inr ⟨D, Goldilocks.Frame.viableTree_subset hDp, hBD⟩)
+
+/-- The EMPTY and gated FULL split premises above the shared floor. The proposer-side anchor
+guard is not needed for EMPTY or a reflected FULL child, but is available to the readiness
+supplier for a viable FULL head. -/
+theorem deadline_splits_of_subset {sp : Goldilocks.AC.ACParams} {p q : Tally sp.n}
+    {P A : State sp.n} (hP : WalkInput sp p true P) (hA : WalkInput sp q false A)
+    {ap aq dp dq} (hPd : p.walkDomain = some (ap, dp)) (hQd : q.walkDomain = some (aq, dq))
+    {k : Nat} {G Q : Beacon sp.n} (hQ : Q ∈ q.frame.tree) (hQV : Q ∈ q.frame.viableHeads)
+    (hTime : sp.slot q.time = Q.slot) (hQs : Q.slot = k + 1)
+    (hΦ : Goldilocks.Coherent q.frame.tree) (hQRooted : ∀ X ∈ q.frame.tree, q.frame.Anc q.frame.F X)
+    (hRooted : ∀ X ∈ p.frame.tree, p.frame.Anc p.frame.F X)
+    (hShare : SharedAbove p q k G) (hViable : ViableBack p q k G)
+    (hRawS : ∀ X ∈ castWalkSet A q, X.slot ≤ k → q.frame.Anc G X → X ∈ p.frame.tree)
+    (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
+    (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
+    (hFresh : ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
+      dq ⟨B.root, .full⟩ → B.slot = k → ReadyPayload B P.holds P.sampled id)
+    (hChild : ∀ B D, B ∈ p.frame.tree → D ∈ p.frame.tree → ChildBinds B D .full →
+      ReadyPayload B P.holds P.sampled id)
+    (hOlderHead : ∀ B C, B ∈ q.frame.viableHeads → C ∈ q.frame.tree → ChildBinds B C .empty →
+      Extends p.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      dq ⟨B.root, .full⟩ → B.slot < k → OlderFullWins q.frame q.heads B →
+      ReadyPayload B P.holds P.sampled id) :
+    (∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty → q.frame.Anc G B →
+      Extends p.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      dq ⟨B.root, .full⟩ →
+      (B.slot = k ∧ directMajority B (AC.splitCount sp A q.frame (k + 1) false B) ∨
+        B.slot < k ∧ OlderFullWins q.frame q.heads B) → dp ⟨B.root, .full⟩) ∧
+    (∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .full → q.frame.Anc G B →
+      Extends p.frame ap ⟨B.root, .full⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      dq ⟨B.root, .empty⟩ → dp ⟨B.root, .empty⟩) := by
+  have hNe : (q.frame.viableTree (castWalkSet A q)).Nonempty :=
+    ⟨Q, Goldilocks.Frame.mem_viableTree_iff.mpr
+      ⟨⟨hQ, Or.inr ⟨Q, hQ, hTime.symm, .refl⟩⟩, hQRooted Q hQ,
+        Q, ⟨hQ, Or.inr ⟨Q, hQ, hTime.symm, .refl⟩⟩, hQV, .refl⟩⟩
+  have anc C (hC : C ∈ q.frame.tree)
+      (hCQ : Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩) : q.frame.Anc C Q := by
+    obtain ⟨D, hD, hr, hCD⟩ := anc_of_extends hΦ.1 hC hCQ
+    obtain rfl : D = Q := hΦ.1 hD hQ hr
+    exact hCD
+  constructor
+  · intro B C hB hC hBC hGB hAp hCQ hd hGate
+    refine split_rival_of_subset hP hA hPd hQd hΦ hRooted hShare hViable hRawS hNe hSlots hUnique
+      hB hC hGB hBC (anc C hC hCQ) (by decide) (by decide) hd fun hBp hWitness _ => ?_
+    rcases hGate with ⟨hBs, _⟩ | ⟨hBs, hWin⟩
+    · exact hFresh B C hB hC hBC hd hBs
+    · rcases hWitness with hHead | ⟨D, hDp, hBD⟩
+      · exact hOlderHead B C hHead hC hBC hAp hCQ hd hBs hWin
+      · exact hChild B D hBp hDp hBD
+  · intro B C hB hC hBC hGB _ hCQ hd
+    exact split_rival_of_subset hP hA hPd hQd hΦ hRooted hShare hViable hRawS hNe hSlots hUnique
+      hB hC hGB hBC (anc C hC hCQ) (by decide) (by decide) hd (fun _ _ h => by cases h)
+
+/-- **A FULL node in the restricted voter domain** is a block of the voter's viable tree over its
+walk set that is a viable head or has a FULL child in that viable tree. -/
+theorem voter_full_restricted {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) {a d} (hd : q.walkDomain = some (a, d))
+    (hRoot : Set.InjOn Goldilocks.Block.root q.frame.tree)
+    (hNe : (q.frame.viableTree (castWalkSet A q)).Nonempty)
+    {C : Beacon sp.n} (hC : C ∈ q.frame.tree) (hDom : d ⟨C.root, .full⟩) :
+    C ∈ q.frame.viableTree (castWalkSet A q) ∧ (C ∈ q.frame.viableHeads ∨
+      ∃ C' ∈ q.frame.viableTree (castWalkSet A q), ChildBinds C C' .full) := by
+  classical
+  unfold WalkInput at hA
+  have hD := congrArg Tally.walkDomain (List.cons.inj hA).1
+  change some _ = q.walkDomain at hD
+  rw [hd] at hD
+  obtain ⟨_, hdom⟩ := Prod.mk.inj (Option.some.inj hD)
+  rw [← hdom] at hDom
+  have h1 := hDom.1
+  split at h1
+  · rename_i h
+    simp only [Bool.false_eq_true, false_or] at h
+    exact (hNe.ne_empty h).elim
+  obtain ⟨B, hB, hBr, hst⟩ := h1
+  obtain rfl := hRoot (Goldilocks.Frame.viableTree_subset hB).1 hC hBr
+  rcases hst with hp | ⟨-, hst⟩
+  · cases hp
+  exact ⟨hB, hst⟩
+
+/-- **A FULL node of the proposer's domain** from a block of its viable tree, ready at the
+proposer, that is a viable head or has a FULL child in the viable tree. -/
+theorem proposer_full_domain_of_viableTree {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+    {P : State sp.n} (hP : WalkInput sp q true P) {a d} (hd : q.walkDomain = some (a, d))
+    {C : Beacon sp.n} (hC : C ∈ q.frame.viableTree q.frame.tree)
+    (hReady : ReadyPayload C P.holds P.sampled id)
+    (hV : C ∈ q.frame.viableHeads ∨ ∃ C' ∈ q.frame.viableTree q.frame.tree, ChildBinds C C' .full) :
+    d ⟨C.root, .full⟩ := by
+  unfold WalkInput at hP
+  have hD := congrArg Tally.walkDomain (List.cons.inj hP).1
+  change some _ = q.walkDomain at hD
+  rw [hd] at hD
+  obtain ⟨_, hdom⟩ := Prod.mk.inj (Option.some.inj hD)
+  rw [← hdom]
+  simp only [true_or, ite_true, and_true]
+  exact ⟨C, hC, rfl, Or.inr ⟨fun _ => hReady, hV⟩⟩
+
 /-- **An earlier line edge of the cast replays the proposer's comparison**, the proposer's old
 tree included in the caster's: as `earlier_child_best_of_proposer`, with rivals reflected
 through the voter's walk set. -/
@@ -617,10 +784,12 @@ theorem walk_eq_pending_of_proposer_checkpoint {sp : Goldilocks.AC.ACParams}
     (hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨R.root, u⟩)
     (hSplitF : ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
       Extends p.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
-      dq ⟨B.root, .full⟩ →
-      (B.slot = k ∧ directMajority B (AC.splitCount sp A q.frame (k + 1) false B) ∨ B.slot < k ∧
-        OlderFullWins q.frame q.heads B) →
-      dp ⟨B.root, .full⟩)
+      dq ⟨B.root, .full⟩ → B.slot = k →
+      directMajority B (AC.splitCount sp A q.frame (k + 1) false B) → dp ⟨B.root, .full⟩)
+    (hSplitOlder : ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
+      Extends p.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
+      dq ⟨B.root, .full⟩ → B.slot < k → OlderFullWins q.frame q.heads B →
+      ReadyPayload B P.holds P.sampled id)
     (hSplitE : ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .full →
       Extends p.frame ap ⟨B.root, .full⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
       dq ⟨B.root, .empty⟩ → dp ⟨B.root, .empty⟩)
@@ -742,8 +911,54 @@ theorem walk_eq_pending_of_proposer_checkpoint {sp : Goldilocks.AC.ACParams}
       have hFull : Status.full ≠ Status.pending := by decide
       obtain ⟨E, hHeld, hBinds, -⟩ := (hr.resolve_left hFull).1 rfl
       exact ⟨E, hHeld, hBinds⟩
+    -- an older FULL rival of an EMPTY split is in the proposer's domain, from its readiness
+    have olderDp (he : st = .empty) (hdF : d ⟨B.root, .full⟩) (hlt : B.slot < k)
+        (hw : OlderFullWins q.frame q.heads B) : dp ⟨B.root, .full⟩ := by
+      have hReady := hSplitOlder B C hB hC (he ▸ hBind) (he ▸ hPrefixP) hCQ hdF hlt hw
+      obtain ⟨-, hBV⟩ := voter_full_restricted hA hq hΦ.1 hNe hB hdF
+      have hpair : B ∈ p.frame.viableTree p.frame.tree ∧ (B ∈ p.frame.viableHeads ∨
+          ∃ C' ∈ p.frame.viableTree p.frame.tree, ChildBinds B C' .full) := by
+        rcases hBV with hv | ⟨C', hC'T, hBC'⟩
+        · have hpv := hViable B hBp hBs' hBfl hv
+          exact ⟨Goldilocks.Frame.mem_viableTree_iff.mpr
+            ⟨hBp, hRooted B hBp, B, hBp, hpv, .refl⟩, Or.inl hpv⟩
+        obtain ⟨⟨hC'q, -⟩, -, W, hWS, hWv, hC'W⟩ := Goldilocks.Frame.mem_viableTree_iff.mp hC'T
+        have hBC'a : q.frame.Anc B C' := .single ⟨hB, hC'q, hBC'.1⟩
+        have hWs : W.slot ≤ k := by
+          rcases (hSlots W hWS.1).lt_or_eq with h | h
+          · omega
+          exfalso
+          obtain rfl := hUnique W hWS.1 h
+          have hst : st = .full → False := fun hf => by rw [he] at hf; cases hf
+          rcases Goldilocks.Anc.total hΦ hC'W hCQa with h1 | h1
+          · rcases h1.cases_tail with heq | ⟨Y, hC'Y, hYC⟩
+            · subst heq
+              exact hst (child_binding_unique hBind hBC')
+            · obtain rfl := hΦ.1 hYC.1 hB (Option.some.inj (hYC.2.2.symm.trans hBind.1))
+              have := (Goldilocks.Anc.slot_le hΦ hC'Y).1
+              have := hBC'.2.1
+              omega
+          · rcases h1.cases_tail with heq | ⟨Y, hCY, hYC'⟩
+            · subst heq
+              exact hst (child_binding_unique hBind hBC')
+            · obtain rfl := hΦ.1 hYC'.1 hB (Option.some.inj (hYC'.2.2.symm.trans hBC'.1))
+              have := (Goldilocks.Anc.slot_le hΦ hCY).1
+              have := hBind.2.1
+              omega
+        have hGW := (hBfl.trans hBC'a).trans hC'W
+        have hWp := hRawS W hWS.1 hWs hGW hWS
+        have hWpv := hViable W hWp hWs hGW hWv
+        obtain ⟨hC'p, hC'Wp⟩ := hShare.reflect C' hC'q W hWp hWs (hBfl.trans hBC'a) hC'W
+        have hBWp : p.frame.Anc B W :=
+          (Relation.ReflTransGen.single ⟨hBp, hC'p, hBC'.1⟩).trans hC'Wp
+        exact ⟨Goldilocks.Frame.mem_viableTree_iff.mpr ⟨hBp, hRooted B hBp, W, hWp, hWpv, hBWp⟩,
+          Or.inr ⟨C', Goldilocks.Frame.mem_viableTree_iff.mpr
+            ⟨hC'p, hRooted C' hC'p, W, hWp, hWpv, hC'Wp⟩, hBC'⟩⟩
+      exact proposer_full_domain_of_viableTree hP hp hpair.1 hReady hpair.2
     refine split_replay_or hBs' hResolved hChosen (hDomain B hB hPath)
-      (fun he => hSplitF B C hB hC (he ▸ hBind) (he ▸ hPrefixP) hCQ)
+      (fun he hd hcase => hcase.elim
+        (fun h => hSplitF B C hB hC (he ▸ hBind) (he ▸ hPrefixP) hCQ hd h.1 h.2)
+        (fun h => olderDp he hd h.1 h.2))
       (fun he => hSplitE B C hB hC (he ▸ hBind) (he ▸ hPrefixP) hCQ)
       (fun he => ?_) hPHeld (fun s => hShare.score B hBp hBs' hBfl s)
       ?_ (congrArg Finset.card hView.1)
@@ -828,8 +1043,12 @@ abbrev DeadlineReplaySubset {sp : Goldilocks.AC.ACParams} (P : State sp.n) (k : 
     (∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
       Extends p.frame ap ⟨B.root, .empty⟩ →
       Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ → dq ⟨B.root, .full⟩ →
-      (B.slot = k ∧ directMajority B (AC.splitCount sp A q.frame (k + 1) false B) ∨
-        B.slot < k ∧ OlderFullWins q.frame q.heads B) → dp ⟨B.root, .full⟩) →
+      B.slot = k → directMajority B (AC.splitCount sp A q.frame (k + 1) false B) →
+      dp ⟨B.root, .full⟩) →
+    (∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
+      Extends p.frame ap ⟨B.root, .empty⟩ →
+      Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ → dq ⟨B.root, .full⟩ →
+      B.slot < k → OlderFullWins q.frame q.heads B → ReadyPayload B P.holds P.sampled id) →
     (∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .full →
       Extends p.frame ap ⟨B.root, .full⟩ →
       Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
@@ -990,7 +1209,7 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
     fun B hB => (cast_frame_slot_le hv hq hh B hB).trans_eq (hs.trans hQs)
   refine ⟨A, ap, aq, dp, dq, hA, hPd, hQd, hPtc,
     fun hQViable hLocks hPrefixStatus hPrefixChild hPrefixEnd
-      hSplitF hSplitE hFrozenPtc hLivePtc => ?_⟩
+      hSplitF hSplitOlder hSplitE hFrozenPtc hLivePtc => ?_⟩
   have hFrozenViable : ∃ W ∈ q.frame.viableHeads, W ∈ q.frame.tree ∧ q.frame.Anc Q W ∧
       (A.targetStamp ⟨W.root, .pending⟩ < Goldilocks.AC.ETime.of
         (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
@@ -1029,7 +1248,7 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
       (fun X hX hXs hXG => hRawS X hX hXs (hguard X hX hXG))
       (fun X hX hXs _ hXv => hViable X hX hXs hXv) hSlotsQ hUnique hView hFrameQ.rooted.2
       hCastBound hLocks hProposalQ hReadyQ hFrozenViable hPrefixEnd hcQ hcReach hcG hcP
-      ?_ hR hRp (hParentV R hR hBind.1) hBind hTip hSplitF hSplitE hFrozenPtc hLivePtc
+      ?_ hR hRp (hParentV R hR hBind.1) hBind hTip hSplitF hSplitOlder hSplitE hFrozenPtc hLivePtc
     intro B C st hB hC hBindBC hcB hCQ hBs
     obtain ⟨X₀, hX₀, hX₀r, hCX₀⟩ := anc_of_extends hΦ.1 hC hCQ
     have hBQ : q.frame.Anc B Q :=

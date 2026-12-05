@@ -1126,6 +1126,48 @@ theorem held_parent_of_drained_accept_of_slotStart (hclean : CleanRun r)
   exact ⟨fun hf => hHon (r.2.point.faultyAt_mono (hDtime.trans_le hEnd) hf),
     b, i, eraseBlock X, hkey, hb, hem, htarget⟩
 
+/-- Horizon-honest slot-`s` casts extending a viable proposer-frame block `B` are unique held,
+supported votes at the actual proposer read. -/
+theorem proposal_votes_of_emitted_casts (hclean : CleanRun r)
+    {g a : Time} {j s : Nat} (hd : DrainedAt ep r g a u z)
+    {B D : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
+    (hs : D.slot = s + 1) (hg : g ≤ slotStart r s) (hz : slotStart r D.slot ≤ z)
+    (hcall : IsCall r (r.2.key D.proposer) j) (H : Finset (Fin (Fintype.card V))) :
+    let y := r.2.key D.proposer
+    let L := proposalRead ep r j y (slotStart r D.slot)
+    let raw := Goldilocks.Node.frame L.node
+    let A := eraseState L.node.ac
+    let Φ := eraseFrame raw
+    let views := AC.views (Family.params L) A Φ (slotStart r D.slot) true
+    L.node.fg = (Reads.atCut r y j).node.fg → B ∈ raw.viableTree raw.tree →
+    (∀ k ∈ H, r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
+      ∃ b i, b.signer = k ∧ b.slot = s ∧ EmittedAt r b i ∧
+        RunExtends r ⟨B.root, .pending⟩ b.target) →
+    ∀ k ∈ H, ∃ b ∈ views.held, b.signer = k ∧ b ∈ views.support ∧
+      Extends Φ ⟨B.root, .pending⟩ b.target ∧ ∀ c ∈ views.held, c.signer = k → c = b := by
+  intro y L raw A Φ views hfg hB hCasts
+  have hj := (List.getElem?_eq_some_iff.mp hD.1.1).1
+  have hDtime := proposed_evtTime hD.1
+  have hEnd := (hclean.1.in_horizon _ (List.mem_of_getElem? hD.1.1)).2
+  have hsub : L.node.fg.tree ⊆ HonestBlocks r := by
+    rw [hfg]
+    refine store_subset_honestBlocks hclean.1 hj.le fun hf => hD.2 ?_
+    apply r.2.point.faultyAt_mono _ hf
+    exact (cutTime_le hclean.1 (Nat.le_succ j) hj).trans
+      (hDtime.symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le)
+  refine proposal_votes_of_directional_casts hclean.1 hd hD hs hg hz hcall H ?_
+  intro k hk
+  obtain ⟨hHon, b, i, hkey, hb, hem, hcast⟩ := hCasts k hk
+  obtain ⟨X, hX, hroot, hAnc, _, hEnv⟩ :=
+    drained_cast_inputs hclean hd hD hs hg hz hcall hem hb hcast (hsub hB.1.1)
+      ((hfg ▸ hB.1.2).mono (hfg ▸ hsub))
+  obtain ⟨hslot, hstatus⟩ := (honestTargetSlot_iff.mp (honestTargetSlot_of_run hclean.1 hclean.2))
+    b i hem X (hsub (hfg.symm ▸ hX)) hroot
+  have htarget := proposal_target_of_relay hclean hD hroot hX hEnv hslot hstatus hcast
+    hfg hB.1 hAnc hsub
+  exact ⟨fun hf => hHon (r.2.point.faultyAt_mono (hDtime.trans_le hEnd) hf),
+    b, i, eraseBlock X, hkey, hb, hem, htarget⟩
+
 /-- The drain-indexed interface accepts the explicit replay and relay witnesses;
 the slot-start variant recovers them directly from the logged call and casts. -/
 theorem held_parent_of_drained_accept (hclean : CleanRun r)
