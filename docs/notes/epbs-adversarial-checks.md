@@ -3243,3 +3243,40 @@ has an honest supporter (an actual signer, since faulty < ½c < ¾c) whose ballo
 `MajorityCastCover`'s genesis exclusion only short-cuts the beacon part (`ballotAbove_genesis`);
 the status part at G needs the general status cover with P = G. Alternatively, restate the family
 to drop genesis outputs, but then CarriedOn must be shown not to need them.
+
+### §38: OW's follow-ups (fd0d0c639b): the missing step for restricted R1 and for R2 is the seed
+
+**(a) Restricted R1 at its use site.** `castWalkDomain` (`Compat/CastDomain.lean:56`) asks
+`hLeft` only of the selected entry E: the entry at hmax−1 below a height-hmax block when
+hj+1 < hmax, otherwise J. The window does not make E's row a window row. hmax = M and J are
+fixed from `ts(s₀)`, so E and its quorum may predate the window: for example a pre-GST branch K
+carrying hmax, as in §34. My R1 sketch sources the row from a window lock, so it does need the
+row in the window. But the use site does not need R1. In the window, `castWalkDomain`'s
+conclusion (a viable W in S, with P ⪯ W and `good W`) has a direct witness from the seed B
+(`HonestProposal`, `HeadsTargetProposal`, s₀ ≤ B.slot < c.slot):
+- **B is viable at every honest window store (§33 step 1).** B is in S at the caster: it is an
+  honest proposal relayed by `ts(B.slot)+Δ < freeze(c.slot)`.
+- **L.target = ⟨P,st⟩ and ⟨B,PENDING⟩ are comparable**, through a common upper bound. For
+  L.slot > B.slot this is L's honest supporter ballot (`gapBallotsAbove_of_frameWindow`). For
+  L.slot < B.slot it is the honest slot-B casts, which target ⟨B,PENDING⟩ and are earlier casts,
+  so they extend L.target (`StatusPrior`). For L.slot = B.slot, L's supporter is a slot-B cast.
+  - ⟨P,st⟩ ≺ ⟨B,PENDING⟩: P ≺ B, and the refined edge out of ⟨P,st⟩ is B's ancestor C with
+    `ChildBinds P C st`. Take W := B: viable, in S, P ⪯ B, and the status is carried by C ⪯ B.
+  - ⟨B,PENDING⟩ ⪯ ⟨P,st⟩: P ⪰ B, so P is viable (window upward closure, §33 step 2). Take
+    W := P, a viable head, which satisfies the domain for either status.
+
+**(b) R2's status-preserving witness.** OW is right: §35 used "L's supporter crossed ⟨P,st⟩",
+but a counted ballot can be ⟨P,EMPTY⟩ by presentation of a stalled ⟨P,PENDING⟩ (§33). Then
+nothing in that walk gives a viable block above an EMPTY child. The witness is again B, and the
+seed shortens the argument:
+- Case P ⪰ B: P is viable in the window, so σ(P) ≥ M−1. But P ≺ F_q with F_q finalized at h_F
+  gives σ(P) ≤ h_F−1 and M ≥ h_F+1 (§35), so σ(P) ≤ M−2. Contradiction.
+- Case P ≺ B with B's line through C (`ChildBinds P C st`): c's ballot has slot > B.slot, so it
+  extends ⟨B,PENDING⟩ (`gapBallotsAbove`), and it extends ⟨F_q,PENDING⟩ because it lies in c's
+  frame. Hence ⟨B,PENDING⟩ and ⟨F_q,PENDING⟩ are comparable.
+  - If F_q ⪯ B, F_q is on B's line strictly above P, so it is above C.
+  - If B ≺ F_q, then ⟨P,st⟩ ⪯ ⟨B,PENDING⟩ ⪯ ⟨F_q,PENDING⟩.
+  - Either way `RunExtends r L.target ⟨F_q.root, PENDING⟩`.
+
+So §35's FG quorum-intersection step is needed only to exclude P ⪰ B, through heights alone.
+Both (a) and (b) need the window's seed with s₀ ≤ B.slot < c.slot and L, B, c inside the window.
