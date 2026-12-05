@@ -27,11 +27,11 @@ private theorem late_tryHead_locks {sp : Goldilocks.AC.ACParams} (A : State sp.n
   have h : sp.ts (sp.slot t) + sp.Δ < t := (add_lt_add_right hΔ' _).trans_le ht
   simp [AC.tryHead, h]
 
-private theorem receive_locks {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+theorem receive_locks {sp : Goldilocks.AC.ACParams} (A : State sp.n)
     (t : Time) (m : Message sp.n) : (AC.receive sp A t m).locks = A.locks := by
   cases m <;> unfold AC.receive <;> dsimp only <;> try (split <;> rfl)
 
-private theorem late_message_locks {sp : Goldilocks.AC.ACParams}
+theorem late_message_locks {sp : Goldilocks.AC.ACParams}
     (nd : Goldilocks.NodeState (epbsAC sp)) (k : Fin sp.n) (m : Message sp.n)
     {t : Time} (ht : sp.ts (sp.slot t) + 2 * sp.Δ ≤ t) :
     (Goldilocks.Node.onMessage k nd t m).1.ac.locks = nd.ac.locks := by
@@ -41,7 +41,7 @@ private theorem late_message_locks {sp : Goldilocks.AC.ACParams}
   rw [late_tryHead_locks _ _ _ ht, late_optimistic_locks _ _ ht, receive_locks]
   rfl
 
-private theorem late_block_locks {sp : Goldilocks.AC.ACParams}
+theorem late_block_locks {sp : Goldilocks.AC.ACParams}
     (nd : Goldilocks.NodeState (epbsAC sp)) (k : Fin sp.n) (B : Beacon sp.n)
     {t : Time} (ht : sp.ts (sp.slot t) + 2 * sp.Δ ≤ t) :
     (Goldilocks.Node.onBlock k nd t B).1.ac.locks = nd.ac.locks := by

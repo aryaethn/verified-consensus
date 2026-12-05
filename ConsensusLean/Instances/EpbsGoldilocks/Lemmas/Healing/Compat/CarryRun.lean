@@ -230,7 +230,47 @@ theorem honestViewMajority_iff {g z : Time} : HonestViewMajority r g z ↔
         B.slot ≤ a.slot ∧ (B.slot = a.slot → a.target.status = .pending)) →
       ∃ H ⊆ q.heads.participants, q.heads.participants.card < 2 * H.card ∧
         (r.2.sel (.c1 s)).card < 2 * H.card ∧
+        ∀ k ∈ H, k ∈ r.2.sel (.c1 s) ∧ r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
+          ∃ a ∈ q.heads.held, a.signer = k ∧ a.slot = s ∧ a ∈ q.heads.support ∧
+            (∀ a' ∈ q.heads.held, a'.signer = k → a' = a) ∧
+            (∃ X ∈ q.frame.tree, X.root = a.target.root) ∧ ∃ j < i, EmittedAt r a j :=
+  Iff.rfl
+
+/-- **`HonestViewMajority` with the target premises at horizon-honest signers only** (`hFB`
+and the target shape for slot-`s` ballots whose signer is honest at the horizon). The proof uses
+them only at the honest seats' casts; `HonestViewMajority` follows. -/
+def HonestViewMajorityH (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
+  ∀ (v : V) (i : Nat) (q : Tally (Fintype.card V)) (s : Nat), i < r.2.events.length →
+    r.2.point.HonestAt v (r.2.cutTime (i + 1)) → q ∈ Reads.talliesAt r v i →
+    q.kind = .voter → q.slot = s → 1 ≤ s → g ≤ 4 * r.1.ΔAC * (s - 1 : Nat) →
+    4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z →
+    (∀ a j, EmittedAt r a j → a.slot = s → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (i + 1)).node.fg.F B) →
+    (∀ a j, EmittedAt r a j → a.slot = s → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        B.slot ≤ a.slot ∧ (B.slot = a.slot → a.target.status = .pending)) →
+    ∃ H ⊆ q.heads.participants, q.heads.participants.card < 2 * H.card ∧
+      (r.2.sel (.c1 s)).card < 2 * H.card ∧
       ∀ k ∈ H, k ∈ r.2.sel (.c1 s) ∧ r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
+        ∃ a ∈ q.heads.held, a.signer = k ∧ a.slot = s ∧ a ∈ q.heads.support ∧
+          (∀ a' ∈ q.heads.held, a'.signer = k → a' = a) ∧
+          (∃ X ∈ q.frame.tree, X.root = a.target.root) ∧ ∃ j < i, EmittedAt r a j
+
+theorem honestViewMajorityH_iff {g z : Time} : HonestViewMajorityH r g z ↔
+    ∀ (v : V) (i : Nat) (q : Tally (Fintype.card V)) (s : Nat), i < r.2.events.length →
+      r.2.point.HonestAt v (r.2.cutTime (i + 1)) → q ∈ Reads.talliesAt r v i →
+      q.kind = .voter → q.slot = s → 1 ≤ s → g ≤ 4 * r.1.ΔAC * (s - 1 : Nat) →
+      4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z →
+      (∀ a j, EmittedAt r a j → a.slot = s → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+        ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+          Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (i + 1)).node.fg.F B) →
+      (∀ a j, EmittedAt r a j → a.slot = s → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+        ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+          B.slot ≤ a.slot ∧ (B.slot = a.slot → a.target.status = .pending)) →
+      ∃ H ⊆ q.heads.participants, q.heads.participants.card < 2 * H.card ∧
+        (r.2.sel (.c1 s)).card < 2 * H.card ∧
+        ∀ k ∈ H, k ∈ r.2.sel (.c1 s) ∧ r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
           ∃ a ∈ q.heads.held, a.signer = k ∧ a.slot = s ∧ a ∈ q.heads.support ∧
             (∀ a' ∈ q.heads.held, a'.signer = k → a' = a) ∧
             (∃ X ∈ q.frame.tree, X.root = a.target.root) ∧ ∃ j < i, EmittedAt r a j :=
