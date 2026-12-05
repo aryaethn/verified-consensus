@@ -363,9 +363,144 @@ theorem dutyStepLog_propose_refused (y : V) (nd : EngineNode ep E) (s : Nat) {e}
   · rw [← hn₁]; exact hnone
   · rw [← hn₁]; exact hon
 
+private theorem foldLog_cons'' {α β γ : Type} (f : β → α → β × List γ)
+    (b : β) (x : α) (xs : List α) :
+    foldLog f b (x :: xs) =
+      let a := f b x
+      let z := foldLog f a.1 xs
+      (z.1, a.2 ++ z.2) := by
+  have aux (b : β) (pre post : List γ) :
+      xs.foldl (fun (r : β × List γ) a => let u := f r.1 a; (u.1, r.2 ++ u.2)) (b, pre ++ post) =
+        let z := xs.foldl (fun (r : β × List γ) a => let u := f r.1 a; (u.1, r.2 ++ u.2)) (b, post)
+        (z.1, pre ++ z.2) := by
+    induction xs generalizing b pre post with
+    | nil => rfl
+    | cons a xs ih => simp only [List.foldl_cons, List.append_assoc, ih]
+  simpa only [foldLog, List.foldl_cons, List.nil_append, List.append_nil] using
+    aux (f b x).1 (f b x).2 []
+
+/-- The log of running duties `d :: ds` is `d`'s log, then the rest's (as `Healing/Reset/Seed`). -/
+theorem runDutiesLog_cons' (y : V) (nd : EngineNode ep E) (d : Duty) (ds : List Duty) :
+    (runDutiesLog ρ y nd (d :: ds)).2 =
+      (dutyStepLog ρ y nd d).2 ++ (runDutiesLog ρ y (dutyStepLog ρ y nd d).1.1 ds).2 := by
+  unfold runDutiesLog
+  rw [foldLog_cons'']
+  dsimp only
+  let f (n : EngineNode ep E × List (Model.protoOf (epbsFamily ep) E).Object) (d : Duty) :
+      (EngineNode ep E × List (Model.protoOf (epbsFamily ep) E).Object) ×
+        List (LogEntry (params nd.st)) :=
+    let a := dutyStepLog ρ y n.1 d
+    ((a.1.1, n.2 ++ a.1.2), a.2)
+  have h (u : EngineNode ep E) (pre post : List (Model.protoOf (epbsFamily ep) E).Object) :
+      (foldLog f (u, pre ++ post) ds).2 = (foldLog f (u, post) ds).2 := by
+    induction ds generalizing u pre post with
+    | nil => rfl
+    | cons d ds ih => simp only [foldLog_cons'', f, List.append_assoc, ih]
+  have h2 := h (dutyStepLog ρ y nd d).1.1 (dutyStepLog ρ y nd d).1.2 []
+  rw [List.append_nil] at h2
+  rw [List.nil_append]
+  exact congrArg _ h2
+
+theorem runDutiesLog_cons_mem {y : V} {nd : EngineNode ep E} {d : Duty} {ds : List Duty} {e}
+    (he : e ∈ (runDutiesLog ρ y nd (d :: ds)).2) :
+    e ∈ (dutyStepLog ρ y nd d).2 ∨ e ∈ (runDutiesLog ρ y (dutyStepLog ρ y nd d).1.1 ds).2 := by
+  rw [runDutiesLog_cons'] at he
+  exact List.mem_append.mp he
+
+theorem dutyStepLog_own_mem {y : V} {nd : EngineNode ep E} {d : Duty} {e}
+    (he : e ∈ (dutyStepLog ρ y nd d).2) {d' o b} (ho : e.origin = .own d' o b) : d' = some d :=
+  dutyStepLog_ownFor ρ y nd d e he _ _ _ ho
+
+theorem releaseAllLog_own_mem {y : V} {d : Option Duty} {nd : EngineNode ep E} {cs} {e}
+    (he : e ∈ (releaseAllLog ρ y d nd cs).2) {d' o b} (ho : e.origin = .own d' o b) : d' = d :=
+  releaseAllLog_ownFor ρ y d nd cs e he _ _ _ ho
+
+/-- Running duties none of which is `d₀` logs no own entry for `d₀`. -/
+theorem runDutiesLog_not_own (y : V) (d₀ : Duty) :
+    ∀ (ds : List Duty) (nd : EngineNode ep E), d₀ ∉ ds →
+      ∀ e ∈ (runDutiesLog ρ y nd ds).2, ∀ o b, e.origin ≠ .own (some d₀) o b := by
+  intro ds
+  induction ds with
+  | nil => intro nd _ e he; cases he
+  | cons d ds ih =>
+    intro nd hd e he o b ho
+    rw [runDutiesLog_cons'] at he
+    rcases List.mem_append.mp he with he | he
+    · have := dutyStepLog_ownFor ρ y nd d e he _ _ _ ho
+      exact hd (Option.some.inj this ▸ List.mem_cons_self)
+    · exact ih (dutyStepLog ρ y nd d).1.1 (fun h => hd (List.mem_cons_of_mem _ h)) e he o b ho
+
+theorem runDutiesLog_not_own_mem {y : V} {nd : EngineNode ep E} {ds : List Duty} {e}
+    (he : e ∈ (runDutiesLog ρ y nd ds).2) {d₀ : Duty} (hd : d₀ ∉ ds) {o b}
+    (ho : e.origin = .own (some d₀) o b) : False :=
+  runDutiesLog_not_own ρ y d₀ ds nd hd e he o b ho
+
 end Engine
 
 end CallLog
+
+section Event
+
+variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] {r : (epbsSystem ep V).Run}
+
+theorem duties_eq (t : Time) : (Model.protoOf (epbsFamily ep) r.1).duties t =
+    .tick t :: ((if t > 0 ∧ t % (4 * r.1.ΔAC) = 0 then [.propose (t / (4 * r.1.ΔAC)).toNat]
+      else []) ++ (if t % (4 * r.1.ΔAC) = 2 * r.1.ΔAC then [.offer ((t / (4 * r.1.ΔAC)).toNat + 1)]
+      else []) ++ [.receive t, .release, .attest, .retry]) := rfl
+
+/-- **A direct own entry of a propose duty** is logged at a slot-start tick, inside the propose
+duty run on the node after the tick duty. -/
+theorem eventLog_own_propose {y : V} {k : Nat} {e} (he : e ∈ eventLog r y k) {s o}
+    (ho : e.origin = .own (some (.propose s)) o true) :
+    ∃ t, r.2.events[k]? = some (.tick y t) ∧ t > 0 ∧ t % (4 * r.1.ΔAC) = 0 ∧
+      s = (t / (4 * r.1.ΔAC)).toNat ∧
+      let nd := r.2.stateBefore k y
+      let start : CallLog.EngineNode ep r.1 :=
+        ⟨(Model.protoOf (epbsFamily ep) r.1).clock nd.st t (Model.mempool r.2.inbox y t), nd.seen⟩
+      e ∈ (CallLog.dutyStepLog r.2 y (CallLog.dutyStepLog r.2 y start (.tick t)).1.1
+        (.propose s)).2 := by
+  classical
+  unfold eventLog at he
+  split at he
+  · rename_i v t hev
+    split_ifs at he with hyv
+    · subst hyv
+      unfold CallLog.tickLog at he
+      dsimp only at he
+      split_ifs at he with haw
+      · rcases List.mem_append.mp he with he | he
+        · rcases CallLog.runDutiesLog_cons_mem r.2 he with he | he
+          · cases CallLog.dutyStepLog_own_mem r.2 he ho
+          · split_ifs at he with hp hq
+            all_goals first
+              | (refine (CallLog.runDutiesLog_not_own_mem r.2 he ?_ ho).elim; simp; done)
+              | rcases CallLog.runDutiesLog_cons_mem r.2 he with he | he
+                · obtain ⟨rfl⟩ := Option.some.inj (CallLog.dutyStepLog_own_mem r.2 he ho)
+                  exact ⟨t, hev, hp.1, hp.2, rfl, he⟩
+                · exact (CallLog.runDutiesLog_not_own_mem r.2 he (by simp) ho).elim
+        · cases CallLog.releaseAllLog_own_mem r.2 he ho
+      · cases he
+    · cases he
+  · rename_i v o' t hev
+    split_ifs at he with hyv
+    · subst hyv
+      unfold CallLog.deliverLog at he
+      dsimp only at he
+      rcases List.mem_append.mp he with he | he
+      · refine (CallLog.runDutiesLog_not_own_mem r.2 he ?_ ho).elim
+        simp [Model.protoOf, epbsFamily]
+      · cases CallLog.releaseAllLog_own_mem r.2 he ho
+    · cases he
+  · rename_i v t hev
+    split_ifs at he with hyv
+    · subst hyv
+      unfold CallLog.restartLog at he
+      obtain ⟨c, -, rfl⟩ := List.mem_map.mp he
+      cases ho
+    · cases he
+  · cases he
+
+end Event
 
 section Store
 
