@@ -91,7 +91,7 @@ private theorem pred_unique (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.t
 
 /-- A refined path either stays at its start's root, starting PENDING unless empty, or reaches
 a beacon of strictly larger slot. -/
-private theorem root_or_slot_lt (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree)
+theorem root_or_slot_lt (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree)
     {a b : Node} (h : Extends Φ a b) {A : Beacon n} (hA : A ∈ Φ.tree) (ha : A.root = a.root) :
     (b.root = a.root ∧ (a.status = .pending ∨ a = b)) ∨
       ∃ C ∈ Φ.tree, C.root = b.root ∧ A.slot < C.slot := by
