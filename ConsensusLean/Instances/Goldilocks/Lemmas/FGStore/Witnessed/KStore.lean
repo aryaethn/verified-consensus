@@ -16,7 +16,8 @@ the caches and the pool are today's.
   from its parent's state succeeds; `Σ.σ` records the new state. Nothing else changes.
 * `acceptT`: a block just kept enters `Σ.T` exactly when it extends `Σ.F` (the ancestry guard of
   `fg_on_block`); then `update_finality` and `fg_on_attestation` run on `Σ.T` as today.
-* `onBlock δ gate`: `keep`, then `acceptT`.
+* `onBlock δ gate`: `keep`, then `acceptT`. Its success is `K` admission (and `Σ.T` acceptance
+  when the block extends `Σ.F`); network or AC delivery is not modelled.
 
 The store is parametric in the transition `δ` and the gate, so one set of lemmas covers today's
 chain rules (`FGParams.stateTransition`) and the witnessed ones (`FGParams.stateTransitionW`).
@@ -87,6 +88,19 @@ noncomputable def stateTransitionW (σ : ChainState gp.n) (B : FGBlock gp.n) :
     some (gp.heightEvents
       { B.atts.foldl ChainState.processAttW { σ with s := B.slot } with L := B.root })
   else none
+
+theorem validAttW_iff {σ : ChainState gp.n} {a : Att gp.n} :
+    σ.validAttW a ↔ (a.h = σ.h ∧ (a.timeout = true ∨ a.T = σ.Th)) ∨
+      ∃ p ∈ a.fin.toList, p ∈ σ.pending ∧ p.1 < a.h ∧ a.h < σ.h := Iff.rfl
+
+/-- `stateTransitionW` succeeds exactly when its assertions hold. -/
+theorem stateTransitionW_isSome_iff {σ : ChainState gp.n} {B : FGBlock gp.n} :
+    (gp.stateTransitionW σ B).isSome ↔
+      σ.s < B.slot ∧ ∀ a ∈ B.atts, a.WellFormed ∧ σ.validAttW a := by
+  unfold stateTransitionW
+  split_ifs with h
+  · exact ⟨fun _ => h, fun _ => rfl⟩
+  · exact ⟨fun e => (by cases e), fun h' => absurd h' h⟩
 
 /-- The chain state after a chain (oldest first) under a transition `δ` from `σ₀`, or `none` if
 a block is refused. -/
@@ -191,7 +205,8 @@ noncomputable def acceptT (st : KStore P ACP) (B : NodeBlock P ACP) : KStore P A
           (st.σ B.root)).addAtts B.fgPayload }
   else st
 
-/-- The block handler with a dependency store: `keep`, then `acceptT`. -/
+/-- The FG block handler with a dependency store: `keep`, then `acceptT`. Success is `K`
+admission (with `Σ.T` acceptance when the block extends `Σ.F`), not delivery of the block. -/
 noncomputable def onBlock (st : KStore P ACP) (B : NodeBlock P ACP) : Option (KStore P ACP) :=
   (keep δ gate st B).map (fun st' => acceptT st' B)
 
