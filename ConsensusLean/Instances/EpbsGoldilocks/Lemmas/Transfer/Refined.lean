@@ -161,7 +161,8 @@ private theorem headWalk_reaches_best {n : Nat} {Φ : Frame n} (hTree : Φ.tree.
       Extends Φ ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
       let score (D : Beacon n) := V.score (Extends Φ ⟨D.root, .pending⟩) true
       let gate (D : Beacon n) := B ∉ Φ.viableHeads ∨ D.slot = s ∨ V.participants.card < 2 * score D
-      chooseStatus Φ a s B V (P B) dom held id V = st ∧ (dom ⟨C.root, .pending⟩ ∧ gate C) ∧
+      (a ≠ ⟨B.root, st⟩ → chooseStatus Φ a s B V (P B) dom held id V = st) ∧
+      (dom ⟨C.root, .pending⟩ ∧ gate C) ∧
       ∀ D ∈ Φ.tree, ChildBinds B D st → dom ⟨D.root, .pending⟩ → gate D →
         score D < score C ∨ (score D = score C ∧ C.root ≤ D.root))
     (fuel : Nat) (B : Beacon n) (i : Status) (hB : B ∈ Φ.tree)
@@ -241,7 +242,13 @@ private theorem headWalk_reaches_best {n : Nat} {Φ : Frame n} (hTree : Φ.tree.
       hStep B C st hB hC hbind (hPrefix.trans hBi) hReplay hCQ
     have hst : (if i = .pending then chooseStatus Φ a s B V (P B) dom held id V else i) = st := by
       rcases hist with hi | hi
-      · rw [ite_eq_left hi]; exact hStatus
+      · rw [ite_eq_left hi]
+        apply hStatus
+        intro he
+        have hI := extends_antisymm hTree hRoot hBi (he ▸ hPrefix)
+        have hb := hbind.2.2
+        rw [← ((Node.mk.injEq ..).mp hI).2, hi] at hb
+        exact hb
       · have hn : i ≠ .pending := by
           intro hp
           rw [← hi, hp] at hbind
@@ -296,7 +303,8 @@ private theorem walk_eq_pending_of_checkpoint {sp : Goldilocks.AC.ACParams} {A :
         let score (D : Beacon sp.n) := V.score (Extends Φ ⟨D.root, .pending⟩) true
         let gate (D : Beacon sp.n) := B ∉ Φ.viableHeads ∨ D.slot = Q.slot ∨
           V.participants.card < 2 * score D
-        chooseStatus Φ a Q.slot B V (AC.splitCount sp A Φ Q.slot false B) d A.holds id V = st ∧
+        (a ≠ ⟨B.root, st⟩ →
+          chooseStatus Φ a Q.slot B V (AC.splitCount sp A Φ Q.slot false B) d A.holds id V = st) ∧
         (d ⟨C.root, .pending⟩ ∧ gate C) ∧
         ∀ D ∈ Φ.tree, ChildBinds B D st → d ⟨D.root, .pending⟩ → gate D →
           score D < score C ∨ (score D = score C ∧ C.root ≤ D.root)) :
@@ -360,7 +368,8 @@ theorem walk_eq_pending_of_line {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   · intro a d hd
     exact ⟨hAnchor a d hd, recorded_anchor_extends hF hd⟩
   · intro a d hd B C st hB hC hb ha _ hc
-    exact hStep a d hd B C st hB hC hb ha hc
+    obtain ⟨hsplit, hchild⟩ := hStep a d hd B C st hB hC hb ha hc
+    exact ⟨fun _ => hsplit, hchild⟩
 
 /-- A FULL node on the line to the unique current proposal passes the fresh gate. If it
 is fresh, the proposal must be its first binding child; no receipt must predate freeze. -/
@@ -1881,6 +1890,7 @@ theorem headWalk_edge_best {n : Nat} {Φ : Frame n}
     (hTip : Extends Φ ⟨C.root, .pending⟩ (headWalk Φ a s V P V dom held id fuel X i)) :
     let score (D : Beacon n) := V.score (Extends Φ ⟨D.root, .pending⟩) true
     let gate (D : Beacon n) := B ∉ Φ.viableHeads ∨ D.slot = s ∨ V.participants.card < 2 * score D
+    (⟨X.root, i⟩ ≠ (⟨B.root, st⟩ : Node) → chooseStatus Φ a s B V (P B) dom held id V = st) ∧
     (dom ⟨C.root, .pending⟩ ∧ gate C) ∧
       ∀ D ∈ Φ.tree, ChildBinds B D st → dom ⟨D.root, .pending⟩ → gate D →
         score D < score C ∨ (score D = score C ∧ C.root ≤ D.root) := by
@@ -1888,6 +1898,9 @@ theorem headWalk_edge_best {n : Nat} {Φ : Frame n}
   let score (D : Beacon n) := V.score (Extends Φ ⟨D.root, .pending⟩) true
   have hBC : Extends Φ ⟨B.root, st⟩ ⟨C.root, .pending⟩ :=
     .single ⟨B, hB, rfl, Or.inr ⟨rfl, C, hC, rfl, hBind⟩⟩
+  have resolved {D : Beacon n} {u : Status} (hb : ChildBinds B D u) : u ≠ .pending := by
+    rintro rfl
+    exact hb.2.2
   have noStop {X : Beacon n} {i j : Status} (hX : X ∈ Φ.tree)
       (hp : Extends Φ ⟨X.root, i⟩ ⟨B.root, st⟩)
       (ht : Extends Φ ⟨C.root, .pending⟩ ⟨X.root, j⟩) : False := by
@@ -1914,18 +1927,19 @@ theorem headWalk_edge_best {n : Nat} {Φ : Frame n}
       by_cases hEq : X = B
       · subst X
         have hDC := child_unique hRoot hB hD.1 hC hD.2.2.1 hBind hDt hTip
-        have resolved {D : Beacon n} {u : Status} (hb : ChildBinds B D u) : u ≠ .pending := by
-          rintro rfl
-          exact hb.2.2
         have hSt := split_exclusive hRoot hB (resolved hD.2.2.1) (hXD.trans hDt)
           (hBC.trans hTip) (resolved hBind)
-        refine ⟨hDC ▸ ⟨hD.2.1, hD.2.2.2⟩, fun E hE hEB hEd hEg => ?_⟩
+        refine ⟨fun hne => ?_, hDC ▸ ⟨hD.2.1, hD.2.2.2⟩, fun E hE hEB hEd hEg => ?_⟩
+        · by_cases hi : i = .pending
+          · simpa only [status, hi, ↓reduceIte] using hSt
+          · exact (hne (congrArg (Node.mk B.root) ((ite_eq_right hi).symm.trans hSt))).elim
         rw [← hDC]
         exact h.choose_spec.2 E ⟨hE, hEd, hSt.symm ▸ hEB, hEg⟩
       · have hne : B.root ≠ X.root := fun h => hEq (hRoot hX hB h.symm)
         obtain ⟨j, E, hE, hXE, _, hEB⟩ := extends_child hRoot hX hPrefix hne
         have hED := child_unique hRoot hX hE hD.1 hXE hD.2.2.1 (hEB.trans (hBC.trans hTip)) hDt
-        exact ih hD.1 (hED ▸ hEB) hTip
+        obtain ⟨hst, hbest⟩ := ih hD.1 (hED ▸ hEB) hTip
+        exact ⟨fun _ => hst (fun he => resolved hBind ((congrArg Node.status he).symm)), hbest⟩
     · exact (noStop hX hPrefix hTip).elim
 
 /-- Read the winning edge from the proposer call attached to the logged tally. -/
@@ -1938,6 +1952,8 @@ theorem proposer_edge_best {sp : Goldilocks.AC.ACParams} {p : Tally sp.n}
     let score (D : Beacon sp.n) := p.heads.score (Extends p.frame ⟨D.root, .pending⟩) true
     let gate (D : Beacon sp.n) := B ∉ p.frame.viableHeads ∨ D.slot = sp.slot p.time ∨
       p.heads.participants.card < 2 * score D
+    (a ≠ ⟨B.root, st⟩ → chooseStatus p.frame a (sp.slot p.time) B p.heads
+      (AC.splitCount sp P p.frame (sp.slot p.time) true B) d P.holds id = st) ∧
     (d ⟨C.root, .pending⟩ ∧ gate C) ∧
       ∀ D ∈ p.frame.tree, ChildBinds B D st → d ⟨D.root, .pending⟩ → gate D →
         score D < score C ∨ (score D = score C ∧ C.root ≤ D.root) := by
@@ -1958,10 +1974,11 @@ theorem proposer_edge_best {sp : Goldilocks.AC.ACParams} {p : Tally sp.n}
     AC.unlock sp P p.frame p.time (AC.views sp P p.frame p.time true)) (t := p.time) hF)
   simp only [Bool.false_eq_true, ite_false] at ha
   rw [ha] at hStart hr
-  apply headWalk_edge_best hRoot hB hC hBind hStart _ hTip
-  rw [hr]
-  cases a
-  exact hPrefix
+  have he : (⟨(AC.beacon sp p.frame a).root, a.status⟩ : Node) = a := by rw [hr]
+  have hStartPath : Extends p.frame ⟨(AC.beacon sp p.frame a).root, a.status⟩ ⟨B.root, st⟩ := by
+    rwa [he]
+  have hEdge := headWalk_edge_best hRoot hB hC hBind hStart hStartPath hTip
+  exact ⟨fun hn => hEdge.1 (fun h => hn (he.symm.trans h)), hEdge.2⟩
 
 /-- Replay an older winning edge against every eligible voter rival. Both scores
 are computed on the common prefix; a rival's viability witness need not be the rival. -/
@@ -1995,7 +2012,7 @@ theorem earlier_child_best_of_proposer {sp : Goldilocks.AC.ACParams} {p q : Tall
   have hBV := hViable B hB hBs
   have hcScore (x : Node) := score_eq_of_earlier_support hRoot hΦ.1 hTree hView hSupport x
   have hCount := congrArg Finset.card hView.1
-  obtain ⟨⟨_, hGate⟩, hBest⟩ := proposer_edge_best hP hp hRoot hF
+  obtain ⟨_, ⟨_, hGate⟩, hBest⟩ := proposer_edge_best hP hp hRoot hF
     (earlier B hB (Nat.lt_succ_of_le hBs)) (earlier C hC (Nat.lt_succ_of_le hCs)) hBind hPrefix hTip
   refine ⟨⟨hDom, ?_⟩, ?_⟩
   · rcases hGate with hn | hs | hm
@@ -2176,12 +2193,7 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
       (ForkChoice.parentViable p.frame B ↔ ForkChoice.parentViable q.frame B))
     (hFrozenPtc : ∀ w t, (w, t) ∈ A.ptc → w.slot = k →
       t < Goldilocks.AC.freeze sp (k + 1) → P.ptc.counts w)
-    (hLivePtc : ∀ w t, (w, t) ∈ P.ptc → w.slot = k → A.ptc.counts w)
-    (hProposerStatus : ∀ B C st, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C st →
-      Extends q.frame ap ⟨B.root, st⟩ →
-      Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
-      chooseStatus p.frame ap (k + 1) B p.heads (AC.splitCount sp P p.frame (k + 1) true B)
-        dp P.holds id = st) :
+    (hLivePtc : ∀ w t, (w, t) ∈ P.ptc → w.slot = k → A.ptc.counts w) :
     (AC.walk sp A q.frame q.time false).2.1 = ⟨Q.root, .pending⟩ := by
   have hpDom : (AC.walk sp P p.frame p.time true).1.tallies.head?.bind Tally.walkDomain =
       some (ap, dp) := by rw [show _ = _ from hP]; exact hp
@@ -2198,10 +2210,28 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
   have earlier : ∀ X ∈ q.frame.tree, X.slot < k + 1 → X ∈ p.frame.tree := fun X hX hXs =>
     (hTree.ge ⟨hX, Nat.lt_succ_iff.mp hXs⟩).1
   have hRs := Nat.lt_succ_iff.mp (hBindQ.2.1.trans_eq hQs)
+  have hRp := earlier R hR (Nat.lt_succ_of_le hRs)
+  have hFinalStatus (hne : ap ≠ ⟨R.root, u⟩) :
+      chooseStatus p.frame ap (k + 1) R p.heads (AC.splitCount sp P p.frame (k + 1) true R)
+        dp P.holds id = u := by
+    obtain ⟨S, hS, _, hSr, hStatus⟩ :=
+      proposer_walk_tip_status sp P p.frame p.time hRoot hFp hP hp
+    dsimp only at hSr hStatus
+    rw [hTip] at hSr hStatus
+    have hSR : S = R := hRoot hS hRp hSr.symm
+    rw [hSR] at hStatus
+    rcases hStatus with ⟨hAnchorBeacon, _, hu⟩ | hu
+    · have hpa : ∃ X ∈ p.frame.tree, X.root = ap.root :=
+        root_of_extends_left ⟨R, hRp, rfl⟩ (hTip ▸ recorded_anchor_extends hFp hpDom)
+      obtain ⟨_, hr⟩ := AC.beacon_spec (sp := sp) (Φ := p.frame) (h := hpa)
+      exact (hne ((Node.mk.injEq ..).mpr ⟨hr.symm.trans (congrArg Goldilocks.Block.root
+        hAnchorBeacon).symm, hu.symm⟩)).elim
+    · rw [← hTime]
+      exact hu.symm
   have hAp := recorded_anchor_extends hFp hpDom
   rw [hTip] at hAp
   have hProposerLine : Extends q.frame ap ⟨Q.root, .pending⟩ :=
-    (proposer_prefix_of_cast_prefix hRoot hTree.symm (earlier R hR (Nat.lt_succ_of_le hRs))
+    (proposer_prefix_of_cast_prefix hRoot hTree.symm hRp
       hRs hAp .refl).tail ⟨R, hR, rfl, Or.inr ⟨rfl, Q, hQ, rfl, hBindQ⟩⟩
   have hProposerReach : Extends q.frame ap (AC.walk sp A q.frame q.time false).2.1 := by
     rcases extends_total hΦ.1 hProposerLine hAnchor with h | h
@@ -2225,9 +2255,38 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
   have hBs : B.slot < k + 1 := hBind.2.1.trans_le (hSlots C hC)
   have hBs' := Nat.lt_succ_iff.mp hBs
   have ⟨hFull, hEmpty⟩ := hSplitDomains B hB hBs'
-  have hChosen := hProposerStatus B C st hB hC hBind hProposer hCQ
+  have hResolved : st ≠ .pending := by
+    intro he
+    rw [he] at hBind
+    exact hBind.2.2
+  have finalEdge (he : C.slot = k + 1) : C = Q ∧ B = R ∧ st = u := by
+    obtain rfl := hUnique C hC he
+    obtain rfl := hΦ.1 hB hR (Option.some.inj (hBind.1.symm.trans hBindQ.1))
+    exact ⟨rfl, rfl, child_binding_unique hBind hBindQ⟩
+  have hChosen (hne : ap ≠ ⟨B.root, st⟩) :
+      chooseStatus p.frame ap (k + 1) B p.heads (AC.splitCount sp P p.frame (k + 1) true B)
+        dp P.holds id = st := by
+    rcases (hSlots C hC).lt_or_eq with hCs | hCs
+    · have hPrefix := proposer_prefix_of_cast_prefix hΦ.1 hTree hB hBs' hProposer .refl
+      have hEarlierTip :
+          Extends p.frame ⟨C.root, .pending⟩ (AC.walk sp P p.frame p.time true).2.1 := by
+        rw [hTip]
+        refine extends_proposer_tip_of_proposal hΦ.1 hTree hR hQ hBindQ hRs (fun he => ?_) hCQ
+        exact hCs.ne (hΦ.1 hC hQ (congrArg Node.root he) ▸ hQs)
+      rw [← hTime]
+      exact (proposer_edge_best hP hp hRoot hFp (earlier B hB hBs) (earlier C hC hCs)
+        hBind hPrefix hEarlierTip).1 hne
+    · obtain ⟨_, rfl, rfl⟩ := finalEdge hCs
+      exact hFinalStatus hne
   refine ⟨?_, ?_⟩
-  · rcases hBs'.lt_or_eq with hOld | hFresh
+  · intro _
+    by_cases he : ap = ⟨B.root, st⟩
+    · rw [← hCastTime]
+      have hst : ap.status = st := congrArg Node.status he
+      rw [← hst]
+      exact hPrefixEnd B hB (congrArg Node.root he) (fun hn => hResolved (hst.symm.trans hn))
+    have hChosen := hChosen he
+    rcases hBs'.lt_or_eq with hOld | hFresh
     · rw [← walk_eq_of_views_and_domain sp hP hA hp hq hRoot hΦ.1 hTree (earlier B hB hBs)
         hBs' hView hSupport (fun he => (hOld.ne he).elim) hFull hEmpty
         (fun _ => hParentViable B hB hOld)]
@@ -2244,10 +2303,6 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
           exact child_binding_unique hBind (hDC ▸ hBD)
         · intro he
           exact ⟨Q, hCastTime ▸ hProposal, hCQ' ▸ he ▸ hBind⟩
-      have hResolved : st ≠ .pending := by
-        intro he
-        rw [he] at hBind
-        exact hBind.2.2
       exact walk_parent_split_eq sp hP hA hp hq hRoot hΦ.1 hTree (earlier B hB hBs)
         hFresh hView hSupport hFull hEmpty (hFresh.symm ▸ hFrozenPtc) (hFresh.symm ▸ hLivePtc)
         hChosen hBound hResolved
