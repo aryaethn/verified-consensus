@@ -327,6 +327,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.CastAncestr
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.EarlierHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.FullParentReady
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.OlderHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.SplitDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.SplitReady
