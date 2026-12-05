@@ -665,7 +665,7 @@ theorem proposerDomain_of_read (hv : (epbsSystem ep V).Valid r)
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z i', i' ≤ r.2.events.length → let st := (Reads.atCut r z i').node.fg
-          ∀ X ∈ st.tree, X.root = a.T →
+          ∀ X ∈ st.tree, X.root = a.T → b ∈ st.tree →
             st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C x.status ∧ st.Anc C X)
     (hbk : b ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree)
     (hFb : (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
