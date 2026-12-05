@@ -34,6 +34,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextReset
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.OldLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Recovered
