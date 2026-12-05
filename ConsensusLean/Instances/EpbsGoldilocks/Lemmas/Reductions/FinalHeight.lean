@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
@@ -295,60 +296,66 @@ theorem finalCrossedParent_iff (g a z : Time) : FinalCrossedParent r g a z ↔
   exact Iff.rfl
 
 open Goldilocks in
-/-- A same-height report gives a timely signature for the carrier's entry, or
-an earlier higher signature. The record cover identifies the former's target;
-the latter still needs the crossed-parent argument. -/
-theorem final_report_row_or_higher {g t z : Time} {Q E S : Beacon (Fintype.card V)}
-    {Φ x i p y j}
-    (run : HealthyRun r g) (cover : HighRecordsOnLine r g Q t z)
+/-- A same-height report yields a signature for the carrier's entry. A refusal
+due to an earlier higher signature cannot name a different entry at that height:
+its writer is comparable with the carrier and its finality entry is below it. -/
+theorem final_report_row {H K : Nat} {Q E S : Beacon (Fintype.card V)}
+    {Φ x i p c}
+    (cover : HighTargetsOnLine r H Q K)
     (hx : r.2.point.HonestAt x r.2.horizon) (report : ReportEntry r x i p Φ S)
-    (ht : evtTime r i ≤ t) (hy : HonestCut r y j) (hj : r.2.cutTime j ≤ z)
-    (hE : E ∈ (Reads.atCut r y j).node.fg.tree) (hEQ : Goldilocks.Anc (HonestBlocks r) E Q) :
-    let σ := (Reads.atCut r y j).node.fg.σ E.root
-    σ.Th = E.root → resetHeight r g + 1 ≤ σ.h →
-    ((fgBeforeCall r x i p).σ ((fgBeforeCall r x i p).σ S.root).Th).h = σ.h →
-    (∃ k row, SignAt r x k row ∧ evtTime r k ≤ evtTime r i ∧ row.h = σ.h ∧ row.T = σ.Th) ∨
-      ∃ k < i, ∃ row, SignAt r x k row ∧ evtTime r k ≤ evtTime r i ∧ σ.h < row.h := by
-  intro σ hroot hhigh hheight
-  have ⟨e, he, _⟩ := report
-  have hi := (isCall_of_log_index (r := r) (y := x) (i := i) (List.getElem?_eq_some_iff.mp he).1).1
-  have time_le {k : Nat} (hk : k ≤ i) : evtTime r k ≤ evtTime r i :=
-    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r run.1.1).cutTime_mono
-      (k+1) (i+1) (Nat.succ_le_succ hk) hi
-  rcases report_row_or_higher report with ⟨k, hk, row, hs, hh, _⟩ | ⟨k, hk, row, hs, hh⟩
-  · have hh' : row.h = σ.h := hh.trans hheight
-    have hT := (highRecordsOnLine_iff r g Q t z).mp cover x k row hx hs
-      ((time_le hk).trans ht) (hh'.symm ▸ hhigh) y j E hy hj hE hEQ hh'.symm hroot
-    exact Or.inl ⟨k, row, hs, time_le hk, hh', hT.trans hroot.symm⟩
-  · exact Or.inr ⟨k, hk, row, hs, time_le hk.le, hheight ▸ hh⟩
+    (hiK : i < K) (hic : i < c) (hc : c ≤ r.2.events.length)
+    (hQ : Q ∈ (Reads.atCut r x c).node.fg.tree)
+    (hE : E ∈ (Reads.atCut r x c).node.fg.tree) (hEQ : (Reads.atCut r x c).node.fg.Anc E Q) :
+    let σ := (Reads.atCut r x c).node.fg.σ E.root
+    σ.Th = E.root → H < σ.h →
+    let fg := fgBeforeCall r x i p
+    (fg.σ (fg.σ S.root).Th).h = σ.h → (fg.σ (fg.σ S.root).Th).Th = E.root →
+    ∃ k ≤ i, ∃ row, SignAt r x k row ∧ row.h = σ.h ∧ row.T = E.root := by
+  intro σ hroot hhigh fg hheight htarget
+  let st := (Reads.atCut r x c).node.fg
+  have hr := reachable_atCut (r := r) x c
+  have comparable {k row X} (hk : k ≤ i) (hs : SignAt r x k row) (h : H < row.h)
+      (hX : X ∈ st.tree) (hXr : X.root = row.T) : st.Anc X Q ∨ st.Anc Q X := by
+    obtain ⟨t, o, hsend, hrelease, hmsg⟩ := signAt_released hs
+    exact (highTargetsOnLine_iff r H Q K).mp cover k (hk.trans_lt hiK) x t o hsend hrelease
+      hx row hmsg h x c hc X hX hXr Q hQ rfl
+  rcases report_row_or_higher report with
+    ⟨k, hk, row, hs, hh, hT⟩ | ⟨T, hn, k, hk, row, hs, hf, hh⟩
+  · exact ⟨k, hk, row, hs, hh.trans hheight, hT.trans htarget⟩
+  · obtain ⟨q, J, hJ, X, hX, hXr, _, hJX, hJr, hJh, hJs⟩ := signAt_fin_entry hs hf
+    obtain ⟨sub, same⟩ := fgBeforeCall_sub_atCut (r := r) (y := x) (q := q) (hk.trans hic)
+    have eq := entry_eq_of_below_comparable hr hE (sub hJ) hQ hEQ (hJX.mono sub) hroot
+      ((congrArg FG.ChainState.Th (same J hJ)).trans hJs)
+      ((congrArg FG.ChainState.h (same J hJ)).trans (hJh.trans hheight))
+      (comparable hk.le hs (hhigh.trans (hheight ▸ hh)) (sub hX) hXr)
+    exact (hn (hJr.symm.trans ((congrArg Block.root eq).trans htarget.symm))).elim
 
 open Goldilocks in
-/-- Turn D1's two signing obligations into the input for an anchor step.
-An earlier higher signature is passed to the crossing supplier unchanged. -/
-theorem final_report_target_or_crossing {g t z : Time} {Q E S : Beacon (Fintype.card V)}
-    {Φ i p y j k} {P : Prop}
-    (run : HealthyRun r g) (cover : HighRecordsOnLine r g Q t z)
-    (hx : r.2.point.HonestAt (r.2.key k) r.2.horizon)
-    (report : ReportEntry r (r.2.key k) i p Φ S)
-    (ht : evtTime r i ≤ t) (hy : HonestCut r y j) (hj : r.2.cutTime j ≤ z)
-    (hE : E ∈ (Reads.atCut r y j).node.fg.tree) (hEQ : Goldilocks.Anc (HonestBlocks r) E Q) :
-    let fg := fgBeforeCall r (r.2.key k) i p
-    let σ := (Reads.atCut r y j).node.fg.σ E.root
-    σ.Th = E.root → resetHeight r g + 1 ≤ σ.h → (fg.σ (fg.σ S.root).Th).h = σ.h →
-    (∀ n row, SignAt r (r.2.key k) n row → evtTime r n ≤ t → row.h = σ.h → row.T = σ.Th →
-      row.val = k ∧ row.timeout = false ∧
-        (σ.previousHeightJustified → (σ.hj, σ.J) ∈ σ.pending → row.fin = some (σ.hj, σ.J))) →
-    (∀ n < i, ∀ row, SignAt r (r.2.key k) n row → evtTime r n ≤ t → σ.h < row.h → P) →
-    (∃ n row, SignAt r (r.2.key k) n row ∧ evtTime r n ≤ t ∧ row.val = k ∧
-      row.h = σ.h ∧ row.T = σ.Th ∧ row.timeout = false ∧
-      (σ.previousHeightJustified → (σ.hj, σ.J) ∈ σ.pending → row.fin = some (σ.hj, σ.J))) ∨ P := by
-  intro fg σ hroot hhigh hheight normalize cross
-  rcases final_report_row_or_higher r run cover hx report ht hy hj hE hEQ hroot hhigh hheight with
-    ⟨n, row, hs, hn, hh, hT⟩ | ⟨n, hni, row, hs, hn, hh⟩
-  · have hnt := hn.trans ht
-    obtain ⟨hv, hto, hf⟩ := normalize n row hs hnt hh hT
-    exact Or.inl ⟨n, row, hs, hnt, hv, hh, hT, hto, hf⟩
-  · exact Or.inr (cross n hni row hs (hn.trans ht) hh)
+/-- The first seed gives height at least `H+2`. If the previous height was
+justified, it is therefore above `H` and the real signature includes its pair. -/
+theorem final_report_normal {H K : Nat} {Q E S : Beacon (Fintype.card V)}
+    {Φ x i p c} (cover : HighTargetsOnLine r H Q K)
+    (hx : r.2.point.HonestAt x r.2.horizon) (report : ReportEntry r x i p Φ S)
+    (hiK : i < K) (hic : i < c) (hc : c ≤ r.2.events.length)
+    (hQ : Q ∈ (Reads.atCut r x c).node.fg.tree)
+    (hE : E ∈ (Reads.atCut r x c).node.fg.tree) (hEQ : (Reads.atCut r x c).node.fg.Anc E Q) :
+    let σ := (Reads.atCut r x c).node.fg.σ E.root
+    σ.Th = E.root → H + 2 ≤ σ.h →
+    let fg := fgBeforeCall r x i p
+    (fg.σ (fg.σ S.root).Th).h = σ.h → (fg.σ (fg.σ S.root).Th).Th = E.root →
+    ∃ k ≤ i, ∃ row, SignAt r x k row ∧ row.h = σ.h ∧ row.T = σ.Th ∧
+      row.val = (Reads.atCut r x k).key ∧ row.timeout = false ∧
+      (σ.previousHeightJustified → row.fin = some (σ.hj, σ.J)) := by
+  intro σ hroot hseed fg hheight htarget
+  have hhigh : H < σ.h := by omega
+  obtain ⟨k, hk, row, hs, hh, hT⟩ :=
+    final_report_row r cover hx report hiK hic hc hQ hE hEQ hroot hhigh hheight htarget
+  obtain ⟨hv, htimeout, hfin⟩ := signAt_normal cover hx hs (hk.trans hiK.le)
+    (hk.trans_lt hic) hc hQ hE hEQ hT.symm (hh.symm ▸ hhigh)
+  refine ⟨k, hk, row, hs, hh, hT.trans hroot.symm, hv, htimeout, fun hp => hfin hp ?_⟩
+  change H < σ.hj
+  have hp' : σ.hj + 1 = σ.h := hp.2
+  omega
 
 open Goldilocks in
 /-- A quorum of timely target rows for the actual parent makes the accepted
@@ -617,14 +624,13 @@ open Goldilocks in
 /-- Compose the fixed anchors using healed ancestry for the anchors whose
 closes fit in the window. At the fourth anchor only the actual parent must
 extend the third anchor: the final deadline can precede the fourth close. -/
-theorem final_window_of_own_accepts {g z : Time} {u i j k l p q s : Nat}
-    {A B C D P : Beacon (Fintype.card V)} (run : HealthyRun r g) (heal : HealedFrom r u z)
+theorem final_window_of_own_accepts {g a z : Time} {u i j k l p q s : Nat}
+    {A B C D : Beacon (Fintype.card V)} (run : HealthyRun r g) (heal : HealedFrom r u z)
+    (dr : DrainedAt ep r g a u z) (transfer : ShortHorizonParentTransfer r g a z)
     (hA : HonestProposal r i A) (hB : HonestProposal r j B)
     (hC : HonestProposal r k C) (hD : HonestProposal r l D)
     (hu : u ≤ A.slot) (hAB : A.slot < B.slot) (hBC : B.slot < C.slot)
     (hgap : C.slot + 2 ≤ D.slot) (hz : slotStart r D.slot ≤ z)
-    (hP : P ∈ HonestBlocks r) (hparent : D.parent = some P.root)
-    (hCP : Goldilocks.Anc (HonestBlocks r) C P)
     {eB eC eD}
     (heB : (eventLog r (r.2.key B.proposer) j)[p]? = some eB)
     (heC : (eventLog r (r.2.key C.proposer) k)[q]? = some eC)
@@ -646,6 +652,8 @@ theorem final_window_of_own_accepts {g z : Time} {u i j k l p q s : Nat}
     unfold slotStart at hle hz ⊢
     push_cast at hle
     linarith only [hle, hz, r.1.ΔAC_pos]
+  obtain ⟨P, hP, hparent, hCP, _⟩ := (shortHorizonParentTransfer_iff r g a z).mp transfer
+    u k l C D run dr hC hD (hu.trans (hAB.trans hBC).le) hgap (close le_rfl) hz s eD heD hcD
   have held {y j p e X} (he : (eventLog r y j)[p]? = some e)
       (hc : e.cut = .fg (.block X true)) : X ∈ (fgBeforeCall r y j (p+1)).tree := by
     obtain ⟨_, _, _, _, _, _, hw, _, _⟩ :=

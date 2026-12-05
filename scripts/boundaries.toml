@@ -1578,6 +1578,7 @@ about = "ePBS release and provenance lemmas and the FG projection of a run, with
 name = "Instances.EpbsGoldilocks.Lemmas"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair",
