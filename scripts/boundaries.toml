@@ -271,6 +271,7 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusRead
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CrossedParent",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadCoverage",
+        "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.OpeningProtection",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedAnchor",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedStatusFinal",
         "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedReads",
