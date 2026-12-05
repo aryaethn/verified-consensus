@@ -3063,3 +3063,118 @@ My independent check agrees with lane A's argument.
 - `updateFinality` moves F only to a held chain state's F (`FG/Store/Handlers.lean:34-52`).
 - An F strictly above C from earlier rounds is impossible: it would be a descendant of C, with a
   larger slot.
+
+### §33: F2's `WindowLockLine` (⟨X, EMPTY⟩ lock by presentation) — HOLDS from the seed; the scenario is excluded
+
+Context: `nextSlotFastCarry_of_window` (work/epbs-m4-h-fcarry 9587d65afd,
+`Compat/NextSlotWindow.lean:231`), which already has the seed `hSeed` (an honest proposal `B`,
+`s₀ ≤ B.slot`, `B.slot + 1 < Q.slot`, `HeadsTargetProposal r B`).
+
+**Spec facts, checked.**
+- *Equal-time order:* `Event.phase` (`Spec/Model/Run.lean:72-75`): restarts, then ticks, then
+  deliveries. A sample delivered at `ts(s)+Δ` is processed after the deadline tick, which votes
+  (`AC.lean:309`, `tryHead` sets `voted`), so a receive cannot precede the tick at the same instant.
+- *But the ⟨X, EMPTY⟩ ballot needs no such race.* Without X's sample at the tick, ⟨X,FULL⟩ is not
+  in `domain` (`ReadyPayload … A.sampled`, `AC.lean:127-131`). `olderStatus` then gives PENDING
+  when ⟨X,EMPTY⟩ is not viable either (`ForkChoice.lean:53-63`), `headWalk` stops at ⟨X,PENDING⟩
+  (`ChildBinds _ _ .pending = False`), `ready` holds, and `present` shows ⟨X,EMPTY⟩ since
+  `X.slot ≠ s` (`AC.lean:123-124, 295-298`). With a sample processed exactly at the deadline the
+  retreat (`observed` needs `u < deadline`) lands on the same ⟨X,PENDING⟩.
+- *Presentation feeds a fast lock:* yes. `optimisticSelect` (`Confirmation.lean:37-43`) counts
+  `actual` signers whose target extends the candidate, with `Candidate` admitting ⟨X,EMPTY⟩ for
+  `X.slot < s`, and checks no domain. `live` (`AC.lean:133-137`) later truncates such a lock to
+  ⟨X,PENDING⟩ where ⟨X,EMPTY⟩ is outside the domain, but the raw lock stays in `locks`.
+- *Heights:* with no honest sample of X before about `ts(s)−Δ` (ServiceR plus envelope relay), no
+  honest lock crosses ⟨X,FULL⟩, so no entry in X's FULL subtree gets a quorum (an att names the
+  entry block of its source's height, `Duties.lean:21-23`, `Client.lean:81-87`). That subtree
+  stays at height ≤ σ(X).h+1, so "X not viable, D viable" needs hmax (or a height-(M−1)
+  justification) on a branch disjoint from X's subtree, carried by ≥ q−f honest rows there, while
+  ≥ ¾c − f honest seats vote X's line in slot s. That is what the seed rules out.
+
+**Proof sketch (window analogue of `heldStatusLine_of_highLock`).** Let `a` be the honest slot-s
+supporter of `l` (already obtained: `honest_optimistic_supporter`), so `l.target ⪯ a.target`, and
+`⟨B,PENDING⟩ ⪯ a.target` (`gapBallotsAbove_of_frameWindow`, already used by
+`prevSlotLock_F_of_window`).
+1. *B is viable at every honest store in the window.* An honest slot-B.slot cast targets
+   ⟨B,PENDING⟩, so B is in the caster's viable tree. At `ts(B.slot)+Δ` no block of a later slot
+   is held (`futureSlot`, `Family.lean:165-178`), so B's only descendant there is B: B is viable
+   there. `IsViable` (`FG/Store/View.lean:19-21`) reads only σ(B) (block-intrinsic), hmax, and
+   (hj+1 < hmax ∨ J ⪯ B). In the window hmax = M, `hj+1 < M ↔ ¬top`, and `J` is fixed when `top`,
+   so B is viable at every honest window store holding B.
+2. *Viability is upward closed in the window:* Y ⪯ Z, Y viable ⇒ Z viable (σ heights are monotone
+   along a chain, and J ⪯ Y ⪯ Z).
+3. Refined ancestors of `a.target` form a chain, so `l.target = ⟨X,st⟩` and ⟨B,PENDING⟩ are
+   comparable (`nodesComparable_of_common`).
+   - ⟨B,PENDING⟩ ⪯ ⟨X,st⟩: X ⪰ B, so X is viable at the proposer (Q.slot ≤ N keeps the read in the
+     window). R ∈ viableHeads ⊆ viableTree.
+   - ⟨X,st⟩ ≺ ⟨B,PENDING⟩ strictly: X ≺ B. For PENDING, R ∈ viableTree via B. For FULL/EMPTY, the
+     refined edge out of ⟨X,st⟩ is ⟨C,PENDING⟩ with `ChildBinds X C st`, C ⪯ B, so C is in the
+     viable tree. B is held at the proposer (honest proposal, relayed by `ts(B.slot)+Δ`).
+
+So the F2 scenario fails at "X not viable with no viable child binding EMPTY": the first case
+makes X viable, and the second puts X's EMPTY child on B's line. `WindowLockLine` can be proved
+inside `nextSlotFastCarry_of_window` from `hSeed`; no new premise is needed. Without a seed I did
+not finish a trace. The local mechanics above are reachable; the global obstruction would need a
+pre-window branch carrying hmax and all honest switching to X's line with no honest proposal on it.
+
+### §34: OW's R1 `WindowStatusLeftRows` (c962bdc64d) — FALSE as stated; holds with E restricted to window rows
+
+**What is too wide:** E ranges over every entry block of `st.tree` (`σ(E).Th = E`, `1 ≤ h`) that has
+a higher descendant Y. There is no height floor, no `F ⪯ E`, and no tie to a row sourced in the
+window. The drained proof has the floor "above the reset height", which makes every such row
+lock-sourced.
+
+**Run.** n = 10, faulty f1–f3, q = 7. Before GST, honest h1–h4 are partitioned with the faulty
+on a side branch K off an entry O (height h₀ ≥ 1): K1 ← O, then K2 includes 7 atts (h₀,O) and
+enters h₀+1 (entry K2), then K3 includes 7 atts (h₀+1,K2) from h1–h4 (sourced on K) plus f1–f3,
+and enters h₀+2. The main line also passes h₀ and h₀+1 (h1–h4 can time out main's entries:
+`heightPair` gives a timeout when a target is recorded, and prog counts timeouts,
+`FG/State.lean:162-166`). After GST every honest node is on main. K1–K3 are held and never
+pruned from `st.tree`. In the window, take any status-bearing source L on main with block P ⪰ F
+and a later honest cast c. E := K2, Y := K3: E ⪯ P fails, and no child of P is ⪯ K2. The variant
+with K forking above F (F old) also works, so adding `F ⪯ E` does not help; a "viable" restriction
+does not help either, since a pre-GST K can sit at height ≥ M−1.
+
+**Correct scope and sketch.** Restrict E to an entry named by an honest row released in the
+window (`≥ ts(s₀)`), sourced at an honest live fast lock `l'` of slot ≥ s₀ (toFG: `x ⪯ l'.target`,
+source = beacon x, E ⪯ source).
+- `l'.slot ≥ L.slot`: `l'` is written from honest ballots that are earlier casts, so they extend
+  `L.target` (`StatusPrior`). `l'.target` is comparable with ⟨P,st⟩, so the source is ⪯ P (then
+  E ⪯ P) or ⪰ C, the st-child (then E ⪯ P or C ⪯ E).
+- `l'.slot < L.slot`: L's honest supporter ballot is an earlier cast, so it extends `l'.target`
+  (`StatusPrior` for a status-bearing `l'`, the window beacon carry for PENDING). Both targets are
+  below that ballot, and the same case split applies.
+- W ∈ S: take W := the target block of `l'`'s counted honest ballot (⪰ source ⪰ E). An honest voter
+  held it by `ts(l'.slot)+Δ`, so the caster has it by `ts(l'.slot)+2Δ < freeze(c.slot)` when
+  `l'.slot ≤ c.slot−1`. When the row came from a slot-c.slot early lock, its carrier Y has slot
+  c.slot, so Y ∈ S. C ∈ S because S is downward closed (parents are admitted first; ancestors of a
+  current-slot block). `F ⪯ C` follows from `F ⪯ P`.
+
+The use site then owes "E carries an honest window row": the analogue of "above the reset height".
+
+### §35: OW's R2 `WindowStatusFinalizedPast` (c962bdc64d) — HOLDS (argued, FG quorum intersection plus window constancy)
+
+**Sketch.** c holds P, since P ⪯ c's target (`BallotAbove`) and stores are ancestor-closed. c's
+target is in c's frame, so F_q ⪯ it. So P and F_q are comparable, and "P absent from the frame"
+means P ≺ F_q strictly. Let C be P's child toward F_q. Suppose `ChildBinds P C st'` with
+st' ≠ L's st.
+- F_q was finalized at some height h_F by a chain c holds (`updateFinality`). F_q ≻ P, so
+  σ(P).h ≤ h_F − 1. The finalizing block is at height ≥ h_F+1, so hmax = M ≥ h_F+1 at c, and
+  therefore at every honest store in the window.
+- The FULL/EMPTY lock L has an honest supporter whose walk crossed ⟨P,st⟩ inside the window (needs
+  L.slot ≥ s₀). P is not a viable head (σ(P).h ≤ M−2), so a viable T ⪰ the st-child exists with
+  σ(T).h ≥ M−1.
+- If M−1 ≥ h_F+1: T's chain passed height h_F at an entry ≠ F_q, which needs q target or timeout
+  atts naming it. Finality of (h_F,F_q) needs q finality pairs. An honest finality-pair sender
+  never signs another h_F entry: before, `permits` needs no other target and no timeout at h_F
+  (`Client.lean:42-44`); after, `Λ.lock` refuses it (`Client.lean:64`). 2q − n ≥ n/3 > f, so some
+  honest validator would do both. Contradiction.
+- If M = h_F+1: T is at height h_F, so it needs ¬top or J ⪯ T. At c, (h_F,F_q) is justified, so
+  hj = h_F = M−1: top holds, and by the window it holds at the supporter with the same J. J ⪯ T
+  forces J ≠ F_q, so two h_F justifications exist, which needs an honest double target at h_F
+  (one target per height). Contradiction.
+
+So the child binds st, and `RunExtends r ⟨P,st⟩ ⟨F_q,PENDING⟩`. No reset is needed; this replaces
+§22's "FG safety puts a withheld finalized fork below every high block". Scope note: L's
+supporter cast and c's cast must both lie inside the window, and `sources` must contain only
+window locks.
