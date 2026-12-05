@@ -1,20 +1,20 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposerWalk
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastLockOrigin
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Slow ballot carry reaches the honest proposal
 
-The previous-slot quorum at the proposal supplies the proposer cover. Beacon carry suffices
-for a PENDING source; a resolved source also uses status carry. The proposal read must hold
-and support the non-equivocating quorum ballots and retain their refined paths.
+The horizon-honest seats of the previous slot supply the proposer cover. Beacon carry suffices
+for a PENDING source; FULL and EMPTY sources also use status carry. The shared proposer-seat
+lemma transports the ballots into the proposal view.
 -/
 
 public section
@@ -54,10 +54,8 @@ theorem olderSlowCastLock_source (hv : (epbsSystem ep V).Valid r)
     hLs, hLf.trans hf, runExtends_of_local hSub (hSub hF) hPath⟩
   exact hLs ▸ hσ
 
-open Classical in
-/-- A slow source with a previous-slot quorum cover is below the honest proposal. The cover's
-count uses the full previous-slot committee; only the non-equivocating quorum seats require
-an emitted, supported ballot in the actual proposal view. -/
+/-- A slow source carried by the honest previous-slot ballots is below the honest proposal,
+once their refined paths are retained and the recent-lock and domain conditions hold. -/
 theorem slowLock_runExtends_proposal_of_ballotCarry
     (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
     {i : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hpos : 0 < C.slot)
@@ -72,41 +70,47 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
         BallotAbove r l.target.root b)
     (hStatusCarry : l.target.status ≠ .pending → ∀ b j, EmittedAt r b j →
       r.2.cutTime (j + 1) ≤ z → l.slot < b.slot → BallotAbove r l.target.root b →
-        RunExtends r l.target b.target) :
-    let t : Time := 4 * r.1.ΔAC * C.slot
+        RunExtends r l.target b.target)
+    (hnet : NetService r g z) (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
+    (hcall : IsCall r (r.2.key C.proposer) i) (hz : evtTime r i ≤ z)
+    (hrs : ∀ k ≤ i, RestartAt r (r.2.key C.proposer) k →
+      evtTime r k ≤ slotStart r (C.slot - 1))
+    (hg : g ≤ slotStart r (C.slot - 1))
+    (hFault : CommitteeHonestHalf r (C.slot - 1))
+    (hCast : ∀ k ∈ r.2.sel (.c1 (C.slot - 1)), r.2.point.HonestAt (r.2.key k) r.2.horizon →
+      ∃ b j, EmittedAt r b j ∧ b.signer = k ∧ b.slot = C.slot - 1)
+    (hFB : ∀ b j, EmittedAt r b j → b.slot = C.slot - 1 →
+      r.2.point.HonestAt (r.2.key b.signer) r.2.horizon →
+      ∀ B ∈ HonestBlocks r, B.root = b.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F B) :
+    let t : Time := slotStart r C.slot
     let L := proposalRead ep r i (r.2.key C.proposer) t
-    let sp := Family.params L
     let A := eraseState L.node.ac
     let Φ := eraseFrame (Goldilocks.Node.frame L.node)
-    let D := AC.views sp A Φ t true
-    let seats := r.2.sel (.c1 (C.slot - 1))
-    ∀ (S F : Finset (Fin (Fintype.card V))),
-      Φ.tree.Finite → Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree → Φ.F ∈ Φ.tree →
-      (∃ B ∈ Φ.tree, B.root = l.target.root ∧ B.slot < sp.slot t ∧
-        (l.target.status ≠ .pending → B.slot + 1 < sp.slot t)) →
-      D.participants ⊆ seats → S ⊆ seats → 3 * seats.card ≤ 4 * S.card →
-      2 * F.card < seats.card →
-      (∀ k ∈ S, 1 < (D.held.filter fun b => b.signer = k).card → k ∈ F) →
-      (∀ k ∈ S, k ∈ D.participants ∧
-        (1 < (D.held.filter fun b => b.signer = k).card ∨
-          ∃ b ∈ D.held, b.signer = k ∧ b ∈ D.support ∧ b.slot + 1 = C.slot ∧
-            ∃ j, EmittedAt r b j ∧ r.2.cutTime (j + 1) ≤ z)) →
-      (∀ b ∈ D.support, RunExtends r l.target b.target → Extends Φ l.target b.target) →
-      Extends Φ ⟨Φ.F.root, .pending⟩ l.target →
-      (∀ l' ∈ A.locks, sp.slot t - 1 ≤ l'.slot → sp.slot t ≤ l'.expiry →
-        (∃ B ∈ Φ.tree, B.root = l'.target.root) →
-        Extends Φ l.target l'.target ∨ Extends Φ l'.target l.target) →
-      (∀ y, Extends Φ y l.target → AC.domain sp A Φ Φ.tree y) →
-      RunExtends r l.target ⟨C.root, .pending⟩ := by
-  intro t L sp A Φ D seats S F hTree hRoot hF hTarget hPart hS hCount hFault hEq hSeats
-    hFrame hFinal hLocks hDom
-  have hCoverSeats : ∀ k ∈ S, k ∈ D.participants ∧
-      (1 < (D.held.filter fun b => b.signer = k).card ∨
-        ∃ b ∈ D.held, b.signer = k ∧ b ∈ D.support ∧ Extends Φ l.target b.target) := by
-    intro k hk
-    obtain ⟨hk, hEq | ⟨b, hb, hbk, hbs, hbslot, j, he, hj⟩⟩ := hSeats k hk
-    · exact ⟨hk, Or.inl hEq⟩
+    (∃ B ∈ Φ.tree, B.root = l.target.root ∧ B.slot < C.slot ∧
+      (l.target.status ≠ .pending → B.slot + 1 < C.slot)) →
+    (∀ b j, EmittedAt r b j → b.slot = C.slot - 1 → RunExtends r l.target b.target →
+      Extends Φ l.target b.target) →
+    (∀ l' ∈ A.locks, C.slot - 1 ≤ l'.slot → C.slot ≤ l'.expiry →
+      (∃ B ∈ Φ.tree, B.root = l'.target.root) →
+      Extends Φ l.target l'.target ∨ Extends Φ l'.target l.target) →
+    (∀ y, Extends Φ y l.target → AC.domain (Family.params L) A Φ Φ.tree y) →
+    RunExtends r l.target ⟨C.root, .pending⟩ := by
+  intro t L A Φ hTarget hFrame hLocks hDom
+  have hPrev : C.slot = C.slot - 1 + 1 := by omega
+  have hAboveFrame : ∀ b j, EmittedAt r b j → b.slot = C.slot - 1 →
+      r.2.point.HonestAt (r.2.key b.signer) r.2.horizon → Extends Φ l.target b.target := by
+    intro b j he hbslot _
     have hs : l.slot < b.slot := by omega
+    have hbc := (emittedAt_time hv he).2
+    have htime : evtTime r i = 4 * r.1.ΔAC * C.slot := by
+      simp only [evtTime, Model.Run.cutTime, hC.1]
+      rfl
+    have hΔ := r.1.ΔAC_pos
+    have hcs : C.slot = b.slot + 1 := by omega
+    rw [htime, hcs] at hz
+    push_cast at hz
+    have hj : r.2.cutTime (j + 1) ≤ z := by linarith
     have hAbove := hSlowBallotCarry hd hl hm hf hσ b j he hj hs
     have hPath : RunExtends r l.target b.target := by
       by_cases hp : l.target.status = .pending
@@ -116,22 +120,11 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
         rw [hx, ht]
         exact runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT b.target.status
       · exact hStatusCarry hp b j he hj hs hAbove
-    exact ⟨hk, Or.inr ⟨b, hb, hbk, hbs, hFrame b hbs hPath⟩⟩
-  obtain ⟨B, hB, hBr, hBs, hOld⟩ := hTarget
-  refine proposed_runExtends_of_walk hv hnc hC hpos hCH hcut (x := l.target) ⟨B, hB, hBr⟩ ?_
-  change Extends Φ l.target (AC.walk sp A Φ t true).2.1
-  have hSize : seats.card = sp.committeeSize := sel_c1_card hv (C.slot - 1) L
-  have hHalf : sp.committeeSize ≤ 2 * S.card := by omega
-  have hAnchor := AC.unlock_anchor_comparable (sp := sp) (A := A) (t := t) (V := D)
-    hRoot hFinal S hHalf (fun k hk => by
-      obtain ⟨hp, he | ⟨b, -, hb, hs, hPath⟩⟩ := hCoverSeats k hk
-      · exact ⟨hp, Or.inl he⟩
-      · exact ⟨hp, Or.inr ⟨b, hs, hb, hPath⟩⟩) hLocks
-  have hx : l.target = ⟨B.root, l.target.status⟩ := by rw [hBr]
-  rw [hx] at hCoverSeats hAnchor hDom ⊢
-  have hCoverCount := AC.cover_count (sp := sp) (V := D) seats S F hPart hS hCount hFault hEq
-  exact AC.walk_proposer_cover (sp := sp) (A := A) (t := t) hTree hRoot hF hB hBs hOld S
-    hCoverSeats hCoverCount hAnchor hDom
+    exact hFrame b j he hbslot hPath
+  have hSeat := proposerSeatSupport_of_casts hv hnc hnet hC hPrev hy hcall hz hrs hg hCast hFB
+    (fun b j he _ _ => honestTargetSlot_iff.mp (honestTargetSlot_of_run hv hnc) b j he) hAboveFrame
+  exact runExtends_of_proposerStatusCover hv hnc hC hpos hCH hcut
+    (proposerStatusCover_of_seatSupport hv hC hpos hFault hTarget hLocks hDom hSeat)
 
 end Consensus.EpbsGoldilocks
 
