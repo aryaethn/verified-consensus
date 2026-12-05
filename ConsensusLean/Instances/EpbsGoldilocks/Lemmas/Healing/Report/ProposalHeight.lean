@@ -150,8 +150,8 @@ theorem actLog_propose_item {ep : EpbsParams} {p : Model.Public}
       split <;> rfl
 
 open Classical Family Wire in
-/-- The first log entry of direct own admission is the accepted FG block, before the
-paired AC block call and any retry. The proposal receipt does not change the FG store. -/
+/-- Direct own admission starts with the accepted FG block and its paired AC block
+call, before any retry. The AC block call reads the post-admission FG frame. -/
 theorem recordOwnLog_accepted_item {ep : EpbsParams} {p : Model.Public}
     (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat))
     (it : Item p.n) (k : Fin p.n) (s digest : Nat)
@@ -168,9 +168,12 @@ theorem recordOwnLog_accepted_item {ep : EpbsParams} {p : Model.Public}
     (htime : it.slot ≤ (params L).toParams.slotOf L.time)
     (hnew : (L.node.fg.blocks (it.beacon ep.genesisRoot digest k).root).isNone)
     (haccept : (L.node.fg.onBlock (it.beacon ep.genesisRoot digest k)).isSome) :
-    ∃ e, (CallLog.recordOwnLog L o ds (some (.propose s))).2[0]? = some e ∧
+    ∃ e e' ℓ, (CallLog.recordOwnLog L o ds (some (.propose s))).2[0]? = some e ∧
+      (CallLog.recordOwnLog L o ds (some (.propose s))).2[1]? = some e' ∧
       e.origin = .own (some (.propose s)) o true ∧
-      e.cut = .fg (.block (it.beacon ep.genesisRoot digest k) true) := by
+      e.cut = .fg (.block (it.beacon ep.genesisRoot digest k) true) ∧
+      e'.cut = .ac ℓ ∧ ℓ.call = .block (it.beacon ep.genesisRoot digest k) ∧
+      (L.node.fg.onBlock (it.beacon ep.genesisRoot digest k)).map (·.toFrame) = some ℓ.frame := by
   classical
   obtain ⟨post, hpost⟩ := Option.isSome_iff_exists.mp haccept
   have ht : ¬ (params L).toParams.slotOf L.time < (it.beacon ep.genesisRoot digest k).slot :=
@@ -185,10 +188,12 @@ theorem recordOwnLog_accepted_item {ep : EpbsParams} {p : Model.Public}
         x.auth = .signed a.val .fg ∧ x.msg = .data (.fg a)) ∧
       (it.header.bid.builder = k ∨ Family.backed o.parts (.bid it.header.bid)) :=
     ⟨hnew, hs, hbid, hparent, hatts, hbuilder⟩
-  have hfirst : ∃ rest e, (CallLog.ingestLog (noteProposals L [o] ds) o ds
-      (.own (some (.propose s)) o true)).2 = e :: rest ∧
+  have hfirst : ∃ e e' ℓ, (CallLog.ingestLog (noteProposals L [o] ds) o ds
+      (.own (some (.propose s)) o true)).2 = [e, e'] ∧
       e.origin = .own (some (.propose s)) o true ∧
-      e.cut = .fg (.block (it.beacon ep.genesisRoot digest k) true) := by
+      e.cut = .fg (.block (it.beacon ep.genesisRoot digest k) true) ∧
+      e'.cut = .ac ℓ ∧ ℓ.call = .block (it.beacon ep.genesisRoot digest k) ∧
+      ℓ.frame = post.toFrame := by
     have hnotForward : ¬ Forwarding o := not_forwarding_of_msg
       (by intro t; rw [hm]; exact nofun) (by intro t m; rw [hm]; exact nofun)
     unfold CallLog.ingestLog
@@ -198,10 +203,13 @@ theorem recordOwnLog_accepted_item {ep : EpbsParams} {p : Model.Public}
     simp only [apply_ite Prod.snd, Goldilocks.Node.onBlock]
     erw [ite_eq_right ht, hpost]
     simp only [CallLog.entries, List.map_cons, List.map_nil, ite_self]
-    exact ⟨_, _, rfl, rfl, rfl⟩
-  obtain ⟨rest, e, he, ho, hc⟩ := hfirst
-  refine ⟨e, ?_, ho, hc⟩
-  simp only [CallLog.recordOwnLog, hm, he, List.cons_append, List.getElem?_cons_zero]
+    exact ⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨e, e', ℓ, he, ho, hc, hc', hcall, hf⟩ := hfirst
+  refine ⟨e, e', ℓ, ?_, ?_, ho, hc, hc', hcall, ?_⟩
+  · simp only [CallLog.recordOwnLog, hm, he, List.cons_append, List.getElem?_cons_zero]
+  · simp only [CallLog.recordOwnLog, hm, he, List.cons_append, List.getElem?_cons_succ,
+      List.getElem?_cons_zero]
+  · rw [hpost, Option.map_some, hf]
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
   {r : (epbsSystem ep V).Run} {y : V} {i p : Nat}

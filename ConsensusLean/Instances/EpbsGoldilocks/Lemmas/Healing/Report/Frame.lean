@@ -16,8 +16,11 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Handlers
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 
@@ -345,6 +348,61 @@ theorem rooted_viable_at_close_of_service {g z lo hi : Time} {M : Nat} {top : Pr
       FGProjection.RunCuts.mem_heldBlocks.mpr ⟨v, l, hv⟩
   exact ⟨hheld, ProtocolBlocks.anc_of_anc_universe hr hcoh hs hfloor hheld,
     isViable_transfer_of_frameWindow hwindow hclean hq hp hx hy hxl hxh hyl hyh hB hheld hV⟩
+
+open Goldilocks in
+/-- The accepted proposal is served from its own block call. The immediately
+following AC call supplies an actual post-admission cut in the height window. -/
+theorem rooted_viable_at_close_of_signed_admission {g z lo hi : Time} {M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hwindow : FrameWindow r lo hi M top J)
+    (hh : HealthyRun r g) {x k q}
+    {e : LogEntry (Family.params (Reads.atCut r x k))}
+    (he : (eventLog r x k)[q]? = some e) (hcut : e.cut = .fg (.block B true))
+    (hq : q + 1 < (eventLog r x k).length)
+    (hx : r.2.point.HonestAt x (evtTime r k))
+    (hp : p < (eventLog r y i).length) (hy : r.2.point.HonestAt y (evtTime r i))
+    (hxl : lo ≤ evtTime r k) (hxh : evtTime r k ≤ hi)
+    (hyl : lo ≤ evtTime r i) (hyh : evtTime r i ≤ hi)
+    (hpred : (fgBeforeCall r x k q).hmax - 1 ≤ ((fgBeforeCall r x k (q + 1)).σ B.root).h)
+    (hstrict : (fgBeforeCall r x k q).hj < ((fgBeforeCall r x k (q + 1)).σ B.root).h)
+    (hnet : NetService r g z) (hz : evtTime r i ≤ z)
+    (hd : max (evtTime r k) (max g 0) + r.1.ΔAC ≤ evtTime r i) :
+    B ∈ (fgBeforeCall r y i p).toFrame.viableHeads := by
+  let pre := fgBeforeCall r x k q
+  let post := fgBeforeCall r x k (q + 1)
+  have ha := fgBeforeCall_of_accepted_block he hcut
+  obtain ⟨_, _, _, _, _, _, hblocks, _, _⟩ := Store.onBlock_fields ha
+  have hB : B ∈ post.tree := by
+    change post.blocks B.root = some B
+    rw [hblocks, Function.update_self]
+    rfl
+  have hpost : post.hj < (post.σ B.root).h := by
+    have hσ := ProtocolBlocks.hj_lt_h (reachable_fgBeforeCall (r := r) x k (q + 1)) hB
+    obtain ⟨_, σ, _, _, _, _, _, hp⟩ := Store.onBlock_eq_some ha
+    let mid := { pre with
+      blocks := Function.update pre.blocks B.root (some B)
+      σ := Function.update pre.σ B.root σ }
+    change post = (mid.updateFinality σ).addAtts B.fgPayload at hp
+    have hcache : post.hj = pre.hj ∨ post.hj = (post.σ B.root).hj := by
+      have h := (Store.updateFinality_spec mid σ).2.2.2.2.1
+      obtain ⟨_, hatts⟩ := Store.addAtts_eq (mid.updateFinality σ) B.fgPayload
+      rw [hp, hatts]
+      have hstate := (Store.updateFinality_spec mid σ).2.1
+      rw [hstate]
+      change (mid.updateFinality σ).hj = pre.hj ∨
+        (mid.updateFinality σ).hj = (Function.update pre.σ B.root σ B.root).hj
+      rw [Function.update_self]
+      exact h.imp And.right fun h => h.2.1
+    exact hcache.elim (fun h => h.symm ▸ hstrict) (fun h => h.symm ▸ hσ)
+  rw [(hwindow x k q (by omega) hx hxl hxh).1] at hpred
+  have hV := isViable_of_frameWindow hwindow hh.1 hq hx hxl hxh hB hpred (fun ht heq => by
+    obtain ⟨hmax, htop, _⟩ := hwindow x k (q + 1) hq hx hxl hxh
+    have h := htop.mpr ht
+    change (fgBeforeCall r x k (q + 1)).hj < ((fgBeforeCall r x k (q + 1)).σ B.root).h at hpost
+    exact (by omega : False).elim)
+  have ha : AcceptAt r x k B := by
+    exact ⟨(isCall_of_log_index hq).1, e, List.mem_of_getElem? he, hcut⟩
+  exact rooted_viable_at_close_of_service hwindow hh hq hp hx hy hxl hxh hyl hyh
+    hB hV hnet hx (Or.inl ha) hz hd
 
 /-- A viable anchor in the replayed store, with its stored PENDING fast lock still
 unexpired, supplies both the eligibility and report of the direct close branch. -/
@@ -777,6 +835,30 @@ theorem proposal_head_of_report_below_unlocked_anchor (hv : (epbsSystem ep V).Va
     (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1 hy (hf ▸ hC).1
   exact ⟨D, hD, hDE.trans ((hinj hEd hE (hrEd.trans hEx.symm)).symm.trans hhead.symm), hs hD,
     Anc.mono hs hBD⟩
+
+open Goldilocks in
+/-- The part of `report_follow` not discharged by finality: a later proposer
+must preserve the midpoint report while its finalized floor does not cover it. -/
+structure FollowAboveFinality (r : (epbsSystem ep V).Run) (g b : Time) (s₀ N : Nat)
+    (M : Nat) (top : Prop) (J : Beacon (Fintype.card V)) : Prop where
+  follow : HealthyRun r g → NetService r g b → CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon →
+    FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+    max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+    ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
+    ∀ y j p Φ E R, r.2.point.HonestAt y (evtTime r j) →
+    evtTime r j = slotStart r (B.slot + 1) + 2 * r.1.ΔAC →
+    ReportEntry r y j p Φ E → R ∈ Φ.tree → eraseBlock R = E →
+    R ∈ HonestBlocks r → Anc (HonestBlocks r) B R →
+    (∃ e expiry, (eventLog r y j)[p]? = some e ∧
+      (⟨⟨B.root, .pending⟩, B.slot, true, expiry⟩ : Lock) ∈ e.acPre.locks ∧ B.slot + 1 ≤ expiry) →
+    ∀ w k q e ℓ, r.2.point.HonestAt w (evtTime r k) →
+    (eventLog r w k)[q]? = some e → e.cut = .ac ℓ → ℓ.call = .proposal →
+    ℓ.frame = (fgBeforeCall r w k q).toFrame →
+    ∀ d h, ((epbsAC (Family.params (Reads.atCut r w k))).proposal
+      e.acPre ℓ.frame (evtTime r k)).2 = some (d, h) →
+    slotStart r (B.slot + 3) ≤ evtTime r k → evtTime r k ≤ slotStart r N →
+    ¬ Anc (HonestBlocks r) R ℓ.frame.F →
+    ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧ Anc (HonestBlocks r) R D
 
 open Goldilocks in
 /-- When a tight frame's justified entry is comparable with the anchor, either
