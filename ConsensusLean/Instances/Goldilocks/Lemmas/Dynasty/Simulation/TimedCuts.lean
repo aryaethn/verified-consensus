@@ -80,6 +80,17 @@ theorem cutPost_fg_ac (encode : A.Payload → Nat) (self : Fin P.n) (t : Time)
   | attestation a => rfl
   | attest C signed => cases signed <;> rfl
 
+theorem cutPost_fg_store (encode : A.Payload → Nat) (self : Fin P.n) (t : Time)
+    (st : NodeState A R) (l : FGLabel P A.Payload) :
+    (cutPost encode self t st (.fg l)).fg = match l with
+      | .block b true => (st.fg.onBlock encode b).getD st.fg
+      | .attestation a => { st.fg with toStore := st.fg.toStore.onAttestation a }
+      | _ => st.fg := by
+  cases l with
+  | block b accepted => cases accepted <;> rfl
+  | attestation a => rfl
+  | attest c signed => cases signed <;> rfl
+
 theorem cutPost_acCall (encode : A.Payload → Nat) (self : Fin P.n)
     (st : NodeState A R) (t : Time) (c : A.Call) :
     cutPost encode self t st (acCall self st t c).2 = (acCall self st t c).1 := by
