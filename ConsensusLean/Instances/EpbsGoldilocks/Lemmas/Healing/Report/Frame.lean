@@ -29,7 +29,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
 
-set_option linter.style.longFile 1600
+set_option linter.style.longFile 1800
 
 /-! # The source of a logged healing report
 
@@ -1530,6 +1530,58 @@ theorem final_anchor_casts_of_logged_casts (hv : (epbsSystem ep V).Valid r) {z :
     rwa [Family.evtTime_of hev, htime]
   exact hcasts _ k e ℓ em v hon he hc hem hm hs
     ((emittedAt_time hv hemit).2.trans (by simpa only [slotStart, hs] using hz))
+
+open Goldilocks in
+/-- A run-wide refined path to a rooted target restricts to the actual close
+frame. In particular, restriction preserves the status on each parent edge. -/
+theorem close_extends_of_runExtends (hclean : CleanRun r)
+    (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i))
+    {a b : Node} (h : RunExtends r a b)
+    (ha : ∃ S ∈ (Reads.atCut r y i).node.fg.toFrame.tree, S.root = a.root)
+    (hb : ∃ T ∈ (Reads.atCut r y i).node.fg.toFrame.tree, T.root = b.root) :
+    Extends (eraseFrame (Reads.atCut r y i).node.fg.toFrame) a b := by
+  let st := (Reads.atCut r y i).node.fg
+  have hr := reachable_atCut (r := r) y i
+  have hsub : st.tree ⊆ HonestBlocks r :=
+    (fgBeforeCall_tree_bounds y i 0).1.trans (reportStore_honestBlocks hclean.1 hi hy)
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2
+    (S := HonestBlocks r) honestBlocks_subset_held
+  have hinj := hcoh.1
+  obtain ⟨S, hS, hSr⟩ := ha
+  obtain ⟨_, _, h⟩ := h
+  induction h with
+  | refl => exact .refl
+  | @tail x z path edge ih =>
+    obtain ⟨T, hT, hTr⟩ := hb
+    obtain ⟨P, hP, hPr, hs | ⟨hz, C, hC, hCr, hPC⟩⟩ := edge
+    · have hTx : T.root = x.root := hTr.trans (hs.2.1.trans hPr)
+      exact (ih ⟨T, hT, hTx⟩).tail
+        ⟨eraseBlock T, ⟨T, hT, rfl⟩, hTx, Or.inl ⟨hs.1, hTr.symm, hs.2.2⟩⟩
+    · obtain rfl : C = T := hinj hC (hsub hT.1) (hCr.trans hTr.symm)
+      obtain ⟨Q, hQ, hQr⟩ := Store.parent_held hr hT.1 hPC.1
+      obtain rfl : Q = P := hinj (hsub hQ) hP hQr
+      have hPF : st.Anc st.F Q := by
+        rcases hT.2.cases_tail with he | ⟨U, hFU, hUT⟩
+        · have hnode : a = ⟨S.root, a.status⟩ := by
+            cases a
+            simp only [Node.mk.injEq, and_true]
+            exact hSr.symm
+          rw [hnode] at path
+          obtain ⟨X, hX, hXr, hSX⟩ := anc_of_extends hinj (hsub hS.1) path
+          obtain rfl : X = Q := hinj hX (hsub hQ) (hXr.trans hPr.symm)
+          have h₁ := (Anc.slot_le hcoh (Anc.mono hsub hS.2)).1
+          have h₂ := (Anc.slot_le hcoh hSX).1
+          have h₃ := hPC.2.1
+          change st.F.slot ≤ S.slot at h₁
+          change C = st.F at he
+          rw [← he] at h₁
+          omega
+        · obtain rfl : U = Q := hinj (hsub hUT.1) (hsub hQ)
+            (Option.some.inj (hUT.2.2.symm.trans hPC.1))
+          exact hFU
+      have hQf : Q ∈ st.toFrame.tree := ⟨hQ, hPF⟩
+      exact (ih ⟨Q, hQf, hPr⟩).tail ⟨eraseBlock Q, ⟨Q, hQf, rfl⟩, hPr,
+        Or.inr ⟨hz, eraseBlock C, ⟨C, hT, rfl⟩, hTr, hPC⟩⟩
 
 open Goldilocks in
 /-- Install the fixed anchor's regular lock in the actual close frame.
