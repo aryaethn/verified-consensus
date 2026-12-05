@@ -259,6 +259,11 @@ reason = "Sleepy optimistic confirmation reuses the shared honest supporter extr
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot"]
+reason = "Sleepy same-slot event agreement reuses the shared regular-majority comparison."
+
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay"]
 reason = "Sleepy timing reuses the ePBS regular tally classification of an AC step."
 

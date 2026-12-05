@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HonestHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
@@ -10,6 +11,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
@@ -1869,31 +1871,98 @@ theorem mem_talliesAt_iff (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
   · rintro ⟨p, e, he, hq⟩
     exact List.mem_flatMap.mpr ⟨e, List.mem_of_getElem? he, List.mem_reverse.mpr hq⟩
 
-/-- Reuse an honest regular supporter's actual admission time at a second regular read.
+private theorem tallyDelta_ac {y : V} {j p : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {q : Tally (Fintype.card V)} (hq : q ∈ tallyDelta e) : ∃ ℓ, e.cut = .ac ℓ := by
+  cases hc : e.cut with
+  | ac ℓ => exact ⟨ℓ, rfl⟩
+  | fg f =>
+    have h : e.acPost.tallies = e.acPre.tallies :=
+      congrArg Prod.snd ((lockTrace_atCut y j).fg_lists (List.mem_of_getElem? he) hc)
+    rw [tallyDelta_eq, h, Nat.sub_self, List.take_zero] at hq
+    cases hq
+
+/-- Reuse an honest read's supporter admission time at a regular read of the same slot.
 The destination need not have written a lock. -/
-private theorem regular_supporter_relay_at_call (hv : (epbsSystem ep V).Valid r)
+private theorem supporter_relay_at_regular_call (hv : (epbsSystem ep V).Valid r)
     {x y : V} {i j p : Nat} {q₁ q₂ : Tally (Fintype.card V)} {b : Time}
     (svc : ACServiceBefore r b) (hx : r.2.point.HonestAt x (evtTime r i))
     (hy : r.2.point.HonestAt y (evtTime r j)) (hq₁ : q₁ ∈ Reads.talliesAt r x i)
-    (hk₁ : q₁.kind = .regular) (hk₂ : q₂.kind = .regular) (hs : q₁.slot = q₂.slot)
+    (hi : i < r.2.events.length) (hk₁ : q₁.kind = .regular ∨ q₁.kind = .optimistic)
+    (hk₂ : q₂.kind = .regular) (hs : q₁.slot = q₂.slot)
     {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
     (hq₂ : q₂ ∈ tallyDelta e) (hb : evtTime r j ≤ b)
     {a : HeadVote (Fintype.card V)} (ha : a ∈ q₁.heads.support) :
-    a ∈ q₂.heads.held ∨ ∃ u ∈ q₂.heads.held, ∃ v ∈ q₂.heads.held, u ≠ v ∧ u ≠ a ∧ v ≠ a ∧
-      u.signer = a.signer ∧ v.signer = a.signer ∧ u.slot = a.slot ∧ v.slot = a.slot := by
-  obtain ⟨hi, _, _, _, _, hreg, _, hpool, _⟩ := Family.regular_event hv x hq₁ hk₁
-  obtain ⟨u, hEarly, hau, has⟩ := (AC.regTally_iff.mp hreg).2.2.2 a ha
-  obtain ⟨k, hki, hak, hku⟩ := pool_head_admitted hv (hpool _ hau)
+    HoldsOrEquivocates q₂.heads a := by
   have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  obtain ⟨u, hau, has, hEarly⟩ : ∃ u, (a, u) ∈ (Reads.atCut r x (i + 1)).node.ac.heads ∧
+      a.slot = q₁.slot ∧ u < 4 * r.1.ΔAC * q₁.slot + 2 * r.1.ΔAC := by
+    rcases hk₁ with hr | ho
+    · obtain ⟨_, _, _, _, _, hreg, _, hpool, _⟩ := Family.regular_event hv x hq₁ hr
+      obtain ⟨u, hu, hau, has⟩ := (AC.regTally_iff.mp hreg).2.2.2 a ha
+      exact ⟨u, hpool _ hau, has, hu⟩
+    · obtain ⟨_, hlt, hpool⟩ := AC.optTally_iff.mp (Family.optimistic_event hv x hq₁ ho)
+      obtain ⟨u, hau, has⟩ := hpool a ha
+      obtain ⟨k, hk, _, hku⟩ := pool_head_admitted hv hau
+      have hkt : evtTime r k ≤ evtTime r i :=
+        laws.cutTime_mono (k + 1) (i + 1) (Nat.succ_le_succ (Nat.lt_succ_iff.mp hk)) hi
+      have hqt := (tally_frame_retained r.2 hv x i hi q₁ hq₁).1
+      change q₁.time = evtTime r i at hqt
+      exact ⟨u, hau, has, (hku ▸ hkt).trans_lt (hqt ▸ hlt)⟩
+  obtain ⟨k, hki, hak, hku⟩ := pool_head_admitted hv hau
   have hle := Nat.lt_succ_iff.mp hki
   have hkt := laws.cutTime_mono (k + 1) (i + 1) (Nat.succ_le_succ hle) hi
   have hk0 : 0 ≤ evtTime r k :=
     laws.cutTime_zero ▸ laws.cutTime_mono 0 (k + 1) (Nat.zero_le _) (hle.trans_lt hi)
   have hh : r.2.point.HonestAt x (evtTime r k) := fun hf => hx (r.2.faultyAt_mono hkt hf)
   rw [← hku, hs] at hEarly
-  exact regular_early_relay_at_call hv svc hh hak hk0 hy he hℓ
-    (tallyDelta_eq e ▸ hq₂) hk₂ (has.trans hs) hb hEarly
+  exact holdsOrEquivocates_iff.mpr (regular_early_relay_at_call hv svc hh hak hk0 hy he hℓ
+    (tallyDelta_eq e ▸ hq₂) hk₂ (has.trans hs) hb hEarly)
+
+/-- Neither of two regular confirmations of the same slot needs to write a lock to agree. -/
+private theorem sleepy_regular_reads_comparable (clean : CleanRun r) {b : Time}
+    (svc : ACServiceBefore r b) {v₁ v₂ : V} {i₁ i₂ s : Nat}
+    {q₁ q₂ : Tally (Fintype.card V)} {x₁ x₂ : Node}
+    (h₁ : RegularRead r v₁ i₁ q₁ s x₁) (h₂ : RegularRead r v₂ i₂ q₂ s x₂)
+    (ht₁ : evtTime r i₁ ≤ b) (ht₂ : evtTime r i₂ ≤ b) : NodesComparable r x₁ x₂ := by
+  have relay {v w : V} {i j : Nat} {q p : Tally (Fintype.card V)} {x z : Node}
+      (hr : RegularRead r v i q s x) (hd : RegularRead r w j p s z) (ht : evtTime r j ≤ b) :
+      ∀ a ∈ q.heads.support, HoldsOrEquivocates p.heads a := by
+    obtain ⟨hi, hv, hq, hk, hs, _⟩ := regularRead_iff.mp hr
+    obtain ⟨_, hw, hp, hk', hs', _⟩ := regularRead_iff.mp hd
+    obtain ⟨k, e, he, htally⟩ := (mem_talliesAt_iff clean.1).mp hp
+    obtain ⟨ℓ, hcut⟩ := tallyDelta_ac he htally
+    intro a ha
+    exact supporter_relay_at_regular_call clean.1 svc hv hw hq hi (Or.inl hk) hk'
+      (hs.trans hs'.symm) he hcut htally ht ha
+  exact regularReads_comparable clean.1 clean.2 h₁ h₂ (relay h₁ h₂ ht₂) (relay h₂ h₁ ht₁)
+
+/-- Same-slot regular successes agree at their actual calls, even if vetoed. -/
+private theorem sleepy_regular_calls_compatible (clean : CleanRun r) {b : Time}
+    (svc : ACServiceBefore r b) {v₁ v₂ : V} {i₁ i₂ p₁ p₂ s : Nat}
+    {e₁ : LogEntry (Family.params (Reads.atCut r v₁ i₁))}
+    {e₂ : LogEntry (Family.params (Reads.atCut r v₂ i₂))}
+    (he₁ : (eventLog r v₁ i₁)[p₁]? = some e₁) (he₂ : (eventLog r v₂ i₂)[p₂]? = some e₂)
+    {q₁ q₂ : Tally (Fintype.card V)} {x₁ x₂ : Node}
+    (hq₁ : q₁ ∈ tallyDelta e₁) (hq₂ : q₂ ∈ tallyDelta e₂)
+    (hk₁ : q₁.kind = .regular) (hk₂ : q₂.kind = .regular)
+    (hs₁ : q₁.slot = s) (hs₂ : q₂.slot = s)
+    (hx₁ : Confirmation.getConfirmation q₁.frame s q₁.heads = some x₁)
+    (hx₂ : Confirmation.getConfirmation q₂.frame s q₂.heads = some x₂)
+    (hh₁ : r.2.point.HonestAt v₁ (evtTime r i₁)) (hh₂ : r.2.point.HonestAt v₂ (evtTime r i₂))
+    (ht₁ : evtTime r i₁ ≤ b) (ht₂ : evtTime r i₂ ≤ b) : CompatibleNodes r x₁ x₂ := by
+  have read {v : V} {i p : Nat} {e : LogEntry (Family.params (Reads.atCut r v i))}
+      (he : (eventLog r v i)[p]? = some e) {q : Tally (Fintype.card V)} {x : Node}
+      (hq : q ∈ tallyDelta e) (hk : q.kind = .regular) (hs : q.slot = s)
+      (hh : r.2.point.HonestAt v (evtTime r i))
+      (hx : Confirmation.getConfirmation q.frame s q.heads = some x) : RegularRead r v i q s x := by
+    have hi : i < r.2.events.length := by
+      by_contra! h
+      simp [eventLog, List.getElem?_eq_none h] at he
+    exact regularRead_iff.mpr ⟨hi, hh, (mem_talliesAt_iff clean.1).mpr ⟨p, e, he, hq⟩, hk, hs, hx⟩
+  exact nodesComparable_iff.mp (sleepy_regular_reads_comparable clean svc
+    (read he₁ hq₁ hk₁ hs₁ hh₁ hx₁) (read he₂ hq₂ hk₂ hs₂ hh₂ hx₂) ht₁ ht₂)
 
 /-- Recover the emitting call, not just the event, from a recorded HEAD tally. -/
 theorem honestHeadAt_of_recorded (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
@@ -1905,14 +1974,7 @@ theorem honestHeadAt_of_recorded (hv : (epbsSystem ep V).Valid r) {y : V} {j : N
   have htime : evtTime r j = q.time := by
     simpa only [evtTime, Model.Run.cutTime, hev] using ht
   obtain ⟨p, e, he, hdelta⟩ := (mem_talliesAt_iff hv).mp hq
-  obtain ⟨ℓ, hcut⟩ : ∃ ℓ, e.cut = .ac ℓ := by
-    cases hc : e.cut with
-    | ac ℓ => exact ⟨ℓ, rfl⟩
-    | fg f =>
-      have h : e.acPost.tallies = e.acPre.tallies :=
-        congrArg Prod.snd ((lockTrace_atCut y j).fg_lists (List.mem_of_getElem? he) hc)
-      rw [tallyDelta_eq, h, Nat.sub_self, List.take_zero] at hdelta
-      cases hdelta
+  obtain ⟨ℓ, hcut⟩ := tallyDelta_ac he hdelta
   obtain ⟨self, hr⟩ := eventLog_ac_step r hv (List.mem_of_getElem? he) hcut
   have hnr : ℓ.call ≠ .restart := by
     intro h
