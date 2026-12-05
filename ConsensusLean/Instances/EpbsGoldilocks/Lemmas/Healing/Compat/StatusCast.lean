@@ -126,6 +126,7 @@ FG finality to respect the source's status. -/
 def StatusFinalCase (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
     r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+    StatusPrior r Q z j →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
       (∃ B ∈ q.frame.tree, B.root = L.target.root) ∨
         RunExtends r L.target ⟨q.frame.F.root, .pending⟩
@@ -133,6 +134,7 @@ def StatusFinalCase (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z :
 theorem statusFinalCase_iff {Q : Lock → Nat → Prop} {z : Time} : StatusFinalCase r Q z ↔
     ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
       r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+      StatusPrior r Q z j →
       ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
         (∃ B ∈ q.frame.tree, B.root = L.target.root) ∨
           RunExtends r L.target ⟨q.frame.F.root, .pending⟩ := Iff.rfl
@@ -234,7 +236,8 @@ theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
   have hF : q.frame.F ∈ q.frame.tree := hfr ▸ AC.erase_F_mem hr
   have hAnch : ∀ y : Node, (∃ B ∈ q.frame.tree, B.root = y.root) →
       Extends q.frame ⟨q.frame.F.root, .pending⟩ y := hfr ▸ AC.erase_anchored hb
-  rcases statusFinalCase_iff.mp hFin L n hL hst c j hc hjz hlt hab q hq hqe with hBf | hfin
+  rcases statusFinalCase_iff.mp hFin L n hL hst c j hc hjz hlt hab hprior q hq hqe with
+    hBf | hfin
   swap
   · -- the voter's finalized block is above the source, with its status
     exact runExtends_trans hfin (runExtends_of_tally hv hi (hqt ▸ hhon) hq
