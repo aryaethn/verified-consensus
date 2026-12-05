@@ -10,6 +10,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticPr
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticReads
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -529,11 +530,11 @@ open Classical in
 /-- **G4(b) conjunct 2 (OptimisticBeacon) for one proposal and reader, with the open inputs
 named.** From the milestone's premises at `b` and `v` (valid, excuse-free run, a Healthy batch with
 denominator 4, a recovered drained start, `v` ready at `t + 2Δ` and awake and joined over the
-window): `b` is on `v`'s confirmed chain at an honest read of `[t, t + 2Δ)`. The open inputs:
-the honest proposer holding `b` right after its proposal (`hheld`, lane A; `b` is then an honest
-block by `proposal_mem_honestBlocks`), O1's fast part (`FastLocksComparable`, D1) and slow
-part (`hslow`, SC), and the post-reset line facts at the window's reads (`hline`: honest targets
-on `b`'s line, `b`'s height above the reset height and `b` above the finalized tip when held). -/
+window): `b` is on `v`'s confirmed chain at an honest read of `[t, t + 2Δ)`. `b` is an honest
+block since its proposer holds it right after proposing (`proposal_held_after`). The open inputs:
+O1's fast part (`FastLocksComparable`, D1) and slow part (`hslow`, SC), and the post-reset line
+facts at the window's reads (`hline`: honest targets on `b`'s line, `b`'s height above the reset
+height and `b` above the finalized tip when held). -/
 theorem optimisticBeacon_of_parts (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {b : Beacon (Fintype.card V)} (hs0 : 0 < b.slot)
     (hHB : HealthyBatch ep r b.slot 4 ⟨b.root, .pending⟩)
@@ -541,7 +542,6 @@ theorem optimisticBeacon_of_parts (hv : (epbsSystem ep V).Valid r)
     (hRR : ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
     (hAJ : Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
     {i : Nat} (hP : HonestProposal r i b)
-    (hheld : b ∈ (Reads.atCut r (r.2.key b.proposer) (i + 1)).node.fg.tree)
     (hFLC : FastLocksComparable r b)
     (hslow : ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
         (4 * r.1.ΔAC * b.slot - 1))).node.ac.locks, l.fast = false → b.slot ≤ l.expiry →
@@ -559,7 +559,7 @@ theorem optimisticBeacon_of_parts (hv : (epbsSystem ep V).Valid r)
   obtain ⟨-, hfb, hPH⟩ := hHB
   obtain ⟨g, a, hD, -⟩ := hRD
   have hinj := honestBlocks_rootInj hv hnc
-  have hb := proposal_mem_honestBlocks hv hP hheld
+  have hb := proposal_mem_honestBlocks hv hP (proposal_held_after hv hnc hP hs0)
   have hτ : 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ≤ r.2.horizon := hRR.2.1
   set Hn := (r.2.sel (.c1 b.slot)).filter
     (fun k => r.2.point.HonestAt (r.2.key k) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC)) with hHn
@@ -603,14 +603,12 @@ theorem optCtx_iff {r : (epbsSystem ep V).Run} {avail : PayloadId → Time → P
         r.2.point.HonestAt (r.2.key b.proposer) (4 * r.1.ΔAC * b.slot + r.1.ΔAC) := Iff.rfl
 
 /-- **G4(b) conjunct 2, OptimisticBeacon**, from its named inputs: the proposal's slot is
-positive, the honest proposer holds its proposal right after proposing (lane A), the fast locks
+positive, the fast locks
 before the slot are comparable with `b` (`FastLocksComparable`, D1), the slow locks unexpired at
 the slot at each reader's window start are (SC), and the post-reset line facts at each reader's
 window reads hold (`hline`). -/
 theorem optimisticBeacon_of_inputs
     (hs0 : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → 0 < b.slot)
-    (hheld : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
-      b ∈ (Reads.atCut r (r.2.key b.proposer) (i + 1)).node.fg.tree)
     (hFLC : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
       FastLocksComparable r b)
     (hslow : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → ∀ v,
@@ -633,7 +631,7 @@ theorem optimisticBeacon_of_inputs
   intro r avail hv hnc hadm i b hP _ _ _ hHB hRD hprop v hRR hAJ
   have hc : OptCtx ep r avail i b := ⟨hv, hnc, hadm, hP, hHB, hRD, hprop⟩
   exact optimisticBeacon_of_parts hv hnc (hs0 r avail i b hc) hHB hRD v hRR hAJ
-    (i := i) ⟨hP, hprop⟩ (hheld r avail i b hc) (hFLC r avail i b hc)
+    (i := i) ⟨hP, hprop⟩ (hFLC r avail i b hc)
     (hslow r avail i b hc v hRR hAJ) (hline r avail i b hc v hRR hAJ)
 
 end Frozen
