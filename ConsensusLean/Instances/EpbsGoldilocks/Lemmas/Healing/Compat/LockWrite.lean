@@ -47,19 +47,42 @@ theorem Writes.down {q : Tally sp.n} {y z : Node} (h : Writes sp q y) (hz : Exte
   let ⟨x, hx, hc⟩ := h
   ⟨x, hz.trans hx, hc⟩
 
+/-- **`q` writes a fast lock on `y` past the fast threshold** (stock's `FastLockAt` with its
+counted supporters, Goldilocks/Lemmas/Growing/AC/Transfer.lean:154-158): `y` refines, in `q`'s
+frame, a node `f` below a node `x` that `q` confirmed, and at least half the committee is in
+`q`'s score at `f`. A regular read writes its fast lock at such an `f` (`AC.regular`'s fast
+path). -/
+def FastWrites (sp : ACParams) (q : Tally sp.n) (y : Node) : Prop :=
+  ∃ f x, Extends q.frame y f ∧ Extends q.frame f x ∧ Confirms sp q x ∧
+    sp.committeeSize ≤ 2 * q.heads.score (Extends q.frame f) ∧
+    (∃ B ∈ q.frame.tree, B.root = f.root) ∧ f.root ≠ sp.genesisRoot
+
+theorem fastWrites_iff {q : Tally sp.n} {y : Node} : FastWrites sp q y ↔
+    ∃ f x, Extends q.frame y f ∧ Extends q.frame f x ∧ Confirms sp q x ∧
+      sp.committeeSize ≤ 2 * q.heads.score (Extends q.frame f) ∧
+      (∃ B ∈ q.frame.tree, B.root = f.root) ∧ f.root ≠ sp.genesisRoot := Iff.rfl
+
+theorem FastWrites.down {q : Tally sp.n} {y z : Node} (h : FastWrites sp q y)
+    (hz : Extends q.frame z y) : FastWrites sp q z :=
+  let ⟨f, x, hf, hx, hc, hs, hB, hg⟩ := h
+  ⟨f, x, hz.trans hf, hx, hc, hs, hB, hg⟩
+
 /-- One AC call's fast locks: moved down, or written by a new tally. -/
 def WriteStep (Φ : Frame sp.n) (A A' : State sp.n) : Prop :=
   A.heads ⊆ A'.heads ∧ ∃ qs, A'.tallies = qs ++ A.tallies ∧ ∀ l' ∈ A'.locks,
-    (∃ l ∈ A.locks, l.fast = l'.fast ∧ l.slot = l'.slot ∧ Extends Φ l'.target l.target) ∨
+    (∃ l ∈ A.locks, l.fast = l'.fast ∧ l.slot = l'.slot ∧ Extends Φ l'.target l.target ∧
+      l.expiry = l'.expiry) ∨
     ∃ q ∈ qs, q.frame = Φ ∧ q.slot = l'.slot ∧ (q.kind = .optimistic → l'.fast = true) ∧
-      Writes sp q l'.target ∧
+      Writes sp q l'.target ∧ (q.kind = .regular → l'.fast = true → FastWrites sp q l'.target) ∧
       ∀ b ∈ q.heads.held ∪ q.heads.support, b.slot = q.slot ∧ ∃ u, (b, u) ∈ A'.heads
 
 theorem writeStep_iff {Φ : Frame sp.n} {A A' : State sp.n} : WriteStep Φ A A' ↔
     A.heads ⊆ A'.heads ∧ ∃ qs, A'.tallies = qs ++ A.tallies ∧ ∀ l' ∈ A'.locks,
-      (∃ l ∈ A.locks, l.fast = l'.fast ∧ l.slot = l'.slot ∧ Extends Φ l'.target l.target) ∨
+      (∃ l ∈ A.locks, l.fast = l'.fast ∧ l.slot = l'.slot ∧ Extends Φ l'.target l.target ∧
+      l.expiry = l'.expiry) ∨
       ∃ q ∈ qs, q.frame = Φ ∧ q.slot = l'.slot ∧ (q.kind = .optimistic → l'.fast = true) ∧
         Writes sp q l'.target ∧
+        (q.kind = .regular → l'.fast = true → FastWrites sp q l'.target) ∧
         ∀ b ∈ q.heads.held ∪ q.heads.support, b.slot = q.slot ∧ ∃ u, (b, u) ∈ A'.heads := Iff.rfl
 
 variable {Φ : Frame sp.n} {t : Time}
@@ -68,7 +91,7 @@ variable {Φ : Frame sp.n} {t : Time}
 theorem WriteStep.of_eq {A A' : State sp.n} (hh : A.heads ⊆ A'.heads)
     (ht : ∃ qs, A'.tallies = qs ++ A.tallies) (hl : A'.locks = A.locks) : WriteStep Φ A A' := by
   obtain ⟨qs, hqs⟩ := ht
-  exact ⟨hh, qs, hqs, fun l hl' => Or.inl ⟨l, hl ▸ hl', rfl, rfl, .refl⟩⟩
+  exact ⟨hh, qs, hqs, fun l hl' => Or.inl ⟨l, hl ▸ hl', rfl, rfl, .refl, rfl⟩⟩
 
 theorem WriteStep.refl (A : State sp.n) : WriteStep Φ A A := .of_eq (fun _ h => h) ⟨[], rfl⟩ rfl
 
@@ -78,11 +101,12 @@ theorem WriteStep.trans {A B C : State sp.n} (h₁ : WriteStep Φ A B) (h₂ : W
   obtain ⟨hh₂, qs₂, h₂t, h₂l⟩ := h₂
   refine ⟨List.Subset.trans hh₁ hh₂, qs₂ ++ qs₁, by rw [h₂t, h₁t, List.append_assoc],
     fun l hl => ?_⟩
-  rcases h₂l l hl with ⟨l₁, h₁, hf₁, hs₁, hx₁⟩ | ⟨q, hq, h⟩
-  · rcases h₁l l₁ h₁ with ⟨l₀, h₀, hf₀, hs₀, hx₀⟩ | ⟨q, hq, hqΦ, hqs, hko, hw, hheld⟩
-    · exact Or.inl ⟨l₀, h₀, hf₀.trans hf₁, hs₀.trans hs₁, hx₁.trans hx₀⟩
+  rcases h₂l l hl with ⟨l₁, h₁, hf₁, hs₁, hx₁, he₁⟩ | ⟨q, hq, h⟩
+  · rcases h₁l l₁ h₁ with ⟨l₀, h₀, hf₀, hs₀, hx₀, he₀⟩ | ⟨q, hq, hqΦ, hqs, hko, hw, hfw, hheld⟩
+    · exact Or.inl ⟨l₀, h₀, hf₀.trans hf₁, hs₀.trans hs₁, hx₁.trans hx₀, he₀.trans he₁⟩
     · refine Or.inr ⟨q, List.mem_append_right _ hq, hqΦ, hqs.trans hs₁,
-        fun hk => hf₁ ▸ hko hk, hw.down (hqΦ ▸ hx₁), fun b hb => ?_⟩
+        fun hk => hf₁ ▸ hko hk, hw.down (hqΦ ▸ hx₁),
+        fun hk hf => (hfw hk (hf₁.trans hf)).down (hqΦ ▸ hx₁), fun b hb => ?_⟩
       obtain ⟨hbs, u, hu⟩ := hheld b hb
       exact ⟨hbs, u, hh₂ hu⟩
   · exact Or.inr ⟨q, List.mem_append_left _ hq, h⟩
@@ -92,14 +116,15 @@ theorem WriteStep.congr {A U U' : State sp.n} (h : WriteStep Φ A U)
     WriteStep Φ A U' := by
   obtain ⟨hh', qs, hqs, hS⟩ := h
   refine ⟨hh ▸ hh', qs, ht.trans hqs, fun l h' => ?_⟩
-  rcases hS l (hl ▸ h') with h | ⟨q, hq, h1, h2, h5, h3, h4⟩
+  rcases hS l (hl ▸ h') with h | ⟨q, hq, h1, h2, h5, h3, h6, h4⟩
   · exact Or.inl h
-  · exact Or.inr ⟨q, hq, h1, h2, h5, h3, hh ▸ h4⟩
+  · exact Or.inr ⟨q, hq, h1, h2, h5, h3, h6, hh ▸ h4⟩
 
 /-- A step whose locks all move down and whose tallies gain one entry. -/
 def DownStep (Φ : Frame sp.n) (A U : State sp.n) : Prop :=
   U.heads = A.heads ∧ (∃ q, U.tallies = q :: A.tallies) ∧ ∀ l' ∈ U.locks,
-    ∃ l ∈ A.locks, l.fast = l'.fast ∧ l.slot = l'.slot ∧ Extends Φ l'.target l.target
+    ∃ l ∈ A.locks, l.fast = l'.fast ∧ l.slot = l'.slot ∧ Extends Φ l'.target l.target ∧
+      l.expiry = l'.expiry
 
 theorem DownStep.toWrite {A U : State sp.n} (h : DownStep Φ A U) : WriteStep Φ A U := by
   obtain ⟨hh, ⟨q, hq⟩, hl⟩ := h
@@ -123,9 +148,10 @@ theorem writeStep_receive (A : State sp.n) (u : Time) (m : Message sp.n) :
     ⟨[], by rw [receive_tallies']; rfl⟩ (AC.receive_locks m).1
 
 private theorem down_of_live' {A : State sp.n} {l : Lock} (hl : l ∈ AC.live sp A Φ t) :
-    ∃ l₀ ∈ A.locks, l₀.fast = l.fast ∧ l₀.slot = l.slot ∧ Extends Φ l.target l₀.target := by
-  obtain ⟨l₀, h₀, -, -, hs, hfa, -, -, hx⟩ := AC.mem_live hl
-  exact ⟨l₀, h₀, hfa.symm, hs.symm, hx⟩
+    ∃ l₀ ∈ A.locks, l₀.fast = l.fast ∧ l₀.slot = l.slot ∧ Extends Φ l.target l₀.target ∧
+      l₀.expiry = l.expiry := by
+  obtain ⟨l₀, h₀, -, -, hs, hfa, he, -, hx⟩ := AC.mem_live hl
+  exact ⟨l₀, h₀, hfa.symm, hs.symm, hx, he.symm⟩
 
 open Classical in
 private theorem optimistic_tallies' (A : State sp.n) :
@@ -177,11 +203,11 @@ theorem writeStep_optimistic (A : State sp.n) : WriteStep Φ A (AC.optimistic sp
   have hh : (AC.optimistic sp A Φ t).heads = A.heads := AC.optimistic_pool
   refine ⟨hh ▸ fun _ h => h, _, optimistic_tallies' A, fun l hl => ?_⟩
   rcases optimistic_locks_fast hl with h | h | ⟨hs, hfa, hx⟩
-  · exact Or.inl ⟨l, h, rfl, rfl, .refl⟩
+  · exact Or.inl ⟨l, h, rfl, rfl, .refl, rfl⟩
   · exact Or.inl (down_of_live' h)
   · refine Or.inr ⟨⟨.optimistic, Φ, t, sp.slot t, A.headView Φ (sp.slot t) ⊤, none, none, none⟩,
       ?_, rfl, hs.symm, fun _ => hfa, ⟨l.target, .refl, Or.inr ⟨rfl, _, _, hx⟩⟩,
-      fun b hb => ?_⟩
+      fun hk => (nomatch hk), fun b hb => ?_⟩
     · rw [ite_eq_left_iff.mpr (fun h => absurd (cond_of_optimisticSelect hx) h)]
       exact List.mem_singleton_self _
     · have hb' : b ∈ (A.headView Φ (sp.slot t) ⊤).held := by
@@ -211,7 +237,7 @@ theorem writeStep_regular (A : State sp.n) :
   unfold AC.regular
   dsimp only
   split
-  · exact fun _ => ⟨[_], rfl, fun l hl => Or.inl ⟨l, hl, rfl, rfl, .refl⟩⟩
+  · exact fun _ => ⟨[_], rfl, fun l hl => Or.inl ⟨l, hl, rfl, rfl, .refl, rfl⟩⟩
   · rename_i x hx
     intro hh
     have held : ∀ b, b ∈ (A.headView Φ (sp.slot t - 1) ⊤).held ∪
@@ -230,7 +256,8 @@ theorem writeStep_regular (A : State sp.n) :
         obtain ⟨y, hy, rfl⟩ := hl
         have hp := (Confirmation.deepest_spec hy).1
         refine Or.inr ⟨_, List.mem_singleton_self _, rfl, rfl, fun _ => rfl, ⟨x, hp.1.2.2.1,
-          Or.inl ⟨rfl, hx⟩⟩, ?_⟩
+          Or.inl ⟨rfl, hx⟩⟩, fun _ _ => ⟨y, x, .refl, hp.1.2.2.1, Or.inl ⟨rfl, hx⟩, hp.2,
+          let ⟨B, hB, _, hBr, _⟩ := hp.1.1; ⟨B, hB, hBr⟩, hp.1.2.1⟩, ?_⟩
         intro b hb
         obtain ⟨hbs, u, hu⟩ := held b hb
         exact ⟨hbs, u, by simp only [AC.record]; split_ifs <;> exact hu⟩
@@ -238,7 +265,7 @@ theorem writeStep_regular (A : State sp.n) :
         obtain ⟨y, hy, rfl⟩ := hl
         have hp := (Confirmation.deepest_spec hy).1
         refine Or.inr ⟨_, List.mem_singleton_self _, rfl, rfl, ?_,
-          ⟨x, hp.1.2.2.1, Or.inl ⟨rfl, hx⟩⟩, ?_⟩
+          ⟨x, hp.1.2.2.1, Or.inl ⟨rfl, hx⟩⟩, fun _ hf => (nomatch hf), ?_⟩
         · intro h; cases h
         · intro b hb
           obtain ⟨hbs, u, hu⟩ := held b hb
@@ -251,17 +278,18 @@ include hanch
 
 private theorem unlock_down (A : State sp.n) (V : Declaration sp.n Node) (batch : Nat) :
     ∀ l ∈ (AC.unlock sp A Φ t V batch).locks,
-      ∃ l₀ ∈ A.locks, l₀.fast = l.fast ∧ l₀.slot = l.slot ∧ Extends Φ l.target l₀.target := by
+      ∃ l₀ ∈ A.locks, l₀.fast = l.fast ∧ l₀.slot = l.slot ∧ Extends Φ l.target l₀.target ∧
+        l₀.expiry = l.expiry := by
   intro l hl
-  obtain ⟨l₀, h₀, hs, hfa, -, heq, hmove⟩ := AC.unlock_locks hl
-  obtain ⟨l₁, h₁, hf₁, hs₁, hx₁⟩ := down_of_live' h₀
+  obtain ⟨l₀, h₀, hs, hfa, hex, heq, hmove⟩ := AC.unlock_locks hl
+  obtain ⟨l₁, h₁, hf₁, hs₁, hx₁, he₁⟩ := down_of_live' h₀
   have hdown : Extends Φ l.target l₀.target := by
     by_cases hb : batch ≤ l₀.slot
     · rw [heq hb]
     · rcases hmove (not_le.mp hb) with h | ⟨x, hxe, -, hx, -⟩
       · rw [h]; exact hanch _ (AC.live_root h₀)
       · rw [hxe]; exact hx
-  exact ⟨l₁, h₁, hf₁.trans hfa.symm, hs₁.trans hs.symm, hdown.trans hx₁⟩
+  exact ⟨l₁, h₁, hf₁.trans hfa.symm, hs₁.trans hs.symm, hdown.trans hx₁, he₁.trans hex.symm⟩
 
 theorem downStep_walk (A : State sp.n) (proposer atPtc : Bool) :
     DownStep Φ A (AC.walk sp A Φ t proposer atPtc).1 :=

@@ -73,6 +73,14 @@ private theorem signAt_of_release {v j t} {o : Wire.Object (Fintype.card V)} {a}
   simp only [eventLog, he, CallLog.tickLog, hawake, ↓reduceIte]
   exact List.mem_append_left _ hlog
 
+/-- A held row of a horizon-honest signer was signed by it at this event or earlier. -/
+theorem signAt_of_held_row (hv : (epbsSystem ep V).Valid r) {y i B row}
+    (hB : B ∈ (Reads.atCut r y (i + 1)).node.fg.tree) (ha : row ∈ B.fgPayload)
+    (hh : r.2.point.HonestAt (r.2.key row.val) r.2.horizon) :
+    ∃ j ≤ i, SignAt r (r.2.key row.val) j row := by
+  obtain ⟨j, hj, t, o, hs, ho, hm⟩ := signed_release_of_held_row hv hB ha hh
+  exact ⟨j, hj, signAt_of_release hs ho hm⟩
+
 /-- A member of the finite honest snapshot is bounded by the snapshot height. -/
 theorem hmax_at_resetCut_le_resetHeight {y : V} (hy : r.2.point.HonestAt y (resetCut r g)) :
     (Reads.atCut r y (((epbsSystem ep V).trace r).endCut (resetCut r g))).node.fg.hmax ≤
@@ -269,7 +277,7 @@ private theorem held_fgBeforeCall_of_relay (hv : (epbsSystem ep V).Valid r)
   exact held_atCut_of_served_accept hnet hcatch hxk ha hkt hy hj hjz hcj hd (fun _ hl => hF hl)
 
 open Goldilocks FGProjection.RunCuts in
-private theorem fgBeforeCall_honestBlocks (hv : (epbsSystem ep V).Valid r)
+theorem fgBeforeCall_honestBlocks (hv : (epbsSystem ep V).Valid r)
     {y i p} (hi : i < r.2.events.length) (hy : r.2.point.HonestAt y (evtTime r i)) :
     (fgBeforeCall r y i p).tree ⊆ HonestBlocks r := by
   intro B hB
@@ -559,7 +567,7 @@ private theorem honestBlocks_subset_heldBlocks :
     HonestBlocks r ⊆ FGProjection.RunCuts.HeldBlocks r :=
   fun _ ⟨y, i, _, _, _, _, _, h⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨y, i, h⟩
 
-private theorem horizon_faults_below_intersection
+theorem horizon_faults_below_intersection
     (hfault : (r.2.point.faultCount r.2.horizon : ℚ) < (1 / 3 : ℚ) * Fintype.card V) :
     ({k | r.2.point.HonestAt (r.2.key k) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
       2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V := by

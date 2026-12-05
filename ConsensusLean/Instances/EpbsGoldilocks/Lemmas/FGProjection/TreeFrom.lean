@@ -29,6 +29,13 @@ def Prov (ep : EpbsParams) (S : List (Object p.n)) (B : Beacon p.n) : Prop :=
 
 variable {hn hash}
 
+theorem prov_iff {S : List (Object p.n)} {B : Beacon p.n} : Prov hn hash ep S B ↔
+    (B = (clock ep p hn).toParams.genesisBlock (epbsAC (clock ep p hn)).genesisPayload ∨
+      ∃ o ∈ S, ∃ i, o.msg = .item i ∧ o.auth = .signed B.proposer (.proposer B.slot) ∧
+        B = i.beacon ep.genesisRoot (hash i) B.proposer ∧
+        ∀ a ∈ B.fgPayload, ∃ x ∈ o.parts, x.auth = .signed a.val .fg ∧ x.msg = .data (.fg a)) :=
+  Iff.rfl
+
 theorem Prov.mono {S S' : List (Object p.n)} {B : Beacon p.n} (h : Prov hn hash ep S B)
     (hs : S ⊆ S') : Prov hn hash ep S' B := by
   rcases h with h | ⟨o, ho, h⟩
