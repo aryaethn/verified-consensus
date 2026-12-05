@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.HeldChains
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Invariants
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
 
 /-! Mirrors reusable declarations from the Goldilocks `Lemmas` tree:
 * `Healing/Retention/Quorum.lean`
@@ -17,6 +19,130 @@ section
 section
 
 variable {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP} {st : Store P ACP}
+
+private theorem replay_prog {ι : Type} {gp : FG.FGParams} {K : QuorumFamily ι gp.n}
+    (E : FGExecution gp K) {c : List E.Block} {s : E.State}
+    (hc : E.replay c = some s) :
+    ∀ v ∈ (E.view s).prog, ∃ a ∈ gp.chainAtts (c.map E.block),
+      a.val = v ∧ a.T = (E.view s).Th := by
+  classical
+  refine E.replay_induction (P := fun c s =>
+    ∀ v ∈ (E.view s).prog, ∃ a ∈ gp.chainAtts (c.map E.block),
+      a.val = v ∧ a.T = (E.view s).Th) ?_ ?_ hc
+  · rw [E.initial_view]
+    simp [FG.ChainState.init]
+  intro c s b t _ ih ht
+  rw [(E.step_sound s b t ht).2.2]
+  have hp := fun v => @Store.mem_foldl_prog _
+    { E.view s with s := (E.block b).slot } (E.block b).atts v
+  obtain ⟨f, p, q, he⟩ := FG.ChainState.foldl_processAtt_eq
+    { E.view s with s := (E.block b).slot } (E.block b).atts
+  rw [he] at hp ⊢
+  let σ₀ := E.view s
+  let B := E.block b
+  obtain ⟨F, hF, σ, rfl, -, hcase⟩ := FG.QuorumStep.heightEvents_cases
+    (K.model (E.index s)).Q gp.δt
+    { σ₀ with s := B.slot, L := B.root, fin := f, prog := p, target := q }
+  rcases hcase with ⟨-, he'⟩ | ⟨-, -, he'⟩ | ⟨-, -, he'⟩ <;> rw [he']
+  · simp [FG.ChainState.advance]
+  · simp [FG.ChainState.advance]
+  intro v hv
+  rcases hp v hv with hv | ⟨a, ha, hav, haT⟩
+  · obtain ⟨a, ha, hav, haT⟩ := ih v hv
+    exact ⟨a, by simpa [FG.FGParams.chainAtts] using List.mem_append_left (E.block b).atts ha,
+      hav, haT⟩
+  · exact ⟨a, by simpa [FG.FGParams.chainAtts] using
+      List.mem_append_right (gp.chainAtts (c.map E.block)) ha, hav, haT⟩
+
+/-- Leaving an entry along held ancestry selects an actual progress quorum naming it.
+The caller can discharge its budget at this witness, rather than at all prefixes. -/
+theorem FGStoreExecution.entry_change_quorum {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    (hg : P.genesisBlock acp₀ ∈ st.tree)
+    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    {A X T : NodeBlock P ACP} (hAX : st.Anc A X) (hAT : (st.σ A.root).Th = T.root)
+    (hne : ¬ ((st.σ X.root).h = (st.σ A.root).h ∧ (st.σ X.root).Th = T.root)) :
+    ∃ Y Z i Q, st.Anc A Y ∧ st.Anc Z X ∧ Y ∈ st.tree ∧ Z ∈ st.tree ∧
+      Z.parent = some Y.root ∧
+      E.CountedQuorum (((C.chains Y.root).map C.embed) ++ [C.embed Z]) i Q ∧
+      ∀ v ∈ Q, ∃ a, (∃ W ∈ st.tree, st.Anc W Z ∧ a ∈ W.fgPayload) ∧
+        a.val = v ∧ a.T = T.root := by
+  classical
+  induction hAX with
+  | refl => exact (hne ⟨rfl, hAT⟩).elim
+  | @tail X Z hAX hXZ ih =>
+    by_cases hsame : (st.σ X.root).h = (st.σ A.root).h ∧ (st.σ X.root).Th = T.root
+    · obtain ⟨hX, hZ, hp⟩ := hXZ
+      have ht := hstep X Z hX hZ hp
+      have hr := C.replay X hX
+      have hI := E.invariant hr
+      have hs := (E.step_sound _ _ _ ht).2.2
+      have hsub := FG.ChainState.foldl_processAtt_target_subset
+        { E.view (C.stateAt X.root) with s := (E.block (C.embed Z)).slot }
+        (E.block (C.embed Z)).atts hI.target_subset
+      have hprog := fun v => @Store.mem_foldl_prog _
+        { E.view (C.stateAt X.root) with s := (E.block (C.embed Z)).slot }
+        (E.block (C.embed Z)).atts v
+      obtain ⟨f, p, q, he⟩ := FG.ChainState.foldl_processAtt_eq
+        { E.view (C.stateAt X.root) with s := (E.block (C.embed Z)).slot }
+        (E.block (C.embed Z)).atts
+      rw [he] at hs hsub hprog
+      dsimp only at hs hsub hprog
+      let σ₀ := E.view (C.stateAt X.root)
+      let B := E.block (C.embed Z)
+      obtain ⟨F, hF, σ, rfl, -, hcase⟩ := FG.QuorumStep.heightEvents_cases
+        (K.model (E.index (C.stateAt X.root))).Q P.fg.δt
+        { σ₀ with s := B.slot, L := B.root, fin := f, prog := p, target := q }
+      have hQ : (K.model (E.index (C.stateAt X.root))).Q p := by
+        rcases hcase with ⟨hj, -⟩ | ⟨-, hto, -⟩ | ⟨-, -, he'⟩
+        · exact (K.model _).mono hsub ((FG.QuorumStep.justifies_iff _ _).1 hj).1
+        · exact ((FG.QuorumStep.timesOut_iff _ _ _).1 hto).1
+        · have hs' := hs.trans he'
+          have hh := congrArg FG.ChainState.h hs'
+          have hT := congrArg FG.ChainState.Th hs'
+          change (E.view (C.stateAt Z.root)).h = (E.view (C.stateAt X.root)).h at hh
+          change (E.view (C.stateAt Z.root)).Th = (E.view (C.stateAt X.root)).Th at hT
+          rw [C.view_stateAt, C.view_stateAt] at hh hT
+          exact (hne ⟨hh.trans hsame.1, hT.trans hsame.2⟩).elim
+      refine ⟨X, Z, E.index (C.stateAt X.root), p, hAX, .refl, hX, hZ, hp,
+        (E.countedQuorum_iff _ _ _).2
+          ⟨(C.chains X.root).map C.embed, C.embed Z, [], C.stateAt X.root,
+            C.stateAt Z.root, by simp, hr, ht, rfl, hQ⟩, fun v hv => ?_⟩
+      rcases hprog v hv with hv | ⟨a, ha, hav, haT⟩
+      · obtain ⟨a, ha, hav, haT⟩ := replay_prog E hr v hv
+        obtain ⟨W, hW, hWX, haW⟩ := (C.held_chain hg hX).2 a ha
+        refine ⟨a, ⟨W, hW, hWX.tail ⟨hX, hZ, hp⟩, haW⟩, hav, ?_⟩
+        rw [C.view_stateAt] at haT
+        exact haT.trans hsame.2
+      · rw [C.block_view] at ha
+        refine ⟨a, ⟨Z, hZ, .refl, ha⟩, hav, ?_⟩
+        rw [C.view_stateAt] at haT
+        exact haT.trans hsame.2
+    · obtain ⟨Y, W, i, Q, hAY, hWX, hY, hW, hp, hQ, hv⟩ := ih hsame
+      exact ⟨Y, W, i, Q, hAY, hWX.tail hXZ, hY, hW, hp, hQ, hv⟩
+
+/-- Entry retention follows by discharging only the selected contrary certificate. -/
+theorem FGStoreExecution.entry_kept {ι : Type} {K : QuorumFamily ι P.n}
+    {E : FGExecution P.fg K} (C : FGStoreExecution E acp₀ st)
+    (hg : P.genesisBlock acp₀ ∈ st.tree)
+    (hstep : ∀ Y Z, Y ∈ st.tree → Z ∈ st.tree → Z.parent = some Y.root →
+      E.step (C.stateAt Y.root) (C.embed Z) = some (C.stateAt Z.root))
+    {H : Set (Fin P.n)} {A X T : NodeBlock P ACP}
+    (hAX : st.Anc A X) (hAT : (st.σ A.root).Th = T.root)
+    (hE : ∀ W ∈ st.tree, ∀ a ∈ W.fgPayload, a.T = T.root → a.val ∉ H)
+    (hmeet : ∀ Y Z i Q, st.Anc A Y → st.Anc Z X → Y ∈ st.tree → Z ∈ st.tree →
+      Z.parent = some Y.root →
+      E.CountedQuorum (((C.chains Y.root).map C.embed) ++ [C.embed Z]) i Q →
+      (∀ v ∈ Q, ∃ a, (∃ W ∈ st.tree, st.Anc W Z ∧ a ∈ W.fgPayload) ∧
+        a.val = v ∧ a.T = T.root) → ∃ v ∈ Q, v ∈ H) :
+    (st.σ X.root).h = (st.σ A.root).h ∧ (st.σ X.root).Th = T.root := by
+  by_contra hn
+  obtain ⟨Y, Z, i, Q, hAY, hZX, hY, hZ, hp, hQ, hv⟩ :=
+    C.entry_change_quorum hg hstep hAX hAT hn
+  obtain ⟨v, hvQ, hvH⟩ := hmeet Y Z i Q hAY hZX hY hZ hp hQ hv
+  obtain ⟨a, ⟨W, hW, -, ha⟩, hav, haT⟩ := hv v hvQ
+  exact hE W hW a ha haT (hav ▸ hvH)
 
 /-- The state of a held block is above its justification: `h_j < h`. -/
 theorem hj_lt_h (hr : st.Reachable acp₀) {B : NodeBlock P ACP} (hB : B ∈ st.tree) :
@@ -51,8 +177,28 @@ theorem entry_kept (hr : st.Reachable acp₀) {H : Set (Fin P.n)} (hq : Hᶜ.nca
     {E : NodeBlock P ACP}
     (hE : ∀ W ∈ st.tree, ∀ a ∈ W.fgPayload, a.T = E.root → a.val ∉ H)
     {A X : NodeBlock P ACP} (hAX : st.Anc A X) (hATh : (st.σ A.root).Th = E.root) :
-    (st.σ X.root).h = (st.σ A.root).h ∧ (st.σ X.root).Th = E.root :=
-  Goldilocks.Store.entry_kept P ACP hr hq hE hAX hATh
+    (st.σ X.root).h = (st.σ A.root).h ∧ (st.σ X.root).Th = E.root := by
+  obtain ⟨-, -, hg, -⟩ := Goldilocks.Store.accepted_tree P ACP acp₀ st hr
+  let C := FGStoreExecution.stock hr
+  have hs : ∀ r, C.stateAt r = st.σ r := C.view_stateAt
+  have hb : ∀ B, C.embed B = B.fgView := C.block_view
+  refine C.entry_kept hg (fun Y Z hY hZ hp => ?_) hAX hATh hE ?_
+  · rw [hs, hs, hb]
+    obtain ⟨Y', hY', hYr, ht⟩ := hr.step_σ hZ hp
+    have he : Y' = Y := Option.some.inj
+      ((hY' : st.blocks Y'.root = some Y').symm.trans
+        (hYr ▸ (hY : st.blocks Y.root = some Y)))
+    subst Y'
+    exact ht
+  · intro Y Z i Q _ _ _ _ _ hQ _
+    obtain ⟨-, -, -, -, -, -, -, -, -, hqQ⟩ :=
+      ((FGExecution.stock P.fg).countedQuorum_iff _ _ _).1 hQ
+    rw [QuorumFamily.stock_model, QuorumModel.stock_quorum] at hqQ
+    by_contra! hn
+    have hcard := Set.ncard_le_ncard (s := (↑Q : Set (Fin P.fg.n))) (t := Hᶜ) hn
+    rw [Set.ncard_coe_finset] at hcard
+    change Q.card ≤ (Hᶜ : Set (Fin P.n)).ncard at hcard
+    omega
 
 /-- **A high `Σ.J` is compatible with `B`** when, for every high entry of
 the store that conflicts with `B`, no honest signer has an attestation naming it on a block of
