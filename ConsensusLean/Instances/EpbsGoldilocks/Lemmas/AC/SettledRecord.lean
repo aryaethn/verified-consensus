@@ -24,12 +24,12 @@ variable {ep : EpbsParams} {p : Model.Public}
 
 /-- **A final node** in slot `s`. -/
 def FinalOK (s : Nat) (L : Local ep p) : Prop :=
-  L.outbox = [] ∧ QuietRelease L ∧ PendOK L ∧ PendSlot L ∧ Headers L ∧
+  L.outbox = [] ∧ QuietRelease L ∧ (L.atTick = false → PendOK L ∧ PendSlot L) ∧ Headers L ∧
     (params L).slot L.time = s ∧ AC.NodeChain (sp := params L) L.node ∧
     AC.LockSlot (sp := params L) s L.node
 
 theorem finalOK_iff {s : Nat} {L : Local ep p} : FinalOK s L ↔
-    L.outbox = [] ∧ QuietRelease L ∧ PendOK L ∧ PendSlot L ∧ Headers L ∧
+    L.outbox = [] ∧ QuietRelease L ∧ (L.atTick = false → PendOK L ∧ PendSlot L) ∧ Headers L ∧
       (params L).slot L.time = s ∧ AC.NodeChain (sp := params L) L.node ∧
       AC.LockSlot (sp := params L) s L.node := Iff.rfl
 
@@ -136,15 +136,17 @@ theorem rootOK_iff {L : Local ep p} {R : Nat → Prop} : RootOK L R ↔
 
 /-- **A retry after a calm step is quiet**, and the node stays final apart from its outbox. -/
 theorem retry_after_calm {R : Nat → Prop} {s : Nat} {L V : Local ep p} (hF : FinalOK s L)
-    (hR : RootOK L R) (hc : Calm R L V) (k : Nat) :
-    Calm R L (retry k V) ∧ QuietRelease (retry k V) ∧ PendOK (retry k V) ∧
-      Quietly V (retry k V) := by
-  obtain ⟨-, hq, hp, hps, hh, -, hn, -⟩ := finalOK_iff.mp hF
+    (hR : RootOK L R) (hc : Calm R L V) (k : Nat) (hk : k = 0 ∨ L.atTick = false) :
+    Calm R L (retry k V) ∧ QuietRelease (retry k V) ∧
+      (L.atTick = false → PendOK (retry k V)) ∧ Quietly V (retry k V) := by
+  obtain ⟨-, hq, hpp, hh, -, hn, -⟩ := finalOK_iff.mp hF
   have hr := (AC.nodeChain_iff.mp hn).1
   have hfg := (calm_iff.mp hc).2.2.2.2.2.2.1
+  rcases hk with rfl | hk
+  · exact ⟨hc, hc.quiet hq, fun h => hc.pendOK hr (hpp h).1 (hpp h).2 hR, Quietly.refl V⟩
   obtain ⟨h1, h2, h3⟩ := retry_quietly k (L := V) (by rw [hfg]; exact hr) (hc.headers hh)
-    (hc.quiet hq) (hc.pendOK hr hp hps hR)
-  exact ⟨hc.trans (h1.calm R), h2, h3, h1⟩
+    (hc.quiet hq) (hc.pendOK hr (hpp hk).1 (hpp hk).2 hR)
+  exact ⟨hc.trans (h1.calm R), h2, fun _ => h3, h1⟩
 
 /-- **A payload message of a held slot-`s` block on a settled final-shaped node casts no HEAD.** -/
 theorem payload_quiet_at {s : Nat} {L : Local ep p} (hn : AC.NodeChain (sp := params L) L.node)
@@ -240,7 +242,7 @@ theorem ingest_final {s : Nat} {L : Local ep p} (hF : FinalOK s L) (o : Object p
       AC.LockSlot (sp := params L) s (ingest L o ds).node ∧
       (Sett L → Sett (ingest L o ds)) := by
   classical
-  obtain ⟨-, hq, hp, hps, hh, hs, hn, hls⟩ := finalOK_iff.mp hF
+  obtain ⟨-, hq, -, hh, hs, hn, hls⟩ := finalOK_iff.mp hF
   have quiet : Quietly L (ingest L o ds) → ∃ R, RootOK L R ∧
       (∀ r, R r → ∀ E, o.msg = .data (.ac (.envelope E)) → r = E.root) ∧
       Calm R L (ingest L o ds) ∧
@@ -345,13 +347,15 @@ theorem Calm.weaken {R R' : Nat → Prop} {L U : Local ep p} (h : Calm R L U)
 
 /-- From a calm, quiet, final-shaped successor, the record conclusion. -/
 theorem final_of_calm {R : Nat → Prop} {s : Nat} {L U : Local ep p} (hF : FinalOK s L)
-    (hc : Calm R L U) (hq : QuietRelease U) (hp : PendOK U)
+    (hc : Calm R L U) (hq : QuietRelease U) (hp : L.atTick = false → PendOK U)
     (hn : AC.NodeChain (sp := params U) U.node) (hl : AC.LockSlot (sp := params U) s U.node) :
-    U.outbox = L.outbox ∧ FinalOK s U ∧ Mono L U := by
-  obtain ⟨ho, -, -, hps, hh, hs, -, -⟩ := finalOK_iff.mp hF
+    U.outbox = L.outbox ∧ FinalOK s U ∧ Mono L U ∧ U.atTick = L.atTick := by
+  obtain ⟨ho, -, hpp, hh, hs, -, -⟩ := finalOK_iff.mp hF
   have hk := calm_iff.mp hc
-  exact ⟨hk.1, finalOK_iff.mpr ⟨by rw [hk.1, ho], hq, hp, hc.pendSlot hps, hc.headers hh,
-    by rw [hk.2.2.1]; exact hs, hn, hl⟩, hc.mono⟩
+  have ha : U.atTick = L.atTick := hk.2.2.2.2.2.2.2.1
+  exact ⟨hk.1, finalOK_iff.mpr ⟨by rw [hk.1, ho], hq, fun h => ⟨hp (ha ▸ h),
+    hc.pendSlot (hpp (ha ▸ h)).2⟩, hc.headers hh,
+    by rw [hk.2.2.1]; exact hs, hn, hl⟩, hc.mono, ha⟩
 
 /-- **`final_recordOwn_outbox_stable` at one record.** Recording a drained candidate or a gossip
 wrapper on a final node queues nothing and leaves the node final; settledness persists. -/
@@ -359,10 +363,11 @@ theorem final_record {s : Nat} {L : Local ep p} (hF : FinalOK s L) (o : Object p
     (ds : List (Item p.n × Nat))
     (hc : CandOK L o.msg ∨ Forwarding o ∨ o.msg = .data .forwarded) :
     (recordOwn L o ds).outbox = L.outbox ∧ FinalOK s (recordOwn L o ds) ∧
-      Mono L (recordOwn L o ds) ∧ (Sett L → Sett (recordOwn L o ds)) := by
+      Mono L (recordOwn L o ds) ∧ (Sett L → Sett (recordOwn L o ds)) ∧
+      (recordOwn L o ds).atTick = L.atTick := by
   classical
   have hF' := finalOK_iff.mp hF
-  obtain ⟨-, hq, hp, hps, hh, hs, hn, hls⟩ := hF'
+  obtain ⟨-, hq, -, hh, hs, hn, hls⟩ := hF'
   have hmsg : ∀ i, o.msg ≠ .item i := by
     intro i h
     rcases hc with hc | hw | h'
@@ -376,6 +381,7 @@ theorem final_record {s : Nat} {L : Local ep p} (hF : FinalOK s L) (o : Object p
   obtain ⟨hq1, hqr⟩ := Quietly.release_of_quiet (hcV.quiet hq)
   let k := if L.atTick then 0 else (release (ingest L o ds)).pending.length
   obtain ⟨hcW, hqW, hpW, hqqW⟩ := retry_after_calm hF hR (hcV.trans (hq1.calm R)) k
+    (by by_cases h : L.atTick <;> simp [k, h])
   have hnW := hqqW.nodeChain (hq1.nodeChain hnV)
   have hlW := hqqW.lockSlot (hq1.lockSlot hlV)
   have hsW : Sett L → Sett (retry k (release (ingest L o ds))) :=
@@ -419,12 +425,14 @@ theorem final_record {s : Nat} {L : Local ep p} (hF : FinalOK s L) (o : Object p
       obtain ⟨hn₂, hl₂⟩ := message_chain_slot hnW hlW (by rw [hkW.2.2.1]; exact hs) none m
       obtain ⟨hcF, hqF, hpF, hqqF⟩ := retry_after_calm hF hR' hcV' (if L.atTick then 0 else
         (publish W none (Goldilocks.Node.onMessage W.key W.node W.time m)).pending.length)
-      obtain ⟨h1, h2, h3⟩ := final_of_calm hF hcF hqF hpF (hqqF.nodeChain hn₂) (hqqF.lockSlot hl₂)
-      exact ⟨h1, h2, h3, fun _ => hqqF.sett hsM⟩
-    · exact ⟨(final_of_calm hF hcW hqW hpW hnW hlW).1, (final_of_calm hF hcW hqW hpW hnW hlW).2.1,
-        (final_of_calm hF hcW hqW hpW hnW hlW).2.2, hsW⟩
-  · exact ⟨(final_of_calm hF hcW hqW hpW hnW hlW).1, (final_of_calm hF hcW hqW hpW hnW hlW).2.1,
-      (final_of_calm hF hcW hqW hpW hnW hlW).2.2, hsW⟩
+        (by by_cases h : L.atTick <;> simp [h])
+      obtain ⟨h1, h2, h3, h4⟩ := final_of_calm hF hcF hqF hpF (hqqF.nodeChain hn₂)
+        (hqqF.lockSlot hl₂)
+      exact ⟨h1, h2, h3, fun _ => hqqF.sett hsM, h4⟩
+    · obtain ⟨h1, h2, h3, h4⟩ := final_of_calm hF hcW hqW hpW hnW hlW
+      exact ⟨h1, h2, h3, hsW, h4⟩
+  · obtain ⟨h1, h2, h3, h4⟩ := final_of_calm hF hcW hqW hpW hnW hlW
+    exact ⟨h1, h2, h3, hsW, h4⟩
 
 end Consensus.EpbsGoldilocks.Family
 
