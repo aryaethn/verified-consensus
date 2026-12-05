@@ -63,12 +63,7 @@ theorem jointLock_writer (hv : (epbsSystem ep V).Valid r) {σ : Nat} {l : Lock} 
   · have hj : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
     obtain ⟨j', hj', q, hq, hqs, hse, hko, x, hc, hx⟩ := writer_tickPre v he hw hds l hl
     have hte : r.2.cutTime (j + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
-    have hτH : r.2.cutTime (j + 1) ≤ r.2.horizon := by
-      have hv' : r.2.ExecutionValid := hv
-      simp only [Model.Run.cutTime, List.getElem?_eq_getElem hj]
-      exact (hv'.in_horizon _ (List.getElem_mem hj)).2
-    have hvt : r.2.point.HonestAt v (r.2.cutTime (j + 1)) :=
-      fun hf' => hvH (r.2.faultyAt_mono hτH hf')
+    have hvt : r.2.point.HonestAt v (r.2.cutTime (j + 1)) := hte ▸ hvH
     have hsub := (tickPre_store_sub hv he hw hds).trans (store_subset_honestBlocks hv hj hvt)
     have hc' := (Family.nodeStepOn_tickPre r (Compat.grows_step _ _ fun _ => True) v he hw trivial
       hds (Compat.grows_refl _)).2.1
