@@ -1,6 +1,5 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSources
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
@@ -11,7 +10,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedReads
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedCarryPrior
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
@@ -207,8 +206,6 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) :
     let d := slotStart r B.slot + 6 * r.1.ΔAC
-    let Q := ConfLock r d z (fun _ _ => True)
-    FGAtCastLow r g z d → ConfWalkDomain r z Q → ConfAnchor r z Q →
     PreBaseTipCovered r g d z d (fun _ _ => True) →
     (∀ y j k, j ≤ k → d < r.2.cutTime j → r.2.cutTime k ≤ z →
       ReadyCut r y j → ReadyCut r y k →
@@ -231,7 +228,7 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
       RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k)) ∧
     ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
       RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
-  intro d Q hFGLow hDom hAnc pre head batch keep
+  intro d pre head batch keep
   have : Nonempty V := ⟨r.2.key B.proposer⟩
   have htime := proposed_evtTime hB.1
   have hslotMargin : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot := by
@@ -244,16 +241,11 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
   have hdz : d ≤ z := by simpa only [htime] using deadline
   have hmargin : g + 6 * r.1.ΔAC ≤ d := by
     linarith only [le_max_left g 0, r.1.ΔAC_pos, hb]
-  have carried := carriedOn_confLock_healed hclean.1 hclean.2 hD hAdm hb hbu hFGLow hDom hAnc
-  have carry := confirmationCarried_iff.mpr carried
-  have early := carried.mono le_rfl hdz
-  have same := sameSlotConfirmationsComparable_of_drained hclean.1 hclean.2 hD hmargin
-    (fun _ _ => True)
   refine ⟨?_, ?_, ?_⟩
   · intro y w j k hj hk hjz hkz hy hw
     rw [htime] at hj hk
-    exact confirmedReads_compatible_of_healedQ hclean.1 hclean.2 hD hAdm
-      carry early same (fun _ _ _ _ _ _ _ _ _ => trivial) pre hy hw hj hk hjz hkz
+    exact healedReads_compatible_drained hclean.1 hclean.2 hD hAdm hb hbu le_rfl hdz pre
+      hy hw hj hk hjz hkz
   · intro y j k hjk hj hkz hy hk
     rw [htime] at hj
     have hon : HonestCut r y k := ⟨hk.1, hk.2.1⟩
@@ -261,9 +253,13 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     · apply source_extends_confirmed_of_honestCut hclean.1 hon
       rw [hf]
       exact Or.inl (finalized_pending_runExtends hclean.1 hclean.2 hjk hon)
+    have carried := carriedOn_confLock_drained hclean.1 hclean.2 hD hAdm hb hbu
+    have same := sameSlotConfirmationsComparable_of_drained hclean.1 hclean.2 hD hmargin
+      (fun _ _ => True)
     exact confirmed_forward_of_comparable_writes hclean hjk hon
       (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD hAdm
-        carry early same (fun _ _ _ _ _ _ _ _ _ => trivial) pre le_rfl hjk hy hk hj hkz)
+        (confirmationCarried_iff.mpr carried) (carried.mono le_rfl hdz) same
+        (fun _ _ _ _ _ _ _ _ _ => trivial) pre le_rfl hjk hy hk hj hkz)
       (head y j k hjk hj hkz hy hk hf)
   · intro y t ht hz hy
     have hdt : d ≤ t := by simpa only [htime] using ht
