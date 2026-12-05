@@ -2,12 +2,124 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.Participation
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Rows.ProjectedTrace
 import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Run.GoldilocksAC
+import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.Shape
+import ConsensusLean.Lemmas.Model.Objects
 
 public section
 
 namespace Consensus.Goldilocks.Dynasty
 
 open Shape Goldilocks.AsChainShape
+
+section Receipt
+
+variable {sp : AC.ACParams} {R : Registry sp.n} {binding : VoteBinding}
+
+/-- A received AC message cut is produced by decoding this object as a
+message; a block's AC follow-up cannot introduce a message call. -/
+theorem processOneCuts_message_origin (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (l : ACLabel (goldilocksNode sp)) (v : AC.Vote sp.n)
+    (hl : Cut.ac l ∈ Simulation.processOneCuts io hs st o)
+    (hv : l.call = .message v) :
+    Goldilocks.NodeAsChainShape.canonEvent (wireCodec sp binding io) hs o =
+      some (.message v) := by
+  cases he : Goldilocks.NodeAsChainShape.canonEvent (wireCodec sp binding io) hs o with
+  | none => rw [Simulation.processOneCuts_none io hs st o he] at hl; cases hl
+  | some e =>
+    cases e with
+    | tick x due =>
+      unfold Goldilocks.NodeAsChainShape.canonEvent at he
+      split at he <;> cases he
+    | restart =>
+      unfold Goldilocks.NodeAsChainShape.canonEvent at he
+      split at he <;> cases he
+    | attestation a =>
+      rw [Simulation.processOneCuts_attestation io hs st o a he] at hl
+      simp only [Node.onAttestation, List.mem_singleton] at hl
+      cases hl
+    | message m =>
+      rw [Simulation.processOneCuts_message io hs st o m he] at hl
+      simp only [Node.onMessage, Node.acCall, List.mem_singleton, Cut.ac.injEq] at hl
+      subst l
+      cases hv
+      rfl
+    | block b =>
+      rw [Simulation.processOneCuts_block io hs st o b he] at hl
+      rcases Node.onBlock_cuts_cases AsChainShape.encodeAC st.envelope.self
+        st.envelope.now st.node b with h | h | ⟨fg, _, _, h⟩
+      · rw [h] at hl; cases hl
+      · rw [h] at hl
+        simp only [List.mem_singleton] at hl
+        cases hl
+      · rw [h] at hl
+        simp only [Node.acCall, List.mem_cons, List.not_mem_nil, or_false,
+          Cut.ac.injEq] at hl
+        rcases hl with hl | hl
+        · cases hl
+        subst l
+        cases hv
+
+mutual
+/-- Recursive receipt traversal keeps the exact carried object that decoded
+to a message, including the refusal branch which does not visit children. -/
+theorem visitCuts_message_origin (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (l : ACLabel (goldilocksNode sp)) (v : AC.Vote sp.n)
+    (hl : Cut.ac l ∈ Simulation.visitCuts io hs st o) (hv : l.call = .message v) :
+    ∃ w ∈ o.parts,
+      Goldilocks.NodeAsChainShape.canonEvent (wireCodec sp binding io) hs w =
+        some (.message v) := by
+  classical
+  cases o with
+  | mk a m cs =>
+    rw [Simulation.visitCuts_mk] at hl
+    dsimp only at hl
+    split at hl
+    · exact ⟨_, Model.Obj.Contains.refl _,
+        processOneCuts_message_origin io hs st _ l v hl hv⟩
+    · rcases List.mem_append.mp hl with hl | hl
+      · exact ⟨_, Model.Obj.Contains.refl _,
+          processOneCuts_message_origin io hs st _ l v hl hv⟩
+      · obtain ⟨w, hw, hd⟩ := visitListCuts_message_origin io hs _ cs l v hl hv
+        obtain ⟨c, hc, hw⟩ := List.mem_flatMap.mp hw
+        exact ⟨w, Model.Obj.Contains.step hc hw, hd⟩
+
+theorem visitListCuts_message_origin (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
+    (os : List (Wire sp.n binding)) (l : ACLabel (goldilocksNode sp)) (v : AC.Vote sp.n)
+    (hl : Cut.ac l ∈ Simulation.visitListCuts io hs st os) (hv : l.call = .message v) :
+    ∃ w ∈ os.flatMap Model.Obj.parts,
+      Goldilocks.NodeAsChainShape.canonEvent (wireCodec sp binding io) hs w =
+        some (.message v) := by
+  cases os with
+  | nil => rw [Simulation.visitListCuts_nil] at hl; cases hl
+  | cons o os =>
+    rw [Simulation.visitListCuts_cons] at hl
+    rcases List.mem_append.mp hl with hl | hl
+    · obtain ⟨w, hw, hd⟩ := visitCuts_message_origin io hs st o l v hl hv
+      exact ⟨w, List.mem_append_left _ hw, hd⟩
+    · obtain ⟨w, hw, hd⟩ := visitListCuts_message_origin io hs _ os l v hl hv
+      exact ⟨w, List.mem_append_right _ hw, hd⟩
+end
+
+/-- The origin object passed the actual receiver's vote credential check. -/
+theorem visitCuts_message_verified (io : VoteAuth sp.n binding)
+    (hs : List (Blocks.Header Info × Nat)) (st : AsChainShape.State sp R binding)
+    (o : Wire sp.n binding) (l : ACLabel (goldilocksNode sp)) (v : AC.Vote sp.n)
+    (hl : Cut.ac l ∈ Simulation.visitCuts io hs st o) (hv : l.call = .message v) :
+    ∃ w ∈ o.parts, ∃ data token,
+      decodeVote sp.n data = some v ∧
+      io.check v.val (binding.voteRole v.slot) data token = true := by
+  obtain ⟨w, hw, hd⟩ := visitCuts_message_origin io hs st o l v hl hv
+  have hm : decodeVoteObj sp io w = some v := by
+    unfold Goldilocks.NodeAsChainShape.canonEvent at hd
+    split at hd <;> cases hd
+    assumption
+  obtain ⟨data, token, hd, hc⟩ := Goldilocks.Simulation.decodeVoteObj_verified io hm
+  exact ⟨w, hw, data, token, hd, hc⟩
+
+end Receipt
 
 variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
   (S : Setup) (P : ∀ n, Valset.FGPolicy n)
