@@ -35,7 +35,7 @@ Confirmation witnesses keep the tally's slot and refined node. The same engine e
 make more than one AC call, and a regular result can be vetoed without ceasing to be an event. -/
 
 -- Keep call-level selection, read agreement, and frame provenance alongside their consumers.
-set_option linter.style.longFile 2800
+set_option linter.style.longFile 2900
 
 public section
 
@@ -568,6 +568,74 @@ private theorem regular_relay_deadline {y : V} {j s : Nat} {sent : Time}
   rw [hread]
   push_cast
   linarith
+
+/-- At a successor HEAD cast, the previous-slot HEAD service deadline has already
+passed and lies strictly before the freeze. -/
+theorem nextSlot_head_relay_deadline (hv : (epbsSystem ep V).Valid r)
+    {a c : HeadVote (Fintype.card V)} {i j : Nat} (ha : EmittedAt r a i)
+    (hc : EmittedAt r c j) (hs : c.slot = a.slot + 1) {k : Nat} (hk : k ≤ j) :
+    deadline r (r.2.key c.signer) k (evtTime r i) r.1.ΔAC <
+      4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC ∧
+    4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC < evtTime r j := by
+  obtain ⟨Q, hQ, hQa, _⟩ := emittedAt_iff.mp ha
+  obtain ⟨R, hR, hRc, _⟩ := emittedAt_iff.mp hc
+  obtain ⟨_, _, _, hia⟩ := head_cast_sends hv hQ hQa
+  obtain ⟨_, _, hjc, _⟩ := head_cast_sends hv hR hRc
+  have hr := head_cast_restarts hv hR hRc
+  rw [hs, Nat.add_sub_cancel] at hr
+  have hd := Family.deadline_le (r := r) (y := r.2.key c.signer) (k := k)
+    (τ := evtTime r i) (δ := r.1.ΔAC) (fun l hl hR => hr l (hl.trans hk) hR)
+  have hm : max (evtTime r i) (4 * r.1.ΔAC * a.slot) ≤
+      4 * r.1.ΔAC * a.slot + r.1.ΔAC := max_le hia (by linarith [r.1.ΔAC_pos])
+  rw [hs] at hjc
+  push_cast at hjc
+  constructor <;> linarith [r.1.ΔAC_pos]
+
+/-- Call-indexed service retains the previous-slot ballot or its equivocation
+evidence before the successor freeze, in the consuming entry's pre-state. -/
+theorem nextSlot_head_relay_at_call (hv : (epbsSystem ep V).Valid r)
+    (svc : ACServiceBefore r r.2.horizon)
+    {a c : HeadVote (Fintype.card V)} {i j p : Nat} (ha : EmittedAt r a i)
+    (hc : EmittedAt r c j) (hs : c.slot = a.slot + 1)
+    {e : LogEntry (Family.params (Reads.atCut r (r.2.key c.signer) j))}
+    (he : (eventLog r (r.2.key c.signer) j)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r (r.2.key c.signer) j)))}
+    (hℓ : e.cut = .ac ℓ) (huse : Consumes e (evtTime r j) (.head a)) :
+    RetainedBefore e.acPre (.head a) (4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC) := by
+  obtain ⟨Q, hQ, hQa, hhonA⟩ := emittedAt_iff.mp ha
+  obtain ⟨R, hR, hRc, hhonC⟩ := emittedAt_iff.mp hc
+  obtain ⟨hSend, hi, hia, _⟩ := head_cast_sends hv hQ hQa
+  obtain ⟨hCall, hj, _, _⟩ := head_cast_sends hv hR hRc
+  have hΔ := r.1.ΔAC_pos
+  have hi0 : 0 ≤ evtTime r i := (by positivity : 0 ≤ 4 * r.1.ΔAC * a.slot).trans hia
+  have hjh := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
+    (j + 1) hCall.2.1
+  obtain ⟨hd, hf⟩ := nextSlot_head_relay_deadline hv ha hc hs (k := j) le_rfl
+  have hdj := (hd.trans hf).le
+  obtain ⟨use, he', k, _, _, hkj, _, _, _, hKeep⟩ :=
+    svc.message _ i (.head a) (hi ▸ hhonA) hSend hi0 _ j p e ℓ (hj ▸ hhonC) he hℓ
+      (hdj.trans hjh) hdj
+  have hue : use = e := Option.some.inj (he'.symm.trans he)
+  subst use
+  have hk : k ≤ j := hkj.elim (fun h => h.le) (fun h => h.1.le)
+  have hdf := (nextSlot_head_relay_deadline hv ha hc hs hk).1
+  have hkeep := hKeep huse
+  change Pool.counts (e.acPre.heads.filter fun z => decide
+    (z.2 < deadline r (r.2.key c.signer) k (evtTime r i) r.1.ΔAC)) a at hkeep
+  change Pool.counts (e.acPre.heads.filter fun z => decide
+    (z.2 < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC)) a
+  have incl : ∀ v, v ∈ ((e.acPre.heads.filter fun z => decide
+      (z.2 < deadline r (r.2.key c.signer) k (evtTime r i) r.1.ΔAC)).map Prod.fst) →
+      v ∈ ((e.acPre.heads.filter fun z => decide
+      (z.2 < 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC)).map Prod.fst) := by
+    intro v hv
+    obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hv
+    obtain ⟨hz, hst⟩ := List.mem_filter.mp hz
+    have hf' := (of_decide_eq_true hst).trans hdf
+    exact List.mem_map.mpr ⟨z, List.mem_filter.mpr ⟨hz, decide_eq_true hf'⟩, rfl⟩
+  rcases hkeep with h | ⟨u, hu, v, hv, hne, hus, hvs, huk, hvk⟩
+  · exact Or.inl (incl _ h)
+  · exact Or.inr ⟨u, incl _ hu, v, incl _ hv, hne, hus, hvs, huk, hvk⟩
 
 section RestartTrace
 
