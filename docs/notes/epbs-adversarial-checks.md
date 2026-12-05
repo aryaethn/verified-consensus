@@ -2056,3 +2056,67 @@ Option (B) stays shelved.
   - D1 can carry that boundary as a named premise, `hmax_p ≥ h(q.F) + 1` at the proposal.
   - Or D1 can require `Q.slot ≥ u + 1` in the replay's uses. Consumers sit at slots well above u.
 - **Status:** argued, not mechanised.
+
+## 19. FG timeouts on an adversarial line
+
+The question: §14c assumed that W's step to `h(P) + 2` is a justification. Can an FG timeout raise
+heights along an adversarial line `B → … → W` instead, while the honest votes stay at P?
+
+### Stock comparison (Goldilocks)
+
+- **The FG is shared.** `timesOut` needs `q ≤ |prog|` and `ThSlot + δt ≤ s`
+  (`Goldilocks/Spec/FG/State.lean:205-206`).
+- **Prog bits come only from rows naming the chain's own entry.** That is
+  `a.h = σ.h ∧ a.T = σ.Th` (`processAtt`, `validAtt`). Stock's outage geometry
+  (`above_of_hi_height_at`, `Lemmas/Growing/Outage/S5Geometry.lean:46`) relies on the same fact.
+- **ePBS can mirror this unchanged.**
+
+### (1) Timeouts need the same honest rows as justification
+
+- **A timeout step needs a quorum of rows naming the entry.** For a chain to leave height h by
+  timeout, the block needs q rows (target or timeout) naming the chain's entry at h.
+- **Each of those rows names its signer's source entry.** Every honest row, target or timeout, names
+  its source's entry: `createAtt_names_source_entry`, checked in `scratch/adv2/PersistsFGViability.lean`.
+  The timeout variant comes from the same `heightPair` (`Goldilocks/Spec/FG/Client.lean:63-67`).
+- **A quorum has an honest row.** `q > faulty` under Healthy (`quorum_has_honest`).
+- **So either kind of step needs an honest source on that line at that height.** Raising the
+  adversarial line by timeout is no easier than by justification.
+- **For general `Q.slot`, including pre-drain and pre-GST, timeouts are not excluded.** Old honest
+  rows, from pre-GST camps, stay valid for their entry forever. So an adversarial line can rise
+  through heights `≤ H + 1` by timeout using them.
+- **For the replay's consumers, with `Q.slot ≥ u + 1`, timeouts are excluded except through (C):**
+  - **Steps at heights `≤ H` are irrelevant.**
+    - Every honest slot-k ballot has `k ≥ u`, so `hHigh_of_drained` makes it name a block of height
+      `≥ H + 1`.
+    - Relay gives those blocks to p and to q by the freeze, so both have `hmax ≥ H + 1`.
+    - A parent P with `h(P) ≤ H − 1` is then non-viable symmetrically at p and q, so the split
+      decisions agree.
+    - And the walks follow the honest high votes, not a line stalled at P.
+  - **Steps above H need post-reset honest sources on W's line.**
+    - A step from `h(W) − 1 ≥ H + 1` (timeout or justification) needs an honest row naming the entry
+      X at `h(W) − 1`.
+    - That row was signed after the reset signature (F1). Its source is at or above X.
+    - `toFG` takes the source as the deepest domain ancestor of a live fast-lock target
+      (`Spec/AC.lean:401-407`), so the source lies below some honest post-reset high fast lock.
+    - So X lies under an honest post-reset high fast lock. If that lock is off the honest line, that
+      is a failure of (C). If it is on the honest line, the honest votes cross B, as in §14c.
+
+### (2) The form OH should state
+
+- **`PostResetCoherent`, derived rather than assumed.** For every block W in an honest store with
+  `h(W) ≥ H + 2`, the entry X of W's chain at height `h(W) − 1` lies below the target beacon of an
+  honest post-reset high fast lock.
+- **Its supply:**
+  - `createAtt_names_source_entry`;
+  - `quorum_has_honest`, under the Healthy fault bound at the horizon;
+  - `toFG`'s fast-lock definition;
+  - F1 (no honest signature above H before the reset).
+- **What remains is (C)'s compatibility of those locks with the honest line.**
+- **Restriction:** `Q.slot ≥ u + 1`, which puts the honest slot-k ballots at `k ≥ u` so that
+  `hHigh_of_drained` applies.
+- **The boundary `Q.slot = u`** is the same open boundary as in §17 (3).
+
+### (3) No trace
+
+- In the consumers' range, a timeout raise is excluded by the same quorum fact as a justification.
+- Outside that range, at `Q.slot ≤ u`, no frozen row consumes the replay.
