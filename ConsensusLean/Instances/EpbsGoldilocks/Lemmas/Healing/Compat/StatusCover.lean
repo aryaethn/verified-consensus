@@ -164,7 +164,7 @@ theorem statusCoverInput_of_views (hv : (epbsSystem ep V).Valid r)
     nlinarith
   have hg : g ≤ 4 * r.1.ΔAC * ((c.slot - 1 - 1 : Nat) : Int) :=
     (hQg L n hL).trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (by omega)) (by linarith))
-  obtain ⟨H, hH, hHc, hHa⟩ := honestViewMajority_iff.mp hM _ j q (c.slot - 1) hi hvj hq hk hqs
+  obtain ⟨H, hH, hHc, -, hHa⟩ := honestViewMajority_iff.mp hM _ j q (c.slot - 1) hi hvj hq hk hqs
     (by omega) hg hz (hFB L n hL _ j _ (by omega) hvj)
     fun a j' ha _ => honestTargetSlot_iff.mp (honestTargetSlot_of_run hv hnc) a j' ha
   obtain ⟨st, hr, -, hsub, hfr⟩ :=

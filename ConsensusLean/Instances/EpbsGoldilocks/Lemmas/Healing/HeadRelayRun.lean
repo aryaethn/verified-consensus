@@ -634,6 +634,61 @@ theorem regular_event (hv : (epbsSystem ep V).Valid r) (y : V) {i : Nat}
         (fun ev' h => by rw [hev] at h; cases h; exact hn)
       exact (talliesAt_nil (by rw [h1]) hq).elim
 
+/-- **A voter tally of an event** is read by a walk of an AC call of the event on a state `A`
+whose pool lies between the cuts around it, with the cut's restart time, at a time at most the
+event's. -/
+theorem voter_event (hv : (epbsSystem ep V).Valid r) (y : V) {i : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y i) (hk : q.kind = .voter) :
+    i < r.2.events.length ∧ eventLog r y i ≠ [] ∧ (∀ w, r.2.events[i]? ≠ some (.restart y w)) ∧
+      q.time ≤ evtTime r i ∧ ∃ A : State (Fintype.card V),
+        AC.VoterTally (sp := params (Reads.atCut r y i)) A q ∧
+        (∀ x ∈ (Reads.atCut r y i).node.ac.heads, x ∈ A.heads) ∧
+        (∀ x ∈ A.heads, x ∈ (Reads.atCut r y (i + 1)).node.ac.heads) ∧
+        A.restartTime = (Reads.atCut r y i).node.ac.restartTime ∧
+        RegFrame (Reads.atCut r y i) (Reads.atCut r y (i + 1)) A q := by
+  cases hev : r.2.events[i]? with
+  | none =>
+    obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i) (fun ev h => by simp [hev] at h)
+    exact (talliesAt_nil (by rw [h1]) hq).elim
+  | some ev =>
+    have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
+    have ht0 : 0 ≤ ev.time := (hv.in_horizon ev (List.mem_of_getElem? hev)).1
+    have hT : evtTime r i = ev.time := evtTime_of hev
+    have hb := poolBound_atCut hv y hil (poolInv hv y i)
+    by_cases hn : ev.node = y
+    · have main (hF : HeadFrame ev.time (Reads.atCut r y i) (Reads.atCut r y (i + 1))
+          (eventLog r y i)) (hnr : ∀ w, r.2.events[i]? ≠ some (.restart y w)) :
+          i < r.2.events.length ∧ eventLog r y i ≠ [] ∧
+          (∀ w, r.2.events[i]? ≠ some (.restart y w)) ∧ q.time ≤ evtTime r i ∧
+          ∃ A : State (Fintype.card V), AC.VoterTally (sp := params (Reads.atCut r y i)) A q ∧
+            (∀ x ∈ (Reads.atCut r y i).node.ac.heads, x ∈ A.heads) ∧
+            (∀ x ∈ A.heads, x ∈ (Reads.atCut r y (i + 1)).node.ac.heads) ∧
+            A.restartTime = (Reads.atCut r y i).node.ac.restartTime ∧
+            RegFrame (Reads.atCut r y i) (Reads.atCut r y (i + 1)) A q := by
+        obtain ⟨qs, hqs, hall⟩ := voterLog_iff.mp hF.voter
+        simp only [Reads.talliesAt, hqs, List.length_append, Nat.add_sub_cancel, List.take_append,
+          List.take_length, Nat.sub_self, List.take_zero, List.append_nil] at hq
+        obtain ⟨⟨e, he, -⟩, W, hV, h3, h1, h2, h4, h5⟩ := hall q (List.mem_reverse.mp hq) hk
+        exact ⟨hil, List.ne_nil_of_mem he, hnr, hT ▸ h4 (hT ▸ hb), W, hV, h1, h2, h3, h5⟩
+      cases ev with
+      | tick w t =>
+        obtain rfl : w = y := hn
+        have := main (HeadFrame.event (t := t) w ht0 (Or.inl hev)) fun w' h => by
+          rw [hev] at h; cases h
+        simpa only [hev] using this
+      | deliver w o t =>
+        obtain rfl : w = y := hn
+        have := main (HeadFrame.event (t := t) w ht0 (Or.inr ⟨o, hev⟩)) fun w' h => by
+          rw [hev] at h; cases h
+        simpa only [hev] using this
+      | restart w t =>
+        have hn' : w = y := hn
+        rw [hn'] at hev
+        exact (talliesAt_nil (atCut_succ_restart_tallies y hev) hq).elim
+    · obtain ⟨h1, -⟩ := atCut_succ_other (r := r) y (i := i)
+        (fun ev' h => by rw [hev] at h; cases h; exact hn)
+      exact (talliesAt_nil (by rw [h1]) hq).elim
+
 /-- **The store log of every event**: `StoreLog` from the cut before it to the cut after it, at
 its time. -/
 private theorem storeLog_event (hv : (epbsSystem ep V).Valid r) (y : V) (i : Nat) :
