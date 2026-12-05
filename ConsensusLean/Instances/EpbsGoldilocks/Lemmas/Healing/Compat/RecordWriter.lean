@@ -1155,6 +1155,109 @@ private theorem lastWrite_deliver (hv : (epbsSystem ep V).Valid r) (nd : EngineN
   simp only [runDutiesLog, foldLog]
   exact ((h0.trans h1).trans h2).trans h3
 
+/-- The duty fold's node and log do not depend on its accumulated candidates or prior log. -/
+private theorem runDutiesLog_cons (y : V) (nd : EngineNode ep r.1) (d : Duty) (ds : List Duty) :
+    (runDutiesLog r.2 y nd (d :: ds)).1.1 =
+        (runDutiesLog r.2 y (dutyStepLog r.2 y nd d).1.1 ds).1.1 ∧
+      (runDutiesLog r.2 y nd (d :: ds)).2 =
+        (dutyStepLog r.2 y nd d).2 ++ (runDutiesLog r.2 y (dutyStepLog r.2 y nd d).1.1 ds).2 := by
+  let f := fun (acc : EngineNode ep r.1 × List (protoOf (epbsFamily ep) r.1).Object) (d : Duty) =>
+    let u := dutyStepLog r.2 y acc.1 d
+    ((u.1.1, acc.2 ++ u.1.2), u.2)
+  let F := fun (acc : (EngineNode ep r.1 × List (protoOf (epbsFamily ep) r.1).Object) ×
+      List (LogEntry (Family.params nd.st))) (d : Duty) =>
+    let u := f acc.1 d
+    (u.1, acc.2 ++ u.2)
+  have key : ∀ (ds : List Duty) (n : EngineNode ep r.1)
+      (o o' : List (protoOf (epbsFamily ep) r.1).Object)
+      (l : List (LogEntry (Family.params nd.st))),
+      (ds.foldl F ((n, o), l)).1.1 = (ds.foldl F ((n, o'), [])).1.1 ∧
+        (ds.foldl F ((n, o), l)).2 = l ++ (ds.foldl F ((n, o'), [])).2 := by
+    intro ds
+    induction ds with
+    | nil => intro n o o' l; exact ⟨rfl, (List.append_nil l).symm⟩
+    | cons d ds ih =>
+      intro n o o' l
+      simp only [List.foldl_cons]
+      obtain ⟨h1, h2⟩ := ih (dutyStepLog r.2 y n d).1.1 (o ++ (dutyStepLog r.2 y n d).1.2) []
+        (l ++ (dutyStepLog r.2 y n d).2)
+      obtain ⟨h3, h4⟩ := ih (dutyStepLog r.2 y n d).1.1 (o' ++ (dutyStepLog r.2 y n d).1.2) []
+        ([] ++ (dutyStepLog r.2 y n d).2)
+      refine ⟨h1.trans h3.symm, ?_⟩
+      change (ds.foldl F (((dutyStepLog r.2 y n d).1.1, o ++ (dutyStepLog r.2 y n d).1.2),
+          l ++ (dutyStepLog r.2 y n d).2)).2 = l ++ (ds.foldl F
+          (((dutyStepLog r.2 y n d).1.1, o' ++ (dutyStepLog r.2 y n d).1.2),
+          [] ++ (dutyStepLog r.2 y n d).2)).2
+      rw [h2, h4, List.nil_append, List.append_assoc]
+  unfold runDutiesLog foldLog
+  simp only [List.foldl_cons]
+  obtain ⟨h1, h2⟩ := key ds (dutyStepLog r.2 y nd d).1.1 ([] ++ (dutyStepLog r.2 y nd d).1.2) []
+    ([] ++ (dutyStepLog r.2 y nd d).2)
+  exact ⟨h1, h2.trans (by rw [List.nil_append])⟩
+
+/-- **A tick's log after its first entry.** At an awake, selected tick, the log starts with the
+tick call's entry `e`, after which the node's record is `e`'s post-record; the rest of the log
+leaves it or writes it (`LastWrite`). -/
+private theorem lastWrite_tick_first (nd : EngineNode ep r.1) (y : V) (t : Time)
+    (haw : r.1.awake y t = true) (hsel : r.2.ownKey y ∈ r.2.sel .localDuty) :
+    ∃ (e : LogEntry (Family.params nd.st)) (rest : List (LogEntry (Family.params nd.st)))
+      (U : Local ep (pubOf r.1)),
+      (tickLog r.2 nd y t).2 = e :: rest ∧ U.node.ac.latestConfirmed = e.acPost.latestConfirmed ∧
+        LastWrite t U (tickLog r.2 nd y t).1.1.st rest := by
+  let P := protoOf (epbsFamily ep) r.1
+  let start : EngineNode ep r.1 := ⟨P.clock nd.st t (mempool r.2.inbox y t), nd.seen⟩
+  obtain ⟨ds, hds⟩ : ∃ ds, P.duties t = .tick t :: ds := ⟨_, rfl⟩
+  have hdsT : ∀ d ∈ ds, ∀ u, d = .tick u ∨ d = .receive u → u = t := fun d hd u hu =>
+    duties_time r (Or.inl (hds ▸ List.mem_cons_of_mem _ hd)) hu
+  have hr : P.role (.tick t) = .localDuty := rfl
+  have hst : start.st.time = t := rfl
+  let a := actLog start.st (.tick t)
+  let b := releaseAllLog r.2 y (some (.tick t)) ⟨a.1.1, start.seen⟩
+    (r.2.signedCandidate y (.tick t) a.1.2)
+  have hu : dutyStepLog r.2 y start (.tick t) = (b.1, a.2 ++ b.2) := by
+    have hk : r.2.ownKey y ∈ r.2.sel (P.role (.tick t)) := hr ▸ hsel
+    simp only [dutyStepLog]
+    exact ite_eq_left_of_eq_true _ _ (eq_true hk)
+  obtain ⟨e, ha2, hea⟩ : ∃ e, a.2 = [e] ∧
+      e.acPost.latestConfirmed = a.1.1.node.ac.latestConfirmed := ⟨_, rfl, rfl⟩
+  have hat : a.1.1.time = t := by
+    have h := congrArg Prod.snd (act_key_time start.st (.tick t))
+    simp only at h
+    have ha : a.1.1 = (act start.st (.tick t)).1 := congrArg Prod.fst (actLog_state _ _)
+    rw [ha]
+    exact h.trans hst
+  have hab : LastWrite t a.1.1 b.1.1.st b.2 :=
+    lastWrite_releaseAll r y (some (.tick t)) _ ⟨a.1.1, start.seen⟩ hat
+  have hbt : b.1.1.st.time = t := by
+    have h := (dutyStepLog_ok r y start (.tick t) (fun u hu => by
+      rcases hu with hu | hu <;> cases hu; rfl) (Or.inl hst)).1
+    rwa [hu] at h
+  obtain ⟨hc1, hc2⟩ := runDutiesLog_cons r y start (.tick t) ds
+  rw [hu] at hc1 hc2
+  have hmid := lastWrite_runDuties r y b.1.1 ds hdsT hbt
+  let R := runDutiesLog r.2 y start (P.duties t)
+  have hRt : R.1.1.st.time = t := (runDutiesLog_ok r y start (P.duties t)
+    (fun d hd u hu => duties_time r (Or.inl hd) hu) hst).1
+  have hfin := lastWrite_releaseAll r y none (gossipCandidates P R.1.1.st t) R.1.1 hRt
+  have hR1 : R.1.1 = (runDutiesLog r.2 y b.1.1 ds).1.1 := by
+    change (runDutiesLog r.2 y start (P.duties t)).1.1 = _
+    rw [hds]; exact hc1
+  have hR2 : R.2 = (a.2 ++ b.2) ++ (runDutiesLog r.2 y b.1.1 ds).2 := by
+    change (runDutiesLog r.2 y start (P.duties t)).2 = _
+    rw [hds]; exact hc2
+  refine ⟨e, b.2 ++ (runDutiesLog r.2 y b.1.1 ds).2 ++
+    (releaseAllLog r.2 y none R.1.1 (gossipCandidates P R.1.1.st t)).2, a.1.1, ?_, ?_, ?_⟩
+  · simp only [tickLog, haw, ↓reduceIte]
+    change R.2 ++ (releaseAllLog r.2 y none R.1.1 (gossipCandidates P R.1.1.st t)).2 = _
+    rw [hR2, ha2]
+    simp only [List.cons_append, List.nil_append, List.append_assoc]
+  · exact hea.symm
+  · simp only [tickLog, haw, ↓reduceIte]
+    change LastWrite t a.1.1
+      (releaseAllLog r.2 y none R.1.1 (gossipCandidates P R.1.1.st t)).1.1.st _
+    have h2 := hab.trans (hR1 ▸ hmid)
+    exact (h2.trans (hR1 ▸ hfin))
+
 /-- **Across one event, the record of `y` is unchanged or is the last write of an AC entry of
 the event's log.** -/
 theorem lastWrite_atCut (hv : (epbsSystem ep V).Valid r) (y : V) (j : Nat) :
@@ -1205,6 +1308,32 @@ theorem lastWrite_atCut (hv : (epbsSystem ep V).Valid r) (y : V) (j : Nat) :
         exact .of_eq rfl
       · simp only [Model.Run.step, Function.update_of_ne hw, hw, ↓reduceIte]
         exact .of_eq rfl
+
+/-- **After a tick's first entry.** At an awake, selected tick event `g` of `y`, the log starts
+with the tick call's entry `e`; the record after the event is `e`'s post-record, or the value an
+AC entry at a later position of the log writes (`RecordWrite`). -/
+theorem tick_record_after_first (y : V) {g : Nat} {t : Time}
+    (he : r.2.events[g]? = some (.tick y t)) (haw : r.1.awake y t = true)
+    (hsel : r.2.ownKey y ∈ r.2.sel .localDuty) :
+    ∃ e, (eventLog r y g)[0]? = some e ∧
+      ((Reads.atCut r y (g + 1)).node.ac.latestConfirmed = e.acPost.latestConfirmed ∨
+        ∃ p, 0 < p ∧ ∃ e', (eventLog r y g)[p]? = some e' ∧ ∃ ℓ, e'.cut = .ac ℓ ∧
+          RecordWrite e' ℓ (evtTime r g) (Reads.atCut r y (g + 1)).node.ac.latestConfirmed) := by
+  have ht : evtTime r g = t := by simp only [evtTime, Model.Run.cutTime, he, Event.time]
+  have hlog : eventLog r y g = (tickLog r.2 (r.2.stateBefore g y) y t).2 := by
+    simp only [eventLog, he, ↓reduceIte]
+  have hcut : Reads.atCut r y (g + 1) = (tickLog r.2 (r.2.stateBefore g y) y t).1.1.st := by
+    unfold Reads.atCut
+    rw [r.2.stateBefore_succ he]
+    simp only [Model.Run.step, Function.update_self]
+    rw [← tickLog_state]
+  obtain ⟨e, rest, U, hes, hU, hw⟩ := lastWrite_tick_first r (r.2.stateBefore g y) y t haw hsel
+  refine ⟨e, by rw [hlog, hes]; rfl, ?_⟩
+  rw [hcut, ht, hlog, hes]
+  rcases hw with h | ⟨e', he', ℓ, hℓ, hw⟩
+  · exact Or.inl (h.trans hU)
+  · obtain ⟨p, hp⟩ := List.getElem?_of_mem he'
+    exact Or.inr ⟨p + 1, by omega, e', by simpa using hp, ℓ, hℓ, hw⟩
 
 /-- **The writer of the record at a cut.** The record of `y` at cut `i` is the genesis node, or
 the value written (`RecordWrite`) by the AC entry at position `p` of `y`'s log of an event
