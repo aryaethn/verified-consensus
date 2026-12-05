@@ -17,6 +17,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
@@ -46,7 +47,7 @@ Confirmation witnesses keep the tally's slot and refined node. The same engine e
 make more than one AC call, and a regular result can be vetoed without ceasing to be an event. -/
 
 -- Keep read agreement and frame provenance alongside their consumers.
-set_option linter.style.longFile 3200
+set_option linter.style.longFile 3300
 
 public section
 
@@ -1959,7 +1960,7 @@ private theorem regular_supporter_of_margin (hv : (epbsSystem ep V).Valid r)
     (hResolved : ∀ a ∈ q.heads.support, ∃ B ∈ q.frame.tree, B.root = a.target.root)
     (margin : let F := Finset.univ.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) (evtTime r j)
       ((r.2.sel (.c1 q.slot)) ∩ F).card < (q.heads.participants \ F).card) :
-    ∃ w i p a, HonestHeadAt r w i p a ∧ EmittedAt r a i ∧ i ≤ j ∧
+    ∃ w i p a, HonestHeadAt r w i p a ∧ EmittedAt r a i ∧ i < j ∧
       a.slot = q.slot ∧ RunExtends r x a.target := by
   classical
   obtain ⟨a, ha, hF, hax, _⟩ :=
@@ -1974,7 +1975,7 @@ private theorem regular_supporter_of_margin (hv : (epbsSystem ep V).Valid r)
     (fun hf => hhonest (r.2.point.faultyAt_mono htime hf))
   obtain ⟨Q, hQ, ha', hw⟩ := emittedAt_iff.mp hem
   obtain ⟨p, hp⟩ := honestHeadAt_of_recorded hv hQ ha' hw
-  exact ⟨_, i, p, a, hp, hem, hi.le, hslot,
+  exact ⟨_, i, p, a, hp, hem, hi, hslot,
     runExtends_of_tally hv hj hy hq hax⟩
 
 private theorem regular_support_rooted (hv : (epbsSystem ep V).Valid r)
@@ -2004,7 +2005,7 @@ private theorem sleepy_regular_supporter (sleepy : SleepyRun r) {b : Time}
     {q : Tally (Fintype.card V)} (hq : q ∈ tallyDelta e) (hk : q.kind = .regular)
     (hx : Confirmation.getConfirmation q.frame q.slot q.heads = some x)
     (hy : r.2.point.HonestAt y (evtTime r j)) (hb : evtTime r j ≤ b) :
-    ∃ w i k a, HonestHeadAt r w i k a ∧ EmittedAt r a i ∧ i ≤ j ∧
+    ∃ w i k a, HonestHeadAt r w i k a ∧ EmittedAt r a i ∧ i < j ∧
       a.slot = q.slot ∧ RunExtends r x a.target := by
   classical
   have hv := sleepy.1.1
@@ -2291,7 +2292,7 @@ theorem SlottedConfirmation.sleepy_supporter_index (sleepy : SleepyRun r) {b : T
   rcases hx with ⟨q, hq, hk, hs, hx⟩ | ⟨hs, U, hu, hx⟩
   · obtain ⟨w, i, k, a, ha, hem, hij, has, hext⟩ :=
       sleepy_regular_supporter sleepy service he hℓ ((tallyDelta_eq e).symm ▸ hq) hk hx hy ht
-    exact ⟨w, i, k, a, ha, hem, hij, has.trans hs, hext⟩
+    exact ⟨w, i, k, a, ha, hem, hij.le, has.trans hs, hext⟩
   · exact sleepy_optimistic_supporter_emitted sleepy hy he hℓ hu hs hx
 
 /-- Both confirmation paths select below an actual honest HEAD of their own slot. -/
@@ -2350,6 +2351,58 @@ theorem compatible_of_optimistic_before_cast (sleepy : SleepyRun r)
   obtain ⟨Q, hQ, hQb, hw⟩ := emittedAt_iff.mp hb
   obtain ⟨p, hp⟩ := honestHeadAt_of_recorded sleepy.1.1 hQ hQb hw
   exact run_extends_total sleepy.1 (votes s x hx _ k p b hkj hp (hbslot ▸ hs)) hzb
+
+/-- A regular success in the cast's event is a logged selection even when vetoed.
+Its supporting HEAD comes from before that event. -/
+private theorem compatible_of_regular_at_cast (sleepy : SleepyRun r)
+    (service : ACServiceBefore r r.2.horizon) {j s : Nat} (votes : VotesBefore r j)
+    {x : Node} (hx : OriginBy r r.2.horizon s x)
+    {y : V} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    (hk : q.kind = .regular) (hy : r.2.point.HonestAt y (evtTime r j))
+    {z : Node} (hz : Confirmation.getConfirmation q.frame q.slot q.heads = some z)
+    {a : HeadVote (Fintype.card V)} (ha : EmittedAt r a j) (hs : s < a.slot) :
+    CompatibleNodes r x z := by
+  have hv := sleepy.1.1
+  obtain ⟨p, e, he, hqe⟩ := (mem_talliesAt_iff hv).mp hq
+  obtain ⟨ℓ, hℓ⟩ := tallyDelta_ac he hqe
+  have hsel := SlottedConfirmation.of_regular he hℓ (tallyDelta_eq e ▸ hqe) hk rfl hz
+  have hj := hsel.event_lt_length
+  have ht := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
+    (j + 1) hj
+  have oz : OriginBy r r.2.horizon q.slot z := ⟨y, j, p, hj, ht, hy, hsel⟩
+  rcases lt_trichotomy s q.slot with hlt | heq | hgt
+  · obtain ⟨u, n, k, b, hb, _, hn, hbs, hzb⟩ :=
+      sleepy_regular_supporter sleepy service he hℓ hqe hk hz hy ht
+    exact run_extends_total sleepy.1 (votes s x hx u n k b hn hb (hbs ▸ hlt)) hzb
+  · exact sleepy_same_slot sleepy service hx (heq.symm ▸ oz)
+  · obtain ⟨u, n, k, b, hn, hb, hbs, hxb⟩ := hx.supporter_before_later_cast sleepy service ha hs
+    exact run_extends_total sleepy.1 hxb (votes q.slot z oz u n k b hn hb (hbs ▸ hgt))
+
+/-- Same-event optimistic attempts read the cast's slot. Only their pre-emission
+support needs to exclude the cast's own ballot; regular successes are already strict. -/
+theorem compatible_of_tally_at_cast (sleepy : SleepyRun r)
+    (service : ACServiceBefore r r.2.horizon) {j s : Nat} (votes : VotesBefore r j)
+    {x : Node} (hx : OriginBy r r.2.horizon s x)
+    {y : V} (hy : r.2.point.HonestAt y (evtTime r j))
+    {Q : Tally (Fintype.card V)} (hQ : Q ∈ Reads.talliesAt r y j)
+    {a : HeadVote (Fintype.card V)} (hQa : Q.emittedHead = some a) (hs : s < a.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    (hOwn : q.kind = .optimistic → a ∉ q.heads.support) {z : Node}
+    (hz : Compat.Confirms (Family.params (Reads.atCut r y j)) q z) : CompatibleNodes r x z := by
+  have hv := sleepy.1.1
+  have htime : evtTime r j = Q.time := (head_cast_sends hv hQ hQa).2.1
+  have hkey := emitted_signer_key hv hQ hQa
+  have ha : EmittedAt r a j := emittedAt_iff.mpr ⟨Q, hkey.symm ▸ hQ, hQa, hkey.symm ▸ (htime ▸ hy)⟩
+  rcases Compat.confirms_iff.mp hz with ⟨hk, hreg⟩ | ⟨hk, -⟩
+  · exact compatible_of_regular_at_cast sleepy service votes hx hq hk hy hreg ha hs
+  · obtain ⟨ev, hev, _⟩ := cast_event r hv hQ hQa
+    have hj := (List.getElem?_eq_some_iff.mp hev).1
+    have hqt : q.time = evtTime r j := (tally_frame_retained r.2 hv y j hj q hq).1
+    have hqs := (AC.optTally_iff.mp (Family.optimistic_event hv y hq hk)).1
+    obtain ⟨_, _, hAs, _, _⟩ := walkInput_of_head_cast r hv hQ hQa
+    have hlt : s < q.slot := by rwa [hqs, hqt, htime, ← hAs]
+    exact compatible_of_optimistic_before_cast sleepy votes hx hq hk hlt hy hz ha le_rfl
+      (fun _ => hOwn hk)
 
 /-- Prefix-restricted carry suffices for agreement at that cut. The supporting HEAD
 is bounded by the selection's event index, not just its wall-clock time. -/
@@ -3018,6 +3071,13 @@ def ReadCoversAt (r : (epbsSystem ep V).Run) (y : V) (i : Nat) (x : Node) : Prop
   RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
     (Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
       Extends Φ x (headReadAtCut r y i))
+
+theorem readCoversAt_iff {y : V} {i : Nat} {x : Node} : ReadCoversAt r y i x ↔
+    let L := Reads.atCut r y i
+    let Φ := Goldilocks.Node.frame L.node
+    RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
+      (Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
+        Extends Φ x (headReadAtCut r y i)) := by rfl
 
 /-- This is the local half of directional extension: a covered prefix lies below the
 actual refined read. Establishing cover at the later ready cut is a separate obligation. -/
