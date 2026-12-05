@@ -136,10 +136,12 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadTransport
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SlottedConfirmation
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Adopt
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Beacon
@@ -154,6 +156,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeenKnown
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Tick
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.EarlierHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Batch
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Correct

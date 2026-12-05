@@ -51,6 +51,10 @@ theorem committee_bound (hrun : SleepyRun r) (y : V) (m : Nat)
   let t : Time := 4 * r.1.ΔAC * m + r.1.ΔAC
   have ht0 : 0 ≤ t := by positivity
   have hth : t ≤ r.2.horizon := by unfold updateTime at hd; linarith
+  have hmod : t % (4 * r.1.ΔAC) = r.1.ΔAC := by
+    change (4 * r.1.ΔAC * m + r.1.ΔAC) % (4 * r.1.ΔAC) = r.1.ΔAC
+    rw [Int.add_comm, Int.add_mul_emod_self_left]
+    exact Int.emod_eq_of_lt hΔ.le (by linarith)
   have hslot : (t / (4 * r.1.ΔAC)).toNat = m := by
     change ((4 * r.1.ΔAC * m + r.1.ΔAC) / (4 * r.1.ΔAC)).toNat = m
     rw [Int.add_comm, Int.add_mul_ediv_left _ _ (by positivity : (4 * r.1.ΔAC) ≠ 0),

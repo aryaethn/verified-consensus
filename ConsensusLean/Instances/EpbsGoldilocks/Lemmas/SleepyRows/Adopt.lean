@@ -70,6 +70,45 @@ theorem Proposed.slot_pos {r : (epbsSystem ep V).Run} {i : Nat} {B : Beacon (Fin
   obtain ⟨o, ho, it, hm, hauth, -⟩ := hB.2
   exact (released_proposer_item_tick ⟨i, Or.inl hB.1, ho⟩ hm hauth).1
 
+/-- **An early HEAD targets a block of its slot**: before the deadline the gate admits only a
+ready walk tip whose beacon is of the current slot, and `present` keeps its root. -/
+theorem tryHead_early_slot {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Frame sp.n)
+    (t : Time) (self : Fin sp.n) (hroot : Set.InjOn Goldilocks.Block.root Φ.tree)
+    (hEarly : t < sp.ts (sp.slot t) + sp.Δ) {e : AC.Em sp} (he : e ∈ (AC.tryHead sp A Φ t self).2)
+    {v : HeadVote sp.n} (hv : e.msg = .head v) {B : Beacon sp.n} (hB : B ∈ Φ.tree)
+    (hBr : B.root = v.target.root) : B.slot = v.slot := by
+  classical
+  unfold AC.tryHead at he
+  dsimp only at he
+  split at he
+  · cases he
+  rcases hw : AC.walk sp A Φ t false with ⟨U, H, d⟩
+  rw [hw] at he
+  dsimp only at he
+  have hd : d.head = AC.beacon sp Φ H :=
+    (congrArg (fun w : State sp.n × Node × _ => w.2.2.head) hw).symm.trans
+      (congrArg (AC.beacon sp Φ) (congrArg (fun w => w.2.1) hw))
+  split at he
+  · cases he
+  rename_i hgate
+  have hwins := not_or.mp (not_or.mp (not_and.mp hgate hEarly)).2
+  have hs : d.head.slot = sp.slot t := Classical.not_not.mp hwins.1
+  rw [ite_eq_left (Classical.not_not.mp hwins.2)] at he
+  split at he
+  · cases he
+  rw [List.mem_singleton] at he
+  subst he
+  cases hv
+  have hHr : B.root = H.root := hBr
+  have hbe : AC.beacon sp Φ H = B := by
+    unfold AC.beacon
+    split
+    · rename_i h
+      exact hroot h.choose_spec.1 hB (h.choose_spec.2.trans hHr.symm)
+    · rename_i h
+      exact (h ⟨B, hB, hHr⟩).elim
+  rw [← hbe, ← hd, hs]
+
 section Leaves
 
 variable (r : (epbsSystem ep V).Run)
@@ -132,9 +171,23 @@ theorem regular_not_vetoed (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep 
     (fun l hl => AC.live_comparable hR hlocks hl)
   exact fun hv' => hcmp.elim hv'.1 hv'.2
 
+/-- **A deadline HEAD of the proposal's slot targets a block of that slot.** The proposer's
+walk reaches the proposal at the deadline (lane B's `walk_eq_pending_of_tally_line`) and its
+FULL ancestors are sampled in time, so the tip is emitted as is
+(`tryHead_target_of_ready_walk`). -/
+theorem pivot_deadline_cast (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
+    (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
+    (hready : ReadyRead ep r (r.2.key B.proposer) (evtTime r i))
+    (hhold : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC))
+    {a : HeadVote (Fintype.card V)} {j : Nat} (hE : EmittedAt r a j) (ham : a.slot = B.slot)
+    (hdl : evtTime r j = 4 * r.1.ΔAC * B.slot + r.1.ΔAC) :
+    ∃ T ∈ (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.tree,
+      T.root = a.target.root ∧ T.slot = B.slot := by
+  sorry
+
 /-- **An honest HEAD of the proposal's slot targets a block of that slot.** Early casts take the
-walk tip, of the current slot (`tryHead_early_target`); deadline casts follow the proposer's walk
-to the proposal (lane B's `walk_eq_pending_of_line` with `tryHead_target_of_ready_walk`). -/
+walk tip, of the current slot (`tryHead_early_slot`); deadline casts are `pivot_deadline_cast`. -/
 theorem pivot_cast_slot (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
     (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
     {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
@@ -143,7 +196,22 @@ theorem pivot_cast_slot (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
     {a : HeadVote (Fintype.card V)} {j : Nat} (hE : EmittedAt r a j) (ham : a.slot = B.slot) :
     ∃ T ∈ (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.tree,
       T.root = a.target.root ∧ T.slot = B.slot := by
-  sorry
+  have hv := hrun.1.1
+  obtain ⟨q, hq, hqa, -⟩ := emittedAt_iff.mp hE
+  obtain ⟨e0, he0, -⟩ := cast_event r hv hq hqa
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he0).1
+  obtain ⟨-, hjt, -, -⟩ := head_cast_sends hv hq hqa
+  obtain ⟨A, -, hs, hdl, -, hroot, -, -, -, -, -, ⟨self, e, he, hm⟩, -⟩ :=
+    walkInput_of_head_cast r hv hq hqa
+  have hF := cast_frame_F_mem r hv hq hqa
+  obtain ⟨B', hB', hB'r⟩ := tryHead_target_root A q.frame q.time self hF e he a hm
+  obtain ⟨D, hD, rfl⟩ := (tally_frame_retained r.2 hv _ j hjl q hq).2 hB'
+  rcases hdl.lt_or_eq with hlt | hdeq
+  · exact ⟨D, hD, hB'r, (tryHead_early_slot A q.frame q.time self hroot hlt he hm hB' hB'r).trans
+      ham⟩
+  · refine pivot_deadline_cast r h hrun hsvc hfr hB hready hhold hE ham ?_
+    rw [hjt, hdeq, ← ham, hs]
+    rfl
 
 /-- **An honest HEAD of the proposal's slot targets the proposal's PENDING node**, the
 proposer ready at its slot start and honest one delay later; the proposal is then above
@@ -272,11 +340,10 @@ theorem event_label_le_of (hv : (epbsSystem ep V).Valid r) {y : V} {j p ℓ : Na
     exact (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y j)) hj0
       ((Family.params (Reads.atCut r y j)).slot (evtTime r j))).mpr le_rfl
 
-/-- **The label of a confirmation event is at most its slot.** Waits on a characterising lemma
-of `SlottedConfirmation` from the Sleepy invariant lane; then it is `event_label_le_of`. -/
+/-- **The label of a confirmation event is at most its slot** (`event_label_le_of`). -/
 theorem event_label_le (hv : (epbsSystem ep V).Valid r) {y : V} {j p ℓ : Nat} {x : Node}
-    (hx : SlottedConfirmation r y j p ℓ x) : 4 * r.1.ΔAC * ℓ ≤ evtTime r j := by
-  sorry
+    (hx : SlottedConfirmation r y j p ℓ x) : 4 * r.1.ΔAC * ℓ ≤ evtTime r j :=
+  event_label_le_of r hv (slottedConfirmation_iff.mp hx)
 
 /-- **An honest confirmation event of the proposal's slot or later, before that slot's update,
 is comparable with the proposal**: an honest HEAD of its batch slot supports it, and those
