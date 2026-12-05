@@ -1,6 +1,6 @@
 module
 public import ConsensusLean.ProtocolBlocks.Lemmas.Quorum.Interface
-public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Transition
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Invariants
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Replay
 
 public section
@@ -107,6 +107,17 @@ theorem replay_induction {P : List E.Block → E.State → Prop}
     obtain ⟨s₀, hs, ht⟩ := h
     exact step c s₀ B s hs (ih hs) ht
 
+/-- Every successful concrete replay satisfies the quorum-independent FG invariants. -/
+theorem invariant {c : List E.Block} {s : E.State} (h : E.replay c = some s) :
+    FG.QuorumStep.Invariant gp (E.view s) := by
+  classical
+  refine E.replay_induction (P := fun _ s => FG.QuorumStep.Invariant gp (E.view s)) ?_ ?_ h
+  · rw [E.initial_view]
+    exact FG.QuorumStep.invariant_init gp
+  · intro c s B t _ ih ht
+    exact FG.QuorumStep.invariant_step gp (K.model (E.index s)).Q ih
+      (E.step_sound s B t ht).2.2.symm
+
 end FGExecution
 
 /-- Stock execution has one constant configuration. -/
@@ -128,6 +139,9 @@ noncomputable abbrev FGExecution.stock (gp : FG.FGParams) :
   step_complete s B hs ha := by
     exact ⟨_, gp.stateTransition_eq_some.mpr ⟨⟨hs, ha⟩, rfl⟩⟩
   index_stable _ _ _ _ _ := rfl
+
+theorem FGExecution.stock_replay (gp : FG.FGParams) (c : List (FG.FGBlock gp.n)) :
+    (FGExecution.stock gp).replay c = gp.chainState c := by rfl
 
 /-- Native dynasty execution. Its index is the installed pair, never a dynasty number. -/
 noncomputable abbrev FGExecution.dynasty (gp : Dynasty.FGParams) :

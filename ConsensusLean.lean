@@ -1120,6 +1120,7 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Records
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreCache
+public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.StoreExecution
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Strict
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.UpdateFinality
 public import ConsensusLean.ProtocolBlocks.Lemmas.Model.InjectGST
