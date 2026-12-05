@@ -95,7 +95,8 @@ private theorem low_lock_anc_proposal [Nonempty V] (hv : (epbsSystem ep V).Valid
       · exact he ▸ hL
       · exact (hSL'.mem he).1
     have hrx := reachable_atCut (r := r) x (j + 1)
-    have hσeq := ProtocolBlocks.σ_eq_of_mem (reachable_atCut (r := r) v m) hrx hcoh.1 hsub hsub hS hSx
+    have hσeq :=
+      ProtocolBlocks.σ_eq_of_mem (reachable_atCut (r := r) v m) hrx hcoh.1 hsub hsub hS hSx
     rw [hσeq] at hSH
     exact (hlow (highAt_iff.mpr ⟨x, j + 1, hj, hx, L, hL, hLr,
       hSH.trans_le (Healing.h_le_of_store_anc hrx hSL')⟩)).elim
