@@ -20,8 +20,11 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
-import Mathlib.Tactic.Linarith
+import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Quorum
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 
 /-! # Viability of a shared block passes from a later store to an earlier one
 
@@ -117,6 +120,83 @@ theorem isViable_of_relay {st₁ st₂ : Store P ACP} (hR₁ : st₁.Reachable a
   · omega
   · rw [hJ]
     exact ProtocolBlocks.anc_of_anc_universe hR₁ hU hsub₁ (hv.mono hsub₂) hX₁
+
+/-- **The parent of an honestly targeted top block is a viable head.** With fewer than `q`
+faulty validators, if every honest attestation of a held block above height `H` names a block
+comparable with `Q`, no held descendant of `Q` has a later slot than `Q`, and `Q`'s parent `R`
+is held above the finalized tip at height at least `H + 1`, then `R` is a viable head. The top
+height's entry is honestly targeted, so on `Q`'s line; it is not `Q` (a block of the top height
+would descend from `Q`), so `h_max ≤ h(R) + 1`; a justification at `h(R)` is honestly targeted,
+and it is not `Q` (`Q` would be the entry of `R`'s height), so it is below `R`. -/
+theorem parent_mem_viableHeads_of_line {st : Store P ACP} (hr : st.Reachable acp₀)
+    {Hs : Set (Fin P.n)} (hq : Hsᶜ.ncard < P.fg.q) (H : Nat) {Q R : NodeBlock P ACP}
+    (hT : ∀ Y ∈ st.tree, ∀ a ∈ Y.fgPayload, a.val ∈ Hs → H < a.h →
+      ∀ E ∈ st.tree, E.root = a.T → st.Anc E Q ∨ st.Anc Q E)
+    (hR : R ∈ st.tree) (hQ : Q ∈ st.tree) (hpar : Q.parent = some R.root)
+    (hF : st.Anc st.F R) (hh : H + 1 ≤ (st.σ R.root).h)
+    (hslot : ∀ Y ∈ st.tree, st.Anc Q Y → Y.slot ≤ Q.slot) : R ∈ st.toFrame.viableHeads := by
+  have hcoh := (Store.accepted_tree P ACP acp₀ _ hr).2.1
+  have hRQ : ParentIn st.tree R Q := ⟨hR, hQ, hpar⟩
+  have hRQs : R.slot < Q.slot := hcoh.2 R hR Q hQ hpar
+  obtain ⟨-, hJt, -, -, -, ⟨X, hX, hXh⟩, -⟩ := Store.cache_invariants _ _ _ _ hr
+  -- nothing held descends strictly from `Q`
+  have hnoDesc {Y : NodeBlock P ACP} (hY : Y ∈ st.tree) (h : st.Anc Q Y) : Y = Q := by
+    by_contra hne
+    have := (Goldilocks.Anc.slot_le hcoh h).2 (Ne.symm hne)
+    have := hslot Y hY h
+    omega
+  -- a block on `Q`'s line is `Q` or below `R`
+  have hline {E : NodeBlock P ACP} (hE : E ∈ st.tree) (h : st.Anc E Q ∨ st.Anc Q E) :
+      E = Q ∨ st.Anc E R := by
+    rcases h with h | h
+    · rcases h.cases_tail with he | ⟨Z, hEZ, hZQ⟩
+      · exact Or.inl he.symm
+      · obtain rfl : Z = R := hcoh.1 hZQ.1 hR (Option.some.inj (hZQ.2.2.symm.trans hpar))
+        exact Or.inr hEZ
+    · exact Or.inl (hnoDesc hE h)
+  have hRQh := Goldilocks.Healing.h_le_of_store_anc hr (Relation.ReflTransGen.single hRQ)
+  -- the top height is at most one above `R`'s
+  have hmax : st.hmax ≤ (st.σ R.root).h + 1 := by
+    by_contra hn
+    push Not at hn
+    obtain ⟨Z, -, hZX, hZh, Y, hY, a, ha, haH, hah, haT⟩ :=
+      ProtocolBlocks.entry_att_of_lt hr hq hX (st.hmax - 1) (by omega) (by omega)
+    obtain ⟨E, hE, hEX, hEh, hET⟩ :=
+      Store.entry_at_height P ACP hr hX (h := st.hmax - 1) (by omega) (by omega)
+    have hZT : (st.σ Z.root).Th = E.root := by
+      rcases Goldilocks.Anc.total hcoh hZX hEX with h | h
+      · exact (Goldilocks.Healing.Th_eq_of_anc hr h (hZh.trans hEh.symm).symm).symm.trans hET
+      · exact (Goldilocks.Healing.Th_eq_of_anc hr h (hZh.trans hEh.symm)).trans hET
+    rcases hline hE (hT Y hY a ha haH (by omega) E hE (hZT ▸ haT).symm) with rfl | hER
+    · have := hnoDesc hX hEX
+      subst this
+      omega
+    · have := Goldilocks.Healing.h_le_of_store_anc hr hER
+      omega
+  refine ⟨hR, hF, ?_⟩
+  rw [Store.isViable_iff]
+  by_cases hm : st.hmax ≤ (st.σ R.root).h
+  · exact Or.inl hm
+  have hjm := ProtocolBlocks.hj_lt_hmax_of_reachable hr
+  refine Or.inr ⟨by omega, ?_⟩
+  by_cases hj : st.hj + 1 < st.hmax
+  · exact Or.inl hj
+  right
+  -- the justification is at `R`'s height, honestly targeted, and not `Q`
+  obtain ⟨Y, hY, a, ha, haH, haHa, haT⟩ := ProtocolBlocks.J_honest_att hr hq (H := H) (by omega)
+  rcases hline hJt (hT Y hY a ha haH haHa st.J hJt haT.symm) with hJQ | hJR
+  · exfalso
+    rcases ProtocolBlocks.J_self_entry hr with ⟨-, h0⟩ | ⟨hJh, hJT⟩
+    · omega
+    rw [hJQ] at hJh hJT
+    obtain ⟨E, hE, hER, hEh, hET⟩ :=
+      Store.entry_at_height P ACP hr hR (h := (st.σ R.root).h) (by omega) le_rfl
+    have h1 := Goldilocks.Healing.Th_eq_of_anc hr (Relation.ReflTransGen.single hRQ) (by omega)
+    have h2 := Goldilocks.Healing.Th_eq_of_anc hr hER hEh.symm
+    obtain rfl : E = Q := hcoh.1 hE hQ (by rw [← hET, ← h2, ← h1, hJT])
+    have := (Goldilocks.Anc.slot_le hcoh hER).1
+    omega
+  · exact hJR
 
 end Stores
 
@@ -241,6 +321,61 @@ theorem sharedViable_of_cast {g : Time} (hH : HealthyRun r g) {i k : Nat}
       (erase_of_tree hX0P)
   subst hX1P
   exact ⟨X1, isViable_of_relay hrP hrS hcoh hPsub hSsub hV hsafe hrelay hX0 hX1, rfl⟩
+
+/-- **The proposal's parent is a viable head of the deadline caster's frame** (item 5b of the
+deadline replay inputs). At an honest deadline cast `q` of the slot of a proposal `B` in the
+caster's frame, if every honest attestation above height `H` in a block the caster holds after
+the cast names a block comparable with `B`, then `B`'s parent `R`, held at height at least
+`H + 1`, is a viable head (`parent_mem_viableHeads_of_line`; the frame holds no later slot). -/
+theorem parentViable_of_cast {g : Time} (hH : HealthyRun r g) {B : Beacon (Fintype.card V)}
+    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {h : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) (hh : q.emittedHead = some h) (hs : h.slot = B.slot)
+    (hy : r.2.point.HonestAt y q.time) (hBq : B ∈ q.frame.tree) (H : Nat)
+    (hT : ∀ Y ∈ (Reads.atCut r y (j + 1)).node.fg.tree, ∀ a ∈ Y.fgPayload,
+      r.2.point.HonestAt (r.2.key a.val) r.2.horizon → H < a.h →
+      ∀ E ∈ (Reads.atCut r y (j + 1)).node.fg.tree, E.root = a.T →
+        Goldilocks.Anc (HonestBlocks r) E B ∨ Goldilocks.Anc (HonestBlocks r) B E) :
+    ∀ R ∈ q.frame.tree, B.parent = some R.root →
+      H + 1 ≤ ((Reads.atCut r y (j + 1)).node.fg.σ R.root).h → R ∈ q.frame.viableHeads := by
+  intro R hRq hpar hRh
+  obtain ⟨hclean, -, hHl⟩ := hH
+  have hv := hclean.1
+  have hcoh : Coherent (HonestBlocks r) := FGProjection.RunCuts.held_coherent r hv hclean.2
+    fun _ ⟨y', i', _, _, _, _, _, h'⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨y', i', h'⟩
+  obtain ⟨c, e, ℓ, hce, -, -, hqf⟩ := cast_call_store hv hq hh
+  set S := fgBeforeCall r y j c with hSdef
+  set U := (Reads.atCut r y (j + 1)).node.fg with hUdef
+  have hcl : c < (eventLog r y j).length := (List.getElem?_eq_some_iff.mp hce).1
+  have hjl : j < r.2.events.length := (isCall_of_log_index hcl).1
+  obtain ⟨ev, hevj, hevt⟩ := cast_event r hv hq hh
+  have htq : evtTime r j = q.time := (evtTime_of_getElem hevj).trans hevt
+  have hyj : r.2.point.HonestAt y (evtTime r j) := htq ▸ hy
+  have hSU : S.tree ⊆ U.tree := (fgBeforeCall_tree_bounds (r := r) y j c).2
+  have hSsub : S.tree ⊆ HonestBlocks r := fgBeforeCall_honestBlocks hv hjl hyj
+  have hUsub : U.tree ⊆ HonestBlocks r := fun _ hX =>
+    ⟨y, j + 1, evtTime r j, hjl, evtTime_nonneg hv j,
+      fun k' hk' => evtTime_mono hv (Nat.lt_succ_iff.mp hk') hjl, hyj, hX⟩
+  have hrS := reachable_fgBeforeCall (r := r) y j c
+  have hrU := reachable_atCut (r := r) y (j + 1)
+  have hV := horizon_faults_below_intersection hHl.2.1.1
+  rw [hqf] at hRq hBq ⊢
+  obtain ⟨R0, hR0, hR0e⟩ := hRq
+  obtain ⟨B0, hB0, hB0e⟩ := hBq
+  obtain rfl : R0 = R := (erase_of_tree (hSU hR0.1)).symm.trans hR0e
+  obtain rfl : B0 = B := (erase_of_tree (hSU hB0.1)).symm.trans hB0e
+  refine ⟨R0, parent_mem_viableHeads_of_line hrS (Hs := {k | r.2.point.HonestAt (r.2.key k)
+    r.2.horizon}) (lt_of_lt_of_le hV (by change _ ≤ (2 * Fintype.card V + 2) / 3; omega)) H
+    (fun Y hY a ha haH haHa E hE haT => ?_) hR0.1 hB0.1 hpar hR0.2 ?_ ?_,
+    erase_of_tree (hSU hR0.1)⟩
+  · rcases hT Y (hSU hY) a ha haH haHa E (hSU hE) haT with hEB | hBE
+    · exact Or.inl (ProtocolBlocks.anc_of_anc_universe hrS hcoh hSsub hEB hB0.1)
+    · exact Or.inr (ProtocolBlocks.anc_of_anc_universe hrS hcoh hSsub hBE hE)
+  · rwa [ProtocolBlocks.σ_eq_of_mem hrS hrU hcoh.1 hSsub hUsub hR0.1 (hSU hR0.1)]
+  · intro Y hY hBY
+    have hYq : Y ∈ q.frame.tree := by
+      rw [hqf]
+      exact ⟨Y, ⟨hY, hB0.2.trans hBY⟩, erase_of_tree (hSU hY)⟩
+    exact (cast_frame_slot_le hv hq hh Y hYq).trans_eq hs
 
 end Consensus.EpbsGoldilocks
 
