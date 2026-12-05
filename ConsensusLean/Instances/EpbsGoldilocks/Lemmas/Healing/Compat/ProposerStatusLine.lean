@@ -18,6 +18,13 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.LocalRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.TreeFrom
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
+import ConsensusLean.Lemmas.Model.Objects
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LowFinalized
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
@@ -804,6 +811,86 @@ theorem runExtends_proposal_of_highLock (hv : (epbsSystem ep V).Valid r) [Nonemp
       (proposerDomain_of_highLock hv hnc hD hAdm hC hs hy hz hl hn hnz (by omega) hcarry hPin hPr
         hFP'))
 
+/-! ### The slot bound of the attestation-sourcing locks -/
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **A joint lock of a cut before the start of slot `c + 1` has slot at most `c`**: its holder's
+events before the cut are before that time (`lockSlot_atCut`), and for an attest-duty lock its
+tick is too (`nodeStepOn_tickPre` with `lockSlot_lift`, as in `highSeed_of_drained_held`). -/
+theorem jointLock_slot_le_of_cutTime (hv : (epbsSystem ep V).Valid r) {σ : Nat} {l : Lock}
+    {n : Nat} (hl : JointLock r σ l n) (hn : n ≤ r.2.events.length) {c : Nat}
+    (hnt : r.2.cutTime n < 4 * r.1.ΔAC * (c + 1 : Nat)) : l.slot ≤ c := by
+  have hv' : r.2.ExecutionValid := hv
+  rcases jointLock_iff.mp hl with h | ⟨v, j, t, pre, post, rfl, he, hw, hds, -, hlk, -, -⟩
+  · obtain ⟨-, v, -, hlk, -, -⟩ := honestFastLock_iff.mp h
+    have hT : ∀ j < n, ∀ e, r.2.events[j]? = some e → e.node = v → e.phase ≠ 0 →
+        e.time < 4 * r.1.ΔAC * (c + 1 : Nat) := by
+      intro j hj e hje _ _
+      have hte : r.2.cutTime (j + 1) = e.time := by simp only [Model.Run.cutTime, hje]
+      exact hte ▸ lt_of_le_of_lt (cutTime_le hv (by omega) hn) hnt
+    exact ((AC.lockSlot_iff.mp (Family.lockSlot_atCut r hv v hn c hT)).2 l hlk).1
+  · have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+    have hte : r.2.cutTime (j + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
+    have hts : t < 4 * r.1.ΔAC * (c + 1 : Nat) := hte ▸ hnt
+    have hev : r.2.events[j] = .tick v t :=
+      Option.some.inj ((List.getElem?_eq_getElem hjl).symm.trans he)
+    have hT : ∀ k < j, ∀ e, r.2.events[k]? = some e → e.node = v → e.phase ≠ 0 →
+        e.time < 4 * r.1.ΔAC * (c + 1 : Nat) := by
+      intro k hk e hke _ _
+      have hkl : k < r.2.events.length := hk.trans hjl
+      have hkk := List.pairwise_iff_getElem.mp hv'.sorted k j hkl hjl hk
+      rw [Option.some.inj ((List.getElem?_eq_getElem hkl).symm.trans hke), hev] at hkk
+      rcases hkk with hlt | ⟨heq, -⟩
+      · exact lt_trans hlt hts
+      · exact heq ▸ hts
+    have hLS := (Family.nodeStepOn_tickPre r (Family.lockSlot_lift _ _).toStep v he hw hts hds
+      (Family.lockSlot_atCut r hv v hjl.le _ hT)).1
+    exact ((AC.lockSlot_iff.mp hLS).2 l hlk).1
+
+section Release
+open Goldilocks Model Consensus.EpbsGoldilocks.Family FGProjection FGProjection.RunCuts
+  FGProjection.Calls
+
+/-- **An honest attestation held before a node's tick at a slot start was released before that
+time** (`held_att_released` with the time of its release): it reached the node at one of its own
+events before the tick, all before the slot start (`events_before_slotStart`), and was released
+no later (`signed_part_released`). -/
+theorem held_att_released_before_tick (hv : (epbsSystem ep V).Valid r) (hn : 0 < (pubOf r.1).n)
+    {v : V} {k s : Nat} {t : Time} (ht : t = 4 * r.1.ΔAC * (s + 1 : Nat))
+    (htick : r.2.events[k]? = some (.tick v t)) {Y : Beacon (Fintype.card V)}
+    (hY : Y ∈ (Reads.atCut r v k).node.fg.tree) {a : Goldilocks.FG.Att (Fintype.card V)}
+    (ha : a ∈ Y.fgPayload) (hk : r.2.point.HonestAt (r.2.key a.val) r.2.horizon) :
+    ∃ j < k, ∃ t' x, r.2.SendsAt (r.2.key a.val) j t' ∧ x ∈ r.2.releasesAt j ∧
+      x.msg = .data (.fg a) ∧ r.2.cutTime (j + 1) < 4 * r.1.ΔAC * (s + 1 : Nat) := by
+  have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp htick).1
+  obtain ⟨o, ho, x, hx, hxa, hxm⟩ :=
+    ((treeFrom_stateBefore r.2 (hn' := hn) k v).prov hY).attestation ha
+  have hsrc : Src r.2 v k x :=
+    allParts_iff.mp ((held_iff.mp (held_stateBefore r.2 k v)).1 o ho) x hx
+  have hon : ∀ e, r.2.key a.val ∉ r.2.faultyAt (evTime r.2 e) := fun e hf =>
+    hk (r.2.faultyAt_mono (evTime_le_horizon r.2 hv e) hf)
+  have hB := events_before_slotStart r hv ht htick
+  obtain ⟨j, hj, τ, O, hc, hxO, hτ, hjt⟩ : ∃ j < k, ∃ τ, ∃ O : Wire.Object (pubOf r.1).n,
+      ((r.2.SendsAt v j τ ∧ O ∈ r.2.releasesAt j) ∨ r.2.events[j]? = some (.deliver v O τ)) ∧
+        x ∈ O.parts ∧ evTime r.2 j = τ ∧ r.2.cutTime (j + 1) < 4 * r.1.ΔAC * (s + 1 : Nat) := by
+    rcases (src_iff r.2).mp hsrc with ⟨j, hj, O, τ, he, hxO⟩ | ⟨j, hj, τ, hs, hxr⟩
+    · have hte : r.2.cutTime (j + 1) = τ := by simp only [Model.Run.cutTime, he]; rfl
+      exact ⟨j, hj, τ, O, Or.inr he, hxO, evTime_of he,
+        hte ▸ hB j hj _ he rfl (by simp [Event.phase])⟩
+    · refine ⟨j, hj, τ, x, Or.inl ⟨hs, hxr⟩, Model.Obj.Contains.refl x,
+        FGProjection.RunCuts.sendsAt_time r.2 hs, ?_⟩
+      rcases hs with he | ⟨o', he⟩
+      · have hte : r.2.cutTime (j + 1) = τ := by simp only [Model.Run.cutTime, he]; rfl
+        exact hte ▸ hB j hj _ he rfl (by simp [Event.phase])
+      · have hte : r.2.cutTime (j + 1) = τ := by simp only [Model.Run.cutTime, he]; rfl
+        exact hte ▸ hB j hj _ he rfl (by simp [Event.phase])
+  obtain ⟨j', hj', t', hs', hx'⟩ :=
+    signed_part_released r.2 hv hc hxO hxa (hτ ▸ hon j)
+  exact ⟨j', by omega, t', x, hs', hx', hxm,
+    lt_of_le_of_lt (cutTime_le hv (by omega) (by omega)) hjt⟩
+
+end Release
+
 /-! ### The seat-target witness -/
 
 /-- Held ancestry down to an honest block is honest ancestry (the honest block's store holds the
@@ -947,17 +1034,15 @@ Split on the proposer store's justified height:
   particular below the block of the reset's seed lock `l` (`highSeed_of_drained_held`, of slot
   below `C.slot`).
 Either way a horizon-honest slot-`s` seat cast is above `l`'s block (`seatCast_above_lock`), and
-the proposer holds its target above `F` (`proposer_view_supports_honest_cast`). Named input: the
-attestation-sourcing locks before the proposal have slot below `C.slot` (`hLs`; a lock of slot
-`C.slot` needs slot-`C.slot` ballots, cast no earlier than `ts(C.slot)`, counted before the
-proposer's tick at `ts(C.slot)`). -/
-theorem seatTarget_above_F_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+the proposer holds its target above `F` (`proposer_view_supports_honest_cast`). In the high case
+the attestation was released before the proposer's tick at `ts(C.slot)`
+(`held_att_released_before_tick`), so its source lock has slot at most `s`
+(`jointLock_slot_le_of_cutTime`). -/
+theorem seatTarget_above_F (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i s : Nat}
     {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
     (hC : Proposed ep r i C) (hs : C.slot = s + 1)
-    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
-    (hLs : ∀ l n, n ≤ i →
-      HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n → l.slot < C.slot) :
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z) :
     ∃ a j, EmittedAt r a j ∧ C.slot - 1 ≤ a.slot ∧
       r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * C.slot ∧
       ∃ Z ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree,
@@ -1028,7 +1113,9 @@ theorem seatTarget_above_F_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty
   by_cases hhighJ : resetHeight r g + 1 ≤ S.hj
   · -- the justification is honestly attested above `H`, by a high joint lock
     obtain ⟨Y, hY, a, ha, haH, hah, haT⟩ := ProtocolBlocks.J_honest_att hR hq hhighJ
-    obtain ⟨j', hj', t, o, hso, ho, hom⟩ := held_att_released hv hn hY ha haH
+    -- released before the proposer's tick at `ts(C.slot)`, so its source lock has slot `≤ s`
+    obtain ⟨j', hj', t, o, hso, ho, hom, hjt⟩ := held_att_released_before_tick hv hn
+      (show 4 * r.1.ΔAC * (C.slot : Int) = 4 * r.1.ΔAC * (s + 1 : Nat) by rw [hs]) hC.1 hY ha haH
     obtain ⟨l, hl, T, hT, hTr, L, hL, hLr, hTL⟩ :=
       attSourcedByLock_iff.mp (attSourcedByLock_of_drained hv hnc hD) j' _ t o hso ho haH a hom hah
     have hJm : S.J ∈ S.tree := (Goldilocks.Store.cache_invariants _ _ _ _ hR).2.1
@@ -1036,7 +1123,8 @@ theorem seatTarget_above_F_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty
     rw [hTJ] at hTL
     have hFJ : Goldilocks.Anc (HeldBlocks r) S.F S.J :=
       Goldilocks.Anc.mono (hheld y i) (Goldilocks.Store.cache_invariants _ _ _ _ hR).2.2.1
-    have hlC := hLs l (j' + 1) (by omega) hl
+    have hlC : l.slot ≤ s :=
+      jointLock_slot_le_of_cutTime hv (highLock_iff.mp hl).1 (by omega) hjt
     exact ⟨l, j' + 1, hl, by omega, (hmono (j' + 1) i (by omega) hil.le).trans hiz, by omega,
       L, hL, hLr, hFJ.trans hTL⟩
   · -- a low justification: `F` is below every high block (G1.2), so below the seed lock's block
@@ -1051,6 +1139,37 @@ theorem seatTarget_above_F_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty
         (let ⟨Y, hY, h⟩ := hb; ⟨Y, hheld x i' hY, h⟩) hav) hX (by omega)
     exact ⟨l, n, hl, hn', hnz, by omega, X, hheld x i' hX, hXr,
       Goldilocks.Anc.mono (hheld x i') hFX⟩
+
+/-- `seatTarget_above_F` with the former lock-slot premise, now proved
+(`jointLock_slot_le_of_cutTime`). -/
+theorem seatTarget_above_F_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i s : Nat}
+    {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
+    (hC : Proposed ep r i C) (hs : C.slot = s + 1)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
+    (_hLs : ∀ l n, n ≤ i →
+      HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n → l.slot < C.slot) :
+    ∃ a j, EmittedAt r a j ∧ C.slot - 1 ≤ a.slot ∧
+      r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * C.slot ∧
+      ∃ Z ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree,
+        (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
+          (Reads.atCut r (r.2.key C.proposer) i).node.fg.F Z ∧ Z.root = a.target.root :=
+  seatTarget_above_F hv hnc hD hC hs hy hz
+
+/-- **Honest proposals extend the recent fast locks, in an admissible run drained at the
+proposal's slot, from the run alone** (`fastLocksComparable_of_drained_admissible` with `hW` from
+`seatTarget_above_F`). Remaining: the reset seed's carry and the next-slot carry. -/
+theorem fastLocksComparable_of_drained_seed (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i j s : Nat}
+    {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
+    {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (hC : Proposed ep r i C) (hs : C.slot = s + 1) (hij : i = j + 1)
+    (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
+    (hseed : SeedCarry r (resetHeight r g) (C.slot - ep.k) C) (hnext : NextSlotFastCarry r C) :
+    FastLocksComparable r C :=
+  fastLocksComparable_of_drained_admissible hv hnc hD hAdm hC hs hij hCH hcut hy hz
+    (seatTarget_above_F hv hnc hD hC hs hy hz) hseed hnext
 
 /-- **Honest proposals extend the recent fast locks, in an admissible run drained at the
 proposal's slot** (`fastLocksComparable_of_drained_admissible` with `hW` from
