@@ -146,6 +146,35 @@ theorem sleepy_carry_of_inputs (hrun : SleepyRun r) {b : Time} (s : Nat)
   exact sleepy_cast_extends hrun hil hyi hq hqv hgx hAnch hEv hSame hk'j hT₀k hkf hTs hxT hP hgb
     hFB₀ H K hHK hPK hMaj hVotes
 
+/-- **The early-stored previous-slot block of a carried cast** (clause 5's `T₀` in the covered
+case): a block `T₀` named by an honest HEAD `c` of the slot before the cast is stored by the
+honest caster before the freeze, when the caster's finalized block at the cut is an honest
+ancestor of `T₀`. `c`'s voter holds `T₀` by `ts(c.slot) + Δ` (`emitted_target_held`,
+`emittedAt_time`), and the service relays it to the caster before the freeze
+(`cast_line_stored_svc`). -/
+theorem castT₀_of_supporter (clean : CleanRun r) {b₀ : Time} (hsvc : ACServiceBefore r b₀)
+    {v : V} {j : Nat} (hvh : r.2.point.HonestAt v (evtTime r j))
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    (hb₀ : 4 * r.1.ΔAC * (a.slot - 1 : Nat) + 2 * r.1.ΔAC ≤ b₀)
+    {c : HeadVote (Fintype.card V)} {jc : Nat} (hc : EmittedAt r c jc) (hcs : c.slot + 1 = a.slot)
+    {T₀ : Beacon (Fintype.card V)} (hT₀ : T₀ ∈ HonestBlocks r) (hT₀r : T₀.root = c.target.root)
+    (hFb : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v j).node.fg.F T₀) :
+    ∃ k ≤ j, T₀ ∈ (Reads.atCut r v k).node.fg.tree ∧
+      r.2.cutTime k < Goldilocks.AC.freeze (Family.params (Reads.atCut r v j))
+        ((Family.params (Reads.atCut r v j)).slot q.time) := by
+  have hv := clean.1
+  have hcoh := heldBlocks_coherent hv clean.2
+  obtain ⟨qc, hqc, hqcc, hqch⟩ := emittedAt_iff.mp hc
+  obtain ⟨T', hT', hT'r⟩ := emitted_target_held hv hqc hqcc
+  obtain rfl : T' = T₀ := hcoh.1 (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨_, _, hT'⟩)
+    (honestBlocks_subset_held hT₀) (hT'r.trans hT₀r.symm)
+  obtain ⟨e, hev, het⟩ := cast_event r hv hqc hqcc
+  have hcut : r.2.cutTime (jc + 1) = qc.time := by
+    simpa only [Model.Run.cutTime, hev] using het
+  exact cast_line_stored_svc hv hsvc hvh hq ha hb₀ (l := c.slot) (by omega)
+    ⟨_, jc + 1, emittedAt_lt_length hv hc, hcut ▸ hqch, hT', (emittedAt_time hv hc).2⟩ hFb
+
 end Consensus.EpbsGoldilocks
 
 end
