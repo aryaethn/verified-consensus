@@ -4,6 +4,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Lemmas.Model.Objects
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 
 /-! # Writers of the confirmed record
 
@@ -833,21 +834,56 @@ open Family CallLog
 
 variable {ep : EpbsParams} {p : Model.Public}
 
+private theorem onBlock_tree_mono {P : Goldilocks.Params} {ACP : Type}
+    {st st' : Goldilocks.Store P ACP} {B : Goldilocks.NodeBlock P ACP}
+    (h : st.onBlock B = some st') : st.tree ⊆ st'.tree := by
+  intro X hX
+  obtain ⟨-, -, hn, -, -, -, hb, -, -⟩ := Goldilocks.Store.onBlock_fields h
+  change st'.blocks X.root = some X
+  change st.blocks X.root = some X at hX
+  rw [hb, Function.update_of_ne fun he => by rw [he, hn] at hX; cases hX]
+  exact hX
+
+private theorem release_fg (L : Local ep p) : (release L).node.fg = L.node.fg := by
+  unfold Family.release
+  dsimp only
+  split <;> rfl
+
+/-- **The record kept by a log.** From `L0` to `L` with log `es` at time `t`: every property
+of (store tree, record) monotone in the store holds at `L` if it holds at `L0` and every
+selection of each AC entry of `es` that does not extend a record with the property, at the
+entry's store, has the property there. -/
+def RecPres (t : Time) (L0 L : Local ep p) (es : List (LogEntry (params L0))) : Prop :=
+  ∀ G : Set (Beacon p.n) → Node → Prop, (∀ S S' c, S ⊆ S' → G S c → G S' c) →
+    (∀ e ∈ es, ∀ ℓ, e.cut = .ac ℓ →
+      ∀ st : Goldilocks.Store (params L0).toParams (epbsAC (params L0)).Payload,
+      ℓ.frame = st.toFrame → st.tree ⊆ L.node.fg.tree →
+      ∀ x, ACSelect e.acPre ℓ.frame t ℓ.call ℓ.emits e.acPost x →
+      ∀ cur, G st.tree cur → ¬ Extends (eraseFrame ℓ.frame) x cur → G st.tree x) →
+    G L0.node.fg.tree L0.node.ac.latestConfirmed → G L.node.fg.tree L.node.ac.latestConfirmed
+
 /-- From `L0` to `L` with log `es` at time `t`: the record is `L0`'s, or the last write of an AC
-entry of `es`. -/
+entry of `es`; the store only grows; and the log keeps the record's properties (`RecPres`, at
+entry stores inside `L`'s). -/
 def LastWrite (t : Time) (L0 L : Local ep p) (es : List (LogEntry (params L0))) : Prop :=
-  L.node.ac.latestConfirmed = L0.node.ac.latestConfirmed ∨
-    ∃ e ∈ es, ∃ ℓ, e.cut = .ac ℓ ∧ RecordWrite e ℓ t L.node.ac.latestConfirmed
+  (L.node.ac.latestConfirmed = L0.node.ac.latestConfirmed ∨
+    ∃ e ∈ es, ∃ ℓ, e.cut = .ac ℓ ∧ RecordWrite e ℓ t L.node.ac.latestConfirmed) ∧
+  L0.node.fg.tree ⊆ L.node.fg.tree ∧ RecPres t L0 L es
 
 private theorem LastWrite.of_eq {t : Time} {L0 L : Local ep p} {es : List (LogEntry (params L0))}
-    (h : L.node.ac.latestConfirmed = L0.node.ac.latestConfirmed) : LastWrite t L0 L es :=
-  Or.inl h
+    (h : L.node.ac.latestConfirmed = L0.node.ac.latestConfirmed)
+    (hs : L0.node.fg.tree ⊆ L.node.fg.tree := by exact fun _ h => h) : LastWrite t L0 L es :=
+  ⟨Or.inl h, hs, fun _ hm _ h0 => h ▸ hm _ _ _ hs h0⟩
 
 private theorem LastWrite.trans {t : Time} {L0 M U : Local ep p}
     {es₁ es₂ : List (LogEntry (params L0))} (h₁ : LastWrite t L0 M es₁)
     (h₂ : LastWrite t M U es₂) : LastWrite t L0 U (es₁ ++ es₂) := by
-  rcases h₂ with h | ⟨e, he, ℓ, hℓ, hw⟩
-  · rcases h₁ with h' | ⟨e, he, ℓ, hℓ, hw⟩
+  refine ⟨?_, h₁.2.1.trans h₂.2.1, fun G hm hsel h0 => h₂.2.2 G hm
+    (fun e he => hsel e (List.mem_append_right _ he))
+    (h₁.2.2 G hm (fun e he ℓ hℓ st hf hst => hsel e (List.mem_append_left _ he) ℓ hℓ st hf
+      (hst.trans h₂.2.1)) h0)⟩
+  rcases h₂.1 with h | ⟨e, he, ℓ, hℓ, hw⟩
+  · rcases h₁.1 with h' | ⟨e, he, ℓ, hℓ, hw⟩
     · exact Or.inl (h.trans h')
     · exact Or.inr ⟨e, List.mem_append_left _ he, ℓ, hℓ, h ▸ hw⟩
   · exact Or.inr ⟨e, List.mem_append_right _ he, ℓ, hℓ, hw⟩
@@ -857,27 +893,56 @@ private theorem lastWrite_call (L : Local ep p) (o : Origin p.n)
     (nd : Goldilocks.NodeState (epbsAC (params L))) (hnd : nd.ac = L.node.ac) (t : Time)
     (c : (epbsAC (params L)).Call) (hc : c ≠ .restart)
     (pre : List (Goldilocks.Cut (epbsAC (params L)))) (U : Local ep p)
-    (hU : U.node = (Goldilocks.Node.acCall L.key nd t c).1) :
+    (hU : U.node = (Goldilocks.Node.acCall L.key nd t c).1)
+    (hs : L.node.fg.tree ⊆ nd.fg.tree := by exact fun _ h => h) :
     LastWrite t L U (entries L o ((Goldilocks.Node.acCall L.key nd t c).1,
       pre ++ [(Goldilocks.Node.acCall L.key nd t c).2])) := by
-  rcases lc_step nd.ac (Goldilocks.Node.frame nd) t L.key c hc with h | h
-  · left
-    rw [hU, ← hnd]
-    exact h
-  · right
-    refine ⟨_, List.mem_map.mpr ⟨_, List.mem_append_right _ (List.mem_singleton_self _), rfl⟩,
-      _, rfl, ?_⟩
+  have hUfg : U.node.fg = nd.fg := by rw [hU]; rfl
+  refine ⟨?_, hUfg ▸ hs, fun G hm hsel h0 => ?_⟩
+  · rcases lc_step nd.ac (Goldilocks.Node.frame nd) t L.key c hc with h | h
+    · left
+      rw [hU, ← hnd]
+      exact h
+    · right
+      refine ⟨_, List.mem_map.mpr ⟨_, List.mem_append_right _ (List.mem_singleton_self _), rfl⟩,
+        _, rfl, ?_⟩
+      rw [hU]
+      refine ⟨rfl, ?_⟩
+      rw [← hnd] at *
+      exact h
+  · obtain ⟨fg, ac, rc⟩ := nd
+    change ac = L.node.ac at hnd
+    subst hnd
+    have hmem : (⟨o, (Goldilocks.Node.acCall L.key ⟨fg, L.node.ac, rc⟩ t c).2, L.node.ac,
+        (Goldilocks.Node.acCall L.key ⟨fg, L.node.ac, rc⟩ t c).1.ac⟩ : LogEntry (params L)) ∈
+        entries L o ((Goldilocks.Node.acCall L.key ⟨fg, L.node.ac, rc⟩ t c).1,
+          pre ++ [(Goldilocks.Node.acCall L.key ⟨fg, L.node.ac, rc⟩ t c).2]) :=
+      List.mem_map.mpr ⟨_, List.mem_append_right _ (List.mem_singleton_self _), rfl⟩
+    have hG := hsel _ hmem _ rfl fg rfl (by rw [hUfg])
     rw [hU]
-    refine ⟨rfl, ?_⟩
-    rw [← hnd] at *
-    exact h
+    exact good_step (G fg.tree) L.node.ac fg.toFrame t L.key c hc hG (hm _ _ _ hs h0)
 
 private theorem LastWrite.congr {t : Time} {L0 L U : Local ep p}
     {es : List (LogEntry (params L0))} (h : LastWrite t L0 L es)
-    (hU : U.node.ac.latestConfirmed = L.node.ac.latestConfirmed) : LastWrite t L0 U es := by
-  unfold LastWrite
+    (hU : U.node.ac.latestConfirmed = L.node.ac.latestConfirmed)
+    (hs : L.node.fg.tree ⊆ U.node.fg.tree := by exact fun _ h => h) : LastWrite t L0 U es := by
+  refine ⟨?_, h.2.1.trans hs, fun G hm hsel h0 => hU ▸ hm _ _ _ hs (h.2.2 G hm
+    (fun e he ℓ hℓ st hf hst => hsel e he ℓ hℓ st hf (hst.trans hs)) h0)⟩
   rw [hU]
-  exact h
+  exact h.1
+
+/-- A log from `release L` is a log from `L`: release keeps the record and the store. -/
+private theorem LastWrite.of_release {t : Time} {L U : Local ep p}
+    {es : List (LogEntry (params L))} (h : LastWrite t (release L) U es)
+    : LastWrite t L U es := by
+  have hs : L.node.fg.tree ⊆ (release L).node.fg.tree := by rw [release_fg]
+  have hr : (release L).node.ac.latestConfirmed = L.node.ac.latestConfirmed := by
+    unfold Family.release
+    dsimp only
+    split <;> rfl
+  refine ⟨?_, hs.trans h.2.1, fun G hm hsel h0 => h.2.2 G hm hsel (hr ▸ hm _ _ _ hs h0)⟩
+  rw [← hr]
+  exact h.1
 
 private theorem lastWrite_onBlock (L : Local ep p) (o : Origin p.n) (o' : Wire.Object p.n)
     (B : Beacon p.n) {t : Time}
@@ -889,9 +954,10 @@ private theorem lastWrite_onBlock (L : Local ep p) (o : Origin p.n) (o' : Wire.O
   · exact .of_eq rfl
   split
   · exact .of_eq rfl
-  · rename_i fg' _
+  · rename_i fg' hfg
     subst ht
     exact lastWrite_call L o {L.node with fg := fg'} rfl _ (.block B) nofun [_] _ rfl
+      (onBlock_tree_mono hfg)
 
 private theorem lastWrite_ingest (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) (origin : Origin p.n) {t : Time} (ht : L.time = t) :
@@ -914,7 +980,13 @@ private theorem lastWrite_ingest (L : Local ep p) (o : Wire.Object p.n)
       exact lastWrite_call _ origin L.node rfl L.time (.message m) nofun [] _ rfl
     · exact .of_eq rfl
   · split
-    · exact .of_eq rfl
+    · rename_i a _ _
+      refine .of_eq rfl ?_
+      intro X hX
+      obtain ⟨atts, he⟩ := Goldilocks.Store.onAttestation_eq L.node.fg a
+      change X ∈ (L.node.fg.onAttestation a).tree
+      rw [he]
+      exact hX
     · exact .of_eq rfl
   · exact .of_eq rfl
   · rename_i i hi
@@ -930,16 +1002,19 @@ private theorem lastWrite_ingest (L : Local ep p) (o : Wire.Object p.n)
             declarations := Function.update L.node.ac.declarations B.root
               ⟨held, i.header.heads.support ∩ held⟩}}}
         have h := lastWrite_onBlock L' origin o B ht
-        refine LastWrite.congr (L := publish L' (some o) (Goldilocks.Node.onBlock L'.key L'.node
-          L'.time B)) h ?_
-        have key : ∀ {α : Type} (f : α → Node) (c : Prop) [Decidable c] (A B : α) (x : Node),
+        have key : ∀ {α β : Type} (f : α → β) (c : Prop) [Decidable c] (A B : α) (x : β),
             f A = x → f B = x → f (if c then A else B) = x := by
-          intro α f c _ A B x hA hB
+          intro α β f c _ A B x hA hB
           by_cases hc : c
           · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]; exact hA
           · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]; exact hB
-        exact key (fun X : Local ep p × List (LogEntry (params L)) => X.1.node.ac.latestConfirmed)
-          _ _ _ _ rfl rfl
+        refine LastWrite.congr (L := publish L' (some o) (Goldilocks.Node.onBlock L'.key L'.node
+          L'.time B)) h ?_ ?_
+        · exact key (fun X : Local ep p × List (LogEntry (params L)) =>
+            X.1.node.ac.latestConfirmed) _ _ _ _ rfl rfl
+        · refine (Eq.symm ?_).subset
+          exact key (β := Set (Beacon p.n))
+            (fun X : Local ep p × List (LogEntry (params L)) => X.1.node.fg.tree) _ _ _ _ rfl rfl
       · exact .of_eq rfl
     · exact .of_eq rfl
 
@@ -964,10 +1039,7 @@ private theorem lastWrite_retry (k : Nat) (L : Local ep p) {t : Time} (ht : L.ti
           (.retry x.1)).1).time = t := by
         rw [release_time, ingestLog_state]
         exact (congrArg Prod.snd (ingest_key_time _ _ _)).trans ht
-      exact h1.trans ((ih _ hrt).congr rfl |> fun h => by
-        unfold LastWrite at h ⊢
-        rw [release_lc] at h
-        exact h)
+      exact h1.trans (ih _ hrt).of_release
 
 private theorem lastWrite_process (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) (origin : Origin p.n) {t : Time} (ht : L.time = t) :
@@ -987,14 +1059,11 @@ private theorem lastWrite_process (L : Local ep p) (o : Wire.Object p.n)
     rw [retryLog_state, retry_time]
     exact hrt
   · rw [← List.append_assoc]
-    refine (hw.trans hi).trans ?_
-    unfold LastWrite at hr ⊢
-    rw [release_lc] at hr
-    exact hr
+    exact (hw.trans hi).trans hr.of_release
 
 private theorem LastWrite.release {t : Time} {L0 L : Local ep p} {es : List (LogEntry (params L0))}
     (h : LastWrite t L0 L es) : LastWrite t L0 (release L) es :=
-  h.congr (release_lc L)
+  h.congr (release_lc L) (by rw [release_fg])
 
 private theorem lastWrite_recordOwn (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) (d : Option Duty) {t : Time} (ht : L.time = t) :
@@ -1068,15 +1137,21 @@ private theorem lastWrite_act (L : Local ep p) (d : Duty) {t : Time}
     simp only [actLog]
     split <;> exact .of_eq hp
   | offer s =>
-    refine .of_eq ?_
-    simp only [actLog, Family.act]
-    by_cases hc : ep.bidValue ↑L.key ≤ ep.collateral ↑L.key
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
+    refine .of_eq ?_ ?_
+    · simp only [actLog, Family.act]
+      by_cases hc : ep.bidValue ↑L.key ≤ ep.collateral ↑L.key
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
+    · simp only [actLog, Family.act]
+      by_cases hc : ep.bidValue ↑L.key ≤ ep.collateral ↑L.key
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
   | release =>
-    refine .of_eq ?_
-    simp only [actLog, Family.act]
-    exact release_lc L
+    refine .of_eq ?_ ?_
+    · simp only [actLog, Family.act]
+      exact release_lc L
+    · simp only [actLog, Family.act]
+      rw [release_fg]
   | attest =>
     simp only [actLog]
     split
@@ -1368,6 +1443,7 @@ private theorem lastWrite_tick_first (nd : EngineNode ep r.1) (y : V) (t : Time)
     ∃ (e : LogEntry (Family.params nd.st)) (rest : List (LogEntry (Family.params nd.st)))
       (U : Local ep (pubOf r.1)),
       (tickLog r.2 nd y t).2 = e :: rest ∧ U.node.ac.latestConfirmed = e.acPost.latestConfirmed ∧
+        nd.st.node.fg.tree ⊆ U.node.fg.tree ∧
         LastWrite t U (tickLog r.2 nd y t).1.1.st rest := by
   let P := protoOf (epbsFamily ep) r.1
   let start : EngineNode ep r.1 := ⟨P.clock nd.st t (mempool r.2.inbox y t), nd.seen⟩
@@ -1411,7 +1487,8 @@ private theorem lastWrite_tick_first (nd : EngineNode ep r.1) (y : V) (t : Time)
     change (runDutiesLog r.2 y start (P.duties t)).2 = _
     rw [hds]; exact hc2
   refine ⟨e, b.2 ++ (runDutiesLog r.2 y b.1.1 ds).2 ++
-    (releaseAllLog r.2 y none R.1.1 (gossipCandidates P R.1.1.st t)).2, a.1.1, ?_, ?_, ?_⟩
+    (releaseAllLog r.2 y none R.1.1 (gossipCandidates P R.1.1.st t)).2, a.1.1, ?_, ?_,
+    fun _ h => h, ?_⟩
   · simp only [tickLog, haw, ↓reduceIte]
     change R.2 ++ (releaseAllLog r.2 y none R.1.1 (gossipCandidates P R.1.1.st t)).2 = _
     rw [hR2, ha2]
@@ -1423,20 +1500,8 @@ private theorem lastWrite_tick_first (nd : EngineNode ep r.1) (y : V) (t : Time)
     have h2 := hab.trans (hR1 ▸ hmid)
     exact (h2.trans (hR1 ▸ hfin))
 
-/-- **Across one event, the record of `y` is unchanged or is the last write of an AC entry of
-the event's log.** -/
-theorem lastWrite_atCut (hv : (epbsSystem ep V).Valid r) (y : V) (j : Nat) :
-    (Reads.atCut r y (j + 1)).node.ac.latestConfirmed =
-        (Reads.atCut r y j).node.ac.latestConfirmed ∨
-      ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
-        (eventLog r y j)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
-        RecordWrite e ℓ (evtTime r j) (Reads.atCut r y (j + 1)).node.ac.latestConfirmed := by
-  suffices h : LastWrite (evtTime r j) (Reads.atCut r y j) (Reads.atCut r y (j + 1))
-      (eventLog r y j) by
-    rcases h with h | ⟨e, he, ℓ, hℓ, hw⟩
-    · exact Or.inl h
-    · obtain ⟨p, hp⟩ := List.getElem?_of_mem he
-      exact Or.inr ⟨p, e, hp, ℓ, hℓ, hw⟩
+private theorem lastWrite_event (hv : (epbsSystem ep V).Valid r) (y : V) (j : Nat) :
+    LastWrite (evtTime r j) (Reads.atCut r y j) (Reads.atCut r y (j + 1)) (eventLog r y j) := by
   unfold Reads.atCut eventLog evtTime
   cases hev : r.2.events[j]? with
   | none =>
@@ -1474,6 +1539,27 @@ theorem lastWrite_atCut (hv : (epbsSystem ep V).Valid r) (y : V) (j : Nat) :
       · simp only [Model.Run.step, Function.update_of_ne hw, hw, ↓reduceIte]
         exact .of_eq rfl
 
+/-- **Across one event, the record of `y` is unchanged or is the last write of an AC entry of
+the event's log.** -/
+theorem lastWrite_atCut (hv : (epbsSystem ep V).Valid r) (y : V) (j : Nat) :
+    (Reads.atCut r y (j + 1)).node.ac.latestConfirmed =
+        (Reads.atCut r y j).node.ac.latestConfirmed ∨
+      ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
+        (eventLog r y j)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
+        RecordWrite e ℓ (evtTime r j) (Reads.atCut r y (j + 1)).node.ac.latestConfirmed := by
+  rcases (lastWrite_event r hv y j).1 with h | ⟨e, he, ℓ, hℓ, hw⟩
+  · exact Or.inl h
+  · obtain ⟨p, hp⟩ := List.getElem?_of_mem he
+    exact Or.inr ⟨p, e, hp, ℓ, hℓ, hw⟩
+
+/-- **Across one event, the record keeps every property closed under the event's writes**
+(`RecPres`): a property of (store tree, record), monotone in the store, holding at cut `j`, holds
+at cut `j + 1` when every selection of each AC entry of the event's log that does not extend a
+record with the property, at the entry's store, has the property there. -/
+theorem recPres_atCut (hv : (epbsSystem ep V).Valid r) (y : V) (j : Nat) :
+    RecPres (evtTime r j) (Reads.atCut r y j) (Reads.atCut r y (j + 1)) (eventLog r y j) :=
+  (lastWrite_event r hv y j).2.2
+
 /-- **After a tick's first entry.** At an awake, selected tick event `g` of `y`, the log starts
 with the tick call's entry `e`; the record after the event is `e`'s post-record, or the value an
 AC entry at a later position of the log writes (`RecordWrite`). -/
@@ -1492,13 +1578,52 @@ theorem tick_record_after_first (y : V) {g : Nat} {t : Time}
     rw [r.2.stateBefore_succ he]
     simp only [Model.Run.step, Function.update_self]
     rw [← tickLog_state]
-  obtain ⟨e, rest, U, hes, hU, hw⟩ := lastWrite_tick_first r (r.2.stateBefore g y) y t haw hsel
+  obtain ⟨e, rest, U, hes, hU, -, hw⟩ :=
+    lastWrite_tick_first r (r.2.stateBefore g y) y t haw hsel
   refine ⟨e, by rw [hlog, hes]; rfl, ?_⟩
   rw [hcut, ht, hlog, hes]
-  rcases hw with h | ⟨e', he', ℓ, hℓ, hw⟩
+  rcases hw.1 with h | ⟨e', he', ℓ, hℓ, hw⟩
   · exact Or.inl (h.trans hU)
   · obtain ⟨p, hp⟩ := List.getElem?_of_mem he'
     exact Or.inr ⟨p + 1, by omega, e', by simpa using hp, ℓ, hℓ, hw⟩
+
+/-- **The record kept after a tick's first entry** (`RecPres` for the rest of the tick). At an
+awake, selected tick event `g` of `y` with first entry `e`: a property of (store tree, record),
+monotone in the store, holding of `e`'s post-record at the cut's store holds at cut `g + 1` when
+every selection of each AC entry at a later position of the log that does not extend a record
+with the property, at the entry's store, has the property there. -/
+theorem tick_recPres_after_first (y : V) {g : Nat} {t : Time}
+    (he : r.2.events[g]? = some (.tick y t)) (haw : r.1.awake y t = true)
+    (hsel : r.2.ownKey y ∈ r.2.sel .localDuty) :
+    ∃ e, (eventLog r y g)[0]? = some e ∧
+      ∀ G : Set (Beacon (Fintype.card V)) → Node → Prop, (∀ S S' c, S ⊆ S' → G S c → G S' c) →
+      (∀ p, 0 < p → ∀ e' ∈ (eventLog r y g)[p]?, ∀ ℓ, e'.cut = .ac ℓ →
+        ∀ st : Goldilocks.Store (Family.params (Reads.atCut r y g)).toParams
+          (epbsAC (Family.params (Reads.atCut r y g))).Payload,
+        ℓ.frame = st.toFrame → st.tree ⊆ (Reads.atCut r y (g + 1)).node.fg.tree →
+        ∀ x, ACSelect e'.acPre ℓ.frame (evtTime r g) ℓ.call ℓ.emits e'.acPost x →
+          ∀ cur, G st.tree cur → ¬ Extends (eraseFrame ℓ.frame) x cur → G st.tree x) →
+      G (Reads.atCut r y g).node.fg.tree e.acPost.latestConfirmed →
+      G (Reads.atCut r y (g + 1)).node.fg.tree
+        (Reads.atCut r y (g + 1)).node.ac.latestConfirmed := by
+  have ht : evtTime r g = t := by simp only [evtTime, Model.Run.cutTime, he, Event.time]
+  have hlog : eventLog r y g = (tickLog r.2 (r.2.stateBefore g y) y t).2 := by
+    simp only [eventLog, he, ↓reduceIte]
+  have hcut : Reads.atCut r y (g + 1) = (tickLog r.2 (r.2.stateBefore g y) y t).1.1.st := by
+    unfold Reads.atCut
+    rw [r.2.stateBefore_succ he]
+    simp only [Model.Run.step, Function.update_self]
+    rw [← tickLog_state]
+  obtain ⟨e, rest, U, hes, hU, hst, hw⟩ :=
+    lastWrite_tick_first r (r.2.stateBefore g y) y t haw hsel
+  refine ⟨e, by rw [hlog, hes]; rfl, fun G hm hS h0 => ?_⟩
+  rw [hcut]
+  refine hw.2.2 G hm (fun e' he' ℓ hℓ st hf hstU x hx cur hcur hn => ?_) ?_
+  · obtain ⟨p, hp⟩ := List.getElem?_of_mem he'
+    exact hS (p + 1) (by omega) e' (by rw [hlog, hes]; simpa using hp) ℓ hℓ st hf
+      (hcut ▸ hstU) x (by rw [ht]; exact hx) cur hcur hn
+  · rw [hU]
+    exact hm _ _ _ hst h0
 
 /-- **The writer of the record at a cut.** The record of `y` at cut `i` is the genesis node, or
 the value written (`RecordWrite`) by the AC entry at position `p` of `y`'s log of an event
