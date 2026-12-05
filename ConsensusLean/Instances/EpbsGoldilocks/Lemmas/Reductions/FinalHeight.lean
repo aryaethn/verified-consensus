@@ -1,7 +1,9 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.Read
@@ -293,6 +295,34 @@ theorem finalCrossedParent_iff (g a z : Time) : FinalCrossedParent r g a z ↔
   exact Iff.rfl
 
 open Goldilocks in
+/-- A same-height report gives a timely signature for the carrier's entry, or
+an earlier higher signature. The record cover identifies the former's target;
+the latter still needs the crossed-parent argument. -/
+theorem final_report_row_or_higher {g t z : Time} {Q E S : Beacon (Fintype.card V)}
+    {Φ x i p y j}
+    (run : HealthyRun r g) (cover : HighRecordsOnLine r g Q t z)
+    (hx : r.2.point.HonestAt x r.2.horizon) (report : ReportEntry r x i p Φ S)
+    (ht : evtTime r i ≤ t) (hy : HonestCut r y j) (hj : r.2.cutTime j ≤ z)
+    (hE : E ∈ (Reads.atCut r y j).node.fg.tree) (hEQ : Goldilocks.Anc (HonestBlocks r) E Q) :
+    let σ := (Reads.atCut r y j).node.fg.σ E.root
+    σ.Th = E.root → resetHeight r g + 1 ≤ σ.h →
+    ((fgBeforeCall r x i p).σ ((fgBeforeCall r x i p).σ S.root).Th).h = σ.h →
+    (∃ k row, SignAt r x k row ∧ evtTime r k ≤ evtTime r i ∧ row.h = σ.h ∧ row.T = σ.Th) ∨
+      ∃ k < i, ∃ row, SignAt r x k row ∧ evtTime r k ≤ evtTime r i ∧ σ.h < row.h := by
+  intro σ hroot hhigh hheight
+  have ⟨e, he, _⟩ := report
+  have hi := (isCall_of_log_index (r := r) (y := x) (i := i) (List.getElem?_eq_some_iff.mp he).1).1
+  have time_le {k : Nat} (hk : k ≤ i) : evtTime r k ≤ evtTime r i :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r run.1.1).cutTime_mono
+      (k+1) (i+1) (Nat.succ_le_succ hk) hi
+  rcases report_row_or_higher report with ⟨k, hk, row, hs, hh, _⟩ | ⟨k, hk, row, hs, hh⟩
+  · have hh' : row.h = σ.h := hh.trans hheight
+    have hT := (highRecordsOnLine_iff r g Q t z).mp cover x k row hx hs
+      ((time_le hk).trans ht) (hh'.symm ▸ hhigh) y j E hy hj hE hEQ hh'.symm hroot
+    exact Or.inl ⟨k, row, hs, time_le hk, hh', hT.trans hroot.symm⟩
+  · exact Or.inr ⟨k, hk, row, hs, time_le hk.le, hheight ▸ hh⟩
+
+open Goldilocks in
 /-- A quorum of timely target rows for the actual parent makes the accepted
 proposal advance even when the parent's entry is too young for a timeout. -/
 theorem final_height_of_served_targets {g z : Time} (hnet : NetService r g z)
@@ -482,7 +512,8 @@ theorem final_window_advance_of_steps (clean : CleanRun r) {x y w : V} {i j k p 
     by_cases he : E = F
     · exact he ▸ hF
     · exact (Anc.mem ha he).1
-  have inCut {E : Beacon (Fintype.card V)} (h : Goldilocks.Anc (HonestBlocks r) E D) : E ∈ st.tree := by
+  have inCut {E : Beacon (Fintype.card V)}
+      (h : Goldilocks.Anc (HonestBlocks r) E D) : E ∈ st.tree := by
     have ha := ProtocolBlocks.anc_of_anc_universe hr coh cutSub (h.mono honestSub) hD'
     by_cases he : E = D
     · exact he ▸ hD'
@@ -490,7 +521,8 @@ theorem final_window_advance_of_steps (clean : CleanRun r) {x y w : V} {i j k p 
   have transfer {E : Beacon (Fintype.card V)} {v l t}
       (hE : E ∈ (fgBeforeCall r v l t).tree) (hE' : E ∈ st.tree) :
       (fgBeforeCall r v l t).σ E.root = st.σ E.root :=
-    ProtocolBlocks.σ_eq_of_mem (reachable_fgBeforeCall (r := r) v l t) hr coh.1 (callSub v l t) cutSub hE hE'
+    ProtocolBlocks.σ_eq_of_mem (reachable_fgBeforeCall (r := r) v l t) hr coh.1
+      (callSub v l t) cutSub hE hE'
   have hBD := hBC.trans hCD
   have hAD : Goldilocks.Anc (HonestBlocks r) A D := hAB.trans hBD
   have ha := inCut hAD
