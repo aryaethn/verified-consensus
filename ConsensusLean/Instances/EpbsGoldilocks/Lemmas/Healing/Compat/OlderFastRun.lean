@@ -2,6 +2,9 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastBeacon
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
+import ConsensusLean.Lemmas.Model.Laws
 
 /-! # Honest proposals extend the recent fast locks, from the honest casts
 
@@ -164,6 +167,46 @@ theorem fastLocksComparable_of_casts_drained (hv : (epbsSystem ep V).Valid r) [N
   have hFk := committeeHonestHalf_of_drained hv hD
   fastLocksComparable_of_casts hv hnc hnet hC hs hCH hcut hy hcall hz hrs hg
     (hFk.mono (by have := ep.two_le_k; omega)) hcast hFB hShape hFk hseed hnext hlock
+
+/-- **A recent fast lock that is not high is carried, status included, through the reset seed.**
+The refined form of `fastLock_comparable_of_seed`: the lock's counted honest ballot extends both
+its target and the seed `S`; `S` below the target would make the target high
+(`highAt_of_runExtends`), so the target, FULL or EMPTY included, is below `S`, and through `S`
+below every horizon-honest seat ballot of slot at least `σ` emitted before the proposal's slot
+(`SeedCarry`) and below `⟨b, PENDING⟩`. -/
+theorem fastLock_runExtends_of_seed (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {H : Nat} {b : Beacon (Fintype.card V)}
+    (hF : CommitteeHonestHalf r (b.slot - ep.k)) (hseed : SeedCarry r H (b.slot - ep.k) b)
+    {v : V} {n : Nat} (hn : n ≤ r.2.events.length) (hvn : r.2.point.HonestAt v (r.2.cutTime n))
+    (hts : r.2.cutTime n < slotStart r b.slot)
+    {l : Lock} (hl : l ∈ (Reads.atCut r v n).node.ac.locks) (hf : l.fast = true)
+    (hk : b.slot - ep.k ≤ l.slot) (hlow : ¬ HighAt r H l.target.root) :
+    RunExtends r l.target ⟨b.root, .pending⟩ ∧
+      ∀ c j, EmittedAt r c j → r.2.point.HonestAt (r.2.key c.signer) r.2.horizon →
+        c.signer ∈ r.2.sel (.c1 c.slot) → b.slot - ep.k ≤ c.slot →
+        r.2.cutTime (j + 1) < slotStart r b.slot → RunExtends r l.target c.target := by
+  obtain ⟨S, hSH, hSb, hSa⟩ := seedCarry_iff.mp hseed
+  have hJ : JointLock r (b.slot - ep.k) l n :=
+    jointLock_iff.mpr (Or.inl (honestFastLock_iff.mpr ⟨hn, v, hvn, hl, hf, hk⟩))
+  obtain ⟨⟨R, hR, hRr⟩, a, j, hj, ha, has, hext, hah, hseat⟩ :=
+    refinedCountedBefore_of_run_horizon hv hF l n hJ
+  have hjn : r.2.cutTime (j + 1) ≤ r.2.cutTime n :=
+    ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono (j + 1) n
+      (by omega) hn
+  have hSa' := hSa a j ha hah (has ▸ hseat) (has ▸ hk) (lt_of_le_of_lt hjn hts)
+  have hlS : RunExtends r l.target S := by
+    rcases nodesComparable_iff.mp (nodesComparable_of_common hv hnc hext hSa') with h | h
+    · exact h
+    · exfalso
+      obtain ⟨y, i, t, hi, ht0, hit, hyt, hRy⟩ := hR
+      have hyi : r.2.point.HonestAt y (r.2.cutTime i) := by
+        refine fun hfy => hyt (r.2.faultyAt_mono ?_ hfy)
+        cases i with
+        | zero => exact ht0
+        | succ i' => exact hit i' (Nat.lt_succ_self i')
+      exact hlow (highAt_of_runExtends hv hnc hSH (s := S.status) h hi hyi ⟨R, hRy, hRr⟩)
+  exact ⟨runExtends_trans hlS hSb, fun c j hc hch hcs hck hct =>
+    runExtends_trans hlS (hSa c j hc hch hcs hck hct)⟩
 
 end Consensus.EpbsGoldilocks
 
