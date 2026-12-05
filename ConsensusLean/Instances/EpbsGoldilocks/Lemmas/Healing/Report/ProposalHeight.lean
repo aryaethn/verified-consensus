@@ -1,0 +1,259 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
+public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.ProposalReady
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+open Goldilocks
+
+/-- FG viability is preserved along an accepted line: either the height reaches the
+maximum or the predecessor-height witness still holds at the descendant. -/
+private theorem viable_of_store_anc {P : Goldilocks.Params} {ACP : Type} {acp₀ : ACP}
+    {st : Store P ACP} (hr : st.Reachable acp₀) {A B : NodeBlock P ACP}
+    (hab : st.Anc A B) (ha : st.IsViable A) : st.IsViable B := by
+  have hle := Healing.h_le_of_store_anc hr hab
+  rw [Store.isViable_iff] at ha ⊢
+  by_cases hb : st.hmax ≤ (st.σ B.root).h
+  · exact Or.inl hb
+  · rcases ha with ha | ⟨ha, hg | hj⟩
+    · omega
+    · exact Or.inr ⟨by omega, Or.inl hg⟩
+    · exact Or.inr ⟨by omega, Or.inr (hj.trans hab)⟩
+
+/-- In the actual FG frame, a nonviable beacon cannot have a viable parent. Thus
+the older FULL split's parent-based waiver applies at every nonviable beacon. -/
+theorem not_parentViable_of_not_viable {P : Goldilocks.Params} {acp₀ : Header P.n}
+    {st : Store P (Header P.n)} (hr : st.Reachable acp₀) {B : NodeBlock P (Header P.n)}
+    (hB : B ∈ (eraseFrame st.toFrame).tree) (hn : B ∉ (eraseFrame st.toFrame).viableHeads) :
+    ¬ ForkChoice.parentViable (eraseFrame st.toFrame) B := by
+  obtain ⟨D, hD, rfl⟩ := hB
+  rintro ⟨_, ⟨A, ⟨hAt, _, hAv⟩, rfl⟩, hp⟩
+  exact hn ⟨D, ⟨hD.1, hD.2, viable_of_store_anc hr (.single ⟨hAt, hD.1, hp⟩) hAv⟩, rfl⟩
+
+/-- At an older nonviable beacon, a usable status cannot lose the split to PENDING.
+The winning status can differ from the one witnessed by the caller. -/
+private theorem olderStatus_available {n : Nat} {Φ : Frame n} {B : Beacon n}
+    {votes : Declaration n Node} {dom : Node → Prop}
+    (hparent : ¬ ForkChoice.parentViable Φ B)
+    (havail : dom ⟨B.root, .full⟩ ∨ dom ⟨B.root, .empty⟩) :
+    let status := ForkChoice.olderStatus Φ votes B dom
+    status ≠ .pending ∧ dom ⟨B.root, status⟩ := by
+  classical
+  unfold ForkChoice.olderStatus
+  simp only [hparent, not_false_eq_true, true_or, and_true]
+  split
+  · rename_i h
+    exact ⟨by decide, h.1⟩
+  · rename_i h
+    split
+    · rename_i he
+      exact ⟨by decide, he⟩
+    · rename_i he
+      exact (h ⟨havail.resolve_right he, Or.inl he⟩).elim
+
+/-- A PENDING arrival at a nonviable beacon cannot stop in the proposer's full
+domain, provided admitted FULL edges still have their ready payloads. -/
+theorem pending_has_binding_child {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {B : Beacon sp.n} {slot : Nat} {anchor : Node}
+    {heads votes : Declaration sp.n Node} {ptc : PtcCount sp.n}
+    (hB : B ∈ Φ.viableTree Φ.tree) (hn : B ∉ Φ.viableHeads)
+    (hparent : ¬ ForkChoice.parentViable Φ B)
+    (hco : Coherent Φ.tree)
+    (hslots : ∀ X ∈ Φ.tree, X.slot < slot)
+    (hbind : ∀ C ∈ Φ.tree, C.parent = some B.root →
+      C.acPayload.parentPayload = none ∨ C.acPayload.parentPayload = some B.acPayload.bid.digest)
+    (hready : ∀ C ∈ Φ.tree, ChildBinds B C .full → ReadyPayload B A.holds A.sampled id) :
+    let status := chooseStatus Φ anchor slot B heads ptc (AC.domain sp A Φ Φ.tree) A.holds id votes
+    ∃ C ∈ Φ.viableTree Φ.tree, ChildBinds B C status := by
+  classical
+  obtain ⟨hBt, hFB, W, hWt, hWv, hBW⟩ := hB
+  rcases hBW.cases_head with rfl | ⟨C, hBC, hCW⟩
+  · exact (hn hWv).elim
+  have hC : C ∈ Φ.viableTree Φ.tree := ⟨hBC.2.1, hFB.tail hBC, W, hWt, hWv, hCW⟩
+  have hstep := hco.2 B hBt C hC.1 hBC.2.2
+  have hlt : B.slot + 1 < slot := by
+    have := hslots C hC.1
+    omega
+  have havail : AC.domain sp A Φ Φ.tree ⟨B.root,.full⟩ ∨
+      AC.domain sp A Φ Φ.tree ⟨B.root,.empty⟩ := by
+    have hB : B ∈ Φ.viableTree Φ.tree := ⟨hBt, hFB, W, hWt, hWv,
+      (Relation.ReflTransGen.single hBC).trans hCW⟩
+    rcases hbind C hC.1 hBC.2.2 with he | hf
+    · exact Or.inr ⟨B, hB, rfl, Or.inr ⟨(fun h => nomatch h), Or.inr ⟨C, hC, hBC.2.2, hstep, he⟩⟩⟩
+    · have hbc : ChildBinds B C .full := ⟨hBC.2.2, hstep, hf⟩
+      exact Or.inl ⟨B, hB, rfl, Or.inr ⟨fun _ => hready C hC.1 hbc, Or.inr ⟨C, hC, hbc⟩⟩⟩
+  simp only [chooseStatus, ite_eq_right (show ¬ slot ≤ B.slot by omega),
+    ite_eq_right (show slot ≠ B.slot + 1 by omega)]
+  obtain ⟨hs, D, hD, hr, hp | ⟨_, hv | hc⟩⟩ := olderStatus_available hparent (votes := votes) havail
+  · exact (hs hp).elim
+  · exact (hn (hco.1 hD.1 hBt hr ▸ hv)).elim
+  · exact hco.1 hD.1 hBt hr ▸ hc
+
+/-- The proposal return and the direct acceptance of its signed release, with the
+same FG store at both cuts and the store write replayed at the acceptance. -/
+def SignedProposalCut {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) (i : Nat) (B : Beacon (Fintype.card V)) : Prop :=
+  let y := r.2.key B.proposer
+  let sp := Family.params (Reads.atCut r y i)
+  ∃ q p, q < p ∧ ∃ e e' : LogEntry sp,
+    (eventLog r y i)[q]? = some e ∧ (eventLog r y i)[p]? = some e' ∧
+    ∃ ℓ, e.cut = .ac ℓ ∧ e.origin = .duty (.propose B.slot) ∧ ℓ.call = .proposal ∧
+    ∃ d h, ((epbsAC sp).proposal e.acPre ℓ.frame (evtTime r i)).2 = some (d, h) ∧
+    ∃ o ∈ r.2.releasesAt i, SignedProposal ep r o B ∧
+      e'.origin = .own (some (.propose B.slot)) o true ∧ e'.cut = .fg (.block B true) ∧
+    ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ B.parent = some D.root ∧
+      let proposalStore := fgBeforeCall r y i q
+      let pre := fgBeforeCall r y i p
+      proposalStore = pre ∧ ℓ.frame = proposalStore.toFrame ∧ D ∈ pre.tree ∧
+      B.fgView.atts = pre.proposalAttestations d.head ∧
+      pre.onBlock B = some (fgBeforeCall r y i (p+1))
+
+open Classical Family Wire in
+/-- The item candidate and the logged proposer read use the same parent and FG
+attestations. The proposing duty itself does not change the FG store. -/
+theorem actLog_propose_item {ep : EpbsParams} {p : Model.Public}
+    (L : Local ep p) (s : Nat) {it : Item p.n} {args : List (Object p.n)}
+    (hm : (Model.Msg.item it, args) ∈ (act L (.propose s)).2) :
+    ∃ (e : LogEntry (params L)) (ℓ : ACLabel (epbsAC (params L))), ∃ d h,
+      (CallLog.actLog L (.propose s)).2 = [e] ∧
+      e.origin = .duty (.propose s) ∧ e.cut = .ac ℓ ∧ ℓ.call = .proposal ∧
+      ℓ.frame = L.node.fg.toFrame ∧
+      ((epbsAC (params L)).proposal e.acPre ℓ.frame L.time).2 = some (d, h) ∧
+      parentRoot ep.genesisRoot it.parent = d.head.root ∧
+      it.atts = L.node.fg.proposalAttestations d.head ∧
+      (CallLog.actLog L (.propose s)).1.1.node.fg = L.node.fg := by
+  have hr : (Goldilocks.Node.acProposal L.node L.time).2.2 =
+      ((epbsAC (params L)).proposal L.node.ac L.node.fg.toFrame L.time).2 := rfl
+  cases he : ((epbsAC (params L)).proposal L.node.ac L.node.fg.toFrame L.time).2 with
+  | none =>
+    simp only [act, hr, he, List.not_mem_nil] at hm
+  | some out =>
+    obtain ⟨d, h⟩ := out
+    simp only [act, hr, he, List.mem_singleton, Prod.mk.injEq, Model.Msg.item.injEq] at hm
+    obtain ⟨rfl, _⟩ := hm
+    let post := (Goldilocks.Node.acProposal L.node L.time).1.ac
+    refine ⟨⟨.duty (.propose s), .ac ⟨.proposal, L.node.fg.toFrame, []⟩, L.node.ac, post⟩,
+      _, d, h, ?_, rfl, rfl, rfl, rfl, he, FGProjection.Calls.parentRoot_parentRef _ _, rfl, ?_⟩
+    · simp only [CallLog.actLog, hr, he]
+      rfl
+    · rw [CallLog.actLog_state]
+      simp only [act]
+      split <;> rfl
+
+open Classical Family Wire in
+/-- Direct own admission starts with the accepted FG block and its paired AC block
+call, before any retry. The AC block call reads the post-admission FG frame. -/
+theorem recordOwnLog_accepted_item {ep : EpbsParams} {p : Model.Public}
+    (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat))
+    (it : Item p.n) (k : Fin p.n) (s digest : Nat)
+    (hm : o.msg = .item it) (hk : o.auth = .signed k (.proposer s))
+    (hd : ds.lookup it = some digest)
+    (hseen : o ∉ L.seen) (hfuture : ¬ futureSlot L o)
+    (hready : ¬ missingDependency (noteProposals L [o] ds) o)
+    (hs : it.slot = s) (hbid : it.header.bid.slot = s)
+    (hparent : ∃ P, L.node.fg.blocks (parentRoot ep.genesisRoot it.parent) = some P ∧
+      (it.header.parentPayload = none ∨ it.header.parentPayload = some P.acPayload.bid.digest))
+    (hatts : ∀ a ∈ it.atts, a.WellFormed ∧ ∃ x ∈ o.parts,
+      x.auth = .signed a.val .fg ∧ x.msg = .data (.fg a))
+    (hbuilder : it.header.bid.builder = k ∨ Family.backed o.parts (.bid it.header.bid))
+    (htime : it.slot ≤ (params L).toParams.slotOf L.time)
+    (hnew : (L.node.fg.blocks (it.beacon ep.genesisRoot digest k).root).isNone)
+    (haccept : (L.node.fg.onBlock (it.beacon ep.genesisRoot digest k)).isSome) :
+    ∃ e e' ℓ, (CallLog.recordOwnLog L o ds (some (.propose s))).2[0]? = some e ∧
+      (CallLog.recordOwnLog L o ds (some (.propose s))).2[1]? = some e' ∧
+      e.origin = .own (some (.propose s)) o true ∧
+      e.cut = .fg (.block (it.beacon ep.genesisRoot digest k) true) ∧
+      e'.cut = .ac ℓ ∧ ℓ.call = .block (it.beacon ep.genesisRoot digest k) ∧
+      (L.node.fg.onBlock (it.beacon ep.genesisRoot digest k)).map (·.toFrame) = some ℓ.frame := by
+  classical
+  obtain ⟨post, hpost⟩ := Option.isSome_iff_exists.mp haccept
+  have ht : ¬ (params L).toParams.slotOf L.time < (it.beacon ep.genesisRoot digest k).slot :=
+    Nat.not_lt.mpr htime
+  have hfuture' : ¬ futureSlot (noteProposals L [o] ds) o := hfuture
+  have hseen' : o ∉ (noteProposals L [o] ds).seen := hseen
+  have hg : (L.node.fg.blocks (it.beacon ep.genesisRoot digest k).root).isNone ∧
+      it.slot = s ∧ it.header.bid.slot = s ∧
+      (∃ P, L.node.fg.blocks (parentRoot ep.genesisRoot it.parent) = some P ∧
+        (it.header.parentPayload = none ∨ it.header.parentPayload = some P.acPayload.bid.digest)) ∧
+      (∀ a ∈ it.atts, a.WellFormed ∧ ∃ x ∈ o.parts,
+        x.auth = .signed a.val .fg ∧ x.msg = .data (.fg a)) ∧
+      (it.header.bid.builder = k ∨ Family.backed o.parts (.bid it.header.bid)) :=
+    ⟨hnew, hs, hbid, hparent, hatts, hbuilder⟩
+  have hfirst : ∃ e e' ℓ, (CallLog.ingestLog (noteProposals L [o] ds) o ds
+      (.own (some (.propose s)) o true)).2 = [e, e'] ∧
+      e.origin = .own (some (.propose s)) o true ∧
+      e.cut = .fg (.block (it.beacon ep.genesisRoot digest k) true) ∧
+      e'.cut = .ac ℓ ∧ ℓ.call = .block (it.beacon ep.genesisRoot digest k) ∧
+      ℓ.frame = post.toFrame := by
+    have hnotForward : ¬ Forwarding o := not_forwarding_of_msg
+      (by intro t; rw [hm]; exact nofun) (by intro t m; rw [hm]; exact nofun)
+    unfold CallLog.ingestLog
+    rw [ite_eq_right hnotForward, ite_eq_right hseen', ite_eq_right hfuture', ite_eq_right hready]
+    simp only [hm, hk, hd]
+    erw [ite_eq_left hg]
+    simp only [apply_ite Prod.snd, Goldilocks.Node.onBlock]
+    erw [ite_eq_right ht, hpost]
+    simp only [CallLog.entries, List.map_cons, List.map_nil, ite_self]
+    exact ⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨e, e', ℓ, he, ho, hc, hc', hcall, hf⟩ := hfirst
+  refine ⟨e, e', ℓ, ?_, ?_, ho, hc, hc', hcall, ?_⟩
+  · simp only [CallLog.recordOwnLog, hm, he, List.cons_append, List.getElem?_cons_zero]
+  · simp only [CallLog.recordOwnLog, hm, he, List.cons_append, List.getElem?_cons_succ,
+      List.getElem?_cons_zero]
+  · rw [hpost, Option.map_some, hf]
+
+variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+  {r : (epbsSystem ep V).Run} {y : V} {i p : Nat}
+  {e : LogEntry (Family.params (Reads.atCut r y i))} {B : Beacon (Fintype.card V)}
+  {acp₀ : Header (Fintype.card V)}
+
+/-- Replay the indexed block cut, rather than the whole event, to read its post-state. -/
+theorem fgBeforeCall_succ_of_accepted (he : (eventLog r y i)[p]? = some e)
+    (hc : e.cut = .fg (.block B true)) :
+    fgBeforeCall r y i (p+1) = ((fgBeforeCall r y i p).onBlock B).getD (fgBeforeCall r y i p) := by
+  simp only [fgBeforeCall, List.take_add_one, he, Option.toList_some, List.foldl_append,
+    List.foldl_cons, List.foldl_nil, hc]
+
+/-- At an accepted block cut, viability bounds the child's height by the predecessor of
+the pre-call maximum. If the bound does not already put it above justification, the
+parent is at the justified height and descends from the cached justification. -/
+theorem accepted_proposal_height_of_viable (he : (eventLog r y i)[p]? = some e)
+    (hc : e.cut = .fg (.block B true)) {D : Beacon (Fintype.card V)}
+    (hp : B.parent = some D.root)
+    (hr : (fgBeforeCall r y i p).Reachable acp₀)
+    (hv : (fgBeforeCall r y i p).IsViable D)
+    (ha : ((fgBeforeCall r y i p).onBlock B).isSome) :
+    let pre := fgBeforeCall r y i p
+    let post := fgBeforeCall r y i (p+1)
+    pre.hmax - 1 ≤ (post.σ B.root).h ∧
+      (pre.hj < (post.σ B.root).h ∨ (pre.σ D.root).h = pre.hj ∧ pre.Anc pre.J D) := by
+  dsimp only
+  rw [fgBeforeCall_succ_of_accepted he hc]
+  obtain ⟨post, ha⟩ := Option.isSome_iff_exists.mp ha
+  rw [ha]
+  obtain ⟨pr, σ, -, -, hpr, hs, -, hw, -⟩ := Store.onBlock_fields ha
+  have hroot := Option.some.inj (hpr.symm.trans hp)
+  subst pr
+  simp only [Option.getD_some, hw, Function.update_self]
+  have hmono : ((fgBeforeCall r y i p).σ D.root).h ≤ σ.h := by
+    rcases (Store.step_fields hs).1 with ⟨h, -⟩ | ⟨h, -⟩ <;> omega
+  have hj := Consensus.ProtocolBlocks.hj_lt_hmax_of_reachable hr
+  rcases (Store.isViable_iff _ _).mp hv with h | ⟨h, hgap | hJ⟩
+  · exact ⟨by omega, Or.inl (by omega)⟩
+  · exact ⟨by omega, Or.inl (by omega)⟩
+  · by_cases hh : (fgBeforeCall r y i p).hj < σ.h
+    · exact ⟨by omega, Or.inl hh⟩
+    · exact ⟨by omega, Or.inr ⟨by omega, hJ⟩⟩
+
+end Consensus.EpbsGoldilocks
+
+end
