@@ -100,7 +100,7 @@ in the call's pre-state (`armed_call_ready_below`), and in every payload-grown s
 theorem writeDomain_of_lineViable (hv : (epbsSystem ep V).Valid r) {v : V} {a p : Nat}
     {x : Node} (hL : WriteLineViable r v a p x) : WriteDomain r v a p x := by
   rw [writeDomain_iff]
-  intro p' e' ℓ' hpp he hc hm hlt hvot A' hA'
+  intro p' e' ℓ' hpp he hc hm _ hlt hvot A' hA'
   obtain ⟨C, hC, hxC⟩ := hL p' e' ℓ' hpp he hc hm hlt hvot
   have hr := reachable_fgBeforeCall (r := r) v a p'
   have hf : ℓ'.frame = (fgBeforeCall r v a p').toFrame := acCall_frame_eq_replay he hc
