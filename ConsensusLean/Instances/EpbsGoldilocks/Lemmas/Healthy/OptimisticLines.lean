@@ -129,13 +129,23 @@ theorem window_lines (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V
     {k₀ : Fin (Fintype.card V)} (hk₀ : k₀ ∈ r.2.sel (.c1 b.slot))
     (hk₀H : r.2.point.HonestAt (r.2.key k₀) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
     (hz : 4 * r.1.ΔAC * b.slot + r.1.ΔAC ≤ z₀) {k : Nat}
-    (hk : ∀ jc < k, evtTime r jc < 4 * r.1.ΔAC * (b.slot + 1 : Nat)) :
+    (hk : ∀ jc < k, evtTime r jc < 4 * r.1.ΔAC * (b.slot + 1 : Nat))
+    (hkl : k ≤ r.2.events.length) (hkz : ∀ jc < k, evtTime r jc ≤ z₀) :
     ∀ l n, n ≤ k → HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
       RootsComparable r l.target.root b.root := by
   have hinj := honestBlocks_rootInj hv hnc
   have hVoted := window_lineVoted hv hinj hb hPH hk₀ hk₀H hz
   intro l n hn hl
-  refine rootsComparable_high hv hnc hD hb hF hK hVoted hl fun c jc hc hcH hjc hcs T hT hTr => ?_
+  have hnz : r.2.cutTime n ≤ z₀ := by
+    rcases Nat.eq_zero_or_pos n with rfl | hpos
+    · change (0 : Time) ≤ z₀
+      have h0 : (0 : Time) ≤ 4 * r.1.ΔAC * b.slot :=
+        mul_nonneg (mul_nonneg (by decide) r.1.ΔAC_pos.le) (by positivity)
+      linarith [r.1.ΔAC_pos]
+    · obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+      exact hkz m (by omega)
+  refine rootsComparable_high hv hnc hD hb hF hK hVoted hl (hn.trans hkl) hnz
+    fun c jc hc hcH hjc hcs T hT hTr => ?_
   obtain ⟨B', -, hext⟩ := window_line hv hPH hH hk c jc (lt_of_lt_of_le hjc hn) hc hcH hcs
   obtain ⟨C, hC, hCr, hbC⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B', ∅⟩) hinj hb hext
   obtain rfl : C = T := hinj hC hT (hCr.trans hTr.symm)
@@ -155,11 +165,12 @@ theorem window_targetsOnLine (hv : (epbsSystem ep V).Valid r)
     {k₀ : Fin (Fintype.card V)} (hk₀ : k₀ ∈ r.2.sel (.c1 b.slot))
     (hk₀H : r.2.point.HonestAt (r.2.key k₀) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
     (hz : 4 * r.1.ΔAC * b.slot + r.1.ΔAC ≤ z₀) {k : Nat}
-    (hk : ∀ jc < k, evtTime r jc < 4 * r.1.ΔAC * (b.slot + 1 : Nat)) :
+    (hk : ∀ jc < k, evtTime r jc < 4 * r.1.ΔAC * (b.slot + 1 : Nat))
+    (hkl : k ≤ r.2.events.length) (hkz : ∀ jc < k, evtTime r jc ≤ z₀) :
     HonestTargetsOnLineBefore r (resetHeight r g) b k :=
   honestTargetsOnLineBefore_of_lines (heldBlocks_coherent hv hnc)
     (attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF))
-    (window_lines hv hnc hD hF hK hb hPH hH hk₀ hk₀H hz hk)
+    (window_lines hv hnc hD hF hK hb hPH hH hk₀ hk₀H hz hk hkl hkz)
 
 /-- Events before the cut of a read of the window are before slot `s + 1`. -/
 theorem window_events_before (hv : (epbsSystem ep V).Valid r) {s : Nat} {u : Time}
@@ -218,7 +229,7 @@ theorem window_finalized (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem 
     (hk₀H : r.2.point.HonestAt (r.2.key k₀) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
     (hz : 4 * r.1.ΔAC * b.slot + r.1.ΔAC ≤ z₀) {u : Time}
     (hu₀' : 4 * r.1.ΔAC * b.slot ≤ u) (hu₁ : u < 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC)
-    (hbt : b ∈ (localAt ep r v u).node.fg.tree) :
+    (huz : u ≤ z₀) (hbt : b ∈ (localAt ep r v u).node.fg.tree) :
     (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F b := by
   have hΔ := r.1.ΔAC_pos
   have hH : 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ≤ r.2.horizon := hRR.2.1
@@ -236,7 +247,7 @@ theorem window_finalized (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem 
   have hk : ((epbsSystem ep V).trace r).endCut u ≤ r.2.events.length := Nat.findGreatest_le _
   have hvh := readAt_honest hRR hu₁.le
   have hlines := window_lines hv hnc hD hF hK hb hPH hH hk₀ hk₀H hz
-    (window_events_before hv hu₁)
+    (window_events_before hv hu₁) hk (fun jc hjc => (evtTime_le_of_lt_endCut'' hv hjc).trans huz)
   have hbh := window_height hv hnc hD hF hK hb hu₀ hPH hRR hk₀ hk₀H hz hbt
   change (Reads.atCut r v (((epbsSystem ep V).trace r).endCut u)).node.fg.Anc
     (Reads.atCut r v (((epbsSystem ep V).trace r).endCut u)).node.fg.F b
@@ -275,9 +286,11 @@ theorem window_hline (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V
   obtain ⟨hF, hK⟩ := hFK g a hD
   have hz : 4 * r.1.ΔAC * b.slot + r.1.ΔAC ≤ 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC := by linarith
   exact ⟨window_targetsOnLine hv hnc hD hF hK hb hPH hRR.2.1 hk₀ hk₀H hz
-      (window_events_before hv hu₁),
+      (window_events_before hv hu₁) (Nat.findGreatest_le _)
+      (fun jc hjc => (evtTime_le_of_lt_endCut'' hv hjc).trans hu₁.le),
     fun hbt => window_height hv hnc hD hF hK hb le_rfl hPH hRR hk₀ hk₀H hz hbt,
-    fun hbt => window_finalized hv hnc hD hF hK hb le_rfl hPH hRR hAJ hk₀ hk₀H hz hu₀ hu₁ hbt⟩
+    fun hbt => window_finalized hv hnc hD hF hK hb le_rfl hPH hRR hAJ hk₀ hk₀H hz hu₀ hu₁ hu₁.le
+      hbt⟩
 
 end Consensus.EpbsGoldilocks
 

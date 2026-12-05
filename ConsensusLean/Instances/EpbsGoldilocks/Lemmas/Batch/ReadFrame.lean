@@ -100,11 +100,16 @@ theorem readFrame_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
     linarith
   have hA := attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF)
   -- the high joint locks held before a cut of time at most `T` are on `b`'s line
-  have hlines : ∀ K, (∀ jc < K, evtTime r jc ≤ T) → ∀ l n, n ≤ K →
+  have hlines : ∀ K, K ≤ r.2.events.length → (∀ jc < K, evtTime r jc ≤ T) → ∀ l n, n ≤ K →
       HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
       RootsComparable r l.target.root b.root := by
-    intro K hKc l n hn hl
-    refine rootsComparable_high hv hnc hD hb hF hK hVoted hl
+    intro K hKl hKc l n hn hl
+    have hnz : r.2.cutTime n ≤ T := by
+      rcases Nat.eq_zero_or_pos n with rfl | hpos
+      · change (0 : Time) ≤ T; linarith
+      · obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+        exact hKc m (by omega)
+    refine rootsComparable_high hv hnc hD hb hF hK hVoted hl (hn.trans hKl) hnz
       fun c jc hc hcH hjc hcs T' hT' hTr => ?_
     have hsl : c.slot ≤ b.slot + 1 :=
       emittedAt_slot_le hv hc ((hKc jc (lt_of_lt_of_le hjc hn)).trans_lt hTs2)
@@ -165,7 +170,8 @@ theorem readFrame_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
   have hFb : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v kT).node.fg.F b :=
     finalized_anc_candidate_run hv hnc hD hA hj₀l hxj hbx (hHigh (r.2.key a₀.signer) _ hbx)
       hkTl.le hvk
-      (hlines kT (hbefore kT (Nat.le_succ _))) (hslot v kT hkTl.le (hbefore kT (Nat.le_succ _)))
+      (hlines kT hkTl.le (hbefore kT (Nat.le_succ _)))
+      (hslot v kT hkTl.le (hbefore kT (Nat.le_succ _)))
   -- the block row relays `b` to the reader by its tick
   have hdl : deadline r v kT (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r kT := by
     refine (Family.deadline_le (S := max g 0) fun j hj hR => ?_).trans ?_
@@ -196,7 +202,7 @@ theorem readFrame_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep
   -- the read store's finalized tip is below `b`
   have hFbK : (Reads.atCut r v K).node.fg.Anc (Reads.atCut r v K).node.fg.F b :=
     finalized_anc_candidate hv hnc hD hA hj₀l hxj hbx (hHigh (r.2.key a₀.signer) _ hbx) hKl hvK
-      (hlines K hKT) hbK (hslot v K hKl hKT)
+      (hlines K hKl hKT) hbK (hslot v K hKl hKT)
   -- `b`'s line is viable in the read store
   have hLine : LineKeptByHonest r b T := by
     refine lineKeptByHonest_iff.mpr fun c jc hc hcH hjc hcs T' hT' hTr => ?_
