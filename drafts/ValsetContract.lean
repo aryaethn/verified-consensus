@@ -11,7 +11,7 @@ The abstract authentication and certificate predicates are instance proof obliga
 not evidence that any current implementation satisfies them. -/
 
 -- Keep the isolated contract and its review controls together outside all libraries.
-set_option linter.style.longFile 2300
+set_option linter.style.longFile 2500
 
 @[expose] public section
 
@@ -50,6 +50,21 @@ def Entry.epoch : Entry → Nat
   | .handoff t _ => t
 
 def EpochsThrough (L : CommittedLog) (t : Nat) : Prop := ∀ e ∈ L, e.epoch ≤ t
+
+def LogOrdered (L : CommittedLog) : Prop := L.Pairwise (fun a b => a.epoch ≤ b.epoch)
+
+theorem ordered_through (pre : CommittedLog) (x t : Nat)
+    (h : LogOrdered (pre ++ [.request x t])) : EpochsThrough pre t := by
+  have hp := List.pairwise_append.mp h
+  intro e he
+  exact hp.2.2 e he (.request x t) (by simp)
+
+theorem ordered_request_prefix (before rest : CommittedLog) (y ty : Nat)
+    (h : LogOrdered (before ++ .request y ty :: rest)) :
+    LogOrdered (before ++ [.request y ty]) := by
+  have hp : before ++ [.request y ty] <+: before ++ .request y ty :: rest :=
+    ⟨rest, by simp⟩
+  exact h.sublist hp.sublist
 
 structure InstalledPair where
   previous : CommittedLog
@@ -151,7 +166,7 @@ structure Policy.Serves (P : Policy V) where
     ∃ before y t after, L = before ++ .request y t :: after ∧
       Fresh P (context ++ before) y ∧ conflicts x y ∧
       (∃ v, P.owner x = some v) ∧ P.owner y = P.owner x ∧ P.nonce y ≠ P.nonce x
-  fair : ∀ pre x t, Fresh P pre x → EpochsThrough pre t →
+  fair : ∀ pre x t, Fresh P pre x → LogOrdered (pre ++ [.request x t]) →
     t ≤ due pre x t ∧ due pre x t ≤ t + baseDelay
   gate_le_due : ∀ pre x t, Fresh P pre x → finalizedGate x t ≤ due pre x t
   /-- Entrants become effective only when a later handoff installs their capture. -/
@@ -214,13 +229,13 @@ structure ServiceBinding (P : Policy V) (Q : P.Serves) (D : Service) where
   /-- Public backlog allowance includes all earlier pending requests' gates and
   FIFO drain. It is not inferred from queue length alone. -/
   gateWait : CommittedLog → Tx → Nat → Nat
-  gateWaitCovers : ∀ pre x t, Fresh P pre x → EpochsThrough pre t →
+  gateWaitCovers : ∀ pre x t, Fresh P pre x → LogOrdered (pre ++ [.request x t]) →
     Q.due pre x t ≤ t + gateWait pre x t ∧
     ∀ before y ty after, pre = before ++ .request y ty :: after →
       Fresh P before y → y ∈ queue (P.replay pre).1 →
       Q.due before y ty ≤ t + gateWait pre x t ∧
       Q.finalizedGate y ty ≤ t + gateWait pre x t
-  gateAndDrainBound : ∀ pre x t, Fresh P pre x → EpochsThrough pre t →
+  gateAndDrainBound : ∀ pre x t, Fresh P pre x → LogOrdered (pre ++ [.request x t]) →
     gateWait pre x t * D.epochDuration +
       ((Q.backlog pre x + Q.churn) / Q.churn) * D.handoffInterval ≤
     (Q.baseDelay + (Q.backlog pre x + 1) * D.epochsPerChurnUnit) * D.epochDuration
@@ -385,6 +400,9 @@ structure ExecutionData (S : System V) where
   finalizedPrefix : S.Run → Nat → Ledger
   finalizedSlot : S.Run → Nat → Nat
   eligibleTest : S.Run → V → Nat → TestEvent V → Prop
+  /-- The checkpoint authenticated by this certificate/acceptance or import,
+  not an arbitrary prefix of its candidate. Fixed concrete extraction. -/
+  acceptedCheckpoint : S.Run → V → Nat → TestEvent V → Option Ledger
   /-- Verifies a signature over the full request, owner and replay domain. -/
   signed : Tx → Option V → Nat → Prop
 
@@ -396,6 +414,7 @@ def ExecutionData.restrict (E : ExecutionData S) (P : S.Run → Prop) :
   finalizedPrefix := E.finalizedPrefix
   finalizedSlot := E.finalizedSlot
   eligibleTest := E.eligibleTest
+  acceptedCheckpoint := E.acceptedCheckpoint
   signed := E.signed
 
 def ExecutionData.atRun (E : ExecutionData S) (r : S.Run) : ExecutionData (S.atRun r) where
@@ -405,6 +424,7 @@ def ExecutionData.atRun (E : ExecutionData S) (r : S.Run) : ExecutionData (S.atR
   finalizedPrefix := E.finalizedPrefix
   finalizedSlot := E.finalizedSlot
   eligibleTest := E.eligibleTest
+  acceptedCheckpoint := E.acceptedCheckpoint
   signed := E.signed
 
 /-- Predicates in this record are *instance obligations*. Their implementation
@@ -424,7 +444,7 @@ structure ExecutionBinding (S : System V) (M : Policy V) (I : Interface S)
   inertUnauthorized : ∀ x, M.inert x → ¬ M.authorized x
   requestKind : ∀ x, M.authorized x →
     (M.debit x → M.departure x) ∧ (M.deposit x → ¬ M.departure x)
-  nonceScope : ∀ x y, M.owner x = M.owner y → M.nonce x = M.nonce y →
+  nonceScope : ∀ x y, (M.owner x).isSome → M.owner x = M.owner y → M.nonce x = M.nonce y →
     M.domain x = M.domain y
   /-- Failure leaves both policy state and replay protection unchanged. -/
   invalidNoop : ∀ s x t, ¬ M.authorized x → M.step s (.request x t) = s
@@ -437,6 +457,7 @@ structure ExecutionBinding (S : System V) (M : Policy V) (I : Interface S)
     (∀ root ∈ L, actualBlock r root) →
     I.commitLog r L = pre ++ .request x t :: post →
     M.authorized x → M.ownerConsent x →
+    (∃ v, M.owner x = some v ∧ (S.pt r).HonestAt v (I.entryTime r L pre.length)) →
     (S.pt r).SubmittedToSome x (I.entryTime r L pre.length)
   readBlocks : ∀ r g v i, S.Valid r → i ≤ (S.trace r).cuts →
     (∀ root ∈ I.readChain r g v i, actualBlock r root) ∧
@@ -483,12 +504,16 @@ structure ExecutionBinding (S : System V) (M : Policy V) (I : Interface S)
     (∀ pair ∈ e.candidate.zip e.candidate.tail, (decoder r).parent pair.2 = pair.1)
   testsExact : ∀ r v i, I.tests r v i =
     (fun e => (e.previous, e.current)) '' I.events r v i
-  /-- A nonempty final read was justified by a real earlier quorum check.
-  The checked candidate may extend the final read, not conversely. -/
+  /-- A final read is genesis or exactly the checkpoint authenticated by a
+  passed certificate/acceptance (including authenticated import), not merely
+  a prefix of some failed or unrelated-height test. -/
   readTestCoverage : ∀ r g v i, S.Valid r → i ≤ (S.trace r).cuts →
     (S.pt r).HonestAt v ((S.trace r).cutTime i) →
-    S.schema.output .final = some g → I.readChain r g v i ≠ [] →
-    ∃ j a b, j ≤ i ∧ (a, b) ∈ I.tests r v j ∧ I.readChain r g v i <+: a.chain
+    S.schema.output .final = some g →
+    I.readChain r g v i = [] ∨
+    ∃ j e, j ≤ i ∧ e ∈ I.events r v j ∧ e.passed = true ∧
+      acceptedCheckpoint r v j e = some (I.readChain r g v i) ∧
+      I.readChain r g v i <+: e.candidate
   governingExact : ∀ r v i,
     (fun s => s.log) '' I.governing r v i =
       {L | L ∈ M.installed (I.commitLog r (I.adoptedChain r v i))} ∧
@@ -900,6 +925,7 @@ structure Implementation (V : Type) [Fintype V] [DecidableEq V] (Prog : Type) wh
   progress : (M : Policy V) → Progress (system M) Prog
   interface : (M : Policy V) → Interface (system M)
   execution : (M : Policy V) → ExecutionData (system M)
+  /-- Historical PackagingExperiment only; current headlines use CapabilityContract.service. -/
   service : Service
 
 /-! Historical component-packaging experiment. These declarations are NOT
@@ -1213,16 +1239,56 @@ adapter. No validity predicate or event result is chosen by a proof witness. -/
 structure EngineReadouts {O : OutputSchema} {Info : Type}
     [DecidableEq Info] [Countable Info] (F : Shape.ChainShapeFamily O Info)
     (V : Type) [Fintype V] [DecidableEq V] where
-  events : (E : Env V) → V → (Model.protoOf (Shape.compiled F) E).State → Set (TestEvent V)
+  events : (E : Env V) → Model.Event V (Model.protoOf (Shape.compiled F) E).Object →
+    (Model.protoOf (Shape.compiled F) E).State →
+    (Model.protoOf (Shape.compiled F) E).State → Set (TestEvent V)
+  accepted : (E : Env V) → Model.Event V (Model.protoOf (Shape.compiled F) E).Object →
+    (Model.protoOf (Shape.compiled F) E).State →
+    (Model.protoOf (Shape.compiled F) E).State → TestEvent V → Option Ledger
   adopted : (E : Env V) → V → (Model.protoOf (Shape.compiled F) E).State → Ledger
+
+def EngineReadouts.consumed {O : OutputSchema} {Info : Type}
+    [DecidableEq Info] [Countable Info] {F : Shape.ChainShapeFamily O Info}
+    (R : EngineReadouts F V) (r : (Shape.Sys F V).Run) (v : V) : Nat → Set (TestEvent V)
+  | 0 => ∅
+  | i + 1 => match r.2.events[i]? with
+    | none => ∅
+    | some e => if e.node = v then
+        R.events r.1 e (r.2.stateBefore i v).st (r.2.stateBefore (i + 1) v).st
+      else ∅
+
+def EngineReadouts.acceptance {O : OutputSchema} {Info : Type}
+    [DecidableEq Info] [Countable Info] {F : Shape.ChainShapeFamily O Info}
+    (R : EngineReadouts F V) (r : (Shape.Sys F V).Run) (v : V) :
+    Nat → TestEvent V → Option Ledger
+  | 0, _ => none
+  | i + 1, test => match r.2.events[i]? with
+    | none => none
+    | some e => if e.node = v then
+        R.accepted r.1 e (r.2.stateBefore i v).st (r.2.stateBefore (i + 1) v).st test
+      else none
+
+theorem EngineReadouts.consumed_zero {O : OutputSchema} {Info : Type}
+    [DecidableEq Info] [Countable Info] {F : Shape.ChainShapeFamily O Info}
+    (R : EngineReadouts F V) (r : (Shape.Sys F V).Run) (v : V) :
+    R.consumed r v 0 = ∅ := rfl
+
+theorem EngineReadouts.consumed_unrelated {O : OutputSchema} {Info : Type}
+    [DecidableEq Info] [Countable Info] {F : Shape.ChainShapeFamily O Info}
+    (R : EngineReadouts F V) (r : (Shape.Sys F V).Run) (v : V) (i : Nat)
+    (e : Model.Event V (Model.protoOf (Shape.compiled F) r.1).Object)
+    (event : r.2.events[i]? = some e) (other : e.node ≠ v) :
+    R.consumed r v (i + 1) = ∅ := by
+  simp [EngineReadouts.consumed, event, other]
 
 def EngineReadouts.Pinned {O : OutputSchema} {Info : Type}
     [DecidableEq Info] [Countable Info] {F : Shape.ChainShapeFamily O Info}
     (R : EngineReadouts F V) (I : Interface (Shape.Sys F V))
     (D : ExecutionData (Shape.Sys F V)) : Prop :=
-  (∀ r v i, I.events r v i = R.events r.1 v (r.2.stateBefore i v).st ∧
+  (∀ r v i, I.events r v i = R.consumed r v i ∧
     I.adoptedChain r v i = R.adopted r.1 v (r.2.stateBefore i v).st) ∧
-  ∀ r v i e, D.eligibleTest r v i e ↔ e ∈ R.events r.1 v (r.2.stateBefore i v).st
+  (∀ r v i e, D.eligibleTest r v i e ↔ e ∈ R.consumed r v i) ∧
+  ∀ r v i e, D.acceptedCheckpoint r v i e = R.acceptance r v i e
 
 /-- Separate dynamic L2 target at a named supported class. The actual shape,
 compiled system, progress reader and engine readers are fixed before the claim.
@@ -1712,11 +1778,27 @@ theorem ownerless_fresh : Fresh ownerless [.request 9 0] 7 := by
 Bind by itself remains fork-permissive, but full extraction rejects this control. -/
 theorem irrelevant_tests_not_execution : ¬ Nonempty (ExecutionBinding system policy interface) := by
   rintro ⟨B⟩
-  obtain ⟨j, a, b, _, hab, hp⟩ := B.readTestCoverage () () 0 1 trivial (by decide)
-    (by simp [System.pt, system, EnvPoint.HonestAt]) rfl (by simp [interface, ledger])
-  have he : (a, b) = (forkSource, forkSource) := hab
-  cases he
-  simp [interface, ledger, forkSource, source, List.prefix_iff_eq_append] at hp
+  have hc := B.readTestCoverage () () 0 1 trivial (by decide)
+    (by simp [System.pt, system, EnvPoint.HonestAt]) rfl
+  rcases hc with empty | ⟨j, e, _, he, _⟩
+  · simp [interface, ledger] at empty
+  · simp [interface] at he
+
+def failedSameChain : Interface system :=
+  { interface with events := fun _ _ i =>
+      {e | e.candidate = ledger i ∧ e.passed = false} }
+
+/-- Failed checks on the exact returned chain still cannot justify a read. -/
+theorem failed_same_chain_not_execution :
+    ¬ Nonempty (ExecutionBinding system policy failedSameChain) := by
+  rintro ⟨B⟩
+  have hc := B.readTestCoverage () () 0 1 trivial (by decide)
+    (by simp [System.pt, system, EnvPoint.HonestAt]) rfl
+  rcases hc with empty | ⟨j, e, _, he, passed, _⟩
+  · simp [failedSameChain, interface, ledger] at empty
+  · have failed : e.passed = false := he.2
+    rw [failed] at passed
+    contradiction
 
 theorem structurally_processed : Processed policy serves [] 7 0 (logOf [7]) := by
   rw [Processed, ite_eq_left (show policy.departure 7 from trivial)]
@@ -1789,6 +1871,64 @@ def popped (s : State) (h : Nat) : Finset Tx :=
 
 def itemEligible (s : State) (h x : Nat) : Bool :=
   s.pending.any fun p => p.1 == x && decide (p.2 ≤ h)
+
+def captures (L : CommittedLog) : List CommittedLog :=
+  (List.range L.length).filterMap fun n =>
+    match (L[n]? : Option Entry) with
+    | some (.handoff _ _) => some (L.take (n + 1))
+    | _ => none
+
+theorem captures_append (L : CommittedLog) (e : Entry) :
+    captures (L ++ [e]) = captures L ++
+      (match e with | .handoff _ _ => [L ++ [e]] | _ => []) := by
+  unfold captures
+  simp only [List.length_append, List.length_singleton, List.range_succ, List.filterMap_append]
+  have he : (List.range L.length).filterMap (fun n =>
+      match ((L ++ [e])[n]? : Option Entry) with
+      | some (Entry.handoff _ _) => some ((L ++ [e]).take (n + 1))
+      | _ => none) =
+    (List.range L.length).filterMap (fun n =>
+      match (L[n]? : Option Entry) with
+      | some (Entry.handoff _ _) => some (L.take (n + 1))
+      | _ => none) := by
+    apply List.filterMap_congr
+    intro n hn
+    have hn' := List.mem_range.mp hn
+    rw [List.getElem?_append_left hn']
+    rw [List.take_append_of_le_length (by omega)]
+  apply congrArg₂ List.append he
+  cases e <;> simp
+
+theorem captures_split (pre suffix : CommittedLog) :
+    captures (pre ++ suffix) = captures pre ++ (captures suffix).map (pre ++ ·) := by
+  induction suffix using List.reverseRecOn with
+  | nil => simp [captures]
+  | append_singleton L e ih =>
+    rw [← List.append_assoc, captures_append, ih, captures_append]
+    cases e <;> simp [List.map_append, List.append_assoc]
+
+theorem captures_length (L : CommittedLog) : (captures L).length = markers L := by
+  induction L using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton L e ih =>
+    rw [captures_append]
+    cases e <;> simp [markers, List.filter_append, ih]
+
+theorem captures_source (L C : CommittedLog) (mem : C ∈ captures L) :
+    C <+: L ∧ ∃ before h f, C = before ++ [.handoff h f] := by
+  induction L using List.reverseRecOn with
+  | nil => simp [captures] at mem
+  | append_singleton L e ih =>
+    rw [captures_append] at mem
+    rcases List.mem_append.mp mem with mem | mem
+    · obtain ⟨hp, hs⟩ := ih mem
+      exact ⟨hp.trans (List.prefix_append L [e]), hs⟩
+    · cases e with
+      | request x t => simp at mem
+      | handoff h f =>
+        have he : C = L ++ [.handoff h f] := List.mem_singleton.mp mem
+        subst C
+        exact ⟨⟨[], by simp⟩, L, h, f, rfl⟩
 
 def policy : Policy (Fin 3) where
   State := State
