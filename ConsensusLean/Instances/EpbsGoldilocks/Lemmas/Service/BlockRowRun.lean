@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRelay
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Tracked
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.WrapLog
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TreeWrapped
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
@@ -123,30 +124,86 @@ theorem wrapper_atCut {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid 
       have hA : AcceptAt r y k A := ⟨lt_length_of_mem_eventLog hle, le, hle, hc⟩
       exact ⟨A, accept_tree hv hA, hr, t, parts, he', ho, hp⟩
 
-/-- **Step 1: publication.** An honest acceptance or own block releases, at the same event, a
-non-attestation object whose parts hold, for every non-genesis ancestor `A` of `B` in the
-acceptor's tree, the item object it accepted for `A`.
+/-- Every wrapper an honest node adds to its map in an event is released, as that object, at the
+same event. To be supplied by lane H2's forward-drain and release-guard invariants. -/
+def NewWrapperReleased (r : (epbsSystem ep V).Run) : Prop :=
+  ∀ x i (e : Nat × Object (Fintype.card V)), r.2.point.HonestAt x (evtTime r i) →
+    e ∈ (Reads.atCut r x (i + 1)).wrappers → e ∉ (Reads.atCut r x i).wrappers →
+    r.2.SendsAt x i (evtTime r i) ∧ e.2 ∈ r.2.releasesAt i
 
-Done: every stored non-genesis block has a wrapper (`treeWrapped_atCut`), and every wrapper is a
-signed `forward` wrapper of a stored block nesting its parent's (`wrapper_atCut`). Open: the
-wrapper of `B` is released at event `i`. Its forward entry is queued with the wrapper's parts
-when `B` is accepted. Acceptances inside a draining duty (`.receive`, `.retry`) are drained by
-that duty. A record accepts a block only from its own object (an own proposal, recorded after
-`.propose`, drained by the tick's `.receive`) or from a retried queued item; at a tick records
-retry nothing, and at a delivery the queue is blocked before each record and the record unblocks
-only stale items (an own envelope is of the clock's slot), which a reachable store refuses. The
-drained candidate passes the engine's release guard: its parts are the parent wrapper, released
-earlier, and the processed object, in the closure of the node's engine `seen`. -/
+theorem newWrapperReleased_iff (r : (epbsSystem ep V).Run) : NewWrapperReleased r ↔
+    ∀ x i (e : Nat × Object (Fintype.card V)), r.2.point.HonestAt x (evtTime r i) →
+      e ∈ (Reads.atCut r x (i + 1)).wrappers → e ∉ (Reads.atCut r x i).wrappers →
+      r.2.SendsAt x i (evtTime r i) ∧ e.2 ∈ r.2.releasesAt i := Iff.rfl
+
+/-- An accepted block's root is not stored before the event. -/
+theorem acceptAt_root_new {r : (epbsSystem ep V).Run} {x : V} {i : Nat}
+    {B : Beacon (Fintype.card V)} (hA : AcceptAt r x i B) (X : Beacon (Fintype.card V)) :
+    (Reads.atCut r x i).node.fg.blocks B.root ≠ some X := by
+  obtain ⟨-, e, he, hc⟩ := hA
+  obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he
+  obtain ⟨-, -, -, hnew, -⟩ :=
+    Goldilocks.Store.onBlock_eq_some (fgBeforeCall_of_accepted_block hp hc)
+  intro hX
+  have hXr := Goldilocks.Store.Reachable.blocks_root (reachable_atCut x i) hX
+  have hXt : X ∈ (Reads.atCut r x i).node.fg.tree := by
+    change (Reads.atCut r x i).node.fg.blocks X.root = some X
+    rw [hXr]; exact hX
+  have hXt' := (fgBeforeCall_tree_bounds (r := r) x i p).1 hXt
+  change (fgBeforeCall r x i p).blocks X.root = some X at hXt'
+  rw [hXr, hnew] at hXt'
+  cases hXt'
+
+/-- **Step 1 for an acceptance: publication.** The acceptor releases at the same event its
+signed wrapper of the block, which carries the item object it accepted. -/
+theorem acceptance_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnw : NewWrapperReleased r) {x : V} {i : Nat} {B : Beacon (Fintype.card V)}
+    (hx : r.2.point.HonestAt x (evtTime r i)) (hA : AcceptAt r x i B) :
+    ∃ O : (Model.protoOf (epbsFamily ep) r.1).Object, O ∈ r.2.releasesAt i ∧
+      r.2.SendsAt x i (evtTime r i) ∧ ¬ (Model.protoOf (epbsFamily ep) r.1).isFGAtt O ∧
+      ∃ o ∈ O.parts, CallLog.ItemOf (ep := ep) o B := by
+  have hB1 : (Reads.atCut r x (i + 1)).node.fg.blocks B.root = some B := accept_tree hv hA
+  have hg : B.root ≠ ep.genesisRoot := by
+    intro hg
+    have h0 : ∃ G, (Reads.atCut r x 0).node.fg.blocks ep.genesisRoot = some G := by
+      change ∃ G, (if ep.genesisRoot = ep.genesisRoot then some _ else none) = some G
+      exact ⟨_, by simp⟩
+    obtain ⟨G, hG⟩ := h0
+    exact acceptAt_root_new hA G (hg ▸ fg_blocks_mono hv x (Nat.zero_le i) hG)
+  obtain ⟨W, hW⟩ :=
+    (Family.treeWrapped_iff _).mp (Family.treeWrapped_atCut r x (i + 1)) B.root B hB1 hg
+  have hnew : (B.root, W) ∉ (Reads.atCut r x i).wrappers := by
+    intro h
+    obtain ⟨A, hA', hr, -⟩ := wrapper_atCut hv x i _ h
+    have hA'' : (Reads.atCut r x i).node.fg.blocks A.root = some A := hA'
+    rw [hr] at hA''
+    exact acceptAt_root_new hA A hA''
+  obtain ⟨hs, hrel⟩ := (newWrapperReleased_iff r).mp hnw x i _ hx hW hnew
+  obtain ⟨A, hA1, hr, t, parts, hWe, ⟨o, ho, hio⟩, -⟩ := wrapper_atCut hv x (i + 1) _ hW
+  have hA1' : (Reads.atCut r x (i + 1)).node.fg.blocks A.root = some A := hA1
+  simp only at hr hWe
+  rw [hr, hB1] at hA1'
+  obtain rfl : B = A := Option.some.inj hA1'
+  refine ⟨W, hrel, hs, ?_, o, ?_, hio⟩
+  · rintro ⟨a, ha, -⟩
+    rw [hWe] at ha
+    cases ha
+  · rw [hWe]
+    exact Model.Obj.Contains.step ho (Model.Obj.Contains.refl o)
+
+/-- **Step 1: publication** for an acceptance or own block. Open: an own block call that its own
+store refuses (its release is the proposal object itself, recorded with an `.own` origin). -/
 theorem block_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {x : V} {i : Nat} {B : Beacon (Fintype.card V)}
+    (hnw : NewWrapperReleased r) {x : V} {i : Nat} {B : Beacon (Fintype.card V)}
     (hx : r.2.point.HonestAt x (evtTime r i)) (hB : AcceptAt r x i B ∨ OwnBlockAt r x i B) :
     ∃ O : (Model.protoOf (epbsFamily ep) r.1).Object, O ∈ r.2.releasesAt i ∧
       r.2.SendsAt x i (evtTime r i) ∧ ¬ (Model.protoOf (epbsFamily ep) r.1).isFGAtt O ∧
-      ∀ A ∈ (Reads.atCut r x (i + 1)).node.fg.tree,
-        Goldilocks.Anc (Reads.atCut r x (i + 1)).node.fg.tree A B → A.parent.isSome →
-        ∃ o ∈ O.parts, ∃ it key s, o.msg = .item it ∧ o.auth = .signed key (.proposer s) ∧
-          it.beacon ep.genesisRoot (r.2.hash it) key = A := by
-  sorry
+      ∃ o ∈ O.parts, CallLog.ItemOf (ep := ep) o B := by
+  rcases hB with hA | ⟨hil, e, he, o, it, s, acc, -, -, -, hc⟩
+  · exact acceptance_publication hv hnw hx hA
+  · cases acc with
+    | true => exact acceptance_publication hv hnw hx ⟨hil, e, he, hc⟩
+    | false => sorry
 
 /-- **Block row of NetService from Healthy**, given `NoEarlyCopy`. Open:
 the assembly of steps 1–4 above. -/
@@ -154,7 +211,7 @@ theorem netService_block {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Val
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
     (hadm : Admissible ep r avail) {g : Time}
     (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
-    (hne : NoEarlyCopy r) {z : Time} (hz : z ≤ r.2.horizon) :
+    (hne : NoEarlyCopy r) (hnw : NewWrapperReleased r) {z : Time} (hz : z ≤ r.2.horizon) :
     ∀ x i B, r.2.point.HonestAt x (evtTime r i) → (AcceptAt r x i B ∨ OwnBlockAt r x i B) →
     ∀ y j, r.2.point.HonestAt y (evtTime r j) → IsCall r y j → evtTime r j ≤ z →
       deadline r y j (max (evtTime r i) g) r.1.ΔAC ≤ evtTime r j →
