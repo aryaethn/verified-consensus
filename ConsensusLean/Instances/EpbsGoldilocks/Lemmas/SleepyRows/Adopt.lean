@@ -121,7 +121,8 @@ theorem regular_not_vetoed (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep 
         have hg' := genesis_le_store hv hcut hQZ.1
         rw [hg]
         refine RunExtends.trans hg' ⟨eraseBlock QZ, frame_honest hv hcut _ ⟨QZ, hQZ, rfl⟩, ?_⟩
-        refine extends_mono (Ψ := ⟨HonestBlocks r, eraseBlock QZ, ∅⟩) (frame_honest hv hcut) ?_
+        refine extends_mono (Ψ := ⟨HonestBlocks r, eraseBlock QZ, ∅⟩)
+          (fun {_} h => frame_honest hv hcut _ h) ?_
         have hzr : (eraseBlock QZ).root =
             (eraseFrame (Goldilocks.Node.frame (Reads.atCut r y k).node)).F.root :=
           congrArg Goldilocks.Block.root hZe
@@ -274,7 +275,8 @@ theorem update_adopts_of_heads (h : SleepyRowInputs ep V) (hr : SleepyReadInputs
   have hhon := frame_honest hv hcut
   have hxcR : RunExtends r x c := by
     obtain ⟨X, hX, -⟩ := hx
-    exact ⟨X, hhon X hX, extends_mono (Ψ := ⟨HonestBlocks r, X, ∅⟩) hhon hxc⟩
+    exact ⟨X, hhon X hX, extends_mono (Ψ := ⟨HonestBlocks r, X, ∅⟩)
+      (fun {_} h => hhon _ h) hxc⟩
   have hbc := RunExtends.trans hbx hxcR
   refine ⟨k, hk, ⟨p, c, hp, hbc⟩, RunExtends.trans hbc (hrec ?_)⟩
   have hcΦ := root_of_extends (by obtain ⟨X, hX, -, hXr, -⟩ := hx; exact ⟨X, hX, hXr⟩) hxc
