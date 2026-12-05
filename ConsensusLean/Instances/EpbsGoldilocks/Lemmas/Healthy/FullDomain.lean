@@ -11,16 +11,18 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Lemmas.Tactic.Linarith
 
-/-! # ⟨b, FULL⟩ in the domain at a read without a slot bound
+/-! # A status child of `b` in the domain at a read without a slot bound
 
-At an honest read cut after a line reset, a held block `b` above the reset height, with its
-payload ready and every honest attestation since the reset naming a block at or below `b` or at
-or above a FULL-binding child of `b`, has `⟨b, FULL⟩` in the domain of the node's frame. Unlike
-`viableHead_of_line` this needs no bound on the slots of the held blocks, so it applies at reads
-where blocks two slots above `b` are held: the honest entry below the top height is either on a
-FULL child's line, which reaches a viable block, or at or below `b`, which puts `b` at the height
-below the top, where `b` or the justification's line is viable. Several FULL children (an
-equivocating proposer) are allowed; any one on a viable line serves. -/
+At an honest read cut after a line reset, a held block `b` above the reset height, with every
+honest attestation since the reset naming a block at or below `b` or at or above a child of `b`
+binding a status `st`, is on a viable line with such a child (`viable_line_at_read`), so
+`⟨b, st⟩` is in the domain of the node's frame when `b`'s payload is ready for FULL
+(`status_domain_at_read`, `full_domain_at_read`). Unlike `viableHead_of_line` this needs no bound
+on the slots of the held blocks, so it applies at reads where blocks two slots above `b` are held:
+the honest entry below the top height is either on a binding child's line, which reaches a viable
+block, or at or below `b`, which puts `b` at the height below the top, where `b` or the
+justification's line is viable. Several binding children (an equivocating proposer) are allowed;
+any one on a viable line serves. -/
 
 public section
 
@@ -30,28 +32,29 @@ open Family
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
 
-/-- **`b` and a FULL-binding child are on a viable line at an honest read** (no slot bound). At
-a cut `k` of `v`, with `b` held above the store's finalized block at state height above the reset
-height, and every honest attestation released before `k` above the reset height naming, in every
-store, a block at or below `b` or at or above a FULL-binding child of `b` (`hCfull`), `b` is in
-the viable tree of the node's frame, and it is a viable head or has a FULL-binding child in that
-viable tree. -/
-theorem full_viable_at_read (hv : (epbsSystem ep V).Valid r)
+/-- **`b` and a child binding status `st` are on a viable line at an honest read** (no slot
+bound). At a cut `k` of `v`, with `b` held above the store's finalized block at state height
+above the reset height, and every honest attestation released before `k` above the reset height
+naming, in every store, a block at or below `b` or at or above a child of `b` binding `st`
+(`hCst`), `b` is in the viable tree of the node's frame, and it is a viable head or has a child
+binding `st` in that viable tree. For `st = PENDING` (no child binds it) this makes `b` a viable
+head. -/
+theorem viable_line_at_read (hv : (epbsSystem ep V).Valid r)
     {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g a u z)
-    {b : Beacon (Fintype.card V)} {v : V} {k : Nat} (hk : k ≤ r.2.events.length)
-    (hCfull : ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+    {b : Beacon (Fintype.card V)} {v : V} {k : Nat} (hk : k ≤ r.2.events.length) {st₀ : Status}
+    (hCst : ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
           ∀ X ∈ st.tree, X.root = a.T →
-            st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C .full ∧ st.Anc C X)
+            st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
     (hbk : b ∈ (Reads.atCut r v k).node.fg.tree)
     (hFb : (Reads.atCut r v k).node.fg.Anc (Reads.atCut r v k).node.fg.F b)
     (hh : resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ b.root).h) :
     let L := Reads.atCut r v k
     let Ψ := Goldilocks.Node.frame L.node
     b ∈ Ψ.viableTree Ψ.tree ∧
-      (b ∈ Ψ.viableHeads ∨ ∃ C ∈ Ψ.viableTree Ψ.tree, ChildBinds b C .full) := by
+      (b ∈ Ψ.viableHeads ∨ ∃ C ∈ Ψ.viableTree Ψ.tree, ChildBinds b C st₀) := by
   intro L Ψ
   classical
   have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
@@ -81,13 +84,13 @@ theorem full_viable_at_read (hv : (epbsSystem ep V).Valid r)
     rw [hc]
     change r.2.point.faultCount r.2.horizon < (2 * Fintype.card V + 2) / 3
     omega
-  -- honest attestations above the reset height name blocks at or below `b` or on a FULL line
+  -- honest attestations above the reset height name blocks at or below `b` or on a child's line
   have hT : ∀ Y ∈ S.tree, ∀ a ∈ Y.fgPayload, a.val ∈ Hs → resetHeight r g < a.h →
       ∀ E ∈ S.tree, E.root = a.T →
-        S.Anc E b ∨ ∃ C ∈ S.tree, ChildBinds b C .full ∧ S.Anc C E := by
+        S.Anc E b ∨ ∃ C ∈ S.tree, ChildBinds b C st₀ ∧ S.Anc C E := by
     intro Y hY a ha haH hH E hE hEr
     obtain ⟨j, hj, t, o, hs, ho, hom⟩ := held_att_released hv hn hY ha haH
-    exact hCfull j hj _ t o hs ho haH a hom hH v k hk E hE hEr
+    exact hCst j hj _ t o hs ho haH a hom hH v k hk E hE hEr
   -- membership in the frame's viable tree from a viable block above
   have frame_anc : ∀ {B W : Beacon (Fintype.card V)}, S.Anc S.F B → S.Anc B W → Ψ.Anc B W := by
     intro B W hFB hBW
@@ -100,11 +103,11 @@ theorem full_viable_at_read (hv : (epbsSystem ep V).Valid r)
     ⟨⟨hB, hFB⟩, frame_anc .refl hFB, _, ⟨hW, hFB.trans hBW⟩, ⟨hW, hFB.trans hBW, hWv⟩,
       frame_anc hFB hBW⟩
   have head : S.IsViable b → b ∈ Ψ.viableTree Ψ.tree ∧
-      (b ∈ Ψ.viableHeads ∨ ∃ C ∈ Ψ.viableTree Ψ.tree, ChildBinds b C .full) := fun hbv =>
+      (b ∈ Ψ.viableHeads ∨ ∃ C ∈ Ψ.viableTree Ψ.tree, ChildBinds b C st₀) := fun hbv =>
     ⟨inVT hbk hFb hbk .refl hbv, Or.inl ⟨hbk, hFb, hbv⟩⟩
-  have child : ∀ C ∈ S.tree, ChildBinds b C .full → ∀ W ∈ S.tree, S.Anc C W → S.IsViable W →
+  have child : ∀ C ∈ S.tree, ChildBinds b C st₀ → ∀ W ∈ S.tree, S.Anc C W → S.IsViable W →
       b ∈ Ψ.viableTree Ψ.tree ∧
-        (b ∈ Ψ.viableHeads ∨ ∃ C ∈ Ψ.viableTree Ψ.tree, ChildBinds b C .full) := by
+        (b ∈ Ψ.viableHeads ∨ ∃ C ∈ Ψ.viableTree Ψ.tree, ChildBinds b C st₀) := by
     intro C hCk hCB W hW hCW hWv
     have hbC : S.Anc b C := (show S.Anc b b from .refl).tail ⟨hbk, hCk, hCB.1⟩
     exact ⟨inVT hbk hFb hW (hbC.trans hCW) hWv,
@@ -145,25 +148,25 @@ theorem full_viable_at_read (hv : (epbsSystem ep V).Valid r)
   exact child C hCk hCB KJ hKJt (hCJ.trans hJK) (Or.inl (by omega))
 
 
-/-- **The viable line in an erased frame of the read store** (`full_viable_at_read`), for any
+/-- **The viable line in an erased frame of the read store** (`viable_line_at_read`), for any
 local state `L` whose store is the store at the cut, such as the proposer's read `proposalRead`
 (`proposalRead_fg_eq_atCut`). -/
-theorem full_viable_at_read_erase (hv : (epbsSystem ep V).Valid r)
+theorem viable_line_at_read_erase (hv : (epbsSystem ep V).Valid r)
     {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g a u z)
-    {b : Beacon (Fintype.card V)} {v : V} {k : Nat} (hk : k ≤ r.2.events.length)
-    (hCfull : ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+    {b : Beacon (Fintype.card V)} {v : V} {k : Nat} (hk : k ≤ r.2.events.length) {st₀ : Status}
+    (hCst : ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
       r.2.point.HonestAt w r.2.horizon →
       ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
         ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
           ∀ X ∈ st.tree, X.root = a.T →
-            st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C .full ∧ st.Anc C X)
+            st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
     (hbk : b ∈ (Reads.atCut r v k).node.fg.tree)
     (hFb : (Reads.atCut r v k).node.fg.Anc (Reads.atCut r v k).node.fg.F b)
     (hh : resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ b.root).h)
     {L : Family.Local ep (Model.pubOf r.1)} (hfg : L.node.fg = (Reads.atCut r v k).node.fg) :
     let Φ := eraseFrame (Goldilocks.Node.frame L.node)
     eraseBlock b ∈ Φ.viableTree Φ.tree ∧ (eraseBlock b ∈ Φ.viableHeads ∨
-      ∃ C ∈ Φ.viableTree Φ.tree, ChildBinds (eraseBlock b) C .full) := by
+      ∃ C ∈ Φ.viableTree Φ.tree, ChildBinds (eraseBlock b) C st₀) := by
   intro Φ
   have hΨ : Goldilocks.Node.frame L.node = Goldilocks.Node.frame (Reads.atCut r v k).node := by
     change L.node.fg.toFrame = (Reads.atCut r v k).node.fg.toFrame
@@ -173,13 +176,35 @@ theorem full_viable_at_read_erase (hv : (epbsSystem ep V).Valid r)
       eraseBlock B ∈ Φ.viableTree Φ.tree := by
     rintro B ⟨hB, hFB, W, hW, hWv, hBW⟩
     exact ⟨⟨B, hB, rfl⟩, anc_erase hFB, eraseBlock W, ⟨W, hW, rfl⟩, ⟨W, hWv, rfl⟩, anc_erase hBW⟩
-  obtain ⟨hbV, hTop⟩ := full_viable_at_read hv hD hk hCfull hbk hFb hh
+  obtain ⟨hbV, hTop⟩ := viable_line_at_read hv hD hk hCst hbk hFb hh
   rw [← hΨ] at hbV hTop
   refine ⟨erase_vt hbV, hTop.imp (fun h => ⟨b, h, rfl⟩) fun ⟨C, hC, hCB⟩ => ?_⟩
   exact ⟨eraseBlock C, erase_vt hC, hCB⟩
 
-/-- **⟨b, FULL⟩ is in the domain at an honest read** (no slot bound): `full_viable_at_read` with
-`b`'s payload ready in the node's AC state. -/
+/-- **⟨b, st⟩ is in the domain at an honest read** (no slot bound): `viable_line_at_read`, with
+`b`'s payload ready in the node's AC state when `st` is FULL. -/
+theorem status_domain_at_read (hv : (epbsSystem ep V).Valid r)
+    {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g a u z)
+    {b : Beacon (Fintype.card V)} {v : V} {k : Nat} (hk : k ≤ r.2.events.length) {st₀ : Status}
+    (hCst : ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+      r.2.point.HonestAt w r.2.horizon →
+      ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
+        ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
+          ∀ X ∈ st.tree, X.root = a.T →
+            st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
+    (hbk : b ∈ (Reads.atCut r v k).node.fg.tree)
+    (hFb : (Reads.atCut r v k).node.fg.Anc (Reads.atCut r v k).node.fg.F b)
+    (hh : resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ b.root).h)
+    (hR : st₀ = .full →
+      ReadyPayload b (Reads.atCut r v k).node.ac.holds (Reads.atCut r v k).node.ac.sampled id) :
+    let L := Reads.atCut r v k
+    let Ψ := Goldilocks.Node.frame L.node
+    AC.domain (Family.params L) L.node.ac Ψ Ψ.tree ⟨b.root, st₀⟩ := by
+  obtain ⟨hbV, hTop⟩ := viable_line_at_read hv hD hk hCst hbk hFb hh
+  exact ⟨b, hbV, rfl, Or.inr ⟨hR, hTop⟩⟩
+
+/-- **⟨b, FULL⟩ is in the domain at an honest read** (no slot bound): `status_domain_at_read`
+at FULL. -/
 theorem full_domain_at_read (hv : (epbsSystem ep V).Valid r)
     {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g a u z)
     {b : Beacon (Fintype.card V)} {v : V} {k : Nat} (hk : k ≤ r.2.events.length)
@@ -196,9 +221,8 @@ theorem full_domain_at_read (hv : (epbsSystem ep V).Valid r)
       id) :
     let L := Reads.atCut r v k
     let Ψ := Goldilocks.Node.frame L.node
-    AC.domain (Family.params L) L.node.ac Ψ Ψ.tree ⟨b.root, .full⟩ := by
-  obtain ⟨hbV, hTop⟩ := full_viable_at_read hv hD hk hCfull hbk hFb hh
-  exact ⟨b, hbV, rfl, Or.inr ⟨fun _ => hR, hTop⟩⟩
+    AC.domain (Family.params L) L.node.ac Ψ Ψ.tree ⟨b.root, .full⟩ :=
+  status_domain_at_read hv hD hk hCfull hbk hFb hh fun _ => hR
 
 end Consensus.EpbsGoldilocks
 
