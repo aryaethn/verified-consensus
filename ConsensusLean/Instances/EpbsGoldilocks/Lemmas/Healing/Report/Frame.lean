@@ -1,12 +1,15 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ClosePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
@@ -1317,6 +1320,80 @@ theorem close_viable_or_higher_report {g a : Time} (hreset : IsReset r g a)
   obtain ⟨q, Φ, E, R, hrep, hR, hRe, hBt, hRt, hAnc, hHeight⟩ :=
     report_of_higher_sign hclean hxk hy hi hB.1 hlt hs hcmp
   exact Or.inr ⟨_, k, q, Φ, E, R, hk, hxmax, hrep, hR, hRe, hBt, hRt, hAnc, hHeight⟩
+
+open Goldilocks in
+/-- At the specified close cut, use the regular fast lock if the anchor is
+viable. If the frame has crossed its next height, retain the earlier report. -/
+theorem final_anchor_report_at_close {g a : Time} (hh : HealthyRun r g) (hreset : IsReset r g a)
+    (hcut : resetCut r g ≤ r.2.horizon) (hg : max g 0 ≤ slotStart r B.slot)
+    (htick : r.2.events[i]? = some (.tick y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC)))
+    (hy : r.2.point.HonestAt y (evtTime r i))
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (he : (eventLog r y i)[p]? = some e) (hc : e.cut = .ac ℓ) (ht : ℓ.call = .toFG)
+    (hB : B ∈ (fgBeforeCall r y i p).toFrame.tree)
+    (hhigh : resetHeight r g < ((fgBeforeCall r y i p).σ B.root).h + 1)
+    (hJ : let st := fgBeforeCall r y i p
+      st.hmax = st.hj + 1 → (st.σ B.root).h + 1 = st.hmax → Goldilocks.Compatible st.tree st.J B)
+    (hline : ∀ j < i, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+      r.2.point.HonestAt w r.2.horizon →
+      ∀ row : FG.Att (Fintype.card V), o.msg = .data (.fg row) → resetHeight r g < row.h →
+        ∀ z l, l ≤ r.2.events.length → let st := (Reads.atCut r z l).node.fg
+          ∀ T ∈ st.tree, T.root = row.T →
+            ∀ A ∈ st.tree, A.root = B.root → st.Anc T A ∨ st.Anc A T)
+    (hlock : B ∈ (fgBeforeCall r y i p).toFrame.viableTree (fgBeforeCall r y i p).toFrame.tree →
+      ∃ e₀ expiry, (eventLog r y i)[0]? = some e₀ ∧
+        (⟨⟨B.root, .pending⟩, B.slot, true, expiry⟩ : Lock) ∈ e₀.acPost.locks ∧
+        B.slot + 1 ≤ expiry) :
+    (let sp := Family.params (Reads.atCut r y i)
+     let Φ := eraseFrame ℓ.frame
+     let A := eraseState e.acPre
+     let t := evtTime r i
+     let b : Node := ⟨B.root, .pending⟩
+     AC.domain sp A Φ Φ.tree b ∧
+       (∃ l ∈ AC.live sp A Φ t, l.fast ∧ sp.slot t ≤ l.slot + 2 ∧ Extends Φ b l.target) ∧
+       ∃ E R, ReportEntry r y i p ℓ.frame E ∧ R ∈ ℓ.frame.tree ∧ eraseBlock R = E ∧
+         Anc (HonestBlocks r) B R) ∨
+    ∃ x k q Φ E R, k < i ∧ r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) ∧
+      ReportEntry r x k q Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+      B ∈ (fgBeforeCall r x k q).tree ∧ R ∈ (fgBeforeCall r x k q).tree ∧
+      Anc (HonestBlocks r) B R ∧
+      ((fgBeforeCall r x k q).σ B.root).h < ((fgBeforeCall r x k q).σ R.root).h := by
+  have hi := (List.getElem?_eq_some_iff.mp htick).1
+  rcases close_viable_or_higher_report hreset hh.1 hh.2.2.2.1.1 hcut hi hy he hc ht hB hhigh hJ
+      hline with hv | hprev
+  · have htime : evtTime r i = slotStart r (B.slot + 1) + 2 * r.1.ΔAC := by
+      simp only [evtTime, Model.Run.cutTime, htick, Model.Event.time]
+    have hz := (hh.1.1.in_horizon _ (List.mem_of_getElem? htick)).2
+    obtain ⟨e₀, h₀, hlocks, hf, hj, hchain⟩ :=
+      CallLog.regular_close_at_attest_index hh hg hz (htime ▸ hy) htick he hc ht
+    obtain ⟨e₀', expiry, h₀', hl, hexp⟩ := hlock hv
+    obtain rfl : e₀' = e₀ := Option.some.inj (h₀'.symm.trans h₀)
+    have hs := (CallLog.eventLog_healthy_regular_close hh hg htick).1
+    have hs' : (Family.params (Reads.atCut r y i)).slot (evtTime r i) = B.slot + 1 := by
+      rw [htime]
+      exact hs
+    exact Or.inl (report_entry_of_viable_stored he hc ht hf hh.1.1 hy (hf ▸ hv)
+      (hlocks.symm ▸ hl) (hs'.symm ▸ hexp) (hs'.symm ▸ Nat.le_succ (B.slot + 1)) hj hchain)
+  · exact Or.inr hprev
+
+/-- The final-cover contract phrases unanimity over actual logged emissions.
+Every honest tally cast used by the regular close has such an emission in its
+first delay, so it is covered by the same unanimity premise before the close. -/
+theorem final_anchor_casts_of_logged_casts (hv : (epbsSystem ep V).Valid r) {z : Time}
+    (hz : slotStart r B.slot + r.1.ΔAC ≤ z)
+    (hcasts : ∀ x k e ℓ em v, r.2.point.HonestAt x (evtTime r k) →
+      e ∈ eventLog r x k → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head v →
+      v.slot = B.slot → evtTime r k ≤ z → v.target = ⟨B.root, .pending⟩)
+    {v k} (hemit : EmittedAt r v k) (hs : v.slot = B.slot) :
+    v.target = ⟨B.root, .pending⟩ := by
+  obtain ⟨q, hq, hvote, hhonest⟩ := emittedAt_iff.mp hemit
+  obtain ⟨ev, hev, htime⟩ := cast_event r hv hq hvote
+  obtain ⟨e, he, ℓ, hc, em, hem, hm⟩ := (Family.mem_talliesAt hv hq hvote).1
+  have hon : r.2.point.HonestAt (r.2.key v.signer) (evtTime r k) := by
+    rwa [Family.evtTime_of hev, htime]
+  exact hcasts _ k e ℓ em v hon he hc hem hm hs
+    ((emittedAt_time hv hemit).2.trans (by simpa only [slotStart, hs] using hz))
 
 end Consensus.EpbsGoldilocks
 
