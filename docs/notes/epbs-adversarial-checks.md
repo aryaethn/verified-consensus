@@ -3562,3 +3562,101 @@ ConfRecord after d (none need exist when z < ts(s+2)+2Δ).
 write x₁ followed in the same event by a deeper y can end the event clipped. BelowResetSource only
 uses the write that `latestConfirmed_writer` returns, whose value is the event's final record.
 Suggest stating G4 for that write, or with `RunExtends x l.target` instead of `l.target = x`.
+
+### §41: SC2's regular-record gap (participants majority without a committee majority) — REACHABLE; `PreBaseTipCovered` FAILS (argued)
+
+Context: work/epbs-m4-prebase 8c8aae05ea, `Compat/PreBaseTip.lean` (`RegularWriteMajority`,
+`RegularResultMajority`, `regularWrite_lockHeld`, `preBaseTipCovered_of_parts`); `regular` at
+`Spec/AC.lean:243-263`; `getConfirmation` at `Confirmation.lean:25-26`. Q is the honest opening
+proposal of slot u (the question's B), b = d = ts(u)+6Δ = ts(u+1)+2Δ.
+
+**Reduction.** A regular record w ⪰ ⟨Q,PENDING⟩ at an event ≤ d is the slot-u regular at d, and
+w = ⟨Q,PENDING⟩: a slot-u ballot only resolves on a block of slot ≤ u (`headStamp`), so no
+descendant of Q scores, and ⟨Q,FULL/EMPTY⟩ is not a slot-u `Candidate`. Every honest seat casts
+(`honest_seat_casts_by`), honestly emitted ballots reach every honest node strictly before
+ts(u)+2Δ (`NetService.message` is strict), and the committee has an honest strict majority
+(`seatHonestMajority_of_healthy`). So `RegularMajority` on ⟨Q,PENDING⟩ holds **iff** every honest
+slot-u HEAD targets ⟨Q,PENDING⟩ (`HeadsTargetProposal r Q`; then `opening_directional_majority`
+and `regularLock_of_majority` give the fast lock). The gap is exactly the failure of
+`HeadsTargetProposal` for the opening. DrainedAt does not supply it: its suppliers
+(`heads_target_proposal_of_window`, `honest_heads_target_proposal_of_inputs`) need FrameWindow, a
+warm seed and `DeadlineCastInputsSubset`, and §27 already refuted the DrainedAt-only form
+(`FinalOpeningHeads`). §27's run moves *all* honest casters to ⟨B,FULL⟩, so nothing is recorded on
+Q. The new point is a *partial* split.
+
+**Run (§21c, with the faulty slot-(u−1) ballots made late).** n = 10, every committee all seats,
+honest h1–h7, faulty f1–f3, q = 7, Δ = 10. Slots u−2 = k−1 (B, faulty builder) and u−1 = k (no
+block) exactly as §21c: 2 honest ⟨B,FULL⟩, 5 honest ⟨B,EMPTY⟩ slot-(u−1) ballots, envelope and
+samples at every honest node by ts(u−1)+Δ, the slot-(u−2) fast lock ⟨B,PENDING⟩ everywhere.
+- **Change:** f1–f3's ⟨B,FULL⟩ slot-(u−1) ballots are sent to p (Q's proposer) and to h_a, h_b at
+  ts(u)−ε, after freeze(u) = ts(u)−Δ, so they are in no honest frozen view. p's proposer view
+  (⊤ cut) has f = e = 5 of 10; `parentViable B` holds at p (§21c), so FULL needs 10 < 10: p takes
+  EMPTY, Q binds ⟨B,EMPTY⟩ and carries the 7 rows (hmax + 1). Q's declaration carries the three
+  faulty ballots.
+- **Casters** (all hold Q, so ¬parentViable B and the older waiver is on; FULL is in every
+  caster's domain, §21c). The walk view is the frozen view (f = 2, e = 5) merged with Q's
+  declaration, but `Declaration.merge` adds a declared ballot only if the caster holds it
+  (`A.heads.counts`, `AC.lean:173`).
+  - Y = {h1,…,h4}: Q arrives at ts(u)+1, the relayed faulty ballots at ts(u)+Δ−2ε (< ts(u)−ε+Δ,
+    so `NetService` is met). At Q's arrival f = 2 < e = 5 → EMPTY → Q (current slot, eligible) →
+    ready → **early** HEAD ⟨Q,PENDING⟩.
+  - X = {p, h_a, h_b}: faulty ballots held before Q → f = e = 5, waiver → ⟨B,FULL⟩ (B has no FULL
+    child); head slot u−2 ≠ u, so they wait and cast ⟨B,FULL⟩ at the deadline.
+  - f1–f3 are silent in slot u.
+- **Regular at d, any honest writer W.** Held slot-u ballots: 7 honest, all early. score⟨Q,PENDING⟩
+  = 4, participants 7 < 8 → `getConfirmation` = ⟨Q,PENDING⟩. Not vetoed: W's anchor is the
+  ⟨B,PENDING⟩ fast lock (no optimistic lock in slots u or u+1: at most 7 actual signers < 7.5).
+  Fast lock: committee 10 ≤ 2·score only for ⟨B,PENDING⟩ (7); ⟨B,EMPTY⟩ has 4. Slow lock ⪯ the
+  slot-(u−1) saved result ⟨B,PENDING⟩. So W records w = ⟨Q,PENDING⟩ and installs only locks
+  ⪯ ⟨B,PENDING⟩. This is SC2's configuration (41/39 of 80 participants scales the same way).
+- Admissible as §21c (PTC faulty majority; HeadOracle: the payload is available from slot u−1).
+
+**(2) No reset source covers w.** Take z ∈ (d, ts(u+2)+2Δ) and a ready reader W at a cut in
+(d, z]. Slot-(u+1) casters see slot-u e = 4 > f = 3 at B → EMPTY → Q-line, so W's output head
+extends Q and `refinedTip` = ⟨Q,PENDING⟩ ≠ floor. Every honest lock at cuts ≤ z (raw locks, the
+`tickPre` locks of `JointLock`, slow locks) has target ⪯ ⟨B,PENDING⟩: regular fast locks of slots
+≤ u land at ⟨B,PENDING⟩, no optimistic selection reaches 7.5 actual, and the next regular is at
+ts(u+2)+2Δ > z. There is no `ConfRecord` in (d, z] either (regulars only at +2Δ ticks, no
+optimistic selection). So `PreBaseTipCovered r g d z d P` is **false**, and with it
+`RegularWriteMajority r Q d` and `RegularResultMajority r g d`.
+- `healedReads_compatible_drained`'s *conclusion* is not refuted by this run: every tip is
+  ⪯ ⟨Q,PENDING⟩ or ⪯ ⟨B,PENDING⟩, all comparable (no ⟨B,FULL⟩ record or lock exists). Only the
+  route through `HealedQ` covers breaks.
+
+**(3) What would close it.**
+- A premise giving `HeadsTargetProposal r Q` for the opening (FrameWindow + seed, or PromptHeads
+  at slot u, G4(b)'s route); then the lemma chain above proves `RegularWriteMajority`.
+- Or Spec fix (ii) of §39a (older waiver keyed on B's own head viability): X then needs
+  10 < 2·5 for FULL, takes EMPTY, and all honest casters target Q.
+- Or a different cover for w: none exists in this run up to ts(u+2)+2Δ, so restricting z is no help
+  short of z ≥ ts(u+2)+2Δ plus a slot-(u+1) majority, which is again a unanimity premise.
+
+### §41b: Joint's deadline-instant clip of the §40 lock — NOT REACHABLE (event order)
+
+Question: in §40's run, the honest deadline ⟨B,FULL⟩ ballots and the faulty ones reach w exactly at
+t = ts(s+1)+Δ in receipt events before w's own tick; w records ⟨B,FULL⟩, pushes the fast lock, and
+the same `onMessage`'s `tryHead` (t = deadline, voted ≠ s+1, w off the committee) returns the
+walk's `unlock(live …)` state, clipping the new lock to ⟨B,PENDING⟩.
+
+**The ordering is impossible.**
+- `ExecutionValid.sorted` (`Spec/Model/Conditions.lean:83`) orders events by `Event.keyLe`, and
+  `Event.phase` (`Spec/Model/Run.lean:77-81`) puts all ticks at a time before all deliveries at
+  that time. `tick_total` gives w (honest, awake after GST) a tick at t.
+- So w's tick at t precedes every delivery at t. Its `tick` runs `tryHead` at t = ts+Δ: not
+  voted, `deadline < t` false, so it sets `voted := s+1` before the `¬mayHead` return
+  (`AC.lean:286-290`).
+- The honest deadline ballots are emitted at their senders' ticks at t (head ⟨B,FULL⟩ has slot
+  s ≠ s+1, so no earlier cast), hence reach w at the earliest in a delivery at t, after w's tick.
+  The 3 faulty ballots alone are 3 < 7.5.
+- At that delivery `optimistic` pushes ⟨⟨B,FULL⟩, s+1, fast⟩ :: live, and `tryHead` returns its
+  input unchanged (voted = s+1). No clip; cut a+1 holds the lock, as in §40.
+- Pre-deadline crossings are §40's case: only early voters' ballots resolve before t, and they
+  target current-slot blocks, which need `ReadyPayload B` to bind FULL.
+
+**Backup cover, even if a clip occurred.** w's sample must arrive before ts+2Δ: honest voters
+sampled before t, so availability a < t (SampleSound), and ServiceR gives a receipt cut strictly
+before max(a,e₀)+Δ ≤ t+Δ. A receipt after the crossing is an `onMessage (.observation)` at a time
+< ts+2Δ, whose `optimistic` re-selects ⟨B,FULL⟩ (actual only grows; ⟨B,FULL⟩ is comparable with
+the clipped ⟨B,PENDING⟩ anchor) and re-pushes the unclipped lock. That lock is then held at a cut
+< ts+2Δ ≤ d ≤ z, which is a ResetSources member over the record. So G4 (`WrittenLockHeld`) holds
+in either case (argued).
