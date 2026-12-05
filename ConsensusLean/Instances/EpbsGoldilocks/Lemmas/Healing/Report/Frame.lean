@@ -163,7 +163,7 @@ theorem report_entry_of_viable_stored
     (hv : (epbsSystem ep V).Valid r) (hy : r.2.point.HonestAt y (evtTime r i))
     (hB : B ∈ ℓ.frame.viableTree ℓ.frame.tree)
     {s expiry : Nat}
-    (hl : (⟨⟨B.root,.pending⟩,s,true,expiry⟩ : Lock) ∈ e.acPre.locks) :
+    (hl : (⟨⟨B.root, .pending⟩, s, true, expiry⟩ : Lock) ∈ e.acPre.locks) :
     let sp := Family.params (Reads.atCut r y i)
     let Ψ := eraseFrame ℓ.frame
     let A := eraseState e.acPre
@@ -432,6 +432,41 @@ theorem report_in_frame : ReportInFrame r y i := by
     ⟨e, he, ℓ, hcut, hcall, rfl, hsrc⟩
 
 open Goldilocks in
+/-- When a tight frame's justified entry is comparable with the anchor, either
+the anchor is viable (possibly below a viable `J`) or the store crossed its next height. -/
+private theorem close_viable_or_crossed {P : Goldilocks.Params} {ACP : Type} {genesis : ACP}
+    {st : Store P ACP} {X : NodeBlock P ACP} (hr : st.Reachable genesis)
+    (hX : X ∈ st.toFrame.tree)
+    (hJ : st.hmax = st.hj + 1 → (st.σ X.root).h + 1 = st.hmax →
+      Goldilocks.Compatible st.tree st.J X) :
+    X ∈ st.toFrame.viableTree st.toFrame.tree ∨
+      ∃ W ∈ st.tree, (st.σ X.root).h + 1 < (st.σ W.root).h := by
+  obtain ⟨_, hJt, _, _, _, ⟨C, hC, hCh⟩, _⟩ :=
+    Store.cache_invariants _ _ _ _ hr
+  have finish {Y : NodeBlock P ACP} (hY : Y ∈ st.tree) (ha : st.Anc X Y) (hv : st.IsViable Y) :
+      X ∈ st.toFrame.viableTree st.toFrame.tree :=
+    ⟨hX, Anc.restrict .refl hX.2, Y, ⟨hY, hX.2.trans ha⟩, ⟨hY, hX.2.trans ha, hv⟩,
+      Anc.restrict hX.2 ha⟩
+  by_cases htop : st.hmax ≤ (st.σ X.root).h
+  · exact Or.inl (finish hX.1 .refl (Or.inl htop))
+  by_cases hlow : (st.σ X.root).h + 1 < st.hmax
+  · exact Or.inr ⟨C, hC, hCh ▸ hlow⟩
+  have hx : (st.σ X.root).h + 1 = st.hmax := by omega
+  by_cases hgap : st.hj + 1 < st.hmax
+  · exact Or.inl (finish hX.1 .refl (Or.inr ⟨hx, Or.inl hgap⟩))
+  have htight : st.hmax = st.hj + 1 := by
+    have := ProtocolBlocks.hj_lt_hmax_of_reachable hr
+    omega
+  rcases hJ htight hx with hJX | hXJ
+  · exact Or.inl (finish hX.1 .refl (Or.inr ⟨hx, Or.inr hJX⟩))
+  · have hJhigh := Healing.h_le_of_store_anc hr hXJ
+    have hJv : st.IsViable st.J := by
+      by_cases h : st.hmax ≤ (st.σ st.J.root).h
+      · exact Or.inl h
+      · exact Or.inr ⟨by omega, Or.inr .refl⟩
+    exact Or.inl (finish hJt hXJ hJv)
+
+open Goldilocks in
 /-- Reverse-index a higher signature to its own report. The comparability input is
 at the signed target (the FG entry), not at the beacon the AC reported. A strict
 height inequality rules out the entry being below the anchor. -/
@@ -455,10 +490,13 @@ theorem report_of_higher_sign {x : V} {k : Nat} {a : Goldilocks.FG.Att (Fintype.
   have hr := reachable_fgBeforeCall (r := r) x k q
   have hRt : R ∈ st.tree := (hf ▸ hR).1
   obtain ⟨⟨T, hTs, hTr, hTR, hTh, hTT⟩, _⟩ := Store.entry_state_of_source _ _ _ _ hr R hRt
-  have hEr : E.root = R.root := congrArg Block.root hRe.symm |>.trans (show (eraseBlock R).root = R.root from rfl)
+  have hEr : E.root = R.root := calc
+    E.root = (eraseBlock R).root := congrArg Block.root hRe.symm
+    _ = R.root := rfl
   have hTr' : (st.σ E.root).Th = T.root := (congrArg (fun u => (st.σ u).Th) hEr).trans hTr.symm
   have haH : a.h = (st.σ T.root).h := hh.trans (congrArg (fun u => (st.σ u).h) hTr')
-  have haT : a.T = T.root := (hT.trans (congrArg (fun u => (st.σ u).Th) hTr')).trans (hTT.trans hTr.symm)
+  have haT : a.T = T.root :=
+    (hT.trans (congrArg (fun u => (st.σ u).Th) hTr')).trans (hTT.trans hTr.symm)
   have hk : k < r.2.events.length := by obtain ⟨_, hk, _, _, _⟩ := hs; exact hk
   have hU : st.tree ⊆ HonestBlocks r := reportStore_honestBlocks hclean.1 hk hx
   have hV : (fgBeforeCall r y i p).tree ⊆ HonestBlocks r := reportStore_honestBlocks hclean.1 hi hy

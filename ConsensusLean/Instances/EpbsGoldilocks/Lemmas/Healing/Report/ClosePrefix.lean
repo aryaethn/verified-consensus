@@ -547,7 +547,8 @@ theorem exists_healthy_close_attest {V : Type} [Fintype V] [DecidableEq V] {ep :
     simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
   have hgt : max g 0 ≤ t := by dsimp only [t]; linarith only [hg, hstep, r.1.ΔAC_pos]
   have hawake := hh.2.2.2.1.2 y t hgt hz hy
-  obtain ⟨j, he⟩ := List.mem_iff_getElem?.mp (hh.1.1.tick_total y t ((le_max_right g 0).trans hgt) hz hy hawake)
+  obtain ⟨j, he⟩ := List.mem_iff_getElem?.mp
+    (hh.1.1.tick_total y t ((le_max_right g 0).trans hgt) hz hy hawake)
   obtain ⟨q, e₀, e, ℓ, h₀, hq, ho, hc, hcall, hl, hf⟩ := close_attest_at_tick hh.1.1 he hawake
   exact ⟨j, q, e₀, e, ℓ, he, h₀, hq, ho, hc, hcall, hl, hf⟩
 
@@ -561,7 +562,8 @@ theorem regular_close_at_attest_index {V : Type} [Fintype V] [DecidableEq V] {ep
     (htick : r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)))
     (hawake : r.1.awake y (slotStart r (s + 1) + 2 * r.1.ΔAC))
     (he : (eventLog r y j)[q]? = some e) (hc : e.cut = .ac ℓ)
-    (hunique : ∀ q' e' ℓ', (eventLog r y j)[q']? = some e' → e'.cut = .ac ℓ' → ℓ'.call = .toFG → q' = q) :
+    (hunique : ∀ q' e' ℓ', (eventLog r y j)[q']? = some e' →
+      e'.cut = .ac ℓ' → ℓ'.call = .toFG → q' = q) :
     ∃ e₀, (eventLog r y j)[0]? = some e₀ ∧
       e.acPre.locks = e₀.acPost.locks ∧ ℓ.frame = (fgBeforeCall r y j q).toFrame := by
   obtain ⟨q', e₀, e', ℓ', h₀, hq, _, hc', hcall, hlock, hf⟩ := close_attest_at_tick hv htick hawake
