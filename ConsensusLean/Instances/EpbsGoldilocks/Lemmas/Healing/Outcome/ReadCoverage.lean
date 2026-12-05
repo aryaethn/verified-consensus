@@ -192,21 +192,18 @@ theorem confirmed_forward_of_nonfloor (hclean : CleanRun r) {y : V} {j k : Nat}
     exact Or.inl (floor_coverage_mono hclean hjk hk (h ▸ ⟨_, hF, .refl⟩))
   · exact live h
 
-/-- Assemble the healed reads at the opening's slot start `b` and its regular
-deadline `d`. The confirmation family covers events strictly after `b`; a
-record written at `b` is handled by the pre-base input. The final raw-head
+/-- Use the opening's regular deadline `d` as the base of the confirmation
+family. A record written at or before `d` uses the pre-base input. The final raw-head
 path and opening protection are independent of confirmation comparability. -/
 theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B)
     (hD : DrainedAt ep r g aR B.slot z) {avail : PayloadId → Time → Prop}
     (hAdm : Admissible ep r avail) {P : Node → Nat → Prop} :
-    let b := slotStart r B.slot
-    let d := b + 6 * r.1.ΔAC
-    ConfirmationCarried r g z d P → CarriedOn r g z b d P →
-    SameSlotConfirmationsComparable r b z P →
-    (∀ v e p x m, ConfirmedEventAt r v e p x m → b < evtTime r e → evtTime r e ≤ z →
+    let d := slotStart r B.slot + 6 * r.1.ΔAC
+    ConfirmationCarried r g z d P → SameSlotConfirmationsComparable r d z P →
+    (∀ v e p x m, ConfirmedEventAt r v e p x m → d < evtTime r e → evtTime r e ≤ z →
       r.2.point.HonestAt v (evtTime r e) → P x m) →
-    PreBaseTipCovered r g b z d P →
+    PreBaseTipCovered r g d z d P →
     (∀ y j k, j ≤ k → d < r.2.cutTime j → r.2.cutTime k ≤ z →
       ReadyCut r y j → ReadyCut r y k →
       let L := Reads.atCut r y k
@@ -227,10 +224,11 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
       ReadyCut r y j → ReadyCut r y k → RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k)) ∧
     ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
       RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
-  intro b d carry early same premise pre head batch keep
+  intro d carry same premise pre head batch keep
   letI : Nonempty V := ⟨r.2.key B.proposer⟩
   have htime := proposed_evtTime hB.1
-  have hbd : b ≤ d := le_add_of_nonneg_right (mul_nonneg (by decide) r.1.ΔAC_pos.le)
+  have early : CarriedOn r g z d d P := carriedOn_iff.mpr
+    (fun _ _ _ _ _ _ hlo hhi => (not_lt_of_ge hhi hlo).elim)
   refine ⟨?_, ?_, ?_⟩
   · intro y w j k hj hk hjz hkz hy hw
     rw [htime] at hj hk
@@ -245,7 +243,7 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
       exact Or.inl (finalized_pending_runExtends hclean.1 hclean.2 hjk hon)
     exact confirmed_forward_of_comparable_writes hclean hjk hon
       (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD hAdm
-        carry early same premise pre hbd hjk hy hk hj hkz) (head y j k hjk hj hkz hy hk hf)
+        carry early same premise pre le_rfl hjk hy hk hj hkz) (head y j k hjk hj hkz hy hk hf)
   · intro y t ht hz hy
     exact proposal_read_of_lastWrite hclean.1 hB.1 hD ht hy (batch y)
       (keep y t (htime ▸ ht) hz hy)
