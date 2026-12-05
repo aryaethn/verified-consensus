@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadProtection
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -42,6 +43,28 @@ theorem confirmed_forward_of_nonfloor (hclean : CleanRun r) {y : V} {j k : Nat}
       ((blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2)
     exact Or.inl (floor_coverage_mono hclean hjk hk (h ▸ ⟨_, hF, .refl⟩))
   · exact live h
+
+/-- Carry protection of the exact refined read node, not just its root.
+Only effective record writes need a record-coverage witness; if the record is
+unchanged, its old path is transported into the new frame. -/
+theorem confirmed_forward_of_anchor_and_writes (hclean : CleanRun r) {y : V} {j k : Nat}
+    (hjk : j ≤ k) (hk : HonestCut r y k)
+    (initial : ProtectedPrefixAt r y j (confirmedReadAtCut r y j))
+    (advance : ∀ i, j ≤ i → i < k →
+      let L := Reads.atCut r y i
+      let U := Reads.atCut r y (i + 1)
+      let Ψ := Goldilocks.Node.frame U.node
+      let x := confirmedReadAtCut r y j
+      RunExtends r x ⟨Ψ.F.root, .pending⟩ ∨
+        (Extends Ψ x (AC.anchor (Family.params U) U.node.ac Ψ U.time) ∧
+          ∀ (p : Nat) (e : LogEntry (Family.params L))
+            (ℓ : Goldilocks.ACLabel (epbsAC (Family.params L))),
+            (eventLog r y i)[p]? = some e → e.cut = .ac ℓ →
+            Compat.RecordWrite e ℓ (evtTime r i) U.node.ac.latestConfirmed →
+            Extends Ψ x U.node.ac.latestConfirmed)) :
+    RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k) :=
+  ProtectedPrefixAt.runExtends_read_of_honest hclean.1 hk
+    (ProtectedPrefixAt.interval_of_lastWrite hclean.1 hjk hk.1 hk.2 initial advance)
 
 end Consensus.EpbsGoldilocks
 
