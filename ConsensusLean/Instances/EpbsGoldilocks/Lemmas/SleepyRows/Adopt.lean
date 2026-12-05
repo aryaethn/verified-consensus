@@ -13,6 +13,13 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # A later regular update adopts a held proposal
@@ -113,6 +120,19 @@ theorem regular_not_vetoed (h : SleepyRowInputs ep V) (hr : SleepyReadInputs ep 
     (fun l hl => AC.live_comparable hR hlocks hl)
   exact fun hv' => hcmp.elim hv'.1 hv'.2
 
+/-- **An honest HEAD of the proposal's slot targets a block of that slot.** Early casts take the
+walk tip, of the current slot (`tryHead_early_target`); deadline casts follow the proposer's walk
+to the proposal (lane B's `walk_eq_pending_of_line` with `tryHead_target_of_ready_walk`). -/
+theorem pivot_cast_slot (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
+    (hsvc : ACServiceBefore r r.2.horizon) (hfr : AnchoredFrames r)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
+    (hready : ReadyRead ep r (r.2.key B.proposer) (evtTime r i))
+    (hhold : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC))
+    {a : HeadVote (Fintype.card V)} {j : Nat} (hE : EmittedAt r a j) (ham : a.slot = B.slot) :
+    ∃ T ∈ (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.tree,
+      T.root = a.target.root ∧ T.slot = B.slot := by
+  sorry
+
 /-- **In the proposal's slot every honest HEAD extends it**, the proposer ready at its slot
 start and honest one delay later. -/
 theorem pivot_heads (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
@@ -121,7 +141,50 @@ theorem pivot_heads (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
     (hready : ReadyRead ep r (r.2.key B.proposer) (evtTime r i))
     (hhold : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC)) :
     HeadsAbove r B.slot ⟨B.root, .pending⟩ := by
-  sorry
+  have hclean := hrun.1
+  have hv := hclean.1
+  have hΔ := r.1.ΔAC_pos
+  intro a j hE ham
+  obtain ⟨T, hT, hTr, hTs⟩ := pivot_cast_slot r h hrun hsvc hfr hB hready hhold hE ham
+  have hpend := emitted_target_pending hv hE hT hTr (hTs.trans ham.symm)
+  obtain ⟨q, hq, hqa, hhon⟩ := emittedAt_iff.mp hE
+  obtain ⟨e0, he0, -⟩ := cast_event r hv hq hqa
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he0).1
+  obtain ⟨-, hjt, -, hhi⟩ := head_cast_sends hv hq hqa
+  -- the proposer is honest at the cast
+  have hp : r.2.point.HonestAt (r.2.key B.proposer) q.time := by
+    intro hf
+    refine hhold (r.2.point.faultyAt_mono ?_ hf)
+    rw [← hjt, hB.evtTime_eq]
+    rw [ham] at hhi
+    exact hhi
+  -- the proposal is of a positive slot
+  obtain ⟨o, ho, it, hm, hauth, -⟩ := hB.2
+  obtain ⟨hpos, -⟩ := released_proposer_item_tick ⟨i, Or.inl hB.1, ho⟩ hm hauth
+  obtain ⟨s, hs⟩ : ∃ s, B.slot = s + 1 := ⟨B.slot - 1, by omega⟩
+  -- the cast frame's block of the target root is the proposal
+  have hF := cast_frame_F_mem r hv hq hqa
+  obtain ⟨A, -, -, -, -, -, -, -, -, -, -, ⟨self, e, he, hm'⟩, -⟩ :=
+    walkInput_of_head_cast r hv hq hqa
+  obtain ⟨B', hB', hB'r⟩ := tryHead_target_root A q.frame q.time self hF e he a hm'
+  obtain ⟨D, hD, rfl⟩ := (tally_frame_retained r.2 hv _ j hjl q hq).2 hB'
+  have hDT : D = T := by
+    have h1 : (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.blocks D.root = some D := hD
+    have h2 : (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.blocks T.root = some T := hT
+    rw [show D.root = T.root from hB'r.trans hTr.symm, h2] at h1
+    exact (Option.some.inj h1).symm
+  subst hDT
+  have hEB := slot_succ_tree_unique r hv hs hB hq hqa hp _ hB' (hTs.trans hs)
+  have hroot : a.target.root = B.root := hB'r.symm.trans (congrArg Goldilocks.Block.root hEB)
+  have htgt : a.target = ⟨B.root, .pending⟩ := by
+    cases ht : a.target
+    rw [ht] at hroot hpend
+    simp only at hroot hpend
+    rw [hroot, hpend]
+  rw [htgt]
+  have hxj : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j) := hjt ▸ hhon
+  have hxcut : HonestCut r (r.2.key a.signer) (j + 1) := ⟨hjl, hxj⟩
+  refine ⟨D, honestBlocks_of_cut hv hxcut hT, .refl⟩
 
 /-- **At the update of the proposal's slot an honest reader's finalized root is at or below
 the proposal** (stock `updater_F_anc_proposal_at`, `Service/Held.lean:303`). -/
