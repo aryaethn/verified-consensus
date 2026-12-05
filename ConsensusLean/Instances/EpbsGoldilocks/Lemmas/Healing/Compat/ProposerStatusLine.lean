@@ -1196,7 +1196,7 @@ seed is the target of the reset's high joint lock `l` (`highSeed_of_drained_held
 `⟨C, PENDING⟩` (`runExtends_proposal_of_highLock` with `seatTarget_above_F`), and every honest
 ballot of a later slot cast by `ts(C.slot)` extends it (R's status carry when FULL or EMPTY, the
 beacon carry `highCarry_at` when PENDING). -/
-theorem seedCarry_of_drained (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+theorem seedCarry_at_proposal (hv : (epbsSystem ep V).Valid r) [Nonempty V]
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {i j s : Nat}
     {C : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR C.slot z)
     {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
