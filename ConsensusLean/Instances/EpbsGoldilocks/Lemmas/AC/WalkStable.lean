@@ -150,17 +150,17 @@ variable {A B : State sp.n} {Xr : Nat}
 
 include hE hblk hX in
 /-- Vote stamps of earlier slots ignore new envelopes of root `Xr`. -/
-theorem headStamp_agree (v : HeadVote sp.n) (hv : v.slot < sp.slot t) :
+theorem headStamp_agree (v : HeadVote sp.n) (hv : v.slot ≤ sp.slot t) :
     B.headStamp Φ v = A.headStamp Φ v := by
   classical
   unfold State.headStamp
   by_cases hz : v.target = ⟨Xr, .full⟩
   · have hno : ¬ ∃ C ∈ Φ.tree, C.root = v.target.root ∧ C.slot ≤ v.slot ∧
         (C.slot = v.slot → v.target.status = .pending) := by
-      rintro ⟨C, hC, hr, hle, -⟩
-      rw [hz] at hr
+      rintro ⟨C, hC, hr, hle, hpend⟩
+      rw [hz] at hr hpend
       have := hX C hC hr
-      omega
+      cases hpend (by omega)
     rw [ite_eq_right_of_eq_false _ _ (eq_false hno), ite_eq_right_of_eq_false _ _ (eq_false hno)]
   · split
     · exact targetStamp_agree hE hblk _ hz
@@ -343,6 +343,59 @@ theorem walk_head_agree {A B : State sp.n} {Xr : Nat}
       exact ⟨(holds_agree hE P (h2.2.2.1 ▸ hC)).mpr h1, h2⟩
   · intro hr
     exact hX _ (beacon_mem hF _) hr
+
+/-- Readiness of a walk head for an early HEAD: every FULL ancestor sampled before the deadline. -/
+def HeadReady (A : State sp.n) (Φ : Frame sp.n) (t : Time) (H : Node) : Prop :=
+  ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ H → ReadyPayload C A.holds
+    (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ, (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id
+
+/-- **When a HEAD attempt emits.** It emits nothing exactly when it is not joined, already voted,
+past the deadline, early without a ready current-slot head, or not seated. -/
+theorem tryHead_nil_iff (A : State sp.n) (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
+    (tryHead sp A Φ t self).2 = [] ↔
+      (¬ joined sp A t ∨ A.voted = sp.slot t ∨ sp.ts (sp.slot t) + sp.Δ < t) ∨
+      (t < sp.ts (sp.slot t) + sp.Δ ∧ (sp.slot t = 0 ∨
+        (walk sp A Φ t false).2.2.head.slot ≠ sp.slot t ∨
+        ¬ HeadReady A Φ t (walk sp A Φ t false).2.1)) ∨ ¬ A.mayHead (sp.slot t) = true := by
+  classical
+  unfold tryHead HeadReady
+  dsimp only
+  generalize walk sp A Φ t false = w
+  obtain ⟨U, H, d⟩ := w
+  dsimp only
+  by_cases h1 : ¬ joined sp A t ∨ A.voted = sp.slot t ∨ sp.ts (sp.slot t) + sp.Δ < t
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true h1)]
+    exact ⟨fun _ => Or.inl h1, fun _ => rfl⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false h1)]
+  by_cases h2 : t < sp.ts (sp.slot t) + sp.Δ ∧ (sp.slot t = 0 ∨ d.head.slot ≠ sp.slot t ∨
+      ¬ ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ H → ReadyPayload C A.holds
+        (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ, (⟨p.slot, p.root, p.payload⟩, u) ∈
+          A.observations) id)
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true h2)]
+    exact ⟨fun _ => Or.inr (Or.inl h2), fun _ => rfl⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false h2)]
+  by_cases h3 : A.mayHead (sp.slot t) = true
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false (not_not.mpr h3))]
+    simp only [List.cons_ne_nil, false_iff]
+    rintro (h | h | h)
+    · exact h1 h
+    · exact h2 h
+    · exact h h3
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true h3)]
+    exact ⟨fun _ => Or.inr (Or.inr h3), fun _ => rfl⟩
+
+/-- An optimistic step changes only tallies, locks and the record. -/
+theorem optimistic_fields (A : State sp.n) :
+    let O := optimistic sp A Φ t
+    O.heads = A.heads ∧ O.declarations = A.declarations ∧ O.blocks = A.blocks ∧
+      O.proposalReceipts = A.proposalReceipts ∧ O.ptc = A.ptc ∧ O.envelopes = A.envelopes ∧
+      O.observations = A.observations ∧ O.restartTime = A.restartTime ∧ O.voted = A.voted ∧
+      O.mayHead = A.mayHead := by
+  classical
+  unfold optimistic record
+  dsimp only
+  split_ifs <;> split <;> (try split_ifs) <;>
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Consensus.EpbsGoldilocks.AC
 
