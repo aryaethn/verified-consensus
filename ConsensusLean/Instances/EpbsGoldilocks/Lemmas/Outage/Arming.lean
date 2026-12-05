@@ -418,6 +418,73 @@ theorem tick_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     split <;> exact hU
   · exact unchanged
 
+open Classical in
+/-- Carry an armed lock through one real AC step. The unlock test is on the
+prepared voter state for inbound messages and blocks, and on the raw input
+for a timeout tick. The two states can have different HEAD pools. -/
+theorem step_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {pre : State sp.n}
+    {Ψ : Frame sp.n} {t : Time} {a : Node} {l : Lock}
+    (self : Fin sp.n) (c : (epbsAC sp).Call) :
+    let Φ := eraseFrame Ψ
+    let A := eraseState pre
+    let out := (epbsAC sp).step self pre Ψ t c
+    Φ.tree.Finite → Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree →
+    Φ.F ∈ Φ.tree → Extends Φ ⟨Φ.F.root, .pending⟩ a → domain sp A Φ Φ.tree a →
+    l ∈ pre.locks → sp.slot t ≤ l.expiry → Extends Φ a l.target →
+    (∀ U, ((U = A ∧ c = .tick ∧ t = sp.ts (sp.slot t) + sp.Δ) ∨
+        AC.tryHead sp U Φ t self = out) →
+      let D := views sp U Φ t false
+      2 * (D.participants.filter fun i => 1 < (D.held.filter fun v => v.signer = i).card ∨
+        ∃ v ∈ D.support, v.signer = i ∧ ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card <
+          sp.committeeSize) →
+    ∃ x, Extends Φ a x ∧ {l with target := x} ∈ out.1.locks := by
+  intro Φ A out hTree hRoot hF hFa hDomain hl hExpiry hal hcount
+  have ha := root_of_extends ⟨Φ.F, hF, rfl⟩ hFa
+  have inbound (U : State sp.n) (hL : U.locks = pre.locks)
+      (hD : domain sp U Φ Φ.tree a) (h : AC.tryHead sp (optimistic sp U Φ t) Φ t self = out) :
+      ∃ x, Extends Φ a x ∧ {l with target := x} ∈ out.1.locks := by
+    let O := optimistic sp U Φ t
+    obtain ⟨x, hax, hx⟩ := optimistic_keeps_armed_lock hTree hRoot ha hD (hL.symm ▸ hl) hExpiry hal
+    have hO : domain sp O Φ Φ.tree a := by
+      unfold O domain
+      rw [(optimistic_holds U).1, (optimistic_holds U).2]
+      exact hD
+    rw [← h]
+    obtain ⟨y, hay, hy⟩ := tryHead_keeps_armed_lock hTree hRoot hF hFa hO hx hExpiry hax
+      (hcount O (Or.inr h)) self
+    exact ⟨y, hay, hy⟩
+  have unchanged (h : out.1.locks = pre.locks) :
+      ∃ x, Extends Φ a x ∧ {l with target := x} ∈ out.1.locks :=
+    ⟨l.target, hal, h.symm ▸ hl⟩
+  cases c with
+  | message m =>
+    apply inbound (receive sp A t m) (receive_locks m).1 _ rfl
+    obtain ⟨B, hB, hBr, ht⟩ := hDomain
+    refine ⟨B, hB, hBr, ht.imp id (fun ⟨hr, hh⟩ => ⟨fun hs => ?_, hh⟩)⟩
+    obtain ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := hr hs
+    refine ⟨P, ⟨u, ?_⟩, hb, ⟨w, ?_⟩⟩
+    · cases m <;> simp only [receive] <;> (try split) <;> first | exact hu |
+        exact List.mem_cons_of_mem _ hu
+    · cases m <;> simp only [receive] <;> (try split) <;> first | exact hw |
+        exact List.mem_cons_of_mem _ hw
+  | block B =>
+    let C := eraseBlock B
+    let U := if ∃ D u, (D,u) ∈ A.blocks ∧ D.root = C.root then A else
+        {A with blocks := (C,t) :: A.blocks}
+    apply inbound U _ _ rfl
+    · unfold U; split <;> rfl
+    · unfold U; split <;> exact hDomain
+  | tick =>
+    exact tick_keeps_armed_lock hTree hRoot hF hFa hDomain hl hExpiry hal
+      (fun ht => hcount A (Or.inl ⟨rfl, rfl, ht⟩)) self
+  | proposal =>
+    apply unchanged
+    change (proposal sp A Φ t).1.locks = pre.locks
+    unfold proposal
+    dsimp only
+    split <;> rfl
+  | toFG | restart => exact unchanged rfl
+
 /-- A stored, unexpired lock above a protected node carries that node through the
 output walk, provided the node is still in the live domain and the confirmation
 record also covers it. There is no need to identify the deepest live lock. -/

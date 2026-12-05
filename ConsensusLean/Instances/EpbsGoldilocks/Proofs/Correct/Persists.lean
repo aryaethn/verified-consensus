@@ -12,13 +12,17 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
@@ -170,18 +174,21 @@ private theorem outage_unlock_count {r : (epbsSystem ep V).Run} {T b₀ b₁ : T
     exact hcompat v hs (hk ▸ hB) j hji hj
 
 open Classical in
-/-- The actual voter walk counts only conflicts of the previous batch. If that
-batch starts in the outage band and the cast ends in it, compatibility of the
-resolved holder casts suffices for the lock's sub-half unlock test. -/
-private theorem outage_cast_unlock_count {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+/-- Bound the previous-batch conflicts of the actual call input, even if the
+attempt emits no HEAD. A previous-batch vote cannot originate in this event. -/
+private theorem outage_call_unlock_count {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
     (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁)
-    {y : V} {j : Nat} {q : Tally (Fintype.card V)} {h : HeadVote (Fintype.card V)}
-    (hq : q ∈ Reads.talliesAt r y j) (hh : q.emittedHead = some h)
-    {A : State (Fintype.card V)} {a : Node}
-    (hWI : WalkInput (Family.params (Reads.atCut r y j)) q false A)
-    (hpool : A.heads ⊆ (Reads.atCut r y (j + 1)).node.ac.heads) :
+    {y : V} {j p : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} {A : State (Fintype.card V)}
+    (he : (eventLog r y j)[p]? = some e) (hℓ : e.cut = .ac ℓ)
+    (hinput : (A = eraseState e.acPre ∧ ℓ.call ≠ .restart) ∨ ∃ self,
+      AC.tryHead (Family.params (Reads.atCut r y j)) A (eraseFrame ℓ.frame) (evtTime r j) self =
+        (e.acPost, ℓ.emits)) {a : Node} :
     let sp := Family.params (Reads.atCut r y j)
-    let s := h.slot - 1
+    let t := evtTime r j
+    let s := sp.slot t - 1
+    let Φ := eraseFrame ℓ.frame
     let w := ProtocolBlocks.outageWinStart sp b₀ r.2.horizon
     let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
     let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
@@ -189,36 +196,40 @@ private theorem outage_cast_unlock_count {r : (epbsSystem ep V).Run} {T b₀ b�
     let R := (r.2.point.retain z).readyAt c z
     let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
     let B := (r.2.sel (.c1 s)).filter fun k => r.2.key k ∈ O
-    let D := AC.views sp A q.frame q.time false
-    w ≤ sp.ts s → q.time ≤ z →
-    (∀ v ∈ q.heads.support, v.signer ∉ B → ∀ i < j, EmittedAt r v i →
-      Extends q.frame a v.target ∨ Extends q.frame v.target a) →
+    let D := AC.views sp A Φ t false
+    w ≤ sp.ts s → t ≤ z →
+    (∀ v ∈ D.support, v.signer ∉ B → ∀ i < j, EmittedAt r v i →
+      Extends Φ a v.target ∨ Extends Φ v.target a) →
     2 * (D.participants.filter fun k =>
       1 < (D.held.filter fun v => v.signer = k).card ∨ ∃ v ∈ D.support, v.signer = k ∧
-        ¬ Extends q.frame a v.target ∧ ¬ Extends q.frame v.target a).card < sp.committeeSize := by
-  intro sp s w z η c R O B D hw hz hcompat
-  obtain ⟨e, he, het⟩ := cast_event r hv hq hh
-  have hj := (List.getElem?_eq_some_iff.mp he).1
-  have ht : r.2.cutTime (j + 1) = q.time := by
-    simp only [Model.Run.cutTime, he]; exact het
-  obtain ⟨-, -, hslot, -⟩ := walkInput_of_head_cast r hv hq hh
+        ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card < sp.committeeSize := by
+  intro sp t s Φ w z η c R O B D hw hz hcompat
   have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨y⟩
-  by_cases hs : h.slot = 0
-  · have hsz : sp.slot q.time = 0 := hslot.symm.trans hs
-    have hD₀ : D.held = ∅ := by simp [D, AC.views, hsz]
+  by_cases hs : sp.slot t = 0
+  · have hD₀ : D.held = ∅ := by simp [D, AC.views, hs]
     simpa [Declaration.participants, hD₀, sp, clock] using lt_min hn ep.headSeats_pos
-  have hD : D = q.heads := by
-    have := congrArg (fun l : List (Tally _) => l.head?.map Tally.heads) hWI
-    simpa [D, AC.walk] using this
+  have hj := (isCall_of_log_index (r := r) (List.getElem?_eq_some_iff.mp he).1).1
+  have hem := List.mem_of_getElem? he
+  have hmono : A.heads ⊆ e.acPost.heads := by
+    rcases hinput with ⟨rfl, hc⟩ | ⟨self, hstep⟩
+    · obtain ⟨self, hstep⟩ := eventLog_ac_step r hv hem hℓ
+      have h := (AC.headStep_step e.acPre ℓ.frame (evtTime r j) self ℓ.call hc).1
+      rw [hstep] at h
+      exact fun x hx => (AC.headStep_iff.mp h).1 x hx
+    · change AC.tryHead sp A Φ t self = (e.acPost, ℓ.emits) at hstep
+      have h := (AC.headStep_tryHead A Φ t self).1
+      rw [hstep] at h
+      exact fun x hx => (AC.headStep_iff.mp h).1 x hx
+  have sub : A.heads.map Prod.fst ⊆
+      (Reads.atCut r y (j + 1)).node.ac.heads.map Prod.fst := by
+    intro v hp
+    obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hp
+    exact List.mem_map.mpr ⟨x, entry_heads_cut hv y hem x (hmono hx), rfl⟩
   have backed : ∀ v ∈ D.held, v.slot = s ∧ (Reads.atCut r y (j + 1)).node.ac.heads.counts v := by
     intro v hv'
-    obtain ⟨hs, hc⟩ := AC.views_held_counts hv'
-    have sub : A.heads.map Prod.fst ⊆ (Reads.atCut r y (j + 1)).node.ac.heads.map Prod.fst := by
-      intro p hp
-      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hp
-      exact List.mem_map.mpr ⟨x, hpool hx, rfl⟩
-    refine ⟨hs.trans (congrArg (· - 1) hslot.symm), ?_⟩
-    rcases hc with h | ⟨v₁, h₁, v₂, h₂, hrest⟩
+    obtain ⟨hslot, hcount⟩ := AC.views_held_counts hv'
+    refine ⟨hslot, ?_⟩
+    rcases hcount with h | ⟨v₁, h₁, v₂, h₂, hrest⟩
     · exact Or.inl (sub h)
     · exact Or.inr ⟨v₁, sub h₁, v₂, sub h₂, hrest⟩
   have support : D.support ⊆ D.held := by
@@ -237,32 +248,75 @@ private theorem outage_cast_unlock_count {r : (epbsSystem ep V).Run} {T b₀ b�
         · exact Finset.mem_union_left _ (hb hv')
         · exact Finset.mem_union_right _ (Finset.mem_inter.mp (Finset.mem_filter.mp hv').1).1
     unfold D AC.views
-    by_cases h0 : sp.slot q.time = 0
-    · simp [h0]
-    simp only [h0, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
+    simp only [hs, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
     apply merge
     exact Finset.filter_subset _ _
-  have h0 : 0 ≤ q.time := het ▸ (hv.in_horizon e (List.mem_of_getElem? he)).1
-  have hbefore : sp.ts s + sp.Δ < q.time := by
-    have hts := (ProtocolBlocks.ts_le_iff_le_slot sp h0 (sp.slot q.time)).2 le_rfl
+  have hlaw := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have h0 : 0 ≤ t := hlaw.cutTime_mono 0 (j + 1) (Nat.zero_le _) (Nat.succ_le_of_lt hj)
+  have hbefore : sp.ts s + sp.Δ < t := by
+    have hts := (ProtocolBlocks.ts_le_iff_le_slot sp h0 (sp.slot t)).2 le_rfl
     have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-    change 4 * r.1.ΔAC * (sp.slot q.time : Int) ≤ q.time at hts
-    rw [← hslot] at hts
-    have hstep : (s : Int) + 1 = (h.slot : Int) := by dsimp [s]; omega
-    change 4 * r.1.ΔAC * (s : Int) + r.1.ΔAC < q.time
+    change 4 * r.1.ΔAC * (sp.slot t : Int) ≤ t at hts
+    have hstep : (s : Int) + 1 = (sp.slot t : Int) := by dsimp [s]; omega
+    change 4 * r.1.ΔAC * (s : Int) + r.1.ΔAC < t
     rw [← hstep, mul_add, mul_one] at hts
     linarith
-  refine outage_unlock_count (Φ := q.frame) (a := a) hv hout hn (Nat.succ_le_of_lt hj)
-    backed support hw (hbefore.le.trans hz) (ht.trans_le hz) ?_
+  refine outage_unlock_count (Φ := Φ) (a := a) hv hout hn (Nat.succ_le_of_lt hj)
+    backed support hw (hbefore.le.trans hz) hz ?_
   intro v hv' hB i hi hem
   have hlt : i < j := by
     have hne : i ≠ j := by
       intro hij
       have hhi := (emittedAt_time hv hem).2
-      rw [hij, ht, (backed v (support hv')).1] at hhi
+      rw [hij, (backed v (support hv')).1] at hhi
       exact hbefore.not_ge hhi
     omega
-  exact hcompat v (hD ▸ hv') hB i hlt hem
+  exact hcompat v hv' hB i hlt hem
+
+open Classical in
+/-- The lock carries across the indexed call, including an attempt that did not
+vote. The surrounding induction supplies compatibility of earlier holder votes
+in the call's frame and domain membership before the call. -/
+private theorem outage_logged_lock_carry {r : (epbsSystem ep V).Run} {T b₀ b₁ : Time}
+    (hv : (epbsSystem ep V).Valid r) (hout : OutagePolicy r T b₀ b₁)
+    {y : V} {j p : Nat} {e : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    (he : (eventLog r y j)[p]? = some e) (hℓ : e.cut = .ac ℓ) {a : Node} {l : Lock} :
+    let sp := Family.params (Reads.atCut r y j)
+    let t := evtTime r j
+    let s := sp.slot t - 1
+    let Φ := eraseFrame ℓ.frame
+    let w := ProtocolBlocks.outageWinStart sp b₀ r.2.horizon
+    let z := ProtocolBlocks.outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain z).readyAt c z
+    let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
+    let B := (r.2.sel (.c1 s)).filter fun k => r.2.key k ∈ O
+    w ≤ sp.ts s → t ≤ z →
+    (∀ U : State sp.n, (U = eraseState e.acPre ∨ ∃ self,
+      AC.tryHead sp U Φ t self = (e.acPost, ℓ.emits)) → ∀ v ∈ (AC.views sp U Φ t false).support,
+      v.signer ∉ B → ∀ i < j, EmittedAt r v i →
+      Extends Φ a v.target ∨ Extends Φ v.target a) →
+    Φ.tree.Finite → Set.InjOn (fun C : Beacon sp.n => C.root) Φ.tree →
+    Φ.F ∈ Φ.tree → Extends Φ ⟨Φ.F.root, .pending⟩ a →
+    AC.domain sp (eraseState e.acPre) Φ Φ.tree a →
+    l ∈ e.acPre.locks → sp.slot t ≤ l.expiry → Extends Φ a l.target →
+    ∃ x, Extends Φ a x ∧ {l with target := x} ∈ e.acPost.locks := by
+  intro sp t s Φ w z η c R O B hw hz hcompat hTree hRoot hF hFa hDomain hl hExpiry hal
+  obtain ⟨self, hr⟩ := eventLog_ac_step r hv (List.mem_of_getElem? he) hℓ
+  have h := AC.step_keeps_armed_lock (pre := e.acPre) (Ψ := ℓ.frame) (t := t) self ℓ.call
+    hTree hRoot hF hFa hDomain hl hExpiry hal ?_
+  · rw [hr] at h
+    exact h
+  · intro U hU
+    have hinput : (U = eraseState e.acPre ∧ ℓ.call ≠ .restart) ∨ ∃ k,
+        AC.tryHead sp U Φ t k = (e.acPost, ℓ.emits) := by
+      rcases hU with ⟨hA, ht, _⟩ | heq
+      · exact Or.inl ⟨hA, fun h => by rw [ht] at h; cases h⟩
+      · exact Or.inr ⟨self, heq.trans hr⟩
+    exact outage_call_unlock_count hv hout he hℓ hinput hw hz
+      (hcompat U (hinput.imp And.left id))
 
 private theorem confirmed_path_atCut (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
     let L := Reads.atCut r v i
