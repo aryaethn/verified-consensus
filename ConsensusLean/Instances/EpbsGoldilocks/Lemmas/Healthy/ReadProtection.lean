@@ -6,6 +6,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCar
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
@@ -20,6 +21,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastFrameAnchor
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
@@ -27,10 +29,16 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SelectionTally
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Laws
@@ -40,10 +48,11 @@ import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.CutBase
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.Growing.FG.State
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.ChainRows
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Finality
 
 -- Keep the final-window assembly beside the native reader relay it invokes.
-set_option linter.style.longFile 1700
+set_option linter.style.longFile 1900
 
 public section
 
@@ -137,21 +146,21 @@ theorem ProtectedPrefixAt.runExtends_read_of_honest (hv : (epbsSystem ep V).Vali
   have sub : Φ.tree ⊆ HonestBlocks r := fun _ h => store_subset_honestBlocks hv hon.1 hon.2 h.1
   exact p.runExtends_read hF (fun h => ⟨Φ.F, sub hF, extends_mono sub h⟩)
 
-/-- When the floor has not covered the prefix, a stored unexpired lock over
-that prefix gives anchor protection, provided the prefix is in the domain.
-The native lock chain makes the live targets comparable. -/
-theorem protectedPrefixAt_of_lock {y : V} {k : Nat} {x : Node} {l : Lock}
+/-- A stored unexpired lock protects each domain prefix below its target.
+The native lock chain makes its live target comparable with the other live locks. -/
+private theorem anchor_extends_of_lock {y : V} {k : Nat} {x : Node} {l : Lock}
     (h : let L := Reads.atCut r y k
       let Φ := Goldilocks.Node.frame L.node
       let sp := Family.params L
-      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
       AC.domain sp L.node.ac Φ Φ.tree x ∧ l ∈ L.node.ac.locks ∧ sp.slot L.time ≤ l.expiry ∧
       Extends Φ x l.target ∧ (∃ B ∈ Φ.tree, B.root = l.target.root)) :
-    ProtectedPrefixAt r y k x := by
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time) := by
   classical
   let L := Reads.atCut r y k
   let Φ := Goldilocks.Node.frame L.node
-  obtain ⟨hF, hrec, hdom, hmem, hexp, hxl, hr⟩ := h
+  obtain ⟨hdom, hmem, hexp, hxl, hr⟩ := h
   have held := Family.frame_header_retained r y k
   let seen := (L.node.ac.blocks.map Prod.fst).toFinset
   have hfinite : Φ.tree.Finite :=
@@ -173,8 +182,19 @@ theorem protectedPrefixAt_of_lock {y : V} {k : Nat} {x : Node} {l : Lock}
     exact (hc l₁ h₁ l₂ h₂ (erased r₁) (erased r₂)).imp
       (extends_of_erase fun _ h => h) (extends_of_erase fun _ h => h)
   obtain ⟨a, ha, _, _, _, hxa⟩ := AC.exists_live hfinite hroot hmem hexp hr hdom hxl
-  exact Or.inr ⟨hF, hrec, hxa.trans (AC.live_le_anchor hfinite hroot
-    (AC.live_comparable_of_chain hroot chain) ha)⟩
+  exact hxa.trans (AC.live_le_anchor hfinite hroot (AC.live_comparable_of_chain hroot chain) ha)
+
+/-- When the floor has not covered the prefix, a stored unexpired lock over it
+supplies the anchor part of protection. -/
+theorem protectedPrefixAt_of_lock {y : V} {k : Nat} {x : Node} {l : Lock}
+    (h : let L := Reads.atCut r y k
+      let Φ := Goldilocks.Node.frame L.node
+      let sp := Family.params L
+      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
+      AC.domain sp L.node.ac Φ Φ.tree x ∧ l ∈ L.node.ac.locks ∧ sp.slot L.time ≤ l.expiry ∧
+      Extends Φ x l.target ∧ (∃ B ∈ Φ.tree, B.root = l.target.root)) :
+    ProtectedPrefixAt r y k x :=
+  Or.inr ⟨h.1, h.2.1, anchor_extends_of_lock (l := l) h.2.2⟩
 
 private theorem emittedAt_target_of_unanimous (hv : (epbsSystem ep V).Valid r)
     {z : Time} {s j : Nat} {x : Node} {a : HeadVote (Fintype.card V)}
@@ -298,8 +318,9 @@ private theorem openingTally_supporters (hv : (epbsSystem ep V).Valid r)
     let seats := r.2.sel (.c1 s)
     ∃ H ⊆ seats, seats.card = (params (Reads.atCut r y i)).committeeSize ∧
       2 * (seats \ H).card < seats.card ∧ q.heads.participants ⊆ seats ∧
-      ∀ k ∈ H, ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
-        a.target = ⟨B.root, .pending⟩ ∧ ∀ b ∈ q.heads.held, b.signer = k → b = a := by
+      (∀ k ∈ H, ∃ a ∈ q.heads.held, a.signer = k ∧ a ∈ q.heads.support ∧
+        a.target = ⟨B.root, .pending⟩ ∧ ∀ b ∈ q.heads.held, b.signer = k → b = a) ∧
+      ∀ k ∈ H, ∃ j, EmittedAt r ⟨k, s, ⟨B.root, .pending⟩⟩ j := by
   intro seats
   let H := seats.filter fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon
   obtain ⟨hi, -, -, -, A, hreg, -, hpool, -, -⟩ := regular_event hv y hq hk
@@ -312,7 +333,11 @@ private theorem openingTally_supporters (hv : (epbsSystem ep V).Valid r)
     ext k
     simp only [H, Finset.mem_sdiff, Finset.mem_filter]
     tauto
-  refine ⟨H, Finset.filter_subset _ _, size.trans (min_comm _ _), ?_, ?_, ?_⟩
+  refine ⟨H, Finset.filter_subset _ _, size.trans (min_comm _ _), ?_, ?_, ?_, ?_⟩
+  rotate_right
+  · intro k hk
+    obtain ⟨hseat, hhon⟩ := Finset.mem_filter.mp hk
+    exact cast k hseat hhon
   · rw [hdiff]; exact hf
   · intro k hpart
     obtain ⟨b, hb, rfl⟩ := Finset.mem_image.mp hpart
@@ -581,52 +606,104 @@ private theorem batch_optimistic_supporter (hv : (epbsSystem ep V).Valid r)
   exact ⟨k, a, hem, laws.cutTime_mono (k + 1) (i + 1) (by omega) hi, hs,
     runExtends_of_tally hv hi hon hq path⟩
 
+/-- The slot comes from the particular successful call, not from the beacon's
+proposal slot or the age of a subsequently retained lock. -/
+def ConfirmationAtSlot (r : (epbsSystem ep V).Run) (v : V) (i p m : Nat) (w : Node) : Prop :=
+  ∃ e, (eventLog r v i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
+    ((∃ q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length),
+      q.kind = .regular ∧ q.slot = m ∧
+        Confirmation.getConfirmation q.frame q.slot q.heads = some w) ∨
+      let sp := Family.params (Reads.atCut r v i)
+      let t := evtTime r i
+      let Φ := eraseFrame ℓ.frame
+      sp.slot t = m ∧ ∃ U, OptimisticInput e ℓ t U ∧ Confirmation.optimisticSelect sp Φ t
+        (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some w)
+
 /-- Compare an older indexed confirmation with the opening through an actual opening cast.
 High PENDING sources need only beacon carry; high FULL/EMPTY sources also need status carry.
 Low sources are handled by refined carry through the reset seed. -/
-theorem opening_comparable_of_older_confirmation (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} {v : V} {i p k m : Nat}
+private theorem opening_comparable_of_older_confirmation (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g : Time}
     {w x : Node} {a : HeadVote (Fintype.card V)}
-    (origin : ConfirmedEvent r v i p w) (older : m < a.slot)
-    (cast : EmittedAt r a k) (time : evtTime r k ≤ z) (target : a.target = x)
-    (beaconCarry : ConfirmedEvent r v i p w → m < a.slot →
-      EmittedAt r a k → evtTime r k ≤ z → HighAt r (resetHeight r g) w.root →
-      BallotAbove r w.root a)
-    (statusCarry : ConfirmedEvent r v i p w → m < a.slot →
-      EmittedAt r a k → evtTime r k ≤ z → HighAt r (resetHeight r g) w.root →
+    (target : a.target = x)
+    (beaconCarry : HighAt r (resetHeight r g) w.root → BallotAbove r w.root a)
+    (statusCarry : HighAt r (resetHeight r g) w.root →
       w.status ≠ .pending → BallotAbove r w.root a → RunExtends r w a.target)
-    {seed : Node} (lowCarry : ¬ HighAt r (resetHeight r g) w.root →
-      ConfirmedEvent r v i p w → RunExtends r w seed)
-    (seedAbove : RunExtends r seed x) : CompatibleNodes r x w := by
+    (lowCarry : ¬ HighAt r (resetHeight r g) w.root →
+      ∃ seed, RunExtends r w seed ∧ RunExtends r seed x) : CompatibleNodes r x w := by
   classical
   by_cases high : HighAt r (resetHeight r g) w.root
-  · have above := beaconCarry origin older cast time high
+  · have above := beaconCarry high
     have carried : RunExtends r w a.target := by
       by_cases pending : w.status = .pending
       · obtain ⟨R, hR, hRr, T, _, hTr, line⟩ := ballotAbove_iff.mp above
         have path := runExtends_pending_of_anc (honestChildBinds hv hnc) hR line a.target.status
         rw [hRr, hTr, ← pending] at path
         exact path
-      · exact statusCarry origin older cast time high pending above
+      · exact statusCarry high pending above
     exact Or.inr (target ▸ carried)
-  · exact Or.inr (runExtends_trans (lowCarry high origin) seedAbove)
+  · obtain ⟨_, lo, above⟩ := lowCarry high
+    exact Or.inr (runExtends_trans lo above)
 
-/-- Inputs for comparing an opening with a particular indexed lock origin. The
-replay is the supplier's exact AC step, not an assumption about the lock's age. -/
-structure BatchOriginRules (r : (epbsSystem ep V).Run) (j s : Nat) (x w : Node) : Prop where
-  replay : ∀ v i, ∀ e ∈ eventLog r v i, ∀ ℓ, e.cut = .ac ℓ → ∃ self,
-      (epbsAC (Family.params (Reads.atCut r v i))).step self e.acPre ℓ.frame
-        (evtTime r i) ℓ.call = (e.acPost, ℓ.emits)
-  tallyAt : ∀ v (i p : Nat) (e : LogEntry (Family.params (Reads.atCut r v i))),
-      (eventLog r v i)[p]? = some e → ∀ (q : Tally (Fintype.card V)),
-      q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length) →
-      q ∈ Reads.talliesAt r v i
-  regular : ∀ v (i p : Nat), i < j → r.2.point.HonestAt v (evtTime r i) →
-      ∀ (e : LogEntry (Family.params (Reads.atCut r v i))), (eventLog r v i)[p]? = some e →
-      ∀ ℓ, e.cut = .ac ℓ → ∀ (q : Tally (Fintype.card V))
-        (_ : q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length)),
-        q.kind = .regular → Confirmation.getConfirmation q.frame q.slot q.heads = some w →
-        q.slot < s → CompatibleNodes r x w
+/-- Evidence at the actual next-slot cast: either the finalized floor covers
+the opening, or the walk has majority support, domain, and samples for it. -/
+def OpeningCastCover (r : (epbsSystem ep V).Run) (s k : Nat) (x : Node)
+    (a : HeadVote (Fintype.card V)) : Prop :=
+    ∀ (q : Tally (Fintype.card V)),
+      q ∈ Reads.talliesAt r (r.2.key a.signer) k → q.emittedHead = some a →
+      let sp := Family.params (Reads.atCut r (r.2.key a.signer) k)
+      RunExtends r x ⟨q.frame.F.root, .pending⟩ ∨
+        ∀ A, WalkInput sp q false A →
+          ∃ b ∈ q.frame.tree, x = ⟨b.root, .pending⟩ ∧ b.slot ≤ s ∧
+            ∃ (seats H : Finset (Fin sp.n)), H ⊆ seats ∧ 3 * (seats \ H).card < seats.card ∧
+              (AC.views sp A q.frame q.time false).participants ⊆ seats ∧
+              (∀ m ∈ H, ∃ c ∈ (AC.views sp A q.frame q.time false).held, c.signer = m ∧
+                c ∈ (AC.views sp A q.frame q.time false).support ∧ c.target = x ∧
+                ∀ c' ∈ (AC.views sp A q.frame q.time false).held, c'.signer = m → c' = c) ∧
+              (∀ v d, (AC.walk sp A q.frame q.time false).1.tallies.head?.bind Tally.walkDomain =
+                some (v, d) → (Extends q.frame x v ∨ Extends q.frame v x) ∧
+                  ∀ w, Extends q.frame ⟨q.frame.F.root, .pending⟩ w → Extends q.frame w x → d w) ∧
+              ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ x →
+                ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot q.time) + sp.Δ,
+                  (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id
+
+/-- Transfer the opening through the actual HEAD counted by the adjacent optimistic read. -/
+theorem opening_extends_adjacent_cast (hv : (epbsSystem ep V).Valid r)
+    {s k : Nat} {x : Node} {a : HeadVote (Fintype.card V)} (cast : EmittedAt r a k)
+    (slot : a.slot = s + 1) (cover : OpeningCastCover r s k x a) : RunExtends r x a.target := by
+  obtain ⟨q, hq, head, honest⟩ := emittedAt_iff.mp cast
+  obtain ⟨A, -, clock, -, -, inj, walk, -, -, -, -, ⟨self, e, he, msg⟩, -⟩ :=
+    walkInput_of_head_cast r hv hq head
+  have frame := deadline_cast_frame_ok hv hq head
+  have floor := frame.rooted.1
+  have rooted (w : Node) (hw : ∃ B ∈ q.frame.tree, B.root = w.root) :
+      Extends q.frame ⟨q.frame.F.root, .pending⟩ w := castFrame_anchored hv hq head hw
+  have hi := emittedAt_lt_length hv cast
+  have cut : r.2.cutTime (k + 1) = q.time := by
+    obtain ⟨ev, hev, ht⟩ := cast_event r hv hq head
+    exact (Family.evtTime_of hev).trans ht
+  have lift {u v : Node} (path : Extends q.frame u v) : RunExtends r u v :=
+    runExtends_of_tally hv hi (cut.symm ▸ honest) hq path
+  rcases cover q hq head with below | step
+  · exact runExtends_trans below (lift (rooted _ (tryHead_target_root A q.frame q.time
+      self floor e he a msg)))
+  · obtain ⟨b, hb, rfl, hbs, seats, H, sub, faults, part, votes, walk', ready⟩ :=
+      step A walk
+    exact lift (AC.tryHead_target_extends frame.finite inj floor hb (by rw [← clock, slot]; omega)
+      (rooted _ ⟨b, hb, rfl⟩) seats H sub (by omega) part votes walk' rooted ready self e he a msg)
+
+/-- Inputs for comparing an opening with a particular indexed lock origin.
+AC replay and membership of call-local tallies come from the log itself. -/
+structure BatchOriginRules (r : (epbsSystem ep V).Run)
+    (g z : Time) (j s : Nat) (x w : Node) : Prop where
+  older : ∀ v i p m, i < j → r.2.point.HonestAt v (evtTime r i) →
+    ConfirmationAtSlot r v i p m w → m < s →
+    ∀ k a, EmittedAt r a k → a.slot = s → evtTime r k ≤ z → a.target = x →
+    (HighAt r (resetHeight r g) w.root → BallotAbove r w.root a) ∧
+    (HighAt r (resetHeight r g) w.root → w.status ≠ .pending →
+      BallotAbove r w.root a → RunExtends r w a.target) ∧
+    (¬ HighAt r (resetHeight r g) w.root →
+      ∃ seed, RunExtends r w seed ∧ RunExtends r seed x)
   optimistic : ∀ v (i p : Nat), i < j → r.2.point.HonestAt v (evtTime r i) →
       ∀ (e : LogEntry (Family.params (Reads.atCut r v i))), (eventLog r v i)[p]? = some e →
       ∀ ℓ, e.cut = .ac ℓ →
@@ -636,11 +713,8 @@ structure BatchOriginRules (r : (epbsSystem ep V).Run) (j s : Nat) (x w : Node) 
       let m := sp.slot t
       ∀ U, OptimisticInput e ℓ t U → Confirmation.optimisticSelect sp Φ t
         (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ m ⊤) = some w →
-        (m < s → CompatibleNodes r x w) ∧
-        (∃ q ∈ Reads.talliesAt r v i, q.kind = .optimistic ∧ q.slot = m ∧ q.frame = Φ ∧
-          q.heads = U.headView Φ m ⊤) ∧
-        (m = s + 1 → ∀ k a, EmittedAt r a k → a.slot = m → evtTime r k < evtTime r j →
-          RunExtends r x a.target)
+        m = s + 1 → ∀ k a, EmittedAt r a k → a.slot = m → evtTime r k < evtTime r j →
+          OpeningCastCover r s k x a
 
 private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {y : V} {j s : Nat} {x w : Node}
@@ -652,30 +726,41 @@ private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
     (unanimous : ∀ v i e ℓ em a, r.2.point.HonestAt v (evtTime r i) →
       e ∈ eventLog r v i → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head a →
       a.slot = s → evtTime r i ≤ z → a.target = x)
-    (rules : BatchOriginRules r j s x w) : CompatibleNodes r x w := by
+    {k₀ : Nat} {a₀ : HeadVote (Fintype.card V)} (cast : EmittedAt r a₀ k₀)
+    (castSlot : a₀.slot = s) (castTime : evtTime r k₀ ≤ z) (castTarget : a₀.target = x)
+    (rules : BatchOriginRules r g z j s x w) : CompatibleNodes r x w := by
   have hj := (regularRead_iff.mp read).1
-  obtain ⟨v, i, p, hij, honest, e, he, ℓ, hℓ, h | h⟩ := hw
+  obtain ⟨v, i, p, hij, honest, e, he, ℓ, hℓ, h⟩ := hw
+  have older (m : Nat) (origin : ConfirmationAtSlot r v i p m w) (age : m < s) :
+      CompatibleNodes r x w := by
+    obtain ⟨beacon, status, low⟩ := rules.older v i p m hij honest origin age
+      k₀ a₀ cast castSlot castTime castTarget
+    exact opening_comparable_of_older_confirmation (g := g) hv hnc castTarget beacon status low
+  rcases h with h | h
   · obtain ⟨q, hq, kind, select⟩ := h
+    have hRead := (mem_talliesAt_iff hv).mpr ⟨p, e, he, by rwa [tallyDelta_eq]⟩
     rcases batch_regular_origin_age hv hij hj ht
-      (rules.replay v i e (List.mem_of_getElem? he) ℓ hℓ) hq kind with old | same
-    · exact rules.regular v i p hij honest e he ℓ hℓ q hq kind select old
+      (eventLog_ac_step r hv (List.mem_of_getElem? he) hℓ) hq kind with old | same
+    · exact older q.slot ⟨e, he, ℓ, hℓ, Or.inl ⟨q, hq, kind, rfl, select⟩⟩ old
     · have other : RegularRead r v i q s w := regularRead_iff.mpr
-        ⟨hij.trans hj, honest, rules.tallyAt v i p e he q hq, kind, same, same ▸ select⟩
+        ⟨hij.trans hj, honest, hRead, kind, same, same ▸ select⟩
       exact nodesComparable_iff.mp (regularReads_comparable_of_relayed hv hnc
         (regularRelayed_of_netService hv net) read other hg freeze)
   · obtain ⟨U, input, select⟩ := h
-    obtain ⟨old, tally, next⟩ := rules.optimistic v i p hij honest e he ℓ hℓ U input select
-    let m := (Family.params (Reads.atCut r v i)).slot (evtTime r i)
+    let sp := Family.params (Reads.atCut r v i)
+    let t := evtTime r i
+    let m := sp.slot t
+    let Φ := eraseFrame ℓ.frame
+    let q : Tally sp.n := ⟨.optimistic, Φ, t, m, U.headView Φ m ⊤, none, none, none⟩
+    have hq : q ∈ Reads.talliesAt r v i := (mem_talliesAt_iff hv).mpr
+      ⟨p, e, he, by rw [tallyDelta_eq]; exact selection_tally_at_call hv he hℓ input select⟩
     have supporter (hf : SeatHonestMajority r m) :
         ∃ k a, EmittedAt r a k ∧ evtTime r k ≤ evtTime r i ∧ a.slot = m ∧
           RunExtends r w a.target := by
-      obtain ⟨q, hq, kind, slot, frame, heads⟩ := tally
       have count := Confirmation.actual_quorum_of_optimisticSelect (a := w) select .refl
-      obtain ⟨k, a, emitted, sent, hs, below⟩ := batch_optimistic_supporter hv
-        (hij.trans hj) honest hq kind (slot.symm ▸ hf) (by rw [frame, heads]; exact count)
-      exact ⟨k, a, emitted, sent, hs.trans slot, below⟩
+      exact batch_optimistic_supporter hv (hij.trans hj) honest hq rfl hf count
     rcases batch_optimistic_origin_age hv hij hj ht select with h | h | ⟨h, before⟩
-    · exact old h
+    · exact older m ⟨e, he, ℓ, hℓ, Or.inr ⟨rfl, U, input, select⟩⟩ h
     · obtain ⟨k, a, emitted, sent, slot, below⟩ :=
         supporter (by dsimp only [m]; rw [h]; exact fault s le_rfl (Nat.le_succ s))
       have time : evtTime r i ≤ evtTime r j :=
@@ -687,7 +772,9 @@ private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
     · obtain ⟨k, a, emitted, sent, slot, below⟩ :=
         supporter (by dsimp only [m]; rw [h]; exact fault (s + 1) (Nat.le_succ s) le_rfl)
       exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc
-        (next h k a emitted slot (sent.trans_lt before)) below)
+        (opening_extends_adjacent_cast hv emitted (slot.trans h)
+          (rules.optimistic v i p hij honest e he ℓ hℓ U input select h k a emitted slot
+            (sent.trans_lt before))) below)
 
 /-- Compare the opening with the actual regular-call anchor by following a live lock back
 to the stored lock and then to its indexed confirmation. The floor needs no origin. -/
@@ -722,6 +809,7 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
     (healthy : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r B.slot)
     (ready : ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC))
+    {z : Time}
     (input : let s := B.slot
       let x : Node := ⟨B.root, .pending⟩
       let t := slotStart r s + 6 * r.1.ΔAC
@@ -738,10 +826,10 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
         (∀ l ∈ (Reads.atCut r y j).node.ac.locks,
           ∃ w, EventWithin r j w ∧ RunExtends r l.target w) ∧
         (∀ l ∈ (Reads.atCut r y j).node.ac.locks, ∀ w, EventWithin r j w →
-          RunExtends r l.target w → BatchOriginRules r j s x w) ∧
+          RunExtends r l.target w → BatchOriginRules r g z j s x w) ∧
         (B ∈ Ψ.tree ∧ ∀ C ∈ L.node.fg.tree, Ψ.Anc Ψ.F C → Ψ.Anc C B →
           C ∈ Ψ.viableTree L.node.fg.tree)))
-    {z : Time} (net : NetService r g z) (deadline : slotStart r B.slot + 6 * r.1.ΔAC ≤ z)
+    (net : NetService r g z) (deadline : slotStart r B.slot + 6 * r.1.ΔAC ≤ z)
     (hzH : z ≤ r.2.horizon) (proposed : Proposed ep r i B) (opening : B ∈ HonestBlocks r)
     (unanimous : ∀ x j e ℓ em a, r.2.point.HonestAt x (evtTime r j) →
       e ∈ eventLog r x j → e.cut = .ac ℓ → em ∈ ℓ.emits → em.msg = .head a →
@@ -813,7 +901,7 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
   have sameOpening D (hD : D ∈ HonestBlocks r) (hr : D.root = B.root) : D = B :=
     (heldBlocks_coherent hv hnc).1
       (honestBlocks_subset_held hD) (honestBlocks_subset_held opening) hr
-  obtain ⟨H, subset, size, faults, participants, supporters⟩ := openingTally_supporters
+  obtain ⟨H, subset, size, faults, participants, supporters, casts⟩ := openingTally_supporters
     (s := s) hv hnc net tally rfl rfl (hkH ▸ ready.2.2.1) hgz hfz
       (fun D hD hr => (sameOpening D hD hr).symm ▸ hFB)
       (fun D hD hr => congrArg (fun C => C.slot) (sameOpening D hD hr))
@@ -822,6 +910,11 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
     have hcard := Finset.card_sdiff_of_subset subset
     omega)
   obtain ⟨m, hm⟩ := hH
+  obtain ⟨c, emitted⟩ := casts m hm
+  have sent : evtTime r c ≤ z := by
+    have time := (emittedAt_time hv emitted).2
+    change evtTime r c ≤ slotStart r s + Δ at time
+    linarith only [time, hfz, hΔ]
   obtain ⟨a, _, _, hsup, har, _⟩ := supporters m hm
   obtain ⟨D, ⟨C, hC, rfl⟩, hr⟩ := batch_root_of_support hsup
   rw [har] at hr
@@ -869,7 +962,8 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
     (runExtends_of_honestCut hv hjhon (extends_of_erase (fun _ h => h) preFloor))
     (A := eraseState e.acPre) (fun l hl => origins l (by rw [hpre] at hl; exact hl))
     (fun l hl w hw hLw => BatchOriginRules.comparable hv hnc read hj hw net hgz hfz
-      (hj.trans_le deadline) seats unanimous (compare l (by rw [hpre] at hl; exact hl) w hw hLw))
+      (hj.trans_le deadline) seats unanimous emitted rfl sent rfl
+      (compare l (by rw [hpre] at hl; exact hl) w hw hLw))
   obtain ⟨_, ⟨D, hD, rfl⟩, hDr⟩ :=
     AC.anchor_root (A := eraseState e.acPre) (t := t) floorMem
   have hcomp := anchor.imp (runPath_in_erasedFrame hv hnc hjhon hC hD rfl hDr)
@@ -886,46 +980,80 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
   rw [ht, hslot]
   exact (batch_regularPhase (r := r) y j s).1 ▸ hexp
 
+open Family in
 /-- Compatibility consumes comparability of actual sources, not comparability
 with the opening. The floor is itself a source when there is no usable record. -/
-theorem confirmedReads_compatible_of_sources {Q : Node → Prop} {y w : V} {j k : Nat}
-    (rootUnique : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
-    (covers : ∀ v i, (v, i) ∈ [(y, j), (w, k)] →
+theorem confirmedReads_compatible_of_sources {d z : Time} {Q : Node → Prop}
+    (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    (covers : ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z →
       let L := Reads.atCut r v i
       let Φ := Goldilocks.Node.frame L.node
       let F : Node := ⟨Φ.F.root, .pending⟩
       Q F ∧ (∀ {x : Node}, Extends Φ x L.node.ac.latestConfirmed →
         ∃ a, Q a ∧ RunExtends r x a))
-    (common : ∀ {a b : Node}, Q a → Q b → ∃ d, RunExtends r a d ∧ RunExtends r b d)
-    : CompatibleNodes r (confirmedReadAtCut r y j)
+    (compare : ∀ {a b : Node}, Q a → Q b → CompatibleNodes r a b)
+    {y w : V} {j k : Nat} (yj : ReadyCut r y j) (wk : ReadyCut r w k)
+    (hj : d < r.2.cutTime j) (hk : d < r.2.cutTime k)
+    (hjz : r.2.cutTime j ≤ z) (hkz : r.2.cutTime k ≤ z) :
+    CompatibleNodes r (confirmedReadAtCut r y j)
         (confirmedReadAtCut r w k) := by
-  have trans {a b c : Node} (hab : RunExtends r a b) (hbc : RunExtends r b c) :
-      RunExtends r a c := by
-    obtain ⟨B, hB, he⟩ := hab
-    obtain ⟨_, _, he'⟩ := hbc
-    exact ⟨B, hB, he.trans he'⟩
-  have cover (v : V) (i : Nat) (hi : (v, i) ∈ [(y, j), (w, k)]) :
+  have cover (v : V) (i : Nat) (ready : ReadyCut r v i)
+      (later : d < r.2.cutTime i) (before : r.2.cutTime i ≤ z) :
       ∃ a, Q a ∧ RunExtends r (confirmedReadAtCut r v i) a := by
-    obtain ⟨hF, hRecord⟩ := covers v i hi
+    obtain ⟨hF, hRecord⟩ := covers v i ready later before
     rcases (confirmedReadAtCut_record_or_floor r v i).2 with h | h
-    · obtain ⟨_, ⟨B, hB, _⟩, _⟩ := common hF hF
-      exact ⟨_, hF, ⟨B, hB, h ▸ Relation.ReflTransGen.refl⟩⟩
+    · have mem := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v i)).2.2.2
+      exact ⟨_, hF, ⟨_, store_subset_honestBlocks hv ready.1 ready.2.1 mem, h ▸ .refl⟩⟩
     · exact hRecord h
-  obtain ⟨a, ha, hya⟩ := cover y j List.mem_cons_self
-  obtain ⟨b, hb, hwb⟩ := cover w k (List.mem_cons_of_mem _ List.mem_cons_self)
-  obtain ⟨d, had, hbd⟩ := common ha hb
-  obtain ⟨B, hB, hy⟩ := trans hya had
-  obtain ⟨_, _, hw⟩ := trans hwb hbd
-  rcases extends_total (Φ := ⟨HonestBlocks r, B, ∅⟩) rootUnique hy hw with h | h
-  · exact Or.inl ⟨B, hB, h⟩
-  · exact Or.inr ⟨B, hB, h⟩
+  obtain ⟨a, ha, hya⟩ := cover y j yj hj hjz
+  obtain ⟨b, hb, hwb⟩ := cover w k wk hk hkz
+  rcases compare ha hb with hab | hba
+  · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc (runExtends_trans hya hab) hwb)
+  · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc hya (runExtends_trans hwb hba))
+
+/-- Source coverage is needed only for a finalized floor, the genesis record,
+or the record of an actual indexed confirmation by the reader. Its slot is
+the regular tally's slot or the optimistic call's slot, and its writer is
+honest at the write, even if the corresponding lock is no longer live. -/
+theorem confirmedReads_compatible_of_recordWriters {d z : Time} {Q : Node → Prop}
+    (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    (floor : ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z →
+      Q ⟨(Reads.atCut r v i).node.fg.F.root, .pending⟩)
+    (genesis : Q ⟨ep.genesisRoot, .pending⟩)
+    (write : ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z →
+      ∀ j < i, r.2.point.HonestAt v (evtTime r j) → evtTime r j ≤ z →
+        ∀ p m, ConfirmationAtSlot r v j p m (Reads.atCut r v i).node.ac.latestConfirmed →
+        Q (Reads.atCut r v i).node.ac.latestConfirmed)
+    (compare : ∀ {a b : Node}, Q a → Q b → CompatibleNodes r a b)
+    {y w : V} {j k : Nat} (yj : ReadyCut r y j) (wk : ReadyCut r w k)
+    (hj : d < r.2.cutTime j) (hk : d < r.2.cutTime k)
+    (hjz : r.2.cutTime j ≤ z) (hkz : r.2.cutTime k ≤ z) :
+    CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k) := by
+  refine confirmedReads_compatible_of_sources hv hnc ?_ compare yj wk hj hk hjz hkz
+  intro v i ready after before
+  refine ⟨floor v i ready after before, fun {_} path =>
+    ⟨(Reads.atCut r v i).node.ac.latestConfirmed, ?_, runExtends_of_honestCut hv
+      ⟨ready.1, ready.2.1⟩ path⟩⟩
+  rcases Compat.latestConfirmed_writer r hv v i with eq | ⟨a, hai, p, e, he, ℓ, hc, hw⟩
+  · exact eq.symm ▸ genesis
+  · have time : evtTime r a ≤ r.2.cutTime i :=
+      ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+        (a + 1) i hai ready.1
+    have hon : r.2.point.HonestAt v (evtTime r a) :=
+      fun bad => ready.2.1 (r.2.faultyAt_mono time bad)
+    have origin := (Compat.recordWrite_iff.mp hw).2
+    rcases origin with ⟨U, hU, selected, _⟩ | ⟨q, hq, kind, _, selected, _, _⟩
+    · exact write v i ready after before a hai hon (time.trans before) p _
+        ⟨e, he, ℓ, hc, Or.inr ⟨rfl, U, hU, selected⟩⟩
+    · exact write v i ready after before a hai hon (time.trans before) p _
+        ⟨e, he, ℓ, hc, Or.inl ⟨q, hq, kind, rfl, selected⟩⟩
 
 /-- Carry a fixed refined prefix through an interval. An advanced floor covers it
 without needing the old record locally. Otherwise the record must survive
 reframing or the last write, and the live anchor must still cover the prefix. -/
 theorem ProtectedPrefixAt.interval {y : V} {i j : Nat} {x : Node} (hij : i ≤ j)
     (initial : ProtectedPrefixAt r y i x)
-    (advance : ∀ k, i ≤ k → k < j →
+    (advance : ∀ k, i ≤ k → k < j → ProtectedPrefixAt r y k x →
       let L := Reads.atCut r y k
       let U := Reads.atCut r y (k + 1)
       let Φ := Goldilocks.Node.frame L.node
@@ -947,11 +1075,54 @@ theorem ProtectedPrefixAt.interval {y : V} {i j : Nat} {x : Node} (hij : i ≤ j
   | base => exact fun _ => initial
   | succ k hik ih =>
     intro hkj
-    obtain ⟨hFG, hG | ⟨hG, hA, hR⟩⟩ := advance k hik hkj
+    have prior := ih (Nat.le_of_succ_le hkj)
+    obtain ⟨hFG, hG | ⟨hG, hA, hR⟩⟩ := advance k hik hkj prior
     · exact Or.inl hG
-    · rcases ih (Nat.le_of_succ_le hkj) with hF | ⟨_, hRec, _⟩
+    · rcases prior with hF | ⟨_, hRec, _⟩
       · exact Or.inl (trans hF hFG)
       · exact Or.inr ⟨hG, hR hRec, hA⟩
+
+/-- Post-event evidence for carrying a prefix: either the floor covers it, or
+the live anchor and any actual last write both cover it. Only a protected live
+prefix at a reader's own event needs this evidence. -/
+def PrefixWriteCoverage (r : (epbsSystem ep V).Run) (y : V) (k : Nat) (x : Node) : Prop :=
+  let L := Reads.atCut r y k
+  let U := Reads.atCut r y (k + 1)
+  let Ψ := Goldilocks.Node.frame U.node
+  (∃ ev, r.2.events[k]? = some ev ∧ ev.node = y) →
+  ProtectedPrefixAt r y k x →
+  ¬ RunExtends r x ⟨L.node.fg.F.root, .pending⟩ →
+  RunExtends r x ⟨Ψ.F.root, .pending⟩ ∨
+    (Extends Ψ x (AC.anchor (Family.params U) U.node.ac Ψ U.time) ∧
+      (∀ (p : Nat) (e : LogEntry (Family.params L))
+        (ℓ : Goldilocks.ACLabel (epbsAC (Family.params L))),
+        (eventLog r y k)[p]? = some e → e.cut = .ac ℓ →
+        Compat.RecordWrite e ℓ (evtTime r k) U.node.ac.latestConfirmed →
+        Extends Ψ x U.node.ac.latestConfirmed))
+
+/-- A surviving lock proves the post-event anchor obligation independently of
+whether the event wrote the record. The covering lock may be new or retained. -/
+theorem PrefixWriteCoverage.of_lock {y : V} {k : Nat} {x : Node}
+    (step : let L := Reads.atCut r y k
+      let U := Reads.atCut r y (k + 1)
+      let Ψ := Goldilocks.Node.frame U.node
+      let sp := Family.params U
+      (∃ ev, r.2.events[k]? = some ev ∧ ev.node = y) →
+      ProtectedPrefixAt r y k x → ¬ RunExtends r x ⟨L.node.fg.F.root, .pending⟩ →
+      RunExtends r x ⟨Ψ.F.root, .pending⟩ ∨
+        (AC.domain sp U.node.ac Ψ Ψ.tree x ∧
+          (∃ l ∈ U.node.ac.locks, sp.slot U.time ≤ l.expiry ∧ Extends Ψ x l.target ∧
+            ∃ B ∈ Ψ.tree, B.root = l.target.root) ∧
+          (∀ (p : Nat) (e : LogEntry (Family.params L))
+            (ℓ : Goldilocks.ACLabel (epbsAC (Family.params L))),
+            (eventLog r y k)[p]? = some e → e.cut = .ac ℓ →
+            Compat.RecordWrite e ℓ (evtTime r k) U.node.ac.latestConfirmed →
+            Extends Ψ x U.node.ac.latestConfirmed))) :
+    PrefixWriteCoverage r y k x := by
+  intro actor prior above
+  rcases step actor prior above with floor | ⟨dom, ⟨l, held, expiry, line, root⟩, write⟩
+  · exact Or.inl floor
+  · exact Or.inr ⟨anchor_extends_of_lock (l := l) ⟨dom, held, expiry, line, root⟩, write⟩
 
 /-- Transport a prefix through local record writes. If the record is unchanged, replay the
 old refined path in the new frame as long as that frame still holds the prefix. -/
@@ -959,20 +1130,11 @@ theorem ProtectedPrefixAt.interval_of_lastWrite (hv : (epbsSystem ep V).Valid r)
     {y : V} {i j : Nat} {x : Node} (hij : i ≤ j) (hj : j ≤ r.2.events.length)
     (honest : r.2.point.HonestAt y (r.2.cutTime j))
     (initial : ProtectedPrefixAt r y i x)
-    (advance : ∀ k, i ≤ k → k < j →
-      let L := Reads.atCut r y k
-      let U := Reads.atCut r y (k + 1)
-      let Ψ := Goldilocks.Node.frame U.node
-      let G : Node := ⟨Ψ.F.root, .pending⟩
-      RunExtends r x G ∨
-        (Extends Ψ x (AC.anchor (Family.params U) U.node.ac Ψ U.time) ∧
-          (∀ (p : Nat) (e : LogEntry (Family.params L))
-            (ℓ : Goldilocks.ACLabel (epbsAC (Family.params L))),
-            (eventLog r y k)[p]? = some e → e.cut = .ac ℓ →
-            Compat.RecordWrite e ℓ (evtTime r k) U.node.ac.latestConfirmed →
-            Extends Ψ x U.node.ac.latestConfirmed))) : ProtectedPrefixAt r y j x := by
+    (advance : ∀ k, i ≤ k → k < j → PrefixWriteCoverage r y k x) :
+    ProtectedPrefixAt r y j x := by
+  classical
   refine ProtectedPrefixAt.interval hij initial ?_
-  intro k hik hkj
+  intro k hik hkj prior
   have hs : k + 1 ≤ j := hkj
   have hlen := hs.trans hj
   have htime := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono _ _ hs hj
@@ -980,7 +1142,16 @@ theorem ProtectedPrefixAt.interval_of_lastWrite (hv : (epbsSystem ep V).Valid r)
   have hf := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y (k + 1))).2.2.2
   have hb := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (k + 1))).2.1
   have floor := runExtends_of_floor_advance hv hon hb hf (Family.F_anc_succ hv y k)
-  rcases advance k hik hkj with h | ⟨hanchor, write⟩
+  by_cases actor : ¬ ∃ ev, r.2.events[k]? = some ev ∧ ev.node = y
+  · have same := (Family.atCut_succ_other (r := r) y (fun ev he h => actor ⟨ev, he, h⟩)).1
+    refine ⟨floor, ?_⟩
+    rw [same]
+    rcases prior with hF | ⟨hG, _, hA⟩
+    · exact Or.inl hF
+    · exact Or.inr ⟨hG, hA, id⟩
+  by_cases oldFloor : RunExtends r x ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩
+  · exact ⟨floor, Or.inl (runExtends_trans oldFloor floor)⟩
+  rcases advance k hik hkj (not_not.mp actor) prior oldFloor with h | ⟨hanchor, write⟩
   · exact ⟨floor, Or.inl h⟩
   let U := Reads.atCut r y (k + 1)
   let Ψ := Goldilocks.Node.frame U.node
@@ -1016,6 +1187,72 @@ theorem ProtectedPrefixAt.interval_of_lastWrite (hv : (epbsSystem ep V).Valid r)
       have hc := store_tree_mono_le (Nat.le_succ k) (hkj.trans_le hj) hC.1
       exact ⟨hc, hB.2.tail ⟨hB.1, hc, hp⟩⟩
   · exact write p e ℓ he hcut hw
+
+open Family in
+/-- Initialize protection for the actual refined read. Only a non-floor read
+needs evidence that the live anchor is above it. -/
+theorem protectedPrefixAt_read {y : V} {j : Nat} (hv : (epbsSystem ep V).Valid r)
+    (hon : HonestCut r y j)
+    (anchor : let L := Reads.atCut r y j
+      let Φ := Goldilocks.Node.frame L.node
+      let x := confirmedReadAtCut r y j
+      x ≠ ⟨Φ.F.root, .pending⟩ → Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time)) :
+    ProtectedPrefixAt r y j (confirmedReadAtCut r y j) := by
+  let Φ := Goldilocks.Node.frame (Reads.atCut r y j).node
+  have hF := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2
+  obtain ⟨above, floor | record⟩ := confirmedReadAtCut_record_or_floor r y j
+  · exact Or.inl ⟨Φ.F, store_subset_honestBlocks hv hon.1 hon.2 hF, floor ▸ .refl⟩
+  · by_cases eq : confirmedReadAtCut r y j = ⟨Φ.F.root, .pending⟩
+    · exact Or.inl ⟨Φ.F, store_subset_honestBlocks hv hon.1 hon.2 hF, eq ▸ .refl⟩
+    · exact Or.inr ⟨above, record, anchor eq⟩
+
+open Model in
+/-- The strict post-deadline read condition orders cuts even in a batch of
+equal-time events at the deadline. -/
+theorem batch_endCut_le_of_later {d : Time} {j : Nat}
+    (hv : (epbsSystem ep V).Valid r) (later : d < r.2.cutTime j) :
+    ((epbsSystem ep V).trace r).endCut d ≤ j := by
+  let k := ((epbsSystem ep V).trace r).endCut d
+  change k ≤ j
+  by_contra! order
+  have hk : k ≤ r.2.events.length := Nat.findGreatest_le _
+  have timed : r.2.cutTime k ≤ d := by
+    have pos : 0 < k := (Nat.zero_le j).trans_lt order
+    obtain ⟨i, _, hi, ht⟩ := Nat.findGreatest_pos.mp
+      (show 0 < Nat.findGreatest (fun i => r.2.cutTime i ≤ d) r.2.events.length from pos)
+    exact Nat.findGreatest_spec (P := fun i => r.2.cutTime i ≤ d) hi ht
+  have mono := ((sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  exact (not_le_of_gt later) ((mono j k order.le hk).trans timed)
+
+open Family in
+/-- Same-reader monotonicity follows by protecting the first read's full refined
+node. A floor read uses only monotone finality. -/
+theorem confirmedReads_mono_of_lastWrite {y : V} {j k : Nat}
+    (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    (order : j ≤ k) (ready : ReadyCut r y k)
+    (anchor : let L := Reads.atCut r y j
+      let Φ := Goldilocks.Node.frame L.node
+      let x := confirmedReadAtCut r y j
+      x ≠ ⟨Φ.F.root, .pending⟩ → Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time))
+    (keep : confirmedReadAtCut r y j ≠ ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ →
+      ∀ i, j ≤ i → i < k → PrefixWriteCoverage r y i (confirmedReadAtCut r y j)) :
+    RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k) := by
+  have hon : HonestCut r y k := ⟨ready.1, ready.2.1⟩
+  have time := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+    j k order hon.1
+  have earlier : HonestCut r y j := ⟨order.trans hon.1, fun f =>
+    hon.2 (r.2.point.faultyAt_mono time f)⟩
+  apply ProtectedPrefixAt.runExtends_read_of_honest hv hon
+  by_cases floor : confirmedReadAtCut r y j = ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩
+  · rw [floor]
+    apply Or.inl
+    have mem := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y j)).2.2.2
+    have sub := store_subset_honestBlocks hv hon.1 hon.2
+    exact runExtends_pending_of_anc (honestChildBinds hv hnc)
+      (store_subset_honestBlocks hv earlier.1 earlier.2 mem)
+      ((F_anc_le hv y order).mono sub) .pending
+  exact ProtectedPrefixAt.interval_of_lastWrite hv order hon.1 hon.2
+    (protectedPrefixAt_read hv earlier anchor) (keep floor)
 
 /-- Full participation makes an honest later reader ready at an earlier represented
 deadline, provided the earlier catch-up window is itself after GST. -/
@@ -1127,6 +1364,26 @@ theorem proposal_read_of_protection {g a z t : Time} {y : V} {i : Nat}
   rw [proposed.evtTime_eq_slotStart] at ht
   exact ProtectedPrefixAt.read_later ht hv ready
     (atDeadline (readyRead_batch_of_drained drained ht ready)) keep
+
+/-- Proposal inclusion through the reader's actual logged writes. The batch
+supplier establishes the opening at the deadline; the post-batch supplier is
+needed only for the precise floor/anchor and indexed record-write obligations. -/
+theorem proposal_read_of_lastWrite {g a z t : Time} {y : V} {i : Nat}
+    {B : Beacon (Fintype.card V)} (hv : (epbsSystem ep V).Valid r) (proposed : Proposed ep r i B)
+    (drained : DrainedAt ep r g a B.slot z)
+    (ht : evtTime r i + 6 * r.1.ΔAC ≤ t) (ready : ReadyRead ep r y t)
+    (batch : let d := slotStart r B.slot + 6 * r.1.ΔAC
+      ReadyRead ep r y d →
+      ProtectedPrefixAt r y (((epbsSystem ep V).trace r).endCut d) ⟨B.root, .pending⟩)
+    (keep : let tr := (epbsSystem ep V).trace r
+      let d := slotStart r B.slot + 6 * r.1.ΔAC
+      ∀ k, tr.endCut d ≤ k → k < tr.endCut t →
+        PrefixWriteCoverage r y k ⟨B.root, .pending⟩) :
+    RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
+  obtain ⟨_, length, honest, _⟩ := ready.readyCut_endCut hv
+  exact proposal_read_of_protection hv proposed drained ht ready batch
+    (fun order initial =>
+      ProtectedPrefixAt.interval_of_lastWrite hv order length honest initial keep)
 
 open Goldilocks in
 private theorem projected_cache_grows {P : Goldilocks.Params} {ACP : Type} {genesis : ACP}
@@ -1435,10 +1692,55 @@ theorem final_window_onChain_of_healthy (hn : 0 < (pubOf r.1).n) {g T : Time}
   exact final_window_onChain hn hv run P net source hx ((le_max_left g 0).trans hg) call
     (hji.trans ready.2.1) hji ht restarts ready faults nonGenesis hspan hslot ancestry height
 
+open Goldilocks in
+/-- Use the actual accepted child to find its parent in the later store. Coherence
+identifies that parent with the end of the earlier anchor's honest line. -/
+private theorem accepted_anchor_step (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {x y : V} {i j : Nat}
+    {B C P : Beacon (Fintype.card V)} (first : AcceptAt r x i B) (second : AcceptAt r y j C)
+    (hx : r.2.point.HonestAt x (evtTime r i)) (hy : r.2.point.HonestAt y (evtTime r j))
+    (parent : C.parent = some P.root) (line : Anc (HonestBlocks r) B P)
+    (rises : let st := (Reads.atCut r y (j + 1)).node.fg
+      let gp := (Family.params (Reads.atCut r y (j + 1))).toParams.fg
+      (st.σ B.root).h < (st.σ P.root).h ∨
+        (st.σ P.root).ThSlot + gp.δt ≤ C.slot ∧
+          ∃ S : Finset (Fin (Fintype.card V)), gp.q ≤ S.card ∧
+            ∀ v ∈ S, ∃ a : FG.Att (Fintype.card V), a.val = v ∧ a.h = (st.σ P.root).h ∧
+              a.T = (st.σ P.root).Th ∧ (a ∈ C.fgPayload ∨ st.OnChain P a)) :
+    Anc (HonestBlocks r) B C ∧
+      ((Reads.atCut r x (i + 1)).node.fg.σ B.root).h <
+        ((Reads.atCut r y (j + 1)).node.fg.σ C.root).h := by
+  let st := (Reads.atCut r y (j + 1)).node.fg
+  have hr := reachable_atCut (r := r) y (j + 1)
+  have hC := accepted_mem_post second
+  have hB := accepted_mem_post first
+  have sx := store_subset_honestBlocks hv (Nat.succ_le_of_lt first.1) hx
+  have sy := store_subset_honestBlocks hv (Nat.succ_le_of_lt second.1) hy
+  have coh := (heldBlocks_coherent hv hnc).mono honestBlocks_subset_held
+  have honestParent : P ∈ HonestBlocks r := by
+    cases line with
+    | refl => exact sx hB
+    | tail _ step => exact step.2.1
+  obtain ⟨Q, hQ, hroot⟩ := Store.parent_held hr hC parent
+  have hP : P ∈ st.tree := coh.1 (sy hQ) honestParent hroot ▸ hQ
+  have bp := store_anc_of_honest_anc coh sy line hP
+  have bc : st.Anc B C := bp.tail ⟨hP, hC, parent⟩
+  have hBy : B ∈ st.tree := by
+    rcases bp.cases_head with eq | ⟨_, step, _⟩
+    · exact eq.symm ▸ hP
+    · exact step.1
+  refine ⟨bc.mono sy, ?_⟩
+  rw [ProtocolBlocks.σ_eq_of_mem (reachable_atCut x (i + 1)) hr coh.1 sx sy hB hBy]
+  rcases rises with high | ⟨age, S, quorum, rows⟩
+  · exact high.trans_le (Healing.h_le_of_store_anc hr (.single ⟨hP, hC, parent⟩))
+  · have cross := ProtocolBlocks.cross_of_rows hr hC hP parent S quorum rows age
+    have prior := Healing.h_le_of_store_anc hr bp
+    omega
+
 open Goldilocks Model FGProjection.RunCuts in
-/-- The final-window reader conclusion from the actual fourth proposal cut and
-the three height rises there. The anchor steps are not inferred from slot spacing. -/
-theorem final_window_of_anchor_steps (hn : 0 < (pubOf r.1).n) {g T : Time} {X : ℕ+}
+/-- Own acceptance is recovered at each selected proposal. The parent and progress
+supplier sees the indexed accepting calls: slot spacing alone gives no height rise. -/
+theorem final_window_of_anchor_parents (hn : 0 < (pubOf r.1).n) {g T : Time} {X : ℕ+}
     (healthy : HealthyRun r g) (svc : RegimeService ep V)
     (run : Growing.FGLocalRun (epbsAC (sp ep r.1 hn)).genesisPayload (honestAt r.2)
       ((runTrace r.2 hn).HonestBlocksAt (honestAt r.2)) (runTrace r.2 hn).projFG)
@@ -1448,32 +1750,52 @@ theorem final_window_of_anchor_steps (hn : 0 < (pubOf r.1).n) {g T : Time} {X : 
       Blocks.HonestReadyIn r.2.point r.2.key (fun u => r.2.sel (.proposer u))
         (s + j) ((epbsSystem ep V).cDur (epbsContract ep) r) (slotStart r (s + j)) r.1.ΔAC)
     (hT : slotStart r (s + 3 * ep.fgSlots) + r.1.ΔAC ≤ T) (horizon : T ≤ r.2.horizon)
-    (steps : ∀ (I : Fin 4 → Nat) (P : Fin 4 → Beacon (Fintype.card V)),
+    (parents : ∀ (I : Fin 4 → Nat) (P : Fin 4 → Beacon (Fintype.card V)),
       (∀ j, HonestProposal r (I j) (P j)) →
       (∀ j : Fin 4, (P j).slot = s + (j : Nat) * ep.fgSlots) →
-      (∀ j, AcceptAt r (r.2.key (P j).proposer) (I j) (P j)) ∧
-      (∀ j : Fin 3, Anc (HonestBlocks r) (P j.castSucc) (P j.succ)) ∧
+      (∀ j, let y := r.2.key (P j).proposer
+        ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y (I j))))
+          (o : Wire.Object (Fintype.card V)), (eventLog r y (I j))[p]? = some e ∧
+            e.origin = .own (some (.propose (P j).slot)) o true ∧ e.cut = .fg (.block (P j) true)) →
       ∀ j : Fin 3,
-        ((Reads.atCut r (r.2.key (P j.castSucc).proposer) (I j.castSucc + 1)).node.fg.σ
-          (P j.castSucc).root).h <
-        ((Reads.atCut r (r.2.key (P j.succ).proposer) (I j.succ + 1)).node.fg.σ
-          (P j.succ).root).h) :
+        let B := P j.castSucc
+        let C := P j.succ
+        let L := Reads.atCut r (r.2.key C.proposer) (I j.succ + 1)
+        let st := L.node.fg
+        let gp := (Family.params L).toParams.fg
+        ∃ Q : Beacon (Fintype.card V), C.parent = some Q.root ∧ Anc (HonestBlocks r) B Q ∧
+          ((st.σ B.root).h < (st.σ Q.root).h ∨
+            (st.σ Q.root).ThSlot + gp.δt ≤ C.slot ∧
+              ∃ S : Finset (Fin (Fintype.card V)), gp.q ≤ S.card ∧
+                ∀ v ∈ S, ∃ a : FG.Att (Fintype.card V), a.val = v ∧ a.h = (st.σ Q.root).h ∧
+                  a.T = (st.σ Q.root).Th ∧ (a ∈ C.fgPayload ∨ st.OnChain Q a))) :
     ∃ i B, Proposed ep r i B ∧ B.slot = s ∧ B.root ≠ ep.genesisRoot ∧
       ReadyRead ep r (r.2.key B.proposer) (slotStart r s) ∧
       ∀ y, ReadyRead ep r y T → ∃ status, OnChain ep r .finalized y T (eraseBlock B) status := by
   obtain ⟨I, P, proposals⟩ := final_window_proposals healthy.1.1 hs (hT.trans horizon) duties
   have slots (j : Fin 4) := (proposals j).2.1
-  obtain ⟨accepted, line, rises⟩ := steps I P (fun j => (proposals j).1) slots
+  have own (j : Fin 4) := proposal_own_accept healthy.1.1 healthy.1.2
+    (proposals j).1 (by rw [slots j]; omega)
+  have accepted (j : Fin 4) := (own j).1
+  have lines := parents I P (fun j => (proposals j).1) slots (fun j => (own j).2)
   have honest (j : Fin 4) : r.2.point.HonestAt (r.2.key (P j).proposer) (evtTime r (I j)) := by
     rw [(proposals j).1.1.evtTime_eq_slotStart]
     exact fun bad => (proposals j).1.2
       (r.2.point.faultyAt_mono (le_add_of_nonneg_right r.1.ΔAC_pos.le) bad)
+  have step (j : Fin 3) : Anc (HonestBlocks r) (P j.castSucc) (P j.succ) ∧
+      ((Reads.atCut r (r.2.key (P j.castSucc).proposer) (I j.castSucc + 1)).node.fg.σ
+        (P j.castSucc).root).h <
+      ((Reads.atCut r (r.2.key (P j.succ).proposer) (I j.succ + 1)).node.fg.σ
+        (P j.succ).root).h := by
+    obtain ⟨_, parent, line, rows⟩ := lines j
+    exact accepted_anchor_step healthy.1.1 healthy.1.2
+      (accepted j.castSucc) (accepted j.succ) (honest j.castSucc) (honest j.succ) parent line rows
   have bound j := store_subset_honestBlocks healthy.1.1
     (Nat.succ_le_of_lt (accepted j).1) (honest j)
   have coherent := (heldBlocks_coherent healthy.1.1 healthy.1.2).mono honestBlocks_subset_held
   obtain ⟨ancestry, height⟩ := final_anchor_steps_at_last I P accepted coherent.1 bound
     (fun _ h => store_anc_of_honest_anc coherent (bound 3) h (accepted_mem_post (accepted 3)))
-    line rises
+    (fun j => (step j).1) (fun j => (step j).2)
   have time3 : evtTime r (I 3) = slotStart r (s + 3 * ep.fgSlots) :=
     (proposals 3).1.1.evtTime_eq_slotStart.trans (congrArg (slotStart r) (slots 3))
   have hmono : slotStart r s ≤ evtTime r (I 3) := by
