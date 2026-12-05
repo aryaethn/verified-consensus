@@ -37,11 +37,6 @@ theorem lockLines_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hC : Proposed ep r i C) (hs : C.slot = s + 1) (hij : i = j + 1)
     (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
-    (hW : ∃ a j, EmittedAt r a j ∧ C.slot - 1 ≤ a.slot ∧
-      r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * C.slot ∧
-      ∃ Z ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree,
-        (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
-          (Reads.atCut r (r.2.key C.proposer) i).node.fg.F Z ∧ Z.root = a.target.root)
     (hcz : slotStart r C.slot + r.1.ΔAC ≤ z)
     (hnext : ∀ l n, HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
       n ≤ r.2.events.length → r.2.cutTime n ≤ slotStart r C.slot + r.1.ΔAC →
@@ -55,14 +50,15 @@ theorem lockLines_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     exact ⟨X, store_subset_honestBlocks hv hk hxk hX, hXr⟩
   by_cases h2 : l.slot + 2 ≤ C.slot
   · exact rootsComparable_of_runExtends hv hnc hx
-      (runExtends_proposal_of_highLock hv hnc hD hAdm hC hs hij hCH hcut hy hz hW hl hn
+      (runExtends_proposal_of_highLock hv hnc hD hAdm hC hs hij hCH hcut hy hz
+        (seatTarget_above_F hv hnc hD hC hs hy hz) hl hn
         (hnt.trans hcz) h2)
   · exact hnext l n hl hn hnt (by omega)
 
 /-- **Item 5b in a run drained at the proposal's slot**: the proposal's parent is a viable head of
 every honest deadline cast of its slot, from `parentViable_of_cast_parentHigh` with
 `AttSourcedByLock` from `attSourcedByLock_of_drained` and the lock lines from
-`lockLines_of_drained`. Named inputs: `hW`, `hnext` (as in `lockLines_of_drained`) and
+`lockLines_of_drained`. Named inputs: `hnext` (as in `lockLines_of_drained`) and
 `ProposalParentHigh`. -/
 theorem parentViable_of_cast_drained [Nonempty V] {g aR z : Time} (hH : HealthyRun r g)
     {i₀ s : Nat} {B : Beacon (Fintype.card V)} (hD : DrainedAt ep r g aR B.slot z)
@@ -70,11 +66,6 @@ theorem parentViable_of_cast_drained [Nonempty V] {g aR z : Time} (hH : HealthyR
     (hB : HonestProposal r (i₀ + 1) B) (hs : B.slot = s + 1) (hBH : B ∈ HonestBlocks r)
     (hcut : HonestCut r (r.2.key B.proposer) (i₀ + 1))
     (hpy : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r (i₀ + 1)))
-    (hW : ∃ a j, EmittedAt r a j ∧ B.slot - 1 ≤ a.slot ∧
-      r.2.cutTime (j + 1) ≤ 4 * r.1.ΔAC * B.slot ∧
-      ∃ Z ∈ (Reads.atCut r (r.2.key B.proposer) (i₀ + 1)).node.fg.tree,
-        (Reads.atCut r (r.2.key B.proposer) (i₀ + 1)).node.fg.Anc
-          (Reads.atCut r (r.2.key B.proposer) (i₀ + 1)).node.fg.F Z ∧ Z.root = a.target.root)
     (hcz : slotStart r B.slot + r.1.ΔAC ≤ z)
     (hnext : ∀ l n, HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
       n ≤ r.2.events.length → r.2.cutTime n ≤ slotStart r B.slot + r.1.ΔAC →
@@ -89,13 +80,12 @@ theorem parentViable_of_cast_drained [Nonempty V] {g aR z : Time} (hH : HealthyR
   have hnc := hH.1.2
   have hz : evtTime r (i₀ + 1) ≤ z := by
     rw [Proposed.evtTime_eq_slotStart hB.1]
-    change slotStart r B.slot ≤ z
     linarith [r.1.ΔAC_pos]
   obtain ⟨ev, hevj, hevt⟩ := cast_event r hv hq hh
   have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hevj).1
   have hcutj : r.2.cutTime (j + 1) = q.time := by
     simpa only [Model.Run.cutTime, hevj] using hevt
-  have hlines := lockLines_of_drained hv hnc hD hAdm hB.1 hs rfl hBH hcut hpy hz hW hcz hnext
+  have hlines := lockLines_of_drained hv hnc hD hAdm hB.1 hs rfl hBH hcut hpy hz hcz hnext
   refine parentViable_of_cast_parentHigh hH (attSourcedByLock_of_drained hv hnc hD) hPH hB hBH
     hu hcz hq hh hhs hy hBq fun k hk l hl => hlines l (k + 1) hl (by omega) ?_
   rw [← ht, ← hcutj]
