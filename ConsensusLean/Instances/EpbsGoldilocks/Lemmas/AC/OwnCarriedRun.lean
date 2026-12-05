@@ -5,6 +5,7 @@ import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 
 /-! # What a node releases carries AC messages it has seen
 
@@ -478,6 +479,105 @@ theorem runDuties_jq (hsel : r.2.ownKey v ∈ r.2.sel .localDuty) (T : Time) (ds
     exact ⟨h3.congR (List.append_assoc _ _ _), by rw [h4, h2, List.append_assoc]⟩
 
 end RunDuties
+
+section Events
+
+variable {r : (epbsSystem ep V).Run} {v : V} {W0 : List (Nat × Object (pubOf r.1).n)}
+
+theorem gossip_jq (nd : Model.Node (protoOf (epbsFamily ep) r.1)) (t : Time)
+    {Rev : List (protoOf (epbsFamily ep) r.1).Object} (h : JQ r v W0 Rev nd.seen [] [] nd.st) :
+    JQ r v W0 (Rev ++ (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+          (gossipCandidates (protoOf (epbsFamily ep) r.1) nd.st t)).2)
+        (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+          (gossipCandidates (protoOf (epbsFamily ep) r.1) nd.st t)).1.seen [] []
+        (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+          (gossipCandidates (protoOf (epbsFamily ep) r.1) nd.st t)).1.st ∧
+      (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+          (gossipCandidates (protoOf (epbsFamily ep) r.1) nd.st t)).1.seen =
+        nd.seen ++ (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+          (gossipCandidates (protoOf (epbsFamily ep) r.1) nd.st t)).2 := by
+  refine releaseAll_jq nd _ h fun c hc => ?_
+  obtain ⟨mc, hmc, rfl⟩ := mem_gossipCandidates.mp hc
+  change mc ∈ (if nd.st.relay.isEmpty then [] else [(.data .forwarded, nd.st.relay)]) at hmc
+  split at hmc
+  · cases hmc
+  · obtain rfl := List.mem_singleton.mp hmc
+    refine ⟨fun x hx _ => h.cq.relay x hx, fun hf => ?_⟩
+    unfold futureSlot at hf
+    rcases hf with ⟨x, hx, -⟩ | ⟨x, hx, -⟩ | ⟨x, hx, -⟩ <;> cases hx
+
+/-- The slot of a proposal duty of a tick is the tick's slot. -/
+theorem duties_propose (L : Local ep (pubOf r.1)) {t : Time} (ht : 0 ≤ t) {s : Nat}
+    (hs : Duty.propose s ∈ (protoOf (epbsFamily ep) r.1).duties t) :
+    s ≤ (params L).slot t := by
+  have he := ProtocolBlocks.slot_eq (params L) ht
+  change Duty.propose s ∈ [Duty.tick t] ++
+    (if t > 0 ∧ t % (4 * r.1.ΔAC) = 0 then [.propose (t / (4 * r.1.ΔAC)).toNat] else []) ++
+    (if t % (4 * r.1.ΔAC) = 2 * r.1.ΔAC then [.offer ((t / (4 * r.1.ΔAC)).toNat + 1)] else []) ++
+    [.receive t, .release, .attest, .retry] at hs
+  split_ifs at hs <;> simp at hs
+  all_goals
+    subst hs
+    change ((params L).slot t : Int) = t / (4 * r.1.ΔAC) at he
+    omega
+
+theorem duties_ok {p : Model.Public} {t : Time} {d : Duty}
+    (hd : d ∈ (epbsFamily ep p).duties t) :
+    (∀ t', d = .tick t' → t' = t) ∧ (∀ t', d = .receive t' → t' = t) := by
+  change d ∈ [Duty.tick t] ++
+    (if t > 0 ∧ t % (4 * p.ΔAC) = 0 then [.propose (t / (4 * p.ΔAC)).toNat] else []) ++
+    (if t % (4 * p.ΔAC) = 2 * p.ΔAC then [.offer ((t / (4 * p.ΔAC)).toNat + 1)] else []) ++
+    [.receive t, .release, .attest, .retry] at hd
+  refine ⟨fun t' h' => ?_, fun t' h' => ?_⟩ <;> subst h' <;> split_ifs at hd <;> simp at hd <;>
+    exact hd
+
+/-- **A tick** keeps the joint invariant from its clock state. -/
+theorem tick_jq (hv : (epbsSystem ep V).Valid r) (nd : Model.Node (protoOf (epbsFamily ep) r.1))
+    (t : Time) (ht0 : 0 ≤ t)
+    (h : JQ r v W0 [] nd.seen [] []
+      ((protoOf (epbsFamily ep) r.1).clock nd.st t (mempool r.2.inbox v t))) :
+    JQ r v W0 (r.2.tick nd v t).2 (r.2.tick nd v t).1.seen [] [] (r.2.tick nd v t).1.st ∧
+      (r.2.tick nd v t).1.seen = nd.seen ++ (r.2.tick nd v t).2 := by
+  have hsel : r.2.ownKey v ∈ r.2.sel .localDuty := by
+    rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+    exact Finset.mem_univ _
+  cases hw : r.1.awake v t
+  · rw [r.2.tick_of_asleep nd v t hw]
+    exact ⟨h, (List.append_nil _).symm⟩
+  · rw [r.2.tick_of_awake nd v t hw]
+    obtain ⟨h1, h2⟩ := runDuties_jq hsel t ((protoOf (epbsFamily ep) r.1).duties t)
+      (fun d hd => duties_ok hd)
+      ⟨(protoOf (epbsFamily ep) r.1).clock nd.st t (mempool r.2.inbox v t), nd.seen⟩
+      (fun s hs => duties_propose _ ht0 hs) le_rfl (fun _ _ _ => rfl) h
+    obtain ⟨h3, h4⟩ := gossip_jq _ t h1
+    exact ⟨h3.congR (by rw [List.nil_append]), by rw [h4, h2, List.append_assoc]⟩
+
+/-- **A delivery** keeps the joint invariant from its processed state. -/
+theorem deliver_jq (hv : (epbsSystem ep V).Valid r) (nd : Model.Node (protoOf (epbsFamily ep) r.1))
+    (o : (protoOf (epbsFamily ep) r.1).Object) (t : Time) (hT : nd.st.time ≤ t)
+    (h : JQ r v W0 [] (nd.seen ++ [o]) [] []
+      ((protoOf (epbsFamily ep) r.1).process nd.st o (digests r.2.hash o))) :
+    JQ r v W0 (r.2.deliver nd v o t).2 (r.2.deliver nd v o t).1.seen [] []
+        (r.2.deliver nd v o t).1.st ∧
+      (r.2.deliver nd v o t).1.seen = nd.seen ++ [o] ++ (r.2.deliver nd v o t).2 := by
+  have hsel : r.2.ownKey v ∈ r.2.sel .localDuty := by
+    rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+    exact Finset.mem_univ _
+  rw (config := {transparency := .default}) [r.2.deliver_eq]
+  obtain ⟨h1, h2⟩ := runDuties_jq hsel t ((protoOf (epbsFamily ep) r.1).deliverDuties t)
+    (fun d hd => by
+      change d ∈ [Duty.receive t, .release] at hd
+      refine ⟨fun t' h' => ?_, fun t' h' => ?_⟩ <;> subst h' <;> simp at hd <;> exact hd)
+    ⟨(protoOf (epbsFamily ep) r.1).process nd.st o (digests r.2.hash o), nd.seen ++ [o]⟩
+    (fun s hs => by change Duty.propose s ∈ [Duty.receive t, .release] at hs; simp at hs) hT
+    (fun d hd hk => by
+      change d ∈ [Duty.receive t, .release] at hd
+      simp at hd
+      rcases hd with rfl | rfl <;> rcases hk with ⟨_, h'⟩ | ⟨_, h'⟩ <;> cases h') h
+  obtain ⟨h3, h4⟩ := gossip_jq _ t h1
+  exact ⟨h3.congR (by rw [List.nil_append]), by rw [h4, h2, List.append_assoc]⟩
+
+end Events
 
 end Consensus.EpbsGoldilocks.Family
 
