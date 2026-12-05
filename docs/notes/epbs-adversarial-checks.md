@@ -1627,3 +1627,23 @@ The question: `ballotAbove_of_high_slow` needs `g ≤ ts(L.slot + 1 − k)`. Und
   for slots ≥ `slot(max g 0) + k + 1`, `AC.unlock_comparable` applies with the committee bound,
   once every honest slot-s vote is known to be on the line.
 - **Status:** argued, not mechanised. It depends on SeedCarry having the stated form.
+
+### §16 correction: SeedCarry is not needed, because pre-GST labels are unreachable
+
+- **SC's facts.** The existing `SeedCarry` is weaker than §16 assumed. Its S is high and lies below a
+  named proposal and later committee ballots; it does not dominate low locks.
+- **The strong form is false in general.** Two honest camps with incompatible pre-GST low locks,
+  both live after `resetCut`, admit no single S above both. That is X4's §3 item-4 window.
+- **Per SC, post-GST labels need no fallback.** Every label whose slot start is post-GST can use the
+  existing saved-read comparison, whatever its height.
+- **No consumer reaches a pre-GST label.**
+  - Every drained consumer at `b.slot` has `b.slot ≥ slot(max g 0) + 2k + 8` (§13).
+  - Its root lock has `L₀.slot ≥ b.slot − k`.
+  - The carry only looks at casts of slot `> L₀.slot`. Their live locks, whether family members or
+    voters' locks on any branch, have slot `≥ c.slot − k ≥ L₀.slot + 1 − k ≥ slot(max g 0) + 9`.
+  - So every label met is post-GST, for every k, and the GST-crossing band is unreachable.
+- **What this corrects.** §16 (a)'s "matters for k ≥ 10" concerned only the old-lock window premise
+  of `ballotAbove_of_high_slow`. That premise is moot once post-GST labels use the saved-read
+  comparison. The SeedCarry-based cover in §16 (b) and the addendum is withdrawn as unnecessary.
+- **Remaining check.** Every consumer's root lock really has slot `≥ b.slot − k`. This holds for
+  `FastLocksComparable`. Confirm it for the other roots of the status carry.
