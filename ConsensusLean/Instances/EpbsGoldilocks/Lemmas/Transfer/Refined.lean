@@ -740,6 +740,37 @@ theorem cast_fullAncestor_ready_of_carried {V : Type} [Fintype V] [DecidableEq V
     walkInput_of_head_cast_retains_payload r hv hq hh
   exact ⟨A, hW, hemit, E, ⟨v, hEnv hvE⟩, hb, τ, htime ▸ hτ, hObs hobs⟩
 
+/-- Acceptance by the deadline cast supplies the proposer’s FULL ancestor to the actual
+walk input via a strict network receipt, or identifies a release by the reader itself. -/
+theorem cast_fullAncestor_ready_or_own_release {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g : Time} (hr : HealthyRun r g)
+    {i k a : Nat} {B Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hpos : 0 < Q.slot)
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    (hkind : p.kind = .proposer) (hB : B ∈ p.frame.tree)
+    (hpath : Extends p.frame ⟨B.root, .full⟩ ⟨Q.parent.getD ep.genesisRoot,
+      if Q.acPayload.parentPayload.isSome then .full else .empty⟩)
+    {y : V} (ha : AcceptAt r y a Q) (hat : evtTime r a < slotStart r Q.slot + r.1.ΔAC)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y k)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
+    (ht : q.time = slotStart r Q.slot + r.1.ΔAC)
+    {w : Time} (hw : 0 ≤ w) (hwT : w ≤ slotStart r Q.slot)
+    (hy : r.2.point.HonestAt y q.time) (hAwake : r.2.point.AwakeOnClosed y w q.time) :
+    (let sp := Family.params (Reads.atCut r y k)
+     ∃ A, WalkInput sp q false A ∧
+       (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
+       ReadyPayload B A.holds (fun E => ∃ τ < q.time,
+         (⟨E.slot, E.root, E.payload⟩, τ) ∈ A.observations) id) ∨
+    ∃ o ∈ r.2.releasesAt i, SignedProposal ep r o Q ∧
+      (∃ P, Wire.backed o.parts (.envelope P) ∧ P.Binds B id) ∧
+      ∃ τ < q.time, r.2.releases y o τ := by
+  obtain ⟨o, ho, hs, P, hpart, hP⟩ := proposal_carries_fullAncestor hr.1.1 hQ.1 hpos
+    hp hkind hB hpath
+  rcases proposal_envelope_before_deadline hr.1.1 hQ ha hat ho hs hpart with
+    ⟨O, τ, hrecv, hτ, hback⟩ | ⟨τ, hτ, hrel⟩
+  · exact Or.inl (cast_fullAncestor_ready_of_carried hr hQ hpos hp hkind hB hpath hq hh ht
+      hrecv (ht.symm ▸ hτ) hP hback hw hwT hy hAwake)
+  · exact Or.inr ⟨o, ho, hs, ⟨P, hpart, hP⟩, τ, ht.symm ▸ hτ, hrel⟩
+
 /-- No beacon in the actual frame of an emitted HEAD is from a later slot. The frame
 blocks survive at the post-event cut, whose store contains no later-slot block. -/
 theorem cast_frame_slot_le {V : Type} [Fintype V] [DecidableEq V]
