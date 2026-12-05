@@ -358,7 +358,7 @@ theorem proposer_quorum_cover (hv : (epbsSystem ep V).Valid r)
     (hxΦ : ∃ X ∈ (Goldilocks.Node.frame
       (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node).tree,
         X.root = x.root)
-    (hF : ∀ b ∈ q.heads.support, ∀ D ∈ HonestBlocks r, D.root = b.target.root →
+    (hF : ∀ b ∈ optimisticSupporters q x', ∀ D ∈ HonestBlocks r, D.root = b.target.root →
       Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D)
     (hnext : ∀ e ∈ (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node.ac.heads,
       e ∈ (Reads.atCut r (r.2.key C.proposer) (i + 1)).node.ac.heads) :
@@ -456,7 +456,7 @@ theorem proposer_quorum_cover (hv : (epbsSystem ep V).Valid r)
       hse hτ with ⟨u', -, hu'⟩ | ⟨a₁, a₂, h12, -, -, h1s, h2s, h1l, h2l, ⟨u₁, -, hu₁⟩, u₂, -, hu₂⟩
     · have hbH : b ∈ W.held := (memHeld b).mpr ⟨hbslot, u', hu'⟩
       obtain ⟨hstamp, Y, hY, hYr, -⟩ := supporter_resolved_at_proposal hv hnc hnet hC hs hy hcall
-        hz hrs hg hq hk hqs hj₁ hh₁ hbs (hF b hbs)
+        hz hrs hg hq hk hqs hj₁ hh₁ hbs (hF b hb)
       refine ⟨Finset.mem_image.mpr ⟨b, hbH, rfl⟩, Or.inr ⟨b, hbH, rfl, memSupp b hbH hstamp, ?_⟩⟩
       exact runExtends_to_frame (L := L) hv hnc hrL hsubL hxΦ ⟨Y, hY, hYr⟩
         (runExtends_trans hxx' (runExtends_of_tally hv hj₁ hh₁ hq hbx'))
@@ -533,8 +533,8 @@ theorem lockTarget_in_proposerFrame (hv : (epbsSystem ep V).Valid r)
     (hj₁ : j₁ < r.2.events.length) (hh₁ : r.2.point.HonestAt v₁ (r.2.cutTime (j₁ + 1)))
     (hc : Compat.Confirms (Family.params (Reads.atCut r v₁ j₁)) q x')
     (hxx' : RunExtends r l.target x')
-    (hF : ∀ (b : HeadVote (Fintype.card V)), b ∈ q.heads.support → ∀ D ∈ HonestBlocks r,
-      D.root = b.target.root →
+    (hF : ∀ (b : HeadVote (Fintype.card V)), b ∈ optimisticSupporters q x' →
+      ∀ D ∈ HonestBlocks r, D.root = b.target.root →
       Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D)
     (hFl : ∀ D ∈ HonestBlocks r, D.root = l.target.root →
       Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D) :
@@ -565,7 +565,7 @@ theorem lockTarget_in_proposerFrame (hv : (epbsSystem ep V).Valid r)
       ((optimisticSupporters q x').image Ballot.signer).Nonempty)
   obtain ⟨haS, hax⟩ := hQs a ha
   obtain ⟨-, Y, hY, hYr, hYs⟩ := supporter_resolved_at_proposal hv hnc hnet hC hs hy hcall hz
-    hrs hg hq hk hqs hj₁ hh₁ haS (hF a haS)
+    hrs hg hq hk hqs hj₁ hh₁ haS (hF a ha)
   obtain ⟨-, -, hpool⟩ := AC.optTally_iff.mp (optimistic_event hv v₁ hq hk)
   obtain ⟨u, -, hasl⟩ := hpool a haS
   have hYst : Y ∈ (Reads.atCut r y i).node.fg.tree := hfg ▸ hY.1
@@ -618,12 +618,14 @@ committee above the target and the proposer's stored locks of the batch slot are
 (`AC.unlock_anchor_comparable`, `proposerLocks_comparable_fast` under a committee-honest-half slot
 `σ ≤ C.slot - 1`); the proposal extends the walk head (`proposed_runExtends_of_walk`).
 The target's beacon is in the proposer's erased read frame with the walk's slot bounds
-(`lockTarget_in_proposerFrame`). The remaining inputs are named: the target's honest blocks above
-the proposer's finalized block (`hFl`), the target's line in the proposer's domain, the
-supported targets' honest blocks above the proposer's finalized block, the proposal an honest
-block, and the run conditions (service from a GST by `ts(C.slot - 1)`, the proposer honest and
-calling at the proposal with restarts by then, honest signers emitting once, fewer than half of
-the seats faulty, a committee-honest-half slot `σ ≤ C.slot - 1`). -/
+(`lockTarget_in_proposerFrame`). A target, or a supporter's target, at or below the proposer's
+finalized block `F` is below the proposal, which extends the walk head above `F`. The remaining
+inputs are named: the target's honest blocks above `F` or the target at or below `F` (`hFl`),
+the target's line in the proposer's domain, the same disjunction for every supported target of
+the writer's read (`hF`), the proposal an honest block, and the run conditions (service from a
+GST by `ts(C.slot - 1)`, the proposer honest and calling at the proposal with restarts by then,
+honest signers emitting once, fewer than half of the seats faulty, a committee-honest-half slot
+`σ ≤ C.slot - 1`). -/
 theorem proposal_extends_prevSlot_lock (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
     (hnet : NetService r g z) {i s : Nat} {C : Beacon (Fintype.card V)}
@@ -640,8 +642,9 @@ theorem proposal_extends_prevSlot_lock (hv : (epbsSystem ep V).Valid r)
     {l : Lock} (hl : l ∈ (Reads.atCut r w n).node.ac.locks) (hlf : l.fast = true)
     {σ : Nat} (hσF : CommitteeHonestHalf r σ) (hσ : σ ≤ s)
     (hls : l.slot = s)
-    (hFl : ∀ D ∈ HonestBlocks r, D.root = l.target.root →
-      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D)
+    (hFl : (∀ D ∈ HonestBlocks r, D.root = l.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D) ∨
+      RunExtends r l.target ⟨(Reads.atCut r (r.2.key C.proposer) i).node.fg.F.root, .pending⟩)
     (hDom : ∀ x, Extends (eraseFrame (Goldilocks.Node.frame
         (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node)) x l.target →
       AC.domain (Family.params (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)))
@@ -651,8 +654,9 @@ theorem proposal_extends_prevSlot_lock (hv : (epbsSystem ep V).Valid r)
         (eraseFrame (Goldilocks.Node.frame
           (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node)).tree x)
     (hF : ∀ (q : Tally (Fintype.card V)) (v₁ : V) (j₁ : Nat), q ∈ Reads.talliesAt r v₁ j₁ →
-      q.slot = s → ∀ a ∈ q.heads.support, ∀ D ∈ HonestBlocks r, D.root = a.target.root →
-      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D) :
+      q.slot = s → ∀ a ∈ q.heads.support, (∀ D ∈ HonestBlocks r, D.root = a.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D) ∨
+        RunExtends r a.target ⟨(Reads.atCut r (r.2.key C.proposer) i).node.fg.F.root, .pending⟩) :
     NodesComparable r ⟨C.root, .pending⟩ l.target := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   set y := r.2.key C.proposer
@@ -667,12 +671,6 @@ theorem proposal_extends_prevSlot_lock (hv : (epbsSystem ep V).Valid r)
     have := hmono (j₁ + 1) n (by omega) hn
     change r.2.cutTime (j₁ + 1) ≤ r.2.cutTime n at this
     rw [hls, ← hs]; linarith)
-  -- the target's beacon in the proposer's erased frame
-  obtain ⟨b, hlt, hb, hbs, hst⟩ := lockTarget_in_proposerFrame hv hnc hnet hC hs hy hcall hz hrs
-    hg hHalf hn hwn hnt hl hq hk (hqs.trans hls) hj₁ hh₁ hc hxx' (hF q v₁ j₁ hq (hqs.trans hls))
-    hFl
-  generalize l.target.status = st at hlt hst
-  rw [hlt] at hDom
   -- the proposer's frame
   have hfg : L.node.fg = (Reads.atCut r y i).node.fg := by
     have h := proposalRead_fg_eq_atCut r y i s
@@ -680,23 +678,52 @@ theorem proposal_extends_prevSlot_lock (hv : (epbsSystem ep V).Valid r)
     exact h
   have hrL : L.node.fg.Reachable (epbsAC (Family.params (Reads.atCut r y i))).genesisPayload := by
     rw [hfg]; exact (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
+  have hcut : HonestCut r y i := ⟨hil.le, fun hf => hy (r.2.point.faultyAt_mono
+    (hmono i (i + 1) (Nat.le_succ i) hil) hf)⟩
+  have hbound := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).2.1
+  rw [← hfg] at hbound
+  -- a lock target at or below the proposer's finalized block is below the proposal
+  have below : RunExtends r l.target ⟨(Reads.atCut r y i).node.fg.F.root, .pending⟩ →
+      NodesComparable r ⟨C.root, .pending⟩ l.target := fun hlo => by
+    have hw := AC.erase_anchored (st := L.node.fg) hbound _
+      (walk_root_mem (eraseState L.node.ac) _ (4 * r.1.ΔAC * C.slot) (AC.erase_F_mem hrL) true)
+    have hFC := proposed_runExtends_of_walk hv hnc hC hpos hCH hcut ⟨_, AC.erase_F_mem hrL, rfl⟩
+      hw
+    refine nodesComparable_iff.mpr (Or.inr (runExtends_trans hlo ?_))
+    rw [← hfg]
+    exact hFC
+  rcases hFl with hFl | hlo
+  swap
+  · exact below hlo
+  open Classical in
+  by_cases hlow : ∃ a ∈ optimisticSupporters q x',
+    RunExtends r a.target ⟨(Reads.atCut r y i).node.fg.F.root, .pending⟩
+  · obtain ⟨a, ha, hlo⟩ := hlow
+    obtain ⟨-, hax, -⟩ := mem_optimisticSupporters.mp ha
+    exact below (runExtends_trans hxx' (runExtends_trans (runExtends_of_tally hv hj₁ hh₁ hq hax)
+      hlo))
+  have hFS : ∀ a ∈ optimisticSupporters q x', ∀ D ∈ HonestBlocks r, D.root = a.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y i).node.fg.F D := fun a ha =>
+    (hF q v₁ j₁ hq (hqs.trans hls) a (mem_optimisticSupporters.mp ha).1).resolve_right
+      fun h => hlow ⟨a, ha, h⟩
+  -- the target's beacon in the proposer's erased frame
+  obtain ⟨b, hlt, hb, hbs, hst⟩ := lockTarget_in_proposerFrame hv hnc hnet hC hs hy hcall hz hrs
+    hg hHalf hn hwn hnt hl hq hk (hqs.trans hls) hj₁ hh₁ hc hxx' hFS hFl
+  generalize l.target.status = st at hlt hst
+  rw [hlt] at hDom
   have hxΦ : ∃ X ∈ (Goldilocks.Node.frame L.node).tree, X.root = l.target.root := by
     obtain ⟨X, hX, rfl⟩ := hb
     exact ⟨X, hX, by rw [hlt]; rfl⟩
   obtain ⟨hS, hCount⟩ := proposer_quorum_cover hv hnc hnet hC hs hy hcall hz hrs hg hE hHalf hq hk
-    (hqs.trans hls) hj₁ hh₁ hp hc hxx' hxΦ (hF q v₁ j₁ hq (hqs.trans hls))
+    (hqs.trans hls) hj₁ hh₁ hp hc hxx' hxΦ hFS
     (proposalRead_heads_sub_next hv hC.1)
   have hslot : (Family.params L).slot (4 * r.1.ΔAC * C.slot) = C.slot :=
     slot_at_start r L C.slot
-  have hcut : HonestCut r y i := ⟨hil.le, fun hf => hy (r.2.point.faultyAt_mono
-    (hmono i (i + 1) (Nat.le_succ i) hil) hf)⟩
   -- the anchor after the unlock is on the target's line (PSP's proposer locks)
   have hbΦ : ∃ B ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree, B.root = l.target.root :=
     ⟨b, hb, by rw [hlt]⟩
   have hLocks := proposerLocks_comparable_fast hv hnc hσF hC hpos hcut.2
     (honestFastLock_iff.mpr ⟨hn, w, hwn, hl, hlf, hls ▸ hσ⟩) (by omega) hnt hbΦ
-  have hbound := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).2.1
-  rw [← hfg] at hbound
   have hFb := AC.erase_anchored (st := L.node.fg) hbound l.target hbΦ
   obtain ⟨hQq, -⟩ := optimistic_quorum hk hc
   have hH : min (Fintype.card V) ep.headSeats ≤
@@ -731,8 +758,8 @@ makes `C` an honest block (`honestProposal_mem_honestBlocks`); the HEAD committe
 on are less than half faulty by Healthy from a GST `gH ≤ ts(s)`
 (`committeeHonestHalf_of_healthy_gst`). The remaining inputs: for each such lock, its target's
 honest blocks above the proposer's finalized block and the target's line in the proposer's domain
-(`hlock`), the supported targets' honest blocks above that block (`hF`), and the run conditions
-of `proposal_extends_prevSlot_lock`. -/
+(`hlock`), or the target at or below that block; the same disjunction for the supported targets
+(`hF`); and the run conditions of `proposal_extends_prevSlot_lock`. -/
 theorem nextSlotFastCarry_of_cover (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
     (hnet : NetService r g z) {i s : Nat} {C : Beacon (Fintype.card V)}
@@ -747,8 +774,9 @@ theorem nextSlotFastCarry_of_cover (hv : (epbsSystem ep V).Valid r)
     (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) gH r)
     (hgH : gH ≤ 4 * r.1.ΔAC * s)
     (hF : ∀ (q : Tally (Fintype.card V)) (v₁ : V) (j₁ : Nat), q ∈ Reads.talliesAt r v₁ j₁ →
-      q.slot = s → ∀ a ∈ q.heads.support, ∀ D ∈ HonestBlocks r, D.root = a.target.root →
-      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D)
+      q.slot = s → ∀ a ∈ q.heads.support, (∀ D ∈ HonestBlocks r, D.root = a.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D) ∨
+        RunExtends r a.target ⟨(Reads.atCut r (r.2.key C.proposer) i).node.fg.F.root, .pending⟩)
     (hlock : ∀ (w : V) (n : Nat) (l : Lock), n ≤ r.2.events.length →
       r.2.point.HonestAt w (r.2.cutTime n) → r.2.cutTime n < slotStart r C.slot →
       l ∈ (Reads.atCut r w n).node.ac.locks → l.slot + 1 = C.slot →
@@ -756,8 +784,9 @@ theorem nextSlotFastCarry_of_cover (hv : (epbsSystem ep V).Valid r)
       let sp := Family.params L
       let A := eraseState L.node.ac
       let Φ := eraseFrame (Goldilocks.Node.frame L.node)
-      (∀ D ∈ HonestBlocks r, D.root = l.target.root →
-        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D) ∧
+      ((∀ D ∈ HonestBlocks r, D.root = l.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D) ∨
+        RunExtends r l.target ⟨(Reads.atCut r (r.2.key C.proposer) i).node.fg.F.root, .pending⟩) ∧
       ∀ x, Extends Φ x l.target → AC.domain sp A Φ Φ.tree x) :
     NextSlotFastCarry r C := by
   refine nextSlotFastCarry_iff.mpr fun w n hn hwn hnt l hl hlf hls => ?_
