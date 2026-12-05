@@ -5,11 +5,15 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Commi
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
 import ConsensusLean.Lemmas.Model.Laws
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DomainLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalServiceWindow
 import Mathlib.Tactic.Ring
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
@@ -361,6 +365,111 @@ theorem proposerLockInputs_of_carry (hv : (epbsSystem ep V).Valid r)
   rw [hΦ]
   exact ⟨eraseBlock X, ⟨X, ⟨hXin, hFX⟩, rfl⟩, hXr, by
     change X.slot < C.slot; omega, fun hst => by change X.slot + 1 < C.slot; exact hXs2 hst⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The FULL edges below a counted honest node are ready at the proposal's read.** At the
+proposal `C` (its proposer honest and calling at the proposal event within the service horizon,
+in a run healthy from `g ≤ ts(C.slot − 1)`, with the readiness service), if an honest ballot `a`
+of slot `C.slot − 1` extends `x`, then every FULL node at or below `x` in the proposer's frame has
+its payload ready in the read state (`proposalRead_line_ready`): its envelope was honestly
+admitted and its sample available by `a`'s cast (`admission_of_counted`), within the proposer's
+service window (`proposal_service_window`). The `hReady` input of `AC.domain_on_line_tree`. -/
+theorem proposerLine_ready (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {g z : Time} (hnet : NetService r g z)
+    (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {i : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
+    (hcall : IsCall r (r.2.key C.proposer) i) (hz : evtTime r i ≤ z)
+    (hgw : g ≤ slotStart r (C.slot - 1)) {a : HeadVote (Fintype.card V)} {ja : Nat}
+    (ha : EmittedAt r a ja) (has : a.slot = C.slot - 1) {x : Node}
+    (hxa : RunExtends r x a.target) :
+    let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
+    ∀ B ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree,
+      Extends (eraseFrame (Goldilocks.Node.frame L.node)) ⟨B.root, .full⟩ x →
+      ReadyPayload B (eraseState L.node.ac).holds (eraseState L.node.ac).sampled id := by
+  intro L
+  have hΔ : (0 : Time) < r.1.ΔAC := r.1.ΔAC_pos
+  obtain ⟨hw0, hgT, hdlt, hdH, hHon, hAwake, hrs⟩ :=
+    proposal_service_window hv hh hC hpos hy hgw
+  set y := r.2.key C.proposer
+  have hil : i < r.2.events.length := hcall.1
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  have hyi : r.2.point.HonestAt y (r.2.cutTime i) := fun hf => hy (r.2.point.faultyAt_mono
+    (hmono i (i + 1) (Nat.le_succ i) hil) hf)
+  have hfg : L.node.fg = (Reads.atCut r y i).node.fg := by
+    have h := proposalRead_fg_eq_atCut r y i (C.slot - 1)
+    rw [show slotStart r (C.slot - 1 + 1) = 4 * r.1.ΔAC * C.slot by
+      rw [show C.slot - 1 + 1 = C.slot by omega]; rfl] at h
+    exact h
+  have hsub : L.node.fg.tree ⊆ HonestBlocks r := hfg ▸ store_subset_honestBlocks hv hil.le hyi
+  have hjt : r.2.cutTime (ja + 1) ≤ slotStart r (C.slot - 1) + r.1.ΔAC := by
+    have h := (emittedAt_time hv ha).2
+    rw [has] at h; exact h
+  refine proposalRead_line_ready hv hS hnet hC hpos hy hcall hz hgT
+    (fun k _ hk => hrs k hk) hw0 hdlt.le hdH hHon hAwake ?_
+  intro B hB hBx
+  obtain ⟨B₀, hB₀, rfl⟩ := hB
+  have hB₀H : B₀ ∈ HonestBlocks r := hsub hB₀.1
+  have hrun : RunExtends r ⟨B₀.root, .full⟩ x := by
+    refine ⟨B₀, hB₀H, Relation.ReflTransGen.mono ?_ _ _ hBx⟩
+    rintro u v ⟨_, ⟨D, hD, rfl⟩, hDu, he | ⟨hp, _, ⟨E, hE, rfl⟩, hEv, hb⟩⟩
+    · exact ⟨D, hsub hD.1, hDu, Or.inl he⟩
+    · exact ⟨D, hsub hD.1, hDu, Or.inr ⟨hp, E, hsub hE.1, hEv, hb⟩⟩
+  obtain ⟨P, w, j, u, hP, hsw, hwj, hjT, hav, hu⟩ :=
+    admission_of_counted hv hnc hSS ha hxa hB₀H hrun
+  exact ⟨P, w, j, u, hP, hsw, hwj, hjT.trans hjt, hav, hu.trans hjt⟩
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The proposer walk's domain on the line below `x`** (the `hDom` input of the proposer
+cover), from `AC.domain_on_line_tree`: the line's viability from a viable top beacon `bx` of `x`'s
+root, the top's status clause, and the FULL edges' readiness from an honest slot-`C.slot − 1`
+ballot extending `x` (`proposerLine_ready`). The viability of `bx` and the top clause stay
+named (FG viability at the proposal's read). -/
+theorem proposerDomain_of_viable (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {g z : Time} (hnet : NetService r g z)
+    (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {i : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
+    (hcall : IsCall r (r.2.key C.proposer) i) (hz : evtTime r i ≤ z)
+    (hgw : g ≤ slotStart r (C.slot - 1)) {a : HeadVote (Fintype.card V)} {ja : Nat}
+    (ha : EmittedAt r a ja) (has : a.slot = C.slot - 1) {x : Node}
+    (hxa : RunExtends r x a.target) {bx : Beacon (Fintype.card V)}
+    (hbx : bx ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+      (4 * r.1.ΔAC * C.slot)).node)).viableTree
+      (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+        (4 * r.1.ΔAC * C.slot)).node)).tree)
+    (hxb : x.root = bx.root)
+    (hTop : x.status ≠ .pending →
+      bx ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+        (4 * r.1.ΔAC * C.slot)).node)).viableHeads ∨
+      ∃ D ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+          (4 * r.1.ΔAC * C.slot)).node)).viableTree
+        (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+          (4 * r.1.ΔAC * C.slot)).node)).tree, ChildBinds bx D x.status) :
+    ∀ y, Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i
+        (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node)) y x →
+      AC.domain (Family.params (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)))
+        (eraseState (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node.ac)
+        (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+          (4 * r.1.ΔAC * C.slot)).node))
+        (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+          (4 * r.1.ΔAC * C.slot)).node)).tree y := by
+  set L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
+  have hCs : C.slot = (C.slot - 1) + 1 := by omega
+  have ht : (4 * r.1.ΔAC * C.slot : Time) = 4 * r.1.ΔAC * ((C.slot - 1 + 1 : Nat) : Int) := by
+    rw [← hCs]
+  obtain ⟨-, hchain⟩ := Family.lockSlot_proposalRead r hv ht hC.1
+  obtain ⟨hr, -, -, -⟩ := AC.nodeChain_iff.mp hchain
+  have hRooted : ∀ B ∈ (eraseFrame (Goldilocks.Node.frame L.node)).tree,
+      (eraseFrame (Goldilocks.Node.frame L.node)).Anc
+        (eraseFrame (Goldilocks.Node.frame L.node)).F B := by
+    rintro _ ⟨D, ⟨hD, hFD⟩, rfl⟩
+    exact anc_erase (Φ := L.node.fg.toFrame) (Goldilocks.Anc.restrict .refl hFD)
+  exact AC.domain_on_line_tree (AC.erase_injOn hr) hRooted hbx hxb
+    (proposerLine_ready hv hnc hS hSS hnet hh hC hpos hy hcall hz hgw ha has hxa) hTop
 
 end Consensus.EpbsGoldilocks
 
