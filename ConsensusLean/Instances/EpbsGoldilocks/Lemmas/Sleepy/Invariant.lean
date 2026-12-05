@@ -147,6 +147,42 @@ theorem sleepy_committee_faults (sleepy : SleepyRun r) (s : Nat)
   committee_faults_keys sleepy.1.1 s _ (sleepy_committee_budget sleepy s ht hne).2
 
 open Classical in
+/-- The retained ready seats of a Sleepy batch outnumber its faulty seats and each
+has a recorded cast. Retained readiness certifies honesty through the lookahead,
+not just at the cast deadline. -/
+theorem sleepy_counted_casts (sleepy : SleepyRun r) (s : Nat)
+    (ht : 4 * r.1.ΔAC * s + r.1.ΔAC ≤ r.2.horizon)
+    (hne : (r.2.sel (.c1 s)).Nonempty) :
+    let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+    let K := r.2.sel (.c1 s)
+    ∃ S ⊆ K, (K.filter (fun k => ¬ r.2.point.HonestAt (r.2.key k) d)).card < S.card ∧
+      ∀ k ∈ S, r.2.point.HonestAt (r.2.key k) d ∧
+        ∃ a i, EmittedAt r a i ∧ a.signer = k ∧ a.slot = s := by
+  classical
+  let t := 4 * r.1.ΔAC * s + r.1.ΔAC
+  let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
+  let K := r.2.sel (.c1 s)
+  let S := K.filter fun k => (r.2.point.retain d).Ready (19 * r.1.ΔAC) (r.2.key k) t
+  let F := K.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) d
+  have hS : S.map r.2.key.toEmbedding =
+      (r.2.point.retain d).readyAt (19 * r.1.ΔAC) t ∩ K.map r.2.key.toEmbedding := by
+    ext v
+    simp [S, EnvPoint.readyAt, and_comm]
+  have hF : F.map r.2.key.toEmbedding = r.2.point.faultyAt d ∩ K.map r.2.key.toEmbedding := by
+    ext v
+    simp [F, EnvPoint.HonestAt, and_comm]
+  have hbudget := (sleepy_committee_budget sleepy s ht hne).1
+  change (r.2.point.faultyAt d ∩ K.map r.2.key.toEmbedding).card <
+    ((r.2.point.retain d).readyAt (19 * r.1.ΔAC) t ∩ K.map r.2.key.toEmbedding).card at hbudget
+  rw [← hF, ← hS, Finset.card_map, Finset.card_map] at hbudget
+  refine ⟨S, Finset.filter_subset .., hbudget, ?_⟩
+  intro k hk
+  obtain ⟨hkK, hr⟩ := Finset.mem_filter.mp hk
+  have htd : t ≤ d := le_min (by dsimp only [t]; linarith [r.1.ΔAC_pos]) ht
+  exact ⟨hr.1, ready_seat_casts r sleepy.1.1 hkK
+    ⟨fun hf => hr.1 (r.2.point.faultyAt_mono htd hf), hr.2⟩ ht⟩
+
+open Classical in
 /-- The two-Δ committee bound, including slots cut off before their HEAD deadline. -/
 def OptimisticCommitteeBudget (r : (epbsSystem ep V).Run) : Prop :=
   ∀ (s : Nat) (d : Time), 4 * r.1.ΔAC * s ≤ d → d ≤ r.2.horizon →
