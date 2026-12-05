@@ -8,9 +8,15 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
+import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -200,6 +206,83 @@ theorem windowFastCarry_of_stored {g b : Time} {s₀ N M : Nat} {top : Prop}
   obtain ⟨D, hD, hDe, hDH, hPD⟩ := carry hh hn hc hb hW hg hNb y j p e hy he hj hhi
     m hm (hmf.symm ▸ hf) (hms.symm ▸ hs) P hP hPr w k q e' ℓ hw he' hcut hcall hframe d h hd hk hkN
   exact ⟨D, hD, hDe, hDH, hLP.trans hPD⟩
+
+/-- A fast lock in any honest logged pre-state has a same-slot writing tally, including when
+the write occurred in an earlier call of the enclosing event. -/
+theorem entry_fastLock_writer (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+    (hy : r.2.point.HonestAt y (evtTime r j))
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {l : Lock} (hl : l ∈ e.acPre.locks) (hf : l.fast = true) :
+    ∃ v k q x, WrittenBy r l (j + 1) v k q x ∧ FastWriter r l v k q := by
+  have hj := (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1
+  let Good (ls : List Lock) := ∀ l ∈ ls, l.fast = true →
+    ∃ v k q x, WrittenBy r l (j + 1) v k q x ∧ FastWriter r l v k q
+  have chain {a b c : Node} (hab : RunExtends r a b) (hbc : RunExtends r b c) : RunExtends r a c := by
+    obtain ⟨B, hB, hab⟩ := hab
+    obtain ⟨_, _, hbc⟩ := hbc
+    exact ⟨B, hB, hab.trans (extends_mono (fun _ h => h) hbc)⟩
+  have down {a b : Lock} (hs : a.slot = b.slot) (hf' : a.fast = b.fast)
+      (hx : RunExtends r a.target b.target) :
+      (∃ v k q x, WrittenBy r b (j + 1) v k q x ∧ FastWriter r b v k q) →
+        ∃ v k q x, WrittenBy r a (j + 1) v k q x ∧ FastWriter r a v k q := by
+    rintro ⟨v, k, q, x, hw, hfast⟩
+    obtain ⟨hk, hkl, hvh, hq, hqs, hp, hc, hbx⟩ := writtenBy_iff.mp hw
+    refine ⟨v, k, q, x, writtenBy_iff.mpr ⟨hk, hkl, hvh, hq, hqs.trans hs.symm, hp, hc,
+      chain hx hbx⟩, fastWriter_iff.mpr fun hkind hfa => ?_⟩
+    obtain ⟨f, x', hbf, hfx, hc', hh, hB, hn⟩ := fastWriter_iff.mp hfast hkind (hf'.symm ▸ hfa)
+    exact ⟨f, x', chain hx hbf, hfx, hc', hh, hB, hn⟩
+  have h0 : Good (Reads.atCut r y j).node.ac.locks := by
+    intro a ha _
+    have hcut : r.2.point.HonestAt y (r.2.cutTime j) :=
+      fun hbad => hy (r.2.point.faultyAt_mono
+        (((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+          j (j + 1) (Nat.le_succ j) hj) hbad)
+    obtain ⟨v, k, q, x, hw, _, hfast⟩ := lock_writer_atCut_fast hv hj.le hcut ha
+    obtain ⟨hk, hkl, hvh, hq, hs, hp, hc, hx⟩ := writtenBy_iff.mp hw
+    exact ⟨v, k, q, x, writtenBy_iff.mpr ⟨hk.trans (Nat.lt_succ_self j), hkl, hvh, hq,
+      hs, hp, hc, hx⟩, hfast⟩
+  have hstep (i : Nat) (en : LogEntry (Family.params (Reads.atCut r y j)))
+      (hi : (eventLog r y j)[i]? = some en) (ih : Good en.acPre.locks) : Good en.acPost.locks := by
+    have hmem := List.mem_of_getElem? hi
+    cases hc : en.cut with
+    | fg f => rw [eventLog_fg_locks hmem hc]; exact ih
+    | ac ℓ =>
+      obtain ⟨self, hr⟩ := eventLog_ac_step r hv hmem hc
+      by_cases hres : ℓ.call = .restart
+      · rw [hres] at hr
+        rw [← congrArg (fun z => z.1.locks) hr]
+        exact ih
+      have hfr := acCall_frame_eq_replay hi hc
+      let st := fgBeforeCall r y j i
+      have hb : BoundTree st.tree := by
+        have hN := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).2.1
+        have hsub := (fgBeforeCall_tree_bounds (r := r) y j i).2
+        exact boundTree_iff.mpr fun C hC P hP => boundTree_iff.mp hN C (hsub hC) P (hsub hP)
+      have lift {a b : Node} (hx : Extends (eraseFrame ℓ.frame) a b) : RunExtends r a b := by
+        have hsub := fgBeforeCall_honestBlocks hv hj hy (p := i)
+        have hF := (Store.cache_invariants _ _ _ _ (reachable_fgBeforeCall (r := r) y j i)).1
+        exact ⟨st.F, hsub hF, extends_of_erase (Ψ := st.toFrame) (fun _ h => hsub h.1)
+          (hfr ▸ hx)⟩
+      have hwrite := Compat.writeStep_step (t := evtTime r j) (AC.erase_anchored hb) (congrArg eraseFrame hfr.symm)
+        en.acPre self ℓ.call hres
+      rw [hr] at hwrite
+      obtain ⟨_, qs, hqs, hw⟩ := Compat.writeStep_iff.mp hwrite
+      intro a ha hfa
+      rcases hw a ha with ⟨b, hb', hfb, hsb, hx, -⟩ | ⟨q, hq, hqf, hqa, _, hw', hfast, hpool⟩
+      · exact down hsb.symm hfb.symm (lift (hfr.symm ▸ hx)) (ih b hb' (hfb.trans hfa))
+      · have hq' : q ∈ Reads.talliesAt r y j := (mem_talliesAt_iff hv).mpr ⟨i, en, hi, by
+          rw [tallyDelta_eq, hqs, List.length_append, Nat.add_sub_cancel, List.take_left]
+          exact hq⟩
+        obtain ⟨x, hx, hcx⟩ := Compat.writes_iff.mp hw'
+        have hpooled : ReadPooled r y j q := readPooled_iff.mpr fun c hc => by
+          obtain ⟨hs, u, hu⟩ := hpool c hc
+          exact ⟨hs, u, entry_heads_cut hv y hmem _ hu⟩
+        have hEq : q.frame = eraseFrame ℓ.frame := hqf.trans (congrArg eraseFrame hfr.symm)
+        refine ⟨y, j, q, x, writtenBy_iff.mpr ⟨Nat.lt_succ_self j, hj, hy, hq', hqa, hpooled, hcx,
+          lift (hEq ▸ hx)⟩, fastWriter_iff.mpr fun hk hf => ?_⟩
+        obtain ⟨f, x', hf', hfx, hcx', hsc, hB, hne⟩ := Compat.fastWrites_iff.mp (hfast hk hf)
+        exact ⟨f, x', lift (hEq ▸ hf'), hfx, hcx', hsc, hB, hne⟩
+  exact (eventLog_locks_forward (P := fun _ => Good) h0 hstep).2 p e he l hl hf
 
 /-- **Later proposals above an unfinalized report** (the body of D2's `FollowAboveFinality`),
 from the frame-window fast-lock carry: the report's raw source lies below the block named by
