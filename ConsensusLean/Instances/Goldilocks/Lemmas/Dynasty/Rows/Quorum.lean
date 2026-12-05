@@ -4,6 +4,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Chains
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.CountedReceipts
 public import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CacheQuorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
+import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Problem.Valset.Basic
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -291,6 +293,18 @@ theorem countedQuorum_consumed {V : Type} [Fintype V] [DecidableEq V] {E : Env V
     obtain ⟨k, hk, hkr⟩ := consumed_at_transition S P rho hn v i r hr
     exact ⟨k, hk, r, hkr, hrt ▸ hprev, hrt ▸ hcur, hrt ▸ hsign, hrt ▸ hpass⟩
 
+/-- Honesty at an actual reader cut includes every preceding engine cut. -/
+theorem honest_before {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+    (run : (Sys (AsChainShape.goldilocks S P) V).Run)
+    (hv : run.2.ExecutionValid) (v : V) (i : Nat)
+    (hi : i ≤ run.2.events.length)
+    (hh : run.2.point.HonestAt v (run.2.cutTime i))
+    (j : Nat) (hj : j ≤ i) : run.2.point.HonestAt v (run.2.cutTime j) := by
+  have ht := ((Model.sysOf_laws AsChainShape.schema
+    (compiled (AsChainShape.goldilocks S P)) V).trace run hv).cutTime_mono j i hj hi
+  exact fun hf => hh (run.2.faultyAt_mono ht hf)
+
 /-- Horizon budgets charge a selected generic certificate at the actual earlier
 reader transition where it was consumed. -/
 theorem countedQuorum_observation_budget {V : Type} [Fintype V] [DecidableEq V]
@@ -298,7 +312,8 @@ theorem countedQuorum_observation_budget {V : Type} [Fintype V] [DecidableEq V]
     (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
     (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat)
     (hi : i ≤ run.2.events.length)
-    (hh : ∀ j, j ≤ i → run.2.point.HonestAt v (run.2.cutTime j))
+    (hv : run.2.ExecutionValid)
+    (hh : run.2.point.HonestAt v (run.2.cutTime i))
     (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
     {chain : List (FGBlock (Fintype.card V))} {idx : InstalledPair (Fintype.card V)}
     {Q : Finset (Fin (Fintype.card V))}
@@ -321,7 +336,8 @@ theorem countedQuorum_observation_budget {V : Type} [Fintype V] [DecidableEq V]
           (AsChainShape.testEvent _ (P _).toFGPolicy r)).current) ∈
       (AsChainShape.interface S P).tests run v (k + 1) := ⟨_, he, rfl⟩
   have hbound := hb v (k + 1) (by change k + 1 ≤ run.2.events.length; omega)
-    (hh (k + 1) (by omega)) _ _ hpair
+    (honest_before S (fun n => (P n).toFGPolicy) run hv v i hi hh (k + 1) (by omega))
+    _ _ hpair
   change Valset.Below _ (run.2.faultyAt run.2.horizon) (1 / 3) ∧
     Valset.Below _ (run.2.faultyAt run.2.horizon) (1 / 3) at hbound
   simpa only [AsChainShape.reindexEvent, AsChainShape.testEvent,
@@ -334,7 +350,8 @@ theorem countedQuorum_pair_budget {V : Type} [Fintype V] [DecidableEq V]
     (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
     (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat) (ahead : Time)
     (hi : i ≤ run.2.events.length)
-    (hh : ∀ j, j ≤ i → run.2.point.HonestAt v (run.2.cutTime j))
+    (hv : run.2.ExecutionValid)
+    (hh : run.2.point.HonestAt v (run.2.cutTime i))
     (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
     {chain : List (FGBlock (Fintype.card V))} {idx : InstalledPair (Fintype.card V)}
     {Q : Finset (Fin (Fintype.card V))}
@@ -358,7 +375,8 @@ theorem countedQuorum_pair_budget {V : Type} [Fintype V] [DecidableEq V]
           (AsChainShape.testEvent _ (P _).toFGPolicy r)).current) ∈
       (AsChainShape.interface S P).tests run v (k + 1) := ⟨_, he, rfl⟩
   have hbound := hb v (k + 1) (by change k + 1 ≤ run.2.events.length; omega)
-    (hh (k + 1) (by omega)) _ _ hpair
+    (honest_before S (fun n => (P n).toFGPolicy) run hv v i hi hh (k + 1) (by omega))
+    _ _ hpair
   change Valset.Below _
     (run.2.faultyAt (run.2.point.lookAhead ahead (run.2.cutTime (k + 1)))) (2 / 3) ∨
     Valset.Below _
@@ -366,6 +384,109 @@ theorem countedQuorum_pair_budget {V : Type} [Fintype V] [DecidableEq V]
   refine ⟨k, hk, ?_⟩
   simpa only [AsChainShape.reindexEvent, AsChainShape.testEvent,
     AsChainShape.reindexSource, AsChainShape.source, hp, hc] using hbound
+
+/-- The native quorum-family budget for any selected certificate on an actual
+held ancestry follows from that run's observation budget. -/
+theorem held_countedQuorum_budget {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat)
+    (hi : i ≤ run.2.events.length) (hv : run.2.ExecutionValid)
+    (hh : run.2.point.HonestAt v (run.2.cutTime i))
+    (hb : Valset.HorizonBudget _ (AsChainShape.interface S P) run)
+    {B : AsChainShape.Blk (S.params (pubOf run.1) hn)}
+    {idx : InstalledPair (Fintype.card V)} {Q : Finset (Fin (Fintype.card V))}
+    (hq : (FGExecution.dynasty { (S.params (pubOf run.1) hn).toParams.fg with
+      registry := policyRegistry (P (Fintype.card V)).toFGPolicy }).CountedQuorum
+        (((stateAt S (fun n => (P n).toFGPolicy) run.2 hn v i).fg.chains B.root).map
+          (Store.blockView AsChainShape.encodeAC)) idx Q) :
+    ((QuorumFamily.installed (Fintype.card V)).model idx).Ok
+      ((run.2.faultyAt run.2.horizon).map run.2.key.symm.toEmbedding) := by
+  have hr := engine_reachable S (fun n => (P n).toFGPolicy) run.2 hn v i
+  have bounds := countedQuorum_observation_budget S P run hn v i hi hv hh hb hq
+    (Store.parentLinked_of_linked _ (Store.chains_linked hr B.root)) (by
+      intro b hm
+      obtain ⟨X, hX, rfl⟩ := List.mem_map.mp hm
+      exact ⟨X, Store.chains_mem hr B.root X hX, rfl⟩)
+  rw [QuorumFamily.installed_budget]
+  have transport (p : Snapshot (Fin (Fintype.card V)))
+      (hp : Valset.Below (p.reindex run.2.key.symm).weights
+        (run.2.faultyAt run.2.horizon) (1 / 3)) :
+      Valset.Below p.weights
+        ((run.2.faultyAt run.2.horizon).map run.2.key.symm.toEmbedding) (1 / 3) := by
+    change Valset.Below (Valset.pull run.2.key p.weights) _ (1 / 3) at hp
+    simpa only [Valset.Below, Valset.mass_pull, Valset.total_pull] using hp
+  exact ⟨transport idx.1 bounds.1, transport idx.2 bounds.2⟩
+
+/-- A selected native cache certificate is charged at its own consumed transition.
+The nonfaulty naming signer is relative to that transition's look-ahead, not the
+later reader cut. -/
+theorem cache_nonfaulty_at_consumption {V : Type} [Fintype V] [DecidableEq V]
+    (S : Setup) (P : ∀ n, PolicyConfig n)
+    (run : (Sys (AsChainShape.goldilocks S (fun n => (P n).toFGPolicy)) V).Run)
+    (hn : 1 ≤ Fintype.card V) (v : V) (i : Nat) (ahead : Time)
+    (hi : i ≤ run.2.events.length) (hv : run.2.ExecutionValid)
+    (hh : run.2.point.HonestAt v (run.2.cutTime i))
+    (hb : Valset.PairBudget _ (AsChainShape.interface S P) ahead run)
+    {X : AsChainShape.Blk (S.params (pubOf run.1) hn)}
+    (hX : X = (stateAt S (fun n => (P n).toFGPolicy) run.2 hn v i).fg.F ∨
+      X = (stateAt S (fun n => (P n).toFGPolicy) run.2 hn v i).fg.J) :
+    X = (S.params (pubOf run.1) hn).toParams.genesisBlock
+        (goldilocksNode (S.params (pubOf run.1) hn)).genesisPayload ∨
+    ∃ k, k < i ∧ ∃ Z ∈
+      (stateAt S (fun n => (P n).toFGPolicy) run.2 hn v i).fg.tree,
+      ∃ a ∈ Z.fgPayload,
+        run.2.key a.val ∉ run.2.faultyAt
+          (run.2.point.lookAhead ahead (run.2.cutTime (k + 1))) ∧ a.T = X.root := by
+  classical
+  let policy := fun n => (P n).toFGPolicy
+  have hr := engine_reachable S policy run.2 hn v i
+  by_cases hg : X = (S.params (pubOf run.1) hn).toParams.genesisBlock
+      (goldilocksNode (S.params (pubOf run.1) hn)).genesisPayload
+  · exact Or.inl hg
+  have hs := store_local _ _ _ _ _ _ hr
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hc⟩ := hs
+  obtain ⟨c, Q, hQ, hcount, hnames⟩ := hc X hX hg
+  obtain ⟨chain, hm, hl, _, pre, b, suf, s, t, j, _, _, _, _, hcount, _⟩ := hcount
+  obtain ⟨k, hk, r, hreceipt, _, _, hp, hcur, _, _⟩ :=
+    countedAt_consumed S policy run.2 hn v i hcount hl (by
+      intro B hB
+      obtain ⟨Y, hY, rfl⟩ := List.mem_map.mp hB
+      exact ⟨Y, hm Y hY, rfl⟩)
+  have he := receipt_engine_event S policy run hn v k r hreceipt
+  have hpair :
+      ((AsChainShape.reindexEvent run.2.key (AsChainShape.testEvent _ (P _).toFGPolicy r)).previous,
+        (AsChainShape.reindexEvent run.2.key
+          (AsChainShape.testEvent _ (P _).toFGPolicy r)).current) ∈
+      (AsChainShape.interface S P).tests run v (k + 1) := ⟨_, he, rfl⟩
+  have hbound := hb v (k + 1) (by change k + 1 ≤ run.2.events.length; omega)
+    (honest_before S policy run hv v i hi hh (k + 1) (by omega)) _ _ hpair
+  change Valset.Below _
+    (run.2.faultyAt (run.2.point.lookAhead ahead (run.2.cutTime (k + 1)))) (2 / 3) ∨
+    Valset.Below _
+    (run.2.faultyAt (run.2.point.lookAhead ahead (run.2.cutTime (k + 1)))) (2 / 3) at hbound
+  have transport (p : Snapshot (Fin (Fintype.card V)))
+      (h : Valset.Below (p.reindex run.2.key.symm).weights
+        (run.2.faultyAt (run.2.point.lookAhead ahead (run.2.cutTime (k + 1)))) (2 / 3)) :
+      Valset.Below p.weights
+        ((run.2.faultyAt (run.2.point.lookAhead ahead (run.2.cutTime (k + 1)))).map
+          run.2.key.symm.toEmbedding) (2 / 3) := by
+    change Valset.Below (Valset.pull run.2.key p.weights) _ (2 / 3) at h
+    simpa only [Valset.Below, Valset.mass_pull, Valset.total_pull] using h
+  have bounds :
+      Valset.Below (c.previous.reindex run.2.key.symm).weights
+        (run.2.faultyAt (run.2.point.lookAhead ahead (run.2.cutTime (k + 1)))) (2 / 3) ∨
+      Valset.Below (c.current.reindex run.2.key.symm).weights
+        (run.2.faultyAt (run.2.point.lookAhead ahead (run.2.cutTime (k + 1)))) (2 / 3) := by
+    simpa only [AsChainShape.reindexEvent, AsChainShape.testEvent,
+      AsChainShape.reindexSource, AsChainShape.source, hp, hcur] using hbound
+  obtain ⟨u, hu, huf⟩ := dualQuorum_has_nonfaulty hQ
+    (bounds.imp (transport c.previous) (transport c.current))
+  obtain ⟨Z, hZ, a, ha, hau, haT⟩ := hnames u hu
+  refine Or.inr ⟨k, hk, Z, hZ, a, ha, ?_, haT⟩
+  intro hf
+  apply huf
+  exact Finset.mem_map.mpr ⟨run.2.key u, by simpa only [hau] using hf, by simp⟩
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
