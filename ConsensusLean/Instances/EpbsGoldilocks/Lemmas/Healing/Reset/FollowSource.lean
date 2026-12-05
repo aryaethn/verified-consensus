@@ -7,6 +7,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
@@ -138,6 +139,67 @@ def WindowFastCarry (r : (epbsSystem ep V).Run) (g b : Time) (s₀ N M : Nat) (t
   evtTime r k ≤ slotStart r N →
   ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧
     Goldilocks.Anc (HonestBlocks r) L D
+
+/-- Moving a live lock in the current domain preserves its slot and fast bit and puts its
+beacon below the stored lock's beacon. This transfer needs no agreement on the payload status
+used by a later walk. -/
+theorem liveLock_ancestor_of_stored (hclean : CleanRun r) {y : V} {j p : Nat}
+    (hy : r.2.point.HonestAt y (evtTime r j))
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {l : Lock} (hl : l ∈ AC.live (Family.params (Reads.atCut r y j)) (eraseState e.acPre)
+      (eraseFrame (fgBeforeCall r y j p).toFrame) (evtTime r j))
+    {L : Beacon (Fintype.card V)} (hL : L ∈ HonestBlocks r) (hLr : L.root = l.target.root) :
+    ∃ m ∈ e.acPre.locks, m.slot = l.slot ∧ m.fast = l.fast ∧
+      ∃ P ∈ HonestBlocks r, P.root = m.target.root ∧ Anc (HonestBlocks r) L P := by
+  obtain ⟨m, hm, _, _, hslot, hfast, _, _, hbelow⟩ := AC.mem_live hl
+  obtain ⟨L', hL', hL'r⟩ := AC.live_root hl
+  obtain ⟨X, hX, rfl⟩ := hL'
+  have hr := reachable_fgBeforeCall (r := r) y j p
+  have hsub := fgBeforeCall_honestBlocks hclean.1
+    (isCall_of_log_index (List.getElem?_eq_some_iff.mp he).1).1 hy (p := p)
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2
+    (S := HonestBlocks r) fun _ ⟨z, i, _, _, _, _, _, h⟩ =>
+      FGProjection.RunCuts.mem_heldBlocks.mpr ⟨z, i, h⟩
+  obtain rfl : X = L := hcoh.1 (hsub hX.1) hL (hL'r.trans hLr.symm)
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root)
+      (fgBeforeCall r y j p).toFrame.tree :=
+    (Store.accepted_tree _ _ _ _ hr).2.1.1.mono fun _ h => h.1
+  have htarget : l.target = ⟨(eraseBlock X).root, l.target.status⟩ := by
+    rw [hL'r]
+  rw [htarget] at hbelow
+  obtain ⟨C, _, hCr, hLC⟩ := anc_of_extends (AC.erase_injOn hr) ⟨X, hX, rfl⟩ hbelow
+  obtain ⟨P, hP, hPC, hLP⟩ := anc_of_anc_erase hinj hX hLC
+  exact ⟨m, hm, hslot.symm, hfast.symm, P, hsub hP.1, by rw [← hCr, ← hPC]; rfl,
+    hLP.mono (fun _ h => hsub h.1)⟩
+
+/-- It suffices to carry the stored fast locks at the logged pre-state: the live read can
+shorten a lock's beacon line, but cannot move it to a different branch. -/
+theorem windowFastCarry_of_stored {g b : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)}
+    (carry : HealthyRun r g → NetService r g b → CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon →
+      FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+      max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+      ∀ y j (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
+      r.2.point.HonestAt y (evtTime r j) → (eventLog r y j)[p]? = some e →
+      slotStart r (s₀ + 2 * ep.k) ≤ evtTime r j → evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC →
+      ∀ (m : Lock), m ∈ e.acPre.locks → m.fast →
+      (Family.params (Reads.atCut r y j)).slot (evtTime r j) ≤ m.slot + 2 →
+      ∀ P ∈ HonestBlocks r, P.root = m.target.root →
+      ∀ w k q e' ℓ, r.2.point.HonestAt w (evtTime r k) →
+      (eventLog r w k)[q]? = some e' → e'.cut = .ac ℓ → ℓ.call = .proposal →
+      ℓ.frame = (fgBeforeCall r w k q).toFrame →
+      ∀ d h, ((epbsAC (Family.params (Reads.atCut r w k))).proposal
+        e'.acPre ℓ.frame (evtTime r k)).2 = some (d, h) →
+      slotStart r ((Family.params (Reads.atCut r y j)).slot (evtTime r j) + 2) ≤ evtTime r k →
+      evtTime r k ≤ slotStart r N →
+      ∃ D ∈ ℓ.frame.tree, eraseBlock D = d.head ∧ D ∈ HonestBlocks r ∧ Anc (HonestBlocks r) P D) :
+    WindowFastCarry r g b s₀ N M top J := by
+  intro hh hn hc hb hW hg hNb y j p e hy he hj hhi l hl hf hs L hL hLr
+    w k q e' ℓ hw he' hcut hcall hframe d h hd hk hkN
+  obtain ⟨m, hm, hms, hmf, P, hP, hPr, hLP⟩ := liveLock_ancestor_of_stored hh.1 hy he hl hL hLr
+  obtain ⟨D, hD, hDe, hDH, hPD⟩ := carry hh hn hc hb hW hg hNb y j p e hy he hj hhi
+    m hm (hmf.symm ▸ hf) (hms.symm ▸ hs) P hP hPr w k q e' ℓ hw he' hcut hcall hframe d h hd hk hkN
+  exact ⟨D, hD, hDe, hDH, hLP.trans hPD⟩
 
 /-- **Later proposals above an unfinalized report** (the body of D2's `FollowAboveFinality`),
 from the frame-window fast-lock carry: the report's raw source lies below the block named by
