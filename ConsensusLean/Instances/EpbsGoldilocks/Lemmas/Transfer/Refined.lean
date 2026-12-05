@@ -2170,11 +2170,18 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
         (AC.splitCount sp A q.frame (sp.slot q.time) false B) dq A.holds id = ap.status)
     {R : Beacon sp.n} {u : Status} (hR : R ∈ q.frame.tree) (hBindQ : ChildBinds R Q u)
     (hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨R.root, u⟩)
-    (hStatus : ∀ B C st, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C st →
-      Extends q.frame aq ⟨B.root, st⟩ → Extends q.frame ap ⟨B.root, st⟩ →
+    (hSplitDomains : ∀ B ∈ q.frame.tree, B.slot ≤ k →
+      (dp ⟨B.root, .full⟩ ↔ dq ⟨B.root, .full⟩) ∧ (dp ⟨B.root, .empty⟩ ↔ dq ⟨B.root, .empty⟩))
+    (hParentViable : ∀ B ∈ q.frame.tree, B.slot < k →
+      (ForkChoice.parentViable p.frame B ↔ ForkChoice.parentViable q.frame B))
+    (hFrozenPtc : ∀ w t, (w, t) ∈ A.ptc → w.slot = k →
+      t < Goldilocks.AC.freeze sp (k + 1) → P.ptc.counts w)
+    (hLivePtc : ∀ w t, (w, t) ∈ P.ptc → w.slot = k → A.ptc.counts w)
+    (hProposerStatus : ∀ B C st, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C st →
+      Extends q.frame ap ⟨B.root, st⟩ →
       Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
-      chooseStatus q.frame aq (k + 1) B q.heads (AC.splitCount sp A q.frame (k + 1) false B)
-        dq A.holds id = st) :
+      chooseStatus p.frame ap (k + 1) B p.heads (AC.splitCount sp P p.frame (k + 1) true B)
+        dp P.holds id = st) :
     (AC.walk sp A q.frame q.time false).2.1 = ⟨Q.root, .pending⟩ := by
   have hpDom : (AC.walk sp P p.frame p.time true).1.tallies.head?.bind Tally.walkDomain =
       some (ap, dp) := by rw [show _ = _ from hP]; exact hp
@@ -2210,12 +2217,40 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
   · intro a d hd
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hd.symm.trans hqDom))
     exact hAnchor
-  intro a d hd B C st hB hC hBind hCast hProposer hCQ
+  intro a d hd B C st hB hC hBind _ hProposer hCQ
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hd.symm.trans hqDom))
   rw [hViews, hQs]
   have hCd := hDomain C hC hCQ
-  refine ⟨hStatus B C st hB hC hBind hCast hProposer hCQ, ?_⟩
   have hSupport := tally_proposer_support sp P hP hTime
+  have hBs : B.slot < k + 1 := hBind.2.1.trans_le (hSlots C hC)
+  have hBs' := Nat.lt_succ_iff.mp hBs
+  have ⟨hFull, hEmpty⟩ := hSplitDomains B hB hBs'
+  have hChosen := hProposerStatus B C st hB hC hBind hProposer hCQ
+  refine ⟨?_, ?_⟩
+  · rcases hBs'.lt_or_eq with hOld | hFresh
+    · rw [← walk_eq_of_views_and_domain sp hP hA hp hq hRoot hΦ.1 hTree (earlier B hB hBs)
+        hBs' hView hSupport (fun he => (hOld.ne he).elim) hFull hEmpty
+        (fun _ => hParentViable B hB hOld)]
+      exact hChosen
+    · have hCslot : C.slot = k + 1 := by
+        have := hBind.2.1
+        have := hSlots C hC
+        omega
+      have hCQ' := hUnique C hC hCslot
+      have hBound : AC.fullBound sp A q.frame (k + 1) B ↔ st = .full := by
+        constructor
+        · rintro ⟨D, hD, hBD⟩
+          have hDC := (hUnique D hD.1 hD.2.1).trans hCQ'.symm
+          exact child_binding_unique hBind (hDC ▸ hBD)
+        · intro he
+          exact ⟨Q, hCastTime ▸ hProposal, hCQ' ▸ he ▸ hBind⟩
+      have hResolved : st ≠ .pending := by
+        intro he
+        rw [he] at hBind
+        exact hBind.2.2
+      exact walk_parent_split_eq sp hP hA hp hq hRoot hΦ.1 hTree (earlier B hB hBs)
+        hFresh hView hSupport hFull hEmpty (hFresh.symm ▸ hFrozenPtc) (hFresh.symm ▸ hLivePtc)
+        hChosen hBound hResolved
   rcases (hSlots C hC).lt_or_eq with hCs | hCs
   · have hCs' := Nat.lt_succ_iff.mp hCs
     have hPrefix :=
