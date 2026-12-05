@@ -592,7 +592,7 @@ theorem fastLocksComparable_of_drained_carry (hv : (epbsSystem ep V).Valid r) [N
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hgst := gstSlot_add_le_of_drained hD
   rw [toNat_max_ediv g _ (by positivity)] at hgst
-  refine fastLocksComparable_of_drained_reset hv hnc hD hC hs hij hCH hcut hy hz hW hseed hnext
+  refine fastLocksComparable_of_drained_reset_at hv hnc hD hC hs hij hCH hcut hy hz hW hseed hnext
     fun v n hn hvn hts l hl hf hk h2 hH => ⟨hcarry v n hn hvn hts l hl hf hk h2 hH, ?_⟩
   have hkk : (Family.params (Reads.atCut r v n)).k = ep.k := rfl
   have hlH : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n :=
