@@ -7,6 +7,8 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViableHead
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
@@ -244,6 +246,42 @@ theorem store_slot_le (hv : (epbsSystem ep V).Valid r) (y : V) {k m : Nat}
       rw [Int.toNat_eq_zero.mpr (le_of_lt (not_le.mp h0))]; rfl
     rw [h']
     exact Nat.zero_le _
+
+/-- **A ready payload stays ready through every node step**: envelopes and observations only
+grow in the AC calls (`AC.envelopes_step`, `AC.obs_step`) and are untouched elsewhere; the
+`R` premise of `lockWin_step` for a FULL candidate. -/
+theorem readyPayload_step (b : Beacon (Fintype.card V)) (ok : Wire.Object (Fintype.card V) → Prop)
+    (G : Time → Prop) :
+    Family.NodeStepOn (ep := ep) (p := Model.pubOf r.1) ok G
+      (fun L => ReadyPayload b L.node.ac.holds L.node.ac.sampled id) := by
+  have grow : ∀ {A A' : State (Fintype.card V)}, (∀ e ∈ A.envelopes, e ∈ A'.envelopes) →
+      (∀ o ∈ A.observations, o ∈ A'.observations) →
+      ReadyPayload b A.holds A.sampled id → ReadyPayload b A'.holds A'.sampled id :=
+    fun he ho ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ => ⟨P, ⟨u, he _ hu⟩, hb, ⟨w, ho _ hw⟩⟩
+  have call : ∀ (L : Family.Local ep (Model.pubOf r.1))
+      (nd : Goldilocks.NodeState (epbsAC (Family.params L))) (τ : Time)
+      (c : (epbsAC (Family.params L)).Call), c ≠ .restart → nd.ac = L.node.ac →
+      ReadyPayload b L.node.ac.holds L.node.ac.sampled id →
+      ReadyPayload b (Goldilocks.Node.acCall L.key nd τ c).1.ac.holds
+        (Goldilocks.Node.acCall L.key nd τ c).1.ac.sampled id := by
+    intro L nd τ c hc hnd h
+    have hV := (AC.envelopes_step (sp := Family.params L) nd.ac (Goldilocks.Node.frame nd) τ
+      L.key c hc).1
+    have hO := AC.obs_step (sp := Family.params L) nd.ac (Goldilocks.Node.frame nd) τ L.key c hc
+    exact grow (fun e he => hV e (hnd ▸ he)) (fun o ho => hO o (hnd ▸ ho)) h
+  refine ⟨fun L U _ _ hq _ hn => hn ▸ hq, fun L U _ _ hq _ _ ⟨tal, dec, rcp, inp, blk, ha⟩ => ?_,
+    fun L m _ _ hq _ _ => call L L.node L.time (.message m) nofun rfl hq,
+    fun L B _ _ hq _ _ => ?_, fun L a _ _ hq _ => hq,
+    fun L t _ _ hq _ => call L L.node t .tick nofun rfl hq⟩
+  · rw [ha]; exact hq
+  · dsimp only
+    unfold Goldilocks.Node.onBlock
+    split
+    · exact hq
+    split
+    · exact hq
+    · rename_i fg' _
+      exact call L {L.node with fg := fg'} L.time (.block B) nofun rfl hq
 
 end Consensus.EpbsGoldilocks
 
