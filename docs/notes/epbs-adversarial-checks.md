@@ -744,3 +744,65 @@ The question: does the ePBS Sleepy regime constrain the slot-s HEAD committee du
   a separate question.
 - **Process.** This is a trusted-surface Spec change: `Trusted-surface:` line, snapshot
   regeneration and fidelity read-back.
+
+## 8. Skipped children in the cast-walk replay
+
+The question: on the replayed walk from the anchor to a slot-s proposal Q, every skipped child C
+(slot < s, parent a viable head) needs either (i) a protected source at or above C's slot, or
+(ii) direction from C. Can both fail?
+
+### Stock comparison (Goldilocks)
+
+- **Stock never looks for a protected source above C.**
+  - The voter's walk replays the proposer's walk.
+  - `proposer_voters_agree_of_honest_max`
+    (`ConsensusLean/Instances/Goldilocks/Lemmas/Growing/AC/Agree.lean:80`) shows that for every
+    block of slot ≤ s, the voter's opponents in its merged view (`mergedVoteView`,
+    `Spec/AC/Views.lean:147-154`) are a subset of the proposer's opponents in its payload view.
+  - At the deadline the two are equal.
+- **Why that suffices.**
+  - Stock's eligibility (`Spec/AC/ForkChoice.lean:30-33`) has the same three arms as ePBS's
+    `headWalk` gate.
+  - So a child the proposer's walk took by strict majority is also taken by strict majority at
+    the voter.
+- **The ePBS mirror is S3 `Lemmas/AC/Agree`.** Its lemmas are `views_merge_declared` (`:304`),
+  `opponents_mono_merge` (`:521`) and `walk_eq_of_views_and_domain` (`:712`). The frozen
+  `AdmissionService` (`Milestones/Statements/Service.lean`, `AdmissionSync` in `Agree.lean:34-41`)
+  supplies their input.
+
+### Verdict
+
+- **(ii) always holds, but its source is the proposer's walk, not an older protected block.** No
+  counterexample, and no frozen statement is affected; this is a proof-route issue only.
+- **Every skipped C on Q's path is on Q's parent's path.**
+  - Q's parent is the slot-s proposer's walk head, and C.slot < s.
+  - So the proposer's own walk crossed C. Since C is not current-slot, its gate held either by a
+    strict majority score, or because C's parent was not a viable head.
+- **The voter has at least the proposer's direction for C.**
+  - `AdmissionService` puts every slot-(s−1) HEAD admitted by an honest node before the freeze
+    `ts s − Δ` into the proposer's declaration, or two equivocating signatures of that seat.
+  - The voter's view is its pool up to that freeze, merged with the unique proposal's declaration.
+  - So the voter's participants are a subset of the proposer's, and its support contains the
+    proposer's (resolved, see below).
+  - Hence a strict majority for C at the proposer is a strict majority at the voter.
+  - That is the `hMajority` and `hDirection` input of `skipped_comparison_of_directional_votes`,
+    with `ap` the proposer's head.
+- **(i) is not needed.** When the protected source is older than C, the honest slot-(s−1) votes
+  can split above it. One example: a faulty slot-(s−1) proposer releases C at
+  `ts(s−1) + Δ − 1` to some voters. Then only the proposer's count discriminates, and it does so
+  exactly at C.
+
+### Residual obligations (argued, not checked)
+
+- **Viability agreement.** The non-viable-parent arm needs C's parent to be non-viable in the
+  voter's frame too. Otherwise the voter needs the majority the proposer never had. Stock
+  assumes equal frames below s (`heq` in the lemma above); ePBS needs the same, including
+  `viableHeads`. This is (C)/FG-height territory again: viability differs only through an
+  off-line justification.
+- **Resolution, which is ePBS-only (envelopes).** Declared votes count as support at the voter
+  only when resolved (`Declaration.merge` with `headStamp < ⊤`). A FULL target needs the
+  envelope.
+  - At the HEAD deadline this holds: every envelope the proposer resolved was relayed by
+    `ts s + Δ − 1`.
+  - An early cast happens only once the walk already reaches Q, so an unresolved vote can only
+    delay the cast to the deadline, never redirect it.
