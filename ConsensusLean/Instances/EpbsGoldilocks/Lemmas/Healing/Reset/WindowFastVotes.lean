@@ -16,6 +16,8 @@ import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarryLater
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.HealedSameSlot
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -437,6 +439,82 @@ theorem fgAtCast_writtenLock (hv : (epbsSystem ep V).Valid r)
     fgBeforeCall_honestBlocks hv hjlen hvj (Store.cache_invariants _ _ _ _ hr).1
   refine ⟨_, hXH, by rw [hframe]; rfl, ?_⟩
   exact anc_comparable_of_common hinj (hRT.trans hTW) hFW
+
+/-! ### Slow locks: the written locks of any kind -/
+
+/-- **The written locks of floor `σ` held by `z`, fast or slow**: `WrittenLock` without
+`l.fast`, with the writer's optimistic reads writing fast locks only. A held slow lock has a
+regular writer (`slowLock_regular_writer`). -/
+abbrev WrittenAny (r : (epbsSystem ep V).Run) (σ : Nat) (z : Time) : Lock → Nat → Prop :=
+  fun l n => (∃ v k q x, WrittenBy r l n v k q x ∧ (q.kind = .optimistic → l.fast = true) ∧
+    FastWriter r l v k q) ∧ σ ≤ l.slot ∧ n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z
+
+theorem writtenAny_of_writtenLock {σ : Nat} {z : Time} {l : Lock} {n : Nat}
+    (h : WrittenLock r σ z l n) : WrittenAny r σ z l n := by
+  obtain ⟨⟨v, k, q, x, hW, hFW⟩, hf, hσ, hn, hz⟩ := h
+  exact ⟨⟨v, k, q, x, hW, fun _ => hf, hFW⟩, hσ, hn, hz⟩
+
+/-- An honest block of the genesis root is the parentless genesis block. -/
+private theorem honest_genesis_parentless {C : Beacon (Fintype.card V)}
+    (hC : C ∈ HonestBlocks r) (hCr : C.root = ep.genesisRoot) : C.parent = none := by
+  obtain ⟨y, i, -, -, -, -, -, hCi⟩ := hC
+  have hacc := Goldilocks.Store.accepted_tree _ _ _ _
+    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
+  have hCg := hacc.2.1.1 hCi hacc.2.2.1 (show C.root = _ from hCr)
+  rw [hCg]; rfl
+
+/-- A node run-above a non-genesis node is off genesis. -/
+private theorem root_ne_genesis_of_runExtends (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {y x : Node} (h : RunExtends r y x)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = y.root)
+    (hg : y.root ≠ ep.genesisRoot) : x.root ≠ ep.genesisRoot := by
+  intro hx
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  obtain ⟨B0, -, hE⟩ := runExtends_iff.mp h
+  have hE' : Extends ⟨HonestBlocks r, B0, ∅⟩ ⟨P.root, y.status⟩ x := by rw [hPr]; exact hE
+  obtain ⟨C, hC, hCr, hPC⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B0, ∅⟩) hinj hP hE'
+  have hpar := honest_genesis_parentless hC (hCr.trans hx)
+  obtain rfl : P = C := by
+    rcases Relation.ReflTransGen.cases_tail hPC with h | ⟨D, -, hDC⟩
+    · exact h.symm ▸ rfl
+    · obtain ⟨-, -, hp⟩ := hDC
+      rw [hpar] at hp
+      cases hp
+  exact hg (hPr.symm.trans (hCr.trans hx))
+
+/-- **A written lock's counted ballot, fast or slow**: a horizon-honest ballot of its slot,
+emitted before the holding cut, run-above its target. Fast locks: `fastWriter_countedBallot`;
+slow locks have a regular writer, and its majority meets an honest relayed supporter
+(`slowCarry_regularSupporter_of_service`). -/
+theorem writtenAny_counted (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    (hzH : z ≤ r.2.horizon)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ)
+    (hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat)) {l : Lock} {n : Nat}
+    (hl : WrittenAny r σ z l n) :
+    (∃ R ∈ HonestBlocks r, R.root = l.target.root) ∧
+      ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧ RunExtends r l.target a.target ∧
+        BallotAbove r l.target.root a ∧ r.2.point.HonestAt (r.2.key a.signer) r.2.horizon := by
+  obtain ⟨⟨v, k, q, x, hW, hko, hFW⟩, hσ, hn, hnz⟩ := hl
+  by_cases hf : l.fast = true
+  · exact writtenLock_counted hv hnc hzH hCH ⟨⟨v, k, q, x, hW, hFW⟩, hf, hσ, hn, hnz⟩
+  obtain ⟨hkn, hkl, hvh, hq, hqs, -, hc, hlx⟩ := writtenBy_iff.mp hW
+  have hk : q.kind = .regular := by
+    rcases Compat.confirms_iff.mp hc with ⟨h, -⟩ | ⟨h, -⟩
+    · exact h
+    · exact absurd (hko h) hf
+  have hkz : r.2.cutTime (k + 1) ≤ z := (cutTime_le hv (by omega) hn).trans hnz
+  have hR := regularRead_of_confirms hkl hvh hq hk hqs hc
+  have hg' : g ≤ 4 * r.1.ΔAC * (l.slot - 1 : Nat) :=
+    hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (show σ - 1 ≤ l.slot - 1 by omega))
+      (by have := r.1.ΔAC_pos; positivity))
+  obtain ⟨a, -, j, hjk, ha, has, hah, hax⟩ :=
+    slowCarry_regularSupporter_of_service hv hnet hzH hH hR hkz (by omega) hg'
+  have hla := runExtends_trans hlx (runExtends_of_tally hv hkl hvh hq hax)
+  obtain ⟨hRb, hab⟩ := ballotAbove_of_runExtends' hv hnc ha hla
+  exact ⟨hRb, a, j, by omega, ha, has, hla, hab, hah⟩
 
 end Consensus.EpbsGoldilocks
 
