@@ -14,6 +14,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Carrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.HonestBallots
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
@@ -395,6 +396,40 @@ theorem final_child_best_of_proposer_tip_subset {sp : Goldilocks.AC.ACParams}
     (congrArg Finset.card hView.1.symm)
     (score_eq_of_shared_support hΨ hΦ hRooted hSub hView hSupport hDp hDs' .pending).symm
 
+/-- A resolved status cannot receive singleton HEAD support at its own slot. -/
+private theorem proposer_fresh_support_off_split {sp : Goldilocks.AC.ACParams} {P : State sp.n}
+    {p : Tally sp.n} (hP : WalkInput sp p true P) {k : Nat} (ht : sp.slot p.time = k + 1)
+    (hFin : p.frame.tree.Finite) (hRoot : Set.InjOn Goldilocks.Block.root p.frame.tree)
+    {B : Beacon sp.n} (hB : B ∈ p.frame.tree) (hs : B.slot = k) {s : Status}
+    (hne : s ≠ .pending) {v : HeadVote sp.n} (hv : v ∈ p.heads.support) :
+    ¬ Extends p.frame ⟨B.root, s⟩ v.target := by
+  classical
+  obtain ⟨D, hD, hDr, hDs⟩ := tally_proposer_support sp P hP ht v hv
+  have hViews : AC.views sp P p.frame p.time true = p.heads :=
+    congrArg Tally.heads (List.cons.inj hP).1
+  rw [← hViews] at hv
+  have hv : v ∈ (P.headView p.frame k ⊤).support := by simpa [AC.views, ht] using hv
+  obtain ⟨hheld, hstamp⟩ := Finset.mem_filter.mp hv
+  have vs : v.slot = k := by
+    simp only [List.mem_toFinset, List.mem_map, List.mem_filter, decide_eq_true_eq] at hheld
+    obtain ⟨⟨w, t⟩, ⟨_, hw, _⟩, rfl⟩ := hheld
+    exact hw
+  intro hpath
+  obtain ⟨E, hE, hEr, hBE⟩ := slot_le_of_extends hRoot hpath hB rfl
+  obtain rfl := hRoot hE hD (hEr.trans hDr.symm)
+  have heq : E.slot = k := le_antisymm hDs (hs ▸ hBE)
+  have hr := root_eq_of_extends_slot hRoot hB hpath hE hEr (hs.symm ▸ hDs)
+  unfold State.headStamp at hstamp
+  split at hstamp
+  · rename_i hshape
+    obtain ⟨X, hX, hXr, _, hXp⟩ := hshape
+    obtain rfl := hRoot hX hE (hXr.trans hEr.symm)
+    have hvEq : v.target = ⟨B.root, .pending⟩ :=
+      (Node.mk.injEq ..).mpr ⟨hr, hXp (heq.trans vs.symm)⟩
+    have hback := split_extends hB .pending s (fun h => (h rfl).elim)
+    exact hne (congrArg Node.status (extends_antisymm hFin hRoot (hvEq ▸ hpath) hback))
+  · exact (not_top_lt hstamp).elim
+
 /-- A nontrivial path to the proposal's PENDING node ends at its unique binding edge; with
 the cast line below the binding parent shared, the path reaches it in the smaller frame. -/
 theorem extends_proposer_tip_of_line {n : Nat} {Φ Ψ : Frame n}
@@ -465,7 +500,10 @@ theorem walk_eq_pending_of_proposer_comparisons_subset {sp : Goldilocks.AC.ACPar
     (hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨R.root, u⟩)
     (hSplitF : ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .empty →
       Extends q.frame ap ⟨B.root, .empty⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
-      dq ⟨B.root, .full⟩ → dp ⟨B.root, .full⟩)
+      dq ⟨B.root, .full⟩ →
+      (B.slot = k ∧ directMajority B (AC.splitCount sp A q.frame (k + 1) false B) ∨ B.slot < k ∧
+        OlderFullWins q.frame q.heads B) →
+      dp ⟨B.root, .full⟩)
     (hSplitE : ∀ B C, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C .full →
       Extends q.frame ap ⟨B.root, .full⟩ → Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
       dq ⟨B.root, .empty⟩ → dp ⟨B.root, .empty⟩)
@@ -595,9 +633,28 @@ theorem walk_eq_pending_of_proposer_comparisons_subset {sp : Goldilocks.AC.ACPar
       (fun he => hSplitE B C hB hC (he ▸ hBind) (he ▸ hProposer) hCQ)
       (fun he => ?_) hPHeld
       (fun s => score_eq_of_shared_support hΨ hΦ hRooted hSub hView hSupport hBp hBs' s)
-      (congrArg Finset.card hView.1) (fun _ => hParent.symm) ?_ ?_
+      ?_ (congrArg Finset.card hView.1) (fun _ => hParent.symm) ?_ ?_
     · obtain ⟨E, hHeld, hBinds, -⟩ := hReady B hB (he ▸ hPath)
       exact ⟨E, hHeld, hBinds⟩
+    · intro hFresh
+      rw [← score_eq_of_shared_support hΨ hΦ hRooted hSub hView hSupport hBp hBs',
+        ← score_eq_of_shared_support hΨ hΦ hRooted hSub hView hSupport hBp hBs']
+      classical
+      unfold Declaration.score
+      congr 1
+      ext v
+      have hOff {s : Status} (hs : s ≠ .pending) :
+          ¬ ∃ a ∈ p.heads.support, a.signer = v ∧ Extends p.frame ⟨B.root, s⟩ a.target :=
+        fun ⟨a, ha, _, hpath⟩ => proposer_fresh_support_off_split hP hTime hPFin hRoot
+          hBp hFresh hs ha hpath
+      simp only [Finset.mem_filter]
+      split
+      · rfl
+      · refine and_congr_right (fun _ => ⟨?_, ?_⟩)
+        · rintro ⟨a, ha, hs, hpath⟩
+          exact (hOff (s := .full) (by decide) ⟨a, hs, ha.2, hpath⟩).elim
+        · rintro ⟨a, ha, hs, hpath⟩
+          exact (hOff (s := .empty) (by decide) ⟨a, hs, ha.2, hpath⟩).elim
     · intro hFresh he hm
       have hCslot : C.slot = k + 1 := by have := hBind.2.1; have := hSlots C hC; omega
       have hBound : AC.fullBound sp A q.frame (k + 1) B :=
@@ -688,7 +745,7 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
   have hRs := Nat.lt_succ_iff.mp (hBind.2.1.trans_eq hQs)
   have hRp : R ∈ p.frame.tree := hLine R hR hRs (.single ⟨hR, hMem, hBind.1⟩)
   have hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨R.root, u⟩ :=
-    recorded_proposer_tip_of_binding hQs hQ.1 hp hpk hFrameP hRp hBind hResolved
+    recorded_proposer_tip_of_binding hQs hQ.1 hp hpk hFrameP hRp hBind (Or.inl hResolved)
   obtain ⟨A, hA, ⟨self, e, he, hem⟩, hTime, hProposal, hPtc, hReady⟩ := hCast
   have hRawS : ∀ X ∈ q.frame.tree, X.slot ≤ k → X ∈ castWalkSet A q → X ∈ p.frame.tree := by
     intro X hX hXs hXS
@@ -718,7 +775,8 @@ theorem deadline_walk_of_proposer_replay_of_subset {V : Type} [Fintype V] [Decid
       exact ⟨E, hHeld, hBinds, t, hObs⟩)
     ⟨Q, hQViable, hMem, .refl, Or.inr ⟨Q, hMem, hTime.symm, .refl⟩⟩
     hPrefixStatus hPrefixChild hPrefixEnd hR hBind hTip
-    hSplitF hSplitE hFrozenPtc hLivePtc
+    (fun B C hB hC hBC hStart hEnd hD _ => hSplitF B C hB hC hBC hStart hEnd hD)
+    hSplitE hFrozenPtc hLivePtc
   refine ⟨hWalk, tryHead_target_of_ready_walk hFrameQ.coherent.1 hMem hTime.symm hWalk ?_ he hem⟩
   intro B hB hp
   have hd : q.time = sp.ts (sp.slot q.time) + sp.Δ := by rw [hTime]; exact ht
