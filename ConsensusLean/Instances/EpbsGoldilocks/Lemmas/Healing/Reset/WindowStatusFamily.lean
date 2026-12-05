@@ -3,6 +3,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Window
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.WindowStatusCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SlowCarryWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFirstCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastViewCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -105,6 +107,40 @@ theorem olderSlowCarry_of_window_seed {g : Time} {s₀ N M : Nat} {top : Prop}
   olderSlowCarry_of_window hh hnet hb hW hg hmargin hB hBs₀ hcasts hDom hAnc hSt hC hCN hBC
     (slowTargetInProposerFrame_iff.mpr
       (slowTargetInProposerFrame_of_window hh hnet hb hW hg hB hBs₀ hcasts hC hCN hBC))
+
+/-- **The status cover at one cast for the written locks** (the per-cast cover premise of
+`statusCarry_at_cast_of_parts`): for a FULL or EMPTY source `L` of `WrittenAny r σ z` and an
+honest cast `c` of a later slot at event `j`, above `L`'s beacon, given BallotAbove for the
+ballots before `j` (the prior hypothesis of `StatusCarryStepIH`) and `StatusPrior`. The first
+successor from `statusFirstCover_writtenAny`, later slots from `statusCoverLater_of_prior`. -/
+theorem statusCoverAt_writtenAny (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    (hzH : z ≤ r.2.horizon)
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {σ : Nat} (hCH : CommitteeHonestHalf r σ) (hσ1 : 1 ≤ σ)
+    (hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat)) {L : Lock} {n : Nat} (hL : WrittenAny r σ z L n)
+    (hst : L.target.status ≠ .pending) {c : HeadVote (Fintype.card V)} {j : Nat}
+    (hc : EmittedAt r c j) (hjz : r.2.cutTime (j + 1) ≤ z) (hlt : L.slot < c.slot)
+    (hab : BallotAbove r L.target.root c)
+    (hprev : ∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot →
+      BallotAbove r L.target.root b)
+    (hprior : StatusPrior r (WrittenAny r σ z) z j) :
+    ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
+      (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+        (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+          Extends q.frame L.target v.target) ∧
+        K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
+          2 * S.card) ∨ RunExtends r L.target ⟨q.frame.F.root, .pending⟩ := by
+  by_cases h1 : c.slot = L.slot + 1
+  · exact statusFirstCover_iff.mp
+      (statusFirstCover_writtenAny hv hnc hnet hzH hH hCH hσ1 hgσ) L n hL hst c j hc hjz h1 hab
+  · have hΔ := r.1.ΔAC_pos
+    have hgL : g ≤ 4 * r.1.ΔAC * L.slot :=
+      hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (show σ - 1 ≤ L.slot by
+        have := hL.2.1; omega)) (by linarith))
+    exact statusCoverLater_of_prior hv hnc hH hnet hzH hL hgL hst hc hjz (by omega) hprev hprior
 
 end Consensus.EpbsGoldilocks
 
