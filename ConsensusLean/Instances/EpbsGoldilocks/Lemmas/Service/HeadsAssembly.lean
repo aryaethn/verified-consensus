@@ -13,6 +13,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.CastLockLines
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineHeads
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.CatchUp
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalLockLines
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotDrained
@@ -94,8 +96,8 @@ the cast witness, the proposal viable at the caster, the proposal's parent viabl
 same-slot casts by strong induction over cast events; caster-to-proposer viability on old blocks
 (5a, `sharedViable_of_cast`). Named inputs: the older slow carry (`hSlow`, as in
 `castLockLines`), and per honest deadline cast (`hrest`) the older-split
-condition, the score views, and the cast's prefix and split inputs (item 10); the PTC inputs
-from `deadline_ptc_of_castState`. -/
+condition and the cast's prefix and split inputs (item 10). The score views (item 7) are
+`deadline_heads_agree_of_net`, the PTC inputs `deadline_ptc_of_castState`. -/
 theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
@@ -118,12 +120,6 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
             q.heads.participants.card < 2 * q.heads.score (Extends q.frame ⟨C.root, .full⟩) true ∨
             q.heads.score (Extends q.frame ⟨C.root, .full⟩) true <
               q.heads.score (Extends q.frame ⟨C.root, .empty⟩) true) ∧
-        p.heads.participants.card = q.heads.participants.card ∧
-        (∀ Y ∈ p.frame.tree, Y.slot ≤ k →
-          (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F Y) →
-          (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F Y) → ∀ s : Status,
-            p.heads.score (Extends p.frame ⟨Y.root, s⟩) true =
-              q.heads.score (Extends q.frame ⟨Y.root, s⟩) true) ∧
         let P := eraseState (proposalRead ep r i (r.2.key Q.proposer)
           (4 * r.1.ΔAC * (k + 1 : Nat))).node.ac
         ∀ A ap aq dp dq, WalkInput sp q false A →
@@ -185,6 +181,46 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
       (by change g ≤ slotStart r Q.slot; linarith only [hg0, le_max_left g 0])
     refine committeeHonestHalf_iff.mp hFk Q.slot le_rfl ?_
     exact (hv.in_horizon _ (List.mem_of_getElem? hQ.1.1)).2
+  -- the proposer is ready at the proposal
+  have hready : ReadyRead ep r (r.2.key Q.proposer) (evtTime r i) := by
+    have hti : evtTime r i = slotStart r Q.slot := proposed_evtTime hQ.1
+    have hgs : g ≤ slotStart r s := (gst_le_of_drained hD).trans (mul_le_mul_of_nonneg_left
+      (by exact_mod_cast (show u - ep.k ≤ s by omega)) hL.le)
+    have hAw := deadline_proposer_awake hh hQ hs1 hgs
+    have hHor : slotStart r Q.slot ≤ r.2.horizon :=
+      (hv.in_horizon _ (List.mem_of_getElem? hQ.1.1)).2
+    have hQt : slotStart r Q.slot = slotStart r (s + 1) := by rw [hs1]
+    refine readyRead_of_healthy hh.2.2 ⟨?_, ?_, ?_, ?_⟩ ?_
+    · rw [hti]; change (0 : Time) ≤ 4 * r.1.ΔAC * (Q.slot : Time); positivity
+    · rw [hti]; exact hHor
+    · exact fun hf => hQ.2 (r.2.point.faultyAt_mono (by rw [hti]; linarith) hf)
+    · intro w h1 h2
+      refine hAw w ?_ ?_
+      · have : slotStart r s ≤ slotStart r (s + 1) := mul_le_mul_of_nonneg_left
+          (by exact_mod_cast Nat.le_succ s) hL.le
+        rw [hti, hQt] at h1; linarith
+      · rw [hti, hQt] at h2; exact h2
+    · -- the catch-up has elapsed: `ts(Q)` is many slots after `max g 0`
+      have hc : (epbsSystem ep V).cDur (epbsContract ep) r = 19 * r.1.ΔAC := rfl
+      rw [hc, hti]
+      set m := ((max g 0) / (4 * r.1.ΔAC)).toNat
+      have hm0 : 0 ≤ max g 0 / (4 * r.1.ΔAC) := Int.ediv_nonneg (le_max_right g 0) hL.le
+      have hm1 : max g 0 < (max g 0 / (4 * r.1.ΔAC) + 1) * (4 * r.1.ΔAC) :=
+        Int.lt_ediv_add_one_mul_self _ hL
+      have hm2 : ((m : Nat) : Time) = max g 0 / (4 * r.1.ΔAC) := Int.toNat_of_nonneg hm0
+      have hm3 : ((m + 12 : Nat) : Time) ≤ (Q.slot : Time) := by exact_mod_cast (by omega)
+      have hm4 := mul_le_mul_of_nonneg_left hm3 hL.le
+      push_cast at hm4
+      rw [hm2] at hm4
+      change max g 0 + 19 * r.1.ΔAC + 1 ≤ 4 * r.1.ΔAC * (Q.slot : Time)
+      rw [add_mul, one_mul, mul_comm (max g 0 / (4 * r.1.ΔAC))] at hm1
+      rw [mul_add] at hm4
+      generalize 4 * r.1.ΔAC * (max g 0 / (4 * r.1.ΔAC)) = d at hm1 hm4
+      have h1Δ : (1 : Time) ≤ r.1.ΔAC := hΔ
+      have h48 : 4 * r.1.ΔAC * 12 = 48 * r.1.ΔAC := by
+        rw [mul_comm 4 r.1.ΔAC, mul_assoc, mul_comm r.1.ΔAC]; rfl
+      rw [h48] at hm4
+      linarith
   -- the replay inputs at one cast, given the earlier same-slot casts
   classical
   have parts : ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V))
@@ -207,15 +243,19 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
     refine deadlineCastInputsAt_of_parts hv hQ hpos hq hh' hs ?_
     have hz : q.time ≤ z := ht ▸ hzQ
     have hMem := proposal_mem_cast_frame hh hnet hQ hpos hg0 hq hh' ht hy hz (fun p _ => floor p)
-    refine ⟨hMem, castWitness_of_ready hv hQ hq hh' hs ht hy hMem
+    have hW := castWitness_of_ready hv hQ hq hh' hs ht hy hMem
       (cast_fullLine_ready_of_floor_at hh hnet hQ hpos hg0 hzQ hq hh' hs ht hy
-        (fun p _ => floor p)), fun k p hk hp hpk => ?_⟩
+        (fun p _ => floor p))
+    refine ⟨hMem, hW, fun k p hk hp hpk => ?_⟩
+    obtain ⟨A0, -, hCS0, -, -, -, -, -, -, hKeep0, -⟩ := hW
     have h5b := parentViable_of_cast_drained hh hD hu hAdm (hi₀ ▸ hQ) hs1 hQH (hi₀ ▸ hcut)
       (hi₀ ▸ hpy) hzQ hcasts hq hh' hs ht hy hMem
     have hBV := proposal_mem_viableHeads_of_drained hv hnc hD hAdm hQ hu hq hh' ht hy hz hEarlier
-    obtain ⟨hOld, hCard, hScore, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
+    obtain ⟨hOld, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
     have hgk : g ≤ slotStart r k := (gst_le_of_drained hD).trans (mul_le_mul_of_nonneg_left
       (by exact_mod_cast (show u - ep.k ≤ k by omega)) hL.le)
+    obtain ⟨hCard, hScore⟩ := deadline_heads_agree_of_net hh hnet hQ hk hgk hgQ hready hp hpk hq
+      hh' hs ht hy hz hMem hCS0 hKeep0
     exact ⟨deadline_sub_cast_of_served hh hnet hQ hk hg0 hp hpk hq hh' hs ht hy hz hMem,
       extraOld_late hh hQ hk hgQ hp hpk hq hh' ht hy,
       fun _ => deadline_frames_root_inj hh.1 hQ hk hp hpk hq hh' hy,
