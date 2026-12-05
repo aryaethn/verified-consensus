@@ -1823,6 +1823,101 @@ private theorem recordOwn_inbox (L : Local ep p) (o : Wire.Object p.n)
   repeat' split
   all_goals (subst hgU; first | exact hU _ | (rw [retry_inbox]; exact hU _))
 
+/-- Every deferred input of a node is a block item: only an item can miss a dependency. -/
+def DeferredItems (L : Local ep p) : Prop :=
+  ∀ x ∈ L.pending, ∃ i, x.1.msg = .item i
+
+theorem deferredItems_iff (L : Local ep p) :
+    DeferredItems L ↔ ∀ x ∈ L.pending, ∃ i, x.1.msg = .item i := Iff.rfl
+
+theorem DeferredItems.ingest {L : Local ep p} (h : DeferredItems L) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : DeferredItems (Family.ingest L o ds) :=
+  PendingItems.ingest h o ds
+
+theorem DeferredItems.release {L : Local ep p} (h : DeferredItems L) :
+    DeferredItems (Family.release L) :=
+  PendingItems.release h
+
+theorem DeferredItems.retry {L : Local ep p} (h : DeferredItems L) (k : Nat) :
+    DeferredItems (Family.retry k L) := by
+  classical
+  induction k generalizing L with
+  | zero => exact h
+  | succ k ih =>
+    simp only [Family.retry]
+    split
+    · exact h
+    · rename_i e _
+      have hu : DeferredItems {L with pending := L.pending.erase e} :=
+        fun x hx => h x (List.erase_subset hx)
+      exact ih ((hu.ingest e.1 e.2).release)
+
+theorem DeferredItems.process {L : Local ep p} (h : DeferredItems L) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : DeferredItems (Family.process L o ds) := by
+  unfold Family.process
+  apply List.foldlRecOn (motive := DeferredItems) _ _
+    (show DeferredItems (Family.noteProposals L o.parts ds) from h)
+  intro U hU x _
+  exact ((hU.ingest x ds).release).retry _
+
+theorem DeferredItems.publish {L : Local ep p} (h : DeferredItems L)
+    (origin : Option (Wire.Object p.n))
+    (r : Goldilocks.NodeState (epbsAC (params L)) × List (Goldilocks.Cut (epbsAC (params L)))) :
+    DeferredItems (Family.publish L origin r) := fun x hx => h x (by rwa [publish_pending] at hx)
+
+theorem DeferredItems.recordOwn {L : Local ep p} (h : DeferredItems L) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : DeferredItems (Family.recordOwn L o ds) := by
+  classical
+  let W := Family.release (Family.ingest (Family.noteProposals L [o] ds) o ds)
+  have hW : DeferredItems W := ((show DeferredItems (Family.noteProposals L [o] ds) from h).ingest
+    o ds).release
+  have hU (k : Nat) : DeferredItems (Family.retry k W) := hW.retry k
+  unfold Family.recordOwn
+  dsimp only
+  generalize hgU : Family.retry (if L.atTick then 0 else W.pending.length) W = U
+  have hU' : DeferredItems U := hgU ▸ hU _
+  repeat' split
+  all_goals first | exact hU' | exact (hU'.publish _ _).retry _
+
+theorem DeferredItems.act {L : Local ep p} (h : DeferredItems L) (d : Duty) :
+    DeferredItems (Family.act L d).1 := by
+  classical
+  cases d with
+  | receive t =>
+    have hs : DeferredItems {L with time := t, inbox := []} := h
+    exact List.foldlRecOn (motive := DeferredItems) _ _ hs (fun U hU e _ => hU.process e.1 e.2)
+  | tick t =>
+    intro x hx
+    simp only [Family.act, publish_pending] at hx
+    exact h x hx
+  | retry => exact h.retry _
+  | release => exact h.release
+  | propose _ | offer _ => simp only [Family.act]; split <;> exact h
+  | attest => simp only [Family.act]; split; · exact h
+              split; · exact h
+              split <;> exact h
+
+/-- Every local step leaves the delivery queue alone, except `.receive`, which drains it. -/
+theorem inbox_recordOwn (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : (Family.recordOwn L o ds).inbox = L.inbox :=
+  recordOwn_inbox L o ds
+
+theorem inbox_act (L : Local ep p) (d : Duty) :
+    (Family.act L d).1.inbox = (match d with | .receive _ => [] | _ => L.inbox) := by
+  classical
+  cases d with
+  | receive t =>
+    exact List.foldlRecOn (motive := fun U : Local ep p => U.inbox = [])
+      L.inbox (fun U (o,dg) => Family.process U o dg) (b := {L with time := t, inbox := []}) rfl
+      (fun U hU (o,dg) _ => (process_inbox U o dg).trans hU)
+  | tick _ => rfl
+  | retry => exact retry_inbox L _
+  | release => exact release_inbox L
+  | propose _ | offer _ => simp only [Family.act]; split <;> rfl
+  | attest => simp only [Family.act]; split; · rfl
+              split; · rfl
+              split <;> rfl
+
 set_option backward.isDefEq.respectTransparency false in
 private theorem ingest_receipts (U : Local ep p) (x : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) :
@@ -2825,7 +2920,9 @@ private theorem runDuties_holds_envelope (v : V) (nd : Model.Node (RunProto r))
         exact (List.not_mem_nil ho).elim
     · exact ih mid hs ho
 
-private theorem event_holds_released_envelope {v : V} {i : Nat} {t : Time}
+/-- **A released envelope is held after its release event**: the releaser's node holds an
+authentic envelope it released at event `i` at the cut after `i`. -/
+theorem event_holds_released_envelope {v : V} {i : Nat} {t : Time}
     {E : Envelope (Fintype.card V)} {o : (RunProto r).Object}
     (hm : o.msg = .data (.ac (.envelope E))) (ha : Wire.authentic o (.envelope E))
     (he : r.2.SendsAt v i t) (ho : o ∈ r.2.releasesAt i) :
@@ -3228,6 +3325,70 @@ theorem proposalReceipt_source_atCut (v : V) (j : Nat) {s root : Nat}
           exact hpre
       · cases e <;> simp only [Event.node] at hw <;>
         rw [Run.step, Function.update_of_ne (Ne.symm hw)] <;> exact hpre
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The input queues at a cut.** Between events a node's delivery queue is empty (every event
+that fills it drains it in its `.receive` duty, and a restart clears it), and its deferred
+inputs are block items. -/
+theorem inputs_atCut (hv : (epbsSystem ep V).Valid r) (v : V) (j : Nat) :
+    DeferredItems (Reads.atCut r v j) ∧ (Reads.atCut r v j).inbox = [] := by
+  change DeferredItems (r.2.stateBefore j v).st ∧ (r.2.stateBefore j v).st.inbox = []
+  let Q : Family.Local ep (pubOf r.1) → Prop := fun U => DeferredItems U ∧ U.inbox = []
+  have hrec : ∀ (U : Family.Local ep (pubOf r.1)) x dg, Q U → Q (Family.recordOwn U x dg) :=
+    fun U x dg h => ⟨h.1.recordOwn x dg, (inbox_recordOwn U x dg).trans h.2⟩
+  have hact : ∀ (U : Family.Local ep (pubOf r.1)) d, Q U → Q (Family.act U d).1 := by
+    intro U d h
+    refine ⟨h.1.act d, ?_⟩
+    rw [inbox_act]
+    cases d <;> first | rfl | exact h.2
+  induction j with
+  | zero => exact ⟨fun _ h => (nomatch h), rfl⟩
+  | succ j ih =>
+    cases he : r.2.events[j]? with
+    | none =>
+      simpa only [Run.stateBefore,List.take_add_one,he,Option.toList_none,List.append_nil] using ih
+    | some e =>
+      rw (config := {transparency := .default}) [r.2.stateBefore_succ he]
+      by_cases hw : e.node = v
+      · cases e with
+        | tick w t =>
+          change w = v at hw
+          subst w
+          rw [Run.step,Function.update_self]
+          exact r.2.tick_invariant Q _ v t (fun U d _ h => hact U d h)
+            (fun U x dg _ h => hrec U x dg h) ih
+        | deliver w o t =>
+          change w = v at hw
+          subst w
+          rw [Run.step,Function.update_self]
+          let nd := r.2.stateBefore j v
+          let pre : Model.Node (RunProto r) :=
+            ⟨(RunProto r).process nd.st o (digests r.2.hash o), nd.seen ++ [o]⟩
+          have hpre : DeferredItems pre.st := ih.1
+          have hmid : Q (r.2.dutyStep v pre (.receive t)).1.st := by
+            have hsel : r.2.ownKey v ∈ r.2.sel ((RunProto r).role (.receive t)) := by
+              change r.2.ownKey v ∈ r.2.sel .localDuty
+              rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+              exact Finset.mem_univ _
+            rw (config := {transparency := .default}) [r.2.dutyStep_eq]
+            rw [ite_eq_left hsel]
+            apply releaseAll_invariant (P := RunProto r) Q _ _ _ _ (fun U x dg _ => hrec U x dg)
+            refine ⟨hpre.act _, ?_⟩
+            change (Family.act pre.st (.receive t)).1.inbox = []
+            rw [inbox_act]
+          rw (config := {transparency := .default}) [r.2.deliver_eq nd v o t]
+          apply releaseAll_invariant (P := RunProto r) Q _ _ _ _ (fun U x dg _ => hrec U x dg)
+          change Q (r.2.runDuties v pre [.receive t, .release]).1.st
+          rw (config := {transparency := .default}) [r.2.runDuties_cons]
+          exact r.2.runDuties_invariant Q v [.release] _ (fun U d _ h => hact U d h)
+            (fun U x dg _ h => hrec U x dg h) hmid
+        | restart w t =>
+          change w = v at hw
+          subst w
+          rw [Run.step,Function.update_self]
+          exact ⟨fun _ h => (nomatch h), rfl⟩
+      · cases e <;> simp only [Event.node] at hw <;>
+        rw [Run.step,Function.update_of_ne (Ne.symm hw)] <;> exact ih
 
 end Run
 
