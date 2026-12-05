@@ -60,6 +60,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Propo
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularClose
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalWindow
