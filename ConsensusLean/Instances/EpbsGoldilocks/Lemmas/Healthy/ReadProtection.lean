@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
@@ -570,6 +571,36 @@ private theorem batch_optimistic_supporter (hv : (epbsSystem ep V).Valid r)
     (fun hf => honest (r.2.point.faultyAt_mono time hf))
   exact ⟨k, a, hem, laws.cutTime_mono (k + 1) (i + 1) (by omega) hi, hs,
     runExtends_of_tally hv hi hon hq path⟩
+
+/-- Compare an older indexed confirmation with the opening through an actual opening cast.
+High PENDING sources need only beacon carry; high FULL/EMPTY sources also need status carry.
+Low sources are handled by refined carry through the reset seed. -/
+theorem opening_comparable_of_older_confirmation (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} {v : V} {i p k m : Nat}
+    {w x : Node} {a : HeadVote (Fintype.card V)}
+    (origin : ConfirmedEvent r v i p w) (older : m < a.slot)
+    (cast : EmittedAt r a k) (time : evtTime r k ≤ z) (target : a.target = x)
+    (beaconCarry : ConfirmedEvent r v i p w → m < a.slot →
+      EmittedAt r a k → evtTime r k ≤ z → HighAt r (resetHeight r g) w.root →
+      BallotAbove r w.root a)
+    (statusCarry : ConfirmedEvent r v i p w → m < a.slot →
+      EmittedAt r a k → evtTime r k ≤ z → HighAt r (resetHeight r g) w.root →
+      w.status ≠ .pending → BallotAbove r w.root a → RunExtends r w a.target)
+    {seed : Node} (lowCarry : ¬ HighAt r (resetHeight r g) w.root →
+      ConfirmedEvent r v i p w → RunExtends r w seed)
+    (seedAbove : RunExtends r seed x) : CompatibleNodes r x w := by
+  classical
+  by_cases high : HighAt r (resetHeight r g) w.root
+  · have above := beaconCarry origin older cast time high
+    have carried : RunExtends r w a.target := by
+      by_cases pending : w.status = .pending
+      · obtain ⟨R, hR, hRr, T, _, hTr, line⟩ := ballotAbove_iff.mp above
+        have path := runExtends_pending_of_anc (honestChildBinds hv hnc) hR line a.target.status
+        rw [hRr, hTr, ← pending] at path
+        exact path
+      · exact statusCarry origin older cast time high pending above
+    exact Or.inr (target ▸ carried)
+  · exact Or.inr (runExtends_trans (lowCarry high origin) seedAbove)
 
 /-- Inputs for comparing an opening with a particular indexed lock origin. The
 replay is the supplier's exact AC step, not an assumption about the lock's age. -/
