@@ -218,8 +218,22 @@ theorem block_publication {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Va
     | true => exact acceptance_publication hv hnw hx ⟨hil, e, he, hc⟩
     | false => sorry
 
-/-- **Block row of NetService from Healthy**, given `NoEarlyCopy`. Open:
-the assembly of steps 1–4 above. -/
+/-- **Block row of NetService from Healthy**, given `NoEarlyCopy` and `NewWrapperReleased`. Open:
+the assembly. Plan, with `D = max τ g + Δ` (`deadline_eq_of_healthy`) and `m` the first event
+index at or after `D` (so `m ≤ j` and every event before `m` is before `D`): show `B` in `y`'s
+tree at `m` by strong induction on the slot, over blocks `C` with an honest acceptance no later
+than `τ` and above `y`'s finalized block at `m`; then `tree_first` and `new_block` give the
+acceptance before `D`. For `C` with parent `P` (in `y`'s tree at `m` by induction, or genesis):
+`acceptance_publication`; `held_of_healthy`; the receipt is `y`'s own release (then `y` is the
+acceptor) or a delivery at `k₀ < m`, where the item is not future (`not_futureSlot_of_released`)
+and so tracked (`tracked_of_deliver`); no restart of `y` in `(k₀, m)` (`Valid` orders restarts
+first at a time, a restart is a wake, Healthy puts restarts at or before `g`, and Held excludes
+wakes after the receipt up to `max τ' g + Δ − 1 ≥ g`), so it stays tracked (`tracked_persist`);
+the parent's payload is ready at `m` (`reader_sample_before_msg`), so the item is seen
+(`seen_of_tracked_ready`); the event that first saw it logged a block call on its beacon or found
+it stored (`eventLog_itemLogged`), and the call accepts (`accepted_of_logged_call`). Remaining
+gap: the acceptor's item digest is the run's hash (WrapLog's `ItemOf` keeps an existential
+digest; the digest threading of `ItemLog` applies). -/
 theorem netService_block {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {avail : PayloadId → Time → Prop}
     (hadm : Admissible ep r avail) {g : Time}
