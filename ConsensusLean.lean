@@ -1124,6 +1124,8 @@ public import ConsensusLean.Spec.Problem.Network
 public import ConsensusLean.Spec.Problem.Profile
 public import ConsensusLean.Spec.Problem.Properties
 public import ConsensusLean.Spec.Problem.Regimes
+public import ConsensusLean.Spec.Problem.Valset.Binding
+public import ConsensusLean.Spec.Problem.Valset.Policy
 public import ConsensusLean.Spec.Shape.Active
 public import ConsensusLean.Spec.Shape.Claims
 public import ConsensusLean.Spec.Shape.Compile
@@ -1132,4 +1134,5 @@ public import ConsensusLean.Spec.Shape.OnRuns
 public import ConsensusLean.Spec.Shape.ProgressFit
 public import ConsensusLean.Spec.Shape.Run
 public import ConsensusLean.Spec.Shape.Shape
+public import ConsensusLean.Spec.Shape.Valset
 public import ConsensusLean.Statements.Review
