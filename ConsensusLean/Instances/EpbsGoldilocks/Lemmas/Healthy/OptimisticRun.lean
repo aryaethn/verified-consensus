@@ -3,6 +3,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticBa
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 
 /-! # The optimistic window along a run
 
@@ -14,6 +19,35 @@ gives the confirmation and a fast lock of the slot at or above `x` (`window_read
 public section
 
 namespace Consensus.EpbsGoldilocks
+
+/-- Full views ignore the erasure of the frame's payment evidence. -/
+theorem headView_eraseFrame {n : Nat} (A : State n) (Φ : Frame n) (s : Nat)
+    (cut : Goldilocks.AC.ETime) : A.headView (eraseFrame Φ) s cut = A.headView Φ s cut := by
+  classical
+  have h : A.headStamp (eraseFrame Φ) = A.headStamp Φ := by
+    funext v
+    unfold State.headStamp
+    have hc : (∃ B ∈ (eraseFrame Φ).tree, B.root = v.target.root ∧ B.slot ≤ v.slot ∧
+        (B.slot = v.slot → v.target.status = .pending)) ↔
+        ∃ B ∈ Φ.tree, B.root = v.target.root ∧ B.slot ≤ v.slot ∧
+          (B.slot = v.slot → v.target.status = .pending) := by
+      constructor
+      · rintro ⟨_, ⟨B, hB, rfl⟩, h⟩
+        exact ⟨B, hB, h⟩
+      · rintro ⟨B, hB, h⟩
+        exact ⟨eraseBlock B, ⟨B, hB, rfl⟩, h⟩
+    simp only [hc]
+  unfold State.headView
+  rw [h]
+
+/-- **A full batch from the votes in the reader's view.** -/
+theorem fullBatch_of_votes {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {s : Nat} {Hn : Finset (Fin sp.n)}
+    (h : ∀ k ∈ Hn, ∃ a : HeadVote sp.n, a.signer = k ∧ a ∈ (A.headView Φ s ⊤).support) :
+    AC.FullBatch (eraseFrame Φ) s Hn A :=
+  AC.fullBatch_iff.mpr fun k hk => by
+    obtain ⟨a, hs, ha⟩ := h k hk
+    exact ⟨a, by rw [headView_eraseFrame]; exact ha, hs⟩
 
 section Run
 
@@ -143,6 +177,62 @@ theorem window_read (hv : (epbsSystem ep V).Valid r)
       linarith) hno
   obtain ⟨hl, hw⟩ := baseWin_iff.mp hQ.2 subset_rfl hX hJ hP
   exact ⟨hl, hw ⟨hB, hRu⟩⟩
+
+/-- **The window's read is on the confirmed chain.** At a read whose store holds `B` above its
+finalized tip, with every lock on `⟨B, st⟩`'s line, the confirmation and a fast lock of a slot at
+least the read's slot store paths above it, and `⟨B, st⟩` in the read frame's domain, `B` is on the
+reader's confirmed chain with a status refining `st`. -/
+theorem onChain_of_window {v : V} {u : Time} {B : Beacon (Fintype.card V)} {st : Status} {s : Nat}
+    (hB : B ∈ (localAt ep r v u).node.fg.tree)
+    (hFB : (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F B)
+    (hl : AC.LocksOnLine (eraseFrame (Goldilocks.Node.frame (localAt ep r v u).node)) ⟨B.root, st⟩ 0
+      (localAt ep r v u).node.ac)
+    (hlat : LocalExtends (localAt ep r v u) ⟨B.root, st⟩
+      (localAt ep r v u).node.ac.latestConfirmed)
+    (hlock : ∃ l ∈ (localAt ep r v u).node.ac.locks, l.fast = true ∧ l.slot = s ∧ s ≤ l.expiry ∧
+      LocalExtends (localAt ep r v u) ⟨B.root, st⟩ l.target)
+    (hslot : (Family.params (localAt ep r v u)).slot (localAt ep r v u).time ≤ s)
+    (hDomU : AC.domain (Family.params (localAt ep r v u)) (localAt ep r v u).node.ac
+      (Goldilocks.Node.frame (localAt ep r v u).node)
+      (Goldilocks.Node.frame (localAt ep r v u).node).tree ⟨B.root, st⟩) :
+    ∃ observed, (st = .pending ∨ st = observed) ∧ OnChain ep r .confirmed v u B observed := by
+  set L := localAt ep r v u with hL
+  have hn := Family.nodeChain_atCut r v (((epbsSystem ep V).trace r).endCut u)
+  obtain ⟨hr, hb, -, -⟩ := AC.nodeChain_iff.mp hn
+  have hacc := Goldilocks.Store.accepted_tree _ _ _ L.node.fg hr
+  have hTree : (Goldilocks.Node.frame L.node).tree.Finite :=
+    hacc.1.subset fun _ h => h.1
+  have hRoot : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root)
+      (Goldilocks.Node.frame L.node).tree := fun _ h₁ _ h₂ he => hacc.2.1.1 h₁.1 h₂.1 he
+  have hBΦ : B ∈ (Goldilocks.Node.frame L.node).tree := ⟨hB, hFB⟩
+  have hFΦ : (Goldilocks.Node.frame L.node).F ∈ (Goldilocks.Node.frame L.node).tree :=
+    ⟨(Goldilocks.Store.cache_invariants _ _ _ L.node.fg hr).1, .refl⟩
+  have hxT : ∃ C ∈ (Goldilocks.Node.frame L.node).tree, C.root = (⟨B.root, st⟩ : Node).root :=
+    ⟨B, hBΦ, rfl⟩
+  have toΦ : ∀ {y : Node}, LocalExtends L ⟨B.root, st⟩ y →
+      Extends (Goldilocks.Node.frame L.node) ⟨B.root, st⟩ y := fun h =>
+    extends_of_erase subset_rfl (extends_erase_of_local hr h hB rfl hFB)
+  have hcomp : ∀ l ∈ AC.live (Family.params L) L.node.ac (Goldilocks.Node.frame L.node) L.time,
+      Extends (Goldilocks.Node.frame L.node) ⟨B.root, st⟩ l.target ∨
+        Extends (Goldilocks.Node.frame L.node) l.target ⟨B.root, st⟩ := by
+    intro l hlv
+    obtain ⟨l₀, h₀, -, ⟨C, hC, hCr⟩, -, -, -, -, hx⟩ := AC.mem_live hlv
+    have h₀c := AC.locksOnLine_iff.mp hl l₀ h₀ (Nat.zero_le _) ⟨eraseBlock C, ⟨C, hC, rfl⟩, hCr⟩
+    have h₀c' : Extends (Goldilocks.Node.frame L.node) ⟨B.root, st⟩ l₀.target ∨
+        Extends (Goldilocks.Node.frame L.node) l₀.target ⟨B.root, st⟩ :=
+      h₀c.imp (extends_of_erase subset_rfl) (extends_of_erase subset_rfl)
+    exact comparable_of_extends hRoot h₀c' hx
+  obtain ⟨l₀, h₀, -, -, he₀, hx₀⟩ := hlock
+  obtain ⟨l, hlv, -, -, -, hxl⟩ := AC.exists_live (t := L.time) hTree hRoot h₀ (hslot.trans he₀)
+    (root_of_extends hxT (toΦ hx₀)) hDomU (toΦ hx₀)
+  refine onChain_of_record_and_anchor ⟨hFΦ, hBΦ, ?_, toΦ hlat,
+    AC.extends_anchor hTree hRoot hcomp hlv hxl⟩
+  exact anchored_of_bound (Φ := Goldilocks.Node.frame L.node)
+    (fun C (hC : C ∈ L.node.fg.tree ∧ L.node.fg.Anc L.node.fg.F C) =>
+      Goldilocks.Anc.restrict .refl hC.2)
+    (boundTree_iff.mpr fun C (hC : C ∈ L.node.fg.tree ∧ L.node.fg.Anc L.node.fg.F C) Q
+      (hQ : Q ∈ L.node.fg.tree ∧ L.node.fg.Anc L.node.fg.F Q) hp =>
+        boundTree_iff.mp hb C hC.1 Q hQ.1 hp) hxT
 
 end Run
 
