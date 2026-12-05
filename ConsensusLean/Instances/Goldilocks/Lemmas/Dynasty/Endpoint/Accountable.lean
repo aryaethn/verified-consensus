@@ -8,9 +8,9 @@ namespace Consensus.Goldilocks.Dynasty
 open Shape Goldilocks.AsChainShape
 open Consensus.Goldilocks.Dynasty.Simulation (stateAt)
 
-/-- A source on an exact honest stored read is bound by the policy's capture
+/-- A source on an exact honest stored chain is bound by the policy's capture
 laws, independently of any bundled execution-binding theorem. -/
-theorem final_read_source_bound {V : Type} [Fintype V] [DecidableEq V]
+theorem stored_source_bound {V : Type} [Fintype V] [DecidableEq V]
     (S : Setup) (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
     (A : ContractAssumptions S) (K : DynamicContract S A) (hC : K.advertisement V = some C)
     (M : Valset.Policy (Valset.Slot V)) (hM : M ∈ C.supports)
@@ -19,31 +19,32 @@ theorem final_read_source_bound {V : Type} [Fintype V] [DecidableEq V]
     (hn : 1 ≤ Fintype.card V) (hv : run.2.ExecutionValid) (hcol : ¬ run.2.HashCollision)
     (v : V) (i : Nat) (hi : i ≤ run.2.events.length)
     (hh : run.2.point.HonestAt v (run.2.cutTime i))
+    (root : Nat)
     (p : Snapshot (Fin (Fintype.card V)))
     (hp : Captured { (S.params (Model.pubOf run.1) hn).toParams.fg with
       registry := policyRegistry (cfg.policies M _).toFGPolicy }
       (((stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.chains
-        (stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.F.root).map
+        root).map
           (Store.blockView AsChainShape.encodeAC)) p) :
     Valset.Bound M (AsChainShape.interface S (cfg.policies M)) run
       (AsChainShape.reindexSource run.2.key
         (AsChainShape.source (S.params (Model.pubOf run.1) hn).toParams.fg
           (cfg.policies M _).toFGPolicy
           (((stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.chains
-            (stateAt S (fun n => (cfg.policies M n).toFGPolicy) run.2 hn v i).fg.F.root).map
+            root).map
               (Store.blockView AsChainShape.encodeAC)) p)) := by
   let P := fun n => (cfg.policies M n).toFGPolicy
   let st := (stateAt S P run.2 hn v i).fg
-  let chain := (st.chains st.F.root).map (Store.blockView AsChainShape.encodeAC)
+  let chain := (st.chains root).map (Store.blockView AsChainShape.encodeAC)
   have hs := Simulation.engine_reachable S P run.2 hn v i
-  have hr := Store.chains_replay hs st.F.root
-  have hl := Store.parentLinked_of_linked AsChainShape.encodeAC (Store.chains_linked hs st.F.root)
-  have hg := Binding.held_chain_non_genesis hs st.F.root
+  have hr := Store.chains_replay hs root
+  have hl := Store.parentLinked_of_linked AsChainShape.encodeAC (Store.chains_linked hs root)
+  have hg := Binding.held_chain_non_genesis hs root
   have held : ∀ b ∈ chain, ∃ B ∈ st.toStore.tree,
       Store.blockView AsChainShape.encodeAC B = b := by
     intro b hb
     obtain ⟨B, hB, rfl⟩ := List.mem_map.mp hb
-    exact ⟨B, Store.chains_mem hs st.F.root B hB, rfl⟩
+    exact ⟨B, Store.chains_mem hs root B hB, rfl⟩
   have hu : (chain.map (·.root)).Nodup := by
     have unique : ∀ B ∈ chain, ∀ D ∈ chain, B.root = D.root → B = D := by
       have auth := Binding.held_chains_auth S P run hn hv hcol v v i i hi hi hh hh
@@ -78,7 +79,7 @@ theorem final_read_source_bound {V : Type} [Fintype V] [DecidableEq V]
   have result := Binding.source_bound S (cfg.policies M) run hn hv hcol v i hi hh
     Q K.service bind (heq.symm ▸ C.admissible M hM) hr hl hg hu held p hp (by
       simp only [AsChainShape.interface, AsChainShape.authentic, dite_eq_left hn]
-      exact ⟨chain, ⟨v, i, hi, hh, Or.inl ⟨st.F.root, rfl⟩⟩,
+      exact ⟨chain, ⟨v, i, hi, hh, Or.inl ⟨root, rfl⟩⟩,
         hl, Option.isSome_iff_exists.mpr ⟨_, hr⟩, p, hp, rfl⟩)
   simpa only [heq] using result
 
@@ -296,9 +297,9 @@ theorem accountable_of_installed_logs {V : Type} [Fintype V] [DecidableEq V]
     change AsChainShape.resolveChain S P run hn (I.readChain run .finalized v k) = _
     rw [rootsB]
     exact resolve_held_chain S P run hn valid collision v k hk hv right heldB) countB p useB
-  refine ⟨srcA, srcB, final_read_source_bound S cfg C A K hC M hM run hn valid collision
-    u i hi hu p capA, final_read_source_bound S cfg C A K hC M hM run hn valid collision
-    v k hk hv p capB, rfl, ledgerEq.1, rootsA.symm, rootsB.symm, pathA, pathB, ?_, ?_, ?_⟩
+  refine ⟨srcA, srcB, stored_source_bound S cfg C A K hC M hM run hn valid collision
+    u i hi hu a.F.root p capA, stored_source_bound S cfg C A K hC M hM run hn valid collision
+    v k hk hv b.F.root p capB, rfl, ledgerEq.1, rootsA.symm, rootsB.symm, pathA, pathB, ?_, ?_, ?_⟩
   · obtain ⟨c, e, cut, event, passed, candidate, role⟩ :=
       final_read_opening_event S cfg M run hn valid collision u i hi hu p countA useA
     have pair := roles hC M hM run u c e event
