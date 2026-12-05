@@ -3372,3 +3372,59 @@ B is the first warm honest proposal and is reorged.
   `10 < 2f` for FULL, take EMPTY, and agree with p.
 
 Either fix is a decision for fradamt.
+
+### §39a: does fix (ii) repair the runs, and which frozen statements read the parent waiver
+
+**(ii) repairs both known runs.** (ii) is: the older FULL waiver keys on `¬ B ∈ Φ.viableHeads`
+instead of `¬ parentViable Φ B`.
+- **§21c / §24 / §27** (heal_after_reset, FinalOpeningHeads).
+  - At Q's casters, B is a viable head, so the waiver is off and FULL needs `10 < 2f = 10`, which
+    fails. They take EMPTY, which is viable because B is a viable head.
+  - At p, B is also viable, so p takes EMPTY as well. The two agree.
+  - The casters then take Q, a current-slot child binding EMPTY, and cast ⟨Q,PENDING⟩. No
+    optimistic lock on ⟨B,FULL⟩ forms.
+- **§29 / §39** (report_follow).
+  - X is a viable head, so e = f = 3 no longer gives FULL. The casters take EMPTY, then B, and
+    cast ⟨B,PENDING⟩.
+  - No ⟨X,FULL⟩ lock forms, and B is not reorged.
+
+**But (ii) is incomplete.** The underlying mechanism is a readiness lag: FULL is in the casters'
+domain, the proposer lacks the sample, and only faulty seats vote FULL, so e ≤ f ≤ c/2. That
+mechanism survives at a non-viable older beacon X′ whose FULL child and EMPTY child are both in
+the viable tree.
+- Under (ii) the waiver is on at X′.
+- The casters, holding the sample, take FULL (e ≤ f).
+- The proposer, without the sample, takes EMPTY. The §29 constraint does not help, because no
+  honest node votes FULL.
+- Same failure: the existing §29c split, with X′ in place of X.
+
+**Candidate complete fix (sketch, unverified):** `fullEligible := viable F ∧ (¬viable E ∨ 2f >
+participants)`, i.e. drop the waiver whenever EMPTY is available.
+- If EMPTY is viable, FULL needs a strict majority. That needs honest FULL voters, whose samples
+  reach the proposer before `ts b` (§29 constraint), so both sides agree.
+- If EMPTY is not viable, a proposer without the sample stops at ⟨X′,PENDING⟩, and its proposal B
+  is an EMPTY child of X′. B is a viable, current-slot block in the casters' S, so at the casters
+  EMPTY becomes viable and FULL needs a majority. They take EMPTY, then B.
+- This also covers §21c and §29. Its liveness cost and the reason behind the parent lookup's
+  "deliberate" ruling are for fradamt or A3.
+
+**Frozen statements that read the waiver.**
+- `ProposerVotersAgree` (`Milestones/Statements/Agree.lean:81-139`, trusted surface) takes
+  `parentViable qp.frame B ↔ parentViable qy.frame B` as a hypothesis for older splits, together
+  with two-way readiness.
+  - It assumes agreement rather than relying on the waiver, so it stays true.
+  - Under (ii), or the candidate fix, that hypothesis must be restated (to `B ∈ viableHeads`
+    agreement, or to E-viability agreement), as a trusted-surface edit.
+  - Its two-way readiness hypothesis is exactly what §29/§39 violate, which is why this row is
+    not refuted while report_follow is.
+- `FinalOpeningHeads` (`Lemmas/Reductions/FinalHeight.lean:281`) is a reduction in Lemmas, not a
+  frozen row. It fails in §21c (§27), and (ii) repairs that run.
+- No other `Statements/` or `Milestones/Statements/` file mentions `parentViable` or
+  `olderStatus` (grep on work/epbs-m4-base). The waiver enters frozen conclusions only through
+  the Spec's walk.
+
+**Independent read.** Thread T-01a23d27 checked the local mechanism and agrees: the
+height/floor shortcut does not exclude a least-warm older FULL rival X (viable head, non-viable
+Y below, ¬parentViable waiving the majority, e = f = 3). For an X honestly proposed inside the
+window the gap closes; the danger is a pre-window or faulty-built X. It leaves global
+reachability open, which §39 claims to supply before GST.
