@@ -986,3 +986,73 @@ S4 should continue the full route:
 - carry the (C) hypothesis for the FULL domain.
 
 There is no `RetainedViable`-style premise, and nothing goes to fradamt.
+
+## 10. Older-edge FULL rivals in the cast-walk replay
+
+### Stock comparison (Goldilocks)
+
+- **Stock has no status split.** A stock older split cannot diverge between proposer and voter,
+  because their views agree.
+- **ePBS-only, from block/payload separation:** the FULL option at an older split. It requires
+  `viable ⟨B, FULL⟩` (a domain with `ReadyPayload`), and the `fullEligible` and `e ≤ f` tests of
+  `ForkChoice.olderStatus` (`EpbsGoldilocks/Spec/ForkChoice.lean`). Samples are unsigned and
+  never relayed.
+
+### Healing rows and G4(b), both with `Admissible`
+
+- **The cast's view equals the proposer's at the deadline.** Its base is a subset of the
+  proposer's (`AlignedStart`'s seen agreement). The declared part is resolved at the deadline,
+  because the proposer relays the blocks and envelopes. So `e` and `f` are the same at both.
+- **Divergence needs `viable ⟨B, FULL⟩` at the cast but not at the proposer.**
+  - Both hold the binding envelope (it is signed and relayed), so the difference is the sample.
+  - If any honest slot-k vote extends `⟨B, FULL⟩`, its voter sampled `B` before `ts k + Δ`. That
+    is the `tryHead` ready check on every FULL ancestor.
+  - Then `SampleSound` gives `avail(B)` by then. The envelope reaches the proposer by
+    `ts k + 2Δ − 1` (fully post-GST slot k).
+  - `ServiceR` clause 3 then samples `B` at the proposer by `ts k + 3Δ − 1 < ts(k+1)`. No
+    divergence.
+- **If an honest vote extends `⟨B, EMPTY⟩`,** then `e ≥` the honest count `> f`, so both choose
+  EMPTY.
+- **Residual.** An older edge on Q's path that no honest slot-k vote crosses.
+  - The walk reaches such a `B` only through a non-viable parent above every honest head. In
+    the majority arm, `2f > participants` with only faulty FULL support contradicts the committee
+    fault bound.
+  - That needs the FG height to rise on a line beyond the honest heads within the slot, which is
+    the (C)/FG-height condition again.
+- **Verdict.** No statement risk for G4(b) or the healing rows. G4(b)'s `PromptHeads` premises give
+  the votes directly, so G4(b) does not need the replay at its batch slot. The rival-FULL
+  transport holds by `ServiceR` from an honest crossing voter's sample, not by relay alone. The
+  residual is the (C) hypothesis.
+
+### G3 (no `Admissible`): a reverse sampling gap the decision-2 premise does not cover
+
+- **The run (argued, not built):**
+  - `c1(s−1)` has 5 seats, 2 of them faulty (Healthy's committee bound holds). `c1(s)` is all
+    honest.
+  - `B'` is an old faulty block, with `B'.slot ≤ s − 3`, delivered at `ts(s−1) + 1` to one honest
+    `c1(s−1)` seat `h1`. `h1` also receives the envelope and a sample, so it votes
+    `⟨B', FULL⟩` at the deadline.
+  - The other two honest seats get `B'` too late, and their votes target below `B'`. The two
+    faulty seats equivocate.
+  - The `c1(s)` seats receive the envelope (relayed) and an injected sample. The honest proposer
+    receives the envelope but never a sample. G3 assumes no `ServiceR`.
+- **The slot-s walks at `B'`.** The equivocators count as wildcards. The score is
+  `f = 2 + 1 = 3 > 5/2`, and `e = 2 ≤ f`, so `B'` is eligible.
+  - **At the proposer:** `viable ⟨B', FULL⟩` fails, so it takes EMPTY and proposes B binding
+    `⟨B', EMPTY⟩`.
+  - **At the seats:** `fullEligible` holds and `e ≤ f`, so they take FULL. B binds EMPTY, so it is
+    not eligible after that, and the seats vote `⟨B', FULL⟩`.
+- **The conclusion fails.**
+  - No seat signs for B, so `paymentCount n ≤ eventualKeys` fails.
+  - The regular count at slot s−1 has no strict FULL majority (non-wildcard count 1 of 5), so no
+    lock reaches `⟨B', FULL⟩`. The `AlignedStart` anchors stay equal below `B'`.
+  - The decision-2 seat premise only covers FULL ancestors on B's `refinedPath`, and `B'` is
+    EMPTY there. So the premise holds and the run still fails.
+- **What would close it.** `Admissible` together with GST ≤ `ts(s−1)`: `ServiceR` then gives the
+  proposer `h1`'s sample of `B'` before `ts s`.
+  - `Admissible` alone is not enough while GST may be as late as `ts s − Δ`. The envelope can
+    reach the proposer just before `ts s`, making its `ServiceR` deadline `e₀ + Δ > ts s`.
+  - An alternative is a symmetric premise: the proposer at `t − 1` holds every sample an honest
+    `c1(s)` seat uses at its cast.
+  - This is an amendment to decision 2, to be read back by A3 and a second model before it goes to
+    fradamt.
