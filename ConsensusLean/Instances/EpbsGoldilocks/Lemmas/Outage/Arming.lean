@@ -37,7 +37,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.Lemmas.Tactic.Linarith
 
-set_option linter.style.longFile 2700
+set_option linter.style.longFile 2800
 
 public section
 
@@ -615,46 +615,73 @@ theorem step_head_extends_of_armed_lock {sp : Goldilocks.AC.ACParams} {pre : Sta
       2 * (D.participants.filter fun i => 1 < (D.held.filter fun v => v.signer = i).card ∨
         ∃ v ∈ D.support, v.signer = i ∧ ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card <
           sp.committeeSize) →
-    (∀ U, tryHead sp U Φ t self = out →
-      t < sp.ts (sp.slot t) + sp.Δ ∨
-        ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ a →
-        ReadyPayload B U.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
-          (⟨p.slot, p.root, p.payload⟩, u) ∈ U.observations) id) →
+    (t = sp.ts (sp.slot t) + sp.Δ →
+      ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ a →
+      ReadyPayload B A.holds (fun p => ∃ u < t,
+        (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) →
     Extends Φ a v.target := by
   intro Φ A out hTree hRoot hChain hF hFa hAnch hDomain hl hExpiry hal hCount hReady
   change em ∈ out.2 at hem
   have emit (U : State sp.n) (h : tryHead sp U Φ t self = out) (hc : LockChain Φ U)
       (hd : domain sp U Φ Φ.tree a) (x : Node) (hx : {l with target := x} ∈ U.locks)
-      (hax : Extends Φ a x) : Extends Φ a v.target :=
-    tryHead_extends_of_full_prefix_ready hTree hRoot hF hFa
+      (hax : Extends Φ a x) (hE : A.envelopes ⊆ U.envelopes)
+      (hO : A.observations ⊆ U.observations) : Extends Φ a v.target := by
+    have hmem : em ∈ (tryHead sp U Φ t self).2 := h.symm ▸ hem
+    have htime : t ≤ sp.ts (sp.slot t) + sp.Δ := by
+      by_contra! hlate
+      unfold tryHead at hmem
+      simp [hlate] at hmem
+    refine tryHead_extends_of_full_prefix_ready hTree hRoot hF hFa
       (outage_walk_extends_of_armed_lock hTree hRoot hc hF hFa hAnch hd hx hExpiry hax
-        (hCount U h)) (hReady U h) (h.symm ▸ hem) hm
+        (hCount U h)) ?_ hmem hm
+    rcases htime.lt_or_eq with hearly | ht
+    · exact Or.inl hearly
+    · right
+      intro B hB hBa
+      obtain ⟨P, ⟨u, hu⟩, hb, τ, hτ, hp⟩ := hReady ht B hB hBa
+      exact ⟨P, ⟨u, hE hu⟩, hb, τ, hτ.trans_eq ht, hO hp⟩
   have inbound (U : State sp.n) (hL : U.locks = pre.locks) (hD : domain sp U Φ Φ.tree a)
+      (hE : A.envelopes ⊆ U.envelopes) (hO : A.observations ⊆ U.observations)
       (h : tryHead sp (optimistic sp U Φ t) Φ t self = out) : Extends Φ a v.target := by
     have ha := root_of_extends ⟨Φ.F, hF, rfl⟩ hFa
     obtain ⟨x, hax, hx⟩ := optimistic_keeps_armed_lock hTree hRoot ha hD (hL.symm ▸ hl) hExpiry hal
-    apply emit _ h (lockChain_optimistic hTree hRoot (lockChain_of_locks_eq hL hChain)) _ x hx hax
+    obtain ⟨hOE, hOO⟩ := optimistic_holds (Φ := Φ) (t := t) U
+    have hObs : (optimistic sp U Φ t).observations = U.observations := by
+      unfold optimistic record
+      dsimp only
+      split_ifs <;> split <;> (try split_ifs) <;> rfl
+    refine emit _ h (lockChain_optimistic hTree hRoot (lockChain_of_locks_eq hL hChain))
+      ?_ x hx hax (fun _ hz => (optimistic_envelopes sp U Φ t).symm ▸ hE hz)
+      (fun _ hz => hObs.symm ▸ hO hz)
     unfold domain
-    rw [(optimistic_holds U).1, (optimistic_holds U).2]
+    rw [hOE, hOO]
     exact hD
   cases c with
   | message m =>
-    apply inbound (receive sp A t m) (receive_locks m).1 _ rfl
+    have hE : A.envelopes ⊆ (receive sp A t m).envelopes := by
+      intro p hp
+      cases m <;> simp only [receive] <;> (try split) <;> first | exact hp |
+        exact List.mem_cons_of_mem _ hp
+    have hO : A.observations ⊆ (receive sp A t m).observations := by
+      intro p hp
+      cases m <;> simp only [receive] <;> (try split) <;> first | exact hp |
+        exact List.mem_cons_of_mem _ hp
+    apply inbound (receive sp A t m) (receive_locks m).1 _ hE hO rfl
     obtain ⟨B, hB, hBr, ht⟩ := hDomain
     refine ⟨B, hB, hBr, ht.imp id (fun ⟨hr, hh⟩ => ⟨fun hs => ?_, hh⟩)⟩
     obtain ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := hr hs
     refine ⟨P, ⟨u, ?_⟩, hb, ⟨w, ?_⟩⟩
-    · cases m <;> simp only [receive] <;> (try split) <;> first | exact hu |
-        exact List.mem_cons_of_mem _ hu
-    · cases m <;> simp only [receive] <;> (try split) <;> first | exact hw |
-        exact List.mem_cons_of_mem _ hw
+    · exact hE hu
+    · exact hO hw
   | block B =>
     let C := eraseBlock B
     let U := if ∃ D u, (D,u) ∈ A.blocks ∧ D.root = C.root then A else
         {A with blocks := (C,t) :: A.blocks}
-    apply inbound U _ _ rfl
+    apply inbound U _ _ _ _ rfl
     · unfold U; split <;> rfl
     · unfold U; split <;> exact hDomain
+    · unfold U; split <;> exact fun _ h => h
+    · unfold U; split <;> exact fun _ h => h
   | proposal | toFG | restart => cases hem
   | tick =>
     change em ∈ (tick sp A Φ t self).2 at hem
@@ -672,7 +699,7 @@ theorem step_head_extends_of_armed_lock {sp : Goldilocks.AC.ACParams} {pre : Sta
         cases l
         exact hl
       have hA := lockChain_of_locks_eq (A := pre) (B := A) rfl hChain
-      exact emit A hout.symm hA hDomain l.target hkeep hal
+      exact emit A hout.symm hA hDomain l.target hkeep hal (fun _ h => h) (fun _ h => h)
     · rw [ite_eq_right ht] at hem
       split at hem
       · generalize (if sp.slot t = 0 then A else regular sp A Φ t (sp.slot t - 1)) = U at hem
