@@ -1667,3 +1667,49 @@ The question: `ballotAbove_of_high_slow` needs `g ≤ ts(L.slot + 1 − k)`. Und
   slot `≥ slot(max g 0) + 9`, so every label is post-GST, and SC's saved-read comparison covers
   them. Low pre-GST locks like X and Y have expired, at `s + k ≤ slot(max g 0) + k − 1`, before any
   cast the carry considers (slot `> L₀.slot ≥ slot(max g 0) + k + 8`).
+
+## 17. Two follow-ups: the §16 window for large k, and off-floor extra blocks (§11)
+
+### (1) The §16 correction is incomplete for k ≥ 10
+
+- **The gap.** Members of the carry family have slot `≥ L₀.slot + 1 − k ≥ slot(max g 0) + 9`. SC's
+  premise `g ≤ ts(L.slot + 1 − k)` therefore still fails for k ≥ 10.
+- **It is not just a premise artifact.** Any proof of BallotAbove for such a member L transfers L's
+  slot-s regular result through slots `s + 1, s + 2, …`.
+  - At the first successor, voters' live locks have slot `≥ s + 1 − k`. For k ≥ 10 these can be
+    pre-GST locks, such as the X/Y camps in the seed-dominance trace.
+  - A regular majority of participants does not force `unlock` to trim them, since that needs half
+    the full committee.
+  - So "post-GST labels are free of the old-lock window" holds only once `s + 1 − k ≥ slot(max g 0) + 1`.
+- **I cannot name a lemma that avoids the window.** SC should say which saved-read comparison it
+  means. If that comparison reads voters' live locks, it inherits the window.
+- **What would close it**, any one of:
+  - X4's (C)-AC window lemma: honest locks written at slot `≥ slot(g) + 3` are coherent, and
+    pre-GST locks cannot block after `slot(g) + 3 + k`.
+  - Consumers placed at `b.slot ≥ slot(max g 0) + 3k`, so that members satisfy the window. This
+    means changing `drainTime`'s `2k + 5` to about `3k`, which is a contract change for fradamt.
+  - Showing that members below `slot(max g 0) + k` never arise.
+- **Stock.** Stock's `hwarm` (`RegularTransfer.lean:244`) is exactly this margin, and stock's
+  consumers sit in its warm window. So stock pays for the margin rather than avoiding it.
+
+### (2) Off-floor extra blocks
+
+- **A is right that §11's stamp conjunct fails as written.**
+  - §11 assumed that "seen by the proposer" implies "in the proposer's tree".
+  - But `Store.onBlock` (`Goldilocks/Spec/FG/Store/Handlers.lean:59-65`) refuses a block that does
+    not extend the store's F.
+  - So a block X below the proposer's newer F′ can be in the proposer's seen set yet absent from
+    its tree, while it sits in the caster's tree with an early stamp.
+- **The replay still goes through with A's weakened conjunct** (stamp only for X with
+  `p.frame.Anc p.frame.F X`).
+  - The caster's walk descends only from its anchor `aq`.
+  - The replay already takes the anchor order `aq ⪰ ap` as input (OW's `anchorOrder_of_tested_lock`
+    and §8).
+  - `ap ⪰ ⟨p.F.root, pending⟩` always holds: the anchor defaults to F, and live lock targets are in
+    the frame tree above F.
+  - So every node the caster's walk visits extends `p.F`. An off-floor X, one that does not extend
+    `p.F`, is never visited, never eligible, and its votes affect neither the domain nor the
+    best-child comparison.
+- **When `AlignedStart` holds** (HealthyBatch contexts), the pinned F roots at `t − 1` already force
+  `F_q ⪰ F_p`. Then off-floor X is not even in the caster's frame tree.
+- **A's version is the right premise.** It is suppliable as in §11 for X above `p.F`.
