@@ -337,6 +337,15 @@ theorem Tested.quorum {σ : ChainState n} {votes : Finset (Fin n)}
     (h : Tested Q σ votes) : Q votes := by
   rcases h with ⟨_, _, _, hq⟩ | ⟨_, hq⟩ | ⟨_, _, hq⟩ <;> exact hq
 
+omit [DecidablePred Q] in
+/-- Successful test provenance is independent of the chosen quorum decision procedure. -/
+theorem tested_decidable_iff (D₁ D₂ : DecidablePred Q) (σ : ChainState n)
+    (votes : Finset (Fin n)) :
+    @Tested n Q D₁ σ votes ↔ @Tested n Q D₂ σ votes := by
+  have he : D₁ = D₂ := Subsingleton.elim _ _
+  cases he
+  rfl
+
 /-- The finalization/pruning phase preserves the target and progress signer sets. -/
 theorem finalizePrune_bits (σ : ChainState n) :
     (finalizePrune Q σ).target = σ.target ∧
@@ -415,6 +424,29 @@ theorem heightEvents_cases (σ : ChainState gp.n) :
     QuorumStep.heightEvents_cases (fun S => gp.q ≤ S.card) gp.δt σ
 
 end FGParams
+
+/-- Native dynasty receipts use exactly the generic finalization/pruning phase,
+regardless of the quorum decision procedure carried by the execution certificate. -/
+theorem Dynasty_finalizedCountingState_quorumStep {n : Nat} {App : Type}
+    (c : Dynasty.Cfg n App) (σ : ChainState n)
+    (D : DecidablePred (Dynasty.dualQuorum c)) :
+    @QuorumStep.finalizePrune n (Dynasty.dualQuorum c) D σ =
+      Dynasty.finalizedCountingState c σ := by
+  have hb : @QuorumStep.bestFinal n (Dynasty.dualQuorum c) D σ =
+      Dynasty.bestFinal c σ := by
+    unfold QuorumStep.bestFinal Dynasty.bestFinal
+    congr 1
+    funext acc p
+    unfold QuorumStep.pick
+    by_cases h : Dynasty.dualQuorum c (σ.fin p.1)
+    · simp only [h, ite_eq_left]
+      cases acc with
+      | none => rfl
+      | some r => by_cases hr : r.1 < p.1 <;> simp [hr]
+    · simp [h]
+  unfold QuorumStep.finalizePrune Dynasty.finalizedCountingState
+  rw [hb]
+  cases Dynasty.bestFinal c σ <;> rfl
 
 theorem Dynasty_heightEvents_quorumStep {n : Nat} {App : Type} (gp : FGParams)
     (c : Dynasty.Cfg n App) (σ : ChainState n) :
