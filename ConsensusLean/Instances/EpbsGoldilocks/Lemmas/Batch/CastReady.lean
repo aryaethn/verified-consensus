@@ -54,44 +54,6 @@ theorem nextCast_holds_candidate (hv : (epbsSystem ep V).Valid r)
     (candidate_held_by_slot_deadline hv hnc hbH ha₀ ha₀s ha₀b) hFb
   exact fg_blocks_mono hv v hkj hb
 
-private theorem stamp_lt_of_entry {α : Type} {entries : List (α × Time)} {ok : α → Prop}
-    {e : α × Time} {d : Time} (he : e ∈ entries) (hok : ok e.1) (ht : e.2 < d) :
-    State.stamp entries ok < ETime.of d := by
-  classical
-  have htime : ETime.of e.2 < ETime.of d := WithBot.coe_lt_coe.mpr (WithTop.coe_lt_coe.mpr ht)
-  unfold State.stamp
-  suffices ∀ acc : ETime,
-      entries.foldl (fun u x => if ok x.1 then min u (ETime.of x.2) else u) acc < ETime.of d
-    from this ⊤
-  intro acc
-  induction entries generalizing acc with
-  | nil => cases he
-  | cons x xs ih =>
-    rw [List.foldl_cons]
-    rcases List.mem_cons.mp he with rfl | he
-    · rw [ite_eq_left hok]
-      exact List.foldlRecOn (motive := fun v => v < ETime.of d) xs _
-        ((min_le_right _ _).trans_lt htime) (fun u hu x _ => by
-          split
-          · exact (min_le_left _ _).trans_lt hu
-          · exact hu)
-    · exact ih he _
-
-private theorem block_entry_of_early_cut (hv : (epbsSystem ep V).Valid r) {v : V} {k j : Nat}
-    (hjl : j < r.2.events.length) (hkj : k ≤ j) {B : Beacon (Fintype.card V)}
-    (hBk : B ∈ (Reads.atCut r v k).node.fg.tree) :
-    ∃ u ≤ r.2.cutTime k, (eraseBlock B, u) ∈ (Reads.atCut r v j).node.ac.blocks := by
-  cases k with
-  | zero =>
-    obtain ⟨u, hu⟩ := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v 0)).1 B hBk
-    change (eraseBlock B, u) ∈ [((params (Reads.atCut r v 0)).toParams.genesisBlock
-      (epbsAC (params (Reads.atCut r v 0))).genesisPayload, (0 : Time))] at hu
-    have hu0 := (Prod.mk.inj (List.mem_singleton.mp hu)).2
-    exact ⟨u, hu0.le, blocks_persist hv v hkj hu⟩
-  | succ k =>
-    obtain ⟨u, hu, hut⟩ := stored_block_entry hv v (by omega) hkj hBk
-    exact ⟨u, hut, hu⟩
-
 /-- **The next-slot cast has the candidate line ready.** The seed gives early acceptance,
 so stored ancestors have pre-freeze block stamps and FULL edges have both a binding
 envelope and a sample before freeze. This discharges `castBallot_above`'s `hReady`. -/

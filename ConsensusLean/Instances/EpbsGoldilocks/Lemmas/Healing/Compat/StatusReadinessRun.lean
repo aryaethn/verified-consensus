@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
@@ -23,6 +24,73 @@ namespace Consensus.EpbsGoldilocks
 open Goldilocks Family FGProjection.RunCuts
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- A source with a frozen viable witness can be used by the recorded voter walk if the walk
+can stop at the source or continue through a child binding its status. -/
+theorem AC.walkDomain_of_status {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {B : Beacon sp.n} {status : Status}
+    (hB : B ∈ Φ.viableTree {C ∈ Φ.tree |
+      A.targetStamp ⟨C.root, .pending⟩ <
+        Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+        ∃ D ∈ Φ.tree, D.slot = sp.slot t ∧ Φ.Anc C D})
+    (hBind : B ∈ Φ.viableHeads ∨ ∃ C ∈ Φ.viableTree {C ∈ Φ.tree |
+      A.targetStamp ⟨C.root, .pending⟩ <
+        Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+        ∃ D ∈ Φ.tree, D.slot = sp.slot t ∧ Φ.Anc C D}, ChildBinds B C status)
+    (hFull : status = .full → ReadyPayload B A.holds A.sampled id ∧
+      A.targetStamp ⟨B.root, .full⟩ < Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot t)))
+    (hFresh : freshFullReady sp A Φ (sp.slot t) ⟨B.root, status⟩) :
+    ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+      d ⟨B.root, status⟩ := by
+  classical
+  intro a d hd
+  unfold walk at hd
+  simp only [List.head?_cons, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at hd
+  obtain ⟨-, rfl⟩ := hd
+  refine ⟨?_, ?_, Or.inr (Or.inr hFresh)⟩
+  · have hs : ∀ S, B ∈ Φ.viableTree S →
+        (B ∈ Φ.viableHeads ∨ ∃ C ∈ Φ.viableTree S, ChildBinds B C status) →
+        domain sp A Φ S ⟨B.root, status⟩ :=
+      fun _ hV hBC => ⟨B, hV, rfl, Or.inr ⟨fun h => (hFull h).1, hBC⟩⟩
+    split
+    · have hsub := viableTree_mono (Φ := Φ) (T := Φ.tree)
+        (S := {C ∈ Φ.tree |
+          A.targetStamp ⟨C.root, .pending⟩ <
+            Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+            ∃ D ∈ Φ.tree, D.slot = sp.slot t ∧ Φ.Anc C D}) (fun _ h => h.1)
+      refine hs _ (hsub hB) (hBind.imp_right ?_)
+      rintro ⟨C, hC, hBC⟩
+      exact ⟨C, hsub hC, hBC⟩
+    · exact hs _ hB hBind
+  · by_cases hf : status = .full
+    · subst status
+      exact Or.inr (Or.inr (Or.inl (hFull rfl).2))
+    · exact Or.inr (Or.inl hf)
+
+private theorem stamp_lt_of_receipt {α : Type} {entries : List (α × Time)} {ok : α → Prop}
+    {x : α} {u f : Time} (hx : (x, u) ∈ entries) (hok : ok x) (hu : u < f) :
+    State.stamp entries ok < Goldilocks.AC.ETime.of f := by
+  classical
+  have ht : Goldilocks.AC.ETime.of u < Goldilocks.AC.ETime.of f :=
+    WithBot.coe_lt_coe.mpr (WithTop.coe_lt_coe.mpr hu)
+  unfold State.stamp
+  suffices ∀ acc : Goldilocks.AC.ETime, entries.foldl
+      (fun a e => if ok e.1 then min a (Goldilocks.AC.ETime.of e.2) else a) acc <
+        Goldilocks.AC.ETime.of f from this ⊤
+  intro acc
+  induction entries generalizing acc with
+  | nil => cases hx
+  | cons e es ih =>
+    rw [List.foldl_cons]
+    rcases List.mem_cons.mp hx with he | hx
+    · subst e
+      rw [ite_eq_left hok]
+      exact List.foldlRecOn (motive := fun a => a < Goldilocks.AC.ETime.of f) es _
+        ((min_le_right _ _).trans_lt ht) fun a ha e _ => by
+          split
+          · exact (min_le_left _ _).trans_lt ha
+          · exact ha
+    · exact ih hx _
 
 private theorem source_held_at_cast (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {P : Beacon (Fintype.card V)}
@@ -48,18 +116,19 @@ private theorem cast_honest (hv : (epbsSystem ep V).Valid r) {a : HeadVote (Fint
   rw [(head_cast_sends hv hq he).2.1]
   exact hh
 
-/-- The counted ballot supplies an early holder. At the later voter's freeze, either the
-source was already finalized past (and stored), or the block row relays it before the tick. -/
-theorem statusLineSampled_of_drained (hv : (epbsSystem ep V).Valid r)
+private theorem source_stored_by_freeze (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
     (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
     (hFB : ∀ L n, Q L n → ∀ v j s, L.slot < s → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
       ∀ a i, EmittedAt r a i → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
         Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B) :
-    StatusLineSampled r Q z := by
-  rw [statusLineSampled_iff]
-  intro L n hL _ c j hc hjz hlt hab
+    ∀ L n, Q L n → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
+      L.slot < c.slot → BallotAbove r L.target.root c →
+      ∃ P : Beacon (Fintype.card V), P.root = L.target.root ∧
+        ∃ k ≤ j, P ∈ (Reads.atCut r (r.2.key c.signer) k).node.fg.tree ∧
+          r.2.cutTime k ≤ 4 * r.1.ΔAC * (c.slot - 1 : Nat) + 3 * r.1.ΔAC := by
+  intro L n hL c j hc hjz hlt hab
   have hcoh := heldBlocks_coherent hv hnc
   have hinj := hcoh.1.mono (honestBlocks_subset_held (r := r))
   obtain ⟨P, hP, hPr, T, hT, hTr, hPT⟩ := ballotAbove_iff.mp hab
@@ -98,29 +167,47 @@ theorem statusLineSampled_of_drained (hv : (epbsSystem ep V).Valid r)
   have hpost := store_subset_honestBlocks hv (k := j + 1) hjl hvh
   have hFT := (Goldilocks.Anc.mono hpost (F_anc_le hv v (show m ≤ j + 1 by omega))).trans
     (hFB L n hL v j c.slot hlt hvh c j hc rfl T hT hTr)
-  obtain ⟨k, hkj, hPk, hkt⟩ : ∃ k ≤ j, P ∈ (Reads.atCut r v k).node.fg.tree ∧
-      r.2.cutTime k ≤ f := by
-    rcases anc_comparable_of_common hinj hFT hPT with hFP | hPF
-    · have hmh : r.2.point.HonestAt v (evtTime r m) :=
-        fun hf => hvh (r.2.point.faultyAt_mono (evtTime_le_evtTime hv hmj.le hjl) hf)
-      obtain ⟨k, hkm, hPk, hkt⟩ := line_stored_before_freeze_call hv hD.2.2.2.1.1 hmh
-        ((evtTime_le_evtTime hv hmj.le hjl).trans hjz) (tick_isCall hv hm) hgh hmt.ge
-        (fun l hl => hhrs l (hl.trans hmj.le)) (show L.slot ≤ s by dsimp [s]; omega) hx hFP
-      exact ⟨k, hkm.trans hmj.le, hPk, hkt.le⟩
-    · have hFm := (Goldilocks.Store.cache_invariants _ _ _ _
-        (AC.nodeChain_iff.mp (nodeChain_atCut r v m)).1).1
-      have hPm := anc_stored hv v (show m ≤ m by omega) hFm
-        (store_anc_of_held_anc hcoh (hPF.mono honestBlocks_subset_held) hFm)
-      exact ⟨m, hmj.le, hPm, (cutTime_le hv (Nat.le_succ m) hml).trans_eq hmt⟩
-  have hPj := fg_blocks_mono hv v hkj hPk
-  refine ⟨P, hPj, hPr, lineSampled_iff.mpr ?_⟩
+  refine ⟨P, hPr, ?_⟩
+  change ∃ k ≤ j, P ∈ (Reads.atCut r v k).node.fg.tree ∧ r.2.cutTime k ≤ f
+  rcases anc_comparable_of_common hinj hFT hPT with hFP | hPF
+  · have hmh : r.2.point.HonestAt v (evtTime r m) :=
+      fun hf => hvh (r.2.point.faultyAt_mono (evtTime_le_evtTime hv hmj.le hjl) hf)
+    obtain ⟨k, hkm, hPk, hkt⟩ := line_stored_before_freeze_call hv hD.2.2.2.1.1 hmh
+      ((evtTime_le_evtTime hv hmj.le hjl).trans hjz) (tick_isCall hv hm) hgh hmt.ge
+      (fun l hl => hhrs l (hl.trans hmj.le)) (show L.slot ≤ s by dsimp [s]; omega) hx hFP
+    exact ⟨k, hkm.trans hmj.le, hPk, hkt.le⟩
+  · have hFm := (Goldilocks.Store.cache_invariants _ _ _ _
+      (AC.nodeChain_iff.mp (nodeChain_atCut r v m)).1).1
+    have hPm := anc_stored hv v (show m ≤ m by omega) hFm
+      (store_anc_of_held_anc hcoh (hPF.mono honestBlocks_subset_held) hFm)
+    exact ⟨m, hmj.le, hPm, (cutTime_le hv (Nat.le_succ m) hml).trans_eq hmt⟩
+
+/-- The counted ballot supplies an early holder. At the later voter's freeze, either the
+source was already finalized past (and stored), or the block row relays it before the tick. -/
+theorem statusLineSampled_of_drained (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
+    (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
+    (hFB : ∀ L n, Q L n → ∀ v j s, L.slot < s → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
+      ∀ a i, EmittedAt r a i → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B) :
+    StatusLineSampled r Q z := by
+  rw [statusLineSampled_iff]
+  intro L n hL _ c j hc hjz hlt hab
+  obtain ⟨P, hPr, k, hkj, hPk, hkt⟩ :=
+    source_stored_by_freeze hv hnc hD hC hQg hFB L n hL c j hc hjz hlt hab
+  have hjl := emittedAt_lt_length hv hc
+  refine ⟨P, fg_blocks_mono hv _ hkj hPk, hPr, lineSampled_iff.mpr ?_⟩
   dsimp only
   intro C hC D hD' hpar hbind hDP
   obtain ⟨e, he, hb, τ, hτ, hobs⟩ :=
     full_parent_ready_on_early_line hv hkj hjl.le hPk hC hD' hpar hbind hDP
-  have hfd : f < 4 * r.1.ΔAC * c.slot + r.1.ΔAC := by
-    rw [hslot, mul_add, mul_one]
-    dsimp [f]
+  have hΔ := r.1.ΔAC_pos
+  have hs : (c.slot : Time) = ((c.slot - 1 : Nat) : Time) + 1 := by
+    exact_mod_cast (show c.slot = (c.slot - 1) + 1 by omega)
+  have hfd : 4 * r.1.ΔAC * (c.slot - 1 : Nat) + 3 * r.1.ΔAC <
+      4 * r.1.ΔAC * c.slot + r.1.ΔAC := by
+    rw [hs, mul_add, mul_one]
     linarith
   exact ⟨e, he, hb, τ, (hτ.trans hkt).trans_lt hfd, hobs⟩
 
@@ -162,15 +249,24 @@ private theorem full_source_evidence (hv : (epbsSystem ep V).Valid r)
     exact full_parent_ready hv hil hDi hb.1 hPi hb.2.2
 
 /-- A sample held by an honest counted FULL voter makes the payload available by that cast.
-Relay its binding envelope and sample by the later voter's freeze, strictly before its cast. -/
-theorem statusFullRetained_of_drained (hv : (epbsSystem ep V).Valid r)
+Relay its binding envelope and sample strictly before the later voter's freeze. -/
+theorem full_source_sampled_before_freeze (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
     {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
-    (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot) : StatusFullRetained r Q z := by
+    (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
+    {L : Lock} {n : Nat} (hL : Q L n) (hfull : L.target.status = .full)
+    {c : HeadVote (Fintype.card V)} {j : Nat} (hc : EmittedAt r c j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hlt : L.slot < c.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j)
+    (hqe : q.emittedHead = some c) {C : Beacon (Fintype.card V)} (hC' : C ∈ q.frame.tree)
+    (hCr : C.root = L.target.root) :
+    let A := (Reads.atCut r (r.2.key c.signer) j).node.ac
+    let f : Time := 4 * r.1.ΔAC * (c.slot - 1 : Nat) + 3 * r.1.ΔAC
+    ∃ E : Envelope (Fintype.card V), E.Binds C id ∧
+      (∃ u < f, (E, u) ∈ A.envelopes) ∧
+      ∃ ρ < f, (⟨E.slot, E.root, E.payload⟩, ρ) ∈ A.observations := by
   classical
-  rw [statusFullRetained_iff]
-  intro L n hL hfull c j hc hjz hlt _ q hq hqe C hC' hCr
   obtain ⟨⟨P, hP, hPr⟩, a, i, -, ha, has, hExt⟩ := refinedCountedBefore_iff.mp hC L n hL
   have htarget : L.target = ⟨P.root, .full⟩ := by
     cases hL' : L.target
@@ -245,13 +341,94 @@ theorem statusFullRetained_of_drained (hv : (epbsSystem ep V).Valid r)
   have hEq : P' = P := hcoh.1 (mem_heldBlocks.mpr ⟨_, _, hP'⟩) (honestBlocks_subset_held hP)
     (hCr.trans hPr.symm)
   subst P'
-  refine ⟨E, ⟨e₀, envelope_mono r.2 hv y hkj hjl.le hEk⟩, hEb, ρ, ?_, ?_⟩
-  · change ρ < 4 * r.1.ΔAC * c.slot + r.1.ΔAC
-    rw [hslot, mul_add, mul_one]
-    have hρ' := hρt.trans_lt (hkt.trans_le hbound)
-    dsimp [T] at hρ'
-    linarith
-  · exact samples_mono r.2 y hkj (hid.symm ▸ hρ)
+  exact ⟨E, hEb, ⟨e₀, he₀.trans_le (by dsimp [T]; linarith),
+    envelope_mono r.2 hv y hkj hjl.le hEk⟩,
+    ρ, hρt.trans_lt (hkt.trans_le hbound), samples_mono r.2 y hkj (hid.symm ▸ hρ)⟩
+
+/-- The source's FULL envelope and sample are retained by the later HEAD deadline. -/
+theorem statusFullRetained_of_drained (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
+    (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot) : StatusFullRetained r Q z := by
+  rw [statusFullRetained_iff]
+  intro L n hL hfull c j hc hjz hlt _ q hq hqe C hC' hCr
+  obtain ⟨E, hE, ⟨u, -, hu⟩, ρ, hρ, hobs⟩ :=
+    full_source_sampled_before_freeze hv hnc hD hAdm hC hQg hL hfull hc hjz hlt hq hqe hC' hCr
+  have hΔ := r.1.ΔAC_pos
+  have hs : (c.slot : Time) = ((c.slot - 1 : Nat) : Time) + 1 := by
+    exact_mod_cast (show c.slot = (c.slot - 1) + 1 by omega)
+  refine ⟨E, ⟨u, hu⟩, hE, ρ, ?_, hobs⟩
+  change ρ < 4 * r.1.ΔAC * c.slot + r.1.ΔAC
+  rw [hs, mul_add, mul_one]
+  linarith
+
+/-- A non-PENDING counted source is strictly older than its counting slot. -/
+theorem source_slot_lt (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
+    {L : Lock} {n : Nat} (hL : Q L n) (hst : L.target.status ≠ .pending)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r) (hBr : B.root = L.target.root) :
+    B.slot < L.slot := by
+  obtain ⟨-, a, i, -, ha, has, hext⟩ := refinedCountedBefore_iff.mp hC L n hL
+  obtain ⟨F, -, hE⟩ := runExtends_iff.mp hext
+  have hinj := (heldBlocks_coherent hv hnc).1.mono (honestBlocks_subset_held (r := r))
+  have hTS := honestTargetSlot_of_run hv hnc
+  rcases root_or_slot_lt hinj hE (Φ := ⟨HonestBlocks r, F, ∅⟩) hB hBr with
+    ⟨hr, hp | he⟩ | ⟨C, hC', hCr, hlt⟩
+  · exact (hst hp).elim
+  · obtain ⟨h₁, h₂⟩ := honestTargetSlot_iff.mp hTS a i ha B hB (hBr.trans hr.symm)
+    rw [← has]
+    exact lt_of_le_of_ne h₁ fun h => hst (he ▸ h₂ h)
+  · exact has ▸ hlt.trans_le (honestTargetSlot_iff.mp hTS a i ha C hC' hCr).1
+
+/-- At the recorded walk input, a counted FULL source's own payload meets both the local
+sample check and the stamp check, given its early block receipt. Freshness is vacuous for
+both source statuses: the source block predates even the counting ballot's slot. -/
+theorem status_checks_at_cast (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {Q : Lock → Nat → Prop} (hC : RefinedCountedBefore r Q)
+    (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
+    {L : Lock} {n : Nat} (hL : Q L n) (hst : L.target.status ≠ .pending)
+    {c : HeadVote (Fintype.card V)} {j : Nat} (hc : EmittedAt r c j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hlt : L.slot < c.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j)
+    (hqe : q.emittedHead = some c) {B : Beacon (Fintype.card V)} (hB : B ∈ q.frame.tree)
+    (hBr : B.root = L.target.root) :
+    let L₀ := Reads.atCut r (r.2.key c.signer) j
+    let sp := params L₀
+    let f := Goldilocks.AC.freeze sp (sp.slot q.time)
+    ∀ A : State sp.n, (∀ e ∈ L₀.node.ac.envelopes, e ∈ A.envelopes) →
+      (∀ o ∈ L₀.node.ac.observations, o ∈ A.observations) →
+      (∃ w < f, (B, w) ∈ A.blocks) →
+      (L.target.status = .full → ReadyPayload B A.holds A.sampled id ∧
+        A.targetStamp ⟨B.root, .full⟩ < Goldilocks.AC.ETime.of f) ∧
+      AC.freshFullReady sp A q.frame (sp.slot q.time) ⟨B.root, L.target.status⟩ := by
+  dsimp only
+  intro A hEnv hObs hblock
+  obtain ⟨w, hw, hwB⟩ := hblock
+  obtain ⟨hslot, hfreeze, -⟩ := cast_times hv hq hqe (by omega)
+  have hjl := emittedAt_lt_length hv hc
+  have hHon := cast_honest hv hc
+  obtain ⟨B₀, hB₀, he⟩ := (tally_frame_retained r.2 hv _ j hjl q hq).2 hB
+  have hB₀H := store_subset_honestBlocks hv hjl hHon hB₀
+  have hr₀ : B₀.root = L.target.root := (congrArg (fun X : Beacon _ => X.root) he).trans hBr
+  have hs₀ := congrArg (fun X : Beacon _ => X.slot) he
+  change B₀.slot = B.slot at hs₀
+  have hbslot₀ := source_slot_lt hv hnc hC hL hst hB₀H hr₀
+  have hbslot : B.slot < L.slot := hs₀ ▸ hbslot₀
+  refine ⟨fun hfull => ?_, fun C hC' hCs hEq => ?_⟩
+  · obtain ⟨E, hEb, ⟨u, huf, hu⟩, ρ, -, hρ⟩ :=
+      full_source_sampled_before_freeze hv hnc hD hAdm hC hQg hL hfull hc hjz hlt hq hqe hB hBr
+    have huA := hEnv _ hu
+    refine ⟨⟨E, ⟨u, huA⟩, hEb, ρ, hObs _ hρ⟩, ?_⟩
+    simp only [State.targetStamp, ↓reduceIte, max_lt_iff]
+    exact ⟨stamp_lt_of_receipt hwB rfl hw,
+      stamp_lt_of_receipt huA ⟨B, w, hwB, rfl, hEb⟩ (huf.trans_eq hfreeze.symm)⟩
+  · obtain ⟨-, -, -, -, -, -, hinj, -⟩ := walkInput_of_head_cast_lower r hv hq hqe
+    have heq : C = B := hinj hC' hB (congrArg Node.root hEq).symm
+    rw [heq, hslot] at hCs
+    omega
 
 end Consensus.EpbsGoldilocks
 

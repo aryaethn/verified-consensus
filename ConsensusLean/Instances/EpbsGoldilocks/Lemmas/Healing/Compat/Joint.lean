@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCar
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
@@ -148,6 +149,15 @@ def RelayedHeads (r : (epbsSystem ep V).Run) (s : Nat) (y : V) (k : Nat) : Prop 
       (∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₁, u) ∈ (Reads.atCut r y k).node.ac.heads) ∧
       ∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₂, u) ∈ (Reads.atCut r y k).node.ac.heads
 
+theorem relayedHeads_iff {r : (epbsSystem ep V).Run} {s : Nat} {y : V} {k : Nat} :
+    RelayedHeads r s y k ↔ ∀ c j, EmittedAt r c j → c.slot = s →
+      (∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c, u) ∈ (Reads.atCut r y k).node.ac.heads) ∨
+      ∃ c₁ c₂ : HeadVote (Fintype.card V), c₁ ≠ c₂ ∧ c₁ ≠ c ∧ c₂ ≠ c ∧
+        c₁.signer = c.signer ∧ c₂.signer = c.signer ∧ c₁.slot = s ∧ c₂.slot = s ∧
+        (∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₁, u) ∈ (Reads.atCut r y k).node.ac.heads) ∧
+        ∃ u, u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (c₂, u) ∈ (Reads.atCut r y k).node.ac.heads :=
+  Iff.rfl
+
 /-- At cut `k`, node `y` has resolved, before the slot-`(s+1)` freeze `ts s + 3Δ`, the target of
 every honest slot-`s` ballot above its finalized block (as `NetService.block` relays, stock
 S5Carry.lean:41-52): a received block of the target's root, and for a FULL target a
@@ -162,6 +172,18 @@ def RelayedResolved (r : (epbsSystem ep V).Run) (s : Nat) (y : V) (k : Nat) : Pr
     (c.target.status = .full → ∃ B e u, (B, u) ∈ (Reads.atCut r y k).node.ac.blocks ∧
       B.root = c.target.root ∧ e.Binds B id ∧
       ∃ u', u' < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧ (e, u') ∈ (Reads.atCut r y k).node.ac.envelopes)
+
+theorem relayedResolved_iff {r : (epbsSystem ep V).Run} {s : Nat} {y : V} {k : Nat} :
+    RelayedResolved r s y k ↔ ∀ c j, EmittedAt r c j → c.slot = s →
+      ∀ Bc ∈ HonestBlocks r, Bc.root = c.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y k).node.fg.F Bc →
+      (∃ B u, (B, u) ∈ (Reads.atCut r y k).node.ac.blocks ∧ B.root = c.target.root ∧
+        u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) ∧
+      (c.target.status = .full → ∃ B e u, (B, u) ∈ (Reads.atCut r y k).node.ac.blocks ∧
+        B.root = c.target.root ∧ e.Binds B id ∧
+        ∃ u', u' < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧
+          (e, u') ∈ (Reads.atCut r y k).node.ac.envelopes) :=
+  Iff.rfl
 
 /-- **Resolution relay** (the block and envelope halves of the relay timing, from `NetService`'s
 block and message rows; `resolvedRelay_of_drained`). At the cut of an honest ballot's emission,
@@ -192,13 +214,13 @@ theorem lineSampled_iff {r : (epbsSystem ep V).Run} {P : Beacon (Fintype.card V)
       e.Binds C id ∧ ∃ u', u' < 4 * r.1.ΔAC * s + r.1.ΔAC ∧
         (⟨e.slot, e.root, e.payload⟩, u') ∈ (Reads.atCut r y k).node.ac.observations := Iff.rfl
 
-/-- **`P`'s line is held and ready at the cast** of `a` by `y` at event `j`: `y` holds `P` at
-cut `j`, and at every pre-cast state `A` keeping the cut's envelopes and observations, every FULL
-ancestor edge of `P` in the cast frame was sampled before the voter's deadline (`AC.tryHead`'s
-readiness, at `P`). -/
+/-- **`P`'s line is held and ready at the cast** of `a` by `y` at event `j`: `P` is older than
+`a`, `y` holds `P` at cut `j`, and at every pre-cast state `A` keeping the cut's envelopes and
+observations, every FULL ancestor edge of `P` in the cast frame was sampled before the voter's
+deadline (`AC.tryHead`'s readiness, at `P`). -/
 def CastLineReady (r : (epbsSystem ep V).Run) (P : Beacon (Fintype.card V))
     (a : HeadVote (Fintype.card V)) (y : V) (j : Nat) : Prop :=
-  P ∈ (Reads.atCut r y j).node.fg.tree ∧
+  P.slot < a.slot ∧ P ∈ (Reads.atCut r y j).node.fg.tree ∧
     ∀ q ∈ Reads.talliesAt r y j, q.emittedHead = some a → ∀ A : State (Fintype.card V),
       (∀ x ∈ (Reads.atCut r y j).node.ac.envelopes, x ∈ A.envelopes) →
       (∀ x ∈ (Reads.atCut r y j).node.ac.observations, x ∈ A.observations) →
@@ -209,7 +231,7 @@ def CastLineReady (r : (epbsSystem ep V).Run) (P : Beacon (Fintype.card V))
 
 theorem castLineReady_iff {r : (epbsSystem ep V).Run} {P : Beacon (Fintype.card V)}
     {a : HeadVote (Fintype.card V)} {y : V} {j : Nat} : CastLineReady r P a y j ↔
-    P ∈ (Reads.atCut r y j).node.fg.tree ∧
+    P.slot < a.slot ∧ P ∈ (Reads.atCut r y j).node.fg.tree ∧
       ∀ q ∈ Reads.talliesAt r y j, q.emittedHead = some a → ∀ A : State (Fintype.card V),
         (∀ x ∈ (Reads.atCut r y j).node.ac.envelopes, x ∈ A.envelopes) →
         (∀ x ∈ (Reads.atCut r y j).node.ac.observations, x ∈ A.observations) →
@@ -1030,7 +1052,18 @@ theorem lockLineSampled_of_drained (hv : (epbsSystem ep V).Valid r) {g aR : Time
     change r.2.point.HonestAt _ (r.2.cutTime (j + 1)); rw [hcut]; exact hqh
   obtain ⟨k, hkj, hPk, -⟩ := line_stored_before_cast_freeze hv hD.2.2.2.1.1 hvh hz hq hqa hg hl hx
     hanc
-  refine castLineReady_iff.mpr ⟨?_, fun q' hq' hq'a A hE hO => ?_⟩
+  refine castLineReady_iff.mpr ⟨?_, ?_, fun q' hq' hq'a A hE hO => ?_⟩
+  · -- `P` is held by `ts l + Δ`, before slot `l + 1` starts
+    obtain ⟨x, i, hi, -, hPx, hit⟩ := hx
+    have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+    have hLS := Family.lockSlot_atCut r hv x hi l.slot fun j' hj' e he _ _ => by
+      have hte : e.time = r.2.cutTime (j' + 1) := by simp [Model.Run.cutTime, he]
+      rw [hte]
+      have h1 := cutTime_le hv (show j' + 1 ≤ i by omega) hi
+      push_cast
+      linarith
+    have := (AC.lockSlot_iff.mp hLS).1 P hPx
+    omega
   · have hmono : ∀ m, k + m ≤ j →
         P ∈ (Reads.atCut r (r.2.key a.signer) (k + m)).node.fg.tree := by
       intro m
