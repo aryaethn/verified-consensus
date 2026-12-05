@@ -122,6 +122,11 @@ allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Instances.Goldilock
          "Instances.Goldilocks.Spec.Run", "Instances.Goldilocks.AsChainShape",
          "Instances.Goldilocks.Statements.Obligations", "Instances.Goldilocks.Statements.Dynasty",
          "Instances.Goldilocks.Milestones.Spec.Common", "Instances.Goldilocks.Milestones.Spec.Frame",
+         "ProtocolBlocks.Lemmas.FGStore", "ProtocolBlocks.Lemmas.FGChain",
+         "ProtocolBlocks.Lemmas.Common", "ProtocolBlocks.Lemmas.Frame",
+         "Instances.Goldilocks.Milestones.Spec.FG", "Instances.Goldilocks.Milestones.Spec.FGStore",
+         "Instances.Goldilocks.Milestones.Spec.Trace",
+         "ProtocolBlocks.Milestones.Statements.FG", "ProtocolBlocks.Milestones.Statements.FGStore",
          "ProtocolBlocks.Milestones.Statements.FGDynasty",
          "Instances.Goldilocks.Milestones.Statements.Dynasty"]
 
