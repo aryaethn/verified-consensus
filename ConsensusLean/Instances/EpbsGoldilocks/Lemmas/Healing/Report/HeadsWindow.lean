@@ -42,15 +42,14 @@ private theorem netService_mono {g z z' : Time} (h : NetService r g z) (hz : z' 
 
 /-- **Main's healing report input from the early seed and the later fast-lock carry**
 (`acHealing_report_follow` with its HEAD targets from `heads_target_proposal_of_frameWindow`).
-Named inputs: the early seed of each window (`seed`) and the window fast-lock carry (`carry`). -/
+The window fast-lock carry comes from the same seed (`windowFastCarry_of_seed`); the only
+named input is the early seed of each window (`seed`). -/
 theorem acHealing_report_follow_of_earlySeed
     (seed : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
       CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
       FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
       max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
-      EarlySeed r s₀)
-    (carry : ∀ (r : (epbsSystem ep V).Run) g b s₀ N M top J,
-      WindowFastCarry r g b s₀ N M top J) :
+      EarlySeed r s₀) :
     ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
       CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
       FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
@@ -69,7 +68,9 @@ theorem acHealing_report_follow_of_earlySeed
           Goldilocks.Anc (HonestBlocks r) R D :=
   acHealing_report_follow (fun r g b hh hnet hcatch hb s₀ N M top J hW hg hNb _ _ hB hwarm hBN =>
     heads_target_proposal_of_frameWindow hh (netService_mono hnet hNb) (hNb.trans hb) hW hg
-      (seed r g b hh hnet hcatch hb s₀ N M top J hW hg hNb) hB hwarm hBN) carry
+      (seed r g b hh hnet hcatch hb s₀ N M top J hW hg hNb) hB hwarm hBN)
+    (fun r g b s₀ N M top J => windowFastCarry_of_seed
+      (fun hh hnet hcatch hb hW hg hNb => seed r g b hh hnet hcatch hb s₀ N M top J hW hg hNb))
 
 end Consensus.EpbsGoldilocks
 
