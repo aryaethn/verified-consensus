@@ -678,6 +678,47 @@ theorem nextSlot_head_relay_at_call (hv : (epbsSystem ep V).Valid r)
     ((mul_nonneg (by linarith [r.1.ΔAC_pos]) (Int.natCast_nonneg a.slot)).trans hlo)
     (hhi.trans_lt (by linarith [r.1.ΔAC_pos])) hc hs he hℓ huse
 
+/-- An envelope admitted before the predecessor's early cutoff has a pre-freeze
+receipt at the actual successor call that consumes it. -/
+theorem nextSlot_early_envelope_relay_at_call (hv : (epbsSystem ep V).Valid r)
+    (svc : ACServiceBefore r r.2.horizon)
+    {c : HeadVote (Fintype.card V)} {w : V} {s j m p : Nat}
+    (hc : EmittedAt r c j) (hs : c.slot = s + 1)
+    (hmH : r.2.point.HonestAt w (evtTime r m)) (hm0 : 0 ≤ evtTime r m)
+    (hmEarly : evtTime r m < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC)
+    {P : Envelope (Fintype.card V)} (had : SendOrAdmitAt r w m (.envelope P))
+    {e : LogEntry (Family.params (Reads.atCut r (r.2.key c.signer) j))}
+    (he : (eventLog r (r.2.key c.signer) j)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r (r.2.key c.signer) j)))}
+    (hℓ : e.cut = .ac ℓ) (huse : Consumes e (evtTime r j) (.envelope P)) :
+    RetainedBefore e.acPre (.envelope P) (4 * r.1.ΔAC * s + 3 * r.1.ΔAC) := by
+  obtain ⟨R, hR, hRc, hhonC⟩ := emittedAt_iff.mp hc
+  obtain ⟨hCall, hj, hjlo, _⟩ := head_cast_sends hv hR hRc
+  have hΔ := r.1.ΔAC_pos
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hjh : evtTime r j ≤ r.2.horizon := laws.cutTime_le_horizon (j + 1) hCall.2.1
+  have hf : 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ evtTime r j := by
+    rw [hs, Nat.cast_add, Nat.cast_one, mul_add, mul_one] at hjlo
+    linarith
+  have hd k (hk : k ≤ j) :
+      deadline r (r.2.key c.signer) k (evtTime r m) r.1.ΔAC <
+        4 * r.1.ΔAC * s + 3 * r.1.ΔAC := by
+    have hrs := head_cast_restarts hv hR hRc
+    rw [hs, Nat.add_sub_cancel] at hrs
+    have hd := Family.deadline_le (r := r) (y := r.2.key c.signer) (k := k)
+      (τ := evtTime r m) (δ := r.1.ΔAC) (fun n hn hRst => hrs n (hn.trans hk) hRst)
+    have hmax := max_lt hmEarly (show 4 * r.1.ΔAC * s < _ by linarith)
+    linarith
+  have hdj := (hd j le_rfl).le.trans hf
+  obtain ⟨use, he', k, _, _, hkj, _, _, _, hKeep⟩ :=
+    svc.message _ m (.envelope P) hmH had hm0 _ j p e ℓ (hj ▸ hhonC) he hℓ
+      (hdj.trans hjh) hdj
+  have hue : use = e := Option.some.inj (he'.symm.trans he)
+  subst use
+  have hk : k ≤ j := hkj.elim (fun h => h.le) (fun h => h.1.le)
+  obtain ⟨u, hu, hmem⟩ := hKeep huse
+  exact ⟨u, hu.trans (hd k hk), hmem⟩
+
 /-- An envelope admitted by a predecessor voter by its voting deadline has a
 pre-freeze receipt at a successor call which consumes that envelope. -/
 theorem nextSlot_envelope_relay_at_call (hv : (epbsSystem ep V).Valid r)
@@ -691,38 +732,14 @@ theorem nextSlot_envelope_relay_at_call (hv : (epbsSystem ep V).Valid r)
     (hℓ : e.cut = .ac ℓ) (huse : Consumes e (evtTime r j) (.envelope P)) :
     RetainedBefore e.acPre (.envelope P) (4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC) := by
   obtain ⟨Q, hQ, hQa, hhonA⟩ := emittedAt_iff.mp ha
-  obtain ⟨R, hR, hRc, hhonC⟩ := emittedAt_iff.mp hc
   obtain ⟨hSend, hi, _, hhi⟩ := head_cast_sends hv hQ hQa
-  obtain ⟨hCall, hj, hjlo, _⟩ := head_cast_sends hv hR hRc
-  have hΔ := r.1.ΔAC_pos
   have hmi := Family.evtTime_le_evtTime hv hm hSend.2.1
   have hmH : r.2.point.HonestAt (r.2.key a.signer) (evtTime r m) :=
     fun hf => hhonA (r.2.point.faultyAt_mono (hi ▸ hmi) hf)
   have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
   have hm0 : 0 ≤ evtTime r m := laws.cutTime_mono 0 (m + 1) (by omega) (hm.trans_lt hSend.2.1)
-  have hjh : evtTime r j ≤ r.2.horizon := laws.cutTime_le_horizon (j + 1) hCall.2.1
-  have hf : 4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC ≤ evtTime r j := by
-    rw [hs, Nat.cast_add, Nat.cast_one, mul_add, mul_one] at hjlo
-    linarith
-  have hd k (hk : k ≤ j) :
-      deadline r (r.2.key c.signer) k (evtTime r m) r.1.ΔAC <
-        4 * r.1.ΔAC * a.slot + 3 * r.1.ΔAC := by
-    have hrs := head_cast_restarts hv hR hRc
-    rw [hs, Nat.add_sub_cancel] at hrs
-    have hd := Family.deadline_le (r := r) (y := r.2.key c.signer) (k := k)
-      (τ := evtTime r m) (δ := r.1.ΔAC) (fun n hn hRst => hrs n (hn.trans hk) hRst)
-    have hmax := max_le (hmi.trans hhi)
-      (show 4 * r.1.ΔAC * a.slot ≤ 4 * r.1.ΔAC * a.slot + r.1.ΔAC by linarith)
-    linarith
-  have hdj := (hd j le_rfl).le.trans hf
-  obtain ⟨use, he', k, _, _, hkj, _, _, _, hKeep⟩ :=
-    svc.message _ m (.envelope P) hmH had hm0 _ j p e ℓ (hj ▸ hhonC) he hℓ
-      (hdj.trans hjh) hdj
-  have hue : use = e := Option.some.inj (he'.symm.trans he)
-  subst use
-  have hk : k ≤ j := hkj.elim (fun h => h.le) (fun h => h.1.le)
-  obtain ⟨u, hu, hmem⟩ := hKeep huse
-  exact ⟨u, hu.trans (hd k hk), hmem⟩
+  exact nextSlot_early_envelope_relay_at_call hv svc hc hs hmH hm0
+    ((hmi.trans hhi).trans_lt (by linarith [r.1.ΔAC_pos])) had he hℓ huse
 
 /-- The successor's recorded voter view reads a pool that retains every honest previous-slot
 HEAD before the freeze. This is the pool of the tally's writing call, not the end of the event. -/
