@@ -676,6 +676,41 @@ private theorem drained_cast_inputs (hclean : CleanRun r) {g a : Time} {j s : Na
   obtain ⟨X, hX, hr, hheld, hE⟩ := relay hd.2.2.2.1.1 hg hHon hc hjz h2 hrs hAnc
   exact ⟨X, hheld, hr, store_anc_of_honest_anc hcoh hsub (hAnc X hX hr) hheld, hE⟩
 
+open Classical in
+/-- Count the horizon-honest seats that actually cast in the carrier's
+direction. `above` is the conclusion of the next-slot ballot supplier. -/
+theorem directional_cast_majority (hv : (epbsSystem ep V).Valid r)
+    {σ s : Nat} (hHalf : CommitteeHonestHalf r σ) (hσ : σ ≤ s)
+    (hs : slotStart r s ≤ r.2.horizon) {B : Beacon (Fintype.card V)}
+    (hEmit : ∀ k ∈ r.2.sel (.c1 s), r.2.point.HonestAt (r.2.key k) r.2.horizon →
+      ∃ b i, EmittedAt r b i ∧ b.signer = k ∧ b.slot = s)
+    (above : ∀ b i, EmittedAt r b i → r.2.point.HonestAt (r.2.key b.signer) r.2.horizon →
+      b.signer ∈ r.2.sel (.c1 b.slot) → B.slot ≤ b.slot → b.slot ≤ B.slot + 1 →
+      RunExtends r ⟨B.root, .pending⟩ b.target)
+    (hlo : B.slot ≤ s) (hhi : s ≤ B.slot + 1) :
+    ∃ H ⊆ r.2.sel (.c1 s), (r.2.sel (.c1 s)).card < 2 * H.card ∧
+      ∀ k ∈ H, r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
+        ∃ b i, b.signer = k ∧ b.slot = s ∧ EmittedAt r b i ∧
+          RunExtends r ⟨B.root, .pending⟩ b.target := by
+  let seats := r.2.sel (.c1 s)
+  let honest := fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon
+  have hsize := hv.selValid (.c1 s)
+  change seats.card = min ep.headSeats (Fintype.card V) at hsize
+  have hbad := committeeHonestHalf_iff.mp hHalf s hσ hs
+  have hbad' : 2 * (seats.filter fun k => ¬ honest k).card < seats.card := by
+    rw [hsize, Nat.min_comm]
+    exact hbad
+  have hcard := Finset.card_filter_add_card_filter_not (s := seats) honest
+  refine ⟨seats.filter honest, Finset.filter_subset _ _, ?_, ?_⟩
+  · change seats.card < 2 * (seats.filter honest).card
+    omega
+  intro k hk
+  obtain ⟨hks, hHon⟩ := Finset.mem_filter.mp hk
+  obtain ⟨b, i, he, hkey, hb⟩ := hEmit k hks hHon
+  refine ⟨hHon, b, i, hkey, hb, he, above b i he ?_ ?_ (hb ▸ hlo) (hb ▸ hhi)⟩
+  · rwa [hkey]
+  · rwa [hkey, hb]
+
 /-- Join the accepting FG call to the actual proposal walk. The replay inputs
 describe the logged call, not the event as a whole. If its finalized block is
 already above `C`, the directional-cast premises are unnecessary. -/
