@@ -21,12 +21,18 @@ variable {ι : Type} {gp : FG.FGParams} {K : QuorumFamily ι gp.n}
 def NamedQuorum (E : FGExecution gp K) (c : List E.Block) (T : Nat) : Prop :=
   ∃ pre B suf s t Q, c = pre ++ B :: suf ∧ E.replay pre = some s ∧ E.step s B = some t ∧
     (K.model (E.index s)).Q Q ∧
+    (E.view s).Th = T ∧ (E.view t).hj = (E.view s).h ∧
+    Q = ((E.block B).atts.foldl FG.ChainState.processAtt
+      { E.view s with s := (E.block B).slot }).target ∧
     ∀ v ∈ Q, ∃ a ∈ gp.chainAtts (c.map E.block), a.val = v ∧ a.T = T
 
 theorem namedQuorum_iff (E : FGExecution gp K) (c : List E.Block) (T : Nat) :
     NamedQuorum E c T ↔
       ∃ pre B suf s t Q, c = pre ++ B :: suf ∧ E.replay pre = some s ∧ E.step s B = some t ∧
         (K.model (E.index s)).Q Q ∧
+        (E.view s).Th = T ∧ (E.view t).hj = (E.view s).h ∧
+        Q = ((E.block B).atts.foldl FG.ChainState.processAtt
+          { E.view s with s := (E.block B).slot }).target ∧
         ∀ v ∈ Q, ∃ a ∈ gp.chainAtts (c.map E.block), a.val = v ∧ a.T = T := by rfl
 
 /-- The justified and finalized roots of a chain state and its pending pairs are genesis or named
@@ -52,8 +58,8 @@ private theorem named_step (E : FGExecution gp K) {c : List E.Block}
       a ∈ gp.chainAtts ((c ++ [b]).map E.block) := fun h => by
     rw [hatts]; exact List.mem_append_left _ h
   have liftQ : ∀ {T}, NamedQuorum E c T → NamedQuorum E (c ++ [b]) T := by
-    rintro T ⟨pre, B, suf, s, t, Q, he, hs, ht, hQ, hv⟩
-    exact ⟨pre, B, suf ++ [b], s, t, Q, by simp [he], hs, ht, hQ,
+    rintro T ⟨pre, B, suf, s, t, Q, he, hs, ht, hQ, hT, hj, heQ, hv⟩
+    exact ⟨pre, B, suf ++ [b], s, t, Q, by simp [he], hs, ht, hQ, hT, hj, heQ,
       fun v hv' => let ⟨a, ha, h1⟩ := hv v hv'; ⟨a, liftA ha, h1⟩⟩
   have hts := (E.invariant hc).target_subset
   rw [(E.step_sound s b s' h).2.2]
@@ -81,6 +87,8 @@ private theorem named_step (E : FGExecution gp K) {c : List E.Block}
   rcases hcase with ⟨hj, he'⟩ | ⟨-, -, he'⟩ | ⟨-, -, he'⟩ <;> rw [he']
   · have hQ : NamedQuorum E (c ++ [b]) σ.Th :=
       ⟨c, b, [], s, s', t, by simp, hc, h, (FG.QuorumStep.justifies_iff _ _).mp hj |>.1,
+        rfl, by rw [(E.step_sound s b s' h).2.2, he, he']; rfl,
+        by rw [he],
         fun v hv => hprog v (hsub hv)⟩
     refine ⟨by simp [FG.ChainState.advance], fun r hr => ?_, Or.inr hQ, hF₁⟩
     simp only [FG.ChainState.advance] at hr
@@ -106,6 +114,72 @@ theorem replay_cache_quorum (E : FGExecution gp K) {c : List E.Block} {s : E.Sta
     ((E.view s).F = gp.genesis ∨ NamedQuorum E c (E.view s).F) :=
   ⟨(named E h).J, (named E h).F⟩
 
+/-- A native cache certificate keeps the exact counting candidate and the same signer
+set as its successful justification, even when the cache is later finalized. -/
+theorem dynasty_replay_cache_quorum (gp : Dynasty.FGParams)
+    {c : List (Dynasty.FGBlock gp.n)} {out : Dynasty.ChainState gp.n gp.registry.App}
+    (h : Dynasty.replay gp c = some out) {T : Nat} (hT : out.J = T ∨ out.F = T) :
+    T = gp.genesis ∨ ∃ pre B suf s t Q, c = pre ++ B :: suf ∧
+      Dynasty.replay gp pre = some s ∧ Dynasty.stateTransition gp s B = some t ∧
+      Dynasty.CountedAt gp c s.h s.cfg Q (pre ++ [B]) ∧
+      (let post := Dynasty.finalizedCountingState s.cfg (Dynasty.countingState s B)
+       Dynasty.JustificationGuard s.cfg post ∧ post.Th = T ∧ Q = post.target) ∧
+      ∀ v ∈ Q, ∃ a ∈ gp.toFGParams.chainAtts (c.map Dynasty.FGBlock.toFGBlock),
+        a.val = v ∧ a.T = T := by
+  classical
+  have hr : (FGExecution.dynasty gp).replay c = some out :=
+    (FGExecution.dynasty_replay gp c).trans h
+  have hn := replay_cache_quorum (FGExecution.dynasty gp) hr
+  have hN : T = gp.genesis ∨ NamedQuorum (FGExecution.dynasty gp) c T := by
+    rcases hT with rfl | rfl
+    · exact hn.1
+    · exact hn.2
+  rcases hN with hg | ⟨pre, B, suf, s, t, Q, he, hs, ht, hQ, hTh, hj, heQ, hv⟩
+  · exact Or.inl hg
+  have hlt := ((FGExecution.dynasty gp).invariant hs).hj_lt_h
+  change s.hj < s.h at hlt
+  rw [FGExecution.dynasty_replay] at hs
+  change Dynasty.stateTransition gp s B = some t at ht
+  change s.Th = T at hTh
+  change t.hj = s.h at hj
+  rw [QuorumFamily.installed_quorum] at hQ
+  change Dynasty.dualQuorum s.cfg Q at hQ
+  let post := Dynasty.finalizedCountingState s.cfg (Dynasty.countingState s B)
+  have fields : post.h = s.h ∧ post.Th = s.Th ∧ post.hj = s.hj ∧
+      post.target = (Dynasty.countingState s B).target := by
+    obtain ⟨f, p, q, hf⟩ := FG.ChainState.foldl_processAtt_eq
+      { s.toChainState with s := B.slot } B.atts
+    dsimp [post, Dynasty.countingState]
+    rw [hf]
+    unfold Dynasty.finalizedCountingState
+    cases Dynasty.bestFinal s.cfg _ <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  have hguard : Dynasty.JustificationGuard s.cfg post := by
+    obtain ⟨_, ht'⟩ := (Dynasty.stateTransition_eq_some gp).mp ht
+    by_contra hn
+    have htj := congrArg (fun u : Dynasty.ChainState gp.n gp.registry.App => u.hj) ht'
+    dsimp only at htj
+    unfold Dynasty.heightEvents at htj
+    change (if Dynasty.JustificationGuard s.cfg post then _ else _ : FG.ChainState gp.n).hj =
+      t.hj at htj
+    rw [ite_eq_right hn] at htj
+    split_ifs at htj <;> change post.hj = t.hj at htj <;>
+      rw [fields.2.2.1, hj] at htj <;> omega
+  have hheight : s.h < t.h := by
+    obtain ⟨_, ht'⟩ := (Dynasty.stateTransition_eq_some gp).mp ht
+    have hth := congrArg (fun u : Dynasty.ChainState gp.n gp.registry.App => u.h) ht'
+    dsimp only at hth
+    unfold Dynasty.heightEvents at hth
+    change (if Dynasty.JustificationGuard s.cfg post then _ else _ : FG.ChainState gp.n).h =
+      t.h at hth
+    rw [ite_eq_left hguard] at hth
+    change post.h + 1 = t.h at hth
+    omega
+  have heQ' : Q = post.target := heQ.trans fields.2.2.2.symm
+  refine Or.inr ⟨pre, B, suf, s, t, Q, he, hs, ht, ?_,
+    ⟨hguard, fields.2.1.trans hTh, heQ'⟩, hv⟩
+  exact ⟨pre, B, suf, s, t, he, rfl, hs, ht, rfl, hQ,
+    Or.inr ⟨rfl, hheight, Or.inl ⟨hguard, heQ'⟩⟩⟩
+
 /-- A projected store cache retains the actual pre-step quorum index and held-chain
 provenance, rather than choosing an index from the node's latest configuration. -/
 theorem cache_quorum_of_execution {P : Goldilocks.Params} {ACP : Type} {ι : Type}
@@ -122,7 +196,7 @@ theorem cache_quorum_of_execution {P : Goldilocks.Params} {ACP : Type} {ι : Typ
       ∃ pre b suf s t Q, (hs.chains B.root).map hs.embed = pre ++ b :: suf ∧
         E.replay pre = some s ∧ E.step s b = some t ∧ (K.model (E.index s)).Q Q ∧
         ∀ v ∈ Q, ∃ Z ∈ st.tree, ∃ a ∈ Z.fgPayload, a.val = v ∧ a.T = T := by
-    rintro ⟨pre, b, suf, s, t, Q, he, hr, ht, hQ, hv⟩
+    rintro ⟨pre, b, suf, s, t, Q, he, hr, ht, hQ, -, -, -, hv⟩
     refine ⟨pre, b, suf, s, t, Q, he, hr, ht, hQ, fun v hv' => ?_⟩
     obtain ⟨a, ha, hav, haT⟩ := hv v hv'
     change a ∈ (((hs.chains B.root).map hs.embed).map E.block).flatMap FG.FGBlock.atts at ha
