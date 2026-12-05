@@ -30,14 +30,14 @@ public section
 
 /-! # The caster's extra old blocks above the proposer's floor
 
-At an honest deadline cast `q` of the slot `k + 1` of an honest proposal `B`, a block `X` of a
-slot `≤ k` in the caster's frame, above the proposer's finalized block but outside the
-proposer's frame, was stamped by the caster no earlier than the freeze of slot `k + 1`: an
-earlier acceptance is relayed to the proposer before its slot-start read (NetService, from
-Healthy), and an accepted block above the proposer's finalized block is in its frame
-(`extraOld_entry_late`). Nor does such a block have a slot-`(k + 1)` descendant in the caster's
-frame: the only such block is `B`, whose parent is in the proposer's frame
-(`extraOld_late`). -/
+At an honest deadline cast `q` of the slot `k + 1` of an honest proposal `B`, a block `X` of a slot
+`≤ k` in the caster's frame, outside the proposer's frame and above the proposer's finalized block
+(or the caster's finalized block is in the proposer's frame, so `X` is above it), was stamped by the
+caster no earlier than the freeze of slot `k + 1`: an earlier acceptance is relayed to the proposer
+before its slot-start read (NetService, from Healthy), and an accepted block above the proposer's
+finalized block is in its frame (`extraOld_entry_late`). Nor does such a block have a slot-`(k + 1)`
+descendant in the caster's frame: the only such block is `B`, whose parent is in the proposer's
+frame (`extraOld_late`). -/
 
 namespace Consensus.EpbsGoldilocks
 
@@ -119,6 +119,38 @@ private theorem proposer_frame {i k : Nat} {B : Beacon (Fintype.card V)} (hk : B
     rw [hfg]
   · rw [hpar, hfr]
 
+/-- The guard on the caster's extra blocks gives ancestry from the proposer's finalized block
+among the honest blocks: directly when the caster's finalized block is outside the proposer's
+frame, and through the caster's finalized block when it is inside. -/
+private theorem guard_anc {p q : Tally (Fintype.card V)} {X : Beacon (Fintype.card V)}
+    (hX : X ∈ q.frame.tree) (hQsub : q.frame.tree ⊆ HonestBlocks r)
+    (hqF : ∀ Z ∈ q.frame.tree, Goldilocks.Anc (HonestBlocks r) q.frame.F Z)
+    (hpT : ∀ Z ∈ p.frame.tree, Goldilocks.Anc (HonestBlocks r) p.frame.F Z)
+    (hFX : q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F X) :
+    Goldilocks.Anc (HonestBlocks r) p.frame.F X := by
+  by_cases hm : q.frame.F ∈ p.frame.tree
+  · exact (hpT _ hm).trans (hqF X hX)
+  · exact Goldilocks.Anc.mono hQsub (hFX hm)
+
+/-- Every block of an honest cast's frame is above the frame's finalized block among the
+honest blocks. -/
+private theorem cast_frame_anc (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
+    {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
+    (hsub : (Reads.atCut r y (j + 1)).node.fg.tree ⊆ HonestBlocks r) :
+    ∀ Z ∈ q.frame.tree, Goldilocks.Anc (HonestBlocks r) q.frame.F Z := by
+  obtain ⟨-, -, -, hfa⟩ := Family.mem_talliesAt hv hq hh
+  obtain ⟨st, hqf, hstsub, -, -, hstreach⟩ := Family.frameAbove_iff.mp hfa
+  have hstr := hstreach _ (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
+  have hSF : st.F ∈ st.tree := (Goldilocks.Store.cache_invariants _ _ _ st hstr).1
+  intro Z hZ
+  rw [hqf] at hZ ⊢
+  obtain ⟨Z0, ⟨hZ0, hZa⟩, hZe⟩ := hZ
+  have hZZ : Z = Z0 := hZe.symm.trans (erase_of_tree (hstsub Z0 hZ0))
+  subst hZZ
+  exact (congrArg (fun B => Goldilocks.Anc (HonestBlocks r) B Z)
+    (erase_of_tree (hstsub _ hSF))).mpr (Goldilocks.Anc.mono (fun _ h => hsub (hstsub _ h)) hZa)
+
 /-- **The caster stamped an extra old block above the proposer's floor no earlier than the
 freeze.** Every entry of the caster's AC block list after the cast with `X`'s root is at the
 freeze of slot `k + 1` or later. -/
@@ -131,7 +163,7 @@ theorem extraOld_entry_late {g : Time} (hH : HealthyRun r g) {i k : Nat}
     (hq : q ∈ Reads.talliesAt r y j) (hh : q.emittedHead = some h)
     (hy : r.2.point.HonestAt y q.time)
     {X : Beacon (Fintype.card V)} (hX : X ∈ q.frame.tree) (hXp : X ∉ p.frame.tree)
-    (hFX : q.frame.Anc p.frame.F X) :
+    (hFX : q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F X) :
     ∀ e ∈ (Reads.atCut r y (j + 1)).node.ac.blocks, e.1.root = X.root →
       Goldilocks.AC.freeze (Family.params (Reads.atCut r y j)) (k + 1) ≤ e.2 := by
   classical
@@ -172,8 +204,18 @@ theorem extraOld_entry_late {g : Time} (hH : HealthyRun r g) {i k : Nat}
   have hFtree : fg.F ∈ fg.tree := (Goldilocks.Store.cache_invariants _ _ _ fg hr).1
   have hpF : p.frame.F = fg.F := by
     rw [hpf]; exact erase_of_tree hFtree
+  have hpT : ∀ Z ∈ p.frame.tree, Goldilocks.Anc (HonestBlocks r) p.frame.F Z := by
+    intro Z hZ
+    rw [hpF]
+    rw [hpf] at hZ
+    obtain ⟨Z0, ⟨hZ0, hZa⟩, hZe⟩ := hZ
+    have hZZ : Z = Z0 := hZe.symm.trans (erase_of_tree hZ0)
+    subst hZZ
+    exact Goldilocks.Anc.mono hPsub hZa
+  have hCsub : (Reads.atCut r y (j + 1)).node.fg.tree ⊆ HonestBlocks r :=
+    tree_honest (by omega) hq0 (fun k' hk' => htq ▸ evtTime_mono hv (by omega) hjl) hy
   have hAncH : Goldilocks.Anc (HonestBlocks r) fg.F X :=
-    Goldilocks.Anc.mono hQsub (hpF ▸ hFX)
+    hpF ▸ guard_anc hX hQsub (cast_frame_anc hv hq hh hCsub) hpT hFX
   have hin : X ∈ fg.tree → False := fun hXf => by
     have hanc : fg.Anc fg.F X := reachable_anc_of_honest_anc hinj hr hPsub hAncH hXf
     apply hXp
@@ -242,7 +284,8 @@ theorem extraOld_late {g : Time} (hH : HealthyRun r g) {i k : Nat}
     (hq : q ∈ Reads.talliesAt r y j) (hh : q.emittedHead = some h)
     (ht : q.time = slotStart r B.slot + r.1.ΔAC) (hy : r.2.point.HonestAt y q.time) :
     let sp := Family.params (Reads.atCut r y j)
-    ∀ X ∈ q.frame.tree, X.slot ≤ k → X ∉ p.frame.tree → q.frame.Anc p.frame.F X →
+    ∀ X ∈ q.frame.tree, X.slot ≤ k → X ∉ p.frame.tree →
+      (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F X) →
       (∀ A, WalkInput sp q false A →
         (∀ e ∈ A.blocks, e ∈ (Reads.atCut r y (j + 1)).node.ac.blocks ∨
           (eraseBlock e.1, e.2) ∈ (Reads.atCut r y (j + 1)).node.ac.blocks) →
@@ -323,8 +366,14 @@ theorem extraOld_late {g : Time} (hH : HealthyRun r g) {i k : Nat}
     rw [hYR] at hXY
     have hXf : X ∈ fg.tree := mem_of_anc
       (reachable_anc_of_honest_anc hinj hr hPsub (Goldilocks.Anc.mono hQsub hXY) hRf) hRf
+    have hpT : ∀ Z ∈ p.frame.tree, Goldilocks.Anc (HonestBlocks r) p.frame.F Z := by
+      intro Z hZ
+      rw [hpF]
+      exact Goldilocks.Anc.mono hPsub (hPtree Z hZ).2
+    have hCsub : (Reads.atCut r y (j + 1)).node.fg.tree ⊆ HonestBlocks r :=
+      tree_honest (by omega) hq0 (fun k' hk' => htq ▸ evtTime_mono hv (by omega) hjl) hy
     have hanc : fg.Anc fg.F X := reachable_anc_of_honest_anc hinj hr hPsub
-      (Goldilocks.Anc.mono hQsub (hpF ▸ hFX)) hXf
+      (hpF ▸ guard_anc hX hQsub (cast_frame_anc hv hq hh hCsub) hpT hFX) hXf
     apply hXp
     rw [hpf]
     exact ⟨X, ⟨hXf, hanc⟩, erase_of_tree hXf⟩
