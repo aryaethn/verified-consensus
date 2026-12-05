@@ -129,6 +129,27 @@ theorem readyPayload_persist (hv : (epbsSystem ep V).Valid r) {b : Beacon (Finty
   obtain ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := h
   exact ⟨P, ⟨u, envelope_mono r.2 hv y hjm hm hu⟩, hb, ⟨w, samples_mono r.2 y hjm hw⟩⟩
 
+/-- **A promptly released payload is ready at every read from a delay after the later of the
+reader's wake and `ts(b.slot) + 2Δ`**: `payload_ready_of_release` and `readyPayload_persist`. -/
+theorem payload_ready_at_read (hv : (epbsSystem ep V).Valid r)
+    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) {g z : Time}
+    (hnet : NetService r g z) {b : Beacon (Fintype.card V)} (hPR : PromptRelease ep r b)
+    (hg : g ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC) {y : V} {k : Nat}
+    (hy : r.2.point.HonestAt y (evtTime r k)) (hc : IsCall r y k) (hz : evtTime r k ≤ z)
+    (hrs : ∀ j ≤ k, RestartAt r y j → evtTime r j ≤ 4 * r.1.ΔAC * b.slot + r.1.ΔAC)
+    (hk : 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ≤ evtTime r k) {w : Time} (hw : 0 ≤ w)
+    (hH : max w (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) + r.1.ΔAC ≤ r.2.horizon)
+    (hHon : r.2.point.HonestAt y (max w (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) + r.1.ΔAC))
+    (hAwake : r.2.point.AwakeOnClosed y w
+      (max w (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) + r.1.ΔAC))
+    {u : Time} (hu : max w (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) + r.1.ΔAC ≤ u) :
+    ReadyPayload b (localAt ep r y u).node.ac.holds (localAt ep r y u).node.ac.sampled id := by
+  obtain ⟨j, hj, -, hjt, hR⟩ := payload_ready_of_release hv hS hnet hPR hg hy hc hz hrs hk hw hH
+    hHon hAwake
+  exact readyPayload_persist hv (Nat.le_findGreatest hj (by
+    change r.2.cutTime j ≤ u
+    linarith)) (Nat.findGreatest_le _) hR
+
 /-- **⟨b, FULL⟩ is in the domain of every sub-store of an honest read store** with `b`'s payload
 ready: the store-level domain premise of `base_acCall` for a FULL candidate. At a cut `k` of
 `v`, with every honest attestation released before `k` above the reset height naming a
