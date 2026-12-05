@@ -219,14 +219,19 @@ theorem attSourcedByLockBy_resetHigh (hv : (epbsSystem ep V).Valid r)
         ⟨v, i, t', pre, post, hji, he, hw, hds, hh', hlock, hf, hσ.trans hfl⟩))),
       hsrc.2⟩, hj, hjz⟩, hLine⟩
 
-/-- Source comparison only uses closure at the current cast. The older-anchor case invokes
-the induction hypothesis at the source's earlier counted ballot, not at the current cast. -/
-theorem statusLockNoSplit_of_sources_by (hv : (epbsSystem ep V).Valid r)
+/-- Source comparison only uses closure at the current cast. For an older anchor,
+compare the targets directly or supply beacon carry to the source's counted ballot. -/
+theorem statusLockNoSplit_of_sources_by_comp (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
     (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q) (hQc : StatusCutSourceBy r Q z)
     (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
     (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
       r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b)
+    (hOlder : ∀ L n, Q L n → ∀ c j, EmittedAt r c j → r.2.cutTime (j + 1) ≤ z →
+      L.slot < c.slot → ∀ l₀, Q l₀ j → l₀ ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.locks →
+      c.slot ≤ l₀.slot + (Family.params (Reads.atCut r (r.2.key c.signer) j)).k →
+      l₀.slot < L.slot → ∀ a i, i < j → EmittedAt r a i → a.slot = L.slot →
+      NodesComparable r L.target l₀.target ∨ BallotAbove r l₀.target.root a)
     (hX : StatusConfirmNoSplit r Q z) : StatusLockNoSplit r Q z := by
   rw [statusLockNoSplit_iff]
   intro L n hL hst c j hc hjz hlt hab hprior st' hst' hne
@@ -255,8 +260,11 @@ theorem statusLockNoSplit_of_sources_by (hv : (epbsSystem ep V).Valid r)
   · rcases nodesComparable_iff.mp (refinedSameSlot_iff.mp hS L n l₀ j hL hQ₀ hs) with h | h
     · exact key l₀.target h ⟨B, hB, .refl⟩
     · exact key L.target ⟨B, hB, .refl⟩ h
-  · have hjLz := (cutTime_le hv (by omega : jL + 1 ≤ j + 1) hi).trans hjz
-    have hab₀ := hBA l₀ j hQ₀ (hQz l₀ j hQ₀) aL jL haL hjLz (by omega)
+  · rcases hOlder L n hL c j hc hjz hlt l₀ hQ₀ hl₀ hfl hs aL jL hjL haL haLs with h | hab₀
+    · rcases nodesComparable_iff.mp h with h | h
+      · exact key l₀.target h ⟨B, hB, .refl⟩
+      · exact key L.target ⟨B, hB, .refl⟩ h
+    have hjLz := (cutTime_le hv (by omega : jL + 1 ≤ j + 1) hi).trans hjz
     have hl₀a : RunExtends r l₀.target aL.target := by
       by_cases hp : l₀.target.status = .pending
       · obtain ⟨R, hR, hRr, T, -, hTr, hRT⟩ := ballotAbove_iff.mp hab₀
@@ -264,6 +272,19 @@ theorem statusLockNoSplit_of_sources_by (hv : (epbsSystem ep V).Valid r)
         rwa [hRr, hTr, ← hp] at h
       · exact statusPrior_iff.mp hprior l₀ j hQ₀ hp aL jL hjL haL hjLz (by omega) hab₀
     exact key aL.target hLaL hl₀a
+
+/-- With beacon carry for every older source, comparison can use the earlier counted ballot. -/
+theorem statusLockNoSplit_of_sources_by (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
+    (hC : RefinedCountedBefore r Q) (hS : RefinedSameSlot r Q) (hQc : StatusCutSourceBy r Q z)
+    (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
+    (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
+      r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b)
+    (hX : StatusConfirmNoSplit r Q z) : StatusLockNoSplit r Q z := by
+  refine statusLockNoSplit_of_sources_by_comp hv hnc hC hS hQc hQz hBA ?_ hX
+  intro L n _ c j hc hjz _ l₀ hQ₀ _ _ hlt a i hi ha has
+  exact Or.inr (hBA l₀ j hQ₀ (hQz l₀ j hQ₀) a i ha
+    ((cutTime_le hv (Nat.succ_le_succ hi.le) (emittedAt_lt_length hv hc)).trans hjz) (has ▸ hlt))
 
 end Consensus.EpbsGoldilocks
 
