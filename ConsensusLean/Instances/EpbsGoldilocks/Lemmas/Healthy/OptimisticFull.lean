@@ -314,8 +314,8 @@ theorem full_window_read (hv : (epbsSystem ep V).Valid r) {g a : Time} {u' : Nat
       Hn (localAt ep r v u).node.ac)
     (hRu : ReadyPayload b (localAt ep r v u).node.ac.holds (localAt ep r v u).node.ac.sampled
       id) :
-    AC.LocksOnLine (eraseFrame (Goldilocks.Node.frame (localAt ep r v u).node)) ⟨b.root, .full⟩ 0
-        (localAt ep r v u).node.ac ∧
+    AC.LocksLine (eraseFrame (Goldilocks.Node.frame (localAt ep r v u).node)) ⟨b.root, .full⟩
+        (b.slot + 1) (localAt ep r v u).node.ac ∧
       LocalExtends (localAt ep r v u) ⟨b.root, .full⟩
         (localAt ep r v u).node.ac.latestConfirmed ∧
       ∃ l ∈ (localAt ep r v u).node.ac.locks, l.fast = true ∧ l.slot = b.slot + 1 ∧
