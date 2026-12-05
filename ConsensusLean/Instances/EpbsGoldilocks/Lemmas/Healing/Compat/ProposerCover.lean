@@ -21,6 +21,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposerWalk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
@@ -726,7 +727,8 @@ open Classical in
 `s + 1`, every lock of slot `s` held at an honest cut before `ts(s + 1)` is comparable with
 `⟨C, PENDING⟩` (`proposal_extends_prevSlot_lock`), given, for each such lock, its target's
 honest blocks above the proposer's finalized block and the target's line in the proposer's domain
-(`hlock`), with the run conditions of
+(`hlock`); the HEAD committees from slot `s` on are less than half faulty by Healthy from a GST
+`gH ≤ ts(s)` (`committeeHonestHalf_of_healthy_gst`), with the run conditions of
 `proposal_extends_prevSlot_lock`. -/
 theorem nextSlotFastCarry_of_cover (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
@@ -737,7 +739,9 @@ theorem nextSlotFastCarry_of_cover (hv : (epbsSystem ep V).Valid r)
     (hg : g ≤ 4 * r.1.ΔAC * s) (hE : HonestEmitsOnce r)
     (hHalf : 2 * ((r.2.sel (.c1 s)).filter fun k =>
       ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats)
-    (hCH : C ∈ HonestBlocks r) {σ : Nat} (hσF : CommitteeHonestHalf r σ) (hσ : σ ≤ s)
+    (hCH : C ∈ HonestBlocks r) {gH : Time}
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) gH r)
+    (hgH : gH ≤ 4 * r.1.ΔAC * s)
     (hF : ∀ (q : Tally (Fintype.card V)) (v₁ : V) (j₁ : Nat), q ∈ Reads.talliesAt r v₁ j₁ →
       q.slot = s → ∀ a ∈ q.heads.support, ∀ D ∈ HonestBlocks r, D.root = a.target.root →
       Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D)
@@ -755,8 +759,10 @@ theorem nextSlotFastCarry_of_cover (hv : (epbsSystem ep V).Valid r)
   refine nextSlotFastCarry_iff.mpr fun w n hn hwn hnt l hl hlf hls => ?_
   have hpos : 0 < C.slot := by omega
   obtain ⟨hFl, hD⟩ := hlock w n l hn hwn hnt hl hls
+  have : Nonempty V := ⟨r.2.key C.proposer⟩
   exact proposal_extends_prevSlot_lock hv hnc hnet hC hs hy (proposal_isCall hC hpos) hz hrs hg
-    hE hHalf hCH hn hwn hnt hl hlf hσF hσ (by omega) hFl hD hF
+    hE hHalf hCH hn hwn hnt hl hlf (committeeHonestHalf_of_healthy_gst hv hH hgH) le_rfl
+    (by omega) hFl hD hF
 
 end Consensus.EpbsGoldilocks
 
