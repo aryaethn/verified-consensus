@@ -53,6 +53,34 @@ theorem walkDomain_of_line_full (hTree : Φ.tree.Finite)
     · exact hTop
   · exact walkDomain_of_line hTree hRoot hF hb hLine hFull a d hd x hFx hxp
 
+/-- **The walk domain holds `⟨b, FULL⟩`'s line once it holds `⟨b, PENDING⟩`'s.** -/
+theorem walkDomain_full_of_pending
+    {b : Beacon sp.n}
+    (hPend : ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+      ∀ x, Extends Φ ⟨Φ.F.root, .pending⟩ x → Extends Φ x ⟨b.root, .pending⟩ → d x)
+    (hTop : domain sp A Φ {B ∈ Φ.tree | A.targetStamp ⟨B.root, .pending⟩ <
+        ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+          ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Φ.Anc B C} ⟨b.root, .full⟩)
+    (hTopStamp : A.targetStamp ⟨b.root, .full⟩ < ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+      ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Extends Φ ⟨b.root, .full⟩ ⟨C.root, .pending⟩)
+    (hTopFresh : freshFullReady sp A Φ (sp.slot t) ⟨b.root, .full⟩) :
+    ∀ a d, (walk sp A Φ t false).1.tallies.head?.bind Tally.walkDomain = some (a, d) →
+      ∀ x, Extends Φ ⟨Φ.F.root, .pending⟩ x → Extends Φ x ⟨b.root, .full⟩ → d x := by
+  classical
+  intro a d hd x hFx hxb
+  rcases extends_full_cases hxb with rfl | hxp
+  · have hd' := hd
+    unfold walk at hd'
+    simp only [List.head?_cons, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at hd'
+    obtain ⟨-, rfl⟩ := hd'
+    refine ⟨?_, Or.inr (Or.inr hTopStamp), Or.inr (Or.inr hTopFresh)⟩
+    split
+    · obtain ⟨B, hB, hBr, h⟩ := hTop
+      exact ⟨B, viableTree_mono (fun _ h => h.1) hB, hBr, h.imp_right fun h =>
+        ⟨h.1, h.2.imp_right fun ⟨C, hC, hbind⟩ => ⟨C, viableTree_mono (fun _ h => h.1) hC, hbind⟩⟩⟩
+    · exact hTop
+  · exact hPend a d hd x hFx hxp
+
 end Consensus.EpbsGoldilocks.AC
 
 end
