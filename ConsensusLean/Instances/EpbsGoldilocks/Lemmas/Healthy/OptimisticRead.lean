@@ -1,8 +1,10 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 
 /-! # The optimistic beacon read: a HEAD vote stays in the reader's support
@@ -186,9 +188,7 @@ line, with fewer than three quarters of the seats faulty. -/
 theorem optimistic_latest_onLine (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
     {b : Node} (hA : Extends Φ b A.latestConfirmed) (seats F : Finset (Fin sp.n))
     (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
-    (hPool : ∀ e ∈ A.heads, e.1.slot = sp.slot t → e.1.signer ∈ seats ∧
-      (e.1.signer ∉ F → (∃ B ∈ Φ.tree, B.root = e.1.target.root) →
-        Extends Φ b e.1.target ∨ Extends Φ e.1.target b)) :
+    (hPool : PoolOnLine Φ b (sp.slot t) seats F A.heads) :
     Extends Φ b (optimistic sp A Φ t).latestConfirmed := by
   classical
   unfold optimistic
@@ -205,11 +205,244 @@ theorem optimistic_latest_onLine (hRoot : Set.InjOn (fun B : Beacon sp.n => B.ro
     · intro a ha
       obtain ⟨u, hu, has⟩ := mem_headView_held (A := A) (Φ := Φ) (cut := ⊤)
         (s := sp.slot t) (Finset.mem_filter.mp ha).1
-      exact (hPool (a, u) hu has).1
+      exact (poolOnLine_iff.mp hPool (a, u) hu has).1
     · intro a ha hF
       obtain ⟨u, hu, has⟩ := mem_headView_held (A := A) (Φ := Φ) (cut := ⊤)
         (s := sp.slot t) (Finset.mem_filter.mp ha).1
-      exact (hPool (a, u) hu has).2 hF
+      exact (poolOnLine_iff.mp hPool (a, u) hu has).2 hF
+
+/-- **A HEAD attempt keeps the confirmation at or above `b`**, when the pool it ends with is on
+`b`'s line: the walk keeps the confirmation, and the final optimistic step reads that pool. -/
+theorem tryHead_latest_onLine (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    {b : Node} (hA : Extends Φ b A.latestConfirmed) (seats F : Finset (Fin sp.n))
+    (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
+    (self : Fin sp.n)
+    (hPool : PoolOnLine Φ b (sp.slot t) seats F (tryHead sp A Φ t self).1.heads) :
+    Extends Φ b (tryHead sp A Φ t self).1.latestConfirmed := by
+  revert hPool
+  unfold tryHead
+  dsimp only
+  split
+  · exact fun _ => hA
+  have hw : (walk sp A Φ t false).1.latestConfirmed = A.latestConfirmed := rfl
+  generalize walk sp A Φ t false = w at hw
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hw ⊢
+  split
+  · exact fun _ => hA
+  split
+  · exact fun _ => hw ▸ hA
+  intro hPool
+  refine optimistic_latest_onLine hRoot ?_ seats F hseats hFault ?_
+  · rw [(receive_locks _).2]; exact hw ▸ hA
+  · rw [optimistic_pool] at hPool; exact hPool
+
+/-- **A tick keeps the confirmation at or above `b`** before the regular confirmation time. -/
+theorem tick_latest_onLine (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    {b : Node} (hA : Extends Φ b A.latestConfirmed) (seats F : Finset (Fin sp.n))
+    (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
+    (self : Fin sp.n) (ht : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ)
+    (hPool : PoolOnLine Φ b (sp.slot t) seats F (tick sp A Φ t self).1.heads) :
+    Extends Φ b (tick sp A Φ t self).1.latestConfirmed := by
+  revert hPool
+  unfold tick
+  dsimp only
+  split_ifs <;>
+    first
+    | exact fun _ => hA
+    | exact tryHead_latest_onLine hRoot hA seats F hseats hFault self
+
+/-- A HEAD attempt only adds to the pool. -/
+theorem tryHead_heads_sub (self : Fin sp.n) :
+    ∀ e ∈ A.heads, e ∈ (tryHead sp A Φ t self).1.heads := by
+  intro e he
+  unfold tryHead
+  dsimp only
+  split
+  · exact he
+  have hw : (walk sp A Φ t false).1.heads = A.heads := rfl
+  generalize walk sp A Φ t false = w at hw
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hw ⊢
+  split
+  · exact he
+  split
+  · exact hw ▸ he
+  have hrec : ∀ (pool : Pool sp.n Node) τ (ok : HeadVote sp.n → Prop) v, ∀ e ∈ pool,
+      e ∈ pool.receive sp τ ok v := by
+    intro pool τ ok v e he
+    unfold Pool.receive
+    dsimp only
+    split
+    · exact List.mem_cons_of_mem _ he
+    · exact he
+  rw [optimistic_pool]
+  unfold receive
+  dsimp only
+  exact hrec _ _ _ _ e (hw ▸ he)
+
+/-- **One AC call keeps the confirmation at or above `x`** before the regular confirmation time,
+when the pool the call ends with is on `x`'s line. -/
+theorem step_latest_onLine {Ψ : Frame sp.n}
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) (eraseFrame Ψ).tree) {x : Node}
+    (hA : Extends (eraseFrame Ψ) x A.latestConfirmed) (seats F : Finset (Fin sp.n))
+    (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
+    (self : Fin sp.n) (ht : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ) (c : (epbsAC sp).Call)
+    (hPool : PoolOnLine (eraseFrame Ψ) x (sp.slot t) seats F
+      ((epbsAC sp).step self A Ψ t c).1.heads) :
+    Extends (eraseFrame Ψ) x ((epbsAC sp).step self A Ψ t c).1.latestConfirmed := by
+  have hsub : ∀ {B : State sp.n}
+      (hBC : ∀ e ∈ B.heads, e ∈ ((epbsAC sp).step self A Ψ t c).1.heads),
+      PoolOnLine (eraseFrame Ψ) x (sp.slot t) seats F B.heads := fun hBC =>
+    poolOnLine_iff.mpr fun e he => poolOnLine_iff.mp hPool e (hBC e he)
+  have hE : Extends (eraseFrame Ψ) x (eraseState A).latestConfirmed := hA
+  cases c with
+  | tick => exact tick_latest_onLine hRoot hE seats F hseats hFault self ht hPool
+  | proposal =>
+    change Extends _ x (AC.proposal sp (eraseState A) (eraseFrame Ψ) t).1.latestConfirmed
+    unfold AC.proposal
+    dsimp only
+    split <;> exact hE
+  | toFG => exact hE
+  | message m =>
+    refine tryHead_latest_onLine hRoot (optimistic_latest_onLine hRoot ?_ seats F hseats hFault
+      (hsub fun e he => ?_)) seats F hseats hFault self hPool
+    · rw [(receive_locks m).2]; exact hE
+    · exact tryHead_heads_sub self e (by rw [optimistic_pool]; exact he)
+  | block B =>
+    refine tryHead_latest_onLine hRoot (optimistic_latest_onLine hRoot ?_ seats F hseats hFault
+      (hsub fun e he => ?_)) seats F hseats hFault self hPool
+    · split <;> exact hE
+    · exact tryHead_heads_sub self e (by rw [optimistic_pool]; exact he)
+  | restart => exact hE
+
+/-- A fast lock of slot `σ`, unexpired at `σ`, at or above `x`. -/
+def LockAbove (Φ : Frame sp.n) (x : Node) (σ : Nat) (A : State sp.n) : Prop :=
+  ∃ l ∈ A.locks, l.fast = true ∧ l.slot = σ ∧ σ ≤ l.expiry ∧ Extends Φ x l.target
+
+theorem lockAbove_iff {x : Node} {σ : Nat} : LockAbove Φ x σ A ↔
+    ∃ l ∈ A.locks, l.fast = true ∧ l.slot = σ ∧ σ ≤ l.expiry ∧ Extends Φ x l.target := Iff.rfl
+
+section LockAbove
+
+variable (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+  {x : Node} (hx : ∃ B ∈ Φ.tree, B.root = x.root)
+  (hDom : ∀ A' : State sp.n, domain sp A' Φ Φ.tree x)
+include hTree hRoot hx hDom
+
+/-- The lock stays live, at or above `x`. -/
+theorem live_lockAbove (h : LockAbove Φ x (sp.slot t) A) :
+    ∃ l ∈ live sp A Φ t, l.fast = true ∧ l.slot = sp.slot t ∧ sp.slot t ≤ l.expiry ∧
+      Extends Φ x l.target := by
+  obtain ⟨l₀, h₀, hf, hs, he, hxl⟩ := h
+  obtain ⟨l, hl, hls, hlf, hle, hxl'⟩ :=
+    exists_live (t := t) hTree hRoot h₀ he (root_of_extends hx hxl) (hDom A) hxl
+  exact ⟨l, hl, hlf ▸ hf, hls.trans hs, hle ▸ he, hxl'⟩
+
+theorem optimistic_lockAbove (h : LockAbove Φ x (sp.slot t) A) :
+    LockAbove Φ x (sp.slot t) (optimistic sp A Φ t) := by
+  classical
+  unfold optimistic
+  dsimp only
+  have h' : LockAbove Φ x (sp.slot t) (if joined sp A t ∧ 0 < sp.slot t ∧
+      t < sp.ts (sp.slot t) + 2 * sp.Δ then {A with tallies := ⟨.optimistic, Φ, t, sp.slot t,
+        A.headView Φ (sp.slot t) ⊤, none, none, none⟩ :: A.tallies} else A) := by
+    split <;> exact h
+  split
+  · exact h'
+  · obtain ⟨l, hl, hrest⟩ := live_lockAbove hTree hRoot hx hDom h'
+    exact ⟨l, List.mem_cons_of_mem _ hl, hrest⟩
+
+theorem unlock_lockAbove (h : LockAbove Φ x (sp.slot t) A) (V : Declaration sp.n Node) :
+    LockAbove Φ x (sp.slot t) (unlock sp A Φ t V (sp.slot t - 1)) := by
+  classical
+  obtain ⟨l, hl, hf, hs, he, hxl⟩ := live_lockAbove hTree hRoot hx hDom h
+  refine ⟨l, ?_, hf, hs, he, hxl⟩
+  unfold unlock
+  refine List.mem_map.mpr ⟨l, hl, ?_⟩
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
+
+theorem tryHead_lockAbove (h : LockAbove Φ x (sp.slot t) A) (self : Fin sp.n) :
+    LockAbove Φ x (sp.slot t) (tryHead sp A Φ t self).1 := by
+  unfold tryHead
+  dsimp only
+  split
+  · exact h
+  have hw := walk_locks (sp := sp) (A := A) (Φ := Φ) (t := t) false false
+  generalize walk sp A Φ t false = w at hw
+  obtain ⟨U, H, d⟩ := w
+  simp only [Bool.false_eq_true, ↓reduceIte] at hw
+  have hU : LockAbove Φ x (sp.slot t) U := by
+    obtain ⟨l, hl, hrest⟩ := unlock_lockAbove hTree hRoot hx hDom h (views sp A Φ t false)
+    exact ⟨l, hw ▸ hl, hrest⟩
+  dsimp only
+  split
+  · exact h
+  split
+  · exact hU
+  refine optimistic_lockAbove hTree hRoot hx hDom ?_
+  obtain ⟨l, hl, hrest⟩ := hU
+  exact ⟨l, by rw [(receive_locks _).1]; exact hl, hrest⟩
+
+theorem tick_lockAbove (h : LockAbove Φ x (sp.slot t) A) (self : Fin sp.n)
+    (ht : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ) : LockAbove Φ x (sp.slot t) (tick sp A Φ t self).1 := by
+  unfold tick
+  dsimp only
+  split_ifs <;>
+    first
+    | exact h
+    | exact tryHead_lockAbove hTree hRoot hx hDom h self
+
+end LockAbove
+
+/-- **One AC call keeps a fast lock of its slot at or above `x`** before the regular
+confirmation time, when `x` is rooted and in the domain of the call's erased frame. -/
+theorem step_lockAbove {Ψ : Frame sp.n} (hTree : (eraseFrame Ψ).tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) (eraseFrame Ψ).tree) {x : Node}
+    (hx : ∃ B ∈ (eraseFrame Ψ).tree, B.root = x.root)
+    (hDom : ∀ A' : State sp.n, domain sp A' (eraseFrame Ψ) (eraseFrame Ψ).tree x)
+    (h : LockAbove (eraseFrame Ψ) x (sp.slot t) A) (self : Fin sp.n)
+    (ht : t ≠ sp.ts (sp.slot t) + 2 * sp.Δ) (c : (epbsAC sp).Call) :
+    LockAbove (eraseFrame Ψ) x (sp.slot t) ((epbsAC sp).step self A Ψ t c).1 := by
+  have hE : LockAbove (eraseFrame Ψ) x (sp.slot t) (eraseState A) := h
+  cases c with
+  | tick => exact tick_lockAbove hTree hRoot hx hDom hE self ht
+  | proposal =>
+    obtain ⟨l, hl, hrest⟩ := hE
+    exact ⟨l, by
+      change l ∈ (AC.proposal sp (eraseState A) (eraseFrame Ψ) t).1.locks
+      rw [proposal_locks]; exact hl, hrest⟩
+  | toFG => exact hE
+  | message m =>
+    refine tryHead_lockAbove hTree hRoot hx hDom (optimistic_lockAbove hTree hRoot hx hDom ?_) self
+    obtain ⟨l, hl, hrest⟩ := hE
+    exact ⟨l, by rw [(receive_locks m).1]; exact hl, hrest⟩
+  | block B =>
+    refine tryHead_lockAbove hTree hRoot hx hDom (optimistic_lockAbove hTree hRoot hx hDom ?_) self
+    split <;> exact hE
+  | restart => exact hE
+
+open Classical in
+/-- **An optimistic step on a full batch confirms and fast-locks at or above `x`.** With more
+than three quarters of the seats honest, every honest seat holding a resolved vote at or above
+`x` in the slot's view, `x` a candidate of the slot not vetoed, the confirmation and a fresh fast
+lock of the slot are at or above `x`. -/
+theorem optimistic_establish (hTree : Φ.tree.Finite)
+    (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree) {x : Node}
+    (hgate : joined sp A t ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ)
+    (hx : Confirmation.Candidate Φ (sp.slot t) x) (hveto : ¬ veto sp A Φ t x)
+    (seats Hn : Finset (Fin sp.n)) (hHs : Hn ⊆ seats) (hseats : seats.card = sp.committeeSize)
+    (hFault : 4 * (seats \ Hn).card < seats.card)
+    (hAssigned : ∀ a ∈ (A.headView Φ (sp.slot t) ⊤).support, a.signer ∈ seats)
+    (hHonest : ∀ a ∈ (A.headView Φ (sp.slot t) ⊤).support, a.signer ∈ Hn → Extends Φ x a.target)
+    (hCast : ∀ k ∈ Hn, ∃ a ∈ (A.headView Φ (sp.slot t) ⊤).support, a.signer = k ∧
+      ∃ B ∈ Φ.tree, B.root = a.target.root) :
+    Extends Φ x (optimistic sp A Φ t).latestConfirmed ∧
+      LockAbove Φ x (sp.slot t) (optimistic sp A Φ t) := by
+  obtain ⟨y, hy, hxy⟩ := optimisticSelect_extends hTree hRoot hgate hx hveto seats Hn hHs hseats
+    hFault hAssigned hHonest hCast
+  obtain ⟨hlat, hlock⟩ := optimistic_confirms hgate hy
+  exact ⟨hxy.trans hlat, _, hlock, rfl, rfl, slot_le_fastExpiry (by omega), hxy⟩
 
 end AC
 
