@@ -91,9 +91,9 @@ membership, the cast witness, inclusion, the extra old blocks late, root injecti
 ancestors, the proposer tip's resolution, the cast floors below the proposal, payload readiness for
 the cast witness, the proposal viable at the caster, the proposal's parent viable at the caster
 (5b, `parentViable_of_cast_drained`) and the cast witness's lock lines; the earlier
-same-slot casts by strong induction over cast events. Named inputs: the older slow carry
-(`hSlow`, as in `castLockLines`), and per honest deadline cast (`hrest`) caster-to-proposer
-viability on old blocks (5a), the older-split
+same-slot casts by strong induction over cast events; caster-to-proposer viability on old blocks
+(5a, `sharedViable_of_cast`). Named inputs: the older slow carry (`hSlow`, as in
+`castLockLines`), and per honest deadline cast (`hrest`) the older-split
 condition, the score views, and the cast's prefix and split inputs (item 10); the PTC inputs
 from `deadline_ptc_of_castState`. -/
 theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
@@ -112,7 +112,6 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
       let sp := Family.params (Reads.atCut r y j)
       ∀ (k : Nat) (p : Tally (Fintype.card V)), Q.slot = k + 1 →
         p ∈ Reads.talliesAt r (r.2.key Q.proposer) i → p.kind = .proposer →
-        (∀ X ∈ p.frame.tree, X.slot ≤ k → X ∈ q.frame.viableHeads → X ∈ p.frame.viableHeads) ∧
         (∀ C ∈ q.frame.tree, C.slot < k → q.frame.Anc C Q →
           (q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F C) →
           ForkChoice.parentViable p.frame C → ForkChoice.parentViable q.frame C ∨
@@ -214,12 +213,13 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
     have h5b := parentViable_of_cast_drained hh hD hu hAdm (hi₀ ▸ hQ) hs1 hQH (hi₀ ▸ hcut)
       (hi₀ ▸ hpy) hzQ hcasts hq hh' hs ht hy hMem
     have hBV := proposal_mem_viableHeads_of_drained hv hnc hD hAdm hQ hu hq hh' ht hy hz hEarlier
-    obtain ⟨h5a, hOld, hCard, hScore, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
+    obtain ⟨hOld, hCard, hScore, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
     have hgk : g ≤ slotStart r k := (gst_le_of_drained hD).trans (mul_le_mul_of_nonneg_left
       (by exact_mod_cast (show u - ep.k ≤ k by omega)) hL.le)
     exact ⟨deadline_sub_cast_of_served hh hnet hQ hk hg0 hp hpk hq hh' hs ht hy hz hMem,
       extraOld_late hh hQ hk hgQ hp hpk hq hh' ht hy,
-      fun _ => deadline_frames_root_inj hh.1 hQ hk hp hpk hq hh' hy, h5a, h5b,
+      fun _ => deadline_frames_root_inj hh.1 hQ hk hp hpk hq hh' hy,
+      sharedViable_of_cast hh hQ hk hgQ hp hpk hq hh' ht hy, h5b,
       viableAncestor_mem hh hQ hk hgQ hp hpk hq hh' ht hy, hOld, hCard, hScore,
       deadline_proposer_resolved_or_empty hh hQ hk hp hpk (y := y) (j := j), hBV,
       fun A ap aq dp dq hA hCS hPL hCL hPd hQd =>
