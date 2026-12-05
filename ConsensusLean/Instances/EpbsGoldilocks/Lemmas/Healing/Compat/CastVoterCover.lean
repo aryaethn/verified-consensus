@@ -955,6 +955,80 @@ private theorem extends_pending_target {n : Nat} {Φ : Frame n} {b : Beacon n} (
     rw [this]
   · exact Relation.ReflTransGen.single ⟨b, hb, rfl, Or.inl ⟨rfl, hy.symm, hs⟩⟩
 
+/-- The regular read's majority above `f` transfers to the next cast, preserving any
+refined prefix `y` below `f`. No half-committee lower bound on the score is needed. -/
+theorem regular_score_cover_at (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
+    {v₀ : V} {j' s : Nat} {q' : Tally (Fintype.card V)} {x' : Node}
+    (hRR : RegularRead r v₀ j' q' s x') (hj'z : evtTime r j' ≤ z)
+    (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hrs : ∀ k ≤ j', RestartAt r v₀ k → evtTime r k ≤ 4 * r.1.ΔAC * s)
+    {f y : Node} (hfx : Extends q'.frame f x')
+    (hFB : ∃ B ∈ q'.frame.tree, B.root = f.root) (hfg : f.root ≠ ep.genesisRoot)
+    (hyf : RunExtends r y f) {P : Beacon (Fintype.card V)}
+    (hP : P ∈ HonestBlocks r) (hPr : P.root = y.root)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hbs : a.slot = s + 1)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A)
+    {b : Beacon (Fintype.card V)} (hb : b ∈ q.frame.tree) (hbr : b.root = P.root) :
+    let M := AC.views (params (Reads.atCut r (r.2.key a.signer) j)) A q.frame q.time false
+    ∃ S : Finset (Fin (Fintype.card V)), M.participants.card < 2 * S.card ∧
+      q'.heads.score (Extends q'.frame f) ≤ S.card ∧
+      ∀ k ∈ S, ∃ c ∈ M.held, c.signer = k ∧ c ∈ M.support ∧ Extends q.frame y c.target ∧
+        ∀ d ∈ M.held, d.signer = k → d = c := by
+  intro M
+  obtain ⟨hj'l, hv₀, hq', hkreg, hq's, hgc⟩ := regularRead_iff.mp hRR
+  obtain ⟨Bf, hBf, hBfr⟩ := hFB
+  obtain ⟨⟨hLH, hLB, hLE, -⟩, -, has, -, -, -, -, hAH, -, -, hKeyed, -⟩ := castState_iff.mp hA
+  have hjl1 : j + 1 ≤ r.2.events.length := emittedAt_lt_length hv ha
+  have hcut : r.2.cutTime (j + 1) = q.time := by
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqa
+    simp only [Model.Run.cutTime, hev]; exact het
+  have hvh : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (j + 1)) := hcut ▸ hqh
+  have hcoh := heldBlocks_coherent hv hnc
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    hcoh.1.mono honestBlocks_subset_held
+  obtain ⟨st, hst, hstH, -, -, _, hFP, -, hFPv, -⟩ := castStore_facts hv hnc hq hqa hqh hP hb hbr
+  have hsubv := store_subset_honestBlocks hv (z := v₀) (k := j' + 1) (Nat.succ_le_of_lt hj'l) hv₀
+  have hsubv' : (Reads.atCut r v₀ j').node.fg.tree ⊆ HonestBlocks r :=
+    (store_grows_atCut_succ v₀).trans hsubv
+  have hRM := regularRead_relayed_to_castView hv hnet (A := A) (Q := q) hRR hg ha hbs hjz has hLH
+  have hMR := regularRead_holds_castView_of_service hv hnet (A := A) (w := q)
+    hRR hj'z hg hrs ha hbs has hAH
+  have hscore : q'.heads.participants.card < 2 * q'.heads.score (Extends q'.frame f) :=
+    ((Confirmation.deepest_spec (hq's.symm ▸ hgc)).1.2).trans_le (Nat.mul_le_mul_left 2
+      (score_mono _ fun _ hy => hfx.trans hy))
+  apply regular_score_cover q'.heads M (Extends q'.frame f) (Extends q.frame y) hRM hMR _ hscore
+  intro c hc hfc huniq
+  have hcoff := target_off_genesis hv hq' hkreg hfc hBf hBfr hfg
+  have hyc := runExtends_trans hyf (runExtends_of_tally hv hj'l hv₀ hq' hfc)
+  have hearly := (regular_early hv hq' hkreg).2 hc
+  rw [hq's] at hearly
+  have hline : ∀ B ∈ (Reads.atCut r v₀ j').node.fg.tree, B.root = c.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F B ∧
+      (B ∈ (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.tree →
+        ∀ F ∈ (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.tree,
+          F.root = q.frame.F.root →
+          (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.Anc F B) := by
+    intro B hB hBr
+    have hPB := honest_anc_of_runExtends hv hnc hyc hP hPr (hsubv' hB) hBr
+    refine ⟨hFPv.trans hPB, fun hBpost F hF hFr => ?_⟩
+    have hFH := store_subset_honestBlocks hv hjl1 hvh hF
+    have hstF : st.F ∈ HonestBlocks r := by
+      by_cases he : st.F = P
+      · exact he ▸ hP
+      · exact hstH (Goldilocks.Anc.mem hFP he).1
+    have hFr' : F.root = st.F.root := by rw [hFr, hst]; rfl
+    obtain rfl : F = st.F := hinj hFH hstF hFr'
+    exact store_anc_of_held_anc hcoh
+      (Goldilocks.Anc.mono honestBlocks_subset_held ((hFP.mono hstH).trans hPB)) hBpost
+  obtain ⟨hsu, hy⟩ := regularSupport_in_successor hv hnc hnet hRR hg ha hbs hjz hq hqa
+    hLH hLB hLE hKeyed has hc hearly huniq
+    (fun B hB hBr u hu => stamp_of_block_entry hv hnc hB (hBr ▸ hcoff) hu) hline
+  exact ⟨hsu, runExtends_in_cast hv hnc hq hqa hjl1 hvh hyc ⟨b, hb, hbr.trans hPr⟩ hy⟩
+
 /-- **The first transfer's cover at the cast.** For a fast lock `l` written by an honest read
 `q'` of slot `l.slot` (`WrittenBy`, `FastWriter`), held at a cut `n` by `z`, an honest block `P`
 at `l.target`'s root with erasure `b` in the cast frame, and an honest HEAD `a` of slot
@@ -963,13 +1037,14 @@ equivocating in the cast's views or holding a supported ballot there above `l.ta
 outnumbering the participants outside the set or equivocating. A regular writer's score set at
 its fast node (stock Transfer.lean:112-139); an optimistic writer's three-quarter quorum of
 supporters, whose faulty members are fewer than half the committee (`CommitteeHonestHalf`). -/
-theorem first_transfer_cover (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
-    (hD : DrainedAt ep r g aR u z) {σ : Nat} (hCH : CommitteeHonestHalf r σ)
+theorem first_transfer_cover_of_service (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon) {σ : Nat} (hCH : CommitteeHonestHalf r σ)
     (hgσ : g ≤ 4 * r.1.ΔAC * σ) {l : Lock} {n : Nat} (hσl : σ ≤ l.slot)
     (hnl : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z)
     {v₀ : V} {j' : Nat} {q' : Tally (Fintype.card V)} {x : Node}
     (hW : WrittenBy r l n v₀ j' q' x) (hFW : FastWriter r l v₀ j' q') (hlfast : l.fast = true)
+    (hrs : ∀ k ≤ j', RestartAt r v₀ k → evtTime r k ≤ 4 * r.1.ΔAC * l.slot)
     {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = l.target.root)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
     (hjz : r.2.cutTime (j + 1) ≤ z) (hls : a.slot = l.slot + 1)
@@ -990,8 +1065,6 @@ theorem first_transfer_cover (hv : (epbsSystem ep V).Valid r)
         1 < ((AC.views sp A Φ t false).held.filter
           fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card := by
   intro sp Φ t
-  have hnet : NetService r g z := hD.2.2.2.1.1
-  have hzH : z ≤ r.2.horizon := hD.2.2.2.2.2
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hjl1 : j + 1 ≤ r.2.events.length := emittedAt_lt_length hv ha
   have hvh : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (j + 1)) := by
@@ -1010,75 +1083,18 @@ theorem first_transfer_cover (hv : (epbsSystem ep V).Valid r)
       · rw [hkreg] at h; cases h
     have hRR : RegularRead r v₀ j' q' l.slot x' :=
       regularRead_iff.mpr ⟨hj'l, hv₀, hq', hkreg, hq's, hq's ▸ hgc⟩
-    have ha1 : 1 ≤ a.slot := by omega
     have hg' : g ≤ 4 * r.1.ΔAC * l.slot :=
       hgσ.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hσl) (by linarith))
-    have hbs : a.slot = l.slot + 1 := hls
-    obtain ⟨⟨hLH, hLB, hLE, -⟩, -, has, -, -, -, -, hAH, -, -, hKeyed, -⟩ :=
-      castState_iff.mp hA
     have hj'z : evtTime r j' ≤ z :=
       (cutTime_le hv (Nat.succ_le_of_lt hj'n) hnl).trans hnz
-    have hjl1 : j + 1 ≤ r.2.events.length := emittedAt_lt_length hv ha
-    have hcut : r.2.cutTime (j + 1) = q.time := by
-      obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqa
-      simp only [Model.Run.cutTime, hev]; exact het
-    have hvh : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (j + 1)) := hcut ▸ hqh
-    have hcoh := heldBlocks_coherent hv hnc
-    have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
-      hcoh.1.mono honestBlocks_subset_held
-    obtain ⟨st, hst, hstH, -, -, hPst, hFP, -, hFPv, -⟩ :=
-      castStore_facts hv hnc hq hqa hqh hP hb hbr
-    have hsubv := store_subset_honestBlocks hv (z := v₀) (k := j' + 1)
-      (Nat.succ_le_of_lt hj'l) hv₀
-    have hsubv' : (Reads.atCut r v₀ j').node.fg.tree ⊆ HonestBlocks r :=
-      (store_grows_atCut_succ v₀).trans hsubv
-    -- the cover from the read's score set at `f`
-    have hRM := regularRead_relayed_to_castView hv hnet (A := A) (Q := q) hRR hg' ha hbs hjz
-      has hLH
-    have hMR := regularRead_holds_castView hv hD (A := A) (w := q) hRR hj'z hg' ha hbs has hAH
-    have hscore : q'.heads.participants.card < 2 * q'.heads.score (Extends q'.frame f) :=
-      ((Confirmation.deepest_spec hgc).1.2).trans_le (Nat.mul_le_mul_left 2
-        (score_mono _ fun y hy => hfx.trans hy))
-    have hSupport : ∀ c ∈ q'.heads.support, Extends q'.frame f c.target →
-        (∀ d ∈ (AC.views sp A Φ t false).held, d.signer = c.signer → d = c) →
-        c ∈ (AC.views sp A Φ t false).support ∧ Extends Φ l.target c.target := by
-      intro c hc hfc huniq
-      have hcoff := target_off_genesis hv hq' hkreg hfc hBf hBfr hfg
-      have hlc : RunExtends r l.target c.target :=
-        runExtends_trans hlf (runExtends_of_tally hv hj'l hv₀ hq' hfc)
-      have hearly := (regular_early hv hq' hkreg).2 hc
-      rw [hq's] at hearly
-      have hline : ∀ B ∈ (Reads.atCut r v₀ j').node.fg.tree, B.root = c.target.root →
-          Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key a.signer) j).node.fg.F B ∧
-          (B ∈ (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.tree →
-            ∀ F ∈ (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.tree,
-              F.root = q.frame.F.root →
-              (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.Anc F B) := by
-        intro B hB hBr
-        have hPB := honest_anc_of_runExtends hv hnc hlc hP hPr (hsubv' hB) hBr
-        refine ⟨hFPv.trans hPB, fun hBpost F hF hFr => ?_⟩
-        have hFH := store_subset_honestBlocks hv hjl1 hvh hF
-        have hstF : st.F ∈ HonestBlocks r := by
-          by_cases he : st.F = P
-          · exact he ▸ hP
-          · exact hstH (Goldilocks.Anc.mem hFP he).1
-        have hFr' : F.root = st.F.root := by rw [hFr, hst]; rfl
-        obtain rfl : F = st.F := hinj hFH hstF hFr'
-        exact store_anc_of_held_anc hcoh
-          (Goldilocks.Anc.mono honestBlocks_subset_held
-            ((hFP.mono hstH).trans hPB)) hBpost
-      obtain ⟨hsu, hy⟩ := regularSupport_in_successor hv hnc hnet hRR hg' ha hbs hjz hq hqa
-        hLH hLB hLE hKeyed has hc hearly huniq
-        (fun B hB hBr u hu => stamp_of_block_entry hv hnc hB (hBr ▸ hcoff) hu) hline
-      exact ⟨hsu, runExtends_in_cast hv hnc hq hqa hjl1 hvh hlc ⟨b, hb, hbr.trans hPr⟩ hy⟩
     obtain ⟨S, hSp, hSs, hSm⟩ : ∃ S : Finset (Fin sp.n),
         (AC.views sp A Φ t false).participants.card < 2 * S.card ∧
         q'.heads.score (Extends q'.frame f) ≤ S.card ∧
         ∀ k ∈ S, ∃ c ∈ (AC.views sp A Φ t false).held, c.signer = k ∧
           c ∈ (AC.views sp A Φ t false).support ∧ Extends Φ l.target c.target ∧
           ∀ d ∈ (AC.views sp A Φ t false).held, d.signer = k → d = c :=
-      regular_score_cover q'.heads (AC.views sp A Φ t false)
-        (Extends q'.frame f) (Extends Φ l.target) hRM hMR hSupport hscore
+      regular_score_cover_at hv hnc hnet hRR hj'z hg' hrs hfx
+        ⟨Bf, hBf, hBfr⟩ hfg hlf hP hPr ha hjz hls hq hqa hqh hA hb hbr
     have hCf' : min (Fintype.card V) ep.headSeats ≤
         2 * q'.heads.score (Extends q'.frame f) := hCf
     have hSsub : S ⊆ (AC.views sp A Φ t false).participants := fun k hk =>
@@ -1190,6 +1206,47 @@ theorem first_transfer_cover (hv : (epbsSystem ep V).Valid r)
     obtain ⟨hlt, hle⟩ := quorum_count _ _ _ _ hcard hSsel hquo' hFs hbad
     exact ⟨S, hle, cover, hlt⟩
 
+/-- The first-transfer cover in a drained run. -/
+theorem first_transfer_cover (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {σ : Nat} (hCH : CommitteeHonestHalf r σ)
+    (hgσ : g ≤ 4 * r.1.ΔAC * σ) {l : Lock} {n : Nat} (hσl : σ ≤ l.slot)
+    (hnl : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z)
+    {v₀ : V} {j' : Nat} {q' : Tally (Fintype.card V)} {x : Node}
+    (hW : WrittenBy r l n v₀ j' q' x) (hFW : FastWriter r l v₀ j' q') (hlfast : l.fast = true)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = l.target.root)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hls : a.slot = l.slot + 1)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A)
+    {b : Beacon (Fintype.card V)} (hb : b ∈ q.frame.tree) (hbr : b.root = P.root) :
+    let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+    let Φ := q.frame
+    let t := q.time
+    ∃ S : Finset (Fin sp.n), sp.committeeSize ≤ 2 * S.card ∧
+      (∀ k ∈ S, k ∈ (AC.views sp A Φ t false).participants ∧
+        (1 < ((AC.views sp A Φ t false).held.filter
+            fun (v : HeadVote sp.n) => v.signer = k).card ∨
+          ∃ c ∈ (AC.views sp A Φ t false).held, c.signer = k ∧
+            c ∈ (AC.views sp A Φ t false).support ∧ Extends Φ l.target c.target)) ∧
+      ((AC.views sp A Φ t false).participants.filter fun k => k ∉ S ∨
+        1 < ((AC.views sp A Φ t false).held.filter
+          fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card := by
+  refine first_transfer_cover_of_service hv hnc hD.2.2.2.1.1 hD.2.2.2.2.2 hCH
+    hgσ hσl hnl hnz hW hFW hlfast ?_ hP hPr ha hjz hls hq hqa hqh hA hb hbr
+  intro k hk hr
+  obtain ⟨hj'n, hj'l, hv₀, -⟩ := writtenBy_iff.mp hW
+  have hle := Family.evtTime_le_evtTime hv hk hj'l
+  have hj'z := (cutTime_le hv (Nat.succ_le_of_lt hj'n) hnl).trans hnz
+  have hhon : r.2.point.HonestAt v₀ (evtTime r k) :=
+    fun hf => hv₀ (r.2.point.faultyAt_mono hle hf)
+  obtain ⟨-, -, -, -, -, hrestart⟩ := hD.2.2.2.1
+  have hΔ := r.1.ΔAC_pos
+  have hg : g ≤ 4 * r.1.ΔAC * l.slot :=
+    hgσ.trans (mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hσl) (by linarith))
+  exact (hrestart v₀ k hhon hr (hle.trans hj'z)).trans (max_le hg (by positivity))
+
 /-- **`seat_cover` with a slot floor**: the lock enters only through its root `ρ` and its slot
 `m`. An honest ballot `c` of slot `a.slot - 1` above `m`, where every earlier honest ballot above
 `m` is above `ρ`, is held and supported in the cast's views and above the frame block `b` of `ρ`. -/
@@ -1219,9 +1276,10 @@ honest block `P` with erasure `b` in the cast frame, and every earlier honest ba
 above `P` (`hprior`), with the cast's relays: the seats of committee `a.slot - 1` honest at the
 horizon, more than half of it, each hold one ballot in the cast's views, supported and above
 `b`, and outnumber the other participants. -/
-theorem laterSlot_voterCover (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
-    (hD : DrainedAt ep r g aR u z) {σ : Nat} (hCH : CommitteeHonestHalf r σ)
+theorem laterSlot_voterCover_of_service (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hzH : z ≤ r.2.horizon) {σ : Nat} (hCH : CommitteeHonestHalf r σ)
     (hgσ : g ≤ 4 * r.1.ΔAC * σ) {m : Nat} (hσl : σ ≤ m)
     {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
@@ -1247,8 +1305,6 @@ theorem laterSlot_voterCover (hv : (epbsSystem ep V).Valid r)
         1 < ((AC.views sp A Φ t false).held.filter
           fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card := by
   intro sp Φ t
-  have hH := hD.2.2.1
-  have hzH : z ≤ r.2.horizon := hD.2.2.2.2.2
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hPr : P.root = P.root := rfl
   let _ : DecidablePred fun k : Fin (Fintype.card V) =>
@@ -1319,6 +1375,37 @@ theorem laterSlot_voterCover (hv : (epbsSystem ep V).Valid r)
     rcases hko with h | h
     · exact h hkS
     · exact absurd (own k hkS) (by omega)
+
+/-- The later-slot voter cover in a drained run. -/
+theorem laterSlot_voterCover (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {σ : Nat} (hCH : CommitteeHonestHalf r σ)
+    (hgσ : g ≤ 4 * r.1.ΔAC * σ) {m : Nat} (hσl : σ ≤ m)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hnext : m + 1 < a.slot)
+    (hprior : ∀ b j', j' < j → EmittedAt r b j' → m < b.slot → BallotAbove r P.root b)
+    (hRH : RelayedHeads r (a.slot - 1) (r.2.key a.signer) j)
+    (hRR : RelayedResolved r (a.slot - 1) (r.2.key a.signer) j)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A)
+    {b : Beacon (Fintype.card V)} (hb : b ∈ q.frame.tree) (hbr : b.root = P.root) :
+    let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+    let Φ := q.frame
+    let t := q.time
+    ∃ S : Finset (Fin sp.n), sp.committeeSize ≤ 2 * S.card ∧
+      (∀ k ∈ S, k ∈ (AC.views sp A Φ t false).participants ∧
+        (1 < ((AC.views sp A Φ t false).held.filter
+            fun (v : HeadVote sp.n) => v.signer = k).card ∨
+          ∃ c ∈ (AC.views sp A Φ t false).held, c.signer = k ∧
+            c ∈ (AC.views sp A Φ t false).support ∧
+            Extends Φ ⟨b.root, .pending⟩ c.target)) ∧
+      ((AC.views sp A Φ t false).participants.filter fun k => k ∉ S ∨
+        1 < ((AC.views sp A Φ t false).held.filter
+          fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card :=
+  laterSlot_voterCover_of_service hv hnc hD.2.2.1 hD.2.2.2.2.2 hCH hgσ hσl
+    hP ha hjz hnext hprior hRH hRR hq hqa hqh hA hb hbr
 
 /-- **The voter cover at the cast** (`CastVoterCover`). The next transfer: the seats of committee
 `a.slot - 1` honest at the horizon. -/
