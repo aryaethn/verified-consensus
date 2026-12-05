@@ -44,6 +44,14 @@ structure Block (n : Nat) (FGP ACP : Type) where
   /-- The AC payload. -/
   acPayload : ACP
 
+namespace Dynasty
+
+/-- The same content digest type as the stock milestone vocabulary, repeated here
+so the trusted dynasty node has no dependency on milestone-only declarations. -/
+abbrev Digest (FGP ACP : Type) := Option Nat → Nat → Nat → FGP → ACP → Nat
+
+end Dynasty
+
 end Consensus.Goldilocks
 
 end
