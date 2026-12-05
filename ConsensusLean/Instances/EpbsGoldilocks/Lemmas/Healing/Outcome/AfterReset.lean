@@ -11,9 +11,11 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Engine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -507,6 +509,205 @@ theorem opening_walk_anchor_of_sources (hv : (epbsSystem ep V).Valid r)
         · exact ih.tail ⟨eraseBlock C, ⟨C, hglobal.symm ▸ hC, rfl⟩, hCr,
             Or.inr ⟨hp, eraseBlock D, ⟨D, hglobal.symm ▸ hD, rfl⟩, hDr, hb⟩⟩
     exact hcomp.imp lift lift
+
+/- A FULL edge on the prefix to a held PENDING node comes from a held child
+that binds FULL. Admission supplies the sample independently of the walk. -/
+theorem sampled_full_prefix_of_proposal {j : Nat} {B D : Beacon (Fintype.card V)}
+    (hD : Proposed ep r j D) :
+    let y := r.2.key D.proposer
+    let L := proposalRead ep r j y (slotStart r D.slot)
+    let A := eraseState L.node.ac
+    let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+    L.node.fg = (Reads.atCut r y j).node.fg →
+    (∀ N M : Beacon (Fintype.card V), (Reads.atCut r y j).node.fg.blocks N.root = some N →
+      (Reads.atCut r y j).node.fg.blocks M.root = some M → ChildBinds N M .full →
+      ∃ E, (Reads.atCut r y j).node.ac.holds E ∧ E.Binds N id) →
+    ∀ X ∈ Φ.tree, Extends Φ ⟨X.root, .full⟩ ⟨B.root, .pending⟩ →
+      ReadyPayload X A.holds A.sampled id := by
+  intro y L A Φ hfg envelopeOfBinding X hX he
+  rcases he.cases_head with h | ⟨_, ⟨X', hX', hroot, hstep⟩, _⟩
+  · cases congrArg Node.status h
+  have hr := Family.frame_wellFormed_atCut r y j
+  have hΦ : Φ = eraseFrame (Goldilocks.Node.frame (Reads.atCut r y j).node) := by
+    change eraseFrame L.node.fg.toFrame = _
+    rw [hfg]
+    rfl
+  have hXX' : X' = X := hr.2.1 (hΦ ▸ hX') (hΦ ▸ hX) hroot
+  subst X'
+  rcases hstep with ⟨h, _⟩ | ⟨-, C, hC, -, hbind⟩
+  · cases h
+  obtain ⟨N, ⟨hN, -⟩, rfl⟩ := hX
+  obtain ⟨M, ⟨hM, -⟩, rfl⟩ := hC
+  have hN' : (Reads.atCut r y j).node.fg.blocks N.root = some N := hfg ▸ hN
+  have hM' : (Reads.atCut r y j).node.fg.blocks M.root = some M := hfg ▸ hM
+  obtain ⟨E, ⟨t, ht⟩, hE⟩ := envelopeOfBinding N M hN' hM' hbind
+  obtain ⟨_, _, _, _, _, _, _, _, _, hreach⟩ := proposed_walk_read hD (proposed_slot_pos hD)
+  have hhold : A.holds E := hreach (fun U => U.node.ac.holds E)
+    (fun U d ⟨t, ht⟩ => ⟨t, act_envelopes_subset U d ht⟩)
+    (fun U o ds ⟨t, ht⟩ => ⟨t, recordOwn_envelopes_subset U o ds ht⟩)
+    (fun _ _ _ h => h) ⟨t, ht⟩
+  have hsample : FullParentsSampled L := hreach _ (fun _ d h => h.act d)
+    (fun _ o ds h => h.recordOwn o ds) (fun _ _ _ h => h.keep rfl (List.Subset.refl _))
+    (run_fullParentsSampled r.2 j y)
+  obtain ⟨s, hs⟩ := hsample.sampled_of_binding hN hM hbind
+  obtain ⟨hEk, hEs, hEr, hEp⟩ := hE
+  refine ⟨E, hhold, ⟨hEk, hEs, hEr, hEp⟩, s, ?_⟩
+  change ((⟨E.slot, E.root, E.payload⟩ : SampleObs), s) ∈ L.node.ac.observations
+  simpa only [payloadId, hEs, hEr, ← hEp, id_eq] using hs
+
+/-- Restrict a direction in the honest tree to the proposer's frame by its
+held endpoints. This preserves binding edges as well as raw ancestry. -/
+private theorem runExtends_in_proposal_frame (hclean : CleanRun r)
+    {L : Family.Local ep (Model.pubOf r.1)} {b c : Beacon (Fintype.card V)}
+    {x y : Node} (hx : b.root = x.root) (hy : c.root = y.root)
+    (hreach : L.node.fg.Reachable (epbsAC (Family.params L)).genesisPayload)
+    (hsub : L.node.fg.tree ⊆ HonestBlocks r)
+    (hb : b ∈ L.node.fg.toFrame.tree) (hct : c ∈ L.node.fg.toFrame.tree)
+    (hcast : RunExtends r x y) : Extends (eraseFrame L.node.fg.toFrame) x y := by
+  obtain ⟨F, _, hcast⟩ := hcast
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2 (S := HonestBlocks r)
+    (fun _ ⟨x, i, _, _, _, _, _, h⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨x, i, h⟩)
+  let U : Frame (Fintype.card V) := ⟨HonestBlocks r, F, ∅⟩
+  have erase {x y : Node} (h : Extends U x y) : Extends (eraseFrame U) x y := by
+    induction h with
+    | refl => exact .refl
+    | tail _ he ih =>
+      obtain ⟨B, hB, hBr, ht | ⟨hp, C, hC, hCr, hbind⟩⟩ := he
+      · exact ih.tail ⟨eraseBlock B, ⟨B, hB, rfl⟩, hBr, Or.inl ht⟩
+      · exact ih.tail ⟨eraseBlock B, ⟨B, hB, rfl⟩, hBr,
+          Or.inr ⟨hp, eraseBlock C, ⟨C, hC, rfl⟩, hCr, hbind⟩⟩
+  have hU : Goldilocks.Coherent U.tree := hcoh
+  have hSU : L.node.fg.tree ⊆ U.tree := hsub
+  exact extends_in_held_frame hreach hU hSU hb hct hx hy (erase hcast)
+
+private theorem proposal_target_of_relay (hclean : CleanRun r) {j : Nat}
+    {B D X : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
+    {a : HeadVote (Fintype.card V)}
+    (hXr : X.root = a.target.root)
+    (hX : X ∈ (Reads.atCut r (r.2.key D.proposer) j).node.fg.tree)
+    (hEnv : a.target.status = .full → ∃ E, (Reads.atCut r (r.2.key D.proposer) j).node.ac.holds E ∧
+      E.Binds (eraseBlock X) id)
+    (hslot : X.slot ≤ a.slot) (hpending : X.slot = a.slot → a.target.status = .pending)
+    (hcast : RunExtends r ⟨B.root, .pending⟩ a.target) :
+    let L := proposalRead ep r j (r.2.key D.proposer) (slotStart r D.slot)
+    let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+    let A := eraseState L.node.ac
+    ∀ (_fgAtCut : L.node.fg = (Reads.atCut r (r.2.key D.proposer) j).node.fg)
+      (_hB : B ∈ L.node.fg.toFrame.tree)
+      (_hAnc : (Reads.atCut r (r.2.key D.proposer) j).node.fg.Anc
+        (Reads.atCut r (r.2.key D.proposer) j).node.fg.F X)
+      (_hSub : L.node.fg.tree ⊆ HonestBlocks r),
+    eraseBlock X ∈ Φ.tree ∧ (eraseBlock X).root = a.target.root ∧ (eraseBlock X).slot ≤ a.slot ∧
+      ((eraseBlock X).slot = a.slot → a.target.status = .pending) ∧
+      (a.target.status = .full → ∃ E, A.holds E ∧ E.Binds (eraseBlock X) id) ∧
+      Extends Φ ⟨B.root, .pending⟩ a.target := by
+  intro L Φ A fgAtCut hB hAnc hSub
+  have hXt : X ∈ L.node.fg.tree := fgAtCut.symm ▸ hX
+  have hXraw : X ∈ L.node.fg.toFrame.tree := ⟨hXt, fgAtCut.symm ▸ hAnc⟩
+  have hR : L.node.fg.Reachable (epbsAC (Family.params L)).genesisPayload := by
+    rw [fgAtCut]
+    exact (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key D.proposer) j)).1
+  refine ⟨⟨X, hXraw, rfl⟩, hXr, hslot, hpending, ?_,
+    runExtends_in_proposal_frame hclean rfl hXr hR hSub hB hXraw hcast⟩
+  intro hfull
+  obtain ⟨E, hE, hbind⟩ := hEnv hfull
+  obtain ⟨_, _, _, _, _, _, _, _, _, hreach⟩ := proposed_walk_read hD.1 (proposed_slot_pos hD.1)
+  refine ⟨E, ?_, hbind⟩
+  exact hreach (fun U => U.node.ac.holds E)
+    (fun U d ⟨t, ht⟩ => ⟨t, act_envelopes_subset U d ht⟩)
+    (fun U o ds ⟨t, ht⟩ => ⟨t, recordOwn_envelopes_subset U o ds ht⟩)
+    (fun _ _ _ h => h) hE
+
+/-- Join the accepting FG call to the actual proposal walk. The replay inputs
+describe the logged call, not the event as a whole. If its finalized block is
+already above `C`, the directional-cast premises are unnecessary. -/
+theorem held_parent_of_drained_accept (hclean : CleanRun r)
+    {g a z : Time} {u j p s : Nat} (hd : DrainedAt ep r g a u z)
+    {C D : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
+    (hs : D.slot = s + 1) (hu : u ≤ s) (hz : slotStart r D.slot ≤ z)
+    {e : LogEntry (Family.params (Reads.atCut r (r.2.key D.proposer) j))}
+    (he : (eventLog r (r.2.key D.proposer) j)[p]? = some e)
+    (hc : e.cut = .fg (.block D true)) :
+    let y := r.2.key D.proposer
+    let pre := fgBeforeCall r y j p
+    let post := fgBeforeCall r y j (p + 1)
+    let L := proposalRead ep r j y (slotStart r D.slot)
+    let raw := Goldilocks.Node.frame L.node
+    let Φ := eraseFrame raw
+    let A := eraseState L.node.ac
+    ∀ (_replay : (eventLog r y j)[p]? = some e → e.cut = .fg (.block D true) →
+        pre.onBlock D = some post)
+      (_reachable : pre.Reachable (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload)
+      (_held : ∀ q, (fgBeforeCall r y j q).tree ⊆ (Reads.atCut r y (j + 1)).node.fg.tree),
+    (Anc (HonestBlocks r) C pre.F ∨
+      (L.node.fg = (Reads.atCut r y j).node.fg ∧
+        (∀ N M : Beacon (Fintype.card V), (Reads.atCut r y j).node.fg.blocks N.root = some N →
+          (Reads.atCut r y j).node.fg.blocks M.root = some M → ChildBinds N M .full →
+          ∃ E, (Reads.atCut r y j).node.ac.holds E ∧ E.Binds N id) ∧
+        ∃ B ∈ raw.viableTree raw.tree, Anc (HonestBlocks r) C B ∧ B.slot < D.slot ∧
+        (∀ x d, (AC.walk (Family.params L) A Φ (slotStart r D.slot) true).1.tallies.head?.bind
+          Tally.walkDomain = some (x, d) →
+          Extends Φ ⟨B.root, .pending⟩ x ∨ Extends Φ x ⟨B.root, .pending⟩) ∧
+        ∃ H ⊆ r.2.sel (.c1 s), (r.2.sel (.c1 s)).card < 2 * H.card ∧
+          ∀ k ∈ H, r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
+            ∃ b i X, b.signer = k ∧ b.slot = s ∧ EmittedAt r b i ∧
+              RunExtends r ⟨B.root, .pending⟩ b.target ∧
+              X ∈ (Reads.atCut r y j).node.fg.tree ∧ X.root = b.target.root ∧
+              X.slot ≤ b.slot ∧ (X.slot = b.slot → b.target.status = .pending) ∧
+              (Reads.atCut r y j).node.fg.Anc (Reads.atCut r y j).node.fg.F X ∧
+              (b.target.status = .full → ∃ E, (Reads.atCut r y j).node.ac.holds E ∧
+                E.Binds (eraseBlock X) id))) →
+    ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧ Anc (HonestBlocks r) C P ∧ P ∈ pre.tree := by
+  intro y pre post L raw Φ A replay hpre held hcase
+  have hstep := replay he hc
+  rcases hcase with hfinal | ⟨hfg, hEnvelope, B, hB, hCB, hBs, hAnchor, H, hH, hMajority, hCasts⟩
+  · exact held_parent_of_finalized_at_accept hclean hD hstep hpre (held p) (held (p + 1)) hfinal
+  classical
+  have hj := (List.getElem?_eq_some_iff.mp hD.1.1).1
+  have hcall : IsCall r y j := by
+    refine ⟨hj, fun h => ?_⟩
+    change eventLog r (r.2.key D.proposer) j = [] at h
+    simp [h] at he
+  have hDtime := proposed_evtTime hD.1
+  have hEnd := (hclean.1.in_horizon _ (List.mem_of_getElem? hD.1.1)).2
+  have hsub : L.node.fg.tree ⊆ HonestBlocks r := by
+    rw [hfg]
+    refine store_subset_honestBlocks hclean.1 hj.le fun hf => hD.2 ?_
+    apply r.2.point.faultyAt_mono _ hf
+    exact (cutTime_le hclean.1 (Nat.le_succ j) hj).trans
+      (hDtime.symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le)
+  have hdiff := Finset.card_sdiff_add_card_inter (r.2.sel (.c1 s)) H
+  rw [Finset.inter_eq_right.mpr hH] at hdiff
+  refine held_parent_of_drained_proposal_line hclean hD hs hstep hpre (held p) hCB H hH
+    (by omega) hfg hB hBs (sampled_full_prefix_of_proposal (B := B) hD.1 hfg hEnvelope) hAnchor ?_
+  refine proposal_votes_of_directional_casts hclean.1 hd hD hs hu hz hcall H ?_
+  intro k hk
+  obtain ⟨hHon, b, i, X, hkey, hb, hem, hcast, hX, hroot, hslot, hstatus, hAnc, hEnv⟩ := hCasts k hk
+  have htarget := proposal_target_of_relay hclean hD hroot hX hEnv hslot hstatus hcast
+    hfg hB.1 hAnc hsub
+  exact ⟨fun hf => hHon (r.2.point.faultyAt_mono (hDtime.trans_le hEnd) hf),
+    b, i, eraseBlock X, hkey, hb, hem, htarget⟩
+
+/-- A drained source satisfies the clean-label floor of the status family. -/
+theorem drained_source_floor {g a : Time} (hd : DrainedAt ep r g a u z) {s : Nat} (hs : u ≤ s) :
+    (a / (4 * r.1.ΔAC)).toNat + ep.k + 5 + ep.k ≤ s := by
+  have h := hd.2.2.2.2.1.trans hs
+  unfold drainTime at h
+  omega
+
+/-- At gap two the requisite casts can relay before proposal time, and are
+already inside the earlier proposal's six-delay window. -/
+theorem gap_two_cast_deadline (hv : (epbsSystem ep V).Valid r)
+    {i j : Nat} {C D : Beacon (Fintype.card V)} (hD : Proposed ep r j D)
+    (hgap : D.slot = C.slot + 2) {b : HeadVote (Fintype.card V)}
+    (hb : EmittedAt r b i) (hs : b.slot = C.slot + 1) :
+    evtTime r i + r.1.ΔAC < evtTime r j ∧ evtTime r i < slotStart r C.slot + 6 * r.1.ΔAC := by
+  obtain ⟨q, hq, he, _⟩ := emittedAt_iff.mp hb
+  obtain ⟨_, _, _, hi⟩ := head_cast_sends hv hq he
+  rw [proposed_evtTime hD, hgap]
+  rw [hs] at hi
+  simp only [slotStart, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat, mul_add, mul_one] at hi ⊢
+  constructor <;> nlinarith only [hi, r.1.ΔAC_pos]
 
 /-- Separate the adjacent and gap-two transfers from the gap-three-or-later
 report route. The gap-two parent is not supplied by `report_follow`. -/

@@ -212,6 +212,56 @@ theorem held_parent_of_accept_replay (hv : (epbsSystem ep V).Valid r)
   exact ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
     (k + 1) (i + 1) (by omega) hi
 
+/-- When finality has already passed the source, acceptance alone gives its
+ancestry to the signed parent; no viability or HEAD score is needed. -/
+theorem held_parent_of_finalized_at_accept (hclean : CleanRun r)
+    {i p : Nat} {C D : Beacon (Fintype.card V)} (hD : HonestProposal r i D)
+    (hstep : (fgBeforeCall r (r.2.key D.proposer) i p).onBlock D =
+      some (fgBeforeCall r (r.2.key D.proposer) i (p + 1)))
+    (hpre : (fgBeforeCall r (r.2.key D.proposer) i p).Reachable
+      (epbsAC (Family.params (Reads.atCut r (r.2.key D.proposer) i))).genesisPayload)
+    (hsub : (fgBeforeCall r (r.2.key D.proposer) i p).tree ⊆
+      (Reads.atCut r (r.2.key D.proposer) (i + 1)).node.fg.tree)
+    (hpost : (fgBeforeCall r (r.2.key D.proposer) i (p + 1)).tree ⊆
+      (Reads.atCut r (r.2.key D.proposer) (i + 1)).node.fg.tree)
+    (hCF : Anc (HonestBlocks r) C (fgBeforeCall r (r.2.key D.proposer) i p).F) :
+    ∃ P ∈ HonestBlocks r, D.parent = some P.root ∧ Anc (HonestBlocks r) C P ∧
+      P ∈ (fgBeforeCall r (r.2.key D.proposer) i p).tree := by
+  obtain ⟨P, hP, hp, hheld⟩ := held_parent_of_accept_replay hclean.1 hD hstep hpre hsub
+  obtain ⟨_, _, _, hnew, _, hFD, _, _⟩ := Goldilocks.Store.onBlock_eq_some hstep
+  have hFa := (Goldilocks.Store.cache_invariants _ _ _ _ hpre).1
+  have hne : (fgBeforeCall r (r.2.key D.proposer) i p).F ≠ D := by
+    intro he
+    rw [he] at hFa
+    change (fgBeforeCall r (r.2.key D.proposer) i p).blocks D.root = some D at hFa
+    rw [hnew] at hFa
+    cases hFa
+  obtain ⟨_, _, _, _, _, _, hblocks, _, _⟩ := Goldilocks.Store.onBlock_fields hstep
+  have hDpost : D ∈ (fgBeforeCall r (r.2.key D.proposer) i (p + 1)).tree :=
+    (congrFun hblocks D.root).trans (Function.update_self ..)
+  have hDH := honestBlocks_of_proposal_held hclean.1 hD (hpost hDpost)
+  have hsubH : (fgBeforeCall r (r.2.key D.proposer) i p).tree ⊆ HonestBlocks r := by
+    intro B hB
+    have hi := (List.getElem?_eq_some_iff.mp hD.1.1).1
+    have ht := proposed_evtTime hD.1
+    have hnonneg : 0 ≤ evtTime r i :=
+      ht.symm ▸ (hclean.1.in_horizon _ (List.mem_of_getElem? hD.1.1)).1
+    have htime : evtTime r i ≤ slotStart r D.slot + r.1.ΔAC :=
+      ht.symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le
+    refine ⟨r.2.key D.proposer, i + 1, evtTime r i, hi, hnonneg, ?_,
+      fun hf => hD.2 (r.2.faultyAt_mono htime hf), hsub hB⟩
+    intro k hk
+    exact ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hclean.1).cutTime_mono
+      (k + 1) (i + 1) (by omega) hi
+  have hFD' := hFD.mono (show insert D _ ⊆ HonestBlocks r from Set.insert_subset hDH hsubH)
+  rcases hFD'.cases_tail with h | ⟨Q, hFQ, hQD⟩
+  · exact (hne h.symm).elim
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2 (S := HonestBlocks r)
+    (fun _ ⟨x, j, _, _, _, _, _, h⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨x, j, h⟩)
+  have hQP : Q = P := hcoh.1 hQD.1 hP (Option.some.inj (hQD.2.2.symm.trans hp))
+  subst Q
+  exact ⟨P, hP, hp, hCF.trans hFQ, hheld⟩
+
 open Classical in
 /-- The proposer needs agreement on the carrier's prefix, not equality of the
 resolved targets. Incompatible branches can score at most the other seats. -/
