@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Heali
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Frame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -261,6 +262,49 @@ theorem held_parent_of_finalized_at_accept (hclean : CleanRun r)
   have hQP : Q = P := hcoh.1 hQD.1 hP (Option.some.inj (hQD.2.2.symm.trans hp))
   subst Q
   exact ⟨P, hP, hp, hCF.trans hFQ, hheld⟩
+
+/-- Replay to the actual accepting index. Only the writes in its prefix can move
+the finalized block, and each movement keeps the old block on its ancestry. -/
+theorem finalized_anc_fgBeforeCall {y : V} {i p : Nat}
+    {U : Set (Beacon (Fintype.card V))} (hp : p ≤ (eventLog r y i).length)
+    (hsub : ∀ q ≤ p, (fgBeforeCall r y i q).tree ⊆ U) :
+    Anc U (Reads.atCut r y i).node.fg.F (fgBeforeCall r y i p).F := by
+  induction p with
+  | zero => exact .refl
+  | succ p ih =>
+    have h := ih (Nat.le_of_succ_le hp) (fun q hq => hsub q (hq.trans (Nat.le_succ p)))
+    apply h.trans
+    let pre := fgBeforeCall r y i p
+    let e := (eventLog r y i)[p]'(Nat.lt_of_succ_le hp)
+    have hpost : fgBeforeCall r y i (p + 1) = (match e.cut with
+        | .fg (.block B true) => (pre.onBlock B).getD pre
+        | .fg (.attestation a) => pre.onAttestation a
+        | _ => pre) := by
+      unfold fgBeforeCall
+      rw [List.take_succ_eq_append_getElem (Nat.lt_of_succ_le hp), List.foldl_append]
+      rfl
+    have hsub' := hsub (p + 1) le_rfl
+    change Anc U pre.F (fgBeforeCall r y i (p + 1)).F
+    rw [hpost] at hsub' ⊢
+    cases hc : e.cut with
+    | ac l => exact .refl
+    | fg l =>
+      cases l with
+      | attest B a => exact .refl
+      | attestation a =>
+        change Anc U pre.F (pre.onAttestation a).F
+        rw [(Goldilocks.Store.finalized_monotone _ _ pre).2]
+        exact .refl
+      | block B accepted =>
+        cases accepted with
+        | false => exact .refl
+        | true =>
+          simp only [hc] at hsub' ⊢
+          cases hb : pre.onBlock B with
+          | none => exact .refl
+          | some post =>
+            rw [hb] at hsub'
+            exact ((Goldilocks.Store.finalized_monotone _ _ pre).1 B post hb).mono hsub'
 
 open Classical in
 /-- The proposer needs agreement on the carrier's prefix, not equality of the

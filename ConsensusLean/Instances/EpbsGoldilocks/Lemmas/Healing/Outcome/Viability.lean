@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Service
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.AnchorFloor
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.FG.Store.Handlers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
@@ -11,10 +13,15 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OldOrigin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viability
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
@@ -90,6 +97,15 @@ theorem oldOriginBelowUnanimousAt_iff (g a z : Time) : OldOriginBelowUnanimousAt
         Goldilocks.Anc (HonestBlocks r) O Q ∧
         ∀ y j, HonestCut r y j → r.2.cutTime j ≤ z → Q ∈ (Reads.atCut r y j).node.fg.tree →
           resetHeight r g + 1 ≤ ((Reads.atCut r y j).node.fg.σ Q.root).h := Iff.rfl
+
+theorem oldOriginBelowUnanimousAt_of_joint {g a z : Time}
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g) :
+    OldOriginBelowUnanimousAt r g a z := by
+  apply (oldOriginBelowUnanimousAt_iff r g a z).mpr
+  intro i Q hrun hdr hQ hQm hun
+  exact oldOriginBelowUnanimous_of_joint hF hK i Q hrun hdr hQ hQm
+    ((openingHeadUnanimous_iff r Q z).mp hun)
 
 end Seed
 
@@ -222,6 +238,25 @@ private theorem emitted_head_of_ready_walk {sp : Goldilocks.AC.ACParams} {A : St
   cases hv
   simp [AC.present, beacon_of_root sp (x := ⟨Q.root, .pending⟩) hroot hQ rfl, hslot]
 
+private theorem slot_of_tryHead_emission {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {self : Fin sp.n} {em : AC.Em sp} {v : HeadVote sp.n}
+    (hem : em ∈ (AC.tryHead sp A Φ t self).2) (hv : em.msg = .head v) : v.slot = sp.slot t := by
+  classical
+  unfold AC.tryHead at hem
+  dsimp only at hem
+  split at hem
+  · cases hem
+  generalize AC.walk sp A Φ t false = w at hem
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hem
+  split at hem
+  · cases hem
+  split at hem
+  · cases hem
+  obtain rfl := List.mem_singleton.mp hem
+  cases hv
+  rfl
+
 /-- Finish opening unanimity at the real pre-cast input. Run-level replay and the
 walk and sampling transfers must all refer to the same call, not the post-event state.
 Only strictly earlier opening HEADs may be used to justify the current optimistic anchor. -/
@@ -236,22 +271,85 @@ theorem openingHeadUnanimous_of_ready_walk {V : Type} [Fintype V] [DecidableEq V
       let sp := Family.params (Reads.atCut r x k)
       let Φ := eraseFrame ℓ.frame
       let t := evtTime r k
-      ∃ A self, em ∈ (AC.tryHead sp A Φ t self).2 ∧
-        Set.InjOn Goldilocks.Block.root Φ.tree ∧ eraseBlock Q ∈ Φ.tree ∧ Q.slot = sp.slot t ∧
+      ∀ A self q, em ∈ (AC.tryHead sp A Φ t self).2 →
+        q.emittedHead = some v → q.frame = Φ → q.time = t → WalkInput sp q false A →
+        (∀ l ∈ A.locks,
+          (∃ m ∈ e.acPre.locks, m.slot = l.slot ∧ Extends Φ l.target m.target) ∨
+          ∃ U : State sp.n, A = AC.optimistic sp U Φ t ∧ l.slot = sp.slot t ∧
+            Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
+              (U.headView Φ (sp.slot t) ⊤) = some l.target) →
+        Set.InjOn Goldilocks.Block.root Φ.tree ∧ eraseBlock Q ∈ Φ.tree ∧
         (AC.walk sp A Φ t false).2.1 = ⟨Q.root, .pending⟩ ∧
         ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ ⟨Q.root, .pending⟩ →
           ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
-            (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id) :
-    OpeningHeadUnanimous r Q z := by
+            (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)
+    (hv : (epbsSystem ep V).Valid r) : OpeningHeadUnanimous r Q z := by
   apply (openingHeadUnanimous_iff r Q z).mpr
   intro x k
   induction k using Nat.strong_induction_on generalizing x with
   | _ k ih =>
-    intro e ℓ em v hx he hc hem hv hs hz
-    obtain ⟨A, _, hcast, hroot, hQ, hslot, hw, hr⟩ :=
-      castInput k (fun j hj y => ih j hj y) x e ℓ em v hx he hc hem hv hs hz
+    intro e ℓ em v hx he hc hem hmsg hs hz
+    obtain ⟨self, A, q, hcast, _, hhead, hframe, htime, hwalk, hlocks⟩ :=
+      eventLog_head_tally hv he hc hem hmsg
+    obtain ⟨hroot, hQ, hw, hr⟩ := castInput k (fun j hj y => ih j hj y) x e ℓ em v hx
+      he hc hem hmsg hs hz A self q hcast hhead hframe htime hwalk hlocks
+    have hslot := hs.symm.trans (slot_of_tryHead_emission hcast hmsg)
     exact emitted_head_of_ready_walk (A := A) (t := evtTime r k)
-      (Q := eraseBlock (n := Fintype.card V) Q) hroot hQ hslot hw hr hcast hv
+      (Q := eraseBlock (n := Fintype.card V) Q) hroot hQ hslot hw hr hcast hmsg
+
+/-- Restrict the logged opening invariant to a counted emission. This uses the
+writing event of the tally, not a later observation of the same ballot. -/
+theorem emitted_opening_target {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {Q : Beacon (Fintype.card V)} {z : Time} (hun : OpeningHeadUnanimous r Q z)
+    {v : HeadVote (Fintype.card V)} {j : Nat} (he : EmittedAt r v j)
+    (hs : v.slot = Q.slot) (hz : evtTime r j ≤ z) : v.target = ⟨Q.root, .pending⟩ := by
+  obtain ⟨q, hq, hhead, hh⟩ := emittedAt_iff.mp he
+  obtain ⟨⟨e, he, ℓ, hcut, em, hem, hmsg⟩, _⟩ := Family.mem_talliesAt hv hq hhead
+  exact (openingHeadUnanimous_iff r Q z).mp hun _ j e ℓ em v
+    ((head_cast_sends hv hq hhead).2.1.symm ▸ hh) he hcut hem hmsg hs hz
+
+/-- Count the opening slot's horizon-honest seats at their real vote deadline.
+Unlike a uniform committee bound, this needs no deadline beyond the opening. -/
+theorem opening_directional_majority {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hclean : CleanRun r)
+    {g a z : Time} {u : Nat} (hd : DrainedAt ep r g a u z)
+    {Q : Beacon (Fintype.card V)} (hQ : Q ∈ HonestBlocks r)
+    (hs : 1 ≤ Q.slot) (hg : g ≤ slotStart r (Q.slot - 1))
+    (hz : slotStart r Q.slot + r.1.ΔAC ≤ z) (hun : OpeningHeadUnanimous r Q z) :
+    ∃ H ⊆ r.2.sel (.c1 Q.slot), (r.2.sel (.c1 Q.slot)).card < 2 * H.card ∧
+      ∀ k ∈ H, r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
+        ∃ b i, b.signer = k ∧ b.slot = Q.slot ∧ EmittedAt r b i ∧
+          RunExtends r ⟨Q.root, .pending⟩ b.target := by
+  classical
+  let seats := r.2.sel (.c1 Q.slot)
+  let honest := fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon
+  have : Nonempty V := ⟨r.2.key Q.proposer⟩
+  have hsize := hclean.1.selValid (.c1 Q.slot)
+  change seats.card = min ep.headSeats (Fintype.card V) at hsize
+  have hne : seats.Nonempty := Finset.card_pos.mp
+    (hsize.symm ▸ lt_min ep.headSeats_pos Fintype.card_pos)
+  have hH := hd.2.2.1
+  have hΔ := r.1.ΔAC_pos
+  have hZ := hd.2.2.2.2.2
+  have hT : slotStart r Q.slot + r.1.ΔAC ≤ r.2.horizon := hz.trans hZ
+  have hG : max g 0 ≤ slotStart r Q.slot + r.1.ΔAC := by
+    have hle : (Q.slot - 1 : Nat) ≤ Q.slot := Nat.sub_le _ _
+    have hle' : ((Q.slot - 1 : Nat) : Int) ≤ (Q.slot : Int) := by exact_mod_cast hle
+    unfold slotStart at hg ⊢
+    exact max_le (by nlinarith) (by positivity)
+  have hbad := seatHonestMajority_iff.mp (seatHonestMajority_of_healthy hH hG hT) hne
+  change 2 * (seats.filter fun k => ¬ honest k).card < seats.card at hbad
+  have hcard := Finset.card_filter_add_card_filter_not (s := seats) honest
+  refine ⟨seats.filter honest, Finset.filter_subset _ _, ?_, ?_⟩
+  · change seats.card < 2 * (seats.filter honest).card
+    omega
+  · intro k hk
+    obtain ⟨hks, hHon⟩ := Finset.mem_filter.mp hk
+    obtain ⟨b, i, hem, hkey, hb, hi⟩ := honest_seat_casts_by hclean.1 hH.2.1.2 hs hg hT hks hHon
+    refine ⟨hHon, b, i, hkey, hb, hem, ?_⟩
+    rw [emitted_opening_target hclean.1 hun hem hb (hi.trans hz)]
+    exact ⟨Q, hQ, .refl⟩
 
 /-- If a consumer holds a descendant of the designated carrier, the carrier and
 the protected source are in its own tree. The carrier keeps its height even if
@@ -316,6 +414,23 @@ private theorem reachable_at_held_cut (w : V) {k : Nat} (hk : k ≤ r.2.events.l
   rwa [hs] at hr
 
 open Goldilocks FGProjection.RunCuts in
+/-- A seed below the proposer cut's finalized block is also below the floor at
+its accepting call, even if a prior call in that event advanced finality. -/
+theorem seed_below_accepting_floor (hv : (epbsSystem ep V).Valid r)
+    {j p : Nat} {B D : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
+    {e : LogEntry (Family.params (Reads.atCut r (r.2.key D.proposer) j))}
+    (he : (eventLog r (r.2.key D.proposer) j)[p]? = some e)
+    (hB : Anc (HonestBlocks r) B (Reads.atCut r (r.2.key D.proposer) j).node.fg.F) :
+    Anc (HonestBlocks r) B (fgBeforeCall r (r.2.key D.proposer) j p).F := by
+  have hj := (List.getElem?_eq_some_iff.mp hD.1.1).1
+  have hy : r.2.point.HonestAt (r.2.key D.proposer) (r.2.cutTime (j + 1)) :=
+    fun hf => hD.2 (r.2.point.faultyAt_mono
+      ((proposed_evtTime hD.1).symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le) hf)
+  exact hB.trans (finalized_anc_fgBeforeCall (List.getElem?_eq_some_iff.mp he).1.le
+    (fun q _ => (fgBeforeCall_tree_bounds (r := r) (r.2.key D.proposer) j q).2.trans
+      (store_subset_honestBlocks hv hj hy)))
+
+open Goldilocks FGProjection.RunCuts in
 /-- An accepted opening is already high at its own post-cut if its signed
 parent extends a high seed. The seed can be supplied before any opening cast. -/
 theorem opening_height_of_accept_above_seed (hclean : CleanRun r)
@@ -353,6 +468,47 @@ theorem opening_height_of_accept_above_seed (hclean : CleanRun r)
     (reachable_at_held_cut y (k := j + 1) (Nat.succ_le_of_lt hj))
     hcoh.1 (hsub'.trans hcut) hcut hD (hsub' hD)
   exact ⟨hsub' hD, hEq ▸ hDh⟩
+
+open Goldilocks FGProjection.RunCuts in
+/-- Use the ancestry conclusion of high-lock carry on a ballot of an older
+slot. The signed parent must be comparable with the ballot target and not
+older than it: comparability alone can put the seed above the signed parent. -/
+theorem opening_height_of_carried_ballot (hclean : CleanRun r)
+    {H ρ j p : Nat} {b : HeadVote (Fintype.card V)} {D : Beacon (Fintype.card V)}
+    (hD : HonestProposal r j D)
+    (seed : ∃ x i, i ≤ r.2.events.length ∧ ∃ R ∈ (Reads.atCut r x i).node.fg.tree,
+      R.root = ρ ∧ H < ((Reads.atCut r x i).node.fg.σ R.root).h)
+    (carry : ∃ R ∈ HonestBlocks r, R.root = ρ ∧ ∃ T ∈ HonestBlocks r,
+      T.root = b.target.root ∧ Anc (HonestBlocks r) R T) :
+    let y := r.2.key D.proposer
+    let pre := fgBeforeCall r y j p
+    let post := fgBeforeCall r y j (p + 1)
+    let cut := (Reads.atCut r y (j + 1)).node.fg
+    pre.onBlock D = some post →
+    pre.Reachable (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload →
+    pre.tree ⊆ cut.tree → post.tree ⊆ cut.tree →
+    (∀ P ∈ pre.tree, D.parent = some P.root → ∀ T ∈ HonestBlocks r, T.root = b.target.root →
+      T.slot ≤ P.slot ∧ (Anc (HonestBlocks r) T P ∨ Anc (HonestBlocks r) P T)) →
+    D ∈ cut.tree ∧ H < (cut.σ D.root).h := by
+  intro y pre post cut hstep hpre hsub hpost hline
+  obtain ⟨P, _, hparent, hP⟩ := held_parent_of_accept_replay hclean.1 hD hstep hpre hsub
+  obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := carry
+  have hS : HonestBlocks r ⊆ HeldBlocks r := by
+    rintro B ⟨v, k, _, _, _, _, _, hb⟩
+    exact mem_heldBlocks.mpr ⟨v, k, hb⟩
+  have hcoh := held_coherent r hclean.1 hclean.2 hS
+  have hTP : Anc (HonestBlocks r) T P := by
+    obtain ⟨hslot, hTP | hPT⟩ := hline P hP hparent T hT hTr
+    · exact hTP
+    by_cases h : P = T
+    · subst P; exact .refl
+    · exact (not_lt_of_ge hslot ((hPT.slot_le hcoh).2 h)).elim
+  obtain ⟨x, i, hi, R', hR', hR'r, hR'h⟩ := seed
+  have hU := held_coherent r hclean.1 hclean.2 (S := HeldBlocks r) subset_rfl
+  have hEq := hU.1 (mem_heldBlocks.mpr ⟨x, i, hR'⟩) (hS hR) (hR'r.trans hRr.symm)
+  subst R'
+  exact opening_height_of_accept_above_seed hclean hi (List.getElem?_eq_some_iff.mp hD.1.1).1
+    hR' hR'h (hRT.trans hTP) hparent hpre hsub hpost hP hstep
 
 open FGProjection.RunCuts in
 /-- The report's strict height bound passes to an honest holder of its descendant.
