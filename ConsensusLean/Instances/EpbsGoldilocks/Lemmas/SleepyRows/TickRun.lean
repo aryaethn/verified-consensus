@@ -105,7 +105,11 @@ theorem tick_consumes (hv : (epbsSystem ep V).Valid r) {y : V} {k m : Nat}
     (hjoin : AC.joined (Family.params (Reads.atCut r y k)) (eraseState (Reads.atCut r y k).node.ac)
       (updateTime r m)) :
     ∃ e, (eventLog r y k)[0]? = some e ∧ e.acPre.heads = (Reads.atCut r y k).node.ac.heads ∧
-      ∀ a : HeadVote (Fintype.card V), a.slot = m → Consumes e (evtTime r k) (.head a) := by
+      e.acPre.envelopes = (Reads.atCut r y k).node.ac.envelopes ∧
+      (∀ a : HeadVote (Fintype.card V), a.slot = m → Consumes e (evtTime r k) (.head a)) ∧
+      ∀ P : Envelope (Fintype.card V),
+        (∃ B ∈ (Goldilocks.Node.frame (Reads.atCut r y k).node).tree, P.Binds B id) →
+        Consumes e (evtTime r k) (.envelope P) := by
   classical
   let P := protoOf (epbsFamily ep) r.1
   let d := updateTime r m
@@ -149,16 +153,20 @@ theorem tick_consumes (hv : (epbsSystem ep V).Valid r) {y : V} {k m : Nat}
     exact ⟨_, rfl⟩
   obtain ⟨tail, htail⟩ := hlog
   rw [htail]
-  refine ⟨e0, rfl, by rfl, fun a ha => ⟨_, rfl, ?_, Or.inl ⟨AC.regularTally Φ' A' d m, ?_, ?_⟩⟩⟩
-  · rw [show evtTime r k = d by simp only [evtTime, Model.Run.cutTime, hk]; rfl]
+  have hjk : AC.joined sp e0.acPre (evtTime r k) := by
+    rw [show evtTime r k = d by simp only [evtTime, Model.Run.cutTime, hk]; rfl]
     exact hj'
-  · change AC.regularTally Φ' A' d m ∈ (AC.tick sp A' Φ' d L.key).1.tallies.take
+  have hrow : AC.regularTally Φ' A' d m ∈
+      e0.acPost.tallies.take (e0.acPost.tallies.length - e0.acPre.tallies.length) := by
+    change AC.regularTally Φ' A' d m ∈ (AC.tick sp A' Φ' d L.key).1.tallies.take
       ((AC.tick sp A' Φ' d L.key).1.tallies.length - A'.tallies.length)
     rw [htal]
     simp only [List.length_append, List.length_cons]
     rw [show pre.length + (A'.tallies.length + 1) - A'.tallies.length = pre.length + 1 by omega]
     exact List.mem_iff_getElem.mpr ⟨pre.length, by simp, by simp⟩
-  · rw [AC.regularTally_slot, ha]
+  refine ⟨e0, rfl, by rfl, by rfl, fun a ha => ⟨_, rfl, hjk, Or.inl ⟨_, hrow, ?_⟩⟩,
+    fun P hP => ⟨_, rfl, hjk, Or.inl (List.ne_nil_of_mem hrow), hP⟩⟩
+  rw [AC.regularTally_slot, ha]
 
 variable (r) in
 /-- **The update tick runs the regular update of slot `m` on the pre-tick state.** Its result
