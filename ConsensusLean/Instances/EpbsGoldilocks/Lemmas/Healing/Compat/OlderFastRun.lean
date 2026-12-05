@@ -8,6 +8,8 @@ import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowProposalCarry
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DomainLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalServiceWindow
 import Mathlib.Tactic.Ring
@@ -549,6 +551,50 @@ theorem proposerF_comparable_high (hv : (epbsSystem ep V).Valid r)
       Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y (j + 1)).node.fg.F P :=
   castFinalized_comparable hv hnc hf hA hk hx hPx hPh hj hyh
     (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).1 (fun _ h => h) hlines
+
+/-- **A carried node strictly below the proposer's finalized block refines the proposal.** Let
+`x` be named by an honest block `P` strictly below the finalized block `F` of the proposer's store
+at the cut before the proposal, and let `x` refine a node `z` named by a block of that store above
+`F` (e.g. the target of an honest seat's cast in the proposer's frame, carried from `x`). Then
+`⟨F, PENDING⟩` refines `z` too, so `x` and `⟨F, PENDING⟩` are comparable; `⟨F, PENDING⟩` below
+`x` would put `F` below `P`, so `x` refines `⟨F, PENDING⟩`, status included, and hence the
+proposal (`finalized_runExtends_proposal`). The status step of the finalized split
+(`proposerF_comparable_high`'s right case). -/
+theorem runExtends_proposal_of_below_finalized (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hC : Proposed ep r i C) (hpos : 0 < C.slot) (hCH : C ∈ HonestBlocks r)
+    (hcut : HonestCut r (r.2.key C.proposer) i) {x : Node} {P : Beacon (Fintype.card V)}
+    (hP : P ∈ HonestBlocks r) (hPr : P.root = x.root)
+    (hPF : Goldilocks.Anc (HonestBlocks r) P (Reads.atCut r (r.2.key C.proposer) i).node.fg.F)
+    (hne : P ≠ (Reads.atCut r (r.2.key C.proposer) i).node.fg.F) {z : Node}
+    (hxz : RunExtends r x z) {Z : Beacon (Fintype.card V)}
+    (hFZ : (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
+      (Reads.atCut r (r.2.key C.proposer) i).node.fg.F Z) (hZr : Z.root = z.root) :
+    RunExtends r x ⟨C.root, .pending⟩ := by
+  set y := r.2.key C.proposer
+  set st := (Reads.atCut r y i).node.fg
+  have hsub : st.tree ⊆ HonestBlocks r := store_subset_honestBlocks hv hcut.1 hcut.2
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
+  have hFt : st.F ∈ st.tree := (Goldilocks.Store.cache_invariants _ _ _ st hr).1
+  have hFH : st.F ∈ HonestBlocks r := hsub hFt
+  have hcoh : Goldilocks.Coherent (HonestBlocks r) :=
+    ⟨(heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held,
+      fun B hB C hC h => (heldBlocks_coherent hv hnc).2 B (honestBlocks_subset_held hB) C
+        (honestBlocks_subset_held hC) h⟩
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) := hcoh.1
+  have hFz : RunExtends r ⟨st.F.root, .pending⟩ z := by
+    have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hFH
+      (Goldilocks.Anc.mono hsub hFZ) z.status
+    have hz : z = ⟨Z.root, z.status⟩ := by
+      cases z; simp only [Node.mk.injEq, and_true]; exact hZr.symm
+    rw [hz]; exact h
+  rcases nodesComparable_iff.mp (nodesComparable_of_common hv hnc hxz hFz) with h | h
+  · exact runExtends_trans h (finalized_runExtends_proposal hv hnc hC hpos hCH hcut)
+  · exfalso
+    obtain ⟨B0, -, hE⟩ := runExtends_iff.mp h
+    obtain ⟨P', hP', hP'r, hFP'⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B0, ∅⟩) hinj hFH hE
+    obtain rfl : P' = P := hinj hP' hP (hP'r.trans hPr.symm)
+    exact hne (Goldilocks.Anc.antisymm hcoh hPF hFP')
 
 end Consensus.EpbsGoldilocks
 
