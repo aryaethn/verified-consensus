@@ -35,6 +35,16 @@ def SlottedConfirmation (r : (epbsSystem ep V).Run) (y : V) (i p s : Nat) (x : N
     s = sp.slot t ∧ ∃ U, OptimisticInput e ℓ t U ∧ Confirmation.optimisticSelect sp Φ t
       (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ (sp.slot t) ⊤) = some x)
 
+/-- Introduce a slotted confirmation from an exact logged regular read, even if vetoed. -/
+theorem SlottedConfirmation.of_regular {y : V} {i p s : Nat} {x : Node}
+    {e : LogEntry (Family.params (Reads.atCut r y i))} (he : (eventLog r y i)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))} (hℓ : e.cut = .ac ℓ)
+    {q : Tally (Fintype.card V)}
+    (hq : q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length))
+    (hk : q.kind = .regular) (hs : q.slot = s)
+    (hx : Confirmation.getConfirmation q.frame q.slot q.heads = some x) :
+    SlottedConfirmation r y i p s x := ⟨e, he, ℓ, hℓ, Or.inl ⟨q, hq, hk, hs, hx⟩⟩
+
 theorem confirmedEvent_iff_exists_slot {y : V} {i p : Nat} {x : Node} :
     ConfirmedEvent r y i p x ↔ ∃ s, SlottedConfirmation r y i p s x := by
   constructor
