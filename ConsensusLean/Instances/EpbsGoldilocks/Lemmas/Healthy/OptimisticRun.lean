@@ -287,9 +287,9 @@ theorem lockComparable_of_parts (v : V) (x : Node) (s : Nat)
 /-- **The optimistic window from a batch** (generic in `x` and `R`). With the seats of slot `s`
 assigned by the committee, fewer than a quarter of them outside `Hn` (honest at `ts s + 2Δ`), the
 prompt HEADs of slot `s` for `x`, the reader awake and joined over `[ts s, ts s + 2Δ)`, and every
-seat of `Hn` having a vote with `P` in the reader's view during `[ts s, t₁)`: there is a read `u`
-there at which the reader's locks are on `x`'s line and its confirmation and a fast lock of slot
-`s` are store paths above `x`. O1 enters as its fast part (`hfast`, the fast locks of slot at least
+seat of `Hn` having a vote with `P` in the reader's view during `[t₀, t₁) ⊆ [ts s, ts s + 2Δ)`:
+there is a read `u` there at which the reader's locks are on `x`'s line and its confirmation and
+a fast lock of slot `s` are store paths above `x`. O1 enters as its fast part (`hfast`, the fast locks of slot at least
 `s - k` at the last cut before the slot) and its slow part (`hslow`); the read's facts that depend
 on `u` (honest store, `x` anchored, domains, `R`, the votes' targets above the finalized tip) are
 premises at every time of the window. -/
@@ -307,10 +307,11 @@ theorem window_read_of_batch (hv : (epbsSystem ep V).Valid r)
     (hHne : Hn.Nonempty) {full : Option (Beacon (Fintype.card V))}
     (hPH : PromptHeads ep r s x full)
     (hAJ : Batch.AwakeJoined ep r v (4 * r.1.ΔAC * s) (4 * r.1.ΔAC * s + 2 * r.1.ΔAC))
-    {P : HeadVote (Fintype.card V) → Prop} {t₁ : Time} (ht₁ : 4 * r.1.ΔAC * s < t₁)
+    {P : HeadVote (Fintype.card V) → Prop} {t₀ t₁ : Time} (ht₀ : 4 * r.1.ΔAC * s ≤ t₀)
+    (ht₁ : t₀ < t₁)
     (ht₁' : t₁ ≤ 4 * r.1.ΔAC * s + 2 * r.1.ΔAC)
     (harr : ∀ k ∈ Hn, ∃ a : HeadVote (Fintype.card V), a.signer = k ∧ P a ∧ ∃ z,
-      4 * r.1.ΔAC * s ≤ z ∧ z < t₁ ∧ a ∈ ((localAt ep r v z).node.ac.headView
+      t₀ ≤ z ∧ z < t₁ ∧ a ∈ ((localAt ep r v z).node.ac.headView
         (Goldilocks.Node.frame (localAt ep r v z).node) s ⊤).support)
     (hfast : ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
         (4 * r.1.ΔAC * s - 1))).node.ac.locks, l.fast = true →
@@ -319,7 +320,7 @@ theorem window_read_of_batch (hv : (epbsSystem ep V).Valid r)
     (hslow : ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
         (4 * r.1.ΔAC * s - 1))).node.ac.locks, l.fast = false → s ≤ l.expiry →
       NodesComparable r x l.target)
-    (hread : ∀ u, 4 * r.1.ΔAC * s ≤ u → u < t₁ →
+    (hread : ∀ u, t₀ ≤ u → u < t₁ →
       (localAt ep r v u).node.fg.tree ⊆ HonestBlocks r ∧
       (x.status = .pending ∨
         ∀ X ∈ (localAt ep r v u).node.fg.tree, X.root = x.root → X.slot < s) ∧
@@ -335,7 +336,7 @@ theorem window_read_of_batch (hv : (epbsSystem ep V).Valid r)
         (∃ X ∈ st.tree, X.root = x.root ∧ st.Anc st.F X) → ∀ A' : State (Fintype.card V),
           R A' → AC.domain (Family.params L) A' (eraseFrame st.toFrame)
             (eraseFrame st.toFrame).tree x) :
-    ∃ u, 4 * r.1.ΔAC * s ≤ u ∧ u < t₁ ∧
+    ∃ u, t₀ ≤ u ∧ u < t₁ ∧
       AC.LocksLine (eraseFrame (Goldilocks.Node.frame (localAt ep r v u).node)) x s
         (localAt ep r v u).node.ac ∧
       LocalExtends (localAt ep r v u) x (localAt ep r v u).node.ac.latestConfirmed ∧
@@ -344,15 +345,16 @@ theorem window_read_of_batch (hv : (epbsSystem ep V).Valid r)
   classical
   have hΔ := r.1.ΔAC_pos
   -- no restart of the reader in the window
-  have hnoAll : ∀ u, 4 * r.1.ΔAC * s ≤ u → u < t₁ →
-      ∀ j, ((epbsSystem ep V).trace r).endCut (4 * r.1.ΔAC * s) ≤ j →
+  have hnoAll : ∀ u, t₀ ≤ u → u < t₁ →
+      ∀ j, ((epbsSystem ep V).trace r).endCut t₀ ≤ j →
       j < ((epbsSystem ep V).trace r).endCut u → ∀ w, r.2.events[j]? ≠ some (.restart v w) :=
-    fun u h₀ h₁ j hj₁ hj₂ => (window_join hv hAJ (u := u) h₀ (lt_of_lt_of_le h₁ ht₁')).2 j
+    fun u h₀ h₁ j hj₁ hj₂ => (window_join hv hAJ (u := u) (ht₀.trans h₀)
+      (lt_of_lt_of_le h₁ ht₁')).2 j
       ((endCut_mono (by change 4 * r.1.ΔAC * s - 1 ≤ _; linarith)).trans hj₁) hj₂
   obtain ⟨u, hu₀, hu₁, hvotes⟩ := collect_votes hv v (s := s) (Hn := Hn) (P := P) ht₁ harr hnoAll
     fun u h₀ h₁ => (hread u h₀ h₁).2.2.2.2.1
   obtain ⟨hHon, hxs, hX, hRu, -, hDom⟩ := hread u hu₀ hu₁
-  have hu₀' : (Family.params (localAt ep r v u)).ts s ≤ u := hu₀
+  have hu₀' : (Family.params (localAt ep r v u)).ts s ≤ u := ht₀.trans hu₀
   have hu₁' : u < (Family.params (localAt ep r v u)).ts s +
       2 * (Family.params (localAt ep r v u)).Δ :=
     lt_of_lt_of_le hu₁ ht₁'
