@@ -22,6 +22,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
@@ -2118,29 +2119,79 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
         (score_eq_of_earlier_support hRoot hΦ.1 hTree hView hSupport ⟨D.root, .pending⟩).symm)
       hCd
 
-/-- A strict majority of singleton resolved votes for a node on the chosen
-child's line supplies the comparison even if the proposer skipped the edge. -/
+/-- A strict majority of singleton resolved votes above the chosen child
+supplies the comparison even if the proposer skipped the edge. -/
 theorem skipped_child_best_of_majority {sp : Goldilocks.AC.ACParams} {Φ : Frame sp.n}
     (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) {B C : Beacon sp.n} {st : Status}
     (hB : B ∈ Φ.tree) (hC : C ∈ Φ.tree) (hBind : ChildBinds B C st)
     {x : Node} (hCx : Extends Φ ⟨C.root, .pending⟩ x) {V : Declaration sp.n Node}
     (H : Finset (Fin sp.n)) (hH : H ⊆ V.participants) (hMaj : V.participants.card < 2 * H.card)
-    (hVotes : ∀ k ∈ H, ∃ a ∈ V.held, a.signer = k ∧ a ∈ V.support ∧ a.target = x ∧
+    (hVotes : ∀ k ∈ H, ∃ a ∈ V.held, a.signer = k ∧ a ∈ V.support ∧ Extends Φ x a.target ∧
       ∀ a' ∈ V.held, a'.signer = k → a' = a) :
     let score (D : Beacon sp.n) := V.score (Extends Φ ⟨D.root, .pending⟩) true
     V.participants.card < 2 * score C ∧
       ∀ D ∈ Φ.tree, ChildBinds B D st → D ≠ C → score D < score C := by
+  classical
   dsimp only
-  have hCscore := (AC.score_bounds V.participants H (D := V) (x := ⟨C.root, .pending⟩)
-    (fun _ h => h) hVotes true).1 hCx
+  have hCover k (hk : k ∈ H) : k ∈ V.participants ∧
+      (1 < (V.held.filter fun a => a.signer = k).card ∨
+        ∃ a ∈ V.held, a.signer = k ∧ a ∈ V.support ∧ Extends Φ ⟨C.root, .pending⟩ a.target) := by
+    obtain ⟨a, ha, hk', hs, hx, _⟩ := hVotes k hk
+    exact ⟨hH hk, Or.inr ⟨a, ha, hk', hs, hCx.trans hx⟩⟩
+  have hCscore :=
+    (AC.score_bounds_cover (sp := sp) hRoot H hCover (x := ⟨C.root, .pending⟩)).1 .refl
   have hcards := Finset.card_sdiff_add_card_inter V.participants H
   rw [Finset.inter_eq_right.mpr hH] at hcards
+  have hBad : (V.participants.filter fun k => k ∉ H ∨
+      1 < (V.held.filter fun a => a.signer = k).card) = V.participants \ H := by
+    ext k
+    simp only [Finset.mem_filter, Finset.mem_sdiff]
+    refine and_congr_right (fun _ => ⟨?_, Or.inl⟩)
+    rintro (hn | he)
+    · exact hn
+    · intro hk
+      obtain ⟨a, _, _, _, _, hu⟩ := hVotes k hk
+      exact (not_lt_of_ge (Finset.card_le_one.mpr fun b hb c hc =>
+        (hu b (Finset.mem_filter.mp hb).1 (Finset.mem_filter.mp hb).2).trans
+          (hu c (Finset.mem_filter.mp hc).1 (Finset.mem_filter.mp hc).2).symm)) he
   refine ⟨by omega, fun D hD hBD hDC => ?_⟩
-  have hOff : ¬ Extends Φ ⟨D.root, .pending⟩ x := fun h =>
-    hDC (child_unique hRoot hB hD hC hBD hBind h hCx)
-  have hDscore := (AC.score_bounds V.participants H (D := V) (x := ⟨D.root, .pending⟩)
-    (fun _ h => h) hVotes true).2 hOff
+  have hOff : ¬ Extends Φ ⟨D.root, .pending⟩ ⟨C.root, .pending⟩ := fun h =>
+    hDC (child_unique hRoot hB hD hC hBD hBind h .refl)
+  have hOff' : ¬ Extends Φ ⟨C.root, .pending⟩ ⟨D.root, .pending⟩ := fun h =>
+    hDC (child_unique hRoot hB hD hC hBD hBind .refl h)
+  have hDscore :=
+    (AC.score_bounds_cover (sp := sp) hRoot H hCover (x := ⟨D.root, .pending⟩)).2 hOff hOff'
+  rw [hBad] at hDscore
   omega
+
+/-- Separate the logged previous-batch majority from directional support in the
+cast frame. The direction must reach the proposer anchor, not just a common prefix. -/
+theorem skipped_comparison_of_directional_votes {sp : Goldilocks.AC.ACParams} {k : Nat}
+    {q : Tally sp.n} {ap : Node}
+    (hRoot : Set.InjOn Goldilocks.Block.root q.frame.tree) {trusted : HeadVote sp.n → Prop}
+    (hMajority : ∃ H ⊆ q.heads.participants, q.heads.participants.card < 2 * H.card ∧
+      ∀ j ∈ H, ∃ a ∈ q.heads.held, a.signer = j ∧ a.slot = k ∧ a ∈ q.heads.support ∧ trusted a ∧
+        ∀ a' ∈ q.heads.held, a'.signer = j → a' = a)
+    (hDirection : ∀ a ∈ q.heads.support, a.slot = k → trusted a → Extends q.frame ap a.target)
+    {dq : Node → Prop} {B C : Beacon sp.n} {st : Status}
+    (hB : B ∈ q.frame.tree) (hC : C ∈ q.frame.tree) (hBind : ChildBinds B C st)
+    (hSkip : Extends q.frame ⟨C.root, .pending⟩ ap) :
+    let score (D : Beacon sp.n) := q.heads.score (Extends q.frame ⟨D.root, .pending⟩) true
+    let gate (D : Beacon sp.n) := B ∉ q.frame.viableHeads ∨ D.slot = k + 1 ∨
+      q.heads.participants.card < 2 * score D
+    gate C ∧ ∀ D ∈ q.frame.tree, ChildBinds B D st → dq ⟨D.root, .pending⟩ → gate D →
+      score D < score C ∨ (score D = score C ∧ C.root ≤ D.root) := by
+  obtain ⟨H, hH, hMaj, hVotes⟩ := hMajority
+  obtain ⟨hg, hb⟩ := skipped_child_best_of_majority (sp := sp) (V := q.heads)
+    hRoot hB hC hBind hSkip H hH hMaj
+    (fun j hj => by
+      obtain ⟨a, ha, hsigner, hSlot, hs, ht, hu⟩ := hVotes j hj
+      exact ⟨a, ha, hsigner, hs, hDirection a hs hSlot ht, hu⟩)
+  refine ⟨Or.inr (Or.inr hg), fun D hD hBD _ _ => ?_⟩
+  by_cases h : D = C
+  · subst D
+    exact Or.inr ⟨rfl, le_rfl⟩
+  · exact Or.inl (hb D hD hBD h)
 
 end Consensus.EpbsGoldilocks
 
