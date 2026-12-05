@@ -21,6 +21,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.SeedAssembly
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Strict
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Seed
 
 /-! # The deadline cast of a held proposal's slot, the proposer's old tree included
 
@@ -563,6 +564,97 @@ theorem deadline_sub_cast_of_served {g z : Time} (hh : HealthyRun r g) (hnet : N
       (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F X) → X ∈ q.frame.tree :=
   deadline_sub_cast hh hnet hB hk hg hp hpk hq hh' ht hy hz
     (deadline_cast_lag_floor hh.1 hB hk hp hpk hq hh' hs hy hBq)
+
+/-- **The older-split condition of the subset replay inside a frame window.** When both the
+proposer's read (at `ts(B.slot)`) and the honest deadline cast (at `ts(B.slot) + Δ`) lie in a
+frame window, a parent viable at the proposer is viable at the caster: the window pins the
+viability inputs at both call stores (`isViable_transfer_of_frameWindow`), and the parent is
+shared, by root injectivity, unless the line node is the caster's finalized block. In that case
+the parent, viable at the proposer, would lie above the caster's finalized block
+(`floor_anc_of_frameWindow`), which is its child. -/
+theorem deadline_older_of_frameWindow (hclean : CleanRun r) {lo hi : Time} {M : Nat}
+    {top : Prop} {J : Beacon (Fintype.card V)} (hwindow : FrameWindow r lo hi M top J)
+    (hmargin :
+      ({v | r.2.point.HonestAt (r.2.key v) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
+        2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V)
+    {i k : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B) (hk : B.slot = k + 1)
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key B.proposer) i)
+    (hpk : p.kind = .proposer) {y : V} {j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r y j) {h : HeadVote (Fintype.card V)}
+    (hh : q.emittedHead = some h) (ht : q.time = slotStart r B.slot + r.1.ΔAC)
+    (hy : r.2.point.HonestAt y q.time) (hlo : lo ≤ slotStart r B.slot)
+    (hhi : slotStart r B.slot + r.1.ΔAC ≤ hi) :
+    ∀ C ∈ q.frame.tree, ForkChoice.parentViable p.frame C → ForkChoice.parentViable q.frame C := by
+  have hv := hclean.1
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hcoh := honestBlocks_coherent hclean
+  have hFQ := deadline_cast_frame_ok hv hq hh
+  -- the proposer's read is a call store of the proposal event
+  have hpos : 0 < B.slot := by omega
+  obtain ⟨pp, e0, hpe0, -, -, hpst⟩ := proposal_call_logged hB.1 hpos
+  have hpp := (List.getElem?_eq_some_iff.mp hpe0).1
+  obtain ⟨-, hfr, -, -, -, -⟩ := proposed_read_walk r hk hB.1 hp hpk
+  have hpf : p.frame = eraseFrame (fgBeforeCall r (r.2.key B.proposer) i pp).toFrame := by
+    rw [hfr]
+    change eraseFrame (proposalRead ep r i (r.2.key B.proposer)
+      (slotStart r (k + 1))).node.fg.toFrame = _
+    rw [← hk, ← hpst]
+  have hit : evtTime r i = slotStart r B.slot := Proposed.evtTime_eq_slotStart hB.1
+  have hvi : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i) := fun hf =>
+    hB.2 (r.2.point.faultyAt_mono (by rw [hit]; linarith only [hΔ]) hf)
+  have hsP := fgBeforeCall_honestBlocks hv (p := pp) (isCall_of_log_index hpp).1 hvi
+  -- the caster's read is its call store at the cast
+  obtain ⟨p', e, ℓ, hpe, -, -, hf⟩ := cast_call_store hv hq hh
+  have hp' := (List.getElem?_eq_some_iff.mp hpe).1
+  obtain ⟨ev, hevj, het⟩ := cast_event r hv hq hh
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hevj).1
+  have hjt : evtTime r j = q.time := (Family.evtTime_of hevj).trans het
+  have hjy : r.2.point.HonestAt y (evtTime r j) := hjt ▸ hy
+  have hsQ := fgBeforeCall_honestBlocks hv (p := p') (isCall_of_log_index hp').1 hjy
+  have hix : lo ≤ evtTime r i := hit ▸ hlo
+  have hih : evtTime r i ≤ hi := by rw [hit]; linarith only [hhi, hΔ]
+  have hjx : lo ≤ evtTime r j := by rw [hjt, ht]; linarith only [hlo, hΔ]
+  have hjh : evtTime r j ≤ hi := by rw [hjt, ht]; exact hhi
+  -- call-store blocks are their erasures
+  have hEq {X : Beacon (Fintype.card V)} (hX : X ∈ (fgBeforeCall r y j p').tree) :
+      eraseBlock X = X :=
+    (store_honest_erased hv ⟨hjl, (tally_frame_retained r.2 hv y j hjl q hq).1 ▸ hy⟩
+      ((fgBeforeCall_tree_bounds (r := r) y j p').2 hX)).2
+  intro C hC ⟨P, hPv, hpar⟩
+  rw [hpf] at hPv
+  obtain ⟨P0, ⟨hP0t, -, hP0V⟩, rfl⟩ := hPv
+  have hP0H := hsP hP0t
+  change C.parent = some P0.root at hpar
+  have hCH : C ∈ HonestBlocks r := by
+    rw [hf] at hC
+    obtain ⟨C0, ⟨hC0, -⟩, rfl⟩ := hC
+    erw [hEq hC0]
+    exact hsQ hC0
+  have hqF : q.frame.F = (fgBeforeCall r y j p').F := by
+    rw [hf]
+    exact hEq (Goldilocks.Store.cache_invariants _ _ _ _
+      (reachable_fgBeforeCall (r := r) y j p')).1
+  rcases (hFQ.rooted.2 C hC).cases_tail with hCF | ⟨P', _, hP'C⟩
+  · -- the parent would lie above the caster's finalized block, its child
+    exfalso
+    have hfl := floor_anc_of_frameWindow hwindow hclean hpp hp' hvi hjy hix hih hjx hjh hP0t
+      hP0V hmargin
+    rw [← hqF, ← hCF] at hfl
+    have h1 := (Goldilocks.Anc.slot_le hcoh hfl).1
+    have h2 := hcoh.2 P0 hP0H C hCH hpar
+    omega
+  -- the shared parent: viability transfers between the window's call stores
+  have hP'q := hP'C.1
+  rw [hf] at hP'q
+  obtain ⟨P1, ⟨hP1t, hP1F⟩, hP1e⟩ := hP'q
+  erw [hEq hP1t] at hP1e
+  subst hP1e
+  obtain rfl : P0 = P1 := hcoh.1 hP0H (hsQ hP1t) (Option.some.inj (hpar.symm.trans hP'C.2.2))
+  have hV := isViable_transfer_of_frameWindow hwindow hclean hpp hp' hvi hjy hix hih hjx hjh
+    hP0t hP1t hP0V
+  refine ⟨P0, ?_, hpar⟩
+  rw [hf]
+  exact ⟨P0, ⟨hP1t, hP1F, hV⟩, hEq hP1t⟩
 
 end Consensus.EpbsGoldilocks
 
