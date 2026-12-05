@@ -27,6 +27,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Beacon
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Carrier
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStep
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastViews
@@ -66,6 +68,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Unforge
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun

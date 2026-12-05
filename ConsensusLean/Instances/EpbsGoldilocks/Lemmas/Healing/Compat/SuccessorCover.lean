@@ -527,9 +527,10 @@ theorem relayedBlock_mem_castFrame {V : Type} [Fintype V] [DecidableEq V]
     (hAbove : ∀ F ∈ (Reads.atCut r v (j + 1)).node.fg.tree, F.root = Q.frame.F.root →
       (Reads.atCut r v (j + 1)).node.fg.Anc F B) :
     eraseBlock B ∈ Q.frame.tree := by
-  obtain ⟨st, hr, -, hf, hlo, hhi, hanc, -⟩ := castStore_in_cut hQ hb
+  obtain ⟨st, hr, -, hf, hlo, hhi, -⟩ := castStore_in_cut hQ hb
   have hF := (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
-  have hFB := hanc st.F hF B (hlo hB) (hAbove _ (hhi hF) (by rw [hf]; rfl))
+  have hpost := (AC.nodeChain_iff.mp (nodeChain_atCut r v (j + 1))).1
+  have hFB := Store.anc_of_sub hr hpost hhi (hlo hB) (hAbove _ (hhi hF) (by rw [hf]; rfl))
   exact hf ▸ ⟨B, ⟨hlo hB, hFB⟩, rfl⟩
 
 open Family in
@@ -543,7 +544,7 @@ theorem runExtends_in_cast {V : Type} [Fintype V] [DecidableEq V]
     {x y : Node} (h : RunExtends r x y)
     (hx : ∃ X ∈ Q.frame.tree, X.root = x.root) (hy : ∃ Y ∈ Q.frame.tree, Y.root = y.root) :
     Extends Q.frame x y := by
-  obtain ⟨st, hr, -, hf, -, hhi, hanc, -⟩ := castStore_in_cut hQ hQa
+  obtain ⟨st, hr, -, hf, -, hhi, -⟩ := castStore_in_cut hQ hQa
   rw [hf] at hx hy ⊢
   obtain ⟨_, ⟨X, hX, rfl⟩, hx⟩ := hx
   obtain ⟨_, ⟨Y, hY, rfl⟩, hy⟩ := hy
@@ -552,23 +553,23 @@ theorem runExtends_in_cast {V : Type} [Fintype V] [DecidableEq V]
   have hcoh := heldBlocks_coherent hv hnc
   have hRoot : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) Φ.tree :=
     hcoh.1.mono honestBlocks_subset_held
+  have hpost := (AC.nodeChain_iff.mp (nodeChain_atCut r v (j + 1))).1
   have hAnc {B D : Beacon (Fintype.card V)} (hD : D ∈ st.tree)
-      (hB : B ∈ st.tree) (h : Goldilocks.Anc (HonestBlocks r) B D) : st.Anc B D :=
-    hanc B hB D hD (store_anc_of_held_anc hcoh (h.mono honestBlocks_subset_held) (hhi hD))
+      (h : Goldilocks.Anc (HonestBlocks r) B D) : st.Anc B D :=
+    Store.anc_of_sub hr hpost hhi hD
+      (store_anc_of_held_anc hcoh (h.mono honestBlocks_subset_held) (hhi hD))
   have hsubH := store_subset_honestBlocks hv hj hHon
   have hXH := hsubH (hhi hX.1)
   have hYH := hsubH (hhi hY.1)
   have hsub : {B ∈ Φ.tree | (Goldilocks.Anc (HonestBlocks r) X B) ∧
       Goldilocks.Anc (HonestBlocks r) B Y} ⊆ st.toFrame.tree := by
     intro Z hZ
-    have hZY := store_anc_of_held_anc hcoh (hZ.2.2.mono honestBlocks_subset_held) (hhi hY.1)
     have hZst : Z ∈ st.tree := by
-      have hpost := (AC.nodeChain_iff.mp (nodeChain_atCut r v (j + 1))).1
-      have hz := Store.anc_of_sub hr hpost hhi hY.1 hZY
+      have hz := hAnc hY.1 hZ.2.2
       by_cases he : Z = Y
       · exact he ▸ hY.1
       · exact (Goldilocks.Anc.mem hz he).1
-    exact ⟨hZst, hX.2.trans (hAnc hZst hX.1 hZ.2.1)⟩
+    exact ⟨hZst, hX.2.trans (hAnc hZst hZ.2.1)⟩
   have hbetween : ∀ Z ∈ Φ.tree, ∀ status, Extends Φ x ⟨Z.root, status⟩ →
       Extends Φ ⟨Z.root, status⟩ y → Z ∈ st.toFrame.tree := by
     intro Z hZ status hXZ hZY
@@ -621,7 +622,7 @@ theorem regularSupport_above_castFinalized {V : Type} [Fintype V] [DecidableEq V
   obtain ⟨D, hD, hDr, hXD⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, C, ∅⟩) hinj hX hX'
   obtain rfl : D = B := hinj hD hB (hDr.trans hBr.symm)
   obtain ⟨_, _, _, hAbove⟩ := mem_talliesAt hv hQ hQb
-  obtain ⟨st, hf, hsub, hpre⟩ := frameAbove_iff.mp hAbove
+  obtain ⟨st, hf, hsub, hpre, -⟩ := frameAbove_iff.mp hAbove
   have hFmem := cast_frame_F_mem r hv hQ hQb
   rw [hf] at hFmem
   obtain ⟨G, hG, -⟩ := hFmem

@@ -50,9 +50,27 @@ def CastReady (sp : ACParams) (st : Goldilocks.Store sp.toParams (Header sp.n)) 
     ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
       (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id
 
+theorem castReady_iff {sp : ACParams} {st : Goldilocks.Store sp.toParams (Header sp.n)}
+    {A : State sp.n} {t : Time} {b : Beacon sp.n} : CastReady sp st A t b ↔
+  (let Φ := eraseFrame st.toFrame
+    let S := {B ∈ Φ.tree | A.targetStamp ⟨B.root, .pending⟩ <
+      ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+        ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Φ.Anc B C}
+    eraseBlock b ∈ S ∧ ∀ B ∈ st.tree, st.Anc st.F B → st.Anc B b → eraseBlock B ∈ S) ∧
+  (let Φ := eraseFrame st.toFrame
+    ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ ⟨b.root, .pending⟩ →
+    ReadyPayload B A.holds A.sampled id ∧
+    (A.targetStamp ⟨B.root, .full⟩ < ETime.of (Goldilocks.AC.freeze sp (sp.slot t)) ∨
+      ∃ C ∈ Φ.tree, C.slot = sp.slot t ∧ Extends Φ ⟨B.root, .full⟩ ⟨C.root, .pending⟩) ∧
+    AC.freshFullReady sp A Φ (sp.slot t) ⟨B.root, .full⟩) ∧
+  ∀ C ∈ (eraseFrame st.toFrame).tree,
+    Extends (eraseFrame st.toFrame) ⟨C.root, .full⟩ ⟨b.root, .pending⟩ →
+    ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
+      (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id := Iff.rfl
+
 /-- **An honest next-slot cast is at or above the candidate.** Let `v`, honest after event `j`,
-emit the HEAD `a` with the tally `q` at `j`, with `b` held before the event, below the cast
-store's finalized block, and of an earlier slot. Given the FG reset obligations at every store
+emit the HEAD `a` with the tally `q` at `j`, with `b` held before the event, below the voter's
+finalized block after it, and of an earlier slot. Given the FG reset obligations at every store
 the cast can have read, the state inputs at every pre-cast state, a seat quorum of held, resolved,
 unique votes for `⟨b, PENDING⟩` in the recorded views, and the recorded walk anchor on `b`'s line,
 `a`'s target is at or above `b`. -/
@@ -61,10 +79,7 @@ theorem castBallot_above (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
     {b : Beacon (Fintype.card V)} (hb : b ∈ (Reads.atCut r v j).node.fg.tree)
-    (hbF : ∀ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams
-        (Header (Fintype.card V)),
-      q.frame = eraseFrame st.toFrame → (Reads.atCut r v j).node.fg.tree ⊆ st.tree →
-      st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree → st.Anc st.F b)
+    (hbF : (Reads.atCut r v (j + 1)).node.fg.Anc (Reads.atCut r v (j + 1)).node.fg.F b)
     (hbs : b.slot < (Family.params (Reads.atCut r v j)).slot q.time)
     (hLine : ∀ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams
         (Header (Fintype.card V)),
@@ -86,18 +101,19 @@ theorem castBallot_above (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
       WalkInput (Family.params (Reads.atCut r v j)) q false A →
       CastReady (Family.params (Reads.atCut r v j)) st A q.time b)
     (seats Hn : Finset (Fin (Fintype.card V))) (hHs : Hn ⊆ seats)
-    (hFault : 3 * (seats \ Hn).card < seats.card)
+    (hFault : 2 * (seats \ Hn).card < seats.card)
     (hPart : q.heads.participants ⊆ seats)
     (hVotes : ∀ k ∈ Hn, ∃ c ∈ q.heads.held, c.signer = k ∧ c ∈ q.heads.support ∧
       c.target = ⟨b.root, .pending⟩ ∧ ∀ c' ∈ q.heads.held, c'.signer = k → c' = c)
     (hAnchor : ∀ x d, q.walkDomain = some (x, d) →
       Extends q.frame ⟨b.root, .pending⟩ x ∨ Extends q.frame x ⟨b.root, .pending⟩) :
     RunExtends r ⟨b.root, .pending⟩ a.target := by
-  obtain ⟨st, hr, hbt, hf, hlo, hhi, hanc, hσ⟩ := Family.castStore_in_cut hq ha
+  obtain ⟨st, hr, hbt, hf, hlo, hhi, hFF, hanc, hσ⟩ := Family.castStore_in_cut hq ha
   obtain ⟨A, ⟨l1, l2, l3, l4⟩, -, -, -, -, -, hWI, -, -, -, -, ⟨self, e, he, hem⟩, -⟩ :=
     walkInput_of_head_cast_lower r hv hq ha
   have hbst : b ∈ st.tree := hlo hb
-  have hFb := hbF st hf hlo hhi
+  have hFb : st.Anc st.F b := hanc _ (Goldilocks.Store.cache_invariants _ _ _ st hr).1 _ hbst
+    (hFF.trans hbF)
   obtain ⟨hz, hHigh, hCross⟩ := hLine st hr hbt hf hhi hanc hσ hbst
   obtain ⟨hS, hFull, hRd⟩ := hReady st hf hlo hhi A l1 l2 l3 l4 hWI
   -- the recorded views and walk domain are the walk's
