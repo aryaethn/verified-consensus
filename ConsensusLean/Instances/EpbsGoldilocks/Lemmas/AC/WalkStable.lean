@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LiveStable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WalkCongr
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.QuietRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 
 /-! # The HEAD walk ignores a current-slot FULL child
@@ -119,6 +120,74 @@ theorem holds_agree (P : Envelope sp.n) (hP : P.root ≠ Xr) : B.holds P ↔ A.h
     · exact ⟨u, h⟩
   · rintro ⟨u, h⟩
     exact ⟨u, Or.inr h⟩
+
+end Agree
+
+/-- A merged declaration reads the resolution test only at votes of its slot. -/
+theorem merge_congr {n : Nat} {α : Type} (base : Declaration n α) (slot : Nat)
+    (decls : List (Declaration n α)) (va : Ballot n α → Prop) {r₁ r₂ : Ballot n α → Prop}
+    (h : ∀ v, v.slot = slot → (r₁ v ↔ r₂ v)) :
+    base.merge slot decls va r₁ = base.merge slot decls va r₂ := by
+  classical
+  unfold Declaration.merge
+  induction decls generalizing base with
+  | nil => rfl
+  | cons d ds ih =>
+    simp only [List.foldl_cons]
+    rw [← ih]
+    congr 2
+    congr 1
+    apply Finset.filter_congr
+    intro v hv
+    exact h v (Finset.mem_filter.mp (Finset.mem_inter.mp hv).1).2.1
+
+section Agree
+
+variable {A B : State sp.n} {Xr : Nat}
+  (hE : ∃ es, B.envelopes = es ++ A.envelopes ∧ ∀ e ∈ es, e.1.root = Xr)
+  (hblk : B.blocks = A.blocks)
+  (hX : ∀ C ∈ Φ.tree, C.root = Xr → sp.slot t ≤ C.slot)
+
+include hE hblk hX in
+/-- Vote stamps of earlier slots ignore new envelopes of root `Xr`. -/
+theorem headStamp_agree (v : HeadVote sp.n) (hv : v.slot < sp.slot t) :
+    B.headStamp Φ v = A.headStamp Φ v := by
+  classical
+  unfold State.headStamp
+  by_cases hz : v.target = ⟨Xr, .full⟩
+  · have hno : ¬ ∃ C ∈ Φ.tree, C.root = v.target.root ∧ C.slot ≤ v.slot ∧
+        (C.slot = v.slot → v.target.status = .pending) := by
+      rintro ⟨C, hC, hr, hle, -⟩
+      rw [hz] at hr
+      have := hX C hC hr
+      omega
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hno), ite_eq_right_of_eq_false _ _ (eq_false hno)]
+  · split
+    · exact targetStamp_agree hE hblk _ hz
+    · rfl
+
+include hE hblk hX in
+/-- **The voter's views ignore new envelopes of root `Xr`.** -/
+theorem views_agree (hh : B.heads = A.heads) (hdec : B.declarations = A.declarations)
+    (hrc : B.proposalReceipts = A.proposalReceipts) :
+    views sp B Φ t false = views sp A Φ t false := by
+  classical
+  have hu : ∀ C, uniqueProposal sp B Φ (sp.slot t) C = uniqueProposal sp A Φ (sp.slot t) C := by
+    intro C; unfold uniqueProposal; rw [hrc]
+  unfold views
+  dsimp only
+  split
+  · rfl
+  · rename_i h0
+    have hview : B.headView Φ (sp.slot t - 1) (Goldilocks.AC.ETime.of
+        (Goldilocks.AC.freeze sp (sp.slot t))) = A.headView Φ (sp.slot t - 1)
+        (Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (sp.slot t))) :=
+      State.headView_congr hh fun e _ hs => headStamp_agree hE hblk hX _ (by omega)
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [hview, hblk, hdec, hh]
+    simp only [hu]
+    exact merge_congr _ _ _ _ fun v hv => by
+      rw [headStamp_agree hE hblk hX v (by omega)]
 
 end Agree
 
