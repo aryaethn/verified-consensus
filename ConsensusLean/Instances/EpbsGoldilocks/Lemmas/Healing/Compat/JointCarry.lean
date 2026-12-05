@@ -650,10 +650,68 @@ theorem fgAtCast_iff {z : Time} {Q : Lock → Nat → Prop} : FGAtCast r z Q ↔
             (Goldilocks.Anc (HonestBlocks r) P X ∨ Goldilocks.Anc (HonestBlocks r) X P) :=
   Iff.rfl
 
+/-- **The cast frame's finalized block is comparable with a high honest block** `P`, under the
+horizon fault bound, given the lines up to the cast of a family `Q` sourcing the honest
+attestations above `H`: it names the cast store's finalized block, which is comparable with `P`
+(`castFinalized_comparable`). No slot bound on the store is needed; when the frame's finalized
+block is above `P`, every HEAD of the cast is above `P` (`castF_anc_or_ballotAbove`). -/
+theorem castFrameFinalized_comparable (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    (hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V) {H : Nat}
+    {Q : Lock → Nat → Prop} (hA : AttSourcedByLock r Q H) {P : Beacon (Fintype.card V)}
+    {x : V} {i : Nat} (hi : i ≤ r.2.events.length) (hx : r.2.point.HonestAt x (r.2.cutTime i))
+    (hPx : P ∈ (Reads.atCut r x i).node.fg.tree)
+    (hPh : H < ((Reads.atCut r x i).node.fg.σ P.root).h) {v : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (hqa : q.emittedHead = some a)
+    (hvh : r.2.point.HonestAt v (r.2.cutTime (j + 1)))
+    (hlines : ∀ l n, n ≤ j → Q l n → RootsComparable r l.target.root P.root) :
+    ∃ X ∈ HonestBlocks r, X.root = q.frame.F.root ∧
+      (Goldilocks.Anc (HonestBlocks r) P X ∨ Goldilocks.Anc (HonestBlocks r) X P) := by
+  obtain ⟨e, he, -⟩ := cast_event r hv hq hqa
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+  obtain ⟨st, hst, -, hfr, -, hhi, -⟩ := Family.castStore_of_cast hq hqa
+  have hsubH := store_subset_honestBlocks hv hjl hvh
+  refine ⟨st.F, hsubH (hhi (Goldilocks.Store.cache_invariants _ _ _ st hst).1), ?_,
+    castFinalized_comparable hv hnc hf hA hi hx hPx hPh hjl hvh hst hhi hlines⟩
+  rw [hfr]; rfl
+
+/-- **At an honest cast, the frame's finalized block is below a high honest block `P`, or the
+cast is above `P`** (`castFrameFinalized_comparable`, `ballotAbove_of_le_castF`). -/
+theorem castF_anc_or_ballotAbove (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    (hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V) {H : Nat}
+    {Q : Lock → Nat → Prop} (hA : AttSourcedByLock r Q H) {P : Beacon (Fintype.card V)}
+    (hP : P ∈ HonestBlocks r)
+    {x : V} {i : Nat} (hi : i ≤ r.2.events.length) (hx : r.2.point.HonestAt x (r.2.cutTime i))
+    (hPx : P ∈ (Reads.atCut r x i).node.fg.tree)
+    (hPh : H < ((Reads.atCut r x i).node.fg.σ P.root).h) {j : Nat}
+    {q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j) (hqa : q.emittedHead = some a)
+    (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    (hlines : ∀ l n, n ≤ j → Q l n → RootsComparable r l.target.root P.root) :
+    (∃ X ∈ HonestBlocks r, X.root = q.frame.F.root ∧ Goldilocks.Anc (HonestBlocks r) X P) ∨
+      BallotAbove r P.root a := by
+  have hcut : r.2.cutTime (j + 1) = q.time := by
+    obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqa
+    simp only [Model.Run.cutTime, hev]; exact het
+  obtain ⟨X, hX, hXr, hPX | hXP⟩ :=
+    castFrameFinalized_comparable hv hnc hf hA hi hx hPx hPh hq hqa (hcut ▸ hqh) hlines
+  · right
+    obtain ⟨e, he, -⟩ := cast_event r hv hq hqa
+    have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
+    obtain ⟨st, hst, -, hfr, -, hhi, -⟩ := Family.castStore_of_cast hq hqa
+    have hsubH := store_subset_honestBlocks hv hjl (hcut ▸ hqh)
+    have hcoh := heldBlocks_coherent hv hnc
+    obtain rfl : st.F = X := hcoh.1
+      (honestBlocks_subset_held (hsubH (hhi (Goldilocks.Store.cache_invariants _ _ _ st hst).1)))
+      (honestBlocks_subset_held hX) (show st.F.root = X.root by rw [hXr, hfr]; rfl)
+    exact ballotAbove_of_le_castF hv hq hqa hqh hfr hhi hP hPX
+  · exact Or.inl ⟨X, hX, hXr, hXP⟩
+
 /-- **FG at the cast after the reset**, under the horizon fault bound, from a family `Qs` of
-attestation sources above `H` whose locks held by `z` are in `Q`, with `Q`'s beacons above `H`:
-the cast store's finalized block is comparable with `P` (`castFinalized_comparable`), and it
-names the cast frame's finalized block. -/
+attestation sources above `H` whose locks held by `z` are in `Q`, with `Q`'s beacons above `H`
+(`castFrameFinalized_comparable`). -/
 theorem fgAtCast_of_sources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r)
     (hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V) {H : Nat}
@@ -666,7 +724,6 @@ theorem fgAtCast_of_sources (hv : (epbsSystem ep V).Valid r)
   have hcut : r.2.cutTime (j + 1) = q.time := by
     obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqa
     simp only [Model.Run.cutTime, hev]; exact het
-  have hvh : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (j + 1)) := hcut ▸ hqh
   have hlines : ∀ l' n', n' ≤ j → Qs l' n' → RootsComparable r l'.target.root P.root :=
     fun l' n' hn' h => hlinesQ l' n' hn' (hQs l' n' h (by omega)
       ((cutTime_le hv (by omega) (by omega)).trans hjz))
@@ -674,11 +731,7 @@ theorem fgAtCast_of_sources (hv : (epbsSystem ep V).Valid r)
   have hXP : X = P := hcoh.1 (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨x, i, hX⟩)
     (honestBlocks_subset_held hP) hXr
   rw [hXP] at hX hXh
-  obtain ⟨st, hst, -, hfr, -, hhi, -⟩ := Family.castStore_of_cast hq hqa
-  have hsubH := store_subset_honestBlocks hv hjl hvh
-  refine ⟨st.F, hsubH (hhi (Goldilocks.Store.cache_invariants _ _ _ st hst).1), ?_,
-    castFinalized_comparable hv hnc hf hA hi hx hX hXh hjl hvh hst hhi hlines⟩
-  rw [hfr]; rfl
+  exact castFrameFinalized_comparable hv hnc hf hA hi hx hX hXh hq hqa (hcut ▸ hqh) hlines
 
 /-- **The carry step from FG at the cast and the cast premises** (stock's transfer shape,
 FastVotes.lean:83-121). The cast frame's finalized block is comparable with `P` (`FGAtCast`):
