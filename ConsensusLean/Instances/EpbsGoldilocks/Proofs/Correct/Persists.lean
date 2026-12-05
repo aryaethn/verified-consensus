@@ -34,6 +34,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockService
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 import ConsensusLean.Lemmas.Model.Laws
@@ -1123,31 +1124,14 @@ private theorem outage_read_of_restored_record {r : (epbsSystem ep V).Run}
   have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
     rw [show r.2.sel .localDuty = Finset.univ from clean.1.selValid .localDuty]
     exact Finset.mem_univ _
-  let L := Reads.atCut r y j
-  let Φ := Goldilocks.Node.frame L.node
-  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
-  have hFmem : Φ.F ∈ Φ.tree := ⟨(Store.cache_invariants _ _ _ _ hr).1, .refl⟩
-  have sub : Φ.tree ⊆ HonestBlocks r := fun _ hB => honestBlocks_of_cut clean.1 hy hB.1
-  have lift {u v : Node} (h : Extends Φ u v) : RunExtends r u v :=
-    ⟨Φ.F, sub hFmem, extends_mono (Ψ := ⟨HonestBlocks r, Φ.F, ∅⟩) sub h⟩
+  apply read_extends_of_cover clean.1 hy
+  apply readCoversAt_iff.mpr
   rcases recordTransport_compat clean.1 clean.2 he haw hsel he0 hℓ hframe ha hseed hgj hy
     (fun p hp x hx => hcmp g p x le_rfl hgj (fun _ => hp) hx)
     (fun k hg hk p x hx => hcmp k p x hg.le hk (fun eq => (hg.ne eq.symm).elim) hx)
     hF with h | ⟨hFa, hrecord⟩
-  · exact runExtends_trans h (lift (confirmed_path_atCut r y j).1)
-  have ht := Store.accepted_tree _ _ _ _ hr
-  have hTree : Φ.tree.Finite := ht.1.subset fun _ hb => hb.1
-  have hRoot : Set.InjOn (fun B => B.root) Φ.tree := fun _ hB _ hC eq => ht.2.1.1 hB.1 hC.1 eq
-  let f : Node := ⟨Φ.F.root, .pending⟩
-  let good := fun z => Extends Φ f z ∧ Extends Φ z L.node.ac.latestConfirmed ∧
-    Extends Φ z (headReadAtCut r y j)
-  have hgood : good a := ⟨hFa, hrecord, hhead hFa⟩
-  obtain ⟨m, hm⟩ := Confirmation.deepest_exists hTree hgood
-    (fun _ hz => root_of_extends ⟨Φ.F, hFmem, rfl⟩ hz.1)
-  change RunExtends r a ((Confirmation.deepest Φ good).getD f)
-  rw [hm]
-  exact lift (Confirmation.extends_deepest hTree hRoot hm hgood
-    (extends_total hRoot hrecord (Confirmation.deepest_spec hm).1.2.1))
+  · exact Or.inl h
+  · exact Or.inr ⟨hFa, hrecord, hhead hFa⟩
 
 private theorem honest_endCut {r : (epbsSystem ep V).Run} {v : V} {t : Time}
     (h : ReadyRead ep r v t) : HonestCut r v (((epbsSystem ep V).trace r).endCut t) := by
