@@ -361,11 +361,19 @@ def ConfRecord (r : (epbsSystem ep V).Run) (b z : Time) (P : Node → Nat → Pr
   ∃ v e p m, ConfirmedEventAt r v e p x m ∧ b < evtTime r e ∧ evtTime r e ≤ z ∧
     r.2.point.HonestAt v (evtTime r e) ∧ P x m
 
+theorem confRecord_iff {b z : Time} {P : Node → Nat → Prop} {x : Node} :
+    ConfRecord r b z P x ↔ ∃ v e p m, ConfirmedEventAt r v e p x m ∧ b < evtTime r e ∧
+      evtTime r e ≤ z ∧ r.2.point.HonestAt v (evtTime r e) ∧ P x m := Iff.rfl
+
 /-- **The healed readers' source family**: nodes below reset sources, and post-base confirmation
 outputs. -/
 def HealedQ (r : (epbsSystem ep V).Run) (g b z : Time) (P : Node → Nat → Prop) (x : Node) :
     Prop :=
   RefinedSourceOf r (ResetSources r g z) x ∨ ConfRecord r b z P x
+
+theorem healedQ_iff {g b z : Time} {P : Node → Nat → Prop} {x : Node} :
+    HealedQ r g b z P x ↔ RefinedSourceOf r (ResetSources r g z) x ∨ ConfRecord r b z P x :=
+  Iff.rfl
 
 set_option backward.isDefEq.respectTransparency false in
 /-- A reset source and a post-base confirmation output are comparable (`CarriedOn` from the
@@ -443,6 +451,16 @@ def PreBaseTipCovered (r : (epbsSystem ep V).Run) (g b z d : Time) (P : Node →
         (eventLog r v a)[p]? = some en ∧ ∃ ℓ, en.cut = .ac ℓ ∧
           Compat.RecordWrite en ℓ (evtTime r a) (Reads.atCut r v i).node.ac.latestConfirmed) →
     ∃ q, HealedQ r g b z P q ∧ RunExtends r (confirmedReadAtCut r v i) q
+
+theorem preBaseTipCovered_iff {g b z d : Time} {P : Node → Nat → Prop} :
+    PreBaseTipCovered r g b z d P ↔
+    ∀ v i, ReadyCut r v i → d < r.2.cutTime i → r.2.cutTime i ≤ z →
+      confirmedReadAtCut r v i ≠ ⟨(Reads.atCut r v i).node.fg.F.root, .pending⟩ →
+      ((Reads.atCut r v i).node.ac.latestConfirmed = ⟨ep.genesisRoot, .pending⟩ ∨
+        ∃ a < i, evtTime r a ≤ b ∧ ∃ (p : Nat) (en : LogEntry (Family.params (Reads.atCut r v a))),
+          (eventLog r v a)[p]? = some en ∧ ∃ ℓ, en.cut = .ac ℓ ∧
+            Compat.RecordWrite en ℓ (evtTime r a) (Reads.atCut r v i).node.ac.latestConfirmed) →
+      ∃ q, HealedQ r g b z P q ∧ RunExtends r (confirmedReadAtCut r v i) q := Iff.rfl
 
 /-- A record write is a confirmation event of its writer, with its slot. -/
 private theorem confirmedEventAt_of_recordWrite {v : V} {a p : Nat}
