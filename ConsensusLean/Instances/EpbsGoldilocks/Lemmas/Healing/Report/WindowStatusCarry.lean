@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCast
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastRows
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
@@ -51,6 +52,14 @@ def WindowStatusFinalizedPast (r : (epbsSystem ep V).Run) (sources : Lock → Na
       (¬ ∃ B ∈ q.frame.tree, B.root = L.target.root) →
       RunExtends r L.target ⟨q.frame.F.root, .pending⟩
 
+/-- The missing-root residual supplies the finalized branch of the status carry step. -/
+theorem statusFinalCase_of_windowStatusFinalizedPast {sources : Lock → Nat → Prop} {z : Time}
+    (h : WindowStatusFinalizedPast r sources z) : StatusFinalCase r sources z := by
+  refine statusFinalCase_iff.mpr fun L n hL hst c j hc hjz hlt hab hp q hq hqe => ?_
+  by_cases hB : ∃ B ∈ q.frame.tree, B.root = L.target.root
+  · exact Or.inl hB
+  · exact Or.inr (h L n hL hst c j hc hjz hlt hab hp q hq hqe hB)
+
 /-- A recent fast lock at an honest cut before a warm proposal has a counted, horizon-honest
 ballot inside the window. Keep the refined path out of the lock, not just beacon ancestry. -/
 theorem olderFast_counted_in_window {g : Time} {s₀ N : Nat} (hh : HealthyRun r g)
@@ -80,6 +89,31 @@ theorem olderFast_counted_in_window {g : Time} {s₀ N : Nat} (hh : HealthyRun r
   refine ⟨hP, a, j, hj, ha, has, by omega, hah, has ▸ hseat, ?_, ?_, hla⟩
   · exact (hmono (by omega : s₀ ≤ a.slot)).trans hjlo
   · linarith only [hbefore, ht, hmono (show s ≤ N by omega), hΔ]
+
+/-- At an honest warm proposal, the actual proposal frame has the fast-lock beacon on its
+viable prefix, or its finalized floor descends from that beacon. This is a beacon split only. -/
+theorem olderFast_proposalFrame_split {g b : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
+    (hb : b ≤ r.2.horizon)
+    (hwindow : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
+    {i : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQN : Q.slot ≤ N)
+    {l : Lock} {n : Nat} (hl : HonestFastLock r s₀ l n)
+    (hbefore : r.2.cutTime n < slotStart r Q.slot) (hgap : l.slot + 2 ≤ Q.slot)
+    {q : Nat} {e : LogEntry (Family.params (Reads.atCut r (r.2.key Q.proposer) i))} {ℓ}
+    (he : (eventLog r (r.2.key Q.proposer) i)[q]? = some e) (hcut : e.cut = .ac ℓ) :
+    ∃ P ∈ HonestBlocks r, P.root = l.target.root ∧
+      (Anc (HonestBlocks r) P ℓ.frame.F ∨ P ∈ ℓ.frame.viableTree ℓ.frame.tree) := by
+  have ht : evtTime r i = slotStart r Q.slot := by
+    simp [evtTime, Model.Run.cutTime, hQ.1.1, Model.Event.time, slotStart]
+  have hw : r.2.point.HonestAt (r.2.key Q.proposer) (evtTime r i) := fun hf =>
+    hQ.2 (r.2.point.faultyAt_mono (by rw [ht]; linarith only [r.1.ΔAC_pos]) hf)
+  have hm : Monotone (slotStart r) := fun _ _ hab =>
+    Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hab) (by linarith only [r.1.ΔAC_pos])
+  rw [acCall_frame_eq_replay he hcut]
+  exact olderFastLock_floor_or_viable_prefix hh hnet hb hwindow hg hNb hl
+    (List.getElem?_eq_some_iff.mp he).1 hw (ht.symm ▸ hbefore) (ht.symm ▸ hm hgap)
+    (ht.trans_le (hm hQN))
 
 end Consensus.EpbsGoldilocks
 
