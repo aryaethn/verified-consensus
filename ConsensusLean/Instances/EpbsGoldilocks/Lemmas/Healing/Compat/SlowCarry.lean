@@ -6,7 +6,6 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CastWi
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastLocksLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
@@ -18,6 +17,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCastLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
@@ -1383,14 +1383,10 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
     (hExt : RunExtends r ⟨P.root, .pending⟩ x)
     (hFP : ∀ F ∈ (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.tree,
       F.root = Q.frame.F.root → Goldilocks.Anc (HonestBlocks r) F P)
-    (hFhalf : CommitteeHonestHalf r s)
+    (hFhalf : CommitteeHonestHalf r b.slot)
     (hLine : ∀ a jc, jc < j → EmittedAt r a jc →
       r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → a.signer ∈ r.2.sel (.c1 a.slot) →
-      s ≤ a.slot → NodesComparable r ⟨P.root, .pending⟩ a.target)
-    (hOpt : ∀ q' ∈ Reads.talliesAt r (r.2.key b.signer) j, q'.kind = .optimistic → s ≤ q'.slot →
-      2 * ((r.2.sel (.c1 q'.slot)).filter
-        (fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon)).card <
-        min (Fintype.card V) ep.headSeats)
+      b.slot ≤ a.slot → NodesComparable r ⟨P.root, .pending⟩ a.target)
     {lo hi : Time} {M : Nat} {top : Prop} {J : Beacon (Fintype.card V)}
     (hWindow : FrameWindow r lo hi M top J) (hHeight : LineHeight r lo hi M top J P)
     (hlo : lo ≤ Q.time) (hhi : Q.time ≤ hi) : BallotAbove r P.root b := by
@@ -1435,8 +1431,11 @@ theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [Decidab
         rcases nodesComparable_iff.mp hComp with h | h
         · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans hBelow h))
         · exact nodesComparable_of_common hv hnc hBelow h
-      · exact castLocks_comparable_gen hv hnc hFhalf hj hHon' hQ hQb hbs rfl hLine hOpt
-          hOrigins hOwn old ho (by omega))
+      · apply slowCarry_higherCastLock_comparable hv hnc hQ hQb rfl hHon' hFhalf hLine hOwn
+          (by omega)
+        rcases hOrigins old ho with ⟨l₀, hl₀, hs₀, -, -, hp⟩ | ⟨q', hq', hs', -, hp, -, hPool⟩
+        · exact Or.inl ⟨l₀, hl₀, hs₀, hp⟩
+        · exact Or.inr ⟨q', hq', hs', hp, fun c hc => (hPool c (Finset.mem_union_right _ hc)).2⟩)
   have htime := (head_cast_sends hv hQ hQb).2.1
   have hPos : 0 < b.slot := by omega
   have hFreeze := (cast_times hv hQ hQb hPos).2.1
