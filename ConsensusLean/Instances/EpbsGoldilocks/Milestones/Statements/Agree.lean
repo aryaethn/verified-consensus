@@ -75,8 +75,9 @@ PTC and readiness premises speak about the pools behind the proposal. The voter'
 universal.
 Compare the walk inputs, with every earlier FULL
 in the proposer's domain ready at the voter and two-way readiness on the earlier tree.
-At the split compared, require agreement on both status children and, for an older split,
-the parent-viability waiver. Discharging two-way readiness on Healthy runs remains open. -/
+At the split compared, require agreement on both status children. At an older split, FULL needs
+no majority only when EMPTY is outside the walk domain.
+Discharging two-way readiness on Healthy runs remains open. -/
 def ProposerVotersAgree : Prop := ∀ (r : (epbsSystem ep V).Run),
   let S := epbsSystem ep V
   S.Valid r → ¬ S.Excuse r → ∀ s i j (C : Beacon (Fintype.card V)) y,
@@ -113,7 +114,6 @@ def ProposerVotersAgree : Prop := ∀ (r : (epbsSystem ep V).Run),
       (ScoreViewAgree C.acPayload.heads qy.heads →
         ∀ B ∈ qp.frame.tree, B.slot ≤ s →
         (dp ⟨B.root,.full⟩ ↔ dy ⟨B.root,.full⟩) → (dp ⟨B.root,.empty⟩ ↔ dy ⟨B.root,.empty⟩) →
-        (B.slot < s → (ForkChoice.parentViable qp.frame B ↔ ForkChoice.parentViable qy.frame B)) →
         let split := chooseStatus qy.frame ay (s+1) B qy.heads
           (AC.splitCount sp Y qy.frame (s+1) false B) dy Y.holds id
         (B.slot = s → ∀ status, ChildBinds B C status → split = status) ∧

@@ -271,15 +271,14 @@ theorem successor_walk_full (a : Node) (heads votes : Declaration sp.n Node)
       (P sp) .pending = ⟨3, .full⟩ := by
   have hne : w2 sp ≠ w1 sp := by simp [w1, w2]
   have sc (p : Node → Prop) : votes.score p true = 1 := score_pair hv hne rfl p
-  have hpv : ¬ ForkChoice.parentViable (Φ sp) (P sp) := by
-    rintro ⟨X, hX | hX, hr⟩ <;> (subst hX; cases hr)
   have hstP : chooseStatus (Φ sp) a 12 (P sp) heads ptc dom signed id votes = .full := by
     unfold chooseStatus
     rw [ite_eq_right (show ¬ 12 ≤ (P sp).slot by simp [P]),
       ite_eq_right (show ¬ 12 = (P sp).slot + 1 by simp [P])]
     unfold ForkChoice.olderStatus
     dsimp only
-    rw [ite_eq_left ⟨⟨hF, Or.inl hpv⟩, Or.inr (by rw [sc, sc])⟩]
+    rw [ite_eq_left ⟨⟨hF, Or.inr (by rw [sc]; simp [Declaration.participants, hv, w1, w2])⟩,
+      Or.inr (by rw [sc, sc])⟩]
   have hstB : chooseStatus (Φ sp) a 12 (Bb sp) heads ptc dom signed id votes = .full := by
     unfold chooseStatus
     rw [ite_eq_right (show ¬ 12 ≤ (Bb sp).slot by simp [Bb]),
