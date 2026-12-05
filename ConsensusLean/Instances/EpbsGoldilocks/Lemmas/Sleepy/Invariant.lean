@@ -168,6 +168,13 @@ def HonestHeadAt (r : (epbsSystem ep V).Run) (y : V) (i p : Nat)
     ∃ e, (eventLog r y i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
       ∃ m ∈ ℓ.emits, m.msg = .head v
 
+/-- An honest HEAD is backed by the emission in its indexed AC entry. -/
+theorem honestHeadAt_iff {y : V} {i p : Nat} {v : HeadVote (Fintype.card V)} :
+    HonestHeadAt r y i p v ↔
+      i < r.2.events.length ∧ r.2.point.HonestAt y (evtTime r i) ∧
+        ∃ e, (eventLog r y i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
+          ∃ m ∈ ℓ.emits, m.msg = .head v := Iff.rfl
+
 private def OriginsThrough (b : Time) (s : Nat) : Prop :=
   ∀ k l x z, k ≤ s → l ≤ s → OriginBy r b k x → OriginBy r b l z → CompatibleNodes r x z
 
@@ -440,6 +447,342 @@ private theorem regular_relay_deadline {y : V} {j s : Nat} {sent : Time}
   rw [hread]
   push_cast
   linarith
+
+section RestartTrace
+
+open Family CallLog
+
+variable {pub : Model.Public}
+
+private def RestartTrace (L U : Local ep pub) (es : List (LogEntry (params L))) : Prop :=
+  U.node.ac.restartTime = L.node.ac.restartTime ∧
+    ∀ e ∈ es, e.acPre.restartTime = L.node.ac.restartTime
+
+private theorem RestartTrace.empty {L U : Local ep pub}
+    (h : U.node.ac.restartTime = L.node.ac.restartTime) : RestartTrace L U [] :=
+  ⟨h, fun _ h => by cases h⟩
+
+private theorem RestartTrace.trans {L U W : Local ep pub} {es fs : List (LogEntry (params L))}
+    (h : RestartTrace L U es) (k : RestartTrace U W fs) : RestartTrace L W (es ++ fs) :=
+  ⟨k.1.trans h.1, fun e he => (List.mem_append.mp he).elim (h.2 e) (fun he => (k.2 e he).trans h.1)⟩
+
+private theorem RestartTrace.step (L : Local ep pub) (o : Origin pub.n)
+    (nd : Goldilocks.NodeState (epbsAC (params L))) (hnd : nd.ac = L.node.ac) (t : Time)
+    (c : (epbsAC (params L)).Call) (hc : c ≠ .restart)
+    (pre : List (Goldilocks.Cut (epbsAC (params L)))) (U : Local ep pub)
+    (hU : U.node = (Goldilocks.Node.acCall L.key nd t c).1) :
+    RestartTrace L U (entries L o ((Goldilocks.Node.acCall L.key nd t c).1,
+      pre ++ [(Goldilocks.Node.acCall L.key nd t c).2])) := by
+  refine ⟨?_, fun e he => ?_⟩
+  · rw [hU]
+    change ((epbsAC (params L)).step L.key nd.ac (Goldilocks.Node.frame nd) t c).1.restartTime = _
+    exact (AC.tallies_step nd.ac _ t L.key c hc).1.trans (congrArg State.restartTime hnd)
+  · obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
+    rfl
+
+private theorem RestartTrace.ingest (L : Local ep pub) (o : Wire.Object pub.n)
+    (ds : List (Wire.Item pub.n × Nat)) (origin : Origin pub.n) :
+    RestartTrace L (ingestLog L o ds origin).1 (ingestLog L o ds origin).2 := by
+  classical
+  unfold ingestLog
+  dsimp only
+  split
+  · exact .empty rfl
+  split
+  · exact .empty rfl
+  split
+  · exact .empty rfl
+  split
+  · exact .empty rfl
+  split
+  · split
+    · exact .step _ origin _ rfl _ (.message _) nofun [] _ rfl
+    · exact .empty rfl
+  · split
+    · exact ⟨rfl, fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; rfl⟩
+    · exact .empty rfl
+  · exact .empty rfl
+  · rename_i i _
+    split
+    · rename_i k s dg _ _
+      split
+      · simp only [apply_ite Prod.snd, ite_self]
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = s
+        let B := i.beacon ep.genesisRoot dg k
+        let view := (⟨held, i.header.heads.support ∩ held⟩ : Declaration pub.n Node)
+        let decl := Function.update L.node.ac.declarations B.root view
+        let A := {L.node.ac with declarations := decl}
+        let L' : Local ep pub := {L with
+          seen := o :: L.seen
+          node := {L.node with ac := A}}
+        have h : RestartTrace L (publish L' (some o)
+            (Goldilocks.Node.onBlock L'.key L'.node L'.time B))
+            (entries L' origin (Goldilocks.Node.onBlock L'.key L'.node L'.time B)) := by
+          unfold Goldilocks.Node.onBlock
+          split
+          · exact .empty rfl
+          split
+          · exact ⟨rfl, fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; rfl⟩
+          · rename_i fg' _
+            exact .step L' origin {L'.node with fg := fg'} rfl _ (.block B) nofun [_] _ rfl
+        split <;> exact h
+      · exact .empty rfl
+    · exact .empty rfl
+
+private theorem RestartTrace.release (L : Local ep pub) : RestartTrace L (release L) [] := by
+  apply RestartTrace.empty
+  unfold Family.release
+  dsimp only
+  split <;> rfl
+
+private theorem RestartTrace.retry (n : Nat) (L : Local ep pub) :
+    RestartTrace L (retryLog n L).1 (retryLog n L).2 := by
+  classical
+  induction n generalizing L with
+  | zero => exact .empty rfl
+  | succ n ih =>
+    rw [retryLog]
+    split
+    · exact .empty rfl
+    · rename_i x _
+      let S := {L with pending := L.pending.erase x}
+      let A := ingestLog S x.1 x.2 (.retry x.1)
+      exact (RestartTrace.ingest S x.1 x.2 _).trans
+        ((RestartTrace.release A.1).trans (ih (Family.release A.1)))
+
+private theorem RestartTrace.fold {α β : Type} (state : β → Local ep pub) (start : β)
+    (f : β → α → β × List (LogEntry (params (state start)))) (xs : List α)
+    (hf : ∀ b a, RestartTrace (state b) (state (f b a).1) (f b a).2) :
+    RestartTrace (state start) (state (foldLog f start xs).1) (foldLog f start xs).2 := by
+  unfold foldLog
+  suffices ∀ (u : β × List (LogEntry (params (state start)))),
+      RestartTrace (state start) (state u.1) u.2 →
+      let out := xs.foldl (fun u a => let v := f u.1 a; (v.1, u.2 ++ v.2)) u
+      RestartTrace (state start) (state out.1) out.2 from this _ (.empty rfl)
+  induction xs with
+  | nil => exact fun _ h => h
+  | cons a xs ih =>
+    intro u hu
+    rw [List.foldl_cons]
+    exact ih _ (hu.trans (hf u.1 a))
+
+private theorem RestartTrace.process (L : Local ep pub) (o : Wire.Object pub.n)
+    (ds : List (Wire.Item pub.n × Nat)) (origin : Origin pub.n) :
+    RestartTrace L (processLog L o ds origin).1 (processLog L o ds origin).2 := by
+  unfold processLog
+  have h := RestartTrace.fold (fun U : Local ep pub => U) (noteProposals L o.parts ds)
+    (fun U x => let a := ingestLog U x ds origin; let v := Family.release a.1
+      let b := retryLog v.pending.length v; (b.1, a.2 ++ b.2)) o.parts.reverse ?_
+  · exact h
+  intro U x
+  let A := ingestLog U x ds origin
+  let R := Family.release A.1
+  exact (RestartTrace.ingest U x ds origin).trans
+    ((RestartTrace.release A.1).trans (RestartTrace.retry R.pending.length R))
+
+private theorem RestartTrace.own (L : Local ep pub) (o : Wire.Object pub.n)
+    (ds : List (Wire.Item pub.n × Nat)) (d : Option Duty) :
+    RestartTrace L (recordOwnLog L o ds d).1 (recordOwnLog L o ds d).2 := by
+  classical
+  let A := ingestLog (noteProposals L [o] ds) o ds (.own d o true)
+  let R := Family.release A.1
+  let B := retryLog (if L.atTick then 0 else R.pending.length) R
+  have h : RestartTrace L B.1 (A.2 ++ B.2) :=
+    (RestartTrace.ingest (noteProposals L [o] ds) o ds _).trans
+      ((RestartTrace.release A.1).trans (RestartTrace.retry _ R))
+  unfold recordOwnLog
+  dsimp only
+  split
+  · rename_i P _
+    by_cases hcond : P.signer = L.key ∧ Wire.authentic o (.envelope P) ∧
+      (∃ Y u, (Y, u) ∈ B.1.node.ac.blocks ∧ P.Binds Y id)
+    · let c : (epbsAC (params L)).Call :=
+        .message (.observation ⟨P.slot, P.root, P.payload⟩)
+      let a := Goldilocks.Node.acCall B.1.key B.1.node B.1.time c
+      let U := publish B.1 none (a.1, [a.2])
+      dsimp only [B, R, A] at hcond
+      simp only [hcond]
+      exact (h.trans (RestartTrace.step B.1 (.own d o false) _ rfl _ c nofun [] U rfl)).trans
+        (RestartTrace.retry _ U)
+    · dsimp only [B, R, A] at hcond
+      simp only [hcond, ite_false]
+      exact h
+  · exact h
+
+private theorem RestartTrace.act (L : Local ep pub) (d : Duty) :
+    RestartTrace L (actLog L d).1.1 (actLog L d).2 := by
+  classical
+  have hr : (actLog L d).1.1.node.ac.restartTime = L.node.ac.restartTime :=
+    (congrArg (fun z => z.1.node.ac.restartTime) (actLog_state L d)).trans (act_restartTime L d)
+  refine ⟨hr, ?_⟩
+  cases d with
+  | retry => exact (RestartTrace.retry _ L).2
+  | receive t =>
+    exact (RestartTrace.fold id {L with time := t, inbox := []} _ L.inbox
+      (fun U x => RestartTrace.process U x.1 x.2 (.duty (.receive t)))).2
+  | tick t =>
+    intro e he
+    obtain rfl := List.mem_singleton.mp he
+    rfl
+  | release | offer => exact fun _ h => by cases h
+  | propose s =>
+    simp only [actLog]
+    split <;> (intro e he; obtain rfl := List.mem_singleton.mp he; rfl)
+  | attest =>
+    simp only [actLog]
+    split
+    · exact fun _ h => by cases h
+    · split
+      · intro e he
+        obtain rfl := List.mem_singleton.mp he
+        rfl
+      · split <;> intro e he <;> rcases List.mem_cons.mp he with rfl | he <;>
+          first | rfl | (obtain rfl := List.mem_singleton.mp he; rfl)
+
+set_option linter.unusedSectionVars false in
+private theorem RestartTrace.releaseAll (y : V) (d : Option Duty)
+    (nd : EngineNode ep r.1) (cs : List (Wire.Object (Fintype.card V))) :
+    RestartTrace nd.st (releaseAllLog r.2 y d nd cs).1.1.st
+      (releaseAllLog r.2 y d nd cs).2 := by
+  induction cs generalizing nd with
+  | nil => exact .empty rfl
+  | cons c cs ih =>
+    simp only [releaseAllLog]
+    by_cases h : Model.releasable (P := Model.protoOf (epbsFamily ep) r.1) nd.seen c &&
+      (Model.protoOf (epbsFamily ep) r.1).dependencies.ready (Model.closure nd.seen) c
+    · simp only [h, ite_true]
+      exact (RestartTrace.own nd.st c _ d).trans (ih _)
+    · simp only [h]
+      exact ih nd
+
+private theorem RestartTrace.duty (y : V) (nd : EngineNode ep r.1) (d : Duty) :
+    RestartTrace nd.st (dutyStepLog r.2 y nd d).1.1.st (dutyStepLog r.2 y nd d).2 := by
+  unfold dutyStepLog
+  dsimp only
+  split
+  · exact (RestartTrace.act nd.st d).trans (RestartTrace.releaseAll y (some d) _ _)
+  · exact .empty rfl
+
+private theorem RestartTrace.duties (y : V) (nd : EngineNode ep r.1) (ds : List Duty) :
+    RestartTrace nd.st (runDutiesLog r.2 y nd ds).1.1.st (runDutiesLog r.2 y nd ds).2 :=
+  RestartTrace.fold (fun b : EngineNode ep r.1 × List _ => b.1.st) (nd, []) _ ds
+    (fun b d => RestartTrace.duty y b.1 d)
+
+/-- A tick or delivery cannot change the restart stamp before any of its entries. -/
+private theorem call_restartTime {y : V} {j : Nat}
+    {e : LogEntry (params (Reads.atCut r y j))} (he : e ∈ eventLog r y j)
+    {ℓ : Goldilocks.ACLabel (epbsAC (params (Reads.atCut r y j)))}
+    (hℓ : e.cut = .ac ℓ) (hc : ℓ.call = .tick) :
+    e.acPre.restartTime = (Reads.atCut r y j).node.ac.restartTime := by
+  unfold eventLog at he
+  split at he
+  · rename_i v t _
+    split at he
+    · unfold tickLog at he
+      dsimp only at he
+      let P := Model.protoOf (epbsFamily ep) r.1
+      let nd := r.2.stateBefore j y
+      let start : EngineNode ep r.1 :=
+        ⟨P.clock nd.st t (Model.mempool r.2.inbox y t), nd.seen⟩
+      have h := RestartTrace.duties (r := r) y start (P.duties t)
+      split at he
+      · rcases List.mem_append.mp he with he | he
+        · exact h.2 e he
+        · let U := (runDutiesLog r.2 y start (P.duties t)).1.1
+          have g := RestartTrace.releaseAll (r := r) y none U (Model.gossipCandidates P U.st t)
+          exact (g.2 e he).trans h.1
+      · cases he
+    · cases he
+  · rename_i v o t _
+    split at he
+    · unfold deliverLog at he
+      dsimp only at he
+      let P := Model.protoOf (epbsFamily ep) r.1
+      let nd := r.2.stateBefore j y
+      let start : EngineNode ep r.1 :=
+        ⟨P.process nd.st o (Model.digests r.2.hash o), nd.seen ++ [o]⟩
+      have h := RestartTrace.duties (r := r) y start (P.deliverDuties t)
+      rcases List.mem_append.mp he with he | he
+      · exact h.2 e he
+      · let U := (runDutiesLog r.2 y start (P.deliverDuties t)).1.1
+        have g := RestartTrace.releaseAll (r := r) y none U (Model.gossipCandidates P U.st t)
+        exact (g.2 e he).trans h.1
+    · cases he
+  · split at he
+    · unfold restartLog entries at he
+      obtain ⟨c, h, rfl⟩ := List.mem_map.mp he
+      obtain rfl := List.mem_singleton.mp h
+      cases hℓ
+      cases hc
+    · cases he
+  · cases he
+
+end RestartTrace
+
+/-- Joinedness at this entry bounds all prior recipient restarts. -/
+private theorem regular_restart_bound_at_call (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j p : Nat} {e : LogEntry (Family.params (Reads.atCut r y j))}
+    (he : (eventLog r y j)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
+    {q : Tally (Fintype.card V)}
+    (hq : q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length))
+    (hk : q.kind = .regular) :
+    ∀ i ≤ j, RestartAt r y i → evtTime r i ≤ 4 * r.1.ΔAC * q.slot := by
+  obtain ⟨hc, _, hreg⟩ := regular_tally_at_call hv he hℓ hq hk
+  obtain ⟨ht, hjn, _, _⟩ := AC.regTally_iff.mp hreg
+  let sp := Family.params (Reads.atCut r y j)
+  have hslot : sp.slot q.time = q.slot + 1 := by
+    refine ProtocolBlocks.slot_of_mem sp (q.slot + 1) ?_ ?_
+    · change 4 * r.1.ΔAC * ((q.slot + 1 : Nat) : Int) ≤ q.time
+      rw [ht]
+      change _ ≤ 4 * r.1.ΔAC * ((q.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC
+      linarith [r.1.ΔAC_pos]
+    · change q.time < 4 * r.1.ΔAC * ((q.slot + 1 + 1 : Nat) : Int)
+      rw [ht]
+      change 4 * r.1.ΔAC * ((q.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC < _
+      push_cast
+      linarith [r.1.ΔAC_pos]
+  have hmax : e.acPre.restartTime ≤ ((4 * r.1.ΔAC * q.slot : Time) : WithBot Time) := by
+    change e.acPre.restartTime ≤ ((sp.ts ((sp.slot q.time : Int) - 1) : Time) : WithBot Time) at hjn
+    rw [hslot, Nat.cast_add, Nat.cast_one, add_sub_cancel_right] at hjn
+    exact hjn
+  intro i hi hR
+  obtain ⟨u, hu⟩ := Family.restart_event hv hR
+  have hne : i ≠ j := by
+    intro hij
+    subst i
+    have hmem := List.mem_of_getElem? he
+    simp only [eventLog, hu, ite_true] at hmem
+    unfold CallLog.restartLog CallLog.entries at hmem
+    obtain ⟨c, hc', rfl⟩ := List.mem_map.mp hmem
+    obtain rfl := List.mem_singleton.mp hc'
+    cases hℓ
+    cases hc
+  have hu' := restart_le_atCut r hv y (lt_of_le_of_ne hi hne) hu
+  rw [← call_restartTime (List.mem_of_getElem? he) hℓ hc] at hu'
+  rw [Family.evtTime_of hu]
+  exact WithBot.coe_le_coe.mp (hu'.trans hmax)
+
+/-- Consume an early HEAD in the actual regular view, with the service deadline
+computed from that call's restart bound. -/
+private theorem regular_early_relay_at_call {x y : V} {i j p : Nat}
+    {a : HeadVote (Fintype.card V)} {e : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    {q : Tally (Fintype.card V)} {b : Time}
+    (hv : (epbsSystem ep V).Valid r) (svc : ACServiceBefore r b)
+    (hx : r.2.point.HonestAt x (evtTime r i)) (ha : SendOrAdmitAt r x i (.head a))
+    (hi : 0 ≤ evtTime r i) (hy : r.2.point.HonestAt y (evtTime r j))
+    (he : (eventLog r y j)[p]? = some e) (hl : e.cut = .ac ℓ)
+    (hq : q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length))
+    (hk : q.kind = .regular) (hs : a.slot = q.slot) (hb : evtTime r j ≤ b)
+    (hEarly : evtTime r i < 4 * r.1.ΔAC * q.slot + 2 * r.1.ΔAC) :
+    a ∈ q.heads.held ∨ ∃ u ∈ q.heads.held, ∃ v ∈ q.heads.held, u ≠ v ∧ u ≠ a ∧ v ≠ a ∧
+      u.signer = a.signer ∧ v.signer = a.signer ∧ u.slot = a.slot ∧ v.slot = a.slot := by
+  obtain ⟨_, ht, hreg⟩ := regular_tally_at_call hv he hl hq hk
+  have hr := regular_restart_bound_at_call hv he hl hq hk
+  have hd := regular_relay_deadline (sent := evtTime r i)
+    (ht.symm.trans (AC.regTally_iff.mp hreg).1) hEarly hr
+  exact regular_relay_at_call hv svc hx ha hi hy he hl (hd.trans hb) hd hq hk hs
 
 private theorem optimisticSlotStart (hv : (epbsSystem ep V).Valid r) {y : V} {i s : Nat}
     (hi : i < r.2.events.length) (hs : s = (Family.params (Reads.atCut r y i)).slot (evtTime r i)) :
@@ -734,6 +1077,163 @@ private theorem tryHead_lock_writer {sp : Goldilocks.AC.ACParams} (A : State sp.
     obtain ⟨old, hold, hdown⟩ := hw k hk
     exact Or.inl ⟨old, hold, hkDown.trans hdown⟩
   · exact Or.inr ⟨_, List.mem_singleton_self _, _, rfl, hsel⟩
+
+/-- The regular call's sole new tally is the one read by both lock writes. -/
+private theorem regular_lock_writer {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (s : Nat) :
+    ∃ q, (AC.regular sp A Φ t s).tallies = q :: A.tallies ∧ q.kind = .regular ∧
+      ∀ l ∈ (AC.regular sp A Φ t s).locks,
+        (∃ k ∈ A.locks, Extends Φ l.target k.target) ∨
+          ∃ x, Confirmation.getConfirmation q.frame q.slot q.heads = some x ∧
+            Extends Φ l.target x := by
+  classical
+  unfold AC.regular
+  dsimp only
+  split
+  · exact ⟨_, rfl, rfl, fun l h => Or.inl ⟨l, h, .refl⟩⟩
+  · rename_i x hx
+    refine ⟨⟨.regular, Φ, t, s, {A.headView Φ s ⊤ with
+      support := (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support}, none, none, none⟩,
+      ?_, rfl, ?_⟩
+    · simp only [AC.record]; split_ifs <;> rfl
+    · intro l hl
+      rcases List.mem_append.mp hl with hl | hl
+      · rcases List.mem_append.mp hl with hl | hl <;>
+          simp only [Option.mem_toList, Option.map_eq_some_iff] at hl <;>
+          obtain ⟨z, hz, rfl⟩ := hl <;>
+          exact Or.inr ⟨x, hx, (Confirmation.deepest_spec hz).1.1.2.2.1⟩
+      · obtain ⟨k, hk, _, _, _, _, _, _, h⟩ := AC.mem_live hl
+        exact Or.inl ⟨k, hk, h⟩
+
+private theorem tick_lock_writer {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n)
+    (hF : ∀ x : Node, (∃ B ∈ Φ.tree, B.root = x.root) → Extends Φ ⟨Φ.F.root, .pending⟩ x) :
+    let R := AC.tick sp A Φ t self
+    ∀ l ∈ R.1.locks, (∃ k ∈ A.locks, Extends Φ l.target k.target) ∨
+      (∃ em ∈ R.2, ∃ a, em.msg = .head a ∧
+        let U := AC.receive sp em.readPoint t em.msg
+        Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
+          (U.headView Φ (sp.slot t) ⊤) = some l.target) ∨
+      ∃ q ∈ R.1.tallies.take (R.1.tallies.length - A.tallies.length), q.kind = .regular ∧
+        ∃ x, Confirmation.getConfirmation q.frame q.slot q.heads = some x ∧
+          Extends Φ l.target x := by
+  classical
+  unfold AC.tick
+  dsimp only
+  split
+  · exact fun l hl => Or.inl ⟨l, hl, .refl⟩
+  split
+  · intro l hl
+    exact (tryHead_lock_writer A Φ t self hF hl).imp_right Or.inl
+  split
+  · have hU : ∀ l ∈ (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)).locks,
+        (∃ k ∈ A.locks, Extends Φ l.target k.target) ∨
+          ∃ q, (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)).tallies =
+            q :: A.tallies ∧ q.kind = .regular ∧
+            ∃ x, Confirmation.getConfirmation q.frame q.slot q.heads = some x ∧
+              Extends Φ l.target x := by
+      split
+      · exact fun l hl => Or.inl ⟨l, hl, .refl⟩
+      · obtain ⟨q, hq, hk, hw⟩ := regular_lock_writer A Φ t (sp.slot t - 1)
+        intro l hl
+        exact (hw l hl).imp_right fun h => ⟨q, hq, hk, h⟩
+    generalize (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)) = U at hU ⊢
+    split
+    · intro l hl
+      change l ∈ U.locks at hl
+      rcases hU l hl with h | ⟨q, hq, hk, hw⟩
+      · exact Or.inl h
+      · refine Or.inr (Or.inr ⟨q, ?_, hk, hw⟩)
+        change q ∈ (AC.walk sp U Φ t false true).1.tallies.take
+          ((AC.walk sp U Φ t false true).1.tallies.length - A.tallies.length)
+        have ht : ∃ w, (AC.walk sp U Φ t false true).1.tallies = w :: U.tallies := ⟨_, rfl⟩
+        obtain ⟨w, hw⟩ := ht
+        rw [hw, hq]
+        change q ∈ ([w, q] ++ A.tallies).take (([w, q] ++ A.tallies).length - A.tallies.length)
+        rw [List.length_append, Nat.add_sub_cancel, List.take_left]
+        exact List.mem_cons_of_mem _ (List.mem_singleton_self _)
+    · intro l hl
+      rcases hU l hl with h | ⟨q, hq, hk, hw⟩
+      · exact Or.inl h
+      · refine Or.inr (Or.inr ⟨q, ?_, hk, hw⟩)
+        change q ∈ U.tallies.take (U.tallies.length - A.tallies.length)
+        rw [hq, ← List.singleton_append, List.length_append, Nat.add_sub_cancel, List.take_left]
+        exact List.mem_singleton_self _
+  · exact fun l hl => Or.inl ⟨l, hl, .refl⟩
+
+/-- A logged lock either moves down from its entry pre-state or has an actual
+confirmation at the same entry, below which its target lies. -/
+theorem lock_writer_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
+    {l : Lock} (hl : l ∈ e.acPost.locks) :
+    let Φ := eraseFrame ℓ.frame
+    (∀ x : Node, (∃ B ∈ Φ.tree, B.root = x.root) → Extends Φ ⟨Φ.F.root, .pending⟩ x) →
+    (∃ k ∈ e.acPre.locks, Extends Φ l.target k.target) ∨
+      ∃ x, ConfirmedEvent r y j p x ∧ Extends Φ l.target x := by
+  classical
+  obtain ⟨self, hr⟩ := eventLog_ac_step r hv (List.mem_of_getElem? he) hℓ
+  dsimp only
+  intro hF
+  let sp := Family.params (Reads.atCut r y j)
+  let t := evtTime r j
+  let Φ := eraseFrame ℓ.frame
+  let A := eraseState e.acPre
+  have opt {U : State sp.n} {x : Node} (hu : OptimisticInput e ℓ t U)
+      (hs : Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
+        (U.headView Φ (sp.slot t) ⊤) = some x) : ConfirmedEvent r y j p x :=
+    ⟨e, he, ℓ, hℓ, Or.inr ⟨U, hu, hs⟩⟩
+  have inner {R : State sp.n × List (AC.Em sp)} (h : R = (e.acPost, ℓ.emits))
+      (hw : ∃ em ∈ R.2, ∃ a, em.msg = .head a ∧
+        let U := AC.receive sp em.readPoint t em.msg
+        Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
+          (U.headView Φ (sp.slot t) ⊤) = some l.target) : ConfirmedEvent r y j p l.target := by
+    rw [h] at hw
+    obtain ⟨em, hem, a, ha, hs⟩ := hw
+    exact opt (Or.inl ⟨em, hem, a, ha, rfl⟩) hs
+  have inbound (U : State sp.n) (hu : OptimisticInput e ℓ t U) (huL : U.locks = A.locks)
+      (h : AC.tryHead sp (AC.optimistic sp U Φ t) Φ t self = (e.acPost, ℓ.emits)) :
+      (∃ k ∈ e.acPre.locks, Extends Φ l.target k.target) ∨
+        ∃ x, ConfirmedEvent r y j p x ∧ Extends Φ l.target x := by
+    rw [← congrArg (fun z => z.1.locks) h] at hl
+    rcases tryHead_lock_writer _ Φ t self hF hl with ⟨k, hk, hdown⟩ | hw
+    · rcases AC.optimistic_locks hk with hk | hk | ⟨_, hs⟩
+      · exact Or.inl ⟨k, huL ▸ hk, hdown⟩
+      · obtain ⟨old, ho, _, _, _, _, _, _, hko⟩ := AC.mem_live hk
+        exact Or.inl ⟨old, huL ▸ ho, hdown.trans hko⟩
+      · exact Or.inr ⟨k.target, opt hu hs, hdown⟩
+    · exact Or.inr ⟨l.target, inner h hw, .refl⟩
+  cases hc : ℓ.call with
+  | message m =>
+    rw [hc] at hr
+    exact inbound (AC.receive sp A t m) (Or.inr (Or.inl ⟨m, hc, rfl⟩))
+      (by cases m <;> simp only [AC.receive] <;> (try split) <;> rfl) hr
+  | block B =>
+    rw [hc] at hr
+    apply inbound _ (Or.inr (Or.inr ⟨B, hc, rfl⟩)) _ hr
+    split <;> rfl
+  | tick =>
+    rw [hc] at hr
+    have h : AC.tick sp A Φ t self = (e.acPost, ℓ.emits) := hr
+    rw [← congrArg (fun z => z.1.locks) h] at hl
+    rcases tick_lock_writer A Φ t self hF l hl with hw | hw | ⟨q, hq, hk, x, hx, hdown⟩
+    · exact Or.inl hw
+    · exact Or.inr ⟨l.target, inner h hw, .refl⟩
+    · rw [h] at hq
+      exact Or.inr ⟨x, ⟨e, he, ℓ, hℓ, Or.inl ⟨q, hq, hk, hx⟩⟩, hdown⟩
+  | restart | toFG =>
+    rw [hc] at hr
+    have h : e.acPost.locks = e.acPre.locks := (congrArg (fun z => z.1.locks) hr).symm
+    exact Or.inl ⟨l, h ▸ hl, .refl⟩
+  | proposal =>
+    rw [hc] at hr
+    have hp : (AC.proposal sp A Φ t).1.locks = e.acPost.locks := congrArg (fun z => z.1.locks) hr
+    have h : (AC.proposal sp A Φ t).1.locks = e.acPre.locks := by
+      unfold AC.proposal
+      dsimp only
+      split <;> rfl
+    rw [hp] at h
+    exact Or.inl ⟨l, h ▸ hl, .refl⟩
 
 private def frozenTree (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (s : Nat) : Set (Beacon sp.n) :=
