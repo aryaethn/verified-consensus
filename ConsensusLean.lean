@@ -118,6 +118,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Child
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointStatus
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Kernel

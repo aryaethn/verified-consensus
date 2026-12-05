@@ -1089,10 +1089,11 @@ theorem resolvedRelay_of_drained (hv : (epbsSystem ep V).Valid r)
 
 /-- **Honest fast locks are carried by every later honest ballot**, jointly with the FG
 viability of their lines, from the named inputs, with the attestation sources in a family `Qs`
-whose locks held by `z` are in `Q` (so `Q` may be restricted to locks held by `z`). -/
+whose locks held by `z` are in `Q` (so `Q` may be restricted to locks held by `z`). The network
+enters only through `HeadRelay`, `ResolvedRelay` and `LockLineSampled`. -/
 theorem ballotAbove_of_joint_sources (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
-    (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hR : HeadRelay r g z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
     (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
     (hS : SameSlotComparable r Q z) {Qs : Lock → Nat → Prop}
     (hA : AttSourcedByLock r Qs (resetHeight r g))
@@ -1103,7 +1104,6 @@ theorem ballotAbove_of_joint_sources (hv : (epbsSystem ep V).Valid r)
     ∀ l n, Q l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
       BallotAbove r l.target.root b := by
   have hcoh := heldBlocks_coherent hv hnc
-  have hR := headRelay_of_drained hv hD
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   suffices h : ∀ s, ∀ L i, Q L i → L.slot = s → ∀ j b, EmittedAt r b j →
       r.2.cutTime (j + 1) ≤ z → s < b.slot → BallotAbove r L.target.root b from
@@ -1186,7 +1186,8 @@ theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
     (hK : LockCarryStep r (resetHeight r g) z Q) :
     ∀ l n, Q l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
       BallotAbove r l.target.root b :=
-  ballotAbove_of_joint_sources hv hnc hD hC hQg hS hA (fun _ _ h _ _ => h) hRR hLS hQh hK
+  ballotAbove_of_joint_sources hv hnc (headRelay_of_drained hv hD) hC hQg hS hA
+    (fun _ _ h _ _ => h) hRR hLS hQh hK
 
 end Consensus.EpbsGoldilocks
 
