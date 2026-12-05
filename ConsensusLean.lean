@@ -237,6 +237,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PtcRelayRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ClosePrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.GapCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ProposalHeight
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularClose
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularRead
