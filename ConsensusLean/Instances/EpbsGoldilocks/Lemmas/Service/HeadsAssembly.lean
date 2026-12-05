@@ -12,6 +12,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHal
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.CastLockLines
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineHeads
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotDrained
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
@@ -91,7 +92,8 @@ the cast witness, the proposal viable at the caster and the cast witness's lock 
 same-slot casts by strong induction over cast events. Named inputs: the older slow carry
 (`hSlow`, as in `castLockLines`), and per honest deadline cast (`hrest`) caster-to-proposer
 viability on old blocks (5a), the proposal's parent viable at the caster (5b), the older-split
-condition, the score views, and the cast's prefix, split and PTC inputs (item 10). -/
+condition, the score views, and the cast's prefix and split inputs (item 10); the PTC inputs
+from `deadline_ptc_of_castState`. -/
 theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z : Time} {u : Nat}
     (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop}
@@ -154,10 +156,7 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
           (∀ C D, C ∈ q.frame.tree → D ∈ q.frame.tree → ChildBinds C D .full →
             Extends p.frame ap ⟨C.root, .full⟩ →
             Extends q.frame ⟨D.root, .pending⟩ ⟨Q.root, .pending⟩ →
-            dq ⟨C.root, .empty⟩ → dp ⟨C.root, .empty⟩) ∧
-          (∀ v t, (v, t) ∈ A.ptc → v.slot = k →
-            t < Goldilocks.AC.freeze sp (k + 1) → P.ptc.counts v) ∧
-          (∀ v t, (v, t) ∈ P.ptc → v.slot = k → A.ptc.counts v)) :
+            dq ⟨C.root, .empty⟩ → dp ⟨C.root, .empty⟩)) :
     HeadsTargetProposal r Q := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hL : (0 : Time) < 4 * r.1.ΔAC := by linarith
@@ -213,14 +212,18 @@ theorem heads_target_proposal_of_drained [Nonempty V] (hv : (epbsSystem ep V).Va
         (fun p _ => floor p)), fun k p hk hp hpk => ?_⟩
     have hBV := proposal_mem_viableHeads_of_drained hv hnc hD hAdm hQ hu hq hh' ht hy hz hEarlier
     obtain ⟨h5a, h5b, hOld, hCard, hScore, hImp⟩ := hrest y j q h hq hh' hs ht hy k p hk hp hpk
+    have hgk : g ≤ slotStart r k := (gst_le_of_drained hD).trans (mul_le_mul_of_nonneg_left
+      (by exact_mod_cast (show u - ep.k ≤ k by omega)) hL.le)
     exact ⟨deadline_sub_cast_of_served hh hnet hQ hk hg0 hp hpk hq hh' hs ht hy hz hMem,
       extraOld_late hh hQ hk hgQ hp hpk hq hh' ht hy,
       fun _ => deadline_frames_root_inj hh.1 hQ hk hp hpk hq hh' hy, h5a, h5b,
       viableAncestor_mem hh hQ hk hgQ hp hpk hq hh' ht hy, hOld, hCard, hScore,
       deadline_proposer_resolved_or_empty hh hQ hk hp hpk (y := y) (j := j), hBV,
       fun A ap aq dp dq hA hCS hPL hCL hPd hQd =>
+        have hptc := deadline_ptc_of_castState hh hnet hQ hk hq hh' hs ht hy hz hgk hCS hPL
+        let ⟨i2, i3, i4, i5, i6, i7⟩ := hImp A ap aq dp dq hA hCS hPL hCL hPd hQd
         ⟨castLockLines hv hnc hQ hpos hHalf hq hh' hs ht hy hMem hCL hFast hSlow hcasts,
-          hImp A ap aq dp dq hA hCS hPL hCL hPd hQd⟩⟩
+          i2, i3, i4, i5, i6, i7, hptc.1, hptc.2⟩⟩
   -- strong induction over cast events: each cast sees the earlier ones target `Q`
   have hall : ∀ n, ∀ a ja, EmittedAt r a ja → a.slot = Q.slot → ja < n →
       a.target = ⟨Q.root, .pending⟩ := by
