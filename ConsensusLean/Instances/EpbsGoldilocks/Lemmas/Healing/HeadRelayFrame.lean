@@ -646,17 +646,28 @@ private theorem tick_castLog (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : 
     · exact ⟨.of_noneExt h₀.1, h₀.2⟩
   · exact ⟨.of_noneExt (.of_eq rfl), rfl⟩
 
-/-- The regular tally of the tick at `ts(s+1) + 2Δ` on `A`: it reads all of `A`'s slot-`s`
-pool, and supports only entries stamped before the early cut `ts s + 2Δ`; `A` is joined then. -/
+/-- The regular tally of the tick at `ts(s+1) + 2Δ` on `A`: it reads exactly `A`'s slot-`s`
+pool, and supports exactly the entries stamped before the early cut `ts s + 2Δ` whose target is
+resolved before it; `A` is joined then. -/
 def RegTally (A : State sp.n) (q : Tally sp.n) : Prop :=
   q.time = sp.ts (q.slot + 1 : Nat) + 2 * sp.Δ ∧ joined sp A q.time ∧
     (∀ a u, (a, u) ∈ A.heads → a.slot = q.slot → a ∈ q.heads.held) ∧
-    ∀ a ∈ q.heads.support, ∃ u < sp.ts q.slot + 2 * sp.Δ, (a, u) ∈ A.heads ∧ a.slot = q.slot
+    (∀ a ∈ q.heads.support, ∃ u < sp.ts q.slot + 2 * sp.Δ,
+      (a, u) ∈ A.heads ∧ a.slot = q.slot) ∧
+    (∀ a ∈ q.heads.held, ∃ u, (a, u) ∈ A.heads ∧ a.slot = q.slot) ∧
+    ∀ a u, (a, u) ∈ A.heads → a.slot = q.slot → u < sp.ts q.slot + 2 * sp.Δ →
+      (eraseState A).headStamp q.frame a < Goldilocks.AC.ETime.of (sp.ts q.slot + 2 * sp.Δ) →
+      a ∈ q.heads.support
 
 theorem regTally_iff {A : State sp.n} {q : Tally sp.n} :
     RegTally A q ↔ q.time = sp.ts (q.slot + 1 : Nat) + 2 * sp.Δ ∧ joined sp A q.time ∧
-    (∀ a u, (a, u) ∈ A.heads → a.slot = q.slot → a ∈ q.heads.held) ∧
-    ∀ a ∈ q.heads.support, ∃ u < sp.ts q.slot + 2 * sp.Δ, (a, u) ∈ A.heads ∧ a.slot = q.slot :=
+      (∀ a u, (a, u) ∈ A.heads → a.slot = q.slot → a ∈ q.heads.held) ∧
+      (∀ a ∈ q.heads.support, ∃ u < sp.ts q.slot + 2 * sp.Δ,
+        (a, u) ∈ A.heads ∧ a.slot = q.slot) ∧
+      (∀ a ∈ q.heads.held, ∃ u, (a, u) ∈ A.heads ∧ a.slot = q.slot) ∧
+      ∀ a u, (a, u) ∈ A.heads → a.slot = q.slot → u < sp.ts q.slot + 2 * sp.Δ →
+        (eraseState A).headStamp q.frame a < Goldilocks.AC.ETime.of (sp.ts q.slot + 2 * sp.Δ) →
+        a ∈ q.heads.support :=
   Iff.rfl
 
 /-- New tallies on top of `A`'s, none regular. -/
@@ -736,13 +747,14 @@ private theorem regular_tallies_eq (A : State sp.n) (Φ : Frame sp.n) (t : Time)
 private theorem regTally_of (A : State sp.n) (Φ : Frame sp.n) (t : Time)
     (hj : joined sp A t) (ht : t = sp.ts (sp.slot t) + 2 * sp.Δ) (h0 : sp.slot t ≠ 0) :
     RegTally (sp := sp) A ⟨.regular, Φ, t, sp.slot t - 1,
-      {A.headView Φ (sp.slot t - 1) ⊤ with support :=
-        (A.headView Φ (sp.slot t - 1)
+      {(eraseState A).headView Φ (sp.slot t - 1) ⊤ with support :=
+        ((eraseState A).headView Φ (sp.slot t - 1)
           (Goldilocks.AC.ETime.of (sp.ts (sp.slot t - 1 : Nat) + 2 * sp.Δ))).support},
       none, none, none⟩ := by
   classical
   have hs : sp.slot t - 1 + 1 = sp.slot t := by omega
-  refine ⟨by dsimp only; rw [hs]; exact ht, hj, fun a u hu ha => ?_, fun a ha => ?_⟩
+  refine ⟨by dsimp only; rw [hs]; exact ht, hj, fun a u hu ha => ?_, fun a ha => ?_,
+    fun a ha => ?_, fun a u hu ha hut hst => ?_⟩
   · dsimp only
     unfold State.headView Pool.read
     simp only [List.mem_toFinset, List.mem_map, List.mem_filter]
@@ -754,16 +766,28 @@ private theorem regTally_of (A : State sp.n) (Φ : Frame sp.n) (t : Time)
     obtain ⟨⟨⟨a', u⟩, ⟨hm, hc⟩, rfl⟩, -⟩ := ha
     obtain ⟨hsl, hlt⟩ := of_decide_eq_true hc
     exact ⟨u, WithTop.coe_lt_coe.mp (WithBot.coe_lt_coe.mp hlt), hm, hsl⟩
+  · dsimp only at ha
+    unfold State.headView Pool.read at ha
+    simp only [List.mem_toFinset, List.mem_map, List.mem_filter] at ha
+    obtain ⟨⟨a', u⟩, ⟨hm, hc⟩, rfl⟩ := ha
+    exact ⟨u, hm, (of_decide_eq_true hc).1⟩
+  · dsimp only
+    unfold State.headView Pool.read
+    simp only [Finset.mem_filter, List.mem_toFinset, List.mem_map, List.mem_filter]
+    refine ⟨⟨(a, u), ⟨hu, decide_eq_true ⟨ha, WithBot.coe_lt_coe.mpr (WithTop.coe_lt_coe.mpr
+      hut)⟩⟩, rfl⟩, hst⟩
 
 /-- **The regular tallies of an AC call** are its tick's at `ts(s+1) + 2Δ`, read from the
 pre-call pool (`RegTally`). -/
 theorem regular_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n)
     (call : (epbsAC sp).Call) (hc : call ≠ .restart) :
     ∃ qs, ((epbsAC sp).step i A Φ t call).1.tallies = qs ++ A.tallies ∧
-      ∀ q ∈ qs, q.kind = .regular → call = .tick ∧ q.time = t ∧ RegTally (sp := sp) A q := by
+      ∀ q ∈ qs, q.kind = .regular → call = .tick ∧ q.time = t ∧ RegTally (sp := sp) A q ∧
+        q.frame = eraseFrame Φ := by
   classical
   have ofNo {U : State sp.n} (h : NoReg A U) : ∃ qs, U.tallies = qs ++ A.tallies ∧
-      ∀ q ∈ qs, q.kind = .regular → call = .tick ∧ q.time = t ∧ RegTally (sp := sp) A q :=
+      ∀ q ∈ qs, q.kind = .regular → call = .tick ∧ q.time = t ∧ RegTally (sp := sp) A q ∧
+        q.frame = eraseFrame Φ :=
     let ⟨qs, hq, hn⟩ := h
     ⟨qs, hq, fun q hm hk => absurd hk (hn q hm)⟩
   cases call with
@@ -793,11 +817,11 @@ theorem regular_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n
             regular sp (eraseState A) (eraseFrame Φ) t (sp.slot t - 1) := by
           simp only [h0, ↓reduceIte]
         rw [hU]
-        obtain ⟨qr, hR, hRT, hRt⟩ : ∃ qr,
+        obtain ⟨qr, hR, hRT, hRt, hRf⟩ : ∃ qr,
             (regular sp (eraseState A) (eraseFrame Φ) t (sp.slot t - 1)).tallies =
-              qr :: A.tallies ∧ RegTally (sp := sp) A qr ∧ qr.time = t :=
+              qr :: A.tallies ∧ RegTally (sp := sp) A qr ∧ qr.time = t ∧ qr.frame = eraseFrame Φ :=
           ⟨_, regular_tallies_eq (eraseState A) (eraseFrame Φ) t (sp.slot t - 1),
-            regTally_of (eraseState A) (eraseFrame Φ) t (not_not.mp hj) ht h0, rfl⟩
+            regTally_of A (eraseFrame Φ) t (not_not.mp hj) ht h0, rfl, rfl⟩
         split
         · obtain ⟨xs, hx, hxs⟩ := walk_noReg
             (regular sp (eraseState A) (eraseFrame Φ) t (sp.slot t - 1)) (eraseFrame Φ) t false true
@@ -807,10 +831,10 @@ theorem regular_step (A : State sp.n) (Φ : Frame sp.n) (t : Time) (i : Fin sp.n
           · rcases List.mem_append.mp hm with hm | hm
             · exact absurd hk (hxs q hm)
             · obtain rfl := List.mem_singleton.mp hm
-              exact ⟨rfl, hRt, hRT⟩
+              exact ⟨rfl, hRt, hRT, hRf⟩
         · refine ⟨[qr], hR, fun q hm _ => ?_⟩
           obtain rfl := List.mem_singleton.mp hm
-          exact ⟨rfl, hRt, hRT⟩
+          exact ⟨rfl, hRt, hRT, hRf⟩
     · exact ⟨[], rfl, by simp⟩
   | proposal =>
     change ∃ qs, (proposal sp (eraseState A) (eraseFrame Φ) t).1.tallies = qs ++ A.tallies ∧ _
@@ -1361,20 +1385,39 @@ private theorem TallyLog.of_noneExt {L U : Local ep p} {log : List (LogEntry (pa
   let ⟨qs, hq, hn⟩ := h
   ⟨qs, hq, fun q hm h' hh => by rw [hn q hm] at hh; cases hh⟩
 
+/-- A regular tally `q` read on `A`, from `L` to `U`: `A` keeps `L`'s envelopes and erased AC
+block entries, and `q`'s frame is the erased frame of a store holding `L`'s tree whose finalized
+block is below `U`'s. -/
+def RegFrame (L U : Local ep p) (A : State (params L).n) (q : Tally (params L).n) : Prop :=
+  (∀ x ∈ L.node.ac.envelopes, x ∈ A.envelopes) ∧
+  ((∀ x ∈ L.node.ac.blocks, eraseBlock x.1 = x.1) → ∀ x ∈ L.node.ac.blocks, x ∈ A.blocks) ∧
+  ∃ st : Goldilocks.Store (params L).toParams (epbsAC (params L)).Payload,
+    q.frame = eraseFrame st.toFrame ∧ (∀ X ∈ L.node.fg.tree, X ∈ st.tree) ∧
+      Goldilocks.Anc U.node.fg.tree st.F U.node.fg.F
+
+theorem regFrame_iff {L U : Local ep p} {A : State (params L).n} {q : Tally (params L).n} :
+    RegFrame L U A q ↔ (∀ x ∈ L.node.ac.envelopes, x ∈ A.envelopes) ∧
+      ((∀ x ∈ L.node.ac.blocks, eraseBlock x.1 = x.1) → ∀ x ∈ L.node.ac.blocks, x ∈ A.blocks) ∧
+      ∃ st : Goldilocks.Store (params L).toParams (epbsAC (params L)).Payload,
+        q.frame = eraseFrame st.toFrame ∧ (∀ X ∈ L.node.fg.tree, X ∈ st.tree) ∧
+          Goldilocks.Anc U.node.fg.tree st.F U.node.fg.F := Iff.rfl
+
 /-- New regular tallies from `L` to `U`, each from a logged tick on a state `A` whose pool lies
 between `L`'s and `U`'s, with `L`'s restart time, at a time at most `t`. -/
 def RegLog (t : Time) (L U : Local ep p) (log : List (LogEntry (params L))) : Prop :=
   ∃ qs, U.node.ac.tallies = qs ++ L.node.ac.tallies ∧ ∀ q ∈ qs, q.kind = .regular →
     ∃ e ∈ log, ∃ ℓ, e.cut = .ac ℓ ∧ ℓ.call = .tick ∧ AC.RegTally (sp := params L) e.acPre q ∧
       (∀ x ∈ L.node.ac.heads, x ∈ e.acPre.heads) ∧ (∀ x ∈ e.acPre.heads, x ∈ U.node.ac.heads) ∧
-      e.acPre.restartTime = L.node.ac.restartTime ∧ (PoolBound t L → q.time ≤ t)
+      e.acPre.restartTime = L.node.ac.restartTime ∧ (PoolBound t L → q.time ≤ t) ∧
+      RegFrame L U e.acPre q
 
 theorem regLog_iff {t : Time} {L U : Local ep p} {log : List (LogEntry (params L))} :
     RegLog t L U log ↔
       ∃ qs, U.node.ac.tallies = qs ++ L.node.ac.tallies ∧ ∀ q ∈ qs, q.kind = .regular →
     ∃ e ∈ log, ∃ ℓ, e.cut = .ac ℓ ∧ ℓ.call = .tick ∧ AC.RegTally (sp := params L) e.acPre q ∧
     (∀ x ∈ L.node.ac.heads, x ∈ e.acPre.heads) ∧ (∀ x ∈ e.acPre.heads, x ∈ U.node.ac.heads) ∧
-    e.acPre.restartTime = L.node.ac.restartTime ∧ (PoolBound t L → q.time ≤ t) := Iff.rfl
+    e.acPre.restartTime = L.node.ac.restartTime ∧ (PoolBound t L → q.time ≤ t) ∧
+    RegFrame L U e.acPre q := Iff.rfl
 
 /-- New optimistic tallies from `L` to `U` read in their slot before `ts s + 2Δ`, with their
 supporters pooled in `U`. -/
@@ -1564,12 +1607,16 @@ private theorem HeadFrame.append {t : Time} {L U W : Local ep p}
     let ⟨ys, hy, hys⟩ := k.reg
     ⟨ys ++ xs, by rw [hy, hx, List.append_assoc], fun q hq hk =>
       (List.mem_append.mp hq).elim
-        (fun hq => let ⟨e, he, ℓ, hℓ, hc, hR, h1, h2, h3, h4⟩ := hys q hq hk
+        (fun hq => let ⟨e, he, ℓ, hℓ, hc, hR, h1, h2, h3, h4, f1, f2, f⟩ := hys q hq hk
+          let ⟨st, f3, f4, f5⟩ := f
           ⟨e, List.mem_append_right _ he, ℓ, hℓ, hc, hR, fun x hx => h1 x (h.grow x hx), h2,
-            h3.trans h.rst, fun hb => h4 (h.bound hb)⟩)
-        (fun hq => let ⟨e, he, ℓ, hℓ, hc, hR, h1, h2, h3, h4⟩ := hxs q hq hk
+            h3.trans h.rst, fun hb => h4 (h.bound hb), fun x hx => f1 x (h.egrow x hx),
+            fun hE x hx => f2 (h.store.2.2.2.2 hE).2.1 x ((h.store.2.2.2.2 hE).1 x hx), st, f3,
+            fun X hX => f4 X (HeadFrame.treeSub h X hX), f5⟩)
+        (fun hq => let ⟨e, he, ℓ, hℓ, hc, hR, h1, h2, h3, h4, f1, f2, f⟩ := hxs q hq hk
+          let ⟨st, f3, f4, f5⟩ := f
           ⟨e, List.mem_append_left _ he, ℓ, hℓ, hc, hR, h1, fun x hx => k.grow x (h2 x hx), h3,
-            h4⟩)⟩,
+            h4, f1, f2, st, f3, f4, (f5.mono fun X hX => HeadFrame.treeSub k X hX).trans k.fmono⟩)⟩,
     let ⟨xs, hx, hxs⟩ := h.opt
     let ⟨ys, hy, hys⟩ := k.opt
     ⟨ys ++ xs, by rw [hy, hx, List.append_assoc], fun q hq hk =>
@@ -1631,8 +1678,10 @@ private theorem HeadFrame.congr {t : Time} {L U U' : Local ep p} {log : List (Lo
       ⟨h1, h2, hn ▸ h3, st, hs, fun X hX => hn ▸ hT X hX, hn ▸ hA⟩⟩,
     fun hd' x hx' hxL => h.admit hd' x (hn ▸ hx') hxL,
     let ⟨ys, hy, hys⟩ := h.reg
-    ⟨ys, hn ▸ hy, fun q hq hk => let ⟨e, he, ℓ, hℓ, hc, hR, h1, h2, h3, h4⟩ := hys q hq hk
-      ⟨e, he, ℓ, hℓ, hc, hR, h1, fun x hx => hn ▸ h2 x hx, h3, h4⟩⟩,
+    ⟨ys, hn ▸ hy, fun q hq hk =>
+      let ⟨e, he, ℓ, hℓ, hc, hR, h1, h2, h3, h4, f1, f2, f⟩ := hys q hq hk
+      let ⟨st, f3, f4, f5⟩ := f
+      ⟨e, he, ℓ, hℓ, hc, hR, h1, fun x hx => hn ▸ h2 x hx, h3, h4, f1, f2, st, f3, f4, hn ▸ f5⟩⟩,
     let ⟨ys, hy, hys⟩ := h.opt
     ⟨ys, hn ▸ hy, fun q hq hk => hn ▸ hys q hq hk⟩,
     by unfold StoreLog; rw [hn]; exact h.store, fun P hP => h.eadm P (hn ▸ hP),
@@ -1817,9 +1866,10 @@ private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.
     rw [hnd] at hR
     obtain ⟨qs, hq, hqs⟩ := hR
     refine ⟨qs, by rw [hac]; exact hq, fun q hm hk => ?_⟩
-    obtain ⟨hct, hqt, hRT⟩ := hqs q hm hk
+    obtain ⟨hct, hqt, hRT, hqf⟩ := hqs q hm hk
     refine ⟨_, hmem, _, rfl, hct, hRT, fun x hx => hx, fun x hx => hac ▸ hS.1 x hx, rfl,
-      fun hb => hqt ▸ (hτ hb.1 hb.2.1).2⟩
+      fun hb => hqt ▸ (hτ hb.1 hb.2.1).2, fun x hx => hx, fun _ x hx => hx, nd.fg, hqf,
+      fun X hX => hfg X.root X hX, Relation.ReflTransGen.refl⟩
   · have hO := AC.optimistic_step (sp := params L) nd.ac (Goldilocks.Node.frame nd) τ L.key c hc
     rw [hnd] at hO
     obtain ⟨qs, hq, hqs⟩ := hO

@@ -50,6 +50,27 @@ theorem lineKeptBy_iff {P : Beacon (Fintype.card V)} {z : Time} : LineKeptBy r P
       ∀ T ∈ HonestBlocks r, T.root = a.target.root →
         Goldilocks.Anc (HonestBlocks r) T P ∨ Goldilocks.Anc (HonestBlocks r) P T := Iff.rfl
 
+/-- **`P`'s line persists by `z` among horizon-honest seats**: `LineKeptBy` for the ballots
+whose signer is honest through the horizon. -/
+def LineKeptByHonest (r : (epbsSystem ep V).Run) (P : Beacon (Fintype.card V)) (z : Time) :
+    Prop :=
+  ∀ a j, EmittedAt r a j → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+    r.2.cutTime (j + 1) ≤ z → P.slot ≤ a.slot →
+    ∀ T ∈ HonestBlocks r, T.root = a.target.root →
+      Goldilocks.Anc (HonestBlocks r) T P ∨ Goldilocks.Anc (HonestBlocks r) P T
+
+theorem lineKeptByHonest_iff {P : Beacon (Fintype.card V)} {z : Time} :
+    LineKeptByHonest r P z ↔
+      ∀ a j, EmittedAt r a j → r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+        r.2.cutTime (j + 1) ≤ z → P.slot ≤ a.slot →
+        ∀ T ∈ HonestBlocks r, T.root = a.target.root →
+          Goldilocks.Anc (HonestBlocks r) T P ∨ Goldilocks.Anc (HonestBlocks r) P T := Iff.rfl
+
+/-- `LineKeptBy` restricts to the horizon-honest seats. -/
+theorem LineKeptBy.honest {P : Beacon (Fintype.card V)} {z : Time} (h : LineKeptBy r P z) :
+    LineKeptByHonest r P z :=
+  fun a j ha _ => h a j ha
+
 /-- **The joint carry in a drained run**: every high joint lock of slot at least `σ = slot(g) + 3`
 is carried by every later honest ballot cast by `z`. -/
 theorem highCarry_of_drained (hv : (epbsSystem ep V).Valid r)
@@ -86,17 +107,18 @@ theorem rootsComparable_high (hv : (epbsSystem ep V).Valid r)
     (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
     (hVoted : LineVotedBy r P z) {l : Lock} {n : Nat}
     (hl : HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n)
-    (hkept : ∀ c jc, EmittedAt r c jc → jc < n → P.slot ≤ c.slot →
+    (hkept : ∀ c jc, EmittedAt r c jc → r.2.point.HonestAt (r.2.key c.signer) r.2.horizon →
+      jc < n → P.slot ≤ c.slot →
       ∀ T ∈ HonestBlocks r, T.root = c.target.root →
         Goldilocks.Anc (HonestBlocks r) T P ∨ Goldilocks.Anc (HonestBlocks r) P T) :
     RootsComparable r l.target.root P.root := by
   have hcoh := heldBlocks_coherent hv hnc
   have hsub := honestBlocks_subset_held (r := r)
-  obtain ⟨c, jc, hjc, hc, hcs, hcl⟩ := countedBefore_iff.mp (countedBefore_high hv hF) l n hl
+  obtain ⟨c, jc, hjc, hc, hcs, hcl, hcH⟩ := countedBallot_joint hv hF (highLock_iff.mp hl).1
   by_cases hs : P.slot ≤ l.slot
   · obtain ⟨R, hR, hRr, T, hT, hTr, hRT⟩ := ballotAbove_iff.mp hcl
     have hcmp := comparable_of_anc_comparable (hcoh.1.mono hsub) hRT
-      (hkept c jc hc hjc (hcs ▸ hs) T hT hTr)
+      (hkept c jc hc hcH hjc (hcs ▸ hs) T hT hTr)
     rw [rootsComparable_iff]
     intro X hX hXr Y hY hYr
     obtain rfl : R = X := hcoh.1 (hsub hR) hX (hRr.trans hXr.symm)
@@ -108,7 +130,24 @@ theorem rootsComparable_high (hv : (epbsSystem ep V).Valid r)
 
 /-- **Honest attestations above the reset height name blocks on `P`'s line** before every cut no
 later than `z`: each is sourced by a high joint lock held by then (`attSourcedByLock_high`),
-comparable with `P` (`rootsComparable_high`; its counted ballot is cast by `z`). -/
+comparable with `P` (`rootsComparable_high`; its counted ballot is cast by `z` by a seat honest
+through the horizon, so `P`'s line need only be kept among those seats). -/
+theorem honestTargetsOnLine_of_drained' (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    (hVoted : LineVotedBy r P z) (hLine : LineKeptByHonest r P z) {k : Nat}
+    (hk : k ≤ r.2.events.length) (hkz : r.2.cutTime k ≤ z) :
+    HonestTargetsOnLineBefore r (resetHeight r g) P k := by
+  refine honestTargetsOnLineBefore_of_lines (heldBlocks_coherent hv hnc)
+    (attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF))
+    fun l n hn hl => ?_
+  refine rootsComparable_high hv hnc hD hP hF hK hVoted hl fun c jc hc hcH hjc hcs => ?_
+  exact hLine c jc hc hcH ((cutTime_le hv (by omega) (hn.trans hk)).trans
+    ((cutTime_le hv hn hk).trans hkz)) hcs
+
+/-- `honestTargetsOnLine_of_drained'` with `P`'s line kept among all honest ballots. -/
 theorem honestTargetsOnLine_of_drained (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
@@ -116,13 +155,8 @@ theorem honestTargetsOnLine_of_drained (hv : (epbsSystem ep V).Valid r)
     (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
     (hVoted : LineVotedBy r P z) (hLine : LineKeptBy r P z) {k : Nat}
     (hk : k ≤ r.2.events.length) (hkz : r.2.cutTime k ≤ z) :
-    HonestTargetsOnLineBefore r (resetHeight r g) P k := by
-  refine honestTargetsOnLineBefore_of_lines (heldBlocks_coherent hv hnc)
-    (attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF))
-    fun l n hn hl => ?_
-  refine rootsComparable_high hv hnc hD hP hF hK hVoted hl fun c jc hc hjc hcs => ?_
-  exact hLine c jc hc ((cutTime_le hv (by omega) (hn.trans hk)).trans
-    ((cutTime_le hv hn hk).trans hkz)) hcs
+    HonestTargetsOnLineBefore r (resetHeight r g) P k :=
+  honestTargetsOnLine_of_drained' hv hnc hD hP hF hK hVoted hLine.honest hk hkz
 
 /-- **`P`'s line is FG-viable at every honest cut no later than `z`** (`fg_line_viable_step` with
 `honestTargetsOnLine_of_drained`): for H's G1/G3 persistence. -/
@@ -213,7 +247,7 @@ theorem postResetHighFastOnCarrier_of_drained (hv : (epbsSystem ep V).Valid r)
   have hc := rootsComparable_high hv hnc hD hP hF hK hVoted
     (highLock_iff.mpr ⟨jointLock_iff.mpr (Or.inl (honestFastLock_iff.mpr ⟨hi, v, hvi, hl, hf, hσ⟩)),
       hlh⟩)
-    fun c jc hc _ hcs => hLine _ c jc hc le_rfl hcs
+    fun c jc hc _ _ hcs => hLine _ c jc hc le_rfl hcs
   rcases rootsComparable_iff.mp hc X (hheld hX) hXr Y (hheld hY) hYr with h | h
   · exact Or.inl (store_anc_of_held_anc hcoh h hY)
   · exact Or.inr (store_anc_of_held_anc hcoh h hX)

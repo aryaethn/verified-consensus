@@ -1,0 +1,120 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.RegularSupport
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Lemmas.Tactic.Linarith
+import Mathlib.Tactic.Ring
+
+public section
+
+/-! # An honest regular read counts an honest majority of its participants
+
+`HonestReadMajority` in a drained run. Each seat of slot `s`'s HEAD committee honest at the
+horizon casts a slot-`s` HEAD; an honest regular read of slot `s` holds and supports it
+(`regular_read_supports_honest_cast`), and holds no other ballot of that seat, since every held
+ballot of an honest signer was emitted (`pool_ballot_emitted`) and honest seats emit once per
+slot (`honestEmitsOnce_of_run`). Every participant is a seat (`seated_atCut`), and fewer than half
+of the seats are faulty by the horizon (`seatHonestMajority_of_healthy`), so the honest seats are
+more than half of the participants (stock: Goldilocks/Lemmas/Growing/Healing/Clean/
+ResetSuppliers.lean, `honest_votes_carry_reset_at`). -/
+
+namespace Consensus.EpbsGoldilocks
+
+open Family
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- **`HonestReadMajority` from the honest seats' casts** in a drained run: given that every
+seat of slot `s`'s HEAD committee honest at the horizon emits a slot-`s` HEAD, whenever
+`g ≤ ts(s-1)` and the freeze `ts(s) + 3Δ` is within `z`. -/
+theorem honestReadMajority_of_casts (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z)
+    (hcast : ∀ s, 1 ≤ s → g ≤ 4 * r.1.ΔAC * (s - 1 : Nat) →
+      4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z → ∀ k ∈ r.2.sel (.c1 s),
+        r.2.point.HonestAt (r.2.key k) r.2.horizon →
+        ∃ a j, EmittedAt r a j ∧ a.signer = k ∧ a.slot = s) :
+    HonestReadMajority r g z := by
+  classical
+  refine honestReadMajority_iff.mpr fun v i q s hi hvh hq hk hs hs1 hg hdz hFB hShape => ?_
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hnet : NetService r g z := hD.2.2.2.1.1
+  have hzH : z ≤ r.2.horizon := hD.2.2.2.2.2
+  have hss : (4 * r.1.ΔAC * (s - 1 : Nat) : Time) ≤ 4 * r.1.ΔAC * s :=
+    mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.sub_le s 1) (by linarith)
+  have hgs : g ≤ 4 * r.1.ΔAC * s := hg.trans hss
+  -- the read: at `ts(s) + 6Δ`, its held ballots pooled after the event
+  obtain ⟨-, -, -, hqt, A, hR, -, hAU, -, -⟩ := regular_event hv v hq hk
+  obtain ⟨htime, -, -, -, hheldP, -⟩ := AC.regTally_iff.mp hR
+  rw [hs] at htime
+  have hS6 : (4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC : Time) =
+      4 * r.1.ΔAC * s + 6 * r.1.ΔAC := by push_cast; ring
+  have hqt' : 4 * r.1.ΔAC * s + 6 * r.1.ΔAC ≤ r.2.cutTime (i + 1) := by
+    have h : q.time ≤ evtTime r i := hqt
+    have h' : q.time = 4 * r.1.ΔAC * s + 6 * r.1.ΔAC := htime.trans hS6
+    change _ ≤ evtTime r i
+    linarith
+  have pooled : ∀ b ∈ q.heads.held,
+      ∃ w, (b, w) ∈ (Reads.atCut r v (i + 1)).node.ac.heads ∧ b.slot = s := by
+    intro b hb
+    obtain ⟨w, hw, hbs⟩ := hheldP b hb
+    exact ⟨w, hAU _ hw, hbs.trans hs⟩
+  have hcutH : r.2.cutTime (i + 1) ≤ r.2.horizon := by
+    change evtTime r i ≤ _
+    rw [evtTime_of (List.getElem?_eq_getElem hi)]
+    exact (hv.in_horizon _ (List.getElem_mem hi)).2
+  -- each honest seat holds exactly one held, supported, honestly emitted ballot
+  let H := (r.2.sel (.c1 s)).filter fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon
+  have seat : ∀ k ∈ H, ∃ a ∈ q.heads.held, a.signer = k ∧ a.slot = s ∧ a ∈ q.heads.support ∧
+      (∀ a' ∈ q.heads.held, a'.signer = k → a' = a) ∧ ∃ j ≤ i, EmittedAt r a j := by
+    intro k hkH
+    obtain ⟨hkS, hkh⟩ := Finset.mem_filter.mp hkH
+    obtain ⟨a, j, ha, hak, has⟩ := hcast s hs1 hg hdz k hkS hkh
+    obtain ⟨q₁, hq₁, he₁, hh₁⟩ := emittedAt_iff.mp ha
+    have uniq : ∀ a' ∈ q.heads.held, a'.signer = k → a' = a := by
+      intro a' ha' hk'
+      obtain ⟨w, hw, hs'⟩ := pooled a' ha'
+      obtain ⟨j', -, he'⟩ := pool_ballot_emitted hv (i := i + 1) hi hw (by
+        rw [hk']; exact fun hf => hkh (r.2.point.faultyAt_mono hcutH hf))
+      exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) a' a j' j he' ha
+        (hk'.trans hak.symm) (hs'.trans has.symm)
+    have hjle : j ≤ i := by
+      by_contra hn
+      have hjl := emittedAt_lt_length hv ha
+      have h1 := cutTime_le hv (show i + 1 ≤ j + 1 by omega) (by omega)
+      have h2 := (emittedAt_time hv ha).2
+      rw [has] at h2
+      linarith
+    rcases regular_read_supports_honest_cast hv hnc hnet hq₁ he₁ hh₁ has hgs hq hk hs hvh hdz
+        (fun B hB hBr => hFB a j ha has B hB hBr) (fun B hB hBr => hShape a j ha has B hB hBr)
+      with ⟨hh, hsu⟩ | ⟨a₁, h₁, a₂, h₂, h12, -, -, hs1', hs2', -, -⟩
+    · exact ⟨a, hh, hak, has, hsu, uniq, j, hjle, ha⟩
+    · exact absurd ((uniq a₁ h₁ (hs1'.trans hak)).trans (uniq a₂ h₂ (hs2'.trans hak)).symm) h12
+  refine ⟨H, fun k hk => ?_, ?_, seat⟩
+  · obtain ⟨a, ha, hak, -⟩ := seat k hk
+    exact Finset.mem_image.mpr ⟨a, ha, hak⟩
+  -- participants are seats, fewer than half of them faulty
+  have hsub : q.heads.participants ⊆ r.2.sel (.c1 s) := by
+    intro k hk
+    obtain ⟨b, hb, rfl⟩ := Finset.mem_image.mp hk
+    obtain ⟨w, hw, hbs⟩ := pooled b hb
+    exact hbs ▸ (Compat.seated_iff.mp (Compat.seated_atCut hv v (i + 1))).2 _ hw
+  have hcard : (r.2.sel (.c1 s)).card = min (Fintype.card V) ep.headSeats := by
+    have h := (show r.2.ExecutionValid from hv).selValid (.c1 s)
+    change (r.2.sel (.c1 s)).card = min ep.headSeats (Fintype.card V) at h
+    rw [h, min_comm]
+  have hne : (r.2.sel (.c1 s)).Nonempty := Finset.card_pos.mp (by
+    rw [hcard]; exact lt_min (Fintype.card_pos_iff.mpr ⟨v⟩) ep.headSeats_pos)
+  have hSM := seatHonestMajority_iff.mp (seatHonestMajority_of_healthy hD.2.2.1 (s := s)
+    (max_le (by linarith) (by positivity)) (by linarith)) hne
+  have hsplit := Finset.card_filter_add_card_filter_not
+    (s := r.2.sel (.c1 s)) (fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon)
+  have hle := Finset.card_le_card hsub
+  change q.heads.participants.card < 2 * ((r.2.sel (.c1 s)).filter
+    fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon).card
+  omega
+
+end Consensus.EpbsGoldilocks
+
+end
