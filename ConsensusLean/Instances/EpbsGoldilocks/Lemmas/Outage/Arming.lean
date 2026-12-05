@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head
@@ -21,6 +23,7 @@ import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 public section
@@ -161,28 +164,6 @@ theorem regular_arms_slow_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   exact List.mem_append_left _ (List.mem_append_right _ (List.mem_singleton_self _))
 
 open Classical in
-/-- The saved row belongs to the tally, not to the confirmation record: a veto
-does not erase it, and an update for a different label cannot overwrite it. -/
-theorem regular_saved {sp : Goldilocks.AC.ACParams} {A : State sp.n}
-    {Φ : Frame sp.n} {t : Time} (s : Nat) :
-    (regular sp A Φ t s).saved = Function.update A.saved (s : Int)
-      (Confirmation.getConfirmation Φ s
-        { A.headView Φ s ⊤ with
-          support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support }) := by
-  unfold regular
-  dsimp only
-  split
-  · rename_i h
-    rw [h]
-  · rename_i x h
-    rw [h]
-    dsimp only
-    split
-    · rfl
-    · unfold record
-      split <;> rfl
-
-open Classical in
 /-- A joined regular tick keeps the locks and saved rows of the regular update.
 The subsequent PTC walk supplies a tally and a duty head, not a persistent unlock. -/
 theorem tick_keeps_regular {sp : Goldilocks.AC.ACParams} {A : State sp.n}
@@ -201,84 +182,6 @@ theorem tick_keeps_regular {sp : Goldilocks.AC.ACParams} {A : State sp.n}
   rw [ite_eq_right (not_not_intro hjoin), hslot, ite_eq_right hnot, ite_eq_left ht,
     ite_eq_right (Nat.succ_ne_zero s), Nat.add_sub_cancel]
   split <;> exact ⟨rfl, rfl⟩
-
-private theorem optimistic_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
-    (Φ : Frame sp.n) (t : Time) : (optimistic sp A Φ t).saved = A.saved := by
-  classical
-  unfold optimistic
-  dsimp only
-  split <;> split_ifs <;> first | rfl | (unfold record; split <;> rfl)
-
-private theorem receive_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
-    (t : Time) (m : Message sp.n) : (receive sp A t m).saved = A.saved := by
-  cases m <;> simp only [receive] <;> (try split) <;> rfl
-
-private theorem tryHead_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
-    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
-    (tryHead sp A Φ t self).1.saved = A.saved := by
-  classical
-  unfold tryHead
-  dsimp only
-  split
-  · rfl
-  split
-  · rfl
-  split
-  · rfl
-  rw [optimistic_saved, receive_saved]
-  rfl
-
-/-- A saved regular result is not erased by a restart, receipt, or HEAD cast.
-Only a joined regular tick of this very label may overwrite the row. -/
-theorem step_keeps_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
-    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) (c : (epbsAC sp).Call) (j : Int)
-    (other : c = .tick → joined sp (eraseState A) t →
-      t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ j) :
-    ((epbsAC sp).step self A Φ t c).1.saved j = A.saved j := by
-  classical
-  cases c with
-  | message m =>
-    change Message sp.n at m
-    change (tryHead sp (optimistic sp (receive sp (eraseState A) t m) (eraseFrame Φ) t)
-      (eraseFrame Φ) t self).1.saved j = _
-    rw [tryHead_saved, optimistic_saved, receive_saved]
-    rfl
-  | block B =>
-    let S := eraseState A
-    let D := eraseBlock B
-    let U := if ∃ C u, (C, u) ∈ S.blocks ∧ C.root = D.root then S else
-        {S with blocks := (D, t) :: S.blocks}
-    change (tryHead sp (optimistic sp U (eraseFrame Φ) t) (eraseFrame Φ) t self).1.saved j = _
-    rw [tryHead_saved, optimistic_saved]
-    unfold U
-    split <;> rfl
-  | toFG | restart => rfl
-  | proposal =>
-    change (proposal sp (eraseState A) (eraseFrame Φ) t).1.saved j = _
-    unfold proposal
-    split <;> rfl
-  | tick =>
-    change (tick sp (eraseState A) (eraseFrame Φ) t self).1.saved j = _
-    unfold tick
-    dsimp only
-    split
-    · rfl
-    · rename_i hjoin
-      split
-      · rw [tryHead_saved]; rfl
-      · split
-        · rename_i hphase
-          have hne := other rfl (not_not.mp hjoin) hphase
-          generalize hU : (if sp.slot t = 0 then eraseState A else
-            regular sp (eraseState A) (eraseFrame Φ) t (sp.slot t - 1)) = U
-          have hsave : U.saved j = A.saved j := by
-            rw [← hU]
-            split
-            · rfl
-            · rw [regular_saved, Function.update_of_ne (Ne.symm hne)]
-              rfl
-          split <;> exact hsave
-        · rfl
 
 open Classical in
 /-- A live lock stays above the protected node across unlock if the batch does not
@@ -388,239 +291,6 @@ open Model
 
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
   {r : (epbsSystem ep V).Run}
-
-/-- The saved row is unchanged at an actual logged call, unless it can write
-that exact label's regular confirmation. -/
-theorem logged_call_keeps_saved (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
-    {e : LogEntry (Family.params (Reads.atCut r y i))}
-    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
-    (he : e ∈ eventLog r y i) (hcut : e.cut = .ac ℓ) (s : Int)
-    (other : let sp := Family.params (Reads.atCut r y i)
-      let t := evtTime r i
-      ℓ.call = .tick → AC.joined sp (eraseState e.acPre) t →
-        t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ s) :
-    e.acPost.saved s = e.acPre.saved s := by
-  obtain ⟨self, hs⟩ := eventLog_ac_step r hv he hcut
-  have h := AC.step_keeps_saved e.acPre ℓ.frame (evtTime r i) self ℓ.call s other
-  rwa [hs] at h
-
-section SavedRow
-
-open Family
-
-variable {p : Public} (s : Int)
-
-private def savedRow (L : Local ep p) := L.node.ac.saved s
-
-private theorem onMessage_savedRow (L : Local ep p) (m : Message p.n) :
-    savedRow s (publish L none (Goldilocks.Node.onMessage L.key L.node L.time m)) =
-      savedRow s L :=
-  AC.step_keeps_saved L.node.ac (Goldilocks.Node.frame L.node) L.time L.key
-    (.message m) s (by intro h; cases h)
-
-private theorem onBlock_savedRow (L : Local ep p) (B : Beacon p.n) :
-    (Goldilocks.Node.onBlock L.key L.node L.time B).1.ac.saved s = savedRow s L := by
-  classical
-  unfold Goldilocks.Node.onBlock
-  split
-  · rfl
-  split
-  · rfl
-  rename_i fg _
-  exact AC.step_keeps_saved L.node.ac (Goldilocks.Node.frame {L.node with fg}) L.time L.key
-    (.block B) s (by intro h; cases h)
-
-set_option backward.isDefEq.respectTransparency false in
-private theorem ingest_savedRow (L : Local ep p) (o : Wire.Object p.n)
-    (ds : List (Wire.Item p.n × Nat)) : savedRow s (ingest L o ds) = savedRow s L := by
-  classical
-  unfold ingest
-  dsimp only
-  split
-  · rfl
-  split
-  · rfl
-  split
-  · rfl
-  split
-  · rfl
-  split
-  · split
-    · exact onMessage_savedRow s _ _
-    · rfl
-  · split <;> rfl
-  · rfl
-  · rename_i i _
-    split
-    · rename_i k j digest _ _
-      split
-      · let B := i.beacon ep.genesisRoot digest k
-        let held := i.header.heads.held.filter fun v => v.slot + 1 = j
-        let decl := Function.update L.node.ac.declarations B.root
-          (⟨held, i.header.heads.support ∩ held⟩ : Declaration p.n Node)
-        let U : Local ep p := {L with
-          seen := o :: L.seen
-          node := {L.node with ac := {L.node.ac with declarations := decl}}}
-        split <;> exact onBlock_savedRow s U B
-      · rfl
-    · rfl
-
-private theorem release_savedRow (L : Local ep p) : savedRow s (release L) = savedRow s L := by
-  unfold release
-  dsimp only
-  split <;> rfl
-
-set_option backward.isDefEq.respectTransparency false in
-private theorem retry_savedRow (L : Local ep p) (k : Nat) :
-    savedRow s (retry k L) = savedRow s L := by
-  induction k generalizing L with
-  | zero => rfl
-  | succ k ih =>
-    unfold retry
-    split
-    · rfl
-    · rw [ih, release_savedRow, ingest_savedRow]
-      rfl
-
-set_option backward.isDefEq.respectTransparency false in
-private theorem process_savedRow (L : Local ep p) (o : Wire.Object p.n)
-    (ds : List (Wire.Item p.n × Nat)) : savedRow s (process L o ds) = savedRow s L := by
-  unfold process
-  apply List.foldlRecOn (motive := fun U => savedRow s U = savedRow s L) _ _
-    (show savedRow s (noteProposals L o.parts ds) = savedRow s L from rfl)
-  intro U hu x _
-  rwa [retry_savedRow, release_savedRow, ingest_savedRow]
-
-set_option backward.isDefEq.respectTransparency false in
-private theorem recordOwn_savedRow (L : Local ep p) (o : Wire.Object p.n)
-    (ds : List (Wire.Item p.n × Nat)) : savedRow s (recordOwn L o ds) = savedRow s L := by
-  let W := release (ingest (noteProposals L [o] ds) o ds)
-  have hw : savedRow s (retry (if L.atTick then 0 else W.pending.length) W) = savedRow s L := by
-    rw [retry_savedRow, show savedRow s W = _ from
-      (release_savedRow s _).trans (ingest_savedRow s (noteProposals L [o] ds) o ds)]
-    rfl
-  unfold recordOwn
-  dsimp only
-  generalize retry (if L.atTick then 0 else W.pending.length) W = U at hw ⊢
-  split
-  · split
-    · rw [retry_savedRow, onMessage_savedRow, hw]
-    · exact hw
-  · exact hw
-
-set_option backward.isDefEq.respectTransparency false in
-private theorem act_savedRow (L : Local ep p) (d : Duty)
-    (other : ∀ t, d = .tick t → t = (params L).ts ((params L).slot t) + 2 * (params L).Δ →
-      ↑((params L).slot t - 1) ≠ s) : savedRow s (act L d).1 = savedRow s L := by
-  cases d with
-  | tick t =>
-    exact AC.step_keeps_saved L.node.ac (Goldilocks.Node.frame L.node) t L.key .tick s
-      (fun _ _ => other t rfl)
-  | receive t =>
-    exact List.foldlRecOn (motive := fun U : Local ep p => savedRow s U = savedRow s L) L.inbox
-      (fun U (o, ds) => process U o ds) (Eq.refl (savedRow s L))
-      (fun U h (o, ds) _ => (process_savedRow s U o ds).trans h)
-  | retry => exact retry_savedRow s L _
-  | release => exact release_savedRow s L
-  | propose j =>
-    have h := AC.step_keeps_saved L.node.ac (Goldilocks.Node.frame L.node) L.time L.key
-      .proposal s (by intro h; cases h)
-    simp only [act]
-    split <;> exact h
-  | offer j => simp only [act]; split <;> rfl
-  | attest => simp only [act]; split <;> (try split) <;> (try split) <;> rfl
-
-omit [DecidableEq V] in
-private theorem tick_duty_time (E : Env V) {t u : Time} (hd : Duty.tick u ∈
-    (Model.protoOf (epbsFamily ep) E).duties t) : u = t := by
-  classical
-  change Duty.tick u ∈ [.tick t] ++ (if _ then [.propose _] else []) ++
-    (if _ then [.offer _] else []) ++ [.receive t, .release, .attest, .retry] at hd
-  split_ifs at hd <;> simpa using hd
-
-set_option backward.isDefEq.respectTransparency false in
-private theorem savedRow_succ (y : V) {i : Nat} {e}
-    (he : r.2.events[i]? = some e)
-    (other : ∀ t, e = .tick y t →
-      let sp := params (Reads.atCut r y i)
-      t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ s) :
-    savedRow s (Reads.atCut r y (i+1)) = savedRow s (Reads.atCut r y i) := by
-  let Q : Local ep (pubOf r.1) → Prop := fun L => savedRow s L = savedRow s (Reads.atCut r y i)
-  have hr (L : Local ep (pubOf r.1)) o ds (h : Q L) : Q (recordOwn L o ds) :=
-    (recordOwn_savedRow s L o ds).trans h
-  change Q (r.2.stateBefore (i+1) y).st
-  rw [r.2.stateBefore_succ he]
-  by_cases hw : e.node = y
-  · cases e with
-    | tick w t =>
-      change w = y at hw
-      subst w
-      rw [Run.step, Function.update_self]
-      refine r.2.tick_invariant Q _ y t ?_ (fun L o ds _ => hr L o ds) rfl
-      intro L d hd hL
-      refine (act_savedRow s L d ?_).trans hL
-      intro u hdu
-      subst d
-      rw [tick_duty_time r.1 hd]
-      exact other t rfl
-    | deliver w o t =>
-      change w = y at hw
-      subst w
-      rw [Run.step, Function.update_self]
-      refine r.2.deliver_invariant Q _ y o t ?_ (fun L x ds _ => hr L x ds) rfl
-      intro L d hd hL
-      refine (act_savedRow s L d ?_).trans hL
-      intro u hdu
-      subst d
-      change Duty.tick u ∈ [.receive t, .release] at hd
-      simp at hd
-    | restart w u =>
-      change w = y at hw
-      subst w
-      rw [Run.step, Function.update_self]
-      rfl
-  · cases e <;> simp only [Event.node] at hw <;>
-      rw [Run.step, Function.update_of_ne (Ne.symm hw)] <;> rfl
-
-/-- A saved regular result is durable across a segment without a regular
-tick for that row. The half-open interval contains the intervening events. -/
-theorem saved_eq_between_cuts (y : V) {a b : Nat} (hab : a ≤ b) (hb : b ≤ r.2.events.length)
-    (other : ∀ i, a ≤ i → i < b → ∀ t, r.2.events[i]? = some (.tick y t) →
-      let sp := params (Reads.atCut r y i)
-      t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ s) :
-    (Reads.atCut r y b).node.ac.saved s = (Reads.atCut r y a).node.ac.saved s := by
-  induction b, hab using Nat.le_induction with
-  | base => rfl
-  | succ b hab ih =>
-    have hlt : b < r.2.events.length := hb
-    have he : r.2.events[b]? = some r.2.events[b] := List.getElem?_eq_getElem hlt
-    have hs := savedRow_succ s y he (fun t ht =>
-      other b hab (Nat.lt_succ_self b) t (he.trans (congrArg some ht)))
-    exact hs.trans (ih (Nat.le_of_lt hlt) (fun i hai hib => other i hai (Nat.lt_succ_of_lt hib)))
-
-/-- Positive labels have exactly one possible writing time. Once that tick
-has occurred, uniqueness of events rules out another write, even on restart. -/
-theorem saved_eq_after_gate (hv : (epbsSystem ep V).Valid r) (y : V) {j a b : Nat}
-    (hj : 0 < j) (hab : a + 1 ≤ b) (hb : b ≤ r.2.events.length)
-    (he : r.2.events[a]? = some (.tick y (4 * r.1.ΔAC * j + 6 * r.1.ΔAC))) :
-    (Reads.atCut r y b).node.ac.saved j = (Reads.atCut r y (a+1)).node.ac.saved j := by
-  apply saved_eq_between_cuts _ y hab hb
-  intro i hai _ t ht sp hphase hlabel
-  have hlabel' : (sp.slot t - 1 : Nat) = j := by exact_mod_cast hlabel
-  have hslot : sp.slot t = j + 1 := by omega
-  have ht' : t = 4 * r.1.ΔAC * j + 6 * r.1.ΔAC := by
-    rw [hslot] at hphase
-    change t = 4 * r.1.ΔAC * ↑(j + 1 : Nat) + 2 * r.1.ΔAC at hphase
-    rw [hphase]
-    push_cast
-    ring
-  subst t
-  obtain ⟨hl, hg⟩ := List.getElem?_eq_some_iff.mp he
-  obtain ⟨hi, hgi⟩ := List.getElem?_eq_some_iff.mp ht
-  have := (List.Nodup.getElem_inj_iff hv.nodup (hi := hl) (hj := hi)).mp (hg.trans hgi.symm)
-  omega
-
-end SavedRow
 
 private theorem restart_bounded (y : V) (b : Time) (i : Nat)
     (h : ∀ k < i, ∀ u, r.2.events[k]? = some (.restart y u) → u ≤ b) :
@@ -788,6 +458,21 @@ theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {
     exact restart_le_of_awake_tick hv hi (fun u hu hg' => awake u hu (hg'.trans ht))
   obtain ⟨hl, hs⟩ := AC.tick_keeps_regular L.key hjoin hslot hphase (Φ := eraseFrame f)
   exact ⟨i, _, _, hic, htick, hlog, rfl, rfl, hjoin, hslot, hl, hs⟩
+
+open Classical in
+/-- The saved field of the first awake tick call is the saved field at the
+next engine cut. Later duties of that tick do not perform a second write. -/
+theorem saved_of_first_tick_call (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
+    {t : Time} (he : r.2.events[i]? = some (.tick y t)) (haw : r.1.awake y t)
+    {e : LogEntry (Family.params (Reads.atCut r y i))} (hlog : (eventLog r y i)[0]? = some e)
+    (s : Int) : (Reads.atCut r y (i+1)).node.ac.saved s = e.acPost.saved s := by
+  have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
+    rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+    exact Finset.mem_univ _
+  have hf := eventLog_tick_first r y i t he haw hsel
+  rw [← List.head?_eq_getElem?, hf] at hlog
+  obtain rfl := Option.some.inj hlog
+  exact saved_after_tick_duty s hv y he haw
 
 open Classical Goldilocks.AC in
 /-- Conditional arming at an actual joined gate: the read must either already
@@ -1233,6 +918,72 @@ theorem full_source_of_supporting_head {avail : PayloadId → Time → Prop}
       ⟨A, Φ, self, e, he, hvote, hDC ▸ hB, henv, hobs⟩
   · exact full_source_of_strict_ancestor hv clean adm hlen hnonneg hx hbefore hiT hT
       hC hstored hpath (Ne.symm heq)
+
+/-- Clean run ancestry ending at a held root is present in the holder's
+durable FG store. The proof goes backwards using the child's committed parent
+and payload binding, and does not assume that whole wire headers are equal. -/
+theorem run_extends_in_heldTree (hv : (epbsSystem ep V).Valid r)
+    (clean : ¬ (epbsSystem ep V).Excuse r) {x : V} {i : Nat} (hi : HonestCut r x i)
+    {a b : Node} (h : RunExtends r a b)
+    (hb : ∃ B ∈ (Reads.atCut r x i).node.fg.tree, B.root = b.root) :
+    Extends ⟨eraseBlock '' (Reads.atCut r x i).node.fg.tree,
+      eraseBlock (Goldilocks.Node.frame (Reads.atCut r x i).node).F, ∅⟩ a b := by
+  let L := Reads.atCut r x i
+  let tree := eraseBlock '' L.node.fg.tree
+  let Ψ : Frame (Fintype.card V) := ⟨tree, eraseBlock (Goldilocks.Node.frame L.node).F, ∅⟩
+  have hacc := Goldilocks.Store.accepted_tree _ _ _ _
+    ((AC.nodeChain_iff.mp (Family.nodeChain_atCut r x i)).1)
+  have parent {C : Beacon (Fintype.card V)} (hC : C ∈ L.node.fg.tree) {pr : Nat}
+      (hp : C.parent = some pr) : ∃ P ∈ L.node.fg.tree, P.root = pr := by
+    rcases (hacc.2.2.2 C hC).cases_tail with hg | ⟨P, _, hP⟩
+    · subst hg
+      simp [Goldilocks.Params.genesisBlock] at hp
+    · exact ⟨P, hP.1, Option.some.inj (hP.2.2.symm.trans hp)⟩
+  obtain ⟨G, _, h⟩ := h
+  change Extends Ψ a b
+  suffices ∀ {a'}, Extends ⟨HonestBlocks r, G, ∅⟩ a' b →
+      (∃ B ∈ L.node.fg.tree, B.root = b.root) →
+      Extends Ψ a' b ∧ ∃ B ∈ L.node.fg.tree, B.root = a'.root by exact (this h hb).1
+  intro a' h' hb'
+  induction h' using Relation.ReflTransGen.head_induction_on with
+  | refl => exact ⟨.refl, hb'⟩
+  | @head u v he _ ih =>
+    obtain ⟨htail, D, hD, hDr⟩ := ih
+    obtain ⟨B, hB, hBr, hs | ⟨hv', C, hC, hCr, hbind⟩⟩ := he
+    · refine ⟨Relation.ReflTransGen.head ?_ htail, D, hD, hDr.trans (hs.2.1.trans hBr)⟩
+      exact ⟨eraseBlock D, ⟨D, hD, rfl⟩, hDr.trans (hs.2.1.trans hBr),
+        Or.inl ⟨hs.1, hDr.symm, hs.2.2⟩⟩
+    · have hCD := honestBlocks_same_header hv clean hC (honestBlocks_of_cut hv hi hD)
+        (hCr.trans hDr.symm)
+      have hpar : D.parent = some B.root :=
+        (congrArg (·.parent) hCD.symm).trans hbind.1
+      obtain ⟨P, hP, hPr⟩ := parent hD hpar
+      have hBP := honestBlocks_same_header hv clean hB (honestBlocks_of_cut hv hi hP) hPr.symm
+      have hbind' : ChildBinds (eraseBlock B) (eraseBlock C) u.status := hbind
+      rw [hBP, hCD] at hbind'
+      refine ⟨Relation.ReflTransGen.head ?_ htail, P, hP, hPr.trans hBr⟩
+      exact ⟨eraseBlock P, ⟨P, hP, rfl⟩, hPr.trans hBr,
+        Or.inr ⟨hv', eraseBlock D, ⟨D, hD, rfl⟩, hDr, hbind'⟩⟩
+
+/-- Source a strict FULL ancestor along the prefix kernel's run-wide path. The
+sender's durable store suffices even if its cast frame pruned that ancestor. -/
+theorem full_source_of_run_ancestor {avail : PayloadId → Time → Prop}
+    (hv : (epbsSystem ep V).Valid r) (clean : ¬ (epbsSystem ep V).Excuse r)
+    (adm : Admissible ep r avail) {x : V} {i : Nat} {T : Time}
+    {C : Beacon (Fintype.card V)} {a : Node}
+    (hi : i < r.2.events.length) (hx : r.2.point.HonestAt x (evtTime r i))
+    (hiT : evtTime r i ≤ T) (hT : T ≤ r.2.horizon) (hC : C ∈ HonestBlocks r)
+    (hpath : RunExtends r ⟨C.root, .full⟩ a) (hne : (⟨C.root, .full⟩ : Node) ≠ a)
+    (htip : ∃ B ∈ (Reads.atCut r x (i + 1)).node.fg.tree, B.root = a.root) :
+    ∃ P j, P.Binds C id ∧ avail (payloadId C) T ∧
+      r.2.point.HonestAt x (evtTime r j) ∧ SendOrAdmitAt r x j (.envelope P) ∧
+      0 ≤ evtTime r j ∧ evtTime r j ≤ T := by
+  have hlen := Nat.succ_le_of_lt hi
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  exact full_source_of_strict_ancestor hv clean adm hlen
+    (hl.cutTime_mono 0 (i + 1) (Nat.zero_le _) hlen) hx
+    (fun k hk => Family.evtTime_le_evtTime hv (Nat.lt_succ_iff.mp hk) hi) hiT hT
+    hC (fun _ h => h) (run_extends_in_heldTree hv clean ⟨hlen, hx⟩ hpath htip) hne
 
 /-- Source a FULL ancestor from an actual sender tally. The sender's next cut
 retains both the tally frame and the input to the HEAD readiness check. -/

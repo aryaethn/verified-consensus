@@ -4,6 +4,11 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
 import ConsensusLean.ProtocolBlocks.Lemmas.Outage.GateSlot
 import ConsensusLean.Lemmas.Problem.Facts.Regimes
 import ConsensusLean.Lemmas.Tactic.Linarith
+public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Lemmas.Model.Candidates
+import ConsensusLean.Lemmas.Model.Laws
+import Mathlib.Tactic.Ring
 
 public section
 
@@ -289,6 +294,391 @@ theorem outage_fg_quorum_honest (h : OutagePolicy r T b₀ b₁) {t : Time}
   have hbound := Finset.card_le_card hsub
   rw [Finset.card_map] at hbound
   omega
+
+end Consensus.EpbsGoldilocks
+
+namespace Consensus.EpbsGoldilocks.AC
+
+open Goldilocks.AC (ETime)
+
+open Classical in
+/-- The saved row belongs to the tally, not to the confirmation record: a veto
+does not erase it, and an update for a different label cannot overwrite it. -/
+theorem regular_saved {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} (s : Nat) :
+    (regular sp A Φ t s).saved = Function.update A.saved (s : Int)
+      (Confirmation.getConfirmation Φ s
+        { A.headView Φ s ⊤ with
+          support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support }) := by
+  unfold regular
+  dsimp only
+  split
+  · rename_i h
+    rw [h]
+  · rename_i x h
+    rw [h]
+    dsimp only
+    split
+    · rfl
+    · unfold record
+      split <;> rfl
+
+private theorem optimistic_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) : (optimistic sp A Φ t).saved = A.saved := by
+  classical
+  unfold optimistic
+  dsimp only
+  split <;> split_ifs <;> first | rfl | (unfold record; split <;> rfl)
+
+private theorem receive_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (t : Time) (m : Message sp.n) : (receive sp A t m).saved = A.saved := by
+  cases m <;> simp only [receive] <;> (try split) <;> rfl
+
+private theorem tryHead_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
+    (tryHead sp A Φ t self).1.saved = A.saved := by
+  classical
+  unfold tryHead
+  dsimp only
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · rfl
+  rw [optimistic_saved, receive_saved]
+  rfl
+
+/-- A saved regular result is not erased by a restart, receipt, or HEAD cast.
+Only a joined regular tick of this very label may overwrite the row. -/
+theorem step_keeps_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) (c : (epbsAC sp).Call) (j : Int)
+    (other : c = .tick → joined sp (eraseState A) t →
+      t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ j) :
+    ((epbsAC sp).step self A Φ t c).1.saved j = A.saved j := by
+  classical
+  cases c with
+  | message m =>
+    change Message sp.n at m
+    change (tryHead sp (optimistic sp (receive sp (eraseState A) t m) (eraseFrame Φ) t)
+      (eraseFrame Φ) t self).1.saved j = _
+    rw [tryHead_saved, optimistic_saved, receive_saved]
+    rfl
+  | block B =>
+    let S := eraseState A
+    let D := eraseBlock B
+    let U := if ∃ C u, (C, u) ∈ S.blocks ∧ C.root = D.root then S else
+        {S with blocks := (D, t) :: S.blocks}
+    change (tryHead sp (optimistic sp U (eraseFrame Φ) t) (eraseFrame Φ) t self).1.saved j = _
+    rw [tryHead_saved, optimistic_saved]
+    unfold U
+    split <;> rfl
+  | toFG | restart => rfl
+  | proposal =>
+    change (proposal sp (eraseState A) (eraseFrame Φ) t).1.saved j = _
+    unfold proposal
+    split <;> rfl
+  | tick =>
+    change (tick sp (eraseState A) (eraseFrame Φ) t self).1.saved j = _
+    unfold tick
+    dsimp only
+    split
+    · rfl
+    · rename_i hjoin
+      split
+      · rw [tryHead_saved]; rfl
+      · split
+        · rename_i hphase
+          have hne := other rfl (not_not.mp hjoin) hphase
+          generalize hU : (if sp.slot t = 0 then eraseState A else
+            regular sp (eraseState A) (eraseFrame Φ) t (sp.slot t - 1)) = U
+          have hsave : U.saved j = A.saved j := by
+            rw [← hU]
+            split
+            · rfl
+            · rw [regular_saved, Function.update_of_ne (Ne.symm hne)]
+              rfl
+          split <;> exact hsave
+        · rfl
+
+end Consensus.EpbsGoldilocks.AC
+
+namespace Consensus.EpbsGoldilocks
+
+open Model
+
+variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+  {r : (epbsSystem ep V).Run}
+
+/-- The saved row is unchanged at an actual logged call, unless it can write
+that exact label's regular confirmation. -/
+theorem logged_call_keeps_saved (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (he : e ∈ eventLog r y i) (hcut : e.cut = .ac ℓ) (s : Int)
+    (other : let sp := Family.params (Reads.atCut r y i)
+      let t := evtTime r i
+      ℓ.call = .tick → AC.joined sp (eraseState e.acPre) t →
+        t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ s) :
+    e.acPost.saved s = e.acPre.saved s := by
+  obtain ⟨self, hs⟩ := eventLog_ac_step r hv he hcut
+  have h := AC.step_keeps_saved e.acPre ℓ.frame (evtTime r i) self ℓ.call s other
+  rwa [hs] at h
+
+section SavedRow
+
+open Family
+
+variable {p : Public} (s : Int)
+
+private def savedRow (L : Local ep p) := L.node.ac.saved s
+
+private theorem onMessage_savedRow (L : Local ep p) (m : Message p.n) :
+    savedRow s (publish L none (Goldilocks.Node.onMessage L.key L.node L.time m)) =
+      savedRow s L :=
+  AC.step_keeps_saved L.node.ac (Goldilocks.Node.frame L.node) L.time L.key
+    (.message m) s (by intro h; cases h)
+
+private theorem onBlock_savedRow (L : Local ep p) (B : Beacon p.n) :
+    (Goldilocks.Node.onBlock L.key L.node L.time B).1.ac.saved s = savedRow s L := by
+  classical
+  unfold Goldilocks.Node.onBlock
+  split
+  · rfl
+  split
+  · rfl
+  rename_i fg _
+  exact AC.step_keeps_saved L.node.ac (Goldilocks.Node.frame {L.node with fg}) L.time L.key
+    (.block B) s (by intro h; cases h)
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem ingest_savedRow (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : savedRow s (ingest L o ds) = savedRow s L := by
+  classical
+  unfold ingest
+  dsimp only
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · split
+    · exact onMessage_savedRow s _ _
+    · rfl
+  · split <;> rfl
+  · rfl
+  · rename_i i _
+    split
+    · rename_i k j digest _ _
+      split
+      · let B := i.beacon ep.genesisRoot digest k
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = j
+        let decl := Function.update L.node.ac.declarations B.root
+          (⟨held, i.header.heads.support ∩ held⟩ : Declaration p.n Node)
+        let U : Local ep p := {L with
+          seen := o :: L.seen
+          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        split <;> exact onBlock_savedRow s U B
+      · rfl
+    · rfl
+
+private theorem release_savedRow (L : Local ep p) : savedRow s (release L) = savedRow s L := by
+  unfold release
+  dsimp only
+  split <;> rfl
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem retry_savedRow (L : Local ep p) (k : Nat) :
+    savedRow s (retry k L) = savedRow s L := by
+  induction k generalizing L with
+  | zero => rfl
+  | succ k ih =>
+    unfold retry
+    split
+    · rfl
+    · rw [ih, release_savedRow, ingest_savedRow]
+      rfl
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem process_savedRow (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : savedRow s (process L o ds) = savedRow s L := by
+  unfold process
+  apply List.foldlRecOn (motive := fun U => savedRow s U = savedRow s L) _ _
+    (show savedRow s (noteProposals L o.parts ds) = savedRow s L from rfl)
+  intro U hu x _
+  rwa [retry_savedRow, release_savedRow, ingest_savedRow]
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem recordOwn_savedRow (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : savedRow s (recordOwn L o ds) = savedRow s L := by
+  let W := release (ingest (noteProposals L [o] ds) o ds)
+  have hw : savedRow s (retry (if L.atTick then 0 else W.pending.length) W) = savedRow s L := by
+    rw [retry_savedRow, show savedRow s W = _ from
+      (release_savedRow s _).trans (ingest_savedRow s (noteProposals L [o] ds) o ds)]
+    rfl
+  unfold recordOwn
+  dsimp only
+  generalize retry (if L.atTick then 0 else W.pending.length) W = U at hw ⊢
+  split
+  · split
+    · rw [retry_savedRow, onMessage_savedRow, hw]
+    · exact hw
+  · exact hw
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem act_savedRow (L : Local ep p) (d : Duty)
+    (other : ∀ t, d = .tick t → t = (params L).ts ((params L).slot t) + 2 * (params L).Δ →
+      ↑((params L).slot t - 1) ≠ s) : savedRow s (act L d).1 = savedRow s L := by
+  cases d with
+  | tick t =>
+    exact AC.step_keeps_saved L.node.ac (Goldilocks.Node.frame L.node) t L.key .tick s
+      (fun _ _ => other t rfl)
+  | receive t =>
+    exact List.foldlRecOn (motive := fun U : Local ep p => savedRow s U = savedRow s L) L.inbox
+      (fun U (o, ds) => process U o ds) (Eq.refl (savedRow s L))
+      (fun U h (o, ds) _ => (process_savedRow s U o ds).trans h)
+  | retry => exact retry_savedRow s L _
+  | release => exact release_savedRow s L
+  | propose j =>
+    have h := AC.step_keeps_saved L.node.ac (Goldilocks.Node.frame L.node) L.time L.key
+      .proposal s (by intro h; cases h)
+    simp only [act]
+    split <;> exact h
+  | offer j => simp only [act]; split <;> rfl
+  | attest => simp only [act]; split <;> (try split) <;> (try split) <;> rfl
+
+omit [DecidableEq V] in
+private theorem tick_duty_time (E : Env V) {t u : Time} (hd : Duty.tick u ∈
+    (Model.protoOf (epbsFamily ep) E).duties t) : u = t := by
+  classical
+  change Duty.tick u ∈ [.tick t] ++ (if _ then [.propose _] else []) ++
+    (if _ then [.offer _] else []) ++ [.receive t, .release, .attest, .retry] at hd
+  split_ifs at hd <;> simpa using hd
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem savedRow_succ (y : V) {i : Nat} {e}
+    (he : r.2.events[i]? = some e)
+    (other : ∀ t, e = .tick y t →
+      let sp := params (Reads.atCut r y i)
+      t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ s) :
+    savedRow s (Reads.atCut r y (i+1)) = savedRow s (Reads.atCut r y i) := by
+  let Q : Local ep (pubOf r.1) → Prop := fun L => savedRow s L = savedRow s (Reads.atCut r y i)
+  have hr (L : Local ep (pubOf r.1)) o ds (h : Q L) : Q (recordOwn L o ds) :=
+    (recordOwn_savedRow s L o ds).trans h
+  change Q (r.2.stateBefore (i+1) y).st
+  rw [r.2.stateBefore_succ he]
+  by_cases hw : e.node = y
+  · cases e with
+    | tick w t =>
+      change w = y at hw
+      subst w
+      rw [Run.step, Function.update_self]
+      refine r.2.tick_invariant Q _ y t ?_ (fun L o ds _ => hr L o ds) rfl
+      intro L d hd hL
+      refine (act_savedRow s L d ?_).trans hL
+      intro u hdu
+      subst d
+      rw [tick_duty_time r.1 hd]
+      exact other t rfl
+    | deliver w o t =>
+      change w = y at hw
+      subst w
+      rw [Run.step, Function.update_self]
+      refine r.2.deliver_invariant Q _ y o t ?_ (fun L x ds _ => hr L x ds) rfl
+      intro L d hd hL
+      refine (act_savedRow s L d ?_).trans hL
+      intro u hdu
+      subst d
+      change Duty.tick u ∈ [.receive t, .release] at hd
+      simp at hd
+    | restart w u =>
+      change w = y at hw
+      subst w
+      rw [Run.step, Function.update_self]
+      rfl
+  · cases e <;> simp only [Event.node] at hw <;>
+      rw [Run.step, Function.update_of_ne (Ne.symm hw)] <;> rfl
+
+/-- A saved regular result is durable across a segment without a regular
+tick for that row. The half-open interval contains the intervening events. -/
+theorem saved_eq_between_cuts (y : V) {a b : Nat} (hab : a ≤ b) (hb : b ≤ r.2.events.length)
+    (other : ∀ i, a ≤ i → i < b → ∀ t, r.2.events[i]? = some (.tick y t) →
+      let sp := params (Reads.atCut r y i)
+      t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ s) :
+    (Reads.atCut r y b).node.ac.saved s = (Reads.atCut r y a).node.ac.saved s := by
+  induction b, hab using Nat.le_induction with
+  | base => rfl
+  | succ b hab ih =>
+    have hlt : b < r.2.events.length := hb
+    have he : r.2.events[b]? = some r.2.events[b] := List.getElem?_eq_getElem hlt
+    have hs := savedRow_succ s y he (fun t ht =>
+      other b hab (Nat.lt_succ_self b) t (he.trans (congrArg some ht)))
+    exact hs.trans (ih (Nat.le_of_lt hlt) (fun i hai hib => other i hai (Nat.lt_succ_of_lt hib)))
+
+/-- Positive labels have exactly one possible writing time. Once that tick
+has occurred, uniqueness of events rules out another write, even on restart. -/
+theorem saved_eq_after_gate (hv : (epbsSystem ep V).Valid r) (y : V) {j a b : Nat}
+    (hj : 0 < j) (hab : a + 1 ≤ b) (hb : b ≤ r.2.events.length)
+    (he : r.2.events[a]? = some (.tick y (4 * r.1.ΔAC * j + 6 * r.1.ΔAC))) :
+    (Reads.atCut r y b).node.ac.saved j = (Reads.atCut r y (a+1)).node.ac.saved j := by
+  apply saved_eq_between_cuts _ y hab hb
+  intro i hai _ t ht sp hphase hlabel
+  have hlabel' : (sp.slot t - 1 : Nat) = j := by exact_mod_cast hlabel
+  have hslot : sp.slot t = j + 1 := by omega
+  have ht' : t = 4 * r.1.ΔAC * j + 6 * r.1.ΔAC := by
+    rw [hslot] at hphase
+    change t = 4 * r.1.ΔAC * ↑(j + 1 : Nat) + 2 * r.1.ΔAC at hphase
+    rw [hphase]
+    push_cast
+    ring
+  subst t
+  obtain ⟨hl, hg⟩ := List.getElem?_eq_some_iff.mp he
+  obtain ⟨hi, hgi⟩ := List.getElem?_eq_some_iff.mp ht
+  have := (List.Nodup.getElem_inj_iff hv.nodup (hi := hl) (hj := hi)).mp (hg.trans hgi.symm)
+  omega
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The first tick duty is the sole writer inside its awake event. -/
+theorem saved_after_tick_duty (hv : (epbsSystem ep V).Valid r) (y : V) {i : Nat}
+    {t : Time} (he : r.2.events[i]? = some (.tick y t)) (haw : r.1.awake y t) :
+    let L := (protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore i y).st t
+      (mempool r.2.inbox y t)
+    (Reads.atCut r y (i+1)).node.ac.saved s = (act L (.tick t)).1.node.ac.saved s := by
+  classical
+  let P := protoOf (epbsFamily ep) r.1
+  let nd := r.2.stateBefore i y
+  let start : Model.Node P := ⟨P.clock nd.st t (mempool r.2.inbox y t), nd.seen⟩
+  let Q : P.State → Prop := fun L => savedRow s L = savedRow s (act start.st (.tick t)).1
+  have hr (L : P.State) o ds (h : Q L) : Q (P.recordOwn L o ds) :=
+    (recordOwn_savedRow s L o ds).trans h
+  change Q (r.2.stateBefore (i+1) y).st
+  rw [r.2.stateBefore_succ he, Run.step, Function.update_self, r.2.tick_of_awake nd y t haw]
+  apply releaseAll_invariant Q _ _ _ _ (fun L o ds _ => hr L o ds)
+  obtain ⟨tail, htail, hd⟩ : ∃ tail, P.duties t = .tick t :: tail ∧
+      ∀ u, Duty.tick u ∉ tail := by
+    refine ⟨_, rfl, ?_⟩
+    intro u hu
+    change Duty.tick u ∈ (if _ then [.propose _] else []) ++
+      (if _ then [.offer _] else []) ++ [.receive t, .release, .attest, .retry] at hu
+    split_ifs at hu <;> simp at hu
+  rw [show (protoOf (epbsFamily ep) r.1).duties t = _ from htail, r.2.runDuties_cons]
+  refine r.2.runDuties_invariant Q y tail _ ?_ (fun L o ds _ => hr L o ds) ?_
+  · intro L d hm hL
+    refine (act_savedRow s L d ?_).trans hL
+    rintro u rfl
+    exact (hd u hm).elim
+  · have hsel : r.2.ownKey y ∈ r.2.sel (P.role (.tick t)) := by
+      change r.2.ownKey y ∈ r.2.sel .localDuty
+      rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+      exact Finset.mem_univ _
+    rw [r.2.dutyStep_eq, ite_eq_left hsel]
+    exact releaseAll_invariant Q _ _ _ _ (fun L o ds _ => hr L o ds) rfl
+
+end SavedRow
 
 end Consensus.EpbsGoldilocks
 
