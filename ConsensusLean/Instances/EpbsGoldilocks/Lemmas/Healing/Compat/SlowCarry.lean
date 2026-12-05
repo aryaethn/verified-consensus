@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -740,6 +741,22 @@ theorem regularRead_support_of_cast_receipts {V : Type} [Fintype V] [DecidableEq
   · intro hf
     obtain ⟨P, u, hP, hu, hPB⟩ := hFull hf
     exact ⟨P, u, B, t, hEnv hP, hF.symm ▸ hu, hBtA, hBr, hPB⟩
+
+open Family in
+/-- A relayed block held before the event lies in the actual cast frame if it is still
+above the cast's finalized tip. The FG store retains blocks outside this frame. -/
+theorem relayedBlock_mem_castFrame {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {v : V} {j : Nat}
+    {Q : Tally (Fintype.card V)} (hQ : Q ∈ Reads.talliesAt r v j)
+    {b : HeadVote (Fintype.card V)} (hb : Q.emittedHead = some b)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ (Reads.atCut r v j).node.fg.tree)
+    (hAbove : ∀ F ∈ (Reads.atCut r v (j + 1)).node.fg.tree, F.root = Q.frame.F.root →
+      (Reads.atCut r v (j + 1)).node.fg.Anc F B) :
+    eraseBlock B ∈ Q.frame.tree := by
+  obtain ⟨st, hr, -, hf, hlo, hhi, hanc, -⟩ := castStore_in_cut hQ hb
+  have hF := (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
+  have hFB := hanc st.F hF B (hlo hB) (hAbove _ (hhi hF) (by rw [hf]; rfl))
+  exact hf ▸ ⟨B, ⟨hlo hB, hFB⟩, rfl⟩
 
 open Classical in
 /-- The supporters of a regular majority give a strict majority of unique supporters in
