@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -420,6 +421,216 @@ private theorem confirmedRead_origin (hv : (epbsSystem ep V).Valid r) (frames : 
         nlinarith [r.1.ΔAC_pos]
       · exact optimisticSlotStart hv (hj.trans_le hi) h.1
     exact Or.inr ⟨s, x, ⟨v, j, p, hj.trans_le hi, htime, hvj, hs⟩, hstart.trans htime, hax⟩
+
+open Classical in
+/-- An optimistic tally records its exact view, even when selection returns none.
+Thus a writer proof must retain the actual selection equation, not just tally membership. -/
+private theorem optimistic_tallies_eq {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) :
+    (AC.optimistic sp A Φ t).tallies =
+      (if AC.joined sp A t ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ then
+        [⟨.optimistic, Φ, t, sp.slot t, A.headView Φ (sp.slot t) ⊤, none, none, none⟩]
+      else []) ++ A.tallies := by
+  classical
+  unfold AC.optimistic AC.record
+  dsimp only
+  split_ifs <;> split <;> (try split_ifs) <;> rfl
+
+private theorem eq_of_mem_guarded_singleton {α : Type} {q x : α} {c : Prop} [Decidable c]
+    (h : q ∈ if c then [x] else []) : q = x := by
+  by_cases hc : c
+  · rw [ite_eq_left hc] at h
+    exact List.mem_singleton.mp h
+  · simp [hc] at h
+
+/-- A new optimistic tally from `tryHead` uses the receive of the exact emitted HEAD. -/
+private theorem tryHead_optimistic_tally {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
+    let R := AC.tryHead sp A Φ t self
+    ∀ q ∈ R.1.tallies.take (R.1.tallies.length - A.tallies.length), q.kind = .optimistic →
+      ∃ em ∈ R.2, ∃ a, em.msg = .head a ∧
+        q = ⟨.optimistic, Φ, t, sp.slot t,
+          (AC.receive sp em.readPoint t em.msg).headView Φ (sp.slot t) ⊤, none, none, none⟩ := by
+  classical
+  unfold AC.tryHead
+  dsimp only
+  split
+  · simp
+  generalize hw : AC.walk sp A Φ t false = w
+  obtain ⟨U, H, d⟩ := w
+  have hT := congrArg (fun w : State sp.n × Node × _ => w.1.tallies) hw
+  have hshape : ∃ q, U.tallies = q :: A.tallies ∧ q.kind = .voter := by
+    rw [← hT]; exact ⟨_, rfl, rfl⟩
+  obtain ⟨q₀, hUt, hk⟩ := hshape
+  dsimp only
+  split
+  · simp
+  split
+  · rw [hUt]
+    simp [hk]
+  · intro q hq hkind
+    rw [optimistic_tallies_eq] at hq
+    have ht (B : State sp.n) (a : HeadVote sp.n) :
+        (AC.receive sp B t (.head a)).tallies = B.tallies := rfl
+    rw [ht] at hq
+    dsimp only at hq
+    have hm (f : Tally sp.n → Tally sp.n) :
+        U.tallies.modifyHead f = [f q₀] ++ A.tallies := by rw [hUt]; rfl
+    rw [hm, ← List.append_assoc, List.length_append, Nat.add_sub_cancel, List.take_left] at hq
+    rcases List.mem_append.mp hq with hq | hq
+    · refine ⟨_, List.mem_singleton_self _, _, rfl, ?_⟩
+      exact eq_of_mem_guarded_singleton hq
+    · obtain rfl := List.mem_singleton.mp hq
+      exact (TallyKind.noConfusion (hk.symm.trans hkind))
+
+/-- A tally newly added by the inbound path came from its outer optimistic step or
+the exact locally received HEAD of its inner step. -/
+private theorem inbound_optimistic_tally {sp : Goldilocks.AC.ACParams} (A U : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) (hU : U.tallies = A.tallies) :
+    let R := AC.tryHead sp (AC.optimistic sp U Φ t) Φ t self
+    ∀ q ∈ R.1.tallies.take (R.1.tallies.length - A.tallies.length), q.kind = .optimistic →
+      ∃ B, (B = U ∨ ∃ em ∈ R.2, ∃ a, em.msg = .head a ∧ B = AC.receive sp em.readPoint t em.msg) ∧
+        q = ⟨.optimistic, Φ, t, sp.slot t, B.headView Φ (sp.slot t) ⊤, none, none, none⟩ := by
+  classical
+  dsimp only
+  intro q hq hk
+  let W := AC.optimistic sp U Φ t
+  let qs : List (Tally sp.n) :=
+    if AC.joined sp U t ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ then
+      [⟨.optimistic, Φ, t, sp.slot t, U.headView Φ (sp.slot t) ⊤, none, none, none⟩] else []
+  have hw : W.tallies = qs ++ A.tallies := (optimistic_tallies_eq U Φ t).trans (by rw [hU])
+  obtain ⟨ws, hws, -⟩ := tryHead_cast sp W Φ t self
+  change q ∈ (AC.tryHead sp W Φ t self).1.tallies.take
+    ((AC.tryHead sp W Φ t self).1.tallies.length - A.tallies.length) at hq
+  rw [hws, hw, ← List.append_assoc, List.length_append, Nat.add_sub_cancel, List.take_left] at hq
+  rcases List.mem_append.mp hq with hq | hq
+  · have hq' : q ∈ (AC.tryHead sp W Φ t self).1.tallies.take
+        ((AC.tryHead sp W Φ t self).1.tallies.length - W.tallies.length) := by
+      rw [hws, List.length_append, Nat.add_sub_cancel, List.take_left]
+      exact hq
+    obtain ⟨em, hem, a, ha, heq⟩ := tryHead_optimistic_tally W Φ t self q hq' hk
+    exact ⟨_, Or.inr ⟨em, hem, a, ha, rfl⟩, heq⟩
+  · exact ⟨U, Or.inl rfl, eq_of_mem_guarded_singleton hq⟩
+
+private theorem tick_optimistic_tally {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
+    let R := AC.tick sp A Φ t self
+    ∀ q ∈ R.1.tallies.take (R.1.tallies.length - A.tallies.length), q.kind = .optimistic →
+      ∃ em ∈ R.2, ∃ a, em.msg = .head a ∧
+        q = ⟨.optimistic, Φ, t, sp.slot t,
+          (AC.receive sp em.readPoint t em.msg).headView Φ (sp.slot t) ⊤, none, none, none⟩ := by
+  classical
+  unfold AC.tick
+  dsimp only
+  split
+  · simp
+  split
+  · exact tryHead_optimistic_tally A Φ t self
+  split
+  · have hU : ∃ xs : List (Tally sp.n),
+        (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)).tallies =
+          xs ++ A.tallies ∧ ∀ q ∈ xs, q.kind ≠ .optimistic := by
+      split
+      · exact ⟨[], rfl, by simp⟩
+      · unfold AC.regular AC.record
+        dsimp only
+        split <;> (try split_ifs) <;> exact ⟨[_], rfl, by simp⟩
+    generalize (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)) = U at hU ⊢
+    obtain ⟨xs, hx, hxs⟩ := hU
+    split
+    · intro q hq hk
+      change q ∈ (AC.walk sp U Φ t false true).1.tallies.take
+        ((AC.walk sp U Φ t false true).1.tallies.length - A.tallies.length) at hq
+      obtain ⟨p, hp, hpk⟩ : ∃ p, (AC.walk sp U Φ t false true).1.tallies = p :: U.tallies ∧
+          p.kind = .voter := ⟨_, rfl, rfl⟩
+      rw [hp, hx, ← List.singleton_append, ← List.append_assoc, List.length_append,
+        Nat.add_sub_cancel, List.take_left] at hq
+      rcases List.mem_cons.mp hq with rfl | hq
+      · exact (TallyKind.noConfusion (hpk.symm.trans hk))
+      · exact (hxs q hq hk).elim
+    · intro q hq hk
+      dsimp only at hq
+      rw [hx, List.length_append, Nat.add_sub_cancel, List.take_left] at hq
+      exact (hxs q hq hk).elim
+  · simp
+
+/-- Replay an optimistic tally from the exact input of the logged AC call.
+Tally membership alone does not certify that selection succeeded. -/
+private theorem optimistic_tally_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
+    {q : Tally (Fintype.card V)}
+    (hq : q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length))
+    (hk : q.kind = .optimistic) :
+    let sp := Family.params (Reads.atCut r y j)
+    let t := evtTime r j
+    let Φ := eraseFrame ℓ.frame
+    ∃ U, OptimisticInput e ℓ t U ∧
+      q = ⟨.optimistic, Φ, t, sp.slot t, U.headView Φ (sp.slot t) ⊤, none, none, none⟩ := by
+  classical
+  obtain ⟨self, hr⟩ := eventLog_ac_step r hv (List.mem_of_getElem? he) hℓ
+  dsimp only
+  let sp := Family.params (Reads.atCut r y j)
+  let t := evtTime r j
+  let Φ := eraseFrame ℓ.frame
+  let A := eraseState e.acPre
+  have inner {em : AC.Em sp} {a : HeadVote sp.n} (hem : em ∈ ℓ.emits) (ha : em.msg = .head a) :
+      OptimisticInput e ℓ t (AC.receive sp em.readPoint t em.msg) :=
+    Or.inl ⟨em, hem, a, ha, rfl⟩
+  have emit {R : State sp.n × List (AC.Em sp)} (h : R = (e.acPost, ℓ.emits))
+      {em : AC.Em sp} (hem : em ∈ R.2) : em ∈ ℓ.emits := by
+    rw [h] at hem
+    exact hem
+  cases hc : ℓ.call with
+  | message m =>
+    let U := AC.receive sp A t m
+    have hU : U.tallies = A.tallies := by
+      cases m <;> simp only [U, AC.receive] <;> (try split) <;> rfl
+    rw [hc] at hr
+    have h : AC.tryHead sp (AC.optimistic sp U Φ t) Φ t self = (e.acPost, ℓ.emits) := hr
+    rw [← congrArg (fun z => z.1.tallies) h] at hq
+    obtain ⟨B, rfl | ⟨em, hem, a, ha, rfl⟩, hB⟩ := inbound_optimistic_tally A U Φ t self hU q hq hk
+    · exact ⟨U, Or.inr (Or.inl ⟨m, hc, rfl⟩), hB⟩
+    · exact ⟨_, inner (emit h hem) ha, hB⟩
+  | block B =>
+    let U := if ∃ D u, (D, u) ∈ A.blocks ∧ D.root = (eraseBlock B).root then A else
+      {A with blocks := (eraseBlock B, t) :: A.blocks}
+    have hU : U.tallies = A.tallies := by dsimp only [U]; split <;> rfl
+    rw [hc] at hr
+    have h : AC.tryHead sp (AC.optimistic sp U Φ t) Φ t self = (e.acPost, ℓ.emits) := hr
+    rw [← congrArg (fun z => z.1.tallies) h] at hq
+    obtain ⟨W, rfl | ⟨em, hem, a, ha, rfl⟩, hW⟩ := inbound_optimistic_tally A U Φ t self hU q hq hk
+    · exact ⟨U, Or.inr (Or.inr ⟨B, hc, rfl⟩), hW⟩
+    · exact ⟨_, inner (emit h hem) ha, hW⟩
+  | tick =>
+    rw [hc] at hr
+    have h : AC.tick sp A Φ t self = (e.acPost, ℓ.emits) := hr
+    rw [← congrArg (fun z => z.1.tallies) h] at hq
+    obtain ⟨em, hem, a, ha, hq⟩ := tick_optimistic_tally A Φ t self q hq hk
+    exact ⟨_, inner (emit h hem) ha, hq⟩
+  | restart | toFG =>
+    rw [hc] at hr
+    have h : e.acPost.tallies = e.acPre.tallies := (congrArg (fun z => z.1.tallies) hr).symm
+    rw [h, Nat.sub_self, List.take_zero] at hq
+    cases hq
+  | proposal =>
+    rw [hc] at hr
+    rw [← congrArg (fun z => z.1.tallies) hr] at hq
+    change q ∈ (AC.proposal sp A Φ t).1.tallies.take
+      ((AC.proposal sp A Φ t).1.tallies.length - A.tallies.length) at hq
+    unfold AC.proposal at hq
+    dsimp only at hq
+    split at hq
+    · change q ∈ A.tallies.take (A.tallies.length - A.tallies.length) at hq
+      rw [Nat.sub_self, List.take_zero] at hq
+      cases hq
+    · change q ∈ (AC.walk sp A Φ t true).1.tallies.take
+        ((AC.walk sp A Φ t true).1.tallies.length - A.tallies.length) at hq
+      obtain ⟨p, hp, hpk⟩ : ∃ p, (AC.walk sp A Φ t true).1.tallies = p :: A.tallies ∧
+          p.kind = .proposer := ⟨_, rfl, rfl⟩
+      rw [hp, ← List.singleton_append, List.length_append, Nat.add_sub_cancel, List.take_left] at hq
+      obtain rfl := List.mem_singleton.mp hq
+      exact (TallyKind.noConfusion (hpk.symm.trans hk))
 
 private def frozenTree (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (s : Nat) : Set (Beacon sp.n) :=
