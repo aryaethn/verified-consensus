@@ -37,7 +37,7 @@ Only the live branch needs FG viability and the anchor comparison in the
 actual proposal frame. The finality branch uses the accepting store instead. -/
 theorem adjacent_parent_of_heads_target (hclean : CleanRun r)
     {g a z : Time} {u j p : Nat} (hd : DrainedAt ep r g a u z)
-    {B C : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
+    {B C : Beacon (Fintype.card V)}
     (hC : HonestProposal r j C) (hslot : C.slot = B.slot + 1)
     (hu : u ≤ B.slot) (hz : slotStart r C.slot ≤ z)
     (headsTargetProposal : ∀ b i, EmittedAt r b i → b.slot = B.slot →
@@ -75,8 +75,54 @@ theorem adjacent_parent_of_heads_target (hclean : CleanRun r)
     dsimp only [L]
     rw [hslot]
     exact proposalRead_fg_eq_atCut r y j B.slot
+  have hj := (List.getElem?_eq_some_iff.mp hC.1.1).1
+  have hHon : r.2.point.HonestAt y (r.2.cutTime j) := by
+    intro hf
+    apply hC.2 (r.2.faultyAt_mono ?_ hf)
+    have ht := proposed_evtTime hC.1
+    exact (cutTime_le hclean.1 (Nat.le_succ j) hj).trans
+      (ht.symm ▸ le_add_of_nonneg_right hΔ.le)
+  have hB : B ∈ HonestBlocks r := store_subset_honestBlocks hclean.1 hj.le hHon
+    (hfg ▸ hViable.1.1)
   exact Or.inr ⟨hfg, B, hViable, .refl, by omega, hAnchor,
     opening_directional_majority hclean hd hB hBpos hgst (by linarith) headsTargetProposal⟩
+
+/-- Assemble the healed chain from the indexed adjacent and non-adjacent routes.
+For adjacent proposals only the exact engine views remain as inputs: the
+accepting floor, or a viable carrier comparable with the proposal anchor. -/
+theorem heal_after_reset_of_proposal_views {g a z : Time} {u : Nat}
+    (hd : DrainedAt ep r g a u z) (hclean : CleanRun r) (hadm : ∃ avail, Admissible ep r avail)
+    (transfer : ShortHorizonParentTransfer r g a z)
+    (proposalOwn : ∀ i B, HonestProposal r i B → u < B.slot →
+      slotStart r B.slot + 6 * r.1.ΔAC ≤ z → OwnBlockAt r (r.2.key B.proposer) i B)
+    (headsTarget : ∀ i B, HonestProposal r i B → u ≤ B.slot →
+      slotStart r B.slot + 6 * r.1.ΔAC ≤ z →
+      ∀ b k, EmittedAt r b k → b.slot = B.slot →
+        r.2.point.HonestAt (r.2.key b.signer) r.2.horizon → b.target = ⟨B.root, .pending⟩)
+    (adjacentViews : ∀ i j B C, HonestProposal r i B → HonestProposal r j C → u ≤ B.slot →
+      C.slot = B.slot + 1 → slotStart r C.slot + 6 * r.1.ΔAC ≤ z →
+      ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r (r.2.key C.proposer) j))),
+        (eventLog r (r.2.key C.proposer) j)[p]? = some e → e.cut = .fg (.block C true) →
+        let y := r.2.key C.proposer
+        let L := proposalRead ep r j y (slotStart r C.slot)
+        let raw := Goldilocks.Node.frame L.node
+        let Φ := eraseFrame raw
+        let A := eraseState L.node.ac
+        Goldilocks.Anc (HonestBlocks r) B (fgBeforeCall r y j p).F ∨
+          B ∈ raw.viableTree raw.tree ∧
+            (∀ x d, (AC.walk (Family.params L) A Φ (slotStart r C.slot) true).1.tallies.head?.bind
+              Tally.walkDomain = some (x, d) →
+              Extends Φ ⟨B.root, .pending⟩ x ∨ Extends Φ x ⟨B.root, .pending⟩)) :
+    HealedFrom r u z := by
+  apply heal_after_reset_of_short_horizon hd hclean hadm transfer proposalOwn
+  intro i j B C hB hC hu hslot hz p e he hc
+  have hΔ := r.1.ΔAC_pos
+  have hmono : slotStart r B.slot ≤ slotStart r C.slot :=
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr (by omega)) (by linarith)
+  obtain ⟨P, hP, hpar, hBP, _⟩ := adjacent_parent_of_heads_target hclean hd hC hslot hu
+    (by linarith) (headsTarget i B hB hu (by linarith)) he hc
+    (adjacentViews i j B C hB hC hu hslot hz p e he hc)
+  exact ⟨P, hP, hpar, hBP⟩
 
 end Consensus.EpbsGoldilocks
 
