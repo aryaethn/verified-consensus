@@ -403,6 +403,29 @@ theorem close_finality_row {g : Time} (hh : HealthyRun r g)
   obtain ⟨C, hC, -, haC⟩ := hrows a ha
   exact ⟨C, hC, a, haC, hvH, hF ▸ hfin⟩
 
+open Goldilocks in
+/-- A row that finalizes a positive height signs strictly above it. Use the
+carrier's FG transition to read well-formedness even for older carried rows. -/
+theorem close_finality_row_above {g : Time} (hh : HealthyRun r g)
+    {X : Beacon (Fintype.card V)} (hX : X ∈ (fgBeforeCall r y i p).tree)
+    (hF : ((fgBeforeCall r y i p).σ X.root).F = (fgBeforeCall r y i p).F.root)
+    (hpos : 1 ≤ ((fgBeforeCall r y i p).σ X.root).hF) :
+    let st := fgBeforeCall r y i p
+    ∃ C ∈ st.tree, ∃ a : FG.Att (Fintype.card V), a ∈ C.fgPayload ∧
+      r.2.point.HonestAt (r.2.key a.val) r.2.horizon ∧ ((st.σ X.root).hF < a.h) := by
+  intro st
+  have hr := reachable_fgBeforeCall (r := r) y i p
+  obtain ⟨C, hC, a, ha, hhon, hfin⟩ := close_finality_row hh hX hF hpos
+  have hpar : ∃ ρ, C.parent = some ρ := by
+    rcases ((Store.accepted_tree _ _ _ _ hr).2.2.2 C hC).cases_tail with heq | ⟨D, -, hDC⟩
+    · subst C
+      exact (List.not_mem_nil ha).elim
+    · exact ⟨D.root, hDC.2.2⟩
+  obtain ⟨ρ, hρ⟩ := hpar
+  obtain ⟨_, _, _, hstep⟩ := ProtocolBlocks.step_σ hr hC hρ
+  have hwf := ((FG.FGParams.stateTransition_eq_some _).mp hstep).1.2 a ha
+  exact ⟨C, hC, a, ha, hhon, hwf.1.2 ((st.σ X.root).hF, st.F.root) (by simp [hfin, st])⟩
+
 open Goldilocks FGProjection.RunCuts in
 /-- Serve the fixed anchor before the close and transfer its seed height to the
 indexed call. The floor tests are separate from service: the event-start floor
