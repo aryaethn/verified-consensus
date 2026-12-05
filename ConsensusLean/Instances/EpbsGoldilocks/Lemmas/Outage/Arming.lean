@@ -3,12 +3,17 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Schedule
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Candidates
+import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -605,6 +610,177 @@ theorem outage_cast_extends_of_service {avail : PayloadId → Time → Prop} (hS
   obtain ⟨P, e, hb, hav, he', hf, hH, hh, haw, hc, ht⟩ := hPrefix B hB ha
   exact oldEnvelope_ready_of_service hS hb hav hw he' hf hH hh haw hc ht
     fun k hk ht u => samplePre k hk ht _ u
+
+/-- The first call of an honest awake tick sees the previous engine cut's
+envelopes and observations; clocking only changes the AC input. -/
+theorem tick_first_payload_state (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j : Nat} {t : Time} {use : LogEntry (Family.params (Reads.atCut r y j))}
+    (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
+    (huse : (eventLog r y j)[0]? = some use) :
+    use.acPre.envelopes = (Reads.atCut r y j).node.ac.envelopes ∧
+    use.acPre.observations = (Reads.atCut r y j).node.ac.observations := by
+  have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
+    rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+    exact Finset.mem_univ _
+  have hlog := eventLog_tick_first r y j t he haw hsel
+  rw [List.head?_eq_getElem?, huse] at hlog
+  cases Option.some.inj hlog
+  exact ⟨rfl, rfl⟩
+
+/-- A sample already present at an engine cut strictly before the tick reaches
+the first logged call, including after an intervening restart. -/
+theorem sample_pre_tick (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j k : Nat} {t : Time} {use : LogEntry (Family.params (Reads.atCut r y j))}
+    (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
+    (huse : (eventLog r y j)[0]? = some use)
+    (hk : k ≤ r.2.events.length) (hkt : r.2.cutTime k < evtTime r j) :
+    Reads.samples (Reads.atCut r y k).node.ac ⊆ use.acPre.observations := by
+  have hkj : k ≤ j := by
+    by_contra! h
+    have trace := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+    exact (not_le_of_gt hkt) (trace.cutTime_mono (j + 1) k h hk)
+  rw [(tick_first_payload_state hv he haw huse).2]
+  exact samples_mono r.2 y hkj
+
+open Classical in
+/-- A pre-stop relay deadline at most `max T w + Δ` gives the early sample
+branch. This leaves even a one-delay window sufficient, without needing slack
+for a second full delay after the envelope arrives. -/
+theorem full_ready_pre_tick_of_service {avail : PayloadId → Time → Prop}
+    (hv : (epbsSystem ep V).Valid r) (hS : ServiceR r avail) {b₀ T w : Time}
+    (pre : ACServiceBefore r b₀) {x y : V} {i j : Nat} {t : Time}
+    {use : LogEntry (Family.params (Reads.atCut r y j))} {P : Envelope (Fintype.card V)}
+    {B : Beacon (Fintype.card V)} (binds : P.Binds B id) (available : avail (payloadId B) T)
+    (source : r.2.point.HonestAt x (evtTime r i) ∧ SendOrAdmitAt r x i (.envelope P) ∧
+      0 ≤ evtTime r i ∧ evtTime r i ≤ T)
+    (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
+    (huse : (eventLog r y j)[0]? = some use) (consumes : Consumes use (evtTime r j) (.envelope P))
+    (hh : r.2.point.HonestAt y (evtTime r j)) (hw : 0 ≤ w)
+    (restart : ∀ u, lastRestart r y j = some u → u ≤ w)
+    (stop : max T w + r.1.ΔAC ≤ b₀) (call : max T w + r.1.ΔAC ≤ evtTime r j)
+    (awake : r.2.point.AwakeOnClosed y w (evtTime r j)) :
+    ReadyPayload B use.acPre.holds (fun p => ∃ u < evtTime r j,
+      (⟨p.slot, p.root, p.payload⟩, u) ∈ use.acPre.observations) id := by
+  have hj := (List.getElem?_eq_some_iff.mp he).1
+  obtain ⟨e, hearly, hP⟩ := oldEnvelope_retained_before_deadline pre source huse
+    ⟨_, consumes.choose_spec.1⟩ hh restart stop call (fun h => by
+      obtain ⟨use', hu', k, p, a, hk, _, _, _, hretain⟩ := h
+      obtain rfl : use' = use := Option.some.inj (hu'.symm.trans huse)
+      obtain ⟨u, hu, hmem⟩ := hretain consumes
+      have hkj : k ≤ j := hk.elim Nat.le_of_lt (fun h' => h'.1.le)
+      exact ⟨u, hu.trans_le (Family.deadline_mono hv hkj _ _), hmem⟩)
+  have hPj := (tick_first_payload_state hv he haw huse).1 ▸ hP
+  have hPf := envelope_mono r.2 hv y hj.le le_rfl hPj
+  let es := (Reads.atCut r y r.2.events.length).node.ac.envelopes.toFinset.filter
+    fun p : Envelope (Fintype.card V) × Time => p.1 = P
+  have emem : (P, e) ∈ es := Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hPf, rfl⟩
+  obtain ⟨⟨P', e₀⟩, hmem, hmin⟩ := es.exists_min_image Prod.snd ⟨_, emem⟩
+  obtain ⟨hheld, hEq⟩ := Finset.mem_filter.mp hmem
+  change P' = P at hEq
+  subst P'
+  have hfirst : ∀ u, (P, u) ∈ (Reads.atCut r y r.2.events.length).node.ac.envelopes → e₀ ≤ u :=
+    fun u hu => hmin (P, u) (Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hu, rfl⟩)
+  have he₀ : e₀ ≤ max T w + r.1.ΔAC - 1 := by
+    have hlt := (hfirst e hPf).trans_lt hearly
+    unfold Time at *
+    omega
+  have htime : evtTime r j = t := by simp only [evtTime, Run.cutTime, he, Event.time]
+  have hhorizon := (hv.in_horizon _ (List.mem_of_getElem? he)).2
+  obtain ⟨k, hk, _, hlt, _, u, hu, hs⟩ := sample_before_of_service hS binds available hw
+    (List.mem_toFinset.mp hheld) hfirst (he₀) (call.trans (htime ▸ hhorizon))
+    (fun hf => hh (r.2.point.faultyAt_mono call hf))
+    (fun z hz hw' => awake z hz (hw'.trans call))
+  refine ⟨P, ⟨e, hP⟩, binds, u, (hu.trans_lt hlt).trans_le call, ?_⟩
+  rw [← envelopePayload_eq, ← payloadId_of_binds binds]
+  exact sample_pre_tick hv he haw huse hk (hlt.trans_le call) hs
+
+/-- A FULL child accepted by an honest node by `T` provides the old binding
+envelope source for the pre-stop sample argument. Its local sample also proves
+availability at the receipt stamp, without any PTC assumption. -/
+theorem full_parent_source_of_accept {avail : PayloadId → Time → Prop}
+    (hv : (epbsSystem ep V).Valid r) (sound : SampleSound r avail) {x : V} {i : Nat} {T : Time}
+    {D C : Beacon (Fintype.card V)} {ρ : Nat} (hA : AcceptAt r x i D)
+    (hx : r.2.point.HonestAt x (evtTime r i)) (hiT : evtTime r i ≤ T)
+    (hp : D.parent = some ρ) (hC : (Reads.atCut r x (i + 1)).node.fg.blocks ρ = some C)
+    (hf : D.acPayload.parentPayload = some C.acPayload.bid.digest) :
+    ∃ P j u, P.Binds C id ∧ avail (payloadId C) u ∧ u ≤ T ∧
+      r.2.point.HonestAt x (evtTime r j) ∧ SendOrAdmitAt r x j (.envelope P) ∧
+      0 ≤ evtTime r j ∧ evtTime r j ≤ T := by
+  obtain ⟨P, held, hb, u, hu⟩ := full_parent_ready_of_accept hv hA hp hC hf
+  obtain ⟨j, hji, hs⟩ := Family.envelope_admitted hv x held
+  have hjle := Family.evtTime_le_evtTime hv (Nat.lt_succ_iff.mp hji) hA.1
+  have hj : j < r.2.events.length := hji.trans_le hA.1
+  have hev := List.getElem?_eq_getElem hj
+  have hj0 := (hv.in_horizon _ (List.mem_of_getElem? hev)).1
+  rw [← Family.evtTime_of hev] at hj0
+  have hu' : (payloadId C, u) ∈ Reads.samples (Reads.atCut r x (i + 1)).node.ac := by
+    rw [payloadId_of_binds hb, envelopePayload_eq]
+    exact hu
+  exact ⟨P, j, u, hb, sound x (i + 1) hA.1 hx _ _ hu',
+    (sample_time_le_cut r.2 hv x hA.1 hu').trans hiT,
+    fun h => hx (r.2.point.faultyAt_mono hjle h), hs, hj0, hjle.trans hiT⟩
+
+/-- A FULL child already stored strictly before a timeout tick supplies its
+parent's exact binding envelope and a sample strictly before that timeout. -/
+theorem full_parent_ready_pre_tick (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j k : Nat} {t : Time} {use : LogEntry (Family.params (Reads.atCut r y j))}
+    (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
+    (huse : (eventLog r y j)[0]? = some use)
+    (hk : k ≤ j) (hkt : r.2.cutTime k < evtTime r j)
+    {D C : Beacon (Fintype.card V)} {ρ : Nat}
+    (hD : D ∈ (Reads.atCut r y k).node.fg.tree) (hp : D.parent = some ρ)
+    (hC : (Reads.atCut r y k).node.fg.blocks ρ = some C)
+    (hf : D.acPayload.parentPayload = some C.acPayload.bid.digest) :
+    ReadyPayload C use.acPre.holds (fun p => ∃ u < evtTime r j,
+      (⟨p.slot, p.root, p.payload⟩, u) ∈ use.acPre.observations) id := by
+  have hj := (List.getElem?_eq_some_iff.mp he).1.le
+  obtain ⟨P, ⟨e, hP⟩, hb, ⟨u, hu⟩⟩ := full_parent_ready hv (hk.trans hj) hD hp hC hf
+  refine ⟨P, ⟨e, ?_⟩, hb, u, (sample_time_le_cut r.2 hv y (hk.trans hj) hu).trans_lt hkt,
+    sample_pre_tick hv he haw huse (hk.trans hj) hkt hu⟩
+  rw [(tick_first_payload_state hv he haw huse).1]
+  exact envelope_mono r.2 hv y hk hj hP
+
+/-- At the timeout tick, each FULL prefix passes the exact strict sample test
+either from an already stored FULL child or from pre-stop envelope service.
+The caller supplies which of these two sources exists for each ancestor. -/
+theorem timeout_head_extends_of_outage_service {avail : PayloadId → Time → Prop}
+    (hv : (epbsSystem ep V).Valid r) (adm : Admissible ep r avail) {b₀ T w : Time}
+    (pre : ACServiceBefore r b₀) {y : V} {j : Nat} {t : Time}
+    {use : LogEntry (Family.params (Reads.atCut r y j))} {a : Node}
+    {Φ : Frame (Fintype.card V)} {self : Fin (Fintype.card V)}
+    {e : AC.Em (Family.params (Reads.atCut r y j))} {v : HeadVote (Fintype.card V)}
+    (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
+    (huse : (eventLog r y j)[0]? = some use)
+    (hh : r.2.point.HonestAt y (evtTime r j)) (hw : 0 ≤ w)
+    (restart : ∀ u, lastRestart r y j = some u → u ≤ w)
+    (stop : max T w + r.1.ΔAC ≤ b₀) (call : max T w + r.1.ΔAC ≤ evtTime r j)
+    (awake : r.2.point.AwakeOnClosed y w (evtTime r j))
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) Φ.tree)
+    (hF : Φ.F ∈ Φ.tree) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
+    (hPrefix : ∀ C ∈ Φ.tree, Extends Φ ⟨C.root, .full⟩ a →
+      (∃ k ≤ j, r.2.cutTime k < evtTime r j ∧ ∃ D ρ,
+        D ∈ (Reads.atCut r y k).node.fg.tree ∧ D.parent = some ρ ∧
+        (Reads.atCut r y k).node.fg.blocks ρ = some C ∧
+        D.acPayload.parentPayload = some C.acPayload.bid.digest) ∨
+      ∃ x i P, P.Binds C id ∧ avail (payloadId C) T ∧ Consumes use (evtTime r j) (.envelope P) ∧
+        r.2.point.HonestAt x (evtTime r i) ∧ SendOrAdmitAt r x i (.envelope P) ∧
+        0 ≤ evtTime r i ∧ evtTime r i ≤ T) :
+    let sp := Family.params (Reads.atCut r y j)
+    let A := eraseState use.acPre
+    let z := evtTime r j
+    z = sp.ts (sp.slot z) + sp.Δ → Extends Φ a (AC.walk sp A Φ z false).2.1 →
+    e ∈ (AC.tryHead sp A Φ z self).2 → e.msg = .head v → Extends Φ a v.target := by
+  intro sp A z ht hwalk hvote hmsg
+  refine AC.tryHead_extends_of_full_prefix_ready hTree hRoot hF hFa hwalk ?_ hvote hmsg
+  intro C hC ha
+  rw [← ht]
+  change ReadyPayload C use.acPre.holds (fun p => ∃ u < z,
+    (⟨p.slot, p.root, p.payload⟩, u) ∈ use.acPre.observations) id
+  rcases hPrefix C hC ha with ⟨k, hk, hkt, D, ρ, hD, hp, hc, hf⟩ |
+    ⟨x, i, P, hb, hav, hc, hs⟩
+  · exact full_parent_ready_pre_tick hv he haw huse hk hkt hD hp hc hf
+  · exact full_ready_pre_tick_of_service hv adm.2.2.1 pre hb hav hs he haw huse hc hh hw
+      restart stop call awake
 
 end Consensus.EpbsGoldilocks
 

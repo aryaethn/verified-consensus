@@ -248,6 +248,12 @@ to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained"]
 reason = "Ledger comparison uses FG parent closure and its retained AC header correspondence."
 
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun"]
+reason = "Outage sampling uses the shared FULL-parent readiness and envelope admission facts."
+
 [[layer]]
 name = "Init"
 prefixes = ["ConsensusLean.Init"]
