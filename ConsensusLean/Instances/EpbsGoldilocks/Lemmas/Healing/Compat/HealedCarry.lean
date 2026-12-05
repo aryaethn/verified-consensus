@@ -863,6 +863,19 @@ theorem statusCarryStep_confLock (hv : (epbsSystem ep V).Valid r)
         (statusFirstCover_confLock hv hnc hnet hzH hH hF hσ hQg hgen) hLater)
       (statusReadyInput_of_lineSampled hLS hRet))
 
+/-! ### The drained suppliers for the healed path -/
+
+/-- **The counted ballot of a confirmation pseudo-lock** in a drained run: clause 0's honest
+supporter, cast by the event, above the output (`confirmation_honestSupporter`). -/
+theorem refinedCountedBefore_confLock (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR z b : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) (hb : max g 0 + 10 * r.1.ΔAC ≤ b) {P : Node → Nat → Prop} :
+    RefinedCountedBefore r (ConfLock r b z P) := by
+  refine refinedCountedBefore_iff.mpr fun l n hl => ?_
+  obtain ⟨v, e, p, rfl, hx, hbe, hez, hon, -⟩ := hl
+  obtain ⟨c, j, hje, hc, hcs, -, hxc⟩ := confirmation_honestSupporter hv hD hb hx hbe hez hon
+  exact ⟨(ballotAbove_of_runExtends hv hnc hc hxc).1, c, j, by omega, hc, hcs, hxc⟩
+
 end Consensus.EpbsGoldilocks
 
 end
