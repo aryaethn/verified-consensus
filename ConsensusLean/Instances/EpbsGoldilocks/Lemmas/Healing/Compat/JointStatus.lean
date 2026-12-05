@@ -74,15 +74,16 @@ source, `c` an honest HEAD emitted at event `j` above `L`'s beacon, and `L` refi
 every source held by cut `j`. Then at `c`'s tally, `L`'s beacon is in the cast frame, or the
 frame's `⟨F, PENDING⟩` extends `L.target`. (Only sources held by cut `j` are read: the
 justification's attestation was released before event `j`, `held_att_released_before`.) -/
-theorem statusFinal_at_cast_by (hv : (epbsSystem ep V).Valid r)
+theorem statusFinal_at_cast_of_attSources (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r)
     (hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V) {H : Nat}
-    {Q : Lock → Nat → Prop} {z : Time} (hA : AttSourcedByLockBy r Q H z)
-    (hQh : ∀ l n, Q l n → HighAt r H l.target.root) {L : Lock} {n : Nat} (hL : Q L n)
+    {A : Lock → Nat → Prop} {z : Time} (hA : AttSourcedByLockBy r A H z)
+    (hAh : ∀ l n, A l n → HighAt r H l.target.root) {L : Lock}
+    (hL : HighAt r H L.target.root)
     {c : HeadVote (Fintype.card V)} {j : Nat} (hc : EmittedAt r c j)
     (hjz : r.2.cutTime (j + 1) ≤ z)
     (hab : BallotAbove r L.target.root c)
-    (hcmp : ∀ L' n', Q L' n' → n' ≤ j → NodesComparable r L.target L'.target)
+    (hcmp : ∀ L' n', A L' n' → n' ≤ j → NodesComparable r L.target L'.target)
     {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j)
     (hqe : q.emittedHead = some c) :
     (∃ B ∈ q.frame.tree, B.root = L.target.root) ∨
@@ -160,7 +161,7 @@ theorem statusFinal_at_cast_by (hv : (epbsSystem ep V).Valid r)
     change r.2.point.faultCount r.2.horizon < (2 * Fintype.card V + 2) / 3
     omega
   -- the source's beacon is high, at an honest holder's cut
-  obtain ⟨x, i, hi, hx, X, hX, hXr, hXh⟩ := highAt_iff.mp (hQh L n hL)
+  obtain ⟨x, i, hi, hx, X, hX, hXr, hXh⟩ := highAt_iff.mp hL
   have hheld : ∀ (w : V) (k : Nat), (Reads.atCut r w k).node.fg.tree ⊆ HeldBlocks r :=
     fun w k _ h => mem_heldBlocks.mpr ⟨w, k, h⟩
   obtain rfl : R = X := hcoh.1 (honestBlocks_subset_held hR) (hheld x i hX) (hRr.trans hXr.symm)
@@ -189,7 +190,7 @@ theorem statusFinal_at_cast_by (hv : (epbsSystem ep V).Valid r)
   have hFJ : Goldilocks.Anc (HeldBlocks r) st.F st.J :=
     Goldilocks.Anc.mono hheldS (Goldilocks.Store.cache_invariants _ _ _ _ hst).2.2.1
   -- `L'` is an honest block (high, at an honest holder's cut), at or above `F`
-  obtain ⟨x', i', hi', hx', X', hX', hX'r, -⟩ := highAt_iff.mp (hQh l' (j' + 1) hl')
+  obtain ⟨x', i', hi', hx', X', hX', hX'r, -⟩ := highAt_iff.mp (hAh l' (j' + 1) hl')
   obtain rfl : L' = X' := hcoh.1 hL' (hheld x' i' hX') (hL'r.trans hX'r.symm)
   have hL'H : L' ∈ HonestBlocks r := store_subset_honestBlocks hv hi' hx' hX'
   have hFL' : Goldilocks.Anc (HonestBlocks r) st.F L' :=
@@ -211,6 +212,22 @@ theorem statusFinal_at_cast_by (hv : (epbsSystem ep V).Valid r)
     have h1 := slot_le_of_frame_anc (Φ := ⟨HonestBlocks r, B₀, ∅⟩) hgeo hLC
     have h2 := slot_le_of_frame_anc (Φ := ⟨HonestBlocks r, B₀, ∅⟩) hgeo hFL'
     omega
+
+/-- Bounded finality when the carried source and attestation sources share a family. -/
+theorem statusFinal_at_cast_by (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    (hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V) {H : Nat}
+    {Q : Lock → Nat → Prop} {z : Time} (hA : AttSourcedByLockBy r Q H z)
+    (hQh : ∀ l n, Q l n → HighAt r H l.target.root) {L : Lock} {n : Nat} (hL : Q L n)
+    {c : HeadVote (Fintype.card V)} {j : Nat} (hc : EmittedAt r c j)
+    (hjz : r.2.cutTime (j + 1) ≤ z)
+    (hab : BallotAbove r L.target.root c)
+    (hcmp : ∀ L' n', Q L' n' → n' ≤ j → NodesComparable r L.target L'.target)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key c.signer) j)
+    (hqe : q.emittedHead = some c) :
+    (∃ B ∈ q.frame.tree, B.root = L.target.root) ∨
+      RunExtends r L.target ⟨q.frame.F.root, .pending⟩ :=
+  statusFinal_at_cast_of_attSources hv hnc hf hA hQh (hQh L n hL) hc hjz hab hcmp hq hqe
 
 /-- The finalized case with run-wide attestation sourcing. -/
 theorem statusFinal_at_cast (hv : (epbsSystem ep V).Valid r)

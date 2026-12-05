@@ -7,9 +7,8 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.DeadlineC
 
 `SleepyRowInputs` collects frozen fields verbatim: the anchored frames, the two fields of
 the Sleepy invariant and the sleepy service. `SleepyReadInputs` states the facts that
-inclusion needs beyond the invariant: the reader's head walk takes a held proposal's branch
-at the read, HEAD extension above a confirmation, the next-slot carry of a held proposal,
-and the deadline replay inputs. -/
+inclusion needs beyond the invariant: HEAD extension above a confirmation, the next-slot
+carry of a held proposal, and the deadline replay inputs. -/
 
 public section
 
@@ -109,23 +108,6 @@ theorem walkSteps_iff {r : (epbsSystem ep V).Run} {y : V} {k : Nat} {b : Node} :
 variable (ep V) in
 /-- The read facts of inclusion, for the Sleepy invariant lane. -/
 structure SleepyReadInputs : Prop where
-  /-- **The reader's head walk takes the proposal's branch at the read**: at a ready read within
-  four delays after the regular update tick `g` of slot `m`, a PENDING node above the tick's
-  finalized root that every honest HEAD of slots `m` and `m + 1` extends satisfies the walk's
-  per-step conditions at the read cut (`WalkSteps`). -/
-  walkSteps : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
-    ACServiceBefore r r.2.horizon → AnchoredFrames r →
-    ∀ {y : V} {g m : Nat} {u : Time} {b : Node},
-    r.2.events[g]? = some (.tick y (4 * r.1.ΔAC * m + 6 * r.1.ΔAC)) →
-    AC.joined (Family.params (Reads.atCut r y g)) (eraseState (Reads.atCut r y g).node.ac)
-      (4 * r.1.ΔAC * m + 6 * r.1.ΔAC) →
-    ReadyRead ep r y u → 4 * r.1.ΔAC * m + 6 * r.1.ΔAC ≤ u →
-    u < 4 * r.1.ΔAC * m + 6 * r.1.ΔAC + 4 * r.1.ΔAC →
-    b.status = .pending →
-    RunExtends r ⟨(Reads.atCut r y g).node.fg.F.root, .pending⟩ b →
-    (∀ (a : HeadVote (Fintype.card V)) (j : Nat), EmittedAt r a j → (a.slot = m ∨ a.slot = m + 1) →
-      RunExtends r b a.target) →
-    WalkSteps r y (((epbsSystem ep V).trace r).endCut u) b
   /-- Every honest HEAD of a slot after a confirmation's batch slot extends the confirmed
   node (stock S2, `SleepyInvariantUpTo.vote_extends`). -/
   headExtends : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
@@ -160,19 +142,6 @@ structure SleepyReadInputs : Prop where
 
 /-- The HEAD extension input is the Sleepy invariant lane's `headExtends`. -/
 theorem SleepyReadInputs.of_record
-    (head : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
-      ACServiceBefore r r.2.horizon → AnchoredFrames r →
-      ∀ {y : V} {g m : Nat} {u : Time} {b : Node},
-      r.2.events[g]? = some (.tick y (4 * r.1.ΔAC * m + 6 * r.1.ΔAC)) →
-      AC.joined (Family.params (Reads.atCut r y g)) (eraseState (Reads.atCut r y g).node.ac)
-        (4 * r.1.ΔAC * m + 6 * r.1.ΔAC) →
-      ReadyRead ep r y u → 4 * r.1.ΔAC * m + 6 * r.1.ΔAC ≤ u →
-      u < 4 * r.1.ΔAC * m + 6 * r.1.ΔAC + 4 * r.1.ΔAC →
-      b.status = .pending →
-      RunExtends r ⟨(Reads.atCut r y g).node.fg.F.root, .pending⟩ b →
-      (∀ (a : HeadVote (Fintype.card V)) (j : Nat), EmittedAt r a j →
-        (a.slot = m ∨ a.slot = m + 1) → RunExtends r b a.target) →
-      WalkSteps r y (((epbsSystem ep V).trace r).endCut u) b)
     (carry : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
       ACServiceBefore r r.2.horizon → AnchoredFrames r →
       ∀ {i : Nat} {B : Beacon (Fintype.card V)}, Proposed ep r i B →
@@ -189,7 +158,7 @@ theorem SleepyReadInputs.of_record
       r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i + r.1.ΔAC) →
       DeadlineCastInputs r i B) :
     SleepyReadInputs ep V :=
-  ⟨head, _root_.Consensus.EpbsGoldilocks.headExtends, carry, deadline⟩
+  ⟨_root_.Consensus.EpbsGoldilocks.headExtends, carry, deadline⟩
 
 end Consensus.EpbsGoldilocks
 
