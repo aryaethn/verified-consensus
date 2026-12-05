@@ -96,13 +96,13 @@ theorem highCarry_of_drained (hv : (epbsSystem ep V).Valid r)
     (countedBefore_iff.mpr fun l n hl =>
       countedBefore_iff.mp (countedBefore_high hv hF) l n hl.1) (fun l n hl => hQg l n hl.1)
     (sameSlotComparable_mono (fun l n hl => hl.1) hS)
-    (attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF))
-    (countedHonest_high hv hF)
-    (fun l n h hn hz => ⟨h, hn, hz⟩)
     (resolvedRelay_of_drained hv hnc hD) (lockLineSampled_of_drained hv hD _)
-    (fun l n hl => (highLock_iff.mp hl.1).2)
-    (lockCarryStep_mono (fun l n hl => ⟨(highLock_iff.mp hl.1).1, hl.2⟩)
-      (jointCarryStep_iff.mp hK aR u z hD hF (g_le_floor g _ (by linarith)))) l n ⟨hl, hn, hnz⟩
+    (lockCarryCore_of_step hv hnc
+      (attSourcedByLock_high hv hnc (resetCut_le_horizon hD) (highSourceFloor_of hv hnc hD hF))
+      (countedHonest_high hv hF) (fun l n h hn hz => ⟨h, hn, hz⟩)
+      (fun l n hl => (highLock_iff.mp hl.1).2)
+      (lockCarryStep_mono (fun l n hl => ⟨(highLock_iff.mp hl.1).1, hl.2⟩)
+        (jointCarryStep_iff.mp hK aR u z hD hF (g_le_floor g _ (by linarith))))) l n ⟨hl, hn, hnz⟩
 
 /-- **A high joint lock is comparable with `P`**, from its counted ballot when it is not older
 than `P` (on `P`'s line), and from a later vote for `P`, which carries it, otherwise. -/
