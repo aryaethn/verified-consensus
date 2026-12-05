@@ -723,10 +723,8 @@ theorem seatHonestMajority_of_healthy {g : Time}
     simp only [Model.sysExternal]
     have hp : (Model.protoOf (epbsFamily ep) r.1).participationRole
         (4 * r.1.ΔAC * s + r.1.ΔAC) = some (Role.c1 s) := by
-      change (if (4 * r.1.ΔAC * s + r.1.ΔAC) % (4 * (Model.pubOf r.1).ΔAC) = (Model.pubOf r.1).ΔAC
-        then some (Role.c1 ((4 * r.1.ΔAC * s + r.1.ΔAC) / (4 * (Model.pubOf r.1).ΔAC)).toNat)
-        else none) = _
-      exact (ite_eq_left_iff.mpr fun h => absurd hm h).trans (by rw [hd])
+      change some (Role.c1 ((4 * r.1.ΔAC * s + r.1.ΔAC) / (4 * (Model.pubOf r.1).ΔAC)).toNat) = _
+      rw [show (Model.pubOf r.1).ΔAC = r.1.ΔAC from rfl, hd]
     rw [hp]
   have hβ : (epbsContract ep).params.βK = 1 / 2 := rfl
   rw [hsel, hβ] at hK
