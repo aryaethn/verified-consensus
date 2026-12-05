@@ -598,6 +598,37 @@ theorem regularRead_beacon {V : Type} [Fintype V] [DecidableEq V]
   exact hXY.trans (hBs.trans (haSlot.trans hSlot).le)
 
 open Family in
+/-- The source beacon is held at its writer's regular read and lies below that
+read's confirmation both in beacon ancestry and from its PENDING refined node. -/
+theorem slowSource_beacon_line {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {w : V} {i s : Nat}
+    {R : Tally (Fintype.card V)} {x y : Node} (hR : RegularRead r w i R s x)
+    (hyx : RunExtends r y x) {X : Beacon (Fintype.card V)}
+    (hX : X ∈ (Reads.atCut r w (i + 1)).node.fg.tree) (hXr : X.root = x.root) :
+    ∃ P ∈ (Reads.atCut r w (i + 1)).node.fg.tree, P.root = y.root ∧
+      Goldilocks.Anc (HonestBlocks r) P X ∧ RunExtends r ⟨P.root, .pending⟩ x := by
+  obtain ⟨hi, hHon, -, -, -, -⟩ := regularRead_iff.mp hR
+  obtain ⟨C, hC, hPath⟩ := runExtends_iff.mp hyx
+  let Φ : Frame (Fintype.card V) := ⟨HonestBlocks r, C, ∅⟩
+  have hcoh := heldBlocks_coherent hv hnc
+  have hroot := hcoh.1.mono (honestBlocks_subset_held (r := r))
+  have hXH := store_subset_honestBlocks hv hi hHon hX
+  obtain ⟨P, hP, hPr⟩ := root_of_extends_left (Φ := Φ) ⟨X, hXH, hXr⟩ hPath
+  have hPY : Extends Φ ⟨P.root, y.status⟩ x := by
+    cases y
+    cases hPr
+    exact hPath
+  obtain ⟨D, hD, hDr, hPD⟩ := anc_of_extends (Φ := Φ) hroot hP hPY
+  have hPX : Goldilocks.Anc (HonestBlocks r) P X := hroot hD hXH (hDr.trans hXr.symm) ▸ hPD
+  have hPh : P ∈ (Reads.atCut r w (i + 1)).node.fg.tree := by
+    by_cases h : P = X
+    · exact h ▸ hX
+    · exact (Goldilocks.Anc.mem
+        (store_anc_of_held_anc hcoh (hPX.mono honestBlocks_subset_held) hX) h).1
+  exact ⟨P, hPh, hPr, hPX, C, hC, (split_extends hP .pending y.status (by simp)).trans hPY⟩
+
+open Family in
 /-- Once finalization is below the confirmation, the first successor carries its
 requested ancestor using the strict regular majority and the pre-freeze FULL line. -/
 theorem regularConfirmation_carried_by_successor {V : Type} [Fintype V] [DecidableEq V]
