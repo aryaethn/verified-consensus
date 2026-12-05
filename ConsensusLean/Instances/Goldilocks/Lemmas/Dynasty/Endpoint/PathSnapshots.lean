@@ -135,6 +135,19 @@ def PathBadAt (gp : FGParams) (c d : List (FGBlock gp.n)) (j : Nat) : Prop :=
     E ⊆ qa ∩ qb ∧ (∀ v ∈ E, EvidenceAt c d j v) ∧
     2 * ((2 * total p.weights + 2) / 3) - total p.weights ≤ mass p.weights E
 
+theorem pathBadAt_iff (gp : FGParams) (c d : List (FGBlock gp.n)) (j : Nat) :
+    PathBadAt gp c d j ↔
+    ∃ a b qa qb E cc cd p f g x y,
+      CountedAt gp c j a qa cc ∧ CountedAt gp d j b qb cd ∧
+      entryState gp c (j - 1) = some f ∧ entryState gp d (j - 1) = some g ∧
+      Uses a p ∧ Uses b p ∧ Uses f.cfg p ∧ Uses g.cfg p ∧
+      Captured gp c p ∧ Captured gp d p ∧ 0 < total p.weights ∧
+      Origin gp c j x ∧ Origin gp d j y ∧
+      (∀ B ∈ d, B.root ≠ x) ∧ (∀ B ∈ c, B.root ≠ y) ∧
+      E ⊆ qa ∩ qb ∧ (∀ v ∈ E, EvidenceAt c d j v) ∧
+      2 * ((2 * total p.weights + 2) / 3) - total p.weights ≤ mass p.weights E := by
+  rfl
+
 private theorem pathBadAt_symm (gp : FGParams) {c d : List (FGBlock gp.n)} {j : Nat}
     (h : PathBadAt gp c d j) : PathBadAt gp d c j := by
   obtain ⟨a, b, qa, qb, E, cc, cd, p, f, g, x, y, hc, hd, hf, hg,
