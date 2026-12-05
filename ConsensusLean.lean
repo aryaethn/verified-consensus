@@ -296,6 +296,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.PrefixSupply
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
