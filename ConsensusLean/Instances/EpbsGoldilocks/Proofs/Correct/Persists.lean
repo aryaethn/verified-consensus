@@ -4,6 +4,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
@@ -484,6 +485,112 @@ private theorem outage_stopping_witness {r : (epbsSystem ep V).Run} {T b₀ b₁
     exact Or.inr ⟨eraseBlock C, ⟨⟨C, ⟨hC, hFC⟩, rfl⟩, anc_erase (lift .refl hFC),
       eraseBlock E, ⟨E, ⟨hE, hFC.trans hCE⟩, rfl⟩, ⟨E, ⟨hE, hFC.trans hCE, hV⟩, rfl⟩,
       anc_erase (lift hFC hCE)⟩, hbind⟩
+
+open Classical in
+/-- Every target written by a successful regular call is below its confirmation;
+targets inherited from `live` already pass the input domain check. -/
+private theorem regular_lock_targets_ready {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {s : Nat} {x : Node}
+    (hR : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (hc : Confirmation.getConfirmation Φ s { A.headView Φ s ⊤ with
+      support := (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support } = some x)
+    (ready : ∀ B ∈ Φ.tree, Extends Φ ⟨B.root, .full⟩ x → ReadyPayload B A.holds A.sampled id) :
+    ∀ l ∈ (AC.regular sp A Φ t s).locks, FullReadyIn Φ A l.target := by
+  intro l hl
+  unfold AC.regular at hl
+  dsimp only at hl
+  rw [hc] at hl
+  dsimp only at hl
+  have onResult {z : Node} (hz : Extends Φ z x) : FullReadyIn Φ A z := by
+    rw [fullReadyIn_iff]
+    intro hs B hB hBr
+    have eq : z = ⟨B.root, .full⟩ := by cases z; subst_vars; rfl
+    exact ready B hB (eq ▸ hz)
+  rcases List.mem_append.mp hl with hl | hl
+  · rcases List.mem_append.mp hl with hl | hl
+    · cases h : Confirmation.deepest Φ _ with
+      | none => rw [h] at hl; simp at hl
+      | some z =>
+        rw [h] at hl
+        obtain rfl := List.mem_singleton.mp hl
+        exact onResult (Confirmation.deepest_spec h).1.1.2.2.1
+    · cases h : Confirmation.deepest Φ _ with
+      | none => rw [h] at hl; simp at hl
+      | some z =>
+        rw [h] at hl
+        obtain rfl := List.mem_singleton.mp hl
+        exact onResult (Confirmation.deepest_spec h).1.1.2.2.1
+  · obtain ⟨-, -, -, -, -, -, -, hd, -⟩ := AC.mem_live hl
+    rw [fullReadyIn_iff]
+    intro hs B hB hBr
+    obtain ⟨C, hC, hCr, hp | ⟨hf, -⟩⟩ := hd
+    · rw [hs] at hp; cases hp
+    · obtain rfl : C = B := hR hC.1 hB (hCr.trans hBr.symm)
+      exact hf hs
+
+open Classical in
+/-- Seed FULL readiness starts at the regular call that writes the locks. A
+supporting honest HEAD supplies the envelope and availability even if its own
+target is strictly above the regular result. -/
+private theorem outage_arming_ready {r : (epbsSystem ep V).Run} {avail : PayloadId → Time → Prop}
+    (clean : CleanRun r) (adm : Admissible ep r avail) {b₀ : Time} (pre : ACServiceBefore r b₀)
+    {y : V} {j s : Nat} {t w T : Time} {e : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t = true)
+    (hlog : (eventLog r y j)[0]? = some e) (hcut : e.cut = .ac ℓ)
+    (honest : r.2.point.HonestAt y (evtTime r j)) (hw : 0 ≤ w)
+    (restart : ∀ u, lastRestart r y j = some u → u ≤ w)
+    (stop : max T w + r.1.ΔAC ≤ b₀) (call : max T w + r.1.ΔAC ≤ evtTime r j)
+    (awake : r.2.point.AwakeOnClosed y w (evtTime r j))
+    (consumes : ∀ B ∈ ℓ.frame.tree, ∀ P : Envelope (Fintype.card V), P.Binds B id →
+      Consumes e (evtTime r j) (.envelope P))
+    {c : Node} {i : Nat} {v : HeadVote (Fintype.card V)}
+    (hv : EmittedAt r v i) (hiT : evtTime r i ≤ T) :
+    let sp := Family.params (Reads.atCut r y j)
+    let A := eraseState e.acPre
+    let Φ := eraseFrame ℓ.frame
+    e.acPost.locks = (AC.regular sp A Φ (evtTime r j) s).locks →
+    Confirmation.getConfirmation Φ s { A.headView Φ s ⊤ with
+      support := (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support } = some c →
+    Extends Φ c v.target →
+    ∀ l ∈ e.acPost.locks, FullReadyIn Φ e.acPost l.target := by
+  intro sp A Φ hwrite hc hcv l hl
+  have hj : HonestCut r y (j + 1) := ⟨(List.getElem?_eq_some_iff.mp he).1, honest⟩
+  have hr := reachable_fgBeforeCall (r := r) y j 0
+  have hf : ℓ.frame = (fgBeforeCall r y j 0).toFrame := acCall_frame_eq_replay hlog hcut
+  have hR : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) Φ.tree := by
+    change Set.InjOn _ (eraseFrame ℓ.frame).tree
+    rw [hf]
+    exact AC.erase_injOn hr
+  have ht := (Family.evtTime_of he).symm ▸ (clean.1.in_horizon _ (List.mem_of_getElem? he)).2
+  have hT : T ≤ r.2.horizon := by
+    have := r.1.ΔAC_pos
+    exact (le_max_left T w).trans (by linarith)
+  obtain ⟨q, hq, hqv, ho⟩ := emittedAt_iff.mp hv
+  have hqh : r.2.point.HonestAt (r.2.key v.signer) (evtTime r i) := by
+    obtain ⟨ev, hev, het⟩ := cast_event r clean.1 hq hqv
+    rwa [(Family.evtTime_of hev).trans het]
+  have hsub : ℓ.frame.tree ⊆ HonestBlocks r := by
+    rw [hf]
+    exact fun _ h => honestBlocks_of_cut clean.1 hj ((fgBeforeCall_tree_bounds y j 0).2 h.1)
+  have hF : ℓ.frame.F ∈ HonestBlocks r := by
+    rw [hf]
+    exact honestBlocks_of_cut clean.1 hj
+      ((fgBeforeCall_tree_bounds y j 0).2 (Store.cache_invariants _ _ _ _ hr).1)
+  have hReady : ∀ D ∈ Φ.tree, Extends Φ ⟨D.root, .full⟩ c →
+      ReadyPayload D e.acPre.holds e.acPre.sampled id := by
+    rintro _ ⟨B, hB, rfl⟩ hBc
+    have path : RunExtends r ⟨B.root, .full⟩ v.target :=
+      ⟨_, hF, extends_of_erase hsub (hBc.trans hcv)⟩
+    obtain ⟨P, k, hb, hav, hsource⟩ :=
+      full_source_of_head_tally_run clean.1 clean.2 adm hq hqv hqh hiT hT (hsub hB) path
+    obtain ⟨P', hP', ⟨hbs, hbd, hbr, hbp⟩, u, _, hu⟩ :=
+      full_ready_pre_tick_of_service clean.1 adm.2.2.1 pre hb hav hsource he haw hlog
+        (consumes B hB P hb) honest hw restart stop call awake
+    exact ⟨P', hP', ⟨hbs, hbd, hbr, hbp⟩, u, hu⟩
+  have hready := regular_lock_targets_ready hR hc hReady l (hwrite ▸ hl)
+  obtain ⟨henv, hobs⟩ := entry_payload_step clean.1 y (List.mem_of_getElem? hlog)
+  exact hready.mono henv hobs
 
 open Classical in
 /-- Carry an armed lock through every indexed entry of an event. Once the
