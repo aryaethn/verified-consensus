@@ -38,7 +38,7 @@ theorem stateTransition_eq_some (gp : FGParams)
   · exact ⟨fun e => ⟨h, Option.some.inj e⟩, fun ⟨_, e⟩ => congrArg some e⟩
   · exact ⟨fun e => (nomatch e), fun ⟨h', _⟩ => absurd h' h⟩
 
-private theorem countingState_fields {n : Nat} {App : Type}
+theorem countingState_fields {n : Nat} {App : Type}
     (s : ChainState n App) (B : FGBlock n) :
     (countingState s B).h = s.h ∧ (countingState s B).Th = s.Th ∧
       (countingState s B).hj = s.hj ∧ (countingState s B).hF = s.hF ∧
@@ -62,7 +62,7 @@ private theorem countingState_fields {n : Nat} {App : Type}
       cases a.fin <;> simp only <;> split_ifs <;> simp
   exact fields B.atts { s.toChainState with s := B.slot }
 
-private theorem finalizedCountingState_fields {n : Nat} {App : Type}
+theorem finalizedCountingState_fields {n : Nat} {App : Type}
     (c : Cfg n App) (s : FG.ChainState n) :
     (finalizedCountingState c s).h = s.h ∧
       (finalizedCountingState c s).Th = s.Th ∧
