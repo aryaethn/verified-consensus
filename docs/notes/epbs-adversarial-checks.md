@@ -1230,3 +1230,8 @@ The readiness follows from the caster's own fresh-edge gate, plus relay and `Ser
   `fullBound` holds.
 - **So a PTC direct majority alone never makes FULL eligible.** A caster without B's sample takes
   EMPTY, or PENDING. No PTC premise is needed.
+
+**Settled.** Both sides agree: no PTC premise is needed for the fresh split.
+- A FULL rival in the cast domain already includes the caster's own block, envelope and sample
+  before `ts k + 3Δ`, through `freshFullReady` (the cast walk has `atPtc = false`).
+- `ServiceR` clause 3's deadline `a + Δ` (case `e₀ < a + Δ`) then gives the proposer's readiness.
