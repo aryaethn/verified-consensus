@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.ProposalRelease
 import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Handlers
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
+import ConsensusLean.Lemmas.Model.DutyFold
 
 public section
 
@@ -200,6 +201,116 @@ theorem attInventory_visitList {available : Wire sp.n binding → Prop}
       (fun c hc => ho c (List.mem_cons_of_mem _ hc))
 end
 
+private theorem relay_outbox (st : Goldilocks.AsChainShape.State sp binding)
+    (c : Prop) [Decidable c] (o : Wire sp.n binding) :
+    (Goldilocks.AsChainShape.relayIf st c o).outbox = st.outbox := by
+  unfold Goldilocks.AsChainShape.relayIf
+  split <;> rfl
+
+/-- Receipt handlers only append ordinary emissions to the publication queue. -/
+theorem processOne_outbox_mono (io : VoteAuth sp.n binding) hs
+    (st : AsChainShape.State sp R binding) o : st.envelope.outbox ⊆
+    (NodeAsChainShape.processOne (wireCodec sp binding io)
+      (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) hs st o).envelope.outbox := by
+  classical
+  unfold NodeAsChainShape.processOne
+  split
+  · dsimp only [AsChainShape.adapter]
+    rw (config := { transparency := .default }) [relay_outbox]
+    exact List.subset_append_left _ _
+  · exact List.subset_append_left _ _
+  · dsimp only [AsChainShape.adapter]
+    rw (config := { transparency := .default }) [relay_outbox]
+    exact List.subset_append_left _ _
+  · exact fun _ h => h
+
+mutual
+theorem visit_outbox_mono (io : VoteAuth sp.n binding) hs
+    (st : AsChainShape.State sp R binding) (o : Wire sp.n binding) : st.envelope.outbox ⊆
+    (NodeAsChainShape.visit (wireCodec sp binding io)
+      (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) hs st o).envelope.outbox := by
+  classical
+  cases o with
+  | mk a m cs =>
+    rw [NodeAsChainShape.visit]
+    split
+    · exact processOne_outbox_mono io hs st _
+    · exact fun _ h => visitList_outbox_mono io hs _ cs (processOne_outbox_mono io hs st _ h)
+
+theorem visitList_outbox_mono (io : VoteAuth sp.n binding) hs
+    (st : AsChainShape.State sp R binding) (os : List (Wire sp.n binding)) : st.envelope.outbox ⊆
+    (NodeAsChainShape.visitList (wireCodec sp binding io)
+      (AsChainShape.adapter (fun _ _ => true) (fun _ _ => true)) hs st os).envelope.outbox := by
+  cases os with
+  | nil => exact fun _ h => h
+  | cons o os =>
+    rw [NodeAsChainShape.visitList]
+    exact fun _ h => visitList_outbox_mono io hs _ os (visit_outbox_mono io hs st o h)
+end
+
+/-- A raw arrival supplies all its carried attestations, even when traversal stops early. -/
+theorem attInventory_process (seen : List (Wire sp.n binding))
+    (st : AsChainShape.State sp R binding) o hs
+    (h : AttInventory (AttAvailable seen st) st.fg) :
+    AttInventory (AttAvailable (seen ++ [o]) (AsChainShape.process st o hs))
+      (AsChainShape.process st o hs).fg := by
+  apply attInventory_visit
+  · intro a ha
+    apply attAvailable_mono ?_ (visit_outbox_mono _ hs st o) (h a ha)
+    intro w hw
+    rw [List.flatMap_append]
+    exact List.mem_append_left _ hw
+  · intro w hw
+    exact Or.inl (List.mem_flatMap.mpr
+      ⟨o, List.mem_append_right _ List.mem_cons_self, hw⟩)
+
+/-- Recording a generated proposal draws its payload inventory from the published object. -/
+theorem attInventory_recordOwn (seen : List (Wire sp.n binding))
+    (st : AsChainShape.State sp R binding) o hs
+    (h : AttInventory (AttAvailable seen st) st.fg) (hc : CanonicalOwn o) :
+    AttInventory (AttAvailable (seen ++ [o]) (AsChainShape.recordOwn st o hs))
+      (AsChainShape.recordOwn st o hs).fg := by
+  classical
+  have ho : ∀ w, Model.Obj.Contains o w →
+      w ∈ (seen ++ [o]).flatMap Model.Obj.parts := fun w hw =>
+    List.mem_flatMap.mpr ⟨o, List.mem_append_right _ List.mem_cons_self, hw⟩
+  have hi : AttInventory (AttAvailable (seen ++ [o]) st) st.fg :=
+    attInventory_mono h fun _ => attAvailable_mono (by
+      intro w hw
+      rw [List.flatMap_append]
+      exact List.mem_append_left _ hw) (fun _ hw => hw)
+  unfold AsChainShape.recordOwn
+  split
+  · exact hi
+  · rename_i k s hd cs
+    unfold NodeAsChainShape.recordBlock
+    split
+    · rename_i atts p d hdec _
+      dsimp only [AsChainShape.adapter]
+      rw [attInventory_iff]
+      intro a ha
+      have hav := attInventory_node_onBlock st.node st.envelope.self st.envelope.now
+        (blockOf sp d hd k atts p) hi (fun a ha => Or.inl (ho _ (by
+          rw [← (canonicalOwn_iff _).mp hc k s hd cs rfl atts p d hdec]
+          exact .step (List.mem_map.mpr ⟨a, ha, rfl⟩) (.refl _)))) a ha
+      exact attAvailable_mono (fun _ hw => hw) (List.subset_append_left _ _) hav
+    · exact hi
+  · exact hi
+
+/-- Restart retains FG inventory while any ordinary emissions extend the queue. -/
+theorem attInventory_restore (seen : List (Wire sp.n binding))
+    (st : AsChainShape.State sp R binding) sign release k t
+    (h : AttInventory (AttAvailable seen st) st.fg) :
+    AttInventory (AttAvailable seen
+      (NodeAsChainShape.restore (AsChainShape.adapter sign release) k st t))
+      (NodeAsChainShape.restore (AsChainShape.adapter sign release) k st t).fg := by
+  rw [attInventory_iff]
+  intro a ha
+  have ha' : a ∈ st.fg.atts := by
+    change a ∈ (Node.restart k st.node t).1.fg.atts at ha
+    rwa [restart_fg] at ha
+  exact attAvailable_mono (fun _ hw => hw) (List.subset_append_left _ _) (h a ha')
+
 /-- Empty pending queues turn the available-or-pending invariant into proposal guards. -/
 theorem proposal_guards_of_attInventory (st : AsChainShape.State sp R binding) sign release s
     (seen : List (Wire sp.n binding))
@@ -217,6 +328,31 @@ theorem proposal_guards_of_attInventory (st : AsChainShape.State sp R binding) s
   · exact h
   · rw [hq] at hb
     cases hb
+
+end Consensus.Goldilocks.Dynasty.Simulation
+
+namespace Consensus.Goldilocks.Dynasty.Simulation
+
+open Shape Goldilocks.AsChainShape
+open Consensus.Model (pubOf protoOf)
+
+variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+  (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+  (hn : 1 ≤ Fintype.card V)
+
+omit [DecidableEq V] in
+/-- The actual publication fold preserves pool inventory, including own block admission. -/
+theorem release_attInventory (k : Fin (Fintype.card V))
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) cs
+    (h : AttInventory (AttAvailable nd.seen (nd.st.1 hn)) (nd.st.1 hn).fg)
+    (hc : ∀ o ∈ cs, CanonicalOwn (sp := S.params (pubOf E) hn) o) :
+    let next := (Model.releaseAll _ rho.hash k nd cs).1
+    AttInventory (AttAvailable next.seen (next.st.1 hn)) (next.st.1 hn).fg := by
+  apply Model.releaseAll_pres_node rho.hash k
+    (fun n => AttInventory (AttAvailable n.seen (n.st.1 hn)) (n.st.1 hn).fg) nd cs ?_ h
+  intro n c hm hi
+  exact attInventory_recordOwn n.seen (n.st.1 hn) c _ hi (hc c hm)
 
 end Consensus.Goldilocks.Dynasty.Simulation
 

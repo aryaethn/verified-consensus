@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.AttInventory
+import ConsensusLean.Lemmas.Model.View
 
 public section
 
@@ -133,7 +134,8 @@ theorem two_polls_empty (release : Fin sp.n → Time → Bool)
 theorem attInventory_pollAdmitted (release : Fin sp.n → Time → Bool)
     (seen : List (Wire sp.n binding)) (st : AsChainShape.State sp R binding)
     (h : AttInventory (AttAvailable seen st) st.fg)
-    (hf : ∀ a ∈ st.envelope.held, attObj a ∈ seen.flatMap Model.Obj.parts) :
+    (hf : release st.envelope.self st.envelope.now && st.envelope.ticked = true →
+      ∀ a ∈ st.envelope.held, attObj a ∈ seen.flatMap Model.Obj.parts) :
     AttInventory (AttAvailable seen (pollAdmitted release st)) (pollAdmitted release st).fg := by
   have fold : ∀ (as : List (FG.Att sp.n)) (node : NodeState (goldilocksNode sp) R),
       AttInventory (AttAvailable seen st) node.fg →
@@ -148,10 +150,10 @@ theorem attInventory_pollAdmitted (release : Fin sp.n → Time → Bool)
       exact ih _ (attInventory_onAttestation h a
         ((attAvailable_iff _ _ _).mpr (Or.inl (ha a List.mem_cons_self))))
         (fun b hb => ha b (List.mem_cons_of_mem _ hb))
-  have hfold := fold st.envelope.held st.node h hf
   rw [pollAdmitted_eq]
   split
-  · rw [attInventory_iff] at hfold ⊢
+  · have hfold := fold st.envelope.held st.node h (hf ‹_›)
+    rw [attInventory_iff] at hfold ⊢
     intro a ha
     rw [attAvailable_iff]
     exact (attAvailable_iff seen st _).mp (hfold a ha)
@@ -161,7 +163,8 @@ theorem attInventory_pollAdmitted (release : Fin sp.n → Time → Bool)
 theorem attInventory_pollBatch (release : Fin sp.n → Time → Bool)
     (seen : List (Wire sp.n binding)) (st : AsChainShape.State sp R binding) t
     (h : AttInventory (AttAvailable seen st) st.fg)
-    (hf : ∀ a ∈ st.envelope.held, attObj a ∈ seen.flatMap Model.Obj.parts)
+    (hf : release st.envelope.self st.envelope.now && st.envelope.ticked = true →
+      ∀ a ∈ st.envelope.held, attObj a ∈ seen.flatMap Model.Obj.parts)
     (hh : ∀ a, (pollPrepared release st).envelope.outbox.head? = some (.att (encodeAtt a)) →
       attObj a ∈ seen.flatMap Model.Obj.parts) :
     AttInventory (AttAvailable seen (AsChainShape.pollBatch release st t).1)
@@ -186,6 +189,97 @@ theorem attInventory_pollBatch (release : Fin sp.n → Time → Bool)
       rcases List.mem_cons.mp hb with he | hb
       · exact Or.inl (heq ▸ hh b (by simp [hq, ← he]))
       · exact Or.inr ⟨b, heq, by rw [pollBatch_outbox, hq]; exact hb⟩
+
+end Consensus.Goldilocks.Dynasty.Simulation
+
+namespace Consensus.Goldilocks.Dynasty.Simulation
+
+open Shape Goldilocks.AsChainShape
+open Consensus.Model (pubOf protoOf)
+
+variable {V : Type} [Fintype V] [DecidableEq V] {E : Env V}
+  (S : Setup) (P : ∀ n, Valset.FGPolicy n)
+  (rho : Model.Run (compiled (AsChainShape.goldilocks S P)) E)
+  (hn : 1 ≤ Fintype.card V)
+
+omit [DecidableEq V] in
+/-- An own attestation emitted by the native poll survives candidate-role filtering. -/
+theorem poll_att_candidate (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) (t : Nat)
+    (hsel : rho.ownKey v ∈ rho.sel .poll) (a : FG.Att (Fintype.card V))
+    (ha : a.val = rho.ownKey v)
+    (he : (.att (encodeAtt a), []) ∈
+      (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (t : Time)).2) :
+    attObj a ∈ rho.signedCandidate v (.poll t)
+      ((protoOf (compiled (AsChainShape.goldilocks S P)) E).act nd.st (.poll t)).2 := by
+  have hr : (protoOf (compiled (AsChainShape.goldilocks S P)) E).candidateRole
+      (.poll t) (.data (.att (encodeAtt a))) = .poll := by
+    change (S.vote.candidateRole (Fintype.card V) (.poll t) (.data (.att _))).getD .poll = _
+    rw [Goldilocks.Simulation.candidateRole_of_not_vote S.vote _ _ _
+      (fun _ _ h => by cases h)]
+    rfl
+  apply rho.mem_signedCandidate.mpr
+  refine ⟨.data (.att (encodeAtt a)), [], ?_, hsel, ?_, ?_⟩
+  · dsimp only [protoOf, compiled, compile, AsChainShape.goldilocks,
+      Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+    rw [dite_eq_left hn]
+    exact List.mem_map.mpr ⟨(.att (encodeAtt a), []), he, rfl⟩
+  · rw [hr]; exact hsel
+  · rw [hr]
+    simp only [attObj, ha]
+    rfl
+
+omit [DecidableEq V] in
+private theorem release_free {pub : Model.Public} {Out : Type} {Q : Model.Protocol pub Out}
+    (hash : Q.Item → Nat) (k : Model.Key pub) :
+    ∀ (nd : Model.Node Q) (cs : List Q.Object) {c : Q.Object}, c ∈ cs → c.carried = [] →
+      (∀ held, Q.dependencies.ready held c = true) →
+      c ∈ (Model.releaseAll Q hash k nd cs).2
+  | _, [], _, hc, _, _ => absurd hc List.not_mem_nil
+  | nd, d :: cs, c, hc, hcar, hready => by
+    unfold Model.releaseAll
+    split
+    · rcases List.mem_cons.mp hc with rfl | hc
+      · exact List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (release_free hash k _ cs hc hcar hready)
+    · rename_i hf
+      rcases List.mem_cons.mp hc with rfl | hc
+      · exact absurd (by simp [Model.releasable, hcar, hready]) hf
+      · exact release_free hash k nd cs hc hcar hready
+
+omit [DecidableEq V] in
+/-- Native poll publication puts every emitted own attestation into the release list. -/
+theorem poll_att_released (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) (t : Nat)
+    (hsel : rho.ownKey v ∈ rho.sel .poll) (a : FG.Att (Fintype.card V))
+    (ha : a.val = rho.ownKey v)
+    (he : (.att (encodeAtt a), []) ∈
+      (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (t : Time)).2) :
+    attObj a ∈ (rho.dutyStep v nd (.poll t)).2 := by
+  have hc := poll_att_candidate S P rho hn v nd t hsel a ha he
+  unfold Model.Run.dutyStep
+  rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
+    ((protoOf (compiled (AsChainShape.goldilocks S P)) E).role (.poll t)) from hsel)]
+  apply release_free _ _ _ _ hc rfl
+  intro held
+  rfl
+
+omit [DecidableEq V] in
+/-- A released native poll attestation is available to the following duty. -/
+theorem poll_att_seen (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) (t : Nat)
+    (hsel : rho.ownKey v ∈ rho.sel .poll) (a : FG.Att (Fintype.card V))
+    (ha : a.val = rho.ownKey v)
+    (he : (.att (encodeAtt a), []) ∈
+      (AsChainShape.pollBatch (S.release (pubOf E)) (nd.st.1 hn) (t : Time)).2) :
+    attObj a ∈ Model.closure (rho.dutyStep v nd (.poll t)).1.seen := by
+  have hm := poll_att_released S P rho hn v nd t hsel a ha he
+  apply Model.mem_closure_of_mem
+  unfold Model.Run.dutyStep at hm ⊢
+  rw [ite_eq_left (show rho.ownKey v ∈ rho.sel
+    ((protoOf (compiled (AsChainShape.goldilocks S P)) E).role (.poll t)) from hsel)] at hm ⊢
+  rw [Model.releaseAll_seen]
+  exact List.mem_append_right _ hm
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
