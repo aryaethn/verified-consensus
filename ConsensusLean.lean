@@ -60,6 +60,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastLocksLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastReady
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStep
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStepFull
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastViews
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ChainReads
@@ -67,6 +68,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Delivery
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.HonestBallots
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomainFull
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextCast
