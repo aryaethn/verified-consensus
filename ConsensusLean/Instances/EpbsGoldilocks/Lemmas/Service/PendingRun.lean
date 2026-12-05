@@ -594,6 +594,18 @@ def SlotBoundAt (L : Local ep p) (u : Time) : Prop :=
 theorem slotBoundAt_iff (L : Local ep p) (u : Time) : SlotBoundAt L u ↔
     ∀ e ∈ L.pending, ∀ i, e.1.msg = .item i → i.slot ≤ (params L).slot u := Iff.rfl
 
+theorem slotBound_iff_at (L : Local ep p) : SlotBound L ↔ SlotBoundAt L L.time := Iff.rfl
+
+theorem SlotBoundAt.of_sub {L U : Local ep p} {t : Time} (h : SlotBoundAt L t)
+    (hq : U.pending ⊆ L.pending) : SlotBoundAt U t :=
+  fun q hq' i hi => h q (hq hq') i hi
+
+theorem SlotBoundAt.receive_start {L : Local ep p} {t : Time} (h : SlotBoundAt L t) :
+    SlotBound ({L with time := t, inbox := []} : Local ep p) := h
+
+theorem SlotBound.noteProposals {L : Local ep p} (h : SlotBound L) (os)
+    (ds : List (Item p.n × Nat)) : SlotBound (Family.noteProposals L os ds) := h
+
 theorem SlotBound.of_sub {L U : Local ep p} (h : SlotBound L) (hq : U.pending ⊆ L.pending)
     (ht : (params L).slot L.time ≤ (params U).slot U.time) : SlotBound U :=
   fun q hq' i hi => (h q (hq hq') i hi).trans ht
@@ -837,6 +849,10 @@ theorem runDuties_pres (Q : Local ep (Model.pubOf E) → Prop) (y : V)
   | cons d ds ih =>
     rw [Model.Run.runDuties_cons]
     exact ih _ (hd d List.mem_cons_self nd h) (fun d' hd' => hd d' (List.mem_cons_of_mem _ hd'))
+
+theorem SlotBoundAt.clock {L : Local ep (Model.pubOf E)} {t : Time} (h : SlotBoundAt L t) (tx) :
+    SlotBound ((Model.protoOf (epbsFamily ep) E).clock L t tx) := by
+  exact h
 
 /-- The clock step changes neither stored blocks, payload receipts nor the queue. -/
 theorem PendingOK.clock {L : Local ep (Model.pubOf E)} (h : PendingOK L) (t : Time) (tx) :
