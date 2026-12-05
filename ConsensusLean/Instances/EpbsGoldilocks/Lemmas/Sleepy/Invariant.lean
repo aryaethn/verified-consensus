@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.HonestHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
@@ -161,20 +162,6 @@ theorem OriginBy.mono {T b : Time} {s : Nat} {P : Node}
   obtain ⟨y, i, p, hi, ht, hy, hx⟩ := h
   exact ⟨y, i, p, hi, ht.trans hTb, hy, hx⟩
 
-/-- The exact AC call emits the HEAD; seeing it received is not a cast witness. -/
-def HonestHeadAt (r : (epbsSystem ep V).Run) (y : V) (i p : Nat)
-    (v : HeadVote (Fintype.card V)) : Prop :=
-  i < r.2.events.length ∧ r.2.point.HonestAt y (evtTime r i) ∧
-    ∃ e, (eventLog r y i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
-      ∃ m ∈ ℓ.emits, m.msg = .head v
-
-/-- An honest HEAD is backed by the emission in its indexed AC entry. -/
-theorem honestHeadAt_iff {y : V} {i p : Nat} {v : HeadVote (Fintype.card V)} :
-    HonestHeadAt r y i p v ↔
-      i < r.2.events.length ∧ r.2.point.HonestAt y (evtTime r i) ∧
-        ∃ e, (eventLog r y i)[p]? = some e ∧ ∃ ℓ, e.cut = .ac ℓ ∧
-          ∃ m ∈ ℓ.emits, m.msg = .head v := Iff.rfl
-
 private def OriginsThrough (b : Time) (s : Nat) : Prop :=
   ∀ k l x z, k ≤ s → l ≤ s → OriginBy r b k x → OriginBy r b l z → CompatibleNodes r x z
 
@@ -277,7 +264,8 @@ theorem headExtends : ∀ (r : (epbsSystem ep V).Run), SleepyRun r →
   have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r sleepy.1.1
   exact (sleepyPrefixAtHorizon sleepy service anchored).voteLine s x
     ⟨y, i, p, hi, laws.cutTime_le_horizon (i + 1) hi, hy, hconf⟩ w j q a
-    ⟨hj, hw, e, he, ℓ, hcut, hem⟩ (laws.cutTime_le_horizon (j + 1) hj) hslot
+    (honestHeadAt_iff.mpr ⟨hj, hw, e, he, ℓ, hcut, hem⟩)
+    (laws.cutTime_le_horizon (j + 1) hj) hslot
 
 /-- Every stored lock at an honest cut lies below an earlier confirmation, or is genesis.
 The target retains its refined status. -/
