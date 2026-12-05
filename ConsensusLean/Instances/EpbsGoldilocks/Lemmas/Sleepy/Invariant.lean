@@ -18,10 +18,13 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.WalkViews
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ChildBinds
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OptimisticSupporter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
@@ -35,6 +38,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Ledger
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -47,7 +51,7 @@ Confirmation witnesses keep the tally's slot and refined node. The same engine e
 make more than one AC call, and a regular result can be vetoed without ceasing to be an event. -/
 
 -- Keep read agreement and frame provenance alongside their consumers.
-set_option linter.style.longFile 3300
+set_option linter.style.longFile 3400
 
 public section
 
@@ -2359,6 +2363,40 @@ theorem OriginBy.supporter_before_later_cast (sleepy : SleepyRun r)
   by_contra! hnj
   exact (not_lt_of_ge (Family.evtTime_le_evtTime hv hnj hSend.2.1)) htime
 
+/-- A selection is above genesis at its exact status. Use the retained root of
+its honest supporter to ground the left endpoint of the refined run path. -/
+theorem OriginBy.genesis_le (sleepy : SleepyRun r) (service : ACServiceBefore r r.2.horizon)
+    {s : Nat} {x : Node} (hx : OriginBy r r.2.horizon s x) :
+    RunExtends r ⟨ep.genesisRoot, .pending⟩ x := by
+  have hv := sleepy.1.1
+  obtain ⟨y, i, p, _, ht, hy, hx⟩ := hx
+  obtain ⟨_, j, _, a, _, he, _, _, hxa⟩ := hx.sleepy_supporter_index sleepy service hy ht
+  obtain ⟨q, hq, ha, hon⟩ := emittedAt_iff.mp he
+  obtain ⟨B, hB, hBr⟩ := emitted_target_held hv hq ha
+  have hj : HonestCut r (r.2.key a.signer) (j + 1) :=
+    ⟨Nat.succ_le_of_lt (emittedAt_lt_length hv he), by
+      change r.2.point.HonestAt (r.2.key a.signer) (evtTime r j)
+      rwa [(head_cast_sends hv hq ha).2.1]⟩
+  obtain ⟨D, hD, hline⟩ := hxa
+  obtain ⟨X, hX, hXr⟩ := root_of_extends_left ⟨B, honestBlocks_of_cut hv hj hB, hBr⟩ hline
+  obtain ⟨v, k, t, hk, ht0, htk, hv', hXk⟩ := hX
+  have hcut : HonestCut r v k := by
+    refine ⟨hk, ?_⟩
+    intro hf
+    apply hv'
+    apply r.2.faultyAt_mono _ hf
+    cases k with
+    | zero =>
+      exact ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_zero.trans_le
+        ht0
+    | succ k => exact htk k (Nat.lt_succ_self k)
+  obtain ⟨G, hG, hg⟩ := genesis_le_store hv hcut hXk
+  refine ⟨G, hG, hg.trans ?_⟩
+  have hXH := honestBlocks_of_cut hv hcut hXk
+  have hsplit := split_extends (Φ := ⟨HonestBlocks r, G, ∅⟩) hXH .pending x.status (by simp)
+  rw [hXr] at hsplit ⊢
+  exact hsplit
+
 /-- Compare a higher-label optimistic selection using only the vote line already
 proved before the cast. Unlike pairwise event safety, this also covers a selection
 in the cast's own event, if its support excludes the current emission. -/
@@ -2931,6 +2969,40 @@ theorem tickPre_locks_anchored (hv : (epbsSystem ep V).Valid r) {y : V} {j : Nat
   obtain ⟨_, hpre⟩ := tickPre_locks_forward he hw hd h0 step
   exact anchored_of_lock_origin hv hh ((hpre l hl).imp id fun ⟨q, _, x, hx, hext⟩ =>
     ⟨q, x, hx, hext⟩)
+
+/-- An attestation released before the cast names a PENDING node comparable with
+the exact origin status. The release index, not its timestamp, puts every lock
+writer of the attest-time state in the strict cast prefix. -/
+theorem compatible_of_attestation_before_cast (clean : CleanRun r) {x : Node} {N j : Nat}
+    (hP : ∀ c, EventWithin r N c → CompatibleNodes r x c)
+    (hg : RunExtends r ⟨ep.genesisRoot, .pending⟩ x)
+    {w : V} {t : Time} {o : (Model.protoOf (epbsFamily ep) r.1).Object}
+    (hs : r.2.SendsAt w j t) (ho : o ∈ r.2.releasesAt j)
+    {a : Goldilocks.FG.Att (Fintype.card V)} (hm : o.msg = .data (.fg a))
+    (hjN : j < N) (hh : r.2.point.HonestAt w r.2.horizon) :
+    CompatibleNodes r x ⟨a.T, .pending⟩ := by
+  have hv := clean.1
+  obtain ⟨pre, post, hds, he, hw, l, hl, -, -, E, hE, hEr, -, X, -, hXr, hEX⟩ :=
+    attest_source_lock r hs ho hm
+  have hj := (List.getElem?_eq_some_iff.mp he).1
+  have hhor := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_le_horizon
+    (j + 1) hj
+  have hcut : HonestCut r w (j + 1) := ⟨hj, fun hf => hh (r.2.faultyAt_mono hhor hf)⟩
+  have hsub : (Family.tickPre r w j t pre).1.st.node.fg.tree ⊆ HonestBlocks r :=
+    fun _ h => honestBlocks_of_cut hv hcut (tickPre_store_sub hv he hw hds h)
+  have hCB := honestChildBinds_iff.mpr (honestChildBinds_of_run hv clean.2)
+  have hEl := runExtends_pending_of_anc hCB
+    (hsub hE) (Goldilocks.Anc.mono hsub hEX) l.target.status
+  have hrow : RunExtends r ⟨a.T, .pending⟩ l.target := by
+    rw [hEr, hXr] at hEl
+    exact hEl
+  rcases tickPre_locks_anchored hv hcut he hw hds hl with hlG | ⟨c, hc, hlc⟩
+  · exact Or.inr (runExtends_trans (hlG ▸ hrow) hg)
+  · obtain ⟨u, n, p, hn, hu, hc⟩ := hc
+    have hrc := runExtends_trans hrow hlc
+    rcases hP c ⟨u, n, p, by omega, hu, hc⟩ with hxc | hcx
+    · exact run_extends_total clean hxc hrc
+    · exact Or.inr (runExtends_trans hrc hcx)
 
 private def frozenTree (sp : Goldilocks.AC.ACParams) (A : State sp.n) (Φ : Frame sp.n)
     (s : Nat) : Set (Beacon sp.n) :=
