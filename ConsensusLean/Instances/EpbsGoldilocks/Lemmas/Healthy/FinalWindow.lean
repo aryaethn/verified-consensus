@@ -1,7 +1,9 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.FinalHealHorizon
+import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
@@ -186,6 +188,27 @@ theorem final_reset_horizon_fit (X : ℕ+) (g : Time) (hspan : 3 * ep.fgSlots �
     ((40 * ep.k + 28 * ep.timeout + 44 * (X : Nat) + 75 : Nat) : Time) * r.1.ΔAC
   push_cast
   convert add_le_add_right hfit (max g 0 + 19 * r.1.ΔAC) using 1 <;> ring
+
+/-- Three height advances among the four held anchors put the first anchor below the
+fourth anchor's replay finality. This is coverage by a held block, not yet by the live cache. -/
+theorem final_window_replay_covers {s : Nat} {y : V} {k : Nat}
+    (P : Fin 4 → Beacon (Fintype.card V)) (hspan : 3 * ep.fgSlots ≤ ep.timeout)
+    (hslot : ∀ j, (P j).slot = s + (j : Nat) * ep.fgSlots) :
+    let st := (Reads.atCut r y k).node.fg
+    P 3 ∈ st.tree → st.Anc (P 0) (P 3) →
+    (∀ i : Fin 3, (st.σ (P i.castSucc).root).h < (st.σ (P i.succ).root).h) →
+    ∃ F, st.blocks (st.σ (P 3).root).F = some F ∧ st.Anc (P 0) F := by
+  intro st hlast hline hstep
+  have h₀ : (st.σ (P 0).root).h < (st.σ (P 1).root).h := hstep 0
+  have h₁ : (st.σ (P 1).root).h < (st.σ (P 2).root).h := hstep 1
+  have h₂ : (st.σ (P 2).root).h < (st.σ (P 3).root).h := hstep 2
+  have hheight : (st.σ (P 0).root).h + 3 ≤ (st.σ (P 3).root).h := by omega
+  refine ProtocolBlocks.coverage_of_anchor_window (reachable_atCut (r := r) y k)
+    hlast hline hheight ?_
+  change (P 3).slot ≤ (P 0).slot + ep.timeout
+  rw [hslot 3, hslot 0]
+  change s + 3 * ep.fgSlots ≤ s + 0 * ep.fgSlots + ep.timeout
+  omega
 
 end Consensus.EpbsGoldilocks
 
