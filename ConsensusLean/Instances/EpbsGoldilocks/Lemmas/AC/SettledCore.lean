@@ -302,7 +302,7 @@ theorem receive_heads_blocks (A : State sp.n) (τ : Time) (m : Message sp.n) :
     split_ifs
     · exact ⟨[(v, τ)], rfl⟩
     · exact ⟨[], rfl⟩
-  | _ => dsimp only [receive] <;> (try split_ifs) <;> exact ⟨⟨[], rfl⟩, rfl⟩
+  | _ => dsimp only [receive]; (try split_ifs) <;> exact ⟨⟨[], rfl⟩, rfl⟩
 
 /-- The receipt, optimism and emission of an own ballot. -/
 theorem emit_facts {Φ : Frame sp.n} {t : Time} {A : State sp.n} (U : State sp.n)

@@ -613,12 +613,7 @@ theorem noteProposals_of_not_item (L : Local ep p) (o : Object p.n)
     noteProposals L [o] ds = L := by
   unfold noteProposals
   simp only [List.foldl_cons, List.foldl_nil]
-  first
-  | rfl
-  | split
-    · rename_i k s i hk hi
-      exact absurd hi (h k s i hk)
-    · rfl
+  rfl
 
 /-- **A proposal note on a quiet node with no queued envelope** keeps a good node. -/
 theorem note_step {L : Local ep p} (hg : Good L) (hq : QuietRelease L)
