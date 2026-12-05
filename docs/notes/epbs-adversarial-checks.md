@@ -546,3 +546,69 @@ are honest. Before GST, validator 3 targeted a competing height-2 entry A'.
   budget, mirroring stock `final_window_slots`.
 - The contract is unchanged: `3 · fgSlots ≤ timeout` already holds, and the heal budget already
   pays `28 · timeout`.
+
+## 6. G4(b) conjunct 3: the FULL domain at the optimistic read
+
+The question: can an EMPTY child of `b` be the only viable witness at the read, so that
+`AC.domain … ⟨b.root, .full⟩` fails?
+
+### Stock comparison (Goldilocks)
+
+- **Viability is the same rule in both.** It is `Store.IsViable`
+  (`ConsensusLean/Instances/Goldilocks/Spec/FG/Store/View.lean:19-21`), and the viable heads are
+  the viable blocks above F (`:32`).
+- **Stock has no status.** A viable beacon is all its walk needs.
+- **ePBS adds the FULL clause,** for block/payload separation: `b ∈ viableHeads`, or a FULL-binding
+  child in the viable tree (`EpbsGoldilocks/Spec/AC.lean:128-131`). So the ePBS-only question is
+  whether the beacon `b` is itself viable whenever its only viable descendant binds EMPTY.
+
+### Verdict
+
+- **The specific mechanism cannot occur.** An EMPTY child that raises the state height never makes
+  `b` non-viable on its own.
+- **Non-viability needs an off-line justification.** `b` is non-viable at the read only if the
+  store holds one of two things:
+  - a justification `J` at height ≥ `h(b)` that is not at or below `b`; or
+  - a block at height ≥ `h(b) + 2` off `b`'s line.
+- **That residual is the same object as the open H4 lemma (C).** That lemma says honest FG
+  targets above the reset height name one entry, on `b`'s line. The residual is not specific to
+  conjunct 3, so no conjunct-3 statement change follows from this check.
+
+### Why
+
+1. **Growth on `b`'s line stops at `h(b) + 1` within slot s+1.**
+   - Each accepted block advances its chain by at most one height: `heightEvents`
+     (`Spec/FG/State.lean:213-221`) justifies or times out once.
+   - Descendants of `b` have slot ≥ s+1.
+   - A slot-(s+2) block is a future slot during the read window `[t+4Δ, t+6Δ)`, so it is not
+     ingested (`EpbsGoldilocks/Spec/Family.lean:169,178`; stock `Spec/Node/Handlers.lean:32`).
+   - So only children of `b` are on its line, at height at most `h(b) + 1`. Each child may be
+     faulty, and there may be several.
+2. **An EMPTY child at `h(b) + 1` keeps `b` viable.** Then `hmax = h(b) + 1`, unless there is an
+   off-line block.
+   - **The child entered by justification.** It justified its parent chain's entry at `h(b)`,
+     which is `σ(b).Th ⪯ b`. So `J` becomes that entry, at or below `b`, or a lex-greater `J`
+     that is already at or below `b`.
+     - Checked: `dEmpty_justifies_online_entry` (an EMPTY child of B completes the quorum with a
+       withheld faulty share, `J = A ⪯ B`).
+     - Checked: `b_viable_after_d` (B stays viable through `Anc J B`). Both are in
+       `scratch/adv2/PersistsFGViability.lean`.
+   - **The child entered by timeout.** `J` is unchanged. Either `hj + 1 < hmax`, or `hj = h(b)`
+     with `J` from elsewhere, which is the residual.
+3. **The residual is the H4 mechanism.**
+   - An off-line justified entry at height `h(b)` needs a target quorum for a sibling entry, which
+     is the `FGWithhold.x_not_viable` geometry.
+   - An off-line block at `h(b) + 2` needs quorums at two heights off `b`'s line.
+   - Under the drain, honest rows above `H_z` name honest sources. Both shapes then need
+     incompatible honest fast locks after the reset, which is what (C)-AC excludes. (C)-AC is not
+     yet proved, and it depends on the vote-predicate fix of decision 1.
+4. **The honest proposer constrains it further (argued).** `b` is honest and built on its ready
+   walk head. A non-viable parent line with only an EMPTY witness would have had no viable
+   descendant before `b`, so the honest walk would not have chosen it.
+
+### Recommendation
+
+- Treat this conjunct like the D-lane FG viability lemmas: carry the FG-height condition (no
+  off-line justification at or above `h(b)` at the read) as a hypothesis, instantiated by (C).
+- There is no separate conjunct-3 premise.
+- No new fixture: the residual run is the H4 run.
