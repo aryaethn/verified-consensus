@@ -32,7 +32,7 @@ Confirmation witnesses keep the tally's slot and refined node. The same engine e
 make more than one AC call, and a regular result can be vetoed without ceasing to be an event. -/
 
 -- Keep call-level selection, read agreement, and frame provenance alongside their consumers.
-set_option linter.style.longFile 2700
+set_option linter.style.longFile 2800
 
 public section
 
@@ -875,6 +875,49 @@ private theorem optimisticSlotStart (hv : (epbsSystem ep V).Valid r) {y : V} {i 
   subst s
   exact (ProtocolBlocks.ts_le_iff_le_slot (Family.params (Reads.atCut r y i)) ht _).mpr le_rfl
 
+/-- A regular selection happens in the next slot at `+2Δ`; an optimistic selection
+is strictly before its own slot's `+2Δ` boundary. -/
+theorem slottedConfirmation_time (hv : (epbsSystem ep V).Valid r)
+    {y : V} {i p s : Nat} {x : Node} (hx : SlottedConfirmation r y i p s x) :
+    4 * r.1.ΔAC * s ≤ evtTime r i ∧
+      (evtTime r i < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC ∨
+        evtTime r i = 4 * r.1.ΔAC * (s + 1 : Nat) + 2 * r.1.ΔAC) := by
+  obtain ⟨e, he, ℓ, hℓ, h | h⟩ := slottedConfirmation_iff.mp hx
+  · obtain ⟨q, hq, hk, rfl, _⟩ := h
+    obtain ⟨_, hcallTime, hreg⟩ := regular_tally_at_call hv he hℓ hq hk
+    have ht := hcallTime.symm.trans (AC.regTally_iff.mp hreg).1
+    change evtTime r i = 4 * r.1.ΔAC * (q.slot + 1 : Nat) + 2 * r.1.ΔAC at ht
+    refine ⟨?_, Or.inr ht⟩
+    rw [ht]
+    push_cast
+    linarith [r.1.ΔAC_pos]
+  · obtain ⟨hs, U, _, hselect⟩ := h
+    refine ⟨optimisticSlotStart hv hx.event_lt_length hs, Or.inl ?_⟩
+    simp only [Confirmation.optimisticSelect] at hselect
+    split at hselect
+    · rename_i hgate
+      rw [hs]
+      exact hgate.2.2
+    · contradiction
+
+/-- Every origin older than the immediately preceding slot is already present in
+the event prefix before a cast of the destination slot. -/
+theorem older_confirmation_before_cast (hv : (epbsSystem ep V).Valid r)
+    {y : V} {i p j s t : Nat} {x : Node}
+    (hx : SlottedConfirmation r y i p s x) (ht : 4 * r.1.ΔAC * t ≤ evtTime r j)
+    (hs : s + 1 < t) : i < j := by
+  have hΔ := r.1.ΔAC_pos
+  have hslot : ((s + 2 : Nat) : Int) ≤ t := by exact_mod_cast (show s + 2 ≤ t by omega)
+  have hmul := mul_le_mul_of_nonneg_left hslot (show 0 ≤ 4 * r.1.ΔAC by linarith)
+  have hlt : evtTime r i < evtTime r j := by
+    push_cast at hmul
+    rcases (slottedConfirmation_time hv hx).2 with h | h <;>
+      push_cast at h <;> linarith
+  by_contra! hji
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  exact (not_lt_of_ge (laws.cutTime_mono (j + 1) (i + 1) (Nat.succ_le_succ hji)
+    hx.event_lt_length)) hlt
+
 /-- Move a cut origin to a ready query, retaining the exact originating slot. -/
 private theorem confirmedRead_origin (hv : (epbsSystem ep V).Valid r) (frames : AnchoredFrames r)
     {y : V} {T : Time} (ready : ReadyRead ep r y T) :
@@ -891,17 +934,8 @@ private theorem confirmedRead_origin (hv : (epbsSystem ep V).Valid r) (frames : 
   · exact Or.inl hg
   · obtain ⟨s, hs⟩ := confirmedEvent_iff_exists_slot.mp he
     have htime := (laws.cutTime_mono (j + 1) i hj hi).trans ht
-    have hstart : 4 * r.1.ΔAC * s ≤ evtTime r j := by
-      obtain ⟨e, he, ℓ, hℓ, h | h⟩ := slottedConfirmation_iff.mp hs
-      · obtain ⟨q, hq, hk, rfl, _⟩ := h
-        obtain ⟨_, hcallTime, hreg⟩ := regular_tally_at_call hv he hℓ hq hk
-        have hqtime := hcallTime.symm.trans (AC.regTally_iff.mp hreg).1
-        change evtTime r j = 4 * r.1.ΔAC * (q.slot + 1 : Nat) + 2 * r.1.ΔAC at hqtime
-        rw [hqtime]
-        push_cast
-        nlinarith [r.1.ΔAC_pos]
-      · exact optimisticSlotStart hv (hj.trans_le hi) h.1
-    exact Or.inr ⟨s, x, ⟨v, j, p, hj.trans_le hi, htime, hvj, hs⟩, hstart.trans htime, hax⟩
+    exact Or.inr ⟨s, x, ⟨v, j, p, hj.trans_le hi, htime, hvj, hs⟩,
+      (slottedConfirmation_time hv hs).1.trans htime, hax⟩
 
 open Classical in
 /-- An optimistic tally records its exact view, even when selection returns none.
