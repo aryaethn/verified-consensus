@@ -1,0 +1,118 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+
+/-! # The first-successor cover of a slow source
+
+For a slow (regular) source `L`, the cast of the slot right after `L`'s inherits a strict majority
+of unique supporters above `L.target` from `L`'s confirming regular read
+(`regularMajority_in_successor`, SuccessorCover.lean), which gives `StatusFirstCount`'s count
+form. The confirming read and three of that theorem's premises are a named input
+(`SlowFirstRead`): the read's early support (`tick_regular_tally`), the acceptance stamps of its
+supporters' blocks (`block_entry_inserted`), and the cast's finalized block below the
+confirmation (the cast-finalized split). The fast sources' cover is `StatusFirstCountFast`. -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- A cover of unique members, more than half the participants, is a cover in count form. -/
+theorem count_of_unique {n : Nat} (P S : Finset (Fin n)) (E : Fin n → Prop) [DecidablePred E]
+    (hSP : S ⊆ P) (hE : ∀ k ∈ S, ¬ E k) (h : P.card < 2 * S.card) :
+    (P.filter fun k => k ∉ S ∨ E k).card < S.card := by
+  have hsub : (P.filter fun k => k ∉ S ∨ E k) ⊆ P \ S := by
+    intro k hk
+    obtain ⟨hkP, hk⟩ := Finset.mem_filter.mp hk
+    refine Finset.mem_sdiff.mpr ⟨hkP, fun hkS => ?_⟩
+    rcases hk with hk | hk
+    · exact hk hkS
+    · exact hE k hkS hk
+  have := Finset.card_le_card hsub
+  have := Finset.card_sdiff_add_card_eq_card hSP
+  omega
+
+/-- A signer with a unique ballot in a set holds at most one there. -/
+theorem signer_filter_card_le_one {n : Nat} (H : Finset (HeadVote n)) (k : Fin n)
+    (a : HeadVote n) (h : ∀ b ∈ H, b.signer = k → b = a) :
+    (H.filter fun v => v.signer = k).card ≤ 1 :=
+  Finset.card_le_one.mpr fun b hb b' hb' =>
+    (h b (Finset.mem_filter.mp hb).1 (Finset.mem_filter.mp hb).2).trans
+      (h b' (Finset.mem_filter.mp hb').1 (Finset.mem_filter.mp hb').2).symm
+
+/-- **Named input: the confirming read of a slow source, at its first successor's cast**, with the
+premises of `regularMajority_in_successor` that are not the cast's own: a regular read of `L`'s
+slot by a node honest after it, by `z`, confirming `x` above `L.target` with an honest block `X`
+at `x`'s root; its support early (`hEarly`); its supporters' blocks accepted at their stamps
+(`hStamp`); and the cast's finalized block an honest ancestor of `X` (`hLine`). The read and the
+extension come from `slowSource_regularRead_by` (SlowCarry.lean). -/
+def SlowFirstRead (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
+  ∀ L n, Q L n → L.fast = false → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+    r.2.cutTime (j + 1) ≤ z → c.slot = L.slot + 1 → BallotAbove r L.target.root c →
+    ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      ∃ (w : V) (i : Nat) (R : Tally (Fintype.card V)) (x : Node)
+        (X : Beacon (Fintype.card V)),
+        RegularRead r w i R L.slot x ∧ r.2.cutTime (i + 1) ≤ z ∧ RunExtends r L.target x ∧
+        X ∈ HonestBlocks r ∧ X.root = x.root ∧
+        (let Lw := Reads.atCut r w i
+          let Φ := eraseFrame (Goldilocks.Node.frame Lw.node)
+          R.heads.support ⊆ ((eraseState Lw.node.ac).headView Φ L.slot
+            (.of (4 * r.1.ΔAC * L.slot + 2 * r.1.ΔAC))).support) ∧
+        (∀ a ∈ R.heads.support, Extends R.frame x a.target →
+          ∀ B ∈ (Reads.atCut r w i).node.fg.tree, B.root = a.target.root →
+          ∀ t, (eraseBlock B, t) ∈ (Reads.atCut r w i).node.ac.blocks →
+            ∃ e < i, AcceptAt r w e B ∧ evtTime r e = t) ∧
+        ∀ F ∈ (Reads.atCut r (r.2.key c.signer) (j + 1)).node.fg.tree,
+          F.root = q.frame.F.root → Goldilocks.Anc (HonestBlocks r) F X
+
+/-- **Named input: the first-successor cover of a fast source** (`StatusFirstCount` for fast
+`L`; the optimistic first transfer). -/
+def StatusFirstCountFast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) :
+    Prop :=
+  StatusFirstCount r (fun L n => Q L n ∧ L.fast = true) z
+
+/-- **`StatusFirstCount` from the slow sources' confirming reads and the fast sources' cover.**
+A slow source's first successor inherits a strict majority of unique supporters
+(`regularMajority_in_successor`), a cover in count form (`count_of_unique`); the cast's views are
+its tally's (`WalkInput`). -/
+theorem statusFirstCount_of_parts (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
+    (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
+    (hSlow : SlowFirstRead r Q z) (hFast : StatusFirstCountFast r Q z) :
+    StatusFirstCount r Q z := by
+  rw [statusFirstCount_iff]
+  intro L n hL hst c j hc hjz h1 hab q hq hqe hBf
+  cases hf : L.fast with
+  | true =>
+    exact statusFirstCount_iff.mp hFast L n ⟨hL, hf⟩ hst c j hc hjz h1 hab q hq hqe hBf
+  | false =>
+  obtain ⟨w, i, R, x, X, hR, hiz, hyx, hXH, hXr, hEarly, hStamp, hLine⟩ :=
+    hSlow L n hL hf hst c j hc hjz h1 hab q hq hqe
+  obtain ⟨A, ⟨hHeads, hBlocks, hEnv, -⟩, -, hSlot, -, -, -, hWI, hHeads', -, -, hKeyed, -⟩ :=
+    walkInput_of_head_cast_locks r hv hq hqe
+  have hV : AC.views (Family.params (Reads.atCut r (r.2.key c.signer) j)) A q.frame q.time
+      false = q.heads := by
+    obtain ⟨q', hq', hq'h, -⟩ := walk_head_fields A q.frame q.time
+    rw [hWI] at hq'
+    obtain rfl := (Option.some.inj hq').symm
+    exact hq'h.symm
+  obtain ⟨S, hS, hSm⟩ := regularMajority_in_successor hv hnc hD hR hiz (hQg L n hL) hc
+    (by omega) hjz hq hqe hHeads hHeads' hBlocks hEnv hKeyed hSlot hEarly hStamp hXH hXr hLine
+    hyx (by obtain ⟨B, hB, hBr⟩ := hBf; exact ⟨B, hB, hBr⟩)
+  rw [hV] at hS hSm
+  have hSP : S ⊆ q.heads.participants := by
+    intro k hk
+    obtain ⟨a, ha, rfl, -⟩ := hSm k hk
+    exact Finset.mem_image.mpr ⟨a, ha, rfl⟩
+  refine ⟨S, fun k hk => ⟨hSP hk, ?_⟩, count_of_unique _ _ _ hSP (fun k hk hlt => ?_) hS⟩
+  · obtain ⟨a, ha, hak, has, hext, -⟩ := hSm k hk
+    exact Or.inr ⟨a, ha, hak, has, hext⟩
+  · obtain ⟨a, -, -, -, -, huniq⟩ := hSm k hk
+    exact absurd hlt (not_lt.mpr (signer_filter_card_le_one _ _ _ huniq))
+
+end Consensus.EpbsGoldilocks
+
+end
