@@ -249,6 +249,9 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Events
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.PolicyReplay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Source
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Targets
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.BatchConsumed
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.BatchHistory
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.BatchInvariant
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Conviction
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.CountedReceipts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Headlines
