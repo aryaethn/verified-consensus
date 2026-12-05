@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 
 /-! # The optimistic beacon read: a HEAD vote stays in the reader's support
 
@@ -115,6 +117,56 @@ theorem headSupport_persist (hv : (epbsSystem ep V).Valid r) (y : V) {i k : Nat}
     obtain ⟨e, he, hok⟩ := exists_of_stamp_lt_top hst
     exact stamp_lt_top_of_mem (Family.blocks_persist hv y hik he) hok
   · exact absurd hst (lt_irrefl _)
+
+namespace AC
+
+open Goldilocks.AC (ACParams)
+
+variable {sp : ACParams} {A : State sp.n} {Φ : Frame sp.n} {t : Time}
+
+/-- **A recorded confirmation stays at or above `b`** when the recorded node is on `b`'s line. -/
+theorem record_latest_onLine {b x : Node} (hA : Extends Φ b A.latestConfirmed)
+    (hx : Extends Φ b x ∨ Extends Φ x b) : Extends Φ b (record sp A Φ x).latestConfirmed := by
+  classical
+  unfold record
+  split
+  · exact hA
+  · rename_i hn
+    rcases hx with hx | hx
+    · exact hx
+    · exact absurd (hx.trans hA) hn
+
+/-- **An optimistic step keeps the confirmation at or above `b`** when its pool is on `b`'s
+line, with fewer than three quarters of the seats faulty. -/
+theorem optimistic_latest_onLine (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    {b : Node} (hA : Extends Φ b A.latestConfirmed) (seats F : Finset (Fin sp.n))
+    (hseats : seats.card = sp.committeeSize) (hFault : 4 * (seats ∩ F).card < 3 * seats.card)
+    (hPool : ∀ e ∈ A.heads, e.1.slot = sp.slot t → e.1.signer ∈ seats ∧
+      (e.1.signer ∉ F → (∃ B ∈ Φ.tree, B.root = e.1.target.root) →
+        Extends Φ b e.1.target ∨ Extends Φ e.1.target b)) :
+    Extends Φ b (optimistic sp A Φ t).latestConfirmed := by
+  classical
+  unfold optimistic
+  dsimp only
+  have hA' : Extends Φ b (if joined sp A t ∧ 0 < sp.slot t ∧ t < sp.ts (sp.slot t) + 2 * sp.Δ
+      then {A with tallies := ⟨.optimistic, Φ, t, sp.slot t, A.headView Φ (sp.slot t) ⊤, none,
+        none, none⟩ :: A.tallies} else A).latestConfirmed := by
+    split <;> exact hA
+  split
+  · exact hA'
+  · rename_i x hx
+    refine record_latest_onLine hA' (optimisticSelect_comparable hRoot seats F hseats hFault
+      ?_ ?_ hx)
+    · intro a ha
+      obtain ⟨u, hu, has⟩ := mem_headView_held (A := A) (Φ := Φ) (cut := ⊤)
+        (s := sp.slot t) (Finset.mem_filter.mp ha).1
+      exact (hPool (a, u) hu has).1
+    · intro a ha hF
+      obtain ⟨u, hu, has⟩ := mem_headView_held (A := A) (Φ := Φ) (cut := ⊤)
+        (s := sp.slot t) (Finset.mem_filter.mp ha).1
+      exact (hPool (a, u) hu has).2 hF
+
+end AC
 
 end Consensus.EpbsGoldilocks
 
