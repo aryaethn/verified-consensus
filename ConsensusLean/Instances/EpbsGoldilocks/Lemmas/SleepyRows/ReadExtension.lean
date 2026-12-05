@@ -56,7 +56,7 @@ theorem read_extension_of_headCover {r : (epbsSystem ep V).Run} (hclean : CleanR
   · exact source_extends_confirmed_of_honestCut hv hck
       (Or.inl (floor_coverage_mono hclean hik hck hF))
   refine confirmed_forward_of_comparable_writes hclean hik hck ?_
-    (hcover y i k hik hi hk)
+    (healedHeadCovers_iff.mpr (hcover y i k hik hi hk))
   intro l hil hlk p x hx
   -- the write is an event within `k`, as is `c`
   have hll : l < r.2.events.length := lt_of_lt_of_le hlk hck.1
