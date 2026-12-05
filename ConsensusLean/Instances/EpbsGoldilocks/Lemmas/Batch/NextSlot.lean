@@ -2,13 +2,17 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # Honest ballots of the candidate's slot and the next are above the candidate
 
 G4(b) conjunct 1's ballot step (`nextSlotBallot_above`), by strong induction on the event index:
 a seated, horizon-honest ballot of slot `b.slot` is above `⟨b, PENDING⟩` (`healthyBallot_above`);
-one of slot `b.slot + 1` is (`nextCast_above`), given the lines of the high joint locks and of the
-pre-cast locks, which follow from the claim for the earlier events (`hLinesStep`, `hRunStep`). -/
+one of slot `b.slot + 1` is (`nextCast_above`), given the lines of the high joint locks
+(`linesStep_of_line`) and of the pre-cast locks (`hRunStep`), which follow from the claim for the
+earlier events. -/
 
 public section
 
@@ -30,12 +34,55 @@ theorem nextLineBefore_iff {b : Beacon (Fintype.card V)} {j : Nat} : NextLineBef
       c.signer ∈ r.2.sel (.c1 c.slot) → b.slot ≤ c.slot → c.slot ≤ b.slot + 1 →
       RunExtends r ⟨b.root, .pending⟩ c.target := Iff.rfl
 
+/-- **An honest ballot emitted at an event before the start of slot `c + 1` has slot at most
+`c`**: the cast is in its slot (`head_cast_sends`). -/
+theorem emittedAt_slot_le (hv : (epbsSystem ep V).Valid r) {a : HeadVote (Fintype.card V)}
+    {j : Nat} (ha : EmittedAt r a j) {c : Nat}
+    (hj : evtTime r j < 4 * r.1.ΔAC * (c + 1 : Nat)) : a.slot ≤ c := by
+  obtain ⟨q, hq, hem, -⟩ := emittedAt_iff.mp ha
+  obtain ⟨-, -, hlo, -⟩ := head_cast_sends hv hq hem
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  by_contra h
+  have : ((c + 1 : Nat) : Int) ≤ a.slot := by exact_mod_cast (by omega : c + 1 ≤ a.slot)
+  have := mul_le_mul_of_nonneg_left this (by linarith : (0 : Int) ≤ 4 * r.1.ΔAC)
+  linarith
+
+/-- **The high joint locks are on the candidate's line given the next-slot line before an event.**
+`hLinesStep` of `nextSlotBallot_above` at an event before the start of slot `b.slot + 2`, from
+`rootsComparable_high`: a lock's counted ballot is horizon-honest, emitted before the event, of a
+slot at least `b.slot`, so at most `b.slot + 1` and covered by `NextLineBefore`; it is seated
+(`hSeat`), and `b`'s line is voted by `z` (`hVoted`). -/
+theorem linesStep_of_line (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    {b : Beacon (Fintype.card V)} (hbH : b ∈ HonestBlocks r) (hVoted : LineVotedBy r b z)
+    (hSeat : ∀ c jc, EmittedAt r c jc → c.signer ∈ r.2.sel (.c1 c.slot))
+    {j : Nat} (hjl : j < r.2.events.length)
+    (hjt : evtTime r j < 4 * r.1.ΔAC * (b.slot + 2 : Nat)) (hL : NextLineBefore r b j) :
+    ∀ l n, n ≤ j → HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
+      RootsComparable r l.target.root b.root := by
+  intro l n hn hl
+  have hcoh := heldBlocks_coherent hv hnc
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    hcoh.1.mono honestBlocks_subset_held
+  refine rootsComparable_high hv hnc hD hbH hF hK hVoted hl fun c jc hc hcH hjc hcs T hT hTr => ?_
+  have hcj : jc < j := by omega
+  have hsl : c.slot ≤ b.slot + 1 :=
+    emittedAt_slot_le hv hc ((Family.evtTime_le_evtTime hv hcj.le hjl).trans_lt hjt)
+  obtain ⟨B, -, hext⟩ := hL c jc hcj hc hcH (hSeat c jc hc) hcs hsl
+  obtain ⟨C, hC, hCr, hbC⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B, ∅⟩) hinj hbH hext
+  obtain rfl : C = T := hinj hC hT (hCr.trans hTr.symm)
+  exact Or.inr hbC
+
+
 /-- **Seated, horizon-honest ballots of the candidate's slot and the next are above it.** In a
 drained run with the Healthy batch premise for `⟨b, PENDING⟩`, an honest block `b` of slot at
 least one and a seed ballot naming `b`, given at every honest slot-`(b.slot + 1)` cast: `b` held
 before the event (`hHeld`), the view majority's premises (`hS1`, `hS2`), the state readiness
-(`hReady`), and, from the claim for the earlier events, the lines of the high joint locks
-(`hLinesStep`) and of the locks of a walk input (`hRunStep`). -/
+(`hReady`), and, from the claim for the earlier events, the line of the locks of a walk input
+(`hRunStep`); the high joint locks follow from the earlier events (`linesStep_of_line`, given that
+`b`'s line is voted by `z` and honest ballots are seated). -/
 theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z)
@@ -80,9 +127,8 @@ theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
       (∀ x ∈ (Reads.atCut r v j).node.ac.observations, x ∈ A.observations) →
       WalkInput (Family.params (Reads.atCut r v j)) q false A →
       CastReady (Family.params (Reads.atCut r v j)) st A q.time b)
-    (hLinesStep : ∀ j, j < r.2.events.length → NextLineBefore r b j → ∀ l n, n ≤ j →
-      HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
-      RootsComparable r l.target.root b.root)
+    (hVoted : LineVotedBy r b z)
+    (hSeat : ∀ c jc, EmittedAt r c jc → c.signer ∈ r.2.sel (.c1 c.slot))
     (hRunStep : ∀ (v : V) j (q : Tally (Fintype.card V)) (a : HeadVote (Fintype.card V)),
       j < r.2.events.length → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
       q ∈ Reads.talliesAt r v j → q.emittedHead = some a → a.slot = b.slot + 1 →
@@ -106,9 +152,16 @@ theorem nextSlotBallot_above (hv : (epbsSystem ep V).Valid r)
   have hcutT : r.2.cutTime (j + 1) = q.time := by simpa only [Model.Run.cutTime, he] using het
   have hvh : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (j + 1)) := hcutT ▸ hqh
   have IH : NextLineBefore r b j := fun c jc hjc => ih jc hjc c
+  have hjt : evtTime r j < 4 * r.1.ΔAC * (b.slot + 2 : Nat) := by
+    obtain ⟨-, -, -, hhi⟩ := head_cast_sends hv hq hem
+    have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+    rw [has] at hhi
+    push_cast at hhi ⊢
+    linarith
   exact nextCast_above hv hnc hD hF hK hbH hs1 hg hbz ha₀ ha₀z ha₀u ha₀b
     (fun c jc hc hch hcs hcsl => healthyBallot_root hv hB hH hFrame hc hch hcs hcsl)
-    hjl hvh hq hem has (hHeld _ j q a hjl hvh hq hem has) (hLinesStep j hjl IH)
+    hjl hvh hq hem has (hHeld _ j q a hjl hvh hq hem has)
+    (linesStep_of_line hv hnc hD hF hK hbH hVoted hSeat hjl hjt IH)
     (hS1 _ j q a hjl hvh hq hem has) hS2 (hReady _ j q a hjl hvh hq hem has)
     (hRunStep _ j q a hjl hvh hq hem has IH)
 
