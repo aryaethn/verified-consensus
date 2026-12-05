@@ -21,6 +21,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledCore
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledCut
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledEvent
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledFinal
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledForward
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledRecord
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledStep

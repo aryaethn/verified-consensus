@@ -38,7 +38,8 @@ theorem final_record_att {s : Nat} {L : Local ep p} (hF : FinalOK s L) (ht : L.a
     (hm : o.msg = .data (.fg a)) :
     (recordOwn L o ds).outbox = L.outbox ∧ FinalOK s (recordOwn L o ds) ∧
       Mono L (recordOwn L o ds) ∧ (Sett L → Sett (recordOwn L o ds)) ∧
-      (recordOwn L o ds).atTick = L.atTick := by
+      (recordOwn L o ds).atTick = L.atTick ∧
+      (recordOwn L o ds).node.fg.blocks = L.node.fg.blocks := by
   classical
   obtain ⟨ho, hq, -, hh, hs, hn, hls⟩ := finalOK_iff.mp hF
   have hnote : noteProposals L [o] ds = L :=
@@ -88,11 +89,11 @@ theorem final_record_att {s : Nat} {L : Local ep p} (hF : FinalOK s L) (ht : L.a
     rcases un with h | h
     · rw [h]; exact hls
     · rw [h]; exact AC.lockSlot_keep hls ((Goldilocks.Store.tree_grows _ _ _ L.node.fg hr).2 a) rfl
+  have hf : U.node.fg.blocks = L.node.fg.blocks := by
+    rcases un with h | h
+    · rw [h]
+    · rw [h]; exact onAttestation_blocks L.node.fg a
   have hhU : Headers U := by
-    have hf : U.node.fg.blocks = L.node.fg.blocks := by
-      rcases un with h | h
-      · rw [h]
-      · rw [h]; exact onAttestation_blocks L.node.fg a
     rw [headers_iff] at hh ⊢
     intro e he
     rw [uac] at he
@@ -105,7 +106,7 @@ theorem final_record_att {s : Nat} {L : Local ep p} (hF : FinalOK s L) (ht : L.a
     mono_iff.mpr ⟨uk, ut, by rw [ur], by rw [uac],
       ⟨[], by change U.node.ac.heads = _; rw [uac]; rfl⟩,
       fun h => by change U.node.ac.voted = _; rw [uac]; exact h⟩,
-    fun h => (h.of_same uk ut uac hfr).of_same rfl rfl rfl rfl, ua⟩
+    fun h => (h.of_same uk ut uac hfr).of_same rfl rfl rfl rfl, ua, hf⟩
 
 /-- **`final_recordOwn_outbox_stable`.** The records of a list of candidates, each safe on a
 final node in slot `s`, keep the node final in slot `s`; so its outbox stays empty. -/
@@ -127,12 +128,12 @@ theorem final_releaseAll {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem
     · exact Or.inr (Or.inr (Or.inl h))
     · exact Or.inr (Or.inr (Or.inr ⟨ha.trans h1, h2⟩))
   rcases hc' o (releaseAll_subset _ _ _ _ o ho) with h | h | h | ⟨h1, a, h2⟩
-  · obtain ⟨-, h3, h4, h5, h6⟩ := final_record hF' o _ (Or.inl h); exact step _ h3 h4 h5 h6
-  · obtain ⟨-, h3, h4, h5, h6⟩ := final_record hF' o _ (Or.inr (Or.inl h))
+  · obtain ⟨-, h3, h4, h5, h6, -⟩ := final_record hF' o _ (Or.inl h); exact step _ h3 h4 h5 h6
+  · obtain ⟨-, h3, h4, h5, h6, -⟩ := final_record hF' o _ (Or.inr (Or.inl h))
     exact step _ h3 h4 h5 h6
-  · obtain ⟨-, h3, h4, h5, h6⟩ := final_record hF' o _ (Or.inr (Or.inr h))
+  · obtain ⟨-, h3, h4, h5, h6, -⟩ := final_record hF' o _ (Or.inr (Or.inr h))
     exact step _ h3 h4 h5 h6
-  · obtain ⟨-, h3, h4, h5, h6⟩ := final_record_att hF' h1 o _ h2; exact step _ h3 h4 h5 h6
+  · obtain ⟨-, h3, h4, h5, h6, -⟩ := final_record_att hF' h1 o _ h2; exact step _ h3 h4 h5 h6
 
 /-- Ingesting an object that misses no dependency keeps the queue. -/
 theorem ingest_pending {L : Local ep p} {o : Object p.n} (ds : List (Item p.n × Nat))

@@ -349,13 +349,19 @@ theorem Calm.weaken {R R' : Nat → Prop} {L U : Local ep p} (h : Calm R L U)
 theorem final_of_calm {R : Nat → Prop} {s : Nat} {L U : Local ep p} (hF : FinalOK s L)
     (hc : Calm R L U) (hq : QuietRelease U) (hp : L.atTick = false → PendOK U)
     (hn : AC.NodeChain (sp := params U) U.node) (hl : AC.LockSlot (sp := params U) s U.node) :
-    U.outbox = L.outbox ∧ FinalOK s U ∧ Mono L U ∧ U.atTick = L.atTick := by
+    U.outbox = L.outbox ∧ FinalOK s U ∧ Mono L U ∧ U.atTick = L.atTick ∧
+      U.node.fg.blocks = L.node.fg.blocks := by
   obtain ⟨ho, -, hpp, hh, hs, -, -⟩ := finalOK_iff.mp hF
   have hk := calm_iff.mp hc
   have ha : U.atTick = L.atTick := hk.2.2.2.2.2.2.2.1
   exact ⟨hk.1, finalOK_iff.mpr ⟨by rw [hk.1, ho], hq, fun h => ⟨hp (ha ▸ h),
     hc.pendSlot (hpp (ha ▸ h)).2⟩, hc.headers hh,
-    by rw [hk.2.2.1]; exact hs, hn, hl⟩, hc.mono, ha⟩
+    by rw [hk.2.2.1]; exact hs, hn, hl⟩, hc.mono, ha, by rw [hk.2.2.2.2.2.2.1]⟩
+
+/-- Equal nodes have equal FG blocks. -/
+theorem blocks_of_eq {L U X : Local ep p} (h : U.node.fg.blocks = L.node.fg.blocks)
+    (hX : X = U) : X.node.fg.blocks = L.node.fg.blocks := by
+  subst hX; exact h
 
 /-- **`final_recordOwn_outbox_stable` at one record.** Recording a drained candidate or a gossip
 wrapper on a final node queues nothing and leaves the node final; settledness persists. -/
@@ -364,7 +370,8 @@ theorem final_record {s : Nat} {L : Local ep p} (hF : FinalOK s L) (o : Object p
     (hc : CandOK L o.msg ∨ Forwarding o ∨ o.msg = .data .forwarded) :
     (recordOwn L o ds).outbox = L.outbox ∧ FinalOK s (recordOwn L o ds) ∧
       Mono L (recordOwn L o ds) ∧ (Sett L → Sett (recordOwn L o ds)) ∧
-      (recordOwn L o ds).atTick = L.atTick := by
+      (recordOwn L o ds).atTick = L.atTick ∧
+      (recordOwn L o ds).node.fg.blocks = L.node.fg.blocks := by
   classical
   have hF' := finalOK_iff.mp hF
   obtain ⟨-, hq, -, hh, hs, hn, hls⟩ := hF'
@@ -426,13 +433,23 @@ theorem final_record {s : Nat} {L : Local ep p} (hF : FinalOK s L) (o : Object p
       obtain ⟨hcF, hqF, hpF, hqqF⟩ := retry_after_calm hF hR' hcV' (if L.atTick then 0 else
         (publish W none (Goldilocks.Node.onMessage W.key W.node W.time m)).pending.length)
         (by by_cases h : L.atTick <;> simp [h])
-      obtain ⟨h1, h2, h3, h4⟩ := final_of_calm hF hcF hqF hpF (hqqF.nodeChain hn₂)
+      obtain ⟨h1, h2, h3, h4, h5⟩ := final_of_calm hF hcF hqF hpF (hqqF.nodeChain hn₂)
         (hqqF.lockSlot hl₂)
-      exact ⟨h1, h2, h3, fun _ => hqqF.sett hsM, h4⟩
-    · obtain ⟨h1, h2, h3, h4⟩ := final_of_calm hF hcW hqW hpW hnW hlW
-      exact ⟨h1, h2, h3, hsW, h4⟩
-  · obtain ⟨h1, h2, h3, h4⟩ := final_of_calm hF hcW hqW hpW hnW hlW
-    exact ⟨h1, h2, h3, hsW, h4⟩
+      refine ⟨h1, h2, h3, fun _ => hqqF.sett hsM, h4, blocks_of_eq h5 ?_⟩
+      dsimp only
+      exact ite_eq_left_of_eq_true _ _ (eq_true hcond)
+    · rename_i hcond
+      obtain ⟨h1, h2, h3, h4, h5⟩ := final_of_calm hF hcW hqW hpW hnW hlW
+      refine ⟨h1, h2, h3, hsW, h4, blocks_of_eq h5 ?_⟩
+      dsimp only
+      exact ite_eq_right_of_eq_false _ _ (eq_false hcond)
+  · obtain ⟨h1, h2, h3, h4, h5⟩ := final_of_calm hF hcW hqW hpW hnW hlW
+    refine ⟨h1, h2, h3, hsW, h4, blocks_of_eq h5 ?_⟩
+    split
+    · exfalso
+      rename_i hne _ e' he'
+      exact hne e' he'
+    · rfl
 
 end Consensus.EpbsGoldilocks.Family
 
