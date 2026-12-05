@@ -2084,7 +2084,8 @@ theorem regular_gate_result_of_resolved_holders (hv : (epbsSystem ep V).Valid r)
     ∃ x, Confirmation.getConfirmation Φ s
       { (eraseState use.acPre).headView Φ s ⊤ with
         support := ((eraseState use.acPre).headView Φ s (ETime.of c)).support } = some x ∧
-      Extends Φ a x := by
+      Extends Φ a x ∧ ∃ v i, v.signer ∈ H ∧ v.slot = s ∧ EmittedAt r v i ∧
+        Extends Φ x v.target := by
   let A := eraseState use.acPre
   let D := { A.headView Φ s ⊤ with support := (A.headView Φ s (ETime.of c)).support }
   have hj := (List.getElem?_eq_some_iff.mp he).1.le
@@ -2111,9 +2112,11 @@ theorem regular_gate_result_of_resolved_holders (hv : (epbsSystem ep V).Valid r)
     obtain ⟨i', _, hi'⟩ := pool_ballot_emitted hv hj hu' (hvk.symm ▸ honest k hk)
     exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) w v i i' hi hi'
       (hwk.trans hvk.symm) (hws.trans hvs'.symm)
-  obtain ⟨x, hx, hax, _⟩ :=
+  obtain ⟨x, hx, hax, v, hv', hvH, _, hxv⟩ :=
     AC.regular_result_above_of_holders (D := D) hTree hRoot ha hcover hcount hVotes
-  exact ⟨x, hx, hax⟩
+  obtain ⟨u, hu, hs⟩ := pool v hv'
+  obtain ⟨i, _, hi⟩ := pool_ballot_emitted hv hj hu (honest _ hvH)
+  exact ⟨x, hx, hax, v, i, hvH, hs, hi, hxv⟩
 
 open Goldilocks.AC (ETime) in
 open Classical in
@@ -2154,20 +2157,30 @@ theorem regular_gate_cover_or_result_of_holder_casts {avail : PayloadId → Time
       ∃ x, Confirmation.getConfirmation (eraseFrame ℓ.frame) s
         { (eraseState use.acPre).headView (eraseFrame ℓ.frame) s ⊤ with
           support := ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s (ETime.of c)).support }
-          = some x ∧ Extends (eraseFrame ℓ.frame) a x := by
+          = some x ∧ Extends (eraseFrame ℓ.frame) a x ∧
+        ∃ v i, EmittedAt r v i ∧ evtTime r i ≤ T ∧ Extends (eraseFrame ℓ.frame) x v.target := by
   rcases compare with hf | hFa
   · exact Or.inl hf
   rcases finalized_cover_or_target_ancestor hv clean hy (Or.inr hFa) with hf | htargets
   · exact Or.inl hf
-  refine Or.inr (regular_gate_result_of_resolved_holders hv he haw huse hTree hRoot
-    (candidate hFa) hcount holders participants ?_)
-  intro k hk
-  obtain ⟨i, v, q, hvk, hvs, hq, hvq, hx, hiT, hav, hslot, hpend⟩ := casts k hk
-  obtain ⟨hb, hsup⟩ := head_tally_in_early_view_of_outage_service hv clean adm pre hq hvq hx hiT hT
-    he haw huse hcut honest restart hw stop early call
-    (fun B hB _ hr => htargets B v.target.status hB (by rw [hr]; exact hav))
-    hslot hpend (hvk.symm ▸ holders k hk) (headCall v hvs) consume
-  exact ⟨v, hvk, hvs ▸ hsup, run_extends_in_tick_frame hv clean he haw huse hcut hy htargets hav hb⟩
+  have votes : ∀ k ∈ H, ∃ v, v.signer = k ∧
+      v ∈ ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s (ETime.of c)).support ∧
+        Extends (eraseFrame ℓ.frame) a v.target := by
+    intro k hk
+    obtain ⟨i, v, q, hvk, hvs, hq, hvq, hx, hiT, hav, hslot, hpend⟩ := casts k hk
+    obtain ⟨hb, hsup⟩ := head_tally_in_early_view_of_outage_service hv clean adm pre
+      hq hvq hx hiT hT he haw huse hcut honest restart hw stop early call
+      (fun B hB _ hr => htargets B v.target.status hB (hr.symm ▸ hav)) hslot hpend
+      (hvk.symm ▸ holders k hk) (headCall v hvs) consume
+    exact ⟨v, hvk, hvs ▸ hsup,
+      run_extends_in_tick_frame hv clean he haw huse hcut hy htargets hav hb⟩
+  obtain ⟨x, hx, hax, v, i, hvH, hvs, hEm, hxv⟩ := regular_gate_result_of_resolved_holders hv he
+    haw huse hTree hRoot (candidate hFa) hcount holders participants votes
+  obtain ⟨i', v', q, hv'k, hv's, hq, hqv, ho, hiT, _, _, _⟩ := casts v.signer hvH
+  obtain ⟨ev, hev, het⟩ := cast_event r hv hq hqv
+  have hv' := emittedAt_iff.mpr ⟨q, hq, hqv, (Family.evtTime_of hev).trans het ▸ ho⟩
+  exact Or.inr ⟨x, hx, hax, v', i', hv', hiT, (honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)
+    v v' i i' hEm hv' hv'k.symm (hvs.trans hv's.symm)) ▸ hxv⟩
 
 open Goldilocks.AC (ETime) in
 open Classical in
@@ -2267,10 +2280,11 @@ theorem restored_gate_cover_or_result_of_holder_casts {avail : PayloadId → Tim
       rw [hFrame]
       exact ⟨eraseBlock D, ⟨D, hD, rfl⟩,
         anc_erase (Goldilocks.Anc.restrict .refl hD.2), hCr, hDslot⟩
-    exact Or.inr (regular_gate_result_of_resolved_holders hv he haw' huse hTree hRoot
+    obtain ⟨x, hx, hax, _⟩ := regular_gate_result_of_resolved_holders hv he haw' huse hTree hRoot
       candidate hcount holders participants fun k hk => by
         obtain ⟨v, hv, hs, ha, _⟩ := resolved k hk
-        exact ⟨v, hv, hs, ha⟩)
+        exact ⟨v, hv, hs, ha⟩
+    exact Or.inr ⟨x, hx, hax⟩
   intro k hk
   obtain ⟨i, v, q, hvk, hvs, hq, hvq, hx, hav, hslot, hpend⟩ := casts k hk
   obtain ⟨hsend, _, _, hi⟩ := head_cast_sends hv hq hvq

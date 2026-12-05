@@ -94,7 +94,7 @@ theorem heldStatusLine_iff {H : Nat} {b : Beacon (Fintype.card V)} {st : Status}
 
 /-- **`b` on a viable line at an honest read, in an erased frame of the read store**, with the
 attestation premise asked of the read store only (`Healthy/FullDomain.lean`'s
-`viable_line_at_read_erase` asks it of every store, which fails at stores not holding `b`):
+`viable_line_at_read_erase` asks it of every store holding `b`):
 `b` is in the viable tree, and it is a viable head or has a child binding `st₀` in the viable tree
 when `st₀` is FULL or EMPTY. From `HeldStatusLine` at the cut, by `Healthy/FullDomain`'s
 `viable_or_child` (FULL or EMPTY) and `mem_viableTree_of_line` (PENDING). -/
