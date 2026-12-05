@@ -281,19 +281,18 @@ theorem castFinalized_comparable (hv : (epbsSystem ep V).Valid r)
 `σ` (stock's three cover sources: the honest seats of the batch committee, `next_transfer_from`;
 an optimistic lock's three-quarter quorum, `optimistic_transfer_stored`; a regular lock's counted
 supporters, `first_transfer_stored`). Under the fault bound from `σ` on, the healthy regime from
-`g ≤ ts σ`, a drain to `z` within the horizon with the network service up to `z` (the relay of
-the counted, possibly faulty, ballots of a first transfer; stock's `hsync`), for a joint lock
-`l` with beacon `P`, an honest HEAD `a` of a later slot emitted at event `j` by `z`, the earlier
-honest ballots of later slots above `P`, the relayed and resolved ballots of slot `a.slot − 1`,
-and at a cast state `A` a frame block `b` with `P`'s root at or above the frame's root: a set `S`
-of at least half of the committee, each a participant of the voter's merged view that
-equivocates there or holds a resolved ballot at or above `b`, outnumbering the participants
-outside `S` or equivocating. -/
+`g ≤ ts σ`, a drain to `z` (its network service relays the counted, possibly faulty, ballots of
+a first transfer both ways; stock's `hsync`), for a joint lock `l` held by `z` (so its writing
+read is within the drain) with beacon `P`, an honest HEAD `a` of a later slot emitted at event
+`j` by `z`, the earlier honest ballots of later slots above `P`, the relayed and resolved ballots
+of slot `a.slot − 1`, and at a cast state `A` a frame block `b` with `P`'s root at or above the
+frame's root: a set `S` of at least half of the committee, each a participant of the voter's
+merged view that equivocates there or holds a resolved ballot at or above `b`, outnumbering the
+participants outside `S` or equivocating. -/
 def CastVoterCover (r : (epbsSystem ep V).Run) (σ : Nat) (g z : Time) : Prop :=
-  CommitteeHonestHalf r σ →
-  (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
-  g ≤ 4 * r.1.ΔAC * σ → z ≤ r.2.horizon → NetService r g z →
-  ∀ l n, JointLock r σ l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+  ∀ aR u, DrainedAt ep r g aR u z → CommitteeHonestHalf r σ → g ≤ 4 * r.1.ΔAC * σ →
+  ∀ l n, JointLock r σ l n → n ≤ r.2.events.length → r.2.cutTime n ≤ z →
+    ∀ P ∈ HonestBlocks r, P.root = l.target.root →
     ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
       (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
       RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
