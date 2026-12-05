@@ -315,6 +315,48 @@ def CastVoterCover (r : (epbsSystem ep V).Run) (σ : Nat) (g z : Time) : Prop :=
               1 < ((AC.views sp A Φ t false).held.filter
                 fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card
 
+/-- **Named input (R): the walk domain at the cast holds `P`'s line** (stock's vote-domain
+assembly, `held_target_vote_domain_before_of_quarantine_at`,
+Goldilocks/Lemmas/Growing/Healing/Kernel/VoteDomain.lean:32-226). For an honest HEAD `a` cast by
+`z` at event `j` in a drained run, at a cast state `A` and cast store `st` holding `P` strictly
+above its finalized block, with `P` held early (by `ts l + Δ`, `l < a.slot`) and above the reset
+height `H`, the honest high attestations of `st`'s blocks sourced by locks of a family `Q₀` of
+slot below the cast's (stock's row bound, `row_origin_label_lt_at`) whose lines are comparable
+with `P` up to cut `j`, and honest targets on `P`'s line before `j`: the recorded walk domain
+contains the refined line from the frame's root to the erased `P`. -/
+def CastWalkDomain (r : (epbsSystem ep V).Run) (g z : Time) : Prop :=
+  ∀ aR u, DrainedAt ep r g aR u z →
+  ∀ (a : HeadVote (Fintype.card V)) j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z →
+    g ≤ 4 * r.1.ΔAC * (a.slot - 1 : Nat) →
+  ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+    r.2.point.HonestAt (r.2.key a.signer) q.time →
+  ∀ A, CastState r (r.2.key a.signer) j q a A →
+  ∀ st : Goldilocks.Store (Family.params (Reads.atCut r (r.2.key a.signer) (j + 1))).toParams
+      (Header (Fintype.card V)),
+    st.Reachable
+      (epbsAC (Family.params (Reads.atCut r (r.2.key a.signer) (j + 1)))).genesisPayload →
+    q.frame = eraseFrame st.toFrame →
+    (Reads.atCut r (r.2.key a.signer) j).node.fg.tree ⊆ st.tree →
+    st.tree ⊆ (Reads.atCut r (r.2.key a.signer) (j + 1)).node.fg.tree →
+  ∀ P ∈ HonestBlocks r, P ∈ st.tree → st.Anc st.F P →
+    ¬ Goldilocks.Anc (HonestBlocks r) P st.F →
+    (∃ l < a.slot, ∃ x i, i ≤ r.2.events.length ∧ r.2.point.HonestAt x (r.2.cutTime i) ∧
+      P ∈ (Reads.atCut r x i).node.fg.tree ∧ r.2.cutTime i ≤ 4 * r.1.ΔAC * l + r.1.ΔAC) →
+    HighAt r (resetHeight r g) P.root →
+    (∃ Q₀ : Lock → Nat → Prop,
+      (∀ Y ∈ st.tree, ∀ att ∈ Y.fgPayload,
+        r.2.point.HonestAt (r.2.key att.val) r.2.horizon → resetHeight r g < att.h →
+        ∃ l' n', n' ≤ j ∧ Q₀ l' n' ∧ l'.slot < a.slot ∧
+          ∃ T ∈ HeldBlocks r, T.root = att.T ∧
+            ∃ L ∈ HeldBlocks r, L.root = l'.target.root ∧ Goldilocks.Anc (HeldBlocks r) T L) ∧
+      ∀ l' n', n' ≤ j → Q₀ l' n' → RootsComparable r l'.target.root P.root) →
+    HonestTargetsOnLineBefore r (resetHeight r g) P j →
+    let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+    ∀ a' d, (AC.walk sp A q.frame q.time false).1.tallies.head?.bind Tally.walkDomain =
+        some (a', d) →
+      ∀ x, Extends q.frame ⟨q.frame.F.root, .pending⟩ x →
+        Extends q.frame x ⟨(eraseBlock P).root, .pending⟩ → d x
+
 /-- **A cast above the cast store's finalized block** is above every honest block below it
 (`ballotAbove_of_le_F` at the cast store): the cast target names a block of the cast frame, which
 descends from the frame's finalized block. -/
