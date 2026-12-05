@@ -1,7 +1,9 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCarry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusVote
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
@@ -19,13 +21,16 @@ records the cast's walk (`WalkInput`, Milestones/Statements/Agree.lean:25):
 
 * `CastFrameStore`: the cast's frame is the erased frame of a reachable, status-bound store of
   honest blocks (as at every cut, `frame_wellFormed_atCut`, LockRun.lean);
-* `StatusCast`: in that frame the source's beacon `B` is at least two slots below `c`, the walk's
-  recorded anchor is not above `⟨B, PENDING⟩` or already above the source, the source is in the
-  recorded walk domain, the recorded beacon votes carry a cover for the source's status, and the
-  voter sampled every FULL edge at or below the source before its HEAD deadline.
+* `StatusCast`: the source's beacon `B` is in that frame, the walk's recorded anchor is not
+  above `⟨B, PENDING⟩` or already above the source, the source is in the recorded walk domain,
+  the recorded beacon votes carry a cover for the source's status, and the voter sampled every
+  FULL edge at or below the source before its HEAD deadline.
 
-The step is then the frame lemma `tryHead_target_status` (StatusVote.lean): the beacon carry puts
-`c` above `⟨B, PENDING⟩`, so the walk passes `B` and elects the carried status there. -/
+The source's beacon is at least two slots below `c`: a counted honest ballot of the source's slot
+is above the source (`RefinedCountedBefore`), and an honest HEAD names a block of slot at most its
+own, below it when refined (`HonestTargetSlot`, TargetSlot.lean). The step is then the frame
+lemma `tryHead_target_status` (StatusVote.lean): the beacon carry puts `c` above `⟨B, PENDING⟩`,
+so the walk passes `B` and elects the carried status there. -/
 
 public section
 
@@ -55,9 +60,9 @@ theorem castFrameStore_iff : CastFrameStore r ↔
 
 /-- **Named input: the status cover at a later cast.** For a FULL or EMPTY source `L` of `Q` and
 an honest HEAD `c` of a later slot above `L`'s beacon (with the carry for earlier ballots), read
-in the tally `q` recording `c`'s cast at event `j`: `L`'s beacon `B` is in `q`'s frame at least
-two slots below `c`; the recorded anchor is not above `⟨B, PENDING⟩` or is above `L.target`, and
-`L.target` is in the recorded domain; the recorded beacon votes carry a cover for `L.target`
+in the tally `q` recording `c`'s cast at event `j`: `L`'s beacon `B` is in `q`'s frame; the
+recorded anchor is not above `⟨B, PENDING⟩` or is above `L.target`, and `L.target` is in the
+recorded domain; the recorded beacon votes carry a cover for `L.target`
 (`chooseStatus_of_carried_cover`); and every FULL edge at or below `L.target` was sampled before
 `c`'s deadline (FULL-domain retention). -/
 def StatusCast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop :=
@@ -66,7 +71,7 @@ def StatusCast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop :=
     (∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot → BallotAbove r L.target.root b →
       RunExtends r L.target b.target) →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
-      ∃ B ∈ q.frame.tree, B.root = L.target.root ∧ B.slot + 2 ≤ c.slot ∧
+      ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
         (∀ a d, q.walkDomain = some (a, d) →
           (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ Extends q.frame L.target a) ∧ d L.target) ∧
         (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
@@ -88,7 +93,7 @@ theorem statusCast_iff {Q : Lock → Nat → Prop} : StatusCast r Q ↔
     (∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot → BallotAbove r L.target.root b →
       RunExtends r L.target b.target) →
     ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
-      ∃ B ∈ q.frame.tree, B.root = L.target.root ∧ B.slot + 2 ≤ c.slot ∧
+      ∃ B ∈ q.frame.tree, B.root = L.target.root ∧
         (∀ a d, q.walkDomain = some (a, d) →
           (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ Extends q.frame L.target a) ∧ d L.target) ∧
         (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
@@ -184,12 +189,13 @@ theorem walk_head_heads {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Fra
 /-- **The status carry step from the voter's cast.** -/
 theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} (hFS : CastFrameStore r)
-    (hSC : StatusCast r Q) : StatusCarryStep r Q := by
+    (hC : RefinedCountedBefore r Q) (hTS : HonestTargetSlot r) (hSC : StatusCast r Q) :
+    StatusCarryStep r Q := by
   classical
   rw [statusCarryStep_iff]
   intro L n hL hst c j hc hlt hab hprior
   obtain ⟨q, hq, hqe, hhon⟩ := emittedAt_iff.mp hc
-  obtain ⟨B, hB, hBr, hBs, hW, ⟨S, K, hSK, hVK, hCarry, hMargin⟩, hReady⟩ :=
+  obtain ⟨B, hB, hBr, hW, ⟨S, K, hSK, hVK, hCarry, hMargin⟩, hReady⟩ :=
     hSC L n hL hst c j hc hlt hab hprior q hq hqe
   obtain ⟨ev, hev, -⟩ := cast_event r hv hq hqe
   have hi : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
@@ -198,6 +204,26 @@ theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
   obtain ⟨A, -, hslot, -, -, hinj, hWI, -, -, -, -, ⟨self, e, he, hem⟩, -, hEnv, hObs⟩ :=
     walkInput_of_head_cast_retains_payload r hv hq hqe
   -- the cast frame
+  -- the source's beacon is below the source's slot
+  have hBs : B.slot + 2 ≤ c.slot := by
+    have hinj := honest_injOn hv hnc
+    have hB' := hB
+    rw [hfr] at hB'
+    obtain ⟨B₀, ⟨hB₀, -⟩, rfl⟩ := hB'
+    obtain ⟨⟨R, hR, hRr⟩, a, j', -, ha', has, hext⟩ := refinedCountedBefore_iff.mp hC L n hL
+    obtain rfl : R = B₀ := hinj hR (hsub hB₀) (hRr.trans hBr.symm)
+    obtain ⟨F0, -, hE⟩ := runExtends_iff.mp hext
+    have hlt : R.slot < L.slot := by
+      rcases root_or_slot_lt hinj hE (Φ := ⟨HonestBlocks r, F0, ∅⟩) hR hRr with
+        ⟨hr, hp | he⟩ | ⟨C, hC', hCr, hlt⟩
+      · exact (hst hp).elim
+      · obtain ⟨h1, h2⟩ := honestTargetSlot_iff.mp hTS a j' ha' R hR (hRr.trans hr.symm)
+        rw [← has]
+        refine lt_of_le_of_ne h1 fun heq => hst ?_
+        rw [he]; exact h2 heq
+      · exact has ▸ lt_of_lt_of_le hlt (honestTargetSlot_iff.mp hTS a j' ha' C hC' hCr).1
+    change R.slot + 2 ≤ c.slot
+    omega
   have hTree : q.frame.tree.Finite := hfr ▸ AC.erase_finite hr
   have hF : q.frame.F ∈ q.frame.tree := hfr ▸ AC.erase_F_mem hr
   have hAnch : ∀ y : Node, (∃ B ∈ q.frame.tree, B.root = y.root) →
@@ -247,8 +273,9 @@ theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
 /-- **`StatusCarried` from the voter's casts.** -/
 theorem statusCarried_of_cast (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} (hFS : CastFrameStore r)
-    (hSC : StatusCast r Q) : StatusCarried r Q :=
-  statusCarried_of_step (statusCarryStep_of_cast hv hnc hFS hSC)
+    (hC : RefinedCountedBefore r Q) (hTS : HonestTargetSlot r) (hSC : StatusCast r Q) :
+    StatusCarried r Q :=
+  statusCarried_of_step (statusCarryStep_of_cast hv hnc hFS hC hTS hSC)
 
 end Consensus.EpbsGoldilocks
 

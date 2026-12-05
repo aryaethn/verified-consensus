@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastStore
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusVote
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -375,7 +375,6 @@ theorem targetSlot_step {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
     obtain ⟨hA, hU⟩ := acStep L L.node (.message m) hn hq.1
     exact targetSlotRel_call hq L.node (fun _ h => h) (fun _ h => h) hU hA
   · subst hG
-    change TargetSlotRel c P0 {L with node := (Goldilocks.Node.onBlock L.key L.node L.time B).1}
     unfold Goldilocks.Node.onBlock
     split
     · exact hq
