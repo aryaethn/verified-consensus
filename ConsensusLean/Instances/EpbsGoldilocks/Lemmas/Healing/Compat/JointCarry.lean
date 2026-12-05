@@ -163,6 +163,44 @@ def CastCover (r : (epbsSystem ep V).Run) (H : Nat) (Q : Lock → Nat → Prop) 
               ReadyPayload C A.holds (fun p => ∃ u < sp.ts (sp.slot t) + sp.Δ,
                 (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id)))
 
+/-- **Named input (C-AC): the voter cover at the cast** for the joint locks of slot at least
+`σ` (stock's three cover sources: the honest seats of the batch committee, `next_transfer_from`;
+an optimistic lock's three-quarter quorum, `optimistic_transfer_stored`; a regular lock's counted
+supporters, `first_transfer_stored`). Under the fault bound from `σ` on, the healthy regime from
+`g ≤ ts σ`, a drain to `z` within the horizon, for a joint lock `l` with beacon `P`, an honest
+HEAD `a` of a later slot emitted at event `j` by `z`, the earlier honest ballots of later slots
+above `P`, the relayed and resolved ballots of slot `a.slot − 1`, and at a cast state `A` a
+frame block `b` with `P`'s root at or above the frame's root: a set `S` of at least half of the
+committee, each a participant of the voter's merged view that equivocates there or holds a
+resolved ballot at or above `b`, outnumbering the participants outside `S` or equivocating. -/
+def CastVoterCover (r : (epbsSystem ep V).Run) (σ : Nat) (g z : Time) : Prop :=
+  CommitteeHonestHalf r σ →
+  (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
+  g ≤ 4 * r.1.ΔAC * σ → z ≤ r.2.horizon →
+  ∀ l n, JointLock r σ l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      RelayedHeads r (a.slot - 1) (r.2.key a.signer) j →
+      RelayedResolved r (a.slot - 1) (r.2.key a.signer) j →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        r.2.point.HonestAt (r.2.key a.signer) q.time →
+      ∀ A, CastState r (r.2.key a.signer) j q a A →
+        let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+        let Φ := q.frame
+        let t := q.time
+        ∀ b ∈ Φ.tree, b.root = P.root →
+          Extends Φ ⟨Φ.F.root, .pending⟩ ⟨b.root, .pending⟩ →
+          ∃ S : Finset (Fin sp.n), sp.committeeSize ≤ 2 * S.card ∧
+            (∀ k ∈ S, k ∈ (AC.views sp A Φ t false).participants ∧
+              (1 < ((AC.views sp A Φ t false).held.filter
+                  fun (v : HeadVote sp.n) => v.signer = k).card ∨
+                ∃ c ∈ (AC.views sp A Φ t false).held, c.signer = k ∧
+                  c ∈ (AC.views sp A Φ t false).support ∧
+                  Extends Φ ⟨b.root, .pending⟩ c.target)) ∧
+            ((AC.views sp A Φ t false).participants.filter fun k => k ∉ S ∨
+              1 < ((AC.views sp A Φ t false).held.filter
+                fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card
+
 /-- **The carry step from the cast premises.** `LockCarryStep` for `Q` follows from
 `CastCover`: below the voter's finalized block at the cut the ballot is above `P`
 (`ballotAbove_of_le_F`); otherwise the cast is above `b`, either through the cast frame's root
