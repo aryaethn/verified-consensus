@@ -8,6 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ViableLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticPremises
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticReads
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -522,6 +523,56 @@ theorem optimisticBeacon_read (hv : (epbsSystem ep V).Valid r)
     (localAt ep r v u).node.ac).1
   obtain ⟨observed, -, hon⟩ := onChain_of_window hbt hFb hl hlat hlock hclock hDomU
   exact ⟨u, hu₀, hu₁, hread, observed, hon⟩
+
+open Classical in
+/-- **G4(b) conjunct 2 (OptimisticBeacon) for one proposal and reader, with the open inputs
+named.** From the milestone's premises at `b` and `v` (valid, excuse-free run, a Healthy batch with
+denominator 4, a recovered drained start, `v` ready at `t + 2Δ` and awake and joined over the
+window): `b` is on `v`'s confirmed chain at an honest read of `[t, t + 2Δ)`. The open inputs:
+`b` an honest block (own-proposal acceptance), O1's fast part (`FastLocksComparable`, D1) and slow
+part (`hslow`, SC), and the post-reset line facts at the window's reads (`hline`: honest targets
+on `b`'s line, `b`'s height above the reset height and `b` above the finalized tip when held). -/
+theorem optimisticBeacon_of_parts (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {b : Beacon (Fintype.card V)} (hs0 : 0 < b.slot)
+    (hHB : HealthyBatch ep r b.slot 4 ⟨b.root, .pending⟩)
+    (hRD : RecoveredDrained ep r b.slot (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC)) (v : V)
+    (hRR : ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
+    (hAJ : Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
+    (hb : b ∈ HonestBlocks r) (hFLC : FastLocksComparable r b)
+    (hslow : ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
+        (4 * r.1.ΔAC * b.slot - 1))).node.ac.locks, l.fast = false → b.slot ≤ l.expiry →
+      NodesComparable r ⟨b.root, .pending⟩ l.target)
+    (hline : ∀ g a, DrainedAt ep r g a b.slot (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
+      ∀ u, 4 * r.1.ΔAC * b.slot ≤ u → u < 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC →
+      HonestTargetsOnLineBefore r (resetHeight r g) b (((epbsSystem ep V).trace r).endCut u) ∧
+      (b ∈ (localAt ep r v u).node.fg.tree →
+        resetHeight r g + 1 ≤ ((localAt ep r v u).node.fg.σ b.root).h) ∧
+      (b ∈ (localAt ep r v u).node.fg.tree →
+        (localAt ep r v u).node.fg.Anc (localAt ep r v u).node.fg.F b)) :
+    ∃ u, 4 * r.1.ΔAC * b.slot ≤ u ∧ u < 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ∧
+      HonestRead r v u ∧ ∃ status, OnChain ep r .confirmed v u b status := by
+  have hΔ := r.1.ΔAC_pos
+  obtain ⟨-, hfb, hPH⟩ := hHB
+  obtain ⟨g, a, hD, -⟩ := hRD
+  have hinj := honestBlocks_rootInj hv hnc
+  have hτ : 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ≤ r.2.horizon := hRR.2.1
+  set Hn := (r.2.sel (.c1 b.slot)).filter
+    (fun k => r.2.point.HonestAt (r.2.key k) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC)) with hHn
+  have hFault := honestSeats_fault hfb hτ
+  have hHne : Hn.Nonempty := by
+    rw [Finset.nonempty_iff_ne_empty]
+    intro he
+    rw [← hHn, he, Finset.sdiff_empty] at hFault
+    omega
+  exact optimisticBeacon_read hv hinj hb v Hn hs0 (Finset.filter_subset _ _) hFault
+    (sel_c1_card hv b.slot) (fun k hk => (Finset.mem_filter.mp hk).2) hHne hPH hAJ
+    (window_arrivals hv hinj hb hPH hRR Hn (Finset.filter_subset _ _)
+      fun k hk => (Finset.mem_filter.mp hk).2)
+    hFLC (readAt_honest hRR (by linarith)) hslow hD
+    (fun u h₀ h₁ => (hline g a hD u h₀ h₁).2.2)
+    fun u h₀ h₁ => ⟨readAt_honest hRR (by linarith), readAt_honestRead hRR hAJ h₀ h₁,
+      readAt_slot hv hRR hAJ h₀ h₁, (hline g a hD u h₀ h₁).1, (hline g a hD u h₀ h₁).2.1,
+      fun Y hY => (readAt_store_slot hv h₁ Y hY).trans (Nat.le_succ _)⟩
 
 end Run
 
