@@ -6,6 +6,13 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Lemmas.Model.Laws
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Positivity
@@ -58,13 +65,13 @@ private theorem proposal_deadline {i s : Nat}
   push_cast
   ring
 
-/-- **A block accepted early by an honest node reaches the proposal's read state.** Let an
-honest `w` (honest at the cut `i'` after its acceptance) accept `B` at an event `e < i'` before
-`ts(s) + 2Δ`, with the GST by `ts(s)`. At the proposal `C` of slot `s + 1` (event `i`, a call of
-its proposer, honest then and within the service horizon, its restarts by `ts(s)`), with `B` above
-the proposer's finalized block in the honest tree, the proposal's read state has an AC entry of
-`B`'s erasure stamped before `ts(s) + 3Δ`. -/
-theorem proposalRead_block_entry (hv : (epbsSystem ep V).Valid r) {g z : Time}
+/-- **A block accepted early by an honest node is stored by the proposer before the proposal.**
+Let an honest `w` (honest at the cut `i'` after its acceptance) accept `B` at an event `e < i'`
+before `ts(s) + 2Δ`, with the GST by `ts(s)`. At the proposal `C` of slot `s + 1` (event `i`, a
+call of its proposer, honest then and within the service horizon, its restarts by `ts(s)`), with
+`B` above the proposer's finalized block in the honest tree, the proposer accepted `B` at an event
+before `i`, before `ts(s) + 3Δ`, so its store at cut `i` holds `B` (`NetService.block`). -/
+theorem proposer_stores_early_block (hv : (epbsSystem ep V).Valid r) {g z : Time}
     (hnet : NetService r g z) {i s : Nat} {C : Beacon (Fintype.card V)}
     (hC : Proposed ep r i C) (hs : C.slot = s + 1)
     (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
@@ -75,8 +82,8 @@ theorem proposalRead_block_entry (hv : (epbsSystem ep V).Valid r) {g z : Time}
     (he : e < i') (hB : AcceptAt r w e B)
     (hearly : evtTime r e < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC)
     (hF : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F B) :
-    ∃ u < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC, (eraseBlock B, u) ∈
-      (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node.ac.blocks := by
+    ∃ k < i, evtTime r k < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ∧
+      B ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree := by
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
   have hwe : r.2.point.HonestAt w (evtTime r e) :=
@@ -86,17 +93,13 @@ theorem proposalRead_block_entry (hv : (epbsSystem ep V).Valid r) {g z : Time}
   obtain ⟨hdl, hti⟩ := proposal_deadline hC hs hτ hrs
   obtain ⟨k, hki, hk, hkt⟩ := hnet.block w e B hwe (Or.inl hB) _ i hy hcall hz
     (by rw [hti]; linarith) hF
-  have hil : i < r.2.events.length := hcall.1
   have hkt' : evtTime r k < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC :=
     lt_of_lt_of_le hkt ((deadline_mono hv hki _ _).trans hdl.le)
   have hki' : k < i := by
     rcases Nat.lt_or_eq_of_le hki with h | rfl
     · exact h
     · rw [hti] at hkt'; linarith
-  obtain ⟨u, hu, hut⟩ := stored_block_entry hv (r.2.key C.proposer) (m := k) (m' := i)
-    (by omega) hki' (accepted_mem_post hk)
-  have ht0 : (0 : Time) ≤ 4 * r.1.ΔAC * C.slot := by positivity
-  exact ⟨u, lt_of_le_of_lt hut hkt', (proposalRead_receipts hv _ i ht0).1 _ hu⟩
+  exact ⟨k, hki', hkt', held_atCut_mono _ hki' (accepted_mem_post hk)⟩
 
 /-- **An envelope admitted early by an honest node reaches the proposal's read state** (the
 network relay, `envelope_held_before_of_max`), received before `ts(s) + 3Δ`. -/
@@ -119,6 +122,74 @@ theorem proposalRead_envelope (hv : (epbsSystem ep V).Valid r) {g z : Time}
     (T := 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) hdl.le (by rw [hti]; linarith)
   have ht0 : (0 : Time) ≤ 4 * r.1.ΔAC * C.slot := by positivity
   exact ⟨u, hu, (proposalRead_receipts hv _ i ht0).2 _ hP'⟩
+
+private theorem atCut_zero_blocks (w y : V) :
+    (Reads.atCut r w 0).node.ac.blocks = (Reads.atCut r y 0).node.ac.blocks := rfl
+
+/-- **The proposal's read state holds a block of each early honest AC entry.** An AC block entry
+of an honest `v₁` at a cut `j₁ + 1` before `ts(s) + 2Δ` names a block `D` the proposal's read
+store holds above its finalized block, with an AC entry of `D`'s erasure in the read state: the
+genesis entry is everyone's, and any other entry was an acceptance relayed by the network
+(`proposalRead_block_entry`). -/
+theorem proposalRead_entry_block (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hnet : NetService r g z) {i s : Nat} {C : Beacon (Fintype.card V)}
+    (hC : Proposed ep r i C) (hs : C.slot = s + 1)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
+    (hcall : IsCall r (r.2.key C.proposer) i) (hz : evtTime r i ≤ z)
+    (hrs : ∀ k ≤ i, RestartAt r (r.2.key C.proposer) k → evtTime r k ≤ 4 * r.1.ΔAC * s)
+    (hg : g ≤ 4 * r.1.ΔAC * s) {v₁ : V} {j₁ : Nat} (hj₁ : j₁ < r.2.events.length)
+    (hh₁ : r.2.point.HonestAt v₁ (r.2.cutTime (j₁ + 1)))
+    (hearly : evtTime r j₁ < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC)
+    {e : Beacon (Fintype.card V) × Time} (he : e ∈ (Reads.atCut r v₁ (j₁ + 1)).node.ac.blocks)
+    (hF : ∀ D ∈ HonestBlocks r, D.root = e.1.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F D) :
+    let L := proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)
+    ∃ D ∈ L.node.fg.tree, L.node.fg.Anc L.node.fg.F D ∧ D.root = e.1.root ∧
+      D ∈ HonestBlocks r ∧ ∃ u, (eraseBlock D, u) ∈ L.node.ac.blocks := by
+  intro L
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  set y := r.2.key C.proposer
+  have hil : i < r.2.events.length := hcall.1
+  have hfg : L.node.fg = (Reads.atCut r y i).node.fg := by
+    have h := proposalRead_fg_eq_atCut r y i s
+    rw [show slotStart r (s + 1) = 4 * r.1.ΔAC * C.slot by rw [hs]; rfl] at h
+    exact h
+  have ht0 : (0 : Time) ≤ 4 * r.1.ΔAC * C.slot := by positivity
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  have hyi : r.2.point.HonestAt y (r.2.cutTime i) := fun hf => hy (r.2.point.faultyAt_mono
+    (hmono i (i + 1) (Nat.le_succ i) hil) hf)
+  have hsubY := store_subset_honestBlocks hv hil.le hyi
+  have hcoh := heldBlocks_coherent hv hnc
+  -- the block the proposer stores, from an AC entry of its own
+  have fin : ∀ u, (e.1, u) ∈ (Reads.atCut r y i).node.ac.blocks → ∃ D ∈ L.node.fg.tree,
+      L.node.fg.Anc L.node.fg.F D ∧ D.root = e.1.root ∧ D ∈ HonestBlocks r ∧
+        ∃ u, (eraseBlock D, u) ∈ L.node.ac.blocks := by
+    intro u hu
+    obtain ⟨D, hD, hDe⟩ := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y i)).2.1 _ _ hu
+    have hDr : D.root = e.1.root := by rw [← hDe]; rfl
+    have hDH := hsubY hD
+    have hFD := store_anc_of_held_anc hcoh ((hF D hDH hDr).mono honestBlocks_subset_held) hD
+    obtain ⟨u', hu'⟩ := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y i)).1 D hD
+    refine ⟨D, hfg ▸ hD, ?_, hDr, hDH, u', (proposalRead_receipts hv y i ht0).1 _ hu'⟩
+    rw [hfg]; exact hFD
+  rcases block_entry_inserted r hv v₁ (j₁ + 1) e he with h0 | ⟨k, hk, -, D, hDe, hacc⟩
+  · -- the genesis entry is in every node's initial AC state
+    rw [atCut_zero_blocks v₁ y] at h0
+    exact fin e.2 (blocks_persist hv y (Nat.zero_le i) h0)
+  · have hDH : D ∈ HonestBlocks r :=
+      store_subset_honestBlocks hv (by omega) (fun hf => hh₁ (r.2.point.faultyAt_mono
+        (hmono (k + 1) (j₁ + 1) (by omega) (by change j₁ + 1 ≤ r.2.events.length; omega)) hf))
+        (accepted_mem_post hacc)
+    have hDr : D.root = e.1.root := by rw [← hDe]; rfl
+    have hek : evtTime r k < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC :=
+      lt_of_le_of_lt (evtTime_le_evtTime hv (by omega) hj₁) hearly
+    obtain ⟨-, -, -, hDi⟩ := proposer_stores_early_block hv hnet hC hs hy hcall hz hrs hg
+      (by omega) hh₁ hk hacc hek (hF D hDH hDr)
+    obtain ⟨u, hu⟩ := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y i)).1 D hDi
+    have hFD := store_anc_of_held_anc hcoh ((hF D hDH hDr).mono honestBlocks_subset_held) hDi
+    refine ⟨D, hfg ▸ hDi, ?_, hDr, hDH, u, (proposalRead_receipts hv y i ht0).1 _ hu⟩
+    rw [hfg]; exact hFD
 
 end Consensus.EpbsGoldilocks
 
