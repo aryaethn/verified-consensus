@@ -1978,3 +1978,40 @@ Option (B) stays shelved.
   lock. With `2·49 < c` it is not a regular-fast f lock either. So Joint's below-W slow member does
   not exist as a high source lock. Its high regular result writes a record, not a lock. Any genuine
   slow member already sits at or above W, so the full-window slow carry needs no restriction there.
+
+### §17 (3): the caster's F ahead of the proposer's
+
+- **(1) The lag is reachable.** FG finality bits also come from attestation messages, and a faulty
+  validator can deliver its signed attestations to the caster alone. So q can finalize
+  `q.F ≻ p.F` while p has not.
+  - Under `AlignedStart` the F roots are pinned equal at `ts(k+1) − 1`, but q's F can still advance
+    between then and its cast.
+  - Under HealthyRun alone, there is no pin at all.
+- **(2) D1's fix is sound for membership and for the edges below `q.F`.**
+  - **`q.F` is in p's tree.**
+    - The cast extends Q, so Q is in q's frame, so `q.F ⪯ Q`.
+    - `q.F` is finalized, so its slot is below k+1 and `q.F ≠ Q`. Hence `q.F ⪯ R`.
+    - p holds R, and stores are ancestor-closed, so p holds `q.F`.
+  - **The checkpoint is well defined.** ap and `⟨q.F, pending⟩` are both ancestors of R's node, so
+    they are comparable and their max exists.
+  - **Edges below `q.F` are never visited by the cast.** The cast starts at `aq ⪰ ⟨q.F, pending⟩`,
+    since the anchor defaults to F and live lock targets lie in the frame above F.
+  - **Restricted `hSub` is suppliable.** p-blocks above `q.F` were accepted by p before `ts(k+1)`.
+    `NetService.block` puts them at q before the cast, with ancestry since `q.F ⪯ B`. That covers
+    score transport and rival reflection above `q.F`.
+- **Residual: the split at the checkpoint `q.F` itself, when ap is strictly below `⟨q.F, ·⟩`.**
+  - **The asymmetry.**
+    - At q, `q.F`'s parent is outside the frame tree, so `parentViable q.F` is false and FULL at
+      `q.F` is eligible without a majority.
+    - At p, that parent may be a p-viable head, and then FULL needs a strict majority.
+  - **If honest slot-k votes cross `q.F`'s status on R's line** (extend `⟨q.F, st_R⟩`), the choices
+    agree. For st_R = FULL, p had the majority and q has `e ≤ f`. For st_R = EMPTY, `e > f` at both.
+  - **If `e = f = 0` at `q.F`,** q takes FULL whenever `⟨q.F, FULL⟩` is viable at q, while p (with a
+    viable parent) takes EMPTY. They diverge if R binds `q.F` EMPTY.
+  - **Two ways to close it:**
+    - **(a)** Use the §17 (2) height argument in reverse. If `q.F`'s justifying block, at height
+      `≥ h(q.F) + 1`, was accepted by an honest node by `ts(k+1) − Δ`, then p holds it at `ts(k+1)`.
+      So `q.F`'s parent, at height `≤ h(q.F) − 1`, is not p-viable, and both choices follow `e ≤ f`.
+    - **(b)** Use a named premise: honest slot-k votes extend `q.F`'s status on R's line. For
+      example, PSP's prefix fact with `ap ⪰ ⟨q.F, st_R⟩`.
+  - Without either, this is an open sub-case. I have not built a run for it.
