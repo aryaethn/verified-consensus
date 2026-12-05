@@ -204,6 +204,82 @@ theorem proposerCover_committee_of_votes (hv : (epbsSystem ep V).Valid r)
   exact honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv) c' a jc j hec ha (hcm.trans ham.symm)
     (hcs.trans has.symm)
 
+open Family Classical in
+set_option backward.isDefEq.respectTransparency false in
+/-- **The recent live locks of a proposer cover from honest votes.** At a logged AC
+`.proposal` call of `w` at event `k` (honest then), of slot `s + 1`, with fewer than half of slot
+`s`'s committee faulty, let every honest slot-`s` ballot emitted by the call be at or above
+`⟨P, PENDING⟩` in the run, with `P` named in the call's frame. Then every live lock of the call's
+pre-state of slot at least `s` is comparable with `⟨P, PENDING⟩` in the call's frame. A stored
+lock of slot `s` at the start of slot `s + 1` has an optimistic writer whose quorum holds an
+honest counted ballot above its target (`proposal_locks_counted_of_tick`); that ballot is also
+above `⟨P, PENDING⟩`, and a live lock is a frame ancestor of its stored lock (`AC.mem_live`).
+The stock form is the proposer's lock discharge in `proposerStatusCover_of_casts`. -/
+theorem proposerCover_liveLocks_of_votes (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {w : V} {k q : Nat} {e' : LogEntry (Family.params (Reads.atCut r w k))}
+    (he' : (eventLog r w k)[q]? = some e')
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r w k)))}
+    (hcut : e'.cut = .ac ℓ) (hcall : ℓ.call = .proposal)
+    (hw : r.2.point.HonestAt w (evtTime r k)) {s : Nat}
+    (hs : (Family.params (Reads.atCut r w k)).slot (evtTime r k) = s + 1)
+    (hF : CommitteeHonestHalf r s) {P : Beacon (Fintype.card V)}
+    (hPΦ : ∃ B ∈ (eraseFrame ℓ.frame).tree, B.root = P.root)
+    (habove : ∀ a j, EmittedAt r a j → a.slot = s → r.2.cutTime (j + 1) ≤ evtTime r k →
+      RunExtends r ⟨P.root, .pending⟩ a.target) :
+    let sp := Family.params (Reads.atCut r w k)
+    let A := eraseState e'.acPre
+    let Φ := eraseFrame ℓ.frame
+    let t := evtTime r k
+    ∀ l ∈ AC.live sp A Φ t, sp.slot t - 1 ≤ l.slot →
+      Extends Φ ⟨P.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨P.root, .pending⟩ := by
+  intro sp A Φ t l hl hsl
+  obtain ⟨hev, ht0, htm, hpre, hfr⟩ := proposal_call_read he' hcut hcall
+  have hd : (0 : Int) < 4 * r.1.ΔAC := by have := r.1.ΔAC_pos; positivity
+  have ht : evtTime r k = 4 * r.1.ΔAC * (s + 1 : Nat) := by
+    have h := ProtocolBlocks.slot_eq (Family.params (Reads.atCut r w k)) ht0.le
+    rw [hs] at h
+    change ((s + 1 : Nat) : Int) = evtTime r k / (4 * r.1.ΔAC) at h
+    rw [h]
+    exact (Int.mul_ediv_cancel' (Int.dvd_of_emod_eq_zero htm)).symm
+  have hk : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
+  obtain ⟨l₀, hl₀, -, ⟨B₀, hB₀, hB₀r⟩, hsl₀, -, -, -, hll₀⟩ := AC.mem_live hl
+  have hs₀ : s ≤ l₀.slot := by
+    have : sp.slot t = s + 1 := hs
+    omega
+  have hl₀' : l₀ ∈ (eraseState (proposalRead ep r k w (evtTime r k)).node.ac).locks := by
+    change l₀ ∈ (eraseState e'.acPre).locks at hl₀; rwa [hpre] at hl₀
+  obtain ⟨a, j, ha, hjt, has, hla⟩ :=
+    proposal_locks_counted_of_tick hv ht hev hF hw l₀ hl₀' hs₀
+  have hPa := habove a j ha (has.trans (by
+    have hsl' := ((AC.lockSlot_iff.mp (Family.lockSlot_proposalRead r hv ht hev).1).2 l₀
+      (by exact hl₀')).1
+    omega)) hjt
+  -- the frame of the call is the store at the cut before the event
+  have hfg : (proposalRead ep r k w (evtTime r k)).node.fg = (Reads.atCut r w k).node.fg := by
+    have h := proposalRead_fg_eq_atCut r w k s
+    rw [show slotStart r (s + 1) = evtTime r k from ht.symm] at h
+    exact h
+  have hΦ : Φ = eraseFrame (Reads.atCut r w k).node.fg.toFrame := by
+    change eraseFrame ℓ.frame = _; rw [hfr]
+    change eraseFrame (proposalRead ep r k w (evtTime r k)).node.fg.toFrame = _; rw [hfg]
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  have hwk : r.2.point.HonestAt w (r.2.cutTime k) := fun hf => hw (r.2.point.faultyAt_mono
+    (hmono k (k + 1) (Nat.le_succ k) hk) hf)
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w k)).1
+  have hsub := store_subset_honestBlocks hv hk.le hwk
+  have hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree := hΦ ▸ AC.erase_injOn hr
+  have hcmp : Extends Φ ⟨P.root, .pending⟩ l₀.target ∨ Extends Φ l₀.target ⟨P.root, .pending⟩ := by
+    have hPΦ' : ∃ B ∈ Φ.tree, B.root = (⟨P.root, .pending⟩ : Node).root := hPΦ
+    have hl₀Φ : ∃ B ∈ Φ.tree, B.root = l₀.target.root := ⟨B₀, hB₀, hB₀r⟩
+    rw [hΦ] at hPΦ' hl₀Φ ⊢
+    rcases nodesComparable_iff.mp (nodesComparable_of_common hv hnc hPa hla) with h | h
+    · exact Or.inl (frame_extends_of_runExtends hinj hr hsub hPΦ' hl₀Φ h)
+    · exact Or.inr (frame_extends_of_runExtends hinj hr hsub hl₀Φ hPΦ' h)
+  exact comparable_of_extends hRoot hcmp hll₀
+
 end Consensus.EpbsGoldilocks
 
 end
