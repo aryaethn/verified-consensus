@@ -3171,7 +3171,9 @@ private theorem runDuties_holds_envelope (v : V) (nd : Model.Node (RunProto r))
         exact (List.not_mem_nil ho).elim
     · exact ih mid hs ho
 
-private theorem event_holds_released_envelope {v : V} {i : Nat} {t : Time}
+/-- **A released envelope is held after its release event**: the releaser's node holds an
+authentic envelope it released at event `i` at the cut after `i`. -/
+theorem event_holds_released_envelope {v : V} {i : Nat} {t : Time}
     {E : Envelope (Fintype.card V)} {o : (RunProto r).Object}
     (hm : o.msg = .data (.ac (.envelope E))) (ha : Wire.authentic o (.envelope E))
     (he : r.2.SendsAt v i t) (ho : o ∈ r.2.releasesAt i) :
