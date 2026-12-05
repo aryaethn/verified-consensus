@@ -460,6 +460,12 @@ noncomputable def timedMicroState (v : V) (i k : Nat) :=
     (fun st tc => Node.cutPost AsChainShape.encodeAC (rho.ownKey v) tc.1 st tc.2)
     (timedNativeState S P rho hn v i)
 
+theorem timedMicroState_eq (v : V) (i k : Nat) :
+    timedMicroState S P rho hn v i k =
+      ((timedCutsAt S P rho hn v i).take k).foldl
+        (fun st tc => Node.cutPost AsChainShape.encodeAC (rho.ownKey v) tc.1 st tc.2)
+        (timedNativeState S P rho hn v i) := by rfl
+
 theorem timedMicroState_zero (v : V) (i : Nat) :
     timedMicroState S P rho hn v i 0 = (stateAt S P rho hn v i).node := by
   rw [timedMicroState, List.take_zero, List.foldl_nil, timedNativeState_eq]
@@ -613,6 +619,196 @@ theorem timedCutsAt_awake (hv : rho.ExecutionValid) {v : V} {i : Nat}
       simp only [Model.Event.node] at hnode
       subst u
       exact (hv.restart_at_wake v t hm).2.1
+
+omit [DecidableEq V] in
+theorem acLaws_actCuts
+    (st : (protoOf (compiled (AsChainShape.goldilocks S P)) E).State)
+    (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
+    Node.ACLaws AsChainShape.encodeAC (st.1 hn).envelope.self (st.1 hn).envelope.now
+      (st.1 hn).node (actCuts S P hn st d) := by
+  cases d with
+  | act s k => exact Node.acLaws_nil _ _ _ _
+  | propose s hs => exact acLaws_proposalCuts _
+  | pollPropose t => exact acLaws_tickCuts _
+  | poll t => exact acLaws_pollCuts _ _
+
+omit [DecidableEq V] in
+theorem acLaws_releaseCuts (k : Model.Key (pubOf E))
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (cs : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object) :
+    Node.ACLaws AsChainShape.encodeAC (nd.st.1 hn).envelope.self (nd.st.1 hn).envelope.now
+      (nd.st.1 hn).node (releaseCuts S P rho hn k nd cs) := by
+  induction cs generalizing nd with
+  | nil => exact Node.acLaws_nil _ _ _ _
+  | cons c cs ih =>
+    rw [releaseCuts]
+    split
+    · apply Node.acLaws_append
+      · exact acLaws_recordOwnCuts _ _ _
+      · rw [foldl_recordOwnCuts (nd.st.1 hn) c (Model.digests rho.hash c)]
+        have h := recordOwn_identity (nd.st.1 hn) c (Model.digests rho.hash c)
+        have hk := congrArg Prod.fst h
+        have ht := congrArg Prod.snd h
+        dsimp only at hk ht
+        have hr : (((protoOf (compiled (AsChainShape.goldilocks S P)) E).recordOwn nd.st c
+            (Model.digests rho.hash c)).1 hn) =
+            AsChainShape.recordOwn (nd.st.1 hn) c (Model.digests rho.hash c) := by rfl
+        simpa only [hr, hk, ht] using ih
+          ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).recordOwn nd.st c
+            (Model.digests rho.hash c), nd.seen ++ [c]⟩
+    · exact ih nd
+
+omit [DecidableEq V] in
+theorem acLaws_dutyCuts (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (d : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
+    Node.ACLaws AsChainShape.encodeAC (nd.st.1 hn).envelope.self (nd.st.1 hn).envelope.now
+      (nd.st.1 hn).node (dutyCuts S P rho hn v nd d) := by
+  classical
+  unfold dutyCuts
+  split
+  · apply Node.acLaws_append
+    · exact acLaws_actCuts _ _ _ _ _
+    · rw [foldl_actCuts]
+      have h := act_identity S P hn nd.st d
+      have hk := congrArg Prod.fst h
+      have ht := congrArg Prod.snd h
+      dsimp only at hk ht
+      simpa only [hk, ht] using acLaws_releaseCuts S P rho hn (rho.ownKey v)
+        ⟨((protoOf (compiled (AsChainShape.goldilocks S P)) E).act nd.st d).1, nd.seen⟩
+        (rho.signedCandidate v d
+          ((protoOf (compiled (AsChainShape.goldilocks S P)) E).act nd.st d).2)
+  · exact Node.acLaws_nil _ _ _ _
+
+omit [DecidableEq V] in
+theorem acLaws_dutiesCuts (v : V)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
+    Node.ACLaws AsChainShape.encodeAC (nd.st.1 hn).envelope.self (nd.st.1 hn).envelope.now
+      (nd.st.1 hn).node (dutiesCuts S P rho hn v nd ds) := by
+  induction ds generalizing nd with
+  | nil => exact Node.acLaws_nil _ _ _ _
+  | cons d ds ih =>
+    rw [dutiesCuts]
+    apply Node.acLaws_append
+    · exact acLaws_dutyCuts _ _ _ _ _ _ _
+    · rw [foldl_dutyCuts]
+      have h := duty_identity S P rho hn v nd d
+      have hk := congrArg Prod.fst h
+      have ht := congrArg Prod.snd h
+      dsimp only at hk ht
+      simpa only [hk, ht] using ih (rho.dutyStep v nd d).1
+
+omit [DecidableEq V] in
+theorem acLaws_dutiesGossipCuts (v : V) (t : Time)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (ds : List (protoOf (compiled (AsChainShape.goldilocks S P)) E).Duty) :
+    Node.ACLaws AsChainShape.encodeAC (nd.st.1 hn).envelope.self (nd.st.1 hn).envelope.now
+      (nd.st.1 hn).node (dutiesGossipCuts S P rho hn v t nd ds) := by
+  rw [dutiesGossipCuts]
+  apply Node.acLaws_append
+  · exact acLaws_dutiesCuts _ _ _ _ _ _ _
+  · rw [foldl_dutiesCuts]
+    have h := duties_identity S P rho hn v nd ds
+    have hk := congrArg Prod.fst h
+    have ht := congrArg Prod.snd h
+    dsimp only at hk ht
+    simpa only [hk, ht] using acLaws_releaseCuts S P rho hn (rho.ownKey v)
+      (rho.runDuties v nd ds).1 _
+
+omit [DecidableEq V] in
+theorem acLaws_engineTickCuts (v : V) (t : Time)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E)) :
+    Node.ACLaws AsChainShape.encodeAC (nd.st.1 hn).envelope.self t
+      (nd.st.1 hn).node (engineTickCuts S P rho hn v t nd) := by
+  classical
+  unfold engineTickCuts
+  dsimp only
+  split
+  · exact acLaws_dutiesGossipCuts S P rho hn v t
+      ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).clock nd.st t
+        (Model.mempool rho.inbox v t), nd.seen⟩ _
+  · exact Node.acLaws_nil _ _ _ _
+
+omit [DecidableEq V] in
+theorem acLaws_engineDeliveryCuts (v : V) (t : Time)
+    (nd : Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (o : (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object) :
+    Node.ACLaws AsChainShape.encodeAC (nd.st.1 hn).envelope.self (nd.st.1 hn).envelope.now
+      (nd.st.1 hn).node (engineDeliveryCuts S P rho hn v t nd o) := by
+  rw [engineDeliveryCuts]
+  apply Node.acLaws_append
+  · exact acLaws_visitCuts _ _ _ _
+  · rw [foldl_processCuts (nd.st.1 hn) o (Model.digests rho.hash o)]
+    have h := process_identity (nd.st.1 hn) o (Model.digests rho.hash o)
+    have hk := congrArg Prod.fst h
+    have ht := congrArg Prod.snd h
+    dsimp only at hk ht
+    have hr : (((protoOf (compiled (AsChainShape.goldilocks S P)) E).process nd.st o
+        (Model.digests rho.hash o)).1 hn) =
+        AsChainShape.process (nd.st.1 hn) o (Model.digests rho.hash o) := by rfl
+    simpa only [hr, hk, ht] using acLaws_dutiesGossipCuts S P rho hn v t
+      ⟨(protoOf (compiled (AsChainShape.goldilocks S P)) E).process nd.st o
+        (Model.digests rho.hash o), nd.seen ++ [o]⟩ _
+
+theorem acLaws_engineEventCuts (v : V)
+    (w : V → Model.Node (protoOf (compiled (AsChainShape.goldilocks S P)) E))
+    (e : Model.Event V (protoOf (compiled (AsChainShape.goldilocks S P)) E).Object)
+    (hkey : ((w v).st.1 hn).envelope.self = rho.ownKey v) :
+    Node.ACLaws AsChainShape.encodeAC (rho.ownKey v)
+      (engineEventClock S P hn v w e) ((w v).st.1 hn).node
+      (engineEventCuts S P rho hn v w e) := by
+  cases e with
+  | tick u t =>
+    by_cases he : u = v
+    · subst u
+      simp only [engineEventCuts, engineEventClock, ite_true]
+      rw [← hkey]
+      exact acLaws_engineTickCuts S P rho hn v t (w v)
+    · simp only [engineEventCuts, engineEventClock, he, ite_false]
+      exact Node.acLaws_nil _ _ _ _
+  | deliver u o t =>
+    by_cases he : u = v
+    · subst u
+      simp only [engineEventCuts, engineEventClock, ite_true]
+      rw [← hkey]
+      exact acLaws_engineDeliveryCuts S P rho hn v t (w v) o
+    · simp only [engineEventCuts, engineEventClock, he, ite_false]
+      exact Node.acLaws_nil _ _ _ _
+  | restart u t =>
+    by_cases he : u = v
+    · subst u
+      simp only [engineEventCuts, engineEventClock, ite_true]
+      exact acLaws_restartCuts ((w v).st.1 hn) (rho.ownKey v) t
+    · simp only [engineEventCuts, engineEventClock, he, ite_false]
+      exact Node.acLaws_nil _ _ _ _
+
+/-- Each AC call observes the actual native FG frame and records exactly the
+emissions of its AC step, even when dynasty FG cuts intervene. -/
+theorem timedMicroState_ac_law (v : V) (i k : Nat) (t : Time)
+    (l : ACLabel (goldilocksNode (S.params (pubOf E) hn)))
+    (hc : (timedCutsAt S P rho hn v i)[k]? = some (t, .ac l)) :
+    l.frame = (timedMicroState S P rho hn v i k).fg.toStore.toFrame ∧
+      ((goldilocksNode (S.params (pubOf E) hn)).step (rho.ownKey v)
+        (timedMicroState S P rho hn v i k).ac l.frame t l.call).2 = l.emits := by
+  unfold timedCutsAt at hc
+  cases he : rho.events[i]? with
+  | none => simp only [he, List.getElem?_nil] at hc; contradiction
+  | some e =>
+    simp only [he, List.getElem?_map] at hc
+    cases hg : (engineEventCuts S P rho hn v (rho.stateBefore i) e)[k]? with
+    | none => simp only [hg, Option.map_none] at hc; contradiction
+    | some c =>
+      simp only [hg, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hc
+      obtain ⟨ht, rfl⟩ := hc
+      subst t
+      have h := Node.acLaws_getElem AsChainShape.encodeAC (rho.ownKey v)
+        (engineEventClock S P hn v (rho.stateBefore i) e)
+        ((rho.stateBefore i v).st.1 hn).node _
+        (acLaws_engineEventCuts S P rho hn v (rho.stateBefore i) e
+          (self_eq_ownKey S P rho hn v i)) k l hg
+      simpa only [timedMicroState, timedCutsAt, he, ← List.map_take, List.foldl_map,
+        timedNativeState_eq, stateAt] using h
 
 end Consensus.Goldilocks.Dynasty.Simulation
 
