@@ -79,6 +79,41 @@ theorem AC.tick_regular_read_fields {sp : Goldilocks.AC.ACParams} {A : State sp.
   simp only [Nat.succ_ne_zero, ite_false, Nat.add_sub_cancel]
   split <;> exact ⟨rfl, rfl⟩
 
+/-- The regular tally precedes any walk tally from the simultaneous PTC vote.
+It uses the unrestricted held set but only the early support set. -/
+theorem AC.tick_regular_tally {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {s : Nat} (self : Fin sp.n)
+    (hjoin : joined sp A t) (hslot : sp.slot t = s + 1)
+    (ht : t = sp.ts (sp.slot t) + 2 * sp.Δ) :
+    let q : Tally sp.n := ⟨.regular, Φ, t, s, {A.headView Φ s ⊤ with support :=
+      (A.headView Φ s (Goldilocks.AC.ETime.of (sp.ts s + 2 * sp.Δ))).support}, none, none, none⟩
+    ∃ qs, (tick sp A Φ t self).1.tallies = qs ++ q :: A.tallies := by
+  classical
+  intro q
+  have hhead : t ≠ sp.ts (sp.slot t) + sp.Δ := by
+    have hΔ : 0 < sp.Δ := sp.toParams.hΔ
+    intro he
+    have he' : sp.Δ + sp.Δ = sp.Δ := by
+      simpa only [two_mul] using add_left_cancel (ht.symm.trans he)
+    exact (ne_of_gt (lt_add_of_pos_right _ hΔ)) he'
+  have hreg : (regular sp A Φ t s).tallies = q :: A.tallies := by
+    unfold regular
+    dsimp only
+    split
+    · rfl
+    · simp only [record]
+      split_ifs <;> rfl
+  unfold tick
+  rw [ite_eq_right (not_not_intro hjoin), ite_eq_right hhead, ite_eq_left ht, hslot]
+  simp only [Nat.succ_ne_zero, ite_false, Nat.add_sub_cancel]
+  split
+  · have ⟨w, hw⟩ : ∃ w, (walk sp (regular sp A Φ t s) Φ t false true).1.tallies =
+        w :: (regular sp A Φ t s).tallies := ⟨_, rfl⟩
+    refine ⟨[w], ?_⟩
+    change (walk sp (regular sp A Φ t s) Φ t false true).1.tallies = _
+    rw [hw, hreg, List.singleton_append]
+  · exact ⟨[], hreg⟩
+
 private theorem foldl_log_prefix {α β γ : Type} (f : β → α → β × List γ)
     (xs : List α) (b : β) (log : List γ) :
     (xs.foldl (fun (r : β × List γ) a => let u := f r.1 a; (u.1, r.2 ++ u.2)) (b, log)).2 =
