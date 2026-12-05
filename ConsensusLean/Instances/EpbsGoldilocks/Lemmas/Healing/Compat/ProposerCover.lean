@@ -22,6 +22,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.RunFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposerWalk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
@@ -725,21 +726,24 @@ theorem proposal_isCall {i : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed e
 open Classical in
 /-- **`NextSlotFastCarry` from the proposer-walk cover.** For the honest proposal `C` of slot
 `s + 1`, every lock of slot `s` held at an honest cut before `ts(s + 1)` is comparable with
-`⟨C, PENDING⟩` (`proposal_extends_prevSlot_lock`), given, for each such lock, its target's
+`⟨C, PENDING⟩` (`proposal_extends_prevSlot_lock`). The proposer honest until `ts(C.slot) + Δ`
+makes `C` an honest block (`honestProposal_mem_honestBlocks`); the HEAD committees from slot `s`
+on are less than half faulty by Healthy from a GST `gH ≤ ts(s)`
+(`committeeHonestHalf_of_healthy_gst`). The remaining inputs: for each such lock, its target's
 honest blocks above the proposer's finalized block and the target's line in the proposer's domain
-(`hlock`); the HEAD committees from slot `s` on are less than half faulty by Healthy from a GST
-`gH ≤ ts(s)` (`committeeHonestHalf_of_healthy_gst`), with the run conditions of
-`proposal_extends_prevSlot_lock`. -/
+(`hlock`), the supported targets' honest blocks above that block (`hF`), and the run conditions
+of `proposal_extends_prevSlot_lock`. -/
 theorem nextSlotFastCarry_of_cover (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
     (hnet : NetService r g z) {i s : Nat} {C : Beacon (Fintype.card V)}
     (hC : Proposed ep r i C) (hs : C.slot = s + 1)
-    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hz : evtTime r i ≤ z)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (slotStart r C.slot + r.1.ΔAC))
+    (hz : evtTime r i ≤ z)
     (hrs : ∀ k ≤ i, RestartAt r (r.2.key C.proposer) k → evtTime r k ≤ 4 * r.1.ΔAC * s)
     (hg : g ≤ 4 * r.1.ΔAC * s) (hE : HonestEmitsOnce r)
     (hHalf : 2 * ((r.2.sel (.c1 s)).filter fun k =>
       ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats)
-    (hCH : C ∈ HonestBlocks r) {gH : Time}
+    {gH : Time}
     (hH : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) gH r)
     (hgH : gH ≤ 4 * r.1.ΔAC * s)
     (hF : ∀ (q : Tally (Fintype.card V)) (v₁ : V) (j₁ : Nat), q ∈ Reads.talliesAt r v₁ j₁ →
@@ -760,7 +764,14 @@ theorem nextSlotFastCarry_of_cover (hv : (epbsSystem ep V).Valid r)
   have hpos : 0 < C.slot := by omega
   obtain ⟨hFl, hD⟩ := hlock w n l hn hwn hnt hl hls
   have : Nonempty V := ⟨r.2.key C.proposer⟩
-  exact proposal_extends_prevSlot_lock hv hnc hnet hC hs hy (proposal_isCall hC hpos) hz hrs hg
+  -- the proposer is honest at the proposal, and the proposal is an honest block
+  have ht : evtTime r i = slotStart r C.slot := by
+    simp only [evtTime, Model.Run.cutTime, hC.1]
+    rfl
+  have hyi : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i) := fun hf =>
+    hy (r.2.faultyAt_mono (ht ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le) hf)
+  have hCH := honestProposal_mem_honestBlocks hv hnc ⟨hC, hy⟩ hpos
+  exact proposal_extends_prevSlot_lock hv hnc hnet hC hs hyi (proposal_isCall hC hpos) hz hrs hg
     hE hHalf hCH hn hwn hnt hl hlf (committeeHonestHalf_of_healthy_gst hv hH hgH) le_rfl
     (by omega) hFl hD hF
 
