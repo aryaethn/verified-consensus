@@ -7,8 +7,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ClosePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
@@ -286,6 +288,15 @@ theorem held_at_close_of_served_block {g z : Time} {x k}
   have hj : j < i := lt_of_le_of_ne hji fun h => (not_lt_of_ge hdeadline) (h ▸ ht)
   exact (fgBeforeCall_tree_bounds y i p).1 (held_atCut_mono y hj (accepted_mem_post ha))
 
+private theorem healthy_deadline_le {g τ δ : Time} (hh : HealthyRun r g) :
+    deadline r y i (max τ g) δ ≤ max τ (max g 0) + δ := by
+  have h := Family.deadline_le (r := r) (y := y) (k := i) (τ := max τ g) (δ := δ)
+    (S := max g 0) (fun j _ hj => by
+      obtain ⟨t, ht⟩ := Family.restart_event hh.1.1 hj
+      rw [Family.evtTime_of ht]
+      exact restart_event_le_gst_of_healthy hh.1.1 hh.2.2 (List.mem_of_getElem? ht))
+  simpa only [max_assoc, max_eq_right (le_max_left g 0)] using h
+
 private theorem healthy_horizon_below_intersection {g : Time} (hh : HealthyRun r g) :
     ({v | r.2.point.HonestAt (r.2.key v) r.2.horizon} : Set (Fin (Fintype.card V)))ᶜ.ncard <
       2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V := by
@@ -317,14 +328,15 @@ theorem rooted_viable_at_close_of_service {g z lo hi : Time} {M : Nat} {top : Pr
     (hB : B ∈ (fgBeforeCall r x k q).tree) (hV : (fgBeforeCall r x k q).IsViable B)
     (hnet : NetService r g z) (hu : r.2.point.HonestAt u (evtTime r a))
     (ha : AcceptAt r u a B ∨ OwnBlockAt r u a B) (hz : evtTime r i ≤ z)
-    (hd : deadline r y i (max (evtTime r a) g) r.1.ΔAC ≤ evtTime r i) :
+    (hd : max (evtTime r a) (max g 0) + r.1.ΔAC ≤ evtTime r i) :
     B ∈ (fgBeforeCall r y i p).toFrame.viableHeads := by
   have hclean := hh.1
   have hmargin := healthy_horizon_below_intersection hh
   have hpre : Anc (HonestBlocks r) (Reads.atCut r y i).node.fg.F B :=
     floor_anc_of_frameWindow hwindow hclean hq (show 0 < (eventLog r y i).length by omega)
       hx hy hxl hxh hyl hyh hB hV hmargin
-  have hheld := held_at_close_of_served_block hnet hu ha hy hp hz hd hpre
+  have hheld := held_at_close_of_served_block hnet hu ha hy hp hz
+    ((healthy_deadline_le hh).trans hd) hpre
   have hfloor := floor_anc_of_frameWindow hwindow hclean hq hp hx hy hxl hxh hyl hyh hB hV hmargin
   have hr := reachable_fgBeforeCall (r := r) y i p
   have hs := reportStore_honestBlocks (p := p) hclean.1 (isCall_of_log_index hp).1 hy
