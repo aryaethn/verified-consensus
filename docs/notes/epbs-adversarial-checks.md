@@ -1920,3 +1920,33 @@ younger lock is fast.
 - **Recommendation:** take (C), conditioned on decision 1. Do not take (B) to fradamt on this
   evidence.
 - **Status:** argued, not mechanised.
+
+### 18c. Which steps of (C) are same-caster
+
+- **Same caster: use LockChain, with no floor, no saved read, fast or slow.**
+  `Family.frame_wellFormed_atCut` and `AC.live_comparable_of_chain` cover these steps:
+  - **The base case,** read per caster: pairwise comparability of the live locks at one honest
+    node's first cast of slot ≥ W. Two different casters' locks are not compared there.
+  - **The recursion cut,** whenever the parent source L is itself live at the caster's cast, which
+    includes L = the caster's own earlier lock that is still live.
+  - Under either step, Fact W and the saved-read comparison are not needed.
+- **Cross-node or historical: these still need an argument.**
+  - **The recursion cut when L is not live at the caster.** L may be another node's lock, or the
+    caster's own lock that has expired or been trimmed. The step needs `l₀` (live at the caster)
+    against L.
+    - If L is fast, use (1) of §18b: L's quorum trims any incompatible older lock at the caster from
+      `L.slot + 1` on, and makes the caster's walk extend L. That needs decision 1 for optimistic
+      L. And `l₀` is younger than L at that cast, so the comparison runs the other way. It holds
+      only if `l₀` was written on an anchor that already extends L, which is L's BallotAbove at
+      `l₀`'s writing cast.
+    - If L is slow, use `BallotAboveFrom W` at `l₀`'s writing cast (slot ≥ W).
+    - So the residual is exactly L's carry at the cast that wrote `l₀`. It is cross-node by nature.
+  - **`StatusFinal.sourcesComparable_before`.** The attestation witness is another node's fast
+    source, so this is cross-node, through the fast branch of §18b (1).
+  - **`StatusCover` and `StatusConfirmNoSplit`.** They compare the caster's walk and confirmations
+    with a historical source L, so they are cross-node, through L's carry (fast quorum or slow
+    `BallotAboveFrom W`).
+- **Net.** SC is right that the same-caster comparison is free. Every remaining step reduces to one
+  cross-node fact: the carry of a historical source L at some later honest cast, of slot
+  `> L.slot` (fast) or `≥ W` (slow). §18 and §18b supply it, the optimistic-fast case conditional
+  on decision 1.
