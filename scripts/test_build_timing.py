@@ -34,6 +34,17 @@ class BuildTimingTest(unittest.TestCase):
         setup.parent.mkdir(parents=True)
         setup.write_text("{}")
 
+    def run_command(self, argv, **_):
+        # `lake query` reports the setup of a module that has a fixture setup file and fails on any other, as Lake
+        # fails on a module it cannot set up; every other command is git.
+        if argv[0] != "lake":
+            return SimpleNamespace(stdout="abc123", returncode=0)
+        modules = [a[1:].rsplit(":", 1)[0] for a in argv[3:]]
+        ir = self.root / ".lake/build/ir"
+        if all((ir / (m.replace(".", "/") + ".setup.json")).exists() for m in modules):
+            return SimpleNamespace(stdout="".join(json.dumps({"name": m}) + "\n" for m in modules), returncode=0)
+        return SimpleNamespace(stdout="", returncode=1)
+
     def time(self, cpu=10, baseline=None, flags=(), status=0, modules=("ConsensusLean.Fixture",)):
         args = ["time-modules", "--repo", str(self.root), *flags, *modules]
         if baseline is not None:
@@ -45,7 +56,7 @@ class BuildTimingTest(unittest.TestCase):
         with patch.object(sys, "argv", args), contextlib.redirect_stdout(stdout), \
                 contextlib.redirect_stderr(stderr), \
                 patch.object(timer.subprocess, "check_output", return_value="/fixture"), \
-                patch.object(timer.subprocess, "run", return_value=SimpleNamespace(stdout="abc123", returncode=0)), \
+                patch.object(timer.subprocess, "run", side_effect=self.run_command), \
                 patch.object(timer.subprocess, "Popen", return_value=SimpleNamespace(pid=123)), \
                 patch.object(timer.os, "wait4", return_value=(123, status << 8, usage)):
             rc = timer.main()
@@ -93,12 +104,27 @@ class BuildTimingTest(unittest.TestCase):
         changed = "# " + json.dumps({**header, "commit": "other"}) + "\n" + rows
         self.assertEqual(self.time(baseline=changed)[0], 0)
 
+    def test_memory_warning(self):
+        # The fixture peaks at 2048 KiB = 2/1024 GiB: a warning only strictly above the threshold, never on a failed
+        # module, and never a change of the exit code.
+        for flags, status, warns in (((), 0, False), (("--warn-gib", str(2 / 1024)), 0, False),
+                                     (("--warn-gib", "0.0019"), 0, True), (("--warn-gib", "0.0019"), 7, False)):
+            with self.subTest(flags=flags, status=status):
+                rc, _, report = self.time(flags=flags, status=status)
+                self.assertEqual(rc, 1 if status else 0)
+                self.assertEqual("::warning file=ConsensusLean/Fixture.lean::" in report, warns)
+
     def test_incomplete_runs(self):
         for kwargs in ({"status": 7}, {"modules": ("ConsensusLean.Unbuilt",)}):
             with self.subTest(kwargs=kwargs):
                 rc, _, report = self.time(**kwargs)
                 self.assertEqual(rc, 1)
                 self.assertIn("INCOMPLETE", report)
+        # A module Lake cannot set up fails its own row; the others are still timed.
+        rc, table, report = self.time(modules=("ConsensusLean.Fixture", "ConsensusLean.Unbuilt"))
+        self.assertEqual(rc, 1)
+        self.assertRegex(table, r"\nConsensusLean\.Fixture\t[\d.]+\t10\.00\t2\t0\n")
+        self.assertIn("ConsensusLean.Unbuilt\t0.00\t0.00\t0\tnosetup", table)
         (self.root / ".lake/build/ir/ConsensusLean/Fixture.setup.json").unlink()
         rc, _, report = self.time(modules=())
         self.assertEqual(rc, 1)
