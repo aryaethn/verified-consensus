@@ -77,6 +77,52 @@ root_lists_all = true
 # so exposure there costs no rebuild. `protected`: not trusted, but `trusted_paths` must cover its files (the tag
 # freezes their text; check-boundaries.py). An empty layer is allowed.
 [[layer]]
+name = "ProtocolBlocks.Lemmas.Quorum"
+prefixes = ["ConsensusLean.ProtocolBlocks.Lemmas.Quorum"]
+sorry = true
+allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG"]
+
+[[layer]]
+name = "ProtocolBlocks.Milestones.Statements.FGDynasty"
+prefixes = ["ConsensusLean.ProtocolBlocks.Milestones.Statements.FGDynasty"]
+expose = true
+allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG"]
+
+[[layer]]
+name = "Instances.Goldilocks.Milestones.Statements.Dynasty"
+prefixes = ["ConsensusLean.Instances.Goldilocks.Milestones.Statements.Dynasty"]
+expose = true
+allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "Instances.Goldilocks.Spec.Run", "Instances.Goldilocks.AsChainShape",
+         "Instances.Goldilocks.Statements.Obligations", "Instances.Goldilocks.Statements.Dynasty",
+         "Instances.Goldilocks.Milestones.Spec.Common", "Instances.Goldilocks.Milestones.Spec.Frame",
+         "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+
+[[layer]]
+name = "ProtocolBlocks.Lemmas.FGDynasty"
+prefixes = ["ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty"]
+sorry = true
+allow = ["Init", "ToMathlib", "Core", "Spec", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "ProtocolBlocks.Milestones.Statements.FGDynasty"]
+
+[[layer]]
+name = "Instances.Goldilocks.Lemmas.Dynasty"
+prefixes = ["ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty"]
+sorry = true
+allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Instances.Goldilocks.Spec.Common",
+         "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame", "Instances.Goldilocks.Spec.FGStore",
+         "Instances.Goldilocks.Spec.AC", "Instances.Goldilocks.Spec.GoldilocksAC", "Instances.Goldilocks.Spec.Node",
+         "Instances.Goldilocks.Spec.Run", "Instances.Goldilocks.AsChainShape",
+         "Instances.Goldilocks.Statements.Obligations", "Instances.Goldilocks.Statements.Dynasty",
+         "Instances.Goldilocks.Milestones.Spec.Common", "Instances.Goldilocks.Milestones.Spec.Frame",
+         "ProtocolBlocks.Milestones.Statements.FGDynasty",
+         "Instances.Goldilocks.Milestones.Statements.Dynasty"]
+
+[[layer]]
 name = "Instances.Goldilocks.Milestones.Statements.Generic"
 prefixes = ["ConsensusLean.Instances.Goldilocks.Milestones.Statements.Generic"]
 expose = true
@@ -2001,7 +2047,10 @@ about = "comparator solution: the review statements and the Goldilocks obligatio
 name = "Test"
 prefixes = ["ConsensusLeanTest"]
 expose = true
-allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Behaviour",
+allow = ["Instances.Goldilocks.Lemmas.Dynasty", "Instances.Goldilocks.Milestones.Statements.Dynasty",
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.FGDynasty",
+         "ProtocolBlocks.Milestones.Statements.FGDynasty",
+         "Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Behaviour",
          "Proofs.RegimesRealizable", "Proofs.Faithful", "Main", "Instances.Goldilocks.Spec.Common",
          "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame",
          "Instances.Goldilocks.Spec.FGStore", "Instances.Goldilocks.Spec.AC",
@@ -2063,7 +2112,10 @@ name = "Witness"
 prefixes = ["ConsensusLeanWitness"]
 expose = true
 sorry = false
-allow = ["Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Behaviour",
+allow = ["Instances.Goldilocks.Lemmas.Dynasty", "Instances.Goldilocks.Milestones.Statements.Dynasty",
+         "ProtocolBlocks.Lemmas.Quorum", "ProtocolBlocks.Lemmas.FGDynasty",
+         "ProtocolBlocks.Milestones.Statements.FGDynasty",
+         "Init", "ToMathlib", "Core", "Spec", "Statements", "Lemmas", "Proofs.Behaviour",
          "Proofs.RegimesRealizable", "Proofs.Faithful", "Main", "Instances.Goldilocks.Spec.Common",
          "Instances.Goldilocks.Spec.FG", "Instances.Goldilocks.Spec.Frame",
          "Instances.Goldilocks.Spec.FGStore", "Instances.Goldilocks.Spec.AC",
