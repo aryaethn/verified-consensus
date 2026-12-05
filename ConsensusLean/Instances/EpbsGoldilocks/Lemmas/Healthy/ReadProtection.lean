@@ -36,6 +36,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.SelectionTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
@@ -712,10 +713,8 @@ structure BatchOriginRules (r : (epbsSystem ep V).Run)
       let m := sp.slot t
       ∀ U, OptimisticInput e ℓ t U → Confirmation.optimisticSelect sp Φ t
         (AC.joined sp U t) (AC.veto sp U Φ t) (U.headView Φ m ⊤) = some w →
-        (⟨.optimistic, Φ, t, m, U.headView Φ m ⊤, none, none, none⟩ : Tally sp.n) ∈
-          e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length) ∧
-        (m = s + 1 → ∀ k a, EmittedAt r a k → a.slot = m → evtTime r k < evtTime r j →
-          OpeningCastCover r s k x a)
+        m = s + 1 → ∀ k a, EmittedAt r a k → a.slot = m → evtTime r k < evtTime r j →
+          OpeningCastCover r s k x a
 
 private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {y : V} {j s : Nat} {x w : Node}
@@ -753,9 +752,8 @@ private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
     let m := sp.slot t
     let Φ := eraseFrame ℓ.frame
     let q : Tally sp.n := ⟨.optimistic, Φ, t, m, U.headView Φ m ⊤, none, none, none⟩
-    obtain ⟨delta, next⟩ := rules.optimistic v i p hij honest e he ℓ hℓ U input select
     have hq : q ∈ Reads.talliesAt r v i := (mem_talliesAt_iff hv).mpr
-      ⟨p, e, he, by rw [tallyDelta_eq]; exact delta⟩
+      ⟨p, e, he, by rw [tallyDelta_eq]; exact selection_tally_at_call hv he hℓ input select⟩
     have supporter (hf : SeatHonestMajority r m) :
         ∃ k a, EmittedAt r a k ∧ evtTime r k ≤ evtTime r i ∧ a.slot = m ∧
           RunExtends r w a.target := by
@@ -775,7 +773,8 @@ private theorem BatchOriginRules.comparable (hv : (epbsSystem ep V).Valid r)
         supporter (by dsimp only [m]; rw [h]; exact fault (s + 1) (Nat.le_succ s) le_rfl)
       exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc
         (opening_extends_adjacent_cast hv emitted (slot.trans h)
-          (next h k a emitted slot (sent.trans_lt before))) below)
+          (rules.optimistic v i p hij honest e he ℓ hℓ U input select h k a emitted slot
+            (sent.trans_lt before))) below)
 
 /-- Compare the opening with the actual regular-call anchor by following a live lock back
 to the stored lock and then to its indexed confirmation. The floor needs no origin. -/
