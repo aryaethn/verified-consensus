@@ -66,17 +66,14 @@ theorem outage_selected_at_vote (s : Nat) :
   have hΔ : 0 < Δ := r.1.ΔAC_pos
   have hlt : Δ < 4 * Δ := by linarith
   have hn : 4 * Δ ≠ 0 := (Int.mul_pos (by decide) hΔ).ne'
-  have he : (4 * Δ * s + Δ) % (4 * Δ) = Δ := by
-    rw [Int.mul_add_emod_self_left, Int.emod_eq_of_lt hΔ.le hlt]
   have hd : (4 * Δ * s + Δ) / (4 * Δ) = s := by
     rw [Int.mul_add_ediv_left _ _ hn, Int.ediv_eq_zero_of_lt hΔ.le hlt, add_zero]
   change (Model.sysExternal epbsSchema (epbsFamily ep) V).selected r.1 (r.2.key, r.2.sel) _ = _
   simp only [Model.sysExternal]
   have hrole : (Model.protoOf (epbsFamily ep) r.1).participationRole (4 * r.1.ΔAC * s + r.1.ΔAC) =
       some (.c1 s) := by
-    change (if (4 * Δ * s + Δ) % (4 * Δ) = Δ then
-      some (Role.c1 ((4 * Δ * s + Δ) / (4 * Δ)).toNat) else none) = _
-    simp only [he, ite_true, hd, Int.toNat_natCast]
+    change some (Role.c1 ((4 * Δ * s + Δ) / (4 * Δ)).toNat) = _
+    simp only [hd, Int.toNat_natCast]
     rfl
   rw [hrole]
 
