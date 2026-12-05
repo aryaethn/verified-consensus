@@ -8,18 +8,23 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.ProposalReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.TreeFrom
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCross
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Carried
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ItemLog
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PayloadReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.StepBits
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.Cache
@@ -180,12 +185,51 @@ theorem proposal_read_ready_of_bound_child {ep : EpbsParams} {V : Type} [Fintype
   obtain rfl := Option.some.inj hXi
   exact proposalRead_readyPayload hB hs (readyPayload_persist hv (by omega) hi (hr hbind.2.2))
 
+open Family Model FGProjection.Calls FGProjection.RunCuts in
+/-- The accepted carrier is already seen at this cut, so the two signed rows belong to one
+FG client run even if their signer is compromised after the cut. -/
+private theorem held_atts_not_slashable_at_cut {ep : EpbsParams} {V : Type} [Fintype V]
+    [DecidableEq V] {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {y : V} {i : Nat} {ev} (hi : r.2.events[i]? = some ev) {a b : FG.Att (Fintype.card V)}
+    (ha : ∃ B ∈ (Reads.atCut r y i).node.fg.tree, a ∈ B.fgPayload)
+    (hb : ∃ B ∈ (Reads.atCut r y i).node.fg.tree, b ∈ B.fgPayload)
+    (hk : r.2.point.HonestAt (r.2.key a.val) (evtTime r i)) : ¬ FG.slashable a b := by
+  intro hab
+  have hn : 0 < (pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨y⟩
+  have ht : evTime r.2 i = evtTime r i := by
+    rw [evTime_of hi]
+    simp only [evtTime, Run.cutTime, hi]
+  have hs (c : FG.Att (Fintype.card V))
+      (hc : ∃ B ∈ (Reads.atCut r y i).node.fg.tree, c ∈ B.fgPayload)
+      (hh : r.2.point.HonestAt (r.2.key c.val) (evtTime r i)) :
+      ∃ j, (runTrace r.2 hn).projFG.SignAt c.val j c := by
+    obtain ⟨B, hB, hBc⟩ := hc
+    obtain ⟨o, ho, x, hx, hxa, hxm⟩ :=
+      ((treeFrom_stateBefore r.2 (hn' := hn) i y).prov hB).attestation hBc
+    have hsrc := allParts_iff.mp ((held_iff.mp (held_stateBefore r.2 i y)).1 o ho) x hx
+    rcases (src_iff r.2).mp hsrc with ⟨k, hk, O, t, he, hxO⟩ | ⟨k, -, t, he, hr⟩
+    · have hti := (evTime_of he).symm.trans_le ((evTime_mono r.2 hv hk.le).trans_eq ht)
+      obtain ⟨k', -, _, -, hr⟩ := signed_part_released r.2 hv (Or.inr he) hxO hxa
+        (fun hf => hh (r.2.faultyAt_mono hti hf))
+      exact signAt_of_release r.2 hn hv hr hxm
+    · exact signAt_of_release r.2 hn hv hr hxm
+  obtain ⟨j, hj⟩ := hs a ha hk
+  obtain ⟨l, hl⟩ := hs b hb (hab.1 ▸ hk)
+  rw [← hab.1] at hl
+  obtain ⟨inputs, hin, hrun⟩ := Store.signed_run_of_exec (H := Set.univ)
+    ⟨fun v _ => fg_init r.2 hn v, fun p ℓ hp _ => fg_exec r.2 hn p ℓ hp⟩ (Set.mem_univ a.val)
+    (j + l + 1)
+  exact FG.client_safety _ a.val inputs hin a (hrun j (by omega) a hj) b
+    (hrun l (by omega) b hl) hab
+
 open Family FGProjection.RunCuts in
 /-- The default proposer anchor is in the viable tree: a maximum-height block
 is above finality by FG attestation safety, not just by store reachability. -/
 private theorem proposal_read_finalized_viable_tree {ep : EpbsParams} {V : Type} [Fintype V]
-    [DecidableEq V] {r : (epbsSystem ep V).Run} {g : Time} (hh : HealthyRun r g)
-    {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B) (hs : 0 < B.slot) :
+    [DecidableEq V] {r : (epbsSystem ep V).Run} (hc : CleanRun r)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B) (hs : 0 < B.slot)
+    (hfault : (r.2.point.faultyAt (evtTime r i)).card <
+      2 * (params (Reads.atCut r (r.2.key B.proposer) i)).toParams.fg.q - Fintype.card V) :
     let L := proposalRead ep r i (r.2.key B.proposer) (slotStart r B.slot)
     let Φ := eraseFrame L.node.fg.toFrame
     Φ.F ∈ Φ.viableTree Φ.tree := by
@@ -196,16 +240,22 @@ private theorem proposal_read_finalized_viable_tree {ep : EpbsParams} {V : Type}
     have hslot : B.slot - 1 + 1 = B.slot := by omega
     change (proposalRead ep r i y (slotStart r B.slot)).node.fg = _
     rw [← hslot, proposalRead_fg_eq_atCut]
-  have hi := (List.getElem?_eq_some_iff.mp hB.1).1
   have hr := (AC.nodeChain_iff.mp (nodeChain_atCut r y i)).1
   obtain ⟨hF, _, _, _, _, ⟨W, hW, hWh⟩, _⟩ := Store.cache_invariants _ _ _ st hr
-  have hco := held_coherent r hh.1.1 hh.1.2 (S := HeldBlocks r) subset_rfl
+  have hco := held_coherent r hc.1 hc.2 (S := HeldBlocks r) subset_rfl
   have hsub : st.tree ⊆ HeldBlocks r := fun _ h => mem_heldBlocks.mpr ⟨y, i, h⟩
-  have hFW := ProtocolBlocks.F_anc_of_hmax_le_of_safe hr hr hco hsub hsub
-    (horizon_faults_below_intersection hh.2.2.2.1.1)
-    (fun a b ha hb hon => held_atts_not_slashable r hh.1.1 subset_rfl
-      (Exists.imp (fun _ h => ⟨hsub h.1, h.2⟩) ha)
-      (Exists.imp (fun _ h => ⟨hsub h.1, h.2⟩) hb) hon) hW hWh.ge
+  let H : Set (Fin (Fintype.card V)) := {k | r.2.point.HonestAt (r.2.key k) (evtTime r i)}
+  have he : Hᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt (evtTime r i)) : Set V) := by
+    ext k
+    simp [H, EnvPoint.HonestAt]
+  have hf : Hᶜ.ncard <
+      2 * (params (Reads.atCut r y i)).toParams.fg.q - Fintype.card V := by
+    rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
+    · exact hfault
+    · rw [r.2.key.surjective.range_eq]
+      exact Set.subset_univ _
+  have hFW := ProtocolBlocks.F_anc_of_hmax_le_of_safe hr hr hco hsub hsub hf
+    (fun _ _ ha hb hon => held_atts_not_slashable_at_cut hc.1 hB.1 ha hb hon) hW hWh.ge
   change (eraseFrame L.node.fg.toFrame).F ∈
     (eraseFrame L.node.fg.toFrame).viableTree (eraseFrame L.node.fg.toFrame).tree
   rw [hfg]
@@ -372,8 +422,10 @@ open Family in
 /-- The successful proposal's erased head denotes a viable raw parent in the
 proposer's own store. Both live and default anchors start in the viable tree. -/
 theorem proposal_read_walk_parent_viable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
-    {r : (epbsSystem ep V).Run} {g : Time} (hh : HealthyRun r g)
-    {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B) (hs : 0 < B.slot) :
+    {r : (epbsSystem ep V).Run} (hc : CleanRun r)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B) (hs : 0 < B.slot)
+    (hfault : (r.2.point.faultyAt (evtTime r i)).card <
+      2 * (params (Reads.atCut r (r.2.key B.proposer) i)).toParams.fg.q - Fintype.card V) :
     let L := proposalRead ep r i (r.2.key B.proposer) (slotStart r B.slot)
     let Φ := eraseFrame L.node.fg.toFrame
     (AC.walk (params L) (eraseState L.node.ac) Φ (slotStart r B.slot) true).2.2.head ∈
@@ -388,7 +440,7 @@ theorem proposal_read_walk_parent_viable {ep : EpbsParams} {V : Type} [Fintype V
   let P := AC.beacon sp Φ a
   have hslot : B.slot - 1 + 1 = B.slot := by omega
   have ht : t = 4 * r.1.ΔAC * (B.slot - 1 + 1 : Nat) := by rw [hslot]; rfl
-  obtain ⟨hl, hn⟩ := lockSlot_proposalRead r hh.1.1 ht hB.1
+  obtain ⟨hl, hn⟩ := lockSlot_proposalRead r hc.1 ht hB.1
   obtain ⟨hr, hb, -, -⟩ := AC.nodeChain_iff.mp hn
   have hst : sp.slot t = B.slot := by
     rw [ht]
@@ -406,7 +458,7 @@ theorem proposal_read_walk_parent_viable {ep : EpbsParams} {V : Type} [Fintype V
     omega
   have hin : P ∈ Φ.viableTree Φ.tree ∧ (a.status = .pending ∨ AC.domain sp A Φ Φ.tree a) := by
     rcases AC.anchor_cases (sp := sp) (A := AC.unlock sp A Φ t Vw) (Φ := Φ) (t := t) with ha | h
-    · have hF := proposal_read_finalized_viable_tree hh hB hs
+    · have hF := proposal_read_finalized_viable_tree hc hB hs hfault
       change a = ⟨Φ.F.root, .pending⟩ at ha
       have hP : P = Φ.F := beacon_of_root sp hco.1 hF.1 (congrArg Node.root ha).symm
       exact ⟨hP.symm ▸ hF, Or.inl (congrArg Node.status ha)⟩
@@ -438,7 +490,7 @@ theorem proposal_read_walk_parent_viable {ep : EpbsParams} {V : Type} [Fintype V
     (by
       rintro X ⟨X₀, hX, rfl⟩ C ⟨C₀, hC, rfl⟩ hp
       have hi := (List.getElem?_eq_some_iff.mp hB.1).1
-      exact proposal_read_ready_of_bound_child (D := X₀) (C := C₀) hh.1.1 hB hs hi.le hX.1 hC.1 hp)
+      exact proposal_read_ready_of_bound_child (D := X₀) (C := C₀) hc.1 hB hs hi.le hX.1 hC.1 hp)
     (ptc := AC.splitCount sp A Φ (sp.slot t) true) (anchor := a) hin.1 hinit
     (Set.ncard_le_ncard Set.inter_subset_left hf)
   have he : (AC.walk sp A Φ t true).2.1.root = W.root := by
@@ -451,13 +503,115 @@ theorem proposal_read_walk_parent_viable {ep : EpbsParams} {V : Type} [Fintype V
     exact ⟨X, ⟨hX.1, hX.2.1⟩, rfl⟩) he.symm]
   exact hW
 
+open Family Wire in
+/-- The protocol records its own release independent of how long the proposer stays honest. -/
+private theorem proposed_own_accept_at_cut {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+    {r : (epbsSystem ep V).Run} (hclean : CleanRun r) {i : Nat} {B : Beacon (Fintype.card V)}
+    (hB : Proposed ep r i B) (hs : 0 < B.slot) :
+    let y := r.2.key B.proposer
+    ∃ (p : Nat) (e : LogEntry (params (Reads.atCut r y i))) (o : Object (Fintype.card V)),
+      (eventLog r y i)[p]? = some e ∧
+      e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) := by
+  classical
+  intro y
+  obtain ⟨htick, o, ho, it, hm, ha, hBeq⟩ := hB
+  let t := 4 * r.1.ΔAC * (B.slot : Int)
+  obtain ⟨htime, ⟨args, hmem, hobj⟩, -, -, hQ⟩ := released_item_propose_read hs htick ho hm
+  obtain ⟨haw, hrel⟩ := released_item_dutyStep hs htick ho hm
+  let start : CallLog.EngineNode ep r.1 :=
+    ⟨(Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore i y).st t
+      (Model.mempool r.2.inbox y t), (r.2.stateBefore i y).seen⟩
+  let mid := (r.2.dutyStep y start (.tick t)).1
+  let L := mid.st
+  have hown : r.2.ownKey y = B.proposer := r.2.key.symm_apply_apply _
+  have hkey : L.key = B.proposer := (dutyStep_key r.2 y start (.tick t)).trans
+    ((atCut_key r y i).trans hown)
+  have hatt : AttsSeen L := hQ AttsSeen (fun _ d h => h.act d) (fun _ o ds h => h.recordOwn o ds)
+    (fun U _ _ h => (attsSeen_iff _).mpr ((attsSeen_iff U).mp h)) (attsSeen_atCut r y i)
+  have hoff : OffersOk L := hQ OffersOk (fun _ d h => h.act d) (fun _ o ds h => h.recordOwn o ds)
+    (fun U _ _ h => (offersOk_iff _).mpr ((offersOk_iff U).mp h)) (offersOk_atCut r y i)
+  have hs' : B.slot - 1 + 1 = B.slot := by omega
+  have ht : t = 4 * r.1.ΔAC * ((B.slot - 1 + 1 : Nat) : Int) := by rw [hs']
+  obtain ⟨hLS, hNC⟩ := lockSlot_proposalRead r hclean.1 ht htick
+  change AC.LockSlot (sp := params L) (B.slot - 1) L.node at hLS
+  change AC.NodeChain (sp := params L) L.node at hNC
+  have hr := (AC.nodeChain_iff.mp hNC).1
+  have hF := (Store.cache_invariants _ _ _ _ hr).1
+  have hslot : (params L).slot L.time = B.slot := by
+    change L.time = t at htime
+    rw [htime, ht]
+    exact (slot_slotStart L (B.slot - 1)).trans hs'
+  have hsl : it.slot = B.slot := (congrArg Goldilocks.Block.slot hBeq).symm
+  have hko : o = .mk (.signed L.key (.proposer B.slot)) (.item it) args := by
+    rw [hobj, hkey]
+    change Model.Obj.mk (.signed (r.2.ownKey y) (Role.proposer it.slot)) _ _ = _
+    rw [hsl, hown]
+    rfl
+  have hds : (Model.digests r.2.hash o).lookup it = some (r.2.hash it) :=
+    (CallLog.dsFor_iff _ _ _).mp (CallLog.dsFor_digests o o (CallLog.mem_parts_self o)) it hm
+  have hbeacon : it.beacon ep.genesisRoot (r.2.hash it) L.key = B := by rw [hkey, ← hBeq]
+  have hfg : L.node.fg = (Reads.atCut r y i).node.fg := by
+    change (proposalRead ep r i y (slotStart r B.slot)).node.fg = _
+    rw [← hs', proposalRead_fg_eq_atCut]
+  set O : Object (Fintype.card V) := .mk (.signed L.key (.proposer B.slot)) (.item it) args with hO
+  subst hko
+  have hslog := CallLog.ingestLog_own_proposal L B.slot hslot hF hatt hoff hmem
+    (Model.digests r.2.hash O) hds (.own (some (.propose B.slot)) O true)
+  rcases hslog with hstored | ⟨e, he, acc, hc⟩
+  · exfalso
+    rw [hbeacon] at hstored
+    obtain ⟨X, hX⟩ := Option.isSome_iff_exists.mp hstored
+    have hXr := Store.Reachable.blocks_root hr hX
+    have hXt : X ∈ L.node.fg.tree := by
+      change L.node.fg.blocks X.root = some X
+      rwa [hXr]
+    have hXs := (AC.lockSlot_iff.mp hLS).1 X hXt
+    rw [hfg] at hXt
+    have hi := (List.getElem?_eq_some_iff.mp htick).1
+    have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨y⟩
+    have hXf := fg_blocks_mono hclean.1 y hi.le hXt
+    rcases FGProjection.RunCuts.final_block_prov r hn hXf with hgen | hwX
+    · have hnot : B.root ≠ ep.genesisRoot := by
+        rw [hBeq]
+        change Wire.taggedRoot ep.genesisRoot (r.2.hash it) ≠ ep.genesisRoot
+        unfold Wire.taggedRoot
+        split <;> omega
+      exact hnot (hXr.symm.trans (congrArg Goldilocks.Block.root hgen))
+    · have hwB : WireProposal ep r B :=
+        ⟨y, t, O, Or.inl ⟨i, Or.inl htick, ho⟩, O,
+          (by rw [hO]; exact List.mem_cons_self), it, hm, ha, hBeq⟩
+      have heq := wire_proposal_unique r hclean.1 hclean.2 hwX hwB hXr
+      rw [heq] at hXs
+      omega
+  · rw [hbeacon] at hc
+    obtain ⟨_, _, hrec⟩ := CallLog.recordOwnLog_item (act L (.propose B.slot)).1 O
+      (Model.digests r.2.hash O) (some (.propose B.slot)) hm
+    have hmem' : e ∈ (CallLog.recordOwnLog (act L (.propose B.slot)).1 O
+        (Model.digests r.2.hash O) (some (.propose B.slot))).2 := by
+      rw [hrec]; exact List.mem_append_left _ he
+    have he₁ := CallLog.dutyStepLog_propose_recordOwn r.2 y mid B.slot hrel e hmem'
+    obtain ⟨g, hg⟩ := eventLog_slotStart (r := r) hs htick haw
+    have he₂ : e ∈ eventLog r y i := by
+      rw [hg]
+      refine List.mem_append_right _ (List.mem_append_left g ?_)
+      rw [CallLog.dutyStepLog_state]
+      exact he₁
+    have horig := CallLog.ingestLog_origin _ _ _ _ e he
+    cases acc with
+    | false => exact (own_call_not_refused hclean.1 he₂ horig hc).elim
+    | true =>
+      obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he₂
+      exact ⟨p, e, O, hp, horig, hc⟩
+
 open Family in
-/-- The accepted cut of a positive-slot honest proposal in a healthy run has
+/-- The accepted cut of a positive-slot proposal in a clean run has
 both height bounds. The FG calculation uses the raw parent and the rows the
 proposer actually signed, not a reconstruction in a later store. -/
-theorem own_proposal_height_of_healthy {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
-    {r : (epbsSystem ep V).Run} {g : Time} (hh : HealthyRun r g)
-    {i : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i B) (hs : 0 < B.slot) :
+theorem own_proposal_height {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+    {r : (epbsSystem ep V).Run} (hclean : CleanRun r)
+    {i : Nat} {B : Beacon (Fintype.card V)} (hB : Proposed ep r i B)
+    (hfault : (r.2.point.faultyAt (evtTime r i)).card <
+      2 * (params (Reads.atCut r (r.2.key B.proposer) i)).toParams.fg.q - Fintype.card V) :
     let y := r.2.key B.proposer
     ∃ p e o, (eventLog r y i)[p]? = some e ∧
       e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) ∧
@@ -465,19 +619,22 @@ theorem own_proposal_height_of_healthy {ep : EpbsParams} {V : Type} [Fintype V] 
       let post := fgBeforeCall r y i (p + 1)
       pre.hmax - 1 ≤ (post.σ B.root).h ∧ pre.hj < (post.σ B.root).h := by
   intro y
-  obtain ⟨-, p, e, o, he, ho, hc⟩ := proposal_own_accept hh.1.1 hh.1.2 hB hs
+  have hs : 0 < B.slot := by
+    obtain ⟨htick, o, ho, it, hm, ha, _⟩ := hB
+    exact (released_proposer_item_tick ⟨i, Or.inl htick, ho⟩ hm ha).1
+  obtain ⟨p, e, o, he, ho, hc⟩ := proposed_own_accept_at_cut hclean hB hs
   obtain ⟨D, hD, hpar, hrows, -⟩ := own_accept_parent_inputs he ho hc
   have hstore := (own_propose_index he ho hc).1
   have htime : evtTime r i = slotStart r B.slot := by
-    simp only [evtTime, Model.Run.cutTime, hB.1.1, Model.Event.time, slotStart]
+    simp only [evtTime, Model.Run.cutTime, hB.1, Model.Event.time, slotStart]
   rw [htime] at hstore
   let L := proposalRead ep r i y (slotStart r B.slot)
   let W := (AC.walk (params L) (eraseState L.node.ac) (eraseFrame L.node.fg.toFrame)
     (slotStart r B.slot) true).2.2.head
   have hV : W ∈ (eraseFrame L.node.fg.toFrame).viableHeads :=
-    proposal_read_walk_parent_viable hh hB.1 hs
+    proposal_read_walk_parent_viable hclean hB hs hfault
   obtain ⟨X, ⟨hX, -, hXV⟩, hXW⟩ := hV
-  obtain ⟨-, _, _, _, _, _, hWp, -, -, -⟩ := proposed_walk_read hB.1 hs
+  obtain ⟨-, _, _, _, _, _, hWp, -, -, -⟩ := proposed_walk_read hB hs
   change B.parent = some W.root at hWp
   have hXD : X.root = D.root := by
     rw [← show (eraseBlock X).root = X.root from rfl, hXW]
@@ -491,6 +648,25 @@ theorem own_proposal_height_of_healthy {ep : EpbsParams} {V : Type} [Fintype V] 
   obtain rfl : D = X := Option.some.inj hX
   exact ⟨p, e, o, he, ho, hc,
     accepted_proposal_height he hc hpar (hstore.symm ▸ hD'.1) (hstore.symm ▸ hXV) hrows⟩
+
+/-- The frozen proposal-height field, with safety measured at the proposal cut. -/
+theorem acHealing_proposal_height {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V] :
+    ∀ (r : (epbsSystem ep V).Run), CleanRun r → ∀ lo hi M top J,
+      FrameWindow r lo hi M top J → ∀ i B, Proposed ep r i B →
+      lo ≤ evtTime r i → evtTime r i ≤ hi →
+      let y := r.2.key B.proposer
+      r.2.point.HonestAt y (evtTime r i) →
+      (r.2.point.faultyAt (evtTime r i)).card <
+        2 * (Family.params (Reads.atCut r y i)).toParams.fg.q - Fintype.card V →
+      ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y i)))
+          (o : Wire.Object (Fintype.card V)),
+        (eventLog r y i)[p]? = some e ∧
+        e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) ∧
+        let pre := fgBeforeCall r y i p
+        let post := fgBeforeCall r y i (p + 1)
+        pre.hmax - 1 ≤ (post.σ B.root).h ∧ pre.hj < (post.σ B.root).h := by
+  intro r hclean lo hi M top J hw i B hB hlo hhi y hy hfault
+  exact own_proposal_height hclean hB hfault
 
 /-- The proposal return and the direct acceptance of its signed release, with the
 same FG store at both cuts and the store write replayed at the acceptance. -/
