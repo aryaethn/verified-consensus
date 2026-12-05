@@ -24,6 +24,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Beacon
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Carrier
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ChainReads
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.HonestBallots
@@ -82,6 +83,9 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.MergedSplit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
@@ -91,9 +95,11 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Held
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Tick
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ReleaseCounts
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockRow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Settlement
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Batch
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Correct

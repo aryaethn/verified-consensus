@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
@@ -12,7 +13,7 @@ import ConsensusLean.Lemmas.Model.SysLog
 
 /-! # ePBS state invariants through local actions and run cuts -/
 
-set_option linter.style.longFile 3700
+set_option linter.style.longFile 4200
 
 public section
 
@@ -132,33 +133,30 @@ private theorem BlocksKept.erase {A U : State sp.n}
     (h : (eraseState A).blocks ⊆ U.blocks) : BlocksKept sp A U := fun _ he =>
   Or.inr (h (List.mem_map_of_mem (f := Prod.map eraseBlock id) he))
 
-/-- The evidence pools (envelopes and observations) of `pre` are kept in `post`. -/
-private def EvidKept (pre post : State sp.n) : Prop :=
-  (∀ x ∈ pre.envelopes, x ∈ post.envelopes) ∧ ∀ x ∈ pre.observations, x ∈ post.observations
+private def PayloadKept {n : Nat} (pre post : State n) : Prop :=
+  pre.envelopes ⊆ post.envelopes ∧ pre.observations ⊆ post.observations
 
-private theorem EvidKept.refl (A : State sp.n) : EvidKept sp A A :=
-  ⟨fun _ h => h, fun _ h => h⟩
+private theorem PayloadKept.refl {n : Nat} (A : State n) : PayloadKept A A :=
+  ⟨List.Subset.refl _, List.Subset.refl _⟩
 
-private theorem EvidKept.trans {A U W : State sp.n} (h₁ : EvidKept sp A U)
-    (h₂ : EvidKept sp U W) : EvidKept sp A W :=
-  ⟨fun x hx => h₂.1 x (h₁.1 x hx), fun x hx => h₂.2 x (h₁.2 x hx)⟩
-
-private theorem EvidKept.of_eq {A U : State sp.n} (he : U.envelopes = A.envelopes)
-    (ho : U.observations = A.observations) : EvidKept sp A U :=
-  ⟨fun _ h => he ▸ h, fun _ h => ho ▸ h⟩
+private theorem PayloadKept.trans {n : Nat} {A U W : State n}
+    (h : PayloadKept A U) (h' : PayloadKept U W) : PayloadKept A W :=
+  ⟨List.Subset.trans h.1 h'.1, List.Subset.trans h.2 h'.2⟩
 
 /-- The pre-cast state of a HEAD emitted between `pre` and `post`: everything below holds of the
-state `A` that the emitting `tryHead` reads, which keeps `pre`'s pools, blocks and evidence. -/
+state `A` that the emitting `tryHead` reads, which keeps `pre`'s pools and blocks, and whose
+payload evidence is kept from `pre` and into `post`. -/
 private def CastInput (pre post : State sp.n) (q : Tally sp.n) : Prop :=
-  ∀ h, q.emittedHead = some h → ∃ A, (pre.heads ⊆ A.heads ∧ BlocksKept sp pre A ∧
-    EvidKept sp pre A) ∧ q.kind = .voter ∧ h.slot = sp.slot q.time ∧
+  ∀ h, q.emittedHead = some h → ∃ A, (pre.heads ⊆ A.heads ∧ BlocksKept sp pre A) ∧
+    q.kind = .voter ∧ h.slot = sp.slot q.time ∧
     q.time ≤ sp.ts (sp.slot q.time) + sp.Δ ∧ AC.joined sp A q.time ∧
     Set.InjOn Goldilocks.Block.root q.frame.tree ∧ q.frame.F ∈ q.frame.tree ∧
     WalkInput sp q false A ∧ A.heads ⊆ post.heads ∧ A.ptc ⊆ post.ptc ∧
     (∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ A.blocks) ∧
     (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
     (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
-    BlocksKept sp A post ∧ A.proposalReceipts ⊆ post.proposalReceipts ∧ EvidKept sp A post
+    BlocksKept sp A post ∧ A.proposalReceipts ⊆ post.proposalReceipts ∧ PayloadKept pre A ∧
+    PayloadKept A post
 
 private theorem castInput_none {A U : State sp.n} {q : Tally sp.n} (h : q.emittedHead = none) :
     CastInput sp A U q := by
@@ -168,7 +166,7 @@ private theorem castInput_none {A U : State sp.n} {q : Tally sp.n} (h : q.emitte
 
 private def CastAppend (pre post : State sp.n) (t : Time) : Prop :=
   BlocksKept sp pre post ∧ pre.heads ⊆ post.heads ∧ pre.ptc ⊆ post.ptc ∧
-    pre.proposalReceipts ⊆ post.proposalReceipts ∧ EvidKept sp pre post ∧
+    pre.proposalReceipts ⊆ post.proposalReceipts ∧ PayloadKept pre post ∧
     ∃ qs, post.tallies = qs ++ pre.tallies ∧
       ∀ q ∈ qs, CastInput sp pre post q ∧ (q.emittedHead ≠ none → q.time = t)
 
@@ -179,9 +177,9 @@ private theorem CastAppend.of_eq {A U : State sp.n} {t : Time} (h : U.tallies = 
       | exact BlocksKept.of_sub _ (List.Subset.refl _)
       | exact BlocksKept.erase _ (List.Subset.refl _))
     (hr : A.proposalReceipts ⊆ U.proposalReceipts := by exact List.Subset.refl _)
-    (hev : EvidKept sp A U := by exact EvidKept.refl _ _) :
+    (hPayload : PayloadKept A U := by exact PayloadKept.refl _) :
     CastAppend sp A U t :=
-  ⟨hb, hh ▸ List.Subset.refl _, hp ▸ List.Subset.refl _, hr, hev, [], h, by simp⟩
+  ⟨hb, hh ▸ List.Subset.refl _, hp ▸ List.Subset.refl _, hr, hPayload, [], h, by simp⟩
 
 private theorem receive_pools (A : State sp.n) (t : Time) (m : Message sp.n) :
     A.heads ⊆ (AC.receive sp A t m).heads ∧ A.ptc ⊆ (AC.receive sp A t m).ptc := by
@@ -198,6 +196,23 @@ private theorem receive_pools (A : State sp.n) (t : Time) (m : Message sp.n) :
     split <;> exact ⟨List.Subset.refl _,
       fun _ h => by first | exact h | exact List.mem_cons_of_mem _ h⟩
   all_goals split <;> exact ⟨List.Subset.refl _, List.Subset.refl _⟩
+
+private theorem receive_payload (A : State sp.n) (t : Time) (m : Message sp.n) :
+    PayloadKept A (AC.receive sp A t m) := by
+  classical
+  cases m with
+  | head _ | ptc _ => exact PayloadKept.refl A
+  | bid _ => simp only [AC.receive]; split <;> exact PayloadKept.refl A
+  | envelope _ =>
+    simp only [AC.receive]
+    split
+    · exact PayloadKept.refl A
+    · exact ⟨fun _ h => List.mem_cons_of_mem _ h, List.Subset.refl _⟩
+  | observation _ =>
+    simp only [AC.receive]
+    split
+    · exact PayloadKept.refl A
+    · exact ⟨List.Subset.refl _, fun _ h => List.mem_cons_of_mem _ h⟩
 
 private theorem optimistic_pools (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
     (AC.optimistic sp A Φ t).heads = A.heads ∧ (AC.optimistic sp A Φ t).ptc = A.ptc := by
@@ -406,46 +421,6 @@ private theorem tryHead_blocks (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k 
   · exact hU
   rw [optimistic_blocks, receive_blocks, hU]
 
-private theorem optimistic_evid (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
-    EvidKept sp A (AC.optimistic sp A Φ t) := by
-  classical
-  unfold AC.optimistic AC.record
-  dsimp only
-  split <;> split_ifs <;> exact EvidKept.refl _ _
-
-private theorem regular_evid (A : State sp.n) (Φ : Frame sp.n) (t : Time) (s : Nat) :
-    EvidKept sp A (AC.regular sp A Φ t s) := by
-  unfold AC.regular AC.record
-  dsimp only
-  split <;> (try split_ifs) <;> exact EvidKept.refl _ _
-
-private theorem receive_evid (A : State sp.n) (t : Time) (m : Message sp.n) :
-    EvidKept sp A (AC.receive sp A t m) := by
-  cases m <;> simp only [AC.receive] <;> (try split) <;>
-    first | exact EvidKept.refl _ _ |
-      exact ⟨fun _ h => List.mem_cons_of_mem _ h, fun _ h => h⟩ |
-      exact ⟨fun _ h => h, fun _ h => List.mem_cons_of_mem _ h⟩
-
-private theorem tryHead_evid (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
-    EvidKept sp A (AC.tryHead sp A Φ t k).1 := by
-  unfold AC.tryHead
-  dsimp only
-  generalize hw : AC.walk sp A Φ t false = w
-  obtain ⟨U, H, d⟩ := w
-  have he : U.envelopes = A.envelopes := by
-    rw [← show (AC.walk sp A Φ t false).1.envelopes = A.envelopes from rfl, hw]
-  have ho : U.observations = A.observations := by
-    rw [← show (AC.walk sp A Φ t false).1.observations = A.observations from rfl, hw]
-  split
-  · exact EvidKept.refl _ _
-  split
-  · exact EvidKept.refl _ _
-  split
-  · exact EvidKept.of_eq sp he ho
-  refine EvidKept.trans sp ?_ (optimistic_evid sp _ Φ t)
-  refine EvidKept.trans sp ?_ (receive_evid sp _ t _)
-  exact EvidKept.of_eq sp he ho
-
 private theorem regular_blocks (A : State sp.n) (Φ : Frame sp.n) (t : Time) (s : Nat) :
     (AC.regular sp A Φ t s).blocks = A.blocks := by
   unfold AC.regular AC.record
@@ -480,23 +455,65 @@ private theorem regular_receipts (A : State sp.n) (Φ : Frame sp.n) (t : Time) (
   dsimp only
   split <;> (try split_ifs) <;> rfl
 
+private theorem tick_receipts (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
+    (AC.tick sp A Φ t k).1.proposalReceipts = A.proposalReceipts := by
+  unfold AC.tick
+  dsimp only
+  split; · rfl
+  split; · exact tryHead_receipts ..
+  split
+  · generalize he : (if sp.slot t = 0 then A else AC.regular sp A Φ t (sp.slot t - 1)) = U
+    have hU : U.proposalReceipts = A.proposalReceipts := by
+      rw [← he]
+      split
+      · rfl
+      · exact regular_receipts ..
+    split
+    · rw [receive_receipts]
+      exact hU
+    · exact hU
+  · rfl
+
 private theorem CastAppend.trans {A U W : State sp.n} {t : Time}
     (h₁ : CastAppend sp A U t) (h₂ : CastAppend sp U W t) : CastAppend sp A W t := by
-  obtain ⟨hAK,hAH,hAP,hAR,hAE,xs,hx,hxs⟩ := h₁
-  obtain ⟨hUK,hUH,hUP,hUR,hUE,ys,hy,hys⟩ := h₂
+  obtain ⟨hAK,hAH,hAP,hAR,hAS,xs,hx,hxs⟩ := h₁
+  obtain ⟨hUK,hUH,hUP,hUR,hUS,ys,hy,hys⟩ := h₂
   refine ⟨hAK.trans sp hUK, List.Subset.trans hAH hUH, List.Subset.trans hAP hUP,
-    List.Subset.trans hAR hUR, hAE.trans sp hUE, ys ++ xs, by rw [hy,hx,List.append_assoc], ?_⟩
+    List.Subset.trans hAR hUR, hAS.trans hUS, ys ++ xs, by rw [hy,hx,List.append_assoc], ?_⟩
   intro q hq
   rcases List.mem_append.mp hq with hq | hq
   · refine ⟨?_,(hys q hq).2⟩
     intro h hh
-    obtain ⟨S,⟨hlH,hlK,hlE⟩,rest⟩ := (hys q hq).1 h hh
-    exact ⟨S,⟨List.Subset.trans hAH hlH,hAK.trans sp hlK,hAE.trans sp hlE⟩,rest⟩
+    obtain ⟨S,⟨hlH,hlK⟩,hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,he,hK,hR,hS,hE⟩ := (hys q hq).1 h hh
+    exact ⟨S,⟨List.Subset.trans hAH hlH,hAK.trans sp hlK⟩,hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,he,
+      hK,hR,hAS.trans hS,hE⟩
   · refine ⟨?_,(hxs q hq).2⟩
     intro h hh
-    obtain ⟨S,hl,hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,he,hK,hR,hE⟩ := (hxs q hq).1 h hh
-    exact ⟨S,hl,hk,hs,ht,hj,hr,hF,hw,List.Subset.trans hH hUH,List.Subset.trans hP hUP,hB,hT,
-      he,hK.trans sp hUK,List.Subset.trans hR hUR,hE.trans sp hUE⟩
+    obtain ⟨S,hl,hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,he,hK,hR,hS,hE⟩ := (hxs q hq).1 h hh
+    exact ⟨S,hl,hk,hs,ht,hj,hr,hF,hw,List.Subset.trans hH hUH,List.Subset.trans hP hUP,hB,hT,he,
+      hK.trans sp hUK,List.Subset.trans hR hUR,hS,hE.trans hUS⟩
+
+private theorem optimistic_payload (A : State sp.n) (Φ : Frame sp.n) (t : Time) :
+    PayloadKept A (AC.optimistic sp A Φ t) := by
+  classical
+  unfold AC.optimistic
+  dsimp only
+  split <;> split_ifs <;> first | exact PayloadKept.refl A |
+    (unfold AC.record; split <;> exact PayloadKept.refl A)
+
+private theorem tryHead_payload (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n) :
+    PayloadKept A (AC.tryHead sp A Φ t k).1 := by
+  classical
+  unfold AC.tryHead
+  dsimp only
+  split
+  · exact PayloadKept.refl A
+  split
+  · exact PayloadKept.refl A
+  split
+  · exact PayloadKept.refl A
+  apply PayloadKept.trans _ (optimistic_payload sp _ _ _)
+  exact PayloadKept.refl A
 
 private theorem CastAppend.tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n)
     (hr : Set.InjOn Goldilocks.Block.root Φ.tree) (hF : Φ.F ∈ Φ.tree)
@@ -509,14 +526,14 @@ private theorem CastAppend.tryHead (A : State sp.n) (Φ : Frame sp.n) (t : Time)
     BlocksKept.of_sub sp (tryHead_blocks sp A Φ t k ▸ List.Subset.refl _)
   have hR : A.proposalReceipts ⊆ (AC.tryHead sp A Φ t k).1.proposalReceipts :=
     tryHead_receipts sp A Φ t k ▸ List.Subset.refl _
-  refine ⟨hK,hH,hP,hR,tryHead_evid sp A Φ t k,qs,hqs,?_⟩
+  refine ⟨hK,hH,hP,hR,tryHead_payload sp A Φ t k,qs,hqs,?_⟩
   intro q hq
   refine ⟨?_,?_⟩
   · intro h hh
-    have hE := tryHead_evid sp A Φ t k
+    have hE := tryHead_payload sp A Φ t k
     obtain ⟨hk,rfl,rfl,hs,ht,hj,hw,e,he,hm⟩ := hcast q hq h hh
-    exact ⟨A,⟨List.Subset.refl _,BlocksKept.of_sub sp (List.Subset.refl _),EvidKept.refl _ _⟩,
-      hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,⟨k,e,he,hm⟩,hK,hR,hE⟩
+    exact ⟨A,⟨List.Subset.refl _,BlocksKept.of_sub sp (List.Subset.refl _)⟩,
+      hk,hs,ht,hj,hr,hF,hw,hH,hP,hB,hT,⟨k,e,he,hm⟩,hK,hR,PayloadKept.refl A,hE⟩
   · intro hem
     cases hh : q.emittedHead with
     | none => exact (hem hh).elim
@@ -528,16 +545,24 @@ private theorem CastAppend.optimistic (A : State sp.n) (Φ : Frame sp.n) (t u : 
   obtain ⟨hh,hp⟩ := optimistic_pools sp A Φ t
   exact ⟨BlocksKept.of_sub sp (optimistic_blocks sp A Φ t ▸ List.Subset.refl _),
     hh ▸ List.Subset.refl _,hp ▸ List.Subset.refl _,
-    optimistic_receipts sp A Φ t ▸ List.Subset.refl _,optimistic_evid sp A Φ t,qs,hqs,
+    optimistic_receipts sp A Φ t ▸ List.Subset.refl _,optimistic_payload sp A Φ t,qs,hqs,
     fun q hq => ⟨castInput_none sp (hnone q hq), fun h => (h (hnone q hq)).elim⟩⟩
 
 private theorem CastAppend.regular (A : State sp.n) (Φ : Frame sp.n) (t u : Time) (s : Nat) :
     CastAppend sp A (AC.regular sp A Φ t s) u := by
   obtain ⟨qs,hqs,hnone⟩ := regular_tallies sp A Φ t s
   obtain ⟨hh,hp⟩ := regular_pools sp A Φ t s
+  have hPayload : PayloadKept A (AC.regular sp A Φ t s) := by
+    classical
+    unfold AC.regular
+    dsimp only
+    split
+    · exact PayloadKept.refl A
+    · simp only [AC.record]
+      split_ifs <;> exact PayloadKept.refl A
   exact ⟨BlocksKept.of_sub sp (regular_blocks sp A Φ t s ▸ List.Subset.refl _),
     hh ▸ List.Subset.refl _,hp ▸ List.Subset.refl _,
-    regular_receipts sp A Φ t s ▸ List.Subset.refl _,regular_evid sp A Φ t s,qs,hqs,
+    regular_receipts sp A Φ t s ▸ List.Subset.refl _,hPayload,qs,hqs,
     fun q hq => ⟨castInput_none sp (hnone q hq), fun h => (h (hnone q hq)).elim⟩⟩
 
 private theorem CastAppend.tick (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k : Fin sp.n)
@@ -565,7 +590,7 @@ private theorem CastAppend.tick (A : State sp.n) (Φ : Frame sp.n) (t : Time) (k
       have h := receive_pools sp U t (.ptc (payloadBallot k (sp.slot t)
         (AC.walk sp U Φ t false true).2.2.head U.holds U.sampled id))
       refine ⟨fun e he => Or.inl (by simpa [receive_blocks] using he),
-        h.1,h.2,by rw [receive_receipts],EvidKept.of_eq sp rfl rfl,[_],rfl,?_⟩
+        h.1,h.2,by rw [receive_receipts],by exact PayloadKept.refl _,[_],rfl,?_⟩
       intro q hq
       obtain rfl := List.mem_singleton.mp hq
       exact ⟨castInput_none sp rfl, fun hn => (hn rfl).elim⟩
@@ -2068,6 +2093,104 @@ private theorem recordOwn_inbox (L : Local ep p) (o : Wire.Object p.n)
   repeat' split
   all_goals (subst hgU; first | exact hU _ | (rw [retry_inbox]; exact hU _))
 
+set_option backward.isDefEq.respectTransparency false in
+private theorem ingest_receipts (U : Local ep p) (x : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) :
+    (Family.ingest U x ds).node.ac.proposalReceipts = U.node.ac.proposalReceipts := by
+  classical
+  have onMsg (L : Local ep p) (m : Message p.n) :
+      (Goldilocks.Node.onMessage L.key L.node L.time m).1.ac.proposalReceipts =
+        L.node.ac.proposalReceipts :=
+    (tryHead_receipts ..).trans ((optimistic_receipts ..).trans (receive_receipts ..))
+  have onBlock (L : Local ep p) (B : Beacon p.n) :
+      (Goldilocks.Node.onBlock L.key L.node L.time B).1.ac.proposalReceipts =
+        L.node.ac.proposalReceipts := by
+    unfold Goldilocks.Node.onBlock
+    split; · rfl
+    split; · rfl
+    exact (tryHead_receipts ..).trans ((optimistic_receipts ..).trans (by split <;> rfl))
+  unfold Family.ingest
+  dsimp only
+  by_cases hw : Wire.Forwarding x
+  · rw [ite_eq_left hw]
+  rw [ite_eq_right hw]
+  by_cases hs : x ∈ U.seen
+  · rw [ite_eq_left hs]
+  rw [ite_eq_right hs]
+  by_cases hf : futureSlot U x
+  · rw [ite_eq_left hf]
+  rw [ite_eq_right hf]
+  by_cases hd : missingDependency U x
+  · rw [ite_eq_left hd]
+  rw [ite_eq_right hd]
+  cases hm : x.msg with
+  | data b =>
+    cases b with
+    | ac m =>
+      dsimp only
+      by_cases h : Wire.authentic x m
+      · rw [ite_eq_left h]; exact onMsg ..
+      · rw [ite_eq_right h]
+    | fg a =>
+      dsimp only
+      by_cases h : x.auth = .signed a.val .fg ∧ a.WellFormed
+      · rw [ite_eq_left h]; rfl
+      · rw [ite_eq_right h]
+    | _ => rfl
+  | item i =>
+    dsimp only
+    cases ha : x.auth with
+    | signed k role =>
+      cases role <;> try rfl
+      case proposer slot =>
+        cases ds.lookup i with
+        | none => rfl
+        | some digest =>
+          dsimp only
+          let B := i.beacon ep.genesisRoot digest k
+          by_cases h : (U.node.fg.blocks B.root).isNone ∧ i.slot = slot ∧
+              i.header.bid.slot = slot ∧
+              (∃ P, U.node.fg.blocks (Wire.parentRoot ep.genesisRoot i.parent) = some P ∧
+                (i.header.parentPayload = none ∨
+                  i.header.parentPayload = some P.acPayload.bid.digest)) ∧
+              (∀ a ∈ i.atts, a.WellFormed ∧ ∃ o ∈ x.parts,
+                o.auth = .signed a.val .fg ∧ o.msg = .data (.fg a)) ∧
+              (i.header.bid.builder = k ∨ Wire.backed x.parts (.bid i.header.bid))
+          · have go (L : Local ep p) (b : Prop) (db : Decidable b)
+                (cs : List (Nat × PaymentEvidence p.n)) (rs : List (Bid p.n × Nat)) :
+                (let W := @ite _ b db
+                   {L with relay := x :: L.relay, certificates := cs, reservations := rs} L
+                 W.node.ac.proposalReceipts) = L.node.ac.proposalReceipts := by
+              dsimp only
+              cases db with
+              | isTrue hb => rw [ite_eq_left hb]
+              | isFalse hb => rw [ite_eq_right hb]
+            rw [ite_eq_left h]
+            apply Eq.trans (go ..)
+            let held := i.header.heads.held.filter fun v => v.slot + 1 = slot
+            let L : Local ep p := {U with node := {U.node with ac := {U.node.ac with
+              declarations := Function.update U.node.ac.declarations B.root
+                (⟨held, i.header.heads.support ∩ held⟩ : Declaration p.n Node)}}}
+            exact onBlock L B
+          · rw [ite_eq_right h]
+    | _ => rfl
+
+private theorem release_receipts (U : Local ep p) :
+    (Family.release U).node.ac.proposalReceipts = U.node.ac.proposalReceipts := by
+  unfold Family.release
+  dsimp only
+  split <;> rfl
+
+private theorem retry_receipts (U : Local ep p) (k : Nat) :
+    (Family.retry k U).node.ac.proposalReceipts = U.node.ac.proposalReceipts := by
+  induction k generalizing U with
+  | zero => rfl
+  | succ k ih =>
+    simp only [Family.retry]
+    split
+    · rfl
+    · rw [ih, release_receipts, ingest_receipts]
+
 private def SeenEnvelopes (L : Local ep p) : Prop :=
   ∀ E, Wire.backed L.seen (.envelope E) → L.node.ac.holds E
 
@@ -2483,7 +2606,7 @@ private theorem CastAppend.onMessage (L : Local ep p) (m : Message p.n)
   have hr : CastAppend sp L.node.ac A L.time :=
     ⟨BlocksKept.erase sp (receive_blocks sp _ L.time m ▸ List.Subset.refl _),
       h.1,h.2,receive_receipts sp (eraseState L.node.ac) L.time m ▸ List.Subset.refl _,
-      receive_evid sp (eraseState L.node.ac) L.time m,[],receive_tallies sp _ _ _,by simp⟩
+      receive_payload sp (eraseState L.node.ac) L.time m,[],receive_tallies sp _ _ _,by simp⟩
   exact (hr.trans sp
     (.optimistic sp A Φ L.time L.time)).trans sp
       (.tryHead sp _ Φ L.time L.key (erased_frame_root_unique L) hb.F_mem
@@ -2682,6 +2805,37 @@ private theorem noteProposals_receipts (L : Local ep p) (os : List (Wire.Object 
     split <;> (try split) <;> (try split)
     all_goals first | exact h | exact List.Subset.trans h (List.subset_insert _ _)
 
+private theorem noteProposals_source (L : Local ep p) (os : List (Wire.Object p.n))
+    (ds : List (Wire.Item p.n × Nat)) {s root : Nat}
+    (h : (s, root) ∈ (Family.noteProposals L os ds).node.ac.proposalReceipts) :
+    (s, root) ∈ L.node.ac.proposalReceipts ∨
+      ∃ o ∈ os, ∃ i k d, o.msg = .item i ∧ o.auth = .signed k (.proposer s) ∧
+        i.slot = s ∧ (i, d) ∈ ds ∧ root = Wire.taggedRoot ep.genesisRoot d := by
+  classical
+  unfold Family.noteProposals at h
+  dsimp only at h
+  let P : Prop := (s, root) ∈ L.node.ac.proposalReceipts ∨
+    ∃ o ∈ os, ∃ i k d, o.msg = .item i ∧ o.auth = .signed k (.proposer s) ∧
+      i.slot = s ∧ (i, d) ∈ ds ∧ root = Wire.taggedRoot ep.genesisRoot d
+  refine (List.foldlRecOn (motive := fun acc : List (Nat × Nat) => (s, root) ∈ acc → P)
+    os _ (b := L.node.ac.proposalReceipts) Or.inl ?_) h
+  intro acc ih o ho hm
+  split at hm
+  next k s' i ha hmsg =>
+    split at hm
+    next d hd =>
+      split at hm
+      · rename_i hi
+        rcases List.mem_insert_iff.mp hm with he | he
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+          obtain ⟨l₁, l₂, hds, _⟩ := List.lookup_eq_some_iff.mp hd
+          exact Or.inr ⟨o, ho, i, k, d, hmsg, ha, hi, hds ▸ List.mem_append_right _
+            List.mem_cons_self, rfl⟩
+        · exact ih he
+      · exact ih hm
+    next => exact ih hm
+  next => exact ih hm
+
 private theorem CastAppend.process (L : Local ep p) (o : Wire.Object p.n)
     (ds : List (Wire.Item p.n × Nat)) (hb : BlockCorrespondence L) :
     CastAppend (params L) L.node.ac (process L o ds).node.ac L.time ∧
@@ -2702,6 +2856,47 @@ private theorem CastAppend.process (L : Local ep p) (o : Wire.Object p.n)
     exact ⟨((ingest U x ds hu).trans _ (hW ▸ release W)).trans _ (hZ ▸ hR.1),
       hR.2.trans hZ, hZb.retry _⟩
   exact ⟨hbase.trans _ h.1, h.2⟩
+
+private theorem process_receipts (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : (process L o ds).node.ac.proposalReceipts =
+      (Family.noteProposals L o.parts ds).node.ac.proposalReceipts := by
+  unfold Family.process
+  apply List.foldlRecOn (motive := fun U : Local ep p => U.node.ac.proposalReceipts =
+    (Family.noteProposals L o.parts ds).node.ac.proposalReceipts) _ _ rfl
+  intro U h x _
+  rw [retry_receipts, release_receipts, ingest_receipts, h]
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem recordOwn_receipts (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : (Family.recordOwn L o ds).node.ac.proposalReceipts =
+      (Family.noteProposals L [o] ds).node.ac.proposalReceipts := by
+  let R := Family.noteProposals L [o] ds
+  let W := Family.release (Family.ingest R o ds)
+  let U := Family.retry (if L.atTick then 0 else W.pending.length) W
+  have hU : U.node.ac.proposalReceipts = R.node.ac.proposalReceipts := by
+    dsimp only [U, W]
+    rw [retry_receipts, release_receipts, ingest_receipts]
+  unfold Family.recordOwn
+  dsimp only
+  cases hm : o.msg with
+  | item _ => exact hU
+  | data b =>
+    cases b <;> try exact hU
+    rename_i m
+    cases m <;> try exact hU
+    case envelope e =>
+    dsimp only
+    by_cases he : e.signer = L.key ∧ Wire.authentic o (.envelope e) ∧
+        ∃ B u, (B,u) ∈ U.node.ac.blocks ∧ e.Binds B id
+    · rw [ite_eq_left he, retry_receipts]
+      change (AC.tryHead (params U) (AC.optimistic (params U)
+        (AC.receive (params U) (eraseState U.node.ac) U.time (.observation _))
+        (eraseFrame (Goldilocks.Node.frame U.node)) U.time)
+        (eraseFrame (Goldilocks.Node.frame U.node)) U.time U.key).1.proposalReceipts = _
+      rw [tryHead_receipts, optimistic_receipts, receive_receipts]
+      exact hU
+    · rw [ite_eq_right he]
+      exact hU
 
 set_option backward.isDefEq.respectTransparency false in
 private theorem CastAppend.recordOwn (L : Local ep p) (o : Wire.Object p.n)
@@ -2763,7 +2958,7 @@ private theorem CastAppend.act (L : Local ep p) (d : Duty) (hb : BlockCorrespond
         split <;> dsimp only
         · exact .of_eq _ rfl
         · refine ⟨BlocksKept.erase _ (List.Subset.refl _),
-            List.Subset.refl _,List.Subset.refl _,List.Subset.refl _,EvidKept.refl _ _,[_],rfl,?_⟩
+            List.Subset.refl _,List.Subset.refl _,List.Subset.refl _,PayloadKept.refl _,[_],rfl,?_⟩
           intro q hq
           obtain rfl := List.mem_singleton.mp hq
           exact ⟨castInput_none _ rfl,fun hn => (hn rfl).elim⟩
@@ -3604,6 +3799,28 @@ theorem cast_event (hv : (epbsSystem ep V).Valid r)
     rw [hcuts, Nat.sub_self, List.take_zero, List.reverse_nil] at hq
     exact (List.not_mem_nil hq).elim
 
+/-- The actual HEAD input retains all stamped envelopes and observations from before
+the event, including when a cast follows earlier duties or received parts in that event. -/
+theorem walkInput_of_head_cast_retains_payload (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r v j) {h : HeadVote (Fintype.card V)}
+    (hh : q.emittedHead = some h) :
+    let sp := Family.params (Reads.atCut r v j)
+    ∃ A, q.kind = .voter ∧ h.slot = sp.slot q.time ∧
+      q.time ≤ sp.ts (sp.slot q.time) + sp.Δ ∧ AC.joined sp A q.time ∧
+      Set.InjOn Goldilocks.Block.root q.frame.tree ∧
+      WalkInput sp q false A ∧ A.heads ⊆ (Reads.atCut r v (j+1)).node.ac.heads ∧
+      A.ptc ⊆ (Reads.atCut r v (j+1)).node.ac.ptc ∧
+      (∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ A.blocks) ∧
+      (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
+      (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
+      A.proposalReceipts ⊆ (Reads.atCut r v (j+1)).node.ac.proposalReceipts ∧
+      (Reads.atCut r v j).node.ac.envelopes ⊆ A.envelopes ∧
+      (Reads.atCut r v j).node.ac.observations ⊆ A.observations :=
+  let ⟨A, _, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, _, hR, hS, _⟩ :=
+    (castInput_atCut r hv hq).1 h hh
+  ⟨A, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, hR, hS⟩
+
 /-- The emitted HEAD in an event tally comes from a concrete pre-cast walk, even when
 the event subsequently processes other parts or retries. -/
 theorem walkInput_of_head_cast (hv : (epbsSystem ep V).Valid r)
@@ -3620,8 +3837,8 @@ theorem walkInput_of_head_cast (hv : (epbsSystem ep V).Valid r)
       (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
       (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
       A.proposalReceipts ⊆ (Reads.atCut r v (j+1)).node.ac.proposalReceipts :=
-  let ⟨A, _, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, _, hR, _⟩ :=
-    (castInput_atCut r hv hq).1 h hh
+  let ⟨A, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, hR, _⟩ :=
+    walkInput_of_head_cast_retains_payload r hv hq hh
   ⟨A, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, hR⟩
 
 /-- **The pre-cast state keeps the cut's pools.** `walkInput_of_head_cast`, with the state `A`
@@ -3644,9 +3861,10 @@ theorem walkInput_of_head_cast_lower (hv : (epbsSystem ep V).Valid r)
       (∀ B t, (B,t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
       (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
       A.proposalReceipts ⊆ (Reads.atCut r v (j+1)).node.ac.proposalReceipts :=
-  let ⟨A, ⟨l1, l2, l3, l4⟩, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, _, hR, _⟩ :=
+  let ⟨A, ⟨l1, l2⟩, h1, h2, h3, h4, h5, _, h6, h7, h8, h9, h10, h11, _, hR, ⟨l3, l4⟩, _⟩ :=
     (castInput_atCut r hv hq).1 h hh
-  ⟨A, ⟨l1, l2, l3, l4⟩, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, hR⟩
+  ⟨A, ⟨l1, l2, fun _ hx => l3 hx, fun _ hx => l4 hx⟩, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10,
+    h11, hR⟩
 
 /-- The envelope and sample pools used by the actual HEAD survive its event. -/
 theorem head_cast_payload_at_next_cut (hv : (epbsSystem ep V).Valid r)
@@ -3658,7 +3876,7 @@ theorem head_cast_payload_at_next_cut (hv : (epbsSystem ep V).Valid r)
       e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h ∧
       A.envelopes ⊆ (Reads.atCut r v (j + 1)).node.ac.envelopes ∧
       A.observations ⊆ (Reads.atCut r v (j + 1)).node.ac.observations :=
-  let ⟨A, _, _, _, _, _, _, _, _, _, _, _, _, ⟨self, e, he, hm⟩, _, _, hE⟩ :=
+  let ⟨A, _, _, _, _, _, _, _, _, _, _, _, _, ⟨self, e, he, hm⟩, _, _, _, hE⟩ :=
     (castInput_atCut r hv hq).1 h hh
   ⟨A, self, e, he, hm, hE⟩
 
@@ -3680,9 +3898,199 @@ theorem cast_frame_blocks (hv : (epbsSystem ep V).Valid r)
     ∀ B ∈ q.frame.tree, ∃ t, (B,t) ∈ (Reads.atCut r v (j+1)).node.ac.blocks ∨
       (eraseBlock B,t) ∈ (Reads.atCut r v (j+1)).node.ac.blocks := by
   intro B hB
-  obtain ⟨A, -, -, -, -, -, -, -, -, -, -, hBl, -, -, hK, -⟩ := (castInput_atCut r hv hq).1 h hh
+  obtain ⟨A, -, -, -, -, -, -, -, -, -, -, hBl, -, -, hK, -, -, -⟩ :=
+    (castInput_atCut r hv hq).1 h hh
   obtain ⟨t, ht⟩ := hBl B hB
   exact ⟨t, hK _ ht⟩
+
+private def ReceiptsFrom (S : Set (RunProto r).Object) (L : Family.Local ep (pubOf r.1)) : Prop :=
+  ∀ s root, (s, root) ∈ L.node.ac.proposalReceipts →
+    ∃ o ∈ S, ∃ B, SignedProposal ep r o B ∧ B.slot = s ∧ B.root = root
+
+private theorem ReceiptsFrom.note {S} {L : Family.Local ep (pubOf r.1)}
+    (h : ReceiptsFrom r S L) (os : List (RunProto r).Object)
+    (ds : List (Wire.Item (Fintype.card V) × Nat)) (ho : ∀ o ∈ os, o ∈ S)
+    (hd : ∀ x ∈ ds, x.2 = r.2.hash x.1) : ReceiptsFrom r S (Family.noteProposals L os ds) := by
+  intro s root hr
+  rcases noteProposals_source L os ds hr with hold | ⟨o, hos, i, k, d, hm, ha, hi, hds, he⟩
+  · exact h s root hold
+  · have hd' : d = r.2.hash i := hd (i, d) hds
+    subst d
+    refine ⟨o, ho o hos, i.beacon ep.genesisRoot (r.2.hash i) k, ⟨i, hm, ?_, rfl⟩, hi, he.symm⟩
+    change o.auth = .signed k (.proposer i.slot)
+    rwa [hi]
+
+set_option maxHeartbeats 800000 in
+-- The duty branches reduce both the AC adapter and the dependent run projections.
+set_option backward.isDefEq.respectTransparency false in
+private theorem ReceiptsFrom.act {S} {L : Family.Local ep (pubOf r.1)}
+    (h : ReceiptsFrom r S L) (d : Duty)
+    (hi : ∀ e ∈ L.inbox, (∀ o ∈ e.1.parts, o ∈ S) ∧ ∀ x ∈ e.2, x.2 = r.2.hash x.1) :
+    ReceiptsFrom r S (Family.act L d).1 := by
+  classical
+  cases d with
+  | receive t =>
+    exact List.foldlRecOn (motive := ReceiptsFrom r S) L.inbox
+      (fun U (o, ds) => Family.process U o ds)
+      (show ReceiptsFrom r S {L with inbox := [], time := t} from h) (fun U hU (o, ds) he => by
+        intro s root hm
+        rw [process_receipts] at hm
+        exact (hU.note r o.parts ds (hi (o, ds) he).1 (hi (o, ds) he).2) s root hm)
+  | tick t =>
+    intro s root hm
+    change (s, root) ∈ (AC.tick (Family.params L) (eraseState L.node.ac)
+      (eraseFrame (Goldilocks.Node.frame L.node)) t L.key).1.proposalReceipts at hm
+    rw (config := {transparency := .default}) [tick_receipts] at hm
+    exact h s root hm
+  | retry =>
+    intro s root hm
+    change (s, root) ∈ (Family.retry L.pending.length L).node.ac.proposalReceipts at hm
+    rw [retry_receipts] at hm
+    exact h s root hm
+  | release =>
+    intro s root hm
+    change (s, root) ∈ (Family.release L).node.ac.proposalReceipts at hm
+    rw [release_receipts] at hm
+    exact h s root hm
+  | offer _ => simp only [Family.act]; split <;> exact h
+  | propose _ =>
+    have he : (Goldilocks.Node.acProposal L.node L.time).1.ac.proposalReceipts =
+        L.node.ac.proposalReceipts := by
+      change (AC.proposal (Family.params L) (eraseState L.node.ac)
+        (eraseFrame (Goldilocks.Node.frame L.node)) L.time).1.proposalReceipts = _
+      unfold AC.proposal
+      split <;> rfl
+    simp only [Family.act]
+    split <;> exact fun s root hm => h s root (he ▸ hm)
+  | attest => simp only [Family.act]; split; · exact h
+              split; · exact h
+              split <;> exact h
+
+set_option maxHeartbeats 800000 in
+-- The event induction elaborates the dependent protocol projections in each duty fold.
+set_option backward.isDefEq.respectTransparency false in
+/-- Proposal receipts have signed sources in the voter's own view, including sources
+recorded before their dependencies allow admission to the frame. -/
+theorem proposalReceipt_source_atCut (v : V) (j : Nat) {s root : Nat}
+    (h : (s, root) ∈ (Reads.atCut r v j).node.ac.proposalReceipts) :
+    ∃ o ∈ r.2.ViewIdx v j, ∃ B, SignedProposal ep r o B ∧ B.slot = s ∧ B.root = root := by
+  suffices hh : ∀ j, ReceiptsFrom r (r.2.ViewIdx v j) (Reads.atCut r v j) from hh j s root h
+  intro j
+  induction j with
+  | zero => intro _ _ hm; cases hm
+  | succ j ih =>
+    let S := r.2.ViewIdx v (j+1)
+    let nd := r.2.stateBefore j v
+    have hpre : ReceiptsFrom r S nd.st := by
+      intro s root hr
+      obtain ⟨o, ho, B, hB⟩ := ih s root hr
+      exact ⟨o, r.2.viewIdx_mono (Nat.le_succ j) v ho, B, hB⟩
+    let Q (L : Family.Local ep (pubOf r.1)) := ReceiptsFrom r S L ∧
+      ∀ e ∈ L.inbox, (∀ o ∈ e.1.parts, o ∈ S) ∧ ∀ x ∈ e.2, x.2 = r.2.hash x.1
+    have hQ : Q nd.st := by
+      refine ⟨hpre, fun e he => ⟨fun o ho => ?_, ?_⟩⟩
+      · exact r.2.viewIdx_mono (Nat.le_succ j) v
+          (closure_parts r ((relayKnown_atCut r v j).2 e he) ho)
+      · exact ((Family.seenFrom_iff _ _ _).mp (Family.seenFrom_atCut r v j)).2.1 e
+          (List.mem_append_right _ he) |>.2
+    have ha (L : Family.Local ep (pubOf r.1)) (d : Duty) (hL : Q L) :
+        Q (Family.act L d).1 := by
+      refine ⟨hL.1.act r d hL.2, ?_⟩
+      classical
+      cases d with
+      | receive t =>
+        have he : (Family.act L (.receive t)).1.inbox = [] :=
+          List.foldlRecOn (motive := fun U : Family.Local ep (pubOf r.1) => U.inbox = [])
+            L.inbox (fun U (o, ds) => Family.process U o ds)
+            (b := {L with inbox := [], time := t}) rfl
+            (fun U hU (o, ds) _ => (process_inbox U o ds).trans hU)
+        rw [he]
+        intro _ hm
+        cases hm
+      | tick _ => exact hL.2
+      | retry =>
+        change ∀ e ∈ (Family.retry L.pending.length L).inbox, _
+        rw [retry_inbox]
+        exact hL.2
+      | release =>
+        change ∀ e ∈ (Family.release L).inbox, _
+        rw [release_inbox]
+        exact hL.2
+      | propose _ | offer _ => simp only [Family.act]; split <;> exact hL.2
+      | attest => simp only [Family.act]; split; · exact hL.2
+                  split; · exact hL.2
+                  split <;> exact hL.2
+    have hd (o : (RunProto r).Object) : ∀ x ∈ digests r.2.hash o, x.2 = r.2.hash x.1 := by
+      intro x hx
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
+      rfl
+    have hr (L : Family.Local ep (pubOf r.1)) (o : (RunProto r).Object) (ho : o ∈ S) (hL : Q L) :
+        Q (Family.recordOwn L o (digests r.2.hash o)) := by
+      refine ⟨?_, fun e he => hL.2 e (recordOwn_inbox .. ▸ he)⟩
+      intro s root hm
+      exact (hL.1.note r [o] _ (fun x hx => List.mem_singleton.mp hx ▸ ho) (hd o)) s root
+        (recordOwn_receipts L o (digests (P := RunProto r) r.2.hash o) ▸ hm)
+    change ReceiptsFrom r S (r.2.stateBefore (j+1) v).st
+    cases he : r.2.events[j]? with
+    | none =>
+      dsimp only [nd, Run.stateBefore] at hpre
+      simpa only [Run.stateBefore, List.take_add_one, he, Option.toList_none, List.append_nil]
+        using hpre
+    | some e =>
+      rw (config := {transparency := .default}) [r.2.stateBefore_succ he]
+      by_cases hw : e.node = v
+      · cases e with
+        | tick w t =>
+          change w = v at hw
+          subst w
+          rw [Run.step, Function.update_self]
+          let start : Model.Node (RunProto r) :=
+            ⟨(RunProto r).clock nd.st t (mempool r.2.inbox v t), nd.seen⟩
+          have recOwn (L : Family.Local ep (pubOf r.1)) (o : (RunProto r).Object)
+              (ho : o ∈ (r.2.tick nd v t).2) :=
+            hr L o (r.2.mem_viewIdx_iff.mpr ⟨j,o,Nat.lt_succ_self j,
+              Or.inl ⟨t,Or.inl he,by simpa only [Run.releasesAt,he] using ho⟩,
+              Obj.Contains.refl o⟩)
+          cases hw : r.1.awake v t
+          · rw (config := {transparency := .default}) [r.2.tick_of_asleep _ _ _ hw]
+            exact hpre
+          · rw (config := {transparency := .default}) [r.2.tick_of_awake _ _ _ hw] at recOwn ⊢
+            exact (Family.releaseAll_invariant_digests r v Q _ _
+              (fun L o ho => recOwn L o (List.mem_append_right _ ho))
+              (Family.runDuties_invariant_digests r v Q start ((RunProto r).duties t)
+                ha (fun L o ho => recOwn L o (List.mem_append_left _ ho)) hQ)).1
+        | deliver w o t =>
+          change w = v at hw
+          subst w
+          rw [Run.step, Function.update_self]
+          let start : Model.Node (RunProto r) :=
+            ⟨(RunProto r).process nd.st o (digests r.2.hash o), nd.seen ++ [o]⟩
+          have hstart : Q start.st := by
+            refine ⟨hpre, fun e hm => ?_⟩
+            let entry : Wire.Object (Fintype.card V) × List (Wire.Item (Fintype.card V) × Nat) :=
+              (o, digests r.2.hash o)
+            change e ∈ nd.st.inbox ++ [entry] at hm
+            rcases List.mem_append.mp hm with hm | hm
+            · exact hQ.2 e hm
+            · obtain rfl := List.mem_singleton.mp hm
+              exact ⟨fun x hx => r.2.mem_viewIdx_iff.mpr ⟨j,o,Nat.lt_succ_self j,
+                Or.inr ⟨t,he⟩,hx⟩, hd o⟩
+          have recOwn (L : Family.Local ep (pubOf r.1)) (x : (RunProto r).Object)
+              (hx : x ∈ (r.2.deliver nd v o t).2) :=
+            hr L x (r.2.mem_viewIdx_iff.mpr ⟨j,x,Nat.lt_succ_self j,
+              Or.inl ⟨t,Or.inr ⟨o,he⟩,by simpa only [Run.releasesAt,he] using hx⟩,
+              Obj.Contains.refl x⟩)
+          exact (Family.releaseAll_invariant_digests r v Q _ _
+            (fun L x hx => recOwn L x (List.mem_append_right _ hx))
+            (Family.runDuties_invariant_digests r v Q start ((RunProto r).deliverDuties t)
+              ha (fun L x hx => recOwn L x (List.mem_append_left _ hx)) hstart)).1
+        | restart w t =>
+          change w = v at hw
+          subst w
+          rw [Run.step, Function.update_self]
+          exact hpre
+      · cases e <;> simp only [Event.node] at hw <;>
+        rw [Run.step, Function.update_of_ne (Ne.symm hw)] <;> exact hpre
 
 end Run
 
