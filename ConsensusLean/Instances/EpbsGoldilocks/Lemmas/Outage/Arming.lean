@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockChain
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
@@ -23,7 +24,6 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
@@ -32,6 +32,8 @@ import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Run
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViable
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 set_option linter.style.longFile 2000
@@ -1304,6 +1306,58 @@ theorem run_extends_in_heldTree (hv : (epbsSystem ep V).Valid r)
       refine ⟨Relation.ReflTransGen.head ?_ htail, P, hP, hPr.trans hBr⟩
       exact ⟨eraseBlock P, ⟨P, hP, rfl⟩, hPr.trans hBr,
         Or.inr ⟨hv', eraseBlock D, ⟨D, hD, rfl⟩, hDr, hbind'⟩⟩
+
+private theorem held_anc_of_run_extends (clean : CleanRun r) {v : V} {i : Nat}
+    (hi : HonestCut r v i) {A B : Beacon (Fintype.card V)}
+    (hA : A ∈ (Reads.atCut r v i).node.fg.tree) (hB : B ∈ (Reads.atCut r v i).node.fg.tree)
+    {a b : Node} (ha : A.root = a.root) (hb : B.root = b.root) (h : RunExtends r a b) :
+    (Reads.atCut r v i).node.fg.Anc A B := by
+  let st := (Reads.atCut r v i).node.fg
+  let Φ : Frame (Fintype.card V) :=
+    ⟨eraseBlock '' st.tree, eraseBlock (Goldilocks.Node.frame (Reads.atCut r v i).node).F, ∅⟩
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v i)).1
+  have inj := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.1.1
+  have path : Extends Φ a b := run_extends_in_heldTree clean.1 clean.2 hi h ⟨B, hB, hb⟩
+  have go {c : Node} (path : Extends Φ a c) : ∃ C ∈ st.tree, C.root = c.root ∧ st.Anc A C := by
+    induction path with
+    | refl => exact ⟨A, hA, ha, .refl⟩
+    | tail _ edge ih =>
+      obtain ⟨C, hC, hCr, hAC⟩ := ih
+      obtain ⟨_, ⟨P, hP, rfl⟩, hPr, hs | ⟨_, _, ⟨D, hD, rfl⟩, hDr, hd⟩⟩ := edge
+      · exact ⟨C, hC, hCr.trans (hPr.symm.trans hs.2.1.symm), hAC⟩
+      · obtain rfl := inj hP hC (hPr.trans hCr.symm)
+        exact ⟨D, hD, hDr, hAC.tail ⟨hP, hD, hd.1⟩⟩
+  obtain ⟨C, hC, hCr, hAC⟩ := go path
+  exact (inj hC hB (hCr.trans hb.symm)) ▸ hAC
+
+/-- At an honest outage cut, a held beacon on the protected line stays viable.
+Refined source compatibility covers every honest progress
+row, so the FG counting argument does not require the healthy reset. -/
+theorem outage_fg_viable_of_live_fast (clean : CleanRun r) {T b₀ b₁ : Time}
+    (hout : OutagePolicy r T b₀ b₁) {v : V} {i : Nat} (hi : HonestCut r v i)
+    {p : Node} (locks : OutageLiveFastCompatible r p i) {P W : Beacon (Fintype.card V)} :
+    let st := (Reads.atCut r v i).node.fg
+    P ∈ st.tree → P.root = p.root → W ∈ st.tree → st.Anc st.F W → st.Anc W P →
+    W ∈ st.toFrame.viableTree st.tree := by
+  intro st hP hp hW hF hWP
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v i)).1
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1
+  let t := r.2.cutTime i
+  let H : Set (Fin (Fintype.card V)) := {k | r.2.point.HonestAt (r.2.key k) t}
+  have hq : Hᶜ.ncard < (Family.params (Reads.atCut r v i)).toParams.fg.q := by
+    have he : Hᶜ = r.2.key ⁻¹' (↑(r.2.point.faultyAt t) : Set V) := by
+      ext k
+      simp [H, EnvPoint.HonestAt]
+    rw [he, Set.ncard_preimage_of_injective_subset_range r.2.key.injective, Set.ncard_coe_finset]
+    · exact outage_fg_faults_lt hout (hl.cutTime_mono 0 i (Nat.zero_le _) hi.1)
+        (hl.cutTime_le_horizon i hi.1)
+    · rw [r.2.key.surjective.range_eq]
+      exact Set.subset_univ _
+  refine ProtocolBlocks.mem_viableTree_of_line hr hq 0 (fun Y hY a ha hon _ E hE he => ?_)
+    hW hF hWP (Goldilocks.Store.entry_input hr W.root).1
+  rcases outage_held_row_pending_compatible clean hi.1 locks hY ha hon with h | h
+  · exact Or.inr (held_anc_of_run_extends clean hi hP hE hp he h)
+  · exact Or.inl (held_anc_of_run_extends clean hi hE hP he hp h)
 
 /-- Source a strict FULL ancestor along the prefix kernel's run-wide path. The
 sender's durable store suffices even if its cast frame pruned that ancestor. -/

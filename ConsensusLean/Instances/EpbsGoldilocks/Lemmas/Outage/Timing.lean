@@ -295,12 +295,11 @@ theorem outage_vote_signer_counts (h : OutagePolicy r T b₀ b₁) (s : Nat) (z 
   rw [cards O, cards R]
   exact outage_vote_opponents_lt h s z hz hne hvote
 
-/-- An FG-size quorum contains a signer honest at the observation time. Use the
-population bound, not the C1 bound: FG rows need not belong to a C1 committee. -/
-theorem outage_fg_quorum_honest (h : OutagePolicy r T b₀ b₁) {t : Time}
-    (ht : 0 ≤ t) (horizon : t ≤ r.2.horizon) (Q : Finset (Fin (Fintype.card V)))
-    (hQ : (2 * Fintype.card V + 2) / 3 ≤ Q.card) :
-    ∃ v ∈ Q, r.2.point.HonestAt (r.2.key v) t := by
+/-- Outage population readiness bounds faulty validators below the FG quorum,
+including at cuts without a C1 committee bound for the attesting signers. -/
+theorem outage_fg_faults_lt (h : OutagePolicy r T b₀ b₁) {t : Time}
+    (ht : 0 ≤ t) (horizon : t ≤ r.2.horizon) :
+    (r.2.point.faultyAt t).card < (2 * Fintype.card V + 2) / 3 := by
   classical
   let p := r.2.point
   let q := p.retain (p.lookAhead (5 * r.1.ΔAC) t)
@@ -319,14 +318,23 @@ theorem outage_fg_quorum_honest (h : OutagePolicy r T b₀ b₁) {t : Time}
   have htq : t ≤ p.lookAhead (5 * r.1.ΔAC) t :=
     le_min (le_add_of_nonneg_right (by have := r.1.ΔAC_pos; positivity)) horizon
   have hf : (p.faultyAt t).card ≤ (q.faultyAt t).card := Finset.card_le_card (p.faultyAt_mono htq)
+  change (p.faultyAt t).card < _
+  omega
+
+/-- An FG-size quorum contains a signer honest at the observation time. -/
+theorem outage_fg_quorum_honest (h : OutagePolicy r T b₀ b₁) {t : Time}
+    (ht : 0 ≤ t) (horizon : t ≤ r.2.horizon) (Q : Finset (Fin (Fintype.card V)))
+    (hQ : (2 * Fintype.card V + 2) / 3 ≤ Q.card) :
+    ∃ v ∈ Q, r.2.point.HonestAt (r.2.key v) t := by
+  classical
   by_contra! hbad
-  have hsub : Q.map r.2.key.toEmbedding ⊆ p.faultyAt t := by
+  have hsub : Q.map r.2.key.toEmbedding ⊆ r.2.point.faultyAt t := by
     intro x hx
     obtain ⟨v, hv, rfl⟩ := Finset.mem_map.mp hx
     exact Classical.not_not.mp (hbad v hv)
   have hbound := Finset.card_le_card hsub
   rw [Finset.card_map] at hbound
-  omega
+  exact (outage_fg_faults_lt h ht horizon).not_ge (hQ.trans hbound)
 
 end Consensus.EpbsGoldilocks
 

@@ -426,6 +426,25 @@ theorem outage_held_row_released (hv : (epbsSystem ep V).Valid r)
     exact ⟨j', hj'.trans_lt hj, t, x, hsend, hrel, hxm⟩
 
 open Goldilocks Model in
+/-- Every held row honest at this cut names a PENDING entry comparable to the
+protected line. This applies to progress rows as well as cache quorum rows. -/
+theorem outage_held_row_pending_compatible (clean : CleanRun r) {p : Node} {v : V}
+    {i : Nat} (hi : i ≤ r.2.events.length) (locks : OutageLiveFastCompatible r p i)
+    {Z : Beacon (Fintype.card V)} (hZ : Z ∈ (Reads.atCut r v i).node.fg.tree)
+    {a : FG.Att (Fintype.card V)} (ha : a ∈ Z.fgPayload)
+    (hon : r.2.point.HonestAt (r.2.key a.val) (r.2.cutTime i)) :
+    CompatibleNodes r p ⟨a.T, .pending⟩ := by
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1
+  obtain ⟨j, hj, t, o, hs, ho, hm⟩ := outage_held_row_released clean.1 hi hZ ha hon
+  have hjh : r.2.point.HonestAt (r.2.key a.val) (evtTime r j) :=
+    fun hf => hon (r.2.faultyAt_mono (hl.cutTime_mono (j + 1) i hj hi) hf)
+  obtain ⟨E, _, hE, x, hx, hEx⟩ := outage_attest_entry_source clean locks hj hjh hs ho hm
+  rw [← hE]
+  rcases hx with hpx | hxp
+  · exact run_extends_total clean hpx hEx
+  · exact Or.inr (hEx.trans hxp)
+
+open Goldilocks Model in
 /-- A non-genesis justified or finalized root is the entry named by an honest
 attestation from before the cut, below that duty's compatible refined source. -/
 theorem outage_cache_entry_source (clean : CleanRun r) (hout : OutagePolicy r T b₀ b₁)
@@ -451,11 +470,10 @@ theorem outage_cache_pending_compatible (clean : CleanRun r) (hout : OutagePolic
     (locks : OutageLiveFastCompatible r p i) {X : Beacon (Fintype.card V)}
     (hX : X = (Reads.atCut r v i).node.fg.J ∨ X = (Reads.atCut r v i).node.fg.F)
     (nonGenesis : X.root ≠ ep.genesisRoot) : CompatibleNodes r p ⟨X.root, .pending⟩ := by
-  obtain ⟨E, _, hE, x, hx, hEx⟩ := outage_cache_entry_source clean hout hi locks hX nonGenesis
-  rw [← hE]
-  rcases hx with hpx | hxp
-  · exact run_extends_total clean hpx hEx
-  · exact Or.inr (hEx.trans hxp)
+  have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r clean.1
+  obtain ⟨Z, hZ, a, ha, hT, hon⟩ := outage_cache_honest_row hout
+    (hl.cutTime_mono 0 i (Nat.zero_le i) hi) (hl.cutTime_le_horizon i hi) hX nonGenesis
+  exact hT ▸ outage_held_row_pending_compatible clean hi locks hZ ha hon
 
 /-- Restart clears the short-lived vote pools, not the matching envelope and
 positive observation used by FULL domain membership. -/
