@@ -251,7 +251,7 @@ theorem head_held_of_row (hv : (epbsSystem ep V).Valid r) {b g : Time}
 
 /-- **The proposer's held names are backed at a deadline cast.** Let the proposer of slot
 `s + 1`, honest through a voter's cast at the deadline `ts(s+1) + Δ`, have admitted each held
-name of its proposal tally `p` (all of slot `s`) before its proposal event. Then each is
+name of its proposal tally `p` (all of slot `s`) by its proposal event. Then each is
 pooled at the voter's cut before the cast, or capped by two other ballots of its signer
 (`head_held_of_row`), so it counts in any cast input `A` holding that pool. -/
 theorem transport_backed (hv : (epbsSystem ep V).Valid r) {b g : Time}
@@ -259,7 +259,7 @@ theorem transport_backed (hv : (epbsSystem ep V).Valid r) {b g : Time}
     {s i j : Nat} {Q : Beacon (Fintype.card V)} (hQ : Proposed ep r i Q) (hs : Q.slot = s + 1)
     {p : Tally (Fintype.card V)}
     (hrecv : ∀ v ∈ p.heads.held, v.slot = s ∧
-      ∃ k < i, SendOrAdmitAt r (r.2.key Q.proposer) k (.head v))
+      ∃ k ≤ i, SendOrAdmitAt r (r.2.key Q.proposer) k (.head v))
     {y : V} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
     {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h) (hhs : h.slot = s + 1)
     (hy : r.2.point.HonestAt y q.time)
@@ -282,13 +282,13 @@ theorem transport_backed (hv : (epbsSystem ep V).Valid r) {b g : Time}
   have hil : i < r.2.events.length := by
     have := hQ.1
     exact (List.getElem?_eq_some_iff.mp this).1
-  have hki' : evtTime r k ≤ evtTime r i := Family.evtTime_le_evtTime hv hki.le hil
+  have hki' : evtTime r k ≤ evtTime r i := Family.evtTime_le_evtTime hv hki hil
   have hit : evtTime r i = 4 * r.1.ΔAC * Q.slot := by
     simp only [evtTime, Model.Run.cutTime, hQ.1]
     rfl
   rw [hit, hs] at hki'
   have hk0 : 0 ≤ evtTime r k :=
-    hl.cutTime_mono 0 (k + 1) (Nat.zero_le _) (Nat.succ_le_of_lt (lt_trans hki hil))
+    hl.cutTime_mono 0 (k + 1) (Nat.zero_le _) (Nat.succ_le_of_lt (hki.trans_lt hil))
   have hkq : evtTime r k ≤ q.time := by rw [hdl]; push_cast at hki' ⊢; linarith
   have hx : r.2.point.HonestAt (r.2.key Q.proposer) (evtTime r k) :=
     fun hf => hhon (r.2.point.faultyAt_mono hkq hf)
@@ -330,8 +330,11 @@ theorem earlierHeadTransport_of_deadline (hv : (epbsSystem ep V).Valid r) {b g :
     (hcast : ∀ v ∈ p.heads.support, A.headStamp q.frame v < ⊤)
     (hprop : ∀ v ∈ (A.headView q.frame s freeze).support, v ∈ p.heads.held →
       v ∈ p.heads.support) :
-    EarlierHeadTransport p q A s freeze :=
-  ⟨transport_backed hv hrow hQ hs hrecv hq hh hhs hy hhon hdl hb hg hA, hcast, hprop⟩
+    EarlierHeadTransport p q A s freeze := by
+  refine ⟨transport_backed hv hrow hQ hs ?_ hq hh hhs hy hhon hdl hb hg hA, hcast, hprop⟩
+  intro v hv'
+  obtain ⟨hvs, k, hk, ha⟩ := hrecv v hv'
+  exact ⟨hvs, k, hk.le, ha⟩
 
 /-! ### Envelope relay -/
 
