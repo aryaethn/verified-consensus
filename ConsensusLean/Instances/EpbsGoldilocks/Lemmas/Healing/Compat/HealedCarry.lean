@@ -456,13 +456,105 @@ theorem ConfAnchor.before {z : Time} {Q : Lock → Nat → Prop}
   fun l n hl _ _ _ a j ha hjz hlt _ _ q hq hqa aq dq hqd _ =>
     confAnchor_iff.mp h l n hl a j ha hjz hlt q hq hqa aq dq hqd
 
+/-- **Named input: the walk domain up to the lock's PENDING node, from strictly earlier
+events** (`ConfWalkDomainBefore` only up to `⟨l.target.root, PENDING⟩`, which is all the carry
+step reads). -/
+def ConfWalkDomainPending (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) → ∀ x,
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ x →
+          Extends q.frame x ⟨l.target.root, .pending⟩ → dq x
+
+theorem confWalkDomainPending_iff {z : Time} {Q : Lock → Nat → Prop} :
+    ConfWalkDomainPending r z Q ↔ ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) → ∀ x,
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ x →
+          Extends q.frame x ⟨l.target.root, .pending⟩ → dq x := Iff.rfl
+
+/-- **Named input: the walk anchor comparable with the lock's PENDING node, under the node-level
+carry at earlier events** (`ConfAnchorBeforeNode` at `⟨l.target.root, PENDING⟩`). -/
+def ConfAnchorPendingNode (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+        RunExtends r l'.target b.target) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) →
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩ →
+          Extends q.frame aq ⟨l.target.root, .pending⟩ ∨
+            Extends q.frame ⟨l.target.root, .pending⟩ aq
+
+theorem confAnchorPendingNode_iff {z : Time} {Q : Lock → Nat → Prop} :
+    ConfAnchorPendingNode r z Q ↔ ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+      ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+        RunExtends r l'.target b.target) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        ∀ aq dq, q.walkDomain = some (aq, dq) →
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩ →
+          Extends q.frame aq ⟨l.target.root, .pending⟩ ∨
+            Extends q.frame ⟨l.target.root, .pending⟩ aq := Iff.rfl
+
+/-- An extension from a frame node ends at a frame root. -/
+private theorem extends_root_mem_of {n : Nat} {Φ : Frame n} {x y : Node} (h : Extends Φ x y)
+    (hx : ∃ X ∈ Φ.tree, X.root = x.root) : ∃ Y ∈ Φ.tree, Y.root = y.root := by
+  induction h with
+  | refl => exact hx
+  | tail _ e _ =>
+    obtain ⟨B, hB, -, h | ⟨-, C, hC, hCr, -⟩⟩ := e
+    · exact ⟨B, hB, h.2.1.symm⟩
+    · exact ⟨C, hC, hCr⟩
+
+/-- The lock's PENDING node of a root reached in the cast frame is below the lock's target. -/
+private theorem rootPending_extends_target (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j) {a : HeadVote (Fintype.card V)}
+    (hqa : q.emittedHead = some a) {x y : Node}
+    (hFx : Extends q.frame ⟨q.frame.F.root, .pending⟩ x)
+    (hxy : Extends q.frame x ⟨y.root, .pending⟩) : Extends q.frame ⟨y.root, .pending⟩ y := by
+  obtain ⟨-, -, -, -, -, -, hF, -⟩ := castFrame_facts hv hq hqa
+  obtain ⟨B, hB, hBr⟩ := extends_root_mem_of (hFx.trans hxy) ⟨q.frame.F, hF, rfl⟩
+  have h := extends_rootPending hB (show B.root = y.root from hBr)
+  rw [hBr] at h
+  exact h
+
+theorem ConfWalkDomainBefore.pending (hv : (epbsSystem ep V).Valid r) {z : Time}
+    {Q : Lock → Nat → Prop} (h : ConfWalkDomainBefore r z Q) : ConfWalkDomainPending r z Q :=
+  fun l n hl P hP hPr a j ha hjz hlt hlines hprior q hq hqa aq dq hqd x hFx hxb =>
+    confWalkDomainBefore_iff.mp h l n hl P hP hPr a j ha hjz hlt hlines hprior q hq hqa aq dq hqd
+      x hFx (hxb.trans (rootPending_extends_target hv hq hqa hFx hxb))
+
+/-- An anchor comparable with the lock's target, given the floor below it, is comparable with
+the lock's PENDING node, given the floor below that. -/
+private theorem anchor_pending_of_target (hv : (epbsSystem ep V).Valid r) {v : V} {j : Nat}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j) {a : HeadVote (Fintype.card V)}
+    (hqa : q.emittedHead = some a) {aq y : Node}
+    (hFb : Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨y.root, .pending⟩)
+    (h : Extends q.frame ⟨q.frame.F.root, .pending⟩ y →
+      Extends q.frame aq y ∨ Extends q.frame y aq) :
+    Extends q.frame aq ⟨y.root, .pending⟩ ∨ Extends q.frame ⟨y.root, .pending⟩ aq := by
+  obtain ⟨-, -, -, -, -, hRoot, -, -⟩ := castFrame_facts hv hq hqa
+  have hbl := rootPending_extends_target hv hq hqa .refl hFb
+  exact comparable_of_extends hRoot (h (hFb.trans hbl)) hbl
+
 open Family FGProjection.RunCuts in
 /-- The carry step from a majority cover, for an anchor input under an extra cut condition `E`
 (`True` for `ConfAnchorBefore`, the node-level carry at earlier events for
 `ConfAnchorBeforeNode`). -/
 private theorem lockCarry_of_cover_gen (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {z : Time} {Q : Lock → Nat → Prop} (E : Nat → Prop)
-    (hFG : FGAtCast r z Q) (hDom : ConfWalkDomainBefore r z Q)
+    (hFG : FGAtCast r z Q) (hDom : ConfWalkDomainPending r z Q)
     (hAnc : ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
       ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
       (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
@@ -470,8 +562,9 @@ private theorem lockCarry_of_cover_gen (hv : (epbsSystem ep V).Valid r)
       E j →
       ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
         ∀ aq dq, q.walkDomain = some (aq, dq) →
-          Extends q.frame ⟨q.frame.F.root, .pending⟩ l.target →
-          Extends q.frame aq l.target ∨ Extends q.frame l.target aq)
+          Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩ →
+          Extends q.frame aq ⟨l.target.root, .pending⟩ ∨
+            Extends q.frame ⟨l.target.root, .pending⟩ aq)
     (hC : MajorityCastCover r z Q) :
     ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
       ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
@@ -544,9 +637,11 @@ private theorem lockCarry_of_cover_gen (hv : (epbsSystem ep V).Valid r)
     simp only [List.head?_cons, Option.bind_some] at hw
     exact ⟨_, _, hw.symm⟩
   have hAq := walkInput_anchor hWI hqd
-  have hAnchor := comparable_of_extends hRoot
-    (hAnc l n hl P hP hPr a j ha hjz hlt hlinesQ hprior hEj q hq hqa aq dq hqd
-      (hFb.trans hbl)) hbl
+  have hPr' : (eraseBlock P).root = l.target.root := hPr
+  have hAnchor : Extends q.frame aq ⟨(eraseBlock P).root, .pending⟩ ∨
+      Extends q.frame ⟨(eraseBlock P).root, .pending⟩ aq := by
+    rw [hPr']
+    exact hAnc l n hl P hP hPr a j ha hjz hlt hlinesQ hprior hEj q hq hqa aq dq hqd (hPr' ▸ hFb)
   rw [hAq] at hAnchor
   have hWalk : ∀ a' d, (AC.walk (Family.params (Reads.atCut r v j)) A q.frame q.time
       false).1.tallies.head?.bind Tally.walkDomain = some (a', d) →
@@ -556,8 +651,8 @@ private theorem lockCarry_of_cover_gen (hv : (epbsSystem ep V).Valid r)
     rw [hWI] at hd
     simp only [List.head?_cons, Option.bind_some] at hd
     change q.walkDomain = some (a', d) at hd
-    exact confWalkDomainBefore_iff.mp hDom l n hl P hP hPr a j ha hjz hlt hlinesQ hprior q hq hqa
-      a' d hd x hFx (hxb.trans hbl)
+    exact confWalkDomainPending_iff.mp hDom l n hl P hP hPr a j ha hjz hlt hlinesQ hprior q hq
+      hqa a' d hd x hFx (hPr' ▸ hxb)
   have hbs : (eraseBlock P).slot < (Family.params (Reads.atCut r v j)).slot q.time :=
     h2 ▸ hPs
   obtain ⟨S, hS, hCount⟩ := majorityCastCover_iff.mp hC l n hl hg0 P hP hPr a j ha hjz hlt hlinesQ
@@ -581,9 +676,11 @@ theorem lockCarryCore_of_majorityCover_before (hv : (epbsSystem ep V).Valid r)
     (hAnc : ConfAnchorBefore r z Q)
     (hC : MajorityCastCover r z Q) : LockCarryCore r z Q := by
   refine lockCarryCore_iff.mpr fun l n hl P hP hPr a j ha hjz hlt hlinesQ hprior =>
-    lockCarry_of_cover_gen hv hnc (fun _ => True) hFG hDom
-      (fun l n hl P hP hPr a j ha hjz hlt hlinesQ hprior _ =>
-        confAnchorBefore_iff.mp hAnc l n hl P hP hPr a j ha hjz hlt hlinesQ hprior)
+    lockCarry_of_cover_gen hv hnc (fun _ => True) hFG (hDom.pending hv)
+      (fun l n hl P hP hPr a j ha hjz hlt hlinesQ hprior _ q hq hqa aq dq hqd hFb =>
+        anchor_pending_of_target hv hq hqa hFb
+          (confAnchorBefore_iff.mp hAnc l n hl P hP hPr a j ha hjz hlt hlinesQ hprior q hq hqa
+            aq dq hqd))
       hC l n hl P hP hPr a j ha hjz hlt hlinesQ hprior trivial
 
 /-- **Named input: the walk anchor under the node-level carry at earlier events**
@@ -619,6 +716,12 @@ theorem ConfAnchorBefore.node {z : Time} {Q : Lock → Nat → Prop}
   fun l n hl P hP hPr a j ha hjz hlt hlines hprior _ =>
     confAnchorBefore_iff.mp h l n hl P hP hPr a j ha hjz hlt hlines hprior
 
+theorem ConfAnchorBeforeNode.pending (hv : (epbsSystem ep V).Valid r) {z : Time}
+    {Q : Lock → Nat → Prop} (h : ConfAnchorBeforeNode r z Q) : ConfAnchorPendingNode r z Q :=
+  fun l n hl P hP hPr a j ha hjz hlt hlines hprior hnode q hq hqa aq dq hqd hFb =>
+    anchor_pending_of_target hv hq hqa hFb (confAnchorBeforeNode_iff.mp h l n hl P hP hPr a j ha
+      hjz hlt hlines hprior hnode q hq hqa aq dq hqd)
+
 /-- **The carry step under the node-level hypothesis** (`LockCarryCore` whose step also receives
 the node-level carry of `Q` at earlier events, for the combined beacon and status induction). -/
 def LockCarryCoreNode (r : (epbsSystem ep V).Run) (z : Time) (Q : Lock → Nat → Prop) : Prop :=
@@ -641,7 +744,18 @@ theorem lockCarryCoreNode_of_majorityCover_before (hv : (epbsSystem ep V).Valid 
     (hFG : FGAtCast r z Q) (hDom : ConfWalkDomainBefore r z Q)
     (hAnc : ConfAnchorBeforeNode r z Q)
     (hC : MajorityCastCover r z Q) : LockCarryCoreNode r z Q :=
-  lockCarry_of_cover_gen hv hnc _ hFG hDom (confAnchorBeforeNode_iff.mp hAnc) hC
+  lockCarry_of_cover_gen hv hnc _ hFG (hDom.pending hv)
+    (confAnchorPendingNode_iff.mp (hAnc.pending hv)) hC
+
+/-- **The node-level carry step from a majority cover, with the PENDING-line inputs**: the walk
+domain up to `⟨l.target.root, PENDING⟩` (`ConfWalkDomainPending`) and the anchor compared with
+that node (`ConfAnchorPendingNode`). -/
+theorem lockCarryCoreNode_of_majorityCover_pending (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {z : Time} {Q : Lock → Nat → Prop}
+    (hFG : FGAtCast r z Q) (hDom : ConfWalkDomainPending r z Q)
+    (hAnc : ConfAnchorPendingNode r z Q)
+    (hC : MajorityCastCover r z Q) : LockCarryCoreNode r z Q :=
+  lockCarry_of_cover_gen hv hnc _ hFG hDom (confAnchorPendingNode_iff.mp hAnc) hC
 
 /-- **The carry step from a majority cover** (`lockCarryCore_of_majorityCover_before` with the
 walk domain and anchor unconditional). For any family: the cast
