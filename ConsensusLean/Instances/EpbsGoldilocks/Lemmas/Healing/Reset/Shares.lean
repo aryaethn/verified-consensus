@@ -73,6 +73,14 @@ private theorem signAt_of_release {v j t} {o : Wire.Object (Fintype.card V)} {a}
   simp only [eventLog, he, CallLog.tickLog, hawake, ↓reduceIte]
   exact List.mem_append_left _ hlog
 
+/-- A held row of a horizon-honest signer was signed by it at this event or earlier. -/
+theorem signAt_of_held_row (hv : (epbsSystem ep V).Valid r) {y i B row}
+    (hB : B ∈ (Reads.atCut r y (i + 1)).node.fg.tree) (ha : row ∈ B.fgPayload)
+    (hh : r.2.point.HonestAt (r.2.key row.val) r.2.horizon) :
+    ∃ j ≤ i, SignAt r (r.2.key row.val) j row := by
+  obtain ⟨j, hj, t, o, hs, ho, hm⟩ := signed_release_of_held_row hv hB ha hh
+  exact ⟨j, hj, signAt_of_release hs ho hm⟩
+
 /-- A member of the finite honest snapshot is bounded by the snapshot height. -/
 theorem hmax_at_resetCut_le_resetHeight {y : V} (hy : r.2.point.HonestAt y (resetCut r g)) :
     (Reads.atCut r y (((epbsSystem ep V).trace r).endCut (resetCut r g))).node.fg.hmax ≤
