@@ -538,7 +538,8 @@ theorem regular_gate_logged (hv : (epbsSystem ep V).Valid r) {y : V} (s : Nat) {
 
 /-- Pre-stop service supplies retained ballots in the gate's actual input.
 The gate itself can occur after the stop; the delivery deadline cannot. -/
-theorem regular_head_retained (hv : (epbsSystem ep V).Valid r) (pre : ACServiceBefore r b₀)
+theorem regular_head_retained {b₀ : Time} (hv : (epbsSystem ep V).Valid r)
+    (pre : ACServiceBefore r b₀)
     {x y : V} {i j : Nat} {v : HeadVote (Fintype.card V)}
     {e : LogEntry (Family.params (Reads.atCut r y j))}
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
