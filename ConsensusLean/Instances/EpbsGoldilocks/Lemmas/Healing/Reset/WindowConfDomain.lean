@@ -97,19 +97,22 @@ private theorem root_of_extends_right {n : Nat} {Φ : Frame n} {a b : Node}
     · exact ⟨C, hC, hCr⟩
 
 open Goldilocks in
-/-- **The walk domain up to a written fast lock's PENDING node, in a frame window.** In a healthy
-run with network service and committees honest at half from slot `σ`, inside a frame window over
-`[ts(s₀), ts(N) + 2Δ]` that starts `4Δ` after stabilisation and covers `z`, given an honest
-proposal of slot in `[s₀, σ]` whose honest deadline casts target it, every cast before `z` of a
-later slot holds in its walk domain the line up to each written fast lock's PENDING node. -/
-theorem confWalkDomainPending_writtenLock {g z : Time} {σ s₀ N M : Nat} {top : Prop}
-    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g z)
-    (hzH : z ≤ r.2.horizon) (hCH : CommitteeHonestHalf r σ)
+/-- **The walk domain up to a lock's PENDING node, in a frame window, from its counted ballot.**
+For a lock family `Q` whose locks have slot at least `σ` and a horizon-honest counted ballot of
+their slot run-above their target (`hQ`): in a healthy run with network service, inside a frame
+window over `[ts(s₀), ts(N) + 2Δ]` that starts `4Δ` after stabilisation and covers `z`, given an
+honest proposal of slot in `[s₀, σ]` whose honest deadline casts target it, every cast before `z`
+of a later slot holds in its walk domain the line up to each lock's PENDING node. -/
+theorem confWalkDomainPending_of_counted {g z : Time} {σ s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} {Q : Lock → Nat → Prop} (hh : HealthyRun r g)
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon)
+    (hQ : ∀ l n, Q l n → σ ≤ l.slot ∧ ∃ c ic, EmittedAt r c ic ∧ c.slot = l.slot ∧
+      RunExtends r l.target c.target ∧ r.2.point.HonestAt (r.2.key c.signer) r.2.horizon)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hzN : z ≤ slotStart r N + 2 * r.1.ΔAC)
     (hseed : ∃ i B, HonestProposal r i B ∧ HeadsTargetProposal r B ∧ s₀ ≤ B.slot ∧
       B.slot ≤ σ) :
-    ConfWalkDomainPending r z (WrittenLock r σ z) := by
+    ConfWalkDomainPending r z Q := by
   rw [confWalkDomainPending_iff]
   intro l n hl P hP hPr a j ha hjz hlt _ _ q hq hqa aq dq hd x hFx hxl
   obtain ⟨i', B, hB, hcasts, hBs₀, hBσ⟩ := hseed
@@ -121,7 +124,7 @@ theorem confWalkDomainPending_writtenLock {g z : Time} {σ s₀ N M : Nat} {top 
   have hcoh := honestBlocks_coherent hh.1
   have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
     (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
-  have hσl : σ ≤ l.slot := hl.2.2.1
+  obtain ⟨hσl, c, ic, hc, hcs, hlc, hch⟩ := hQ l n hl
   -- the cast
   obtain ⟨⟨-, hjl, -⟩, -, hjlo, -⟩ := head_cast_sends hv hq hqa
   obtain ⟨q₀, hq₀, hq₀a, hq₀h⟩ := emittedAt_iff.mp ha
@@ -140,7 +143,6 @@ theorem confWalkDomainPending_writtenLock {g z : Time} {σ s₀ N M : Nat} {top 
   have hsl : (a.slot : Time) = ((a.slot - 1 : Nat) : Time) + 1 := by
     exact_mod_cast (show a.slot = (a.slot - 1) + 1 by omega)
   -- the counted ballot and the seed below it
-  obtain ⟨-, c, ic, -, hc, hcs, hlc, -, hch⟩ := writtenLock_counted hv hnc hzH hCH hl
   have hBpos : 0 < B.slot := by
     by_contra! h0
     have h1 := hsm hBs₀
@@ -264,6 +266,20 @@ theorem confWalkDomainPending_writtenLock {g z : Time} {σ s₀ N M : Nat} {top 
     exact hdom B (proposal_lineHeight hW hh hB hBlo hBhi) hFB
       ⟨xB, iB, hiB, hxiB, hBiB, B.slot, by omega, htB⟩ (by omega) x hFx
       (hxl.trans hRBf)
+
+/-- **The walk domain up to a written fast lock's PENDING node, in a frame window**
+(`confWalkDomainPending_of_counted` with `writtenLock_counted`). -/
+theorem confWalkDomainPending_writtenLock {g z : Time} {σ s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g z)
+    (hzH : z ≤ r.2.horizon) (hCH : CommitteeHonestHalf r σ)
+    (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
+    (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hzN : z ≤ slotStart r N + 2 * r.1.ΔAC)
+    (hseed : ∃ i B, HonestProposal r i B ∧ HeadsTargetProposal r B ∧ s₀ ≤ B.slot ∧
+      B.slot ≤ σ) :
+    ConfWalkDomainPending r z (WrittenLock r σ z) :=
+  confWalkDomainPending_of_counted hh hnet hzH (fun l n hl => by
+    obtain ⟨-, c, ic, -, hc, hcs, hlc, -, hch⟩ := writtenLock_counted hh.1.1 hh.1.2 hzH hCH hl
+    exact ⟨hl.2.2.1, c, ic, hc, hcs, hlc, hch⟩) hW hg hzN hseed
 
 end Consensus.EpbsGoldilocks
 
