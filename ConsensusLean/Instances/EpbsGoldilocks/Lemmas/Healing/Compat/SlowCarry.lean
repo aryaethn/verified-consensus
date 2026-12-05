@@ -871,6 +871,37 @@ theorem firstSuccessor_olderLock_comparable {V : Type} [Fintype V] [DecidableEq 
       ((emittedAt_time hv hb).1.trans hjz)
   exact olderLock_comparable_of_savedRead hv hnc hD.2.2.2.1.1 hw hr hy hg hz
 
+open Family in
+/-- A pre-cast lock has an honest writing read, whether it came from the cut
+before the event or from a regular or optimistic call within the event. -/
+theorem castLock_writtenBy {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j : Nat} (hj : j < r.2.events.length)
+    (hh : r.2.point.HonestAt v (r.2.cutTime (j + 1))) {l : Lock}
+    (hOrigin :
+      (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧
+        l₀.expiry = l.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target) ∨
+      ∃ q ∈ Reads.talliesAt r v j, q.slot = l.slot ∧ ReadPooled r v j q ∧
+        ∃ x, Compat.Confirms (params (Reads.atCut r v j)) q x ∧
+          LocalExtends (Reads.atCut r v (j + 1)) l.target x) :
+    ∃ i q x, WrittenBy r l (j + 1) v i q x := by
+  have hsub := store_subset_honestBlocks hv hj hh
+  have hF := (Goldilocks.Store.cache_invariants _ _ _ _
+    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v (j + 1))).1).1
+  have toRun {x y : Node} (h : LocalExtends (Reads.atCut r v (j + 1)) x y) :
+      RunExtends r x y := runExtends_of_local hsub (hsub hF) h
+  rcases hOrigin with ⟨l₀, hl₀, hs, -, -, hp⟩ | ⟨q, hq, hs, hPool, x, hc, hp⟩
+  · have hh₀ : r.2.point.HonestAt v (r.2.cutTime j) :=
+      fun h => hh (r.2.point.faultyAt_mono (cutTime_le hv (Nat.le_succ j) hj) h)
+    obtain ⟨i, hi, q, hq, hqs, hPool, -, x, hc, hx⟩ := writer_atCut v j l₀ hl₀
+    have hsub₀ := store_subset_honestBlocks hv hj.le hh₀
+    obtain ⟨R, hR, -⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v j)).2.2.1 l₀ hl₀
+    have hih : r.2.point.HonestAt v (r.2.cutTime (i + 1)) :=
+      fun h => hh₀ (r.2.point.faultyAt_mono (cutTime_le hv hi hj.le) h)
+    exact ⟨i, q, x, writtenBy_iff.mpr ⟨by omega, by omega, hih, hq, hqs.trans hs, hPool, hc,
+      runExtends_trans (toRun hp) (runExtends_of_local hsub₀ (hsub₀ hR) hx)⟩⟩
+  · exact ⟨j, q, x, writtenBy_iff.mpr ⟨Nat.lt_succ_self j, hj, hh, hq, hs, hPool, hc, toRun hp⟩⟩
+
 open Classical in
 /-- The first-transfer walk needs a strict majority of its participants, not half of the
 committee, once the saved-window argument supplies compatibility of all live stored locks. -/
