@@ -2,6 +2,8 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -157,14 +159,19 @@ theorem regularRead_of_saved_gate {V : Type} [Fintype V] [DecidableEq V] {ep : E
       (⟨.regular, Φ, t, s, { A.headView Φ s ⊤ with support :=
         (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support }, none, none, none⟩ : Tally sp.n)
         ∈ Reads.talliesAt r v i) :
-    ∃ q, RegularRead r v i q s x := by
+    let L := Reads.atCut r v i
+    let sp := params L
+    let A := eraseState L.node.ac
+    let Φ := eraseFrame (Goldilocks.Node.frame L.node)
+    ∃ q, RegularRead r v i q s x ∧
+      q.heads.support = (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support := by
   let L := Reads.atCut r v i
   let A := eraseState L.node.ac
   let Φ := eraseFrame (Goldilocks.Node.frame L.node)
   let sp := params L
   let q : Tally sp.n := ⟨.regular, Φ, t, s, { A.headView Φ s ⊤ with support :=
     (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support }, none, none, none⟩
-  refine ⟨q, regularRead_iff.mpr ⟨hi, hv, hTally, rfl, rfl, ?_⟩⟩
+  refine ⟨q, regularRead_iff.mpr ⟨hi, hv, hTally, rfl, rfl, ?_⟩, rfl⟩
   change _ = (AC.regular sp A Φ t s).saved s at hGate
   rwa [hGate, AC.regular_saved_tally, Function.update_self] at hx
 
@@ -362,31 +369,60 @@ theorem slowCarry_castFinalized_split {V : Type} [Fintype V] [DecidableEq V]
     exact ht
   have hsub := store_subset_honestBlocks hv (emittedAt_lt_length hv hb) (ht ▸ hHon)
   have hcoh := heldBlocks_coherent hv hnc
-  obtain ⟨st, hst, hStore, -, -, -, hF, hAnchor⟩ := castFrame_facts hv hQ hQb
-  obtain ⟨A, -, -, -, -, -, -, -, -, -, -, ⟨self, e, he, hm⟩, -⟩ :=
-    walkInput_of_head_cast r hv hQ hQb
-  obtain ⟨B, hB, hBr⟩ := tryHead_target_root A Q.frame Q.time self hF e he b hm
+  obtain ⟨st, hr, -, hst, -, hStore, -⟩ := castStore_of_cast hQ hQb
   have hFroot : st.F.root = Q.frame.F.root := by rw [hst]; rfl
-  have hFm : st.F ∈ (Reads.atCut r (r.2.key b.signer) (j + 1)).node.fg.tree := by
-    rw [hst] at hF
-    obtain ⟨G, hG, -⟩ := hF
-    by_cases h : st.F = G
-    · exact h ▸ hStore hG.1
-    · exact hStore (Goldilocks.Anc.mem hG.2 h).1
+  have hFm := hStore (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
   have hFH := hsub hFm
   rcases hComp st.F hFH hFroot with hXF | hFX
-  · left
-    obtain ⟨G, hG, hGr, D, hD, hDr, hGD⟩ := ballotAbove_iff.mp
-      (ballotAbove_of_cast hv hnc hQ hQb hHon hFH hF hFroot.symm
-        (hAnchor _ ⟨B, hB, hBr⟩))
-    have hG' : G = st.F := hcoh.1 (honestBlocks_subset_held hG)
-      (honestBlocks_subset_held hFH) hGr
-    exact ballotAbove_iff.mpr ⟨P, hP, rfl, D, hD, hDr, hPX.trans (hXF.trans (hG' ▸ hGD))⟩
+  · exact Or.inl (ballotAbove_of_le_castF hv hQ hQb hHon hst hStore hP (hPX.trans hXF))
   · right
     intro F hFmem hFr
     have hEq : F = st.F := hcoh.1 (honestBlocks_subset_held (hsub hFmem))
       (honestBlocks_subset_held hFH) (hFr.trans hFroot.symm)
     exact hEq ▸ hFX
+
+open Family Goldilocks.AC in
+/-- The first-successor relay only needs the block before freeze; the samples
+needed along its FULL line then precede the cast's observation deadline. -/
+theorem slowCarry_full_line_ready {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {b : HeadVote (Fintype.card V)} {j k : Nat} {Q : Tally (Fintype.card V)}
+    (hQ : Q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hQb : Q.emittedHead = some b)
+    (hHon : r.2.point.HonestAt (r.2.key b.signer) Q.time) (hs : 0 < b.slot)
+    {P : Beacon (Fintype.card V)} (hkj : k ≤ j)
+    (hP : P ∈ (Reads.atCut r (r.2.key b.signer) k).node.fg.tree)
+    (hk : r.2.cutTime k < 4 * r.1.ΔAC * (b.slot - 1 : Nat) + 3 * r.1.ΔAC)
+    {A : State (Fintype.card V)}
+    (hEnv : ∀ x ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.envelopes, x ∈ A.envelopes)
+    (hObs : ∀ x ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.observations, x ∈ A.observations) :
+    let sp := params (Reads.atCut r (r.2.key b.signer) j)
+    ∀ B ∈ Q.frame.tree, Extends Q.frame ⟨B.root, .full⟩ ⟨P.root, .pending⟩ →
+      ReadyPayload B A.holds (fun p => ∃ τ < sp.ts (sp.slot Q.time) + sp.Δ,
+        (⟨p.slot, p.root, p.payload⟩, τ) ∈ A.observations) id := by
+  intro sp B hB hpath
+  obtain ⟨-, hfreeze, hdl⟩ := cast_times hv hQ hQb hs
+  have hj := emittedAt_lt_length hv (emittedAt_iff.mpr ⟨Q, hQ, hQb, hHon⟩)
+  obtain ⟨-, -, P', u, τ, hBind, hP', -, hτ, hτle⟩ :=
+    full_line_observations hv hj hkj hQ hP hEnv hObs hB hpath
+  exact ⟨P', ⟨u, hP'⟩, hBind, τ, hτle.trans_lt ((hk.trans_eq hfreeze.symm).trans hdl), hτ⟩
+
+open Family in
+/-- An ancestor of a relayed supporter is already stored at that supporter's early cut.
+It does not need its own acceptance stamp or a separate relay. -/
+theorem slowCarry_ancestor_before_freeze {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {v : V} {j s : Nat}
+    {P B : Beacon (Fintype.card V)} (hPB : Goldilocks.Anc (HonestBlocks r) P B)
+    (hB : ∃ k ≤ j, B ∈ (Reads.atCut r v k).node.fg.tree ∧
+      r.2.cutTime k < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) :
+    ∃ k ≤ j, P ∈ (Reads.atCut r v k).node.fg.tree ∧
+      r.2.cutTime k < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC := by
+  obtain ⟨k, hkj, hkB, hkt⟩ := hB
+  have hAnc := store_anc_of_held_anc (heldBlocks_coherent hv hnc)
+    (Goldilocks.Anc.mono honestBlocks_subset_held hPB) hkB
+  by_cases h : P = B
+  · exact ⟨k, hkj, h ▸ hkB, hkt⟩
+  · exact ⟨k, hkj, (Goldilocks.Anc.mem hAnc h).1, hkt⟩
 
 end Consensus.EpbsGoldilocks
 
