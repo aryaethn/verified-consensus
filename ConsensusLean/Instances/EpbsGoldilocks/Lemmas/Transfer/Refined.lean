@@ -1634,12 +1634,11 @@ theorem parentViable_iff_of_earlier {n s : Nat} {Φ Ψ : Frame n} {B : Beacon n}
       ⟨hCΨ, (hΨ.2 C hCΨ B hBΨ hpar).le.trans hs⟩)).1
     exact ⟨C, (hHeads C hCΦ hCΨ).mpr hC, hpar⟩
 
-/-- Unlike FULL and EMPTY, a PENDING competitor that is itself viable needs no
+/-- Unlike FULL and EMPTY, a PENDING competitor on a viable branch needs no
 payload or binding witness to enter the unrestricted proposer domain. -/
-theorem proposer_pending_domain_of_viableHead {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+theorem proposer_pending_domain_of_viableTree {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
     {P : State sp.n} (hP : WalkInput sp q true P) {a d} (hd : q.walkDomain = some (a, d))
-    {C : Beacon sp.n} (hC : C ∈ q.frame.tree) (hFC : q.frame.Anc q.frame.F C)
-    (hV : C ∈ q.frame.viableHeads) : d ⟨C.root, .pending⟩ := by
+    {C : Beacon sp.n} (hC : C ∈ q.frame.viableTree q.frame.tree) : d ⟨C.root, .pending⟩ := by
   unfold WalkInput at hP
   have hD := congrArg Tally.walkDomain (List.cons.inj hP).1
   change some _ = q.walkDomain at hD
@@ -1647,8 +1646,25 @@ theorem proposer_pending_domain_of_viableHead {sp : Goldilocks.AC.ACParams} {q :
   obtain ⟨_, hdom⟩ := Prod.mk.inj (Option.some.inj hD)
   rw [← hdom]
   simp only [true_or, ite_true, and_true]
-  exact ⟨C, Goldilocks.Frame.mem_viableTree_iff.mpr ⟨hC, hFC, C, hC, hV, .refl⟩,
-    rfl, Or.inl rfl⟩
+  exact ⟨C, hC, rfl, Or.inl rfl⟩
+
+/-- Reflect a competitor with an earlier viable witness, not necessarily a viable head
+itself. A witness in the new slot is deliberately outside this transfer. -/
+theorem earlier_viableTree_of_witness {n s : Nat} {Φ Ψ : Frame n}
+    (hΦ : Goldilocks.Coherent Φ.tree) (hΨ : ∀ B ∈ Ψ.tree, Ψ.Anc Ψ.F B)
+    (hTree : ∀ B ∈ Φ.tree, B.slot ≤ s → B ∈ Ψ.tree)
+    {C W : Beacon n} (hC : C ∈ Φ.tree) (hW : W ∈ Φ.tree) (hWs : W.slot ≤ s)
+    (hCW : Φ.Anc C W) (hV : W ∈ Ψ.viableHeads) : C ∈ Ψ.viableTree Ψ.tree := by
+  have hC' := hTree C hC ((hCW.slot_le hΦ).1.trans hWs)
+  have hW' := hTree W hW hWs
+  have transport {D : Beacon n} (h : Φ.Anc C D) (hDs : D.slot ≤ s) : Ψ.Anc C D := by
+    induction h with
+    | refl => exact .refl
+    | tail _ hEdge ih =>
+      obtain ⟨hB, hD, hpar⟩ := hEdge
+      have hBs := (hΦ.2 _ hB _ hD hpar).le.trans hDs
+      exact (ih hBs).tail ⟨hTree _ hB hBs, hTree _ hD hDs, hpar⟩
+  exact Goldilocks.Frame.mem_viableTree_iff.mpr ⟨hC', hΨ C hC', W, hW', hV, transport hCW hWs⟩
 
 end Consensus.EpbsGoldilocks
 
