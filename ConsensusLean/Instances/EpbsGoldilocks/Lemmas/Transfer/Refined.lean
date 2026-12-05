@@ -5,6 +5,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Heali
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
 public import ConsensusLean.Instances.Goldilocks.Milestones.Spec.Common.Tree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
@@ -2143,9 +2144,17 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
     (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ k + 1)
     (hUnique : ∀ X ∈ q.frame.tree, X.slot = k + 1 → X = Q)
     (hView : ScoreViewAgree p.heads q.heads)
-    (hFinalized : Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨Q.root, .pending⟩)
+    (hCastRooted : ∀ X ∈ q.frame.tree, q.frame.Anc q.frame.F X)
+    (hCastBound : BoundTree q.frame.tree)
     (hLocks : ∀ l ∈ A.locks, sp.slot q.time ≤ l.expiry →
       (∃ B ∈ q.frame.tree, B.root = l.target.root) → Extends q.frame l.target ⟨Q.root, .pending⟩)
+    (hProposal : AC.uniqueProposal sp A q.frame (sp.slot q.time) Q)
+    (hReady : ∀ B ∈ q.frame.tree, Extends q.frame ⟨B.root, .full⟩ ⟨Q.root, .pending⟩ →
+      ReadyPayload B A.holds A.sampled id)
+    (hFrozenViable : ∃ W ∈ q.frame.viableHeads, W ∈ q.frame.tree ∧ q.frame.Anc Q W ∧
+      (A.targetStamp ⟨W.root, .pending⟩ < Goldilocks.AC.ETime.of
+        (Goldilocks.AC.freeze sp (sp.slot q.time)) ∨
+        ∃ C ∈ q.frame.tree, C.slot = sp.slot q.time ∧ q.frame.Anc W C))
     (hPrefixStatus : ∀ B C st, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C st →
       Extends q.frame aq ⟨B.root, st⟩ → Extends q.frame ⟨C.root, .pending⟩ ap →
       chooseStatus q.frame aq (sp.slot q.time) B q.heads
@@ -2153,8 +2162,8 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
     (hPrefixChild : ∀ B C st, B ∈ q.frame.tree → C ∈ q.frame.tree → ChildBinds B C st →
       Extends q.frame aq ⟨B.root, st⟩ → Extends q.frame ⟨C.root, .pending⟩ ap →
       let score (D : Beacon sp.n) := q.heads.score (Extends q.frame ⟨D.root, .pending⟩) true
-      (dq ⟨C.root, .pending⟩ ∧ (B ∉ q.frame.viableHeads ∨ C.slot = sp.slot q.time ∨
-        q.heads.participants.card < 2 * score C)) ∧
+      (B ∉ q.frame.viableHeads ∨ C.slot = sp.slot q.time ∨
+        q.heads.participants.card < 2 * score C) ∧
       ∀ D ∈ q.frame.tree, ChildBinds B D st → D ≠ C → score D < score C)
     (hPrefixEnd : ∀ B ∈ q.frame.tree, ap.root = B.root → ap.status ≠ .pending →
       chooseStatus q.frame aq (sp.slot q.time) B q.heads
@@ -2165,14 +2174,20 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
       Extends q.frame aq ⟨B.root, st⟩ → Extends q.frame ap ⟨B.root, st⟩ →
       Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩ →
       chooseStatus q.frame aq (k + 1) B q.heads (AC.splitCount sp A q.frame (k + 1) false B)
-        dq A.holds id = st ∧ dq ⟨C.root, .pending⟩) :
+        dq A.holds id = st) :
     (AC.walk sp A q.frame q.time false).2.1 = ⟨Q.root, .pending⟩ := by
   have hpDom : (AC.walk sp P p.frame p.time true).1.tallies.head?.bind Tally.walkDomain =
       some (ap, dp) := by rw [show _ = _ from hP]; exact hp
   have hqDom : (AC.walk sp A q.frame q.time false).1.tallies.head?.bind Tally.walkDomain =
       some (aq, dq) := by rw [show _ = _ from hA]; exact hq
   have hViews := (walk_head_eq hA hq).1.symm
+  have hFinalized := anchored_of_bound hCastRooted hCastBound
+    (y := ⟨Q.root, .pending⟩) ⟨Q, hQ, rfl⟩
   have hAnchor := walk_anchor_below hA hq hFinalized hLocks
+  have hDomain (C : Beacon sp.n) (hC : C ∈ q.frame.tree)
+      (hCQ : Extends q.frame ⟨C.root, .pending⟩ ⟨Q.root, .pending⟩) : dq ⟨C.root, .pending⟩ :=
+    cast_domain_of_proposal_line hA hq hFin hΦ.1 hFq hProposal hReady hFrozenViable _
+      (anchored_of_bound hCastRooted hCastBound ⟨C, hC, rfl⟩) hCQ
   have earlier : ∀ X ∈ q.frame.tree, X.slot < k + 1 → X ∈ p.frame.tree := fun X hX hXs =>
     (hTree.ge ⟨hX, Nat.lt_succ_iff.mp hXs⟩).1
   have hRs := Nat.lt_succ_iff.mp (hBindQ.2.1.trans_eq hQs)
@@ -2185,8 +2200,10 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
     rcases extends_total hΦ.1 hProposerLine hAnchor with h | h
     · exact h.trans (recorded_anchor_extends hFq hqDom)
     · obtain ⟨B, hB, hBr⟩ := root_of_extends_left ⟨Q, hQ, rfl⟩ hProposerLine
-      exact walk_through hA hq hFin hΦ.1 hB hBr.symm h hPrefixStatus hPrefixChild
-        (hPrefixEnd B hB hBr.symm)
+      refine walk_through hA hq hFin hΦ.1 hB hBr.symm h hPrefixStatus ?_ (hPrefixEnd B hB hBr.symm)
+      intro X C st hX hC hBind hCast hCap
+      obtain ⟨hGate, hBest⟩ := hPrefixChild X C st hX hC hBind hCast hCap
+      exact ⟨⟨hDomain C hC (hCap.trans hProposerLine), hGate⟩, hBest⟩
   refine walk_eq_pending_of_checkpoint hFin hΦ.1 hFq hQ (hQs.trans hCastTime.symm)
     (by simpa only [hQs] using hSlots) ?_ (fun _ => ap)
     (fun _ _ _ => ⟨hProposerLine, hProposerReach⟩) ?_
@@ -2196,8 +2213,8 @@ theorem walk_eq_pending_of_proposer_comparisons {sp : Goldilocks.AC.ACParams} {p
   intro a d hd B C st hB hC hBind hCast hProposer hCQ
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hd.symm.trans hqDom))
   rw [hViews, hQs]
-  obtain ⟨hst, hCd⟩ := hStatus B C st hB hC hBind hCast hProposer hCQ
-  refine ⟨hst, ?_⟩
+  have hCd := hDomain C hC hCQ
+  refine ⟨hStatus B C st hB hC hBind hCast hProposer hCQ, ?_⟩
   have hSupport := tally_proposer_support sp P hP hTime
   rcases (hSlots C hC).lt_or_eq with hCs | hCs
   · have hCs' := Nat.lt_succ_iff.mp hCs
