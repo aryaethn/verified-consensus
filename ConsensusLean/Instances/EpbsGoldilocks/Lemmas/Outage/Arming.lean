@@ -284,6 +284,47 @@ theorem refinedTip_extends_of_armed_lock {sp : Goldilocks.AC.ACParams} {A : Stat
     (ham.trans (live_le_anchor hTree hRoot (live_comparable_of_chain hRoot hChain) hm))
 
 open Classical in
+/-- A holder whose stored lock survives live projection and the preceding
+batch's unlock starts its actual voter walk at or above the protected node. -/
+theorem outage_walk_extends_of_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {a : Node} {l : Lock}
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (hChain : LockChain Φ A) (hF : Φ.F ∈ Φ.tree) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
+    (hAnch : ∀ x : Node, (∃ B ∈ Φ.tree, B.root = x.root) → Extends Φ ⟨Φ.F.root, .pending⟩ x)
+    (hDomain : domain sp A Φ Φ.tree a)
+    (hl : l ∈ A.locks) (hExpiry : sp.slot t ≤ l.expiry) (hal : Extends Φ a l.target)
+    (hcount : 2 * ((views sp A Φ t false).participants.filter fun i =>
+      1 < ((views sp A Φ t false).held.filter fun v => v.signer = i).card ∨
+        ∃ v ∈ (views sp A Φ t false).support, v.signer = i ∧
+        ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card < sp.committeeSize) :
+    Extends Φ a (walk sp A Φ t false).2.1 := by
+  let D := views sp A Φ t false
+  let U := unlock sp A Φ t D (sp.slot t - 1)
+  have hr := root_of_extends ⟨Φ.F, hF, rfl⟩ hFa
+  obtain ⟨k, hk, _, _, hke, hak⟩ :=
+    exists_live hTree hRoot hl hExpiry (root_of_extends hr hal) hDomain hal
+  obtain ⟨y, hay, hy⟩ := unlock_keeps_armed_lock hTree hRoot hk hF hFa hak hcount
+  have hD : domain sp U Φ Φ.tree a := hDomain
+  obtain ⟨m, hm, _, _, _, ham⟩ :=
+    exists_live hTree hRoot (A := U) hy (hke.symm ▸ hExpiry) (root_of_extends hr hay) hD hay
+  have hU : LockChain Φ U := lockChain_unlock hRoot hAnch hChain D (sp.slot t - 1)
+  let anchorNode := anchor sp U Φ t
+  have ha : Extends Φ a anchorNode :=
+    ham.trans (live_le_anchor hTree hRoot (live_comparable_of_chain hRoot hU) hm)
+  have hrA := root_of_extends ⟨Φ.F, hF, rfl⟩ (hFa.trans ha)
+  have hBe : beacon sp Φ anchorNode ∈ Φ.tree ∧ (beacon sp Φ anchorNode).root = anchorNode.root := by
+    unfold beacon
+    rw [dite_eq_left hrA]
+    exact hrA.choose_spec
+  have he : (⟨(beacon sp Φ anchorNode).root, anchorNode.status⟩ : Node) = anchorNode := by
+    rw [hBe.2]
+  unfold walk
+  dsimp only
+  refine ha.trans ?_
+  conv_lhs => rw [← he]
+  exact headWalk_extends anchorNode _ _ _ _ _ _ _ _ _ hBe.1
+
+open Classical in
 /-- A walk above a protected node cannot retreat below it. An early emission
 already proves the walk is ready; at timeout, supply the protected node's FULL
 prefix samples from the consuming state. -/
@@ -801,6 +842,60 @@ theorem oldBlock_accepted_before_first_call (hv : (epbsSystem ep V).Valid r)
   have hA : AcceptAt r y k B := ⟨hke, a, List.mem_of_getElem? hlog, hcut⟩
   obtain ⟨u, hu, hut⟩ := Family.stored_block_entry hv y hke hkj (Family.accept_tree hv hA)
   exact ⟨k, hkj, hA, hlt, u, hut.trans_lt hlt, hu⟩
+
+/-- At the restored gate's first call, post-stop relay puts a compatible
+target in the reader's store with an AC stamp strictly before the gate. -/
+theorem restored_block_at_first_call (hv : (epbsSystem ep V).Valid r)
+    {x y : V} {i j : Nat} {b₁ : Time} {B : Beacon (Fintype.card V)}
+    {use : LogEntry (Family.params (Reads.atCut r y j))} (post : PostStopService r b₁)
+    (honestSource : r.2.point.HonestAt x (evtTime r i)) (source : AcceptAt r x i B)
+    (huse : (eventLog r y j)[0]? = some use) (honest : r.2.point.HonestAt y (evtTime r j))
+    (hd : deadline r y j (max (evtTime r i) b₁) r.1.ΔAC ≤ evtTime r j)
+    (ha : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B) :
+    B ∈ (Reads.atCut r y j).node.fg.tree ∧
+      ∃ u < deadline r y j (max (evtTime r i) b₁) r.1.ΔAC,
+        (eraseBlock B, u) ∈ (Reads.atCut r y j).node.ac.blocks := by
+  have hq := (List.getElem?_eq_some_iff.mp huse).1
+  have hF : (fgBeforeCall r y j 0).F = (Reads.atCut r y j).node.fg.F := by
+    simp only [fgBeforeCall, List.take_zero, List.foldl_nil]
+  obtain ⟨k, p, a, hk, hlog, hcut, htime⟩ :=
+    post.relay x i B honestSource source y j 0 honest hq hd (hF ▸ ha)
+  have hkj : k < j := hk.elim id fun h => (Nat.not_lt_zero _ h.2).elim
+  have hke : k < r.2.events.length := by
+    by_contra! h
+    simp [eventLog, List.getElem?_eq_none h] at hlog
+  have hA : AcceptAt r y k B := ⟨hke, a, List.mem_of_getElem? hlog, hcut⟩
+  have hB := Family.accept_tree hv hA
+  obtain ⟨u, hu, hut⟩ := Family.stored_block_entry hv y hke hkj hB
+  exact ⟨Family.fg_blocks_mono hv y hkj hB, u,
+    (hut.trans_lt htime).trans_le (Family.deadline_mono hv hkj.le _ _), hu⟩
+
+/-- Restored service gives an exact, pre-deadline HEAD stamp at a consuming
+first call when the signer is still honest at the receiver's cut. -/
+theorem restored_head_stamp_at_first_call (hv : (epbsSystem ep V).Valid r)
+    {x y : V} {i j : Nat} {b₁ : Time} {v : HeadVote (Fintype.card V)}
+    {use : LogEntry (Family.params (Reads.atCut r y j))} (post : PostStopService r b₁)
+    (honestSource : r.2.point.HonestAt x (evtTime r i)) (source : SendOrAdmitAt r x i (.head v))
+    (honestSigner : r.2.point.HonestAt (r.2.key v.signer) (r.2.cutTime j))
+    (huse : (eventLog r y j)[0]? = some use) (honest : r.2.point.HonestAt y (evtTime r j))
+    (heads : use.acPre.heads = (Reads.atCut r y j).node.ac.heads)
+    (consumes : Consumes use (evtTime r j) (.head v))
+    (hd : deadline r y j (max (evtTime r i) b₁) r.1.ΔAC ≤ evtTime r j) :
+    ∃ u < deadline r y j (max (evtTime r i) b₁) r.1.ΔAC, (v, u) ∈ use.acPre.heads := by
+  have hq := (List.getElem?_eq_some_iff.mp huse).1
+  have hj : j < r.2.events.length := by
+    by_contra! h
+    simp [eventLog, List.getElem?_eq_none h] at huse
+  obtain ⟨use', hu', k, _, _, hk, _, _, _, hretain⟩ :=
+    post.message x i (.head v) honestSource source y j 0 honest hq hd
+  obtain rfl : use' = use := Option.some.inj (hu'.symm.trans huse)
+  have hk' : k < j := hk.elim id fun h => (Nat.not_lt_zero _ h.2).elim
+  have hret := hretain consumes
+  change Pool.counts (use'.acPre.heads.filter fun e =>
+    e.2 < deadline r y k (max (evtTime r i) b₁) r.1.ΔAC) v at hret
+  rw [heads] at hret ⊢
+  obtain ⟨u, hu, hmem⟩ := stamped_head_atCut_of_honest hv hj.le honestSigner hret
+  exact ⟨u, hu.trans_le (Family.deadline_mono hv hk'.le _ _), hmem⟩
 
 /-- At an awake tick's first call, a target above the finalized tip is in the
 logged frame once it is in the receiver's store. Recover the local ancestry by
