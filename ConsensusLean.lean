@@ -13,6 +13,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OutboxShape
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OwnCarried
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OwnCarriedRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.OwnEmit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.PayloadSide

@@ -563,6 +563,106 @@ theorem CQ.act {L : Local ep p} (h : CQ k sH sP [] [] L) (d : Duty)
       obtain rfl := List.mem_singleton.mp hc
       exact ⟨(fun x hx => by cases hx), msgNow_data _ _ fun m hm => by cases hm⟩
 
+/-! ## The `seen` list along the steps -/
+
+theorem ingest_seen (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    ((Family.ingest L o ds).seen = L.seen ∧
+      (Forwarding o ∨ o ∈ L.seen ∨ futureSlot L o ∨ missingDependency L o)) ∨
+      (Family.ingest L o ds).seen = o :: L.seen := by
+  classical
+  unfold Family.ingest
+  split; · exact Or.inl ⟨rfl, Or.inl (by assumption)⟩
+  split; · exact Or.inl ⟨rfl, Or.inr (Or.inl (by assumption))⟩
+  split; · exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl (by assumption)))⟩
+  split; · exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr (by assumption)))⟩
+  refine Or.inr ?_
+  dsimp only
+  split
+  · split <;> rfl
+  · split <;> rfl
+  · rfl
+  · split
+    · split
+      · split <;> rfl
+      · rfl
+    · rfl
+
+theorem seen_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    L.seen ⊆ (Family.ingest L o ds).seen := by
+  rcases ingest_seen L o ds with ⟨h, -⟩ | h
+  · rw [h]
+  · rw [h]; exact fun _ h => List.mem_cons_of_mem _ h
+
+theorem mem_seen_ingest (L : Local ep p) (o : Object p.n) (ds : List (Item p.n × Nat))
+    (hF : ¬ Forwarding o) (hfut : ¬ futureSlot L o) (hm : ¬ missingDependency L o) :
+    o ∈ (Family.ingest L o ds).seen := by
+  rcases ingest_seen L o ds with ⟨h, h'⟩ | h
+  · rw [h]
+    rcases h' with h' | h' | h' | h'
+    · exact absurd h' hF
+    · exact h'
+    · exact absurd h' hfut
+    · exact absurd h' hm
+  · rw [h]; exact List.mem_cons_self
+
+theorem seen_release (L : Local ep p) : (Family.release L).seen = L.seen := by
+  unfold Family.release
+  dsimp only
+  split <;> rfl
+
+theorem seen_retry (n : Nat) (L : Local ep p) : L.seen ⊆ (Family.retry n L).seen := by
+  classical
+  induction n generalizing L with
+  | zero => exact fun _ h => h
+  | succ n ih =>
+    simp only [Family.retry]
+    split
+    · exact fun _ h => h
+    · rename_i e _
+      intro x hx
+      apply ih
+      rw [seen_release]
+      exact seen_ingest {L with pending := L.pending.erase e} e.1 e.2 hx
+
+theorem seen_recordOwn (L : Local ep p) (c : Object p.n) (ds : List (Item p.n × Nat)) :
+    L.seen ⊆ (Family.recordOwn L c ds).seen := by
+  have hu : L.seen ⊆ (Family.retry (if L.atTick then 0 else
+      (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)).pending.length)
+      (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds))).seen :=
+    fun x hx => seen_retry _ _ (by rw [seen_release]; exact seen_ingest _ c ds hx)
+  unfold Family.recordOwn
+  dsimp only
+  generalize Family.retry (if L.atTick then 0 else
+    (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)).pending.length)
+    (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)) = U at hu ⊢
+  split
+  · split
+    · exact fun x hx => seen_retry _ _ (hu hx)
+    · exact hu
+  · exact hu
+
+/-- **Recording an own object** marks it seen, unless it forwards, is of a future slot or
+misses a dependency. -/
+theorem mem_seen_recordOwn (L : Local ep p) (c : Object p.n) (ds : List (Item p.n × Nat))
+    (hF : ¬ Forwarding c) (hfut : ¬ futureSlot L c) (hm : ∀ i, c.msg ≠ .item i) :
+    c ∈ (Family.recordOwn L c ds).seen := by
+  have h1 : c ∈ (Family.ingest (Family.noteProposals L [c] ds) c ds).seen :=
+    mem_seen_ingest _ c ds hF hfut fun h => let ⟨i, hi, _⟩ := h; hm i hi
+  have hu : c ∈ (Family.retry (if L.atTick then 0 else
+      (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)).pending.length)
+      (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds))).seen :=
+    seen_retry _ _ (by rw [seen_release]; exact h1)
+  unfold Family.recordOwn
+  dsimp only
+  generalize Family.retry (if L.atTick then 0 else
+    (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)).pending.length)
+    (Family.release (Family.ingest (Family.noteProposals L [c] ds) c ds)) = U at hu ⊢
+  split
+  · split
+    · exact seen_retry _ _ hu
+    · exact hu
+  · exact hu
+
 end Consensus.EpbsGoldilocks.Family
 
 end
