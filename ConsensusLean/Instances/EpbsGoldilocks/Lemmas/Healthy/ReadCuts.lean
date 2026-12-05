@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LockLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
@@ -105,7 +106,10 @@ theorem tick_call_at (hv : (epbsSystem ep V).Valid r) {y : V} {t : Time}
       e.acPost = ((epbsAC (Family.params (Reads.atCut r y j))).step
         (Reads.atCut r y j).key e.acPre ℓ.frame t .tick).1 ∧
       e.acPost = (Family.act ((Model.protoOf (epbsFamily ep) r.1).clock
-        (Reads.atCut r y j) t (Model.mempool r.2.inbox y t)) (.tick t)).1.node.ac := by
+        (Reads.atCut r y j) t (Model.mempool r.2.inbox y t)) (.tick t)).1.node.ac ∧
+      e.acPre = {(Reads.atCut r y j).node.ac with
+        input := Blocks.encodeTxs (Model.mempool r.2.inbox y t)} ∧
+      ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y j).node := by
   classical
   have valid : r.2.ExecutionValid := hv
   obtain ⟨j, hj, he⟩ := List.getElem_of_mem (valid.tick_total y t ht horizon hy awake)
@@ -124,7 +128,8 @@ theorem tick_call_at (hv : (epbsSystem ep V).Valid r) {y : V} {t : Time}
     ((epbsAC (Family.params start.st)).step start.st.key start.st.node.ac
       (Goldilocks.Node.frame start.st.node) t .tick).2⟩ : Goldilocks.ACLabel (epbsAC _))
   let e : LogEntry (Family.params nd.st) := ⟨.duty (.tick t), .ac ℓ, start.st.node.ac, c.1.ac⟩
-  refine ⟨j, e, ℓ, hstamp, event_lt_endCut hj hstamp.le, he', ?_, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨j, e, ℓ, hstamp, event_lt_endCut hj hstamp.le, he', ?_, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl⟩
   have hd : P.duties t = .tick t :: (P.duties t).tail := rfl
   have hsel : r.2.ownKey y ∈
       r.2.sel ((Model.protoOf (epbsFamily ep) r.1).role (.tick t)) := hs
@@ -640,6 +645,10 @@ theorem regularCall_at_endCut (hv : (epbsSystem ep V).Valid r) {y : V} {t : Time
       e.origin = .duty (.tick t) ∧ e.cut = .ac ℓ ∧ ℓ.call = .tick ∧
       e.acPost = ((epbsAC (Family.params (Reads.atCut r y j))).step
         (Reads.atCut r y j).key e.acPre ℓ.frame t .tick).1 ∧
+      r.2.events[j]? = some (.tick y t) ∧
+      e.acPre = {(Reads.atCut r y j).node.ac with
+        input := Blocks.encodeTxs (Model.mempool r.2.inbox y t)} ∧
+      ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y j).node ∧
       let L := Reads.atCut r y (((epbsSystem ep V).trace r).endCut t)
       L.time = t ∧ L.node.ac.locks = e.acPost.locks ∧
         L.node.ac.latestConfirmed = e.acPost.latestConfirmed := by
@@ -647,7 +656,7 @@ theorem regularCall_at_endCut (hv : (epbsSystem ep V).Valid r) {y : V} {t : Time
     mul_nonneg (Int.natCast_nonneg _) r.1.ΔAC_pos.le
   have hawake := ready.2.2.2 t (max_le ready.1
     ((sub_le_self _ zero_le_one).trans (sub_le_self _ hc))) le_rfl
-  obtain ⟨j, e, ℓ, ht, _, he, hl, ho, hcut, hcall, hac, hact⟩ :=
+  obtain ⟨j, e, ℓ, ht, _, he, hl, ho, hcut, hcall, hac, hact, hpre, hframe⟩ :=
     tick_call_at hv ready.1 ready.2.1 ready.2.2.1 hawake
   have valid : r.2.ExecutionValid := hv
   have hs : r.2.ownKey y ∈ r.2.sel (.localDuty : Role) := by
@@ -661,7 +670,7 @@ theorem regularCall_at_endCut (hv : (epbsSystem ep V).Valid r) {y : V} {t : Time
     hawake hs (phase j)
   rw [← step] at hT hL hR
   obtain ⟨hT', hL', hR'⟩ := regularPhase_read_fields_to_endCut hv he hT (phase (j + 1))
-  exact ⟨j, e, ℓ, ht, hl, ho, hcut, hcall, hac, hT',
+  exact ⟨j, e, ℓ, ht, hl, ho, hcut, hcall, hac, he, hpre, hframe, hT',
     hL'.trans (hL.trans (congrArg State.locks hact.symm)),
     hR'.trans (hR.trans (congrArg State.latestConfirmed hact.symm))⟩
 
@@ -694,20 +703,102 @@ theorem batch_regularCall_at_endCut (hv : (epbsSystem ep V).Valid r) {y : V} {s 
     let t := slotStart r s + 6 * r.1.ΔAC
     ∃ j e ℓ, evtTime r j = t ∧ (eventLog r y j)[0]? = some e ∧
       e.origin = .duty (.tick t) ∧ e.cut = .ac ℓ ∧ ℓ.call = .tick ∧
+      r.2.events[j]? = some (.tick y t) ∧
+      e.acPre = {(Reads.atCut r y j).node.ac with
+        input := Blocks.encodeTxs (Model.mempool r.2.inbox y t)} ∧
+      ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y j).node ∧
       let sp := Family.params (Reads.atCut r y j)
       let L := Reads.atCut r y (((epbsSystem ep V).trace r).endCut t)
       L.time = t ∧ (AC.joined sp (eraseState e.acPre) t →
         let R := AC.regular sp (eraseState e.acPre) (eraseFrame ℓ.frame) t s
         L.node.ac.locks = R.locks ∧ L.node.ac.latestConfirmed = R.latestConfirmed) := by
   let t := slotStart r s + 6 * r.1.ΔAC
-  obtain ⟨j, e, ℓ, hj, he, ho, hc, hcall, hac, ht, hl, hr⟩ :=
+  obtain ⟨j, e, ℓ, hj, he, ho, hc, hcall, hac, hev, hpre, hframe, ht, hl, hr⟩ :=
     regularCall_at_endCut hv ready (fun j => (batch_regularPhase (r := r) y j s).2)
-  refine ⟨j, e, ℓ, hj, he, ho, hc, hcall, ht, fun joined => ?_⟩
+  refine ⟨j, e, ℓ, hj, he, ho, hc, hcall, hev, hpre, hframe, ht, fun joined => ?_⟩
   obtain ⟨hslot, hphase⟩ := batch_regularPhase (r := r) y j s
   have h := regularCall_read_fields (r := r) (y := y) (j := j) (s := s)
     (e := e) (ℓ := ℓ) (hj.symm ▸ hac) ⟨hj.symm ▸ joined, hj.symm ▸ hslot, hj.symm ▸ hphase⟩
   rw [hj] at h
   exact ⟨hl.trans h.1, hr.trans h.2⟩
+
+private theorem restartTime_le_atCut (y : V) {b : Time} (j : Nat)
+    (bound : ∀ k < j, ∀ u, r.2.events[k]? = some (.restart y u) → u ≤ b) :
+    (Reads.atCut r y j).node.ac.restartTime ≤ (b : WithBot Time) := by
+  let Q := fun L : Family.Local ep (Model.pubOf r.1) => L.node.ac.restartTime ≤ (b : WithBot Time)
+  change Q (r.2.stateBefore j y).st
+  induction j with
+  | zero => exact bot_le
+  | succ k ih =>
+    have hQ := ih (fun i hi u he => bound i (hi.trans (Nat.lt_succ_self _)) u he)
+    cases he : r.2.events[k]? with
+    | none =>
+      have hlen : r.2.events.length ≤ k := List.getElem?_eq_none_iff.mp he
+      unfold Model.Run.stateBefore at hQ ⊢
+      rwa [List.take_of_length_le (hlen.trans (Nat.le_succ k)), ← List.take_of_length_le hlen]
+    | some ev =>
+      rw [r.2.stateBefore_succ he]
+      by_cases hw : ev.node = y
+      · have ha (L : Family.Local ep (Model.pubOf r.1)) d (h : Q L) : Q (Family.act L d).1 := by
+          unfold Q at h ⊢
+          rwa [act_restartTime]
+        have hr (L : Family.Local ep (Model.pubOf r.1)) o ds (h : Q L) :
+            Q (Family.recordOwn L o ds) := by
+          unfold Q at h ⊢
+          rwa [recordOwn_restartTime]
+        cases ev with
+        | tick w t =>
+          change w = y at hw
+          subst w
+          rw [Model.Run.step, Function.update_self]
+          exact r.2.tick_invariant Q _ y t (fun L d _ => ha L d) (fun L o ds _ => hr L o ds) hQ
+        | deliver w o t =>
+          change w = y at hw
+          subst w
+          rw [Model.Run.step, Function.update_self]
+          exact r.2.deliver_invariant Q _ y o t (fun L d _ => ha L d)
+            (fun L x ds _ => hr L x ds) hQ
+        | restart w u =>
+          change w = y at hw
+          subst w
+          rw [Model.Run.step, Function.update_self]
+          exact WithBot.coe_le_coe.mpr (bound k (Nat.lt_succ_self _) u he)
+      · cases ev <;> simp only [Model.Event.node] at hw <;>
+          rw [Model.Run.step, Function.update_of_ne (Ne.symm hw)] <;> exact hQ
+
+/-- At the regular deadline, a ready reader in a Healthy interval is joined if
+the batch starts after GST. A wake strictly after GST contradicts full participation. -/
+theorem batch_joined_of_healthy {g : Time} {s : Nat} {y : V} {j : Nat}
+    (hv : (epbsSystem ep V).Valid r)
+    (healthy : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hg : max g 0 ≤ slotStart r s)
+    (ready : ReadyRead ep r y (slotStart r s + 6 * r.1.ΔAC))
+    (tick : r.2.events[j]? = some (.tick y (slotStart r s + 6 * r.1.ΔAC))) :
+    let L := Reads.atCut r y j
+    AC.joined (Family.params L) (eraseState L.node.ac) (slotStart r s + 6 * r.1.ΔAC) := by
+  have hr := restartTime_le_atCut y (b := slotStart r s) j (r := r) fun k hkj u restart => by
+    have valid : r.2.ExecutionValid := hv
+    obtain ⟨-, -, asleep⟩ := valid.restart_at_wake y u (List.mem_of_getElem? restart)
+    have htime := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+      (k + 1) (j + 1) (by omega) (List.getElem?_eq_some_iff.mp tick).1
+    change r.2.cutTime (k + 1) ≤ r.2.cutTime (j + 1) at htime
+    simp only [Model.Run.cutTime, restart, tick, Model.Event.time] at htime
+    by_contra hn
+    have hlo := hg.trans (Int.le_sub_one_iff.mpr (lt_of_not_ge hn))
+    have hhi : u - 1 ≤ slotStart r s + 6 * r.1.ΔAC := (sub_le_self _ (by decide)).trans htime
+    have awake := healthy.2.1.2 y (u - 1) hlo (hhi.trans ready.2.1)
+      (fun hf => ready.2.2.1 (r.2.point.faultyAt_mono hhi hf))
+    change r.1.awake y (u - 1) = true at awake
+    rw [asleep] at awake
+    cases awake
+  dsimp only
+  unfold AC.joined
+  rw [(batch_regularPhase (r := r) y j s).1]
+  have ht : 4 * r.1.ΔAC * (((s + 1 : Nat) : Int) - 1) = slotStart r s := by
+    unfold slotStart
+    push_cast
+    ring
+  exact (congrArg (fun t : Time => (t : WithBot Time)) ht).symm ▸ hr
 
 /-- A prefix is protected either by a finalized floor that covers it in the run
 (even after pruning), or by the record and live anchor in the current frame.
@@ -916,8 +1007,10 @@ private theorem regular_confirms_of_majority {sp : Goldilocks.AC.ACParams} {A : 
 /-- Initialize protection from the regular batch of an opening. The votes and
 old locks are checked in the logged frame; the fresh lock is made live in the
 read frame. An already advanced floor requires neither local witness. -/
-theorem protectedPrefixAt_batch {y : V} {B : Beacon (Fintype.card V)}
+theorem protectedPrefixAt_batch {g : Time} {y : V} {B : Beacon (Fintype.card V)}
     (hv : (epbsSystem ep V).Valid r)
+    (healthy : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hg : max g 0 ≤ slotStart r B.slot)
     (ready : ReadyRead ep r y (slotStart r B.slot + 6 * r.1.ΔAC))
     (input : let s := B.slot
       let x : Node := ⟨B.root, .pending⟩
@@ -926,12 +1019,16 @@ theorem protectedPrefixAt_batch {y : V} {B : Beacon (Fintype.card V)}
       let L := Reads.atCut r y k
       let Ψ := Goldilocks.Node.frame L.node
       RunExtends r x ⟨Ψ.F.root, .pending⟩ ∨
-      (∀ j e ℓ, evtTime r j = t → (eventLog r y j)[0]? = some e →
+      (∀ j e ℓ, r.2.events[j]? = some (.tick y t) →
+        e.acPre = {(Reads.atCut r y j).node.ac with
+          input := Blocks.encodeTxs (Model.mempool r.2.inbox y t)} →
+        ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y j).node →
+        evtTime r j = t → (eventLog r y j)[0]? = some e →
         e.cut = .ac ℓ → ℓ.call = .tick →
         let sp := Family.params (Reads.atCut r y j)
         let A := eraseState e.acPre
         let Φ := eraseFrame ℓ.frame
-        AC.joined sp A t ∧ Φ.tree.Finite ∧
+        Φ.tree.Finite ∧
         Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) Φ.tree ∧
         Confirmation.Candidate Φ s x ∧ x.root ≠ sp.genesisRoot ∧
         (Extends Φ x (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) x) ∧
@@ -956,13 +1053,18 @@ theorem protectedPrefixAt_batch {y : V} {B : Beacon (Fintype.card V)}
   let L := Reads.atCut r y k
   rcases input with floor | evidence
   · exact Or.inl floor
-  obtain ⟨j, e, ℓ, hj, he, _, hc, htick, ht, fields⟩ := batch_regularCall_at_endCut hv ready
+  obtain ⟨j, e, ℓ, hj, he, _, hc, htick, hev, hpre, hframe, ht, fields⟩ :=
+    batch_regularCall_at_endCut hv ready
   let sp := Family.params (Reads.atCut r y j)
-  obtain ⟨joined, finite, root, candidate, hgen, anchor, hB, bound, backed, early, held, above, dom,
-    same, closed, cmp⟩ := evidence j e ℓ hj he hc htick
+  have joined := batch_joined_of_healthy hv healthy hg ready hev
+  obtain ⟨finite, root, candidate, hgen, anchor, hB, bound, backed, early, held, above, dom,
+    same, closed, cmp⟩ := evidence j e ℓ hev hpre hframe hj he hc htick
   obtain ⟨seats, H, subset, size, faults, participants, supporters⟩ :=
     regularInput_supporters (y := y) (j := j) hv hB rfl bound backed early
-  obtain ⟨locks, record⟩ := fields joined
+  have joinedPre : AC.joined sp (eraseState e.acPre) t := by
+    rw [hpre]
+    exact joined
+  obtain ⟨locks, record⟩ := fields joinedPre
   obtain ⟨written, lock⟩ :=
     regular_confirms_of_majority finite root candidate hgen anchor subset size faults
       participants supporters
