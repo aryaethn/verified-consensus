@@ -4,6 +4,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viab
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Lemmas.Model.Laws
@@ -53,6 +54,21 @@ theorem refinedSourceOf_clipped_atCut {σ n : Nat} {v : V} {l : Lock} {a : Node}
     (hσ : σ ≤ l.slot) (ha : RunExtends r a l.target) :
     RefinedSourceOf r (SourceLock r σ) a := by
   exact refinedSourceOf_iff.mpr ⟨l, n, sourceLock_iff.mpr (Or.inr ⟨hn.1, v, hn.2, hl, hσ⟩), ha⟩
+
+/-- A resolved honest supporter carried into the event comes from a strictly earlier
+HEAD emission, including when both events have the same timestamp. Ballots first
+pooled during the current event are not covered by this lemma. -/
+theorem opening_target_of_preCut_supporter (hv : (epbsSystem ep V).Valid r)
+    {Q : Beacon (Fintype.card V)} {y : V} {k : Nat} {b : HeadVote (Fintype.card V)} {t : Time}
+    (hk : k ≤ r.2.events.length) (hz : r.2.cutTime k ≤ z)
+    (hb : (b, t) ∈ (Reads.atCut r y k).node.ac.heads)
+    (hh : r.2.point.HonestAt (r.2.key b.signer) (r.2.cutTime k)) (hs : b.slot = Q.slot)
+    (prior : ∀ j < k, ∀ a : HeadVote (Fintype.card V), EmittedAt r a j →
+      a.slot = Q.slot → evtTime r j ≤ z → a.target = ⟨Q.root, .pending⟩) :
+    b.target = ⟨Q.root, .pending⟩ := by
+  obtain ⟨j, hj, he⟩ := pool_ballot_emitted hv hk hb hh
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  exact prior j hj b he hs ((hmono (j + 1) k hj hk).trans hz)
 
 /-- Compare the opening and the actual post-unlock anchor through genuine
 sources. A floor anchor needs no lock; a clipped lock only supplies a prefix
@@ -165,6 +181,34 @@ theorem heal_after_reset_of_transfers (hv : (epbsSystem ep V).Valid r)
   obtain ⟨P, hP, hp, hRP⟩ := reportParent (by linarith only [ht, hnext, hCtime, hΔ])
   exact (hBR.trans hRP).tail ⟨hP, hCm, hp⟩
 
+/-- The short-horizon transfer can also discharge the nonadjacent cases of the
+healed outcome. The later close in `HealedFrom` supplies both proposal bounds,
+but is not used by the transfer itself. -/
+theorem heal_after_reset_of_short_horizon {g a : Time} (hr : HealthyRun r g)
+    (hd : DrainedAt ep r g a u z) (transfer : ShortHorizonParentTransfer r g a z)
+    (proposalAccepted : ∀ i B, HonestProposal r i B → u < B.slot →
+      slotStart r B.slot + 6 * r.1.ΔAC ≤ z →
+      B ∈ (Reads.atCut r (r.2.key B.proposer) (i + 1)).node.fg.tree ∧
+        ∃ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r (r.2.key B.proposer) i))),
+          (eventLog r (r.2.key B.proposer) i)[p]? = some e ∧ e.cut = .fg (.block B true))
+    (nextParent : ∀ i j B C, HonestProposal r i B → HonestProposal r j C → u ≤ B.slot →
+      C.slot = B.slot + 1 → slotStart r C.slot + 6 * r.1.ΔAC ≤ z →
+      ∃ P ∈ HonestBlocks r, C.parent = some P.root ∧ Anc (HonestBlocks r) B P) :
+    HealedFrom r u z := by
+  intro i j B C hB hC hu hBC hz
+  obtain ⟨hheld, p, e, he, hc⟩ := proposalAccepted j C hC (hu.trans_lt hBC) hz
+  have hCH := honestBlocks_of_proposal_held hr.1.1 hC hheld
+  by_cases hn : C.slot = B.slot + 1
+  · obtain ⟨P, hP, hp, hBP⟩ := nextParent i j B C hB hC hu hn hz
+    exact hBP.tail ⟨hP, hCH, hp⟩
+  have hgap : B.slot + 2 ≤ C.slot := by omega
+  have hrel := close_relay_le_proposal_start (r := r) hgap
+  have hΔ := r.1.ΔAC_pos
+  obtain ⟨P, hP, hp, hBP, _⟩ := (shortHorizonParentTransfer_iff r g a z).mp transfer
+    u i j B C hr hd hB hC hu hgap (by linarith only [hrel, hz, hΔ])
+    (by linarith only [hz, hΔ]) p e he hc
+  exact hBP.tail ⟨hP, hCH, hp⟩
+
 /-- A read at the finalized PENDING floor needs no confirmation writer. Every
 other read lies below the actual stored record and raw head in its own frame. -/
 theorem confirmed_read_source_at_cut (y : V) (k : Nat) :
@@ -269,24 +313,15 @@ theorem source_extends_confirmed_at_cut {y : V} {k : Nat} {x : Node} :
   have hUnique := (Family.retained_headers r y k).2
   have hRoot : Set.InjOn (fun C => C.root) Φ.tree :=
     fun C hC D hD he => hUnique C (hHeld C hC) D (hHeld D hD) he
-  have lift {a b : Node} (F : Beacon (Fintype.card V)) (hab : Extends Φ a b) :
-      Extends (⟨HonestBlocks r, F, ∅⟩ : Frame (Fintype.card V)) a b := by
-    induction hab with
-    | refl => exact .refl
-    | tail _ he ih =>
-      obtain ⟨B, hB, hroot, he | ⟨hp, C, hC, hCr, hb⟩⟩ := he
-      · exact ih.tail ⟨B, hsub hB, hroot, Or.inl he⟩
-      · exact ih.tail ⟨B, hsub hB, hroot, Or.inr ⟨hp, C, hsub hC, hCr, hb⟩⟩
-  rcases hsource with ⟨F, hF', hx⟩ | ⟨hfloor, hrecord, hanchor⟩
+  have lift {a b : Node} (h : Extends Φ a b) : RunExtends r a b :=
+    ⟨Φ.F, hsub hF, extends_mono hsub h⟩
+  rcases hsource with hx | ⟨hfloor, hrecord, hanchor⟩
   · have htip : Extends Φ ⟨Φ.F.root, .pending⟩ (confirmedReadAtCut r y k) := by
-      simp only [confirmedReadAtCut, AC.refinedTip, Confirmation.deepest]
-      split
-      · rename_i h
-        exact h.choose_spec.1.1
-      · exact .refl
-    exact ⟨F, hF', hx.trans (lift F htip)⟩
-  · exact ⟨Φ.F, hsub hF, lift Φ.F
-      (extends_refinedTip_of_record_and_anchor hTree hRoot hF hfloor hrecord hanchor)⟩
+      rcases confirmed_read_source_at_cut (r := r) y k with h | ⟨_, h, _⟩
+      · rw [h]
+      · exact h
+    exact runExtends_trans hx (lift htip)
+  · exact lift (extends_refinedTip_of_record_and_anchor hTree hRoot hF hfloor hrecord hanchor)
 
 /-- Opening coverage at a time read is checked at its end cut, so an FG write
 after the confirming tick at the same time is included in the check. -/
@@ -302,6 +337,74 @@ theorem opening_extends_confirmed_of_cut {y : V} {t : Time} {B : Beacon (Fintype
     RunExtends r x (confirmedRead r y t) := by
   intro k L Φ x hsub hF hsource
   exact source_extends_confirmed_at_cut (k := k) hsub hF hsource
+
+/-- At an honest cut the finalized floor belongs to the honest block universe;
+the only remaining directional obligations concern the read's source. -/
+theorem source_extends_confirmed_of_honestCut (hv : (epbsSystem ep V).Valid r)
+    {y : V} {k : Nat} {x : Node} (hk : HonestCut r y k) :
+    let L := Reads.atCut r y k
+    let Φ := Goldilocks.Node.frame L.node
+    (RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
+      Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
+      Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time)) →
+    RunExtends r x (confirmedReadAtCut r y k) := by
+  intro L Φ hsource
+  exact source_extends_confirmed_at_cut (k := k)
+    (fun _ h => store_subset_honestBlocks hv hk.1 hk.2 h.1)
+    ⟨(blockCorrespondence_iff.mp (blockCorrespondence_atCut r y k)).2.2.2, .refl⟩ hsource
+
+/-- An end cut for a ready time read is honest and cannot end after the query.
+It need not be ready at its own earlier timestamp. -/
+theorem honestCut_endCut_of_readyRead {y : V} {t : Time} (hy : ReadyRead ep r y t) :
+    let k := ((epbsSystem ep V).trace r).endCut t
+    HonestCut r y k ∧ r.2.cutTime k ≤ t := by
+  intro k
+  have hkt : r.2.cutTime k ≤ t := Nat.findGreatest_spec
+    (P := fun i => r.2.cutTime i ≤ t) (Nat.zero_le _)
+    (by simpa [Model.Run.cutTime] using hy.1)
+  exact ⟨⟨Nat.findGreatest_le _, fun hf => hy.2.2.1 (r.2.faultyAt_mono hkt hf)⟩, hkt⟩
+
+/-- Separate read safety from source provenance. Comparability uses any common
+source family; forward coverage must instead keep the earlier node under the
+later floor, or under both the later record and its raw-head anchor. -/
+theorem healed_read_of_sources (hv : (epbsSystem ep V).Valid r)
+    {i : Nat} {B : Beacon (Fintype.card V)} {S : Lock → Nat → Prop}
+    (hcompare : ∀ {x y}, RefinedSourceOf r S x → RefinedSourceOf r S y → CompatibleNodes r x y)
+    (hsource : ∀ y j, evtTime r i + 6 * r.1.ΔAC < r.2.cutTime j → r.2.cutTime j ≤ z →
+      ReadyCut r y j → RefinedSourceOf r S (confirmedReadAtCut r y j))
+    (hforward : ∀ y j k, j ≤ k → evtTime r i + 6 * r.1.ΔAC < r.2.cutTime j →
+      r.2.cutTime k ≤ z → ReadyCut r y j → ReadyCut r y k →
+      let L := Reads.atCut r y k
+      let Φ := Goldilocks.Node.frame L.node
+      let x := confirmedReadAtCut r y j
+      RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
+        Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
+        Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time))
+    (hopening : ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
+      let L := Reads.atCut r y (((epbsSystem ep V).trace r).endCut t)
+      let Φ := Goldilocks.Node.frame L.node
+      let x : Node := ⟨B.root, .pending⟩
+      RunExtends r x ⟨Φ.F.root, .pending⟩ ∨
+        Extends Φ ⟨Φ.F.root, .pending⟩ x ∧ Extends Φ x L.node.ac.latestConfirmed ∧
+        Extends Φ x (AC.anchor (Family.params L) L.node.ac Φ L.time)) :
+    (∀ y w j k, evtTime r i + 6 * r.1.ΔAC < r.2.cutTime j →
+      evtTime r i + 6 * r.1.ΔAC < r.2.cutTime k → r.2.cutTime j ≤ z → r.2.cutTime k ≤ z →
+      ReadyCut r y j → ReadyCut r w k →
+      CompatibleNodes r (confirmedReadAtCut r y j) (confirmedReadAtCut r w k)) ∧
+    (∀ y j k, j ≤ k → evtTime r i + 6 * r.1.ΔAC < r.2.cutTime j → r.2.cutTime k ≤ z →
+      ReadyCut r y j → ReadyCut r y k →
+      RunExtends r (confirmedReadAtCut r y j) (confirmedReadAtCut r y k)) ∧
+    ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
+      RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro y w j k hj hk hjz hkz hy hw
+    exact hcompare (hsource y j hj hjz hy) (hsource w k hk hkz hw)
+  · intro y j k hjk hj hz hjr hkr
+    exact source_extends_confirmed_of_honestCut hv ⟨hkr.1, hkr.2.1⟩
+      (hforward y j k hjk hj hz hjr hkr)
+  · intro y t ht hz hy
+    exact source_extends_confirmed_of_honestCut hv (honestCut_endCut_of_readyRead hy).1
+      (hopening y t ht hz hy)
 
 end Consensus.EpbsGoldilocks
 
