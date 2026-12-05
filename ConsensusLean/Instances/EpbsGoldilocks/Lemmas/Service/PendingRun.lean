@@ -1,6 +1,8 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Pending
 public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
+public import ConsensusLean.Instances.EpbsGoldilocks.Spec.Reads
+import ConsensusLean.Lemmas.Model.Canonical.Inject
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Forwarding
@@ -155,7 +157,7 @@ theorem EnvFrame.of_eq {L U : Local ep p} (hb : ∀ ρ, U.node.fg.blocks ρ = L.
     (he : U.node.ac.envelopes = L.node.ac.envelopes)
     (ho : U.node.ac.observations = L.node.ac.observations) (en : Option (Envelope p.n)) :
     EnvFrame L U en :=
-  ⟨hb, hq, ht, fun x hx => Or.inl (he ▸ hx), fun x hx => Or.inl (ho ▸ hx)⟩
+  ⟨hb, hq, ht, fun _ hx => Or.inl (he ▸ hx), fun _ hx => Or.inl (ho ▸ hx)⟩
 
 theorem EnvFrame.refl (L : Local ep p) (en) : EnvFrame L L en :=
   .of_eq (fun _ => rfl) rfl rfl rfl rfl en
@@ -299,7 +301,7 @@ theorem ingest_envFrame (L : Local ep p) {o : Object p.n} (ds : List (Item p.n �
 
 theorem noteProposals_envFrame (L : Local ep p) (os) (ds : List (Item p.n × Nat)) (en) :
     EnvFrame L (noteProposals L os ds) en :=
-  ⟨fun _ => rfl, rfl, rfl, fun x hx => Or.inl hx, fun x hx => Or.inl hx⟩
+  ⟨fun _ => rfl, rfl, rfl, fun _ hx => Or.inl hx, fun _ hx => Or.inl hx⟩
 
 theorem release_envFrame (L : Local ep p) (en) : EnvFrame L (release L) en := by
   have hn : (release L).node = L.node := by unfold release; dsimp only; split <;> rfl
@@ -319,7 +321,8 @@ theorem recordOwn_envFrame (L : Local ep p) {o : Object p.n} (ds : List (Item p.
   have h₀ : EnvFrame L (release (ingest (noteProposals L [o] ds) o ds)) en :=
     ((noteProposals_envFrame L [o] ds en).trans
       (ingest_envFrame _ ds hi hobs en hen)).trans (release_envFrame _ en)
-  have hk : ∀ n : Nat, (if L.atTick = true then 0 else n) = 0 := fun n => if_pos hat
+  have hk : ∀ n : Nat, (if L.atTick = true then 0 else n) = 0 := fun n => by
+    simp [hat]
   unfold recordOwn
   simp only [hk]
   generalize release (ingest (noteProposals L [o] ds) o ds) = U at h₀ ⊢
@@ -660,6 +663,16 @@ theorem SlotBound.recordOwn {L : Local ep p} (h : SlotBound L) (o : Object p.n)
     · exact hu
   · exact hu
 
+theorem SlotBound.act_receive {L : Local ep p} {t : Time} (hd : SlotBoundAt L t) :
+    SlotBound (Family.act L (.receive t)).1 := by
+  have h₀ : SlotBound ({L with time := t, inbox := []} : Local ep p) := hd
+  have : SlotBound (L.inbox.foldl (fun u e => Family.process u e.1 e.2)
+      ({L with time := t, inbox := []} : Local ep p)) := by
+    apply List.foldlRecOn (motive := SlotBound) _ _ h₀
+    intro U hU e _
+    exact hU.process e.1 e.2
+  exact SlotBound.of_eq this rfl rfl
+
 /-- **Every duty keeps `SlotBound`**, given that queued items are not later than `.receive t`. -/
 theorem SlotBound.act {L : Local ep p} (h : SlotBound L) (d : Duty)
     (hd : ∀ t, d = .receive t → SlotBoundAt L t) : SlotBound (Family.act L d).1 := by
@@ -975,7 +988,111 @@ theorem tick_tickOK (nd : CallLog.EngineNode ep E) (y : V) (t : Time)
     refine (harmless_iff t _).mpr ⟨fun i h => ?_, fun x h => ?_, fun e h => ?_⟩ <;>
       (change mc.1 = _ at h; rw [hm] at h; cases h)
 
+/-- The clock, the cleared tick flag, the queue bound and `PendingOK`, in a delivery. -/
+def DeliverOK (t : Time) (L : Local ep (Model.pubOf E)) : Prop :=
+  L.time = t ∧ L.atTick = false ∧ SlotBound L ∧ PendingOK L
+
+theorem deliverOK_iff (t : Time) (L : Local ep (Model.pubOf E)) : DeliverOK t L ↔
+    L.time = t ∧ L.atTick = false ∧ SlotBound L ∧ PendingOK L := Iff.rfl
+
+theorem DeliverOK.recordOwn {t : Time} {L : Local ep (Model.pubOf E)} (h : DeliverOK t L)
+    (o ds) : DeliverOK t (Family.recordOwn L o ds) :=
+  ⟨(recordOwn_time L o ds).trans h.1, (recordOwn_atTick L o ds).trans h.2.1,
+    h.2.2.1.recordOwn o ds, (recordOwn_blocked L h.2.1 o ds).pendingOK⟩
+
+/-- **A delivery ends with every queued item blocked or stale**: every write in it retries the
+whole queue. -/
+theorem deliver_deliverOK (nd : CallLog.EngineNode ep E) (y : V)
+    (o : (Model.protoOf (epbsFamily ep) E).Object) (t : Time)
+    (hsel : ρ.ownKey y ∈ ρ.sel .localDuty) (hb : SlotBoundAt nd.st t) :
+    DeliverOK t (ρ.deliver nd y o t).1.st := by
+  rw [ρ.deliver_eq nd y o t]
+  refine releaseAll_pres ρ (DeliverOK t) _ _ _ ?_ (fun c _ L hL => hL.recordOwn _ _)
+  rw (config := {transparency := .default}) [Model.Run.runDuties_cons, Model.Run.runDuties_cons]
+  generalize hS : (⟨(Model.protoOf (epbsFamily ep) E).process nd.st o (Model.digests ρ.hash o),
+    nd.seen ++ [o]⟩ : CallLog.EngineNode ep E) = S
+  have hSi : S.st.inbox = nd.st.inbox ++ ([(o, Model.digests ρ.hash o)] :
+      List (Object (Model.pubOf E).n × List (Item (Model.pubOf E).n × Nat))) := by subst hS; rfl
+  have hSa : S.st.atTick = false := by subst hS; rfl
+  have hSb : SlotBoundAt S.st t := by subst hS; exact hb
+  have h₁ : DeliverOK t (ρ.dutyStep y S (.receive t)).1.st := by
+    refine dutyStep_of_selected ρ (DeliverOK t) y S _ hsel ?_ (fun c _ L hL => hL.recordOwn _ _)
+    have hU : PendingBlocked (S.st.inbox.foldl (fun u e => Family.process u e.1 e.2)
+        ({S.st with time := t, inbox := []} : Local ep (Model.pubOf E))) := by
+      rw [hSi, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      exact process_blocked _ _ _
+    exact (deliverOK_iff _ _).mpr ⟨act_time _ _, (act_atTick _ _).trans hSa,
+      SlotBound.act_receive hSb,
+      hU.pendingOK.congr rfl (fun _ => rfl) rfl rfl⟩
+  change DeliverOK t (ρ.dutyStep y (ρ.dutyStep y S (.receive t)).1 .release).1.st
+  generalize (ρ.dutyStep y S (.receive t)).1 = N at h₁ ⊢
+  obtain ⟨ht, hat, hsb, hok⟩ := (deliverOK_iff _ _).mp h₁
+  refine dutyStep_pres ρ (DeliverOK t) y N _ h₁ ((deliverOK_iff _ _).mpr ⟨(act_time _ _).trans ht,
+    (act_atTick _ _).trans hat, hsb.act _ (fun u h => by cases h), ?_⟩)
+    (fun c _ L hL => hL.recordOwn _ _)
+  exact (hok.envFrame (release_envFrame N.st none) fun e he => by cases he).congr rfl
+    (fun _ => rfl) rfl rfl
+
 end Engine
+
+section Run
+
+variable {V : Type} [Fintype V] [DecidableEq V]
+
+/-- **At every cut, every queued item misses its dependency or is stale**, and queued items are
+of a slot no later than that of any later event. -/
+theorem pendingOK_atCut {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r) (y : V)
+    (k : Nat) : PendingOK (Reads.atCut r y k) ∧
+      ∀ j, k ≤ j → ∀ e, r.2.events[j]? = some e → SlotBoundAt (Reads.atCut r y k) e.time := by
+  have hsel := localDuty_selected hv y
+  induction k generalizing y with
+  | zero =>
+    exact ⟨fun q hq => (by cases hq), fun j _ e _ q hq => (by cases hq)⟩
+  | succ k ih =>
+    obtain ⟨ihok, ihb⟩ := ih y (localDuty_selected hv y)
+    -- a state at the clock of event `k` bounds the queue for every later event
+    have later : ∀ {L : Local ep (Model.pubOf r.1)} {t : Time}, L.time = t → SlotBound L →
+        ∀ {e₀}, r.2.events[k]? = some e₀ → e₀.time = t →
+        ∀ j, k + 1 ≤ j → ∀ e, r.2.events[j]? = some e → SlotBoundAt L e.time := by
+      intro L t ht hb e₀ he₀ het j hj e he q hq i hi
+      refine (hb q hq i hi).trans (clock_slot_mono ?_)
+      rw [ht, ← het]
+      exact r.2.time_le_of_lt hv.sorted (by omega) he he₀
+    unfold Reads.atCut at ihok ihb ⊢
+    cases he : r.2.events[k]? with
+    | none =>
+      have hw : r.2.stateBefore (k + 1) = r.2.stateBefore k := by
+        simp [Model.Run.stateBefore, List.take_add_one, he]
+      rw [hw]
+      exact ⟨ihok, fun j hj => ihb j (by omega)⟩
+    | some e =>
+      rw [r.2.stateBefore_succ he]
+      cases e with
+      | tick v t =>
+        by_cases hy : y = v
+        · subst hy
+          simp only [Model.Run.step, Function.update_self]
+          have h := tick_tickOK r.2 _ y t hsel (ihb k le_rfl _ he) ihok
+          exact ⟨h.2.2.2, later h.1 h.2.2.1 he rfl⟩
+        · simpa only [Model.Run.step, Function.update_of_ne hy] using
+            (⟨ihok, fun j hj => ihb j (by omega)⟩ : _ ∧ _)
+      | deliver v o t =>
+        by_cases hy : y = v
+        · subst hy
+          simp only [Model.Run.step, Function.update_self]
+          have h := deliver_deliverOK r.2 _ y o t hsel (ihb k le_rfl _ he)
+          exact ⟨h.2.2.2, later h.1 h.2.2.1 he rfl⟩
+        · simpa only [Model.Run.step, Function.update_of_ne hy] using
+            (⟨ihok, fun j hj => ihb j (by omega)⟩ : _ ∧ _)
+      | restart v t =>
+        by_cases hy : y = v
+        · subst hy
+          simp only [Model.Run.step, Function.update_self]
+          exact ⟨fun q hq => (by cases hq), fun j _ e _ q hq => (by cases hq)⟩
+        · simpa only [Model.Run.step, Function.update_of_ne hy] using
+            (⟨ihok, fun j hj => ihb j (by omega)⟩ : _ ∧ _)
+
+end Run
 
 end Consensus.EpbsGoldilocks.Family
 
