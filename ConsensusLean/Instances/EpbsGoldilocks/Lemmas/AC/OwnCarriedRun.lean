@@ -569,7 +569,9 @@ theorem deliver_jq (hv : (epbsSystem ep V).Valid r) (nd : Model.Node (protoOf (e
   obtain ⟨h1, h2⟩ := runDuties_jq hsel t ((protoOf (epbsFamily ep) r.1).deliverDuties t)
     (fun d hd => by
       change d ∈ [Duty.receive t, .release] at hd
-      refine ⟨fun t' h' => ?_, fun t' h' => ?_⟩ <;> subst h' <;> simp at hd <;> exact hd)
+      refine ⟨fun t' h' => ?_, fun t' h' => ?_⟩
+      · subst h'; simp at hd
+      · subst h'; simpa using hd)
     ⟨(protoOf (epbsFamily ep) r.1).process nd.st o (digests r.2.hash o), nd.seen ++ [o]⟩
     (fun s hs => by change Duty.propose s ∈ [Duty.receive t, .release] at hs; simp at hs) hT
     (fun d hd hk => by
