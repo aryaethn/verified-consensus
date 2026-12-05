@@ -1,8 +1,10 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerSeats
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusFirst
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusWriters
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DomainLine
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CarryCast
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastLockOrigin
@@ -11,12 +13,15 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusAssembly
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusChoice
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OldOrigin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -108,6 +113,64 @@ theorem slowFirstRead_of_sourceLocks (hv : (epbsSystem ep V).Valid r)
   obtain ⟨hi, hw, -⟩ := regularRead_iff.mp hRead
   exact ⟨w, i, R, x, X, hRead, hiz, hPath, store_subset_honestBlocks hv hi hw hX, hXr⟩
 
+/-- High-source status carry, including slow sources, in a drained admissible run. The same
+service window supplies counted provenance and same-slot comparison; the writing reads supply
+both first-successor covers. The induction still needs a source family closed at casts and for
+high attestations, beacon carry, and the caster's domain and finalized-line facts. -/
+theorem highSource_statusCarry_of_drained (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) [Nonempty V] {g aR z : Time} {u σ H : Nat}
+    (hd : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    {Q : Lock → Nat → Prop} (hQ : ∀ l n, Q l n → HighSourceLock r σ H l n)
+    (hCut : StatusCutSource r Q) (hAtt : AttSourcedByLock r Q H) (hH : 1 ≤ H)
+    (hWindow : ∀ l n, Q l n → n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z ∧
+      4 * r.1.ΔAC * l.slot + 3 * r.1.ΔAC ≤ z)
+    (hσ : 0 < σ) (hg : g ≤ slotStart r (σ - 1)) (hDom : StatusDomainInput r Q z)
+    (hBA : ∀ l n, Q l n → ∀ b j, EmittedAt r b j →
+      r.2.cutTime (j + 1) ≤ z → l.slot < b.slot → BallotAbove r l.target.root b)
+    (hFB : ∀ l n, Q l n → ∀ v j s, l.slot ≤ s → r.2.point.HonestAt v (r.2.cutTime (j + 1)) →
+      ∀ a i, EmittedAt r a i → a.slot = s → ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r v (j + 1)).node.fg.F B) :
+    ∀ l n, Q l n → l.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+      r.2.cutTime (j + 1) ≤ z → l.slot < c.slot →
+      BallotAbove r l.target.root c → RunExtends r l.target c.target := by
+  have hSrc l n (hl : Q l n) := (highSourceLock_iff.mp (hQ l n hl)).1
+  have hHigh l n (hl : Q l n) := (highSourceLock_iff.mp (hQ l n hl)).2
+  have hFloor l n (hl : Q l n) := (hSrc l n hl).slot_ge
+  have hGst (s : Nat) (hs : σ - 1 ≤ s) : g ≤ slotStart r s :=
+    hg.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hs)
+      (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le))
+  have hgσ := hGst σ (by omega)
+  have hF := committeeHonestHalf_of_healthy_gst hv hd.2.2.1 hgσ
+  have hNet := hd.2.2.2.1.1
+  have hCount : RefinedCountedBefore r Q := refinedCountedBefore_iff.mpr fun l n hl => by
+    by_cases hf : l.fast = true
+    · exact refinedCountedBefore_iff.mp (refinedCountedBefore_of_run hv hF) l n
+        ((hSrc l n hl).joint_of_fast hf)
+    rcases sourceLock_iff.mp (hSrc l n hl) with hjoint | ⟨hn, w, hw, hHeld, hls⟩
+    · exact refinedCountedBefore_iff.mp (refinedCountedBefore_of_run hv hF) l n hjoint
+    obtain ⟨R, hR, hRr⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w n)).2.2.1 l hHeld
+    obtain ⟨v, j, q, x, hjn, hRead, hPath⟩ := slowSource_regularRead hv (hSrc l n hl)
+      (Bool.eq_false_iff.mpr hf)
+    have hRegular := regularCounted_iff.mp (regularCounted_of_drained hv hnc hd)
+    obtain ⟨b, i, hij, -, hb, hbs, hExt⟩ := hRegular
+      v j q l.slot x hRead (by omega) (hGst (l.slot - 1) (by omega)) (hWindow l n hl).2.2
+      (hFB l n hl v j l.slot le_rfl (regularRead_iff.mp hRead).2.1)
+    obtain ⟨hj, hvj, hq, -⟩ := regularRead_iff.mp hRead
+    exact ⟨⟨R, store_subset_honestBlocks hv hn hw hR, hRr⟩, b, i, by omega, hb, hbs,
+      runExtends_trans hPath (runExtends_of_tally hv hj hvj hq hExt)⟩
+  have hSame : RefinedSameSlot r Q := refinedSameSlot_iff.mpr fun l n l' n' hl hl' hs =>
+    sourceLocks_sameSlot hv hnc (regularRelayed_of_netService hv hNet)
+      (optimisticRelayed_of_netService hv hNet) hF (honestEmitsOnce_of_run hv) hgσ
+      l n l' n' (hSrc l n hl) (hSrc l' n' hl') hs (hWindow l n hl).2.2
+  exact statusCarry_all_of_drained_writers hv hnc hd hAdm hCount hSame hCut hgσ hFloor hAtt hHigh
+    hH hDom (slowFirstRead_of_sourceLocks hv hnc fun l n hl => ⟨hSrc l n hl, (hWindow l n hl).2.1⟩)
+    (fun l n hl hf => by
+      obtain ⟨v, j, q, x, hW, -, hFast⟩ := jointLock_writer_fast hv ((hSrc l n hl).joint_of_fast hf)
+      exact ⟨v, j, q, x, hW, hFast⟩)
+    (fun l n hl => hGst l.slot (by have := hFloor l n hl; omega))
+    (fun l n hl => ⟨(hWindow l n hl).1, (hWindow l n hl).2.1⟩)
+    (fun l n hl _ => hBA l n hl) (fun l n hl v j s hs => hFB l n hl v j s hs.le)
+
 /-- A slow source carried by the honest previous-slot ballots and the earlier casts of the
 proposal slot is below the honest proposal, provided its target is in the proposer walk's domain. -/
 theorem slowLock_runExtends_proposal_of_ballotCarry
@@ -133,10 +196,13 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
     let L := proposalRead ep r i (r.2.key C.proposer) t
     let A := eraseState L.node.ac
     let Φ := eraseFrame (Goldilocks.Node.frame L.node)
-    (∃ B ∈ Φ.tree, B.root = l.target.root) →
-    (∀ y, Extends Φ y l.target → AC.domain (Family.params L) A Φ Φ.tree y) →
+    (RunExtends r l.target ⟨(Reads.atCut r (r.2.key C.proposer) i).node.fg.F.root, .pending⟩ ∨
+      ∃ B ∈ Φ.viableTree Φ.tree, B.root = l.target.root ∧
+        (∀ D ∈ Φ.tree, Extends Φ ⟨D.root, .full⟩ l.target → ReadyPayload D A.holds A.sampled id) ∧
+        (l.target.status ≠ .pending → B ∈ Φ.viableHeads ∨
+          ∃ D ∈ Φ.viableTree Φ.tree, ChildBinds B D l.target.status)) →
     RunExtends r l.target ⟨C.root, .pending⟩ := by
-  intro t L A Φ hTarget hDom
+  intro t L A Φ hLine
   have hpos : 0 < C.slot := by omega
   have hC := hHonestProposal.1
   have hCH := honestProposal_mem_honestBlocks hv hnc hHonestProposal hpos
@@ -154,6 +220,9 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
     ⟨hi.le, fun h => hy (r.2.point.faultyAt_mono (hti ▸
       ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
         i (i + 1) (Nat.le_succ i) hi) h)⟩
+  rcases hLine with hFinalized | ⟨B, hViable, hBr, hReady, hTop⟩
+  · exact runExtends_trans hFinalized (finalized_runExtends_proposal hv hnc hC hpos hCH hcut)
+  have hB := hViable.1
   have hΔ := r.1.ΔAC_pos
   have hstep : t = slotStart r (C.slot - 1) + 4 * r.1.ΔAC := by
     change (4 * r.1.ΔAC * C.slot : Time) = _
@@ -187,12 +256,22 @@ theorem slowLock_runExtends_proposal_of_ballotCarry
       rw [hx, ht]
       exact runExtends_pending_of_anc (honestChildBinds hv hnc) hR hRT b.target.status
     · exact hStatusCarry hp b j he hj hs hAbove
-  obtain ⟨B, hB, hBr⟩ := hTarget
   have hfg : L.node.fg = (Reads.atCut r (r.2.key C.proposer) i).node.fg := by
     dsimp only [L, t]
     have h := proposalRead_fg_eq_atCut r (r.2.key C.proposer) i (C.slot - 1)
     rw [← hPrev] at h
     exact h
+  have hΦ : Φ = eraseFrame (Reads.atCut r (r.2.key C.proposer) i).node.fg.toFrame := by
+    change eraseFrame L.node.fg.toFrame = _
+    rw [hfg]
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key C.proposer) i)).1
+  have hRoot : Set.InjOn (fun D => D.root) Φ.tree := hΦ ▸ AC.erase_injOn hr
+  have hRooted : ∀ D ∈ Φ.tree, Φ.Anc Φ.F D := by
+    rw [hΦ]
+    rintro _ ⟨D, ⟨_, hFD⟩, rfl⟩
+    exact anc_erase (Goldilocks.Anc.restrict .refl hFD)
+  have hDom := AC.domain_on_line_tree (sp := Family.params L) (A := A) hRoot hRooted
+    hViable hBr.symm hReady hTop
   obtain ⟨D, hD, hDB⟩ := hB
   have hDH : D ∈ HonestBlocks r := by
     apply store_subset_honestBlocks hv hcut.1 hcut.2
