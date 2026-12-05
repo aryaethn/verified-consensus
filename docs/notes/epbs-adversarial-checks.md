@@ -1790,3 +1790,67 @@ The question: `ballotAbove_of_high_slow` needs `g ≤ ts(L.slot + 1 − k)`. Und
 - **D1's premise is therefore supplied.** "Every q-viable old ancestor of Q is not strictly below
   `p.F`" holds, because no such block is q-viable. Inputs: `NetService`, finalized-chain
   compatibility, and the fact that X entered a height above `h_F`.
+
+## 18. Design check: avoiding BallotAbove for early slow members
+
+### Stock comparison (Goldilocks)
+
+- **Stock never needs BallotAbove inside its warm window.** It applies `regular_later_heads_at`
+  only for `s₀ + k ≤ s` (`Lemmas/Growing/Healing/Report/RegularTransfer.lean:244`).
+- **Its consumers sit at clean labels** `cleanLabel a + k + 2 ≤ s` (`Clean/Timing.lean:25`).
+- **Option (C) below is the ePBS mirror of that discipline.** It does not change the snapshot.
+
+### (1) A concrete (C)
+
+- **The window.** Let `W := slot(max g 0) + k + 2`.
+- **Fact W.** At any honest cast of slot `≥ W`, every live lock has label `≥ W − k = slot(max g 0) + 2`.
+  - A lock is live only while its slot is at most its expiry, and the expiry is at most label + k.
+  - Pre-GST labels are `≤ slot(max g 0)`, so they expire by slot `slot(max g 0) + k < W`.
+  - So every comparison at such a cast involves post-GST labels only. SC's
+    `olderLock_comparable_of_savedRead` (`SlowCarry.lean:704`, GST at the lock's own label) applies
+    there, as do the quorum comparisons.
+- **The invariant.** BallotAbove is restricted to ballots from W on:
+  `BallotAboveFrom W L := ∀ c j, EmittedAt r c j → max (L.slot + 1) W ≤ c.slot → … → BallotAbove r L.target.root c`.
+  The status-carry family Q is unchanged, using R's absolute floor. Every `hBA` use is replaced by
+  `BallotAboveFrom W`.
+- **Why the restricted form holds where the full form fails (Joint's run).**
+  - L_Y has label `q' ≤ slot(max g 0)`, so it expires before W.
+  - Post-GST, camp Y writes no new lock on Y:
+    - optimistic confirmation needs ¾ actual, and the committee bound plus 30 of 79 rule it out;
+    - regular confirmation needs a strict participant majority, and 30 of 79 is not one.
+  - From slot s−1 on, every honest reader holds the regular high X lock.
+  - So at casts of slot `≥ W`, camp Y's anchor falls to the X lock or above, and its ballots
+    extend X.
+  - The failing ballots in Joint's run all have slot `< W`.
+- **Consumer changes.**
+  - **`StatusFinal.sourcesComparable_before`, `StatusCover`, `StatusConfirmNoSplit`.** They are
+    consumed at casts of slot `≥ b − k ≥ slot(max g 0) + k + 8 ≥ W`. Their `hBA` arguments are
+    ballots emitted at or after those casts' counted batch, of slot `≥ W − 1`. Restate the consumed
+    premise as `BallotAboveFrom (W − 1)`, or move the casts up by one, to match.
+  - **`statusLockNoSplit_of_sources_by`, the recursion.** When the parent source's first counted
+    ballot has slot `< W`, do not recurse with `hBA`. Instead compare l₀ with the cast's lock directly
+    by the saved-read comparison: both are live at the current cast, of slot `≥ W`, so both labels
+    are post-GST (Fact W). Recursion through `hBA` remains only for counted ballots of slot `≥ W`,
+    where `BallotAboveFrom W` holds. This removes SC's q+18 → q+9 descent below W.
+  - **The base case.** Pairwise comparability of live high locks at the first cast of slot W comes
+    from the saved-read comparison alone.
+- **Residual risk.** The saved-read comparison must give pairwise comparability for any two
+  post-GST-label live locks at a cast, not only the inherited-versus-source pair. If it only covers
+  the latter, the base case needs that generalisation. That is a lemma-shape question for SC, not a
+  counterexample.
+
+### (2) Option (B), if (C) fails
+
+- **The exact old → new is as in §17.** It is a contract change in `Statements/NetService.lean`,
+  `resetCut`, adding `ep.k`.
+- **Knock-ons.**
+  - The reset moves at least k slots later, so `drainTime` and every `DrainedAt` read move about k
+    slots later.
+  - The healthy rows' budget grows, because the reset now completes about 4k delays later. So
+    `resetCoeff` and the contract's `heal` coefficient (`40k + 28·timeout + 44X + 75`,
+    `Statements/Protocol.lean:21`) must grow.
+  - My earlier "+16k" for `resetCoeff` was a guess. D1 must recompute it from its derivation.
+  - **The `heal` change is a headline contract change.**
+  - G1, G3 and G4(b) inherit the later drain through `FGDrained` and `RecoveredDrained`.
+- **Recommendation.** Pursue (C). The design rule judges protocol on merits; (B) costs protocol
+  liveness (a later heal) to buy proof convenience. Use (B) only if the base-case comparison fails.
