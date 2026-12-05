@@ -16,6 +16,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SharedViable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.CatchUp
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineHeads
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.FullParentReady
@@ -104,10 +105,10 @@ proposal's parent viable at the caster (5b, `parentViable_of_cast_frameWindow_sl
 prefix status, child and end (`deadline_prefix_of_frameWindow`). The window is report_follow's
 (`slotStart s₀` to `slotStart N + 2Δ`, warm margin `s₀ + 2k ≤ Q.slot`), with the early seed `B`
 (an honest proposal of slot in `[s₀, s₀ + k]` whose HEADs target it). Named inputs: `hFast`,
-the status inputs `hSD` (domain) and `hSR` (readiness; the older slow carry
-`olderSlowCarry_of_window_status` and the prefix's status step use them), the proposer's ready
-read `hready` (`readyRead_of_healthy` once
-the catch-up has elapsed), and per cast the older-split readiness (`hrest`, item 10). -/
+the status domain input `hSD` (the older slow carry `olderSlowCarry_of_window_status` and the
+prefix's status step use it, with the status readiness from `statusReadyInput_writtenAny`; the
+proposer's ready read is `readyRead_of_healthy`, the catch-up having elapsed by the warm
+margin), and per cast the older-split readiness (`hrest`, item 10). -/
 theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
@@ -118,11 +119,8 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
     (hcastsB : HeadsTargetProposal r B) (hBs₀ : s₀ ≤ B.slot) (hBk : B.slot ≤ s₀ + ep.k)
     (hSD : StatusDomainInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
       (slotStart r N + 2 * r.1.ΔAC))
-    (hSR : StatusReadyInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
-      (slotStart r N + 2 * r.1.ΔAC))
     {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hmarg : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N)
-    (hready : ReadyRead ep r (r.2.key Q.proposer) (evtTime r i))
     (hFast : FastLocksComparable r Q)
     (hrest : ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
       q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
@@ -157,8 +155,33 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
   have hBQ : B.slot + ep.k ≤ Q.slot := by omega
   have hg0 : max g 0 ≤ slotStart r Q.slot := by linarith only [hgQ, hΔ]
   have hmargin := horizon_faults_below_intersection hh.2.2.2.1.1
+  have : Nonempty V := ⟨r.2.key Q.proposer⟩
   have hSlow := olderSlowCarry_iff.mp (olderSlowCarry_of_window_status hh hnet hbH hwindow hg
-    hmargin hB hBs₀ hcastsB hSD hSR hQ (by omega) hBQ)
+    hmargin hB hBs₀ hcastsB hSD hQ (by omega) hBQ)
+  obtain ⟨hσ1, hgσ, -, hCHB⟩ := seedFloor_of_window hh hg hBs₀
+  have hSR := statusReadyInput_writtenAny hh hnet hbH hCHB hσ1 hgσ
+  -- the proposer's read is ready: the catch-up (19 delays) has elapsed since GST by ts(Q.slot)
+  have hready : ReadyRead ep r (r.2.key Q.proposer) (evtTime r i) := by
+    have hti : evtTime r i = slotStart r Q.slot := Proposed.evtTime_eq_slotStart hQ.1
+    have hH := (hv.in_horizon _ (List.mem_of_getElem? hQ.1.1)).2
+    have htH : evtTime r i ≤ r.2.horizon := hti ▸ hH
+    have ht0 : (0 : Time) ≤ evtTime r i := by
+      rw [hti]; exact mul_nonneg (mul_nonneg (by decide) hΔ.le) (Int.natCast_nonneg _)
+    have hyt : r.2.point.HonestAt (r.2.key Q.proposer) (evtTime r i) := fun hf =>
+      hQ.2 (r.2.point.faultyAt_mono (by rw [hti]; linarith only [hΔ]) hf)
+    have h4 : slotStart r (s₀ + 4) ≤ slotStart r Q.slot := hmono (by omega)
+    have hsucc (u : Nat) : slotStart r (u + 1) = slotStart r u + 4 * r.1.ΔAC := by
+      simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+    have h4' : slotStart r (s₀ + 4) = slotStart r s₀ + 16 * r.1.ΔAC := by
+      rw [show s₀ + 4 = s₀ + 1 + 1 + 1 + 1 by omega, hsucc, hsucc, hsucc, hsucc]; linarith
+    have hmax : max g 0 + 19 * r.1.ΔAC + 1 ≤ evtTime r i := by
+      have hΔ1 : 1 ≤ r.1.ΔAC := by simpa using Int.add_one_le_of_lt hΔ
+      rw [hti]; linarith only [hg, h4, h4', hΔ1, le_max_left g 0]
+    refine readyRead_of_healthy hh.2.2 ⟨ht0, htH, hyt, fun w hw hwt => ?_⟩
+      (by change max g 0 + 19 * r.1.ΔAC + 1 ≤ evtTime r i; exact hmax)
+    have hwt' : w = evtTime r i := le_antisymm hwt hw
+    subst hwt'
+    exact hh.2.2.2.1.2 _ _ (by linarith only [hmax, hΔ]) htH hyt
   have : Nonempty V := ⟨r.2.key Q.proposer⟩
   have hHalf : 2 * ((r.2.sel (.c1 Q.slot)).filter fun k =>
       ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card < min (Fintype.card V) ep.headSeats := by
