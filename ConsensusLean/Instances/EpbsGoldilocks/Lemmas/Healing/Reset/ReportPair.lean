@@ -10,6 +10,9 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Invariants
 import ConsensusLean.Lemmas.Model.Objects
 
+-- The log-fragment invariants share the private duty decomposition of one tick.
+set_option linter.style.longFile 1700
+
 public section
 
 /-! # The FG attempt paired with a logged report
