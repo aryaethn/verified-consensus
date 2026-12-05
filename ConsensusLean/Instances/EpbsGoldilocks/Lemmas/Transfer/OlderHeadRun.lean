@@ -10,6 +10,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.FullParentR
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.PostReset
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -64,6 +65,14 @@ theorem postResetCoherent_iff {r : (epbsSystem ep V).Run} {g z : Time} {u : Nat}
                 L.root = l.target.root ∧
                 Goldilocks.Anc (HonestBlocks r) Xh L :=
   Iff.rfl
+
+/-- **`PostResetCoherent` holds in a drained run** under the committee bound from `slot(g) + 3`
+(`postReset_entry_lock_cut`). -/
+theorem postResetCoherent_of_drained {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat}
+    {z : Time} (hD : DrainedAt ep r g aR u z)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3)) : PostResetCoherent r g z u :=
+  postResetCoherent_iff.mpr (postReset_entry_lock_cut hv hnc hD hF)
 
 /-- The participants of an honest cast's views are seats of the previous slot's committee. -/
 private theorem castViews_seated {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
