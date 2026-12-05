@@ -1,14 +1,22 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ClosePrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeight
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderOld
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderWindowNode
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.RestartBound
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastRows
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.FrameHeaders
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Lemmas.Model.Laws
@@ -577,6 +585,71 @@ theorem final_anchor_reader_locks {g a z : Time} {B : Beacon (Fintype.card V)}
   exact ⟨hb, hFb, H, hH, fun k hk => by
     obtain ⟨c, h1, h2, h3, he⟩ := hvote k hk
     exact ⟨c, h1, h2, h3, he.symm ▸ Relation.ReflTransGen.refl⟩⟩
+
+/-- At the logged final-anchor close, either report on the fixed pending line
+or exhibit an earlier signed report strictly above the anchor's height. -/
+theorem finalAnchorReportCover_of_drained (g a z : Time) : FinalAnchorReportCover r g a z := by
+  refine (finalAnchorReportCover_iff r g a z).mpr ?_
+  intro i B hh hP hs hgen hB hD hw hlogged y j q e ℓ _ htime hjz hy he _ hc hcall
+  have hv := hh.1.1
+  have hnc := hh.1.2
+  have hΔ := r.1.ΔAC_pos
+  have htick := (toFG_call_tick he hc hcall).1
+  rw [htime] at htick
+  have hstep : slotStart r (B.slot + 1) = slotStart r B.slot + 4 * r.1.ΔAC := by
+    simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+  have hjt : evtTime r j = slotStart r B.slot + 6 * r.1.ΔAC := by
+    rw [htime, hstep]; ring
+  have hminus : slotStart r (B.slot - 1) = slotStart r B.slot - 4 * r.1.ΔAC := by
+    have hcast : ((B.slot - 1 : Nat) : Int) = (B.slot : Int) - 1 := by omega
+    simp only [slotStart, hcast, mul_sub, mul_one]
+  have hg : g ≤ slotStart r (B.slot - 1) := by
+    linarith only [hminus, hw, le_max_left g 0]
+  have hg₀ : max g 0 ≤ slotStart r B.slot := by linarith only [hw, hΔ]
+  have hf : slotStart r B.slot + 3 * r.1.ΔAC ≤ z := by linarith only [hjt, hjz, hΔ]
+  have h5 : slotStart r B.slot + 5 * r.1.ΔAC ≤ z := by linarith only [hjt, hjz, hΔ]
+  have hcasts : ∀ c k, EmittedAt r c k → c.slot = B.slot → c.target = ⟨B.root, .pending⟩ :=
+    fun _ _ hc hs => final_anchor_casts_of_logged_casts hv
+      (by linarith only [hf, hΔ] : slotStart r B.slot + r.1.ΔAC ≤ z) hlogged hc hs
+  let _ : Nonempty V := ⟨y⟩
+  have hF := committeeHonestHalf_of_healthy_gst hv hh.2.2
+    (g_le_floor g _ (by linarith only [hΔ]))
+  have hFs := committeeHonestHalf_of_healthy_gst hv hh.2.2 (σ := B.slot)
+    ((le_max_left g 0).trans hg₀)
+  have hK := jointCarryStep_of_rowSources hv hnc (g := g)
+    (fun _ _ _ hdr _ => castRowSources_of_drained hv hnc hdr)
+  obtain ⟨c, k, hk, hcs, hct, hkt, hvoted⟩ := final_anchor_seed_cast hh hD hB hs hg hg₀ hf hcasts
+  have hkz : evtTime r k ≤ z := by linarith only [hkt, hf, hΔ]
+  have hcr := congrArg Node.root hct
+  have hNext := nextSlotBallot_above_of_pending_casts hv hnc hD hF hK
+    (fun c k hc _ _ hcs => hcasts c k hc hcs) hB hs hg hf hk hkz hcs.ge hcs hcr h5 hvoted hFs
+  have hkept : LineKeptByHonest r B (evtTime r j) := by
+    refine lineKeptByHonest_iff.mpr fun c k hc hcH hkt' hcs' T hT hTr => ?_
+    have hbefore : evtTime r k < 4 * r.1.ΔAC * (B.slot + 1 + 1 : Nat) := by
+      change evtTime r k ≤ evtTime r j at hkt'
+      rw [show 4 * r.1.ΔAC * ((B.slot + 1 + 1 : Nat) : Time) =
+          slotStart r B.slot + 8 * r.1.ΔAC by
+        simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]; ring]
+      linarith only [hkt', hjt, hΔ]
+    have hsl := emittedAt_slot_le hv hc hbefore
+    obtain ⟨F, -, hext⟩ := runExtends_iff.mp
+      (hNext c k hc hcH (emittedAt_seated hv hc) hcs' hsl)
+    have hinj := (heldBlocks_coherent hv hnc).1.mono (honestBlocks_subset_held (r := r))
+    obtain ⟨C, hC, hCr, hBC⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F, ∅⟩) hinj hB hext
+    obtain rfl : C = T := hinj hC hT (hCr.trans hTr.symm)
+    exact Or.inr hBC
+  obtain ⟨ha, p, hp, hheld, hseed⟩ := final_anchor_seed_at_proposal hh hD hB hF hK hP hk hcs hcr hkz
+  have hi : evtTime r i = slotStart r B.slot := Family.evtTime_of hP.1.1
+  have hpi : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i) :=
+    fun h => hP.2 (r.2.point.faultyAt_mono (by rw [hi]; linarith only [hΔ]) h)
+  have hdelay : max (evtTime r i) (max g 0) + r.1.ΔAC ≤ evtTime r j := by
+    rw [hi, max_eq_left hg₀, hjt]; linarith only [hΔ]
+  rcases final_anchor_report_of_drained hh hD hB hF hK hvoted hkept hs hg hg₀ hf hgen
+    hp hpi hheld hseed (Or.inl ha) htick hy hjz hdelay he hc hcall hcasts
+    (fun hpost l hl _ _ => final_anchor_reader_locks hh hD hB hs hg hg₀ hf hFs hcasts hNext
+      htick hy hpost l hl) with hreport | ⟨x, k, p, Φ, E, C, hk, h⟩
+  · exact Or.inl hreport
+  · exact Or.inr ⟨x, k, p, Φ, E, C, Or.inl hk, h⟩
 
 end Consensus.EpbsGoldilocks
 
