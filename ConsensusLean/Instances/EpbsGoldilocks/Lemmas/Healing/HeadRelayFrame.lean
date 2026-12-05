@@ -1599,17 +1599,20 @@ theorem frameAbove_iff {L U : Local ep p} {q : Tally (params L).n} : FrameAbove 
         (∀ ρ X, L.node.fg.blocks ρ = some X → st.blocks ρ = some X) ∧
         ∀ g, L.node.fg.Reachable g → st.Reachable g := Iff.rfl
 
-/-- New tallies from `L` to `U`, each with an emitted HEAD emitted by a logged AC call, at a
-time where `L` is joined, ready when FULL, on a frame above `L`'s finalized block. -/
+/-- New tallies from `L` to `U`, each with an emitted HEAD emitted by a logged AC call on whose
+erased frame it reads, at a time where `L` is joined, ready when FULL, on a frame above `L`'s
+finalized block. -/
 def TallyLog (L U : Local ep p) (log : List (LogEntry (params L))) : Prop :=
   ∃ qs, U.node.ac.tallies = qs ++ L.node.ac.tallies ∧ ∀ q ∈ qs, ∀ h, q.emittedHead = some h →
-    (∃ e ∈ log, ∃ ℓ, e.cut = .ac ℓ ∧ ∃ em ∈ ℓ.emits, em.msg = .head h) ∧
+    (∃ e ∈ log, ∃ ℓ, e.cut = .ac ℓ ∧ (∃ em ∈ ℓ.emits, em.msg = .head h) ∧
+      q.frame = eraseFrame ℓ.frame) ∧
       AC.joined (params L) L.node.ac q.time ∧ AC.FullReady q h U.node.ac ∧ FrameAbove L U q
 
 theorem tallyLog_iff {L U : Local ep p} {log : List (LogEntry (params L))} :
     TallyLog L U log ↔
       ∃ qs, U.node.ac.tallies = qs ++ L.node.ac.tallies ∧ ∀ q ∈ qs, ∀ h, q.emittedHead = some h →
-    (∃ e ∈ log, ∃ ℓ, e.cut = .ac ℓ ∧ ∃ em ∈ ℓ.emits, em.msg = .head h) ∧
+    (∃ e ∈ log, ∃ ℓ, e.cut = .ac ℓ ∧ (∃ em ∈ ℓ.emits, em.msg = .head h) ∧
+      q.frame = eraseFrame ℓ.frame) ∧
     AC.joined (params L) L.node.ac q.time ∧ AC.FullReady q h U.node.ac ∧ FrameAbove L U q :=
   Iff.rfl
 
@@ -2138,8 +2141,8 @@ private theorem HeadFrame.acCall {t : Time} (L : Local ep p) (origin : Origin p.
   · obtain ⟨qs, hq, hqs⟩ := hT.2
     refine ⟨qs, by rw [hac]; exact hq, fun q hm a ha => ?_⟩
     obtain ⟨⟨em, hem, hm'⟩, hj, hr, hΦ⟩ := hqs q hm a ha
-    refine ⟨⟨_, hmem, _, rfl, em, ?_, hm'⟩, hj, hac ▸ hr, nd.fg, hΦ, fun X hX => hX, hFanc,
-      hfg, hreach⟩
+    refine ⟨⟨_, hmem, _, rfl, ⟨em, ?_, hm'⟩, hΦ⟩, hj, hac ▸ hr, nd.fg, hΦ, fun X hX => hX,
+      hFanc, hfg, hreach⟩
     change em ∈ ((epbsAC (params L)).step L.key nd.ac (Goldilocks.Node.frame nd) τ c).2
     rw [hnd]; exact hem
   · intro hn x hx hxL
