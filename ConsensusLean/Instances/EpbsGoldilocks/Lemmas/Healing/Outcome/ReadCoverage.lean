@@ -225,7 +225,7 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
     ∀ y t, evtTime r i + 6 * r.1.ΔAC ≤ t → t ≤ z → ReadyRead ep r y t →
       RunExtends r ⟨B.root, .pending⟩ (confirmedRead r y t) := by
   intro d carry same premise pre head batch keep
-  letI : Nonempty V := ⟨r.2.key B.proposer⟩
+  have : Nonempty V := ⟨r.2.key B.proposer⟩
   have htime := proposed_evtTime hB.1
   have early : CarriedOn r g z d d P := carriedOn_iff.mpr
     (fun _ _ _ _ _ _ hlo hhi => (not_lt_of_ge hhi hlo).elim)
@@ -245,8 +245,9 @@ theorem healed_read_of_healedQ (hclean : CleanRun r) {g aR z : Time} {i : Nat}
       (confirmedEvents_comparable_of_healedQ hclean.1 hclean.2 hD hAdm
         carry early same premise pre le_rfl hjk hy hk hj hkz) (head y j k hjk hj hkz hy hk hf)
   · intro y t ht hz hy
+    have hdt : d ≤ t := by simpa only [htime] using ht
     exact proposal_read_of_lastWrite hclean.1 hB.1 hD ht hy (batch y)
-      (keep y t (htime ▸ ht) hz hy)
+      (keep y t hdt hz hy)
 
 end Consensus.EpbsGoldilocks
 
