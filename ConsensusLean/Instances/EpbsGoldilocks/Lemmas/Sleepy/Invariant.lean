@@ -97,19 +97,14 @@ theorem sleepy_committee_budget (sleepy : SleepyRun r) (s : Nat)
   let d := min (4 * r.1.ΔAC * s + 6 * r.1.ΔAC) r.2.horizon
   have hΔ := r.1.ΔAC_pos
   have ht0 : 0 ≤ t := add_nonneg (mul_nonneg (by linarith) (Int.natCast_nonneg s)) hΔ.le
-  have hm : t % (4 * r.1.ΔAC) = r.1.ΔAC := by
-    dsimp only [t]
-    rw [add_comm, Int.add_mul_emod_self_left]
-    exact Int.emod_eq_of_lt hΔ.le (by linarith)
   have hd : (t / (4 * r.1.ΔAC)).toNat = s := by
     dsimp only [t]
     rw [add_comm, Int.add_mul_ediv_left _ _ (by linarith),
       Int.ediv_eq_zero_of_lt hΔ.le (by linarith)]
     simp
   have hp : (Model.protoOf (epbsFamily ep) r.1).participationRole t = some (Role.c1 s) := by
-    change (if t % (4 * r.1.ΔAC) = r.1.ΔAC then
-      some (Role.c1 (t / (4 * r.1.ΔAC)).toNat) else none) = _
-    rw [ite_eq_left hm, hd]
+    change some (Role.c1 (t / (4 * r.1.ΔAC)).toNat) = _
+    rw [hd]
   have hlook : r.2.point.lookAhead (5 * r.1.ΔAC) t = d := by
     unfold EnvPoint.lookAhead
     dsimp only [t, d]
@@ -158,16 +153,16 @@ def OptimisticCommitteeBudget (r : (epbsSystem ep V).Run) : Prop :=
 
 open Classical in
 /-- The read's own time is a committee observation, even in a terminal partial slot. -/
-private theorem optimisticBudget_of_participation (sleepy : SleepyRun r)
-    (role : ∀ t, (Model.protoOf (epbsFamily ep) r.1).participationRole t =
-      some (.c1 (t / (4 * r.1.ΔAC)).toNat)) : OptimisticCommitteeBudget r := by
+theorem sleepy_optimistic_committee_budget (sleepy : SleepyRun r) :
+    OptimisticCommitteeBudget r := by
   intro s d hlo hh hhi hne
   have hΔ := r.1.ΔAC_pos
   have hd0 : 0 ≤ d := (mul_nonneg (by linarith) (Int.natCast_nonneg s)).trans hlo
   have hquot : d / (4 * r.1.ΔAC) = (s : Int) :=
     (Int.ediv_eq_iff_of_pos (by linarith)).mpr ⟨by linarith, by linarith⟩
   have hp : (Model.protoOf (epbsFamily ep) r.1).participationRole d = some (.c1 s) := by
-    rw [role, hquot, Int.toNat_natCast]
+    have hs := (congrArg Int.toNat hquot).trans (Int.toNat_natCast s)
+    exact congrArg (fun n => some (Role.c1 n)) hs
   let e := r.2.point.lookAhead (5 * r.1.ΔAC) d
   have hde : d ≤ e := le_min (by linarith) hh
   have hF := (sleepy_budget_at sleepy s d hd0 hh hp hne).2
@@ -1804,10 +1799,12 @@ private theorem sleepy_optimistic_reads_compatible (clean : CleanRun r)
     (runExtends_of_tally clean.1 hi hv hq hxa) (runExtends_of_tally clean.1 hj hw hQ hza))
 
 /-- All same-slot selections agree at their actual calls. -/
-private theorem sleepy_same_slot (clean : CleanRun r) {b : Time}
-    (svc : ACServiceBefore r b) (budget : OptimisticCommitteeBudget r)
+private theorem sleepy_same_slot (sleepy : SleepyRun r) {b : Time}
+    (svc : ACServiceBefore r b)
     {s : Nat} {x z : Node} (hx : OriginBy r b s x) (hz : OriginBy r b s z) :
     CompatibleNodes r x z := by
+  have clean := sleepy.1
+  have budget := sleepy_optimistic_committee_budget sleepy
   obtain ⟨v, i, p, _, ti, hv, hx⟩ := hx
   obtain ⟨w, j, k, _, tj, hw, hz⟩ := hz
   obtain ⟨e, he, ℓ, hℓ, hx⟩ := slottedConfirmation_iff.mp hx
@@ -1834,8 +1831,7 @@ private theorem sleepy_same_slot (clean : CleanRun r) {b : Time}
 
 open Classical in
 /-- The optimistic supporter is an actual honest emitting call no later than its reader. -/
-theorem sleepy_optimistic_supporter (hv : (epbsSystem ep V).Valid r)
-    (budget : OptimisticCommitteeBudget r)
+theorem sleepy_optimistic_supporter (sleepy : SleepyRun r)
     {y : V} {j p s : Nat} {x : Node} (hy : r.2.point.HonestAt y (evtTime r j))
     {e : LogEntry (Family.params (Reads.atCut r y j))} (he : (eventLog r y j)[p]? = some e)
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hℓ : e.cut = .ac ℓ)
@@ -1848,8 +1844,9 @@ theorem sleepy_optimistic_supporter (hv : (epbsSystem ep V).Valid r)
         (U.headView Φ (sp.slot t) ⊤) = some x) :
     ∃ w i k a, HonestHeadAt r w i k a ∧ evtTime r i ≤ evtTime r j ∧
       a.slot = s ∧ RunExtends r x a.target := by
+  have hv := sleepy.1.1
   obtain ⟨q, S, hj, hq, hk, hslot, hF, hS, hm⟩ :=
-    sleepy_optimistic_support_input hv budget he hℓ hu hs hx
+    sleepy_optimistic_support_input hv (sleepy_optimistic_committee_budget sleepy) he hℓ hu hs hx
   obtain ⟨a, i, hij, hem, has, hax, _, _⟩ :=
     optimistic_supporter_emitted hv hj hy hq hk (d := evtTime r j) le_rfl hF (S := S) hS hm
   obtain ⟨q', hq', ha', hw⟩ := emittedAt_iff.mp hem
