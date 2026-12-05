@@ -112,6 +112,23 @@ theorem countedBefore_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop
     CountedBefore r Q ↔ ∀ l n, Q l n → ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧
       BallotAbove r l.target.root a := Iff.rfl
 
+/-- **Horizon-honest counted provenance**: `CountedBefore` with the counted ballot's signer
+honest through the horizon (`countedBallot_joint`), as an early carrier's row argument needs the
+signer honest at a later cast. -/
+def CountedHonest (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧
+    BallotAbove r l.target.root a ∧ r.2.point.HonestAt (r.2.key a.signer) r.2.horizon
+
+theorem countedHonest_iff {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop} :
+    CountedHonest r Q ↔ ∀ l n, Q l n → ∃ a j, j < n ∧ EmittedAt r a j ∧ a.slot = l.slot ∧
+      BallotAbove r l.target.root a ∧ r.2.point.HonestAt (r.2.key a.signer) r.2.horizon :=
+  Iff.rfl
+
+theorem CountedHonest.countedBefore {r : (epbsSystem ep V).Run} {Q : Lock → Nat → Prop}
+    (h : CountedHonest r Q) : CountedBefore r Q := fun l n hl =>
+  let ⟨a, j, hj, ha, hs, hab, _⟩ := h l n hl
+  ⟨a, j, hj, ha, hs, hab⟩
+
 /-- **Named input: fast locks of one slot are comparable** (stock
 Goldilocks/Lemmas/AC/Steps/Compatible/Same.lean), for a slot whose relay window ends by `z`
 (`ts s + 3Δ ≤ z`): the writes read supporters admitted before `ts s + 2Δ`. -/
@@ -295,7 +312,7 @@ def LockCarryStep (r : (epbsSystem ep V).Run) (H : Nat) (z : Time) (Q : Lock →
   ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
     ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
       HonestTargetsOnLineBefore r H P j →
-      (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ H ∧
+      (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ H ∧ CountedHonest r Q₀ ∧
         ∀ l' n', n' ≤ j → Q₀ l' n' → RootsComparable r l'.target.root P.root) →
       HighAt r H P.root →
       (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
@@ -310,7 +327,7 @@ theorem lockCarryStep_iff {r : (epbsSystem ep V).Run} {H : Nat} {z : Time}
     ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
       ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
         HonestTargetsOnLineBefore r H P j →
-        (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ H ∧
+        (∃ Q₀ : Lock → Nat → Prop, AttSourcedByLock r Q₀ H ∧ CountedHonest r Q₀ ∧
           ∀ l' n', n' ≤ j → Q₀ l' n' → RootsComparable r l'.target.root P.root) →
         HighAt r H P.root →
         (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
@@ -687,6 +704,11 @@ theorem countedBallot_joint (hv : (epbsSystem ep V).Valid r) {σ : Nat}
   · exact countedBallot_atCut hv hF hi hvi hl hf hσ
   · exact countedBallot_tickPre hv hF he hw (pre := pre) (post := .attest :: post) hds hvH hl hf hσ
 
+/-- `CountedHonest` for the high joint locks (`countedBallot_joint`). -/
+theorem countedHonest_high (hv : (epbsSystem ep V).Valid r) {σ H : Nat}
+    (hF : CommitteeHonestHalf r σ) : CountedHonest r (HighLock r σ H) :=
+  fun _ _ hl => countedBallot_joint hv hF hl.1
+
 /-- `CountedBefore` for the high joint locks. -/
 theorem countedBefore_high (hv : (epbsSystem ep V).Valid r) {σ H : Nat}
     (hF : CommitteeHonestHalf r σ) : CountedBefore r (HighLock r σ H) :=
@@ -819,8 +841,6 @@ theorem seatHonestMajority_of_healthy {g : Time}
   intro hne
   have hK := hH.2.2.2 (4 * r.1.ΔAC * s + r.1.ΔAC) hg hz
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  have hm : (4 * r.1.ΔAC * s + r.1.ΔAC) % (4 * r.1.ΔAC) = r.1.ΔAC := by
-    rw [add_comm, Int.add_mul_emod_self_left]; exact Int.emod_eq_of_lt hΔ.le (by linarith)
   have hd : ((4 * r.1.ΔAC * s + r.1.ΔAC) / (4 * r.1.ΔAC)).toNat = s := by
     rw [add_comm, Int.add_mul_ediv_left _ _ (by linarith),
       Int.ediv_eq_zero_of_lt hΔ.le (by linarith)]
@@ -831,10 +851,8 @@ theorem seatHonestMajority_of_healthy {g : Time}
     simp only [Model.sysExternal]
     have hp : (Model.protoOf (epbsFamily ep) r.1).participationRole
         (4 * r.1.ΔAC * s + r.1.ΔAC) = some (Role.c1 s) := by
-      change (if (4 * r.1.ΔAC * s + r.1.ΔAC) % (4 * (Model.pubOf r.1).ΔAC) = (Model.pubOf r.1).ΔAC
-        then some (Role.c1 ((4 * r.1.ΔAC * s + r.1.ΔAC) / (4 * (Model.pubOf r.1).ΔAC)).toNat)
-        else none) = _
-      exact (ite_eq_left_iff.mpr fun h => absurd hm h).trans (by rw [hd])
+      change some (Role.c1 ((4 * r.1.ΔAC * s + r.1.ΔAC) / (4 * (Model.pubOf r.1).ΔAC)).toNat) = _
+      rw [hd]
     rw [hp]
   have hβ : (epbsContract ep).params.βK = 1 / 2 := rfl
   rw [hsel, hβ] at hK
@@ -1093,13 +1111,14 @@ theorem resolvedRelay_of_drained (hv : (epbsSystem ep V).Valid r)
 
 /-- **Honest fast locks are carried by every later honest ballot**, jointly with the FG
 viability of their lines, from the named inputs, with the attestation sources in a family `Qs`
-whose locks held by `z` are in `Q` (so `Q` may be restricted to locks held by `z`). -/
+whose locks held by `z` are in `Q` (so `Q` may be restricted to locks held by `z`). The network
+enters only through `HeadRelay`, `ResolvedRelay` and `LockLineSampled`. -/
 theorem ballotAbove_of_joint_sources (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
-    (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hR : HeadRelay r g z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
     (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
     (hS : SameSlotComparable r Q z) {Qs : Lock → Nat → Prop}
-    (hA : AttSourcedByLock r Qs (resetHeight r g))
+    (hA : AttSourcedByLock r Qs (resetHeight r g)) (hCH : CountedHonest r Qs)
     (hQs : ∀ l n, Qs l n → n ≤ r.2.events.length → r.2.cutTime n ≤ z → Q l n)
     (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q)
     (hQh : ∀ l n, Q l n → HighAt r (resetHeight r g) l.target.root)
@@ -1107,7 +1126,6 @@ theorem ballotAbove_of_joint_sources (hv : (epbsSystem ep V).Valid r)
     ∀ l n, Q l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
       BallotAbove r l.target.root b := by
   have hcoh := heldBlocks_coherent hv hnc
-  have hR := headRelay_of_drained hv hD
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   suffices h : ∀ s, ∀ L i, Q L i → L.slot = s → ∀ j b, EmittedAt r b j →
       r.2.cutTime (j + 1) ≤ z → s < b.slot → BallotAbove r L.target.root b from
@@ -1173,7 +1191,7 @@ theorem ballotAbove_of_joint_sources (hv : (epbsSystem ep V).Valid r)
       exact rootsComparable_of_common_ballot hcoh hc'l
         (ihj jc' (lt_of_lt_of_le hjc' hj') c' hc' (hbefore (lt_of_lt_of_le hjc' hj')) (by omega))
   have hT := honestTargetsOnLineBefore_of_lines hcoh hA hlines
-  exact hK L i hL P hP hPr b j hb hbz (hLs ▸ hsb) hT ⟨Qs, hA, hlines⟩ (hPr ▸ hQh L i hL)
+  exact hK L i hL P hP hPr b j hb hbz (hLs ▸ hsb) hT ⟨Qs, hA, hCH, hlines⟩ (hPr ▸ hQh L i hL)
     (fun b' j' hj' hb' hs' => ihj j' hj' b' hb' (hbefore hj') (hLs ▸ hs'))
     (hR b j hb (by omega) hbg hbz) (hRR b j hb (by omega) hbg hbz)
     (hLS L i hL P hP hPr b j hb (hLs ▸ hsb) hbg hbz hPheld)
@@ -1185,12 +1203,13 @@ theorem ballotAbove_of_joint (hv : (epbsSystem ep V).Valid r)
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop} (hC : CountedBefore r Q)
     (hQg : ∀ l n, Q l n → g ≤ 4 * r.1.ΔAC * l.slot)
     (hS : SameSlotComparable r Q z) (hA : AttSourcedByLock r Q (resetHeight r g))
-    (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q)
+    (hCH : CountedHonest r Q) (hRR : ResolvedRelay r g z) (hLS : LockLineSampled r g z Q)
     (hQh : ∀ l n, Q l n → HighAt r (resetHeight r g) l.target.root)
     (hK : LockCarryStep r (resetHeight r g) z Q) :
     ∀ l n, Q l n → ∀ b j, EmittedAt r b j → r.2.cutTime (j + 1) ≤ z → l.slot < b.slot →
       BallotAbove r l.target.root b :=
-  ballotAbove_of_joint_sources hv hnc hD hC hQg hS hA (fun _ _ h _ _ => h) hRR hLS hQh hK
+  ballotAbove_of_joint_sources hv hnc (headRelay_of_drained hv hD) hC hQg hS hA hCH
+    (fun _ _ h _ _ => h) hRR hLS hQh hK
 
 end Consensus.EpbsGoldilocks
 
