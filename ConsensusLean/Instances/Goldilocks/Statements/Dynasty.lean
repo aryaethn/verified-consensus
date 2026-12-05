@@ -34,14 +34,14 @@ abbrev DynamicContract.toCapabilityContract {S : Setup} {A : ContractAssumptions
   advertisement := K.advertisement
   serviceBinding := K.serviceBinding
 
-/-- Local prototype: four final-latency intervals with their reserves, in ΔAC units.
+/-- Four final-latency intervals with their reserves, in ΔAC units.
 Indexed by the same outer proposer gap as final progress. The conservative bound
-still needs its handoff proof and owner approval before freezing. -/
+requires a handoff sufficiency proof. -/
 def handoffBound (S : Setup) (A : ContractAssumptions S)
     (idx : {X : ℕ+ // DeepAdmits S A X}) : Nat :=
   4 * (contract_latency S A .final idx.val + 1)
 
-/-- Local prototype premises. The service binding supplies the actual per-prefix,
+/-- The service binding supplies the actual per-prefix,
 unit-aware gateAndDrainBound law, not a scalar comparison to a proposition.
 HandoffLive and Adoption remain conclusions of the dynamic claims. -/
 structure DynamicPremises (S : Setup) (A : ContractAssumptions S)
@@ -96,7 +96,7 @@ def DynamicGoldilocksCorrectWithExcusesAt (S : Setup) (A : ContractAssumptions S
       ∃ r, S.Valid r ∧ ¬ S.Excuse r ∧
         Valset.Changes S M (C.serves M h) (F.interface M) X K.base r)
 
-/-- Local universal prototype; the unresolved handoff bound prevents freezing it. -/
+/-- Universal obligations under the explicit dynamic premises. -/
 def DynamicMeetsObligations : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
     (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V)
@@ -118,9 +118,9 @@ def DynamicGoldilocksCorrectWithExcuses : Prop :=
     DynamicPremises S A V cfg C K → DynamicGoldilocksCorrectWithExcusesAt S A V cfg C K
 
 /-- Non-vacuity at the useful handoff bound, with at most one epoch of rounding
-in the per-unit allowance. The supported policy has C1's genuine captured-weight
+in the per-unit allowance. The supported policy has genuine captured-weight
 change at a committed handoff, separate from protocol correctness.
-This is a statement only; a proof lane supplies its concrete inhabitants. -/
+This is a statement only; the instance supplies concrete inhabitants. -/
 def DynamicPremisesRealizable : Prop :=
   ∀ (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V],
     0 < Fintype.card V →

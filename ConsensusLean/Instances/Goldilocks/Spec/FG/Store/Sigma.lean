@@ -119,8 +119,8 @@ end Store
 /-- A cache certificate comes from a successfully replayed parent-linked chain of held
 outer blocks. Its cfg is exactly the replayed pre-cfg. The selected finality pair or the
 successful justification names X; a timeout alone never certifies a cache target.
-This predicate requires no observation or top-level correctness interface. The store lane
-must prove its reachable caches satisfy it; the predicate itself assumes no such theorem. -/
+This predicate requires no observation or top-level correctness interface. Reachable caches
+must satisfy it; the predicate itself assumes no such theorem. -/
 def CountedOnStoreChain {P : Params} {ACP : Type}
     (R : Registry P.n) (encode : ACP → Nat) (st : Goldilocks.Store P ACP)
     (c : Cfg P.n R.App) (Q : Finset (Fin P.n)) (X : NodeBlock P ACP) : Prop :=

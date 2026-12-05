@@ -430,7 +430,7 @@ noncomputable def authentic (S : Setup) (P : ∀ n, Valset.FGPolicy n)
       ∃ p, Captured gp chain p ∧ s = reindexSource r.2.key (source sp.toParams.fg (P _) chain p)
   else False
 
-/-- Concrete C1 interface. The actual engine readers fix tests and adopted state;
+/-- Concrete policy interface. The actual engine readers fix tests and adopted state;
 block metadata fixes extraction and all entry clocks independently of a proof. -/
 noncomputable def interface (S : Setup) (P : ∀ n, PolicyConfig n) :
     Valset.Interface (Shape.Sys (goldilocks S (fun n => (P n).toFGPolicy)) V) where

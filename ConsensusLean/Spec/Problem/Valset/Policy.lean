@@ -299,7 +299,7 @@ structure CapabilityContract (Prog : Type) where
     advertisement V = some C → ∀ M (h : M ∈ C.supports),
       Nonempty (ServiceBinding M (C.serves M h) service)
 
-/-- S-FG builds a registry from this narrower interface. No full-block/FG-state
+/-- The instance builds a registry from this narrower interface. No full-block/FG-state
 callback is allowed to affect policy replay except through committed entries.
 Admissibility is certified only for policies in an advertisement, not required to
 construct the total operational shape at unsupported policies. -/
