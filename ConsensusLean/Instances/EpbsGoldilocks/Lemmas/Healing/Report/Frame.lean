@@ -21,6 +21,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
+import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Accountable
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Entries
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Handlers
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
@@ -373,6 +374,34 @@ theorem close_floor_anc_of_low_finalized {g : Time} {x : V} {k q : Nat}
     (fun a b ⟨C, hC, ha⟩ ⟨D, hD, hb⟩ hv =>
       held_atts_not_slashable r hh.1.1 hsub ⟨C, hsy hC, ha⟩ ⟨D, hsx hD, hb⟩ hv)
     hX hFt hF.symm hB hheight)
+
+open Goldilocks in
+/-- The finalizing witness supplies a horizon-honest row with the exact cached
+finality pair, independently of which block witnesses the cached justification. -/
+theorem close_finality_row {g : Time} (hh : HealthyRun r g)
+    {X : Beacon (Fintype.card V)} (hX : X ∈ (fgBeforeCall r y i p).tree)
+    (hF : ((fgBeforeCall r y i p).σ X.root).F = (fgBeforeCall r y i p).F.root)
+    (hpos : 1 ≤ ((fgBeforeCall r y i p).σ X.root).hF) :
+    let st := fgBeforeCall r y i p
+    ∃ C ∈ st.tree, ∃ a : FG.Att (Fintype.card V), a ∈ C.fgPayload ∧
+      r.2.point.HonestAt (r.2.key a.val) r.2.horizon ∧ a.fin = some ((st.σ X.root).hF, st.F.root) := by
+  intro st
+  let H : Set (Fin (Fintype.card V)) := {v | r.2.point.HonestAt (r.2.key v) r.2.horizon}
+  have hm := healthy_horizon_below_intersection hh
+  change Hᶜ.ncard < 2 * ((2 * Fintype.card V + 2) / 3) - Fintype.card V at hm
+  obtain ⟨c, hc, -, hrows⟩ := ProtocolBlocks.held_chain (reachable_fgBeforeCall (r := r) y i p) hX
+  obtain ⟨Q, hQ, hfinal⟩ := FG.FGParams.finalized_quorum _ hc hpos
+  change Finset (Fin (Fintype.card V)) at Q
+  change (2 * Fintype.card V + 2) / 3 ≤ Q.card at hQ
+  have hhonest : ∃ v ∈ Q, v ∈ H := by
+    by_contra! h
+    have hcard := Set.ncard_le_ncard (show (↑Q : Set (Fin (Fintype.card V))) ⊆ Hᶜ from h)
+    rw [Set.ncard_coe_finset] at hcard
+    omega
+  obtain ⟨v, hv, hvH⟩ := hhonest
+  obtain ⟨a, ha, rfl, hfin⟩ := hfinal v hv
+  obtain ⟨C, hC, -, haC⟩ := hrows a ha
+  exact ⟨C, hC, a, haC, hvH, hF ▸ hfin⟩
 
 open Goldilocks FGProjection.RunCuts in
 /-- Serve the fixed anchor before the close and transfer its seed height to the
