@@ -305,7 +305,7 @@ structure FinalOpeningOrigin (g a z : Time) : Prop where
 /-- The opening line covers high targets through the indexed horizon. -/
 structure FinalOpeningLine (g a z : Time) : Prop where
   supply : ∀ j Q, HealthyRun r g → DrainedAt ep r g a Q.slot z → HonestProposal r j Q →
-    max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot →
+    max g 0 + 4 * r.1.ΔAC ≤ slotStart r Q.slot → slotStart r Q.slot + 6 * r.1.ΔAC ≤ z →
     ∀ K ≤ r.2.events.length, r.2.cutTime K ≤ z → HighTargetsOnLine r (resetHeight r g) Q K
 
 open Goldilocks in
@@ -953,7 +953,8 @@ theorem finalCloseRows_of_report_cover {g a z : Time} (cover : FinalAnchorReport
   have hK : r.2.cutTime K ≤ z :=
     Nat.findGreatest_spec (P := fun k => r.2.cutTime k ≤ z) (Nat.zero_le _)
       (hzero.symm ▸ hz0)
-  refine ⟨K, line.supply i A run dr hA hready K (Nat.findGreatest_le _) hK, ?_⟩
+  refine ⟨K, line.supply i A run dr hA hready (by linarith only [ht, htz]) K
+    (Nat.findGreatest_le _) hK, ?_⟩
   intro k x hx
   have hx_t : r.2.point.HonestAt x t := fun hf => hx (r.2.faultyAt_mono (htz.trans hzh) hf)
   obtain ⟨l, q, -, f, ℓ, hev, -, hf, ho, hc, hcall, -, hfr, -, -⟩ :=
