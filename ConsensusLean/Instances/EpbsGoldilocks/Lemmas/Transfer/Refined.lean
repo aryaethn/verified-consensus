@@ -39,7 +39,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.SeedCandidacy
 
 /-! # Refined ancestry transport and pre-retreat walk replay -/
 
-set_option linter.style.longFile 1800
+set_option linter.style.longFile 2000
 
 public section
 
@@ -1767,6 +1767,100 @@ theorem final_child_best_of_proposer_tip {sp : Goldilocks.AC.ACParams} {p q : Ta
   exact old_child_gate_false_of_proposer_tip hP hTree hRoot hF hp
     (hEarlier B hB hBs) (hEarlier D hD hDs) (congrArg Node.root hTip)
     (by rw [hTip]; exact hBD) hDdom' hBv hDs hCount (hScore D hD hDs)
+
+/-- A binding edge between the start and tip of a proposer walk won the
+proposer's comparison at its parent. The start may already be resolved. -/
+theorem headWalk_edge_best {n : Nat} {Φ : Frame n}
+    (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) {a : Node} {s : Nat}
+    {V : Declaration n Node} {P : Beacon n → PtcCount n} {dom : Node → Prop}
+    {held : Envelope n → Prop} {B C : Beacon n} {st : Status}
+    (hB : B ∈ Φ.tree) (hC : C ∈ Φ.tree) (hBind : ChildBinds B C st)
+    {fuel : Nat} {X : Beacon n} {i : Status} (hX : X ∈ Φ.tree)
+    (hPrefix : Extends Φ ⟨X.root, i⟩ ⟨B.root, st⟩)
+    (hTip : Extends Φ ⟨C.root, .pending⟩ (headWalk Φ a s V P V dom held id fuel X i)) :
+    let score (D : Beacon n) := V.score (Extends Φ ⟨D.root, .pending⟩) true
+    let gate (D : Beacon n) := B ∉ Φ.viableHeads ∨ D.slot = s ∨ V.participants.card < 2 * score D
+    (dom ⟨C.root, .pending⟩ ∧ gate C) ∧
+      ∀ D ∈ Φ.tree, ChildBinds B D st → dom ⟨D.root, .pending⟩ → gate D →
+        score D < score C ∨ (score D = score C ∧ C.root ≤ D.root) := by
+  classical
+  let score (D : Beacon n) := V.score (Extends Φ ⟨D.root, .pending⟩) true
+  have hBC : Extends Φ ⟨B.root, st⟩ ⟨C.root, .pending⟩ :=
+    .single ⟨B, hB, rfl, Or.inr ⟨rfl, C, hC, rfl, hBind⟩⟩
+  have noStop {X : Beacon n} {i j : Status} (hX : X ∈ Φ.tree)
+      (hp : Extends Φ ⟨X.root, i⟩ ⟨B.root, st⟩)
+      (ht : Extends Φ ⟨C.root, .pending⟩ ⟨X.root, j⟩) : False := by
+    obtain ⟨Y, hY, hYr, hCY⟩ := slot_le_of_extends hRoot ht hC rfl
+    obtain ⟨Z, hZ, hZr, hXZ⟩ := slot_le_of_extends hRoot hp hX rfl
+    exact hBind.2.1.not_ge ((hRoot hY hX hYr ▸ hCY).trans (hRoot hZ hB hZr ▸ hXZ))
+  induction fuel generalizing X i with
+  | zero =>
+    rw [headWalk] at hTip
+    exact (noStop hX hPrefix hTip).elim
+  | succ k ih =>
+    let status := if i = .pending then chooseStatus Φ a s X V (P X) dom held id V else i
+    let ok (D : Beacon n) := D ∈ Φ.tree ∧ dom ⟨D.root, .pending⟩ ∧ ChildBinds X D status ∧
+      (X ∉ Φ.viableHeads ∨ D.slot = s ∨ V.participants.card < 2 * score D)
+    change Extends Φ ⟨C.root, .pending⟩ (if h : ∃ D, ok D ∧ ∀ E, ok E →
+      score E < score D ∨ (score E = score D ∧ D.root ≤ E.root) then
+        headWalk Φ a s V P V dom held id k h.choose .pending else ⟨X.root, status⟩) at hTip
+    split at hTip
+    · rename_i h
+      have hD := h.choose_spec.1
+      have hDt := headWalk_extends a s V V P dom held k h.choose .pending hD.1
+      have hXD : Extends Φ ⟨X.root, status⟩ ⟨h.choose.root, .pending⟩ :=
+        .single ⟨X, hX, rfl, Or.inr ⟨rfl, h.choose, hD.1, rfl, hD.2.2.1⟩⟩
+      by_cases hEq : X = B
+      · subst X
+        have hDC := child_unique hRoot hB hD.1 hC hD.2.2.1 hBind hDt hTip
+        have resolved {D : Beacon n} {u : Status} (hb : ChildBinds B D u) : u ≠ .pending := by
+          rintro rfl
+          exact hb.2.2
+        have hSt := split_exclusive hRoot hB (resolved hD.2.2.1) (hXD.trans hDt)
+          (hBC.trans hTip) (resolved hBind)
+        refine ⟨hDC ▸ ⟨hD.2.1, hD.2.2.2⟩, fun E hE hEB hEd hEg => ?_⟩
+        rw [← hDC]
+        exact h.choose_spec.2 E ⟨hE, hEd, hSt.symm ▸ hEB, hEg⟩
+      · have hne : B.root ≠ X.root := fun h => hEq (hRoot hX hB h.symm)
+        obtain ⟨j, E, hE, hXE, _, hEB⟩ := extends_child hRoot hX hPrefix hne
+        have hED := child_unique hRoot hX hE hD.1 hXE hD.2.2.1 (hEB.trans (hBC.trans hTip)) hDt
+        exact ih hD.1 (hED ▸ hEB) hTip
+    · exact (noStop hX hPrefix hTip).elim
+
+/-- Read the winning edge from the proposer call attached to the logged tally. -/
+theorem proposer_edge_best {sp : Goldilocks.AC.ACParams} {p : Tally sp.n}
+    {P : State sp.n} (hP : WalkInput sp p true P) {a d} (hd : p.walkDomain = some (a, d))
+    (hRoot : Set.InjOn Goldilocks.Block.root p.frame.tree) (hF : p.frame.F ∈ p.frame.tree)
+    {B C : Beacon sp.n} {st : Status} (hB : B ∈ p.frame.tree) (hC : C ∈ p.frame.tree)
+    (hBind : ChildBinds B C st) (hPrefix : Extends p.frame a ⟨B.root, st⟩)
+    (hTip : Extends p.frame ⟨C.root, .pending⟩ (AC.walk sp P p.frame p.time true).2.1) :
+    let score (D : Beacon sp.n) := p.heads.score (Extends p.frame ⟨D.root, .pending⟩) true
+    let gate (D : Beacon sp.n) := B ∉ p.frame.viableHeads ∨ D.slot = sp.slot p.time ∨
+      p.heads.participants.card < 2 * score D
+    (d ⟨C.root, .pending⟩ ∧ gate C) ∧
+      ∀ D ∈ p.frame.tree, ChildBinds B D st → d ⟨D.root, .pending⟩ → gate D →
+        score D < score C ∨ (score D = score C ∧ C.root ≤ D.root) := by
+  classical
+  unfold WalkInput at hP
+  have hT := (List.cons.inj hP).1
+  have hD := congrArg Tally.walkDomain hT
+  have hHeads := congrArg Tally.heads hT
+  unfold AC.walk at hTip
+  dsimp only at hTip
+  change some _ = p.walkDomain at hD
+  rw [hd] at hD
+  obtain ⟨ha, hdom⟩ := Prod.mk.inj (Option.some.inj hD)
+  change AC.views sp P p.frame p.time true = p.heads at hHeads
+  rw [ha, hdom, hHeads] at hTip
+  simp only [Bool.false_eq_true, ite_false] at hTip
+  have ⟨hStart, hr⟩ := AC.beacon_spec (sp := sp) (Φ := p.frame) (h := AC.anchor_root (A :=
+    AC.unlock sp P p.frame p.time (AC.views sp P p.frame p.time true)) (t := p.time) hF)
+  simp only [Bool.false_eq_true, ite_false] at ha
+  rw [ha] at hStart hr
+  apply headWalk_edge_best hRoot hB hC hBind hStart _ hTip
+  rw [hr]
+  cases a
+  exact hPrefix
 
 end Consensus.EpbsGoldilocks
 
