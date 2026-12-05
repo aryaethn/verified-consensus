@@ -2120,3 +2120,40 @@ heights along an adversarial line `B → … → W` instead, while the honest vo
 
 - In the consumers' range, a timeout raise is excluded by the same quorum fact as a justification.
 - Outside that range, at `Q.slot ≤ u`, no frozen row consumes the replay.
+
+### §17 (4): viability of shared old line nodes
+
+- **(1) The store-level drop is real, but in a run it needs a newer height carrier at q,** and there
+  are only two kinds.
+  - **(a) A carrier on the honest line, for example Q itself** (slot k+1, current, so in S).
+    - Line nodes below it keep a viable descendant in S, so they stay in `viableTree S` and keep
+      domain membership.
+    - Any other on-line carrier D with slot `≤ k` and absent from p is an extra block. §11's guard
+      gives it a stamp `≥ freeze`, so D ∉ S.
+    - D's extra heights above H need honest post-reset rows naming D's entries (§19). Those need
+      honest fast locks at or above D, written from early honest votes. Relay would then have put D
+      in p's tree, a contradiction. So D adds no height beyond Q's line unless (C) fails.
+  - **(b) A carrier off the honest line.** Above H it needs post-reset honest sources there (§19),
+    which is (C). At heights `≤ H` it is irrelevant (§19), because the honest slot-k targets at
+    `≥ H + 1` dominate both stores' `hmax`.
+- **(2) The replay needs q-viability of one witness, not p ⇒ q viability of each line node.**
+  - **What it needs:** every line node from the checkpoint up to R in `viableTree S` at q. A single
+    q-viable line descendant in S suffices, namely Q.
+  - **Q's q-viability** holds unless an extra or off-line block raises `hmax_q` above `h(Q) + 1`
+    through post-reset honest rows. Per (1), that is (C).
+  - **A line node that is non-viable at q but viable at p only relaxes gates.**
+    - Its children become eligible without a majority.
+    - The line child still had a strict majority at p (that is why p took it), so it is still best
+      at q.
+  - **The one place it matters is the older split below that node.** `parentViable` turns false at
+    q, so FULL becomes eligible without a majority. This is the §17 (3) residual pattern, and it is
+    closed the same way:
+    - honest votes cross the status, so the majority side agrees at both; or
+    - the height argument: with `Q.slot ≥ u + 1`, both stores have `hmax ≥ H + 1`.
+- **Supply list for D1:**
+  - Q q-viable, via (C);
+  - p's strict majority for the gates;
+  - the §17 (3) argument for the older split.
+
+  Per-node p ⇒ q viability is not needed.
+- **Status:** argued, not mechanised.
