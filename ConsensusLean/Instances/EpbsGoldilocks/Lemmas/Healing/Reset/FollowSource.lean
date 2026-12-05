@@ -6,6 +6,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Safety
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
@@ -67,6 +68,48 @@ theorem report_source_lock {y : V} {j p : Nat} {Φ : Frame (Fintype.card V)}
   refine ⟨l, hl, hlf, hls, L, hL, ?_, hRL⟩
   rw [← hCr, ← hLC]
   rfl
+
+/-- **The locks a report starts from have slot at most the report's slot** (the `LockSlot`
+invariant at the attest duty's pre-state, `report_acPre_tickPre`). -/
+theorem report_lock_slot_le (hv : (epbsSystem ep V).Valid r) {y : V} {j p : Nat}
+    {Φ : Frame (Fintype.card V)} {E : Beacon (Fintype.card V)} (hrep : ReportEntry r y j p Φ E) :
+    ∃ e, (eventLog r y j)[p]? = some e ∧ ∀ l ∈ e.acPre.locks,
+      l.slot ≤ (Family.params (Reads.atCut r y j)).slot (evtTime r j) := by
+  obtain ⟨t, pre, e, hev, hw, hds, -, he, hpre⟩ := report_acPre_tickPre hrep
+  refine ⟨e, he, fun l hl => ?_⟩
+  have hjl : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
+  have hjt : evtTime r j = t := by
+    change r.2.cutTime (j + 1) = t
+    simp only [Model.Run.cutTime, hev]; rfl
+  have hevj : r.2.events[j] = .tick y t :=
+    Option.some.inj ((List.getElem?_eq_getElem hjl).symm.trans hev)
+  have h0 : 0 ≤ t := by
+    have h := (show r.2.ExecutionValid from hv).in_horizon _ (List.getElem_mem hjl)
+    rw [hevj] at h
+    exact h.1
+  set c := (Family.params (Reads.atCut r y j)).slot (evtTime r j) with hc
+  have hd : (0 : Int) < 4 * r.1.ΔAC := Int.mul_pos (by decide) r.1.ΔAC_pos
+  have hts : t < 4 * r.1.ΔAC * (c + 1 : Nat) := by
+    have hs := ProtocolBlocks.slot_eq (Family.params (Reads.atCut r y j)) (hjt ▸ h0)
+    change (c : Int) = evtTime r j / (4 * r.1.ΔAC) at hs
+    have h1 := Int.lt_ediv_add_one_mul_self (evtTime r j) hd
+    push_cast
+    rw [hs, ← hjt]
+    linarith
+  have hT : ∀ k < j, ∀ ev, r.2.events[k]? = some ev → ev.node = y → ev.phase ≠ 0 →
+      ev.time < 4 * r.1.ΔAC * (c + 1 : Nat) := by
+    intro k hk ev hke _ _
+    have hkl : k < r.2.events.length := hk.trans hjl
+    have hsort := List.pairwise_iff_getElem.mp (show r.2.ExecutionValid from hv).sorted k j hkl
+      hjl hk
+    rw [Option.some.inj ((List.getElem?_eq_getElem hkl).symm.trans hke), hevj] at hsort
+    rcases hsort with hlt | ⟨heq, -⟩
+    · exact lt_trans hlt hts
+    · exact heq ▸ hts
+  have hLS := (Family.nodeStepOn_tickPre r (Family.lockSlot_lift _ c).toStep y hev hw hts
+    (pre := pre) (post := [.attest, .retry]) hds (Family.lockSlot_atCut r hv y hjl.le c hT)).1
+  rw [hpre] at hl
+  exact ((AC.lockSlot_iff.mp hLS).2 l (by erw [Family.tickPre_eq]; exact hl)).1
 
 /-- **The fast-lock carry in a frame window** (named input; stock
 `RegularTransfer.lean:244`, `regular_later_heads_at`, second clause). In a warm frame window,
