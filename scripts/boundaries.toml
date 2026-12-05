@@ -250,9 +250,10 @@ reason = "Ledger comparison uses FG parent closure and its retained AC header co
 
 [[exception]]
 from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming"]
-to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay",
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Head",
+      "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay",
       "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun"]
-reason = "Outage sampling uses the shared FULL-parent readiness and envelope admission facts."
+reason = "Outage sampling uses the FULL-vote and FULL-parent readiness and envelope admission facts."
 
 [[layer]]
 name = "Init"
