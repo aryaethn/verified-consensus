@@ -11,6 +11,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLo
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticReads
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OlderFastRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -532,7 +533,9 @@ named.** From the milestone's premises at `b` and `v` (valid, excuse-free run, a
 denominator 4, a recovered drained start, `v` ready at `t + 2Δ` and awake and joined over the
 window): `b` is on `v`'s confirmed chain at an honest read of `[t, t + 2Δ)`. `b` is an honest
 block since its proposer holds it right after proposing (`proposal_held_after`). The open inputs:
-O1's fast part (`FastLocksComparable`, D1) and slow part (`hslow`, SC), and the post-reset line
+O1's fast part (`FastLocksComparable`, from `fastLocksComparable_of_runs`: the committee half and
+seed carry at `b.slot - k`, the next-slot case, and a refinement of the proposal per high fast
+lock, `hruns`) and slow part (`hslow`, SC), and the post-reset line
 facts at the window's reads (`hline`: honest targets on `b`'s line, `b`'s height above the reset
 height and `b` above the finalized tip when held). -/
 theorem optimisticBeacon_of_parts (hv : (epbsSystem ep V).Valid r)
@@ -541,8 +544,14 @@ theorem optimisticBeacon_of_parts (hv : (epbsSystem ep V).Valid r)
     (hRD : RecoveredDrained ep r b.slot (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC)) (v : V)
     (hRR : ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
     (hAJ : Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC))
-    {i : Nat} (hP : HonestProposal r i b)
-    (hFLC : FastLocksComparable r b)
+    {i : Nat} (hP : HonestProposal r i b) {H : Nat}
+    (hFk : CommitteeHonestHalf r (b.slot - ep.k)) (hseed : SeedCarry r H (b.slot - ep.k) b)
+    (hnext : NextSlotFastCarry r b)
+    (hruns : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r b.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+        b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+        HighAt r H l.target.root → RunExtends r l.target ⟨b.root, .pending⟩)
     (hslow : ∀ l ∈ (Reads.atCut r v (((epbsSystem ep V).trace r).endCut
         (4 * r.1.ΔAC * b.slot - 1))).node.ac.locks, l.fast = false → b.slot ≤ l.expiry →
       NodesComparable r ⟨b.root, .pending⟩ l.target)
@@ -560,6 +569,7 @@ theorem optimisticBeacon_of_parts (hv : (epbsSystem ep V).Valid r)
   obtain ⟨g, a, hD, -⟩ := hRD
   have hinj := honestBlocks_rootInj hv hnc
   have hb := proposal_mem_honestBlocks hv hP (proposal_held_after hv hnc hP hs0)
+  have hFLC := fastLocksComparable_of_runs hv hnc hb hFk hseed hnext hruns
   have hτ : 4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC ≤ r.2.horizon := hRR.2.1
   set Hn := (r.2.sel (.c1 b.slot)).filter
     (fun k => r.2.point.HonestAt (r.2.key k) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC)) with hHn
@@ -603,14 +613,21 @@ theorem optCtx_iff {r : (epbsSystem ep V).Run} {avail : PayloadId → Time → P
         r.2.point.HonestAt (r.2.key b.proposer) (4 * r.1.ΔAC * b.slot + r.1.ΔAC) := Iff.rfl
 
 /-- **G4(b) conjunct 2, OptimisticBeacon**, from its named inputs: the proposal's slot is
-positive, the fast locks
-before the slot are comparable with `b` (`FastLocksComparable`, D1), the slow locks unexpired at
-the slot at each reader's window start are (SC), and the post-reset line facts at each reader's
+positive, the fast locks before the slot are comparable with `b` (`FastLocksComparable`,
+through `fastLocksComparable_of_runs`: committee half, seed carry, next-slot case and per-lock
+runs), the slow locks unexpired at the slot at each reader's window start are (SC), and the
+post-reset line facts at each reader's
 window reads hold (`hline`). -/
 theorem optimisticBeacon_of_inputs
     (hs0 : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → 0 < b.slot)
     (hFLC : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
-      FastLocksComparable r b)
+      CommitteeHonestHalf r (b.slot - ep.k) ∧ NextSlotFastCarry r b ∧
+      ∃ H, SeedCarry r H (b.slot - ep.k) b ∧
+        ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+          r.2.cutTime n < slotStart r b.slot →
+          ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+            b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+            HighAt r H l.target.root → RunExtends r l.target ⟨b.root, .pending⟩)
     (hslow : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → ∀ v,
       ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
       Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
@@ -630,8 +647,9 @@ theorem optimisticBeacon_of_inputs
     Batch.OptimisticBeacon (V := V) ep := by
   intro r avail hv hnc hadm i b hP _ _ _ hHB hRD hprop v hRR hAJ
   have hc : OptCtx ep r avail i b := ⟨hv, hnc, hadm, hP, hHB, hRD, hprop⟩
+  obtain ⟨hFk, hnext, H, hseed, hruns⟩ := hFLC r avail i b hc
   exact optimisticBeacon_of_parts hv hnc (hs0 r avail i b hc) hHB hRD v hRR hAJ
-    (i := i) ⟨hP, hprop⟩ (hFLC r avail i b hc)
+    (i := i) ⟨hP, hprop⟩ (H := H) hFk hseed hnext hruns
     (hslow r avail i b hc v hRR hAJ) (hline r avail i b hc v hRR hAJ)
 
 end Frozen

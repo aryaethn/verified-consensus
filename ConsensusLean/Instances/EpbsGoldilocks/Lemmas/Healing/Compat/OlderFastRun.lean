@@ -5,6 +5,12 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Commi
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCounted
 import ConsensusLean.Lemmas.Model.Laws
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalFinalized
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FullDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DomainLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalServiceWindow
 import Mathlib.Tactic.Ring
@@ -470,6 +476,234 @@ theorem proposerDomain_of_viable (hv : (epbsSystem ep V).Valid r)
     exact anc_erase (Φ := L.node.fg.toFrame) (Goldilocks.Anc.restrict .refl hFD)
   exact AC.domain_on_line_tree (AC.erase_injOn hr) hRooted hbx hxb
     (proposerLine_ready hv hnc hS hSS hnet hh hC hpos hy hcall hz hgw ha has hxa) hTop
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **A high honest block above the proposer's finalized block is viable in the proposer's
+frame** (the top-viability input of `proposerDomain_of_viable`), from H's `readLine_viable` at the
+proposer's store (the cut before the proposal; `proposalRead_fg_eq_atCut`), moved into the erased
+frame (`viableTree_erase`). The line inputs (`LineVotedBy`, `LineKeptBy`), the joint carry step,
+and the committee bound at slot `slot(g) + 3` are `readLine_viable`'s. -/
+theorem proposerTop_viable (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
+    (hF : CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3))
+    (hK : JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g)
+    (hVoted : LineVotedBy r B z) (hLine : LineKeptBy r B z) {i : Nat}
+    {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i)) (hiz : r.2.cutTime i ≤ z)
+    (hBi : B ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree)
+    (hFB : (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
+      (Reads.atCut r (r.2.key C.proposer) i).node.fg.F B)
+    (hHigh : resetHeight r g + 1 ≤
+      ((Reads.atCut r (r.2.key C.proposer) i).node.fg.σ B.root).h) :
+    eraseBlock B ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+      (4 * r.1.ΔAC * C.slot)).node)).viableTree
+      (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+        (4 * r.1.ΔAC * C.slot)).node)).tree := by
+  set y := r.2.key C.proposer
+  have hil : i < r.2.events.length := (List.getElem?_eq_some_iff.mp hC.1).1
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  have hyi : r.2.point.HonestAt y (r.2.cutTime i) := fun hf => hy (r.2.point.faultyAt_mono
+    (hmono i (i + 1) (Nat.le_succ i) hil) hf)
+  have hfg : (proposalRead ep r i y (4 * r.1.ΔAC * C.slot)).node.fg =
+      (Reads.atCut r y i).node.fg := by
+    have h := proposalRead_fg_eq_atCut r y i (C.slot - 1)
+    rw [show slotStart r (C.slot - 1 + 1) = 4 * r.1.ΔAC * C.slot by
+      rw [show C.slot - 1 + 1 = C.slot by omega]; rfl] at h
+    exact h
+  have hΦ : eraseFrame (Goldilocks.Node.frame (proposalRead ep r i y
+      (4 * r.1.ΔAC * C.slot)).node) = eraseFrame (Reads.atCut r y i).node.fg.toFrame := by
+    change eraseFrame (proposalRead ep r i y (4 * r.1.ΔAC * C.slot)).node.fg.toFrame = _
+    rw [hfg]
+  rw [hΦ]
+  set st := (Reads.atCut r y i).node.fg
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
+  have hcoh := (Goldilocks.Store.accepted_tree _ _ _ st hr).2.1
+  have hRoot : Set.InjOn (fun X : Beacon _ => X.root) st.toFrame.tree :=
+    fun X hX Y hY h => hcoh.1 hX.1 hY.1 h
+  have hFm : st.toFrame.F ∈ st.toFrame.tree :=
+    ⟨(Goldilocks.Store.cache_invariants _ _ _ st hr).1, .refl⟩
+  have hline := readLine_viable hv hnc hD hB hF hK hVoted hLine hil.le hiz hyi hBi hFB hHigh
+  refine viableTree_erase hRoot hFm ⟨hBi, hFB⟩ ?_ ⟨B, ⟨hBi, hFB⟩, rfl⟩ ⟨B, ⟨hBi, hFB⟩, rfl⟩
+    (anc_erase (Goldilocks.Anc.restrict .refl hFB)) .refl
+  intro B₀ hB₀ hFB₀ hB₀B
+  obtain ⟨hB₀t, hFB₀', W, hW, hWv, hB₀W⟩ := hline B₀ hB₀.1.1 hFB₀ hB₀B
+  have hFW : st.toFrame.Anc st.toFrame.F W := hFB₀'.trans hB₀W
+  have hWt : W ∈ st.toFrame.tree := ⟨hW, Goldilocks.Anc.mono (fun _ h => h.1) hFW⟩
+  exact ⟨hB₀, hFB₀', W, ⟨hWt, ⟨W, hWt, rfl⟩⟩, hWv, hB₀W⟩
+
+/-- **A high honest block is above or below the proposer's finalized block** (beacon level).
+At the cut `j + 1` before the proposal, the proposer's store's finalized block `F` and a block `P`
+held above `H` by an honest node are comparable in the honest tree (Joint's
+`castFinalized_comparable`, applied to the proposer's store). When `F` is below `P`, `P`'s target
+nodes are in the proposer's frame (`proposerLockInputs_of_carry`'s `hlF`); when `F` is above `P`,
+a PENDING node of `P` is below `⟨F, PENDING⟩`, and a FULL or EMPTY node needs `F`'s chain to take
+its status. -/
+theorem proposerF_comparable_high (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    (hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V) {H : Nat}
+    {Q : Lock → Nat → Prop} (hA : AttSourcedByLock r Q H) {P : Beacon (Fintype.card V)}
+    {x : V} {k : Nat} (hk : k ≤ r.2.events.length) (hx : r.2.point.HonestAt x (r.2.cutTime k))
+    (hPx : P ∈ (Reads.atCut r x k).node.fg.tree)
+    (hPh : H < ((Reads.atCut r x k).node.fg.σ P.root).h) {y : V} {j : Nat}
+    (hj : j < r.2.events.length) (hyh : r.2.point.HonestAt y (r.2.cutTime (j + 1)))
+    (hlines : ∀ l n, n ≤ j → Q l n → RootsComparable r l.target.root P.root) :
+    Goldilocks.Anc (HonestBlocks r) P (Reads.atCut r y (j + 1)).node.fg.F ∨
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y (j + 1)).node.fg.F P :=
+  castFinalized_comparable hv hnc hf hA hk hx hPx hPh hj hyh
+    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y (j + 1))).1 (fun _ h => h) hlines
+
+/-- **A carried node strictly below the proposer's finalized block refines the proposal.** Let
+`x` be named by an honest block `P` strictly below the finalized block `F` of the proposer's store
+at the cut before the proposal, and let `x` refine a node `z` named by a block of that store above
+`F` (e.g. the target of an honest seat's cast in the proposer's frame, carried from `x`). Then
+`⟨F, PENDING⟩` refines `z` too, so `x` and `⟨F, PENDING⟩` are comparable; `⟨F, PENDING⟩` below
+`x` would put `F` below `P`, so `x` refines `⟨F, PENDING⟩`, status included, and hence the
+proposal (`finalized_runExtends_proposal`). The status step of the finalized split
+(`proposerF_comparable_high`'s right case). -/
+theorem runExtends_proposal_of_below_finalized (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {i : Nat} {C : Beacon (Fintype.card V)}
+    (hC : Proposed ep r i C) (hpos : 0 < C.slot) (hCH : C ∈ HonestBlocks r)
+    (hcut : HonestCut r (r.2.key C.proposer) i) {x : Node} {P : Beacon (Fintype.card V)}
+    (hP : P ∈ HonestBlocks r) (hPr : P.root = x.root)
+    (hPF : Goldilocks.Anc (HonestBlocks r) P (Reads.atCut r (r.2.key C.proposer) i).node.fg.F)
+    (hne : P ≠ (Reads.atCut r (r.2.key C.proposer) i).node.fg.F) {z : Node}
+    (hxz : RunExtends r x z) {Z : Beacon (Fintype.card V)}
+    (hFZ : (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
+      (Reads.atCut r (r.2.key C.proposer) i).node.fg.F Z) (hZr : Z.root = z.root) :
+    RunExtends r x ⟨C.root, .pending⟩ := by
+  set y := r.2.key C.proposer
+  set st := (Reads.atCut r y i).node.fg
+  have hsub : st.tree ⊆ HonestBlocks r := store_subset_honestBlocks hv hcut.1 hcut.2
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
+  have hFt : st.F ∈ st.tree := (Goldilocks.Store.cache_invariants _ _ _ st hr).1
+  have hFH : st.F ∈ HonestBlocks r := hsub hFt
+  have hcoh : Goldilocks.Coherent (HonestBlocks r) :=
+    ⟨(heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held,
+      fun B hB C hC h => (heldBlocks_coherent hv hnc).2 B (honestBlocks_subset_held hB) C
+        (honestBlocks_subset_held hC) h⟩
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) := hcoh.1
+  have hFz : RunExtends r ⟨st.F.root, .pending⟩ z := by
+    have h := runExtends_pending_of_anc (honestChildBinds hv hnc) hFH
+      (Goldilocks.Anc.mono hsub hFZ) z.status
+    have hz : z = ⟨Z.root, z.status⟩ := by
+      cases z; simp only [Node.mk.injEq, and_true]; exact hZr.symm
+    rw [hz]; exact h
+  rcases nodesComparable_iff.mp (nodesComparable_of_common hv hnc hxz hFz) with h | h
+  · exact runExtends_trans h (finalized_runExtends_proposal hv hnc hC hpos hCH hcut)
+  · exfalso
+    obtain ⟨B0, -, hE⟩ := runExtends_iff.mp h
+    obtain ⟨P', hP', hP'r, hFP'⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B0, ∅⟩) hinj hFH hE
+    obtain rfl : P' = P := hinj hP' hP (hP'r.trans hPr.symm)
+    exact hne (Goldilocks.Anc.antisymm hcoh hPF hFP')
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The proposer walk's domain on a carried line, from the FG attestations** (the `hDom` input
+of the proposer cover). At the proposal `C` in a run drained at `u` with `g ≤ ts(C.slot − 1)`,
+for a node `x` on a block `b` of the proposer's store above its finalized block and above the
+reset height, every honest FG attestation above the reset height naming a block at or below `b`
+or at or above a child of `b` binding `x`'s status (`hCst`), and an honest slot-`C.slot − 1`
+ballot extending `x`: the line below `x` is in the domain. F2's `viable_line_at_read_erase` gives
+the viable top and its status clause; `proposerDomain_of_viable` the rest. -/
+theorem proposerDomain_of_read (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    {i : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
+    (hcall : IsCall r (r.2.key C.proposer) i) (hz : evtTime r i ≤ z)
+    (hgw : g ≤ slotStart r (C.slot - 1)) {a : HeadVote (Fintype.card V)} {ja : Nat}
+    (ha : EmittedAt r a ja) (has : a.slot = C.slot - 1) {x : Node}
+    (hxa : RunExtends r x a.target) {b : Beacon (Fintype.card V)} (hbr : b.root = x.root)
+    (hCst : ∀ j < i, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+      r.2.point.HonestAt w r.2.horizon →
+      ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
+        ∀ z i', i' ≤ r.2.events.length → let st := (Reads.atCut r z i').node.fg
+          ∀ X ∈ st.tree, X.root = a.T →
+            st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C x.status ∧ st.Anc C X)
+    (hbk : b ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree)
+    (hFb : (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
+      (Reads.atCut r (r.2.key C.proposer) i).node.fg.F b)
+    (hh : resetHeight r g + 1 ≤ ((Reads.atCut r (r.2.key C.proposer) i).node.fg.σ b.root).h) :
+    ∀ y, Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i
+        (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node)) y x →
+      AC.domain (Family.params (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)))
+        (eraseState (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node.ac)
+        (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+          (4 * r.1.ΔAC * C.slot)).node))
+        (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+          (4 * r.1.ΔAC * C.slot)).node)).tree y := by
+  set y := r.2.key C.proposer
+  have hil : i < r.2.events.length := hcall.1
+  have hfg : (proposalRead ep r i y (4 * r.1.ΔAC * C.slot)).node.fg =
+      (Reads.atCut r y i).node.fg := by
+    have h := proposalRead_fg_eq_atCut r y i (C.slot - 1)
+    rw [show slotStart r (C.slot - 1 + 1) = 4 * r.1.ΔAC * C.slot by
+      rw [show C.slot - 1 + 1 = C.slot by omega]; rfl] at h
+    exact h
+  obtain ⟨hbV, hTop⟩ := viable_line_at_read_erase hv hD hil.le (st₀ := x.status) hCst hbk hFb hh
+    hfg
+  exact proposerDomain_of_viable hv hnc hS hSS hD.2.2.2.1.1 hD.2.2.1 hC hpos hy hcall hz hgw ha
+    has hxa hbV hbr.symm (fun _ => hTop)
+
+/-- **`FastLocksComparable` from a refinement of the proposal per high lock.** The composition of
+`fastLocksComparable_of_high_carry` with the high-lock carries given directly: every high fast
+lock two or more slots old, held at an honest cut before the proposal, has its target refining
+`⟨C, PENDING⟩` (by the frame route, `runExtends_of_proposerStatusCover`, when its block is above
+the proposer's finalized block, and by `runExtends_proposal_of_below_finalized` otherwise); the
+beacon carry is its beacon projection (`anc_of_extends_to`). -/
+theorem fastLocksComparable_of_runs (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {H : Nat} {C : Beacon (Fintype.card V)}
+    (hCH : C ∈ HonestBlocks r)
+    (hFk : CommitteeHonestHalf r (C.slot - ep.k)) (hseed : SeedCarry r H (C.slot - ep.k) C)
+    (hnext : NextSlotFastCarry r C)
+    (hruns : ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+      r.2.cutTime n < slotStart r C.slot →
+      ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+        C.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ C.slot →
+        HighAt r H l.target.root → RunExtends r l.target ⟨C.root, .pending⟩) :
+    FastLocksComparable r C := by
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  refine fastLocksComparable_of_high_carry hv hnc hFk hseed
+    (olderFastBeaconCarryHigh_iff.mpr fun v n hn hvn hts l hl hf hk h2 hH => ?_)
+    (olderFastStatusCarryHigh_iff.mpr fun v n hn hvn hts l hl hf hk h2 _ hH =>
+      hruns v n hn hvn hts l hl hf hk h2 hH) hnext
+  obtain ⟨B0, -, hE⟩ := runExtends_iff.mp (hruns v n hn hvn hts l hl hf hk h2 hH)
+  exact anc_of_extends_to (Φ := ⟨HonestBlocks r, B0, ∅⟩) hinj hCH hE
+
+/-- **A carried high lock target refines the proposal, by the finalized split.** For a lock
+target `x` on an honest block `P` held above `H` at an honest cut, the proposer store's finalized
+block `F` (at the cut `j + 1` before the proposal) and `P` are comparable
+(`proposerF_comparable_high`). If `F` is below `P`, the frame route applies (`hframe`, e.g.
+`proposerLockInputs_of_carry` with `proposerStatusCover_of_casts`); if `P` is strictly below `F`,
+`x` refines the proposal through `F`, given a node `z` on a store block above `F` that `x` refines
+(`runExtends_proposal_of_below_finalized`). -/
+theorem lockTarget_runExtends_proposal (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    (hf : (r.2.point.faultCount r.2.horizon : ℚ) < 1 / 3 * Fintype.card V) {H : Nat}
+    {Q : Lock → Nat → Prop} (hA : AttSourcedByLock r Q H) {i j : Nat} (hij : i = j + 1)
+    {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+    (hCH : C ∈ HonestBlocks r) (hcut : HonestCut r (r.2.key C.proposer) i)
+    {x : Node} {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) (hPr : P.root = x.root)
+    {w : V} {k : Nat} (hk : k ≤ r.2.events.length) (hw : r.2.point.HonestAt w (r.2.cutTime k))
+    (hPw : P ∈ (Reads.atCut r w k).node.fg.tree)
+    (hPh : H < ((Reads.atCut r w k).node.fg.σ P.root).h)
+    (hlines : ∀ l n, n ≤ j → Q l n → RootsComparable r l.target.root P.root)
+    (hframe : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key C.proposer) i).node.fg.F P →
+      RunExtends r x ⟨C.root, .pending⟩)
+    {z : Node} (hxz : RunExtends r x z) {Z : Beacon (Fintype.card V)}
+    (hFZ : (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
+      (Reads.atCut r (r.2.key C.proposer) i).node.fg.F Z) (hZr : Z.root = z.root) :
+    RunExtends r x ⟨C.root, .pending⟩ := by
+  subst hij
+  have hj : j < r.2.events.length := hcut.1
+  rcases proposerF_comparable_high hv hnc hf hA hk hw hPw hPh hj hcut.2 hlines with hPF | hFP
+  · by_cases hne : P = (Reads.atCut r (r.2.key C.proposer) (j + 1)).node.fg.F
+    · exact hframe (hne ▸ .refl)
+    · exact runExtends_proposal_of_below_finalized hv hnc hC hpos hCH hcut hP hPr hPF hne hxz
+        hFZ hZr
+  · exact hframe hFP
 
 end Consensus.EpbsGoldilocks
 

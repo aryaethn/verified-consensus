@@ -21,9 +21,12 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.ReaderLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticReads
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastRows
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FirstTransfer
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.ProposalHeight
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OldOrigin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnHeld
@@ -58,18 +61,6 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
     (localRead : LocalReadPoint ep V) (sleepy : SleepyLayer1 ep V)
     (sleepyRead : SleepyReadInputs ep V)
     (healthy : HealthyReadPoint ep V) (outage : OutageReadPoint ep V)
-    (proposalHeight : ∀ (r : (epbsSystem ep V).Run), CleanRun r → ∀ lo hi M top J,
-      FrameWindow r lo hi M top J → ∀ i B, Proposed ep r i B →
-      lo ≤ evtTime r i → evtTime r i ≤ hi →
-      let y := r.2.key B.proposer
-      r.2.point.HonestAt y (evtTime r i) →
-      (r.2.point.faultyAt (evtTime r i)).card <
-        2 * (Family.params (Reads.atCut r y i)).toParams.fg.q - Fintype.card V →
-      ∃ p e o, (eventLog r y i)[p]? = some e ∧
-        e.origin = .own (some (.propose B.slot)) o true ∧ e.cut = .fg (.block B true) ∧
-        let pre := fgBeforeCall r y i p
-        let post := fgBeforeCall r y i (p + 1)
-        pre.hmax - 1 ≤ (post.σ B.root).h ∧ pre.hj < (post.σ B.root).h)
     (reportFollow : ∀ (r : (epbsSystem ep V).Run) g b, HealthyRun r g → NetService r g b →
       CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon → ∀ s₀ N M top J,
       FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
@@ -92,7 +83,6 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
       NetService r g z ∧ CatchRun r g (2 * r.1.ΔAC) ∧
         ∀ y i, r.2.point.HonestAt y (evtTime r i) → RestartAt r y i → evtTime r i ≤ z →
           evtTime r i ≤ max g 0)
-    (cover : ∀ (r : (epbsSystem ep V).Run) g a z, FinalAnchorReportCover r g a z)
     (cross : ∀ (r : (epbsSystem ep V).Run) g a z, FinalCrossedParent r g a z)
     (unan : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningHeads r g a z)
     (origin : ∀ (r : (epbsSystem ep V).Run) g a z, FinalOpeningOrigin r g a z)
@@ -101,11 +91,12 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
     (parentLine : ∀ (r : (epbsSystem ep V).Run) g a z, FinalParentLine r g a z) :
     EpbsGoldilocksCorrect (V := V) ep := by
   intro hfg htimeout
-  have reset := resetHealBudgetSupply_of_rise proposalHeight reportFollow healthyService
+  have reset := resetHealBudgetSupply_of_rise acHealing_proposal_height reportFollow healthyService
   have seed (r : (epbsSystem ep V).Run) g a z : FinalAnchorSeed r g a z := by
     rw [finalAnchorSeed_iff]
     intro j Q i B run
-    have hs := finalAnchorSeed_of_suppliers (cover r g a z) (cross r g a z)
+    have hs := finalAnchorSeed_of_suppliers
+      (finalAnchorReportCover_of_drained g a z) (cross r g a z)
       (unan r g a z).supply (origin r g a z).supply
       (fun u dr => healAfterReset r g a u z run.1 run.2.1 dr) (line r g a z).supply
     exact (finalAnchorSeed_iff r g a z).mp hs j Q i B run
@@ -113,7 +104,7 @@ theorem correct_of_readPoints (nonFraming : NonFraming ep V) (finalMonotone : Fi
     (healthyLive_of_anchor_steps htimeout reset healAfterReset healthy localRead seed
       (fun r g a z => finalParentTransfer_of_line r (gapTwo r g a z) (parentLine r g a z))
       finalProposalRows (fun r g a z =>
-        finalCloseRows_of_report_cover r (cover r g a z) (cross r g a z)
+        finalCloseRows_of_report_cover r (finalAnchorReportCover_of_drained g a z) (cross r g a z)
           (unan r g a z) (line r g a z)))
     (sleepySafe_of (SleepyRowInputs.of_layer1 sleepy service))
     (sleepyLive_of (SleepyRowInputs.of_layer1 sleepy service) sleepyRead)
@@ -328,7 +319,12 @@ private theorem seedCarry_of_openingBallot {r : (epbsSystem ep V).Run}
 theorem optimisticBeacon
     (hFLC : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b →
       ∀ g aR, DrainedAt ep r g aR b.slot (slotStart r b.slot + 2 * r.1.ΔAC) →
-        SeedCarry r (resetHeight r g) (b.slot - ep.k) b → FastLocksComparable r b)
+      NextSlotFastCarry r b ∧
+        ∀ v n, n ≤ r.2.events.length → r.2.point.HonestAt v (r.2.cutTime n) →
+          r.2.cutTime n < slotStart r b.slot →
+          ∀ l ∈ (Reads.atCut r v n).node.ac.locks, l.fast = true →
+            b.slot - (Family.params (Reads.atCut r v n)).k ≤ l.slot → l.slot + 2 ≤ b.slot →
+            HighAt r (resetHeight r g) l.target.root → RunExtends r l.target ⟨b.root, .pending⟩)
     (hslow : ∀ (r : (epbsSystem ep V).Run) avail i b, OptCtx ep r avail i b → ∀ v,
       ReadyRead ep r v (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
       Batch.AwakeJoined ep r v (4 * r.1.ΔAC * b.slot) (4 * r.1.ΔAC * b.slot + 2 * r.1.ΔAC) →
@@ -348,8 +344,9 @@ theorem optimisticBeacon
     have hF := healthyCommittee hv hD.2.2.1 (g_le_floor g _ (by linarith [r.1.ΔAC_pos]))
     have hK := jointCarryStep_of_rowSources hv hnc (g := g)
       (fun _ _ _ hd _ => castRowSources_of_drained hv hnc hd)
-    exact hFLC r avail i b ctx g aR hD
-      (seedCarry_of_openingBallot hv hnc hD hF hK hc hcs hcr (by linarith [r.1.ΔAC_pos]))
+    obtain ⟨hnext, hruns⟩ := hFLC r avail i b ctx g aR hD
+    exact ⟨committeeHonestHalf_of_drained hv hD, hnext, resetHeight r g,
+      seedCarry_of_openingBallot hv hnc hD hF hK hc hcs hcr (by linarith [r.1.ΔAC_pos]), hruns⟩
   intro r avail i b ctx v hRR hAJ g aR hD u hu₀ hu₁
   obtain ⟨hv, hnc, -, hP, hB, -, hprop⟩ := (optCtx_iff ep).mp ctx
   have : Nonempty V := ⟨v⟩
