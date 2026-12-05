@@ -32,6 +32,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHone
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCarry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
@@ -437,6 +438,204 @@ private theorem cast_optimistic_supporter (hv : (epbsSystem ep V).Valid r) {s : 
     exact hnotA u (hca ▸ hu)
   exact ⟨c, jc, by omega, he, hcsl.trans hqs, (mem_optimisticSupporters.mp hcS).2.1⟩
 
+/-- **Named input: a recorded anchor from a caster lock below the floor is comparable with the
+lock's target** (`PreFloorCasterLocks` at `l.target` instead of its PENDING node). -/
+def PreFloorCasterLocksNode (r : (epbsSystem ep V).Run) (σ : Nat) (z : Time)
+    (Q : Lock → Nat → Prop) : Prop :=
+  ∀ l n, Q l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+    ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+        RunExtends r l'.target b.target) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩ →
+        ∀ aq dq, q.walkDomain = some (aq, dq) →
+        ∀ L ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.locks, L.slot < σ →
+          a.slot ≤ L.expiry → RunExtends r aq L.target →
+          Extends q.frame aq l.target ∨ Extends q.frame l.target aq
+
+theorem preFloorCasterLocksNode_iff {σ : Nat} {z : Time} {Q : Lock → Nat → Prop} :
+    PreFloorCasterLocksNode r σ z Q ↔ ∀ l n, Q l n → ∀ P ∈ HonestBlocks r,
+      P.root = l.target.root → ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z →
+      l.slot < a.slot →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
+      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+        RunExtends r l'.target b.target) →
+      ∀ q ∈ Reads.talliesAt r (r.2.key a.signer) j, q.emittedHead = some a →
+        Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩ →
+        ∀ aq dq, q.walkDomain = some (aq, dq) →
+        ∀ L ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.locks, L.slot < σ →
+          a.slot ≤ L.expiry → RunExtends r aq L.target →
+          Extends q.frame aq l.target ∨ Extends q.frame l.target aq := Iff.rfl
+
+/-- **Named input: the status anchor, under the joint induction at earlier events**
+(`StatusAnchorInput` with the hypotheses of `ConfAnchorPendingNode` at the cast's cut and the
+status carry before the cast, `StatusPrior`). -/
+def StatusAnchorInputIH (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+    r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
+    ∀ P ∈ HonestBlocks r, P.root = L.target.root →
+    (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+    (∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot → BallotAbove r L.target.root b) →
+    (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+      RunExtends r l'.target b.target) →
+    StatusPrior r Q z j →
+    ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
+      ∀ a d, q.walkDomain = some (a, d) → ∃ y, Extends q.frame a y ∧
+        (Extends q.frame y L.target ∨ Extends q.frame L.target y)
+
+theorem statusAnchorInputIH_iff {Q : Lock → Nat → Prop} {z : Time} :
+    StatusAnchorInputIH r Q z ↔ ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j,
+      EmittedAt r c j → r.2.cutTime (j + 1) ≤ z → L.slot < c.slot →
+      BallotAbove r L.target.root c → ∀ P ∈ HonestBlocks r, P.root = L.target.root →
+      (∀ l' n', n' ≤ j → Q l' n' → RootsComparable r l'.target.root P.root) →
+      (∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot → BallotAbove r L.target.root b) →
+      (∀ l' n', n' ≤ j → Q l' n' → ∀ b j', j' < j → EmittedAt r b j' → l'.slot < b.slot →
+        RunExtends r l'.target b.target) →
+      StatusPrior r Q z j →
+      ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+        (∃ B ∈ q.frame.tree, B.root = L.target.root) →
+        ∀ a d, q.walkDomain = some (a, d) → ∃ y, Extends q.frame a y ∧
+          (Extends q.frame y L.target ∨ Extends q.frame L.target y) := Iff.rfl
+
+open Goldilocks in
+/-- **The recorded anchor is comparable with a node `b` once its possible sources are**: the
+caster's family locks at the event's cut (`hcut`), the earlier honest ballots of the cast's slot
+(`hearly`, for a read of the cast event), and a caster lock below the floor that is the anchor's
+source (`hpre`). -/
+private theorem anchor_comparable_of_sources {g z : Time} {σ : Nat} (hh : HealthyRun r g)
+    (hCH : CommitteeHonestHalf r σ) (hzH : z ≤ r.2.horizon) {a : HeadVote (Fintype.card V)}
+    {j : Nat} (ha : EmittedAt r a j) (hjz : r.2.cutTime (j + 1) ≤ z) (hσa : σ ≤ a.slot)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) {aq : Node} {dq : Node → Prop}
+    (hd : q.walkDomain = some (aq, dq)) {b : Node} (hbroot : ∃ B ∈ q.frame.tree, B.root = b.root)
+    (hcut : ∀ L₀ ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.locks, σ ≤ L₀.slot →
+      WrittenAny r σ z L₀ j → NodesComparable r b L₀.target)
+    (hearly : ∀ c jc, jc < j → EmittedAt r c jc → c.slot = a.slot → RunExtends r b c.target)
+    (hpre : ∀ L₀ ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.locks, L₀.slot < σ →
+      a.slot ≤ L₀.expiry → RunExtends r aq L₀.target →
+      Extends q.frame aq b ∨ Extends q.frame b aq) :
+    Extends q.frame aq b ∨ Extends q.frame b aq := by
+  have hv := hh.1.1
+  have hnc := hh.1.2
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  obtain ⟨⟨-, hjl, -⟩, -, hjlo, hjhi⟩ := head_cast_sends hv hq hqa
+  obtain ⟨q₀, hq₀, hq₀a, hq₀h⟩ := emittedAt_iff.mp ha
+  have hon : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (j + 1)) := by
+    change r.2.point.HonestAt _ (evtTime r j)
+    rw [(head_cast_sends hv hq₀ hq₀a).2.1]; exact hq₀h
+  have hjz' : evtTime r j ≤ z := hjz
+  have hj1 : j + 1 ≤ r.2.events.length := hjl
+  obtain ⟨A, hnotA, -, -, hslotA, -, -, hRootq, hWalk, hAH, -, -, -, -, -, -, -, -, -, hOrig, -⟩ :=
+    walkInput_of_head_cast_locks_own hv hq hqa hon
+  obtain ⟨-, -, -, -, -, -, -, hAnch⟩ := castFrame_facts hv hq hqa
+  have hsubj := store_subset_honestBlocks hv hj1 hon
+  obtain ⟨R₀, hR₀, -⟩ := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r (r.2.key a.signer)
+    (j + 1))).1 |> fun hr => (⟨_, hsubj (Store.cache_invariants _ _ _ _ hr).1, rfl⟩ :
+      ∃ R ∈ HonestBlocks r, R = R)
+  have common : ∀ {x d : Node}, RunExtends r x d → RunExtends r b d → NodesComparable r b x :=
+    fun hx hb => nodesComparable_of_common hv hnc hb hx
+  -- each walk-input lock is comparable with `b`, or comes from a caster lock below the floor
+  have key : ∀ L ∈ A.locks, a.slot ≤ L.expiry → NodesComparable r b L.target ∨
+      ∃ L₀ ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.locks, L₀.slot < σ ∧
+        a.slot ≤ L₀.expiry ∧ RunExtends r L.target L₀.target := by
+    intro L hL hexp
+    rcases hOrig L hL with ⟨l₀, hl₀, hs₀, -, he₀, hloc⟩ | ⟨q', hq', hqs', -, ⟨x, hcx, hlocx⟩, -,
+      hpool⟩
+    · have hL0 : RunExtends r L.target l₀.target := runExtends_of_local hsubj hR₀ hloc
+      by_cases hσ₀ : l₀.slot < σ
+      · exact Or.inr ⟨l₀, hl₀, hσ₀, he₀ ▸ hexp, hL0⟩
+      refine Or.inl ?_
+      have honj : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime j) := fun hf =>
+        hon (r.2.point.faultyAt_mono (hmono j (j + 1) (Nat.le_succ j) hj1) hf)
+      obtain ⟨v₀, k₀, q₀', x₀, hW₀, hko₀, hfw₀⟩ := lock_writer_atCut_fast hv hjl.le honj hl₀
+      have hl₀W : WrittenAny r σ z l₀ j := ⟨⟨v₀, k₀, q₀', x₀, hW₀, hko₀, hfw₀⟩, by omega, hjl.le,
+        (hmono j (j + 1) (Nat.le_succ j) hj1).trans hjz⟩
+      rcases nodesComparable_iff.mp (hcut l₀ hl₀ (by omega) hl₀W) with h | h
+      · exact common hL0 h
+      · exact nodesComparable_iff.mpr (Or.inr (runExtends_trans hL0 h))
+    · -- a read of the cast event: optimistic, of the cast's slot
+      refine Or.inl ?_
+      have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hjl q' hq').1
+      have hqt₀ := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hjl q hq).1
+      rcases Compat.confirms_iff.mp hcx with ⟨hr, -⟩ | ⟨ho, -⟩
+      · exfalso
+        obtain ⟨_, _, _, -, A', hA', _⟩ := Family.regular_event hv _ hq' hr
+        have hclock : q'.time = 4 * r.1.ΔAC * ((q'.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC :=
+          (AC.regTally_iff.mp hA').1
+        have ht : q'.time = evtTime r j := hqt
+        rcases Nat.lt_or_ge (q'.slot + 1) a.slot with h | h
+        · have h' : ((q'.slot + 1 : Nat) : Time) + 1 ≤ a.slot := by exact_mod_cast h
+          have h4 := mul_le_mul_of_nonneg_left h' (by linarith only [hΔ] : (0 : Time) ≤ 4 * r.1.ΔAC)
+          rw [mul_add, mul_one] at h4
+          linarith only [h4, hclock, ht, hjlo, hΔ]
+        · have h' : (a.slot : Time) ≤ ((q'.slot + 1 : Nat) : Time) := by exact_mod_cast h
+          have h4 := mul_le_mul_of_nonneg_left h' (by linarith only [hΔ] : (0 : Time) ≤ 4 * r.1.ΔAC)
+          linarith only [h4, hclock, ht, hjhi, hΔ]
+      · have hqs'' := (AC.optTally_iff.mp (Family.optimistic_event hv _ hq' ho)).1
+        have hqa' : q'.slot = a.slot := by
+          rw [hqs'', hslotA, hqt, hqt₀]
+        have hHalf := committeeHonestHalf_iff.mp hCH a.slot hσa (hjlo.trans (hjz'.trans hzH))
+        obtain ⟨c', jc, hjc, hc', hc's, hxc⟩ := cast_optimistic_supporter hv hHalf hq' hjl ho
+          hqa' hcx hpool hAH hnotA ha rfl
+        have hLx : RunExtends r L.target x := runExtends_of_local hsubj hR₀ hlocx
+        exact common (runExtends_trans hLx (runExtends_of_tally hv hjl hon hq' hxc))
+          (hearly c' jc hjc hc' hc's)
+  -- split on the recorded anchor's source
+  have haq := walkInput_anchor hWalk hd
+  subst haq
+  rcases AC.anchor_cases (sp := Family.params (Reads.atCut r (r.2.key a.signer) j))
+      (A := AC.unlock _ A q.frame q.time (AC.views _ A q.frame q.time false)
+        ((Family.params (Reads.atCut r (r.2.key a.signer) j)).slot q.time - 1))
+      (Φ := q.frame) (t := q.time) with hF | ⟨l', hl', hl'e⟩
+  · rw [hF]; exact Or.inl (hAnch b hbroot)
+  rw [← hl'e] at hpre ⊢
+  obtain ⟨l₀', h₀', -, -, -, -, -, -, hx₀⟩ := AC.mem_live hl'
+  obtain ⟨l₁, h₁, hl₁⟩ := AC.unlock_target h₀'
+  rcases hl₁ with hFp | h01
+  · rw [hFp] at hx₀; exact Or.inl (hx₀.trans (hAnch b hbroot))
+  obtain ⟨L, hL, hexp, hLroot, -, -, -, -, h1L⟩ := AC.mem_live h₁
+  have haL : Extends q.frame l'.target L.target := hx₀.trans (h01.trans h1L)
+  rcases key L hL (hslotA ▸ hexp) with hc | ⟨L₀, hL₀, hσ₀, hexp₀, hLL₀⟩
+  · have hcf : Extends q.frame b L.target ∨ Extends q.frame L.target b := by
+      rcases nodesComparable_iff.mp hc with h | h
+      · exact Or.inl (runExtends_in_cast hv hnc hq hqa hj1 hon h hbroot hLroot)
+      · exact Or.inr (runExtends_in_cast hv hnc hq hqa hj1 hon h hLroot hbroot)
+    exact (comparable_of_extends hRootq hcf haL).symm
+  · exact hpre L₀ hL₀ hσ₀ hexp₀ (runExtends_trans (runExtends_of_tally hv hjl hon hq haL) hLL₀)
+
+/-- The facts on the lock and the cast shared by the two anchor theorems: the lock's counted
+ballot, emitted before the cast, and the slot bound. -/
+private theorem lock_counted_before {g z : Time} {σ : Nat} (hh : HealthyRun r g)
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon) (hCH : CommitteeHonestHalf r σ)
+    (hσ1 : 1 ≤ σ) (hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat)) {l : Lock} {n : Nat}
+    (hl : WrittenAny r σ z l n) {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hlt : l.slot < a.slot) :
+    (∃ c ic, ic < j ∧ EmittedAt r c ic ∧ c.slot = l.slot ∧ RunExtends r l.target c.target) ∧
+      4 * r.1.ΔAC * l.slot + 3 * r.1.ΔAC ≤ z := by
+  have hv := hh.1.1
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  obtain ⟨q₀, hq₀, hq₀a, -⟩ := emittedAt_iff.mp ha
+  obtain ⟨-, -, hjlo, -⟩ := head_cast_sends hv hq₀ hq₀a
+  have hsl : (l.slot : Time) + 1 ≤ a.slot := by exact_mod_cast hlt
+  have hsl4 := mul_le_mul_of_nonneg_left hsl (by linarith only [hΔ] : (0 : Time) ≤ 4 * r.1.ΔAC)
+  rw [mul_add, mul_one] at hsl4
+  have hjz' : evtTime r j ≤ z := hjz
+  obtain ⟨-, c, ic, -, hc, hcs, hlc, -, -⟩ :=
+    writtenAny_counted hv hh.1.2 hnet hzH hh.2.2 hCH hσ1 hgσ hl
+  refine ⟨⟨c, ic, ?_, hc, hcs, hlc⟩, by linarith only [hjlo, hjz', hsl4, hΔ]⟩
+  by_contra! h
+  have h1 := hmono (j + 1) (ic + 1) (by omega) (emittedAt_lt_length hv hc)
+  have h2 := (emittedAt_time hv hc).2
+  rw [hcs] at h2
+  change evtTime r j ≤ r.2.cutTime (ic + 1) at h1
+  linarith only [h1, h2, hjlo, hsl4, hΔ]
+
 open Goldilocks in
 /-- **The walk anchor against a written lock's PENDING node, at earlier events**
 (`ConfAnchorPendingNode r z (WrittenAny r σ z)`), in a healthy run with network service and
@@ -454,40 +653,15 @@ theorem confAnchorPendingNode_writtenAny {g z : Time} {σ : Nat} (hh : HealthyRu
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hgσ' : g ≤ 4 * r.1.ΔAC * σ := hgσ.trans
     (mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.sub_le σ 1) (by linarith only [hΔ]))
-  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
-  -- the cast
-  obtain ⟨⟨-, hjl, -⟩, hjq, hjlo, -⟩ := head_cast_sends hv hq hqa
-  obtain ⟨q₀, hq₀, hq₀a, hq₀h⟩ := emittedAt_iff.mp ha
-  have hon : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime (j + 1)) := by
-    change r.2.point.HonestAt _ (evtTime r j)
-    rw [(head_cast_sends hv hq₀ hq₀a).2.1]; exact hq₀h
-  have hjz' : evtTime r j ≤ z := hjz
-  have hj1 : j + 1 ≤ r.2.events.length := hjl
-  have hsl : (l.slot : Time) + 1 ≤ a.slot := by exact_mod_cast hlt
-  have hsl4 := mul_le_mul_of_nonneg_left hsl (by linarith only [hΔ] : (0 : Time) ≤ 4 * r.1.ΔAC)
-  rw [mul_add, mul_one] at hsl4
-  have hσl : σ ≤ l.slot := hl.2.1
-  obtain ⟨A, hnotA, -, -, hslotA, -, -, hRootq, hWalk, hAH, -, -, -, -, -, -, -, -, -, hOrig, -⟩ :=
-    walkInput_of_head_cast_locks_own hv hq hqa hon
   obtain ⟨-, -, -, -, -, -, hFmem, -⟩ := castFrame_facts hv hq hqa
-  have hbroot := root_of_extends_right ⟨q.frame.F, hFmem, rfl⟩ hFR
-  -- the lock's counted ballot, emitted before the cast
-  obtain ⟨-, c, ic, -, hc, hcs, hlc, -, -⟩ :=
-    writtenAny_counted hv hnc hnet hzH hh.2.2 hCH hσ1 hgσ hl
-  have hicj : ic < j := by
-    by_contra! h
-    have h1 := hmono (j + 1) (ic + 1) (by omega) (emittedAt_lt_length hv hc)
-    have h2 := (emittedAt_time hv hc).2
-    rw [hcs] at h2
-    change evtTime r j ≤ r.2.cutTime (ic + 1) at h1
-    linarith only [h1, h2, hjlo, hsl4, hΔ]
-  -- `⟨l.target.root, PENDING⟩` is below the lock's target, hence below its counted ballot
+  obtain ⟨⟨c, ic, hicj, hc, hcs, hlc⟩, hsz⟩ :=
+    lock_counted_before hh hnet hzH hCH hσ1 hgσ hl ha hjz hlt
+  have hσl : σ ≤ l.slot := hl.2.1
   have hRT : RunExtends r ⟨l.target.root, .pending⟩ l.target := by
     by_cases hst : l.target.status = .pending
     · have h : (⟨l.target.root, .pending⟩ : Node) = l.target := by rw [← hst]
       rw [h]; exact runExtends_iff.mpr ⟨P, hP, .refl⟩
     · exact runExtends_iff.mpr ⟨P, hP, .single ⟨P, hP, hPr, Or.inl ⟨rfl, hPr.symm, hst⟩⟩⟩
-  -- an earlier ballot of a later slot is above `⟨l.target.root, PENDING⟩`
   have above : ∀ b jb, jb < j → EmittedAt r b jb → l.slot < b.slot →
       RunExtends r ⟨l.target.root, .pending⟩ b.target := by
     intro b jb hjb hb hbs
@@ -498,95 +672,69 @@ theorem confAnchorPendingNode_writtenAny {g z : Time} {σ : Nat} (hh : HealthyRu
   have common : ∀ {x d : Node}, RunExtends r x d → RunExtends r ⟨l.target.root, .pending⟩ d →
       NodesComparable r ⟨l.target.root, .pending⟩ x :=
     fun hx hb => nodesComparable_of_common hv hnc hb hx
-  have hsubj := store_subset_honestBlocks hv hj1 hon
-  -- the lock comparisons in the run
-  have key : ∀ L ∈ A.locks, a.slot ≤ L.expiry →
-      NodesComparable r ⟨l.target.root, .pending⟩ L.target ∨
-        ∃ L₀ ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.locks, L₀.slot < σ ∧
-          a.slot ≤ L₀.expiry ∧ RunExtends r L.target L₀.target := by
-    intro L hL hexp
-    rcases hOrig L hL with ⟨l₀, hl₀, hs₀, -, he₀, hloc⟩ | ⟨q', hq', hqs', -, ⟨x, hcx, hlocx⟩, -,
-      hpool⟩
-    · have hL0 : RunExtends r L.target l₀.target := runExtends_of_local hsubj hP hloc
-      by_cases hσ₀ : l₀.slot < σ
-      · exact Or.inr ⟨l₀, hl₀, hσ₀, he₀ ▸ hexp, hL0⟩
-      refine Or.inl ?_
-      suffices h₀ : NodesComparable r ⟨l.target.root, .pending⟩ l₀.target by
-        rcases nodesComparable_iff.mp h₀ with h | h
-        · exact common hL0 h
-        · exact nodesComparable_iff.mpr (Or.inr (runExtends_trans hL0 h))
-      have honj : r.2.point.HonestAt (r.2.key a.signer) (r.2.cutTime j) := fun hf =>
-        hon (r.2.point.faultyAt_mono (hmono j (j + 1) (Nat.le_succ j) hj1) hf)
-      obtain ⟨v₀, k₀, q₀', x₀, hW₀, hko₀, hfw₀⟩ := lock_writer_atCut_fast hv hjl.le honj hl₀
-      have hl₀W : WrittenAny r σ z l₀ j := ⟨⟨v₀, k₀, q₀', x₀, hW₀, hko₀, hfw₀⟩, by omega, hjl.le,
-        (hmono j (j + 1) (Nat.le_succ j) hj1).trans hjz⟩
-      rcases lt_trichotomy l₀.slot l.slot with hlt₀ | heq₀ | hgt₀
-      · exact common (hnode l₀ j le_rfl hl₀W c ic hicj hc (by omega))
-          (runExtends_trans hRT hlc)
-      · have hsz : 4 * r.1.ΔAC * l.slot + 3 * r.1.ΔAC ≤ z := by
-          have := hjlo.trans hjz'
-          linarith only [this, hsl4, hΔ]
-        rcases nodesComparable_iff.mp
-            (writtenAny_sameSlot_nodes hv hnc hnet hzH hCH hgσ' l n l₀ j hl hl₀W heq₀.symm hsz)
-          with h | h
-        · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans hRT h))
-        · exact common h hRT
-      · obtain ⟨-, c₀, ic₀, hic₀, hc₀, hc₀s, hlc₀, -, -⟩ :=
-          writtenAny_counted hv hnc hnet hzH hh.2.2 hCH hσ1 hgσ hl₀W
-        exact common hlc₀ (above c₀ ic₀ hic₀ hc₀ (by omega))
-    · -- a read of the cast event: optimistic, of the cast's slot
-      refine Or.inl ?_
-      have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hjl q' hq').1
-      have hqt₀ := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hjl q hq).1
-      rcases Compat.confirms_iff.mp hcx with ⟨hr, -⟩ | ⟨ho, -⟩
-      · exfalso
-        obtain ⟨_, _, _, -, A', hA', _⟩ := Family.regular_event hv _ hq' hr
-        have hclock : q'.time = 4 * r.1.ΔAC * ((q'.slot + 1 : Nat) : Int) + 2 * r.1.ΔAC :=
-          (AC.regTally_iff.mp hA').1
-        have ht : q'.time = evtTime r j := hqt
-        have hjhi := (head_cast_sends hv hq hqa).2.2.2
-        rcases Nat.lt_or_ge (q'.slot + 1) a.slot with h | h
-        · have h' : ((q'.slot + 1 : Nat) : Time) + 1 ≤ a.slot := by exact_mod_cast h
-          have h4 := mul_le_mul_of_nonneg_left h' (by linarith only [hΔ] : (0 : Time) ≤ 4 * r.1.ΔAC)
-          rw [mul_add, mul_one] at h4
-          linarith only [h4, hclock, ht, hjlo, hΔ]
-        · have h' : (a.slot : Time) ≤ ((q'.slot + 1 : Nat) : Time) := by exact_mod_cast h
-          have h4 := mul_le_mul_of_nonneg_left h' (by linarith only [hΔ] : (0 : Time) ≤ 4 * r.1.ΔAC)
-          linarith only [h4, hclock, ht, hjhi, hΔ]
-      · have hqs'' := (AC.optTally_iff.mp (Family.optimistic_event hv _ hq' ho)).1
-        have hqa' : q'.slot = a.slot := by
-          rw [hqs'', hslotA, hqt, hqt₀]
-        have hHalf := committeeHonestHalf_iff.mp hCH a.slot (by omega)
-          (hjlo.trans (hjz'.trans hzH))
-        obtain ⟨c', jc, hjc, hc', hc's, hxc⟩ := cast_optimistic_supporter hv hHalf hq' hjl ho
-          hqa' hcx hpool hAH hnotA ha rfl
-        have hLx : RunExtends r L.target x := runExtends_of_local hsubj hP hlocx
-        exact common (runExtends_trans hLx (runExtends_of_tally hv hjl hon hq' hxc))
-          (above c' jc hjc hc' (by omega))
-  -- split on the recorded anchor's source
-  have hd' := hd
-  rw [walkInput_anchor hWalk hd] at hd' ⊢
-  rcases AC.anchor_cases (sp := Family.params (Reads.atCut r (r.2.key a.signer) j))
-      (A := AC.unlock _ A q.frame q.time (AC.views _ A q.frame q.time false)
-        ((Family.params (Reads.atCut r (r.2.key a.signer) j)).slot q.time - 1))
-      (Φ := q.frame) (t := q.time) with hF | ⟨l', hl', hl'e⟩
-  · rw [hF]; exact Or.inl hFR
-  rw [← hl'e] at hd' ⊢
-  obtain ⟨l₀', h₀', -, -, -, -, -, -, hx₀⟩ := AC.mem_live hl'
-  obtain ⟨l₁, h₁, hl₁⟩ := AC.unlock_target h₀'
-  rcases hl₁ with hFp | h01
-  · rw [hFp] at hx₀; exact Or.inl (hx₀.trans hFR)
-  obtain ⟨L, hL, hexp, hLroot, -, -, -, -, h1L⟩ := AC.mem_live h₁
-  have haL : Extends q.frame l'.target L.target := hx₀.trans (h01.trans h1L)
-  rcases key L hL (hslotA ▸ hexp) with hc | ⟨L₀, hL₀, hσ₀, hexp₀, hLL₀⟩
-  · have hcf : Extends q.frame ⟨l.target.root, .pending⟩ L.target ∨
-        Extends q.frame L.target ⟨l.target.root, .pending⟩ := by
-      rcases nodesComparable_iff.mp hc with h | h
-      · exact Or.inl (runExtends_in_cast hv hnc hq hqa hj1 hon h hbroot hLroot)
-      · exact Or.inr (runExtends_in_cast hv hnc hq hqa hj1 hon h hLroot hbroot)
-    exact (comparable_of_extends hRootq hcf haL).symm
-  · exact hpre l n hl P hP hPr a j ha hjz hlt hroots hprior hnode q hq hqa hFR _ dq hd' L₀ hL₀
-      hσ₀ hexp₀ (runExtends_trans (runExtends_of_tally hv hjl hon hq haL) hLL₀)
+  refine anchor_comparable_of_sources hh hCH hzH ha hjz (by omega) hq hqa hd
+    (root_of_extends_right ⟨q.frame.F, hFmem, rfl⟩ hFR) (fun l₀ hl₀ hσ₀ hl₀W => ?_)
+    (fun c' jc hjc hc' hc's => above c' jc hjc hc' (by omega))
+    (hpre l n hl P hP hPr a j ha hjz hlt hroots hprior hnode q hq hqa hFR aq dq hd)
+  rcases lt_trichotomy l₀.slot l.slot with hlt₀ | heq₀ | hgt₀
+  · exact common (hnode l₀ j le_rfl hl₀W c ic hicj hc (by omega)) (runExtends_trans hRT hlc)
+  · rcases nodesComparable_iff.mp
+        (writtenAny_sameSlot_nodes hv hnc hnet hzH hCH hgσ' l n l₀ j hl hl₀W heq₀.symm hsz)
+      with h | h
+    · exact nodesComparable_iff.mpr (Or.inl (runExtends_trans hRT h))
+    · exact common h hRT
+  · obtain ⟨-, c₀, ic₀, hic₀, hc₀, hc₀s, hlc₀, -, -⟩ :=
+      writtenAny_counted hv hnc hnet hzH hh.2.2 hCH hσ1 hgσ hl₀W
+    exact common hlc₀ (above c₀ ic₀ hic₀ hc₀ (by omega))
+
+open Goldilocks in
+/-- **The status anchor for the written locks, under the joint induction**
+(`StatusAnchorInputIH r (WrittenAny r σ z) z`), under the premises of
+`confAnchorPendingNode_writtenAny`, with the caster's locks below the floor at the target
+(`PreFloorCasterLocksNode`). The recorded anchor is comparable with the lock's target: the status
+carry before the cast (`StatusPrior`) puts the target below every earlier honest ballot of a later
+slot above its root. -/
+theorem statusAnchorInput_writtenAny {g z : Time} {σ : Nat} (hh : HealthyRun r g)
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon) (hCH : CommitteeHonestHalf r σ)
+    (hσ1 : 1 ≤ σ) (hgσ : g ≤ 4 * r.1.ΔAC * (σ - 1 : Nat))
+    (hpre : PreFloorCasterLocksNode r σ z (WrittenAny r σ z)) :
+    StatusAnchorInputIH r (WrittenAny r σ z) z := by
+  rw [statusAnchorInputIH_iff]
+  intro l n hl hst a j ha hjz hlt _ P hP hPr hroots hprior hnode hSP q hq hqa hTroot aq dq hd
+  have hv := hh.1.1
+  have hnc := hh.1.2
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hgσ' : g ≤ 4 * r.1.ΔAC * σ := hgσ.trans
+    (mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.sub_le σ 1) (by linarith only [hΔ]))
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  obtain ⟨-, -, -, -, -, -, -, hAnch⟩ := castFrame_facts hv hq hqa
+  have hFR : Extends q.frame ⟨q.frame.F.root, .pending⟩ ⟨l.target.root, .pending⟩ :=
+    hAnch _ hTroot
+  obtain ⟨⟨c, ic, hicj, hc, hcs, hlc⟩, hsz⟩ :=
+    lock_counted_before hh hnet hzH hCH hσ1 hgσ hl ha hjz hlt
+  have hσl : σ ≤ l.slot := hl.2.1
+  have hjl := emittedAt_lt_length hv ha
+  -- an earlier ballot of a later slot above the root is above the target
+  have above : ∀ b jb, jb < j → EmittedAt r b jb → l.slot < b.slot →
+      RunExtends r l.target b.target := fun b jb hjb hb hbs =>
+    statusPrior_iff.mp hSP l n hl hst b jb hjb hb
+      ((hmono (jb + 1) (j + 1) (by omega) hjl).trans hjz) hbs (hprior b jb hjb hb hbs)
+  have common : ∀ {x d : Node}, RunExtends r x d → RunExtends r l.target d →
+      NodesComparable r l.target x :=
+    fun hx hb => nodesComparable_of_common hv hnc hb hx
+  have hcmp : Extends q.frame aq l.target ∨ Extends q.frame l.target aq := by
+    refine anchor_comparable_of_sources hh hCH hzH ha hjz (by omega) hq hqa hd hTroot
+      (fun l₀ hl₀ hσ₀ hl₀W => ?_) (fun c' jc hjc hc' hc's => above c' jc hjc hc' (by omega))
+      (hpre l n hl P hP hPr a j ha hjz hlt hroots hprior hnode q hq hqa hFR aq dq hd)
+    rcases lt_trichotomy l₀.slot l.slot with hlt₀ | heq₀ | hgt₀
+    · exact common (hnode l₀ j le_rfl hl₀W c ic hicj hc (by omega)) hlc
+    · exact writtenAny_sameSlot_nodes hv hnc hnet hzH hCH hgσ' l n l₀ j hl hl₀W heq₀.symm hsz
+    · obtain ⟨-, c₀, ic₀, hic₀, hc₀, hc₀s, hlc₀, -, -⟩ :=
+        writtenAny_counted hv hnc hnet hzH hh.2.2 hCH hσ1 hgσ hl₀W
+      exact common hlc₀ (above c₀ ic₀ hic₀ hc₀ (by omega))
+  rcases hcmp with h | h
+  · exact ⟨l.target, h, Or.inl .refl⟩
+  · exact ⟨aq, .refl, Or.inr h⟩
 
 end Consensus.EpbsGoldilocks
 
