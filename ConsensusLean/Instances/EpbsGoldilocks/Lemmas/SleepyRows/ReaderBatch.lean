@@ -61,9 +61,8 @@ theorem committee_bound (hrun : SleepyRun r) (y : V) (m : Nat)
       Int.ediv_eq_zero_of_lt hΔ.le (by linarith), zero_add]
     simp
   have hrole : (Model.protoOf (epbsFamily ep) r.1).participationRole t = some (.c1 m) := by
-    change (if t % (4 * r.1.ΔAC) = r.1.ΔAC then some (Role.c1 (t / (4 * r.1.ΔAC)).toNat)
-      else none) = _
-    rw [ite_eq_left hmod, hslot]
+    change some (Role.c1 (t / (4 * r.1.ΔAC)).toNat) = _
+    rw [hslot]
     rfl
   have hK : (epbsProgress ep V).selected ((epbsSystem ep V).pt r).env ((epbsProgress ep V).ext r) t
       = K := by
