@@ -1124,6 +1124,36 @@ theorem proposal_read_of_protection {g a z t : Time} {y : V} {i : Nat}
     (atDeadline (readyRead_batch_of_drained drained ht ready)) keep
 
 open Goldilocks in
+private theorem projected_cache_grows {P : Goldilocks.Params} {ACP : Type} {genesis : ACP}
+    {H : Set (Fin P.n)} {U : Set (NodeBlock P ACP)} {tr : FGTrace P ACP}
+    (run : FGLocalRun genesis H U tr) {y : Fin P.n} (hy : y ∈ H) {a b : Nat} (hab : a ≤ b) :
+    Anc U (tr.store y a).F (tr.store y b).F := by
+  induction hab with
+  | refl => exact .refl
+  | @step k _ ih =>
+    apply ih.trans
+    apply Anc.mono (run.tree_subset y hy (k + 1))
+    change (tr.state y (k + 1)).1.Anc (tr.state y k).1.F (tr.state y (k + 1)).1.F
+    rw [Trace.state.eq_2]
+    split_ifs with hcall
+    · obtain ⟨ℓ, hℓ⟩ := Option.ne_none_iff_exists'.1 hcall.2
+      have hstep := run.exec k ℓ hℓ (hcall.1 ▸ hy)
+      rw [hcall.1] at hstep
+      cases ℓ with
+      | block C acc =>
+        rcases hstep with ⟨-, hac, -⟩ | ⟨-, -, he⟩
+        · exact (Store.finalized_monotone _ _ _).1 _ _ hac
+        · rw [he]
+          exact .refl
+      | attestation a =>
+        rw [hstep, (Store.finalized_monotone _ _ _).2 a]
+        exact .refl
+      | attest src signed =>
+        rw [hstep.1]
+        exact .refl
+    · exact .refl
+
+open Goldilocks in
 /-- Transfer replay coverage from the fourth anchor's holder to a reader's live FG cache.
 Only the branch with a lagging reader needs the fourth anchor's accepting call. -/
 theorem final_window_reader_cache {P : Goldilocks.Params} {ACP : Type} {genesis : ACP}
@@ -1135,12 +1165,14 @@ theorem final_window_reader_cache {P : Goldilocks.Params} {ACP : Type} {genesis 
     {A B F : NodeBlock P ACP} (held : B ∈ (tr.store x i).tree)
     (replay : (tr.store x i).blocks ((tr.store x i).σ B.root).F = some F)
     (covered : (tr.store x i).Anc A F)
-    (grow : ∀ {a b}, a ≤ b → b ≤ j → Anc U (tr.store y a).F (tr.store y b).F)
     (relay : Anc U (tr.store y j).F B → ∃ k < j, tr.AcceptAt y k B) :
     (tr.store y j).Anc A (tr.store y j).F := by
   let rt := run.upTo ht
   have readStore {k : Nat} (hk : k ≤ j) : FGTrace.store (tr.upTo t) y k = tr.store y k :=
     congrArg Prod.fst (Trace.upTo_state tr y (fun l hl => hj l (hl.trans_le hk)))
+  have grow {k : Nat} (hk : k ≤ j) : Anc U (tr.store y k).F (tr.store y j).F := by
+    rw [← readStore hk, ← readStore le_rfl]
+    exact projected_cache_grows rt hy hk
   have reach : (tr.store x i).Reachable genesis := by
     simpa only [FGTrace.store, Trace.upTo_state tr x hi] using
       Store.store_reachable (run.upTo hs) hx i
@@ -1178,9 +1210,9 @@ theorem final_window_reader_cache {P : Goldilocks.Params} {ACP : Type} {genesis 
   have hcache := ProtocolBlocks.accepted_replay_finalized_cached rt hf hy hac
     ((readStore hk').symm ▸ hpostF)
     (by rw [readStore hk', ← hσ]; exact hFr)
-    (by rw [readStore hk.le]; exact (grow hk.le le_rfl).trans h)
+    (by rw [readStore hk.le]; exact (grow hk.le).trans h)
   rw [readStore hk'] at hcache
-  exact readBack ((covered.mono sub).trans (hcache.trans (grow hk' le_rfl)))
+  exact readBack ((covered.mono sub).trans (hcache.trans (grow hk')))
 
 /-- Coverage by the reader's finalized cache gives membership in the actual
 finalized output, including the status decoded from the retained headers. -/
