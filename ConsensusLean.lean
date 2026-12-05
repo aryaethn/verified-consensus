@@ -244,6 +244,7 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transfer
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Sleepy.Transport
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.ClientHistory
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.PolicyReplay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.CountedReceipts
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.Headlines
