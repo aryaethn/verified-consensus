@@ -92,7 +92,7 @@ theorem highCarry_of_drained (hv : (epbsSystem ep V).Valid r)
         (g_le_floor g _ (by linarith))))
   intro l n hl hn hnz
   exact ballotAbove_of_joint_sources (Q := fun l n => HighLock r σ (resetHeight r g) l n ∧
-      n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) hv hnc hD
+      n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z) hv hnc (headRelay_of_drained hv hD)
     (countedBefore_iff.mpr fun l n hl =>
       countedBefore_iff.mp (countedBefore_high hv hF) l n hl.1) (fun l n hl => hQg l n hl.1)
     (sameSlotComparable_mono (fun l n hl => hl.1) hS)
