@@ -18,7 +18,6 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.TargetSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RefinedAncestry
 import ConsensusLean.Lemmas.Tactic.Linarith
@@ -38,6 +37,8 @@ Goldilocks' transfers supply it: the next transfer from the previous slot's hone
   and resolved at the cast before the freeze (`RelayedHeads`, `RelayedResolved`), so held and
   supported in the cast's views (`honest_votes_in_early_view`); honest seats emit once, and every
   held ballot of an honest seat was emitted, so none equivocates; every participant is a seat. -/
+
+set_option linter.style.longFile 1600
 
 public section
 
@@ -645,6 +646,38 @@ private theorem regular_early (hv : (epbsSystem ep V).Valid r) {w : V} {i : Nat}
   subst hRe
   exact ⟨rfl, fun a ha => ha⟩
 
+omit [Fintype V] [DecidableEq V] in
+/-- Ancestry into a parentless block is equality. -/
+private theorem anc_parentless {n : Nat} {S : Set (Beacon n)} {B C : Beacon n}
+    (h : Goldilocks.Anc S B C) (hC : C.parent = none) : B = C := by
+  rcases Relation.ReflTransGen.cases_tail h with rfl | ⟨D, -, hDC⟩
+  · rfl
+  · obtain ⟨-, -, hp⟩ := hDC
+    rw [hC] at hp
+    cases hp
+
+/-- **A ballot above a non-genesis node of an honest read's frame is off genesis.** -/
+private theorem target_off_genesis (hv : (epbsSystem ep V).Valid r) {w : V} {i : Nat}
+    {R : Tally (Fintype.card V)} (hR : R ∈ Reads.talliesAt r w i) (hk : R.kind = .regular)
+    {f y : Node} (hfy : Extends R.frame f y) {Bf : Beacon (Fintype.card V)}
+    (hBf : Bf ∈ R.frame.tree) (hBfr : Bf.root = f.root)
+    (hfg : f.root ≠ (Family.params (Reads.atCut r w i)).genesisRoot) :
+    y.root ≠ (Family.params (Reads.atCut r w i)).genesisRoot := by
+  intro hyg
+  obtain ⟨hf, -⟩ := regular_early hv hR hk
+  have hinj := erased_frame_root_unique (Reads.atCut r w i)
+  rw [hf] at hfy hBf
+  have hfy' : Extends (eraseFrame (Goldilocks.Node.frame (Reads.atCut r w i).node))
+      ⟨Bf.root, f.status⟩ y := by rw [hBfr]; exact hfy
+  obtain ⟨C, hC, hCr, hBC⟩ := anc_of_extends (fun B hB C hC h => hinj B hB C hC h) hBf hfy'
+  obtain ⟨D, hD, rfl⟩ := hC
+  have hacc := Goldilocks.Store.accepted_tree _ _ _ _
+    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w i)).1
+  have hDg := hacc.2.1.1 hD.1 hacc.2.2.1 (show D.root = _ from hCr.trans hyg)
+  have hpar : (eraseBlock D).parent = none := by rw [hDg]; rfl
+  have := anc_parentless hBC hpar
+  exact hfg (hBfr.symm.trans (congrArg Goldilocks.Block.root this |>.trans hCr |>.trans hyg))
+
 /-- Refined extension in the honest tree, from an honest block at its start, reaches an honest
 block at its end. -/
 private theorem honest_anc_of_runExtends (hv : (epbsSystem ep V).Valid r)
@@ -925,8 +958,9 @@ private theorem extends_pending_target {n : Nat} {Φ : Frame n} {b : Beacon n} (
   · exact Relation.ReflTransGen.single ⟨b, hb, rfl, Or.inl ⟨rfl, hy.symm, hs⟩⟩
 
 /-- The regular read's majority above `f` transfers to the next cast, preserving any
-refined prefix `y` below `f`. No half-committee lower bound on the score is needed. -/
-theorem regular_score_cover_at_including_genesis (hv : (epbsSystem ep V).Valid r)
+refined prefix `y` below `f`. No half-committee lower bound on the score is needed, and `f` may
+be of the genesis root (`regularSupport_in_successor_any`). -/
+theorem regular_score_cover_at_any (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
     {v₀ : V} {j' s : Nat} {q' : Tally (Fintype.card V)} {x' : Node}
     (hRR : RegularRead r v₀ j' q' s x') (hj'z : evtTime r j' ≤ z)
@@ -990,21 +1024,12 @@ theorem regular_score_cover_at_including_genesis (hv : (epbsSystem ep V).Valid r
     obtain rfl : F = st.F := hinj hFH hstF hFr'
     exact store_anc_of_held_anc hcoh
       (Goldilocks.Anc.mono honestBlocks_subset_held ((hFP.mono hstH).trans hPB)) hBpost
-  obtain ⟨hsu, hy⟩ := regularSupport_in_successor_including_genesis hv hnc hnet hRR hg ha hbs hjz
-    hq hqa hLH hLB hLE hKeyed has hc hearly huniq (fun B hB _ u hu => by
-      rcases block_entry_inserted r hv v₀ j' _ hu with h | ⟨e, he, ht, D, hD, haD⟩
-      · obtain ⟨D, hD, heq⟩ :=
-          (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v₀ 0)).2.1 _ _ h
-        have hDB := hcoh.1 (mem_heldBlocks.mpr ⟨v₀, 0, hD⟩)
-          (mem_heldBlocks.mpr ⟨v₀, j', hB⟩) (congrArg (·.root) heq)
-        exact Or.inl ⟨h, hDB ▸ hD⟩
-      · have hDB := hcoh.1 (mem_heldBlocks.mpr ⟨v₀, e + 1, accept_tree hv haD⟩)
-          (mem_heldBlocks.mpr ⟨v₀, j', hB⟩) (congrArg (·.root) hD)
-        exact Or.inr ⟨e, he, hDB ▸ haD, ht.symm⟩) hline
+  obtain ⟨hsu, hy⟩ := regularSupport_in_successor_any hv hnc hnet hRR hg ha hbs hjz hq hqa
+    hLH hLB hLE hKeyed has hc hearly huniq
+    (fun B hB _ hBg u hu => stamp_of_block_entry hv hnc hB hBg hu) hline
   exact ⟨hsu, runExtends_in_cast hv hnc hq hqa hjl1 hvh hyc ⟨b, hb, hbr.trans hPr⟩ hy⟩
 
-set_option linter.unusedVariables false in
-/-- The off-genesis specialization of the regular score transfer. -/
+/-- `regular_score_cover_at_any` under its original off-genesis premises. -/
 theorem regular_score_cover_at (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time} (hnet : NetService r g z)
     {v₀ : V} {j' s : Nat} {q' : Tally (Fintype.card V)} {x' : Node}
@@ -1012,7 +1037,7 @@ theorem regular_score_cover_at (hv : (epbsSystem ep V).Valid r)
     (hg : g ≤ 4 * r.1.ΔAC * s)
     (hrs : ∀ k ≤ j', RestartAt r v₀ k → evtTime r k ≤ 4 * r.1.ΔAC * s)
     {f y : Node} (hfx : Extends q'.frame f x')
-    (hFB : ∃ B ∈ q'.frame.tree, B.root = f.root) (hfg : f.root ≠ ep.genesisRoot)
+    (_hFB : ∃ B ∈ q'.frame.tree, B.root = f.root) (_hfg : f.root ≠ ep.genesisRoot)
     (hyf : RunExtends r y f) {P : Beacon (Fintype.card V)}
     (hP : P ∈ HonestBlocks r) (hPr : P.root = y.root)
     {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
@@ -1026,8 +1051,8 @@ theorem regular_score_cover_at (hv : (epbsSystem ep V).Valid r)
       q'.heads.score (Extends q'.frame f) ≤ S.card ∧
       ∀ k ∈ S, ∃ c ∈ M.held, c.signer = k ∧ c ∈ M.support ∧ Extends q.frame y c.target ∧
         ∀ d ∈ M.held, d.signer = k → d = c :=
-  regular_score_cover_at_including_genesis hv hnc hnet hRR hj'z hg hrs hfx
-    hyf hP hPr ha hjz hbs hq hqa hqh hA hb hbr
+  regular_score_cover_at_any hv hnc hnet hRR hj'z hg hrs hfx hyf hP hPr ha hjz hbs hq hqa hqh hA
+    hb hbr
 
 /-- **The first transfer's cover at the cast.** For a fast lock `l` written by an honest read
 `q'` of slot `l.slot` (`WrittenBy`, `FastWriter`), held at a cut `n` by `z`, an honest block `P`
@@ -1076,7 +1101,7 @@ theorem first_transfer_cover_of_service (hv : (epbsSystem ep V).Valid r)
   have hqs : q'.slot = a.slot - 1 := by omega
   rcases Compat.confirms_iff.mp hconf with ⟨hkreg, -⟩ | ⟨hkopt, -⟩
   · -- a regular writer: its score set at the fast node `f`
-    obtain ⟨f, x', hlf, hfx, hc', hCf, -, -⟩ := fastWriter_iff.mp hFW hkreg hlfast
+    obtain ⟨f, x', hlf, hfx, hc', hCf, ⟨Bf, hBf, hBfr⟩, hfg⟩ := fastWriter_iff.mp hFW hkreg hlfast
     have hgc : Confirmation.getConfirmation q'.frame q'.slot q'.heads = some x' := by
       rcases Compat.confirms_iff.mp hc' with ⟨-, h⟩ | ⟨h, -⟩
       · exact h
@@ -1093,8 +1118,8 @@ theorem first_transfer_cover_of_service (hv : (epbsSystem ep V).Valid r)
         ∀ k ∈ S, ∃ c ∈ (AC.views sp A Φ t false).held, c.signer = k ∧
           c ∈ (AC.views sp A Φ t false).support ∧ Extends Φ l.target c.target ∧
           ∀ d ∈ (AC.views sp A Φ t false).held, d.signer = k → d = c :=
-      regular_score_cover_at_including_genesis hv hnc hnet hRR hj'z hg' hrs hfx
-        hlf hP hPr ha hjz hls hq hqa hqh hA hb hbr
+      regular_score_cover_at hv hnc hnet hRR hj'z hg' hrs hfx
+        ⟨Bf, hBf, hBfr⟩ hfg hlf hP hPr ha hjz hls hq hqa hqh hA hb hbr
     have hCf' : min (Fintype.card V) ep.headSeats ≤
         2 * q'.heads.score (Extends q'.frame f) := hCf
     have hSsub : S ⊆ (AC.views sp A Φ t false).participants := fun k hk =>

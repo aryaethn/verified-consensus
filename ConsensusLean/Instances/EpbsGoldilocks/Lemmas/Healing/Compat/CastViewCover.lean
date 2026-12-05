@@ -214,9 +214,10 @@ theorem cast_view_supports_honest_cast_above (hv : (epbsSystem ep V).Valid r)
 /-- **The honest seats are a strict majority of an honest cast's views, above a frame block**
 (`honestViewMajorityH_of_casts` for an emitting cast, with the finalized-ancestry premise relative
 to the cast's frame, `cast_view_supports_honest_cast_above`). -/
-theorem castViewMajority_above_of_casts (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
-    (hD : DrainedAt ep r g aR u z)
+theorem castViewMajority_above_of_service (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hHl : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hnet : NetService r g z)
     (hcast : ∀ s, 1 ≤ s → g ≤ 4 * r.1.ΔAC * (s - 1 : Nat) →
       4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z → ∀ k ∈ r.2.sel (.c1 s),
         r.2.point.HonestAt (r.2.key k) r.2.horizon →
@@ -242,7 +243,6 @@ theorem castViewMajority_above_of_casts (hv : (epbsSystem ep V).Valid r)
           (∃ X ∈ q.frame.tree, X.root = a.target.root) ∧ ∃ j < i, EmittedAt r a j := by
   classical
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
-  have hnet : NetService r g z := hD.2.2.2.1.1
   have hss : (4 * r.1.ΔAC * (s - 1 : Nat) : Time) ≤ 4 * r.1.ΔAC * s :=
     mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.sub_le s 1) (by linarith)
   have hgs : g ≤ 4 * r.1.ΔAC * s := hg.trans hss
@@ -334,8 +334,7 @@ theorem castViewMajority_above_of_casts (hv : (epbsSystem ep V).Valid r)
     rw [h, min_comm]
   have hne : (r.2.sel (.c1 s)).Nonempty := Finset.card_pos.mp (by
     rw [hcard]; exact lt_min (Fintype.card_pos_iff.mpr ⟨v⟩) ep.headSeats_pos)
-  have hzH : z ≤ r.2.horizon := hD.2.2.2.2.2
-  have hSM := seatHonestMajority_iff.mp (seatHonestMajority_of_healthy hD.2.2.1 (s := s)
+  have hSM := seatHonestMajority_iff.mp (seatHonestMajority_of_healthy hHl (s := s)
     (max_le (by linarith) (by positivity)) (by linarith)) hne
   have hsplit := Finset.card_filter_add_card_filter_not
     (s := r.2.sel (.c1 s)) (fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon)
@@ -356,27 +355,26 @@ hypothesis), and every honest seat ballot of slot `c.slot − 1` is above it (`h
 is above a frame block (`castViewMajority_above_of_casts`, no post-event finalized ancestry): the
 honest seats are a strict majority of the cast's views, each holding one supported ballot that
 extends the source (prior carry), in the cast frame too (`frame_extends_of_runExtends`). -/
-theorem statusCoverLater_of_drained (hv : (epbsSystem ep V).Valid r)
-    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
-    (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
-    (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
-    (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
-    (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
-      r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b) :
-    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
-      r.2.cutTime (j + 1) ≤ z → L.slot + 1 < c.slot →
-      BallotAbove r L.target.root c →
-      StatusPrior r Q z j →
-      ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
-        (∃ B ∈ q.frame.tree, B.root = L.target.root) →
-        (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
-          (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
-            ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
-            Extends q.frame L.target v.target) ∧
-          K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
-            2 * S.card) ∨ RunExtends r L.target ⟨q.frame.F.root, .pending⟩ := by
+theorem statusCoverLater_of_prior (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hHl : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon) {Q : Lock → Nat → Prop} {L : Lock}
+    {n : Nat} (hL : Q L n) (hgL : g ≤ 4 * r.1.ΔAC * L.slot) (hst : L.target.status ≠ .pending)
+    {c : HeadVote (Fintype.card V)} {j : Nat} (hc : EmittedAt r c j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hs : L.slot + 1 < c.slot)
+    (hprev : ∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot →
+      BallotAbove r L.target.root b)
+    (hprior : StatusPrior r Q z j) :
+    ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      (∃ B ∈ q.frame.tree, B.root = L.target.root) →
+      (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+        (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+          Extends q.frame L.target v.target) ∧
+        K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
+          2 * S.card) ∨ RunExtends r L.target ⟨q.frame.F.root, .pending⟩ := by
   classical
-  intro L n hL hst c j hc hjz hs _ hprior q hq hqe hBf
+  intro q hq hqe hBf
   have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
     (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
   have hv' : r.2.ExecutionValid := hv
@@ -404,7 +402,7 @@ theorem statusCoverLater_of_drained (hv : (epbsSystem ep V).Valid r)
     have : ((c.slot - 1 : Nat) : Int) + 1 = (c.slot : Int) := by omega
     nlinarith
   have hg : g ≤ 4 * r.1.ΔAC * ((c.slot - 1 - 1 : Nat) : Int) :=
-    (hQg L n hL).trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (by omega)) (by linarith))
+    hgL.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast (by omega)) (by linarith))
   -- every honest seat ballot of the previous slot is above the source's frame block
   have hAbove : ∀ a j', EmittedAt r a j' → a.slot = c.slot - 1 →
       r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
@@ -413,17 +411,18 @@ theorem statusCoverLater_of_drained (hv : (epbsSystem ep V).Valid r)
     intro a j' ha has _
     obtain ⟨R, hR, hRr⟩ := hBf
     refine ⟨R, hR, fun R₀ hR₀ hR₀r B hB hBr => ?_⟩
-    have hjt : r.2.cutTime (j' + 1) ≤ z := by
-      have h := (emittedAt_time hv ha).2
-      rw [has] at h
+    have hjj : j' < j := by
+      by_contra hn
+      have h1 := emittedAt_time_lt hv ha hc (by omega)
+      have h2 := cutTime_le hv (show j + 1 ≤ j' + 1 by omega) (emittedAt_lt_length hv ha)
       linarith
     obtain ⟨R', hR', hR'r, T, hT, hTr, hRT⟩ :=
-      ballotAbove_iff.mp (hBA L n hL (hQz L n hL) a j' ha hjt (by omega))
+      ballotAbove_iff.mp (hprev a j' hjj ha (by omega))
     obtain rfl : R₀ = R' := hinj hR₀ hR' (hR₀r.trans (hRr.trans hR'r.symm))
     obtain rfl : B = T := hinj hB hT (hBr.trans hTr.symm)
     exact hRT
-  obtain ⟨H, hH, hHc, -, hHa⟩ := castViewMajority_above_of_casts hv hnc hD
-    (honest_seat_casts hv hD.2.2.2.2.2 hD.2.2.1.2.1.2) _ j q (c.slot - 1) hi hvj hq hk hqs
+  obtain ⟨H, hH, hHc, -, hHa⟩ := castViewMajority_above_of_service hv hnc hHl hnet
+    (honest_seat_casts hv hzH hHl.2.1.2) _ j q (c.slot - 1) hi hvj hq hk hqs
     (by omega) hg hz hqe hAbove
     fun a j' ha _ _ => honestTargetSlot_iff.mp (honestTargetSlot_of_run hv hnc) a j' ha
   obtain ⟨st, hr, -, hsub, hfr⟩ :=
@@ -435,7 +434,7 @@ theorem statusCoverLater_of_drained (hv : (epbsSystem ep V).Valid r)
     have htime : r.2.cutTime (j' + 1) ≤ z := (hmono (j' + 1) (j + 1) (by omega) hi).trans hjz
     have hla : L.slot < a.slot := by omega
     have hrun := statusPrior_iff.mp hprior L n hL hst a j' hj' hem htime hla
-      (hBA L n hL (hQz L n hL) a j' hem htime hla)
+      (hprev a j' hj' hem hla)
     refine Or.inr ⟨a, ha, hak, hsup, ?_⟩
     rw [hfr] at hB hX ⊢
     exact frame_extends_of_runExtends hinj hr hsub ⟨B, hB, hBr⟩ ⟨X, hX, hXr⟩ hrun
@@ -450,6 +449,84 @@ theorem statusCoverLater_of_drained (hv : (epbsSystem ep V).Valid r)
       omega
     rw [hempty, Finset.card_empty, Nat.add_zero]
     exact hHc
+
+/-- `statusCoverLater_of_prior` for every source, with every later ballot above it. -/
+theorem statusCoverLater_of_service (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g z : Time}
+    (hHl : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    (hnet : NetService r g z) (hzH : z ≤ r.2.horizon) {Q : Lock → Nat → Prop}
+    (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
+    (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
+    (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
+      r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b) :
+    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+      r.2.cutTime (j + 1) ≤ z → L.slot + 1 < c.slot →
+      BallotAbove r L.target.root c →
+      StatusPrior r Q z j →
+      ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+        (∃ B ∈ q.frame.tree, B.root = L.target.root) →
+        (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+          (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+            ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+            Extends q.frame L.target v.target) ∧
+          K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
+            2 * S.card) ∨ RunExtends r L.target ⟨q.frame.F.root, .pending⟩ := by
+  intro L n hL hst c j hc hjz hs _ hprior
+  exact statusCoverLater_of_prior hv hnc hHl hnet hzH hL (hQg L n hL) hst hc hjz hs
+    (fun b j' _ hb hlt => hBA L n hL (hQz L n hL) b j' hb
+      ((cutTime_le hv (by omega) (emittedAt_lt_length hv hc)).trans hjz) hlt) hprior
+
+/-- `castViewMajority_above_of_service` in a drained run. -/
+theorem castViewMajority_above_of_casts (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z)
+    (hcast : ∀ s, 1 ≤ s → g ≤ 4 * r.1.ΔAC * (s - 1 : Nat) →
+      4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z → ∀ k ∈ r.2.sel (.c1 s),
+        r.2.point.HonestAt (r.2.key k) r.2.horizon →
+        ∃ a j, EmittedAt r a j ∧ a.signer = k ∧ a.slot = s)
+    (v : V) (i : Nat) (q : Tally (Fintype.card V)) (s : Nat) (hi : i < r.2.events.length)
+    (hvh : r.2.point.HonestAt v (r.2.cutTime (i + 1))) (hq : q ∈ Reads.talliesAt r v i)
+    (hk : q.kind = .voter) (hs : q.slot = s) (hs1 : 1 ≤ s) (hg : g ≤ 4 * r.1.ΔAC * (s - 1 : Nat))
+    (hdz : 4 * r.1.ΔAC * s + 3 * r.1.ΔAC ≤ z)
+    {c₂ : HeadVote (Fintype.card V)} (hqe : q.emittedHead = some c₂)
+    (hAbove : ∀ a j, EmittedAt r a j → a.slot = s →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      ∃ R ∈ q.frame.tree, ∀ R₀ ∈ HonestBlocks r, R₀.root = R.root →
+        ∀ B ∈ HonestBlocks r, B.root = a.target.root → Goldilocks.Anc (HonestBlocks r) R₀ B)
+    (hShape : ∀ a j, EmittedAt r a j → a.slot = s →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
+      ∀ B ∈ HonestBlocks r, B.root = a.target.root →
+        B.slot ≤ a.slot ∧ (B.slot = a.slot → a.target.status = .pending)) :
+    ∃ H ⊆ q.heads.participants, q.heads.participants.card < 2 * H.card ∧
+      (r.2.sel (.c1 s)).card < 2 * H.card ∧
+      ∀ k ∈ H, k ∈ r.2.sel (.c1 s) ∧ r.2.point.HonestAt (r.2.key k) r.2.horizon ∧
+        ∃ a ∈ q.heads.held, a.signer = k ∧ a.slot = s ∧ a ∈ q.heads.support ∧
+          (∀ a' ∈ q.heads.held, a'.signer = k → a' = a) ∧
+          (∃ X ∈ q.frame.tree, X.root = a.target.root) ∧ ∃ j < i, EmittedAt r a j :=
+  castViewMajority_above_of_service hv hnc hD.2.2.1 hD.2.2.2.1.1 hcast v i q s hi hvh
+    hq hk hs hs1 hg hdz hqe hAbove hShape
+
+/-- `statusCoverLater_of_service` in a drained run. -/
+theorem statusCoverLater_of_drained (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
+    (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
+    (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
+    (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
+      r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b) :
+    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+      r.2.cutTime (j + 1) ≤ z → L.slot + 1 < c.slot →
+      BallotAbove r L.target.root c →
+      StatusPrior r Q z j →
+      ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+        (∃ B ∈ q.frame.tree, B.root = L.target.root) →
+        (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+          (∀ i ∈ S, 1 < (q.heads.held.filter fun v => v.signer = i).card ∨
+            ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+            Extends q.frame L.target v.target) ∧
+          K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
+            2 * S.card) ∨ RunExtends r L.target ⟨q.frame.F.root, .pending⟩ :=
+  statusCoverLater_of_service hv hnc hD.2.2.1 hD.2.2.2.1.1 hD.2.2.2.2.2 hQg hQz hBA
 
 end Consensus.EpbsGoldilocks
 
