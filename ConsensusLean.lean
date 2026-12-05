@@ -1065,6 +1065,8 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Live
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Quorum
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.QuorumMargin
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Transition
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.History
+public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Invariants
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Replay
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Targets
 public import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.CutBase
