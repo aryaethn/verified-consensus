@@ -389,6 +389,21 @@ open Model
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
   {r : (epbsSystem ep V).Run}
 
+/-- The saved row is unchanged at an actual logged call, unless it can write
+that exact label's regular confirmation. -/
+theorem logged_call_keeps_saved (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (he : e ∈ eventLog r y i) (hcut : e.cut = .ac ℓ) (s : Int)
+    (other : let sp := Family.params (Reads.atCut r y i)
+      let t := evtTime r i
+      ℓ.call = .tick → AC.joined sp (eraseState e.acPre) t →
+        t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ s) :
+    e.acPost.saved s = e.acPre.saved s := by
+  obtain ⟨self, hs⟩ := eventLog_ac_step r hv he hcut
+  have h := AC.step_keeps_saved e.acPre ℓ.frame (evtTime r i) self ℓ.call s other
+  rwa [hs] at h
+
 private theorem restart_bounded (y : V) (b : Time) (i : Nat)
     (h : ∀ k < i, ∀ u, r.2.events[k]? = some (.restart y u) → u ≤ b) :
     (Reads.atCut r y i).node.ac.restartTime ≤ (b : WithBot Time) := by
