@@ -1536,6 +1536,43 @@ theorem close_viable_or_higher_report {g a : Time} (hreset : IsReset r g a)
   exact Or.inr ⟨_, k, q, Φ, E, R, hk, hxmax, hrep, hR, hRe, hBt, hRt, hAnc, hHeight⟩
 
 open Goldilocks in
+/-- A high finalizing witness bypasses delivery: its honest row already came
+from a higher report, provided that row's entry is on the anchor's line. -/
+theorem earlier_report_of_high_finalized {g : Time} (hh : HealthyRun r g)
+    {u : V} {j q : Nat} (hj : j < r.2.events.length)
+    (hu : r.2.point.HonestAt u (evtTime r j))
+    (hB : B ∈ (fgBeforeCall r u j q).tree)
+    (hcut : resetCut r g ≤ r.2.horizon)
+    {X : Beacon (Fintype.card V)} (hX : X ∈ (fgBeforeCall r y i p).tree)
+    (hF : ((fgBeforeCall r y i p).σ X.root).F = (fgBeforeCall r y i p).F.root)
+    (hpos : 1 ≤ ((fgBeforeCall r y i p).σ X.root).hF)
+    (hheight : ((fgBeforeCall r u j q).σ B.root).h ≤ ((fgBeforeCall r y i p).σ X.root).hF)
+    (hsource : ∀ C ∈ (fgBeforeCall r y i p).tree, ∀ row : FG.Att (Fintype.card V),
+      row ∈ C.fgPayload → r.2.point.HonestAt (r.2.key row.val) r.2.horizon →
+      ((fgBeforeCall r u j q).σ B.root).h < row.h →
+      ∃ k < i, SignAt r (r.2.key row.val) k row ∧
+        ∀ T ∈ HonestBlocks r, T.root = row.T → Goldilocks.Compatible (HonestBlocks r) B T) :
+    ∃ x k a Φ E R, k < i ∧ r.2.point.HonestAt x (max (resetCut r g) (evtTime r k)) ∧
+      ReportEntry r x k a Φ E ∧ R ∈ Φ.tree ∧ eraseBlock R = E ∧
+      B ∈ (fgBeforeCall r x k a).tree ∧ R ∈ (fgBeforeCall r x k a).tree ∧
+      Anc (HonestBlocks r) B R ∧
+      ((fgBeforeCall r x k a).σ B.root).h < ((fgBeforeCall r x k a).σ R.root).h := by
+  obtain ⟨C, hC, row, hrow, hhon, hlt⟩ := close_finality_row_above hh hX hF hpos
+  have habove := hheight.trans_lt hlt
+  obtain ⟨k, hk, hs, hcmp⟩ := hsource C hC row hrow hhon habove
+  obtain ⟨t, o, hsend, ho, hm⟩ := signAt_released hs
+  obtain ⟨_, htick, -⟩ := release_report hsend ho hm
+  have htime := Family.evtTime_of htick
+  have hhorizon := (hh.1.1.in_horizon _ (List.mem_of_getElem? htick)).2
+  have hx : r.2.point.HonestAt (r.2.key row.val) (evtTime r k) :=
+    fun hf => hhon (r.2.point.faultyAt_mono (htime.trans_le hhorizon) hf)
+  have hxmax : r.2.point.HonestAt (r.2.key row.val) (max (resetCut r g) (evtTime r k)) :=
+    fun hf => hhon (r.2.point.faultyAt_mono (max_le hcut (htime.trans_le hhorizon)) hf)
+  obtain ⟨a, Φ, E, R, hrep, hR, hRe, hBt, hRt, hAnc, hHeight⟩ :=
+    report_of_higher_sign hh.1 hx hu hj hB habove hs hcmp
+  exact ⟨_, k, a, Φ, E, R, hk, hxmax, hrep, hR, hRe, hBt, hRt, hAnc, hHeight⟩
+
+open Goldilocks in
 /-- At the specified close cut, use the regular fast lock if the anchor is
 viable. If the frame has crossed its next height, retain the earlier report. -/
 theorem final_anchor_report_at_close {g a : Time} (hh : HealthyRun r g) (hreset : IsReset r g a)
