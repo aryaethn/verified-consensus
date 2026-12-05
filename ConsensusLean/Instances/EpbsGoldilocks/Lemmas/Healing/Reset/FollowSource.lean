@@ -12,6 +12,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.Agree
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlotRead
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
@@ -24,8 +25,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RefinedCount
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.AfterReset
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReady
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ProposalCall
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowDescendant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
@@ -874,15 +877,60 @@ def WindowProposerCover {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Fra
     Extends Φ ⟨P.root, .pending⟩ a.target ∧
     ∀ c ∈ (AC.views sp A Φ t true).held, c.signer = k → c = a) ∧
   (∀ l ∈ AC.live sp A Φ t, sp.slot t - 1 ≤ l.slot →
-    Extends Φ ⟨P.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨P.root, .pending⟩) ∧
-  (∀ X ∈ Φ.tree, Extends Φ ⟨X.root, .full⟩ ⟨P.root, .pending⟩ →
-    ReadyPayload X A.holds A.sampled id)
+    Extends Φ ⟨P.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨P.root, .pending⟩)
+
+theorem windowProposerCover_iff {sp : Goldilocks.AC.ACParams} {A : State sp.n} {Φ : Frame sp.n}
+    {t : Time} {P : Beacon sp.n} {seats honest : Finset (Fin sp.n)} :
+    WindowProposerCover (sp := sp) A Φ t P seats honest ↔
+      P.slot < sp.slot t ∧ honest ⊆ seats ∧ 2 * (seats \ honest).card < seats.card ∧
+      sp.committeeSize ≤ 2 * honest.card ∧ (AC.views sp A Φ t true).participants ⊆ seats ∧
+      (∀ k ∈ honest, ∃ a ∈ (AC.views sp A Φ t true).held,
+        a.signer = k ∧ a ∈ (AC.views sp A Φ t true).support ∧
+        Extends Φ ⟨P.root, .pending⟩ a.target ∧
+        ∀ c ∈ (AC.views sp A Φ t true).held, c.signer = k → c = a) ∧
+      (∀ l ∈ AC.live sp A Φ t, sp.slot t - 1 ≤ l.slot →
+        Extends Φ ⟨P.root, .pending⟩ l.target ∨ Extends Φ l.target ⟨P.root, .pending⟩) := by rfl
+
+/-- A prefix in the logged proposal frame is from a strictly earlier slot. -/
+theorem proposal_prefix_slot_lt (hv : (epbsSystem ep V).Valid r)
+    {w : V} {k q : Nat} {e : LogEntry (Family.params (Reads.atCut r w k))}
+    (he : (eventLog r w k)[q]? = some e)
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r w k)))}
+    (hc : e.cut = .ac ℓ) (hcall : ℓ.call = .proposal) {s : Nat}
+    (hs : (Family.params (Reads.atCut r w k)).slot (evtTime r k) = s + 1)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ ℓ.frame.tree) :
+    (eraseBlock P).slot < (Family.params (Reads.atCut r w k)).slot (evtTime r k) := by
+  obtain ⟨hev, ht0, htm, -, hfr⟩ := proposal_call_read he hc hcall
+  have ht : evtTime r k = 4 * r.1.ΔAC * (s + 1 : Nat) := by
+    have h := ProtocolBlocks.slot_eq (Family.params (Reads.atCut r w k)) ht0.le
+    rw [hs] at h
+    change ((s + 1 : Nat) : Int) = evtTime r k / (4 * r.1.ΔAC) at h
+    rw [h]
+    exact (Int.mul_ediv_cancel' (Int.dvd_of_emod_eq_zero htm)).symm
+  have hLS := (Family.lockSlot_proposalRead r hv ht hev).1
+  have hPs := (AC.lockSlot_iff.mp hLS).1 P (hfr ▸ hP).1
+  change P.slot < (Family.params (Reads.atCut r w k)).slot (evtTime r k)
+  omega
+
+/-- Every FULL ancestor of a PENDING prefix is ready in the logged pre-state:
+its first edge is a held FULL-binding child. No terminal FULL case is needed. -/
+private theorem call_pendingPrefix_fullReady (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j p : Nat} {e : LogEntry (Family.params (Reads.atCut r y j))}
+    (he : (eventLog r y j)[p]? = some e)
+    {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))} (hc : e.cut = .ac ℓ)
+    (root : Nat) :
+    ∀ X ∈ (eraseFrame ℓ.frame).tree, Extends (eraseFrame ℓ.frame) ⟨X.root, .full⟩ ⟨root, .pending⟩ →
+      ReadyPayload X (eraseState e.acPre).holds (eraseState e.acPre).sampled id :=
+  armed_call_ready hv he hc (a := ⟨root, .pending⟩) (by
+    dsimp only
+    intro h
+    cases h)
 
 private theorem proposal_head_of_viable_prefix (hv : (epbsSystem ep V).Valid r)
     {w : V} {k q : Nat} (hw : r.2.point.HonestAt w (evtTime r k))
     {e : LogEntry (Family.params (Reads.atCut r w k))} (he : (eventLog r w k)[q]? = some e)
     {ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r w k)))}
-    (hfr : ℓ.frame = (fgBeforeCall r w k q).toFrame)
+    (hc : e.cut = .ac ℓ) (hfr : ℓ.frame = (fgBeforeCall r w k q).toFrame)
     {P : Beacon (Fintype.card V)} (hP : P ∈ ℓ.frame.viableTree ℓ.frame.tree) {d h}
     (hd : ((epbsAC (Family.params (Reads.atCut r w k))).proposal
       e.acPre ℓ.frame (evtTime r k)).2 = some (d, h))
@@ -912,7 +960,8 @@ private theorem proposal_head_of_viable_prefix (hv : (epbsSystem ep V).Valid r)
   obtain ⟨hPm, hFP, B, hB, hBV, hPB⟩ := hP
   have hPv : eraseBlock P ∈ Φ.viableTree Φ.tree :=
     ⟨⟨P, hPm, rfl⟩, anc_erase hFP, eraseBlock B, ⟨B, hB, rfl⟩, ⟨B, hBV, rfl⟩, anc_erase hPB⟩
-  obtain ⟨hslot, hsub, hmaj, hcommittee, hpart, hvotes, hlocks, hfull⟩ := hcover
+  obtain ⟨hslot, hsub, hmaj, hcommittee, hpart, hvotes, hlocks⟩ := hcover
+  have hfull := call_pendingPrefix_fullReady hv he hc (eraseBlock P).root
   have hAnchor := proposer_anchor_of_directional_votes (sp := sp) (A := A) (t := t) hRoot
     (hfloor _ ⟨eraseBlock P, hPv.1, rfl⟩) honest hcommittee
     (fun s hs => by
@@ -981,7 +1030,7 @@ theorem olderFastBeaconCarry_of_proposerCover {g b : Time} {s₀ N M : Nat} {top
     have hV' : P ∈ ℓ.frame.viableTree ℓ.frame.tree := hframe.symm ▸ hV
     obtain ⟨seats, honest, hcover⟩ := cover v n hn hvn hbefore l hl hf hrecent hgap P hP hPrt
       q e ℓ he hcut hcall hframe hfloor hV'
-    exact proposal_head_of_viable_prefix hv hw he hframe hV' hd hcover
+    exact proposal_head_of_viable_prefix hv hw he hcut hframe hV' hd hcover
   obtain ⟨D, _, hDd, hDH, hPD⟩ := hhead
   have hPrH := fgBeforeCall_honestBlocks hv (isCall_of_log_index hq).1 hw hPr
   have hcoh := FGProjection.RunCuts.held_coherent r hv hh.1.2 honestBlocks_subset_held
@@ -1012,6 +1061,28 @@ def WindowProposerCoverSupply (r : (epbsSystem ep V).Run) (g b : Time) (s₀ N M
   P ∈ ℓ.frame.viableTree ℓ.frame.tree →
   ∃ seats honest, WindowProposerCover (sp := Family.params (Reads.atCut r w k))
     (eraseState e'.acPre) (eraseFrame ℓ.frame) (evtTime r k) (eraseBlock P) seats honest
+
+theorem windowProposerCoverSupply_iff {g b : Time} {s₀ N M : Nat} {top : Prop}
+    {J : Beacon (Fintype.card V)} : WindowProposerCoverSupply r g b s₀ N M top J ↔
+  HealthyRun r g → NetService r g b → CatchRun r g (2 * r.1.ΔAC) → b ≤ r.2.horizon →
+  FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J →
+  max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀ → slotStart r N + 2 * r.1.ΔAC ≤ b →
+  ∀ y j (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y j))),
+  r.2.point.HonestAt y (evtTime r j) → (eventLog r y j)[p]? = some e →
+  slotStart r (s₀ + 2 * ep.k) ≤ evtTime r j → evtTime r j ≤ slotStart r N + 2 * r.1.ΔAC →
+  ∀ (l : Lock), l ∈ e.acPre.locks → l.fast →
+  (Family.params (Reads.atCut r y j)).slot (evtTime r j) ≤ l.slot + 2 →
+  ∀ P ∈ HonestBlocks r, P.root = l.target.root →
+  ∀ w k q e' ℓ, r.2.point.HonestAt w (evtTime r k) →
+  (eventLog r w k)[q]? = some e' → e'.cut = .ac ℓ → ℓ.call = .proposal →
+  ℓ.frame = (fgBeforeCall r w k q).toFrame →
+  ∀ d h, ((epbsAC (Family.params (Reads.atCut r w k))).proposal
+    e'.acPre ℓ.frame (evtTime r k)).2 = some (d, h) →
+  slotStart r ((Family.params (Reads.atCut r y j)).slot (evtTime r j) + 2) ≤ evtTime r k →
+  evtTime r k ≤ slotStart r N → ¬ Anc (HonestBlocks r) P ℓ.frame.F →
+  P ∈ ℓ.frame.viableTree ℓ.frame.tree →
+  ∃ seats honest, WindowProposerCover (sp := Family.params (Reads.atCut r w k))
+    (eraseState e'.acPre) (eraseFrame ℓ.frame) (evtTime r k) (eraseBlock P) seats honest := by rfl
 
 /-- The window carry follows from proposer's directional cover in its actual
 logged frame. Neither the delivery nor the floor case needs that cover. -/
@@ -1044,9 +1115,10 @@ theorem windowFastCarry_of_proposerCover {g b : Time} {s₀ N M : Nat} {top : Pr
     (horizon_faults_below_intersection (r := r) hh.2.2.2.1.1) hD hPD hline with hF | hv
   · exact (hfloor (hfr.symm ▸ hF)).elim
   have hv' : P ∈ ℓ.frame.viableTree ℓ.frame.tree := hfr.symm ▸ hv
-  obtain ⟨seats, honest, hcover⟩ := cover hh hn hc hb hW hg hNb y j p e hy he hjw hjhi l hl hf hs
+  obtain ⟨seats, honest, hcover⟩ := windowProposerCoverSupply_iff.mp cover
+    hh hn hc hb hW hg hNb y j p e hy he hjw hjhi l hl hf hs
     P hP hPr w k q e' ℓ hw he' hcut hcall hfr d h hd hk hkN hfloor hv'
-  exact proposal_head_of_viable_prefix hh.1.1 hw he' hfr hv' hd hcover
+  exact proposal_head_of_viable_prefix hh.1.1 hw he' hcut hfr hv' hd hcover
 
 /-- A logged same-slot live fast lock on `L` carries its line to any honest
 proposal at least two slots later. The witness is a pre-call live lock, not
