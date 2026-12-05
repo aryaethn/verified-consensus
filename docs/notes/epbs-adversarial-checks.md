@@ -899,3 +899,27 @@ The question: on the replayed walk from the anchor to a slot-s proposal Q, every
   equivocators, instead of requiring unique honest ballots.
 - **Still argued, not checked:** comparability of the voter's live locks, and frame growth between
   `ts s − 1` and the cast.
+
+**Update: inclusion without `AdmissionService`.**
+- **The problem.** For GST in `(ts(s−1), ts s − Δ]` the frozen `AdmissionService` (which needs
+  GST ≤ `ts(s−1)`) is not available.
+- **`AlignedStart` closes the gap by itself, through its seen-agreement clause**
+  (`Statements/Protocol.lean:155-156`):
+  - Every signed object in a ready node's `seen` at `t − Δ − 1` is in every ready node's `seen`
+    at `t − 1`.
+  - The voter's base view is its pool read at the freeze `ts s − Δ` (`Spec/AC/Views.lean:128`).
+    So every held ballot, target block and binding envelope it counts was processed by
+    `t − Δ − 1`, and is in its `seen`.
+  - The proposer is ready at `t` (a G3 premise), and so is every honest seat (`AlignedStart`).
+    So the proposer has processed each of those objects by `t − 1`.
+- **What that gives at the proposer:**
+  - **Each ballot** is in its pool, or the seat's pool cap holds two others (equivocation evidence).
+  - **Each target block** is admitted. `seen` implies it passed `missingDependency`. The other
+    checks are deterministic on the same object and parent state. The F roots are pinned equal.
+  - **Each envelope** is held.
+- **No restart intervenes.** Readiness at `t` excludes restarts after `t − cDur`, and processing
+  is ≥ `ts(s−1)`.
+- **So the inclusion holds.** The voter's held seats and resolved support are included in the
+  proposer's view, up to equivocation pairs. The declared part is the proposer's own support.
+- **Verdict.** The inclusion holds for G3 throughout its GST range. No G3 statement change is
+  needed. `AdmissionService`'s bound is stronger than this argument needs.
