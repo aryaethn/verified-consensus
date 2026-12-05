@@ -5,6 +5,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Lemmas.Model.Objects
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 
 /-! # The HEAD pool along a node's call log
 
@@ -431,6 +432,419 @@ theorem entry_heads_cut (hv : (epbsSystem ep V).Valid r) (y : V) {k : Nat}
         rw [tr.single] at hx
         exact hx
     · exact (other fun ev' h => by rw [hev] at h; cases h; exact hn).elim
+
+/-! ### Envelope receipts along the call log -/
+
+private def envList {n : Nat} (a : State n) := a.envelopes
+
+/-- A chronological log fragment tracks the envelope receipts: unlogged changes to other AC
+fields, such as installing a block's declaration, do not break a link. -/
+private inductive EnvTrace (sp : Goldilocks.AC.ACParams) :
+    List (Envelope sp.n × Time) → List (LogEntry sp) → List (Envelope sp.n × Time) → Prop
+  | nil (ls) : EnvTrace sp ls [] ls
+  | cons {a e es ls} : a = envList e.acPre →
+      (∀ f, e.cut = .fg f → envList e.acPost = envList e.acPre) →
+      EnvTrace sp (envList e.acPost) es ls →
+      EnvTrace sp a (e :: es) ls
+
+private theorem EnvTrace.append {sp : Goldilocks.AC.ACParams}
+    {a b c} {es fs : List (LogEntry sp)}
+    (left : EnvTrace sp a es b) (right : EnvTrace sp b fs c) :
+    EnvTrace sp a (es ++ fs) c := by
+  induction left with
+  | nil => exact right
+  | cons he hfg _ ih => exact .cons he hfg (ih right)
+
+section EnvTrace
+
+open Family CallLog
+
+variable {pub : Model.Public}
+
+private theorem EnvTrace.call (L : Local ep pub) (o : Origin pub.n)
+    (nd : Goldilocks.NodeState (epbsAC (params L)))
+    (t : Time) (c : (epbsAC (params L)).Call) :
+    let a := Goldilocks.Node.acCall L.key nd t c
+    EnvTrace (params L) (envList L.node.ac) (entries L o (a.1, [a.2])) (envList a.1.ac) := by
+  dsimp only [Goldilocks.Node.acCall, entries, List.map]
+  exact .cons rfl (fun _ h => nomatch h) (.nil _)
+
+private theorem EnvTrace.release (L : Local ep pub) :
+    EnvTrace (params L) (envList L.node.ac) [] (envList (Family.release L).node.ac) := by
+  unfold Family.release
+  dsimp only
+  split <;> exact .nil _
+
+private theorem EnvTrace.fold {α β : Type} (state : β → Local ep pub) (start : β)
+    (f : β → α → β × List (LogEntry (params (state start)))) (xs : List α)
+    (hf : ∀ b a, EnvTrace (params (state start)) (envList (state b).node.ac) (f b a).2
+      (envList (state (f b a).1).node.ac)) :
+    EnvTrace (params (state start)) (envList (state start).node.ac) (foldLog f start xs).2
+      (envList (state (foldLog f start xs).1).node.ac) := by
+  unfold foldLog
+  suffices ∀ (u : β × List (LogEntry (params (state start)))),
+      EnvTrace (params (state start)) (envList (state start).node.ac) u.2
+        (envList (state u.1).node.ac) →
+      let out := xs.foldl (fun u a => let v := f u.1 a; (v.1, u.2 ++ v.2)) u
+      EnvTrace (params (state start)) (envList (state start).node.ac) out.2
+        (envList (state out.1).node.ac)
+    from this _ (.nil _)
+  induction xs with
+  | nil => exact fun _ h => h
+  | cons a xs ih =>
+    intro u hu
+    rw [List.foldl_cons]
+    exact ih _ (hu.append (hf u.1 a))
+
+private theorem EnvTrace.ingest (L : Local ep pub) (o : Wire.Object pub.n)
+    (ds : List (Wire.Item pub.n × Nat)) (origin : Origin pub.n) :
+    EnvTrace (params L) (envList L.node.ac) (ingestLog L o ds origin).2
+      (envList (ingestLog L o ds origin).1.node.ac) := by
+  classical
+  let trace (u : Local ep pub × List (LogEntry (params L))) :=
+    EnvTrace (params L) (envList L.node.ac) u.2 (envList u.1.node.ac)
+  change trace (ingestLog L o ds origin)
+  unfold ingestLog
+  dsimp only
+  split
+  · exact .nil _
+  split
+  · exact .nil _
+  split
+  · exact .nil _
+  split
+  · exact .nil _
+  split
+  · split
+    · dsimp [trace, Goldilocks.Node.onMessage, entries]
+      exact .cons rfl (fun _ h => nomatch h) (.nil _)
+    · exact .nil _
+  · split
+    · dsimp [trace, Goldilocks.Node.onAttestation, entries]
+      exact .cons rfl (fun _ _ => rfl) (.nil _)
+    · exact .nil _
+  · exact .nil _
+  · rename_i i _
+    split
+    · rename_i k s dg _ _
+      split
+      · let B := i.beacon ep.genesisRoot dg k
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = s
+        let decl : Declaration pub.n Node := ⟨held, i.header.heads.support ∩ held⟩
+        let A := {L.node.ac with declarations := Function.update L.node.ac.declarations B.root decl}
+        let S : Local ep pub := {L with seen := o :: L.seen, node := {L.node with ac := A}}
+        let a := Goldilocks.Node.onBlock S.key S.node S.time B
+        have h : EnvTrace (params S) (envList S.node.ac) (entries S origin a)
+            (envList a.1.ac) := by
+          dsimp only [a]
+          unfold Goldilocks.Node.onBlock
+          split
+          · exact .nil _
+          · split
+            · exact .cons rfl (fun _ _ => rfl) (.nil _)
+            · dsimp only [entries, Goldilocks.Node.acCall, List.map]
+              apply EnvTrace.cons
+              · rfl
+              · intro; exact fun _ => rfl
+              · exact .cons rfl (fun _ h => nomatch h) (.nil _)
+        split <;> exact h
+      · exact .nil _
+    · exact .nil _
+
+private theorem EnvTrace.retry (n : Nat) (L : Local ep pub) :
+    EnvTrace (params L) (envList L.node.ac) (retryLog n L).2
+      (envList (retryLog n L).1.node.ac) := by
+  classical
+  induction n generalizing L with
+  | zero => exact .nil _
+  | succ n ih =>
+    rw [retryLog]
+    split
+    · exact .nil _
+    · rename_i x _
+      let S := {L with pending := L.pending.erase x}
+      let A := ingestLog S x.1 x.2 (.retry x.1)
+      exact (EnvTrace.ingest S x.1 x.2 _).append
+        ((EnvTrace.release A.1).append (ih (Family.release A.1)))
+
+private theorem EnvTrace.process (L : Local ep pub) (o : Wire.Object pub.n)
+    (ds : List (Wire.Item pub.n × Nat)) (origin : Origin pub.n) :
+    EnvTrace (params L) (envList L.node.ac) (processLog L o ds origin).2
+      (envList (processLog L o ds origin).1.node.ac) := by
+  unfold processLog
+  exact EnvTrace.fold id (noteProposals L o.parts ds) _ o.parts.reverse fun U x =>
+    let A := ingestLog U x ds origin
+    let R := Family.release A.1
+    (EnvTrace.ingest U x ds origin).append
+      ((EnvTrace.release A.1).append (EnvTrace.retry R.pending.length R))
+
+private theorem EnvTrace.own (L : Local ep pub) (o : Wire.Object pub.n)
+    (ds : List (Wire.Item pub.n × Nat)) (d : Option Duty) :
+    EnvTrace (params L) (envList L.node.ac) (recordOwnLog L o ds d).2
+      (envList (recordOwnLog L o ds d).1.node.ac) := by
+  classical
+  let A := ingestLog (noteProposals L [o] ds) o ds (.own d o true)
+  let R := Family.release A.1
+  let B := retryLog (if L.atTick then 0 else R.pending.length) R
+  have h : EnvTrace (params L) (envList L.node.ac) (A.2 ++ B.2) (envList B.1.node.ac) :=
+    (EnvTrace.ingest (noteProposals L [o] ds) o ds _).append
+      ((EnvTrace.release A.1).append (EnvTrace.retry _ R))
+  let trace (u : Local ep pub × List (LogEntry (params L))) :=
+    EnvTrace (params L) (envList L.node.ac) u.2 (envList u.1.node.ac)
+  change trace (recordOwnLog L o ds d)
+  unfold recordOwnLog
+  dsimp only
+  split
+  · rename_i P _
+    by_cases hcond : P.signer = L.key ∧ Wire.authentic o (.envelope P) ∧
+      (∃ Y u, (Y, u) ∈ B.1.node.ac.blocks ∧ P.Binds Y id)
+    · let c : (epbsAC (params L)).Call :=
+        .message (.observation ⟨P.slot, P.root, P.payload⟩)
+      let a := Goldilocks.Node.acCall B.1.key B.1.node B.1.time c
+      let U := publish B.1 none (a.1, [a.2])
+      dsimp only [B, R, A] at hcond
+      simp only [hcond]
+      exact (h.append (EnvTrace.call B.1 (.own d o false) _ _ c)).append
+        (EnvTrace.retry (if L.atTick then 0 else U.pending.length) U)
+    · dsimp only [B, R, A] at hcond
+      simp only [hcond, ite_false]
+      exact h
+  · exact h
+
+private theorem EnvTrace.act (L : Local ep pub) (d : Duty) :
+    EnvTrace (params L) (envList L.node.ac) (actLog L d).2
+      (envList (actLog L d).1.1.node.ac) := by
+  classical
+  cases d with
+  | retry => exact EnvTrace.retry _ L
+  | receive t =>
+    exact EnvTrace.fold id {L with time := t, inbox := []} _ L.inbox
+      (fun U x => EnvTrace.process U x.1 x.2 (.duty (.receive t)))
+  | tick t => exact EnvTrace.call L (.duty (.tick t)) _ t .tick
+  | release => exact EnvTrace.release L
+  | offer s =>
+    let trace (u : Local ep pub × List (Family.Candidate pub.n)) :=
+      EnvTrace (params L) (envList L.node.ac) [] (envList u.1.node.ac)
+    change trace (Family.act L (.offer s))
+    unfold Family.act
+    dsimp only
+    split <;> exact .nil _
+  | propose s =>
+    simp only [actLog]
+    split <;> dsimp [entries, Goldilocks.Node.acProposal, List.map] <;>
+      exact .cons rfl (fun _ h => nomatch h) (.nil _)
+  | attest =>
+    let trace (u : (Local ep pub × List (Family.Candidate pub.n)) × List (LogEntry (params L))) :=
+      EnvTrace (params L) (envList L.node.ac) u.2 (envList u.1.1.node.ac)
+    change trace (actLog L .attest)
+    unfold actLog
+    dsimp only
+    split
+    · exact .nil _
+    · split
+      · dsimp [trace, entries, Goldilocks.Node.acToFG, List.map]
+        exact .cons rfl (fun _ h => nomatch h) (.nil _)
+      · split <;> dsimp [trace, entries, Goldilocks.Node.acToFG, List.map] <;>
+          exact .cons rfl (fun _ h => nomatch h) (.cons rfl (fun _ _ => rfl) (.nil _))
+
+set_option linter.unusedSectionVars false in
+private theorem EnvTrace.releaseAll (y : V) (d : Option Duty)
+    (nd : EngineNode ep r.1) (cs : List (Model.protoOf (epbsFamily ep) r.1).Object) :
+    EnvTrace (params nd.st) (envList nd.st.node.ac) (releaseAllLog r.2 y d nd cs).2
+      (envList (releaseAllLog r.2 y d nd cs).1.1.st.node.ac) := by
+  induction cs generalizing nd with
+  | nil => exact .nil _
+  | cons c cs ih =>
+    let trace (u : (EngineNode ep r.1 × List (Model.protoOf (epbsFamily ep) r.1).Object) ×
+        List (LogEntry (params nd.st))) :=
+      EnvTrace (params nd.st) (envList nd.st.node.ac) u.2 (envList u.1.1.st.node.ac)
+    change trace (releaseAllLog r.2 y d nd (c :: cs))
+    rw [releaseAllLog]
+    by_cases h : Model.releasable (P := Model.protoOf (epbsFamily ep) r.1) nd.seen c &&
+      (Model.protoOf (epbsFamily ep) r.1).dependencies.ready (Model.closure nd.seen) c
+    · simp only [h, ite_true]
+      exact (EnvTrace.own nd.st c _ d).append
+        (ih ⟨(recordOwnLog nd.st c (Model.digests r.2.hash c) d).1, nd.seen ++ [c]⟩)
+    · simp only [h, Bool.false_eq_true, ite_false]
+      exact ih nd
+
+private theorem EnvTrace.duty (y : V) (nd : EngineNode ep r.1) (d : Duty) :
+    EnvTrace (params nd.st) (envList nd.st.node.ac) (dutyStepLog r.2 y nd d).2
+      (envList (dutyStepLog r.2 y nd d).1.1.st.node.ac) := by
+  let trace (u : (EngineNode ep r.1 × List (Model.protoOf (epbsFamily ep) r.1).Object) ×
+      List (LogEntry (params nd.st))) :=
+    EnvTrace (params nd.st) (envList nd.st.node.ac) u.2 (envList u.1.1.st.node.ac)
+  change trace (dutyStepLog r.2 y nd d)
+  unfold dutyStepLog
+  dsimp only
+  split
+  · exact (EnvTrace.act nd.st d).append (EnvTrace.releaseAll (r := r) y (some d)
+      ⟨(actLog nd.st d).1.1, nd.seen⟩ _)
+  · exact .nil _
+
+private theorem EnvTrace.duties (y : V) (nd : EngineNode ep r.1) (ds : List Duty) :
+    EnvTrace (params nd.st) (envList nd.st.node.ac) (runDutiesLog r.2 y nd ds).2
+      (envList (runDutiesLog r.2 y nd ds).1.1.st.node.ac) :=
+  EnvTrace.fold (fun b : EngineNode ep r.1 × List _ => b.1.st) (nd, []) _ ds
+    (fun b d => EnvTrace.duty y b.1 d)
+
+private theorem EnvTrace.tick (y : V) (nd : EngineNode ep r.1) (t : Time) :
+    EnvTrace (params nd.st) (envList nd.st.node.ac) (tickLog r.2 nd y t).2
+      (envList (tickLog r.2 nd y t).1.1.st.node.ac) := by
+  let trace (u : (EngineNode ep r.1 × List (Model.protoOf (epbsFamily ep) r.1).Object) ×
+      List (LogEntry (params nd.st))) :=
+    EnvTrace (params nd.st) (envList nd.st.node.ac) u.2 (envList u.1.1.st.node.ac)
+  change trace (tickLog r.2 nd y t)
+  unfold tickLog
+  dsimp only
+  split
+  · let P := Model.protoOf (epbsFamily ep) r.1
+    let start : EngineNode ep r.1 := ⟨P.clock nd.st t (Model.mempool r.2.inbox y t), nd.seen⟩
+    let out := (runDutiesLog r.2 y start (P.duties t)).1.1
+    exact (EnvTrace.duties (r := r) y start (P.duties t)).append
+      (EnvTrace.releaseAll (r := r) y none out (Model.gossipCandidates P out.st t))
+  · exact .nil _
+
+private theorem EnvTrace.deliver (y : V) (nd : EngineNode ep r.1)
+    (o : (Model.protoOf (epbsFamily ep) r.1).Object) (t : Time) :
+    EnvTrace (params nd.st) (envList nd.st.node.ac) (deliverLog r.2 nd y o t).2
+      (envList (deliverLog r.2 nd y o t).1.1.st.node.ac) := by
+  let P := Model.protoOf (epbsFamily ep) r.1
+  let start : EngineNode ep r.1 := ⟨P.process nd.st o (Model.digests r.2.hash o), nd.seen ++ [o]⟩
+  let out := (runDutiesLog r.2 y start (P.deliverDuties t)).1.1
+  exact (EnvTrace.duties (r := r) y start (P.deliverDuties t)).append
+    (EnvTrace.releaseAll (r := r) y none out (Model.gossipCandidates P out.st t))
+
+private theorem envTrace_atCut (y : V) (j : Nat) :
+    EnvTrace (params (Reads.atCut r y j)) (envList (Reads.atCut r y j).node.ac)
+      (eventLog r y j) (envList (Reads.atCut r y (j + 1)).node.ac) := by
+  unfold Reads.atCut eventLog
+  cases hev : r.2.events[j]? with
+  | none =>
+    have hlen := List.getElem?_eq_none_iff.mp hev
+    have hst : r.2.stateBefore (j + 1) = r.2.stateBefore j := by
+      unfold Model.Run.stateBefore
+      rw [List.take_of_length_le hlen, List.take_of_length_le (hlen.trans (Nat.le_succ j))]
+    rw [hst]
+    exact .nil _
+  | some ev =>
+    rw [r.2.stateBefore_succ hev]
+    cases ev with
+    | tick v t =>
+      by_cases hw : y = v
+      · subst v
+        simp only [Model.Run.step, ↓reduceIte]
+        rw [Function.update_self, ← tickLog_state]
+        exact EnvTrace.tick (r := r) y _ t
+      · simp only [Model.Run.step, hw, ↓reduceIte]
+        rw [Function.update_of_ne hw]
+        exact .nil _
+    | deliver v o t =>
+      by_cases hw : y = v
+      · subst v
+        simp only [Model.Run.step, ↓reduceIte]
+        rw [Function.update_self, ← deliverLog_state]
+        exact EnvTrace.deliver (r := r) y _ o t
+      · simp only [Model.Run.step, hw, ↓reduceIte]
+        rw [Function.update_of_ne hw]
+        exact .nil _
+    | restart v t =>
+      by_cases hw : y = v
+      · subst v
+        simp only [Model.Run.step, ↓reduceIte]
+        rw [Function.update_self, ← restartLog_state]
+        dsimp [restartLog, entries, Goldilocks.Node.restart, List.map]
+        exact .cons rfl (fun _ h => nomatch h) (.nil _)
+      · simp only [Model.Run.step, hw, ↓reduceIte]
+        rw [Function.update_of_ne hw]
+        exact .nil _
+
+end EnvTrace
+
+private theorem EnvTrace.sub {sp : Goldilocks.AC.ACParams} {a b} {es : List (LogEntry sp)}
+    (h : EnvTrace sp a es b)
+    (hmono : ∀ e ∈ es, ∀ x ∈ e.acPre.envelopes, x ∈ e.acPost.envelopes) :
+    ∀ e ∈ es, ∀ x ∈ e.acPost.envelopes, x ∈ b := by
+  have key : ∀ {a b} {es : List (LogEntry sp)}, EnvTrace sp a es b →
+      (∀ e ∈ es, ∀ x ∈ e.acPre.envelopes, x ∈ e.acPost.envelopes) →
+      (∀ e ∈ es, ∀ x ∈ e.acPost.envelopes, x ∈ b) ∧ ∀ x ∈ a, x ∈ b := by
+    intro a b es h hmono
+    induction h with
+    | nil => exact ⟨fun _ h => (nomatch h), fun _ h => h⟩
+    | @cons a e es ls ha hfg _ ih =>
+      obtain ⟨ih1, ih2⟩ := ih fun e' he' => hmono e' (List.mem_cons_of_mem _ he')
+      refine ⟨fun e' he' x hx => ?_, fun x hx => ?_⟩
+      · rcases List.mem_cons.mp he' with rfl | he'
+        · exact ih2 x hx
+        · exact ih1 e' he' x hx
+      · rw [ha] at hx
+        exact ih2 x (hmono e List.mem_cons_self x hx)
+  exact (key h hmono).1
+
+private theorem EnvTrace.fg_eq {sp : Goldilocks.AC.ACParams}
+    {a b} {es : List (LogEntry sp)} (h : EnvTrace sp a es b)
+    {e : LogEntry sp} (he : e ∈ es) {f} (hf : e.cut = .fg f) :
+    e.acPre.envelopes = e.acPost.envelopes := by
+  induction h with
+  | nil => cases he
+  | cons _ hfg _ ih =>
+    rcases List.mem_cons.mp he with rfl | he
+    · exact (hfg _ hf).symm
+    · exact ih he
+
+private theorem receive_envelopes_sub {sp : Goldilocks.AC.ACParams} (A : State sp.n) (t : Time)
+    (m : Message sp.n) : ∀ x ∈ A.envelopes, x ∈ (AC.receive sp A t m).envelopes := by
+  intro x hx
+  cases m <;> simp only [AC.receive] <;> (try split) <;>
+    first | exact hx | exact List.mem_cons_of_mem _ hx
+
+/-- **Every AC call keeps the envelope receipts.** -/
+theorem acStep_envelopes_sub {sp : Goldilocks.AC.ACParams} (self : Fin sp.n)
+    (A : State sp.n) (Φ : Frame sp.n) (t : Time)
+    (c : (epbsAC sp).Call) :
+    ∀ x ∈ A.envelopes, x ∈ ((epbsAC sp).step self A Φ t c).1.envelopes := by
+  classical
+  intro x hx
+  cases c with
+  | tick =>
+    change x ∈ (AC.tick sp (eraseState A) (eraseFrame Φ) t self).1.envelopes
+    rw [tick_envelopes]; exact hx
+  | proposal =>
+    change x ∈ (AC.proposal sp (eraseState A) (eraseFrame Φ) t).1.envelopes
+    unfold AC.proposal
+    dsimp only
+    split
+    · exact hx
+    · exact hx
+  | toFG => exact hx
+  | message m =>
+    change x ∈ (AC.tryHead sp (AC.optimistic sp (AC.receive sp (eraseState A) t m)
+      (eraseFrame Φ) t) (eraseFrame Φ) t self).1.envelopes
+    rw [tryHead_envelopes, optimistic_envelopes]
+    exact receive_envelopes_sub _ t m x hx
+  | block B =>
+    change x ∈ (AC.tryHead sp (AC.optimistic sp
+      (if ∃ C u, (C,u) ∈ (eraseState A).blocks ∧ C.root = (eraseBlock B).root then eraseState A
+        else {eraseState A with blocks := (eraseBlock B, t) :: (eraseState A).blocks})
+      (eraseFrame Φ) t) (eraseFrame Φ) t self).1.envelopes
+    rw [tryHead_envelopes, optimistic_envelopes]
+    split <;> exact hx
+  | restart => exact hx
+
+open Family in
+/-- **The envelope receipts after a logged entry are in those after its event.** -/
+theorem entry_envelopes_cut (hv : (epbsSystem ep V).Valid r) (y : V) {k : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y k))} (he : e ∈ eventLog r y k) :
+    ∀ x ∈ e.acPost.envelopes, x ∈ (Reads.atCut r y (k + 1)).node.ac.envelopes := by
+  have tr := envTrace_atCut (r := r) y k
+  refine tr.sub (fun e' he' x hx => ?_) e he
+  cases hc : e'.cut with
+  | fg f => exact (tr.fg_eq he' hc) ▸ hx
+  | ac ℓ =>
+    obtain ⟨self, hstep⟩ := eventLog_ac_step r hv he' hc
+    have := acStep_envelopes_sub self e'.acPre ℓ.frame (evtTime r k) ℓ.call x hx
+    rw [hstep] at this
+    exact this
 
 end Consensus.EpbsGoldilocks
 
