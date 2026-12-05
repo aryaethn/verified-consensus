@@ -6,6 +6,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Prefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Timing
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LiveStable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
@@ -303,6 +304,119 @@ theorem unlock_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
     change {l with target := (Confirmation.deepest Φ allowed).getD ⟨Φ.F.root, .pending⟩} = _
     rw [hy, Option.getD_some]
   · exact ⟨l.target, hap, List.mem_map.mpr ⟨l, hl, ite_eq_right hbatch⟩⟩
+
+open Classical in
+/-- A new optimistic lock cannot evict the projection of an unexpired lock
+whose protected prefix still belongs to the domain. -/
+theorem optimistic_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {a : Node} {l : Lock}
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (hr : ∃ B ∈ Φ.tree, B.root = a.root) (hDomain : domain sp A Φ Φ.tree a)
+    (hl : l ∈ A.locks) (hExpiry : sp.slot t ≤ l.expiry) (hal : Extends Φ a l.target) :
+    ∃ x, Extends Φ a x ∧ {l with target := x} ∈ (optimistic sp A Φ t).locks := by
+  rw [optimistic_locks_eq]
+  split
+  · exact ⟨l.target, hal, by simpa using hl⟩
+  · obtain ⟨m, hm, hs, hf, he, ham⟩ :=
+      exists_live hTree hRoot hl hExpiry (root_of_extends hr hal) hDomain hal
+    refine ⟨m.target, ham, List.mem_cons_of_mem _ ?_⟩
+    have eq : {l with target := m.target} = m := by
+      cases m; cases l; exact Lock.mk.injEq .. |>.mpr ⟨rfl, hs.symm, hf.symm, he.symm⟩
+    exact eq.symm ▸ hm
+
+open Classical in
+/-- The post-cast optimistic update preserves an armed lock's label, kind and
+expiry. If it writes a new lock, the old one is reprojected in the same frame;
+the protected node's domain membership holds after pooling the local HEAD. -/
+theorem tryHead_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {a : Node} {l : Lock}
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (hF : Φ.F ∈ Φ.tree) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
+    (hDomain : domain sp A Φ Φ.tree a)
+    (hl : l ∈ A.locks) (hExpiry : sp.slot t ≤ l.expiry) (hal : Extends Φ a l.target)
+    (hcount : 2 * ((views sp A Φ t false).participants.filter fun i =>
+      1 < ((views sp A Φ t false).held.filter fun v => v.signer = i).card ∨
+        ∃ v ∈ (views sp A Φ t false).support, v.signer = i ∧
+        ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card < sp.committeeSize)
+    (self : Fin sp.n) :
+    ∃ x, Extends Φ a x ∧ {l with target := x} ∈ (tryHead sp A Φ t self).1.locks := by
+  have ha := root_of_extends ⟨Φ.F, hF, rfl⟩ hFa
+  obtain ⟨m, hm, hs, hf, he, ham⟩ :=
+    exists_live hTree hRoot hl hExpiry (root_of_extends ha hal) hDomain hal
+  obtain ⟨x, hax, hx⟩ := unlock_keeps_armed_lock (batch := sp.slot t - 1)
+    hTree hRoot hm hF hFa ham hcount
+  have hmx : {m with target := x} = {l with target := x} := by
+    cases m; cases l; exact Lock.mk.injEq .. |>.mpr ⟨rfl, hs, hf, he⟩
+  rw [hmx] at hx
+  have hw : {l with target := x} ∈ (walk sp A Φ t false).1.locks := hx
+  have hd : domain sp (walk sp A Φ t false).1 Φ Φ.tree a := hDomain
+  unfold tryHead
+  dsimp only
+  split
+  · exact ⟨l.target, hal, by simpa using hl⟩
+  generalize walk sp A Φ t false = w at hw hd ⊢
+  obtain ⟨U, H, d⟩ := w
+  dsimp only at hw hd ⊢
+  split
+  · exact ⟨l.target, hal, by simpa using hl⟩
+  split
+  · exact ⟨x, hax, hw⟩
+  · exact optimistic_keeps_armed_lock (l := {l with target := x}) hTree hRoot ha hd hw hExpiry hax
+
+open Classical in
+/-- The regular gate either leaves the lock alone or retains its live
+projection alongside the new locks. No claim about the gate's result is needed. -/
+theorem regular_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {a : Node} {l : Lock} (s : Nat)
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (hF : Φ.F ∈ Φ.tree) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
+    (hDomain : domain sp A Φ Φ.tree a)
+    (hl : l ∈ A.locks) (hExpiry : sp.slot t ≤ l.expiry) (hal : Extends Φ a l.target) :
+    ∃ x, Extends Φ a x ∧ {l with target := x} ∈ (regular sp A Φ t s).locks := by
+  have hr := root_of_extends (root_of_extends ⟨Φ.F, hF, rfl⟩ hFa) hal
+  obtain ⟨m, hm, hs, hf, he, ham⟩ := exists_live hTree hRoot hl hExpiry hr hDomain hal
+  have hml : {l with target := m.target} = m := by
+    cases m; cases l; exact Lock.mk.injEq .. |>.mpr ⟨rfl, hs.symm, hf.symm, he.symm⟩
+  unfold regular
+  dsimp only
+  split
+  · exact ⟨l.target, hal, by simpa using hl⟩
+  · exact ⟨m.target, ham, List.mem_append_right _ (hml.symm ▸ hm)⟩
+
+open Classical in
+/-- Only the HEAD timeout branch of a tick needs the unlock bound. The PTC
+walk following the regular gate does not persist its scratch locks. -/
+theorem tick_keeps_armed_lock {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} {a : Node} {l : Lock}
+    (hTree : Φ.tree.Finite) (hRoot : Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree)
+    (hF : Φ.F ∈ Φ.tree) (hFa : Extends Φ ⟨Φ.F.root, .pending⟩ a)
+    (hDomain : domain sp A Φ Φ.tree a)
+    (hl : l ∈ A.locks) (hExpiry : sp.slot t ≤ l.expiry) (hal : Extends Φ a l.target)
+    (hcount : t = sp.ts (sp.slot t) + sp.Δ →
+      2 * ((views sp A Φ t false).participants.filter fun i =>
+        1 < ((views sp A Φ t false).held.filter fun v => v.signer = i).card ∨
+          ∃ v ∈ (views sp A Φ t false).support, v.signer = i ∧
+          ¬ Extends Φ a v.target ∧ ¬ Extends Φ v.target a).card < sp.committeeSize)
+    (self : Fin sp.n) :
+    ∃ x, Extends Φ a x ∧ {l with target := x} ∈ (tick sp A Φ t self).1.locks := by
+  have unchanged : ∃ x, Extends Φ a x ∧ {l with target := x} ∈ A.locks :=
+    ⟨l.target, hal, by simpa using hl⟩
+  unfold tick
+  dsimp only
+  split
+  · exact unchanged
+  split
+  · rename_i ht
+    exact tryHead_keeps_armed_lock hTree hRoot hF hFa hDomain hl hExpiry hal (hcount ht) self
+  split
+  · generalize he : (if sp.slot t = 0 then A else regular sp A Φ t (sp.slot t - 1)) = U
+    have hU : ∃ x, Extends Φ a x ∧ {l with target := x} ∈ U.locks := by
+      rw [← he]
+      split
+      · exact unchanged
+      · exact regular_keeps_armed_lock _ hTree hRoot hF hFa hDomain hl hExpiry hal
+    split <;> exact hU
+  · exact unchanged
 
 /-- A stored, unexpired lock above a protected node carries that node through the
 output walk, provided the node is still in the live domain and the confirmation
