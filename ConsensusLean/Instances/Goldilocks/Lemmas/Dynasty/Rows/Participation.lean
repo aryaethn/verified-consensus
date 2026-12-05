@@ -1,7 +1,10 @@
 module
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedCuts
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedTrace
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Simulation.CommitteeSelection
+import ConsensusLean.ProtocolBlocks.Lemmas.Compose.Run.Groups
 import ConsensusLean.Instances.Goldilocks.Lemmas.AC.HandlerFields
+import ConsensusLean.Instances.Goldilocks.Lemmas.AC.Steps.Emission
 
 public section
 
@@ -42,6 +45,91 @@ theorem voteK_ncard [DecidableEq V] (hn : 1 ≤ Fintype.card V)
     | .sized m => min m (Model.pubOf E).n) = S.vote.committeeSize (Model.pubOf E)
   convert voteRole_size (Model.pubOf E) S.vote s using 1
   cases (skeleton (Model.pubOf E) S.vote).selSpec (S.vote.voteRole s) <;> rfl
+
+variable [DecidableEq V] (hn : 1 ≤ Fintype.card V)
+
+/-- Initialization installs exactly the selected own-key voting permission. -/
+theorem nativeACTrace_init_gate (hv : rho.ExecutionValid)
+    (x : Fin (Fintype.card V)) (s : Nat) :
+    ((Simulation.nativeACTrace S P rho hn).init x).mayVote s = true ↔
+      x ∈ (voteK S P rho).committee s := by
+  rw [((voteK S P rho).bindsSel_iff rho S.vote.voteRole).mp (voteK_bindsSel S P rho) s x]
+  have hi := Simulation.nativeTrace_state_boundary S P rho hn 0 x
+  rw [Simulation.nativeCutMap_zero] at hi
+  have ha := Simulation.nativeACTrace_state S P rho hn x 0
+  rw [hi] at ha
+  change ((Simulation.nativeACTrace S P rho hn).state x 0).mayVote s = true ↔ _
+  rw [ha]
+  change (((rho.initWorld (rho.key x)).st.1 hn).node.ac).mayVote s = true ↔ _
+  dsimp only [Model.Run.initWorld,
+    Model.protoOf, compiled, compile, withMempool, AsChainShape.goldilocks,
+    Goldilocks.NodeAsChainShape.shape, Goldilocks.NodeAsChainShape.familyOps]
+  change (S.vote.installVote
+    (fun r => decide (rho.ownKey (rho.key x) ∈ rho.sel r))
+    (goldilocksNode (S.params (Model.pubOf E) hn)).initial).mayVote s = true ↔ _
+  have hkey : rho.ownKey (rho.key x) = x := rho.key.symm_apply_apply x
+  rw [hkey]
+  cases hp : S.vote.participationKind with
+  | none =>
+    have hr : S.vote.voteRole s = .poll := by simp [VoteBinding.voteRole, hp]
+    have hs := NodeAsChainShape.CanonicalTrace.selValid_poll rho hv.selValid (by rfl)
+    simp only [VoteBinding.installVote, hp, AC.ACState.initial]
+    exact ⟨fun _ => by rw [hr]; exact hs ▸ Finset.mem_univ x, fun _ => trivial⟩
+  | some k =>
+    rw [S.vote.installVote_mayVote (by simp [hp])]
+    change decide (x ∈ rho.sel (S.vote.voteRole s)) = true ↔
+      x ∈ rho.sel (S.vote.voteRole s)
+    simp only [decide_eq_true_eq]
+
+/-- The native AC trace retains its initially installed permission at all cuts,
+including cuts after the finite engine history. -/
+theorem nativeACTrace_mayVote (x : Fin (Fintype.card V)) (k : Nat) :
+    ((Simulation.nativeACTrace S P rho hn).state x k).mayVote =
+      ((Simulation.nativeACTrace S P rho hn).init x).mayVote := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    by_cases hc : ∃ l, (Simulation.nativeACTrace S P rho hn).CallAt x k l
+    · obtain ⟨l, hc⟩ := hc
+      rw [Trace.state_succ_of_call _ hc]
+      have he := Simulation.nativeACTrace_exec S P rho hn hc.2
+      rw [hc.1] at he
+      have hm := AC.step_mayVote x
+        ((Simulation.nativeACTrace S P rho hn).state x k) l.frame
+        ((Simulation.nativeACTrace S P rho hn).time k) l.call
+      rw [he] at hm
+      exact hm.trans ih
+    · rw [Trace.state_succ_of_not _ (fun l h => hc ⟨l, h⟩)]
+      exact ih
+
+/-- The native gate is the actual selected committee at every flattened cut. -/
+theorem nativeACTrace_gate (hv : rho.ExecutionValid)
+    (x : Fin (Fintype.card V)) (k s : Nat) :
+    ((Simulation.nativeACTrace S P rho hn).state x k).mayVote s = true ↔
+      x ∈ (voteK S P rho).committee s := by
+  rw [nativeACTrace_mayVote]
+  exact nativeACTrace_init_gate S P rho hn hv x s
+
+/-- Every native AC emission is gated by its caster's selected committee. -/
+theorem nativeACTrace_vote_member (hv : rho.ExecutionValid)
+    {x : Fin (Fintype.card V)} {k : Nat}
+    {l : ACLabel (goldilocksNode (S.params (Model.pubOf E) hn))}
+    {e : AC.Em (S.params (Model.pubOf E) hn) (List (FG.Att (Fintype.card V)))}
+    (hc : (Simulation.nativeACTrace S P rho hn).CallAt x k l) (he : e ∈ l.emits) :
+    x ∈ (voteK S P rho).committee e.msg.slot := by
+  have hs := Simulation.nativeACTrace_exec S P rho hn hc.2
+  rw [hc.1] at hs
+  apply (nativeACTrace_gate S P rho hn hv x k e.msg.slot).mp
+  exact AC.emits_mayVote x _ l.frame _ l.call e (by rw [hs]; exact he)
+
+/-- Every native AC call observes a reachable dynasty frame. -/
+theorem nativeACTrace_frame_ok {x : Fin (Fintype.card V)} {k : Nat}
+    {l : ACLabel (goldilocksNode (S.params (Model.pubOf E) hn))}
+    (hc : (Simulation.nativeACTrace S P rho hn).CallAt x k l) : FrameOK l.frame := by
+  have hcall := (Simulation.nativeACTrace_callAt S P rho hn x k l).mp hc
+  obtain ⟨i, j, e, _, hg, _, _⟩ := Simulation.nativeTrace_origin S P rho hn hcall.2
+  rw [(Simulation.timedMicroState_ac_law S P rho hn e.node i j _ l hg).1]
+  exact Simulation.timedMicroState_frame_ok S P rho hn e.node i j
 
 end Consensus.Goldilocks.Dynasty
 
