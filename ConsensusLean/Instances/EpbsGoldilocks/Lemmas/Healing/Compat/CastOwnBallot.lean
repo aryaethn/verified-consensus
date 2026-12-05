@@ -12,7 +12,8 @@ import ConsensusLean.Lemmas.Model.Laws
 /-! # The ballot of a HEAD cast
 
 An optimistic read in the cast's event is in the cast's clock slot. The cast's
-signer is the voter whose tally records it.
+signer is the voter whose tally records it, and its ballot is absent from the
+pool of the pre-cast state that witnesses lock provenance.
 -/
 
 public section
@@ -69,20 +70,6 @@ theorem emitted_signer_key (hv : (epbsSystem ep V).Valid r)
   rw [← huniq q' hq' q hmem a h ha hh hsa, hka, hkey]
   exact r.2.key.apply_symm_apply v
 
-/-- Pool provenance at the actual pre-cast state. An entry not present at the cut
-is backed by evidence available from before the event or from the incoming delivery,
-unless its slot is already accounted for by the voting guard. -/
-structure CastPoolPrefix (r : (epbsSystem ep V).Run) (v : V) (j : Nat) (t : Time)
-    (A : State (Fintype.card V)) : Prop where
-  voted_mono : (Reads.atCut r v j).node.ac.voted ≤ A.voted
-  voted_le : A.voted ≤ ((Family.params (Reads.atCut r v j)).slot t : Int)
-  source : ∀ x ∈ A.heads,
-    x ∈ (Reads.atCut r v j).node.ac.heads ∨
-      Wire.backed (Reads.atCut r v j).seen (.head x.1) ∨
-      (∃ o x', r.2.events[j]? = some (.deliver v o t) ∧ x' ∈ o.parts ∧
-        x'.msg = .data (.ac (.head x.1)) ∧ Wire.authentic x' (.head x.1)) ∨
-      (x.1.slot : Int) ≤ A.voted
-
 private theorem emitted_le_voted_atCut (hv : (epbsSystem ep V).Valid r)
     {a : HeadVote (Fintype.card V)} {i j : Nat} (hij : i < j) (hj : j ≤ r.2.events.length)
     (ha : EmittedAt r a i) :
@@ -102,16 +89,43 @@ private theorem emitted_le_voted_atCut (hv : (epbsSystem ep V).Valid r)
       exact List.mem_append_right qs ih
   exact (Compat.emitOnce_iff.mp (emitOnce_atCut hv _ j hj)).2.1 q (grow j hij) a ha
 
-/-- At the emitting walk's input, the node's own cast is not already pooled.
-Only prefix receipts can witness earlier release: using everything in `seen` after
-the event could incorrectly use the cast's own release to justify its admission. -/
-theorem head_cast_not_in_pool_of_prefix (hv : (epbsSystem ep V).Valid r)
+/-- The actual pre-cast witness for lock provenance does not yet pool the honest
+cast's own ballot. An authentic HEAD in the incoming packet requires a strictly
+earlier release; the event's own releases cannot justify a pre-cast receipt. -/
+theorem walkInput_of_head_cast_locks_own (hv : (epbsSystem ep V).Valid r)
     {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
     {h : HeadVote (Fintype.card V)} (hh : q.emittedHead = some h)
-    (hon : r.2.point.HonestAt v (r.2.cutTime (j + 1))) {A : State (Fintype.card V)}
-    (hpre : CastPoolPrefix r v j q.time A)
-    (hne : A.voted ≠ ((Family.params (Reads.atCut r v j)).slot q.time : Int)) :
-    ∀ u, (h, u) ∉ A.heads := by
+    (hon : r.2.point.HonestAt v (r.2.cutTime (j + 1))) :
+    let sp := Family.params (Reads.atCut r v j)
+    let L := (Reads.atCut r v j).node.ac
+    let L' := (Reads.atCut r v (j + 1)).node.ac
+    ∃ A, (∀ u, (h, u) ∉ A.heads) ∧
+      (L.heads ⊆ A.heads ∧ (∀ e ∈ L.blocks, e ∈ A.blocks ∨ (eraseBlock e.1, e.2) ∈ A.blocks) ∧
+        (∀ x ∈ L.envelopes, x ∈ A.envelopes) ∧ ∀ x ∈ L.observations, x ∈ A.observations) ∧
+      q.kind = .voter ∧ h.slot = sp.slot q.time ∧
+      q.time ≤ sp.ts (sp.slot q.time) + sp.Δ ∧ AC.joined sp A q.time ∧
+      Set.InjOn Goldilocks.Block.root q.frame.tree ∧
+      WalkInput sp q false A ∧ A.heads ⊆ L'.heads ∧ A.ptc ⊆ L'.ptc ∧
+      (∀ B ∈ q.frame.tree, ∃ t, (B, t) ∈ A.blocks) ∧
+      (∀ B t, (B, t) ∈ A.blocks → ∀ D ∈ q.frame.tree, D.root = B.root → D = B) ∧
+      (∃ self e, e ∈ (AC.tryHead sp A q.frame q.time self).2 ∧ e.msg = .head h) ∧
+      A.proposalReceipts ⊆ L'.proposalReceipts ∧
+      A.envelopes ⊆ L'.envelopes ∧ A.observations ⊆ L'.observations ∧
+      (∀ B ∈ q.frame.tree, A.declarations B.root = declOf B) ∧
+      A.voted ≠ (sp.slot q.time : Int) ∧
+      (∀ l ∈ A.locks,
+        (∃ l₀ ∈ L.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧ l₀.expiry = l.expiry ∧
+          LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target) ∨
+        ∃ q' ∈ Reads.talliesAt r v j, q'.slot = l.slot ∧ (q'.kind = .optimistic → l.fast = true) ∧
+          (∃ x, Compat.Confirms sp q' x ∧
+            LocalExtends (Reads.atCut r v (j + 1)) l.target x) ∧
+          (∀ B ∈ q'.frame.tree, ∃ D ∈ (Reads.atCut r v (j + 1)).node.fg.tree,
+            eraseBlock D = eraseBlock B) ∧
+          ∀ c ∈ q'.heads.held ∪ q'.heads.support, c.slot = q'.slot ∧ ∃ u, (c, u) ∈ A.heads) ∧
+      A.mayHead = L.mayHead := by
+  obtain ⟨A, hlocks, hlow, hupp, hsource⟩ := walkInput_of_head_cast_fresh r hv hq hh
+  refine ⟨A, ?_, hlocks⟩
+  obtain ⟨-, -, hs, -, -, -, -, -, -, -, -, -, -, -, -, -, hne, -⟩ := hlocks
   obtain ⟨e, he, ht⟩ := cast_event r hv hq hh
   have hj : j + 1 ≤ r.2.events.length := (List.getElem?_eq_some_iff.mp he).1
   have hcut : r.2.cutTime (j + 1) = q.time := by
@@ -126,18 +140,14 @@ theorem head_cast_not_in_pool_of_prefix (hv : (epbsSystem ep V).Valid r)
     intro i hi hem
     have hle := emitted_le_voted_atCut hv hi (Nat.le_of_succ_le hj) hem
     rw [hk] at hle
-    exact hle.trans hpre.voted_mono
-  obtain ⟨_, -, hs, -⟩ := walkInput_of_head_cast r hv hq hh
+    exact hle.trans hlow
   intro u hu
   apply hne
-  apply le_antisymm hpre.voted_le
+  apply le_antisymm hupp
   rw [← hs]
-  rcases hpre.source (h, u) hu with hold | hseen | ⟨o, x, hd, hx, hm, ha⟩ | hguard
+  rcases hsource (h, u) hu with hold | ⟨o, x, hd, hx, hm, ha⟩ | hguard
   · obtain ⟨i, hi, hem⟩ := pool_ballot_emitted hv (Nat.le_of_succ_le hj) hold hhj
     exact bound hi hem
-  · obtain ⟨i, hi, t, x, hsend, hx, hm⟩ := released_of_backed hv (Nat.le_of_succ_le hj) hseen hhj
-    obtain ⟨i', hi', hem⟩ := emittedAt_of_release hv hsend hx hm
-    exact bound (hi'.trans_lt hi) hem
   · have hsig : r.2.signerOf x = some v := by
       have hAuth : x.auth = .signed h.signer (.c1 h.slot) := ha
       obtain ⟨auth, msg, parts⟩ := x
@@ -147,7 +157,7 @@ theorem head_cast_not_in_pool_of_prefix (hv : (epbsSystem ep V).Valid r)
     have hv' : r.2.ExecutionValid := hv
     obtain ⟨i, t, hi, hsend, hrel⟩ := hv'.unforgeable j v o q.time hd x hx v hsig (hcut ▸ hon)
     exact (Family.released_head_le_voted r hv (Nat.le_of_succ_le hj) hi hsend hrel h hm ha).trans
-      hpre.voted_mono
+      hlow
   · exact hguard
 
 end Consensus.EpbsGoldilocks
