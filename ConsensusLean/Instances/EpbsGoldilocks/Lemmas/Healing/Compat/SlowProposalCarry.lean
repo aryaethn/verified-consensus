@@ -1,10 +1,14 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ProposerWalk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Carry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastLockOrigin
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRun
+import ConsensusLean.Lemmas.Model.Laws
 
 /-! # Slow ballot carry reaches the honest proposal
 
@@ -18,6 +22,37 @@ public section
 namespace Consensus.EpbsGoldilocks
 
 variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- An older slow lock in the cast input is below an indexed slow source before the cast slot
+opens. The slot label survives lock movement, but the lock itself need not be unchanged. -/
+theorem olderSlowCastLock_source (hv : (epbsSystem ep V).Valid r)
+    {v : V} {j σ : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    (hy : r.2.point.HonestAt v (r.2.cutTime (j + 1))) {l : Lock}
+    (hs : l.slot < a.slot) (hf : l.fast = false) (hσ : σ ≤ l.slot)
+    (hOrigin :
+      (∃ l₀ ∈ (Reads.atCut r v j).node.ac.locks, l₀.slot = l.slot ∧ l₀.fast = l.fast ∧
+        l₀.expiry = l.expiry ∧ LocalExtends (Reads.atCut r v (j + 1)) l.target l₀.target) ∨
+      ∃ p ∈ Reads.talliesAt r v j, p.slot = l.slot ∧
+        ∃ x, Compat.Confirms (Family.params (Reads.atCut r v j)) p x) :
+    ∃ k ≤ j, r.2.cutTime k < slotStart r a.slot ∧
+      ∃ L, SourceLock r σ L k ∧ L.slot = l.slot ∧ L.fast = false ∧
+        RunExtends r l.target L.target := by
+  obtain ⟨e, he, -⟩ := cast_event r hv hq ha
+  have hj := (List.getElem?_eq_some_iff.mp he).1
+  have hj' := Nat.succ_le_of_lt hj
+  obtain ⟨k, hk, hkt, L, hL, hLs, hLf, hPath, -⟩ :=
+    older_cast_lock_at_early_cut hv hq ha hs hOrigin
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+    k (j + 1) (hk.trans (Nat.le_succ j)) hj'
+  have hyk : r.2.point.HonestAt v (r.2.cutTime k) :=
+    fun h => hy (r.2.point.faultyAt_mono hmono h)
+  have hSub := store_subset_honestBlocks hv hj' hy
+  have hF := (Goldilocks.Store.cache_invariants _ _ _ _
+    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v (j + 1))).1).1
+  refine ⟨k, hk, hkt, L, sourceLock_iff.mpr (Or.inr ⟨hk.trans hj.le, v, hyk, hL, ?_⟩),
+    hLs, hLf.trans hf, runExtends_of_local hSub (hSub hF) hPath⟩
+  exact hLs ▸ hσ
 
 open Classical in
 /-- A slow source with a previous-slot quorum cover is below the honest proposal. The cover's
