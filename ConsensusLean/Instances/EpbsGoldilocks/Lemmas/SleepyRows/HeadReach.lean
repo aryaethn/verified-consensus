@@ -226,6 +226,181 @@ theorem outputHead_extends_of_comparable {sp : Goldilocks.AC.ACParams} {A : Stat
   hcmp.elim (fun h => h.trans (outputHead_extends_anchor hF))
     (fun h => outputHead_extends_of_path hTree hRoot hF hb h hStatus hWin)
 
+/-! ### The walk conditions from a majority above `b`
+
+When a set `Hs` of the score view's participants outnumbers the others and each member of `Hs`
+holds exactly one ballot, resolved and above `b`, the walk conditions hold on `b`'s path: every
+child on the path outscores its siblings and has a strict majority, and the older-split status
+choice follows the path (a voter's split slot is past every beacon of the path). What remains is
+the domain of the path's nodes. -/
+
+section Majority
+
+variable {n : Nat} {Φ : Frame n}
+
+/-- A member of `Hs` with its one ballot. -/
+private def OneAbove (W : Declaration n Node) (Φ : Frame n) (b : Node) (i : Fin n) : Prop :=
+  ∃ v ∈ W.held, v.signer = i ∧ (∀ v' ∈ W.held, v'.signer = i → v' = v) ∧ v ∈ W.support ∧
+    Extends Φ b v.target
+
+private theorem own_eq {W : Declaration n Node} {i : Fin n} {v : Ballot n Node}
+    (hv : v ∈ W.held) (hvi : v.signer = i) (huniq : ∀ v' ∈ W.held, v'.signer = i → v' = v)
+    (inst : DecidablePred fun v : Ballot n Node => v.signer = i) :
+    @Finset.filter _ (fun v => v.signer = i) inst W.held = {v} := by
+  ext v'
+  rw [@Finset.mem_filter _ _ inst _ _, Finset.mem_singleton]
+  exact ⟨fun h => huniq v' h.1 h.2, fun h => h ▸ ⟨hv, hvi⟩⟩
+
+/-- The score's counting predicate, up to its decidability instances. -/
+private theorem score_eq (W : Declaration n Node) (pos : Node → Prop)
+    [DecidablePred fun i : Fin n => if 1 < (W.held.filter fun v => v.signer = i).card then True
+      else ∃ v ∈ W.held.filter (fun v => v.signer = i), v ∈ W.support ∧ pos v.target] :
+    W.score pos true = (W.participants.filter fun i =>
+      if 1 < (W.held.filter fun v => v.signer = i).card then True
+      else ∃ v ∈ W.held.filter (fun v => v.signer = i), v ∈ W.support ∧ pos v.target).card := by
+  unfold Declaration.score
+  congr 1
+  ext i
+  simp only [Finset.mem_filter]
+
+private theorem score_ge {W : Declaration n Node} {b : Node} {Hs : Finset (Fin n)}
+    (hHs : Hs ⊆ W.participants) (hv : ∀ i ∈ Hs, OneAbove W Φ b i) {pos : Node → Prop}
+    (hpos : ∀ x, Extends Φ b x → pos x) : Hs.card ≤ W.score pos true := by
+  classical
+  rw [score_eq]
+  refine Finset.card_le_card fun i hi => Finset.mem_filter.mpr ⟨hHs hi, ?_⟩
+  obtain ⟨v, hv, hvi, huniq, hsup, hbv⟩ := hv i hi
+  rw [own_eq hv hvi huniq]
+  simp only [Finset.card_singleton, lt_irrefl, ite_false]
+  exact ⟨v, Finset.mem_singleton_self v, hsup, hpos _ hbv⟩
+
+private theorem score_le {W : Declaration n Node} {b : Node} {Hs : Finset (Fin n)}
+    (hv : ∀ i ∈ Hs, OneAbove W Φ b i) {pos : Node → Prop}
+    (hneg : ∀ x, Extends Φ b x → ¬pos x) : W.score pos true ≤ (W.participants \ Hs).card := by
+  classical
+  rw [score_eq]
+  refine Finset.card_le_card fun i hi => ?_
+  obtain ⟨hp, hi⟩ := Finset.mem_filter.mp hi
+  refine Finset.mem_sdiff.mpr ⟨hp, fun hH => ?_⟩
+  obtain ⟨v, hv, hvi, huniq, -, hbv⟩ := hv i hH
+  rw [own_eq hv hvi huniq] at hi
+  simp only [Finset.card_singleton, lt_irrefl, ite_false] at hi
+  obtain ⟨v', hv', -, hpv⟩ := hi
+  rw [Finset.mem_singleton.mp hv'] at hpv
+  exact hneg _ hbv hpv
+
+/-- A path from a non-PENDING node of `B` leaves `B`'s root at once, to a later slot. -/
+private theorem root_fixed_of_split (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree)
+    {B : Beacon n} (hB : B ∈ Φ.tree) {st : Status} (hst : st ≠ .pending) {y : Node}
+    (h : Extends Φ ⟨B.root, st⟩ y) (hy : y.root = B.root) : y = ⟨B.root, st⟩ := by
+  rcases Relation.ReflTransGen.cases_head h with heq | ⟨z, e, hz⟩
+  · exact heq.symm
+  obtain ⟨B', hB', hB'r, e | ⟨hzp, C, hC, hCr, hbind⟩⟩ := e
+  · exact (hst e.1).elim
+  · obtain rfl := hRoot hB' hB hB'r
+    have hzeq : z = ⟨C.root, .pending⟩ := by
+      obtain ⟨zr, zs⟩ := z; simp only at hzp hCr; subst hzp hCr; rfl
+    obtain ⟨D, hD, hDr, hle⟩ := slot_le_of_extends hRoot (hzeq ▸ hz) hC rfl
+    obtain rfl := hRoot hD hB' (hDr.trans hy)
+    exact absurd hbind.2.1 (not_lt_of_ge hle)
+
+/-- The two splits of a beacon have no common descendant. -/
+private theorem splits_disjoint (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree)
+    {B : Beacon n} (hB : B ∈ Φ.tree) {x : Node} (hf : Extends Φ ⟨B.root, .full⟩ x)
+    (he : Extends Φ ⟨B.root, .empty⟩ x) : False := by
+  rcases extends_total hRoot hf he with h | h
+  · cases root_fixed_of_split hRoot hB (by decide) h rfl
+  · cases root_fixed_of_split hRoot hB (by decide) h rfl
+
+/-- Two children of a beacon on one split have no common descendant. -/
+private theorem siblings_disjoint (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree)
+    {B C D : Beacon n} (hB : B ∈ Φ.tree) (hC : C ∈ Φ.tree) (hD : D ∈ Φ.tree) {st st' : Status}
+    (hCb : ChildBinds B C st) (hDb : ChildBinds B D st') (hne : C ≠ D) {x : Node}
+    (hcx : Extends Φ ⟨C.root, .pending⟩ x) (hdx : Extends Φ ⟨D.root, .pending⟩ x) : False := by
+  have key : ∀ {C D : Beacon n} {st st' : Status}, C ∈ Φ.tree → D ∈ Φ.tree →
+      ChildBinds B C st → ChildBinds B D st' → C ≠ D →
+      ¬ Extends Φ ⟨C.root, .pending⟩ ⟨D.root, .pending⟩ := by
+    intro C D st st' hC hD hCb hDb hne h
+    rcases Relation.ReflTransGen.cases_tail h with heq | ⟨z, hz, e⟩
+    · exact hne (hRoot hC hD (congrArg Node.root heq).symm)
+    obtain ⟨B', hB', hB'r, e | ⟨-, D', hD', hD'r, hbind⟩⟩ := e
+    · exact e.2.2 rfl
+    · obtain rfl := hRoot hD' hD hD'r
+      have hBB : B'.root = B.root := Option.some.inj (hbind.1.symm.trans hDb.1)
+      obtain ⟨E, hE, hEr, hle⟩ := slot_le_of_extends hRoot hz hC rfl
+      obtain rfl := hRoot hE hB (hEr.trans (hB'r.symm.trans hBB))
+      exact absurd hCb.2.1 (not_lt_of_ge hle)
+  rcases extends_total hRoot hcx hdx with h | h
+  · exact key hC hD hCb hDb hne h
+  · exact key hD hC hDb hCb (Ne.symm hne) h
+
+/-- **The walk conditions from a majority above `b`.** `Hs` outnumbers the other participants
+of the score view `W`, and each member holds one ballot, resolved and above `b`; every beacon
+of `b`'s path is two slots before the walk's slot `s`; and the path's nodes are in the domain.
+Then the walk chooses the path's status at every beacon of the path, and the path's child is
+eligible and outscores every other eligible child. -/
+theorem walkSteps_of_majority (hRoot : Set.InjOn (fun B : Beacon n => B.root) Φ.tree)
+    (a : Node) (s : Nat) (H W : Declaration n Node) (P : Beacon n → PtcCount n)
+    (dom : Node → Prop) (held : Envelope n → Prop) {b : Node}
+    (hslot : ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st →
+      Extends Φ ⟨C.root, .pending⟩ b → B.slot + 1 < s)
+    (hdom : ∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st →
+      Extends Φ ⟨C.root, .pending⟩ b → dom ⟨B.root, st⟩ ∧ dom ⟨C.root, .pending⟩)
+    (Hs : Finset (Fin n)) (hHs : Hs ⊆ W.participants)
+    (hmaj : (W.participants \ Hs).card < Hs.card)
+    (hvote : ∀ i ∈ Hs, ∃ v ∈ W.held, v.signer = i ∧ (∀ v' ∈ W.held, v'.signer = i → v' = v) ∧
+      v ∈ W.support ∧ Extends Φ b v.target) :
+    (∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st →
+      Extends Φ ⟨C.root, .pending⟩ b → Extends Φ a ⟨B.root, .pending⟩ →
+      chooseStatus Φ a s B H (P B) dom held id W = st) ∧
+    (∀ B ∈ Φ.tree, ∀ C ∈ Φ.tree, ∀ st, ChildBinds B C st →
+      Extends Φ ⟨C.root, .pending⟩ b → Extends Φ a ⟨B.root, st⟩ →
+      dom ⟨C.root, .pending⟩ ∧ (B ∉ Φ.viableHeads ∨ C.slot = s ∨
+        W.participants.card < 2 * W.score (Extends Φ ⟨C.root, .pending⟩) true) ∧
+      ∀ D ∈ Φ.tree, D ≠ C → dom ⟨D.root, .pending⟩ → ChildBinds B D st →
+        (B ∉ Φ.viableHeads ∨ D.slot = s ∨
+          W.participants.card < 2 * W.score (Extends Φ ⟨D.root, .pending⟩) true) →
+        W.score (Extends Φ ⟨D.root, .pending⟩) true <
+          W.score (Extends Φ ⟨C.root, .pending⟩) true) := by
+  have hv : ∀ i ∈ Hs, OneAbove W Φ b i := hvote
+  have hpart : W.participants.card = (W.participants \ Hs).card + Hs.card := by
+    rw [Finset.card_sdiff_add_card_eq_card hHs]
+  -- a node on `b`'s path gets the majority; a node off it gets only the others
+  have above {x : Node} (hx : Extends Φ x b) : Hs.card ≤ W.score (Extends Φ x) true :=
+    score_ge hHs hv fun _ h => hx.trans h
+  have off {x : Node} (hx : ∀ y, Extends Φ b y → ¬ Extends Φ x y) :
+      W.score (Extends Φ x) true ≤ (W.participants \ Hs).card :=
+    score_le hv hx
+  refine ⟨fun B hB C hC st hbind hCb _ => ?_, fun B hB C hC st hbind hCb _ => ?_⟩
+  · have hs := hslot B hB C hC st hbind hCb
+    obtain ⟨hdB, -⟩ := hdom B hB C hC st hbind hCb
+    have hBC : Extends Φ ⟨B.root, st⟩ b :=
+      Relation.ReflTransGen.head ⟨B, hB, rfl, Or.inr ⟨rfl, C, hC, rfl, hbind⟩⟩ hCb
+    unfold chooseStatus
+    rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+    unfold ForkChoice.olderStatus
+    cases st with
+    | pending => exact absurd hbind.2.2 id
+    | full =>
+      have hf := above hBC
+      have he := off (x := ⟨B.root, .empty⟩) fun y hby hy =>
+        splits_disjoint hRoot hB (hBC.trans hby) hy
+      rw [ite_eq_left ⟨⟨hdB, Or.inr (by omega)⟩, Or.inr (by omega)⟩]
+    | empty =>
+      have he := above hBC
+      have hf := off (x := ⟨B.root, .full⟩) fun y hby hy =>
+        splits_disjoint hRoot hB hy (hBC.trans hby)
+      rw [ite_eq_right (fun h => h.2.elim (fun hn => hn hdB) (fun _ => by omega)),
+        ite_eq_left hdB]
+  · obtain ⟨-, hdC⟩ := hdom B hB C hC st hbind hCb
+    have hc := above hCb
+    refine ⟨hdC, Or.inr (Or.inr (by omega)), fun D hD hne _ hDb _ => ?_⟩
+    have hd := off (x := ⟨D.root, .pending⟩) fun y hby hy =>
+      siblings_disjoint hRoot hB hC hD hbind hDb (Ne.symm hne) (hCb.trans hby) hy
+    omega
+
+end Majority
+
 end Consensus.EpbsGoldilocks
 
 end
