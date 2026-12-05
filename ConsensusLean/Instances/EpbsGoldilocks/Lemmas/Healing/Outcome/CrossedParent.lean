@@ -5,12 +5,15 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Reductions.FinalHeig
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.FastCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotDrained
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotTick
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposerStatusLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Ancestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.AcceptTime
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FastLocks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
@@ -106,7 +109,7 @@ locks of its immediate predecessor slot are comparable, including the locks
 in the exact attest-duty state. Neither low nor older high locks need that input. -/
 theorem finalCrossedParent_of_nextSlotJoint {g aR z : Time}
     (next : ∀ i B, HealthyRun r g → DrainedAt ep r g aR B.slot z → HonestProposal r i B →
-      slotStart r B.slot ≤ z →
+      0 < i → slotStart r B.slot ≤ z →
       ∀ l n, HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n →
         n ≤ r.2.events.length → r.2.cutTime n < slotStart r B.slot → l.slot + 1 = B.slot →
         NodesComparable r ⟨B.root, .pending⟩ l.target) : FinalCrossedParent r g aR z := by
@@ -183,7 +186,8 @@ theorem finalCrossedParent_of_nextSlotJoint {g aR z : Time}
   · exact lock_anc_proposal hcoh hLH hBH hLr (runExtends_proposal_of_highLock hv hnc hDB hAdm hB.1
       hBslot his hBH hcut hy (htB.trans_le hz)
       (seatTarget_above_F hv hnc hDB hB.1 hBslot hy (htB.trans_le hz)) hhl hj hjz h2)
-  rcases nodesComparable_iff.mp (next i B run hDB hB hz l (j + 1) hhl hj hjB (by omega)) with h | h
+  have hcmp := next i B run hDB hB hi0 hz l (j + 1) hhl hj hjB (by omega)
+  rcases nodesComparable_iff.mp hcmp with h | h
   · have hinj := hcoh.1.mono hhon
     obtain ⟨F, -, hE⟩ := runExtends_iff.mp h
     obtain ⟨L', hL', hL'r, hBL⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F, ∅⟩) hinj hBH hE
@@ -193,5 +197,34 @@ theorem finalCrossedParent_of_nextSlotJoint {g aR z : Time}
     have h := Int.mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr hle) hdpos.le
     exact ((not_lt.mpr h) (hLtime.trans_lt hjB)).elim
   · exact lock_anc_proposal hcoh hLH hBH hLr h
+
+/-- A drained report crosses the actual signed parent of the later proposal. -/
+theorem finalCrossedParent_of_run {g aR z : Time} : FinalCrossedParent r g aR z := by
+  apply finalCrossedParent_of_nextSlotJoint
+  intro i B run hd hB hi0 hz l n hhl hn hbefore hls
+  have hv := run.1.1
+  have hnc := run.1.2
+  obtain ⟨avail, hAdm⟩ := run.2.1
+  let _ : Nonempty V := ⟨r.2.key B.proposer⟩
+  have htB := proposed_evtTime hB.1
+  have hi := (List.getElem?_eq_some_iff.mp hB.1.1).1
+  have hs : B.slot = l.slot + 1 := hls.symm
+  have hpos : 0 < B.slot := by omega
+  have hBH := honestProposal_mem_honestBlocks hv hnc hB hpos
+  have hy : r.2.point.HonestAt (r.2.key B.proposer) (evtTime r i) := by
+    rw [htB]
+    exact fun hf => hB.2 (r.2.faultyAt_mono (le_add_of_nonneg_right r.1.ΔAC_pos.le) hf)
+  have his : i = (i - 1) + 1 := by omega
+  have hcut : HonestCut r (r.2.key B.proposer) i := ⟨hi.le, fun hf =>
+    hy (r.2.faultyAt_mono (cutTime_le hv (Nat.le_succ i) hi) hf)⟩
+  rcases jointLock_iff.mp (highLock_iff.mp hhl).1 with h |
+    ⟨v, j, t, pre, post, rfl, he, hw, hds, hvt, hl, hf, _⟩
+  · obtain ⟨-, v, hvn, hl, hf, -⟩ := honestFastLock_iff.mp h
+    have hnext :=
+      nextSlotFastCarry_of_drained hv hnc hd hAdm hB.1 hs his hBH hcut hy (htB.trans_le hz)
+    exact nextSlotFastCarry_iff.mp hnext v n hn hvn hbefore l hl hf hls
+  · have ht : r.2.cutTime (j + 1) = t := by simp only [Model.Run.cutTime, he]; rfl
+    exact tickPreLock_comparable hv hnc hd hAdm hB.1 hs his hBH hcut hy (htB.trans_le hz)
+      he hw hds hvt (ht ▸ hbefore) hl hf hls
 
 end Consensus.EpbsGoldilocks
