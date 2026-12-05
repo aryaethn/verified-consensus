@@ -258,6 +258,9 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Proje
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Publication
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reachability
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.Reads
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedClock
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedHistory
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.TimedReader
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Simulation.View
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Store.Targets
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Valset.Targets
