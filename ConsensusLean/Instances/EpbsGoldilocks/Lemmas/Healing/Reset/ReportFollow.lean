@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Follow
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.Frame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 
 public section
 
@@ -82,6 +83,80 @@ theorem reportFollow_of_parts {g b : Time} {s₀ N M : Nat} {top : Prop}
   · exact followAboveFinality_of_carry carry hrun hnet hcatch hb hW hg hNb i B hB hwarm hBN
       y j q Φ E R hyj hjt hrep hR hRE hRH hBR hlock w k p e ℓ hw hp hc hcall hf d h hd hk hkN
       hfloor
+
+/-! ### The midpoint from the close inputs -/
+
+/-- **Named input: the proposal is a viable head at the close report's store.** At every honest
+`.toFG` call of the close tick of `B`, `B` is a viable head of the replayed store (from
+`rooted_viable_at_close_of_signed_admission` and the proposal height). -/
+def CloseViable (r : (epbsSystem ep V).Run) (B : Beacon (Fintype.card V)) : Prop :=
+  ∀ y j q (e : LogEntry (Family.params (Reads.atCut r y j)))
+    (ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))),
+    r.2.events[j]? = some (.tick y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC)) →
+    r.2.point.HonestAt y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC) →
+    (eventLog r y j)[q]? = some e → e.cut = .ac ℓ → ℓ.call = .toFG →
+    B ∈ (fgBeforeCall r y j q).toFrame.viableHeads
+
+theorem closeViable_iff {B : Beacon (Fintype.card V)} : CloseViable r B ↔
+    ∀ y j q (e : LogEntry (Family.params (Reads.atCut r y j)))
+      (ℓ : ACLabel (epbsAC (Family.params (Reads.atCut r y j)))),
+      r.2.events[j]? = some (.tick y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC)) →
+      r.2.point.HonestAt y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC) →
+      (eventLog r y j)[q]? = some e → e.cut = .ac ℓ → ℓ.call = .toFG →
+      B ∈ (fgBeforeCall r y j q).toFrame.viableHeads := Iff.rfl
+
+/-- **Named input: the close tick installs `B`'s regular fast lock** (the conclusion of D2's
+`final_anchor_regular_lock`, whose HEAD premise is `HeadsTargetProposal r B`): the first logged
+call of every honest close tick of `B` leaves `B`'s PENDING fast lock of slot `B.slot`,
+unexpired at `B.slot + 1`. -/
+def CloseLock (r : (epbsSystem ep V).Run) (B : Beacon (Fintype.card V)) : Prop :=
+  ∀ y j, r.2.events[j]? = some (.tick y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC)) →
+    r.2.point.HonestAt y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC) →
+    ∃ e expiry, (eventLog r y j)[0]? = some e ∧
+      (⟨⟨B.root, .pending⟩, B.slot, true, expiry⟩ : Lock) ∈ e.acPost.locks ∧
+      B.slot + 1 ≤ expiry
+
+theorem closeLock_iff {B : Beacon (Fintype.card V)} : CloseLock r B ↔
+    ∀ y j, r.2.events[j]? = some (.tick y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC)) →
+      r.2.point.HonestAt y (slotStart r (B.slot + 1) + 2 * r.1.ΔAC) →
+      ∃ e expiry, (eventLog r y j)[0]? = some e ∧
+        (⟨⟨B.root, .pending⟩, B.slot, true, expiry⟩ : Lock) ∈ e.acPost.locks ∧
+        B.slot + 1 ≤ expiry := Iff.rfl
+
+/-- **The same-reader midpoint from the close inputs** (D2's
+`same_reader_report_of_close_inputs`): in a warm window of a healthy run, a close lock and close
+viability for every warm honest proposal give `SameReaderReport`. -/
+theorem sameReaderReport_of_close {g b : Time} {s₀ N : Nat} (hh : HealthyRun r g)
+    (hb : b ≤ r.2.horizon) (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
+    (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
+    (hview : ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
+      CloseViable r B)
+    (hlock : ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
+      CloseLock r B) :
+    SameReaderReport r s₀ N := by
+  intro i B hB hwarm hBN y hy
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hmono {u v : Nat} (huv : u ≤ v) : slotStart r u ≤ slotStart r v :=
+    mul_le_mul_of_nonneg_left (Int.ofNat_le.mpr huv) (by linarith only [hΔ])
+  have hgs : max g 0 ≤ slotStart r B.slot := by
+    have := hmono (show s₀ ≤ B.slot by omega)
+    linarith only [hg, this, hΔ]
+  have hz : slotStart r (B.slot + 1) + 2 * r.1.ΔAC ≤ r.2.horizon := by
+    have := hmono hBN
+    linarith only [this, hNb, hb]
+  refine same_reader_report_of_close_inputs hh hgs hz hy ?_
+  intro j q e₀ e ℓ hj h₀ he hc ht
+  obtain ⟨e', expiry, h₀', hl, hexp⟩ := hlock i B hB hwarm hBN y j hj hy
+  obtain rfl : e' = e₀ := Option.some.inj (h₀'.symm.trans h₀)
+  have htime : evtTime r j = slotStart r (B.slot + 1) + 2 * r.1.ΔAC := by
+    simp only [evtTime, Model.Run.cutTime, hj, Model.Event.time]
+  have hslot : (Family.params (Reads.atCut r y j)).slot (evtTime r j) = B.slot + 1 := by
+    refine ProtocolBlocks.slot_of_mem _ (B.slot + 1) ?_ ?_
+    · change 4 * r.1.ΔAC * ((B.slot + 1 : Nat) : Int) ≤ evtTime r j
+      rw [htime]; unfold slotStart; linarith only [hΔ]
+    · change evtTime r j < 4 * r.1.ΔAC * ((B.slot + 1 + 1 : Nat) : Int)
+      rw [htime]; unfold slotStart; push_cast; linarith only [hΔ]
+  exact ⟨hview i B hB hwarm hBN y j q e ℓ hj hy he hc ht, expiry, hl, by omega, by omega⟩
 
 end Consensus.EpbsGoldilocks
 
