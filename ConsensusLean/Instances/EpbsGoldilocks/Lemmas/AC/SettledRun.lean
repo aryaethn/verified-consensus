@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledEvent
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledForward
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.OwnHeadProvenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AttestDuty
@@ -47,7 +48,47 @@ theorem gossip_final (r : (epbsSystem ep V).Run) (v : V) {s : Nat}
   · rw [List.mem_singleton.mp hmc]
     exact finalCand_iff.mpr (Or.inr (Or.inr (Or.inl rfl)))
 
+/-- **A selected draining duty** whose act empties the forwards and leaves a final node with
+safe candidates leaves, after its records, a final node whose forwards all name messages. -/
+theorem dutyStep_final_msg (r : (epbsSystem ep V).Run) (v : V) {s : Nat}
+    (nd : Model.Node (protoOf (epbsFamily ep) r.1)) (d : Duty)
+    (hk : r.2.ownKey v ∈ r.2.sel ((protoOf (epbsFamily ep) r.1).role d))
+    (hF : FinalOK s (Family.act nd.st d).1)
+    (hc : ∀ c ∈ (Family.act nd.st d).2, DrainCand (Family.act nd.st d).1 c.1)
+    (hf : (Family.act nd.st d).1.forwards = []) :
+    FinalOK s (r.2.dutyStep v nd d).1.st ∧ MsgFwd (r.2.dutyStep v nd d).1.st := by
+  rw (config := {transparency := .default}) [r.2.dutyStep_eq]
+  simp only [hk, ↓reduceIte]
+  refine final_releaseAll_msg r v s _ _ hF (fun o ho => ?_) (msgFwd_of_nil hf)
+  obtain ⟨m, cs, hmc, -, -, rfl⟩ := r.2.mem_signedCandidate.mp ho
+  exact (hc (m, cs) hmc).finalCand
+
+/-- **Gossip records** keep a final node final with every forward naming a message. -/
+theorem gossip_final_msg (r : (epbsSystem ep V).Run) (v : V) {s : Nat}
+    (nd : Model.Node (protoOf (epbsFamily ep) r.1)) (t : Time) (hF : FinalOK s nd.st)
+    (hm : MsgFwd nd.st) :
+    FinalOK s (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+      (gossipCandidates (protoOf (epbsFamily ep) r.1) nd.st t)).1.st ∧
+    MsgFwd (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+      (gossipCandidates (protoOf (epbsFamily ep) r.1) nd.st t)).1.st := by
+  refine final_releaseAll_msg r v s nd _ hF (fun o ho => ?_) hm
+  obtain ⟨mc, hmc, rfl⟩ := mem_gossipCandidates.mp ho
+  change mc ∈ (if nd.st.relay.isEmpty then [] else [(.data .forwarded, nd.st.relay)]) at hmc
+  split at hmc
+  · cases hmc
+  · rw [List.mem_singleton.mp hmc]
+    exact finalCand_iff.mpr (Or.inr (Or.inr (Or.inl rfl)))
+
 variable {p : Model.Public}
+
+theorem gossip_final_msg' (r : (epbsSystem ep V).Run) (v : V) {s : Nat}
+    (nd : Model.Node (protoOf (epbsFamily ep) r.1)) (t : Time)
+    (h : FinalOK s nd.st ∧ MsgFwd nd.st) :
+    FinalOK s (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+      (gossipCandidates (protoOf (epbsFamily ep) r.1) nd.st t)).1.st ∧
+    MsgFwd (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd
+      (gossipCandidates (protoOf (epbsFamily ep) r.1) nd.st t)).1.st :=
+  gossip_final_msg r v nd t h.1 h.2
 
 /-- A time of slot `s` is before the start of slot `s + 1`. -/
 theorem lt_slotStart (L : Local ep p) {t : Time} {s : Nat} (h : (params L).slot t = s) :
@@ -92,11 +133,12 @@ theorem deliver_final (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid 
     (hn : AC.NodeChain (sp := params nd.st) nd.st.node)
     (hl : AC.LockSlot (sp := params nd.st) s nd.st.node)
     (hG₀ : nd.st.time < 4 * r.1.ΔAC * (s + 1 : Nat)) :
-    FinalOK s (r.2.deliver nd v o t).1.st := by
+    FinalOK s (r.2.deliver nd v o t).1.st ∧ MsgFwd (r.2.deliver nd v o t).1.st := by
   have H := (lockSlot_lift (ep := ep) (p := Model.pubOf r.1) (fun _ => True) s).toStep
   rw (config := {transparency := .default}) [r.2.deliver_eq]
-  apply gossip_final
-  change FinalOK s (r.2.runDuties v _ [.receive t, .release]).1.st
+  apply gossip_final_msg'
+  change FinalOK s (r.2.runDuties v _ [.receive t, .release]).1.st ∧
+    MsgFwd (r.2.runDuties v _ [.receive t, .release]).1.st
   rw (config := {transparency := .default}) [r.2.runDuties_cons, r.2.runDuties_cons,
     r.2.runDuties_nil]
   dsimp only
@@ -120,7 +162,7 @@ theorem deliver_final (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid 
   have hF₂ := dutyStep_final r v nd₁ (.receive t) hkL hF₁ hc₁
   obtain ⟨hF₃, hc₃⟩ := release_final H (invG_of_final hF₂) (good_of_final hF₂)
     (finalOK_iff.mp hF₂).2.2.1 (finalOK_iff.mp hF₂).2.2.2.1 (finalOK_iff.mp hF₂).2.2.2.2.1
-  exact dutyStep_final r v _ .release hkB hF₃ hc₃
+  exact dutyStep_final_msg r v _ .release hkB hF₃ hc₃ rfl
 
 /-! ## Ticks -/
 
@@ -268,7 +310,8 @@ theorem attest_flags (L : Local ep p) :
 theorem tail_final {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V).Run)
     (hv : (epbsSystem ep V).Valid r) (v : V) {s : Nat} {t : Time}
     (nd : Model.Node (protoOf (epbsFamily ep) r.1)) (h : Pre s t nd.st) :
-    FinalOK s (r.2.runDuties v nd [.receive t, .release, .attest, .retry]).1.st := by
+    FinalOK s (r.2.runDuties v nd [.receive t, .release, .attest, .retry]).1.st ∧
+      MsgFwd (r.2.runDuties v nd [.receive t, .release, .attest, .retry]).1.st := by
   have H := (lockSlot_lift (ep := ep) (p := Model.pubOf r.1) (fun _ => True) s).toStep
   rw (config := {transparency := .default}) [r.2.runDuties_cons, r.2.runDuties_cons,
     r.2.runDuties_cons, r.2.runDuties_cons, r.2.runDuties_nil]
@@ -314,7 +357,7 @@ theorem tail_final {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V)
   -- retry
   obtain ⟨-, hq₃, -, hh₃, hs₃, -⟩ := finalOK_iff.mp hF₃
   obtain ⟨hF₄', hc₄⟩ := retry_final H (invG_of_final hF₃) (good_of_final hF₃) hq₃ hf₃.2.1 hh₃ hs₃
-  exact dutyStep_final r v nd₃ .retry (hsel .localDuty rfl) hF₄' hc₄
+  exact dutyStep_final_msg r v nd₃ .retry (hsel .localDuty rfl) hF₄' hc₄ rfl
 
 /-- The start of the slot of a time from `0` on. -/
 theorem ts_slot (L : Local ep p) {t : Time} (ht : 0 ≤ t) :
@@ -474,27 +517,27 @@ theorem tick_final {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V)
     (hin : nd.st.inbox = []) (hob : nd.st.outbox = []) (hq : QuietRelease { nd.st with time := t })
     (hps : PendSlot { nd.st with time := t }) (hh : Headers nd.st)
     (hn : AC.NodeChain (sp := params nd.st) nd.st.node)
-    (hl : AC.LockSlot (sp := params nd.st) s nd.st.node) :
-    FinalOK s (r.2.tick nd v t).1.st := by
+    (hl : AC.LockSlot (sp := params nd.st) s nd.st.node) (hm : MsgFwd nd.st) :
+    FinalOK s (r.2.tick nd v t).1.st ∧ MsgFwd (r.2.tick nd v t).1.st := by
   obtain ⟨hF₀, hP₀⟩ := clock_final (mempool r.2.inbox v t) hs hin hob hq hps hh hn hl
   cases hw : r.1.awake v t
-  · rw [r.2.tick_of_asleep nd v t hw]; exact hF₀
+  · rw [r.2.tick_of_asleep nd v t hw]; exact ⟨hF₀, msgFwd_iff.mpr fun f hf => msgFwd_iff.mp hm f hf⟩
   rw [r.2.tick_of_awake nd v t hw]
-  apply gossip_final
+  apply gossip_final_msg'
   set nd₀ : Model.Node (protoOf (epbsFamily ep) r.1) :=
     ⟨(protoOf (epbsFamily ep) r.1).clock nd.st t (mempool r.2.inbox v t), nd.seen⟩
   have hsel : r.2.ownKey v ∈ r.2.sel .localDuty := by
     rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
     exact Finset.mem_univ _
   have hΔ := (Model.pubOf r.1).ΔAC_pos
-  change FinalOK s (r.2.runDuties v nd₀ ([.tick t] ++
+  change (fun X => FinalOK s X ∧ MsgFwd X) (r.2.runDuties v nd₀ ([.tick t] ++
     (if t > 0 ∧ t % (4 * r.1.ΔAC) = 0 then [.propose (t / (4 * r.1.ΔAC)).toNat] else []) ++
     (if t % (4 * r.1.ΔAC) = 2 * r.1.ΔAC then [.offer ((t / (4 * r.1.ΔAC)).toNat + 1)] else []) ++
     [.receive t, .release, .attest, .retry])).1.st
   have htick := dutyStep_pre r v nd₀ (.tick t) hP₀ (tick_pre hP₀).1 (tick_pre hP₀).2
   split_ifs with hp ho ho
   · exfalso; rw [hp.2] at ho; linarith
-  · change FinalOK s (r.2.runDuties v nd₀ (.tick t :: .propose _ ::
+  · change (fun X => FinalOK s X ∧ MsgFwd X) (r.2.runDuties v nd₀ (.tick t :: .propose _ ::
       [.receive t, .release, .attest, .retry])).1.st
     rw (config := {transparency := .default}) [r.2.runDuties_cons, r.2.runDuties_cons]
     dsimp only
@@ -503,7 +546,7 @@ theorem tick_final {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V)
     obtain ⟨hF₁', hc₁⟩ := tick_slotStart_final hF₀ hts
     have hF₁ := dutyStep_final r v nd₀ (.tick t) hsel hF₁' hc₁
     exact tail_final r hv v _ (propose_pre r v _ _ htick hF₁)
-  · change FinalOK s (r.2.runDuties v nd₀ (.tick t :: .offer _ ::
+  · change (fun X => FinalOK s X ∧ MsgFwd X) (r.2.runDuties v nd₀ (.tick t :: .offer _ ::
       [.receive t, .release, .attest, .retry])).1.st
     rw (config := {transparency := .default}) [r.2.runDuties_cons, r.2.runDuties_cons]
     dsimp only
@@ -514,7 +557,7 @@ theorem tick_final {V : Type} [Fintype V] [DecidableEq V] (r : (epbsSystem ep V)
       linarith
     exact tail_final r hv v _ (dutyStep_pre r v _ _ htick (offer_pre htick hd _).1
       (offer_pre htick hd _).2)
-  · change FinalOK s (r.2.runDuties v nd₀ (.tick t ::
+  · change (fun X => FinalOK s X ∧ MsgFwd X) (r.2.runDuties v nd₀ (.tick t ::
       [.receive t, .release, .attest, .retry])).1.st
     rw (config := {transparency := .default}) [r.2.runDuties_cons]
     dsimp only

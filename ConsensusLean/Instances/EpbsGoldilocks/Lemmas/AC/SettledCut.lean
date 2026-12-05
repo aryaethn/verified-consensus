@@ -138,17 +138,17 @@ theorem PendSlot.later {L U : Local ep p} (h : PendSlot L) (hp : U.pending ⊆ L
 above the clock's slot, and the lock-slot bound at the clock's slot. -/
 def CutOK (L : Local ep p) : Prop :=
   L.outbox = [] ∧ QuietRelease L ∧ PendSlot L ∧
-    AC.LockSlot (sp := params L) ((params L).slot L.time) L.node
+    AC.LockSlot (sp := params L) ((params L).slot L.time) L.node ∧ MsgFwd L
 
 theorem cutOK_iff {L : Local ep p} : CutOK L ↔ L.outbox = [] ∧ QuietRelease L ∧ PendSlot L ∧
-    AC.LockSlot (sp := params L) ((params L).slot L.time) L.node := Iff.rfl
+    AC.LockSlot (sp := params L) ((params L).slot L.time) L.node ∧ MsgFwd L := Iff.rfl
 
 /-- The clock-moved state of a cut state is quiet and its deferred items stay in slot. -/
 theorem CutOK.at_time {L : Local ep p} (h : CutOK L) (hh : Headers L) {t : Time}
     (ht : L.time ≤ t) :
     QuietRelease { L with time := t } ∧ PendSlot { L with time := t } ∧
       AC.LockSlot (sp := params L) ((params L).slot t) L.node := by
-  obtain ⟨-, hq, hps, hl⟩ := cutOK_iff.mp h
+  obtain ⟨-, hq, hps, hl, -⟩ := cutOK_iff.mp h
   refine ⟨hq.later rfl ht rfl rfl rfl rfl (fun hs => ?_) (blocks_slot_le hh hl),
     hps.later (fun _ h => h) ht, lockSlot_mono hl (params_slot_mono L ht)⟩
   change (params L).slot t = (params L).slot L.time at hs
@@ -204,7 +204,8 @@ theorem cutOK_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r)
   induction i with
   | zero =>
     refine cutOK_iff.mpr ⟨rfl, quiet_of_noBlock (fun e he _ => ?_),
-      pendSlot_iff.mpr (fun e he => by cases he), AC.lockSlot_init _ _ rfl⟩
+      pendSlot_iff.mpr (fun e he => by cases he), AC.lockSlot_init _ _ rfl,
+      msgFwd_of_nil rfl⟩
     change e ∈ [_] at he
     rw [List.mem_singleton.mp he]
     rfl
@@ -248,8 +249,8 @@ theorem cutOK_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r)
         simp only [Run.step, Function.update_self]
         obtain ⟨hq, hps, hl⟩ := ih.at_time hh hle
         have hF := tick_final r hv v nd t ((key_time_queuedHeads r hv v hil.le).2.1.trans hle) rfl
-          hin (cutOK_iff.mp ih).1 hq hps hh hn hl
-        obtain ⟨hob, hqF, -, -, hsF, -, hlF⟩ := finalOK_iff.mp hF
+          hin (cutOK_iff.mp ih).1 hq hps hh hn hl (cutOK_iff.mp ih).2.2.2.2
+        obtain ⟨hob, hqF, -, -, hsF, -, hlF⟩ := finalOK_iff.mp hF.1
         have hpF := r.2.tick_invariant (fun L => PendSlot L ∧ L.time ≤ t) nd v t
           (fun s d hd hs => act_pendSlot hs d fun t' ht' => by
             subst ht'
@@ -258,7 +259,7 @@ theorem cutOK_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r)
             simp at hd
             exact hd)
           (fun s o ds _ hs => record_pendSlot hs o ds) ⟨hps.of_sub (fun x hx => hx) rfl, le_rfl⟩
-        exact cutOK_iff.mpr ⟨hob, hqF, hpF.1, hsF ▸ hlF⟩
+        exact cutOK_iff.mpr ⟨hob, hqF, hpF.1, hsF ▸ hlF, hF.2⟩
       | deliver w o t =>
         change w = v at hw
         subst w
@@ -266,7 +267,7 @@ theorem cutOK_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r)
         obtain ⟨hq, hps, hl⟩ := ih.at_time hh hle
         have hF := deliver_final r hv v nd o t rfl hin (cutOK_iff.mp ih).1 hq hps hh hn hl
           (lt_of_le_of_lt hle (lt_slotStart nd.st rfl))
-        obtain ⟨hob, hqF, -, -, hsF, -, hlF⟩ := finalOK_iff.mp hF
+        obtain ⟨hob, hqF, -, -, hsF, -, hlF⟩ := finalOK_iff.mp hF.1
         have hpF := r.2.deliver_invariant (fun L => PendSlot L ∧ L.time ≤ t) nd v o t
           (fun s d hd hs => act_pendSlot hs d fun t' ht' => by
             subst ht'
@@ -275,17 +276,18 @@ theorem cutOK_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r)
             exact hd)
           (fun s o ds _ hs => record_pendSlot hs o ds)
           ⟨(cutOK_iff.mp ih).2.2.1.of_sub (fun x hx => hx) rfl, hle⟩
-        exact cutOK_iff.mpr ⟨hob, hqF, hpF.1, hsF ▸ hlF⟩
+        exact cutOK_iff.mpr ⟨hob, hqF, hpF.1, hsF ▸ hlF, hF.2⟩
       | restart w u =>
         change w = v at hw
         subst w
         simp only [Run.step, Function.update_self]
-        obtain ⟨-, hq, -, hl⟩ := cutOK_iff.mp ih
+        obtain ⟨-, hq, -, hl, hm⟩ := cutOK_iff.mp ih
         have hblk : (eraseState nd.st.node.ac).blocks = nd.st.node.ac.blocks :=
           congrArg State.blocks hh.eraseState_eq
         refine cutOK_iff.mpr ⟨rfl, hq.later rfl hle rfl rfl rfl hblk (fun _ => ?_)
           (blocks_slot_le hh hl), pendSlot_iff.mpr (fun e he => by cases he),
-          lockSlot_mono (AC.lockSlot_keep hl rfl rfl) (params_slot_mono nd.st hle)⟩
+          lockSlot_mono (AC.lockSlot_keep hl rfl rfl) (params_slot_mono nd.st hle),
+          msgFwd_iff.mpr fun f hf => msgFwd_iff.mp hm f hf⟩
         intro x hx
         simp [State.headView, Pool.read] at hx
         obtain ⟨⟨y, hy, -⟩, -⟩ := hx
@@ -296,6 +298,12 @@ theorem cutOK_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r)
 theorem outbox_nil_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r) (v : V)
     (i : Nat) : (Reads.atCut r v i).outbox = [] :=
   (cutOK_iff.mp (cutOK_atCut r hv v i)).1
+
+/-- **Every queued forward names a message at every event cut**: a block forward queued in an
+event is drained in that event. -/
+theorem forwards_msg_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r) (v : V)
+    (k : Nat) : ∀ f ∈ (Reads.atCut r v k).forwards, f.2.1 ≠ none :=
+  msgFwd_iff.mp (cutOK_iff.mp (cutOK_atCut r hv v k)).2.2.2.2
 
 /-- **The release step is quiet at every event cut.** -/
 theorem quietRelease_atCut (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r) (v : V)

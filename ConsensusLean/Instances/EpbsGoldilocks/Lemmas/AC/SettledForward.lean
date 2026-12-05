@@ -1,5 +1,5 @@
 module
-public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledRun
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledSuffix
 import ConsensusLean.Lemmas.Model.Candidates
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Handlers
@@ -224,6 +224,14 @@ theorem recordOwn_fwdStep (L : Local ep p) (o : Object p.n) (ds : List (Item p.n
 
 /-! ## Final records -/
 
+/-- Every queued forward names a message. -/
+def MsgFwd (L : Local ep p) : Prop := ∀ f ∈ L.forwards, f.2.1 ≠ none
+
+theorem msgFwd_iff {L : Local ep p} : MsgFwd L ↔ ∀ f ∈ L.forwards, f.2.1 ≠ none := Iff.rfl
+
+theorem msgFwd_of_nil {L : Local ep p} (h : L.forwards = []) : MsgFwd L := fun f hf => by
+  rw [h] at hf; cases hf
+
 /-- **A record on a final node** keeps its FG tree and queues only forwards that name a
 message. -/
 theorem final_record_fwd {s : Nat} {L : Local ep p} (hF : FinalOK s L) (o : Object p.n)
@@ -307,6 +315,16 @@ theorem gossip_final_fwd (r : (epbsSystem ep V).Run) (v : V) {s : Nat}
   · cases hmc
   · rw [List.mem_singleton.mp hmc]
     exact finalCand_iff.mpr (Or.inr (Or.inr (Or.inl rfl)))
+
+/-- The records of final candidates on a final node keep every queued forward naming a
+message. -/
+theorem final_releaseAll_msg (r : (epbsSystem ep V).Run) (v : V) (s : Nat)
+    (nd : Model.Node (protoOf (epbsFamily ep) r.1)) (cs : List (Object (Fintype.card V)))
+    (hF : FinalOK s nd.st) (hc : ∀ c ∈ cs, FinalCand nd.st c) (hm : MsgFwd nd.st) :
+    FinalOK s (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd cs).1.st ∧
+      MsgFwd (releaseAll (protoOf (epbsFamily ep) r.1) r.2.hash (r.2.ownKey v) nd cs).1.st := by
+  obtain ⟨h1, -, h3⟩ := final_releaseAll_fwd r v s nd cs hF hc
+  exact ⟨h1, fun f hf => (h3 f hf).elim (hm f) id⟩
 
 end Consensus.EpbsGoldilocks.Family
 
