@@ -11,41 +11,43 @@ open Goldilocks.AsChainShape (Setup schema)
 variable (S : Setup) (A : ContractAssumptions S) (V : Type) [Fintype V] [DecidableEq V]
   (cfg : AsChainShape.AdapterConfig V) (C : Valset.Advertisement V) (K : DynamicContract S A)
 
-local notation "base" => K.toCapabilityContract.base
-local notation "F.shape" => Valset.DynamicShapeAdapter.shape (AsChainShape.dynamicAdapter S cfg C)
-local notation "F.interface" =>
-  Valset.DynamicShapeAdapter.interface (AsChainShape.dynamicAdapter S cfg C)
-local notation "base.params.α" => K.toCapabilityContract.base.params.α
-local notation "base.params.latency" => K.toCapabilityContract.base.params.latency
-
 /-- Full chain-claim assembly, including weighted accountability, belongs to the endpoint. -/
 def ChainClaims : Prop :=
+  let F := AsChainShape.dynamicAdapter S cfg C
+  let base := K.toCapabilityContract.base
   DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
     Valset.DynamicChainClaims (F.shape M) M (F.interface M) base
 
 def OutputValid : Prop :=
+  let F := AsChainShape.dynamicAdapter S cfg C
   DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
     (Sys (F.shape M) V).HoldsAlways fun r =>
       ∀ cap g, schema.output cap = some g → Shape.OutputValid r.2 g
 
 def Nested : Prop :=
+  let F := AsChainShape.dynamicAdapter S cfg C
   DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
     ∀ c₁ c₂ g₁ g₂, c₁.rank < c₂.rank → schema.output c₁ = some g₁ →
       schema.output c₂ = some g₂ → (Sys (F.shape M) V).HoldsAlways fun r =>
         (chainTrace r.2).Nested g₁ g₂
 
 def FinalMonotone : Prop :=
+  let F := AsChainShape.dynamicAdapter S cfg C
   DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
     ∀ g, schema.output .final = some g → (Sys (F.shape M) V).HoldsAlways fun r =>
       (chainTrace r.2).Monotone g 0
 
 /-- Common-source weighted accountability, with the original unconditional Holds excuse. -/
 def Accountable : Prop :=
+  let F := AsChainShape.dynamicAdapter S cfg C
+  let base := K.toCapabilityContract.base
   DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
     ∀ g, schema.output .final = some g → (Sys (F.shape M) V).Holds (fun _ => True)
       (fun r => Valset.AccountablySafe _ M (F.interface M) r base.params.α g)
 
 def HealthyLive : Prop :=
+  let F := AsChainShape.dynamicAdapter S cfg C
+  let base := K.toCapabilityContract.base
   DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
     let sys := Sys (F.shape M) V
     ∀ cap g, schema.output cap = some g → ∀ idx gst, sys.Holds
@@ -57,6 +59,8 @@ def HealthyLive : Prop :=
         (base.params.latency cap idx))
 
 def SleepySafe : Prop :=
+  let F := AsChainShape.dynamicAdapter S cfg C
+  let base := K.toCapabilityContract.base
   DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
     let sys := Sys (F.shape M) V
     ∀ cap g, (cap = .available ∨ cap = .stable) → schema.output cap = some g → sys.Holds
@@ -65,6 +69,8 @@ def SleepySafe : Prop :=
       (fun r => (chainTrace r.2).ReadySafe (sys.cDur base r) g 0)
 
 def SleepyLive : Prop :=
+  let F := AsChainShape.dynamicAdapter S cfg C
+  let base := K.toCapabilityContract.base
   DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
     let sys := Sys (F.shape M) V
     ∀ cap g, (cap = .available ∨ cap = .stable) → schema.output cap = some g →
@@ -75,6 +81,8 @@ def SleepyLive : Prop :=
         (fun r => ProposalLiveReady r.2 (sys.cDur base r) g 0 (base.params.latency cap idx))
 
 def HealedSafe : Prop :=
+  let F := AsChainShape.dynamicAdapter S cfg C
+  let base := K.toCapabilityContract.base
   DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
     let sys := Sys (F.shape M) V
     ∀ cap g, (cap = .available ∨ cap = .stable) → schema.output cap = some g →
@@ -86,6 +94,8 @@ def HealedSafe : Prop :=
         (fun r => (chainTrace r.2).ReadySafe (sys.cDur base r) g (sys.heal base cap idx gst r))
 
 def Persists : Prop :=
+  let F := AsChainShape.dynamicAdapter S cfg C
+  let base := K.toCapabilityContract.base
   DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
     let sys := Sys (F.shape M) V
     ∀ g, schema.output .stable = some g → ∀ T b₀ b₁, sys.Holds
@@ -97,6 +107,8 @@ def Persists : Prop :=
 /-- A final read at least as fresh as the query, by one reserved final-latency
 interval. The reader, cut, slot time, horizon and readiness are all actual run data. -/
 def FinalProgress : Prop :=
+  let F := AsChainShape.dynamicAdapter S cfg C
+  let base := K.toCapabilityContract.base
   DynamicPremises S A V cfg C K → ∀ M ∈ C.supports,
     let sys := Sys (F.shape M) V
     ∀ gst idx, sys.Holds
