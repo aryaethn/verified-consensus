@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.FinalHealHorizon
 import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute
@@ -93,6 +94,32 @@ theorem final_window_duties {X : ℕ+} {start t stop : Time}
   have hu0 : 0 ≤ G.slotTime u := mul_nonneg (Int.natCast_nonneg _) G.slotLen_pos.le
   have hub : G.slotTime u ≤ r.2.horizon := le_trans (le_add_of_nonneg_right hΔ.le) huH
   exact ⟨⟨(hgrid u) ▸ hu0, (hgrid u) ▸ hub, (hgrid u) ▸ hr⟩, hh⟩
+
+/-- A scheduled ready duty with a full delay left in the horizon supplies an actual
+honest proposal at that slot. -/
+theorem final_anchor_proposal (hv : (epbsSystem ep V).Valid r) {s : Nat} (hs : 0 < s)
+    (hh : slotStart r s + r.1.ΔAC ≤ r.2.horizon)
+    (duty : HonestReadyIn r.2.point r.2.key (fun u => r.2.sel (.proposer u))
+      s ((epbsSystem ep V).cDur (epbsContract ep) r) (slotStart r s) r.1.ΔAC) :
+    ∃ i B, HonestProposal r i B ∧ B.slot = s ∧ B.root ≠ ep.genesisRoot ∧
+      ReadyRead ep r (r.2.key B.proposer) (slotStart r s) := by
+  obtain ⟨⟨k, hk⟩, allReady⟩ := duty
+  obtain ⟨ready, honest⟩ := allReady k hk
+  have h0 : 0 ≤ slotStart r s :=
+    mul_nonneg (Int.mul_nonneg (by decide) r.1.ΔAC_pos.le) (Int.natCast_nonneg _)
+  have hready : ReadyRead ep r (r.2.key k) (slotStart r s) :=
+    ⟨h0, (le_add_of_nonneg_right r.1.ΔAC_pos.le).trans hh, ready⟩
+  obtain ⟨i, B, proposed, signer, slot⟩ := exists_proposed_of_ready hs hk hv hready
+  have hroot : B.root ≠ ep.genesisRoot := by
+    obtain ⟨_, o, _, item, _, _, hB⟩ := proposed
+    rw [hB]
+    change Wire.taggedRoot ep.genesisRoot (r.2.hash item) ≠ ep.genesisRoot
+    unfold Wire.taggedRoot
+    split_ifs <;> omega
+  change r.2.point.HonestAt (r.2.key k) (min (slotStart r s + r.1.ΔAC) r.2.horizon) at honest
+  rw [min_eq_left hh] at honest
+  exact ⟨i, B, ⟨proposed, by simpa only [signer, slot] using honest⟩, slot, hroot,
+    signer.symm ▸ hready⟩
 
 /-- Reuse the available reset supplier: a singleton query ending by heal can be
 extended to a final-pattern query using the horizon through the fourth anchor. -/
