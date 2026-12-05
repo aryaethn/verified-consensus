@@ -16,6 +16,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Votes
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Trace
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
@@ -689,6 +690,72 @@ theorem oldBlock_accepted_before_first_call (hv : (epbsSystem ep V).Valid r)
   obtain ⟨u, hu, hut⟩ := Family.stored_block_entry hv y hke hkj (Family.accept_tree hv hA)
   exact ⟨k, hkj, hA, hlt, u, hut.trans_lt hlt, hu⟩
 
+/-- At an awake tick's first call, a target above the finalized tip is in the
+logged frame once it is in the receiver's store. Recover the local ancestry by
+following the held child's parent, using clean-run root uniqueness. -/
+private theorem mem_tick_frame_of_ancestor (hv : (epbsSystem ep V).Valid r)
+    (clean : ¬ (epbsSystem ep V).Excuse r) {y : V} {j : Nat} {t : Time}
+    {B : Beacon (Fintype.card V)} {use : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
+    (huse : (eventLog r y j)[0]? = some use) (hcut : use.cut = .ac ℓ)
+    (hB : B ∈ (Reads.atCut r y j).node.fg.tree)
+    (ha : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B) :
+    B ∈ ℓ.frame.tree := by
+  have hsel : r.2.ownKey y ∈ r.2.sel .localDuty := by
+    rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+    exact Finset.mem_univ _
+  have hlog := eventLog_tick_first r y j t he haw hsel
+  rw [List.head?_eq_getElem?, huse] at hlog
+  rw [Option.some.inj hlog] at hcut
+  cases hcut
+  change B ∈ (Reads.atCut r y j).node.fg.toFrame.tree
+  refine ⟨hB, ?_⟩
+  let S := (Reads.atCut r y j).node.fg
+  have hcoh := FGProjection.RunCuts.held_coherent r hv clean (fun _ h => h)
+  have hlocal {X Y : Beacon (Fintype.card V)} (h : Goldilocks.Anc (HonestBlocks r) X Y)
+      (hY : Y ∈ S.tree) : S.Anc X Y := by
+    induction h with
+    | refl => exact .refl
+    | tail _ hYC ih =>
+      have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
+      rcases ((Goldilocks.Store.accepted_tree _ _ _ _ hreach).2.2.2 _ hY).cases_tail with
+        hg | ⟨Z, _, hZ⟩
+      · exact absurd hYC.2.2 (by rw [hg]; simp [Goldilocks.Params.genesisBlock])
+      · obtain ⟨z, k, _, _, _, _, _, hP⟩ := hYC.1
+        obtain rfl : Z = _ := hcoh.1 (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨y, j, hZ.1⟩)
+          (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨z, k, hP⟩)
+          (Option.some.inj (hZ.2.2.symm.trans hYC.2.2))
+        exact (ih hZ.1).tail hZ
+  exact hlocal ha hB
+
+/-- A genesis target is already stamped at initialization; any other honest
+target enters the gate's store and AC pool by the pre-stop relay deadline. -/
+private theorem oldBlock_at_first_call (hv : (epbsSystem ep V).Valid r)
+    {x y : V} {j : Nat} {b₀ T w : Time} {B : Beacon (Fintype.card V)}
+    {use : LogEntry (Family.params (Reads.atCut r y j))} (pre : ACServiceBefore r b₀)
+    (source : B ∈ (Reads.atCut r x 0).node.fg.tree ∨ ∃ i,
+      r.2.point.HonestAt x (evtTime r i) ∧ AcceptAt r x i B ∧ 0 ≤ evtTime r i ∧ evtTime r i ≤ T)
+    (huse : (eventLog r y j)[0]? = some use) (honest : r.2.point.HonestAt y (evtTime r j))
+    (restart : ∀ u, lastRestart r y j = some u → u ≤ w) (hw : 0 ≤ w)
+    (stop : max T w + r.1.ΔAC ≤ b₀) (call : max T w + r.1.ΔAC ≤ evtTime r j)
+    (ha : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B) :
+    B ∈ (Reads.atCut r y j).node.fg.tree ∧ ∃ u < max T w + r.1.ΔAC,
+      (eraseBlock B, u) ∈ (Reads.atCut r y j).node.ac.blocks := by
+  rcases source with hg | ⟨i, hi⟩
+  · have hy : B ∈ (Reads.atCut r y 0).node.fg.tree := hg
+    obtain ⟨u, hu⟩ := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r y 0)).1 B hy
+    change (eraseBlock B, u) ∈ [((Family.params (Reads.atCut r y 0)).toParams.genesisBlock
+      (epbsAC (Family.params (Reads.atCut r y 0))).genesisPayload, (0 : Time))] at hu
+    have hu0 : u = 0 := (Prod.mk.inj (List.mem_singleton.mp hu)).2
+    subst u
+    have hpos := add_pos_of_nonneg_of_pos (hw.trans (le_max_right T w)) r.1.ΔAC_pos
+    exact ⟨Family.fg_blocks_mono hv y (Nat.zero_le j) hy, 0, hpos,
+      Family.blocks_persist hv y (Nat.zero_le j) hu⟩
+  · obtain ⟨k, hk, hA, _, u, hu, hb⟩ := oldBlock_accepted_before_first_call hv pre hi huse honest
+      restart stop call ha
+    exact ⟨Family.fg_blocks_mono hv y hk (Family.accept_tree hv hA), u, hu, hb⟩
+
 open Classical in
 /-- A binding envelope retained before the service deadline gives the strict
 `tryHead` test for one FULL ancestor. The retained stamp bounds the earliest
@@ -785,27 +852,33 @@ theorem tick_first_payload_state (hv : (epbsSystem ep V).Valid r)
 
 /-- Resolve a retained honest ballot at the early cutoff of a later call. -/
 theorem head_in_early_view_of_outage_service (hv : (epbsSystem ep V).Valid r)
-    {b₀ : Time} (pre : ACServiceBefore r b₀) {x y : V} {i j s : Nat} {t w c T : Time}
+    (clean : ¬ (epbsSystem ep V).Excuse r)
+    {b₀ : Time} (pre : ACServiceBefore r b₀) {x y : V} {j s : Nat} {t w c T : Time}
     {B : Beacon (Fintype.card V)} {v : HeadVote (Fintype.card V)}
-    {use : LogEntry (Family.params (Reads.atCut r y j))} {f : Frame (Fintype.card V)}
+    {use : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
     (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
-    (huse : (eventLog r y j)[0]? = some use) (honest : r.2.point.HonestAt y (evtTime r j))
-    (restart : ∀ u, lastRestart r y j = some u → u ≤ w)
+    (huse : (eventLog r y j)[0]? = some use) (hcut : use.cut = .ac ℓ)
+    (honest : r.2.point.HonestAt y (evtTime r j))
+    (restart : ∀ u, lastRestart r y j = some u → u ≤ w) (hw : 0 ≤ w)
     (stop : max T w + r.1.ΔAC ≤ b₀) (early : max T w + r.1.ΔAC ≤ c) (call : c ≤ evtTime r j)
-    (source : r.2.point.HonestAt x (evtTime r i) ∧ AcceptAt r x i B ∧
-      0 ≤ evtTime r i ∧ evtTime r i ≤ T)
+    (source : B ∈ (Reads.atCut r x 0).node.fg.tree ∨ ∃ i,
+      r.2.point.HonestAt x (evtTime r i) ∧ AcceptAt r x i B ∧ 0 ≤ evtTime r i ∧ evtTime r i ≤ T)
     (ha : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B)
-    (hs : v.slot = s) (hB : B ∈ f.tree) (hroot : B.root = v.target.root)
+    (hs : v.slot = s) (hroot : B.root = v.target.root)
     (hslot : B.slot ≤ s) (hpending : B.slot = s → v.target.status = .pending)
     (hsigner : r.2.point.HonestAt (r.2.key v.signer) (r.2.cutTime j))
     (hvote : ∃ d ≤ c, RetainedBefore use.acPre (.head v) d)
+    (consume : ∀ P : Envelope (Fintype.card V), B ∈ ℓ.frame.tree → P.Binds B id →
+      Consumes use (evtTime r j) (.envelope P))
     (full : v.target.status = .full → ∃ z k P, P.Binds B id ∧
-      Consumes use (evtTime r j) (.envelope P) ∧
       r.2.point.HonestAt z (evtTime r k) ∧ SendOrAdmitAt r z k (.envelope P) ∧
       0 ≤ evtTime r k ∧ evtTime r k ≤ T) :
-    v ∈ ((eraseState use.acPre).headView (eraseFrame f) s (Goldilocks.AC.ETime.of c)).support := by
-  obtain ⟨_, _, _, _, u, hu, hb⟩ := oldBlock_accepted_before_first_call hv pre source huse honest
-    restart stop (early.trans call) ha
+    v ∈ ((eraseState use.acPre).headView (eraseFrame ℓ.frame) s
+      (Goldilocks.AC.ETime.of c)).support := by
+  obtain ⟨hheld, u, hu, hb⟩ := oldBlock_at_first_call hv pre source huse honest
+    restart hw stop (early.trans call) ha
+  have hB := mem_tick_frame_of_ancestor hv clean he haw huse hcut hheld ha
   obtain ⟨_, _, hblocks, hheads⟩ := tick_first_payload_state hv he haw huse
   rw [← hblocks] at hb
   have hblock : (eraseBlock B, u) ∈ (eraseState use.acPre).blocks :=
@@ -819,9 +892,9 @@ theorem head_in_early_view_of_outage_service (hv : (epbsSystem ep V).Valid r)
   · exact ⟨eraseBlock B, ⟨B, hB, rfl⟩, hroot, hs ▸ hslot, fun h => hpending (h.trans hs)⟩
   · exact ⟨eraseBlock B, u, hblock, hroot, hu.trans_le early⟩
   · intro hf
-    obtain ⟨z, k, P, hb, hc, hsrc⟩ := full hf
-    obtain ⟨p, hp, hP⟩ := oldEnvelope_retained_before_deadline hv pre hsrc huse hc honest
-      restart stop (early.trans call)
+    obtain ⟨z, k, P, hb, hsrc⟩ := full hf
+    obtain ⟨p, hp, hP⟩ := oldEnvelope_retained_before_deadline hv pre hsrc huse (consume P hB hb)
+      honest restart stop (early.trans call)
     exact ⟨P, p, eraseBlock B, u, hP, hp.trans_le early, hblock, hroot, hb⟩
 
 private theorem preCut_of_strict_time (hv : (epbsSystem ep V).Valid r)
@@ -1181,6 +1254,32 @@ private theorem head_target_in_frame {sp : Goldilocks.AC.ACParams} {A : State sp
     | some a =>
       exact root_of_extends ⟨Φ.F, hF, rfl⟩ (Confirmation.deepest_spec h).1.1
 
+/-- The target of an honest HEAD is backed by the sender's genesis block or an
+actual acceptance no later than its cast. -/
+theorem head_tally_target_source (hv : (epbsSystem ep V).Valid r)
+    {x : V} {i : Nat} {v : HeadVote (Fintype.card V)} {q : Tally (Fintype.card V)}
+    (hq : q ∈ Reads.talliesAt r x i) (hvq : q.emittedHead = some v)
+    (hx : r.2.point.HonestAt x (evtTime r i)) :
+    ∃ B ∈ (Reads.atCut r x (i + 1)).node.fg.tree, B ∈ HonestBlocks r ∧
+      eraseBlock B ∈ q.frame.tree ∧ B.root = v.target.root ∧
+      (B ∈ (Reads.atCut r x 0).node.fg.tree ∨ ∃ k ≤ i,
+        r.2.point.HonestAt x (evtTime r k) ∧ AcceptAt r x k B ∧
+        0 ≤ evtTime r k ∧ evtTime r k ≤ evtTime r i) := by
+  obtain ⟨ev, hev, _⟩ := cast_event r hv hq hvq
+  have hi := (List.getElem?_eq_some_iff.mp hev).1
+  obtain ⟨A, self, em, hem, hm, _, _⟩ := head_cast_payload_at_next_cut r hv hq hvq
+  obtain ⟨C, hC, hCr⟩ := head_target_in_frame (cast_frame_F_mem r hv hq hvq) hem hm
+  obtain ⟨B, hB, rfl⟩ := (tally_frame_retained r.2 hv x i hi q hq).2 hC
+  refine ⟨B, hB, honestBlocks_of_cut hv ⟨hi, hx⟩ hB, hC, hCr, ?_⟩
+  rcases Family.tree_first x hB with hg | ⟨k, hk, hnot, hnew⟩
+  · exact Or.inl hg
+  have hki : k ≤ i := Nat.le_of_lt_succ hk
+  have hle := Family.evtTime_le_evtTime hv hki hi
+  obtain ⟨haccept, _⟩ := Family.new_block hv x hnot hnew
+  have he : r.2.events[k]? = some r.2.events[k] := List.getElem?_eq_some_iff.mpr ⟨haccept.1, rfl⟩
+  exact Or.inr ⟨k, hki, fun hf => hx (r.2.point.faultyAt_mono hle hf), haccept,
+    (Family.evtTime_of he).symm ▸ (hv.in_horizon _ (List.mem_of_getElem? he)).1, hle⟩
+
 /-- Source a FULL ancestor from an actual sender tally. The sender's next cut
 retains both the tally frame and the input to the HEAD readiness check. -/
 theorem full_source_of_head_tally {avail : PayloadId → Time → Prop}
@@ -1219,11 +1318,51 @@ theorem full_source_of_head_tally_run {avail : PayloadId → Time → Prop}
   · exact full_source_of_head_tally hv clean adm hq hvq hx hiT hT hC (heq ▸ .refl)
   obtain ⟨ev, hev, _⟩ := cast_event r hv hq hvq
   have hi := (List.getElem?_eq_some_iff.mp hev).1
-  obtain ⟨_, hstored⟩ := tally_frame_retained r.2 hv x i hi q hq
-  obtain ⟨A, self, em, hem, hm, _, _⟩ := head_cast_payload_at_next_cut r hv hq hvq
-  obtain ⟨B, hB, hBr⟩ := head_target_in_frame (cast_frame_F_mem r hv hq hvq) hem hm
-  obtain ⟨D, hD, rfl⟩ := hstored hB
-  exact full_source_of_run_ancestor hv clean adm hi hx hiT hT hC hpath (Ne.symm heq) ⟨D, hD, hBr⟩
+  obtain ⟨B, hB, _, _, hBr, _⟩ := head_tally_target_source hv hq hvq hx
+  exact full_source_of_run_ancestor hv clean adm hi hx hiT hT hC hpath (Ne.symm heq) ⟨B, hB, hBr⟩
+
+/-- Resolve a logged honest cast at an awake tick when FG has not pruned its
+target. The cast itself supplies the target's block and any FULL binding. -/
+theorem head_tally_in_early_view_of_outage_service {avail : PayloadId → Time → Prop}
+    (hv : (epbsSystem ep V).Valid r) (clean : ¬ (epbsSystem ep V).Excuse r)
+    (adm : Admissible ep r avail) {b₀ : Time} (pre : ACServiceBefore r b₀)
+    {x y : V} {i j : Nat} {t w c T : Time} {v : HeadVote (Fintype.card V)}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r x i)
+    (hvq : q.emittedHead = some v) (hx : r.2.point.HonestAt x (evtTime r i))
+    (hiT : evtTime r i ≤ T) (hT : T ≤ r.2.horizon)
+    {use : LogEntry (Family.params (Reads.atCut r y j))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
+    (he : r.2.events[j]? = some (.tick y t)) (haw : r.1.awake y t)
+    (huse : (eventLog r y j)[0]? = some use) (hcut : use.cut = .ac ℓ)
+    (honest : r.2.point.HonestAt y (evtTime r j))
+    (restart : ∀ u, lastRestart r y j = some u → u ≤ w) (hw : 0 ≤ w)
+    (stop : max T w + r.1.ΔAC ≤ b₀) (early : max T w + r.1.ΔAC ≤ c) (call : c ≤ evtTime r j)
+    (target : ∀ B : Beacon (Fintype.card V), B ∈ HonestBlocks r →
+      eraseBlock B ∈ q.frame.tree → B.root = v.target.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B ∧
+      B.slot ≤ v.slot ∧ (B.slot = v.slot → v.target.status = .pending))
+    (hsigner : r.2.point.HonestAt (r.2.key v.signer) (r.2.cutTime j))
+    (hvote : ∃ d ≤ c, RetainedBefore use.acPre (.head v) d)
+    (consume : ∀ B ∈ ℓ.frame.tree, ∀ P : Envelope (Fintype.card V), P.Binds B id →
+      Consumes use (evtTime r j) (.envelope P)) :
+    v ∈ ((eraseState use.acPre).headView (eraseFrame ℓ.frame) v.slot
+      (Goldilocks.AC.ETime.of c)).support := by
+  obtain ⟨B, _, hB, hframe, hroot, hsrc⟩ := head_tally_target_source hv hq hvq hx
+  obtain ⟨ha, hslot, hpend⟩ := target B hB hframe hroot
+  have hsource : B ∈ (Reads.atCut r x 0).node.fg.tree ∨ ∃ k,
+      r.2.point.HonestAt x (evtTime r k) ∧ AcceptAt r x k B ∧
+        0 ≤ evtTime r k ∧ evtTime r k ≤ T := by
+    rcases hsrc with hg | ⟨k, _, hh, hA, h₀, ht⟩
+    · exact Or.inl hg
+    · exact Or.inr ⟨k, hh, hA, h₀, ht.trans hiT⟩
+  refine head_in_early_view_of_outage_service hv clean pre he haw huse hcut honest restart hw
+    stop early call hsource ha rfl hroot hslot hpend hsigner hvote (fun P h => consume B h P) ?_
+  intro hf
+  have ht : v.target = ⟨B.root, .full⟩ := by
+    rw [hroot, ← hf]
+  obtain ⟨P, k, hb, _, hs⟩ :=
+    full_source_of_head_tally hv clean adm hq hvq hx hiT hT hB (ht ▸ .refl)
+  exact ⟨x, k, P, hb, hs⟩
 
 /-- Apply prefix safety to the logged emission of the same tally used to source
 the FULL binding. The read can be a strict ancestor of its prefix origin. -/
