@@ -17,6 +17,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordHeld
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.ReadHeadReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -131,6 +132,27 @@ theorem healedHeadCovers_of_writer_cases (hv : (epbsSystem ep V).Valid r)
   · apply pre
     intro e hej p m hw
     exact le_of_not_gt fun he => h ⟨e, hej, p, m, he, hw⟩
+
+/-- Both kinds of healed source carry their exact refined prefixes to honest
+ballots strictly after the source slot. This does not claim that a particular
+reader has admitted enough of those ballots into its output view. -/
+theorem healedSource_later_ballots (hv : (epbsSystem ep V).Valid r) [Nonempty V]
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR d z : Time} {u : Nat}
+    (hD : DrainedAt ep r g aR u z) {avail : PayloadId → Time → Prop} (hAdm : Admissible ep r avail)
+    (carry : CarriedOn r g z d z (fun _ _ => True)) {x q : Node}
+    (hx : RunExtends r x q)
+    (hq : RefinedSourceOf r (ResetSources r g z) q ∨
+      ∃ v e p m, ConfirmedEventAt r v e p q m ∧ d < evtTime r e ∧ evtTime r e ≤ z ∧
+        r.2.point.HonestAt v (evtTime r e)) :
+    ∃ m, ∀ c i, EmittedAt r c i → m < c.slot → r.2.cutTime (i + 1) ≤ z →
+      RunExtends r x c.target := by
+  rcases hq with hreset | hconf
+  · obtain ⟨l, n, hl, hql⟩ := refinedSourceOf_iff.mp hreset
+    refine ⟨l.slot, fun c i hc hs hiz => runExtends_trans (runExtends_trans hx hql) ?_⟩
+    exact resetSource_below_ballot hv hnc hD hAdm hl hc hiz hs
+  · obtain ⟨v, e, p, m, hw, hd, hez, hon⟩ := hconf
+    have hc := (carriedOn_iff.mp carry v e p q m hw hd hez hon trivial).2.1
+    exact ⟨m, fun c i he hs hiz => runExtends_trans hx (hc c i he hs hiz)⟩
 
 /-- A prefix of the raw head need not lie below the anchor. Comparability of
 the intervening writes preserves the record independently of that head path. -/
