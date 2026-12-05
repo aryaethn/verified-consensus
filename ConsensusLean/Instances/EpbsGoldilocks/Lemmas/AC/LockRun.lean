@@ -922,6 +922,32 @@ theorem nodeLift_true (ok : Object p.n → Prop) : NodeLift (ep := ep) ok (fun _
     fun _ _ _ _ _ _ => trivial, fun _ _ _ _ _ _ => trivial, fun _ _ _ _ _ => trivial,
     fun _ _ _ _ _ => trivial, fun _ _ _ _ _ _ => trivial⟩
 
+/-- **The guarded lift between two cuts.** A node invariant `Q` carried by every engine step under
+the guard `G` (`NodeStepOn`), with `ok` "a part of an object released or received in the run",
+holds at cut `i` of node `v` once it holds at an earlier cut `i₀`, when `G` holds at the time of
+every event of `v` in between and none of them is a restart of `v`. This is the event walk
+(ticks and deliveries through every duty, own record and release) for invariants that start in
+the middle of a run. -/
+theorem nodeStepOn_between {V : Type} [Fintype V] [DecidableEq V]
+    (r : (epbsSystem ep V).Run) (hv : (epbsSystem ep V).Valid r) {G : Time → Prop}
+    {Q : Local ep (pubOf r.1) → Prop}
+    (H : NodeStepOn (fun x => ∃ w τ o, (r.2.releases w o τ ∨ r.2.receives w o τ) ∧ x ∈ o.parts)
+      G Q)
+    (v : V) {i₀ i : Nat} (hle : i₀ ≤ i) (hQ : Q (Reads.atCut r v i₀))
+    (hT : ∀ j, i₀ ≤ j → j < i → ∀ e, r.2.events[j]? = some e → e.node = v → G e.time)
+    (hno : ∀ j, i₀ ≤ j → j < i → ∀ w, r.2.events[j]? ≠ some (.restart v w)) :
+    Q (Reads.atCut r v i) := by
+  have h₀ := inv_atCut r (G := fun _ => True) (Q := fun _ => True) ((nodeLift_true _).on _) v i₀
+    fun _ _ _ _ _ _ => ⟨trivial, trivial⟩
+  have base : Inv (RunOk r) Q (Reads.atCut r v i₀) := ⟨⟨hQ, h₀.1.2⟩, h₀.2⟩
+  suffices h : Inv (RunOk r) Q (Reads.atCut r v i) from h.1.1
+  induction i, hle using Nat.le_induction with
+  | base => exact base
+  | succ i hi ih =>
+    exact inv_succ_exact r hv H v i (fun e he hn => hT i hi (Nat.lt_succ_self i) e he hn)
+      (fun t he => absurd he (hno i hi (Nat.lt_succ_self i) t))
+      (ih (fun j h1 h2 => hT j h1 (by omega)) (fun j h1 h2 => hno j h1 (by omega)))
+
 section NodeChainSteps
 
 private theorem invTrue {L : Local ep p} (h : AC.NodeChain (sp := params L) L.node) :
