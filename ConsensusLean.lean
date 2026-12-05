@@ -258,6 +258,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadTranspor
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.ItemLog
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgAdmit
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgPublish
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.MsgRelease
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.Net
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OffersBacked
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.OwnBlock
