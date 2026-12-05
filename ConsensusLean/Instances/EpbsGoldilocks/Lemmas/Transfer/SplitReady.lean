@@ -213,6 +213,23 @@ theorem yes_entry_of_seat {pool : PtcPool n} {slot : Nat} {yes : Sample} {k : Fi
         exact hc (Or.inl (List.any_eq_true.mpr ⟨e, he, by simpa using hne⟩))
       · simp at h
 
+/-- **A participating seat has a pooled ballot of the slot.** -/
+theorem own_of_seat_isSome {pool : PtcPool n} {slot : Nat} {yes : Sample} {k : Fin n}
+    {cut : Time} {fb : Bool} (h : (ptcSeat pool slot yes k cut false fb).isSome) :
+    ∃ e ∈ pool, e.1.slot = slot ∧ e.1.signer = k := by
+  classical
+  have hne : (pool.filter fun e => e.1.slot == slot && e.1.signer == k) ≠ [] := by
+    intro he
+    unfold ptcSeat at h
+    simp only [he, List.any_nil, List.map_nil, List.eraseDups_nil, List.length_nil,
+      Bool.false_eq_true, ↓reduceIte] at h
+    revert h
+    split <;> simp
+  obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil _ hne
+  obtain ⟨hp, hc⟩ := List.mem_filter.mp he
+  simp only [Bool.and_eq_true, beq_iff_eq] at hc
+  exact ⟨e, hp, hc⟩
+
 /-- **A direct majority at a split has an honest YES ballot.** For the caster's split count of
 `B` at slot `s` (`AC.splitCount`, cut at the freeze of `s`): if every seat of `H` takes part,
 every participant is in `Cm`, `Cm \ H` is at most `H`, and each seat of `H` has at most one
