@@ -1,5 +1,6 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Envelopes
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -615,6 +616,43 @@ theorem AC.early_support_receipts {n : Nat} {A : State n} {Φ : Frame n} {s : Na
       obtain ⟨⟨E, u⟩, hE, hBind, hu⟩ := stamp_receipt (max_lt_iff.mp h).2
       exact ⟨E, u, hE, hu, hBind⟩
   · exact (not_top_lt h).elim
+
+open Family in
+/-- Relay an early target envelope from the honest regular reader, not necessarily from
+the signer of the ballot it resolves. The actual successor cast is after the freeze. -/
+theorem regularRead_envelope_before_successor {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {g z : Time} (hnet : NetService r g z) {w : V} {i j s : Nat}
+    {R : Tally (Fintype.card V)} {b : HeadVote (Fintype.card V)} {x : Node}
+    (hR : RegularRead r w i R s x) (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hb : EmittedAt r b j) (hbs : b.slot = s + 1) (hjz : r.2.cutTime (j + 1) ≤ z)
+    {P : Envelope (Fintype.card V)} {u : Time}
+    (hP : (P, u) ∈ (Reads.atCut r w i).node.ac.envelopes)
+    (hu : u < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC) :
+    ∃ t < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC,
+      (P, t) ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.envelopes := by
+  obtain ⟨hil, hi, -⟩ := regularRead_iff.mp hR
+  obtain ⟨m, hm, hmu, hmP⟩ := envelope_receipt_cut r.2 hv w hil.le hP
+  obtain ⟨e, he, heP⟩ := envelope_admitted hv w ⟨u, hmP⟩
+  have heu : evtTime r e ≤ u :=
+    (cutTime_le hv (Nat.succ_le_of_lt he) (hm.trans hil.le)).trans_eq hmu
+  have hHon : r.2.point.HonestAt w (evtTime r e) :=
+    fun hf => hi (r.2.point.faultyAt_mono (evtTime_le_evtTime hv (by omega) hil) hf)
+  obtain ⟨Q, hQ, hQb, hQh⟩ := emittedAt_iff.mp hb
+  obtain ⟨⟨-, hjl, c, hc, -⟩, ht, hlow, -⟩ := head_cast_sends hv hQ hQb
+  have hCall : IsCall r (r.2.key b.signer) j := ⟨hjl, List.ne_nil_of_mem hc⟩
+  have hrs := head_cast_restarts hv hQ hQb
+  rw [hbs, Nat.add_sub_cancel] at hrs
+  have hΔ := r.1.ΔAC_pos
+  have hD := deadline_le (r := r) (y := r.2.key b.signer) (k := j)
+    (τ := max (evtTime r e) g) (δ := r.1.ΔAC) hrs
+  have hEarly : max (max (evtTime r e) g) (4 * r.1.ΔAC * s) <
+      4 * r.1.ΔAC * s + 2 * r.1.ΔAC :=
+    max_lt (max_lt (heu.trans_lt hu) (by linarith)) (by linarith)
+  rw [hbs] at hlow
+  push_cast at hlow
+  exact envelope_held_before_of_max hv hnet hHon heP (ht ▸ hQh) hCall hjz
+    (by linarith) (by linarith)
 
 open Classical in
 /-- The supporters of a regular majority give a strict majority of unique supporters in
