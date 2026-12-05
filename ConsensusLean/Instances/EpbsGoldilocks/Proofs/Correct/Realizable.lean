@@ -34,15 +34,13 @@ theorem recurrence_of_ready (p : EnvPoint V)
   obtain rfl := Finset.mem_singleton.mp hl
   exact ⟨⟨honest _, fun u _ _ => awake u⟩, honest _⟩
 
-/-- Choose the same committee at every C1 observation and a permanently ready proposer.
-Outside C1 observations the model measures the full roster, not the C1 seats. -/
+/-- Choose the same C1 committee at every time and a permanently ready proposer. -/
 theorem witness_selection (E : Env V) (C : Finset (Fin (Fintype.card V)))
     (hC : C.card = min ep.headSeats (Fintype.card V)) (k : Fin (Fintype.card V)) :
     ∃ sel : Role → Finset (Fin (Fintype.card V)),
       (protoOf (epbsFamily ep) E).SelAdmits sel ∧
       (∀ s, sel (.proposer s) = {k}) ∧ ∀ (key : Fin (Fintype.card V) ≃ V) t,
-        (epbsProgress ep V).selected E (key, sel) t =
-          if t % (4 * E.ΔAC) = E.ΔAC then C.map key.toEmbedding else Finset.univ := by
+        (epbsProgress ep V).selected E (key, sel) t = C.map key.toEmbedding := by
   obtain ⟨T, hT⟩ := SelSpec.admits_exists (.sized ep.ptcSeats : SelSpec (Fintype.card V))
   let sel : Role → Finset (Fin (Fintype.card V))
     | .c1 _ => C
@@ -59,13 +57,7 @@ theorem witness_selection (E : Env V) (C : Finset (Fin (Fintype.card V)))
       rw [Finset.card_singleton, min_eq_left (by have := k.isLt; omega)]
     all_goals rfl
   · intro key t
-    change (sysExternal epbsSchema (epbsFamily ep) V).selected E (key, sel) t = _
-    simp only [sysExternal]
-    have hrole : (protoOf (epbsFamily ep) E).participationRole t =
-        if t % (4 * E.ΔAC) = E.ΔAC then some (Role.c1 (t / (4 * E.ΔAC)).toNat) else none := by
-      rfl
-    rw [hrole]
-    split_ifs <;> rfl
+    rfl
 
 omit [DecidableEq V] in
 /-- Put as many of the always-awake, never-faulty validators in C1 as possible:
@@ -184,13 +176,9 @@ private theorem select_for_ready (p : EnvPoint V) (G : Finset V) {w : V}
   intro t d c atTime
   dsimp only
   rw [hsel, hmap]
-  split
-  · intro hn
-    exact preferred_committee_margin p G C hg hGC hn
-      (fun v hv => ⟨(hready v hv).1 d, (hready v hv).2⟩) (hf d) c t
-  · intro hn
-    exact preferred_committee_margin p G Finset.univ hg (Or.inr (Finset.subset_univ _)) hn
-      (fun v hv => ⟨(hready v hv).1 d, (hready v hv).2⟩) (hf d) c t
+  intro hn
+  exact preferred_committee_margin p G C hg hGC hn
+    (fun v hv => ⟨(hready v hv).1 d, (hready v hv).2⟩) (hf d) c t
 
 omit [DecidableEq V] in
 private theorem ready_above_of_margin (p : EnvPoint V) {d c t : Time}
