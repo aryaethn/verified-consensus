@@ -7,7 +7,11 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.NextComparable
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.TreeFrom
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.FollowSource
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Shares
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Attest
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Provenance.Provenance
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
@@ -160,6 +164,32 @@ theorem outageLiveFastCompatible_of_stored (clean : CleanRun r) {a : Node} {cut 
   rcases hstored m hm (hfast ▸ hf) (hslot ▸ hs) with ham | hma
   · exact run_extends_total clean ham hlm
   · exact Or.inr (hlm.trans hma)
+
+/-- Source-lock compatibility only needs the writing confirmation. A fast lock
+may be written earlier in the very event whose `toFG` call uses it. -/
+theorem outageLiveFastCompatible_of_writers (clean : CleanRun r) {a : Node} {cut : Nat}
+    (writers : ∀ y i, i < cut → r.2.point.HonestAt y (evtTime r i) →
+      ∀ (p : Nat) (e : LogEntry (Family.params (Reads.atCut r y i))),
+        (eventLog r y i)[p]? = some e → ∀ ℓ, e.cut = .ac ℓ → ℓ.call = .toFG →
+        ∀ m ∈ e.acPre.locks, m.fast →
+          (Family.params (Reads.atCut r y i)).slot (evtTime r i) ≤ m.slot + 2 →
+          ∀ v j q x, WrittenBy r m (i + 1) v j q x → CompatibleNodes r a x) :
+    OutageLiveFastCompatible r a cut := by
+  apply outageLiveFastCompatible_of_stored clean
+  intro y i hi hy e he ℓ hℓ hc
+  obtain ⟨p, hp⟩ := List.mem_iff_getElem?.mp he
+  have hil := (isCall_of_log_index (List.getElem?_eq_some_iff.mp hp).1).1
+  have hsub := fgBeforeCall_honestBlocks clean.1 hil hy (p := p)
+  constructor
+  · rw [acCall_frame_eq_replay hp hℓ]
+    rintro _ ⟨C, hC, rfl⟩
+    exact ⟨C, hsub hC.1, rfl⟩
+  · intro l hl hf hs
+    obtain ⟨v, j, q, x, hw, _⟩ := entry_fastLock_writer clean.1 hy hp hl hf
+    obtain ⟨_, _, _, _, _, _, _, below⟩ := writtenBy_iff.mp hw
+    rcases writers y i hi hy p e hp ℓ hℓ hc l hl hf hs v j q x hw with h | h
+    · exact run_extends_total clean h below
+    · exact Or.inr (below.trans h)
 
 open Classical in
 /-- The source selected by `toFG` is below a recent live fast target. Its own
