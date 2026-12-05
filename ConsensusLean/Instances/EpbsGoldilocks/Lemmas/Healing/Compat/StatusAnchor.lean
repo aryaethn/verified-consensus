@@ -6,6 +6,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.AnchorFloor
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockExpiry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
@@ -114,14 +115,16 @@ theorem statusWalkInput_of_good {Q : Lock → Nat → Prop}
 
 /-- **Named input: no sibling status above the voter's locks or confirmations.** For a later
 honest cast `c` above a FULL or EMPTY source `L = ⟨B, st⟩`, no lock held by the voter at the cut
-before the cast, and no confirmation of a read the voter makes in the cast's event, is above the
-sibling `⟨B, st'⟩` (`st' ∉ {PENDING, st}`). A lock or confirmation above `⟨B, st'⟩` is above
-`B`, so high: the discharge is the refined comparability of high sources with `L`. -/
+before the cast and live at it (slot at least the cast's slot minus `k`), and no confirmation of
+a read the voter makes in the cast's event, is above the sibling `⟨B, st'⟩`
+(`st' ∉ {PENDING, st}`). A lock or confirmation above `⟨B, st'⟩` is above `B`, so high:
+the discharge is the refined comparability of high sources with `L`. -/
 def StatusLockNoSplit (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
   ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
     r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
     ∀ st', st' ≠ .pending → st' ≠ L.target.status →
       (∀ l₀ ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.locks,
+        c.slot ≤ l₀.slot + (Family.params (Reads.atCut r (r.2.key c.signer) j)).k →
         ¬ RunExtends r ⟨L.target.root, st'⟩ l₀.target) ∧
       ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, ∀ x,
         Compat.Confirms (Family.params (Reads.atCut r (r.2.key c.signer) j)) q' x →
@@ -132,6 +135,7 @@ theorem statusLockNoSplit_iff {Q : Lock → Nat → Prop} {z : Time} : StatusLoc
       r.2.cutTime (j + 1) ≤ z → L.slot < c.slot → BallotAbove r L.target.root c →
       ∀ st', st' ≠ .pending → st' ≠ L.target.status →
         (∀ l₀ ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.locks,
+          c.slot ≤ l₀.slot + (Family.params (Reads.atCut r (r.2.key c.signer) j)).k →
           ¬ RunExtends r ⟨L.target.root, st'⟩ l₀.target) ∧
         ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, ∀ x,
           Compat.Confirms (Family.params (Reads.atCut r (r.2.key c.signer) j)) q' x →
@@ -140,7 +144,8 @@ theorem statusLockNoSplit_iff {Q : Lock → Nat → Prop} {z : Time} : StatusLoc
 /-- **The anchor from the voter's locks.** The recorded anchor is the frame's root or below the
 target of a lock of the pre-cast state (`opening_anchor_floor_or_source`); that lock extends to a
 lock of the cut before the cast or to a confirmation of the event
-(`walkInput_of_head_cast_locks`), neither above a sibling status (`StatusLockNoSplit`). -/
+(`walkInput_of_head_cast_locks`, keeping its expiry, so live at the cast by `lockExpiry_atCut`),
+neither above a sibling status (`StatusLockNoSplit`). -/
 theorem statusAnchorGood_of_locks (hv : (epbsSystem ep V).Valid r) {Q : Lock → Nat → Prop}
     {z : Time} (hN : StatusLockNoSplit r Q z) : StatusAnchorGood r Q z := by
   rw [statusAnchorGood_iff]
@@ -151,7 +156,7 @@ theorem statusAnchorGood_of_locks (hv : (epbsSystem ep V).Valid r) {Q : Lock →
   have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q₀ hq₀).1
   have hvh : r.2.point.HonestAt (r.2.key c.signer) (r.2.cutTime (j + 1)) := hqt ▸ hhon
   obtain ⟨st, hr, hbd, hf, -, hhi, -, -⟩ := Family.castStore_in_cut hq hqe
-  obtain ⟨A, -, -, -, -, -, hinj, hWI, -, -, -, -, -, -, -, -, -, -, hlocks⟩ :=
+  obtain ⟨A, -, -, hcs, -, -, hinj, hWI, -, -, -, -, -, -, -, -, -, -, hlocks⟩ :=
     walkInput_of_head_cast_locks r hv hq hqe
   -- the recorded anchor is the walk's
   have hd : (AC.walk (Family.params (Reads.atCut r (r.2.key c.signer) j)) A q.frame q.time
@@ -165,7 +170,7 @@ theorem statusAnchorGood_of_locks (hv : (epbsSystem ep V).Valid r) {Q : Lock →
     rw [hf]; exact AC.erase_anchored hbd
   have hTree : q.frame.tree.Finite := hf ▸ AC.erase_finite hr
   rw [← hBr]
-  rcases opening_anchor_floor_or_source hfloor with ha | ⟨l, hl, -, hal⟩
+  rcases opening_anchor_floor_or_source hfloor with ha | ⟨l, hl, hle, hal⟩
   · -- the frame's root
     rw [ha]
     by_cases hBa : Extends q.frame ⟨B.root, .pending⟩ ⟨q.frame.F.root, .pending⟩
@@ -184,8 +189,12 @@ theorem statusAnchorGood_of_locks (hv : (epbsSystem ep V).Valid r) {Q : Lock →
   have hrun : RunExtends r ⟨L.target.root, st'⟩ l.target := by
     rw [← hBr]; exact runExtends_of_tally hv hi hvh hq hy
   obtain ⟨hN₁, hN₂⟩ := statusLockNoSplit_iff.mp hN L n hL hst c j hc hjz hlt hab st' hst' hne
-  rcases hlocks l hl with ⟨l₀, hl₀, -, -, hext⟩ | ⟨q', hq', -, -, ⟨x, hx, hext⟩, -⟩
-  · exact hN₁ l₀ hl₀ (runExtends_trans hrun (runExtends_of_local hsub hR hext))
+  rcases hlocks l hl with ⟨l₀, hl₀, hsl, -, hex, hext⟩ | ⟨q', hq', -, -, ⟨x, hx, hext⟩, -⟩
+  · have hk := Family.lockExpiry_atCut r _ j l₀ hl₀
+    refine hN₁ l₀ hl₀ ?_ (runExtends_trans hrun (runExtends_of_local hsub hR hext))
+    have hle' : (Family.params (Reads.atCut r (r.2.key c.signer) j)).slot q.time ≤ l.expiry :=
+      hle
+    rw [hcs]; omega
   · exact hN₂ q' hq' x hx (runExtends_trans hrun (runExtends_of_local hsub hR hext))
 
 end Consensus.EpbsGoldilocks
