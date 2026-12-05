@@ -2876,3 +2876,54 @@ honest `toFG` source: the deepest domain ancestor of a live **fast** lock with
   so the same argument applies.
 - **Weak regular confirmations of slot < m** never source FG, so the P1 gap does not reach
   clause 2.
+
+### §31: is P2 (x's line FG-viable in next-slot restricted sets) derivable?
+
+**Verdict.**
+- **Derivable from DrainedAt plus relay** (argued), by the same joint induction as strong-lock
+  carry.
+- **Not derivable from Healthy plus relay alone.**
+
+**Why Healthy alone is not enough.**
+- Old honest rows stay valid forever (§19). In a run that is Healthy but not drained, rows from
+  pre-GST camps naming an abandoned entry E′ at heights h(X) and h(X)+1 let a faulty block
+  raise hmax to h(X)+2 on the abandoned branch. That branch's tip is viable and, if delivered
+  before `freeze(m+1)`, it is in S.
+- So viableTree S ≠ ∅ while X (at height ≤ hmax−2) and its line are excluded, and nothing in
+  Healthy or NetService forbids those rows.
+
+**Derivation under DrainedAt (x confirmed at slot m after the drain).**
+1. **x is high.** It has an honest supporter or actual signer, whose ballot names a block of
+   height ≥ H+1 (`hHigh_of_drained`). So h(X) ≥ H+1.
+2. **Old rows are harmless.** F1 rules out honest signatures above H before the reset. So
+   pre-reset rows only build chains to height ≤ H+1. They cannot push hmax above
+   max(h(X)+1, H+1), and they cannot move J past post-reset justifications.
+3. **Post-reset rows above H name entries below honest fast-lock targets** (§19
+   `PostResetCoherent`). `toFG` reads only fast locks with `slot t ≤ l.slot + 2`
+   (`AC.lean:401-407`). After the drain these are strong locks: regular fast `c ≤ 2·score`, or
+   optimistic ¾·c. By strong carry (§30b), every honest ballot after them extends them. So x
+   (honest supporter) is comparable with each such target, and so with each entry the rows name.
+   This is the joint induction: carry at slot j uses P2 at j, and P2 at j+1 uses carry up to j.
+   That is §22's `fastLocksComparable_of_drained`.
+4. **The deciding entry is in S.** E is the top entry at hmax−1 when `hj+1 < hmax`, or J
+   otherwise. It is named by an honest row, since q > faulty. As in §26 (including the
+   same-instant closure), the signer held E before `ts m + 2Δ`, or its source lock is backed by
+   an honest ballot of slot ≤ m. Either way relay puts E in S. A row from a slot-(m+1)
+   optimistic lock is processed after the cast.
+5. **Case split.**
+   - E ⪰ x: E ∈ S is viable, and its ancestors are stamped no later, so x's line is in
+     viableTree S.
+   - E ⪯ X: h(X) ≥ hmax−1 with `J ⪯ X` or `hj+1 < hmax`, so X is itself a viable head in S.
+   - **Status level.** If x = ⟨X,st⟩ and E sits above X, E is on st's side, because entries are
+     comparable with x as nodes (step 3).
+
+**Supply.**
+- `hHigh_of_drained`
+- F1
+- §19 `PostResetCoherent`
+- strong-lock carry with §22, as one induction on slots
+- §26's S-membership argument
+- NetService and ServiceR for FULL readiness (§30)
+
+**Residual.** The induction's base is the first post-drain slot. The drain's 2k+5 slots must
+already provide carried strong locks there; that is the same base question as §22, not a new one.
