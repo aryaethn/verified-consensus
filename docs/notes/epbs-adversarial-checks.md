@@ -3280,3 +3280,95 @@ seed shortens the argument:
 
 So §35's FG quorum-intersection step is needed only to exclude P ⪰ B, through heights alone.
 Both (a) and (b) need the window's seed with s₀ ≤ B.slot < c.slot and L, B, c inside the window.
+
+### §39: Check 5 — frozen `ACHealing.report_follow` without a seed — FALSE (argued; §29/§29b/§29c with the base built before GST)
+
+**Question.** Does `report_follow` (`Milestones/Statements/Healing.lean:81-95`) hold in a frame
+window with no honest proposal in `[s₀, B.slot − k]`?
+
+**Verdict: no.** §29b's run, with §29c's repairs (a), (b) and (c), refutes it. A3 parked §29 on
+initial reachability. All four missing pieces can be supplied by the history before GST, which
+`report_follow` leaves free except for `max g 0 + 4Δ ≤ ts s₀` and `CatchRun`. Status: argued, not
+mechanised.
+
+**The four parked pieces.**
+1. **M is reached by a timeout, and honest targets at M−1 are spent.**
+   - Long before s₀, branch Z enters M−1 at entry E_Z, and every honest validator targets
+     (M−1, E_Z).
+   - Z's chain has (M−2) justified and not finalized. So `previousHeightJustified` holds with
+     `hF ≠ hj`, and the target quorum cannot justify (`justifies`, `FG/State.lean:196-198`).
+   - After δt slots the same quorum, counted as progress, times out, and Z's descendant enters M
+     (`timesOut`, `:203-206`).
+   - Result: hmax = M, hj = M−2, so top is false.
+   - Every later honest height pair at M−1 for another entry is a timeout (`heightPair`,
+     `FG/Client.lean:63-67`).
+   - `ep.timeout` is chosen larger than `N + 1 − X.slot`, so no timeout fires in the window.
+     `report_follow` does not bound `timeout`.
+2. **Every competing branch sits above the same F.** No fin quorum ever forms (justifications
+   alternate with blocked heights), so F = genesis in every honest frame.
+3. **Live anchors at the meet, and the initial 3/2/2 batch.**
+   - Take g = ts(s₀) − 4Δ = ts(s₀−1).
+   - Before GST, groups G1 = {h1,h2,h3}, G2 = {h4,h5}, G3 = {h6,h7} each hold only their branch
+     K1, K2, K3, which fork at the non-viable meet (height M−2).
+   - Each K_i entered M−1 with the old (M−2) rows of the meet's chain, and K1 contains Z.
+   - Faulty ballots never put a K_i at ½ inside one group, so the only fast locks are on the meet
+     (regular: the meet has c ≤ 2·score), and nothing reaches ¾ for an optimistic lock.
+   - The slot-(s₀−1) walks read slot-(s₀−2) views cut at `freeze(s₀−1) < g`, so they see the
+     split from before GST.
+   - From s₀ on, §29c(c)'s boundary-timed faulty ballots regenerate the 3/2/2 split every slot.
+   - `CatchRun` only forces honest-accepted pre-GST blocks to be caught up within 2Δ: all K_i are
+     delivered at GST, and X was never accepted by an honest node before GST.
+4. **No honest proposal advances anything.**
+   - Every proposer in `[s₀, b−1]` is faulty and does not propose: the "no seed" regime.
+     An honest proposal there would merge views through its declarations and break the split.
+   - B (slot b) and the honest proposal at N = b+3 include only rows that are already on chain or
+     are timeouts at M−1, so no quorum advances and hmax, top and J stay fixed through
+     `ts N + 2Δ`.
+   - B has σ(B) = M−1 = hmax−1 with hj < M−1, which agrees with `proposal_height`.
+
+**Run, slots b−1 to b+3.** n = 10, faulty f1–f3, every committee is all seats, q = 7, Δ = 10,
+ts(b) = 100. X is an old faulty block, a viable head at M−1 under non-viable Y0. It entered M−1
+with old honest rows for Y0's entry (§19).
+1. **Slot b−1.**
+   - X is released to G1 at 49 < freeze(b−1) = 50. The others get it at 51.
+   - G1 sees the X line and K1 tied 3:3 (the faulty slot-(b−2) ballots are ⟨X,EMPTY⟩) and takes
+     X on the root tie-break. FULL is not in G1's domain, so G1 votes ⟨X,EMPTY⟩.
+   - G2 and G3 (X not in S) take K1 at 3 > 2.
+   - f1–f3 vote ⟨X,FULL⟩, delivered after the honest ballots and before freeze b = 90.
+2. **Envelope and samples (§29c(a)).**
+   - X's envelope reaches the honest casters at 85, and first availability is at 92.
+   - Casters sample at 92: d = 102.
+   - The proposer p of B gets the envelope by relay at 94, so d = a+Δ = 102, and samples at 101.
+3. **Slot b.**
+   - Views: the X line has 3+3 = 6, K1 has 4, and the gates are open, so every walk reaches X.
+   - Older split at X: e = f = 3, and ¬parentViable holds at every store (window).
+   - The 6 casters other than p: FULL is in the domain (`targetStamp ⟨X,FULL⟩ = 85 < 90`, sample
+     held by 110), e ≤ f, so they vote ⟨X,FULL⟩.
+   - p at 100 has no sample, so it takes EMPTY: B binds ⟨X,EMPTY⟩, and p casts ⟨B,PENDING⟩
+     (§29c(b)).
+   - f1–f3 vote ⟨X,FULL⟩. Actual signers of ⟨X,FULL⟩ are 9 ≥ 7.5, so every honest node writes an
+     optimistic slot-b lock on ⟨X,FULL⟩.
+   - HeadOracle: no honest tally has an actual FULL majority before 110 > 92.
+4. **Slots b+1 to b+3.**
+   - Every honest anchor is at or above ⟨X,FULL⟩. Unlock never trims it, since conflicts ≤ 3 < 5.
+   - The honest proposal call at ts(b+3) = ts N has `d.head` equal to X or a block binding FULL
+     at X.
+   - Any R ⪰ B lies on X's EMPTY side, so `Goldilocks.Anc (HonestBlocks r) R D` fails for every
+     candidate R: the existential conclusion is false for every honest y.
+
+Premises met: HealthyRun (every honest relay within Δ after g, 3 < 10/3, Admissible checked in
+§29c), NetService, CatchRun, the FrameWindow over `[ts s₀, ts N + 2Δ]`, `s₀ + 2k = b`, and
+`b + 1 ≤ N`.
+
+**(2) is moot.** A first warm honest proposal's own unanimity cannot replace the seed: in this run
+B is the first warm honest proposal and is reorged.
+
+**Fixes.**
+- **(i) Statement:** add the seed to `report_follow`, as OH's WarmSeed: an honest L with
+  `HeadsTargetProposal r L` and `s₀ ≤ L.slot ≤ B.slot − k`. Equivalently, a bounded
+  honest-proposal gap that supplies such an L.
+- **(ii) Spec, §21 (v):** key the older FULL waiver on the beacon's own head viability
+  (`¬ B ∈ Φ.viableHeads`) instead of its parent's. X is a viable head, so the casters would need
+  `10 < 2f` for FULL, take EMPTY, and agree with p.
+
+Either fix is a decision for fradamt.
