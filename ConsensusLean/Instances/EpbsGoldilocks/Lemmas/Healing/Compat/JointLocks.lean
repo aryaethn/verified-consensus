@@ -4,6 +4,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastLocksLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastOwnBallot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastDomain
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CastVoterCover
 import ConsensusLean.Lemmas.Tactic.Linarith
 
 /-! # The pre-cast locks of a carry step are on the lock's line
@@ -248,6 +249,21 @@ theorem jointCarryStep_of_voterCover (hv : (epbsSystem ep V).Valid r)
       (castCover_of_voterCover hv hnc hD hF (hVC z) (hRows aR u z hD hF))
       (castLockLine_of_firstTransfer hv hnc hF
         (fun _ _ h => jointLock_slot_ge (highLock_iff.mp h.1).1) (hFT aR u z hD hF))
+
+/-- **`JointCarryStep` from the attestation rows and the first transfer's same-slot locks**
+(`jointCarryStep_of_voterCover` with C-AC's `castVoterCover_holds`). -/
+theorem jointCarryStep_of_rows (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g : Time}
+    (hRows : ∀ aR u z, DrainedAt ep r g aR u z →
+      CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3) → CastRowSources r g z
+        (fun l n => HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n ∧
+          n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z))
+    (hFT : ∀ aR u z, DrainedAt ep r g aR u z →
+      CommitteeHonestHalf r ((g / (4 * r.1.ΔAC)).toNat + 3) → FirstTransferLocks r z
+        (fun l n => HighLock r ((g / (4 * r.1.ΔAC)).toNat + 3) (resetHeight r g) l n ∧
+          n ≤ r.2.events.length ∧ r.2.cutTime n ≤ z)) :
+    JointCarryStep r (resetHeight r g) ((g / (4 * r.1.ΔAC)).toNat + 3) g :=
+  jointCarryStep_of_voterCover hv hnc (fun _ => castVoterCover_holds hv hnc) hRows hFT
 
 end Consensus.EpbsGoldilocks
 

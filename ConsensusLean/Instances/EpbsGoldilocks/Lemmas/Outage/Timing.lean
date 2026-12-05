@@ -4,6 +4,11 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.Outage.Window
 import ConsensusLean.ProtocolBlocks.Lemmas.Outage.GateSlot
 import ConsensusLean.Lemmas.Problem.Facts.Regimes
 import ConsensusLean.Lemmas.Tactic.Linarith
+public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Lemmas.Model.Candidates
+import ConsensusLean.Lemmas.Model.Laws
+import Mathlib.Tactic.Ring
 
 public section
 
@@ -45,6 +50,83 @@ theorem outage_restored_window (h : OutagePolicy r T b₀ b₁)
     exact_mod_cast hle)
   linarith [hw.2.2.2.2.2.1]
 
+/-- Source data have a pre-stop delivery deadline no later than the timeout of
+any slot in the arming band, even when the holder restarted at its window start. -/
+theorem outage_source_deadline (h : OutagePolicy r T b₀ b₁)
+    (hn : 0 < (Model.pubOf r.1).n) (horizon : b₀ ≤ r.2.horizon) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let w := outageWinStart sp b₀ r.2.horizon
+    0 ≤ w ∧ max T w + sp.Δ ≤ b₀ ∧
+      ∀ s : Nat, (coverLabel sp b₀ : Int) - ep.k ≤ s →
+        max T w + sp.Δ ≤ sp.ts s + sp.Δ := by
+  intro sp w
+  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
+  have hΔ := r.1.ΔAC_pos
+  have hK : 0 ≤ (4 * (ep.k : Time)) * r.1.ΔAC := by positivity
+  have hb : T + r.1.ΔAC ≤ b₀ := by linarith
+  have hTb : T ≤ b₀ := by linarith
+  have hTh : 0 ≤ r.2.horizon := hT.trans (hTb.trans horizon)
+  have hw := (outage_window_numbers (sp := sp) hT hlag hstop hbud hTh).2.1
+  have hTw : T ≤ w := by
+    rw [show w = outageWinStart sp b₀ r.2.horizon from rfl, outageWinStart_eq]
+    exact le_min ((show T ≤ b₀ - (4 * sp.k + 6) * sp.Δ by exact le_sub_iff_add_le.mpr hlag).trans
+      (le_max_right _ _)) (hTb.trans horizon)
+  have hwb : w ≤ b₀ - sp.Δ := by
+    rw [show w = outageWinStart sp b₀ r.2.horizon from rfl, outageWinStart_eq]
+    apply (min_le_left _ _).trans
+    apply max_le <;> change _ ≤ b₀ - r.1.ΔAC
+    · linarith
+    · change b₀ - (4 * (ep.k : Time) + 6) * r.1.ΔAC ≤ b₀ - r.1.ΔAC
+      linarith
+  rw [max_eq_right hTw]
+  refine ⟨hw.1, le_sub_iff_add_le.mp hwb, fun s hs => ?_⟩
+  exact add_le_add_left (hw.2.1.trans ((ts_le_iff sp).2 hs)) _
+
+/-- A holder counted at the end of the arming window was honest and awake
+throughout that window, with the same widened catch-up used in the count. -/
+theorem outage_holder_window (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    (horizon : 0 ≤ r.2.horizon) {y : V} :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let w := outageWinStart sp b₀ r.2.horizon
+    let z := outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    y ∈ (r.2.point.retain z).readyAt c z →
+    r.2.point.AwakeOnClosed y w z ∧ ∀ u ≤ z, r.2.point.HonestAt y u := by
+  classical
+  intro sp w z η c hy
+  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
+  have hw : max 0 (z - η) ≤ w := (outage_window_numbers (sp := sp) hT hlag hstop hbud horizon).2.2
+  have hready : (r.2.point.retain z).Ready c y z := (Finset.mem_filter.mp hy).2
+  have hc : η - 1 ≤ c := le_max_right _ _
+  have hleft : max 0 (z - c - 1) ≤ w := (max_le_max le_rfl (by linarith)).trans hw
+  exact ⟨fun u hwu huz => hready.2 u (hleft.trans hwu) huz,
+    fun u huz hbad => hready.1 (r.2.point.faultyAt_mono huz hbad)⟩
+
+/-- A caster awake in the arming window is charged either to the holder set or
+to the opponents, even if compromised only after its cast. -/
+theorem outage_caster_classified (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    (horizon : 0 ≤ r.2.horizon) {y : V} {u : Time} :
+    let sp := clock ep (Model.pubOf r.1) hn
+    let w := outageWinStart sp b₀ r.2.horizon
+    let z := outageWinEnd sp b₁ r.2.horizon
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain z).readyAt c z
+    let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
+    w ≤ u → u ≤ z → r.1.awake y u = true → y ∈ R ∪ O := by
+  classical
+  intro sp w z η c R O hwu huz haw
+  by_cases hR : y ∈ R
+  · exact Finset.mem_union_left _ hR
+  apply Finset.mem_union_right
+  by_cases hF : y ∈ r.2.point.faultyAt z
+  · exact Finset.mem_union_right _ hF
+  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
+  have hw : max 0 (z - η) ≤ w := (outage_window_numbers (sp := sp) hT hlag hstop hbud horizon).2.2
+  exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr
+    ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, u, hw.trans hwu, huz, hF, haw⟩, hR⟩)
+
 /-- A read after the advertised recovery delay has a latest regular confirmation gate
 whose voting phase was already served by the restored network. -/
 theorem outage_latest_confirmation_gate (h : OutagePolicy r T b₀ b₁)
@@ -56,7 +138,58 @@ theorem outage_latest_confirmation_gate (h : OutagePolicy r T b₀ b₁)
   have hlag₀ : 0 ≤ (4 * (ep.k : Time) + 6) * r.1.ΔAC := by positivity
   exact outage_latest_gate _ (by linarith) ht
 
-/-- The native participation selector takes C1 at the voting phase, not at slot start. -/
+/-- The ready reader has been awake since the previous slot start at the latest
+recovery gate. The gate occurs within the execution horizon, even at equality
+with the read time. -/
+theorem outage_reader_window (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    {y : V} {t : Time} (ht : b₁ + 9 * r.1.ΔAC ≤ t) (hy : ReadyRead ep r y t) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    ∃ s : Nat, outageRestoredLabel sp b₁ ≤ s ∧
+      sp.ts s + 6 * sp.Δ ≤ t ∧ t < sp.ts s + 10 * sp.Δ ∧
+      sp.ts s + 6 * sp.Δ ≤ r.2.horizon ∧ r.2.point.AwakeOnClosed y (sp.ts s) t := by
+  let sp := clock ep (Model.pubOf r.1) hn
+  obtain ⟨s, hs₁, hs₂, hs₃⟩ := outage_latest_confirmation_gate h hn ht
+  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
+  have hmin := (outageRestoredLabel_spec (sp := sp) hT hlag hstop hbud).2
+  refine ⟨s, hmin s hs₁, hs₂, hs₃, hs₂.trans hy.2.1, ?_⟩
+  intro u hsu hut
+  apply hy.2.2.2 u _ hut
+  change max 0 (t - 19 * r.1.ΔAC - 1) ≤ u
+  have hΔ := r.1.ΔAC_pos
+  have hs₀ : 0 ≤ sp.ts s := by
+    change 0 ≤ 4 * r.1.ΔAC * (s : Int)
+    positivity
+  change t < sp.ts s + 10 * r.1.ΔAC at hs₃
+  exact max_le (hs₀.trans hsu) (by linarith)
+
+/-- The two arming gates are both within the horizon of any eligible
+post-recovery read, including the cover gate that lies after the outage start. -/
+theorem outage_arming_gate_bound (h : OutagePolicy r T b₀ b₁) (hn : 0 < (Model.pubOf r.1).n)
+    {t : Time} (ht : b₁ + 9 * r.1.ΔAC ≤ t) (horizon : t ≤ r.2.horizon) :
+    let sp := clock ep (Model.pubOf r.1) hn
+    ∀ s : Nat, s ≤ coverLabel sp b₀ → sp.ts s + 6 * sp.Δ ≤ r.2.horizon := by
+  let sp := clock ep (Model.pubOf r.1) hn
+  change ∀ s : Nat, s ≤ coverLabel sp b₀ → sp.ts s + 6 * sp.Δ ≤ r.2.horizon
+  intro s hs
+  obtain ⟨j, hrestore, hj, _⟩ := outage_latest_confirmation_gate h hn ht
+  obtain ⟨hT, hlag, hstop, hbud⟩ := outage_times h
+  have hmin := (outageRestoredLabel_spec (sp := sp) hT hlag hstop hbud).2
+  have hcover := (outage_restored_window h hn).2.1
+  have hsj : s ≤ j := hs.trans (hcover.le.trans (hmin _ hrestore))
+  have hsle : sp.ts s ≤ sp.ts j := (ts_le_iff sp).2 (by exact_mod_cast hsj)
+  exact (add_le_add_left hsle (6 * sp.Δ)).trans (hj.trans horizon)
+
+/-- Shortening the pre-service interval restricts the recipient deadlines, not
+the times of the later consuming calls. -/
+theorem preService_mono {c b : Time} (h : ACServiceBefore r b) (hc : c ≤ b) :
+    ACServiceBefore r c where
+  deltaF := h.deltaF
+  message x i m hx hm hi y j q e ℓ hy he hℓ hb hj :=
+    h.message x i m hx hm hi y j q e ℓ hy he hℓ (hb.trans hc) hj
+  relay x i B hx hB hi y j q hy hq hb hj ha :=
+    h.relay x i B hx hB hi y j q hy hq (hb.trans hc) hj ha
+
+/-- At the voting phase, the current slot's participation committee is C1 for that slot. -/
 theorem outage_selected_at_vote (s : Nat) :
     let t : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
     (epbsProgress ep V).toExternal.selected r.1 (r.2.key, r.2.sel) t =
@@ -73,7 +206,7 @@ theorem outage_selected_at_vote (s : Nat) :
   have hrole : (Model.protoOf (epbsFamily ep) r.1).participationRole (4 * r.1.ΔAC * s + r.1.ΔAC) =
       some (.c1 s) := by
     change some (Role.c1 ((4 * Δ * s + Δ) / (4 * Δ)).toNat) = _
-    rw [hd, Int.toNat_natCast]
+    simp only [hd, Int.toNat_natCast]
     rfl
   rw [hrole]
 
@@ -125,6 +258,465 @@ theorem outage_vote_opponents_lt (h : OutagePolicy r T b₀ b₁) (s : Nat) (z :
   rw [show (epbsContract ep).params.θ = 1 / 2 from rfl, hη_eq'] at hcount'
   exact EnvPoint.opponents_inter_lt_of_retain _ (show z ≤ r.2.point.lookAhead (5 * Δ) z from
     le_min (le_add_of_nonneg_right (by positivity)) hz) hcount'
+
+open Classical in
+/-- Count holders and opponents in the signer-index space of the declaration,
+by pulling the outage populations back along the run's key bijection. -/
+theorem outage_vote_signer_counts (h : OutagePolicy r T b₀ b₁) (s : Nat) (z : Time)
+    (hz : z ≤ r.2.horizon) (hne : (r.2.sel (.c1 s)).Nonempty)
+    (hvote : let u : Time := 4 * r.1.ΔAC * s + r.1.ΔAC
+      max 0 (z - (12 * (ep.k : Time) + 7) * r.1.ΔAC) ≤ u ∧ u ≤ z) :
+    let η := (12 * (ep.k : Time) + 7) * r.1.ΔAC
+    let c := max ((epbsSystem ep V).cDur (epbsContract ep) r) (η - 1)
+    let R := (r.2.point.retain z).readyAt c z
+    let O := ((r.2.point.retain z).awakeIn (max 0 (z - η)) z \ R) ∪ r.2.point.faultyAt z
+    ((r.2.sel (.c1 s)).filter (fun k => r.2.key k ∈ O)).card <
+      ((r.2.sel (.c1 s)).filter (fun k => r.2.key k ∈ R)).card := by
+  intro η c R O
+  let K := r.2.sel (.c1 s)
+  have cards (U : Finset V) : (K.filter (fun k => r.2.key k ∈ U)).card =
+      (U ∩ K.map r.2.key.toEmbedding).card := by
+    rw [← Finset.card_map r.2.key.toEmbedding]
+    congr 1
+    ext y
+    constructor
+    · intro hy
+      obtain ⟨k, hk, rfl⟩ := Finset.mem_map.mp hy
+      obtain ⟨hk, hU⟩ := Finset.mem_filter.mp hk
+      exact Finset.mem_inter.mpr ⟨hU, Finset.mem_map.mpr ⟨k, hk, rfl⟩⟩
+    · intro hy
+      obtain ⟨hU, hy⟩ := Finset.mem_inter.mp hy
+      obtain ⟨k, hk, rfl⟩ := Finset.mem_map.mp hy
+      exact Finset.mem_map.mpr ⟨k, Finset.mem_filter.mpr ⟨hk, hU⟩, rfl⟩
+  change (K.filter (fun k => r.2.key k ∈ O)).card < (K.filter (fun k => r.2.key k ∈ R)).card
+  rw [cards O, cards R]
+  exact outage_vote_opponents_lt h s z hz hne hvote
+
+/-- Outage population readiness bounds faulty validators below the FG quorum,
+including at cuts without a C1 committee bound for the attesting signers. -/
+theorem outage_fg_faults_lt (h : OutagePolicy r T b₀ b₁) {t : Time}
+    (ht : 0 ≤ t) (horizon : t ≤ r.2.horizon) :
+    (r.2.point.faultyAt t).card < (2 * Fintype.card V + 2) / 3 := by
+  classical
+  let p := r.2.point
+  let q := p.retain (p.lookAhead (5 * r.1.ΔAC) t)
+  have hready := (h.2.2.1 t ht horizon).readyAbove (by change 0 ≤ (1 : ℚ) / 2; norm_num)
+  let c := max ((epbsSystem ep V).cDur (epbsContract ep) r)
+    (((epbsContract ep).params.η : Time) * r.1.ΔAC - 1)
+  change (1 / 2 : ℚ) * (((q.readyAt c t).card : ℚ) + (q.faultyAt t).card) <
+    ((q.readyAt c t).card : ℚ) at hready
+  have hfr : (q.faultyAt t).card < (q.readyAt c t).card := by
+    exact_mod_cast (show ((q.faultyAt t).card : ℚ) < (q.readyAt c t).card by linarith)
+  have hdis : Disjoint (q.readyAt c t) (q.faultyAt t) := Finset.disjoint_left.mpr fun v hv =>
+    (Finset.mem_filter.mp (show v ∈ Finset.univ.filter (fun v => q.Ready c v t) from hv)).2.1
+  have hsum : (q.readyAt c t).card + (q.faultyAt t).card ≤ Fintype.card V := by
+    rw [← Finset.card_union_of_disjoint hdis]
+    exact Finset.card_le_univ _
+  have htq : t ≤ p.lookAhead (5 * r.1.ΔAC) t :=
+    le_min (le_add_of_nonneg_right (by have := r.1.ΔAC_pos; positivity)) horizon
+  have hf : (p.faultyAt t).card ≤ (q.faultyAt t).card := Finset.card_le_card (p.faultyAt_mono htq)
+  change (p.faultyAt t).card < _
+  omega
+
+/-- An FG-size quorum contains a signer honest at the observation time. -/
+theorem outage_fg_quorum_honest (h : OutagePolicy r T b₀ b₁) {t : Time}
+    (ht : 0 ≤ t) (horizon : t ≤ r.2.horizon) (Q : Finset (Fin (Fintype.card V)))
+    (hQ : (2 * Fintype.card V + 2) / 3 ≤ Q.card) :
+    ∃ v ∈ Q, r.2.point.HonestAt (r.2.key v) t := by
+  classical
+  by_contra! hbad
+  have hsub : Q.map r.2.key.toEmbedding ⊆ r.2.point.faultyAt t := by
+    intro x hx
+    obtain ⟨v, hv, rfl⟩ := Finset.mem_map.mp hx
+    exact Classical.not_not.mp (hbad v hv)
+  have hbound := Finset.card_le_card hsub
+  rw [Finset.card_map] at hbound
+  exact (outage_fg_faults_lt h ht horizon).not_ge (hQ.trans hbound)
+
+end Consensus.EpbsGoldilocks
+
+namespace Consensus.EpbsGoldilocks.AC
+
+open Goldilocks.AC (ETime)
+
+open Classical in
+/-- The saved row belongs to the tally, not to the confirmation record: a veto
+does not erase it, and an update for a different label cannot overwrite it. -/
+theorem regular_saved {sp : Goldilocks.AC.ACParams} {A : State sp.n}
+    {Φ : Frame sp.n} {t : Time} (s : Nat) :
+    (regular sp A Φ t s).saved = Function.update A.saved (s : Int)
+      (Confirmation.getConfirmation Φ s
+        { A.headView Φ s ⊤ with
+          support := (A.headView Φ s (ETime.of (sp.ts s + 2 * sp.Δ))).support }) := by
+  unfold regular
+  dsimp only
+  split
+  · rename_i h
+    rw [h]
+  · rename_i x h
+    rw [h]
+    dsimp only
+    split
+    · rfl
+    · unfold record
+      split <;> rfl
+
+private theorem optimistic_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) : (optimistic sp A Φ t).saved = A.saved := by
+  classical
+  unfold optimistic
+  dsimp only
+  split <;> split_ifs <;> first | rfl | (unfold record; split <;> rfl)
+
+private theorem receive_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (t : Time) (m : Message sp.n) : (receive sp A t m).saved = A.saved := by
+  cases m <;> simp only [receive] <;> (try split) <;> rfl
+
+private theorem tryHead_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) :
+    (tryHead sp A Φ t self).1.saved = A.saved := by
+  classical
+  unfold tryHead
+  dsimp only
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · rfl
+  rw [optimistic_saved, receive_saved]
+  rfl
+
+/-- A saved regular result is not erased by a restart, receipt, or HEAD cast.
+Only a joined regular tick of this very label may overwrite the row. -/
+theorem step_keeps_saved {sp : Goldilocks.AC.ACParams} (A : State sp.n)
+    (Φ : Frame sp.n) (t : Time) (self : Fin sp.n) (c : (epbsAC sp).Call) (j : Int)
+    (other : c = .tick → joined sp (eraseState A) t →
+      t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ j) :
+    ((epbsAC sp).step self A Φ t c).1.saved j = A.saved j := by
+  classical
+  cases c with
+  | message m =>
+    change Message sp.n at m
+    change (tryHead sp (optimistic sp (receive sp (eraseState A) t m) (eraseFrame Φ) t)
+      (eraseFrame Φ) t self).1.saved j = _
+    rw [tryHead_saved, optimistic_saved, receive_saved]
+    rfl
+  | block B =>
+    let S := eraseState A
+    let D := eraseBlock B
+    let U := if ∃ C u, (C, u) ∈ S.blocks ∧ C.root = D.root then S else
+        {S with blocks := (D, t) :: S.blocks}
+    change (tryHead sp (optimistic sp U (eraseFrame Φ) t) (eraseFrame Φ) t self).1.saved j = _
+    rw [tryHead_saved, optimistic_saved]
+    unfold U
+    split <;> rfl
+  | toFG | restart => rfl
+  | proposal =>
+    change (proposal sp (eraseState A) (eraseFrame Φ) t).1.saved j = _
+    unfold proposal
+    split <;> rfl
+  | tick =>
+    change (tick sp (eraseState A) (eraseFrame Φ) t self).1.saved j = _
+    unfold tick
+    dsimp only
+    split
+    · rfl
+    · rename_i hjoin
+      split
+      · rw [tryHead_saved]; rfl
+      · split
+        · rename_i hphase
+          have hne := other rfl (not_not.mp hjoin) hphase
+          generalize hU : (if sp.slot t = 0 then eraseState A else
+            regular sp (eraseState A) (eraseFrame Φ) t (sp.slot t - 1)) = U
+          have hsave : U.saved j = A.saved j := by
+            rw [← hU]
+            split
+            · rfl
+            · rw [regular_saved, Function.update_of_ne (Ne.symm hne)]
+              rfl
+          split <;> exact hsave
+        · rfl
+
+end Consensus.EpbsGoldilocks.AC
+
+namespace Consensus.EpbsGoldilocks
+
+open Model
+
+variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
+  {r : (epbsSystem ep V).Run}
+
+/-- The saved row is unchanged at an actual logged call, unless it can write
+that exact label's regular confirmation. -/
+theorem logged_call_keeps_saved (hv : (epbsSystem ep V).Valid r) {y : V} {i : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (he : e ∈ eventLog r y i) (hcut : e.cut = .ac ℓ) (s : Int)
+    (other : let sp := Family.params (Reads.atCut r y i)
+      let t := evtTime r i
+      ℓ.call = .tick → AC.joined sp (eraseState e.acPre) t →
+        t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ s) :
+    e.acPost.saved s = e.acPre.saved s := by
+  obtain ⟨self, hs⟩ := eventLog_ac_step r hv he hcut
+  have h := AC.step_keeps_saved e.acPre ℓ.frame (evtTime r i) self ℓ.call s other
+  rwa [hs] at h
+
+section SavedRow
+
+open Family
+
+variable {p : Public} (s : Int)
+
+private def savedRow (L : Local ep p) := L.node.ac.saved s
+
+private theorem onMessage_savedRow (L : Local ep p) (m : Message p.n) :
+    savedRow s (publish L none (Goldilocks.Node.onMessage L.key L.node L.time m)) =
+      savedRow s L :=
+  AC.step_keeps_saved L.node.ac (Goldilocks.Node.frame L.node) L.time L.key
+    (.message m) s (by intro h; cases h)
+
+private theorem onBlock_savedRow (L : Local ep p) (B : Beacon p.n) :
+    (Goldilocks.Node.onBlock L.key L.node L.time B).1.ac.saved s = savedRow s L := by
+  classical
+  unfold Goldilocks.Node.onBlock
+  split
+  · rfl
+  split
+  · rfl
+  rename_i fg _
+  exact AC.step_keeps_saved L.node.ac (Goldilocks.Node.frame {L.node with fg}) L.time L.key
+    (.block B) s (by intro h; cases h)
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem ingest_savedRow (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : savedRow s (ingest L o ds) = savedRow s L := by
+  classical
+  unfold ingest
+  dsimp only
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · rfl
+  split
+  · split
+    · exact onMessage_savedRow s _ _
+    · rfl
+  · split <;> rfl
+  · rfl
+  · rename_i i _
+    split
+    · rename_i k j digest _ _
+      split
+      · let B := i.beacon ep.genesisRoot digest k
+        let held := i.header.heads.held.filter fun v => v.slot + 1 = j
+        let decl := Function.update L.node.ac.declarations B.root
+          (⟨held, i.header.heads.support ∩ held⟩ : Declaration p.n Node)
+        let U : Local ep p := {L with
+          seen := o :: L.seen
+          node := {L.node with ac := {L.node.ac with declarations := decl}}}
+        split <;> exact onBlock_savedRow s U B
+      · rfl
+    · rfl
+
+private theorem release_savedRow (L : Local ep p) : savedRow s (release L) = savedRow s L := by
+  unfold release
+  dsimp only
+  split <;> rfl
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem retry_savedRow (L : Local ep p) (k : Nat) :
+    savedRow s (retry k L) = savedRow s L := by
+  induction k generalizing L with
+  | zero => rfl
+  | succ k ih =>
+    unfold retry
+    split
+    · rfl
+    · rw [ih, release_savedRow, ingest_savedRow]
+      rfl
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem process_savedRow (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : savedRow s (process L o ds) = savedRow s L := by
+  unfold process
+  apply List.foldlRecOn (motive := fun U => savedRow s U = savedRow s L) _ _
+    (show savedRow s (noteProposals L o.parts ds) = savedRow s L from rfl)
+  intro U hu x _
+  rwa [retry_savedRow, release_savedRow, ingest_savedRow]
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem recordOwn_savedRow (L : Local ep p) (o : Wire.Object p.n)
+    (ds : List (Wire.Item p.n × Nat)) : savedRow s (recordOwn L o ds) = savedRow s L := by
+  let W := release (ingest (noteProposals L [o] ds) o ds)
+  have hw : savedRow s (retry (if L.atTick then 0 else W.pending.length) W) = savedRow s L := by
+    rw [retry_savedRow, show savedRow s W = _ from
+      (release_savedRow s _).trans (ingest_savedRow s (noteProposals L [o] ds) o ds)]
+    rfl
+  unfold recordOwn
+  dsimp only
+  generalize retry (if L.atTick then 0 else W.pending.length) W = U at hw ⊢
+  split
+  · split
+    · rw [retry_savedRow, onMessage_savedRow, hw]
+    · exact hw
+  · exact hw
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem act_savedRow (L : Local ep p) (d : Duty)
+    (other : ∀ t, d = .tick t → t = (params L).ts ((params L).slot t) + 2 * (params L).Δ →
+      ↑((params L).slot t - 1) ≠ s) : savedRow s (act L d).1 = savedRow s L := by
+  cases d with
+  | tick t =>
+    exact AC.step_keeps_saved L.node.ac (Goldilocks.Node.frame L.node) t L.key .tick s
+      (fun _ _ => other t rfl)
+  | receive t =>
+    exact List.foldlRecOn (motive := fun U : Local ep p => savedRow s U = savedRow s L) L.inbox
+      (fun U (o, ds) => process U o ds) (Eq.refl (savedRow s L))
+      (fun U h (o, ds) _ => (process_savedRow s U o ds).trans h)
+  | retry => exact retry_savedRow s L _
+  | release => exact release_savedRow s L
+  | propose j =>
+    have h := AC.step_keeps_saved L.node.ac (Goldilocks.Node.frame L.node) L.time L.key
+      .proposal s (by intro h; cases h)
+    simp only [act]
+    split <;> exact h
+  | offer j => simp only [act]; split <;> rfl
+  | attest => simp only [act]; split <;> (try split) <;> (try split) <;> rfl
+
+omit [DecidableEq V] in
+private theorem tick_duty_time (E : Env V) {t u : Time} (hd : Duty.tick u ∈
+    (Model.protoOf (epbsFamily ep) E).duties t) : u = t := by
+  classical
+  change Duty.tick u ∈ [.tick t] ++ (if _ then [.propose _] else []) ++
+    (if _ then [.offer _] else []) ++ [.receive t, .release, .attest, .retry] at hd
+  split_ifs at hd <;> simpa using hd
+
+set_option backward.isDefEq.respectTransparency false in
+private theorem savedRow_succ (y : V) {i : Nat} {e}
+    (he : r.2.events[i]? = some e)
+    (other : ∀ t, e = .tick y t →
+      let sp := params (Reads.atCut r y i)
+      t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ s) :
+    savedRow s (Reads.atCut r y (i+1)) = savedRow s (Reads.atCut r y i) := by
+  let Q : Local ep (pubOf r.1) → Prop := fun L => savedRow s L = savedRow s (Reads.atCut r y i)
+  have hr (L : Local ep (pubOf r.1)) o ds (h : Q L) : Q (recordOwn L o ds) :=
+    (recordOwn_savedRow s L o ds).trans h
+  change Q (r.2.stateBefore (i+1) y).st
+  rw [r.2.stateBefore_succ he]
+  by_cases hw : e.node = y
+  · cases e with
+    | tick w t =>
+      change w = y at hw
+      subst w
+      rw [Run.step, Function.update_self]
+      refine r.2.tick_invariant Q _ y t ?_ (fun L o ds _ => hr L o ds) rfl
+      intro L d hd hL
+      refine (act_savedRow s L d ?_).trans hL
+      intro u hdu
+      subst d
+      rw [tick_duty_time r.1 hd]
+      exact other t rfl
+    | deliver w o t =>
+      change w = y at hw
+      subst w
+      rw [Run.step, Function.update_self]
+      refine r.2.deliver_invariant Q _ y o t ?_ (fun L x ds _ => hr L x ds) rfl
+      intro L d hd hL
+      refine (act_savedRow s L d ?_).trans hL
+      intro u hdu
+      subst d
+      change Duty.tick u ∈ [.receive t, .release] at hd
+      simp at hd
+    | restart w u =>
+      change w = y at hw
+      subst w
+      rw [Run.step, Function.update_self]
+      rfl
+  · cases e <;> simp only [Event.node] at hw <;>
+      rw [Run.step, Function.update_of_ne (Ne.symm hw)] <;> rfl
+
+/-- A saved regular result is durable across a segment without a regular
+tick for that row. The half-open interval contains the intervening events. -/
+theorem saved_eq_between_cuts (y : V) {a b : Nat} (hab : a ≤ b) (hb : b ≤ r.2.events.length)
+    (other : ∀ i, a ≤ i → i < b → ∀ t, r.2.events[i]? = some (.tick y t) →
+      let sp := params (Reads.atCut r y i)
+      t = sp.ts (sp.slot t) + 2 * sp.Δ → ↑(sp.slot t - 1) ≠ s) :
+    (Reads.atCut r y b).node.ac.saved s = (Reads.atCut r y a).node.ac.saved s := by
+  induction b, hab using Nat.le_induction with
+  | base => rfl
+  | succ b hab ih =>
+    have hlt : b < r.2.events.length := hb
+    have he : r.2.events[b]? = some r.2.events[b] := List.getElem?_eq_getElem hlt
+    have hs := savedRow_succ s y he (fun t ht =>
+      other b hab (Nat.lt_succ_self b) t (he.trans (congrArg some ht)))
+    exact hs.trans (ih (Nat.le_of_lt hlt) (fun i hai hib => other i hai (Nat.lt_succ_of_lt hib)))
+
+/-- Positive labels have exactly one possible writing time. Once that tick
+has occurred, uniqueness of events rules out another write, even on restart. -/
+theorem saved_eq_after_gate (hv : (epbsSystem ep V).Valid r) (y : V) {j a b : Nat}
+    (hj : 0 < j) (hab : a + 1 ≤ b) (hb : b ≤ r.2.events.length)
+    (he : r.2.events[a]? = some (.tick y (4 * r.1.ΔAC * j + 6 * r.1.ΔAC))) :
+    (Reads.atCut r y b).node.ac.saved j = (Reads.atCut r y (a+1)).node.ac.saved j := by
+  apply saved_eq_between_cuts _ y hab hb
+  intro i hai _ t ht sp hphase hlabel
+  have hlabel' : (sp.slot t - 1 : Nat) = j := by exact_mod_cast hlabel
+  have hslot : sp.slot t = j + 1 := by omega
+  have ht' : t = 4 * r.1.ΔAC * j + 6 * r.1.ΔAC := by
+    rw [hslot] at hphase
+    change t = 4 * r.1.ΔAC * ↑(j + 1 : Nat) + 2 * r.1.ΔAC at hphase
+    rw [hphase]
+    push_cast
+    ring
+  subst t
+  obtain ⟨hl, hg⟩ := List.getElem?_eq_some_iff.mp he
+  obtain ⟨hi, hgi⟩ := List.getElem?_eq_some_iff.mp ht
+  have := (List.Nodup.getElem_inj_iff hv.nodup (hi := hl) (hj := hi)).mp (hg.trans hgi.symm)
+  omega
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The first tick duty is the sole writer inside its awake event. -/
+theorem saved_after_tick_duty (hv : (epbsSystem ep V).Valid r) (y : V) {i : Nat}
+    {t : Time} (he : r.2.events[i]? = some (.tick y t)) (haw : r.1.awake y t) :
+    let L := (protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore i y).st t
+      (mempool r.2.inbox y t)
+    (Reads.atCut r y (i+1)).node.ac.saved s = (act L (.tick t)).1.node.ac.saved s := by
+  classical
+  let P := protoOf (epbsFamily ep) r.1
+  let nd := r.2.stateBefore i y
+  let start : Model.Node P := ⟨P.clock nd.st t (mempool r.2.inbox y t), nd.seen⟩
+  let Q : P.State → Prop := fun L => savedRow s L = savedRow s (act start.st (.tick t)).1
+  have hr (L : P.State) o ds (h : Q L) : Q (P.recordOwn L o ds) :=
+    (recordOwn_savedRow s L o ds).trans h
+  change Q (r.2.stateBefore (i+1) y).st
+  rw [r.2.stateBefore_succ he, Run.step, Function.update_self, r.2.tick_of_awake nd y t haw]
+  apply releaseAll_invariant Q _ _ _ _ (fun L o ds _ => hr L o ds)
+  obtain ⟨tail, htail, hd⟩ : ∃ tail, P.duties t = .tick t :: tail ∧
+      ∀ u, Duty.tick u ∉ tail := by
+    refine ⟨_, rfl, ?_⟩
+    intro u hu
+    change Duty.tick u ∈ (if _ then [.propose _] else []) ++
+      (if _ then [.offer _] else []) ++ [.receive t, .release, .attest, .retry] at hu
+    split_ifs at hu <;> simp at hu
+  rw [show (protoOf (epbsFamily ep) r.1).duties t = _ from htail, r.2.runDuties_cons]
+  refine r.2.runDuties_invariant Q y tail _ ?_ (fun L o ds _ => hr L o ds) ?_
+  · intro L d hm hL
+    refine (act_savedRow s L d ?_).trans hL
+    rintro u rfl
+    exact (hd u hm).elim
+  · have hsel : r.2.ownKey y ∈ r.2.sel (P.role (.tick t)) := by
+      change r.2.ownKey y ∈ r.2.sel .localDuty
+      rw [show r.2.sel .localDuty = Finset.univ from hv.selValid .localDuty]
+      exact Finset.mem_univ _
+    rw [r.2.dutyStep_eq, ite_eq_left hsel]
+    exact releaseAll_invariant Q _ _ _ _ (fun L o ds _ => hr L o ds) rfl
+
+end SavedRow
 
 end Consensus.EpbsGoldilocks
 
