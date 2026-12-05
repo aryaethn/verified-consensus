@@ -22,6 +22,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Lemmas.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Positivity
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
 
 /-! # The proposer walk's cover from the committee's honest seats
 
@@ -247,7 +249,8 @@ theorem proposer_view_supports_honest_cast (hv : (epbsSystem ep V).Valid r)
     let A := eraseState L.node.ac
     let Φ := eraseFrame (Goldilocks.Node.frame L.node)
     let t : Time := 4 * r.1.ΔAC * C.slot
-    a ∈ (AC.views sp A Φ t true).held ∧ a ∈ (AC.views sp A Φ t true).support := by
+    a ∈ (AC.views sp A Φ t true).held ∧ a ∈ (AC.views sp A Φ t true).support ∧
+      ∃ X ∈ Φ.tree, X.root = a.target.root := by
   intro L sp A Φ t
   classical
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
@@ -329,7 +332,7 @@ theorem proposer_view_supports_honest_cast (hv : (epbsSystem ep V).Valid r)
     rw [hslot, hs]; rfl
   have htop := mem_headView_top_support (A := A) (Φ := Φ) (s := s) |>.mpr ⟨⟨u, hm, has⟩, hstamp⟩
   rw [hV]
-  refine ⟨?_, htop⟩
+  refine ⟨?_, htop, eraseBlock D, ⟨D, ⟨hDL, hFDL⟩, rfl⟩, hDr⟩
   unfold State.headView Pool.read at htop ⊢
   exact (Finset.mem_filter.mp htop).1
 
@@ -358,19 +361,57 @@ theorem proposerSeatSupport_of_casts (hv : (epbsSystem ep V).Valid r)
       ∀ B ∈ HonestBlocks r, B.root = a.target.root →
         B.slot ≤ a.slot ∧ (B.slot = a.slot → a.target.status = .pending))
     {x : Node}
+    (hx : ∃ B ∈ (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+      (4 * r.1.ΔAC * C.slot)).node)).tree, B.root = x.root)
     (habove : ∀ a j, EmittedAt r a j → a.slot = s →
-      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon →
-      Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
-        (4 * r.1.ΔAC * C.slot)).node)) x a.target) :
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → RunExtends r x a.target) :
     ProposerSeatSupport r i C x := by
   rw [proposerSeatSupport_iff]
   intro L sp A Φ t k hk hkh
   rw [show C.slot - 1 = s by omega] at hk
   obtain ⟨a, j, ha, hak, has⟩ := hcast k hk hkh
   have haH : r.2.point.HonestAt (r.2.key a.signer) r.2.horizon := hak ▸ hkh
-  obtain ⟨hh, hsu⟩ := proposer_view_supports_honest_cast hv hnc hnet hC hs hy hcall hz hrs hg ha
-    haH has (hFB a j ha has haH) (hShape a j ha has haH)
-  exact ⟨a, hh, hak, hsu, habove a j ha has haH⟩
+  obtain ⟨hh, hsu, hX⟩ := proposer_view_supports_honest_cast hv hnc hnet hC hs hy hcall hz hrs hg
+    ha haH has (hFB a j ha has haH) (hShape a j ha has haH)
+  refine ⟨a, hh, hak, hsu, ?_⟩
+  -- the run ancestry moves into the proposer's frame, the store at the cut before the event
+  set y := r.2.key C.proposer
+  have hil : i < r.2.events.length := hcall.1
+  have hfg : L.node.fg = (Reads.atCut r y i).node.fg := by
+    have h := proposalRead_fg_eq_atCut r y i s
+    rw [show slotStart r (s + 1) = 4 * r.1.ΔAC * C.slot by rw [hs]; rfl] at h
+    exact h
+  have hmono := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv).cutTime_mono
+  have hyi : r.2.point.HonestAt y (r.2.cutTime i) := fun hf => hy (r.2.point.faultyAt_mono
+    (hmono i (i + 1) (Nat.le_succ i) hil) hf)
+  have hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+    (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+  have hΦ : Φ = eraseFrame (Reads.atCut r y i).node.fg.toFrame := by
+    change eraseFrame L.node.fg.toFrame = _
+    rw [hfg]
+  have hΦ' : eraseFrame (Goldilocks.Node.frame (proposalRead ep r i y
+      (4 * r.1.ΔAC * C.slot)).node) = eraseFrame (Reads.atCut r y i).node.fg.toFrame := hΦ
+  rw [hΦ'] at hX hx
+  change Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i y
+    (4 * r.1.ΔAC * C.slot)).node)) x a.target
+  rw [hΦ']
+  exact frame_extends_of_runExtends hinj
+    (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y i)).1
+    (store_subset_honestBlocks hv hil.le hyi) hx hX (habove a j ha has haH)
+
+open Family in
+/-- **The proposer's restarts are by the GST** in a healthy run (`restart_event_le_gst_of_healthy`):
+with the GST `g` by `ts(s)`, every restart of any node, the proposer's included, is by `ts(s)`. -/
+theorem restarts_le_of_healthy (hv : (epbsSystem ep V).Valid r) {g : Time}
+    (hh : (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r)
+    {s : Nat} (hg : g ≤ 4 * r.1.ΔAC * s) (y : V) (i : Nat) :
+    ∀ k ≤ i, RestartAt r y k → evtTime r k ≤ 4 * r.1.ΔAC * s := by
+  intro k _ hR
+  obtain ⟨w, hw⟩ := restart_event hv hR
+  rw [evtTime_of hw]
+  have h0 : (0 : Time) ≤ 4 * r.1.ΔAC * s := by
+    have := r.1.ΔAC_pos; positivity
+  exact (restart_event_le_gst_of_healthy hv hh (List.mem_of_getElem? hw)).trans (max_le hg h0)
 
 end Consensus.EpbsGoldilocks
 
