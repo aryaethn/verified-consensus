@@ -2281,6 +2281,29 @@ theorem own_head_absent_before_cast (hv : (epbsSystem ep V).Valid r)
   have hprior := (Compat.emitOnce_iff.mp (emitOnce_atCut hv _ j hj.le)).2.1 q (persist j hij) a hqa
   exact (not_le_of_gt hguard) (hprior.trans hcut)
 
+/-- Every optimistic tally strictly before the emitting tally omits that cast's
+ballot. The unique emission index identifies the same pre-cast replay for any lookup. -/
+theorem own_head_absent_of_tally_lt (hv : (epbsSystem ep V).Valid r)
+    {y : V} {j i i' : Nat} (hy : r.2.point.HonestAt y (evtTime r j))
+    {Q q : Tally (Fintype.card V)} {a : HeadVote (Fintype.card V)}
+    (hQ : (Reads.talliesAt r y j)[i]? = some Q) (hQa : Q.emittedHead = some a)
+    (hq : (Reads.talliesAt r y j)[i']? = some q) (hlt : i' < i)
+    (hk : q.kind = .optimistic) : a ∉ q.heads.support := by
+  have hQm := List.mem_of_getElem? hQ
+  obtain ⟨A, n, -, -, -, -, huniq, hpool, hL, hguard, hsource⟩ :=
+    walkInput_of_head_cast_emit_order r hv hQm hQa
+  have hin : i = n := huniq i Q hQ (by simp [hQa])
+  have hkey := emitted_signer_key hv hQm hQa
+  obtain ⟨_, _, hslot, _, _⟩ := walkInput_of_head_cast r hv hQm hQa
+  obtain ⟨hSend, htime, _, _⟩ := head_cast_sends hv hQm hQa
+  intro ha
+  obtain ⟨u, hu⟩ := hpool i' q hq (hin ▸ hlt) hk a ha
+  have hguard' : A.voted < (a.slot : Int) := by rwa [hslot]
+  have hsrc := hsource (a, u) hu
+  rw [← htime, ← hkey] at hsrc
+  exact own_head_absent_before_cast hv hSend.2.1 (hkey.symm ▸ hy)
+    (hkey.symm ▸ hL) hguard' (hsrc.imp (fun hu => ⟨u, hu⟩) id)
+
 /-- A selection's honest supporting cast is in the event prefix of the selection. -/
 theorem SlottedConfirmation.sleepy_supporter_index (sleepy : SleepyRun r) {b : Time}
     (service : ACServiceBefore r b) {y : V} {j p s : Nat} {x : Node}
@@ -2378,18 +2401,20 @@ private theorem compatible_of_regular_at_cast (sleepy : SleepyRun r)
   · obtain ⟨u, n, k, b, hn, hb, hbs, hxb⟩ := hx.supporter_before_later_cast sleepy service ha hs
     exact run_extends_total sleepy.1 hxb (votes q.slot z oz u n k b hn hb (hbs ▸ hgt))
 
-/-- Same-event optimistic attempts read the cast's slot. Only their pre-emission
-support needs to exclude the cast's own ballot; regular successes are already strict. -/
+/-- Compare every tally strictly before the emitting tally against the older origin,
+using only votes from the strict event prefix. -/
 theorem compatible_of_tally_at_cast (sleepy : SleepyRun r)
-    (service : ACServiceBefore r r.2.horizon) {j s : Nat} (votes : VotesBefore r j)
+    (service : ACServiceBefore r r.2.horizon) {j s i i' : Nat} (votes : VotesBefore r j)
     {x : Node} (hx : OriginBy r r.2.horizon s x)
     {y : V} (hy : r.2.point.HonestAt y (evtTime r j))
-    {Q : Tally (Fintype.card V)} (hQ : Q ∈ Reads.talliesAt r y j)
+    {Q : Tally (Fintype.card V)} (hQi : (Reads.talliesAt r y j)[i]? = some Q)
     {a : HeadVote (Fintype.card V)} (hQa : Q.emittedHead = some a) (hs : s < a.slot)
-    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y j)
-    (hOwn : q.kind = .optimistic → a ∉ q.heads.support) {z : Node}
+    {q : Tally (Fintype.card V)} (hqi : (Reads.talliesAt r y j)[i']? = some q)
+    (hlt : i' < i) {z : Node}
     (hz : Compat.Confirms (Family.params (Reads.atCut r y j)) q z) : CompatibleNodes r x z := by
   have hv := sleepy.1.1
+  have hQ := List.mem_of_getElem? hQi
+  have hq := List.mem_of_getElem? hqi
   have htime : evtTime r j = Q.time := (head_cast_sends hv hQ hQa).2.1
   have hkey := emitted_signer_key hv hQ hQa
   have ha : EmittedAt r a j := emittedAt_iff.mpr ⟨Q, hkey.symm ▸ hQ, hQa, hkey.symm ▸ (htime ▸ hy)⟩
@@ -2400,9 +2425,9 @@ theorem compatible_of_tally_at_cast (sleepy : SleepyRun r)
     have hqt : q.time = evtTime r j := (tally_frame_retained r.2 hv y j hj q hq).1
     have hqs := (AC.optTally_iff.mp (Family.optimistic_event hv y hq hk)).1
     obtain ⟨_, _, hAs, _, _⟩ := walkInput_of_head_cast r hv hQ hQa
-    have hlt : s < q.slot := by rwa [hqs, hqt, htime, ← hAs]
-    exact compatible_of_optimistic_before_cast sleepy votes hx hq hk hlt hy hz ha le_rfl
-      (fun _ => hOwn hk)
+    have hlt' : s < q.slot := by rwa [hqs, hqt, htime, ← hAs]
+    exact compatible_of_optimistic_before_cast sleepy votes hx hq hk hlt' hy hz ha le_rfl
+      (fun _ => own_head_absent_of_tally_lt hv hy hQi hQa hqi hlt hk)
 
 /-- Prefix-restricted carry suffices for agreement at that cut. The supporting HEAD
 is bounded by the selection's event index, not just its wall-clock time. -/
