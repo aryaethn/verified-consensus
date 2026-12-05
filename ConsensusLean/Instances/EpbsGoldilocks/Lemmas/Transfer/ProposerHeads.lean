@@ -18,12 +18,11 @@ open Model
 
 /-- Admission synchrony at the proposal uses its full previous-slot HEAD view, not a
 view frozen at `ts(s) + 3Δ`. A receipt just before the freeze can still relay by slot start. -/
-theorem admissionSync_of_headRelayRow {V : Type} [Fintype V] [DecidableEq V]
+theorem admissionSync_of_headRelayAt {V : Type} [Fintype V] [DecidableEq V]
     {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
-    {b g : Time} (hrow : HeadRelayRow r b g) {s i : Nat} {Q : Beacon (Fintype.card V)}
+    {g : Time} {s i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : Proposed ep r i Q) (hs : Q.slot = s + 1)
-    (hy : r.2.point.HonestAt (r.2.key Q.proposer) (evtTime r i))
-    (hb : evtTime r i ≤ b) (hg : g ≤ slotStart r s)
+    (hrow : HeadRelayAt r g (r.2.key Q.proposer) i) (hg : g ≤ slotStart r s)
     (hrs : ∀ l ≤ i, RestartAt r (r.2.key Q.proposer) l → evtTime r l ≤ slotStart r s)
     {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
     (hpk : p.kind = .proposer) : AdmissionSync ep r s State.heads p.heads := by
@@ -38,8 +37,7 @@ theorem admissionSync_of_headRelayRow {V : Type} [Fintype V] [DecidableEq V]
   have h0 : 0 ≤ t := by dsimp [t, slotStart]; positivity
   have ht : t = slotStart r s + 4 * r.1.ΔAC := by
     simp only [t, slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
-  obtain ⟨index, e, he, hpe⟩ := (mem_talliesAt_iff hv).mp hp
-  obtain ⟨ℓ, hℓ⟩ := tallyDelta_ac he hpe
+  have hil := (List.getElem?_eq_some_iff.mp hQ.1).1
   obtain ⟨_, _, hpTime, _, _, _⟩ := proposed_read_walk r hs hQ hp hpk
   have hP := proposed_read_walkInput r hs hQ hp hpk
   unfold WalkInput at hP
@@ -66,13 +64,31 @@ theorem admissionSync_of_headRelayRow {V : Type} [Fintype V] [DecidableEq V]
       (hw : (v, w) ∈ (Reads.atCut r y i).node.ac.heads) :
       v ∈ (P.headView p.frame s ⊤).held :=
     mem_headView_top_held (proposalRead_heads y i h0 _ hw) hvs
-  obtain h | h := head_held_of_row hv hrow (hlu.symm ▸ hx) hsend hl0 hT
+  have hrs' : ∀ j ≤ i, RestartAt r y j → evtTime r j ≤ 4 * r.1.ΔAC * a.slot := by
+    simpa only [has, slotStart] using hrs
+  have hdk := Family.deadline_le (r := r) (y := y) (k := i) (τ := max (evtTime r l) g)
+    (δ := r.1.ΔAC) hrs'
+  obtain h | h := head_held_of_relayAt hv hT
     (by rw [ht, has]; unfold slotStart; linarith only [hΔ])
-    hy ⟨index, e, ℓ, he, hℓ⟩ (hit ▸ hb) hit.ge (by simpa only [has, slotStart] using hrs)
+    (hrow.relay (hlu.symm ▸ hx) hsend hl0 (hdk.trans (hT.trans hit.ge))) hil hit.ge hrs'
   · obtain ⟨w, -, hw⟩ := h
     exact Or.inl (held a has hw)
   · obtain ⟨c, d, hcd, -, -, hc, hd, hcs, hds, ⟨_, -, hmc⟩, _, -, hmd⟩ := h
     exact Or.inr ⟨c, held c (hcs.trans has) hmc, d, held d (hds.trans has) hmd, hcd,
       hcs.trans has, hds.trans has, hc, hd⟩
+
+theorem admissionSync_of_headRelayRow {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {b g : Time} (hrow : HeadRelayRow r b g) {s i : Nat} {Q : Beacon (Fintype.card V)}
+    (hQ : Proposed ep r i Q) (hs : Q.slot = s + 1)
+    (hy : r.2.point.HonestAt (r.2.key Q.proposer) (evtTime r i))
+    (hb : evtTime r i ≤ b) (hg : g ≤ slotStart r s)
+    (hrs : ∀ l ≤ i, RestartAt r (r.2.key Q.proposer) l → evtTime r l ≤ slotStart r s)
+    {p : Tally (Fintype.card V)} (hp : p ∈ Reads.talliesAt r (r.2.key Q.proposer) i)
+    (hpk : p.kind = .proposer) : AdmissionSync ep r s State.heads p.heads := by
+  obtain ⟨idx, e, he, hpe⟩ := (mem_talliesAt_iff hv).mp hp
+  obtain ⟨ℓ, hℓ⟩ := tallyDelta_ac he hpe
+  exact admissionSync_of_headRelayAt hv hQ hs (headRelayAt_of_row hrow hy ⟨idx, e, ℓ, he, hℓ⟩ hb)
+    hg hrs hp hpk
 
 end Consensus.EpbsGoldilocks
