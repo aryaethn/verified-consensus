@@ -909,6 +909,45 @@ theorem nodeLift_true (ok : Object p.n → Prop) : NodeLift (ep := ep) ok (fun _
     fun _ _ _ _ _ _ => trivial, fun _ _ _ _ _ _ => trivial, fun _ _ _ _ _ => trivial,
     fun _ _ _ _ _ => trivial, fun _ _ _ _ _ _ => trivial⟩
 
+section NodeChainSteps
+
+private theorem invTrue {L : Local ep p} (h : AC.NodeChain (sp := params L) L.node) :
+    InvG (fun _ => True) (fun _ => True) (fun _ => True) L :=
+  ⟨⟨⟨trivial, h⟩, ⟨fun _ _ => trivial, fun _ _ _ _ => trivial⟩⟩, trivial⟩
+
+private theorem stepTrue : NodeStepOn (ep := ep) (p := p) (fun _ => True) (fun _ => True)
+    (fun _ => True) := ((nodeLift_true _).on fun _ => True).toStep
+
+/-- **Ingestion keeps the node chain.** -/
+theorem nodeChain_ingest {L : Local ep p} (h : AC.NodeChain (sp := params L) L.node)
+    (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    AC.NodeChain (sp := params L) (Family.ingest L o ds).node :=
+  (invIngest stepTrue (invTrue h) o ds fun _ _ => trivial).1.1.2
+
+theorem nodeChain_release {L : Local ep p} (h : AC.NodeChain (sp := params L) L.node) :
+    AC.NodeChain (sp := params L) (Family.release L).node :=
+  (invRelease stepTrue (invTrue h)).1.1.2
+
+theorem nodeChain_retry {L : Local ep p} (h : AC.NodeChain (sp := params L) L.node) (k : Nat) :
+    AC.NodeChain (sp := params L) (Family.retry k L).node :=
+  (invRetry stepTrue k (invTrue h)).1.1.2
+
+theorem nodeChain_process {L : Local ep p} (h : AC.NodeChain (sp := params L) L.node)
+    (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    AC.NodeChain (sp := params L) (Family.process L o ds).node :=
+  (invProcess stepTrue (invTrue h) o ds fun _ _ => trivial).1.1.2
+
+theorem nodeChain_recordOwn {L : Local ep p} (h : AC.NodeChain (sp := params L) L.node)
+    (o : Object p.n) (ds : List (Item p.n × Nat)) :
+    AC.NodeChain (sp := params L) (Family.recordOwn L o ds).node :=
+  (invRecordOwn stepTrue (invTrue h) o ds fun _ _ => trivial).1.1.2
+
+theorem nodeChain_act {L : Local ep p} (h : AC.NodeChain (sp := params L) L.node) (d : Duty) :
+    AC.NodeChain (sp := params L) (Family.act L d).1.node :=
+  (invAct stepTrue (invTrue h) d fun _ _ => trivial).1.1.2
+
+end NodeChainSteps
+
 /-- **The node chain at every cut.** Every node of an ePBS run has, at every event cut, a
 reachable FG store with bound parent edges, lock targets named by held blocks, and the lock chain
 in its erased frame. -/
