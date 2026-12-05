@@ -667,6 +667,8 @@ theorem regularRead_block_before_successor {V : Type} [Fintype V] [DecidableEq V
     {B : Beacon (Fintype.card V)} {e : Nat} (he : e < i) (hB : AcceptAt r w e B)
     (hearly : evtTime r e < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC)
     (ha : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key b.signer) j).node.fg.F B) :
+    (∃ k ≤ j, B ∈ (Reads.atCut r (r.2.key b.signer) k).node.fg.tree ∧
+      r.2.cutTime k < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) ∧
     ∃ t < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC,
       (eraseBlock B, t) ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.blocks := by
   obtain ⟨hil, hi, -⟩ := regularRead_iff.mp hR
@@ -692,7 +694,7 @@ theorem regularRead_block_before_successor {V : Type} [Fintype V] [DecidableEq V
       (fun l hl hRst => hrs l (hl.trans hkj) hRst)).trans hEarly.le)
   have hk : k < j := lt_of_le_of_ne hkj fun h => by subst k; linarith
   obtain ⟨t, hB, htime⟩ := stored_block_entry hv _ hkB.1 hk (accept_tree hv hkB)
-  exact ⟨t, htime.trans_lt hkt', hB⟩
+  exact ⟨⟨k + 1, hk, accept_tree hv hkB, hkt'⟩, t, htime.trans_lt hkt', hB⟩
 
 open Family in
 /-- The two target receipts and the ballot stamp survive the successor's actual walk.
@@ -757,6 +759,35 @@ theorem relayedBlock_mem_castFrame {V : Type} [Fintype V] [DecidableEq V]
   have hF := (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
   have hFB := hanc st.F hF B (hlo hB) (hAbove _ (hhi hF) (by rw [hf]; rfl))
   exact hf ▸ ⟨B, ⟨hlo hB, hFB⟩, rfl⟩
+
+open Family in
+/-- A non-genesis early block receipt of the reader can be used at the successor cast.
+`hStamp` is the AC block-entry provenance: the stamp is the accepting event's time. -/
+theorem regularRead_relayed_block_in_cast {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} (hv : (epbsSystem ep V).Valid r)
+    {g z : Time} (hnet : NetService r g z) {w : V} {i j s : Nat}
+    {R Q : Tally (Fintype.card V)} {b : HeadVote (Fintype.card V)} {x : Node}
+    (hR : RegularRead r w i R s x) (hg : g ≤ 4 * r.1.ΔAC * s)
+    (hb : EmittedAt r b j) (hbs : b.slot = s + 1) (hjz : r.2.cutTime (j + 1) ≤ z)
+    (hQ : Q ∈ Reads.talliesAt r (r.2.key b.signer) j) (hQb : Q.emittedHead = some b)
+    {B : Beacon (Fintype.card V)} {u : Time}
+    (hEntry : (eraseBlock B, u) ∈ (Reads.atCut r w i).node.ac.blocks)
+    (hu : u < 4 * r.1.ΔAC * s + 2 * r.1.ΔAC)
+    (hStamp : (eraseBlock B, u) ∈ (Reads.atCut r w i).node.ac.blocks →
+      ∃ e < i, AcceptAt r w e B ∧ evtTime r e = u)
+    (ha : Goldilocks.Anc (HonestBlocks r) (Reads.atCut r (r.2.key b.signer) j).node.fg.F B)
+    (hAbove : let L := Reads.atCut r (r.2.key b.signer) (j + 1)
+      ∀ F ∈ L.node.fg.tree, F.root = Q.frame.F.root → L.node.fg.Anc F B) :
+    eraseBlock B ∈ Q.frame.tree ∧
+    (∃ k ≤ j, B ∈ (Reads.atCut r (r.2.key b.signer) k).node.fg.tree ∧
+      r.2.cutTime k < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC) ∧
+    ∃ t < 4 * r.1.ΔAC * s + 3 * r.1.ΔAC,
+      (eraseBlock B, t) ∈ (Reads.atCut r (r.2.key b.signer) j).node.ac.blocks := by
+  obtain ⟨e, he, hAcc, ht⟩ := hStamp hEntry
+  obtain ⟨⟨k, hkj, hBk, hkt⟩, hPool⟩ :=
+    regularRead_block_before_successor hv hnet hR hg hb hbs hjz he hAcc (ht ▸ hu) ha
+  exact ⟨relayedBlock_mem_castFrame hQ hQb (fg_blocks_mono hv _ hkj hBk) hAbove,
+    ⟨k, hkj, hBk, hkt⟩, hPool⟩
 
 open Classical in
 /-- The supporters of a regular majority give a strict majority of unique supporters in
