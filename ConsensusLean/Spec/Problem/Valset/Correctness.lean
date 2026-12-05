@@ -21,23 +21,23 @@ def Due (S : System V) (P : Policy (Slot V)) (I : Interface S) (g : S.schema.Id)
       pre ++ [.request x t] <+: I.finalLog r g v k
 
 def deadline (S : System V) {Prog : Type} (K : Contract Prog) (P : Policy (Slot V))
-    (Q : P.Serves) (D : Service) (r : S.Run) (pre : CommittedLog) (x : Tx)
+    (Q : P.Serves) (D : Service K.Idx) (idx : K.Idx) (r : S.Run) (pre : CommittedLog) (x : Tx)
     (_t : Nat) (stable : Time) : Time :=
   stable + ((Q.baseDelay + (Q.backlog pre x + 1) * D.epochsPerChurnUnit) *
-    D.epochDuration + D.epochDuration + D.adoptionHandoffs * D.handoffInterval : Nat) *
+    D.epochDuration + D.epochDuration + D.adoptionHandoffs * D.handoffInterval idx : Nat) *
     (S.pt r).env.ΔAC + S.cDur K r
 /-- Marker recurrence and faithful canonical stamps are NEW protocol obligations,
 not assumed consequences of final transaction inclusion. A marker must be in
 every ready reader's finalized log by H, even if no quorum test was performed.
 The event time of each canonical entry is authenticated by the instance. -/
 def HandoffLive (S : System V) (I : Interface S) {Prog : Type}
-    (X : Progress S Prog) (K : Contract Prog) (D : Service) : Prop :=
+    (X : Progress S Prog) (K : Contract Prog) (D : Service K.Idx) : Prop :=
   ∀ g, S.schema.output .final = some g → ∀ idx gst,
     S.Holds (fun r => S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
       S.prog X K .final idx (S.ready K gst r) (S.pt r).horizon r)
     (fun r => ∀ k v i, k ≤ (S.trace r).cuts → i ≤ (S.trace r).cuts →
       S.heal K .final idx gst r ≤ (S.trace r).cutTime k →
-      (S.trace r).cutTime k + (D.handoffInterval : Time) * (S.pt r).env.ΔAC ≤
+      (S.trace r).cutTime k + (D.handoffInterval idx : Time) * (S.pt r).env.ΔAC ≤
         (S.trace r).cutTime i →
       (S.pt r).Ready (S.cDur K r) v ((S.trace r).cutTime i) →
       ∃ pre h f post, I.finalLog r g v i = pre ++ .handoff h f :: post ∧
@@ -80,13 +80,13 @@ def Processed (P : Policy V) (Q : P.Serves) (pre : CommittedLog)
 current governing table of each ready reader after max(stability, catch-up, heal)
 plus the public rank-indexed delay. Historical tables need never change. -/
 def Adoption (S : System V) (M : Policy (Slot V)) (Q : M.Serves) (I : Interface S)
-    {Prog : Type} (X : Progress S Prog) (K : Contract Prog) (D : Service) : Prop :=
+    {Prog : Type} (X : Progress S Prog) (K : Contract Prog) (D : Service K.Idx) : Prop :=
   ∀ g, S.schema.output .final = some g → ∀ idx gst,
     S.Holds (fun r => S.Healthy X.toExternal K gst r ∧ FGObservationBudget S I r ∧
       S.prog X K .final idx (S.ready K gst r) (S.pt r).horizon r)
     (fun r => ∀ pre x t k, Due S M I g r pre x t k → ∀ v i,
       i ≤ (S.trace r).cuts → (S.pt r).Ready (S.cDur K r) v ((S.trace r).cutTime i) →
-      deadline S K M Q D r pre x t
+      deadline S K M Q D idx r pre x t
         (max ((S.trace r).cutTime k) (S.heal K .final idx gst r)) ≤ (S.trace r).cutTime i →
       ∀ s ∈ I.governing r v i,
         pre ++ [.request x t] <+: s.log ∧
@@ -215,7 +215,7 @@ escape. Accountability is unconditional on regimes, with the original Holds excu
 Source authentication and test extraction remain instance obligations;
 request authentication is not modelled. -/
 structure DynamicBehaviour (S : System V) {Prog : Type} (X : Progress S Prog) (K : Contract Prog)
-    (M : Policy (Slot V)) (Q : M.Serves) (I : Interface S) (D : Service)
+    (M : Policy (Slot V)) (Q : M.Serves) (I : Interface S) (D : Service K.Idx)
     (E : ExecutionData S) : Prop where
   final : (S.schema.output .final).isSome
   execution : ∃ B : ExecutionBinding S M I, B.toExecutionData = E
@@ -238,7 +238,7 @@ structure DynamicBehaviour (S : System V) {Prog : Type} (X : Progress S Prog) (K
   adoption : Adoption S M Q I X K D
 
 structure DynamicCorrect (S : System V) {Prog : Type} (X : Progress S Prog) (K : Contract Prog)
-    (M : Policy (Slot V)) (Q : M.Serves) (I : Interface S) (D : Service)
+    (M : Policy (Slot V)) (Q : M.Serves) (I : Interface S) (D : Service K.Idx)
     (E : ExecutionData S) : Prop
     extends DynamicBehaviour S X K M Q I D E where
   adequate : Adequate S X I
@@ -256,7 +256,7 @@ structure Implementation (V : Type) [Fintype V] [DecidableEq V] (Prog : Type) wh
   interface : (M : Policy (Slot V)) → Interface (system M)
   execution : (M : Policy (Slot V)) → ExecutionData (system M)
   /-- Historical PackagingExperiment only; current headlines use CapabilityContract.service. -/
-  service : Service
+  service : Service ℕ+
 /-- No ignored branch arguments: static and dynamic are distinct claims. -/
 inductive Claim (V : Type) [Fintype V] [DecidableEq V] (Prog : Type) where
   | static (system : System V) (progress : Progress system Prog)

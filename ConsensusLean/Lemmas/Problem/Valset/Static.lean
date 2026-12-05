@@ -18,12 +18,10 @@ theorem default_unitWeights (S : System V)
     subst p
     rfl
   · intro p q hpq
-    have he : (p, q) = (unitSnapshot V, unitSnapshot V) := hpq
-    cases he
-    exact ⟨rfl, rfl⟩
+    exact False.elim hpq
 
 theorem static_iff {Prog : Type} (S : System V) (X : Progress S Prog) (K : Contract Prog)
-    (D : Service) (h : UnitWeights S) :
+    (D : Service K.Idx) (h : UnitWeights S) :
     CorrectProtocol ⟨K, D, fun _ => none, by intros; contradiction⟩ (.static S X) ↔
       Consensus.CorrectProtocol S X K := by
   change (none = none ∧ UnitWeights S ∧ Consensus.CorrectProtocol S X K) ↔ _

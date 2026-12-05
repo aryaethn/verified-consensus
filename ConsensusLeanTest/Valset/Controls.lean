@@ -68,6 +68,7 @@ def serves : policy.Serves where
   baseDelay := 0
   reflects _ w := w 1 = 1
   conflicts _ _ := False
+  conflictsFixed := rfl
   backlog_bound := by intros; exact Nat.zero_le _
   finalizedGate _ _ := 0
   assigned _ _ _ _ := True
@@ -365,7 +366,7 @@ theorem ownerless_fresh : Fresh ownerless [.request 9 0] 7 := by
 Bind by itself remains fork-permissive, but full extraction rejects this control. -/
 theorem irrelevant_tests_not_execution : ¬ Nonempty (ExecutionBinding system policy interface) := by
   rintro ⟨B⟩
-  have hc := B.readTestCoverage () () 0 1 trivial (by decide)
+  have hc := B.readTestCoverage () () 0 1 ⟨trivial, by simp [system]⟩ (by decide)
     (by simp [System.pt, system, EnvPoint.HonestAt]) rfl
   rcases hc with empty | ⟨j, e, _, he, _⟩
   · simp [interface, ledger] at empty
@@ -379,7 +380,7 @@ def failedSameChain : Interface system :=
 theorem failed_same_chain_not_execution :
     ¬ Nonempty (ExecutionBinding system policy failedSameChain) := by
   rintro ⟨B⟩
-  have hc := B.readTestCoverage () () 0 1 trivial (by decide)
+  have hc := B.readTestCoverage () () 0 1 ⟨trivial, by simp [system]⟩ (by decide)
     (by simp [System.pt, system, EnvPoint.HonestAt]) rfl
   rcases hc with empty | ⟨j, e, _, he, passed, _⟩
   · simp [failedSameChain, interface, ledger] at empty
@@ -448,8 +449,8 @@ theorem goldilocks_unitWeights (s : Goldilocks.AsChainShape.Setup) :
   intro r v i
   change Observations.reindex r.2.key.symm {} = {}
   simp only [Observations.reindex, Snapshot.reindex, unitSnapshot, Set.image_singleton,
-    Observations.mk.injEq]
-  exact ⟨rfl, rfl⟩
+    Set.image_empty, Observations.mk.injEq]
+  exact ⟨rfl, trivial⟩
 
 theorem epbs_unitWeights (ep : EpbsGoldilocks.EpbsParams) :
     UnitWeights (EpbsGoldilocks.epbsSystem ep V) := by
@@ -457,11 +458,12 @@ theorem epbs_unitWeights (ep : EpbsGoldilocks.EpbsParams) :
   intro r v i
   change Observations.reindex r.2.key.symm {} = {}
   simp only [Observations.reindex, Snapshot.reindex, unitSnapshot, Set.image_singleton,
-    Observations.mk.injEq]
-  exact ⟨rfl, rfl⟩
+    Set.image_empty, Observations.mk.injEq]
+  exact ⟨rfl, trivial⟩
 
 theorem goldilocks_static (s : Goldilocks.AsChainShape.Setup)
-    (a : Goldilocks.ContractAssumptions s) (D : Service) :
+    (a : Goldilocks.ContractAssumptions s)
+    (D : Service (Goldilocks.goldilocksContract a (Goldilocks.contract_coefficients s a)).Idx) :
     CorrectProtocol ⟨Goldilocks.goldilocksContract a (Goldilocks.contract_coefficients s a), D,
       fun _ => none, by intros; contradiction⟩
       (.static (Model.sysOf Goldilocks.AsChainShape.schema
@@ -473,7 +475,7 @@ theorem goldilocks_static (s : Goldilocks.AsChainShape.Setup)
       (Goldilocks.goldilocksContract a (Goldilocks.contract_coefficients s a)) :=
   static_iff _ _ _ D (goldilocks_unitWeights s)
 
-theorem epbs_static (ep : EpbsGoldilocks.EpbsParams) (D : Service) :
+theorem epbs_static (ep : EpbsGoldilocks.EpbsParams) (D : Service ℕ+) :
     CorrectProtocol ⟨EpbsGoldilocks.epbsContract ep, D, fun _ => none,
       by intros; contradiction⟩
       (.static (EpbsGoldilocks.epbsSystem ep V) (EpbsGoldilocks.epbsProgress ep V)) ↔

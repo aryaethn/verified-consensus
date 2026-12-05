@@ -60,7 +60,9 @@ def tagLog {M : Env V → Type} (E : Env V) (L : CommLog V (M E)) : CommLog V (�
     L.inbox, fun m => ∃ o, m = ⟨E, o⟩ ∧ L.fgAtt o⟩
 
 /-- The system of family `F`. Reducible by unfolding: `(sysOf O F V).schema`
-is `O` by definition. -/
+is `O` by definition. An instance must ensure `weights.observe` returns no uses
+on equal pre/post states, including cut zero and other nodes' events. This is
+an instance obligation, not a guard inserted by the system. -/
 def sysOf (O : OutputSchema) (F : ProtocolFamily O) (V : Type) [Fintype V] [DecidableEq V] :
     Consensus.System V where
   schema := O
