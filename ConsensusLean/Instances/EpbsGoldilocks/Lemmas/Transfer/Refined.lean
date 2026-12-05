@@ -1648,6 +1648,29 @@ theorem proposer_pending_domain_of_viableTree {sp : Goldilocks.AC.ACParams} {q :
   simp only [true_or, ite_true, and_true]
   exact ⟨C, hC, rfl, Or.inl rfl⟩
 
+/-- A PENDING node in the recorded voter domain has a viable descendant in its frame.
+The recorded domain may be narrower than the frame, but never wider. -/
+theorem voter_pending_viableTree {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
+    {A : State sp.n} (hA : WalkInput sp q false A) {a d} (hd : q.walkDomain = some (a, d))
+    (hRoot : Set.InjOn Goldilocks.Block.root q.frame.tree)
+    {C : Beacon sp.n} (hC : C ∈ q.frame.tree) (hDom : d ⟨C.root, .pending⟩) :
+    C ∈ q.frame.viableTree q.frame.tree := by
+  classical
+  unfold WalkInput at hA
+  have hD := congrArg Tally.walkDomain (List.cons.inj hA).1
+  change some _ = q.walkDomain at hD
+  rw [hd] at hD
+  obtain ⟨_, hdom⟩ := Prod.mk.inj (Option.some.inj hD)
+  rw [← hdom] at hDom
+  obtain ⟨B, hB, hBr, _⟩ := hDom.1
+  have hBT : B ∈ q.frame.viableTree q.frame.tree := by
+    refine viableTree_mono ?_ hB
+    split
+    · exact Set.Subset.rfl
+    · exact fun _ h => h.1
+  obtain rfl := hRoot (Goldilocks.Frame.viableTree_subset hBT) hC hBr
+  exact hBT
+
 /-- Reflect a competitor with an earlier viable witness, not necessarily a viable head
 itself. A witness in the new slot is deliberately outside this transfer. -/
 theorem earlier_viableTree_of_witness {n s : Nat} {Φ Ψ : Frame n}
@@ -1688,6 +1711,62 @@ theorem rival_witness_earlier {n s : Nat} {Φ : Frame n}
   rcases hDW.total hΦ hCQ with h | h
   · exact noDesc hD hDC hBD hBC h
   · exact noDesc hC hDC.symm hBC hBD h
+
+/-- A rival in the recorded voter domain is also in the proposer domain when the
+earlier prefix is shared and the viability of its earlier witness transfers. -/
+theorem proposer_domain_of_voter_rival {sp : Goldilocks.AC.ACParams} {p q : Tally sp.n}
+    {P A : State sp.n} (hP : WalkInput sp p true P) (hA : WalkInput sp q false A)
+    {ap aq dp dq} (hp : p.walkDomain = some (ap, dp)) (hq : q.walkDomain = some (aq, dq))
+    {s : Nat} {B C D Q : Beacon sp.n} (hΦ : Goldilocks.Coherent q.frame.tree)
+    (hB : B ∈ q.frame.tree) (hC : C ∈ q.frame.tree) (hD : D ∈ q.frame.tree)
+    (hne : D ≠ C) (hBC : C.parent = some B.root) (hBD : D.parent = some B.root)
+    (hCQ : q.frame.Anc C Q) (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ s)
+    (hUnique : ∀ X ∈ q.frame.tree, X.slot = s → X = Q)
+    (hRooted : ∀ X ∈ p.frame.tree, p.frame.Anc p.frame.F X)
+    (hTree : ∀ X ∈ q.frame.tree, X.slot < s → X ∈ p.frame.tree)
+    (hViable : ∀ X ∈ q.frame.tree, X.slot < s → X ∈ q.frame.viableHeads → X ∈ p.frame.viableHeads)
+    (hDom : dq ⟨D.root, .pending⟩) : dp ⟨D.root, .pending⟩ := by
+  obtain ⟨W, hW, hWv, hDW⟩ := Goldilocks.Frame.viableTree_witness
+    (voter_pending_viableTree hA hq hΦ.1 hD hDom)
+  have hWs := rival_witness_earlier hΦ hB hC hD hW hne hBC hBD hCQ hDW hSlots hUnique
+  exact proposer_pending_domain_of_viableTree hP hp (earlier_viableTree_of_witness hΦ hRooted
+    (fun X hX hXs => hTree X hX (hXs.trans_lt hWs)) hD hW le_rfl hDW (hViable W hW hWs hWv))
+
+/-- At the final edge, no older voter rival passes the gate: reflection would
+give an eligible child to the proposer at its recorded stopping point. -/
+theorem final_child_best_of_proposer_tip {sp : Goldilocks.AC.ACParams} {p q : Tally sp.n}
+    {P A : State sp.n} (hP : WalkInput sp p true P) (hA : WalkInput sp q false A)
+    {ap aq dp dq} (hp : p.walkDomain = some (ap, dp)) (hq : q.walkDomain = some (aq, dq))
+    {s : Nat} {B Q : Beacon sp.n} {st : Status} (hΦ : Goldilocks.Coherent q.frame.tree)
+    (hB : B ∈ q.frame.tree) (hQ : Q ∈ q.frame.tree) (hQs : Q.slot = s)
+    (hBQ : ChildBinds B Q st) (hSlots : ∀ X ∈ q.frame.tree, X.slot ≤ s)
+    (hUnique : ∀ X ∈ q.frame.tree, X.slot = s → X = Q)
+    (hTree : p.frame.tree.Finite) (hRoot : Set.InjOn Goldilocks.Block.root p.frame.tree)
+    (hF : p.frame.F ∈ p.frame.tree) (hRooted : ∀ X ∈ p.frame.tree, p.frame.Anc p.frame.F X)
+    (hEarlier : ∀ X ∈ q.frame.tree, X.slot < s → X ∈ p.frame.tree)
+    (hViable : ∀ X ∈ q.frame.tree, X.slot < s → X ∈ q.frame.viableHeads → X ∈ p.frame.viableHeads)
+    (hTip : (AC.walk sp P p.frame p.time true).2.1 = ⟨B.root, st⟩)
+    (hBv : B ∈ p.frame.viableHeads → B ∈ q.frame.viableHeads)
+    (hCount : q.heads.participants.card = p.heads.participants.card)
+    (hScore : ∀ D ∈ q.frame.tree, D.slot < s →
+      q.heads.score (Extends q.frame ⟨D.root, .pending⟩) true =
+        p.heads.score (Extends p.frame ⟨D.root, .pending⟩) true)
+    (hDom : dq ⟨Q.root, .pending⟩) :
+    let score (D : Beacon sp.n) := q.heads.score (Extends q.frame ⟨D.root, .pending⟩) true
+    let gate (D : Beacon sp.n) := B ∉ q.frame.viableHeads ∨ D.slot = s ∨
+      q.heads.participants.card < 2 * score D
+    (dq ⟨Q.root, .pending⟩ ∧ gate Q) ∧
+      ∀ D ∈ q.frame.tree, ChildBinds B D st → dq ⟨D.root, .pending⟩ → gate D →
+        score D < score Q ∨ (score D = score Q ∧ Q.root ≤ D.root) := by
+  refine proposal_child_best_of_old_ineligible hQs hSlots hUnique hDom ?_
+  intro D hD hDs hBD hDdom
+  have hDne : D ≠ Q := fun h => hDs.ne (h ▸ hQs)
+  have hDdom' := proposer_domain_of_voter_rival hP hA hp hq hΦ hB hQ hD hDne
+    hBQ.1 hBD.1 .refl hSlots hUnique hRooted hEarlier hViable hDdom
+  have hBs : B.slot < s := hBQ.2.1.trans_eq hQs
+  exact old_child_gate_false_of_proposer_tip hP hTree hRoot hF hp
+    (hEarlier B hB hBs) (hEarlier D hD hDs) (congrArg Node.root hTip)
+    (by rw [hTip]; exact hBD) hDdom' hBv hDs hCount (hScore D hD hDs)
 
 end Consensus.EpbsGoldilocks
 
