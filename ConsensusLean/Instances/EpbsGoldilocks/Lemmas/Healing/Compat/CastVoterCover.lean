@@ -1190,6 +1190,136 @@ theorem first_transfer_cover (hv : (epbsSystem ep V).Valid r)
     obtain ⟨hlt, hle⟩ := quorum_count _ _ _ _ hcard hSsel hquo' hFs hbad
     exact ⟨S, hle, cover, hlt⟩
 
+/-- **`seat_cover` with a slot floor**: the lock enters only through its root `ρ` and its slot
+`m`. An honest ballot `c` of slot `a.slot - 1` above `m`, where every earlier honest ballot above
+`m` is above `ρ`, is held and supported in the cast's views and above the frame block `b` of `ρ`. -/
+theorem seat_cover_floor (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r) {b : Beacon (Fintype.card V)}
+    (hb : b ∈ q.frame.tree) (hbr : b.root = P.root) {ρ m : Nat} (hPr : P.root = ρ)
+    (hprior : ∀ b j', j' < j → EmittedAt r b j' → m < b.slot → BallotAbove r ρ b)
+    (hRH : RelayedHeads r (a.slot - 1) (r.2.key a.signer) j)
+    (hRR : RelayedResolved r (a.slot - 1) (r.2.key a.signer) j)
+    {c : HeadVote (Fintype.card V)} {jc : Nat} (hc : EmittedAt r c jc)
+    (hcs : c.slot = a.slot - 1) (hlc : m < c.slot)
+    (hck : r.2.point.HonestAt (r.2.key c.signer) r.2.horizon) :
+    c ∈ (AC.views (params (Reads.atCut r (r.2.key a.signer) j)) A q.frame q.time false).held ∧
+      c ∈ (AC.views (params (Reads.atCut r (r.2.key a.signer) j)) A q.frame q.time false).support ∧
+      Extends q.frame ⟨b.root, .pending⟩ c.target :=
+  seat_cover (l := ⟨⟨ρ, .pending⟩, m, false, 0⟩) hv hnc ha hq hqa hqh hA hP hb hbr hPr hprior hRH
+    hRR hc hcs hlc hck
+
+/-- **The later-slot voter cover** (the next transfer, stock Goldilocks/Lemmas/Growing/AC/
+Next.lean:18-34). In a drained run with the committee bound from `σ`, at an honest HEAD `a`
+cast by `z` at its cast state `A`, for a slot floor `m` with `σ ≤ m` and `m + 1 < a.slot`, an
+honest block `P` with erasure `b` in the cast frame, and every earlier honest ballot above `m`
+above `P` (`hprior`), with the cast's relays: the seats of committee `a.slot - 1` honest at the
+horizon, more than half of it, each hold one ballot in the cast's views, supported and above
+`b`, and outnumber the other participants. -/
+theorem laterSlot_voterCover (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g aR u z) {σ : Nat} (hCH : CommitteeHonestHalf r σ)
+    (hgσ : g ≤ 4 * r.1.ΔAC * σ) {m : Nat} (hσl : σ ≤ m)
+    {P : Beacon (Fintype.card V)} (hP : P ∈ HonestBlocks r)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (ha : EmittedAt r a j)
+    (hjz : r.2.cutTime (j + 1) ≤ z) (hnext : m + 1 < a.slot)
+    (hprior : ∀ b j', j' < j → EmittedAt r b j' → m < b.slot → BallotAbove r P.root b)
+    (hRH : RelayedHeads r (a.slot - 1) (r.2.key a.signer) j)
+    (hRR : RelayedResolved r (a.slot - 1) (r.2.key a.signer) j)
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key a.signer) j)
+    (hqa : q.emittedHead = some a) (hqh : r.2.point.HonestAt (r.2.key a.signer) q.time)
+    {A : State (Fintype.card V)} (hA : CastState r (r.2.key a.signer) j q a A)
+    {b : Beacon (Fintype.card V)} (hb : b ∈ q.frame.tree) (hbr : b.root = P.root) :
+    let sp := Family.params (Reads.atCut r (r.2.key a.signer) j)
+    let Φ := q.frame
+    let t := q.time
+    ∃ S : Finset (Fin sp.n), sp.committeeSize ≤ 2 * S.card ∧
+      (∀ k ∈ S, k ∈ (AC.views sp A Φ t false).participants ∧
+        (1 < ((AC.views sp A Φ t false).held.filter
+            fun (v : HeadVote sp.n) => v.signer = k).card ∨
+          ∃ c ∈ (AC.views sp A Φ t false).held, c.signer = k ∧
+            c ∈ (AC.views sp A Φ t false).support ∧
+            Extends Φ ⟨b.root, .pending⟩ c.target)) ∧
+      ((AC.views sp A Φ t false).participants.filter fun k => k ∉ S ∨
+        1 < ((AC.views sp A Φ t false).held.filter
+          fun (v : HeadVote sp.n) => v.signer = k).card).card < S.card := by
+  intro sp Φ t
+  have hH := hD.2.2.1
+  have hzH : z ≤ r.2.horizon := hD.2.2.2.2.2
+  have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
+  have hPr : P.root = P.root := rfl
+  let _ : DecidablePred fun k : Fin (Fintype.card V) =>
+      r.2.point.HonestAt (r.2.key k) r.2.horizon := Classical.decPred _
+  set S := (r.2.sel (.c1 (a.slot - 1))).filter
+    (fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon) with hSdef
+  have hawake : ∀ v t, max g 0 ≤ t → t ≤ r.2.horizon → r.2.point.HonestAt v t →
+      r.1.awake v t = true := hH.2.1.2
+  have hta := (emittedAt_time hv ha).1
+  have hcast : (4 * r.1.ΔAC * (a.slot - 1 : Nat) + 3 * r.1.ΔAC : Time) ≤ z := by
+    have h1 : ((a.slot - 1 : Nat) : Int) = (a.slot : Int) - 1 := by omega
+    rw [h1]
+    linarith
+  have hgs : g ≤ 4 * r.1.ΔAC * ((a.slot - 1 : Nat) - 1 : Nat) := by
+    refine hgσ.trans (mul_le_mul_of_nonneg_left ?_ (by linarith))
+    exact_mod_cast (show σ ≤ a.slot - 1 - 1 by omega)
+  -- each horizon-honest seat holds one ballot, supported and above `b`
+  have seat : ∀ k ∈ S, ∃ c ∈ (AC.views sp A Φ t false).held, c.signer = k ∧
+      c ∈ (AC.views sp A Φ t false).support ∧ Extends Φ ⟨b.root, .pending⟩ c.target ∧
+      ∀ c' ∈ (AC.views sp A Φ t false).held, c'.signer = k → c' = c := by
+    intro k hk
+    obtain ⟨hkS, hkh⟩ := Finset.mem_filter.mp hk
+    obtain ⟨c, jc, hc, hck, hcs⟩ := honest_seat_casts hv hzH hawake (a.slot - 1) (by omega)
+      hgs hcast k hkS hkh
+    have hck' : r.2.point.HonestAt (r.2.key c.signer) r.2.horizon := hck ▸ hkh
+    obtain ⟨h1, h2, h3⟩ := seat_cover_floor hv hnc ha hq hqa hqh hA hP hb hbr hPr hprior hRH hRR hc
+      hcs (by omega) hck'
+    exact ⟨c, h1, hck, h2, h3, fun c' hc' hk' =>
+      views_seat_unique hv ha hA hc hcs hck' hc' (hk'.trans hck.symm)⟩
+  have own : ∀ k : Fin sp.n, k ∈ S → ((AC.views sp A Φ t false).held.filter
+      fun (v : HeadVote sp.n) => v.signer = k).card ≤ 1 := by
+    intro k hk
+    obtain ⟨c, -, -, -, -, huniq⟩ := seat k hk
+    refine Finset.card_le_one.mpr fun x hx y hy => ?_
+    obtain ⟨hx, hxk⟩ := Finset.mem_filter.mp hx
+    obtain ⟨hy, hyk⟩ := Finset.mem_filter.mp hy
+    exact (huniq x hx hxk).trans (huniq y hy hyk).symm
+  have hsub := views_participants_seated hv hA
+  have hcard : (r.2.sel (.c1 (a.slot - 1))).card = min (Fintype.card V) ep.headSeats := by
+    have h := (show r.2.ExecutionValid from hv).selValid (.c1 (a.slot - 1))
+    change (r.2.sel (.c1 (a.slot - 1))).card = min ep.headSeats (Fintype.card V) at h
+    rw [h, min_comm]
+  have hhalf := committeeHonestHalf_iff.mp hCH (a.slot - 1) (by omega) (by
+    have h1 : ((a.slot - 1 : Nat) : Int) = (a.slot : Int) - 1 := by omega
+    rw [h1]; linarith)
+  have hsplit : S.card + ((r.2.sel (.c1 (a.slot - 1))).filter fun k =>
+      ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card =
+      (r.2.sel (.c1 (a.slot - 1))).card := by
+    rw [hSdef]
+    convert Finset.card_filter_add_card_filter_not (s := r.2.sel (.c1 (a.slot - 1)))
+      (fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon)
+  have hhalf' : 2 * ((r.2.sel (.c1 (a.slot - 1))).filter fun k =>
+      ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card <
+      min (Fintype.card V) ep.headSeats := by
+    convert hhalf
+  have hSsub : S ⊆ r.2.sel (.c1 (a.slot - 1)) := Finset.filter_subset _ _
+  refine ⟨S, ?_, fun k hk => ?_, ?_⟩
+  · change min (Fintype.card V) ep.headSeats ≤ 2 * S.card
+    omega
+  · obtain ⟨c, hc, hck, hcs, hext, -⟩ := seat k hk
+    exact ⟨Finset.mem_image.mpr ⟨c, hc, hck⟩, Or.inr ⟨c, hc, hck, hcs, hext⟩⟩
+  · have hlt : (r.2.sel (.c1 (a.slot - 1)) \ S).card < S.card := by
+      rw [Finset.card_sdiff_of_subset hSsub]; omega
+    refine lt_of_le_of_lt (Finset.card_le_card fun k hk => ?_) hlt
+    simp only [Finset.mem_filter] at hk
+    obtain ⟨hkp, hko⟩ := hk
+    refine Finset.mem_sdiff.mpr ⟨hsub hkp, fun hkS => ?_⟩
+    rcases hko with h | h
+    · exact h hkS
+    · exact absurd (own k hkS) (by omega)
+
 /-- **The voter cover at the cast** (`CastVoterCover`). The next transfer: the seats of committee
 `a.slot - 1` honest at the horizon. -/
 theorem castVoterCover_holds (hv : (epbsSystem ep V).Valid r)
@@ -1203,74 +1333,8 @@ theorem castVoterCover_holds (hv : (epbsSystem ep V).Valid r)
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hσl := jointLock_slot_ge hl
   by_cases hnext : l.slot + 1 < a.slot
-  · let _ : DecidablePred fun k : Fin (Fintype.card V) =>
-        r.2.point.HonestAt (r.2.key k) r.2.horizon := Classical.decPred _
-    set S := (r.2.sel (.c1 (a.slot - 1))).filter
-      (fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon) with hSdef
-    have hawake : ∀ v t, max g 0 ≤ t → t ≤ r.2.horizon → r.2.point.HonestAt v t →
-        r.1.awake v t = true := hH.2.1.2
-    have hta := (emittedAt_time hv ha).1
-    have hcast : (4 * r.1.ΔAC * (a.slot - 1 : Nat) + 3 * r.1.ΔAC : Time) ≤ z := by
-      have h1 : ((a.slot - 1 : Nat) : Int) = (a.slot : Int) - 1 := by omega
-      rw [h1]
-      linarith
-    have hgs : g ≤ 4 * r.1.ΔAC * ((a.slot - 1 : Nat) - 1 : Nat) := by
-      refine hgσ.trans (mul_le_mul_of_nonneg_left ?_ (by linarith))
-      exact_mod_cast (show σ ≤ a.slot - 1 - 1 by omega)
-    -- each horizon-honest seat holds one ballot, supported and above `b`
-    have seat : ∀ k ∈ S, ∃ c ∈ (AC.views sp A Φ t false).held, c.signer = k ∧
-        c ∈ (AC.views sp A Φ t false).support ∧ Extends Φ ⟨b.root, .pending⟩ c.target ∧
-        ∀ c' ∈ (AC.views sp A Φ t false).held, c'.signer = k → c' = c := by
-      intro k hk
-      obtain ⟨hkS, hkh⟩ := Finset.mem_filter.mp hk
-      obtain ⟨c, jc, hc, hck, hcs⟩ := honest_seat_casts hv hzH hawake (a.slot - 1) (by omega)
-        hgs hcast k hkS hkh
-      have hck' : r.2.point.HonestAt (r.2.key c.signer) r.2.horizon := hck ▸ hkh
-      obtain ⟨h1, h2, h3⟩ := seat_cover hv hnc ha hq hqa hqh hA hP hb hbr hPr hprior hRH hRR hc
-        hcs (by omega) hck'
-      exact ⟨c, h1, hck, h2, h3, fun c' hc' hk' =>
-        views_seat_unique hv ha hA hc hcs hck' hc' (hk'.trans hck.symm)⟩
-    have own : ∀ k : Fin sp.n, k ∈ S → ((AC.views sp A Φ t false).held.filter
-        fun (v : HeadVote sp.n) => v.signer = k).card ≤ 1 := by
-      intro k hk
-      obtain ⟨c, -, -, -, -, huniq⟩ := seat k hk
-      refine Finset.card_le_one.mpr fun x hx y hy => ?_
-      obtain ⟨hx, hxk⟩ := Finset.mem_filter.mp hx
-      obtain ⟨hy, hyk⟩ := Finset.mem_filter.mp hy
-      exact (huniq x hx hxk).trans (huniq y hy hyk).symm
-    have hsub := views_participants_seated hv hA
-    have hcard : (r.2.sel (.c1 (a.slot - 1))).card = min (Fintype.card V) ep.headSeats := by
-      have h := (show r.2.ExecutionValid from hv).selValid (.c1 (a.slot - 1))
-      change (r.2.sel (.c1 (a.slot - 1))).card = min ep.headSeats (Fintype.card V) at h
-      rw [h, min_comm]
-    have hhalf := committeeHonestHalf_iff.mp hCH (a.slot - 1) (by omega) (by
-      have h1 : ((a.slot - 1 : Nat) : Int) = (a.slot : Int) - 1 := by omega
-      rw [h1]; linarith)
-    have hsplit : S.card + ((r.2.sel (.c1 (a.slot - 1))).filter fun k =>
-        ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card =
-        (r.2.sel (.c1 (a.slot - 1))).card := by
-      rw [hSdef]
-      convert Finset.card_filter_add_card_filter_not (s := r.2.sel (.c1 (a.slot - 1)))
-        (fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon)
-    have hhalf' : 2 * ((r.2.sel (.c1 (a.slot - 1))).filter fun k =>
-        ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon).card <
-        min (Fintype.card V) ep.headSeats := by
-      convert hhalf
-    have hSsub : S ⊆ r.2.sel (.c1 (a.slot - 1)) := Finset.filter_subset _ _
-    refine ⟨S, ?_, fun k hk => ?_, ?_⟩
-    · change min (Fintype.card V) ep.headSeats ≤ 2 * S.card
-      omega
-    · obtain ⟨c, hc, hck, hcs, hext, -⟩ := seat k hk
-      exact ⟨Finset.mem_image.mpr ⟨c, hc, hck⟩, Or.inr ⟨c, hc, hck, hcs, hext⟩⟩
-    · have hlt : (r.2.sel (.c1 (a.slot - 1)) \ S).card < S.card := by
-        rw [Finset.card_sdiff_of_subset hSsub]; omega
-      refine lt_of_le_of_lt (Finset.card_le_card fun k hk => ?_) hlt
-      simp only [Finset.mem_filter] at hk
-      obtain ⟨hkp, hko⟩ := hk
-      refine Finset.mem_sdiff.mpr ⟨hsub hkp, fun hkS => ?_⟩
-      rcases hko with h | h
-      · exact h hkS
-      · exact absurd (own k hkS) (by omega)
+  · exact laterSlot_voterCover hv hnc hD hCH hgσ hσl hP ha hjz hnext
+      (fun b j' hj' hb' hs => hPr ▸ hprior b j' hj' hb' hs) hRH hRR hq hqa hqh hA hb hbr
   · -- the first transfer: the lock's writing read is of the previous slot
     have hls : a.slot = l.slot + 1 := by omega
     obtain ⟨v₀, j', q', x, hW, -, hFW⟩ := jointLock_writer_fast hv hl
