@@ -24,11 +24,14 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlotRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.Viability
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.PtcRelayFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.HeadEntries
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeatCast
@@ -1956,7 +1959,7 @@ private theorem regular_supporter_of_margin (hv : (epbsSystem ep V).Valid r)
     (hResolved : ∀ a ∈ q.heads.support, ∃ B ∈ q.frame.tree, B.root = a.target.root)
     (margin : let F := Finset.univ.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) (evtTime r j)
       ((r.2.sel (.c1 q.slot)) ∩ F).card < (q.heads.participants \ F).card) :
-    ∃ w i p a, HonestHeadAt r w i p a ∧ EmittedAt r a i ∧ evtTime r i ≤ evtTime r j ∧
+    ∃ w i p a, HonestHeadAt r w i p a ∧ EmittedAt r a i ∧ i ≤ j ∧
       a.slot = q.slot ∧ RunExtends r x a.target := by
   classical
   obtain ⟨a, ha, hF, hax, _⟩ :=
@@ -1971,7 +1974,7 @@ private theorem regular_supporter_of_margin (hv : (epbsSystem ep V).Valid r)
     (fun hf => hhonest (r.2.point.faultyAt_mono htime hf))
   obtain ⟨Q, hQ, ha', hw⟩ := emittedAt_iff.mp hem
   obtain ⟨p, hp⟩ := honestHeadAt_of_recorded hv hQ ha' hw
-  exact ⟨_, i, p, a, hp, hem, laws.cutTime_mono (i + 1) (j + 1) (by omega) hj, hslot,
+  exact ⟨_, i, p, a, hp, hem, hi.le, hslot,
     runExtends_of_tally hv hj hy hq hax⟩
 
 private theorem regular_support_rooted (hv : (epbsSystem ep V).Valid r)
@@ -2001,7 +2004,7 @@ private theorem sleepy_regular_supporter (sleepy : SleepyRun r) {b : Time}
     {q : Tally (Fintype.card V)} (hq : q ∈ tallyDelta e) (hk : q.kind = .regular)
     (hx : Confirmation.getConfirmation q.frame q.slot q.heads = some x)
     (hy : r.2.point.HonestAt y (evtTime r j)) (hb : evtTime r j ≤ b) :
-    ∃ w i k a, HonestHeadAt r w i k a ∧ EmittedAt r a i ∧ evtTime r i ≤ evtTime r j ∧
+    ∃ w i k a, HonestHeadAt r w i k a ∧ EmittedAt r a i ∧ i ≤ j ∧
       a.slot = q.slot ∧ RunExtends r x a.target := by
   classical
   have hv := sleepy.1.1
@@ -2166,7 +2169,7 @@ private theorem sleepy_optimistic_supporter_emitted (sleepy : SleepyRun r)
       let Φ := eraseFrame ℓ.frame
       Confirmation.optimisticSelect sp Φ t (AC.joined sp U t) (AC.veto sp U Φ t)
         (U.headView Φ (sp.slot t) ⊤) = some x) :
-    ∃ w i k a, HonestHeadAt r w i k a ∧ EmittedAt r a i ∧ evtTime r i ≤ evtTime r j ∧
+    ∃ w i k a, HonestHeadAt r w i k a ∧ EmittedAt r a i ∧ i ≤ j ∧
       a.slot = s ∧ RunExtends r x a.target := by
   have hv := sleepy.1.1
   obtain ⟨q, S, hj, hq, hk, hslot, hF, hS, hm⟩ :=
@@ -2175,9 +2178,7 @@ private theorem sleepy_optimistic_supporter_emitted (sleepy : SleepyRun r)
     optimistic_supporter_emitted hv hj hy hq hk (d := evtTime r j) le_rfl hF (S := S) hS hm
   obtain ⟨q', hq', ha', hw⟩ := emittedAt_iff.mp hem
   obtain ⟨k, hk⟩ := honestHeadAt_of_recorded hv hq' ha' hw
-  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
-  exact ⟨_, i, k, a, hk, hem, laws.cutTime_mono (i + 1) (j + 1) (Nat.succ_le_succ hij) hj,
-    has.trans hslot, hax⟩
+  exact ⟨_, i, k, a, hk, hem, hij, has.trans hslot, hax⟩
 
 /-- The optimistic supporter is an actual honest emitting call no later than its reader. -/
 theorem sleepy_optimistic_supporter (sleepy : SleepyRun r)
@@ -2195,7 +2196,10 @@ theorem sleepy_optimistic_supporter (sleepy : SleepyRun r)
       a.slot = s ∧ RunExtends r x a.target := by
   obtain ⟨w, i, k, a, ha, _, hij, has, hext⟩ :=
     sleepy_optimistic_supporter_emitted sleepy hy he hℓ hu hs hx
-  exact ⟨w, i, k, a, ha, hij, has, hext⟩
+  have hj : j < r.2.events.length := by
+    by_contra! h
+    simp [eventLog, List.getElem?_eq_none h] at he
+  exact ⟨w, i, k, a, ha, Family.evtTime_le_evtTime sleepy.1.1 hij hj, has, hext⟩
 
 open Classical in
 /-- An optimistic supporter predates the cast's event if the writer predates it,
@@ -2247,12 +2251,41 @@ theorem sleepy_optimistic_supporter_before_cast (sleepy : SleepyRun r)
     (r.2.key.injective hkey) (hRs.trans hQs.symm)
   exact hOwn rfl (hba ▸ hsup)
 
-/-- Both confirmation paths select below an actual honest HEAD of their own slot. -/
-theorem SlottedConfirmation.sleepy_supporter (sleepy : SleepyRun r) {b : Time}
+/-- The current cast's honest ballot cannot enter its pre-emission support via any
+of the three replay sources. The cut's voted bound uses retained tallies, so it
+also rules out a prior emission when a restart intervenes. -/
+theorem own_head_absent_before_cast (hv : (epbsSystem ep V).Valid r)
+    {j : Nat} (hj : j < r.2.events.length) {a : HeadVote (Fintype.card V)}
+    (hon : r.2.point.HonestAt (r.2.key a.signer) (evtTime r j)) {guard : Int}
+    (hcut : (Reads.atCut r (r.2.key a.signer) j).node.ac.voted ≤ guard)
+    (hguard : guard < (a.slot : Int))
+    (hsource : (∃ t, (a, t) ∈ (Reads.atCut r (r.2.key a.signer) j).node.ac.heads) ∨
+      (∃ o x, r.2.events[j]? = some (.deliver (r.2.key a.signer) o (evtTime r j)) ∧ x ∈ o.parts ∧
+        x.msg = .data (.ac (.head a)) ∧ Wire.authentic x (.head a)) ∨
+      (a.slot : Int) ≤ guard) : False := by
+  obtain ⟨i, hij, ha⟩ := pre_cast_supporter_emitted_earlier hv hj hon hguard hsource
+  obtain ⟨q, hq, hqa, _⟩ := emittedAt_iff.mp ha
+  have hmem : q ∈ (Reads.atCut r (r.2.key a.signer) (i + 1)).node.ac.tallies := by
+    unfold Reads.talliesAt at hq
+    exact List.mem_of_mem_take (List.mem_reverse.mp hq)
+  have persist : ∀ k, i + 1 ≤ k → q ∈ (Reads.atCut r (r.2.key a.signer) k).node.ac.tallies := by
+    intro k hk
+    induction k, hk using Nat.le_induction with
+    | base => exact hmem
+    | succ k _ ih =>
+      obtain ⟨qs, hqs, _⟩ := Compat.wMoved_iff.mp
+        (wMoved_atCut_succ (r := r) (r.2.key a.signer) (j := k))
+      rw [hqs]
+      exact List.mem_append_right qs ih
+  have hprior := (Compat.emitOnce_iff.mp (emitOnce_atCut hv _ j hj.le)).2.1 q (persist j hij) a hqa
+  exact (not_le_of_gt hguard) (hprior.trans hcut)
+
+/-- A selection's honest supporting cast is in the event prefix of the selection. -/
+theorem SlottedConfirmation.sleepy_supporter_index (sleepy : SleepyRun r) {b : Time}
     (service : ACServiceBefore r b) {y : V} {j p s : Nat} {x : Node}
     (hy : r.2.point.HonestAt y (evtTime r j)) (ht : evtTime r j ≤ b)
     (hx : SlottedConfirmation r y j p s x) :
-    ∃ w i k v, HonestHeadAt r w i k v ∧ EmittedAt r v i ∧ evtTime r i ≤ evtTime r j ∧ v.slot = s ∧
+    ∃ w i k v, HonestHeadAt r w i k v ∧ EmittedAt r v i ∧ i ≤ j ∧ v.slot = s ∧
       RunExtends r x v.target := by
   obtain ⟨e, he, ℓ, hℓ, hx⟩ := slottedConfirmation_iff.mp hx
   rcases hx with ⟨q, hq, hk, hs, hx⟩ | ⟨hs, U, hu, hx⟩
@@ -2260,6 +2293,117 @@ theorem SlottedConfirmation.sleepy_supporter (sleepy : SleepyRun r) {b : Time}
       sleepy_regular_supporter sleepy service he hℓ ((tallyDelta_eq e).symm ▸ hq) hk hx hy ht
     exact ⟨w, i, k, a, ha, hem, hij, has.trans hs, hext⟩
   · exact sleepy_optimistic_supporter_emitted sleepy hy he hℓ hu hs hx
+
+/-- Both confirmation paths select below an actual honest HEAD of their own slot. -/
+theorem SlottedConfirmation.sleepy_supporter (sleepy : SleepyRun r) {b : Time}
+    (service : ACServiceBefore r b) {y : V} {j p s : Nat} {x : Node}
+    (hy : r.2.point.HonestAt y (evtTime r j)) (ht : evtTime r j ≤ b)
+    (hx : SlottedConfirmation r y j p s x) :
+    ∃ w i k v, HonestHeadAt r w i k v ∧ EmittedAt r v i ∧ evtTime r i ≤ evtTime r j ∧ v.slot = s ∧
+      RunExtends r x v.target := by
+  obtain ⟨w, i, k, v, ha, hem, hij, hs, hext⟩ := sleepy_supporter_index sleepy service hy ht hx
+  exact ⟨w, i, k, v, ha, hem, Family.evtTime_le_evtTime sleepy.1.1 hij hx.event_lt_length, hs, hext⟩
+
+/-- Directed vote carry restricted to emissions in the strict engine prefix. Origins
+remain horizon-bounded: a regular selection can occur after a successor has cast. -/
+def VotesBefore (r : (epbsSystem ep V).Run) (j : Nat) : Prop :=
+  ∀ s x, OriginBy r r.2.horizon s x → ∀ y i p a, i < j →
+    HonestHeadAt r y i p a → s < a.slot → RunExtends r x a.target
+
+/-- Even a regular confirmation recorded after a successor cast has a supporting
+HEAD in the older slot's voting window, strictly before that successor. -/
+theorem OriginBy.supporter_before_later_cast (sleepy : SleepyRun r)
+    (service : ACServiceBefore r r.2.horizon) {s j : Nat} {x : Node}
+    (hx : OriginBy r r.2.horizon s x) {a : HeadVote (Fintype.card V)}
+    (ha : EmittedAt r a j) (hs : s < a.slot) :
+    ∃ u n m b, n < j ∧ HonestHeadAt r u n m b ∧ b.slot = s ∧ RunExtends r x b.target := by
+  have hv := sleepy.1.1
+  obtain ⟨y, i, p, _, ht, hy, hx⟩ := hx
+  obtain ⟨u, n, m, b, hb, hem, _, hbs, hxb⟩ := hx.sleepy_supporter_index sleepy service hy ht
+  obtain ⟨Q, hQ, hQb, _⟩ := emittedAt_iff.mp hem
+  obtain ⟨R, hR, hRa, _⟩ := emittedAt_iff.mp ha
+  obtain ⟨hSend, _, _, hhi⟩ := head_cast_sends hv hQ hQb
+  obtain ⟨_, _, hlo, _⟩ := head_cast_sends hv hR hRa
+  rw [hbs] at hhi
+  have hgap : (s : Int) + 1 ≤ (a.slot : Int) := by omega
+  have hΔ := r.1.ΔAC_pos
+  have hmul := mul_le_mul_of_nonneg_left hgap (show 0 ≤ 4 * r.1.ΔAC by positivity)
+  have htime : evtTime r n < evtTime r j := by
+    rw [Int.mul_add, Int.mul_one] at hmul
+    linarith
+  refine ⟨u, n, m, b, ?_, hb, hbs, hxb⟩
+  by_contra! hnj
+  exact (not_lt_of_ge (Family.evtTime_le_evtTime hv hnj hSend.2.1)) htime
+
+/-- Compare a higher-label optimistic selection using only the vote line already
+proved before the cast. Unlike pairwise event safety, this also covers a selection
+in the cast's own event, if its support excludes the current emission. -/
+theorem compatible_of_optimistic_before_cast (sleepy : SleepyRun r)
+    {j s : Nat} (votes : VotesBefore r j) {x : Node} (hx : OriginBy r r.2.horizon s x)
+    {y : V} {i : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r y i)
+    (hk : q.kind = .optimistic) (hs : s < q.slot) (hy : r.2.point.HonestAt y (evtTime r i))
+    {z : Node} (hz : Compat.Confirms (Family.params (Reads.atCut r y i)) q z)
+    {a : HeadVote (Fintype.card V)} (ha : EmittedAt r a j) (hij : i ≤ j)
+    (hOwn : i = j → a ∉ q.heads.support) : CompatibleNodes r x z := by
+  obtain ⟨b, k, hkj, hb, hbslot, hzb⟩ :=
+    sleepy_optimistic_supporter_before_cast sleepy hq hk hy hz ha hij hOwn
+  obtain ⟨Q, hQ, hQb, hw⟩ := emittedAt_iff.mp hb
+  obtain ⟨p, hp⟩ := honestHeadAt_of_recorded sleepy.1.1 hQ hQb hw
+  exact run_extends_total sleepy.1 (votes s x hx _ k p b hkj hp (hbslot ▸ hs)) hzb
+
+/-- Prefix-restricted carry suffices for agreement at that cut. The supporting HEAD
+is bounded by the selection's event index, not just its wall-clock time. -/
+theorem compatible_of_origin_votesBefore (sleepy : SleepyRun r)
+    (service : ACServiceBefore r r.2.horizon) {j s : Nat} (votes : VotesBefore r j)
+    {x z : Node} (ox : OriginBy r r.2.horizon s x)
+    (supportBefore : ∃ u n m a, n < j ∧ HonestHeadAt r u n m a ∧ a.slot = s ∧
+      RunExtends r x a.target)
+    (hz : EventWithin r j z) : CompatibleNodes r x z := by
+  have hv := sleepy.1.1
+  obtain ⟨w, k, q, hkj, hw, hz⟩ := hz
+  obtain ⟨t, hz⟩ := confirmedEvent_iff_exists_slot.mp hz
+  have laws := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+  have hk := hz.event_lt_length
+  have ht_z := laws.cutTime_le_horizon (k + 1) hk
+  have oz : OriginBy r r.2.horizon t z := ⟨w, k, q, hk, ht_z, hw, hz⟩
+  rcases lt_trichotomy s t with hst | rfl | hts
+  · obtain ⟨u, n, m, a, ha, _, hn, hs, hza⟩ := hz.sleepy_supporter_index sleepy service hw ht_z
+    exact run_extends_total sleepy.1 (votes s x ox u n m a (hn.trans_lt hkj) ha (hs ▸ hst)) hza
+  · exact sleepy_same_slot sleepy service ox oz
+  · obtain ⟨u, n, m, a, hn, ha, hs, hxa⟩ := supportBefore
+    exact run_extends_total sleepy.1 hxa (votes t z oz u n m a hn ha (hs ▸ hts))
+
+theorem eventSafety_of_votesBefore (sleepy : SleepyRun r) (service : ACServiceBefore r r.2.horizon)
+    {j : Nat} (votes : VotesBefore r j) {x z : Node}
+    (hx : EventWithin r j x) (hz : EventWithin r j z) : CompatibleNodes r x z := by
+  obtain ⟨y, i, p, hij, hy, hx⟩ := hx
+  obtain ⟨s, hx⟩ := confirmedEvent_iff_exists_slot.mp hx
+  have hi := hx.event_lt_length
+  have ht := ((Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r sleepy.1.1).cutTime_le_horizon
+    (i + 1) hi
+  obtain ⟨u, n, m, a, ha, _, hn, hs, hxa⟩ := hx.sleepy_supporter_index sleepy service hy ht
+  exact compatible_of_origin_votesBefore sleepy service votes ⟨y, i, p, hi, ht, hy, hx⟩
+    ⟨u, n, m, a, hn.trans_lt hij, ha, hs, hxa⟩ hz
+
+/-- Induct on the event index. The cast step receives agreement at its strict cut and
+directed carry only for older emissions, so it cannot use the current cast as support. -/
+theorem votesBefore_of_cast_step (sleepy : SleepyRun r) (service : ACServiceBefore r r.2.horizon)
+    (step : ∀ j, VotesBefore r j →
+      (∀ x z, EventWithin r j x → EventWithin r j z → CompatibleNodes r x z) →
+      ∀ s x, OriginBy r r.2.horizon s x → ∀ y p a, HonestHeadAt r y j p a →
+        s < a.slot → RunExtends r x a.target) :
+    ∀ j, VotesBefore r j := by
+  intro j
+  induction j with
+  | zero =>
+    intro _ _ _ _ _ _ _ hi
+    exact (Nat.not_lt_zero _ hi).elim
+  | succ j ih =>
+    intro s x hx y i p a hi ha hs
+    rcases (Nat.lt_succ_iff.mp hi).lt_or_eq with h | heq
+    · exact ih s x hx y i p a h ha hs
+    · subst i
+      exact step j ih (fun _ _ => eventSafety_of_votesBefore sleepy service ih) s x hx y p a ha hs
 
 section FrameTrace
 
