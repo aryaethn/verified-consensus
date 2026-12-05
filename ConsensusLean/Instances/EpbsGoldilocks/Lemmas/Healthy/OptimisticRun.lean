@@ -3,6 +3,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticBa
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ReadCuts
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.ViableLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Output
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Locks
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
@@ -231,6 +232,37 @@ theorem onChain_of_window {v : V} {u : Time} {B : Beacon (Fintype.card V)} {st :
     (boundTree_iff.mpr fun C (hC : C ∈ L.node.fg.tree ∧ L.node.fg.Anc L.node.fg.F C) Q
       (hQ : Q ∈ L.node.fg.tree ∧ L.node.fg.Anc L.node.fg.F Q) hp =>
         boundTree_iff.mp hb C hC.1 Q hQ.1 hp) hxT
+
+/-- **`b`'s PENDING node is in the domain** of every reachable store inside an honest read store
+holding `b` above its finalized tip, after a line reset (`viableHead_of_line`), in the store's
+frame and in its erased frame. -/
+theorem pending_domain_of_line (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g a u z) {b : Beacon (Fintype.card V)} {v : V} {k : Nat}
+    (hk : k ≤ r.2.events.length) (hTL : HonestTargetsOnLineBefore r (resetHeight r g) b k)
+    (hbk : b ∈ (Reads.atCut r v k).node.fg.tree)
+    (hh : resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ b.root).h)
+    (hslot : ∀ Y ∈ (Reads.atCut r v k).node.fg.tree, Y.slot ≤ b.slot + 1)
+    (L : Family.Local ep (Model.pubOf r.1))
+    (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)))
+    (hst : st.Reachable (epbsAC (Family.params L)).genesisPayload)
+    (hT : st.tree ⊆ (Reads.atCut r v k).node.fg.tree)
+    (hx : ∃ X ∈ st.tree, X.root = b.root ∧ st.Anc st.F X) (A' : State (Fintype.card V)) :
+    AC.domain (Family.params L) A' st.toFrame st.toFrame.tree ⟨b.root, .pending⟩ ∧
+      AC.domain (Family.params L) A' (eraseFrame st.toFrame) (eraseFrame st.toFrame).tree
+        ⟨b.root, .pending⟩ := by
+  obtain ⟨hX, hFX, hXh, hXv⟩ := viableHead_of_line hv hD hk hTL hbk hh hslot L st hst hT hx
+  have frame_anc : ∀ {Y : Beacon (Fintype.card V)}, st.Anc st.F Y →
+      st.toFrame.Anc st.toFrame.F Y := by
+    intro Y h
+    induction h with
+    | refl => exact .refl
+    | @tail Y C hFY hYC ih =>
+      exact ih.tail ⟨⟨hYC.1, hFY⟩, ⟨hYC.2.1, hFY.tail hYC⟩, hYC.2.2⟩
+  have hbt : b ∈ st.toFrame.tree := ⟨hX, hFX⟩
+  have hXt : eraseBlock b ∈ (eraseFrame st.toFrame).tree := ⟨b, hbt, rfl⟩
+  exact ⟨⟨b, ⟨hbt, frame_anc hFX, b, hbt, hXh, .refl⟩, rfl, Or.inl rfl⟩,
+    ⟨eraseBlock b, ⟨hXt, anc_erase (frame_anc hFX), eraseBlock b, hXt, hXv, .refl⟩, rfl,
+      Or.inl rfl⟩⟩
 
 end Run
 
