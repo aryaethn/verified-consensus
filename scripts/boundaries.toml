@@ -252,6 +252,11 @@ from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant"]
 to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter"]
 reason = "Sleepy record provenance reuses the ePBS record-writer replay; no Goldilocks lemma import."
 
+[[exception]]
+from = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.Invariant"]
+to = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay"]
+reason = "Sleepy timing reuses the ePBS regular tally classification of an AC step."
+
 [[layer]]
 name = "Init"
 prefixes = ["ConsensusLean.Init"]
@@ -1562,6 +1567,7 @@ about = "ePBS release and provenance lemmas and the FG projection of a run, with
 name = "Instances.EpbsGoldilocks.Lemmas"
 prefixes = ["ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FutureSlot", "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine",
+            "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry",
             "ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming",

@@ -5,6 +5,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Service
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AvailablePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SampleTiming
 import ConsensusLean.Lemmas.Model.Laws
@@ -359,6 +361,28 @@ private theorem confirmedReadAtCut_anchored (hv : (epbsSystem ep V).Valid r)
     · have hF : Φ.F ∈ Φ.tree := ⟨(Goldilocks.Store.cache_invariants _ _ _ _ hr).1, .refl⟩
       have hsub : Φ.tree ⊆ HonestBlocks r := fun _ hB => honestBlocks_of_cut hv hy hB.1
       exact Or.inr ⟨_, he, runExtends_of_frame hsub hF h⟩
+
+/-- A tally newly appended in a specific logged AC entry is classified in that call's
+actual pre-state and at the enclosing event's time, not the pre-event cut's time. -/
+private theorem regular_tally_at_call (hv : (epbsSystem ep V).Valid r) {y : V} {i p : Nat}
+    {e : LogEntry (Family.params (Reads.atCut r y i))} (he : (eventLog r y i)[p]? = some e)
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))} (hℓ : e.cut = .ac ℓ)
+    {q : Tally (Fintype.card V)}
+    (hq : q ∈ e.acPost.tallies.take (e.acPost.tallies.length - e.acPre.tallies.length))
+    (hk : q.kind = .regular) :
+    ℓ.call = .tick ∧ q.time = evtTime r i ∧
+      AC.RegTally (sp := Family.params (Reads.atCut r y i)) e.acPre q := by
+  obtain ⟨self, hstep⟩ := eventLog_ac_step (r := r) hv (List.mem_of_getElem? he) hℓ
+  by_cases hr : ℓ.call = .restart
+  · have h : e.acPost.tallies = e.acPre.tallies := by
+      rw [hr] at hstep
+      exact (congrArg (fun z => z.1.tallies) hstep).symm
+    rw [h, Nat.sub_self, List.take_zero] at hq
+    cases hq
+  · obtain ⟨qs, hqs, hs⟩ := AC.regular_step e.acPre ℓ.frame (evtTime r i) self ℓ.call hr
+    rw [congrArg Prod.fst hstep] at hqs
+    rw [hqs, List.length_append, Nat.add_sub_cancel, List.take_left] at hq
+    exact hs q hq hk
 
 private theorem optimisticSlotStart (hv : (epbsSystem ep V).Valid r) {y : V} {i s : Nat}
     (hi : i < r.2.events.length) (hs : s = (Family.params (Reads.atCut r y i)).slot (evtTime r i)) :
