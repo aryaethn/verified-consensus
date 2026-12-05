@@ -11,6 +11,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.CommitteeHalf
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalHonest
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.WarmLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
@@ -22,9 +23,9 @@ import ConsensusLean.Lemmas.Tactic.Linarith
 At an honest deadline cast of a warm honest proposal `Q` in a frame window, the older readiness
 conjunct of `heads_target_proposal_of_window` (item 10): a cast-frame split `C` of slot below `k`
 on `Q`'s line passing `OlderFullWins` is ready at `Q`'s proposal read. From an earlier warm honest
-proposal `L` with `HeadsTargetProposal r L` on `Q`'s line (`WarmLine`): when `C`'s parent is not
-viable at the cast, `C` is at or below `L` (`L` is viable at the cast by its admission height, and
-viability rises along ancestry), so the honest slot-`k` seats are above `C`
+proposal `L` with `HeadsTargetProposal r L` on `Q`'s line (`warmLine_of_frameWindow`): when `C`'s
+parent is not viable at the cast, `C` is at or below `L` (`L` is viable at the cast by its
+admission height, and viability rises along ancestry), so the honest slot-`k` seats are above `C`
 (`gapBallotsAbove_of_frameWindow`, `NextBallotsAbove.of_anc`), and `olderFull_proposalReady`
 applies. -/
 
@@ -100,7 +101,7 @@ theorem below_warm_of_not_parentViable {g b : Time} {s₀ N M : Nat} {top : Prop
 /-- **The older FULL readiness at a window deadline cast** (item 10's older conjunct of
 `heads_target_proposal_of_window`). At an honest cast `h` of a warm honest proposal `Q` of slot
 `k + 1 ≤ N` in the frame window, with an earlier warm honest proposal `L` (`s₀ ≤ L.slot ≤ k`),
-`HeadsTargetProposal r L` and `L` below `Q` among the honest blocks (`WarmLine`): every cast-frame
+`HeadsTargetProposal r L` and `L` below `Q` among the honest blocks: every cast-frame
 split `C` on `Q`'s line of slot below `k`, bound EMPTY towards `Q` and passing `OlderFullWins`, is
 ready at `Q`'s proposal read. The honest slot-`k` seats are above `L`
 (`gapBallotsAbove_of_frameWindow`, or `HeadsTargetProposal` when `L.slot = k`), hence above `C`
@@ -252,31 +253,17 @@ theorem earlySeed_iff {s₀ : Nat} : EarlySeed r s₀ ↔
     ∃ i B, HonestProposal r i B ∧ HeadsTargetProposal r B ∧ s₀ ≤ B.slot ∧
       B.slot ≤ s₀ + ep.k := Iff.rfl
 
-/-- **Named input `WarmLine`: a later honest proposal of the window builds on an earlier one whose
-own slot's honest HEADs all target it.** Part (i), two or more slots later, is the window
-fast-lock carry's (`warmLine_of_windowFastCarry`, given a live fast lock on `L`); part (ii), the
-next slot, the proposer's next-slot step. -/
-def WarmLine (r : (epbsSystem ep V).Run) (s₀ N : Nat) : Prop :=
-  ∀ i Q iL L, HonestProposal r i Q → HonestProposal r iL L → s₀ ≤ L.slot →
-    L.slot < Q.slot → Q.slot ≤ N → HeadsTargetProposal r L →
-    Goldilocks.Anc (HonestBlocks r) L Q
-
-theorem warmLine_iff {s₀ N : Nat} : WarmLine r s₀ N ↔
-    ∀ i Q iL L, HonestProposal r i Q → HonestProposal r iL L → s₀ ≤ L.slot →
-      L.slot < Q.slot → Q.slot ≤ N → HeadsTargetProposal r L →
-      Goldilocks.Anc (HonestBlocks r) L Q := Iff.rfl
-
 /-- **report_follow's heads supplier** (the `heads` input of `acHealing_report_follow`, for one run
 and window): every warm honest proposal's honest HEADs target it, through
 `heads_target_proposal_of_window`, whose older FULL readiness is `olderReady_of_warm` with the
-`EarlySeed` proposal and `WarmLine`. The assembler's other per-cast inputs are the named premise
-`hrest`, without the older readiness. -/
+`EarlySeed` proposal, on every later honest proposal's line by `warmLine_of_frameWindow`. The
+assembler's other per-cast inputs are the named premise `hrest`, without the older readiness. -/
 theorem headsTargetProposal_of_window_supply {g b : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g) (hnet : NetService r g b)
     (hb : b ≤ r.2.horizon)
     (hW : FrameWindow r (slotStart r s₀) (slotStart r N + 2 * r.1.ΔAC) M top J)
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀) (hNb : slotStart r N + 2 * r.1.ΔAC ≤ b)
-    (hSeed : EarlySeed r s₀) (hLine : WarmLine r s₀ N)
+    (hSeed : EarlySeed r s₀)
     (hrest : ∀ i B, HonestProposal r i B → s₀ + 2 * ep.k ≤ B.slot → B.slot + 1 ≤ N →
       ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
       q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = B.slot →
@@ -346,7 +333,8 @@ theorem headsTargetProposal_of_window_supply {g b : Time} {s₀ N M : Nat} {top 
   obtain ⟨l1, l2, l3, l4, l5, l7, l8, l9⟩ := hRest A ap aq dp dq hWI hCS hptc hpd hqd
   refine ⟨l1, l2, l3, l4, l5, fun C D hC hD hCD _ hDQ _ hCk hG => ?_, l7, l8, l9⟩
   exact olderReady_of_warm hh hnet hb hW hg hNb hB hk (by omega) hL hHT hsL (by omega)
-    (hLine i B iL L hB hL hsL hLB (by omega) hHT) hq hh' hs hy hCS C D hC hD hCD hDQ hCk hG
+    (warmLine_of_frameWindow hh hnet hb hW hg hNb hB hL hsL hLB (by omega) hHT)
+    hq hh' hs hy hCS C D hC hD hCD hDQ hCk hG
 
 /-- **The common window seed for a warm proposal** from `EarlySeed`: every warm `Q`
 (`s₀ + 2k ≤ Q.slot`) has an honest proposal `B` of the window, at least `k` slots earlier, whose own
