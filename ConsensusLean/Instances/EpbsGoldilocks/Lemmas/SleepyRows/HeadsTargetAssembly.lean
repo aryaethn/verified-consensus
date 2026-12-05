@@ -16,6 +16,8 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.SharedViable
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.OlderFastStatusWindow
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.NextSlotWindow
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.CatchUp
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineHeads
@@ -97,14 +99,17 @@ membership, the cast witness, inclusion, the extra old blocks late, root injecti
 ancestors, the older-split condition, the proposer tip's resolution, the cast floors below the
 proposal (`cast_floor_below_proposal`), payload readiness for the cast witness
 (`cast_fullLine_ready`), the proposal viable at the caster (`proposal_cast_viableHead`) and the
-cast witness's lock lines (`castLockLines`, from `hFast`, the older slow carry and the
+cast witness's lock lines (`castLockLines`, from the recent fast locks, the older slow carry and the
 earlier same-slot casts, by strong induction over cast events), the score views
 (`deadline_heads_agree`), the fresh and EMPTY splits (`deadline_split_callbacks`) and the PTC
 pair (`deadline_ptc_of_castState`), shared viability (5a, `sharedViable_of_cast`), the
 proposal's parent viable at the caster (5b, `parentViable_of_cast_frameWindow_slot`) and the
-prefix status, child and end (`deadline_prefix_of_frameWindow`). The window is report_follow's
+prefix status, child and end (`deadline_prefix_of_frameWindow`), and the recent fast locks
+(`fastLocksComparable_of_carry` from `olderFastStatusCarry_of_window`,
+`nextSlotFastCarry_of_window` and `hBeacon`). The window is report_follow's
 (`slotStart s₀` to `slotStart N + 2Δ`, warm margin `s₀ + 2k ≤ Q.slot`), with the early seed `B`
-(an honest proposal of slot in `[s₀, s₀ + k]` whose HEADs target it). Named inputs: `hFast`,
+(an honest proposal of slot in `[s₀, s₀ + k]` whose HEADs target it). Named inputs: the beacon
+carry `hBeacon`,
 the status domain input `hSD` (the older slow carry `olderSlowCarry_of_window_status` and the
 prefix's status step use it, with the status readiness from `statusReadyInput_writtenAny`; the
 proposer's ready read is `readyRead_of_healthy`, the catch-up having elapsed by the warm
@@ -121,7 +126,7 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
       (slotStart r N + 2 * r.1.ΔAC))
     {i : Nat} {Q : Beacon (Fintype.card V)}
     (hQ : HonestProposal r i Q) (hmarg : s₀ + 2 * ep.k ≤ Q.slot) (hQN : Q.slot + 1 ≤ N)
-    (hFast : FastLocksComparable r Q)
+    (hBeacon : OlderFastBeaconCarry r Q)
     (hrest : ∀ (y : V) (j : Nat) (q : Tally (Fintype.card V)) (h : HeadVote (Fintype.card V)),
       q ∈ Reads.talliesAt r y j → q.emittedHead = some h → h.slot = Q.slot →
       q.time = slotStart r Q.slot + r.1.ΔAC → r.2.point.HonestAt y q.time →
@@ -160,6 +165,11 @@ theorem heads_target_proposal_of_window {g : Time} {s₀ N M : Nat} {top : Prop}
     hmargin hB hBs₀ hcastsB hSD hQ (by omega) hBQ)
   obtain ⟨hσ1, hgσ, -, hCHB⟩ := seedFloor_of_window hh hg hBs₀
   have hSR := statusReadyInput_writtenAny hh hnet hbH hCHB hσ1 hgσ
+  have hFast : FastLocksComparable r Q := fastLocksComparable_of_carry hv hnc hBeacon
+    (olderFastStatusCarry_of_window hh hnet hbH hwindow hg hB hBs₀ hcastsB hSD hSR hQ (by omega)
+      hBQ)
+    (nextSlotFastCarry_of_window hh hnet hbH hwindow hg le_rfl hQ hmarg hQN
+      ⟨i', B, hB, hcastsB, hBs₀, hBQ⟩)
   -- the proposer's read is ready: the catch-up (19 delays) has elapsed since GST by ts(Q.slot)
   have hready : ReadyRead ep r (r.2.key Q.proposer) (evtTime r i) := by
     have hti : evtTime r i = slotStart r Q.slot := Proposed.evtTime_eq_slotStart hQ.1
