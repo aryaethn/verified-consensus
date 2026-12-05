@@ -808,6 +808,59 @@ private theorem runExtends_of_ballotAbove (hclean : CleanRun r)
   rw [← ht]
   exact runExtends_pending_of_anc (honestChildBinds hclean.1 hclean.2) hB hRT _
 
+/-- At the slot-start proposal read, a lock of the preceding batch or later
+cannot already have been written by a regular confirmation. The regular
+clock is the timing conclusion of `regular_event`; the optimistic supporter
+comes from the indexed confirming read, not from the clipped target. -/
+theorem recent_counted_ballot_of_writer (hv : (epbsSystem ep V).Valid r)
+    {n s j : Nat} {v : V} {q : Tally (Fintype.card V)} {x : Node} {m : Lock}
+    (hw : WrittenBy r m n v j q x) (hRecent : s ≤ m.slot)
+    (hj : r.2.cutTime (j + 1) ≤ slotStart r (s + 1))
+    (hz : slotStart r (s + 1) ≤ z)
+    (regularTime : q.kind = .regular →
+      slotStart r (q.slot + 1) + 2 * r.1.ΔAC ≤ r.2.cutTime (j + 1))
+    (optimisticSupporter : q.kind = .optimistic →
+      ∃ b i, i ≤ j ∧ EmittedAt r b i ∧ b.slot = q.slot ∧ RunExtends r x b.target) :
+    ∃ b i, EmittedAt r b i ∧ r.2.cutTime (i + 1) ≤ z ∧
+      b.slot = m.slot ∧ RunExtends r m.target b.target := by
+  obtain ⟨_, hjl, _, _, hslot, _, hconf, hmx⟩ := writtenBy_iff.mp hw
+  rcases Compat.confirms_iff.mp hconf with ⟨hreg, _⟩ | ⟨hopt, _⟩
+  · have hmono := slotStart_mono (r := r) (Nat.succ_le_succ (hslot.symm ▸ hRecent))
+    linarith only [hmono, regularTime hreg, hj, r.1.ΔAC_pos]
+  · obtain ⟨b, i, hij, he, hbs, hxb⟩ := optimisticSupporter hopt
+    exact ⟨b, i, he, (cutTime_le hv (Nat.succ_le_succ hij) (Nat.succ_le_of_lt hjl)).trans
+      (hj.trans hz), hbs.trans hslot, runExtends_trans hmx hxb⟩
+
+/-- Supply the counted witness for every recent stored lock from the actual
+proposal's pre-cut write. The timing and supporter inputs refer to that
+indexed write, not to an arbitrary confirmation of the same slot. -/
+theorem recent_counted_ballots_at_proposal (hv : (epbsSystem ep V).Valid r)
+    {j s : Nat} {D : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
+    (hs : D.slot = s + 1) (hz : slotStart r D.slot ≤ z) :
+    let y := r.2.key D.proposer
+    let A := eraseState (proposalRead ep r j y (slotStart r D.slot)).node.ac
+    (A.locks = (Reads.atCut r y j).node.ac.locks) →
+    (∀ m v i q x, WrittenBy r m j v i q x → q.kind = .regular →
+      slotStart r (q.slot + 1) + 2 * r.1.ΔAC ≤ r.2.cutTime (i + 1)) →
+    (∀ m v i q x, WrittenBy r m j v i q x → q.kind = .optimistic →
+      ∃ b k, k ≤ i ∧ EmittedAt r b k ∧ b.slot = q.slot ∧ RunExtends r x b.target) →
+    ∀ m ∈ A.locks, s ≤ m.slot → ∃ b i, EmittedAt r b i ∧ r.2.cutTime (i + 1) ≤ z ∧
+      b.slot = m.slot ∧ RunExtends r m.target b.target := by
+  intro y A hlocks regularTime optimisticSupporter m hm hRecent
+  have hj := (List.getElem?_eq_some_iff.mp hD.1.1).1
+  have htime := proposed_evtTime hD.1
+  have hy : r.2.point.HonestAt y (r.2.cutTime j) := by
+    intro hf
+    exact hD.2 (r.2.point.faultyAt_mono ((cutTime_le hv (Nat.le_succ j) hj).trans
+      (htime.symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le)) hf)
+  obtain ⟨v, i, q, x, hw, _⟩ := lock_writer_atCut hv hj.le hy (hlocks ▸ hm)
+  have hi := (writtenBy_iff.mp hw).1
+  have hit : r.2.cutTime (i + 1) ≤ slotStart r (s + 1) := by
+    rw [← hs, ← htime]
+    exact cutTime_le hv (Nat.succ_le_succ hi.le) (Nat.succ_le_of_lt hj)
+  exact recent_counted_ballot_of_writer hv hw hRecent hit (hs ▸ hz)
+    (regularTime m v i q x hw) (optimisticSupporter m v i q x hw)
+
 /-- A recent source's indexed counted ballot and the older seed's carry share
 the same target. This reduces proposer-read anchor comparison to write
 provenance, without requiring the counted ballot to be in the proposer pool. -/
