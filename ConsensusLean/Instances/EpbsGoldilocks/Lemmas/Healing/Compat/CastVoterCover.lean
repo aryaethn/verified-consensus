@@ -386,7 +386,7 @@ private theorem views_seat_unique (hv : (epbsSystem ep V).Valid r)
 theorem castVoterCover_holds (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {σ : Nat} {g z : Time} : CastVoterCover r σ g z := by
   refine castVoterCover_iff.mpr ?_
-  intro hCH hH hgσ hzH l n hl P hP hPr a j ha hjz hlt hprior hRH hRR q hq hqa hqh A hA sp Φ t
+  intro hCH hH hgσ hzH hnet l n hl P hP hPr a j ha hjz hlt hprior hRH hRR q hq hqa hqh A hA sp Φ t
     b hb hbr hFb
   have hΔ : 0 < r.1.ΔAC := r.1.ΔAC_pos
   have hσl := jointLock_slot_ge hl

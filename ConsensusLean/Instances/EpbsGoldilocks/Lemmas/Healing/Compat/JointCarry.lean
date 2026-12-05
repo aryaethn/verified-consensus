@@ -387,7 +387,7 @@ def CastVoterCover (r : (epbsSystem ep V).Run) (σ : Nat) (g z : Time) : Prop :=
 theorem castVoterCover_iff {σ : Nat} {g z : Time} : CastVoterCover r σ g z ↔
     CommitteeHonestHalf r σ →
     (epbsSystem ep V).Healthy (epbsProgress ep V).toExternal (epbsContract ep) g r →
-    g ≤ 4 * r.1.ΔAC * σ → z ≤ r.2.horizon →
+    g ≤ 4 * r.1.ΔAC * σ → z ≤ r.2.horizon → NetService r g z →
     ∀ l n, JointLock r σ l n → ∀ P ∈ HonestBlocks r, P.root = l.target.root →
       ∀ a j, EmittedAt r a j → r.2.cutTime (j + 1) ≤ z → l.slot < a.slot →
         (∀ b j', j' < j → EmittedAt r b j' → l.slot < b.slot → BallotAbove r l.target.root b) →
