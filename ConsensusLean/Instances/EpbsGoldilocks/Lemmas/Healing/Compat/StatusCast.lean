@@ -1,0 +1,253 @@
+module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCarry
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusVote
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SameSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.ProtocolBlocks.Lemmas.Common.Tree
+
+/-! # The status carry step from the voter's cast (`StatusCarryStep`)
+
+`statusCarryStep_of_cast` proves the named step of the status carry (StatusCarry.lean) from two
+run-level inputs about the honest HEAD cast of the later ballot `c`, read in the tally `q` that
+records the cast's walk (`WalkInput`, Milestones/Statements/Agree.lean:25):
+
+* `CastFrameStore`: the cast's frame is the erased frame of a reachable, status-bound store of
+  honest blocks (as at every cut, `frame_wellFormed_atCut`, LockRun.lean);
+* `StatusCast`: in that frame the source's beacon `B` is at least two slots below `c`, the walk's
+  recorded anchor is not above `⟨B, PENDING⟩` or already above the source, the source is in the
+  recorded walk domain, the recorded beacon votes carry a cover for the source's status, and the
+  voter sampled every FULL edge at or below the source before its HEAD deadline.
+
+The step is then the frame lemma `tryHead_target_status` (StatusVote.lean): the beacon carry puts
+`c` above `⟨B, PENDING⟩`, so the walk passes `B` and elects the carried status there. -/
+
+public section
+
+namespace Consensus.EpbsGoldilocks
+
+variable {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams} {r : (epbsSystem ep V).Run}
+
+/-- **Named input: cast frames are erased store frames.** The frame recorded with an honest HEAD
+cast is the erased frame of a reachable store whose parent edges bind statuses and whose blocks
+are honest. -/
+def CastFrameStore (r : (epbsSystem ep V).Run) : Prop :=
+  ∀ v j (q : Tally (Fintype.card V)) c, q ∈ Reads.talliesAt r v j → q.emittedHead = some c →
+    ∃ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams
+        (Header (Fintype.card V)),
+      st.Reachable (epbsAC (Family.params (Reads.atCut r v j))).genesisPayload ∧
+      BoundTree st.tree ∧ st.tree ⊆ HonestBlocks r ∧ q.frame = eraseFrame st.toFrame
+
+theorem castFrameStore_iff : CastFrameStore r ↔
+    ∀ v j (q : Tally (Fintype.card V)) c, q ∈ Reads.talliesAt r v j → q.emittedHead = some c →
+      ∃ st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams
+          (Header (Fintype.card V)),
+        st.Reachable (epbsAC (Family.params (Reads.atCut r v j))).genesisPayload ∧
+        BoundTree st.tree ∧ st.tree ⊆ HonestBlocks r ∧ q.frame = eraseFrame st.toFrame :=
+  Iff.rfl
+
+/-- **Named input: the status cover at a later cast.** For a FULL or EMPTY source `L` of `Q` and
+an honest HEAD `c` of a later slot above `L`'s beacon (with the carry for earlier ballots), read
+in the tally `q` recording `c`'s cast at event `j`: `L`'s beacon `B` is in `q`'s frame at least
+two slots below `c`; the recorded anchor is not above `⟨B, PENDING⟩` or is above `L.target`, and
+`L.target` is in the recorded domain; the recorded beacon votes carry a cover for `L.target`
+(`chooseStatus_of_carried_cover`); and every FULL edge at or below `L.target` was sampled before
+`c`'s deadline (FULL-domain retention). -/
+def StatusCast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) : Prop :=
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → L.slot < c.slot →
+    BallotAbove r L.target.root c →
+    (∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot → BallotAbove r L.target.root b →
+      RunExtends r L.target b.target) →
+    ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      ∃ B ∈ q.frame.tree, B.root = L.target.root ∧ B.slot + 2 ≤ c.slot ∧
+        (∀ a d, q.walkDomain = some (a, d) →
+          (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ Extends q.frame L.target a) ∧ d L.target) ∧
+        (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+          (∀ i ∈ S, ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+            Extends q.frame L.target v.target) ∧
+          K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
+            2 * S.card) ∧
+        ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ L.target →
+          ReadyPayload C
+            (fun p => ∃ u, (p, u) ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.envelopes)
+            (fun p => ∃ u < (Family.params (Reads.atCut r (r.2.key c.signer) j)).ts c.slot +
+              (Family.params (Reads.atCut r (r.2.key c.signer) j)).Δ,
+              (⟨p.slot, p.root, p.payload⟩, u) ∈
+                (Reads.atCut r (r.2.key c.signer) j).node.ac.observations) id
+
+theorem statusCast_iff {Q : Lock → Nat → Prop} : StatusCast r Q ↔
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j → L.slot < c.slot →
+    BallotAbove r L.target.root c →
+    (∀ b j', j' < j → EmittedAt r b j' → L.slot < b.slot → BallotAbove r L.target.root b →
+      RunExtends r L.target b.target) →
+    ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+      ∃ B ∈ q.frame.tree, B.root = L.target.root ∧ B.slot + 2 ≤ c.slot ∧
+        (∀ a d, q.walkDomain = some (a, d) →
+          (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨ Extends q.frame L.target a) ∧ d L.target) ∧
+        (∃ S K : Finset (Fin (Fintype.card V)), S ⊆ K ∧ q.heads.participants ⊆ K ∧
+          (∀ i ∈ S, ∃ v ∈ q.heads.held, v.signer = i ∧ v ∈ q.heads.support ∧
+            Extends q.frame L.target v.target) ∧
+          K.card + (S.filter fun i => 1 < (q.heads.held.filter fun v => v.signer = i).card).card <
+            2 * S.card) ∧
+        ∀ C ∈ q.frame.tree, Extends q.frame ⟨C.root, .full⟩ L.target →
+          ReadyPayload C
+            (fun p => ∃ u, (p, u) ∈ (Reads.atCut r (r.2.key c.signer) j).node.ac.envelopes)
+            (fun p => ∃ u < (Family.params (Reads.atCut r (r.2.key c.signer) j)).ts c.slot +
+              (Family.params (Reads.atCut r (r.2.key c.signer) j)).Δ,
+              (⟨p.slot, p.root, p.payload⟩, u) ∈
+                (Reads.atCut r (r.2.key c.signer) j).node.ac.observations) id := Iff.rfl
+
+/-! ### Frame facts -/
+
+/-- In a status-bound frame, beacon ancestry is refined ancestry of the PENDING nodes. -/
+theorem extends_pending_of_anc {n : Nat} {Φ : Frame n} (hBound : BoundTree Φ.tree)
+    {X C : Beacon n} (h : Φ.Anc X C) :
+    Extends Φ ⟨X.root, .pending⟩ ⟨C.root, .pending⟩ := by
+  induction h with
+  | refl => exact .refl
+  | tail _ he ih =>
+    obtain ⟨hP, hC, hpar⟩ := he
+    obtain ⟨st, hbind⟩ := boundTree_iff.mp hBound _ hC _ hP hpar
+    have hst : st ≠ .pending := by intro h; subst h; exact hbind.2.2
+    have e₁ : RefinedEdge Φ ⟨_, .pending⟩ ⟨_, st⟩ := ⟨_, hP, rfl, Or.inl ⟨rfl, rfl, hst⟩⟩
+    have e₂ : RefinedEdge Φ ⟨_, st⟩ ⟨_, .pending⟩ := ⟨_, hP, rfl, Or.inr ⟨rfl, _, hC, rfl, hbind⟩⟩
+    exact (ih.tail e₁).tail e₂
+
+private theorem honest_injOn (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) :
+    Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r) :=
+  (heldBlocks_coherent hv hnc).1.mono honestBlocks_subset_held
+
+/-- **Honest ancestry down to a block of a reachable store of honest blocks is store ancestry**
+(`store_anc_of_honest_anc` for any such store): the store holds the parent chain of its blocks. -/
+theorem reachable_anc_of_honest_anc
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r)) {v : V}
+    {j : Nat}
+    {st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams (Header (Fintype.card V))}
+    (hr : st.Reachable (epbsAC (Family.params (Reads.atCut r v j))).genesisPayload)
+    (hsub : st.tree ⊆ HonestBlocks r) {X Y : Beacon (Fintype.card V)}
+    (h : Goldilocks.Anc (HonestBlocks r) X Y) (hY : Y ∈ st.tree) : st.Anc X Y := by
+  induction h with
+  | refl => exact .refl
+  | tail _ hYC ih =>
+    rcases ((Goldilocks.Store.accepted_tree _ _ _ _ hr).2.2.2 _ hY).cases_tail with
+      hg | ⟨Z, -, hZ⟩
+    · exact absurd hYC.2.2 (by rw [hg]; simp [Goldilocks.Params.genesisBlock])
+    · obtain rfl : Z = _ :=
+        hinj (hsub hZ.1) hYC.1 (Option.some.inj (hZ.2.2.symm.trans hYC.2.2))
+      exact (ih hZ.1).tail hZ
+
+/-- **A ballot above `B` is above `⟨B, PENDING⟩` in an erased store frame** holding `B` and the
+ballot's target beacon. -/
+theorem frame_extends_of_ballotAbove
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r)) {v : V}
+    {j : Nat}
+    {st : Goldilocks.Store (Family.params (Reads.atCut r v j)).toParams (Header (Fintype.card V))}
+    (hr : st.Reachable (epbsAC (Family.params (Reads.atCut r v j))).genesisPayload)
+    (hb : BoundTree st.tree) (hsub : st.tree ⊆ HonestBlocks r) {B : Beacon (Fintype.card V)}
+    (hB : B ∈ (eraseFrame st.toFrame).tree) {c : HeadVote (Fintype.card V)}
+    (hT : ∃ T ∈ (eraseFrame st.toFrame).tree, T.root = c.target.root)
+    (hab : BallotAbove r B.root c) :
+    Extends (eraseFrame st.toFrame) ⟨B.root, .pending⟩ c.target := by
+  obtain ⟨R, hR, hRr, T, hTH, hTr, hRT⟩ := ballotAbove_iff.mp hab
+  obtain ⟨B₀, ⟨hB₀, hFB₀⟩, rfl⟩ := hB
+  obtain ⟨_, ⟨T₀, ⟨hT₀, -⟩, rfl⟩, hT₀r⟩ := hT
+  obtain rfl : R = B₀ := hinj hR (hsub hB₀) (hRr.trans (root_of_erase rfl).symm)
+  obtain rfl : T = T₀ := hinj hTH (hsub hT₀) (hTr.trans hT₀r.symm)
+  have hanc := reachable_anc_of_honest_anc hinj hr hsub hRT hT₀
+  have hfr : st.toFrame.Anc R T := Goldilocks.Anc.restrict hFB₀ hanc
+  have hbound : BoundTree (eraseFrame st.toFrame).tree :=
+    boundTree_erase (boundTree_iff.mpr fun C hC P hP => boundTree_iff.mp hb C hC.1 P hP.1)
+  have h := extends_pending_of_anc hbound (anc_erase hfr)
+  have hc : c.target = ⟨(eraseBlock T).root, c.target.status⟩ := by
+    cases hct : c.target; rw [hct] at hT₀r; simp only [Node.mk.injEq, and_true]; exact hT₀r.symm
+  rw [hc]
+  have hTmem : eraseBlock T ∈ (eraseFrame st.toFrame).tree := ⟨T, ⟨hT₀, hFB₀.trans hanc⟩, rfl⟩
+  exact h.trans (split_extends hTmem _ _ (fun h => (h rfl).elim))
+
+/-- The walk records its beacon votes in the tally it pushes. -/
+theorem walk_head_heads {sp : Goldilocks.AC.ACParams} (A : State sp.n) (Φ : Frame sp.n)
+    (t : Time) (p : Bool) :
+    ∃ q', (AC.walk sp A Φ t p).1.tallies.head? = some q' ∧ q'.heads = AC.views sp A Φ t p := by
+  unfold AC.walk
+  exact ⟨_, rfl, rfl⟩
+
+/-! ### The step -/
+
+/-- **The status carry step from the voter's cast.** -/
+theorem statusCarryStep_of_cast (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} (hFS : CastFrameStore r)
+    (hSC : StatusCast r Q) : StatusCarryStep r Q := by
+  classical
+  rw [statusCarryStep_iff]
+  intro L n hL hst c j hc hlt hab hprior
+  obtain ⟨q, hq, hqe, hhon⟩ := emittedAt_iff.mp hc
+  obtain ⟨B, hB, hBr, hBs, hW, ⟨S, K, hSK, hVK, hCarry, hMargin⟩, hReady⟩ :=
+    hSC L n hL hst c j hc hlt hab hprior q hq hqe
+  obtain ⟨st, hr, hb, hsub, hfr⟩ := hFS _ j q c hq hqe
+  obtain ⟨A, -, hslot, -, -, hinj, hWI, -, -, -, -, ⟨self, e, he, hem⟩, -, hEnv, hObs⟩ :=
+    walkInput_of_head_cast_retains_payload r hv hq hqe
+  -- the cast frame
+  have hTree : q.frame.tree.Finite := hfr ▸ AC.erase_finite hr
+  have hF : q.frame.F ∈ q.frame.tree := hfr ▸ AC.erase_F_mem hr
+  have hAnch : ∀ y : Node, (∃ B ∈ q.frame.tree, B.root = y.root) →
+      Extends q.frame ⟨q.frame.F.root, .pending⟩ y := hfr ▸ AC.erase_anchored hb
+  -- the source's status as `if full then FULL else EMPTY`
+  let full := decide (L.target.status = .full)
+  have hLt : L.target = ⟨B.root, if full then .full else .empty⟩ := by
+    cases hT : L.target with
+    | mk root status =>
+      rw [hT] at hst hBr
+      cases status <;> simp_all [full]
+  rw [hLt] at hW hCarry hReady
+  -- the recorded walk is the cast's walk
+  obtain ⟨q', hq', hq'h⟩ := walk_head_heads A q.frame q.time false
+  rw [hWI] at hq'
+  obtain rfl := (Option.some.inj hq').symm
+  have hWalk : ∀ a d, (AC.walk _ A q.frame q.time false).1.tallies.head?.bind
+      Tally.walkDomain = some (a, d) →
+      (¬ Extends q.frame ⟨B.root, .pending⟩ a ∨
+        Extends q.frame ⟨B.root, if full then .full else .empty⟩ a) ∧
+      d ⟨B.root, if full then .full else .empty⟩ := by
+    intro a d h
+    rw [hWI] at h
+    exact hW a d h
+  have hh : q.heads = AC.views _ A q.frame q.time false := hq'h
+  rw [hh] at hVK hCarry hMargin
+  have hReady' : ∀ C ∈ q.frame.tree,
+      Extends q.frame ⟨C.root, .full⟩ ⟨B.root, if full then .full else .empty⟩ →
+      ReadyPayload C A.holds (fun p => ∃ u < (Family.params (Reads.atCut r (r.2.key c.signer) j)).ts
+        ((Family.params (Reads.atCut r (r.2.key c.signer) j)).slot q.time) +
+          (Family.params (Reads.atCut r (r.2.key c.signer) j)).Δ,
+        (⟨p.slot, p.root, p.payload⟩, u) ∈ A.observations) id := by
+    intro C hC hext
+    obtain ⟨P, ⟨u, hu⟩, hbind, u', hu', hobs⟩ := hReady C hC hext
+    exact ⟨P, ⟨u, hEnv hu⟩, hbind, u', hslot ▸ hu', hObs hobs⟩
+  -- the beacon carry, in the cast frame
+  have hT := tryHead_target_root A q.frame q.time self hF e he c hem
+  have hab' : Extends q.frame ⟨B.root, .pending⟩ c.target := by
+    rw [hfr] at hB hT ⊢
+    exact frame_extends_of_ballotAbove (honest_injOn hv hnc) hr hb hsub hB hT (hBr ▸ hab)
+  have h := tryHead_target_status hTree hinj hF hAnch hB (hslot ▸ hBs) full hWalk S K hSK hVK
+    hCarry hMargin hReady' self e he c hem hab'
+  rw [← hLt] at h
+  -- back to the run
+  obtain ⟨ev, hev, -⟩ := cast_event r hv hq hqe
+  have hi : j < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1
+  have hqt := (tally_frame_retained r.2 (show r.2.ExecutionValid from hv) _ j hi q hq).1
+  exact runExtends_of_tally hv hi (hqt ▸ hhon) hq h
+
+/-- **`StatusCarried` from the voter's casts.** -/
+theorem statusCarried_of_cast (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} (hFS : CastFrameStore r)
+    (hSC : StatusCast r Q) : StatusCarried r Q :=
+  statusCarried_of_step (statusCarryStep_of_cast hv hnc hFS hSC)
+
+end Consensus.EpbsGoldilocks
+
+end
