@@ -205,6 +205,51 @@ theorem statusCutSource_highSourceLock (hv : (epbsSystem ep V).Valid r)
   refine highSourceLock_iff.mpr ⟨sourceLock_iff.mpr (Or.inr ⟨hj.le, v, hvj', hl₀, by omega⟩), ?_⟩
   exact highAt_of_runExtends hv hnc (highSourceLock_iff.mp hL).2 hB hj.le hvj' ⟨R, hR, hRr⟩
 
+/-! ### The confirmations of the cast's event -/
+
+/-- **Named input: the cast event's confirmations have an earlier honest supporter of a later
+slot.** A confirmation `x` of a read the voter makes in the event of a later honest cast `c` is
+below the target of an honest ballot of a slot above `L.slot`, emitted before the cast. The reads
+of a cast event before the cast are optimistic reads of the cast's slot (`AC.tick` casts at
+`ts + Δ` and reads regularly only at `ts + 2Δ`; a message event runs `optimistic` before
+`tryHead`), so the supporter is a member of a slot-`c.slot` quorum other than the voter, whose
+own slot-`c.slot` ballot does not exist yet (`A.voted ≠ c.slot`). -/
+def StatusEventSupport (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) : Prop :=
+  ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+    r.2.cutTime (j + 1) ≤ z → L.slot < c.slot →
+    ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, ∀ x,
+      Compat.Confirms (Family.params (Reads.atCut r (r.2.key c.signer) j)) q' x →
+      ∃ a j', j' < j ∧ EmittedAt r a j' ∧ L.slot < a.slot ∧ RunExtends r x a.target
+
+theorem statusEventSupport_iff {Q : Lock → Nat → Prop} {z : Time} : StatusEventSupport r Q z ↔
+    ∀ L n, Q L n → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+      r.2.cutTime (j + 1) ≤ z → L.slot < c.slot →
+      ∀ q' ∈ Reads.talliesAt r (r.2.key c.signer) j, ∀ x,
+        Compat.Confirms (Family.params (Reads.atCut r (r.2.key c.signer) j)) q' x →
+        ∃ a j', j' < j ∧ EmittedAt r a j' ∧ L.slot < a.slot ∧ RunExtends r x a.target := Iff.rfl
+
+/-- **`StatusConfirmNoSplit` from the earlier supporter**: the carry before the cast takes `L` to
+the supporter, which is then above `⟨B, st⟩` and, through `x`, above `⟨B, st'⟩`. -/
+theorem statusConfirmNoSplit_of_support (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {Q : Lock → Nat → Prop} {z : Time}
+    (hC : RefinedCountedBefore r Q) (hQz : ∀ L n, Q L n → r.2.cutTime n ≤ z)
+    (hBA : ∀ L n, Q L n → r.2.cutTime n ≤ z → ∀ b j', EmittedAt r b j' →
+      r.2.cutTime (j' + 1) ≤ z → L.slot < b.slot → BallotAbove r L.target.root b)
+    (hE : StatusEventSupport r Q z) : StatusConfirmNoSplit r Q z := by
+  rw [statusConfirmNoSplit_iff]
+  intro L n hL hst c j hc hjz hlt _ hprior st' hst' hne q' hq' x hx hxB
+  obtain ⟨a, j', hj', ha, has, hxa⟩ :=
+    statusEventSupport_iff.mp hE L n hL hst c j hc hjz hlt q' hq' x hx
+  have hi : j < r.2.events.length := emittedAt_lt_length hv hc
+  have hj'z : r.2.cutTime (j' + 1) ≤ z := (cutTime_le hv (by omega) hi).trans hjz
+  have hLa := statusPrior_iff.mp hprior L n hL hst a j' hj' ha hj'z has
+    (hBA L n hL (hQz L n hL) a j' ha hj'z has)
+  obtain ⟨⟨B, hB, hBr⟩, -⟩ := refinedCountedBefore_iff.mp hC L n hL
+  have hLt : L.target = ⟨B.root, L.target.status⟩ := by
+    cases hT : L.target; rw [hT] at hBr; simp only [Node.mk.injEq, and_true]; exact hBr.symm
+  exact not_runExtends_siblings hv hnc hB hst hst' hne (hLt ▸ hLa)
+    (hBr ▸ runExtends_trans hxB hxa)
+
 end Consensus.EpbsGoldilocks
 
 end
