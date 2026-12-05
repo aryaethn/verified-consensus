@@ -1,4 +1,5 @@
 module
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.LocalPath
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Sleepy
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Economics
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
@@ -141,16 +142,6 @@ theorem store_honest (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time} (hu : 0
     (hy : r.2.point.HonestAt y u) {X : Beacon (Fintype.card V)}
     (hX : X ∈ (localAt ep r y u).node.fg.tree) : X ∈ HonestBlocks r :=
   ⟨y, _, u, Nat.findGreatest_le _, hu, fun _ hk => cutTime_le_of_lt_endCut hv hu hk, hy, hX⟩
-
-/-- Refined ancestry in a frame is ancestry in any frame whose tree is larger. -/
-theorem extends_mono {n : Nat} {Φ Ψ : Frame n} (hsub : ∀ X ∈ Φ.tree, X ∈ Ψ.tree)
-    {x y : Node} (h : Extends Φ x y) : Extends Ψ x y := by
-  induction h with
-  | refl => exact .refl
-  | tail _ he ih =>
-    obtain ⟨B, hB, hBr, he⟩ := he
-    refine ih.tail ⟨B, hsub B hB, hBr, he.imp id fun ⟨hp, C, hC, hCr, hb⟩ =>
-      ⟨hp, C, hsub C hC, hCr, hb⟩⟩
 
 /-- **The confirmed read of an honest reader extends its finalized root**, in the run. -/
 theorem F_le_confirmedRead (hv : (epbsSystem ep V).Valid r) {y : V} {u : Time} (hu : 0 ≤ u)

@@ -5,6 +5,10 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -116,6 +120,17 @@ theorem honestHead_iff {a : HeadVote (Fintype.card V)} : HonestHead r a ↔
       r.2.point.HonestAt w (evtTime r j) ∧ (eventLog r w j)[q]? = some e ∧ e.cut = .ac ℓ ∧
         ∃ em ∈ ℓ.emits, em.msg = .head a := Iff.rfl
 
+/-- **A HEAD emitted by an honest tally is an honest log emission.** -/
+theorem honestHead_of_emitted (hv : (epbsSystem ep V).Valid r) {a : HeadVote (Fintype.card V)}
+    {j : Nat} (h : EmittedAt r a j) : HonestHead r a := by
+  obtain ⟨q, hq, hqa, hhon⟩ := emittedAt_iff.mp h
+  obtain ⟨⟨e, he, ℓ, hℓ, em, hem, hm⟩, -⟩ := Family.mem_talliesAt hv hq hqa
+  obtain ⟨e0, hev, het⟩ := cast_event r hv hq hqa
+  obtain ⟨qi, hqi⟩ := List.mem_iff_getElem?.mp he
+  refine honestHead_iff.mpr ⟨r.2.key a.signer, j, qi, e, ℓ, ?_, hqi, hℓ, em, hem, hm⟩
+  rw [Family.evtTime_of hev, het]
+  exact hhon
+
 /-- A vote resolved before a finite cut has its target rooted in the frame. -/
 theorem rooted_of_support {n : Nat} {A : State n} {Φ : Frame n} {s : Nat} {c : Time}
     {a : HeadVote n} (ha : a ∈ (A.headView Φ s (Goldilocks.AC.ETime.of c)).support) :
@@ -146,6 +161,20 @@ noncomputable abbrev updateEarly (y : V) (k m : Nat) :=
       (Goldilocks.AC.ETime.of ((Family.params (Reads.atCut r y k)).ts m +
         2 * (Family.params (Reads.atCut r y k)).Δ))
 
+/-- **An honest slot-`m` HEAD above the reader's finalized root is in its early view**: the
+ballot, its target block and, for a FULL target, the envelope reach the reader before
+`t_m + 2Δ`, and the target is in the reader's frame (stock `honest_vote_at_update_from`,
+`Service/Batch.lean:107`). -/
+theorem emitted_early (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
+    (hsvc : ACServiceBefore r r.2.horizon) {y : V} {k m : Nat} {u : Time}
+    (hk : r.2.events[k]? = some (.tick y (updateTime r m))) (hy : ReadyRead ep r y u)
+    (hdu : updateTime r m ≤ u) (hud : u < updateTime r m + 4 * r.1.ΔAC)
+    {a : HeadVote (Fintype.card V)} {j : Nat} (hE : EmittedAt r a j) (ham : a.slot = m)
+    (hhd : r.2.point.HonestAt (r.2.key a.signer) (updateTime r m))
+    (hFt : RunExtends r ⟨(Reads.atCut r y k).node.fg.F.root, .pending⟩ a.target) :
+    a ∈ (updateEarly r y k m).support := by
+  sorry
+
 /-- **Every participant honest at the update holds one early vote, an honest emission.** -/
 theorem honest_participant_vote (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
     (hsvc : ACServiceBefore r r.2.horizon) {y : V} {k m : Nat} {u : Time}
@@ -157,7 +186,35 @@ theorem honest_participant_vote (h : SleepyRowInputs ep V) (hrun : SleepyRun r)
       ∃ a ∈ (updateView r y k m).held, a.signer = k' ∧ a.slot = m ∧
         a ∈ (updateEarly r y k m).support ∧
         (∀ a' ∈ (updateView r y k m).held, a'.signer = k' → a' = a) ∧ HonestHead r a := by
-  sorry
+  classical
+  have hv := hrun.1.1
+  have hkl : k < r.2.events.length := (List.getElem?_eq_some_iff.mp hk).1
+  have hck : r.2.cutTime k ≤ updateTime r m := by
+    have hl := (Model.sysOf_laws epbsSchema (epbsFamily ep) V).trace r hv
+    have h1 := hl.cutTime_mono k (k + 1) (Nat.le_succ k) hkl
+    have h2 : r.2.cutTime (k + 1) = updateTime r m := by simp only [Model.Run.cutTime, hk]; rfl
+    exact h1.trans h2.le
+  -- a held ballot of an honest signer is a pool entry of slot `m`, emitted honestly
+  have held : ∀ a ∈ (updateView r y k m).held,
+      r.2.point.HonestAt (r.2.key a.signer) (updateTime r m) →
+      a.slot = m ∧ ∃ j, EmittedAt r a j := by
+    intro a ha hh
+    change a ∈ ((eraseState (Reads.atCut r y k).node.ac).heads.read m ⊤ _).held at ha
+    unfold Pool.read at ha
+    simp only [List.mem_toFinset, List.mem_map, List.mem_filter, decide_eq_true_eq] at ha
+    obtain ⟨⟨a', u'⟩, ⟨he, hs, -⟩, rfl⟩ := ha
+    obtain ⟨j, -, hj⟩ := pool_ballot_emitted hv hkl.le he
+      (fun hf => hh (r.2.faultyAt_mono hck hf))
+    exact ⟨hs, j, hj⟩
+  intro k' hk' hhon
+  obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk'
+  obtain ⟨ham, j, hj⟩ := held a ha hhon
+  have hH := honestHead_of_emitted hv hj
+  refine ⟨a, ha, rfl, ham, emitted_early r h hrun hsvc hk hy hdu hud hj ham hhon
+    (hFt a hH ham), fun a' ha' hs => ?_, hH⟩
+  obtain ⟨ham', j', hj'⟩ := held a' ha' (hs ▸ hhon)
+  exact (honestEmitsOnce_iff.mp (honestEmitsOnce_of_run hv)) a' a j' j hj' hj hs
+    (ham'.trans ham.symm)
 
 /-- **Every committee member ready at the HEAD duty and honest through the update
 participates in the reader's view.** -/
