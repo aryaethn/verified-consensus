@@ -8,8 +8,9 @@ import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.NextSlotLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointCarry
-import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SlowProposalCarry
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalFinalized
 import ConsensusLean.ProtocolBlocks.Lemmas.Common.Order
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FullDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.DomainLine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.ProposalServiceWindow
 import Mathlib.Tactic.Ring
@@ -595,6 +596,55 @@ theorem runExtends_proposal_of_below_finalized (hv : (epbsSystem ep V).Valid r)
     obtain ⟨P', hP', hP'r, hFP'⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, B0, ∅⟩) hinj hFH hE
     obtain rfl : P' = P := hinj hP' hP (hP'r.trans hPr.symm)
     exact hne (Goldilocks.Anc.antisymm hcoh hPF hFP')
+
+set_option backward.isDefEq.respectTransparency false in
+/-- **The proposer walk's domain on a carried line, from the FG attestations** (the `hDom` input
+of the proposer cover). At the proposal `C` in a run drained at `u` with `g ≤ ts(C.slot − 1)`,
+for a node `x` on a block `b` of the proposer's store above its finalized block and above the
+reset height, every honest FG attestation above the reset height naming a block at or below `b`
+or at or above a child of `b` binding `x`'s status (`hCst`), and an honest slot-`C.slot − 1`
+ballot extending `x`: the line below `x` is in the domain. F2's `viable_line_at_read_erase` gives
+the viable top and its status clause; `proposerDomain_of_viable` the rest. -/
+theorem proposerDomain_of_read (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {avail : PayloadId → Time → Prop} (hS : ServiceR r avail) (hSS : SampleSound r avail)
+    {g aR : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g aR u z)
+    {i : Nat} {C : Beacon (Fintype.card V)} (hC : Proposed ep r i C) (hpos : 0 < C.slot)
+    (hy : r.2.point.HonestAt (r.2.key C.proposer) (evtTime r i))
+    (hcall : IsCall r (r.2.key C.proposer) i) (hz : evtTime r i ≤ z)
+    (hgw : g ≤ slotStart r (C.slot - 1)) {a : HeadVote (Fintype.card V)} {ja : Nat}
+    (ha : EmittedAt r a ja) (has : a.slot = C.slot - 1) {x : Node}
+    (hxa : RunExtends r x a.target) {b : Beacon (Fintype.card V)} (hbr : b.root = x.root)
+    (hCst : ∀ j < i, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+      r.2.point.HonestAt w r.2.horizon →
+      ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
+        ∀ z i', i' ≤ r.2.events.length → let st := (Reads.atCut r z i').node.fg
+          ∀ X ∈ st.tree, X.root = a.T →
+            st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C x.status ∧ st.Anc C X)
+    (hbk : b ∈ (Reads.atCut r (r.2.key C.proposer) i).node.fg.tree)
+    (hFb : (Reads.atCut r (r.2.key C.proposer) i).node.fg.Anc
+      (Reads.atCut r (r.2.key C.proposer) i).node.fg.F b)
+    (hh : resetHeight r g + 1 ≤ ((Reads.atCut r (r.2.key C.proposer) i).node.fg.σ b.root).h) :
+    ∀ y, Extends (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i
+        (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node)) y x →
+      AC.domain (Family.params (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)))
+        (eraseState (proposalRead ep r i (r.2.key C.proposer) (4 * r.1.ΔAC * C.slot)).node.ac)
+        (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+          (4 * r.1.ΔAC * C.slot)).node))
+        (eraseFrame (Goldilocks.Node.frame (proposalRead ep r i (r.2.key C.proposer)
+          (4 * r.1.ΔAC * C.slot)).node)).tree y := by
+  set y := r.2.key C.proposer
+  have hil : i < r.2.events.length := hcall.1
+  have hfg : (proposalRead ep r i y (4 * r.1.ΔAC * C.slot)).node.fg =
+      (Reads.atCut r y i).node.fg := by
+    have h := proposalRead_fg_eq_atCut r y i (C.slot - 1)
+    rw [show slotStart r (C.slot - 1 + 1) = 4 * r.1.ΔAC * C.slot by
+      rw [show C.slot - 1 + 1 = C.slot by omega]; rfl] at h
+    exact h
+  obtain ⟨hbV, hTop⟩ := viable_line_at_read_erase hv hD hil.le (st₀ := x.status) hCst hbk hFb hh
+    hfg
+  exact proposerDomain_of_viable hv hnc hS hSS hD.2.2.2.1.1 hD.2.2.1 hC hpos hy hcall hz hgw ha
+    has hxa hbV hbr.symm (fun _ => hTop)
 
 end Consensus.EpbsGoldilocks
 
