@@ -1556,8 +1556,10 @@ theorem cast_heads_eq_merge {sp : Goldilocks.AC.ACParams} {q : Tally sp.n}
     (hBlock : Q ∈ A.blocks.map Prod.fst)
     (hUnique : ∀ C ∈ q.frame.tree, C.slot = s + 1 → C = Q)
     {decl : Declaration sp.n Node} (hDecl : A.declarations Q.root = decl) :
-    q.heads = (A.headView q.frame s (Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (s + 1)))).merge
-      s [decl] A.heads.counts (fun v => A.headStamp q.frame v < ⊤) := by
+    let F := Goldilocks.AC.ETime.of (Goldilocks.AC.freeze sp (s + 1))
+    q.heads = (A.headView q.frame s F).merge s [decl] A.heads.counts
+      (fun v => A.headStamp q.frame v < ⊤) := by
+  dsimp only
   classical
   let screen (C : Beacon sp.n) : Bool := decide (AC.uniqueProposal sp A q.frame (s + 1) C)
   let xs := (A.blocks.map Prod.fst).filter screen

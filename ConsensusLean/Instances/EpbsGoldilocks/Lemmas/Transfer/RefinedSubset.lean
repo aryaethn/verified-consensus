@@ -267,6 +267,53 @@ theorem extends_iff_above_deadline_floor {n k : Nat} {Φ Ψ : Frame n}
     exact ⟨extends_transport_of_sub hΦ.1 hFull hB hBr hBs,
       extends_reflect_of_shared hΦ hΨ hRp hFull hY hYs hB hBs hBr⟩
 
+/-- A vote counting at a node above a floor targets a block above that floor. -/
+private theorem anc_of_scoring_extension {n : Nat} {Φ : Frame n}
+    (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) {G Y X : Beacon n}
+    (hY : Y ∈ Φ.tree) (hGY : Φ.Anc G Y) {st : Status} {z : Node}
+    (hScore : Extends Φ ⟨Y.root, st⟩ z) (hX : X ∈ Φ.tree) (hXr : X.root = z.root) :
+    Φ.Anc G X := by
+  obtain ⟨T, hT, hTr, hYT⟩ := anc_of_extends hRoot hY hScore
+  obtain rfl := hRoot hT hX (hTr.trans hXr.symm)
+  exact hGY.trans hYT
+
+/-- Restrict either direction of HEAD resolution to votes whose targets count at the
+shared node. The same geometry transports scoring for proposer-supported targets. -/
+theorem deadline_scoring_inputs {n k : Nat} {p q : Tally n} {frozen : Declaration n Node}
+    {resolved : HeadVote n → Prop}
+    (hp : Goldilocks.FrameOK p.frame) (hq : Goldilocks.FrameOK q.frame)
+    (hSub : ∀ X ∈ p.frame.tree, X.slot ≤ k →
+      (q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F X) → X ∈ q.frame.tree)
+    (hRoot : q.frame.F ∈ p.frame.tree → ∀ X ∈ p.frame.tree, ∀ T ∈ q.frame.tree,
+      X.root = T.root → X = T)
+    (hTargets : ∀ v ∈ p.heads.support, ∃ B ∈ p.frame.tree, B.root = v.target.root ∧ B.slot ≤ k)
+    (hForward : ∀ v ∈ p.heads.support, (∀ X ∈ p.frame.tree, X.root = v.target.root →
+      q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F X) → resolved v)
+    (hReverse : ∀ v ∈ frozen.support, v ∈ p.heads.held →
+      (∀ X ∈ q.frame.tree, X.root = v.target.root → q.frame.F ∉ p.frame.tree →
+        q.frame.Anc p.frame.F X) → v ∈ p.heads.support)
+    {Y : Beacon n} (hY : Y ∈ p.frame.tree) (hYs : Y.slot ≤ k)
+    (hAboveP : q.frame.F ∈ p.frame.tree → p.frame.Anc q.frame.F Y)
+    (hAboveQ : q.frame.F ∉ p.frame.tree → q.frame.Anc p.frame.F Y) (st : Status) :
+    (∀ v ∈ p.heads.support, Extends p.frame ⟨Y.root, st⟩ v.target →
+      resolved v ∧ Extends q.frame ⟨Y.root, st⟩ v.target) ∧
+    (∀ v ∈ frozen.support, v ∈ p.heads.held → Extends q.frame ⟨Y.root, st⟩ v.target →
+      v ∈ p.heads.support) ∧
+    (∀ v ∈ p.heads.support, Extends q.frame ⟨Y.root, st⟩ v.target →
+      Extends p.frame ⟨Y.root, st⟩ v.target) := by
+  have hYq := hSub Y hY hYs hAboveP
+  have geo v (hv : v ∈ p.heads.support) :
+      Extends p.frame ⟨Y.root, st⟩ v.target ↔ Extends q.frame ⟨Y.root, st⟩ v.target := by
+    obtain ⟨B, hB, hBr, hBs⟩ := hTargets v hv
+    exact extends_iff_above_deadline_floor hp.coherent hq.coherent hp.rooted.2 hq.rooted.2
+      hSub hRoot hY hYs hAboveP hB hBs hBr st
+  refine ⟨fun v hv h => ⟨hForward v hv ?_, (geo v hv).mp h⟩,
+    fun v hv hh h => hReverse v hv hh ?_, fun v hv => (geo v hv).mpr⟩
+  · intro X hX hr hf
+    exact anc_of_scoring_extension hp.coherent.1 hY (hAboveP hf) h hX hr
+  · intro X hX hr hf
+    exact anc_of_scoring_extension hq.coherent.1 hYq (hAboveQ hf) h hX hr
+
 /-- **A refined path passes the PENDING node of every block strictly between its ends.** -/
 theorem extends_split_at_pending {n : Nat} {Φ : Frame n}
     (hRoot : Set.InjOn Goldilocks.Block.root Φ.tree) (hΦ : Goldilocks.Coherent Φ.tree)
