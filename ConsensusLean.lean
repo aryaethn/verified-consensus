@@ -282,6 +282,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Viabil
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowDescendant
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFirstCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.CatchUp
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.FinalParentLine

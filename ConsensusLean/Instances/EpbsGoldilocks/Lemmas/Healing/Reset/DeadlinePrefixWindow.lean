@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlinePrefix
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.DeadlineSameSlotCover
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowStatusFamily
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowConfDomain
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.PreFloorLocks
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.WindowFastVotes
@@ -486,7 +487,8 @@ theorem deadline_prefix_of_window' {g : Time} {s₀ N M : Nat} {top : Prop}
 open Goldilocks Classical in
 /-- **The deadline walk follows the proposer's prefix, in a frame window**
 (`deadline_prefix_of_window'` with the cover from a slot-`k` proposer lock,
-`deadline_prefix_same_slot_cover`). The only named input left is the status carry step `hSt`. -/
+`deadline_prefix_same_slot_cover`, and the status carry step `statusCarryStepIH_writtenAny`). The
+named inputs left are the status walk domain `hSD` and readiness `hSR` of that step. -/
 theorem deadline_prefix_of_frameWindow {g : Time} {s₀ N M : Nat} {top : Prop}
     {J : Beacon (Fintype.card V)} (hh : HealthyRun r g)
     (hnet : NetService r g (slotStart r N + 2 * r.1.ΔAC))
@@ -495,7 +497,9 @@ theorem deadline_prefix_of_frameWindow {g : Time} {s₀ N M : Nat} {top : Prop}
     (hg : max g 0 + 4 * r.1.ΔAC ≤ slotStart r s₀)
     {i' : Nat} {B : Beacon (Fintype.card V)} (hB : HonestProposal r i' B) (hBs₀ : s₀ ≤ B.slot)
     (hcasts : HeadsTargetProposal r B)
-    (hSt : StatusCarryStepIH r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+    (hSD : StatusDomainInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
+      (slotStart r N + 2 * r.1.ΔAC))
+    (hSR : StatusReadyInput r (WrittenAny r B.slot (slotStart r N + 2 * r.1.ΔAC))
       (slotStart r N + 2 * r.1.ΔAC))
     {i k : Nat} {Q : Beacon (Fintype.card V)} (hQ : HonestProposal r i Q) (hQk : Q.slot = k + 1)
     (hQN : Q.slot ≤ N) (hBQ : B.slot + ep.k ≤ Q.slot)
@@ -561,6 +565,7 @@ theorem deadline_prefix_of_frameWindow {g : Time} {s₀ N M : Nat} {top : Prop}
     linarith only [h1, h2, hΔ]
   have hev := hQ.1.1
   have hStart : slotStart r Q.slot = 4 * r.1.ΔAC * (k + 1 : Nat) := by rw [hQk]; rfl
+  have hSt := statusCarryStepIH_writtenAny hh hnet hb hW hg hB hBs₀ hcasts hSD hSR
   refine deadline_prefix_of_window' hh hnet hb hW hg hB hBs₀ hcasts hSt hQ hQk hQN hBQ hq hqh hhs
     hy hp hpk hA hCS hpd hqd hFrame hBound hQu hQV hReady fun L hL hLk hRun => ?_
   have hLP : L ∈ (eraseState
