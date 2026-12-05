@@ -16,7 +16,8 @@ emits it (`cast_call_store`, from `mem_talliesAt_frame` and `acCall_frame_eq_rep
 window (`FrameWindow`: constant `hmax`, `top` and `J` at every honest call store) a block `P` of
 that store whose height is at least `M - 1` (with the justification below it at a tight cut,
 `LineHeight`) is viable, lies above the store's finalized block, and its line from the finalized
-block is in the viable tree of the store's frame (`fgAtCast_of_frameWindow`). This is the
+block is in the viable tree of every domain containing `P` and the line
+(`fgAtCast_of_frameWindow`). This is the
 FrameWindow instance of the joint carry's FG input at the cast (stock `FrameWindow`,
 `Generic/Healing.lean`); the line height is stock's proposal-height leaf
 (`Window/ProposalViable.lean`), kept as a named premise. -/
@@ -59,8 +60,10 @@ theorem lineHeight_iff {lo hi : Time} {M : Nat} {top : Prop} {J P : Beacon (Fint
 
 /-- **FG at a call store of a frame window.** At an honest call store of the window holding `P`
 at its line height, `P` is viable, the store's finalized block is below `P` among the honest
-blocks and in the store, and every block between them is in the viable tree of the store's
-frame. -/
+blocks and in the store, and every block between them that lies in a domain `S` containing `P`
+is in the viable tree of `S` (`P` is its own viable witness). For the voter's frozen walk domain
+the caller supplies `P ∈ S` and the line's membership, e.g. from `P` held before the freeze or
+below a block of the cast's slot. -/
 theorem fgAtCall_of_frameWindow {lo hi : Time} {M : Nat} {top : Prop}
     {J P : Beacon (Fintype.card V)} (hW : FrameWindow r lo hi M top J) (hclean : CleanRun r)
     (hL : LineHeight r lo hi M top J P)
@@ -72,7 +75,8 @@ theorem fgAtCall_of_frameWindow {lo hi : Time} {M : Nat} {top : Prop}
     (hP : P ∈ (fgBeforeCall r y i p).tree) :
     let st := fgBeforeCall r y i p
     st.IsViable P ∧ Anc (HonestBlocks r) st.F P ∧ st.Anc st.F P ∧
-      ∀ X ∈ st.tree, st.Anc st.F X → st.Anc X P → X ∈ st.toFrame.viableTree st.toFrame.tree := by
+      ∀ S : Set (Beacon (Fintype.card V)), P ∈ S → ∀ X ∈ S, st.Anc st.F X → st.Anc X P →
+        X ∈ st.toFrame.viableTree S := by
   intro st
   obtain ⟨hM, hJ⟩ := hL y i p hp hy hl hh hP
   have hV : st.IsViable P := isViable_of_frameWindow hW hclean hp hy hl hh hP hM hJ
@@ -84,9 +88,8 @@ theorem fgAtCall_of_frameWindow {lo hi : Time} {M : Nat} {top : Prop}
   have hs : st.tree ⊆ HonestBlocks r :=
     fgBeforeCall_honestBlocks hclean.1 (isCall_of_log_index hp).1 hy
   have hFP' : st.Anc st.F P := ProtocolBlocks.anc_of_anc_universe hr hcoh hs hFP hP
-  refine ⟨hV, hFP, hFP', fun X hX hFX hXP => ?_⟩
-  have hPt : P ∈ st.toFrame.tree := ⟨hP, hFP'⟩
-  exact ⟨⟨hX, hFX⟩, Anc.restrict .refl hFX, P, hPt, ⟨hP, hFP', hV⟩, Anc.restrict hFX hXP⟩
+  refine ⟨hV, hFP, hFP', fun S hPS X hX hFX hXP => ?_⟩
+  exact ⟨hX, Anc.restrict .refl hFX, P, hPS, ⟨hP, hFP', hV⟩, Anc.restrict hFX hXP⟩
 
 /-- **FG at the cast in a frame window** (the FrameWindow instance of the joint carry's FG input
 at the cast). An honest HEAD cast of event `j` in the window reads the erased frame of a call
@@ -105,8 +108,8 @@ theorem fgAtCast_of_frameWindow (hv : (epbsSystem ep V).Valid r) {lo hi : Time} 
       (P ∈ (fgBeforeCall r v j p).tree →
         let st := fgBeforeCall r v j p
         st.IsViable P ∧ Anc (HonestBlocks r) st.F P ∧ st.Anc st.F P ∧
-          ∀ X ∈ st.tree, st.Anc st.F X → st.Anc X P →
-            X ∈ st.toFrame.viableTree st.toFrame.tree) := by
+          ∀ S : Set (Beacon (Fintype.card V)), P ∈ S → ∀ X ∈ S, st.Anc st.F X → st.Anc X P →
+            X ∈ st.toFrame.viableTree S) := by
   obtain ⟨p, e, ℓ, he, -, -, hf⟩ := cast_call_store hv hq hh
   have hp : p < (eventLog r v j).length := (List.getElem?_eq_some_iff.mp he).1
   exact ⟨p, hp, hf, fun hP =>
