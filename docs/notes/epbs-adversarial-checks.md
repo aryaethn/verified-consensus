@@ -2927,3 +2927,92 @@ honest `toFG` source: the deepest domain ancestor of a live **fast** lock with
 
 **Residual.** The induction's base is the first post-drain slot. The drain's 2k+5 slots must
 already provide carried strong locks there; that is the same base question as §22, not a new one.
+
+### §30c: clause 2 over Refined's ResetSources family
+
+**The family.** `HighSourceLock r (slot(g)+2) H L n`: a SourceLock, i.e. a JointLock (honest fast,
+or attest-duty fast) or any honest lock with `slot(g)+2 ≤ L.slot`, with a high target.
+
+**High targets are post-reset-cut objects.** A block of height ≥ H+1 was not held by any node
+honest at resetCut, since H is the maximum honest hmax there and stores only grow. So every
+high lock was written after resetCut (resetCut ≈ g + 3 slots), from post-GST votes. That gives the
+slot floor for JointLock members too.
+
+**(i) Fast locks that no longer source FG: HOLDS (P2).**
+- They are strong: regular `c ≤ 2·score` (`AC.lean:259`), or optimistic ¾·c (`Confirmation.lean:151`).
+  Unlock and `live` move a target only to an ancestor (`AC.lean:136, 147-151`), and an ancestor
+  of a carried node is carried.
+- §30b's strong carry then puts every honest ballot of a later slot above the target, so x is
+  above it.
+- The same-slot case follows from the overlap argument (§30b).
+
+**(ii) Slow z locks of slot < m: conditional on R's lemma.**
+- `ballotAbove_of_high_slow_of_reset_floor` plus the status carry put x's honest supporter (or
+  honest actual signer) above the target, and that gives comparability.
+- I could not find the lemma on any fetched branch, so I have not checked its proof.
+- Its content is the P1 induction of §30, whose base I could not close. If R proves it from
+  HighSourceFloor, (ii) holds. If not, narrow the family to fast JointLocks: (i) alone is
+  unconditional, with P2.
+
+**(ii) Slow z locks of slot m: HOLDS.**
+- `regular m` writes z ⪯ its own confirmation x_z (`AC.lean:260-261`: `path y` includes
+  `Extends Φ y x`).
+- x_z and x are slot-m confirmations, so they share a signer whose single ballot extends both
+  (§30b). Hence x_z is comparable with x, and z, as an ancestor of x_z, is comparable with x.
+- Later clipping keeps the target below x_z.
+
+### §29c: A3's points on §29/§29b
+
+**(a) Correct; my ServiceR deadline was wrong.**
+- With availability 85, the proposer's e₀ = 94 < a+Δ = 95, so d = 95 and the proposer samples
+  before 95. It holds the sample at 100.
+- **Repair (A3's (b)):**
+  - first availability at 92;
+  - casters' envelope at 85 (stamp < freeze 90) and sample at 92;
+  - proposer's envelope at 94, so `d = a+Δ = 102`, and its sample arrives at 101.
+- **No oracle forces earlier availability.**
+  - The older split reads no PTC.
+  - `recordedPtc` at X's next slot needed ReadyPayload, and no honest node had the envelope then.
+  - HeadOracle: no honest tally has a FULL actual majority for X before slot b's casts, which
+    happen at ≥ 110 > 92.
+
+**(b) Correct, and it changes nothing that matters.**
+- p's own HEAD walk is restricted, and its envelope stamp is 94 ≥ freeze 90, so ⟨X,FULL⟩ is
+  excluded. p takes EMPTY and then its current-slot EMPTY-binding child B (`C.slot = slot`
+  gate), so p casts ⟨B,PENDING⟩.
+- The other 6 honest casters still cast ⟨X,FULL⟩, so **HeadsTargetProposal still fails**.
+- ⟨X,FULL⟩ has actual 9 ≥ 7.5, so the optimistic slot-b lock on ⟨X,FULL⟩ still forms, and
+  §29b's conclusion failure stands if (c) is met.
+
+**(c) Correct as written: "withhold X until 49" alone does not split the crossers.**
+- Under FrameWindow, viability is fixed per block, and a voter can stop only where every child
+  is ineligible.
+- So honest slot-(b−2) ballots extend some viable W, and at slot b−1 every honest walk follows
+  W's majority at the fork unless the honest slot-(b−2) ballots were themselves split.
+- **Repair: a perpetual honest split maintained by boundary-timed faulty ballots** (the original
+  §21 crossers/stoppers mechanism, which touches no FG state).
+  - **Setup.** Three faulty-built viable branches K1, K2, K3 fork at non-viable nodes, so gates
+    are open. Honest slot-j ballots split 3/2/2 among them.
+  - **Steering at slot j+1.**
+    - f1's slot-j ballot on K2 reaches G2 just before freeze; K2's root is lower than K1's, so G2
+      ties 3:3 and takes K2.
+    - f2 and f3's ballots on K3 reach G3 just before freeze, so G3 has 4 > 3 and takes K3.
+    - G1 sees neither, so K1 wins at 3 > 2.
+    - Honest relays of those ballots arrive after freeze, within Δ.
+    - The 3/2/2 split regenerates every slot.
+  - **Locks.** `regular` confirms only the common meet: 7 early > 5, and `c ≤ 2·7`. So fast
+    locks land on the meet, compatible with every branch. No branch reaches ¾, so there is no
+    optimistic lock on any K. Every lock is on the meet: no K lock exists, so nothing needs
+    trimming.
+  - **FG stays static.** Honest sources are the meet, whose rows were already signed
+    (`heightPair` abstains). So no new honest rows appear, and hmax, top and J stay constant.
+  - **Slot b−1.**
+    - The faulty slot-(b−2) ballots all target X. They resolve only where X is held before
+      freeze, and the crossers hold it at 49.
+    - Crossers see X-line 3 against K1 3 and take the X line on the root tie-break; they vote
+      ⟨X,EMPTY⟩.
+    - The others see K1 3 > 2 and take K1.
+  - **Slot b:** the X line has 3 + 3 = 6 against K1's 4, then the run continues as in §29 with
+    the (a) repair.
+- **Status: a sketch.** Not built event by event: the base of the split at s₀, and the FG stall
+  before s₀ (§29b), are described, not constructed.
