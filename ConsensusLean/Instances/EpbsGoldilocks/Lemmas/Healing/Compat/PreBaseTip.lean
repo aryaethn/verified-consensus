@@ -23,6 +23,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.JointStatus
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusNoSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticFull
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 
@@ -749,7 +750,8 @@ set_option backward.isDefEq.respectTransparency false in
 end of its event (`regular_result_held`, from `RegularResultMajority`), an optimistic selection
 leaves a fast lock on it (`optimistic_select_held`, from `OptimisticSelectionInputs`); both are
 held at an honest cut by `d ≤ z`, of a slot above the reset family's. -/
-theorem writtenSourceLock_of_parts (hv : (epbsSystem ep V).Valid r) {g d z : Time} (hdz : d ≤ z)
+theorem writtenSourceLock_of_parts (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g d z : Time} (hdz : d ≤ z)
     (hR : RegularResultMajority r g d) (hO : OptimisticSelectionInputs r g d) :
     WrittenSourceLock r g d z := by
   intro v i p w hva hres hd hU hH
@@ -769,15 +771,16 @@ theorem writtenSourceLock_of_parts (hv : (epbsSystem ep V).Valid r) {g d z : Tim
     exact ⟨X, store_subset_honestBlocks hv hk hxk hX, .refl⟩
   · obtain ⟨U, hUi, hsel⟩ := hopt
     obtain ⟨hS, hD, hDC⟩ := hO v i p w hva hres hd hH ⟨e, he, ℓ, hc, U, hUi, hsel⟩
-    obtain ⟨l, hl, hf, hs, -, hlt⟩ :=
-      AC.lockX_iff.mp (optimistic_select_held hv he hc hUi hsel hS hD hDC)
+    obtain ⟨l, hl, hf, hs, hxl, Y, hY, hYr⟩ :=
+      optimistic_select_held hv hnc he hc hva hUi hsel hS hD hDC
     have hil := lt_length_of_log he
     have hσ := resetSlot_lt_of_after (L := Reads.atCut r v i) hres
-    refine refinedSourceOf_iff.mpr ⟨l, i + 1, resetSources_iff.mpr
+    have hHl : HighAt r (resetHeight r g) l.target.root :=
+      highAt_of_runExtends hv hnc hH (s := w.status) (y := l.target) (by cases w; exact hxl)
+        hil hva ⟨Y, hY, hYr⟩
+    exact refinedSourceOf_iff.mpr ⟨l, i + 1, resetSources_iff.mpr
       ⟨highSourceLock_iff.mpr ⟨sourceLock_iff.mpr (Or.inr ⟨hil, v, hva, hl, by omega⟩),
-        hlt ▸ hH⟩, hil, hd.trans hdz⟩, ?_⟩
-    obtain ⟨x, k, hk, hxk, X, hX, hXr, -⟩ := highAt_iff.mp hH
-    exact hlt ▸ ⟨X, store_subset_honestBlocks hv hk hxk hX, .refl⟩
+        hHl⟩, hil, hd.trans hdz⟩, hxl⟩
 
 /-- An `UnvetoedEvent` of `w` with its confirmation slot `m`: the regular tally's slot, or the
 slot of an optimistic selection's time. -/
@@ -813,8 +816,9 @@ set_option backward.isDefEq.respectTransparency false in
 inputs of `writtenSourceLock_of_parts`, an honest unvetoed confirmation of a high `w` of slot `m`
 at an event in `(resetCut, d]` has a reset source above `w` of slot at most `m`: the fast lock
 `⟨w, m, fast⟩` the confirmation installs. -/
-theorem writtenSourceLockAt_of_parts (hv : (epbsSystem ep V).Valid r) {g d z : Time}
-    (hdz : d ≤ z) (hR : RegularResultMajority r g d) (hO : OptimisticSelectionInputs r g d)
+theorem writtenSourceLockAt_of_parts (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {g d z : Time} (hdz : d ≤ z)
+    (hR : RegularResultMajority r g d) (hO : OptimisticSelectionInputs r g d)
     {v : V} {i p : Nat} {w : Node} {m : Nat} (hva : r.2.point.HonestAt v (evtTime r i))
     (hres : resetCut r g < evtTime r i) (hd : evtTime r i ≤ d)
     (hU : UnvetoedEventAt r v i p w m) (hH : HighAt r (resetHeight r g) w.root) :
@@ -835,13 +839,16 @@ theorem writtenSourceLockAt_of_parts (hv : (epbsSystem ep V).Valid r) {g d z : T
         hd.trans hdz⟩, hext, le_rfl⟩
   · obtain ⟨U, hUi, hsel⟩ := hopt
     obtain ⟨hS, hD, hDC⟩ := hO v i p w hva hres hd hH ⟨e, he, ℓ, hc, U, hUi, hsel⟩
-    obtain ⟨l, hl, hf, hs, -, hlt⟩ :=
-      AC.lockX_iff.mp (optimistic_select_held hv he hc hUi hsel hS hD hDC)
+    obtain ⟨l, hl, hf, hs, hxl, Y, hY, hYr⟩ :=
+      optimistic_select_held hv hnc he hc hva hUi hsel hS hD hDC
     have hil := lt_length_of_log he
     have hσ := resetSlot_lt_of_after (L := Reads.atCut r v i) hres
+    have hHl : HighAt r (resetHeight r g) l.target.root :=
+      highAt_of_runExtends hv hnc hH (s := w.status) (y := l.target) (by cases w; exact hxl)
+        hil hva ⟨Y, hY, hYr⟩
     exact ⟨l, i + 1, resetSources_iff.mpr
       ⟨highSourceLock_iff.mpr ⟨sourceLock_iff.mpr (Or.inr ⟨hil, v, hva, hl, by omega⟩),
-        hlt ▸ hH⟩, hil, hd.trans hdz⟩, hlt ▸ hext, hs.trans_le hm.le⟩
+        hHl⟩, hil, hd.trans hdz⟩, hxl, hs.trans_le hm.le⟩
 
 /-- **The opening is compatible with every honest unvetoed confirmation of a high node after the
 reset**, given `WrittenSourceLock` and a reset source above the opening (`resetSources_compatible`).
