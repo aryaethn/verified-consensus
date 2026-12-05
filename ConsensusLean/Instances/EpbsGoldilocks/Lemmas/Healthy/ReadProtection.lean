@@ -886,39 +886,34 @@ theorem protectedPrefixAt_batch {g : Time} {y : V} {i : Nat} {B : Beacon (Fintyp
   rw [ht, hslot]
   exact (batch_regularPhase (r := r) y j s).1 ▸ hexp
 
+open Family in
 /-- Compatibility consumes comparability of actual sources, not comparability
 with the opening. The floor is itself a source when there is no usable record. -/
 theorem confirmedReads_compatible_of_sources {Q : Node → Prop} {y w : V} {j k : Nat}
-    (rootUnique : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    (hv : (epbsSystem ep V).Valid r) (hnc : ¬ (epbsSystem ep V).Excuse r)
+    (honest : ∀ v i, (v, i) ∈ [(y, j), (w, k)] → HonestCut r v i)
     (covers : ∀ v i, (v, i) ∈ [(y, j), (w, k)] →
       let L := Reads.atCut r v i
       let Φ := Goldilocks.Node.frame L.node
       let F : Node := ⟨Φ.F.root, .pending⟩
       Q F ∧ (∀ {x : Node}, Extends Φ x L.node.ac.latestConfirmed →
         ∃ a, Q a ∧ RunExtends r x a))
-    (common : ∀ {a b : Node}, Q a → Q b → ∃ d, RunExtends r a d ∧ RunExtends r b d)
-    : CompatibleNodes r (confirmedReadAtCut r y j)
+    (compare : ∀ {a b : Node}, Q a → Q b → CompatibleNodes r a b) :
+    CompatibleNodes r (confirmedReadAtCut r y j)
         (confirmedReadAtCut r w k) := by
-  have trans {a b c : Node} (hab : RunExtends r a b) (hbc : RunExtends r b c) :
-      RunExtends r a c := by
-    obtain ⟨B, hB, he⟩ := hab
-    obtain ⟨_, _, he'⟩ := hbc
-    exact ⟨B, hB, he.trans he'⟩
   have cover (v : V) (i : Nat) (hi : (v, i) ∈ [(y, j), (w, k)]) :
       ∃ a, Q a ∧ RunExtends r (confirmedReadAtCut r v i) a := by
     obtain ⟨hF, hRecord⟩ := covers v i hi
     rcases (confirmedReadAtCut_record_or_floor r v i).2 with h | h
-    · obtain ⟨_, ⟨B, hB, _⟩, _⟩ := common hF hF
-      exact ⟨_, hF, ⟨B, hB, h ▸ Relation.ReflTransGen.refl⟩⟩
+    · have hcut := honest v i hi
+      have mem := (blockCorrespondence_iff.mp (blockCorrespondence_atCut r v i)).2.2.2
+      exact ⟨_, hF, ⟨_, store_subset_honestBlocks hv hcut.1 hcut.2 mem, h ▸ .refl⟩⟩
     · exact hRecord h
   obtain ⟨a, ha, hya⟩ := cover y j List.mem_cons_self
   obtain ⟨b, hb, hwb⟩ := cover w k (List.mem_cons_of_mem _ List.mem_cons_self)
-  obtain ⟨d, had, hbd⟩ := common ha hb
-  obtain ⟨B, hB, hy⟩ := trans hya had
-  obtain ⟨_, _, hw⟩ := trans hwb hbd
-  rcases extends_total (Φ := ⟨HonestBlocks r, B, ∅⟩) rootUnique hy hw with h | h
-  · exact Or.inl ⟨B, hB, h⟩
-  · exact Or.inr ⟨B, hB, h⟩
+  rcases compare ha hb with hab | hba
+  · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc (runExtends_trans hya hab) hwb)
+  · exact nodesComparable_iff.mp (nodesComparable_of_common hv hnc hya (runExtends_trans hwb hba))
 
 /-- Carry a fixed refined prefix through an interval. An advanced floor covers it
 without needing the old record locally. Otherwise the record must survive
