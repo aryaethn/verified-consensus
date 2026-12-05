@@ -2,6 +2,7 @@ module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelay
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticRead
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.OptimisticBase
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.LineViableHead
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
@@ -287,6 +288,38 @@ theorem readyPayload_grows {sp : Goldilocks.AC.ACParams} (b : Beacon sp.n) {A B 
     ReadyPayload b B.holds B.sampled id := by
   obtain ⟨P, ⟨u, hu⟩, hb, ⟨w, hw⟩⟩ := h
   exact ⟨P, ⟨u, (AC.growsPayload_iff.mp hg).1 _ hu⟩, hb, ⟨w, (AC.growsPayload_iff.mp hg).2 _ hw⟩⟩
+
+/-- **The optimistic window base for a FULL candidate** `⟨b, FULL⟩` in slot `b.slot + 1`, with
+`R` the readiness of `b`'s payload and `T` the store of a cut `k` of `v` that satisfies the
+premises of `full_domain_of_line`: `baseWin_step` with its candidate premises discharged. -/
+theorem full_baseWin_step (hv : (epbsSystem ep V).Valid r) {g a : Time} {u : Nat} {z : Time}
+    (hD : DrainedAt ep r g a u z) {b : Beacon (Fintype.card V)} {v : V} {k : Nat}
+    (hk : k ≤ r.2.events.length) (hTL : HonestTargetsOnLineBefore r (resetHeight r g) b k)
+    (hbk : b ∈ (Reads.atCut r v k).node.fg.tree)
+    (hh : resetHeight r g + 1 ≤ ((Reads.atCut r v k).node.fg.σ b.root).h)
+    (hslot : ∀ Y ∈ (Reads.atCut r v k).node.fg.tree, Y.slot ≤ b.slot + 1)
+    (hinj : Set.InjOn (fun B : Beacon (Fintype.card V) => B.root) (HonestBlocks r))
+    (hTH : (Reads.atCut r v k).node.fg.tree ⊆ HonestBlocks r)
+    (seats Hn F : Finset (Fin (Fintype.card V)))
+    (hHs : Hn ⊆ seats) (hFault : 4 * (seats \ Hn).card < seats.card)
+    (hFault' : 4 * (seats ∩ F).card < 3 * seats.card)
+    (hseats : ∀ L : Family.Local ep (Model.pubOf r.1), seats.card = (Family.params L).committeeSize)
+    (ok : Wire.Object (Fintype.card V) → Prop) :
+    Family.NodeStepOn ok (fun τ => ∀ L : Family.Local ep (Model.pubOf r.1),
+      (Family.params L).slot τ = b.slot + 1 ∧
+        τ < (Family.params L).ts (b.slot + 1) + 2 * (Family.params L).Δ)
+      (fun L => LockComparable r ⟨b.root, .full⟩ (b.slot + 1) seats F L ∧
+        BaseWin r ⟨b.root, .full⟩ (b.slot + 1) seats Hn F (Reads.atCut r v k).node.fg.tree
+          (fun A => ReadyPayload b A.holds A.sampled id) L) := by
+  have hxs : ∀ X ∈ (Reads.atCut r v k).node.fg.tree, X.root = b.root → X.slot < b.slot + 1 := by
+    intro X hX hXr
+    obtain rfl : X = b := hinj (hTH hX) (hTH hbk) hXr
+    omega
+  exact baseWin_step hinj ⟨b.root, .full⟩ (b.slot + 1) seats Hn F _ hTH (Or.inr hxs)
+    (Nat.succ_pos _) _
+    (fun _ _ _ hg h => readyPayload_grows b hg h) hHs hFault hFault' hseats
+    (fun L st hst hT hx A' hR => full_domain_of_line hv hD hk hTL hbk hh hslot L st hst hT hx A' hR)
+    ok
 
 end Consensus.EpbsGoldilocks
 
