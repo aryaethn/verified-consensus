@@ -101,7 +101,7 @@ open Goldilocks in
 /-- A logged signature carries its signer's own validator index. -/
 theorem signAt_val {v : Fin (Fintype.card V)} {k : Nat} {a : FG.Att (Fintype.card V)}
     (hs : SignAt r (r.2.key v) k a) : a.val = v := by
-  obtain ⟨q, B, Λ', hatt⟩ := signAt_attest hs
+  obtain ⟨q, -, B, Λ', hatt⟩ := signAt_attest hs
   unfold Store.attest at hatt
   obtain ⟨hval, -⟩ := FG.Record.createAtt_some hatt
   have hn : 0 < (Model.pubOf r.1).n := Fin.pos v
@@ -254,7 +254,7 @@ theorem finalAnchorSeed_of_suppliers {g a z : Time}
     linarith only [hstep1, hstep2, hQ2, hBz', hΔ]
   have hxc : r.2.point.HonestAt (r.2.key v) (slotStart r (Q.slot + 1) + 2 * r.1.ΔAC) :=
     fun hf => hxh (r.2.faultyAt_mono (htcz.trans hzh) hf)
-  obtain ⟨j', q, -, e, ℓ, hev, -, he, ho, hc, hcall, -, hfr⟩ :=
+  obtain ⟨j', q, -, e, ℓ, hev, -, he, ho, hc, hcall, -, hfr, -, -⟩ :=
     CallLog.exists_healthy_close_attest run (s := Q.slot) (by linarith only [hready, hΔ])
       (htcz.trans hzh) hxc
   have hj'l : j' < r.2.events.length := (List.getElem?_eq_some_iff.mp hev).1

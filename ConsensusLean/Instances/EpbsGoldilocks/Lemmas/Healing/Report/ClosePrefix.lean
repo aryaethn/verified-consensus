@@ -1,7 +1,16 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Report.RegularClose
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.WriteRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.ReportPair
+import ConsensusLean.Lemmas.Model.Candidates
+import ConsensusLean.Lemmas.Model.Objects
 import ConsensusLean.ProtocolBlocks.Lemmas.AC.Schedule
 import ConsensusLean.Lemmas.Tactic.Linarith
 
@@ -279,13 +288,11 @@ private noncomputable def closeReplay {sp : Goldilocks.AC.ACParams}
   | .fg (.attestation a) => fg.onAttestation a
   | _ => fg
 
-private theorem dutyStepLog_replay {V : Type} [Fintype V] {ep : EpbsParams} {E : Env V}
+private theorem closeReplay_duty {V : Type} [Fintype V] {ep : EpbsParams} {E : Env V}
     (ρ : Model.Run (epbsFamily ep) E) (nd : EngineNode ep E) (y : V) (d : Duty) :
     (dutyStepLog ρ y nd d).2.foldl closeReplay nd.st.node.fg =
       (dutyStepLog ρ y nd d).1.1.st.node.fg := by
-  have h := runDutiesLog_replay ρ y nd [d]
-  simp only [runDutiesLog, foldLog, List.foldl_cons, List.foldl_nil, List.nil_append] at h
-  rw [← h]
+  rw [← dutyStepLog_replay ρ y nd d]
   congr 1
   funext fg e
   cases he : e.cut with
@@ -302,8 +309,10 @@ private theorem attest_suffix_locks {V : Type} [Fintype V] {ep : EpbsParams} {E 
     (hp : (params nd.st).toParams.IsPublic nd.st.time) (hkey : ρ.ownKey y ∈ ρ.sel .fg) :
     ∃ pre e post, (runDutiesLog ρ y nd (ds ++ .attest :: tail)).2 = pre ++ e :: post ∧
       e.origin = .duty .attest ∧ e.acPre.locks = nd.st.node.ac.locks ∧
+      e.acPre = (ρ.runDuties y nd ds).1.st.node.ac ∧
       ∃ ℓ, e.cut = .ac ℓ ∧ ℓ.call = .toFG ∧
-        ℓ.frame = (pre.foldl closeReplay nd.st.node.fg).toFrame := by
+        pre.foldl closeReplay nd.st.node.fg = (ρ.runDuties y nd ds).1.st.node.fg ∧
+        ℓ.frame = (ρ.runDuties y nd ds).1.st.node.fg.toFrame := by
   induction ds generalizing nd with
   | nil =>
     have hs : ∃ rest, (dutyStepLog ρ y nd .attest).2 = (actLog nd.st .attest).2 ++ rest := by
@@ -314,24 +323,29 @@ private theorem attest_suffix_locks {V : Type} [Fintype V] {ep : EpbsParams} {E 
     obtain ⟨rest, hs⟩ := hs
     obtain ⟨e, after, he, ho, ha, hc⟩ := actLog_attest_head nd.st hp
     let more := (runDutiesLog ρ y (dutyStepLog ρ y nd .attest).1.1 tail).2
-    refine ⟨[], e, after ++ rest ++ more, ?_, ho, congrArg State.locks ha, ?_⟩
+    refine ⟨[], e, after ++ rest ++ more, ?_, ho, congrArg State.locks ha, ha, ?_⟩
     · rw [List.nil_append, runDutiesLog_cons, hs, he]
       rfl
-    · exact ⟨_, hc, rfl, rfl⟩
+    · exact ⟨_, hc, rfl, rfl, rfl⟩
   | cons d ds ih =>
     let next := (dutyStepLog ρ y nd d).1.1
     have h := late_duty_prefix_locks ρ y d nd (hd d List.mem_cons_self) ht
     have htime : next.st.time = nd.st.time := congrArg Prod.snd h
-    obtain ⟨pre, e, post, hlog, ho, hl, ℓ, hc, hcall, hf⟩ := ih next
+    obtain ⟨pre, e, post, hlog, ho, hl, ha, ℓ, hc, hcall, hf, hf'⟩ := ih next
       (fun x hx => by rw [htime]; exact hd x (List.mem_cons_of_mem _ hx))
       (by rwa [htime]) (by rwa [htime])
     refine ⟨(dutyStepLog ρ y nd d).2 ++ pre, e, post, ?_, ho,
-      hl.trans (congrArg Prod.fst h), ℓ, hc, hcall, ?_⟩
+      hl.trans (congrArg Prod.fst h), ?_, ℓ, hc, hcall, ?_, ?_⟩
     · rw [List.cons_append, runDutiesLog_cons]
       change (dutyStepLog ρ y nd d).2 ++ (runDutiesLog ρ y next (ds ++ .attest :: tail)).2 = _
       rw [hlog, List.append_assoc]
-    · rw [List.foldl_append, dutyStepLog_replay]
+    · erw [ρ.runDuties_cons y nd d ds, ← dutyStepLog_state ρ y nd d]
+      exact ha
+    · rw [List.foldl_append, closeReplay_duty]
+      erw [ρ.runDuties_cons y nd d ds, ← dutyStepLog_state ρ y nd d]
       exact hf
+    · erw [ρ.runDuties_cons y nd d ds, ← dutyStepLog_state ρ y nd d]
+      exact hf'
 
 private theorem tickLog_act_prefix {V : Type} [Fintype V] {ep : EpbsParams} {E : Env V}
     (ρ : Model.Run (epbsFamily ep) E) (nd : EngineNode ep E) (y : V) (t : Time)
@@ -386,6 +400,198 @@ theorem eventLog_regular_head {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsP
   erw [hp, hlog]
   rfl
 
+private theorem healthy_restart_time_atCut {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g : Time}
+    (hh : HealthyRun r g) (y : V) (i : Nat) :
+    (Reads.atCut r y i).node.ac.restartTime ≤ (↑(max g 0) : WithBot Time) := by
+  let Q := fun L : Local ep (Model.pubOf r.1) => L.node.ac.restartTime ≤ (↑(max g 0) : WithBot Time)
+  change Q (r.2.stateBefore i y).st
+  have ha (L : Local ep (Model.pubOf r.1)) d (h : Q L) : Q (act L d).1 := by
+    unfold Q at h ⊢
+    rwa [act_restartTime]
+  have hr (L : Local ep (Model.pubOf r.1)) o ds (h : Q L) : Q (recordOwn L o ds) := by
+    unfold Q at h ⊢
+    rwa [recordOwn_restartTime]
+  induction i with
+  | zero => exact bot_le
+  | succ i ih =>
+    cases he : r.2.events[i]? with
+    | none =>
+      have hlen := List.getElem?_eq_none_iff.mp he
+      unfold Model.Run.stateBefore at ih ⊢
+      rwa [List.take_of_length_le (hlen.trans (Nat.le_succ i)), ← List.take_of_length_le hlen]
+    | some e =>
+      rw [r.2.stateBefore_succ he]
+      by_cases hw : e.node = y
+      · cases e with
+        | tick w t =>
+          change w = y at hw
+          subst w
+          rw [Model.Run.step, Function.update_self]
+          exact r.2.tick_invariant Q _ y t (fun L d _ => ha L d) (fun L o ds _ => hr L o ds) ih
+        | deliver w o t =>
+          change w = y at hw
+          subst w
+          rw [Model.Run.step, Function.update_self]
+          exact r.2.deliver_invariant Q _ y o t (fun L d _ => ha L d) (fun L x ds _ => hr L x ds) ih
+        | restart w t =>
+          change w = y at hw
+          subst w
+          rw [Model.Run.step, Function.update_self]
+          exact WithBot.coe_le_coe.mpr (restart_event_le_gst_of_healthy hh.1.1 hh.2.2
+            (List.mem_iff_getElem?.mpr ⟨i, he⟩))
+      · cases e <;> simp only [Model.Event.node] at hw <;>
+        rw [Model.Run.step, Function.update_of_ne (Ne.symm hw)] <;> exact ih
+
+/-- The first call at the healthy closing tick performs the joined regular
+update for the previous slot in the reader's pre-event frame. -/
+theorem eventLog_healthy_regular_close {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g : Time} {s j : Nat} {y : V}
+    (hh : HealthyRun r g) (hg : max g 0 ≤ slotStart r s)
+    (he : r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC))) :
+    let t := slotStart r (s + 1) + 2 * r.1.ΔAC
+    let L := (Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore j y).st t
+      (Model.mempool r.2.inbox y t)
+    let A := eraseState L.node.ac
+    let Φ := eraseFrame L.node.fg.toFrame
+    let D := {A.headView Φ s ⊤ with support :=
+      (A.headView Φ s (Goldilocks.AC.ETime.of ((params L).ts s + 2 * (params L).Δ))).support}
+    (params L).slot t = s + 1 ∧
+    (⟨.regular, Φ, t, s, D, none, none, none⟩ : Tally _) ∈ Reads.talliesAt r y j ∧
+    ∃ e, (eventLog r y j)[0]? = some e ∧
+      e.acPre = L.node.ac ∧
+      e.acPost.locks = (AC.regular (params L) (eraseState L.node.ac)
+        (eraseFrame L.node.fg.toFrame) t s).locks := by
+  let t := slotStart r (s + 1) + 2 * r.1.ΔAC
+  let L := (Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore j y).st t
+    (Model.mempool r.2.inbox y t)
+  have hΔ := r.1.ΔAC_pos
+  have hlo : slotStart r (s + 1) ≤ t := le_add_of_nonneg_right (by positivity)
+  have hhi : t < slotStart r (s + 1 + 1) := by
+    dsimp only [t, slotStart]
+    simp only [Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+    linarith only [hΔ]
+  have hs : (params L).slot t = s + 1 := ProtocolBlocks.slot_of_mem (params L) (s + 1) hlo hhi
+  have ht : t = (params L).ts ((params L).slot t) + 2 * (params L).Δ := by rw [hs]; rfl
+  have hj : AC.joined (params L) (eraseState L.node.ac) t := by
+    unfold AC.joined
+    rw [hs, show ((s + 1 : Nat) : Int) - 1 = s by omega]
+    exact (healthy_restart_time_atCut hh y j).trans (WithBot.coe_le_coe.mpr hg)
+  have hmem := List.mem_iff_getElem?.mpr ⟨j, he⟩
+  have ha := hh.1.1.tick_awake y t hmem
+  obtain ⟨e, hlog, -, hpre, hpost⟩ := eventLog_regular_head r y he ha hh.1.1 hj hs ht
+  let A := eraseState L.node.ac
+  let Φ := eraseFrame L.node.fg.toFrame
+  let D := {A.headView Φ s ⊤ with support :=
+    (A.headView Φ s (Goldilocks.AC.ETime.of ((params L).ts s + 2 * (params L).Δ))).support}
+  let q : Tally _ := ⟨.regular, Φ, t, s, D, none, none, none⟩
+  let U : Local ep (Model.pubOf r.1) := { L with
+    node := (Goldilocks.Node.acCall L.key L.node t .tick).1 }
+  have hreg : (AC.regular (params L) A Φ t s).tallies = q :: L.node.ac.tallies := by
+    classical
+    unfold AC.regular
+    dsimp only
+    split
+    · rfl
+    · simp only [AC.record]
+      split_ifs <;> rfl
+  have hU : ∃ qs, U.node.ac.tallies = qs ++ q :: L.node.ac.tallies := by
+    have hhead : t ≠ (params L).ts ((params L).slot t) + (params L).Δ := by
+      intro heq
+      have hΔ' : 0 < (params L).Δ := hΔ
+      linarith only [ht, heq, hΔ']
+    change ∃ qs, (AC.tick (params L) A Φ t L.key).1.tallies = _
+    unfold AC.tick
+    rw [ite_eq_right (not_not_intro hj), ite_eq_right hhead, ite_eq_left ht, hs]
+    simp only [Nat.succ_ne_zero, ite_false, Nat.add_sub_cancel]
+    split
+    · exact ⟨[_], congrArg (List.cons _) hreg⟩
+    · exact ⟨[], hreg⟩
+  obtain ⟨pre, hpre'⟩ := hU
+  have hmoved := nodeStepOn_tickCall r hh.1.1
+    (Compat.wMoved_step r U _ (fun _ => True)) y he ha trivial (by
+      have hstart : (tickPre r y j t []).1.st = L := by
+        rw [tickPre_eq]
+        rfl
+      change Compat.WMoved r U { (tickPre r y j t []).1.st with
+        node := (Goldilocks.Node.acCall (tickPre r y j t []).1.st.key
+          (tickPre r y j t []).1.st.node t .tick).1 }
+      rw [hstart]
+      exact Compat.wMoved_refl (r := r) (P0 := U))
+  obtain ⟨post, hpost', -⟩ := Compat.wMoved_iff.mp hmoved
+  refine ⟨hs, (mem_talliesAt_of_append (qs := post ++ pre ++ [q]) ?_).mpr ?_, e, hlog, hpre, hpost⟩
+  · rw [hpost', hpre']
+    simp only [List.append_assoc, List.singleton_append]
+    rfl
+  · exact List.mem_append_right _ (List.mem_singleton_self q)
+
+open Goldilocks.AC Compat in
+/-- If the healthy casts name the same candidate and resolve above the reader's
+floor, the exact regular tick installs its still-unexpired fast lock. -/
+theorem healthy_close_fast_lock {V : Type} [Fintype V] [DecidableEq V]
+    {ep : EpbsParams} {r : (epbsSystem ep V).Run} {g z : Time} {s j : Nat} {y : V} {b : Node}
+    (hh : HealthyRun r g) (hn : NetService r g z) (hz : z ≤ r.2.horizon)
+    (hs : 1 ≤ s) (hg : g ≤ slotStart r (s - 1)) (hgs : max g 0 ≤ slotStart r s)
+    (hf : slotStart r s + 3 * r.1.ΔAC ≤ z)
+    (he : r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)))
+    (hy : r.2.point.HonestAt y (evtTime r j))
+    (hcasts : ∀ a i, EmittedAt r a i → a.slot = s →
+      r.2.point.HonestAt (r.2.key a.signer) r.2.horizon → a.target = b)
+    (hfloor : ∀ B ∈ HonestBlocks r, B.root = b.root →
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y (j + 1)).node.fg.F B ∧
+      B.slot ≤ s ∧ (B.slot = s → b.status = .pending)) :
+    let t := slotStart r (s + 1) + 2 * r.1.ΔAC
+    let L := (Model.protoOf (epbsFamily ep) r.1).clock (r.2.stateBefore j y).st t
+      (Model.mempool r.2.inbox y t)
+    let sp := params L
+    let Φ := eraseFrame L.node.fg.toFrame
+    let A := eraseState L.node.ac
+    Φ.tree.Finite → Set.InjOn (fun B : Beacon sp.n => B.root) Φ.tree →
+    Confirmation.Candidate Φ s b → b.root ≠ sp.genesisRoot →
+    (Extends Φ b (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) b) →
+    ∃ e expiry, (eventLog r y j)[0]? = some e ∧
+      (⟨b, s, true, expiry⟩ : Lock) ∈ e.acPost.locks ∧ sp.slot t ≤ expiry ∧ sp.slot t ≤ s + 2 := by
+  classical
+  intro t L sp Φ A hfin hkey hc hgen hanchor
+  obtain ⟨hslot, hq, e, hlog, -, hpost⟩ := eventLog_healthy_regular_close hh hgs he
+  let seats := r.2.sel (.c1 s)
+  let H := seats.filter fun k => r.2.point.HonestAt (r.2.key k) r.2.horizon
+  have hcard : seats.card = sp.committeeSize := by
+    have h := (show r.2.ExecutionValid from hh.1.1).selValid (.c1 s)
+    change seats.card = min ep.headSeats (Fintype.card V) at h
+    exact h.trans (min_comm _ _)
+  have hp : seats.Nonempty := Finset.card_pos.mp (by
+    rw [hcard]
+    exact lt_min (Fintype.card_pos_iff.mpr ⟨y⟩) ep.headSeats_pos)
+  have hΔ := r.1.ΔAC_pos
+  have hhf := seatHonestMajority_iff.mp (seatHonestMajority_of_healthy hh.2.2 (s := s)
+    (show max g 0 ≤ slotStart r s + r.1.ΔAC by linarith only [hgs, hΔ])
+    (show slotStart r s + r.1.ΔAC ≤ r.2.horizon by linarith only [hz, hf, hΔ])) hp
+  have hdiff : seats \ H = seats.filter fun k => ¬ r.2.point.HonestAt (r.2.key k) r.2.horizon := by
+    ext k
+    simp only [H, Finset.mem_sdiff, Finset.mem_filter]
+    tauto
+  have hpart : (A.headView Φ s ⊤).participants ⊆ seats := by
+    intro k hk
+    obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hk
+    obtain ⟨-, -, -, -, _, hR, -, hAU, -, -⟩ := regular_event hh.1.1 y hq rfl
+    obtain ⟨u, hu, hslot'⟩ := (AC.regTally_iff.mp hR).2.2.2.2.1 a ha
+    change a.slot = s at hslot'
+    have hseat := (seated_iff.mp (seated_atCut hh.1.1 y (j + 1))).2 _ (hAU _ hu)
+    rw [hslot'] at hseat
+    exact hseat
+  have hlock := AC.regular_fast_lock_of_unanimous (t := t) hfin hkey hc hgen seats H
+    (Finset.filter_subset _ _) hcard (hdiff.symm ▸ hhf) hpart (fun k hk => by
+      obtain ⟨hks, hkh⟩ := Finset.mem_filter.mp hk
+      obtain ⟨a, ha, hak, hsu, hu, i, hei, has⟩ :=
+        healthy_regular_support_of_seat hh hn hz hs hg hf hq rfl rfl hy hks hkh
+          (fun a i hai hak has B hB hr => by
+            have ht := hcasts a i hai has (hak.symm ▸ hkh)
+            simpa only [ht, has] using hfloor B hB (hr.trans (congrArg Node.root ht)))
+      exact ⟨a, ha, hak, hsu, hcasts a i hei has (hak.symm ▸ hkh), hu⟩) hanchor
+  have hle : sp.slot t ≤ s + 2 := by rw [hslot]; omega
+  exact ⟨e, _, hlog, hpost.symm ▸ hlock, AC.slot_le_fastExpiry hle, hle⟩
+
 /-- At an awake regular-close tick, a scheduled FG member's actual `.toFG` duty starts
 with the exact locks installed by the first logged call, even if the frame has changed. -/
 theorem eventLog_regular_attest_locks {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
@@ -401,7 +607,10 @@ theorem eventLog_regular_attest_locks {V : Type} [Fintype V] [DecidableEq V] {ep
       (eventLog r y j)[0]? = some e₀ ∧ (eventLog r y j)[q]? = some e ∧
       e.origin = .duty .attest ∧
       ∃ ℓ, e.cut = .ac ℓ ∧ ℓ.call = .toFG ∧ e.acPre.locks = e₀.acPost.locks ∧
-        ℓ.frame = (fgBeforeCall r y j q).toFrame := by
+        ℓ.frame = (fgBeforeCall r y j q).toFrame ∧
+        ∃ ds tail, (Model.protoOf (epbsFamily ep) r.1).duties t = ds ++ .attest :: tail ∧
+          let U := (tickPre r y j t ds).1.st
+          e.acPre = U.node.ac ∧ fgBeforeCall r y j q = U.node.fg := by
   intro L ht hp
   let P := Model.protoOf (epbsFamily ep) r.1
   let nd : EngineNode ep r.1 := ⟨L, (r.2.stateBefore j y).seen⟩
@@ -429,7 +638,7 @@ theorem eventLog_regular_attest_locks {V : Type} [Fintype V] [DecidableEq V] {ep
       (if t % (4 * r.1.ΔAC) = 2 * r.1.ΔAC then [_] else []) ++ _ = _
     simp only [hmid, hm, and_false, ite_false, ite_true]
     rfl
-  obtain ⟨pre, e, post, hrest, ho, hl, ℓ, hc, hcall, hf⟩ :=
+  obtain ⟨pre, e, post, hrest, ho, hl, hA, ℓ, hc, hcall, hf, hF⟩ :=
     attest_suffix_locks r.2 y next ds [.retry] (by
       intro d hd
       rw [htime]
@@ -464,22 +673,14 @@ theorem eventLog_regular_attest_locks {V : Type} [Fintype V] [DecidableEq V] {ep
     simp only [List.append_assoc, List.cons_append]
     exact ⟨_, rfl⟩
   obtain ⟨rest, hlog⟩ := hlog
-  refine ⟨(first ++ pre).length, e₀, e, ?_, ?_, ho, ℓ, hc, hcall,
-    hl.trans ((congrArg Prod.fst hnext).trans hlock), ?_⟩
-  · have hpos : 0 < first.length := List.getElem?_eq_some_iff.mp hfirst |>.choose
-    rw [hlog, List.append_assoc, List.getElem?_append_left hpos]
-    exact hfirst
-  · rw [hlog, List.getElem?_append_right (by omega)]
-    simp
-  · unfold fgBeforeCall
-    rw [hlog, List.take_left, List.foldl_append]
-    rw [← List.foldl_append]
-    have h : ℓ.frame = ((first ++ pre).foldl closeReplay nd.st.node.fg).toFrame := by
+  have hfg : fgBeforeCall r y j (first ++ pre).length = (r.2.runDuties y next ds).1.st.node.fg := by
+    unfold fgBeforeCall
+    rw [hlog, List.take_left]
+    refine Eq.trans ?_ (show (first ++ pre).foldl closeReplay nd.st.node.fg = _ from by
       rw [List.foldl_append, show first = (dutyStepLog r.2 y nd (.tick t)).2 from rfl]
-      erw [dutyStepLog_replay r.2 nd y (.tick t)]
-      exact hf
-    rw [h]
-    congr 2
+      erw [closeReplay_duty r.2 nd y (.tick t)]
+      exact hf)
+    congr 1
     funext fg e
     cases he : e.cut with
     | ac l => simp [closeReplay, he]
@@ -487,8 +688,20 @@ theorem eventLog_regular_attest_locks {V : Type} [Fintype V] [DecidableEq V] {ep
       | block B ok => cases ok <;> simp [closeReplay, he]
       | attest B a => simp [closeReplay, he]
       | attestation a => simp [closeReplay, he]
+  refine ⟨(first ++ pre).length, e₀, e, ?_, ?_, ho, ℓ, hc, hcall,
+    hl.trans ((congrArg Prod.fst hnext).trans hlock), hF.trans (congrArg _ hfg).symm, ?_⟩
+  · have hpos : 0 < first.length := List.getElem?_eq_some_iff.mp hfirst |>.choose
+    rw [hlog, List.append_assoc, List.getElem?_append_left hpos]
+    exact hfirst
+  · rw [hlog, List.getElem?_append_right (by omega)]
+    simp
+  · refine ⟨.tick t :: ds, [.retry], hd, ?_⟩
+    rw [tickPre_eq]
+    erw [r.2.runDuties_cons y nd (.tick t) ds, ← dutyStepLog_state r.2 y nd (.tick t)]
+    exact ⟨hA, hfg⟩
 
-private theorem close_attest_at_tick {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+/-- Expose the actual duty prefix of the close report for provenance in its FG frame. -/
+theorem close_attest_at_tick {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
     {r : (epbsSystem ep V).Run} {s j : Nat} {y : V}
     (hv : r.2.ExecutionValid)
     (he : r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)))
@@ -497,7 +710,11 @@ private theorem close_attest_at_tick {V : Type} [Fintype V] [DecidableEq V] {ep 
       (ℓ : Goldilocks.ACLabel (epbsAC (params (Reads.atCut r y j)))),
       (eventLog r y j)[0]? = some e₀ ∧ (eventLog r y j)[q]? = some e ∧
       e.origin = .duty .attest ∧ e.cut = .ac ℓ ∧ ℓ.call = .toFG ∧
-      e.acPre.locks = e₀.acPost.locks ∧ ℓ.frame = (fgBeforeCall r y j q).toFrame := by
+      e.acPre.locks = e₀.acPost.locks ∧ ℓ.frame = (fgBeforeCall r y j q).toFrame ∧
+      (∃ pre tail, (Model.protoOf (epbsFamily ep) r.1).duties
+          (slotStart r (s + 1) + 2 * r.1.ΔAC) = pre ++ .attest :: tail ∧
+        let U := (tickPre r y j (slotStart r (s + 1) + 2 * r.1.ΔAC) pre).1.st
+        e.acPre = U.node.ac ∧ fgBeforeCall r y j q = U.node.fg) := by
   let Δ := r.1.ΔAC
   let t := slotStart r (s + 1) + 2 * Δ
   have hΔ : 0 < Δ := r.1.ΔAC_pos
@@ -525,12 +742,64 @@ private theorem close_attest_at_tick {V : Type} [Fintype V] [DecidableEq V] {ep 
   have hpublic : (params L).toParams.IsPublic t := by
     change Δ ∣ 4 * Δ * ((s + 1 : Nat) : Int) + 2 * Δ
     exact dvd_add (dvd_mul_of_dvd_left (dvd_mul_left Δ 4) _) (dvd_mul_left Δ 2)
-  obtain ⟨q, e₀, e, h₀, hq, ho, ℓ, hc, hcall, hl, hf⟩ :=
+  obtain ⟨q, e₀, e, h₀, hq, ho, ℓ, hc, hcall, hl, hf, hU⟩ :=
     eventLog_regular_attest_locks r y he hawake hv hkey hmid hlate hpublic
-  exact ⟨q, e₀, e, ℓ, h₀, hq, ho, hc, hcall, hl, hf⟩
+  exact ⟨q, e₀, e, ℓ, h₀, hq, ho, hc, hcall, hl, hf, hU⟩
+
+/-- At the next-slot midpoint tick the healthy reader's attestation uses the
+regular-close locks, and its own pre-call state is joined and chained. -/
+theorem healthy_close_attest_at_tick {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
+    {r : (epbsSystem ep V).Run} {g : Time} {s j : Nat} {y : V}
+    (hh : HealthyRun r g) (hg : max g 0 ≤ slotStart r s)
+    (hz : slotStart r (s + 1) + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hy : r.2.point.HonestAt y (slotStart r (s + 1) + 2 * r.1.ΔAC))
+    (he : r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC))) :
+    ∃ (q : Nat) (e₀ e : LogEntry (params (Reads.atCut r y j)))
+      (ℓ : Goldilocks.ACLabel (epbsAC (params (Reads.atCut r y j)))),
+      (eventLog r y j)[0]? = some e₀ ∧ (eventLog r y j)[q]? = some e ∧
+      e.origin = .duty .attest ∧ e.cut = .ac ℓ ∧ ℓ.call = .toFG ∧
+      e.acPre.locks = e₀.acPost.locks ∧ ℓ.frame = (fgBeforeCall r y j q).toFrame ∧
+      AC.joined (params (Reads.atCut r y j)) (eraseState e.acPre) (evtTime r j) ∧
+      AC.LockChain (eraseFrame ℓ.frame) e.acPre := by
+  let t := slotStart r (s + 1) + 2 * r.1.ΔAC
+  have hstep : slotStart r (s + 1) = slotStart r s + 4 * r.1.ΔAC := by
+    simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
+  have hgt : max g 0 ≤ t := by dsimp only [t]; linarith only [hg, hstep, r.1.ΔAC_pos]
+  have hawake := hh.2.2.2.1.2 y t hgt hz hy
+  obtain ⟨q, e₀, e, ℓ, h₀, hq, ho, hc, hcall, hl, hf, pre, tail, hds, hA, hF⟩ :=
+    close_attest_at_tick hh.1.1 he hawake
+  let U := (tickPre r y j t pre).1.st
+  obtain ⟨-, hChain, -⟩ := nodeStepOn_tickPre r
+    ((nodeLift_true _).on fun _ => True).toStep y he hawake trivial hds trivial
+  have hr : U.node.ac.restartTime ≤ (↑(max g 0) : WithBot Time) := by
+    rw [show U = (tickPre r y j t pre).1.st from rfl, tickPre_eq]
+    let Q := fun L : Local ep (Model.pubOf r.1) =>
+      L.node.ac.restartTime ≤ (↑(max g 0) : WithBot Time)
+    apply r.2.runDuties_invariant Q
+    · intro L d _ h
+      change (act L d).1.node.ac.restartTime ≤ (↑(max g 0) : WithBot Time)
+      erw [act_restartTime L d]
+      exact h
+    · intro L o ds _ h
+      change (recordOwn L o ds).node.ac.restartTime ≤ (↑(max g 0) : WithBot Time)
+      erw [recordOwn_restartTime L o ds]
+      exact h
+    · exact healthy_restart_time_atCut hh y j
+  have htime : evtTime r j = t := by simp only [evtTime, Model.Run.cutTime, he, Model.Event.time, t]
+  have hs := (eventLog_healthy_regular_close hh hg he).1
+  refine ⟨q, e₀, e, ℓ, h₀, hq, ho, hc, hcall, hl, hf, ?_, ?_⟩
+  · unfold AC.joined
+    rw [hA, htime]
+    change U.node.ac.restartTime ≤
+      (↑((params U).ts ((↑((params U).slot t) : Int) - 1)) : WithBot Time)
+    change (params U).slot t = s + 1 at hs
+    rw [hs, show ((s + 1 : Nat) : Int) - 1 = s by omega]
+    exact hr.trans (WithBot.coe_le_coe.mpr hg)
+  · rw [hA, hf, hF]
+    exact (AC.nodeChain_iff.mp hChain).2.2.2
 
 /-- Full participation supplies the actual `.toFG` cut at the next-slot midpoint
-for each honest reader, with the regular-close locks and the replayed frame. -/
+for each honest reader. -/
 theorem exists_healthy_close_attest {V : Type} [Fintype V] [DecidableEq V] {ep : EpbsParams}
     {r : (epbsSystem ep V).Run} {g : Time} {s : Nat} {y : V}
     (hh : HealthyRun r g) (hg : max g 0 ≤ slotStart r s)
@@ -541,16 +810,17 @@ theorem exists_healthy_close_attest {V : Type} [Fintype V] [DecidableEq V] {ep :
       r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)) ∧
       (eventLog r y j)[0]? = some e₀ ∧ (eventLog r y j)[q]? = some e ∧
       e.origin = .duty .attest ∧ e.cut = .ac ℓ ∧ ℓ.call = .toFG ∧
-      e.acPre.locks = e₀.acPost.locks ∧ ℓ.frame = (fgBeforeCall r y j q).toFrame := by
+      e.acPre.locks = e₀.acPost.locks ∧ ℓ.frame = (fgBeforeCall r y j q).toFrame ∧
+      AC.joined (params (Reads.atCut r y j)) (eraseState e.acPre) (evtTime r j) ∧
+      AC.LockChain (eraseFrame ℓ.frame) e.acPre := by
   let t := slotStart r (s + 1) + 2 * r.1.ΔAC
   have hstep : slotStart r (s + 1) = slotStart r s + 4 * r.1.ΔAC := by
     simp only [slotStart, Nat.cast_add, Nat.cast_one, mul_add, mul_one]
   have hgt : max g 0 ≤ t := by dsimp only [t]; linarith only [hg, hstep, r.1.ΔAC_pos]
-  have hawake := hh.2.2.2.1.2 y t hgt hz hy
   obtain ⟨j, he⟩ := List.mem_iff_getElem?.mp
-    (hh.1.1.tick_total y t ((le_max_right g 0).trans hgt) hz hy hawake)
-  obtain ⟨q, e₀, e, ℓ, h₀, hq, ho, hc, hcall, hl, hf⟩ := close_attest_at_tick hh.1.1 he hawake
-  exact ⟨j, q, e₀, e, ℓ, he, h₀, hq, ho, hc, hcall, hl, hf⟩
+    (hh.1.1.tick_total y t ((le_max_right g 0).trans hgt) hz hy (hh.2.2.2.1.2 y t hgt hz hy))
+  obtain ⟨q, e₀, e, ℓ, h⟩ := healthy_close_attest_at_tick hh hg hz hy he
+  exact ⟨j, q, e₀, e, ℓ, he, h⟩
 
 /-- At the supplied close tick, uniqueness of the `.toFG` index identifies the
 given call with the replay and lock transport witness, not a later state. -/
@@ -558,18 +828,21 @@ theorem regular_close_at_attest_index {V : Type} [Fintype V] [DecidableEq V] {ep
     {r : (epbsSystem ep V).Run} {s j q : Nat} {y : V}
     {e : LogEntry (params (Reads.atCut r y j))}
     {ℓ : Goldilocks.ACLabel (epbsAC (params (Reads.atCut r y j)))}
-    (hv : r.2.ExecutionValid)
+    {g : Time} (hh : HealthyRun r g) (hg : max g 0 ≤ slotStart r s)
+    (hz : slotStart r (s + 1) + 2 * r.1.ΔAC ≤ r.2.horizon)
+    (hy : r.2.point.HonestAt y (slotStart r (s + 1) + 2 * r.1.ΔAC))
     (htick : r.2.events[j]? = some (.tick y (slotStart r (s + 1) + 2 * r.1.ΔAC)))
-    (hawake : r.1.awake y (slotStart r (s + 1) + 2 * r.1.ΔAC))
     (he : (eventLog r y j)[q]? = some e) (hc : e.cut = .ac ℓ)
-    (hunique : ∀ q' e' ℓ', (eventLog r y j)[q']? = some e' →
-      e'.cut = .ac ℓ' → ℓ'.call = .toFG → q' = q) :
+    (ht : ℓ.call = .toFG) :
     ∃ e₀, (eventLog r y j)[0]? = some e₀ ∧
-      e.acPre.locks = e₀.acPost.locks ∧ ℓ.frame = (fgBeforeCall r y j q).toFrame := by
-  obtain ⟨q', e₀, e', ℓ', h₀, hq, _, hc', hcall, hlock, hf⟩ := close_attest_at_tick hv htick hawake
-  obtain rfl : q' = q := hunique q' e' ℓ' hq hc' hcall
+      e.acPre.locks = e₀.acPost.locks ∧ ℓ.frame = (fgBeforeCall r y j q).toFrame ∧
+      AC.joined (params (Reads.atCut r y j)) (eraseState e.acPre) (evtTime r j) ∧
+      AC.LockChain (eraseFrame ℓ.frame) e.acPre := by
+  obtain ⟨q', e₀, e', ℓ', h₀, hq, _, hc', hcall, hlock, hf, hj, hchain⟩ :=
+    healthy_close_attest_at_tick hh hg hz hy htick
+  obtain rfl : q' = q := report_index_unique hq hc' hcall he hc ht
   obtain rfl : e' = e := Option.some.inj (hq.symm.trans he)
   obtain rfl : ℓ' = ℓ := Goldilocks.Cut.ac.inj (hc'.symm.trans hc)
-  exact ⟨e₀, h₀, hlock, hf⟩
+  exact ⟨e₀, h₀, hlock, hf, hj, hchain⟩
 
 end Consensus.EpbsGoldilocks.CallLog

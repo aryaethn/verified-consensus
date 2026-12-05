@@ -1,13 +1,21 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.StatusCover
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.SuccessorCover
+public import ConsensusLean.Instances.EpbsGoldilocks.Spec.CallLog
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Service.BlockSlots
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healthy.RegularTallyNative
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Sleepy.TallyIndex
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Outcome.CallReplay
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.HeadRelayRun
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Ptc
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.StoreFacts
 
 /-! # The first-successor cover of a slow source
 
@@ -70,6 +78,36 @@ theorem stamp_of_block_entry (hv : (epbsSystem ep V).Valid r)
       (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, i, hB⟩) (root_of_erase hDe)
     exact ⟨k, hk, hacc, hte.symm⟩
 
+/-- **No block high above a height `H ≥ 1` is below a genesis-root block**: heights grow along
+store ancestry, and the genesis state has height one. -/
+theorem not_highAt_below_genesis (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {H : Nat} (hH1 : 1 ≤ H) {B C : Beacon (Fintype.card V)}
+    (hH : HighAt r H B.root) (hB : B ∈ HonestBlocks r) (hC : C ∈ HonestBlocks r)
+    (hBC : Goldilocks.Anc (HonestBlocks r) B C) (hCg : C.root = ep.genesisRoot) : False := by
+  have hcoh := heldBlocks_coherent hv hnc
+  have hsub := honestBlocks_subset_held (r := r)
+  have hreach (w : V) (m : Nat) := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r w m)).1
+  have hheld (w : V) (m : Nat) :
+      (Reads.atCut r w m).node.fg.tree ⊆ FGProjection.RunCuts.HeldBlocks r :=
+    fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨w, m, h⟩
+  obtain ⟨x, i, -, -, X, hX, hXr, hXh⟩ := highAt_iff.mp hH
+  obtain rfl : X = B := hcoh.1 (hheld x i hX) (hsub hB) hXr
+  obtain ⟨z, k, -, -, -, -, -, hCz⟩ := hC
+  have hBCz := store_anc_of_held_anc hcoh (Goldilocks.Anc.mono hsub hBC) hCz
+  have hBz : X ∈ (Reads.atCut r z k).node.fg.tree := by
+    rcases Relation.ReflTransGen.cases_head hBCz with rfl | ⟨_, hp, _⟩
+    · exact hCz
+    · exact hp.1
+  rw [ProtocolBlocks.σ_eq_of_mem (hreach x i) (hreach z k) hcoh.1 (hheld x i) (hheld z k) hX
+    hBz] at hXh
+  have hle := Goldilocks.Healing.h_le_of_store_anc (hreach z k) hBCz
+  have hg := (hreach z k).σ_genesis
+  rw [show (Family.params (Reads.atCut r z k)).toParams.genesisRoot = C.root from hCg.symm] at hg
+  rw [hg] at hle
+  have h1 : (Goldilocks.FG.ChainState.init
+      (Family.params (Reads.atCut r z k)).toParams.fg).h = 1 := rfl
+  omega
+
 /-- **Named input: the confirming read of a slow source, at its first successor's cast**, with the
 premises of `regularMajority_in_successor` that are not the cast's own: a regular read of `L`'s
 slot by a node honest after it, by `z`, confirming `x` above `L.target` with an honest block `X`
@@ -84,19 +122,26 @@ def SlowFirstRead (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : T
       ∃ (w : V) (i : Nat) (R : Tally (Fintype.card V)) (x : Node)
         (X : Beacon (Fintype.card V)),
         RegularRead r w i R L.slot x ∧ r.2.cutTime (i + 1) ≤ z ∧ RunExtends r L.target x ∧
-        X ∈ HonestBlocks r ∧ X.root = x.root ∧
-        (let Lw := Reads.atCut r w i
-          let Φ := eraseFrame (Goldilocks.Node.frame Lw.node)
-          R.heads.support ⊆ ((eraseState Lw.node.ac).headView Φ L.slot
-            (.of (4 * r.1.ΔAC * L.slot + 2 * r.1.ΔAC))).support) ∧
-        ∀ a ∈ R.heads.support, Extends R.frame x a.target →
-          a.target.root ≠ (Family.params (Reads.atCut r w i)).toParams.genesisRoot
+        X ∈ HonestBlocks r ∧ X.root = x.root
+
+theorem slowFirstRead_iff {Q : Lock → Nat → Prop} {z : Time} : SlowFirstRead r Q z ↔
+    ∀ L n, Q L n → L.fast = false → L.target.status ≠ .pending → ∀ c j, EmittedAt r c j →
+      r.2.cutTime (j + 1) ≤ z → c.slot = L.slot + 1 → BallotAbove r L.target.root c →
+      ∀ q ∈ Reads.talliesAt r (r.2.key c.signer) j, q.emittedHead = some c →
+        ∃ (w : V) (i : Nat) (R : Tally (Fintype.card V)) (x : Node)
+          (X : Beacon (Fintype.card V)),
+          RegularRead r w i R L.slot x ∧ r.2.cutTime (i + 1) ≤ z ∧ RunExtends r L.target x ∧
+          X ∈ HonestBlocks r ∧ X.root = x.root := Iff.rfl
 
 /-- **Named input: the first-successor cover of a fast source** (`StatusFirstCount` for fast
 `L`; the optimistic first transfer). -/
 def StatusFirstCountFast (r : (epbsSystem ep V).Run) (Q : Lock → Nat → Prop) (z : Time) :
     Prop :=
   StatusFirstCount r (fun L n => Q L n ∧ L.fast = true) z
+
+theorem statusFirstCountFast_iff {Q : Lock → Nat → Prop} {z : Time} :
+    StatusFirstCountFast r Q z ↔ StatusFirstCount r (fun L n => Q L n ∧ L.fast = true) z :=
+  Iff.rfl
 
 /-- **`StatusFirstCount` from the slow sources' confirming reads and the fast sources' cover.**
 A slow source's first successor inherits a strict majority of unique supporters
@@ -105,7 +150,8 @@ its tally's (`WalkInput`). -/
 theorem statusFirstCount_of_parts (hv : (epbsSystem ep V).Valid r)
     (hnc : ¬ (epbsSystem ep V).Excuse r) {g aR : Time} {u : Nat} {z : Time}
     (hD : DrainedAt ep r g aR u z) {Q : Lock → Nat → Prop}
-    (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot)
+    (hQg : ∀ L n, Q L n → g ≤ 4 * r.1.ΔAC * L.slot) {H : Nat} (hH1 : 1 ≤ H)
+    (hQh : ∀ l n, Q l n → HighAt r H l.target.root)
     (hSlow : SlowFirstRead r Q z) (hFast : StatusFirstCountFast r Q z) :
     StatusFirstCount r Q z := by
   rw [statusFirstCount_iff]
@@ -114,8 +160,36 @@ theorem statusFirstCount_of_parts (hv : (epbsSystem ep V).Valid r)
   | true =>
     exact statusFirstCount_iff.mp hFast L n ⟨hL, hf⟩ hst c j hc hjz h1 hab q hq hqe hBf
   | false =>
-  obtain ⟨w, i, R, x, X, hR, hiz, hyx, hXH, hXr, hEarly, hGen⟩ :=
+  obtain ⟨w, i, R, x, X, hR, hiz, hyx, hXH, hXr⟩ :=
     hSlow L n hL hf hst c j hc hjz h1 hab q hq hqe
+  -- the read's supporters above `x` are above the high `L.target`, so off genesis
+  have hGen : ∀ a ∈ R.heads.support, Extends R.frame x a.target →
+      a.target.root ≠ (Family.params (Reads.atCut r w i)).toParams.genesisRoot := by
+    intro a _ hx hag
+    have hinj := (heldBlocks_coherent hv hnc).1.mono (honestBlocks_subset_held (r := r))
+    obtain ⟨hi, hHon, hRq, -⟩ := regularRead_iff.mp hR
+    obtain ⟨x', i', hi', hx'i', Y, hY, hYr, -⟩ := highAt_iff.mp (hQh L n hL)
+    have hYH : Y ∈ HonestBlocks r := store_subset_honestBlocks hv hi' hx'i' hY
+    obtain ⟨F0, -, hE⟩ := runExtends_iff.mp (runExtends_trans hyx
+      (runExtends_of_tally hv hi hHon hRq hx))
+    obtain ⟨C, hC, hCr, hYC⟩ := anc_of_extends (Φ := ⟨HonestBlocks r, F0, ∅⟩) hinj hYH
+      (i := L.target.status) (y := a.target) (by rw [hYr]; exact hE)
+    exact not_highAt_below_genesis hv hnc hH1 (hYr ▸ hQh L n hL) hYH hC hYC (hCr.trans hag)
+  -- the read's support is its native tick's early support
+  have hEarly : let Lw := Reads.atCut r w i
+      let Φ := eraseFrame (Goldilocks.Node.frame Lw.node)
+      R.heads.support ⊆ ((eraseState Lw.node.ac).headView Φ L.slot
+        (.of (4 * r.1.ΔAC * L.slot + 2 * r.1.ΔAC))).support := by
+    obtain ⟨-, -, hRq, hRk, hRs, -⟩ := regularRead_iff.mp hR
+    have hIdx := mem_talliesAt_iff (r := r) hv (y := w) (j := i) (q := R)
+    simp only [tallyDelta_eq] at hIdx
+    obtain ⟨t, s, -, -, hs1, -, hReq⟩ := regularTally_native hIdx
+      (fun he _ hℓ => eventLog_ac_step r hv he hℓ) hRq hRk
+    have hss : s = L.slot := by rw [← hRs, hReq]
+    subst hss
+    intro Lw Φ
+    rw [hReq]
+    exact fun _ h => h
   -- the cast frame's finalized block is below `L`'s beacon, so below `X`
   have hLine : ∀ F ∈ (Reads.atCut r (r.2.key c.signer) (j + 1)).node.fg.tree,
       F.root = q.frame.F.root → Goldilocks.Anc (HonestBlocks r) F X := by

@@ -1,22 +1,163 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.ReadPoint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockRun
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Adequate.Retained
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Refined
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.Walk
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.BuilderRelease
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordCovers
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.LedgerPrefix
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Outage.Arming
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.RunAncestry
+import ConsensusLean.ProtocolBlocks.Lemmas.FGStore.Invariant
 
 public section
 
 namespace Consensus.EpbsGoldilocks.Correct
 
+open Goldilocks
+
 variable {ep : EpbsParams} {V : Type} [Fintype V] [DecidableEq V]
 
-/-- The outage read point protects the L0 stable ledger once refined ancestry is
-transported to a prefix of the two readers' actual confirmed ledgers. -/
+private theorem confirmed_path_atCut (r : (epbsSystem ep V).Run) (v : V) (i : Nat) :
+    let L := Reads.atCut r v i
+    let Φ := Goldilocks.Node.frame L.node
+    Extends Φ ⟨Φ.F.root, .pending⟩ (confirmedReadAtCut r v i) ∧
+      ((confirmedReadAtCut r v i).status = .full →
+        Extends Φ (confirmedReadAtCut r v i) (headReadAtCut r v i)) := by
+  intro L Φ
+  let good := fun x => Extends Φ ⟨Φ.F.root, .pending⟩ x ∧
+    Extends Φ x L.node.ac.latestConfirmed ∧ Extends Φ x (headReadAtCut r v i)
+  change Extends Φ ⟨Φ.F.root, .pending⟩ ((Confirmation.deepest Φ good).getD _) ∧
+    (((Confirmation.deepest Φ good).getD _).status = .full →
+      Extends Φ ((Confirmation.deepest Φ good).getD _) (headReadAtCut r v i))
+  cases h : Confirmation.deepest Φ good with
+  | none => exact ⟨.refl, fun hf => by cases hf⟩
+  | some x =>
+    have hx := (Confirmation.deepest_spec h).1
+    exact ⟨hx.1, fun _ => hx.2.2⟩
+
+private theorem confirmed_full_envelope (r : (epbsSystem ep V).Run) (v : V) (i : Nat)
+    {B : Beacon (Fintype.card V)}
+    (hB : B ∈ (Reads.atCut r v i).node.ac.blocks.map Prod.fst)
+    (hc : confirmedReadAtCut r v i = ⟨B.root, .full⟩) :
+    ∃ e, (Reads.atCut r v i).node.ac.holds e ∧ e.Binds B id := by
+  let L := Reads.atCut r v i
+  let Φ := Goldilocks.Node.frame L.node
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r v i)).1
+  have hcoh := (Store.accepted_tree _ _ _ _ hr).2.1.1
+  have inj : Set.InjOn (fun C : Beacon (Fintype.card V) => C.root) Φ.tree :=
+    fun _ hX _ hY he => hcoh hX.1 hY.1 he
+  have hF : Φ.F ∈ Φ.tree := ⟨(Store.cache_invariants _ _ _ _ hr).1, .refl⟩
+  obtain ⟨hpath, hhead⟩ := confirmed_path_atCut r v i
+  obtain ⟨X, hX, hXr⟩ := root_of_extends ⟨Φ.F, hF, rfl⟩ hpath
+  rw [hc] at hXr
+  obtain ⟨Y, hY, rfl⟩ := Family.retained_header_in_store r v i hB
+  have he : Y = X := hcoh hY hX.1 hXr.symm
+  subst Y
+  have hp := hhead (congrArg (·.status) hc)
+  rw [hc] at hp
+  change Extends Φ ⟨X.root, .full⟩ (headReadAtCut r v i) at hp
+  by_cases hs : (headReadAtCut r v i).root = X.root
+  · have eq : headReadAtCut r v i = ⟨X.root, .full⟩ := by
+      rcases hp.cases_head with eq | ⟨d, hd, hrest⟩
+      · exact eq.symm
+      · obtain ⟨C, hC, hCr, hsplit | ⟨_, D, hD, hDr, hb⟩⟩ := hd
+        · cases hsplit.1
+        · have hs' := slot_le_of_extends inj hrest hD hDr
+          obtain ⟨E, hE, hEr, hle⟩ := hs'
+          have hEX := inj hE hX (hEr.trans hs)
+          have hCX := inj hC hX hCr
+          rw [hCX] at hb
+          rw [hEX] at hle
+          exact (hb.2.1.not_ge hle).elim
+    have eq' : AC.outputHead (Family.params L) L.node.ac Φ L.time = ⟨X.root, .full⟩ := eq
+    have hdom := outputHead_full_in_domain (Family.params L) L.node.ac Φ L.time
+      (congrArg (·.status) eq')
+    rw [eq'] at hdom
+    obtain ⟨C, hC, hCr, hstat | ⟨hready, _⟩⟩ := hdom
+    · cases hstat
+    · obtain rfl := inj hC.1 hX hCr
+      obtain ⟨e, he, hb, _⟩ := hready rfl
+      exact ⟨e, he, hb⟩
+  · obtain ⟨st, D, hD, hb, hst, _⟩ := extends_child inj hX hp hs
+    have eq : Status.full = st := hst.resolve_left (by decide)
+    exact full_parent_envelope_atCut r v i (B := X) (C := D) hX.1 hD.1 (eq.symm ▸ hb)
+
+/-- Compare the actual confirmed ledgers, including a terminal FULL payload, at
+honest cuts linked by run-wide refined ancestry. -/
+theorem confirmed_ledger_prefix {r : (epbsSystem ep V).Run}
+    (hv : (epbsSystem ep V).Valid r) (clean : ¬ (epbsSystem ep V).Excuse r)
+    {v w : V} {i j : Nat} (hi : HonestCut r v i) (hj : HonestCut r w j)
+    (h : RunExtends r (confirmedReadAtCut r v i) (confirmedReadAtCut r w j)) :
+    Family.out (Reads.atCut r v i) .confirmed <+: Family.out (Reads.atCut r w j) .confirmed := by
+  let a := confirmedReadAtCut r v i
+  let b := confirmedReadAtCut r w j
+  have rootHeld (z : V) (k : Nat) : ∃ C ∈ (Reads.atCut r z k).node.fg.tree,
+      C.root = (confirmedReadAtCut r z k).root := by
+    let Φ := Goldilocks.Node.frame (Reads.atCut r z k).node
+    have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r z k)).1
+    have hF : Φ.F ∈ Φ.tree := ⟨(Store.cache_invariants _ _ _ _ hr).1, .refl⟩
+    obtain ⟨C, hC, hCr⟩ := root_of_extends ⟨Φ.F, hF, rfl⟩ (confirmed_path_atCut r z k).1
+    exact ⟨C, hC.1, hCr⟩
+  have hb := rootHeld w j
+  have he := run_extends_in_heldTree hv clean hj h hb
+  obtain ⟨A, hA, hAr⟩ := rootHeld v i
+  obtain ⟨D, hD, hDr⟩ := hb
+  have hD' : ∃ C ∈ eraseBlock '' (Reads.atCut r w j).node.fg.tree, C.root = b.root :=
+    ⟨eraseBlock D, ⟨D, hD, rfl⟩, hDr⟩
+  obtain ⟨_, ⟨E, hE, rfl⟩, hEr⟩ := root_of_extends_left hD' he
+  have hAE := honestBlocks_same_header hv clean (honestBlocks_of_cut hv hi hA)
+    (honestBlocks_of_cut hv hj hE) (hAr.trans hEr.symm)
+  rw [out_eq_canonical r v i .confirmed a rfl (fun _ => confirmed_full_envelope r v i),
+      out_eq_canonical r w j .confirmed b rfl (fun _ => confirmed_full_envelope r w j)]
+  refine compare_retained_ledgers r v w i j (eraseBlock_mem_retained r v i hA)
+    (hAE ▸ eraseBlock_mem_retained r w j hE) hAr ?_ he
+  intro B hB hBw p hp
+  obtain ⟨P, hP, hPr, hPlt⟩ := retained_parent r v i hB hp
+  obtain ⟨Q, hQ, hQr, _⟩ := retained_parent r w j hBw hp
+  have hpq := honestBlocks_same_header hv clean (honestBlocks_of_cut hv hi hP)
+    (honestBlocks_of_cut hv hj hQ) (hPr.trans hQr.symm)
+  exact ⟨eraseBlock P, eraseBlock_mem_retained r v i hP,
+    hpq ▸ eraseBlock_mem_retained r w j hQ, hPr, hPlt⟩
+
+/-- The restored regular call leaves the record above the protected node, even
+when a compatible anchor vetoes the selected result. -/
+theorem restored_gate_record_extends {r : (epbsSystem ep V).Run}
+    {y : V} {i s : Nat} {t : Time} {a x : Node}
+    {e : LogEntry (Family.params (Reads.atCut r y i))}
+    {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y i)))}
+    (hlocks : e.acPre.locks = (Reads.atCut r y i).node.ac.locks)
+    (hrecord : e.acPre.latestConfirmed = (Reads.atCut r y i).node.ac.latestConfirmed)
+    (hframe : ℓ.frame = Goldilocks.Node.frame (Reads.atCut r y i).node) :
+    let sp := Family.params (Reads.atCut r y i)
+    let A := eraseState e.acPre
+    let Φ := eraseFrame ℓ.frame
+    e.acPost.latestConfirmed = (AC.regular sp A Φ t s).latestConfirmed →
+    Confirmation.getConfirmation Φ s { A.headView Φ s ⊤ with
+      support := (A.headView Φ s (.of (sp.ts s + 2 * sp.Δ))).support } = some x →
+    Extends Φ a x → Extends Φ ⟨Φ.F.root, .pending⟩ a →
+    (Extends Φ a (AC.anchor sp A Φ t) ∨ Extends Φ (AC.anchor sp A Φ t) a) →
+    Extends Φ a e.acPost.latestConfirmed := by
+  intro sp A Φ hpost hresult hax hFa hAnchor
+  rw [hpost]
+  apply AC.regular_record_extends_of_cover hresult hax hFa hAnchor
+  change ∀ l ∈ e.acPre.locks, (∃ B ∈ (eraseFrame ℓ.frame).tree, B.root = l.target.root) →
+    Extends (eraseFrame ℓ.frame) a l.target → Extends (eraseFrame ℓ.frame) a e.acPre.latestConfirmed
+  rw [hlocks, hrecord, hframe]
+  exact recordCovers_atCut (r := r) (v := y) (k := i) (x := a)
+
+private theorem honest_endCut {r : (epbsSystem ep V).Run} {v : V} {t : Time}
+    (h : ReadyRead ep r v t) : HonestCut r v (((epbsSystem ep V).trace r).endCut t) := by
+  change Nat.findGreatest (fun i => r.2.cutTime i ≤ t) r.2.events.length ≤ r.2.events.length ∧ _
+  refine ⟨Nat.findGreatest_le _, fun hf => h.2.2.1 (r.2.faultyAt_mono ?_ hf)⟩
+  exact Nat.findGreatest_spec (P := fun i => r.2.cutTime i ≤ t) (Nat.zero_le _)
+    (by simpa only [Model.Run.cutTime] using h.1)
+
+/-- The outage read point protects the actual L0 stable ledger. -/
 theorem persists_of_outageReadPoint (service : RegimeService ep V)
-    (outage : OutageReadPoint ep V)
-    (prefix_of_extends : ∀ (r : (epbsSystem ep V).Run) x T y t,
-      (epbsSystem ep V).Valid r → ¬ (epbsSystem ep V).Excuse r →
-      ReadyRead ep r x T → ReadyRead ep r y t →
-      RunExtends r (confirmedRead r x T) (confirmedRead r y t) →
-      ((epbsSystem ep V).trace r).readAt .confirmed x T <+:
-        ((epbsSystem ep V).trace r).readAt .confirmed y t) : Persists ep V := by
+    (outage : OutageReadPoint ep V) : Persists ep V := by
   intro g hg T b₀ b₁ r hv hout
   change epbsSchema.output .stable = some g at hg
   have hg' : Output.confirmed = g := Option.some.inj hg
@@ -41,7 +182,7 @@ theorem persists_of_outageReadPoint (service : RegimeService ep V)
   have hsource : ReadyRead ep r x T := ⟨hout.1.1, hTt.trans hth, hxT⟩
   have hreader : ReadyRead ep r y t := ⟨hout.1.1.trans hTt, hth, hyt⟩
   obtain ⟨hpre, hpost⟩ := service.outage r T b₀ b₁ hv hx ⟨avail, havail⟩ hout
-  exact prefix_of_extends r x T y t hv hx hsource hreader
+  exact confirmed_ledger_prefix hv hx (honest_endCut hsource) (honest_endCut hreader)
     (outage.protection r avail T b₀ b₁ hv hx havail hout hpre hpost x hsource t ht y hreader)
 
 end Consensus.EpbsGoldilocks.Correct

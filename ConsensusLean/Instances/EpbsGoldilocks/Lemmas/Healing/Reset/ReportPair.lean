@@ -11,7 +11,7 @@ import ConsensusLean.ProtocolBlocks.Lemmas.FGChain.Invariants
 import ConsensusLean.Lemmas.Model.Objects
 
 -- The log-fragment invariants share the private duty decomposition of one tick.
-set_option linter.style.longFile 1700
+set_option linter.style.longFile 1900
 
 public section
 
@@ -518,6 +518,42 @@ private theorem act_attestOK (L : Local ep p) :
         | q + 2 => simp [CallLog.entries] at he
 
 end Fragments
+
+/-- Every `ac_to_fg` report of the fragment starts from the AC state `a`. -/
+private def PreAt {sp : Goldilocks.AC.ACParams} (a : State sp.n) (log : List (LogEntry sp)) :
+    Prop :=
+  ∀ e ∈ log, ∀ ℓ, e.cut = .ac ℓ → ℓ.call = .toFG → e.acPre = a
+
+private theorem NoReport.preAt {sp : Goldilocks.AC.ACParams} {log : List (LogEntry sp)}
+    (h : NoReport log) (a : State sp.n) : PreAt a log :=
+  fun e he ℓ hc ht => ((h e he).1 ℓ hc ht).elim
+
+private theorem PreAt.append {sp : Goldilocks.AC.ACParams} {a : State sp.n}
+    {l₁ l₂ : List (LogEntry sp)} (h₁ : PreAt a l₁) (h₂ : PreAt a l₂) : PreAt a (l₁ ++ l₂) :=
+  fun e he => (List.mem_append.mp he).elim (h₁ e) (h₂ e)
+
+/-- The attest duty's report starts from the duty's AC state. -/
+private theorem act_attest_preAt {ep : EpbsParams} {p : Model.Public} (L : Local ep p) :
+    PreAt L.node.ac (CallLog.actLog L .attest).2 := by
+  classical
+  have hent : ∀ (r : NodeState (epbsAC (params L)) × List (Cut (epbsAC (params L)))),
+      PreAt L.node.ac (CallLog.entries L (.duty .attest) r) := by
+    intro r e he _ _ _
+    obtain ⟨c, -, rfl⟩ := List.mem_map.mp he
+    rfl
+  unfold CallLog.actLog
+  by_cases hp : ¬ (params L).toParams.IsPublic L.time
+  · rw [ite_eq_left hp]
+    exact NoReport.nil.preAt _
+  · rw [ite_eq_right hp]
+    dsimp only
+    split
+    · exact hent _
+    · split <;>
+      · refine (hent _).append ?_
+        intro e he ℓ hc _
+        rw [List.mem_singleton.mp he] at hc
+        cases hc
 
 section Records
 
@@ -1099,6 +1135,44 @@ private theorem tick_one (nd : CallLog.EngineNode ep E) (y : W) (t : Time) :
         (by intro h; cases h)).append NoReport.nil))) (NoReport.releaseAll ρ y _ _ _)
   · exact NoReport.nil.one
 
+/-- Every report of an awake tick starts from the AC state after the duties before `attest`. -/
+private theorem tick_preAt (nd : CallLog.EngineNode ep E) (y : W) (t : Time)
+    (pre : List Duty) (hsplit : (protoOf (epbsFamily ep) E).duties t = pre ++ [.attest, .retry])
+    (hpre : ∀ d ∈ pre, d ≠ .attest) :
+    let start : CallLog.EngineNode ep E :=
+      ⟨(protoOf (epbsFamily ep) E).clock nd.st t (mempool ρ.inbox y t), nd.seen⟩
+    PreAt (CallLog.runDutiesLog ρ y start pre).1.1.st.node.ac (CallLog.tickLog ρ nd y t).2 := by
+  intro start
+  unfold CallLog.tickLog
+  dsimp only
+  split
+  · let P := protoOf (epbsFamily ep) E
+    let mid := (CallLog.runDutiesLog ρ y start pre).1.1
+    let A := (CallLog.dutyStepLog ρ y mid .attest)
+    have hrun : CallLog.runDutiesLog ρ y start (P.duties t) =
+        (((CallLog.dutyStepLog ρ y A.1.1 .retry).1.1,
+          (CallLog.runDutiesLog ρ y start pre).1.2 ++ A.1.2 ++
+            (CallLog.dutyStepLog ρ y A.1.1 .retry).1.2),
+          (CallLog.runDutiesLog ρ y start pre).2 ++
+            (A.2 ++ ((CallLog.dutyStepLog ρ y A.1.1 .retry).2 ++ []))) := by
+      unfold CallLog.runDutiesLog
+      rw [show P.duties t = pre ++ [.attest, .retry] from hsplit]
+      erw [foldLog_append, foldLog_cons, foldLog_cons]
+      rfl
+    erw [hrun]
+    dsimp only
+    have hA : PreAt mid.st.node.ac A.2 := by
+      change PreAt _ (CallLog.dutyStepLog ρ y mid .attest).2
+      unfold CallLog.dutyStepLog
+      dsimp only
+      split
+      · exact (act_attest_preAt mid.st).append ((NoReport.releaseAll ρ y _ _ _).preAt _)
+      · exact NoReport.nil.preAt _
+    exact (((runDuties_noReport ρ y pre hpre start).preAt _).append (hA.append
+      (((dutyStep_noReport ρ y A.1.1 (d := .retry) (by intro h; cases h)).append
+        NoReport.nil).preAt _))).append ((NoReport.releaseAll ρ y _ _ _).preAt _)
+  · exact NoReport.nil.preAt _
+
 private theorem deliver_record (nd : CallLog.EngineNode ep E) (y : W) (o) (t : Time) :
     recOf (CallLog.deliverLog ρ nd y o t).1.1.st = recOf nd.st := by
   unfold CallLog.deliverLog
@@ -1516,6 +1590,56 @@ theorem report_index_unique {y : V} {i q q' : Nat}
         · exact (NoReport.entries _ _ _ (by simp [Node.restart, Node.acCall])).one
         · exact NoReport.nil.one
   exact hone q q' e e' ℓ ℓ' he hc ht he' hc' ht'
+
+/-- **The pre-call state of a report.** A logged report is in an awake tick of its node, and
+its AC pre-state is the node's AC state after the tick's duties before `attest`, run from the
+post-clock node (`Family.tickPre`). -/
+theorem report_acPre_tickPre {y : V} {i p : Nat} {Φ : Frame (Fintype.card V)}
+    {B : Beacon (Fintype.card V)} (h : ReportEntry r y i p Φ B) :
+    ∃ t pre e, r.2.events[i]? = some (.tick y t) ∧ r.1.awake y t = true ∧
+      (Model.protoOf (epbsFamily ep) r.1).duties t = pre ++ [.attest, .retry] ∧
+      (∀ d ∈ pre, d ≠ .attest) ∧ (eventLog r y i)[p]? = some e ∧
+      e.acPre = (r.2.runDuties y ⟨(Model.protoOf (epbsFamily ep) r.1).clock
+        (r.2.stateBefore i y).st t (Model.mempool r.2.inbox y t), (r.2.stateBefore i y).seen⟩
+          pre).1.st.node.ac := by
+  obtain ⟨e, he, ℓ, hc, hcall, -⟩ := h
+  have hmem := List.mem_of_getElem? he
+  unfold eventLog at hmem
+  cases hev : r.2.events[i]? with
+  | none => rw [hev] at hmem; cases hmem
+  | some ev =>
+    rw [hev] at hmem
+    cases ev with
+    | deliver v o t =>
+      dsimp only at hmem
+      split at hmem
+      · exact ((deliver_noReport r.2 _ y o t e hmem).1 ℓ hc hcall).elim
+      · cases hmem
+    | restart v t =>
+      dsimp only at hmem
+      split at hmem
+      · exact ((NoReport.entries _ _ _ (by simp [Node.restart, Node.acCall]) e hmem).1 ℓ hc
+          hcall).elim
+      · cases hmem
+    | tick v t =>
+      dsimp only at hmem
+      split at hmem
+      · rename_i hyv
+        subst hyv
+        have hn : 0 < (Model.pubOf r.1).n := Nat.zero_lt_of_lt (r.2.stateBefore i y).st.key.isLt
+        obtain ⟨pre, hsplit, hpre⟩ :=
+          FGProjection.Calls.duties_split (E := r.1) (ep := ep) hn t
+        have hw : r.1.awake y t = true := by
+          by_contra hw
+          unfold CallLog.tickLog at hmem
+          simp only [hw] at hmem
+          cases hmem
+        refine ⟨t, pre, e, rfl, hw, hsplit, fun d hd => (hpre d hd).1, he, ?_⟩
+        have hP := tick_preAt r.2 (r.2.stateBefore i y) y t pre hsplit
+          (fun d hd => (hpre d hd).1) e hmem ℓ hc hcall
+        rw [hP]
+        erw [CallLog.runDutiesLog_state]
+      · cases hmem
 
 /-- **The report behind a signature.** A logged signature is the FG attempt at `q + 1` paired
 with an actual report at `q` in the same event, and its height pair is the entry of the
