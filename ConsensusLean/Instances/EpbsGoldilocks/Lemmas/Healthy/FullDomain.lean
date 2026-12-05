@@ -59,9 +59,11 @@ private theorem faulty_lt_q {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep
 
 /-- **The store-level case split** behind `viable_line_at_read`: in a reachable store with fewer
 than `q` faulty validators, where every honest attestation above `H` names a block at or below
-`b` or at or above a child of `b` binding `st₀`, a held `b` at state height above `H` is viable
-or has a held child binding `st₀` with a viable descendant. The witnesses are `b`, the top block,
-and the justification's justifier. -/
+`b` or at or above a child of `b` binding `st₀`, a held `b` at state height above `H` is viable,
+or has a held child `C` binding `st₀` below an honestly attested block `E` (an attestation of a
+signer in `Hs` above `H` names `E`) with a viable descendant. The witnesses are `b`, the top
+block above the entry `E` below the top height, and the justifier above the justification
+`E = Σ.J`. -/
 private theorem viable_or_child {sp : Goldilocks.AC.ACParams}
     {st : Goldilocks.Store sp.toParams (Header sp.n)} {acp₀ : Header sp.n}
     (hr : st.Reachable acp₀) {Hs : Set (Fin sp.n)} (hq : Hsᶜ.ncard < sp.toParams.fg.q) (H : Nat)
@@ -69,8 +71,9 @@ private theorem viable_or_child {sp : Goldilocks.AC.ACParams}
     (hT : ∀ Y ∈ st.tree, ∀ a ∈ Y.fgPayload, a.val ∈ Hs → H < a.h → ∀ E ∈ st.tree,
       E.root = a.T → st.Anc E b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C E)
     (hh : H + 1 ≤ (st.σ b.root).h) :
-    st.IsViable b ∨
-      ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ ∃ W ∈ st.tree, st.Anc C W ∧ st.IsViable W := by
+    st.IsViable b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ ∃ E ∈ st.tree, st.Anc C E ∧
+      (∃ Y ∈ st.tree, ∃ a ∈ Y.fgPayload, a.val ∈ Hs ∧ H < a.h ∧ a.T = E.root) ∧
+      ∃ W ∈ st.tree, st.Anc E W ∧ st.IsViable W := by
   have hcoh := (Goldilocks.Store.accepted_tree _ _ _ _ hr).2.1
   obtain ⟨-, hJt, -, ⟨KJ, hKJt, hKJ, hKj⟩, -, ⟨X, hX, hXh⟩, -⟩ :=
     Goldilocks.Store.cache_invariants _ _ _ st hr
@@ -88,7 +91,8 @@ private theorem viable_or_child {sp : Goldilocks.AC.ACParams}
     · exact (Goldilocks.Healing.Th_eq_of_anc hr h (hZh.trans hEh.symm)).trans hET
   rcases hT Y hY a ha haH (by omega) E hE (hZT ▸ haT).symm with hEb | ⟨C, hCk, hCB, hCE⟩
   swap
-  · exact Or.inr ⟨C, hCk, hCB, X, hX, hCE.trans hEX, Or.inl hXh.ge⟩
+  · exact Or.inr ⟨C, hCk, hCB, E, hE, hCE, ⟨Y, hY, a, ha, haH, by omega, haT.trans hZT⟩,
+      X, hX, hEX, Or.inl hXh.ge⟩
   -- `b` is at the height below the top
   have hbh : (st.σ b.root).h + 1 = st.hmax := by
     have := Goldilocks.Healing.h_le_of_store_anc hr hEb
@@ -104,7 +108,8 @@ private theorem viable_or_child {sp : Goldilocks.AC.ACParams}
   obtain ⟨J', hJ', hJr, hJK, -⟩ := Goldilocks.Store.J_entry_hj _ _ hr hKJt
   obtain rfl : J' = st.J := hcoh.1 hJ' hJt (hJr.trans hKJ)
   have hKh := ProtocolBlocks.hj_lt_h hr hKJt
-  exact Or.inr ⟨C, hCk, hCB, KJ, hKJt, hCJ.trans hJK, Or.inl (by omega)⟩
+  exact Or.inr ⟨C, hCk, hCB, st.J, hJt, hCJ, ⟨Y', hY', a', ha', haH', hah', haT'⟩, KJ, hKJt,
+    hJK, Or.inl (by omega)⟩
 
 /-- **`b` and a child binding status `st` are on a viable line at an honest read** (no slot
 bound). At a cut `k` of `v`, with `b` held above the store's finalized block at state height
@@ -152,8 +157,9 @@ theorem viable_line_at_read (hv : (epbsSystem ep V).Valid r)
       (fun Y hY a ha haH hH E hE hEr =>
         let ⟨j, hj, t, o, hs, ho, hom⟩ := held_att_released hv hn hY ha haH
         hCst j hj _ t o hs ho haH a hom hH v k hk E hE hEr) hh with
-    hbv | ⟨C, hCk, hCB, W, hW, hCW, hWv⟩
+    hbv | ⟨C, hCk, hCB, E, -, hCE, -, W, hW, hEW, hWv⟩
   · exact ⟨inVT hbk hFb hbk .refl hbv, Or.inl ⟨hbk, hFb, hbv⟩⟩
+  have hCW := hCE.trans hEW
   · have hbC : S.Anc b C := (show S.Anc b b from .refl).tail ⟨hbk, hCk, hCB.1⟩
     exact ⟨inVT hbk hFb hW (hbC.trans hCW) hWv,
       Or.inr ⟨C, inVT hCk (hFb.trans hbC) hW hCW hWv, hCB⟩⟩
@@ -234,14 +240,15 @@ theorem full_domain_at_read (hv : (epbsSystem ep V).Valid r)
     AC.domain (Family.params L) L.node.ac Ψ Ψ.tree ⟨b.root, .full⟩ :=
   status_domain_at_read hv hD hk hCfull hbk hFb hh fun _ => hR
 
-/-- **The viable line in a sub-store, restricted to a domain set** (no slot bound). Let `st` be
+/-- **The viable line in a sub-store, restricted to a down-closed domain set** (no slot bound;
+`viable_line_substore` asks only for the witnesses). Let `st` be
 a reachable store of blocks held at an honest cut `k` (such as a cast store between two cuts),
 holding `b` above its finalized block at state height above the reset height, with `hCst` at `k`.
 Then in `st`'s erased frame, `b` is in the viable tree of `S`, and it is a viable head or has a
 child binding `st₀` in that viable tree, provided `S` contains every block of `st` from `b` up to
 a viable block of `st` (`hS`; the witnesses are `b`, the top block and the justification's
 justifier, all at or above `b`). -/
-theorem viable_line_substore (hv : (epbsSystem ep V).Valid r)
+theorem viable_line_substore_closed (hv : (epbsSystem ep V).Valid r)
     {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g a u z)
     {b : Beacon (Fintype.card V)} {v : V} {k : Nat} (hk : k ≤ r.2.events.length) {st₀ : Status}
     (hCst : ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
@@ -308,19 +315,21 @@ theorem viable_line_substore (hv : (epbsSystem ep V).Valid r)
     ⟨hBS, anc_erase (frame_anc .refl hFB), eraseBlock W, hWS,
       ⟨W, ⟨hW, hFB.trans hBW, hWv⟩, rfl⟩, anc_erase (frame_anc hFB hBW)⟩
   rcases viable_or_child hst (faulty_lt_q hD L) (resetHeight r g) hTst hh with
-    hbv | ⟨C, hCk, hCB, W, hW, hCW, hWv⟩
+    hbv | ⟨C, hCk, hCB, E, -, hCE, -, W, hW, hEW, hWv⟩
   · have hbS := (hS b hbk b hbk .refl .refl hbv).1
     exact ⟨inVT hbk hFb hbk .refl hbv hbS hbS, Or.inl ⟨b, ⟨hbk, hFb, hbv⟩, rfl⟩⟩
-  · have hbC : st.Anc b C := (show st.Anc b b from .refl).tail ⟨hbk, hCk, hCB.1⟩
+  · have hCW := hCE.trans hEW
+    have hbC : st.Anc b C := (show st.Anc b b from .refl).tail ⟨hbk, hCk, hCB.1⟩
     obtain ⟨hbS, hWS⟩ := hS b hbk W hW .refl (hbC.trans hCW) hWv
     obtain ⟨hCS, -⟩ := hS C hCk W hW hbC hCW hWv
     exact ⟨inVT hbk hFb hW (hbC.trans hCW) hWv hbS hWS,
       Or.inr ⟨eraseBlock C, inVT hCk (hFb.trans hbC) hW hCW hWv hCS hWS, hCB⟩⟩
 
-/-- **⟨b, st₀⟩ in a walk domain over a sub-store** (`viable_line_substore`): for any AC state `A`
+/-- **⟨b, st₀⟩ in a walk domain over a sub-store** (`viable_line_substore_closed`): for any AC
+state `A`
 with `b`'s payload ready when `st₀` is FULL, `⟨b, st₀⟩` is in `AC.domain` over `st`'s erased
 frame and the domain set `S`. -/
-theorem status_domain_substore (hv : (epbsSystem ep V).Valid r)
+theorem status_domain_substore_closed (hv : (epbsSystem ep V).Valid r)
     {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g a u z)
     {b : Beacon (Fintype.card V)} {v : V} {k : Nat} (hk : k ≤ r.2.events.length) {st₀ : Status}
     (hCst : ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
@@ -340,7 +349,121 @@ theorem status_domain_substore (hv : (epbsSystem ep V).Valid r)
     (L' : Family.Local ep (Model.pubOf r.1)) (A : State (Fintype.card V))
     (hR : st₀ = .full → ReadyPayload b A.holds A.sampled id) :
     AC.domain (Family.params L') A (eraseFrame st.toFrame) S ⟨b.root, st₀⟩ := by
-  obtain ⟨hbV, hTop⟩ := viable_line_substore hv hD hk hCst st hst hT hbk hFb hh hS
+  obtain ⟨hbV, hTop⟩ := viable_line_substore_closed hv hD hk hCst st hst hT hbk hFb hh hS
+  exact ⟨eraseBlock b, hbV, rfl, Or.inr ⟨hR, hTop⟩⟩
+
+/-- **The viable line in a sub-store, restricted to a domain set, from its witnesses** (no slot
+bound). As `viable_line_substore_closed`, but `S` need only contain the witnesses of the case
+split: `b` when it is viable (`hSb`), and, for a child `C` of `b` binding `st₀` below an honestly
+attested block `E` above the reset height (the entry below the top height, or the justification
+`Σ.J`), the blocks from `b` up to some viable block above `E` (`hSE`). -/
+theorem viable_line_substore (hv : (epbsSystem ep V).Valid r)
+    {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g a u z)
+    {b : Beacon (Fintype.card V)} {v : V} {k : Nat} (hk : k ≤ r.2.events.length) {st₀ : Status}
+    (hCst : ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+      r.2.point.HonestAt w r.2.horizon →
+      ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
+        ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
+          ∀ X ∈ st.tree, X.root = a.T →
+            st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
+    {L : Family.Local ep (Model.pubOf r.1)}
+    (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)))
+    (hst : st.Reachable (epbsAC (Family.params L)).genesisPayload)
+    (hT : st.tree ⊆ (Reads.atCut r v k).node.fg.tree)
+    (hbk : b ∈ st.tree) (hFb : st.Anc st.F b) (hh : resetHeight r g + 1 ≤ (st.σ b.root).h)
+    {S : Set (Beacon (Fintype.card V))} (hSb : st.IsViable b → eraseBlock b ∈ S)
+    (hSE : ∀ C ∈ st.tree, ChildBinds b C st₀ → ∀ E ∈ st.tree, st.Anc C E →
+      (∃ Y ∈ st.tree, ∃ a ∈ Y.fgPayload, r.2.point.HonestAt (r.2.key a.val) r.2.horizon ∧
+        resetHeight r g < a.h ∧ a.T = E.root) →
+      ∃ W ∈ st.tree, st.Anc E W ∧ st.IsViable W ∧
+        ∀ B ∈ st.tree, st.Anc b B → st.Anc B W → eraseBlock B ∈ S) :
+    let Φ := eraseFrame st.toFrame
+    eraseBlock b ∈ Φ.viableTree S ∧ (eraseBlock b ∈ Φ.viableHeads ∨
+      ∃ C ∈ Φ.viableTree S, ChildBinds (eraseBlock b) C st₀) := by
+  intro Φ
+  have hn : 0 < (Model.pubOf r.1).n := Fintype.card_pos_iff.mpr ⟨v⟩
+  set K := (Reads.atCut r v k).node.fg with hK
+  have hrootK : ∀ {X Y : Beacon (Fintype.card V)}, X ∈ K.tree → Y ∈ K.tree → X.root = Y.root →
+      X = Y := by
+    intro X Y hX hY he
+    have hX' : K.blocks X.root = some X := hX
+    have hY' : K.blocks Y.root = some Y := hY
+    rw [he, hY'] at hX'
+    exact (Option.some.inj hX').symm
+  -- ancestry in `K` down to a block of `st` is ancestry in `st`
+  have hacc := Goldilocks.Store.accepted_tree _ _ _ _ hst
+  have restrict : ∀ {E Y : Beacon (Fintype.card V)}, Goldilocks.Anc K.tree E Y → Y ∈ st.tree →
+      st.Anc E Y := by
+    intro E Y h
+    induction h with
+    | refl => exact fun _ => .refl
+    | @tail Q Y' _ hQY ih =>
+      intro hY
+      rcases (hacc.2.2.2 Y' hY).cases_tail with hg | ⟨Z, -, hZ⟩
+      · exact absurd hQY.2.2 (by rw [hg]; simp [Goldilocks.Params.genesisBlock])
+      · obtain rfl : Z = Q := hrootK (hT hZ.1) hQY.1
+          (Option.some.inj (hZ.2.2.symm.trans hQY.2.2))
+        exact (ih hZ.1).tail hZ
+  have hTst : ∀ Y ∈ st.tree, ∀ a ∈ Y.fgPayload,
+      a.val ∈ ({x | r.2.point.HonestAt (r.2.key x) r.2.horizon} : Set (Fin (Fintype.card V))) →
+      resetHeight r g < a.h → ∀ E ∈ st.tree, E.root = a.T →
+        st.Anc E b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C E := by
+    intro Y hY a ha haH hH E hE hEr
+    obtain ⟨j, hj, t, o, hs, ho, hom⟩ := held_att_released hv hn (hT hY) ha haH
+    rcases hCst j hj _ t o hs ho haH a hom hH v k hk E (hT hE) hEr with h | ⟨C, -, hCB, hCE⟩
+    · exact Or.inl (restrict h hbk)
+    · have hCE' := restrict hCE hE
+      exact Or.inr ⟨C, anc_mem_left hCE' hE, hCB, hCE'⟩
+  have frame_anc : ∀ {B W : Beacon (Fintype.card V)}, st.Anc st.F B → st.Anc B W →
+      st.toFrame.Anc B W := by
+    intro B W hFB hBW
+    induction hBW with
+    | refl => exact .refl
+    | @tail Y W' hBY hYW ih =>
+      exact ih.tail ⟨⟨hYW.1, hFB.trans hBY⟩, ⟨hYW.2.1, (hFB.trans hBY).tail hYW⟩, hYW.2.2⟩
+  have inVT : ∀ {B W : Beacon (Fintype.card V)}, B ∈ st.tree → st.Anc st.F B → W ∈ st.tree →
+      st.Anc B W → st.IsViable W → eraseBlock B ∈ S → eraseBlock W ∈ S →
+      eraseBlock B ∈ Φ.viableTree S := fun {B W} hB hFB hW hBW hWv hBS hWS =>
+    ⟨hBS, anc_erase (frame_anc .refl hFB), eraseBlock W, hWS,
+      ⟨W, ⟨hW, hFB.trans hBW, hWv⟩, rfl⟩, anc_erase (frame_anc hFB hBW)⟩
+  rcases viable_or_child hst (faulty_lt_q hD L) (resetHeight r g) hTst hh with
+    hbv | ⟨C, hCk, hCB, E, hE, hCE, hEa, -⟩
+  · have hbS := hSb hbv
+    exact ⟨inVT hbk hFb hbk .refl hbv hbS hbS, Or.inl ⟨b, ⟨hbk, hFb, hbv⟩, rfl⟩⟩
+  · obtain ⟨W, hW, hEW, hWv, hWS⟩ := hSE C hCk hCB E hE hCE hEa
+    have hCW := hCE.trans hEW
+    have hbC : st.Anc b C := (show st.Anc b b from .refl).tail ⟨hbk, hCk, hCB.1⟩
+    have hWS' := hWS W hW (hbC.trans hCW) .refl
+    exact ⟨inVT hbk hFb hW (hbC.trans hCW) hWv (hWS b hbk .refl (hbC.trans hCW)) hWS',
+      Or.inr ⟨eraseBlock C, inVT hCk (hFb.trans hbC) hW hCW hWv (hWS C hCk hbC hCW) hWS', hCB⟩⟩
+
+/-- **⟨b, st₀⟩ in a walk domain over a sub-store, from the witnesses** (`viable_line_substore`):
+for any AC state `A` with `b`'s payload ready when `st₀` is FULL, `⟨b, st₀⟩` is in `AC.domain`
+over `st`'s erased frame and the domain set `S`. -/
+theorem status_domain_substore (hv : (epbsSystem ep V).Valid r)
+    {g a : Time} {u : Nat} {z : Time} (hD : DrainedAt ep r g a u z)
+    {b : Beacon (Fintype.card V)} {v : V} {k : Nat} (hk : k ≤ r.2.events.length) {st₀ : Status}
+    (hCst : ∀ j < k, ∀ w t o, r.2.SendsAt w j t → o ∈ r.2.releasesAt j →
+      r.2.point.HonestAt w r.2.horizon →
+      ∀ a : Goldilocks.FG.Att (Fintype.card V), o.msg = .data (.fg a) → resetHeight r g < a.h →
+        ∀ z i, i ≤ r.2.events.length → let st := (Reads.atCut r z i).node.fg
+          ∀ X ∈ st.tree, X.root = a.T →
+            st.Anc X b ∨ ∃ C ∈ st.tree, ChildBinds b C st₀ ∧ st.Anc C X)
+    {L : Family.Local ep (Model.pubOf r.1)}
+    (st : Goldilocks.Store (Family.params L).toParams (Header (Fintype.card V)))
+    (hst : st.Reachable (epbsAC (Family.params L)).genesisPayload)
+    (hT : st.tree ⊆ (Reads.atCut r v k).node.fg.tree)
+    (hbk : b ∈ st.tree) (hFb : st.Anc st.F b) (hh : resetHeight r g + 1 ≤ (st.σ b.root).h)
+    {S : Set (Beacon (Fintype.card V))} (hSb : st.IsViable b → eraseBlock b ∈ S)
+    (hSE : ∀ C ∈ st.tree, ChildBinds b C st₀ → ∀ E ∈ st.tree, st.Anc C E →
+      (∃ Y ∈ st.tree, ∃ a ∈ Y.fgPayload, r.2.point.HonestAt (r.2.key a.val) r.2.horizon ∧
+        resetHeight r g < a.h ∧ a.T = E.root) →
+      ∃ W ∈ st.tree, st.Anc E W ∧ st.IsViable W ∧
+        ∀ B ∈ st.tree, st.Anc b B → st.Anc B W → eraseBlock B ∈ S)
+    (L' : Family.Local ep (Model.pubOf r.1)) (A : State (Fintype.card V))
+    (hR : st₀ = .full → ReadyPayload b A.holds A.sampled id) :
+    AC.domain (Family.params L') A (eraseFrame st.toFrame) S ⟨b.root, st₀⟩ := by
+  obtain ⟨hbV, hTop⟩ := viable_line_substore hv hD hk hCst st hst hT hbk hFb hh hSb hSE
   exact ⟨eraseBlock b, hbV, rfl, Or.inr ⟨hR, hTop⟩⟩
 
 end Consensus.EpbsGoldilocks
