@@ -1326,9 +1326,9 @@ target. The cast itself supplies the target's block and any FULL binding. -/
 theorem head_tally_in_early_view_of_outage_service {avail : PayloadId → Time → Prop}
     (hv : (epbsSystem ep V).Valid r) (clean : ¬ (epbsSystem ep V).Excuse r)
     (adm : Admissible ep r avail) {b₀ : Time} (pre : ACServiceBefore r b₀)
-    {x y : V} {i j : Nat} {t w c T : Time} {v : HeadVote (Fintype.card V)}
-    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r x i)
-    (hvq : q.emittedHead = some v) (hx : r.2.point.HonestAt x (evtTime r i))
+    {y : V} {i j : Nat} {t w c T : Time} {v : HeadVote (Fintype.card V)}
+    {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r (r.2.key v.signer) i)
+    (hvq : q.emittedHead = some v) (hx : r.2.point.HonestAt (r.2.key v.signer) (evtTime r i))
     (hiT : evtTime r i ≤ T) (hT : T ≤ r.2.horizon)
     {use : LogEntry (Family.params (Reads.atCut r y j))}
     {ℓ : Goldilocks.ACLabel (epbsAC (Family.params (Reads.atCut r y j)))}
@@ -1339,16 +1339,26 @@ theorem head_tally_in_early_view_of_outage_service {avail : PayloadId → Time �
     (stop : max T w + r.1.ΔAC ≤ b₀) (early : max T w + r.1.ΔAC ≤ c) (call : c ≤ evtTime r j)
     (target : ∀ B : Beacon (Fintype.card V), B ∈ HonestBlocks r →
       eraseBlock B ∈ q.frame.tree → B.root = v.target.root →
-      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B ∧
-      B.slot ≤ v.slot ∧ (B.slot = v.slot → v.target.status = .pending))
+      Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B)
+    (emitted_target_slot_le : ∃ B ∈ (Reads.atCut r (r.2.key v.signer) (i + 1)).node.fg.tree,
+      B.root = v.target.root ∧ B.slot ≤ v.slot)
+    (emitted_target_pending : ∀ B ∈ (Reads.atCut r (r.2.key v.signer) (i + 1)).node.fg.tree,
+      B.root = v.target.root → B.slot = v.slot → v.target.status = .pending)
     (hsigner : r.2.point.HonestAt (r.2.key v.signer) (r.2.cutTime j))
     (hvote : ∃ d ≤ c, RetainedBefore use.acPre (.head v) d)
     (consume : ∀ B ∈ ℓ.frame.tree, ∀ P : Envelope (Fintype.card V), P.Binds B id →
       Consumes use (evtTime r j) (.envelope P)) :
     v ∈ ((eraseState use.acPre).headView (eraseFrame ℓ.frame) v.slot
       (Goldilocks.AC.ETime.of c)).support := by
-  obtain ⟨B, _, hB, hframe, hroot, hsrc⟩ := head_tally_target_source hv hq hvq hx
-  obtain ⟨ha, hslot, hpend⟩ := target B hB hframe hroot
+  let x := r.2.key v.signer
+  obtain ⟨B, hheld, hB, hframe, hroot, hsrc⟩ := head_tally_target_source hv hq hvq hx
+  have ha := target B hB hframe hroot
+  obtain ⟨D, hD, hDr, hDs⟩ := emitted_target_slot_le
+  have hTree := Goldilocks.Store.accepted_tree _ _ _ _
+    ((AC.nodeChain_iff.mp (Family.nodeChain_atCut r x (i + 1))).1)
+  have hBD : B = D := hTree.2.1.1 hheld hD (hroot.trans hDr.symm)
+  have hslot := hBD.symm ▸ hDs
+  have hpend := emitted_target_pending B hheld hroot
   have hsource : B ∈ (Reads.atCut r x 0).node.fg.tree ∨ ∃ k,
       r.2.point.HonestAt x (evtTime r k) ∧ AcceptAt r x k B ∧
         0 ≤ evtTime r k ∧ evtTime r k ≤ T := by
@@ -1363,6 +1373,46 @@ theorem head_tally_in_early_view_of_outage_service {avail : PayloadId → Time �
   obtain ⟨P, k, hb, _, hs⟩ :=
     full_source_of_head_tally hv clean adm hq hvq hx hiT hT hB (ht ▸ .refl)
   exact ⟨x, k, P, hb, hs⟩
+
+/-- Compare FG with the protected node before asking for relay. If FG is
+already above the protected node, use read cover; otherwise every honest
+target on the protected line is a valid destination for pre-stop block relay. -/
+theorem finalized_cover_or_target_ancestor (hv : (epbsSystem ep V).Valid r)
+    (clean : ¬ (epbsSystem ep V).Excuse r) {y : V} {j : Nat} {a : Node}
+    (hy : HonestCut r y j)
+    (compare : CompatibleNodes r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩) :
+    RunExtends r a ⟨(Reads.atCut r y j).node.fg.F.root, .pending⟩ ∨
+      ∀ (B : Beacon (Fintype.card V)) (st : Status),
+      B ∈ HonestBlocks r → RunExtends r a ⟨B.root, st⟩ →
+        Goldilocks.Anc (HonestBlocks r) (Reads.atCut r y j).node.fg.F B := by
+  rcases compare with h | h
+  · exact Or.inl h
+  right
+  intro B st hB ha
+  let F := (Reads.atCut r y j).node.fg.F
+  have hr := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
+  have hF : F ∈ HonestBlocks r := honestBlocks_of_cut hv hy
+    (Goldilocks.Store.cache_invariants _ _ _ _ hr).1
+  have hcoh := FGProjection.RunCuts.held_coherent r hv clean (fun _ h => h)
+  have inj : Set.InjOn (fun C : Beacon (Fintype.card V) => C.root) (HonestBlocks r) := by
+    intro C hC D hD hCD
+    obtain ⟨x, i, _, _, _, _, _, hC⟩ := hC
+    obtain ⟨z, k, _, _, _, _, _, hD⟩ := hD
+    exact hcoh.1 (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨x, i, hC⟩)
+      (FGProjection.RunCuts.mem_heldBlocks.mpr ⟨z, k, hD⟩) hCD
+  obtain ⟨G, _, hpath⟩ := h.trans ha
+  have reach {u : Node} (p : Extends ⟨HonestBlocks r, G, ∅⟩ ⟨F.root, .pending⟩ u) :
+      ∃ C ∈ HonestBlocks r, C.root = u.root ∧ Goldilocks.Anc (HonestBlocks r) F C := by
+    induction p with
+    | refl => exact ⟨F, hF, rfl, .refl⟩
+    | tail _ he ih =>
+      obtain ⟨C, hC, hCr, hFC⟩ := ih
+      obtain ⟨D, hD, hDr, hs | ⟨_, E, hE, hEr, hbind⟩⟩ := he
+      · exact ⟨C, hC, hCr.trans (hDr.symm.trans hs.2.1.symm), hFC⟩
+      · obtain rfl := inj hD hC (hDr.trans hCr.symm)
+        exact ⟨E, hE, hEr, hFC.tail ⟨hC, hE, hbind.1⟩⟩
+  obtain ⟨C, hC, hCr, hFC⟩ := reach hpath
+  exact inj hC hB hCr ▸ hFC
 
 /-- Apply prefix safety to the logged emission of the same tally used to source
 the FULL binding. The read can be a strict ancestor of its prefix origin. -/
