@@ -13,6 +13,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.RunInvariants
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FGProjection.Engine
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.FullParentSample
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.ProposerTally
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.FGLine
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.RecordWriter
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.EmitOnce
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
@@ -20,6 +21,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.PoolSeats
 import ConsensusLean.Lemmas.Model.Laws
 import ConsensusLean.Lemmas.Tactic.Linarith
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 
 /-! # Assembling the post-reset proposal line
 
@@ -667,37 +669,6 @@ theorem live_lock_comparable_of_counted_seed (hclean : CleanRun r)
   · exact Or.inl (runExtends_in_proposal_frame hclean rfl hr hreach hsub hB hX h)
   · exact Or.inr (runExtends_in_proposal_frame hclean hr rfl hreach hsub hX hB h)
 
-/-- Restrict the high carried line to the opening's actual proposal frame.
-`readLine` is the cut-level conclusion of `readLine_viable`. The height
-premise belongs to the held descendant, not the seed being transferred. -/
-theorem opening_seed_viable_of_readLine (hclean : CleanRun r) {j : Nat} {y : V} {t : Time} {H : Nat}
-    {B W : Beacon (Fintype.card V)} :
-    let st := (Reads.atCut r y j).node.fg
-    let L := proposalRead ep r j y t
-    L.node.fg = st → st.Reachable (epbsAC (Family.params (Reads.atCut r y j))).genesisPayload →
-    st.tree ⊆ HonestBlocks r → W ∈ st.tree → Anc (HonestBlocks r) B W →
-    st.Anc st.F W → H + 1 ≤ (st.σ W.root).h →
-    (H + 1 ≤ (st.σ W.root).h → ∀ C ∈ st.tree, st.toFrame.Anc st.F C →
-      st.toFrame.Anc C W → C ∈ st.toFrame.viableTree st.tree) →
-    st.Anc B st.F ∨
-      B ∈ (Goldilocks.Node.frame L.node).viableTree (Goldilocks.Node.frame L.node).tree := by
-  intro st L hfg hreach hsub hW hBW hFW hHigh readLine
-  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2 (S := HonestBlocks r)
-    (fun _ ⟨v, k, _, _, _, _, _, h⟩ => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨v, k, h⟩)
-  have hBW := store_anc_of_honest_anc hcoh hsub hBW hW
-  have hB : B ∈ st.tree := by
-    by_cases h : B = W
-    · exact h ▸ hW
-    · exact (Anc.mem hBW h).1
-  rcases hBW.total (Goldilocks.Store.accepted_tree _ _ _ _ hreach).2.1 hFW with hBF | hFB
-  · exact Or.inl hBF
-  right
-  change B ∈ L.node.fg.toFrame.viableTree L.node.fg.toFrame.tree
-  rw [hfg]
-  obtain ⟨_, hF, X, _, hhead, hBX⟩ :=
-    readLine hHigh B hB (Anc.restrict .refl hFB) (Anc.restrict hFB hBW)
-  exact ⟨⟨hB, hFB⟩, hF, X, ⟨hhead.1, hFB.trans (hBX.mono fun _ h => h.1)⟩, hhead, hBX⟩
-
 private theorem proposal_target_of_relay (hclean : CleanRun r) {j : Nat}
     {B D X : Beacon (Fintype.card V)} (hD : HonestProposal r j D)
     {a : HeadVote (Fintype.card V)}
@@ -802,9 +773,11 @@ private theorem drained_cast_inputs (hclean : CleanRun r) {g a : Time} {j s : Na
 
 /-- The old seed is below the proposer floor or is viable in the actual frame.
 In the second case, obtain the held seed via a predecessor cast's relayed
-target, using that target's explicit height and FG viability. -/
+target. Only the seed needs to be viable; the target's line may diverge above it. -/
 theorem opening_seed_viable_of_predecessor_cast (hclean : CleanRun r) {g a : Time} {j s : Nat}
     (hd : DrainedAt ep r g a u z) {B D : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
+    {x : V} {k : Nat} (hBx : B ∈ (Reads.atCut r x k).node.fg.tree)
+    (hHigh : resetHeight r g < ((Reads.atCut r x k).node.fg.σ B.root).h)
     (hD : HonestProposal r j D) (hs : D.slot = s + 1) (hg : g ≤ slotStart r s)
     (hz : slotStart r D.slot ≤ z) (hc : IsCall r (r.2.key D.proposer) j)
     {i : Nat} {b : HeadVote (Fintype.card V)} (he : EmittedAt r b i)
@@ -815,25 +788,35 @@ theorem opening_seed_viable_of_predecessor_cast (hclean : CleanRun r) {g a : Tim
     L.node.fg = st →
     (Anc (HonestBlocks r) B st.F ∨ Anc (HonestBlocks r) st.F B) →
     EarlyCastDependencies r g z s i j y b →
-    (∀ W ∈ st.tree, W.root = b.target.root → resetHeight r g + 1 ≤ (st.σ W.root).h) →
-    (∀ W ∈ st.tree, W.root = b.target.root → st.Anc st.F W →
-      resetHeight r g + 1 ≤ (st.σ W.root).h → ∀ C ∈ st.tree, st.toFrame.Anc st.F C →
-        st.toFrame.Anc C W → C ∈ st.toFrame.viableTree st.tree) →
+    (B ∈ st.tree → st.Anc st.F B → resetHeight r g + 1 ≤ (st.σ B.root).h →
+      B ∈ st.toFrame.viableTree st.tree) →
     Anc (HonestBlocks r) B st.F ∨
       B ∈ (Goldilocks.Node.frame L.node).viableTree (Goldilocks.Node.frame L.node).tree := by
-  intro y st L hfg hcompare relay high readLine
+  intro y st L hfg hcompare relay seedViable
   rcases hcompare with hBF | hFB
   · exact Or.inl hBF
-  obtain ⟨W, hW, hWr, hFW, hBW, _⟩ :=
+  obtain ⟨W, hW, _, _, hBW, _⟩ :=
     drained_cast_inputs hclean hd hD hs hg hz hc he hcast hB hFB relay
+  have hrx := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r x k)).1
   have hreach := (AC.nodeChain_iff.mp (Family.nodeChain_atCut r y j)).1
-  have hHon : r.2.point.HonestAt y (r.2.cutTime j) := by
-    intro hf
-    exact hD.2 (r.2.point.faultyAt_mono ((cutTime_le hclean.1 (Nat.le_succ j) hc.1).trans
-      (proposed_evtTime hD.1 |>.symm ▸ le_add_of_nonneg_right r.1.ΔAC_pos.le)) hf)
-  have hsub := store_subset_honestBlocks hclean.1 hc.1.le hHon
-  exact (opening_seed_viable_of_readLine hclean hfg hreach hsub hW hBW hFW
-    (high W hW hWr) (readLine W hW hWr hFW)).imp (fun h => h.mono hsub) id
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2
+    (S := FGProjection.RunCuts.HeldBlocks r) subset_rfl
+  have hxSub : (Reads.atCut r x k).node.fg.tree ⊆ FGProjection.RunCuts.HeldBlocks r :=
+    fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨x, k, h⟩
+  have hySub : st.tree ⊆ FGProjection.RunCuts.HeldBlocks r :=
+    fun _ h => FGProjection.RunCuts.mem_heldBlocks.mpr ⟨y, j, h⟩
+  have hBW' := store_anc_of_held_anc hcoh (hBW.mono honestBlocks_subset_held) hW
+  have hBy : B ∈ st.tree := by
+    by_cases h : B = W
+    · exact h ▸ hW
+    · exact (Anc.mem hBW' h).1
+  have hEq := ProtocolBlocks.σ_eq_of_mem hrx hreach hcoh.1 hxSub hySub hBx hBy
+  have hFBy := store_anc_of_held_anc hcoh (hFB.mono honestBlocks_subset_held) hBy
+  obtain ⟨_, hF, X, _, hhead, hBX⟩ := seedViable hBy hFBy (hEq ▸ hHigh)
+  right
+  change B ∈ L.node.fg.toFrame.viableTree L.node.fg.toFrame.tree
+  rw [hfg]
+  exact ⟨⟨hBy, hFBy⟩, hF, X, ⟨hhead.1, hFBy.trans (hBX.mono fun _ h => h.1)⟩, hhead, hBX⟩
 
 open Classical in
 private theorem directional_cast_majority_of_seat (hv : (epbsSystem ep V).Valid r)
@@ -896,6 +879,62 @@ private theorem runExtends_of_ballotAbove (hclean : CleanRun r)
   have ht : (⟨T.root, b.target.status⟩ : Node) = b.target := by rw [hTr]
   rw [← ht]
   exact runExtends_pending_of_anc (honestChildBinds hclean.1 hclean.2) hB hRT _
+
+/-- Compare two high sources held within the service horizon. For unequal
+labels the older source is carried by the newer source's counted ballot;
+equal labels use the same-slot supplier instead. -/
+theorem opening_seed_comparable_of_counted_carry (hclean : CleanRun r)
+    {Q : Lock → Nat → Prop} (counted : CountedBefore r Q) (same : SameSlotComparable r Q z)
+    (carry : ∀ l n, Q l n → n ≤ r.2.events.length → r.2.cutTime n ≤ z →
+      ∀ b i, EmittedAt r b i → r.2.cutTime (i + 1) ≤ z → l.slot < b.slot →
+        BallotAbove r l.target.root b)
+    {l m : Lock} {n k : Nat} (hl : Q l n) (hm : Q m k)
+    (hn : n ≤ r.2.events.length) (hk : k ≤ r.2.events.length)
+    (hnz : r.2.cutTime n ≤ z) (hkz : r.2.cutTime k ≤ z)
+    (hlabel : slotStart r l.slot + 3 * r.1.ΔAC ≤ z) :
+    RootsComparable r l.target.root m.target.root := by
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2
+    (S := FGProjection.RunCuts.HeldBlocks r) subset_rfl
+  have below {L M : Lock} {N K : Nat} (hL : Q L N) (hM : Q M K)
+      (hN : N ≤ r.2.events.length) (hNz : r.2.cutTime N ≤ z)
+      (hK : K ≤ r.2.events.length) (hKz : r.2.cutTime K ≤ z) (hLM : L.slot < M.slot) :
+      RootsComparable r L.target.root M.target.root := by
+    obtain ⟨b, i, hi, he, hs, habove⟩ := countedBefore_iff.mp counted M K hM
+    exact rootsComparable_of_common_ballot hcoh
+      (carry L N hL hN hNz b i he ((cutTime_le hclean.1 hi hK).trans hKz) (hs ▸ hLM)) habove
+  rcases lt_trichotomy l.slot m.slot with h | h | h
+  · exact below hl hm hn hnz hk hkz h
+  · exact sameSlotComparable_iff.mp same l n m k hl hm h hlabel
+  · exact rootsComparable_iff.mpr fun X hX hrX Y hY hrY =>
+      (rootsComparable_iff.mp (below hm hl hk hkz hn hnz h) Y hY hrY X hX hrX).symm
+
+/-- At an honest cut the seed itself is viable once held above finality.
+Apply the FG line lemma to the seed, not to the predecessor cast's target. -/
+theorem opening_seed_viable_of_high_sources (hclean : CleanRun r) {g a : Time}
+    (hd : DrainedAt ep r g a u z) {B : Beacon (Fintype.card V)} (hB : B ∈ HonestBlocks r)
+    {Q : Lock → Nat → Prop} (sources : AttSourcedByLock r Q (resetHeight r g))
+    (counted : CountedBefore r Q) (same : SameSlotComparable r Q z)
+    (carry : ∀ l n, Q l n → n ≤ r.2.events.length → r.2.cutTime n ≤ z →
+      ∀ b i, EmittedAt r b i → r.2.cutTime (i + 1) ≤ z → l.slot < b.slot →
+        BallotAbove r l.target.root b)
+    {l : Lock} {n : Nat} (hl : Q l n) (hroot : l.target.root = B.root)
+    (hn : n ≤ r.2.events.length) (hnz : r.2.cutTime n ≤ z)
+    (hlabel : slotStart r l.slot + 3 * r.1.ΔAC ≤ z)
+    {y : V} {j : Nat} (hj : j ≤ r.2.events.length) (hjz : r.2.cutTime j ≤ z)
+    (hy : r.2.point.HonestAt y (r.2.cutTime j)) :
+    let st := (Reads.atCut r y j).node.fg
+    B ∈ st.tree → st.Anc st.F B → resetHeight r g + 1 ≤ (st.σ B.root).h →
+      B ∈ st.toFrame.viableTree st.tree := by
+  intro st hheld hF hHigh
+  have hcoh := FGProjection.RunCuts.held_coherent r hclean.1 hclean.2
+    (S := FGProjection.RunCuts.HeldBlocks r) subset_rfl
+  have lines m k (hk : k ≤ j) (hm : Q m k) : RootsComparable r m.target.root B.root := by
+    have h := opening_seed_comparable_of_counted_carry hclean counted same carry hl hm hn
+      (hk.trans hj) hnz ((cutTime_le hclean.1 hk hj).trans hjz) hlabel
+    exact rootsComparable_iff.mpr fun X hX hrX Y hY hrY =>
+      (rootsComparable_iff.mp h Y hY (hrY.trans hroot.symm) X hX hrX).symm
+  exact fg_line_viable_step hclean.1 hd hB j hj
+    (honestTargetsOnLineBefore_of_lines hcoh sources lines) y hy B hheld hF .refl hHigh
 
 /-- At the slot-start proposal read, a lock of the preceding batch or later
 cannot already have been written by a regular confirmation. The regular
