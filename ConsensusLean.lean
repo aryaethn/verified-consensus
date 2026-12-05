@@ -36,6 +36,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledRecord
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledStep
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.SettledSuffix
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.StartPrefix
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WalkCongr
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WalkStable
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.WrapRun
@@ -254,6 +255,7 @@ public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.SeenKnown
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.Tick
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.SleepyRows.TickRun
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.StatusSelection
+public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.CastAncestry
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.EarlierHead
 public import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Transfer.Refined
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Agree
