@@ -8,6 +8,7 @@ import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.CastInput
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.EarlyCut
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockFrame
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.LockSlot
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.AC.ParentSplit
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.LineDomain
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Batch.CastPayload
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.AttReleasedBefore
@@ -592,6 +593,39 @@ theorem early_cast_row_source (hv : (epbsSystem ep V).Valid r)
     linarith
   rw [hEq] at hstart hcs
   exact Or.inr ⟨hEq, hstart ▸ he, c, k, hki, hc, hcs, hAbove, hct.trans hstart⟩
+
+/-- **Same-slot carrier at an early cast.** The receiver already has a current-slot block
+in its cast frame. When the source's line extends to the honest proposal of that slot,
+this local block is the proposal and carries the line without waiting for relay. -/
+theorem early_cast_carrier_of_proposed (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r)
+    {v : V} {j : Nat} {q : Tally (Fintype.card V)} (hq : q ∈ Reads.talliesAt r v j)
+    {a : HeadVote (Fintype.card V)} (ha : q.emittedHead = some a)
+    (ht : q.time < 4 * r.1.ΔAC * a.slot + r.1.ΔAC) (hs : 0 < a.slot)
+    {st : Store (params (Reads.atCut r v j)).toParams (Header (Fintype.card V))}
+    (hr : st.Reachable (epbsAC (params (Reads.atCut r v j))).genesisPayload)
+    (hf : q.frame = eraseFrame st.toFrame)
+    (hhi : st.tree ⊆ (Reads.atCut r v (j + 1)).node.fg.tree)
+    {P E O W : Beacon (Fintype.card V)} (hP : P ∈ st.tree)
+    (hEO : Goldilocks.Anc (HeldBlocks r) E O) (hO : O ∈ HeldBlocks r)
+    (hOP : RootsComparable r O.root P.root) (hOW : Goldilocks.Anc (HeldBlocks r) O W)
+    (hW : W ∈ HeldBlocks r) (hWs : W.slot = a.slot) {i : Nat} (hPr : Proposed ep r i W)
+    (hh : r.2.point.HonestAt (r.2.key W.proposer) q.time) :
+    st.Anc E P ∨ ∃ C ∈ st.tree, C.slot = a.slot ∧ st.Anc E C ∧ st.Anc P C := by
+  have hcoh := heldBlocks_coherent hv hnc
+  have hsub : st.tree ⊆ HeldBlocks r := fun _ h => mem_heldBlocks.mpr ⟨_, _, hhi h⟩
+  rcases rootsComparable_iff.mp hOP O hO rfl P (hsub hP) rfl with h | hPO
+  · exact Or.inl (storeAnc_of_held_anc hcoh hr hsub (hEO.trans h) hP)
+  obtain ⟨B, hB, -, hBs⟩ := early_cast_target_slot hv hq ha ht
+  have hWslot : W.slot = (a.slot - 1) + 1 := by omega
+  have hBslot : B.slot = (a.slot - 1) + 1 := by omega
+  have hBW := slot_succ_tree_unique r hv hWslot hPr hq ha hh B hB hBslot
+  rw [hf] at hB
+  obtain ⟨C, hC, rfl⟩ := hB
+  have hCr := congrArg (fun B : Beacon (Fintype.card V) => B.root) hBW
+  obtain rfl : C = W := hcoh.1 (hsub hC.1) hW hCr
+  exact Or.inr ⟨C, hC.1, hWs, storeAnc_of_held_anc hcoh hr hsub (hEO.trans hOW) hC.1,
+    storeAnc_of_held_anc hcoh hr hsub (hPO.trans hOW) hC.1⟩
 
 /-- **Slot-start relay by the HEAD deadline.** A block held by an honest node at slot start
 reaches a joined voter strictly before its deadline cast, when above its pre-event finalized
