@@ -1607,3 +1607,23 @@ The question: `ballotAbove_of_high_slow` needs `g ≤ ts(L.slot + 1 − k)`. Und
 - **Status:** argued, not mechanised. It depends on SeedCarry stating "every honest live low lock
   after `resetCut` is at or below S, and every high node extends S". Check that SC's SeedCarry has
   this form.
+
+### §16 addendum: below-floor locks on other branches at the first successor
+
+- **Healthy plus DrainedAt does not give half the full committee on the source line in general.**
+  - Healthy gives honest seats `> c/2` (βK = 1/2, charged at the horizon).
+  - A regular result gives only a strict majority of participants. Honest slot-s votes may split,
+    so "every honest slot-s vote extends L" is not implied.
+  - The band is also reachable for large k (§16 (a)).
+- **But it is not needed for below-floor locks.**
+  - **Below the floor means low.** §15's floor is "high ⇒ slot ≥ `slot(max g 0) + 2`", for locks
+    held by nodes honest at `resetCut`. Its contrapositive: a below-floor lock has a low target.
+  - **Low means comparable.** SeedCarry, in the form recorded in §16, puts a low live lock held
+    after `resetCut` at or below the seed S, and every high node extends S. So a below-floor lock
+    on any beacon branch is an ancestor of the high source line, hence comparable with it, and
+    `unlock` need not trim it.
+- **Only at-or-above-floor high locks on other branches still need an argument.** Those are covered
+  by the carry induction itself, since they are high family members of lower slot. Alternatively,
+  for slots ≥ `slot(max g 0) + k + 1`, `AC.unlock_comparable` applies with the committee bound,
+  once every honest slot-s vote is known to be on the line.
+- **Status:** argued, not mechanised. It depends on SeedCarry having the stated form.
