@@ -246,6 +246,8 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Compose.Tick
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.ClientHistory
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Decoder
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Events
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Governing
+public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.Metadata
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.PolicyReplay
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.ReadAcceptance
 public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Binding.ReadCoverage
