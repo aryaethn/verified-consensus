@@ -448,6 +448,47 @@ noncomputable def interface (S : Setup) (P : ∀ n, PolicyConfig n) :
     ((finalizedPrefix S _ r (entryRoot (decoder S P r) roots j S.genesisRoot)).getLastD
       S.genesisRoot)
   onReadPath := onReadPath S (fun n => (P n).toFGPolicy)
+  runKey r := r.2.key
+
+/-- Fixed operational execution metadata, including a global slot-signature reader.
+The signature reader is not a proof of transaction authentication or submission. -/
+noncomputable def execution (S : Setup) (cfg : AdapterConfig V)
+    (M : Valset.Policy (Valset.Slot V)) :
+    Valset.ExecutionData (Shape.Sys
+      (goldilocks S (fun n => (cfg.policies M n).toFGPolicy)) V) where
+  decoder := decoder S (cfg.policies M)
+  actualBlock r root := ∃ hn : 1 ≤ Fintype.card V,
+    (heldBlock S _ r hn root).isSome ∧ root ≠ S.genesisRoot
+  blockTime := blockTime S (cfg.policies M)
+  finalizedPrefix := finalizedPrefix S (fun n => (cfg.policies M n).toFGPolicy)
+  finalizedSlot r root := (decoder S (cfg.policies M) r).slot
+    ((finalizedPrefix S _ r root).getLastD S.genesisRoot)
+  eligibleTest r v i e := e ∈
+    (engineReadouts S (fun n => (cfg.policies M n).toFGPolicy) V).consumed r v i
+  acceptedCheckpoint :=
+    (engineReadouts S (fun n => (cfg.policies M n).toFGPolicy) V).acceptance
+  signed := cfg.signed M
+
+/-- Every field is the policy-built concrete implementation, not a free family or
+an interface supplied independently of the actual transition. -/
+noncomputable def dynamicAdapter (S : Setup) (cfg : AdapterConfig V)
+    (C : Valset.Advertisement V) : Valset.DynamicShapeAdapter schema Info V C where
+  shape M := goldilocks S (fun n => (cfg.policies M n).toFGPolicy)
+  engine M := engineReadouts S (fun n => (cfg.policies M n).toFGPolicy) V
+  interface M := interface S (cfg.policies M)
+  execution M := execution S cfg M
+
+/-- This pin proves reader identity only. ExecutionBinding, including both-source
+Bound, remains a separate proof obligation. The unchanged ConsentedSubmitted run
+premise supplies the mapped-owner submission convention; RequestIntegrity retains
+the fixed slot verifier. No signerBinding field or extra run conjunct is added,
+and neither convention is derived from protocol Unforgeable. -/
+theorem engine_pinned (S : Setup) (cfg : AdapterConfig V)
+    (M : Valset.Policy (Valset.Slot V)) :
+    (engineReadouts S (fun n => (cfg.policies M n).toFGPolicy) V).Pinned
+      (interface S (cfg.policies M)) (execution S cfg M) := by
+  exact ⟨fun _ => rfl, (fun _ _ _ => ⟨rfl, rfl⟩),
+    (fun _ _ _ _ => Iff.rfl), fun _ _ _ _ => rfl⟩
 
 end Consensus.Goldilocks.Dynasty.AsChainShape
 

@@ -1,6 +1,7 @@
 module
 public import ConsensusLean.Spec.Shape.Obligations
 public import ConsensusLean.Instances.Goldilocks.AsChainShape
+public import ConsensusLean.Instances.Goldilocks.AsChainShape.Dynasty
 
 @[expose] public section
 
@@ -274,5 +275,61 @@ def GoldilocksCorrectWithExcuses : Prop :=
       (fun r => r.2.StructuralValid) (fun r => r.2.BindingFailure)
 
 end Consensus.Goldilocks
+
+namespace Consensus.Goldilocks.Dynasty
+
+noncomputable section
+
+open Blocks Shape
+open Goldilocks.AsChainShape (Setup schema)
+
+/-- The class, public service and operational configuration are fixed before
+correctness is asserted. Unsupported policies still build the same total shape. -/
+def DynamicMeetsObligations (S : Setup) (A : ContractAssumptions S)
+    (V : Type) [Fintype V] [DecidableEq V] (cfg : AsChainShape.AdapterConfig V)
+    (C : Valset.Advertisement V) (K : Valset.CapabilityContract ProgressReq) : Prop :=
+  K.base = goldilocksContract A (contract_coefficients S A) ∧
+  Valset.DynamicShapeObligations C (AsChainShape.dynamicAdapter S cfg C) K
+
+/-- Concrete optional headline: fixed class, policy-built shape, progress and
+service; arbitrary validator types and per-run PKIs remain quantified by the system. -/
+def DynamicGoldilocksCorrect (S : Setup) (A : ContractAssumptions S)
+    (V : Type) [Fintype V] [DecidableEq V] (cfg : AsChainShape.AdapterConfig V)
+    (C : Valset.Advertisement V) (K : Valset.CapabilityContract ProgressReq) : Prop :=
+  K.advertisement V = some C ∧
+  K.base = goldilocksContract A (contract_coefficients S A) ∧
+  Valset.DynamicExtractionFaithful C (AsChainShape.dynamicAdapter S cfg C) ∧
+  (goldilocksContract A (contract_coefficients S A)).params.OptimalFaultTolerance ∧
+  ∀ M, ∀ h : M ∈ C.supports,
+    let F := AsChainShape.dynamicAdapter S cfg C
+    Valset.DynamicCorrect (Shape.Sys (F.shape M) V) (shapeProgress (F.shape M) V)
+      (goldilocksContract A (contract_coefficients S A)) M (C.serves M h)
+      (F.interface M) K.service (F.execution M)
+
+/-- Actual compiled structural validity and binding failure only. Extraction,
+global laws, adequacy and clean realizability are not hidden by the disjunction. -/
+def DynamicGoldilocksCorrectWithExcuses (S : Setup) (A : ContractAssumptions S)
+    (V : Type) [Fintype V] [DecidableEq V] (cfg : AsChainShape.AdapterConfig V)
+    (C : Valset.Advertisement V) (K : Valset.CapabilityContract ProgressReq) : Prop :=
+  K.advertisement V = some C ∧
+  K.base = goldilocksContract A (contract_coefficients S A) ∧
+  Valset.DynamicExtractionFaithful C (AsChainShape.dynamicAdapter S cfg C) ∧
+  ∀ M, ∀ h : M ∈ C.supports,
+    let F := AsChainShape.dynamicAdapter S cfg C
+    let S := Shape.Sys (F.shape M) V
+    let X := shapeProgress (F.shape M) V
+    S.Laws ∧ (∀ r : S.Run, r.2.StructuralValid →
+      Valset.DynamicBehaviour (S.atRun r) (X.atRun r) K.base M (C.serves M h)
+        ((F.interface M).atRun r) K.service ((F.execution M).atRun r) ∨ r.2.BindingFailure) ∧
+    Valset.Adequate S X (F.interface M) ∧
+    (K.base.params.Room (Fintype.card V) →
+      Valset.WitnessRows S X K.base (Valset.FGObservationBudget S (F.interface M))
+        (fun r => Valset.PairBudget S (F.interface M) (S.aheadDur K.base r) r) ∧
+      ∃ r, S.Valid r ∧ ¬ S.Excuse r ∧
+        Valset.Changes S M (C.serves M h) (F.interface M) X K.base r)
+
+end
+
+end Consensus.Goldilocks.Dynasty
 
 end
