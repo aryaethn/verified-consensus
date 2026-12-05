@@ -63,6 +63,30 @@ theorem captured_source_eq (base : FG.FGParams) (P : Valset.FGPolicy base.n)
   rw [he]
   exact ⟨rfl, rfl⟩
 
+/-- Restriction to an authenticated prefix changes a source's enclosing chain,
+but preserves its capture ledger and log whenever that snapshot is on the prefix. -/
+theorem captured_source_prefix (base : FG.FGParams) (P : Valset.FGPolicy base.n)
+    {chain pre other : List (FGBlock base.n)} {p : Snapshot (Fin base.n)}
+    (ha : OuterAuthenticated ⟨base, policyRegistry P⟩ chain other)
+    (hpre : pre.IsPrefix chain)
+    (hc : Captured ⟨base, policyRegistry P⟩ chain p)
+    (hp : Captured ⟨base, policyRegistry P⟩ pre p) :
+    (AsChainShape.source base P chain p).ledger =
+      (AsChainShape.source base P pre p).ledger ∧
+    (AsChainShape.source base P chain p).log =
+      (AsChainShape.source base P pre p).log := by
+  have self : OuterAuthenticated ⟨base, policyRegistry P⟩ chain chain := by
+    refine ⟨ha.1, ha.1, ?_, ?_⟩
+    · intro B hB
+      exact ha.2.2.1 B (List.mem_append_left _
+        ((List.mem_append.mp hB).elim id id))
+    · intro B hB C hC eq
+      exact ha.2.2.2 B (List.mem_append_left _
+        ((List.mem_append.mp hB).elim id id)) C
+        (List.mem_append_left _ ((List.mem_append.mp hC).elim id id)) eq
+  exact captured_source_eq base P
+    (outerAuthenticated_prefix _ self List.prefix_rfl hpre) hc hp
+
 /-- A source used by an actual consumed receipt inherits the operational event
 binding. This does not assume the receipt passed or accepted the current read. -/
 theorem consumed_source_bound (S : Goldilocks.AsChainShape.Setup) (A : ContractAssumptions S)

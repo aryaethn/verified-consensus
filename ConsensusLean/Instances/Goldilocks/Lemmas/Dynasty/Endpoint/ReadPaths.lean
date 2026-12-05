@@ -4,6 +4,40 @@ public import ConsensusLean.Instances.Goldilocks.Lemmas.Dynasty.Endpoint.SourceP
 public section
 namespace Consensus.Goldilocks.Dynasty
 
+/-- An actual passed opening event supplies the exact predecessor-log and
+installed-pair witnesses required by accountable safety. -/
+theorem opening_event_witness {V : Type} [Fintype V]
+    {sys : System V} {M : Valset.Policy (Valset.Slot V)} {I : Valset.Interface sys}
+    (binding : Valset.ExecutionBinding sys M I) (r : sys.Run)
+    (hv : sys.Valid r ∧ ¬ sys.Excuse r) (v : V) (i c : Nat)
+    (hc : c ≤ i) (e : Valset.TestEvent V) (he : e ∈ I.events r v c)
+    (hp : e.passed = true) (a : Valset.Source V)
+    (role : (e.previous.snapshot = a.snapshot ∧ e.previous.log = a.log) ∨
+      (e.current.snapshot = a.snapshot ∧ e.current.log = a.log))
+    (L other pre : List Nat) (root : Nat) (suf : List Nat)
+    (hL : L = pre ++ root :: suf) (hcan : e.candidate = pre ++ [root])
+    (missing : ¬ (pre ++ [root]).IsPrefix other) :
+    ∃ k, k < L.length ∧ ¬ L.take (k + 1) <+: other ∧
+      a.log ∈ M.installed (I.commitLog r (L.take k)) ∧
+      ∃ c e, c ≤ i ∧ e ∈ I.events r v c ∧ e.passed = true ∧
+        e.candidate = L.take (k + 1) ∧ e.preState = I.commitLog r (L.take k) ∧
+        ((e.previous.snapshot = a.snapshot ∧ e.previous.log = a.log) ∨
+         (e.current.snapshot = a.snapshot ∧ e.current.log = a.log)) := by
+  have wf := binding.eventWellFormed r v c e hv ((binding.eventsExact r v c e).mp he)
+  have takePre : L.take pre.length = pre := by simp [hL]
+  have takeRoot : L.take (pre.length + 1) = pre ++ [root] := by
+    rw [hL, List.take_append]; simp
+  have state : e.preState = I.commitLog r (L.take pre.length) := by
+    rw [wf.2.2.2.2.1, hcan, List.dropLast_concat, takePre]
+  refine ⟨pre.length, by simp [hL], takeRoot ▸ missing, ?_,
+    c, e, hc, he, hp, hcan.trans takeRoot.symm, state, role⟩
+  rw [← state]
+  rcases role with ⟨_, log⟩ | ⟨_, log⟩
+  · rw [← log, wf.2.2.2.2.2.1]
+    simp [Valset.Policy.installed, Valset.InstalledPair.logs]
+  · rw [← log, wf.2.2.2.2.2.2.1]
+    simp [Valset.Policy.installed, Valset.InstalledPair.logs]
+
 /-- Restricting a successful history beyond an opening preserves the opening
 test, its frozen source pair, and its divergence from the opposite history. -/
 theorem read_opening_counted (gp : FGParams)
@@ -45,6 +79,37 @@ theorem read_opening_counted (gp : FGParams)
   refine ⟨pre, B, suf, s, votes, heq, hs, hcount, use, cap, ?_⟩
   intro hprefix
   exact hn B (hprefix.subset (by simp)) broot
+
+/-- Native accountability with both opening witnesses restricted to the actual
+read prefixes. Evidence stays on the full held certificate histories. -/
+theorem read_path_accountability (gp : FGParams)
+    {c d left right : List (FGBlock gp.n)}
+    {s t l r : ChainState gp.n gp.registry.App}
+    (hc : replay gp c = some s) (hd : replay gp d = some t)
+    (ha : OuterAuthenticated gp c d) (conflict : Conflict c d s.F t.F)
+    (hl : replay gp left = some l) (hr : replay gp right = some r)
+    (pl : left.IsPrefix c) (pr : right.IsPrefix d)
+    (heightL : s.hF ≤ l.h) (heightR : t.hF ≤ r.h) :
+    ∃ j p E, 2 ≤ j ∧ Captured gp left p ∧ Captured gp right p ∧
+      0 < total p.weights ∧ (∀ v ∈ E, EvidenceAt c d j v) ∧
+      2 * ((2 * total p.weights + 2) / 3) - total p.weights ≤ mass p.weights E ∧
+      (∃ pre B suf u votes, left = pre ++ B :: suf ∧ replay gp pre = some u ∧
+        CountedAt gp left (j - 1) u.cfg votes (pre ++ [B]) ∧
+        Uses u.cfg p ∧ ¬ (pre ++ [B]).IsPrefix right) ∧
+      (∃ pre B suf u votes, right = pre ++ B :: suf ∧ replay gp pre = some u ∧
+        CountedAt gp right (j - 1) u.cfg votes (pre ++ [B]) ∧
+        Uses u.cfg p ∧ ¬ (pre ++ [B]).IsPrefix left) := by
+  obtain ⟨j, hj, hjf, bad⟩ := chainPathAccountability gp hc hd ha conflict
+  obtain ⟨a, b, qa, qb, E, cc, cd, p, f, g, x, y, _, _, hf, hg,
+    _, _, uf, ug, _, _, pos, ox, oy, nx, ny, _, ev, bound⟩ :=
+    (pathBadAt_iff gp c d j).mp bad
+  obtain ⟨lp, B, ls, u, ql, le, lu, lc, useL, capL, missL⟩ :=
+    read_opening_counted gp hl pl hj (by omega) hf uf ox nx
+  obtain ⟨rp, C, rs, w, qr, re, rw', rc, useR, capR, missR⟩ :=
+    read_opening_counted gp hr pr hj (by omega) hg ug oy ny
+  exact ⟨j, p, E, hj, capL, capR, pos, ev, bound,
+    ⟨lp, B, ls, u, ql, le, lu, lc, useL, fun h => missL (h.trans pr)⟩,
+    ⟨rp, C, rs, w, qr, re, rw', rc, useR, fun h => missR (h.trans pl)⟩⟩
 
 namespace Simulation
 open Shape Goldilocks.AsChainShape

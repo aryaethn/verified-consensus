@@ -4,6 +4,22 @@ public import ConsensusLean.ProtocolBlocks.Lemmas.FGDynasty.Targets
 public section
 namespace Consensus.Goldilocks.Dynasty
 
+/-- A selected finality event retains a successful candidate replay whose
+final checkpoint and height are exactly the pair authenticated by the event. -/
+theorem finalityEvent_candidate (gp : FGParams)
+    {chain candidate : List (FGBlock gp.n)} {j root : Nat}
+    {s : ChainState gp.n gp.registry.App} {votes : Finset (Fin gp.n)}
+    (hf : FinalityEvent gp chain j root s votes candidate) :
+    ∃ t, replay gp candidate = some t ∧ t.hF = j ∧ t.F = root := by
+  obtain ⟨pre, B, suf, t, _, rfl, hp, ht, hb, _⟩ :=
+    (finalityEvent_iff gp chain j root s votes candidate).mp hf
+  refine ⟨t, by rw [replay_append, hp]; exact ht, ?_⟩
+  obtain ⟨_, rfl⟩ := (stateTransition_eq_some gp).mp ht
+  unfold heightEvents
+  dsimp only
+  split_ifs <;> simp only [FG.ChainState.advance, finalizedCountingState, hb] <;>
+    exact ⟨True.intro, True.intro⟩
+
 /-- The block opening a non-genesis height carries a passing crossing test at
 the previous height, and its counting snapshots are that height's frozen pair. -/
 theorem opening_counted (gp : FGParams) {c : List (FGBlock gp.n)}
