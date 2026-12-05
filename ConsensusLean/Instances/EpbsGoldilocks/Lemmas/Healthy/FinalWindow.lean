@@ -1,10 +1,13 @@
 module
 public import ConsensusLean.Instances.EpbsGoldilocks.Milestones.Statements.Healing
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.Joint
+import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Compat.OnCarrier
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.CallStore
 import ConsensusLean.Instances.EpbsGoldilocks.Lemmas.Healing.Reset.Progress
 import ConsensusLean.Lemmas.Tactic.Linarith
 import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.FinalHealHorizon
 import ConsensusLean.ProtocolBlocks.Lemmas.FinalWindow.WindowAnchorRoute
+import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.ChainRows
 import ConsensusLean.ProtocolBlocks.Lemmas.Healing.FG.CutStore
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
@@ -302,6 +305,47 @@ theorem final_anchor_steps_at_last
   refine ⟨stored 0, fun j => ?_⟩
   rw [← state j.castSucc, ← state j.succ]
   exact height j
+
+open Goldilocks in
+/-- A later anchor extends the earlier one through its actual parent. Its height
+rises either before that parent or at the child, where mature progress rows
+force a crossing. Evaluate both cases in the accepting store. -/
+theorem final_anchor_step_of_parent_rows (hv : (epbsSystem ep V).Valid r)
+    (hnc : ¬ (epbsSystem ep V).Excuse r) {x y : V} {i j : Nat}
+    {B C P : Beacon (Fintype.card V)} (first : AcceptAt r x i B) (second : AcceptAt r y j C)
+    (hx : r.2.point.HonestAt x (evtTime r i)) (hy : r.2.point.HonestAt y (evtTime r j))
+    (parent : C.parent = some P.root) (line : Anc (HonestBlocks r) B P)
+    (input : let st := (Reads.atCut r y (j + 1)).node.fg
+      let gp := (Family.params (Reads.atCut r y (j + 1))).toParams.fg
+      P ∈ st.tree ∧ ((st.σ B.root).h < (st.σ P.root).h ∨
+        (st.σ P.root).ThSlot + gp.δt ≤ C.slot ∧
+          ∃ S : Finset (Fin (Fintype.card V)), gp.q ≤ S.card ∧
+            ∀ v ∈ S, ∃ a : FG.Att (Fintype.card V), a.val = v ∧ a.h = (st.σ P.root).h ∧
+              a.T = (st.σ P.root).Th ∧ (a ∈ C.fgPayload ∨ st.OnChain P a))) :
+    Anc (HonestBlocks r) B C ∧
+      ((Reads.atCut r x (i + 1)).node.fg.σ B.root).h <
+        ((Reads.atCut r y (j + 1)).node.fg.σ C.root).h := by
+  let st := (Reads.atCut r y (j + 1)).node.fg
+  obtain ⟨hP, rises⟩ := input
+  have hC := accepted_mem_post second
+  have hB := accepted_mem_post first
+  have sx := store_subset_honestBlocks hv (Nat.succ_le_of_lt first.1) hx
+  have sy := store_subset_honestBlocks hv (Nat.succ_le_of_lt second.1) hy
+  have coh := (heldBlocks_coherent hv hnc).mono honestBlocks_subset_held
+  have bp := store_anc_of_honest_anc coh sy line hP
+  have bc : st.Anc B C := bp.tail ⟨hP, hC, parent⟩
+  have hBy : B ∈ st.tree := by
+    rcases bp.cases_head with eq | ⟨_, step, _⟩
+    · exact eq.symm ▸ hP
+    · exact step.1
+  have hr := reachable_atCut (r := r) y (j + 1)
+  refine ⟨bc.mono sy, ?_⟩
+  rw [ProtocolBlocks.σ_eq_of_mem (reachable_atCut x (i + 1)) hr coh.1 sx sy hB hBy]
+  rcases rises with high | ⟨age, S, quorum, rows⟩
+  · exact high.trans_le (Healing.h_le_of_store_anc hr (.single ⟨hP, hC, parent⟩))
+  · have cross := ProtocolBlocks.cross_of_rows hr hC hP parent S quorum rows age
+    have prior := Healing.h_le_of_store_anc hr bp
+    omega
 
 end Consensus.EpbsGoldilocks
 
